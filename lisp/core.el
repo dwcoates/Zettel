@@ -393,7 +393,7 @@ no-op while it is set:
   the caller's previous workspace and stamp a phantom `:last-viewed-at'.")
 
 (defgroup zettel-workspace nil
-  "Claude Code REPL integration for Doom Emacs."
+  "Coding agents in workspaces."
   :group 'tools
   :prefix "zettel-workspace-")
 
@@ -664,7 +664,7 @@ This does NOT control the per-workspace log BUFFERS; see
                  (const :tag "Errors only" error))
   :group 'zettel-workspace)
 
-;; `defcustom' preserves an already-bound value across a Doom reload.  The
+;; `defcustom' preserves an already-bound value across a reload.  The
 ;; process environment is the shared startup switch, so every module load
 ;; re-reads it and resets the Elisp knob to the process-level selection --
 ;; including its window's end, so a leftover debug level never outlives it.
@@ -737,7 +737,7 @@ the logfile path is itself a prerequisite for emitting a log line."
     (error "zettel-workspace--default-log-directory: invalid temporary-file-directory=%S"
            temporary-file-directory))
   (file-name-as-directory
-   (expand-file-name (format "doom-zettel-%d" (user-uid))
+   (expand-file-name (format "zettel-%d" (user-uid))
                      temporary-file-directory)))
 
 (defconst zettel-workspace--central-log-file-basename "emacs.central.log"
@@ -759,11 +759,11 @@ TMPDIR moves it -- the same rule the workspace targets already follow
 \(`zettel-workspace--emacs-log-target-directory').")
 
 (defconst zettel-workspace--retired-state-log-file-name
-  (zettel-workspace--global-state-file "doom-zettel.log")
+  (zettel-workspace--global-state-file "zettel.log")
   "Retired pre-temp-directory default for workspace-agnostic records.")
 
 (defconst zettel-workspace--retired-temp-log-file-name
-  (expand-file-name "doom-zettel.log"
+  (expand-file-name "zettel.log"
                     (zettel-workspace--default-log-directory))
   "Retired OS-temporary default for workspace-agnostic records.")
 
@@ -794,8 +794,8 @@ directory is created on demand by `zettel-workspace--logfile-path'."
   :type 'string
   :group 'zettel-workspace)
 
-;; `defcustom' does not reset an already-bound variable during a Doom module
-;; reload.  Redirect the exact retired default so this change takes effect
+;; `defcustom' does not reset an already-bound variable during a reload.
+;; Redirect the exact retired default so this change takes effect
 ;; without an Emacs restart.  This runs before the logging ladder exists and
 ;; intentionally performs no file migration or logging.
 (setq zettel-workspace-log-file-name
@@ -1214,23 +1214,21 @@ cannot be confused with a workspace-owned record."
               (zettel-workspace--ws-dir-hash-cached ws)
               t))))
 
-;; persp-mode and Doom own these; core.el only reads them, and only when the
-;; owning package has bound them.
+;; persp-mode owns this; core.el only reads it, and only when persp-mode has
+;; bound it.
 (defvar persp-nil-name)
 (declare-function zettel-workspace--ws-main-name "workspace" ())
 
 (defun zettel-workspace--pseudo-workspace-name-p (ws)
   "Return non-nil when WS names one of persp-mode's own built-in perspectives.
 Those are `persp-nil-name' (\"none\", the perspective that is active outside
-any perspective) and Doom's startup perspective (`+workspaces-main', read
-through `zettel-workspace--ws-main-name').  Both are real, live perspectives
-that
-Zettel never created and that intentionally own no `:project-dir', so a
-record attributed to one is not an anomaly — it is simply a record about
-something that is not a workspace.
+any perspective) and the perspective Emacs starts in (read through
+`zettel-workspace--ws-main-name').  Both are real, live perspectives that
+intentionally own no `:project-dir', so a record attributed to one is not
+an anomaly — it is simply a record about something that is not a workspace.
 
-The classification is grounded in the two variables persp-mode and Doom
-publish for their own perspectives rather than in string literals, so it
+The classification is grounded in the two variables that name those
+perspectives rather than in string literals, so it
 tracks a renamed built-in instead of drifting from it.  Neither variable being
 bound means the built-in does not exist in this session, and nothing can be
 that perspective.
@@ -4823,15 +4821,13 @@ Returns `:checked' with the assertion result consed on, or `:deferred'."
     ("C-=" . zettel-workspace-feed-text-scale-increase)
     ("C--" . zettel-workspace-feed-text-scale-decrease))
   "The feed text zoom chords and the commands they run.
-`C-=' zooms in as `C-+' does: Doom pairs it with `C--' as its own
-text-scale increase, so the composer keeps that pairing for the feed.")
+`C-=' zooms in as `C-+' does, since it is the same key without shift.")
 
 (defun zettel-workspace-bind-feed-zoom-keys (map)
   "Bind the feed text zoom chords in MAP and in each of its Evil state maps.
-Doom binds `C-+', `C-=' and `C--' in `evil-normal-state-map', and an Evil state
+A configuration can bind these in `evil-normal-state-map', and an Evil state
 map outranks any major or minor mode map, so a plain binding in MAP alone
-never fires (observed 2026-10-06: the composer resolved `C-+' to
-`doom/reset-font-size').  Planting the chords in MAP's own state maps
+never fires (observed 2026-10-06).  Planting the chords in MAP's own state maps
 makes them win in every state; the plain binding keeps them observable
 under `emacs -Q', where Evil is absent."
   (dolist (binding zettel-workspace-feed-zoom-keys)
@@ -4864,8 +4860,8 @@ byte-compiles on its own.  Returns FACE."
 ;; A keymap built inside `(defvar MAP (let ...))' is built ONCE per Emacs:
 ;; `defvar' skips its initializer when MAP is already bound, so a hot reload
 ;; leaves the live keymap as the FIRST load built it and every chord added
-;; since is silently absent (observed 2026-10-11: `M-0' still ran Doom's
-;; `+workspace/switch-to-final' after the module that binds it reloaded).
+;; since is silently absent (observed 2026-10-11: `M-0' still ran its
+;; old command after the module that binds it reloaded).
 ;; Refilling the map IN PLACE on every load makes the live map equal the
 ;; source by construction.  In place rather than a new keymap, because
 ;; `minor-mode-map-alist' and every buffer's `use-local-map' hold the keymap

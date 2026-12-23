@@ -1151,7 +1151,7 @@ re-signals."
         (should
          (equal (zettel-workspace--default-log-directory)
                 (file-name-as-directory
-                 (expand-file-name (format "doom-zettel-%d" (user-uid))
+                 (expand-file-name (format "zettel-%d" (user-uid))
                                    temporary-file-directory))))
       (delete-directory tmpdir t))))
 
@@ -1229,13 +1229,13 @@ directory."
          (temporary-file-directory (file-name-as-directory tmpdir))
          (expected-dir (zettel-workspace--default-log-directory))
          (zettel-workspace-log-file-name
-          (expand-file-name "doom-zettel.log" expected-dir))
+          (expand-file-name "zettel.log" expected-dir))
          (zettel-workspace--validated-private-log-directories
           (make-hash-table :test #'equal)))
     (unwind-protect
         (progn
           (should (equal (zettel-workspace--logfile-path)
-                         (expand-file-name "doom-zettel.log" expected-dir)))
+                         (expand-file-name "zettel.log" expected-dir)))
           (should (file-directory-p expected-dir))
           (should (= (logand (file-modes expected-dir) #o777) #o700))
           (should (gethash expected-dir
@@ -1248,7 +1248,7 @@ directory."
          (temporary-file-directory (file-name-as-directory tmpdir))
          (expected-dir (zettel-workspace--default-log-directory))
          (zettel-workspace-log-file-name
-          (expand-file-name "doom-zettel.log" expected-dir))
+          (expand-file-name "zettel.log" expected-dir))
          (zettel-workspace--validated-private-log-directories
           (make-hash-table :test #'equal)))
     (unwind-protect
@@ -1271,7 +1271,7 @@ directory."
          (target (expand-file-name "target" tmpdir))
          (expected-dir (zettel-workspace--default-log-directory))
          (zettel-workspace-log-file-name
-          (expand-file-name "doom-zettel.log" expected-dir))
+          (expand-file-name "zettel.log" expected-dir))
          (zettel-workspace--validated-private-log-directories
           (make-hash-table :test #'equal)))
     (unwind-protect
