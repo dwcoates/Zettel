@@ -287,6 +287,7 @@ returning the SHA string (or the sentinel \"unknown\" when undetermined)."
 (zettel-workspace--load-module "home")
 (zettel-home-name-server)
 (zettel-workspace--load-module "core")
+(zettel-workspace--load-module "keys")
 ;; WHY: stall-culprit.el times every timer, command and daemon connection
 ;; handler the command loop runs, so stall.el can name what held the loop.
 ;; It needs only core.el's clock, and loads before connect.el, whose
@@ -348,6 +349,7 @@ returning the SHA string (or the sentinel \"unknown\" when undetermined)."
 ;; accessors that nearly every other module uses.  Must load right
 ;; after core.el (which provides the logging primitives workspace.el
 ;; calls) and before everything else.
+(zettel-workspace--load-module "perspectives")
 (zettel-workspace--load-module "workspace")
 ;; WHY: host.el is the zettel.v1 HOST section (register / select /
 ;; WatchHostWorkspace / adopt).  It registers on daemon-link.el's up/down

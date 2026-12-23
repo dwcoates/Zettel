@@ -313,6 +313,8 @@ advice's effect would be invisible)."
   (defun persp-contain-buffer-p (_buf _persp) "Stub." nil))
 (unless (fboundp 'persp-remove-buffer)
   (defun persp-remove-buffer (_buf &optional _persp) "Stub." nil))
+(unless (fboundp 'get-current-persp)
+  (defun get-current-persp (&rest _) "Stub: the test workspace." "test-ws"))
 (unless (fboundp 'safe-persp-name)
   (defun safe-persp-name (persp) "Stub." persp))
 
