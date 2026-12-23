@@ -1,0 +1,32 @@
+#!/usr/bin/env bash
+# zettel-doom: run a command of the Doom Zettel installed.
+#
+# Usage: zettel-doom COMMAND [ARGUMENT...]
+#   zettel-doom env      read this shell's environment into Zettel's Emacs
+#   zettel-doom sync     apply a change to your packages or modules
+#   zettel-doom doctor   check Emacs and Doom for problems
+#
+# Doom's own `doom` command acts on whichever Doom the shell names; this one
+# acts on Zettel's and no other.
+set -euo pipefail
+
+MODULE="$(cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")/.." && pwd -P)"
+# shellcheck source=lib-home.sh
+. "$MODULE/bin/lib-home.sh"
+# shellcheck source=lib-doom.sh
+. "$MODULE/bin/lib-doom.sh"
+
+refuse() { printf 'zettel-doom: %s\n' "$1" >&2; exit 1; }
+
+[ $# -gt 0 ] || { sed -n '4,7p' "$MODULE/bin/zettel-doom" | sed 's/^# \{0,1\}//' >&2; exit 2; }
+ZETTEL_HOME="$(zettel_home)"
+export ZETTEL_HOME
+[ -f "$ZETTEL_HOME/doom/bin/doom" ] || refuse "no Doom is installed in $ZETTEL_HOME/doom; run $MODULE/bin/requirements.sh install"
+EMACS="$(zettel_emacs_program)" || refuse "there is no Emacs to run Doom with ($EMACS); run $MODULE/bin/requirements.sh install"
+
+case "$1" in
+  env) shift; doom_env "$EMACS" "$ZETTEL_HOME/doom" "$MODULE/doom" "$@" ;;
+  # The env file is written by `env` alone, which knows what to leave out.
+  sync) shift; doom_command "$EMACS" "$ZETTEL_HOME/doom" "$MODULE/doom" sync -e "$@" ;;
+  *) doom_command "$EMACS" "$ZETTEL_HOME/doom" "$MODULE/doom" "$@" ;;
+esac

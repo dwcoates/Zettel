@@ -1,0 +1,37 @@
+#!/usr/bin/env bash
+# zettel-emacs: start Zettel's Emacs, on Zettel's own Doom.
+#
+# Usage: zettel-emacs [EMACS-ARGUMENT...]
+#
+# The Doom is the one bin/requirements.sh installed under Zettel's home, and
+# its configuration is the doom/ directory of the checkout this script stands
+# in, so nothing of another Emacs or Doom the user has is read or written.
+#
+# THE HOME IS IN THE ENVIRONMENT EMACS RUNS WITH, so every program it starts
+# reads and writes the same one.
+set -euo pipefail
+
+# The libraries stand beside this script, whichever link it was reached by.
+MODULE="$(cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")/.." && pwd -P)"
+# shellcheck source=lib-home.sh
+. "$MODULE/bin/lib-home.sh"
+# shellcheck source=lib-doom.sh
+. "$MODULE/bin/lib-doom.sh"
+
+# refuse MESSAGE: say why Emacs did not start, in an alert too when no terminal
+# reads stderr and macOS can show one.
+refuse() {
+  printf 'zettel-emacs: %s\n' "$1" >&2
+  if [ ! -t 2 ] && [ -z "${ZETTEL_STARTER_NO_ALERT:-}" ] && [ -x /usr/bin/osascript ]; then
+    /usr/bin/osascript -e 'on run argv' -e 'display alert "Zettel Emacs did not start" message (item 1 of argv) as critical' -e 'end run' "$1" >/dev/null
+  fi
+  exit 1
+}
+
+ZETTEL_HOME="$(zettel_home)"
+export ZETTEL_HOME
+[ -f "$ZETTEL_HOME/doom/early-init.el" ] || refuse "no Doom is installed in $ZETTEL_HOME/doom; run $MODULE/bin/requirements.sh install"
+EMACS="$(zettel_emacs_program)" || refuse "there is no Emacs to run ($EMACS); run $MODULE/bin/requirements.sh install"
+
+doom_environment "$ZETTEL_HOME/doom" "$MODULE/doom"
+exec "$EMACS" --init-directory "$ZETTEL_HOME/doom" "$@"

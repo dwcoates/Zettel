@@ -5,7 +5,7 @@
 #   run.sh --check     report every requirement's status; changes nothing
 #   run.sh --install   install every requirement that is missing or outdated
 #   run.sh --verify    run the requirements test suites (after a manifest or runner fix)
-#   run.sh --finish    refresh Doom (doom env, doom sync), then run doom doctor
+#   run.sh --finish    refresh Zettel's Doom (bin/zettel-doom env, sync), then run its doctor
 #
 # Exit codes:
 #   --check, --install: 0 every required requirement is met
@@ -13,7 +13,7 @@
 #                       2 the requirements could not be read (the report says why)
 #   --verify:           0 every suite passed, 1 a suite failed
 #   --finish:           0 Doom refreshed and doctor found nothing, 1 doctor reported findings,
-#                       2 doom env or doom sync failed
+#                       2 zettel-doom env or sync failed
 #   any verb:           2 usage error
 
 set -uo pipefail
@@ -45,13 +45,13 @@ case "${1:-}" in
     exit "$status"
     ;;
   --finish)
-    command -v doom >/dev/null 2>&1 || die "doom is not on PATH; install Doom Emacs first"
+    DOOM="$MODULE_DIR/bin/zettel-doom"
     log "refreshing Doom's environment"
-    doom env || die "doom env failed"
+    "$DOOM" env || die "doom env failed"
     log "syncing Doom's packages"
-    doom sync || die "doom sync failed"
+    "$DOOM" sync || die "doom sync failed"
     log "running doom doctor"
-    out="$(doom doctor 2>&1)"
+    out="$("$DOOM" doctor 2>&1)"
     printf '%s\n' "$out"
     if grep -q 'zettel:' <<<"$out"; then exit 1; fi
     ;;
