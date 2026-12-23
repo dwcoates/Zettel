@@ -18,6 +18,11 @@ Each point is marked where its standing matters:
 - Stopped. Nothing has started: no research, dispatch, test run or profile.
 - The workspace starts on one notice from the workspace `zettel-extraction`,
   described next.
+- Asked of `zettel-extraction` and still open:
+  - Carry this file over to `docs/optimization/PLAN.md` in the new repository,
+    from the tip of this workspace's old branch at that time.
+  - Keep that old branch until this workspace confirms the file arrived.
+  - Warn this workspace before any record the baseline needs is lost.
 
 ## When it starts
 
@@ -59,11 +64,14 @@ code faster.
 **Rulings.**
 
 - The owner wants drastic improvements and a very high bar for success. This is
-  meant to be an exhaustive effort. Credits are there to be used on it, but
-  never burned for their own sake.
+  meant to be an exhaustive effort.
+- The owner has many credits to use before they reset, so they are to be used on
+  this now, but never burned for their own sake.
 - The program does not set the leads' targets. Each lead is given its area's
   objective, what is already measured, and this standard. It sets its own goals
   and adapts them as it learns.
+- Each lead posts the goals it chooses on the scoreboard, so the owner can see
+  how ambitious they are.
 - A small win does not finish an area. Its lead goes on until it has done as
   well as can be done, or has evidence that the remaining cost cannot be
   reduced, and says which.
@@ -78,6 +86,12 @@ code faster.
 ## How the work is organized
 
 **Rulings.**
+
+### This workspace
+
+- It coordinates the areas and lands nothing itself. The workspaces it creates
+  do the work and land it.
+- It is a subsection's lead, so it never finishes.
 
 ### Leads and teams
 
@@ -95,6 +109,8 @@ code faster.
 
 ### Implementation
 
+- Each lead starts by writing a measured, ranked list of what it will tackle. The
+  list needs no approval.
 - Leads prefer strategies made of independent improvements. Each is built by its
   own one-shot child and ships alongside its siblings, so none blocks another.
 - A change that needs another change is packaged with it as one change, so the
@@ -126,6 +142,8 @@ code faster.
 - Workspaces: pass `-model opus` to `zettel workspace create`, then run
   `zettel workspace set WS -effort high`, since create has no effort flag.
   Confirm both before the workspace starts its work.
+- The owner's instruction here is the permission to choose the model and effort
+  for every workspace and subagent, at every depth. Nobody asks for it again.
 - Subagents: set the model and effort explicitly. Do not use the predefined
   agents for design or implementation, because they are fixed to Sonnet, to
   Fable, or to Opus at low or medium effort.
@@ -166,12 +184,18 @@ What belongs there:
   retry delays, grace periods, settle windows.
 - CPU left unused below the configured limits is to be found and filled. The
   limits are the owner's and are not raised.
+- Build optimization and reuse optimization are both approved as areas.
 - Pruning is not limited to the existing redundancy tool. Fix the tool's
   deficiencies, or build an entirely new method if its failure modes are
   fundamental to the technique.
 - The owner believes there are drastically too many integration tests. Audit all
   of them, and reduce them drastically by writing unit tests that exercise only
   the intended code.
+
+- Two features stay off for the whole of this program, on purpose. Nobody
+  enables either one, whatever a measurement suggests:
+  - the merge queue's automatic model change
+  - the CPU governor for tests
 
 **Working rules.**
 
@@ -207,6 +231,12 @@ This is a starting list. Merge, split or add areas where research supports it,
 and tell the owner what changed.
 
 1. **Admission.** Fill the unused CPU under the existing limits.
+   - The governor that enforces those limits stays off during the program (see
+     "Rules for every area"). Working rule: this area may improve the governor's
+     code and unit test it, ready for when the owner turns it back on, but it
+     never turns it on to measure the effect.
+   - First find out what decides how many tests run at once while it is off.
+     The measurements of unused CPU below were taken with it on.
 2. **Pruning.** Remove tests that add no coverage, in every package. Validate
    the redundancy tool (`zettel test redundancy`) first, then fix or replace it.
 3. **Shared setup.** Consolidate initialization (harnesses, daemons, stores, e2e
@@ -293,6 +323,12 @@ The order that follows (working rule):
 last week or so before the move are the baseline. Check that the new
 repository's numbers are probably consistent with them, and look into anything
 clearly off before relying on it.
+
+- The baseline was recorded with the CPU governor on, and the program runs with it
+  off. Gate wall time is therefore compared only between runs with the governor
+  in the same state. Gate CPU is the safer comparison across the two.
+- Read the baseline from the archived records named below. The live metrics store
+  drops anything older than 30 days, and the program may run longer than that.
 
 The scoreboard tracks gate wall time, gate CPU, reuse rate by suite, test count
 and lines by tier, and production latencies, CPU and memory. Every area reports
