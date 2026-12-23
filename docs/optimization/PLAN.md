@@ -18,10 +18,9 @@ Each point is marked where its standing matters:
 - Stopped. Nothing has started: no research, dispatch, test run or profile.
 - The workspace starts on one notice from the workspace `zettel-extraction`,
   described next.
+- This workspace and this file moved to the new repository on 2026-12-23, and the
+  file was checked against the old branch. The move is not the completion notice.
 - Asked of `zettel-extraction` and still open:
-  - Carry this file over to `docs/optimization/PLAN.md` in the new repository,
-    from the tip of this workspace's old branch at that time.
-  - Keep that old branch until this workspace confirms the file arrived.
   - Warn this workspace before any record the baseline needs is lost.
 
 ## When it starts
