@@ -63,6 +63,7 @@ Doom on your machine.
   | `packages.el` | Packages to add, with `package!`. |
   | `modules/` | Doom modules you wrote, as `modules/<category>/<name>/`. |
   | `custom.el` | What Emacs's own Customize saves. |
+  | `metaprompt.md` | Your own rules for every agent. New sessions follow them after Zettel's. |
 
 - After changing `init.el`, `packages.el` or `modules/`, run `zettel-doom sync`
   and restart Emacs. After changing your shell profile, run `zettel-doom env`.

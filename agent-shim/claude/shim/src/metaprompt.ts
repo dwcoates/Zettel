@@ -14,50 +14,67 @@
  * arming anything, and it never appears in the transcript as something the
  * user said.
  *
- * The file is read from ONE CANONICAL LOCATION — the doom config checkout at
- * `~/.config/doom` — and the session's cwd plays no part in resolving it. It
- * used to be read out of the session's own worktree, so each branch's copy
- * governed the sessions running on it. That is the wrong shape: the guidelines
- * are HARNESS POLICY, not per-project content, so every session in every
- * workspace and every repository answers under the same version-controlled
- * copy, and a feature branch that edits `metaprompt.md` cannot fork the policy
- * for its own sessions before the edit is reviewed and merged.
+ * TWO FILES MAKE IT. Zettel's own rules are read from the module THIS SHIM WAS
+ * BUILT IN, so a running shim always has the rules it shipped with, wherever
+ * the checkout stands. The user's rules are read from their configuration
+ * directory in Zettel's home (`config/metaprompt.md`) and follow Zettel's.
+ *
+ * The session's cwd plays no part in resolving either. They used to be read out
+ * of the session's own worktree, so each branch's copy governed the sessions
+ * running on it. That is the wrong shape: the guidelines are HARNESS POLICY,
+ * not per-project content, so every session in every workspace and every
+ * repository answers under the same version-controlled copy, and a feature
+ * branch that edits `metaprompt.md` cannot fork the policy for its own sessions
+ * before the edit is reviewed and merged.
  */
 import { readFileSync } from "node:fs";
-import { homedir } from "node:os";
 import path from "node:path";
+import { fileURLToPath } from "node:url";
+import { inZettelHome } from "../../../logging/ts/home.js";
 import type { LeadSpace, WorkspaceLanding, WorkspaceStanding } from "./engine/profile.js";
 
-/** The doom config checkout's location, relative to the user's home. */
-export const DOOM_CHECKOUT_REL_PATH = ".config/doom";
+/** Where the metaprompt's files are read from. */
+export interface MetapromptSource {
+  /** The Zettel module's directory, which holds Zettel's own rules. */
+  readonly module: string;
+  /** The user's rules, a file that need not exist. */
+  readonly userRules: string;
+}
+
+/** The module's directory: this file stands at `agent-shim/claude/shim/{src,dist}` in it. */
+const MODULE = fileURLToPath(new URL("../../../..", import.meta.url));
+
+/** The user's rules' name inside Zettel's home. */
+const USER_RULES_REL_PATH = ["config", "metaprompt.md"] as const;
+
+/** The module this shim was built in, and the user's rules in this process's Zettel home. */
+export function metapromptSource(): MetapromptSource {
+  return {
+    module: MODULE,
+    userRules: inZettelHome(...USER_RULES_REL_PATH),
+  };
+}
+
+/** Zettel's own rules, relative to the module. */
+export const METAPROMPT_REL_PATH = "metaprompt.md";
 
 /**
- * In-repo location of the metaprompt, relative to the doom checkout root.
- *
- * Mirrors the Emacs side (`zettel-workspace-metaprompt-file` in input.el), which
- * resolves the same file inside the checkout Emacs itself was loaded from.
- */
-export const METAPROMPT_REL_PATH = "modules/app/zettel/metaprompt.md";
-
-/**
- * In-repo location of each landing's section, relative to the doom checkout
- * root. The core metaprompt holds everything that is not about how work
+ * Each landing's section, relative to the module. The core metaprompt holds everything that is not about how work
  * reaches the main branch; each landing file holds the rest for its landing.
  * A lead's landing has no file here: a lead lands nothing, and its rules are
  * the lead prescription (LEAD_PRESCRIPTION_REL_PATH).
  */
 export const LANDING_REL_PATHS: Readonly<Record<Exclude<WorkspaceLanding, "lead">, string>> = {
-  through_queue: "modules/app/zettel/metaprompt-merge-queue.md",
-  bypassing_queue: "modules/app/zettel/metaprompt-queue-bypass.md",
+  through_queue: "metaprompt-merge-queue.md",
+  bypassing_queue: "metaprompt-queue-bypass.md",
 };
 
 /**
- * In-repo location of THE ONE LEAD PRESCRIPTION, relative to the doom checkout
- * root. Everything before its first marker line (LEAD_SECTION_MARKER) is the
+ * THE ONE LEAD PRESCRIPTION, relative to the module. Everything before its first marker line (LEAD_SECTION_MARKER) is the
  * part every lead shares; each marker starts its kind's section, which runs to
  * the next marker or the end of the file.
  */
-export const LEAD_PRESCRIPTION_REL_PATH = "modules/app/zettel/metaprompt-lead.md";
+export const LEAD_PRESCRIPTION_REL_PATH = "metaprompt-lead.md";
 
 /** A lead prescription's section marker line, naming the kind of space the section is for. */
 const LEAD_SECTION_MARKER = /^<!-- lead-section: (.*) -->$/;
@@ -66,12 +83,11 @@ const LEAD_SECTION_MARKER = /^<!-- lead-section: (.*) -->$/;
 const LEAD_SPACES: readonly LeadSpace[] = ["repository", "merge_queue", "subsection", "one_shots"];
 
 /**
- * The text of LANDING's section. Read only when the core metaprompt exists: a
- * checkout that carries the core but not a landing file is broken, and that is
- * an error rather than a session run without its landing rules.
+ * The text of LANDING's section. A module without it is broken, and that is an
+ * error rather than a session run without its landing rules.
  */
-export function readLandingSection(landing: Exclude<WorkspaceLanding, "lead">, home: string = homedir()): string {
-  const at = path.join(home, DOOM_CHECKOUT_REL_PATH, LANDING_REL_PATHS[landing]);
+export function readLandingSection(landing: Exclude<WorkspaceLanding, "lead">, source: MetapromptSource = metapromptSource()): string {
+  const at = path.join(source.module, LANDING_REL_PATHS[landing]);
   let raw: string;
   try {
     raw = readFileSync(at, "utf8");
@@ -91,14 +107,13 @@ export function readLandingSection(landing: Exclude<WorkspaceLanding, "lead">, h
  * SPACE's own section, each trimmed and joined by a blank line. A kind with no
  * section takes the shared part alone.
  *
- * Read only when the core metaprompt exists, as a landing section is, and
- * failing as one does: a file that is missing, unreadable or blank is a broken
+ * Read as a landing section is, and failing as one does: a file that is missing, unreadable or blank is a broken
  * checkout, and so is one with no shared part, a marker naming no kind of
  * space, a kind marked twice, or a marked section left empty. Each is an
  * error, never a session run under some other file's rules.
  */
-export function readLeadPrescription(space: LeadSpace, home: string = homedir()): string {
-  const at = path.join(home, DOOM_CHECKOUT_REL_PATH, LEAD_PRESCRIPTION_REL_PATH);
+export function readLeadPrescription(space: LeadSpace, source: MetapromptSource = metapromptSource()): string {
+  const at = path.join(source.module, LEAD_PRESCRIPTION_REL_PATH);
   let raw: string;
   try {
     raw = readFileSync(at, "utf8");
@@ -139,38 +154,48 @@ export function readLeadPrescription(space: LeadSpace, home: string = homedir())
   return `${sharedText}\n\n${ownText}`;
 }
 
-/**
- * Absolute path of the canonical metaprompt.
- *
- * HOME defaults to the running user's home directory and exists so tests can
- * resolve against a throwaway home instead of the developer's real one.
- */
-export function metapromptPath(home: string = homedir()): string {
-  return path.join(home, DOOM_CHECKOUT_REL_PATH, METAPROMPT_REL_PATH);
+/** Absolute path of Zettel's own rules in SOURCE. */
+export function metapromptPath(source: MetapromptSource = metapromptSource()): string {
+  return path.join(source.module, METAPROMPT_REL_PATH);
 }
 
 /**
- * The canonical metaprompt's text, or `undefined` when this machine carries
- * no doom checkout.
- *
- * ABSENCE IS NORMAL AND SILENT: a machine may run the shim without the doom
- * config checkout present, and a session with no guidelines file simply has no
- * guidelines to impose. Absence is the ONLY tolerated failure — a file that
- * exists but cannot be read is a broken checkout or a permission fault, and
- * the error is rethrown rather than degraded into "no guidelines", which would
- * silently run the session unguided and look identical to the normal case.
- *
- * A blank file is treated as no metaprompt: appending an empty section to the
- * system prompt says nothing and only muddies what the model is handed.
+ * Zettel's own rules. The shim ships in the module that holds them, so a file
+ * that is missing, unreadable or blank is a broken checkout: an error, never a
+ * session run without its rules.
  */
-export function readMetaprompt(home: string = homedir()): string | undefined {
+export function readMetaprompt(source: MetapromptSource = metapromptSource()): string {
+  const at = metapromptPath(source);
   let raw: string;
   try {
-    raw = readFileSync(metapromptPath(home), "utf8");
+    raw = readFileSync(at, "utf8");
+  } catch (err) {
+    throw new Error(
+      `shim: reading the metaprompt at ${at} failed: ${err instanceof Error ? err.message : String(err)}`,
+      { cause: err },
+    );
+  }
+  const text = raw.trim();
+  if (text === "") throw new Error(`shim: the metaprompt at ${at} is empty`);
+  return text;
+}
+
+/**
+ * The user's own rules, or `undefined` when they keep none.
+ *
+ * ABSENCE IS NORMAL: a user need not write any. It is the ONLY tolerated
+ * failure: a file that stands there but cannot be read is an error, because a
+ * session silently run without its user's rules looks like one whose user has
+ * none. A blank file is no rules.
+ */
+export function readUserRules(source: MetapromptSource = metapromptSource()): string | undefined {
+  let raw: string;
+  try {
+    raw = readFileSync(source.userRules, "utf8");
   } catch (err) {
     if ((err as NodeJS.ErrnoException).code === "ENOENT") return undefined;
     throw new Error(
-      `shim: reading the metaprompt at ${metapromptPath(home)} failed: ${err instanceof Error ? err.message : String(err)}`,
+      `shim: reading the user's rules at ${source.userRules} failed: ${err instanceof Error ? err.message : String(err)}`,
       { cause: err },
     );
   }
@@ -236,15 +261,15 @@ export function standingSection(standing: WorkspaceStanding): string {
  * landing's section (none for a lead's landing, which lands nothing), then a
  * lead's prescription for the kind of space it leads.
  */
-function landingSections(standing: WorkspaceStanding, landing: WorkspaceLanding, home: string): string[] {
-  const sections = landing === "lead" ? [] : [readLandingSection(landing, home)];
-  if (standing.kind === "lead") sections.push(readLeadPrescription(standing.space, home));
+function landingSections(standing: WorkspaceStanding, landing: WorkspaceLanding, source: MetapromptSource): string[] {
+  const sections = landing === "lead" ? [] : [readLandingSection(landing, source)];
+  if (standing.kind === "lead") sections.push(readLeadPrescription(standing.space, source));
   return sections;
 }
 
 /**
  * The session's `systemPrompt` option: the `claude_code` preset with the
- * metaprompt appended, then the landing's section and a lead's prescription
+ * metaprompt appended, then the user's own rules, then the landing's section and a lead's prescription
  * (landingSections), then the section naming WORKSPACENAME, the workspace the
  * session runs in (workspaceSection), then the section stating STANDING
  * (standingSection), which is ALWAYS LAST.
@@ -259,7 +284,7 @@ export function systemPromptOption(
   workspaceName: string,
   standing: WorkspaceStanding,
   landing: WorkspaceLanding,
-  home: string = homedir(),
+  source: MetapromptSource = metapromptSource(),
 ): SystemPromptOption {
   if (workspaceName === "") {
     throw new Error("shim: the system prompt names its workspace, and the workspace name is empty");
@@ -267,18 +292,20 @@ export function systemPromptOption(
   if (landing === "lead" && standing.kind !== "lead") {
     throw new Error("shim: the system prompt was asked for a lead's landing beside a standing that leads no space");
   }
-  const metaprompt = readMetaprompt(home);
+  const userRules = readUserRules(source);
   // THE STANDING NOTICE MUST STAY THE LAST SECTION APPENDED. Whenever the
   // system prompt is changed -- a section added, moved or reordered, here or
   // anywhere else it is assembled -- standingSection stays at the very end, so
   // the last thing every agent reads before acting is how its workspace
   // stands. metaprompt.test.ts pins it last for every standing.
-  // THE LANDING SECTION FOLLOWS THE CORE: the merge-queue rules for a
+  // THE LANDING SECTION FOLLOWS THE CORE AND THE USER'S RULES: the merge-queue rules for a
   // session landing through the queue, the bypass directive for one holding
   // the queue bypass mode, none for a lead's landing. A lead's prescription
   // follows it. No session reads another landing's file.
   const sections = [
-    ...(metaprompt !== undefined ? [metaprompt, ...landingSections(standing, landing, home)] : []),
+    readMetaprompt(source),
+    ...(userRules !== undefined ? [userRules] : []),
+    ...landingSections(standing, landing, source),
     workspaceSection(workspaceName),
     standingSection(standing),
   ];

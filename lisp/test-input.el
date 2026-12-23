@@ -794,6 +794,26 @@ The notices it hands its page are captured in
       (should (string-match-p (regexp-quote zettel-workspace--meta-close) text))
       (should (string-suffix-p "hello" text)))))
 
+(ert-deftest zettel-workspace-input-metaprompt-directive-names-zettels-own-rules-alone ()
+  "A user who keeps no rules of their own is pointed at Zettel's only."
+  (let ((process-environment (cons "ZETTEL_HOME=/nonexistent/zettel" process-environment)))
+    (should (equal (zettel-workspace--command-prefix-for "ws-one")
+                   zettel-workspace--command-prefix))))
+
+(ert-deftest zettel-workspace-input-metaprompt-directive-names-the-users-rules-too ()
+  "A user's own rules are re-read after Zettel's."
+  (let* ((home (make-temp-file "zettel-rules" t))
+         (process-environment (cons (concat "ZETTEL_HOME=" home) process-environment))
+         (rules (expand-file-name zettel-workspace-user-rules-path home)))
+    (unwind-protect
+        (progn
+          (make-directory (file-name-directory rules))
+          (write-region "Commit often.\n" nil rules nil 'quiet)
+          (should (equal (zettel-workspace--command-prefix-for "ws-one")
+                         (concat zettel-workspace--command-prefix " Then re-read my own rules at "
+                                 rules " and follow them too."))))
+      (delete-directory home t))))
+
 (ert-deftest zettel-workspace-input-ordinary-send-carries-no-metaprompt ()
   "An ordinary send prepends nothing: the metaprompt is the system prompt."
   (zettel-workspace-test-input--with
