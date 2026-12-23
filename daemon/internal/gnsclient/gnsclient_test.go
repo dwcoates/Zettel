@@ -81,7 +81,7 @@ func TestWhoami(t *testing.T) {
 		want    string
 		wantErr bool
 	}{
-		{name: "a banner before the json", out: "  Username: dodge\n{\"username\":\"dodge\",\"email\":\"d@x\"}", want: "dodge"},
+		{name: "a banner before the json", out: "  Username: ada\n{\"username\":\"ada\",\"email\":\"d@x\"}", want: "ada"},
 		{name: "no username", out: `{"email":"d@x"}`, wantErr: true},
 		{name: "not json", out: "hello", wantErr: true},
 		{name: "gns fails", code: 1, wantErr: true},
@@ -181,7 +181,7 @@ func TestPipeHead(t *testing.T) {
 	}{
 		{name: "an empty pipe", out: `[]`, wantExists: true},
 		{name: "a pipe's newest entry", out: `[{"seq":42,"message":"x"}]`, want: 42, wantExists: true},
-		{name: "a pipe gns keeps none of", stderr: "Error: Pipe not found: user.dodge.tools.slack.channel.D1.echo [PIPE_NOT_FOUND]", code: 1},
+		{name: "a pipe gns keeps none of", stderr: "Error: Pipe not found: user.ada.tools.slack.channel.D1.echo [PIPE_NOT_FOUND]", code: 1},
 		{name: "any other refusal", stderr: "Error: Invalid or expired JWT", code: 1, wantErr: true},
 	}
 	for _, tt := range tests {
@@ -191,7 +191,7 @@ func TestPipeHead(t *testing.T) {
 			c, log := newClient(t, bin, 0)
 
 			// Act
-			got, exists, err := c.PipeHead(context.Background(), PipeFor("dodge", "C1"))
+			got, exists, err := c.PipeHead(context.Background(), PipeFor("ada", "C1"))
 
 			// Assert
 			if got != tt.want || exists != tt.wantExists || (err != nil) != tt.wantErr {

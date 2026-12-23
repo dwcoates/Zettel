@@ -224,6 +224,29 @@ root is what lets the two run at once.
    lifecycle steps.
 7. The old worktrees are removed once the owner confirms.
 
+## Phase 4: no Doom required
+
+The owner added this on 2026-12-23. It starts once phase 3 is done, with the
+question of whether it can be done and how, before any code.
+
+**The goal** is that Zettel works as a standalone Emacs package for someone who
+does not use Doom, and loses nothing for someone who does.
+
+- Every Doom function, macro and variable Zettel calls gets an equivalent of
+  Zettel's own, behind Zettel's names.
+- The first count, of direct uses in `lisp/` and `config.el`, is about 35 Doom
+  names. Most are the workspaces module (`+workspaces-*`, `+workspace/*`),
+  the leader map and `map!`, `after!`, and the dashboard.
+- What Zettel gets from Doom without naming it is not in that count, and is the
+  first thing to measure: the packages Doom installs and pins (persp-mode,
+  evil, company, treemacs, magit, vterm), its hooks, its popup rules, its
+  `doom env` file, and its theme.
+- The check is a plain Emacs, with no Doom on the machine, that loads the
+  package and passes the same suites as the Doom one.
+- The home, the starter and the command built in phase 2 do not depend on
+  Doom, so they stay. The Doom that phase 2 installs becomes one choice of
+  editor configuration, not a requirement.
+
 ## Open questions for the owner
 
 1. **Which Doom settings Zettel ships**, reviewed when the tracked `doom/` is

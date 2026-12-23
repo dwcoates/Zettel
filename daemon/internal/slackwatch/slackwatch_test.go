@@ -411,7 +411,7 @@ func TestSubscribingToADirectMessageRecordsThatItIsPolled(t *testing.T) {
 
 	// Assert
 	rec := r.record(t, "info", opVerb, "GNS keeps no echo pipe for the thread's channel; the thread is followed by polling it")
-	want := dlog.Context{"subscriber": string(r.ws.ID), "thread": dmKey.String(), "channel": "D01ABTZFLBA", "pipe": "user.dodge.tools.slack.channel.D01ABTZFLBA.echo",
+	want := dlog.Context{"subscriber": string(r.ws.ID), "thread": dmKey.String(), "channel": "D0123ABCDEF", "pipe": "user.ada.tools.slack.channel.D0123ABCDEF.echo",
 		"cursor_ts": dmKey.ThreadTS, "poll_every": "15s"}
 	if !reflect.DeepEqual(rec.Context, want) {
 		t.Fatalf("record context = %+v, want %+v", rec.Context, want)
@@ -830,7 +830,7 @@ func TestReadMarksTheWorkspacesOwnPosts(t *testing.T) {
 	// Arrange
 	r := newRig(t)
 	r.subscribe(t, watcherstore.SlackThreadModeRespond)
-	r.gns.thread = []gnsclient.ThreadMessage{{TS: "1.1", Author: "alice", Text: "root"}, {TS: "1.2", Author: "dodge", Text: r.gns.posts[0]}}
+	r.gns.thread = []gnsclient.ThreadMessage{{TS: "1.1", Author: "alice", Text: "root"}, {TS: "1.2", Author: "ada", Text: r.gns.posts[0]}}
 
 	// Act
 	key, msgs, err := r.w.Read(context.Background(), r.ws.ID, threadURL, 25)
@@ -849,7 +849,7 @@ func TestStatusNamesWhatTheReactionSettingsMiss(t *testing.T) {
 	login, subs, _, polls, err := r.w.Status(context.Background())
 
 	// Assert
-	if err != nil || login.Username != "dodge" || len(subs) != 0 || !reflect.DeepEqual(polls.Missing, []string{"a watch user", "a repository", "a binding"}) {
+	if err != nil || login.Username != "ada" || len(subs) != 0 || !reflect.DeepEqual(polls.Missing, []string{"a watch user", "a repository", "a binding"}) {
 		t.Fatalf("Status = %+v, %v, %+v, %v", login, subs, polls, err)
 	}
 }
@@ -874,7 +874,7 @@ func (r *rig) settle(t *testing.T, bindings ...watcherstore.SlackReactionBinding
 var ackBinding = watcherstore.SlackReactionBinding{Emoji: "agent-ack", Thread: watcherstore.SlackReactionAnnounced}
 
 func reacted(ts string, emojis ...string) gnsclient.ReactedMessage {
-	return gnsclient.ReactedMessage{Channel: "C1", TS: ts, Permalink: "https://chesscom.slack.com/archives/C1/p" + strings.ReplaceAll(ts, ".", ""), Emojis: emojis}
+	return gnsclient.ReactedMessage{Channel: "C1", TS: ts, Permalink: "https://acme.slack.com/archives/C1/p" + strings.ReplaceAll(ts, ".", ""), Emojis: emojis}
 }
 
 func TestDispatchIDIsTheTriggersHash(t *testing.T) {
@@ -942,7 +942,7 @@ func TestADirectMessageReactionWithNoLinkFiresWithTheResolvedLink(t *testing.T) 
 	dm := reacted("1.2", "agent-ack")
 	dm.Channel, dm.Permalink = "D1", ""
 	r.gns.reacted = []gnsclient.ReactedMessage{dm}
-	r.gns.permalink = "https://chesscom.slack.com/archives/D1/p12"
+	r.gns.permalink = "https://acme.slack.com/archives/D1/p12"
 
 	// Act
 	r.w.PollReactions(context.Background())
@@ -965,7 +965,7 @@ func TestAReactionWhoseLinkCannotBeResolvedIsRecordedAndRetriedNextPoll(t *testi
 
 	// Act
 	r.w.PollReactions(context.Background())
-	r.gns.permalinkErr, r.gns.permalink = nil, "https://chesscom.slack.com/archives/D1/p12"
+	r.gns.permalinkErr, r.gns.permalink = nil, "https://acme.slack.com/archives/D1/p12"
 	r.w.PollReactions(context.Background())
 
 	// Assert

@@ -8,7 +8,7 @@ func TestIsHost(t *testing.T) {
 		host string
 		want bool
 	}{
-		{name: "the deployed GNS host", host: "gns.int.sgns.chess-platform.com", want: true},
+		{name: "the deployed GNS host", host: "gns.int.acme.example", want: true},
 		{name: "a host in upper case", host: "GNS.EXAMPLE.COM", want: true},
 		{name: "a host naming gns past its first label", host: "knowledge.gns.example.com", want: true},
 		{name: "a host with no gns in it", host: "github.com", want: false},
@@ -34,12 +34,12 @@ func TestParsePage(t *testing.T) {
 		want   Page
 		wantOK bool
 	}{
-		{name: "a key page", raw: "https://gns.int.sgns.chess-platform.com/key/teams.core.docs",
-			want: Page{Host: "gns.int.sgns.chess-platform.com", Key: "teams.core.docs"}, wantOK: true},
+		{name: "a key page", raw: "https://gns.int.acme.example/key/teams.core.docs",
+			want: Page{Host: "gns.int.acme.example", Key: "teams.core.docs"}, wantOK: true},
 		{name: "a prefix browse", raw: "https://gns.example.com/keys/teams.core", want: Page{Host: "gns.example.com", Key: "teams.core"}, wantOK: true},
 		{name: "an app with its view state", raw: "https://gns.example.com/app/teams.core.review.app?s=v%3Dreview#top",
 			want: Page{Host: "gns.example.com", Key: "teams.core.review.app"}, wantOK: true},
-		{name: "a host in upper case is lower-cased", raw: "http://GNS.Example.com/key/user.dodge", want: Page{Host: "gns.example.com", Key: "user.dodge"}, wantOK: true},
+		{name: "a host in upper case is lower-cased", raw: "http://GNS.Example.com/key/user.ada", want: Page{Host: "gns.example.com", Key: "user.ada"}, wantOK: true},
 		{name: "a one-segment key", raw: "https://gns.example.com/key/teams", want: Page{Host: "gns.example.com", Key: "teams"}, wantOK: true},
 		{name: "a host that is not GNS's", raw: "https://example.com/key/teams.core"},
 		{name: "a scheme other than http or https", raw: "ftp://gns.example.com/key/teams.core"},

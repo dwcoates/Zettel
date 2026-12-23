@@ -21,6 +21,10 @@
 (load (expand-file-name "test-helpers.el" (file-name-directory
                                             (or load-file-name buffer-file-name)))
       nil t)
+;; Zettel's own Doom loads this one, not the module, so its sites expand here.
+(load (expand-file-name "user-config.el" (file-name-directory
+                                          (or load-file-name buffer-file-name)))
+      nil t)
 
 ;;;; ---- core.el ----
 

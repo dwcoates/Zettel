@@ -30,6 +30,7 @@
   ;; There is no exclusion. During the overhaul many of these suites are RED by
   ;; design — their modules are being rewritten against zettel.v1 — and that
   ;; is the starting condition, not a reason to hide one.
+  (load (expand-file-name "test-user-config.el" dir) nil t)
   (load (expand-file-name "test-autosave.el" dir) nil t)
   (load (expand-file-name "test-clipboard-image.el" dir) nil t)
   (load (expand-file-name "test-kill-ring-picker.el" dir) nil t)

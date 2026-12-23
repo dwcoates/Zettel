@@ -73,11 +73,11 @@ Distinct collapsed key paths (dynamic map keys folded to `{file}`/`{question}`):
 | `attachment.allowedTools` | 502 | list |  |
 | `attachment.allowedTools[]` | 2011 | str | Agent / Read(~/**) |
 | `attachment.autoModeConsentFlow` | 122 | bool | false |
-| `attachment.banner` | 62 | str | [Truncated: PARTIAL view — /Users/owner/.config/doom/.claude/worktrees/age… / [Truncated: PARTIAL view — |
+| `attachment.banner` | 62 | str | [Truncated: PARTIAL view — ~/.config/doom/.claude/worktrees/age… / [Truncated: PARTIAL view — |
 | `attachment.bashFirst` | 83 | bool | true / false |
 | `attachment.blockingError` | 366 | dict |  |
 | `attachment.blockingError.blockingError` | 366 | str | ["$CLAUDE_PROJECT_DIR"/.claude/run-subproject-tests.sh]: daemon test suite faile… / ["$CLAUDE_PROJECT_DIR"/.cl |
-| `attachment.blockingError.command` | 366 | str | "$CLAUDE_PROJECT_DIR"/.claude/run-subproject-tests.sh / /Users/owner/.gns/sockets/hook.py |
+| `attachment.blockingError.command` | 366 | str | "$CLAUDE_PROJECT_DIR"/.claude/run-subproject-tests.sh / ~/.gns/sockets/hook.py |
 | `attachment.bypass` | 59 | bool | false |
 | `attachment.command` | 148117 | str | bash "${CLAUDE_PLUGIN_ROOT}/scripts/init.sh" / ~/.gns/sockets/hook.py |
 | `attachment.commandMode` | 1063 | str | prompt / task-notification |
@@ -86,12 +86,12 @@ Distinct collapsed key paths (dynamic map keys folded to `{file}`/`{question}`):
 | `attachment.content.contentDiffersFromDisk` | 146 | bool | false |
 | `attachment.content.file` | 343 | dict |  |
 | `attachment.content.file.content` | 343 | str | import { describe, expect, it } from "vitest";\nimport { readFileSync } from "no… / /**\n * The shim's exclusi |
-| `attachment.content.file.filePath` | 343 | str | /Users/owner/.config/doom/modules/app/zettel/agent-shim/claude/shim/te… / /Users/owner/.config |
+| `attachment.content.file.filePath` | 343 | str | ~/.config/doom/modules/app/zettel/agent-shim/claude/shim/te… / ~/.config |
 | `attachment.content.file.numLines` | 343 | int | 247 / 118 |
 | `attachment.content.file.startLine` | 343 | int | 1 |
 | `attachment.content.file.totalLines` | 343 | int | 247 / 118 |
-| `attachment.content.parent` | 63 | str | /Users/owner/workspace/ChessCom/explanation-engine/explanation-engine/CLAU… / /Users/owner/workspa |
-| `attachment.content.path` | 146 | str | /Users/owner/.claude/CLAUDE.md / /Users/owner/.config/doom/.claude/worktrees/agent-a2f4f5fb2c881d9 |
+| `attachment.content.parent` | 63 | str | ~/workspace/ChessCom/explanation-engine/explanation-engine/CLAU… / ~/workspa |
+| `attachment.content.path` | 146 | str | ~/.claude/CLAUDE.md / ~/.config/doom/.claude/worktrees/agent-a2f4f5fb2c881d9 |
 | `attachment.content.type` | 489 | str | Project / text |
 | `attachment.content[]` | 1922 | dict |  |
 | `attachment.content[].activeForm` | 1766 | str | Verifying daemon supersede coverage / Fixing create→id correlation |
@@ -112,10 +112,10 @@ Distinct collapsed key paths (dynamic map keys folded to `{file}`/`{question}`):
 | `attachment.data.verdict` | 9 | str | interrupt / wait |
 | `attachment.deltaSummary` | 48 | NoneType/str | null / Agent stalled: no progress for 600s (stream watchdog did not recover) |
 | `attachment.description` | 48 | str | Stage-2 error consolidation writer / Bifurcate dormant into hibernated/severed |
-| `attachment.displayPath` | 897 | str | Users/owner/.claude/CLAUDE.md / Users/owner/.claude/skills |
+| `attachment.displayPath` | 897 | str | Users/ada/.claude/CLAUDE.md / Users/ada/.claude/skills |
 | `attachment.durationMs` | 148117 | int | 23 / 64 |
 | `attachment.exitCode` | 148108 | int | 0 / 1 |
-| `attachment.filename` | 1557 | str | /Users/owner/.config/doom/modules/app/zettel/frontend-client.el / /Users/owner/.config/doom/AG |
+| `attachment.filename` | 1557 | str | ~/.config/doom/modules/app/zettel/frontend-client.el / ~/.config/doom/AG |
 | `attachment.files` | 2426 | list |  |
 | `attachment.files[]` | 6213 | dict |  |
 | `attachment.files[].diagnostics` | 6213 | list |  |
@@ -131,7 +131,7 @@ Distinct collapsed key paths (dynamic map keys folded to `{file}`/`{question}`):
 | `attachment.files[].diagnostics[].range.start.line` | 29126 | int | 29 / 31 |
 | `attachment.files[].diagnostics[].severity` | 29126 | str | Error / Info |
 | `attachment.files[].diagnostics[].source` | 29126 | str | compiler / unusedfunc |
-| `attachment.files[].uri` | 6213 | str | /Users/owner/.config/doom/modules/app/zettel/daemon/internal/sessiondr… / /Users/owner/.config |
+| `attachment.files[].uri` | 6213 | str | ~/.config/doom/modules/app/zettel/daemon/internal/sessiondr… / ~/.config |
 | `attachment.hookEvent` | 148491 | str | SessionStart / PreToolUse |
 | `attachment.hookName` | 148491 | str | SessionStart:startup / PreToolUse:Read |
 | `attachment.isInitial` | 6600 | bool | true / false |
@@ -150,12 +150,12 @@ Distinct collapsed key paths (dynamic map keys folded to `{file}`/`{question}`):
 | `attachment.origin.kind` | 358 | str | human / peer |
 | `attachment.origin.name` | 1 | str | fork |
 | `attachment.origin.senderTaskId` | 1 | str | ab08147d85455fd29 |
-| `attachment.outputFilePath` | 48 | str | /private/tmp/claude-501/-Users-owner--config-doom/648d0255-7e1c-462e-b3eb-… / /private/tmp/claude-501/-U |
-| `attachment.path` | 146 | str | /Users/owner/.claude/CLAUDE.md / /Users/owner/.config/doom/.claude/worktrees/agent-a2f4f5fb2c881d9 |
+| `attachment.outputFilePath` | 48 | str | /private/tmp/claude-501/-Users-ada--config-doom/648d0255-7e1c-462e-b3eb-… / /private/tmp/claude-501/-U |
+| `attachment.path` | 146 | str | ~/.claude/CLAUDE.md / ~/.config/doom/.claude/worktrees/agent-a2f4f5fb2c881d9 |
 | `attachment.pendingMcpServers` | 2363 | list |  |
 | `attachment.pendingMcpServers[]` | 517 | str | claude.ai Gmail / claude.ai Google Drive |
 | `attachment.planExists` | 3 | bool | false |
-| `attachment.planFilePath` | 3 | str | /Users/owner/.claude/plans/jazzy-puzzling-hare.md / /Users/owner/.claude/plans/reply-tidy-chipmunk |
+| `attachment.planFilePath` | 3 | str | ~/.claude/plans/jazzy-puzzling-hare.md / ~/.claude/plans/reply-tidy-chipmunk |
 | `attachment.prompt` | 1063 | list/str | also, as an aside, let's fix two other things about workspace restoration: the "… / also, update the AGENTS.md |
 | `attachment.prompt[]` | 8 | dict |  |
 | `attachment.prompt[].text` | 8 | str | please immediately fix the turn_active bug as prescribed and reload everything. … / and cancel the adverserial |
@@ -169,12 +169,12 @@ Distinct collapsed key paths (dynamic map keys folded to `{file}`/`{question}`):
 | `attachment.removedTypes[]` | 27 | str | claude-code-guide |
 | `attachment.showConcurrencyNote` | 2293 | bool | true |
 | `attachment.skillCount` | 4307 | int | 36 / 41 |
-| `attachment.skillDir` | 12 | str | /Users/owner/.claude/skills / /Users/owner/.config/doom-worktrees/uds-ack-track-before-send-uko/.c |
+| `attachment.skillDir` | 12 | str | ~/.claude/skills / ~/.config/doom-worktrees/uds-ack-track-before-send-uko/.c |
 | `attachment.skillNames` | 12 | list |  |
 | `attachment.skillNames[]` | 275 | str | workspace-close / build-status |
 | `attachment.skills` | 74 | list |  |
 | `attachment.skills[]` | 317 | dict |  |
-| `attachment.skills[].content` | 317 | str | Base directory for this skill: /Users/owner/.claude/skills/structural-inva… / Base directory for this sk |
+| `attachment.skills[].content` | 317 | str | Base directory for this skill: ~/.claude/skills/structural-inva… / Base directory for this sk |
 | `attachment.skills[].name` | 317 | str | structural-invariants / debug-emacs-zettel |
 | `attachment.skills[].path` | 317 | str | userSettings:structural-invariants / userSettings:debug-emacs-zettel |
 | `attachment.snippet` | 825 | str | 1	;;; frontend-client.el --- HTTP session client for the zettel daemon -*-… / 1	# Agents \n2	\n3	Always  |
@@ -375,7 +375,7 @@ Distinct collapsed key paths (dynamic map keys folded to `{file}`/`{question}`):
 | `snapshot.trackedFileBackups.{file}` | 165911 | dict |  |
 | `snapshot.trackedFileBackups.{file}.backupFileName` | 165911 | NoneType/str | 6f6339dfdc537381@v2 / 76095bdf9b42405d@v2 |
 | `snapshot.trackedFileBackups.{file}.backupTime` | 165911 | str | 2026-08-16T14:43:49.139Z / 2026-08-17T03:44:57.110Z |
-| `snapshot.trackedFileBackups.{file}.realParentDir` | 165676 | str | /Users/owner/workspace/ChessCom/explanation-engine-worktrees/cee-webapp/.g… / /Users/owner/workspa |
+| `snapshot.trackedFileBackups.{file}.realParentDir` | 165676 | str | ~/workspace/ChessCom/explanation-engine-worktrees/cee-webapp/.g… / ~/workspa |
 | `snapshot.trackedFileBackups.{file}.version` | 165911 | int | 2 / 10 |
 | `type` | 3339 | str | file-history-snapshot |
 
@@ -405,7 +405,7 @@ Distinct collapsed key paths (dynamic map keys folded to `{file}`/`{question}`):
 | `compactMetadata.trigger` | 209 | str | manual / auto |
 | `content` | 1077 | str | <command-name>/model</command-name>\n            <command-message>model</command… / <local-command-stdout>Kept |
 | `cronKind` | 13 | str | loop |
-| `cwd` | 10806 | str | /Users/owner / /Users/owner/.claude |
+| `cwd` | 10806 | str | ~ / ~/.claude |
 | `durationMs` | 4435 | int | 12626 / 17961 |
 | `entrypoint` | 10806 | str | cli / sdk-cli |
 | `error` | 27 | dict |  |
@@ -471,12 +471,12 @@ Distinct collapsed key paths (dynamic map keys folded to `{file}`/`{question}`):
 | `backup` | 611 | dict |  |
 | `backup.backupFileName` | 611 | NoneType/str | null / 38aca12b18686dda@v1 |
 | `backup.backupTime` | 611 | str | 2026-08-18T21:03:58.567Z / 2026-07-18T18:35:10.281Z |
-| `backup.realParentDir` | 598 | str | /private/tmp/claude-501/-Users-owner/f933d4e9-45f2-4259-b293-3bc02fa17e91/… / /Users/owner/.config |
+| `backup.realParentDir` | 598 | str | /private/tmp/claude-501/-Users-ada/f933d4e9-45f2-4259-b293-3bc02fa17e91/… / ~/.config |
 | `backup.version` | 611 | int | 1 |
 | `messageId` | 611 | str | 0f7c358e-5805-4a1e-ac57-8b6e8f74cddc / fdd43ffc-5a7c-466d-83db-d9e1b605602d |
 | `snapshotMessageId` | 611 | str | 09e64d52-15c2-4a2b-848a-14be345f16a7 / 6546d75d-a4bb-4228-8f9c-17ddec34442b |
 | `timestamp` | 611 | str | 2026-08-18T21:03:58.567Z / 2026-07-18T18:35:10.281Z |
-| `trackingPath` | 611 | str | /private/tmp/claude-501/-Users-owner/f933d4e9-45f2-4259-b293-3bc02fa17e91/… / modules/app/zettel/sta |
+| `trackingPath` | 611 | str | /private/tmp/claude-501/-Users-ada/f933d4e9-45f2-4259-b293-3bc02fa17e91/… / modules/app/zettel/sta |
 | `type` | 611 | str | file-history-delta |
 
 ### Record type `relocated` — envelope paths (4)
@@ -484,7 +484,7 @@ Distinct collapsed key paths (dynamic map keys folded to `{file}`/`{question}`):
 | path | n | types | example |
 |---|---|---|---|
 | `(record)` | 40 | dict |  |
-| `relocatedCwd` | 40 | str | /Users/owner/.config/doom/.claude/worktrees/single-session-id / /Users/owner/.config/doom |
+| `relocatedCwd` | 40 | str | ~/.config/doom/.claude/worktrees/single-session-id / ~/.config/doom |
 | `sessionId` | 40 | str | 9b6a4f2d-6df9-4dd7-a30b-35dabff2ede3 |
 | `type` | 40 | str | relocated |
 
@@ -497,13 +497,13 @@ Distinct collapsed key paths (dynamic map keys folded to `{file}`/`{question}`):
 | `type` | 40 | str | worktree-state |
 | `worktreeSession` | 40 | NoneType/dict | null |
 | `worktreeSession.originalBranch` | 35 | str | master |
-| `worktreeSession.originalCwd` | 35 | str | /Users/owner/.config/doom |
+| `worktreeSession.originalCwd` | 35 | str | ~/.config/doom |
 | `worktreeSession.originalHeadCommit` | 35 | str | 7a6ded8f71f5303e033e9e98cef333528af10bbc |
-| `worktreeSession.preEnterOriginalCwd` | 35 | str | /Users/owner/.config/doom |
+| `worktreeSession.preEnterOriginalCwd` | 35 | str | ~/.config/doom |
 | `worktreeSession.sessionId` | 35 | str | 9b6a4f2d-6df9-4dd7-a30b-35dabff2ede3 |
 | `worktreeSession.worktreeBranch` | 35 | str | worktree-single-session-id |
 | `worktreeSession.worktreeName` | 35 | str | single-session-id |
-| `worktreeSession.worktreePath` | 35 | str | /Users/owner/.config/doom/.claude/worktrees/single-session-id |
+| `worktreeSession.worktreePath` | 35 | str | ~/.config/doom/.claude/worktrees/single-session-id |
 
 ### Record type `started` — envelope paths (4)
 
@@ -521,7 +521,7 @@ Distinct collapsed key paths (dynamic map keys folded to `{file}`/`{question}`):
 | `(record)` | 86 | dict |  |
 | `agentId` | 86 | str | a1e9158618036abe6 / a6cc59e6a6f02f5df |
 | `key` | 86 | str | v2:5d71a63b5848a8c1ada868464021e3c0b826d4ab33062f22930841cb1a8503ec / v2:4a4146636a6983b13f20bca03d29f4dafe518 |
-| `result` | 86 | str | **Branch** `fix/incremental-snapshot-apply` (worktree `/Users/owner/.confi… / **Branch** `fix/boot-order |
+| `result` | 86 | str | **Branch** `fix/incremental-snapshot-apply` (worktree `~/.confi… / **Branch** `fix/boot-order |
 | `type` | 86 | str | result |
 
 ### Record type `pr-link` — envelope paths (7)
@@ -559,7 +559,7 @@ Distinct collapsed key paths (dynamic map keys folded to `{file}`/`{question}`):
 | path | n | types | example |
 |---|---|---|---|
 | `content[]` | 3449 | dict |  |
-| `content[].text` | 3449 | str | Base directory for this skill: /Users/owner/.claude/skills/create-or-updat… / Base directory for this sk |
+| `content[].text` | 3449 | str | Base directory for this skill: ~/.claude/skills/create-or-updat… / Base directory for this sk |
 | `content[].type` | 3449 | str | text |
 
 ### `message.content[]` blocks: `assistant/text` (3)
@@ -581,9 +581,9 @@ Distinct collapsed key paths (dynamic map keys folded to `{file}`/`{question}`):
 | `content[].input` | 12514 | dict |  |
 | `content[].input.__unparsedToolInput` | 18 | dict |  |
 | `content[].input.__unparsedToolInput.len` | 18 | int | 122 / 118 |
-| `content[].input.__unparsedToolInput.raw` | 18 | str | {"file_path": "/Users/owner/.config/doom/modules/app/zettel/frontend-c… / {"file_path": "/Users/dodg |
+| `content[].input.__unparsedToolInput.raw` | 18 | str | {"file_path": "~/.config/doom/modules/app/zettel/frontend-c… / {"file_path": "~ |
 | `content[].input.file_offset` | 1 | str | 1 |
-| `content[].input.file_path` | 12496 | str | /Users/owner/.claude/skills/create-or-update-workspace/create.md / /Users/owner/.zshrc |
+| `content[].input.file_path` | 12496 | str | ~/.claude/skills/create-or-update-workspace/create.md / ~/.zshrc |
 | `content[].input.limit` | 6178 | int | 62 / 32 |
 | `content[].input.offset` | 5940 | int | 270 / 14 |
 | `content[].input.parameter` | 1 | str | 1 |
@@ -625,7 +625,7 @@ Distinct collapsed key paths (dynamic map keys folded to `{file}`/`{question}`):
 | `content[].id` | 94283 | str | toolu_01BqVoJX79vHgAWsTcKvm8qv / toolu_01SVA3jzqmUvcJvptkxTWJwM |
 | `content[].input` | 94283 | dict |  |
 | `content[].input.cmd2` | 1 | str | x |
-| `content[].input.command` | 94283 | str | git -C /Users/owner/workspace/ChessCom/explanation-engine rev-parse --abbr… / PROMPT=$(cat <<'PROMPTEOF' |
+| `content[].input.command` | 94283 | str | git -C ~/workspace/ChessCom/explanation-engine rev-parse --abbr… / PROMPT=$(cat <<'PROMPTEOF' |
 | `content[].input.command2` | 1 | str | true |
 | `content[].input.command_type` | 2 | str |  |
 | `content[].input.dangerouslyDisableSandbox` | 253 | bool | true / false |
@@ -642,7 +642,7 @@ Distinct collapsed key paths (dynamic map keys folded to `{file}`/`{question}`):
 | path | n | types | example |
 |---|---|---|---|
 | `content[]` | 94279 | dict |  |
-| `content[].content` | 94279 | str | fix/validate-game-for-analysis-active-gamepoint\n/Users/owner/workspace/Ch… / NOTICE: CLAUDE_WORKSPACE_P |
+| `content[].content` | 94279 | str | fix/validate-game-for-analysis-active-gamepoint\n~/workspace/Ch… / NOTICE: CLAUDE_WORKSPACE_P |
 | `content[].is_error` | 94117 | bool | false / true |
 | `content[].tool_use_id` | 94279 | str | toolu_01BqVoJX79vHgAWsTcKvm8qv / toolu_01SVA3jzqmUvcJvptkxTWJwM |
 | `content[].type` | 94279 | str | tool_result |
@@ -680,7 +680,7 @@ Distinct collapsed key paths (dynamic map keys folded to `{file}`/`{question}`):
 | `content[].caller.type` | 16809 | str | direct |
 | `content[].id` | 16809 | str | toolu_01QYe8Y23rCWARTCDeA79uJP / toolu_01TMfWJa2f9sgPMz1oRRZVWv |
 | `content[].input` | 16809 | dict |  |
-| `content[].input.file_path` | 16809 | str | /private/tmp/claude-501/-Users-owner/52b90184-84bb-4d52-b452-a3436349646d/… / /Users/owner/.claude |
+| `content[].input.file_path` | 16809 | str | /private/tmp/claude-501/-Users-ada/52b90184-84bb-4d52-b452-a3436349646d/… / ~/.claude |
 | `content[].input.new_string` | 16809 | str | placeholder / #!/usr/bin/env bash\n# Claude Code status line script\n# Converted from the zsh … |
 | `content[].input.old_string` | 16809 | str | placeholder / #!/usr/bin/env bash\n# Claude Code status line script\n\ninput=$(cat)\n\nmodel=$… |
 | `content[].input.replace_all` | 16809 | bool | false / true |
@@ -692,7 +692,7 @@ Distinct collapsed key paths (dynamic map keys folded to `{file}`/`{question}`):
 | path | n | types | example |
 |---|---|---|---|
 | `content[]` | 16809 | dict |  |
-| `content[].content` | 16809 | str | <tool_use_error>No changes to make: old_string and new_string are exactly the sa… / The file /Users/dodgecoate |
+| `content[].content` | 16809 | str | <tool_use_error>No changes to make: old_string and new_string are exactly the sa… / The file ~ |
 | `content[].is_error` | 306 | bool | true |
 | `content[].tool_use_id` | 16809 | str | toolu_01QYe8Y23rCWARTCDeA79uJP / toolu_01TMfWJa2f9sgPMz1oRRZVWv |
 | `content[].type` | 16809 | str | tool_result |
@@ -819,7 +819,7 @@ Distinct collapsed key paths (dynamic map keys folded to `{file}`/`{question}`):
 | `content[].id` | 3017 | str | toolu_016GfC8vRkCDjW6vWA5AfzVf / toolu_01Kf4wwyTGdYTracf3Db9jVx |
 | `content[].input` | 3017 | dict |  |
 | `content[].input.content` | 3017 | str | package main\n\nimport "fmt"\n\nfunc main() {\n	sum := 0\n	for i := 1; i <= 10; … / #!/usr/bin/env bash\n# tes |
-| `content[].input.file_path` | 3017 | str | /private/tmp/claude-501/-Users-owner/f933d4e9-45f2-4259-b293-3bc02fa17e91/… / /Users/owner/workspa |
+| `content[].input.file_path` | 3017 | str | /private/tmp/claude-501/-Users-ada/f933d4e9-45f2-4259-b293-3bc02fa17e91/… / ~/workspa |
 | `content[].name` | 3017 | str | Write |
 | `content[].type` | 3017 | str | tool_use |
 
@@ -828,7 +828,7 @@ Distinct collapsed key paths (dynamic map keys folded to `{file}`/`{question}`):
 | path | n | types | example |
 |---|---|---|---|
 | `content[]` | 3017 | dict |  |
-| `content[].content` | 3017 | str | File created successfully at: /private/tmp/claude-501/-Users-owner/f933d4e… / The file /Users/dodgecoate |
+| `content[].content` | 3017 | str | File created successfully at: /private/tmp/claude-501/-Users-ada/f933d4e… / The file ~ |
 | `content[].is_error` | 64 | bool | true |
 | `content[].tool_use_id` | 3017 | str | toolu_016GfC8vRkCDjW6vWA5AfzVf / toolu_01Kf4wwyTGdYTracf3Db9jVx |
 | `content[].type` | 3017 | str | tool_result |
@@ -1032,7 +1032,7 @@ Distinct collapsed key paths (dynamic map keys folded to `{file}`/`{question}`):
 | `content[].id` | 21 | str | toolu_01Kun2KLFyUnJekyFsom3D2R / toolu_01F9kL23n3NkEPV9DNLdzio6 |
 | `content[].input` | 21 | dict |  |
 | `content[].input.name` | 4 | str | single-session-id / proto-cursor-move |
-| `content[].input.path` | 17 | str | /Users/owner/.config/doom/.claude/worktrees/prompt-identity / /Users/owner/.config/doom/.claude/wo |
+| `content[].input.path` | 17 | str | ~/.config/doom/.claude/worktrees/prompt-identity / ~/.config/doom/.claude/wo |
 | `content[].name` | 21 | str | EnterWorktree |
 | `content[].type` | 21 | str | tool_use |
 
@@ -1041,7 +1041,7 @@ Distinct collapsed key paths (dynamic map keys folded to `{file}`/`{question}`):
 | path | n | types | example |
 |---|---|---|---|
 | `content[]` | 21 | dict |  |
-| `content[].content` | 21 | str | Created worktree at /Users/owner/.config/doom/.claude/worktrees/single-ses… / Entered worktree at /Users |
+| `content[].content` | 21 | str | Created worktree at ~/.config/doom/.claude/worktrees/single-ses… / Entered worktree at /Users |
 | `content[].is_error` | 11 | bool | true |
 | `content[].tool_use_id` | 21 | str | toolu_01Kun2KLFyUnJekyFsom3D2R / toolu_01F9kL23n3NkEPV9DNLdzio6 |
 | `content[].type` | 21 | str | tool_result |
@@ -1215,7 +1215,7 @@ Distinct collapsed key paths (dynamic map keys folded to `{file}`/`{question}`):
 
 | path | n | types | example |
 |---|---|---|---|
-| `toolUseResult` | 10481 | dict/str | Error: File does not exist. Note: your current working directory is /Users/dodge… / InputValidationError: JSON |
+| `toolUseResult` | 10481 | dict/str | Error: File does not exist. Note: your current working directory is ~… / InputValidationError: JSON |
 | `toolUseResult.file` | 10391 | dict |  |
 | `toolUseResult.file.base64` | 45 | str | /9j/4AAQSkZJRgABAgAAAQABAAD/wAARCAQKBkADAREAAhEBAxEB/9sAQwADAgIDAgIDAwMDBAMDBAUI… / /9j/4AAQSkZJRgABAgAAAQABAA |
 | `toolUseResult.file.content` | 10247 | str | # Workspace verb: `create`\n\nGenerate practical git branch/worktree names for o… / ZSH_THEME="robbyrussell"\n |
@@ -1224,7 +1224,7 @@ Distinct collapsed key paths (dynamic map keys folded to `{file}`/`{question}`):
 | `toolUseResult.file.dimensions.displayWidth` | 45 | int | 1600 / 2000 |
 | `toolUseResult.file.dimensions.originalHeight` | 45 | int | 1034 / 900 |
 | `toolUseResult.file.dimensions.originalWidth` | 45 | int | 1600 / 4112 |
-| `toolUseResult.file.filePath` | 10346 | str | /Users/owner/.claude/skills/create-or-update-workspace/create.md / /Users/owner/.zshrc |
+| `toolUseResult.file.filePath` | 10346 | str | ~/.claude/skills/create-or-update-workspace/create.md / ~/.zshrc |
 | `toolUseResult.file.numLines` | 10247 | int | 261 / 265 |
 | `toolUseResult.file.originalSize` | 45 | int | 2357597 / 1980049 |
 | `toolUseResult.file.startLine` | 10247 | int | 1 / 270 |
@@ -1237,8 +1237,8 @@ Distinct collapsed key paths (dynamic map keys folded to `{file}`/`{question}`):
 
 | path | n | types | example |
 |---|---|---|---|
-| `toolUseResult` | 77927 | dict/str | Error: Exit code 1\n=== /Users/owner/.claude/settings.json\n  "model": "fa… / User rejected tool use |
-| `toolUseResult.backgroundCwdHint` | 466 | str | Session cwd remains /Users/owner/.config/doom/.claude/worktrees/agent-a37c… / Session cwd remains /Users |
+| `toolUseResult` | 77927 | dict/str | Error: Exit code 1\n=== ~/.claude/settings.json\n  "model": "fa… / User rejected tool use |
+| `toolUseResult.backgroundCwdHint` | 466 | str | Session cwd remains ~/.config/doom/.claude/worktrees/agent-a37c… / Session cwd remains /Users |
 | `toolUseResult.backgroundEndsWithFinalResponse` | 9 | bool | true |
 | `toolUseResult.backgroundTaskId` | 2810 | str | b6vxdsjz4 / bh7sprmo3 |
 | `toolUseResult.backgroundedByUser` | 76 | bool | true |
@@ -1260,12 +1260,12 @@ Distinct collapsed key paths (dynamic map keys folded to `{file}`/`{question}`):
 | `toolUseResult.interrupted` | 74331 | bool | false |
 | `toolUseResult.isImage` | 74331 | bool | false |
 | `toolUseResult.noOutputExpected` | 74324 | bool | false / true |
-| `toolUseResult.persistedOutputPath` | 408 | str | /Users/owner/.claude/projects/-/7ab938a1-f103-4a3c-8251-83ea025fecc3/tool-… / /Users/owner/.claude |
+| `toolUseResult.persistedOutputPath` | 408 | str | ~/.claude/projects/-/7ab938a1-f103-4a3c-8251-83ea025fecc3/tool-… / ~/.claude |
 | `toolUseResult.persistedOutputSize` | 408 | int | 30334 / 60488 |
 | `toolUseResult.returnCodeInterpretation` | 1107 | str | No matches found / Some directories were inaccessible |
 | `toolUseResult.staleReadFileStateHint` | 10 | str | [This command modified 1 file you've previously read: test-render-colors.el. Cal… / [This command modified 1 f |
-| `toolUseResult.stderr` | 74331 | str |  / \nShell cwd was reset to /Users/owner/.claude-chesscom/skills-worktrees/re… |
-| `toolUseResult.stdout` | 74331 | str | fix/validate-game-for-analysis-active-gamepoint\n/Users/owner/workspace/Ch… / NOTICE: CLAUDE_WORKSPACE_P |
+| `toolUseResult.stderr` | 74331 | str |  / \nShell cwd was reset to ~/.claude-chesscom/skills-worktrees/re… |
+| `toolUseResult.stdout` | 74331 | str | fix/validate-game-for-analysis-active-gamepoint\n~/workspace/Ch… / NOTICE: CLAUDE_WORKSPACE_P |
 | `toolUseResult.timedOutAfterMs` | 134 | int | 120000 / 600000 |
 
 ### `toolUseResult` for tool `Skill` (5)
@@ -1283,7 +1283,7 @@ Distinct collapsed key paths (dynamic map keys folded to `{file}`/`{question}`):
 | path | n | types | example |
 |---|---|---|---|
 | `toolUseResult` | 13648 | dict/str | Error: No changes to make: old_string and new_string are exactly the same. / Error: String to replace not foun |
-| `toolUseResult.filePath` | 13342 | str | /Users/owner/.claude/statusline-command.sh / /Users/owner/.claude/settings.json |
+| `toolUseResult.filePath` | 13342 | str | ~/.claude/statusline-command.sh / ~/.claude/settings.json |
 | `toolUseResult.memdirStamped` | 190 | bool | true |
 | `toolUseResult.newString` | 13342 | str | #!/usr/bin/env bash\n# Claude Code status line script\n# Converted from the zsh … /     "command": "bash /User |
 | `toolUseResult.oldString` | 13342 | str | #!/usr/bin/env bash\n# Claude Code status line script\n\ninput=$(cat)\n\nmodel=$… /     "command": "bash /home |
@@ -1357,7 +1357,7 @@ Distinct collapsed key paths (dynamic map keys folded to `{file}`/`{question}`):
 | `toolUseResult.content[].type` | 163 | str | text |
 | `toolUseResult.description` | 1653 | str | Research Claude Code JSONL schema / Vet pre-existing bug claims |
 | `toolUseResult.isAsync` | 1653 | bool | true |
-| `toolUseResult.outputFile` | 1653 | str | /private/tmp/claude-501/-Users-owner--config-doom/648d0255-7e1c-462e-b3eb-… / /private/tmp/claude-501/-U |
+| `toolUseResult.outputFile` | 1653 | str | /private/tmp/claude-501/-Users-ada--config-doom/648d0255-7e1c-462e-b3eb-… / /private/tmp/claude-501/-U |
 | `toolUseResult.prompt` | 1806 | str | Configure my statusLine from my shell PS1 configuration / READ-ONLY research task. Do NOT modify or create any |
 | `toolUseResult.resolvedModel` | 1806 | str | claude-sonnet-5 / claude-opus-5[1m] |
 | `toolUseResult.status` | 1806 | str | completed / async_launched |
@@ -1399,7 +1399,7 @@ Distinct collapsed key paths (dynamic map keys folded to `{file}`/`{question}`):
 | `toolUseResult.usage.service_tier` | 153 | str | standard |
 | `toolUseResult.usage.speed` | 153 | str | standard |
 | `toolUseResult.worktreeBranch` | 6 | str | worktree-agent-a6aa32c2b7b7e6895 / worktree-agent-aef9c924e1bcd4fc4 |
-| `toolUseResult.worktreePath` | 6 | str | /Users/owner/.config/doom/.claude/worktrees/agent-a6aa32c2b7b7e6895 / /Users/owner/.config/doom/.c |
+| `toolUseResult.worktreePath` | 6 | str | ~/.config/doom/.claude/worktrees/agent-a6aa32c2b7b7e6895 / ~/.config/doom/.c |
 
 ### `toolUseResult` for tool `Write` (15)
 
@@ -1407,7 +1407,7 @@ Distinct collapsed key paths (dynamic map keys folded to `{file}`/`{question}`):
 |---|---|---|---|
 | `toolUseResult` | 2409 | dict/str | Error: File has not been read yet. Read it first before writing to it. / Error: This agent is isolated in the  |
 | `toolUseResult.content` | 2345 | str | package main\n\nimport "fmt"\n\nfunc main() {\n	sum := 0\n	for i := 1; i <= 10; … / #!/usr/bin/env bash\n# tes |
-| `toolUseResult.filePath` | 2345 | str | /private/tmp/claude-501/-Users-owner/f933d4e9-45f2-4259-b293-3bc02fa17e91/… / /Users/owner/workspa |
+| `toolUseResult.filePath` | 2345 | str | /private/tmp/claude-501/-Users-ada/f933d4e9-45f2-4259-b293-3bc02fa17e91/… / ~/workspa |
 | `toolUseResult.memdirStamped` | 43 | bool | true |
 | `toolUseResult.originalFile` | 2345 | NoneType/str | null / #!/usr/bin/env bash\n# test-run.sh — validate run.sh's default-home symlink verb… |
 | `toolUseResult.structuredPatch` | 2345 | list |  |
@@ -1499,7 +1499,7 @@ Distinct collapsed key paths (dynamic map keys folded to `{file}`/`{question}`):
 
 | path | n | types | example |
 |---|---|---|---|
-| `toolUseResult` | 155 | dict/str | Error: This agent is isolated in the worktree /Users/owner/.config/doom/.c… / InputValidationError: [\n  |
+| `toolUseResult` | 155 | dict/str | Error: This agent is isolated in the worktree ~/.config/doom/.c… / InputValidationError: [\n  |
 | `toolUseResult.persistent` | 130 | bool | false / true |
 | `toolUseResult.taskId` | 130 | str | bnjfsz0ev / bqb924qom |
 | `toolUseResult.timeoutMs` | 130 | int | 360000 / 300000 |
@@ -1509,9 +1509,9 @@ Distinct collapsed key paths (dynamic map keys folded to `{file}`/`{question}`):
 | path | n | types | example |
 |---|---|---|---|
 | `toolUseResult` | 21 | dict/str | Error: EnterWorktree cannot create a worktree from a subagent with a cwd overrid… / Error: Permission for this |
-| `toolUseResult.message` | 10 | str | Created worktree at /Users/owner/.config/doom/.claude/worktrees/single-ses… / Entered worktree at /Users |
+| `toolUseResult.message` | 10 | str | Created worktree at ~/.config/doom/.claude/worktrees/single-ses… / Entered worktree at /Users |
 | `toolUseResult.worktreeBranch` | 10 | str | worktree-single-session-id / fix/prompt-identity-and-echo-ordering |
-| `toolUseResult.worktreePath` | 10 | str | /Users/owner/.config/doom/.claude/worktrees/single-session-id / /Users/owner/.config/doom/.claude/ |
+| `toolUseResult.worktreePath` | 10 | str | ~/.config/doom/.claude/worktrees/single-session-id / ~/.config/doom/.claude/ |
 
 ### `toolUseResult` for tool `ExitWorktree` (8)
 
@@ -1521,10 +1521,10 @@ Distinct collapsed key paths (dynamic map keys folded to `{file}`/`{question}`):
 | `toolUseResult.action` | 1 | str | remove |
 | `toolUseResult.discardedCommits` | 1 | int | 393 |
 | `toolUseResult.discardedFiles` | 1 | int | 0 |
-| `toolUseResult.message` | 1 | str | Exited and removed worktree at /Users/owner/.config/doom/.claude/worktrees… |
-| `toolUseResult.originalCwd` | 1 | str | /Users/owner/.config/doom |
+| `toolUseResult.message` | 1 | str | Exited and removed worktree at ~/.config/doom/.claude/worktrees… |
+| `toolUseResult.originalCwd` | 1 | str | ~/.config/doom |
 | `toolUseResult.worktreeBranch` | 1 | str | worktree-single-session-id |
-| `toolUseResult.worktreePath` | 1 | str | /Users/owner/.config/doom/.claude/worktrees/single-session-id |
+| `toolUseResult.worktreePath` | 1 | str | ~/.config/doom/.claude/worktrees/single-session-id |
 
 ### `toolUseResult` for tool `TaskOutput` (12)
 
@@ -1560,12 +1560,12 @@ Distinct collapsed key paths (dynamic map keys folded to `{file}`/`{question}`):
 |---|---|---|---|
 | `toolUseResult` | 83 | dict |  |
 | `toolUseResult.runId` | 83 | str | wf_0de21b19-007 / wf_897e6d78-ec1 |
-| `toolUseResult.scriptPath` | 83 | str | /Users/owner/.claude/projects/-Users-owner--config-doom-modules-app-… / /Users/owner/.claude |
+| `toolUseResult.scriptPath` | 83 | str | ~/.claude/projects/-Users-ada--config-doom-modules-app-… / ~/.claude |
 | `toolUseResult.status` | 83 | str | async_launched |
 | `toolUseResult.summary` | 83 | str | Parallel opus low-effort remediation of merge-failed pinning and workspace-key p… / Max-parallel remediation:  |
 | `toolUseResult.taskId` | 83 | str | w6n5yorg1 / w84n2qwin |
 | `toolUseResult.taskType` | 83 | str | local_workflow |
-| `toolUseResult.transcriptDir` | 83 | str | /Users/owner/.claude/projects/-Users-owner--config-doom/df0e52f2-693… / /Users/owner/.claude |
+| `toolUseResult.transcriptDir` | 83 | str | ~/.claude/projects/-Users-ada--config-doom/df0e52f2-693… / ~/.claude |
 | `toolUseResult.workflowName` | 83 | str | bad-state-remediation-fanout / startup-loop-iteration-0 |
 
 ### `toolUseResult` for tool `ListAgents` (2)

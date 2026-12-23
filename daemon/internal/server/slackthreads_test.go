@@ -154,7 +154,7 @@ func TestSlackRequestsAreValidated(t *testing.T) {
 		}},
 		{name: "a malformed watch user", call: func(h *harness) error {
 			_, err := h.Client.UpdateSlackReactionSettings(context.Background(), connect.NewRequest(&zettelv1.UpdateSlackReactionSettingsRequest{
-				Change: &zettelv1.UpdateSlackReactionSettingsRequest_WatchUser{WatchUser: &zettelv1.SlackReactionWatchUser{UserId: "dodge"}}}))
+				Change: &zettelv1.UpdateSlackReactionSettingsRequest_WatchUser{WatchUser: &zettelv1.SlackReactionWatchUser{UserId: "ada"}}}))
 			return err
 		}},
 		{name: "a binding with no thread arm", call: func(h *harness) error {

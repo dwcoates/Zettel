@@ -418,7 +418,7 @@ func (c *Controller) joinHotspotStep(attempt failoverAttempt, rd reading, from s
 	// a join (the phone's hotspot off, the phone away, macOS's `tmpErr`) is
 	// the machine's surroundings, which this daemon expects and cannot fix,
 	// and the retry schedule answers it when the hotspot comes back
-	// (2026-11-17 14:30: `Could not find network Dodge's iPhone.`).
+	// (2026-11-17 14:30: `Could not find network Ada's iPhone.`).
 	c.recordFailoverCause(cause, func(cause string) {
 		c.log.Info(opFailover, "the hotspot could not be joined after Wi-Fi was lost; the failover is tried again on the retry schedule",
 			dlog.AsTransient(dlog.Context{"hotspot": c.cfg.Hotspot, "outcome": string(outcome.arm), "cause": cause,

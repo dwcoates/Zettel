@@ -11,7 +11,7 @@ import (
 
 var (
 	gnsPull  = pullrefs.Ref{Target: pullrefs.Target{Owner: "ChessCom", Repo: "gns-server"}, Number: "613"}
-	doomPull = pullrefs.Ref{Target: pullrefs.Target{Owner: "dodge", Repo: "doom"}, Number: "613"}
+	doomPull = pullrefs.Ref{Target: pullrefs.Target{Owner: "ada", Repo: "doom"}, Number: "613"}
 )
 
 func TestPullReferencesAreNoneUntilRecorded(t *testing.T) {

@@ -12,7 +12,7 @@ then `daemon/ARCHITECTURE.md`, `daemon/AGENTS.md`, `daemon/ERROR-ARMS.md`,
 `daemon/integration/SPEC.md`, and `docs/overhaul/daemon.md` (the durable
 rulings record, current through landing 6 plus the 2026-09-02 shim-lock
 section). The lead's running notes are at
-`/private/tmp/claude-501/-Users-owner--config-doom/6a1b0e3a-9be5-4fdb-b4f7-d5c97ccdec15/scratchpad/daemon-lead-notes.md`
+`/private/tmp/claude-501/-Users-ada--config-doom/6a1b0e3a-9be5-4fdb-b4f7-d5c97ccdec15/scratchpad/daemon-lead-notes.md`
 (shared scratchpad; every scratch file is prefixed `daemon-`).
 
 ## State at handoff

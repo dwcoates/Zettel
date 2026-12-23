@@ -154,12 +154,12 @@
      :group "Workspaces"
      :title "Creating workspaces"
      :bindings ((zettel-workspace-create-workspace "New workspace in doom, from a prompt.")
-                (zettel-workspace-create-workspace-mousecat "New workspace in mousecat, from a prompt.")
+                (zettel-workspace-create-workspace-in-favorite-repository "New workspace in your favorite repository, from a prompt.")
                 (zettel-workspace-create-workspace-in-repository "New workspace in a picked repository, from a prompt and a model.")
                 (zettel-workspace-create-oneshot "New one-shot workspace, from a commission.")
                 (zettel-workspace-create-oneshot-with-model "New one-shot workspace, from a commission and a model.")
                 (zettel-workspace-create-oneshot-for-current-workspace "New one-shot that fixes something wrong with this workspace.")
-                (zettel-workspace-create-mousecat-oneshot "New one-shot in the mousecat repository.")
+                (zettel-workspace-create-favorite-repository-oneshot "New one-shot in the favorite repository.")
                 (zettel-workspace-create-explanation-engine-oneshot-with-model "New one-shot in the explanation-engine repository, with a model.")
                 (zettel-workspace-fork-workspace "Fork this conversation into a child workspace that merges back here.")
                 (zettel-workspace-fork-workspace-static "Fork into a named child workspace, with no prompt.")

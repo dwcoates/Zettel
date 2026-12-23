@@ -264,7 +264,7 @@ scenario(s) driven, the contract point pinned, and any grounding caveat —
 DECLARED-ONLY, UNGROUNDED/INVENTED, reachability-only, or open question),
 cross-checked against `SPEC.md` sections C (test list by area) and D (the
 69-golden mapping table), and against the golden capture directory names at
-`/Users/owner/.config/doom-overhaul/captures` (71 entries: 69 named
+`~/.config/doom-overhaul/captures` (71 entries: 69 named
 goldens plus `_inflight` and `SKIPPED.json`, neither a golden). `git grep`
 for `^func Test` supplied every test's file:line.
 

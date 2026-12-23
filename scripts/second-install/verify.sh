@@ -4,7 +4,10 @@
 # running install is never touched, so a build that does not come up costs
 # nothing.
 #
-#   verify.sh [--keep]     --keep leaves the second install standing on failure
+#   verify.sh [--keep] [--config DIR]
+#     --keep        leave the second install standing on failure
+#     --config DIR  run it with the user's own Doom configuration in DIR (what
+#                   `config` under Zettel's home holds), and fail on an error in it
 #
 # It runs from a clone of its own inside that home: a daemon registers the
 # repository it was built from, and a worktree of the running install's
@@ -16,12 +19,20 @@
 # running install's keeper is (daemon/internal/persistentwifi/onekeeper.go).
 set -euo pipefail
 KEEP=
-[ "${1:-}" != --keep ] || KEEP=1
+CONFIG=
+while [ $# -gt 0 ]; do
+    case "$1" in
+        --keep) KEEP=1; shift ;;
+        --config) CONFIG="$(cd "${2:?--config needs a directory}" && pwd -P)"; shift 2 ;;
+        *) echo "verify.sh: unknown argument: $1" >&2; exit 2 ;;
+    esac
+done
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)"
 # shellcheck source=lib.sh
 . "$HERE/lib.sh"
-# The names a session of the running install exports are not this one's.
-while IFS= read -r name; do unset "$name"; done < <(compgen -e | grep -E '^(ZETTEL_|CLAUDE|MULTI_REPO_|DOOM)')
+# The names a session of the running install exports are not this one's, but the
+# signing identity is the machine's.
+while IFS= read -r name; do unset "$name"; done < <(compgen -e | grep -E '^(ZETTEL_|CLAUDE|MULTI_REPO_|DOOM|EMACSDIR)' | grep -vx ZETTEL_SIGNING_IDENTITY)
 # IN THE TEMPORARY DIRECTORY, the one place a run on the fake vendor may keep
 # metrics (daemon/cmd/zettel refuses any other). Its name holds a space, as
 # the real home's path does, and is short, for a socket's path is limited.
@@ -35,9 +46,8 @@ export ZETTEL_DEFAULT_CONFIG_DIR="$CHECK_HOME/check/claude"
 export CLAUDE_CONFIG_DIR="$ZETTEL_DEFAULT_CONFIG_DIR"
 REPO="$CHECK_HOME/check/zettel"
 CHECK_MODULE="$REPO/modules/app/zettel"
-export DOOMDIR="$REPO"
-export DOOMLOCALDIR="$CHECK_HOME/check/doom"
-SUFFIX="$(zettel_label_suffix "$CHECK_HOME")"
+INSTALLED_DOOM="$(ZETTEL_HOME="" zettel_home)/doom"
+SUFFIX="$(zettel_label_suffix)"
 [ -n "$SUFFIX" ] || die "$CHECK_HOME has no suffix of its own; it would be the running install"
 CHECK_APP="$CHECK_HOME/Applications/Zettel Emacs.app"
 CHECK_CLIENT="$CHECK_APP/Contents/MacOS/bin/emacsclient"
@@ -97,19 +107,30 @@ perl -e 'use Fcntl ":flock"; open(my $d, "<&=", 9) or die $!; flock($d, LOCK_EX 
 
 # ---- 1. build it ----
 mkdir -p "$CHECK_HOME/Applications" "$ZETTEL_DEFAULT_CONFIG_DIR"
+[ -z "$CONFIG" ] || ln -s "$CONFIG" "$CHECK_HOME/config"
 cp -c -R "$EMACS_APP" "$CHECK_HOME/Applications/"
-# Doom's caches, histories and saved sessions are cloned, so the second Emacs
-# writes none of the running one's.
-cp -c -R "$HOME/.config/emacs/.local" "$DOOMLOCALDIR"
+# The running install's Doom is cloned without what its Emacs keeps there, only
+# to spare the downloads: the installer below syncs it for this home. With none
+# installed yet, that installer fetches everything.
+if [ -d "$INSTALLED_DOOM/.git" ]; then
+    cp -c -R "$INSTALLED_DOOM" "$CHECK_HOME/doom"
+    rm -rf "$CHECK_HOME"/doom/.local/{cache,state,env,zettel-synced}
+fi
 git clone -q --shared "$SOURCE" "$REPO"
 git -C "$REPO" remote remove origin
 git -C "$REPO" checkout -q -B master "$COMMIT"
+# Its Emacs opens with its own starter, on a Doom of its own. The two installs
+# and the build touch nothing of each other's, so they run at once.
+install_one() { "$CHECK_MODULE/bin/requirements.sh" install --only "$1" >"$CHECK_HOME/check/$1.log" 2>&1; }
+(install_one emacs && install_one doom) &
+EDITOR_PID=$!
 "$CHECK_MODULE/bin/build-frontend.sh" >"$CHECK_HOME/check/build.log" 2>&1 || { tail -20 "$CHECK_HOME/check/build.log"; die "the build failed"; }
+wait "$EDITOR_PID" || { tail -n 20 "$CHECK_HOME"/check/{emacs,doom}.log; die "Emacs or Doom did not install"; }
 say "built"
 
 # ---- 2. start it, hidden ----
 app_env=()
-for name in ZETTEL_HOME ZETTEL_FORBID_VENDOR_CALLS ZETTEL_TEMPORARY_REGISTRATION_TEST_ROOT ZETTEL_DEFAULT_CONFIG_DIR CLAUDE_CONFIG_DIR DOOMDIR DOOMLOCALDIR; do
+for name in ZETTEL_HOME ZETTEL_FORBID_VENDOR_CALLS ZETTEL_TEMPORARY_REGISTRATION_TEST_ROOT ZETTEL_DEFAULT_CONFIG_DIR CLAUDE_CONFIG_DIR; do
     app_env+=(--env "$name=${!name}")
 done
 open -gjn -a "$CHECK_APP" "${app_env[@]}"
@@ -119,6 +140,8 @@ launch_failed() { grep -hsE 'elisp\.daemon\.(launch-failed|exited)' "$CHECK_HOME
 served_or_failed() { launch_failed >/dev/null || serving; }
 wait_until 240 "the second install's daemon answered" served_or_failed || die "the second install's daemon did not serve within 240s"
 ! launch_failed | cut -c1-1500 || die "the second install's daemon did not start"
+broken="$(check_eval "(mapconcat (lambda (f) (format \"%s: %S\" (car f) (cdr f))) zettel-user-config-errors \"; \")")"
+[ "$broken" = '""' ] || die "the configuration in $CONFIG has errors: $broken"
 
 # ---- 3. one turn, end to end ----
 # A workspace of its own: a worktree, a session and a turn, which Emacs shows.

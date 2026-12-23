@@ -614,13 +614,13 @@ func TestOpenHandsASlackPermalinkToTheSlackApp(t *testing.T) {
 	o, logger := newOpenerLogged(t, cfg)
 
 	// Act.
-	err := o.Open(context.Background(), o.log, unconfigured.NoWorkspace{}, "https://acme.slack.com/archives/C04FPU3L4JG/p1792730535549649", "a@example.com")
+	err := o.Open(context.Background(), o.log, unconfigured.NoWorkspace{}, "https://acme.slack.com/archives/C0456ABCDEF/p1792730535549649", "a@example.com")
 
 	// Assert.
 	if err != nil {
 		t.Fatalf("Open() = %v, want nil", err)
 	}
-	if got := readFile(t, record); got != "slack://channel?team=T0123ABCD&id=C04FPU3L4JG&message=1792730535.549649\n" {
+	if got := readFile(t, record); got != "slack://channel?team=T0123ABCD&id=C0456ABCDEF&message=1792730535.549649\n" {
 		t.Fatalf("Slack launcher argv = %q, want the deep link alone", got)
 	}
 	if _, statErr := os.Stat(marker); statErr == nil {
@@ -639,10 +639,10 @@ func TestOpenSurfacesAFailedSlackLaunch(t *testing.T) {
 	o, logger := newOpenerLogged(t, cfg)
 
 	// Act.
-	err := o.Open(context.Background(), o.log, unconfigured.NoWorkspace{}, "https://acme.slack.com/archives/C04FPU3L4JG", "")
+	err := o.Open(context.Background(), o.log, unconfigured.NoWorkspace{}, "https://acme.slack.com/archives/C0456ABCDEF", "")
 
 	// Assert.
-	if err == nil || !strings.Contains(err.Error(), "slack://channel?team=T0123ABCD&id=C04FPU3L4JG") {
+	if err == nil || !strings.Contains(err.Error(), "slack://channel?team=T0123ABCD&id=C0456ABCDEF") {
 		t.Fatalf("Open() = %v, want the failed launch surfaced, naming the deep link", err)
 	}
 	if _, statErr := os.Stat(marker); statErr == nil {
@@ -663,7 +663,7 @@ func TestOpenSendsAnUnroutedSlackLinkToTheBrowser(t *testing.T) {
 	rec := &unconfiguredtest.Recorder{}
 
 	// Act.
-	err := o.Open(context.Background(), o.log, rec.For(""), "https://other.slack.com/archives/C04FPU3L4JG", "")
+	err := o.Open(context.Background(), o.log, rec.For(""), "https://other.slack.com/archives/C0456ABCDEF", "")
 
 	// Assert.
 	if err != nil {
@@ -690,7 +690,7 @@ func TestOpenReportsNoSlackGapForALinkItsTeamsName(t *testing.T) {
 		name string
 		url  string
 	}{
-		{name: "a permalink", url: "https://acme.slack.com/archives/C04FPU3L4JG"},
+		{name: "a permalink", url: "https://acme.slack.com/archives/C0456ABCDEF"},
 		{name: "not a permalink", url: "https://acme.slack.com/team/U123"},
 		{name: "not a Slack link", url: "https://example.com/page"},
 	}

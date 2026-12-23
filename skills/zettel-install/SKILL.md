@@ -73,7 +73,7 @@ Every skill Zettel ships, and where agents can load it. A GLOBAL skill is linked
 
 | Argument | Behaviour |
 |---|---|
-| *(none)* | Check, install with the user's consent, walk the user through what remains, fix inadequate manifests, and finish with `doom doctor`. |
+| *(none)* | Check, install with the user's consent, walk the user through what remains, fix inadequate manifests, and finish with `zettel-doom doctor`. |
 | `check` | Report every requirement's status and stop. Changes nothing. |
 
 ## Steps

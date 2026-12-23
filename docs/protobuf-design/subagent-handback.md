@@ -60,7 +60,7 @@ ARCHITECTURAL CONSEQUENCES
 
 VERIFICATION EVIDENCE
 - A real call (subagent transcript
-  `~/.claude/projects/-Users-owner--config-doom/6a1b0e3a-.../subagents/agent-a1d968043b47deee9.jsonl`)
+  `~/.claude/projects/-Users-ada--config-doom/6a1b0e3a-.../subagents/agent-a1d968043b47deee9.jsonl`)
   has input `{"message": "<report markdown>"}` and no other field.
 
 OBVIATED-DECLARATION SWEEP

@@ -136,7 +136,7 @@ func pullJSON(state string, draft bool, merged bool, head string) string {
 	if merged {
 		m["merged_at"] = "2026-10-30T13:00:00Z"
 		m["merge_commit_sha"] = "mergesha00001111"
-		m["merged_by"] = map[string]string{"login": "dodge"}
+		m["merged_by"] = map[string]string{"login": "ada"}
 	}
 	return mustJSON(m)
 }

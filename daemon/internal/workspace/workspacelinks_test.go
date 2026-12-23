@@ -339,7 +339,7 @@ func TestShownLinksCarriesWhetherEachIsSubscribed(t *testing.T) {
 	// Arrange.
 	key := wsm.PullRequestKey{Owner: "a", Repo: "b", Number: 1}
 	followed := wsm.WorkspaceLink{URL: key.String(), Label: "The pull request", Shown: true, PullRequest: &key, Follow: &wsm.LinkFollow{}}
-	thread := wsm.WorkspaceLink{URL: "https://chesscom.slack.com/archives/C0439CR3S3A/p1784225803782699", Label: "The thread", Shown: true, SlackSubscribed: true}
+	thread := wsm.WorkspaceLink{URL: "https://acme.slack.com/archives/C0123ABCDEF/p1784225803782699", Label: "The thread", Shown: true, SlackSubscribed: true}
 	plain := wsm.WorkspaceLink{URL: "https://example.com/doc", Label: "The doc", Shown: true}
 
 	// Act.

@@ -1129,7 +1129,7 @@ describe("the strip's spacing", () => {
     // FLANK GROUPS OF UNEQUAL WIDTH: the asymmetry the owner saw.
     await withTopbar({
       title: "port the webapp",
-      email: "d@e.io",
+      email: "d@e.test",
       models: [
         {
           name: "fake-opus-4-8",

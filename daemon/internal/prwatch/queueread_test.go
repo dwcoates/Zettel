@@ -35,7 +35,7 @@ func TestReadPRQueuesDecodesEachPullRequestsFacts(t *testing.T) {
 	later := t0.Add(time.Minute)
 	g.setFacts(7, factsJSON("main", &remoteEntryFacts{State: "AWAITING_CHECKS", GroupHead: "group1"},
 		remoteQueueEvent{ID: "e2", Removed: true, Actor: "bot", Reason: ptr("checks failed"), At: later},
-		remoteQueueEvent{ID: "e1", Actor: "dodge", At: t0}))
+		remoteQueueEvent{ID: "e1", Actor: "ada", At: t0}))
 	g.setFacts(8, factsJSON("main", nil))
 
 	// Act
@@ -44,7 +44,7 @@ func TestReadPRQueuesDecodesEachPullRequestsFacts(t *testing.T) {
 	// Assert
 	want := map[uint32]remotePRQueue{
 		7: {Base: "main", Entry: &remoteEntryFacts{State: "AWAITING_CHECKS", GroupHead: "group1"}, Events: []remoteQueueEvent{
-			{ID: "e1", Actor: "dodge", At: t0}, {ID: "e2", Removed: true, Actor: "bot", Reason: ptr("checks failed"), At: later}}},
+			{ID: "e1", Actor: "ada", At: t0}, {ID: "e2", Removed: true, Actor: "bot", Reason: ptr("checks failed"), At: later}}},
 		8: {Base: "main"},
 	}
 	if err != nil || len(failures) != 0 || !reflect.DeepEqual(facts, want) {

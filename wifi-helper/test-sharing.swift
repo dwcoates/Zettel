@@ -10,7 +10,7 @@ final class FakeDevice: NSObject {
 }
 
 final class FakeHotspotInfo: NSObject {
-    @objc var name: String? = "Dodge\u{2019}s iPhone"
+    @objc var name: String? = "Ada\u{2019}s iPhone"
     @objc var password: String? = "secret"
     @objc var channel: NSNumber? = 149
 }
@@ -62,10 +62,10 @@ struct SharingTests {
     static func main() {
         do {
             let fake = FakeSession()
-            fake.devices = [FakeDevice("An iPad"), FakeDevice("Dodge\u{2019}s iPhone")]
+            fake.devices = [FakeDevice("An iPad"), FakeDevice("Ada\u{2019}s iPhone")]
             let phones = SharingPhones(session: fake)
             let heard = phones.phones(within: 1)
-            check("the phones sharingd hears are named", (try? heard.get())?.map(\.name) ?? [], ["An iPad", "Dodge\u{2019}s iPhone"])
+            check("the phones sharingd hears are named", (try? heard.get())?.map(\.name) ?? [], ["An iPad", "Ada\u{2019}s iPhone"])
             check("a browse starts and stops browsing", fake.browsing, ["start", "stop"])
             check("the session's delegate is the phones", fake.delegate === phones, true)
         }
@@ -78,9 +78,9 @@ struct SharingTests {
         do {
             let fake = FakeSession()
             let phones = SharingPhones(session: fake)
-            let got = phones.enable(HotspotPhone(name: "Dodge\u{2019}s iPhone", handle: FakeDevice("x")), within: 1)
+            let got = phones.enable(HotspotPhone(name: "Ada\u{2019}s iPhone", handle: FakeDevice("x")), within: 1)
             check("an enable sharingd keeps the block of, then answers, answers the hotspot",
-                  describe(got), "ok Dodge\u{2019}s iPhone secret 149")
+                  describe(got), "ok Ada\u{2019}s iPhone secret 149")
             check("sharingd kept the enable's block", fake.kept.count, 1)
         }
         do {

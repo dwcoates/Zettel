@@ -10,7 +10,7 @@ func TestEncodeDecodeRoundTrip(t *testing.T) {
 		name   string
 		device Device
 	}{
-		{name: "a bluetooth device", device: Device{Name: "Dodge’s AirPods Pro", Transport: TransportBluetooth, UID: "F8-CB-15-F0-AE-6C:output"}},
+		{name: "a bluetooth device", device: Device{Name: "Ada’s AirPods Pro", Transport: TransportBluetooth, UID: "F8-CB-15-F0-AE-6C:output"}},
 		{name: "the built-in output with its data source", device: Device{Name: "MacBook Pro Speakers", Transport: TransportBuiltIn, UID: "BuiltInSpeakerDevice", DataSource: DataSourceInternalSpeakers}},
 		{name: "a transport with a space", device: Device{Name: "DAC", Transport: TransportUSB, UID: "usb-1"}},
 	}

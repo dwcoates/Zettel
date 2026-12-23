@@ -306,16 +306,16 @@ func TestObserveKnownNamesOnlyKnownNetworksOtherThanTheHotspot(t *testing.T) {
 	// an unknown one in sight.
 	h := newHarness(t)
 	scan := wifiScan{Authorization: "authorized", Visible: []visibleNetwork{
-		{SSID: hotspot, RSSI: -30}, {SSID: "Unknown", RSSI: -35}, {SSID: "Dodge’s Wi-Fi", RSSI: -50}, {SSID: home, RSSI: -45}}}
+		{SSID: hotspot, RSSI: -30}, {SSID: "Unknown", RSSI: -35}, {SSID: "Ada’s Wi-Fi", RSSI: -50}, {SSID: home, RSSI: -45}}}
 
 	// Act.
 	h.c.mu.Lock()
-	view := h.c.observeKnownLocked(&scan, nil, []string{hotspot, home, "Dodge's Wi-Fi"}, nil, time.Unix(5, 0))
+	view := h.c.observeKnownLocked(&scan, nil, []string{hotspot, home, "Ada's Wi-Fi"}, nil, time.Unix(5, 0))
 	h.c.mu.Unlock()
 
 	// Assert: strongest first.
-	if len(view.sightings) != 2 || view.sightings[0].ssid != home || view.sightings[1].ssid != "Dodge’s Wi-Fi" {
-		t.Fatalf("sightings = %+v, want Home then Dodge’s Wi-Fi", view.sightings)
+	if len(view.sightings) != 2 || view.sightings[0].ssid != home || view.sightings[1].ssid != "Ada’s Wi-Fi" {
+		t.Fatalf("sightings = %+v, want Home then Ada’s Wi-Fi", view.sightings)
 	}
 }
 

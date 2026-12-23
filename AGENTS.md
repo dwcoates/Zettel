@@ -2287,10 +2287,10 @@ who wrote it, and no person's value is a default.
   - `scrub-recordings.mjs` does the same to recordings already in the tree.
   - A reader that replays a recording through code that needs absolute paths expands `${HOME}` first: `expandHome` in `anonymize.mjs`, or `internal/recorded` in the sidecar.
 - `bin/check-personal-values.mjs` fails on any home path, home slug or account email of whoever runs it, anywhere in the module.
+  - It also fails, on every machine, on a home directory, an email address or a Slack workspace that is not one of the made-up ones it lists: Zettel is public.
   - Names are checked only when `$CAPTURE_PERSONAL_NAMES` lists them, because a login can be an ordinary word.
   - `bin/test-check-personal-values.sh` (the `personal-values-harness` suite) covers the check and runs it against the real tree.
-- Two kinds of file are exempt.
-  - Dated reports under `docs/` are a historical record and are not rewritten.
+- `docs/` is checked like any other file. One line is exempt.
   - A skill's `lineage_root:` line is the GNS address it was first published under, and stays as published.
 
 ## Nothing in this repository is ever published to GNS (owner ruling, 2026-10-14)

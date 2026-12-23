@@ -657,7 +657,7 @@ test_a_set_variable_is_ok() {
 test_an_unset_variable_needs_the_user() {
   new_case; manifest "[$ENV_ENTRY]"
   run install
-  if [ "$RC" -eq 1 ] && has "needs-user  var: SOME_VAR is not set" && has "set SOME_VAR in your shell profile, then run \`doom env\` (see docs/X.md)" && ! has "installing"; then
+  if [ "$RC" -eq 1 ] && has "needs-user  var: SOME_VAR is not set" && has "set SOME_VAR in your shell profile, then run \`bin/zettel-doom env\` (see docs/X.md)" && ! has "installing"; then
     pass "an unset variable needs the user and is never installed"
   else fail "unset variable" "rc=$RC" "$OUT"; fi
 }
@@ -803,7 +803,14 @@ EOF
   # the one Emacs the check reads (check_emacs).
   mkdir -p "$CASE/Applications/Zettel Emacs.app/Contents/MacOS"
   cp "$CASE/stubs/emacs" "$CASE/Applications/Zettel Emacs.app/Contents/MacOS/emacs"
+  # The app opens with this checkout's starter, for the case's home.
+  mkdir -p "$CASE/Applications/Zettel Emacs.app/Contents/Resources"
+  printf '%s\n' "$Z" >"$CASE/Applications/Zettel Emacs.app/Contents/Resources/zettel-home"
+  starter_source_hash >"$CASE/Applications/Zettel Emacs.app/Contents/Resources/zettel-starter-source"
 }
+
+# starter_source_hash: the sha256 of the starter's source, as the app records it.
+starter_source_hash() { shasum -a 256 "$MODULE/launcher/EmacsStarter/starter.c" | cut -d' ' -f1; }
 
 test_an_emacs_with_its_features_is_ok() {
   new_case; manifest "[$EMACS_ENTRY]"; fake_emacs 30.2 ""
@@ -867,6 +874,11 @@ fi'
   write_stub security '[ -n "${STUB_NO_IDENTITY:-}" ] || printf "  1) 0123456789ABCDEF0123456789ABCDEF01234567 \"case signing\"\n"'
   write_stub plutil 'exit "${STUB_PLUTIL_EXIT:-0}"'
   write_stub codesign 'exit "${STUB_CODESIGN_EXIT:-0}"'
+  # cc ... -o OUT SOURCE: the starter, unless STUB_CC_EXIT fails it.
+  write_stub cc '
+[ "${STUB_CC_EXIT:-0}" -eq 0 ] || exit "$STUB_CC_EXIT"
+while [ "$1" != -o ]; do shift; done
+echo starter >"$2"'
   mkdir -p "$CASE/Applications/Zettel Emacs.app" && echo old >"$CASE/Applications/Zettel Emacs.app/marker"
 }
 
@@ -877,6 +889,41 @@ test_an_emacs_at_its_pinned_revision_is_ok() {
   new_case; manifest "[$(source_emacs_entry)]"; fake_emacs 30.2 "" "$PINNED" "NS XWIDGETS NATIVE_COMP"
   run check
   if [ "$RC" -eq 0 ] && has "ok          emacs: $CASE/Applications/Zettel Emacs.app/Contents/MacOS/emacs Emacs 30.2 at $PINNED"; then pass "an emacs built from its pinned revision with its configuration is ok"; else fail "pinned emacs ok" "rc=$RC" "$OUT"; fi
+}
+
+test_an_emacs_app_without_this_checkouts_starter_is_outdated() {
+  local what bad=""
+  for what in "zettel-home /another/home" "zettel-starter-source 0"; do
+    new_case; manifest "[$(source_emacs_entry)]"; fake_emacs 30.2 "" "$PINNED" "NS XWIDGETS NATIVE_COMP"
+    printf '%s\n' "${what#* }" >"$CASE/Applications/Zettel Emacs.app/Contents/Resources/${what%% *}"
+    run check
+    if [ "$RC" -ne 1 ] || ! has "outdated    emacs: $CASE/Applications/Zettel Emacs.app does not open with this checkout's starter for $Z"; then bad="$bad [$what: rc=$RC $OUT]"; fi
+  done
+  if [ -z "$bad" ]; then pass "an app whose starter names another home, or is another source's, is outdated"; else fail "starter check" "$bad"; fi
+}
+
+test_an_emacs_app_wanting_only_its_starter_is_branded_and_not_built() {
+  new_case; source_manifest; fake_emacs 30.2 "" "$PINNED" "NS XWIDGETS NATIVE_COMP"; fake_source_build
+  local app="$CASE/Applications/Zettel Emacs.app"
+  rm "$app/Contents/Resources/zettel-home"
+  run install
+  if [ "$RC" -eq 0 ] && ! ran "git -C .* fetch" && ! grep -q '^make' "$CASE/transcript" \
+     && [ "$(cat "$app/Contents/MacOS/zettel-starter")" = starter ] && [ "$(cat "$app/marker")" = old ] \
+     && [ "$(cat "$app/Contents/Resources/zettel-home")" = "$Z" ] \
+     && [ "$(cat "$app/Contents/Resources/zettel-starter-source")" = "$(starter_source_hash)" ] \
+     && ran "plutil -replace CFBundleExecutable -string zettel-starter $app.new/Contents/Info.plist" \
+     && ran "codesign --force --sign 0123456789ABCDEF0123456789ABCDEF01234567 --identifier app.zettel.emacs $app.new/Contents/MacOS/Emacs"; then
+    pass "an app right in all but its starter gets it, and its signature, without a build"
+  else fail "starter alone" "rc=$RC" "$OUT" "$(cat "$CASE/transcript")"; fi
+}
+
+test_a_starter_that_does_not_compile_leaves_the_installed_app() {
+  new_case; source_manifest; fake_emacs 30.2 "" 636f166cfc86 "NS XWIDGETS NATIVE_COMP"; fake_source_build
+  EXTRA_ENV="STUB_CC_EXIT=1" run install
+  if [ "$RC" -eq 1 ] && has "/launcher/EmacsStarter/starter.c into $CASE/Applications/Zettel Emacs.app.new failed" \
+     && [ "$(cat "$CASE/Applications/Zettel Emacs.app/marker")" = old ] && [ ! -e "$CASE/Applications/Zettel Emacs.app.new" ] && ! ran "codesign --force"; then
+    pass "a starter that does not compile leaves the installed app and signs nothing"
+  else fail "starter compile" "rc=$RC" "$OUT"; fi
 }
 
 test_an_emacs_outside_the_configured_app_is_missing() {
@@ -1098,6 +1145,200 @@ test_a_failed_emacs_source_fetch_stops_the_build() {
      && ! ran "make " && [ "$(cat "$CASE/Applications/Zettel Emacs.app/marker")" = old ] && no_backup; then
     pass "a failed fetch stops the build and leaves the installed app"
   else fail "fetch failure" "rc=$RC" "$OUT"; fi
+}
+
+# ---------------------------------------------------------------------------
+# doom.
+# ---------------------------------------------------------------------------
+
+DOOM_REVISION=4f4911fed96739aebbb6d1dbadf0cadbd418fb9a
+DOOM_ENTRY='{"id": "doom", "kind": "doom", "why": "w", "profile": "run", "platforms": ["darwin"], "repo": "https://example.test/doom.git", "revision": "'"$DOOM_REVISION"'", "config": "doom"}'
+
+# doom_case: a case whose Emacs is on PATH and whose git, cmake and make are
+# stubs. `git checkout` makes the home's Doom; the emacs stub runs Doom's
+# commands: a sync (STUB_SYNC_EXIT fails it) makes the vterm package, env writes
+# the env file, and each is recorded with the Doom it was given.
+doom_case() {
+  new_case; manifest "[$DOOM_ENTRY]"
+  mkdir -p "$CASE/module/doom"
+  echo ";; init" >"$CASE/module/doom/init.el"; echo ";; packages" >"$CASE/module/doom/packages.el"
+  write_stub git '
+if [ "$3" = worktree ]; then
+  printf "worktree %s\nHEAD 0\nbranch refs/heads/master\n" "$(cd "${STUB_DIR%/stubs}/module" && pwd -P)"
+  exit 0
+fi
+dir="$2"; shift 2
+case "$1" in
+  init) mkdir -p "$dir/.git" ;;
+  fetch) exit "${STUB_FETCH_EXIT:-0}" ;;
+  checkout) printf "%s\n" "$4" >"$dir/.git/HEAD" ;;
+  rev-parse) cat "$dir/.git/HEAD" 2>/dev/null ;;
+esac'
+  cat >"$CASE/stubs/emacs" <<'EOF'
+#!/bin/bash
+case "$1 $2" in "--batch --eval") printf '30.2 %s' "${STUB_EMACS_BUILD:-abc}"; exit 0 ;; esac
+while [ "$1" != -- ]; do shift; done
+shift
+printf 'doom %s EMACSDIR=%s DOOMDIR=%s LOCAL=%s\n' "$*" "$EMACSDIR" "$DOOMDIR" "${DOOMLOCALDIR:-}" >>"$STUB_DIR/../transcript"
+local_dir="${EMACSDIR}.local"
+case "$1" in
+  sync)
+    [ -z "${STUB_SYNC_EXIT:-}" ] || exit "$STUB_SYNC_EXIT"
+    [ -z "${STUB_SYNC_NO_VTERM:-}" ] || exit 0
+    mkdir -p "$local_dir/straight/repos/emacs-libvterm" "$local_dir/straight/build-30.2/vterm" ;;
+  env) mkdir -p "$local_dir"; echo env >"$local_dir/env" ;;
+esac
+EOF
+  chmod +x "$CASE/stubs/emacs"
+  write_stub cmake ''
+  write_stub make '[ -n "${STUB_MAKE_NO_MODULE:-}" ] || echo module >../vterm-module.so'
+}
+
+test_install_brings_doom_to_its_commit_syncs_it_and_checks_ok_again() {
+  doom_case
+  run install
+  local module; module="$(cd "$CASE/module" && pwd -P)"
+  if [ "$RC" -eq 0 ] && ran "git -C $Z/doom fetch -q --depth 1 https://example.test/doom.git $DOOM_REVISION" \
+     && ran "doom sync --force -e EMACSDIR=$Z/doom/ DOOMDIR=$module/doom/ LOCAL=" \
+     && [ "$(readlink "$Z/checkout")" = "$module" ] && [ -f "$Z/doom/.local/straight/build-30.2/vterm/vterm-module.so" ] \
+     && [ -f "$Z/doom/.local/env" ]; then
+    : >"$CASE/transcript"
+    run install
+    if [ "$RC" -eq 0 ] && has "ok          doom: $Z/doom at $DOOM_REVISION, synced" && ! grep -q '^doom' "$CASE/transcript"; then
+      pass "install fetches the pinned Doom, syncs it, builds vterm, writes the env file, and does none of it twice"
+    else fail "second doom install" "rc=$RC" "$OUT" "$(cat "$CASE/transcript")"; fi
+  else fail "doom install" "rc=$RC" "$OUT" "$(cat "$CASE/transcript")"; fi
+}
+
+test_dooms_environment_file_leaves_out_what_names_one_program() {
+  doom_case; run install
+  local line; line="$(grep '^doom env' "$CASE/transcript")"
+  if grep -qF -- 'HOME\|STATE_DIR' <<<"$line" && grep -qF -- '-d ^CLAUDECODE$ -d ^CLAUDE_CODE_' <<<"$line"; then
+    pass "the env file leaves out the home, the state directory and an agent's variables"
+  else fail "doom env" "$line" "$OUT"; fi
+}
+
+# Each thing the check reads, taken away or changed after an install, is what
+# the next check names.
+test_the_doom_check_names_what_is_not_as_installed() {
+  local change want bad=""
+  while IFS='|' read -r change want; do
+    doom_case; run install
+    [ "$RC" -eq 0 ] || { bad="$bad [install: $OUT]"; break; }
+    mkdir -p "$Z/config/modules/my/own"
+    (cd "$CASE" && Z="$Z" eval "$change")
+    run check
+    if [ "$RC" -ne 1 ] || ! has "$want"; then bad="$bad [$change: rc=$RC $OUT]"; fi
+  done <<'CASES'
+rm -rf "$Z/doom/.git"|holds no Doom
+echo 111 >"$Z/doom/.git/HEAD"|is at 111, not the pinned
+rm "$Z/checkout"|checkout does not link
+rm "$Z/doom/.local/zettel-synced"|were not synced
+echo ";; more" >>module/doom/packages.el|were not synced
+echo ";; mine" >"$Z/config/packages.el"|were not synced
+echo ";; mine" >"$Z/config/modules/my/own/config.el"|were not synced
+rm "$Z/doom/.local/straight/build-30.2/vterm/vterm-module.so"|vterm's module is not built
+rm "$Z/doom/.local/env"|your shell's environment for Emacs, is not written
+CASES
+  if [ -z "$bad" ]; then pass "the doom check names each thing that is not as the install left it"; else fail "doom check" "$bad"; fi
+}
+
+test_another_build_of_emacs_syncs_doom_again() {
+  doom_case; run install
+  EXTRA_ENV="STUB_EMACS_BUILD=def" run check
+  if [ "$RC" -eq 1 ] && has "were not synced"; then pass "packages another Emacs compiled are synced again"; else fail "emacs build" "rc=$RC" "$OUT"; fi
+}
+
+test_a_failed_doom_install_says_which_step_and_stays_unsynced() {
+  local env want bad=""
+  while IFS='|' read -r env want; do
+    doom_case
+    EXTRA_ENV="$env" run install
+    if [ "$RC" -ne 1 ] || ! has "$want" || [ -e "$Z/doom/.local/zettel-synced" ]; then bad="$bad [$env: rc=$RC $OUT]"; fi
+  done <<'CASES'
+STUB_FETCH_EXIT=1|from https://example.test/doom.git failed
+STUB_SYNC_EXIT=254|failed (exit 254)
+STUB_SYNC_NO_VTERM=1|the sync installed no vterm
+STUB_MAKE_NO_MODULE=1|the build made no vterm module
+CASES
+  if [ -z "$bad" ]; then pass "a failed doom install names its step and leaves no sync stamp"; else fail "doom failures" "$bad"; fi
+}
+
+test_doom_waits_for_the_emacs_that_runs_it() {
+  doom_case; rm "$CASE/stubs/emacs"
+  run check
+  if [ "$RC" -eq 1 ] && has "missing     doom: Doom's packages are built by the Emacs Zettel runs on, which is not installed"; then
+    pass "doom without its Emacs is missing, and says so"
+  else fail "no emacs" "rc=$RC" "$OUT"; fi
+}
+
+test_a_file_of_the_users_at_the_checkout_link_is_never_replaced() {
+  doom_case; mkdir -p "$Z/checkout"; echo mine >"$Z/checkout/f"
+  run install
+  if [ "$RC" -eq 1 ] && has "$Z/checkout is not a link of Zettel's" && [ "$(cat "$Z/checkout/f")" = mine ]; then
+    pass "a directory where the checkout link goes is refused, never replaced"
+  else fail "checkout in the way" "rc=$RC" "$OUT"; fi
+}
+
+test_uninstall_removes_doom_and_keeps_the_users_configuration() {
+  doom_case; run install
+  mkdir -p "$Z/config"; echo mine >"$Z/config/config.el"
+  run uninstall
+  if [ ! -e "$Z/doom" ] && [ ! -L "$Z/checkout" ] && [ "$(cat "$Z/config/config.el")" = mine ]; then
+    pass "uninstall removes Doom and the checkout link, and keeps the user's configuration"
+  else fail "doom uninstall" "rc=$RC" "$OUT"; fi
+}
+
+# A linked worktree goes once its work lands, so the default home's Doom always
+# runs the main checkout's module; a home of its own runs what installed it.
+test_the_installed_module_is_the_main_checkouts_unless_the_home_is_named() {
+  local bad="" got home from want
+  # shellcheck source=/dev/null
+  REQUIREMENTS_SH_LIB=1 source "$RUNNER"
+  local t; t="$(cd "$TMP" && pwd -P)/roots"
+  mkdir -p "$t/main/mod" "$t/linked/mod"
+  # shellcheck disable=SC2034 # read by the functions under test
+  WORKTREES_READ=1 WORKTREE_ROOTS="$t/main"$'\n'"$t/linked"
+  while read -r home from want; do
+    got="$(NAMED_HOME="${home#-}" MODULE_DIR="$t/$from/mod" installed_module)"
+    [ "$got" = "$t/$want/mod" ] || bad="$bad [home $home from $from: $got]"
+  done <<'CASES'
+- main main
+- linked main
+/h2 linked linked
+CASES
+  if [ -z "$bad" ]; then pass "the installed module is the main checkout's, or a named home's own"; else fail "installed_module:$bad"; fi
+}
+
+# A package fetched at whatever its branch holds today would make two installs
+# of one commit differ.
+test_every_package_zettels_doom_adds_is_pinned() {
+  local bad
+  bad="$(grep -n '^ *(package!' "$MODULE/doom/packages.el" "$MODULE/packages.el" | grep -v ':pin "[0-9a-f]\{40\}"' || true)"
+  if [ -z "$bad" ]; then pass "every package Zettel's Doom adds is pinned to a commit"; else fail "packages with no :pin on their line:" "$bad"; fi
+}
+
+# ---------------------------------------------------------------------------
+# --only.
+# ---------------------------------------------------------------------------
+
+test_only_acts_on_the_one_entry_named() {
+  new_case; tool other ok
+  manifest "[$PROGRAM, ${PROGRAM//tool/other}]"
+  run check --only other
+  if [ "$RC" -eq 0 ] && has "other:" && ! has "tool:"; then pass "--only checks the one entry named"; else fail "--only" "rc=$RC" "$OUT"; fi
+}
+
+test_only_refuses_an_id_no_entry_has() {
+  new_case; manifest "[$PROGRAM]"
+  run install --only tol
+  if [ "$RC" -eq 2 ] && has "--only names tol, which is no entry"; then pass "--only refuses an id no entry has"; else fail "--only unknown" "rc=$RC" "$OUT"; fi
+}
+
+test_only_is_refused_by_every_other_verb() {
+  new_case; manifest "[$PROGRAM]"
+  run uninstall --only tool
+  if [ "$RC" -eq 2 ] && has "--only is for check and install"; then pass "--only is refused by uninstall"; else fail "--only uninstall" "rc=$RC" "$OUT"; fi
 }
 
 test_expand_placeholders() {

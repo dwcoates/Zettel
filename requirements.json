@@ -258,18 +258,64 @@
       }
     },
     {
-      "id": "doom",
+      "id": "cmake",
       "kind": "program",
-      "why": "Zettel loads as a module of this Doom configuration (`doom sync`, `doom env`)",
+      "why": "vterm's native module is configured with it",
       "profile": "run",
       "platforms": [
         "darwin",
         "linux"
       ],
-      "command": "doom",
+      "command": "cmake",
       "install": {
-        "manual": "Install Doom Emacs (https://github.com/doomemacs/doomemacs#install) with this repository as ~/.config/doom, and put ~/.config/emacs/bin on PATH."
+        "brew": "cmake",
+        "apt": "cmake",
+        "dnf": "cmake",
+        "pacman": "cmake",
+        "zypper": "cmake"
       }
+    },
+    {
+      "id": "libtool-macos",
+      "kind": "program",
+      "why": "vterm's native module links its terminal library with GNU libtool, which Homebrew installs as glibtool",
+      "profile": "run",
+      "platforms": [
+        "darwin"
+      ],
+      "command": "glibtool",
+      "install": {
+        "brew": "libtool"
+      }
+    },
+    {
+      "id": "libtool-linux",
+      "kind": "program",
+      "why": "vterm's native module links its terminal library with GNU libtool",
+      "profile": "run",
+      "platforms": [
+        "linux"
+      ],
+      "command": "libtool",
+      "install": {
+        "apt": "libtool-bin",
+        "dnf": "libtool",
+        "pacman": "libtool",
+        "zypper": "libtool"
+      }
+    },
+    {
+      "id": "doom",
+      "kind": "doom",
+      "why": "Zettel runs as a module of this Doom Emacs, which is its own: installed in its home, configured by the module's doom directory, sharing nothing with a Doom of yours",
+      "profile": "run",
+      "platforms": [
+        "darwin",
+        "linux"
+      ],
+      "repo": "https://github.com/doomemacs/doomemacs",
+      "revision": "4f4911fed96739aebbb6d1dbadf0cadbd418fb9a",
+      "config": "doom"
     },
     {
       "id": "curl",
@@ -642,6 +688,26 @@
       "name": "zettel",
       "source": {
         "repo": "modules/app/zettel/bin/zettel"
+      }
+    },
+    {
+      "id": "zettel-emacs-on-path",
+      "kind": "command_link",
+      "why": "starts Zettel's Emacs on Zettel's own Doom from a shell, and is how Linux starts it",
+      "profile": "run",
+      "name": "zettel-emacs",
+      "source": {
+        "repo": "modules/app/zettel/bin/zettel-emacs"
+      }
+    },
+    {
+      "id": "zettel-doom-on-path",
+      "kind": "command_link",
+      "why": "runs a command of Zettel's own Doom: env after a change to your shell profile, sync after one to your packages",
+      "profile": "run",
+      "name": "zettel-doom",
+      "source": {
+        "repo": "modules/app/zettel/bin/zettel-doom"
       }
     },
     {

@@ -210,7 +210,7 @@ func TestParsePreferredNetworks(t *testing.T) {
 		out  string
 		want []string
 	}{
-		{name: "each tab-indented line is a network", out: savedList("Home", "Dodge\u2019s iPhone"), want: []string{"Home", "Dodge\u2019s iPhone"}},
+		{name: "each tab-indented line is a network", out: savedList("Home", "Ada\u2019s iPhone"), want: []string{"Home", "Ada\u2019s iPhone"}},
 		{name: "a list naming none is empty", out: savedList(), want: nil},
 	}
 	for _, tc := range cases {

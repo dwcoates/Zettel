@@ -195,7 +195,7 @@ func deviceLine(device audiooutput.Device) string {
 
 // The devices a test's audio output reads.
 var (
-	airpods  = audiooutput.Device{Name: "Dodge’s AirPods Pro", Transport: audiooutput.TransportBluetooth, UID: "F8-CB-15-F0-AE-6C:output"}
+	airpods  = audiooutput.Device{Name: "Ada’s AirPods Pro", Transport: audiooutput.TransportBluetooth, UID: "F8-CB-15-F0-AE-6C:output"}
 	speakers = audiooutput.Device{Name: "MacBook Pro Speakers", Transport: audiooutput.TransportBuiltIn, UID: "BuiltInSpeakerDevice", DataSource: audiooutput.DataSourceInternalSpeakers}
 )
 
@@ -203,7 +203,7 @@ var (
 // device at address of class, and one device of another class not connected.
 func bluetoothReport(address, class string) string {
 	return `{"SPBluetoothDataType":[{"controller_properties":{"controller_address":"84:2F:57:A5:57:FA"},` +
-		`"device_connected":[{"Dodge’s AirPods Pro":{"device_address":"` + address + `","device_minorType":"` + class + `"}}],` +
+		`"device_connected":[{"Ada’s AirPods Pro":{"device_address":"` + address + `","device_minorType":"` + class + `"}}],` +
 		`"device_not_connected":[{"Kitchen":{"device_address":"74:8F:3C:18:4E:EE","device_minorType":"Loudspeaker"}}]}]}`
 }
 
@@ -280,7 +280,7 @@ func TestSpeechReadsTheBannerAloudWhenEveryConditionHolds(t *testing.T) {
 		t.Fatalf("spoke %q, want the banner's title and plain body", got)
 	}
 	r, ok := dlog.FindRecord(f.log.Records(), dlog.RecordQuery{Level: "info", Operation: opSpeak})
-	if !ok || r.Context["decided_by"] != "persistent_wifi_on_lid_closed_and_private_listening_device" || r.Context["device"] != "Dodge’s AirPods Pro" || r.Context["bluetooth_class"] != BluetoothHeadphones || r.Context["kind"] != KindTurnEnded {
+	if !ok || r.Context["decided_by"] != "persistent_wifi_on_lid_closed_and_private_listening_device" || r.Context["device"] != "Ada’s AirPods Pro" || r.Context["bluetooth_class"] != BluetoothHeadphones || r.Context["kind"] != KindTurnEnded {
 		t.Fatalf("decision record = %+v (found %v), want every condition, the device and the kind", r, ok)
 	}
 }

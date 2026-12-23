@@ -71,20 +71,20 @@ func TestSlackDeepLink(t *testing.T) {
 	}{
 		{
 			name:     "a channel permalink",
-			url:      "https://acme.slack.com/archives/C04FPU3L4JG",
-			wantDeep: "slack://channel?team=T0123ABCD&id=C04FPU3L4JG",
+			url:      "https://acme.slack.com/archives/C0456ABCDEF",
+			wantDeep: "slack://channel?team=T0123ABCD&id=C0456ABCDEF",
 			wantOK:   true,
 		},
 		{
 			name:     "a message permalink",
-			url:      "https://acme.slack.com/archives/C04FPU3L4JG/p1792730535549649",
-			wantDeep: "slack://channel?team=T0123ABCD&id=C04FPU3L4JG&message=1792730535.549649",
+			url:      "https://acme.slack.com/archives/C0456ABCDEF/p1792730535549649",
+			wantDeep: "slack://channel?team=T0123ABCD&id=C0456ABCDEF&message=1792730535.549649",
 			wantOK:   true,
 		},
 		{
 			name:     "a thread reply permalink keeps its thread",
-			url:      "https://acme.slack.com/archives/C04FPU3L4JG/p1793039029766939?thread_ts=1792730535.549649&cid=C04FPU3L4JG",
-			wantDeep: "slack://channel?team=T0123ABCD&id=C04FPU3L4JG&message=1793039029.766939&thread_ts=1792730535.549649",
+			url:      "https://acme.slack.com/archives/C0456ABCDEF/p1793039029766939?thread_ts=1792730535.549649&cid=C0456ABCDEF",
+			wantDeep: "slack://channel?team=T0123ABCD&id=C0456ABCDEF&message=1793039029.766939&thread_ts=1792730535.549649",
 			wantOK:   true,
 		},
 		{
@@ -95,19 +95,19 @@ func TestSlackDeepLink(t *testing.T) {
 		},
 		{
 			name:     "an uppercase host and a trailing slash",
-			url:      "http://ACME.Slack.com/archives/C04FPU3L4JG/",
-			wantDeep: "slack://channel?team=T0123ABCD&id=C04FPU3L4JG",
+			url:      "http://ACME.Slack.com/archives/C0456ABCDEF/",
+			wantDeep: "slack://channel?team=T0123ABCD&id=C0456ABCDEF",
 			wantOK:   true,
 		},
-		{name: "a link that is not Slack's", url: "https://example.com/archives/C04FPU3L4JG"},
-		{name: "a host that only ends in slack.com", url: "https://notslack.com/archives/C04FPU3L4JG"},
-		{name: "a deeper slack.com host", url: "https://acme.enterprise.slack.com/archives/C04FPU3L4JG"},
-		{name: "a subdomain no team names", url: "https://other.slack.com/archives/C04FPU3L4JG", wantWhy: "subdomain-unconfigured"},
+		{name: "a link that is not Slack's", url: "https://example.com/archives/C0456ABCDEF"},
+		{name: "a host that only ends in slack.com", url: "https://notslack.com/archives/C0456ABCDEF"},
+		{name: "a deeper slack.com host", url: "https://acme.enterprise.slack.com/archives/C0456ABCDEF"},
+		{name: "a subdomain no team names", url: "https://other.slack.com/archives/C0456ABCDEF", wantWhy: "subdomain-unconfigured"},
 		{name: "a slack.com page that is not a permalink", url: "https://acme.slack.com/files/U012/F034/x.png", wantWhy: "not-a-permalink"},
 		{name: "a malformed channel", url: "https://acme.slack.com/archives/general", wantWhy: "not-a-permalink"},
-		{name: "a malformed message segment", url: "https://acme.slack.com/archives/C04FPU3L4JG/p123", wantWhy: "not-a-permalink"},
-		{name: "too many segments", url: "https://acme.slack.com/archives/C04FPU3L4JG/p1792730535549649/x", wantWhy: "not-a-permalink"},
-		{name: "a malformed thread", url: "https://acme.slack.com/archives/C04FPU3L4JG/p1792730535549649?thread_ts=x", wantWhy: "not-a-permalink"},
+		{name: "a malformed message segment", url: "https://acme.slack.com/archives/C0456ABCDEF/p123", wantWhy: "not-a-permalink"},
+		{name: "too many segments", url: "https://acme.slack.com/archives/C0456ABCDEF/p1792730535549649/x", wantWhy: "not-a-permalink"},
+		{name: "a malformed thread", url: "https://acme.slack.com/archives/C0456ABCDEF/p1792730535549649?thread_ts=x", wantWhy: "not-a-permalink"},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {

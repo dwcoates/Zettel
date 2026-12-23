@@ -151,7 +151,7 @@ STATE as of 2026-08-29 evening (tip after 6d97fe768):
   redial after adoption per §7 HANDOVER REDIAL) → second adversarial
   audit (fable, fresh context) → loop until green.
 - PER-MERGE ROUTINE: `git merge overhaul/elisp-<slug>` into overhaul/elisp
-  (worktree /Users/owner/.config/doom-overhaul/elisp); resolve
+  (worktree ~/.config/doom-overhaul/elisp); resolve
   config.el/core.el/test-zettel.el seams keeping both sides; verify
   `load-errors=nil` and the touched suites; `git worktree remove
   elisp-agents/<slug>` + `git branch -d`; re-run the integration suites

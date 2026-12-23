@@ -21,7 +21,7 @@ func TestTheLayout208StepFollowsAnEarlierSubscriptionOnItsEchoPipe(t *testing.T)
 	// Arrange
 	path := fixtureAt(t, 207)
 	execRaw(t, path, `INSERT INTO slack_thread_subscriptions (subscriber, channel, thread_ts, thread_url, mode, origin, subscribed_at, cursor_seq)
-		VALUES ('ws', 'C1', '1.1', 'https://chesscom.slack.com/archives/C1/p1100000', 'listen', 'requested', 1, 7)`)
+		VALUES ('ws', 'C1', '1.1', 'https://acme.slack.com/archives/C1/p1100000', 'listen', 'requested', 1, 7)`)
 
 	// Act
 	handle, err := Open(context.Background(), path, WithUnsyncedWrites())

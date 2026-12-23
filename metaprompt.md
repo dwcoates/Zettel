@@ -370,7 +370,7 @@
   - Examples are a pull request, a ticket, a design doc, or a dashboard.
   - A link already stored is relabeled rather than stored twice.
 - Every label says what its link is of, briefly but specifically, so a reader picks the right row without opening any (owner ruling, 2026-11-30).
-  - "Discussing determinism of Game Review" is a label; "Slack thread", "Response link chess.slack.com" and "Design doc" are not.
+  - "Discussing determinism of Game Review" is a label; "Slack thread", "Response link acme.slack.com" and "Design doc" are not.
   - No two of the workspace's links read alike, and the daemon refuses a label another link already carries.
   - When a new link would read like one already stored, the workspace relabels the older ones as it stores the new one, so each says what sets it apart.
     - e.g. "Discussing determinism of Game Review" becomes "... with Marcos" when the new link is "... with Dmitry".

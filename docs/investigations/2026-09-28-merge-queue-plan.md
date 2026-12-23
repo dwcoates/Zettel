@@ -37,7 +37,7 @@ Written by the lead from its analysis of the first one-shot merge (workspace
        timeout, and were then held locally as `:outage`.
 5. **The whole repo's queue is blocked.**
    - `orchestrator.running[repo]` still holds the dead run, and it keeps the repo lock.
-   - `admitFront` answers busy for every later merge into `/Users/owner/.config/doom`.
+   - `admitFront` answers busy for every later merge into `~/.config/doom`.
 6. **Dequeue doesn't release a running merge.**
    - `dropQueued` only removes a queue entry. It logged "a merge left the queue without
      running", which was false.

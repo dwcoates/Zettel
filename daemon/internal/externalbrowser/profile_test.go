@@ -48,8 +48,8 @@ func TestProfileForEmail(t *testing.T) {
 		},
 		{
 			name:        "an email-only profile still matches",
-			data:        `{"profile":{"info_cache":{"Profile 3":{"email":"only@email.field"}}}}`,
-			email:       "only@email.field",
+			data:        `{"profile":{"info_cache":{"Profile 3":{"email":"only@email.example"}}}}`,
+			email:       "only@email.example",
 			wantProfile: "Profile 3",
 			wantMatched: true,
 		},

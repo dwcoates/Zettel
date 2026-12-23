@@ -140,11 +140,11 @@ the module."
 
 ;;;; ---- SPC TAB : workspaces ---------------------------------------------
 
-;; THE MOUSECAT KEYS: `SPC TAB N' and `SPC TAB O' create in the mousecat checkout.
+;; THE FAVORITE REPOSITORY KEYS: `SPC TAB N' and `SPC TAB O' create in the favorite repository.
 (map! :leader
       (:prefix "TAB"
-       :desc "New workspace in mousecat (prompt)" "N" #'zettel-workspace-create-workspace-mousecat
-       :desc "New one-shot in mousecat" "O" #'zettel-workspace-create-mousecat-oneshot))
+       :desc "New workspace in your favorite repository (prompt)" "N" #'zettel-workspace-create-workspace-in-favorite-repository
+       :desc "New one-shot in your favorite repository" "O" #'zettel-workspace-create-favorite-repository-oneshot))
 
 ;; THE EXPLANATION-ENGINE KEY is the Chess.com features': bound only while
 ;; they are on (`zettel-workspace-chesscom-features', daemon.el, loaded first), so

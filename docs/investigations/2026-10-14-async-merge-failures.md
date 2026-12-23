@@ -44,7 +44,7 @@ the log records that show it, so the failures can be fixed at their source.
 - Carries `316ae0bf59` (shared-fixture rule) and `bbf1d4e2cd` (table cases rule), on top of `d5637e2f78`.
 - Outcome reported to the requester: "the merge workspace could not be created: ... the fork could not be made: the child's shim refused it: the fork point's record `9c37bcb0-f395-527a-9e6d-8a3269bc2573` is not in the parent transcript."
 - Records:
-  - shim, 23:41:15.091, `shim.engine.fork_session` ERROR "the fork was refused: the fork point is not in the parent transcript", `point: throughRecord`, parent transcript `~/.claude/projects/-Users-owner--config-doom-worktrees-zettel-test-slimming/4393df14-642f-4751-b00a-072a473941b5.jsonl`.
+  - shim, 23:41:15.091, `shim.engine.fork_session` ERROR "the fork was refused: the fork point is not in the parent transcript", `point: throughRecord`, parent transcript `~/.claude/projects/-Users-ada--config-doom-worktrees-zettel-test-slimming/4393df14-642f-4751-b00a-072a473941b5.jsonl`.
   - daemon, 23:41:15.105, `daemon.merge.detached` ERROR "could not fork the merge workspace for a detached merge; the request is dropped and the requester told".
 - Diagnosis (confirmed from the transcript):
   - `9c37bcb0-…` is the record id of a prompt the owner sent MID-TURN.

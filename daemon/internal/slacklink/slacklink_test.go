@@ -13,12 +13,12 @@ func TestParseThread(t *testing.T) {
 	}{
 		{
 			"a root message is its own thread",
-			"https://chesscom.slack.com/archives/C0123ABC/p1730000000123456",
+			"https://acme.slack.com/archives/C0123ABC/p1730000000123456",
 			Thread{Channel: "C0123ABC", TS: "1730000000.123456"},
 		},
 		{
 			"a reply posts into its root's thread",
-			"https://chesscom.slack.com/archives/C0123ABC/p1730000099000001?thread_ts=1730000000.123456&cid=C0123ABC",
+			"https://acme.slack.com/archives/C0123ABC/p1730000099000001?thread_ts=1730000000.123456&cid=C0123ABC",
 			Thread{Channel: "C0123ABC", TS: "1730000000.123456"},
 		},
 	}
@@ -42,9 +42,9 @@ func TestParseThreadRefuses(t *testing.T) {
 		link     string
 		fragment string
 	}{
-		{"a plain http link", "http://chesscom.slack.com/archives/C0123ABC/p1730000000123456", "not an https link"},
+		{"a plain http link", "http://acme.slack.com/archives/C0123ABC/p1730000000123456", "not an https link"},
 		{"another host", "https://example.com/archives/C0123ABC/p1730000000123456", "not an https link"},
-		{"a channel link", "https://chesscom.slack.com/archives/C0123ABC", "does not link a message"},
+		{"a channel link", "https://acme.slack.com/archives/C0123ABC", "does not link a message"},
 		{"not a url", "://", "is not a url"},
 	}
 	for _, tc := range tests {

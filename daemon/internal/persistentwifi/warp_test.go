@@ -174,15 +174,15 @@ func TestOnHotspot(t *testing.T) {
 	}{
 		{name: "not joined is off it", state: &persistentwifiv1.PersistentWifiState{Wifi: &persistentwifiv1.PersistentWifiState_NotJoined{NotJoined: &persistentwifiv1.PersistentWifiNotJoined{}}}, on: false, known: true},
 		{name: "another network is off it", state: joined(proto.String("Home")), on: false, known: true},
-		{name: "the hotspot is on it", state: joined(proto.String("Dodge's iPhone")), on: true, known: true},
-		{name: "the other apostrophe is on it", state: joined(proto.String("Dodge’s iPhone")), on: true, known: true},
+		{name: "the hotspot is on it", state: joined(proto.String("Ada's iPhone")), on: true, known: true},
+		{name: "the other apostrophe is on it", state: joined(proto.String("Ada’s iPhone")), on: true, known: true},
 		{name: "a withheld name is not known", state: joined(nil), known: false},
 		{name: "an unread link is not known", state: &persistentwifiv1.PersistentWifiState{}, known: false},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			// Act.
-			on, known := OnHotspot(tc.state, "Dodge's iPhone")
+			on, known := OnHotspot(tc.state, "Ada's iPhone")
 
 			// Assert.
 			if on != tc.on || known != tc.known {

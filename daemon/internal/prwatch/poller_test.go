@@ -74,7 +74,7 @@ func TestAMergeIsToldAndEndsTheSubscription(t *testing.T) {
 
 	// Assert
 	told := r.told()
-	if len(told) != 1 || !contains(told[0], "The pull request was merged by @dodge, as commit mergesha0000") || !contains(told[0], endedSentence) {
+	if len(told) != 1 || !contains(told[0], "The pull request was merged by @ada, as commit mergesha0000") || !contains(told[0], endedSentence) {
 		t.Fatalf("told = %q, want the merge and the subscription's end, once", told)
 	}
 	live, err := r.db.LivePullRequestSubscriptions(context.Background())
@@ -104,7 +104,7 @@ func TestASubscriptionToTheMergeIsToldTheMergeAlone(t *testing.T) {
 		t.Fatalf("told = %q before the merge, want nothing: neither the readiness nor the comment", readyTold)
 	}
 	told := r.told()
-	if len(told) != 1 || !contains(told[0], "The pull request was merged by @dodge, as commit mergesha0000") || !contains(told[0], endedSentence) || contains(told[0], "please rename it") {
+	if len(told) != 1 || !contains(told[0], "The pull request was merged by @ada, as commit mergesha0000") || !contains(told[0], endedSentence) || contains(told[0], "please rename it") {
 		t.Fatalf("told = %q, want the merge and the subscription's end alone, once", told)
 	}
 }
@@ -354,7 +354,7 @@ func queuedPR(g *gql, state, group string, entries []remoteQueueEntry, events ..
 }
 
 func TestAPullRequestIsFollowedThroughItsMergeQueue(t *testing.T) {
-	joined := remoteQueueEvent{ID: "a1", Actor: "dodge", At: t0}
+	joined := remoteQueueEvent{ID: "a1", Actor: "ada", At: t0}
 	tests := []struct {
 		name    string
 		arrange func(g *gql, r *rig)
@@ -362,7 +362,7 @@ func TestAPullRequestIsFollowedThroughItsMergeQueue(t *testing.T) {
 	}{
 		{name: "joining the queue", arrange: func(g *gql, r *rig) {
 			queuedPR(g, "QUEUED", "", []remoteQueueEntry{entry(3, "QUEUED"), entry(prK.Number, "QUEUED")}, joined)
-		}, want: []string{"The pull request joined the merge queue by @dodge: it is 2 of 2 in the merge queue, 1 entry ahead of it.",
+		}, want: []string{"The pull request joined the merge queue by @ada: it is 2 of 2 in the merge queue, 1 entry ahead of it.",
 			"It now stands open, 2 of 2 in the merge queue, 1 entry ahead of it, waiting its turn"}},
 		{name: "moving up to the head", arrange: func(g *gql, r *rig) {
 			queuedPR(g, "QUEUED", "", []remoteQueueEntry{entry(3, "QUEUED"), entry(prK.Number, "QUEUED")}, joined)

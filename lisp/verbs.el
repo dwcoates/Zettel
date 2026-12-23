@@ -2557,7 +2557,7 @@ is READ from the roster's repository space the current workspace's row
 sits in, and
 never picked.  The exceptions are the creations bound to FIXED
 repositories: `SPC TAB n\=' and `SPC TAB o\=' always land in doom\='s own
-repository, `SPC TAB N\=' and `SPC TAB O\=' in mousecat\='s, and
+repository, `SPC TAB N\=' and `SPC TAB O\=' in the favorite repository\='s, and
 `SPC TAB C-n\=' picks one by hand; `SPC TAB M-o\=' derives.
 
 COMMAND names the mode in the refusal, which is raised when the current
@@ -3141,7 +3141,7 @@ The repository is ALWAYS doom\='s own
 \(`zettel-workspace-verbs--zettel-repository\='), whichever workspace
 \(or none) this runs from, off its main branch; the daemon mints the
 name.  The only question is the prompt, which defaults to
-the composer\='s text.  `SPC TAB N\=' is the mousecat counterpart
+the composer\='s text.  `SPC TAB N\=' is the favorite repository's counterpart
 and `SPC TAB C-n\=' picks the repository and the model.
 
 It never makes a child: the child fork (`zettel-workspace-fork-workspace\=') is
@@ -3152,14 +3152,14 @@ THE NEW WORKSPACE IS NOT SELECTED: its tab arrives and the user stays put."
   (zettel-workspace-verbs--create-standard
    'zettel-workspace-create-workspace #'zettel-workspace-verbs--zettel-repository nil))
 
-(defun zettel-workspace-create-workspace-mousecat ()
-  "Create a workspace in mousecat from a prompt (`SPC TAB N\=').
+(defun zettel-workspace-create-workspace-in-favorite-repository ()
+  "Create a workspace in your favorite repository from a prompt (`SPC TAB N\=').
 Exactly `zettel-workspace-create-workspace\=', except the repository is always
-the mousecat checkout (`zettel-workspace-verbs--mousecat-repository\=')."
+the favorite repository (`zettel-workspace-verbs--favorite-repository\=')."
   (interactive)
   (zettel-workspace-verbs--create-standard
-   'zettel-workspace-create-workspace-mousecat
-   #'zettel-workspace-verbs--mousecat-repository nil))
+   'zettel-workspace-create-workspace-in-favorite-repository
+   #'zettel-workspace-verbs--favorite-repository nil))
 
 (defun zettel-workspace-create-workspace-in-repository ()
   "Create a workspace in a picked repository with a prompt and model.
@@ -3399,7 +3399,7 @@ question opens with \"Model\", whatever the catalog holds."
 A one-shot asks for its commission and nothing else: the repository is
 ALWAYS zettel\='s own (`zettel-workspace-verbs--zettel-repository\='),
 whichever workspace (or none) this runs from, off its main branch, and the
-daemon mints the name.  `SPC TAB O\=' is the mousecat
+daemon mints the name.  `SPC TAB O\=' is the favorite repository's
 counterpart.  The commission prompt starts EMPTY.
 
 There is no finish to choose.  The repository states, in one plain-English
@@ -3444,13 +3444,16 @@ A prefix argument PICK-MODEL asks for the model."
   "Return the current workspace\='s repository, the one `SPC TAB M-o\=' is cut in."
   (zettel-workspace-verbs--dynamic-repository "a one-shot"))
 
-;; THE MOUSECAT ONE-SHOT (`SPC TAB O') is the one-shot whose repository is
-;; mousecat's: it is commissioned from any workspace, doom's included, and
-;; always lands in the mousecat checkout.  What it does on completion is
+;; THE FAVORITE REPOSITORY ONE-SHOT (`SPC TAB O') is the one-shot whose repository is
+;; the favorite one: it is commissioned from any workspace, doom's included, and
+;; always lands in the favorite repository.  What it does on completion is
 ;; that repository's own policy.  Emacs chooses no finish.
 
-(defconst zettel-workspace-verbs--mousecat-directory "~/workspace/MouseCat"
-  "The mousecat checkout\='s main directory.")
+(defcustom zettel-workspace-favorite-repository nil
+  "The main directory of the repository `SPC TAB N\=' and `SPC TAB O\=' create in.
+Nil while you have named none, and both keys then say so."
+  :type '(choice (const :tag "None named" nil) directory)
+  :group 'zettel-workspace)
 
 (defconst zettel-workspace-verbs--explanation-engine-basename "explanation-engine"
   "The explanation-engine checkout\='s directory name under `MULTI_REPO_ROOT\='.
@@ -3524,35 +3527,39 @@ that is missing configuration is told to the current workspace too."
             (user-error "zettel: the explanation-engine repository %s is not on the roster; register it with SPC TAB p"
                         main))))))
 
-(defun zettel-workspace-verbs--mousecat-repository ()
-  "Return the `RepositoryRef\=' of the mousecat checkout.
-The checkout is `zettel-workspace-verbs--mousecat-directory\=', matched against
+(defun zettel-workspace-verbs--favorite-repository ()
+  "Return the `RepositoryRef\=' of the favorite repository.
+The checkout is `zettel-workspace-favorite-repository\=', matched against
 the roster\='s repository spaces by canonical directory.
 
-Refuses when the checkout is not on the roster -- registering it
-\(`SPC TAB p\=') is the user\='s act."
+Refuses when none is named, and when the checkout is not on the roster --
+registering it (`SPC TAB p\=') is the user\='s act."
+  (unless zettel-workspace-favorite-repository
+    (zettel-workspace--warn zettel-workspace-verbs--create-log-scope
+                      "elisp.verbs.favorite-repository-unnamed")
+    (user-error "zettel: no favorite repository is named; set `zettel-workspace-favorite-repository' to its directory"))
   (let ((main (zettel-workspace--path-canonical
-               (expand-file-name zettel-workspace-verbs--mousecat-directory))))
+               (expand-file-name zettel-workspace-favorite-repository))))
     (or (zettel-workspace-verbs--roster-repository-at main)
         (progn
           (zettel-workspace--warn zettel-workspace-verbs--create-log-scope
-                            "elisp.verbs.mousecat-repository-unregistered main={main}"
+                            "elisp.verbs.favorite-repository-unregistered main={main}"
                             :main main)
-          (user-error "zettel: the mousecat repository %s is not on the roster; register it with SPC TAB p"
+          (user-error "zettel: the favorite repository %s is not on the roster; register it with SPC TAB p"
                       main)))))
 
-(defun zettel-workspace-create-mousecat-oneshot (&optional pick-model)
-  "Create a ONE-SHOT in the mousecat repository (`SPC TAB O\=').
+(defun zettel-workspace-create-favorite-repository-oneshot (&optional pick-model)
+  "Create a ONE-SHOT in the favorite repository (`SPC TAB O\=').
 Exactly `zettel-workspace-create-oneshot\=', except the repository is always
-the mousecat checkout (`zettel-workspace-verbs--mousecat-repository\='),
+the favorite repository (`zettel-workspace-verbs--favorite-repository\='),
 whichever workspace (or none) this runs from.  The repository\='s own
 policy finishes it.
 
 A prefix argument PICK-MODEL asks for the model."
   (interactive "P")
   (zettel-workspace-verbs--create-oneshot
-   'zettel-workspace-create-mousecat-oneshot pick-model nil
-   #'zettel-workspace-verbs--mousecat-repository))
+   'zettel-workspace-create-favorite-repository-oneshot pick-model nil
+   #'zettel-workspace-verbs--favorite-repository))
 
 (defun zettel-workspace-create-explanation-engine-oneshot (&optional pick-model)
   "Create a ONE-SHOT in the explanation-engine repository.

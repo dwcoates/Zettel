@@ -62,7 +62,7 @@ func TestACommentTheWorkspacePostedIsNeverToldBackToIt(t *testing.T) {
 
 			// Act
 			posted, err := r.w.Comment(context.Background(), r.ws, prK, tt.inReplyTo, "done")
-			r.gh.set(tt.list, mustJSON([]any{commentJSONOf(77, "dodge", "done", t0, t0, map[string]any{"path": "a.go"})}))
+			r.gh.set(tt.list, mustJSON([]any{commentJSONOf(77, "ada", "done", t0, t0, map[string]any{"path": "a.go"})}))
 			r.tick()
 
 			// Assert
@@ -86,7 +86,7 @@ func TestTheUsersCommentUnderTheSameLoginIsTold(t *testing.T) {
 	}
 
 	// Act
-	r.gh.set(pathComments(), mustJSON([]any{commentJSONOf(77, "dodge", "done", t0, t0, nil), commentJSONOf(78, "dodge", "now do X", t0, t0, nil)}))
+	r.gh.set(pathComments(), mustJSON([]any{commentJSONOf(77, "ada", "done", t0, t0, nil), commentJSONOf(78, "ada", "now do X", t0, t0, nil)}))
 	r.tick()
 
 	// Assert
