@@ -182,6 +182,8 @@ import {
   compactionLines,
   contextCutCompacted,
   contextCutFailed,
+  contextCutNothingToCompact,
+  NOTHING_TO_COMPACT_ERROR,
   readAmbient,
   summarizerFailure,
   summarizerSpentTokens,
@@ -3882,7 +3884,14 @@ export function createEngine(deps: EngineDeps): SessionEngine {
       // and a page line built here would have to state them as zeroes — a
       // sentinel the contract forbids. A FAILURE has no boundary record at all,
       // so this is its only producer, and its one field is fully stated.
-      if (message.compact_result === "failed") {
+      //
+      // NOTHING TO COMPACT IS NOT A FAILURE, though the vendor reports it as
+      // one: the context is small already, so no failure is held for the turn's
+      // terminal and the turn ends completed.
+      if (message.compact_result === "failed" && message.compact_error === NOTHING_TO_COMPACT_ERROR) {
+        LOGGER.info({ detail: message.compact_error }, "the conversation holds nothing to compact; nothing was cut");
+        writeContextCut(contextCutNothingToCompact(message.compact_error, liveCompaction.take()));
+      } else if (message.compact_result === "failed") {
         failedCompactionError = message.compact_error ?? "the vendor's compaction failed";
         writeContextCut(contextCutFailed(failedCompactionError, liveCompaction.take()));
       }

@@ -197,6 +197,10 @@ message ContextCut {
     // is as it was — and still too large, which is why this is not silence.
     ContextCompactionFailed compaction_failed = 3;
     // Tag 4 is RETIRED: the server-side context edit is deferred.
+    // A compaction was asked for and the conversation was too short to hold
+    // anything to summarize, so nothing was cut and nothing needs cutting.
+    // Not a failure: the turn that asked for it ends completed.
+    ContextNothingToCompact nothing_to_compact = 5;
   }
 }
 
@@ -207,6 +211,16 @@ message ContextCompactionFailed {
   // and the thing the user's next action depends on.
   string error = 1;
   // Which compaction failed: as on ContextCompacted.compaction.
+  optional CompactionId compaction = 2;
+}
+
+// A compaction that had nothing to do. The context is unchanged and already
+// small, unlike ContextCompactionFailed's; a consumer must not draw the
+// conversation as compacted, nor warn that its context is still too large.
+message ContextNothingToCompact {
+  // The producer's account, verbatim.
+  string detail = 1;
+  // Which compaction this ended: as on ContextCompacted.compaction.
   optional CompactionId compaction = 2;
 }
 

@@ -1086,8 +1086,8 @@ func (r *resolver) OnContextCut(ws ids.WorkspaceID, agent *conversationv1.AgentI
 }
 
 // contextCutArm names the cut's arm for the record and reports whether it
-// actually removed context. A failed compaction is the only arm that cut
-// nothing, so it is the only one the chip does not react to.
+// actually removed context. A failed compaction and one with nothing to
+// compact cut nothing, so the chip does not react to either.
 func contextCutArm(cut *conversationv1.ContextCut) (string, bool) {
 	switch cut.GetCut().(type) {
 	case *conversationv1.ContextCut_Cleared:
@@ -1096,6 +1096,8 @@ func contextCutArm(cut *conversationv1.ContextCut) (string, bool) {
 		return "compacted", true
 	case *conversationv1.ContextCut_CompactionFailed:
 		return "compaction_failed", false
+	case *conversationv1.ContextCut_NothingToCompact:
+		return "nothing_to_compact", false
 	default:
 		return "unset", false
 	}

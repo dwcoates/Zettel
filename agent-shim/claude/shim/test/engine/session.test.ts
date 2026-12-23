@@ -16443,6 +16443,47 @@ describe("a compaction that failed in the open turn", () => {
   });
 });
 
+describe("a compaction with nothing to compact in the open turn", () => {
+  /** An open turn whose `/compact` the vendor answered with too few messages. */
+  async function nothingToCompact(): Promise<Harness> {
+    const h = harness();
+    await started(h);
+    await realPrompt(h, "turn-1");
+    await h.engine.onSdkMessage({
+      type: "system",
+      subtype: "status",
+      compact_result: "failed",
+      compact_error: "Not enough messages to compact.",
+      uuid: "00000000-0000-4000-8000-0000000000f1",
+      session_id: "s",
+    } as never);
+    return h;
+  }
+
+  it("writes a nothing_to_compact page line, never a failed one", async () => {
+    // Act
+    const h = await nothingToCompact();
+
+    // Assert
+    const cuts = contextCuts(h);
+    expect(cuts.map((cut) => cut.cut.case)).toEqual(["nothingToCompact"]);
+    expect(cuts[0]?.cut.case === "nothingToCompact" ? cuts[0].cut.value.detail : undefined).toBe(
+      "Not enough messages to compact.",
+    );
+  });
+
+  it("states no compaction failure to the fold of the turn's result, so the turn completes", async () => {
+    // Arrange
+    const h = await nothingToCompact();
+
+    // Act
+    await h.engine.onSdkMessage(resultMessage("compact-result"));
+
+    // Assert
+    expect(h.fold.contexts.at(-1)?.compactionFailure).toBeUndefined();
+  });
+});
+
 describe("the held stop command (KillTurn.commanded_by)", () => {
   const interjection = (): conversationv1.AgentInterruptedByUser =>
     create(conversationv1.AgentInterruptedByUserSchema, {

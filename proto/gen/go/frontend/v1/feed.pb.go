@@ -23785,7 +23785,9 @@ type FeedContextCutCompactionFailed struct {
 	Error string `protobuf:"bytes,1,opt,name=error,proto3" json:"error,omitempty"`
 	// THE MARKER the client draws for the row, and nothing else: a
 	// `vendor_fault` marker labelled "compaction failed", expanding to the
-	// producer's account.
+	// producer's account; or, for a conversation too short to compact
+	// (conversation.v1.ContextNothingToCompact), a `neutral` marker labelled
+	// "nothing to compact".
 	Marker        *FeedOutcomeMarker `protobuf:"bytes,2,opt,name=marker,proto3" json:"marker,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache

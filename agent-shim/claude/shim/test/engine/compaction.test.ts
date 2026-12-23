@@ -23,6 +23,7 @@ import {
   contextCleared,
   contextCutCompacted,
   contextCutFailed,
+  contextCutNothingToCompact,
   readAmbient,
   summarizerFailure,
   summarizerSpentTokens,
@@ -269,6 +270,14 @@ describe("the context_cut page line", () => {
     expect(cut.cut.case === "compactionFailed" ? cut.cut.value.error : undefined).toBe(
       "the summarizing session died",
     );
+  });
+
+  it("carries the vendor's wording and the compaction it ended when there was nothing to compact", () => {
+    const cut = contextCutNothingToCompact("Not enough messages to compact.", "c-1");
+
+    if (cut.cut.case !== "nothingToCompact") throw new Error(`expected nothingToCompact, got ${cut.cut.case}`);
+    expect(cut.cut.value.detail).toBe("Not enough messages to compact.");
+    expect(cut.cut.value.compaction?.value).toBe("c-1");
   });
 
   it("leaves ContextCleared.tokens unset — nothing declares how many a clear discarded", () => {
