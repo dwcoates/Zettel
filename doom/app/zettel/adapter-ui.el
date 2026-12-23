@@ -48,6 +48,109 @@
   (setq zettel-workspace-terminal-toggle-function #'+vterm/toggle
         zettel-workspace-terminal-toggle-keys "SPC o t"))
 
+;;;; ---- Doom's dashboard, dressed as LEARN --------------------------------
+
+;; Doom's dashboard module draws the splash from a few variables, and
+;; `+zettel-dashboard-install' sets each of them rather than forking the
+;; module:
+;;
+;;   - `+doom-dashboard-ascii-banner-fn' draws Zettel's banner.
+;;   - `+doom-dashboard-menu-sections' holds Zettel's shortcuts; Doom reads
+;;     each one's key off the live keymaps.
+;;   - `+doom-dashboard--width' is the banner's width, so Doom centers the
+;;     banner and the menu on one column.
+;;   - `+doom-dashboard-functions' gains `+zettel-dashboard-widget-settings'
+;;     right under the banner: one Settings button, centered over the menu,
+;;     since it opens a page rather than running a key's command.
+;;
+;; THE MODE LINE READS "DOOM vX LEARN vY".  The dashboard's `mode-name' is
+;; Doom's "DOOM vX"; `+zettel-dashboard-install-mode-name' makes it an
+;; `:eval' that adds the release the daemon last pushed.
+;;
+;; IT IS DRESSED EACH TIME splash.el IS LOADED, so a deploy's reload shows the
+;; splash without a restart.  A profile without `:ui doom-dashboard' has
+;; nothing to dress, and the load logs that it skipped.
+
+(defun +zettel-dashboard-draw-banner ()
+  "Insert Zettel's banner centered, in Doom's banner face."
+  (let ((start (point)))
+    (dolist (line (zettel-workspace-splash-banner-lines))
+      (insert (+doom-dashboard--center +doom-dashboard--width line) "\n"))
+    (put-text-property start (point) 'face 'doom-dashboard-banner)))
+
+(defun +zettel-dashboard-menu-sections ()
+  "Return Zettel's shortcuts in `+doom-dashboard-menu-sections''s shape."
+  (mapcar (pcase-lambda (`(,label ,icon ,command))
+            (list label
+                  :icon `(nerd-icons-octicon ,icon :face 'doom-dashboard-menu-title)
+                  :action command))
+          zettel-workspace-splash-menu))
+
+(defun +zettel-dashboard-widget-settings ()
+  "Insert the Settings button, centered under the banner."
+  (insert (+doom-dashboard--center +doom-dashboard--width
+                                   (zettel-workspace-splash-settings-button))
+          "\n"))
+
+(defun +zettel-dashboard--with-settings (functions)
+  "Return Doom's dashboard widget FUNCTIONS with Settings after the banner."
+  (if (memq #'+zettel-dashboard-widget-settings functions)
+      functions
+    (let ((banner (memq 'doom-dashboard-widget-banner functions)))
+      (unless banner
+        (zettel-workspace--fatal zettel-workspace-splash--log-scope
+                           "elisp.splash.widgets: no banner widget functions={functions}" :functions (prin1-to-string functions)))
+      (append (seq-take functions (1+ (- (length functions) (length banner))))
+              (list #'+zettel-dashboard-widget-settings)
+              (cdr banner)))))
+
+(defun +zettel-dashboard-mode-name ()
+  "Return the dashboard's mode name: Doom's version, then LEARN's."
+  (format "DOOM v%s %s" doom-version (zettel-workspace-splash-title)))
+
+(defun +zettel-dashboard-install-mode-name ()
+  "Make the current buffer's `mode-name' `+zettel-dashboard-mode-name'.
+An `:eval', so the release appears once the roster brings it."
+  (setq mode-name '(:eval (+zettel-dashboard-mode-name)))
+  (force-mode-line-update))
+
+(defun +zettel-dashboard--buffer ()
+  "Return Doom's live dashboard buffer, or nil when there is none."
+  (get-buffer +doom-dashboard-name))
+
+(defun +zettel-dashboard--roster-updated (_roster)
+  "Redraw the dashboard's mode line, which shows the roster's release."
+  (when-let* ((dashboard (+zettel-dashboard--buffer)))
+    (with-current-buffer dashboard
+      (force-mode-line-update))))
+
+(defun +zettel-dashboard-install ()
+  "Dress Doom's dashboard as LEARN, and redraw it when one is open."
+  (setq +doom-dashboard-ascii-banner-fn #'+zettel-dashboard-draw-banner
+        +doom-dashboard-menu-sections (+zettel-dashboard-menu-sections)
+        +doom-dashboard--width (zettel-workspace-splash-banner-width)
+        +doom-dashboard-functions (+zettel-dashboard--with-settings +doom-dashboard-functions))
+  (add-hook '+doom-dashboard-mode-hook #'+zettel-dashboard-install-mode-name)
+  (add-hook 'zettel-workspace-roster-update-functions #'+zettel-dashboard--roster-updated)
+  (let ((dashboard (+zettel-dashboard--buffer)))
+    (zettel-workspace--log zettel-workspace-splash--log-scope "elisp.splash.install: width={width} dashboard={dashboard}"
+                     :width +doom-dashboard--width :dashboard (and dashboard t))
+    (when dashboard
+      (with-current-buffer dashboard
+        (+zettel-dashboard-install-mode-name))
+      (+doom-dashboard-reload 'force))))
+
+(defun +zettel-dashboard--skipped ()
+  "Record that there is no dashboard to dress."
+  (zettel-workspace--log zettel-workspace-splash--log-scope
+                   "elisp.splash.install: skipped, :ui doom-dashboard is not enabled"))
+
+(if (modulep! :ui doom-dashboard)
+    (progn
+      (setq zettel-workspace-splash-buffer-name +doom-dashboard-name)
+      (with-eval-after-load 'splash (+zettel-dashboard-install)))
+  (with-eval-after-load 'splash (+zettel-dashboard--skipped)))
+
 ;;;; ---- Doom's setup for the first file and buffer ------------------------
 
 ;; DOOM'S ONE-TIME SETUP RUNS WHILE EMACS SITS IDLE AFTER THE STARTUP, so no

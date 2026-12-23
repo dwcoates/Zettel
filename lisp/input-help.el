@@ -330,7 +330,9 @@ binding form of the module and every one of its keymaps.")
     (zettel-workspace-prompt-yank . "Yank in a creation prompt's minibuffer, not the composer, described in USER-GUIDE.md")
     (zettel-workspace-prompt-evil-paste-after . "Evil's p in a creation prompt's minibuffer, not the composer, described in USER-GUIDE.md")
     (zettel-workspace-prompt-evil-paste-before . "Evil's P in a creation prompt's minibuffer, not the composer, described in USER-GUIDE.md")
-    (zettel-workspace-verbs-name-minibuffer-exit . "RET in a creation's name minibuffer, not the composer, which checks the name with the daemon before it closes"))
+    (zettel-workspace-verbs-name-minibuffer-exit . "RET in a creation's name minibuffer, not the composer, which checks the name with the daemon before it closes")
+    (forward-button . "TAB, n and down on the splash screen, not the composer")
+    (backward-button . "S-TAB, p and up on the splash screen, not the composer"))
   "Commands Zettel binds that no help topic lists, each with why.")
 
 (defconst zettel-workspace-input-help-button-background "#202020"

@@ -100,14 +100,6 @@ load (BATCH-P nil) is already inert and is never refused."
            nil ,(if noerror noerror t))))
 
 ;; Doom workspace API
-;; Doom's dashboard module, which splash.el dresses as LEARN: its widget
-;; list as Doom defines it (bound wherever `:ui doom-dashboard' is
-;; enabled, the only profile splash.el installs in).
-(defvar +doom-dashboard-functions
-  '(doom-dashboard-widget-banner doom-dashboard-widget-shortmenu
-    doom-dashboard-widget-loaded doom-dashboard-widget-footer)
-  "Stub: Doom's dashboard widgets, in Doom's order.")
-
 (unless (fboundp '+workspace-current-name)
   (defun +workspace-current-name ()
     "Stub: return test workspace name."
@@ -317,10 +309,6 @@ advice's effect would be invisible)."
   (defun get-current-persp (&rest _) "Stub: the test workspace." "test-ws"))
 (unless (fboundp 'safe-persp-name)
   (defun safe-persp-name (persp) "Stub." persp))
-
-;; Doom dashboard stubs
-(unless (boundp '+doom-dashboard-buffer-name)
-  (defvar +doom-dashboard-buffer-name "*doom*" "Stub."))
 
 ;; filenotify stub (prevent side effects at load time).  Batch-gated:
 ;; stubbing `file-notify-add-watch' in a live session would silently
