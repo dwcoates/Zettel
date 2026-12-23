@@ -499,6 +499,14 @@ memory; under it the merge queue's overlapping runs, 13 slots each on a
   (`proctable.Marked`, `cores.TestsCPU`). The rest of the host is the
   difference. Both are the AVERAGE of the last three reads
   (`cores.AverageTicks`), never the busiest read.
+  - THE USER MAY TURN THE GOVERNOR OFF for the whole host (owner ruling,
+    2026-12-22): `zettel test governor off -as-user`, back `on` the same way,
+    and `status` reads it. The switch is a file in `$ZETTEL_HOME`
+    (`zettel/logging/testgovernor`) only the daemon writes, and the governor
+    reads it at every read. Off, no unit waits for the CPU (`cores.OffLimits`)
+    and every run on the host shares the seats one ungoverned run holds
+    (`cores.OffSeats`). An agent never turns it on or off unasked, and the
+    daemon refuses a workspace that tries.
   - A UNIT IS COSTED BY ITS OWN HISTORY: the cores its passing runs used
     (CPU over wall time, from the runner's per-unit accounting), kept per unit
     (per group for chunks) in the timing history (`plan.CoresKey`); a unit

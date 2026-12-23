@@ -3030,6 +3030,8 @@ type harness struct {
 	// Revisions records every revision a highlighted prompt asked for.
 	Revisions *fakeRevisions
 	Resources *fakeResources
+	// TestGovernor is the test CPU governor's switch.
+	TestGovernor *fakeTestGovernor
 	// ClassifierPrompt is the routing brief's updater the rpc delegates to.
 	ClassifierPrompt *fakeClassifierPrompt
 	EditorInstances  *fakeEditorInstances
@@ -3220,6 +3222,7 @@ func newHarness(t *testing.T, opts ...option) *harness {
 		NewsDigest:           &fakeNewsDigest{},
 		Revisions:            &fakeRevisions{},
 		Resources:            &fakeResources{},
+		TestGovernor:         &fakeTestGovernor{},
 		ClassifierPrompt:     &fakeClassifierPrompt{},
 		EditorInstances:      &fakeEditorInstances{},
 		OpenWorld:            newFakeOpenWorld(),
@@ -3314,6 +3317,7 @@ func newHarness(t *testing.T, opts ...option) *harness {
 		NewsDigest:           h.NewsDigest,
 		Revisions:            h.Revisions,
 		Resources:            h.Resources,
+		TestGovernor:         h.TestGovernor,
 		ResourcesHost:        resourcesclient.Host{Self: 1, Emacs: noEmacs{}},
 		ClassifierPrompt:     h.ClassifierPrompt,
 		EditorInstances:      h.EditorInstances,

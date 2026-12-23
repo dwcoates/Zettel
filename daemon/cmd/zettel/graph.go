@@ -134,6 +134,7 @@ import (
 	"zettel/daemon/internal/wsedges"
 	"zettel/daemon/internal/wsm"
 	"zettel/daemon/internal/wssummary"
+	"zettel/logging/testgovernor"
 	"zettel/logging/zettelhome"
 )
 
@@ -2335,6 +2336,7 @@ func buildGraph(ctx context.Context, p process) (*graph, error) {
 			KeepLives:            cacheKeeper,
 			NewsDigest:           digest,
 			Resources:            p.Resources,
+			TestGovernor:         testgovernor.For(paths.Zettel),
 			ResourcesHost:        resourcesclient.Host{Self: os.Getpid(), Emacs: p.Metrics, Pages: heldPages},
 			ClassifierPrompt:     classifierPrompt,
 			EditorInstances:      editors,

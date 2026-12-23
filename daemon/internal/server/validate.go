@@ -1991,6 +1991,18 @@ func validateUpdateDeployHoldRequest(req *zettelv1.UpdateDeployHoldRequest) *con
 	return nil
 }
 
+// validateUpdateTestGovernorRequest is UpdateTestGovernorRequest's base
+// function: a requester and an action arm.
+func validateUpdateTestGovernorRequest(req *zettelv1.UpdateTestGovernorRequest) *connect.Error {
+	if err := validateWorkspaceRequester("requester", req.GetRequester()); err != nil {
+		return err
+	}
+	if req.GetAction() == nil {
+		return invalid("action", "a test governor action arm (on or off) is required")
+	}
+	return nil
+}
+
 // validateUpdateProductionPauseRequest is UpdateProductionPauseRequest's base
 // function: a repository and an action arm.
 func validateUpdateProductionPauseRequest(req *zettelv1.UpdateProductionPauseRequest) *connect.Error {

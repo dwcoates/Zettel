@@ -1,0 +1,48 @@
+// endpoint_update_test_governor.proto — UpdateTestGovernor: turn the host's
+// test CPU governor off or on. RUNTIME section.
+//
+// THE SWITCH COVERS EVERY TEST RUN ON THE HOST, one under way included: the
+// governor reads it every second, so the next unit admitted follows it. Off,
+// no unit waits for the CPU, and the host's core seats alone bound how many
+// run at once; `RunTestsRequest.ungoverned` is the one-run form. DURABLE: the
+// switch stands until the user changes it, through a daemon restart and a
+// restart of the host.
+
+syntax = "proto3";
+
+package zettel.v1;
+
+import "zettel/v1/endpoint_get_test_governor.proto";
+import "zettel/v1/workspace_topology.proto";
+
+option go_package = "zettel/proto/zettel/v1;zettelv1";
+
+message UpdateTestGovernorRequest {
+  // REQUIRED. Who asks: the user, or the workspace whose agent runs the
+  // command line. THE SWITCH IS THE USER'S ALONE (owner ruling, 2026-12-22):
+  // refused (`user_only`) unless this is the user.
+  WorkspaceRequester requester = 1;
+  // THE ARM IS WHICH WAY. REQUIRED. Setting what already stands succeeds and
+  // changes nothing.
+  oneof action {
+    TestGovernorOn on = 2;
+    TestGovernorOff off = 3;
+  }
+}
+
+// THE ARM IS THE OUTCOME.
+message UpdateTestGovernorResponse {
+  oneof result {
+    // The switch as it now stands.
+    TestGovernorStanding success = 1;
+    UpdateTestGovernorError error = 2;
+  }
+}
+message UpdateTestGovernorError {
+  oneof cause {
+    // `requester` is a workspace. Nothing changed.
+    UpdateTestGovernorUserOnly user_only = 1;
+  }
+}
+// Only the user turns the governor off or on. No fields.
+message UpdateTestGovernorUserOnly {}

@@ -77,6 +77,7 @@ import "zettel/v1/endpoint_get_merge_queue_summary.proto";
 import "zettel/v1/endpoint_list_merge_landings.proto";
 import "zettel/v1/endpoint_record_direct_landing.proto";
 import "zettel/v1/endpoint_get_sidebar_arrangement.proto";
+import "zettel/v1/endpoint_get_test_governor.proto";
 import "zettel/v1/endpoint_get_workspace_memory.proto";
 import "zettel/v1/endpoint_get_workspace_status.proto";
 import "zettel/v1/endpoint_locate_workspace.proto";
@@ -171,6 +172,7 @@ import "zettel/v1/endpoint_unsubscribe_merge_queue.proto";
 import "zettel/v1/endpoint_unsubscribe_workspace.proto";
 import "zettel/v1/endpoint_update_classifier_prompt.proto";
 import "zettel/v1/endpoint_update_deploy_hold.proto";
+import "zettel/v1/endpoint_update_test_governor.proto";
 import "zettel/v1/endpoint_update_production_pause.proto";
 import "zettel/v1/endpoint_update_held_prompt.proto";
 import "zettel/v1/endpoint_update_merge_queue.proto";
@@ -1047,6 +1049,12 @@ service Zettel {
   // Measure which test cases are redundant from one workspace's worktree,
   // streaming the measurement's output. See endpoint_run_redundancy.proto.
   rpc RunRedundancy(RunRedundancyRequest) returns (stream RunRedundancyResponse);
+  // Whether the host's test CPU governor is on. See
+  // endpoint_get_test_governor.proto.
+  rpc GetTestGovernor(GetTestGovernorRequest) returns (GetTestGovernorResponse);
+  // Turn the host's test CPU governor off or on; the user's alone. See
+  // endpoint_update_test_governor.proto.
+  rpc UpdateTestGovernor(UpdateTestGovernorRequest) returns (UpdateTestGovernorResponse);
 
   // ---- EDITOR: elisp evaluated in the running editor ----
   // Evaluate elisp in the running editor and answer with the result. See

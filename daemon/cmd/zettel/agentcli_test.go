@@ -314,6 +314,14 @@ func (c *cliClient) EvaluateInEditor(_ context.Context, req *connect.Request[zet
 	return connect.NewResponse(&zettelv1.EvaluateInEditorResponse{}), c.record(req.Msg)
 }
 
+func (c *cliClient) GetTestGovernor(_ context.Context, req *connect.Request[zettelv1.GetTestGovernorRequest]) (*connect.Response[zettelv1.GetTestGovernorResponse], error) {
+	return connect.NewResponse(&zettelv1.GetTestGovernorResponse{}), c.record(req.Msg)
+}
+
+func (c *cliClient) UpdateTestGovernor(_ context.Context, req *connect.Request[zettelv1.UpdateTestGovernorRequest]) (*connect.Response[zettelv1.UpdateTestGovernorResponse], error) {
+	return connect.NewResponse(&zettelv1.UpdateTestGovernorResponse{}), c.record(req.Msg)
+}
+
 func (c *cliClient) UpdateDeployHold(_ context.Context, req *connect.Request[zettelv1.UpdateDeployHoldRequest]) (*connect.Response[zettelv1.UpdateDeployHoldResponse], error) {
 	return connect.NewResponse(&zettelv1.UpdateDeployHoldResponse{}), c.record(req.Msg)
 }

@@ -37,6 +37,13 @@ import (
 // the power at every read, so a change governs the next unit admitted; a unit
 // already running runs to its end.
 //
+// THE USER MAY TURN IT OFF (owner ruling, 2026-12-22) for every run on the
+// host, with `zettel test governor off -as-user` (zettel/logging/testgovernor).
+// The governor reads the switch at every read too, and while it is off holds
+// nothing back for the CPU (OffLimits): every waiting unit starts as soon as
+// it holds its seats, and the governor lets the tests have OffSeats of them,
+// what an ungoverned run holds.
+//
 // IT TELLS THE TESTS' CPU FROM THE REST OF THE HOST'S. Every read measures
 // the host's busy cores (hostcpu) and the cores every test process used
 // (TestsCPU: each unit's whole process tree, every run's alike), and the rest
@@ -126,12 +133,17 @@ var (
 	// lid closed and system sleep disabled, which is persistent Wi-Fi's closed
 	// lid (owner ruling, 2026-11-21).
 	ClosedLidLimits = Limits{Target: 70, Ceiling: 90}
+	// OffLimits are the limits while the user has turned the governor off:
+	// the whole host, which Admits holds no unit to.
+	OffLimits = Limits{Target: 100, Ceiling: 100}
 )
 
-// Name names the limits for a metric's label: "closed-lid", "powered",
+// Name names the limits for a metric's label: "off", "closed-lid", "powered",
 // "base", or "<target>-<ceiling>" for limits no power allows.
 func (l Limits) Name() string {
 	switch l {
+	case OffLimits:
+		return "off"
 	case ClosedLidLimits:
 		return "closed-lid"
 	case PoweredLimits:
@@ -247,6 +259,13 @@ const (
 	maxRank = 20
 )
 
+// OffSeats is how many of a pool of N seats the tests may hold while the
+// governor is off on a host of numCPU cores: one per UngovernedSeatCores, as
+// an ungoverned run holds, and never fewer than the widest unit's.
+func OffSeats(numCPU, n int) int {
+	return min(n, max(FirstUnitSeats, int(float64(numCPU)/UngovernedSeatCores)))
+}
+
 // ExpectedCores is what a unit of width is costed: what its own history
 // measured, or DefaultCoresPerSlot a slot when it has none.
 func ExpectedCores(width int, measured float64, known bool) float64 {
@@ -278,8 +297,12 @@ func (l Load) Other() float64 { return max(0, l.HostCores-l.TestsCores) }
 
 // Admits answers whether a unit expected to use cores may start on a host of
 // numCPU cores under l: within limits' target and ceiling, or,
-// while no unit runs, whenever the rest of the host is under the ceiling.
+// while no unit runs, whenever the rest of the host is under the ceiling. The
+// governor turned off (OffLimits) admits every unit.
 func Admits(numCPU int, limits Limits, l Load, cores float64) bool {
+	if limits == OffLimits {
+		return true
+	}
 	ceiling := limits.CeilingCores(numCPU)
 	if !l.Running {
 		return l.Other() < ceiling
@@ -369,6 +392,9 @@ type Governor struct {
 	// Power reads the power the host runs on (ReadHostPower), which sets
 	// the limits.
 	Power func() (HostPower, error)
+	// Off reads whether the user has turned the governor off
+	// (testgovernor.Switch.Off).
+	Off func() (bool, error)
 	// Now is the clock a ledger record's start is compared with.
 	Now func() time.Time
 	// Ticks paces the reads, one per Tick.
@@ -416,6 +442,10 @@ type Decision struct {
 
 // governing is one governor's hold on the pool.
 type governing struct {
+	// off is whether the user has turned the governor off, as last read;
+	// haveSwitch is false until it is read, and while a read fails.
+	off        bool
+	haveSwitch bool
 	// power is the host's power last read; havePower is false until it
 	// is read, and while a read fails.
 	power     HostPower
@@ -543,9 +573,44 @@ func (g *Governor) Run(ctx context.Context) {
 // step reads the host and the tests once and decides on what it read.
 func (g *Governor) step(s *governing, cause string) {
 	began := g.Now()
+	g.readSwitch(s)
 	g.readPower(s)
 	g.read(s)
 	g.decide(s, true, cause, began)
+}
+
+// readSwitch reads whether the user has turned the governor off, and says when
+// that changes.
+func (g *Governor) readSwitch(s *governing) {
+	off, err := g.Off()
+	if err != nil {
+		s.haveSwitch = false
+		g.failed(s, "switch", "cannot read whether the user has turned it off, so no test unit starts until it can", err)
+		return
+	}
+	g.recovered(s, "switch")
+	switch {
+	case off && !(s.haveSwitch && s.off):
+		g.Log.Infof("CPU governor: the user has turned it off, so it holds no unit back for the CPU; the tests hold up to %d seats", OffSeats(g.NumCPU, g.Pool.N))
+	case !off && s.off:
+		g.Log.Infof("CPU governor: the user has turned it back on")
+	}
+	s.off, s.haveSwitch = off, true
+}
+
+// readable is whether the last read lets the governor decide: the governor
+// off decides on nothing it measures.
+func (s *governing) readable() bool {
+	return s.haveSwitch && (s.off || s.havePower && s.havePrev && len(s.host) > 0)
+}
+
+// limits are the limits in force: the power's, or none while the governor is
+// off.
+func (s *governing) limits() Limits {
+	if s.off {
+		return OffLimits
+	}
+	return s.power.Limits()
 }
 
 // readPower reads the power the host runs on, and says when the limits it
@@ -635,7 +700,7 @@ func unitRates(prev map[string][]float64, growth map[string]float64, seconds flo
 // at BEGAN. A decision at a read also remembers how many held seats the
 // ledger did not account for.
 func (g *Governor) decide(s *governing, atRead bool, cause string, began time.Time) {
-	d := Decision{Cause: cause, Measured: s.havePower && s.havePrev && len(s.host) > 0, Limits: s.power.Limits()}
+	d := Decision{Cause: cause, Measured: s.readable(), Limits: s.limits()}
 	tests, seatsOK := g.testSeats(s)
 	d.TestSeats = tests
 	records, ledgerOK := g.ledger(s)
@@ -655,12 +720,16 @@ func (g *Governor) decide(s *governing, atRead bool, cause string, began time.Ti
 		}
 	}
 	d.Waiters, d.HeldUnits = g.waiters(d, records, readable)
-	d.BelowTarget = readable && d.Load.TestsCores < d.Limits.TargetCores(g.NumCPU)
+	d.BelowTarget = readable && !s.off && d.Load.TestsCores < d.Limits.TargetCores(g.NumCPU)
 	if ledgerOK {
 		g.journalLedger(s, records)
 	}
 	g.journalDecision(s, d, began)
-	if d.Admit {
+	if s.haveSwitch && s.off {
+		// Nothing is held back: the seats alone bound the tests.
+		g.openGate(s)
+		g.withhold(s, g.Pool.N-OffSeats(g.NumCPU, g.Pool.N))
+	} else if d.Admit {
 		g.openGate(s)
 		g.withhold(s, g.Pool.N-tests-next.Width)
 	} else {
@@ -963,7 +1032,7 @@ func (g *Governor) arrived(s *governing, r lockResult) {
 		return
 	}
 	s.gate = r.f
-	if s.last.Admit {
+	if s.last.Admit || s.last.Limits == OffLimits {
 		g.openGate(s)
 	}
 }
@@ -974,7 +1043,12 @@ func (g *Governor) state(s *governing, d Decision, readable bool) {
 	waiting := !d.Measured || !readable || (d.Waiting && !d.Admit)
 	n := float64(g.NumCPU)
 	var said string
+	if d.Limits == OffLimits && d.Measured {
+		waiting = false
+	}
 	switch {
+	case d.Limits == OffLimits && d.Measured:
+		said = "CPU governor: turned off, so no unit waits for the CPU"
 	case !d.Measured || !readable:
 		said = "CPU governor: waiting for CPU until the host's power and the host's and the tests' load are read; no test unit starts"
 	case waiting:

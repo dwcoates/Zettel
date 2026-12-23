@@ -272,6 +272,7 @@ var cliNouns = map[string]map[string]cliCommand{
 	},
 	testNoun: {
 		"run":        {usage: "run [-workspace WS] [-worktree DIR] [-go DIR[=TestA,TestB/sub/path]]... [-vitest FILE[=FULL NAME]]... [-ert FILE[=test-a,test-b]]... [-harness SCRIPT[=group1,group2]]... [-suite NAME]... [-every-suite] [-coverage] [-record] [-remeasure] [-debug-info] [-runs N [-stop-at-first-failure]] [-no-reuse|-ungoverned|-cpu-load N -as-user]", run: testRun},
+		"governor":   {usage: "governor status | on|off -as-user (the CPU governor of every test run on the host)", run: testGovernor},
 		"redundancy": {usage: "redundancy go|vitest|report [-workspace WS] FLAGS (testrun redundancy's own flags)", run: testRedundancy},
 	},
 	logsNoun: {
@@ -639,6 +640,27 @@ func (c *cliCall) arrangedRepositoryOf(ref *workspacev1.WorkspaceRef) (*zettelv1
 // describer of its rpc's error, so no refusal is ever said without its reason.
 func answerDescribed[Res any](c *cliCall, resp *connect.Response[Res], err error, why func(*Res) (string, error)) int {
 	return answerShown(c, resp, err, why, c.print)
+}
+
+// answerUnrefused prints the answer of a verb whose request has no refusal,
+// so nothing of it is ever described: its call either fails or answers.
+func answerUnrefused[Res any](c *cliCall, resp *connect.Response[Res], err error) int {
+	if errors.Is(err, errDryRun) {
+		return exitSuccess
+	}
+	if err != nil {
+		c.failed("the daemon failed the call: %v", err)
+		return exitFailure
+	}
+	msg, ok := any(resp.Msg).(proto.Message)
+	if !ok {
+		c.failed("the answer is a %T, no message", resp.Msg)
+		return exitFailure
+	}
+	if !c.print(msg) {
+		return exitFailure
+	}
+	return exitSuccess
 }
 
 // answerShown is answerDescribed with SHOW printing a successful answer,
@@ -3517,15 +3539,5 @@ func runtimeHealth(c *cliCall, args []string) int {
 		return exitFailure
 	}
 	resp, err := c.client.DaemonHealth(c.ctx, connect.NewRequest(&zettelv1.DaemonHealthRequest{}))
-	if err != nil {
-		c.failed("the daemon failed the call: %v", err)
-		return exitFailure
-	}
-	text, err := protojson.MarshalOptions{Multiline: true}.Marshal(resp.Msg)
-	if err != nil {
-		c.failed("render the answer: %v", err)
-		return exitFailure
-	}
-	fmt.Fprintln(c.out, string(text))
-	return exitSuccess
+	return answerUnrefused(c, resp, err)
 }

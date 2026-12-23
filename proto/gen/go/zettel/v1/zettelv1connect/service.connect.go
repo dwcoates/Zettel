@@ -515,6 +515,11 @@ const (
 	ZettelRunTestsProcedure = "/zettel.v1.Zettel/RunTests"
 	// ZettelRunRedundancyProcedure is the fully-qualified name of the Zettel's RunRedundancy RPC.
 	ZettelRunRedundancyProcedure = "/zettel.v1.Zettel/RunRedundancy"
+	// ZettelGetTestGovernorProcedure is the fully-qualified name of the Zettel's GetTestGovernor RPC.
+	ZettelGetTestGovernorProcedure = "/zettel.v1.Zettel/GetTestGovernor"
+	// ZettelUpdateTestGovernorProcedure is the fully-qualified name of the Zettel's UpdateTestGovernor
+	// RPC.
+	ZettelUpdateTestGovernorProcedure = "/zettel.v1.Zettel/UpdateTestGovernor"
 	// ZettelEvaluateInEditorProcedure is the fully-qualified name of the Zettel's EvaluateInEditor RPC.
 	ZettelEvaluateInEditorProcedure = "/zettel.v1.Zettel/EvaluateInEditor"
 	// ZettelAnswerEditorEvaluationProcedure is the fully-qualified name of the Zettel's
@@ -712,6 +717,8 @@ var (
 	zettelKeepLiveWorkspaceMethodDescriptor                  = zettelServiceDescriptor.Methods().ByName("KeepLiveWorkspace")
 	zettelRunTestsMethodDescriptor                           = zettelServiceDescriptor.Methods().ByName("RunTests")
 	zettelRunRedundancyMethodDescriptor                      = zettelServiceDescriptor.Methods().ByName("RunRedundancy")
+	zettelGetTestGovernorMethodDescriptor                    = zettelServiceDescriptor.Methods().ByName("GetTestGovernor")
+	zettelUpdateTestGovernorMethodDescriptor                 = zettelServiceDescriptor.Methods().ByName("UpdateTestGovernor")
 	zettelEvaluateInEditorMethodDescriptor                   = zettelServiceDescriptor.Methods().ByName("EvaluateInEditor")
 	zettelAnswerEditorEvaluationMethodDescriptor             = zettelServiceDescriptor.Methods().ByName("AnswerEditorEvaluation")
 )
@@ -1348,6 +1355,12 @@ type ZettelClient interface {
 	// Measure which test cases are redundant from one workspace's worktree,
 	// streaming the measurement's output. See endpoint_run_redundancy.proto.
 	RunRedundancy(context.Context, *connect.Request[v1.RunRedundancyRequest]) (*connect.ServerStreamForClient[v1.RunRedundancyResponse], error)
+	// Whether the host's test CPU governor is on. See
+	// endpoint_get_test_governor.proto.
+	GetTestGovernor(context.Context, *connect.Request[v1.GetTestGovernorRequest]) (*connect.Response[v1.GetTestGovernorResponse], error)
+	// Turn the host's test CPU governor off or on; the user's alone. See
+	// endpoint_update_test_governor.proto.
+	UpdateTestGovernor(context.Context, *connect.Request[v1.UpdateTestGovernorRequest]) (*connect.Response[v1.UpdateTestGovernorResponse], error)
 	// ---- EDITOR: elisp evaluated in the running editor ----
 	// Evaluate elisp in the running editor and answer with the result. See
 	// endpoint_evaluate_in_editor.proto.
@@ -2519,6 +2532,18 @@ func NewZettelClient(httpClient connect.HTTPClient, baseURL string, opts ...conn
 			connect.WithSchema(zettelRunRedundancyMethodDescriptor),
 			connect.WithClientOptions(opts...),
 		),
+		getTestGovernor: connect.NewClient[v1.GetTestGovernorRequest, v1.GetTestGovernorResponse](
+			httpClient,
+			baseURL+ZettelGetTestGovernorProcedure,
+			connect.WithSchema(zettelGetTestGovernorMethodDescriptor),
+			connect.WithClientOptions(opts...),
+		),
+		updateTestGovernor: connect.NewClient[v1.UpdateTestGovernorRequest, v1.UpdateTestGovernorResponse](
+			httpClient,
+			baseURL+ZettelUpdateTestGovernorProcedure,
+			connect.WithSchema(zettelUpdateTestGovernorMethodDescriptor),
+			connect.WithClientOptions(opts...),
+		),
 		evaluateInEditor: connect.NewClient[v1.EvaluateInEditorRequest, v1.EvaluateInEditorResponse](
 			httpClient,
 			baseURL+ZettelEvaluateInEditorProcedure,
@@ -2723,6 +2748,8 @@ type zettelClient struct {
 	keepLiveWorkspace                  *connect.Client[v1.KeepLiveWorkspaceRequest, v1.KeepLiveWorkspaceResponse]
 	runTests                           *connect.Client[v1.RunTestsRequest, v1.RunTestsResponse]
 	runRedundancy                      *connect.Client[v1.RunRedundancyRequest, v1.RunRedundancyResponse]
+	getTestGovernor                    *connect.Client[v1.GetTestGovernorRequest, v1.GetTestGovernorResponse]
+	updateTestGovernor                 *connect.Client[v1.UpdateTestGovernorRequest, v1.UpdateTestGovernorResponse]
 	evaluateInEditor                   *connect.Client[v1.EvaluateInEditorRequest, v1.EvaluateInEditorResponse]
 	answerEditorEvaluation             *connect.Client[v1.AnswerEditorEvaluationRequest, v1.AnswerEditorEvaluationResponse]
 }
@@ -3662,6 +3689,16 @@ func (c *zettelClient) RunRedundancy(ctx context.Context, req *connect.Request[v
 	return c.runRedundancy.CallServerStream(ctx, req)
 }
 
+// GetTestGovernor calls zettel.v1.Zettel.GetTestGovernor.
+func (c *zettelClient) GetTestGovernor(ctx context.Context, req *connect.Request[v1.GetTestGovernorRequest]) (*connect.Response[v1.GetTestGovernorResponse], error) {
+	return c.getTestGovernor.CallUnary(ctx, req)
+}
+
+// UpdateTestGovernor calls zettel.v1.Zettel.UpdateTestGovernor.
+func (c *zettelClient) UpdateTestGovernor(ctx context.Context, req *connect.Request[v1.UpdateTestGovernorRequest]) (*connect.Response[v1.UpdateTestGovernorResponse], error) {
+	return c.updateTestGovernor.CallUnary(ctx, req)
+}
+
 // EvaluateInEditor calls zettel.v1.Zettel.EvaluateInEditor.
 func (c *zettelClient) EvaluateInEditor(ctx context.Context, req *connect.Request[v1.EvaluateInEditorRequest]) (*connect.Response[v1.EvaluateInEditorResponse], error) {
 	return c.evaluateInEditor.CallUnary(ctx, req)
@@ -4304,6 +4341,12 @@ type ZettelHandler interface {
 	// Measure which test cases are redundant from one workspace's worktree,
 	// streaming the measurement's output. See endpoint_run_redundancy.proto.
 	RunRedundancy(context.Context, *connect.Request[v1.RunRedundancyRequest], *connect.ServerStream[v1.RunRedundancyResponse]) error
+	// Whether the host's test CPU governor is on. See
+	// endpoint_get_test_governor.proto.
+	GetTestGovernor(context.Context, *connect.Request[v1.GetTestGovernorRequest]) (*connect.Response[v1.GetTestGovernorResponse], error)
+	// Turn the host's test CPU governor off or on; the user's alone. See
+	// endpoint_update_test_governor.proto.
+	UpdateTestGovernor(context.Context, *connect.Request[v1.UpdateTestGovernorRequest]) (*connect.Response[v1.UpdateTestGovernorResponse], error)
 	// ---- EDITOR: elisp evaluated in the running editor ----
 	// Evaluate elisp in the running editor and answer with the result. See
 	// endpoint_evaluate_in_editor.proto.
@@ -5471,6 +5514,18 @@ func NewZettelHandler(svc ZettelHandler, opts ...connect.HandlerOption) (string,
 		connect.WithSchema(zettelRunRedundancyMethodDescriptor),
 		connect.WithHandlerOptions(opts...),
 	)
+	zettelGetTestGovernorHandler := connect.NewUnaryHandler(
+		ZettelGetTestGovernorProcedure,
+		svc.GetTestGovernor,
+		connect.WithSchema(zettelGetTestGovernorMethodDescriptor),
+		connect.WithHandlerOptions(opts...),
+	)
+	zettelUpdateTestGovernorHandler := connect.NewUnaryHandler(
+		ZettelUpdateTestGovernorProcedure,
+		svc.UpdateTestGovernor,
+		connect.WithSchema(zettelUpdateTestGovernorMethodDescriptor),
+		connect.WithHandlerOptions(opts...),
+	)
 	zettelEvaluateInEditorHandler := connect.NewUnaryHandler(
 		ZettelEvaluateInEditorProcedure,
 		svc.EvaluateInEditor,
@@ -5859,6 +5914,10 @@ func NewZettelHandler(svc ZettelHandler, opts ...connect.HandlerOption) (string,
 			zettelRunTestsHandler.ServeHTTP(w, r)
 		case ZettelRunRedundancyProcedure:
 			zettelRunRedundancyHandler.ServeHTTP(w, r)
+		case ZettelGetTestGovernorProcedure:
+			zettelGetTestGovernorHandler.ServeHTTP(w, r)
+		case ZettelUpdateTestGovernorProcedure:
+			zettelUpdateTestGovernorHandler.ServeHTTP(w, r)
 		case ZettelEvaluateInEditorProcedure:
 			zettelEvaluateInEditorHandler.ServeHTTP(w, r)
 		case ZettelAnswerEditorEvaluationProcedure:
@@ -6618,6 +6677,14 @@ func (UnimplementedZettelHandler) RunTests(context.Context, *connect.Request[v1.
 
 func (UnimplementedZettelHandler) RunRedundancy(context.Context, *connect.Request[v1.RunRedundancyRequest], *connect.ServerStream[v1.RunRedundancyResponse]) error {
 	return connect.NewError(connect.CodeUnimplemented, errors.New("zettel.v1.Zettel.RunRedundancy is not implemented"))
+}
+
+func (UnimplementedZettelHandler) GetTestGovernor(context.Context, *connect.Request[v1.GetTestGovernorRequest]) (*connect.Response[v1.GetTestGovernorResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("zettel.v1.Zettel.GetTestGovernor is not implemented"))
+}
+
+func (UnimplementedZettelHandler) UpdateTestGovernor(context.Context, *connect.Request[v1.UpdateTestGovernorRequest]) (*connect.Response[v1.UpdateTestGovernorResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("zettel.v1.Zettel.UpdateTestGovernor is not implemented"))
 }
 
 func (UnimplementedZettelHandler) EvaluateInEditor(context.Context, *connect.Request[v1.EvaluateInEditorRequest]) (*connect.Response[v1.EvaluateInEditorResponse], error) {
