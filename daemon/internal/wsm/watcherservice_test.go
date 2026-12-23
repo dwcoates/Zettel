@@ -109,7 +109,7 @@ func (r *watcherRig) end(t *testing.T, ws WorkspaceID) {
 }
 
 // watcherSlackKey is the thread subscribeSlack subscribes to.
-var watcherSlackKey = watcherstore.SlackThreadKey{Channel: "C0439CR3S3A", ThreadTS: "1784225803.782699"}
+var watcherSlackKey = watcherstore.SlackThreadKey{Channel: "C0123ABCDEF", ThreadTS: "1784225803.782699"}
 
 // subscribeSlack subscribes WS to watcherSlackKey in the Watcher, at WS's
 // current life.
@@ -120,7 +120,7 @@ func (r *watcherRig) subscribeSlack(t *testing.T, ws WorkspaceID) {
 		t.Fatal(err)
 	}
 	if _, _, err := r.watcher.SubscribeSlackThread(context.Background(), watcherstore.SlackThreadSubscription{Subscriber: ws, Thread: watcherSlackKey,
-		URL: "https://chesscom.slack.com/archives/C0439CR3S3A/p1784225803782699", Mode: watcherstore.SlackThreadModeListen, Origin: watcherstore.SlackThreadOriginRequested,
+		URL: "https://acme.slack.com/archives/C0123ABCDEF/p1784225803782699", Mode: watcherstore.SlackThreadModeListen, Origin: watcherstore.SlackThreadOriginRequested,
 		SubscribedAt: instant, Source: watcherstore.SlackThreadSourceEchoPipe, Life: watcherstore.Life(record.Life)}); err != nil {
 		t.Fatalf("SubscribeSlackThread: %v", err)
 	}

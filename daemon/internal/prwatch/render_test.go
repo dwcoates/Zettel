@@ -105,7 +105,7 @@ func TestTheMergeQueueActivityIsSaid(t *testing.T) {
 		{name: "an unnamed entry state", a: &watcherv1.PullRequestActivity{Activity: &watcherv1.PullRequestActivity_MergeQueueEntryStateChanged{MergeQueueEntryStateChanged: &watcherv1.PullRequestActivityMergeQueueEntryStateChanged{State: &watcherv1.PullRequestMergeQueueEntryState{}}}},
 			want: "The pull request's merge queue entry is now in a state this daemon does not name."},
 		{name: "removed by someone without a reason", a: &watcherv1.PullRequestActivity{Activity: &watcherv1.PullRequestActivity_MergeQueueRemoved{MergeQueueRemoved: &watcherv1.PullRequestActivityMergeQueueRemoved{
-			Actor: &watcherv1.PullRequestActivityAuthor{Login: "dodge"}}}}, want: "The pull request was removed from the merge queue by @dodge."},
+			Actor: &watcherv1.PullRequestActivityAuthor{Login: "ada"}}}}, want: "The pull request was removed from the merge queue by @ada."},
 		{name: "a merge group's run", a: &watcherv1.PullRequestActivity{Activity: &watcherv1.PullRequestActivity_MergeGroupChecksConcluded{MergeGroupChecksConcluded: concluded(t, "g", done(1, "ci", "failure")).GetChecksConcluded()}},
 			want: "CI on the merge group failed: `ci` failed."},
 	}

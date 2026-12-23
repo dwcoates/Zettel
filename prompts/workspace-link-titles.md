@@ -19,7 +19,7 @@ Each title:
 - is TWO TO EIGHT WORDS, in sentence case, one line, no trailing punctuation;
 - is SPECIFIC to what the link is of: its subject, read from the response
   and the url. "Discussing determinism of Game Review", never "Slack thread",
-  "Response link chess.slack.com", "GitHub link" or "Design doc";
+  "Response link acme.slack.com", "GitHub link" or "Design doc";
 - names the kind of thing only when that helps tell links apart.
 
 Which links to title:
@@ -27,7 +27,7 @@ Which links to title:
 - Title EVERY link marked NEW.
 - A link marked HELD already has a label. Leave it out unless its label is
   generic (it names only a host or a kind of thing, like "Response link
-  chess.slack.com"), or it would read too much like another link's title.
+  acme.slack.com"), or it would read too much like another link's title.
 - NO TWO LINKS MAY READ ALIKE. When a new link is about the same subject as a
   held one, title both so each says what sets it apart: the person, the
   place, the date, the part of the subject. If a held "Discussing determinism

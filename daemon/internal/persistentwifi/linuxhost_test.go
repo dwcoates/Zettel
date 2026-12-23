@@ -256,13 +256,13 @@ func TestLinuxSavedNetworksAreSavedWifiSSIDs(t *testing.T) {
 	h, r, _ := newLinuxHostFor(t)
 	r.on(lConnections, answer{out: "Wired connection 1:802-3-ethernet\nHome:802-11-wireless\nPhone profile:802-11-wireless\n"})
 	r.on("/t/nmcli -g 802-11-wireless.ssid connection show id Home", answer{out: "Home Net\n"})
-	r.on("/t/nmcli -g 802-11-wireless.ssid connection show id Phone profile", answer{out: "Dodge’s iPhone\n"})
+	r.on("/t/nmcli -g 802-11-wireless.ssid connection show id Phone profile", answer{out: "Ada’s iPhone\n"})
 
 	// Act
 	got, err := h.savedNetworks(context.Background())
 
 	// Assert
-	if err != nil || !reflect.DeepEqual(got, []string{"Home Net", "Dodge’s iPhone"}) {
+	if err != nil || !reflect.DeepEqual(got, []string{"Home Net", "Ada’s iPhone"}) {
 		t.Fatalf("savedNetworks() = (%q, %v), want the Wi-Fi connections' SSIDs", got, err)
 	}
 }
@@ -434,25 +434,25 @@ func TestLinuxJoinHotspot(t *testing.T) {
 		wantErr     string
 	}{
 		{name: "the saved spelling of the hotspot is joined", saved: answer{out: "Phone profile:802-11-wireless\n"},
-			joinArgv: "/t/nmcli device wifi connect Dodge’s iPhone ifname wlp2s0", wantNetwork: "Dodge’s iPhone"},
+			joinArgv: "/t/nmcli device wifi connect Ada’s iPhone ifname wlp2s0", wantNetwork: "Ada’s iPhone"},
 		{name: "no saved match tries the configured name, saying so", saved: answer{out: "Wired:802-3-ethernet\n"},
-			joinArgv: "/t/nmcli device wifi connect Dodge's iPhone ifname wlp2s0", joinSays: answer{out: "Error: No network", code: 10},
-			wantNetwork: "Dodge's iPhone", wantErr: "no saved network matches Dodge's iPhone, so the configured name was tried as given"},
+			joinArgv: "/t/nmcli device wifi connect Ada's iPhone ifname wlp2s0", joinSays: answer{out: "Error: No network", code: 10},
+			wantNetwork: "Ada's iPhone", wantErr: "no saved network matches Ada's iPhone, so the configured name was tried as given"},
 		{name: "an unreadable saved list tries the configured name, saying why", saved: answer{out: "denied", code: 1},
-			joinArgv: "/t/nmcli device wifi connect Dodge's iPhone ifname wlp2s0", joinSays: answer{out: "Error: No network", code: 10},
-			wantNetwork: "Dodge's iPhone", wantErr: "the saved networks could not be read (/t/nmcli exited 1: denied)"},
+			joinArgv: "/t/nmcli device wifi connect Ada's iPhone ifname wlp2s0", joinSays: answer{out: "Error: No network", code: 10},
+			wantNetwork: "Ada's iPhone", wantErr: "the saved networks could not be read (/t/nmcli exited 1: denied)"},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			// Arrange
 			h, r, _ := newLinuxHostFor(t)
 			r.on(lConnections, tc.saved)
-			r.on("/t/nmcli -g 802-11-wireless.ssid connection show id Phone profile", answer{out: "Dodge’s iPhone\n"})
+			r.on("/t/nmcli -g 802-11-wireless.ssid connection show id Phone profile", answer{out: "Ada’s iPhone\n"})
 			r.on(lState, answer{out: "GENERAL.STATE:30 (disconnected)\n"})
 			r.on(tc.joinArgv, tc.joinSays)
 
 			// Act
-			join, err := h.JoinHotspot(context.Background(), "wlp2s0", "Dodge's iPhone", "")
+			join, err := h.JoinHotspot(context.Background(), "wlp2s0", "Ada's iPhone", "")
 
 			// Assert
 			if join.network != tc.wantNetwork || r.count(tc.joinArgv) != 1 {
@@ -469,7 +469,7 @@ func TestLinuxJoinHotspot(t *testing.T) {
 // linuxHost.onlyFrom: a join runs only while the interface is on the network
 // the controller read it on, or on none.
 func TestLinuxJoinsAreGuardedByTheNetworkTheControllerRead(t *testing.T) {
-	const joinPhone = "/t/nmcli device wifi connect Dodge's iPhone ifname wlp2s0"
+	const joinPhone = "/t/nmcli device wifi connect Ada's iPhone ifname wlp2s0"
 	cases := []struct {
 		name     string
 		state    answer
@@ -480,9 +480,9 @@ func TestLinuxJoinsAreGuardedByTheNetworkTheControllerRead(t *testing.T) {
 	}{
 		{name: "on no network, the hotspot join runs", state: answer{out: "GENERAL.STATE:30 (disconnected)\n"}, wantJoin: true},
 		{name: "on the network the controller read, the hotspot join leaves it", state: answer{out: "GENERAL.STATE:100 (connected)\n"},
-			inUse: "*:Dodge’s iPhone\n", from: "Dodge's iPhone", wantJoin: true},
+			inUse: "*:Ada’s iPhone\n", from: "Ada's iPhone", wantJoin: true},
 		{name: "on another network, nothing is joined", state: answer{out: "GENERAL.STATE:100 (connected)\n"},
-			inUse: "*:Cafe\n", from: "Dodge's iPhone", wantErr: "persistentwifi: the interface was on another network, so nothing was joined: the interface was on Cafe"},
+			inUse: "*:Cafe\n", from: "Ada's iPhone", wantErr: "persistentwifi: the interface was on another network, so nothing was joined: the interface was on Cafe"},
 		{name: "a link that cannot be read joins nothing", state: answer{out: "denied", code: 1},
 			wantErr: "the link could not be read before the join: /t/nmcli exited 1: denied"},
 	}
@@ -496,7 +496,7 @@ func TestLinuxJoinsAreGuardedByTheNetworkTheControllerRead(t *testing.T) {
 			r.on(joinPhone, answer{})
 
 			// Act
-			_, err := h.JoinHotspot(context.Background(), "wlp2s0", "Dodge's iPhone", tc.from)
+			_, err := h.JoinHotspot(context.Background(), "wlp2s0", "Ada's iPhone", tc.from)
 
 			// Assert
 			if got := r.count(joinPhone) == 1; got != tc.wantJoin {

@@ -8,7 +8,7 @@ import (
 
 var gns613 = Ref{Target: Target{Owner: "ChessCom", Repo: "gns-server"}, Number: "613"}
 
-var doom613 = Ref{Target: Target{Owner: "dodge", Repo: "doom"}, Number: "613"}
+var doom613 = Ref{Target: Target{Owner: "ada", Repo: "doom"}, Number: "613"}
 
 func TestRefs(t *testing.T) {
 	cases := []struct {
@@ -22,7 +22,7 @@ func TestRefs(t *testing.T) {
 		{name: "an address in a code span", in: "`https://github.com/ChessCom/gns-server/pull/613`", want: []Ref{gns613}},
 		{name: "a www address", in: "https://www.github.com/ChessCom/gns-server/pull/613", want: []Ref{gns613}},
 		{name: "an address with a trailing path", in: "https://github.com/ChessCom/gns-server/pull/613/files", want: []Ref{gns613}},
-		{name: "every address in order", in: "https://github.com/dodge/doom/pull/613 https://github.com/ChessCom/gns-server/pull/613",
+		{name: "every address in order", in: "https://github.com/ada/doom/pull/613 https://github.com/ChessCom/gns-server/pull/613",
 			want: []Ref{doom613, gns613}},
 		{name: "an issue is not a pull request", in: "https://github.com/ChessCom/gns-server/issues/613"},
 		{name: "a leading zero is not a number", in: "https://github.com/ChessCom/gns-server/pull/0613"},
@@ -139,7 +139,7 @@ func TestKnownOwnerOf(t *testing.T) {
 }
 
 func TestLinkifyResolvesThroughKnownPullRequests(t *testing.T) {
-	home := Target{Owner: "dodge", Repo: "doom"}
+	home := Target{Owner: "ada", Repo: "doom"}
 	cases := []struct {
 		name  string
 		links Links
@@ -149,7 +149,7 @@ func TestLinkifyResolvesThroughKnownPullRequests(t *testing.T) {
 		{name: "a known number links to its repository", links: Links{Home: &home, Known: NewKnown([]Ref{gns613})},
 			in: "#613", want: "[#613](https://github.com/ChessCom/gns-server/pull/613)"},
 		{name: "an unknown number links into the home repository", links: Links{Home: &home, Known: NewKnown([]Ref{gns613})},
-			in: "#7", want: "[#7](https://github.com/dodge/doom/pull/7)"},
+			in: "#7", want: "[#7](https://github.com/ada/doom/pull/7)"},
 		{name: "a known number links with no home repository", links: Links{Known: NewKnown([]Ref{gns613})},
 			in: "#613", want: "[#613](https://github.com/ChessCom/gns-server/pull/613)"},
 		{name: "an unknown number with no home repository is left alone", links: Links{Known: NewKnown([]Ref{gns613})},

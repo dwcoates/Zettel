@@ -337,7 +337,7 @@ describe("renderMarkdown: file links", () => {
 // link as the block pipeline's linkify links it.
 describe("inline: bare web URLs", () => {
   const slack =
-    "https://chesscom.slack.com/archives/C04FPU3L4JG/p1793069096504069?thread_ts=1792730535.549649&cid=C04FPU3L4JG";
+    "https://acme.slack.com/archives/C0456ABCDEF/p1793069096504069?thread_ts=1792730535.549649&cid=C0456ABCDEF";
   const draw = (text: string): string => inline(escapeHtml(text));
 
   it("links a quoted Slack URL, the quotes outside the anchor", () => {
@@ -392,7 +392,7 @@ describe("renderMarkdown: bare web URLs", () => {
   it("links a quoted Slack URL", () => {
     // Arrange
     const slack =
-      "https://chesscom.slack.com/archives/C04FPU3L4JG/p1793069096504069?thread_ts=1792730535.549649&cid=C04FPU3L4JG";
+      "https://acme.slack.com/archives/C0456ABCDEF/p1793069096504069?thread_ts=1792730535.549649&cid=C0456ABCDEF";
     // Act / Assert
     expect(renderMarkdown(`"${slack}"`)).toContain(`<a href="${slack.replace("&", "&amp;")}"`);
   });

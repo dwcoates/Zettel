@@ -16,7 +16,7 @@ import (
 
 // A WEB LINK A RESPONSE NAMES IS TITLED BY THE MODEL (owner ruling,
 // 2026-11-30). A label naming only the host ("Response link
-// chess.slack.com") tells the reader nothing about what the link is of, so
+// acme.slack.com") tells the reader nothing about what the link is of, so
 // each new link is titled from the response that named it, briefly but
 // specifically ("Discussing determinism of Game Review"). The workspace's
 // links are titled TOGETHER: the call sees every link the workspace holds and

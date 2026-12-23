@@ -111,7 +111,7 @@ func (f *fakeSlack) Read(context.Context, ids.WorkspaceID, string, int) (watcher
 }
 
 func (f *fakeSlack) Status(context.Context) (slackwatch.Login, []watcherstore.SlackThreadSubscription, watcherstore.SlackReactionSettings, slackwatch.PollState, error) {
-	return slackwatch.Login{Username: "dodge"}, nil, watcherstore.SlackReactionSettings{}, slackwatch.PollState{}, f.err
+	return slackwatch.Login{Username: "ada"}, nil, watcherstore.SlackReactionSettings{}, slackwatch.PollState{}, f.err
 }
 
 // rig is one server over a fresh store pair.

@@ -887,9 +887,9 @@ func TestSetWorkspaceLinkRefusesADuplicateLabel(t *testing.T) {
 
 func TestWorkspaceLinksSayWhetherTheirSlackThreadIsSubscribed(t *testing.T) {
 	const (
-		threadLink = "https://chesscom.slack.com/archives/C0439CR3S3A/p1784225803782699"
-		replyLink  = "https://chesscom.slack.com/archives/C0439CR3S3A/p1784225900000001?thread_ts=1784225803.782699"
-		otherLink  = "https://chesscom.slack.com/archives/C0439CR3S3A/p1784229999000000"
+		threadLink = "https://acme.slack.com/archives/C0123ABCDEF/p1784225803782699"
+		replyLink  = "https://acme.slack.com/archives/C0123ABCDEF/p1784225900000001?thread_ts=1784225803.782699"
+		otherLink  = "https://acme.slack.com/archives/C0123ABCDEF/p1784229999000000"
 	)
 	tests := []struct {
 		name string

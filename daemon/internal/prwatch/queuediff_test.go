@@ -118,7 +118,7 @@ func armsOf(timed []timedActivity, after []*watcherv1.PullRequestActivity) []str
 }
 
 func TestDiffQueueTellsThePullRequestsWayThroughItsQueue(t *testing.T) {
-	added := remoteQueueEvent{ID: "a1", Actor: "dodge", At: t0}
+	added := remoteQueueEvent{ID: "a1", Actor: "ada", At: t0}
 	removed := remoteQueueEvent{ID: "r1", Removed: true, Reason: ptr("checks failed"), At: t0.Add(1)}
 	queued := &remoteEntryFacts{State: "QUEUED"}
 	tests := []struct {
@@ -165,13 +165,13 @@ func TestDiffQueueTellsThePullRequestsWayThroughItsQueue(t *testing.T) {
 
 func TestAJoiningCarriesWhereThePullRequestStands(t *testing.T) {
 	// Arrange
-	q := prQueueSnapshot{Events: []remoteQueueEvent{{ID: "a1", Actor: "dodge", At: t0}}, Entry: &remoteEntryFacts{State: "QUEUED"}, Position: &position{1, 2}}
+	q := prQueueSnapshot{Events: []remoteQueueEvent{{ID: "a1", Actor: "ada", At: t0}}, Entry: &remoteEntryFacts{State: "QUEUED"}, Position: &position{1, 2}}
 
 	// Act
 	_, _, _, _, timed, _ := diffQueue(q, false, told{})
 
 	// Assert
-	want := &watcherv1.PullRequestActivityMergeQueueEntered{Actor: &watcherv1.PullRequestActivityAuthor{Login: "dodge"},
+	want := &watcherv1.PullRequestActivityMergeQueueEntered{Actor: &watcherv1.PullRequestActivityAuthor{Login: "ada"},
 		Position: &watcherv1.PullRequestMergeQueuePosition{EntriesAhead: 1, EntriesTotal: 2}, EnteredAt: timed[0].activity.GetMergeQueueEntered().GetEnteredAt()}
 	if got := timed[0].activity.GetMergeQueueEntered(); !proto.Equal(got, want) || !got.GetEnteredAt().AsTime().Equal(t0) {
 		t.Fatalf("entered = %v, want %v", got, want)

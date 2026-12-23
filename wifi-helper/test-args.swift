@@ -21,8 +21,8 @@ struct ArgsTests {
               Invocation(verb: "scan", out: "/tmp/a", name: nil))
         check("authorize names its answer file", parseArgs(["authorize", "--out", "/tmp/a"]),
               Invocation(verb: "authorize", out: "/tmp/a", name: nil))
-        check("a hotspot names its hotspot and answer file", parseArgs(["hotspot", "--name", "Dodge's iPhone", "--out", "/tmp/a"]),
-              Invocation(verb: "hotspot", out: "/tmp/a", name: "Dodge's iPhone"))
+        check("a hotspot names its hotspot and answer file", parseArgs(["hotspot", "--name", "Ada's iPhone", "--out", "/tmp/a"]),
+              Invocation(verb: "hotspot", out: "/tmp/a", name: "Ada's iPhone"))
         check("a hotspot's flags may come in either order", parseArgs(["hotspot", "--out", "/tmp/a", "--name", "Phone"]),
               Invocation(verb: "hotspot", out: "/tmp/a", name: "Phone"))
         check("a hotspot without a name is refused", parseArgs(["hotspot", "--out", "/tmp/a"]), nil)

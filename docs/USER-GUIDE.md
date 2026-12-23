@@ -89,8 +89,8 @@ you agree. A workspace is told of each value once, across restarts.
 | `ZETTEL_GITHUB_OWNERS` naming no owner for its account | Its text held a `#<number>` that stayed plain, in a repository on GitHub. |
 | `ZETTEL_PERSISTENT_WIFI_HOTSPOT` unset | Its topbar turned persistent-wifi mode over, and no hotspot was joined. |
 | The `pmset` sudo grant missing | Its topbar turned persistent-wifi mode over, and the power settings were refused. |
-| `MULTI_REPO_ROOT` unset | `SPC TAB N` or `SPC TAB O` refused while it was the current workspace. |
-| `ZETTEL_CHESSCOM` not on | A chess board in its feed was drawn unavailable, or `SPC TAB N` or `SPC TAB O` refused while it was the current workspace. |
+| `MULTI_REPO_ROOT` unset | `SPC TAB C-S-o` refused while it was the current workspace. |
+| `ZETTEL_CHESSCOM` not on | A chess board in its feed was drawn unavailable, or `SPC TAB C-S-o` refused while it was the current workspace. |
 | `ZETTEL_SLACK` not on | Following, reading or posting to a Slack thread, or a workspace made for a Slack message, was refused for it. |
 | Zettel's notification permission | macOS refused one of its desktop banners. |
 | A Focus that does not allow Zettel | One of its desktop banners went to Notification Center unseen. |
@@ -868,47 +868,23 @@ The input window underlines misspelled words as you type.
   - The first read takes about 15 seconds, so the first `#` after the daemon starts may offer nothing.
   - If the read fails (an expired GNS login, say), the Zettel log says why, and the next `#` tries again.
 
-## A one-shot in Zettel
+## A one-shot in your favorite repository
 
-`SPC TAB o` makes a one-shot in Zettel's own repository, whichever workspace you press it in.
+`SPC TAB O` makes a one-shot in your favorite repository, whichever workspace you press it in. `SPC TAB N` makes an ordinary workspace there from a prompt.
 
-- The repository is the one Zettel's source lives in, by its main checkout.
+- You name the repository once, in your `config.el`: `(setq zettel-workspace-favorite-repository "~/code/my-project")`.
+  - With none named, both keys say so.
   - It must be on the roster. If it is not, the command says so. Add it with `SPC TAB p`.
-- It asks for the commission alone, and the daemon names the workspace.
-  - `SPC TAB C-o` asks for the model too.
-- It is cut from the repository's primary branch and merges back into it.
-- It appears in its repository's "One-shots" subsection, already filed there when it first shows in the sidebar.
-  - The daemon creates the subsection with the first such one-shot, and removes it once its last workspace is finished, landed or dragged out.
-  - Only one-shots you start with `SPC TAB o`, `SPC TAB M-o` or `SPC TAB O` join it, never a one-shot a workspace's agent creates.
-  - It is drawn inside a thin grey ring, around its header and its workspaces, at the bottom of its repository.
-  - Its name is led by the one-shot mark, the same target a working one-shot's row shows in place of its dot.
-- What happens when the work is done is the repository's own deploy, in `.zettel/lifecycle.yaml` at its main checkout.
-  - Zettel's deploy tests the branch, lands it on master one deploy at a time, and rolls out what landed.
-
-## A one-shot that fixes the current workspace
-
-`SPC TAB M-o` makes a one-shot about the workspace you press it in.
-
-- Describe what is wrong with this workspace, for example a bug in its feed.
-  - The prompt names the workspace, so you can see which one the commission is about.
-- The daemon opens the one-shot's commission with a note naming this workspace.
-  - The note gives its name, worktree and branch.
-  - It tells the agent that the issue you describe is this workspace's, not the one-shot's own.
-- When a bubble in this workspace's feed is selected, the one-shot's commission quotes it too.
-  - The quote follows the note, and gives the bubble's kind, its feed row and its text.
-  - The agent is told to start from that bubble when your commission says "this" or "the response".
-  - Select the bubble you mean before pressing `SPC TAB M-o`. With nothing selected, only the note is added.
-- Unlike `SPC TAB o`, the one-shot is in this workspace's repository.
 - Otherwise it is an ordinary `SPC TAB o` one-shot.
   - It is cut from the primary branch and merges back into it.
   - It copies nothing from this workspace's conversation or worktree.
   - `SPC u SPC TAB M-o` asks for the model too.
 
-## A one-shot in mousecat
+## A one-shot in your favorite repository
 
-`SPC TAB O` makes a one-shot in the mousecat repository, whichever workspace you press it in. `SPC TAB N` makes an ordinary workspace there from a prompt.
+`SPC TAB O` makes a one-shot in the favorite repository, whichever workspace you press it in. `SPC TAB N` makes an ordinary workspace there from a prompt.
 
-- The repository is always `~/workspace/MouseCat`.
+- The repository is always the one `zettel-workspace-favorite-repository` names.
   - It must be on the roster. If it is not, the command says so. Add it with `SPC TAB p`.
 - Otherwise it is an ordinary `SPC TAB o` one-shot.
 

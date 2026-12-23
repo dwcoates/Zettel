@@ -16,7 +16,7 @@ func (r *rig) own(t *testing.T) {
 }
 
 func TestAnOwnedPullRequestInAGithubMergeQueueIsToldAsADeployment(t *testing.T) {
-	joined := remoteQueueEvent{ID: "a1", Actor: "dodge", At: t0}
+	joined := remoteQueueEvent{ID: "a1", Actor: "ada", At: t0}
 	tests := []struct {
 		name    string
 		arrange func(t *testing.T, r *rig, g *gql)

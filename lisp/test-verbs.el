@@ -2875,7 +2875,7 @@ ERROR records land in `zettel-workspace-test-verbs--logged\='."
 
 (defconst zettel-workspace-test-verbs--creation-commands
   '(zettel-workspace-create-workspace
-    zettel-workspace-create-workspace-mousecat
+    zettel-workspace-create-workspace-in-favorite-repository
     zettel-workspace-create-workspace-in-repository
     zettel-workspace-fork-workspace
     zettel-workspace-fork-workspace-static
@@ -2911,7 +2911,7 @@ A fork that left no trace was indistinguishable from one never run."
                      (lambda ()
                        (setq logged-at-first-read (copy-sequence logs))
                        (signal 'quit nil)))
-                    ((symbol-function 'zettel-workspace-verbs--mousecat-repository)
+                    ((symbol-function 'zettel-workspace-verbs--favorite-repository)
                      (lambda ()
                        (setq logged-at-first-read (copy-sequence logs))
                        (signal 'quit nil)))
@@ -2929,7 +2929,7 @@ A fork that left no trace was indistinguishable from one never run."
   "A quit out of a creation question is recorded, then propagates as a quit."
   ;; Arrange: each command, and the question it is quit out of.
   (dolist (case '((zettel-workspace-create-workspace prompt)
-                  (zettel-workspace-create-workspace-mousecat prompt)
+                  (zettel-workspace-create-workspace-in-favorite-repository prompt)
                   (zettel-workspace-create-workspace-in-repository prompt)
                   (zettel-workspace-fork-workspace prompt)
                   (zettel-workspace-fork-workspace-static name)
@@ -2949,7 +2949,7 @@ A fork that left no trace was indistinguishable from one never run."
                        (lambda () (zettel-workspace-test-verbs--repo-ref)))
                       ((symbol-function 'zettel-workspace-verbs--zettel-repository)
                        (lambda () (zettel-workspace-test-verbs--repo-ref)))
-                      ((symbol-function 'zettel-workspace-verbs--mousecat-repository)
+                      ((symbol-function 'zettel-workspace-verbs--favorite-repository)
                        (lambda () (zettel-workspace-test-verbs--repo-ref)))
                       ;; The model is answered, so `SPC TAB C-n' reaches its prompt.
                       ((symbol-function 'zettel-workspace-verbs--read-model) (lambda (_repository) nil))
@@ -3163,13 +3163,13 @@ Every prompt label the commission read is offered is pushed onto PROMPTS."
   (let (prompts)
     (zettel-workspace-test-verbs--with nil
       (zettel-workspace-test-verbs--with-oneshot-reads prompts
-        (cl-letf (((symbol-function 'zettel-workspace-verbs--mousecat-repository)
+        (cl-letf (((symbol-function 'zettel-workspace-verbs--favorite-repository)
                    (lambda () (zettel-workspace-test-verbs--repo-ref
-                               "repo-id-2" "/tmp/zettel-workspace-test/MouseCat"))))
+                               "repo-id-2" "/tmp/zettel-workspace-test/Favorite"))))
           ;; Act.
-          (zettel-workspace-create-mousecat-oneshot nil)
+          (zettel-workspace-create-favorite-repository-oneshot nil)
           ;; Assert.
-          (should (equal prompts '("One-shot (MouseCat): "))))))))
+          (should (equal prompts '("One-shot (Favorite): "))))))))
 
 (ert-deftest zettel-workspace-verbs-repository-name-is-the-directory-basename ()
   "A repository is named by its main checkout\='s basename."
@@ -3342,50 +3342,64 @@ directories need not exist."
      (cl-letf (((symbol-function 'zettel-workspace--path-canonical) #'directory-file-name))
        ,@body)))
 
-(defmacro zettel-workspace-test-verbs--with-mousecat (&rest body)
-  "Run BODY with mousecat on the roster at /tmp/zettel-workspace-test/MouseCat.
+(defmacro zettel-workspace-test-verbs--with-favorite (&rest body)
+  "Run BODY with the favorite repository on the roster at /tmp/zettel-workspace-test/Favorite.
 Paths canonicalize by trailing-slash removal alone, so the fixture
 directory need not exist."
   (declare (indent 0))
-  `(let ((zettel-workspace-verbs--mousecat-directory "/tmp/zettel-workspace-test/MouseCat")
+  `(let ((zettel-workspace-favorite-repository "/tmp/zettel-workspace-test/Favorite")
          (zettel-workspace-roster-view
           (zettel-workspace-test-verbs--roster
            nil nil
            (list (zettel-workspace-test-verbs--space
-                  (zettel-workspace-test-verbs--repo-ref "mc-repo" "/tmp/zettel-workspace-test/MouseCat")
-                  "MouseCat" nil)
+                  (zettel-workspace-test-verbs--repo-ref "fav-repo" "/tmp/zettel-workspace-test/Favorite")
+                  "Favorite" nil)
                  (zettel-workspace-test-verbs--space
                   (zettel-workspace-test-verbs--repo-ref) "repo-one" (list (zettel-workspace-test-verbs--row)))))))
      (cl-letf (((symbol-function 'zettel-workspace--path-canonical) #'directory-file-name))
        ,@body)))
 
-(ert-deftest zettel-workspace-verbs-mousecat-oneshot-creates-in-the-mousecat-repository ()
-  "`SPC TAB O=' sends a one-shot to the mousecat checkout, with no context, not the
+(ert-deftest zettel-workspace-verbs-favorite-oneshot-creates-in-the-favorite-repository ()
+  "`SPC TAB O=' sends a one-shot to the favorite repository, with no context, not the
 current repository."
   (zettel-workspace-test-verbs--with (zettel-workspace-test-verbs--created)
-    (zettel-workspace-test-verbs--with-mousecat
+    (zettel-workspace-test-verbs--with-favorite
       (cl-letf (((symbol-function 'zettel-workspace-verbs--read-prompt)
                  (lambda (_p &optional _history-file _unseeded) "commission")))
         ;; Act.
-        (zettel-workspace-create-mousecat-oneshot nil)
+        (zettel-workspace-create-favorite-repository-oneshot nil)
         ;; Assert.
         (let ((request (zettel-workspace-test-verbs--request :create)))
           (should (equal (plist-get request :repository)
-                         (zettel-workspace-test-verbs--repo-ref "mc-repo" "/tmp/zettel-workspace-test/MouseCat")))
+                         (zettel-workspace-test-verbs--repo-ref "fav-repo" "/tmp/zettel-workspace-test/Favorite")))
           (should (eq (plist-get (plist-get request :form) :arm) :one-shot))
           (should-not (plist-get (plist-get (plist-get request :form) :value) :context)))))))
 
-(ert-deftest zettel-workspace-verbs-mousecat-oneshot-refuses-when-the-repository-is-not-on-the-roster ()
-  "A mousecat checkout missing from the roster is refused before the commission is
+(ert-deftest zettel-workspace-verbs-favorite-repository-refuses-when-none-is-named ()
+  "With no favorite repository named, both of its keys say so, and nothing is sent."
+  (zettel-workspace-test-verbs--with nil
+    (let ((zettel-workspace-favorite-repository nil)
+          (warned nil))
+      (cl-letf (((symbol-function 'zettel-workspace--emit-warn) (zettel-workspace-test--record-into warned)))
+        (dolist (command '(zettel-workspace-create-favorite-repository-oneshot
+                           zettel-workspace-create-workspace-in-favorite-repository))
+          ;; Act / Assert.
+          (should (string-match-p "no favorite repository is named"
+                                  (cadr (should-error (funcall command) :type 'user-error)))))
+        (should (equal warned (make-list 2 "elisp.verbs.favorite-repository-unnamed")))
+        (should-not zettel-workspace-test-verbs--sent)))))
+
+(ert-deftest zettel-workspace-verbs-favorite-oneshot-refuses-when-the-repository-is-not-on-the-roster ()
+  "A favorite repository missing from the roster is refused before the commission is
 read."
   (zettel-workspace-test-verbs--with nil
     (let ((zettel-workspace-roster-view (zettel-workspace-test-verbs--roster nil nil nil))
-          (zettel-workspace-verbs--mousecat-directory "/tmp/zettel-workspace-test/MouseCat"))
+          (zettel-workspace-favorite-repository "/tmp/zettel-workspace-test/Favorite"))
       (cl-letf (((symbol-function 'zettel-workspace--path-canonical) #'directory-file-name)
                 ((symbol-function 'zettel-workspace-verbs--read-prompt)
                  (lambda (_p &optional _history-file _unseeded) (error "the commission must not be read"))))
         ;; Act / Assert.
-        (should-error (zettel-workspace-create-mousecat-oneshot nil) :type 'user-error)
+        (should-error (zettel-workspace-create-favorite-repository-oneshot nil) :type 'user-error)
         (should-not zettel-workspace-test-verbs--sent)))))
 
 (ert-deftest zettel-workspace-verbs-explanation-engine-oneshot-creates-in-the-explanation-engine-repository ()
@@ -4081,42 +4095,42 @@ unregistered."
         (should-not zettel-workspace-test-verbs--sent)
         (should-not zettel-workspace-test-verbs--asked-prompts)))))
 
-(ert-deftest zettel-workspace-verbs-create-workspace-mousecat-lands-in-mousecat ()
-  "`SPC TAB N\=' sends the mousecat checkout and its prompt."
+(ert-deftest zettel-workspace-verbs-create-workspace-in-favorite-repository-lands-there ()
+  "`SPC TAB N\=' sends the favorite repository and its prompt."
   ;; Arrange.
   (zettel-workspace-test-verbs--with (zettel-workspace-test-verbs--created)
-    (zettel-workspace-test-verbs--with-mousecat
+    (zettel-workspace-test-verbs--with-favorite
       (cl-letf (((symbol-function 'zettel-workspace-verbs--read-prompt)
                  (lambda (p &optional _history-file _unseeded)
-                   (should (equal p "Initial prompt (MouseCat): "))
+                   (should (equal p "Initial prompt (Favorite): "))
                    "do a thing")))
         ;; Act.
-        (zettel-workspace-create-workspace-mousecat)
+        (zettel-workspace-create-workspace-in-favorite-repository)
         ;; Assert.
         (let ((request (zettel-workspace-test-verbs--request :create)))
           (should (equal (plist-get request :repository)
-                         (zettel-workspace-test-verbs--repo-ref "mc-repo" "/tmp/zettel-workspace-test/MouseCat")))
+                         (zettel-workspace-test-verbs--repo-ref "fav-repo" "/tmp/zettel-workspace-test/Favorite")))
           (should (equal (plist-get (plist-get (plist-get request :form) :value) :initial-prompt)
                          (zettel-workspace-verbs--said "do a thing")))
           (should (equal (zettel-workspace-test-verbs--relationship request) '(:arm :peer)))
           (should-not (plist-get request :model)))))))
 
-(ert-deftest zettel-workspace-verbs-create-workspace-mousecat-refuses-when-the-repository-is-not-on-the-roster ()
-  "`SPC TAB N=' refuses, creating nothing, when mousecat is not on the roster, and
+(ert-deftest zettel-workspace-verbs-create-workspace-in-favorite-repository-refuses-when-the-repository-is-not-on-the-roster ()
+  "`SPC TAB N=' refuses, creating nothing, when the favorite repository is not on the roster, and
 logs a warning."
   ;; Arrange.
   (let (logged)
     (zettel-workspace-test-verbs--with nil
       (let ((zettel-workspace-roster-view (zettel-workspace-test-verbs--roster nil nil nil))
-            (zettel-workspace-verbs--mousecat-directory "/tmp/zettel-workspace-test/MouseCat"))
+            (zettel-workspace-favorite-repository "/tmp/zettel-workspace-test/Favorite"))
         (cl-letf (((symbol-function 'zettel-workspace--path-canonical) #'directory-file-name)
                   ((symbol-function 'zettel-workspace--emit-warn) (zettel-workspace-test--record-into logged)))
           ;; Act.
-          (let ((err (should-error (zettel-workspace-create-workspace-mousecat) :type 'user-error)))
+          (let ((err (should-error (zettel-workspace-create-workspace-in-favorite-repository) :type 'user-error)))
             ;; Assert.
             (should (string-match-p "not on the roster; register it with SPC TAB p" (cadr err)))
             (should-not zettel-workspace-test-verbs--sent)
-            (should (member "elisp.verbs.mousecat-repository-unregistered main=/tmp/zettel-workspace-test/MouseCat"
+            (should (member "elisp.verbs.favorite-repository-unregistered main=/tmp/zettel-workspace-test/Favorite"
                             logged))))))))
 
 (ert-deftest zettel-workspace-verbs-multi-repo-root-unset-with-no-workspace-tells-none ()
@@ -4251,8 +4265,8 @@ logs a warning."
 under its own name."
   ;; Arrange.
   (dolist (case '((zettel-workspace-create-workspace zettel-workspace-verbs--zettel-repository nil)
-                  (zettel-workspace-create-workspace-mousecat
-                   zettel-workspace-verbs--mousecat-repository nil)
+                  (zettel-workspace-create-workspace-in-favorite-repository
+                   zettel-workspace-verbs--favorite-repository nil)
                   (zettel-workspace-create-workspace-in-repository zettel-workspace-verbs--read-repository t)))
     (pcase-let ((`(,command ,repository-fn ,pick-model) case))
       (ert-info ((symbol-name command))
@@ -4281,7 +4295,7 @@ name are fixed."
                   (lambda (&rest _) (zettel-workspace-test-verbs--repo-ref)))
                  ((symbol-function 'zettel-workspace-verbs--explanation-engine-repository)
                   (lambda () (zettel-workspace-test-verbs--repo-ref)))
-                 ((symbol-function 'zettel-workspace-verbs--mousecat-repository)
+                 ((symbol-function 'zettel-workspace-verbs--favorite-repository)
                   (lambda () (zettel-workspace-test-verbs--repo-ref)))
                  ((symbol-function 'zettel-workspace-verbs--read-model) (lambda (_repository) nil))
                  ((symbol-function 'zettel-workspace-verbs--read-prompt)
@@ -4293,7 +4307,7 @@ name are fixed."
 
 (defconst zettel-workspace-test-verbs--standard-creation-commands
   '(zettel-workspace-create-workspace
-    zettel-workspace-create-workspace-mousecat
+    zettel-workspace-create-workspace-in-favorite-repository
     zettel-workspace-create-workspace-in-repository
     zettel-workspace-fork-workspace
     zettel-workspace-fork-workspace-static

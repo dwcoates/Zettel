@@ -28,9 +28,9 @@ import (
 var t0 = time.Date(2026, 11, 11, 12, 0, 0, 0, time.UTC)
 
 // threadURL links the thread every test follows, and threadKey is its key.
-const threadURL = "https://chesscom.slack.com/archives/C0439CR3S3A/p1784225803782699"
+const threadURL = "https://acme.slack.com/archives/C0123ABCDEF/p1784225803782699"
 
-var threadKey = watcherstore.SlackThreadKey{Channel: "C0439CR3S3A", ThreadTS: "1784225803.782699"}
+var threadKey = watcherstore.SlackThreadKey{Channel: "C0123ABCDEF", ThreadTS: "1784225803.782699"}
 
 // gnsFailure is the failure the fake answers when told to fail.
 var gnsFailure = &gnsclient.Failure{Call: "gns slack send", Message: "Invalid or expired JWT"}
@@ -203,7 +203,7 @@ func newRig(t *testing.T) *rig {
 	log := dlog.NewTestLogger()
 	db, daemon, _ := watcherstoretest.Open(t, log, watcherstore.Open)
 	record := watcherstoretest.Workspace(t, daemon, "follower")
-	r := &rig{db: db, daemon: daemon, gns: &fakeGNS{username: "dodge", head: 40}, host: &watcherhosttest.Host{}, intakes: &fakeIntakes{}, links: &fakeLinks{},
+	r := &rig{db: db, daemon: daemon, gns: &fakeGNS{username: "ada", head: 40}, host: &watcherhosttest.Host{}, intakes: &fakeIntakes{}, links: &fakeLinks{},
 		clock: clocktest.New(t0), log: log, ws: Workspace{ID: record.ID, Name: "follower"}, repo: string(record.Repo), pace: hotspotpace.New(log)}
 	var err error
 	r.w, err = New(Deps{Store: db, GNS: r.gns, Host: r.host, Briefs: briefs,
@@ -236,9 +236,9 @@ func (r *rig) sub(t *testing.T) watcherstore.SlackThreadSubscription {
 
 // dmURL links a thread in a direct message, and dmKey is its key: GNS keeps
 // no echo pipe for its channel.
-const dmURL = "https://chesscom.slack.com/archives/D01ABTZFLBA/p1795570533281099"
+const dmURL = "https://acme.slack.com/archives/D0123ABCDEF/p1795570533281099"
 
-var dmKey = watcherstore.SlackThreadKey{Channel: "D01ABTZFLBA", ThreadTS: "1795570533.281099"}
+var dmKey = watcherstore.SlackThreadKey{Channel: "D0123ABCDEF", ThreadTS: "1795570533.281099"}
 
 // subscribeDM subscribes the rig's workspace to the direct message's thread
 // in MODE, which it follows by polling.

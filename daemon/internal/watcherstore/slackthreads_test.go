@@ -12,12 +12,12 @@ import (
 )
 
 // slackKey is the thread every test follows.
-var slackKey = SlackThreadKey{Channel: "C0439CR3S3A", ThreadTS: "1784225803.782699"}
+var slackKey = SlackThreadKey{Channel: "C0123ABCDEF", ThreadTS: "1784225803.782699"}
 
 // slackSub is SUBSCRIBER's subscription to slackKey in MODE, followed on its
 // echo pipe at cursor 7.
 func slackSub(subscriber WorkspaceID, mode SlackThreadMode) SlackThreadSubscription {
-	return SlackThreadSubscription{Subscriber: subscriber, Thread: slackKey, URL: "https://chesscom.slack.com/archives/C0439CR3S3A/p1784225803782699",
+	return SlackThreadSubscription{Subscriber: subscriber, Thread: slackKey, URL: "https://acme.slack.com/archives/C0123ABCDEF/p1784225803782699",
 		Mode: mode, Origin: SlackThreadOriginRequested, SubscribedAt: instant, Source: SlackThreadSourceEchoPipe, Cursor: 7}
 }
 
@@ -489,9 +489,9 @@ func TestCarriesNonce(t *testing.T) {
 func TestFindSlackThreadSubscription(t *testing.T) {
 	// A subscription taken through a reply's link (no thread_ts) keeps the
 	// reply's link while its key holds the thread's root.
-	reply := SlackThreadSubscription{Thread: slackKey, URL: "https://chesscom.slack.com/archives/C0439CR3S3A/p1784225900000001"}
+	reply := SlackThreadSubscription{Thread: slackKey, URL: "https://acme.slack.com/archives/C0123ABCDEF/p1784225900000001"}
 	root := slackSub("ws", SlackThreadModeListen)
-	other := SlackThreadSubscription{Thread: SlackThreadKey{Channel: "C0OTHER", ThreadTS: slackKey.ThreadTS}, URL: "https://chesscom.slack.com/archives/C0OTHER/p1784225803782699"}
+	other := SlackThreadSubscription{Thread: SlackThreadKey{Channel: "C0OTHER", ThreadTS: slackKey.ThreadTS}, URL: "https://acme.slack.com/archives/C0OTHER/p1784225803782699"}
 	tests := []struct {
 		name   string
 		subs   []SlackThreadSubscription

@@ -56,7 +56,7 @@ observable."
                  zettel-workspace-open-workspace
                  zettel-workspace-restart-workspace
                  zettel-workspace-create-workspace
-                 zettel-workspace-create-workspace-mousecat
+                 zettel-workspace-create-workspace-in-favorite-repository
                  zettel-workspace-create-workspace-in-repository
                  zettel-workspace-fork-workspace-into-primary
                  zettel-workspace-fork-workspace-into-primary-static
@@ -155,9 +155,9 @@ observable."
   (should (commandp 'zettel-workspace-create-oneshot-with-model))
   (should (commandp 'zettel-workspace-create-explanation-engine-oneshot-with-model)))
 
-(ert-deftest zettel-workspace-test-keybindings-mousecat-oneshot-command-is-defined ()
-  "The SPC TAB O one-shot in the mousecat repository exists."
-  (should (commandp 'zettel-workspace-create-mousecat-oneshot)))
+(ert-deftest zettel-workspace-test-keybindings-favorite-oneshot-command-is-defined ()
+  "The SPC TAB O one-shot in the favorite repository exists."
+  (should (commandp 'zettel-workspace-create-favorite-repository-oneshot)))
 
 (ert-deftest zettel-workspace-test-keybindings-help-workspace-is-gone ()
   "The SPC o h help workspace died with the /zettel-help skill."
@@ -427,10 +427,10 @@ walked for KEY followed by its #\\='COMMAND."
   (should (eq (zettel-workspace-test-keybindings--leader-prefix-binding "TAB" "C")
               'zettel-workspace-fork-workspace-static)))
 
-(ert-deftest zettel-workspace-test-keybindings-spc-tab-upper-o-is-the-mousecat-oneshot ()
-  "`SPC TAB O\=' makes a one-shot in the mousecat repository."
+(ert-deftest zettel-workspace-test-keybindings-spc-tab-upper-o-is-the-favorite-repository-oneshot ()
+  "`SPC TAB O\=' makes a one-shot in the favorite repository."
   (should (eq (zettel-workspace-test-keybindings--leader-prefix-binding "TAB" "O")
-              'zettel-workspace-create-mousecat-oneshot)))
+              'zettel-workspace-create-favorite-repository-oneshot)))
 
 (ert-deftest zettel-workspace-test-keybindings-explanation-engine-keys-are-bound-only-while-chesscom-is-on ()
   "The explanation-engine keys sit in one `map!' gated on
@@ -548,10 +548,10 @@ backlog."
   (should (eq (zettel-workspace-test-keybindings--leader-prefix-binding "TAB" "n")
               'zettel-workspace-create-workspace)))
 
-(ert-deftest zettel-workspace-test-keybindings-spc-tab-shift-n-creates-in-mousecat ()
-  "`SPC TAB N\=' creates a workspace in mousecat from a prompt."
+(ert-deftest zettel-workspace-test-keybindings-spc-tab-shift-n-creates-in-the-favorite-repository ()
+  "`SPC TAB N\=' creates a workspace in your favorite repository from a prompt."
   (should (eq (zettel-workspace-test-keybindings--leader-prefix-binding "TAB" "N")
-              'zettel-workspace-create-workspace-mousecat)))
+              'zettel-workspace-create-workspace-in-favorite-repository)))
 
 (ert-deftest zettel-workspace-test-keybindings-spc-tab-ctrl-n-creates-in-a-picked-repository ()
   "`SPC TAB C-n\=' creates a workspace in a picked repository with a model."

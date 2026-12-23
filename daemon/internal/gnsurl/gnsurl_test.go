@@ -39,7 +39,7 @@ func TestParsePage(t *testing.T) {
 		{name: "a prefix browse", raw: "https://gns.example.com/keys/teams.core", want: Page{Host: "gns.example.com", Key: "teams.core"}, wantOK: true},
 		{name: "an app with its view state", raw: "https://gns.example.com/app/teams.core.review.app?s=v%3Dreview#top",
 			want: Page{Host: "gns.example.com", Key: "teams.core.review.app"}, wantOK: true},
-		{name: "a host in upper case is lower-cased", raw: "http://GNS.Example.com/key/user.dodge", want: Page{Host: "gns.example.com", Key: "user.dodge"}, wantOK: true},
+		{name: "a host in upper case is lower-cased", raw: "http://GNS.Example.com/key/user.ada", want: Page{Host: "gns.example.com", Key: "user.ada"}, wantOK: true},
 		{name: "a one-segment key", raw: "https://gns.example.com/key/teams", want: Page{Host: "gns.example.com", Key: "teams"}, wantOK: true},
 		{name: "a host that is not GNS's", raw: "https://example.com/key/teams.core"},
 		{name: "a scheme other than http or https", raw: "ftp://gns.example.com/key/teams.core"},
