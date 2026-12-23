@@ -48,4 +48,56 @@
   (setq zettel-workspace-terminal-toggle-function #'+vterm/toggle
         zettel-workspace-terminal-toggle-keys "SPC o t"))
 
+;;;; ---- Doom's setup for the first file and buffer ------------------------
+
+;; DOOM'S ONE-TIME SETUP RUNS WHILE EMACS SITS IDLE AFTER THE STARTUP, so no
+;; tab switch pays for it (owner ruling 2026-10-06).  Doom chains
+;; `doom-first-buffer-hook' to the first buffer switch it counts and
+;; `doom-first-file-hook' to the first file visit, runs each once and sets it
+;; to nil (doom.el `doom-run-hook-on').  The editor's first open (open-tabs.el)
+;; never makes a switch Doom counts, so the user's first tab switch ran ~450 ms
+;; of global modes (flycheck, its popup tip, ...) inside its redisplay.  Both
+;; hooks run here, file first, in the order Doom's own
+;; `doom-run-first-hooks-if-files-open-h' runs them when Emacs starts with
+;; files open.  A switch or visit that comes first runs its hook through Doom's
+;; own path, and finds nil here.
+
+(defvar +zettel-first-hooks '(doom-first-file-hook doom-first-buffer-hook)
+  "Doom's one-time hooks the idle run takes, in the order it runs them.")
+
+(defun +zettel-first-hooks-pending ()
+  "Return Doom's one-time hooks that have not run yet, in run order."
+  (cl-remove-if-not (lambda (hook) (and (boundp hook) (symbol-value hook)))
+                    +zettel-first-hooks))
+
+(defun +zettel-first-hooks-run ()
+  "Run every one of Doom's one-time hooks still pending, exactly as Doom would.
+Each runs through `doom-run-hooks' and is set to nil after, as
+`doom-run-hook-on' does, so neither Doom's path nor this one runs it twice.
+A hook that signals is still cleared -- a half-run hook is never left for
+Doom's path to run again -- and the failure is recorded and re-signalled."
+  (let ((hooks (+zettel-first-hooks-pending)))
+    (if (null hooks)
+        (zettel-workspace--log zettel-workspace-startup--central
+                         "elisp.startup.first-hooks-idle ran=none (Doom's own path ran them first)")
+      (let ((start (float-time))
+            ;; As Doom's switch path binds it around the same hooks.
+            (gc-cons-threshold most-positive-fixnum))
+        (dolist (hook hooks)
+          (unwind-protect
+              (condition-case err
+                  (doom-run-hooks hook)
+                (error
+                 (zettel-workspace--error zettel-workspace-startup--central
+                                    "elisp.startup.first-hooks-idle hook={hook} failed: {failed}"
+                                    :hook hook :failed (prin1-to-string err))
+                 (signal (car err) (cdr err))))
+            (set hook nil)))
+        (zettel-workspace--info zettel-workspace-startup--central
+                          "elisp.startup.first-hooks-idle ran={ran} ms={ms}"
+                          :ran (mapconcat #'symbol-name hooks ",")
+                          :ms (round (* 1000 (- (float-time) start))))))))
+
+(add-hook 'zettel-startup-idle-hook #'+zettel-first-hooks-run)
+
 ;;; adapter-ui.el ends here

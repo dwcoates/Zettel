@@ -70,7 +70,7 @@
 (declare-function zettel-workspace-connect-connection-address "connect" (conn))
 (declare-function zettel-workspace-connect-connection-alive-p "connect" (conn))
 (declare-function zettel-workspace-connect-stream-conn "connect" (stream))
-(declare-function zettel-workspace-startup-first-hooks-arm "startup" ())
+(declare-function zettel-workspace-startup-idle-arm "startup" ())
 (declare-function zettel-workspace-startup-reach "startup" (milestone))
 (declare-function zettel-workspace-startup-ended "startup" ())
 (declare-function zettel-workspace--pseudo-workspace-name-p "core" (ws))
@@ -734,12 +734,12 @@ are asked for at once."
       (zettel-workspace-open-tabs--ask-owed))))
 
 (defun zettel-workspace-open-tabs--end-startup (why)
-  "End this process's first open, for WHY, and arm Doom's one-time setup."
+  "End this process's first open, for WHY, and arm what waits for its end."
   (setq zettel-workspace-open-tabs--startup 'done)
   (zettel-workspace--info zettel-workspace-open-tabs--central "elisp.open-tabs.startup-ended why={why}" :why why)
   (zettel-workspace-roster-apply-current)
   (zettel-workspace-startup-ended)
-  (zettel-workspace-startup-first-hooks-arm))
+  (zettel-workspace-startup-idle-arm))
 
 (provide 'zettel-workspace-open-tabs)
 ;;; open-tabs.el ends here

@@ -6,8 +6,8 @@
 ;;   bin/background.sh emacs -batch -Q -l ert -l lisp/test-startup.el \
 ;;     -f ert-run-tests-batch-and-exit
 ;;
-;; Doom's one-time setup, run idle after the editor's first open.  The open
-;; itself is test-open-tabs.el's.
+;; The startup's milestones, and the hook run idle after the editor's first
+;; open.  The open itself is test-open-tabs.el's.
 
 ;;; Code:
 
@@ -168,225 +168,174 @@ job."
         (should-error (zettel-workspace-startup-ended))
         (should-not zettel-workspace-test-startup--queued)))))
 
-;;;; ---- Doom's one-time setup at idle ----
+;;;; ---- What runs once Emacs is idle after the startup ----
 
-(defvar zettel-workspace-test-startup--file-hook nil "Stands in for `doom-first-file-hook'.")
-(defvar zettel-workspace-test-startup--buffer-hook nil "Stands in for `doom-first-buffer-hook'.")
-(defvar zettel-workspace-test-startup--hook-runs nil "Every hook the stubbed `doom-run-hooks' ran, in order.")
+(defvar zettel-workspace-test-startup--runs nil "Every function the idle hook ran, oldest first.")
 (defvar zettel-workspace-test-startup--armed nil "Every timer armed, as (KIND SECS FUNCTION).")
 
-(defun zettel-workspace-test-startup--first-hooks-timer-p (fn)
-  "Return non-nil when FN is one of the idle run's own timer functions."
-  (memq fn '(zettel-workspace-startup--first-hooks-run
-             zettel-workspace-startup--first-hooks-arm-or-run)))
+(defun zettel-workspace-test-startup--one () "Record a run."
+  (setq zettel-workspace-test-startup--runs (append zettel-workspace-test-startup--runs '(one))))
 
-(defmacro zettel-workspace-test-startup--with-first-hooks (idle &rest body)
-  "Run BODY with stand-in first hooks, a stubbed Doom runner, and timers recorded.
+(defun zettel-workspace-test-startup--two () "Record a run."
+  (setq zettel-workspace-test-startup--runs (append zettel-workspace-test-startup--runs '(two))))
+
+(defun zettel-workspace-test-startup--idle-timer-p (fn)
+  "Return non-nil when FN is one of the idle run's own timer functions."
+  (memq fn '(zettel-workspace-startup--idle-run zettel-workspace-startup--idle-arm-or-run)))
+
+(defmacro zettel-workspace-test-startup--with-idle-hook (idle functions &rest body)
+  "Run BODY with FUNCTIONS on the idle hook, and the timers armed recorded.
 IDLE is what `current-idle-time' answers, in seconds, or nil for not idle.
-The stand-in hooks start empty; nothing is really scheduled, and only the
-idle run's own timers are recorded (Emacs arms others, such as undo's)."
-  (declare (indent 1))
-  `(let ((zettel-workspace-startup--first-hooks '(zettel-workspace-test-startup--file-hook
-                                            zettel-workspace-test-startup--buffer-hook))
-         (zettel-workspace-startup--first-hooks-timer nil)
-         (zettel-workspace-test-startup--file-hook nil)
-         (zettel-workspace-test-startup--buffer-hook nil)
-         (zettel-workspace-test-startup--hook-runs nil)
+Nothing is really scheduled, and only the idle run's own timers are recorded
+\(Emacs arms others, such as undo's)."
+  (declare (indent 2))
+  `(let ((zettel-startup-idle-hook ,functions)
+         (zettel-workspace-startup--idle-timer nil)
+         (zettel-workspace-startup--idle-ran nil)
+         (zettel-workspace-test-startup--runs nil)
          (zettel-workspace-test-startup--armed nil))
-     (cl-letf (((symbol-function 'doom-run-hooks)
-                (lambda (&rest hooks)
-                  (dolist (hook hooks)
-                    (setq zettel-workspace-test-startup--hook-runs
-                          (append zettel-workspace-test-startup--hook-runs (list hook)))
-                    (run-hooks hook))))
-               ((symbol-function 'current-idle-time)
+     (cl-letf (((symbol-function 'current-idle-time)
                 (lambda () (and ,idle (seconds-to-time ,idle))))
                ((symbol-function 'run-at-time)
                 (lambda (secs _repeat fn &rest _)
-                  (when (zettel-workspace-test-startup--first-hooks-timer-p fn)
+                  (when (zettel-workspace-test-startup--idle-timer-p fn)
                     (push (list 'clock secs fn) zettel-workspace-test-startup--armed)
                     'clock-timer)))
                ((symbol-function 'run-with-idle-timer)
                 (lambda (secs _repeat fn &rest _)
-                  (when (zettel-workspace-test-startup--first-hooks-timer-p fn)
+                  (when (zettel-workspace-test-startup--idle-timer-p fn)
                     (push (list 'idle secs fn) zettel-workspace-test-startup--armed)
                     'idle-timer))))
        ,@body)))
 
-(ert-deftest zettel-workspace-test-startup-first-hooks-run-a-pending-hook-once ()
-  "A pending hook is run through Doom's runner exactly once."
-  (zettel-workspace-test-startup--with-first-hooks nil
-    ;; Arrange
-    (let ((calls 0))
-      (setq zettel-workspace-test-startup--buffer-hook (list (lambda () (cl-incf calls))))
-      ;; Act
-      (zettel-workspace-startup--first-hooks-run)
-      (zettel-workspace-startup--first-hooks-run)
-      ;; Assert
-      (should (= calls 1)))))
-
-(ert-deftest zettel-workspace-test-startup-first-hooks-run-clears-the-hook ()
-  "A hook the idle run ran is set to nil, as Doom clears it."
-  (zettel-workspace-test-startup--with-first-hooks nil
-    ;; Arrange
-    (setq zettel-workspace-test-startup--buffer-hook (list #'ignore))
+(ert-deftest zettel-workspace-test-startup-idle-run-runs-each-function-once-in-order ()
+  "The hook's functions run in order, and a second run runs none of them."
+  (zettel-workspace-test-startup--with-idle-hook nil
+      '(zettel-workspace-test-startup--one zettel-workspace-test-startup--two)
     ;; Act
-    (zettel-workspace-startup--first-hooks-run)
+    (zettel-workspace-startup--idle-run)
+    (zettel-workspace-startup--idle-run)
     ;; Assert
-    (should (null zettel-workspace-test-startup--buffer-hook))))
+    (should (equal zettel-workspace-test-startup--runs '(one two)))))
 
-(ert-deftest zettel-workspace-test-startup-first-hooks-run-leaves-a-run-hook-alone ()
-  "A hook already run (nil) is never handed to Doom's runner."
-  (zettel-workspace-test-startup--with-first-hooks nil
-    ;; Arrange
-    (setq zettel-workspace-test-startup--buffer-hook (list #'ignore))
-    ;; Act
-    (zettel-workspace-startup--first-hooks-run)
-    ;; Assert
-    (should (equal zettel-workspace-test-startup--hook-runs
-                   '(zettel-workspace-test-startup--buffer-hook)))))
+(defun zettel-workspace-test-startup--boom () "Signal." (error "Boom"))
 
-(ert-deftest zettel-workspace-test-startup-first-hooks-run-file-before-buffer ()
-  "Both pending hooks run file first, the order Doom runs them at init."
-  (zettel-workspace-test-startup--with-first-hooks nil
-    ;; Arrange
-    (setq zettel-workspace-test-startup--file-hook (list #'ignore)
-          zettel-workspace-test-startup--buffer-hook (list #'ignore))
-    ;; Act
-    (zettel-workspace-startup--first-hooks-run)
-    ;; Assert
-    (should (equal zettel-workspace-test-startup--hook-runs
-                   '(zettel-workspace-test-startup--file-hook
-                     zettel-workspace-test-startup--buffer-hook)))))
-
-(ert-deftest zettel-workspace-test-startup-first-hooks-run-is-a-no-op-after-a-switch ()
-  "A switch that ran the hook first (Doom cleared it) leaves the timer nothing to
-do."
-  (zettel-workspace-test-startup--with-first-hooks nil
-    ;; Arrange: Doom's own switch path runs the hook and clears it.
-    (setq zettel-workspace-test-startup--buffer-hook (list #'ignore))
-    (zettel-workspace-startup-first-hooks-arm)
-    (setq zettel-workspace-test-startup--buffer-hook nil)
-    ;; Act: the armed timer fires.
-    (funcall (nth 2 (car zettel-workspace-test-startup--armed)))
-    ;; Assert
-    (should (null zettel-workspace-test-startup--hook-runs))))
-
-(ert-deftest zettel-workspace-test-startup-first-hooks-run-clears-a-hook-that-signals ()
-  "A hook that signals is still cleared, so no half-run hook is left behind."
-  (zettel-workspace-test-startup--with-first-hooks nil
-    ;; Arrange
-    (setq zettel-workspace-test-startup--buffer-hook (list (lambda () (error "Boom"))))
+(ert-deftest zettel-workspace-test-startup-idle-run-goes-on-past-a-failure ()
+  "A function that signals does not stop the one after it."
+  (zettel-workspace-test-startup--with-idle-hook nil
+      '(zettel-workspace-test-startup--boom zettel-workspace-test-startup--two)
     (cl-letf (((symbol-function 'zettel-workspace--emit-error) #'ignore))
       ;; Act
-      (ignore-errors (zettel-workspace-startup--first-hooks-run)))
+      (ignore-errors (zettel-workspace-startup--idle-run)))
     ;; Assert
-    (should (null zettel-workspace-test-startup--buffer-hook))))
+    (should (equal zettel-workspace-test-startup--runs '(two)))))
 
-(ert-deftest zettel-workspace-test-startup-first-hooks-run-resignals-a-hook-failure ()
-  "A hook's failure is re-signalled, never swallowed."
-  (zettel-workspace-test-startup--with-first-hooks nil
-    ;; Arrange
-    (setq zettel-workspace-test-startup--buffer-hook (list (lambda () (error "Boom"))))
+(ert-deftest zettel-workspace-test-startup-idle-run-resignals-a-failure ()
+  "A function's failure is signalled again, never swallowed."
+  (zettel-workspace-test-startup--with-idle-hook nil '(zettel-workspace-test-startup--boom)
     (cl-letf (((symbol-function 'zettel-workspace--emit-error) #'ignore))
       ;; Act / Assert
-      (should-error (zettel-workspace-startup--first-hooks-run)))))
+      (should (equal (should-error (zettel-workspace-startup--idle-run)) '(error "Boom"))))))
 
-(ert-deftest zettel-workspace-test-startup-first-hooks-run-records-a-hook-failure ()
-  "A hook's failure is recorded at the error level, naming the hook."
-  (zettel-workspace-test-startup--with-first-hooks nil
-    ;; Arrange
-    (setq zettel-workspace-test-startup--buffer-hook (list (lambda () (error "Boom"))))
+(ert-deftest zettel-workspace-test-startup-idle-run-never-repeats-a-failure ()
+  "A function that signalled is not run again."
+  (zettel-workspace-test-startup--with-idle-hook nil '(zettel-workspace-test-startup--boom)
+    (cl-letf (((symbol-function 'zettel-workspace--emit-error) #'ignore))
+      (ignore-errors (zettel-workspace-startup--idle-run))
+      ;; Act / Assert: a second run would signal again.
+      (zettel-workspace-startup--idle-run))))
+
+(ert-deftest zettel-workspace-test-startup-idle-run-records-a-failure ()
+  "A function's failure is recorded at the error level, naming the function."
+  (zettel-workspace-test-startup--with-idle-hook nil '(zettel-workspace-test-startup--boom)
     (let ((errors nil))
       (cl-letf (((symbol-function 'zettel-workspace--emit-error)
                  (zettel-workspace-test--record-into errors)))
         ;; Act
-        (ignore-errors (zettel-workspace-startup--first-hooks-run)))
+        (ignore-errors (zettel-workspace-startup--idle-run)))
       ;; Assert
-      (should (string-match-p "hook=zettel-workspace-test-startup--buffer-hook failed"
+      (should (string-match-p "function=zettel-workspace-test-startup--boom failed"
                               (car errors))))))
 
-(ert-deftest zettel-workspace-test-startup-first-hooks-run-logs-one-info-record ()
-  "A run records one INFO line naming the hooks it ran and the milliseconds."
-  (zettel-workspace-test-startup--with-first-hooks nil
-    ;; Arrange
-    (setq zettel-workspace-test-startup--buffer-hook (list #'ignore))
+(ert-deftest zettel-workspace-test-startup-idle-run-logs-one-info-record ()
+  "A run records one INFO line naming the functions and the milliseconds."
+  (zettel-workspace-test-startup--with-idle-hook nil '(zettel-workspace-test-startup--one)
     (let ((infos nil))
       (cl-letf (((symbol-function 'zettel-workspace--emit-info)
                  (zettel-workspace-test--record-into infos)))
         ;; Act
-        (zettel-workspace-startup--first-hooks-run))
+        (zettel-workspace-startup--idle-run))
       ;; Assert
       (should (= (length infos) 1))
       (should (string-match-p
-               "\\`elisp.startup.first-hooks-idle ran=zettel-workspace-test-startup--buffer-hook ms=[0-9]+\\'"
+               "\\`elisp.startup.idle-hook ran=(zettel-workspace-test-startup--one) ms=[0-9]+\\'"
                (car infos))))))
 
-(ert-deftest zettel-workspace-test-startup-first-hooks-arm-uses-an-idle-timer-when-busy ()
+(ert-deftest zettel-workspace-test-startup-idle-arm-uses-an-idle-timer-when-busy ()
   "Armed while Emacs is not idle, the run waits on an idle timer for the delay."
-  (zettel-workspace-test-startup--with-first-hooks nil
-    ;; Arrange
-    (setq zettel-workspace-test-startup--buffer-hook (list #'ignore))
+  (zettel-workspace-test-startup--with-idle-hook nil '(ignore)
     ;; Act
-    (zettel-workspace-startup-first-hooks-arm)
+    (zettel-workspace-startup-idle-arm)
     ;; Assert
     (should (equal zettel-workspace-test-startup--armed
-                   (list (list 'idle zettel-workspace-startup--first-hooks-idle-delay
-                               #'zettel-workspace-startup--first-hooks-run))))))
+                   (list (list 'idle zettel-workspace-startup--idle-delay
+                               #'zettel-workspace-startup--idle-run))))))
 
-(ert-deftest zettel-workspace-test-startup-first-hooks-arm-uses-the-clock-deep-into-idle ()
+(ert-deftest zettel-workspace-test-startup-idle-arm-uses-the-clock-deep-into-idle ()
   "Armed after Emacs sat idle past the delay, the run waits the delay on the clock.
 An idle timer armed then would wait for the stretch after the next key."
-  (zettel-workspace-test-startup--with-first-hooks 30
-    ;; Arrange
-    (setq zettel-workspace-test-startup--buffer-hook (list #'ignore))
+  (zettel-workspace-test-startup--with-idle-hook 30 '(ignore)
     ;; Act
-    (zettel-workspace-startup-first-hooks-arm)
+    (zettel-workspace-startup-idle-arm)
     ;; Assert
     (should (equal zettel-workspace-test-startup--armed
-                   (list (list 'clock zettel-workspace-startup--first-hooks-idle-delay
-                               #'zettel-workspace-startup--first-hooks-arm-or-run))))))
+                   (list (list 'clock zettel-workspace-startup--idle-delay
+                               #'zettel-workspace-startup--idle-arm-or-run))))))
 
-(ert-deftest zettel-workspace-test-startup-first-hooks-arm-arms-nothing-with-nothing-pending ()
-  "With every hook already run, nothing is armed."
-  (zettel-workspace-test-startup--with-first-hooks nil
+(ert-deftest zettel-workspace-test-startup-idle-arm-arms-nothing-for-an-empty-hook ()
+  "With nothing on the hook, nothing is armed."
+  (zettel-workspace-test-startup--with-idle-hook nil nil
     ;; Act
-    (zettel-workspace-startup-first-hooks-arm)
+    (zettel-workspace-startup-idle-arm)
     ;; Assert
     (should (null zettel-workspace-test-startup--armed))))
 
-(ert-deftest zettel-workspace-test-startup-first-hooks-arm-arms-once ()
-  "A second arm while one timer is armed arms nothing more."
-  (zettel-workspace-test-startup--with-first-hooks nil
+(ert-deftest zettel-workspace-test-startup-idle-arm-arms-nothing-after-the-run ()
+  "Once the hook has run, nothing is armed again."
+  (zettel-workspace-test-startup--with-idle-hook nil '(ignore)
     ;; Arrange
-    (setq zettel-workspace-test-startup--buffer-hook (list #'ignore))
-    (zettel-workspace-startup-first-hooks-arm)
+    (zettel-workspace-startup--idle-run)
     ;; Act
-    (zettel-workspace-startup-first-hooks-arm)
+    (zettel-workspace-startup-idle-arm)
+    ;; Assert
+    (should (null zettel-workspace-test-startup--armed))))
+
+(ert-deftest zettel-workspace-test-startup-idle-arm-arms-once ()
+  "A second arm while one timer is armed arms nothing more."
+  (zettel-workspace-test-startup--with-idle-hook nil '(ignore)
+    ;; Arrange
+    (zettel-workspace-startup-idle-arm)
+    ;; Act
+    (zettel-workspace-startup-idle-arm)
     ;; Assert
     (should (= (length zettel-workspace-test-startup--armed) 1))))
 
-(ert-deftest zettel-workspace-test-startup-first-hooks-arm-or-run-runs-when-idle-long-enough ()
+(ert-deftest zettel-workspace-test-startup-idle-arm-or-run-runs-when-idle-long-enough ()
   "The clock timer, firing while Emacs still sits idle past the delay, runs the
-hooks."
-  (zettel-workspace-test-startup--with-first-hooks 30
-    ;; Arrange
-    (setq zettel-workspace-test-startup--buffer-hook (list #'ignore))
+hook."
+  (zettel-workspace-test-startup--with-idle-hook 30 '(zettel-workspace-test-startup--one)
     ;; Act
-    (zettel-workspace-startup--first-hooks-arm-or-run)
+    (zettel-workspace-startup--idle-arm-or-run)
     ;; Assert
-    (should (equal zettel-workspace-test-startup--hook-runs
-                   '(zettel-workspace-test-startup--buffer-hook)))))
+    (should (equal zettel-workspace-test-startup--runs '(one)))))
 
-(ert-deftest zettel-workspace-test-startup-first-hooks-arm-or-run-waits-after-input ()
+(ert-deftest zettel-workspace-test-startup-idle-arm-or-run-waits-after-input ()
   "The clock timer, firing after input broke the idle stretch, arms an idle timer."
-  (zettel-workspace-test-startup--with-first-hooks 0.1
-    ;; Arrange
-    (setq zettel-workspace-test-startup--buffer-hook (list #'ignore))
+  (zettel-workspace-test-startup--with-idle-hook 0.1 '(zettel-workspace-test-startup--one)
     ;; Act
-    (zettel-workspace-startup--first-hooks-arm-or-run)
+    (zettel-workspace-startup--idle-arm-or-run)
     ;; Assert
-    (should (null zettel-workspace-test-startup--hook-runs))
+    (should (null zettel-workspace-test-startup--runs))
     (should (equal (car (car zettel-workspace-test-startup--armed)) 'idle))))
 
 (provide 'test-startup)
