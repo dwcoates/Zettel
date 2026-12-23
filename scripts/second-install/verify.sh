@@ -4,7 +4,10 @@
 # running install is never touched, so a build that does not come up costs
 # nothing.
 #
-#   verify.sh [--keep]     --keep leaves the second install standing on failure
+#   verify.sh [--keep] [--config DIR]
+#     --keep        leave the second install standing on failure
+#     --config DIR  run it with the user's own Doom configuration in DIR (what
+#                   `config` under Zettel's home holds), and fail on an error in it
 #
 # It runs from a clone of its own inside that home: a daemon registers the
 # repository it was built from, and a worktree of the running install's
@@ -16,7 +19,14 @@
 # running install's keeper is (daemon/internal/persistentwifi/onekeeper.go).
 set -euo pipefail
 KEEP=
-[ "${1:-}" != --keep ] || KEEP=1
+CONFIG=
+while [ $# -gt 0 ]; do
+    case "$1" in
+        --keep) KEEP=1; shift ;;
+        --config) CONFIG="$(cd "${2:?--config needs a directory}" && pwd -P)"; shift 2 ;;
+        *) echo "verify.sh: unknown argument: $1" >&2; exit 2 ;;
+    esac
+done
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)"
 # shellcheck source=lib.sh
 . "$HERE/lib.sh"
@@ -97,6 +107,7 @@ perl -e 'use Fcntl ":flock"; open(my $d, "<&=", 9) or die $!; flock($d, LOCK_EX 
 
 # ---- 1. build it ----
 mkdir -p "$CHECK_HOME/Applications" "$ZETTEL_DEFAULT_CONFIG_DIR"
+[ -z "$CONFIG" ] || ln -s "$CONFIG" "$CHECK_HOME/config"
 cp -c -R "$EMACS_APP" "$CHECK_HOME/Applications/"
 # The running install's Doom is cloned without what its Emacs keeps there, only
 # to spare the downloads: the installer below syncs it for this home. With none
@@ -129,6 +140,8 @@ launch_failed() { grep -hsE 'elisp\.daemon\.(launch-failed|exited)' "$CHECK_HOME
 served_or_failed() { launch_failed >/dev/null || serving; }
 wait_until 240 "the second install's daemon answered" served_or_failed || die "the second install's daemon did not serve within 240s"
 ! launch_failed | cut -c1-1500 || die "the second install's daemon did not start"
+broken="$(check_eval "(mapconcat (lambda (f) (format \"%s: %S\" (car f) (cdr f))) zettel-user-config-errors \"; \")")"
+[ "$broken" = '""' ] || die "the configuration in $CONFIG has errors: $broken"
 
 # ---- 3. one turn, end to end ----
 # A workspace of its own: a worktree, a session and a turn, which Emacs shows.
