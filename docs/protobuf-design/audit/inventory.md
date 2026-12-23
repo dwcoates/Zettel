@@ -575,7 +575,7 @@ Distinct collapsed key paths (dynamic map keys folded to `{file}`/`{question}`):
 | `content[].input` | 12514 | dict |  |
 | `content[].input.__unparsedToolInput` | 18 | dict |  |
 | `content[].input.__unparsedToolInput.len` | 18 | int | 122 / 118 |
-| `content[].input.__unparsedToolInput.raw` | 18 | str | {"file_path": "~/.config/doom/modules/app/zettel/frontend-c… / {"file_path": "/Users/dodg |
+| `content[].input.__unparsedToolInput.raw` | 18 | str | {"file_path": "~/.config/doom/modules/app/zettel/frontend-c… / {"file_path": "~ |
 | `content[].input.file_offset` | 1 | str | 1 |
 | `content[].input.file_path` | 12496 | str | ~/.claude/skills/create-or-update-workspace/create.md / ~/.zshrc |
 | `content[].input.limit` | 6178 | int | 62 / 32 |

@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 /**
  * check-personal-values.mjs -- fail when the Zettel module carries a
- * personal value of whoever runs the check.
+ * personal value: of whoever runs the check, or of anyone.
  *
  * WHY. Zettel is run by more than one person, so no file in it may name
  * the person who wrote it: not their home directory, not their account
@@ -19,8 +19,12 @@
  * are opt-in here, unlike the capture scrub: a login or a git user name can be
  * an ordinary word ("runner", "test") that a source tree rightly contains.
  *
- * WHAT IS SKIPPED. docs/ except docs/USER-GUIDE.md (dated reports are a
- * historical record and are not rewritten), node_modules, dist, coverage,
+ * WHAT IS LOOKED FOR ON EVERY MACHINE (publicFaults). A home directory, an
+ * email address or a Slack workspace that is not one of the made-up ones the
+ * tests use. Those are found by shape, so a value of someone who is not running
+ * the check is caught too.
+ *
+ * WHAT IS SKIPPED. node_modules, dist, coverage,
  * .vite-cache, .typecheck-cache, .build (SwiftPM's build output, which
  * records absolute paths) and .git directories, binary files, and a skill's
  * `lineage_root:` line (the GNS address a skill was first published under,
@@ -46,6 +50,35 @@ import { envList, personalValuesFromHost } from "../agent-shim/claude/shim/scrip
 // (testrun/internal/typecheck), which record the paths they were built at.
 const SKIPPED_DIRS = new Set([".git", "node_modules", "dist", "coverage", ".vite-cache", ".typecheck-cache", ".build"]);
 
+// The made-up people, mail domains and Slack workspaces fixtures use. A new
+// fixture uses one of these rather than adding to them.
+const FIXTURE_USERS = new Set(
+  "a abc acct ada ann annexample bo claude dev foo itest lima linuxbrew me op owner runner someone tester u user user2 username x you zettel zettel-home".split(" "),
+);
+const FIXTURE_MAIL = /(^|\.)(example(\.(com|org|net))?|test|invalid|localhost)$/;
+const FIXTURE_SLACK = new Set(
+  "acme acme.enterprise a.b api app b daemon enterprise example hooks other team w watcher x".split(" "),
+);
+
+/** What of LINE names a person or a Slack workspace that no fixture made up. */
+function publicFaults(line) {
+  const faults = [];
+  for (const [path, name] of line.matchAll(/(?<![A-Za-z0-9_.~-])\/(?:Users|home)\/([A-Za-z][A-Za-z0-9._-]*)/g)) {
+    if (!FIXTURE_USERS.has(name.toLowerCase().replace(/\.$/, ""))) faults.push(path);
+  }
+  for (const [mail, domain] of line.matchAll(/[A-Za-z0-9][A-Za-z0-9._%+-]*@((?:[a-z0-9-]+\.)+[a-z]{2,})(?![A-Za-z0-9-])/gi)) {
+    // git@HOST is how every ssh remote is written, and noreply@ is a program's.
+    if (/^(git|noreply)@/.test(mail) || FIXTURE_MAIL.test(domain.toLowerCase())) continue;
+    // PACKAGE@FILE names a source file, not a mailbox.
+    if (/\.(go|md)$/.test(domain)) continue;
+    faults.push(mail);
+  }
+  for (const [host, team] of line.matchAll(/\b([a-z0-9-]+(?:\.[a-z0-9-]+)*)\.slack\.com\b/gi)) {
+    if (!FIXTURE_SLACK.has(team.toLowerCase())) faults.push(host);
+  }
+  return faults;
+}
+
 /** Every file under root the check reads, as paths relative to root. */
 function filesUnder(root, rel = "") {
   const out = [];
@@ -54,10 +87,6 @@ function filesUnder(root, rel = "") {
     const info = statSync(path.join(root, child));
     if (info.isDirectory()) {
       if (SKIPPED_DIRS.has(name)) continue;
-      if (child === "docs") {
-        out.push(...filesUnder(root, child).filter((f) => f === path.join("docs", "USER-GUIDE.md")));
-        continue;
-      }
       out.push(...filesUnder(root, child));
     } else if (info.isFile()) {
       out.push(child);
@@ -88,10 +117,14 @@ function main(argv, env) {
     // One scrub of the whole file first: almost every file is clean, and a
     // scrub per line of a large recording costs several times one per file.
     const text = buf.toString("utf8");
-    if (scrubPersonal(text, personal) === text) continue;
+    const own = scrubPersonal(text, personal) !== text;
+    // A lockfile quotes other packages' own notices, with their authors' mail.
+    const faultsOf = path.basename(rel) === "package-lock.json" ? () => [] : publicFaults;
+    if (!own && faultsOf(text).length === 0) continue;
     text.split("\n").forEach((line, i) => {
       if (line.startsWith("lineage_root:")) return;
-      if (scrubPersonal(line, personal) !== line) found.push(`${rel}:${i + 1}`);
+      if (own && scrubPersonal(line, personal) !== line) found.push(`${rel}:${i + 1}`);
+      for (const fault of faultsOf(line)) found.push(`${rel}:${i + 1}: ${fault} is no fixture's`);
     });
   }
   if (found.length > 0) {

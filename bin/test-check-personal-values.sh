@@ -136,15 +136,38 @@ test_names_are_opt_in() {
     report "a name fails only once \$CAPTURE_PERSONAL_NAMES lists it" $c $ok
 }
 
-test_docs_reports_are_skipped_but_the_user_guide_is_not() {
-    local c=docs ok=0 report_rc
+test_docs_are_checked() {
+    local c=docs ok=0
     file $c docs/reports/old.md "$FAKE_HOME"
     act $c
-    report_rc=$RUN_RC
-    file $c docs/USER-GUIDE.md "$FAKE_HOME"
+    [ "$RUN_RC" -eq 1 ] && grep -q 'docs/reports/old.md:1' "$TMP/$c.stderr" && ok=1
+    report "a dated report under docs/ is checked like any other file" $c $ok
+}
+
+# The values of a stranger, which this machine's accounts say nothing about.
+# They are put together here, so this file holds none itself.
+test_anyones_values_fail_on_every_machine() {
+    local row name value at=@ u=/Users/ h=/home/ s=.slack.com
+    for row in "home-macos ${u}jsmith/code" "home-linux ${h}jsmith" "mail jane.smith${at}corp.io" "slack bigcorp${s}/archives/C1"; do
+        name="${row%% *}"; value="${row#* }"
+        local c=public-$name ok=0
+        file "$c" src/a.go "package a
+// see $value"
+        act "$c"
+        [ "$RUN_RC" -eq 1 ] && grep -q "src/a.go:2: .* is no fixture's" "$TMP/$c.stderr" && ok=1
+        report "a stranger's value fails on every machine: $name" "$c" $ok
+    done
+}
+
+test_made_up_values_pass() {
+    local c=fixtures ok=0
+    file $c a.md 'see /Users/ada/code, /home/dev., x/home/page, ~/home/page
+write work@example.com, a@b.test, git@github.com:acme/x, noreply@anthropic.com, a_test@b.go
+open https://acme.slack.com/archives/C1'
+    file $c web/package-lock.json "{\"deprecated\": \"write jane.smith""@corp.io\"}"
     act $c
-    [ "$report_rc" -eq 0 ] && [ "$RUN_RC" -eq 1 ] && grep -q 'docs/USER-GUIDE.md:1' "$TMP/$c.stderr" && ok=1
-    report "docs/ reports are skipped and docs/USER-GUIDE.md is checked" $c $ok
+    [ "$RUN_RC" -eq 0 ] && ok=1
+    report "the made-up people, addresses and workspaces of fixtures pass, and a lockfile's notices do" $c $ok
 }
 
 test_build_caches_are_skipped() {
@@ -181,9 +204,9 @@ test_real_module_is_clean() {
     RUN_RC=$?
     set -e
     if [ "$RUN_RC" -eq 0 ]; then
-        pass "the real Zettel module carries no personal value of whoever runs this"
+        pass "the real Zettel module carries no personal value"
     else
-        fail "the real Zettel module carries no personal value of whoever runs this"
+        fail "the real Zettel module carries no personal value"
         printf '%s\n' "$out" >&2
     fi
 }
@@ -196,7 +219,9 @@ test_account_uuid_fails
 test_organization_uuid_fails
 test_base64_organization_uuid_fails_at_every_alignment
 test_names_are_opt_in
-test_docs_reports_are_skipped_but_the_user_guide_is_not
+test_docs_are_checked
+test_anyones_values_fail_on_every_machine
+test_made_up_values_pass
 test_build_caches_are_skipped
 test_lineage_root_line_is_skipped
 test_build_output_is_skipped
