@@ -140,7 +140,7 @@
 # Test seams (bin/test-requirements.sh): ZETTEL_REQUIREMENTS_ROOT (the
 # module dir), ZETTEL_REQUIREMENTS_PLATFORM, ZETTEL_REQUIREMENTS_ARCH,
 # ZETTEL_REQUIREMENTS_PACKAGE_MANAGER, ZETTEL_REQUIREMENTS_BUILD
-# (bin/build-frontend.sh), ZETTEL_LAUNCHCTL, ZETTEL_SYSTEMCTL,
+# (bin/build-frontend.sh), ZETTEL_REQUIREMENTS_OPENSSL, ZETTEL_LAUNCHCTL, ZETTEL_SYSTEMCTL,
 # ZETTEL_LAUNCH_AGENTS_DIR and ZETTEL_SYSTEMD_USER_DIR (lib-service.sh),
 # and HOME / PATH.
 
@@ -151,6 +151,7 @@ THIS_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)"
 . "$THIS_DIR/lib-signing.sh"
 MODULE_DIR="${ZETTEL_REQUIREMENTS_ROOT:-$(cd "$THIS_DIR/.." && pwd -P)}"
 ROOT_MANIFEST="$MODULE_DIR/requirements.json"
+SYSTEM_OPENSSL="${ZETTEL_REQUIREMENTS_OPENSSL:-/usr/bin/openssl}"
 BUILD_FRONTEND="${ZETTEL_REQUIREMENTS_BUILD:-$MODULE_DIR/bin/build-frontend.sh}"
 # DEFAULT_CONFIG_ROOT is the Claude config root every session runs under unless
 # its workspace is routed to the work account's (claude_config_roots).
@@ -426,8 +427,19 @@ $MODULE_DIR/$rel"
   validate_features
   validate_entries "$all"
   # Keep the first declaration of each id; validate_entries proved the rest equal.
-  ENTRIES="$(printf '%s\n' "$all" | jq -sc 'reduce .[] as $e ({seen: {}, out: []};
-      if .seen[$e.id] then . else .seen[$e.id] = true | .out += [$e] end) | .out[]')"
+  # INSTALL ORDER FOLLOWS FROM WHAT AN ENTRY IS, never from where its manifest
+  # puts it: the programs a package manager installs, then what those programs
+  # make for the entries after it (a go_install program needs go, a signing
+  # identity openssl), then every entry built, signed or linked. On a clean
+  # machine go stood after the services built with it, and the signing identity
+  # after the Emacs signed with it (GitHub macOS runner, 2026-12-23). sort_by is
+  # stable, so entries of one rank keep their manifests' order.
+  ENTRIES="$(printf '%s\n' "$all" | jq -sc '
+    def rank: if .kind == "program" and .install.go_install == null then 0
+      elif .kind == "program" or .kind == "signing_identity" then 1
+      else 2 end;
+    reduce .[] as $e ({seen: {}, out: []};
+      if .seen[$e.id] then . else .seen[$e.id] = true | .out += [$e] end) | .out | sort_by(rank) | .[]')"
   [ -z "$NAMED_HOME" ] || settle_in_named_home
 }
 
@@ -2050,12 +2062,17 @@ install_source_deps() {
   local e="$1" id="$2" pm dep first=() later=()
   pm="$(package_manager)"
   if [ "$pm" = brew ]; then
+    # Every name is read before any is installed: brew reads its standard input,
+    # and took the names after texinfo from a loop still reading them, so Emacs
+    # was configured with no libgccjit (GitHub macOS runner, 2026-12-23).
     while IFS= read -r dep; do
-      [ -n "$dep" ] || continue
+      [ -z "$dep" ] || first+=("$dep")
+    done < <(printf '%s\n' "$e" | jq -r '.install.source.darwin.deps.brew // [] | .[]')
+    for dep in ${first[@]+"${first[@]}"}; do
       if ! brew list --formula "$dep" >/dev/null 2>&1; then
         brew install "$dep" || { err "install: $id: brew install $dep failed"; return 1; }
       fi
-    done < <(printf '%s\n' "$e" | jq -r '.install.source.darwin.deps.brew // [] | .[]')
+    done
     return
   fi
   [ -n "$pm" ] || { err "install: $id: no package manager install knows ($LINUX_PACKAGE_MANAGERS) is on PATH for its build dependencies"; return 1; }
@@ -2273,23 +2290,30 @@ install_location_permission() {
 # install_signing_identity: a self-signed certificate for code signing alone,
 # with its key, imported into the login keychain with codesign allowed to use
 # the key, so a build signs with it unprompted.
+#
+# The openssl is macOS's own, which every Mac has: it writes the identity in the
+# form security reads, where Homebrew's needs a -legacy flag macOS's refuses.
+# ZETTEL_KEYCHAIN_PASSWORD is the login keychain's password on a machine nobody
+# sits at; without it security asks for the password itself.
 install_signing_identity() {
-  local name dir rc=0
+  local name dir keychain rc=0 password=()
   name="$(field "$1" .name)"
   dir="$(mktemp -d "${TMPDIR:-/tmp}/zettel-signing.XXXXXX")"
+  keychain="$(security login-keychain </dev/null | tr -d ' "')"
   printf '[req]\ndistinguished_name=dn\nx509_extensions=ext\nprompt=no\n[dn]\nCN=%s\n[ext]\nbasicConstraints=critical,CA:false\nkeyUsage=critical,digitalSignature\nextendedKeyUsage=critical,codeSigning\n' "$name" >"$dir/cert.cnf"
-  openssl req -x509 -newkey rsa:2048 -nodes -days 36500 -keyout "$dir/key.pem" -out "$dir/cert.pem" -config "$dir/cert.cnf" </dev/null >/dev/null 2>&1 \
-    && openssl pkcs12 -export -legacy -name "$name" -inkey "$dir/key.pem" -in "$dir/cert.pem" -out "$dir/identity.p12" -passout pass:zettel </dev/null >/dev/null 2>&1 \
-    && security import "$dir/identity.p12" -k "$(security login-keychain </dev/null | tr -d ' "')" -P zettel -T /usr/bin/codesign </dev/null >/dev/null 2>&1 \
-    || { say "install: the signing identity \"$name\" could not be made"; rc=1; }
+  { "$SYSTEM_OPENSSL" req -x509 -newkey rsa:2048 -nodes -days 36500 -keyout "$dir/key.pem" -out "$dir/cert.pem" -config "$dir/cert.cnf" \
+    && "$SYSTEM_OPENSSL" pkcs12 -export -name "$name" -inkey "$dir/key.pem" -in "$dir/cert.pem" -out "$dir/identity.p12" -passout pass:zettel \
+    && security import "$dir/identity.p12" -k "$keychain" -P zettel -T /usr/bin/codesign; } </dev/null >"$dir/log" 2>&1 \
+    || { err "install: the signing identity \"$name\" could not be made: $(tail -n 3 "$dir/log" | tr '\n' ' ')"; rc=1; }
   # The key carries the identity's name as its label (-name above), which is
   # how the partition list finds it.
   # THE KEY'S PARTITION LIST names the tools that may use it unprompted. An
   # import's -T alone leaves it unset, so macOS asked for the login keychain's
   # password at every codesign (2026-11-18). Setting it needs that password
-  # once, which security asks for itself.
+  # once.
   if [ "$rc" = 0 ]; then
-    security set-key-partition-list -S apple-tool:,apple:,codesign: -s -l "$name" "$(security login-keychain </dev/null | tr -d ' "')" >/dev/null \
+    [ -z "${ZETTEL_KEYCHAIN_PASSWORD:-}" ] || password=(-k "$ZETTEL_KEYCHAIN_PASSWORD")
+    security set-key-partition-list -S apple-tool:,apple:,codesign: -s -l "$name" ${password[@]+"${password[@]}"} "$keychain" >/dev/null \
       || { say "install: the signing identity \"$name\" was made, but codesign could not be allowed to use its key unprompted"; rc=1; }
   fi
   rm -rf "$dir"
@@ -2676,9 +2700,13 @@ cmd_check() {
 }
 
 cmd_install() {
-  local e unmet=0 kind install
+  local e unmet=0 kind install entries=()
+  # Every entry is read before any is installed, so an installer that reads its
+  # standard input gets the user's, never the entries still to come.
   while IFS= read -r e; do
-    [ -n "$e" ] || continue
+    [ -z "$e" ] || entries+=("$e")
+  done < <(selected)
+  for e in ${entries[@]+"${entries[@]}"}; do
     check_entry "$e"
     # Only a missing or outdated entry is installed: needs-user is the user's
     # to supply (a value, a file of theirs in the way), and failed is a broken
@@ -2698,7 +2726,7 @@ cmd_install() {
       unmet=$((unmet + 1))
       err "install: $(field "$e" .id) is $STATUS after install: $DETAIL"
     fi
-  done < <(selected)
+  done
   if [ "$unmet" -gt 0 ]; then
     err "install: $unmet required entr(y/ies) still unmet; each line above says why"
     return 1

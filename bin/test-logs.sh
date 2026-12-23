@@ -174,7 +174,8 @@ logs_env() {
 
 run_logs_unwindowed() {
     logs_env
-    env "${LOGS_ENV[@]}" "$LOGS" "$@"
+    # The bash every Mac ships (3.2) is the one a fresh machine runs this with.
+    env "${LOGS_ENV[@]}" /bin/bash "$LOGS" "$@"
 }
 
 test_workspace_directory_and_default_format() {
@@ -1583,7 +1584,7 @@ test_the_readers_go_unit_tests_pass() {
 # logs.sh with an environment of its own would drift from it unseen.
 test_every_logs_run_takes_the_harness_environment() {
     local hand_rolled
-    hand_rolled="$(grep -n '"\$LOGS"' "${BASH_SOURCE[0]}" | grep -v 'env "\${LOGS_ENV\[@\]}" "\$LOGS"' | grep -v '^[0-9]*:LOGS=' || true)"
+    hand_rolled="$(grep -n '"\$LOGS"' "${BASH_SOURCE[0]}" | grep -vE 'env "\$\{LOGS_ENV\[@\]\}" (/bin/bash )?"\$LOGS"' | grep -v '^[0-9]*:LOGS=' || true)"
     if [ -z "$hand_rolled" ]; then
         pass "every logs.sh run takes the harness's one environment"
     else

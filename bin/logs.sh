@@ -301,11 +301,11 @@ central_runtime_allowed() {
 }
 
 if [ "$scope" = workspace ]; then
-    for runtime in "${requested_runtimes[@]}"; do
+    for runtime in ${requested_runtimes[@]+"${requested_runtimes[@]}"}; do
         workspace_runtime_allowed "$runtime" || fail "runtime $runtime has no workspace log"
     done
 elif [ "$scope" = central ]; then
-    for runtime in "${requested_runtimes[@]}"; do
+    for runtime in ${requested_runtimes[@]+"${requested_runtimes[@]}"}; do
         central_runtime_allowed "$runtime" || fail "runtime $runtime has no central log"
     done
 fi

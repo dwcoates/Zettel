@@ -434,7 +434,7 @@ run_script() {
         ZETTEL_NODE_STORE_GRACE_MINS="${GRACE_MINS:-60}" \
         HOME="$root/home" ZETTEL_HOME="$root/home/Zettel Home" \
         PATH="$root/stubs:$PATH" \
-        bash "$root/bin/build-frontend.sh" "$@"
+        "${SCRIPT_BASH:-bash}" "$root/bin/build-frontend.sh" "$@"
 }
 
 # --- gc helpers -------------------------------------------------------------
@@ -1616,10 +1616,13 @@ t_launcher_stages_without_installing_and_installs_in_place() {
     local root out bin; root="$(new_staging_root)"; STAGING_ROOT="$root"
     launcher_case "$root"
     out="$root/staging"; bin="$out/cache-bin"
-    run_script "$root" --out "$out" launcher >/dev/null
+    # Under the bash every Mac ships (3.2), which refuses an empty array's
+    # expansion: in place there is no argument to add, and a clean Mac built
+    # no launcher (2026-12-23).
+    SCRIPT_BASH=/bin/bash run_script "$root" --out "$out" launcher >/dev/null
     local staged; staged="$(cat "$root/stub.log")"
     : > "$root/stub.log"
-    run_script "$root" --force launcher >/dev/null
+    SCRIPT_BASH=/bin/bash run_script "$root" --force launcher >/dev/null
     local inplace; inplace="$(cat "$root/stub.log")"
     if [ -f "$bin/Zettel.app/Contents/MacOS/Zettel" ] &&
            [ "$(cat "$bin/.Zettel.app.built-sha" 2>/dev/null)" = "$(staging_head "$root")" ] &&
