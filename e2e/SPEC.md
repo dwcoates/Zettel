@@ -20,7 +20,7 @@ looks like it does, that goes in section F, not into an assumption here.
 
 The daemon module (`daemon/go.mod`, `module zettel`) and the store
 module (`agent-shim/shim-store/go.mod`, `module zettel/shim-store`) are
-the only two Go modules under `modules/app/zettel` today; the sidecar
+the only two Go modules in the repository today; the sidecar
 (`agent-shim/claude/shim-sidecar/go.mod`, `module
 zettel/shim-claude-sidecar`) is a third. `daemon/integration/harness` is
 `package harness`, importable as `zettel/daemon/integration/harness` — it

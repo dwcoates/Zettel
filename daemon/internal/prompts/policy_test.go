@@ -32,11 +32,10 @@ func TestPolicyDirIsBeneathTheRepositoryRoot(t *testing.T) {
 	}
 }
 
-func TestSourceForAnswersTheCorpusForTheRepositoryTheCheckoutLivesIn(t *testing.T) {
-	// Arrange: the module checkout is a directory INSIDE the repository, which
-	// is what a real deployment looks like.
-	repo := filepath.Join("/src", "doom")
-	checkout := filepath.Join(repo, "modules", "app", "zettel")
+func TestSourceForAnswersTheCorpusForTheRepositoryTheDaemonWasDeployedFrom(t *testing.T) {
+	// Arrange.
+	repo := filepath.Join("/src", "zettel")
+	checkout := repo
 	corpus := filepath.Join(checkout, "prompts")
 
 	// Act.
@@ -54,7 +53,7 @@ func TestSourceForAnswersTheCorpusForTheRepositoryTheCheckoutLivesIn(t *testing.
 func TestSourceForAnswersTheRepositorysOwnDirectoryForEveryOtherRepository(t *testing.T) {
 	// Arrange.
 	repo := filepath.Join("/src", "some-other-project")
-	checkout := filepath.Join("/src", "doom", "modules", "app", "zettel")
+	checkout := filepath.Join("/src", "zettel")
 
 	// Act.
 	got := SourceFor(repo, checkout, filepath.Join(checkout, "prompts"))
@@ -71,8 +70,8 @@ func TestSourceForAnswersTheRepositorysOwnDirectoryForEveryOtherRepository(t *te
 func TestSourceForNeverFallsBackToTheCorpusForAnotherRepository(t *testing.T) {
 	// Arrange: a repository whose path merely SHARES A PREFIX with the
 	// checkout's repository is a different repository, not a parent of it.
-	repo := filepath.Join("/src", "doom-fork")
-	checkout := filepath.Join("/src", "doom", "modules", "app", "zettel")
+	repo := filepath.Join("/src", "zettel-fork")
+	checkout := filepath.Join("/src", "zettel")
 
 	// Act.
 	got := SourceFor(repo, checkout, filepath.Join(checkout, "prompts"))
@@ -96,11 +95,24 @@ func TestIsModuleRepositoryAcceptsACheckoutDeployedAtTheRepositoryRoot(t *testin
 	}
 }
 
+func TestIsModuleRepositoryRefusesARepositoryHoldingACheckout(t *testing.T) {
+	// Arrange: a checkout nested in another repository.
+	outer := filepath.Join("/src", "outer")
+
+	// Act.
+	got := IsModuleRepository(outer, filepath.Join(outer, "zettel"))
+
+	// Assert.
+	if got {
+		t.Fatalf("IsModuleRepository(%q) = true for a repository that only contains the checkout, want false", outer)
+	}
+}
+
 func TestIsModuleRepositoryRefusesAnUnresolvedRoot(t *testing.T) {
 	// Arrange: an empty checkout root names no repository at all.
 
 	// Act.
-	got := IsModuleRepository("/src/doom", "")
+	got := IsModuleRepository("/src/zettel", "")
 
 	// Assert.
 	if got {

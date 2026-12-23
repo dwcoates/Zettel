@@ -4,8 +4,6 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
-
-	"zettel/daemon/internal/dirpath"
 )
 
 // A REPOSITORY DEFINES ITS OWN ONE-SHOT AND MERGE POLICY, in files in its own
@@ -78,17 +76,14 @@ func SourceFor(repoRoot, checkoutRoot, corpusDir string) Source {
 	return Source{Dir: PolicyDir(repoRoot), Kind: SourceRepository, RepositoryRoot: repoRoot}
 }
 
-// IsModuleRepository reports whether repoRoot is the repository the daemon's
-// own module checkout lives in: the checkout root itself, or an ancestor of
-// it. A repository root is a MAIN WORKTREE and the module checkout is a
-// directory inside it (`modules/app/zettel`), so the containment case is
-// the ordinary one and the equality case covers a checkout deployed at a
-// repository root.
+// IsModuleRepository reports whether repoRoot is the repository the daemon was
+// deployed from: the checkout root itself. A repository that merely contains a
+// Zettel checkout is another repository.
 func IsModuleRepository(repoRoot, checkoutRoot string) bool {
 	if repoRoot == "" || checkoutRoot == "" {
 		return false
 	}
-	return dirpath.Within(filepath.Clean(checkoutRoot), filepath.Clean(repoRoot))
+	return filepath.Clean(checkoutRoot) == filepath.Clean(repoRoot)
 }
 
 // Files is the policy directory's filesystem probe: which of a set of briefs a

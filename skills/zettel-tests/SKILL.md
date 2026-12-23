@@ -1,6 +1,6 @@
 ---
 name: zettel-tests
-description: 'Load BEFORE beginning any work on Zettel tests: writing, changing, reviewing, assessing, auditing, running, speeding up, stabilizing or measuring a test anywhere under modules/app/zettel, a fixture or harness helper, a suite or roster entry, the test runner and its CPU governor, or profiling where the CPU of a test run goes (`-profile`). Keeps tests fast and cheap WITHOUT losing coverage, under the host CPU governor and the test performance standards; every run goes through `zettel test run`, naming only the tests the change added or changed. Holds the measured test-performance pitfalls and their fixes as a living list.'
+description: 'Load BEFORE beginning any work on Zettel tests: writing, changing, reviewing, assessing, auditing, running, speeding up, stabilizing or measuring a test anywhere in the repository, a fixture or harness helper, a suite or roster entry, the test runner and its CPU governor, or profiling where the CPU of a test run goes (`-profile`). Keeps tests fast and cheap WITHOUT losing coverage, under the host CPU governor and the test performance standards; every run goes through `zettel test run`, naming only the tests the change added or changed. Holds the measured test-performance pitfalls and their fixes as a living list.'
 allowed-tools: Bash(~/.claude/skills/zettel-workspaces/zettel:*)
 ---
 
@@ -99,7 +99,7 @@ Options:
 
 The command exits 1 when any run of a repeat failed.
 
-Example, run from `modules/app/zettel`:
+Example, run from the repository root:
 
 ```bash
 ~/.claude/skills/zettel-workspaces/zettel test run -go daemon/internal/merge=TestQueue/front -ert lisp/test-status.el=zettel-status-test-x
@@ -131,7 +131,7 @@ output as it comes and exits 0 when the measurement succeeded.
 What the tool measures and every flag's meaning:
 `AGENTS.md`, "Which tests are redundant".
 
-Example, run from `modules/app/zettel`:
+Example, run from the repository root:
 
 ```bash
 ~/.claude/skills/zettel-workspaces/zettel test redundancy go -module daemon -pkg ./internal/workspace -tests sessions_test.go -out /tmp/redundancy-sessions

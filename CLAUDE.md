@@ -1,0 +1,27 @@
+# CLAUDE.md
+
+Zettel is a workspace app for Claude Code agents, fronted by Emacs. The rules
+for working on it are in `AGENTS.md`, and each system's own directory has an
+`AGENTS.md` too. Read the ones for what you are changing.
+
+## Layout
+
+- `lisp/`: the Emacs frontend and its tests.
+- `daemon/`: the resident Go daemon and the `zettel` command.
+- `agent-shim/`: the shim that drives the Claude SDK, the store and the sidecar.
+- `webapp/`: the browser interface.
+- `learn/`: the knowledge graph service.
+- `launcher/`: the macOS app.
+- `proto/`: the wire contract, and the code generated from it.
+- `testrun/`: the test runner. `e2e/`: the end-to-end suite.
+- `skills/`: the skills Zettel installs.
+- `bin/`: the installer (`bin/zettel-install`) and the scripts.
+
+## Testing
+
+- Every addition or change has corresponding tests, one case per edge case.
+- Tests run through `zettel test run`, naming only the tests the change added or
+  changed. The full suite is the merge queue's gate. The `zettel-tests` skill
+  says how.
+- One test file per source module: tests for `lisp/status.el` go in
+  `lisp/test-status.el`.

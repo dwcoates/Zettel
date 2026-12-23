@@ -1089,7 +1089,7 @@ func (*DeployLocalMergeTests_Untested) isDeployLocalMergeTests_Kind() {}
 type DeployTestsZettelSuites struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// The runner script, relative to the repository's main checkout root (for
-	// Zettel, `modules/app/zettel/bin/test-all.sh`). It is run from the
+	// Zettel, `bin/test-all.sh`). It is run from the
 	// checkout being tested, at the same relative path. REQUIRED.
 	ScriptPath    string `protobuf:"bytes,1,opt,name=script_path,json=scriptPath,proto3" json:"script_path,omitempty"`
 	unknownFields protoimpl.UnknownFields

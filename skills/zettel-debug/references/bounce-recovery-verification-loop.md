@@ -62,7 +62,6 @@ cd webapp && npm test && npm run typecheck
 cd agent-shim/claude/shim && npm test
 
 # ERT, per touched module (see the root AGENTS.md for the module list)
-cd modules/app/zettel && \
   /path/to/emacs -batch -Q -l ert -l lisp/test-<module>.el \
   -f ert-run-tests-batch-and-exit
 ```

@@ -277,7 +277,7 @@ its merge lands), ONE rule decides what Emacs selects:
 
 Tests run through the daemon, naming only the tests the change added or changed (`zettel test run`); the `zettel-tests` skill says how, and the full suite is the merge queue's gate. A bare `emacs -batch`
 load of `test-helpers.el` refuses to start. Byte-compile from
-`modules/app/zettel/`:
+the repository root:
 
 ```bash
 bin/byte-compile.sh

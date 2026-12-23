@@ -5,7 +5,7 @@
 // 2026-10-14). `testrun redundancy` is the one tool that measures it; this is
 // its request, which the daemon hands the workspace's runner whole
 // (zettel.v1.RunRedundancy). Every field is one of the tool's flags,
-// documented in modules/app/zettel/AGENTS.md, "Which tests are redundant".
+// documented in AGENTS.md, "Which tests are redundant".
 //
 // Every path is RELATIVE TO THE REPOSITORY ROOT, as a selection's is, except
 // `out_dir`, which is absolute: the measurement writes outside the checkout.
@@ -203,7 +203,7 @@ type RedundancyMeasurement struct {
 	// (-max-coverage-drop).
 	MaxCoverageDrop *float64 `protobuf:"fixed64,3,opt,name=max_coverage_drop,json=maxCoverageDrop,proto3,oneof" json:"max_coverage_drop,omitempty"`
 	// The pinned coverage baseline, e.g.
-	// "modules/app/zettel/testrun/coverage-baseline.json" (-baseline); ""
+	// "testrun/coverage-baseline.json" (-baseline); ""
 	// holds each system to the measured population's own coverage.
 	Baseline string `protobuf:"bytes,4,opt,name=baseline,proto3" json:"baseline,omitempty"`
 	// A deletion set to VERIFY instead of minimizing, one case each (-delete).
@@ -339,7 +339,7 @@ type RedundancyGo struct {
 	// REQUIRED. The common measurement settings.
 	Measurement *RedundancyMeasurement `protobuf:"bytes,1,opt,name=measurement,proto3" json:"measurement,omitempty"`
 	// The Go module whose packages are mutated (-module), e.g.
-	// "modules/app/zettel/daemon". "" is the one roster suite's own module,
+	// "daemon". "" is the one roster suite's own module,
 	// and only with `roster_suites` naming one suite.
 	ModuleDir string `protobuf:"bytes,2,opt,name=module_dir,json=moduleDir,proto3" json:"module_dir,omitempty"`
 	// REQUIRED. What is measured.
@@ -815,7 +815,7 @@ type RedundancyVitest struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// REQUIRED. The common measurement settings.
 	Measurement *RedundancyMeasurement `protobuf:"bytes,1,opt,name=measurement,proto3" json:"measurement,omitempty"`
-	// REQUIRED. The npm package directory, e.g. "modules/app/zettel/webapp"
+	// REQUIRED. The npm package directory, e.g. "webapp"
 	// (-package).
 	PackageDir string `protobuf:"bytes,2,opt,name=package_dir,json=packageDir,proto3" json:"package_dir,omitempty"`
 	// Its coverage system's name in the baseline (-system); "" is the package

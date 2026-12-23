@@ -20,7 +20,7 @@ func vocabTimestampPattern(t *testing.T) *regexp.Regexp {
 	if err != nil {
 		t.Fatalf("getwd: %v", err)
 	}
-	// daemon/internal/dlog -> modules/app/zettel
+	// daemon/internal/dlog -> the repository root
 	path := filepath.Join(dir, "..", "..", "..", "proto", "vocab", "log-timestamp.json")
 	raw, err := os.ReadFile(path)
 	if err != nil {

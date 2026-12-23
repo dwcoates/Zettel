@@ -73,7 +73,7 @@ import (
 // exitTestsFailed when one ran and failed, and exitRefused when the daemon or
 // the runner refused it.
 //
-// `redundancy` takes `testrun redundancy`'s own flags (modules/app/zettel
+// `redundancy` takes `testrun redundancy`'s own flags (
 // AGENTS.md, "Which tests are redundant") and prints the measurement's output
 // as it comes; it exits 0 when the measurement succeeded.
 

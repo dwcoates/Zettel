@@ -659,7 +659,7 @@ export const DeployLocalMergeTestsSchema: GenMessage<DeployLocalMergeTests> = /*
 export type DeployTestsZettelSuites = Message<"repoconfig.v1.DeployTestsZettelSuites"> & {
   /**
    * The runner script, relative to the repository's main checkout root (for
-   * Zettel, `modules/app/zettel/bin/test-all.sh`). It is run from the
+   * Zettel, `bin/test-all.sh`). It is run from the
    * checkout being tested, at the same relative path. REQUIRED.
    *
    * @generated from field: string script_path = 1;

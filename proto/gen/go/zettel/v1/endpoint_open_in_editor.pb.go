@@ -1090,7 +1090,7 @@ func (*OpenInEditorUnknownMergeTestLogAgedOut) Descriptor() ([]byte, []int) {
 //     nothing.
 //  2. An absolute path: as given.
 //  3. A path with a directory part: relative to the workspace's worktree root.
-//  4. A BARE file name: <worktree root>/modules/app/zettel/<name>, then
+//  4. A BARE file name: <worktree root>/<name>, then
 //     <git project root of the worktree>/<name>.
 //
 // A link may resolve anywhere on the host, inside the worktree or outside it:

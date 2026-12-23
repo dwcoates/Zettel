@@ -1,6 +1,6 @@
 # Zettel map
 
-Every path below is relative to the module root, `modules/app/zettel/` in
+Every path below is relative to the
 the repository root. Cite them in an answer as full `~/` paths in the current
 worktree.
 
