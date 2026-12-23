@@ -4,7 +4,8 @@
 name: Install
 on:
   push:
-    branches: [master]
+    # A branch named trial/... tries a change on both machines before it lands.
+    branches: [master, 'trial/**']
   workflow_dispatch:
 permissions:
   contents: read
