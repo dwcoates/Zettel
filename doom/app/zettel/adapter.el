@@ -15,6 +15,7 @@
 (defun +zettel-load ()
   "Load Zettel, joined to this Doom."
   (add-to-list 'load-path +zettel-lisp-dir)
+  (load (expand-file-name "../doom/app/zettel/adapter-ui.el" +zettel-lisp-dir) nil 'nomessage 'nosuffix)
   (require 'zettel))
 
 ;;; adapter.el ends here
