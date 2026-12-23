@@ -32,7 +32,7 @@ LIMA_DIR="${LIMA_HOME:-$HOME/.lima}/$VM"
 # The VM's checkout sits where a Linux user's would, so the installer runs from
 # a main checkout, the one place it installs services from.
 VM_REPO=.config/doom
-VM_MODULE="$VM_REPO/modules/app/zettel"
+VM_MODULE="$VM_REPO"
 
 # Bounds, each two to three times the healthy time of what it bounds, measured
 # on an M-series Mac with the VM at 8 CPUs and 12 GiB (2026-11-16):

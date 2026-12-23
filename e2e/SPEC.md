@@ -12,7 +12,7 @@ looks like it does, that goes in section F, not into an assumption here.
 
 ## A. Module placement decision
 
-**Decision: `modules/app/zettel/e2e` gets its OWN `go.mod`
+**Decision: `e2e` gets its OWN `go.mod`
 (`module zettel/e2e`), importing `zettel/daemon/integration/harness` by
 `replace`.** Not a package inside `daemon/`.
 
@@ -28,13 +28,13 @@ lives inside the `zettel` module but NOT under `internal/`, so nothing
 about Go's visibility rules stops another module from importing it.
 
 Putting the e2e suite as a package under `daemon/` (the way the deleted
-`daemon/e2e` was, before the cutover: `git show 23cc6a672^:modules/app/zettel/daemon/e2e/e2e_test.go`)
+`daemon/e2e` was, before the cutover: `git show 23cc6a672^:daemon/e2e/e2e_test.go`)
 would make every e2e test file literally live in the daemon's own module
 tree. That directly conflicts with `feedback_proto_foundation_protos_only` /
 the fanout discipline this overhaul runs under: the daemon lead's tree is
 the daemon lead's, and cross-system test authorship is not a daemon-tree
 change. It also conflicts with the task's own instruction that the e2e
-directory is `modules/app/zettel/e2e`, a sibling of `daemon/`, not a
+directory is `e2e`, a sibling of `daemon/`, not a
 subdirectory of it.
 
 A sibling module importing an exported, non-`internal` package from another
@@ -51,7 +51,7 @@ must repeat those two replaces itself, or the build fails to resolve
 `zettel/proto`/`zettel/logging` at all (there is no such module
 published anywhere — they only exist as local paths).
 
-### `modules/app/zettel/e2e/go.mod`
+### `e2e/go.mod`
 
 ```
 module zettel/e2e
@@ -99,7 +99,7 @@ by locating the daemon module root via `moduleRoot()`, which walks UP from
 `os.Getwd()` looking for the nearest `go.mod`. That walk is safe only when
 the calling test binary's module IS `zettel` (`daemon/integration`'s
 own suites). Called from `zettel/e2e`'s `TestMain`, `os.Getwd()` is
-somewhere under `modules/app/zettel/e2e`, which has its OWN `go.mod` —
+somewhere under `e2e`, which has its OWN `go.mod` —
 the walk stops there and `go build ./cmd/zettel` runs in the wrong
 module and fails.
 
@@ -132,7 +132,7 @@ delegate). `daemon/integration`'s own `TestMain` (`func TestMain(m
 `TestMain` computes the daemon module directory relative to its own source
 file (the same pattern the deleted suite's `repoRoot()` used:
 `filepath.Abs(filepath.Join("..", "daemon"))` from a file at
-`modules/app/zettel/e2e/...`) and calls `harness.MainAt(m, thatPath)`.
+`e2e/...`) and calls `harness.MainAt(m, thatPath)`.
 
 **Seam 2 — three new `Opts` fields, in the same file, `daemon/integration/harness/daemon.go`.**
 
@@ -298,7 +298,7 @@ warning sweep, over the fresh workspaces it registers (`World.NewWorkspace`).
 A World costs about 2.7s to build and tear down; a workspace inside a
 running one about 0.3s (docs/investigations/2026-10-14-test-shared-setup-lzb.md).
 Which tests keep `NewWorld` instead is ruled by
-`modules/app/zettel/AGENTS.md`, "Integration tests share one canonical
+`AGENTS.md`, "Integration tests share one canonical
 process, each case on its own slice".
 
 `ZETTEL_FORBID_VENDOR_CALLS=1` in EVERY spawned process's environment —
@@ -307,7 +307,7 @@ already how `daemon/integration` behaves; nothing new.
 
 ### Running the suite — parallelism, and every bound it rests on
 
-**The invocation, from `modules/app/zettel/e2e`:**
+**The invocation, from `e2e`:**
 
 ```
 go test -count=1 -timeout 45m -parallel 8 ./...
@@ -659,7 +659,7 @@ Both helpers are unit-tested in `kit/stack/harness_selftest_test.go`.
 ### Grep gate
 
 A `TestMain`-time check (before `m.Run()`) that fails the whole run if any
-`_test.go` file under `modules/app/zettel/e2e` contains:
+`_test.go` file under `e2e` contains:
 
 - a call naming a store write verb directly (`WriteBatch`, or any
   `storev1connect` client method whose name is not a `Watch`/`Get`/`Open`

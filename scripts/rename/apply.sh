@@ -20,7 +20,7 @@ THIS_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)"
 [ -d "$1" ] || { echo "apply.sh: $1 is no directory" >&2; exit 2; }
 ROOT="$(cd "$1" && pwd -P)"
 OLD="$ROOT/modules/app/agent-repl"
-MODULE="$ROOT/modules/app/zettel"
+MODULE="$ROOT"
 [ ! -d "$MODULE/daemon" ] || { echo "apply.sh: $ROOT is already renamed" >&2; exit 2; }
 [ -d "$OLD/daemon" ] || { echo "apply.sh: $ROOT holds no modules/app/agent-repl to rename" >&2; exit 2; }
 if [ -n "$(git -C "$ROOT" status --porcelain --untracked-files=no)" ]; then

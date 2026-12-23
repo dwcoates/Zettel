@@ -163,7 +163,7 @@ func readMainWorktree(porcelain string) string {
 // evidence, and what the owner wants done with it.
 func investigationPrompt(t *Trouble, runLog string) string {
 	var b strings.Builder
-	b.WriteString("The Zettel test runner (modules/app/zettel/testrun, package internal/ramdisk) refused to attach its RAM disk and ran on the ordinary disk instead, because ")
+	b.WriteString("The Zettel test runner (testrun, package internal/ramdisk) refused to attach its RAM disk and ran on the ordinary disk instead, because ")
 	switch {
 	case t.Lock != nil:
 		fmt.Fprintf(&b, "the RAM disk registry lock %s was not taken within %s (processes with it open: %s).\n\n", t.Lock.Path, t.Lock.Bound, t.Lock.Holders)

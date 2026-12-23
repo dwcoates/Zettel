@@ -14,13 +14,13 @@ A positive answer to one question does not answer the others.
 Run from the repository root:
 
 ```sh
-modules/app/zettel/scripts/agent-shim-doctor.sh
+scripts/agent-shim-doctor.sh
 ```
 
 Use JSON when the result needs programmatic inspection:
 
 ```sh
-modules/app/zettel/scripts/agent-shim-doctor.sh --json
+scripts/agent-shim-doctor.sh --json
 ```
 
 The doctor is read-only. It checks:
@@ -44,7 +44,7 @@ blocking indefinitely on a deep page scan. Run the explicit maintenance-window
 probe when a full scan is required:
 
 ```sh
-modules/app/zettel/scripts/agent-shim-doctor.sh --deep-integrity
+scripts/agent-shim-doctor.sh --deep-integrity
 ```
 
 Interpret each result:
@@ -63,7 +63,7 @@ the readiness report separately.
 Run:
 
 ```sh
-modules/app/zettel/bin/readiness-report.sh
+bin/readiness-report.sh
 ```
 
 The report covers `daemon`, `shim`, `webapp`, `shim-store`, and

@@ -27,14 +27,14 @@ violation, not permission to use a global sink.
 List canonical paths:
 
 ```sh
-modules/app/zettel/scripts/zettel-log-discovery.sh \
+scripts/zettel-log-discovery.sh \
   --workspace /absolute/workspace
 ```
 
 Select one runtime:
 
 ```sh
-modules/app/zettel/scripts/zettel-log-discovery.sh \
+scripts/zettel-log-discovery.sh \
   --workspace /absolute/workspace \
   --runtime daemon
 ```
@@ -42,7 +42,7 @@ modules/app/zettel/scripts/zettel-log-discovery.sh \
 List genuine global logs:
 
 ```sh
-modules/app/zettel/scripts/zettel-log-discovery.sh --global
+scripts/zettel-log-discovery.sh --global
 ```
 
 The resolver's default global Emacs sink is the durable
@@ -56,7 +56,7 @@ teardown and daemon administration. If
 Filter strict JSONL:
 
 ```sh
-modules/app/zettel/scripts/zettel-log-discovery.sh \
+scripts/zettel-log-discovery.sh \
   --workspace /absolute/workspace \
   --session "$SESSION_ID" \
   --tail 2000
@@ -85,7 +85,7 @@ belong in `zettel_session_id`, `claude_session_id`, and `request_id`.
 Inspect fields directly:
 
 ```sh
-modules/app/zettel/scripts/zettel-log-discovery.sh \
+scripts/zettel-log-discovery.sh \
   --workspace /absolute/workspace \
   --session "$SESSION_ID" \
   --tail 2000 |

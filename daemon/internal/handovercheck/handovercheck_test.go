@@ -64,7 +64,7 @@ func actOut(scenario string, args []string) int {
 				return 128
 			}
 			tw := tar.NewWriter(os.Stdout)
-			name := "modules/app/zettel/daemon/go.mod"
+			name := "daemon/go.mod"
 			if fail("archive escapes") {
 				name = "../outside"
 			}

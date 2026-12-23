@@ -37,7 +37,7 @@ func TestRootEnvironmentOverrideWins(t *testing.T) {
 // TestRootModuleRootAncestor verifies that when the executable lives beneath
 // a "modules/app/zettel" directory, that directory itself is the root.
 func TestRootModuleRootAncestor(t *testing.T) {
-	// Arrange: <tmp>/modules/app/zettel/daemon/zettel.
+	// Arrange: <tmp>/daemon/zettel.
 	tmp := t.TempDir()
 	moduleRoot := filepath.Join(tmp, "modules", "app", "zettel")
 	daemonDir := filepath.Join(moduleRoot, "daemon")
@@ -62,7 +62,7 @@ func TestRootModuleRootAncestor(t *testing.T) {
 // executable contains "modules/app/zettel" as a subdirectory (rather
 // than being that directory itself), the root is that subdirectory.
 func TestRootRepositoryRootAncestor(t *testing.T) {
-	// Arrange: <tmp>/repo/modules/app/zettel exists, and the executable
+	// Arrange: <tmp>/repo exists, and the executable
 	// lives at <tmp>/repo/some/other/deploy/zettel, well outside it.
 	tmp := t.TempDir()
 	repoRoot := filepath.Join(tmp, "repo")
@@ -90,7 +90,7 @@ func TestRootRepositoryRootAncestor(t *testing.T) {
 
 // TestDerivedPaths verifies the three fixed paths joined beneath a root.
 func TestDerivedPaths(t *testing.T) {
-	root := filepath.FromSlash("/checkout/modules/app/zettel")
+	root := filepath.FromSlash("/checkout")
 
 	tests := []struct {
 		name string
@@ -133,7 +133,7 @@ func TestVocabDirIsBeneathTheProtoTree(t *testing.T) {
 // bundle, which the daemon refuses to boot without.
 func TestShimBuildStampIsBesideTheCompiledEntryPoint(t *testing.T) {
 	// Arrange.
-	root := filepath.FromSlash("/checkout/modules/app/zettel")
+	root := filepath.FromSlash("/checkout")
 
 	// Act.
 	got := ShimBuildStamp(root)
@@ -262,8 +262,8 @@ func TestRepoRoot(t *testing.T) {
 		want    string
 		wantErr bool
 	}{
-		{name: "a module root answers its repository", root: "/home/u/.config/doom/modules/app/zettel", want: "/home/u/.config/doom"},
-		{name: "a trailing separator is cleaned first", root: "/repo/modules/app/zettel/", want: "/repo"},
+		{name: "a module root answers its repository", root: "/home/u/.config/doom", want: "/home/u/.config/doom"},
+		{name: "a trailing separator is cleaned first", root: "/repo/", want: "/repo"},
 		{name: "an unmarked root is refused", root: "/pinned", wantErr: true},
 		{name: "a partial marker is refused", root: "/repo/app/zettel", wantErr: true},
 	}
@@ -290,7 +290,7 @@ func TestRepoRoot(t *testing.T) {
 
 func TestRepositoryIsTheModuleRootWithTheMarkerTakenOff(t *testing.T) {
 	// Act
-	got := Repository("/home/u/.config/doom/modules/app/zettel")
+	got := Repository("/home/u/.config/doom")
 
 	// Assert
 	if got != "/home/u/.config/doom" {
@@ -312,10 +312,10 @@ func TestRepositoryOfARootWithoutTheMarkerPanics(t *testing.T) {
 
 func TestLifecycleSnapshotSitsBesideTheDaemonBinary(t *testing.T) {
 	// Act
-	got := LifecycleSnapshot("/r/modules/app/zettel")
+	got := LifecycleSnapshot("/r")
 
 	// Assert
-	if got != "/r/modules/app/zettel/daemon/bin/lifecycle.yaml" {
+	if got != "/r/daemon/bin/lifecycle.yaml" {
 		t.Fatalf("LifecycleSnapshot = %q", got)
 	}
 }

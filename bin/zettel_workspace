@@ -2,7 +2,7 @@
 
 # shellcheck disable=SC2250,SC2292,SC2312
 # The three checks above are OPT-IN (`shellcheck -o all`) and are declined
-# deliberately, matching modules/app/zettel/bin/build-frontend.sh: they are
+# deliberately, matching bin/build-frontend.sh: they are
 # house-style opinions (${x} braces, [[ ]] preference) and a warning about
 # command substitutions that genuinely cannot fail in a way this script should
 # abort on. The file is clean at shellcheck's default bar plus `-S style`.
@@ -75,7 +75,7 @@ GIT_ROOT="$(resolve_main_worktree "$PWD")"
 # --- 2. the daemon binary, at build-frontend.sh's artifact path -------------
 THIS_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 SCRIPT_REPO="$(cd "$THIS_DIR/.." && pwd)"
-ZETTEL_DIR="$SCRIPT_REPO/modules/app/zettel"
+ZETTEL_DIR="$SCRIPT_REPO"
 DAEMON_DIR="$ZETTEL_DIR/daemon"
 DAEMON_BIN="${ZETTEL_DAEMON_BIN:-$DAEMON_DIR/bin/zettel}"
 

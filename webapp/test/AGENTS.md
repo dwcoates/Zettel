@@ -1,6 +1,6 @@
 # webapp/test/
 
-The webapp's unit (`test/`) and integration (`test/integration/`) suites. Two module-wide rules govern every test here (`modules/app/zettel/AGENTS.md`):
+The webapp's unit (`test/`) and integration (`test/integration/`) suites. Two module-wide rules govern every test here (`AGENTS.md`):
 
 - "Tests NEVER run real git or a real vendor"
 - "A system's integration tests run that system alone; every other system is a mock"

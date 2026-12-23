@@ -118,7 +118,7 @@ under `docs/protobuf-design/`.
 ## 5. User guide
 
 - Add `docs/USER-GUIDE.md`, starting with the controls in sections 2-4.
-- Add a rule to `modules/app/zettel/AGENTS.md`: any new or changed user
+- Add a rule to `AGENTS.md`: any new or changed user
   control lands with a matching `USER-GUIDE.md` update. Existing features are
   not backfilled now.
 

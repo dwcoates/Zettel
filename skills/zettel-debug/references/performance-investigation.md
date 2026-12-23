@@ -44,7 +44,7 @@ Pair start and completion records for one operation family and report each
 pair's `duration_ms`:
 
 ```sh
-modules/app/zettel/scripts/zettel-log-discovery.sh \
+scripts/zettel-log-discovery.sh \
   --workspace /absolute/workspace \
   --spans daemon.command
 ```
@@ -59,7 +59,7 @@ modules/app/zettel/scripts/zettel-log-discovery.sh \
 Aggregate count, p50, p95, and max, sorted by p95 descending:
 
 ```sh
-modules/app/zettel/scripts/zettel-log-discovery.sh \
+scripts/zettel-log-discovery.sh \
   --workspace /absolute/workspace \
   --latency-by operation
 ```
@@ -78,7 +78,7 @@ Report inter-record gaps above a threshold, with the records bracketing each
 gap:
 
 ```sh
-modules/app/zettel/scripts/zettel-log-discovery.sh \
+scripts/zettel-log-discovery.sh \
   --workspace /absolute/workspace \
   --runtime emacs \
   --gaps 500

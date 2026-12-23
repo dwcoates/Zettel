@@ -53,7 +53,7 @@
 # prompts.
 
 # Tests run only at background priority: re-exec once through bin/background.sh.
-[[ -n ${ZETTEL_BACKGROUND_PRIORITY:-} ]] || exec "$(dirname "${BASH_SOURCE[0]}")/../modules/app/zettel/bin/background.sh" bash "${BASH_SOURCE[0]}" "$@"
+[[ -n ${ZETTEL_BACKGROUND_PRIORITY:-} ]] || exec "$(dirname "${BASH_SOURCE[0]}")/../bin/background.sh" bash "${BASH_SOURCE[0]}" "$@"
 
 set -euo pipefail
 
@@ -64,7 +64,7 @@ if [ -z "$REPO_ROOT" ]; then
 fi
 cd "$REPO_ROOT"
 
-TEST_FILE="modules/app/zettel/lisp/test-zettel.el"
+TEST_FILE="lisp/test-zettel.el"
 if [ ! -f "$TEST_FILE" ]; then
   echo "[safe-test-run] FATAL: $TEST_FILE not found" >&2
   exit 3
@@ -136,7 +136,7 @@ prove_journal() {
   if [ -z "$journaled" ]; then
     echo "[safe-test-run] FATAL: the reference-transaction hook did not journal this run's canary ref $CANARY_REF," >&2
     echo "[safe-test-run] so no ref the run moves could be attributed to it. Install .githooks/reference-transaction:" >&2
-    echo "[safe-test-run] core.hooksPath set to .githooks, or modules/app/zettel/bin/requirements.sh (requirement reference-transaction-hook)." >&2
+    echo "[safe-test-run] core.hooksPath set to .githooks, or bin/requirements.sh (requirement reference-transaction-hook)." >&2
     exit 3
   fi
 }

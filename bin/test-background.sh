@@ -467,7 +467,7 @@ check_prologue() {
 # ROOT that does not route through ROOT's bin/background.sh.
 scan() {
     local root="$1"
-    local module="$root/modules/app/zettel"
+    local module="$root"
     local helper guard file
     helper="$(resolve "$module/bin/background.sh")" || { echo "$module/bin/background.sh: missing"; return; }
     guard="$(resolve "$module/bin/require-background.mjs")" || { echo "$module/bin/require-background.mjs: missing"; return; }
@@ -609,7 +609,7 @@ fi
 
 # make_fixture DIR -- a minimal CLEAN tree with one of each entry-point kind.
 make_fixture() {
-    local root="$1" m="$1/modules/app/zettel"
+    local root="$1" m="$1"
     mkdir -p "$m/bin" "$m/pkg" "$m/svc" "$m/lisp" "$root/.githooks" "$root/.claude"
     cp "$HELPER" "$m/bin/background.sh"
     printf '// guard\n' >"$m/bin/require-background.mjs"
@@ -672,53 +672,53 @@ fi
 
 # --- 3c. a test script without the prologue -----------------------------------
 d="$TMP/s-noprologue"; make_fixture "$d"
-printf '#!/usr/bin/env bash\nset -euo pipefail\n' >"$d/modules/app/zettel/bin/test-thing.sh"
+printf '#!/usr/bin/env bash\nset -euo pipefail\n' >"$d/bin/test-thing.sh"
 expect_violation "a test script without the prologue" "$d" "test-thing.sh: first executable line is not the background prologue"
 
 # --- 3d. a test script whose prologue names another helper --------------------
 d="$TMP/s-wrongpath"; make_fixture "$d"
-sed -i.bak 's|/background.sh" bash|/other.sh" bash|' "$d/modules/app/zettel/bin/test-thing.sh"
+sed -i.bak 's|/background.sh" bash|/other.sh" bash|' "$d/bin/test-thing.sh"
 expect_violation "a prologue naming a path that is not the helper" "$d" "prologue names other.sh"
 
 # --- 3e. a prologue that is not the first executable line ---------------------
 d="$TMP/s-late"; make_fixture "$d"
-{ printf '#!/usr/bin/env bash\nset -euo pipefail\n'; sed -n 3p "$d/modules/app/zettel/bin/test-thing.sh"; } >"$d/t" &&
-    mv "$d/t" "$d/modules/app/zettel/bin/test-thing.sh"
+{ printf '#!/usr/bin/env bash\nset -euo pipefail\n'; sed -n 3p "$d/bin/test-thing.sh"; } >"$d/t" &&
+    mv "$d/t" "$d/bin/test-thing.sh"
 expect_violation "a prologue that runs after other code" "$d" "test-thing.sh: first executable line is not the background prologue"
 
 # --- 3f. a Makefile recipe running go test unwrapped --------------------------
 d="$TMP/s-make"; make_fixture "$d"
-printf 'integration:\n\tgo test -tags integration ./...\n' >>"$d/modules/app/zettel/svc/Makefile"
+printf 'integration:\n\tgo test -tags integration ./...\n' >>"$d/svc/Makefile"
 expect_violation "a Makefile recipe running go test without \$(BACKGROUND)" "$d" 'recipe runs a suite without $(BACKGROUND): go test -tags integration'
 
 # --- 3g. a Makefile whose BACKGROUND is not the helper ------------------------
 d="$TMP/s-makedef"; make_fixture "$d"
-sed -i.bak 's|../bin/background.sh)|../bin/nothing.sh)|' "$d/modules/app/zettel/svc/Makefile"
+sed -i.bak 's|../bin/background.sh)|../bin/nothing.sh)|' "$d/svc/Makefile"
 expect_violation "a Makefile whose BACKGROUND names another path" "$d" "BACKGROUND names ../bin/nothing.sh"
 
 # --- 3h. a package test script without the helper ------------------------------
 d="$TMP/s-npm"; make_fixture "$d"
-sed -i.bak 's|"test": "../bin/background.sh vitest run"|"test": "vitest run"|' "$d/modules/app/zettel/pkg/package.json"
+sed -i.bak 's|"test": "../bin/background.sh vitest run"|"test": "vitest run"|' "$d/pkg/package.json"
 expect_violation "a package test script that does not start with the helper" "$d" 'script "test" does not start with the background helper'
 
 # --- 3i. a compound pre-hook whose second half runs unwrapped -------------------
 d="$TMP/s-npmchain"; make_fixture "$d"
-sed -i.bak "s|\"../bin/background.sh sh -c 'npm run build \&\& npm run lock'\"|\"../bin/background.sh npm run build \&\& npm run lock\"|" "$d/modules/app/zettel/pkg/package.json"
+sed -i.bak "s|\"../bin/background.sh sh -c 'npm run build \&\& npm run lock'\"|\"../bin/background.sh npm run build \&\& npm run lock\"|" "$d/pkg/package.json"
 expect_violation "a compound package script chaining outside the helper" "$d" 'script "pretest:integration" chains commands outside the helper'
 
 # --- 3j. a vitest-running script with a non-test name ----------------------------
 d="$TMP/s-npmother"; make_fixture "$d"
-sed -i.bak 's|"build": "node build.mjs",|"build": "node build.mjs", "check": "vitest run",|' "$d/modules/app/zettel/pkg/package.json"
+sed -i.bak 's|"build": "node build.mjs",|"build": "node build.mjs", "check": "vitest run",|' "$d/pkg/package.json"
 expect_violation "a vitest-running package script under a non-test name" "$d" 'script "check" does not start with the background helper'
 
 # --- 3k. a build script that was demoted -----------------------------------------
 d="$TMP/s-npmbuild"; make_fixture "$d"
-sed -i.bak 's|"build": "node build.mjs"|"build": "../bin/background.sh node build.mjs"|' "$d/modules/app/zettel/pkg/package.json"
+sed -i.bak 's|"build": "node build.mjs"|"build": "../bin/background.sh node build.mjs"|' "$d/pkg/package.json"
 expect_violation "a demoted build script" "$d" 'build script "build" is demoted'
 
 # --- 3l. a vitest config without the guard ---------------------------------------
 d="$TMP/s-vitest"; make_fixture "$d"
-printf 'import { defineConfig } from "vitest/config";\n' >"$d/modules/app/zettel/pkg/vitest.config.ts"
+printf 'import { defineConfig } from "vitest/config";\n' >"$d/pkg/vitest.config.ts"
 expect_violation "a vitest config that does not import the guard" "$d" "vitest.config.ts: does not import"
 
 # --- 3m. a hook that runs a suite without the prologue ---------------------------
@@ -728,22 +728,22 @@ expect_violation "a git hook that runs a suite without the prologue" "$d" "pre-c
 
 # --- 3n. the deploy path referencing the helper ----------------------------------
 d="$TMP/s-deploy"; make_fixture "$d"
-printf 'package deploy\n\nvar argv = []string{"bin/background.sh", "bash", "bin/build-frontend.sh"}\n' >"$d/modules/app/zettel/daemon/internal/deploy/builder.go"
+printf 'package deploy\n\nvar argv = []string{"bin/background.sh", "bash", "bin/build-frontend.sh"}\n' >"$d/daemon/internal/deploy/builder.go"
 expect_violation "the deploy path demoting its build" "$d" "builder.go: live runtime or deploy path references the test background helper"
 
 # --- 3o. the live runtime's spawn demoting with nice ----------------------------
 d="$TMP/s-runtime"; make_fixture "$d"
-printf '(list "nice" "-n" "19" daemon)\n' >"$d/modules/app/zettel/lisp/daemon.el"
+printf '(list "nice" "-n" "19" daemon)\n' >"$d/lisp/daemon.el"
 expect_violation "a live-runtime spawn demoting the daemon" "$d" "daemon.el: live runtime or deploy path references the test background helper"
 
 # --- 3q. an ERT suite that never loads the gated harness ------------------------
 d="$TMP/s-ert"; make_fixture "$d"
-printf '(require (quote ert))\n' >"$d/modules/app/zettel/lisp/test-daemon.el"
+printf '(require (quote ert))\n' >"$d/lisp/test-daemon.el"
 expect_violation "an ERT suite that does not load test-helpers.el" "$d" "test-daemon.el: does not load the gated batch harness"
 
 # --- 3r. a batch harness whose gate call was dropped -----------------------------
 d="$TMP/s-ertgate"; make_fixture "$d"
-printf '(defun zettel-workspace-test--require-background-priority (m b))\n' >"$d/modules/app/zettel/lisp/test-helpers.el"
+printf '(defun zettel-workspace-test--require-background-priority (m b))\n' >"$d/lisp/test-helpers.el"
 expect_violation "a batch harness that no longer calls its gate" "$d" "test-helpers.el: does not call zettel-workspace-test--require-background-priority"
 
 harness_finish

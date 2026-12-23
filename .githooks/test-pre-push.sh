@@ -12,17 +12,17 @@
 # are bin/fake-git.sh repositories, and the fake is the only `git` on PATH.
 
 # Tests run only at background priority: re-exec once through bin/background.sh.
-[[ -n ${ZETTEL_BACKGROUND_PRIORITY:-} ]] || exec "$(dirname "${BASH_SOURCE[0]}")/../modules/app/zettel/bin/background.sh" bash "${BASH_SOURCE[0]}" "$@"
+[[ -n ${ZETTEL_BACKGROUND_PRIORITY:-} ]] || exec "$(dirname "${BASH_SOURCE[0]}")/../bin/background.sh" bash "${BASH_SOURCE[0]}" "$@"
 
 set -euo pipefail
 # shellcheck source=/dev/null
-. "$(dirname "${BASH_SOURCE[0]}")/../modules/app/zettel/bin/lib-grep-in.sh"
+. "$(dirname "${BASH_SOURCE[0]}")/../bin/lib-grep-in.sh"
 # shellcheck source=/dev/null
-. "$(dirname "${BASH_SOURCE[0]}")/../modules/app/zettel/bin/lib-fake-git-fixture.sh"
+. "$(dirname "${BASH_SOURCE[0]}")/../bin/lib-fake-git-fixture.sh"
 clear_live_git_bindings
 
 THIS_DIR="$(cd "$(dirname "$0")" && pwd)"
-FAKE_GIT="$THIS_DIR/../modules/app/zettel/bin/fake-git.sh"
+FAKE_GIT="$THIS_DIR/../bin/fake-git.sh"
 PASS=0
 FAIL=0
 
@@ -77,7 +77,7 @@ expect_refused() {
   if [ "$RUN_RC" -ne 0 ] &&
     grep_in "$RUN_OUT" -qF "REFUSED push to origin" &&
     grep_in "$RUN_OUT" -qF "$why" &&
-    grep_in "$RUN_OUT" -qF "modules/app/zettel/bin/push-release.sh"; then
+    grep_in "$RUN_OUT" -qF "bin/push-release.sh"; then
     pass "$name"
   else
     fail "$name" "exit=$RUN_RC" "$RUN_OUT"

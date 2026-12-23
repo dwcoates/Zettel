@@ -11,4 +11,4 @@
     (unless it was on before). NEVER turn it on or off to follow bypass
     mode yourself.
   - How the mode behaves is
-    `modules/app/zettel/docs/developer/remote-control.md`.
+    `docs/developer/remote-control.md`.

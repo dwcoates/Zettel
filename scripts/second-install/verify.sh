@@ -45,7 +45,7 @@ export ZETTEL_TEMPORARY_REGISTRATION_TEST_ROOT="$CHECK_HOME"
 export ZETTEL_DEFAULT_CONFIG_DIR="$CHECK_HOME/check/claude"
 export CLAUDE_CONFIG_DIR="$ZETTEL_DEFAULT_CONFIG_DIR"
 REPO="$CHECK_HOME/check/zettel"
-CHECK_MODULE="$REPO/modules/app/zettel"
+CHECK_MODULE="$REPO"
 INSTALLED_DOOM="$(ZETTEL_HOME="" zettel_home)/doom"
 SUFFIX="$(zettel_label_suffix)"
 [ -n "$SUFFIX" ] || die "$CHECK_HOME has no suffix of its own; it would be the running install"
@@ -94,7 +94,7 @@ ended() {
     fi
 }
 
-SOURCE="${HERE_MODULE%/modules/app/zettel}"
+SOURCE="${HERE_MODULE%}"
 COMMIT="$(git -C "$SOURCE" rev-parse HEAD)"
 [ -z "$(git -C "$SOURCE" status --porcelain --untracked-files=no)" ] || die "$SOURCE has uncommitted changes, which a clone would not hold"
 [ ! -e "$CHECK_HOME" ] || die "$CHECK_HOME exists; a check is running, or one was left standing"

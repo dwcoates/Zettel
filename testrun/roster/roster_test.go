@@ -138,14 +138,14 @@ func TestResolve(t *testing.T) {
 	tests := []struct {
 		name, path, want string
 	}{
-		{"a module-relative path", "daemon/go.mod", "/r/modules/app/zettel/daemon/go.mod"},
+		{"a module-relative path", "daemon/go.mod", "/r/daemon/go.mod"},
 		{"a repository-relative path", "/.githooks/pre-commit", "/r/.githooks/pre-commit"},
-		{"a subtree keeps no trailing slash", "prompts/", "/r/modules/app/zettel/prompts"},
+		{"a subtree keeps no trailing slash", "prompts/", "/r/prompts"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			// Act
-			got := Resolve("/r", "/r/modules/app/zettel", tt.path)
+			got := Resolve("/r", "/r", tt.path)
 
 			// Assert
 			if got != tt.want {

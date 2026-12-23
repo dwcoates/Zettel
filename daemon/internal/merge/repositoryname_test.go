@@ -97,7 +97,7 @@ func TestALandedMergesMetricsNameItsRepository(t *testing.T) {
 	h.emacsRepo()
 	namedRepository(h, "zettel")
 	h.landsCleanly("abc123def4567")
-	h.git.changed = []string{"modules/app/zettel/daemon/x.go"}
+	h.git.changed = []string{"daemon/x.go"}
 	h.gatePasses("daemon")
 	enqueue(t, h)
 

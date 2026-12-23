@@ -15,7 +15,7 @@
 # daemon, which knows no such deploy and refuses it.
 set -euo pipefail
 
-FRONT_DOOR="modules/app/zettel/skills/zettel-workspaces/zettel"
+FRONT_DOOR="skills/zettel-workspaces/zettel"
 args=(runtime roll-out-landing)
 if [ -n "${ZETTEL_DEPLOY_LEDGER:-}" ]; then
     args+=(-deploy "$ZETTEL_DEPLOY_LEDGER")

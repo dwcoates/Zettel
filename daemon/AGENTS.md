@@ -243,7 +243,7 @@ length must not be sent at all.
 
 ### The integration suite's canonical daemon
 
-The rule is `modules/app/zettel/AGENTS.md`, "Integration tests share one
+The rule is `AGENTS.md`, "Integration tests share one
 canonical process, each case on its own slice"; these are this suite's
 mechanics (`integration/shareddaemon_test.go`).
 
@@ -363,7 +363,7 @@ environment. Every flag is optional.
 | `--shim-main <path>` | the shim entry (`agent-shim/claude/shim/dist/main.js`) | resolved from the checkout the binary was deployed from |
 | `--node <bin>` | the node binary that runs the shim | `node` on PATH |
 | `--webapp-dist <dir>` | the webapp's built assets to serve at `/` | `webapp/dist` in the checkout |
-| `--prompts-dir <dir>` | the prompts directory | `$ZETTEL_PROMPTS_DIR`, else `modules/app/zettel/prompts` in the checkout |
+| `--prompts-dir <dir>` | the prompts directory | `$ZETTEL_PROMPTS_DIR`, else `prompts` in the checkout |
 | `--default-config-dir <dir>` | the default account root | the CLI's default (`~/.claude`) |
 | `--multi-repo-config-dir <dir>` | the account root for workspaces under `$MULTI_REPO_ROOT` | unset = the default root |
 | `--idle-cutoff <duration>` | park a session idle this long (the idle sweep) | the keep-alive idle cutoff |

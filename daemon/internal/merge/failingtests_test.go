@@ -64,7 +64,7 @@ func TestReadFailingTestsRunsAGoPackageFromItsModule(t *testing.T) {
 	s := suiteOf(t, readFailingTests(out, testWorktree), "daemon")
 
 	// Assert.
-	want := TestRunCommand + " -go '/wt/modules/app/zettel/daemon/internal/merge=TestA'"
+	want := TestRunCommand + " -go '/wt/daemon/internal/merge=TestA'"
 	if got := s.groups[0].command(testWorktree); got != want {
 		t.Fatalf("command = %q, want %q", got, want)
 	}
@@ -78,7 +78,7 @@ func TestReadFailingTestsRunsAnIntegrationPackageUnderItsTags(t *testing.T) {
 	s := suiteOf(t, readFailingTests(out, testWorktree), "daemon")
 
 	// Assert.
-	if got := s.groups[0].command(testWorktree); got != TestRunCommand+" -go '/wt/modules/app/zettel/daemon/integration=TestMergeLands'" {
+	if got := s.groups[0].command(testWorktree); got != TestRunCommand+" -go '/wt/daemon/integration=TestMergeLands'" {
 		t.Fatalf("command = %q, want the integration package by its directory (the runner knows its tags)", got)
 	}
 }
@@ -123,7 +123,7 @@ func TestReadFailingTestsRunsTheCrossSystemSuiteFromItsDirectory(t *testing.T) {
 	s := suiteOf(t, readFailingTests(out, testWorktree), "e2e")
 
 	// Assert.
-	if got := s.groups[0].command(testWorktree); got != TestRunCommand+" -go '/wt/modules/app/zettel/e2e=TestWebappLayerSurfaces'" {
+	if got := s.groups[0].command(testWorktree); got != TestRunCommand+" -go '/wt/e2e=TestWebappLayerSurfaces'" {
 		t.Fatalf("command = %q, want the e2e package by its directory", got)
 	}
 }
@@ -179,7 +179,7 @@ func TestReadFailingTestsRunsERTTestsByNameInTheirFile(t *testing.T) {
 	s := suiteOf(t, readFailingTests(out, testWorktree), "ert")
 
 	// Assert.
-	want := TestRunCommand + " -ert '/wt/modules/app/zettel/lisp/test-core.el=zettel-workspace-a'"
+	want := TestRunCommand + " -ert '/wt/lisp/test-core.el=zettel-workspace-a'"
 	if got := s.groups[0].command(testWorktree); got != want {
 		t.Fatalf("command = %q, want %q", got, want)
 	}
@@ -219,7 +219,7 @@ func TestReadFailingTestsRunsAVitestTestByItsFullName(t *testing.T) {
 	s := suiteOf(t, readFailingTests(out, testWorktree), "webapp")
 
 	// Assert.
-	want := TestRunCommand + ` -vitest '/wt/modules/app/zettel/webapp/test/link.test.ts=links opens a (file)'`
+	want := TestRunCommand + ` -vitest '/wt/webapp/test/link.test.ts=links opens a (file)'`
 	if got := s.groups[0].command(testWorktree); got != want {
 		t.Fatalf("command = %q, want %q", got, want)
 	}
@@ -233,7 +233,7 @@ func TestReadFailingTestsRunsAnIntegrationVitestFileByItsPath(t *testing.T) {
 	s := suiteOf(t, readFailingTests(out, testWorktree), "webapp")
 
 	// Assert.
-	if got := s.groups[0].command(testWorktree); got != TestRunCommand+` -vitest '/wt/modules/app/zettel/webapp/test/integration/sidebar.integration.test.ts=arm coverage covers every roster status arm'` {
+	if got := s.groups[0].command(testWorktree); got != TestRunCommand+` -vitest '/wt/webapp/test/integration/sidebar.integration.test.ts=arm coverage covers every roster status arm'` {
 		t.Fatalf("command = %q, want the integration file by its path (the runner knows its config)", got)
 	}
 }
@@ -246,7 +246,7 @@ func TestReadFailingTestsRunsAVitestFileThatFailedWholeWithNoPattern(t *testing.
 	s := suiteOf(t, readFailingTests(out, testWorktree), "shim")
 
 	// Assert.
-	if got := s.groups[0].command(testWorktree); got != TestRunCommand+" -vitest '/wt/modules/app/zettel/agent-shim/claude/shim/test/engine/session.test.ts'" {
+	if got := s.groups[0].command(testWorktree); got != TestRunCommand+" -vitest '/wt/agent-shim/claude/shim/test/engine/session.test.ts'" {
 		t.Fatalf("command = %q, want the whole file run", got)
 	}
 }
@@ -295,7 +295,7 @@ func TestReadFailingTestsNamesAHarnessesFailedCases(t *testing.T) {
 			s := suiteOf(t, readFailingTests(out, testWorktree), "background-harness")
 
 			// Assert.
-			if !slices.Equal(s.groups[0].shown, []string{tt.want}) || s.groups[0].command(testWorktree) != TestRunCommand+" -harness '/wt/modules/app/zettel/bin/test-background.sh'" {
+			if !slices.Equal(s.groups[0].shown, []string{tt.want}) || s.groups[0].command(testWorktree) != TestRunCommand+" -harness '/wt/bin/test-background.sh'" {
 				t.Fatalf("group = %+v, want %q run through its harness", s.groups[0], tt.want)
 			}
 		})
@@ -729,7 +729,7 @@ func TestRenderRunsEveryFailingTestInOneCommand(t *testing.T) {
 
 	// Assert.
 	// In roster order: the ERT suite before the daemon's.
-	want := "\nrun all: " + TestRunCommand + " -ert '/wt/modules/app/zettel/lisp/test-core.el=zettel-workspace-a' -go '/wt/modules/app/zettel/daemon/internal/merge=TestA'\n"
+	want := "\nrun all: " + TestRunCommand + " -ert '/wt/lisp/test-core.el=zettel-workspace-a' -go '/wt/daemon/internal/merge=TestA'\n"
 	if !strings.Contains(text, want) {
 		t.Fatalf("text = %q, want the one command running every failing test: %q", text, want)
 	}

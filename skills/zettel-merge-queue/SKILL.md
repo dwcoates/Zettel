@@ -281,7 +281,7 @@ Either kind (a landing child's placement and version go on its own
   queued merge's gate runs the repository's rule suites (`repo-scans`,
   `byte-compile`, `shellcheck`, `ert-rules`, `webapp-rules`) first, and a
   failure reaches the workspace as the gate's fixing attempt. The contract is
-  `modules/app/zettel/AGENTS.md`, "The merge queue's test gate and
+  `AGENTS.md`, "The merge queue's test gate and
   remediation contract".
 - `merge-queue pause -repository here|DIR|all` and `merge-queue resume
   -repository here|DIR|all` suspend or resume a queue. `-repository` is

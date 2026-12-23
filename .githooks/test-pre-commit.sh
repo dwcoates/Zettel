@@ -19,20 +19,20 @@
 # a real repository.
 
 # Tests run only at background priority: re-exec once through bin/background.sh.
-[[ -n ${ZETTEL_BACKGROUND_PRIORITY:-} ]] || exec "$(dirname "${BASH_SOURCE[0]}")/../modules/app/zettel/bin/background.sh" bash "${BASH_SOURCE[0]}" "$@"
+[[ -n ${ZETTEL_BACKGROUND_PRIORITY:-} ]] || exec "$(dirname "${BASH_SOURCE[0]}")/../bin/background.sh" bash "${BASH_SOURCE[0]}" "$@"
 
 set -euo pipefail
 # shellcheck source=/dev/null
-. "$(dirname "${BASH_SOURCE[0]}")/../modules/app/zettel/bin/lib-grep-in.sh"
+. "$(dirname "${BASH_SOURCE[0]}")/../bin/lib-grep-in.sh"
 
 # This harness may itself be run from a git hook.  Clear the caller's live Git
 # bindings so nothing below can read them as its own.
 # shellcheck source=/dev/null
-. "$(dirname "${BASH_SOURCE[0]}")/../modules/app/zettel/bin/lib-fake-git-fixture.sh"
+. "$(dirname "${BASH_SOURCE[0]}")/../bin/lib-fake-git-fixture.sh"
 clear_live_git_bindings
 
 THIS_DIR="$(cd "$(dirname "$0")" && pwd)"
-FAKE_GIT="$THIS_DIR/../modules/app/zettel/bin/fake-git.sh"
+FAKE_GIT="$THIS_DIR/../bin/fake-git.sh"
 
 TMP="$(mktemp -d "${TMPDIR:-/tmp}/zettel-precommit-test.XXXXXX")"
 trap 'rm -rf "$TMP"' EXIT
@@ -101,7 +101,7 @@ EOF
 stage_module_file() {
   local repo="$1"
   local relative="$2"
-  local path="$repo/modules/app/zettel/$relative"
+  local path="$repo/$relative"
   mkdir -p "$(dirname "$path")"
   printf 'test content\n' >"$path"
   git -C "$repo" add "$path"
@@ -279,9 +279,9 @@ test_foreign_repo_skips_shared_hook() {
   owner="$(mkrepo)"
   foreign="$(mktemp -d "$TMP/foreign.XXXXXXXXXX")"
   git -C "$foreign" init
-  mkdir -p "$foreign/modules/app/zettel"
-  printf 'foreign fixture\n' >"$foreign/modules/app/zettel/dummy.ts"
-  git -C "$foreign" add modules/app/zettel/dummy.ts
+  mkdir -p "$foreign"
+  printf 'foreign fixture\n' >"$foreign/dummy.ts"
+  git -C "$foreign" add dummy.ts
 
   # The OWNER's installed hook, inherited by a commit in the foreign repo (an
   # absolute core.hooksPath does exactly this).

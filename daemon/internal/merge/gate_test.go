@@ -207,7 +207,7 @@ func docsOnlyMerge(t *testing.T) *harness {
 	h := newHarness(t)
 	h.emacsRepo()
 	h.landsCleanly("abc123def4567")
-	h.git.changed = []string{"modules/app/zettel/docs/USER-GUIDE.md"}
+	h.git.changed = []string{"docs/USER-GUIDE.md"}
 	enqueue(t, h)
 	return h
 }
@@ -692,7 +692,7 @@ func TestAGatesCommandNamesTheRequestingWorkspace(t *testing.T) {
 // resolved-vendor-notices-clear printed it.
 var runnerUnavailable = scriptedRun{Code: gateRunnerUnavailable, Output: "" +
 	"go/src/crypto/tls/handshake_client.go:14:2: open go/src/crypto/internal/fips140/tls13/cast.go: too many open files in system\n" +
-	"[zettel-tests] ERROR: building the test runner in /w/modules/app/zettel/testrun failed\n"}
+	"[zettel-tests] ERROR: building the test runner in /w/testrun failed\n"}
 
 // hostFaulted runs the head's gate to a runner that could not be built, and
 // answers once the hold's pause has let the run go.
@@ -817,7 +817,7 @@ func TestRunnerUnavailableCauseNamesWhatTheRunnerHit(t *testing.T) {
 		want string
 	}{
 		{name: "the descriptor table full", tail: runnerUnavailable.Output,
-			want: "go/src/crypto/tls/handshake_client.go:14:2: open go/src/crypto/internal/fips140/tls13/cast.go: too many open files in system; [zettel-tests] ERROR: building the test runner in /w/modules/app/zettel/testrun failed"},
+			want: "go/src/crypto/tls/handshake_client.go:14:2: open go/src/crypto/internal/fips140/tls13/cast.go: too many open files in system; [zettel-tests] ERROR: building the test runner in /w/testrun failed"},
 		{name: "no go on PATH", tail: "[zettel-tests] ERROR: go is not on PATH; the test runner (testrun) is a Go program\n",
 			want: "[zettel-tests] ERROR: go is not on PATH; the test runner (testrun) is a Go program"},
 		{name: "a tail naming nothing", tail: "\n", want: "the test runner could not be built or started (exit 75)"},
@@ -1008,7 +1008,7 @@ func noCheckpoint(int) error { return nil }
 
 // shimChange is a change selecting rule suites (repo-scans, shellcheck) and
 // others (the shim's).
-var shimChange = []string{"modules/app/zettel/agent-shim/claude/shim/src/x.ts"}
+var shimChange = []string{"agent-shim/claude/shim/src/x.ts"}
 
 // phasedGateRun answers a run heading its queue, whose roster names the rule
 // suites repo-scans and shellcheck, and whose branch changes PATHS.
@@ -1494,7 +1494,7 @@ func TestAGateWhoseRuleSuitesFailRunsNoOtherSuite(t *testing.T) {
 func TestAGateSelectingOnlyRuleSuitesRunsThemOnce(t *testing.T) {
 	// Arrange
 	h := newHarness(t)
-	r := phasedGateRun(t, h, []string{"modules/app/zettel/daemon/reposcans/scan_test.go"})
+	r := phasedGateRun(t, h, []string{"daemon/reposcans/scan_test.go"})
 	h.gatePasses("repo-scans")
 	round := r.openTab(context.Background(), TabTests)
 

@@ -17,7 +17,7 @@ if [[ "${1:-}" == "--icon" ]]; then
   shift 2
 fi
 dest="${1:-/Applications/Gippity.app}"
-launch_file="$HOME/.config/doom/modules/app/zettel/lisp/open-chats.zettel-workspace-chats"
+launch_file="$HOME/.config/doom/lisp/open-chats.zettel-workspace-chats"
 
 if [[ -n "$icon" && ! -f "$icon" ]]; then
   echo "install-gippity: no icon at $icon" >&2

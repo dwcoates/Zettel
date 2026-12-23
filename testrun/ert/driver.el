@@ -2,7 +2,7 @@
 
 ;;; Commentary:
 
-;; The test runner (modules/app/zettel/testrun) splits the ERT suite into
+;; The test runner (testrun) splits the ERT suite into
 ;; chunks of test FILES and runs each chunk in its own batch Emacs, one core
 ;; each.  This is the chunk's entry point:
 ;;

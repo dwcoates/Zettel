@@ -228,7 +228,7 @@ Binds `ran' to the runner's arguments, `logged' to (LEVEL SCOPE TEXT)
 records, and `said' to the last echo-area text."
   (declare (indent 0))
   `(let ((ran nil) (logged nil) (said nil)
-         (zettel-workspace--config-file "/repo/modules/app/zettel/config.el"))
+         (zettel-workspace--config-file "/repo/config.el"))
      (cl-letf (((symbol-function 'zettel-workspace--async-command)
                 (lambda (&rest args) (setq ran args)))
                ((symbol-function 'zettel-workspace--emit-info)
@@ -246,12 +246,12 @@ directory."
     ;; Act
     (zettel-workspace-push-release)
     ;; Assert
-    (should (equal ran (list "push-release" "/repo/modules/app/zettel/"
-                             '("/repo/modules/app/zettel/bin/push-release.sh")
+    (should (equal ran (list "push-release" "/repo/"
+                             '("/repo/bin/push-release.sh")
                              #'zettel-workspace--push-release-callback)))
     (should (equal (car logged)
                    (list :info zettel-workspace--push-release-log-scope
-                         "elisp.commands.push-release-start script=/repo/modules/app/zettel/bin/push-release.sh")))))
+                         "elisp.commands.push-release-start script=/repo/bin/push-release.sh")))))
 
 (ert-deftest zettel-workspace-test-commands-push-release-success-shows-the-verdict ()
   "A pushed release echoes the script's last line and records its output at info."

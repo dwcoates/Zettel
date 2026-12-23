@@ -2,8 +2,8 @@
 #
 # install.sh — set this machine up for Zettel.
 #
-# THE INSTALLER IS modules/app/zettel/bin/requirements.sh, driven by the
-# requirement manifests (modules/app/zettel/requirements.json and the
+# THE INSTALLER IS bin/requirements.sh, driven by the
+# requirement manifests (requirements.json and the
 # per-system manifests it includes). This script is only the repository's
 # well-known entry point to it, so nothing here decides anything.
 #
@@ -23,7 +23,7 @@
 
 set -euo pipefail
 
-REQUIREMENTS="$(cd "$(dirname "${BASH_SOURCE[0]}")/../modules/app/zettel/bin" && pwd -P)/requirements.sh"
+REQUIREMENTS="$(cd "$(dirname "${BASH_SOURCE[0]}")/../bin" && pwd -P)/requirements.sh"
 
 case "${1:-install}" in
   install|uninstall|check|purge-legacy-hooks)

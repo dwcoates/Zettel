@@ -197,7 +197,7 @@ These clicks jump to an entry in the feed:
   - The merge queue tags the landed merge with the next version (for example `0.5.0`), and the changelog entry is that tag's annotation.
   - The head draws the version after the clock, the number the merge moved in green.
   - Only a person moves the major version, by tagging master by hand; the next merge counts up from that tag.
-  - Push master to origin with `modules/app/zettel/bin/push-release.sh`, which tags master's tip `release-<version>` and pushes master and that tag together.
+  - Push master to origin with `bin/push-release.sh`, which tags master's tip `release-<version>` and pushes master and that tag together.
     - The `pre-push` hook refuses a master push whose tip has no version, and one that does not carry its `release-<version>` tag.
 - **A landed merge's bubble shows the commit it landed as on its head while the bubble is open.**
   - The commit sits at the head's right end, in small underlined grey text, and is hidden while the bubble is closed.
@@ -1442,7 +1442,7 @@ Every file or directory Zettel shows you opens in **the editor popup**.
 - **How a feed link finds its file:**
   1. An absolute path opens as it is.
   2. A relative path is taken from the worktree root.
-  3. A bare name is looked for in `<worktree>/modules/app/zettel/<name>`, then in `<git root>/<name>`.
+  3. A bare name is looked for in `<worktree>/<name>`, then in `<git root>/<name>`.
   4. If none exists, the footer briefly says "unknown file" with the name, and the agent is sent a follow-up question about which file you meant.
 
 ## Chat threads

@@ -10,7 +10,7 @@ import (
 	"google.golang.org/protobuf/proto"
 )
 
-const pkg = "modules/app/zettel/daemon/internal/merge"
+const pkg = "daemon/internal/merge"
 
 func TestOfSplitsARunIntoItsCases(t *testing.T) {
 	tests := []struct {

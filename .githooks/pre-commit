@@ -5,7 +5,7 @@
 #
 # THE TEST SUITE IS NO LONGER RUN HERE.  It used to be: every commit that
 # staged a Zettel file ran the whole unified suite
-# (modules/app/zettel/bin/test-all.sh) before the commit was allowed.
+# (bin/test-all.sh) before the commit was allowed.
 # That gate now lives in the WORKSPACE-MERGE machinery instead —
 # daemon/internal/workspace/merge (merge.Driver's per-commit pick loop and
 # merge.SuiteRunner) runs the target repository's suite after EVERY

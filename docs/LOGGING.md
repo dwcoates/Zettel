@@ -7,7 +7,7 @@ retrievable efficiently; and all of it is codified in AGENTS.md.
 
 ## The contract is `logging-contract.md`
 
-`modules/app/zettel/logging-contract.md` already states the shared
+`logging-contract.md` already states the shared
 record schema, the per-workspace persistence layout
 (`<workspace>/.claude/emacs/{emacs,daemon,shim,webapp,sidecar}.log`, each a
 canonical symlink to a runtime-owned target), runtime ownership, the

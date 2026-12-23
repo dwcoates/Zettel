@@ -669,7 +669,7 @@ A map built inside its `defvar' kept the first load's chords forever, so
   "Reloading inside a worktree picks up THAT worktree's checkout."
   (zettel-workspace-test--with-clean-state
     (let* ((root (make-temp-file "zettel-workspace-reload" t))
-           (config (expand-file-name "modules/app/zettel/config.el" root)))
+           (config (expand-file-name "config.el" root)))
       (unwind-protect
           (progn
             (make-directory (file-name-directory config) t)

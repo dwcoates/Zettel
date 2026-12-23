@@ -44,7 +44,7 @@ func newInvestigation(t *testing.T, f *fakeWorkspaces) Investigation {
 	if err := os.WriteFile(filepath.Join(state, "daemon.addr"), []byte("127.0.0.1:1\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	return Investigation{Module: "/repo/modules/app/zettel", Git: f.git, Dispatch: f.dispatch, StateDir: state, RunLog: "/tmp/runs/1/test-all.log"}
+	return Investigation{Module: "/repo", Git: f.git, Dispatch: f.dispatch, StateDir: state, RunLog: "/tmp/runs/1/test-all.log"}
 }
 
 var leakTrouble = &Trouble{Leaks: []Leak{{Device: "/dev/disk4", Pid: 7583, PidAlive: true, Mounts: []string{"/private/tmp/artr-7583"}}}}

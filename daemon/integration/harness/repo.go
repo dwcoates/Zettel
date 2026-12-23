@@ -268,7 +268,7 @@ func (r *Repo) CommitIn(worktree, file, content string) string {
 // the gate runs every suite exactly as it did before selection narrowed (a
 // path outside the module, the owner's configuration, selects nothing and
 // the gate would run nothing).
-const DefaultWorkPath = "modules/app/zettel/work.txt"
+const DefaultWorkPath = "work.txt"
 
 // CommitWork records one commit of WORK on the branch checked out in the
 // worktree at dir, as the workspace's agent would have made it, and answers

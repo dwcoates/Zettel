@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 
 # Tests run only at background priority: re-exec once through bin/background.sh.
-[[ -n ${ZETTEL_BACKGROUND_PRIORITY:-} ]] || exec "$(dirname "${BASH_SOURCE[0]}")/../modules/app/zettel/bin/background.sh" bash "${BASH_SOURCE[0]}" "$@"
+[[ -n ${ZETTEL_BACKGROUND_PRIORITY:-} ]] || exec "$(dirname "${BASH_SOURCE[0]}")/../bin/background.sh" bash "${BASH_SOURCE[0]}" "$@"
 
 # test-safe-test-run.sh — hermetic tests for safe-test-run.sh's `--` mode, the
 # git-state net bin/test-all.sh runs its whole parallel run inside.
@@ -18,17 +18,17 @@ set -euo pipefail
 
 THIS_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 SCRIPT_UNDER_TEST="$THIS_DIR/safe-test-run.sh"
-FAKE_GIT="$THIS_DIR/../modules/app/zettel/bin/fake-git.sh"
+FAKE_GIT="$THIS_DIR/../bin/fake-git.sh"
 
 # This harness runs inside git hooks, agent sessions and other nets: no
 # caller binding may reach a fixture.
 # shellcheck source=/dev/null
-. "$THIS_DIR/../modules/app/zettel/bin/lib-fake-git-fixture.sh"
+. "$THIS_DIR/../bin/lib-fake-git-fixture.sh"
 clear_live_git_bindings
 unset ZETTEL_SAFE_TEST_RUN
 
-# shellcheck source=../modules/app/zettel/bin/lib-harness-report.sh
-. "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)/../modules/app/zettel/bin/lib-harness-report.sh"
+# shellcheck source=../bin/lib-harness-report.sh
+. "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)/../bin/lib-harness-report.sh"
 TMP="$(mktemp -d "${TMPDIR:-/tmp}/tmp.XXXXXXXXXX")"
 trap 'rm -rf "$TMP"' EXIT
 
@@ -44,8 +44,8 @@ new_case() {
     REPO="$(cd "$(mktemp -d "$TMP/case.XXXXXX")" && pwd)"
     G="$REPO/.fakegit"
     git -C "$REPO" init
-    mkdir -p "$REPO/modules/app/zettel/lisp"
-    : >"$REPO/modules/app/zettel/lisp/test-zettel.el"
+    mkdir -p "$REPO/lisp"
+    : >"$REPO/lisp/test-zettel.el"
     git -C "$REPO" add -A
     git -C "$REPO" commit -m base
     install_checked_in_hook "$REPO" reference-transaction
@@ -205,7 +205,7 @@ t_head_moved_by_the_command_is_drift() {
 # tests run.
 t_a_dirtied_working_tree_is_not_drift() {
     new_case
-    run_net -- sh -c 'echo dirty >"$0"' "$REPO/modules/app/zettel/lisp/test-zettel.el"
+    run_net -- sh -c 'echo dirty >"$0"' "$REPO/lisp/test-zettel.el"
     if [ "$RC" -eq 0 ] && [[ "$OUT" != *"DRIFT DETECTED"* ]] && [ -z "$(checkpoints)" ]; then
         pass "a working tree changed during the run is not drift"
     else

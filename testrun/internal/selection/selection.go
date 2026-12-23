@@ -295,7 +295,7 @@ func resolveGo(p *testrunv1.TestSelectionGoPackage, l suites.Layout) (roster.Sui
 // ertPath answers an ERT selection's file relative to the repository root.
 // A bare file name (no directory) names the file of that name in the ERT
 // suite's own directory, so `test-wire-verbs.el` and
-// `modules/app/zettel/lisp/test-wire-verbs.el` select the same unit.
+// `lisp/test-wire-verbs.el` select the same unit.
 func ertPath(l suites.Layout, file string) (string, error) {
 	if file == "" || strings.ContainsRune(file, '/') {
 		return file, nil

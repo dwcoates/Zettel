@@ -28,7 +28,7 @@ func newScriptBuilder(t *testing.T, answers map[string]runAnswer) (*ScriptBuilde
 	runner := &scriptedRunner{answers: answers}
 	log := dlog.NewTestLogger()
 	return &ScriptBuilder{
-		ModuleRoot: "/checkout/modules/app/zettel",
+		ModuleRoot: "/checkout",
 		LogDir:     t.TempDir(),
 		Runner:     runner,
 		Clock:      newStepClock(),
@@ -74,9 +74,9 @@ func (o *stepObserver) Told() []string {
 }
 
 const (
-	protoStep  = "bash /checkout/modules/app/zettel/bin/build-frontend.sh proto"
-	targetStep = "bash /checkout/modules/app/zettel/bin/build-frontend.sh --out /staging/1 "
-	wifiStep   = "bash /checkout/modules/app/zettel/wifi-helper/build.sh /staging/1/wifi-helper/ZettelWifi.app --reuse /home/zettel-home/ZettelWifi.app"
+	protoStep  = "bash /checkout/bin/build-frontend.sh proto"
+	targetStep = "bash /checkout/bin/build-frontend.sh --out /staging/1 "
+	wifiStep   = "bash /checkout/wifi-helper/build.sh /staging/1/wifi-helper/ZettelWifi.app --reuse /home/zettel-home/ZettelWifi.app"
 )
 
 // sortedCopy is xs sorted, for comparing what concurrent steps did.

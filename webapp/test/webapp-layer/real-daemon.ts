@@ -44,7 +44,7 @@ declare module "vitest" {
 const HOW_TO_RUN =
   "the webapp e2e layer is driven by the Go cross-system world, which owns the real " +
   "store/sidecar/daemon/shim lifecycle: run it as " +
-  "`go test ./modules/app/zettel/e2e -run TestWebappLayer`, not as a bare vitest invocation";
+  "`go test ./e2e -run TestWebappLayer`, not as a bare vitest invocation";
 
 export interface RealDaemon {
   /** The daemon's base url, as the app's transport is pointed at it. */

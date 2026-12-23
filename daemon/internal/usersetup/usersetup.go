@@ -8,7 +8,7 @@ package usersetup
 import "fmt"
 
 // Doc is the Setup section every per-user value is documented in.
-const Doc = "the Setup section of modules/app/zettel/docs/USER-GUIDE.md"
+const Doc = "the Setup section of docs/USER-GUIDE.md"
 
 // Errorf is fmt.Errorf with the pointer to Doc appended, so every error about a
 // per-user value tells its reader where the value is set.

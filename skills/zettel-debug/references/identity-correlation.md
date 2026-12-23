@@ -36,14 +36,14 @@ cd /absolute/workspace && pwd -P
 List the workspace's canonical runtime logs:
 
 ```sh
-modules/app/zettel/scripts/zettel-log-discovery.sh \
+scripts/zettel-log-discovery.sh \
   --workspace /absolute/workspace
 ```
 
 Filter all workspace runtimes by either session namespace:
 
 ```sh
-modules/app/zettel/scripts/zettel-log-discovery.sh \
+scripts/zettel-log-discovery.sh \
   --workspace /absolute/workspace \
   --session "$SESSION_ID" \
   --tail 2000
@@ -52,7 +52,7 @@ modules/app/zettel/scripts/zettel-log-discovery.sh \
 Filter one process:
 
 ```sh
-modules/app/zettel/scripts/zettel-log-discovery.sh \
+scripts/zettel-log-discovery.sh \
   --workspace /absolute/workspace \
   --runtime shim \
   --pid 12345 \
@@ -66,7 +66,7 @@ each JSON object as the namespace declaration.
 Extract identity fields without searching message text:
 
 ```sh
-modules/app/zettel/scripts/zettel-log-discovery.sh \
+scripts/zettel-log-discovery.sh \
   --workspace /absolute/workspace \
   --runtime daemon \
   --session "$SESSION_ID" \
@@ -156,7 +156,7 @@ THE TRAPS, each of which has produced a wrong provenance conclusion:
   exclusion lines before concluding a workspace had no prior conversation:
 
 ```sh
-modules/app/zettel/scripts/zettel-log-discovery.sh   --workspace /absolute/workspace --runtime daemon |
+scripts/zettel-log-discovery.sh   --workspace /absolute/workspace --runtime daemon |
   grep 'resume-resolve:'
 ```
 

@@ -153,7 +153,7 @@ func landWithVersion(t *testing.T, h *harness, v *wsm.VersionIncrement) error {
 	t.Helper()
 	h.emacsRepo()
 	h.landsCleanly("abc123def4567")
-	h.git.changed = []string{"modules/app/zettel/daemon/x.go"}
+	h.git.changed = []string{"daemon/x.go"}
 	h.gatePasses("daemon")
 	if err := h.request(t, withVersion(v), RequestedByAgent); err != nil {
 		t.Fatalf("Enqueue: %v", err)

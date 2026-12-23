@@ -236,7 +236,7 @@ availability_rows() {
 # live_skill_links: the names of the skills the manifest links globally from
 # this module and has not retired, one per line, sorted.
 live_skill_links() {
-  jq -r '.requirements[] | select(.kind == "skill_link" and (.retired | not) and ((.source.repo // "") | startswith("modules/app/zettel/skills/"))) | .name' \
+  jq -r '.requirements[] | select(.kind == "skill_link" and (.retired | not) and ((.source.repo // "") | startswith("skills/"))) | .name' \
     "$MODULE/requirements.json" | sort
 }
 

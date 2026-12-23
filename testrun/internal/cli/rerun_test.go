@@ -120,7 +120,7 @@ func TestARerunWhoseListingFailsIsAbortedRunningAndDroppingNothing(t *testing.T)
 	// Arrange
 	h, stream := rerunHarness(t, rerunLister{err: errors.New("go/build broke")})
 	sel := &testrunv1.TestSelection{Target: &testrunv1.TestSelection_GoPackage{GoPackage: &testrunv1.TestSelectionGoPackage{
-		PackageDir: "modules/app/zettel/daemon/internal/merge", Tests: &testrunv1.TestSelectionGoPackage_All{All: &testrunv1.TestSelectionGoAllTests{}}}}}
+		PackageDir: "daemon/internal/merge", Tests: &testrunv1.TestSelectionGoPackage_All{All: &testrunv1.TestSelectionGoAllTests{}}}}}
 
 	// Act
 	code := h.run(t, "--selection", writeSelection(t, rerunOf(sel)))

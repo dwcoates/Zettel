@@ -222,7 +222,7 @@ var lineSuffix = regexp.MustCompile(`^(.+):([1-9][0-9]*)$`)
 //  1. a HOME-RELATIVE path (`~/rest`), beneath home (dirpath.Absolute);
 //  2. an absolute path, as given;
 //  3. a path with a directory part, relative to the worktree root;
-//  4. a BARE name, under <worktree>/modules/app/zettel, then under the git
+//  4. a BARE name, under <worktree>, then under the git
 //     project root of the worktree.
 //
 // An optional `:<line>` suffix is split off first. A resolved path may lie

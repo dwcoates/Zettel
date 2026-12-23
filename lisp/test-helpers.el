@@ -59,7 +59,7 @@ load (BATCH-P nil) is already inert and is never refused."
                    "background priority, through bin/background.sh.  Run "
                    "`bin/background.sh emacs -batch -Q -l ert -l "
                    "lisp/test-<module>.el -f ert-run-tests-batch-and-exit' "
-                   "from modules/app/zettel/.  "
+                   "from .  "
                    "ZETTEL_BACKGROUND_PRIORITY is unset, so this run "
                    "was never demoted"))))
 

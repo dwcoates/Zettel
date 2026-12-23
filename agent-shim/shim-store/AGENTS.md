@@ -1308,7 +1308,7 @@ full path, rotation, attribution, and level-switch table is in
 ## Suites
 
 ```bash
-cd modules/app/zettel/agent-shim/shim-store
+cd agent-shim/shim-store
 go build ./... && go vet ./...
 ```
 
@@ -1383,7 +1383,7 @@ whole module end to end over a socket).
 - Maintain at least 90% statement coverage. Until the measured store baseline
   reaches that target, never reduce it, report the gap explicitly, and add
   focused tests for every critical branch and every error path changed.
-- `modules/app/zettel/bin/test-all.sh` (from the repository root) runs
+- `bin/test-all.sh` (from the repository root) runs
   every tracked suite across the module;
   `bin/report-logging-density.sh store` is a rough review aid, not semantic
   coverage — audit critical branches and errors directly even when its ratio

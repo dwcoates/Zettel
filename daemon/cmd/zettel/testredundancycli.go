@@ -23,7 +23,7 @@ import (
 // `testrun redundancy` measurement, run by the daemon (zettel.v1
 // RunRedundancy) from the workspace's worktree.
 //
-// The flags are the tool's own (modules/app/zettel/AGENTS.md, "Which
+// The flags are the tool's own (AGENTS.md, "Which
 // tests are redundant"). A flag left off is left unset in the request, so the
 // tool's own default holds. Paths are relative to the working directory (or
 // absolute); -out and -in are made absolute, every other path relative to the

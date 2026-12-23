@@ -4,10 +4,10 @@
 #
 # Implements the static half of AGENTS.md "No External Processes or
 # External State in Tests".  The runtime half (per-test guards) lives
-# in `modules/app/zettel/lisp/test-helpers.el'.
+# in `lisp/test-helpers.el'.
 #
 # Rule:
-#   Production code (modules/app/zettel/lisp/*.el plus the three root
+#   Production code (lisp/*.el plus the three root
 #   files Doom resolves by name, excluding test-*.el
 #   and the wrapper-defining `core.el') may invoke external binaries
 #   ONLY through a function listed in
@@ -45,10 +45,10 @@
 
 set -euo pipefail
 # shellcheck source=/dev/null
-. "$(dirname "${BASH_SOURCE[0]}")/../modules/app/zettel/bin/lib-grep-in.sh"
+. "$(dirname "${BASH_SOURCE[0]}")/../bin/lib-grep-in.sh"
 
 REPO_ROOT="$(git rev-parse --show-toplevel)"
-MODULE_DIR="$REPO_ROOT/modules/app/zettel"
+MODULE_DIR="$REPO_ROOT"
 # The elisp sources and suites live in lisp/; only the three files Doom's
 # module loader resolves by exact path (config.el, packages.el, doctor.el)
 # remain at the module root.  Both directories carry production code, so

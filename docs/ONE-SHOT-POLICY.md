@@ -30,7 +30,7 @@ So a repository writes its preamble itself, in
 <repository main checkout root>/.zettel/prompts/
 ```
 
-The daemon's own prompt corpus (`modules/app/zettel/prompts/`) is the
+The daemon's own prompt corpus (`prompts/`) is the
 policy of **exactly one** repository — the one this checkout lives in — and is
 **never** a fallback for any other. A repository that states no policy does not
 inherit doom's: the daemon refuses the one-shot create, and the editor draws
@@ -50,7 +50,7 @@ its header must appear in its body, and none may be invented. Copy the
 corresponding corpus file as a starting point.
 
 The completion directive is the daemon's own
-(`modules/app/zettel/prompts/oneshot-completion-directive.md`) and is the
+(`prompts/oneshot-completion-directive.md`) and is the
 same for every repository; a repository states none. The prompts a deploy runs
 before or after it lands are prompt hooks in the repository's deploy config,
 not files here.
@@ -68,7 +68,7 @@ not files here.
 Every one-shot create records the source it chose:
 
 ```sh
-modules/app/zettel/bin/logs.sh --all --since 1h --runtime daemon \
+bin/logs.sh --all --since 1h --runtime daemon \
   --match 'daemon\.workspace\.oneshot_policy_source' \
   --fields operation,message,repository_root,source,policy_dir
 ```

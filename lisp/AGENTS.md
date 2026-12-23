@@ -312,7 +312,7 @@ source, a module tree the test writes) is named with its reason in
 
 ### What is real and what is a mock in the ERT suites
 
-Two module-wide rules govern every `test-*.el` suite (`modules/app/zettel/AGENTS.md`): "Tests NEVER run real git or a real vendor" and "A system's integration tests run that system alone; every other system is a mock".
+Two module-wide rules govern every `test-*.el` suite (`AGENTS.md`): "Tests NEVER run real git or a real vendor" and "A system's integration tests run that system alone; every other system is a mock".
 
 - Real: the elisp, the one system under test.
 - Daemon: the fake daemon (`lisp/testsupport/fakedaemon`) in the `test-integration-*.el` suites, and stubs everywhere else. No real `zettel` is started by any ERT suite.

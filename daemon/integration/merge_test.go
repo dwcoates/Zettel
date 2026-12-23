@@ -338,7 +338,7 @@ func heldLanding(t *testing.T) (*harness.Daemon, *workspacev1.RepositoryRef) {
 	}
 	repoRef := mergeRepositoryRef(t, d2, repo)
 	f := mergeCreateChild(t, d2, repoRef, "held", "do the held thing", nil)
-	writeCommit(t, repo, f.ws.GetDir(), "modules/app/zettel/daemon/cmd/zettel/main.go", "landed while held\n")
+	writeCommit(t, repo, f.ws.GetDir(), "daemon/cmd/zettel/main.go", "landed while held\n")
 	root := f.watchRootFeed()
 	if _, err := d2.Client().FinishWorkspace(d2.Ctx(), connect.NewRequest(harness.FinishRequest(f.ws))); err != nil {
 		t.Fatalf("FinishWorkspace = error %v, want the deploy enqueued", err)
@@ -618,7 +618,7 @@ func TestTheTestsTabPaintsANSISpansFromTheScriptedOutput(t *testing.T) {
 	f, d, repo, script := mergeCleanRepo(t)
 	script.SetExitCode(0)
 	script.SetStdout("\x1b[32mall green\x1b[0m\ndaemon: passed in 1s\n")
-	writeCommit(t, repo, f.ws.GetDir(), "modules/app/zettel/daemon/internal/merge/paint.go", "touched\n")
+	writeCommit(t, repo, f.ws.GetDir(), "daemon/internal/merge/paint.go", "touched\n")
 
 	// THE FEED IS SUBSCRIBED BEFORE THE MERGE IS ENQUEUED. A landing tears the
 	// merged workspace's worktree down, and the feed resolves its log sink by
@@ -675,7 +675,7 @@ func TestTheTestsTabPaintsANSISpansFromTheScriptedOutput(t *testing.T) {
 
 // ---------------------------------------------------------------------------
 // The merge ledger holds the tab intervals. NO rpc serves it (grepped
-// modules/app/zettel/proto and internal/wsm/mergeledger.go); it is
+// proto and internal/wsm/mergeledger.go); it is
 // persisted only in the workspace state database's merge_tab_intervals table,
 // so this test reads it directly with harness.WithDB, ONLY AFTER stopping the
 // daemon, per that helper's own documented contract.

@@ -21,4 +21,4 @@
   - A failed compaction or summary is refused `compaction_failed`: the
     switch stands, and the next start of the session asks for it again.
   - Take or release it only when the user asks for it.
-  - The design is `modules/app/zettel/docs/protobuf-design/queue-bypass-mode.md`.
+  - The design is `docs/protobuf-design/queue-bypass-mode.md`.

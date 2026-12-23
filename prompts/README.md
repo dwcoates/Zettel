@@ -81,7 +81,7 @@ A blank prompt would submit an empty turn and a half-substituted one would ship
 
 | Runtime | Resolution |
 | --- | --- |
-| Daemon (Go) | Walks up from its own executable to the checkout it was deployed from, then to `modules/app/zettel/prompts`. Override with `ZETTEL_PROMPTS_DIR` to keep customizations outside the repository. |
+| Daemon (Go) | Walks up from its own executable to the checkout it was deployed from, then to `prompts`. Override with `ZETTEL_PROMPTS_DIR` to keep customizations outside the repository. |
 | Emacs (Elisp) | `zettel-prompts-dir`, resolved next to the module's source at load time. |
 
 ## What is *not* here

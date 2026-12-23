@@ -604,7 +604,7 @@ func TestResolvePathsTakesTheLockDirectoryFromSessionlock(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			// Arrange.
-			t.Setenv("ZETTEL_CHECKOUT", "/repo/modules/app/zettel")
+			t.Setenv("ZETTEL_CHECKOUT", "/repo")
 			t.Setenv(sessionlock.RunDirEnv, tt.env)
 
 			// Act.
@@ -863,7 +863,7 @@ func TestSlackChannelSubdomain(t *testing.T) {
 
 func TestResolvePathsNamesTheRequirementsManifestAtTheModuleRoot(t *testing.T) {
 	// Arrange
-	root := filepath.FromSlash("/repo/modules/app/zettel")
+	root := filepath.FromSlash("/repo")
 	t.Setenv("ZETTEL_CHECKOUT", root)
 	t.Setenv(sessionlock.RunDirEnv, "/tmp/locks")
 

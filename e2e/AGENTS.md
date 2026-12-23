@@ -1,6 +1,6 @@
 # e2e/
 
-The end-to-end suite: the one place several real Zettel systems (daemon, shim, store, sidecar, webapp layer) run together. The module-wide rule "A system's integration tests run that system alone" (`modules/app/zettel/AGENTS.md`) is what this suite is exempt from, and nothing else here is.
+The end-to-end suite: the one place several real Zettel systems (daemon, shim, store, sidecar, webapp layer) run together. The module-wide rule "A system's integration tests run that system alone" (`AGENTS.md`) is what this suite is exempt from, and nothing else here is.
 
 ## Git and the vendor are always mocks
 
@@ -15,9 +15,9 @@ The module-wide rule "Tests NEVER run real git or a real vendor" applies here in
 - A scenario's body is one `scenario(t, steps...)` call (`scenario_test.go`, over `kit/scenario`).
   - The scenario runs in parallel with the other scenarios.
   - Its steps run in order, each a function `testXxx(t *testing.T)` reported as the case `Scenario/Xxx`.
-  - A step builds or takes its own world and owns its own workspaces, under `modules/app/zettel/AGENTS.md` "Integration tests share one canonical process, each case on its own slice".
+  - A step builds or takes its own world and owns its own workspaces, under `AGENTS.md` "Integration tests share one canonical process, each case on its own slice".
 - `TestEveryStepRunsInExactlyOneScenario` and `TestEveryWorldBuildingTestIsAScenario` (`kit/scans/inventory_unit_test.go`) fail a step no scenario lists and a world-building test outside a scenario.
-- Every scenario and every step names the seam it proves on a line of its own in its doc comment: `Seam: <family>` for a family of `testdata/scenario-goldens` (whose wiring test it is), or `Seam: <producer> -> <consumer>, <what crosses>` (`modules/app/zettel/AGENTS.md`, "An e2e test proves a seam between real systems, and nothing else"). `TestEveryScenarioAndStepNamesItsSeam` fails one that names none or a line in neither form; `seamClaims` (`kit/scans/inventory_test.go`) is the one reader of the line, the scenario matrix's included. Exempt, with why, is the one scenario in `seamExempt`: `TestHarness` (the harness's own World machinery).
+- Every scenario and every step names the seam it proves on a line of its own in its doc comment: `Seam: <family>` for a family of `testdata/scenario-goldens` (whose wiring test it is), or `Seam: <producer> -> <consumer>, <what crosses>` (`AGENTS.md`, "An e2e test proves a seam between real systems, and nothing else"). `TestEveryScenarioAndStepNamesItsSeam` fails one that names none or a line in neither form; `seamClaims` (`kit/scans/inventory_test.go`) is the one reader of the line, the scenario matrix's included. Exempt, with why, is the one scenario in `seamExempt`: `TestHarness` (the harness's own World machinery).
 - A step reruns alone by its path: `-go e2e=TestTurns/ContextUsage`.
 - Where new e2e coverage goes is the `zettel-tests` skill's rule ("E2E coverage is a step of a scenario").
 - A step retired into a system's own tier, whose scenario no other e2e test drives, is pinned in `SCENARIO-MATRIX.md` section (f) with its replacement tests in the runner's selection syntax (`-go DIR=TestName`, `-vitest FILE=suite test`), one in the shim's tier and one in the daemon's. The matrix check (`kit/scans/retired_test.go`) fails a pin whose test does not exist, and counts the scenario covered only while both halves' pins stand. A step whose replacements sit in one system's tier is pinned in section (g) instead, the same way: its pins must exist, and it counts nothing covered.
@@ -35,7 +35,7 @@ The module-wide rule "Tests NEVER run real git or a real vendor" applies here in
   - A cold boot or relaunch inside the step starts its successor through `w.SuccessorOpts(t)` as before.
 - Only a step that stops or restarts the STORE (its lifecycle is the subject, such as the store's shutdown record or a real store outage), or whose precondition is its own alone (a world option or environment value only it sets), builds its own World with `stack.NewWorld`, and its doc comment says why.
 - The shared and group Worlds' store and sidecar are shared: stopping or restarting them from a step fails it.
-- The rule is `modules/app/zettel/AGENTS.md`, "Integration tests share one canonical process, each case on its own slice".
+- The rule is `AGENTS.md`, "Integration tests share one canonical process, each case on its own slice".
 
 ## The harness lives in kit/, and its own tests run there
 

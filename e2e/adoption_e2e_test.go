@@ -375,7 +375,7 @@ func adAwaitAddrFileChange(t *testing.T, d *harness.Daemon, want string) {
 // own checkout, the same one daemon/integration/drain_rollout_test.go's
 // drainTriggerDeploy commits. What the landing's deploy changes is the staged
 // build's, never the path's.
-const adSelfMergeTriggerPath = "modules/app/zettel/daemon/cmd/zettel/main.go"
+const adSelfMergeTriggerPath = "daemon/cmd/zettel/main.go"
 
 // ===========================================================================
 // A handed-over workspace with no session draws its feed with no prompt

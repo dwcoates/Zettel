@@ -1,6 +1,6 @@
 # daemon/integration/
 
-The daemon's integration suite. Two module-wide rules govern every test here (`modules/app/zettel/AGENTS.md`):
+The daemon's integration suite. Two module-wide rules govern every test here (`AGENTS.md`):
 
 - "Tests NEVER run real git or a real vendor"
 - "A system's integration tests run that system alone; every other system is a mock"

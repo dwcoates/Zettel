@@ -66,7 +66,7 @@ the refresh `setq' is gated behind `noninteractive')."
 
 (ert-deftest zettel-workspace-config-test-compute-version/returns-trimmed-sha ()
   "`--compute-version' returns the SHA produced by the early-git wrapper."
-  (let ((zettel-workspace--config-file "/tmp/doom/modules/app/zettel/config.el"))
+  (let ((zettel-workspace--config-file "/tmp/doom/config.el"))
     (cl-letf (((symbol-function 'zettel-workspace--early-git-string)
                (lambda (&rest _args) "deadbeefcafef00d")))
       (should (equal (zettel-workspace--compute-version) "deadbeefcafef00d")))))
@@ -74,18 +74,18 @@ the refresh `setq' is gated behind `noninteractive')."
 (ert-deftest zettel-workspace-config-test-compute-version/passes-config-dir-to-git ()
   "`--compute-version' runs `rev-parse HEAD' in the config file's directory
 so a linked worktree reports its own SHA."
-  (let ((zettel-workspace--config-file "/tmp/doom/modules/app/zettel/config.el")
+  (let ((zettel-workspace--config-file "/tmp/doom/config.el")
         (captured nil))
     (cl-letf (((symbol-function 'zettel-workspace--early-git-string)
                (lambda (&rest args) (setq captured args) "abc123")))
       (zettel-workspace--compute-version)
       (should (equal captured
-                     '("-C" "/tmp/doom/modules/app/zettel/"
+                     '("-C" "/tmp/doom/"
                        "rev-parse" "HEAD"))))))
 
 (ert-deftest zettel-workspace-config-test-compute-version/empty-sha-is-nil ()
   "An empty string from git (not a repo, etc.) maps to nil, not \"\"."
-  (let ((zettel-workspace--config-file "/tmp/doom/modules/app/zettel/config.el"))
+  (let ((zettel-workspace--config-file "/tmp/doom/config.el"))
     (cl-letf (((symbol-function 'zettel-workspace--early-git-string)
                (lambda (&rest _args) "")))
       (should (null (zettel-workspace--compute-version))))))

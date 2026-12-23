@@ -1291,7 +1291,7 @@ kill -SIGUSR2 <pid>
 
 For any current or historical Zettel behavior, use the complete controller
 at
-`<current-repository-root>/modules/app/zettel/skills/zettel-debug/SKILL.md`
+`<current-repository-root>/skills/zettel-debug/SKILL.md`
 through `/zettel-debug`. The skill
 derives the relevant evidence playbooks and owns operational procedures for
 health, readiness, identity correlation, structured logs, SSM and store SQL,
@@ -1880,7 +1880,7 @@ out of date, and restarts what is, WHEN it may.
     landed, and never waits on the build.
   - A change merged onto master by hand is followed by ONE deploy, in the same
     breath and never behind a question:
-    `modules/app/zettel/daemon/bin/zettel deploy` (or
+    `daemon/bin/zettel deploy` (or
     `M-x zettel-workspace-deploy` in Emacs).
 - A change whose tests are red is not landed, so it is not deployed.
 - The deploy's answer is its DECISIONS, one per component; what follows
@@ -2459,7 +2459,7 @@ is refused, never created. It shares its display with `zettel-workspace-popup-sh
   `OpenInEditor{feed_link}` and the DAEMON resolves the href, in this order:
   a home-relative path (`~/rest`, beneath the daemon's home); an absolute
   path; a path relative to the worktree root; a bare name as
-  `<worktree>/modules/app/zettel/<name>`, then `<git root>/<name>`. A
+  `<worktree>/<name>`, then `<git root>/<name>`. A
   resolved link is relayed to Emacs as the same `open_in_editor` push a
   `workspace_file` target produces. An unresolved link draws the footer's
   transient "unknown file <name>" line (no status change) and queues a
@@ -2476,8 +2476,8 @@ is refused, never created. It shares its display with `zettel-workspace-popup-sh
 
 Every file or directory an agent names in a prompt, a response, a plan, a
 report or a commit message is written as its full path on disk, starting at
-the home directory: `~/.config/doom/modules/app/zettel/webapp/src/footer/footer.ts`,
-with an optional `:<line>` suffix (`~/.config/doom/modules/app/zettel/daemon/internal/workspace/links.go:193`).
+the home directory: `~/.config/doom/webapp/src/footer/footer.ts`,
+with an optional `:<line>` suffix (`~/.config/doom/daemon/internal/workspace/links.go:193`).
 This holds for an agent's visible reasoning as much as for its answer, because
 the feed renders both and both are clicked. Files TRACKED in the repository
 (this file, code comments, design docs) keep naming paths relative to the
@@ -2492,7 +2492,7 @@ those paths are read in the source, not clicked in a bubble.
   reader's workspace holds.
 - **Never** a bare file name (`footer.ts`), a path relative to your working
   directory (`daemon/internal/workspace/links.go` while in
-  `~/.config/doom/modules/app/zettel`), a path relative to the repository
+  `~/.config/doom`), a path relative to the repository
   root, or an absolute path through a user's home (`/Users/<name>/...`).
 
 Why:
@@ -2503,7 +2503,7 @@ Why:
   (`OpenInEditorFeedLink` in `proto/src/zettel/v1/endpoint_open_in_editor.proto`).
   A bare name is looked for in two fixed places only, so a file anywhere
   deeper fails to open (2026-10-08: a bare `footer.ts` in a bubble resolved to
-  `modules/app/zettel/footer.ts` and the repository root, and the real
+  `footer.ts` and the repository root, and the real
   `webapp/src/footer/footer.ts` was never found). A relative path is joined to
   the worktree root, which is wrong whenever the writer meant another
   directory.
@@ -2791,7 +2791,7 @@ answer to a database that has outgrown its machine — not pruning, and not a
 migration.
 
 ```sh
-ZETTEL_STORE_RESET=1 modules/app/zettel/bin/store-reset.sh
+ZETTEL_STORE_RESET=1 bin/store-reset.sh
 ```
 
 It refuses unless `ZETTEL_STORE_RESET` is exactly `1`. `--keep-down`
@@ -2811,7 +2811,7 @@ daemon-known workspace and central sink:
 ```sh
 from="2026-09-10T14:00:00-04:00"
 to="2026-09-10T14:30:00-04:00"
-modules/app/zettel/bin/logs.sh --harvest "$from" "$to"
+bin/logs.sh --harvest "$from" "$to"
 ```
 
 The harvest table groups by workspace ID and directory, level, runtime,
@@ -2861,27 +2861,27 @@ has nothing incremental to append to).
    each?" — `--tally`, one `count level runtime operation` line per group,
    sorted by count descending:
    ```sh
-   modules/app/zettel/bin/logs.sh --all --level warn --since 30m --tally
+   bin/logs.sh --all --level warn --since 30m --tally
    ```
 2. "Show me ONE representative record per operation." — add `--sample N`
    (default a small N such as 1); with `--tally` it follows the count table,
    used alone it prints just the sample lines:
    ```sh
-   modules/app/zettel/bin/logs.sh --all --level warn --since 30m --tally --sample 1
+   bin/logs.sh --all --level warn --since 30m --tally --sample 1
    ```
 3. "What is the timeline of the interesting records for one
    process/workspace?" — `--timeline`, one `time level operation message`
    line per record in time order, message truncated to `--width` (default
    120):
    ```sh
-   modules/app/zettel/bin/logs.sh --workspace <id|dir|name> --since 1h --runtime shim --timeline
+   bin/logs.sh --workspace <id|dir|name> --since 1h --runtime shim --timeline
    ```
 4. "Give me the full message and context for exactly one operation." —
    narrow with `--runtime`/`--level` and `--match` on the operation name,
    then `--fields` to print exactly the named top-level or `context` fields,
    nothing else:
    ```sh
-   modules/app/zettel/bin/logs.sh --workspace <id|dir|name> --since 1h --runtime shim \
+   bin/logs.sh --workspace <id|dir|name> --since 1h --runtime shim \
      --match '"operation":"shim\.turn\.' --fields operation,message,cause
    ```
 
@@ -4199,8 +4199,8 @@ the staleness judgement and the recorded safe order, and they are how a
 service ends up running a binary no build report accounts for.
 
 ```sh
-modules/app/zettel/daemon/bin/zettel deploy          # decisions, one line per component
-modules/app/zettel/daemon/bin/zettel deploy -force   # ENDS RUNNING TURNS
+daemon/bin/zettel deploy          # decisions, one line per component
+daemon/bin/zettel deploy -force   # ENDS RUNNING TURNS
 ```
 
 `bin/build-frontend.sh` (no `--out`) is still how Emacs's cold start builds a

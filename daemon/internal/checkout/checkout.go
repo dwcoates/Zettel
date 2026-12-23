@@ -31,7 +31,7 @@ const marker = "modules/app/zettel"
 // and the search walks upward from the executable's directory. At each
 // ancestor, that ancestor is the root if its path ends with the marker, or
 // if it contains the marker as a subdirectory, in which case
-// "<ancestor>/modules/app/zettel" is the root; whichever is found first
+// "<ancestor>" is the root; whichever is found first
 // walking up wins.
 //
 // If neither the environment variable nor the walk yields a root, Root

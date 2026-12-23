@@ -78,14 +78,14 @@ interactive picker."
 
 (defun zettel-workspace--reload-config-file ()
   "Return the config.el path to reload for the current workspace.
-Prefers `<project-dir>/modules/app/zettel/config.el' when it exists,
+Prefers `<project-dir>/config.el' when it exists,
 so reloading inside a doom-config worktree picks up THAT worktree's
 checkout rather than the root copy the module was originally loaded from.
 Falls back to the original load path for workspaces that do not vendor
 the module."
   (let* ((ws (zettel-workspace--ws-current-name))
          (proj (and ws (zettel-workspace--ws-get ws :project-dir)))
-         (candidate (and proj (expand-file-name "modules/app/zettel/config.el" proj))))
+         (candidate (and proj (expand-file-name "config.el" proj))))
     (if (and candidate (file-exists-p candidate))
         candidate
       zettel-workspace--config-file)))

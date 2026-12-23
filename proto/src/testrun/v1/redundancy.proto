@@ -5,7 +5,7 @@
 // 2026-10-14). `testrun redundancy` is the one tool that measures it; this is
 // its request, which the daemon hands the workspace's runner whole
 // (zettel.v1.RunRedundancy). Every field is one of the tool's flags,
-// documented in modules/app/zettel/AGENTS.md, "Which tests are redundant".
+// documented in AGENTS.md, "Which tests are redundant".
 //
 // Every path is RELATIVE TO THE REPOSITORY ROOT, as a selection's is, except
 // `out_dir`, which is absolute: the measurement writes outside the checkout.
@@ -50,7 +50,7 @@ message RedundancyMeasurement {
   // (-max-coverage-drop).
   optional double max_coverage_drop = 3;
   // The pinned coverage baseline, e.g.
-  // "modules/app/zettel/testrun/coverage-baseline.json" (-baseline); ""
+  // "testrun/coverage-baseline.json" (-baseline); ""
   // holds each system to the measured population's own coverage.
   string baseline = 4;
   // A deletion set to VERIFY instead of minimizing, one case each (-delete).
@@ -76,7 +76,7 @@ message RedundancyGo {
   // REQUIRED. The common measurement settings.
   RedundancyMeasurement measurement = 1;
   // The Go module whose packages are mutated (-module), e.g.
-  // "modules/app/zettel/daemon". "" is the one roster suite's own module,
+  // "daemon". "" is the one roster suite's own module,
   // and only with `roster_suites` naming one suite.
   string module_dir = 2;
   // REQUIRED. What is measured.
@@ -156,7 +156,7 @@ message RedundancyGoPinCalls {
 message RedundancyVitest {
   // REQUIRED. The common measurement settings.
   RedundancyMeasurement measurement = 1;
-  // REQUIRED. The npm package directory, e.g. "modules/app/zettel/webapp"
+  // REQUIRED. The npm package directory, e.g. "webapp"
   // (-package).
   string package_dir = 2;
   // Its coverage system's name in the baseline (-system); "" is the package

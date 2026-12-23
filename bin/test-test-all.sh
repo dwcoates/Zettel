@@ -29,7 +29,7 @@ CSVHeader="run_id,recorded_at_utc,commit,branch,suite,duration_seconds,measure"
 # testrun that logs its arguments and exits with $STUB_TESTRUN_EXIT.
 make_tree() {
     local tree="$1"
-    local module="$tree/modules/app/zettel"
+    local module="$tree"
     mkdir -p "$module/bin" "$module/testrun" "$tree/.claude" "$tree/stubs"
     cp "$SCRIPT_SRC" "$module/bin/test-all.sh"
 
@@ -82,7 +82,7 @@ run_test_all() {
     set +e
     PATH="$path" STUB_LOG="$STUB_LOG" ZETTEL_TEST_LOG_ROOT="$tree/test-runs" \
         STUB_GO_FAIL="${STUB_GO_FAIL:-0}" STUB_GO_ERRORS="${STUB_GO_ERRORS:-}" STUB_TESTRUN_EXIT="${STUB_TESTRUN_EXIT:-0}" \
-        "$tree/modules/app/zettel/bin/test-all.sh" "$@" \
+        "$tree/bin/test-all.sh" "$@" \
         >"$tree/stdout" 2>"$tree/stderr"
     RUN_RC=$?
     set -e
@@ -110,7 +110,7 @@ stub_path() { printf '%s:/usr/bin:/bin' "$1/stubs"; }
 make_real_net_tree() {
     local tree="$1"
     local repo="$tree/repo"
-    local module="$repo/modules/app/zettel"
+    local module="$repo"
     mkdir -p "$module/bin" "$module/testrun" "$module/lisp" "$repo/.claude" "$tree/stubs"
     cp "$SCRIPT_SRC" "$module/bin/test-all.sh"
     cp "$REAL_SAFE_TEST_RUN" "$repo/.claude/safe-test-run.sh"
@@ -180,7 +180,7 @@ run_test_all_real_net() {
     RUN_OUT="$(cd "$tree/repo" && PATH="$tree/stubs:/usr/bin:/bin" STUB_LOG="$STUB_LOG" \
         ZETTEL_TEST_LOG_ROOT="$tree/test-runs" \
         STUB_RUN_EXIT="${STUB_RUN_EXIT:-0}" STUB_MOVE_HEAD="${STUB_MOVE_HEAD:-0}" \
-        bash "$tree/repo/modules/app/zettel/bin/test-all.sh" "$@" 2>&1)"
+        bash "$tree/repo/bin/test-all.sh" "$@" 2>&1)"
     RUN_RC=$?
     set -e
 }
@@ -191,12 +191,12 @@ test_integration_clean_record_run_exits_0_with_no_tag() {
     make_real_net_tree "$tree"
     run_test_all_real_net "$tree" --record
     if [ "$RUN_RC" -eq 0 ] \
-        && [ "$(cat "$tree/repo/modules/app/zettel/test_time.csv")" = "$(printf '%s\nrun1,t,1111111111111111111111111111111111111111,main,ert,1.000,unit-wall-sum' "$CSVHeader")" ] \
+        && [ "$(cat "$tree/repo/test_time.csv")" = "$(printf '%s\nrun1,t,1111111111111111111111111111111111111111,main,ert,1.000,unit-wall-sum' "$CSVHeader")" ] \
         && [ -z "$(grep '^refs/tags/zettel-test-checkpoint-' "$REFS" 2>/dev/null || true)" ]; then
         pass "a clean --record run exits 0, records the row, and leaves no checkpoint tag"
     else
         fail "a clean --record run exits 0, records the row, and leaves no checkpoint tag" \
-            "rc=$RUN_RC refs=$(cat "$REFS" 2>/dev/null) csv=$(cat "$tree/repo/modules/app/zettel/test_time.csv") out=$RUN_OUT"
+            "rc=$RUN_RC refs=$(cat "$REFS" 2>/dev/null) csv=$(cat "$tree/repo/test_time.csv") out=$RUN_OUT"
     fi
     rm -rf "$tree"
 }
@@ -210,11 +210,11 @@ test_integration_real_drift_during_record_run_is_still_caught() {
         && [[ "$RUN_OUT" == *"DRIFT DETECTED"* ]] \
         && [[ "$RUN_OUT" == *"refs this run's own git moved"* ]] \
         && [ -n "$(grep '^refs/tags/zettel-test-checkpoint-' "$REFS" 2>/dev/null || true)" ] \
-        && [ "$(cat "$tree/repo/modules/app/zettel/test_time.csv")" = "$CSVHeader" ]; then
+        && [ "$(cat "$tree/repo/test_time.csv")" = "$CSVHeader" ]; then
         pass "a HEAD moved by something other than the record write is still caught, and nothing is recorded"
     else
         fail "real drift during a --record run is still caught" \
-            "rc=$RUN_RC refs=$(cat "$REFS" 2>/dev/null) csv=$(cat "$tree/repo/modules/app/zettel/test_time.csv") out=$RUN_OUT"
+            "rc=$RUN_RC refs=$(cat "$REFS" 2>/dev/null) csv=$(cat "$tree/repo/test_time.csv") out=$RUN_OUT"
     fi
     rm -rf "$tree"
 }
@@ -226,12 +226,12 @@ test_integration_failed_suite_records_nothing() {
     STUB_RUN_EXIT=1 run_test_all_real_net "$tree" --record
     if [ "$RUN_RC" -eq 1 ] \
         && ! grep -q '^testrun finish-record ' "$STUB_LOG" \
-        && [ "$(cat "$tree/repo/modules/app/zettel/test_time.csv")" = "$CSVHeader" ] \
+        && [ "$(cat "$tree/repo/test_time.csv")" = "$CSVHeader" ] \
         && [ -z "$(grep '^refs/tags/zettel-test-checkpoint-' "$REFS" 2>/dev/null || true)" ]; then
         pass "a failed suite under the real net records nothing and leaves no checkpoint"
     else
         fail "a failed suite under the real net records nothing" \
-            "rc=$RUN_RC csv=$(cat "$tree/repo/modules/app/zettel/test_time.csv") out=$RUN_OUT"
+            "rc=$RUN_RC csv=$(cat "$tree/repo/test_time.csv") out=$RUN_OUT"
     fi
     rm -rf "$tree"
 }
@@ -246,11 +246,11 @@ test_integration_moved_commit_during_record_run_records_nothing() {
     STUB_MOVE_HEAD=1 run_test_all_real_net "$tree" --record
     if [ "$RUN_RC" -eq 2 ] \
         && ! grep -q '^testrun finish-record ' "$STUB_LOG" \
-        && [ "$(cat "$tree/repo/modules/app/zettel/test_time.csv")" = "$CSVHeader" ]; then
+        && [ "$(cat "$tree/repo/test_time.csv")" = "$CSVHeader" ]; then
         pass "a commit that moves during a --record run records nothing"
     else
         fail "a commit that moves during a --record run records nothing" \
-            "rc=$RUN_RC csv=$(cat "$tree/repo/modules/app/zettel/test_time.csv") out=$RUN_OUT"
+            "rc=$RUN_RC csv=$(cat "$tree/repo/test_time.csv") out=$RUN_OUT"
     fi
     rm -rf "$tree"
 }
@@ -261,7 +261,7 @@ test_runs_testrun_inside_the_git_net() {
     make_tree "$tree"
     run_test_all "$tree" "$(stub_path "$tree")" --suites ert,daemon
     local module want record_out
-    module="$(cd "$tree/modules/app/zettel" && pwd)"
+    module="$(cd "$tree" && pwd)"
     record_out="$(sed -n 's/^testrun run .*--record-out \(.*\)$/\1/p' "$STUB_LOG")"
     want="$(printf 'safe --\ntestrun run --module %s --suites ert,daemon --record-out %s' "$module" "$record_out")"
     if [ "$RUN_RC" -eq 0 ] && [ -n "$record_out" ] && [ "$(grep -v -e '^go ' -e '^marker=' -e '^runlog=' -e '^eventsenv=' "$STUB_LOG")" = "$want" ]; then
@@ -278,7 +278,7 @@ test_record_stages_inside_the_net_then_finishes_outside_it() {
     make_tree "$tree"
     run_test_all "$tree" "$(stub_path "$tree")" --suites ert,daemon --record
     local module
-    module="$(cd "$tree/modules/app/zettel" && pwd)"
+    module="$(cd "$tree" && pwd)"
     # finish-record is a SEPARATE testrun invocation, outside "safe --": the
     # whole point of the split is that committing this run's own history
     # never happens from inside the git-state net. Both calls share one
@@ -345,7 +345,7 @@ test_a_redundancy_request_runs_the_measurement_inside_the_net() {
     tree="$(mktemp -d "${TMPDIR:-/tmp}/tmp.XXXXXXXXXX")"
     make_tree "$tree"
     run_test_all "$tree" "$(stub_path "$tree")" --redundancy /req.pb
-    module="$(cd "$tree/modules/app/zettel" && pwd)"
+    module="$(cd "$tree" && pwd)"
     repo="$(cd "$tree" && pwd)"
     if [ "$RUN_RC" -eq 0 ] && [ "$(grep -e '^safe ' -e '^testrun ' "$STUB_LOG")" = "$(printf 'safe --\ntestrun redundancy --request /req.pb --repo %s' "$repo")" ] \
         && grep -q "^go build .* (in $module/testrun)$" "$STUB_LOG"; then
@@ -387,7 +387,7 @@ test_builds_the_runner_from_its_own_tree() {
     tree="$(mktemp -d "${TMPDIR:-/tmp}/tmp.XXXXXXXXXX")"
     make_tree "$tree"
     run_test_all "$tree" "$(stub_path "$tree")"
-    if grep -q "^go build -o .*/testrun \. (in $(cd "$tree/modules/app/zettel/testrun" && pwd))$" "$STUB_LOG"; then
+    if grep -q "^go build -o .*/testrun \. (in $(cd "$tree/testrun" && pwd))$" "$STUB_LOG"; then
         pass "the runner is built from the checkout test-all.sh lives in"
     else
         fail "runner build: $(cat "$STUB_LOG")"
@@ -429,8 +429,8 @@ test_a_failed_build_fails_before_anything_runs() {
 failed_build() {
     FAILED_BUILD_TREE="$(mktemp -d "${TMPDIR:-/tmp}/tmp.XXXXXXXXXX")"
     make_tree "$FAILED_BUILD_TREE"
-    mkdir -p "$FAILED_BUILD_TREE/modules/app/zettel/testrun/internal/reuse"
-    : >"$FAILED_BUILD_TREE/modules/app/zettel/testrun/internal/reuse/reuse.go"
+    mkdir -p "$FAILED_BUILD_TREE/testrun/internal/reuse"
+    : >"$FAILED_BUILD_TREE/testrun/internal/reuse/reuse.go"
     STUB_GO_FAIL=1 STUB_GO_ERRORS="$1" run_test_all "$FAILED_BUILD_TREE" "$(stub_path "$FAILED_BUILD_TREE")"
 }
 

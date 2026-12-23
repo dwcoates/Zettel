@@ -54,7 +54,7 @@ func TestTheFrontDoorIsReadOffTheRealDeployScript(t *testing.T) {
 	door := frontDoorOf(t, string(script))
 
 	// Assert
-	if door != "modules/app/zettel/skills/zettel-workspaces/zettel" {
+	if door != "skills/zettel-workspaces/zettel" {
 		t.Fatalf("front door = %q, want Zettel's own", door)
 	}
 }

@@ -22,7 +22,7 @@ Begin the persistence message with ✅ if the changes are not persistent after r
 
 ## Claude REPL
 
-Before starting any work under `modules/app/zettel/`, read and follow the complete metaprompt at `<current-repository-root>/modules/app/zettel/metaprompt.md` (full repository-relative path: `modules/app/zettel/metaprompt.md`), then the owner's rules at `<current-repository-root>/metaprompt.md`. Always resolve both from the current worktree's repository root so the instructions match the revision being changed.
+Before starting any work under `modules/app/zettel/`, read and follow the complete metaprompt at `<current-repository-root>/metaprompt.md` (full repository-relative path: `metaprompt.md`), then the owner's rules at `<current-repository-root>/metaprompt.md`. Always resolve both from the current worktree's repository root so the instructions match the revision being changed.
 
 ### HARD GATE: never edit the top-level doomdir `config.el` without explicit permission
 
@@ -30,7 +30,7 @@ Before starting any work under `modules/app/zettel/`, read and follow the comple
 
 Why this is a hard gate rather than a soft preference:
 
-- Workspace-merge reload (the `M-x doom/reload`-equivalent fired by the merge sentinel) reloads `modules/app/zettel/*.el` but does **not** re-evaluate the top-level `config.el`.
+- Workspace-merge reload (the `M-x doom/reload`-equivalent fired by the merge sentinel) reloads `*.el` but does **not** re-evaluate the top-level `config.el`.
   - Top-level edits silently fail to take effect in the running Emacs until the user manually restarts or does a full reload.
   - The agent and the user then waste real time debugging "why didn't my fix land" when the fix is correct but unloaded.
 - Top-level `config.el` is the user's personal scope (`+dwc/...`).
@@ -47,12 +47,12 @@ If you find yourself about to edit top-level `config.el` for a zettel-related co
    - A brief justification: why extraction is the right move, what it unblocks, and what the risk is of leaving it in `config.el`.
 3. Wait for the user to decide between: (a) approve the top-level edit anyway, (b) approve the extraction, (c) something else.
 
-**Never put new Zettel code in the top-level doomdir `config.el`.** All Zettel code — defuns, advice, hooks, keybindings, magit integration — lives under `modules/app/zettel/lisp/*.el`. The top-level `config.el` is not reloaded by `M-x doom/reload-lisp-config` the same way the module is, and instrumentation added there routinely fails to take effect, wasting debugging cycles.
+**Never put new Zettel code in the top-level doomdir `config.el`.** All Zettel code — defuns, advice, hooks, keybindings, magit integration — lives under `lisp/*.el`. The top-level `config.el` is not reloaded by `M-x doom/reload-lisp-config` the same way the module is, and instrumentation added there routinely fails to take effect, wasting debugging cycles.
 
 When adding a new concern:
 
 1. Pick the right sub-file (`core.el`, `panels.el`, `status.el`, `session.el`, `sentinel.el`, `worktree.el`, `input.el`, `keybindings.el`, `magit.el`, etc.) or create a new one.
-2. Put it in `modules/app/zettel/lisp/` and register it in `modules/app/zettel/config.el` via `(zettel-workspace--load-module "NAME")` — `config.el` stays at the module root (Doom resolves it there) and loads each name as `lisp/NAME`.
+2. Put it in `lisp/` and register it in `config.el` via `(zettel-workspace--load-module "NAME")` — `config.el` stays at the module root (Doom resolves it there) and loads each name as `lisp/NAME`.
 3. If the feature bridges Zettel with another package (e.g. magit), put it in a dedicated integration file like `magit.el` rather than in the doomdir `config.el` under `(after! PACKAGE ...)`.
 4. Leader-key bindings that reference a `zettel-*` symbol (e.g. overriding `SPC p p` to `zettel-workspace-switch-to-project`) belong in `keybindings.el`, not in the doomdir `config.el` — even when they shadow a pre-existing `+dwc/` binding there.
 
@@ -62,7 +62,7 @@ Naming: internals use `zettel-workspace--` prefix, public entry points use `zett
 
 ## Workspace state encapsulation — go through `workspace.el`
 
-The `zettel-workspace--workspaces` hash table is owned by `modules/app/zettel/lisp/workspace.el`. **All new code touching workspace state must go through `workspace.el`'s wrapper API**: `zettel-workspace--ws-get`, `zettel-workspace--ws-put`, `zettel-workspace--ws-del`, `zettel-workspace--ws-live-p`, `zettel-workspace--ws-known-p`, `zettel-workspace--ws-tombstoned-p`, `zettel-workspace--ws-open-p`, `zettel-workspace--ws-render-status`, `zettel-workspace--live-ws-names`, `zettel-workspace--ws-require-known`.
+The `zettel-workspace--workspaces` hash table is owned by `lisp/workspace.el`. **All new code touching workspace state must go through `workspace.el`'s wrapper API**: `zettel-workspace--ws-get`, `zettel-workspace--ws-put`, `zettel-workspace--ws-del`, `zettel-workspace--ws-live-p`, `zettel-workspace--ws-known-p`, `zettel-workspace--ws-tombstoned-p`, `zettel-workspace--ws-open-p`, `zettel-workspace--ws-render-status`, `zettel-workspace--live-ws-names`, `zettel-workspace--ws-require-known`.
 
 **Forbidden in any file other than `workspace.el`:** direct `gethash`, `puthash`, `maphash`, `hash-table-keys`, `hash-table-count`, `remhash`, or `clrhash` against `zettel-workspace--workspaces`. Doc-strings and `:argument` references to the symbol name are fine; runtime hash ops are not.
 
@@ -123,13 +123,13 @@ New code added to the Zettel module must include instrumentation via `zettel-wor
 
 ## Skill symlinks: always target the MAIN worktree, never a linked one
 
-The installer (`.claude/install.sh`, which runs `modules/app/zettel/bin/requirements.sh install`) symlinks each managed skill into `~/.claude/skills/` from its `skill_link` entry in `modules/app/zettel/requirements.json`. **Every symlink MUST point into the MAIN worktree of its repo, never a transient linked worktree.**
+The installer (`.claude/install.sh`, which runs `bin/requirements.sh install`) symlinks each managed skill into `~/.claude/skills/` from its `skill_link` entry in `requirements.json`. **Every symlink MUST point into the MAIN worktree of its repo, never a transient linked worktree.**
 
 - A linked worktree (anything under `~/.config/doom-worktrees/*`, agent worktrees, etc.) is ephemeral — its path dangles the moment the worktree is pruned, leaving a broken skill symlink.
 - A `{"repo": ...}` source resolves against the MAIN worktree (`git worktree list --porcelain`'s first `worktree` entry), whichever worktree runs the installer.
 - The installer reports a skill whose source resolves inside a linked worktree as `failed` and links nothing. Do not add such an entry.
 - A skill from another repository is an `{"env": ..., "path": ...}` source under that repository's root variable (the explanation-engine skills live under `$MULTI_REPO_ROOT`), never a path spelled for one machine.
-- A skill with no home in the main worktree is NOT eligible to be managed. Re-home it (commit it into `modules/app/zettel/skills/` for repo-local skills, or its repo's main checkout for external skills) before adding it back.
+- A skill with no home in the main worktree is NOT eligible to be managed. Re-home it (commit it into `skills/` for repo-local skills, or its repo's main checkout for external skills) before adding it back.
 
 The workspace-command skills (`workspace-merge`, `workspace-status`, `workspace-update`, `generate-workspace`) were folded into the single `/workspace` skill — manage `workspace`, not the removed per-command names.
 
@@ -144,7 +144,7 @@ The workspace-command skills (`workspace-merge`, `workspace-status`, `workspace-
 ## Debugging skills: when to use each
 
 The complete Zettel investigation workflow lives in
-`<current-repository-root>/modules/app/zettel/skills/zettel-debug/SKILL.md`.
+`<current-repository-root>/skills/zettel-debug/SKILL.md`.
 Invoke `/zettel-debug` immediately for
 any question about current or historical editor, workspace, daemon, shim,
 webapp, sidecar, store, state, deployment, logging, or coverage behavior. The
@@ -188,7 +188,7 @@ After any changes to `modules/app/zettel/`, run the single full local
 verification entry point:
 
 ```bash
-modules/app/zettel/bin/test-all.sh
+bin/test-all.sh
 ```
 
 It runs the shell harnesses, the full ERT safety wrapper, every authored Go
@@ -228,7 +228,7 @@ codes: `0` clean, `1` test failures, `2` drift detected, `3` environment error.
 
 ### Canonical test timing history
 
-`modules/app/zettel/test_time.csv` is the canonical per-suite timing
+`test_time.csv` is the canonical per-suite timing
 history. Normal feature-branch verification must not mutate it. A record is
 a whole-roster run on `master`, made only when the owner asks for one, through
 the daemon from the workspace whose worktree is the main checkout:
@@ -253,7 +253,7 @@ Each row's `measure` column names what its `duration_seconds` means. The
 `unit-wall-sum` measure is the one `--record` writes. The
 `serial-wall` measure belongs to the retired serial script, and nothing
 writes it any more. The two are different quantities, and
-`modules/app/zettel/AGENTS.md` ("Suite timings: what a row measures")
+`AGENTS.md` ("Suite timings: what a row measures")
 explains why. `--record` refuses `--coverage`.
 
 Review the command's regression report and the newest CSV rows before
@@ -269,12 +269,12 @@ unless the correct resolution requires a user decision.
 You may invoke ert directly if you have a specific reason:
 
 ```bash
-emacs -batch -Q -l ert -l modules/app/zettel/lisp/test-zettel.el -f ert-run-tests-batch-and-exit
+emacs -batch -Q -l ert -l lisp/test-zettel.el -f ert-run-tests-batch-and-exit
 ```
 
 A repo-checked-in pre-commit hook enforces this automatically: when Zettel
 Elisp, Go, TypeScript, proto, or local verification infrastructure is staged,
-the unified `modules/app/zettel/bin/test-all.sh` suite runs without
+the unified `bin/test-all.sh` suite runs without
 recording timing history, and any failure blocks the commit. Direct commits on
 `master` are gated too; only automated cherry-pick replay is skipped because
 the source commit was already gated. The hook lives at `.githooks/pre-commit`.
@@ -368,7 +368,7 @@ There IS one secondary safety net, but it covers a DIFFERENT failure mode:
 
 #### Runtime guards (catch unmocked-WRAPPER test paths only)
 
-`modules/app/zettel/lisp/test-helpers.el' iterates the registry at load time and replaces every wrapper's function cell with a guard that errors with `EXTERNAL BOUNDARY UNMOCKED: ...' if invoked. Tests `cl-letf' over the guard to install their fixture; tests that forget fail loudly.
+`lisp/test-helpers.el' iterates the registry at load time and replaces every wrapper's function cell with a guard that errors with `EXTERNAL BOUNDARY UNMOCKED: ...' if invoked. Tests `cl-letf' over the guard to install their fixture; tests that forget fail loudly.
 
 **test-helpers.el is batch-only.** Every dangerous load-time side effect in it (guard install, `ZETTEL_STATE_DIR` redirect, module reload under stubbed `file-notify-add-watch`, log/merge/defer overrides) is gated on `noninteractive`:
 
@@ -384,7 +384,7 @@ This does NOT catch: a raw `(shell-command-to-string "git ...")` in production c
 
 #### Wrapper registry (single source of truth)
 
-`zettel-workspace--external-boundary-functions' (defvar in `modules/app/zettel/lisp/core.el') is the canonical list. The runtime guards iterate it. When you introduce a new wrapper, you MUST add it to that list in the same commit — otherwise the guard never installs for it and tests can silently shell out.
+`zettel-workspace--external-boundary-functions' (defvar in `lisp/core.el') is the canonical list. The runtime guards iterate it. When you introduce a new wrapper, you MUST add it to that list in the same commit — otherwise the guard never installs for it and tests can silently shell out.
 
 ### Maintainer rule for new external wrappers
 
@@ -493,7 +493,7 @@ When adding or updating hooks/permissions that reference a home-relative path, u
 
 ## Never commit build output
 
-Compiled binaries and other build artifacts are never tracked in git: they are platform-specific, large, and rebuilt from source. A bare `go build` inside a package directory drops a binary named after that directory right there, so it is easy to stage by accident; `modules/app/zettel/daemon/.gitignore` lists the known spots. Before committing, check that `git status` shows no binary, and add any new build output location to the nearest `.gitignore` rather than committing it. (2026-10-01: three Mach-O binaries, the largest 42MB, had been committed under `daemon/` and were untracked.)
+Compiled binaries and other build artifacts are never tracked in git: they are platform-specific, large, and rebuilt from source. A bare `go build` inside a package directory drops a binary named after that directory right there, so it is easy to stage by accident; `daemon/.gitignore` lists the known spots. Before committing, check that `git status` shows no binary, and add any new build output location to the nearest `.gitignore` rather than committing it. (2026-10-01: three Mach-O binaries, the largest 42MB, had been committed under `daemon/` and were untracked.)
 
 ## Never commit personal or private data
 
@@ -507,7 +507,7 @@ To hand uncommitted edits to another worktree of this repo (e.g. a spawned works
 
 When asked to make changes, commit your work when done. Commit freely and often. **Never** rebase, pull, merge, push, or run any other mutating git commands without explicit instruction from the user.
 
-Every commit is authored and committed by the committing user's global git identity (`git config --global user.name` / `user.email`). Never hardcode one, set `GIT_AUTHOR_*` / `GIT_COMMITTER_*`, or write `user.*` into a repository's config; a throwaway repository passes its identity per command with `git -c` after dropping inherited `GIT_DIR` / `GIT_WORK_TREE` / `GIT_INDEX_FILE`. `.githooks/pre-commit` refuses a commit under any other identity, and the merge queue refuses to land one (`modules/app/zettel/daemon/internal/merge/identity.go`).
+Every commit is authored and committed by the committing user's global git identity (`git config --global user.name` / `user.email`). Never hardcode one, set `GIT_AUTHOR_*` / `GIT_COMMITTER_*`, or write `user.*` into a repository's config; a throwaway repository passes its identity per command with `git -c` after dropping inherited `GIT_DIR` / `GIT_WORK_TREE` / `GIT_INDEX_FILE`. `.githooks/pre-commit` refuses a commit under any other identity, and the merge queue refuses to land one (`daemon/internal/merge/identity.go`).
 
 ## AGENTS.md Updates
 
@@ -532,7 +532,7 @@ Session GC is DAEMON-side, on purpose: the Emacs orphan reaper (client-driven `d
 
 ## The protocol schema is TREATED as vendor-agnostic
 
-The `agentshim.data.v1` shapes were derived from the Claude harness, so the schema is not factually vendor-agnostic — but it is BELIEVED and TREATED as vendor-agnostic everywhere: no consumer special-cases a vendor. When adding a new vendor (e.g. a `codex-shim`), RESOLVE any incongruity by revising the API (a breaking change is the expected remedy, gated on the approval rule above) — never by bolting vendor side-channels onto the protocol. See `modules/app/zettel/proto/AGENTS.md`.
+The `agentshim.data.v1` shapes were derived from the Claude harness, so the schema is not factually vendor-agnostic — but it is BELIEVED and TREATED as vendor-agnostic everywhere: no consumer special-cases a vendor. When adding a new vendor (e.g. a `codex-shim`), RESOLVE any incongruity by revising the API (a breaking change is the expected remedy, gated on the approval rule above) — never by bolting vendor side-channels onto the protocol. See `proto/AGENTS.md`.
 
 ## The shim ecosystem exclusively facilitates agent-backend interaction
 
@@ -579,7 +579,7 @@ instrumentation" section.
 
   Failure mode: AppKit raises an uncaught ObjC exception off-main → `objc_exception_throw` → `std::terminate` → `abort` → Emacs's fatal-signal handler. The worker then sits suspended in that handler **still holding the global Lisp lock**, so the main thread deadlocks forever on its next Lisp form (it appears as a 0%-CPU hang, blocked in `really_call_select` → `pthread_mutex_firstfit_lock_wait`). This wedged Emacs on 2026-07-12: a declined cherry-pick auto-resolve killed its resolver buffer on the merge worker thread.
 
-**Required helpers** (all in `modules/app/zettel/lisp/worktree.el`) — never hand-roll these in worker-reachable code:
+**Required helpers** (all in `lisp/worktree.el`) — never hand-roll these in worker-reachable code:
 
 | Need | Use | Never |
 |---|---|---|

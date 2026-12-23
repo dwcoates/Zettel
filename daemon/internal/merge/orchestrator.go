@@ -63,7 +63,7 @@ const (
 //
 // THE INTENDED DESIGN, OWNER-RULED (2026-10-12; 2026-10-26 for one;
 // 2026-11-09 for four, so five failed runs fail the merge):
-// modules/app/zettel/AGENTS.md, "The merge queue's test gate and
+// AGENTS.md, "The merge queue's test gate and
 // remediation contract". A merge whose gate fails gets up to FOUR fixing
 // attempts; if the gate fails a fifth time in a row the merge fails and
 // leaves the queue, so a merge that cannot get green stops holding the next

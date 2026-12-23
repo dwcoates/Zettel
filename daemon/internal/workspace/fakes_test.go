@@ -4964,7 +4964,7 @@ func newFixture(t *testing.T) *fixture {
 // what every repository but one is. A test that needs the CORPUS source, i.e.
 // the one repository the daemon's checkout lives in, calls
 // `fixture.ownRepository`.
-const fixtureCheckoutRoot = "/checkout/modules/app/zettel"
+const fixtureCheckoutRoot = "/checkout"
 
 // fixturePolicy is the fixture's policy probe: a directory holds exactly the
 // briefs the fixture's loader was given.

@@ -16,7 +16,7 @@ This workspace lands its work through its repository's merge queue.
   - They are the repository-wide checks that read its sources (gofmt, the source scans, the byte-compiler, shellcheck), which no targeted run names.
   - Asking for a merge (`workspace finished`) runs nothing and answers at once.
   - A rule failure reaches the workspace as the gate's fixing attempt, like any other gate failure.
-  - The contract is `modules/app/zettel/AGENTS.md`, "The merge queue's test gate and remediation contract".
+  - The contract is `AGENTS.md`, "The merge queue's test gate and remediation contract".
 - A workspace NEVER runs the full suite, for any reason (owner ruling, 2026-11-15).
   - The merge queue alone runs it, programmatically, as the gate of every landing.
   - Running it yourself duplicates the gate's work and adds load the host's other workspaces contend with.

@@ -154,7 +154,7 @@ An exit the suite asked for, and an exit with status 0 (the fake's orderly
 Sized at ~3x the slowest healthy wait observed across a full run of every
 `test-integration-*.el' suite (the link suite's own handover/reconnect
 scenarios top out around 4.7s) -- see the bounds table in
-`modules/app/zettel/AGENTS.md's test section.  Do not raise this back
+`AGENTS.md's test section.  Do not raise this back
 toward its old, unmeasured 15s without re-measuring: a bound this close to
 the slowest suite's own \"needs longer\" cases (composer's ~2.4s outage
 drain, host's ~2.7s not-yet-adopted retry) is deliberate, not slack.")

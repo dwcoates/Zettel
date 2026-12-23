@@ -318,7 +318,7 @@
 - Every code-like reference in the response MUST be wrapped in markdown inline code (a single backtick on each side).
   - Code symbols are code-like references (function, variable, type, class, and any other identifier name).
   - Keybindings are code-like references (e.g. `SPC j h c`, `C-c C-k`).
-  - Filenames, directories, and paths are code-like references (e.g. `input.el`, `modules/app/zettel/metaprompt.md`), as are `file:line` anchors.
+  - Filenames, directories, and paths are code-like references (e.g. `input.el`, `metaprompt.md`), as are `file:line` anchors.
   - Shell commands, flags, and literal values are code-like references (e.g. `git stash -u`, `--one-shot`, `nil`).
 - This section is the SINGLE home of the inline-code directive, and it governs the WHOLE response.
   - It applies to every bullet of the TLDR tree at every depth, and to the response header line.

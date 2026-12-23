@@ -10,7 +10,7 @@
 // ZETTEL_FORBID_VENDOR_CALLS=1 is exported onto the Emacs process and
 // inherited by everything it spawns, so no real Claude call can occur.
 //
-// modules/app/zettel/docs/REALTEST-PLAN.md is the CONTRACT — which realtests
+// docs/REALTEST-PLAN.md is the CONTRACT — which realtests
 // exist, what each one measures, and the remediation loop they feed. This
 // package is only the mechanics, and e2e/REALTEST-SPEC.md documents them.
 //

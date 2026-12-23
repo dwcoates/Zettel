@@ -2,7 +2,7 @@
 # loc-analyze.sh — analyze elisp line counts in the Zettel module.
 #
 # Usage:
-#   modules/app/zettel/bin/loc-analyze.sh [--no-color]
+#   bin/loc-analyze.sh [--no-color]
 #
 # Outputs:
 #   - per-file table (src / test split, total / code / comment / blank)

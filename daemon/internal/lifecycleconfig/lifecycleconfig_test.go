@@ -18,13 +18,13 @@ pre_deploy:
   local_merge:
     tests:
       zettel_suites:
-        script_path: modules/app/zettel/bin/test-all.sh
+        script_path: bin/test-all.sh
     version_tag: {}
 deploy:
   user_or_workspace:
     hook:
       script:
-        path: modules/app/zettel/bin/deploy-landing.sh
+        path: bin/deploy-landing.sh
         timeout_seconds: 60
     runs_for:
       main: {}
@@ -39,7 +39,7 @@ func TestParseAcceptsZettelsConfig(t *testing.T) {
 		t.Fatalf("Parse = %v, want Zettel's config accepted", err)
 	}
 	lm := cfg.GetPreDeploy().GetLocalMerge()
-	if got := lm.GetTests().GetZettelSuites().GetScriptPath(); got != "modules/app/zettel/bin/test-all.sh" {
+	if got := lm.GetTests().GetZettelSuites().GetScriptPath(); got != "bin/test-all.sh" {
 		t.Errorf("tests script = %q", got)
 	}
 	if lm.GetVersionTag() == nil {
@@ -403,7 +403,7 @@ func TestZettelsOwnConfigIsTodaysPipeline(t *testing.T) {
 	}
 	lm := cfg.GetPreDeploy().GetLocalMerge()
 	script := lm.GetTests().GetZettelSuites().GetScriptPath()
-	if script != "modules/app/zettel/bin/test-all.sh" || lm.GetVersionTag() == nil {
+	if script != "bin/test-all.sh" || lm.GetVersionTag() == nil {
 		t.Fatalf("local merge = %v, want Zettel's suites and a version tag", lm)
 	}
 	if _, err := os.Stat(filepath.Join(root, script)); err != nil {
@@ -444,7 +444,7 @@ func TestZettelsOwnConfigIsTodaysPipeline(t *testing.T) {
 		t.Fatalf("the deploy script %s = %v, %v; want an executable script", hook.GetPath(), info, err)
 	}
 	drained := cfg.GetQueueDrained()
-	if len(drained) != 1 || drained[0].GetPath() != "modules/app/zettel/bin/push-release.sh" || drained[0].GetTimeoutSeconds() != 120 {
+	if len(drained) != 1 || drained[0].GetPath() != "bin/push-release.sh" || drained[0].GetTimeoutSeconds() != 120 {
 		t.Fatalf("queue_drained = %v, want push-release.sh alone with a 120s timeout", drained)
 	}
 	info, err = os.Stat(filepath.Join(root, drained[0].GetPath()))
@@ -529,7 +529,7 @@ func TestTestScript(t *testing.T) {
 		yaml string
 		want string
 	}{
-		{name: "a config with a test step names its script", yaml: zettel, want: "modules/app/zettel/bin/test-all.sh"},
+		{name: "a config with a test step names its script", yaml: zettel, want: "bin/test-all.sh"},
 		{name: "a config with no local merge names none", yaml: "pre_deploy: {}\n", want: ""},
 	}
 	for _, tc := range cases {

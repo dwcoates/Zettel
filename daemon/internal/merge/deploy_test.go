@@ -226,7 +226,7 @@ func TestAHeldRepositorySkipsTheDeployHookAndCountsTheSkip(t *testing.T) {
 	h.ownCheckout()
 	h.db.deployHold = wsm.DeployHold{Held: true}
 	h.landsCleanly("abc123def4567")
-	h.git.changed = []string{"modules/app/zettel/daemon/x.go"}
+	h.git.changed = []string{"daemon/x.go"}
 	h.gatePasses("daemon")
 	enqueue(t, h)
 
@@ -349,7 +349,7 @@ func TestRollOutLanding(t *testing.T) {
 		h := newHarness(t)
 		h.ownCheckout()
 		h.landsCleanly("abc123def4567")
-		h.git.changed = []string{"modules/app/zettel/daemon/x.go"}
+		h.git.changed = []string{"daemon/x.go"}
 		h.gatePasses("daemon")
 		enqueue(t, h)
 

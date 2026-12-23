@@ -23,7 +23,7 @@ import (
 // just every failing suite, and writes them where the fixing agent works
 // (owner ruling, 2026-10-12): the remediation runs exactly these tests while
 // it fixes, and leaves the selected suites to the gate's next run. The
-// contract is modules/app/zettel/AGENTS.md, "The merge queue's test gate
+// contract is AGENTS.md, "The merge queue's test gate
 // and remediation contract".
 //
 // THE ARCHIVE IS THE RUNNER'S OWN OUTPUT (testrun): each unit's output is

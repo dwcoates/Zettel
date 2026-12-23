@@ -18,7 +18,7 @@ derived from cannot agree with us by construction.
 Nothing under `captures/` exists yet, and this wave does not create it. Until
 the lead dispatches the capture run, the repository's goldens are:
 
-- the existing real fixtures in `modules/app/zettel/testdata/corpus/`
+- the existing real fixtures in `testdata/corpus/`
   (harvested 2026-07-23, documented in that directory's `MANIFEST.md`), and
 - the pinned SDK's own declarations, guarded by `test/sdk-canary.test.ts`.
 
@@ -108,7 +108,7 @@ ingress applied it and registered the scratch repository and a
 ## Running it (the project lead)
 
 ```
-cd modules/app/zettel/agent-shim/claude/shim
+cd agent-shim/claude/shim
 unset ZETTEL_FORBID_VENDOR_CALLS
 node scripts/capture/capture.mjs --i-am-the-project-lead-capture-run \
   --config-root ~/.claude

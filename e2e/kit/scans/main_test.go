@@ -9,9 +9,9 @@ import (
 
 // layout is where the scans find the trees they read.
 type layout struct {
-	e2eDir  string // .../modules/app/zettel/e2e
-	repoDir string // .../modules/app/zettel
-	shimDir string // .../modules/app/zettel/agent-shim/claude/shim
+	e2eDir  string // .../e2e
+	repoDir string // ...
+	shimDir string // .../agent-shim/claude/shim
 }
 
 var repo layout

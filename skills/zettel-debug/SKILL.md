@@ -95,7 +95,7 @@ For runtime investigations:
    running processes.
 3. Resolve the identity spine from workspace through session and process.
 4. Read canonical logs through the resolver rather than guessing paths.
-   - Records themselves are read with `bin/logs.sh`, by the rules of `modules/app/zettel/AGENTS.md` "Logs", "EVERY READ IS A WINDOW, NARROWED BEFORE IT IS DECODED".
+   - Records themselves are read with `bin/logs.sh`, by the rules of `AGENTS.md` "Logs", "EVERY READ IS A WINDOW, NARROWED BEFORE IT IS DECODED".
    - Which log sites fired across a window, and what is new since a deploy, is read with `zettel logs sites -since WHEN [-until WHEN] [-level warn]`.
      - It answers from the daemon's per-deploy tally of every runtime's log sites (`logging-contract.md` "Log sites"), whether or not the log files still exist.
      - Each site carries its template, its count, its first and last sighting, and its latest record.
@@ -150,7 +150,7 @@ investigation.
 To add one:
 
 1. Write it as `references/<kebab-name>.md` in the repository skill directory,
-   `modules/app/zettel/skills/zettel-debug/`. The installed
+   `skills/zettel-debug/`. The installed
    skill is a symlink to that directory; never edit the installed copy.
 2. Register it in the runbook-selection table above with its investigative
    question, its read-first path, and its common companions. An unregistered

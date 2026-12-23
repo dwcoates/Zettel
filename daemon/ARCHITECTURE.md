@@ -9,7 +9,7 @@ fixes what those leave open: where code lives, what each package exports,
 and how the packages meet.
 
 Nothing from the old daemon tree is copied. Three areas may be consulted via
-`git show e1eb8ca18:modules/app/zettel/daemon/<path>` as behavioral
+`git show e1eb8ca18:daemon/<path>` as behavioral
 reference only: `internal/workspace/merge/` (git edge cases),
 `internal/sessioncontroller/classify.go` (hold/classification policy),
 `internal/errclass/` (the errclass taxonomy).
@@ -863,7 +863,7 @@ generated arms when the landing merges (one place each):
   stay refusals. A proven copy (read-only reference): branch
   overhaul/elisp-integration, worktree
   ~/.config/doom-overhaul/elisp-agents/integration, file
-  modules/app/zettel/lisp/testsupport/fakedaemon/accept.go (+ test).
+  lisp/testsupport/fakedaemon/accept.go (+ test).
   Verify in the integration suite: a Watch* open on a workspace with no
   published view returns headers before any frame.
 - Live-work items restored from `SessionStarted.live_work` have NO

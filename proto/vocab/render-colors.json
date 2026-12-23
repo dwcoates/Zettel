@@ -19,7 +19,7 @@
     "DECLARING the override here.",
     "",
     "WHAT EACH COLOR MEANS (owner ruling, 2026-09-28; restated in",
-    "modules/app/zettel/AGENTS.md, 'What each status color means'):",
+    "AGENTS.md, 'What each status color means'):",
     "  red        the agent is working: a turn is submitting, thinking,",
     "             taking on context, clearing or compacting. Usable.",
     "  yellow     the main thread is idle while detached work runs. Usable.",

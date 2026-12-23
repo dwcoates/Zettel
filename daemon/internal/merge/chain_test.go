@@ -562,7 +562,7 @@ func newChain(t *testing.T) *chain {
 	t.Helper()
 	h := newHarness(t)
 	h.emacsRepo()
-	h.git.changed = []string{"modules/app/zettel/daemon/x.go"}
+	h.git.changed = []string{"daemon/x.go"}
 	c := &chain{h: h, git: newChainGit(h.git), runner: newChainRunner(),
 		idle: make(chan ids.WorkspaceID, 1024), kicks: make(chan wsm.RepoKey, 1),
 		dirs: map[ids.WorkspaceID]string{theWorkspace: h.sourceD}, branches: map[ids.WorkspaceID]string{theWorkspace: "feature"}}

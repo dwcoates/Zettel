@@ -16,7 +16,7 @@ import (
 
 // layout places the module where the repository keeps it; resolution is path
 // arithmetic, so no file needs to exist.
-var layout = suites.Layout{Repo: "/r", Module: "/r/modules/app/zettel"}
+var layout = suites.Layout{Repo: "/r", Module: "/r"}
 
 const mod = "modules/app/zettel/"
 

@@ -17,14 +17,14 @@
 # Run with:   bash bin/test-zettel_workspace_open.sh
 
 # Tests run only at background priority: re-exec once through bin/background.sh.
-[[ -n ${ZETTEL_BACKGROUND_PRIORITY:-} ]] || exec "$(dirname "${BASH_SOURCE[0]}")/../modules/app/zettel/bin/background.sh" bash "${BASH_SOURCE[0]}" "$@"
+[[ -n ${ZETTEL_BACKGROUND_PRIORITY:-} ]] || exec "$(dirname "${BASH_SOURCE[0]}")/../bin/background.sh" bash "${BASH_SOURCE[0]}" "$@"
 
 set -euo pipefail
 
 # A pre-commit hook exports its live index to children. The fake git ignores
 # them, but nothing here should carry a binding to the caller's repository.
 # shellcheck source=/dev/null
-. "$(dirname "${BASH_SOURCE[0]}")/../modules/app/zettel/bin/lib-fake-git-fixture.sh"
+. "$(dirname "${BASH_SOURCE[0]}")/../bin/lib-fake-git-fixture.sh"
 clear_live_git_bindings
 
 THIS_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -87,7 +87,7 @@ export ZETTEL_CLAUDE_BIN="$STUB_BIN/claude"
 # the harness refuses to start if any other `git` would answer.
 FAKE_GIT_BIN="$WORK/fake-git-bin"
 mkdir -p "$FAKE_GIT_BIN"
-ln -s "$THIS_DIR/../modules/app/zettel/bin/fake-git.sh" "$FAKE_GIT_BIN/git"
+ln -s "$THIS_DIR/../bin/fake-git.sh" "$FAKE_GIT_BIN/git"
 export PATH="$FAKE_GIT_BIN:$PATH"
 if [ "$(command -v git)" != "$FAKE_GIT_BIN/git" ]; then
     echo "$(basename "$0"): the fake git is not the git on PATH; refusing to run real git" >&2

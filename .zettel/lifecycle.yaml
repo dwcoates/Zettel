@@ -7,13 +7,13 @@ pre_deploy:
   local_merge:
     tests:
       zettel_suites:
-        script_path: modules/app/zettel/bin/test-all.sh
+        script_path: bin/test-all.sh
     version_tag: {}
 deploy:
   emoji_ack: &redeploy
     hook:
       script:
-        path: modules/app/zettel/bin/deploy-landing.sh
+        path: bin/deploy-landing.sh
         timeout_seconds: 60
     runs_for:
       main: {}
@@ -35,7 +35,7 @@ post_deploy:
           main: {}
 # Once the queue fully depletes, master is pushed to origin as a release.
 queue_drained:
-  - path: modules/app/zettel/bin/push-release.sh
+  - path: bin/push-release.sh
     timeout_seconds: 120
 # Every deploy holds the merge queue's head until it is checked
 # (repoconfig.v1.LifecycleConfig.deploy_checks;

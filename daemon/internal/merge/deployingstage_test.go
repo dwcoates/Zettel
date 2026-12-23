@@ -226,7 +226,7 @@ func landsOwnCheckout(t *testing.T, h *harness, checks bool) {
 		h.mu.Unlock()
 	}
 	h.landsCleanly("abc123def4567")
-	h.git.changed = []string{"modules/app/zettel/daemon/x.go"}
+	h.git.changed = []string{"daemon/x.go"}
 	h.gatePasses("daemon")
 }
 

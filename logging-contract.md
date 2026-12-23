@@ -455,7 +455,7 @@ lock acquisition, signal handling, and authorized shutdown use
 An operation-only fatal query therefore needs no message filter:
 
 ```sh
-modules/app/zettel/scripts/zettel-log-discovery.sh \
+scripts/zettel-log-discovery.sh \
   --workspace /absolute/workspace \
   --runtime shim \
   --tail 2000 | jq -c 'select(.operation == "shim.main.fatal")'

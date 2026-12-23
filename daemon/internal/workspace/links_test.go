@@ -450,7 +450,7 @@ func relayedPath(t *testing.T, f *fixture) string {
 func TestOpenFeedLinkResolvesABareNameUnderTheZettelModuleFirst(t *testing.T) {
 	// Arrange: the name exists in both places.
 	f, dir := linkFixture(t)
-	touch(t, filepath.Join(dir, "modules/app/zettel/AGENTS.md"))
+	touch(t, filepath.Join(dir, "AGENTS.md"))
 	touch(t, filepath.Join(dir, "AGENTS.md"))
 
 	// Act.
@@ -460,7 +460,7 @@ func TestOpenFeedLinkResolvesABareNameUnderTheZettelModuleFirst(t *testing.T) {
 	if err != nil {
 		t.Fatalf("OpenFeedLink: %v", err)
 	}
-	if got, want := relayedPath(t, f), filepath.Join(dir, "modules/app/zettel/AGENTS.md"); got != want {
+	if got, want := relayedPath(t, f), filepath.Join(dir, "AGENTS.md"); got != want {
 		t.Fatalf("relayed %q, want %q", got, want)
 	}
 }
@@ -648,7 +648,7 @@ func TestOpenFeedLinkComposesTheQuestionFromItsBrief(t *testing.T) {
 	}
 	assertCarries(t, "question", unresolved.Question,
 		"link nowhere.md",
-		filepath.Join(dir, "modules/app/zettel/nowhere.md"),
+		filepath.Join(dir, "nowhere.md"),
 		filepath.Join(dir, "nowhere.md"),
 		filepath.Join(fixtureCheckoutRoot, feedLinkResolverSite),
 	)

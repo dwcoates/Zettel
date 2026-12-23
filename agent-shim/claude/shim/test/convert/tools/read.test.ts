@@ -99,7 +99,7 @@ describe("readConverter.settle", () => {
     // Arrange.
     const pending = call({
       file_path:
-        "/work/.config/doom-worktrees/zettel-startup-sync/modules/app/zettel/frontends.el",
+        "/work/.config/doom-worktrees/zettel-startup-sync/frontends.el",
       offset: 289,
       limit: 56,
     });

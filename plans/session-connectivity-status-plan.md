@@ -326,7 +326,7 @@ rewriting historical evidence.
 10. Add unit, integration, cross-language, and observed-history regression
     tests.
 11. Run daemon coverage, logging-density review, the mandatory diff audits,
-    and `modules/app/zettel/bin/test-all.sh`.
+    and `bin/test-all.sh`.
 12. Build the frontend and daemon, bounce the daemon through the approved Emacs
     path, and verify both formerly stale workspaces from canonical state and
     logs.

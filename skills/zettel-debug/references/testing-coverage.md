@@ -30,7 +30,7 @@ version, or the isolation the coverage script buys, run them by name with
 Canonical timing history (`test_time.csv`) is recorded only when the owner
 asks: `zettel test run -every-suite -record -as-user` from the main
 checkout's workspace. Each row carries its `measure`, and regressions compare
-only rows of the same measure (see `modules/app/zettel/AGENTS.md`, "Suite
+only rows of the same measure (see `AGENTS.md`, "Suite
 timings: what a row measures").
 
 Go coverage is block-based and reported as aggregate statements plus
@@ -80,13 +80,13 @@ Code coverage and logging coverage answer different questions.
 Run the rough logging-density report:
 
 ```sh
-modules/app/zettel/bin/report-logging-density.sh
+bin/report-logging-density.sh
 ```
 
 Select a component when needed:
 
 ```sh
-modules/app/zettel/bin/report-logging-density.sh daemon
+bin/report-logging-density.sh daemon
 ```
 
 The report counts authored source lines and canonical logging call sites. It

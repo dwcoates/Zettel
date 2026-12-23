@@ -615,7 +615,7 @@
       "profile": "run",
       "name": "zettel-profile",
       "source": {
-        "repo": "modules/app/zettel/skills/zettel-profile"
+        "repo": "skills/zettel-profile"
       }
     },
     {
@@ -625,7 +625,7 @@
       "profile": "run",
       "name": "zettel-metrics",
       "source": {
-        "repo": "modules/app/zettel/skills/zettel-metrics"
+        "repo": "skills/zettel-metrics"
       }
     },
     {
@@ -635,7 +635,7 @@
       "profile": "run",
       "name": "zettel-tests",
       "source": {
-        "repo": "modules/app/zettel/skills/zettel-tests"
+        "repo": "skills/zettel-tests"
       },
       "retired": true
     },
@@ -646,7 +646,7 @@
       "profile": "run",
       "name": "zettel-runtime",
       "source": {
-        "repo": "modules/app/zettel/skills/zettel-runtime"
+        "repo": "skills/zettel-runtime"
       }
     },
     {
@@ -657,7 +657,7 @@
       "profile": "run",
       "name": "workspace-close",
       "source": {
-        "repo": "modules/app/zettel/skills/workspace-close"
+        "repo": "skills/workspace-close"
       }
     },
     {
@@ -667,7 +667,7 @@
       "profile": "run",
       "name": "zettel-merge-queue",
       "source": {
-        "repo": "modules/app/zettel/skills/zettel-merge-queue"
+        "repo": "skills/zettel-merge-queue"
       }
     },
     {
@@ -677,7 +677,7 @@
       "profile": "run",
       "name": "zettel-workspaces",
       "source": {
-        "repo": "modules/app/zettel/skills/zettel-workspaces"
+        "repo": "skills/zettel-workspaces"
       }
     },
     {
@@ -687,7 +687,7 @@
       "profile": "run",
       "name": "zettel",
       "source": {
-        "repo": "modules/app/zettel/bin/zettel"
+        "repo": "bin/zettel"
       }
     },
     {
@@ -697,7 +697,7 @@
       "profile": "run",
       "name": "zettel-emacs",
       "source": {
-        "repo": "modules/app/zettel/bin/zettel-emacs"
+        "repo": "bin/zettel-emacs"
       }
     },
     {
@@ -707,7 +707,7 @@
       "profile": "run",
       "name": "zettel-doom",
       "source": {
-        "repo": "modules/app/zettel/bin/zettel-doom"
+        "repo": "bin/zettel-doom"
       }
     },
     {
@@ -717,7 +717,7 @@
       "profile": "run",
       "name": "zettel-debug",
       "source": {
-        "repo": "modules/app/zettel/skills/zettel-debug"
+        "repo": "skills/zettel-debug"
       }
     },
     {
@@ -727,7 +727,7 @@
       "profile": "run",
       "name": "zettel-help",
       "source": {
-        "repo": "modules/app/zettel/skills/zettel-help"
+        "repo": "skills/zettel-help"
       }
     },
     {
@@ -737,7 +737,7 @@
       "profile": "run",
       "name": "zettel-install",
       "source": {
-        "repo": "modules/app/zettel/skills/zettel-install"
+        "repo": "skills/zettel-install"
       }
     },
     {
@@ -747,7 +747,7 @@
       "profile": "run",
       "name": "zettel-update-harness",
       "source": {
-        "repo": "modules/app/zettel/skills/zettel-update-harness"
+        "repo": "skills/zettel-update-harness"
       }
     },
     {
@@ -758,7 +758,7 @@
       "profile": "run",
       "name": "show-chess-game",
       "source": {
-        "repo": "modules/app/zettel/skills/show-chess-game"
+        "repo": "skills/show-chess-game"
       }
     },
     {
@@ -769,7 +769,7 @@
       "profile": "run",
       "name": "gns-auth-renew",
       "source": {
-        "repo": "modules/app/zettel/skills/gns-auth-renew"
+        "repo": "skills/gns-auth-renew"
       }
     },
     {
@@ -791,7 +791,7 @@
       "profile": "run",
       "name": "manage-zettel-runtime",
       "source": {
-        "repo": "modules/app/zettel/skills/manage-zettel-runtime"
+        "repo": "skills/manage-zettel-runtime"
       }
     },
     {
@@ -802,7 +802,7 @@
       "profile": "run",
       "name": "metrics-zettel",
       "source": {
-        "repo": "modules/app/zettel/skills/metrics-zettel"
+        "repo": "skills/metrics-zettel"
       }
     },
     {
@@ -813,7 +813,7 @@
       "profile": "run",
       "name": "profile-zettel",
       "source": {
-        "repo": "modules/app/zettel/skills/profile-zettel"
+        "repo": "skills/profile-zettel"
       }
     },
     {
@@ -824,7 +824,7 @@
       "profile": "run",
       "name": "write-tests",
       "source": {
-        "repo": "modules/app/zettel/skills/write-tests"
+        "repo": "skills/write-tests"
       }
     },
     {
@@ -835,7 +835,7 @@
       "profile": "run",
       "name": "runtime-eval-code",
       "source": {
-        "repo": "modules/app/zettel/skills/runtime-eval-code"
+        "repo": "skills/runtime-eval-code"
       }
     },
     {
@@ -846,7 +846,7 @@
       "profile": "run",
       "name": "debug-emacs-zettel",
       "source": {
-        "repo": "modules/app/zettel/skills/debug-emacs-zettel"
+        "repo": "skills/debug-emacs-zettel"
       }
     },
     {
@@ -857,7 +857,7 @@
       "profile": "run",
       "name": "emit-workspace-commands.sh",
       "source": {
-        "repo": "modules/app/zettel/skills/emit-workspace-commands.sh"
+        "repo": "skills/emit-workspace-commands.sh"
       }
     },
     {

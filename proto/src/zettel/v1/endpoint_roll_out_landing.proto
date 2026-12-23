@@ -2,7 +2,7 @@
 // asks the daemon to roll out what a deploy landed. RUNTIME section.
 //
 // THE DAEMON OWNS ITS ROLLOUTS. Zettel's repository describes its deploy
-// stage as a script (`modules/app/zettel/bin/deploy-landing.sh`) that
+// stage as a script (`bin/deploy-landing.sh`) that
 // calls this rpc; the rollout itself -- build, install, restart what is out of
 // date, the handover -- is the daemon's, exactly as zettel.v1.Deploy
 // describes it.

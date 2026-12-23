@@ -19,7 +19,7 @@
 # Run with:   bash .claude/test-install.sh
 
 # Tests run only at background priority: re-exec once through bin/background.sh.
-[[ -n ${ZETTEL_BACKGROUND_PRIORITY:-} ]] || exec "$(dirname "${BASH_SOURCE[0]}")/../modules/app/zettel/bin/background.sh" bash "${BASH_SOURCE[0]}" "$@"
+[[ -n ${ZETTEL_BACKGROUND_PRIORITY:-} ]] || exec "$(dirname "${BASH_SOURCE[0]}")/../bin/background.sh" bash "${BASH_SOURCE[0]}" "$@"
 
 set -euo pipefail
 
@@ -30,17 +30,17 @@ HARNESS_TMP="$(mktemp -d "${TMPDIR:-/tmp}/zettel-install-test.XXXXXX")"
 trap 'rm -rf "$HARNESS_TMP"' EXIT
 FAKE_GIT_BIN="$HARNESS_TMP/bin"
 mkdir -p "$FAKE_GIT_BIN"
-ln -s "$REPO_ROOT/modules/app/zettel/bin/fake-git.sh" "$FAKE_GIT_BIN/git"
+ln -s "$REPO_ROOT/bin/fake-git.sh" "$FAKE_GIT_BIN/git"
 export PATH="$FAKE_GIT_BIN:$PATH"
 if [ "$(command -v git)" != "$FAKE_GIT_BIN/git" ]; then
   echo "test-install.sh: the fake git is not the git on PATH; refusing to run real git" >&2
   exit 2
 fi
 
-# shellcheck source=../modules/app/zettel/bin/lib-harness-report.sh
-. "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)/../modules/app/zettel/bin/lib-harness-report.sh"
+# shellcheck source=../bin/lib-harness-report.sh
+. "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)/../bin/lib-harness-report.sh"
 
-# Local skills install.sh expects to find under modules/app/zettel/skills/.
+# Local skills install.sh expects to find under skills/.
 # zettel-debug is deliberately absent: it is PROJECT-scoped (checked-in
 # <repo>/.claude/skills symlink), not a user-level installed skill.
 LOCAL_SKILL_NAMES=( zettel-profile zettel-tests zettel-runtime zettel-merge-queue zettel-workspaces )
@@ -55,15 +55,15 @@ LOCAL_SKILL_NAMES=( zettel-profile zettel-tests zettel-runtime zettel-merge-queu
 mkfake_repo() {
   local root; root="$(mktemp -d "${TMPDIR:-/tmp}/tmp.XXXXXXXXXX")"
   local impl_path="${1:-$root/impl/foo}"
-  local module="$root/modules/app/zettel"
+  local module="$root"
   mkdir -p "$root/.claude" "$root/.githooks" "$module/bin" "$module/skills"
   cp "$REPO_ROOT/.claude/install.sh" "$root/.claude/install.sh"
-  cp "$REPO_ROOT/modules/app/zettel/bin/requirements.sh" "$module/bin/requirements.sh"
-  cp "$REPO_ROOT/modules/app/zettel/bin/lib-worktrees.sh" "$module/bin/lib-worktrees.sh"
-  cp "$REPO_ROOT/modules/app/zettel/bin/lib-service.sh" "$module/bin/lib-service.sh"
-  cp "$REPO_ROOT/modules/app/zettel/bin/lib-home.sh" "$module/bin/lib-home.sh"
-  cp "$REPO_ROOT/modules/app/zettel/bin/lib-doom.sh" "$module/bin/lib-doom.sh"
-  cp "$REPO_ROOT/modules/app/zettel/bin/lib-signing.sh" "$module/bin/lib-signing.sh"
+  cp "$REPO_ROOT/bin/requirements.sh" "$module/bin/requirements.sh"
+  cp "$REPO_ROOT/bin/lib-worktrees.sh" "$module/bin/lib-worktrees.sh"
+  cp "$REPO_ROOT/bin/lib-service.sh" "$module/bin/lib-service.sh"
+  cp "$REPO_ROOT/bin/lib-home.sh" "$module/bin/lib-home.sh"
+  cp "$REPO_ROOT/bin/lib-doom.sh" "$module/bin/lib-doom.sh"
+  cp "$REPO_ROOT/bin/lib-signing.sh" "$module/bin/lib-signing.sh"
   cp "$REPO_ROOT/.githooks/pre-commit" "$root/.githooks/pre-commit"
   chmod +x "$root/.claude/install.sh" "$module/bin/requirements.sh" "$root/.githooks/pre-commit"
   # Create the default impl only when the caller did not supply one.
@@ -90,11 +90,11 @@ write_manifest() {
     printf '{"system": "zettel", "requirements": ['
     printf '{"id": "skill-foo", "kind": "skill_link", "why": "a test skill", "profile": "run", "name": "foo", "source": {"env": "FOO_SKILL_ROOT", "path": "%s"}}' "$(basename "$impl_path")"
     for s in "${LOCAL_SKILL_NAMES[@]}"; do
-      printf ', {"id": "skill-%s", "kind": "skill_link", "why": "a local skill", "profile": "run", "name": "%s", "source": {"repo": "modules/app/zettel/skills/%s"}}' "$s" "$s" "$s"
+      printf ', {"id": "skill-%s", "kind": "skill_link", "why": "a local skill", "profile": "run", "name": "%s", "source": {"repo": "skills/%s"}}' "$s" "$s" "$s"
     done
     printf ', {"id": "pre-commit-hook", "kind": "git_hook", "why": "the lint gate", "profile": "dev", "hook": "pre-commit", "source": ".githooks/pre-commit", "markers": ["ZETTEL_MANAGED_HOOK: zettel-precommit", "CLAUDE_REPL_MANAGED_HOOK: claude-repl-precommit"]}'
     printf ']}\n'
-  } > "$root/modules/app/zettel/requirements.json"
+  } > "$root/requirements.json"
   dirname "$impl_path" > "$root/.foo-skill-root"
 }
 
@@ -253,7 +253,7 @@ test_install_rejects_nonmain_worktree_impl() {
   mkdir -p "$repo/linked-wt/impl/bar"
   echo x > "$repo/linked-wt/impl/bar/SKILL.md"
   write_manifest "$repo" "$repo/linked-wt/impl/bar"
-  sed -i '' 's/"name": "foo"/"name": "bar"/' "$repo/modules/app/zettel/requirements.json"
+  sed -i '' 's/"name": "foo"/"name": "bar"/' "$repo/requirements.json"
   run_install "$repo" "$home"
   if [ "$LAST_RC" -ne 0 ] \
      && grep -q "inside a linked worktree" "$repo/.install.log" \
@@ -283,7 +283,7 @@ test_local_skills_link_to_main_worktree() {
   # canonical `worktree list` output), so canonicalize the tmpdir-based
   # expectation too (mktemp yields /var/... which symlinks to /private/var/...
   # on macOS).
-  local expected; expected="$(cd "$repo" && pwd -P)/modules/app/zettel/skills/zettel-profile"
+  local expected; expected="$(cd "$repo" && pwd -P)/skills/zettel-profile"
   if [ "$LAST_RC" -eq 0 ] && [ "$actual" = "$expected" ]; then
     pass "local skills link to main worktree when run from a linked worktree"
   else
@@ -308,9 +308,9 @@ test_install_preserves_non_symlink_file() {
 
 # retire_skill REPO NAME: add a retired skill_link entry NAME to the manifest.
 retire_skill() {
-  local manifest="$1/modules/app/zettel/requirements.json" tmp
+  local manifest="$1/requirements.json" tmp
   tmp="$(mktemp "${TMPDIR:-/tmp}/manifest.XXXXXX")"
-  jq --arg n "$2" '.requirements += [{"id": ("skill-" + $n), "kind": "skill_link", "why": "retired", "retired": true, "profile": "run", "name": $n, "source": {"repo": ("modules/app/zettel/skills/" + $n)}}]' "$manifest" >"$tmp"
+  jq --arg n "$2" '.requirements += [{"id": ("skill-" + $n), "kind": "skill_link", "why": "retired", "retired": true, "profile": "run", "name": $n, "source": {"repo": ("skills/" + $n)}}]' "$manifest" >"$tmp"
   mv "$tmp" "$manifest"
 }
 
@@ -318,7 +318,7 @@ retire_skill() {
 test_install_removes_a_retired_skills_link() {
   local repo home; repo="$(mkfake_repo)"; home="$(mkfake_home)"
   retire_skill "$repo" old-skill
-  ln -s "$(cd "$repo" && pwd -P)/modules/app/zettel/skills/old-skill" "$home/.claude/skills/old-skill"
+  ln -s "$(cd "$repo" && pwd -P)/skills/old-skill" "$home/.claude/skills/old-skill"
   run_install "$repo" "$home"
   if [ "$LAST_RC" -eq 0 ] && [ ! -L "$home/.claude/skills/old-skill" ] \
      && grep -q "skill-old-skill is outdated" "$repo/.install.log"; then
@@ -400,7 +400,7 @@ test_install_removes_a_retired_skills_link_from_the_work_config_root() {
   local repo home; repo="$(mkfake_repo)"; home="$(mkfake_home)"
   retire_skill "$repo" old-skill
   mkdir -p "$home/.claude-work/skills"
-  ln -s "$(cd "$repo" && pwd -P)/modules/app/zettel/skills/old-skill" "$home/.claude-work/skills/old-skill"
+  ln -s "$(cd "$repo" && pwd -P)/skills/old-skill" "$home/.claude-work/skills/old-skill"
   ln -s /somewhere/else "$home/.claude-work/skills/foreign"
   WORK_CONFIG="$home/.claude-work" run_install "$repo" "$home"
   if [ "$LAST_RC" -eq 0 ] && [ ! -L "$home/.claude-work/skills/old-skill" ] && [ -L "$home/.claude-work/skills/foreign" ]; then
@@ -728,11 +728,11 @@ test_uninstall_purges_legacy_hooks() {
 # add_command_link REPO: add the zettel command_link entry to the
 # manifest, with its source (a stub script) in the repository.
 add_command_link() {
-  local manifest="$1/modules/app/zettel/requirements.json" tmp
-  printf '#!/bin/sh\necho zettel\n' >"$1/modules/app/zettel/bin/zettel"
-  chmod +x "$1/modules/app/zettel/bin/zettel"
+  local manifest="$1/requirements.json" tmp
+  printf '#!/bin/sh\necho zettel\n' >"$1/bin/zettel"
+  chmod +x "$1/bin/zettel"
   tmp="$(mktemp "${TMPDIR:-/tmp}/manifest.XXXXXX")"
-  jq '.requirements += [{"id": "zettel-on-path", "kind": "command_link", "why": "the agent API by name", "profile": "run", "name": "zettel", "source": {"repo": "modules/app/zettel/bin/zettel"}}]' "$manifest" >"$tmp"
+  jq '.requirements += [{"id": "zettel-on-path", "kind": "command_link", "why": "the agent API by name", "profile": "run", "name": "zettel", "source": {"repo": "bin/zettel"}}]' "$manifest" >"$tmp"
   mv "$tmp" "$manifest"
 }
 
@@ -748,7 +748,7 @@ run_install_path() {
 }
 
 # command_source REPO: the physical main-worktree path the link must name.
-command_source() { printf '%s/modules/app/zettel/bin/zettel\n' "$(cd "$1" && pwd -P)"; }
+command_source() { printf '%s/bin/zettel\n' "$(cd "$1" && pwd -P)"; }
 
 test_install_links_a_command_into_the_bin_dir_on_path() {
   local repo home; repo="$(mkfake_repo)"; home="$(mkfake_home)"
@@ -849,7 +849,7 @@ test_uninstall_removes_the_command_link() {
 # Every link kind checks its link through the one check_link, so a link kind
 # with a hand-rolled check of its own fails here rather than drifting.
 test_every_link_kind_checks_through_check_link() {
-  local runner="$REPO_ROOT/modules/app/zettel/bin/requirements.sh" fn body missing=""
+  local runner="$REPO_ROOT/bin/requirements.sh" fn body missing=""
   for fn in check_skill_link_in check_command_link; do
     body="$(awk -v f="$fn" '$0 ~ "^"f"\\(\\)" {on=1} on && /^}/ {exit} on' "$runner")"
     if ! grep -q 'check_link "\$name" "\$src" "\$dest"' <<<"$body"; then

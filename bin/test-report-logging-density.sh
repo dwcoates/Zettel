@@ -15,16 +15,16 @@ trap 'rm -rf "$TMP"' EXIT
 . "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)/lib-harness-report.sh"
 
 make_tree() {
-    local tree="$1" bin="$1/modules/app/zettel/bin"
+    local tree="$1" bin="$1/bin"
     mkdir -p \
         "$bin" \
-        "$tree/modules/app/zettel/daemon" \
-        "$tree/modules/app/zettel/agent-shim/claude/shim-sidecar" \
-        "$tree/modules/app/zettel/agent-shim/shim-store" \
-        "$tree/modules/app/zettel/agent-shim/logging/go" \
-        "$tree/modules/app/zettel/agent-shim/claude/shim/src" \
-        "$tree/modules/app/zettel/webapp/src" \
-        "$tree/modules/app/zettel/lisp"
+        "$tree/daemon" \
+        "$tree/agent-shim/claude/shim-sidecar" \
+        "$tree/agent-shim/shim-store" \
+        "$tree/agent-shim/logging/go" \
+        "$tree/agent-shim/claude/shim/src" \
+        "$tree/webapp/src" \
+        "$tree/lisp"
     cp "$SCRIPT_SRC" "$bin/report-logging-density.sh"
     chmod +x "$bin/report-logging-density.sh"
 
@@ -35,11 +35,11 @@ make_tree() {
         '  logger.Info("op", "start", nil)' \
         '  logger.Warn("op", "decision", nil)' \
         '  logger.Error("op", "failed", nil)' \
-        '}' >"$tree/modules/app/zettel/daemon/main.go"
+        '}' >"$tree/daemon/main.go"
     printf '%s\n' \
         'package daemon' \
         'func TestIgnored() { logger.Error("op", "test", nil) }' \
-        >"$tree/modules/app/zettel/daemon/main_test.go"
+        >"$tree/daemon/main_test.go"
     printf '%s\n' \
         'package sidecar' \
         'func run() {' \
@@ -47,7 +47,7 @@ make_tree() {
         '  logger.With(logging.Context{Level: "warn"}).Log("decision")' \
         '  logger.With(logging.Context{Level: "error"}).Log("failed")' \
         '  logger.LogVerbose("detail")' \
-        '}' >"$tree/modules/app/zettel/agent-shim/claude/shim-sidecar/main.go"
+        '}' >"$tree/agent-shim/claude/shim-sidecar/main.go"
     printf '%s\n' \
         'package store' \
         'func run() {' \
@@ -55,24 +55,24 @@ make_tree() {
         '  logger.Log(logging.Fields{Level: "warn"}, "decision")' \
         '  logger.Log(logging.Fields{Level: "error"}, "failed")' \
         '  logger.LogVerbose(logging.Fields{}, "detail")' \
-        '}' >"$tree/modules/app/zettel/agent-shim/shim-store/main.go"
+        '}' >"$tree/agent-shim/shim-store/main.go"
     printf '%s\n' \
         'package logging' \
         'func Timestamp() string { return "" }' \
-        >"$tree/modules/app/zettel/agent-shim/logging/go/timestamp.go"
+        >"$tree/agent-shim/logging/go/timestamp.go"
     printf '%s\n' \
         'log.debug({}, "detail");' \
         'log.info({}, "start");' \
         'log.warn({}, "decision");' \
         'log.error({}, "failed");' \
         'log.logVerbose({}, "trace");' \
-        >"$tree/modules/app/zettel/agent-shim/claude/shim/src/main.ts"
+        >"$tree/agent-shim/claude/shim/src/main.ts"
     printf '%s\n' \
         'log.debug("detail", { verbosity: "verbose" });' \
         'log.info("start", options);' \
         'log.warn("decision", options);' \
         'log.error("failed", options);' \
-        >"$tree/modules/app/zettel/webapp/src/main.ts"
+        >"$tree/webapp/src/main.ts"
     printf '%s\n' \
         '(zettel-workspace--log ws "detail")' \
         '(zettel-workspace--log-verbose ws "trace")' \
@@ -81,10 +81,10 @@ make_tree() {
         '(zettel-workspace--warn-once ws "fingerprint" "decision")' \
         '(zettel-workspace--error ws "failed")' \
         '(zettel-workspace--fatal ws "failed loudly")' \
-        >"$tree/modules/app/zettel/lisp/main.el"
+        >"$tree/lisp/main.el"
     printf '%s\n' \
         '(zettel-workspace--error ws "test")' \
-        >"$tree/modules/app/zettel/lisp/test-main.el"
+        >"$tree/lisp/test-main.el"
 }
 
 field() {
@@ -104,7 +104,7 @@ unexpected_zero_components() {
 run_report() {
     local tree="$1"
     shift
-    "$tree/modules/app/zettel/bin/report-logging-density.sh" "$@"
+    "$tree/bin/report-logging-density.sh" "$@"
 }
 
 test_default_report_counts_every_canonical_api() {
@@ -211,7 +211,7 @@ test_zero_call_guard_rejects_a_sourced_system() {
     printf '%s\n' \
         'package daemon' \
         'func run() {}' \
-        >"$tree/modules/app/zettel/daemon/main.go"
+        >"$tree/daemon/main.go"
 
     # Act
     report="$(run_report "$tree")"
@@ -249,7 +249,7 @@ test_binary_marked_source_is_counted_as_authored_text() {
 
     # Arrange
     make_tree "$tree"
-    source="$tree/modules/app/zettel/agent-shim/claude/shim/src/main.ts"
+    source="$tree/agent-shim/claude/shim/src/main.ts"
     printf 'const nul = "\0";\n' >"$source"
     printf '%s\n' 'log.error({}, "failed");' >>"$source"
 

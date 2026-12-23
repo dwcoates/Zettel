@@ -15,7 +15,7 @@ import (
 	"zettel/daemon/internal/testcases"
 )
 
-const casePkg = "modules/app/zettel/daemon/internal/merge"
+const casePkg = "daemon/internal/merge"
 
 // mustRecordTestCases records CASES for WS, failing the test on any error.
 func mustRecordTestCases(t *testing.T, s *store, ws WorkspaceID, at int64, cases ...*testrunv1.TestSelection) {

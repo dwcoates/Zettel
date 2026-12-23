@@ -51,7 +51,7 @@ Keep its focused test beside it in
 temporary directory.
 
 `test-zettel-log-discovery.sh` exercises the resolver, and
-`modules/app/zettel/bin/test-all.sh` runs every tracked suite across the
+`bin/test-all.sh` runs every tracked suite across the
 module. Dependencies include
 the running services' sockets under `$ZETTEL_HOME/sock/`, global logs
 under `$ZETTEL_HOME/log/`, `$ZETTEL_HOME/state/`, and Emacs's

@@ -942,7 +942,7 @@ scheduler.
 - Every perf test is in one file per layer, guarded by a build tag `perf`, and
   **declares no `t.Parallel()`** — which is already how the Emacs-layer files
   behave.
-- Invocation, from `modules/app/zettel/e2e`, added to the Makefile beside
+- Invocation, from `e2e`, added to the Makefile beside
   `test` and `coverage`:
 
   ```

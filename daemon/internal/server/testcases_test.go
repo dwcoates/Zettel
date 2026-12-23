@@ -17,7 +17,7 @@ import (
 	"zettel/daemon/internal/testcases"
 )
 
-const casesPkg = "modules/app/zettel/daemon/internal/merge"
+const casesPkg = "daemon/internal/merge"
 
 // casesHarness is a harness whose logs are captured, with the tests
 // workspace registered.

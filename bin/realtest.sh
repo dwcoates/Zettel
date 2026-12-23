@@ -21,7 +21,7 @@
 # interrupt all return the desktop, and the desktop coming back is how the owner
 # knows the sweep is over. `-run` of a single realtest behaves the same way.
 #
-# modules/app/zettel/docs/REALTEST-PLAN.md is the CONTRACT — which realtests
+# docs/REALTEST-PLAN.md is the CONTRACT — which realtests
 # exist, what each measures, and the remediation loop they feed. e2e/REALTEST-SPEC.md
 # documents these mechanics. This script is the only supported entry point,
 # because the four refusals below are not optional.

@@ -54,7 +54,7 @@ readonly PROTECTED_REF="refs/heads/master"
 readonly ENFORCE_KEY="zettel.mergeQueueEnforce"
 readonly QUEUE_MARKER="ZETTEL_MERGE_QUEUE"
 readonly OWNER_OVERRIDE="ZETTEL_OWNER_OVERRIDE"
-readonly SKILL="modules/app/zettel/skills/zettel-merge-queue/SKILL.md"
+readonly SKILL="skills/zettel-merge-queue/SKILL.md"
 readonly RUN_REGISTRY="zettel-safe-test-runs"
 readonly RUN_MARKER="ZETTEL_SAFE_TEST_RUN"
 

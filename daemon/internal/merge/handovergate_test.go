@@ -15,7 +15,7 @@ import (
 )
 
 // daemonChange is a change the state probe builds from.
-const daemonChange = "modules/app/zettel/daemon/internal/wsm/x.go"
+const daemonChange = "daemon/internal/wsm/x.go"
 
 // handoverMerge is a merge of Zettel's own repository whose suites pass
 // on CHANGED, with the handover check answering V and ERR.
@@ -67,7 +67,7 @@ func TestTheHandoverCheckRunsOnceTheSuitesPass(t *testing.T) {
 
 func TestABranchChangingNothingTheProbeBuildsFromIsNotChecked(t *testing.T) {
 	// Arrange / Act
-	h := handoverMerge(t, "modules/app/zettel/webapp/src/App.tsx", handovercheck.Verdict{Failed: "never asked"}, nil)
+	h := handoverMerge(t, "webapp/src/App.tsx", handovercheck.Verdict{Failed: "never asked"}, nil)
 
 	// Assert
 	if facts, _ := h.o.Facts(theWorkspace); facts.State != StateMerged {

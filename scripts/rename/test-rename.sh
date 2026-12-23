@@ -60,7 +60,7 @@ fi
 # apply.sh refuses every tree it cannot rename, before it changes anything.
 TMP="$(mktemp -d "${TMPDIR:-/tmp}/tmp.XXXXXXXXXX")"
 trap 'rm -rf "$TMP"' EXIT
-mkdir -p "$TMP/none" "$TMP/done/modules/app/zettel/daemon"
+mkdir -p "$TMP/none" "$TMP/done/daemon"
 refuses() { # NAME WANT [ARG...]
     local name="$1" want="$2" out rc=0
     shift 2

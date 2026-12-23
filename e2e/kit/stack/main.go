@@ -35,14 +35,14 @@ import (
 // ---------------------------------------------------------------------------
 
 type layout struct {
-	e2eDir     string // .../modules/app/zettel/e2e
-	repoDir    string // .../modules/app/zettel
-	daemonDir  string // .../modules/app/zettel/daemon
-	shimDir    string // .../modules/app/zettel/agent-shim/claude/shim
-	storeDir   string // .../modules/app/zettel/agent-shim/shim-store
-	lockDir    string // .../modules/app/zettel/agent-shim/shim-lock
-	sidecarDir string // .../modules/app/zettel/agent-shim/claude/shim-sidecar
-	learnDir   string // .../modules/app/zettel/learn
+	e2eDir     string // .../e2e
+	repoDir    string // ...
+	daemonDir  string // .../daemon
+	shimDir    string // .../agent-shim/claude/shim
+	storeDir   string // .../agent-shim/shim-store
+	lockDir    string // .../agent-shim/shim-lock
+	sidecarDir string // .../agent-shim/claude/shim-sidecar
+	learnDir   string // .../learn
 }
 
 var Repo layout

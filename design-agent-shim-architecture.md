@@ -708,7 +708,7 @@ cherry-pick and writes the resulting transition into the SSM.
 
 - `shim-store` and `shim-claude-sidecar`: launchd user agents (`KeepAlive`,
   `RunAtLoad`), installed by `.claude/install.sh`; plists under
-  `modules/app/zettel/launchd/`.
+  `launchd/`.
 - claude-shims: spawned/supervised by the daemon (existing model), except
   they now survive daemon death until their session ends.
 - Heartbeats on every long-lived UDS connection; a missed-heartbeat window

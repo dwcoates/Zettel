@@ -14,7 +14,7 @@ import (
 	"zettel/logging/zettelhome"
 )
 
-// WHERE THE LOGS ARE is settled by modules/app/zettel/logging-contract.md,
+// WHERE THE LOGS ARE is settled by logging-contract.md,
 // and this file is nothing but that document's persistence layout read into Go.
 // Nothing here may invent a path. A separate logging track owns the operator's
 // reader (bin/logs.sh, docs/LOGGING.md); the harvester below stays deliberately

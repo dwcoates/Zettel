@@ -103,7 +103,7 @@ describe("redactSecretRuns", () => {
   });
 
   it("leaves an absolute path alone", () => {
-    const p = "/Users/x/.config/doom/modules/app/zettel";
+    const p = "/Users/x/.config/doom";
     expect(redactSecretRuns(p)).toBe(p);
   });
 

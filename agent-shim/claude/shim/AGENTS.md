@@ -671,7 +671,7 @@ at build time and is not a vendor import site.
   `src/log.ts`.
 - Every `warn` call is immediately preceded by `// warn: a defect because …`
   or `// warn: a decision because …`; ESLint rejects a warning without one.
-- The full contract is `modules/app/zettel/logging-contract.md`.
+- The full contract is `logging-contract.md`.
 
 Read shim records and harvest run windows through `../../../bin/logs.sh`; the
 full path, rotation, attribution, and level-switch table is in
@@ -1950,7 +1950,7 @@ in atomically, never reinstalled through the link. `webapp/AGENTS.md`
   An inline disable is legitimate when it carries a `--` reason a reviewer would
   accept, and unused ones fail the run.
 - `ZETTEL_FORBID_VENDOR_CALLS=1` in every shell you run tests in.
-- `modules/app/zettel/bin/test-all.sh` (from the repository root) runs every
+- `bin/test-all.sh` (from the repository root) runs every
   tracked suite across the module.
 - Maintain at least 90% statement coverage. Never reduce the measured baseline,
   and add focused tests for every critical branch and every error path changed.
@@ -1976,13 +1976,13 @@ in atomically, never reinstalled through the link. `webapp/AGENTS.md`
   provider, its version, or this config's isolation (which the istanbul
   provider needs and vitest gives by default), run it by name:
   `zettel test run -suite shim-coverage-honesty -coverage`.
-- `modules/app/zettel/bin/report-logging-density.sh shim` is a rough review
+- `bin/report-logging-density.sh shim` is a rough review
   aid, not semantic coverage: audit critical branches and errors directly even
   when the ratio rises.
 
 ### Integration cases share the canonical shim
 
-The rule is `modules/app/zettel/AGENTS.md` "Integration tests share one
+The rule is `AGENTS.md` "Integration tests share one
 canonical process, each case on its own slice"; these are its mechanics in this
 suite (`test/integration-support/canonical.ts`).
 

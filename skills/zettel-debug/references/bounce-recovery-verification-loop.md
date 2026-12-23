@@ -53,13 +53,13 @@ Run, and require green:
 
 ```sh
 # Daemon — the whole thing, no cache. Long-running; budget for it.
-cd modules/app/zettel/daemon && go test ./... -count=1
+cd daemon && go test ./... -count=1
 
 # Webapp
-cd modules/app/zettel/webapp && npm test && npm run typecheck
+cd webapp && npm test && npm run typecheck
 
 # Shim
-cd modules/app/zettel/agent-shim/claude/shim && npm test
+cd agent-shim/claude/shim && npm test
 
 # ERT, per touched module (see the root AGENTS.md for the module list)
 cd modules/app/zettel && \
@@ -78,8 +78,8 @@ Before the daemon suite, install the deps and confirm afterwards that e2e did
 not skip:
 
 ```sh
-cd modules/app/zettel/agent-shim/claude/shim && npm ci
-cd modules/app/zettel/daemon && go test ./... -count=1 2>&1 | grep -E '^(ok|FAIL|---? SKIP).*e2e'
+cd agent-shim/claude/shim && npm ci
+cd daemon && go test ./... -count=1 2>&1 | grep -E '^(ok|FAIL|---? SKIP).*e2e'
 ```
 
 Treat any `SKIP` line naming a missing `node_modules` as a RED suite, not as a
@@ -93,7 +93,7 @@ for.
 ## 2. Deploy
 
 ```sh
-modules/app/zettel/daemon/bin/zettel deploy
+daemon/bin/zettel deploy
 ```
 
 THE DAEMON OWNS THE DEPLOY: it builds into staging, judges every component by
@@ -134,7 +134,7 @@ Name the reason for what provoked it; it lands in the sweep's own records.
 
 1. Truncate both observation sinks so the window observed below has nothing
    before it. Resolve the paths through
-   `modules/app/zettel/scripts/zettel-log-discovery.sh` per
+   `scripts/zettel-log-discovery.sh` per
    `structured-logs.md` rather than hardcoding them; today they resolve to the
    daemon's `$ZETTEL_HOME/state/zettel.log` and the Emacs-side central
    sink `$ZETTEL_HOME/state/logs/emacs.central.log`.
@@ -324,8 +324,8 @@ them as written; this runbook adds only the verdict.
   masks on the same lie — "the suite did not actually test your change":
 
   ```bash
-  ln -sfn <main-repo>/modules/app/zettel/agent-shim/claude/shim/node_modules \
-          <worktree>/modules/app/zettel/agent-shim/claude/shim/node_modules
+  ln -sfn <main-repo>/agent-shim/claude/shim/node_modules \
+          <worktree>/agent-shim/claude/shim/node_modules
   bin/build-frontend.sh --force shim
   ```
 

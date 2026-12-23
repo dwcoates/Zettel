@@ -12,7 +12,7 @@ import (
 // for one merge.
 //
 // THE INTENDED DESIGN, OWNER-RULED (2026-10-12, amended 2026-10-14):
-// modules/app/zettel/AGENTS.md, "The merge queue's test gate and
+// AGENTS.md, "The merge queue's test gate and
 // remediation contract". Do not change what a region selects, or what an empty
 // selection does, without a conversation with the owner first.
 //

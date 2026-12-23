@@ -129,7 +129,7 @@ the working directory, inside the worktree). It prints the measurement's
 output as it comes and exits 0 when the measurement succeeded.
 
 What the tool measures and every flag's meaning:
-`modules/app/zettel/AGENTS.md`, "Which tests are redundant".
+`AGENTS.md`, "Which tests are redundant".
 
 Example, run from `modules/app/zettel`:
 
@@ -201,7 +201,7 @@ admits a unit when tests + its cores fit the target and other + tests + its
 cores fit the ceiling. A unit costs its own history (`plan.CoresKey`), else 2
 cores per slot. It admits, never pauses. Tests keep normal CPU and disk
 priority (a lower one made their time depend on the owner's work and tripped
-limits). The mechanics are in `modules/app/zettel/AGENTS.md`,
+limits). The mechanics are in `AGENTS.md`,
 "THE HOST'S TOTAL CPU IS CAPPED" and "A UNIT'S WIDTH MUST BE THE CORES IT
 USES"; read those for how it works, not restated here.
 
@@ -273,11 +273,11 @@ for "waiting for CPU" (the run's events carry `waiting_for_cpu` and
   - A unit whose reads cannot be enumerated goes in `Reuse.Never` with why: it runs unconfined and is never recorded.
   - A targeted run (`-go DIR=Test`, `-vitest FILE=name`) is never confined, so only an untargeted run of the unit proves a declaration; run one after adding a read.
 - vitest and ERT files run in BATCHES, one process per batch (`testrun/internal/suites/batch.go`): files of one area (a vitest file's most imported `src/` directory, an ERT file's module family), at most the suite's own `Batch.Max` per batch, areas under its `Batch.Min` pooled (`roster.Suite.Batch`, default 48 and 12). A batch is one process, but reuse is per FILE (`reuse.decideBatch`): a batch runs only its files whose own inputs changed since each last passed, confined to those files' inputs together, and regrouping files or changing a suite's batch size never forces a rerun; so a batch's size trades only process starts.
-  - Accepted caveat: a file that passed beside some files is taken to pass beside any others; a cross-file leak that hides is a defect fixed at its source (`modules/app/zettel/AGENTS.md`, "Integration tests share one canonical process, each case on its own slice").
+  - Accepted caveat: a file that passed beside some files is taken to pass beside any others; a cross-file leak that hides is a defect fixed at its source (`AGENTS.md`, "Integration tests share one canonical process, each case on its own slice").
   - A file its suite never reuses (`Reuse.Never`) is a batch of its own.
   - A suite's batch size is tuned by bisecting toward the best batch count: change its `Batch`, then compare the suite's average CPU seconds per merge-gate run over about 10 real merges before and after (`zettel_test_unit_cpu_seconds` through `/zettel-metrics`). A full run's CPU is the starting estimate (with per-file reuse a size trades only process starts); real merges decide.
   - Measured 2026-11-20, before per-file reuse (one full run each, loaded host): webapp 364 CPU-s at 48/12 against 428 at 96/24; at 192/48 one process of 146 files overflowed its stack, from computed-style wrappers stacked file over file (fixed in `test/animations.ts`).
-- How keys, profiles and records work is `modules/app/zettel/AGENTS.md`, "A run reuses an earlier pass of each unit's exact inputs".
+- How keys, profiles and records work is `AGENTS.md`, "A run reuses an earlier pass of each unit's exact inputs".
 
 ## Test performance standards (owner rulings, 2026-11-12 and 2026-11-13)
 
@@ -291,7 +291,7 @@ for "waiting for CPU" (the run's events carry `waiting_for_cpu` and
 
 - A new top-level e2e test is only for an entirely new, large feature, and it is itself a scenario (`scenario(t, steps...)` in `e2e/scenarios_test.go`).
 - Any other e2e coverage is a new step inside the existing scenario whose subject it extends: a `testXxx(t *testing.T)` function in the file of its subject, listed in that scenario's `scenario(...)` call.
-- A step takes its world per `modules/app/zettel/AGENTS.md` "Integration tests share one canonical process, each case on its own slice".
+- A step takes its world per `AGENTS.md` "Integration tests share one canonical process, each case on its own slice".
 - Why (owner ruling, 2026-10-31): the merge gate runs every e2e test side by side under the host's 35% CPU cap; tests that pass alone failed there waiting on a CPU inside their 5-6s bounds (in the 72h before 2026-10-31, `TestEmacsTabsRehydrateFromTheRosterOnConnect` failed 8 gate runs and `TestEmacsKillCloseLeavesTheTabOrderAlone` 6, across unrelated merges). Scenarios cap the concurrent worlds at the number of scenarios. The owner accepted "god tests" for this.
 - Layout and how a step reruns: `e2e/AGENTS.md`, "Every world-building test is a step of a scenario".
 
@@ -401,7 +401,7 @@ section holds the rest.
   - The rest: `agent-shim/claude/shim/AGENTS.md`, "Integration cases share the canonical shim".
 - **ERT integration (`lisp/test-integration-helpers.el`)**: a scenario takes the shared fake daemon through `zettel-workspace-itest--with-fake-daemon`; there is ONE fake daemon per batch Emacs process, started on the first scenario and reaped at exit, and `zettel-workspace-itest--begin-scenario` resets it on the way IN (two `/_fake/reset`s around the subscriber drain, the state root swept, the address re-published), so a case's slice is the whole fake for its own run, since ERT runs one test at a time.
   - Newcomers get wrong: production's process-global tables (workspaces, host names, prompt queue, selection slot, timers, log targets) are let-bound per scenario inside the macro, so a new process-global table a feature adds must join that binding list or it leaks between scenarios; only a case whose subject is a daemon's own lifecycle (a bounce, a second daemon, a cold start) starts another, through `zettel-workspace-itest--with-second-daemon` or `zettel-workspace-itest--with-cold-start`.
-  - The rest: `modules/app/zettel/AGENTS.md`, "ONE fake daemon serves a whole suite run".
+  - The rest: `AGENTS.md`, "ONE fake daemon serves a whole suite run".
 - **e2e** (`e2e/`): a scenario step takes `stack.SharedWorld(t)` and registers its own workspace (`w.NewWorkspace(t)`); a step needing other `WorldOpts` (a daemon option, a sidecar window, a real learn) takes `stack.GroupWorld(t, "<group>", opts)`, one World per group shared by every step asking for it; a step whose subject is the daemon's lifecycle (deploy, relaunch, stop, cold boot) takes `stack.ScenarioLifecycleWorld(t, daemonOpts)`, a fresh daemon and sidecar on its scenario's shared store; only a step that stops or restarts the store builds `stack.NewWorld`.
   - A glob of the account root narrows to the step's own `harness.ProjectDir(w.DefaultConfigDir, ws.GetDir())`, and a provoked warning is declared with `w.ExpectWarningsFor(ws, ...)`; a targeted run puts each step in its own process, so sharing only shows when a scenario runs whole.
   - The rest: `e2e/AGENTS.md`, "Scenario steps share one World per precondition".
@@ -443,7 +443,7 @@ test author needs from it:
 
 They are owned elsewhere; read them, do not restate them:
 
-- `modules/app/zettel/AGENTS.md`: one test file per source file, one edge
+- `AGENTS.md`: one test file per source file, one edge
   case per test, every change tested, the test-run cadence, the shared suite
   slot.
 - `daemon/AGENTS.md`, `webapp/AGENTS.md`, `lisp/AGENTS.md`,
@@ -598,7 +598,7 @@ coverage impact (always none).
 
 26. **The inherited PATH as part of every reuse key.**
     - Evidence (2026-12-18 to 2026-12-22, about 192 gates): 807 of 3,511 missed `daemon` units differed from their record in `PATH` alone; the daemon's and the tests service's `PATH` differ, and any reorder or unrelated entry changes the string.
-    - Fix: the runner sets its own fixed `PATH` and keys each tool it holds by resolved path and version (`modules/app/zettel/AGENTS.md`, "A run reuses an earlier pass of each unit's exact inputs"). A new tool a suite runs is added to `hostTools` (`testrun/internal/reuse/toolchain.go`).
+    - Fix: the runner sets its own fixed `PATH` and keys each tool it holds by resolved path and version (`AGENTS.md`, "A run reuses an earlier pass of each unit's exact inputs"). A new tool a suite runs is added to `hostTools` (`testrun/internal/reuse/toolchain.go`).
     - Coverage impact: none; every input a test observes is still keyed.
 
 ## Changes that LOOK faster and are refused

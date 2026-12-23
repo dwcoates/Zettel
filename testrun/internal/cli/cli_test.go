@@ -895,7 +895,7 @@ func TestRunASuiteDeclaringAnInputTheCheckoutLacksFailsAloneAndTheRestRun(t *tes
 	h := newHarness(t, nil, nil)
 	var stream bytes.Buffer
 	h.deps.Events = events.New(&stream, h.deps.Log)
-	missing := &reuse.MissingInputError{Path: "modules/app/zettel/metaprompt-gone.md", Err: fs.ErrNotExist}
+	missing := &reuse.MissingInputError{Path: "metaprompt-gone.md", Err: fs.ErrNotExist}
 	h.reuser.suiteDecideErrs = map[string]error{"webapp": fmt.Errorf("reuse: key webapp@file: %w", missing)}
 
 	// Act
@@ -906,7 +906,7 @@ func TestRunASuiteDeclaringAnInputTheCheckoutLacksFailsAloneAndTheRestRun(t *tes
 		t.Fatalf("exit = %d, want 1", code)
 	}
 	for _, want := range []string{
-		"webapp could not be planned: reuse: key webapp@file: reuse: input modules/app/zettel/metaprompt-gone.md is declared, but the checkout does not hold it",
+		"webapp could not be planned: reuse: key webapp@file: reuse: input metaprompt-gone.md is declared, but the checkout does not hold it",
 		"webapp failed after 0.000s with exit code 1",
 	} {
 		if !strings.Contains(h.errOut.String(), want) {
@@ -1311,7 +1311,7 @@ func writeSelection(t *testing.T, req *testrunv1.TestRunRequest) string {
 }
 
 func harnessSelection(groups ...string) *testrunv1.TestRunRequest {
-	h := &testrunv1.TestSelectionHarness{Script: "modules/app/zettel/bin/test-test-all.sh",
+	h := &testrunv1.TestSelectionHarness{Script: "bin/test-test-all.sh",
 		Groups: &testrunv1.TestSelectionHarness_All{All: &testrunv1.TestSelectionHarnessAllGroups{}}}
 	if len(groups) > 0 {
 		h.Groups = &testrunv1.TestSelectionHarness_Named{Named: &testrunv1.TestSelectionHarnessNamedGroups{Names: groups}}
@@ -1826,7 +1826,7 @@ func TestARunThatStopsBeforeItPlansStatesItsAbort(t *testing.T) {
 	}{
 		{name: "a selection names its targets", args: func(t *testing.T) []string {
 			return []string{"--selection", writeSelection(t, harnessSelection())}
-		}, selection: "harness modules/app/zettel/bin/test-test-all.sh"},
+		}, selection: "harness bin/test-test-all.sh"},
 		{name: "a suite run names its suites", args: func(*testing.T) []string { return []string{"--suites", "daemon"} }, selection: "suites daemon"},
 	}
 	for _, tc := range cases {
