@@ -252,5 +252,28 @@ buffer and alist intact.  This guards the no-agent UX path."
           (should (equal observed-fallback-ws ws)))
       (kill-buffer popup-buf))))
 
+;;;; ---- where a popup goes without the agent view ----
+
+(ert-deftest zettel-workspace-sibling-popup-test-side-function-is-called-with-the-buffer ()
+  "A configuration's own side function gets the buffer and alist, and answers."
+  (let (called)
+    (let ((zettel-workspace-sibling-popup-side-function
+           (lambda (buffer alist) (setq called (list buffer alist)) 'its-window)))
+      (should (eq (zettel-workspace-sibling-popup--fallback (current-buffer) '((slot . 1)))
+                  'its-window)))
+    (should (equal called (list (current-buffer) '((slot . 1)))))))
+
+(ert-deftest zettel-workspace-sibling-popup-test-side-window-defaults-to-the-bottom ()
+  "Zettel's own side window stands on the bottom, unless the alist names a side."
+  (dolist (case '((nil . bottom) (((side . right)) . right)))
+    (zettel-workspace-sibling-popup-test--with-temp-frame
+      (let ((popup-buf (generate-new-buffer " *test-popup*")))
+        (unwind-protect
+            (should (eq (window-parameter
+                         (zettel-workspace-sibling-popup-side-window popup-buf (car case))
+                         'window-side)
+                        (cdr case)))
+          (kill-buffer popup-buf))))))
+
 (provide 'test-sibling-popup)
 ;;; test-sibling-popup.el ends here

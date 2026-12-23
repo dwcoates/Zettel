@@ -40,4 +40,7 @@
 
 (setq zettel-workspace-env-file doom-env-file)
 
+(when (modulep! :ui popup)
+  (setq zettel-workspace-sibling-popup-side-function #'+popup-display-buffer-stacked-side-window-fn))
+
 ;;; adapter-ui.el ends here
