@@ -190,6 +190,11 @@ func run(o options) (err error) {
 
 	ctx, stop := context.WithCancel(context.Background())
 	defer stop()
+	if err := awaitDaemonState(ctx, o.layout, sigc, log); errors.Is(err, errStopped) {
+		return nil
+	} else if err != nil {
+		return fmt.Errorf("zettel-watcher: wait for the daemon's state: %w", err)
+	}
 	store, err := watcherstore.Open(ctx, o.layout.WatcherDB(), o.layout.DB(), log)
 	if err != nil {
 		return fmt.Errorf("zettel-watcher: open the Watcher's state: %w", err)
@@ -226,6 +231,34 @@ func run(o options) (err error) {
 		{Name: "slack_threads", Run: endsWithItsContext(parts.slack.Run)},
 		{Name: "hotspot_pace", Run: followHotspot(host.WatchHotspot, pace, clock.System{}, log)},
 	}, ShutdownGrace: servicemain.ShutdownGrace, LoopsGrace: loopsGrace}, log)
+}
+
+// errStopped is awaitDaemonState's answer when the service was told to stop.
+var errStopped = errors.New("zettel-watcher: stopped while waiting for the daemon's state")
+
+// awaitDaemonState is watcherstore.AwaitDaemonState on LAYOUT, ended with
+// errStopped by a termination signal on SIGC.
+func awaitDaemonState(ctx context.Context, layout stateroot.Layout, sigc <-chan os.Signal, log dlog.Logger) error {
+	ctx, cancel := context.WithCancelCause(ctx)
+	defer cancel(nil)
+	awaited, listened := make(chan struct{}), make(chan struct{})
+	go func() {
+		defer close(listened)
+		select {
+		case <-sigc:
+			cancel(errStopped)
+		case <-awaited:
+		}
+	}()
+	err := watcherstore.AwaitDaemonState(ctx, layout.WatcherDB(), layout.DB(), layout.DaemonAddr(), log)
+	// The signal is read as errStopped only once nothing else can take one
+	// from SIGC, so a signal that lands as the wait ends is never lost.
+	close(awaited)
+	<-listened
+	if errors.Is(context.Cause(ctx), errStopped) {
+		return errStopped
+	}
+	return err
 }
 
 // endsWithItsContext is a watcher's loop, which ends only with its context,

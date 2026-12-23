@@ -4,6 +4,8 @@ import (
 	"context"
 	"encoding/hex"
 	"errors"
+	"os"
+	"syscall"
 	"testing"
 	"time"
 
@@ -14,6 +16,7 @@ import (
 	"zettel/daemon/internal/features"
 	"zettel/daemon/internal/hotspotpace"
 	"zettel/daemon/internal/slackwatch"
+	"zettel/daemon/internal/stateroot"
 )
 
 func TestNewNonceIsSixteenHexDigitsAndFresh(t *testing.T) {
@@ -187,5 +190,49 @@ func TestTheSlackFeaturesOffBuildNoSlackWatcher(t *testing.T) {
 	}
 	if !logged {
 		t.Fatalf("records = %v, want the off branch logged", log.Records())
+	}
+}
+
+func TestAwaitDaemonStateEndsOnATerminationSignal(t *testing.T) {
+	// Arrange: a state root no daemon has run in, and a signal already sent.
+	layout, err := stateroot.Root(t.TempDir(), "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	sigc := make(chan os.Signal, 1)
+	sigc <- syscall.SIGTERM
+
+	// Act
+	err = awaitDaemonState(context.Background(), layout, sigc, dlog.NewTestLogger())
+
+	// Assert
+	if !errors.Is(err, errStopped) {
+		t.Fatalf("awaitDaemonState = %v, want errStopped", err)
+	}
+}
+
+func TestAwaitDaemonStateLeavesALaterSignalToTheService(t *testing.T) {
+	// Arrange: the daemon's state and address stand.
+	layout, err := stateroot.Root(t.TempDir(), "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, p := range []string{layout.DB(), layout.DaemonAddr()} {
+		if err := os.WriteFile(p, nil, 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	sigc := make(chan os.Signal, 1)
+
+	// Act
+	err = awaitDaemonState(context.Background(), layout, sigc, dlog.NewTestLogger())
+	sigc <- syscall.SIGTERM
+
+	// Assert
+	if err != nil {
+		t.Fatalf("awaitDaemonState = %v, want nil", err)
+	}
+	if got := <-sigc; got != syscall.SIGTERM {
+		t.Fatalf("the service reads %v, want the signal", got)
 	}
 }
