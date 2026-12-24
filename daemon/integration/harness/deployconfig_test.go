@@ -1,7 +1,6 @@
 package harness
 
 import (
-	"errors"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -144,19 +143,5 @@ func TestTheDeployScriptCallsTheDaemonRunningItsDeploy(t *testing.T) {
 				t.Fatalf("the script asked %q (%v), want %q", out, err, tt.want)
 			}
 		})
-	}
-}
-
-func TestRemoveDeployConfigLeavesNoDeploy(t *testing.T) {
-	// Arrange
-	repo := NewRepo(t)
-
-	// Act
-	repo.RemoveDeployConfig()
-
-	// Assert
-	var missing *lifecycleconfig.MissingError
-	if _, err := (lifecycleconfig.OnDisk{}).Load(repo.Dir); !errors.As(err, &missing) {
-		t.Fatalf("Load = %v, want the config missing", err)
 	}
 }

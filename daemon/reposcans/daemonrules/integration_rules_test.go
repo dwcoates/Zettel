@@ -156,10 +156,11 @@ func TestEveryScriptedClaudeIsWrittenByOneHelper(t *testing.T) {
 	}
 }
 
-// TestEveryFeedReopenLoopIsOpenFeedUntil pins the one home of "re-open the
-// feed on each row its tail delivers until the page matches": a test that
-// hand-rolls the loop beside openFeedUntil fails here.
-func TestEveryFeedReopenLoopIsOpenFeedUntil(t *testing.T) {
+// TestTheFeedReopenLoopHasOneHome pins that "re-open the feed on each row its
+// tail delivers until the page matches" is written at most once: a second test
+// that writes the loop by hand, rather than share it from support_test.go,
+// fails here. No test waits that way now, so none may stand outside it.
+func TestTheFeedReopenLoopHasOneHome(t *testing.T) {
 	sourcescan.InPackage(t, integrationDir)
 	// Arrange.
 	entries, err := repofiles.ReadDir(".")
@@ -184,7 +185,7 @@ func TestEveryFeedReopenLoopIsOpenFeedUntil(t *testing.T) {
 	}
 
 	// Assert.
-	if strings.Join(sites, ",") != "support_test.go" {
-		t.Fatalf("feed re-open loops in %v, want only openFeedUntil's in support_test.go", sites)
+	if got := strings.Join(sites, ","); got != "" && got != "support_test.go" {
+		t.Fatalf("feed re-open loops in %v, want at most one, in support_test.go", sites)
 	}
 }

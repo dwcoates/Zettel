@@ -47,14 +47,9 @@ func LandsInto(ws *workspacev1.WorkspaceRef) *zettelv1.WorkspaceLandingTarget {
 	return &zettelv1.WorkspaceLandingTarget{Target: &zettelv1.WorkspaceLandingTarget_Workspace{Workspace: &zettelv1.WorkspaceLandingTargetWorkspace{Workspace: ws}}}
 }
 
-// Back and Front are a merge's placements.
+// Back is the back of the queue, a merge's placement unless it is edited.
 func Back() *zettelv1.MergeQueuePlacement {
 	return &zettelv1.MergeQueuePlacement{Place: &zettelv1.MergeQueuePlacement_Back{Back: &zettelv1.MergeQueuePlacementBack{}}}
-}
-
-// Front is the front of the queue.
-func Front() *zettelv1.MergeQueuePlacement {
-	return &zettelv1.MergeQueuePlacement{Place: &zettelv1.MergeQueuePlacement_Front{Front: &zettelv1.MergeQueuePlacementFront{}}}
 }
 
 // CreateEdit shapes a create request.
@@ -110,11 +105,6 @@ func FinishRequest(ws *workspacev1.WorkspaceRef, edits ...FinishEdit) *zettelv1.
 	return req
 }
 
-// AtFront places a deploy at the front of its queue.
-func AtFront() FinishEdit {
-	return func(req *zettelv1.FinishWorkspaceRequest) { req.GetLand().Placement = Front() }
-}
-
 // IsLandingDeployed reports whether a run-log record is the ONE deploy a
 // landing in the daemon's own checkout runs, reported done.
 func IsLandingDeployed(r LogRecord) bool {
@@ -148,10 +138,4 @@ func PromptHooks(texts ...string) []*repoconfigv1.Hook {
 // prompts, in place of the repository's.
 func PreDeployPrompts(texts ...string) *zettelv1.CreateWorkspaceDeployHooks {
 	return &zettelv1.CreateWorkspaceDeployHooks{PreDeploy: PromptHooks(texts...)}
-}
-
-// PostDeployPrompts are a request's deploy hooks: TEXTS as its post-deploy
-// prompts, in place of the repository's.
-func PostDeployPrompts(texts ...string) *zettelv1.CreateWorkspaceDeployHooks {
-	return &zettelv1.CreateWorkspaceDeployHooks{PostDeploy: PromptHooks(texts...)}
 }

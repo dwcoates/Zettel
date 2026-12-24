@@ -393,79 +393,11 @@ func (r *Repo) AddWorktree(name string) string {
 	return dir
 }
 
-// ScriptConflict makes the NEXT `merge --no-ff` of branch inside worktreeDir
-// leave these paths conflicted instead of landing.
-func (r *Repo) ScriptConflict(worktreeDir, branch string, paths ...string) {
-	r.t.Helper()
-	r.edit(func(s *fakegit.State) {
-		s.Conflicts = append(s.Conflicts, &fakegit.Conflict{Dir: worktreeDir, Branch: branch, Paths: paths})
-	})
-}
-
 // RebaseInProgress reports whether a rebase stands in one worktree.
 func (r *Repo) RebaseInProgress(worktreeDir string) bool {
 	r.t.Helper()
 	wt := r.state(r.w.read()).Worktree(worktreeDir)
 	return wt != nil && wt.Rebase != nil
-}
-
-// AdvanceOrigin puts one commit on origin's BRANCH that the local branch
-// lacks, as a push to origin from elsewhere does, and answers it.
-func (r *Repo) AdvanceOrigin(branch string) string {
-	r.t.Helper()
-	var sha string
-	r.edit(func(s *fakegit.State) {
-		repo := r.state(s)
-		sha = s.AddCommit(repo, "", "pushed to origin", []string{repo.BranchHeads[branch]}, []string{"origin.txt"}).SHA
-		if repo.RemoteHeads == nil {
-			repo.RemoteHeads = map[string]string{}
-		}
-		repo.RemoteHeads[branch] = sha
-	})
-	return sha
-}
-
-// AddOriginBranch puts a branch on origin that the repository has no local
-// branch of, as another person's push does.
-func (r *Repo) AddOriginBranch(branch string) {
-	r.t.Helper()
-	r.edit(func(s *fakegit.State) {
-		repo := r.state(s)
-		if repo.RemoteHeads == nil {
-			repo.RemoteHeads = map[string]string{}
-		}
-		repo.RemoteHeads[branch] = s.AddCommit(repo, "", "someone else's work", []string{repo.BranchHeads[DefaultBranch]}, []string{"other.txt"}).SHA
-	})
-}
-
-// RaceFetchOf makes another process's fetch be writing the full ref REF: a
-// fetch that would write it loses the race, as real git's does.
-func (r *Repo) RaceFetchOf(ref string) {
-	r.t.Helper()
-	r.edit(func(s *fakegit.State) {
-		repo := r.state(s)
-		repo.RacingRefs = append(repo.RacingRefs, ref)
-	})
-}
-
-// WorktreeHead answers the commit a worktree of the repository has checked
-// out.
-func (r *Repo) WorktreeHead(dir string) string {
-	r.t.Helper()
-	wt := r.state(r.w.read()).Worktree(dir)
-	if wt == nil {
-		r.t.Fatalf("harness: %s is not a worktree of %s", dir, r.Dir)
-	}
-	return wt.Head
-}
-
-// AddBranchWorktree adds a branch cut from the default branch, carrying one
-// commit of work, checked out in a sibling worktree, and answers the worktree.
-func (r *Repo) AddBranchWorktree(name string) string {
-	r.t.Helper()
-	dir := r.AddWorktree(name)
-	CommitWork(r.t, dir)
-	return dir
 }
 
 // AddBranch adds a branch cut from the default branch carrying one commit of
@@ -560,17 +492,6 @@ func (r *Repo) CheckIn(rel string) {
 				r.t.Fatalf("harness: check %s in to %s: %v", rel, wt.Dir, err)
 			}
 		}
-	})
-}
-
-// ScriptFailure makes the NEXT git command matching this prefix, run in one
-// of this repository's worktrees (in dir when dir is set), fail. The world is
-// shared by every repository of the daemon, so the failure is never spent by
-// another repository's command.
-func (r *Repo) ScriptFailure(dir string, exit int, stderr string, match ...string) {
-	r.t.Helper()
-	r.edit(func(s *fakegit.State) {
-		s.Failures = append(s.Failures, &fakegit.Failure{Repo: r.Dir, Dir: dir, Match: match, Stderr: stderr, Exit: exit})
 	})
 }
 

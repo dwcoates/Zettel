@@ -363,8 +363,7 @@ func NewConfigRoot(t testing.TB, dir, email string) string {
 // Production reads a prompt by its path and nothing else about the directory.
 // NOTHING IS EVER WRITTEN THROUGH THE LINK: the copy's directory and files are
 // read-only, so a write into a prompt, or a prompt made or removed, which
-// would change every daemon's prompts at once, fails loudly. A test that changes
-// a prompt gives the directory its own files first (OwnPrompts).
+// would change every daemon's prompts at once, fails loudly.
 func LinkPrompts(t testing.TB, dst string) string {
 	t.Helper()
 	template := promptsTemplateDir(t)
@@ -375,39 +374,6 @@ func LinkPrompts(t testing.TB, dst string) string {
 		t.Fatalf("harness: stage the prompts: %v", err)
 	}
 	return dst
-}
-
-// OwnPrompts gives the directory LinkPrompts staged at dst files of its own, so
-// that what is made, replaced or removed there is this test's alone. A
-// directory that already has its own is left as it stands. The two change places
-// at once, so a daemon reading its prompts always finds them.
-func OwnPrompts(t testing.TB, dst string) {
-	t.Helper()
-	info, err := os.Lstat(dst)
-	if err != nil {
-		t.Fatalf("harness: own the prompts: %v", err)
-	}
-	if info.Mode()&os.ModeSymlink == 0 {
-		return
-	}
-	own := dst + ".own"
-	if err := copyPrompts(dst, own, 0o644); err != nil {
-		t.Fatalf("harness: own the prompts at %s: %v", dst, err)
-	}
-	if err := swapNames(own, dst); err != nil {
-		t.Fatalf("harness: own the prompts at %s: %v", dst, err)
-	}
-	if err := os.Remove(own); err != nil {
-		t.Fatalf("harness: own the prompts: %v", err)
-	}
-}
-
-// ReplacePrompt gives the prompt at path, in a directory LinkPrompts staged,
-// the content body, for this directory alone.
-func ReplacePrompt(t testing.TB, path, body string) {
-	t.Helper()
-	OwnPrompts(t, filepath.Dir(path))
-	writeFile(t, path, body)
 }
 
 // promptsTemplatePrefix and promptsTemplateName place the template in the run
@@ -519,9 +485,7 @@ const FakeHotspot = "Harness Hotspot"
 // and `pmset -a powermode` write the values `pmset -g` reports (the energy
 // mode starting at FakeEnergyMode), through the fake `sudo`, which runs
 // the command it is handed. No test ever touches the real machine's power or
-// network settings, `mac-brightness` keeps the level it was set to, and the
-// display is asleep once `pmset displaysleepnow` ran until `caffeinate -u`
-// wakes it (FakeDisplay).
+// network settings, and `mac-brightness` keeps the level it was set to.
 var fakeHostTools = map[string]string{
 	"sudo": `#!/bin/sh
 [ "$1" = "-n" ] && shift
@@ -537,13 +501,10 @@ case "$1" in
         disablesleep) printf '%s\n' "$3" > "$state" ;;
         powermode) printf '%s\n' "$3" > "$energy" ;;
       esac ;;
-  displaysleepnow) printf 'asleep\n' > "$(dirname "$0")/display.state" ;;
 esac
 exit 0
 `,
-	// Declared user activity (` + "`caffeinate -u`" + `) wakes the display pmset slept.
 	"caffeinate": `#!/bin/sh
-[ "$1" = -u ] && printf 'awake\n' > "$(dirname "$0")/display.state"
 exit 0
 `,
 	"networksetup": `#!/bin/sh
@@ -633,20 +594,6 @@ func FakeEnergyModeIn(t testing.TB, dir string) string {
 	}
 	if err != nil {
 		t.Fatalf("harness: read the fake energy mode: %v", err)
-	}
-	return strings.TrimSpace(string(b))
-}
-
-// FakeDisplay answers whether the fake host's display is "asleep" or "awake",
-// "awake" when nothing ever slept it.
-func FakeDisplay(t testing.TB, dir string) string {
-	t.Helper()
-	b, err := os.ReadFile(filepath.Join(dir, "display.state"))
-	if errors.Is(err, os.ErrNotExist) {
-		return "awake"
-	}
-	if err != nil {
-		t.Fatalf("harness: read the fake display: %v", err)
 	}
 	return strings.TrimSpace(string(b))
 }

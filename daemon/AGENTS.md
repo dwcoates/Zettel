@@ -296,7 +296,7 @@ mechanics (`integration/shareddaemon_test.go`).
   names the test with its reason: a test that starts a daemon and is not on
   that list fails the rule, and so does a listed one that starts none.
 - **A case reads the run log through its own records**
-  (`Daemon.AwaitOwnRunLogRecord`, `Daemon.OwnRunLog`): a view owns a record
+  (`Daemon.AwaitOwnRunLogRecord`): a view owns a record
   naming a workspace it registered, by `workspace_dir` or, for a central
   record stamped with the id alone, `workspace_id`; another case's record
   never ends its wait. A shared stub's runs are read by what names the
@@ -3485,7 +3485,7 @@ it. The frame carries the entry as last served, at its own pointer.
   Forgetting a known turn would turn a later terminal naming it into ERROR
   `terminal_turn_unknown` against a healthy session.
 
-The integration fake pushes one with `push_retired` (`ShimControl.PushRetired`).
+The integration fake pushes one with its `push_retired` control op.
 
 ## Conventions
 

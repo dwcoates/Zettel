@@ -727,7 +727,7 @@ coverage impact (always none).
       - a wait holds one follow until it ends (`harness.awaitChange`), and one process's warnings are read once for every test that shares it (`harness.recordLatch`), from its warnings files alone;
       - a log's decoded records belong to the file, so a read with nothing appended costs one `stat` (`daemon/integration/harness/logreader.go`);
       - every open bound of a test process shares one ticker and one reading of its process tree, whose members report their own forks and exits (`daemon/integration/grantedclock/beat.go`, `tree.go`);
-      - the prompts are one symlink to one read-only copy, and a test that replaces a prompt takes its own files first (`harness.OwnPrompts`).
+      - the prompts are one symlink to one read-only copy (`harness.LinkPrompts`).
     - General form: what a wait costs must grow with what CHANGED, never with what is followed, how many tests share the process, or how long the wait is.
     - Coverage impact: none; every wait still sees every change, a write through the shared prompts still fails, and no assertion changed.
 

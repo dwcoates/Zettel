@@ -996,9 +996,6 @@ func TestRegisterThroughAViewClaimsTheWorkspacesIDRecords(t *testing.T) {
 			if wantView := map[bool]int{true: 1, false: 0}[tc.viewOwns]; viewSwept != wantView || ownerSwept != 1-wantView {
 				t.Fatalf("swept by view %d, by owner %d; want the record swept once, by its owner", viewSwept, ownerSwept)
 			}
-			if got := len(view.OwnRunLog()); got != map[bool]int{true: 1, false: 0}[tc.viewOwns] {
-				t.Fatalf("view.OwnRunLog holds %d records, want the view's own only", got)
-			}
 		})
 	}
 }

@@ -6,7 +6,6 @@
 package integration
 
 import (
-	"context"
 	"os"
 	"testing"
 	"zettel/protohelpers/rosterwalk"
@@ -148,36 +147,6 @@ func (f *fixture) openFeed(feed *frontendv1.FeedId) (*frontendv1.FeedPage, *zett
 		f.t.Fatalf("OpenFeed = %v, want a success", resp.Msg)
 	}
 	return success.GetPage(), success.GetWatch()
-}
-
-// feedWatcher is the one call openFeedUntil makes of a client.
-type feedWatcher interface {
-	WatchFeed(context.Context, *connect.Request[zettelv1.WatchFeedRequest]) (*connect.ServerStreamForClient[zettelv1.WatchFeedResponse], error)
-}
-
-// openFeedUntil opens a feed (open) until its page satisfies pred, and
-// answers that page and its token. A fake shim push is fire-and-forget:
-// nothing tells a test when the daemon has finished routing a frame. Every
-// change to a feed's rows is published on its tail, so the page is opened
-// again on each row the tail (client's WatchFeed of the first open's token)
-// delivers, never on a timer.
-func openFeedUntil(t *testing.T, d *harness.Daemon, client feedWatcher, open func() (*frontendv1.FeedPage, *zettelv1.FeedWatchToken), what string, pred func(*frontendv1.FeedPage) bool) (*frontendv1.FeedPage, *zettelv1.FeedWatchToken) {
-	t.Helper()
-	page, token := open()
-	if pred(page) {
-		return page, token
-	}
-	changes := d.WatchFeedOn(client, token)
-	defer changes.Close()
-	wait, cancelWait := d.WaitCtx()
-	defer cancelWait()
-	for {
-		harness.AwaitNext(t, wait, changes, "a feed change toward a page carrying "+what)
-		page, token = open()
-		if pred(page) {
-			return page, token
-		}
-	}
 }
 
 // awaitRowInFeed answers a row of a feed that satisfies the predicate, looking

@@ -101,7 +101,7 @@ func (a *accrual) read(now time.Time, stall time.Duration) (Span, error) {
 	return a.span, nil
 }
 
-// Reader is what Await and PollUntil read their clock through.
+// Reader is what Await reads its clock through.
 type Reader interface {
 	Span() (Span, error)
 }
@@ -137,27 +137,6 @@ func Await[T any](answer <-chan T, poll <-chan time.Time, clock Reader, bound ti
 	}
 }
 
-// PollUntil calls ATTEMPT, and again on each POLL, until it reports done --
-// answering how long that took on the clock -- or until the clock has granted
-// more than BOUND (ErrBoundRunOut) or cannot be read. A bound that runs out is
-// only ever noticed after an attempt has failed, so a wait whose last attempt
-// succeeds is never failed for its timing.
-func PollUntil(poll <-chan time.Time, clock Reader, bound time.Duration, attempt func() bool) (Span, error) {
-	for {
-		if attempt() {
-			return clock.Span()
-		}
-		span, err := clock.Span()
-		if err != nil {
-			return span, err
-		}
-		if span.Granted > bound {
-			return span, ErrBoundRunOut
-		}
-		<-poll
-	}
-}
-
-// ErrBoundRunOut is Await's and PollUntil's answer for a wait whose clock
+// ErrBoundRunOut is Await's answer for a wait whose clock
 // granted more than its bound.
 var ErrBoundRunOut = errors.New("the granted bound ran out")

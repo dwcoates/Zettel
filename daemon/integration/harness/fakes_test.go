@@ -218,46 +218,6 @@ func TestRemovingLinkedPromptsLeavesTheSharedCopy(t *testing.T) {
 	}
 }
 
-func TestOwnPromptsGivesADirectoryItsOwnFiles(t *testing.T) {
-	// Arrange
-	dst := LinkPrompts(t, filepath.Join(t.TempDir(), "prompts"))
-	shipped, _ := os.ReadDir(dst)
-	made := filepath.Join(dst, "made.md")
-
-	// Act: twice, with a file of the test's own between.
-	OwnPrompts(t, dst)
-	writeFile(t, made, "mine")
-	OwnPrompts(t, dst)
-
-	// Assert
-	own, _ := os.ReadDir(dst)
-	if len(own) != len(shipped)+1 {
-		t.Fatalf("the directory holds %d files, want the shipped %d and the test's own", len(own), len(shipped))
-	}
-	if body, err := os.ReadFile(made); err != nil || string(body) != "mine" {
-		t.Fatalf("the test's own file = %q, %v, want it kept", body, err)
-	}
-}
-
-func TestReplacePromptChangesOnlyItsOwnDirectory(t *testing.T) {
-	// Arrange
-	mine := LinkPrompts(t, filepath.Join(t.TempDir(), "mine"))
-	theirs := LinkPrompts(t, filepath.Join(t.TempDir(), "theirs"))
-	entries, _ := os.ReadDir(mine)
-	name := entries[0].Name()
-	before, _ := os.ReadFile(filepath.Join(theirs, name))
-
-	// Act
-	ReplacePrompt(t, filepath.Join(mine, name), "a brief of this test's own")
-
-	// Assert
-	got, _ := os.ReadFile(filepath.Join(mine, name))
-	after, _ := os.ReadFile(filepath.Join(theirs, name))
-	if string(got) != "a brief of this test's own" || string(after) != string(before) {
-		t.Fatalf("mine = %q, theirs changed = %v; want only mine replaced", got, string(after) != string(before))
-	}
-}
-
 func TestFakeSpeechProgramsSpeakNothingAndReadNoPrivateDevice(t *testing.T) {
 	cases := []struct {
 		name       string

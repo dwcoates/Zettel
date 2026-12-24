@@ -103,21 +103,6 @@ func EncodeHistory(t testing.TB, newestFirst ...*conversationv1.HistoryEntry) []
 	return out
 }
 
-// EncodeLiveWork renders detached-work announcements for a ShimProfile's
-// LiveWork field.
-func EncodeLiveWork(t testing.TB, items ...*conversationv1.AgentDetachedWork) [][]byte {
-	t.Helper()
-	out := make([][]byte, 0, len(items))
-	for _, item := range items {
-		raw, err := proto.Marshal(item)
-		if err != nil {
-			t.Fatalf("harness: encode live work: %v", err)
-		}
-		out = append(out, raw)
-	}
-	return out
-}
-
 // ShimColdFacts are the facts a scripted cold refusal states.
 type ShimColdFacts struct {
 	ContextTokens   uint64 `json:"context_tokens"`
@@ -276,13 +261,6 @@ func (d *Daemon) OpenedShim(ws *workspacev1.WorkspaceRef) *ShimControl {
 	d.shims[socket] = s
 	d.mu.Unlock()
 	return s
-}
-
-// ShimSpawned reports whether this daemon has spawned a shim for ws, read off
-// the workspace's own daemon sink.
-func (d *Daemon) ShimSpawned(ws *workspacev1.WorkspaceRef) bool {
-	d.t.Helper()
-	return d.latestShimSpawn(ws.GetDir(), d.SocketPath(ws)) != 0
 }
 
 // latestShimSpawn answers the pid of the latest shim this daemon spawned on
@@ -521,24 +499,6 @@ func (s *ShimControl) PushAgentFrame(agent string, f *conversationv1.AgentFrame)
 	s.PushAgentFrameStamped(agent, EntryStamp{}, f)
 }
 
-// PushAgentFrameAt delivers one agent frame AT A NAMED HistoryPointer, which is
-// how a store row that TWO PLANES wrote reaches the daemon: one entry, one
-// position, delivered once per write. An empty agent addresses the frame's own
-// agent_id.
-func (s *ShimControl) PushAgentFrameAt(agent, pointer string, f *conversationv1.AgentFrame) {
-	s.t.Helper()
-	s.PushAgentFrameStamped(agent, EntryStamp{Pointer: pointer}, f)
-}
-
-// PushAgentFramePlaced delivers one agent frame whose entry sits at AT_MS in
-// its conversation (HistoryEntryAt.recorded_place), as the real shim states a
-// place for every entry it serves. An empty agent addresses the frame's own
-// agent_id.
-func (s *ShimControl) PushAgentFramePlaced(agent string, atMs int64, f *conversationv1.AgentFrame) {
-	s.t.Helper()
-	s.PushAgentFrameStamped(agent, EntryStamp{PlaceMs: atMs}, f)
-}
-
 // FileAgentFrame files one agent frame of TURN into AGENT's book on the fake
 // store WITHOUT delivering it on any stream: a row of a book this session
 // never watches, such as a fork's parent's, which the fork reads by page.
@@ -562,24 +522,10 @@ func (s *ShimControl) PushUserPromptStamped(agent string, at EntryStamp, p *conv
 	s.send(stampedPush(opPushUserPrompt, agent, at, encode(s.t, p)))
 }
 
-// PushRetired delivers one RETIRED entry (WatchAgentResponse.retired) on the
-// matching WatchAgent stream: the entry as last served, at its own pointer,
-// which the store no longer serves. An empty agent reaches every stream.
-func (s *ShimControl) PushRetired(agent string, at *conversationv1.HistoryEntryAt) {
-	s.t.Helper()
-	s.send(controlCommand{Op: "push_retired", Agent: agent, Payload: encode(s.t, at)})
-}
-
 // Answer queues the next response for a verb.
 func (s *ShimControl) Answer(rpc string, resp proto.Message) {
 	s.t.Helper()
 	s.send(controlCommand{Op: "answer", RPC: rpc, Payload: encode(s.t, resp)})
-}
-
-// AnswerFailure queues a transport-level failure for the next call of a verb.
-func (s *ShimControl) AnswerFailure(rpc, detail string) {
-	s.t.Helper()
-	s.send(controlCommand{Op: "answer", RPC: rpc, Fail: detail})
 }
 
 // Count reports how many requests a verb has received.
@@ -620,15 +566,6 @@ func (s *ShimControl) ExpectStartSession() *shimv1.StartSessionRequest {
 	s.t.Helper()
 	msg := &shimv1.StartSessionRequest{}
 	s.expect(RPCStartSession, msg)
-	return msg
-}
-
-// ExpectGetForkPoint pops the next GetForkPoint call: a PARENT's shim asked
-// where a fork of its conversation ends.
-func (s *ShimControl) ExpectGetForkPoint() *shimv1.GetForkPointRequest {
-	s.t.Helper()
-	msg := &shimv1.GetForkPointRequest{}
-	s.expect(RPCGetForkPoint, msg)
 	return msg
 }
 

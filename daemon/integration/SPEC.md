@@ -32,8 +32,7 @@ the vendor (`ZETTEL_FORBID_VENDOR_CALLS=1` in every process).
   git binary anywhere. Helpers: `Commit(file, content)`, `Branch(name)`,
   `Checkout(name)`, `Head()`, `Worktrees()`, `Branches()`, `HasBranch`,
   `HasWorktree`, `AddWorktree(name)`, `CommitIn`, `IdleWorktree(dir, at)`, and the
-  scripting verbs `ScriptConflict(worktreeDir, branch, paths...)`,
-  `ScriptFailure(dir, exit, stderr, match...)`, `SetPaths`.
+  scripting verb `SetPaths`.
 - `Register(t, d, repo) WorkspaceRef` via RegisterWorkspace.
 - Fake shim (`daemon/integration/fakeshim`, a Go `main`): accepts the real
   argv (`--max-semi-space-size=1 <main.js> --listen <uds> --store-socket <p> --log-fd 3 [--fake]`),
@@ -62,12 +61,11 @@ the vendor (`ZETTEL_FORBID_VENDOR_CALLS=1` in every process).
   row no rpc can produce, so a restart can be watched refusing it — and the
   daemon must be STOPPED while they run.
 - ORDERING PROOFS: the fake shim records every verb on one timeline in its
-  durable sink, and `harness.ShimVerbOrder(t, dir)` /
-  `d.AwaitShimVerbOrder(dir, verbs...)` read it back. The in-memory recorder
+  durable sink, and `harness.ShimVerbOrder(t, dir)` reads it back. The in-memory recorder
   answers per verb and so cannot say whether Hibernate preceded KillSession;
   this can.
-- ALREADY-RUNNING WORK: `ShimProfile.LiveWork` (built with
-  `harness.EncodeLiveWork(t, items...)`) is what the fake's `SessionStarted`
+- ALREADY-RUNNING WORK: `ShimProfile.LiveWork` (each element one encoded
+  `conversation.v1.AgentDetachedWork`) is what the fake's `SessionStarted`
   states as `live_work`. It is a startup PROFILE rather than a scripted
   answer because the opening is the daemon's first request, which a
   control-socket script would be racing.
@@ -77,8 +75,7 @@ the vendor (`ZETTEL_FORBID_VENDOR_CALLS=1` in every process).
   "the page size is unknown".
 - TRANSCRIPTS: `harness.TranscriptPath` names a workspace's
   `<vendor session id>.jsonl` under either account root (the fake shim writes
-  one at every StartSession). `d.RemoveTranscripts` is the other side (a
-  resume whose transcript is gone).
+  one at every StartSession).
 - LAUNCHER FAILURE: the fake browser and every other recorder executable take
   `SetExitCode(n)`, so `OpenExternal`'s `launch_failed` arm is driven by a
   launcher that really exits non-zero rather than by a stub.

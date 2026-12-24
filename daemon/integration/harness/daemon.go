@@ -2588,23 +2588,6 @@ func ProjectDir(configDir, workspaceDir string) string {
 
 var projectDirRule = regexp.MustCompile(`[^A-Za-z0-9]`)
 
-// RemoveTranscripts deletes every transcript a workspace has under BOTH account
-// roots, so a re-open resumes a conversation whose transcript is gone. That is
-// the state the daemon's resume guard exists for, and nothing else in the
-// harness can produce it: the fake shim lays a transcript down at every
-// StartSession, exactly as the vendor does.
-func (d *Daemon) RemoveTranscripts(workspaceDir string) {
-	d.t.Helper()
-	for _, root := range []string{d.DefaultConfigDir, d.MultiRepoConfigDir} {
-		if root == "" {
-			continue
-		}
-		if err := os.RemoveAll(ProjectDir(root, workspaceDir)); err != nil {
-			d.t.Fatalf("harness: remove the transcripts under %s: %v", root, err)
-		}
-	}
-}
-
 // FeedPageSize is the fake store's page size in ENTRIES
 // (fakeshim.DefaultHistoryPageSize): a page is the store's page and the daemon
 // states none of its own (feed paging on demand). A walk test pushing one
