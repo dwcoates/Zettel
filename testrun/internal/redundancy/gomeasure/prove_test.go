@@ -180,6 +180,57 @@ func TestProveAsksAloneWhatACrashHid(t *testing.T) {
 	}
 }
 
+// ONE FAILURE IS NO PROOF, load's least of all: a test nobody saw catch the
+// fault must do so twice.
+func TestAHiddenTestThatFailsOnceProvesNothing(t *testing.T) {
+	// Arrange: fault 1 ends the process beside others, whoever runs, and B
+	// fails alone the first time only.
+	b := &binary{does: map[string]map[string]behavior{"1": {"TestB": fails, "TestC": crowds}, "2": {"TestA": fails}}, lasts: map[string]int{"1 TestB": 2}}
+	m, p, x := bench(t, b, 2, time.Millisecond, "TestA", "TestB", "TestC")
+	x.Faults[0].Killers, x.Faults[1].Killers = []int{0}, []int{0}
+	c := newChoice(m, p, x, []bool{true, false, false})
+
+	// Act
+	found, err := c.askHidden(context.Background(), &x.Faults[0], map[int]bool{1: true, 2: true}, true)
+
+	// Assert
+	if found != nil || err != nil || c.slips[1] != 1 {
+		t.Fatalf("proved by %+v (%v), slips %v, runs %q", found, err, c.slips, b.runs)
+	}
+}
+
+// WHERE A WEAK PROOF STANDS, tests that pass together are not asked alone.
+func TestHiddenTestsThatPassTogetherLeaveAWeakProofBe(t *testing.T) {
+	// Arrange
+	b := &binary{}
+	m, p, x := bench(t, b, 1, time.Millisecond, "TestA", "TestB")
+	c := newChoice(m, p, x, []bool{true, false})
+
+	// Act
+	found, err := c.askHidden(context.Background(), &x.Faults[0], map[int]bool{0: true, 1: true}, true)
+
+	// Assert
+	if want := []string{"1 TestA TestB"}; found != nil || err != nil || !slices.Equal(b.runs, want) {
+		t.Fatalf("proved by %+v (%v) in runs %q, want %q", found, err, b.runs, want)
+	}
+}
+
+// TESTS THAT CATCH A FAULT ONLY TOGETHER ALL STAY.
+func TestProveKeepsWhatFailsOnlyTogether(t *testing.T) {
+	// Arrange: C was blamed for what B does beside another test.
+	b := &binary{does: map[string]map[string]behavior{"1": {"TestB": strays}, "2": {"TestA": fails}}}
+	m, p, x := bench(t, b, 2, time.Millisecond, "TestA", "TestB", "TestC", "TestD")
+	x.Faults[0].Killers, x.Faults[1].Killers = []int{2}, []int{0}
+
+	// Act
+	chosen(t, b, x, m, p)
+
+	// Assert
+	if f := x.Faults[0]; x.kept() != "TestA TestB TestC TestD" || !f.Unrepeated || f.Proof != nil {
+		t.Fatalf("keeps %q, fault %+v", x.kept(), f)
+	}
+}
+
 // blind makes no test of p reach the last of its faults.
 func blind(p *pack, faults int) {
 	for _, c := range p.tests {
