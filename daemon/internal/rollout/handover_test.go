@@ -4268,6 +4268,105 @@ func TestATakeBackThatIsNotMadeAnswersTheCarriedReplacements(t *testing.T) {
 	}
 }
 
+// TestTheExitStopsNoShimAnotherDaemonServes: a session that came up here after
+// its workspace finished is used by the successor once the workspace is
+// reopened there.
+func TestTheExitStopsNoShimAnotherDaemonServes(t *testing.T) {
+	const detached = "detached from the shim of an untransferred workspace another daemon serves, leaving it running"
+	const notRead = "could not read which daemon serves an untransferred workspace; a shim it has here is left running for the next daemon to adopt"
+	const notLetGo = "could not let go of the shim of an untransferred workspace another daemon serves"
+	tests := []struct {
+		name string
+		// arrange sets the row, or what fails, before the exit.
+		arrange         func(t *testing.T, h *harness, ws ids.WorkspaceID, fail *atomic.Bool)
+		wantKills       int
+		wantDetached    bool
+		level, wantSaid string
+	}{
+		{name: "this daemon's own is stood down", wantKills: 1, level: dlog.LevelInfo,
+			arrange:  func(*testing.T, *harness, ids.WorkspaceID, *atomic.Bool) {},
+			wantSaid: "stood down the shim of a workspace this handover does not transfer"},
+		{name: "the successor's is detached", wantDetached: true, level: dlog.LevelInfo, wantSaid: detached,
+			arrange: func(t *testing.T, h *harness, ws ids.WorkspaceID, _ *atomic.Bool) { serveOnSuccessor(t, h, ws) }},
+		{name: "the successor's that is not let go", level: dlog.LevelError, wantSaid: notLetGo,
+			arrange: func(t *testing.T, h *harness, ws ids.WorkspaceID, _ *atomic.Bool) {
+				serveOnSuccessor(t, h, ws)
+				h.fleet.handOverErr[ws] = errFake
+			}},
+		{name: "the successor's with no shim here", level: dlog.LevelDebug,
+			wantSaid: "another daemon serves the untransferred workspace, which has no live shim here",
+			arrange: func(t *testing.T, h *harness, ws ids.WorkspaceID, _ *atomic.Bool) {
+				serveOnSuccessor(t, h, ws)
+				delete(h.fleet.live, ws)
+			}},
+		{name: "one whose row cannot be read is left running", level: dlog.LevelError, wantSaid: notRead,
+			arrange: func(_ *testing.T, _ *harness, _ ids.WorkspaceID, fail *atomic.Bool) { fail.Store(true) }},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange
+			fail := &atomic.Bool{}
+			h := newHarness(t, func(d *Deps) { d.DB = servingFailingDB{DB: d.DB, fail: fail} })
+			ws, dir := h.workspace(t)
+			shim := h.fleet.live[ws]
+			tt.arrange(t, h, ws, fail)
+
+			// Act
+			h.c.standDownTheUntransferred(context.Background(), []wsm.Workspace{{ID: ws, Dir: dir}})
+
+			// Assert
+			if got := len(shim.ForceKills()); got != tt.wantKills || shim.Detached() != tt.wantDetached {
+				t.Fatalf("force kills = %d, detached = %v, want %d and %v", got, shim.Detached(), tt.wantKills, tt.wantDetached)
+			}
+			if !hasRecord(h, opHandover, tt.level, tt.wantSaid) {
+				t.Fatalf("records = %+v, want %q at %s", records(h.log, opHandover), tt.wantSaid, tt.level)
+			}
+		})
+	}
+}
+
+// TestASurrenderEndsNoSessionTheSuccessorServes: nothing failed of a workspace
+// the successor serves, and its session is not this daemon's to end.
+func TestASurrenderEndsNoSessionTheSuccessorServes(t *testing.T) {
+	tests := []struct {
+		name           string
+		unread         bool
+		kept, detached bool
+		level, want    string
+	}{
+		{name: "the successor serves it", detached: true, level: dlog.LevelInfo,
+			want: "the successor already serves the workspace that was to be surrendered; nothing is stood down"},
+		{name: "who serves it cannot be read", unread: true, kept: true, level: dlog.LevelError,
+			want: "could not read which daemon serves the workspace to surrender; it stays served here"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange
+			fail := &atomic.Bool{}
+			h := newHarness(t, func(d *Deps) { d.DB = servingFailingDB{DB: d.DB, fail: fail} })
+			ws, dir := h.workspace(t)
+			shim := h.fleet.live[ws]
+			serveOnSuccessor(t, h, ws)
+			fail.Store(tt.unread)
+
+			// Act
+			kept := h.c.surrender(context.Background(), wsm.Workspace{ID: ws, Dir: dir}, &handoverPlan{successor: "127.0.0.1:7788"}, maxReoffers, dlog.Context{})
+
+			// Assert
+			if kept != tt.kept || shim.Detached() != tt.detached || len(shim.ForceKills()) != 0 {
+				t.Fatalf("kept = %v, detached = %v, force kills = %d, want %v, %v and none", kept, shim.Detached(), len(shim.ForceKills()), tt.kept, tt.detached)
+			}
+			faults, err := h.db.OpenFaults(context.Background(), wsm.FaultScope{Workspace: &ws, Kind: FaultAdoptionExpired})
+			if err != nil || len(faults) != 0 {
+				t.Fatalf("adoption faults = (%v, %v), want none", faults, err)
+			}
+			if !hasRecord(h, opHandover, tt.level, tt.want) {
+				t.Fatalf("records = %+v, want %q at %s", records(h.log, opHandover), tt.want, tt.level)
+			}
+		})
+	}
+}
+
 // TestALiveSessionWhoseWorkspaceFinishesAsItIsListedIsStoodDown: its claim is
 // refused, which abandons no handover.
 func TestALiveSessionWhoseWorkspaceFinishesAsItIsListedIsStoodDown(t *testing.T) {

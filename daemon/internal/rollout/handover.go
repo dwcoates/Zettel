@@ -1555,6 +1555,22 @@ func (c *controller) surrender(ctx context.Context, ws wsm.Workspace, plan *hand
 		c.keepUnsurrendered(ctx, ws.ID, fields)
 		return true
 	}
+	_, elsewhere, err := c.servedElsewhere(ctx, ws.ID)
+	if err != nil {
+		c.log.Error(opHandover, "could not read which daemon serves the workspace to surrender; it stays served here",
+			dlog.WithCause(dlog.Merge(fields, evidence), err))
+		c.keepUnsurrendered(ctx, ws.ID, fields)
+		return true
+	}
+	if elsewhere {
+		// THE SUCCESSOR SERVES IT ALREADY, so nothing failed of it and its
+		// session is not this daemon's to end.
+		c.detachUntransferred(ws.ID, fields)
+		c.recordTransfer(ws.ID, plan.successor)
+		c.log.Info(opHandover, "the successor already serves the workspace that was to be surrendered; nothing is stood down",
+			dlog.Merge(fields, evidence))
+		return false
+	}
 	if record.Finished {
 		c.log.Info(opHandover, "the workspace finished before it was surrendered; the successor takes its finished record up",
 			dlog.Merge(fields, evidence))
@@ -2070,6 +2086,12 @@ func (c *controller) reclaimLiveSession(ctx context.Context, ws ids.WorkspaceID,
 // the link degraded, and reopens watches at a shim the next line is about to
 // stop.
 //
+// THE SERVING ROW IS READ FIRST. A workspace that was finished here may have
+// been reopened on the successor since, whose prompts then run on a shim that
+// came up here after the finish. That shim is the successor's: it is detached
+// (detachUntransferred), as a handed-over one is. A row that cannot be read
+// leaves the shim running too, because a stopped one may be mid-turn there.
+//
 // NOTHING HERE MAY STOP THE EXIT, so each failure is recorded at ERROR and the
 // walk continues: a shim that would not go is a leaked process the caller
 // cannot do anything about, and this record is the only thing that will ever
@@ -2077,6 +2099,16 @@ func (c *controller) reclaimLiveSession(ctx context.Context, ws ids.WorkspaceID,
 func (c *controller) standDownTheUntransferred(ctx context.Context, workspaces []wsm.Workspace) {
 	for _, ws := range workspaces {
 		fields := dlog.Context{dlog.KeyWorkspaceID: string(ws.ID), "dir": ws.Dir}
+		owner, elsewhere, err := c.servedElsewhere(ctx, ws.ID)
+		if err != nil {
+			c.log.Error(opHandover, "could not read which daemon serves an untransferred workspace; a shim it has here is left running for the next daemon to adopt",
+				dlog.WithCause(fields, err))
+			continue
+		}
+		if elsewhere {
+			c.detachUntransferred(ws.ID, dlog.Merge(fields, dlog.Context{"owner": string(owner)}))
+			continue
+		}
 		live, err := c.standDownLive(ctx, ws.ID)
 		switch {
 		case err != nil:
@@ -2087,6 +2119,20 @@ func (c *controller) standDownTheUntransferred(ctx context.Context, workspaces [
 		default:
 			c.log.Info(opHandover, "stood down the shim of a workspace this handover does not transfer", fields)
 		}
+	}
+}
+
+// detachUntransferred lets go of the shim of WS, which another daemon serves,
+// leaving it running for that daemon.
+func (c *controller) detachUntransferred(ws ids.WorkspaceID, fields dlog.Context) {
+	handed, err := c.deps.Shims.HandOver(ws)
+	switch {
+	case err != nil:
+		c.log.Error(opHandover, "could not let go of the shim of an untransferred workspace another daemon serves", dlog.WithCause(fields, err))
+	case handed:
+		c.log.Info(opHandover, "detached from the shim of an untransferred workspace another daemon serves, leaving it running", fields)
+	default:
+		c.log.Debug(opHandover, "another daemon serves the untransferred workspace, which has no live shim here", fields)
 	}
 }
 
