@@ -518,7 +518,7 @@ func TestHandoverTransfersAFreeWorkspaceThroughTheAdoptionRendezvous(t *testing.
 
 	// Act: a client writes a prompt while neither daemon serves the busy
 	// workspace.
-	entry := heldWrite(t, d.StateDir, "held_20260928T120001.000000001_aaaaaaaa_k-handover.json", busy.ws.GetDir(), "k-handover-held", "written mid-handover")
+	entry := heldWrite(t, d.StateDir, "held_20260928T120001.000000001_aaaaaaaa_k-handover-held.json", busy.ws.GetDir(), "k-handover-held", "written mid-handover")
 	body, err := os.ReadFile(entry)
 	if err != nil {
 		t.Fatalf("read the entry: %v", err)
