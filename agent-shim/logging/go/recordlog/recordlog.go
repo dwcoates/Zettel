@@ -83,15 +83,15 @@ func newLogger(runtime string, sink, terminal io.Writer, window *sharedlogging.W
 		panic("recordlog: no runtime, or a nil sink, terminal, window or clock")
 	}
 	l := &Logger{runtime: runtime, window: window, clock: clock, pid: os.Getpid(), base: Context{}, out: &output{sink: sink, terminal: terminal}}
-	l.out.folder = repeats.New(repeats.Options{Write: l.writeCount, AfterFunc: afterFunc})
+	l.out.folder = repeats.New(repeats.Options{Write: l.writeCount, Now: clock, AfterFunc: afterFunc})
 	sharedlogging.BeforeRelease(sink, func(file io.Writer) error {
-		return l.out.folder.Flush(func(c repeats.Count) error {
+		l.out.folder.Flush(func(c repeats.Count) {
 			line := l.countLine(c)
 			if _, err := file.Write(line); err != nil {
 				l.refused(line, err)
 			}
-			return nil
 		})
+		return nil
 	})
 	return l
 }
@@ -182,8 +182,8 @@ func (l *Logger) write(level, operation, template, function string, ctx Context)
 		Runtime: l.runtime, PID: l.pid, Level: level, Verbosity: "normal", Operation: operation,
 		Site: logsite.Key(l.runtime, function, template), Template: template,
 	}
-	ticket, admitted := l.out.folder.Admit(id, at, merged, l.measuring)
-	if !admitted {
+	ticket, verdict := l.out.folder.Admit(id, at, merged, l.measuring)
+	if verdict == repeats.Counted {
 		return
 	}
 	line := encode(id, at, message, merged)

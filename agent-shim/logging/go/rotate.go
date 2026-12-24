@@ -240,7 +240,7 @@ func (r *RotatingFile) Roll() error {
 //
 // What the writer still holds back is written to the retiring file first
 // (BeforeRelease), past the cap if it must be. A file that refuses it is not
-// rolled: it stays current, and the writer keeps what it holds.
+// rolled: it stays current, and what it refused is its writer's to report.
 func (r *RotatingFile) rollLocked() error {
 	if err := r.releaseLocked(); err != nil {
 		return err

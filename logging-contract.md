@@ -492,11 +492,19 @@ writing it.
   site says how many there were; with no repeat there is no such record.
   The window is measured from the record written, so a site that never
   stops repeating writes one record and one count a minute.
-- WARN AND ERROR RECORDS ARE NEVER FOLDED, held or delayed.
+- ONLY INFO RECORDS ARE FOLDED. Every other is written in full, at once: a
+  warning or an error is each news, and a debug record is written only where
+  someone asked to see every step, or a test counts them.
+- A writer lets go of a record when its window ends, whether or not anything is
+  logged after it, so a log that has gone quiet costs its process nothing.
 - NO COUNT IS LOST BUT TO A KILL. A sink's open counts are written into its file
   before that file rolls or closes, so an orderly exit and a handover write them
   all. A process killed outright loses at most the counts of its last minute,
   never a record that was the first to say something.
+- A COUNT IS WRITTEN UP TO A MINUTE AFTER THE REPEATS IT STANDS FOR, and later
+  still across a sleep of the Mac: a window's timer stands still while the host
+  sleeps, so a count due then is written once the rest of its minute has passed
+  awake, or when the same record is next said.
 - A writer keeps a bounded table of open records for each sink. When it is full
   the oldest is let go of, its count written first, so what no longer fits is
   written in full again rather than lost.
@@ -532,9 +540,12 @@ part of what must match. Declaring none is the default.
 - A reader that SHOWS records says how many and from when to when, as
   `bin/logs.sh` does: `(repeated 4 more times, from 10:00:10 to 10:00:50)`.
 - A reader that PAIRS records (a start with its end) or waits for the next one
-  must not expect a debug or info record that repeats another within a minute.
-  Records meant to be paired carry the id that pairs them, so they differ and are
-  never folded.
+  must not expect an info record that repeats another within a minute. Records
+  meant to be paired carry the id that pairs them, so they differ and are never
+  folded. A reader that MEASURES between records leaves a count out, since it is
+  stamped when it was written and not when anything happened, and says how many
+  repeats it left out: `scripts/zettel-log-discovery.sh` `--gaps`, `--spans` and
+  `--latency-by`.
 - A window of time selects a count by its own `timestamp`, up to a minute after
   the repeats it stands for.
 

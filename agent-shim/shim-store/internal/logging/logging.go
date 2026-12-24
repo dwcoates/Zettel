@@ -290,13 +290,16 @@ func newLogger(file, stderr io.Writer, threshold *sharedlogging.Window) *Logger 
 	}
 	// THE LOGGER'S OWN METHODS WRITE THE COUNTS, so what a constructor sets
 	// on it after this (terminalEmergencyOnly) holds for them too.
-	l.state.folder = repeats.New(repeats.Options{Write: l.writeCount, AfterFunc: func(d time.Duration, f func()) func() bool {
-		return l.afterFunc(d, f)
-	}})
+	l.state.folder = repeats.New(repeats.Options{
+		Write:     l.writeCount,
+		Now:       func() time.Time { return l.clock() },
+		AfterFunc: func(d time.Duration, f func()) func() bool { return l.afterFunc(d, f) },
+	})
 	sharedlogging.BeforeRelease(file, func(file io.Writer) error {
-		return l.state.folder.Flush(func(c repeats.Count) error {
-			return writeFull(file, l.countLine(c))
-		})
+		return l.state.folder.FlushInto(
+			func(line []byte) error { return writeFull(file, string(line)) },
+			func(c repeats.Count) []byte { return []byte(l.countLine(c)) },
+			func(line []byte) { l.refusedCount(string(line)) })
 	})
 	return l
 }
@@ -509,7 +512,7 @@ func (l *Logger) write(verbosity string, fields Fields, template, function strin
 	}
 	// A record the sink refuses poisons it, so there is no later one for the
 	// ticket to matter to.
-	if _, admitted := l.state.folder.Admit(id, at, context, l.measuring); !admitted {
+	if _, verdict := l.state.folder.Admit(id, at, context, l.measuring); verdict == repeats.Counted {
 		return
 	}
 	line := encode(id, at, message, context)
@@ -525,7 +528,11 @@ func (l *Logger) write(verbosity string, fields Fields, template, function strin
 }
 
 // writeCount writes one count of repeated records (repeats.Options.Write),
-// under the same rule as every record: a sink that refuses it is poisoned.
+// under the same rule as every record: a sink that refuses it is poisoned, and
+// the panic ends the process. It ends it from whichever goroutine the count
+// was due on: the one whose record made room for itself, or the window's own
+// timer, where nothing can recover it. The count's line goes to the terminal
+// first, since no caller holds it to say it again.
 func (l *Logger) writeCount(take func() (repeats.Count, bool)) {
 	l.state.mu.Lock()
 	defer l.state.mu.Unlock()
@@ -535,17 +542,27 @@ func (l *Logger) writeCount(take func() (repeats.Count, bool)) {
 		if !ok {
 			return nil
 		}
+		line, operation = l.countLine(c), c.Identity.Operation
 		if l.state.poisoned != nil {
+			l.refusedCount(line)
 			panic(fmt.Sprintf("shim-store logging: sink is poisoned: %v", l.state.poisoned))
 		}
-		line, operation = l.countLine(c), c.Identity.Operation
 		return []byte(line)
 	})
 	if err != nil {
+		l.refusedCount(line)
 		l.persistentSinkFailedLocked(logsite.Msg("the persistent log sink refused a count of repeated records"), operation, err)
 	}
 	if line != "" {
 		l.mirrorLocked(line)
+	}
+}
+
+// refusedCount leaves a count's LINE, which the persistent sink did not take,
+// on the terminal, the last place left to say it.
+func (l *Logger) refusedCount(line string) {
+	if err := writeFull(l.stderr, line); err != nil {
+		panic(fmt.Sprintf("shim-store logging: the persistent sink refused a count of repeated records, and stderr failed too: %v; the count: %s", err, line))
 	}
 }
 

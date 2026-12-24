@@ -459,20 +459,21 @@ func TestMeasuringDoesNotLeakIntoItsParent(t *testing.T) {
 	}
 }
 
-func TestWarningsAndErrorsAreNeverFolded(t *testing.T) {
+func TestOnlyInfoRecordsAreFolded(t *testing.T) {
 	// Arrange
 	var sink, terminal bytes.Buffer
 	log, clock := repeating(&sink, &terminal)
 
 	// Act
 	for range 2 {
+		log.Debug("learn.test", "said", nil)
 		log.Warn("learn.test", "said", nil)
 		log.Error("learn.test", "said", nil)
 	}
 
 	// Assert
-	if got := len(decodeAll(t, sink.String())); got != 4 || clock.Pending() != 0 {
-		t.Errorf("records = %d with %d windows open, want 4 and none", got, clock.Pending())
+	if got := len(decodeAll(t, sink.String())); got != 6 || clock.Pending() != 0 {
+		t.Errorf("records = %d with %d windows open, want 6 and none", got, clock.Pending())
 	}
 }
 

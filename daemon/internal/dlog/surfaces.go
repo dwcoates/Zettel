@@ -529,41 +529,44 @@ func (s *surfaces) ClientLog(dir string, rec ClientRecord) error {
 	if err != nil || !admitted {
 		return err
 	}
-	// A WORKSPACE WHOSE DIRECTORY IS GONE STILL OWNS ITS RECORDS. A client
-	// (the sidecar tailing a transcript, a webapp tab left open) can go on
-	// reporting about a workspace whose worktree was deleted underneath it;
-	// the record has no per-workspace sink to land in, and refusing it failed
-	// the rpc at ERROR for every record while the client retried and wrote it
-	// to its own global sink at WARN. It is not a fault of the rpc: the
-	// record lands in the CENTRAL sink, still naming its workspace, and the
-	// condition is stated once per workspace. Every other resolve failure
-	// stays a failure.
-	var dest destination
-	var who workspaceIdentity
-	central := false
-	ws, sk, err := s.resolve(dir, sinkFor(prepared.sink, rec.Level))
-	switch {
-	case err == nil:
-		dest, who = sk, workspaceIdentity{dir: ws.dir, id: ws.id, dirHash: ws.dirHash}
-	case errors.Is(err, ErrWorkspaceDirGone):
-		gone, gerr := s.goneWorkspace(dir)
-		if gerr != nil {
-			return gerr
+	return reopening(func() (lineFile, error) {
+		file, fields, err := s.clientFile(dir, prepared)
+		if err != nil {
+			return nil, err
 		}
-		s.noteClientCentral(gone, rec.ClientKind, err)
-		dest, who, central = s.runLog, gone, true
-	default:
-		return err
+		return file, s.writeClient(file, prepared, fields)
+	})
+}
+
+// clientFile answers the file a client's record about the workspace at DIR
+// lands in, and the fields that name the workspace there.
+//
+// A WORKSPACE WHOSE DIRECTORY IS GONE STILL OWNS ITS RECORDS. A client
+// (the sidecar tailing a transcript, a webapp tab left open) can go on
+// reporting about a workspace whose worktree was deleted underneath it;
+// the record has no per-workspace sink to land in, and refusing it failed
+// the rpc at ERROR for every record while the client retried and wrote it
+// to its own global sink at WARN. It is not a fault of the rpc: the
+// record lands in the CENTRAL sink, still naming its workspace, and the
+// condition is stated once per workspace. Every other resolve failure
+// stays a failure.
+func (s *surfaces) clientFile(dir string, p preparedClient) (lineFile, Context, error) {
+	ws, sk, err := s.resolve(dir, sinkFor(p.sink, p.rec.Level))
+	if err == nil {
+		return sk, Context{KeyWorkspaceDir: ws.dir, KeyWorkspaceID: ws.id, KeyWorkspaceDirHash: ws.dirHash}, nil
 	}
-	fields := Context{
-		KeyWorkspaceDir:     who.dir,
-		KeyWorkspaceID:      who.id,
-		KeyWorkspaceDirHash: who.dirHash,
+	if !errors.Is(err, ErrWorkspaceDirGone) {
+		return nil, nil, err
 	}
-	if central {
-		fields[KeyUnroutableWorkspace] = who.dir
+	gone, gerr := s.goneWorkspace(dir)
+	if gerr != nil {
+		return nil, nil, gerr
 	}
-	return s.writeClient(dest, prepared, fields)
+	s.noteClientCentral(gone, p.rec.ClientKind, err)
+	return s.runLog.open(p.rec.Level), Context{
+		KeyWorkspaceDir: gone.dir, KeyWorkspaceID: gone.id, KeyWorkspaceDirHash: gone.dirHash,
+		KeyUnroutableWorkspace: gone.dir,
+	}, nil
 }
 
 // CentralClientLog persists a record that belongs to no workspace (the
@@ -573,7 +576,7 @@ func (s *surfaces) CentralClientLog(rec ClientRecord) error {
 	if err != nil || !admitted {
 		return err
 	}
-	return s.writeClient(s.runLog, prepared, Context{KeyClientSource: ClientSourceWebhost})
+	return s.writeClient(s.runLog.open(rec.Level), prepared, Context{KeyClientSource: ClientSourceWebhost})
 }
 
 // preparedClient is a forwarded client record checked and stamped, ready to
@@ -610,10 +613,10 @@ func (s *surfaces) prepareClient(rec ClientRecord) (preparedClient, bool, error)
 	return preparedClient{rec: rec, sink: name, runtime: runtime, at: at, stamped: stamped}, true, nil
 }
 
-// writeClient writes a prepared record to DEST with FIELDS merged over the
+// writeClient writes a prepared record to FILE with FIELDS merged over the
 // client's own context, and mirrors it to the terminal, unless it repeats one
 // of the same client's written a moment ago (folding.go).
-func (s *surfaces) writeClient(dest destination, p preparedClient, fields Context) error {
+func (s *surfaces) writeClient(file lineFile, p preparedClient, fields Context) error {
 	ctx := merge(p.rec.Context, fields)
 	if p.stamped {
 		// The client sent no instant; say whose clock the timestamp is,
@@ -631,14 +634,8 @@ func (s *surfaces) writeClient(dest destination, p preparedClient, fields Contex
 		Site: p.rec.Site, Template: p.rec.Template, Message: p.rec.Message,
 	}
 	rest := promote(ctx, &id)
-	file := dest.open(p.rec.Level)
-	ticket, admitted := admit(file, id, p.at, rest, nil)
-	if !admitted {
-		return nil
-	}
-	line := newRecord(id, p.at, p.rec.Message, rest).marshal()
-	if err := file.write(line); err != nil {
-		refused(file, ticket)
+	line, err := land(file, id, p.at, p.rec.Message, rest, nil)
+	if err != nil || line == nil {
 		return err
 	}
 	s.count(p.runtime, p.rec.Level, p.rec.Operation)
@@ -1142,18 +1139,14 @@ func (s *surfaces) reportSinkFailure(ws *workspaceSinks, name string, cause erro
 	line := rec.marshal()
 	s.mirror.enqueue(rec.Level, line)
 
-	s.mu.Lock()
-	daemonSink := ws.sinks[sinkFor("daemon", rec.Level)]
-	s.mu.Unlock()
-	if daemonSink == nil {
-		_, opened, err := s.resolve(ws.dir, sinkFor("daemon", rec.Level))
+	err := reopening(func() (lineFile, error) {
+		_, sk, err := s.resolve(ws.dir, sinkFor("daemon", rec.Level))
 		if err != nil {
-			s.emergency(RuntimeDaemon, errors.Join(cause, err), line)
-			return
+			return nil, errors.Join(cause, err)
 		}
-		daemonSink = opened
-	}
-	if err := daemonSink.write(line); err != nil {
+		return sk, sk.write(line)
+	})
+	if err != nil {
 		s.emergency(RuntimeDaemon, err, line)
 	}
 }

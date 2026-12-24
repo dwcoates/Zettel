@@ -62,9 +62,9 @@ var ErrPoisoned = errors.New("log sink poisoned")
 // goes on appending (see openSink). Closing used to poison, and every
 // long-lived component holding an evicted workspace's logger then turned its
 // ordinary records into sink_failure errors on stderr -- 21 of them in one
-// realtest sweep. Nothing routes a record to a closed sink any more (the
-// workspace logger resolves through the surfaces at write time), so this
-// answer is the guard on a handle retained somewhere else, not a routine path.
+// realtest sweep. A record's sink is resolved through the surfaces as it is
+// written, so only one that closes in that moment refuses it, and this answer
+// is what sends the record to the sink opened in its place (reopening).
 var ErrSinkClosed = errors.New("log sink is closed")
 
 // sink is one workspace-owned durable JSONL file: a canonical symlink inside
@@ -318,10 +318,6 @@ func (s *sink) write(line []byte) error {
 
 // folder implements lineFile.
 func (s *sink) folder() *repeats.Folder { return s.fold }
-
-// open implements destination for a sink its caller already resolved by the
-// record's level (sinkFor).
-func (s *sink) open(string) lineFile { return s }
 
 // foldRepeats has this sink count its repeated records from here on, their
 // counts written as OWNER's records are.
@@ -652,6 +648,11 @@ func (s *sink) close() error {
 	if s.file == nil {
 		s.closed = true
 		return nil
+	}
+	if s.fold != nil {
+		// Before the file writes its open counts, so that none is begun
+		// behind them for a file that will not be there to take it.
+		s.fold.Close()
 	}
 	err := s.file.Close()
 	s.file = nil

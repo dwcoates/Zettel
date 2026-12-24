@@ -11,6 +11,7 @@ import (
 	"math"
 	"reflect"
 	"slices"
+	"strconv"
 	"time"
 
 	"zettel/logging/logsite"
@@ -119,7 +120,20 @@ func appendShown(key []byte, v any) []byte {
 		encoded = nil
 	}
 	key = appendString(key, string(encoded))
-	return appendString(key, logsite.Text(v))
+	return appendString(key, spelled(v))
+}
+
+// spelled is logsite.Text(V) for a value its record's template need not name.
+// The writer spells only the values the template names, so a method that
+// panics (a nil pointer's String, the Error of one that wraps no cause) never
+// stopped the record, and does not here: fmt spells such a value itself.
+func spelled(v any) (text string) {
+	defer func() {
+		if recover() != nil {
+			text = fmt.Sprint(v)
+		}
+	}()
+	return logsite.Text(v)
 }
 
 // said is a record's context as a count keeps it. The caller's own maps and
@@ -144,7 +158,7 @@ func keep(fields map[string]any, measuring []string) said {
 			if out.texts == nil {
 				out.texts = map[string]string{}
 			}
-			out.texts[name] = logsite.Text(v)
+			out.texts[name] = spelled(v)
 		}
 	}
 	return out
@@ -163,7 +177,7 @@ func copyOf(v any) (plain any, same bool) {
 	case reflect.Float32, reflect.Float64:
 		if n := value.Float(); math.IsNaN(n) || math.IsInf(n, 0) {
 			// No JSON holds it.
-			return logsite.Text(v), true
+			return spelled(v), true
 		}
 		return v, true
 	case reflect.String, reflect.Bool,
@@ -173,7 +187,7 @@ func copyOf(v any) (plain any, same bool) {
 	}
 	encoded, err := json.Marshal(v)
 	if err != nil {
-		return logsite.Text(v), true
+		return spelled(v), true
 	}
 	decoder := json.NewDecoder(bytes.NewReader(encoded))
 	decoder.UseNumber()
@@ -188,6 +202,9 @@ func plainNumbers(v any) any {
 	switch t := v.(type) {
 	case json.Number:
 		if n, err := t.Int64(); err == nil {
+			return n
+		}
+		if n, err := strconv.ParseUint(t.String(), 10, 64); err == nil {
 			return n
 		}
 		if n, err := t.Float64(); err == nil {

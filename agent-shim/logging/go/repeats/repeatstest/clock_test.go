@@ -46,3 +46,23 @@ func TestAStoppedFunctionNeverRuns(t *testing.T) {
 		t.Errorf("stop = %v then %v, want true once", first, second)
 	}
 }
+
+func TestAJumpRunsNothingAndShortensNoWait(t *testing.T) {
+	for _, by := range []time.Duration{time.Hour, -time.Hour} {
+		// Arrange
+		c := NewClock(start)
+		ran := false
+		c.AfterFunc(time.Minute, func() { ran = true })
+
+		// Act
+		c.Jump(by)
+		c.Advance(time.Minute - 1)
+		early := ran
+		c.Advance(1)
+
+		// Assert
+		if early || !ran || !c.Now().Equal(start.Add(by+time.Minute)) {
+			t.Errorf("after a jump of %v: ran = %v early and %v in the end, at %v", by, early, ran, c.Now())
+		}
+	}
+}

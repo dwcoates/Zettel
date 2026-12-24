@@ -10,10 +10,19 @@ package dlog
 // two sidecars apart (connection_id, pid) is in their records' context, which
 // must match whole, so two clients' records are never counted together.
 //
+// A RECORD WHOSE FILE CLOSES UNDER IT GOES TO THE ONE OPENED IN ITS PLACE
+// (reopening). An eviction or a discard may close a workspace's sink between
+// the moment a record's file is resolved and the moment it is counted or
+// written, and the record is then not lost, refused or said on stderr: its
+// file is resolved again. A sink's folder closes with its file (sink.close),
+// so no record is ever counted for a file that is gone.
+//
 // A COUNT ITS FILE REFUSES IS SAID ON STDERR (emergency), as any other record
 // is, so none is lost while the process lives to say so.
 
 import (
+	"errors"
+	"fmt"
 	"io"
 	"time"
 
@@ -29,21 +38,45 @@ type lineFile interface {
 	write(line []byte) error
 }
 
-// admit answers whether the record of ID and CTX, said at AT, is to be written
-// to FILE; one that is not was counted.
-func admit(file lineFile, id repeats.Identity, at time.Time, ctx Context, measuring []string) (repeats.Ticket, bool) {
+// land puts the record of ID and CTX, said at AT as MESSAGE, in FILE. It
+// answers the record's line, which is nil when the record was counted instead.
+// A FILE closed under the record answers ErrSinkClosed.
+func land(file lineFile, id repeats.Identity, at time.Time, message string, ctx Context, measuring []string) ([]byte, error) {
 	folder := file.folder()
-	if folder == nil {
-		return repeats.Ticket{}, true
+	var ticket repeats.Ticket
+	verdict := repeats.Full
+	if folder != nil {
+		ticket, verdict = folder.Admit(id, at, ctx, measuring)
 	}
-	return folder.Admit(id, at, ctx, measuring)
+	if verdict == repeats.Counted {
+		return nil, nil
+	}
+	line := newRecord(id, at, message, ctx).marshal()
+	if verdict == repeats.Closed {
+		return line, fmt.Errorf("%w: it counts no more repeated records", ErrSinkClosed)
+	}
+	err := file.write(line)
+	if err != nil && folder != nil {
+		// No repeat is counted against a record the file did not take.
+		folder.Refused(ticket)
+	}
+	return line, err
 }
 
-// refused tells FILE's folder that the file did not take the record TICKET
-// names, so no repeat is counted against it.
-func refused(file lineFile, ticket repeats.Ticket) {
-	if folder := file.folder(); folder != nil {
-		folder.Refused(ticket)
+// reopening runs ATTEMPT, which resolves a record's file and writes the record
+// to it, again for as long as the file it chose was closed under it. A closed
+// sink is out of the surfaces' map before it closes, so each resolve answers
+// another file, a workspace's logger reaching the dropping sink once the
+// surfaces themselves are closed. One file answered twice is no such race: its
+// refusal is the attempt's own.
+func reopening(attempt func() (lineFile, error)) error {
+	var last lineFile
+	for {
+		file, err := attempt()
+		if !errors.Is(err, ErrSinkClosed) || file == last {
+			return err
+		}
+		last = file
 	}
 }
 
@@ -52,6 +85,7 @@ func refused(file lineFile, ticket repeats.Ticket) {
 // left to take.
 func (s *surfaces) newFolder(write func(take func() (repeats.Count, bool)) (*repeats.Count, []byte, error)) *repeats.Folder {
 	return repeats.New(repeats.Options{
+		Now:       func() time.Time { return s.now() },
 		AfterFunc: func(d time.Duration, f func()) func() bool { return s.afterFunc(d, f) },
 		Write: func(take func() (repeats.Count, bool)) {
 			if c, line, err := write(take); c != nil {
@@ -65,7 +99,7 @@ func (s *surfaces) newFolder(write func(take func() (repeats.Count, bool)) (*rep
 // closed. REFUSAL, called under FILE's lock, answers why it may take none.
 func (s *surfaces) flushOnRelease(file *logging.RotatingFile, folder *repeats.Folder, refusal func() error) {
 	file.BeforeRelease(func(current io.Writer) error {
-		return folder.Flush(func(c repeats.Count) error {
+		folder.Flush(func(c repeats.Count) {
 			line := s.countLine(c)
 			err := refusal()
 			if err == nil {
@@ -74,8 +108,8 @@ func (s *surfaces) flushOnRelease(file *logging.RotatingFile, folder *repeats.Fo
 			// Said on stderr when it was refused, so the file is let go of
 			// owing nothing.
 			s.countWritten(&c, line, err)
-			return nil
 		})
+		return nil
 	})
 }
 

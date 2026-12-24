@@ -17,6 +17,16 @@ type shout string
 
 func (s shout) String() string { return strings.ToUpper(string(s)) }
 
+// spelledOut is a Stringer, and refusal an error, whose methods read the value
+// behind the pointer: each panics on a nil one.
+type spelledOut struct{ s string }
+
+func (s *spelledOut) String() string { return s.s }
+
+type refusal struct{ cause error }
+
+func (r *refusal) Error() string { return "refused: " + r.cause.Error() }
+
 type point struct {
 	X int
 	y string
@@ -64,6 +74,11 @@ func TestOnlyEqualValuesRepeat(t *testing.T) {
 		{"other errors", errors.New("a"), errors.New("b"), false},
 		{"values no JSON holds", map[string]any{"f": func() {}}, map[string]any{"g": func() {}}, false},
 		{"pointers", &number, &number, true},
+		{"nil pointers to a Stringer", (*spelledOut)(nil), (*spelledOut)(nil), true},
+		{"a nil pointer to a Stringer and one that is not", (*spelledOut)(nil), &spelledOut{"a"}, false},
+		{"nil pointers to an error", (*refusal)(nil), (*refusal)(nil), true},
+		{"a nil pointer to an error and one that is not", (*refusal)(nil), &refusal{errors.New("a")}, false},
+		{"errors whose own method panics", &refusal{}, &refusal{}, true},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -99,6 +114,7 @@ func TestACountKeepsWhatTheRecordSaid(t *testing.T) {
 		{"an error", errors.New("gone"), "gone", `{}`},
 		{"no number JSON holds", math.NaN(), "NaN", `"NaN"`},
 		{"infinity", float32(math.Inf(-1)), "-Inf", `"-Inf"`},
+		{"an unsigned number past every signed one", map[string]any{"n": uint64(math.MaxUint64)}, "map[n:18446744073709551615]", `{"n":18446744073709551615}`},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -141,6 +157,55 @@ func TestACountSpellsAValueNoJSONHolds(t *testing.T) {
 	// Assert
 	if got, want := s.counts[0].Context["v"], fmt.Sprint(c); got != want {
 		t.Errorf("context = %v, want %v", got, want)
+	}
+}
+
+func TestAValueWhoseMethodPanicsIsStillCounted(t *testing.T) {
+	for _, tt := range []struct {
+		name  string
+		value any
+		want  string
+	}{
+		{"a nil pointer to a Stringer", (*spelledOut)(nil), "null"},
+		{"a nil pointer to an error", (*refusal)(nil), "null"},
+		{"an error that wraps no cause", &refusal{}, "{}"},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange: a call whose template does not name the value.
+			s := newSink()
+			s.admits(info("said"), map[string]any{"v": tt.value})
+			s.admits(info("said"), map[string]any{"v": tt.value})
+
+			// Act
+			s.clock.Advance(Window)
+
+			// Assert
+			encoded, err := json.Marshal(s.counts[0].Context["v"])
+			if err != nil || string(encoded) != tt.want {
+				t.Errorf("context = %s, %v; want %s", encoded, err, tt.want)
+			}
+		})
+	}
+}
+
+// loud is a value whose method logs, as a careless one may.
+type loud struct{ log func() }
+
+func (l loud) String() string { l.log(); return "loud" }
+
+func TestAValuesOwnMethodMayLog(t *testing.T) {
+	// Arrange: the method writes to the very sink the record is for.
+	s := newSink()
+	value := loud{log: func() { s.admits(info("spelled a value"), nil) }}
+
+	// Act
+	s.admits(info("said {v}"), map[string]any{"v": value})
+	s.admits(info("said {v}"), map[string]any{"v": value})
+	s.clock.Advance(Window)
+
+	// Assert
+	if len(s.counts) != 2 {
+		t.Errorf("counts = %+v, want one of the record and one of what its value said", s.counts)
 	}
 }
 

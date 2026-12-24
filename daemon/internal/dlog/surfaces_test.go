@@ -1481,6 +1481,33 @@ func TestARetainedWorkspaceLoggerReopensTheSinkAfterEvict(t *testing.T) {
 	}
 }
 
+// TestASinksFailureOutlivesItsWorkspacesEviction covers a scan that found a
+// sink poisoned as its workspace was evicted: the failure reaches the
+// workspace's reopened log rather than stderr.
+func TestASinksFailureOutlivesItsWorkspacesEviction(t *testing.T) {
+	// Arrange.
+	s, _ := testSurfaces(t)
+	dir := t.TempDir()
+	ws, _, err := s.resolve(dir, "webapp")
+	if err != nil {
+		t.Fatalf("resolve: %v", err)
+	}
+	if err := s.Evict(dir); err != nil {
+		t.Fatalf("Evict: %v", err)
+	}
+
+	// Act.
+	stderr := capturedStderr(t, func() { s.reportSinkFailure(ws, "webapp", errors.New("disk full")) })
+
+	// Assert.
+	if !hasOperation(workspaceRecords(t, dir, "daemon"), "daemon.dlog.sink_poisoned") {
+		t.Error("the failure did not reach the workspace's log")
+	}
+	if len(stderr) != 0 {
+		t.Errorf("stderr = %v, want nothing", stderr)
+	}
+}
+
 // TestARetainedWorkspaceLoggerLandsCentrallyWhenTheDirectoryIsGone covers the
 // nuke: the workspace directory the logger names no longer exists, so its sink
 // cannot be re-opened. That is the ordinary outcome WorkspaceOrCentral

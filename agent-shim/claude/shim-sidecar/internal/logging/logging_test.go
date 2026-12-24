@@ -1635,24 +1635,25 @@ func TestRepeatsInTheGlobalFileAreOneCountRecord(t *testing.T) {
 	}
 }
 
-func TestWarningsErrorsAndEmergenciesAreNeverFolded(t *testing.T) {
+func TestOnlyInfoRecordsAreFoldedAndNoEmergency(t *testing.T) {
 	// Arrange.
-	l, stderr, file := sinks(t, false)
+	l, stderr, file := sinks(t, true)
 	clock := driven(l)
 
 	// Act.
 	for range 2 {
+		l.With(Context{Operation: "op"}).LogVerbose("said", nil)
 		l.With(Context{Operation: "op", Level: "warn"}).Log("said", nil)
 		l.With(Context{Operation: "op", Level: "error"}).Log("said", nil)
 		l.With(Context{Operation: "op", SinkEmergency: true}).Log("said", nil)
 	}
 
 	// Assert.
-	if got := len(windowRecords(t, file.String())); got != 4 {
-		t.Errorf("file records = %d, want 4", got)
+	if got := len(windowRecords(t, file.String())); got != 6 {
+		t.Errorf("file records = %d, want 6", got)
 	}
-	if got := len(windowRecords(t, stderr.String())); got != 6 || clock.Pending() != 0 {
-		t.Errorf("terminal records = %d with %d windows open, want 6 and none", got, clock.Pending())
+	if got := len(windowRecords(t, stderr.String())); got != 8 || clock.Pending() != 0 {
+		t.Errorf("terminal records = %d with %d windows open, want 8 and none", got, clock.Pending())
 	}
 }
 
@@ -1663,7 +1664,7 @@ func TestForwardedRepeatsAreOneForwardedCount(t *testing.T) {
 	clock := driven(l)
 	say := func(workspace string) {
 		l.With(Context{Operation: "tail", WorkspaceDir: "/" + workspace, WorkspaceID: workspace, ClaudeSessionID: "c1"}).
-			LogVerbose("read {n} lines", Values{"n": 1})
+			Log("read {n} lines", Values{"n": 1})
 	}
 
 	// Act: two workspaces say the same, the first three times.
@@ -1782,8 +1783,8 @@ func TestARefusedCountPoisonsTheSinkAsARecordDoes(t *testing.T) {
 		want     string
 		terminal int
 	}{
-		{"the file refuses it", true, nil, "persistent sink failed: disk full", 1},
-		{"the file refused a record before it", false, errors.New("gone"), "previously failed: gone", 0},
+		{"the file refuses it", true, nil, "persistent sink failed: disk full", 2},
+		{"the file refused a record before it", false, errors.New("gone"), "previously failed: gone", 1},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -1806,14 +1807,79 @@ func TestARefusedCountPoisonsTheSinkAsARecordDoes(t *testing.T) {
 			if !strings.Contains(fmt.Sprint(got), tt.want) {
 				t.Errorf("panic = %v, want %q", got, tt.want)
 			}
-			emergencies := windowRecords(t, terminal.String())
-			if len(emergencies) != tt.terminal {
-				t.Fatalf("terminal = %v, want %d records", emergencies, tt.terminal)
+			said := windowRecords(t, terminal.String())
+			if len(said) != tt.terminal {
+				t.Fatalf("terminal = %v, want %d records", said, tt.terminal)
 			}
-			if tt.terminal == 1 && (emergencies[0].Operation != "sidecar.logging.sink-failure" || emergencies[0].Context["target_operation"] != "op") {
-				t.Errorf("emergency = %+v, want the sink's failure, naming the count's operation", emergencies[0])
+			if said[0].Message != "said" || said[0].Context["repeats"] != 1.0 {
+				t.Errorf("terminal begins with %+v, want the count", said[0])
+			}
+			if tt.terminal == 2 && (said[1].Operation != "sidecar.logging.sink-failure" || said[1].Context["target_operation"] != "op") {
+				t.Errorf("emergency = %+v, want the sink's failure, naming the count's operation", said[1])
 			}
 		})
+	}
+}
+
+// refusingWriter refuses every write with its cause.
+type refusingWriter struct{ cause error }
+
+func (w refusingWriter) Write([]byte) (int, error) { return 0, w.cause }
+
+func TestACountRefusedOnTheTerminalTooIsInThePanic(t *testing.T) {
+	// Arrange.
+	file := &fillingFile{}
+	l := NewDurableOnly(refusingWriter{errors.New("terminal gone")}, file)
+	clock := driven(l)
+	l.With(Context{Operation: "op"}).Log("said", nil)
+	l.With(Context{Operation: "op"}).Log("said", nil)
+	file.full = true
+
+	// Act.
+	got := func() (got string) {
+		defer func() { got = fmt.Sprint(recover()) }()
+		clock.Advance(repeats.Window)
+		return ""
+	}()
+
+	// Assert.
+	if !strings.Contains(got, "terminal gone") || !strings.Contains(got, `"repeats":1`) {
+		t.Errorf("panic = %s, want the second refusal and the count", got)
+	}
+}
+
+// heldFile is a file whose rolls and closes the test makes.
+type heldFile struct {
+	bytes.Buffer
+	release func(io.Writer) error
+}
+
+func (f *heldFile) BeforeRelease(write func(io.Writer) error) { f.release = write }
+
+func (f *heldFile) WriteHeld(record func() []byte) (int, error) { return f.Write(record()) }
+
+func TestCountsRefusedAsTheFileIsLetGoOfAreOnTheTerminal(t *testing.T) {
+	// Arrange.
+	file, terminal := &heldFile{}, &bytes.Buffer{}
+	l := NewDurableOnly(terminal, file)
+	clock := driven(l)
+	for _, operation := range []string{"one", "two", "one", "two"} {
+		l.With(Context{Operation: operation}).Log("said", nil)
+	}
+
+	// Act.
+	err := file.release(refusingWriter{errors.New("disk full")})
+
+	// Assert.
+	if err == nil || !strings.Contains(err.Error(), "2 counts") || !strings.Contains(err.Error(), "disk full") {
+		t.Errorf("release = %v, want the refusal of both", err)
+	}
+	said := windowRecords(t, terminal.String())
+	if len(said) != 2 || said[0].Operation != "one" || said[1].Operation != "two" || said[1].Context["repeats"] != 1.0 {
+		t.Errorf("terminal = %v, want both counts", said)
+	}
+	if clock.Pending() != 0 {
+		t.Errorf("%d timers are set for counts already said", clock.Pending())
 	}
 }
 

@@ -11,7 +11,8 @@
     "identity_fields are the top-level fields of a record that must match,",
     "beside its whole context, for one record to repeat another. A runtime",
     "that writes no such field has nothing to match. never_folded_levels are",
-    "written in full, each one.",
+    "written in full, each one: a warning or an error is each news, and a",
+    "debug record is written only where someone asked to see every step.",
     "",
     "count_fields are the context fields a count record adds: how many records",
     "were not written, and the instants of the first and last of them. A",
@@ -26,7 +27,7 @@
     "and last_repeat_ms are the instants first_repeat and last_repeat spell."
   ],
   "window_seconds": 60,
-  "never_folded_levels": ["warn", "error"],
+  "never_folded_levels": ["debug", "warn", "error"],
   "identity_fields": [
     "runtime", "level", "verbosity", "operation", "message", "site", "template", "pid",
     "workspace_dir", "workspace_id", "zettel_session_id", "claude_session_id", "request_id"
@@ -114,6 +115,19 @@
         {"at_ms": 10, "message": "read a in 1 ms", "context": {"path": "a", "elapsed_ms": 1}},
         {"at_ms": 20, "message": "read a in 1 ms", "context": {"path": "a", "elapsed_ms": 1}},
         {"at_ms": 30, "message": "read a in 1 ms", "context": {"path": "a", "elapsed_ms": 1}}
+      ]
+    },
+    {
+      "name": "debug records are each written in full",
+      "measuring": [],
+      "records": [
+        {"at_ms": 0, "level": "debug", "context": {"path": "a", "elapsed_ms": 1}},
+        {"at_ms": 10, "level": "debug", "context": {"path": "a", "elapsed_ms": 1}}
+      ],
+      "ends_ms": 120000,
+      "written": [
+        {"at_ms": 0, "message": "read a in 1 ms", "context": {"path": "a", "elapsed_ms": 1}},
+        {"at_ms": 10, "message": "read a in 1 ms", "context": {"path": "a", "elapsed_ms": 1}}
       ]
     },
     {

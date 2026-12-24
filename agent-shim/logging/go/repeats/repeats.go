@@ -14,7 +14,14 @@
 // there were, from when to when, and the least and greatest value of each
 // measuring field (Count). No repeat, no such record.
 //
-// WARNINGS AND ERRORS ARE NEVER FOLDED: Admit answers "write it" for each.
+// ONLY INFO RECORDS ARE FOLDED: Admit answers "write it" for every other. A
+// warning or an error is each news, and a debug record is written only where
+// someone asked to see every step, or a test counts them.
+//
+// THE TABLE HOLDS A RECORD FOR ITS WINDOW AND NO LONGER. One timer ends every
+// window that is over, whether or not the sink is written to again, and a
+// table with none open holds nothing: a process keeps a Folder for each file
+// it writes, hundreds of them, and most are quiet.
 //
 // NO COUNT IS LOST BUT TO A KILL. A count leaves the table only in the hands
 // of the writer that writes it (Options.Write), under the lock its sink is
@@ -49,14 +56,22 @@ const (
 	// missed 14 MB of the last. Only the daemon's run log gained past it, 0.3
 	// MB of 11.7.
 	TableSize = 256
-	// TableBytes bounds what the table's records say, together: a record's
-	// context is whatever its call had in hand. The same logs' records held
-	// 0.2 to 0.6 KB each at the median and 1.4 KB at the 99th percentile, so
-	// a full table of ordinary records stays well inside it.
+	// TableBytes bounds the table's KEYS, together: a record's context is
+	// whatever its call had in hand. The same logs' records held 0.2 to 0.6 KB
+	// each at the median and 1.4 KB at the 99th percentile, so a full table of
+	// ordinary records stays well inside it.
+	//
+	// It does not bound the copy a slot also keeps of its record's fields once
+	// the record repeats. A copied string shares the caller's bytes and costs
+	// about as much as it does in the key; a list or a map is copied whole,
+	// each of its values boxed, at several times what it takes in the key.
 	TableBytes = 1 << 20
-	// keptKeyBytes is the largest key buffer a freed slot keeps for its next
-	// record.
+	// keptKeyBytes is the largest key buffer handed from a record dropped for
+	// want of room to the one that takes its place, which is what keeps a full
+	// table from allocating for every record.
 	keptKeyBytes = 4 << 10
+	// foldedLevel is the one level whose records repeat.
+	foldedLevel = "info"
 )
 
 // The context fields of a count record, and the two of a measuring field's
@@ -130,7 +145,7 @@ func SystemAfterFunc(d time.Duration, f func()) (stop func() bool) {
 	return time.AfterFunc(d, f).Stop
 }
 
-// Options are a Folder's collaborators. Both are required.
+// Options are a Folder's collaborators. All are required.
 type Options struct {
 	// Write writes one count. It takes the lock its sink is written and let
 	// go of under, calls take exactly once, and writes what take answers. A
@@ -138,13 +153,29 @@ type Options struct {
 	// It is called with none of the Folder's locks held, and what it cannot
 	// write is its own to report.
 	Write func(take func() (Count, bool))
-	// AfterFunc schedules a window's end.
+	// Now is the clock the records are stamped by. It is called with the
+	// Folder's lock held.
+	Now func() time.Time
+	// AfterFunc schedules the end of the windows open.
 	AfterFunc AfterFunc
 }
 
+// Verdict is what is to become of a record.
+type Verdict int
+
+const (
+	// Full: the record is written in full.
+	Full Verdict = iota
+	// Counted: it repeats one that was, and is not written.
+	Counted
+	// Closed: the Folder's sink is being let go of for good, so the record
+	// belongs in whatever sink has taken its place.
+	Closed
+)
+
 // Ticket names the record an Admit let through, for Refused.
 type Ticket struct {
-	slot       int
+	slot       *slot
 	generation uint64
 }
 
@@ -152,66 +183,70 @@ type Ticket struct {
 // concurrent use.
 type Folder struct {
 	write     func(take func() (Count, bool))
+	now       func() time.Time
 	afterFunc AfterFunc
 	seed      maphash.Seed
 
-	// mu is a leaf: nothing is called with it held but Flush's own writer.
-	mu    sync.Mutex
-	slots []slot
+	// mu is a leaf. What is called with it held is the clock, Flush's own
+	// writer, and the String method of a value that is itself a plain number
+	// or string; never an error's or any other value's method, which may do
+	// what it likes, a log call included.
+	mu sync.Mutex
 	// heads maps a key's hash to its first slot; slot.chain holds the others
-	// of the same hash.
-	heads map[uint64]int
-	free  []int
+	// of the same hash. It is nil while no slot is open.
+	heads map[uint64]*slot
 	// oldest and newest end the list of open slots, in the order their
 	// records were written.
-	oldest, newest int
+	oldest, newest *slot
 	open, held     int
 	generation     uint64
-}
+	closed         bool
 
-const none = -1
+	// timer is the timer set or running, and 0 exactly when no slot is open;
+	// timers numbers them, so one that fires as it is stopped does nothing.
+	timer, timers uint64
+	stop          func() bool
+}
 
 // slot is one record written in full, and the repeats of it since.
 type slot struct {
-	// generation is this record's own, and 0 in a free slot, so a ticket or a
-	// timer of an earlier record never touches a later one.
+	// generation is this record's own, and 0 once the slot is dropped, so a
+	// ticket of an earlier record never touches a later one.
 	generation uint64
 	identity   Identity
 	key        []byte
 	hash       uint64
 	at         time.Time
 
-	older, newer, chain int
+	older, newer, chain *slot
 
 	repeats     int
 	first, last time.Time
 	said        said
 	ranges      []span
-	stop        func() bool
 }
 
 // New answers an empty Folder.
 func New(o Options) *Folder {
-	if o.Write == nil || o.AfterFunc == nil {
-		panic("repeats: New needs a writer and an AfterFunc")
+	if o.Write == nil || o.Now == nil || o.AfterFunc == nil {
+		panic("repeats: New needs a writer, a clock and an AfterFunc")
 	}
-	return &Folder{write: o.Write, afterFunc: o.AfterFunc, seed: maphash.MakeSeed(), heads: map[uint64]int{}, oldest: none, newest: none}
+	return &Folder{write: o.Write, now: o.Now, afterFunc: o.AfterFunc, seed: maphash.MakeSeed()}
 }
 
-// Admit answers whether the record of ID and FIELDS, stamped AT, is to be
-// written in full; one that is not was counted. MEASURING names the fields
-// its call declared as measuring only. A writer whose sink then refuses the
-// record tells Refused, so no repeat is ever counted against a record that
-// was never written.
+// Admit answers what is to become of the record of ID and FIELDS, stamped AT.
+// MEASURING names the fields its call declared as measuring only. A writer
+// whose sink then refuses the record tells Refused, so no repeat is ever
+// counted against a record that was never written.
 //
 // The writer renders the record's message first, so that a template its fields
 // do not fill panics on the call that wrote it, never when a count is made.
 //
 // A measuring field holds a number; any other value is a defect of the call,
 // and panics.
-func (f *Folder) Admit(id Identity, at time.Time, fields map[string]any, measuring []string) (Ticket, bool) {
-	if logging.IsWarningsLevel(id.Level) || holdsCountField(fields) {
-		return Ticket{}, true
+func (f *Folder) Admit(id Identity, at time.Time, fields map[string]any, measuring []string) (Ticket, Verdict) {
+	if id.Level != foldedLevel || holdsCountField(fields) {
+		return Ticket{}, Full
 	}
 	// Wall time alone: the monotonic clock stands still while the host
 	// sleeps, and a record from before a sleep is not one of a moment ago.
@@ -221,25 +256,48 @@ func (f *Folder) Admit(id Identity, at time.Time, fields map[string]any, measuri
 	s.encode(&id, fields, measuring)
 	hash := maphash.Bytes(f.seed, s.key)
 
+	var kept said
+	var spare *slot
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	for {
-		i := f.findLocked(hash, s.key)
-		if i != none {
-			// Two goroutines may stamp their records in one order and get
-			// here in the other, so a repeat may be stamped a little early.
-			if since := at.Sub(f.slots[i].at); since > -Window && since < Window {
-				f.countLocked(i, at, since, fields, measuring)
-				return Ticket{}, false
-			}
-		} else if f.open >= TableSize || f.open > 0 && f.held+len(s.key) > TableBytes {
-			i = f.oldest
-		} else {
-			break
+	for !f.closed {
+		e := f.findLocked(hash, s.key)
+		switch {
+		case e == nil && f.open > 0 && (f.open >= TableSize || f.held+len(s.key) > TableBytes):
+			spare = f.endLocked(f.oldest)
+		case e == nil:
+			return f.insertLocked(spare, id, at, hash, s.key), Full
+		case left(e.at, at) <= 0:
+			spare = f.endLocked(e)
+		case e.repeats == 0 && kept.fields == nil:
+			// The first repeat keeps what the record says, whose copy calls
+			// its values' own methods.
+			f.unlocked(func() { kept = keep(fields, measuring) })
+		default:
+			e.countLocked(at, kept, fields, measuring)
+			return Ticket{}, Counted
 		}
-		f.endLocked(i)
 	}
-	return f.insertLocked(id, at, hash, s.key), true
+	return Ticket{}, Closed
+}
+
+// left is how much of the window of a record stamped AT is left at NOW, and 0
+// or less when it is over. Two goroutines may stamp their records in one order
+// and get here in the other, so NOW may be a little before AT; a whole window
+// before it, the clock was set back and the record is of another time.
+func left(at, now time.Time) time.Duration {
+	since := now.Sub(at)
+	if since <= -Window {
+		return 0
+	}
+	return Window - since
+}
+
+// unlocked runs DO with mu let go of.
+func (f *Folder) unlocked(do func()) {
+	f.mu.Unlock()
+	defer f.mu.Lock()
+	do()
 }
 
 // holdsCountField reports whether FIELDS names a count record's own field: a
@@ -259,75 +317,138 @@ func holdsCountField(fields map[string]any) bool {
 func (f *Folder) Refused(t Ticket) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	if t.generation != 0 && f.slots[t.slot].generation == t.generation {
+	if t.slot != nil && t.slot.generation == t.generation {
 		f.endLocked(t.slot)
 	}
+}
+
+// Close has every later Admit answer Closed. It is for a sink about to be let
+// go of for good, and comes before the Flush that writes its open counts, so
+// none is opened behind that Flush; a sink that only rolls is not closed.
+func (f *Folder) Close() {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.closed = true
 }
 
 // Flush hands every open count to WRITE, oldest first, and empties the table,
 // so the next record like any of them is written in full. It is for a sink
 // about to be rolled or closed, whose lock the caller holds; WRITE must not
-// come back to the Folder. It stops at the first count WRITE refuses, which
-// stays open with every one after it.
-func (f *Folder) Flush(write func(Count) error) error {
+// come back to the Folder, and a count its sink refuses is its own to report.
+func (f *Folder) Flush(write func(Count)) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	for f.oldest != none {
-		i := f.oldest
-		if f.slots[i].repeats > 0 {
-			if err := write(f.slots[i].count()); err != nil {
-				return fmt.Errorf("repeats: the count of %d more %s records was refused, with %d records still open: %w",
-					f.slots[i].repeats, f.slots[i].identity.Operation, f.open, err)
+	for f.oldest != nil {
+		e := f.oldest
+		f.dropLocked(e)
+		if e.repeats > 0 {
+			write(e.count())
+		}
+	}
+}
+
+// FlushInto is Flush for a sink that must not be let go of owing a count:
+// each is written, as LINE encodes it, with WRITE, and one that WRITE refuses
+// is handed to REFUSED. Every count is tried, and the first refusal answered.
+func (f *Folder) FlushInto(write func(line []byte) error, line func(Count) []byte, refused func(line []byte)) error {
+	var first error
+	lost := 0
+	f.Flush(func(c Count) {
+		encoded := line(c)
+		if err := write(encoded); err != nil {
+			refused(encoded)
+			lost++
+			if first == nil {
+				first = err
 			}
 		}
-		f.dropLocked(i)
+	})
+	if first != nil {
+		return fmt.Errorf("repeats: %d counts of repeated records were refused, the first: %w", lost, first)
 	}
 	return nil
 }
 
-// endLocked ends slot I's window: its repeats, if any, are written and the
-// slot freed. mu is released while the count is written.
-func (f *Folder) endLocked(i int) {
-	if f.slots[i].repeats == 0 {
-		f.dropLocked(i)
-		return
+// endLocked ends E's window: its repeats, if any, are written and the slot
+// dropped. A slot that had none is answered, for the record that takes its
+// place. mu is let go of while a count is written.
+func (f *Folder) endLocked(e *slot) *slot {
+	if e.repeats == 0 {
+		f.dropLocked(e)
+		return e
 	}
-	generation := f.slots[i].generation
-	func() {
-		f.mu.Unlock()
-		defer f.mu.Lock()
-		f.end(i, generation)
-	}()
-	if f.slots[i].generation == generation {
+	generation := e.generation
+	f.unlocked(func() {
+		f.write(func() (Count, bool) {
+			if !f.take(e, generation) {
+				return Count{}, false
+			}
+			return e.count(), true
+		})
+	})
+	if e.generation == generation {
 		panic("repeats: the writer was handed a count and did not take it")
 	}
+	return nil
 }
 
-// end hands the count of the record GENERATION in slot I to the writer. It is
-// what a window's timer runs.
-func (f *Folder) end(i int, generation uint64) {
-	f.write(func() (Count, bool) {
-		f.mu.Lock()
-		defer f.mu.Unlock()
-		if f.slots[i].generation != generation {
-			return Count{}, false
+// take drops E, when it still is the record GENERATION, and answers whether
+// it was: the caller alone holds it from then on.
+func (f *Folder) take(e *slot, generation uint64) bool {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if e.generation != generation {
+		return false
+	}
+	f.dropLocked(e)
+	return true
+}
+
+// nextLocked answers the open slot whose window ends first, the oldest of
+// those that end together, and how much of it is left. It looks at each: a
+// clock that was set back leaves a later record the earlier end.
+func (f *Folder) nextLocked() (*slot, time.Duration) {
+	now := f.now().Round(0)
+	next, least := f.oldest, left(f.oldest.at, now)
+	for e := next.newer; e != nil; e = e.newer {
+		if l := left(e.at, now); l < least {
+			next, least = e, l
 		}
-		c := f.slots[i].count()
-		f.dropLocked(i)
-		return c, true
-	})
+	}
+	return next, least
 }
 
-// countLocked counts one repeat of slot I, stamped AT, SINCE after the record
-// it repeats. The first one keeps what the record said and sets the window's
-// end.
-func (f *Folder) countLocked(i int, at time.Time, since time.Duration, fields map[string]any, measuring []string) {
-	e := &f.slots[i]
+// armLocked sets the one timer to fire once D has passed, and never later
+// than a whole Window from now, whatever the clock reads.
+func (f *Folder) armLocked(d time.Duration) {
+	f.timers++
+	timer := f.timers
+	f.timer = timer
+	f.stop = f.afterFunc(min(max(d, 0), Window), func() { f.expire(timer) })
+}
+
+// expire is what the timer runs: it ends every window that is over, and sets
+// the timer again while one is open. A table emptied meanwhile, by a Flush or
+// by the last window's end, has no timer, and one filled since has its own.
+func (f *Folder) expire(timer uint64) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	for f.timer == timer {
+		e, d := f.nextLocked()
+		if d > 0 {
+			f.armLocked(d)
+			return
+		}
+		f.endLocked(e)
+	}
+}
+
+// countLocked counts one repeat of E's record, stamped AT. The first keeps
+// KEPT, what the record said.
+func (e *slot) countLocked(at time.Time, kept said, fields map[string]any, measuring []string) {
 	if e.repeats == 0 {
 		e.first, e.last = at, at
-		e.said = keep(fields, measuring)
-		generation := e.generation
-		e.stop = f.afterFunc(min(Window-since, Window), func() { f.end(i, generation) })
+		e.said = kept
 	}
 	e.repeats++
 	if at.Before(e.first) {
@@ -382,82 +503,82 @@ func (e *slot) message() string {
 	return text
 }
 
-func (f *Folder) findLocked(hash uint64, key []byte) int {
-	i, ok := f.heads[hash]
-	if !ok {
-		return none
-	}
-	for ; i != none; i = f.slots[i].chain {
-		if bytes.Equal(f.slots[i].key, key) {
-			return i
+func (f *Folder) findLocked(hash uint64, key []byte) *slot {
+	for e := f.heads[hash]; e != nil; e = e.chain {
+		if bytes.Equal(e.key, key) {
+			return e
 		}
 	}
-	return none
+	return nil
 }
 
-func (f *Folder) insertLocked(id Identity, at time.Time, hash uint64, key []byte) Ticket {
-	var i int
-	if n := len(f.free); n > 0 {
-		i, f.free = f.free[n-1], f.free[:n-1]
-	} else {
-		i = len(f.slots)
-		f.slots = append(f.slots, slot{})
+// insertLocked opens a slot for a record written in full: SPARE, one just
+// dropped, or a new one when it is nil.
+func (f *Folder) insertLocked(spare *slot, id Identity, at time.Time, hash uint64, key []byte) Ticket {
+	if spare == nil {
+		spare = new(slot)
 	}
-	head, ok := f.heads[hash]
-	if !ok {
-		head = none
+	buffer := spare.key[:0]
+	if cap(buffer) > keptKeyBytes {
+		buffer = nil
 	}
-	f.heads[hash] = i
+	if f.heads == nil {
+		f.heads = map[uint64]*slot{}
+	}
 	f.generation++
-	f.slots[i] = slot{
-		generation: f.generation, identity: id, key: append(f.slots[i].key[:0], key...), hash: hash, at: at,
-		older: f.newest, newer: none, chain: head,
+	e := spare
+	*e = slot{
+		generation: f.generation, identity: id, key: append(buffer, key...), hash: hash, at: at,
+		older: f.newest, chain: f.heads[hash],
 	}
-	if f.newest == none {
-		f.oldest = i
+	f.heads[hash] = e
+	if f.newest == nil {
+		f.oldest = e
 	} else {
-		f.slots[f.newest].newer = i
+		f.newest.newer = e
 	}
-	f.newest = i
+	f.newest = e
 	f.open++
 	f.held += len(key)
-	return Ticket{slot: i, generation: f.generation}
+	if f.timer == 0 {
+		_, d := f.nextLocked()
+		f.armLocked(d)
+	}
+	return Ticket{slot: e, generation: e.generation}
 }
 
-func (f *Folder) dropLocked(i int) {
-	e := &f.slots[i]
-	if e.stop != nil {
-		e.stop()
-	}
-	if e.older == none {
+// dropLocked takes E out of the table, and lets go of the table's own memory
+// and its timer with the last of them. What E says is left in it.
+func (f *Folder) dropLocked(e *slot) {
+	if e.older == nil {
 		f.oldest = e.newer
 	} else {
-		f.slots[e.older].newer = e.newer
+		e.older.newer = e.newer
 	}
-	if e.newer == none {
+	if e.newer == nil {
 		f.newest = e.older
 	} else {
-		f.slots[e.newer].older = e.older
+		e.newer.older = e.older
 	}
 	switch head := f.heads[e.hash]; {
-	case head == i && e.chain == none:
+	case head == e && e.chain == nil:
 		delete(f.heads, e.hash)
-	case head == i:
+	case head == e:
 		f.heads[e.hash] = e.chain
 	default:
-		for f.slots[head].chain != i {
-			head = f.slots[head].chain
+		for head.chain != e {
+			head = head.chain
 		}
-		f.slots[head].chain = e.chain
+		head.chain = e.chain
 	}
+	e.generation, e.older, e.newer, e.chain = 0, nil, nil, nil
 	f.open--
 	f.held -= len(e.key)
-	kept := e.key[:0]
-	if cap(kept) > keptKeyBytes {
-		kept = nil
+	if f.open == 0 {
+		f.heads = nil
+		f.stop()
+		f.timer, f.stop = 0, nil
 	}
-	*e = slot{key: kept}
-	f.free = append(f.free, i)
 }
 
 // scratch is the buffers one Admit encodes its record in.

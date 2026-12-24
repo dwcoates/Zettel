@@ -404,13 +404,17 @@ func newLogger(stderr, file io.Writer, threshold *sharedlogging.Window) *Logger 
 		threshold: threshold,
 		files:     map[string]Context{},
 	}
-	afterFunc := func(d time.Duration, f func()) func() bool { return l.afterFunc(d, f) }
-	l.fileRepeats = repeats.New(repeats.Options{Write: l.writeCount, AfterFunc: afterFunc})
-	l.forwardRepeats = repeats.New(repeats.Options{Write: l.forwardCount, AfterFunc: afterFunc})
-	sharedlogging.BeforeRelease(file, func(file io.Writer) error {
-		return l.fileRepeats.Flush(func(c repeats.Count) error {
-			return writeAll(file, l.countLine(c))
+	folder := func(write func(take func() (repeats.Count, bool))) *repeats.Folder {
+		return repeats.New(repeats.Options{
+			Write:     write,
+			Now:       func() time.Time { return l.now() },
+			AfterFunc: func(d time.Duration, f func()) func() bool { return l.afterFunc(d, f) },
 		})
+	}
+	l.fileRepeats, l.forwardRepeats = folder(l.writeCount), folder(l.forwardCount)
+	sharedlogging.BeforeRelease(file, func(file io.Writer) error {
+		return l.fileRepeats.FlushInto(
+			func(line []byte) error { return writeAll(file, line) }, l.countLine, l.refusedCount)
 	})
 	return l
 }
@@ -571,12 +575,7 @@ func (l *Logger) beginClose() chan struct{} {
 	defer l.forwardMu.Unlock()
 	if !l.forwardClosing {
 		// The counts of forwarded records go with the queue that drains.
-		if err := l.forwardRepeats.Flush(func(c repeats.Count) error {
-			l.enqueueCountLocked(c)
-			return nil
-		}); err != nil {
-			panic(fmt.Sprintf("sidecar logging: the forwarding queue refused a count: %v", err))
-		}
+		l.forwardRepeats.Flush(l.enqueueCountLocked)
 		l.forwardClosing = true
 		close(l.forwardStop)
 		l.forwardReady.Broadcast()
@@ -876,7 +875,7 @@ func (l *Logger) write(verbose bool, ctx Context, measuring []string, template, 
 		}
 		// Neither sink refuses a record and is written again (the file is
 		// poisoned, and the queue takes all), so the ticket has no use.
-		if _, admitted := folder.Admit(id, now, context, measuring); !admitted {
+		if _, verdict := folder.Admit(id, now, context, measuring); verdict == repeats.Counted {
 			return
 		}
 	}
@@ -922,7 +921,10 @@ func (l *Logger) writeTerminalLocked(line []byte) {
 
 // writeCount writes one count of the file's repeated records
 // (repeats.Options.Write), under the same rule as every record: a sink that
-// refuses it is poisoned.
+// refuses it is poisoned, and the panic ends the process. It ends it from
+// whichever goroutine the count was due on: the one whose record made room for
+// itself, or the window's own timer, where nothing can recover it. The count's
+// line goes to the terminal first, since no caller holds it to say it again.
 func (l *Logger) writeCount(take func() (repeats.Count, bool)) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
@@ -930,16 +932,28 @@ func (l *Logger) writeCount(take func() (repeats.Count, bool)) {
 	var operation string
 	err := sharedlogging.WriteHeld(l.file, func() []byte {
 		if c, ok := take(); ok {
-			l.requireSinkLocked()
 			line, operation = l.countLine(c), c.Identity.Operation
+			if l.poisoned != nil {
+				l.refusedCount(line)
+			}
+			l.requireSinkLocked()
 		}
 		return line
 	})
 	if err != nil {
+		l.refusedCount(line)
 		l.sinkFailedLocked(l.now().Local(), operation, err)
 	}
 	if line != nil && !l.terminalEmergencyOnly {
 		l.writeTerminalLocked(line)
+	}
+}
+
+// refusedCount leaves a count's LINE, which the persistent sink did not take,
+// on the terminal, the last place left to say it.
+func (l *Logger) refusedCount(line []byte) {
+	if err := writeAll(l.stderr, line); err != nil {
+		panic(fmt.Sprintf("sidecar logging: the persistent sink refused a count of repeated records, and stderr failed too: %v; the count: %s", err, line))
 	}
 }
 

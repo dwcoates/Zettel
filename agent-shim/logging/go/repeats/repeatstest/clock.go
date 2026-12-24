@@ -73,6 +73,18 @@ func (c *Clock) Advance(d time.Duration) {
 	}
 }
 
+// Jump moves what the clock reads by D, forward or back, and runs nothing:
+// each function still waits as long as before. It is a host that slept, or a
+// clock that was set.
+func (c *Clock) Jump(d time.Duration) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.now = c.now.Add(d)
+	for _, p := range c.pending {
+		p.at = p.at.Add(d)
+	}
+}
+
 // next takes the earliest function due by END and moves the clock to it, or
 // moves the clock to END when none is.
 func (c *Clock) next(end time.Time) *timer {

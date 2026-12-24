@@ -6,13 +6,13 @@ import (
 	"strings"
 
 	"zettel/logging/logsite"
-	"zettel/logging/repeats"
 )
 
 // destination is one durable sink a logger writes to: a workspace sink or the
 // run log. Both are authoritative and synchronous. open answers the file a
 // record at LEVEL lands in: a warn or error record goes only to the warnings
-// file (sinkFor). It is asked once for each record.
+// file (sinkFor). It is asked once for each record, and again for one whose
+// file closed under it (reopening).
 type destination interface {
 	open(level string) lineFile
 }
@@ -86,26 +86,24 @@ func (l *logger) emit(level, operation, template, function string, ctx Context) 
 	message := logsite.MustRender(operation, template, merged)
 	id, rest := identify(l.runtime, level, operation, template, function, merged, l.s.pid)
 	at := l.s.now()
-	file := l.dest.open(level)
-	ticket, admitted := admit(file, id, at, rest, l.measuring)
-	if !admitted {
+	var line []byte
+	err := reopening(func() (lineFile, error) {
+		file := l.dest.open(level)
+		var err error
+		line, err = land(file, id, at, message, rest, l.measuring)
+		return file, err
+	})
+	if line == nil {
 		return
 	}
-	l.deliver(file, ticket, newRecord(id, at, message, rest))
-	l.s.count(l.runtime, level, operation)
-}
-
-// deliver writes the record durably first and mirrors it second. The durable
-// write never waits on the mirror.
-func (l *logger) deliver(file lineFile, ticket repeats.Ticket, rec record) {
-	line := rec.marshal()
-	if err := file.write(line); err != nil {
+	if err != nil {
 		l.s.emergency(l.runtime, err, line)
-		refused(file, ticket)
 	}
-	if status := l.s.mirror.enqueue(rec.Level, line); !status.ok() {
+	// The durable write is made before the mirror's and never waits on it.
+	if status := l.s.mirror.enqueue(level, line); !status.ok() {
 		l.reportMirror(status)
 	}
+	l.s.count(l.runtime, level, operation)
 }
 
 // reportMirror records a degraded terminal mirror durably and only durably: a
@@ -124,7 +122,11 @@ func (l *logger) reportMirror(status mirrorStatus) {
 		logsite.Msg("the terminal mirror dropped records or failed to write; durable records are unaffected"),
 		merge(l.base, ctx), l.s.pid)
 	line := rec.marshal()
-	if err := l.dest.open(rec.Level).write(line); err != nil {
+	err := reopening(func() (lineFile, error) {
+		file := l.dest.open(rec.Level)
+		return file, file.write(line)
+	})
+	if err != nil {
 		l.s.emergency(l.runtime, err, line)
 	}
 }
