@@ -180,11 +180,16 @@ func (s *sharedTake) address() string {
 // yields the boot claim to its successor: the accept right is the claim, so
 // the daemon that takes the claim next is the only one accepting from the
 // moment it does (docs/investigations/2026-11-18-stable-sockets-design.md).
+//
+// A STOP THAT FAILS IS RECORDED AND YIELDED PAST. The stop closes this daemon's
+// listener for good before it can fail, on ending the holder's stream of
+// handed-back connections, so this daemon accepts nothing more either way.
+// Keeping the claim then left nobody accepting on the shared address until this
+// daemon exited, since only the claim's next holder may.
 func yieldBootClaim(claim interface{ Yield() error }, shared *sharedTake) error {
 	if err := shared.accept.StopShared(); err != nil {
 		shared.log.Error("daemon.cmd.holder", "the shared listener could not be stopped before the boot claim was yielded", dlog.Context{
 			"error": err.Error()})
-		return fmt.Errorf("stop the shared listener before yielding: %w", err)
 	}
 	return claim.Yield()
 }

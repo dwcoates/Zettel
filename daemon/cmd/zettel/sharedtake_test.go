@@ -208,10 +208,13 @@ func TestSharedTakeAnswersItsAddressOnlyOnceTaken(t *testing.T) {
 	}
 }
 
-// yieldingClaim records whether it was yielded.
-type yieldingClaim struct{ yielded bool }
+// yieldingClaim records whether it was yielded, answering err.
+type yieldingClaim struct {
+	yielded bool
+	err     error
+}
 
-func (c *yieldingClaim) Yield() error { c.yielded = true; return nil }
+func (c *yieldingClaim) Yield() error { c.yielded = true; return c.err }
 
 func TestYieldStopsTheSharedAcceptBeforeItYieldsTheClaim(t *testing.T) {
 	// Arrange
@@ -248,18 +251,23 @@ type stopFailingReturned struct {
 
 func (f stopFailingReturned) Stop() error { return f.err }
 
-func TestYieldBootClaimYieldsUnlessTheStreamGenuinelyFailsToStop(t *testing.T) {
+// TestYieldBootClaimYieldsWhateverTheStreamsStopAnswers: the shared listener is
+// closed here by then, so a claim kept would leave nobody accepting.
+func TestYieldBootClaimYieldsWhateverTheStreamsStopAnswers(t *testing.T) {
 	stopErr := errors.New("sockethold: end the accept stream of \"daemon\": write: bad file descriptor")
+	yieldErr := errors.New("daemonaddr: release the boot claim: bad file descriptor")
 	cases := []struct {
 		name string
 		// returned is the shared accept's stream of handed-back connections.
-		returned    func(t *testing.T) server.Returned
-		wantYielded bool
-		wantErr     error
+		returned func(t *testing.T) server.Returned
+		// yieldErr is what the claim's own yield answers, and the caller hears.
+		yieldErr error
+		// wantRecorded is whether the failed stop is recorded.
+		wantRecorded bool
 	}{
 		// 2026-11-22: the holder had refused the stream at boot and closed it,
 		// so the stop failed and the claim was never yielded.
-		{name: "a stream the holder already ended is yielded past", wantYielded: true, returned: func(t *testing.T) server.Returned {
+		{name: "a stream the holder already ended is yielded past", returned: func(t *testing.T) server.Returned {
 			file, _ := holdtest.TCP(t)
 			control := holdtest.Start(t, map[string]*os.File{holderDaemonSocket: file}, nil)
 			ctx, cancel := context.WithTimeout(context.Background(), sockethold.TakeBound)
@@ -273,8 +281,11 @@ func TestYieldBootClaimYieldsUnlessTheStreamGenuinelyFailsToStop(t *testing.T) {
 			}
 			return r
 		}},
-		{name: "a stream that genuinely fails to stop keeps the claim", wantErr: stopErr, returned: func(*testing.T) server.Returned {
+		{name: "a stream that genuinely fails to stop is recorded and yielded past", wantRecorded: true, returned: func(*testing.T) server.Returned {
 			return stopFailingReturned{fakeReturned: newFakeReturned(), err: stopErr}
+		}},
+		{name: "a claim that fails to yield is the caller's to hear of", yieldErr: yieldErr, returned: func(*testing.T) server.Returned {
+			return newFakeReturned()
 		}},
 	}
 	for _, tc := range cases {
@@ -288,7 +299,7 @@ func TestYieldBootClaimYieldsUnlessTheStreamGenuinelyFailsToStop(t *testing.T) {
 			if err := accept.AddShared(shared, tc.returned(t), testSharedOpts(&spyLogger{})); err != nil {
 				t.Fatalf("AddShared: %v", err)
 			}
-			claim := &yieldingClaim{}
+			claim := &yieldingClaim{err: tc.yieldErr}
 			log := &spyLogger{}
 			s := &sharedTake{accept: accept, log: log}
 
@@ -296,8 +307,8 @@ func TestYieldBootClaimYieldsUnlessTheStreamGenuinelyFailsToStop(t *testing.T) {
 			err = yieldBootClaim(claim, s)
 
 			// Assert
-			if !errors.Is(err, tc.wantErr) || claim.yielded != tc.wantYielded {
-				t.Fatalf("yield = %v, yielded %v; want %v, yielded %v", err, claim.yielded, tc.wantErr, tc.wantYielded)
+			if !errors.Is(err, tc.yieldErr) || !claim.yielded {
+				t.Fatalf("yield = %v, yielded %v; want %v, the claim yielded", err, claim.yielded, tc.yieldErr)
 			}
 			var holderErrors []dlog.Record
 			for _, r := range log.Records() {
@@ -305,7 +316,7 @@ func TestYieldBootClaimYieldsUnlessTheStreamGenuinelyFailsToStop(t *testing.T) {
 					holderErrors = append(holderErrors, r)
 				}
 			}
-			if tc.wantErr == nil {
+			if !tc.wantRecorded {
 				if len(log.Records()) != 0 {
 					t.Fatalf("records = %+v, want none", log.Records())
 				}
