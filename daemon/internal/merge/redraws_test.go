@@ -6,7 +6,9 @@ import (
 	"sync"
 	"sync/atomic"
 	"testing"
+	"time"
 
+	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/wsm"
 )
 
@@ -189,5 +191,96 @@ func TestRepublishingAQueueSharesTheRedrawWaiting(t *testing.T) {
 	// Assert
 	if !errors.Is(err, drawn.err) {
 		t.Fatalf("republishQueue = %v, want the shared redraw's answer %v", err, drawn.err)
+	}
+}
+
+func TestStoppedRedrawsOpenNoneAndEndThoseOpened(t *testing.T) {
+	// Arrange: one redraw running and one waiting behind it.
+	s := &sharedRedraws{}
+	release, ended := heldRedraw(s, context.Background(), redrawnRepo, nil)
+	mine, _ := s.join(redrawnRepo)
+
+	// Act
+	idle := s.stop()
+
+	// Assert: another queue's is refused, and the two opened hold the stop.
+	other := s.do(context.Background(), "/repos/other/.git", func(context.Context) error {
+		t.Error("a redraw was drawn after the stop")
+		return nil
+	})
+	if !errors.Is(other, errRedrawsStopped) {
+		t.Fatalf("a redraw after the stop = %v, want %v", other, errRedrawsStopped)
+	}
+	close(release)
+	if err := <-ended; err != nil {
+		t.Fatalf("the redraw running ended on %v", err)
+	}
+	select {
+	case <-idle:
+		t.Fatal("the stop ended with a redraw still waiting")
+	default:
+	}
+	if err := s.run(context.Background(), redrawnRepo, mine, func(context.Context) error { return nil }); err != nil {
+		t.Fatalf("the redraw waiting ended on %v", err)
+	}
+	<-idle
+	if again := s.stop(); again != nil {
+		t.Fatal("a second stop waits though no redraw is open")
+	}
+}
+
+func TestTheDrainWaitsForTheRedrawInFlight(t *testing.T) {
+	// Arrange
+	h := newHarness(t)
+	release, ended := heldRedraw(&h.o.redraws, context.Background(), redrawnRepo, nil)
+	drained := make(chan struct{})
+
+	// Act
+	go func() { h.o.Drain(context.Background()); close(drained) }()
+
+	// Assert
+	select {
+	case <-drained:
+		t.Fatal("the drain returned with a redraw still reading the state client")
+	default:
+	}
+	close(release)
+	receiveWithin(t, ended, "the redraw ending")
+	receiveWithin(t, drained, "the drain returning")
+}
+
+func TestADrainWhoseRedrawOutlivesItsBoundIsAnError(t *testing.T) {
+	// Arrange
+	h := newHarness(t)
+	h.o.drainBound = time.Nanosecond
+	release, ended := heldRedraw(&h.o.redraws, context.Background(), redrawnRepo, nil)
+
+	// Act
+	h.o.Drain(context.Background())
+
+	// Assert
+	close(release)
+	<-ended
+	rec, ok := dlog.FindRecord(h.logs.Records(), dlog.RecordQuery{Level: "error", Operation: "daemon.merge.drain",
+		Message: "a redraw of a queue outlived the drain's bound; the state client closes under it"})
+	if !ok || rec.Context["bound"] != time.Nanosecond.String() {
+		t.Fatalf("records = %+v, want the overrun recorded at ERROR with its bound", h.logs.Records())
+	}
+}
+
+func TestAQueueIsNotRedrawnOnceTheDaemonDrained(t *testing.T) {
+	// Arrange
+	h := newHarness(t)
+	h.o.Drain(context.Background())
+
+	// Act
+	err := h.o.republishQueue(context.Background(), redrawnRepo)
+
+	// Assert
+	if err != nil {
+		t.Fatalf("republishQueue = %v, want no failure: the next daemon draws the queue", err)
+	}
+	if !recordedAt(h, "info", "the daemon is exiting; the queue is not redrawn here, and the next daemon draws it") {
+		t.Fatal("the redraw left to the next daemon was not recorded")
 	}
 }

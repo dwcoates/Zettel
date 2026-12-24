@@ -2,8 +2,10 @@ package merge
 
 import (
 	"context"
+	"errors"
 	"sync"
 
+	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/standdown"
 	"zettel/daemon/internal/wsm"
 )
@@ -22,6 +24,34 @@ import (
 type sharedRedraws struct {
 	mu     sync.Mutex
 	queues map[wsm.RepoKey]*queueRedraws
+	// opened counts the redraws running or waiting, over every queue.
+	opened int
+	// stopped is set by the daemon's exit (stop): no redraw opens after it.
+	stopped bool
+	// idle closes when the last redraw opened before the stop ends.
+	idle chan struct{}
+}
+
+// errRedrawsStopped is the answer to a redraw asked for once the daemon's exit
+// stopped them.
+var errRedrawsStopped = errors.New("merge: the daemon is exiting; it redraws no queue")
+
+// stop has no redraw open from here, for the daemon's exit, and answers the
+// channel that closes once those opened before it have ended, nil for none. The
+// drain waits on it before the state client closes, because a redraw reads the
+// store and writes the feed's durable rows (2026-12-24: a redraw outlived the
+// drain and read a closed database).
+func (s *sharedRedraws) stop() <-chan struct{} {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.stopped = true
+	if s.opened == 0 {
+		return nil
+	}
+	if s.idle == nil {
+		s.idle = make(chan struct{})
+	}
+	return s.idle
 }
 
 // queueRedraws is one queue's redraw running and the one waiting for it to
@@ -44,6 +74,9 @@ type redraw struct {
 // under its own context; the callers after it, until DRAW starts, share it.
 func (s *sharedRedraws) do(ctx context.Context, repo wsm.RepoKey, draw func(context.Context) error) error {
 	shared, mine := s.join(repo)
+	if shared == nil {
+		return errRedrawsStopped
+	}
 	if mine {
 		return s.run(ctx, repo, shared, draw)
 	}
@@ -64,7 +97,8 @@ func (s *sharedRedraws) await(ctx context.Context, repo wsm.RepoKey, shared *red
 }
 
 // join answers REPO's waiting redraw, opening it when there is none, and
-// whether the caller opened it and so runs it.
+// whether the caller opened it and so runs it. It answers nil once the daemon's
+// exit stopped the redraws and none waits.
 func (s *sharedRedraws) join(repo wsm.RepoKey) (*redraw, bool) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -79,6 +113,10 @@ func (s *sharedRedraws) join(repo wsm.RepoKey) (*redraw, bool) {
 	if q.waiting != nil {
 		return q.waiting, false
 	}
+	if s.stopped {
+		return nil, false
+	}
+	s.opened++
 	q.waiting = &redraw{done: make(chan struct{})}
 	return q.waiting, true
 }
@@ -100,6 +138,11 @@ func (s *sharedRedraws) run(ctx context.Context, repo wsm.RepoKey, mine *redraw,
 	defer func() {
 		s.mu.Lock()
 		q.running = nil
+		s.opened--
+		if s.opened == 0 && s.idle != nil {
+			close(s.idle)
+			s.idle = nil
+		}
 		s.mu.Unlock()
 		close(mine.done)
 	}()
@@ -110,7 +153,13 @@ func (s *sharedRedraws) run(ctx context.Context, repo wsm.RepoKey, mine *redraw,
 
 // republishQueue has REPO's queue redrawn (redrawQueue) from the store as it
 // stands no earlier than this call, sharing one redraw with every other caller
-// waiting for it.
+// waiting for it. An exiting daemon draws nothing more: its successor draws the
+// queue from the same store.
 func (o *orchestrator) republishQueue(ctx context.Context, repo wsm.RepoKey) error {
-	return o.redraws.do(ctx, repo, func(ctx context.Context) error { return o.redrawQueue(ctx, repo) })
+	err := o.redraws.do(ctx, repo, func(ctx context.Context) error { return o.redrawQueue(ctx, repo) })
+	if errors.Is(err, errRedrawsStopped) {
+		o.deps.Log.Global().Info("daemon.merge.queue", "the daemon is exiting; the queue is not redrawn here, and the next daemon draws it", dlog.Context{"repo": string(repo)})
+		return nil
+	}
+	return err
 }
