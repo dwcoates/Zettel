@@ -1458,6 +1458,14 @@ func (r *run) endedAbandoned() bool {
 	return r.abandonedBy != "" && r.endExit == string(r.abandonedBy)
 }
 
+// endedRequeued reports whether the run's teardown ended it on an abandonment
+// that puts its merge back in line (AbandonCause.requeues).
+func (r *run) endedRequeued() bool {
+	r.o.mu.Lock()
+	defer r.o.mu.Unlock()
+	return AbandonCause(r.endExit).requeues()
+}
+
 // abandonRunning ABANDONS a merge that is running, whatever step it is on,
 // once dequeue recorded the abandonment on it (run.abandonedBy). Its context
 // is cancelled with the cause, which stops the run at its next git command

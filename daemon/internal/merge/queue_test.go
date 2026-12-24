@@ -1770,15 +1770,22 @@ func TestADequeueDecidesAgainstASuspensionUnderOneLock(t *testing.T) {
 		// abandoned is an abandonment already on the run, recorded is one
 		// already left for the take-back.
 		abandoned, recorded AbandonCause
-		wantErr             bool
-		wantAbandoned       AbandonCause
-		wantRecorded        AbandonCause
-		wantRecord          string
+		// backInLine ends the run on its cold gate, its merge waiting in line
+		// again, as the abandonment reaches it.
+		backInLine    bool
+		wantErr       bool
+		wantAbandoned AbandonCause
+		wantRecorded  AbandonCause
+		wantRecord    string
 	}{
 		{name: "a run no suspension took is abandoned", run: true,
 			wantAbandoned: CauseUserDrop, wantRecord: "abandoning a running merge"},
 		{name: "the first abandonment of a run stands", run: true, abandoned: CauseWorkspaceClosed,
 			wantAbandoned: CauseWorkspaceClosed, wantRecord: "abandoning a running merge"},
+		{name: "an abandonment that ends the merge takes the place of its cold gate's on a run", run: true, abandoned: CauseColdGate,
+			wantAbandoned: CauseUserDrop, wantRecord: "abandoning a running merge"},
+		{name: "a merge its cold gate put back in line first is dropped there", run: true, abandoned: CauseColdGate, backInLine: true,
+			wantAbandoned: CauseUserDrop, wantRecord: "abandoning a running merge"},
 		{name: "a run a pause took is ended at its take-back", run: true, suspended: &suspendPause, away: &suspendPause,
 			wantRecorded: CauseUserDrop, wantRecord: "a suspension took the merge first; the abandonment ends it at its take-back"},
 		{name: "a merge whose run let go to a pause is ended at its take-back", away: &suspendPause,
@@ -1799,10 +1806,24 @@ func TestADequeueDecidesAgainstASuspensionUnderOneLock(t *testing.T) {
 			// Arrange.
 			h := newHarness(t)
 			var r *run
+			if tc.backInLine {
+				enqueue(t, h)
+			}
 			if tc.run {
 				r = liveRun(t, h, theWorkspace)
+			}
+			switch {
+			case tc.backInLine:
+				r.cancel = func(error) {
+					h.o.mu.Lock()
+					r.endExit = string(CauseColdGate)
+					delete(h.o.runsByWorkspace, theWorkspace)
+					h.o.mu.Unlock()
+					close(r.finished)
+				}
+			case tc.run:
 				close(r.finished)
-			} else {
+			default:
 				forgetTakeBackAtCleanup(t, h, theWorkspace)
 			}
 			h.o.mu.Lock()
@@ -1834,6 +1855,9 @@ func TestADequeueDecidesAgainstASuspensionUnderOneLock(t *testing.T) {
 				abandoned = r.abandonedBy
 			}
 			h.o.mu.Unlock()
+			if _, inLine := h.entryOf(theWorkspace); inLine {
+				t.Fatal("the merge its cold gate put back in line is still on its queue")
+			}
 			if abandoned != tc.wantAbandoned || recorded != tc.wantRecorded {
 				t.Fatalf("abandoned %q and left for the take-back %q, want %q and %q", abandoned, recorded, tc.wantAbandoned, tc.wantRecorded)
 			}

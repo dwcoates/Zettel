@@ -596,6 +596,14 @@ func (c AbandonCause) requeues() bool {
 	return c == CauseColdGate
 }
 
+// gives reports whether FIRST, the abandonment standing on a merge (empty
+// when none does), gives way to NEXT. THE FIRST ABANDONMENT STANDS, except
+// that one which only puts the merge back in line gives way to one that ends
+// it: an eviction, or a gate's failed answer, after the gate's raise.
+func gives(first, next AbandonCause) bool {
+	return first == "" || (first.requeues() && !next.requeues())
+}
+
 // summaryRunning resolves the sentence of a merge abandoned while it ran.
 func (c AbandonCause) summaryRunning() (string, bool) {
 	sentence, declared := runningSummaries[c]
@@ -870,26 +878,36 @@ func (o *orchestrator) reorderFailed(log dlog.Logger, r reordering, fields dlog.
 func (o *orchestrator) dequeue(ctx context.Context, ws ids.WorkspaceID, cause AbandonCause) error {
 	const op = "daemon.merge.abandon"
 	o.mu.Lock()
+	r, running := o.runsByWorkspace[ws]
+	away, takenAway := o.takenAway[ws]
 	// A MERGE OUT OF LINE ON ITS REPAIR IS NOT PUT BACK IN LINE BY ITS COLD
 	// GATE: the repairing turn it waits on passes the gate (passColdGate). It
-	// is reached here at the take-back of a raise a suspension met. Its wait was once withdrawn and its entry, which is not admitted,
-	// refused the requeue, so it stood out of line holding its repair slot
-	// with no turn running.
-	if cause.requeues() && o.isRemediatingLocked(ws) {
+	// is reached here at the take-back of a raise a suspension met. Its wait
+	// was once withdrawn and its entry, which is not admitted, refused the
+	// requeue, so it stood out of line holding its repair slot with no turn
+	// running. A merge whose own run is live is not on its repair any more,
+	// though its return may still be settling (returnRemediated).
+	if cause.requeues() && o.isRemediatingLocked(ws) && (!running || r.background) {
 		o.mu.Unlock()
 		o.log(ctx, ws).Debug(op, "the merge is out of line on its repair, whose turn passes its workspace's cold gate; it is left there", dlog.Context{
 			"workspace": string(ws), "cause": string(cause)})
 		return nil
 	}
-	r, running := o.runsByWorkspace[ws]
-	away, takenAway := o.takenAway[ws]
 	switch {
 	case running && !r.suspending:
-		if r.abandonedBy == "" {
+		if gives(r.abandonedBy, cause) {
 			r.abandonedBy = cause
 		}
 		o.mu.Unlock()
-		return o.abandonRunning(ctx, r, cause)
+		if err := o.abandonRunning(ctx, r, cause); err != nil {
+			return err
+		}
+		// A RUN ITS COLD GATE ENDED FIRST put the merge back in line, where
+		// this abandonment ends it now.
+		if !cause.requeues() && r.endedRequeued() {
+			return o.dequeue(ctx, ws, cause)
+		}
+		return nil
 	case running || takenAway:
 		why := away
 		if running {
@@ -906,10 +924,7 @@ func (o *orchestrator) dequeue(ctx context.Context, ws ids.WorkspaceID, cause Ab
 			o.mu.Unlock()
 			panic(fmt.Sprintf("merge: the run of %s is suspended by %s with no take-back recorded", ws, why.by))
 		}
-		// THE FIRST ABANDONMENT STANDS, except that one which only puts the
-		// merge back in line gives way to one that ends it: an eviction, or
-		// a gate's failed answer, after the gate's raise.
-		if first, recorded := o.abandonsAtTakeBack[ws]; !recorded || (first.requeues() && !cause.requeues()) {
+		if gives(o.abandonsAtTakeBack[ws], cause) {
 			o.abandonsAtTakeBack[ws] = cause
 		}
 		o.mu.Unlock()

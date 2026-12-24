@@ -492,6 +492,22 @@ func TestAGateRaisedOnAMergeOutOfLineOnItsRepairLeavesItThere(t *testing.T) {
 	}{
 		{name: "fixing its tests", aside: stepAsideScenario, raise: func(_ *testing.T, c *chain) { c.h.o.ColdGateRaised(theWorkspace) }},
 		{name: "resolving its conflicts", aside: conflictAsideScenario, raise: func(_ *testing.T, c *chain) { c.h.o.ColdGateRaised(theWorkspace) }},
+		{name: "while its resolving run works", aside: conflictAsideScenario, raise: func(t *testing.T, c *chain) {
+			ctx, cancel := context.WithCancelCause(context.Background())
+			defer cancel(nil)
+			r := c.h.o.newBackgroundRun(ctx, cancel, c.h.repoKey(), theWorkspace, 1)
+			close(r.finished)
+			if !c.h.o.registerBackground(r) {
+				t.Fatal("the resolving run was not registered")
+			}
+			defer c.h.o.unregisterBackground(r)
+			if err := c.h.o.dequeue(context.Background(), theWorkspace, CauseColdGate); err != nil {
+				t.Fatalf("dequeue: %v", err)
+			}
+			if cause := r.abandonedFor(); cause != "" {
+				t.Fatalf("the resolving run was abandoned by %q, want it left to resolve", cause)
+			}
+		}},
 		{name: "taken back from a suspension the raise met", aside: stepAsideScenario, raise: func(t *testing.T, c *chain) {
 			forgetTakeBackAtCleanup(t, c.h, theWorkspace)
 			c.h.o.ColdGateRaised(theWorkspace)
@@ -1110,19 +1126,34 @@ func TestEveryMergeTurnKindPassesAStandingColdGateBeforeItIsHandedOff(t *testing
 	tests := []struct {
 		name   string
 		origin conversationv1.PromptOrigin
+		// again is whether the gate rises again as the turn's session is
+		// compacted for its repair.
+		again bool
 	}{
-		{"a configured prompt before an action", conversationv1.PromptOrigin_PROMPT_ORIGIN_MERGE_BEFORE_ACTION},
-		{"a configured prompt after an action", conversationv1.PromptOrigin_PROMPT_ORIGIN_MERGE_AFTER_ACTION},
-		{"a deploy hook's prompt", conversationv1.PromptOrigin_PROMPT_ORIGIN_DEPLOY_HOOK},
-		{"a conflict repair", conversationv1.PromptOrigin_PROMPT_ORIGIN_MERGE_CONFLICT_REPAIR},
-		{"a test repair", conversationv1.PromptOrigin_PROMPT_ORIGIN_MERGE_TEST_REPAIR},
-		{"a finish hook's prompt", conversationv1.PromptOrigin_PROMPT_ORIGIN_FINISH_HOOK},
+		{"a configured prompt before an action", conversationv1.PromptOrigin_PROMPT_ORIGIN_MERGE_BEFORE_ACTION, false},
+		{"a configured prompt after an action", conversationv1.PromptOrigin_PROMPT_ORIGIN_MERGE_AFTER_ACTION, false},
+		{"a deploy hook's prompt", conversationv1.PromptOrigin_PROMPT_ORIGIN_DEPLOY_HOOK, false},
+		{"a conflict repair", conversationv1.PromptOrigin_PROMPT_ORIGIN_MERGE_CONFLICT_REPAIR, false},
+		{"a test repair", conversationv1.PromptOrigin_PROMPT_ORIGIN_MERGE_TEST_REPAIR, false},
+		{"a test repair whose gate rises again before it is submitted", conversationv1.PromptOrigin_PROMPT_ORIGIN_MERGE_TEST_REPAIR, true},
+		{"a finish hook's prompt", conversationv1.PromptOrigin_PROMPT_ORIGIN_FINISH_HOOK, false},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			// Arrange
 			h := newHarness(t)
 			standAtColdGate(h, theWorkspace)
+			answers := []ids.WorkspaceID{theWorkspace}
+			if tt.again {
+				answers = append(answers, theWorkspace)
+				h.mu.Lock()
+				h.duringQueueCompaction = func() {
+					h.mu.Lock()
+					defer h.mu.Unlock()
+					h.coldGated[theWorkspace] = true
+				}
+				h.mu.Unlock()
+			}
 
 			// Act
 			err := h.o.handOff(context.Background(), theWorkspace, "turn-1", "the brief", tt.origin)
@@ -1131,8 +1162,8 @@ func TestEveryMergeTurnKindPassesAStandingColdGateBeforeItIsHandedOff(t *testing
 			if err != nil {
 				t.Fatalf("handOff = %v, want the turn handed off past the gate", err)
 			}
-			if got := compacted(h); !slices.Equal(got, []ids.WorkspaceID{theWorkspace}) {
-				t.Fatalf("gates compacted = %v, want the workspace's gate answered once", got)
+			if got := compacted(h); !slices.Equal(got, answers) {
+				t.Fatalf("gates compacted = %v, want %v, one answer for each gate", got, answers)
 			}
 			if subs := submitted(h); len(subs) != 1 || subs[0].Turn != "turn-1" || subs[0].Origin != tt.origin {
 				t.Fatalf("submissions = %+v, want the turn submitted once past the gate", subs)
