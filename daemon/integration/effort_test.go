@@ -59,19 +59,18 @@ func TestAPickedEffortIsStatedToTheNextDaemonsSession(t *testing.T) {
 	if err != nil || resp.Msg.GetSuccess() == nil {
 		t.Fatalf("SetEffort(high) = (%v, %v), want a success", resp, err)
 	}
+	expectSessionKillRecords(f.d)
 	shutdownNow(t, f.d)
+	// THE START IS NEVER ANSWERED, so its shim cannot be stood down before the
+	// harness reads what the start stated: a session that came up idle is parked
+	// as soon as it is up, and its shim was gone first on a loaded host.
+	f.d.WriteShimProfile(f.ws.GetDir(), harness.ShimProfile{HangStartSession: true})
 
-	// Act.
-	opts := f.d.SuccessorOpts()
-	opts.ExpectWarnings = []string{"daemon.workspace.bring_up"}
-	next := harness.StartDaemon(t, opts)
-	open, err := next.Client().OpenWorkspace(next.Ctx(), connect.NewRequest(&zettelv1.OpenWorkspaceRequest{Workspace: f.ws}))
-	if err != nil || open.Msg.GetSuccess() == nil {
-		t.Fatalf("OpenWorkspace on the successor = (%v, %v), want a success", open, err)
-	}
+	// Act: the successor's boot starts the workspace's session.
+	next := harness.StartDaemon(t, f.d.SuccessorOpts())
 
 	// Assert.
-	if got := next.OpenedShim(f.ws).ExpectStartSession(); got.GetEffort() != conversationv1.AgentEffortLevel_AGENT_EFFORT_LEVEL_HIGH {
+	if got := next.Shim(f.ws).ExpectStartSession(); got.GetEffort() != conversationv1.AgentEffortLevel_AGENT_EFFORT_LEVEL_HIGH {
 		t.Fatalf("the successor's start states effort %v, want the picked high", got.Effort)
 	}
 }
