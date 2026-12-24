@@ -1411,7 +1411,7 @@ func TestAFileFoundBeforeARescanThatCouldNotReadItsDirectoryIsKept(t *testing.T)
 
 	// Act.
 	h.activate(t, "sess-new")
-	h.advance(lookInterval)
+	h.report(t, filepath.Join(h.state, "shim"))
 	h.settle(t)
 
 	// Assert.
