@@ -339,6 +339,9 @@ export function createTranscriptIndex(
       }
       return { kind: "read", value: act(fd, stat.size) };
     } catch (err) {
+      // A READ THAT FAILED PART WAY TOOK IN RECORDS NO OFFSET COVERS. They are
+      // forgotten with the rest, since the file may not hold them next time.
+      forget();
       return { kind: "failed", detail: err instanceof Error ? err.message : String(err) };
     } finally {
       closeSync(fd);
@@ -355,8 +358,6 @@ export function createTranscriptIndex(
       if (size === offset) return { tail: "", more: false };
       const into = taken;
       const { end, tail, readTo } = readCompleteLines(fd, offset, (line) => ingest(line, into, project), limit);
-      // ONLY A READ THAT FINISHED MOVES THE OFFSET: one that failed part way is
-      // read again from the same place, and takes the same records in again.
       offset = end;
       return { tail, more: readTo < size };
     });
@@ -793,9 +794,9 @@ export function readLiveEnd(file: string, rolledBackPromptUuids: ReadonlySet<str
  * The chain from the newest record of the transcript at `file`, each record as
  * PROJECT keeps it (whole, unless told otherwise), read from the file's END: a
  * chain reaches back only to the newest compaction, so the records before that
- * are never read. A transcript grows to 200 MB and its live conversation does
- * not, and holding the whole file's records to walk the last of them took a
- * shim to 852 MB (measured 2026-12-23).
+ * are never read. Holding a 202 MB file's records to walk the last of them took
+ * a shim to 852 MB (measured 2026-12-23). A conversation that never compacted
+ * is live whole, and every record of it is held.
  *
  * THE SAME CHAIN AS A WHOLE READ. Read newest first, the first record met
  * under a uuid is the one that replaces every earlier one, so a parent already

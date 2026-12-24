@@ -1,6 +1,7 @@
 /**
- * engine/transcript-rewrite.ts — the one way the shim edits a vendor transcript
- * in place, and its backup with it.
+ * engine/transcript-rewrite.ts — the shim's edits of a vendor transcript in
+ * place: {@link rewriteTranscript}, which carries the backup with it, and
+ * {@link replaceLines}, for a new fork, which has none.
  *
  * ATOMIC, AND ONLY WHEN SOMETHING CHANGED: the new text is staged beside the
  * file under the file's own mode and renamed over it, so a reader finds the old
@@ -10,8 +11,8 @@
  *
  * THE BACKUP IS CARRIED. The backup (`backup.ts`) takes newer bytes only while
  * it is a prefix of the transcript, so a rewrite that leaves it behind stops it
- * for good. Every caller therefore names the file's backup, and the rewrite
- * brings it into step:
+ * for good. Every caller of {@link rewriteTranscript} therefore names the
+ * file's backup, and the rewrite brings it into step:
  *   - a backup that was a prefix of the old text becomes the new text;
  *   - a backup an earlier rewrite left behind, which the same edit turns into a
  *     prefix of the new text, gets that edit;

@@ -546,6 +546,7 @@ describe("repairForkedTranscript", () => {
 
   it.each([
     ["a reference names no forked record", forkedText({ preservedSegment: { headUuid: "gone" }, trigger: "auto" })],
+    ["a line states null", `null\n${forkedText({ trigger: "auto" })}`],
     ["it holds no boundary", `${JSON.stringify({ type: "user", uuid: "f-a1", forkedFrom: { sessionId: PARENT_ID, messageUuid: "a1" } })}\n`],
   ])("changes nothing when %s", (_name, text) => {
     expect(repaired(text)).toEqual({ text, remapped: 0 });

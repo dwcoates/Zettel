@@ -33,7 +33,7 @@
 import { closeSync, fstatSync, openSync, readSync, writeFileSync } from "node:fs";
 import type { ShimLogger } from "../log.js";
 
-/** How much of the file one step of either reading takes in. */
+/** How much of the file one step of a reading from its start takes in. */
 const WINDOW_BYTES = 1 << 20;
 /** The first step from the end: the newest records are nearly always inside it. */
 const TAIL_BYTES = 1 << 18;

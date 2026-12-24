@@ -63,7 +63,19 @@ describe("replaceLines", () => {
     const made = file("a\n");
 
     expect(() => replaceLines(made, [{ start: 5, end: 6, text: "x" }])).toThrow(/the file ended/);
-    expect(readFileSync(made, "utf8")).toBe("a\n");
+    expect([readFileSync(made, "utf8"), readdirSync(path.dirname(made))]).toEqual(["a\n", ["s.jsonl"]]);
+  });
+
+  it("replaces the first line, adjacent lines and an unterminated last one", () => {
+    const made = file("a\nb\nc\nd");
+
+    replaceLines(made, [
+      { start: 0, end: 1, text: "A1" },
+      { start: 2, end: 3, text: "" },
+      { start: 6, end: 7, text: "D1" },
+    ]);
+
+    expect(readFileSync(made, "utf8")).toBe("A1\n\nc\nD1");
   });
 });
 

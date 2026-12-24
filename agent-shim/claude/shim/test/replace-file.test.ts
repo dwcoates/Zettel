@@ -61,7 +61,24 @@ describe("replaceFile", () => {
       });
 
     expect(replace).toThrow("the source ended");
-    expect(readFileSync(made, "utf8")).toBe("old");
+    expect([readFileSync(made, "utf8"), readdirSync(path.dirname(made))]).toEqual(["old", ["f"]]);
+  });
+
+  it("throws both failures when what it staged cannot be removed either", () => {
+    const made = file();
+    const directory = path.dirname(made);
+
+    try {
+      const replace = (): void =>
+        replaceFile(made, () => {
+          chmodSync(directory, 0o500);
+          throw new Error("the source ended");
+        });
+
+      expect(replace).toThrow(/the source ended.*could not be removed.*EACCES/);
+    } finally {
+      chmodSync(directory, 0o700);
+    }
   });
 
   it("throws and leaves the file as it was when nothing can be staged", () => {

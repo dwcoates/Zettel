@@ -555,7 +555,8 @@ export function repairForkedTranscript(file: string): number {
   // (measured 2026-12-23).
   readLinesFromStart(file, (line, start, end) => {
     if (line.trim() === "") return;
-    const record = JSON.parse(line) as Record<string, unknown>;
+    const record = JSON.parse(line) as Record<string, unknown> | null;
+    if (record === null) return;
     const from = record["forkedFrom"] as { messageUuid?: unknown } | undefined;
     if (typeof from?.messageUuid === "string" && typeof record["uuid"] === "string") forkedOf.set(from.messageUuid, record["uuid"]);
     if (record["type"] === "system" && record["subtype"] === "compact_boundary" && record["compactMetadata"] !== undefined) {
