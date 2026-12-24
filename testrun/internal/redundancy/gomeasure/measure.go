@@ -125,6 +125,8 @@ type pack struct {
 	*measure.Pack
 	suite    Suite
 	dir, bin string
+	// without names the rows bin was built without, "" for none.
+	without string
 }
 
 func newMeasurer(cfg Config, exec, fenced proc.Exec, log *run.Log) *measurer {
@@ -403,8 +405,10 @@ func (m *measurer) pack(ctx context.Context, s Suite) (_ *measure.Matrix, err er
 	}
 	p.bin = filepath.Join(m.cfg.Scratch, strings.ReplaceAll(strings.Trim(s.Package, "./"), "/", "_")+s.Tags+".test")
 	defer func() {
-		if rm := os.Remove(p.bin); rm != nil && !errors.Is(rm, os.ErrNotExist) {
-			err = errors.Join(err, rm)
+		for _, bin := range []string{p.bin, p.bin + rowsSuffix} {
+			if rm := os.Remove(bin); rm != nil && !errors.Is(rm, os.ErrNotExist) {
+				err = errors.Join(err, rm)
+			}
 		}
 	}()
 	return m.Measure(ctx, p.Pack, adapter{m, p})
@@ -545,9 +549,14 @@ type adapter struct {
 
 func faulted(ids []int) string { return gofault.EnvMutant + "=" + measure.JoinIDs(ids) }
 
-// Process names a process by its arguments, the faults among them.
+// Process names a process by its arguments, the faults among them, and by what
+// its binary was built without.
 func (a adapter) Process(ids []int, names []string, timeout time.Duration) string {
-	return measure.ProcessName(testArgs(pattern(names), timeout), faulted(ids))
+	args := testArgs(pattern(names), timeout)
+	if a.p.without != "" {
+		args = append(args, "without "+a.p.without)
+	}
+	return measure.ProcessName(args, faulted(ids))
 }
 
 func (a adapter) Run(ctx context.Context, ids []int, names []string, timeout time.Duration) (measure.Ending, error) {
@@ -575,14 +584,19 @@ func (m *measurer) runMatching(ctx context.Context, p *pack, pattern string, tim
 	return res, readOutput(res.Lines), nil
 }
 
-// Lay builds the package's rewritten test binary.
-func (a adapter) Lay(ctx context.Context) ([]*measure.Candidate, error) {
-	m, p := a.m, a.p
-	args := []string{"test", "-c", "-vet=off", "-ldflags=-w", "-overlay", m.overlay, "-o", p.bin}
+// buildTests builds p's test binary from the module as the overlay has it.
+func (m *measurer) buildTests(ctx context.Context, p *pack, overlay string, flags ...string) (proc.Result, error) {
+	args := append([]string{"test", "-c", "-vet=off", "-ldflags=-w", "-overlay", overlay, "-o", p.bin}, flags...)
 	if p.Tags != "" {
 		args = append(args, "-tags", p.Tags)
 	}
-	res, err := m.gocmd(ctx, m.cfg.Module, buildTimeout, m.width(), append(args, p.suite.Package)...)
+	return m.gocmd(ctx, m.cfg.Module, buildTimeout, m.width(), append(args, p.suite.Package)...)
+}
+
+// Lay builds the package's rewritten test binary.
+func (a adapter) Lay(ctx context.Context) ([]*measure.Candidate, error) {
+	m, p := a.m, a.p
+	res, err := m.buildTests(ctx, p, m.overlay)
 	if err := succeeded("the rewritten test build", res, err); err != nil {
 		return nil, err
 	}

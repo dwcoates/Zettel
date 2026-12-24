@@ -2,7 +2,10 @@ package gomeasure
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
+	"fmt"
+	"maps"
 	"os"
 	"path/filepath"
 	"slices"
@@ -11,6 +14,7 @@ import (
 	"time"
 
 	"zettel/testrun/internal/redundancy/gofault"
+	"zettel/testrun/internal/redundancy/goprune"
 	"zettel/testrun/internal/redundancy/measure"
 	"zettel/testrun/internal/redundancy/proc"
 )
@@ -162,89 +166,191 @@ func TestARunOfRowsNamesTheRowsThatFailed(t *testing.T) {
 	}
 }
 
-func TestRowsIn(t *testing.T) {
-	const head = "package p\n\nimport (\n\"errors\"\n\"fmt\"\n\"testing\"\n\"time\"\nmine \"strings\"\n)\n\nfunc TestOther(t *testing.T) { t.Run(\"a\", nil) }\n\nfunc TestA(t *testing.T) {\n"
-	const loop = "\nfor _, tc := range cases {\ntc := tc\nt.Run(tc.name, func(t *testing.T) { check(tc) })\n}"
-	table := func(rows string) string { return "cases := []row{\n" + rows + "\n}" + loop }
-	const names, both = "its rows' names", "something besides its loop"
+// tabled is traceable, its package holding two tests of two rows each and what
+// they use, and exec being the go command.
+func tabled(t *testing.T, exec proc.Exec) adapter {
+	t.Helper()
+	m, p := traceable(t, 0)
+	m.counter.Exec = exec
+	p.dir, p.bin, p.Tags, p.suite.Package = t.TempDir(), filepath.Join(m.cfg.Scratch, "p.test"), "slow", "./p"
+	m.overlay = filepath.Join(m.cfg.Scratch, "overlay.json")
+	for path, src := range map[string]string{
+		m.overlay:                         `{"Replace":{"/src/a.go":"/scratch/a.go"}}`,
+		filepath.Join(p.dir, "a_test.go"): "package p\n\nimport \"testing\"\n\nfunc TestA(t *testing.T) {\n\tcheck(t, \"a\")\n\tcheck(t, \"b\")\n}\n\nfunc TestB(t *testing.T) {\n\tcheck(t, \"a\")\n\tonly(t, \"b\")\n}\n",
+		filepath.Join(p.dir, "b_test.go"): "package p\n\nfunc check() {}\n",
+		filepath.Join(p.dir, "c_test.go"): "package p\n\nfunc only() {}\n",
+	} {
+		if err := os.WriteFile(path, []byte(src), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	return adapter{m, p}
+}
+
+// THE BINARY WITHOUT ROWS is built from what the pruner leaves, and a test the
+// compiler refuses so keeps its rows.
+func TestWithout(t *testing.T) {
 	cases := []struct {
-		name, body string
-		lines      map[string]int // of a and of b_c
-		stays      []string
-		whole      string
+		name string
+		// says is the compiler's answer to each build but the last.
+		says  []string
+		whole map[string]string
+		built []string // the rows the last build still holds, none for no build
 	}{
-		{name: "fields in order", body: table("{\"a\", 1},\n{\"b c\",\n2},"), lines: map[string]int{"a": 1, "b_c": 2}},
-		{name: "fields by name", body: table("{\nname: \"a\",\nn: 1,\n},\n{name: \"b c\"},"), lines: map[string]int{"a": 4, "b_c": 1}},
-		{name: "braces that touch share no line", body: "cases := []row{{\nname: \"a\",\n}, {\nname: \"b c\",\n}}" + loop, lines: map[string]int{"a": 2, "b_c": 3}},
-		{name: "the keys of a map", body: "for name, n := range map[string]int{\n\"a\": 1,\n\"b c\": 2,\n} {\nt.Run(name, func(t *testing.T) { check(n) })\n}", lines: map[string]int{"a": 1, "b_c": 1}},
-		{name: "plain strings", body: "for _, s := range []string{\"a\", \"b c\"} {\nt.Run(s, func(t *testing.T) { check(s) })\n}", lines: map[string]int{"a": 1, "b_c": 1}},
-		{name: "a declared table", body: "var cases = []row{{name: \"a\"}, {name: \"b c\"}}" + loop, lines: map[string]int{"a": 1, "b_c": 1}},
-		{name: "a row's own table is part of it", body: table("{name: \"a\", of: []string{\n\"a\", \"b c\",\n}},\n{name: \"b c\"},"), lines: map[string]int{"a": 3, "b_c": 1}},
-		{name: "subtests written out", body: "check(0)\nt.Run(\"a\", func(t *testing.T) {\ncheck(1)\n})\nt.Run(\"b c\", func(t *testing.T) { check(2) })", lines: map[string]int{"a": 3, "b_c": 1}},
-		{name: "a table and one written out", body: "for _, s := range []string{\"a\"} {\nt.Run(s, func(t *testing.T) { check(s) })\n}\nt.Run(\"b c\", check)", lines: map[string]int{"a": 1, "b_c": 1}},
-
-		{name: "a row made by a call stays", body: table("{\"a\", of(1)},\n{\"b c\", 2},"), lines: map[string]int{"a": 1, "b_c": 1}, stays: []string{"a"}},
-		{name: "one a renamed import makes does too", body: table("{\"a\", mine.Repeat(\"x\", 2)},\n{\"b c\", 2},"), lines: map[string]int{"a": 1, "b_c": 1}, stays: []string{"a"}},
-		{name: "and one whose value formats itself", body: table("{\"a\", fmt.Sprint(v)},\n{\"b c\", fmt.Sprint(2)},"), lines: map[string]int{"a": 1, "b_c": 1}, stays: []string{"a"}},
-		{name: "and one that asks an error", body: table("{\"a\", errors.Is(e, f)},\n{\"b c\", errors.New(\"x\")},"), lines: map[string]int{"a": 1, "b_c": 1}, stays: []string{"a"}},
-		{name: "and one that calls a function it holds", body: table("{\"a\", func() int { return of(1) }()},\n{\"b c\", 2},"), lines: map[string]int{"a": 1, "b_c": 1}, stays: []string{"a"}},
-		{name: "what runs none of the module's code is no call", body: table("{\"a\", time.Unix(1, 0).UTC(), []byte(\"x\")},\n{\"b c\", len(\"x\"), func() { of(1) }},"), lines: map[string]int{"a": 1, "b_c": 1}},
-
-		{name: "a loop that runs something for every row", body: "cases := []row{{name: \"a\"}, {name: \"b c\"}}\nfor _, tc := range cases {\ngot := of(tc.n)\nt.Run(tc.name, func(t *testing.T) { check(got) })\n}", whole: "its loop runs something"},
-		{name: "a loop that names its rows by a call", body: "cases := []row{{name: \"a\"}, {name: \"b c\"}}\nfor _, tc := range cases {\nt.Run(tc.String(), func(t *testing.T) { check(tc) })\n}", whole: "its loop runs something"},
-		{name: "another's Run in the loop", body: "cases := []row{{name: \"a\"}, {name: \"b c\"}}\nfor _, tc := range cases {\nx.Run(tc.name, tc.n)\nt.Run(tc.name, func(t *testing.T) { check(tc) })\n}", whole: "its loop runs something"},
-		{name: "a table used before its loop", body: "cases := []row{{name: \"a\"}, {name: \"b c\"}}\nseed(cases)" + loop, whole: both},
-		{name: "a table of the package's", body: "for _, tc := range shared {\nt.Run(tc.name, func(t *testing.T) { check(tc) })\n}", whole: both},
-		{name: "a table a call makes", body: "for _, tc := range make2() {\nt.Run(tc.name, func(t *testing.T) { check(tc) })\n}", whole: both},
-		{name: "a counting loop", body: "for i := 0; i < 2; i++ {\nt.Run(name(i), func(t *testing.T) { check(i) })\n}", whole: "a loop over no table"},
-		{name: "a function a call makes", body: "t.Run(\"a\", checks(1))\nt.Run(\"b c\", checks(2))", whole: "made by a call"},
-		{name: "a name twice", body: table("{\"a\", 1},\n{\"b c\", 2},\n{\"a\", 3},"), whole: names},
-		{name: "a name made on the way", body: table("{n: 1},\n{n: 2},"), whole: names},
-		{name: "a row that did not run", body: table("{\"a\", 1},\n{\"b c\", 2},\n{\"d\", 3},"), whole: names},
-		{name: "a row run elsewhere", body: "for _, s := range []string{\"a\"} {\nt.Run(s, func(t *testing.T) { check(s) })\n}\nmore(t)", whole: "no table in its body holds its row TestA/b_c"},
+		{"all of them", nil, map[string]string{}, []string{"TestA a", "TestB a"}},
+		{"but one test's", []string{"# p\n../x/a_test.go:9:2: declared and not used: x\n../x/a_test.go:10:2: another"},
+			map[string]string{"TestB": "it does not build without the rows it does not need: declared and not used: x"}, []string{"TestA a", "TestB a", "TestB b"}},
+		{"none, by turns", []string{"a_test.go:6:2: one", "a_test.go:11:2: two"},
+			map[string]string{"TestA": "it does not build without the rows it does not need: one", "TestB": "it does not build without the rows it does not need: two"}, nil},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			// Arrange
-			path := filepath.Join(t.TempDir(), "a_test.go")
-			if err := os.WriteFile(path, []byte(head+tc.body+"\n}\n"), 0o644); err != nil {
-				t.Fatal(err)
-			}
+			var built []string
+			var args [][]string
+			a := tabled(t, func(_ context.Context, c proc.Cmd) (proc.Result, error) {
+				args = append(args, c.Args)
+				replaced := readOverlay(t, c.Args[slices.Index(c.Args, "-overlay")+1])
+				if replaced["/src/a.go"] != "/scratch/a.go" {
+					t.Errorf("the rewritten module is not in %v", replaced)
+				}
+				if n := len(args); n <= len(tc.says) {
+					return proc.Result{Exit: 1, Lines: output(tc.says[n-1])}, nil
+				}
+				for p, to := range replaced {
+					switch filepath.Base(p) {
+					case "a_test.go":
+						built = rowsLeft(t, to)
+					case "c_test.go":
+						if to != "" {
+							t.Errorf("the file only a row used is %q", to)
+						}
+					}
+				}
+				return proc.Result{}, nil
+			})
+			gone := map[string][]string{"TestA": {"TestA/b"}, "TestB": {"TestB/b"}}
 
 			// Act
-			got, err := rowsIn(path, "TestA", []string{"TestA/a", "TestA/b_c"})
+			got, whole, err := a.Without(context.Background(), gone)
 
 			// Assert
-			if err != nil || !strings.HasPrefix(got.Whole, tc.whole) && !strings.HasSuffix(got.Whole, tc.whole) || (got.Whole == "") != (tc.whole == "") {
-				t.Fatalf("rows %+v (%v), want them whole for %q", got, err, tc.whole)
+			if err != nil || !maps.Equal(whole, tc.whole) || !slices.Equal(built, tc.built) {
+				t.Fatalf("whole %q, built with %q (%v); want %q and %q", whole, built, err, tc.whole, tc.built)
 			}
-			if tc.whole != "" {
-				return
+			if len(gone) != 2 {
+				t.Errorf("it changed what it was given to %v", gone)
 			}
-			for name, want := range tc.lines {
-				if row := "TestA/" + name; got.Lines[row] != want || got.Stays[row] != slices.Contains(tc.stays, name) {
-					t.Errorf("%s takes %d lines, staying %t; want %d and %t", row, got.Lines[row], got.Stays[row], want, slices.Contains(tc.stays, name))
+			for _, args := range args {
+				if !slices.Contains(args, a.p.bin+rowsSuffix) || !slices.Contains(args, "slow") || args[len(args)-1] != "./p" {
+					t.Errorf("built by %q", args)
 				}
+			}
+			names := []string{a.Process([]int{1}, []string{"TestA"}, time.Second), got.Process([]int{1}, []string{"TestA"}, time.Second)}
+			if same := names[0] == names[1]; same != (tc.built == nil) || a.p.bin == got.(adapter).p.bin != same {
+				t.Errorf("a process goes by %q whole and narrowed", names)
 			}
 		})
 	}
 }
 
-func TestRowsOfASourceThatDoesNotHoldTheTestAreAnError(t *testing.T) {
-	// Arrange
-	m, p := traceable(t, 0)
-	p.dir = t.TempDir()
-	if err := os.WriteFile(filepath.Join(p.dir, "a_test.go"), []byte("package p\n"), 0o644); err != nil {
+func readOverlay(t *testing.T, path string) map[string]string {
+	t.Helper()
+	b, err := os.ReadFile(path)
+	if err != nil {
 		t.Fatal(err)
 	}
+	var o struct{ Replace map[string]string }
+	if err := json.Unmarshal(b, &o); err != nil {
+		t.Fatal(err)
+	}
+	return o.Replace
+}
 
-	for file, want := range map[string]string{"gone_test.go": "gone_test.go", "a_test.go": "holds no TestA"} {
-		// Act
-		_, err := adapter{m, p}.Rows(&measure.Candidate{Name: "TestA", File: file}, nil)
-
-		// Assert
-		if err == nil || !strings.Contains(err.Error(), want) {
-			t.Errorf("rows of %s: %v, want %q", file, err, want)
+// rowsLeft are the rows of tabled's tests that the source at path holds.
+func rowsLeft(t *testing.T, path string) []string {
+	t.Helper()
+	var out []string
+	for _, test := range []string{"TestA", "TestB"} {
+		lines, err := goprune.Rows(path, test, []string{test + "/a", test + "/b"})
+		if err != nil {
+			t.Fatal(err)
 		}
+		for _, r := range slices.Sorted(maps.Keys(lines)) {
+			out = append(out, strings.Replace(r, "/", " ", 1))
+		}
+	}
+	return out
+}
+
+func TestWithoutRefuses(t *testing.T) {
+	answer := func(res proc.Result, err error) proc.Exec {
+		return func(context.Context, proc.Cmd) (proc.Result, error) { return res, err }
+	}
+	cases := []struct {
+		name string
+		exec proc.Exec
+		gone string
+		edit func(adapter) error
+		want string
+	}{
+		{"a go command that cannot start", answer(proc.Result{}, errors.New("no such program")), "TestA/b", nil, "no such program"},
+		{"a build that never ends", answer(proc.Result{TimedOut: true, Lines: output("a_test.go:6:2: x")}, nil), "TestA/b", nil, "timed out true"},
+		{"an error in no narrowed test's file", answer(proc.Result{Exit: 1, Lines: output("b_test.go:3:2: undefined: x")}, nil), "TestA/b", nil, "undefined: x"},
+		{"a line that is no number", answer(proc.Result{Exit: 1, Lines: output("a_test.go:99999999999999999999:2: x")}, nil), "TestA/b", nil, "99999999999999999999"},
+		{"a row the source does not hold", nil, "TestA/c", nil, "no one place holds its row TestA/c"},
+		{"no overlay", nil, "TestA/b", func(a adapter) error { return os.Remove(a.m.overlay) }, "overlay.json"},
+		{"an overlay that is none", nil, "TestA/b", func(a adapter) error { return os.WriteFile(a.m.overlay, []byte("{"), 0o644) }, "read "},
+		{"a test file already replaced", nil, "TestA/b", func(a adapter) error {
+			return os.WriteFile(a.m.overlay, fmt.Appendf(nil, `{"Replace":{%q:"/x"}}`, filepath.Join(a.p.dir, "a_test.go")), 0o644)
+		}, "a_test.go already"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			// Arrange
+			a := tabled(t, tc.exec)
+			if tc.edit != nil {
+				if err := tc.edit(a); err != nil {
+					t.Fatal(err)
+				}
+			}
+
+			// Act
+			_, _, err := a.Without(context.Background(), map[string][]string{"TestA": {tc.gone}})
+
+			// Assert
+			if err == nil || !strings.Contains(err.Error(), tc.want) {
+				t.Fatalf("without: %v, want %q", err, tc.want)
+			}
+		})
+	}
+}
+
+// AN ERROR OUTSIDE EVERY NARROWED TEST may be any one's of its file.
+func TestBlameOfALineInNoTest(t *testing.T) {
+	// Arrange
+	files := map[string][]byte{"/p/a_test.go": []byte("package p\n\nimport \"os\"\n\nfunc TestA() {}\n\nfunc TestB() {}\n\nfunc TestC() {}\n"), "/p/b_test.go": []byte("package p\n\nfunc TestD() {}\n")}
+	gone := map[string][]string{"TestA": {"TestA/x"}, "TestB": {"TestB/x"}, "TestD": {"TestD/x"}}
+
+	// Act
+	got, err := blame("a_test.go:3:8: \"os\" imported and not used\n", files, gone)
+
+	// Assert
+	const why = `"os" imported and not used`
+	if want := map[string]string{"TestA": why, "TestB": why}; err != nil || !maps.Equal(got, want) {
+		t.Fatalf("blamed %q (%v), want %q", got, err, want)
+	}
+}
+
+func TestRowsAreThoseOfTheTestsFile(t *testing.T) {
+	// Arrange
+	a := tabled(t, nil)
+
+	// Act
+	lines, err := a.Rows(&measure.Candidate{Name: "TestA", File: "a_test.go"}, []string{"TestA/a", "TestA/made"})
+
+	// Assert
+	if want := map[string]int{"TestA/a": 1}; err != nil || !maps.Equal(lines, want) {
+		t.Fatalf("lines %v (%v), want %v", lines, err, want)
 	}
 }

@@ -90,28 +90,35 @@ each kept test with more than one subtest:
 
 1. Its faults are those the proof gave to it. Each fault has one prover, so
    what one table must catch never depends on another table's rows.
-2. The source must show that a row left out of the run is as good as gone: the
-   test still holds its data. So each row is an element of a table that only a
-   loop of `t.Run` reads, or a `t.Run` of its own, and the loop runs nothing
-   else. A row built by a call of the module's code always stays.
-3. Each row runs alone in the trace. A row that does not pass without the
-   others keeps the table whole.
-4. The proving run already said which rows failed under each fault. A greedy
+2. Each row runs alone in the trace, the others left out of the run. A row that
+   does not pass without the others keeps the table whole.
+3. The proving run already said which rows failed under each fault. A greedy
    cover picks the rows, by lines, so that each fault keeps one, and so does
-   each line no other kept test reaches.
-5. The table runs with only those rows, once in the trace and once under each
-   of its faults, alone. If it does not do all the whole table did, it stays
-   whole.
+   each line no other kept test reaches. This is only a guess: `go test` leaves
+   a row's body out of a run, but the test still builds the row, and may go by
+   how many it holds.
+4. So the other rows are really deleted. `redundancy prune` takes the rows of
+   every table out of a copy of the sources, with the locals, helpers and
+   imports only they used, and one more binary is built from that. A table that
+   does not compile so stays whole.
+5. On that binary the table must pass, hold exactly the rows that were to stay,
+   reach every line no other kept test does, and catch each of its faults
+   alone. If not, it stays whole.
 6. The report names the rows that may go. The reader judges them as they judge
-   a test: a row stands for an input, and an input no fault models stays.
+   a test: a row stands for an input, and an input no fault models stays. Then
+   the same command deletes them, so what is committed is what was measured.
 
-Rows that are not subtests cannot be told apart, so their table stays whole. So
-does one whose rows share a name or have one made on the way, and one kept for a
-fault that nobody saw it catch alone.
+A row is found by its name: one element of a list in the test's body, or one
+call, that holds the name as a string. Two places of one name are not told
+apart, and a name made on the way stands nowhere, so those rows always stay.
+Rows that are not subtests keep their table whole. So does a fault that nobody
+saw the table catch alone.
 
-On 2026-12-24 the sources of 4,915 of the daemon's 5,250 unit tests with more
-than one subtest passed step 2, with 19,804 rows. 3,526 of those rows stay
-because a call builds them. The other rows take 39,000 lines.
+An earlier version read the source to show that a row left out of a run did
+nothing. Its reviewer kept finding ways to fool it (a local only one row uses,
+data that leaves the loop without a call), and each would have deleted a row
+that was needed. A real deletion cannot be fooled that way: a wrong guess about
+the source costs a saving, never coverage.
 
 ### A cheaper search
 
