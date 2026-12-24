@@ -932,9 +932,9 @@ type Deps struct {
 	// PauseAfterCapture is a TEST-ONLY seam: when set, a run blocks in it
 	// immediately after the displaced turn was captured, which is the one
 	// window a test cannot otherwise reach (the merge's own next submission,
-	// or a clean run's finish, closes it instantly). PRODUCTION LEAVES IT NIL
-	// — nothing in the daemon's own graph builds one unless the test-only
-	// knob names a rendezvous file.
+	// or a clean run's finish, closes it instantly). Only this package's
+	// tests set it: the program leaves it nil, and a nil pause is never
+	// called.
 	PauseAfterCapture AdmissionPause
 	// PauseInTerminal is a TEST-ONLY seam: when set, a run blocks in it at the
 	// TOP of its terminal — the terminal work already registered with the
