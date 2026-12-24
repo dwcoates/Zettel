@@ -8,11 +8,11 @@ import (
 
 	frontendv1 "zettel/proto/frontend/v1"
 
-	"zettel/daemon/internal/clock/clocktest"
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/resolve/footer"
 	"zettel/daemon/internal/resolve/sidebar"
 	"zettel/daemon/internal/wsm"
+	"zettel/logging/clock/clocktest"
 )
 
 // THE SIDEBAR'S APPS: the rail title's switcher, the thread section, and the

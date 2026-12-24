@@ -9,12 +9,12 @@ import (
 
 	frontendv1 "zettel/proto/frontend/v1"
 
-	"zettel/daemon/internal/clock/clocktest"
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/resolve/footer"
 	"zettel/daemon/internal/resolve/sidebar"
 	"zettel/daemon/internal/wsm"
+	"zettel/logging/clock/clocktest"
 )
 
 // pageName reads a row's page verdict arm by name.
@@ -586,6 +586,26 @@ func TestThePageClockStatesAMovedInteractionInstant(t *testing.T) {
 	// Assert
 	if got := rowOf(t, latestPush(t, rig.Resolver), "a").GetLastInteracted().GetAtMs(); got != moved.UnixMilli() {
 		t.Fatalf("the row states the interaction at %d, want %d", got, moved.UnixMilli())
+	}
+}
+
+func TestLeavingAWorkspaceCountsItsShimHoldFromTheLastInteractionWithIt(t *testing.T) {
+	// Arrange: a is selected, so its second interaction moves its instant and
+	// owes no render.
+	reg := registry(workspace("a", "a"), workspace("b", "b"))
+	r, _ := scriptedRoster(t, clocktest.NewManual(epoch), reg)
+	liveRegistry(r, reg)
+	r.SetSelected("a")
+	moved := epoch.Add(2 * time.Minute)
+	r.SetInteracted("a", epoch.Add(time.Minute))
+	r.SetInteracted("a", moved)
+
+	// Act
+	r.SetSelected("b")
+
+	// Assert
+	if got, want := r.ShimHold("a").Until, moved.Add(wsm.ShimIdleHold); !got.Equal(want) {
+		t.Fatalf("the shim is held until %v, want %v", got, want)
 	}
 }
 

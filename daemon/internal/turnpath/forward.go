@@ -118,7 +118,8 @@ type statusChangedForwarder struct {
 	log dlog.Logger
 }
 
-// StatusChanged tells the roster the workspace's footer status moved.
+// StatusChanged tells the roster the workspace's footer status moved, or every
+// workspace's for the empty id (footer.WithStatusChanged).
 func (f *statusChangedForwarder) StatusChanged(ws ids.WorkspaceID) {
 	roster, ok := f.Load()
 	if !ok {

@@ -277,6 +277,9 @@ func assertTables(colors vocab.RenderColors) error {
 // AN EDGE THAT MOVES NOTHING THE ROSTER DRAWS RENDERS NOTHING (footerMoved): a
 // waiting merge's place and a turn's activity move the footer alone.
 //
+// THE EMPTY ID IS A DAEMON-SCOPED FAULT'S EDGE, which stands on every
+// workspace at once, so every row's footer is compared (footersMoved).
+//
 // THE LOCK ORDER IS ROSTER, THEN FOOTER. A render holds the roster's lock and
 // reads the footer's status under the footer's; the footer tells this edge
 // only after releasing its own lock, and never from the one path that reaches
@@ -286,8 +289,8 @@ func (r *resolver) FooterStatusChanged(ws ids.WorkspaceID) {
 	//
 	// IT IS NOT A WORKSPACE-SCOPED CHANGE: the footer serves workspaces the
 	// roster's registry may not carry yet, so the edge is recorded on the
-	// global sink naming the workspace, and moves that workspace's kept facts
-	// itself (kept.go).
+	// global sink naming the workspace, and moves the kept facts of the
+	// workspaces it is about itself (kept.go).
 	r.core.postingView().commit(&mutation{
 		operation: "daemon.sidebar.footer_status_changed", message: logsite.Msg("the roster re-projected the footer's status"),
 		ctx: dlog.Context{"workspace_id": string(ws)}, log: r.log.Global(), touchesOwn: true,
