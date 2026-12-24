@@ -2082,24 +2082,65 @@ func TestAWorkspaceThatFinishesDuringItsTransferIsNotHandedOver(t *testing.T) {
 	}
 }
 
-// TestAWorkspaceReopenedWithoutAHoldIsOfferedAgain: a transfer that went on
-// without a hold because the workspace was finished never hands over one that is
-// open again, since nothing holds its intake. The next offer takes the hold.
-func TestAWorkspaceReopenedWithoutAHoldIsOfferedAgain(t *testing.T) {
-	// Arrange
+// reopenedInItsTransfer is a harness and its one workspace, which finishes
+// before its transfer holds it and is reopened while the transfer waits for its
+// merge. REOPENED, when set, runs right after.
+func reopenedInItsTransfer(t *testing.T, reopened func(*harness)) (*harness, ids.WorkspaceID) {
+	t.Helper()
 	h := newHarness(t, finishBeforeTheHold(t))
 	ws, _ := h.linkedWorkspace(t)
-	shim := h.fleet.live[ws]
 	var once sync.Once
 	h.merges.suspended = func(ws ids.WorkspaceID) {
 		once.Do(func() {
 			if err := h.db.Reopen(context.Background(), ws, selfInstance); err != nil {
 				t.Errorf("Reopen: %v", err)
 			}
+			if reopened != nil {
+				reopened(h)
+			}
 		})
 	}
+	return h, ws
+}
 
-	// Act: the first offer.
+// TestAWorkspaceReopenedDuringItsTransferIsHandedOverHeld: a transfer that went
+// on without a hold because the workspace was finished takes the hold before it
+// hands over one that is open again.
+func TestAWorkspaceReopenedDuringItsTransferIsHandedOverHeld(t *testing.T) {
+	// Arrange
+	h, ws := reopenedInItsTransfer(t, nil)
+	shim := h.fleet.live[ws]
+
+	// Act
+	if _, err := h.c.HandOver(context.Background(), unforcedAsk); err != nil {
+		t.Fatalf("HandOver: %v", err)
+	}
+	h.clock.awaitArmed(t, adoptionWindow)
+
+	// Assert
+	if !shim.Detached() {
+		t.Fatal("the reopened workspace's shim was not handed over")
+	}
+	if _, held, err := h.db.Lease(context.Background(), ws); err != nil || !held {
+		t.Fatalf("Lease = (held %v, %v), want its intake held for the successor", held, err)
+	}
+	if failed := levelRecords(records(h.log, opTransfer), dlog.LevelError); len(failed) != 0 {
+		t.Fatalf("ERROR records = %+v, want none: a reopen is no failure", failed)
+	}
+}
+
+// TestAWorkspaceReopenedDuringItsTransferThatCannotBeHeldIsTakenBack: it is
+// never handed over with its intake open, and is offered again.
+func TestAWorkspaceReopenedDuringItsTransferThatCannotBeHeldIsTakenBack(t *testing.T) {
+	// Arrange
+	h, ws := reopenedInItsTransfer(t, func(h *harness) {
+		h.mu.Lock()
+		defer h.mu.Unlock()
+		h.quiesceErr = errFake
+	})
+	shim := h.fleet.live[ws]
+
+	// Act
 	if _, err := h.c.HandOver(context.Background(), unforcedAsk); err != nil {
 		t.Fatalf("HandOver: %v", err)
 	}
@@ -2113,16 +2154,8 @@ func TestAWorkspaceReopenedWithoutAHoldIsOfferedAgain(t *testing.T) {
 	if standing := h.c.Standing(ws); standing != StandingOwned {
 		t.Fatalf("Standing = %v, want owned until the next offer", standing)
 	}
-
-	// Act: the next offer.
-	reofferOnce(t, h)
-
-	// Assert
-	if !shim.Detached() {
-		t.Fatal("the next offer did not hand the reopened workspace over")
-	}
-	if _, held, err := h.db.Lease(context.Background(), ws); err != nil || !held {
-		t.Fatalf("Lease = (held %v, %v), want the next offer's hold", held, err)
+	if !loggedError(h.log, opTransfer, "could not quiesce the reopened workspace's intake") {
+		t.Fatalf("records = %+v, want the refused hold at ERROR", h.log.Records())
 	}
 }
 

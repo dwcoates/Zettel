@@ -588,9 +588,10 @@ type Deps struct {
 	// force-kill. Its expiry is a LOUD log, not an invariant.
 	StandDownWindow time.Duration
 	// StandDownCallBound bounds the stand-down's KillSession call itself, and
-	// one whole stand-down through the fleet (standDownLive). Zero means drain.DefaultStandBound, which contains the shim's own
-	// teardown worst case; it is a field so a hung shim is exercised without
-	// waiting the real bound out.
+	// one whole stand-down through the fleet (standDownLive). Zero means
+	// drain.DefaultStandBound, which contains the shim's own teardown worst
+	// case; it is a field so a hung shim is exercised without waiting the real
+	// bound out.
 	StandDownCallBound time.Duration
 	// AdoptionWaitBound bounds AwaitAdopted (DefaultAdoptionWaitBound when
 	// zero).

@@ -833,10 +833,17 @@ func (c *controller) transfer(ctx context.Context, ws wsm.Workspace, plan *hando
 	}
 	if unheld {
 		// REOPENED DURING THE WAIT, with nothing holding its intake. It is never
-		// handed over like that; the next offer takes the hold first.
-		c.log.Info(opTransfer, "the workspace was reopened while its transfer went on without a hold; taking the workspace back", fields)
-		return failedTransfer(fmt.Errorf("rollout: transfer %q: reopened with its intake not held", ws.ID),
-			c.takeBack(ctx, ws.ID, lease, false, nil, fields))
+		// handed over like that, so its hold is taken now, as any open
+		// workspace's is. Its merges stay suspended, and its dispatch drained by
+		// the transfer's own bounce, so nothing began in between.
+		lease, err = c.deps.Quiesce(ctx, ws.ID)
+		if err != nil {
+			c.log.Error(opTransfer, "could not quiesce the reopened workspace's intake; taking the workspace back", dlog.WithCause(fields, err))
+			return failedTransfer(fmt.Errorf("rollout: transfer %q: quiesce the reopened workspace: %w", ws.ID, err),
+				c.takeBack(ctx, ws.ID, "", false, nil, fields))
+		}
+		fields["lease"] = string(lease)
+		c.log.Info(opTransfer, "the workspace was reopened while its transfer went on without a hold; its intake is held now", fields)
 	}
 
 	// SEAL, THEN CARRY, BEFORE THE RELEASE. The queue's memory of the work

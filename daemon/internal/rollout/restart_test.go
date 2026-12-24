@@ -356,6 +356,25 @@ func TestARestartStandsDownAWorkspaceThatFinishesDuringItsTransfer(t *testing.T)
 	}
 }
 
+// TestARestartIsNotAbandonedForAWorkspaceReopenedDuringItsTransfer: a user's
+// reopen stands the workspace down like any open one.
+func TestARestartIsNotAbandonedForAWorkspaceReopenedDuringItsTransfer(t *testing.T) {
+	// Arrange
+	h, ws := reopenedInItsTransfer(t, nil)
+	shim := h.fleet.live[ws]
+
+	// Act
+	runRestart(t, h)
+
+	// Assert
+	if n := h.spawner.Replacements(); n != 1 {
+		t.Fatalf("replacements = %d, want one: the restart is not abandoned; records = %+v", n, h.log.Records())
+	}
+	if !shim.Detached() || len(shim.ForceKills()) != 0 {
+		t.Fatalf("detached = %v, force kills = %d, want its shim left running for the replacement", shim.Detached(), len(shim.ForceKills()))
+	}
+}
+
 // TestAnAbandonedRestartLetsGoOfAWorkspaceThatFinishedDuringIt: this daemon
 // keeps serving, so a drain or a merges' mark left standing would refuse every
 // prompt and every merge of the workspace once it is reopened here.
