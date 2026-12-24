@@ -269,6 +269,9 @@ func TestTurnMayRunFollowsTheTurnAndItsRetry(t *testing.T) {
 		{name: "a retry given up", turn: "turn-1", steps: []retryStep{failed, {session: retryAbandoned("turn-1")}}, want: false},
 		{name: "a retry scheduled before this watch began", steps: []retryStep{
 			{session: retryStated(&conversationv1.SessionVendorErrorRetryScheduled{Attempt: 1})}}, want: true},
+		{name: "a retry being made since before this watch began", steps: []retryStep{attempting}, want: true},
+		{name: "a retry made since before this watch began and over", steps: []retryStep{attempting,
+			{session: retryStated(nil)}}, want: false},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

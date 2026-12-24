@@ -80,11 +80,17 @@ func (f *Fleet) Free(ws ids.WorkspaceID) bool {
 // for a turn whose vendor-error retry is still to come
 // (sessionwatcher.Watcher.TurnMayRun).
 //
-// A SESSION THIS FLEET DOES NOT WATCH IS READ OFF THE KERNEL. A shim holds its
-// workspace's lock for as long as it has a session, so a held lock with no
-// watch here is a session whose turns are unknown: one an older daemon let go
-// and this one has not adopted, or one being adopted. A free one is no session,
-// so no turn. A lock that cannot be read is the error, never an answer.
+// THE WATCH ANSWERS ONLY FOR A SESSION KNOWN TO BE THERE: noted as started, or
+// having stated its facts. A shim is watched from its install on, and one whose
+// session never starts (a resume refused cold, a vendor start that failed, an
+// inert survivor of a restart) states none for as long as it lives, so its
+// watch would read as a turn for days.
+//
+// ANY OTHER SESSION IS READ OFF THE KERNEL. A shim holds its workspace's lock
+// for as long as it has a session, so a held lock is a session whose turns are
+// unknown here: one an older daemon let go and this one has not adopted, or one
+// being adopted. A free one is no session, so no turn. A lock that cannot be
+// read is the error, never an answer.
 //
 // THE LOCK IS PROBED UNDER THE WORKSPACE'S START GATE, since a probe takes the
 // lock for an instant and a shim starting in it would be refused. A gate
@@ -93,23 +99,27 @@ func (f *Fleet) Free(ws ids.WorkspaceID) bool {
 func (f *Fleet) TurnMayRun(ws ids.WorkspaceID, dir string) (bool, error) {
 	f.mu.RLock()
 	var watcher sessionwatcher.Watcher
+	var started bool
 	if session, ok := f.sessions[ws]; ok && session.held() {
-		watcher = session.watcher
+		watcher, started = session.watcher, session.sessionStarted
 	}
-	_, gated := f.coldGates[ws]
+	gate, gated := f.coldGates[ws]
 	f.mu.RUnlock()
 	switch {
-	case watcher != nil:
+	case watcher != nil && (started || watcher.SessionFactsIn()):
 		return watcher.TurnMayRun(), nil
+	case gated && gate.answering:
+		// The answer is bringing its session up, or compacting it.
+		return true, nil
 	case gated:
 		// Nothing runs behind a standing gate until it is answered.
 		return false, nil
 	}
-	gate := f.startGate(ws)
-	if !gate.TryLock() {
+	starts := f.startGate(ws)
+	if !starts.TryLock() {
 		return true, nil
 	}
-	defer gate.Unlock()
+	defer starts.Unlock()
 	state, err := f.ProbeLock(dir)
 	if err != nil {
 		return false, fmt.Errorf("workspace: whether a turn may run in %q: probe its session lock: %w", ws, err)

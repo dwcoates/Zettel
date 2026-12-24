@@ -136,8 +136,10 @@ type watcher struct {
 	// is set ONCE: the lifecycle sink hears one departure per watcher.
 	departure *Departure
 	// retryOwed is whether the shim's latest vendor-error retry statement is
-	// a retry still to be made (RetryOwed).
-	retryOwed bool
+	// a retry still to be made (RetryOwed), and retryAttempting whether it is
+	// one being made, its turn not open yet.
+	retryOwed       bool
+	retryAttempting bool
 	// sessionEnded records that the session itself is over — the vendor query
 	// died, or the daemon is deliberately ending it (SessionEnding) — which is
 	// the one way a stream may legally end without a terminal.
@@ -770,11 +772,12 @@ func (w *watcher) freeLocked() bool {
 // A RETRY STILL TO COME IS A TURN from its failure to its own end, read under
 // one lock. RETRYAWAITED covers the whole of it, the moment included in which
 // the shim is making the retry and its turn has not opened. An attach made
-// after the failure never saw it, and reads the shim's schedule (RETRYOWED).
+// after the failure never saw it, and reads the shim's own statement of the
+// retry: still to be made (RETRYOWED), or being made (RETRYATTEMPTING).
 func (w *watcher) TurnMayRun() bool {
 	w.mu.Lock()
 	defer w.mu.Unlock()
-	return !w.started || w.turn != nil || w.retryAwaited != nil || w.retryOwed ||
+	return !w.started || w.turn != nil || w.retryAwaited != nil || w.retryOwed || w.retryAttempting ||
 		(w.shimLive != nil && w.shimLive.Turn != nil)
 }
 

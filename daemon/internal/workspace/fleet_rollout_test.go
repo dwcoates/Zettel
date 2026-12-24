@@ -180,8 +180,8 @@ func TestTurnMayRun(t *testing.T) {
 		name    string
 		arrange func(f *fleetFixture, ws ids.WorkspaceID)
 		want    bool
-		// wantProbes is how often the lock is read: never for a session this
-		// fleet watches.
+		// wantProbes is how often the lock is read: never for a session known
+		// to stand on a shim this fleet watches.
 		wantProbes int
 	}{
 		{name: "a watched session with a turn", arrange: func(f *fleetFixture, ws ids.WorkspaceID) {
@@ -202,6 +202,17 @@ func TestTurnMayRun(t *testing.T) {
 		{name: "a shim whose session never started", arrange: func(f *fleetFixture, ws ids.WorkspaceID) {
 			f.fleet.remember(ws, &live{client: f.client})
 		}, want: false, wantProbes: 1},
+		{name: "a watched shim whose session never started", arrange: func(f *fleetFixture, ws ids.WorkspaceID) {
+			f.fleet.remember(ws, &live{client: f.client, watcher: &fakeWatcher{turnMayRun: true}})
+		}, want: false, wantProbes: 1},
+		{name: "an adopted session watched before its facts are in", arrange: func(f *fleetFixture, ws ids.WorkspaceID) {
+			f.fleet.remember(ws, &live{client: f.client, watcher: &fakeWatcher{}})
+			f.probeState = sessionlock.StateHeld
+		}, want: true, wantProbes: 1},
+		{name: "a session whose facts are in before its start is noted", arrange: func(f *fleetFixture, ws ids.WorkspaceID) {
+			f.fleet.remember(ws, &live{client: f.client, watcher: &fakeWatcher{factsIn: true}})
+			f.probeState = sessionlock.StateHeld
+		}, want: false},
 		{name: "a session whose shim is gone", arrange: func(f *fleetFixture, ws ids.WorkspaceID) {
 			f.fleet.remember(ws, &live{client: reaped, watcher: &fakeWatcher{turnMayRun: true}, sessionStarted: true})
 		}, want: false, wantProbes: 1},
@@ -209,6 +220,9 @@ func TestTurnMayRun(t *testing.T) {
 			f.fleet.coldGates[ws] = coldGate{}
 			f.probeState = sessionlock.StateHeld
 		}, want: false},
+		{name: "a cold gate being answered", arrange: func(f *fleetFixture, ws ids.WorkspaceID) {
+			f.fleet.coldGates[ws] = coldGate{answering: true}
+		}, want: true},
 		{name: "a session coming up", arrange: func(f *fleetFixture, ws ids.WorkspaceID) {
 			t.Cleanup(f.fleet.HoldStarts(ws))
 		}, want: true},
@@ -229,6 +243,42 @@ func TestTurnMayRun(t *testing.T) {
 			}
 			if f.probes != tt.wantProbes {
 				t.Fatalf("the lock was read %d times, want %d", f.probes, tt.wantProbes)
+			}
+		})
+	}
+}
+
+// TestNoTurnMayRunAfterARelaunchThatStartedNoSession covers what a relaunch
+// that got no session leaves: its shim installed and watched, stating no facts
+// for as long as it lives.
+func TestNoTurnMayRunAfterARelaunchThatStartedNoSession(t *testing.T) {
+	tests := []struct {
+		name     string
+		response *shimv1.StartSessionResponse
+		wantErr  bool
+	}{
+		{name: "the resume was refused cold", response: coldResponse()},
+		{name: "the vendor start failed", wantErr: true, response: &shimv1.StartSessionResponse{
+			Result: &shimv1.StartSessionResponse_Failure{Failure: &shimv1.StartSessionFailure{
+				Cause: &shimv1.StartSessionFailure_VendorStartFailed{VendorStartFailed: rejectedVendorStart()}}}}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange
+			f := newFleetFixture(t)
+			f.watcher.turnMayRun = true
+			ws := installedForResume(t, f)
+			f.client.response = tt.response
+			if _, err := f.fleet.Resume(context.Background(), ws, f.client); (err != nil) != tt.wantErr {
+				t.Fatalf("Resume = %v, want an error %v", err, tt.wantErr)
+			}
+
+			// Act
+			got, err := f.fleet.TurnMayRun(ws, f.db.workspaces[ws].Dir)
+
+			// Assert
+			if err != nil || got {
+				t.Fatalf("TurnMayRun = %v, %v; want no turn on a shim that holds no session", got, err)
 			}
 		})
 	}

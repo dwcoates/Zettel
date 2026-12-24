@@ -2080,7 +2080,7 @@ workspace.
 - Served here is not yet "no turn": the session may not be adopted, or its facts
   not in. `workspace.Fleet.TurnMayRun` is the one answer to whether a turn runs
   or may, a promised vendor-error retry included. Live detached work alone is
-  no turn.
+  no turn, and neither is a shim that never got a session.
 - An act put off is recorded once per serving daemon, never once per try, and
   is no failure: nobody is told to repair it.
 - The main sync (`internal/mainsync`) puts off the fast-forward until the first
