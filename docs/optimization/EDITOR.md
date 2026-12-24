@@ -11,7 +11,7 @@ from the editor's central log, 2026-12-15 to 2026-12-23, 4,545 stall records and
   `stall.el` arms its sampler again while it reloads, which forgets the stall.
   `elisp_reload` has the time; `editor_stall` did not. Since item 2 a reload that
   stalls the editor is counted and named `elisp_reload`. Since item 1 one takes
-  about 20 ms, under the 0.1 s of a stall.
+  about 20 ms, under the 0.05 s from which a stall is reported.
 - **The stall sampler does not cost what it is charged.** Its records hold 366 s.
   After it closes the window it calls `input-pending-p`, which in the macOS port
   runs the Cocoa event loop (`ns_read_socket`, `[NSApp run]`). Native work that
