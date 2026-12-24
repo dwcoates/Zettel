@@ -1158,7 +1158,9 @@ type fakeRegistry struct {
 	across  map[ids.WorkspaceID][]bounce.Request
 	sealErr error
 	// unsealed and adoptedHandoffs record what was put back and installed.
-	unsealed        map[ids.WorkspaceID]bounce.Handoff
+	unsealed map[ids.WorkspaceID]bounce.Handoff
+	// unsealErr is what UnsealMove answers, after it recorded the call.
+	unsealErr       error
 	adoptedHandoffs map[ids.WorkspaceID]bounce.Handoff
 	adoptHandoffErr error
 	rejudged        []ids.WorkspaceID
@@ -1223,7 +1225,7 @@ func (r *fakeRegistry) UnsealMove(_ context.Context, ws ids.WorkspaceID, handoff
 	case r.unsealedCh <- ws:
 	default:
 	}
-	return nil
+	return r.unsealErr
 }
 
 // AdoptHandoff records what was installed.

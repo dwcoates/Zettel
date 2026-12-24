@@ -946,6 +946,95 @@ func TestASealThatFailsTakesTheWorkspaceBack(t *testing.T) {
 	}
 }
 
+// TestASealThatCannotBeCarriedGivesBackWhatItTook: the registry had sealed the
+// queue and given its replacements up by then, so a take-back that did not know
+// the move lost both, and whoever asked for a replacement was never told.
+func TestASealThatCannotBeCarriedGivesBackWhatItTook(t *testing.T) {
+	const notText = "\xff"
+	tests := []struct {
+		name    string
+		arrange func(t *testing.T, h *harness, ws ids.WorkspaceID)
+		want    string
+	}{
+		{name: "its cold gate will not encode", want: "could not encode the standing cold gate for the carry; the seal is put back",
+			arrange: func(_ *testing.T, h *harness, ws ids.WorkspaceID) {
+				h.fleet.coldGates[ws] = &conversationv1.SessionCold{RequestedModel: &conversationv1.AgentModel{Name: notText}}
+			}},
+		{name: "its watch pointers will not encode", want: "could not encode the watch pointers for the carry; the seal is put back",
+			arrange: func(_ *testing.T, h *harness, ws ids.WorkspaceID) {
+				h.fleet.watchPointers[ws] = sessionwatcher.Pointers{Main: &conversationv1.HistoryPointer{Value: notText}}
+			}},
+		{name: "its carry cannot be written",
+			arrange: func(t *testing.T, h *harness, _ ids.WorkspaceID) {
+				if err := os.WriteFile(h.c.carryDir(), nil, 0o644); err != nil {
+					t.Fatalf("WriteFile: %v", err)
+				}
+			}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange
+			h := newHarness(t)
+			ws, _ := h.workspace(t)
+			h.registry.sealed[ws] = bounce.Handoff{Head: "turn-7"}
+			h.registry.across[ws] = []bounce.Request{{
+				Reason: string(ReasonRestartVerb), Force: true, ReplacesShim: true,
+				Run: func(context.Context, ids.WorkspaceID) error { return nil },
+			}}
+			tt.arrange(t, h, ws)
+
+			// Act: a clean take-back is given the next offer's pacing delay.
+			if _, err := h.c.HandOver(context.Background(), unforcedAsk); err != nil {
+				t.Fatalf("HandOver: %v", err)
+			}
+			call := h.registry.awaitRequest(t, func(c registryCall) bool { return c.Req.Reason == string(ReasonRestartVerb) })
+			h.clock.awaitArmed(t, adoptionWindow)
+
+			// Assert
+			if call.WS != ws || !call.Req.Force {
+				t.Fatalf("re-requested %+v, want the forced restart asked of this daemon again", call)
+			}
+			h.registry.mu.Lock()
+			got := h.registry.unsealed[ws]
+			h.registry.mu.Unlock()
+			if got.Head != "turn-7" {
+				t.Fatalf("put back %+v, want the sealed semantic head", got)
+			}
+			if tt.want != "" && !hasRecord(h, opTransfer, "error", tt.want) {
+				t.Fatalf("records = %+v, want %q at ERROR", records(h.log, opTransfer), tt.want)
+			}
+		})
+	}
+}
+
+// TestASealWhoseQueueCannotBePutBackIsNotOfferedAgain: a workspace whose queue
+// lost its memory is not whole, and another move would carry the loss on.
+func TestASealWhoseQueueCannotBePutBackIsNotOfferedAgain(t *testing.T) {
+	// Arrange
+	h := newHarness(t)
+	ws, _ := h.workspace(t)
+	h.registry.unsealErr = errFake
+	if err := os.WriteFile(h.c.carryDir(), nil, 0o644); err != nil {
+		t.Fatalf("WriteFile: %v", err)
+	}
+	record, err := h.db.Workspace(context.Background(), ws)
+	if err != nil {
+		t.Fatalf("Workspace: %v", err)
+	}
+	var windows sync.WaitGroup
+
+	// Act
+	err = h.c.transfer(context.Background(), record, &handoverPlan{successor: "127.0.0.1:7788"}, &windows, make(chan struct{}))
+
+	// Assert
+	if !errors.Is(err, errFake) || errors.Is(err, errServedWhole) {
+		t.Fatalf("transfer = %v, want the failed unseal and no further offer", err)
+	}
+	if !hasRecord(h, opTransfer, "error", "could not put the sealed queue memory back") {
+		t.Fatalf("records = %+v, want the failed unseal at ERROR", records(h.log, opTransfer))
+	}
+}
+
 func TestAnAdoptionThatLandedTellsTheCarriedRestartItWasHandedAcross(t *testing.T) {
 	// Arrange
 	h := newHarness(t)

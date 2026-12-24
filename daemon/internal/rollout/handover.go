@@ -887,7 +887,7 @@ func (c *controller) transfer(ctx context.Context, ws wsm.Workspace, plan *hando
 	// once this process has exited.
 	move, err := c.seal(ctx, ws.ID, lease, fields)
 	if err != nil {
-		return failedTransfer(err, c.takeBack(ctx, ws.ID, lease, false, nil, fields))
+		return failedTransfer(err, c.takeBack(ctx, ws.ID, lease, false, move, fields))
 	}
 
 	// THE HOLD GOES WITH THE CARRY that names it. The successor's drain
