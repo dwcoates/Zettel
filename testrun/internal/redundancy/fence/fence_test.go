@@ -55,7 +55,13 @@ func sh(t *testing.T, f *Fence, script string, writable ...string) (string, int)
 }
 
 func TestAFencedProcessWritesOnlyInItsOwnPlaces(t *testing.T) {
-	outside, shared := t.TempDir(), t.TempDir()
+	// Beside the fence's own root: a file is linked within one volume alone.
+	shared, err := os.MkdirTemp("/tmp", "zf-")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { os.RemoveAll(shared) })
+	outside := t.TempDir()
 	kept, linked := filepath.Join(outside, "kept"), filepath.Join(shared, "linked")
 	for _, p := range []string{kept, linked} {
 		if err := os.WriteFile(p, []byte("x"), 0o644); err != nil {
@@ -166,10 +172,10 @@ func TestAFencedProcessReachesNoServiceOfTheHost(t *testing.T) {
 		t.Fatal(err)
 	}
 	after := local()
-	connect := func(a net.Addr) string {
-		return fmt.Sprintf("/usr/bin/nc -z 127.0.0.1 %d", a.(*net.TCPAddr).Port)
-	}
 	perl := func(open string) string { return "/usr/bin/perl -MSocket -e '" + open + " or die $!'" }
+	connect := func(a net.Addr) string {
+		return perl(fmt.Sprintf("socket(S, PF_INET, SOCK_STREAM, 0) && connect(S, sockaddr_in(%d, INADDR_LOOPBACK))", a.(*net.TCPAddr).Port))
+	}
 	const refused = "not permitted"
 	cases := []struct {
 		name, script string
