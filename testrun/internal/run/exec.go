@@ -105,6 +105,32 @@ func withoutInstall(environ []string) []string {
 	})
 }
 
+// BashCompatName, set to BashCompatLevel, makes every bash that a unit starts
+// write a here-document or here-string to a regular file, as bash did before
+// 5.1.
+//
+// A UNIT'S BASH NEVER WAITS TO WRITE ITS OWN HERE-DOCUMENT. Later versions
+// write a short one into a pipe before its reader starts, and that write never
+// returns when macOS, short of pipe memory, hands out a pipe smaller than the
+// text. On 2026-12-24 bin/test-build-frontend.sh stood 29 minutes in a merge
+// gate so, on 0.1s of CPU, and the whole queue behind it.
+//
+// OSExec sets it for every unit, and reuse's canonicalEnv again for a confined
+// one, whose environment is scrubbed after OSExec started it.
+//
+// Scripts run outside a unit at bash's own level, so level 50 must change
+// nothing else they rely on. Read on 2026-12-24 over every bash script of the
+// repository: none uses `hash -l`, `test -v`, an unset array element, an
+// extended glob in a command substitution or `${v:=x}` on a variable whose
+// case is folded, and none depends on the sequence RANDOM gives.
+const (
+	BashCompatName  = "BASH_COMPAT"
+	BashCompatLevel = "50"
+)
+
+// BashCompat is the setting as an environment entry.
+const BashCompat = BashCompatName + "=" + BashCompatLevel
+
 func (e OSExec) start(spec Spec, out *bytes.Buffer, root string) (Process, error) {
 	f, err := os.CreateTemp(root, "unit-output-*")
 	if err != nil {
@@ -118,7 +144,7 @@ func (e OSExec) start(spec Spec, out *bytes.Buffer, root string) (Process, error
 	cmd := exec.Command(argv[0], argv[1:]...)
 	cmd.Dir = spec.Dir
 	// The unit's own Env comes last, so a unit that names its TMPDIR keeps it.
-	cmd.Env = append(append(withoutInstall(os.Environ()), "TMPDIR="+root), spec.Env...)
+	cmd.Env = append(append(withoutInstall(os.Environ()), "TMPDIR="+root, BashCompat), spec.Env...)
 	cmd.Stdout, cmd.Stderr = f, f
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
 	if err := cmd.Start(); err != nil {

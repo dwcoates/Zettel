@@ -576,3 +576,39 @@ func TestOSExecLeavesNoTempRootForAUnitThatCouldNotStart(t *testing.T) {
 		t.Fatalf("Start err = %v; parent holds %v (%v), want it empty", err, entries, readErr)
 	}
 }
+
+// A here-document in a pipe can block its writer for ever (BashCompatName), so
+// each kind is asked what the command reading it finds on its input.
+func TestOSExecsUnitsWriteHereDocumentsToRegularFiles(t *testing.T) {
+	const says = `if [ -p /dev/stdin ]; then echo pipe; elif [ -f /dev/stdin ]; then echo file; else echo neither; fi`
+	tests := []struct {
+		name   string
+		script string
+	}{
+		{"a here-document", "says() { " + says + "; }\nsays <<END\ntext\nEND\n"},
+		{"a here-string", "says() { " + says + "; }\nsays <<<text\n"},
+		{"a here-string in a bash the script starts", `bash -c 'says() { ` + says + `; }; says <<<text'`},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange
+			t.Setenv("BASH_COMPAT", "")
+			log, _ := newExecLog()
+			out := &bytes.Buffer{}
+			spec := helperSpec(nil)
+			spec.Argv = []string{"bash", "-c", tt.script}
+
+			// Act
+			p, err := OSExec{Log: log, Grace: time.Second, TmpParent: t.TempDir()}.Start(spec, out)
+			if err != nil {
+				t.Fatal(err)
+			}
+			exit, err := waitBounded(t, p)
+
+			// Assert
+			if err != nil || exit != 0 || out.String() != "file\n" {
+				t.Fatalf("Wait = %d, %v and the reader found %q, want a regular file", exit, err, out.String())
+			}
+		})
+	}
+}
