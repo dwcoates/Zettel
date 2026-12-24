@@ -1719,13 +1719,12 @@ is stated on the spawn rather than assumed."
           (cl-remove-if (apply-partially #'string-prefix-p "ZETTEL_EMACS_STATED_ENV=")
                         env))))
 
-(defconst zettel-workspace-daemon-editor-env-names
-  '("DOOMDIR" "DOOMLOCALDIR" "DOOMPROFILE" "DOOMPROFILELOADFILE" "EMACSDIR")
-  "Variables that say which configuration THIS Emacs runs, for Doom's own use.
+(defvar zettel-workspace-daemon-editor-env-names nil
+  "Variables that say which configuration THIS Emacs runs, never a daemon's.
 A daemon outlives the Emacs that started it, so one that carried them would
-point every `doom' command and Emacs its agents start at that configuration
-after the user moved to another.  The daemon's userenv.EditorNames is the same
-list, for a daemon that was started with them.")
+point every Emacs its agents start at that configuration after the user moved
+to another.  A configuration framework's adapter sets them; the daemon drops
+the same ones from every daemon it spawns (its userenv.EditorNames).")
 
 (defun zettel-workspace-daemon--editor-env-entry-p (entry)
   "Non-nil when ENTRY, NAME=VALUE, names this Emacs's own configuration."

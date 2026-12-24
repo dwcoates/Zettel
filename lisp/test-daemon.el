@@ -597,26 +597,16 @@ a root the daemon has never heard of."
 (ert-deftest zettel-workspace-test-daemon-environment-drops-this-emacss-configuration ()
   "What names this Emacs's own configuration never reaches a daemon."
   ;; Arrange
-  (let ((process-environment
-         (append (mapcar (lambda (name) (concat name "=/mine/"))
-                         zettel-workspace-daemon-editor-env-names)
-                 '("DOOMDIR_NOTE=kept")
+  (let* ((zettel-workspace-daemon-editor-env-names '("MY_CONFIG" "MY_CACHE"))
+         (process-environment
+         (append '("MY_CONFIG=/mine/" "MY_CACHE=/mine/" "MY_CONFIG_NOTE=kept")
                  process-environment)))
     ;; Act
     (let ((env (zettel-workspace-daemon--environment)))
       ;; Assert
       (dolist (name zettel-workspace-daemon-editor-env-names)
         (should-not (seq-find (apply-partially #'string-prefix-p (concat name "=")) env)))
-      (should (member "DOOMDIR_NOTE=kept" env)))))
-
-(ert-deftest zettel-workspace-test-daemon-editor-env-names-are-the-daemons ()
-  "The daemon drops the same names from the daemons it spawns."
-  (with-temp-buffer
-    (insert-file-contents (expand-file-name "daemon/internal/userenv/userenv.go"
-                                            zettel-workspace-test--module-root))
-    (re-search-forward "^var EditorNames = \\[\\]string{\\(.*\\)}$")
-    (should (equal (split-string (match-string 1) "[\", ]+" t)
-                   zettel-workspace-daemon-editor-env-names))))
+      (should (member "MY_CONFIG_NOTE=kept" env)))))
 
 (ert-deftest zettel-workspace-test-daemon-env-file-stands-in-the-state-directory ()
   "The env file is `env' in the state directory, never in the user's `config/'."

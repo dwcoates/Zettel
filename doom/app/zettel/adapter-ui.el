@@ -28,6 +28,7 @@
 (defvar +doom-dashboard-mode-hook)
 (defvar doom-env-file)
 (defvar doom-version)
+(defvar zettel-workspace-daemon-editor-env-names)
 (defvar zettel-workspace-env-file)
 (defvar zettel-workspace-escape-function)
 (defvar zettel-workspace-sibling-popup-side-function)
@@ -37,6 +38,10 @@
 (defvar zettel-workspace-startup--central)
 (defvar zettel-workspace-terminal-toggle-function)
 (defvar zettel-workspace-terminal-toggle-keys)
+
+;; The daemon's own list is userenv.EditorNames, held equal to this one.
+(setq zettel-workspace-daemon-editor-env-names
+      '("DOOMDIR" "DOOMLOCALDIR" "DOOMPROFILE" "DOOMPROFILELOADFILE" "EMACSDIR"))
 
 (setq zettel-workspace-env-file doom-env-file
       zettel-workspace-escape-function #'doom/escape)

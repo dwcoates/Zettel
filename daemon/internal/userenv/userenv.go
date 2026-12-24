@@ -39,8 +39,8 @@ import (
 
 // EditorNames are the variables that say which configuration one Emacs runs.
 // Emacs drops them from the daemon it starts
-// (`zettel-workspace-daemon-editor-env-names`, the same list), and Successor
-// from every later one.
+// (`zettel-workspace-daemon-editor-env-names`, the same list, which the Doom
+// adapter sets), and Successor from every later one.
 var EditorNames = []string{"DOOMDIR", "DOOMLOCALDIR", "DOOMPROFILE", "DOOMPROFILELOADFILE", "EMACSDIR"}
 
 // Named answers the env file's path the record at path holds
