@@ -15,8 +15,9 @@
 ;; its queue while a report carrying it is out, and leaves only on the
 ;; daemon's answer, so a report that did not arrive (a daemon handover, no
 ;; link) loses nothing: the next link edge sends it again.  Every answer ends
-;; the batch: a success recorded it, and a refusal is a defect the same batch
-;; would only repeat, so it is recorded at ERROR and dropped.
+;; the batch: a success recorded it, and a refusal, or a batch the daemon found
+;; malformed, is a defect the same batch would only repeat, so it is recorded
+;; at ERROR and dropped.
 ;;
 ;; ONE REPORT AT A TIME.  Startup milestones are sent at once; an editor
 ;; latency is sent a short while after it is recorded
@@ -170,14 +171,18 @@ its `ended-at' is that of the stall's own record."
                     :ended_at (plist-get stall :ended-at-ms)
                     :slept (format "%.3f" (plist-get stall :slept-seconds))))
 
+(defun zettel-workspace-latency-report--forget (startup editor)
+  "Take STARTUP and EDITOR, a report's batch, out of the queues."
+  (setq zettel-workspace-latency-report--startup
+        (cl-set-difference zettel-workspace-latency-report--startup startup :test #'eq)
+        zettel-workspace-latency-report--editor
+        (cl-set-difference zettel-workspace-latency-report--editor editor :test #'eq)))
+
 (defun zettel-workspace-latency-report--answered (startup editor response)
   "The daemon answered the report of STARTUP and EDITOR with RESPONSE.
 Every answer ends the batch; what was queued meanwhile is sent next."
-  (setq zettel-workspace-latency-report--in-flight nil
-        zettel-workspace-latency-report--startup
-        (cl-set-difference zettel-workspace-latency-report--startup startup :test #'eq)
-        zettel-workspace-latency-report--editor
-        (cl-set-difference zettel-workspace-latency-report--editor editor :test #'eq))
+  (setq zettel-workspace-latency-report--in-flight nil)
+  (zettel-workspace-latency-report--forget startup editor)
   (pcase (plist-get response :arm)
     (:success
      (zettel-workspace--info zettel-workspace-latency-report--central
@@ -199,12 +204,22 @@ Every answer ends the batch; what was queued meanwhile is sent next."
   (zettel-workspace-latency-report-flush))
 
 (defun zettel-workspace-latency-report--failed (startup editor detail)
-  "The report of STARTUP and EDITOR did not reach the daemon (DETAIL).
-Both stay queued for the next link-up or measurement."
+  "The report of STARTUP and EDITOR was not taken by the daemon (DETAIL).
+One that did not arrive stays queued for the next link-up or measurement.
+One the daemon found malformed would be found so again, and hold back every
+report after it, so it is recorded at ERROR and dropped, and what was queued
+meanwhile is sent."
   (setq zettel-workspace-latency-report--in-flight nil)
-  (zettel-workspace--info zettel-workspace-latency-report--central
-                    "elisp.latency-report.deferred milestones={milestones} latencies={latencies} detail={detail}"
-                    :milestones (length startup) :latencies (length editor) :detail (prin1-to-string detail)))
+  (if (equal (plist-get detail :code) "invalid_argument")
+      (progn
+        (zettel-workspace--error zettel-workspace-latency-report--central
+                           "elisp.latency-report.malformed milestones={milestones} latencies={latencies} detail={detail}"
+                           :milestones (length startup) :latencies (length editor) :detail (prin1-to-string detail))
+        (zettel-workspace-latency-report--forget startup editor)
+        (zettel-workspace-latency-report-flush))
+    (zettel-workspace--info zettel-workspace-latency-report--central
+                      "elisp.latency-report.deferred milestones={milestones} latencies={latencies} detail={detail}"
+                      :milestones (length startup) :latencies (length editor) :detail (prin1-to-string detail))))
 
 (add-hook 'zettel-workspace-link-up-functions #'zettel-workspace-latency-report-flush)
 (add-hook 'zettel-workspace-link-handover-functions #'zettel-workspace-latency-report-flush)

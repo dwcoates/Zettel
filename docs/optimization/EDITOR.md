@@ -9,8 +9,9 @@ from the editor's central log, 2026-12-15 to 2026-12-23, 4,545 stall records and
 - **The worst freeze is not counted.** A deploy's elisp reload runs in one
   piece. 44 reloads in 8 days held the editor 0.9 to 9.6 s each, 170 s together.
   `stall.el` arms its sampler again while it reloads, which forgets the stall.
-  `elisp_reload` has the time; `editor_stall` did not. Since item 2 the stall is
-  counted and named `elisp_reload`.
+  `elisp_reload` has the time; `editor_stall` did not. Since item 2 a reload that
+  stalls the editor is counted and named `elisp_reload`. Since item 1 one takes
+  about 20 ms, under the 0.1 s of a stall.
 - **The stall sampler does not cost what it is charged.** Its records hold 366 s.
   After it closes the window it calls `input-pending-p`, which in the macOS port
   runs the Cocoa event loop (`ns_read_socket`, `[NSApp run]`). Native work that
@@ -45,7 +46,7 @@ from the editor's central log, 2026-12-15 to 2026-12-23, 4,545 stall records and
 | # | What | Measured | How |
 | --- | --- | --- | --- |
 | 1 | The elisp reload and the compile after it | 0.9 to 9.6 s a deploy, then 60 slices; 40% of a day's allocation | done 2026-12-23 (`precompiled-elisp-reload`): a child Emacs compiles what changed, the editor loads compiled code in one piece of 17 to 23 ms |
-| 2 | Stalls without a name | 1,280 s of 1,697 s, of which at least 284 s was the host asleep and no stall at all | built, see below |
+| 2 | Stalls without a name | 1,280 s of 1,697 s, of which at least 284 s was the host asleep and no stall at all | done 2026-12-23 (`attribute-editor-stalls`), see below |
 | 3 | Roster and host pushes, and opening a tab from one | 77 s, 1.7 GB a day | done 2026-12-23 (`cheap-roster-pushes`), see below; a dial no longer holds the editor either |
 | 4 | Garbage collection | 55 to 208 ms each | less allocation (1, 3, 5), a smaller heap, collections taken while nobody types |
 | 5 | Typing in the composer | 2.2 GB on the busiest day | after 2 names it |
@@ -53,10 +54,8 @@ from the editor's central log, 2026-12-15 to 2026-12-23, 4,545 stall records and
 | 7 | Redisplay and native work | not separated yet | after 2 names it |
 | 8 | Opening a workspace, from the key to its tab shown | not measured | a new latency, `workspace_open_shown` |
 
-Items 1, 2 and 3 touch different files and go side by side.
-
-Item 8 waits for item 2, which is changing the same report and its contract. Its
-design came from `start-phase-timing`:
+Item 8 changes the same report and contract as item 2, so it follows it. Its design
+came from `start-phase-timing`:
 
 - A new `zettel.v1.EditorLatencyKind`, from the command that asks for the open to
   the workspace's panels shown in its tab. Buckets on both sides of the 1 s goal.
@@ -76,6 +75,9 @@ design came from `start-phase-timing`:
   if it computed, `blocked` if it waited. There is no `unattributed` left.
 - The daemon takes the host's sleep out, by a clock that stops while the host
   sleeps. A sleep that ended before the daemon started is not known to it.
+- A tab made after a push (item 3) is timed as the timer
+  `zettel-workspace-pieces--run-turn`. `elisp.pieces.ran` says which piece ran for
+  which workspace, and `elisp.push.slow` which push held a daemon stream's filter.
 - `bin/logs.sh --stalls --since 24h` ranks the stalls by culprit and by version.
 - **Not built: the Lisp function inside a slow command or timer.** It needs a CPU
   sampler, and Emacs's own crashed the live editor on 2026-10-25. The way there is

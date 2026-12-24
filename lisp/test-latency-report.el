@@ -187,6 +187,28 @@ resent."
     (should-not zettel-workspace-latency-report--startup)
     (should (zettel-workspace-test-latency-report--recorded-p 'error "elisp.latency-report.refused milestones=1 latencies=0"))))
 
+(ert-deftest zettel-workspace-test-latency-report-a-malformed-report-is-dropped-and-the-next-one-sent ()
+  "A batch the daemon found malformed is recorded at ERROR and never sent again,
+and what was queued while it was out goes next."
+  (zettel-workspace-test-latency-report--with
+    ;; Arrange
+    (let (fail)
+      (cl-letf (((symbol-function 'zettel-workspace-rpc-report-latencies)
+                 (lambda (_conn request &rest keys)
+                   (push request zettel-workspace-test-latency-report--sent)
+                   (unless fail (setq fail (plist-get keys :on-failure))))))
+        (zettel-workspace-latency-report-startup (list (copy-sequence zettel-workspace-test-latency-report--milestone)))
+        (zettel-workspace-latency-report-editor :stall 0.4)
+        ;; Act
+        (funcall fail '(:kind :http :code "invalid_argument" :message "not a method"))))
+    ;; Assert
+    (should (= (length zettel-workspace-test-latency-report--sent) 2))
+    (should (equal (plist-get (car zettel-workspace-test-latency-report--sent) :editor-latencies)
+                   '((:kind :stall :seconds 0.4 :ended-at-ms 1700000000000))))
+    (should-not zettel-workspace-latency-report--startup)
+    (should (zettel-workspace-test-latency-report--recorded-p
+             'error "elisp.latency-report.malformed milestones=1 latencies=0 detail=.*not a method"))))
+
 (ert-deftest zettel-workspace-test-latency-report-an-unknown-answer-arm-is-an-error ()
   "An answer with neither arm is recorded at ERROR and the batch dropped."
   (zettel-workspace-test-latency-report--with
