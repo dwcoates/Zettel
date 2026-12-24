@@ -28,8 +28,9 @@ import (
 )
 
 // Change answers true once check holds, checking now and again at every
-// change the kernel reports under paths, or false once ctx ends first. Its
-// error is a watch that failed: a wait that can no longer see changes would
+// change the kernel reports under paths, or false once ctx ends first. It
+// looks one last time when ctx ends, so what a process did just before the exit
+// that ended ctx (Until) is still seen. Its error is a watch that failed: a wait that can no longer see changes would
 // otherwise only ever end at its bound. RETRY paces a watch a host short of
 // open files refused.
 //
@@ -65,7 +66,7 @@ func Change(ctx context.Context, retry kernelevent.Retry, check func() bool, pat
 		}
 		change, err := f.Wait(ctx)
 		if ctx.Err() != nil {
-			return false, nil
+			return check(), nil
 		}
 		if err != nil {
 			return false, fmt.Errorf("watch %v: %w", followed, err)

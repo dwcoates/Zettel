@@ -296,9 +296,7 @@ func (s *ShimControl) connectOrDeparted(pid int) {
 		return
 	}
 	if errors.Is(context.Cause(alive), errExited) {
-		if !s.dialOpened() {
-			s.pid, s.departed = pid, true
-		}
+		s.pid, s.departed = pid, true
 		return
 	}
 	s.t.Fatalf("waiting for the fake shim's control socket %s (pid %d, alive): %v\ndaemon stderr:\n%s", s.Socket, pid, explainUntilExit(wait, alive), s.d.Stderr())

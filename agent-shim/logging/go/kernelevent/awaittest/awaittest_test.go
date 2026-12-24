@@ -267,6 +267,28 @@ func TestAWaitEndsWithItsContext(t *testing.T) {
 	}
 }
 
+// A process that did what was waited for and then exited did it all the same.
+func TestAWaitLooksOnceMoreWhenItsContextEnds(t *testing.T) {
+	// Arrange: the context ends at the look the watch is under, and only the
+	// next look finds what was waited for. No file changes.
+	wait, cancel := context.WithCancel(context.Background())
+	looks := 0
+	check := func() bool {
+		if looks++; looks == 2 {
+			cancel()
+		}
+		return looks == 3
+	}
+
+	// Act
+	got := awaited(t, wait, check, Files(filepath.Join(t.TempDir(), "never")))
+
+	// Assert
+	if !got {
+		t.Fatal("Change = false for a check that held when the context ended")
+	}
+}
+
 func TestAWaitThatCannotBeFollowedAnswersWhatItCouldNotWatch(t *testing.T) {
 	// Arrange
 	missing := filepath.Join(t.TempDir(), "missing")
