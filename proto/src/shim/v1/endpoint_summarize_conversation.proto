@@ -59,6 +59,10 @@ message SummarizeConversationRequest {
     // transcript.
     SummarizeConversationCarry carry = 5;
   }
+  // The caller's own name for this summary, unique among all it asks for:
+  // conversation.v1.SessionSummarizerRunning carries it back. Empty is a caller
+  // that does not follow the summarizer's start, and nothing is stated for it.
+  string summary_id = 6;
 }
 
 // The conversation to compact before it is resumed.

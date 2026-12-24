@@ -419,7 +419,7 @@ message SessionUpdate {
     // whenever it changes and restated on every WatchSession open. See
     // SessionResponseWait, which carries the level's whole contract.
     SessionResponseWait response_wait = 44;
-    // THE SUMMARIZER THE NEXT START WAITS ON IS UP: its vendor process has
+    // EVENT: THE SUMMARIZER THE NEXT START WAITS ON IS UP: its vendor process has
     // opened and only the model's answer is outstanding. See
     // SessionSummarizerRunning, which carries the arm's whole contract.
     SessionSummarizerRunning summarizer_running = 45;
@@ -500,8 +500,8 @@ message SessionResponseWaitAnswered {}
 //   - Stated once per SummarizeConversation, `compact` and `carry` alike, the
 //     moment the first vendor process it starts reports that it has opened
 //     (the vendor's `system/init`), and never before.
-//   - Restated on every WatchSession opened while that summary is still being
-//     written, so a watch that attaches late misses nothing.
+//   - An EVENT, never restated: a watch that opens later is not told it, so
+//     the caller opens its watch BEFORE it asks for the summary.
 //   - NEVER stated for a summary that needed no process or whose process never
 //     opened, and nothing is stated when a summary ends: the
 //     SummarizeConversation answer is its end.
@@ -512,7 +512,15 @@ message SessionResponseWaitAnswered {}
 // A CONSUMER THAT HEARS NOTHING ASSUMES THE PROCESS IS STILL STARTING until the
 // SummarizeConversation answers, which is also how it reads a shim that
 // predates this arm.
-message SessionSummarizerRunning {}
+message SessionSummarizerRunning {
+  // WHICH SUMMARY: the `summary_id` of the SummarizeConversationRequest it was
+  // asked by, verbatim. Never empty.
+  //
+  // A caller that stopped waiting leaves its summary running on the shim, so
+  // the summary a consumer hears of may not be the one it waits on. CONSUMER
+  // OBLIGATION: act only on the id of the summary it asked for.
+  string summary_id = 1;
+}
 
 // A JOINING PROMPT AN ASK OVERTOOK, TAKEN BACK (owner ruling, 2026-10-23).
 //

@@ -1762,7 +1762,7 @@ type SessionUpdate_ResponseWait struct {
 }
 
 type SessionUpdate_SummarizerRunning struct {
-	// THE SUMMARIZER THE NEXT START WAITS ON IS UP: its vendor process has
+	// EVENT: THE SUMMARIZER THE NEXT START WAITS ON IS UP: its vendor process has
 	// opened and only the model's answer is outstanding. See
 	// SessionSummarizerRunning, which carries the arm's whole contract.
 	SummarizerRunning *SessionSummarizerRunning `protobuf:"bytes,45,opt,name=summarizer_running,json=summarizerRunning,proto3,oneof"`
@@ -2040,8 +2040,8 @@ func (*SessionResponseWaitAnswered) Descriptor() ([]byte, []int) {
 //   - Stated once per SummarizeConversation, `compact` and `carry` alike, the
 //     moment the first vendor process it starts reports that it has opened
 //     (the vendor's `system/init`), and never before.
-//   - Restated on every WatchSession opened while that summary is still being
-//     written, so a watch that attaches late misses nothing.
+//   - An EVENT, never restated: a watch that opens later is not told it, so
+//     the caller opens its watch BEFORE it asks for the summary.
 //   - NEVER stated for a summary that needed no process or whose process never
 //     opened, and nothing is stated when a summary ends: the
 //     SummarizeConversation answer is its end.
@@ -2053,7 +2053,14 @@ func (*SessionResponseWaitAnswered) Descriptor() ([]byte, []int) {
 // SummarizeConversation answers, which is also how it reads a shim that
 // predates this arm.
 type SessionSummarizerRunning struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// WHICH SUMMARY: the `summary_id` of the SummarizeConversationRequest it was
+	// asked by, verbatim. Never empty.
+	//
+	// A caller that stopped waiting leaves its summary running on the shim, so
+	// the summary a consumer hears of may not be the one it waits on. CONSUMER
+	// OBLIGATION: act only on the id of the summary it asked for.
+	SummaryId     string `protobuf:"bytes,1,opt,name=summary_id,json=summaryId,proto3" json:"summary_id,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -2086,6 +2093,13 @@ func (x *SessionSummarizerRunning) ProtoReflect() protoreflect.Message {
 // Deprecated: Use SessionSummarizerRunning.ProtoReflect.Descriptor instead.
 func (*SessionSummarizerRunning) Descriptor() ([]byte, []int) {
 	return file_conversation_v1_session_proto_rawDescGZIP(), []int{16}
+}
+
+func (x *SessionSummarizerRunning) GetSummaryId() string {
+	if x != nil {
+		return x.SummaryId
+	}
+	return ""
 }
 
 // A JOINING PROMPT AN ASK OVERTOOK, TAKEN BACK (owner ruling, 2026-10-23).
@@ -8859,8 +8873,10 @@ const file_conversation_v1_session_proto_rawDesc = "" +
 	"\banswered\x18\x03 \x01(\v2,.conversation.v1.SessionResponseWaitAnsweredH\x00R\bansweredB\a\n" +
 	"\x05state\"\x1d\n" +
 	"\x1bSessionResponseWaitAwaiting\"\x1d\n" +
-	"\x1bSessionResponseWaitAnswered\"\x1a\n" +
-	"\x18SessionSummarizerRunning\"p\n" +
+	"\x1bSessionResponseWaitAnswered\"9\n" +
+	"\x18SessionSummarizerRunning\x12\x1d\n" +
+	"\n" +
+	"summary_id\x18\x01 \x01(\tR\tsummaryId\"p\n" +
 	"\x14SessionJoinWithdrawn\x12+\n" +
 	"\x04turn\x18\x01 \x01(\v2\x17.conversation.v1.TurnIdR\x04turn\x12+\n" +
 	"\x04into\x18\x02 \x01(\v2\x17.conversation.v1.TurnIdR\x04into\",\n" +

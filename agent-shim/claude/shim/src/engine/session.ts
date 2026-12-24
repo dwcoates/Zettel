@@ -1556,13 +1556,6 @@ export function createEngine(deps: EngineDeps): SessionEngine {
    */
   let compactedForStart: string | undefined;
   /**
-   * The latest SummarizeConversation asked of this shim, the one the
-   * `summarizer_running` level speaks of. A caller whose bound ran out leaves
-   * its summary running here, and that one must neither state the level for the
-   * summary asked after it nor withdraw it.
-   */
-  let latestSummary = 0;
-  /**
    * The summarizer model the last compaction's request named ("" for the
    * session's own), restated on the phases StartSession says after it.
    */
@@ -7383,30 +7376,9 @@ export function createEngine(deps: EngineDeps): SessionEngine {
       LOGGER.info(context, "refused SummarizeConversation: {detail}", { detail });
       return summarizeConversationRefused({ kind: "alreadyStarted" }, detail);
     }
-    const summary = ++latestSummary;
-    // AN ABANDONED SUMMARY'S STATEMENT IS NOT THIS ONE'S.
-    pushes.withdraw("summarizerRunning");
-    try {
-      return await summarizeFor(use, model, summarizer.scope, context, () => {
-        if (summary === latestSummary) noteSummarizerRunning();
-      });
-    } finally {
-      // ITS SUMMARIZER RUNS NO MORE, however the summary ended, so a watch
-      // opened from here on is not told that it does.
-      if (summary === latestSummary) pushes.withdraw("summarizerRunning");
-    }
-  }
-
-  /** What {@link summarizeConversation} answers for USE, on a shim that has not started. */
-  async function summarizeFor(
-    use: Exclude<shimv1.SummarizeConversationRequest["use"], { case: undefined }>,
-    model: string,
-    scope: conversationv1.SessionCompactScope,
-    context: Record<string, unknown>,
-    onSummarizerOpened: () => void,
-  ): Promise<shimv1.SummarizeConversationResponse> {
+    const onSummarizerOpened = summarizerRunningStatedOnce(request.summaryId);
     if (use.case === "carry") {
-      const carried = await carrySummary(use.value.vendorSessionId, model, scope, onSummarizerOpened);
+      const carried = await carrySummary(use.value.vendorSessionId, model, summarizer.scope, onSummarizerOpened);
       return carried.ok
         ? summarizeConversationCarried(carried.text)
         : refuseSummary(carried.retry, carried.error, carried.apiFailure, context);
@@ -7427,7 +7399,7 @@ export function createEngine(deps: EngineDeps): SessionEngine {
     rolledBackTurns.clear();
     for (const turn of use.value.rolledBackTurns) rolledBackTurns.add(turn.value);
     compactedForStart = undefined;
-    const outcome = await compact(vendorSessionId, facts, model, scope, onSummarizerOpened);
+    const outcome = await compact(vendorSessionId, facts, model, summarizer.scope, onSummarizerOpened);
     if (!outcome.ok) return refuseSummary(outcome.retry, outcome.error, outcome.apiFailure, context);
     compactedForStart = vendorSessionId;
     return summarizeConversationCompacted(facts.contextTokens, outcome.tokensAfter);
@@ -7654,18 +7626,27 @@ export function createEngine(deps: EngineDeps): SessionEngine {
   }
 
   /**
-   * State that the summarizer's vendor process has opened
-   * (conversation.v1.SessionSummarizerRunning): the daemon lets another start
-   * take this one's slot while the model writes. A level, so the later parts of
-   * one conversation state nothing new.
+   * What the summary SUMMARY_ID runs as each of its vendor processes opens: the
+   * first is stated (conversation.v1.SessionSummarizerRunning), so the daemon
+   * lets another start take this one's slot while the model writes, and the
+   * later parts of one long conversation state nothing.
+   *
+   * THE STATEMENT NAMES ITS SUMMARY, because a caller whose bound ran out
+   * leaves its own running here: that one still states its opening, and the
+   * daemon waiting on another reads that it is not its own.
    */
-  function noteSummarizerRunning(): void {
-    const stated = pushes.push(
-      create(conversationv1.SessionUpdateSchema, {
-        update: { case: "summarizerRunning", value: create(conversationv1.SessionSummarizerRunningSchema, {}) },
-      }),
-    );
-    if (stated) LOGGER.debug({}, "the summarizer's vendor process opened; stated on the session stream");
+  function summarizerRunningStatedOnce(summaryId: string): () => void {
+    let stated = summaryId === "";
+    return () => {
+      if (stated) return;
+      stated = true;
+      pushes.push(
+        create(conversationv1.SessionUpdateSchema, {
+          update: { case: "summarizerRunning", value: create(conversationv1.SessionSummarizerRunningSchema, { summaryId }) },
+        }),
+      );
+      LOGGER.debug({ summary_id: summaryId }, "the summarizer's vendor process opened; stated on the session stream");
+    };
   }
 
   /**

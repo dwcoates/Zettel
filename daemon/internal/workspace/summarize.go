@@ -92,12 +92,13 @@ func (f *Fleet) summarizeBeforeStart(ctx context.Context, log dlog.Logger, ws id
 // summarizeBound, and answers its success or the labeled error its failure
 // is.
 func (f *Fleet) summarize(ctx context.Context, log dlog.Logger, ws ids.WorkspaceID, client shimclient.Client, req *shimv1.SummarizeConversationRequest) (*shimv1.SummarizeConversationSuccess, error) {
+	req.SummaryId = wsm.NewSummaryID()
 	fields := summarizeFields(req)
 	log.Info(opSummarize, "asking the shim for the summary before the start", fields)
 	asked := f.now()
 	summarizeCtx, end := clock.System{}.WithTimeout(ctx, f.summarizeBound)
 	defer end()
-	stopYielding := f.yieldSlotWhileSummarizing(summarizeCtx, log, ws, client)
+	stopYielding := f.yieldSlotWhileSummarizing(summarizeCtx, log, ws, client, req.GetSummaryId())
 	response, err := client.SummarizeConversation(summarizeCtx, req)
 	stopYielding()
 	fields["elapsed_ms"] = f.now().Sub(asked).Milliseconds()
@@ -185,11 +186,15 @@ func (f *Fleet) summarize(ctx context.Context, log dlog.Logger, ws ids.Workspace
 // says where the one ends and the other begins
 // (conversation.v1.SessionSummarizerRunning).
 //
+// ONLY THE SUMMARY SUMMARYID YIELDS THE SLOT. A start whose caller left leaves
+// its summary running on the held shim, and that one's process coming up says
+// nothing of the process this slot covers.
+//
 // A SUMMARY THAT CANNOT BE WATCHED KEEPS ITS SLOT, as does one whose shim says
 // nothing: the starts behind it wait as long as it takes, and nothing fails.
-func (f *Fleet) yieldSlotWhileSummarizing(ctx context.Context, log dlog.Logger, ws ids.WorkspaceID, client shimclient.Client) func() {
+func (f *Fleet) yieldSlotWhileSummarizing(ctx context.Context, log dlog.Logger, ws ids.WorkspaceID, client shimclient.Client, summaryID string) func() {
 	stop, err := watchSessionUpdates(ctx, client, func(update *conversationv1.SessionUpdate) {
-		if update.GetSummarizerRunning() == nil || !f.startSlots.StepAside(ws) {
+		if update.GetSummarizerRunning().GetSummaryId() != summaryID || !f.startSlots.StepAside(ws) {
 			return
 		}
 		log.Info(opSummarize, "the summarizer's process is up; the start's slot goes to the next in line while the model writes", dlog.Context{
@@ -199,10 +204,11 @@ func (f *Fleet) yieldSlotWhileSummarizing(ctx context.Context, log dlog.Logger, 
 		log.Info(opSummarize, "the watch for the summarizer's process ended before the summary did", dlog.Context{"cause": err.Error()})
 	})
 	if err != nil {
-		// A CALLER THAT LEFT, a stand-down this daemon ordered and a shim
-		// handed over are no fault of the watch's: the summary's own call ends
-		// the same way next, and states which it was.
-		if ctx.Err() == nil && !errors.Is(err, shimclient.ErrStandDownOrdered) && !errors.Is(err, shimclient.ErrDetached) {
+		// A CALLER THAT LEFT, a stand-down this daemon ordered, a shim handed
+		// over and a shim that died are no fault of the watch's: the summary's
+		// own call ends the same way next, and states which it was.
+		if ctx.Err() == nil && !errors.Is(err, shimclient.ErrStandDownOrdered) && !errors.Is(err, shimclient.ErrDetached) &&
+			!errors.Is(err, shimclient.ErrShimDied) {
 			log.Warn(opSummarize, "the summary holds its start's slot throughout: the watch for the summarizer's process would not open",
 				dlog.Context{"cause": err.Error()})
 		}
@@ -234,6 +240,7 @@ func (f *Fleet) takeSlotBack(ctx context.Context, log dlog.Logger, ws ids.Worksp
 // conversation, and the summarizer the request named.
 func summarizeFields(req *shimv1.SummarizeConversationRequest) dlog.Context {
 	fields := dlog.Context{
+		"summary_id":      req.GetSummaryId(),
 		"requested_model": req.GetSummarizer().GetModel().GetName(),
 		"scope":           conversationv1.SessionCompactScope_name[int32(req.GetSummarizer().GetScope())],
 	}

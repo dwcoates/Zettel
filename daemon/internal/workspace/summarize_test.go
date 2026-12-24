@@ -79,7 +79,11 @@ func TestSummarizeBeforeStartAsksTheResumesCompaction(t *testing.T) {
 			RolledBackTurns: []*conversationv1.TurnId{{Value: "turn-2"}},
 		}},
 	}
-	if len(f.client.summaries) != 1 || !proto.Equal(f.client.summaries[0], want) {
+	if len(f.client.summaries) != 1 || f.client.summaries[0].GetSummaryId() == "" {
+		t.Fatalf("SummarizeConversation requests = %v, want exactly one, naming its summary", f.client.summaries)
+	}
+	want.SummaryId = f.client.summaries[0].GetSummaryId()
+	if !proto.Equal(f.client.summaries[0], want) {
 		t.Fatalf("SummarizeConversation requests = %v, want exactly %v", f.client.summaries, want)
 	}
 }
@@ -419,7 +423,9 @@ func compactingOnOneSlot(t *testing.T) (*fleetFixture, ids.WorkspaceID) {
 	f := newFleetFixture(t)
 	f.fleet.startSlots = startslots.New(1)
 	ws := owing(f, wsm.OwedStartWork{Compact: true})
-	f.client.summaryFrames = []*shimv1.WatchSessionResponse{summarizerRunningFrame()}
+	f.client.summaryFrames = func(summaryID string) []*shimv1.WatchSessionResponse {
+		return []*shimv1.WatchSessionResponse{summarizerRunningFrame(summaryID)}
+	}
 	f.client.summarizeHold = make(chan struct{})
 	f.client.summarizing = make(chan struct{})
 	f.client.response = startedResponse("vendor-1")
@@ -525,6 +531,9 @@ func TestAStartThatEndsDuringItsSummaryLeaksNoSlot(t *testing.T) {
 			if _, ok := f.fleet.startSlots.TryAcquire("later"); !ok || f.fleet.startSlots.Waiting() != 0 {
 				t.Fatalf("the one slot is free = %v with %d in line, want it free and nobody waiting", ok, f.fleet.startSlots.Waiting())
 			}
+			if _, ok := f.fleet.startSlots.TryAcquire("one too many"); ok {
+				t.Fatal("a second slot is free in a pool of one: the ended start gave its slot back twice")
+			}
 		})
 	}
 }
@@ -541,7 +550,17 @@ func TestASummaryKeepsItsSlotWhenTheShimDoesNotSayItsSummarizerIsUp(t *testing.T
 		{
 			name: "a shim that says something else",
 			arrange: func(f *fleetFixture) {
-				f.client.summaryFrames = []*shimv1.WatchSessionResponse{phaseFrame()}
+				f.client.summaryFrames = func(string) []*shimv1.WatchSessionResponse {
+					return []*shimv1.WatchSessionResponse{phaseFrame()}
+				}
+			},
+		},
+		{
+			name: "a shim that says it of a summary an earlier start left running",
+			arrange: func(f *fleetFixture) {
+				f.client.summaryFrames = func(string) []*shimv1.WatchSessionResponse {
+					return []*shimv1.WatchSessionResponse{summarizerRunningFrame("an-earlier-summary")}
+				}
 			},
 		},
 		{
@@ -556,6 +575,10 @@ func TestASummaryKeepsItsSlotWhenTheShimDoesNotSayItsSummarizerIsUp(t *testing.T
 		{
 			name:    "a shim handed to a successor",
 			arrange: func(f *fleetFixture) { f.client.watchSessionErr = shimclient.ErrDetached },
+		},
+		{
+			name:    "a shim that died",
+			arrange: func(f *fleetFixture) { f.client.watchSessionErr = shimclient.ErrShimDied },
 		},
 	}
 	for _, tt := range tests {

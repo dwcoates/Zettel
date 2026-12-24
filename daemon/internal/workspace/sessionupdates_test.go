@@ -24,7 +24,7 @@ func TestWatchSessionUpdatesHandsOverEachUpdate(t *testing.T) {
 
 	// Act: a re-announcement is no update, and is passed over.
 	client.sessionStream <- &shimv1.WatchSessionResponse{Frame: &shimv1.WatchSessionResponse_SessionStarted{SessionStarted: &conversationv1.SessionStarted{}}}
-	client.sessionStream <- summarizerRunningFrame()
+	client.sessionStream <- summarizerRunningFrame("summary-1")
 
 	// Assert.
 	if u := <-got; u.GetSummarizerRunning() == nil {
@@ -95,9 +95,10 @@ func (c *streamKeepingClient) WatchSession(ctx context.Context) (shimclient.Stre
 	return stream, nil
 }
 
-// summarizerRunningFrame is the shim saying its summarizer's process is up.
-func summarizerRunningFrame() *shimv1.WatchSessionResponse {
+// summarizerRunningFrame is the shim saying the process of the summary
+// SUMMARYID is up.
+func summarizerRunningFrame(summaryID string) *shimv1.WatchSessionResponse {
 	return &shimv1.WatchSessionResponse{Frame: &shimv1.WatchSessionResponse_Update{Update: &conversationv1.SessionUpdate{
-		Update: &conversationv1.SessionUpdate_SummarizerRunning{SummarizerRunning: &conversationv1.SessionSummarizerRunning{}},
+		Update: &conversationv1.SessionUpdate_SummarizerRunning{SummarizerRunning: &conversationv1.SessionSummarizerRunning{SummaryId: summaryID}},
 	}}}
 }

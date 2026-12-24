@@ -13655,6 +13655,23 @@ describe("SummarizeConversation's compact, and the start that follows it", () =>
       ]);
     });
 
+    it("states that its summarizer is up once, at the first part's process", async () => {
+      // Arrange
+      const prompts: string[] = [];
+      const h = harness({ onInferenceCreated: readingSummarizer(prompts, (index) => `summary-${index}`) });
+      overWindow(h);
+      const push = vi.spyOn(h.engine.pushes, "push");
+      const request = compactRequest("resume-1");
+      request.summaryId = "summary-1";
+
+      // Act
+      await h.engine.summarizeConversation(request);
+
+      // Assert
+      const stated = push.mock.calls.flatMap(([{ update }]) => (update.case === "summarizerRunning" ? [update.value.summaryId] : []));
+      expect({ parts: prompts.length, stated }).toEqual({ parts: 2, stated: ["summary-1"] });
+    });
+
     it("carries the summary so far into the next part", async () => {
       // Arrange
       const prompts: string[] = [];
@@ -24248,14 +24265,18 @@ describe("handing the session to another shim", () => {
  * once the process is up, never before and never after the summary.
  */
 describe("stating that a summary's vendor process is up", () => {
-  const carry = (): shimv1.SummarizeConversationRequest => {
-    const request = compactRequest("resume-1");
+  const named = (request: shimv1.SummarizeConversationRequest, summaryId: string): shimv1.SummarizeConversationRequest => {
+    request.summaryId = summaryId;
+    return request;
+  };
+  const carry = (summaryId: string): shimv1.SummarizeConversationRequest => {
+    const request = named(compactRequest("resume-1"), summaryId);
     request.use = { case: "carry", value: create(shimv1.SummarizeConversationCarrySchema, { vendorSessionId: "resume-1" }) };
     return request;
   };
   const uses = [
-    { use: "compact", request: () => compactRequest("resume-1") },
-    { use: "carry", request: carry },
+    { use: "compact", request: () => named(compactRequest("resume-1"), "summary-1") },
+    { use: "carry", request: () => carry("summary-1") },
   ];
 
   /** A harness holding the conversation, whose summarizer streams what EMIT gives it. */
@@ -24265,28 +24286,13 @@ describe("stating that a summary's vendor process is up", () => {
     return h;
   }
 
-  /** Every arm the engine pushes from here on, told to HEARD as it is pushed. */
-  function watchArms(h: Harness, heard: (arm: string) => void): void {
+  /** The summary each statement pushed from here on names, told to HEARD as it is pushed. */
+  function watchStatements(h: Harness, heard: (summaryId: string) => void): void {
     const real = h.engine.pushes.push.bind(h.engine.pushes);
     vi.spyOn(h.engine.pushes, "push").mockImplementation((update) => {
-      heard(update.update.case ?? "");
+      if (update.update.case === "summarizerRunning") heard(update.update.value.summaryId);
       return real(update);
     });
-  }
-
-  /** What a watch opened now is told, after its diagnostics, before TITLE. */
-  async function armsOnOpening(h: Harness): Promise<string[]> {
-    const stream = h.engine.pushes.subscribe()[Symbol.asyncIterator]();
-    h.engine.pushes.push(create(conversationv1.SessionUpdateSchema, {
-      update: { case: "title", value: create(conversationv1.SessionTitleSchema, { text: "the last fact" }) },
-    }));
-    const arms: string[] = [];
-    for (;;) {
-      const next = await stream.next();
-      const arm = next.done === true ? "title" : (next.value.update.case ?? "");
-      if (arm === "title") return arms;
-      arms.push(arm);
-    }
   }
 
   it.each(uses)("states it before the model answers a $use", async ({ request }) => {
@@ -24296,104 +24302,98 @@ describe("stating that a summary's vendor process is up", () => {
       summarizer = query;
       query.emit(initMessage({}));
     });
-    watchArms(h, (arm) => {
-      if (arm === "summarizerRunning") summarizer?.emit(resultMessage("99999999-9999-4999-8999-999999999991"));
+    const stated: string[] = [];
+    watchStatements(h, (summaryId) => {
+      stated.push(summaryId);
+      summarizer?.emit(resultMessage("99999999-9999-4999-8999-999999999991"));
     });
 
     // Act
     const response = await h.engine.summarizeConversation(request());
 
     // Assert
-    expect(response.result.case).toBe("success");
+    expect({ answer: response.result.case, stated }).toEqual({ answer: "success", stated: ["summary-1"] });
   });
 
-  it("tells it to a watch that opens while the model writes", async () => {
-    // Arrange
+  it("does not restate it to a watch that opens while the model writes", async () => {
+    // Arrange: the next start's watch opens while an abandoned summary runs.
     let summarizer: ScriptedQuery | undefined;
     const h = summarizing((query) => {
       summarizer = query;
       query.emit(initMessage({}));
     });
-    const stated = new Promise<void>((resolve) => watchArms(h, (arm) => arm === "summarizerRunning" && resolve()));
-    const answered = h.engine.summarizeConversation(carry());
-    await stated;
+    const running = new Promise<string>((resolve) => watchStatements(h, resolve));
+    const abandoned = h.engine.summarizeConversation(carry("summary-1"));
+    await running;
 
     // Act
-    const arms = await armsOnOpening(h);
+    const stream = h.engine.pushes.subscribe()[Symbol.asyncIterator]();
+    h.engine.pushes.push(create(conversationv1.SessionUpdateSchema, {
+      update: { case: "title", value: create(conversationv1.SessionTitleSchema, { text: "the last fact" }) },
+    }));
+    const arms: string[] = [];
+    while (!arms.includes("title")) {
+      const next = await stream.next();
+      if (next.done === true) break;
+      arms.push(next.value.update.case ?? "");
+    }
 
     // Assert
-    expect(arms).toContain("summarizerRunning");
-    summarizer?.emit(resultMessage("99999999-9999-4999-8999-999999999992"));
-    await answered;
-  });
-
-  it.each([
-    { how: "was written", end: (query: ScriptedQuery) => emitSummary(query, "99999999-9999-4999-8999-999999999993") },
-    {
-      how: "failed",
-      end: (query: ScriptedQuery) => {
-        query.emit(initMessage({}));
-        query.emit(errorResultMessage({ errors: ["the budget is exhausted"] }));
-      },
-    },
-  ])("tells a watch nothing of it once the summary $how", async ({ end }) => {
-    // Arrange
-    const h = summarizing(end);
-    await h.engine.summarizeConversation(carry());
-
-    // Act
-    const arms = await armsOnOpening(h);
-
-    // Assert
+    expect(arms).toContain("title");
     expect(arms).not.toContain("summarizerRunning");
+    summarizer?.emit(resultMessage("99999999-9999-4999-8999-999999999992"));
+    await abandoned;
   });
 
-  it("keeps an abandoned summary from speaking for the one asked after it", async () => {
-    // Arrange: a caller left its first summary, whose process opens and ends late.
+  it("names its own summary when an abandoned one's process opens after it", async () => {
+    // Arrange: a caller left its first summary, whose process opens late.
     let created: (query: ScriptedQuery) => void = () => undefined;
     /** The next summarizer the engine starts. */
     const next = (): Promise<ScriptedQuery> => new Promise((resolve) => (created = resolve));
     const h = summarizing((query) => created(query));
-    let stated = 0;
-    let told: () => void = () => undefined;
-    const running = new Promise<void>((resolve) => (told = resolve));
-    watchArms(h, (arm) => {
-      if (arm !== "summarizerRunning") return;
-      stated += 1;
-      told();
-    });
+    const stated: string[] = [];
+    watchStatements(h, (summaryId) => stated.push(summaryId));
     const firstCreated = next();
-    const abandoned = h.engine.summarizeConversation(carry());
+    const abandoned = h.engine.summarizeConversation(carry("abandoned"));
     const first = await firstCreated;
     const secondCreated = next();
-    const asked = h.engine.summarizeConversation(carry());
+    const asked = h.engine.summarizeConversation(carry("asked"));
     const second = await secondCreated;
 
     // Act
-    emitSummary(first, "99999999-9999-4999-8999-999999999994");
+    emitSummary(second, "99999999-9999-4999-8999-999999999994");
+    await asked;
+    emitSummary(first, "99999999-9999-4999-8999-999999999995");
     await abandoned;
-    const statedByAbandoned = stated;
-    second.emit(initMessage({}));
-    await running;
-    const arms = await armsOnOpening(h);
 
     // Assert
-    expect({ statedByAbandoned, arms: arms.includes("summarizerRunning") }).toEqual({ statedByAbandoned: 0, arms: true });
-    second.emit(resultMessage("99999999-9999-4999-8999-999999999995"));
-    await asked;
+    expect(stated).toEqual(["asked", "abandoned"]);
+  });
+
+  it("states nothing for a caller that did not name its summary", async () => {
+    // Arrange
+    const h = summarizing((query) => emitSummary(query, "99999999-9999-4999-8999-999999999996"));
+    const stated: string[] = [];
+    watchStatements(h, (summaryId) => stated.push(summaryId));
+
+    // Act
+    const response = await h.engine.summarizeConversation(carry(""));
+
+    // Assert
+    expect({ answer: response.result.case, stated }).toEqual({ answer: "success", stated: [] });
   });
 
   it("states nothing of a summarizer that could not be started", async () => {
     // Arrange
     const h = harness({ createInferenceFailsFrom: 0 });
     writeTranscript(h.configDir, h.cwd, "resume-1", [assistantLine()]);
-    const arms: string[] = [];
-    watchArms(h, (arm) => arms.push(arm));
+    const stated: string[] = [];
+    watchStatements(h, (summaryId) => stated.push(summaryId));
 
     // Act
-    await h.engine.summarizeConversation(carry());
+    await h.engine.summarizeConversation(carry("summary-1"));
 
     // Assert
-    expect(arms).not.toContain("summarizerRunning");
+    expect(stated).toEqual([]);
   });
 });

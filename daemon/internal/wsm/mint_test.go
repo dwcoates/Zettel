@@ -16,6 +16,7 @@ func TestMintedIDsHaveTheSocketBudgetLength(t *testing.T) {
 		{name: "instance", got: string(wsm.NewInstanceID())},
 		{name: "lease", got: string(wsm.NewLeaseID())},
 		{name: "turn", got: string(wsm.NewTurnID())},
+		{name: "summary", got: wsm.NewSummaryID()},
 		{name: "task", got: string(wsm.NewTaskID())},
 		{name: "fault", got: string(wsm.NewFaultID())},
 	}

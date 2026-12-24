@@ -240,7 +240,6 @@ const OWNERS: readonly Owner[] = [
       preInitKindsDropped: START,
       liveSignalMisses: START,
       compactedForStart: START,
-      latestSummary: START,
       pendingContextCuts: START,
       converterDefectThisMessage: "set and read within one message",
       lostRowsAtStandDown: "this process's exit code",
