@@ -303,8 +303,9 @@ and the handover is proven in `internal/drain`, `internal/rollout`,
 
 ### Coverage the second adversarial audit added
 
-Folded into the suites above rather than listed twice; recorded here so the
-audit's charge can be reconciled against the files.
+Recorded so the audit's charge can be reconciled against the files. Most of
+these are unit tests now, each named in the row of the test that stood here in
+`docs/optimization/tier-moves/audit-*.tsv`.
 
 - HOLD ARMS: `uninterruptible_turn` (a /clear's turn open) reaches the tray
   with NO classifying push and refuses release; a revival-time entry carries
@@ -331,8 +332,9 @@ audit's charge can be reconciled against the files.
 
 ### Coverage the third adversarial audit added
 
-Folded into the suites above rather than listed twice; recorded here so the
-audit's charge can be reconciled against the files.
+Recorded so the audit's charge can be reconciled against the files. Most of
+these are unit tests now, each named in the row of the test that stood here in
+`docs/optimization/tier-moves/audit-*.tsv`.
 
 - THE SUBSCRIPTION INVARIANT, FLUSH-ON-ACCEPT, THE NO-CHANGE PROBES AND THE
   TRANSPORT-CLOSED REFUSALS of the standing streams are `internal/server`'s

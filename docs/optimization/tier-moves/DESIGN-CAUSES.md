@@ -6,7 +6,7 @@ search and reading, with who fixes what is left.
 
 | Item | Today | What is left, and who does it |
 | --- | --- | --- |
-| 4.1 Test-only knobs | Four left with their last tests: the first watcher start hold, the feed tail retention, the footer's momentary dwell and the merge pause in terminal. The merge pause after a capture (`ZETTEL_MERGE_PAUSE_AFTER_CAPTURE`) left too, with the e2e step that set it. `ZETTEL_TEST_ADOPT_AWAITS_PARTICIPANTS` holds the handover gap for tests that stay. | Nothing. |
+| 4.1 Test-only knobs | Four left with their last tests: the first watcher start hold, the feed tail retention, the footer's momentary dwell and the merge pause in terminal. The merge pause after a capture (`ZETTEL_MERGE_PAUSE_AFTER_CAPTURE`) left too, with the e2e step that set it. `ZETTEL_TEST_ADOPT_AWAITS_PARTICIPANTS` holds the handover gap for tests that stay. Three have no user left but their own tests: `ZETTEL_HOLDOUT_WARN_EVERY`, `ZETTEL_TEST_KEEPALIVE_INTERVAL` and `ZETTEL_TEST_SMALL_CONTEXT_TOKENS`. | The last three (README, item 4). |
 | 4.2 Turn order composed only in `graph.go` | Gone: `internal/turnpath` composes it, and its own tests hold the order. | Nothing. |
 | 4.3 Shutdown order lives in defer order | Holds in `cmd/zettel/run.go`. Only the roster changers' order is a list. The teardown tests cover its report, not its order. | One ordered list of named steps with a test of the order, agreed with `daemon-decomposition`. |
 | 4.4 Decisions visible only as log text | Not a blocker any more. `classifySource` returns its answer and has unit tests. `turn_open_at_attach` is asserted by `sessionwatcher` unit tests. | Nothing for the tier. |

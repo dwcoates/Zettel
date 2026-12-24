@@ -373,7 +373,7 @@ to every harness, fake and fixture a test uses, in every language.
   written before its declaration closes the latch. In the daemon harness:
   - a boot's warnings go in `harness.Opts.ExpectWarnings`, never in an
     `ExpectWarnings` call after `StartDaemon` returns (the daemon writes them
-    while it boots, as does a fixture with a short `IdleCutoffMS`);
+    while it boots);
   - a mid-life warning is declared right after its daemon is made, before
     the act that writes it;
   - a failing exit that is the subject is declared with
