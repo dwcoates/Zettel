@@ -58,48 +58,55 @@ readonly SKILL="skills/zettel-merge-queue/SKILL.md"
 readonly RUN_REGISTRY="zettel-safe-test-runs"
 readonly RUN_MARKER="ZETTEL_SAFE_TEST_RUN"
 
-# descends_from ROOTS succeeds when this hook descends from one of the processes
-# ROOTS names (pids joined by commas). It walks their descendants together, one
-# generation of all of them per `pgrep -P`, never `ps`: `ps`
-# reads every process's task, and one wedged process left every `ps` on the
-# machine stuck in the kernel, so each ref write's committed phase, and with it
-# git, hung with it (2026-10-23: every new workspace's `git worktree add`).
-# pgrep reads only the kernel's process table, so no other process's state can
-# stall it. `-a` keeps this hook, an ancestor of the pgrep, in the answer.
-descends_from() {
-  local frontier="$1" next status
-  while [ -n "$frontier" ]; do
-    set +e
-    next="$(pgrep -a -P "$frontier")"
-    status=$?
-    set -e
-    case "$status" in
-      0) ;;
-      1) return 1 ;;
-      *)
-        echo "[safe-test-run] reference-transaction: pgrep -a -P $frontier failed (exit $status) while judging whether this git belongs to a run. The refs below went unjudged:" >&2
-        printf '%s\n' "$TX" | sed 's/^/[safe-test-run]   /' >&2
-        exit 1
-        ;;
-    esac
-    grep -qxF -- "$$" <<<"$next" && return 0
-    frontier="$(paste -sd, - <<<"$next")"
+# read_ancestors sets ANCESTORS to " PID PID ... ": this hook and every process
+# above it. `pgrep` leaves its own ancestors out of what it lists unless given
+# `-a`, so they are what the `-a` listing holds and the plain one does not: two
+# calls, however many runs are registered. A walk down from each run's root
+# cost about four `pgrep`s a run, seconds of silence in every ref write on a
+# busy host (2026-12-23: worktree creates killed at their bound).
+#
+# Never `ps`: it reads every process's task, and one wedged process left every
+# `ps` on the machine stuck in the kernel, so each ref write's committed phase,
+# and with it git, hung with it (2026-10-23: every new workspace's `git
+# worktree add`). pgrep reads only the kernel's process table, so no other
+# process's state can stall it.
+#
+# The `-a` listing is taken first, so a process born between the two calls is in
+# neither's difference. One that exits between them is, and descends_from's
+# liveness check drops it.
+ANCESTORS=""
+read_ancestors() {
+  local all others pid found=" "
+  all="$(pgrep -a .)" || unjudged "pgrep -a . failed (exit $?)"
+  others="$(pgrep .)" || unjudged "pgrep . failed (exit $?)"
+  others=" ${others//$'\n'/ } "
+  for pid in $all; do
+    [[ $others == *" $pid "* ]] || found+="$pid "
   done
-  return 1
+  # This hook is the listing pgrep's ancestor. A pgrep that says otherwise does
+  # not leave ancestors out, and would own no git by ancestry, silently.
+  [[ $found == *" $$ "* ]] || unjudged "pgrep listed this hook as no ancestor of its own, so it cannot name ancestors"
+  ANCESTORS="$found"
+}
+
+# unjudged WHY fails the hook, naming the refs no run was judged for.
+unjudged() {
+  echo "[safe-test-run] reference-transaction: $1 while judging whether this git belongs to a run. The refs below went unjudged:" >&2
+  printf '%s\n' "$TX" | sed 's/^/[safe-test-run]   /' >&2
+  exit 1
+}
+
+# descends_from ROOT succeeds when this hook descends from process ROOT.
+descends_from() {
+  [ -n "$ANCESTORS" ] || read_ancestors
+  [ "$1" != "$$" ] && [[ $ANCESTORS == *" $1 "* ]] && kill -0 "$1" 2>/dev/null
 }
 
 # journal_test_runs FILE appends TX's refs to FILE (journal or aborted) in
 # every registered safe-test-run the git running this hook belongs to (see 2.
 # above).
-#
-# A GIT NO RUN OWNS WALKS THE PROCESS TREE ONCE, however many runs are
-# registered: the unmarked runs' roots are walked together, and only a git
-# that one of them owns is judged root by root. A walk per run made every ref
-# write cost as much as there were test runs on the machine (2026-12-23: 1.8s
-# a ref write with eight registered; a merge makes five and a commit three, so
-# a landing's merge took 13s and its commit was cut by the landing's bound).
 journal_test_runs() {
-  local file="$1" registry run id root roots=()
+  local file="$1" registry run id root
   registry="$(git rev-parse --path-format=absolute --git-common-dir)/$RUN_REGISTRY"
   [ -d "$registry" ] || return 0
   for run in "$registry"/*; do
@@ -117,14 +124,7 @@ journal_test_runs() {
         exit 1
         ;;
     esac
-    roots+=("$root")
-  done
-  [ "${#roots[@]}" -gt 0 ] || return 0
-  descends_from "$(IFS=,; echo "${roots[*]}")" || return 0
-  for run in "$registry"/*; do
-    id="${run##*/}"
-    [ -d "$run" ] && [ "${!RUN_MARKER:-}" != "$id" ] || continue
-    descends_from "${id##*-}" || continue
+    descends_from "$root" || continue
     journal_run "$run" "$file" ancestry
   done
 }
@@ -139,8 +139,13 @@ journal_run() {
   done <<<"$TX"
 }
 
-# Both jobs read the same transaction, so it is read once.
-TX="$(cat)"
+# Both jobs read the same transaction, so it is read once. In the prepared phase
+# git holds the refs' locks, a deletion's repository-wide packed-refs.lock among
+# them, so every other ref deletion waits on this hook: the read is a builtin,
+# and a transaction that moves no master starts no process at all there. `read`
+# answers 1 at the end of its input, which is every read here.
+IFS= read -r -d '' TX || true
+TX="${TX%$'\n'}"
 
 case "${1:-}" in
   committed) journal_test_runs journal; exit 0 ;;

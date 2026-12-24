@@ -258,6 +258,21 @@ test_enforced_other_branch_is_untouched() {
   fi
 }
 
+test_preparing_another_branch_starts_no_process() {
+  # An empty PATH: any command the hook ran would fail it.
+  local repo bash_bin out rc=0
+  repo="$(mkrepo)"
+  enforce "$repo" true
+  bash_bin="$(command -v bash)"
+  out="$(cd "$repo" && commit_on_feature_tx | PATH="$TMP/no-commands" "$bash_bin" "$repo/.fakegit/hooks/reference-transaction" prepared 2>&1)" || rc=$?
+
+  if [ "$rc" -eq 0 ] && [ -z "$out" ]; then
+    pass "preparing a transaction that moves no master runs no command, so its locks are held no longer"
+  else
+    fail "preparing a transaction that moves no master runs no command, so its locks are held no longer" "exit=$rc" "$out"
+  fi
+}
+
 test_unreadable_switch_is_refused() {
   local repo
   repo="$(mkrepo)"
@@ -326,6 +341,37 @@ FAILING_PGREP_BIN="$TMP/failing-pgrep"
 mkdir -p "$FAILING_PGREP_BIN"
 printf '#!/usr/bin/env bash\nexit 3\n' >"$FAILING_PGREP_BIN/pgrep"
 chmod +x "$FAILING_PGREP_BIN/pgrep"
+
+# The real pgrep behind a recorder, one line a call. `exec` keeps the recorder's
+# pid, so what pgrep counts as its ancestors is unchanged.
+REAL_PGREP="$(command -v pgrep)"
+COUNTING_PGREP_BIN="$TMP/counting-pgrep"
+PGREP_CALLS="$TMP/pgrep-calls"
+mkdir -p "$COUNTING_PGREP_BIN"
+cat >"$COUNTING_PGREP_BIN/pgrep" <<PGREP
+#!/usr/bin/env bash
+printf 'pgrep %s\\n' "\$*" >>"$PGREP_CALLS"
+exec "$REAL_PGREP" "\$@"
+PGREP
+chmod +x "$COUNTING_PGREP_BIN/pgrep"
+
+# A pgrep that lists its ancestors whether or not it is given -a.
+INCLUSIVE_PGREP_BIN="$TMP/inclusive-pgrep"
+mkdir -p "$INCLUSIVE_PGREP_BIN"
+cat >"$INCLUSIVE_PGREP_BIN/pgrep" <<PGREP
+#!/usr/bin/env bash
+exec "$REAL_PGREP" -a .
+PGREP
+chmod +x "$INCLUSIVE_PGREP_BIN/pgrep"
+
+# counted_commit REPO ENV... — one committed transaction, counting pgrep calls.
+counted_commit() {
+  local repo="$1"
+  shift
+  : >"$PGREP_CALLS"
+  attempt "$repo" commit_on_feature_tx committed PATH="$COUNTING_PGREP_BIN:$PATH" "$@"
+  PGREP_COUNT="$(wc -l <"$PGREP_CALLS" | tr -d ' ')"
+}
 
 test_committed_with_no_run_registered_journals_nothing() {
   local repo
@@ -466,30 +512,6 @@ test_judging_ancestry_never_runs_ps() {
   fi
 }
 
-# A pgrep that records each call and answers no children, so a walk of any
-# number of roots is exactly one call.
-COUNTING_PGREP_BIN="$TMP/counting-pgrep"
-PGREP_CALLS="$TMP/pgrep-calls"
-mkdir -p "$COUNTING_PGREP_BIN"
-printf '#!/usr/bin/env bash\necho "pgrep $*" >>"%s"\nexit 1\n' "$PGREP_CALLS" >"$COUNTING_PGREP_BIN/pgrep"
-chmod +x "$COUNTING_PGREP_BIN/pgrep"
-
-test_a_foreign_git_walks_the_tree_once_for_every_run() {
-  local repo
-  repo="$(mkrepo)"
-  register "$repo" run-a 101
-  register "$repo" run-b 102
-  register "$repo" run-c 103
-  rm -f "$PGREP_CALLS"
-  attempt "$repo" commit_on_feature_tx committed PATH="$COUNTING_PGREP_BIN:$PATH"
-
-  if [ "$RUN_RC" -eq 0 ] && [ -z "$RUN_OUT" ] && [ "$(cat "$PGREP_CALLS")" = "pgrep -a -P 101,102,103" ]; then
-    pass "a git no run owns is judged by one walk of every run's root together"
-  else
-    fail "a git no run owns is judged by one walk of every run's root together" "exit=$RUN_RC" "$RUN_OUT" "$(cat "$PGREP_CALLS" 2>/dev/null)"
-  fi
-}
-
 test_a_descendant_of_one_run_is_journaled_in_that_run_only() {
   local repo owned other
   repo="$(mkrepo)"
@@ -504,6 +526,79 @@ test_a_descendant_of_one_run_is_journaled_in_that_run_only() {
     pass "a git descending from one of several runs is journaled in that run only"
   else
     fail "a git descending from one of several runs is journaled in that run only" "exit=$RUN_RC" "$RUN_OUT" "other=$(journal_of "$repo" "$other")" "owned=$(journal_of "$repo" "$owned")"
+  fi
+}
+
+test_many_runs_cost_two_pgrep_calls() {
+  # Ancestors and strangers interleaved: this harness and its parent own the
+  # git, the sleep does not.
+  local repo name owned="" foreign=""
+  repo="$(mkrepo)"
+  for name in run-a run-b run-c run-d; do
+    register "$repo" "$name" "$NOT_AN_ANCESTOR"
+    foreign="$foreign$(printf ' %s' "$REGISTERED")"
+  done
+  register "$repo" run-e "$$"
+  owned="$REGISTERED"
+  register "$repo" run-f "$PPID"
+  owned="$owned $REGISTERED"
+  counted_commit "$repo"
+
+  local run wrong=""
+  for run in $owned; do
+    [ -n "$(journal_of "$repo" "$run")" ] || wrong="$wrong unjournaled:$run"
+  done
+  for run in $foreign; do
+    [ -z "$(journal_of "$repo" "$run")" ] || wrong="$wrong journaled:$run"
+  done
+
+  if [ "$RUN_RC" -eq 0 ] && [ -z "$wrong" ] && [ "$PGREP_COUNT" = 2 ]; then
+    pass "six registered runs are judged with two pgrep calls, each journaled exactly when its root is an ancestor"
+  else
+    fail "six registered runs are judged with two pgrep calls, each journaled exactly when its root is an ancestor" "exit=$RUN_RC calls=$PGREP_COUNT $wrong" "$RUN_OUT"
+  fi
+}
+
+test_a_marked_run_alone_asks_pgrep_nothing() {
+  local repo
+  repo="$(mkrepo)"
+  register "$repo" run-a "$NOT_AN_ANCESTOR"
+  counted_commit "$repo" ZETTEL_SAFE_TEST_RUN="$REGISTERED"
+
+  if [ "$RUN_RC" -eq 0 ] && [ "$PGREP_COUNT" = 0 ] && [ -n "$(journal_of "$repo" "$REGISTERED")" ]; then
+    pass "a git whose marker names the only run is journaled with no pgrep call"
+  else
+    fail "a git whose marker names the only run is journaled with no pgrep call" "exit=$RUN_RC calls=$PGREP_COUNT" "$RUN_OUT"
+  fi
+}
+
+test_a_dead_runs_root_owns_no_git() {
+  local repo dead
+  repo="$(mkrepo)"
+  true &
+  dead=$!
+  wait "$dead"
+  register "$repo" run-a "$dead"
+  attempt "$repo" commit_on_feature_tx committed
+
+  if [ "$RUN_RC" -eq 0 ] && [ -z "$RUN_OUT" ] && [ -z "$(journal_of "$repo" "$REGISTERED")" ]; then
+    pass "a run whose root has exited owns no git by ancestry"
+  else
+    fail "a run whose root has exited owns no git by ancestry" "exit=$RUN_RC" "$RUN_OUT" "$(journal_of "$repo" "$REGISTERED")"
+  fi
+}
+
+test_a_pgrep_that_lists_its_ancestors_fails_loudly() {
+  local repo
+  repo="$(mkrepo)"
+  register "$repo" run-a "$$"
+  attempt "$repo" commit_on_feature_tx committed PATH="$INCLUSIVE_PGREP_BIN:$PATH"
+
+  if [ "$RUN_RC" -ne 0 ] && grep_in "$RUN_OUT" -qF "cannot name ancestors" &&
+    grep_in "$RUN_OUT" -q "refs/heads/feature" && [ -z "$(journal_of "$repo" "$REGISTERED")" ]; then
+    pass "a pgrep that leaves no ancestor out fails the hook loudly rather than owning no git"
+  else
+    fail "a pgrep that leaves no ancestor out fails the hook loudly rather than owning no git" "exit=$RUN_RC" "$RUN_OUT"
   fi
 }
 
@@ -620,6 +715,7 @@ test_enforced_queue_fast_forward_lands
 test_enforced_marker_other_than_one_is_refused
 test_enforced_owner_override_lands_and_says_so
 test_enforced_other_branch_is_untouched
+test_preparing_another_branch_starts_no_process
 test_unreadable_switch_is_refused
 test_enforced_aborted_report_never_refuses
 test_enforced_committed_report_never_refuses
@@ -633,9 +729,12 @@ test_aborted_by_a_marked_git_is_journaled_as_aborted_only
 test_aborted_by_a_foreign_git_is_not_journaled
 test_a_run_not_ending_in_a_pid_fails_loudly
 test_judging_ancestry_never_runs_ps
-test_a_foreign_git_walks_the_tree_once_for_every_run
 test_a_descendant_of_one_run_is_journaled_in_that_run_only
 test_a_failing_pgrep_fails_loudly
+test_many_runs_cost_two_pgrep_calls
+test_a_marked_run_alone_asks_pgrep_nothing
+test_a_dead_runs_root_owns_no_git
+test_a_pgrep_that_lists_its_ancestors_fails_loudly
 test_a_tag_through_git_lands_in_the_journal
 test_a_refused_transaction_through_git_moves_nothing_and_journals_nothing
 test_a_prepared_and_aborted_transaction_through_git_writes_no_ref
