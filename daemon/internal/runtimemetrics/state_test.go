@@ -75,6 +75,7 @@ func TestTheStateCollectorServesLogsDatabaseAndWorkspaces(t *testing.T) {
 	writeSized(t, logs, "zettel-aaaaaaaa-daemon-1.log", 100)
 	writeSized(t, logs, "daemon.run.log", 50)
 	writeSized(t, logs, "zettel-aaaaaaaa-shim-2.log", 7)
+	writeSized(t, logs, "daemon.run.log.next", 3) // a roll's replacement is no log yet
 	dbPath := filepath.Join(t.TempDir(), "wsm.db")
 	writeSized(t, filepath.Dir(dbPath), "wsm.db", 4096)
 	counter := &fakeCounter{counts: []wsm.WorkspaceCount{

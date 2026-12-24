@@ -10,6 +10,7 @@ import (
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/wsm"
 
+	"zettel/logging"
 	"zettel/logging/causelog"
 	"zettel/logging/clock"
 	"zettel/logging/metrics"
@@ -113,7 +114,8 @@ func (c *stateCollector) collectLogs(ch chan<- prometheus.Metric) {
 	bytes, files := map[string]float64{}, map[string]float64{}
 	var statErr error
 	for _, e := range entries {
-		if !e.Type().IsRegular() {
+		// A file a roll is preparing is no log yet.
+		if !e.Type().IsRegular() || logging.IsReplacement(e.Name()) {
 			continue
 		}
 		info, err := e.Info()
