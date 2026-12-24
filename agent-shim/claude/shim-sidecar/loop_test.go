@@ -5,6 +5,7 @@ package main
 // harness's: nothing waits, and a turn is taken by calling it.
 
 import (
+	"errors"
 	"fmt"
 	"io/fs"
 	"os"
@@ -1023,6 +1024,131 @@ func TestASuspendedLoopWaitsForItsNextAttempt(t *testing.T) {
 	h.settle(t)
 	if got := taken(t, h.store); !slices.Contains(got, "line-2") {
 		t.Fatalf("the store took %v after it came back, want line-2 among it", got)
+	}
+}
+
+// TestAStoreThatRefusesEveryWriteIsRetriedOnTheLadder is a store whose disk is
+// full: it answers its cursors every time, so only a write it accepts says that
+// it is back.
+func TestAStoreThatRefusesEveryWriteIsRetriedOnTheLadder(t *testing.T) {
+	tests := []struct {
+		name string
+		// arrange leaves "line-2" for the store to refuse.
+		arrange func(t *testing.T, h *harness)
+	}{
+		{name: "from boot", arrange: func(t *testing.T, h *harness) {
+			h.transcript(t, "sess-1", typed(2))
+		}},
+		{name: "in steady state", arrange: func(t *testing.T, h *harness) {
+			path := h.transcript(t, "sess-1", typed(1))
+			h.begin(t)
+			h.add(t, path, typed(2))
+			h.report(t, path)
+		}},
+		{name: "a file being re-derived", arrange: func(t *testing.T, h *harness) {
+			healingTranscript(t, h, "sess-1", typed(2))
+			h.sc.healNotBefore = h.clock.Add(time.Hour)
+			h.sc.suspend("test", errors.New("the store went away"))
+		}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange.
+			h := newHarness(t, &fakeStore{})
+			tt.arrange(t, h)
+			h.forget()
+			h.store.writeFail = "disk full"
+
+			// Act: one attempt at once, and then one a rung.
+			h.settle(t)
+			for rung := recoverBackoffMin; rung < recoverBackoffMax; rung = nextBackoff(rung, recoverBackoffMin, recoverBackoffMax) {
+				if got := h.sc.untilNext(); got != rung {
+					t.Fatalf("the next attempt is due in %s, want %s", got, rung)
+				}
+				h.advance(rung)
+				before := h.store.writeCalls
+				h.settle(t)
+				if got := h.store.writeCalls - before; got != 1 {
+					t.Fatalf("the attempt offered the store %d batch(es), want the one it refuses", got)
+				}
+			}
+
+			// Assert: it is one outage, still open, and it ends when the store takes
+			// the line.
+			if got := h.sc.untilNext(); got != recoverBackoffMax {
+				t.Fatalf("the next attempt is due in %s, want the ceiling %s", got, recoverBackoffMax)
+			}
+			if got := h.opsAt(t, "production-suspended", "warn"); len(got) > 1 {
+				t.Fatalf("one outage was stated %d times", len(got))
+			}
+			h.requireOnce(t, "recover-cursors", "error")
+			h.requireNone(t, "production-resumed", "")
+			h.store.writeFail, h.store.writes = "", nil
+			h.advance(recoverBackoffMax)
+			h.settle(t)
+			requireTaken(t, h.store, "line-2")
+			h.requireOnce(t, "production-resumed", "info")
+		})
+	}
+}
+
+func TestAnOutageAfterAnAcceptedWriteIsANewOne(t *testing.T) {
+	// Arrange: the store refuses one write and takes the retry.
+	h := newHarness(t, &fakeStore{})
+	path := h.transcript(t, "sess-1", typed(1))
+	h.begin(t)
+	refuse := func(line int) {
+		h.store.writeFail = "disk full"
+		h.add(t, path, typed(line))
+		h.report(t, path)
+		h.sc.turn()
+	}
+	refuse(2)
+	h.store.writeFail = ""
+	h.settle(t)
+
+	// Act.
+	refuse(3)
+
+	// Assert: it is stated, and retried at once.
+	if got := h.opsAt(t, "production-suspended", "warn"); len(got) != 2 {
+		t.Fatalf("two outages were stated %d times, want twice", len(got))
+	}
+	if got := h.sc.untilNext(); got != 0 {
+		t.Fatalf("the first attempt of a new outage is due in %s, want at once", got)
+	}
+}
+
+func TestAnOutageStandsWhileAnythingIsStillOwedToTheStore(t *testing.T) {
+	tests := []struct {
+		name    string
+		arrange func(h *harness, w *watched)
+		want    bool
+	}{
+		{name: "nothing is owed", arrange: func(*harness, *watched) {}, want: false},
+		{name: "a file is still to be read", arrange: func(_ *harness, w *watched) { w.changed = true }, want: true},
+		{name: "a held record waits", arrange: func(h *harness, w *watched) { w.redeliverAt = h.clock.Add(lookInterval) }, want: true},
+		{name: "production is suspended", arrange: func(h *harness, _ *watched) {
+			h.sc.cursors, h.sc.nextAttemptAt = nil, h.clock.Add(time.Minute)
+		}, want: true},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange: a cycle at rest that recovered its cursors in an outage.
+			h := newHarness(t, &fakeStore{})
+			path := h.transcript(t, "sess-1", typed(1))
+			h.begin(t)
+			h.sc.outageOpen = true
+			tt.arrange(h, h.sc.watchers[path])
+
+			// Act.
+			h.sc.noteAtRest()
+
+			// Assert.
+			if h.sc.outageOpen != tt.want {
+				t.Fatalf("the outage is open = %t, want %t", h.sc.outageOpen, tt.want)
+			}
+		})
 	}
 }
 

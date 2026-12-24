@@ -6,6 +6,11 @@
 // until a full recover-cursors-then-rescan succeeds. While production is
 // suspended the sidecar reads nothing, loudly.
 //
+// AN OUTAGE IS OVER WHEN THE STORE IS PROVEN TO TAKE RECORDS, not when it
+// answers its cursors (recovered). A store whose disk is full answers every
+// read and refuses every write, so a cursor read that ended the outage would
+// have the same batch converted and refused again at once, for ever.
+//
 // WHY IT IS STRUCTURAL RATHER THAN A RETRY AROUND A SPECIAL CASE. A tailer's
 // read position can only ever come from a cursor the store handed us, because:
 //
@@ -407,13 +412,16 @@ type sidecar struct {
 	// lastPassSet is the set of files last recorded as read, as recordPassSet
 	// keys it: it is recorded again only when it differs.
 	lastPassSet string
-	// suspensionStated remembers that the WARNING opening this outage has been
-	// written. THE OUTAGE IS STATED ONCE, and a process that starts with no
-	// store is in an outage exactly like one whose store died mid-run — so the
-	// record belongs to the first FAILED attempt rather than to a transition
-	// between two live cycles, which is the transition a fresh process never
-	// makes and which therefore used to leave a boot outage entirely silent.
-	suspensionStated bool
+	// outageOpen says the WARNING opening an outage has been written and the
+	// store has not been proven to take records since (recovered). THE OUTAGE IS
+	// STATED ONCE, and a process that starts with no store is in an outage
+	// exactly like one whose store died mid-run — so the record belongs to the
+	// first FAILED attempt rather than to a transition between two live cycles,
+	// which is the transition a fresh process never makes and which therefore
+	// used to leave a boot outage entirely silent. It stands through a cycle that
+	// recovered its cursors, so a write refused there is the same outage and
+	// climbs the same ladder.
+	outageOpen bool
 
 	// backoffMin and backoffMax are the recovery ladder's floor and ceiling,
 	// resolved once at construction from Options so nothing downstream has to
@@ -554,31 +562,37 @@ func (s *sidecar) attempt() {
 				"shutdown interrupted a cursor recovery; the next boot recovers it", nil)
 			return
 		}
-		s.attempts++
-		s.backoff = nextBackoff(s.backoff, s.backoffMin, s.backoffMax)
-		delay := s.jitter(s.backoff)
-		// A process whose FIRST cycle never began is a suspended process, and
-		// its outage is opened here: nothing else has a transition to report.
-		s.stateSuspension("recover-cursors", err)
-		// THE LADDER'S LEVELS DESCEND WITH THE OUTAGE. Reading no files IS the
-		// whole file plane stopped, so every attempt is recorded — but the FIRST
-		// refusal of an outage is the one an operator must not miss and is an
-		// ERROR, while the attempts after it are the same known outage still
-		// running and are WARNINGS. Both carry the attempt ordinal and the delay
-		// armed before the next try, so the ladder's progress is filterable
-		// without reading a sentence, and neither is verbose: an outage that
-		// only showed up with verbose emission on is an outage nobody sees.
-		level := "warn"
-		if s.attempts == 1 {
-			level = "error"
-		}
-		s.log.With(logging.Context{
-			Operation: "recover-cursors", Level: level,
-			Attempt: logging.Attempt(s.attempts), BackoffMs: logging.BackoffMs(delay),
-		}).Log("recovery attempt {attempts} failed, retrying in {delay} while reading no files: {cause}", logging.Values{"attempts": s.attempts, "delay": delay.String(), "cause": err.Error()})
-		s.nextAttemptAt = s.now().Add(delay)
-		return
+		s.climb("recover-cursors", err)
 	}
+}
+
+// climb states a failed recovery and arms the next one a rung later. A recovery
+// fails when the cursors cannot be read, and as much when they can and the
+// store then refuses what is read from them.
+func (s *sidecar) climb(operation string, cause error) {
+	s.attempts++
+	s.backoff = nextBackoff(s.backoff, s.backoffMin, s.backoffMax)
+	delay := s.jitter(s.backoff)
+	// A process whose FIRST cycle never began is a suspended process, and
+	// its outage is opened here: nothing else has a transition to report.
+	s.stateSuspension(operation, cause)
+	// THE LADDER'S LEVELS DESCEND WITH THE OUTAGE. Reading no files IS the
+	// whole file plane stopped, so every attempt is recorded — but the FIRST
+	// refusal of an outage is the one an operator must not miss and is an
+	// ERROR, while the attempts after it are the same known outage still
+	// running and are WARNINGS. Both carry the attempt ordinal and the delay
+	// armed before the next try, so the ladder's progress is filterable
+	// without reading a sentence, and neither is verbose: an outage that
+	// only showed up with verbose emission on is an outage nobody sees.
+	level := "warn"
+	if s.attempts == 1 {
+		level = "error"
+	}
+	s.log.With(logging.Context{
+		Operation: "recover-cursors", Level: level,
+		Attempt: logging.Attempt(s.attempts), BackoffMs: logging.BackoffMs(delay),
+	}).Log("recovery attempt {attempts} failed, retrying in {delay} while reading no files: {cause}", logging.Values{"attempts": s.attempts, "delay": delay.String(), "cause": fmt.Sprint(cause)})
+	s.nextAttemptAt = s.now().Add(delay)
 }
 
 // stateSuspension writes the ONE WARNING that opens an outage, and only the
@@ -587,10 +601,10 @@ func (s *sidecar) attempt() {
 // outage is stated once" is a property of one function rather than a rule two
 // call sites have to keep agreeing on.
 func (s *sidecar) stateSuspension(operation string, cause error) {
-	if s.suspensionStated {
+	if s.outageOpen {
 		return
 	}
-	s.suspensionStated = true
+	s.outageOpen = true
 	// The caller owns the causal error; this record owns the transition, and
 	// names the dependency the file plane is now waiting on.
 	s.log.With(logging.Context{
@@ -614,8 +628,6 @@ func (s *sidecar) beginCycle() error {
 	}
 	s.cursors = indexCursorsByFileID(cursors)
 	s.rekeyCursors()
-	// The outage is over, so the next one gets its own opening WARNING.
-	s.suspensionStated = false
 	// THE CATCH-UP BOUNDARY IS THE FIRST PRODUCTION CYCLE. Everything already on
 	// disk when reading first begins is historical backlog; a stale conclusion
 	// about it is a catch-up summary, not a per-item warning. It is set once — a
@@ -631,6 +643,12 @@ func (s *sidecar) beginCycle() error {
 
 	// Reading may begin now, and not one statement earlier.
 	s.rescan()
+	if s.cursors == nil {
+		// The store answered its cursors and failed the rescan's own calls.
+		// suspend has armed the next attempt, and a sweep now would conclude
+		// runs with no store to tell.
+		return nil
+	}
 
 	// The boot sweep is about MACHINE boot rather than about this cycle, so it
 	// runs once per process — but its conclusions are records, so it can only
@@ -639,13 +657,39 @@ func (s *sidecar) beginCycle() error {
 		s.bootSwept = true
 		s.concludeLost("boot sweep", s.tracker.BootSweep(s.bootTimeMs(), s.now().UnixMilli()))
 	}
-	s.reportResumed()
 	return nil
 }
 
-// suspend stops all production and arms an immediate recovery attempt. It is
-// idempotent, because one turn can surface the same dead store through several
-// failed calls.
+// recovered closes an outage the store has been PROVEN to be out of: it accepted
+// a write, or a turn came to rest with nothing left that it had not been offered
+// (noteAtRest). The next outage then gets its own opening WARNING and its own
+// immediate first attempt.
+func (s *sidecar) recovered() {
+	if !s.outageOpen {
+		return
+	}
+	s.outageOpen = false
+	s.reportResumed()
+}
+
+// noteAtRest ends an outage the files had nothing to write after: production is
+// live, no file is still to be read, and no held record waits to be delivered.
+func (s *sidecar) noteAtRest() {
+	if !s.outageOpen || s.cursors == nil || s.untilNext() <= 0 {
+		return
+	}
+	for _, w := range s.watchers {
+		if !w.redeliverAt.IsZero() {
+			return
+		}
+	}
+	s.recovered()
+}
+
+// suspend stops all production. A store that was taking records gets an
+// immediate recovery attempt; one that has taken none since the outage opened
+// has failed another attempt, and gets the next rung (climb). It is idempotent,
+// because one turn can surface the same dead store through several failed calls.
 func (s *sidecar) suspend(operation string, cause error) {
 	if s.cursors == nil {
 		return
@@ -664,7 +708,15 @@ func (s *sidecar) suspend(operation string, cause error) {
 	// WHAT A RESCAN FOUND UNREPORTED GOES TOO: it is a statement about files
 	// that are no longer read, and every one is built anew.
 	s.missed = map[string]time.Time{}
+	// THE NEXT CYCLE'S FIRST TURN MAY RE-DERIVE, whatever this one's spacing
+	// was, so what the store refused is offered to it before a turn comes to
+	// rest.
+	s.healNotBefore = time.Time{}
 	s.store.Close()
+	if s.outageOpen {
+		s.climb(operation, cause)
+		return
+	}
 	s.suspendedSince = s.now()
 	s.attempts = 0
 	s.backoff = 0
@@ -2129,6 +2181,9 @@ func (s *sidecar) storeWrite(what string, batch *storev1.EntryBatch) ([]storecli
 		return nil, err
 	}
 	s.noteStoreErr(what, err)
+	if err == nil {
+		s.recovered()
+	}
 	return skipped, err
 }
 

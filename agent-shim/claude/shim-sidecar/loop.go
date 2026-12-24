@@ -247,6 +247,7 @@ func (s *sidecar) turn() {
 	s.producing(s.healStep)
 	s.producing(s.noteReadSet)
 	s.endCatchupOnFirstDrainedPass()
+	s.noteAtRest()
 }
 
 // untilNext is how long the loop may wait for a report: until the earliest

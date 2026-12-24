@@ -719,13 +719,11 @@ func TestARunningCycleDoesNotReattempt(t *testing.T) {
 func TestResumeReportsTheOutage(t *testing.T) {
 	// Arrange: one failed attempt, then a reachable store.
 	h := newHarness(t, &fakeStore{})
-	h.sc.attempts = 2
+	h.sc.attempts, h.sc.outageOpen = 2, true
 	h.sc.suspendedSince = h.clock.Add(-5 * time.Second)
 
 	// Act.
-	if err := h.sc.beginCycle(); err != nil {
-		t.Fatalf("beginCycle: %v", err)
-	}
+	h.begin(t)
 
 	// Assert: the outage window is closed by its own operation, naming the store
 	// it waited on and how many attempts it took.
@@ -925,18 +923,15 @@ func TestRepeatedFailedAttemptsRestateNothing(t *testing.T) {
 
 func TestASecondOutageIsStatedAgain(t *testing.T) {
 	// Arrange. "Stated once" is per OUTAGE, not per process: a store that dies,
-	// recovers and dies again is two outages and owes two records.
+	// recovers and dies again is two outages and owes two records. It has
+	// recovered once a turn comes to rest on it.
 	store := &fakeStore{}
 	h := newHarness(t, store)
-	if err := h.sc.beginCycle(); err != nil {
-		t.Fatalf("beginCycle: %v", err)
-	}
+	h.begin(t)
 
 	// Act.
 	h.sc.suspend("first outage", nil)
-	if err := h.sc.beginCycle(); err != nil {
-		t.Fatalf("second beginCycle: %v", err)
-	}
+	h.settle(t)
 	h.sc.suspend("second outage", nil)
 
 	// Assert.
@@ -1346,10 +1341,38 @@ func TestRecoveryStatesExactlyOneRecord(t *testing.T) {
 
 	// Act.
 	h.advance(time.Minute)
-	h.sc.attemptDue()
+	h.settle(t)
 
 	// Assert.
 	h.requireOnce(t, "production-resumed", "info")
+}
+
+// TestARescanTheStoreFailsLeavesTheBootSweepOwed: the sweep runs once per
+// process, and its conclusions have to reach a store.
+func TestARescanTheStoreFailsLeavesTheBootSweepOwed(t *testing.T) {
+	// Arrange: the store answers its cursors, and not the claim of a held spool.
+	store := &fakeStore{claimsFail: "database is locked"}
+	h := newHarness(t, store)
+	h.sc.unclaimedShells["b1held"] = h.spoolFile(t, "b1held", "partial\n")
+
+	// Act.
+	err := h.sc.beginCycle()
+
+	// Assert.
+	if err != nil {
+		t.Fatalf("beginCycle: %v; the suspension already armed the next attempt", err)
+	}
+	if h.sc.cursors != nil {
+		t.Fatal("a claim read the store failed left production running")
+	}
+	if h.sc.bootSwept {
+		t.Fatal("the boot sweep ran with no store to conclude to")
+	}
+	store.claimsFail = ""
+	h.settle(t)
+	if !h.sc.bootSwept {
+		t.Fatal("the boot sweep did not run once the store answered")
+	}
 }
 
 // TestAParkedFilesDefectNamesTheRefusalSite asserts the refusal's SITE rides
