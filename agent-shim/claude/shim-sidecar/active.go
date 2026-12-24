@@ -5,7 +5,7 @@ package main
 // Owner ruling, 2026-09-24: "we can only check files that belong to an active
 // workspace." Until then this process watched EVERY transcript under both
 // config roots — 2,085 files on the owner's machine, of which about 19 had
-// changed in the last hour — and the per-watcher tail poll (`pollAll`, one stat
+// changed in the last hour — and the per-watcher tail poll of that time (one stat
 // per watcher per tick) and `rekeyRotations` scaled with that whole corpus.
 //
 // THIS IS AN OPTIMIZATION, and every decision below is shaped by what it costs:

@@ -116,8 +116,8 @@ passed; every other flag keeps its default.
   `--spool-root`, and `--state-dir` (`$ZETTEL_HOME/state`,
   the state root holding the shim's identity records — how a rotated vendor
   session id resolves to the conversation's original one), and
-  `--metrics-root` (`$ZETTEL_HOME/metrics`). `--log`,
-  `--poll-interval` (1s) and `--rescan-interval` (30s) stay at their defaults.
+  `--metrics-root` (`$ZETTEL_HOME/metrics`). `--log` and
+  `--rescan-interval` (30s) stay at their defaults.
 
 - `com.zettel.learn` — `--socket` (`$ZETTEL_HOME/sock/learn.sock`),
   `--db` (`~/zettel/learn.db`, beside the threads' directories, because the

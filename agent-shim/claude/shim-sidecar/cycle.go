@@ -13,16 +13,17 @@
 //   - `watchTargets` is the only thing that builds a tailer, and it asserts
 //     that. TWO callers reach it and no third may be added without extending
 //     this list: `rescan`, the full periodic enumeration, and `discoverChanged`,
-//     the per-poll directory-change probe that exists so a NEW transcript is
-//     read within one poll rather than one rescan. The contract was once
-//     spelled "rescan is the only thing that builds a tailer"; the probe
-//     EXTENDS it explicitly rather than slipping around it, and it is bound by
-//     every clause below exactly as the rescan is;
+//     the enumeration of a directory the kernel reported, which exists so a NEW
+//     transcript is read as it is made rather than at the next rescan. The
+//     contract was once spelled "rescan is the only thing that builds a
+//     tailer"; the probe EXTENDS it explicitly rather than slipping around it,
+//     and it is bound by every clause below exactly as the rescan is. Files
+//     either one left waiting come back through it from the loop (loop.go);
 //   - suspension DROPS every tailer, so a resumed cycle rebuilds each one from
 //     the position this cycle's store handed it — never from a remembered one;
-//   - after construction a tailer advances only through Commit, which the poll
-//     loop calls only on a durable WriteBatch success;
-//   - every periodic action runs through `producing`, so nothing polls, sweeps
+//   - after construction a tailer advances only through Commit, which pollOnce
+//     calls only on a durable WriteBatch success;
+//   - every step of the loop runs through `producing`, so nothing reads, sweeps
 //     or rescans while production is suspended.
 //
 // Boot ordering is therefore irrelevant by construction: a store that starts
@@ -75,11 +76,18 @@ import (
 // for as long as the store stays unreachable.
 //
 // BOTH RUNGS ARE OVERRIDABLE, exactly as every other window in this process is
-// (--poll-interval, --rescan-interval, --unowned-spool-window, the four
+// (--rescan-interval, --unowned-spool-window, the four
 // --stale-* windows). They were the only ones that were not, which meant the
 // outage subjects — which run a REAL sidecar process, so the injected clock the
 // unit tests drive does not reach them — had no way to exercise the ladder
 // except by waiting out real rungs of it.
+//
+// THE LADDER IS A DEADLINE THE LOOP COMPARES AGAINST (untilNext), NOT AN EVENT
+// SOMEONE MUST REMEMBER TO SCHEDULE. It used to be one re-armable timer, which
+// made the whole ladder depend on a Stop/drain/Reset dance executing correctly
+// on every transition: a single lost re-arm silenced recovery entirely, with no
+// state left in the process saying a recovery was owed. That is exactly what a
+// production store bounce produced. A deadline cannot be lost.
 const (
 	recoverBackoffMin = 250 * time.Millisecond
 	recoverBackoffMax = 10 * time.Second
@@ -88,18 +96,6 @@ const (
 // recoverJitterFraction spreads each armed delay over ±20% of its backoff, so a
 // fleet of sidecars that lost the same store does not rediscover it in lockstep.
 const recoverJitterFraction = 0.2
-
-// recoverTick is how often Run asks whether a recovery attempt is due.
-//
-// THE LADDER IS A DEADLINE THE LOOP COMPARES AGAINST, NOT AN EVENT SOMEONE MUST
-// REMEMBER TO SCHEDULE. It used to be one re-armable timer, which made the whole
-// ladder depend on a Stop/drain/Reset dance executing correctly on every
-// transition: a single lost re-arm silenced recovery entirely, with no state
-// left in the process saying a recovery was owed. That is exactly what a
-// production store bounce produced. A deadline cannot be lost — the ticker that
-// checks it runs unconditionally for the life of the process — so the worst a
-// mishandled transition costs is one tick of latency.
-const recoverTick = 50 * time.Millisecond
 
 // rpcTimeout bounds one store call. A call that cannot finish inside it is a
 // store that is not answering, which is a suspension like any other.
@@ -137,7 +133,7 @@ type watched struct {
 	// which the reader may not have reached yet. See refreshSpawnFacts.
 	ctx *tail.Context
 	// vanished records that the file has gone missing, so the disappearance is
-	// stated once rather than on every poll of a file that is still absent.
+	// stated once rather than on every look for a file that is still absent.
 	vanished bool
 	// terminated records that this file's OWN terminal was read off it (a
 	// spool's `[exited with code N]` / `[killed]`). A file that disappears
@@ -145,9 +141,11 @@ type watched struct {
 	// out of the WARNINGs.
 	terminated bool
 	// heal is this transcript's re-derivation under the current conversion,
-	// nil when it owes none (heal.go). While it is set the poll pass leaves the
+	// nil when it owes none (heal.go). While it is set readChanged leaves the
 	// file to healStep.
 	heal *healState
+	// readState is when the file is read next (loop.go).
+	readState
 }
 
 // missClearInterval bounds how long a remembered identity miss can outlive a
@@ -179,9 +177,13 @@ type sidecar struct {
 	//
 	// Nil only in tests that drive the cycle's steps directly.
 	shutdown context.Context
-	// rpcClock is what a store call's bound and its settle after the shutdown
-	// are counted on (rpcContext); a test drives it.
-	rpcClock clock.Source
+	// timers is what the loop's one timer, a store call's bound and its settle
+	// after the shutdown are armed on (Run, rpcContext); a test drives it.
+	timers clock.Source
+	// paths is what the kernel is asked to report (watches.go), and loopState
+	// what the turns of the loop hand to one another (loop.go).
+	paths *pathWatches
+	loopState
 
 	watchers map[string]*watched // by resolved path
 	owners   *ownerIndex
@@ -215,7 +217,7 @@ type sidecar struct {
 	// cursor without a per-file walk of the disk.
 	dormant map[string]discover.Target
 	// lockFailures and drainFailures remember the probe failures already
-	// stated, so a condition is one record rather than one per tick.
+	// stated, so a condition is one record rather than one per look.
 	lockFailures  map[string]string
 	drainFailures map[string]string
 	// rotationHeld is every main transcript held UNREAD because its book is
@@ -392,19 +394,15 @@ type sidecar struct {
 	// is summarized once per pass rather than warned per entry, exactly as the
 	// spool and workspace backlogs are; a skip in steady state is warned instead.
 	catchupBookConflicts catchupTally
-	// drainedPass records that one poll pass walked every watcher to
-	// completion, and catchupEnded that the startup catch-up window has been
+	// drainedPass records that every watched file has been read to its end since
+	// it was watched, and catchupEnded that the startup catch-up window has been
 	// closed off that fact. Both are process-lifetime latches: the boot walk
 	// happens once, and a later store bounce must not reopen a window whose
 	// summaries were already stated.
 	drainedPass  bool
 	catchupEnded bool
-	// pass is the poll walk currently in progress, spread across as many ticks
-	// as its slice bound needs. Nil between passes: the next tick opens a fresh
-	// one over whatever is watched then.
-	pass *pollPass
-	// lastPassSet is the set of files the last drained pass walked, as
-	// recordPassSet keys it: a pass is recorded only when its set differs.
+	// lastPassSet is the set of files last recorded as read, as recordPassSet
+	// keys it: it is recorded again only when it differs.
 	lastPassSet string
 	// suspensionStated remembers that the WARNING opening this outage has been
 	// written. THE OUTAGE IS STATED ONCE, and a process that starts with no
@@ -426,33 +424,6 @@ type sidecar struct {
 	jitter func(time.Duration) time.Duration
 	// bootTimeMs is the machine boot time, injectable for the boot sweep's test.
 	bootTimeMs func() int64
-}
-
-// pollPass is ONE walk over every watcher, which on a boot walk is minutes of
-// reading and therefore cannot be one tick's work.
-//
-// WHY A PASS IS SLICED AT ALL. `pollAll` used to walk the whole watched set to
-// completion inside one tick. During a restart's corpus walk that tick lasted
-// minutes, and nothing else on the poll timer ran while it did: not the change
-// probe, so no new transcript was discovered, and not the first poll of a file
-// that had been discovered, so nothing new was read either. Realtest 9, sweep
-// rt-run37: a fresh workspace's turn concluded at 23:46:41, inside a boot walk
-// that ran from 23:44:21 to 23:46:45, and its answer rows reached the store at
-// ~23:47:44. A pass that yields the tick back keeps discovery and a new file's
-// first read on their own one-second clock however large the corpus is.
-//
-// THE PASS IS THE UNIT `drainedPass` IS ABOUT, not the tick. The startup
-// catch-up window closes on a pass that walked EVERY watcher, and that fact now
-// spans slices: `seen` is the roster the pass enrolled and `pending` what it has
-// left, so the window closes when the last of them has been polled and not one
-// tick earlier.
-type pollPass struct {
-	// pending are the paths this pass has still to poll, in walk order.
-	pending []string
-	// seen is every path this pass has enrolled, polled or not. It is what makes
-	// a mid-pass discovery distinguishable from a watcher the pass already
-	// walked.
-	seen map[string]bool
 }
 
 func newSidecar(options Options, log *logging.Bound) *sidecar {
@@ -491,7 +462,8 @@ func newSidecar(options Options, log *logging.Bound) *sidecar {
 		// A fresh sidecar is simply a sidecar whose first cycle has not begun
 		// yet, with its first attempt due immediately. That is all "boot" means.
 		now:        time.Now,
-		rpcClock:   clock.System{},
+		timers:     clock.System{},
+		loopState:  newLoopState(),
 		jitter:     jitterBackoff,
 		bootTimeMs: bootTimeMillis,
 	}
@@ -499,21 +471,13 @@ func newSidecar(options Options, log *logging.Bound) *sidecar {
 	s.backoffMin, s.backoffMax = resolveBackoff(options.RecoverBackoffMin, options.RecoverBackoffMax)
 	s.identity = identity.New(options.StateDir, log.With(logging.Context{Component: "identity"}))
 	s.owners = newOwnerIndex(log.With(logging.Context{Component: "owner"}))
+	s.paths = newPathWatches(openPathWatch, log.With(logging.Context{Component: "watches"}))
 	s.held = newHeldSpools(options.UnownedSpoolWindow, log.With(logging.Context{Component: "held"}))
 	s.suspendedSince = s.now()
 	s.nextAttemptAt = s.now()
 	return s
 }
 
-// Run drives the cycle until a termination signal.
-//
-// THE SIGNAL CANCELS IN-FLIGHT STORE CALLS. The cycle runs on this goroutine,
-// so a sidecar blocked inside a WriteBatch could not reach this select until
-// the call returned — which for a wedged store meant waiting out rpcTimeout
-// before shutdown even began. The signal is therefore watched on its own
-// goroutine, and all it does is cancel the context every store rpc derives
-// from: the blocked call returns at once, the cycle unwinds through its normal
-// paths, and this loop leaves by ctx.Done() with the usual shutdown record.
 // catchupOperations are the operations whose per-item INFO records are the
 // BOOT WALK RESTATING THE CORPUS rather than news.
 //
@@ -541,69 +505,6 @@ var catchupOperations = []string{
 	"tail-pickup",
 	"boot-rewind",
 	"lost-policy",
-}
-
-func (s *sidecar) Run(stop <-chan os.Signal) error {
-	ctx, cancel := context.WithCancel(context.Background())
-	defer cancel()
-	s.shutdown = ctx
-	// Buffered so the watcher never blocks, and read only after ctx.Done() —
-	// which happens-after the send — so the name is there without a race.
-	signalled := make(chan os.Signal, 1)
-	watching := make(chan struct{})
-	defer close(watching)
-	go func() {
-		select {
-		case sig := <-stop:
-			signalled <- sig
-			cancel()
-		case <-watching:
-		}
-	}()
-
-	pollT := clock.System{}.NewTicker(s.options.PollInterval)
-	rescanT := clock.System{}.NewTicker(s.options.RescanInterval)
-	sweepT := clock.System{}.NewTicker(s.options.RescanInterval)
-	// The ladder's heartbeat. It runs for the life of the process, whatever
-	// production is doing, so suspended production is always being recovered.
-	attemptT := clock.System{}.NewTicker(recoverTick)
-	defer pollT.Stop()
-	defer rescanT.Stop()
-	defer sweepT.Stop()
-	defer attemptT.Stop()
-
-	for {
-		// WORK STARTED AFTER THE SIGNAL IS WORK NOBODY WAITS FOR: a tick that is
-		// due beside the signal may still win this select, so `producing` and
-		// `attemptDue` start nothing once the shutdown has begun.
-		select {
-		case <-ctx.Done():
-			received := <-signalled
-			s.log.With(logging.Context{Operation: "shutdown"}).Log("received signal={signal}; shutting the sidecar down", logging.Values{"signal": received.String()})
-			s.store.Close()
-			return nil
-		case <-attemptT.C:
-			s.attemptDue()
-		case <-rescanT.C:
-			s.producing(s.rescan)
-		case <-pollT.C:
-			// DISCOVERY FIRST, THEN THE READ, so a file the probe finds on this
-			// tick has its first records picked up on this same tick rather than
-			// one poll later. The two go through `producing` SEPARATELY: the
-			// probe can itself suspend production (a store that cannot answer for
-			// a newly discovered file's cursor), and pollAll must not run against
-			// the cursors that suspension just dropped.
-			s.producing(s.discoverChanged)
-			s.producing(s.pollAll)
-			// THE RE-DERIVATIONS COME AFTER THE PASS, on a budget of their own,
-			// so re-reading a transcript from its start never holds a live file
-			// back (heal.go).
-			s.producing(s.healStep)
-			s.endCatchupOnFirstDrainedPass()
-		case <-sweepT.C:
-			s.producing(s.sweep)
-		}
-	}
 }
 
 // producing runs one unit of work, and only while production is live. EVERY
@@ -739,8 +640,8 @@ func (s *sidecar) beginCycle() error {
 }
 
 // suspend stops all production and arms an immediate recovery attempt. It is
-// idempotent, because one poll pass can surface the same dead store through
-// several failed writes.
+// idempotent, because one turn can surface the same dead store through several
+// failed calls.
 func (s *sidecar) suspend(operation string, cause error) {
 	if s.cursors == nil {
 		return
@@ -756,12 +657,9 @@ func (s *sidecar) suspend(operation string, cause error) {
 	// resume from a position the NEXT cycle's store never handed us, which is
 	// the one thing the invariant forbids.
 	s.watchers = map[string]*watched{}
-	// THE PASS GOES WITH THE WATCHERS IT WAS WALKING. Its roster names tailers
-	// that no longer exist, and a resumed cycle rebuilds every one of them from
-	// the position the new cycle's store hands it — so the walk starts over,
-	// which is also why an outage cannot close the catch-up window on a pass
-	// that never finished.
-	s.pass = nil
+	// WHAT A RESCAN FOUND UNREPORTED GOES TOO: it is a statement about files
+	// that are no longer read, and every one is built anew.
+	s.missed = map[string]time.Time{}
 	s.store.Close()
 	s.suspendedSince = s.now()
 	s.attempts = 0
@@ -889,13 +787,19 @@ func (s *sidecar) reportResumed() {
 // rescan discovers targets across EVERY root and creates a tailer for each new
 // one, seeded from the cursor THIS cycle's store handed us.
 //
-// It is the FULL enumeration and the backstop: whatever the per-poll change
-// probe beside it misses — a directory whose mtime granularity swallowed a
-// write, a spool tree that appeared under a root the probe does not stat — is
-// found here, at this interval, exactly as it was before the probe existed.
+// It is the FULL enumeration and the backstop: whatever the kernel did not
+// report, or was not asked about — a spool tree that appeared under a root it
+// does not watch — is found here, at this interval, and what it should have
+// reported is stated (checkReports).
+//
+// THE REPORTS ARE READ BETWEEN ITS STEPS. On a corpus of thousands of files and
+// a busy disk it takes seconds, and a line written meanwhile must not wait for
+// it: every report taken so far is read before the scan, after it, and between
+// one chunk of its targets and the next.
 func (s *sidecar) rescan() {
 	s.requireCursors("rescan")
 	now := s.now()
+	defer func() { s.nextRescan = s.now().Add(s.options.RescanInterval) }()
 	// One summary per stale class the pass caught up on, stated at the end of
 	// the pass — deferred so an abandoned pass (a store that went unreachable
 	// mid-scan) still summarizes what it demoted before it stopped, rather than
@@ -937,18 +841,39 @@ func (s *sidecar) rescan() {
 		// production; the next cycle rescans.
 		return
 	}
-	scanned := s.disc.Scan()
-	s.pruneDormant(scanned)
-	if _, ok := s.watchTargets(scanned, now); !ok {
+	s.listRecordDirs()
+	if !s.readReported() {
 		return
+	}
+	scanned := s.disc.Scan()
+	unseen := s.disc.NoteScanned(scanned)
+	s.pruneDormant(scanned)
+	for len(scanned) > 0 {
+		if !s.readReported() {
+			return
+		}
+		chunk := scanned[:min(watchChunk, len(scanned))]
+		scanned = scanned[len(chunk):]
+		if _, ok := s.watchTargets(chunk, now); !ok {
+			return
+		}
 	}
 	s.fullScans++
 	s.reportRescan()
+	s.checkReports(unseen)
 }
 
-// discoverChanged is the PER-POLL discovery path: it stats the directories the
-// globs enumerate and watches whatever a directory whose mtime moved turns out
-// to hold, on this tick rather than at the next rescan.
+// readReported reads the watched files the kernel has reported by now, and
+// answers whether production is still live.
+func (s *sidecar) readReported() bool {
+	s.takeReports()
+	s.readChanged(false)
+	return s.cursors != nil
+}
+
+// discoverChanged is the discovery path beside the rescan: it enumerates the
+// directories the kernel reported and watches whatever is new in them, on this
+// turn rather than at the next rescan.
 //
 // WHY IT EXISTS. Discovery ran only on the rescan interval, so a transcript the
 // vendor created one instant after a scan waited out the whole 30s before a
@@ -963,41 +888,44 @@ func (s *sidecar) rescan() {
 // and the full Scan still runs at its own interval, refreshing holds, meta
 // re-checks and every shape this probe does not reach.
 //
-// THE IDENTITY RECORDS ARE RE-READ BEFORE ANY NEW FILE IS WATCHED, exactly as
-// rescan does it and for the same reason: a transcript watched before its
-// rotation link file is visible books its records under the vendor's new id,
-// which the store then refuses for the life of that file. The refresh happens
-// only on a tick that actually found something, so an idle poll still costs one
-// stat per candidate directory and nothing else.
+// THE IDENTITY RECORDS ARE RE-READ BEFORE ANY NEW FILE IS WATCHED, and which
+// workspaces are active asked again, exactly as rescan does it and for the same
+// reasons: a transcript watched before its rotation link file is visible books
+// its records under the vendor's new id, which the store then refuses for the
+// life of that file, and one of a workspace that opened a moment ago would be
+// left dormant.
 func (s *sidecar) discoverChanged() {
 	s.requireCursors("discoverChanged")
-	// WHICH WORKSPACES ARE ACTIVE IS ASKED FIRST, so a file of a workspace that
-	// opened on this tick is admitted and read on this tick, and neither the
-	// probe nor the poll after it spends a stat on a file whose workspace has
-	// drained (active.go).
-	s.refreshActive(s.now())
-	if s.cursors == nil {
-		// An admitted file's cursor could not be recovered; production is
-		// suspended, and so is the rest of this tick.
+	if len(s.dirs) == 0 || s.now().Before(s.dirsNotBefore) {
 		return
 	}
-	changed := s.disc.ScanChanged()
+	dirs := s.dirs
+	s.dirs = map[string]bool{}
+	s.dirsNotBefore = s.spaced(func() { s.watchDiscovered(s.disc.ScanChanged(dirs)) })
+}
+
+// watchDiscovered watches what is new in the enumerated directories.
+func (s *sidecar) watchDiscovered(changed []discover.ChangedDir) {
 	if len(changed) == 0 {
 		return
 	}
 	now := s.now()
 	defer s.flushCatchupSummaries(now.UnixMilli())
-	s.identity.RefreshKeepingMisses()
+	s.refreshActive(now)
+	if s.cursors == nil {
+		// An admitted file's cursor could not be recovered; production is
+		// suspended, and so is the rest of this turn.
+		return
+	}
 	for _, dir := range changed {
 		watched, ok := s.watchTargets(dir.Targets, now)
 		if watched > 0 {
 			// THE ONE RECORD THIS PATH STATES AT NORMAL VERBOSITY, and only when
 			// the change led somewhere: a directory that changed and held nothing
-			// new says nothing, and the per-tick "I looked" is debug, in the
-			// discoverer itself.
+			// new says nothing, and "I looked" is debug, in the discoverer itself.
 			s.log.With(logging.Context{
 				Operation: "discover-change", Path: dir.Dir, Repeat: logging.Repeat(watched),
-			}).Log("a watched directory changed since the last poll: {watched} newly discovered file(s) under it are being read from this tick rather than at the next rescan", logging.Values{"watched": watched})
+			}).Log("a watched directory changed since it was last enumerated: {watched} newly discovered file(s) under it are being read from this turn rather than at the next rescan", logging.Values{"watched": watched})
 		}
 		if !ok {
 			// The store could not answer for a file's cursor, so production is
@@ -1037,6 +965,7 @@ func (s *sidecar) watchTargets(targets []discover.Target, now time.Time) (int, b
 				// purpose: attribution reads the transcript, and that is a
 				// per-file cost the gate exists to avoid.
 				s.goDormant(target)
+				delete(s.awaitingCWD, target.Path)
 				continue
 			}
 			// ITS ROWS PREDATE THE CURRENT CONVERSION, so it is watched for its
@@ -1047,6 +976,7 @@ func (s *sidecar) watchTargets(targets []discover.Target, now time.Time) (int, b
 			}).LogVerbose("admitted for its conversion re-derivation; no active workspace owns it", nil)
 		}
 		resolved, ok := s.resolveTarget(target, now)
+		s.noteAwaitingCWD(target)
 		if !ok {
 			continue
 		}
@@ -1238,7 +1168,10 @@ func (s *sidecar) watch(target discover.Target, identity string, cursor *storev1
 		tailer.Restore(cursor)
 		s.rewindOnce(target, identity, tailer, now)
 	}
-	s.watchers[target.Path] = &watched{target: target, tailer: tailer, ctx: ctx, heal: heal}
+	s.watchers[target.Path] = &watched{
+		target: target, tailer: tailer, ctx: ctx, heal: heal,
+		readState: readState{changed: true, first: true, batch: s.batch},
+	}
 	delete(s.dormant, target.Path)
 	s.trackDetached(target, now)
 	// PER FILE, SO VERBOSE. This process watches every transcript under both
@@ -1257,7 +1190,7 @@ func (s *sidecar) watch(target discover.Target, identity string, cursor *storev1
 	// the file position the terminal's write identity is digested from (R-S1).
 	// Minting here settled a stopped run with an EMPTY output and, before the
 	// file coordinates were carried, with a write identity every such terminal
-	// in the process shared. The stop stays pending and pollAll applies it as
+	// in the process shared. The stop stays pending and pollOnce applies it as
 	// soon as this file's first batch is DURABLE, which is the first moment
 	// there is anything true to say.
 	if target.TaskID != "" {
@@ -1318,11 +1251,11 @@ func (s *sidecar) mainAgentFor(target discover.Target) string {
 // Re-reading it is what makes a mid-tail rotation land in the right book without
 // a restart.
 //
-// IT RUNS ON EVERY POLL, not only on every rescan, and pollAll states why: a
-// record read under a book the link file has already superseded is never read
-// again, so the resolution must share the read's clock rather than discovery's.
-// Running it twice per rescan tick costs nothing — an unchanged book is a map
-// lookup and returns before it writes a word.
+// IT RUNS BEFORE EVERY READ, not only on every rescan, and readChanged states
+// why: a record read under a book the link file has already superseded is never
+// read again, so the resolution must share the read's clock rather than
+// discovery's. Running it often costs little — an unchanged book is a map lookup
+// and returns before it writes a word.
 //
 // IT UNPARKS A FILE THE STORE REFUSED. A park is otherwise permanent and that is
 // right — a batch the store can never accept is a producer defect and re-reading
@@ -1335,12 +1268,15 @@ func (s *sidecar) mainAgentFor(target discover.Target) string {
 // which has not moved.
 func (s *sidecar) rekeyRotations() {
 	// ONE QUESTION FOR THE WHOLE WATCHED SET, ASKED OF THE LINK DIRECTORIES
-	// RATHER THAN OF EVERY ID. Resolve is an in-memory lookup and remembers the
-	// ids nothing links; this is the event that makes a remembered miss wrong,
-	// and it costs one readdir plus a stat per shim workspace however many
-	// watchers there are. Re-globbing per id instead is what made a steady-state
-	// sidecar hold most of a core and stretched a poll tick to seconds.
-	s.identity.RecheckLinks()
+	// RATHER THAN OF EVERY ID, and only while some file's book is still owed by
+	// a link. Resolve is an in-memory lookup and remembers the ids nothing
+	// links; this is the event that makes a remembered miss wrong, and it costs
+	// one readdir plus a stat per shim workspace however many watchers there
+	// are. Re-globbing per id instead is what made a steady-state sidecar hold
+	// most of a core.
+	if s.awaitsLink() {
+		s.identity.RecheckLinks()
+	}
 	for path, w := range s.watchers {
 		if w.ctx == nil {
 			continue
@@ -1419,6 +1355,21 @@ func (s *sidecar) rekeyRotations() {
 	}
 }
 
+// awaitsLink reports whether a link landing now would change what is read or
+// where it is booked: a transcript is held for one, or a watched one's own id is
+// on no record.
+func (s *sidecar) awaitsLink() bool {
+	if len(s.rotationHeld) > 0 {
+		return true
+	}
+	for _, w := range s.watchers {
+		if w.target.SessionID != "" && s.identity.Lookup(w.target.SessionID).Source == identity.SourceUnrecorded {
+			return true
+		}
+	}
+	return false
+}
+
 // bookFor answers whose book a watched file's records land in.
 //
 // A TRANSCRIPT NAMES ITS OWN AGENT — discovery reads it out of the path. An a*
@@ -1471,8 +1422,8 @@ func (s *sidecar) bookFor(target discover.Target) string {
 //
 // DISCOVERY IS NOT NARROWED BY THIS. Every file is still enumerated, classified
 // and watched; a file at rest is simply watched FROM ITS CURSOR, with no
-// backward scan and no re-read. The moment it grows, the ordinary poll reads
-// the new bytes exactly as it always did.
+// backward scan and no re-read. The moment it grows, its new bytes are read like
+// any other's.
 //
 // Spools are never rewound: they carry no turns, and their deltas are already
 // offset-carrying.
@@ -1531,110 +1482,11 @@ func (s *sidecar) atRest(path string, offset int64, now time.Time) (string, bool
 		age.Truncate(time.Second), silence, offset, info.Size()), true
 }
 
-// pollAll polls every watched file once, writes any batch, and commits the
-// cursor only after that write was DURABLE. It is reachable only while
-// production is live, so a file is never read without somewhere to put what it
-// says.
-//
-// THE BOOKS ARE RE-RESOLVED HERE, IN THE SAME PASS THAT READS THE BYTES, and
-// not only on the rescan tick beside discovery. A rotation's link file appears
-// without warning, the reader polls four times for every rescan, and a record
-// converted under the id its file is NAMED by is wrong FOREVER: an accepted
-// batch advances the cursor, and a file that was never parked is never re-read,
-// so nothing afterwards revisits the book those rows landed in. Resolving the
-// book on a slower clock than the read is therefore not a staleness bound, it
-// is a window in which one conversation is silently split across two books —
-// the very split ("would move the row from book A to book B") this resolution
-// exists to prevent. Tying it to the read closes the window: no byte is
-// converted under an identity the disk has already contradicted.
-//
-// IT IS CHEAP, because identity.Index answers a known id from its maps and only
-// an id NO record names costs a lookup on disk — and that miss is exactly the
-// answer a rotation invalidates, so it is the one that must never be cached.
-// The heavier full Refresh (which also retires records the shim has REMOVED)
-// stays on the rescan tick, where discovery's own scan already is.
-func (s *sidecar) pollAll() {
-	s.requireCursors("pollAll")
-	s.rekeyRotations()
-	// AFTER the re-key, which has just asked the link directories whether a
-	// link landed: a held rotation is released by the very next read.
-	s.reexamineRotationHolds(s.now())
-	nowMs := s.now().UnixMilli()
-	s.enrollWatchers()
-	slice := s.pollSlice()
-	deadline := s.now().Add(slice)
-	polled := 0
-	for s.pass != nil && len(s.pass.pending) > 0 {
-		// THE FIRST WATCHER OF A TICK IS ALWAYS POLLED, whatever the slice says:
-		// a bound so small that it expires before any work is done would be a
-		// pass that never advances, which is a corpus never read.
-		if polled > 0 && !s.now().Before(deadline) {
-			s.log.With(logging.Context{
-				Operation: "poll-slice", Repeat: logging.Repeat(polled),
-			}).LogVerbose(
-				"this tick's {slice} slice is spent after {polled} watcher(s); {pending_length} remain and the pass resumes at them on the next tick", logging.Values{"slice": slice.String(), "polled": polled, "pending_length": len(s.pass.pending)})
-			return
-		}
-		path := s.pass.pending[0]
-		s.pass.pending = s.pass.pending[1:]
-		w, watching := s.watchers[path]
-		if !watching {
-			// The watcher went away mid-pass (a LOST run whose file vanished).
-			// It has still been WALKED — there is nothing left to read from it —
-			// so the pass may still drain.
-			continue
-		}
-		polled++
-		if w.heal != nil {
-			// A RE-DERIVATION IS NOT READ BY THE PASS. It re-reads a whole
-			// transcript, and reading it here would hold every live file behind
-			// it; healStep reads it on a budget of its own after this pass.
-			continue
-		}
-		more, abandon := s.pollOnce(path, w, nowMs)
-		if abandon {
-			return
-		}
-		if more && s.pass != nil {
-			// THE BATCH STOPPED AT ITS BOUND, NOT AT THE FILE'S END. The file goes
-			// back to the head of the pass, so it is read again on this tick in
-			// the next bounded write rather than one poll interval later — each
-			// write stays small enough not to hold the store, and the slice
-			// deadline above still yields the tick to discovery.
-			s.pass.pending = append([]string{path}, s.pass.pending...)
-			s.log.With(logging.Context{
-				Operation: "tail-bounded", Path: path, TaskID: w.target.TaskID,
-				Offset: logging.Off(w.tailer.Offset()),
-			}).LogVerbose("the batch stopped at its bound with bytes unread past it; the file is read again at once", nil)
-		}
-	}
-	if s.pass == nil {
-		// PRODUCTION WAS SUSPENDED FROM INSIDE THE LOOP — a cancelled terminal's
-		// write found the store gone — and `suspend` retired the pass along with
-		// the tailers it was walking. That pass did not drain the corpus, so the
-		// catch-up window stays open exactly as it does for every other
-		// abandonment.
-		return
-	}
-	// EVERY WATCHER WAS POLLED — across however many slices the pass took. Only
-	// this exit reaches here: an abandoned pass and a spent slice both return
-	// early above, and neither has drained the corpus. The pass is retired so
-	// the next tick enrolls the watched set afresh.
-	s.recordPassSet(s.pass.seen)
-	s.pass = nil
-	s.drainedPass = true
-}
-
-// recordPassSet records the files a drained pass walked, when they are not the
-// files the last drained pass walked.
-//
-// THE SET IS THE EVIDENCE, NOT EACH POLL. A poll that finds nothing records
-// nothing (tail.Tailer.Poll), so which files a tick reads is stated here, once
-// per change: that the reader walks the live workspaces' files and none of the
-// corpus beside them is on the record without a record per file per tick.
-func (s *sidecar) recordPassSet(walked map[string]bool) {
-	paths := make([]string, 0, len(walked))
-	for path := range walked {
+// recordPassSet records the watched files, when they are not the ones it last
+// recorded (noteReadSet).
+func (s *sidecar) recordPassSet() {
+	paths := make([]string, 0, len(s.watchers))
+	for path := range s.watchers {
 		paths = append(paths, path)
 	}
 	sort.Strings(paths)
@@ -1644,7 +1496,7 @@ func (s *sidecar) recordPassSet(walked map[string]bool) {
 	}
 	s.lastPassSet = key
 	s.log.With(logging.Context{Operation: "poll-pass"}).LogVerbose(
-		"a poll pass walked {paths_length} file(s), unlike the last pass: {paths}", logging.Values{"paths_length": len(paths), "paths": strings.Join(paths, ", ")})
+		"every watched file has been read to its end: {paths_length} file(s) are read as they change: {paths}", logging.Values{"paths_length": len(paths), "paths": strings.Join(paths, ", ")})
 }
 
 // pollOnce reads one bounded batch of one watched file, writes it, and commits
@@ -1670,7 +1522,11 @@ func (s *sidecar) pollOnce(path string, w *watched, nowMs int64) (more, abandon 
 		}
 		return false, false
 	}
+	began := s.now()
 	skips, retired, err := s.writeBatch(w, result)
+	if err == nil && !result.More && w.heal == nil {
+		s.noteWrite(path, w, began)
+	}
 	if err != nil {
 		if s.interrupted(err) {
 			// The process is going away; storeWrite stated the
@@ -1737,72 +1593,14 @@ func (s *sidecar) pollOnce(path string, w *watched, nowMs int64) (more, abandon 
 	return result.More, false
 }
 
-// pollSliceFraction is the share of ONE poll interval a single pass may spend
-// before it yields the tick back. A half leaves the other half for the change
-// probe, the rekey and the tick's own overhead, and it means a resumed pass
-// gets a fresh slice every interval rather than starving.
-const pollSliceFraction = 2
-
-// pollSlice is how long one tick's poll may run for.
-//
-// IT IS DERIVED, NOT CONFIGURED. Every window in this process that an operator
-// can move is one more thing that can be set to a value the invariant does not
-// survive; this one is a fraction of the poll interval the operator already
-// chose, so a faster poll automatically takes finer slices and the relationship
-// between them cannot be misconfigured.
-func (s *sidecar) pollSlice() time.Duration {
-	interval := s.options.PollInterval
-	if interval <= 0 {
-		interval = DefaultPollInterval
-	}
-	return interval / pollSliceFraction
-}
-
-// enrollWatchers brings the watched set into the current pass, starting one if
-// none is open.
-//
-// A FILE DISCOVERED MID-PASS GOES TO THE FRONT, and that is the whole point of
-// the ordering. The boot walk's pass is thousands of watchers long; a transcript
-// the change probe found on this tick would otherwise wait behind all of them,
-// which is precisely the minutes-late answer the probe exists to prevent. It is
-// enrolled at the head, read on the tick it was found, and the boot walk resumes
-// behind it.
-//
-// EVERY OTHER WATCHER IS WALKED IN A STABLE ORDER, because a pass that resumes
-// must not re-walk what it already did nor skip what it has not: `seen` is the
-// pass's roster and `pending` what is left of it, so "every watcher, exactly
-// once, across as many slices as it takes" is a property of the two together
-// rather than of map iteration luck.
-func (s *sidecar) enrollWatchers() {
-	if s.pass == nil {
-		s.pass = &pollPass{seen: make(map[string]bool, len(s.watchers))}
-	}
-	// THE ROSTER CAN OUTNUMBER THE WATCHERS: a file dropped as drained mid-pass
-	// stays in `seen`, so the capacity hint is floored at zero (a negative one
-	// panicked the sidecar during the 2026-10-17 backfill).
-	fresh := make([]string, 0, max(0, len(s.watchers)-len(s.pass.seen)))
-	for path := range s.watchers {
-		if s.pass.seen[path] {
-			continue
-		}
-		s.pass.seen[path] = true
-		fresh = append(fresh, path)
-	}
-	if len(fresh) == 0 {
-		return
-	}
-	sort.Strings(fresh)
-	s.pass.pending = append(fresh, s.pass.pending...)
-}
-
 // endCatchupOnFirstDrainedPass closes the startup catch-up window the first time
-// a poll pass has walked every watcher to completion.
+// every watched file has been read to its end.
 //
-// THAT PASS IS THE BOOT WALK. The cycle's first rescan discovers the whole
-// corpus and rewinds it; the first poll pass that runs all the way through has
-// picked up every restored byte and converted every spawning call in it. A pass
-// that was abandoned — a store outage, a shutdown — has not, so the window stays
-// open and the backlog it still owes is leveled rather than restated.
+// THAT IS THE BOOT WALK. The cycle's first rescan discovers the whole corpus
+// and rewinds it; once every file of it has been read to its end, every
+// restored byte is picked up and every spawning call in it converted. A walk
+// cut off by a store outage or a shutdown has not come that far, so the window
+// stays open and the backlog it still owes is leveled rather than restated.
 func (s *sidecar) endCatchupOnFirstDrainedPass() {
 	if s.catchupEnded || !s.drainedPass {
 		return
@@ -1904,7 +1702,7 @@ func residueCounts(tally map[string]int) string {
 //
 // IT DOES NOT UNTRACK THE RUN YET. The terminal is a record like any other, and
 // it is only true of the store once the batch carrying it is durable; until then
-// this is a promise the poll loop keeps in applySettled.
+// this is a promise pollOnce keeps in applySettled.
 func (s *sidecar) RunSettled(path, run string) {
 	s.settling[path] = run
 	// THE TERMINAL IS ALSO WHAT MAKES A LATER DISAPPEARANCE ORDINARY. A spool
@@ -1935,7 +1733,7 @@ func (s *sidecar) applySettled() {
 // written before the last reboot is not alive because we got round to reading
 // it, and stamping the read time onto it would make swept_up unreachable for
 // exactly the runs it exists to conclude. The fallback is used only when the
-// file cannot be stat'd, which the next poll will surface as its own failure.
+// file cannot be stat'd, which the next read will surface as its own failure.
 func fileActivityMs(path string, fallback int64) int64 {
 	info, err := os.Stat(path)
 	if err != nil {
@@ -2008,7 +1806,11 @@ func treeRemoved(path string) bool {
 // watchers), so dropping it here would turn every file_vanished conclusion into
 // "no terminal for the LOST run" and leave the run open in every reader
 // downstream. It is dropped in lostEntries, once its terminal has been stated.
+//
+// THE FILE IS TRIED AGAIN A SECOND LATER, whether or not the kernel names it: a
+// file that came back, or can be read again, need not be reported.
 func (s *sidecar) pollFailed(path string, w *watched, err error, nowMs int64) {
+	w.changed, w.notBefore = true, s.now().Add(lookInterval)
 	if os.IsNotExist(err) {
 		reason := vanishReason(path, w)
 		s.tracker.MarkVanished(path, nowMs, reason)
@@ -2176,14 +1978,14 @@ func (s *sidecar) emit(what string, entries []*storev1.StoreEntry) bool {
 func (s *sidecar) rpcContext() (context.Context, context.CancelFunc) {
 	parent := s.shutdown
 	if parent == nil {
-		return s.rpcClock.WithTimeout(context.Background(), rpcTimeout)
+		return s.timers.WithTimeout(context.Background(), rpcTimeout)
 	}
 	if s.stopping() {
 		ended, cancel := context.WithCancel(context.Background())
 		cancel()
 		return ended, cancel
 	}
-	ctx, cancel := s.rpcClock.WithTimeout(context.WithoutCancel(parent), rpcTimeout)
+	ctx, cancel := s.timers.WithTimeout(context.WithoutCancel(parent), rpcTimeout)
 	done := make(chan struct{})
 	go func() {
 		select {
@@ -2191,7 +1993,7 @@ func (s *sidecar) rpcContext() (context.Context, context.CancelFunc) {
 			return
 		case <-parent.Done():
 		}
-		settle := s.rpcClock.NewTimer(shutdownSettle)
+		settle := s.timers.NewTimer(shutdownSettle)
 		defer settle.Stop()
 		select {
 		case <-done:

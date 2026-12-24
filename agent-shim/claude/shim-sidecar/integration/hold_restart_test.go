@@ -34,9 +34,9 @@ func TestAHeldBoundaryIsConvertedOnceAfterARestart(t *testing.T) {
 	defer cancel()
 	store := startFakeStore(t)
 	// THE HOLD IS BOUNDED TO ONE REDELIVERY, and the redelivery is the NEXT
-	// poll of this file — so the subject has to cut the reader off between the
-	// two, and at the production poll interval that is one 50ms window. It used
-	// to be arranged by stretching the interval to 5s, which made this the
+	// read of this file — so the subject has to cut the reader off between the
+	// two. It used
+	// to be arranged by stretching that wait to 5s, which made this the
 	// slowest subject in the package and still only meant the test USUALLY won
 	// the race.
 	//
@@ -45,8 +45,8 @@ func TestAHeldBoundaryIsConvertedOnceAfterARestart(t *testing.T) {
 	// not move on until the store answers. A recording proxy in front of the
 	// real store COMMITS that batch upstream and then withholds the answer, so
 	// the reader is frozen with the boundary in hand, the cursor durably parked
-	// short of it, and no next poll possible — for as long as this subject
-	// needs, at production's own interval.
+	// short of it, and no next read possible — for as long as this subject
+	// needs, at production's own pace.
 	proxy := startProxyStore(t, store.Socket)
 	tree := newVendorTree(t)
 	fx := seedCompactionBoundary(t, tree, "/work/hold-restart-probe",

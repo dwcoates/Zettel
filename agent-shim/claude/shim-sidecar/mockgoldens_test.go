@@ -518,7 +518,7 @@ func ingestGolden(t *testing.T, h *harness) {
 	for pass := 0; pass < 20; pass++ {
 		before := len(h.store.writes)
 		h.sc.rescan()
-		h.sc.producing(h.sc.pollAll)
+		h.sc.producing(h.readAll)
 		h.advance(time.Minute)
 		h.sc.producing(h.sc.sweep)
 		if len(h.store.writes) == before && pass > 0 {

@@ -64,7 +64,6 @@ const (
 	growthSilence = 750 * time.Millisecond
 	longWindow    = 30 * time.Second
 	fastRescan    = 25 * time.Millisecond
-	fastPoll      = 20 * time.Millisecond
 )
 
 // lostOptions builds sidecar options whose LOST windows are all long, so a
@@ -72,7 +71,6 @@ const (
 func lostOptions(t *testing.T, storeSocket string, tree *vendorTree) sidecarOptions {
 	t.Helper()
 	opts := defaultSidecarOptions(t, storeSocket, tree)
-	opts.PollInterval = fastPoll
 	opts.RescanEvery = fastRescan
 	opts.StaleGrace = longWindow
 	opts.StaleShellSilence = longWindow

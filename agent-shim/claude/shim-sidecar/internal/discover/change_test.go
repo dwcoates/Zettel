@@ -3,6 +3,7 @@ package discover
 import (
 	"os"
 	"path/filepath"
+	"slices"
 	"testing"
 	"time"
 )
@@ -44,6 +45,39 @@ func holdDir(t *testing.T, dir string) func() {
 	}
 }
 
+// probeAll looks at every candidate directory, and enumerates the ones whose
+// mtime moved: what becomes of a directory nothing reports.
+func probeAll(d *Discoverer) []ChangedDir {
+	dirs := map[string]bool{}
+	for _, dir := range d.Dirs() {
+		dirs[dir] = false
+	}
+	return d.ScanChanged(dirs)
+}
+
+// reported enumerates the directories the kernel named.
+func reported(d *Discoverer, dirs ...string) []ChangedDir {
+	named := map[string]bool{}
+	for _, dir := range dirs {
+		named[Normalize(dir)] = true
+	}
+	return d.ScanChanged(named)
+}
+
+// paths names the targets of one enumeration, relative to base.
+func paths(t *testing.T, base string, targets []Target) []string {
+	t.Helper()
+	out := []string{}
+	for _, target := range targets {
+		rel, err := filepath.Rel(Normalize(base), target.Path)
+		if err != nil {
+			t.Fatalf("naming %s under %s: %v", target.Path, base, err)
+		}
+		out = append(out, rel)
+	}
+	return out
+}
+
 // probed flattens one probe's changed directories into the targets they held.
 func probed(changed []ChangedDir) []Target {
 	var out []Target
@@ -62,8 +96,8 @@ func TestChangeProbeFindsANewFileInAKnownProjectDirectory(t *testing.T) {
 	write(t, filepath.Join(project, "sess-2.jsonl"))
 	bumpDir(t, project, time.Second)
 
-	// Act: one poll tick's probe, with no rescan in between.
-	got := find(t, probed(d.ScanChanged()), "sess-2.jsonl")
+	// Act: one look, with no rescan in between.
+	got := find(t, probed(probeAll(d)), "sess-2.jsonl")
 
 	// Assert.
 	if got.SessionID != "sess-2" {
@@ -81,7 +115,7 @@ func TestChangeProbeFindsATranscriptInABrandNewProjectDirectory(t *testing.T) {
 	bumpDir(t, projects, time.Second)
 
 	// Act.
-	got := find(t, probed(d.ScanChanged()), "sess-9.jsonl")
+	got := find(t, probed(probeAll(d)), "sess-9.jsonl")
 
 	// Assert.
 	if got.SessionID != "sess-9" {
@@ -102,7 +136,7 @@ func TestChangeProbeDoesNotEnumerateAnUnchangedDirectory(t *testing.T) {
 	restore()
 
 	// Act.
-	changed := d.ScanChanged()
+	changed := probeAll(d)
 
 	// Assert.
 	if len(changed) != 0 {
@@ -120,7 +154,7 @@ func TestChangeProbeSkipsAVanishedDirectoryWithoutAnErrorRecord(t *testing.T) {
 	}
 
 	// Act.
-	d.ScanChanged()
+	probeAll(d)
 
 	// Assert: the vanishing states nothing at all.
 	records := parseLogLines(t, *logs)
@@ -141,7 +175,7 @@ func TestChangeProbeForgetsAVanishedDirectory(t *testing.T) {
 	}
 
 	// Act.
-	d.ScanChanged()
+	probeAll(d)
 
 	// Assert: a directory that is gone stops costing a stat every poll.
 	if _, known := d.probed[tasks]; known {
@@ -158,7 +192,7 @@ func TestChangeProbeFindsANewSpoolInAKnownTasksDirectory(t *testing.T) {
 	bumpDir(t, tasks, time.Second)
 
 	// Act.
-	got := find(t, probed(d.ScanChanged()), "b2.output")
+	got := find(t, probed(probeAll(d)), "b2.output")
 
 	// Assert.
 	if got.TaskID != "b2" {
@@ -173,7 +207,7 @@ func TestChangeProbeStatesEveryTickAtDebug(t *testing.T) {
 	*logs = nil
 
 	// Act.
-	d.ScanChanged()
+	probeAll(d)
 
 	// Assert: the per-tick record exists and is debug, so a 1Hz probe never
 	// contributes a line to a normal-verbosity log.
@@ -203,8 +237,8 @@ func TestChangeProbeStatesAnUnreadableDirectoryOnce(t *testing.T) {
 	bumpDir(t, project, time.Second)
 
 	// Act: two ticks of the same standing condition.
-	d.ScanChanged()
-	d.ScanChanged()
+	probeAll(d)
+	probeAll(d)
 
 	// Assert.
 	rec := requireOnceIn(t, parseLogLines(t, *logs), "discover-change", "warn")
@@ -245,10 +279,290 @@ func TestScanDoesNotRestampADirectoryTheProbeHasNotEnumerated(t *testing.T) {
 
 	// Act: a second full scan, then the probe.
 	d.Scan()
-	got := find(t, probed(d.ScanChanged()), "sess-2.jsonl")
+	got := find(t, probed(probeAll(d)), "sess-2.jsonl")
 
 	// Assert.
 	if got.SessionID != "sess-2" {
 		t.Fatalf("target = %+v, want the transcript the intervening scan must not have hidden", got)
+	}
+}
+
+func TestAReportedDirectoryIsEnumeratedWhateverItsMtime(t *testing.T) {
+	// Arrange: a write the filesystem's timestamps did not notice.
+	d, base, _, _ := fixture(t, "config-a/projects/proj/sess-1.jsonl")
+	d.Scan()
+	project := filepath.Join(base, "config-a", "projects", "proj")
+	restore := holdDir(t, project)
+	write(t, filepath.Join(project, "sess-2.jsonl"))
+	restore()
+
+	// Act.
+	got := find(t, probed(reported(d, project)), "sess-2.jsonl")
+
+	// Assert.
+	if got.SessionID != "sess-2" {
+		t.Fatalf("target = %+v, want the transcript the kernel reported", got)
+	}
+}
+
+// TestAReportedDirectoryAnswersOnlyWhatIsNewInIt pins what an enumeration
+// classifies. Each row's directory is reported after the row's change to it.
+func TestAReportedDirectoryAnswersOnlyWhatIsNewInIt(t *testing.T) {
+	const project = "config-a/projects/proj"
+	tests := []struct {
+		name   string
+		change func(t *testing.T, d *Discoverer, dir string)
+		want   []string
+	}{
+		{
+			name:   "nothing new",
+			change: func(*testing.T, *Discoverer, string) {},
+			want:   []string{},
+		},
+		{
+			name: "one new file beside the scanned one",
+			change: func(t *testing.T, _ *Discoverer, dir string) {
+				write(t, filepath.Join(dir, "sess-2.jsonl"))
+			},
+			want: []string{project + "/sess-2.jsonl"},
+		},
+		{
+			name: "a name no target can have",
+			change: func(t *testing.T, _ *Discoverer, dir string) {
+				write(t, filepath.Join(dir, "notes.txt"))
+			},
+			want: []string{},
+		},
+		{
+			name: "a directory made and filled at once",
+			change: func(t *testing.T, _ *Discoverer, dir string) {
+				write(t, filepath.Join(dir, "sess-1", "subagents", "agent-a1.meta.json"))
+				write(t, filepath.Join(dir, "sess-1", "subagents", "agent-a1.jsonl"))
+			},
+			want: []string{project + "/sess-1/subagents/agent-a1.jsonl"},
+		},
+		{
+			name: "a name used again after an enumeration saw it gone",
+			change: func(t *testing.T, d *Discoverer, dir string) {
+				if err := os.Remove(filepath.Join(dir, "sess-1.jsonl")); err != nil {
+					t.Fatalf("removing the transcript: %v", err)
+				}
+				reported(d, dir)
+				write(t, filepath.Join(dir, "sess-1.jsonl"))
+			},
+			want: []string{project + "/sess-1.jsonl"},
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange.
+			d, base, _, _ := fixture(t, project+"/sess-1.jsonl")
+			d.NoteScanned(d.Scan())
+			dir := filepath.Join(base, project)
+			tt.change(t, d, dir)
+
+			// Act.
+			got := paths(t, base, probed(reported(d, dir)))
+
+			// Assert.
+			if !slices.Equal(got, tt.want) {
+				t.Fatalf("targets = %v, want %v", got, tt.want)
+			}
+		})
+	}
+}
+
+func TestADirectoryNoEnumerationKnowsIsNotEnumerated(t *testing.T) {
+	// Arrange.
+	d, base, _, _ := fixture(t, "config-a/projects/proj/sess-1.jsonl")
+	d.Scan()
+	stranger := filepath.Join(base, "elsewhere")
+	write(t, filepath.Join(stranger, "sess-2.jsonl"))
+
+	// Act.
+	changed := reported(d, stranger)
+
+	// Assert.
+	if len(changed) != 0 {
+		t.Fatalf("changed = %+v, want nothing of a directory that is no candidate", changed)
+	}
+}
+
+// TestNoteScannedNamesTheDirectoriesWhoseChangeNothingLookedAt pins the finding
+// the rescan warns of: a file in a directory enumerated before, which no
+// enumeration saw.
+func TestNoteScannedNamesTheDirectoriesWhoseChangeNothingLookedAt(t *testing.T) {
+	const project = "config-a/projects/proj"
+	tests := []struct {
+		name  string
+		after func(t *testing.T, d *Discoverer, dir string)
+		want  bool
+	}{
+		{name: "the same files again", after: func(*testing.T, *Discoverer, string) {}},
+		{
+			name: "a new file no enumeration saw",
+			after: func(t *testing.T, _ *Discoverer, dir string) {
+				write(t, filepath.Join(dir, "sess-2.jsonl"))
+			},
+			want: true,
+		},
+		{
+			name: "a new file an enumeration saw",
+			after: func(t *testing.T, d *Discoverer, dir string) {
+				write(t, filepath.Join(dir, "sess-2.jsonl"))
+				reported(d, dir)
+			},
+		},
+		{
+			name: "a new transcript held for its meta file",
+			after: func(t *testing.T, _ *Discoverer, dir string) {
+				write(t, filepath.Join(dir, "sess-1", "subagents", "agent-a1.jsonl"))
+			},
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange.
+			d, base, _, _ := fixture(t, project+"/sess-1.jsonl")
+			first := d.NoteScanned(d.Scan())
+			dir := filepath.Join(base, project)
+			tt.after(t, d, dir)
+
+			// Act.
+			unseen := d.NoteScanned(d.Scan())
+
+			// Assert.
+			if len(first) != 0 {
+				t.Fatalf("the first scan named %v; no directory had been enumerated before it", first)
+			}
+			want := []string{}
+			if tt.want {
+				want = append(want, Normalize(dir))
+			}
+			if !slices.Equal(unseen, want) {
+				t.Fatalf("unseen = %v, want %v", unseen, want)
+			}
+		})
+	}
+}
+
+// heldSubagent lays down a subagent's transcript in a directory already
+// enumerated, reports the directory, and answers the transcript's path.
+func heldSubagent(t *testing.T, d *Discoverer, base string) string {
+	t.Helper()
+	dir := filepath.Join(base, "config-a/projects/proj/sess-1/subagents")
+	write(t, filepath.Join(dir, "agent-a1.jsonl"))
+	got := find(t, probed(reported(d, dir)), "agent-a1.jsonl")
+	if !got.MetaMissing {
+		t.Fatalf("target = %+v, want it held for its meta file", got)
+	}
+	return got.Path
+}
+
+func TestAHoldFoundAtOnceIsNotStated(t *testing.T) {
+	// Arrange.
+	d, base, _, logs := fixture(t, "config-a/projects/proj/sess-1/subagents/agent-a0.jsonl",
+		"config-a/projects/proj/sess-1/subagents/agent-a0.meta.json")
+	d.Scan()
+
+	// Act.
+	path := heldSubagent(t, d, base)
+
+	// Assert: it waits for its meta file by name, and nobody is warned.
+	if got := opsAt(parseLogLines(t, *logs), "discover-meta", "warn"); len(got) != 0 {
+		t.Fatalf("a hold found at once was stated: %+v", got)
+	}
+	meta := filepath.Join(filepath.Dir(path), "agent-a1.meta.json")
+	if got := d.UnstatedHolds()[meta]; got != path {
+		t.Fatalf("UnstatedHolds()[%s] = %q, want %q", meta, got, path)
+	}
+}
+
+func TestAHeldTranscriptIsAnsweredOnceItsMetaFileIsThere(t *testing.T) {
+	tests := []struct {
+		name string
+		find func(d *Discoverer, path string) []Target
+	}{
+		{name: "by its directory's report", find: func(d *Discoverer, path string) []Target { return probed(reported(d, filepath.Dir(path))) }},
+		{name: "by a second look", find: func(d *Discoverer, _ string) []Target { return d.RecheckHolds() }},
+		{name: "by the meta file's own report", find: func(d *Discoverer, path string) []Target {
+			target, ok := d.LookAt(path)
+			if !ok {
+				return nil
+			}
+			return []Target{target}
+		}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange.
+			d, base, _, logs := fixture(t, "config-a/projects/proj/sess-1/subagents/agent-a0.jsonl",
+				"config-a/projects/proj/sess-1/subagents/agent-a0.meta.json")
+			d.Scan()
+			path := heldSubagent(t, d, base)
+			write(t, filepath.Join(filepath.Dir(path), "agent-a1.meta.json"))
+
+			// Act.
+			got := find(t, tt.find(d, path), "agent-a1.jsonl")
+
+			// Assert: it is readable, under its meta file's identity, and the
+			// ordinary start of a subagent was no news.
+			if got.MetaMissing || got.AgentID != "toolu_a1" {
+				t.Fatalf("target = %+v, want it readable as toolu_a1", got)
+			}
+			if len(d.UnstatedHolds()) != 0 {
+				t.Fatalf("holds = %v, want none left", d.UnstatedHolds())
+			}
+			for _, level := range []string{"info", "warn", "error"} {
+				if got := opsAt(parseLogLines(t, *logs), "discover-meta", level); len(got) != 0 {
+					t.Fatalf("discover-meta at %s = %+v, want none", level, got)
+				}
+			}
+		})
+	}
+}
+
+func TestAHoldASecondLookFindsStandingIsStatedOnce(t *testing.T) {
+	// Arrange.
+	d, base, _, logs := fixture(t, "config-a/projects/proj/sess-1/subagents/agent-a0.jsonl",
+		"config-a/projects/proj/sess-1/subagents/agent-a0.meta.json")
+	d.Scan()
+	path := heldSubagent(t, d, base)
+
+	// Act: the second look, then a rescan and another report of the same hold.
+	released := d.RecheckHolds()
+	d.Scan()
+	reported(d, filepath.Dir(path))
+	d.RecheckHolds()
+
+	// Assert.
+	if len(released) != 0 {
+		t.Fatalf("released = %+v, want the transcript still held", released)
+	}
+	rec := requireOnceIn(t, parseLogLines(t, *logs), "discover-meta", "warn")
+	if got := ctxString(t, rec, "path"); got != path {
+		t.Fatalf("the hold names %q, want %q", got, path)
+	}
+}
+
+func TestAHeldTranscriptThatWentBeforeItsHoldWasStatedSaysNothing(t *testing.T) {
+	// Arrange.
+	d, base, _, logs := fixture(t, "config-a/projects/proj/sess-1/subagents/agent-a0.jsonl",
+		"config-a/projects/proj/sess-1/subagents/agent-a0.meta.json")
+	d.Scan()
+	path := heldSubagent(t, d, base)
+	if err := os.Remove(path); err != nil {
+		t.Fatalf("removing the transcript: %v", err)
+	}
+
+	// Act.
+	released := d.RecheckHolds()
+
+	// Assert.
+	if len(released) != 0 || len(d.UnstatedHolds()) != 0 {
+		t.Fatalf("released = %+v, holds = %v, want the transcript forgotten", released, d.UnstatedHolds())
+	}
+	if got := opsAt(parseLogLines(t, *logs), "discover-meta", "warn"); len(got) != 0 {
+		t.Fatalf("a transcript that is gone was stated as held: %+v", got)
 	}
 }

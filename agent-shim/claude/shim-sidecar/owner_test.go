@@ -237,7 +237,7 @@ func TestAStopMintsTheCancelledTerminalThroughTheSpoolsReader(t *testing.T) {
 	if err := h.sc.beginCycle(); err != nil {
 		t.Fatalf("beginCycle: %v", err)
 	}
-	h.sc.pollAll()
+	h.readAll()
 
 	// Act.
 	h.sc.TaskStopped("b1stopped")
@@ -265,7 +265,7 @@ func TestAStoppedRunIsNeverConcludedLost(t *testing.T) {
 	if err := h.sc.beginCycle(); err != nil {
 		t.Fatalf("beginCycle: %v", err)
 	}
-	h.sc.pollAll()
+	h.readAll()
 	h.sc.TaskStopped("b1stopswept")
 
 	// Act.
@@ -299,7 +299,7 @@ func TestAStopForAnUnclaimedSpoolIsHeldAndAppliedOnClaim(t *testing.T) {
 	}
 	h.sc.TaskSpawned("b1late", "toolu_late_run", "", spool, false, "/workspace", "workspace-id", "session-1", noLaunch)
 	h.sc.rescan()
-	h.sc.pollAll()
+	h.readAll()
 
 	// Assert.
 	cut := interruptedFor(store.writes, "toolu_late_run")
@@ -334,7 +334,7 @@ func lapsedSpoolWithAStoppedRun(t *testing.T, store *fakeStore, task, run, outpu
 	h.sc.TaskSpawned(task, run, "", spool, false, "/workspace", "workspace-id", "session-1", noLaunch)
 	h.sc.TaskStopped(task)
 	h.sc.rescan()
-	h.sc.pollAll()
+	h.readAll()
 	return h
 }
 
@@ -507,7 +507,7 @@ func claimedWorkflowSpoolWithAStoppedRun(t *testing.T, store *fakeStore, task, r
 	if got := h.sc.watchers[spool].target.Kind; got != tail.KindWorkflowSpool {
 		t.Fatalf("kind = %s, want the claimed w* spool tailed as a declared-kind spool", got)
 	}
-	h.sc.pollAll()
+	h.readAll()
 	h.sc.TaskStopped(task)
 	return h
 }
@@ -574,7 +574,7 @@ func TestAShutdownWithdrawingTheTerminalWriteIsNotAStoreFailure(t *testing.T) {
 	if err := h.sc.beginCycle(); err != nil {
 		t.Fatalf("beginCycle: %v", err)
 	}
-	h.sc.pollAll()
+	h.readAll()
 	shutdown, cancel := context.WithCancel(context.Background())
 	h.sc.shutdown = shutdown
 	rpcClock := h.drivesRPCs(t)
@@ -618,7 +618,7 @@ func renamedSpoolHarness(t *testing.T, rename bool) (*harness, string) {
 	if err := h.sc.beginCycle(); err != nil {
 		t.Fatalf("beginCycle: %v", err)
 	}
-	h.sc.pollAll()
+	h.readAll()
 	moved := filepath.Join(h.spool, "claude-501", "proj", "resumed-sess", "tasks", "b1moved.output")
 	if err := os.MkdirAll(filepath.Dir(moved), 0o755); err != nil {
 		t.Fatalf("creating %s: %v", filepath.Dir(moved), err)
@@ -679,7 +679,7 @@ func TestAClaimAppliesAStopThatWasWaitingForIt(t *testing.T) {
 	// the spool and its first durable batch applies the waiting stop.
 	h.sc.TaskSpawned("b1waiting", "toolu_waiting_run", "", spool, false, "/workspace", "workspace-id", "session-1", noLaunch)
 	h.sc.rescan()
-	h.sc.pollAll()
+	h.readAll()
 
 	// Assert.
 	cut := interruptedFor(store.writes, "toolu_waiting_run")
@@ -711,7 +711,7 @@ func TestAConcludedAgentRunIsNeverConcludedLost(t *testing.T) {
 			if err := h.sc.beginCycle(); err != nil {
 				t.Fatalf("beginCycle: %v", err)
 			}
-			h.sc.pollAll()
+			h.readAll()
 			if !tt.concludeFirst {
 				h.sc.TaskConcluded("a1notified")
 			}
@@ -737,7 +737,7 @@ func TestASilentUnconcludedAgentRunIsStillConcludedLost(t *testing.T) {
 	if err := h.sc.beginCycle(); err != nil {
 		t.Fatalf("beginCycle: %v", err)
 	}
-	h.sc.pollAll()
+	h.readAll()
 
 	// Act.
 	h.advance(24 * time.Hour)
@@ -786,7 +786,7 @@ func watchedShellRun(t *testing.T, store *fakeStore, task, run, content string) 
 	if err := h.sc.beginCycle(); err != nil {
 		t.Fatalf("beginCycle: %v", err)
 	}
-	h.sc.pollAll()
+	h.readAll()
 	return h, spool
 }
 
@@ -797,7 +797,7 @@ func TestANotifiedRunWithNoTerminatorEndsOnItsNotificationAtTheSpoolsEnd(t *test
 
 	// Act.
 	h.sc.ShellConcluded("b1notified", "completed", 1700)
-	h.sc.pollAll()
+	h.readAll()
 
 	// Assert.
 	got := terminalsFor(store.writes, "toolu_notified_run")
@@ -826,7 +826,7 @@ func TestATerminatorWrittenBeforeTheNotificationWinsOverIt(t *testing.T) {
 
 	// Act.
 	h.sc.ShellConcluded("b1exitfirst", "completed", 1700)
-	h.sc.pollAll()
+	h.readAll()
 
 	// Assert.
 	got := terminalsFor(store.writes, "toolu_exitfirst_run")
@@ -846,7 +846,7 @@ func TestANotificationAfterTheTerminatorAddsNoSecondTerminal(t *testing.T) {
 
 	// Act.
 	h.sc.ShellConcluded("b1ended", "failed", 1700)
-	h.sc.pollAll()
+	h.readAll()
 
 	// Assert.
 	got := terminalsFor(store.writes, "toolu_ended_run")
@@ -874,7 +874,7 @@ func TestANotifiedRunWhoseSpoolIsUnclaimedEndsAtThatSpoolsEnd(t *testing.T) {
 		t.Fatalf("a terminal was written before the existing spool was read: %v", got)
 	}
 	h.sc.rescan()
-	h.sc.pollAll()
+	h.readAll()
 
 	// Assert.
 	got := terminalsFor(store.writes, "toolu_unclaimed_run")
@@ -1044,7 +1044,7 @@ func TestInferredTerminalsShareOneRefusedWriteShape(t *testing.T) {
 			func(s *sidecar) bool { _, ok := s.notified["b1shape"]; return ok },
 			func(h *harness) {
 				h.sc.ShellConcluded("b1shape", "completed", 1700)
-				h.sc.pollAll()
+				h.readAll()
 			},
 		},
 	}

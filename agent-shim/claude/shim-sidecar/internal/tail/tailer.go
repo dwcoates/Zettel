@@ -62,6 +62,11 @@ type Tailer struct {
 	lastSize int64
 	sized    bool
 
+	// heldThrough is where the last complete frame of the batch that held one
+	// ended: a complete record past it is what the hold was waiting for. It
+	// means something only while a frame is held (HoldStands).
+	heldThrough int64
+
 	// primed says a Primer handler has been handed the bytes before the first
 	// frame it was delivered (Primer). Set once; a handler reads every byte
 	// after that point itself.
@@ -106,7 +111,7 @@ type PollResult struct {
 	Changed bool
 	// More reports that the batch stopped at a BOUND (MaxBatchBytes or
 	// MaxBatchFrames) with bytes still unread past its cursor, so the reader may
-	// poll the file again at once rather than waiting out a poll interval. It is
+	// poll the file again at once rather than when it next changes. It is
 	// never set for a batch the handler HELD a frame in: a hold waits for the
 	// next line on purpose, and an immediate re-poll would force it early.
 	More bool
@@ -228,6 +233,7 @@ func (t *Tailer) Poll() (PollResult, error) {
 	retired := t.ctx.Retired
 	t.ctx.Retired = nil
 	held := t.ctx.HeldDeliveries > 0
+	t.heldThrough = newOffset - int64(len(newCarry))
 	newOffset, newCarry, records, err = t.applyHold(frames, forced, offset, newOffset, newCarry, records)
 	if err != nil {
 		return PollResult{}, err
@@ -300,6 +306,38 @@ func (t *Tailer) applyHold(frames []Frame, forced bool, offset, newOffset int64,
 	t.log.With(logging.Context{Operation: "tailer-hold", Path: t.path, Offset: logging.Off(held)}).Log(
 		"held deliveries={held_deliveries} rewinding cursor from={new_offset} to={held}; the next delivery is forced", logging.Values{"held_deliveries": t.ctx.HeldDeliveries, "new_offset": newOffset, "held": held})
 	return held, nil, records, nil
+}
+
+// HoldStands reports that a frame is held and that nothing has been written
+// which could settle it: no complete record follows it yet. The held frame's
+// one redelivery is forced whatever the evidence, so a change that brought none
+// (a record still being written, a touched file) must not use it up. A file
+// that was replaced, was cut short or cannot be read answers false, and the
+// poll that follows states what became of it.
+func (t *Tailer) HoldStands() bool {
+	if t.ctx.HeldDeliveries <= 0 {
+		return false
+	}
+	fi, err := os.Stat(t.path)
+	if err != nil {
+		return false
+	}
+	if fileID, err := statID(t.path, fi); err != nil || fileID != t.fileID {
+		return false
+	}
+	unread := fi.Size() - t.heldThrough
+	if unread < 0 || unread > int64(t.maxRead) {
+		return false
+	}
+	if unread == 0 {
+		return true
+	}
+	buf := make([]byte, unread)
+	if err := readAt(t.path, buf, t.heldThrough); err != nil {
+		return false
+	}
+	frames, _ := t.codec.Decode(buf, t.heldThrough)
+	return len(frames) == 0
 }
 
 // Commit advances the committed cursor to a polled result (call only after the

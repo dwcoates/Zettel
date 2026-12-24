@@ -12,59 +12,46 @@ import (
 	"zettel/shim-claude-sidecar/internal/logging"
 )
 
-// A NEW FILE IS FOUND WITHIN ONE POLL, NOT ONE RESCAN.
+// A NEW FILE IS FOUND AS IT IS MADE, NOT AT THE NEXT RESCAN.
 //
 // Scan is the full enumeration and it runs on RescanInterval (30s by default),
-// so until this file existed a transcript the vendor created one instant after
-// a scan waited out the whole interval before anything read a byte of it. That
-// is what a realtest measured on 2026-09-13: a fresh workspace's first turn
-// concluded at 23:22:44, the vendor wrote its transcript at 23:22:44, and the
-// sidecar's tail-pickup came at 23:23:14 — exactly one rescan later. The
-// daemon, the shim and the webapp had already drawn the prompt, the turn end
-// and the final-answer mark; only the assistant's ANSWER TEXT, which only this
-// process reads, was thirty seconds late.
+// so on its own a transcript the vendor created one instant after a scan waits
+// out the whole interval before anything reads a byte of it. A realtest
+// measured that on 2026-09-13: a fresh workspace's first turn concluded at
+// 23:22:44, the vendor wrote its transcript at 23:22:44, and the sidecar's
+// tail-pickup came at 23:23:14. Narrowing the scan is refused (owner's standing
+// rule: it "only serves to obfuscate inefficiency"), and so is running it more
+// often, which would spend its whole cost to notice a handful of new files.
 //
-// THE FIX IS NOT A NARROWER SCAN (owner's standing rule: narrowing discovery
-// "only serves to obfuscate inefficiency") AND NOT A SHORTER BLANKET RESCAN.
-// The full glob costs what it costs — on the owner's machine 102 project
-// directories, ~1800 transcripts, and a spool root (/private/tmp) with 23539
-// children — and running it every second would spend that cost sixty times a
-// minute to notice a handful of new files a year.
+// SO THE DIRECTORY IS ASKED, NOT THE FILES. A file that appears is a change to
+// the directory it appears in, which the kernel reports once for the whole
+// directory. The candidate set (Dirs) is every directory a discoverable file
+// has been seen in, its ancestors, and each projects root with its children:
+// some 190 directories on the owner's machine. The sidecar has the kernel watch
+// each one and hands ScanChanged the ones it named.
 //
-// SO THE PROBE ASKS THE DIRECTORY, NOT THE FILES. A file that appears changes
-// the mtime of the directory it appears in, so one `stat` per candidate
-// directory answers "is there anything new under here" for every file under it
-// at once. Only a directory whose mtime MOVED is re-enumerated (one ReadDir),
-// and only its own level is classified.
+// ONLY WHAT IS NEW IN A NAMED DIRECTORY IS CLASSIFIED. Classifying resolves
+// symlinks and reads an agent's meta file, and doing it again for every file of
+// a changed directory cost 0.58s of CPU over 21 changed directories
+// (2026-12-24). So the entries already classified are remembered by name, from
+// an enumeration or from a full Scan (NoteScanned). A transcript held for its
+// meta file is not settled and is never remembered, so the change its meta file
+// makes to the directory classifies it again.
 //
-// MEASURED ON THE OWNER'S MACHINE, against both live config roots and
-// /private/tmp: the candidate set is 189 directories and an idle probe costs
-// 0.22-0.32ms, so a 1s poll spends 189 stats/second and no readdirs at all in
-// steady state — inside the "few hundred stats per second" the ruling budgeted.
-// The full Scan beside it costs 820ms for 2928 targets, which is 27ms/s
-// amortized over its 30s interval: the probe is two orders of magnitude cheaper
-// per second than the enumeration it front-runs, which is the whole reason it
-// can run sixty times more often.
+// A HOLD FOUND AT ONCE IS NOT STATED AT ONCE. The vendor writes a subagent's
+// transcript and its meta file one after the other, and a look the kernel
+// prompted lands between the two almost every time. Such a hold is kept
+// unstated until a second look, a second later (RecheckHolds) or the full
+// Scan's, finds it standing, so the ordinary start of a subagent warns nobody.
 //
-// NO FILE DESCRIPTOR IS HELD OPEN. A per-file kqueue/fsnotify watcher over the
-// same corpus is REFUSED: the file-table exhaustion incident of 2026-09-13 (38
-// ENFILE meta reads in one afternoon, from a box with no descriptors to spare)
-// is exactly what thousands of held descriptors buy. A stat holds nothing.
+// SCAN REMAINS THE BACKSTOP, unchanged, at its own interval, for what the
+// kernel is not asked about:
 //
-// SCAN REMAINS THE BACKSTOP, unchanged, at its own interval. The probe is an
-// accelerator and is allowed to miss:
-//
-//   - a directory registered by Scan is registered with the mtime it has AFTER
-//     that scan globbed it, so a file created in the microseconds between the
-//     glob and the stat is not seen as a change;
-//   - a filesystem with coarse mtime granularity can land a write inside the
-//     same timestamp the previous probe recorded;
 //   - a directory nothing has ever put a discoverable file in, and whose parent
 //     has not changed since boot, is not a candidate yet;
-//   - the spool ROOT is deliberately not a candidate (see registerSpool).
-//
-// Every one of those is found by the next full Scan, so the worst case is the
-// latency we had before this file existed, and the ordinary case is one poll.
+//   - the spool ROOT is deliberately not a candidate (see registerSpool);
+//   - a directory the kernel refused to watch is compared by its mtime at every
+//     look instead, so a write inside one mtime tick can hide in it.
 
 // maxProbeDepth bounds how far below ONE changed directory a re-enumeration
 // walks. The deepest shape the globs describe is
@@ -75,41 +62,54 @@ import (
 // unexpected in would be a full recursive crawl on one mtime bump.
 const maxProbeDepth = 5
 
-// ChangedDir is one directory whose mtime moved since the previous probe,
-// together with every target its re-enumeration classified. Targets are ALL of
-// them, not only the new ones: which files are already being read is the
-// reader's bookkeeping, not discovery's.
+// ChangedDir is one enumerated directory with every target it holds that was
+// not classified before, and every one still held for its meta file. Which files
+// are already being read is the reader's bookkeeping, not discovery's.
 type ChangedDir struct {
 	Dir     string
 	Targets []Target
 }
 
-// probeItem is one directory queued for this pass. fresh marks a directory
-// discovered by the pass itself, which is enumerated on the spot rather than
-// compared against an mtime it has never had one of.
+// probeItem is one directory queued for this pass. named marks one that is
+// enumerated whatever its mtime says: the kernel reported it, or this pass
+// discovered it.
 type probeItem struct {
 	dir   string
 	depth int
-	fresh bool
+	named bool
 }
 
-// ScanChanged stats every candidate directory and re-enumerates only the ones
-// whose mtime moved. It is the sidecar's SECOND discovery path, run on
-// PollInterval beside the reads; Scan remains the first and the backstop.
+// Dirs answers every candidate directory, in a stable order.
+func (d *Discoverer) Dirs() []string { return sortedDirs(d.probed) }
+
+// IsCandidate reports whether path is a candidate directory.
+func (d *Discoverer) IsCandidate(path string) bool {
+	_, known := d.probed[path]
+	return known
+}
+
+// ScanChanged enumerates the candidate directories in dirs, and whatever
+// directories it finds new under them. One mapped to true is known to have
+// changed and is enumerated whatever its mtime; one mapped to false is only
+// looked at, and enumerated when its mtime moved since its last enumeration.
 //
 // A DIRECTORY THAT VANISHED IS AN ORDINARY END, NOT A FAULT. Vendor session
 // directories, workflow directories and task spools are deleted all the time,
-// and a candidate that is gone between one stat and the next simply stops being
-// a candidate: it is dropped from the set and states nothing. A probe that
-// fails for ANY OTHER reason is a fault an operator has to see — the directory
-// is real and unreadable, and every file under it is now found only by the full
-// rescan — so it is stated, ONCE per directory per condition (see
-// stateProbeFailure).
-func (d *Discoverer) ScanChanged() []ChangedDir {
-	queue := make([]probeItem, 0, len(d.probed))
-	for _, dir := range sortedDirs(d.probed) {
-		queue = append(queue, probeItem{dir: dir})
+// and a candidate that is gone simply stops being a candidate: it is dropped
+// from the set and states nothing. A probe that fails for ANY OTHER reason is a
+// fault an operator has to see — the directory is real and unreadable, and
+// every file under it is now found only by the full rescan — so it is stated,
+// ONCE per directory per condition (see stateProbeFailure).
+func (d *Discoverer) ScanChanged(dirs map[string]bool) []ChangedDir {
+	queue := make([]probeItem, 0, len(dirs))
+	for dir, named := range dirs {
+		if d.IsCandidate(dir) {
+			queue = append(queue, probeItem{dir: dir, named: named})
+		}
 	}
+	sort.Slice(queue, func(i, j int) bool { return queue[i].dir < queue[j].dir })
+	d.looking = true
+	defer func() { d.looking = false }()
 	var out []ChangedDir
 	stats, changed, found := 0, 0, 0
 	// The queue GROWS as directories discovered by this pass are appended, so it
@@ -132,7 +132,7 @@ func (d *Discoverer) ScanChanged() []ChangedDir {
 			d.forgetDir(item.dir)
 			continue
 		}
-		if !item.fresh && info.ModTime().Equal(d.probed[item.dir]) {
+		if !item.named && info.ModTime().Equal(d.probed[item.dir]) {
 			continue
 		}
 		entries, err := os.ReadDir(item.dir)
@@ -150,10 +150,14 @@ func (d *Discoverer) ScanChanged() []ChangedDir {
 		changed++
 		// THE MTIME RECORDED IS THE ONE READ BEFORE THE ENUMERATION, so a file
 		// written while the ReadDir was in flight leaves a directory whose mtime
-		// no longer matches and is re-enumerated next tick rather than lost.
+		// no longer matches and is enumerated at the next look rather than lost.
 		d.probed[item.dir] = info.ModTime()
 		delete(d.probeFailures, item.dir)
 		var targets []Target
+		// The entries that are gone are forgotten with the old set, so a name
+		// used again is classified again.
+		before, listed := d.listed[item.dir], make(map[string]bool, len(entries))
+		d.listed[item.dir] = listed
 		for _, entry := range entries {
 			path := filepath.Join(item.dir, entry.Name())
 			if entry.IsDir() {
@@ -164,13 +168,24 @@ func (d *Discoverer) ScanChanged() []ChangedDir {
 					continue
 				}
 				// A directory this pass has never seen is enumerated on the spot:
-				// the file that made its parent's mtime move may well be inside
-				// it, one level down.
+				// what made its parent change may well be inside it, one level
+				// down, and was there before anything could watch it.
 				d.probed[path] = time.Time{}
-				queue = append(queue, probeItem{dir: path, depth: item.depth + 1, fresh: true})
+				queue = append(queue, probeItem{dir: path, depth: item.depth + 1, named: true})
 				continue
 			}
-			if target, ok := d.Classify(path); ok {
+			if !discoverable(entry.Name()) {
+				continue
+			}
+			if before[entry.Name()] {
+				listed[entry.Name()] = true
+				continue
+			}
+			target, ok := d.Classify(path)
+			if !target.MetaMissing {
+				listed[entry.Name()] = true
+			}
+			if ok {
 				targets = append(targets, target)
 			}
 		}
@@ -185,18 +200,130 @@ func (d *Discoverer) ScanChanged() []ChangedDir {
 	return out
 }
 
+// discoverable reports whether an entry's name can be a target's at all. Every
+// shape Classify knows ends in one of these two.
+func discoverable(name string) bool {
+	return strings.HasSuffix(name, ".jsonl") || strings.HasSuffix(name, ".output")
+}
+
+// NoteScanned remembers the targets a full Scan classified, so an enumeration
+// does not classify them again. It answers the directories enumerated before
+// which held one that no enumeration had seen: a change to them was never
+// looked at.
+func (d *Discoverer) NoteScanned(targets []Target) []string {
+	unseen := map[string]time.Time{}
+	fresh := map[string]bool{}
+	for _, target := range targets {
+		if target.MetaMissing {
+			continue
+		}
+		dir, name := filepath.Split(target.Path)
+		dir = filepath.Clean(dir)
+		if !d.IsCandidate(dir) {
+			continue
+		}
+		listed := d.listed[dir]
+		if listed == nil {
+			listed = map[string]bool{}
+			d.listed[dir] = listed
+			fresh[dir] = true
+		}
+		if listed[name] {
+			continue
+		}
+		listed[name] = true
+		if !fresh[dir] {
+			unseen[dir] = time.Time{}
+		}
+	}
+	return sortedDirs(unseen)
+}
+
+// noteReleased remembers a transcript whose hold ended, however that was found
+// out, like any other that is classified.
+func (d *Discoverer) noteReleased(path string) {
+	if listed := d.listed[filepath.Dir(path)]; listed != nil {
+		listed[filepath.Base(path)] = true
+	}
+}
+
+// LookAt classifies one path the kernel reported.
+func (d *Discoverer) LookAt(path string) (Target, bool) {
+	d.looking = true
+	defer func() { d.looking = false }()
+	return d.Classify(path)
+}
+
+// UnstatedHolds answers the transcripts held since a look and not stated yet,
+// by the meta file each waits for.
+func (d *Discoverer) UnstatedHolds() map[string]string {
+	out := map[string]string{}
+	for path, h := range d.holds {
+		if h.unstated {
+			out[strings.TrimSuffix(path, ".jsonl")+".meta.json"] = path
+		}
+	}
+	return out
+}
+
+// RecheckHolds classifies every transcript whose hold is unstated once more,
+// which states the holds that still stand, and answers the ones that do not.
+func (d *Discoverer) RecheckHolds() []Target {
+	var paths []string
+	for path, h := range d.holds {
+		if h.unstated {
+			paths = append(paths, path)
+		}
+	}
+	sort.Strings(paths)
+	var released []Target
+	for _, path := range paths {
+		if _, err := os.Lstat(path); errors.Is(err, fs.ErrNotExist) {
+			// It went before its hold was ever stated: there is nothing to say.
+			delete(d.holds, path)
+			continue
+		}
+		if target, ok := d.Classify(path); ok && !target.MetaMissing {
+			released = append(released, target)
+		}
+	}
+	return released
+}
+
+// holdUnstated records a hold found by a look at a file the kernel had just
+// reported, keeping what was last stated about the file for the look that
+// states this one.
+func (d *Discoverer) holdUnstated(path, reason string, bound *logging.Bound) {
+	existing := d.holds[path]
+	if existing != nil && existing.reason == reason {
+		return
+	}
+	next := &hold{reason: reason, since: d.now(), unstated: true}
+	switch {
+	case existing == nil:
+	case existing.unstated:
+		next.since, next.stated = existing.since, existing.stated
+	default:
+		next.stated = existing
+	}
+	d.holds[path] = next
+	bound.LogVerbose("transcript held as it was found; the hold is stated if a second look finds it standing", nil)
+}
+
 // forgetDir drops a directory from the candidate set. Anything that appears
 // under that name again is re-registered by the next full Scan.
 func (d *Discoverer) forgetDir(dir string) {
 	delete(d.probed, dir)
+	delete(d.listed, dir)
 	delete(d.probeFailures, dir)
 }
 
 // stateProbeFailure states a probe failure that is NOT a vanished directory.
 //
-// ONCE PER DIRECTORY PER CONDITION. The probe runs every poll, so a directory
-// the process cannot read — a permission it does not have, an I/O error — would
-// otherwise write one record per second for as long as the condition lasts.
+// ONCE PER DIRECTORY PER CONDITION. A directory the process cannot read — a
+// permission it does not have, an I/O error — is one the kernel will not watch
+// either, so it is looked at every second and would otherwise write one record
+// each time for as long as the condition lasts.
 // That is the same inverted-pyramid flood the discover-meta holds already
 // leveled, so the same shape answers it: the first statement of a condition is
 // the loud one, a repeat of the SAME condition is verbose, and a CHANGED
@@ -229,11 +356,10 @@ func (d *Discoverer) registerAncestors(dir, boundary string) {
 // preference. In production it is /private/tmp, which on the owner's machine
 // holds 23539 entries and whose mtime moves whenever anything on the box writes
 // a temp file. Making it a candidate would run a full recursive re-enumeration
-// of /private/tmp on most poll ticks to find the handful of spool trees under
-// it — which is the blanket rescan this design exists to avoid, once a second.
-// A brand-new spool tree is therefore found by the next full Scan, exactly as
-// it was before; every spool under a tree that has already been scanned once is
-// found on the next poll.
+// of /private/tmp at most of those writes to find the handful of spool trees
+// under it — which is the blanket rescan this design exists to avoid.
+// A brand-new spool tree is therefore found by the next full Scan; every spool
+// under a tree that has already been scanned once is found as it is made.
 func (d *Discoverer) registerSpool(path string) {
 	d.registerAncestors(filepath.Dir(path), d.spoolRoot)
 }

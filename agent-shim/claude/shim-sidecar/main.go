@@ -20,8 +20,6 @@
 //	--config-roots     comma-separated config roots (default ~/.claude; the service passes every root, requirements.json)
 //	--spool-root       task-spool root (/tmp; resolves claude-<uid>/… itself)
 //	--log              size-capped rotating log file
-//	--poll-interval    how often each watched file is polled, and how often the
-//	                   directory-change probe looks for NEW files (1s)
 //	--pprof            OPT-IN local-only profiling surface (env ZETTEL_SIDECAR_PPROF_ADDR; OFF by default)
 //	--metrics-root     ALWAYS-ON metrics surface root (empty = off; the plist passes it)
 //	--rescan-interval  how often the FULL discovery enumeration runs (30s)
@@ -72,13 +70,9 @@ import (
 	"zettel/logging/zettelhome"
 )
 
-// Defaults for the two loop intervals. Polling is frequent because it is what
-// carries a user's prompt echo to the GUI; rescanning is not, because a new
-// file appearing is rare and there is no fsnotify path to catch it sooner.
-const (
-	DefaultPollInterval   = time.Second
-	DefaultRescanInterval = 30 * time.Second
-)
+// DefaultRescanInterval is how often the full discovery enumeration runs. It is
+// the backstop: the kernel reports what changes in between (loop.go).
+const DefaultRescanInterval = 30 * time.Second
 
 // StoreSocketEnv names the store's socket for both the store and the sidecar.
 // An explicit --store-socket beats it; it is what lets a test store live
@@ -126,7 +120,6 @@ func main() {
 	configRoots := flag.String("config-roots", "~/.claude", "comma-separated config roots (the service passes every Claude config root the installer knows)")
 	spoolRoot := flag.String("spool-root", "/tmp", "task-spool root (resolves claude-<uid>/ itself)")
 	logPath := flag.String("log", filepath.Join(home.Log(), "shim-claude-sidecar.log"), "log file path (size-capped, rotated into N generations)")
-	pollInterval := flag.Duration("poll-interval", DefaultPollInterval, "how often each watched file is polled, and how often the directory-change probe looks for new files")
 	rescanInterval := flag.Duration("rescan-interval", DefaultRescanInterval, "how often the full discovery enumeration runs")
 	// The LOST windows are STRINGS rather than flag.Duration values because
 	// flag.Duration cannot tell "the operator passed nothing" from "the operator
@@ -181,7 +174,6 @@ func main() {
 		StateDir:           resolveStateDir(*stateDir, home),
 		ConfigRoots:        parseRoots(*configRoots),
 		SpoolRoot:          *spoolRoot,
-		PollInterval:       *pollInterval,
 		RescanInterval:     *rescanInterval,
 		Stale:              w.Stale,
 		UnownedSpoolWindow: w.UnownedSpool,
@@ -206,7 +198,6 @@ type Options struct {
 	StateDir       string
 	ConfigRoots    []string
 	SpoolRoot      string
-	PollInterval   time.Duration
 	RescanInterval time.Duration
 	// Stale carries the LOST policy's windows. A zero field keeps
 	// internal/stale's own default, which is the only meaning "unset" has here.
@@ -559,7 +550,7 @@ func runWithLogger(options Options, logf *logging.Bound, stop <-chan os.Signal) 
 	}
 	defer stopProfiling()
 	// THE CATCH-UP WINDOW OPENS BEFORE ANY FILE IS READ and closes when the
-	// first full poll pass has drained the corpus that was already on disk. The
+	// corpus that was already on disk has been read to its end once. The
 	// operations named here are the ones the boot walk restates wholesale.
 	logf.BeginCatchup(catchupOperations...)
 	sc := newSidecar(options, logf)
@@ -572,7 +563,7 @@ func runWithLogger(options Options, logf *logging.Bound, stop <-chan os.Signal) 
 	// would print `/tmp` above thousands of records under `/private/tmp` and
 	// break the one join this record exists to make.
 	logf.With(logging.Context{Operation: "start"}).Log(
-		"sidecar starting config_roots={config_roots} spool_root={spool_root} state_dir={state_dir} lock_dir={lock_dir} poll_interval={poll_interval} rescan_interval={rescan_interval} lost_windows={tracker_windows}", logging.Values{"config_roots": sc.disc.ConfigRoots(), "spool_root": sc.disc.SpoolRoot(), "state_dir": options.StateDir, "lock_dir": options.LockDir, "poll_interval": options.PollInterval.String(), "rescan_interval": options.RescanInterval.String(), "tracker_windows": fmt.Sprintf("%+v", sc.tracker.Windows())})
+		"sidecar starting config_roots={config_roots} spool_root={spool_root} state_dir={state_dir} lock_dir={lock_dir} rescan_interval={rescan_interval} lost_windows={tracker_windows}", logging.Values{"config_roots": sc.disc.ConfigRoots(), "spool_root": sc.disc.SpoolRoot(), "state_dir": options.StateDir, "lock_dir": options.LockDir, "rescan_interval": options.RescanInterval.String(), "tracker_windows": fmt.Sprintf("%+v", sc.tracker.Windows())})
 	if err := sc.runUntilStopped(stop); err != nil {
 		logf.With(logging.Context{Operation: "run", Level: "error"}).Log("sidecar stopped with error: {cause}", logging.Values{"cause": err.Error()})
 		return err

@@ -700,13 +700,12 @@ type sidecarOptions struct {
 	// records under, passed as --state-dir. A zero value is not passed at all,
 	// so the sidecar resolves its production default and no subject that is not
 	// about identity is affected.
-	StateDir     string
-	ConfigRoots  []string
-	SpoolRoot    string
-	LogPath      string
-	PollInterval time.Duration
-	RescanEvery  time.Duration
-	ExtraEnv     []string
+	StateDir    string
+	ConfigRoots []string
+	SpoolRoot   string
+	LogPath     string
+	RescanEvery time.Duration
+	ExtraEnv    []string
 
 	// The LOST policy's windows and the unclaimed-spool hold. A zero field is
 	// not passed at all, so the sidecar keeps its production default and every
@@ -727,13 +726,12 @@ type sidecarOptions struct {
 func defaultSidecarOptions(t *testing.T, storeSocket string, tree *vendorTree) sidecarOptions {
 	t.Helper()
 	return sidecarOptions{
-		StateDir:     tree.live.state,
-		StoreSocket:  storeSocket,
-		ConfigRoots:  []string{tree.Root},
-		SpoolRoot:    tree.SpoolRoot,
-		LogPath:      filepath.Join(t.TempDir(), "sidecar.log"),
-		PollInterval: 50 * time.Millisecond,
-		RescanEvery:  200 * time.Millisecond,
+		StateDir:    tree.live.state,
+		StoreSocket: storeSocket,
+		ConfigRoots: []string{tree.Root},
+		SpoolRoot:   tree.SpoolRoot,
+		LogPath:     filepath.Join(t.TempDir(), "sidecar.log"),
+		RescanEvery: 200 * time.Millisecond,
 		// The unclaimed-spool hold defaults to 60s in production, which is the
 		// whole budget of this suite: a subject that is not ABOUT the hold would
 		// simply time out inside it. Subjects that ARE about the hold set their
@@ -852,7 +850,6 @@ func startSidecar(t *testing.T, opts sidecarOptions) *sidecarProc {
 		"--config-roots", strings.Join(opts.ConfigRoots, ","),
 		"--spool-root", opts.SpoolRoot,
 		"--log", opts.LogPath,
-		"--poll-interval", opts.PollInterval.String(),
 		"--rescan-interval", opts.RescanEvery.String(),
 	}
 	if opts.StateDir != "" {
@@ -1614,7 +1611,7 @@ func (f *fakeStore) WriteBatch(_ context.Context, req *connect.Request[storev1.W
 // things the sidecar does back to back — append a summary after a boundary was
 // held but before its forced redelivery, or stop the process while a cursor is
 // still parked. The way that used to be arranged was to stretch the sidecar's
-// poll interval (500ms here, 5s in the restart subject) so the second event was
+// redelivery out (500ms here, 5s in the restart subject) so the second event was
 // far enough away for the test to win the race. That is a race the test usually
 // wins, not a race it cannot lose, and it made the hold subjects the slowest in
 // the package.
@@ -1624,7 +1621,7 @@ func (f *fakeStore) WriteBatch(_ context.Context, req *connect.Request[storev1.W
 // success, so a store that has not answered is a cycle that has not moved on.
 // Holding the answer to the batch that states the hold therefore freezes the
 // sidecar at exactly the instant the subject needs, for as long as it needs,
-// at whatever poll interval production uses.
+// at production's own pace.
 type writeGate struct {
 	match    func(*storev1.WriteBatchRequest) bool
 	reached  chan struct{} // closed when a matching batch is inside the gate

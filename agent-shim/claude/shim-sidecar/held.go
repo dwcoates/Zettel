@@ -464,8 +464,13 @@ func (s *sidecar) awaitFirstCWD(key string, target discover.Target, err error) b
 	return true
 }
 
+// sessionKey is what a transcript session's attribution is kept under.
+func sessionKey(target discover.Target) string {
+	return target.ConfigRoot + "\x00" + target.ProjectKey + "\x00" + target.SessionID
+}
+
 func (s *sidecar) resolveTranscriptWorkspace(target discover.Target) (discover.Target, bool) {
-	key := target.ConfigRoot + "\x00" + target.ProjectKey + "\x00" + target.SessionID
+	key := sessionKey(target)
 	workspace, ok := s.workspaceBySession[key]
 	if !ok {
 		attribution, err := discover.ResolveWorkspace(target)

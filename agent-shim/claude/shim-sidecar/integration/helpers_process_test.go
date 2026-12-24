@@ -109,7 +109,6 @@ func sidecarFlags(t *testing.T, tree *vendorTree, logPath string) []string {
 		"--config-roots", tree.Root,
 		"--spool-root", tree.SpoolRoot,
 		"--log", logPath,
-		"--poll-interval", (50 * time.Millisecond).String(),
 		"--rescan-interval", (200 * time.Millisecond).String(),
 		"--unowned-spool-window", (200 * time.Millisecond).String(),
 	}

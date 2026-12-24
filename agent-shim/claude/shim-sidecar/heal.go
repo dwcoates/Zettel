@@ -28,8 +28,8 @@ package main
 //   - the batch that reaches `through` states `current`, and the file is read
 //     like any other from there.
 //
-// A HEAL NEVER HOLDS A LIVE FILE BACK. A healing watcher is skipped by the
-// poll pass and read by healStep instead, on its own budget after the pass, so
+// A HEAL NEVER HOLDS A LIVE FILE BACK. A healing watcher is skipped by
+// readChanged and read by healStep instead, on its own budget after it, so
 // re-reading the owner's whole corpus once costs the live files nothing; a
 // dormant transcript (no active workspace owns it) is admitted to the watched
 // set for its heal and drops back to dormant once it has drained, and a file
@@ -279,34 +279,46 @@ func (s *sidecar) healShort(path string, w *watched, result tail.PollResult) (ab
 	return false
 }
 
-// healBudgetFraction is the share of one poll slice healStep may spend after
-// the pass. It is derived from the interval the operator already chose, like
-// the slice itself, so the two cannot be configured into disagreement.
-const healBudgetFraction = 2
+// healBudget is how long one turn's healStep may go on for, half of what the
+// turn's reads may (loop.go).
+const healBudget = readSlice / 2
+
+// healSpacing is how many times as long as a healStep took the next one waits.
+// Re-reading a corpus is hours of writes nobody is waiting for, and the store
+// takes one write at a time, so it gets at most a quarter of the store's.
+const healSpacing = 3
 
 // healStep advances the re-derivations in progress, on a budget of its own,
-// after the poll pass has had its slice.
+// after the turn's reads have had their slice.
 //
 // ONE FILE AT A TIME, ACTIVE CONVERSATIONS FIRST. A file is read batch after
 // batch until its heal ends or the budget does, then the next; a file that
-// cannot make progress this tick (parked, unreadable, a failed read) is passed
-// over rather than retried, so it can never starve the rest. At least one batch
-// is read per tick whatever the budget says, or a heal could never advance.
+// cannot make progress now (parked, unreadable, a failed read) is passed over
+// for a second rather than retried, so it can never starve the rest. At least
+// one batch is read per turn whatever the budget says, or a heal could never
+// advance; past it, a report that is waiting ends the step.
 func (s *sidecar) healStep() {
 	s.requireCursors("healStep")
+	began := s.now()
+	if began.Before(s.healNotBefore) {
+		return
+	}
 	order := s.healOrder()
 	if len(order) == 0 {
 		return
 	}
+	defer func() {
+		ended := s.now()
+		s.healNotBefore = ended.Add(healSpacing * ended.Sub(began))
+	}()
 	nowMs := s.now().UnixMilli()
-	budget := s.pollSlice() / healBudgetFraction
-	deadline := s.now().Add(budget)
+	deadline := s.now().Add(healBudget)
 	read := 0
 	for _, path := range order {
 		for {
-			if read > 0 && !s.now().Before(deadline) {
+			if read > 0 && (s.paths.waiting() || !s.now().Before(deadline)) {
 				s.log.With(logging.Context{Operation: "conversion-heal", Repeat: logging.Repeat(read)}).LogVerbose(
-					"this tick's {budget} heal budget is spent after {read} batch(es); {heal_order_length} file(s) are still being re-derived", logging.Values{"budget": budget.String(), "read": read, "heal_order_length": len(s.healOrder())})
+					"this tick's {budget} heal budget is spent after {read} batch(es); {heal_order_length} file(s) are still being re-derived", logging.Values{"budget": healBudget.String(), "read": read, "heal_order_length": len(s.healOrder())})
 				return
 			}
 			w, watching := s.watchers[path]
@@ -319,6 +331,7 @@ func (s *sidecar) healStep() {
 				return
 			}
 			if !progressed {
+				w.notBefore = s.now().Add(lookInterval)
 				break
 			}
 		}
@@ -350,12 +363,13 @@ func (s *sidecar) healOnce(path string, w *watched, nowMs int64) (progressed, ab
 	return w.tailer.Offset() != before || w.heal == nil, abandon
 }
 
-// healOrder is every healing watcher, a file of an active or draining
-// conversation first, then by path.
+// healOrder is every healing watcher that is due, a file of an active or
+// draining conversation first, then by path.
 func (s *sidecar) healOrder() []string {
+	now := s.now()
 	var member, other []string
 	for path, w := range s.watchers {
-		if w.heal == nil {
+		if w.heal == nil || s.parked[path] || w.notBefore.After(now) {
 			continue
 		}
 		if original, known := s.conversationOf(w.target); known && s.member(original) {

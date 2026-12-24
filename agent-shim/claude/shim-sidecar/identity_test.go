@@ -184,7 +184,7 @@ func TestALinkThatAppearsBetweenTwoRescansMovesTheBookOnTheVeryNextPoll(t *testi
 	if err := h.sc.beginCycle(); err != nil {
 		t.Fatalf("beginCycle: %v", err)
 	}
-	h.sc.pollAll()
+	h.readAll()
 	if got := bookOfLastWrite(t, store); got != bookRotated {
 		t.Fatalf("precondition: with no link on disk the first records booked to %q, want %q", got, bookRotated)
 	}
@@ -197,8 +197,8 @@ func TestALinkThatAppearsBetweenTwoRescansMovesTheBookOnTheVeryNextPoll(t *testi
 	h.write(t, path, assistantLine+"\n"+assistantLine+"\n")
 	// ONE POLL TICK: the discovery half re-reads the identity records whose
 	// directory moved, then the read (active.go refreshActive).
-	h.sc.discoverChanged()
-	h.sc.pollAll()
+	h.lookEverywhere()
+	h.readAll()
 
 	// Assert: the records this poll read landed in the original's book.
 	if got := bookOfLastWrite(t, store); got != bookOriginal {
@@ -242,7 +242,7 @@ func TestTheBookMoveUnparksTheFileTheStoreRefused(t *testing.T) {
 	}
 	store.writeFail = "would move the row from book " + bookOriginal + " to " + bookRotated
 	store.writeInvalidField = "batch.entries[0].upsert_key"
-	h.sc.pollAll()
+	h.readAll()
 	if !h.sc.parked[path] {
 		t.Fatalf("precondition: the refused file was not parked; parked=%v", h.sc.parked)
 	}
@@ -276,14 +276,14 @@ func TestTheUnparkedFileRereadsTheSameBytesUnderTheNewBook(t *testing.T) {
 	}
 	store.writeFail = "would move the row from book " + bookOriginal + " to " + bookRotated
 	store.writeInvalidField = "batch.entries[0].upsert_key"
-	h.sc.pollAll()
+	h.readAll()
 	store.writeFail, store.writeInvalidField = "", ""
 	h.mintIdentity(t, bookWorkspace, bookOriginal)
 	h.linkVendorSession(t, bookWorkspace, bookRotated, bookOriginal)
 	h.sc.rescan()
 
 	// Act.
-	h.sc.pollAll()
+	h.readAll()
 
 	// Assert: the cursor advanced, which it could not do while parked.
 	if got := h.sc.watchers[path].tailer.Offset(); got == 0 {
