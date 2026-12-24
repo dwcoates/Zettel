@@ -1060,6 +1060,27 @@ another is counted, not written (log-repeats.el)."
                      '("elisp.webhost.show ws=alpha id=id-alpha switch-started-ms=1700000000000"
                        "elisp.webhost.show ws=alpha id=id-alpha switch-started-ms=1700000001000"))))))
 
+(ert-deftest zettel-workspace-test-wh-the-last-switch-outlives-its-show ()
+  "The latest switch's instant is answered for its own workspace until the next."
+  ;; Arrange
+  (zettel-workspace-test-wh--with-host
+    (let ((zettel-workspace--webhost-switch-started nil)
+          (zettel-workspace--webhost-last-switch nil)
+          (now 1700000000.0))
+      (cl-letf (((symbol-function 'float-time) (lambda (&rest _) now)))
+        (should-not (zettel-workspace-webhost-last-switch-start "alpha"))
+        ;; Act
+        (zettel-workspace-webhost-note-switch "alpha")
+        (zettel-workspace-webhost-show "alpha")
+        ;; Assert
+        (should-not zettel-workspace--webhost-switch-started)
+        (should (equal (zettel-workspace-webhost-last-switch-start "alpha") 1700000000000))
+        (should-not (zettel-workspace-webhost-last-switch-start "beta"))
+        (setq now 1700000001.0)
+        (zettel-workspace-webhost-note-switch "beta")
+        (should-not (zettel-workspace-webhost-last-switch-start "alpha"))
+        (should (equal (zettel-workspace-webhost-last-switch-start "beta") 1700000001000))))))
+
 (ert-deftest zettel-workspace-test-wh-a-switch-to-the-shown-page-is-forgotten ()
   "A switch to the page already shown sends nothing and leaves nothing noted."
   ;; Arrange

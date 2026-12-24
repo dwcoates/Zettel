@@ -14,6 +14,7 @@
 (declare-function zettel-workspace-open-tabs-backlogged-p "open-tabs" (ws))
 (declare-function zettel-workspace--frontend-precreate-webview "frontend" (ws))
 (declare-function zettel-workspace-input-hidden-p "window" (ws))
+(declare-function zettel-workspace-webhost-last-switch-start "webhost" (ws))
 (declare-function zettel-workspace--open-progress-placeholder "open-progress" (ws))
 (declare-function zettel-workspace-held-ingress-refresh "held-ingress" (ws))
 (declare-function zettel-workspace--kill-buffer-unasked "core" (buf))
@@ -706,16 +707,22 @@ unscreened WS while every record uses `zettel-workspace--ws-log-scope'."
       ;; placeholders ("main", "none") own none.  The record runs outside the
       ;; activation's log context, so it carries its own scope (LOG-WS, never
       ;; nil: `zettel-workspace--ws-log-scope').
+      ;; IT NAMES THE SWITCH IT IS ABOUT by the instant that switch began, read
+      ;; now: by the idle turn the user may have switched again.  The profile
+      ;; report pairs the two, and two switches to one workspace are never one
+      ;; repeated record (log-repeats.el).
       (let ((view-buffer (zettel-workspace-window--panel-buffer :view ws))
-            (trigger zettel-workspace--switch-trigger))
+            (trigger zettel-workspace--switch-trigger)
+            (started (zettel-workspace-webhost-last-switch-start ws)))
         (when (buffer-live-p view-buffer)
           (run-with-idle-timer
            0 nil
            (lambda ()
              (let ((presence (zettel-workspace-frontend--view-presence ws view-buffer)))
                (zettel-workspace--info log-ws
-                                 "elisp.panels.webview-on-switch: ws={ws} command={command} from-window={from_window} window={window} windows={windows} size={size}x{height} xwidgets={xwidgets} view={view} selected={selected}"
-                                 :ws ws :command (prin1-to-string (plist-get trigger :command))
+                                 "elisp.panels.webview-on-switch: ws={ws} started-ms={started_ms} command={command} from-window={from_window} window={window} windows={windows} size={size}x{height} xwidgets={xwidgets} view={view} selected={selected}"
+                                 :ws ws :started_ms started
+                                 :command (prin1-to-string (plist-get trigger :command))
                                  :from_window (prin1-to-string (plist-get trigger :webview-window))
                                  :window (prin1-to-string (plist-get presence :window))
                                  :windows (plist-get presence :windows)

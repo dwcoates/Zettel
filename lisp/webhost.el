@@ -1449,6 +1449,17 @@ Set by `zettel-workspace-webhost-note-switch\=' at the switch keystroke, taken b
 the next `zettel-workspace-webhost-show\=' whatever workspace it shows, so an
 instant can never be charged to a later show it did not cause.")
 
+(defvar zettel-workspace--webhost-last-switch nil
+  "The user\='s latest switch, whatever became of it: (WS . UNIX-MS), or nil.
+It stands until the next one, so what a switch leads to after its show can
+still say which switch that was.")
+
+(defun zettel-workspace-webhost-last-switch-start (ws)
+  "When the user\='s latest switch began, in Unix milliseconds, if it was to WS.
+Nil when it was to another workspace, or none was made."
+  (and (equal ws (car zettel-workspace--webhost-last-switch))
+       (cdr zettel-workspace--webhost-last-switch)))
+
 (defun zettel-workspace-webhost-note-switch (ws)
   "Note that the user\='s switch to WS began now, for the page to measure.
 The page times the switch from this instant to its first shown frame, or to
@@ -1457,7 +1468,8 @@ reports it to the daemon\='s metrics.  The instant is the wall clock in Unix
 milliseconds, the clock the page reads too.  Answers the instant, which the
 switch\='s select carries to the sidebar."
   (let ((started (zettel-workspace--now-unix-ms)))
-    (setq zettel-workspace--webhost-switch-started (cons ws started))
+    (setq zettel-workspace--webhost-switch-started (cons ws started)
+          zettel-workspace--webhost-last-switch (cons ws started))
     started))
 
 (defun zettel-workspace--webhost-take-switch-start (ws)
