@@ -75,19 +75,6 @@ type ShellOutputHandler struct {
 	// seam-minted terminal spell the identical frame from the identical bytes.
 	*RunOutput
 	log *logging.Bound
-	// endedOnNewline reports whether the last batch this handler read ended on a
-	// newline. Together with RunOutput.Read it answers the only question the
-	// EXIT-marker parser cannot answer from one batch: whether the batch BEGINS
-	// a line.
-	//
-	// THE RAW CODEC CARRIES NOTHING (a spool has no record structure to carry
-	// on), so a batch may start mid-line — which is why a marker at the very
-	// start of a mid-file batch cannot be trusted on its own. It can be trusted
-	// when the previous batch ended on a newline, and only this handler knows
-	// that. Without it a spool whose `EXIT=` line simply arrived on its own poll
-	// -- the ordinary case for a command that finishes between two polls --
-	// never settled on evidence at all and waited out a staleness window.
-	endedOnNewline bool
 	// onTerminal reports that this handler READ the run's own terminal off the
 	// file. The reader owns what that means for the LOST policy; all this side
 	// states is that the run ended on evidence rather than on silence.
@@ -142,8 +129,6 @@ func (h *ShellOutputHandler) Handle(frames []tail.Frame, ctx *Context) []*storev
 	for _, frame := range frames {
 		output.Write(frame.Raw)
 	}
-	atLineStart := h.atLineStart(frames[0].Offset)
-	h.observe(output.Bytes())
 	// THE RUN'S TAIL, NOT THE BATCH. Output past what is rendered is never
 	// stored (owner ruling 2026-09-23), so each batch supersedes the run's one
 	// tail row with the window as it is drawn. The row is identified by where
@@ -164,7 +149,12 @@ func (h *ShellOutputHandler) Handle(frames []tail.Frame, ctx *Context) []*storev
 		entries = append(entries, h.Conv().BashTail(attribute(ctx, through), run, text, bytesOmitted, linesOmitted))
 	}
 
-	end, ok := trailingTerminator(frames[0].Raw, atLineStart)
+	// THE RAW CODEC CARRIES NOTHING (a spool has no record structure to carry on),
+	// so a batch may start mid-line, and a marker at the very start of one is
+	// trusted only when the batch is known to begin a line. That is the ordinary
+	// case for a command that finishes between two polls, and between the last
+	// poll of one process and the first of the next.
+	end, ok := trailingTerminator(frames[0].Raw, h.BeganLine())
 	if !ok {
 		h.log.With(handleCtx("shell-handle", ctx)).
 			LogVerbose("no terminal exit marker in batch entries={entries_length}", logging.Values{"entries_length": len(entries)})
@@ -186,24 +176,6 @@ func (h *ShellOutputHandler) Handle(frames []tail.Frame, ctx *Context) []*storev
 		h.onTerminal(ctx.Path, run)
 	}
 	return entries
-}
-
-// atLineStart answers whether a batch beginning at offset starts a line.
-func (h *ShellOutputHandler) atLineStart(offset int64) bool {
-	if !h.Read() {
-		// A first batch at the file's start begins a line by construction; one
-		// that begins mid-file is a resumed cursor, and nothing here knows what
-		// preceded it.
-		return offset == 0
-	}
-	return h.endedOnNewline
-}
-
-// observe records what the batch says about the NEXT batch's line alignment.
-// It is read BEFORE RunOutput.Remember marks the run as read, which is why the
-// two are separate calls rather than one.
-func (h *ShellOutputHandler) observe(raw []byte) {
-	h.endedOnNewline = len(raw) > 0 && raw[len(raw)-1] == '\n'
 }
 
 // spoolEnd is HOW a spool's terminator said the run ended: with a status the
@@ -238,7 +210,7 @@ type spoolEnd struct {
 //     the preceding byte in the batch is a newline, or the BATCH ITSELF begins a
 //     line — which it does at file offset 0 (a command that produced no output
 //     at all, a real observed case: a 7-byte spool that is exactly `EXIT=0\n`)
-//     and whenever the previous batch this handler read ended on a newline.
+//     and whenever the byte before the batch is a newline (RunOutput.BeganLine).
 //
 // The SAME strictness governs the wrapper's `[exited with code N]` line: it must
 // be the batch's last line, it must start a line, the text between the prefix and

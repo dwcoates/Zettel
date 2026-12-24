@@ -459,6 +459,57 @@ func TestAMarkerOnItsOwnPollIsRecognizedAfterANewlineTerminatedBatch(t *testing.
 	}
 }
 
+func TestAMarkerOpeningTheFirstBatchAfterARestartIsReadByWhatPrecedesIt(t *testing.T) {
+	// `EXIT=` is common as ordinary output, so a marker that opens a batch ends
+	// the run only when the byte before the batch ends a line.
+	tests := []struct {
+		name   string
+		before string
+		prefix error
+		want   bool
+	}{
+		{name: "a whole line before it", before: "all done\n", want: true},
+		{name: "an unterminated line before it", before: "BUILD_"},
+		{name: "a file that cannot be read", before: "all done\n", prefix: errors.New("spool unreadable")},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			// Arrange
+			h := NewShellOutputHandler(testLogger(t))
+			h.readPrefix = prefixOf(tc.before + "EXIT=3\n")
+			if tc.prefix != nil {
+				h.readPrefix = func(string, int64, func([]byte)) error { return tc.prefix }
+			}
+
+			// Act
+			entries := h.Handle(spoolFrames("EXIT=3\n", int64(len(tc.before))), spoolContext("/t/b1.output", "bbkq1", "toolu_run1"))
+
+			// Assert
+			if code, ended := exitCodeOf(t, entries); ended != tc.want || (ended && code != 3) {
+				t.Fatalf("ended = %t with code %d, want ended = %t with code 3", ended, code, tc.want)
+			}
+		})
+	}
+}
+
+func TestAMarkerAfterAResumedOutputIsReadByWhatPrecedesIt(t *testing.T) {
+	// Arrange: a terminal asked for the output before this process read a batch.
+	h := NewShellOutputHandler(testLogger(t))
+	h.readPrefix = prefixOf("all done\nEXIT=0\n")
+	ctx := spoolContext("/t/b1.output", "bbkq1", "toolu_run1")
+	if err := h.ResumeOutput(ctx, 9); err != nil {
+		t.Fatalf("ResumeOutput: %v", err)
+	}
+
+	// Act
+	entries := h.Handle(spoolFrames("EXIT=0\n", 9), ctx)
+
+	// Assert
+	if _, ended := exitCodeOf(t, entries); !ended {
+		t.Fatalf("the marker did not end the run: keys=%v", allKeys(entries))
+	}
+}
+
 func TestAMarkerOpeningAMidLineBatchIsNotTrusted(t *testing.T) {
 	// Arrange. `EXIT=` is common as ordinary output, and a batch that continues
 	// an unterminated line may be carrying its tail — so the marker is refused
