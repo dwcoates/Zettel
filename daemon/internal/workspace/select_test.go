@@ -569,6 +569,10 @@ func TestFollowStoredSelectionPushesTheStoredSelection(t *testing.T) {
 	if got, _ := f.sidebar.Selected(); got != "w2" {
 		t.Fatalf("roster selection = %q, want w2", got)
 	}
+	// Assert: the feed's selection is this daemon's, whichever took the select.
+	if want := []ids.WorkspaceID{"w2"}; !slices.Equal(f.host.tailReturns, want) {
+		t.Fatalf("feeds returned to their tail = %v, want %v", f.host.tailReturns, want)
+	}
 }
 
 func TestFollowStoredSelectionPushesNothingWhenTheRosterAgrees(t *testing.T) {
