@@ -215,11 +215,13 @@ type servingRows interface {
 
 // servingElsewhere answers the private address of the other live daemon
 // whose serving row holds WS, with ok true; ok false when the row names this
-// daemon or stands released (docs/investigations/
-// 2026-11-18-stable-sockets-design.md, D3). A row naming an instance that is
-// not alive, or one alive with no recorded address, is an invariant
-// violation: a serving row names a live daemon, and every live daemon
-// records its address at boot.
+// daemon, stands released, or names one that no longer runs (docs/
+// investigations/2026-11-18-stable-sockets-design.md, D3). A daemon that died
+// serving left its rows behind, and nobody serves those workspaces: this
+// daemon answers for them, as not adopted yet, and the registration that
+// answer asks for claims the row (workspace.Fleet.ServedByElder reads it the
+// same way). A live daemon with no recorded address is an invariant
+// violation: every one records its address at boot.
 func servingElsewhere(ctx context.Context, db servingRows, addrPath string, self ids.InstanceID, ws ids.WorkspaceID) (string, bool, error) {
 	owner, err := db.Serving(ctx, ws)
 	if err != nil {
@@ -233,7 +235,7 @@ func servingElsewhere(ctx context.Context, db servingRows, addrPath string, self
 		return "", false, fmt.Errorf("%q's serving daemon %s: %w", ws, *owner, err)
 	}
 	if !alive {
-		return "", false, fmt.Errorf("%q's serving row names %s, which is not running", ws, *owner)
+		return "", false, nil
 	}
 	return address, true, nil
 }

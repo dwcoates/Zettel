@@ -397,7 +397,7 @@ func TestServingElsewhereFollowsTheServingRow(t *testing.T) {
 		{name: "a released row is served here", rows: fakeServingRows{}},
 		{name: "a row naming this daemon is served here", rows: fakeServingRows{owner: instance("self")}},
 		{name: "a row naming a live elder is forwarded to its address", rows: fakeServingRows{owner: instance("elder")}, want: "127.0.0.1:5000", wantOK: true},
-		{name: "a row naming a daemon not running is a violation", rows: fakeServingRows{owner: instance("gone")}, wantErr: "not running"},
+		{name: "a row a dead daemon left is served here", rows: fakeServingRows{owner: instance("gone")}},
 		{name: "a row that cannot be read is a failure", rows: fakeServingRows{err: errors.New("database is locked")}, wantErr: "database is locked"},
 	}
 	for _, tc := range cases {
