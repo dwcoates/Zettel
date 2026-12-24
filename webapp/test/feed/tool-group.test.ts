@@ -223,7 +223,7 @@ describe("createToolGroupStore", () => {
     store.arrange(key, "tool:Bash", [...members, member("c")]);
     // Assert: both stand, and the new member's tab is the shown one.
     const after = [...wrapper.querySelectorAll(".feed-group-tab")];
-    expect(after.slice(0, 2)).toEqual(before);
+    expect(after.slice(0, 2).map((t, i) => t === before[i])).toEqual([true, true]);
     expect(after.map((t) => t.getAttribute("aria-selected"))).toEqual(["false", "false", "true"]);
   });
 

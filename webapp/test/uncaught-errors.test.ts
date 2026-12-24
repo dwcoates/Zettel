@@ -119,6 +119,28 @@ describe("recordUncaughtErrors", () => {
     expect(errors.mock.calls.map(([, options]) => options.context?.times)).toEqual([1, 1]);
   });
 
+  /** An error of MESSAGE with the one stack WebKit gives every error made at a place: its frames alone. */
+  function madeAtOnePlace(message: string): Error {
+    const err = new Error(message);
+    err.stack = "refuse@http://h/a.js:3:7\nconnect@http://h/a.js:9:1";
+    return err;
+  }
+
+  it.each([
+    ["counts errors of different causes apart when their stacks are equal", "not found", "unavailable", [1, 1]],
+    ["counts errors apart in nothing but a number as one", "row 12 of 40", "row 13 of 41", [1]],
+  ])("%s", (_name, first, second, written) => {
+    // Arrange
+    const errors = spyLog("error");
+
+    // Act
+    uncaught(madeAtOnePlace(first));
+    uncaught(madeAtOnePlace(second));
+
+    // Assert
+    expect(errors.mock.calls.map(([, options]) => options.context?.times)).toEqual(written);
+  });
+
   it("records the browser's notice of a deferred resize at DEBUG, as no error", () => {
     // Arrange
     const errors = spyLog("error");

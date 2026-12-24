@@ -573,7 +573,9 @@ function mountThreadBody(shell: ReturnType<typeof shellElements>, ctx: AppContex
 /** Refuse an ask for feed row ID on a chat thread's page, which has none. */
 function noFeedRow(id: FeedId, operation: string, said: LogMessage): Promise<boolean> {
   log.log("error", said, { operation, context: { id: id.value } });
-  return Promise.reject(new Error(`a chat thread has no feed row ${id.value}: ${renderMessage(said)}`));
+  const refused = new Error(`a chat thread has no feed row ${id.value}: ${renderMessage(said)}`);
+  recordedBeforeThrown(refused);
+  return Promise.reject(refused);
 }
 
 /**

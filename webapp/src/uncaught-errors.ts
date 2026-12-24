@@ -9,14 +9,17 @@
  * host's web view), was written nowhere. From the moment a document's logger
  * stands (document-runtime.ts), each is a record of that document's own.
  *
- * AN ERROR ALREADY RECORDED IS NOT RECORDED AGAIN: a failed boot is recorded
- * by its owner and then thrown on, so the browser reports it too (main.ts). It
- * says so first (`recordedBeforeThrown`).
+ * AN OWNER THAT RECORDED AN ERROR AND THROWS IT TO THE WINDOW SAYS SO FIRST
+ * (`recordedBeforeThrown`), and it is not recorded again: a failed boot and a
+ * row asked of a chat thread are (main.ts). An invariant that logs and throws
+ * for its caller to meet cannot know that nobody will catch it, so one that
+ * gets here has a second record, which says that it did and with what stack.
  *
  * ONE THAT KEEPS BEING THROWN IS NOT WRITTEN EVERY TIME. A frame callback that
  * throws does so sixty times a second, and a record each would bury the log
  * under one defect. The 1st, 10th, 100th and so on are written at ERROR with
- * how many there have been, and the ones between at DEBUG.
+ * how many there have been, and the ones between at DEBUG. Errors are one when
+ * their cause and their stack are, numbers in the cause aside (`sameError`).
  *
  * NO FAILURE IS FILED (failure/sink.ts): each arm a page may file says what
  * stopped working, and an error seen only here says no such thing.
@@ -46,11 +49,21 @@ export function writesRepeat(times: number): boolean {
 }
 
 /**
+ * What two sightings of one error share. THE CAUSE IS PART OF IT: WebKit's
+ * stacks hold the frames alone, so errors with nothing in common but the place
+ * that made them have equal ones. Its numbers are not, or an error naming a
+ * size or a count would be a new one every frame.
+ */
+function sameError(kind: string, cause: string, raisedAt: string): string {
+  return `${kind} ${cause.replace(/\d+/g, "0")} ${raisedAt}`;
+}
+
+/**
  * Record every error and unhandled rejection that reaches WIN from now until
  * the page is torn down. The document's logger must be installed first.
  */
 export function recordUncaughtErrors(win: Window): void {
-  /** How often each error was seen, by its stack, or by its cause when it has none. */
+  /** How often each error was seen (`sameError`). */
   const seen = new Map<string, number>();
 
   const count = (key: string): number => {
@@ -63,11 +76,11 @@ export function recordUncaughtErrors(win: Window): void {
   const record = (kind: "error" | "rejection", thrown: unknown, cause: string, where: string): void => {
     if (recorded.delete(thrown)) return;
     const stack = thrown instanceof Error ? (thrown.stack ?? "") : "";
-    const times = count(`${kind} ${stack === "" ? `${cause} ${where}` : stack}`);
-    log[writesRepeat(times) ? "error" : "debug"]("an uncaught {kind} reached the window: {cause}", {
+    const times = count(sameError(kind, cause, stack === "" ? where : stack));
+    log.log(writesRepeat(times) ? "error" : "debug", log.message("an uncaught {kind} reached the window: {cause}", { kind, cause }), {
       operation: "page.uncaught-error",
       context: { where, stack, times },
-    }, { kind, cause });
+    });
   };
 
   const onError = (event: ErrorEvent): void => {
