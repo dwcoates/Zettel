@@ -113,7 +113,8 @@ its notifications with it. "Ended" alone was not enough to decide that.
   LOST kept that terminal though the record held how it ended.
 - No source existed that needed no contract change and held across a restart. The
   sidecar's own memory of what it concluded LOST ends with its process.
-- The LOST terminal has a write identity of its own (`bash_lost`).
+- The LOST terminal has a write identity of its own (`bash_lost`), and so has the
+  notification's (`bash_notified`).
   - Every terminal used to digest one identity from the spool's position, and a
     quiet spool's LOST terminal and its later notification are minted at the same
     position. The store absorbed the notification's as a replay, so asking about

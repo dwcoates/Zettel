@@ -753,19 +753,39 @@ func TestBashNotifiedStatesAnUnreadSpoolNotObserved(t *testing.T) {
 	}
 }
 
-func TestNotifiedAndExitedShareTheTerminalDiscriminator(t *testing.T) {
-	// Arrange. A run reaches exactly ONE terminal, so a notification-minted one
-	// is the same write as the spool's own.
-	c := newTestConverter(t)
-	at := testAttribution(0)
-	at.TaskID = "b1"
+// TestATerminatorIsNeverTheWriteItsNotificationWas asserts that a terminator that
+// begins where the notification's terminal was minted, at the end of what had been
+// read, is not absorbed as a replay of it, and takes the run's row.
+func TestATerminatorIsNeverTheWriteItsNotificationWas(t *testing.T) {
+	tests := []struct {
+		name  string
+		ended func(c *Converter, at Attribution) *storev1.StoreEntry
+	}{
+		{name: "an exit", ended: func(c *Converter, at Attribution) *storev1.StoreEntry {
+			return c.BashExited(at, "toolu_run", "out", 0, 3)
+		}},
+		{name: "a kill", ended: func(c *Converter, at Attribution) *storev1.StoreEntry {
+			return c.BashKilled(at, "toolu_run", "out", 0)
+		}},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			// Arrange.
+			c := newTestConverter(t)
+			at := testAttribution(0)
+			at.TaskID = "b1"
 
-	// Act.
-	exited := c.BashExited(at, "toolu_run", "out", 0, 0)
-	notified := c.BashNotified(at, "toolu_run", "out", 0, "completed", 1700, true)
+			// Act.
+			notified := c.BashNotified(at, "toolu_run", "out", 0, "completed", 1700, true)
+			ended := test.ended(c, at)
 
-	// Assert.
-	if exited.GetWriteId() != notified.GetWriteId() {
-		t.Fatal("a run's terminal is one write: a notification-minted terminal must be absorbed beside an observed exit, never appended")
+			// Assert.
+			if ended.GetWriteId() == notified.GetWriteId() {
+				t.Error("the terminator has the notification's write id, so the store absorbs it and the run's exit status is lost")
+			}
+			if ended.GetUpsertKey() != notified.GetUpsertKey() {
+				t.Errorf("upsert keys = %q and %q, want the one terminal row", notified.GetUpsertKey(), ended.GetUpsertKey())
+			}
+		})
 	}
 }

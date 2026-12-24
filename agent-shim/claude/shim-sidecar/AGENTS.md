@@ -2249,10 +2249,12 @@ the bytes only the spool holds. A stop for a spool not yet claimed is held as on
 pending value per task and applied on claim; it is retired only on a durable
 write, and untracks the run at the same moment.
 
-Every terminal takes the run's one row (`bash:<run>:terminal`). The LOST one has a
-write identity of its own (discriminator `bash_lost`, every other `bash_terminal`):
-a quiet spool is LOST at the same position its notification is later minted from,
-and sharing an identity had the store absorb the true ending. A LOST after an
+Every terminal takes the run's one row (`bash:<run>:terminal`). The LOST one and the
+notification's have write identities of their own (discriminators `bash_lost` and
+`bash_notified`, every other `bash_terminal`): a quiet spool is LOST at the same
+position its notification is later minted from, and a terminator may begin where the
+notification's was minted, so sharing an identity had the store absorb the true
+ending or the exit status. A LOST after an
 observed ending is refused by the store (`lost_over_settled`), and the sidecar
 asks before it mints one.
 

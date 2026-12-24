@@ -186,7 +186,7 @@ func lostCtx(at Attribution, operation string, catchup bool, reason LostReason) 
 // sweeps observe it, so a re-emission is absorbed at the store rather than
 // appending a second terminal.
 //
-// ITS WRITE IDENTITY IS ITS OWN, unlike every terminal minted on evidence. A
+// ITS WRITE IDENTITY IS ITS OWN, and no terminal minted on evidence shares it. A
 // quiet spool is LOST at the very position a later notification or stop is
 // minted from, and one identity for both had the store absorb the true ending
 // as a replay of the LOST one. A LOST after an ending needs no such absorption:
@@ -246,6 +246,11 @@ func (c *Converter) BashCancelled(at Attribution, run, output string, omitted ui
 //
 // The output is what the spool's reader holds, or `not_observed` when no byte
 // of the spool was ever read.
+//
+// ITS WRITE IDENTITY IS ITS OWN. It is minted at the offset the spool was read
+// to, which is where a terminator written later begins, and one identity for
+// both had the store absorb that terminator, the only place the run's exit status
+// is stated. The run's one row is kept by the upsert key.
 func (c *Converter) BashNotified(at Attribution, run, output string, omitted uint64, status string, settledAtMs int64, observed bool) *storev1.StoreEntry {
 	success := &conversationv1.AgentBashSuccess{SettledAt: settledAt(settledAtMs, 0)}
 	arm := "interrupted"
@@ -261,7 +266,7 @@ func (c *Converter) BashNotified(at Attribution, run, output string, omitted uin
 	}
 	c.log.With(at.ctxFor("bash-notified")).With(logging.Context{ActivityID: run, UpsertKey: BashTerminalKey(run)}).
 		Log("the vendor's task notification (status=\"{status}\") ended the detached run and its spool carried no terminator; it resolves {arm} with no exit status, output_observed={observed} carrying {output_length} byte(s)", logging.Values{"status": status, "arm": arm, "observed": observed, "output_length": len(output)})
-	return BashRun(at, "bash_terminal", BashTerminalKey(run), run, &conversationv1.AgentBash{
+	return BashRun(at, "bash_notified", BashTerminalKey(run), run, &conversationv1.AgentBash{
 		Result: &conversationv1.AgentBash_Success{Success: success},
 	})
 }
