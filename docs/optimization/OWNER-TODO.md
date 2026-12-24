@@ -44,3 +44,9 @@ Each entry:
   and take 15 ms with it.
 - Waits on the answer: landing `feed-draw-newest-only`, which is finished and tested
 - Goes ahead without it: the team's other changes
+## May a new workspace open under a temporary name while its real one is chosen?
+- Raised by: production performance, `perf-workspace-open`, 2026-12-24
+- Today a create with no name waits 1 to 2.5 s for a model to name it before anything else starts, because the name becomes the branch and the directory.
+- Options: (a) keep waiting, and only make the wait shorter; (b) open at once under a temporary name and rename the workspace, its branch and its directory a second or two later. Recommended: (a). You would see the name change in (b), and a rename moves the directory of a session that is already running.
+- Waits on the answer: only (b).
+- Goes ahead without it: `name-from-ready-process` shortens the wait, and `create-starts-sooner` shortens what follows it.
