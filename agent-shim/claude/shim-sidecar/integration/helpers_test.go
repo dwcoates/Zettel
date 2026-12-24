@@ -1136,6 +1136,9 @@ type fakeStore struct {
 
 	batchC chan *storev1.WriteBatchRequest
 	callC  chan string
+	// taken is closed, and replaced, each time the fake has taken a batch,
+	// whatever it answers: the signal awaitTaken waits on.
+	taken chan struct{}
 
 	srv     *http.Server
 	ln      net.Listener
@@ -1174,6 +1177,7 @@ func serveFakeStore(socket string) (*fakeStore, error) {
 		httpClient:  hc,
 		batchC:      make(chan *storev1.WriteBatchRequest, 4096),
 		callC:       make(chan string, 4096),
+		taken:       make(chan struct{}),
 		bashRows:    map[string][]*storev1.StoreAgentBash{},
 		bashWaiters: map[string][]chan *storev1.StoreAgentBash{},
 	}
@@ -1334,33 +1338,27 @@ func (f *fakeStore) awaitBookLines(ctx context.Context, t *testing.T, agent stri
 // awaitBookUnits waits until agent's book holds a line for every unit named.
 func (f *fakeStore) awaitBookUnits(ctx context.Context, t *testing.T, agent string, want ...string) []*storev1.StorePageLine {
 	t.Helper()
-	tick := time.NewTicker(pollTick)
-	defer tick.Stop()
-	for {
-		lines := f.Book(agent)
-		held := map[string]bool{}
+	var lines []*storev1.StorePageLine
+	held := map[string]bool{}
+	if !f.awaitTaken(ctx, func() bool {
+		lines = f.Book(agent)
+		held = map[string]bool{}
 		for _, line := range lines {
 			if a := activityOf(line); a != nil {
 				held[a.GetActivityId().GetValue()] = true
 			}
 		}
-		missing := false
 		for _, id := range want {
 			if !held[id] {
-				missing = true
-				break
+				return false
 			}
 		}
-		if !missing {
-			return lines
-		}
-		select {
-		case <-ctx.Done():
-			t.Fatalf("book %s never held every unit %v within the deadline; it holds %v",
-				agent, want, sortedStrings(keysOf(held)))
-		case <-tick.C:
-		}
+		return true
+	}) {
+		t.Fatalf("book %s never held every unit %v within the deadline; it holds %v: %v",
+			agent, want, sortedStrings(keysOf(held)), context.Cause(ctx))
 	}
+	return lines
 }
 
 // FailWrites makes the next n WriteBatch calls answer the failure arm. Nothing
@@ -1532,6 +1530,7 @@ func (f *fakeStore) WriteBatch(_ context.Context, req *connect.Request[storev1.W
 	f.mu.Lock()
 	f.calls = append(f.calls, "WriteBatch")
 	f.batches = append(f.batches, recorded)
+	f.signalTaken()
 	fail := f.writeFailures > 0
 	detail := f.writeDetail
 	if fail {
@@ -1591,6 +1590,7 @@ func (f *fakeStore) WriteBatch(_ context.Context, req *connect.Request[storev1.W
 	f.recordBashRows(recorded)
 	f.recordCursorAdvance(recorded)
 	f.recordShellRunClaims(recorded)
+	f.signalTaken()
 	gate := f.gate
 	f.mu.Unlock()
 	// The batch is DURABLE here and only the ANSWER is withheld, so a subject
@@ -1915,6 +1915,47 @@ func (f *fakeStore) signalCall(name string) {
 	select {
 	case f.callC <- name:
 	default:
+	}
+}
+
+// signalTaken wakes every awaitTaken. The caller holds mu, and has already
+// recorded what the signal is for.
+func (f *fakeStore) signalTaken() {
+	close(f.taken)
+	f.taken = make(chan struct{})
+}
+
+// awaitTaken waits until HOLDS answers true, asking again each time the fake
+// has taken a batch, and answers whether it did before CTX ended.
+//
+// THE SIGNAL IS TAKEN BEFORE THE QUESTION IS ASKED, so a batch recorded between
+// the two is asked about again and never slept through.
+func (f *fakeStore) awaitTaken(ctx context.Context, holds func() bool) bool {
+	for {
+		f.mu.Lock()
+		taken := f.taken
+		f.mu.Unlock()
+		if holds() {
+			return true
+		}
+		select {
+		case <-ctx.Done():
+			return false
+		case <-taken:
+		}
+	}
+}
+
+// awaitStoredCursor waits until the fake answers a cursor for path at or past
+// offset to a client that asks over its socket, as awaitCursorAtLeast does, and
+// asks only when a batch was taken.
+func (f *fakeStore) awaitStoredCursor(ctx context.Context, t *testing.T, path string, offset int64) {
+	t.Helper()
+	if !f.awaitTaken(ctx, func() bool {
+		cs := cursorByPath(ctx, t, f.Client, path)
+		return cs != nil && cs.GetOffset() >= offset
+	}) {
+		t.Fatalf("cursor for %s never reached offset %d within the deadline: %v", path, offset, context.Cause(ctx))
 	}
 }
 
@@ -2641,18 +2682,12 @@ func compactSummaryLine(t *testing.T, session, cwd, uuid, parent, summary string
 // observe.
 func awaitCursorInBatches(ctx context.Context, t *testing.T, f *fakeStore, path string, offset int64) {
 	t.Helper()
-	tick := time.NewTicker(pollTick)
-	defer tick.Stop()
-	for {
-		if cs := latestCursorFor(f.AckedBatches(), path); cs != nil && cs.GetOffset() >= offset {
-			return
-		}
-		select {
-		case <-ctx.Done():
-			cs := latestCursorFor(f.AckedBatches(), path)
-			t.Fatalf("the sidecar never durably advanced its cursor for %s to %d (last: %v) within the deadline", path, offset, cs)
-		case <-tick.C:
-		}
+	var last *storev1.CursorState
+	if !f.awaitTaken(ctx, func() bool {
+		last = latestCursorFor(f.AckedBatches(), path)
+		return last != nil && last.GetOffset() >= offset
+	}) {
+		t.Fatalf("the sidecar never durably advanced its cursor for %s to %d (last: %v) within the deadline: %v", path, offset, last, context.Cause(ctx))
 	}
 }
 
