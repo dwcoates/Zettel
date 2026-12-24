@@ -26,8 +26,13 @@ import (
 // workspace's transfer already took it (takenAway, set under the same lock),
 // and the landing leaves it open; or the landing's claim stands on its
 // terminal, and a transfer asked later waits for that terminal to end
-// (awaitClosingLandings). No interleaving removes a worktree another daemon
-// serves.
+// (awaitClosingLandings). No interleaving removes the worktree of an open
+// workspace another daemon serves.
+//
+// WHAT THE CLAIM DOES NOT COVER is a workspace the landing has FINISHED: that
+// clears its serving owner before its session is stopped and its worktree
+// removed, so a successor whose handover names it may take the finished record
+// meanwhile, as it may a merge's own workspace. It holds no work by then.
 
 // movingAway stands for the daemon a workspace is moving to while its transfer
 // has not recorded where to yet.
@@ -70,7 +75,12 @@ func (o *orchestrator) awayOf(entry wsm.MergeQueueEntry) (away, bool) {
 // for the length of R's terminal, and reports whether the landing may end its
 // session and remove its worktree. A workspace another daemon serves, or is
 // being handed to, is left open with its worktree, recorded: the landing
-// stands, and the daemon serving it finishes it.
+// stands, and nothing finishes that workspace later but its own agent or the
+// user.
+//
+// A merge waits in line for the workspace (awayOf), so only one that moved
+// during the merge is met here, or one a merge resumed after a restart closes:
+// an admitted merge is resumed without asking, since it holds its queue's slot.
 //
 // THE CLAIM IS MADE BEFORE WHO SERVES WS IS ASKED. A transfer marks the
 // workspace taken before it reads the claims, so one that began after the claim

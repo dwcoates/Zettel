@@ -153,9 +153,12 @@ func (o *orchestrator) extendOnce(ctx context.Context, repo wsm.RepoKey) bool {
 		return false
 	}
 	waiting := admissible(inLine(stored))
-	// THE CHAIN PASSES OVER WHAT THE ADMISSION WOULD (nextInLine): a merge
-	// that touches a workspace this daemon does not serve is not started
-	// behind the head either. Asked before o.mu, which awayOf takes.
+	// THE CHAIN STOPS AT A MERGE THE ADMISSION PASSES OVER (nextInLine), one
+	// that touches a workspace this daemon does not serve, and never goes on
+	// past it: the pump promotes only the first in line (promote), so a merge
+	// started behind a waiting one would hold its admission unpromoted, and the
+	// queue with it, until the other daemon let go. The merges behind it are
+	// admitted one at a time instead. Asked before o.mu, which awayOf takes.
 	_, _, passed := nextInLine(waiting, o.awayOf)
 	o.mu.Lock()
 	head := o.running[repo]
@@ -181,11 +184,25 @@ func (o *orchestrator) extendOnce(ctx context.Context, repo wsm.RepoKey) bool {
 		return false
 	}
 	front, entries := standingFront(chain, waiting)
-	// THE CHAIN IS THE QUEUE'S FRONT, IN ORDER. Every member still in line
-	// stands where its entry stands; anything else is a defect, said once
-	// here and never extended past.
+	// THE CHAIN IS THE QUEUE'S FRONT, IN ORDER, but for a merge the admission
+	// passed over to admit its head, which keeps its place ahead of it, also
+	// once it may be admitted again. Every member still in line stands where
+	// its entry stands; anything else is a defect, said once here and never
+	// extended past.
 	for i, member := range front {
 		if i >= len(entries) || entries[i].Workspace != member.ws {
+			if i < len(entries) {
+				ahead := entries[i].Workspace
+				_, before := o.passedOverOf[repo][ahead]
+				now := servedElsewhere(passed, ahead)
+				if before || now {
+					o.mu.Unlock()
+					if now {
+						o.notePassedOver(repo, passed)
+					}
+					return false
+				}
+			}
 			seen := chainView(chain)
 			o.mu.Unlock()
 			o.deps.Log.Global().Error(op, "the chain does not stand at the front of its queue in queue order; it is not extended", dlog.Context{

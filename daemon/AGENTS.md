@@ -2093,13 +2093,15 @@ workspace.
   queue starts a merge: the admission, the resume after a boot and the chain.
   - A merge with one served elsewhere keeps its place and is passed over. The
     adoption of that workspace offers the queue again; nothing polls.
+  - A chain of concurrent merges stops at such a merge, since only the first in
+    line is ever promoted.
   - The landing asks once more before it closes ANOTHER workspace
     (`claimClosing`), since that one may have moved during the merge. Its claim
     and the workspace's transfer exclude each other: a transfer waits for the
     landing's teardown, and a workspace already leaving is kept open with its
     worktree, recorded. The landing stands either way.
-  - `merge-queue status` and its plain-text summary name the workspace waited
-    for and the daemon serving it.
+  - `merge-queue status` names the workspace waited for and the daemon serving
+    it; its plain-text summary names the workspace alone.
 
 ## A dead vendor query is restarted by the daemon
 

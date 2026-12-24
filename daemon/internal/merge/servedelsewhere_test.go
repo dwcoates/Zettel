@@ -245,6 +245,68 @@ func TestTheChainStartsNoMergeThatTouchesAWorkspaceServedElsewhere(t *testing.T)
 	}
 }
 
+func TestTheChainStopsQuietlyAtAMergeItsHeadWasAdmittedPast(t *testing.T) {
+	tests := []struct {
+		name string
+		// admitted reports that the admission recorded the merge as passed over;
+		// a chain resumed after a restart has no such record.
+		admitted bool
+		// arrives reports that the workspace waited for is served here again
+		// while the head still runs.
+		arrives bool
+	}{
+		{name: "the workspace is still served elsewhere", admitted: true},
+		{name: "the workspace arrived while the head runs", admitted: true, arrives: true},
+		{name: "a restart forgot what the admission passed over"},
+		{name: "a restart forgot it and the workspace arrived", arrives: true},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange: ws-away waits ahead of the running head ws-a, and ws-b
+			// behind it.
+			first, last := queuedEntry("ws-away"), queuedEntry("ws-b")
+			for i, entry := range []*wsm.MergeQueueEntry{&first, &last} {
+				entry.EnqueuedAt = time.UnixMilli(int64(i + 1))
+				entry.Source = wsm.MergeSource{Kind: wsm.MergeSourceOwnBranch}
+			}
+			h := resumeWorld(t, []wsm.MergeQueueEntry{first, admittedEntry("ws-a"), last})
+			h.registerOther("ws-away", "away", "b-away")
+			h.registerOther("ws-b", "b", "b-b")
+			closesOnLanding(h, "ws-away")
+			standChain(t, h, []ids.WorkspaceID{"ws-a"}, "")
+			h.standing.serve(closedByLanding, false)
+			if tt.admitted {
+				entries, err := h.db.MergeQueue(context.Background(), h.repoKey())
+				if err != nil {
+					t.Fatal(err)
+				}
+				_, _, passed := nextInLine(entries, h.o.awayOf)
+				h.o.notePassedOver(h.repoKey(), passed)
+			}
+			h.o.extendOnce(context.Background(), h.repoKey())
+			h.standing.serve(closedByLanding, tt.arrives)
+
+			// Act
+			started := h.o.extendOnce(context.Background(), h.repoKey())
+
+			// Assert
+			h.o.mu.Lock()
+			members := len(h.o.chains[h.repoKey()])
+			h.o.mu.Unlock()
+			if started || members != 1 {
+				t.Fatalf("extendOnce = %v with a chain of %d, want nothing started past ws-away", started, members)
+			}
+			if loggedLike(h, logLike{level: "error", op: "daemon.merge.chain"}) {
+				t.Fatalf("a merge passed over was recorded as a defect of the chain: %+v", h.logs.Records())
+			}
+			if !loggedLike(h, logLike{level: "info", op: "daemon.merge.admit", text: "a merge in line is passed over",
+				context: map[string]string{"workspace": "ws-away", "waits_for": string(closedByLanding), "serving_daemon": olderDaemon}}) {
+				t.Fatalf("no record of what ws-away waits for: %+v", h.logs.Records())
+			}
+		})
+	}
+}
+
 // keptOpenMessage is the record of a landing that leaves the workspace it
 // closes to the daemon serving it.
 const keptOpenMessage = "the workspace a one-shot closes once it lands is served by another daemon, or moving to one; it is kept open with its worktree"
