@@ -1291,8 +1291,20 @@ func TestAQueueEntryNamesTheWorkspaceItsOneShotCloses(t *testing.T) {
 			return s.MergeQueue(context.Background(), repo)
 		}},
 		{name: "every queue", read: func(s *store, repo RepoKey) ([]MergeQueueEntry, error) {
+			// The store files a queue under its canonical path, so the map's key is
+			// the entry's own and never the directory the test made.
+			one, err := s.MergeQueue(context.Background(), repo)
+			if err != nil {
+				return nil, err
+			}
 			all, err := s.AllMergeQueues(context.Background())
-			return all[repo], err
+			if err != nil {
+				return nil, err
+			}
+			if len(one) != 1 || len(all) != 1 {
+				return nil, fmt.Errorf("the queue holds %d entries and the store %d queues, want one of each", len(one), len(all))
+			}
+			return all[one[0].Repo], nil
 		}},
 	}
 	states := []struct {
