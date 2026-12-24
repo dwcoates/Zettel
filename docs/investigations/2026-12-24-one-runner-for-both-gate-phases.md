@@ -187,11 +187,19 @@ main unit may meanwhile make a path git ignores. The source scans read the whole
 checkout, so a path missing from the recorder's list of what git ignores looks
 like an input that appeared, and a good pass would be refused at ERROR.
 
-`testrun/internal/reuse` on branch `test-reuse` lists what git ignores again
-before it records, which leaves only a path made after that list. Its owner is
-asked to close that by judging a path after it was seen: the paths that appeared
+`testrun/internal/reuse` on branch `test-reuse` closes that (`judgeAppeared`): a
+path is judged after it was seen. The paths a re-key saw and the decision did not
 are put to `git check-ignore`, and only the others refuse the pass. This change
-lands after that branch and is rebased onto it.
+lands after that branch and is rebased onto it, and the rebase deletes the
+stopgap here (`madeTrees`, the declared trees listed as ignored from the start).
+
+The same can happen while the main phase is DECIDED: a rule unit makes an ignored
+path after the ignored list was read, and the path goes into the keys. That plan
+does not stand. Making the path changes the directory it was made in, the state
+taken after the rule units differs, and the main phase is planned again with
+nothing running beside it. The one directory the state does not hold is one with
+no listed file in it. A path made there that git ignores would cost a missed
+reuse and a pass refused at ERROR, and never a pass that should not count.
 
 **Each phase has a reuse runner of its own**, made from the one set of host
 answers. From that branch on, a runner starts its deciding by reading the ignored
