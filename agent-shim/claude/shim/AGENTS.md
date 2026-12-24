@@ -95,11 +95,12 @@ scripts/
 ## The spawn contract
 
 ```
-node dist/main.js --listen <uds> --store-socket <uds> --log-fd 3 --warnings-fd 6 [--spawn-gate-fd 4] [--ready-fd 5] [--fake]
+node --max-semi-space-size=1 dist/main.js --listen <uds> --store-socket <uds> --log-fd 3 --warnings-fd 6 [--spawn-gate-fd 4] [--ready-fd 5] [--fake]
 node dist/main.js --version
 ```
 
-Nothing else. An unrecognized flag is a startup **failure**, not a warning: it
+Nothing else (the one flag before `dist/main.js` is node's own, and a hand
+run may leave it out). An unrecognized flag is a startup **failure**, not a warning: it
 means the daemon and this build disagree about the contract.
 
 - **The inherited descriptors.** This section is their one home; the daemon's
@@ -175,6 +176,10 @@ means the daemon and this build disagree about the contract.
     `$ZETTEL_HOME/bin/vendor-holder`) — the process that holds the vendor
     child (`agent-shim/vendor-holder/AGENTS.md`). A missing binary refuses the
     session.
+  - `MallocSpaceEfficient=1` — macOS's allocator's own setting, which it reads
+    as the process starts and which keeps an idle shim small ("Performance
+    lessons"). The shim deletes it from its environment at once, so the vendor
+    and the tools it runs never inherit it.
   - `ZETTEL_FORBID_VENDOR_CALLS` — the guard (see below).
   - `ZETTEL_FAKE_TURN_GATE`, `ZETTEL_FAKE_TURN_GATE_TEXT`,
     `ZETTEL_FAKE_SPOOL_ROOT`, `ZETTEL_FAKE_REFUSE`,
@@ -2140,6 +2145,7 @@ and its commit (or the open item). Test-performance lessons also go into the
 `/zettel-profile`.
 
 - A shim starts in ~70ms to its argv refusal; ~17ms of it is compiling the 2.3MB bundle, most of the rest Node's own builtins. The protobuf registry guard took ~43ms off a 108ms start. NODE_COMPILE_CACHE trims ~13%; not adopted alone.
+- AN IDLE SHIM'S MEMORY WAS MOSTLY WASTE (2026-12-23). A shim that had only loaded its bundle and the agent SDK held 86MB, and after 160 turns on the mocked vendor 160MB, which it kept while idle; now 38MB and 51MB, for about 4% more CPU over those turns. Three causes: V8's young space grows to 48MB and never shrinks in an idle process (`--max-semi-space-size=1`, on the daemon's spawn line); macOS's allocator kept 16MB of freed pages dirty (`MallocSpaceEfficient=1`, in the spawn's environment); and 93 characters beyond Latin-1 had V8 store the bundle's whole source at two bytes a character (`asciiSource`, `build-options.mjs`). The heap in use is about 25MB of it. Measure with `footprint -p PID`, never by resident size, which counts shared pages and misses compressed ones.
 - shim integration (412 tests) is CPU-bound, each test spawning a real node shim; a test that re-imports the engine's whole module graph needs ~1.2s even idle, so its bound is its own (bf7a42269).
 - A fork of a COMPACTED conversation missed the prompt cache entirely (2026-10-14: a 600k-token fork read 28,550, the system prompt alone). The vendor's `forkSession` re-uuids every record but copies each `compact_boundary`'s `compactMetadata` whole, so the preserved tail a resumed session re-attaches after the summary named the parent's uuids and was left out of the fork's request. `repairForkedTranscript` (`engine/fork-session.ts`) remaps those references through `forkedFrom`; the same fork then read 769,496 and wrote 10,020. To find such a miss: a `thinking_drop` attachment with `prefix_mismatch` means the request's history changed; capture both requests (a capture-only proxy on `ANTHROPIC_BASE_URL` that refuses every call costs nothing) and diff their `messages`.
 - AN ERRORED `tool_result` WITH EMPTY CONTENT BREAKS A SESSION FOR GOOD (2026-12-22: a permission card denied with no reason, then `400 content cannot be empty if is_error is true` on every later turn). The denial message IS that content, so every `canUseTool` denial is built by `denyResult` (`engine/deny-result.ts`), which `DenialMessage` (`sdk/types.ts`) makes the only way. A start and a compaction repair a transcript already holding one (`engine/transcript-repair.ts`). A resume sends the record's block and never its `api-request-blob` copy. A rewrite of existing transcript bytes goes through `rewriteTranscript` (`engine/transcript-rewrite.ts`), which carries the backup: a rewrite that skipped it left the backup diverged, taking nothing newer (2026-12-23).

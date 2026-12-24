@@ -48,6 +48,7 @@ import {
   main,
   PRODUCTION_MAIN_DEPS,
   type CliArgs,
+  MALLOC_SPACE_EFFICIENT_ENV,
   type MainDeps,
   type ShimEnvironment,
 } from "../src/main.js";
@@ -1374,6 +1375,18 @@ describe("main", () => {
       lock_dir: lockDir(),
       lock_binary: lockBinaryPath(),
     });
+  });
+
+  it("takes the allocator setting off its environment, so nothing it starts inherits it", async () => {
+    // Arrange.
+    const h = await harness(SERVING, { [MALLOC_SPACE_EFFICIENT_ENV]: "1" });
+
+    // Act.
+    h.run();
+    await h.reached("startup_arguments_validated");
+
+    // Assert.
+    expect(process.env[MALLOC_SPACE_EFFICIENT_ENV]).toBeUndefined();
   });
 
   it("says the lock directory was relocated when the environment relocated it", async () => {

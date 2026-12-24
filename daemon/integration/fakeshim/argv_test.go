@@ -7,7 +7,7 @@ import (
 
 func TestParseArgvAcceptsTheSpawnContract(t *testing.T) {
 	// Arrange
-	args := []string{"/opt/shim/dist/main.js", "--listen", "/tmp/ws.sock", "--store-socket", "/tmp/store.sock", "--log-fd", "3", "--warnings-fd", "6", "--spawn-gate-fd", "4", "--ready-fd", "5", "--fake"}
+	args := []string{"--max-semi-space-size=1", "/opt/shim/dist/main.js", "--listen", "/tmp/ws.sock", "--store-socket", "/tmp/store.sock", "--log-fd", "3", "--warnings-fd", "6", "--spawn-gate-fd", "4", "--ready-fd", "5", "--fake"}
 
 	// Act
 	got, err := ParseArgv(args)
@@ -53,6 +53,7 @@ func TestParseArgvRejectsIncompleteContracts(t *testing.T) {
 		{name: "non numeric warnings fd", args: []string{"main.js", "--listen", "a", "--store-socket", "b", "--log-fd", "3", "--warnings-fd", "six"}, wantSub: "--warnings-fd"},
 		{name: "non numeric log fd", args: []string{"main.js", "--listen", "a", "--store-socket", "b", "--log-fd", "three"}, wantSub: "--log-fd"},
 		{name: "unknown flag", args: []string{"main.js", "--turbo", "--listen", "a", "--store-socket", "b", "--log-fd", "3", "--warnings-fd", "6"}, wantSub: "unknown flag"},
+		{name: "node flag after the module path", args: []string{"main.js", "--max-semi-space-size=1", "--listen", "a", "--store-socket", "b", "--log-fd", "3", "--warnings-fd", "6"}, wantSub: "unknown flag"},
 		{name: "second positional", args: []string{"main.js", "other.js", "--listen", "a", "--store-socket", "b", "--log-fd", "3", "--warnings-fd", "6"}, wantSub: "unexpected positional"},
 	}
 

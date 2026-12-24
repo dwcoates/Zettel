@@ -680,10 +680,29 @@ func fakeMode(spec Spec, contracts envc.Contracts) bool {
 	return spec.Fake || spec.ForbidVendor || contracts.ForbidVendorCalls()
 }
 
+// shimYoungSpaceFlag caps the shim's V8 young space at 1MB a semi-space, from
+// V8's 16MB. V8 grows the young space under load and never gives it back
+// while the process idles, and a shim idles for nearly all of its life.
+// MEASURED 2026-12-23 on the mocked vendor (the footprint after 160 turns, then
+// idle): 160MB as spawned before this and MallocSpaceEfficient, 51MB with
+// both, for 3.49s of CPU against 3.35s.
+//
+// It is on the command line and not in NODE_OPTIONS, because the vendor and
+// every tool it runs inherit the shim's environment.
+const shimYoungSpaceFlag = "--max-semi-space-size=1"
+
+// EnvMallocSpaceEfficient has macOS's allocator give freed pages back rather
+// than keep them dirty: 80% of an idle shim's 20MB of native memory was free
+// pages left by loading its bundle (measured 2026-12-23). Other platforms
+// ignore it. The shim takes it off its own environment at startup
+// (agent-shim/claude/shim/src/main.ts), so nothing it starts inherits it.
+const EnvMallocSpaceEfficient = "MallocSpaceEfficient"
+
 // shimArgs is the shim's argv after the node binary, per the common spawn
 // contract. The store socket is ALWAYS passed explicitly.
 func shimArgs(spec Spec) []string {
 	args := []string{
+		shimYoungSpaceFlag,
 		spec.MainJS,
 		"--listen", spec.UDSPath,
 		"--store-socket", spec.StoreSocket,
@@ -708,6 +727,7 @@ func spawnEnv(spec Spec, contracts envc.Contracts) []string {
 		{envc.EnvOwned, "1"},
 		{EnvShimBuildSHA, spec.ShimBuildSHA},
 		{EnvWorkspaceDir, spec.WorkspaceDir},
+		{EnvMallocSpaceEfficient, "1"},
 	}
 	if stateDir := stateDirFor(spec, contracts); stateDir != "" {
 		overrides = append(overrides, [2]string{envc.EnvStateDir, stateDir})
