@@ -2,8 +2,8 @@
 
 ;;; Commentary:
 
-;; WHAT THIS GUARDS: that `zettel-workspace-composer-mark-lines' widens to whole
-;; lines, unmarks only its own tag before marking, marks every word its
+;; WHAT THIS GUARDS: that `zettel-workspace-composer-mark-words' widens to whole
+;; words, unmarks only its own tag before marking, marks every word its
 ;; finder answers in the one canonical face, and that every kind of mark in
 ;; the composer goes through it.
 
@@ -32,7 +32,7 @@
     ;; Arrange
     (insert "foo bar foo")
     ;; Act
-    (zettel-workspace-composer-mark-lines 1 2 'tag-a (zettel-workspace-test-composer-mark--find-word "foo"))
+    (zettel-workspace-composer-mark-words (point-min) (point-max) 'tag-a (zettel-workspace-test-composer-mark--find-word "foo"))
     ;; Assert
     (should (equal (zettel-workspace-test-composer-mark--marked 'tag-a) '((1 . 4) (9 . 12))))))
 
@@ -42,28 +42,50 @@
     ;; Arrange
     (insert "foo")
     ;; Act
-    (zettel-workspace-composer-mark-lines 1 1 'tag-a (zettel-workspace-test-composer-mark--find-word "foo"))
+    (zettel-workspace-composer-mark-words 1 1 'tag-a (zettel-workspace-test-composer-mark--find-word "foo"))
     ;; Assert
     (should (eq (get-char-property 2 'face) 'zettel-workspace-composer-known))))
 
-(ert-deftest zettel-workspace-test-composer-mark-widens-to-whole-lines ()
-  "A region inside one line marks that whole line and no other."
+(ert-deftest zettel-workspace-test-composer-mark-widens-to-the-whole-word ()
+  "A region inside one word marks that whole word, and no other on its line."
   (with-temp-buffer
     ;; Arrange
-    (insert "foo\nxx foo\nfoo")
+    (insert "foo\nfoo xfoo foo\nfoo")
     ;; Act
-    (zettel-workspace-composer-mark-lines 6 6 'tag-a (zettel-workspace-test-composer-mark--find-word "foo"))
+    (zettel-workspace-composer-mark-words 11 11 'tag-a (zettel-workspace-test-composer-mark--find-word "foo"))
     ;; Assert
-    (should (equal (zettel-workspace-test-composer-mark--marked 'tag-a) '((8 . 11))))))
+    (should (equal (zettel-workspace-test-composer-mark--marked 'tag-a) '((10 . 13))))))
+
+(ert-deftest zettel-workspace-test-composer-mark-covers-the-words-on-both-sides ()
+  "A region of whitespace alone marks the word before it and the word after.
+A space typed inside a word leaves two words, and both are re-marked."
+  (with-temp-buffer
+    ;; Arrange
+    (insert "foo foo foo foo")
+    ;; Act: the whitespace between the second word and the third.
+    (zettel-workspace-composer-mark-words 8 9 'tag-a (zettel-workspace-test-composer-mark--find-word "foo"))
+    ;; Assert
+    (should (equal (zettel-workspace-test-composer-mark--marked 'tag-a) '((5 . 8) (9 . 12))))))
+
+(ert-deftest zettel-workspace-test-composer-mark-leaves-the-lines-other-marks ()
+  "Re-marking one word leaves the same tag's marks elsewhere on its line."
+  (with-temp-buffer
+    ;; Arrange
+    (insert "foo foo")
+    (zettel-workspace-composer-mark-words (point-min) (point-max) 'tag-a (zettel-workspace-test-composer-mark--find-word "foo"))
+    ;; Act
+    (zettel-workspace-composer-mark-words 6 6 'tag-a (lambda (_limit) nil))
+    ;; Assert
+    (should (equal (zettel-workspace-test-composer-mark--marked 'tag-a) '((1 . 4))))))
 
 (ert-deftest zettel-workspace-test-composer-mark-unmarks-a-word-no-longer-found ()
   "Re-marking removes the tag's marks the finder no longer answers."
   (with-temp-buffer
     ;; Arrange
     (insert "foo")
-    (zettel-workspace-composer-mark-lines 1 1 'tag-a (zettel-workspace-test-composer-mark--find-word "foo"))
+    (zettel-workspace-composer-mark-words 1 1 'tag-a (zettel-workspace-test-composer-mark--find-word "foo"))
     ;; Act
-    (zettel-workspace-composer-mark-lines 1 1 'tag-a (lambda (_limit) nil))
+    (zettel-workspace-composer-mark-words 1 1 'tag-a (lambda (_limit) nil))
     ;; Assert
     (should-not (zettel-workspace-test-composer-mark--marked 'tag-a))))
 
@@ -72,22 +94,34 @@
   (with-temp-buffer
     ;; Arrange
     (insert "foo bar")
-    (zettel-workspace-composer-mark-lines 1 1 'tag-b (zettel-workspace-test-composer-mark--find-word "bar"))
+    (zettel-workspace-composer-mark-words 5 5 'tag-b (zettel-workspace-test-composer-mark--find-word "bar"))
     ;; Act
-    (zettel-workspace-composer-mark-lines 1 1 'tag-a (lambda (_limit) nil))
+    (zettel-workspace-composer-mark-words 5 5 'tag-a (lambda (_limit) nil))
     ;; Assert
     (should (equal (zettel-workspace-test-composer-mark--marked 'tag-b) '((5 . 8))))))
 
 (ert-deftest zettel-workspace-test-composer-mark-is-not-duplicated ()
-  "Re-marking the same line leaves exactly one mark per word."
+  "Re-marking the same word leaves exactly one mark per word."
   (with-temp-buffer
     ;; Arrange
     (insert "foo")
-    (zettel-workspace-composer-mark-lines 1 1 'tag-a (zettel-workspace-test-composer-mark--find-word "foo"))
+    (zettel-workspace-composer-mark-words 1 1 'tag-a (zettel-workspace-test-composer-mark--find-word "foo"))
     ;; Act
-    (zettel-workspace-composer-mark-lines 1 1 'tag-a (zettel-workspace-test-composer-mark--find-word "foo"))
+    (zettel-workspace-composer-mark-words 1 1 'tag-a (zettel-workspace-test-composer-mark--find-word "foo"))
     ;; Assert
     (should (equal (zettel-workspace-test-composer-mark--marked 'tag-a) '((1 . 4))))))
+
+(ert-deftest zettel-workspace-test-composer-mark-goes-with-its-word ()
+  "Deleting a marked word leaves no empty mark behind."
+  (with-temp-buffer
+    ;; Arrange
+    (insert "foo bar")
+    (zettel-workspace-composer-mark-words 1 1 'tag-a (zettel-workspace-test-composer-mark--find-word "foo"))
+    (should (equal (zettel-workspace-test-composer-mark--marked 'tag-a) '((1 . 4))))
+    ;; Act
+    (delete-region 1 4)
+    ;; Assert
+    (should-not (zettel-workspace-test-composer-mark--marked 'tag-a))))
 
 (ert-deftest zettel-workspace-test-composer-mark-the-old-face-name-aliases-the-canonical-one ()
   "The command completion's old face name resolves to the canonical face."

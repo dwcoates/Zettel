@@ -57,7 +57,7 @@
 ;; A KNOWN COMMAND IS PURPLE IN THE COMPOSER.  Every slash word naming a
 ;; command in the catalog in hand -- typed, completed or pasted -- takes
 ;; `zettel-workspace-composer-known' through an overlay (composer-mark.el).  An edit
-;; re-marks the lines it touched; a newly installed catalog re-marks the
+;; re-marks the words it touched; a newly installed catalog re-marks the
 ;; whole composer.
 
 ;;; Code:
@@ -82,7 +82,7 @@
 (declare-function zettel-workspace-completion-order-sorter "completion-order" (kind mentioned key))
 (declare-function zettel-workspace-completion-order-exit-function "completion-order" (ws kind key))
 (declare-function zettel-workspace-host-mentions "zettel-workspace-host" (ws kind))
-(declare-function zettel-workspace-composer-mark-lines "composer-mark" (beg end tag find))
+(declare-function zettel-workspace-composer-mark-words "composer-mark" (beg end tag find))
 (declare-function zettel-workspace-rpc-list-slash-commands "zettel-workspace-rpc" (conn request &rest keys))
 
 (defcustom zettel-workspace-command-completion-annotation-width 25
@@ -181,14 +181,14 @@ word answered."
      ?/ (lambda (word) (zettel-workspace--command-completion-entry catalog word)) limit)))
 
 (defun zettel-workspace--command-completion-mark (beg end)
-  "Mark every known slash word on the lines BEG to END, and unmark the rest.
+  "Mark every known slash word from BEG to END, and unmark the rest.
 The words are `zettel-workspace--command-completion-next-known''s, marked
-through `zettel-workspace-composer-mark-lines'."
-  (zettel-workspace-composer-mark-lines beg end 'zettel-workspace-command-completion-known
+through `zettel-workspace-composer-mark-words'."
+  (zettel-workspace-composer-mark-words beg end 'zettel-workspace-command-completion-known
                                   #'zettel-workspace--command-completion-next-known))
 
 (defun zettel-workspace--command-completion-on-change (beg end _len)
-  "Re-mark the composer's lines BEG to END after an edit.
+  "Re-mark the composer's words from BEG to END after an edit.
 The composer's `after-change-functions' entry; unlogged, as it runs per
 keystroke."
   (zettel-workspace--command-completion-mark beg end))

@@ -38,7 +38,7 @@
 ;;
 ;; A KNOWN CHANNEL IS PURPLE IN THE COMPOSER, as a known command is: every
 ;; hash word naming a channel in hand takes `zettel-workspace-composer-known'
-;; (composer-mark.el).  An edit re-marks the lines it touched; a new list
+;; (composer-mark.el).  An edit re-marks the words it touched; a new list
 ;; re-marks every composer whole.
 
 ;;; Code:
@@ -61,7 +61,7 @@
 (declare-function zettel-workspace-completion-match-part-starts "completion-match" (word names separators))
 (declare-function zettel-workspace-completion-order-sorter "completion-order" (kind mentioned key))
 (declare-function zettel-workspace-completion-order-exit-function "completion-order" (ws kind key))
-(declare-function zettel-workspace-composer-mark-lines "composer-mark" (beg end tag find))
+(declare-function zettel-workspace-composer-mark-words "composer-mark" (beg end tag find))
 (declare-function zettel-workspace--input-composers "input" ())
 (declare-function zettel-workspace-rpc-list-slack-channels "zettel-workspace-rpc" (conn request &rest keys))
 
@@ -166,12 +166,12 @@ past the word answered."
      ?# (lambda (word) (zettel-workspace--slack-channel-completion-entry channels word)) limit)))
 
 (defun zettel-workspace--slack-channel-completion-mark (beg end)
-  "Mark every known hash word on the lines BEG to END, and unmark the rest."
-  (zettel-workspace-composer-mark-lines beg end 'zettel-workspace-slack-channel-completion-known
+  "Mark every known hash word from BEG to END, and unmark the rest."
+  (zettel-workspace-composer-mark-words beg end 'zettel-workspace-slack-channel-completion-known
                                   #'zettel-workspace--slack-channel-completion-next-known))
 
 (defun zettel-workspace--slack-channel-completion-on-change (beg end _len)
-  "Re-mark the composer's lines BEG to END after an edit.
+  "Re-mark the composer's words from BEG to END after an edit.
 The composer's `after-change-functions' entry; unlogged, as it runs per
 keystroke."
   (zettel-workspace--slack-channel-completion-mark beg end))

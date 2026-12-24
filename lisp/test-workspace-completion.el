@@ -290,6 +290,31 @@ here."
     ;; Assert
     (should (equal (zettel-workspace-test-workspace-completion--marked) '("parser-fix")))))
 
+(ert-deftest zettel-workspace-test-workspace-completion-mark-two-words-joined-into-a-name ()
+  "Deleting the space between two words marks the open name they make."
+  (zettel-workspace-test-workspace-completion--marking '("parser-fix")
+    ;; Arrange
+    (insert "ask parser -fix now")
+    (should-not (zettel-workspace-test-workspace-completion--marked))
+    ;; Act
+    (delete-region 11 12)
+    ;; Assert
+    (should (equal (buffer-string) "ask parser-fix now"))
+    (should (equal (zettel-workspace-test-workspace-completion--marked) '("parser-fix")))))
+
+(ert-deftest zettel-workspace-test-workspace-completion-mark-is-removed-when-the-word-is-split ()
+  "A space typed inside a marked name unmarks both of its halves."
+  (zettel-workspace-test-workspace-completion--marking '("parser-fix")
+    ;; Arrange
+    (insert "ask parser-fix now")
+    (should (equal (zettel-workspace-test-workspace-completion--marked) '("parser-fix")))
+    ;; Act
+    (goto-char 11)
+    (insert " ")
+    ;; Assert
+    (should (equal (buffer-string) "ask parser -fix now"))
+    (should-not (zettel-workspace-test-workspace-completion--marked))))
+
 (ert-deftest zettel-workspace-test-workspace-completion-mark-is-removed-when-the-word-changes ()
   "Typing on past an open workspace's name unmarks it."
   (zettel-workspace-test-workspace-completion--marking '("parser-fix")

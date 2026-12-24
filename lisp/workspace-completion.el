@@ -48,7 +48,7 @@
 ;; completed or pasted -- takes `zettel-workspace-composer-known' through an overlay
 ;; (composer-mark.el), the one face the known commands wear.  A name word
 ;; ending a sentence is matched without its trailing periods, as a slash word
-;; is matched without its closing punctuation.  An edit re-marks the lines it
+;; is matched without its closing punctuation.  An edit re-marks the words it
 ;; touched; a change of a workspace's mention targets re-marks its composer
 ;; whole.
 
@@ -66,7 +66,7 @@
 (declare-function zettel-workspace-completion-order-exit-function "completion-order" (ws kind key))
 (declare-function zettel-workspace-host-mentions "zettel-workspace-host" (ws kind))
 (declare-function zettel-workspace--buffer-owner "zettel-workspace-core" (buf))
-(declare-function zettel-workspace-composer-mark-lines "composer-mark" (beg end tag find))
+(declare-function zettel-workspace-composer-mark-words "composer-mark" (beg end tag find))
 (declare-function zettel-workspace--input-composers "input" ())
 
 (defvar zettel-workspace-host-mention-targets-functions)
@@ -202,12 +202,12 @@ word is never one."
         found))))
 
 (defun zettel-workspace--workspace-completion-mark (beg end)
-  "Mark every mention target's name on lines BEG to END, unmarking the rest.
+  "Mark every mention target's name from BEG to END, unmarking the rest.
 The targets are the current buffer's owner's
 \(`zettel-workspace-host-mention-targets'), none when the buffer has no owner.
-Marked through `zettel-workspace-composer-mark-lines', in the face known slash
+Marked through `zettel-workspace-composer-mark-words', in the face known slash
 commands wear."
-  (zettel-workspace-composer-mark-lines
+  (zettel-workspace-composer-mark-words
    beg end 'zettel-workspace-workspace-completion-known
    (zettel-workspace--workspace-completion-next-known
     (when-let* ((ws (zettel-workspace--buffer-owner (current-buffer))))
@@ -215,7 +215,7 @@ commands wear."
               (zettel-workspace-host-mention-targets ws))))))
 
 (defun zettel-workspace--workspace-completion-on-change (beg end _len)
-  "Re-mark the composer's lines BEG to END after an edit.
+  "Re-mark the composer's words from BEG to END after an edit.
 The composer's `after-change-functions' entry; unlogged, as it runs per
 keystroke."
   (zettel-workspace--workspace-completion-mark beg end))
