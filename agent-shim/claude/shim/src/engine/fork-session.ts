@@ -25,7 +25,7 @@
  */
 import { copyFileSync, cpSync, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmdirSync, rmSync, statSync, constants as fsConstants } from "node:fs";
 import path from "node:path";
-import type { conversationv1, shimv1 } from "../proto.js";
+import type { conversationv1 } from "../proto.js";
 import { bindLog } from "../log.js";
 import { workspaceLockKey } from "../locks.js";
 

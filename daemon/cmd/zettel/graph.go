@@ -1683,11 +1683,9 @@ func buildGraph(ctx context.Context, p process) (*graph, error) {
 	rolloutRef.bind(rolloutController)
 	// A FORK OF A WORKSPACE ANOTHER DAEMON SERVES is pointed and held there.
 	peers, err := forkpeer.New(forkpeer.Deps{
-		Self:    p.Instance,
 		Serving: rolloutController,
-		Row:     p.DB.Serving,
-		InstanceAddress: func(instance ids.InstanceID) (string, bool, error) {
-			return instanceAddress(p.Layout.DaemonAddr(), instance)
+		ServingElsewhere: func(ctx context.Context, ws ids.WorkspaceID) (string, bool, error) {
+			return servingElsewhere(ctx, p.DB, p.Layout.DaemonAddr(), p.Instance, ws)
 		},
 		Client: h2cclient.Client(),
 		Log:    log,

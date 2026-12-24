@@ -24,11 +24,7 @@ import (
 	"zettel/daemon/internal/workspace"
 )
 
-const (
-	self   = ids.InstanceID("self")
-	elder  = ids.InstanceID("elder")
-	parent = ids.WorkspaceID("parent")
-)
+const parent = ids.WorkspaceID("parent")
 
 type fakeServing struct {
 	standing  rollout.Standing
@@ -48,13 +44,16 @@ func (f *fakeServing) SuccessorAddress() string { return f.successor }
 // daemonDeps are complete peer deps: this daemon serves every workspace.
 func daemonDeps() Deps {
 	return Deps{
-		Self:            self,
-		Serving:         &fakeServing{standing: rollout.StandingOwned},
-		Row:             func(context.Context, ids.WorkspaceID) (*ids.InstanceID, error) { return nil, nil },
-		InstanceAddress: func(ids.InstanceID) (string, bool, error) { return "", false, nil },
-		Client:          http.DefaultClient,
-		Log:             dlog.NewTestLogger(),
+		Serving:          &fakeServing{standing: rollout.StandingOwned},
+		ServingElsewhere: elsewhere("", false, nil),
+		Client:           http.DefaultClient,
+		Log:              dlog.NewTestLogger(),
 	}
+}
+
+// elsewhere is a serving row's read that always answers the same.
+func elsewhere(address string, ok bool, err error) func(context.Context, ids.WorkspaceID) (string, bool, error) {
+	return func(context.Context, ids.WorkspaceID) (string, bool, error) { return address, ok, err }
 }
 
 func newPeers(t *testing.T, deps Deps) *Peers {
@@ -71,10 +70,8 @@ func TestNewRefusesAMissingCollaborator(t *testing.T) {
 		name  string
 		strip func(*Deps)
 	}{
-		{name: "instance", strip: func(d *Deps) { d.Self = "" }},
 		{name: "standing", strip: func(d *Deps) { d.Serving = nil }},
-		{name: "serving row", strip: func(d *Deps) { d.Row = nil }},
-		{name: "instance address", strip: func(d *Deps) { d.InstanceAddress = nil }},
+		{name: "serving row", strip: func(d *Deps) { d.ServingElsewhere = nil }},
 		{name: "client", strip: func(d *Deps) { d.Client = nil }},
 		{name: "logger", strip: func(d *Deps) { d.Log = nil }},
 	}
@@ -97,47 +94,23 @@ func TestNewRefusesAMissingCollaborator(t *testing.T) {
 
 func TestServedByNamesTheDaemonThatServesAWorkspace(t *testing.T) {
 	boom := errors.New("boom")
-	rowNaming := func(owner ids.InstanceID) func(context.Context, ids.WorkspaceID) (*ids.InstanceID, error) {
-		return func(context.Context, ids.WorkspaceID) (*ids.InstanceID, error) { return &owner, nil }
-	}
-	addressed := func(address string, alive bool, err error) func(ids.InstanceID) (string, bool, error) {
-		return func(ids.InstanceID) (string, bool, error) { return address, alive, err }
-	}
 	cases := []struct {
 		name    string
 		arrange func(*Deps)
 		want    string
 		wantErr bool
 	}{
-		{name: "no row and owned is served here", arrange: func(*Deps) {}},
-		{name: "this daemon's own row is served here", arrange: func(d *Deps) { d.Row = rowNaming(self) }},
-		{name: "a released row is served here", arrange: func(d *Deps) { d.Row = rowNaming("") }},
-		{name: "a row naming a live daemon is that daemon", arrange: func(d *Deps) {
-			d.Row, d.InstanceAddress = rowNaming(elder), addressed("elder:1", true, nil)
+		{name: "an owned workspace is served here", arrange: func(*Deps) {}},
+		{name: "one an elder still holds is the elder's", arrange: func(d *Deps) {
+			d.Serving = &fakeServing{standing: rollout.StandingNotYetAdopted}
+			d.ServingElsewhere = elsewhere("elder:1", true, nil)
 		}, want: "elder:1"},
-		{name: "a row naming a dead daemon leaves the standing", arrange: func(d *Deps) {
-			d.Row, d.InstanceAddress = rowNaming(elder), addressed("", false, nil)
-		}},
-		{name: "a handed-on workspace is the successor's", arrange: func(d *Deps) {
+		{name: "one handed on is the successor's", arrange: func(d *Deps) {
 			d.Serving = &fakeServing{standing: rollout.StandingTransferringAway, successor: "successor:1"}
 		}, want: "successor:1"},
-		{name: "a handed-on workspace with no successor fails", arrange: func(d *Deps) {
+		{name: "a route that cannot be told fails", arrange: func(d *Deps) {
 			d.Serving = &fakeServing{standing: rollout.StandingTransferringAway}
-		}, wantErr: true},
-		{name: "a workspace not adopted yet is waited for", arrange: func(d *Deps) {
-			d.Serving = &fakeServing{standing: rollout.StandingNotYetAdopted, adopted: rollout.StandingOwned}
-		}},
-		{name: "a failed adoption wait fails", arrange: func(d *Deps) {
-			d.Serving = &fakeServing{standing: rollout.StandingNotYetAdopted, awaitErr: boom}
-		}, wantErr: true},
-		{name: "a standing that names no daemon fails", arrange: func(d *Deps) {
-			d.Serving = &fakeServing{standing: rollout.StandingNotYetAdopted, adopted: rollout.StandingNotYetAdopted}
-		}, wantErr: true},
-		{name: "an unreadable row fails", arrange: func(d *Deps) {
-			d.Row = func(context.Context, ids.WorkspaceID) (*ids.InstanceID, error) { return nil, boom }
-		}, wantErr: true},
-		{name: "an unreadable instance address fails", arrange: func(d *Deps) {
-			d.Row, d.InstanceAddress = rowNaming(elder), addressed("", false, boom)
+			d.ServingElsewhere = elsewhere("", false, boom)
 		}, wantErr: true},
 	}
 	for _, tc := range cases {

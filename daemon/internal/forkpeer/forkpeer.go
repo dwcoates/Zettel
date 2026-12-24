@@ -26,7 +26,6 @@ import (
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/promptroute"
-	"zettel/daemon/internal/rollout"
 	"zettel/daemon/internal/workspace"
 )
 
@@ -38,16 +37,11 @@ const DefaultAnswerBound = promptroute.DefaultForwardBound
 
 // Deps are the peers' collaborators. All are required but AnswerBound.
 type Deps struct {
-	// Self is this daemon's instance.
-	Self ids.InstanceID
 	// Serving answers this daemon's standing toward each workspace.
 	Serving promptroute.Serving
-	// Row is the workspace's serving row: the instance that claimed it, nil
-	// when released.
-	Row func(ctx context.Context, ws ids.WorkspaceID) (*ids.InstanceID, error)
-	// InstanceAddress answers a daemon instance's private address, and whether
-	// it still runs.
-	InstanceAddress func(instance ids.InstanceID) (string, bool, error)
+	// ServingElsewhere answers the private address of the other live daemon a
+	// workspace's serving row names, false when it names none.
+	ServingElsewhere func(ctx context.Context, ws ids.WorkspaceID) (address string, ok bool, err error)
 	// Client dials another daemon's private address.
 	Client *http.Client
 	Log    dlog.Logger
@@ -63,14 +57,10 @@ var _ workspace.ForkPeers = (*Peers)(nil)
 // New builds the peers.
 func New(deps Deps) (*Peers, error) {
 	switch {
-	case deps.Self == "":
-		return nil, errors.New("forkpeer: this daemon's instance is required")
 	case deps.Serving == nil:
 		return nil, errors.New("forkpeer: the serving standing is required")
-	case deps.Row == nil:
+	case deps.ServingElsewhere == nil:
 		return nil, errors.New("forkpeer: the serving row's read is required")
-	case deps.InstanceAddress == nil:
-		return nil, errors.New("forkpeer: the instance address read is required")
 	case deps.Client == nil:
 		return nil, errors.New("forkpeer: the client is required")
 	case deps.Log == nil:
@@ -82,43 +72,14 @@ func New(deps Deps) (*Peers, error) {
 	return &Peers{deps: deps}, nil
 }
 
-// ServedBy implements workspace.ForkPeers.
-//
-// THE SERVING ROW IS READ FIRST: it names a live daemon that still drives the
-// workspace whatever this daemon's own standing says of it. A row naming no
-// other live daemon leaves the standing: a workspace handed on is the
-// successor's, one not adopted yet is waited for, and any other is served here.
+// ServedBy implements workspace.ForkPeers: the route every prompt of the
+// daemon's own takes.
 func (p *Peers) ServedBy(ctx context.Context, ws ids.WorkspaceID) (string, error) {
-	owner, err := p.deps.Row(ctx, ws)
+	address, err := promptroute.Route(ctx, p.deps.Serving, p.deps.ServingElsewhere, ws)
 	if err != nil {
-		return "", fmt.Errorf("forkpeer: read %q's serving row: %w", ws, err)
+		return "", fmt.Errorf("forkpeer: tell which daemon serves %q: %w", ws, err)
 	}
-	if owner != nil && *owner != "" && *owner != p.deps.Self {
-		address, alive, err := p.deps.InstanceAddress(*owner)
-		if err != nil {
-			return "", fmt.Errorf("forkpeer: %q's serving daemon %s: %w", ws, *owner, err)
-		}
-		if alive {
-			return address, nil
-		}
-	}
-	standing := p.deps.Serving.Standing(ws)
-	if standing == rollout.StandingNotYetAdopted {
-		if standing, err = p.deps.Serving.AwaitAdopted(ctx, ws); err != nil {
-			return "", fmt.Errorf("forkpeer: await the adoption of %q: %w", ws, err)
-		}
-	}
-	switch standing {
-	case rollout.StandingOwned:
-		return "", nil
-	case rollout.StandingTransferringAway:
-		if address := p.deps.Serving.SuccessorAddress(); address != "" {
-			return address, nil
-		}
-		return "", fmt.Errorf("forkpeer: workspace %q was handed on and no successor is named", ws)
-	default:
-		return "", fmt.Errorf("forkpeer: workspace %q stands %s and no daemon is named to serve it", ws, standing)
-	}
+	return address, nil
 }
 
 // Probe implements workspace.ForkPeers.

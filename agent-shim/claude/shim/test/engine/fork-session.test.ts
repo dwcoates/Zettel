@@ -18,7 +18,7 @@ import {
 import { createAgentIdentityStore } from "../../src/engine/identity.js";
 import { forkFakeSession } from "../../src/fake/fork.js";
 import { workspaceLockKey } from "../../src/locks.js";
-import { conversationv1, shimv1 } from "../../src/proto.js";
+import { conversationv1 } from "../../src/proto.js";
 import { logRecordsSince, logSinkMark } from "../log-records.js";
 import { testTempDir } from "../temp-dir.js";
 import { sequentialIds, writeTranscript } from "../vendor-transcript.js";
