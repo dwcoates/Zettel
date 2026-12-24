@@ -410,11 +410,39 @@ func (l *answerLatch) set(answer bool) {
 	l.changed.Notify()
 }
 
-// unlock releases mu, first signaling a change of ServesIntake's or
-// ServesQueue's answer that the critical section made: the one place their
-// waiters are told, so every mutation of the fields the answers read tells
-// them.
+// servesBasis is everything WhoServes decides on, in a form two unlocks can
+// compare. Every one of its sets changes by gaining or losing workspaces, never
+// by trading one for another in a single critical section, so its size changes
+// whenever it does.
+type servesBasis struct {
+	transferred, owned, created, elderServed, joining int
+	joiningMode                                       bool
+}
+
+// servesBasisLocked is the basis WhoServes answers on now. The lock is held.
+func (c *controller) servesBasisLocked() servesBasis {
+	return servesBasis{
+		transferred: len(c.transferred), owned: len(c.owned), created: len(c.created),
+		elderServed: len(c.elderServed), joining: len(c.joining), joiningMode: c.joiningMode,
+	}
+}
+
+// ServingChanged implements Controller.
+func (c *controller) ServingChanged() <-chan struct{} {
+	c.mu.Lock()
+	defer c.unlock()
+	return c.servesChanged.Changed()
+}
+
+// unlock releases mu, first signaling a change of ServesIntake's,
+// ServesQueue's or ServesWorkspace's answer that the critical section made: the
+// one place their waiters are told, so every mutation of the fields the answers
+// read tells them.
 func (c *controller) unlock() {
+	if basis := c.servesBasisLocked(); basis != c.serves {
+		c.serves = basis
+		c.servesChanged.Notify()
+	}
 	c.intake.set(c.servesIntakeLocked())
 	c.standings.Notify()
 	c.queue.set(c.servesQueueLocked())

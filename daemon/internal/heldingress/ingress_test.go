@@ -8,7 +8,6 @@ import (
 	"path/filepath"
 	"reflect"
 	"slices"
-	"sync"
 	"sync/atomic"
 	"syscall"
 	"testing"
@@ -17,6 +16,7 @@ import (
 	conversationv1 "zettel/proto/conversation/v1"
 
 	"zettel/daemon/internal/bounce"
+	"zettel/daemon/internal/changesignal"
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/heldsubmit"
 	"zettel/daemon/internal/hostshortage"
@@ -41,8 +41,14 @@ func TestNewRefusesAMissingCollaborator(t *testing.T) {
 			PublishHost:     func(ids.WorkspaceID) {},
 			Serves:          func() bool { return true },
 			ServesWorkspace: func(ids.WorkspaceID) bool { return true },
+			IntakeChanged:   func() <-chan struct{} { return nil },
+			ServingChanged:  func() <-chan struct{} { return nil },
+			FleetChanges:    func(context.Context) (<-chan struct{}, func()) { return nil, func() {} },
 			Log:             w.log,
 		}
+	}
+	if _, err := New(full()); err != nil {
+		t.Fatalf("New with every collaborator = %v, want none missing", err)
 	}
 	tests := []struct {
 		name   string
@@ -56,6 +62,9 @@ func TestNewRefusesAMissingCollaborator(t *testing.T) {
 		{name: "no log surfaces", mutate: func(d *Deps) { d.Log = nil }},
 		{name: "no serving answer", mutate: func(d *Deps) { d.Serves = nil }},
 		{name: "no workspace serving answer", mutate: func(d *Deps) { d.ServesWorkspace = nil }},
+		{name: "no change signal of the serving answer", mutate: func(d *Deps) { d.ServingChanged = nil }},
+		{name: "no change signal of the intake", mutate: func(d *Deps) { d.IntakeChanged = nil }},
+		{name: "no change signal of the fleet", mutate: func(d *Deps) { d.FleetChanges = nil }},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
@@ -488,9 +497,11 @@ type runWorld struct {
 	// running, while set, answers every submission that its first try runs.
 	running atomic.Pointer[prompthandler.InFlightError]
 	serves  atomic.Bool
-	// intake is closed and replaced to say the serving answer changed.
-	intakeMu sync.Mutex
-	intake   chan struct{}
+	// intake is told when the intake's answer changed. unserved is whether
+	// ws-one is another daemon's, and serving is told when that changed.
+	intake   changesignal.Signal
+	unserved atomic.Bool
+	serving  servingSignal
 	fleet    chan struct{}
 	// fleetAcks receives once per fleet change Run acknowledged.
 	fleetAcks chan struct{}
@@ -499,6 +510,28 @@ type runWorld struct {
 	ackedAtSubmit atomic.Int32
 	// adjust, when set, changes the ingress before Run starts.
 	adjust func(*ingress)
+}
+
+// servingSignal is the change signal of what ServesWorkspace answers.
+type servingSignal struct {
+	changesignal.Signal
+	// asked receives once per channel Run took, nil for a test that does not
+	// follow them.
+	asked chan struct{}
+}
+
+func (s *servingSignal) Changed() <-chan struct{} {
+	changed := s.Signal.Changed()
+	if s.asked != nil {
+		s.asked <- struct{}{}
+	}
+	return changed
+}
+
+// adopt makes this daemon serve ws-one and says so.
+func (r *runWorld) adopt() {
+	r.unserved.Store(false)
+	r.serving.Notify()
 }
 
 // ackFleet is the fleet change's ack Run calls.
@@ -529,7 +562,7 @@ func newRunWorld(t *testing.T, dir string) *runWorld {
 	r := &runWorld{
 		world: newWorld(t), dir: dir,
 		calls: make(chan string, 16), published: make(chan ids.WorkspaceID, 16),
-		intake: make(chan struct{}), fleet: make(chan struct{}), fleetAcks: make(chan struct{}, 8),
+		fleet: make(chan struct{}), fleetAcks: make(chan struct{}, 8),
 	}
 	r.serves.Store(true)
 	return r
@@ -538,10 +571,7 @@ func newRunWorld(t *testing.T, dir string) *runWorld {
 // openIntake makes the daemon serve and says so.
 func (r *runWorld) openIntake() {
 	r.serves.Store(true)
-	r.intakeMu.Lock()
-	defer r.intakeMu.Unlock()
-	close(r.intake)
-	r.intake = make(chan struct{})
+	r.intake.Notify()
 }
 
 // run starts Run, answering its end.
@@ -554,14 +584,11 @@ func (r *runWorld) run(t *testing.T) (cancel func(), done <-chan error) {
 		Pending:         nopPending{},
 		PublishHost:     func(ws ids.WorkspaceID) { r.published <- ws },
 		Serves:          r.serves.Load,
-		ServesWorkspace: func(ids.WorkspaceID) bool { return true },
-		IntakeChanged: func() <-chan struct{} {
-			r.intakeMu.Lock()
-			defer r.intakeMu.Unlock()
-			return r.intake
-		},
-		FleetChanges: func(context.Context) (<-chan struct{}, func()) { return r.fleet, r.ackFleet },
-		Log:          r.log,
+		ServesWorkspace: func(ids.WorkspaceID) bool { return !r.unserved.Load() },
+		IntakeChanged:   r.intake.Changed,
+		ServingChanged:  r.serving.Changed,
+		FleetChanges:    func(context.Context) (<-chan struct{}, func()) { return r.fleet, r.ackFleet },
+		Log:             r.log,
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -681,6 +708,12 @@ func TestRunIngestsAnEntryOnTheChangeThatLetsItIn(t *testing.T) {
 				r.writeIn(t, "held_20260928T120001_a.json")
 			},
 			after: func(_ *testing.T, r *runWorld) { r.openIntake() }},
+		{name: "an entry of a workspace not adopted yet is taken once it is",
+			before: func(t *testing.T, r *runWorld) {
+				r.unserved.Store(true)
+				r.writeIn(t, "held_20260928T120001_a.json")
+			},
+			after: func(_ *testing.T, r *runWorld) { r.adopt() }},
 		{name: "an entry the queue refused is taken at the next change of the fleet",
 			before: func(t *testing.T, r *runWorld) { r.refuseOnce(t) },
 			after: func(t *testing.T, r *runWorld) {
@@ -728,6 +761,30 @@ func TestRunTakesAFleetChangeWithNothingWaitingAsNoSweep(t *testing.T) {
 	r.changeFleet(t)
 	r.writeIn(t, "held_20260928T120001_a.json")
 	await(t, r.published, "the entry being taken")
+
+	// Assert: every sweep after the start was woken by the directory.
+	for _, rec := range r.records("debug", opRun) {
+		if woke, _ := rec.Context["woke"].(string); woke != "" && woke != wokeByDir {
+			t.Fatalf("a sweep was woken by %q with nothing waiting, want only %q", woke, wokeByDir)
+		}
+	}
+}
+
+// TestRunTakesAServingChangeWithNothingWaitingAsNoSweep: a takeover changes the
+// serving once per workspace, and nearly none of them has an entry.
+func TestRunTakesAServingChangeWithNothingWaitingAsNoSweep(t *testing.T) {
+	// Arrange
+	r := newRunWorld(t, t.TempDir())
+	r.serving.asked = make(chan struct{}, 16)
+	r.run(t)
+	<-r.serving.asked // the one Run took before its first sweep
+
+	// Act: a change Run took (it asks for the next one as it does), then an
+	// entry written.
+	r.serving.Notify()
+	<-r.serving.asked
+	r.writeIn(t, "held_20260928T120001_a.json")
+	<-r.published
 
 	// Assert: every sweep after the start was woken by the directory.
 	for _, rec := range r.records("debug", opRun) {

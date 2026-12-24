@@ -235,6 +235,11 @@ type Controller interface {
 	// QueueChanged answers a channel that closes at the next change of
 	// ServesQueue's answer.
 	QueueChanged() <-chan struct{}
+	// ServingChanged answers a channel that closes at the next change of what
+	// ServesWorkspace answers for any workspace: one adopted here, created
+	// here, handed to a successor or taken back from it, or freed by an older
+	// daemon that ended.
+	ServingChanged() <-chan struct{}
 	// ServesWorkspace reports whether THIS daemon serves WS now: it did not
 	// hand it to a successor, and, as a successor, it finished adopting it,
 	// created it, or took over with no older daemon serving it.

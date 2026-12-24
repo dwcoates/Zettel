@@ -68,6 +68,12 @@ type controller struct {
 	// standings is told at every unlock, since any critical section may
 	// change a workspace's standing: what AwaitAdopted waits on.
 	standings changesignal.Signal
+	// serves is what WhoServes' answers were decided on as of the last
+	// unlock, and servesChanged is told when that differs: unlike standings,
+	// never for a critical section that only read it, so a waiter may ask
+	// ServesWorkspace between two waits.
+	serves        servesBasis
+	servesChanged changesignal.Signal
 	// onAdoptionWait is the test seam, nil in production: called each time
 	// AwaitAdopted begins waiting on a standing change.
 	onAdoptionWait func()

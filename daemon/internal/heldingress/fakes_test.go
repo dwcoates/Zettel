@@ -168,12 +168,13 @@ func (w *world) ingress() Ingress {
 		ServesWorkspace: func(ws ids.WorkspaceID) bool {
 			return !w.unserved[ws]
 		},
-		Log:           w.log,
-		Remove:        w.remove,
-		IntakeChanged: func() <-chan struct{} { return nil },
-		FleetChanges:  func(context.Context) (<-chan struct{}, func()) { return nil, func() {} },
-		SubmitBound:   w.submitBound,
-		Now:           func() time.Time { return w.now },
+		Log:            w.log,
+		Remove:         w.remove,
+		IntakeChanged:  func() <-chan struct{} { return nil },
+		ServingChanged: func() <-chan struct{} { return nil },
+		FleetChanges:   func(context.Context) (<-chan struct{}, func()) { return nil, func() {} },
+		SubmitBound:    w.submitBound,
+		Now:            func() time.Time { return w.now },
 	})
 	if err != nil {
 		w.t.Fatalf("New = %v", err)

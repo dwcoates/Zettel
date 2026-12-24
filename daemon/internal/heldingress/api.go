@@ -49,7 +49,8 @@ type Ingress interface {
 	// Run sweeps the directory until ctx is cancelled: once at start, which is
 	// what ingests everything written while no daemon was serving, then at
 	// every change that can let an entry in (Deps.IntakeChanged,
-	// Deps.FleetChanges, and an entry written or removed).
+	// Deps.ServingChanged, Deps.FleetChanges, and an entry written or
+	// removed).
 	Run(ctx context.Context) error
 	// PersonPrompted says a prompt the person sent WS directly was accepted.
 	// The entries of WS drawn as having lost their reference are then moved
@@ -88,8 +89,14 @@ type Deps struct {
 	// rollout.Controller.ServesWorkspace. Serves opens for the whole daemon
 	// once the outgoing daemon's transfer pass ends, while a workspace still
 	// busy on it is not adopted yet, so an entry of a workspace this answers
-	// false for waits until the adoption, which changes the fleet.
+	// false for waits until the adoption, which ServingChanged tells.
 	ServesWorkspace func(ids.WorkspaceID) bool
+	// ServingChanged answers a channel that closes at the next change of what
+	// ServesWorkspace answers: rollout.Controller.ServingChanged. Run sweeps
+	// again on it while any entry waits. The roster says nothing of it: an
+	// adoption publishes the workspace's views before it is served here, so a
+	// sweep a FleetChanges woke may still have met it unserved.
+	ServingChanged func() <-chan struct{}
 	// IntakeChanged answers a channel that closes at the next change of
 	// Serves' answer: rollout.Controller.IntakeChanged. Run sweeps again on
 	// it, so a daemon that comes to serve takes what waited on disk at once.
@@ -161,6 +168,8 @@ func New(deps Deps) (Ingress, error) {
 		return nil, fmt.Errorf("heldingress: the serving answer is required")
 	case deps.ServesWorkspace == nil:
 		return nil, fmt.Errorf("heldingress: the workspace serving answer is required")
+	case deps.ServingChanged == nil:
+		return nil, fmt.Errorf("heldingress: the serving answer's change signal is required")
 	case deps.IntakeChanged == nil:
 		return nil, fmt.Errorf("heldingress: the intake's change signal is required")
 	case deps.FleetChanges == nil:

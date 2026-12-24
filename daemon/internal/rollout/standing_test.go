@@ -234,6 +234,74 @@ func TestIntakeChangedClosesWhenServesIntakeChanges(t *testing.T) {
 	}
 }
 
+// TestServingChangedClosesWhenAWorkspacesServingChanges: it never closes for a
+// critical section that only read the answer, or a waiter that asks
+// ServesWorkspace between two waits would wake itself for ever.
+func TestServingChangedClosesWhenAWorkspacesServingChanges(t *testing.T) {
+	const ws = ids.WorkspaceID("ws-handed-over")
+	under := func(change func(c *controller)) func(*testing.T, *harness) {
+		return func(_ *testing.T, h *harness) {
+			h.c.mu.Lock()
+			change(h.c)
+			h.c.unlock()
+		}
+	}
+	tests := []struct {
+		name string
+		// arrange is the standing before the change.
+		arrange func(c *controller)
+		change  func(t *testing.T, h *harness)
+		// served is what ServesWorkspace answers after the change.
+		served, wantClosed bool
+	}{
+		{name: "a workspace adopted here", served: true, wantClosed: true,
+			arrange: func(c *controller) {
+				c.joiningMode, c.joining, c.owned = true, map[ids.WorkspaceID]bool{ws: true}, map[ids.WorkspaceID]bool{}
+			},
+			change: under(func(c *controller) { c.owned[ws] = true })},
+		{name: "a workspace created here", served: true, wantClosed: true,
+			arrange: func(c *controller) { c.joiningMode = true },
+			change:  func(_ *testing.T, h *harness) { h.c.Created(ws) }},
+		{name: "a workspace handed to a successor", wantClosed: true,
+			change: func(_ *testing.T, h *harness) { h.c.recordTransfer(ws, "127.0.0.1:7788") }},
+		{name: "a workspace taken back from its successor", served: true, wantClosed: true,
+			arrange: func(c *controller) { c.transferred = map[ids.WorkspaceID]string{ws: "127.0.0.1:7788"} },
+			change:  func(_ *testing.T, h *harness) { h.c.untransfer(ws) }},
+		{name: "a workspace an ended elder served", served: true, wantClosed: true,
+			arrange: func(c *controller) { c.elderServed = map[ids.WorkspaceID]ids.InstanceID{ws: "elder"} },
+			change:  under(func(c *controller) { delete(c.elderServed, ws) })},
+		{name: "the takeover", served: true, wantClosed: true,
+			arrange: func(c *controller) { c.joiningMode = true },
+			change:  under(func(c *controller) { c.joiningMode = false })},
+		{name: "the answer only asked for", served: true,
+			change: func(_ *testing.T, h *harness) { h.c.ServesWorkspace(ws) }},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange
+			h := newHarness(t)
+			if tt.arrange != nil {
+				under(tt.arrange)(t, h)
+			}
+			changed := h.c.ServingChanged()
+
+			// Act
+			tt.change(t, h)
+
+			// Assert
+			closed := false
+			select {
+			case <-changed:
+				closed = true
+			default:
+			}
+			if served := h.c.ServesWorkspace(ws); closed != tt.wantClosed || served != tt.served {
+				t.Fatalf("ServingChanged closed = %v, served %v; want %v and %v", closed, served, tt.wantClosed, tt.served)
+			}
+		})
+	}
+}
+
 func TestIntakeChangedAnswersAFreshChannelAfterEachChange(t *testing.T) {
 	// Arrange: a successor still joining, which owns its one workspace next.
 	ws := ids.WorkspaceID("ws-handed-over")
