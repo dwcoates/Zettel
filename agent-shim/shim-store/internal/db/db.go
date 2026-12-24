@@ -1011,6 +1011,12 @@ var lineageIndexes = []struct{ name, ddl string }{
 //     without it, whatever the new build had already stored in them;
 //   - its own reader must survive rows written while an older build ran. The
 //     table is on disk by then, so its backfill does not run a second time.
+//
+// NO TABLE HERE MAY BE `WITHOUT ROWID`, nor any other table of this database.
+// The rewrite that copies the live database into a compact file learns which
+// rows changed under it by their rowid, and SQLite reports 0 for every row of a
+// table that has none. The rewrite would have to refuse the database, and the
+// file would never shrink.
 var inPlaceTables = []struct {
 	name, ddl, backfill string
 	backfillRows        func(context.Context, *sql.Tx) error

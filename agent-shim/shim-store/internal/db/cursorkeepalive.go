@@ -44,7 +44,7 @@ const cursorKeepaliveDDL = `CREATE TABLE IF NOT EXISTS cursor_keepalive (
 const cursorKeepaliveThroughDDL = `CREATE TABLE IF NOT EXISTS cursor_keepalive_through (
   file_id TEXT    PRIMARY KEY REFERENCES cursor_keepalive(file_id) ON DELETE CASCADE,
   through INTEGER NOT NULL
-) WITHOUT ROWID`
+)`
 
 // The statements over the two tables, at package scope so the suite EXPLAINs
 // the production text.
