@@ -1036,13 +1036,16 @@ THE REF ID IS THE TAB IDENTITY: it is daemon-minted, opaque and compared
 byte-wise, so a workspace is found by it and never by its display name
 \(names collide across repos) or its directory (paths have many
 spellings).  Tombstoned entries are excluded — a tombstone has no tab,
-so answering with one would resurrect a finished workspace."
+so answering with one would resurrect a finished workspace.  No ID finds
+nothing: a tombstone and a workspace not registered yet have none, and
+either would answer for it."
   (let ((found nil))
-    (maphash (lambda (name plist)
-               (when (and (null found)
-                          (equal (zettel-workspace--ws-live-ref-id plist) id))
-                 (setq found name)))
-             zettel-workspace--workspaces)
+    (when id
+      (maphash (lambda (name plist)
+                 (when (and (null found)
+                            (equal (zettel-workspace--ws-live-ref-id plist) id))
+                   (setq found name)))
+               zettel-workspace--workspaces))
     ;; A LOOKUP IS NOT AN EVENT, found or not.  Every caller treats a miss as
     ;; an ordinary answer (a roster row with no tab, a finished workspace), and
     ;; one for which a miss means something records it in its own terms.
