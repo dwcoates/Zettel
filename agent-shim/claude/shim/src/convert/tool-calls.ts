@@ -580,7 +580,7 @@ export function convertToolUse(
  * A key no vendor tool can ever be named, so a genuine tool called "unmodeled"
  * would not silently take the fallback's place.
  */
-export const UNMODELED_KEY = " unmodeled";
+export const UNMODELED_KEY = "\u0000unmodeled";
 
 /** The vendor's MCP tool-name prefix: `mcp__<server>__<tool>`. */
 export const MCP_PREFIX = "mcp__";
@@ -595,7 +595,7 @@ export function isMcpToolName(toolName: string): boolean {
  * is matched by its `mcp__` prefix rather than looked up, so the converter sits
  * under a key no vendor tool can ever be named.
  */
-export const MCP_KEY = " mcp";
+export const MCP_KEY = "\u0000mcp";
 
 // ---------------------------------------------------------------------------
 // The result side

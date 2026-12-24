@@ -1,7 +1,6 @@
 package reposcans
 
 import (
-	"bytes"
 	"io/fs"
 	"os"
 	"path/filepath"
@@ -29,13 +28,24 @@ var oldNameSkippedDirs = map[string]bool{
 	"node_modules": true, ".git": true, ".build": true, ".typecheck-cache": true, ".vite-cache": true, "dist": true,
 }
 
+// binaryExtensions names the files whose bytes are not text. Only these may
+// hold a NUL byte: every other file is source, whatever its extension, so a
+// kind of source nobody listed is scanned rather than skipped.
+var binaryExtensions = map[string]bool{
+	".bin": true, ".gif": true, ".gz": true, ".icns": true, ".ico": true, ".jpeg": true, ".jpg": true,
+	".otf": true, ".pdf": true, ".png": true, ".ttf": true, ".webp": true, ".woff": true, ".woff2": true, ".zip": true,
+}
+
 // oldNameSites answers every place under root that still spells the old
 // product name, sorted: `path` for a file or directory named with it, and
 // `path:line` for a line of text holding it. A binary file's bytes are not
 // text and are not read as such, but its name is still judged.
-func oldNameSites(root string) ([]string, error) {
-	var out []string
-	err := repofiles.WalkDir(root, func(path string, d fs.DirEntry, err error) error {
+//
+// rawNULs is every line of a source file holding a raw NUL byte, as
+// `path:line`. Tools that take a NUL for the mark of a binary (grep, git's
+// diff) skip such a file, so its source writes the byte as an escape instead.
+func oldNameSites(root string) (sites, rawNULs []string, err error) {
+	err = repofiles.WalkDir(root, func(path string, d fs.DirEntry, err error) error {
 		if err != nil {
 			return err
 		}
@@ -50,43 +60,52 @@ func oldNameSites(root string) ([]string, error) {
 			}
 		}
 		if rel != "." && oldProductName.MatchString(d.Name()) {
-			out = append(out, rel)
+			sites = append(sites, rel)
 		}
 		if !d.Type().IsRegular() {
+			return nil
+		}
+		if binaryExtensions[strings.ToLower(filepath.Ext(rel))] {
 			return nil
 		}
 		src, err := os.ReadFile(path)
 		if err != nil {
 			return err
 		}
-		if bytes.IndexByte(src, 0) >= 0 {
-			return nil
-		}
 		for i, line := range strings.Split(string(src), "\n") {
 			if oldProductName.MatchString(line) {
-				out = append(out, rel+":"+strconv.Itoa(i+1))
+				sites = append(sites, rel+":"+strconv.Itoa(i+1))
+			}
+			if strings.ContainsRune(line, 0) {
+				rawNULs = append(rawNULs, rel+":"+strconv.Itoa(i+1))
 			}
 		}
 		return nil
 	})
-	slices.Sort(out)
-	return out, err
+	slices.Sort(sites)
+	slices.Sort(rawNULs)
+	return sites, rawNULs, err
 }
 
 // TestNothingSpellsTheOldProductName is the rename's gate: no file of the
 // module, and no file's or directory's name, spells the name the product had
 // before it was Zettel, so a branch cut before the rename cannot bring it
-// back by merging.
+// back by merging. No source file holds a raw NUL byte either, which would
+// hide it from every tool that takes it for a binary.
 func TestNothingSpellsTheOldProductName(t *testing.T) {
 	// Arrange.
 	root := repoRoot(t)
 
 	// Act.
-	sites, err := oldNameSites(root)
+	sites, rawNULs, err := oldNameSites(root)
 
 	// Assert.
 	if err != nil {
 		t.Fatalf("scan the module for the old product name: %v", err)
+	}
+	if len(rawNULs) > 0 {
+		t.Errorf("%d source lines hold a raw NUL byte (write it as an escape such as \\u0000, or add a real binary's extension to binaryExtensions):\n  %s",
+			len(rawNULs), strings.Join(rawNULs, "\n  "))
 	}
 	if len(sites) > 0 {
 		shown := sites
@@ -101,9 +120,10 @@ func TestNothingSpellsTheOldProductName(t *testing.T) {
 func TestOldNameSites(t *testing.T) {
 	old := "agent" + "-repl"
 	tests := []struct {
-		name  string
-		files map[string]string
-		want  []string
+		name     string
+		files    map[string]string
+		want     []string
+		wantNULs []string
 	}{
 		{name: "a clean tree", files: map[string]string{"a.go": "package a\n"}, want: nil},
 		{name: "a line of text", files: map[string]string{"a.go": "package a\n// " + old + " was here\n"}, want: []string{"a.go:2"}},
@@ -115,6 +135,11 @@ func TestOldNameSites(t *testing.T) {
 		{name: "fetched packages are skipped", files: map[string]string{"node_modules/x/a.js": old + "\n"}, want: nil},
 		{name: "a binary file's bytes are not text", files: map[string]string{"a.bin": old + "\x00"}, want: nil},
 		{name: "a binary file's name is still judged", files: map[string]string{old + ".bin": "\x00"}, want: []string{old + ".bin"}},
+		{name: "an image is a real binary", files: map[string]string{"a.PNG": "\x89PNG\x00" + old}, want: nil},
+		{name: "a source file's raw NUL is reported and its text still read", files: map[string]string{"a.ts": "// " + old + "\nconst k = `a\x00b`;\n"},
+			want: []string{"a.ts:1"}, wantNULs: []string{"a.ts:2"}},
+		{name: "a file of no known extension is source", files: map[string]string{"bin/run": "#!/bin/sh\n\x00\n"}, wantNULs: []string{"bin/run:2"}},
+		{name: "an escaped NUL is text", files: map[string]string{"a.ts": "const k = `a\\u0000b`;\n"}, want: nil},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -131,7 +156,7 @@ func TestOldNameSites(t *testing.T) {
 			}
 
 			// Act.
-			got, err := oldNameSites(root)
+			got, gotNULs, err := oldNameSites(root)
 
 			// Assert.
 			if err != nil {
@@ -140,13 +165,16 @@ func TestOldNameSites(t *testing.T) {
 			if !slices.Equal(got, tt.want) {
 				t.Fatalf("oldNameSites = %v, want %v", got, tt.want)
 			}
+			if !slices.Equal(gotNULs, tt.wantNULs) {
+				t.Fatalf("oldNameSites' raw NULs = %v, want %v", gotNULs, tt.wantNULs)
+			}
 		})
 	}
 }
 
 func TestOldNameSitesNamesAnUnreadableTree(t *testing.T) {
 	// Act.
-	_, err := oldNameSites(filepath.Join(t.TempDir(), "gone"))
+	_, _, err := oldNameSites(filepath.Join(t.TempDir(), "gone"))
 
 	// Assert.
 	if err == nil {
