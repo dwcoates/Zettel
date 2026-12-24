@@ -50,7 +50,7 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file zettel/v1/endpoint_deploy.proto.
  */
 export const file_zettel_v1_endpoint_deploy: GenFile = /*@__PURE__*/
-  fileDesc("Ch96ZXR0ZWwvdjEvZW5kcG9pbnRfZGVwbG95LnByb3RvEgl6ZXR0ZWwudjEiHgoNRGVwbG95UmVxdWVzdBINCgVmb3JjZRgBIAEoCCJwCg5EZXBsb3lSZXNwb25zZRIrCgdzdWNjZXNzGAEgASgLMhguemV0dGVsLnYxLkRlcGxveVN1Y2Nlc3NIABInCgVlcnJvchgCIAEoCzIWLnpldHRlbC52MS5EZXBsb3lFcnJvckgAQggKBnJlc3VsdCJGCg1EZXBsb3lTdWNjZXNzEjUKCmNvbXBvbmVudHMYASADKAsyIS56ZXR0ZWwudjEuRGVwbG95Q29tcG9uZW50T3V0Y29tZSLhAwoWRGVwbG95Q29tcG9uZW50T3V0Y29tZRItCgljb21wb25lbnQYASABKA4yGi56ZXR0ZWwudjEuRGVwbG95Q29tcG9uZW50Eg0KBWJ1aWxkGAIgASgJEi8KCnVwX3RvX2RhdGUYAyABKAsyGS56ZXR0ZWwudjEuRGVwbG95VXBUb0RhdGVIABI2CglyZXN0YXJ0ZWQYBCABKAsyIS56ZXR0ZWwudjEuRGVwbG95U2VydmljZVJlc3RhcnRlZEgAEjQKDGhhbmRpbmdfb3ZlchgFIAEoCzIcLnpldHRlbC52MS5EZXBsb3lIYW5kaW5nT3ZlckgAEi0KBXNoaW1zGAYgASgLMhwuemV0dGVsLnYxLkRlcGxveVNoaW1Cb3VuY2VzSAASNgoNcmVsb2FkX3B1c2hlZBgHIAEoCzIdLnpldHRlbC52MS5EZXBsb3lSZWxvYWRQdXNoZWRIABJFChVkZWZlcnJlZF90b19zdWNjZXNzb3IYCCABKAsyJC56ZXR0ZWwudjEuRGVwbG95RGVmZXJyZWRUb1N1Y2Nlc3NvckgAEjEKCnJlc3RhcnRpbmcYCSABKAsyGy56ZXR0ZWwudjEuRGVwbG95UmVzdGFydGluZ0gAQgkKB291dGNvbWUiEAoORGVwbG95VXBUb0RhdGUiGAoWRGVwbG95U2VydmljZVJlc3RhcnRlZCJFChFEZXBsb3lIYW5kaW5nT3ZlchISCgp3b3Jrc3BhY2VzGAEgASgNEgwKBGJ1c3kYAiABKA0SDgoGZm9yY2VkGAMgASgIIn4KEERlcGxveVJlc3RhcnRpbmcSHAoUcnVubmluZ19zdGF0ZV9sYXlvdXQYASABKA0SGgoSZnJlc2hfc3RhdGVfbGF5b3V0GAIgASgNEhIKCndvcmtzcGFjZXMYAyABKA0SDAoEYnVzeRgEIAEoDRIOCgZmb3JjZWQYBSABKAgiQQoRRGVwbG95U2hpbUJvdW5jZXMSLAoHYm91bmNlcxgBIAMoCzIbLnpldHRlbC52MS5EZXBsb3lTaGltQm91bmNlIpoBChBEZXBsb3lTaGltQm91bmNlEhEKCXdvcmtzcGFjZRgBIAEoCRIyCgtib3VuY2VkX25vdxgCIAEoCzIbLnpldHRlbC52MS5EZXBsb3lCb3VuY2VkTm93SAASNwoKcmVnaXN0ZXJlZBgDIAEoCzIhLnpldHRlbC52MS5EZXBsb3lCb3VuY2VSZWdpc3RlcmVkSABCBgoEd2hlbiIiChBEZXBsb3lCb3VuY2VkTm93Eg4KBmZvcmNlZBgBIAEoCCJHChZEZXBsb3lCb3VuY2VSZWdpc3RlcmVkEhYKDnR1cm5faW5fZmxpZ2h0GAEgASgIEhUKDWRldGFjaGVkX3dvcmsYAiABKA0iKAoSRGVwbG95UmVsb2FkUHVzaGVkEhIKCnJlY2lwaWVudHMYASABKA0iGwoZRGVwbG95RGVmZXJyZWRUb1N1Y2Nlc3NvciL/AgoLRGVwbG95RXJyb3ISNAoMYnVpbGRfZmFpbGVkGAEgASgLMhwuemV0dGVsLnYxLkRlcGxveUJ1aWxkRmFpbGVkSAASPgoRYWxyZWFkeV9kZXBsb3lpbmcYAiABKAsyIS56ZXR0ZWwudjEuRGVwbG95QWxyZWFkeURlcGxveWluZ0gAEkEKE2FscmVhZHlfcm9sbGluZ19vdXQYAyABKAsyIi56ZXR0ZWwudjEuRGVwbG95QWxyZWFkeVJvbGxpbmdPdXRIABIrCgdqb2luaW5nGAQgASgLMhguemV0dGVsLnYxLkRlcGxveUpvaW5pbmdIABJHChZzZXJ2aWNlX3Jlc3RhcnRfZmFpbGVkGAUgASgLMiUuemV0dGVsLnYxLkRlcGxveVNlcnZpY2VSZXN0YXJ0RmFpbGVkSAASOAoOaW5zdGFsbF9mYWlsZWQYBiABKAsyHi56ZXR0ZWwudjEuRGVwbG95SW5zdGFsbEZhaWxlZEgAQgcKBWNhdXNlIj4KEURlcGxveUJ1aWxkRmFpbGVkEgwKBHN0ZXAYASABKAkSDgoGZGV0YWlsGAIgASgJEgsKA2xvZxgDIAEoCSIYChZEZXBsb3lBbHJlYWR5RGVwbG95aW5nIi0KF0RlcGxveUFscmVhZHlSb2xsaW5nT3V0EhIKCndhaXRpbmdfb24YASADKAkiDwoNRGVwbG95Sm9pbmluZyJbChpEZXBsb3lTZXJ2aWNlUmVzdGFydEZhaWxlZBItCgljb21wb25lbnQYASABKA4yGi56ZXR0ZWwudjEuRGVwbG95Q29tcG9uZW50Eg4KBmRldGFpbBgCIAEoCSJUChNEZXBsb3lJbnN0YWxsRmFpbGVkEi0KCWNvbXBvbmVudBgBIAEoDjIaLnpldHRlbC52MS5EZXBsb3lDb21wb25lbnQSDgoGZGV0YWlsGAIgASgJKvgDCg9EZXBsb3lDb21wb25lbnQSIAocREVQTE9ZX0NPTVBPTkVOVF9VTlNQRUNJRklFRBAAEhsKF0RFUExPWV9DT01QT05FTlRfREFFTU9OEAESGQoVREVQTE9ZX0NPTVBPTkVOVF9TSElNEAISGwoXREVQTE9ZX0NPTVBPTkVOVF9XRUJBUFAQAxIaChZERVBMT1lfQ09NUE9ORU5UX1NUT1JFEAQSHAoYREVQTE9ZX0NPTVBPTkVOVF9TSURFQ0FSEAUSGgoWREVQTE9ZX0NPTVBPTkVOVF9FTElTUBAGEhoKFkRFUExPWV9DT01QT05FTlRfTEVBUk4QBxIaChZERVBMT1lfQ09NUE9ORU5UX1RFU1RTEAgSHQoZREVQTE9ZX0NPTVBPTkVOVF9MQVVOQ0hFUhAJEiQKIERFUExPWV9DT01QT05FTlRfUEVSU0lTVEVOVF9XSUZJEAoSHAoYREVQTE9ZX0NPTVBPTkVOVF9XQVRDSEVSEAsSGgoWREVQTE9ZX0NPTVBPTkVOVF9MT0dJThAMEh8KG0RFUExPWV9DT01QT05FTlRfQ0hFU1NCT0FSRBANEiAKHERFUExPWV9DT01QT05FTlRfTkVXU19ESUdFU1QQDhIeChpERVBMT1lfQ09NUE9ORU5UX1JFU09VUkNFUxAPQiFaH3pldHRlbC9wcm90by96ZXR0ZWwvdjE7emV0dGVsdjFiBnByb3RvMw");
+  fileDesc("Ch96ZXR0ZWwvdjEvZW5kcG9pbnRfZGVwbG95LnByb3RvEgl6ZXR0ZWwudjEiHgoNRGVwbG95UmVxdWVzdBINCgVmb3JjZRgBIAEoCCJwCg5EZXBsb3lSZXNwb25zZRIrCgdzdWNjZXNzGAEgASgLMhguemV0dGVsLnYxLkRlcGxveVN1Y2Nlc3NIABInCgVlcnJvchgCIAEoCzIWLnpldHRlbC52MS5EZXBsb3lFcnJvckgAQggKBnJlc3VsdCJGCg1EZXBsb3lTdWNjZXNzEjUKCmNvbXBvbmVudHMYASADKAsyIS56ZXR0ZWwudjEuRGVwbG95Q29tcG9uZW50T3V0Y29tZSKRBAoWRGVwbG95Q29tcG9uZW50T3V0Y29tZRItCgljb21wb25lbnQYASABKA4yGi56ZXR0ZWwudjEuRGVwbG95Q29tcG9uZW50Eg0KBWJ1aWxkGAIgASgJEi8KCnVwX3RvX2RhdGUYAyABKAsyGS56ZXR0ZWwudjEuRGVwbG95VXBUb0RhdGVIABI2CglyZXN0YXJ0ZWQYBCABKAsyIS56ZXR0ZWwudjEuRGVwbG95U2VydmljZVJlc3RhcnRlZEgAEjQKDGhhbmRpbmdfb3ZlchgFIAEoCzIcLnpldHRlbC52MS5EZXBsb3lIYW5kaW5nT3ZlckgAEi0KBXNoaW1zGAYgASgLMhwuemV0dGVsLnYxLkRlcGxveVNoaW1Cb3VuY2VzSAASNgoNcmVsb2FkX3B1c2hlZBgHIAEoCzIdLnpldHRlbC52MS5EZXBsb3lSZWxvYWRQdXNoZWRIABJFChVkZWZlcnJlZF90b19zdWNjZXNzb3IYCCABKAsyJC56ZXR0ZWwudjEuRGVwbG95RGVmZXJyZWRUb1N1Y2Nlc3NvckgAEjEKCnJlc3RhcnRpbmcYCSABKAsyGy56ZXR0ZWwudjEuRGVwbG95UmVzdGFydGluZ0gAEi4KCW5vX2VkaXRvchgKIAEoCzIZLnpldHRlbC52MS5EZXBsb3lOb0VkaXRvckgAQgkKB291dGNvbWUiEAoORGVwbG95VXBUb0RhdGUiGAoWRGVwbG95U2VydmljZVJlc3RhcnRlZCJFChFEZXBsb3lIYW5kaW5nT3ZlchISCgp3b3Jrc3BhY2VzGAEgASgNEgwKBGJ1c3kYAiABKA0SDgoGZm9yY2VkGAMgASgIIn4KEERlcGxveVJlc3RhcnRpbmcSHAoUcnVubmluZ19zdGF0ZV9sYXlvdXQYASABKA0SGgoSZnJlc2hfc3RhdGVfbGF5b3V0GAIgASgNEhIKCndvcmtzcGFjZXMYAyABKA0SDAoEYnVzeRgEIAEoDRIOCgZmb3JjZWQYBSABKAgiQQoRRGVwbG95U2hpbUJvdW5jZXMSLAoHYm91bmNlcxgBIAMoCzIbLnpldHRlbC52MS5EZXBsb3lTaGltQm91bmNlIpoBChBEZXBsb3lTaGltQm91bmNlEhEKCXdvcmtzcGFjZRgBIAEoCRIyCgtib3VuY2VkX25vdxgCIAEoCzIbLnpldHRlbC52MS5EZXBsb3lCb3VuY2VkTm93SAASNwoKcmVnaXN0ZXJlZBgDIAEoCzIhLnpldHRlbC52MS5EZXBsb3lCb3VuY2VSZWdpc3RlcmVkSABCBgoEd2hlbiIiChBEZXBsb3lCb3VuY2VkTm93Eg4KBmZvcmNlZBgBIAEoCCJHChZEZXBsb3lCb3VuY2VSZWdpc3RlcmVkEhYKDnR1cm5faW5fZmxpZ2h0GAEgASgIEhUKDWRldGFjaGVkX3dvcmsYAiABKA0iKAoSRGVwbG95UmVsb2FkUHVzaGVkEhIKCnJlY2lwaWVudHMYASABKA0iGwoZRGVwbG95RGVmZXJyZWRUb1N1Y2Nlc3NvciIQCg5EZXBsb3lOb0VkaXRvciL/AgoLRGVwbG95RXJyb3ISNAoMYnVpbGRfZmFpbGVkGAEgASgLMhwuemV0dGVsLnYxLkRlcGxveUJ1aWxkRmFpbGVkSAASPgoRYWxyZWFkeV9kZXBsb3lpbmcYAiABKAsyIS56ZXR0ZWwudjEuRGVwbG95QWxyZWFkeURlcGxveWluZ0gAEkEKE2FscmVhZHlfcm9sbGluZ19vdXQYAyABKAsyIi56ZXR0ZWwudjEuRGVwbG95QWxyZWFkeVJvbGxpbmdPdXRIABIrCgdqb2luaW5nGAQgASgLMhguemV0dGVsLnYxLkRlcGxveUpvaW5pbmdIABJHChZzZXJ2aWNlX3Jlc3RhcnRfZmFpbGVkGAUgASgLMiUuemV0dGVsLnYxLkRlcGxveVNlcnZpY2VSZXN0YXJ0RmFpbGVkSAASOAoOaW5zdGFsbF9mYWlsZWQYBiABKAsyHi56ZXR0ZWwudjEuRGVwbG95SW5zdGFsbEZhaWxlZEgAQgcKBWNhdXNlIj4KEURlcGxveUJ1aWxkRmFpbGVkEgwKBHN0ZXAYASABKAkSDgoGZGV0YWlsGAIgASgJEgsKA2xvZxgDIAEoCSIYChZEZXBsb3lBbHJlYWR5RGVwbG95aW5nIi0KF0RlcGxveUFscmVhZHlSb2xsaW5nT3V0EhIKCndhaXRpbmdfb24YASADKAkiDwoNRGVwbG95Sm9pbmluZyJbChpEZXBsb3lTZXJ2aWNlUmVzdGFydEZhaWxlZBItCgljb21wb25lbnQYASABKA4yGi56ZXR0ZWwudjEuRGVwbG95Q29tcG9uZW50Eg4KBmRldGFpbBgCIAEoCSJUChNEZXBsb3lJbnN0YWxsRmFpbGVkEi0KCWNvbXBvbmVudBgBIAEoDjIaLnpldHRlbC52MS5EZXBsb3lDb21wb25lbnQSDgoGZGV0YWlsGAIgASgJKvgDCg9EZXBsb3lDb21wb25lbnQSIAocREVQTE9ZX0NPTVBPTkVOVF9VTlNQRUNJRklFRBAAEhsKF0RFUExPWV9DT01QT05FTlRfREFFTU9OEAESGQoVREVQTE9ZX0NPTVBPTkVOVF9TSElNEAISGwoXREVQTE9ZX0NPTVBPTkVOVF9XRUJBUFAQAxIaChZERVBMT1lfQ09NUE9ORU5UX1NUT1JFEAQSHAoYREVQTE9ZX0NPTVBPTkVOVF9TSURFQ0FSEAUSGgoWREVQTE9ZX0NPTVBPTkVOVF9FTElTUBAGEhoKFkRFUExPWV9DT01QT05FTlRfTEVBUk4QBxIaChZERVBMT1lfQ09NUE9ORU5UX1RFU1RTEAgSHQoZREVQTE9ZX0NPTVBPTkVOVF9MQVVOQ0hFUhAJEiQKIERFUExPWV9DT01QT05FTlRfUEVSU0lTVEVOVF9XSUZJEAoSHAoYREVQTE9ZX0NPTVBPTkVOVF9XQVRDSEVSEAsSGgoWREVQTE9ZX0NPTVBPTkVOVF9MT0dJThAMEh8KG0RFUExPWV9DT01QT05FTlRfQ0hFU1NCT0FSRBANEiAKHERFUExPWV9DT01QT05FTlRfTkVXU19ESUdFU1QQDhIeChpERVBMT1lfQ09NUE9ORU5UX1JFU09VUkNFUxAPQiFaH3pldHRlbC9wcm90by96ZXR0ZWwvdjE7emV0dGVsdjFiBnByb3RvMw");
 
 /**
  * @generated from message zettel.v1.DeployRequest
@@ -213,6 +213,17 @@ export type DeployComponentOutcome = Message<"zettel.v1.DeployComponentOutcome">
      */
     value: DeployRestarting;
     case: "restarting";
+  } | {
+    /**
+     * No client that runs this component was connected to the daemon, so
+     * nothing was compared with the fresh build and nothing was told to
+     * reload. Only elisp is decided this way: each Emacs is decided as it
+     * connects (WatchDaemon's `elisp_current` or `reload_elisp`).
+     *
+     * @generated from field: zettel.v1.DeployNoEditor no_editor = 10;
+     */
+    value: DeployNoEditor;
+    case: "noEditor";
   } | { case: undefined; value?: undefined };
 };
 
@@ -496,6 +507,22 @@ export const DeployDeferredToSuccessorSchema: GenMessage<DeployDeferredToSuccess
   messageDesc(file_zettel_v1_endpoint_deploy, 13);
 
 /**
+ * Presence is the fact: no Emacs was connected at the decision. It is never a
+ * statement that an editor is current.
+ *
+ * @generated from message zettel.v1.DeployNoEditor
+ */
+export type DeployNoEditor = Message<"zettel.v1.DeployNoEditor"> & {
+};
+
+/**
+ * Describes the message zettel.v1.DeployNoEditor.
+ * Use `create(DeployNoEditorSchema)` to create a new message.
+ */
+export const DeployNoEditorSchema: GenMessage<DeployNoEditor> = /*@__PURE__*/
+  messageDesc(file_zettel_v1_endpoint_deploy, 14);
+
+/**
  * @generated from message zettel.v1.DeployError
  */
 export type DeployError = Message<"zettel.v1.DeployError"> & {
@@ -546,7 +573,7 @@ export type DeployError = Message<"zettel.v1.DeployError"> & {
  * Use `create(DeployErrorSchema)` to create a new message.
  */
 export const DeployErrorSchema: GenMessage<DeployError> = /*@__PURE__*/
-  messageDesc(file_zettel_v1_endpoint_deploy, 14);
+  messageDesc(file_zettel_v1_endpoint_deploy, 15);
 
 /**
  * A build step failed. NOTHING WAS DEPLOYED: no artifact was installed and
@@ -583,7 +610,7 @@ export type DeployBuildFailed = Message<"zettel.v1.DeployBuildFailed"> & {
  * Use `create(DeployBuildFailedSchema)` to create a new message.
  */
 export const DeployBuildFailedSchema: GenMessage<DeployBuildFailed> = /*@__PURE__*/
-  messageDesc(file_zettel_v1_endpoint_deploy, 15);
+  messageDesc(file_zettel_v1_endpoint_deploy, 16);
 
 /**
  * A deploy is already running. Deploys are never run beside each other: the
@@ -599,7 +626,7 @@ export type DeployAlreadyDeploying = Message<"zettel.v1.DeployAlreadyDeploying">
  * Use `create(DeployAlreadyDeployingSchema)` to create a new message.
  */
 export const DeployAlreadyDeployingSchema: GenMessage<DeployAlreadyDeploying> = /*@__PURE__*/
-  messageDesc(file_zettel_v1_endpoint_deploy, 16);
+  messageDesc(file_zettel_v1_endpoint_deploy, 17);
 
 /**
  * A handover is already in flight — typically waiting on a busy workspace —
@@ -622,7 +649,7 @@ export type DeployAlreadyRollingOut = Message<"zettel.v1.DeployAlreadyRollingOut
  * Use `create(DeployAlreadyRollingOutSchema)` to create a new message.
  */
 export const DeployAlreadyRollingOutSchema: GenMessage<DeployAlreadyRollingOut> = /*@__PURE__*/
-  messageDesc(file_zettel_v1_endpoint_deploy, 17);
+  messageDesc(file_zettel_v1_endpoint_deploy, 18);
 
 /**
  * This daemon is itself a successor still JOINING — it serves nothing yet.
@@ -637,7 +664,7 @@ export type DeployJoining = Message<"zettel.v1.DeployJoining"> & {
  * Use `create(DeployJoiningSchema)` to create a new message.
  */
 export const DeployJoiningSchema: GenMessage<DeployJoining> = /*@__PURE__*/
-  messageDesc(file_zettel_v1_endpoint_deploy, 18);
+  messageDesc(file_zettel_v1_endpoint_deploy, 19);
 
 /**
  * A launchd service did not come back onto the fresh build. The artifacts are
@@ -666,7 +693,7 @@ export type DeployServiceRestartFailed = Message<"zettel.v1.DeployServiceRestart
  * Use `create(DeployServiceRestartFailedSchema)` to create a new message.
  */
 export const DeployServiceRestartFailedSchema: GenMessage<DeployServiceRestartFailed> = /*@__PURE__*/
-  messageDesc(file_zettel_v1_endpoint_deploy, 19);
+  messageDesc(file_zettel_v1_endpoint_deploy, 20);
 
 /**
  * The staged artifacts could not be installed. Nothing was restarted.
@@ -694,7 +721,7 @@ export type DeployInstallFailed = Message<"zettel.v1.DeployInstallFailed"> & {
  * Use `create(DeployInstallFailedSchema)` to create a new message.
  */
 export const DeployInstallFailedSchema: GenMessage<DeployInstallFailed> = /*@__PURE__*/
-  messageDesc(file_zettel_v1_endpoint_deploy, 20);
+  messageDesc(file_zettel_v1_endpoint_deploy, 21);
 
 /**
  * A deployable part of the stack.

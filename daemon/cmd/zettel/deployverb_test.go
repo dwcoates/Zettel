@@ -126,6 +126,9 @@ func TestTheDeployVerbPrintsEveryDecision(t *testing.T) {
 		{name: "deferred", outcome: &zettelv1.DeployComponentOutcome{Component: zettelv1.DeployComponent_DEPLOY_COMPONENT_WEBAPP, Build: "b",
 			Outcome: &zettelv1.DeployComponentOutcome_DeferredToSuccessor{DeferredToSuccessor: &zettelv1.DeployDeferredToSuccessor{}}},
 			want: "webapp build=b deferred-to-successor"},
+		{name: "no editor", outcome: &zettelv1.DeployComponentOutcome{Component: zettelv1.DeployComponent_DEPLOY_COMPONENT_ELISP, Build: "b",
+			Outcome: &zettelv1.DeployComponentOutcome_NoEditor{NoEditor: &zettelv1.DeployNoEditor{}}},
+			want: "elisp build=b no-editor"},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {

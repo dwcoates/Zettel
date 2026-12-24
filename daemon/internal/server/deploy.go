@@ -169,6 +169,8 @@ func deployOutcome(o deploy.Outcome) (*zettelv1.DeployComponentOutcome, error) {
 		}}
 	case deploy.DeferredToSuccessor:
 		out.Outcome = &zettelv1.DeployComponentOutcome_DeferredToSuccessor{DeferredToSuccessor: &zettelv1.DeployDeferredToSuccessor{}}
+	case deploy.NoEditor:
+		out.Outcome = &zettelv1.DeployComponentOutcome_NoEditor{NoEditor: &zettelv1.DeployNoEditor{}}
 	default:
 		return nil, fmt.Errorf("server: the deploy made a decision the contract does not name: %q", o.Kind)
 	}
