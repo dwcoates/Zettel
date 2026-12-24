@@ -37,7 +37,7 @@ The unit waits, all with the same cause (a real timer the test cannot move):
 | `internal/server` `TestAnEvaluationNeedsNoHostStream` | 10.0 | leaves its evaluation unanswered, so its teardown waits out the 10 s deadline |
 | `internal/persistentwifi`, three tests of the supersede window | 18.0 | `addressBound`, a real 6 s context, for an address the script never gives |
 | store `TestRunWithLoggerOpensThePprofSurfaceBeforeTheDatabase` | 5.0 | `pprofBootFailureGrace` |
-| `profiling`, 19 tests | 4.1 | the runtime's 200 ms inside `StopCPUProfile`, paid once per real profile |
+| `profiling`, 18 tests | 4.0 | the runtime's 200 ms inside `StopCPUProfile`, paid once per real profile |
 | `internal/merge` `TestAStepAsideTakesTheEntryOutOfLineBeforeItCutsTheRun` | 2.0 | `TerminalDrainBound`, against a hook its cleanup releases too late |
 | `internal/shimclient` `TestGracefulKillEscalatesInsideTheCallersStandBound` | 1.3 | `DefaultKillGrace` |
 | `sockethold`, `sockethold/activate` | 2.0 | probe, take and systemd confirmation bounds |
@@ -85,8 +85,7 @@ How a wait found by the census is removed, best first:
 
 Rejected:
 
-- `testing/synctest`. It needs Go 1.25, while the modules are at 1.24 and the
-  store is held at 1.23 by ruling. It also cannot cover a test that touches a
+- `testing/synctest`. It needs Go 1.25, while every module is at 1.24. It also cannot cover a test that touches a
   socket, a file or a process, which most of these do.
 - Shortening production values in tests, one flag per timer. Each is still a real
   wait and a race under load, and each adds a setting to production.
