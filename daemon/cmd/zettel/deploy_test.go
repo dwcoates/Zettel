@@ -204,7 +204,7 @@ func testHotReload(t *testing.T) *hotreload.Tracker {
 // hotReloadFeed is a feed no card is ever drawn in.
 type hotReloadFeed struct{}
 
-func (hotReloadFeed) UpsertDurable(ids.WorkspaceID, feedid.Feed, *frontendv1.FeedRow) {
+func (hotReloadFeed) UpsertDurable(ids.WorkspaceID, feedid.Feed, *frontendv1.FeedRow) bool {
 	panic("a tracker with no merge queue lead drew a card")
 }
 

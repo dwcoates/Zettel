@@ -102,7 +102,7 @@ type guardedDurableRows struct {
 	inner DurableRows
 }
 
-func (d guardedDurableRows) PutDurableFeedRow(ctx context.Context, row wsm.DurableFeedRow) error {
+func (d guardedDurableRows) PutDurableFeedRow(ctx context.Context, row wsm.DurableFeedRow) (bool, error) {
 	d.g.check("PutDurableFeedRow")
 	return d.inner.PutDurableFeedRow(ctx, row)
 }

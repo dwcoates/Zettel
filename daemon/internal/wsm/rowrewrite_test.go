@@ -319,7 +319,7 @@ func threeStoredRows(t *testing.T) (*store, WorkspaceID) {
 	s, _ := testStore(t)
 	ws := testWorkspace(t, s)
 	for i, id := range []string{"change", "drop", "keep"} {
-		if err := s.PutDurableFeedRow(context.Background(), durableRow(ws.ID, id, fmt.Sprintf("2.%d", i), id)); err != nil {
+		if _, err := s.PutDurableFeedRow(context.Background(), durableRow(ws.ID, id, fmt.Sprintf("2.%d", i), id)); err != nil {
 			t.Fatalf("PutDurableFeedRow: %v", err)
 		}
 	}

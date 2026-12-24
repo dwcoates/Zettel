@@ -1424,8 +1424,9 @@ type DB interface {
 	DrainSchedule(ctx context.Context) (*DrainSchedule, error)
 
 	// PutDurableFeedRow records (or replaces) one daemon-synthesized feed row a
-	// new daemon must draw again.
-	PutDurableFeedRow(ctx context.Context, row DurableFeedRow) error
+	// new daemon must draw again. It answers whether the row is in the record:
+	// false is a row a read-only handle holds until its promotion writes it.
+	PutDurableFeedRow(ctx context.Context, row DurableFeedRow) (bool, error)
 	// DurableFeedRows loads every durable feed row of one workspace.
 	DurableFeedRows(ctx context.Context, id WorkspaceID) ([]DurableFeedRow, error)
 	// DurableFeedRowRank answers where one durable row is recorded

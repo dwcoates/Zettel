@@ -43,7 +43,7 @@ func TestPutDurableFeedRowRoundTrips(t *testing.T) {
 	want := durableRow(ws.ID, "row-1", "2.a", "head")
 
 	// Act
-	if err := s.PutDurableFeedRow(context.Background(), want); err != nil {
+	if _, err := s.PutDurableFeedRow(context.Background(), want); err != nil {
 		t.Fatalf("PutDurableFeedRow: %v", err)
 	}
 	got, err := s.DurableFeedRows(context.Background(), ws.ID)
@@ -63,12 +63,12 @@ func TestPutDurableFeedRowReplacesTheRowAndKeepsItsPlace(t *testing.T) {
 	// Arrange
 	s, _ := testStore(t)
 	ws := testWorkspace(t, s)
-	if err := s.PutDurableFeedRow(context.Background(), durableRow(ws.ID, "row-1", "2.a", "running")); err != nil {
+	if _, err := s.PutDurableFeedRow(context.Background(), durableRow(ws.ID, "row-1", "2.a", "running")); err != nil {
 		t.Fatalf("PutDurableFeedRow: %v", err)
 	}
 
 	// Act
-	err := s.PutDurableFeedRow(context.Background(), durableRow(ws.ID, "row-1", "2.a", "landed"))
+	_, err := s.PutDurableFeedRow(context.Background(), durableRow(ws.ID, "row-1", "2.a", "landed"))
 
 	// Assert
 	if err != nil {
@@ -87,12 +87,12 @@ func TestPutDurableFeedRowRefusesAMovedOrderKey(t *testing.T) {
 	// Arrange
 	s, log := testStore(t)
 	ws := testWorkspace(t, s)
-	if err := s.PutDurableFeedRow(context.Background(), durableRow(ws.ID, "row-1", "2.a", "running")); err != nil {
+	if _, err := s.PutDurableFeedRow(context.Background(), durableRow(ws.ID, "row-1", "2.a", "running")); err != nil {
 		t.Fatalf("PutDurableFeedRow: %v", err)
 	}
 
 	// Act
-	err := s.PutDurableFeedRow(context.Background(), durableRow(ws.ID, "row-1", "2.b", "landed"))
+	_, err := s.PutDurableFeedRow(context.Background(), durableRow(ws.ID, "row-1", "2.b", "landed"))
 
 	// Assert
 	if err == nil {
@@ -114,14 +114,14 @@ func TestPutDurableFeedRowSettlesAPinnedRowOnce(t *testing.T) {
 	// Arrange
 	s, _ := testStore(t)
 	ws := testWorkspace(t, s)
-	if err := s.PutDurableFeedRow(context.Background(), durableRow(ws.ID, "row-1", "~a", "running")); err != nil {
+	if _, err := s.PutDurableFeedRow(context.Background(), durableRow(ws.ID, "row-1", "~a", "running")); err != nil {
 		t.Fatalf("PutDurableFeedRow: %v", err)
 	}
 	settle := durableRow(ws.ID, "row-1", "2.b", "landed")
 	settle.SettledFrom = "~a"
 
 	// Act
-	err := s.PutDurableFeedRow(context.Background(), settle)
+	_, err := s.PutDurableFeedRow(context.Background(), settle)
 
 	// Assert
 	if err != nil {
@@ -151,7 +151,7 @@ func TestPutDurableFeedRowRefusesASettleFromAnotherKey(t *testing.T) {
 			s, log := testStore(t)
 			ws := testWorkspace(t, s)
 			if tt.recorded != "" {
-				if err := s.PutDurableFeedRow(context.Background(), durableRow(ws.ID, "row-1", tt.recorded, "running")); err != nil {
+				if _, err := s.PutDurableFeedRow(context.Background(), durableRow(ws.ID, "row-1", tt.recorded, "running")); err != nil {
 					t.Fatalf("PutDurableFeedRow: %v", err)
 				}
 			}
@@ -159,7 +159,7 @@ func TestPutDurableFeedRowRefusesASettleFromAnotherKey(t *testing.T) {
 			settle.SettledFrom = tt.from
 
 			// Act
-			err := s.PutDurableFeedRow(context.Background(), settle)
+			_, err := s.PutDurableFeedRow(context.Background(), settle)
 
 			// Assert
 			if err == nil {
@@ -203,7 +203,7 @@ func TestPutDurableFeedRowRefusesARowThatCannotBeDrawnAgain(t *testing.T) {
 			ws := testWorkspace(t, s)
 
 			// Act
-			err := s.PutDurableFeedRow(context.Background(), tt.row(ws.ID))
+			_, err := s.PutDurableFeedRow(context.Background(), tt.row(ws.ID))
 
 			// Assert
 			if err == nil {
@@ -240,7 +240,7 @@ func TestPutDurableFeedRowRefusesARowWhoseOrderIsNotItsKey(t *testing.T) {
 			row.Row = tt.row
 
 			// Act
-			err := s.PutDurableFeedRow(context.Background(), row)
+			_, err := s.PutDurableFeedRow(context.Background(), row)
 
 			// Assert
 			if err == nil {
@@ -264,7 +264,7 @@ func TestPutDurableFeedRowAcceptsARowCarryingItsKey(t *testing.T) {
 	row := durableRow(ws.ID, "row-1", "~a", "pinned")
 
 	// Act
-	err := s.PutDurableFeedRow(context.Background(), row)
+	_, err := s.PutDurableFeedRow(context.Background(), row)
 
 	// Assert
 	if err != nil {
@@ -290,7 +290,7 @@ func TestDurableFeedRowsAreTheWorkspacesOwnInOrderKeyOrder(t *testing.T) {
 		durableRow(other.ID, "theirs", "2.0", "x"),
 		durableRow(ws.ID, "early", "2.a", "x"),
 	} {
-		if err := s.PutDurableFeedRow(context.Background(), r); err != nil {
+		if _, err := s.PutDurableFeedRow(context.Background(), r); err != nil {
 			t.Fatalf("PutDurableFeedRow: %v", err)
 		}
 	}
@@ -314,7 +314,7 @@ func TestClearDurableFeedRowsDropsOnlyTheWorkspacesRows(t *testing.T) {
 	ws := testWorkspace(t, s)
 	other := testWorkspaceNamed(t, s, "other")
 	for _, r := range []DurableFeedRow{durableRow(ws.ID, "mine", "2.a", "x"), durableRow(other.ID, "theirs", "2.a", "x")} {
-		if err := s.PutDurableFeedRow(context.Background(), r); err != nil {
+		if _, err := s.PutDurableFeedRow(context.Background(), r); err != nil {
 			t.Fatalf("PutDurableFeedRow: %v", err)
 		}
 	}
@@ -368,7 +368,7 @@ func TestDurableFeedRowRankAnswersWhereARowIsRecorded(t *testing.T) {
 			s, _ := testStore(t)
 			ws := testWorkspace(t, s)
 			stored := durableRow(ws.ID, "row-1", "2.a", "head")
-			if err := s.PutDurableFeedRow(context.Background(), stored); err != nil {
+			if _, err := s.PutDurableFeedRow(context.Background(), stored); err != nil {
 				t.Fatal(err)
 			}
 
@@ -405,7 +405,7 @@ func TestMatchDurableFeedRows(t *testing.T) {
 				durableRow(a.ID, "tab-1", "2.b", "a-tab"),
 				durableRow(b.ID, "head-2", "2.a", "b-head"),
 			} {
-				if err := s.PutDurableFeedRow(context.Background(), row); err != nil {
+				if _, err := s.PutDurableFeedRow(context.Background(), row); err != nil {
 					t.Fatalf("PutDurableFeedRow: %v", err)
 				}
 			}
@@ -448,7 +448,7 @@ func readOnlyDurableStore(t *testing.T, seed ...DurableFeedRow) (DB, WorkspaceID
 	ws := testWorkspace(t, handle.(*store))
 	for _, row := range seed {
 		row.Workspace = ws.ID
-		if err := handle.PutDurableFeedRow(context.Background(), row); err != nil {
+		if _, err := handle.PutDurableFeedRow(context.Background(), row); err != nil {
 			t.Fatalf("PutDurableFeedRow: %v", err)
 		}
 	}
@@ -469,9 +469,12 @@ func TestPutDurableFeedRowOnAReadOnlyHandleIsHeldNotRefused(t *testing.T) {
 	ro, ws, log := readOnlyDurableStore(t)
 
 	// Act
-	err := ro.PutDurableFeedRow(context.Background(), durableRow(ws, "row-1", "2.a", "bubble"))
+	recorded, err := ro.PutDurableFeedRow(context.Background(), durableRow(ws, "row-1", "2.a", "bubble"))
 
 	// Assert
+	if recorded {
+		t.Error("a held row was answered as recorded; its promotion's write can still fail")
+	}
 	if err != nil {
 		t.Fatalf("PutDurableFeedRow on a read-only handle = %v, want nil: the joining successor's row is held, not refused", err)
 	}
@@ -489,7 +492,7 @@ func TestPutDurableFeedRowHeldOnAReadOnlyHandleIsWrittenAtThePromotion(t *testin
 	// Arrange
 	ro, ws, _ := readOnlyDurableStore(t)
 	want := durableRow(ws, "row-1", "2.a", "bubble")
-	if err := ro.PutDurableFeedRow(context.Background(), want); err != nil {
+	if _, err := ro.PutDurableFeedRow(context.Background(), want); err != nil {
 		t.Fatalf("PutDurableFeedRow: %v", err)
 	}
 
@@ -512,7 +515,7 @@ func TestPutDurableFeedRowHeldTwiceWritesTheLatest(t *testing.T) {
 	// Arrange
 	ro, ws, _ := readOnlyDurableStore(t)
 	for _, row := range []DurableFeedRow{durableRow(ws, "row-1", "2.a", "running"), durableRow(ws, "row-1", "2.a", "landed")} {
-		if err := ro.PutDurableFeedRow(context.Background(), row); err != nil {
+		if _, err := ro.PutDurableFeedRow(context.Background(), row); err != nil {
 			t.Fatalf("PutDurableFeedRow: %v", err)
 		}
 	}
@@ -536,7 +539,7 @@ func TestPutDurableFeedRowHeldSettleKeepsItsPinKeyThroughARestatement(t *testing
 	settle := durableRow(ws, "row-1", "2.b", "landed")
 	settle.SettledFrom = "~a"
 	for _, row := range []DurableFeedRow{settle, durableRow(ws, "row-1", "2.b", "landed again")} {
-		if err := ro.PutDurableFeedRow(context.Background(), row); err != nil {
+		if _, err := ro.PutDurableFeedRow(context.Background(), row); err != nil {
 			t.Fatalf("PutDurableFeedRow: %v", err)
 		}
 	}
@@ -565,7 +568,7 @@ func TestPutDurableFeedRowHeldPinAndSettleLandAtTheSettledKey(t *testing.T) {
 	settle := durableRow(ws, "row-1", "2.b", "landed")
 	settle.SettledFrom = "~a"
 	for _, row := range []DurableFeedRow{durableRow(ws, "row-1", "~a", "running"), settle} {
-		if err := ro.PutDurableFeedRow(context.Background(), row); err != nil {
+		if _, err := ro.PutDurableFeedRow(context.Background(), row); err != nil {
 			t.Fatalf("PutDurableFeedRow: %v", err)
 		}
 	}

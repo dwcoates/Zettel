@@ -546,7 +546,7 @@ var corpusSessionsAndTurns = []corpusStep{
 			stDurableRow(ws.ID, "row-pinned", "1.b", "0.pin"),
 			stDurableRow(cleared.ID, "row-cleared", "1.a", ""),
 		} {
-			if err := db.PutDurableFeedRow(ctx, row); err != nil {
+			if _, err := db.PutDurableFeedRow(ctx, row); err != nil {
 				return fmt.Errorf("durable row %s at %s: %w", row.RowID, row.OrderKey, err)
 			}
 		}

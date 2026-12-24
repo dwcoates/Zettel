@@ -208,7 +208,7 @@ func TestClearDurableFeedRowsKeepsTheRunsOutput(t *testing.T) {
 	// conversation reset cleared, marked as before.
 	s, _ := testStore(t)
 	ws := testWorkspace(t, s)
-	if err := s.PutDurableFeedRow(context.Background(), inlineRunRow(ws.ID, "run-1", "2.a", "FAIL a")); err != nil {
+	if _, err := s.PutDurableFeedRow(context.Background(), inlineRunRow(ws.ID, "run-1", "2.a", "FAIL a")); err != nil {
 		t.Fatalf("PutDurableFeedRow: %v", err)
 	}
 
@@ -229,7 +229,7 @@ func TestPutDurableFeedRowSplitsARunThatCarriesItsOutputInline(t *testing.T) {
 	ws := testWorkspace(t, s)
 
 	// Act
-	err := s.PutDurableFeedRow(context.Background(), inlineRunRow(ws.ID, "run-1", "2.a", "FAIL a"))
+	_, err := s.PutDurableFeedRow(context.Background(), inlineRunRow(ws.ID, "run-1", "2.a", "FAIL a"))
 
 	// Assert
 	if err != nil {
@@ -242,12 +242,12 @@ func TestPutDurableFeedRowThatIsRefusedStoresNoOutput(t *testing.T) {
 	// Arrange: the row is recorded at one key, and the write restates another.
 	s, _ := testStore(t)
 	ws := testWorkspace(t, s)
-	if err := s.PutDurableFeedRow(context.Background(), durableRow(ws.ID, "run-1", "2.a", "running")); err != nil {
+	if _, err := s.PutDurableFeedRow(context.Background(), durableRow(ws.ID, "run-1", "2.a", "running")); err != nil {
 		t.Fatalf("PutDurableFeedRow: %v", err)
 	}
 
 	// Act
-	err := s.PutDurableFeedRow(context.Background(), inlineRunRow(ws.ID, "run-1", "2.b", "FAIL a"))
+	_, err := s.PutDurableFeedRow(context.Background(), inlineRunRow(ws.ID, "run-1", "2.b", "FAIL a"))
 
 	// Assert
 	if err == nil {
@@ -289,7 +289,7 @@ func TestARowWriteKeepsTheOutputInlineWhileAnOlderBuildCanReadTheFile(t *testing
 	olderBuildsRead(t, s.path)
 
 	// Act
-	err := s.PutDurableFeedRow(context.Background(), inlineRunRow(ws.ID, "run-1", "2.a", "FAIL a"))
+	_, err := s.PutDurableFeedRow(context.Background(), inlineRunRow(ws.ID, "run-1", "2.a", "FAIL a"))
 
 	// Assert
 	if err != nil {
@@ -350,7 +350,7 @@ func TestAHeldRowTakesTheFormTheFileAllowsWhenItIsWritten(t *testing.T) {
 			ro, ws, _ := readOnlyDurableStore(t)
 			path := ro.(*store).path
 			tt.held(t, path)
-			if err := ro.PutDurableFeedRow(context.Background(), inlineRunRow(ws, "run-1", "2.a", "FAIL a")); err != nil {
+			if _, err := ro.PutDurableFeedRow(context.Background(), inlineRunRow(ws, "run-1", "2.a", "FAIL a")); err != nil {
 				t.Fatalf("PutDurableFeedRow: %v", err)
 			}
 			tt.written(t, path)
@@ -428,7 +428,7 @@ func TestNoStoredRowIsMarkedUntilTheLastOlderDaemonEnds(t *testing.T) {
 	requireMarked("joined", map[string]bool{"before": false})
 
 	// A row held through the join, and the promotion that writes it.
-	if err := db.PutDurableFeedRow(ctx, inlineRunRow(fixtureWorkspaceID, "held", "2.b", "FAIL b")); err != nil {
+	if _, err := db.PutDurableFeedRow(ctx, inlineRunRow(fixtureWorkspaceID, "held", "2.b", "FAIL b")); err != nil {
 		t.Fatalf("PutDurableFeedRow while joining: %v", err)
 	}
 	if err := db.Promote(ctx); err != nil {
@@ -440,7 +440,7 @@ func TestNoStoredRowIsMarkedUntilTheLastOlderDaemonEnds(t *testing.T) {
 	if stored, err := db.PutMergeTestsRunOutput(ctx, fixtureWorkspaceID, "beside", runOutput([2]string{"daemon", "FAIL c"})); err != nil || stored {
 		t.Fatalf("PutMergeTestsRunOutput beside an older daemon = %v, %v; want it not stored", stored, err)
 	}
-	if err := db.PutDurableFeedRow(ctx, inlineRunRow(fixtureWorkspaceID, "beside", "2.c", "FAIL c")); err != nil {
+	if _, err := db.PutDurableFeedRow(ctx, inlineRunRow(fixtureWorkspaceID, "beside", "2.c", "FAIL c")); err != nil {
 		t.Fatalf("PutDurableFeedRow beside an older daemon: %v", err)
 	}
 	requireMarked("beside the older daemon", map[string]bool{"before": false, "held": false, "beside": false})

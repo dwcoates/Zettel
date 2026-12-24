@@ -3978,8 +3978,8 @@ type synthesized struct {
 // row is drawn again by a new daemon. The fake declares no UpsertSynthesized,
 // so a merge row published any other way panics on the embedded nil
 // interface rather than passing unrecorded.
-func (f *fakeFeed) UpsertDurable(ws ids.WorkspaceID, feed feedid.Feed, row *frontendv1.FeedRow) {
-	f.record(ws, feed, row, false)
+func (f *fakeFeed) UpsertDurable(ws ids.WorkspaceID, feed feedid.Feed, row *frontendv1.FeedRow) bool {
+	return f.record(ws, feed, row, false)
 }
 
 // foldCall is one SetMergeFold the merge made.
@@ -4018,12 +4018,12 @@ func (f *fakeFeed) foldsOf(ws ids.WorkspaceID) []foldCall {
 
 // UpsertDurablePinned is UpsertDurable for a row pinned to its feed's bottom:
 // a merge head while the merge is in flight.
-func (f *fakeFeed) UpsertDurablePinned(ws ids.WorkspaceID, feed feedid.Feed, row *frontendv1.FeedRow) {
-	f.record(ws, feed, row, true)
+func (f *fakeFeed) UpsertDurablePinned(ws ids.WorkspaceID, feed feedid.Feed, row *frontendv1.FeedRow) bool {
+	return f.record(ws, feed, row, true)
 }
 
 // record appends one published row in the harness's shared sequence.
-func (f *fakeFeed) record(ws ids.WorkspaceID, feed feedid.Feed, row *frontendv1.FeedRow, pinned bool) {
+func (f *fakeFeed) record(ws ids.WorkspaceID, feed feedid.Feed, row *frontendv1.FeedRow, pinned bool) bool {
 	at := f.seq()
 	if f.onUpsert != nil {
 		f.onUpsert(row)
@@ -4034,6 +4034,7 @@ func (f *fakeFeed) record(ws ids.WorkspaceID, feed feedid.Feed, row *frontendv1.
 	if f.db != nil {
 		f.db.putDurable(ws, row, pinned)
 	}
+	return true
 }
 
 func (f *fakeFeed) SetOutputAddress(ws ids.WorkspaceID, addr *wsm.OutputAddress) {

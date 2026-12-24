@@ -5,6 +5,7 @@ import (
 	"crypto/sha256"
 	"fmt"
 	"strconv"
+	"sync/atomic"
 
 	"zettel/logging/logsite"
 	frontendv1 "zettel/proto/frontend/v1"
@@ -30,9 +31,18 @@ const opDurable = "daemon.feed.durable"
 //
 // A FAILED RECORD IS AN ERROR, AND THE ROW STANDS: it is drawn for every reader
 // of this daemon, and only a new daemon would miss it.
-func (r *resolver) recordDurable(s *wsState, feed feedid.Feed, id, settledFrom string) {
+//
+// A ROW THE RECORD HOLDS EXACTLY AS PUBLISHED IS NOT WRITTEN AGAIN, and the
+// answer is false: the merge queue redraws every merge's bubble whenever one
+// of them moves, and most of them moved nowhere. Only a write of this
+// resolver's that is known to have landed says so (recordedRow), so a row
+// whose write failed, is still queued, or is held by a read-only handle is
+// written by its next draw. So is one drawn while another daemon's rows are
+// read (TakeDurableRows), since that daemon may have written the row since. A
+// publication that SETTLES a pinned row always writes: it moves the row's key.
+func (r *resolver) recordDurable(s *wsState, feed feedid.Feed, id, settledFrom string) bool {
 	if r.deps.DurableRows == nil {
-		return
+		return false
 	}
 	f := r.feed(s, feed)
 	published, rank := f.rows[id], f.rank[id]
@@ -42,17 +52,51 @@ func (r *resolver) recordDurable(s *wsState, feed feedid.Feed, id, settledFrom s
 	if err != nil {
 		fields["cause"] = err.Error()
 		log.Error(opDurable, "a durable row could not be encoded; a new daemon will not draw it", fields)
-		return
+		return true
 	}
-	s.noteRecorded(id, rank.key, encoded, false)
+	next := &recordedRow{digest: sha256.Sum256(encoded), rank: rank}
+	if settledFrom == "" && s.taking == nil && s.recorded[id].holds(next) {
+		return false
+	}
+	s.noteRecorded(id, next)
 	row := wsm.DurableFeedRow{
 		Workspace: s.id, RowID: id, Plane: int(rank.plane), OrderKey: rank.key, SettledFrom: settledFrom, Row: encoded,
 	}
-	r.writeAfterUnlock(func(ctx context.Context) error { return r.deps.DurableRows.PutDurableFeedRow(ctx, row) },
+	r.writeAfterUnlock(func(ctx context.Context) error {
+		landed, err := r.deps.DurableRows.PutDurableFeedRow(ctx, row)
+		if err != nil {
+			return err
+		}
+		next.landed.Store(landed)
+		return nil
+	},
 		func(err error) {
 			fields["cause"] = err.Error()
 			log.Error(opDurable, "a durable row could not be recorded; a new daemon will not draw it", fields)
 		}, nil)
+	return true
+}
+
+// recordedRow is one durable row's record as this daemon last knew it, written
+// by it or read from the store. A row's newest write REPLACES it as the write is
+// queued, so a row drawn again while its write is under way is never judged
+// against an older one.
+type recordedRow struct {
+	// digest is the SHA-256 of the encoded row, which stands for its bytes.
+	digest [sha256.Size]byte
+	rank   rowRank
+	// restored marks a row this daemon drew from the record and has not
+	// published itself since.
+	restored bool
+	// landed is set, off the lock, once the store answered that a write of this
+	// daemon's put the row in the record.
+	landed atomic.Bool
+}
+
+// holds reports whether R landed in the record and is NEXT, byte for byte and
+// at the same order key. A nil R is a row never written.
+func (r *recordedRow) holds(next *recordedRow) bool {
+	return r != nil && r.landed.Load() && r.digest == next.digest && r.rank == next.rank
 }
 
 // restoreDurable draws a workspace's recorded durable rows again, each on its
@@ -92,7 +136,8 @@ func (r *resolver) drawStored(s *wsState, stored wsm.DurableFeedRow) bool {
 	log := r.logger(s.id)
 	undecodable := logsite.Msg("a durable row could not be decoded and is drawn nowhere")
 	fields := dlog.Context{"row": stored.RowID, "key": stored.OrderKey}
-	s.noteRecorded(stored.RowID, stored.OrderKey, stored.Row, true)
+	rank := rowRank{plane: rowPlane(stored.Plane), key: stored.OrderKey}
+	s.noteRecorded(stored.RowID, &recordedRow{digest: sha256.Sum256(stored.Row), rank: rank, restored: true})
 	// A MERGE HEAD STORED WITH ITS RETIRED LABEL is read as layout 175
 	// will rewrite it, so a head the layout step has not yet reached
 	// is drawn rather than refused.
@@ -120,7 +165,6 @@ func (r *resolver) drawStored(s *wsState, stored wsm.DurableFeedRow) bool {
 		log.Error(opDurable, "a durable row's id names no feed and is drawn nowhere", fields)
 		return false
 	}
-	rank := rowRank{plane: rowPlane(stored.Plane), key: stored.OrderKey}
 	// A restored merge head is repainted with the daemon's default unless
 	// the reader folded it (mergefold.go).
 	r.resettleRestoredMergeFold(s, row)
@@ -136,21 +180,22 @@ func (r *resolver) drawStored(s *wsState, stored wsm.DurableFeedRow) bool {
 	return true
 }
 
-// recordedRow is one durable row's record as this daemon last knew it.
-type recordedRow struct {
-	key     string
-	content [sha256.Size]byte
-	// restored marks a row this daemon drew from the record and has not
-	// published itself since.
-	restored bool
+// noteRecorded keeps ROW as what the record of durable row ID holds. The caller
+// holds the lock.
+func (s *wsState) noteRecorded(id string, row *recordedRow) {
+	s.recorded[id] = row
+	if s.taking != nil && !row.restored {
+		s.taking[id] = true
+	}
 }
 
-// noteRecorded keeps what the record of durable row ID holds, written by this
-// daemon or, when RESTORED, read from the store. The caller holds the lock.
-func (s *wsState) noteRecorded(id, key string, content []byte, restored bool) {
-	s.recorded[id] = recordedRow{key: key, content: sha256.Sum256(content), restored: restored}
-	if s.taking != nil && !restored {
-		s.taking[id] = true
+// writeNextDraw has durable row ID written by its next draw, whatever the
+// record holds. The entry is REPLACED, so a write still under way lands on the
+// one it replaced; what it knew of the record stays, for installTaken. The
+// caller holds the lock.
+func (s *wsState) writeNextDraw(id string) {
+	if known, ok := s.recorded[id]; ok {
+		s.recorded[id] = &recordedRow{digest: known.digest, rank: known.rank, restored: known.restored}
 	}
 }
 
@@ -206,7 +251,7 @@ func (r *resolver) installTaken(s *wsState, rows []wsm.DurableFeedRow, published
 	for _, stored := range rows {
 		held[stored.RowID] = true
 		known, ok := s.recorded[stored.RowID]
-		if published[stored.RowID] || ok && known.key == stored.OrderKey && known.content == sha256.Sum256(stored.Row) {
+		if published[stored.RowID] || ok && known.rank.key == stored.OrderKey && known.digest == sha256.Sum256(stored.Row) {
 			continue
 		}
 		if r.drawStored(s, stored) {
@@ -214,7 +259,12 @@ func (r *resolver) installTaken(s *wsState, rows []wsm.DurableFeedRow, published
 		}
 	}
 	for id, known := range s.recorded {
-		if held[id] || !known.restored {
+		if held[id] || published[id] {
+			continue
+		}
+		if !known.restored {
+			// A row this daemon drew itself stands, and the record lost it.
+			s.writeNextDraw(id)
 			continue
 		}
 		delete(s.recorded, id)

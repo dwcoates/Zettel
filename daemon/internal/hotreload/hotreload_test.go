@@ -26,7 +26,7 @@ type fakeFeed struct {
 	rows []*frontendv1.FeedRow
 }
 
-func (f *fakeFeed) UpsertDurable(ws ids.WorkspaceID, feed feedid.Feed, row *frontendv1.FeedRow) {
+func (f *fakeFeed) UpsertDurable(ws ids.WorkspaceID, feed feedid.Feed, row *frontendv1.FeedRow) bool {
 	if !feed.Root {
 		panic("the card was drawn off the root feed")
 	}
@@ -34,6 +34,7 @@ func (f *fakeFeed) UpsertDurable(ws ids.WorkspaceID, feed feedid.Feed, row *fron
 	defer f.mu.Unlock()
 	f.ws = append(f.ws, ws)
 	f.rows = append(f.rows, row)
+	return true
 }
 
 // drawn counts the rows drawn.

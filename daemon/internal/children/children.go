@@ -70,7 +70,7 @@ const op = "daemon.children"
 // predated a deploy stood in one clump at that deploy's instant, below the
 // newest compaction's divider (2026-11-27, 46 bubbles in one parent).
 type Feed interface {
-	UpsertDurableAt(ws ids.WorkspaceID, feed feedid.Feed, row *frontendv1.FeedRow, at time.Time)
+	UpsertDurableAt(ws ids.WorkspaceID, feed feedid.Feed, row *frontendv1.FeedRow, at time.Time) bool
 }
 
 // Footer takes a parent's open children.
