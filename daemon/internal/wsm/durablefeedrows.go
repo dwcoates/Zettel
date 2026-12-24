@@ -270,10 +270,8 @@ func (s *store) MatchDurableFeedRows(ctx context.Context, scope []WorkspaceID, m
 	err := s.read(ctx, "daemon.wsm.match_durable_feed_rows", fields, func(ctx context.Context) error {
 		query, args := `SELECT workspace_id, row_id FROM durable_feed_rows`, []any{}
 		if len(scope) > 0 {
-			query += ` WHERE workspace_id IN (` + placeholders(len(scope)) + `)`
-			for _, ws := range scope {
-				args = append(args, ws)
-			}
+			list, scoped := inList(scope)
+			query, args = query+` WHERE workspace_id IN `+list, scoped
 		}
 		rows, err := s.q(ctx).QueryContext(ctx, query+` ORDER BY workspace_id, order_key, row_id`, args...)
 		if err != nil {

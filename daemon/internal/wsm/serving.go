@@ -140,12 +140,8 @@ func (s *store) servingOf(ctx context.Context, op string, fields dlog.Context, i
 		return out, nil
 	}
 	err := s.read(ctx, op, fields, func(ctx context.Context) error {
-		args := make([]any, len(ids))
-		for i, id := range ids {
-			args[i] = id
-		}
-		rows, err := s.q(ctx).QueryContext(ctx,
-			`SELECT id, serving_instance FROM workspaces WHERE id IN (`+placeholders(len(ids))+`)`, args...)
+		list, args := inList(ids)
+		rows, err := s.q(ctx).QueryContext(ctx, `SELECT id, serving_instance FROM workspaces WHERE id IN `+list, args...)
 		if err != nil {
 			return err
 		}

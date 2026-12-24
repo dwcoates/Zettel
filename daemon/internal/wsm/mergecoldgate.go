@@ -93,12 +93,9 @@ func (s *store) ClearMergeColdGated(ctx context.Context, repo RepoKey, id Worksp
 		if len(workedOn) == 0 {
 			return nil
 		}
-		args := []any{key}
-		for _, ws := range workedOn {
-			args = append(args, ws)
-		}
+		list, worked := inList(workedOn)
 		var last sql.NullInt64
-		if err := tx.QueryRowContext(ctx, `SELECT max(seq) FROM merge_queue WHERE repo_key = ? AND workspace_id IN (`+placeholders(len(workedOn))+`)`, args...).Scan(&last); err != nil {
+		if err := tx.QueryRowContext(ctx, `SELECT max(seq) FROM merge_queue WHERE repo_key = ? AND workspace_id IN `+list, append([]any{key}, worked...)...).Scan(&last); err != nil {
 			return err
 		}
 		if !last.Valid || last.Int64 < own {

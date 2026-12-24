@@ -123,13 +123,9 @@ func (s *store) WorkspaceHeadsAt(ctx context.Context, dirs []string) ([]Workspac
 	if len(dirs) == 0 {
 		return nil, nil
 	}
-	args := make([]any, len(dirs))
-	for i, dir := range dirs {
-		args[i] = dir
-	}
-	marks := placeholders(len(dirs))
+	list, args := inList(dirs)
 	return s.workspaceHeads(ctx, "daemon.wsm.workspace_heads_at", dlog.Context{"dirs": dirs},
-		`SELECT `+workspaceHeadColumns+` FROM workspaces WHERE dir IN (`+marks+`) ORDER BY created_at, id`, args...)
+		`SELECT `+workspaceHeadColumns+` FROM workspaces WHERE dir IN `+list+` ORDER BY created_at, id`, args...)
 }
 
 // WorkspaceHeadsNamed loads the heads of every workspace named NAME, in

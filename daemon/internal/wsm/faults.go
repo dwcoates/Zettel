@@ -335,11 +335,9 @@ func (s *store) PruneResolvedFaults(ctx context.Context, kinds []string, before 
 		s.log.Error(op, "refused to prune resolved faults on a read-only handle", withError(fields, ErrReadOnly))
 		return 0, ErrReadOnly
 	}
-	due := `resolved_at < ? AND kind IN (` + placeholders(len(kinds)) + `)`
-	dueArgs := []any{sqlrows.Nanos(before)}
-	for _, kind := range kinds {
-		dueArgs = append(dueArgs, kind)
-	}
+	list, named := inList(kinds)
+	due := `resolved_at < ? AND kind IN ` + list
+	dueArgs := append([]any{sqlrows.Nanos(before)}, named...)
 	var removed, after int64
 	for {
 		var last, found sql.NullInt64
