@@ -3,6 +3,7 @@ package server
 import (
 	"context"
 	"errors"
+	"net/http"
 	"testing"
 	"time"
 
@@ -11,6 +12,7 @@ import (
 	workspacev1 "zettel/proto/workspace/v1"
 	zettelv1 "zettel/proto/zettel/v1"
 
+	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
 )
 
@@ -36,9 +38,10 @@ func newerReach(id string, presses uint32) *zettelv1.RecencyReach {
 	}
 }
 
+// Emacs's own report names no daemon that sent it on, so it goes unmarked.
 func reportRecencyReach(t *testing.T, h *harness, reaches ...*zettelv1.RecencyReach) (*zettelv1.ReportRecencyReachResponse, error) {
 	t.Helper()
-	resp, err := h.Client.ReportRecencyReach(context.Background(),
+	resp, err := h.Unmarked.ReportRecencyReach(context.Background(),
 		connect.NewRequest(&zettelv1.ReportRecencyReachRequest{Reaches: reaches}))
 	if err != nil {
 		return nil, err
@@ -122,6 +125,128 @@ func TestTheEmacsStreamsEndClearsItsRecencyReach(t *testing.T) {
 	}
 	if _, standing := h.Sidebar.heldRecencyReach(); standing {
 		t.Fatal("the stream's end left its reach standing")
+	}
+}
+
+// heldPresses is the presses of `s-[` H's roster draws for workspace A.
+func heldPresses(h *harness) uint32 {
+	reach, _ := h.Sidebar.heldRecencyReach()
+	return reach["a"].GetOlder().GetPresses()
+}
+
+func TestARecencyReachIsHeldByEveryLiveDaemon(t *testing.T) {
+	// Arrange
+	peer, _ := liveDaemon(t, "daemon-peer")
+	holder, _, _ := holderWith(t, peer, emacsOf(unfocusedEditor(), 77))
+
+	// Act
+	resp, err := reportRecencyReach(t, holder, olderReach("a", 1))
+
+	// Assert
+	if err != nil || resp.GetSuccess() == nil {
+		t.Fatalf("ReportRecencyReach = (%v, %v), want success", resp, err)
+	}
+	if got := heldPresses(peer); got != 1 {
+		t.Fatalf("the other daemon draws %d presses, want the one reach", got)
+	}
+}
+
+func TestARecencyReachADaemonSentOnIsToldToNobody(t *testing.T) {
+	// Arrange
+	peer, _ := liveDaemon(t, "daemon-peer")
+	holder, _, _ := holderWith(t, peer, emacsOf(unfocusedEditor(), 77))
+	req := connect.NewRequest(&zettelv1.ReportRecencyReachRequest{Reaches: []*zettelv1.RecencyReach{olderReach("a", 1)}})
+	req.Header().Set(ForwardedHeader, "1")
+
+	// Act
+	resp, err := holder.Client.ReportRecencyReach(context.Background(), req)
+
+	// Assert
+	if err != nil || resp.Msg.GetSuccess() == nil {
+		t.Fatalf("ReportRecencyReach = (%v, %v), want success", resp, err)
+	}
+	if here, there := heldPresses(holder), heldPresses(peer); here != 1 || there != 0 {
+		t.Fatalf("presses (here %d, on the other daemon %d), want it taken here alone", here, there)
+	}
+}
+
+func TestADaemonThatFailsARecencyReachLeavesTheReportStanding(t *testing.T) {
+	// Arrange
+	holder, log := liveDaemon(t, "daemon-holder")
+	dialEmacsDaemon(t, holder, testStreamContext(t), emacsDaemonRequest)
+	broken := brokenDaemon(t, func(w http.ResponseWriter) { w.WriteHeader(http.StatusInternalServerError) })
+	holder.Peers.set(broken)
+
+	// Act
+	resp, err := reportRecencyReach(t, holder, olderReach("a", 1))
+
+	// Assert
+	if err != nil || resp.GetSuccess() == nil || heldPresses(holder) != 1 {
+		t.Fatalf("ReportRecencyReach = (%v, %v), want this daemon's own success", resp, err)
+	}
+	record, recorded := dlog.FindRecord(log.Records(), dlog.RecordQuery{Level: "error", Operation: opRecencyReach})
+	if !recorded || record.Context["target"] != broken {
+		t.Fatalf("records = %+v, want one ERROR naming the daemon", log.Records())
+	}
+}
+
+func TestADaemonTheEditorIsStoodOnIsToldTheReachEmacsReported(t *testing.T) {
+	// Arrange
+	holder, _ := liveDaemon(t, "daemon-holder")
+	dialEmacsDaemon(t, holder, testStreamContext(t), emacsDaemonRequest)
+	if _, err := reportRecencyReach(t, holder, olderReach("a", 1)); err != nil {
+		t.Fatalf("ReportRecencyReach: %v", err)
+	}
+	successor, _ := liveDaemon(t, "daemon-successor", "daemon-holder")
+	holder.Peers.set(hostOf(t, successor))
+
+	// Act
+	holder.Server.(*server).RelayEditors()
+
+	// Assert
+	if got := heldPresses(successor); got != 1 {
+		t.Fatalf("the successor draws %d presses, want the reach Emacs reported before it ran", got)
+	}
+}
+
+func TestTheReachStandsThroughAMoveOfTheStream(t *testing.T) {
+	// Arrange
+	h, _ := liveDaemon(t, "daemon-elder")
+	dialEmacsDaemon(t, h, testStreamContext(t), emacsDaemonRequest)
+	if _, err := reportRecencyReach(t, h, olderReach("a", 1)); err != nil {
+		t.Fatalf("ReportRecencyReach: %v", err)
+	}
+
+	// Act
+	relayedStream(t, h, relayRequest("daemon-successor", "daemon-elder"))
+
+	// Assert
+	if got := heldPresses(h); got != 1 {
+		t.Fatalf("the daemon draws %d presses, want the reach kept while the stream moves", got)
+	}
+}
+
+func TestAnEmacsThatArrivesAnewIsStoodElsewhereWithNoReach(t *testing.T) {
+	// Arrange: an Emacs that reported a reach is gone.
+	holder, _ := liveDaemon(t, "daemon-holder")
+	holder.Sidebar.recencyReleased = make(chan struct{}, 2)
+	ctx, cancel := context.WithCancel(context.Background())
+	dialEmacsDaemon(t, holder, ctx, emacsDaemonRequest)
+	if _, err := reportRecencyReach(t, holder, olderReach("a", 1)); err != nil {
+		t.Fatalf("ReportRecencyReach: %v", err)
+	}
+	cancel()
+	<-holder.Sidebar.recencyReleased
+	dialEmacsDaemon(t, holder, testStreamContext(t), emacsDaemonRequest)
+	peer, _ := liveDaemon(t, "daemon-peer")
+	holder.Peers.set(hostOf(t, peer))
+
+	// Act
+	holder.Server.(*server).RelayEditors()
+
+	// Assert
+	if got := heldPresses(peer); got != 0 {
+		t.Fatalf("the other daemon draws %d presses, want none of the departed Emacs's", got)
 	}
 }
 

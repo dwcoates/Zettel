@@ -2895,8 +2895,12 @@ type fakeSidebar struct {
 	pages []sidebar.MergedPageQuery
 }
 
-func (f *fakeSidebar) AttachRecencyReach() (release func()) {
-	generation, _ := f.recency.Attach(sidebar.RecencyReach{})
+func (f *fakeSidebar) AttachRecencyReach(moved bool) (release func()) {
+	reach := sidebar.RecencyReach{}
+	if held, standing := f.recency.Get(); moved && standing {
+		reach = held
+	}
+	generation, _ := f.recency.Attach(reach)
 	released := f.recencyReleased
 	return func() {
 		f.recency.Release(generation)

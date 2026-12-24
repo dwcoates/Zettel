@@ -51,7 +51,20 @@ type editorHolder struct {
 	instance string
 	// elders are the instances that already ran when it booted.
 	elders []string
+	// stream orders that daemon's own streams by their arrival, and is zero
+	// for a stream held here, which its watcher's seq orders.
+	stream uint64
 }
+
+// editorRelay is one stream's Emacs being stood on one other daemon.
+type editorRelay struct {
+	target string
+	// settled is closed once that daemon stands the editor, or never will.
+	settled chan struct{}
+	once    sync.Once
+}
+
+func (r *editorRelay) settle() { r.once.Do(func() { close(r.settled) }) }
 
 // errStreamEnded is what a stream's body returns once it has sent its own
 // planned ending: nothing follows it (serveThenEnd).
@@ -64,7 +77,7 @@ var errStreamEnded = errors.New("server: the stream sent its planned ending")
 // stated, nil for none. CANCEL ends the stream's own context.
 func newEditorWatcher(ctx context.Context, cancel context.CancelFunc, editor *zettelv1.EditorInstance, process *zettelv1.EditorProcess, holder editorHolder) *daemonWatcher {
 	return &daemonWatcher{
-		sent: make(chan struct{}), elisp: make(chan addressedPush, editorPushQueue),
+		sent: make(chan struct{}), elisp: newEditorQueue(),
 		emacs: true, editor: editor.GetValue(), process: process, holder: holder, unattached: true,
 		ctx: ctx, cancel: cancel, moved: make(chan struct{}),
 	}
@@ -80,9 +93,16 @@ func newEditorWatcher(ctx context.Context, cancel context.CancelFunc, editor *ze
 // a standing stream exactly when W's holder is one of that stream's holder's
 // elders, and supersedes it otherwise, whichever arrived last. A superseded
 // stream takes no further push: it writes what it was already owed and ends
-// (endMoved), so no event is lost and none is told on both. Two streams Emacs
-// opened here itself are not judged: the later is a reconnect, and the earlier
-// ends with its connection.
+// (endMoved), so no event is lost and none is told on both. Two relays of one
+// holder are judged by the order Emacs opened the streams they serve there.
+// Two streams Emacs opened here itself are not judged: the later is a
+// reconnect, and the earlier ends with its connection.
+//
+// WHAT EMACS REPORTED STANDS THROUGH THE MOVE. The reach a superseded stream
+// held is kept, so no gutter goes out for the length of the move. So is the
+// focus, when W is Emacs's own stream: Emacs reports its focus as soon as it
+// links here, and that report, not the stream's own statement, is what finds a
+// gain made in between and claims its banner.
 func (s *server) attachEditor(w *daemonWatcher, focused bool) (release func(), stands bool) {
 	// The attach is one step: the streams' standing and the editor's facts
 	// move together, so the facts are always the standing stream's.
@@ -103,11 +123,19 @@ func (s *server) attachEditor(w *daemonWatcher, focused bool) (release func(), s
 	// EMACS'S FOCUS LIVES AND DIES WITH THIS STREAM: attached from the
 	// request, and released when the stream ends, after which Emacs reads as
 	// unfocused.
+	moved := len(superseded) > 0
+	if moved && !w.relayed {
+		focused = s.deps.Focus.Focused()
+	}
 	releases := []func(){s.deps.Focus.Attach(focused)}
 	// EMACS'S RECENCY REACH LIVES AND DIES WITH THIS STREAM too: it stands
-	// empty from the attach, and the stream's end clears every row's gutter
+	// empty until Emacs reports it, unless the stream only moved, and the
+	// stream's end clears every row's gutter
 	// (endpoint_report_recency_reach.proto).
-	releases = append(releases, s.deps.Sidebar.AttachRecencyReach())
+	if !moved {
+		s.setReach(nil)
+	}
+	releases = append(releases, s.deps.Sidebar.AttachRecencyReach(moved))
 	// THE MEASURED EMACS IS THIS STREAM'S, for the same reason. An Emacs whose
 	// elisp predates the field states no process and is not measured.
 	if w.process != nil {
@@ -131,7 +159,8 @@ func (s *server) standEditorWatcher(w *daemonWatcher) (superseded []*daemonWatch
 		switch {
 		case other == w, !other.standsEditor(), other.editor != w.editor, !w.relayed && !other.relayed:
 			continue
-		case slices.Contains(other.holder.elders, w.holder.instance):
+		case slices.Contains(other.holder.elders, w.holder.instance),
+			other.holder.instance == w.holder.instance && other.holder.stream > w.holder.stream:
 			return nil, false
 		}
 		superseded = append(superseded, other)
@@ -149,13 +178,13 @@ func (s *server) standEditorWatcher(w *daemonWatcher) (superseded []*daemonWatch
 	}
 	// A STREAM ARRIVING AFTER THE SUCCESSOR ACCEPTED IS TOLD SO TOO.
 	if !w.relayed && s.editorsHandedOff {
-		s.queuePush("daemon.server.editors_handed_off", w, successorAcceptingPush())
+		s.queuePush(w, successorAcceptingPush())
 	}
 	// AN EMACS THAT WAS NOT HERE IS TOLD THE LATEST PROGRESS, which may end an
 	// operation it issued before the daemon it asked went away. One whose
 	// stream only moved was told it there.
 	if len(superseded) == 0 && s.latestProgress != nil {
-		s.queuePush(opMutationProgress, w, s.latestProgress)
+		s.queuePush(w, s.latestProgress)
 	}
 	return superseded, true
 }
@@ -171,30 +200,27 @@ func endMoved[R any](s *server, w *daemonWatcher, rpc string, out streamSink[R],
 		w.relays.Wait()
 		close(idle)
 	})
-	for {
+	for crossing := true; crossing; {
 		select {
 		case <-w.ctx.Done():
 			return nil
-		case push := <-w.elisp:
-			if err := send(push); err != nil {
+		case <-w.elisp.ready:
+			if push, waited := w.elisp.take(); waited && send(push) != nil {
 				return nil
 			}
-			continue
 		case <-idle:
+			crossing = false
 		}
-		break
 	}
 	// NOTHING IS QUEUED ONTO IT ANY MORE, so what is there is all there is.
 	for {
-		select {
-		case push := <-w.elisp:
-			if err := send(push); err != nil {
-				return nil
-			}
-			continue
-		default:
+		push, waited := w.elisp.take()
+		if !waited {
+			break
 		}
-		break
+		if send(push) != nil {
+			return nil
+		}
 	}
 	sendStandingEnding(rpc, s.log, out, ending)
 	return errStreamEnded
@@ -225,7 +251,7 @@ func (s *server) relayEditor(ctx context.Context, msg *zettelv1.RelayEditorReque
 	}
 	streamCtx, cancel := s.streamContext(ctx)
 	defer cancel()
-	holder := editorHolder{instance: msg.GetHolder().GetInstance(), elders: msg.GetHolder().GetElders()}
+	holder := editorHolder{instance: msg.GetHolder().GetInstance(), elders: msg.GetHolder().GetElders(), stream: msg.GetHolder().GetStream()}
 	w := newEditorWatcher(streamCtx, cancel, msg.GetEditor(), msg.GetProcess(), holder)
 	w.relayed = true
 	// THE STAND-DOWN ANNOUNCEMENT NEVER CROSSES a relay, so no exit waits for
@@ -263,8 +289,8 @@ func (s *server) relayEditor(ctx context.Context, msg *zettelv1.RelayEditorReque
 			return nil
 		case <-w.moved:
 			return endMoved(s, w, "RelayEditor", out, relayEnding(), send)
-		case p := <-w.elisp:
-			if err := send(p); err != nil {
+		case <-w.elisp.ready:
+			if p, waited := w.elisp.take(); waited && send(p) != nil {
 				return nil
 			}
 		}
@@ -320,52 +346,96 @@ func carriedPush(push *zettelv1.RelayEditorResponse) (*zettelv1.WatchDaemonRespo
 // ---- the holder: this daemon holds Emacs's own stream ----
 
 // RelayEditors stands every Emacs that holds its own stream here on every
-// other live daemon it does not stand on yet. Each Emacs stream asks it as it
-// attaches, and a handover asks it once its successor serves, so the successor
-// knows the editor before the first workspace moves to it.
+// other live daemon, and answers once each of them stands it or never will. A
+// handover asks it once its successor serves, so the successor KNOWS the
+// editor before the first workspace moves to it. A daemon that has done
+// neither within daemonpeers.CallBound is recorded at ERROR, and the handover
+// goes on without it: standing an editor is one loopback request answered from
+// memory, as every call that bound is measured for.
 func (s *server) RelayEditors() {
+	relays := s.standEditors()
+	if len(relays) == 0 {
+		return
+	}
+	bound, cancel := context.WithTimeout(s.life, daemonpeers.CallBound)
+	defer cancel()
+	for _, relay := range relays {
+		select {
+		case <-relay.settled:
+		case <-bound.Done():
+			if s.life.Err() != nil {
+				s.log.Info(opEditorRelay, "this daemon's streams ended before another daemon stood the editor", dlog.Context{"target": relay.target})
+				return
+			}
+			s.log.Error(opEditorRelay, "another daemon has not stood the editor within the bound; the handover goes on, and that daemon has no editor until it does",
+				dlog.Context{"target": relay.target, "bound": daemonpeers.CallBound.String()})
+		}
+	}
+}
+
+// standEditors opens a relay to every other live daemon for every Emacs that
+// holds its own stream here and is not being stood there yet, waiting for
+// none, and answers every relay now open. Each Emacs stream asks it as it
+// attaches, and a daemon found to have lost its editor is stood it again
+// (peerLacksEditor).
+func (s *server) standEditors() []*editorRelay {
 	addresses := s.deps.Peers.Addresses()
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	var open []*editorRelay
 	for w := range s.daemonWatchers {
-		if !directEditor(w) || !w.standsEditor() {
+		if !directEditor(w) {
 			continue
 		}
 		for _, address := range addresses {
-			if w.relaying[address] {
+			if relay := w.relaying[address]; relay != nil {
+				open = append(open, relay)
 				continue
 			}
 			if w.relaying == nil {
-				w.relaying = map[string]bool{}
+				w.relaying = map[string]*editorRelay{}
 			}
-			w.relaying[address] = true
+			relay := &editorRelay{target: address, settled: make(chan struct{})}
+			w.relaying[address] = relay
+			open = append(open, relay)
 			// COUNTED UNDER THE LOCK the stream's standing is judged under, so
 			// a stream that was superseded or removed counts no new relay.
 			w.relays.Add(1)
 			inflight.Standing(func() {
 				defer w.relays.Done()
-				s.runEditorRelay(w, address)
+				s.runEditorRelay(w, relay)
 			})
 		}
 	}
+	return open
 }
 
-// runEditorRelay stands W's Emacs on the daemon at ADDRESS until either side
-// ends it, and writes what that daemon has for Emacs onto W.
-func (s *server) runEditorRelay(w *daemonWatcher, address string) {
+// peerLacksEditor stands the editor again on the daemon at ADDRESS, which just
+// said it has none. Its relay broke, which was recorded then, or is still
+// opening, when this opens no second one.
+func (s *server) peerLacksEditor(op, address string) {
+	s.log.Info(op, "another daemon has no editor to take what Emacs reported; the editor is stood there unless it already is being", dlog.Context{"target": address})
+	s.standEditors()
+}
+
+// runEditorRelay stands W's Emacs on RELAY's daemon until either side ends it,
+// and writes what that daemon has for Emacs onto W.
+func (s *server) runEditorRelay(w *daemonWatcher, relay *editorRelay) {
+	address := relay.target
 	defer func() {
 		s.mu.Lock()
 		delete(w.relaying, address)
 		s.mu.Unlock()
+		relay.settle()
 	}()
 	fields := dlog.Context{"stream": w.id, "target": address}
 	focused := s.deps.Focus.Focused()
 	req := connect.NewRequest(&zettelv1.RelayEditorRequest{
 		Editor: &zettelv1.EditorInstance{Value: w.editor}, Focus: editorFocus(focused), Process: w.process,
-		Holder: &zettelv1.EditorHolder{Instance: w.holder.instance, Elders: w.holder.elders},
+		Holder: &zettelv1.EditorHolder{Instance: w.holder.instance, Elders: w.holder.elders, Stream: w.seq},
 	})
 	req.Header().Set(ForwardedHeader, "1")
-	sink := &editorRelaySink{s: s, w: w, address: address, focused: focused, fields: fields}
+	sink := &editorRelaySink{s: s, w: w, relay: relay, focused: focused, fields: fields}
 	err := pipeStream[zettelv1.RelayEditorRequest, zettelv1.RelayEditorResponse](
 		w.ctx, s, "RelayEditor", address, zettelv1connect.ZettelRelayEditorProcedure, req, sink, func() {})
 	switch {
@@ -387,9 +457,9 @@ func (s *server) runEditorRelay(w *daemonWatcher, address string) {
 
 // editorRelaySink writes one relay's frames onto the Emacs stream it serves.
 type editorRelaySink struct {
-	s       *server
-	w       *daemonWatcher
-	address string
+	s     *server
+	w     *daemonWatcher
+	relay *editorRelay
 	// focused is the focus the relay's request stated.
 	focused bool
 	fields  dlog.Context
@@ -397,14 +467,16 @@ type editorRelaySink struct {
 	ended bool
 }
 
-// Send takes one frame. IT WAITS FOR ROOM ON THE STREAM'S QUEUE rather than
-// dropping: the queue empties as Emacs reads, and the wait holds the relay
-// back, not this daemon.
+// Send takes one frame. The stream's queue outlives every relay writing to it
+// (removeDaemonWatcher, endMoved), so a push put there is written or, with
+// Emacs gone, given up with the stream.
 func (r *editorRelaySink) Send(frame *zettelv1.RelayEditorResponse) error {
 	switch frame.GetPush().(type) {
 	case *zettelv1.RelayEditorResponse_Attached:
 		r.s.log.Info(opEditorRelay, "the editor stands on another live daemon", r.fields)
-		r.s.restateFocus(r.w.ctx, r.address, r.focused)
+		r.s.restateFocus(r.w.ctx, r.relay.target, r.focused)
+		r.s.restateReach(r.w.ctx, r.relay.target)
+		r.relay.settle()
 		return nil
 	case *zettelv1.RelayEditorResponse_Ending:
 		r.ended = true
@@ -415,14 +487,8 @@ func (r *editorRelaySink) Send(frame *zettelv1.RelayEditorResponse) error {
 		r.s.log.Error(opEditorRelay, "another daemon pushed an arm this build does not carry; it did not reach the editor", r.fields)
 		return nil
 	}
-	sent := r.s.addressedPushes.Begin()
-	select {
-	case r.w.elisp <- addressedPush{push: push, sent: sent}:
-		return nil
-	case <-r.w.ctx.Done():
-		sent()
-		return r.w.ctx.Err()
-	}
+	r.s.queuePush(r.w, push)
+	return nil
 }
 
 // ---- the promotion ----
@@ -441,10 +507,12 @@ func successorAcceptingPush() *zettelv1.WatchDaemonResponse {
 // stands the editor here in its place.
 func (s *server) MoveEditorsToSuccessor() {
 	const op = "daemon.server.editors_handed_off"
+	// ONE STEP, so an Emacs attaching meanwhile is told once: here, or as it
+	// attaches (standEditorWatcher).
 	s.mu.Lock()
 	s.editorsHandedOff = true
+	told := s.pushToEditorsLocked(successorAcceptingPush(), directEditor, nil)
 	s.mu.Unlock()
-	told := s.pushToEditors(op, successorAcceptingPush(), directEditor, nil)
 	s.log.Info(op, "told every Emacs here that the successor accepts on the shared address", dlog.Context{"editors": told})
 }
 
@@ -471,34 +539,63 @@ func (s *server) restateFocus(ctx context.Context, address string, focused bool)
 }
 
 // relayFocus tells the daemon at ADDRESS that Emacs's focus is FOCUSED, and
-// answers what it held for a gain. A daemon with no editor yet is told by the
-// relay that stands one there; a failure is recorded at ERROR and answers
-// nothing. The call is answered from memory there, within
-// daemonpeers.CallBound.
+// answers what it held for a gain. A daemon with no editor is told by the
+// relay that stands one there; a failure (tellPeer) answers nothing.
 func (s *server) relayFocus(caller context.Context, address string, focused bool) desktopnotify.Claim {
-	ctx, cancel := context.WithTimeout(caller, daemonpeers.CallBound)
-	defer cancel()
-	fields := dlog.Context{"target": address, "focused": focused, "bound": daemonpeers.CallBound.String()}
-	client := connect.NewClient[zettelv1.RelayEditorFocusRequest, zettelv1.RelayEditorFocusResponse](
-		s.deps.Forward, "http://"+address+zettelv1connect.ZettelRelayEditorFocusProcedure)
-	req := connect.NewRequest(&zettelv1.RelayEditorFocusRequest{Focus: editorFocus(focused)})
-	req.Header().Set(ForwardedHeader, "1")
-	resp, err := client.CallUnary(ctx, req)
-	switch {
-	case promptroute.TargetGone(err):
-		s.log.Info(opEditorFocus, "a daemon to tell the focus to no longer runs", fields)
-		return desktopnotify.Claim{}
-	case caller.Err() != nil:
-		s.log.Info(opEditorFocus, "the focus report's own stream or caller ended before another daemon took the focus", fields)
-		return desktopnotify.Claim{}
-	case err != nil:
-		s.log.Error(opEditorFocus, "another daemon was not told Emacs's focus; it decides banners on the focus it had, and none it holds is claimed", dlog.WithCause(fields, err))
-		return desktopnotify.Claim{}
-	case resp.Msg.GetSuccess() == nil:
-		s.log.Debug(opEditorFocus, "a daemon told the focus has no editor standing yet", fields)
+	resp, told := tellPeer[zettelv1.RelayEditorFocusRequest, zettelv1.RelayEditorFocusResponse](
+		caller, s, opEditorFocus, address, zettelv1connect.ZettelRelayEditorFocusProcedure,
+		&zettelv1.RelayEditorFocusRequest{Focus: editorFocus(focused)}, dlog.Context{"focused": focused})
+	if !told {
 		return desktopnotify.Claim{}
 	}
-	return relayedClaim(resp.Msg.GetSuccess())
+	if resp.GetSuccess() == nil {
+		s.peerLacksEditor(opEditorFocus, address)
+		return desktopnotify.Claim{}
+	}
+	return relayedClaim(resp.GetSuccess())
+}
+
+// tellPeer tells the daemon at ADDRESS what Emacs reported, MSG, with one
+// unary answered from memory there (daemonpeers.CallBound), and answers its
+// response, or false when that daemon did not take it. A daemon that no longer
+// runs has nothing to be told, and a caller that left ends the telling; any
+// other failure is recorded at ERROR under OP: that daemon keeps what it had.
+func tellPeer[Req, Resp any](caller context.Context, s *server, op, address, procedure string, msg *Req, fields dlog.Context) (*Resp, bool) {
+	ctx, cancel := context.WithTimeout(caller, daemonpeers.CallBound)
+	defer cancel()
+	fields = dlog.Merge(fields, dlog.Context{"target": address, "bound": daemonpeers.CallBound.String()})
+	req := connect.NewRequest(msg)
+	req.Header().Set(ForwardedHeader, "1")
+	resp, err := connect.NewClient[Req, Resp](s.deps.Forward, "http://"+address+procedure).CallUnary(ctx, req)
+	switch {
+	case promptroute.TargetGone(err):
+		s.log.Info(op, "a daemon to tell what Emacs reported no longer runs", fields)
+		return nil, false
+	case caller.Err() != nil:
+		s.log.Info(op, "the report's own stream or caller ended before another daemon took it", fields)
+		return nil, false
+	case err != nil:
+		s.log.Error(op, "another daemon was not told what Emacs reported; it goes on with what it had", dlog.WithCause(fields, err))
+		return nil, false
+	}
+	return resp.Msg, true
+}
+
+// tellPeers runs TELL for every other live daemon, all at once, and answers
+// what each answered.
+func tellPeers[T any](s *server, tell func(address string) T) []T {
+	addresses := s.deps.Peers.Addresses()
+	answers := make([]T, len(addresses))
+	var told sync.WaitGroup
+	for i, address := range addresses {
+		told.Add(1)
+		inflight.Go(func() {
+			defer told.Done()
+			answers[i] = tell(address)
+		})
+	}
+	told.Wait()
+	return answers
 }
 
 // relayedClaim reads what another daemon held.
@@ -517,18 +614,7 @@ func relayedClaim(success *zettelv1.RelayEditorFocusSuccess) desktopnotify.Claim
 // claimAcross tells every other live daemon that Emacs's focus is FOCUSED, all
 // at once, and answers what each held for the gain it was there.
 func (s *server) claimAcross(ctx context.Context, focused bool) []desktopnotify.Claim {
-	addresses := s.deps.Peers.Addresses()
-	claims := make([]desktopnotify.Claim, len(addresses))
-	var told sync.WaitGroup
-	for i, address := range addresses {
-		told.Add(1)
-		inflight.Go(func() {
-			defer told.Done()
-			claims[i] = s.relayFocus(ctx, address, focused)
-		})
-	}
-	told.Wait()
-	return claims
+	return tellPeers(s, func(address string) desktopnotify.Claim { return s.relayFocus(ctx, address, focused) })
 }
 
 // newestClaim is the one claim of every daemon's: the newest banner any of
@@ -598,6 +684,8 @@ func validateRelayEditorRequest(req *zettelv1.RelayEditorRequest) *connect.Error
 		return invalid("process.pid", "a stated Emacs process must name a positive pid")
 	case req.GetHolder().GetInstance() == "":
 		return invalid("holder.instance", "the daemon holding the Emacs's own stream is required")
+	case req.GetHolder().GetStream() == 0:
+		return invalid("holder.stream", "which of the holder's streams the relay serves is required")
 	}
 	return nil
 }

@@ -29,13 +29,17 @@ func (r RecencyReach) equal(other RecencyReach) bool {
 	})
 }
 
-// AttachRecencyReach stands a stream's empty reach; see Resolver.
-func (r *resolver) AttachRecencyReach() (release func()) {
+// AttachRecencyReach stands a stream's reach; see Resolver.
+func (r *resolver) AttachRecencyReach(moved bool) (release func()) {
 	var generation uint64
-	r.mutate("daemon.sidebar.attach_recency_reach", logsite.Msg("an Emacs stream attached its recency reach, empty until its first report"),
-		dlog.Context{}, r.log.Global(), func() {
+	r.mutate("daemon.sidebar.attach_recency_reach", logsite.Msg("an Emacs stream attached its recency reach, empty until its first report unless the stream only moved"),
+		dlog.Context{"moved": moved}, r.log.Global(), func() {
+			reach := RecencyReach{}
+			if held, standing := r.state.recency.Get(); moved && standing {
+				reach = held
+			}
 			var superseded bool
-			generation, superseded = r.state.recency.Attach(RecencyReach{})
+			generation, superseded = r.state.recency.Attach(reach)
 			r.log.Global().Info("daemon.sidebar.attach_recency_reach", "the recency reach's stream generation",
 				dlog.Context{"generation": generation, "superseded": superseded})
 		})

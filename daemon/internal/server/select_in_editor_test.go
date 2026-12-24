@@ -68,7 +68,7 @@ func TestSelectInEditorWithAnEditorPushesSelectRequestedNamingTheWorkspace(t *te
 
 	// Act.
 	selectInEditor(t, h)
-	push := <-w.elisp
+	push := nextAddressed(w)
 	push.sent()
 
 	// Assert.
@@ -357,7 +357,7 @@ func TestSelectInEditorFollowedFromAFeedRecordsTheSourceAndRelaysTheSwitch(t *te
 	// Act.
 	_, err := h.Client.SelectInEditor(context.Background(),
 		connect.NewRequest(&zettelv1.SelectInEditorRequest{Workspace: ref(), FollowedFrom: ref()}))
-	relayed := <-w.elisp
+	relayed := nextAddressed(w)
 	relayed.sent()
 
 	// Assert.
@@ -436,7 +436,7 @@ func TestSelectInEditorRelaysAShiftClicksNarrowingToTheEditor(t *testing.T) {
 
 			// Act.
 			selectInEditorNarrowing(t, h, tt.narrow)
-			push := <-w.elisp
+			push := nextAddressed(w)
 			push.sent()
 
 			// Assert.

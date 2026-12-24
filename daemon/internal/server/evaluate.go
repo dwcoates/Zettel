@@ -185,7 +185,7 @@ func (s *server) EvaluateInEditor(
 	defer s.evals.end(token)
 	fields := dlog.Context{"token": token}
 	sent := time.Now()
-	editors := s.pushToEditors(opEvaluate, &zettelv1.WatchDaemonResponse{
+	editors := s.pushToEditors(&zettelv1.WatchDaemonResponse{
 		Push: &zettelv1.WatchDaemonResponse_Evaluate{Evaluate: &zettelv1.DaemonEvaluate{
 			Workspace: subject.Record.Ref(),
 			Token:     &zettelv1.EditorEvaluationToken{Value: token}, Text: req.Msg.GetText()}},

@@ -824,6 +824,11 @@ func (s *server) watchDaemon(
 		faults, ackFault = s.deps.LoudFaults.SubscribeStream(streamCtx)
 		wifi, ackWifi = s.deps.PersistentWifi.Topic().SubscribeStream(streamCtx)
 	}
+	// A webview's stream is addressed nothing, and a nil channel is never ready.
+	var pushed <-chan struct{}
+	if w.elisp != nil {
+		pushed = w.elisp.ready
+	}
 	// The reported build is read into the record BEFORE the watcher is
 	// shared: once registered, a deploy's reload may move it under s.mu.
 	reported := w.elispBuild
@@ -860,7 +865,7 @@ func (s *server) watchDaemon(
 			return errStreamEnded
 		}
 		defer release()
-		s.RelayEditors()
+		s.standEditors()
 		// AN EMACS ATTACHING CAN CARRY A WEB VIEW HOST'S RELOAD that no
 		// stream stood to take before it (deploy/webhost.go): the push waits
 		// on this stream's own queue until its loop below sends it.
@@ -922,7 +927,11 @@ func (s *server) watchDaemon(
 				}
 				return nil
 			})
-		case addressed := <-w.elisp:
+		case <-pushed:
+			addressed, waited := w.elisp.take()
+			if !waited {
+				continue
+			}
 			push, fromState, ack = addressed.push, false, addressed.sent
 		case standing, ok := <-faults:
 			wrapped, ended := standingPush(s.log, standing, ok, "fault set",
@@ -1050,7 +1059,7 @@ func (s *server) MutationProgress(progress *zettelv1.WorkspaceMutationProgress) 
 	}
 	s.mu.Lock()
 	s.latestProgress = push
-	s.pushToEditorsLocked(opMutationProgress, push, everyEditor, nil)
+	s.pushToEditorsLocked(push, everyEditor, nil)
 	s.mu.Unlock()
 	s.daemonEventTopic.Publish(push)
 }
