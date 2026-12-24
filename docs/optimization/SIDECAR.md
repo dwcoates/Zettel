@@ -96,6 +96,11 @@ median of 28 bytes a file, 2.3 KB for the worst.
   This is for a rollback: an older sidecar moves the position without a word about
   the set, and an older store does not know the table. Either would otherwise leave
   a set that lacks the newest keep-alives and looks whole.
+- One case stays open while an older sidecar or store is in charge. A file that is
+  cut and rewritten in place under the same inode, and then read to exactly the old
+  `through`, is served the old set. A stated line that is no keep-alive's is caught
+  at ERROR, a missing one is not. Transcripts are only appended to, so this is
+  accepted.
 - On a resume it reads exactly those lines and classifies them with the same rule.
   An offset at which no keep-alive record starts is a violated invariant: it is
   recorded at ERROR and the file is read from its start, which is the full answer
