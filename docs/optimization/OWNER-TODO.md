@@ -342,3 +342,21 @@ proves but says nothing of a statement that holds no fault.
 - Waits on the answer: this behavior only.
 - Goes ahead without it: a prompt the vendor refuses no longer ends the retries, and a
   rollback that removes the failed turn does.
+## May the realtests that can no longer pass be retired?
+
+- Raised by: tier moves, `test-tier-moves`, 2026-12-24
+- What it is: the nine realtests (`e2e/realtest`, started by hand with
+  `bin/realtest.sh`) drive the real Emacs. Read against today's code, none can
+  pass: they wait for log records and call functions that are gone, and several
+  keys have moved. They were not run to confirm it. Do not run 5, 6 or 8 before
+  this is settled: the keys they press now create work in Zettel's own
+  repository, or start a one-shot, instead of touching a throwaway repository.
+- Options:
+  - Retire 2, 3, 5, 6, 7 and 8, whose acts unit tests cover, and rewrite 1, 4
+    and 9, which alone prove real keys, focus and drawing (recommended).
+  - Retire all nine, with the 275 helper tests, the script and its shell tests.
+    This saves about 4 CPU-seconds a gate, and nothing then proves real keys.
+  - Repair all nine.
+- Waits on the answer: any change to `e2e/realtest` and `bin/realtest.sh`. The
+  275 helper tests run in no gate today, and stay as they are until then.
+- Goes ahead without it: every tier move.

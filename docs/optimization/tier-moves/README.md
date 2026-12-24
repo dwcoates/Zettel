@@ -31,8 +31,10 @@ and lands behind it.
 | --- | --- |
 | The sidecar's tests, from `audit-store-sidecar.tsv`, around the new loop of `sidecar-kernel-events` | `e2e-tests-to-units` |
 | The two tests that wait for `internal/turnpath`; `TestAStandingFinishIsCarriedOutOnceItsChildFinishes`; the test-only variables nothing sets any more; the daemon's exit order as one declared list in `cmd/zettel`, with a test | `merge-tests-to-units` |
-| An audit of `e2e/realtest` and of the tests outside this tier that start real processes | `test-tier-moves` |
-| A second reading of `STAY.tsv` across suites, and what the e2e suites cost besides their steps | `test-tier-moves` |
+| The daemon's 41 in-process boot tests on in-memory state, from `audit-realtest-and-processes.tsv` | `merge-tests-to-units` |
+| That audit's rows for `gitclient`, `zettel-wsm-probe` and the elisp driver's tests | `test-pruning` |
+| The boundaries in `GAPS.md` | `test-tier-moves` |
+| What the second reading of `STAY.tsv` across suites found (2026-12-24): tests that assert less than their row says, tests that can share a boot, and boundaries no kept test crosses | `test-tier-moves` |
 
 After the landings: the CPU of the tests that stay, measured in the gates, and
 the scoreboard. Their mean before, over three days of merge gates, was about 36
