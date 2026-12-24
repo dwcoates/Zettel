@@ -22,7 +22,22 @@ for the next look.
 thousands of held descriptors exhausted the file table on 2026-09-13. At that time
 every discovered file was watched. Since `active.go`, only active workspaces' files
 are: 219 on 2026-12-23, with 6,526 dormant. Add about 190 candidate directories and
-the cost is some 400 descriptors of 65,536 allowed, with 14,108 in use.
+the cost is some 400 descriptors, 0.6% of the 65,536 the host allows.
+
+The host does run out. From 21:35:50 to 21:36:00 on 2026-12-23 opens failed with
+ENFILE in the daemon, the store and the sidecar. The commands that workspaces and the
+daemon run had grown several times over in the ten minutes before. The table held
+14,108 and 21,266 files in two quieter readings that day. The sidecar's 400 did not and would not decide that, but its design must live
+through it:
+
+- A watch already held costs no open, so a shortage does not stop its reports. The
+  poll opens files on its ticks, and those opens failed.
+- A watch refused for a shortage leaves its file on the held-record list, read again
+  on the 1 s timer, and the watch is taken again there. The refusal is recorded at
+  ERROR once per file, not once per try.
+- No refusal ends the loop. A follower of the daemon's (`selection_follow`) ended for
+  good in that shortage, which is the fault this rule prevents.
+- The watches held are a gauge, so their number is seen before it matters.
 
 Rejected: FSEvents. It needs no descriptor per file, but it reports a file's
 content change when the writer closes it. A detached shell keeps its spool open for
