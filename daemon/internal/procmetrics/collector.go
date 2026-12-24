@@ -56,7 +56,7 @@ type HostProcesses struct {
 
 // DaemonPeer answers the daemon's HostProcesses. An unreachable daemon is answered
 // as zero processes; the implementation records why. The end of ctx ends the
-// ask, answered as zero processes and recorded nowhere: nobody wants the answer.
+// ask, answered as zero processes, and is no failure of the daemon's.
 type DaemonPeer interface {
 	Processes(ctx context.Context) HostProcesses
 }
