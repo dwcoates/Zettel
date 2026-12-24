@@ -928,6 +928,9 @@ func TestAGitCancelledMidFlightIsRecordedWithItsPid(t *testing.T) {
 	if got, want := record.Context["pid"], fake.only().Pid; got != want {
 		t.Fatalf("the cancellation record's pid = %v, want the stopped child's %d", got, want)
 	}
+	if _, ok := record.Context["stop_ms"]; !ok {
+		t.Fatalf("record context = %v, want it to say how long ending git took (stop_ms)", record.Context)
+	}
 }
 
 func TestAGitCancelledBeforeItsSpawnIsRecordedWithoutAPid(t *testing.T) {
