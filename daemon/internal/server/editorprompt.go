@@ -23,7 +23,7 @@ const armNoEditor = "no_editor"
 // PROMPT, and answers whether an Emacs was reached. When none was, RESP is
 // refused `no_editor` and the Connect error refuse answers is handed back.
 func (s *server) relayEditorPrompt(rpc string, resp proto.Message, push *zettelv1.WatchDaemonResponse, prompt string) (bool, *connect.Error) {
-	reached := s.pushToEditors(rpc, push, everyEditor, nil)
+	reached := s.pushToEditors(push, everyEditor, nil)
 	if reached == 0 {
 		return false, s.refuse(s.log, rpc, resp, s.fill(refusal{Arm: armNoEditor, Reason: "no Emacs is connected to open the " + prompt}))
 	}

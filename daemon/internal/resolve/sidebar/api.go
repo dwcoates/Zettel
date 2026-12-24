@@ -137,8 +137,9 @@ type Resolver interface {
 	// AttachRecencyReach stands an Emacs WatchDaemon stream's recency reach,
 	// empty until its first report, and answers the release the stream calls
 	// when it ends. A later stream supersedes an earlier one, so a stale
-	// stream's release leaves its successor's reach standing.
-	AttachRecencyReach() (release func())
+	// stream's release leaves its successor's reach standing. MOVED says the
+	// stream took over from another of the same Emacs, whose reach it keeps.
+	AttachRecencyReach(moved bool) (release func())
 	// ReportRecencyReach replaces, WHOLE, the standing stream's recency reach
 	// (zettel.v1.ReportRecencyReach): each open row whose workspace it
 	// names carries that gutter (frontend.v1.RosterOpenRow.recency_gutter),

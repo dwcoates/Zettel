@@ -384,7 +384,7 @@ func plannedEnding[Resp any]() (*Resp, bool) {
 func pipeStream[Req, Resp any](ctx context.Context, s *server, rpc, target, procedure string, req *connect.Request[Req], sink streamSink[Resp], accepted func()) error {
 	client := connect.NewClient[Req, Resp](s.deps.Forward, "http://"+target+procedure)
 	gone := func(err error) error {
-		s.log.Info("daemon.server.forward", "the daemon a stream was forwarded to no longer accepts connections; the stream is served here", dlog.Context{"rpc": rpc, "target": target, "cause": err.Error()})
+		s.log.Info("daemon.server.forward", "the daemon a stream was forwarded to no longer accepts connections", dlog.Context{"rpc": rpc, "target": target, "cause": err.Error()})
 		return errTargetGone
 	}
 	in, err := client.CallServerStream(ctx, req)

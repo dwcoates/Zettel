@@ -911,7 +911,7 @@ func evaluating(t *testing.T, h *harness, text string) (*zettelv1.DaemonEvaluate
 		}
 		answers <- resp
 	}()
-	push := <-w.elisp
+	push := nextAddressed(w)
 	push.sent()
 	return push.push.GetEvaluate(), w, answers
 }
@@ -991,10 +991,10 @@ func TestAnEvaluationOutlivesAllButTheLastEditorItReached(t *testing.T) {
 	// Arrange: two Emacs daemon streams take the evaluation.
 	h := newHarness(t)
 	s := h.Server.(*server)
-	other := &daemonWatcher{sent: make(chan struct{}), elisp: make(chan addressedPush, editorPushQueue), emacs: true, id: "stream-2"}
+	other := &daemonWatcher{sent: make(chan struct{}), elisp: newEditorQueue(), emacs: true, id: "stream-2"}
 	s.addDaemonWatcher(other)
 	push, w, answers := evaluating(t, h, "(sleep-for 60)")
-	(<-other.elisp).sent()
+	nextAddressed(other).sent()
 
 	// Act: the first leaves, then the evaluation is answered.
 	s.removeDaemonWatcher(w)
