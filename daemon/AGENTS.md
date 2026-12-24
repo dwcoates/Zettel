@@ -469,7 +469,9 @@ environment. Every flag is optional.
    ONCE — removed as soon as every disposition it names is durably recorded,
    kept only while a record failed or is deferred behind a read-only handle,
    and an incumbent removes any leftover before it spawns a successor, so no
-   later boot and no joining successor ever reads an earlier bounce's intent),
+   later boot and no joining successor ever reads an earlier bounce's intent;
+   with NO manifest an adopted session is logged PRESERVED and writes no fault,
+   so a crash loop writes nothing per boot),
    restore the holds
    all-or-nothing, close the orphaned turns of the CLIENT-LESS workspaces in one
    transaction each (an adopted workspace's in-flight turns are re-opened by its

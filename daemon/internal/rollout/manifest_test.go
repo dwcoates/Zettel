@@ -7,6 +7,7 @@ import (
 	"sync"
 	"testing"
 
+	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/health"
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/sessionlock"
@@ -373,14 +374,12 @@ func TestNoManifestRecordsItsSurvivorsAtTheirLevel(t *testing.T) {
 }
 
 // TestNoManifestRecordNamesTheAdoptedShimPID pins that the adopted session's
-// record says WHICH process survived. It recorded `shim_pid: 0` — the zero
-// value of an empty manifest entry, not a reading of anything — for the one
-// case where a process demonstrably answered the boot's dial.
+// log record says WHICH process survived. It once named `shim_pid: 0` — the
+// zero value of an empty manifest entry, not a reading of anything — for the
+// one case where a process demonstrably answered the boot's dial.
 func TestNoManifestRecordNamesTheAdoptedShimPID(t *testing.T) {
 	// Arrange
 	h := newHarness(t)
-	recorder := &recordingDB{DB: h.c.deps.DB}
-	h.c.deps.DB = recorder
 	ws, _ := h.workspace(t)
 
 	// Act
@@ -389,15 +388,99 @@ func TestNoManifestRecordNamesTheAdoptedShimPID(t *testing.T) {
 	}
 
 	// Assert
-	if len(recorder.opened) != 1 {
-		t.Fatalf("records = %d, want exactly one for the adopted session", len(recorder.opened))
+	var named []dlog.Record
+	for _, r := range h.log.Records() {
+		if r.Operation == opReconcile && r.Level == "info" && r.Context["shim_pid"] == 4242 {
+			named = append(named, r)
+		}
 	}
-	f, err := h.db.Fault(context.Background(), recorder.opened[0])
+	if len(named) != 1 || named[0].Context["workspace"] != string(ws) || named[0].Context["disposition"] != string(DispositionPreserved) {
+		t.Fatalf("records naming the adopted shim = %+v, want one, saying the workspace's session was PRESERVED", named)
+	}
+}
+
+// TestACrashLoopWritesNoFaultForTheSessionsItAdopts pins that a daemon which
+// keeps dying writes nothing durable however often it comes back: each boot
+// once recorded a resolved fault for every survivor it adopted, and a loop of
+// 18 hours left 64,890 rows (2026-12-13).
+func TestACrashLoopWritesNoFaultForTheSessionsItAdopts(t *testing.T) {
+	// Arrange
+	h := newHarness(t)
+	recorder := &recordingDB{DB: h.c.deps.DB}
+	h.c.deps.DB = recorder
+	ws, _ := h.workspace(t)
+	survivors := Survivors{Adopted: []AdoptedSession{{Workspace: ws, ShimPID: 4242}}}
+
+	// Act
+	for boot := range 3 {
+		if _, err := h.c.Reconcile(context.Background(), survivors); err != nil {
+			t.Fatalf("Reconcile on boot %d: %v", boot, err)
+		}
+	}
+
+	// Assert
+	if len(recorder.opened) != 0 {
+		t.Fatalf("faults written = %d, want none", len(recorder.opened))
+	}
+}
+
+// TestAnUndeterminedBounceStandsOncePerWorkspace pins that a daemon which keeps
+// dying opens one bounce_unknown for a survivor it can never adopt, not one a
+// boot: each would stand open beside the last.
+func TestAnUndeterminedBounceStandsOncePerWorkspace(t *testing.T) {
+	// Arrange
+	h := newHarness(t)
+	ws, _ := h.workspace(t)
+	survivors := Survivors{Unadopted: []UnadoptedSession{{Workspace: ws, Lock: sessionlock.StateHeld}}}
+
+	// Act
+	for boot := range 3 {
+		if _, err := h.c.Reconcile(context.Background(), survivors); err != nil {
+			t.Fatalf("Reconcile on boot %d: %v", boot, err)
+		}
+	}
+
+	// Assert
+	open, err := h.db.OpenFaults(context.Background(), wsm.FaultScope{Workspace: &ws, Kind: health.KindBounceUnknown})
 	if err != nil {
-		t.Fatalf("Fault: %v", err)
+		t.Fatalf("OpenFaults: %v", err)
 	}
-	if f.Evidence["shim_pid"] != "4242" || f.ResolvedAt == nil {
-		t.Fatalf("record = %+v, want a resolved record naming shim_pid 4242", f)
+	if len(open) != 1 {
+		t.Fatalf("open bounce_unknown faults = %d, want one", len(open))
+	}
+}
+
+// unreadableFaultsDB is a state client whose open faults cannot be read.
+type unreadableFaultsDB struct{ wsm.DB }
+
+func (unreadableFaultsDB) OpenFaults(context.Context, wsm.FaultScope) ([]wsm.Fault, error) {
+	return nil, errors.New("disk I/O error")
+}
+
+func TestAnUndeterminedBounceIsRecordedWhenWhatStandsCannotBeRead(t *testing.T) {
+	// Arrange
+	h := newHarness(t)
+	ws, _ := h.workspace(t)
+	h.c.deps.DB = unreadableFaultsDB{DB: h.c.deps.DB}
+
+	// Act
+	if _, err := h.c.Reconcile(context.Background(), Survivors{Unadopted: []UnadoptedSession{{Workspace: ws, Lock: sessionlock.StateHeld}}}); err != nil {
+		t.Fatalf("Reconcile: %v", err)
+	}
+
+	// Assert
+	open, err := h.db.OpenFaults(context.Background(), wsm.FaultScope{Workspace: &ws, Kind: health.KindBounceUnknown})
+	if err != nil || len(open) != 1 {
+		t.Fatalf("open bounce_unknown faults = %d, %v; want the one recorded", len(open), err)
+	}
+	failures := 0
+	for _, r := range h.log.Records() {
+		if r.Operation == opReconcile && r.Level == "error" && r.Context["workspace"] == string(ws) {
+			failures++
+		}
+	}
+	if failures != 1 {
+		t.Fatalf("errors recorded = %d, want the failed read's one: %+v", failures, h.log.Records())
 	}
 }
 

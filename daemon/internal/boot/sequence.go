@@ -713,8 +713,9 @@ func (s *sequence) dialSurvivors(ctx context.Context, survivors []*survivor) {
 
 // reconcileManifest reads the outgoing daemon's stand-down intent against the
 // kernel locks actually held. The rollout controller persists all four
-// dispositions as faults; PRESERVED, ROLLED, DIED and UNKNOWN are never
-// collapsed, because WHICH sessions silently died is the whole point.
+// dispositions a manifest leads to as faults; PRESERVED, ROLLED, DIED and
+// UNKNOWN are never collapsed, because WHICH sessions silently died is the
+// whole point. With no manifest, a session this boot adopted is logged alone.
 func (s *sequence) reconcileManifest(ctx context.Context, log dlog.Logger, report *Report) error {
 	dispositions, err := s.deps.Rollout.Reconcile(ctx, rollout.Survivors{
 		Adopted:   report.AdoptedSessions,
