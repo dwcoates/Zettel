@@ -194,7 +194,7 @@ func TestAHiddenTestThatFailsOnceProvesNothing(t *testing.T) {
 	found, err := c.askHidden(context.Background(), &x.Faults[0], map[int]bool{1: true, 2: true}, true)
 
 	// Assert
-	if found != nil || err != nil || c.slips[1] != 1 {
+	if found != nil || err != nil || c.slips[1] != 1 || !c.keep[1] || !c.keep[2] {
 		t.Fatalf("proved by %+v (%v), slips %v, runs %q", found, err, c.slips, b.runs)
 	}
 }
@@ -217,17 +217,24 @@ func TestHiddenTestsThatPassTogetherLeaveAWeakProofBe(t *testing.T) {
 
 // TESTS THAT CATCH A FAULT ONLY TOGETHER ALL STAY.
 func TestProveKeepsWhatFailsOnlyTogether(t *testing.T) {
-	// Arrange: C was blamed for what B does beside another test.
-	b := &binary{does: map[string]map[string]behavior{"1": {"TestB": strays}, "2": {"TestA": fails}}}
-	m, p, x := bench(t, b, 2, time.Millisecond, "TestA", "TestB", "TestC", "TestD")
-	x.Faults[0].Killers, x.Faults[1].Killers = []int{2}, []int{0}
+	for name, does := range map[string]map[string]behavior{
+		"one ends the process beside another": {"TestB": strays},
+		"one fails after another":             {"TestD": follows},
+	} {
+		t.Run(name, func(t *testing.T) {
+			// Arrange: C was blamed for it.
+			b := &binary{does: map[string]map[string]behavior{"1": does, "2": {"TestA": fails}}}
+			m, p, x := bench(t, b, 2, time.Millisecond, "TestA", "TestB", "TestC", "TestD")
+			x.Faults[0].Killers, x.Faults[1].Killers = []int{2}, []int{0}
 
-	// Act
-	chosen(t, b, x, m, p)
+			// Act
+			chosen(t, b, x, m, p)
 
-	// Assert
-	if f := x.Faults[0]; x.kept() != "TestA TestB TestC TestD" || !f.Unrepeated || f.Proof != nil {
-		t.Fatalf("keeps %q, fault %+v", x.kept(), f)
+			// Assert
+			if f := x.Faults[0]; x.kept() != "TestA TestB TestC TestD" || !f.Unrepeated || f.Proof != nil {
+				t.Fatalf("keeps %q, fault %+v", x.kept(), f)
+			}
+		})
 	}
 }
 
