@@ -222,3 +222,18 @@ updated for a while.
 - Waits on the answer: the change, which is written and kept on the branch
   `stop-leaves-shells-running`.
 - Goes ahead without it: every tier move. The tests assert today's behavior.
+
+## May four unused webapp test files be deleted?
+
+- Raised by: tier moves, `e2e-tests-to-units`, 2026-12-23
+- What it is: the e2e suite no longer runs `cards.layer.test.ts`,
+  `client-log.layer.test.ts`, `warmup.layer.test.ts` and `layer-server.mjs` in
+  `webapp/test/webapp-layer/`. The checks that stay are in
+  `restart-handover.layer.test.ts`, and unit tests cover the rest: every fault
+  injected for them was caught. A permission check stopped the deletion.
+- Options:
+  - Delete them, with the lines of configuration that only they need
+    (recommended). Git keeps them.
+  - Keep them, unused.
+- Waits on the answer: the deletion alone.
+- Goes ahead without it: the landing, which is correct with the files in place.

@@ -19,3 +19,17 @@ Which Go integration and e2e tests stay, and where the rest go. Led by
 
 In a published suite, a test that is not in `STAY.tsv` is leaving: do not convert
 it, share its setup or tune its waits.
+
+## Once the first two joint landings are on master
+
+1. The store and the sidecar movers, from `audit-store-sidecar.tsv`.
+2. The tests that wait for `internal/turnpath`: the vendor block hold
+   (`TestAPromptDuringAUsageLimit...`) and the roster's bring-up walk
+   (`TestRosterBringUpWalkIsMonotoneFromAColdSubmit`).
+3. `TestAStandingFinishIsCarriedOutOnceItsChildFinishes`, now that its
+   connections in `graph.go` cannot be left out.
+4. The two variables of `daemon/internal/cachelapse` that no harness sets any
+   more, `ZETTEL_TEST_KEEPALIVE_INTERVAL` and `ZETTEL_TEST_SMALL_CONTEXT_TOKENS`.
+5. The order of the daemon's shutdown as one list with a test, agreed with
+   `daemon-decomposition`.
+6. The CPU of the tests that stay, measured in the gates, and the scoreboard.
