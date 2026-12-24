@@ -788,9 +788,9 @@ harness's guard fails any test that reaches a real listener.
 NO DAEMON THAT DOES NOT ACCEPT CAN HOLD THE EDITOR.  A connect that
 blocks is over in a fraction of a millisecond while the daemon accepts, but
 when the daemon has stopped accepting its listen queue fills, and the kernel
-then neither connects nor refuses: it holds the caller for about 7.5s.  On 2026-12-23
-that froze the editor for ten minutes, one dial after another, in pieces
-of up to 47s.  What can still hold it is a write to a daemon that accepts
+then neither connects nor refuses: it holds the caller for about 7.5s.  On
+2026-12-23 that froze the editor for ten minutes, one dial after another, in
+pieces of up to 47s.  What can still hold it is a write to a daemon that accepts
 and does not read: a request of more than the socket's buffers take, some
 700KB on macOS, is written until the daemon reads it or the bound of a dial
 has run once more (`zettel-workspace-connect--dial-write').
