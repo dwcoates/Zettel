@@ -724,8 +724,9 @@ unreachable from a live process.
   - Daemon: `wsm.OpenInMemory` (refused outside a test binary via
     `testing.Testing`), which a test outside `wsm` reaches only through
     `wsmtest.OpenMemory`, `OpenFile` or `MemoryOnDemand`: they close it with the
-    test (`TestEveryTestOpensItsStateThroughWsmtest`). A fixture that opens a
-    file per test writes it first with `wsmtest.FreshFile`.
+    test (`TestEveryTestOpensItsStateThroughWsmtest`). A fixture many
+    tests open a new file through may write it first with
+    `wsmtest.FreshFile`, which saves its creation.
   - Store: `db.openInMemory` (unexported, same refusal): one shared memdb
     database per handle, so the write, read and checkpoint pools see one
     database; `newStore`/`newStoreWithClock` and the tuned-store helpers use it.
