@@ -29,14 +29,6 @@ const envWorktreeReapExpire = "ZETTEL_WORKTREE_REAP_EXPIRE"
 // duration; unset is worktreereap.DefaultClosedExpireAfter.
 const envWorktreeReapClosedExpire = "ZETTEL_WORKTREE_REAP_CLOSED_EXPIRE"
 
-// envWorktreeReapStartDelay and envWorktreeReapEvery compress the reaper's
-// schedule for tests. A suite that must observe a sweep cannot wait five
-// minutes for the first one, nor a day for the next.
-const (
-	envWorktreeReapStartDelay = "ZETTEL_WORKTREE_REAP_START_DELAY"
-	envWorktreeReapEvery      = "ZETTEL_WORKTREE_REAP_EVERY"
-)
-
 // worktreeReapLockName is the sweep's cross-process lock, in the kernel-lock
 // directory: two services never sweep at once.
 const worktreeReapLockName = "worktree-reap.lock"
@@ -73,22 +65,12 @@ func resolveWorktreeReapClosedExpire(value string) (time.Duration, error) {
 	return resolveKnob(envWorktreeReapClosedExpire, value, worktreereap.DefaultClosedExpireAfter)
 }
 
-// resolveWorktreeReapStartDelay reads the start delay's override.
-func resolveWorktreeReapStartDelay(value string) (time.Duration, error) {
-	return resolveKnob(envWorktreeReapStartDelay, value, worktreereap.DefaultStartDelay)
-}
-
-// resolveWorktreeReapEvery reads the cadence's override.
-func resolveWorktreeReapEvery(value string) (time.Duration, error) {
-	return resolveKnob(envWorktreeReapEvery, value, worktreereap.DefaultEvery)
-}
-
-// buildWorktreeReaper builds the landed-worktree reaper from its five knobs.
+// buildWorktreeReaper builds the landed-worktree reaper from its three knobs.
 // A refused knob is a BOOT FATAL, recorded here.
 func buildWorktreeReaper(git worktreereap.Git, registry worktreereap.Registry, live func() ([]ids.WorkspaceID, error), runDir, sweepsDir string, log dlog.Logger) (*worktreereap.Reaper, error) {
 	var (
-		idle, expire, closedExpire, start, every time.Duration
-		err                                      error
+		idle, expire, closedExpire time.Duration
+		err                        error
 	)
 	if idle, err = resolveWorktreeReapIdle(os.Getenv(envWorktreeReapIdle)); err != nil {
 		return nil, refusedWindow(log, err)
@@ -97,12 +79,6 @@ func buildWorktreeReaper(git worktreereap.Git, registry worktreereap.Registry, l
 		return nil, refusedWindow(log, err)
 	}
 	if closedExpire, err = resolveWorktreeReapClosedExpire(os.Getenv(envWorktreeReapClosedExpire)); err != nil {
-		return nil, refusedWindow(log, err)
-	}
-	if start, err = resolveWorktreeReapStartDelay(os.Getenv(envWorktreeReapStartDelay)); err != nil {
-		return nil, refusedWindow(log, err)
-	}
-	if every, err = resolveWorktreeReapEvery(os.Getenv(envWorktreeReapEvery)); err != nil {
 		return nil, refusedWindow(log, err)
 	}
 	reaper, err := worktreereap.New(worktreereap.Deps{
@@ -115,8 +91,8 @@ func buildWorktreeReaper(git worktreereap.Git, registry worktreereap.Registry, l
 		IdleAfter:         idle,
 		ExpireAfter:       expire,
 		ClosedExpireAfter: closedExpire,
-		StartDelay:        start,
-		Every:             every,
+		StartDelay:        worktreereap.DefaultStartDelay,
+		Every:             worktreereap.DefaultEvery,
 		// The leftovers lie where WorktreeDir makes worktrees.
 		WorktreeParent: worktreedir.Parent,
 		Log:            log,
@@ -126,7 +102,6 @@ func buildWorktreeReaper(git worktreereap.Git, registry worktreereap.Registry, l
 	}
 	log.Debug(opBuild, "the landed-worktree reaper is built", dlog.Context{
 		"idle_after": idle.String(), "expire_after": expire.String(), "closed_expire_after": closedExpire.String(),
-		"start_delay": start.String(), "every": every.String(),
 	})
 	return reaper, nil
 }

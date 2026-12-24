@@ -30,15 +30,17 @@ import (
 // one of the daemon's background loops, so startup never waits for it, and
 // under the same guard and kernel lock as every sweep.
 func (r *Reaper) Run(ctx context.Context) error {
-	r.deps.Log.Debug(opRun, "the landed-worktree reaper is scheduled", dlog.Context{
-		"start_delay": r.deps.StartDelay.String(), "every": r.deps.Every.String(),
-	})
 	switch _, err := r.SweepWith(ctx, Options{ClosedOnly: true}); {
 	case errors.Is(err, ErrSweepRunning):
 		r.deps.Log.Debug(opRun, "the start's closed-workspace sweep found a sweep already running", nil)
 	case errors.Is(err, ErrHeldElsewhere):
 		r.deps.Log.Debug(opRun, "the start's closed-workspace sweep found another daemon sweeping", nil)
 	}
+	// SAID ONCE THE START'S PASS HAS LET THE SWEEP GO, so whoever reads it can ask
+	// for a sweep (ReapWorktrees) and is not told one is running.
+	r.deps.Log.Info(opRun, "the landed-worktree reaper is scheduled", dlog.Context{
+		"start_delay": r.deps.StartDelay.String(), "every": r.deps.Every.String(),
+	})
 	err := r.timetable.Run(ctx, r.deps.Log, func(ctx context.Context) error {
 		_, err := r.SweepWith(ctx, Options{})
 		return err

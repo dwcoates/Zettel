@@ -42,8 +42,6 @@ func TestTheReaperWindowsDefaultToTheProductionOnes(t *testing.T) {
 		{"idle threshold", resolveWorktreeReapIdle, worktreereap.DefaultIdleAfter},
 		{"expiry", resolveWorktreeReapExpire, worktreereap.DefaultExpireAfter},
 		{"closed expiry", resolveWorktreeReapClosedExpire, worktreereap.DefaultClosedExpireAfter},
-		{"start delay", resolveWorktreeReapStartDelay, worktreereap.DefaultStartDelay},
-		{"cadence", resolveWorktreeReapEvery, worktreereap.DefaultEvery},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -93,8 +91,6 @@ func TestAMalformedReaperClosedExpiryIsABootFatalRecordedAtError(t *testing.T) {
 	t.Setenv(envWorktreeReapIdle, "")
 	t.Setenv(envWorktreeReapExpire, "")
 	t.Setenv(envWorktreeReapClosedExpire, "soon")
-	t.Setenv(envWorktreeReapStartDelay, "")
-	t.Setenv(envWorktreeReapEvery, "")
 
 	// Act.
 	_, log, err := buildTestReaper(t)
@@ -115,8 +111,6 @@ func TestAMalformedReaperExpiryIsABootFatalRecordedAtError(t *testing.T) {
 	// Arrange.
 	t.Setenv(envWorktreeReapIdle, "")
 	t.Setenv(envWorktreeReapExpire, "fortnight")
-	t.Setenv(envWorktreeReapStartDelay, "")
-	t.Setenv(envWorktreeReapEvery, "")
 
 	// Act.
 	_, log, err := buildTestReaper(t)
@@ -137,8 +131,6 @@ func TestTheReaperBuildsFromUnsetKnobs(t *testing.T) {
 	// Arrange.
 	t.Setenv(envWorktreeReapIdle, "")
 	t.Setenv(envWorktreeReapExpire, "")
-	t.Setenv(envWorktreeReapStartDelay, "")
-	t.Setenv(envWorktreeReapEvery, "")
 
 	// Act.
 	reaper, _, err := buildTestReaper(t)
@@ -151,16 +143,14 @@ func TestTheReaperBuildsFromUnsetKnobs(t *testing.T) {
 
 func TestARefusedReaperKnobIsABootFatalRecordedAtError(t *testing.T) {
 	// Arrange.
-	t.Setenv(envWorktreeReapIdle, "")
-	t.Setenv(envWorktreeReapStartDelay, "")
-	t.Setenv(envWorktreeReapEvery, "daily")
+	t.Setenv(envWorktreeReapIdle, "daily")
 
 	// Act.
 	_, log, err := buildTestReaper(t)
 
 	// Assert.
 	if err == nil {
-		t.Fatal("buildWorktreeReaper = nil error for a malformed cadence, want a refusal")
+		t.Fatal("buildWorktreeReaper = nil error for a malformed idle threshold, want a refusal")
 	}
 	found := false
 	for _, r := range log.Records() {

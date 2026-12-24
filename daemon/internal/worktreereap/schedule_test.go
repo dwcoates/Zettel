@@ -5,6 +5,8 @@ import (
 	"errors"
 	"testing"
 	"time"
+
+	"zettel/daemon/internal/dlog"
 )
 
 // running is one schedule run on its own goroutine.
@@ -194,5 +196,27 @@ func TestAStartSweepThatFailsDoesNotEndTheSchedule(t *testing.T) {
 	// Assert: the schedule goes on to its first wait.
 	if got := w.clock.NextAsked(); got != DefaultStartDelay {
 		t.Fatalf("the first wait = %v, want the start delay %v", got, DefaultStartDelay)
+	}
+}
+
+func TestTheScheduleIsSaidOnceASweepCanBeAskedFor(t *testing.T) {
+	// Arrange.
+	w := newWorld(t)
+	r := w.reaper()
+
+	// Act.
+	startRun(t, r)
+	said, err := w.log.Await(context.Background(), dlog.RecordQuery{Level: dlog.LevelInfo, Operation: opRun, Message: "the landed-worktree reaper is scheduled"})
+	if err != nil {
+		t.Fatalf("await the schedule's record: %v", err)
+	}
+	_, asked := r.SweepWith(context.Background(), Options{})
+
+	// Assert.
+	if asked != nil {
+		t.Fatalf("the sweep asked for at the record = %v, want it run", asked)
+	}
+	if said.Context["start_delay"] != DefaultStartDelay.String() || said.Context["every"] != DefaultEvery.String() {
+		t.Fatalf("record = %v, want the schedule's delay and cadence", said.Context)
 	}
 }

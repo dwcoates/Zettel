@@ -30,7 +30,7 @@ func TestTwoStateRootsUnderOneParentGetTwoResourcesSockets(t *testing.T) {
 
 func TestTheResourceManagersEnvironment(t *testing.T) {
 	d := &Daemon{StateDir: "/tmp/w/state", LockDir: "/tmp/w/locks", Git: &GitWorld{StateFile: "/tmp/w/git.json"}}
-	extra := []string{"ZETTEL_WORKTREE_REAP_EVERY=200ms", "HOME=/from/the/test"}
+	extra := []string{"ZETTEL_WORKTREE_REAP_IDLE=36h", "HOME=/from/the/test"}
 	env := resourcesEnv(d, "/tmp/w/home", "/tmp/w/bin", extra)
 	tests := []struct {
 		name   string
@@ -57,7 +57,7 @@ func TestTheResourceManagersEnvironment(t *testing.T) {
 			}
 		}},
 		{name: "the test's knobs reach the service", assert: func(t *testing.T) {
-			if !slices.Contains(env, "ZETTEL_WORKTREE_REAP_EVERY=200ms") {
+			if !slices.Contains(env, "ZETTEL_WORKTREE_REAP_IDLE=36h") {
 				t.Fatalf("env %v carries no knob of the test's", env)
 			}
 		}},
