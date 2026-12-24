@@ -487,7 +487,7 @@ func TestStandDownForColdReadEndsTheSessionGracefullyAsTheColdGates(t *testing.T
 	session := &live{client: f.client, hostSessionID: "host-1"}
 
 	// Act.
-	err := f.fleet.standDownForColdRead(context.Background(), ws, session, "a reason of the caller's own")
+	err := f.fleet.standDownForColdRead(context.Background(), ws, session, &teardownRun{done: make(chan struct{})}, "a reason of the caller's own")
 
 	// Assert.
 	if err != nil {
@@ -508,7 +508,7 @@ func TestStandDownForColdReadAnswersAFailedKill(t *testing.T) {
 	f.client.killErr = errFake
 
 	// Act.
-	err := f.fleet.standDownForColdRead(context.Background(), ws, &live{client: f.client}, "a reason")
+	err := f.fleet.standDownForColdRead(context.Background(), ws, &live{client: f.client}, &teardownRun{done: make(chan struct{})}, "a reason")
 
 	// Assert.
 	if err == nil || !strings.Contains(err.Error(), errFake.Error()) {

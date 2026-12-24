@@ -3222,6 +3222,99 @@ func TestStopTellsTheViewsTheLinkIsDeadEvenWhenTheKillFails(t *testing.T) {
 	}
 }
 
+// joiningContext says when a wait on it begins.
+type joiningContext struct {
+	context.Context
+	once    sync.Once
+	waiting chan struct{}
+}
+
+func (c *joiningContext) Done() <-chan struct{} {
+	c.once.Do(func() { close(c.waiting) })
+	return c.Context.Done()
+}
+
+// stopUnderWay is a fleet whose one session is being stopped: the stop is held
+// inside its watcher's close until release is closed, and first then receives
+// what it answered.
+func stopUnderWay(t *testing.T, killErr error) (f *fleetFixture, ws ids.WorkspaceID, release chan struct{}, first chan error) {
+	t.Helper()
+	f = newFleetFixture(t)
+	ws = f.workspace("w1").ID
+	f.client.killErr = killErr
+	closing := make(chan struct{})
+	release, first = make(chan struct{}), make(chan error, 1)
+	f.fleet.remember(ws, &live{client: f.client, watcher: &fakeWatcher{onClose: func() {
+		close(closing)
+		<-release
+	}}})
+	go func() { first <- f.fleet.Stop(context.Background(), ws, true) }()
+	<-closing
+	return f, ws, release, first
+}
+
+// TestAStopJoinsTheOneUnderWay: the session leaves the map before its shim is
+// stopped, and a finish that was told it had stopped removed the worktree under
+// the shim.
+func TestAStopJoinsTheOneUnderWay(t *testing.T) {
+	tests := []struct {
+		name    string
+		killErr error
+	}{
+		{name: "the stop under way succeeds"},
+		{name: "the stop under way fails", killErr: errors.New("the shim would not go")},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange
+			f, ws, release, first := stopUnderWay(t, tt.killErr)
+			ctx := &joiningContext{Context: context.Background(), waiting: make(chan struct{})}
+			second := make(chan error, 1)
+
+			// Act
+			go func() { second <- f.fleet.Stop(ctx, ws, true) }()
+			select {
+			case <-ctx.waiting:
+			case err := <-second:
+				close(release)
+				t.Fatalf("the second Stop answered %v while the first still ran, want it to wait", err)
+			}
+			close(release)
+
+			// Assert
+			if err := <-first; !errors.Is(err, tt.killErr) {
+				t.Fatalf("the first Stop = %v, want %v", err, tt.killErr)
+			}
+			if err := <-second; !errors.Is(err, tt.killErr) {
+				t.Fatalf("the second Stop = %v, want what the first came to, %v", err, tt.killErr)
+			}
+			if err := f.fleet.Stop(context.Background(), ws, true); err != nil {
+				t.Fatalf("a Stop once both had ended = %v, want success: there is nothing left to stop", err)
+			}
+		})
+	}
+}
+
+// TestAStopThatJoinsEndsWithItsCaller: the stop under way goes on without it.
+func TestAStopThatJoinsEndsWithItsCaller(t *testing.T) {
+	// Arrange
+	f, ws, release, first := stopUnderWay(t, nil)
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+
+	// Act
+	err := f.fleet.Stop(ctx, ws, true)
+
+	// Assert
+	if !errors.Is(err, context.Canceled) {
+		t.Fatalf("Stop = %v, want its caller's end: the shim has not stopped", err)
+	}
+	close(release)
+	if err := <-first; err != nil {
+		t.Fatalf("the Stop under way = %v, want it to finish", err)
+	}
+}
+
 // TestStartRevivesAWorkspaceWhoseShimWasReaped covers the other half of the
 // same defect: the dead shim's row made the bring-up answer "already live", so
 // the revival a held prompt waits on brought nothing up at all.
