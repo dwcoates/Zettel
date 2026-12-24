@@ -1718,7 +1718,8 @@ func (r *run) commitIn(ctx context.Context, round tabRound, tip, head, targetBra
 }
 
 // landed reads what a merge commit targetBranch now carries brought in, and
-// tags it with the merge's version, counted from base, the tip it landed on.
+// tags it with the merge's version, counted from base: the tip it landed on, or
+// the target's tip when a resume finds the merge already landed.
 //
 // It answers an error only for the daemon's exit while tagging, which stops
 // the step before its landing is recorded (tagVersion).
@@ -1771,7 +1772,10 @@ func (r *run) resumeCommit(ctx context.Context, res *progressDoc) (outcome, bool
 			"workspace": string(r.ws), "target": res.TargetBranch, "commit": res.MergeCommit, "tip": now})
 		r.upsert(round, committingTab(round.settled(r.o.nowMS(), ""), message))
 		r.closeTab(ctx, round, "succeeded")
-		out, err := r.landed(ctx, res.MergeCommit, res.Tip, res.TargetBranch)
+		// THE VERSION COUNTS FROM WHAT THE TARGET HOLDS NOW, never from the tip
+		// the merge was made on: a landing on top of an untagged merge commit
+		// took the number that tip answers.
+		out, err := r.landed(ctx, res.MergeCommit, now, res.TargetBranch)
 		return out, false, err
 	}
 	head, err := r.git.ResolveRef(ctx, r.subject.dir, branch)
@@ -1798,6 +1802,8 @@ func (r *run) resumeCommit(ctx context.Context, res *progressDoc) (outcome, bool
 
 // targetCarries reports whether the target, at NOW, holds the merge commit RES
 // recorded before its fast-forward: at its tip, or beneath what landed since.
+// A recorded commit git no longer has fails the merge: nothing says then
+// whether it landed.
 func (r *run) targetCarries(ctx context.Context, now string, res *progressDoc) (bool, error) {
 	if res.MergeCommit == "" {
 		return false, nil

@@ -2782,10 +2782,12 @@ type fakeGit struct {
 	// fastForwards records every landing, as "<dir>@<commit>".
 	fastForwards   []string
 	fastForwardErr error
-	// tagsMerged answers TagsMerged; tagsMergedErr fails it. tagsAt answers
-	// TagsAt by commit. createdTags records every CreateAnnotatedTag as
-	// "<name>@<commit>: <message>"; createTagErr fails it.
-	tagsMerged []string
+	// tagsMerged answers TagsMerged, but for a commit tagsMergedAt names;
+	// tagsMergedErr fails it. tagsAt answers TagsAt by commit. createdTags
+	// records every CreateAnnotatedTag as "<name>@<commit>: <message>";
+	// createTagErr fails it, as does a name one of the scripted tags holds.
+	tagsMerged   []string
+	tagsMergedAt map[string][]string
 	// mainWorktrees answers MainWorktree by directory; an unnamed directory
 	// is its own main worktree.
 	mainWorktrees map[string]string
@@ -3015,10 +3017,13 @@ func (g *fakeGit) FastForward(_ context.Context, dir, commit string) error {
 	return g.fastForwardErr
 }
 
-func (g *fakeGit) TagsMerged(context.Context, string, string) ([]string, error) {
+func (g *fakeGit) TagsMerged(_ context.Context, _, commit string) ([]string, error) {
 	g.record("tags_merged")
 	g.mu.Lock()
 	defer g.mu.Unlock()
+	if at, ok := g.tagsMergedAt[commit]; ok {
+		return at, g.tagsMergedErr
+	}
 	return g.tagsMerged, g.tagsMergedErr
 }
 
@@ -3040,6 +3045,13 @@ func (g *fakeGit) CreateAnnotatedTag(_ context.Context, _, name, commit, message
 	defer g.mu.Unlock()
 	if g.createTagErr != nil {
 		return g.createTagErr
+	}
+	taken := slices.Contains(g.tagsMerged, name)
+	for _, tags := range g.tagsMergedAt {
+		taken = taken || slices.Contains(tags, name)
+	}
+	if taken {
+		return fmt.Errorf("fatal: tag '%s' already exists", name)
 	}
 	g.createdTags = append(g.createdTags, name+"@"+commit+": "+message)
 	return nil

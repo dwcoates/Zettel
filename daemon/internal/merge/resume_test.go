@@ -605,6 +605,7 @@ func TestAMergeResumedUnderALaterLandingHasLandedItsOwnCommit(t *testing.T) {
 	const laterTip = "later00000000001"
 	h := newHarness(t)
 	interruptedAt(t, h, atCommit)
+	h.ownCheckout() // its deploy hook asks for the rollout
 	h.git.refs["HEAD"] = laterTip
 	h.git.contained = true
 	h.git.ancestry = map[string]bool{mergeSHA + ">" + laterTip: true}
@@ -619,6 +620,35 @@ func TestAMergeResumedUnderALaterLandingHasLandedItsOwnCommit(t *testing.T) {
 	}
 	if slices.Contains(h.git.calls, "merge_no_ff") || slices.Contains(h.git.calls, "fast_forward") {
 		t.Fatalf("calls = %v, want nothing made again for a landed merge", h.git.calls)
+	}
+	if landings := landingsOf(t, h, h.repoKey()); len(landings) != 1 || landings[0].Head != mergeSHA {
+		t.Fatalf("landings = %+v, want its own landing recorded as %s", landings, mergeSHA)
+	}
+	if h.rollout.fired != 1 {
+		t.Fatalf("deploys started = %d, want its own one", h.rollout.fired)
+	}
+}
+
+func TestAMergeResumedOnATargetThatMovedWithoutItsCommitStartsOver(t *testing.T) {
+	// Arrange: the fast-forward never happened, and another landing moved the
+	// target meanwhile.
+	const otherTip = "other00000000001"
+	h := newHarness(t)
+	interruptedAt(t, h, atCommit)
+	h.git.refs["HEAD"] = otherTip
+	h.git.refs["feature"] = gatedHead
+	h.landsCleanly("merge0000000002")
+	h.gatePasses("daemon")
+
+	// Act.
+	resume(t, h)
+
+	// Assert: it was rebased and committed again, never taken as landed.
+	if !slices.Contains(h.git.fastForwards, h.targetD+"@merge0000000002") {
+		t.Fatalf("fast-forwards = %v, want the merge made again on the moved target", h.git.fastForwards)
+	}
+	if landings := landingsOf(t, h, h.repoKey()); len(landings) != 1 || landings[0].Head != "merge0000000002" {
+		t.Fatalf("landings = %+v, want only the commit made again recorded", landings)
 	}
 }
 
