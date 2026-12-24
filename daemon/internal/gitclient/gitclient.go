@@ -263,12 +263,17 @@ func (c *client) forWorktree(worktreeDir string) dlog.Logger {
 
 // CreateWorktree creates branch at baseRef and checks it out at worktreeDir.
 // One command does both, so there is no window in which the branch exists
-// without its tree.
+// without its tree. A failed add leaves nothing it made: no tree, no
+// registration and no branch (checkout.go).
 func (c *client) CreateWorktree(ctx context.Context, repoDir, branch, baseRef, worktreeDir string) error {
 	const operation = "daemon.gitclient.create_worktree"
-	if _, err := c.run(ctx, operation, repoDir,
-		"worktree", "add", "-b", branch, worktreeDir, baseRef); err != nil {
+	before, err := c.beforeAdd(ctx, operation, repoDir, worktreeDir, branch, baseRef)
+	if err != nil {
 		return err
+	}
+	if _, err := c.checkOut(ctx, operation, repoDir,
+		"worktree", "add", "-b", branch, worktreeDir, baseRef); err != nil {
+		return c.discardFailedAdd(ctx, operation, before, err)
 	}
 	// A WORKTREE AT A PATH A REMOVAL DETACHED IS A NEW WORKSPACE'S: its log
 	// sinks link into it again (see RemoveWorktree).
@@ -276,7 +281,7 @@ func (c *client) CreateWorktree(ctx context.Context, repoDir, branch, baseRef, w
 		c.forWorktree(worktreeDir).Error(operation, "the new worktree could not be re-attached to its log sinks", dlog.Context{
 			"dir": repoDir, "worktree_dir": worktreeDir, "cause": err.Error(),
 		})
-		return fmt.Errorf("gitclient: attach the log sinks of %s: %w", worktreeDir, err)
+		return c.discardFailedAdd(ctx, operation, before, fmt.Errorf("gitclient: attach the log sinks of %s: %w", worktreeDir, err))
 	}
 	return nil
 }
@@ -289,15 +294,19 @@ func (c *client) CreateWorktree(ctx context.Context, repoDir, branch, baseRef, w
 // worktree's is, because it is the same workspace's directory again.
 func (c *client) RestoreWorktree(ctx context.Context, repoDir, worktreeDir, branch string) error {
 	const operation = "daemon.gitclient.restore_worktree"
-	if _, err := c.run(ctx, operation, repoDir,
-		"worktree", "add", worktreeDir, branch); err != nil {
+	before, err := c.beforeAdd(ctx, operation, repoDir, worktreeDir, "", "")
+	if err != nil {
 		return err
+	}
+	if _, err := c.checkOut(ctx, operation, repoDir,
+		"worktree", "add", worktreeDir, branch); err != nil {
+		return c.discardFailedAdd(ctx, operation, before, err)
 	}
 	if err := c.log.AttachDir(worktreeDir); err != nil {
 		c.forWorktree(worktreeDir).Error(operation, "the restored worktree could not be re-attached to its log sinks", dlog.Context{
 			"dir": repoDir, "worktree_dir": worktreeDir, "branch": branch, "cause": err.Error(),
 		})
-		return fmt.Errorf("gitclient: attach the log sinks of %s: %w", worktreeDir, err)
+		return c.discardFailedAdd(ctx, operation, before, fmt.Errorf("gitclient: attach the log sinks of %s: %w", worktreeDir, err))
 	}
 	return nil
 }

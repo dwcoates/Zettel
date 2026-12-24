@@ -111,6 +111,13 @@ type gitFixture struct {
 	// the fake fails loudly (exit 120) if it does. It is how a test asserts
 	// what stands on disk at the instant git is asked to act.
 	Absent string `json:"absent"`
+	// MakeAlso, when set, is a second directory made as MakeDir is: a marker a
+	// later call's IfPresent fixture reads, outside a tree the test removes.
+	MakeAlso string `json:"make_also"`
+	// IfPresent, when set, restricts the fixture to calls made while that path
+	// stands, so one script answers a call differently after git changed
+	// something.
+	IfPresent string `json:"if_present"`
 	// BlockOnFifo, when set, is a named pipe the fake opens for reading and
 	// then reads from, which never returns. It models a git STILL RUNNING when
 	// the daemon's context ends — the case the cancellation classification is
@@ -410,6 +417,11 @@ func fakeGitMain() {
 		if !hasPrefix(subject, fixture.Match) {
 			continue
 		}
+		if fixture.IfPresent != "" {
+			if _, err := os.Lstat(fixture.IfPresent); err != nil {
+				continue
+			}
+		}
 		if fixture.HolderFifo != "" {
 			// cat (by path: the fake runs with an empty PATH) opens the pipe for reading, which waits for the test's
 			// writer, then reads to the writer's close: it lives exactly until
@@ -486,9 +498,12 @@ func fakeGitMain() {
 				os.Exit(120)
 			}
 		}
-		if fixture.MakeDir != "" {
-			if err := os.MkdirAll(fixture.MakeDir, 0o755); err != nil {
-				fmt.Fprintf(os.Stderr, "fake git: making %s: %v\n", fixture.MakeDir, err)
+		for _, path := range []string{fixture.MakeDir, fixture.MakeAlso} {
+			if path == "" {
+				continue
+			}
+			if err := os.MkdirAll(path, 0o755); err != nil {
+				fmt.Fprintf(os.Stderr, "fake git: making %s: %v\n", path, err)
 				os.Exit(120)
 			}
 		}
