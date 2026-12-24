@@ -1,6 +1,7 @@
 package sessionwatcher
 
 import (
+	"errors"
 	"io"
 	"testing"
 	"time"
@@ -580,6 +581,7 @@ func TestOnlyAnObservedEndIsWork(t *testing.T) {
 		{why: concludedUnitTerminal, want: true},
 		{why: concludedAgentTerminal, want: true},
 		{why: concludedBashTerminal, want: true},
+		{why: concludedBashLost, want: true},
 		{why: concludedMonitorTerminal, want: true},
 		{why: concludedLeftLevel, want: true},
 		{why: concludedQueryDied, want: false},
@@ -662,5 +664,143 @@ func TestAShellsObservedTerminalSaysWorkEnded(t *testing.T) {
 	// Assert.
 	if !h.freeWorkEnded(t) {
 		t.Fatal("a shell's observed terminal said no work ended")
+	}
+}
+
+// ---- a shell concluded LOST ----
+//
+// A LOST terminal is "we stopped seeing it": it takes the shell out of the live
+// set, and the watch stands so the views learn the true ending that may still
+// replace it (docs/protobuf-design/run-settlements.md).
+
+// lostShell is the sidecar's LOST terminal for a shell run.
+func lostShell() *conversationv1.AgentBash {
+	return &conversationv1.AgentBash{Result: &conversationv1.AgentBash_Success{Success: &conversationv1.AgentBashSuccess{
+		Outcome: &conversationv1.AgentBashSuccess_Interrupted{Interrupted: &conversationv1.AgentBashInterrupted{
+			Cause: &conversationv1.AgentBashInterrupted_Lost{Lost: &conversationv1.DetachedLost{
+				How: &conversationv1.DetachedLost_WentSilent{WentSilent: &conversationv1.DetachedLostWentSilent{}},
+			}},
+		}},
+	}}}
+}
+
+// completedShell is a terminal that rests on evidence.
+func completedShell() *conversationv1.AgentBash {
+	return &conversationv1.AgentBash{Result: &conversationv1.AgentBash_Success{Success: &conversationv1.AgentBashSuccess{
+		Outcome: &conversationv1.AgentBashSuccess_Completed{Completed: &conversationv1.AgentBashCompleted{}},
+	}}}
+}
+
+// countEvents counts the calls of one sink method.
+func countEvents(events []event, name string) int {
+	n := 0
+	for _, e := range events {
+		if e.name() == name {
+			n++
+		}
+	}
+	return n
+}
+
+func TestAShellConcludedLostLeavesTheLiveSetAndKeepsItsWatch(t *testing.T) {
+	// Arrange.
+	h := newHarness(t, Session{Started: sessionStarted("", createdWork("w-1", bashWork()))})
+	h.client.NextBashOpen(t)
+	h.quiet()
+	entry := h.shellWatchFor("w-1")
+
+	// Act.
+	h.routeNow(func(w *watcher) { w.routeBashLocked(entry, lostShell()) })
+
+	// Assert.
+	if !h.w.Free() {
+		t.Fatal("a shell concluded LOST still holds the workspace")
+	}
+	if got := h.retiredRecord(t, "w-1"); got["conclusion"] != string(concludedBashLost) || got["watch"] != "kept" {
+		t.Fatalf("retired record = %+v, want conclusion %s with its watch kept", got, concludedBashLost)
+	}
+	if !h.hasShellWatch("w-1") {
+		t.Fatal("the watch went at the LOST terminal; the run's true ending can no longer reach a view")
+	}
+}
+
+func TestTheTrueEndingAfterLostReachesTheViewsAndReapsTheWatch(t *testing.T) {
+	tests := []struct {
+		name    string
+		started *conversationv1.SessionStarted
+		// announce is a first announcement made at the work's end, whose watch is
+		// a record read that was never live.
+		announce *conversationv1.AgentDetachedWork
+	}{
+		{name: "a shell that was live", started: sessionStarted("", createdWork("w-1", bashWork()))},
+		{name: "a record read of a shell never live", started: sessionStarted(""), announce: concludedWork(detachedWork("w-1", "act-1", bashKind()))},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange: the views drew LOST twice, as a re-opened watch replays it.
+			h := newHarness(t, Session{Started: tt.started})
+			h.quiet()
+			if tt.announce != nil {
+				h.route(h.main, entryFrame(frameDetached("main-1", tt.announce)))
+			}
+			h.client.NextBashOpen(t)
+			entry := h.shellWatchFor("w-1")
+			h.routeNow(func(w *watcher) {
+				w.routeBashLocked(entry, lostShell())
+				w.routeBashLocked(entry, lostShell())
+			})
+
+			// Act.
+			events := h.routeNow(func(w *watcher) { w.routeBashLocked(entry, completedShell()) })
+
+			// Assert.
+			if got := countEvents(events, "feed.OnBash"); got != 1 {
+				t.Fatalf("the feed was sent %d frame(s) of the true ending, want 1: %+v", got, events)
+			}
+			if got := countEvents(events, "footer.OnLiveWorkChanged"); got != 0 {
+				t.Fatalf("the true ending of a shell already out of the live set republished it: %+v", events)
+			}
+			if h.hasShellWatch("w-1") {
+				t.Fatal("the watch outlived the ending it stood for")
+			}
+		})
+	}
+}
+
+func TestALostShellsStreamEnding(t *testing.T) {
+	tests := []struct {
+		name string
+		err  error
+		// wantReopen is whether the watch stands on, through a re-opened stream.
+		wantReopen bool
+	}{
+		{name: "a clean end is the record's end, so the watch is reaped", err: io.EOF, wantReopen: false},
+		{name: "a cut stream is opened again", err: errors.New("stream cut"), wantReopen: true},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange.
+			h := newHarness(t, Session{Started: sessionStarted("", createdWork("w-1", bashWork()))})
+			open := h.client.NextBashOpen(t)
+			h.quiet()
+			entry := h.shellWatchFor("w-1")
+			h.routeNow(func(w *watcher) { w.routeBashLocked(entry, lostShell()) })
+
+			// Act.
+			open.Stream.Fail(tt.err)
+
+			// Assert.
+			if tt.wantReopen {
+				if again := h.client.NextBashOpen(t); again.Work.GetValue() != "w-1" {
+					t.Fatalf("re-opened watch = %q, want w-1", again.Work.GetValue())
+				}
+				return
+			}
+			h.awaitMessages(t, "info", "a shell's record ended at its LOST terminal; its watch is reaped", 1)
+			h.client.NoBashOpen(t)
+			if h.hasShellWatch("w-1") {
+				t.Fatal("the watch outlived its record")
+			}
+		})
 	}
 }

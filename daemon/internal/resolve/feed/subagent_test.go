@@ -924,6 +924,35 @@ func TestAShellWeStoppedSeeingIsLostAndNotCancelled(t *testing.T) {
 	}
 }
 
+func TestAShellsTrueEndingRedrawsTheHeadThatWasLost(t *testing.T) {
+	// Arrange: an open page drew the run LOST.
+	h := newHarness(t)
+	command := &conversationv1.AgentBashCommand{Line: "npm run dev"}
+	h.bash("work-1", &conversationv1.AgentBashSuccess{
+		Command: command,
+		Outcome: &conversationv1.AgentBashSuccess_Interrupted{Interrupted: &conversationv1.AgentBashInterrupted{
+			Cause: &conversationv1.AgentBashInterrupted_Lost{Lost: &conversationv1.DetachedLost{
+				How: &conversationv1.DetachedLost_WentSilent{WentSilent: &conversationv1.DetachedLostWentSilent{}},
+			}},
+		}},
+	})
+
+	// Act: a late notification says how it really ended.
+	h.bash("work-1", &conversationv1.AgentBashSuccess{
+		Command: command,
+		Outcome: &conversationv1.AgentBashSuccess_Completed{Completed: &conversationv1.AgentBashCompleted{
+			Termination: &conversationv1.AgentBashTermination{
+				How: &conversationv1.AgentBashTermination_Exited{Exited: &conversationv1.AgentBashExited{Code: 0}},
+			},
+		}},
+	})
+
+	// Assert.
+	if settled := h.shellHead().GetSettled(); settled.GetCompleted().GetSucceeded() == nil {
+		t.Fatalf("outcome = %T, want completed and succeeded", settled.GetOutcome())
+	}
+}
+
 func TestAShellStoppedByHandIsCancelled(t *testing.T) {
 	// Arrange, Act.
 	h := newHarness(t)

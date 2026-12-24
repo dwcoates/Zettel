@@ -2162,7 +2162,9 @@ func (w *watcher) rememberWorkLocked(activityID string, handle *conversationv1.D
 // ---- one detached shell's stream ----
 
 // routeBashLocked routes one detached shell frame, and concludes the shell at
-// its run's terminal.
+// its run's terminal. A LOST terminal concludes the shell and leaves its watch
+// standing, live work or not: the ending that rests on evidence may still
+// replace it, is routed to the views like any frame, and reaps the watch.
 func (w *watcher) routeBashLocked(s *shellWatch, bash *conversationv1.AgentBash) {
 	w.sinks.Feed.OnBash(w.ws, s.work, bash)
 	w.sinks.Footer.OnBash(w.ws, s.work, bash)
@@ -2170,9 +2172,17 @@ func (w *watcher) routeBashLocked(s *shellWatch, bash *conversationv1.AgentBash)
 	if bash.GetSuccess() == nil && bash.GetFailure() == nil {
 		return
 	}
+	lost := bash.GetSuccess().GetInterrupted().GetLost() != nil
 	w.log.Debug("daemon.sessionwatcher.bash_terminal", "a detached shell ended", dlog.Context{
-		"work_id": s.work.GetValue(), "failed": bash.GetFailure() != nil,
+		"work_id": s.work.GetValue(), "failed": bash.GetFailure() != nil, "lost": lost,
 	})
+	if lost {
+		s.lost = true
+		if w.concludeLocked(s.work.GetValue(), concludedBashLost) {
+			w.publishLiveWorkLocked()
+		}
+		return
+	}
 	if w.concludeLocked(s.work.GetValue(), concludedBashTerminal) {
 		w.publishLiveWorkLocked()
 		return

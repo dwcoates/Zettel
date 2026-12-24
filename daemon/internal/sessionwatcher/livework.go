@@ -28,7 +28,8 @@ import (
 //   - a subagent: its spawn unit's own terminal arm (AgentSubagent success or
 //     failure), addressed by its handle on whichever book carries it; and its
 //     own agent stream's terminal, when a watch of it is open;
-//   - a shell: its run's AgentBash terminal, on its WatchBash;
+//   - a shell: its run's AgentBash terminal, on its WatchBash (a LOST one
+//     concludes the shell and keeps its watch, see concludeLocked);
 //   - a monitor: its activity's own terminal arm;
 //   - every kind: the session's query dying, and a re-announcement that no
 //     longer names it (reconcileLiveWorkLocked).
@@ -37,6 +38,11 @@ import (
 // tears down whatever watch the item has -- an open still in flight is
 // cancelled, an open stream is closed off the lock -- and records the
 // retirement. The caller republishes the set, which is the freeness edge.
+//
+// A SHELL CONCLUDED LOST KEEPS ITS WATCH, as a record read that is not live
+// work. LOST is "we stopped seeing it", and the run's true ending may replace it
+// later (docs/protobuf-design/run-settlements.md): the watch is the only way it
+// reaches the views that drew LOST, and that ending reaps it (routeBashLocked).
 
 // liveItem is one detached item the shim has announced and not concluded.
 type liveItem struct {
@@ -72,8 +78,12 @@ const (
 	concludedUnitTerminal conclusion = "unit_terminal"
 	// concludedAgentTerminal is a detached subagent's own stream terminal.
 	concludedAgentTerminal conclusion = "agent_terminal"
-	// concludedBashTerminal is a shell run's AgentBash terminal.
+	// concludedBashTerminal is a shell run's AgentBash terminal that rests on
+	// evidence.
 	concludedBashTerminal conclusion = "bash_terminal"
+	// concludedBashLost is a shell run's LOST terminal: the shell leaves the
+	// live set, and its watch stands for the ending that may replace it.
+	concludedBashLost conclusion = "bash_lost"
 	// concludedMonitorTerminal is a monitor activity's terminal.
 	concludedMonitorTerminal conclusion = "monitor_terminal"
 	// concludedQueryDied is the session's query dying with the item live.
@@ -124,7 +134,7 @@ func (w *watcher) liveHandleLocked(handle string) (*liveItem, bool) {
 // stale item retired late never reads as work just done.
 func (c conclusion) observedEnd() bool {
 	switch c {
-	case concludedUnitTerminal, concludedAgentTerminal, concludedBashTerminal, concludedMonitorTerminal, concludedLeftLevel:
+	case concludedUnitTerminal, concludedAgentTerminal, concludedBashTerminal, concludedBashLost, concludedMonitorTerminal, concludedLeftLevel:
 		return true
 	case concludedQueryDied, concludedReconciled, concludedDeparted:
 		return false
@@ -164,7 +174,11 @@ func (w *watcher) concludeLocked(handle string, why conclusion) bool {
 		}
 	case kindBash:
 		if entry, ok := w.shells[handle]; ok {
-			watch = w.dropShellWatchLocked(handle, entry)
+			if why == concludedBashLost {
+				watch = "kept"
+			} else {
+				watch = w.dropShellWatchLocked(handle, entry)
+			}
 		}
 	}
 	w.log.Info("daemon.sessionwatcher.live_work_retired", "a detached item concluded and left the live set", dlog.Context{
