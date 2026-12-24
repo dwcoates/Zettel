@@ -2322,18 +2322,19 @@ func TestRunTakesTheNextSweepAfterAShortageRefusedOne(t *testing.T) {
 	waitForWait(t, h)
 	h.clock.Tick()
 	waitForHibernation(t, h, ws)
+	waitForWait(t, h) // the park is recorded, so the cancel cuts nothing short
 	cancel()
 	<-done
 
 	// Assert
-	refused := 0
+	var got []string
 	for _, rec := range records(h.log, opSweep) {
 		if rec.Level == "error" {
-			refused++
+			got = append(got, rec.Message)
 		}
 	}
-	if refused != 1 {
-		t.Fatalf("ERROR sweep records = %d, want the one refusal", refused)
+	if want := "could not list the workspaces to sweep"; len(got) != 1 || got[0] != want {
+		t.Fatalf("ERROR sweep records = %q, want exactly [%q]", got, want)
 	}
 }
 
