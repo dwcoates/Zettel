@@ -85,16 +85,31 @@ applied once is never applied again, even after a newer write replaced it.
   batch's own transaction the store keeps the writer's highest committed number and
   the answer it gave. A batch at that number is answered with the stored answer, and
   a lower one with success. Neither applies anything.
+- **The number answers before the content is judged.** A batch at or below its
+  writer's highest number gets its answer whatever validation now says of it, and
+  only a wrong writer id or number is refused outright. A batch can commit under one
+  build of the store, lose its reply to that build's replacement, and be resent to a
+  build with stricter validation. Refused there, the shim would send its rows again
+  under new numbers, and a replaced progress write would be applied twice. The
+  lookup needs no write slot: two builds never hold the database at once, and within
+  one build the same bytes validate the same way.
 - **A numbered batch puts nothing in the ledger when a write lands.** The write goes
   in only when another write replaces it, in the replacing transaction.
 - **A replaced progress write of a numbered batch goes in nowhere.** Progress is the
-  `update` arm of a response, a thinking block or a subagent. Every one of those ids
-  comes from the vendor message's own uuid, so no restarted shim mints it again.
+  `update` arm of a response, a thinking block or a subagent, and the `progress` arm
+  of any tool (the vendor's per-call beat). Every one of those ids comes from the
+  vendor message's own uuid, so no restarted shim mints it again. A shell run's
+  output (`AgentBash.tail`) is not progress.
 - **Every other replaced stream write is kept**, because a restarted shim can mint
   its id again. These were about 0.1% of the newest 300,000 stream rows.
 - **A batch without a number is recorded as today**, each write as it lands. That is
   every file-plane batch and every shim started before the change. A replaced write
   that is already in the ledger stays as it is.
+- **A file-plane write is recorded as it lands, numbered or not**, because only the
+  batch that lands it says which file and offset it came from, and the sweep needs
+  both. So `entry.write_id` is asked for stream-plane writes alone. Asked for a
+  file-plane write whose ledger row was swept, it would absorb a re-read that is a
+  restamp today.
 - **File-plane rows stay under the existing sweep.** They were 416,469 of the 7.6
   million. Recording them only on replacement would need each entry's own source
   file, which the row does not hold: a row can be replaced from another file.
@@ -107,6 +122,17 @@ Two cases a simpler version gets wrong, each needing its own test:
 - When a late write lands after a unit's conclusion, the store writes the
   conclusion again (`concludedAfter`). The row then names the conclusion's write,
   so the late write's own id has to go in the ledger.
+
+What the build showed:
+
+- No code deletes an entry row. A retirement and the hook sweep both leave the row
+  naming its write, and a restamp replaces one file-plane id with another. Taking
+  over a row and concluding a unit again are the only two ways an id is dropped.
+- The writer table grows by one small row per shim process, and nothing removes
+  them. Each holds an id, a number and one answer, which is nearly always empty.
+- An older store build does not know the writer table, reads the database as
+  another shape and recreates it. That has been true of every table added in place,
+  so the store is never rolled back past this change onto a database it must keep.
 
 Why numbers, and not "a later batch has landed": the shim's store client speaks
 HTTP/1.1, so requests do not share one ordered connection. An attempt the shim

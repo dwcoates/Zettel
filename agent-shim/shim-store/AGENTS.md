@@ -207,20 +207,24 @@ overwrites their real `shim-store.build.json`.
   is Go (`backfillTurnLines`): it decodes every stored page line and reads its
   place from `entry_place`, and an undecodable frame or a missing place fails
   the open (never nukes).
-- `write_ledger` — one row per write APPLIED AND STILL RE-READABLE (`write_id`
-  PK, `upsert_key`, `write_seq`, `applied_at_ms`, `source_file_id`,
-  `source_offset`), written in the same transaction as the row it applied and
-  swept once it falls past the retention window below. **ABSORPTION ASKS THIS
-  TABLE AND `entry.write_id` TOGETHER** (`absorbedSQL`). `entry` holds only the
-  LATEST write applied to a row, so probing it alone answered "is this the write
-  that currently owns the row?" — and a producer replaying w1 after w2 settled
-  the same `upsert_key` read as never-seen, overwrote the newer content and
-  bumped `write_seq`, re-delivering the regression to every live watcher. The
-  entry is asked, for stream-plane rows, because a LATER build may leave a write
-  out of the ledger while its row names it, and a rollback hands this build that
-  database. A write that takes a row therefore records the id it displaces if
-  the ledger lacks it, unless it was progress (`rememberDisplaced`,
-  `internal/db/displaced.go`).
+- `write_ledger` — the applied writes the `entry` ROW CANNOT ANSWER FOR
+  (`write_id` PK, `upsert_key`, `write_seq`, `applied_at_ms`, `source_file_id`,
+  `source_offset`), each written in the transaction that applied it or displaced
+  it, and swept once it falls past the retention window below. **ABSORPTION ASKS
+  THIS TABLE AND `entry.write_id` TOGETHER** (`absorbedSQL`). Neither is enough
+  alone: `entry` names only the LATEST write applied to a row, so a producer
+  replaying w1 after w2 settled the same `upsert_key` would read as never-seen,
+  overwrite the newer content and re-deliver the regression to every live
+  watcher; and a numbered batch's stream-plane write has no ledger row while its
+  row names it. What goes in, and when, is "What the ledger holds" below.
+- `batch_writer` — one row per WRITER, which is one shim process (`writer_id`
+  PK, `number`, `answer`, `committed_at_ms`): the highest batch it has committed
+  and the serialized `WriteBatchSuccess` that batch was given.
+  `recordBatchWriter` (`internal/db/writerbatch.go`) is its one writer, in the
+  batch's own transaction. See "A numbered batch" below. An IN-PLACE table with
+  no backfill: a database that predates it holds no writer, and every write it
+  holds is in the ledger. The same holds after a rollback: the build before this
+  table records every write as it lands, so what it wrote is in the ledger too.
 - `detached_work` — **THE JOIN AND NOTHING ELSE**: `work_id`, `kind`,
   `origin_unit`, `owner_agent`, `announced_at_ms`, `ended_at_ms`, `terminal`.
   The announcement itself is a page line and is the one durable copy of what was
@@ -306,14 +310,64 @@ this system does not model.
   --example"`), because a discovery surface reachable only by `sqlite3` is one
   nobody consults. Nothing in the running system reads the catalog.
 
+### A numbered batch
+
+A writer may name its batch (`store.v1.WriterBatch`): its own id, random and one
+per process, and the batch's number, counted from 1 and UNCHANGED ON A RESEND.
+The shim does; the sidecar does not. Only an interactive batch may be numbered,
+because only that commits as one transaction one number can stand for.
+
+- **A BATCH AT OR BELOW ITS WRITER'S HIGHEST COMMITTED NUMBER APPLIES NOTHING.**
+  At that number it is given the stored answer, skipped and unplaced entries
+  included; below it, success. Nothing is published to a watcher
+  (`WriteResult.Resent`). A gap upward is legal. The number is read with the
+  write slot held, so two attempts of one batch cannot both read that it is new.
+- **THE NUMBER ANSWERS BEFORE THE CONTENT IS JUDGED** (`CommittedBatchAnswer`). A
+  batch can commit under one build, lose its reply to that build's replacement,
+  and be resent to a build whose validation is stricter. Refused, its writer
+  would send the rows again under new numbers, and a replaced progress write is
+  in no ledger to absorb it. That lookup needs no write slot: two builds never
+  hold the database at once, and within one build the same bytes validate the
+  same way. A batch that names ITSELF wrong is refused outright.
+- **THE WRITER'S ROW MOVES IN THE BATCH'S OWN TRANSACTION**, so a batch that
+  rolled back leaves it where it was.
+
+### What the ledger holds
+
+`applyEntry` (`internal/db/write.go`) and `rememberDisplaced`
+(`internal/db/displaced.go`) decide it. A write's id is recorded:
+
+- **AS IT LANDS**, for every write of a batch nobody numbered, and for every
+  file-plane write whatever the batch: only the batch that lands one says which
+  file and offset it came from, which is what the sweep reads. That is why the
+  entry half of `absorbedSQL` asks for stream-plane rows alone.
+- **WHEN ANOTHER WRITE TAKES ITS ROW**, for a stream-plane write a numbered batch
+  landed, UNLESS IT WAS PROGRESS. A restarted shim is a new writer and can mint
+  the same id again (`lost:<run>`, a gate, a question, a prompt, a shell's start),
+  so a forgotten one would be applied over the newer write.
+- **WHEN IT LANDS AFTER ITS UNIT'S CONCLUSION**, progress or not: the store writes
+  the conclusion again (`concludedAfter`), so the row names the conclusion.
+
+**PROGRESS** (`activityIsProgress`) is the `update` arm of a response, a thinking
+block or a subagent, and the `progress` arm of any tool. Each one's id comes from
+the uuid of the one vendor message it was read from, so only a resend can carry
+it again, and the number absorbs a resend. A new arm is progress only once its id
+is known to come from a message of its own; `AgentBash.tail` is not.
+
+**ANY NEW STATEMENT THAT CHANGES `entry.write_id` OR DELETES AN `entry` ROW MUST
+KEEP THE ID IT DROPS.** Today a retirement and the hook sweep leave the id on the
+row, a restamp replaces one file-plane id (already recorded) with another, and
+nothing deletes an `entry` row.
+
 ### The write ledger is retained only as long as absorption can ask
 
 The ledger answers ONE question — "has this write_id already been applied?" —
 asked when a producer re-emits bytes it has already sent, so the store absorbs
 the replay instead of re-upserting the row, bumping `write_seq` and
-re-delivering a regression to every live watcher. It answered that for EVERY
-write the store had ever applied, forever: 735k rows and 204 MB with its indexes
-on the owner's box, almost none of which any producer could still ask about.
+re-delivering a regression to every live watcher. It once answered that for
+EVERY write the store had ever applied, forever: 735k rows and 204 MB with its
+indexes on the owner's box, almost none of which any producer could still ask
+about. The rule below is about the file-plane rows.
 
 **THE RULE: a ledger row whose source offset is more than
 `DefaultLedgerRetentionBytes` behind its file's COMMITTED cursor is removed.**
@@ -338,9 +392,10 @@ purpose**: the two numbers live in different modules and are bumped by different
 people, and a margin is cheaper than a cross-module coupling.
 
 **WHAT IS NEVER SWEPT.** A row with no source file — every stream-plane write,
-and any file-plane batch that advanced no cursor — is stamped NULL and kept: the
-shim re-emits from an in-memory retry buffer whose bound the store cannot see,
-and there is no structural argument for a cutoff, so there is no cutoff. A row
+and any file-plane batch that advanced no cursor — is stamped NULL and kept: a
+restarted shim can mint the same id again at any time, and a shim too old to
+number its batches re-emits from an in-memory retry buffer whose bound the store
+cannot see, so there is no cutoff. A row
 whose file has NO cursor row is kept too, because no cursor means that file is
 re-read FROM ZERO, which is exactly when the ledger is doing the most work.
 
@@ -853,7 +908,7 @@ and not something this change touches.
   stream-plane rows the shim wrote live (asks, stream-only frames), which no
   producer can rebuild.
 - One transaction per batch, and **failure commits nothing**. Per entry, in
-  producer order: absorb by `write_id` against the **write ledger** (a hit is
+  producer order: absorb by `write_id` against the **write ledger and the entry row** (a hit is
   success), else check that the upsert does not change the row's IDENTITY, then
   upsert by `upsert_key` and route by arm. `success`/`failure` frames are a DUAL
   WRITE — the page line AND the agent row's terminal columns, in the one
@@ -1229,7 +1284,7 @@ arms are derived from, and each one is logged once with `refusal_site`.
 `unknown_bash_run`, `store_refused_request`, `upsert_changes_identity`,
 `keepalive_retired`, `bash_tail_over_cap`,
 `page_book_mismatch`, `residue_raw_unset`, `stale_pointer`, `unknown_agent`,
-`session_empty`, `write_class_unset`, `database_failure`, `workflow_not_implemented`, `watch_buffer_overflow`, `store_shutting_down`,
+`session_empty`, `write_class_unset`, `writer_id_empty`, `writer_batch_number_zero`, `writer_batch_not_interactive`, `database_failure`, `workflow_not_implemented`, `watch_buffer_overflow`, `store_shutting_down`,
 `listen_occupied`, `place_not_positive`, `through_not_positive`, `position_unset`,
 `run_id_empty`, `lost_over_settled`.
 
