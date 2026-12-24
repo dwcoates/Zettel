@@ -5,6 +5,7 @@ import { describe, expect, it, vi } from "vitest";
 
 import {
   forkableRecords,
+  lastForkableRecord,
   forkSession,
   importParent,
   recordOfToken,
@@ -73,6 +74,30 @@ async function fixture(options: { book?: boolean } = {}): Promise<{ configDir: s
 function queuedCommand(uuid: string, source: string | undefined): Record<string, unknown> {
   return { type: "attachment", uuid, attachment: { type: "queued_command", commandMode: "prompt", ...(source === undefined ? {} : { source_uuid: source }) } };
 }
+
+describe("lastForkableRecord", () => {
+  it.each([
+    { name: "the last of several", content: '{"type":"user","uuid":"u1"}\n{"type":"assistant","uuid":"a1"}\n', expected: "a1" },
+    { name: "the last before trailing metadata", content: '{"type":"user","uuid":"u1"}\n{"type":"last-prompt","uuid":"m"}\n', expected: "u1" },
+    { name: "the last before a torn line", content: '{"type":"user","uuid":"u1"}\n{"type":"assist', expected: "u1" },
+    { name: "one behind a tail longer than a single read", content: `{"type":"user","uuid":"u1"}\n${'{"type":"last-prompt"}\n'.repeat(20_000)}`, expected: "u1" },
+    { name: "one whose own line is longer than a single read", content: `{"type":"user","uuid":"u1","text":"${"x".repeat(200_000)}"}\n`, expected: "u1" },
+    { name: "none in a transcript with no message record", content: '{"type":"last-prompt","uuid":"m"}\n', expected: undefined },
+    { name: "none in an empty transcript", content: "", expected: undefined },
+  ])("answers $name", ({ content, expected }) => {
+    // Arrange
+    const file = path.join(testTempDir("fork-last-record-"), "t.jsonl");
+    writeFileSync(file, content);
+
+    // Act / Assert
+    expect(lastForkableRecord(file)).toBe(expected);
+  });
+
+  it("answers none for a transcript that does not exist", () => {
+    // Act / Assert
+    expect(lastForkableRecord(path.join(testTempDir("fork-last-record-"), "absent.jsonl"))).toBeUndefined();
+  });
+});
 
 describe("forkableRecords", () => {
   /** Write `lines` as a transcript and read its forkable records. */

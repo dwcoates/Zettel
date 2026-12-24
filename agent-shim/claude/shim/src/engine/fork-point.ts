@@ -11,9 +11,11 @@
  * THE POINT IS THE FINAL RECORD OF THE NEWEST CONCLUDED TURN whenever this
  * process concluded one: everything the parent does after that record — a turn
  * in flight, a turn the vendor starts during the fork — lies outside the fork by
- * construction. Only a shim that has concluded nothing since it started falls
- * back to the opener of the turn in flight, and only an idle one with nothing
- * concluded forks the whole transcript.
+ * construction. A shim that has concluded nothing since it started falls back to
+ * the opener of the turn in flight, and an idle one to the last record its
+ * resume found: whatever the vendor writes after that is not part of the fork.
+ * Only an idle conversation that held no record when this shim took it up is
+ * forked whole.
  *
  * A ROTATION FORGETS EVERYTHING: a /clear moves the conversation to a new
  * transcript file, and a record of the old one names nothing in the new.
@@ -81,6 +83,21 @@ export interface Concluded {
 export class ForkPointTracker {
   private records = new Map<string, { first: string; last: string }>();
   private concluded: Concluded | undefined;
+  /** The transcript's last record as this shim's resume found it. */
+  private resumedAt: string | undefined;
+
+  /**
+   * The conversation is resumed, and `lastRecordUuid` is its transcript's last
+   * record, read BEFORE the vendor's process could write one: every turn up to it
+   * has ended.
+   *
+   * It is not carried to the shim a detaching one hands its vendor child to
+   * ({@link carry}): work is in flight there, so the point is a concluded turn's
+   * or an opener's.
+   */
+  noteResumed(lastRecordUuid: string | undefined): void {
+    this.resumedAt = lastRecordUuid;
+  }
 
   /**
    * A main-thread conversation record of a REAL turn: a send's prompt, or a
@@ -138,6 +155,7 @@ export class ForkPointTracker {
 
   /** A /clear moved the conversation to a new transcript: nothing named before it is in the new one. */
   reset(reason: string): void {
+    this.resumedAt = undefined;
     if (this.concluded === undefined && this.records.size === 0) return;
     LOGGER.info(
       { reason, forgotten_point: this.concluded?.recordUuid ?? "", open_turns: this.records.size },
@@ -151,7 +169,7 @@ export class ForkPointTracker {
    * The point a fork taken now ends at.
    *
    * `open` is every real turn open now, in no meaningful order; `nowMs` bounds
-   * the inherited rows of a whole-transcript fork.
+   * the inherited rows of a fork of an idle conversation.
    */
   point(open: readonly OpenForkTurn[], nowMs: number): ForkPointAnswer {
     const uninherited = open.map((turn) => turn.turnId);
@@ -163,7 +181,11 @@ export class ForkPointTracker {
         uninherited,
       };
     }
-    if (open.length === 0) return { kind: "whole", throughMs: nowMs, uninherited };
+    if (open.length === 0) {
+      return this.resumedAt === undefined
+        ? { kind: "whole", throughMs: nowMs, uninherited }
+        : { kind: "through_record", recordUuid: this.resumedAt, throughMs: nowMs, uninherited };
+    }
     const earliest = open.reduce((a, b) => (b.startedAtMs < a.startedAtMs ? b : a));
     if (earliest.openerUuid === undefined || earliest.openerUuid === "") {
       return {

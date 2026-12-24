@@ -218,6 +218,7 @@ import { ForkPointTracker, type ForkPointAnswer, type OpenForkTurn } from "./for
 import {
   forkableRecords,
   forkSession as forkVendorConversation,
+  lastForkableRecord,
   openerIsFirstDetail,
   openerPlace,
   recordOfToken,
@@ -2262,9 +2263,9 @@ export function createEngine(deps: EngineDeps): SessionEngine {
    *
    * A shim with no session has nothing in flight, so the whole transcript is
    * the fork; otherwise the tracker names the final record of the newest turn
-   * this process concluded, or the opener of the turn in flight when it has
-   * concluded none. A keep-alive is never a turn of the conversation, so it is
-   * neither open nor uninherited here.
+   * this process concluded, or, when it has concluded none, the opener of the
+   * turn in flight or the last record its resume found. A keep-alive is never a
+   * turn of the conversation, so it is neither open nor uninherited here.
    */
   function getForkPoint(): shimv1.GetForkPointResponse {
     const now = deps.nowMs();
@@ -6205,6 +6206,15 @@ export function createEngine(deps: EngineDeps): SessionEngine {
     if (options.keepsAnchor !== true && attach === undefined) {
       rewind.clearAnchor("the query was replaced without a rewind");
       rewindWatch = undefined;
+    }
+    // READ BEFORE THE VENDOR'S PROCESS STARTS: whatever it writes, a turn it
+    // starts on its own included, comes after this record.
+    if (attach === undefined) {
+      forkPoints.noteResumed(
+        binding.kind === "resume"
+          ? lastForkableRecord(transcriptPath(deps.env.configDir, deps.env.cwd, binding.resumeSessionId))
+          : undefined,
+      );
     }
     const queue = new PromptQueue();
     const controller = new AbortController();

@@ -92,7 +92,8 @@ export type ReleaseForkPointError = Message<"zettel.v1.ReleaseForkPointError"> &
    */
   cause: {
     /**
-     * No hold of that id stands here: it lapsed, or this daemon restarted.
+     * No hold of that id stands here: it lapsed, this daemon restarted, or it
+     * handed the parent to another daemon.
      *
      * @generated from field: zettel.v1.ReleaseForkPointLapsed lapsed = 1;
      */

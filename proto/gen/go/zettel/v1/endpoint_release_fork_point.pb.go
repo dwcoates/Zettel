@@ -254,7 +254,8 @@ type isReleaseForkPointError_Cause interface {
 }
 
 type ReleaseForkPointError_Lapsed struct {
-	// No hold of that id stands here: it lapsed, or this daemon restarted.
+	// No hold of that id stands here: it lapsed, this daemon restarted, or it
+	// handed the parent to another daemon.
 	Lapsed *ReleaseForkPointLapsed `protobuf:"bytes,1,opt,name=lapsed,proto3,oneof"`
 }
 

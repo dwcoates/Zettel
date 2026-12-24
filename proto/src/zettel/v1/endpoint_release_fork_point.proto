@@ -29,7 +29,8 @@ message ReleaseForkPointSuccess {}
 
 message ReleaseForkPointError {
   oneof cause {
-    // No hold of that id stands here: it lapsed, or this daemon restarted.
+    // No hold of that id stands here: it lapsed, this daemon restarted, or it
+    // handed the parent to another daemon.
     ReleaseForkPointLapsed lapsed = 1;
   }
 }

@@ -203,9 +203,11 @@ export const HoldForkPointForkableSchema: GenMessage<HoldForkPointForkable> = /*
 /**
  * NO PROMPT REACHES THE PARENT from this message until the caller releases the
  * hold (ReleaseForkPoint), closes the stream, or the serving daemon's bound on
- * the hold passes. Only a successful release says the hold stood throughout. A
+ * the hold passes, unless that daemon hands the parent to another without waiting
+ * for the hold. Only a successful release says that none of these happened. A
  * turn the vendor starts on its own is not held: the cut the parent's shim named
- * leaves it out.
+ * leaves it out. The one cut that does not is `whole` from a shim whose
+ * conversation holds no record yet.
  *
  * @generated from message zettel.v1.HoldForkPointHeld
  */

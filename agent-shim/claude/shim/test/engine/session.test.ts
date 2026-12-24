@@ -20623,6 +20623,27 @@ describe("GetForkPoint and ForkSession", () => {
     expect(point.uninheritedTurns).toEqual([]);
   });
 
+  it("answers the last record a resume found, whatever the vendor wrote since", async () => {
+    // Arrange
+    const h = harness({ nowMs: 1_000_100 });
+    const resumed = "00000000-0000-4000-8000-0000000000f1";
+    writeTranscript(h.configDir, h.cwd, "resume-1", [{ ...assistantLine(), uuid: resumed }]);
+    const pending = h.engine.startSession(resumeRequest("resume-1"));
+    (await untilQuery(h, 0)).query.emit(initMessage({ sessionId: "resume-1" }));
+    await pending;
+    writeTranscript(h.configDir, h.cwd, "resume-1", [
+      { ...assistantLine(), uuid: resumed },
+      { type: "user", uuid: "00000000-0000-4000-8000-0000000000f2" },
+    ]);
+
+    // Act
+    const point = success(await h.engine.getForkPoint(create(shimv1.GetForkPointRequestSchema, {})));
+
+    // Assert
+    expect(point.point?.extent).toMatchObject({ case: "throughRecord", value: { record: { value: resumed } } });
+    expect(point.uninheritedTurns).toEqual([]);
+  });
+
   it("answers the concluded turn's last record once a turn ends", async () => {
     // Arrange
     const h = harness();

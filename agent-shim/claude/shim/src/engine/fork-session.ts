@@ -23,7 +23,23 @@
  * growing under its own root, and the daemon's port of that conversation
  * between accounts refuses a destination that already exists.
  */
-import { copyFileSync, cpSync, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmdirSync, rmSync, statSync, constants as fsConstants } from "node:fs";
+import {
+  closeSync,
+  copyFileSync,
+  cpSync,
+  existsSync,
+  fstatSync,
+  mkdirSync,
+  openSync,
+  readdirSync,
+  readFileSync,
+  readSync,
+  renameSync,
+  rmdirSync,
+  rmSync,
+  statSync,
+  constants as fsConstants,
+} from "node:fs";
 import path from "node:path";
 import type { conversationv1 } from "../proto.js";
 import { bindLog } from "../log.js";
@@ -101,8 +117,48 @@ export interface ForkableRecord {
 
 /** Every forkable record in `file`, in file order. */
 export function forkableRecords(file: string): ForkableRecord[] {
+  return forkableIn(readFileSync(file, "utf8"));
+}
+
+/** How much of a transcript's end {@link lastForkableRecord} reads at first. */
+const TAIL_BYTES = 64 * 1024;
+
+/**
+ * The uuid of the last forkable record in `file`, or absence when it holds none
+ * or does not exist. It reads back from the end, so a long transcript costs its
+ * tail alone.
+ */
+export function lastForkableRecord(file: string): string | undefined {
+  if (!existsSync(file)) return undefined;
+  const fd = openSync(file, "r");
+  try {
+    let start = fstatSync(fd).size;
+    let held: Buffer = Buffer.alloc(0);
+    while (start > 0) {
+      // As much again as is held, so one very long line is not copied over and over.
+      const length = Math.min(Math.max(TAIL_BYTES, held.length), start);
+      start -= length;
+      const chunk = Buffer.alloc(length);
+      const got = readSync(fd, chunk, 0, length, start);
+      if (got !== length) throw new Error(`fork session: read ${got} of ${length} bytes at ${start} of ${file}`);
+      held = Buffer.concat([chunk, held]);
+      // The first line held may have begun before START: it waits for the rest.
+      const from = start === 0 ? 0 : held.indexOf(0x0a) + 1;
+      if (start > 0 && from === 0) continue;
+      const last = forkableIn(held.toString("utf8", from)).at(-1);
+      if (last !== undefined) return last.uuid;
+      held = held.subarray(0, from);
+    }
+    return undefined;
+  } finally {
+    closeSync(fd);
+  }
+}
+
+/** Every forkable record in a transcript's `text`, in order. */
+function forkableIn(text: string): ForkableRecord[] {
   const records: ForkableRecord[] = [];
-  for (const line of readFileSync(file, "utf8").split("\n")) {
+  for (const line of text.split("\n")) {
     const trimmed = line.trim();
     if (trimmed === "") continue;
     let record: unknown;

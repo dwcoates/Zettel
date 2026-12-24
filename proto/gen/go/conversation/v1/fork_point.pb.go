@@ -46,13 +46,14 @@ const (
 type ForkCut struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// The extent of the parent's transcript the fork carries, relayed unchanged
-	// to ForkSession. `whole` from a shim with no session started, or one that is
-	// idle and has concluded no turn since it started.
+	// to ForkSession. `whole` from a shim with no session started, or from an idle
+	// one whose conversation held no record when it took it up.
 	Point *ForkPoint `protobuf:"bytes,1,opt,name=point,proto3" json:"point,omitempty"`
 	// An inclusive upper bound on the places of the parent book's inherited
 	// rows: the instant the fork point's turn concluded when the point names a
 	// concluded turn's final record, the instant the turn in flight opened when
-	// it names that turn's opener, and the instant of this answer for `whole`.
+	// it names that turn's opener, and the instant of this answer for `whole` and
+	// for the last record a resume found.
 	Through *ConversationThrough `protobuf:"bytes,2,opt,name=through,proto3" json:"through,omitempty"`
 	// The parent's turns open at this answer, in no meaningful order. Their rows
 	// are not the fork's even when placed at or before `through`. Empty when the
@@ -220,8 +221,8 @@ func (*ForkPoint_BeforeRecord) isForkPoint_Extent() {}
 
 // The whole transcript. The daemon serving a parent states it for one no shim
 // runs — nothing drives such a conversation, so no turn of it can be in
-// flight — and the parent's shim states it when it is idle and has concluded no
-// turn this process can name. A daemon that merely holds no connection to a
+// flight — and the parent's shim states it when it is idle and its conversation
+// held no record when it took it up. A daemon that merely holds no connection to a
 // parent's shim never states it.
 type ForkPointWhole struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
@@ -261,7 +262,8 @@ func (*ForkPointWhole) Descriptor() ([]byte, []int) {
 
 // Through the final record of the parent's newest concluded turn, inclusive.
 // The parent's shim states it whenever it has concluded a turn whose last
-// record it saw: whatever happened in the parent after that record — a turn in
+// record it saw, and, when it is idle and has concluded none, of the last record
+// its resume found, which ends the conversation's turns so far: whatever happened in the parent after that record — a turn in
 // flight, a turn the vendor started on its own — lies outside the fork by
 // construction.
 type ForkPointThroughRecord struct {

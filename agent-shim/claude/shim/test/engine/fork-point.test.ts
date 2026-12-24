@@ -18,6 +18,37 @@ describe("ForkPointTracker.point", () => {
       expected: { kind: "whole", throughMs: NOW, uninherited: [] },
     },
     {
+      name: "an idle shim that concluded nothing forks through the record its resume found, bounded at now",
+      arrange: (t: ForkPointTracker): void => t.noteResumed("resumed-1"),
+      open: [] as OpenForkTurn[],
+      expected: { kind: "through_record", recordUuid: "resumed-1", throughMs: NOW, uninherited: [] },
+    },
+    {
+      name: "a resume that found no record forks the whole transcript",
+      arrange: (t: ForkPointTracker): void => {
+        t.noteResumed("resumed-1");
+        t.noteResumed(undefined);
+      },
+      open: [] as OpenForkTurn[],
+      expected: { kind: "whole", throughMs: NOW, uninherited: [] },
+    },
+    {
+      name: "a turn concluded since the resume is the point",
+      arrange: (t: ForkPointTracker): void => {
+        t.noteResumed("resumed-1");
+        t.noteRecord("t1", "reply-1");
+        t.noteConcluded("t1", 100);
+      },
+      open: [] as OpenForkTurn[],
+      expected: { kind: "through_record", recordUuid: "reply-1", throughMs: 100, uninherited: [] },
+    },
+    {
+      name: "a turn in flight since the resume still cuts before its opener",
+      arrange: (t: ForkPointTracker): void => t.noteResumed("resumed-1"),
+      open: [openTurn("t2", 150, "prompt-2")],
+      expected: { kind: "before_record", recordUuid: "prompt-2", throughMs: 150, uninherited: ["t2"] },
+    },
+    {
       name: "a concluded turn's last record is the point, bounded at its conclusion",
       arrange: (t: ForkPointTracker): void => {
         t.noteRecord("t1", "prompt-1");
@@ -141,6 +172,18 @@ describe("ForkPointTracker bookkeeping", () => {
     expect(logRecordsSince(mark)).toMatchObject([
       { level: "info", context: { reason: "rotated", forgotten_point: "reply-1", open_turns: 1 } },
     ]);
+  });
+
+  it("a reset forgets the record a resume found", () => {
+    // Arrange
+    const tracker = new ForkPointTracker();
+    tracker.noteResumed("resumed-1");
+
+    // Act
+    tracker.reset("rotated");
+
+    // Assert
+    expect(tracker.point([], NOW)).toEqual({ kind: "whole", throughMs: NOW, uninherited: [] });
   });
 
   it("a reset of a tracker holding nothing logs nothing", () => {
