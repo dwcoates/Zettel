@@ -124,5 +124,5 @@ func sweepOneHandoverWork(log dlog.Logger, key, dir string) {
 		log.Debug(opHandoverCheck, "a handover check removed its work directory before the sweep reached it", fields)
 		return
 	}
-	log.Info(opHandoverCheck, "removed the work directory of a dead handover check", fields)
+	log.Info(opHandoverCheck, "removed the work directory of a handover check that no longer runs", fields)
 }

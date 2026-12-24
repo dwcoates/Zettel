@@ -157,7 +157,7 @@ func TestAnEndedCheckLeavesNoFileOfItsWork(t *testing.T) {
 	if err != nil {
 		t.Fatalf("runHandoverCheck: %v", err)
 	}
-	if got := len(h.recordsFor("info", opHandoverCheck, "removed the work directory of a dead handover check")); got != 0 {
+	if got := len(h.recordsFor("info", opHandoverCheck, "removed the work directory of a handover check that no longer runs")); got != 0 {
 		t.Errorf("%d records of a removal, want none", got)
 	}
 	if errs := recordsAtLevel(h, "error"); len(errs) != 0 {

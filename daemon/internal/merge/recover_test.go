@@ -483,7 +483,7 @@ func TestRecoverSweepsTheHandoverWorkADeadRunLeft(t *testing.T) {
 	if _, err := os.Stat(dead); !os.IsNotExist(err) {
 		t.Fatalf("the dead run's handover work still stands: %v", err)
 	}
-	if got := len(h.recordsFor("info", opHandoverCheck, "removed the work directory of a dead handover check")); got != 1 {
+	if got := len(h.recordsFor("info", opHandoverCheck, "removed the work directory of a handover check that no longer runs")); got != 1 {
 		t.Errorf("%d records of the removal, want one", got)
 	}
 }
