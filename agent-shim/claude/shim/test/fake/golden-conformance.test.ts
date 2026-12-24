@@ -54,7 +54,7 @@ import { describe, expect, it } from "vitest";
 import { createFold } from "../../src/convert/fold.js";
 import { activityOf, foldContext } from "../convert/fold-harness.js";
 import {
-  foldScenario,
+  goldenRun,
   scenarioNames,
   sessionUpdateArms,
   terminalArms,
@@ -477,8 +477,13 @@ const ROWS: readonly ConformanceRow[] = [
   },
 ];
 
+/** Every mock run so far, by its prompt. */
+const mockRuns = new Map<string, Promise<GoldenRun>>();
+
 /**
- * Fold the MOCK's scenario through the same fold the goldens go through.
+ * Fold the MOCK's scenario through the same fold the goldens go through, once
+ * per prompt: the drive runs on a fixed clock and a counted uuid source, so
+ * another could only repeat it.
  *
  * The same `GoldenRun` shape, so every reader written for a capture — unit
  * kinds, session arms, turn terminals — reads a mock drive too and the two
@@ -491,29 +496,6 @@ async function mockRun(prompt: string): Promise<GoldenRun> {
   if (run === undefined) {
     run = driveAndFold(prompt);
     mockRuns.set(prompt, run);
-  }
-  return run;
-}
-
-/**
- * EACH SIDE IS FOLDED ONCE PER FILE, and every test reads that one result.
- *
- * Both sides are deterministic (the drive runs on a fixed clock and a counted
- * uuid source; a capture is a file), so a second fold of the same input can
- * only repeat the first. Without the cache every row was driven and folded
- * five times over, and the session-arm gap test did all sixty rows inside one
- * 2,500ms test: it measured 3.26s once under the full suite set and passed
- * only because a synchronous fold left the timeout no turn to fire.
- */
-const mockRuns = new Map<string, Promise<GoldenRun>>();
-const goldenRuns = new Map<string, GoldenRun>();
-
-/** {@link foldScenario}, once per capture for this file. */
-function goldenRun(capture: string): GoldenRun {
-  let run = goldenRuns.get(capture);
-  if (run === undefined) {
-    run = foldScenario(capture);
-    goldenRuns.set(capture, run);
   }
   return run;
 }

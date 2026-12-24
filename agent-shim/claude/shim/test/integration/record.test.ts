@@ -185,9 +185,26 @@ function keyOf(shim: ShimHandle): string {
  * outage, one after another on its own turn. An outage is the store's, so it
  * would fail a sibling's writes on the canonical shim; here only the outage
  * cases share it, and each recovers the store before it returns.
+ *
+ * Its book holds an ordinary turn's rows before the first outage: a read of a
+ * book whose FIRST row is still unwritten waits a whole second for it
+ * (`FIRST_ROW_LANDING_BOUND_MS`, whose own cases are test/store/writer.test.ts).
  */
 function outageSession(): Promise<CanonicalSession> {
-  return groupSession("store-outage");
+  outage ??= (async () => {
+    const held = await groupSession("store-outage");
+    await ordinaryTurn(held.shim);
+    return held;
+  })();
+  return outage;
+}
+let outage: Promise<CanonicalSession> | undefined;
+
+/** Run one turn to its terminal, so the main agent's book holds rows. */
+async function ordinaryTurn(shim: ShimHandle): Promise<void> {
+  const stream = await openAgentStream(shim);
+  await runTurn(shim, stream, uniqueTurn(), "!md");
+  stream.close();
 }
 
 /** The ERROR record naming the rows a persistent outage holds. */
@@ -899,6 +916,8 @@ describe("graceful stand-down", () => {
     // the process.
     const shim = await spawnShim();
     await shim.clients.h1.startSession(freshSession());
+    // The book holds rows before the outage, as `outageSession`'s does.
+    await ordinaryTurn(shim);
     const stream = await openAgentStream(shim);
     shim.store?.failWrites("briefly down");
     await shim.clients.h1.startTurn(startTurnRequest({ turn: "t1", text: "!md" }));

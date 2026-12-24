@@ -6,8 +6,10 @@ import { logSinkMark, untilLogged } from "../log-records.js";
 import { createClient, Code, ConnectError } from "@connectrpc/connect";
 import { createConnectTransport } from "@connectrpc/connect-node";
 import { create } from "@bufbuild/protobuf";
+import { WireType } from "@bufbuild/protobuf/wire";
 import { connect as netConnect, type Socket } from "node:net";
 import { Agent as HttpAgent, request as httpRequest } from "node:http";
+import { subscribe, unsubscribe } from "node:diagnostics_channel";
 import { connect as http2Connect } from "node:http2";
 import { chmodSync, existsSync, mkdtempSync, unlinkSync, writeFileSync } from "node:fs";
 import os from "node:os";
@@ -346,6 +348,23 @@ describe("standing streams", () => {
     return server;
   }
 
+  /** Resolves as the server's side of the next HTTP/1.1 request reads its client's end. */
+  function clientGone(): Promise<void> {
+    return new Promise((resolve) => {
+      const started = (message: unknown): void => {
+        unsubscribe(REQUEST_STARTED, started);
+        (message as { socket: Socket }).socket.once("end", resolve);
+      };
+      subscribe(REQUEST_STARTED, started);
+    });
+  }
+
+  /** The channel node tells of every HTTP/1.1 request a server of this process takes. */
+  const REQUEST_STARTED = "http.server.request.start";
+
+  /** A length-delimited field past any socket's buffer, for a frame a client cannot have read whole. */
+  const LARGE_FIELD = Buffer.concat([Buffer.from([0xc0, 0x9a, 0x0c]), Buffer.alloc(200_000)]);
+
   /** One Connect streaming envelope carrying an empty message. */
   const EMPTY_ENVELOPE = Buffer.from([0, 0, 0, 0, 0]);
   const STREAM_CONTENT_TYPE = "application/connect+proto";
@@ -370,6 +389,45 @@ describe("standing streams", () => {
     });
 
     expect(status).toBe(200);
+  });
+
+  it("ends an HTTP/1.1 stream whose client hung up as a frame came, so what it holds is let go", async () => {
+    // Arrange: a stream that writes a frame at the instant the server's side of
+    // the connection has seen the client go, before the socket's close event.
+    const gone = clientGone();
+    let released: () => void = () => undefined;
+    const ended = new Promise<void>((resolve) => {
+      released = resolve;
+    });
+    const large = create(shimv1.WatchSessionResponseSchema);
+    large.$unknown = [{ no: 1000, wireType: WireType.LengthDelimited, data: LARGE_FIELD }];
+    const engine = new NotImplementedEngine();
+    engine.watchSession = async function* () {
+      try {
+        await gone;
+        yield large;
+      } finally {
+        released();
+      }
+    };
+    const sock = socketPath();
+    started.push(await serve(sock, shimRoutes(engine)));
+
+    // Act.
+    const request = httpRequest(
+      {
+        socketPath: sock,
+        path: WATCH_SESSION_PATH,
+        method: "POST",
+        headers: { "content-type": STREAM_CONTENT_TYPE, "connect-protocol-version": "1" },
+      },
+      () => request.destroy(),
+    );
+    request.on("error", () => undefined);
+    request.end(EMPTY_ENVELOPE);
+
+    // Assert: settles at all, which a write nobody answers never lets it do.
+    await expect(ended).resolves.toBeUndefined();
   });
 
   it("echoes the request's streaming content type on that early head", async () => {

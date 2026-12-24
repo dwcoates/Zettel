@@ -143,7 +143,7 @@ describe("reconciliation at session start", () => {
     // so a revival re-adopts it, announced as `created` — the item's start plus
     // its description — because a resume is not a detachment: nothing left a
     // turn, the work simply already exists.
-    const first = await spawnShim();
+    const first = await spawnShim({ realProcess: true });
     const started = sessionStarted(await first.clients.h1.startSession(freshSession()));
     const stream = await openAgentStream(first);
     await first.clients.h1.startTurn(startTurnRequest({ turn: "t1", text: "!bash-detach-live" }));
@@ -180,7 +180,7 @@ describe("reconciliation at session start", () => {
   test("a subagent the replaced CLI process ran is closed at revival, never re-adopted", async () => {
     // A SUBAGENT RUNS INSIDE THE CLI PROCESS, so a revival (a new CLI process)
     // provably ended it: the revived shim closes it and does not announce it.
-    const first = await spawnShim();
+    const first = await spawnShim({ realProcess: true });
     const started = sessionStarted(await first.clients.h1.startSession(freshSession()));
     const stream = await openAgentStream(first);
     await first.clients.h1.startTurn(startTurnRequest({ turn: "t1", text: "!subagent-detached-live" }));
@@ -214,7 +214,7 @@ describe("reconciliation at session start", () => {
   test("a spool-backed shell is left live at revival, its terminal the sidecar's", async () => {
     // A SHELL IS ITS OWN OS PROCESS WRITING ITS OWN SPOOL: the replaced CLI
     // process did not end it, so the revived shim writes no terminal for it.
-    const first = await spawnShim();
+    const first = await spawnShim({ realProcess: true });
     const started = sessionStarted(await first.clients.h1.startSession(freshSession()));
     const stream = await openAgentStream(first);
     await first.clients.h1.startTurn(startTurnRequest({ turn: "t1", text: "!bash-detach-live" }));

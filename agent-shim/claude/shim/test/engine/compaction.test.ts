@@ -29,7 +29,6 @@ import {
   summarizerSpentTokens,
 } from "../../src/engine/compaction.js";
 import { normalizeApiUsage } from "../../src/api-usage.js";
-import { readTranscriptFacts } from "../../src/engine/cold.js";
 
 /** The ambient fields every observed line of one real transcript carries. */
 const OBSERVED_AMBIENT = {

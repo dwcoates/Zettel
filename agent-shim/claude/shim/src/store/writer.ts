@@ -875,6 +875,14 @@ export function createPersistence(options: PersistenceOptions): Persistence {
    */
   const bookLandingWaiters = new Map<string, Set<() => void>>();
 
+  /**
+   * The books a landed batch of this writer registered, by agent value. It says
+   * what this writer has landed, NOT WHAT THE STORE HOLDS: a store that replaces
+   * its file under a live shim no longer has the book, and a read then hears
+   * `unknown_agent` until the next row lands.
+   */
+  const booksHeld = new Set<string>();
+
   /** Whether a row still queued would register AGENT's book on landing. */
   const bookPendingInQueue = (agent: string): boolean =>
     queue.some((row) => booksRegisteredBy([row.entry]).has(agent));
@@ -887,9 +895,13 @@ export function createPersistence(options: PersistenceOptions): Persistence {
    * is a refusal in its log on a bring-up going exactly as it should. The wait
    * is bounded: a row the store is not taking leaves the read to ask, and to
    * surface what it is told.
+   *
+   * ONLY THE FIRST ROW IS WAITED FOR. A book that already holds one exists, so
+   * its later rows are the tail's to serve; waiting for those held every
+   * StartTurn's opening page to the whole bound while the store took no writes.
    */
   const awaitQueuedFirstRow = async (agent: conversationv1.AgentId): Promise<void> => {
-    if (!bookPendingInQueue(agent.value)) return;
+    if (booksHeld.has(agent.value) || !bookPendingInQueue(agent.value)) return;
     await new Promise<void>((resolve) => {
       const waiting = bookLandingWaiters.get(agent.value) ?? new Set<() => void>();
       const finish = (): void => {
@@ -918,6 +930,7 @@ export function createPersistence(options: PersistenceOptions): Persistence {
     const books = booksRegisteredBy(batch.map((row) => row.entry));
     reader.noteAgentRows(books);
     for (const book of books) {
+      booksHeld.add(book);
       const waiting = bookLandingWaiters.get(book);
       if (waiting === undefined) continue;
       bookLandingWaiters.delete(book);

@@ -46,13 +46,19 @@ const outfile = process.env.SHIM_BUILD_OUTFILE || path.join(dir, "dist/main.js")
 // bin/build-frontend.sh stamps — are exactly what they were.
 const sourcemap = process.env.SHIM_BUILD_SOURCEMAP === "1";
 
+/**
+ * The one value that IS baked: the shape of the state this bundle's code hands
+ * to the shim replacing it, which is a fact of the code (src/engine/carry.ts).
+ * Exported for the integration suite's hosted bundle, built from the same code
+ * (test/integration-support/build-hosted-shim.mjs).
+ */
+export const define = { ZETTEL_CARRY_SHAPE: JSON.stringify(carryShape()) };
+
 await build({
   ...bundleOptions(path.join(dir, "src/main.ts"), outfile),
   sourcemap,
   external: ["@anthropic-ai/claude-agent-sdk"],
-  // The one value that IS baked: the shape of the state this bundle's code
-  // hands to the shim replacing it, which is a fact of the code (src/engine/carry.ts).
-  define: { ZETTEL_CARRY_SHAPE: JSON.stringify(carryShape()) },
+  define,
   // THE BUILD IDENTITY IS NOT BAKED. It is read from the SPAWN ENV at
   // runtime (`process.env.SHIM_BUILD_SHA`, src/build-identity.ts), because a
   // shim outlives its daemon and the daemon must be able to tell what the

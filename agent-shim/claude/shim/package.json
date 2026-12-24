@@ -11,7 +11,7 @@
     "build": "node build.mjs",
     "pretest": "../../../bin/background.sh npm run ensure-deps",
     "test": "../../../bin/background.sh vitest run",
-    "pretest:integration": "../../../bin/background.sh sh -c 'npm run build && npm run build:lock && npm run build:holder'",
+    "pretest:integration": "../../../bin/background.sh sh -c 'npm run ensure-deps && npm run build:integration'",
     "test:integration": "../../../bin/background.sh vitest run --config vitest.integration.config.ts",
     "precoverage": "../../../bin/background.sh npm run ensure-deps",
     "coverage": "../../../bin/background.sh vitest run --coverage --isolate",
@@ -24,6 +24,7 @@
     "knip": "knip --no-progress",
     "presmoke": "../../../bin/background.sh sh -c 'npm run build && npm run build:lock'",
     "smoke": "../../../bin/background.sh node scripts/run-smoke.mjs",
+    "build:integration": "node test/integration-support/build-hosted-shim.mjs && npm run build:lock && npm run build:holder",
     "build:lock": "cd ../../shim-lock && go build -o ../claude/shim/dist/shim-lock .",
     "build:holder": "cd ../../vendor-holder && go build -o ../claude/shim/dist/vendor-holder ."
   },

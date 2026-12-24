@@ -16,7 +16,7 @@
  */
 import { describe, expect, it } from "vitest";
 import {
-  foldScenario,
+  goldenRun,
   scenarioNames,
   sessionUpdateArms,
   terminalArms,
@@ -309,7 +309,7 @@ describe("the unit kinds a capture produces", () => {
   });
 
   it.each(UNIT_KINDS)("%s", (scenario, expected) => {
-    expect(unitKinds(foldScenario(scenario))).toEqual(expected);
+    expect(unitKinds(goldenRun(scenario))).toEqual(expected);
   });
 });
 
@@ -319,7 +319,7 @@ describe("the session-update arms a capture implies", () => {
   });
 
   it.each(SESSION_ARMS)("%s", (scenario, expected) => {
-    expect(sessionUpdateArms(foldScenario(scenario))).toEqual(expected);
+    expect(sessionUpdateArms(goldenRun(scenario))).toEqual(expected);
   });
 });
 
@@ -329,7 +329,7 @@ describe("the terminals a capture's turns end on", () => {
   });
 
   it.each(TERMINALS)("%s", (scenario, expected) => {
-    expect(terminalArms(foldScenario(scenario))).toEqual([...expected]);
+    expect(terminalArms(goldenRun(scenario))).toEqual([...expected]);
   });
 });
 
@@ -337,7 +337,7 @@ describe("the terminals a capture's turns end on", () => {
 describe("the detached work a captured monitor announces", () => {
   /** The kind of every detached-work announcement a run wrote, in order. */
   function announcedKinds(scenario: string): (string | undefined)[] {
-    return foldScenario(scenario).entries.flatMap((entry) => {
+    return goldenRun(scenario).entries.flatMap((entry) => {
       const frame = entry.item.kind === "frame" ? entry.item.frame : undefined;
       return frame?.result.case === "detachedWork" ? [frame.result.value.kind?.kind.case] : [];
     });
@@ -356,7 +356,7 @@ describe("the detached work a captured monitor announces", () => {
 
   it.each(["monitor-deadline", "monitor-persistent"])("%s: no shell spool is claimed for the monitor", (scenario) => {
     // Arrange, Act.
-    const claims = foldScenario(scenario).entries.filter((entry) => entry.item.kind === "shell_run_claim");
+    const claims = goldenRun(scenario).entries.filter((entry) => entry.item.kind === "shell_run_claim");
 
     // Assert.
     expect(claims).toEqual([]);

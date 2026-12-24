@@ -1219,8 +1219,10 @@ describe("Hibernate", () => {
 
 describe("KillSession", () => {
   test("an idle session ends idle and the process exits 0", async () => {
-    // ITS OWN SHIM: the subject is the KillSession that ends the process.
-    const shim = await spawnShim();
+    // ITS OWN SHIM, IN A REAL PROCESS: the subject is the KillSession that ends
+    // the process, and a process whose event loop empties early exits 0 too. Its
+    // record is what says the exit was reached.
+    const shim = await spawnShim({ realProcess: true });
     await shim.clients.h1.startSession(freshSession());
 
     const response = await shim.clients.h1.killSession(
@@ -1230,6 +1232,8 @@ describe("KillSession", () => {
 
     expect(sessionKilled(response).how.case).toBe("idle");
     expect(exit.code).toBe(0);
+    const ended = await shim.log.record((record) => record.context.outcome === "session_killed_exit");
+    expect(ended.context.exit_code).toBe(0);
   });
 
   test("live detached work refuses, NAMING the work", async () => {
@@ -1562,7 +1566,7 @@ describe("turn_in_flight, on both messages that carry it", () => {
     // A shim SIGKILLed mid-turn leaves a turn nothing concluded. The revived
     // shim must say so on StartSession, because the daemon's whole reattach
     // decision turns on whether there is work in flight.
-    const first = await spawnShim();
+    const first = await spawnShim({ realProcess: true });
     const started = sessionStarted(await first.clients.h1.startSession(freshSession()));
     await first.clients.h1.startTurn(startTurnRequest({ turn: "t1", text: "!bash-detach-live" }));
     // THE ANNOUNCEMENT IS ON THE PAGE OR THE TAIL, whichever side of the watch's
@@ -1588,7 +1592,7 @@ describe("turn_in_flight, on both messages that carry it", () => {
 
   test("a killed shim's revive of its surviving detached run logs no WARN", async () => {
     // Arrange: a detached run outlives a SIGKILLed shim.
-    const first = await spawnShim();
+    const first = await spawnShim({ realProcess: true });
     const started = sessionStarted(await first.clients.h1.startSession(freshSession()));
     await first.clients.h1.startTurn(startTurnRequest({ turn: "t1", text: "!bash-detach-live" }));
     const agent = openStream((options) =>
@@ -1626,7 +1630,7 @@ describe("turn_in_flight, on both messages that carry it", () => {
     // opens only once the writer has drained everything the turn enqueued, so
     // the store pins its tail past the announcement and serves it on the PAGE,
     // never as a tail entry.
-    const first = await spawnShim();
+    const first = await spawnShim({ realProcess: true });
     const started = sessionStarted(await first.clients.h1.startSession(freshSession()));
     await first.clients.h1.startTurn(startTurnRequest({ turn: "t1", text: "!bash-detach-live" }));
     let turnClosed = false;

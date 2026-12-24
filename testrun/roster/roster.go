@@ -671,7 +671,7 @@ var Suites = []Suite{
 		}, Generated: []string{"webapp/node_modules/", "webapp/.vite-cache/", "webapp/dist/"}}},
 	// The shim's integration files spawn its bundle, its lock helper and its
 	// vendor holder (dist/main.js, dist/shim-lock, dist/vendor-holder):
-	// `pretest:integration` builds all three, as
+	// `build:integration` builds all three, as
 	// `npm run test:integration` always has. The bundle is compiled from
 	// build.mjs's entry src/main.ts, so each integration file reads both
 	// graphs (IntegrationEntries), and build.mjs reads the carry's shape
@@ -679,8 +679,14 @@ var Suites = []Suite{
 	// agent-shim/shim-lock/, agent-shim/vendor-holder/ and
 	// agent-shim/logging/go/, among the suite's Inputs.
 	{Name: "shim", Kind: Vitest, Path: "agent-shim/claude/shim", IntegrationConfig: "vitest.integration.config.ts",
-		IntegrationBuild:   []string{"npm", "run", "pretest:integration"},
-		IntegrationEntries: []string{"build.mjs", "src/main.ts"},
+		// Without the deps' check of `pretest:integration`: the runner made
+		// them satisfy the lockfile when it listed the suite's files.
+		IntegrationBuild:   []string{"npm", "run", "build:integration"},
+		IntegrationEntries: []string{"test/integration-support/build-hosted-shim.mjs", "src/main.ts"},
+		// Its unit files share one module graph per process, so what a batch
+		// adds is a process start and one loading of that graph: about 2.4 of
+		// the 3.4 CPU-seconds a batch of 19 files cost (2026-12-23).
+		Batch: &Batching{Max: 256, Min: 64},
 		Reuse: &Reuse{Inputs: append([]string{
 			// The vocabulary, the helpers its integration build compiles
 			// with the logging module they import,
@@ -912,13 +918,15 @@ var shimUnitInputs = func() map[string][]string {
 	out["test/engine/vendor-paths.test.ts"] = []string{src, tests}
 	// The recorded vendor streams, read as data.
 	for _, f := range []string{"test/convert/fold.test.ts", "test/convert/goldens/fixtures.test.ts", "test/convert/goldens/invariants.test.ts",
-		"test/convert/goldens/record-plane.test.ts", "test/convert/goldens/scenarios.test.ts", "test/fake/golden-conformance.test.ts"} {
+		"test/convert/goldens/record-plane.test.ts", "test/convert/goldens/scenarios.test.ts", "test/convert/goldens/harness.test.ts",
+		"test/fake/golden-conformance.test.ts"} {
 		out[f] = []string{captures}
 	}
 	// The integration files that start the lock helper's stand-in.
 	for _, f := range []string{"test/integration/detached.test.ts", "test/integration/process.test.ts", "test/integration/record.test.ts",
 		"test/integration/session.test.ts", "test/integration/transport.test.ts", "test/integration/turn.test.ts",
-		"test/integration/gate.test.ts", "test/integration/task-board.test.ts"} {
+		"test/integration/gate.test.ts", "test/integration/task-board.test.ts", "test/integration/hosted-shim.test.ts",
+		"test/integration/scenario-frames.test.ts"} {
 		out[f] = []string{standIn}
 	}
 	return out

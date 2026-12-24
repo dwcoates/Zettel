@@ -1,14 +1,19 @@
 /**
- * test/integration-support/harness.ts — spawn the REAL shim bundle and dial it.
+ * test/integration-support/harness.ts — start the whole shim and dial it.
  *
  * # What an integration test here actually exercises
  *
- * `dist/main.js`, as a process, spawned the way the daemon spawns it: the real
- * argv, the real environment, a real unix socket, a real inherited fd 3, and a
- * real Connect client on the other end. The vendor is the MOCKED one (`--fake`,
- * `src/fake/`), and the store is the in-process fake (`test/fakes/store-server`).
- * No other real system is ever involved, which is what keeps these integration
- * tests rather than e2e tests.
+ * The shim as a program, started from its argv and environment, on a real unix
+ * socket, with its log on real descriptors and a real Connect client on the
+ * other end. The vendor is the MOCKED one (`--fake`, `src/fake/`), and the
+ * store is the in-process fake (`test/fakes/store-server`). No other real
+ * system is ever involved, which is what keeps these integration tests rather
+ * than e2e tests.
+ *
+ * The shim is HOSTED: it runs inside this test process, every module of its own
+ * evaluated for it alone (hosted-shim.ts says what stands in for the process).
+ * A case whose subject is the process itself asks for `realProcess`, and gets
+ * `dist/main.js` spawned the way the daemon spawns it.
  *
  * # Every wait is LEVEL-THEN-EDGE, and never a sleep
  *
@@ -35,7 +40,7 @@
  * the mock's spool root, and the workspace cwd. `ZETTEL_FORBID_VENDOR_CALLS`
  * is always set — nothing here may reach the real vendor.
  */
-import { spawn, type ChildProcess } from "node:child_process";
+import { spawn } from "node:child_process";
 import { closeSync, mkdirSync, mkdtempSync, openSync, rmSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -44,13 +49,14 @@ import { startFakeStore, type FakeStore } from "../fakes/store-server.js";
 import { currentTestName, shimProfileEnv } from "./profile.js";
 import { LogTail, MergedRecords, StreamRecords, type RecordSink } from "./log.js";
 import { createShimClients, type ShimClients } from "./client.js";
+import { startHostedShim, type ShimExit, type ShimProcess } from "./hosted-shim.js";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 
 /** The package root — `test/integration-support/..` twice up. */
 export const PACKAGE_ROOT = path.resolve(here, "..", "..");
 
-/** The bundle the daemon spawns, and the one every test here spawns. */
+/** The bundle the daemon spawns, and the one a case with `realProcess` spawns. */
 export const SHIM_BUNDLE = path.join(PACKAGE_ROOT, "dist", "main.js");
 
 /**
@@ -108,12 +114,6 @@ export interface ShimDirectories {
   readonly storeSocket: string;
 }
 
-/** How the process ended. */
-export interface ShimExit {
-  readonly code: number | null;
-  readonly signal: NodeJS.Signals | null;
-}
-
 /** Knobs a test turns before the shim starts. */
 export interface SpawnShimOptions {
   /**
@@ -142,6 +142,12 @@ export interface SpawnShimOptions {
    */
   readonly logPipe?: boolean;
   /**
+   * Spawn `dist/main.js` as a process of its own instead of hosting the shim in
+   * this one. Only for a case whose subject is the process: the bundle, its
+   * descriptors, the kernel's signals, or what a SIGKILL leaves.
+   */
+  readonly realProcess?: boolean;
+  /**
    * Wait for the shim's "serving" record before resolving. Default true; a
    * spawn expected to REFUSE to start sets it false and awaits `exited`.
    */
@@ -157,7 +163,7 @@ export interface SpawnShimOptions {
 /** One spawned shim, and everything a test needs to interrogate it. */
 export interface ShimHandle {
   readonly dirs: ShimDirectories;
-  readonly child: ChildProcess;
+  readonly child: ShimProcess;
   /** The fake store, when one was started. */
   readonly store: FakeStore | null;
   /** The shim's records, whether fd 3 is a file or a pipe. */
@@ -219,8 +225,64 @@ export function makeDirectories(): ShimDirectories {
   return dirs;
 }
 
+/** What either way of starting a shim is handed. */
+interface ShimStart {
+  readonly argv: readonly string[];
+  readonly env: NodeJS.ProcessEnv;
+  readonly cwd: string;
+  /** The log's file, or absence for a pipe. Whoever starts the shim closes both descriptors. */
+  readonly logFd: number | undefined;
+  readonly warningsFd: number;
+  readonly output: (stream: "stdout" | "stderr", text: string) => void;
+}
+
+/** A started shim, before anything reads its records. */
+interface StartedShim {
+  readonly child: ShimProcess;
+  readonly exited: Promise<ShimExit>;
+  readonly logPipe: NodeJS.ReadableStream | null;
+}
+
+/** Spawn `dist/main.js` with the log on fd 3 and its warnings on fd 6. */
+function spawnProcess({ argv, env, cwd, logFd, warningsFd, output }: ShimStart): StartedShim {
+  const child = spawn(process.execPath, [SHIM_BUNDLE, ...argv], {
+    cwd,
+    env,
+    stdio: ["ignore", "pipe", "pipe", logFd ?? "pipe", "ignore", "ignore", warningsFd],
+  });
+  if (logFd !== undefined) closeSync(logFd);
+  closeSync(warningsFd);
+  for (const name of ["stdout", "stderr"] as const) {
+    child[name]?.on("data", (chunk: Buffer) => {
+      output(name, chunk.toString("utf8"));
+    });
+  }
+  const exited = new Promise<ShimExit>((resolve) => {
+    child.on("exit", (code, signal) => {
+      resolve({ code, signal });
+    });
+  });
+  return { child, exited, logPipe: logFd === undefined ? ((child.stdio[3] as NodeJS.ReadableStream | null) ?? null) : null };
+}
+
+/** Host the shim in this process, its descriptors 3 and 6 the log and its warnings. */
+function hostShim({ argv, env, cwd, logFd, warningsFd, output }: ShimStart & { readonly logFd: number }): StartedShim {
+  const hosted = startHostedShim({ argv, env: strings(env), cwd, descriptors: { 3: logFd, 6: warningsFd }, output });
+  const exited = hosted.exited.then((exit) => {
+    closeSync(logFd);
+    closeSync(warningsFd);
+    return exit;
+  });
+  return { child: hosted.process, exited, logPipe: null };
+}
+
+/** ENV as a process receives it: every variable it holds, and no absent one. */
+function strings(env: NodeJS.ProcessEnv): Record<string, string> {
+  return Object.fromEntries(Object.entries(env).filter((entry): entry is [string, string] => entry[1] !== undefined));
+}
+
 /**
- * Spawn `dist/main.js` and resolve once it is serving.
+ * Start a shim and resolve once it is serving.
  *
  * The handle is registered for teardown before anything can fail, so a spawn
  * that refuses to start still gets its temp tree removed.
@@ -299,38 +361,27 @@ export async function spawnShim(options: SpawnShimOptions = {}): Promise<ShimHan
     // of magnitude of margin before a batch could exhaust.
     ZETTEL_FAKE_STORE_BACKOFF_MS: "5,20,80,300",
   };
-  // A PROFILING RUN PROFILES EVERY SHIM'S WHOLE LIFE into its test's
-  // directory (profile.ts); a test's own env still wins.
-  for (const [key, value] of Object.entries({ ...shimProfileEnv(process.env, currentTestName()), ...options.env })) {
+  // A PROFILING RUN PROFILES EVERY SHIM PROCESS'S WHOLE LIFE into its test's
+  // directory (profile.ts); a test's own env still wins. A hosted shim is in
+  // this process's own profile.
+  const profile = options.realProcess === true || options.logPipe === true ? shimProfileEnv(process.env, currentTestName()) : {};
+  for (const [key, value] of Object.entries({ ...profile, ...options.env })) {
     if (value === undefined) delete env[key];
     else env[key] = value;
   }
 
-  const logFd = options.logPipe === true ? undefined : openSync(dirs.logPath, "a");
-  // fd 6 is the log's warnings file, as the daemon hands it (`--warnings-fd 6`).
-  const warningsFd = openSync(dirs.warningsPath, "a");
-  const child = spawn(process.execPath, [SHIM_BUNDLE, ...argv], {
-    cwd: dirs.workspace,
-    env,
-    stdio: ["ignore", "pipe", "pipe", logFd ?? "pipe", "ignore", "ignore", warningsFd],
-  });
-  if (logFd !== undefined) closeSync(logFd);
-  closeSync(warningsFd);
-
   let stderrText = "";
-  child.stdout?.on("data", (chunk: Buffer) => {
-    stderrText += chunk.toString("utf8");
-  });
-  child.stderr?.on("data", (chunk: Buffer) => {
-    stderrText += chunk.toString("utf8");
-  });
+  const output: ShimStart["output"] = (_stream, text) => {
+    stderrText += text;
+  };
+  const logFd = options.logPipe === true ? undefined : openSync(dirs.logPath, "a");
+  // The log's warnings file, as the daemon hands it (`--warnings-fd 6`).
+  const warningsFd = openSync(dirs.warningsPath, "a");
+  const { child, exited, logPipe: pipeEnd } =
+    options.realProcess === true || logFd === undefined
+      ? spawnProcess({ argv, env, cwd: dirs.workspace, logFd, warningsFd, output })
+      : hostShim({ argv, env, cwd: dirs.workspace, logFd, warningsFd, output });
 
-  const exited = new Promise<ShimExit>((resolve) => {
-    child.on("exit", (code, signal) => resolve({ code, signal }));
-  });
-
-  const pipeEnd =
-    options.logPipe === true ? ((child.stdio[3] as NodeJS.ReadableStream | null) ?? null) : null;
   // A pipe's records arrive as data events; a file's are tailed on fs.watch.
   // Either way the suites read one interface, so only the poisoned-sink test
   // knows which sink it got.
@@ -428,27 +479,52 @@ async function teardown(handle: ShimHandle): Promise<void> {
   rmSync(handle.dirs.root, { recursive: true, force: true });
 }
 
-/** Run the shim bundle to completion with the given argv, capturing its output. */
+/** How one run of the shim ended, and what it said. */
+interface ShimRun {
+  readonly exit: ShimExit;
+  readonly stdout: string;
+  readonly stderr: string;
+}
+
+/**
+ * Run the shim to its own exit with the given argv, capturing its output, for a
+ * start it refuses. It inherits no log: a refusal comes before the log opens.
+ */
 export async function runShim(
   argv: readonly string[],
   env: Readonly<Record<string, string | undefined>> = {},
-): Promise<{ readonly exit: ShimExit; readonly stdout: string; readonly stderr: string }> {
-  const childEnv: NodeJS.ProcessEnv = { ...process.env, ZETTEL_FORBID_VENDOR_CALLS: "1" };
-  for (const [key, value] of Object.entries({ ...shimProfileEnv(process.env, currentTestName()), ...env })) {
-    if (value === undefined) delete childEnv[key];
-    else childEnv[key] = value;
+): Promise<ShimRun> {
+  const run = { stdout: "", stderr: "" };
+  const hosted = startHostedShim({
+    argv,
+    env: strings({ ...process.env, ZETTEL_FORBID_VENDOR_CALLS: "1", ...env }),
+    cwd: process.cwd(),
+    descriptors: {},
+    output: (stream, text) => {
+      run[stream] += text;
+    },
+  });
+  return { exit: await hosted.exited, ...run };
+}
+
+/** {@link runShim}, as `dist/main.js` in a process of its own. */
+export async function runShimProcess(
+  argv: readonly string[],
+  env: Readonly<Record<string, string | undefined>> = {},
+): Promise<ShimRun> {
+  const child = spawn(process.execPath, [SHIM_BUNDLE, ...argv], {
+    env: strings({ ...process.env, ZETTEL_FORBID_VENDOR_CALLS: "1", ...shimProfileEnv(process.env, currentTestName()), ...env }),
+  });
+  const run = { stdout: "", stderr: "" };
+  for (const name of ["stdout", "stderr"] as const) {
+    child[name].on("data", (chunk: Buffer) => {
+      run[name] += chunk.toString("utf8");
+    });
   }
-  const child = spawn(process.execPath, [SHIM_BUNDLE, ...argv], { env: childEnv });
-  let stdout = "";
-  let stderr = "";
-  child.stdout.on("data", (chunk: Buffer) => {
-    stdout += chunk.toString("utf8");
-  });
-  child.stderr.on("data", (chunk: Buffer) => {
-    stderr += chunk.toString("utf8");
-  });
   const exit = await new Promise<ShimExit>((resolve) => {
-    child.on("exit", (code, signal) => resolve({ code, signal }));
+    child.on("close", (code, signal) => {
+      resolve({ code, signal });
+    });
   });
-  return { exit, stdout, stderr };
+  return { exit, ...run };
 }

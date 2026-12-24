@@ -72,6 +72,9 @@ import { AUTH_CONFIG_ROOT, AUTH_SEED_CREDENTIALS } from "./auth.mjs";
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const SCRIPT = path.join(HERE, "capture.mjs");
 
+/** Every run so far, by its arguments and environment. */
+const runs = new Map();
+
 /**
  * Spawn the script with a controlled environment, never inheriting the suite's.
  *
@@ -80,8 +83,14 @@ const SCRIPT = path.join(HERE, "capture.mjs");
  * child would go on to run a REAL scenario against the vendor. The tests here
  * are about refusals, and a refusal test that can accidentally succeed at
  * calling the API is a bug in the test.
+ *
+ * ONE RUN PER INVOCATION: each case reads one thing the run said, and a refusal
+ * or a listing says the same however often it is asked.
  */
 function runScript(args, extraEnv = {}) {
+  const invocation = JSON.stringify([args, extraEnv]);
+  const earlier = runs.get(invocation);
+  if (earlier !== undefined) return earlier;
   const env = { ...process.env, ...extraEnv };
   if (extraEnv[FORBID_VENDOR_CALLS_ENV] === undefined) {
     delete env[FORBID_VENDOR_CALLS_ENV];
@@ -89,7 +98,9 @@ function runScript(args, extraEnv = {}) {
   for (const tokenVar of TOKEN_ENV_VARS) {
     if (extraEnv[tokenVar] === undefined) delete env[tokenVar];
   }
-  return spawnSync(process.execPath, [SCRIPT, ...args], { env, encoding: "utf8" });
+  const run = spawnSync(process.execPath, [SCRIPT, ...args], { env, encoding: "utf8" });
+  runs.set(invocation, run);
+  return run;
 }
 
 describe("the refusal gate, by spawn", () => {
@@ -1033,16 +1044,7 @@ describe("descendantPids and vendorChildPids", () => {
   // these fork+exec a real OS process and shell out to pgrep/ps, which is
   // measurably slower than the pure-JS logic the rest of this file covers.
   it(
-    "descendantPids finds a real spawned child of this process",
-    () =>
-      withSleepingChild("capture-descendant-", async (childPid) => {
-        expect(descendantPids(process.pid)).toContain(childPid);
-      }),
-    5000,
-  );
-
-  it(
-    "vendorChildPids ignores a descendant that is not the vendor binary",
+    "descendantPids finds a real child, and vendorChildPids ignores one that is not the vendor binary",
     () =>
       withSleepingChild("capture-nonvendor-", async (childPid) => {
         // The child is a descendant, so the exclusion below is the vendor

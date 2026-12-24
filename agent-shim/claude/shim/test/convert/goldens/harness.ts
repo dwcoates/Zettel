@@ -34,6 +34,7 @@ import { createFold, type FoldOutput } from "../../../src/convert/fold.js";
 import type { FoldContext, PendingAsk } from "../../../src/convert/fold-context.js";
 import type { SdkMessage } from "../../../src/sdk/types.js";
 import type { PersistEntry } from "../../../src/store/persistence.js";
+import { logRecordsSince, logSinkMark, type LogRecord } from "../../log-records.js";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 
@@ -167,9 +168,20 @@ export function subagentFiles(scenario: string): SubagentFile[] {
 /** The main agent every golden folds against. */
 export const MAIN_AGENT = create(conversationv1.AgentIdSchema, { value: "main-agent" });
 
-/** Every `tool_use` block the stream announced, in order. */
-export function toolUses(scenario: string): { id: string; name: string; input: unknown }[] {
-  const out: { id: string; name: string; input: unknown }[] = [];
+/** One `tool_use` block a stream announced. */
+export interface ToolUse {
+  readonly id: string;
+  readonly name: string;
+  readonly input: unknown;
+}
+
+const toolUsesRead = new Map<string, readonly ToolUse[]>();
+
+/** Every `tool_use` block the stream announced, in order, read once per test process. */
+export function toolUses(scenario: string): readonly ToolUse[] {
+  const earlier = toolUsesRead.get(scenario);
+  if (earlier !== undefined) return earlier;
+  const out: ToolUse[] = [];
   for (const message of sdkMessages(scenario)) {
     const record = message as unknown as { type: string; message?: { content?: unknown[] } };
     if (record.type !== "assistant") continue;
@@ -180,6 +192,7 @@ export function toolUses(scenario: string): { id: string; name: string; input: u
       }
     }
   }
+  toolUsesRead.set(scenario, out);
   return out;
 }
 
@@ -220,21 +233,14 @@ function subagentBooks(scenario: string): Map<string, conversationv1.AgentId> {
   return map;
 }
 
-/** What a golden wants to vary about the engine's knowledge. */
-export interface GoldenOverrides {
-  readonly keepalive?: boolean;
-  readonly mcpServerNames?: readonly string[];
-  readonly reportFault?: (kind: "converter_defect", detail: string) => void;
-}
-
 /** The fold context a golden runs under, derived from the capture itself. */
-export function goldenContext(scenario: string, overrides: GoldenOverrides = {}): FoldContext {
+export function goldenContext(scenario: string, reportFault?: (kind: "converter_defect", detail: string) => void): FoldContext {
   const asks = pendingAsksOf(scenario);
   const books = subagentBooks(scenario);
   return {
     mainAgentId: MAIN_AGENT,
     turnId: create(conversationv1.TurnIdSchema, { value: `turn-${scenario}` }),
-    keepalive: overrides.keepalive ?? false,
+    keepalive: false,
     nowMs: () => 1_000,
     pendingAsk: (toolUseId: string) => asks.get(toolUseId),
     // The golden harness replays a capture with no shim gate behind it, so no
@@ -243,8 +249,8 @@ export function goldenContext(scenario: string, overrides: GoldenOverrides = {})
     deniedCall: () => false,
     liveTask: () => undefined,
     subagentFor: (toolUseId: string) => books.get(toolUseId),
-    mcpServerNames: () => overrides.mcpServerNames ?? [],
-    ...(overrides.reportFault === undefined ? {} : { reportFault: overrides.reportFault }),
+    mcpServerNames: () => [],
+    ...(reportFault === undefined ? {} : { reportFault }),
   };
 }
 
@@ -257,15 +263,14 @@ export interface GoldenRun {
   readonly faults: readonly string[];
 }
 
-/** Fold one whole capture through the REAL fold, in recorded order. */
-export function foldScenario(scenario: string, overrides: GoldenOverrides = {}): GoldenRun {
+/**
+ * Fold one whole capture through the REAL fold, in recorded order. A case reads
+ * {@link goldenRun}; only one about folding a capture AGAIN calls this.
+ */
+export function foldScenario(scenario: string): GoldenRun {
   const faults: string[] = [];
-  const context = goldenContext(scenario, {
-    ...overrides,
-    reportFault: (kind, detail) => {
-      faults.push(detail);
-      overrides.reportFault?.(kind, detail);
-    },
+  const context = goldenContext(scenario, (_kind, detail) => {
+    faults.push(detail);
   });
   const fold = createFold();
   const entries: PersistEntry[] = [];
@@ -278,6 +283,27 @@ export function foldScenario(scenario: string, overrides: GoldenOverrides = {}):
     if (output.turnEnded !== undefined) turnEnds.push(output.turnEnded.frame);
   }
   return { entries, outputs, turnEnds, faults };
+}
+
+/** One capture's fold, with every log record the fold wrote. */
+export interface RecordedRun extends GoldenRun {
+  readonly records: readonly LogRecord[];
+}
+
+const goldenRuns = new Map<string, RecordedRun>();
+
+/**
+ * One capture's fold, taken once per test process: a capture is a file and the
+ * fold's clock is fixed, so another fold could only repeat it. Read, never
+ * changed.
+ */
+export function goldenRun(scenario: string): RecordedRun {
+  const earlier = goldenRuns.get(scenario);
+  if (earlier !== undefined) return earlier;
+  const before = logSinkMark();
+  const run = { ...foldScenario(scenario), records: logRecordsSince(before) };
+  goldenRuns.set(scenario, run);
+  return run;
 }
 
 // ---------------------------------------------------------------------------

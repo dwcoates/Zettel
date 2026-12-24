@@ -38,14 +38,38 @@ let events: ProfilingEvent[];
 let armed: (() => void)[];
 let level: LevelWindow;
 
-function profiler(inspector?: () => InspectorPort): RuntimeProfiler {
+/** What an inspector session answers each method the profiler posts. */
+const ANSWERS: Readonly<Record<string, unknown>> = {
+  "Profiler.enable": {},
+  "Profiler.start": {},
+  "Profiler.stop": { profile: { nodes: [] } },
+  "HeapProfiler.enable": {},
+  "HeapProfiler.startSampling": {},
+  "HeapProfiler.stopSampling": { profile: { head: {} } },
+};
+
+/**
+ * An inspector session that answers at once. A profile through node's own takes
+ * about 100ms (2026-12-23), so only the case about what node answers uses it
+ * ("node").
+ */
+function answeringInspector(): InspectorPort {
+  return {
+    connect: () => undefined,
+    post: (method) =>
+      method in ANSWERS ? Promise.resolve(ANSWERS[method]) : Promise.reject(new Error(`no answer for ${method}`)),
+    disconnect: () => undefined,
+  };
+}
+
+function profiler(inspector: "node" | (() => InspectorPort) = answeringInspector): RuntimeProfiler {
   return new RuntimeProfiler({
     runtime: "shim",
     root,
     pid: 4242,
     events: (event) => events.push(event),
     level,
-    inspector,
+    inspector: inspector === "node" ? undefined : inspector,
     after: (_ms, fn) => {
       armed.push(fn);
       return { clear: () => undefined };
@@ -105,9 +129,9 @@ describe("RuntimeProfiler", () => {
     for (const file of stop.files) expect(statSync(file).size).toBeGreaterThan(0);
   });
 
-  it("writes a CPU profile Chrome can read", async () => {
+  it("writes the CPU and heap profiles node's own inspector took, as Chrome reads them", async () => {
     // Arrange
-    const p = profiler();
+    const p = profiler("node");
     open("s1");
     await p.reconcile();
     close();
@@ -116,8 +140,11 @@ describe("RuntimeProfiler", () => {
     await p.reconcile();
 
     // Assert
-    const profile = JSON.parse(readFileSync(join(root, "s1", "shim-4242.cpuprofile"), "utf8")) as { nodes: unknown[] };
-    expect(profile.nodes.length).toBeGreaterThan(0);
+    const read = (name: string): unknown => JSON.parse(readFileSync(join(root, "s1", name), "utf8"));
+    const cpu = read("shim-4242.cpuprofile") as { nodes: unknown[] };
+    const heap = read("shim-4242.heapprofile") as { head: { callFrame: unknown } };
+    expect(cpu.nodes.length).toBeGreaterThan(0);
+    expect(heap.head.callFrame).toBeDefined();
   });
 
   it("moves the profile to a changed session", async () => {

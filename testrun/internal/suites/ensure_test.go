@@ -43,6 +43,38 @@ func TestRunEnsure(t *testing.T) {
 	}
 }
 
+// THE SUITES OF ONE PACKAGE ASK ONCE BETWEEN THEM, and each hears the answer.
+func TestAPackagesNpmDepsAreEnsuredOnceARun(t *testing.T) {
+	for name, tc := range map[string]struct{ exit, want string }{
+		"satisfied": {"0", ""},
+		"not":       {"3", "exit status 3"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			// Arrange
+			module := t.TempDir()
+			asked := filepath.Join(module, "asked")
+			write(t, filepath.Join(module, "bin", "ensure-deps.sh"), "#!/bin/sh\necho \"$1\" >> '"+asked+"'\nexit "+tc.exit+"\n", 0o755)
+			dirs := []string{filepath.Join(module, "webapp"), filepath.Join(module, "webapp"), filepath.Join(module, "shim")}
+
+			// Act
+			var errs []error
+			for _, d := range dirs {
+				errs = append(errs, ensureNpmDeps(module, d))
+			}
+
+			// Assert
+			for i, err := range errs {
+				if (err == nil) != (tc.want == "") || err != nil && !strings.Contains(err.Error(), tc.want) {
+					t.Errorf("ensuring %s: %v, want %q", dirs[i], err, tc.want)
+				}
+			}
+			if got, err := os.ReadFile(asked); err != nil || string(got) != dirs[0]+"\n"+dirs[2]+"\n" {
+				t.Errorf("asked of %q (%v)", got, err)
+			}
+		})
+	}
+}
+
 func TestEveryEnsureScriptRunsThroughRunEnsure(t *testing.T) {
 	// A hand-rolled exec of an ensure script would drift from runEnsure's
 	// environment and error shape; only ensure.go may collect combined output.
