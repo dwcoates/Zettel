@@ -10,9 +10,10 @@
  * the page does not serve is a kind this guarantee does not cover, so the
  * served kinds must cover every FeedRow arm and every activity unit.
  */
-import { webkit, type Browser } from "playwright-core";
+import type { Browser } from "playwright-core";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { FeedRowSchema, FeedTurnActivitySchema } from "../../../proto/gen/ts/frontend/v1/feed_pb";
+import { openBrowser } from "./browser";
 import { bootPage, pageAssets } from "./boot-page";
 
 /** The FeedRow arms the feed never draws as a row of its own. */
@@ -39,8 +40,8 @@ describe("the feed stays inside its stream area, in WebKit", () => {
   let openMarkers: number;
 
   beforeAll(async () => {
-    const assets = await pageAssets(new URL("./containment-page.ts", import.meta.url), "containmentPage");
-    browser = await webkit.launch();
+    const assets = await pageAssets(new URL("./containment-page.ts", import.meta.url));
+    browser = await openBrowser();
     const { page, errors } = await bootPage(browser, {
       ...assets,
       global: "containment",

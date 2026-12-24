@@ -27,8 +27,9 @@
  * included, so the owner's "the right looks bigger" was a perception and no
  * size was changed; these pin the equality.
  */
-import { webkit, type Browser, type Page } from "playwright-core";
+import type { Browser, Page } from "playwright-core";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { openBrowser } from "./browser";
 import { bootPage, pageAssets } from "./boot-page";
 import { screenshotPixels } from "./pixels";
 import type { CellMeasure, StripMeasure } from "./topbar-page";
@@ -99,8 +100,8 @@ describe.each([1, 2])("the topbar in WebKit at %ix", (dpr) => {
   const rig = { dpr } as Rig;
 
   beforeAll(async () => {
-    const assets = await pageAssets(new URL("./topbar-page.ts", import.meta.url), "topbarPage");
-    browser = await webkit.launch();
+    const assets = await pageAssets(new URL("./topbar-page.ts", import.meta.url));
+    browser = await openBrowser();
     ({ page: rig.page } = await bootPage(browser, {
       ...assets,
       global: "topbarPage",

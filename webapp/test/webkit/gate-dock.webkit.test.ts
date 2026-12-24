@@ -19,11 +19,12 @@
  * (a browser tab) has no composer whose slot it could take, so its dock is
  * its card's own height, still growing to fit a taller gate.
  */
-import { webkit, type Browser, type Page } from "playwright-core";
+import type { Browser, Page } from "playwright-core";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { DOCK_FIT_ATTRIBUTE, DOCK_HEIGHT_PROPERTY, DOCK_PENDING_MIN_PIXELS, DOCK_STACK_MIN_PIXELS, DOCKED_CARD_CLASS } from "../../src/feed/gate-dock.js";
 import { WEBHOST_GATE_ID } from "../../src/host/gate.js";
 import { HOST_ROOT_CLASS } from "../../src/host/main.js";
+import { openBrowser } from "./browser";
 import { pageStylesheet, webhostStylesheet } from "./stylesheets";
 
 /** The bordered composer's height Emacs tells, in px. */
@@ -138,7 +139,7 @@ describe.each(DOCKS)("the docked gate in WebKit, in $name", (where) => {
 
   beforeAll(async () => {
     const css = where.host ? await webhostStylesheet() : await pageStylesheet();
-    browser = await webkit.launch();
+    browser = await openBrowser();
     page = await browser.newPage({ viewport: { width: 900, height: 700 } });
     await page.setContent(where.html);
     await page.addStyleTag({ content: css });
@@ -256,7 +257,7 @@ describe("a page's own dock in WebKit", () => {
 
   beforeAll(async () => {
     const css = await pageStylesheet();
-    browser = await webkit.launch();
+    browser = await openBrowser();
     page = await browser.newPage({ viewport: { width: 900, height: 700 } });
     await page.setContent(
       `<!doctype html><html><head></head><body><div id="main-col"><div id="inline"></div></div><div id="gate-dock" hidden></div></body></html>`,

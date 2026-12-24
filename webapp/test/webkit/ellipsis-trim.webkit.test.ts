@@ -104,12 +104,12 @@ async function draw(page: Page, rows: Row[], kind: Kind): Promise<Record<string,
       feed.innerHTML = rows.map((r) => `<div class="row" id="${r.id}">${r.html}</div>`).join("");
       const api = (
         window as unknown as {
-          EllipsisTrim: {
+          BubbleMore: {
             refreshHasMore(box: HTMLElement): void;
             domClampGeometry: { firstLine(clamp: HTMLElement): { ch: string; right: number }[] };
           };
         }
-      ).EllipsisTrim;
+      ).BubbleMore;
       for (const r of rows) {
         if (r.trim) api.refreshHasMore(document.querySelector<HTMLElement>(`#${r.id} ${box}`)!);
       }
@@ -224,7 +224,7 @@ describe("a collapsed one-line clamp's ellipsis in WebKit", () => {
   beforeAll(async () => {
     let page: Page;
     ({ browser, page } = await openFeedPage({ width: 800, height: 9000, deviceScaleFactor: 1, styles: [SENTINEL] }));
-    await page.addScriptTag({ content: await bundlePage(new URL("./bubble-more-page.ts", import.meta.url), "EllipsisTrim") });
+    await page.addScriptTag({ content: await bundlePage(new URL("./bubble-more-page.ts", import.meta.url), "BubbleMore") });
     for (const key of Object.keys(TEXTS) as TextKey[]) {
       titles[key] = await shownAcross(page, TITLE, TEXTS[key], WIDTHS);
       bubbles[key] = await shownAcross(page, BUBBLE, TEXTS[key], BUBBLE_WIDTHS);

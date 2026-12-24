@@ -13,8 +13,9 @@
  * Its browser is Playwright's WebKit build pinned by `playwright-core`
  * (package.json); `npx playwright-core install webkit` fetches it once.
  */
-import { webkit, type Browser, type Page } from "playwright-core";
+import type { Browser, Page } from "playwright-core";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { openBrowser } from "./browser";
 import { bootPage, pageAssets } from "./boot-page";
 
 /** How much shorter the answered card redraws. */
@@ -63,8 +64,8 @@ describe("a click in the feed holds its view, in WebKit", () => {
   let selectedRecords: string[];
 
   beforeAll(async () => {
-    assets = await pageAssets(new URL("./click-hold-page.ts", import.meta.url), "clickHoldPage");
-    browser = await webkit.launch();
+    assets = await pageAssets(new URL("./click-hold-page.ts", import.meta.url));
+    browser = await openBrowser();
     const control = await freshHeldPage();
     unclicked = await control.evaluate(
       ([px, frames]) => window.clickHold.answerTailCard(false, px, frames),

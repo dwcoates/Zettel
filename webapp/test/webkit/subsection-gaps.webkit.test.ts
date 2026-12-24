@@ -11,8 +11,9 @@
  * in real headless WebKit over the real stylesheet, and measures the space
  * between each visible line's text and the next's.
  */
-import { webkit, type Browser, type Page } from "playwright-core";
+import type { Browser, Page } from "playwright-core";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { openBrowser } from "./browser";
 import { pageStylesheet } from "./stylesheets";
 
 /** One entry of a repository's list: a workspace row, or a subsection and what it shows. */
@@ -70,7 +71,7 @@ describe("the gaps around a subsection with nothing under it, in WebKit", () => 
 
   beforeAll(async () => {
     const css = await pageStylesheet();
-    browser = await webkit.launch();
+    browser = await openBrowser();
     page = await browser.newPage({ viewport: { width: 400, height: 900 } });
     await page.setContent(`<!doctype html><html><head></head><body><nav id="ws-sidebar"></nav></body></html>`);
     await page.addStyleTag({ content: css });

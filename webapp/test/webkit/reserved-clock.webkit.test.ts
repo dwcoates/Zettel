@@ -8,10 +8,11 @@
  * it, as the head shapes them, in real headless WebKit over the real
  * stylesheet, and measures every reading the reserve covers.
  */
-import { webkit, type Browser, type Page } from "playwright-core";
+import type { Browser, Page } from "playwright-core";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { CLOCK_RESERVE_PROPERTY, ELAPSED_RESERVE_LABELS } from "../../src/elapsed-clock.js";
 import { reserveLabelsCss } from "../../src/width-reserve.js";
+import { openBrowser } from "./browser";
 import { pageStylesheet } from "./stylesheets";
 
 /** Readings of every shape the reserve covers, narrowest to widest. */
@@ -51,7 +52,7 @@ describe("a reserved clock in WebKit", () => {
 
   beforeAll(async () => {
     const css = await pageStylesheet();
-    browser = await webkit.launch();
+    browser = await openBrowser();
     const page = await browser.newPage({ viewport: { width: 900, height: 400 } });
     await page.setContent('<!doctype html><html><head></head><body><div id="host" style="width:800px"></div></body></html>');
     await page.addStyleTag({ content: css });

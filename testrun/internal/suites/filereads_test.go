@@ -61,6 +61,7 @@ func TestTheRecorderNamesEveryReadOfTheCurrentTestFile(t *testing.T) {
 		{name: "a listing", script: `import {readdirSync} from "node:fs"; ` + onA + `readdirSync("d")`, want: fromA + `"list","path":"ROOT/d"}` + "\n"},
 		{name: "a listing of the checkout itself", script: `import {readdirSync} from "node:fs"; ` + onA + `readdirSync(".")`, want: fromA + `"list","path":"ROOT"}` + "\n"},
 		{name: "a look for a file that is not there", script: `import {existsSync} from "node:fs"; ` + onA + `existsSync("none")`, want: fromA + `"stat","path":"ROOT/none"}` + "\n"},
+		{name: "a promise's lookup, as the WebKit pages' bundler makes", script: `import {access} from "node:fs/promises"; ` + onA + `await access("x.txt")`, want: fromA + `"stat","path":"ROOT/x.txt"}` + "\n"},
 		{name: "one read made twice is one line", script: `import {readFileSync} from "node:fs"; ` + onA + `readFileSync("x.txt"); readFileSync("x.txt")`, want: fromA + `"read","path":"ROOT/x.txt"}` + "\n"},
 		{name: "an open for reading", script: `import {openSync} from "node:fs"; ` + onA + `openSync("x.txt")`, want: fromA + `"read","path":"ROOT/x.txt"}` + "\n"},
 		{name: "an open that only writes", script: `import {openSync, constants} from "node:fs"; ` + onA + `openSync("w.txt", "w"); openSync("w.txt", constants.O_WRONLY)`},

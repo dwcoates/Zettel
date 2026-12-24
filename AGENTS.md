@@ -256,7 +256,7 @@ skill's.
   the shim's builds what its files spawn first, with its
   `build:integration`).
   The store's and the sidecar's `integration` packages are untagged and were
-  always in their suites; the webapp layer runs in `e2e`. `test:webkit` is the one suite outside the roster.
+  always in their suites; the webapp layer runs in `e2e`.
 - The repository's own harnesses are suites too: `install-harness`
   (`bin/test-zettel-install.sh`) and `workspace-cli-harness` /
   `workspace-open-cli-harness` (`bin/test-zettel_workspace{,_open}.sh` at
@@ -349,7 +349,7 @@ unit".
   or integration; a tagged pass's is `<package>[<tags>]`), a vitest test file,
   an ERT test file, an elisp source `bin/byte-compile.sh` compiles, a
   suite-wide check (the e2e suite's `vet` and
-  `vet[<tag>]`, a GoModule suite's `VetTags` vets, `typecheck`), or a whole
+  `vet[<tag>]`, a GoModule suite's `VetTags` vets, `typecheck`, `lint`), or a whole
   script or e2e suite. Vitest and ERT files run in BATCHES, one
   process per batch (`suites.BatchFiles`), but a batch is only how its files
   share a process: each file is keyed, reused and recorded on its OWN inputs
@@ -441,7 +441,10 @@ unit".
   (`testrun/internal/reuse/batchreads.go`). So does one with no record for a
   file that ran. It does not see a module being loaded, what a child process
   reads, or what a module an earlier file of the same worker loaded read as it
-  loaded. An Emacs batch has no such check.
+  loaded. A helper whose child process reads for a test file therefore looks
+  each of those files up itself, for every file it serves: the WebKit pages'
+  bundler does (`webapp/test/webkit/bundle.ts`), and is the one place a webkit
+  test may run esbuild. An Emacs batch has no such check.
 - **Every keyed unit runs in ONE canonical environment**, whichever process
   started its run (the daemon, from Emacs's env file, or the launchd tests
   service): the runner sets `PATH` itself (below), keeps only the variables a

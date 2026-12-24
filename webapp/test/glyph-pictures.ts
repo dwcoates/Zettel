@@ -8,8 +8,12 @@ import { readFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
-/** The module's images/glyphs/ directory. */
-export const GLYPH_PICTURE_DIR = path.join(path.dirname(fileURLToPath(import.meta.url)), "../../images/glyphs");
+/**
+ * The module's images/glyphs/ directory, in the one spelling the test runner
+ * follows (rules/webkit/named-files.rules.test.ts), so an edited picture
+ * reruns every test that reads one.
+ */
+export const GLYPH_PICTURE_DIR = fileURLToPath(new URL("../../images/glyphs/", import.meta.url));
 
 /** The SVG markup of glyph NAME's picture, exactly as the file holds it. */
 export function readGlyphPicture(name: string): string {

@@ -10,8 +10,9 @@
  * pinned in test/feed/merge/tab-strip.test.ts) in real headless WebKit over
  * the real stylesheet, and measures it.
  */
-import { webkit, type Browser, type Page } from "playwright-core";
+import type { Browser, Page } from "playwright-core";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { openBrowser } from "./browser";
 import { pageStylesheet } from "./stylesheets";
 
 /** One tab: its label and its duration, or none to draw it without one. */
@@ -86,7 +87,7 @@ describe("a merge tab's duration in WebKit", () => {
 
   beforeAll(async () => {
     const css = await pageStylesheet();
-    browser = await webkit.launch();
+    browser = await openBrowser();
     page = await browser.newPage({ viewport: { width: 700, height: 400 } });
     await page.setContent(`<!doctype html><html><head></head><body><div id="host"></div></body></html>`);
     await page.addStyleTag({ content: css });

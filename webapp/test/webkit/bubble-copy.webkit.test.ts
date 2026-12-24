@@ -103,7 +103,7 @@ describe("a bubble's copy control in WebKit", () => {
   const measured: Record<string, CopyGaps> = {};
 
   beforeAll(async () => {
-    const script = await bundlePage(new URL("./bubble-copy-page.ts", import.meta.url), "bubbleCopyPage");
+    const script = await bundlePage(new URL("./bubble-copy-page.ts", import.meta.url));
     feed = await openFeedPage({ width: 900, height: 700 });
     await feed.page.addScriptTag({ content: script });
     for (const [name, c] of Object.entries(PROMPTS)) {

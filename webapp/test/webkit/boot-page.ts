@@ -11,10 +11,10 @@ import type { Browser, Page } from "playwright-core";
 import { bundlePage } from "./bundle";
 import { pageStylesheet } from "./stylesheets";
 
-/** The page module ENTRY bundled as NAME, and the real stylesheet. */
-export async function pageAssets(entry: URL, name: string): Promise<{ script: string; css: string }> {
+/** The page module ENTRY, which publishes its own API (`bundlePage`), and the real stylesheet. */
+export async function pageAssets(entry: URL): Promise<{ script: string; css: string }> {
   const [script, css] = await Promise.all([
-    bundlePage(entry, name),
+    bundlePage(entry),
     pageStylesheet(),
   ]);
   return { script, css };
