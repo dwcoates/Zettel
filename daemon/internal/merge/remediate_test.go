@@ -698,7 +698,8 @@ func TestLeaveLine(t *testing.T) {
 // order: the head's entry leaves the line, marked, while its run still stands
 // uncut, so the run never releases its slot ahead of its entry.
 func TestAStepAsideTakesTheEntryOutOfLineBeforeItCutsTheRun(t *testing.T) {
-	// Arrange: the take-back is held until the test ends, as the run is.
+	// Arrange: the take-back is held until the test ends. The run is no real
+	// one, so the test ends it before the take-back waits for it to let go.
 	h := newHarness(t)
 	r, cause := stepAsideRun(t, h, wsm.MergeAdmitted)
 	held := make(chan struct{})
