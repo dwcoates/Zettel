@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"zettel/daemon/internal/ids"
+	"zettel/daemon/internal/landingbound"
 )
 
 // TestStandingIsOwnedBeforeAnyHandover covers the ordinary case: a daemon that
@@ -718,5 +719,21 @@ func TestAwaitAdopted(t *testing.T) {
 				t.Fatalf("ERROR recorded = %v, want %v", recorded, tc.wantRecord)
 			}
 		})
+	}
+}
+
+// TestTheAdoptionWaitCoversTheTransferInsideIt holds the caller's bound over
+// what it waits for: the transfer may first wait a whole landing's end out, and
+// the slowest adoption measured (8.05s) comes after it.
+func TestTheAdoptionWaitCoversTheTransferInsideIt(t *testing.T) {
+	// Arrange
+	slowestAdoption := 8050 * time.Millisecond
+
+	// Act
+	got := DefaultAdoptionWaitBound
+
+	// Assert
+	if want := landingbound.End + 2*slowestAdoption; got < want {
+		t.Fatalf("DefaultAdoptionWaitBound = %v, want at least %v: a landing's end (%v) and twice the slowest adoption", got, want, landingbound.End)
 	}
 }

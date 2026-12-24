@@ -14,6 +14,7 @@ import (
 	"zettel/daemon/internal/gitclient"
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/landedbranch"
+	"zettel/daemon/internal/landingbound"
 	"zettel/daemon/internal/resolve/footer"
 	"zettel/daemon/internal/shimlife"
 	"zettel/daemon/internal/wsm"
@@ -735,7 +736,7 @@ func (r *run) cleanupLanded(ctx context.Context, log dlog.Logger) {
 // order of magnitude of headroom, and it is deliberately the same order as
 // shutdownGrace so the whole orderly exit stays a predictable few seconds
 // rather than an unbounded wait on work a boot recovery can redo anyway.
-const TerminalDrainBound = 2 * time.Second
+const TerminalDrainBound = landingbound.TerminalDrain
 
 // terminal is one run's registered terminal work: the stamps and the teardown
 // that follow the published terminal row. It exists so the shutdown drain can

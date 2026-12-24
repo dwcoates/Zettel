@@ -8,6 +8,7 @@ import (
 	"zettel/daemon/internal/changesignal"
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
+	"zettel/daemon/internal/landingbound"
 )
 
 // THE SERVING STANDING.
@@ -75,11 +76,20 @@ func (c *controller) Standing(ws ids.WorkspaceID) Standing {
 }
 
 // DefaultAdoptionWaitBound is how long AwaitAdopted waits for a workspace a joining
-// daemon has not adopted yet. Measured 2026-11-16 (the 13:32 rollout, 121
-// workspaces): a workspace's adoption landed 3.3s after its transfer was
-// announced at the median and 8.05s at the worst, so the bound is about 2.5
-// times that worst.
-const DefaultAdoptionWaitBound = 20 * time.Second
+// daemon has not adopted yet: the longest its transfer may first wait for a
+// landing to end, then its adoption.
+//
+// THE TRANSFER'S WAIT IS INSIDE THIS ONE, so its bound is taken from the same
+// number (landingbound.End): the outgoing daemon lets a workspace go only once
+// a landing that is ending it has removed its worktrees, and a caller who gave
+// up before that was told of a failure while the handover went as it should.
+const DefaultAdoptionWaitBound = landingbound.End + adoptionBound
+
+// adoptionBound is the adoption's own share of DefaultAdoptionWaitBound.
+// Measured 2026-11-16 (the 13:32 rollout, 121 workspaces): a workspace's
+// adoption landed 3.3s after its transfer was announced at the median and
+// 8.05s at the worst, so the bound is about 2.5 times that worst.
+const adoptionBound = 20 * time.Second
 
 // AwaitAdopted implements Controller.
 func (c *controller) AwaitAdopted(ctx context.Context, ws ids.WorkspaceID) (Standing, error) {
@@ -102,7 +112,7 @@ func (c *controller) AwaitAdopted(ctx context.Context, ws ids.WorkspaceID) (Stan
 		case <-ctx.Done():
 			return standing, ctx.Err()
 		case <-bound.C:
-			err := fmt.Errorf("rollout: workspace %q was not adopted within %s (its adoption is expected within about 8s)", ws, limit)
+			err := fmt.Errorf("rollout: workspace %q was not adopted within %s (its adoption is expected within about 8s of its transfer)", ws, limit)
 			c.log.Error(opAdopt, "a workspace a caller waited on was not adopted before the bound", dlog.Context{
 				"workspace": string(ws), "bound": limit.String(), "expected": "8.05s", "error": err.Error()})
 			return standing, err

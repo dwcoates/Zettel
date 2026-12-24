@@ -14,6 +14,7 @@ import (
 
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
+	"zettel/daemon/internal/landingbound"
 	"zettel/daemon/internal/wsm"
 	"zettel/logging/logsite"
 )
@@ -508,6 +509,23 @@ func TestOwnEndBoundCoversTheRemovalOfTwoWorktrees(t *testing.T) {
 	// Assert
 	if want := 22 * time.Second; got != want {
 		t.Fatalf("ownEndBound = %v, want %v: git's bound for each worktree and the drain's for the store", got, want)
+	}
+}
+
+// TestTheOwnEndBoundInProductionIsTheSharedOne holds the wait to the number
+// rollout.DefaultAdoptionWaitBound is derived from: a wait that grew here alone
+// would again outlast the caller waiting for the transfer around it.
+func TestTheOwnEndBoundInProductionIsTheSharedOne(t *testing.T) {
+	// Arrange: no test override of either bound.
+	h := newHarness(t)
+	h.o.drainBound, h.o.gitBound = 0, 0
+
+	// Act
+	got := h.o.ownEndBound()
+
+	// Assert
+	if got != landingbound.End {
+		t.Fatalf("ownEndBound = %v, want landingbound.End, %v", got, landingbound.End)
 	}
 }
 

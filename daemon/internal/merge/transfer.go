@@ -10,6 +10,7 @@ import (
 
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
+	"zettel/daemon/internal/landingbound"
 	"zettel/daemon/internal/wsm"
 	"zettel/logging/logsite"
 )
@@ -459,8 +460,11 @@ func (o *orchestrator) awaitOwnEnd(ctx context.Context, log dlog.Logger, op stri
 // 24 over 26 landings, from the landing's record to its one worktree's removal,
 // the session's stop included: 1.03s at the median, 4.42s at most, and 5 of
 // them over the 2s the drain's bound alone gave.
+//
+// In production it is landingbound.End, which the bound of a caller waiting for
+// the whole transfer is derived from.
 func (o *orchestrator) ownEndBound() time.Duration {
-	return 2*o.gitStopBound() + o.terminalDrainBound()
+	return landingbound.Worktrees*o.gitStopBound() + o.terminalDrainBound()
 }
 
 // awaitEnd waits, within ownEndBound, for DONE, the end of a run WS's
