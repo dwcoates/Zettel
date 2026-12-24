@@ -47,6 +47,8 @@
 (require 'cl-lib)
 (require 'subr-x)
 
+(declare-function zettel-workspace--ask-again-next "core" (was first now-ms &optional longest))
+(declare-function zettel-workspace--now-unix-ms "core" ())
 (declare-function zettel-workspace--ws-by-ref-id "workspace" (id))
 (declare-function zettel-workspace--ws-get "workspace" (ws key))
 (declare-function zettel-workspace-roster-refresh-order "roster" ())
@@ -97,9 +99,13 @@ the workspace is re-attached to the daemon that serves it.")
   "The log scope of every record that names no one workspace.")
 
 (defconst zettel-workspace-open-tabs--waiting-ask-seconds 2
-  "Seconds after a refusal until the `waiting' rows are asked for again.
-Each ask costs the editor about 8 ms and 0.1 MB (measured 2026-12-23), so a
-handover that lasts for hours costs it under half a percent of its time.")
+  "Seconds after a row's first refusal until it is asked for again.
+Each later refusal waits longer (`zettel-workspace--ask-again-next').")
+
+(defconst zettel-workspace-open-tabs--waiting-slack-ms 1000
+  "Milliseconds before it is due that a `waiting' row is asked for with another.
+Rows one request named are refused moments apart, and this has one request
+name them all again.  Half the first wait, so no wait is cut by more.")
 
 ;;;; ---- State --------------------------------------------------------------
 
@@ -112,10 +118,19 @@ while it is hidden, or was answered hidden (asked for again when shown);
 refused because the workspace is moving between daemons (asked for again
 when the workspace is re-attached, `zettel-workspace-open-tabs--on-reattached');
 `waiting' once the daemon it stands on refused it so, naming itself (asked
-for again then too, on the next roster walk or link-up, and otherwise every
-`zettel-workspace-open-tabs--waiting-ask-seconds').
+for again then too, on a link-up or a change of its row, and otherwise when
+its wait is over, `zettel-workspace-open-tabs--waits').
 An id with no entry has never been asked for, or its open's stream ended
 unanswered.  A defvar, so a hot reload keeps every open tab.")
+
+(defvar zettel-workspace-open-tabs--waits (make-hash-table :test 'equal)
+  "Ref id -> (DELAY . DUE-MS), its last wait after a refusal.
+`zettel-workspace--ask-again-next' grows it at the next refusal.  An event that
+may have ended the refusal for the row (its reattach, a link-up) drops it,
+and so does every answer that is no such refusal.")
+
+(defvar zettel-workspace-open-tabs--waiting-due-ms nil
+  "The Unix millisecond the `:open-tabs-waiting' timer was armed for.")
 
 (defvar zettel-workspace-open-tabs--reattached-while-asked (make-hash-table :test 'equal)
   "Ref ids re-attached to a daemon while their open was in flight.
@@ -365,11 +380,16 @@ stream's close asks again for every workspace it left unanswered
 (add-hook 'zettel-workspace-webhost-page-removed-functions #'zettel-workspace-open-tabs--page-removed)
 
 (defun zettel-workspace-open-tabs--owed-p (row)
-  "Return non-nil when ROW must be asked for now."
+  "Return non-nil when ROW must be asked for now.
+A `waiting' one has a time of its own, and an event of its own ends it."
   (pcase (gethash (plist-get row :id) zettel-workspace-open-tabs--state)
-    ((or 'nil 'waiting) t)
+    ('nil t)
     ('dormant (not (plist-get row :backlogged)))
     (_ nil)))
+
+(defun zettel-workspace-open-tabs--waiting-p (row)
+  "Return non-nil when ROW waits for its time to be asked for again."
+  (eq (gethash (plist-get row :id) zettel-workspace-open-tabs--state) 'waiting))
 
 (defun zettel-workspace-open-tabs--dormant (id)
   "Mark workspace ID dormant: hidden, its tab back in the order, undrawn.
@@ -421,14 +441,24 @@ workspace the roster gives a tab, in tab order.  A workspace gone from them is
 forgotten; an open one the user now hid is withdrawn
 (`zettel-workspace-open-tabs--withdraw'), while one merely off the bar stays
 open;
-every one never asked for, or shown again, is asked for in ONE request."
+every one never asked for, or shown again, is asked for in ONE request, and so
+is a `waiting' one whose own row changed: that is news of it, where another
+workspace's row is not."
   (let ((wanted (make-hash-table :test 'equal)))
     (dolist (row rows) (puthash (plist-get row :id) t wanted))
     (dolist (id (hash-table-keys zettel-workspace-open-tabs--state))
       (unless (gethash id wanted)
         (remhash id zettel-workspace-open-tabs--state)
+        (remhash id zettel-workspace-open-tabs--waits)
         (remhash id zettel-workspace-open-tabs--reattached-while-asked))))
-  (setq zettel-workspace-open-tabs--rows rows)
+  (let* ((before (cl-shiftf zettel-workspace-open-tabs--rows rows))
+         (news (cl-remove-if-not
+                (lambda (row)
+                  (and (zettel-workspace-open-tabs--waiting-p row)
+                       (not (member row before))))
+                rows)))
+    (dolist (row news)
+      (remhash (plist-get row :id) zettel-workspace-open-tabs--state)))
   (dolist (row rows)
     (when (and (plist-get row :backlogged)
                (eq (gethash (plist-get row :id) zettel-workspace-open-tabs--state) 'open))
@@ -463,15 +493,22 @@ daemon's answer to an open still in flight for WS finds no row
           (cl-remove id zettel-workspace-open-tabs--rows
                      :key (lambda (row) (plist-get row :id)) :test #'equal))
     (remhash id zettel-workspace-open-tabs--state)
+    (remhash id zettel-workspace-open-tabs--waits)
     (remhash id zettel-workspace-open-tabs--reattached-while-asked)
     (remhash id zettel-workspace-open-tabs--page-waits)
     (zettel-workspace--info ws "elisp.open-tabs.forgotten ws={ws} id={id}" :ws ws :id id)))
 
-(defun zettel-workspace-open-tabs--ask-owed (&rest _)
+(defun zettel-workspace-open-tabs--ask-owed (&optional conn)
   "Ask again for every workspace of the last walk still owed an open.
-On a link-up: an open whose stream ended unanswered is asked for again
-once a daemon is serving."
-  (let ((owed (cl-remove-if-not #'zettel-workspace-open-tabs--owed-p zettel-workspace-open-tabs--rows)))
+On a link-up, which gives its CONN: an open whose stream ended unanswered is
+asked for again once a daemon is serving, and a refusal by that daemon is a
+first one."
+  (when conn (clrhash zettel-workspace-open-tabs--waits))
+  (let ((owed (cl-remove-if-not
+               (lambda (row)
+                 (or (zettel-workspace-open-tabs--owed-p row)
+                     (and conn (zettel-workspace-open-tabs--waiting-p row))))
+               zettel-workspace-open-tabs--rows)))
     (when owed
       (zettel-workspace-open-tabs--ask owed))))
 
@@ -511,6 +548,9 @@ ASKED is as `zettel-workspace-open-tabs--on-frame' takes it."
          (reattached (gethash id zettel-workspace-open-tabs--reattached-while-asked)))
     (remhash id zettel-workspace-open-tabs--reattached-while-asked)
     (remhash id zettel-workspace-open-tabs--page-waits)
+    (unless (memq (zettel-workspace-open-tabs--cause-arm outcome)
+                  zettel-workspace-open-tabs--handover-causes)
+      (remhash id zettel-workspace-open-tabs--waits))
     (pcase (plist-get outcome :arm)
       ((or :ready :failed)
        (cond
@@ -572,9 +612,9 @@ ASKED is as `zettel-workspace-open-tabs--on-frame' takes it."
 ;; sidebar numbered it 7).  The workspace's REATTACH is the moment a daemon
 ;; serves it (`zettel-workspace-host-reattached-functions'), so it is asked for
 ;; again then: once per reattach, never on a walk, so a long handover is not
-;; asked for on every roster push.  A `waiting' row alone is asked for by a
-;; walk and on a timer too: a daemon can adopt it with no participant to call,
-;; and then neither a reattach nor a changed row says so here.
+;; asked for on every roster push.  A `waiting' row alone is asked for on a
+;; timer too: a daemon can adopt it with no participant to call, and then
+;; neither a reattach nor a changed row says so here.
 
 (defun zettel-workspace-open-tabs--handed-over (row id ws refused reattached asked)
   "Take workspace WS's (ref ID, walk ROW) handover refusal REFUSED.
@@ -589,10 +629,11 @@ once when WS already stands on it.  Its tab opens without waiting for the
 handover, and the incumbent's `transferred' push moves it on later.
 
 ONE REFUSAL NEVER EARNS AN ASK OF THE DAEMON THAT GAVE IT.  Every daemon is
-reached at one shared address, so the daemon a refusal names is the one that
-was asked, and one tab was asked for over 100 times a second for as long as
-its handover lasted (2026-12-23).  Such a row is `waiting', and is asked for
-again after `zettel-workspace-open-tabs--waiting-ask-seconds' at the latest."
+reached at one shared address, so a `not_yet_adopted' names no daemon, or, from
+an older build, the one that was asked, and one tab was asked for over 100
+times a second for as long as its handover lasted (2026-12-23).  Such a row is
+`waiting', and is asked for again after a wait that grows with each refusal
+\(`zettel-workspace-open-tabs--waits'), or sooner on an event."
   (let ((address (zettel-workspace-open-tabs--serving-address refused)))
     (zettel-workspace--info ws "elisp.open-tabs.refused-handover ws={ws} id={id} cause={cause} reattached={reattached} serving={serving}"
                       :ws ws :id id :cause (zettel-workspace-open-tabs--cause-word refused) :reattached (and reattached t) :serving (prin1-to-string address))
@@ -600,34 +641,73 @@ again after `zettel-workspace-open-tabs--waiting-ask-seconds' at the latest."
       (puthash id 'handover zettel-workspace-open-tabs--state)
       (cond
        (reattached (zettel-workspace-open-tabs--ask-again row "reattached-while-asked"))
-       ((null address)
+       ((eq (zettel-workspace-open-tabs--cause-arm refused) :transferring-away)
         (zettel-workspace-open-tabs--say "{ws}: moving to the new daemon; its tab opens once it has." :ws ws))
-       ((zettel-workspace-host-view-where-served ws address "open-tabs-not-yet-adopted"))
-       ((and (null asked) (zettel-workspace-open-tabs--serving-conn ws))
+       ((and address (zettel-workspace-host-view-where-served ws address "open-tabs-not-yet-adopted")))
+       ((and address (null asked) (zettel-workspace-open-tabs--serving-conn ws))
         (zettel-workspace-open-tabs--ask-again row "served-elsewhere"))
        (t
         (puthash id 'waiting zettel-workspace-open-tabs--state)
-        (zettel-workspace-open-tabs--arm-waiting-ask)
-        (zettel-workspace--info ws "elisp.open-tabs.handover-waits ws={ws} id={id}" :ws ws :id id))))
+        (let ((wait (zettel-workspace-open-tabs--wait id)))
+          (zettel-workspace-open-tabs--arm-waiting-ask)
+          (zettel-workspace--info ws "elisp.open-tabs.handover-waits ws={ws} id={id} seconds={seconds}"
+                            :ws ws :id id :seconds (car wait))))))
     (zettel-workspace-open-tabs--maybe-land-startup)))
 
-(defun zettel-workspace-open-tabs--arm-waiting-ask ()
-  "Have the `waiting' rows asked for later, unless that is armed already.
-One armed before stands, so refusals that keep coming never put it off."
-  (unless (zettel-workspace--timer-armed-p :open-tabs-waiting)
-    (zettel-workspace--register-timer
-     :open-tabs-waiting
-     (run-with-timer zettel-workspace-open-tabs--waiting-ask-seconds nil
-                     #'zettel-workspace-open-tabs--ask-owed))))
+(defun zettel-workspace-open-tabs--wait (id)
+  "Record and answer row ID's next wait, longer than its last."
+  (puthash id (zettel-workspace--ask-again-next
+               (gethash id zettel-workspace-open-tabs--waits)
+               zettel-workspace-open-tabs--waiting-ask-seconds
+               (zettel-workspace--now-unix-ms))
+           zettel-workspace-open-tabs--waits))
 
-(defun zettel-workspace-open-tabs--rearm-waiting-ask ()
-  "Arm the ask of the `waiting' rows when a row waits.
-Run as this file loads: a reload can cancel every timer, and the rows that
-wait outlive it."
-  (when (memq 'waiting (hash-table-values zettel-workspace-open-tabs--state))
+(defun zettel-workspace-open-tabs--waiting ()
+  "Return (ID . DUE-MS) for every `waiting' row.
+A row an older load of this file left without a wait starts one."
+  (let (waiting)
+    (maphash (lambda (id state)
+               (when (eq state 'waiting)
+                 (push (cons id (cdr (or (gethash id zettel-workspace-open-tabs--waits)
+                                         (zettel-workspace-open-tabs--wait id))))
+                       waiting)))
+             zettel-workspace-open-tabs--state)
+    waiting))
+
+(defun zettel-workspace-open-tabs--arm-waiting-ask ()
+  "Have the `waiting' rows asked for when the first of them is due.
+One timer serves them all.  One armed for no later stands, so refusals that
+keep coming never put it off."
+  (when-let ((waiting (zettel-workspace-open-tabs--waiting)))
+    (let ((due (apply #'min (mapcar #'cdr waiting))))
+      (unless (and (zettel-workspace--timer-armed-p :open-tabs-waiting)
+                   zettel-workspace-open-tabs--waiting-due-ms
+                   (<= zettel-workspace-open-tabs--waiting-due-ms due))
+        (setq zettel-workspace-open-tabs--waiting-due-ms due)
+        (zettel-workspace--register-timer
+         :open-tabs-waiting
+         (run-with-timer (max 0 (/ (- due (zettel-workspace--now-unix-ms)) 1000.0)) nil
+                         #'zettel-workspace-open-tabs--ask-waiting))))))
+
+(defun zettel-workspace-open-tabs--ask-waiting ()
+  "Ask again for every `waiting' row whose wait is over, in one request.
+The rest are asked for when they are due."
+  (setq zettel-workspace-open-tabs--waiting-due-ms nil)
+  (let ((by (+ (zettel-workspace--now-unix-ms) zettel-workspace-open-tabs--waiting-slack-ms))
+        rows)
+    (dolist (waiting (zettel-workspace-open-tabs--waiting))
+      (when (<= (cdr waiting) by)
+        (if-let ((row (zettel-workspace-open-tabs--row (car waiting))))
+            (push row rows)
+          ;; No row of the last walk: a walk that lists it again asks for it.
+          (remhash (car waiting) zettel-workspace-open-tabs--state)
+          (remhash (car waiting) zettel-workspace-open-tabs--waits))))
+    (when rows
+      (zettel-workspace-open-tabs--ask rows))
     (zettel-workspace-open-tabs--arm-waiting-ask)))
 
-(zettel-workspace-open-tabs--rearm-waiting-ask)
+;; A reload can cancel every timer, and the rows that wait outlive it.
+(zettel-workspace-open-tabs--arm-waiting-ask)
 
 (defun zettel-workspace-open-tabs--serving-address (refused)
   "Return the daemon address REFUSED\='s `not_yet_adopted' names, or nil."
@@ -659,6 +739,7 @@ Held by a handover refusal, it is asked for again now; with its open in
 flight, the refusal that may still come is asked for again on arrival."
   (let* ((row (zettel-workspace-open-tabs--ws-row ws))
          (id (plist-get row :id)))
+    (when id (remhash id zettel-workspace-open-tabs--waits))
     (pcase (and row (gethash id zettel-workspace-open-tabs--state))
       ((or 'handover 'waiting) (zettel-workspace-open-tabs--ask-again row "reattached"))
       ('in-flight (puthash id t zettel-workspace-open-tabs--reattached-while-asked)))))
