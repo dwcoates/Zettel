@@ -121,12 +121,14 @@ type verbs struct {
 	// and whom at most one user prompt has followed (standings.go
 	// TakeBackOneShot).
 	stopped sync.Map
-	// dirGates serialize, per workspace, every step that finds its directory
-	// gone and brings it back: an Open, and the missing-directory settle
-	// (SettleMissingDirectory). Each is held across the whole step, so a
-	// second step never finds a directory the first is still restoring, and
+	// dirGates are this process's half of the workspaces' directory gates,
+	// taken only by holdDirGate (dirgate.go), whose kernel lock is the half
+	// that holds across daemons. They serialize, per workspace, every step
+	// that finds its directory gone and brings it back: an Open, and the
+	// missing-directory settle (SettleMissingDirectory). Each is held across
+	// the whole step, so a second step never finds a directory the first is still restoring, and
 	// never answers before the first has bound the restored workspace's
-	// views (open.go). A finish holds it from just before its record until
+	// views (open.go). A finish holds it from before it ends the session until
 	// its worktree is gone (finish.go leaveTreeBehind), so no step acts on a
 	// tree that is being removed.
 	//

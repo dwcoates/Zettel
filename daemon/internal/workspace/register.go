@@ -280,11 +280,15 @@ func (v *verbs) settleRegistered(ctx context.Context, global dlog.Logger, normal
 	// daemon's own guarantee that the main worktree exists, never Emacs
 	// meaning to hold it.
 	if !created && record.Finished && facts.Finish == nil {
-		// A FINISH STILL REMOVING THE WORKTREE IS WAITED FOR (dirGates), so
+		// A FINISH STILL REMOVING THE WORKTREE IS WAITED FOR (holdDirGate), so
 		// the row is never re-opened over a tree on its way out; one the
 		// removal took is restored from its branch when the roster publishes
 		// (SettleMissingDirectory).
-		v.dirGates.Lock(record.ID)()
+		release, err := v.holdDirGate(ctx, log, opRegister, record.ID)
+		if err != nil {
+			return wsm.Workspace{}, fmt.Errorf("register %q: %w", normalized, err)
+		}
+		release()
 		if err := v.deps.DB.Reopen(ctx, record.ID, v.deps.Instance); err != nil {
 			// A CLOSED CHILD OF A PARENT THAT IS NOT OPEN STAYS CLOSED
 			// (wsm/family.go): the announcement is refused parent_not_open.

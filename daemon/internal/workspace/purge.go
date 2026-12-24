@@ -105,6 +105,10 @@ func (v *verbs) purge(ctx context.Context, log dlog.Logger, record wsm.Workspace
 	if err := v.deps.Accounts.DeleteProject(ctx, record.Dir); err != nil {
 		return fmt.Errorf("purge %q: delete its transcripts: %w", ws, err)
 	}
+	if err := v.removeDirGate(ws); err != nil {
+		log.Error(opPurge, "could not remove the workspace's directory gate; its transcripts are deleted, and the purge stays owed", dlog.Context{"gate": v.dirGatePath(ws), "cause": err.Error()})
+		return fmt.Errorf("purge %q: remove its directory gate: %w", ws, err)
+	}
 	report, err := v.deps.DB.Forget(ctx, ws)
 	if err != nil {
 		log.Error(opPurge, "could not forget the workspace's record; its transcripts are deleted, and the purge stays owed", dlog.Context{"cause": err.Error()})

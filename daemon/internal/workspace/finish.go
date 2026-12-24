@@ -162,13 +162,18 @@ func (v *verbs) finish(ctx context.Context, ws ids.WorkspaceID, by wsm.FinishCau
 	if err != nil {
 		return fmt.Errorf("finish %q: %w", ws, err)
 	}
-	if _, err := v.endSession(ctx, log, ws, "FinishWorkspace"); err != nil {
-		return fmt.Errorf("finish %q: %w", ws, err)
-	}
 	// THE DIRECTORY GATE IS TAKEN BEFORE THE RECORD, and given back once the
 	// tree is gone (leaveTreeBehind), so no reopen of the finished workspace
-	// falls between the two.
-	releaseDir := v.dirGates.Lock(ws)
+	// falls between the two, on this daemon or on another. It is taken before
+	// the session is ended, so a gate that cannot be had changes nothing.
+	releaseDir, err := v.holdDirGate(ctx, log, opFinish, ws)
+	if err != nil {
+		return fmt.Errorf("finish: %w", err)
+	}
+	if _, err := v.endSession(ctx, log, ws, "FinishWorkspace"); err != nil {
+		releaseDir()
+		return fmt.Errorf("finish %q: %w", ws, err)
+	}
 	if err := v.markFinished(ctx, ws, wsm.Finish{At: v.now(), By: by, Outcome: outcome}, children); err != nil {
 		releaseDir()
 		// A PARENT WITH OPEN CHILDREN STAYS OPEN (wsm/family.go): the refusal
@@ -265,7 +270,7 @@ func (v *verbs) recordFinished(ctx context.Context, log dlog.Logger, record wsm.
 // Removing a worktree took about 0.9s of a 1.1s finish, and nothing the user
 // sees waits for it: the row is finished already.
 //
-// RELEASE GIVES BACK THE WORKSPACE'S DIRECTORY GATE (dirGates), which the
+// RELEASE GIVES BACK THE WORKSPACE'S DIRECTORY GATE (holdDirGate), which the
 // finish took BEFORE it recorded itself. So a reopen asked meanwhile waits for
 // the removal and then restores the tree from its branch, and never finds a
 // tree that is being removed.

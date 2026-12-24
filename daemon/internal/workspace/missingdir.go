@@ -47,9 +47,13 @@ func (v *verbs) SettleMissingDirectory(ctx context.Context, op string, ws wsm.Wo
 		dlog.KeyWorkspaceDir: ws.Dir,
 		"error":              statErr.Error(),
 	}
-	// THE SETTLE TAKES THE WORKSPACE'S DIRECTORY GATE (dirGates), so it never
-	// restores beside an Open restoring the same directory.
-	defer v.dirGates.Lock(ws.ID)()
+	// THE SETTLE TAKES THE WORKSPACE'S DIRECTORY GATE (holdDirGate), so it
+	// never restores beside an Open restoring the same directory.
+	release, err := v.holdDirGate(ctx, log, op, ws.ID)
+	if err != nil {
+		return false, fmt.Errorf("settle the missing directory: %w", err)
+	}
+	defer release()
 	// THE ROW IS READ AGAIN, AFTER THE STAT THAT FOUND THE DIRECTORY GONE.
 	// The caller's row was read BEFORE that stat, and every teardown writes
 	// its row first (a landing stamps merged_at and closes it, a nuke stamps
