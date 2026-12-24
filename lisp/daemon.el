@@ -933,13 +933,18 @@ LABELS is (RUNNING . DONE), what the build is called while and after it runs."
    "build failure: {detail}" :detail detail)
   (zettel-workspace-daemon--refresh-segment))
 
+(defvar zettel-workspace-daemon--launch-late nil
+  "Non-nil when the standing launch failure is a daemon not heard from in time.
+Such a daemon may still come to serve, which ends the failure.")
+
 (defun zettel-workspace-daemon--report-launch-failure (detail)
   "Surface launch failure DETAIL: an error line, an echo, the segment.
 LOUD BY CONTRACT.  The failures this reports — a missing account root, a
 daemon that exits before it publishes its address — used to show up only as
 a status-2 log line followed by a thirty-second boot timeout, with every
 verb afterwards failing on a nil connection."
-  (setq zettel-workspace-daemon-launch-failure detail)
+  (setq zettel-workspace-daemon-launch-failure detail
+        zettel-workspace-daemon--launch-late nil)
   (zettel-workspace--error '(:zettel-workspace-central "the resident daemon lifecycle spans workspaces") "elisp.daemon.launch-failed detail={detail}" :detail detail)
   ;; Same one-call rule as the build failure above, and loud for the same
   ;; reason: a daemon that never launched is not progress chatter. The slug
@@ -948,10 +953,6 @@ verb afterwards failing on a nil connection."
    '(:zettel-workspace-central "the resident daemon lifecycle spans workspaces")
    "launch failure: {detail}" :detail detail)
   (zettel-workspace-daemon--refresh-segment))
-
-(defvar zettel-workspace-daemon--launch-late nil
-  "Non-nil when the standing launch failure is a daemon not heard from in time.
-Such a daemon may still come to serve, which ends the failure.")
 
 (defun zettel-workspace-daemon--clear-launch-failure ()
   "Clear a recorded launch failure and take its mode-line segment down."
@@ -1278,10 +1279,14 @@ dependence on the scheduler and no sleep anywhere."
                      ((pred integerp) "the daemon started with Emacs")
                      (_ "the daemon"))))
         (zettel-workspace-daemon--cancel-boot-wait)
-        (zettel-workspace-daemon--report-launch-failure
-         (format "%s published no address in %.0f seconds"
-                 which zettel-workspace-daemon-boot-timeout-seconds))
-        (setq zettel-workspace-daemon--launch-late t))
+        ;; A failure of another kind says more than that this daemon is late: a
+        ;; crash loop names the panic it dies of.
+        (when (or zettel-workspace-daemon--launch-late
+                  (null zettel-workspace-daemon-launch-failure))
+          (zettel-workspace-daemon--report-launch-failure
+           (format "%s published no address in %.0f seconds"
+                   which zettel-workspace-daemon-boot-timeout-seconds))
+          (setq zettel-workspace-daemon--launch-late t)))
       (when on-ready (funcall on-ready nil)))
      ((eq zettel-workspace-daemon--boot-process 'claim-lost)
       (zettel-workspace-daemon--boot-ask-claim))

@@ -1275,6 +1275,24 @@ path asks."
       ;; Assert
       (should (string-match-p (cdr case) (or zettel-workspace-daemon-launch-failure ""))))))
 
+(ert-deftest zettel-workspace-test-daemon-a-late-daemon-hides-no-other-failure ()
+  "A crash loop stands through a boot timeout and the link after it, and a
+failure reported after a late one is not taken for late."
+  (dolist (order '(timeout-last timeout-first))
+    (zettel-workspace-test-daemon--with-harness
+      ;; Arrange
+      (let ((report (lambda () (zettel-workspace-daemon--report-launch-failure "the daemon is crash-looping"))))
+        (zettel-workspace-daemon-ensure)
+        (when (eq order 'timeout-last) (funcall report))
+        (setq zettel-workspace-daemon--boot-deadline 0)
+        (zettel-workspace-daemon--boot-tick)
+        (when (eq order 'timeout-first) (funcall report)))
+      ;; Act
+      (zettel-workspace-daemon--clear-late-launch 'the-connection)
+      ;; Assert
+      (should (equal zettel-workspace-daemon-launch-failure "the daemon is crash-looping"))
+      (should (zettel-workspace-test-daemon--logged-p :error "elisp.daemon.boot-timeout")))))
+
 (ert-deftest zettel-workspace-test-daemon-a-link-ends-the-failure-of-a-late-daemon-alone ()
   "A daemon that serves after all is no failure; a crash loop stays reported."
   (dolist (late '(t nil))
