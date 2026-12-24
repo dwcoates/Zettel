@@ -90,6 +90,9 @@ type process struct {
 	// otherwise. The boot owes the merge queue lead a check of those that
 	// did not die with the host (anyCrash).
 	Died []predecessorDeath
+	// Elders are the daemons that ran when this one booted, by instance
+	// (daemonaddr.LiveOthers).
+	Elders []string
 	// HostBoot is the host's boot instant this daemon runs under, zero when
 	// the host would not say; the life lock names it, and a reap compares a
 	// death's against it.
@@ -481,9 +484,9 @@ func run(ctx context.Context, opts options, h hooks) error {
 	// A lock that cannot be probed is recorded at ERROR, never read as no
 	// death; the deaths reaped beside it are still recorded.
 	var died []predecessorDeath
-	_, deaths, err := daemonaddr.LiveOthers(layout.DaemonAddr(), string(instance))
+	elders, deaths, err := daemonaddr.LiveOthers(layout.DaemonAddr(), string(instance))
 	if err != nil {
-		log.Error("daemon.cmd.life", "the other daemons' life locks could not all be judged at boot; a death among them is recorded by the next reap", dlog.Context{
+		log.Error("daemon.cmd.life", "the other daemons' life locks could not all be judged at boot; a death among them is recorded by the next reap, and one still running is not counted among this daemon's elders", dlog.Context{
 			"state_dir": layout.Dir(), "instance": string(instance), "deaths_reaped": len(deaths), "error": err.Error()})
 	}
 	for _, death := range deaths {
@@ -672,6 +675,7 @@ func run(ctx context.Context, opts options, h hooks) error {
 
 	built, err := h.Graph(serving, process{
 		Died:       died,
+		Elders:     elders,
 		HostBoot:   hostBoot,
 		Opts:       opts,
 		Contracts:  contracts,

@@ -35,6 +35,7 @@ import (
 	"zettel/daemon/internal/configmonitor"
 	"zettel/daemon/internal/creategate"
 	"zettel/daemon/internal/daemonaddr"
+	"zettel/daemon/internal/daemonpeers"
 	"zettel/daemon/internal/deployedversion"
 	"zettel/daemon/internal/deployprogress"
 	"zettel/daemon/internal/desktopnotify"
@@ -1670,6 +1671,14 @@ func buildGraph(ctx context.Context, p process) (*graph, error) {
 		return nil, fmt.Errorf("zettel: build the rollout controller: %w", err)
 	}
 	rolloutRef.bind(rolloutController)
+	addressOf := func(instance ids.InstanceID) (string, bool, error) {
+		return instanceAddress(p.Layout.DaemonAddr(), instance)
+	}
+	// THE OTHER LIVE DAEMONS: Emacs is stood on each, and each is asked for
+	// what it alone holds of the workspaces it serves.
+	peers := daemonpeers.New(daemonpeers.Deps{
+		Elders: p.Elders, InstanceAddress: addressOf, SuccessorAddress: rolloutController.SuccessorAddress, Log: log,
+	})
 	// ONLY THE DAEMON THAT SERVES A SUBSCRIBER RETIRES ITS WAITING NOTICE.
 	servedHolds := promptroute.NewHolds(queue, rolloutController, log)
 	holdsRef.bind(servedHolds)
@@ -2327,20 +2336,19 @@ func buildGraph(ctx context.Context, p process) (*graph, error) {
 			ServingElsewhere: func(ctx context.Context, ws ids.WorkspaceID) (string, bool, error) {
 				return servingElsewhere(ctx, p.DB, p.Layout.DaemonAddr(), p.Instance, ws)
 			},
-			InstanceAddress: func(instance ids.InstanceID) (string, bool, error) {
-				return instanceAddress(p.Layout.DaemonAddr(), instance)
-			},
-			ColdGateOf:   fleet.StandingColdGate,
-			AwaitTurnEnd: fleet.AwaitTurnEnd,
-			Creates:      creates,
-			Feed:         feedResolver,
-			Images:       imageSources,
-			Footer:       footerResolver,
-			Topbar:       topbarResolver,
-			Sidebar:      sidebarResolver,
-			Memory:       memoryPopups,
-			Chat:         chatService,
-			Gathers:      gathers,
+			InstanceAddress: addressOf,
+			Peers:           peers,
+			ColdGateOf:      fleet.StandingColdGate,
+			AwaitTurnEnd:    fleet.AwaitTurnEnd,
+			Creates:         creates,
+			Feed:            feedResolver,
+			Images:          imageSources,
+			Footer:          footerResolver,
+			Topbar:          topbarResolver,
+			Sidebar:         sidebarResolver,
+			Memory:          memoryPopups,
+			Chat:            chatService,
+			Gathers:         gathers,
 			Revisions: revision.New(revision.Deps{
 				Shims: fleet, Feed: feedResolver, Status: footerResolver, Owed: p.DB, Bound: revision.Bound, Now: time.Now,
 				PromptsDir: paths.PromptsDir, Life: ctx, Log: log,
@@ -2357,7 +2365,7 @@ func buildGraph(ctx context.Context, p process) (*graph, error) {
 			NewsDigest:           digest,
 			Resources:            p.Resources,
 			TestGovernor:         testgovernor.For(paths.Zettel),
-			ResourcesHost:        resourcesclient.Host{Self: os.Getpid(), Emacs: p.Metrics, Pages: heldPages},
+			ResourcesHost:        resourcesclient.Host{Self: os.Getpid(), Emacs: p.Metrics, Pages: heldPages, Peers: peers, Dial: h2cclient.Client(), Log: log},
 			ClassifierPrompt:     classifierPrompt,
 			EditorInstances:      editors,
 			Opens:                opens,
