@@ -774,7 +774,9 @@ func (s *sidecar) checkReports(unseen []string) {
 		w.changed, w.checking = true, true
 	}
 	for _, dir := range unseen {
-		if _, pending := s.dirs[dir]; !pending && s.paths.reports(dir) {
+		// Nor does a directory whose reported change is still to be looked at,
+		// for the first time or because the look could not read it.
+		if _, pending := s.dirs[dir]; !pending && !s.again[dir] && s.paths.reports(dir) {
 			s.missed[dir] = s.now()
 		}
 	}

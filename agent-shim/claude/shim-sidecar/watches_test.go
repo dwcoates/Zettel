@@ -141,6 +141,23 @@ func TestAPathThatIsNotThereIsLookedForAndIsNoError(t *testing.T) {
 	}
 }
 
+func TestAPathBelowAFileIsNotThereAndIsNoError(t *testing.T) {
+	// Arrange.
+	w := newWatchHarness(t)
+	path := filepath.Join(w.file(t, "file"), "below")
+
+	// Act.
+	w.watches.keep(wanted(path))
+
+	// Assert.
+	if w.watches.reports(path) {
+		t.Fatal("a path that is not there is said to be reported")
+	}
+	if got := w.stated(t, "error"); len(got) != 0 {
+		t.Fatalf("path-watch errors = %+v, want none", got)
+	}
+}
+
 func TestAKernelSetThatWillNotOpenRefusesEveryPathOnce(t *testing.T) {
 	// Arrange.
 	w := newWatchHarness(t)

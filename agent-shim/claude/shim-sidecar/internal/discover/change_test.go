@@ -4,6 +4,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"syscall"
 	"testing"
 	"time"
 )
@@ -182,6 +183,26 @@ func TestChangeProbeForgetsAVanishedDirectory(t *testing.T) {
 	// Assert: a directory that is gone stops costing a stat every poll.
 	if _, known := d.probed[tasks]; known {
 		t.Fatalf("the vanished tasks directory is still a probe candidate")
+	}
+}
+
+func TestChangeProbeForgetsADirectoryWhoseParentIsAFileNow(t *testing.T) {
+	// Arrange.
+	d, base, _, logs := fixture(t, "config-a/projects/proj/sess-1/subagents/agent-a0.jsonl")
+	d.Scan()
+	session := Normalize(filepath.Join(base, "config-a/projects/proj/sess-1"))
+	must(t, os.RemoveAll(session))
+	must(t, os.WriteFile(session, nil, 0o644))
+
+	// Act.
+	_, unread := d.ScanChanged(map[string]bool{filepath.Join(session, "subagents"): true})
+
+	// Assert: it is gone like any other, and not a directory nobody may read.
+	if len(unread) != 0 || d.IsCandidate(filepath.Join(session, "subagents")) {
+		t.Fatalf("%v is to be looked at again, want the directory forgotten", unread)
+	}
+	if got := opsAt(parseLogLines(t, *logs), "discover-change", "warn"); len(got) != 0 {
+		t.Fatalf("a directory that is gone was stated: %+v", got)
 	}
 }
 
@@ -478,6 +499,66 @@ func TestNoteScannedNamesTheDirectoriesWhoseChangeNothingLookedAt(t *testing.T) 
 				t.Fatalf("unseen = %v, want %v", unseen, want)
 			}
 		})
+	}
+}
+
+// TestAScanThatCouldNotReadADirectoryTeachesNothingOfIt: it answers what the
+// directory held when it was last listed, and an enumeration has seen it since.
+func TestAScanThatCouldNotReadADirectoryTeachesNothingOfIt(t *testing.T) {
+	// Arrange: a transcript is deleted and the directory enumerated, and then
+	// the scan cannot list it.
+	const project = "config-a/projects/proj"
+	d, base, _, _ := fixture(t, project+"/sess-1.jsonl", project+"/sess-2.jsonl")
+	disk := watch(d)
+	d.NoteScanned(d.Scan())
+	dir := Normalize(filepath.Join(base, project))
+	reported(d, dir)
+	deleted := filepath.Join(dir, "sess-2.jsonl")
+	must(t, os.Remove(deleted))
+	reported(d, dir)
+	disk.RefuseList[dir] = syscall.ENFILE
+
+	// Act.
+	unseen := d.NoteScanned(d.Scan())
+
+	// Assert: no change is owed, and the name is new when it is used again.
+	if len(unseen) != 0 {
+		t.Fatalf("the scan named %v, want nothing of a directory it could not read", unseen)
+	}
+	write(t, deleted)
+	if got := paths(t, dir, probed(reported(d, dir))); !slices.Equal(got, []string{"sess-2.jsonl"}) {
+		t.Fatalf("the enumeration answered %v, want the transcript made again", got)
+	}
+}
+
+func TestUnreadIsEverythingUnderADirectoryTheLastScanCouldNotRead(t *testing.T) {
+	// Arrange.
+	d, base, _, _ := fixture(t, everyShape...)
+	disk := watch(d)
+	project := Normalize(filepath.Join(base, "config-a/projects/proj"))
+	tests := []struct {
+		name string
+		path string
+		want bool
+	}{
+		{name: "a file in it", path: filepath.Join(project, "new.jsonl"), want: true},
+		{name: "a file in a directory under it that no scan met", path: filepath.Join(project, "new", "subagents", "agent-x.jsonl"), want: true},
+		{name: "a file beside it", path: project + "-2/new.jsonl"},
+	}
+	disk.RefuseStat[project] = syscall.ENFILE
+	d.Scan()
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Act, Assert.
+			if got := d.Unread(tt.path); got != tt.want {
+				t.Fatalf("Unread(%s) = %t, want %t", tt.path, got, tt.want)
+			}
+		})
+	}
+	clear(disk.RefuseStat)
+	d.Scan()
+	if path := tests[0].path; d.Unread(path) {
+		t.Fatalf("Unread(%s) after a scan that read everything", path)
 	}
 }
 

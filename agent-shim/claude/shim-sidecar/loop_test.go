@@ -1257,6 +1257,56 @@ func TestADirectoryThatCouldNotBeReadIsLookedAtAgain(t *testing.T) {
 	requireTaken(t, h.store, "line-2")
 }
 
+// TestARescanFindingWhatAFailedLookOwesBlamesNobody: the kernel did report the
+// directory, and it is still to be looked at when the rescan reads it.
+func TestARescanFindingWhatAFailedLookOwesBlamesNobody(t *testing.T) {
+	// Arrange.
+	h := newHarness(t, &fakeStore{})
+	dir := filepath.Dir(h.transcript(t, "sess-1", typed(1)))
+	h.begin(t)
+	h.forget()
+	h.transcript(t, "sess-2", typed(2))
+	h.unlistable(t, dir)
+	h.report(t, dir)
+	h.settle(t)
+	h.listable(t, dir)
+
+	// Act: the rescan is due before the next look at everything.
+	h.advance(h.sc.options.RescanInterval)
+	h.settle(t)
+	h.advance(lookInterval)
+	h.settle(t)
+
+	// Assert.
+	requireTaken(t, h.store, "line-2")
+	h.requireNone(t, "path-watch", "warn")
+}
+
+// TestAFileFoundBeforeARescanThatCouldNotReadItsDirectoryIsKept: the rescan
+// answers the directory as it last knew it, without the file.
+func TestAFileFoundBeforeARescanThatCouldNotReadItsDirectoryIsKept(t *testing.T) {
+	// Arrange: a session's transcript is found before its record is.
+	h := newHarness(t, &fakeStore{})
+	dir := filepath.Dir(h.transcript(t, "sess-1", typed(1)))
+	h.begin(t)
+	h.inactiveTranscript(t, "sess-new", typed(2))
+	h.report(t, dir)
+	h.settle(t)
+	h.forget()
+	h.unlistable(t, dir)
+	h.advance(h.sc.options.RescanInterval)
+	h.settle(t)
+	h.listable(t, dir)
+
+	// Act.
+	h.activate(t, "sess-new")
+	h.advance(lookInterval)
+	h.settle(t)
+
+	// Assert.
+	requireTaken(t, h.store, "line-2")
+}
+
 func TestIdentityRecordsThatCouldNotBeReadAreLookedAtAgain(t *testing.T) {
 	// Arrange: a session starts while the records cannot be listed.
 	h := newHarness(t, &fakeStore{})

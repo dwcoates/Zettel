@@ -575,16 +575,22 @@ func (s *sidecar) forgetVanished(target, resolved discover.Target, err error) {
 // pruneDormant forgets every dormant file a full scan no longer found, and the
 // stated read failure of every file it no longer found, dormant or not. A
 // vanished file offered for watching between scans is forgotten at once
-// (forgetVanished).
+// (forgetVanished). A file under a directory the scan could not read was not
+// looked for, so it stays.
 func (s *sidecar) pruneDormant(scanned []discover.Target) {
 	present := make(map[string]bool, len(scanned))
 	for _, target := range scanned {
 		present[target.Path] = true
 	}
 	for path := range s.dormant {
-		if !present[path] {
-			s.forgetDormant(path)
+		if present[path] {
+			continue
 		}
+		if s.disc.Unread(path) {
+			present[path] = true
+			continue
+		}
+		s.forgetDormant(path)
 	}
 	s.held.forgetGoneFailures(present)
 }

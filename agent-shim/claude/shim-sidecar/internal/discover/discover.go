@@ -236,6 +236,9 @@ type Discoverer struct {
 	projects     []*dirNode
 	spools       *dirNode
 	scanFailures map[string]scanFailure
+	// unread are the directories the last scan could not read, and those under
+	// them: it answered each one's last listing.
+	unread map[string]bool
 	// pass counts the full scans. metas is every meta file as last parsed, and
 	// spawnCalls every spawning call read out of a parent transcript, each kept
 	// while the files it was read from stand unchanged.
@@ -282,6 +285,7 @@ func New(configRoots []string, spoolRoot string, log *logging.Bound) *Discoverer
 		projects:     projects,
 		spools:       &dirNode{},
 		scanFailures: map[string]scanFailure{},
+		unread:       map[string]bool{},
 		metas:        map[string]*kept[Meta]{},
 		spawnCalls:   map[string]*kept[string]{},
 
@@ -310,6 +314,7 @@ func (d *Discoverer) Scan() []Target {
 	d.log.With(logging.Context{Operation: "discover-scan"}).
 		LogVerbose("scan start config_roots={config_roots_length} spool_root=\"{spool_root}\"", logging.Values{"config_roots_length": len(d.configRoots), "spool_root": d.spoolRoot})
 	d.pass++
+	d.unread = map[string]bool{}
 	look := d.now()
 	out := make([]Target, 0, d.lastTargets)
 	seen := make(map[string]bool, d.lastTargets)
@@ -353,6 +358,22 @@ func (d *Discoverer) Scan() []Target {
 	d.reportHolds()
 	d.log.With(logging.Context{Operation: "discover-scan"}).LogVerbose("scan complete targets={out_length}", logging.Values{"out_length": len(out)})
 	return out
+}
+
+// Unread reports whether the last Scan could not read a directory that path lies
+// under, so what it answered of path, or did not, is what it knew before.
+func (d *Discoverer) Unread(path string) bool {
+	if len(d.unread) == 0 {
+		return false
+	}
+	for dir := filepath.Dir(path); ; dir = filepath.Dir(dir) {
+		if d.unread[dir] {
+			return true
+		}
+		if dir == filepath.Dir(dir) {
+			return false
+		}
+	}
 }
 
 // answer is one found file's target, and false for one that has none or whose

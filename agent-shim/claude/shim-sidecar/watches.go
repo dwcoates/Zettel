@@ -19,11 +19,11 @@ package main
 
 import (
 	"errors"
-	"io/fs"
 	"sort"
 	"sync/atomic"
 
 	"zettel/logging/kernelevent"
+	"zettel/shim-claude-sidecar/internal/disk"
 	"zettel/shim-claude-sidecar/internal/logging"
 )
 
@@ -168,7 +168,7 @@ func (p *pathWatches) answer(path string, err error) {
 			state.stated = false
 			bound.Log("the kernel watches this path again; what changed meanwhile is read now", nil)
 		}
-	case errors.Is(err, fs.ErrNotExist):
+	case disk.Gone(err):
 		bound.LogVerbose("this path is not there to be watched; it is looked for once a second", nil)
 	case state.stated:
 		bound.LogVerbose("the kernel still will not watch this path: {cause}", logging.Values{"cause": err.Error()})
@@ -201,7 +201,7 @@ func (p *pathWatches) take() []string {
 		if refusal != nil {
 			p.answer(path, refusal)
 		}
-		if !errors.Is(refusal, fs.ErrNotExist) {
+		if !disk.Gone(refusal) {
 			changed = append(changed, path)
 		}
 	}

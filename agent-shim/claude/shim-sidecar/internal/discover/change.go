@@ -1,14 +1,13 @@
 package discover
 
 import (
-	"errors"
-	"io/fs"
 	"os"
 	"path/filepath"
 	"sort"
 	"strings"
 	"time"
 
+	"zettel/shim-claude-sidecar/internal/disk"
 	"zettel/shim-claude-sidecar/internal/logging"
 )
 
@@ -119,7 +118,7 @@ func (d *Discoverer) ScanChanged(dirs map[string]bool) (out []ChangedDir, unread
 		stats++
 		info, err := os.Stat(item.dir)
 		if err != nil {
-			if errors.Is(err, fs.ErrNotExist) {
+			if disk.Gone(err) {
 				d.forgetDir(item.dir)
 				continue
 			}
@@ -138,7 +137,7 @@ func (d *Discoverer) ScanChanged(dirs map[string]bool) (out []ChangedDir, unread
 		}
 		entries, err := os.ReadDir(item.dir)
 		if err != nil {
-			if errors.Is(err, fs.ErrNotExist) {
+			if disk.Gone(err) {
 				// Deleted between the stat and the read. Ordinary, and stated as
 				// nothing: the ruling is explicit that a vanishing directory is
 				// not an error record.
@@ -211,12 +210,13 @@ func discoverable(name string) bool {
 // NoteScanned remembers the targets a full Scan classified, so an enumeration
 // does not classify them again. It answers the directories enumerated before
 // which held one that no enumeration had seen: a change to them was never
-// looked at.
+// looked at. A target the scan answered from memory says nothing of what its
+// directory holds now, which an enumeration may know better.
 func (d *Discoverer) NoteScanned(targets []Target) []string {
 	unseen := map[string]time.Time{}
 	fresh := map[string]bool{}
 	for _, target := range targets {
-		if target.MetaMissing {
+		if target.MetaMissing || d.Unread(target.Path) {
 			continue
 		}
 		dir, name := filepath.Split(target.Path)
@@ -280,7 +280,7 @@ func (d *Discoverer) RecheckHolds() []Target {
 	sort.Strings(paths)
 	var released []Target
 	for _, path := range paths {
-		if _, err := os.Lstat(path); errors.Is(err, fs.ErrNotExist) {
+		if _, err := os.Lstat(path); disk.Gone(err) {
 			// It went before its hold was ever stated: there is nothing to say.
 			delete(d.holds, path)
 			continue
