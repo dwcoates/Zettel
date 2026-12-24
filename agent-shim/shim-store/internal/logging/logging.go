@@ -12,6 +12,10 @@
 // the log call that wrote it (logsite.Key over the runtime "store", the
 // function the call is written in and its template) and the template itself,
 // right after the message.
+//
+// A RECORD THAT REPEATS ONE WRITTEN LESS THAN A MINUTE AGO IS COUNTED, not
+// written (zettel/logging/repeats, logging-contract.md "Repeated records");
+// warnings and errors never are.
 package logging
 
 import (
@@ -19,11 +23,13 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"slices"
 	"sync"
 	"time"
 
 	sharedlogging "zettel/logging"
 	"zettel/logging/logsite"
+	"zettel/logging/repeats"
 )
 
 // Runtime is the runtime every store record names, and part of every site
@@ -229,9 +235,13 @@ type Logger struct {
 	// level window that ends ends for all of them.
 	threshold *sharedlogging.Window
 	fields    Fields
+	// measuring names the context fields that only measure (Measuring).
+	measuring []string
 	state     *sinkState
 	clock     func() time.Time
 	pid       func() int
+	// afterFunc ends the window of a record's repeats.
+	afterFunc repeats.AfterFunc
 }
 
 // LevelWindow is the process's live threshold, shared by every With copy: a
@@ -239,6 +249,8 @@ type Logger struct {
 func (l *Logger) LevelWindow() *sharedlogging.Window { return l.threshold }
 
 type sinkState struct {
+	folder *repeats.Folder
+	// mu is taken before the persistent sink's own lock.
 	mu       sync.Mutex
 	poisoned error
 }
@@ -267,14 +279,26 @@ func newLogger(file, stderr io.Writer, threshold *sharedlogging.Window) *Logger 
 	if threshold == nil {
 		panic("shim-store logging: nil level threshold")
 	}
-	return &Logger{
+	l := &Logger{
 		file:      file,
 		stderr:    stderr,
 		threshold: threshold,
 		state:     &sinkState{},
 		clock:     time.Now,
 		pid:       os.Getpid,
+		afterFunc: repeats.SystemAfterFunc,
 	}
+	// THE LOGGER'S OWN METHODS WRITE THE COUNTS, so what a constructor sets
+	// on it after this (terminalEmergencyOnly) holds for them too.
+	l.state.folder = repeats.New(repeats.Options{Write: l.writeCount, AfterFunc: func(d time.Duration, f func()) func() bool {
+		return l.afterFunc(d, f)
+	}})
+	sharedlogging.BeforeRelease(file, func(file io.Writer) error {
+		return l.state.folder.Flush(func(c repeats.Count) error {
+			return writeFull(file, l.countLine(c))
+		})
+	})
+	return l
 }
 
 // NewDurableOnly creates a logger that writes the record stream to the durable
@@ -325,6 +349,19 @@ func (l *Logger) With(fields Fields) *Logger {
 	}
 	copy := *l
 	copy.fields = merge(l.fields, fields)
+	return &copy
+}
+
+// Measuring returns a logger whose records' context fields NAMES only measure:
+// a record that differs from an earlier one in nothing else repeats it, and
+// the count says the least and greatest value each took. A field named here
+// holds a number.
+func (l *Logger) Measuring(names ...string) *Logger {
+	if l == nil {
+		panic("shim-store logging: nil logger")
+	}
+	copy := *l
+	copy.measuring = append(slices.Clone(l.measuring), names...)
 	return &copy
 }
 
@@ -458,56 +495,110 @@ func (l *Logger) write(verbosity string, fields Fields, template, function strin
 		context[key] = value
 	}
 	message := logsite.MustRender(merged.Operation, template, context)
-	now := sharedlogging.Timestamp(l.clock())
-	entry := record{
-		Timestamp:       now,
+	at := l.clock()
+	id := repeats.Identity{
 		Runtime:         Runtime,
 		PID:             l.pid(),
 		Level:           level,
 		Verbosity:       verbosity,
 		Operation:       merged.Operation,
-		Message:         message,
 		Site:            logsite.Key(Runtime, function, template),
 		Template:        template,
 		ZettelSessionID: merged.ZettelSessionID,
 		RequestID:       merged.RequestID,
-		Context:         context,
 	}
-	payload, err := json.Marshal(entry)
-	if err != nil {
-		panic(fmt.Sprintf("shim-store logging: encode record: %v", err))
+	// A record the sink refuses poisons it, so there is no later one for the
+	// ticket to matter to.
+	if _, admitted := l.state.folder.Admit(id, at, context, l.measuring); !admitted {
+		return
 	}
-	line := string(payload) + "\n"
+	line := encode(id, at, message, context)
 	l.state.mu.Lock()
 	defer l.state.mu.Unlock()
 	if l.state.poisoned != nil {
 		panic(fmt.Sprintf("shim-store logging: sink is poisoned: %v", l.state.poisoned))
 	}
 	if err := writeFull(l.file, line); err != nil {
-		l.state.poisoned = fmt.Errorf("persistent sink: %w", err)
-		// The durable sink is the canonical record. Its failure can only be
-		// reported through the terminal before the caller is stopped.
-		emergency := logsite.Msg("persistent log sink write failed")
-		emergencyPayload, encodeErr := json.Marshal(record{
-			Timestamp: now,
-			Runtime:   Runtime,
-			PID:       entry.PID,
-			Level:     "error",
-			Verbosity: "normal",
-			Operation: "store.logging.sink-failure",
-			Message:   emergency.Template(),
-			Site:      logsite.Key(Runtime, emergency.Function(), emergency.Template()),
-			Template:  emergency.Template(),
-			Context:   map[string]any{"error": err.Error(), "target_operation": entry.Operation},
-		})
-		if encodeErr != nil {
-			panic(fmt.Sprintf("shim-store logging: persistent sink failed: %v; encode emergency record: %v", err, encodeErr))
-		}
-		if terminalErr := writeFull(l.stderr, string(emergencyPayload)+"\n"); terminalErr != nil {
-			panic(fmt.Sprintf("shim-store logging: persistent sink failed: %v; emergency stderr also failed: %v", err, terminalErr))
-		}
-		panic(fmt.Sprintf("shim-store logging: persistent sink failed: %v", err))
+		l.persistentSinkFailedLocked(logsite.Msg("persistent log sink write failed"), id.Operation, err)
 	}
+	l.mirrorLocked(line)
+}
+
+// writeCount writes one count of repeated records (repeats.Options.Write),
+// under the same rule as every record: a sink that refuses it is poisoned.
+func (l *Logger) writeCount(take func() (repeats.Count, bool)) {
+	l.state.mu.Lock()
+	defer l.state.mu.Unlock()
+	var line, operation string
+	err := sharedlogging.WriteHeld(l.file, func() []byte {
+		c, ok := take()
+		if !ok {
+			return nil
+		}
+		if l.state.poisoned != nil {
+			panic(fmt.Sprintf("shim-store logging: sink is poisoned: %v", l.state.poisoned))
+		}
+		line, operation = l.countLine(c), c.Identity.Operation
+		return []byte(line)
+	})
+	if err != nil {
+		l.persistentSinkFailedLocked(logsite.Msg("the persistent log sink refused a count of repeated records"), operation, err)
+	}
+	if line != "" {
+		l.mirrorLocked(line)
+	}
+}
+
+func (l *Logger) countLine(c repeats.Count) string {
+	return encode(c.Identity, l.clock(), c.Message, c.Context)
+}
+
+// encode answers the record's line.
+func encode(id repeats.Identity, at time.Time, message string, context map[string]any) string {
+	payload, err := json.Marshal(record{
+		Timestamp:       sharedlogging.Timestamp(at),
+		Runtime:         id.Runtime,
+		PID:             id.PID,
+		Level:           id.Level,
+		Verbosity:       id.Verbosity,
+		Operation:       id.Operation,
+		Message:         message,
+		Site:            id.Site,
+		Template:        id.Template,
+		ZettelSessionID: id.ZettelSessionID,
+		RequestID:       id.RequestID,
+		Context:         context,
+	})
+	if err != nil {
+		panic(fmt.Sprintf("shim-store logging: encode record: %v", err))
+	}
+	return string(payload) + "\n"
+}
+
+// persistentSinkFailedLocked poisons the sink that refused a record of
+// OPERATION with CAUSE, says EMERGENCY on the terminal, and panics. The durable sink
+// is the canonical record: its failure can only be reported through the
+// terminal before the caller is stopped. The caller holds state.mu.
+func (l *Logger) persistentSinkFailedLocked(emergency logsite.Message, operation string, cause error) {
+	l.state.poisoned = fmt.Errorf("persistent sink: %w", cause)
+	line := encode(repeats.Identity{
+		Runtime:   Runtime,
+		PID:       l.pid(),
+		Level:     "error",
+		Verbosity: "normal",
+		Operation: "store.logging.sink-failure",
+		Site:      logsite.Key(Runtime, emergency.Function(), emergency.Template()),
+		Template:  emergency.Template(),
+	}, l.clock(), emergency.Template(), map[string]any{"error": cause.Error(), "target_operation": operation})
+	if terminalErr := writeFull(l.stderr, line); terminalErr != nil {
+		panic(fmt.Sprintf("shim-store logging: persistent sink failed: %v; emergency stderr also failed: %v", cause, terminalErr))
+	}
+	panic(fmt.Sprintf("shim-store logging: persistent sink failed: %v", cause))
+}
+
+// mirrorLocked copies LINE to the terminal, for a logger that mirrors its
+// records there. The caller holds state.mu.
+func (l *Logger) mirrorLocked(line string) {
 	if l.terminalEmergencyOnly {
 		return
 	}

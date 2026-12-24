@@ -6,6 +6,8 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"os"
+	"path/filepath"
 	"reflect"
 	"regexp"
 	"strings"
@@ -14,6 +16,8 @@ import (
 
 	sharedlogging "zettel/logging"
 	"zettel/logging/logsite"
+	"zettel/logging/repeats"
+	"zettel/logging/repeats/repeatstest"
 )
 
 type failingWriter struct{ err error }
@@ -996,5 +1000,236 @@ func TestTheLevelWindowsRecordsAreKeyedWhereTheirNotesAreWritten(t *testing.T) {
 	template := "log level {requested_level} ignored without {until_environment}; starting at info"
 	if want := logsite.Key(Runtime, "zettel/logging.Selection.Note", template); got.Site != want || got.Template != template {
 		t.Fatalf("record = %#v, want site %q and template %q", got, want, template)
+	}
+}
+
+// repeating is a production logger on a driven clock, over FILE.
+func repeating(file, terminal io.Writer) (*Logger, *repeatstest.Clock) {
+	clock := repeatstest.NewClock(time.Date(2026, 12, 24, 10, 0, 0, 0, time.UTC))
+	l := NewDurableOnlyAtLevel(file, terminal, sharedlogging.LevelDebug)
+	l.clock, l.afterFunc = clock.Now, clock.AfterFunc
+	return l, clock
+}
+
+func decodeAll(t *testing.T, lines string) []record {
+	t.Helper()
+	var out []record
+	for line := range strings.Lines(lines) {
+		var r record
+		if err := json.Unmarshal([]byte(line), &r); err != nil {
+			t.Fatalf("decode %q: %v", line, err)
+		}
+		out = append(out, r)
+	}
+	return out
+}
+
+func TestRepeatsAreOneCountRecordWhenTheirWindowEnds(t *testing.T) {
+	// Arrange
+	var file, terminal bytes.Buffer
+	log, clock := repeating(&file, &terminal)
+	log = log.Measuring("frames").With(Fields{Component: "db", RequestID: "r1", ZettelSessionID: "z1"})
+	say := func(frames int) {
+		log.LogVerbose(Fields{Operation: "store.db.test"}, "copied {frames} frames", Values{"frames": frames})
+	}
+
+	// Act
+	say(50)
+	say(9)
+	say(3)
+	inside := len(decodeAll(t, file.String()))
+	clock.Advance(repeats.Window)
+
+	// Assert
+	records := decodeAll(t, file.String())
+	if inside != 1 || len(records) != 2 {
+		t.Fatalf("records = %d inside the window and %d after it, want 1 and 2", inside, len(records))
+	}
+	first, count := records[0], records[1]
+	if count.Message != "copied 3..9 frames" || count.Context["repeats"] != 2.0 || count.Context["component"] != "db" {
+		t.Errorf("count = %+v, want both repeats and their range", count)
+	}
+	if want := map[string]any{"least": 3.0, "greatest": 9.0}; !reflect.DeepEqual(count.Context["frames"], want) {
+		t.Errorf("frames = %v, want %v", count.Context["frames"], want)
+	}
+	if count.Timestamp != sharedlogging.Timestamp(clock.Now()) {
+		t.Errorf("timestamp = %s, want the window's end", count.Timestamp)
+	}
+	count.Timestamp, count.Message, count.Context = first.Timestamp, first.Message, first.Context
+	if !reflect.DeepEqual(count, first) {
+		t.Errorf("count = %+v, want the repeated record's identity %+v", count, first)
+	}
+	if terminal.Len() != 0 {
+		t.Errorf("terminal = %q, want nothing", terminal.String())
+	}
+}
+
+func TestRecordsOfAnotherRequestOrLoudnessAreNotRepeats(t *testing.T) {
+	// Arrange
+	var file, terminal bytes.Buffer
+	log, _ := repeating(&file, &terminal)
+	_ = log.Measuring("n")
+
+	// Act
+	for _, fields := range []Fields{
+		{RequestID: "r1"}, {RequestID: "r2"}, {RequestID: "r2", ZettelSessionID: "z"},
+		{Level: "warn"}, {Level: "warn"}, {Level: "error"}, {Level: "error"},
+	} {
+		fields.Operation = "store.db.test"
+		log.Log(fields, "said", nil)
+	}
+	log.Log(Fields{Operation: "store.db.test"}, "said {n}", Values{"n": 1})
+	log.Log(Fields{Operation: "store.db.test"}, "said {n}", Values{"n": 2})
+
+	// Assert
+	if got := len(decodeAll(t, file.String())); got != 9 {
+		t.Errorf("records = %d, want each of the 9", got)
+	}
+}
+
+func TestAMirroringLoggerMirrorsTheCountAlone(t *testing.T) {
+	// Arrange
+	var file, terminal bytes.Buffer
+	log, clock := repeating(&file, &terminal)
+	log.terminalEmergencyOnly = false
+	log.Log(Fields{Operation: "store.db.test"}, "said", nil)
+	log.Log(Fields{Operation: "store.db.test"}, "said", nil)
+
+	// Act
+	clock.Advance(repeats.Window)
+
+	// Assert
+	if file.String() != terminal.String() || len(decodeAll(t, terminal.String())) != 2 {
+		t.Errorf("terminal = %q, want what the file holds", terminal.String())
+	}
+}
+
+func TestAFileLetGoOfHoldsItsCounts(t *testing.T) {
+	tests := []struct {
+		name  string
+		letGo func(file *sharedlogging.RotatingFile) error
+		in    string
+	}{
+		{"closed", (*sharedlogging.RotatingFile).Close, ""},
+		{"rolled", (*sharedlogging.RotatingFile).Roll, ".1"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange
+			path := filepath.Join(t.TempDir(), "shim-store.log")
+			file, err := sharedlogging.OpenRotating(path, 0, 0)
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer file.Close()
+			var terminal bytes.Buffer
+			log, clock := repeating(file, &terminal)
+			log.Log(Fields{Operation: "store.db.test"}, "said", nil)
+			log.Log(Fields{Operation: "store.db.test"}, "said", nil)
+
+			// Act
+			if err := tt.letGo(file); err != nil {
+				t.Fatal(err)
+			}
+
+			// Assert
+			body, err := os.ReadFile(path + tt.in)
+			if err != nil {
+				t.Fatal(err)
+			}
+			records := decodeAll(t, string(body))
+			if len(records) != 2 || records[1].Context["repeats"] != 1.0 {
+				t.Errorf("records = %v, want the record and its count", records)
+			}
+			if clock.Pending() != 0 || terminal.Len() != 0 {
+				t.Errorf("%d windows open, terminal %q; want nothing left", clock.Pending(), terminal.String())
+			}
+		})
+	}
+}
+
+// refusing is a file that refuses every write once it is full, and whose
+// close the test makes.
+type refusing struct {
+	bytes.Buffer
+	full    bool
+	release func(io.Writer) error
+}
+
+func (f *refusing) Write(p []byte) (int, error) {
+	if f.full {
+		return 0, errors.New("disk full")
+	}
+	return f.Buffer.Write(p)
+}
+
+func (f *refusing) BeforeRelease(write func(io.Writer) error) { f.release = write }
+
+func (f *refusing) WriteHeld(record func() []byte) (int, error) {
+	if p := record(); p != nil {
+		return f.Write(p)
+	}
+	return 0, nil
+}
+
+func TestARefusedCountPoisonsTheSinkAsARecordDoes(t *testing.T) {
+	// Arrange
+	file, terminal := &refusing{}, &bytes.Buffer{}
+	log, clock := repeating(file, terminal)
+	log.Log(Fields{Operation: "store.db.test"}, "said", nil)
+	log.Log(Fields{Operation: "store.db.test"}, "said", nil)
+	file.full = true
+
+	// Act
+	got := capturePanic(t, func() { clock.Advance(repeats.Window) })
+
+	// Assert
+	if !strings.Contains(fmt.Sprint(got), "disk full") {
+		t.Errorf("panic = %v, want the refusal", got)
+	}
+	emergency := decodeAll(t, terminal.String())
+	if len(emergency) != 1 || emergency[0].Operation != "store.logging.sink-failure" || emergency[0].Context["target_operation"] != "store.db.test" {
+		t.Errorf("terminal = %v, want the sink's failure, naming the count's operation", emergency)
+	}
+	file.full = false
+	if got := capturePanic(t, func() { log.Log(Fields{Operation: "store.db.test"}, "later", nil) }); !strings.Contains(fmt.Sprint(got), "poisoned") {
+		t.Errorf("panic = %v, want a poisoned sink", got)
+	}
+}
+
+func TestACountMeetingAPoisonedSinkPanics(t *testing.T) {
+	// Arrange
+	file, terminal := &refusing{}, &bytes.Buffer{}
+	log, clock := repeating(file, terminal)
+	log.Log(Fields{Operation: "store.db.test"}, "said", nil)
+	log.Log(Fields{Operation: "store.db.test"}, "said", nil)
+	log.state.poisoned = errors.New("disk full")
+
+	// Act
+	got := capturePanic(t, func() { clock.Advance(repeats.Window) })
+
+	// Assert
+	if !strings.Contains(fmt.Sprint(got), "poisoned: disk full") {
+		t.Errorf("panic = %v, want the poison", got)
+	}
+}
+
+func TestACountRefusedAtTheCloseIsTheClosesError(t *testing.T) {
+	// Arrange
+	file, terminal := &refusing{}, &bytes.Buffer{}
+	log, clock := repeating(file, terminal)
+	log.Log(Fields{Operation: "store.db.test"}, "said", nil)
+	log.Log(Fields{Operation: "store.db.test"}, "said", nil)
+
+	// Act
+	err := file.release(failingWriter{errors.New("disk full")})
+
+	// Assert
+	if err == nil || !strings.Contains(err.Error(), "disk full") || !strings.Contains(err.Error(), "store.db.test") {
+		t.Errorf("release = %v, want the refusal, naming the operation", err)
+	}
+	clock.Advance(repeats.Window)
+	if got := len(decodeAll(t, file.String())); got != 2 {
+		t.Errorf("records = %d, want the count kept until its window ends", got)
 	}
 }
