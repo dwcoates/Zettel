@@ -1925,13 +1925,14 @@ func workspacePark(c *cliCall, args []string) int {
 
 // workspaceInterrupt stops WS's running turn, or with -all-agents every live
 // detached agent and shell, never the turn. A turn stop while agents are live
-// is refused once, naming them; -confirm-agents stops them with it. An
+// is refused once, naming them; -confirm-agents stops them, and every live
+// shell, with it, where the bare form leaves a live shell running. An
 // -all-agents stop that finds no detached work while the turn runs answers
 // turnStillRunning, naming the turn the bare form would stop.
 func workspaceInterrupt(c *cliCall, args []string) int {
 	fs, stateDir := c.flags()
 	allAgents := fs.Bool("all-agents", false, "stop every live detached agent and shell, NEVER the turn; the bare form stops the turn")
-	confirmAgents := fs.Bool("confirm-agents", false, "stop the turn and its live detached agents with it")
+	confirmAgents := fs.Bool("confirm-agents", false, "stop the turn, and every live detached agent and shell with it; the bare form leaves shells running")
 	named, ref, rest, ok := c.namedWorkspaceArg(fs, stateDir, args)
 	if !ok {
 		return exitFailure

@@ -59,7 +59,9 @@ func (c *ConfirmRequired) Error() string {
 //
 //   - TURN: KillTurn{force: confirm}. When detached agents are live and the
 //     caller has not confirmed, the confirm_required challenge is raised FIRST
-//     and nothing is killed.
+//     and nothing is killed. An unconfirmed stop ends the turn alone, so a
+//     live detached shell runs on; a confirmed one stops every live detached
+//     item, agents AND shells.
 //   - DETACHED: the addressed bubble decodes to either a detached subagent
 //     (UpdateAgent.stop) or a detached shell (StopBash) — the row kind decides,
 //     never a guess.
@@ -168,15 +170,16 @@ func directCommand() *conversationv1.AgentInterruptedByUser {
 }
 
 // interruptRollingBack stops the open turn by rolling its prompt back (REQ),
-// so the feed draws no interrupted ending. Live detached agents make it the
-// ordinary stop: the rollback interrupts the turn as an unforced kill does,
-// and the confirm challenge governs taking agents with it. A refused rollback
+// so the feed draws no interrupted ending. A live detached agent or shell
+// makes it the ordinary stop: the cut restarts the vendor's process, and the
+// work runs inside that process and would end with it. The ordinary stop asks
+// before it takes agents, and leaves a shell running. A refused rollback
 // is answered by the ordinary kill, the stop the user asked for, with the
 // refusal carried on the outcome; any other rollback failure is the stop's.
 func (v *verbs) interruptRollingBack(ctx context.Context, log dlog.Logger, ws ids.WorkspaceID, shim Shim, running Running, confirm bool, req RollbackRequest) (InterruptOutcome, error) {
-	if live := len(running.LiveWork.Agents); live > 0 {
-		log.Info(opInterrupt, "detached agents are live, so the stop does not roll its prompt back", dlog.Context{
-			"turn": string(*running.Turn), "live_agent_count": live,
+	if agents, shells := len(running.LiveWork.Agents), len(running.LiveWork.Shells); agents+shells > 0 {
+		log.Info(opInterrupt, "detached agents or shells are live, so the stop does not roll its prompt back", dlog.Context{
+			"turn": string(*running.Turn), "live_agent_count": agents, "live_shell_count": shells,
 		})
 		return v.interruptTurn(ctx, log, ws, shim, running, confirm)
 	}
@@ -236,8 +239,8 @@ func (v *verbs) interruptTurn(ctx context.Context, log dlog.Logger, ws ids.Works
 	// kill: the confirmation is the user answering "also stop them", and the
 	// stop is what makes that answer true rather than relying on the vendor to
 	// reap the detached units as a side effect of the query dying.
-	if detached > 0 {
-		log.Debug("daemon.workspace.flow_decision", "selected a workspace flow branch: detached > 0", dlog.Context{"function": "workspace", "condition": "detached > 0"})
+	if confirm && detached > 0 {
+		log.Debug("daemon.workspace.flow_decision", "selected a workspace flow branch: confirm && detached > 0", dlog.Context{"function": "workspace", "condition": "confirm && detached > 0"})
 		if _, err := v.stopEveryDetached(ctx, log, ws, shim, running); err != nil {
 			log.Debug("daemon.workspace.flow_decision", "selected a workspace flow branch: _, err := v.stopEveryDetached(ctx, log, ws, shim, running); err != nil", dlog.Context{"function": "workspace", "condition": "_, err := v.stopEveryDetached(ctx, log, ws, shim, running); err != nil"})
 			return InterruptOutcome{}, err

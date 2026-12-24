@@ -738,7 +738,8 @@ force (`remote_control_bridged`, kept by `BridgeKeeper`), and an adopted shim
 is sent nothing. While the mode is on, `drain.CycleDown`/`VisitDown` stand nothing
 down; the idle sweep still parks it. See `internal/workspace/remotecontrol.go`),
 `Interrupt` (turn → KillTurn{force:confirm} with the confirm_required
-challenge when detached agents are live; detached → decode FeedId →
+challenge when detached agents are live, and an unconfirmed one leaves live
+detached shells running; detached → decode FeedId →
 UpdateAgent.stop / StopBash; all_agents → fan-wide), `AnswerPermission`,
 `AnswerQuestion`, `OpenExternal`, login verbs, `ClientLog`, health.
 

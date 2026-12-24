@@ -641,11 +641,14 @@ The expanded footer lists the running background agents, shells and monitors, on
   - Hovering anywhere on the row highlights the whole row.
   - The jump works as described in "Jumping to an entry".
 - **The agents list has columns.**
-  - Its header line starts with the "stop all" button, which stops every running background agent.
+  - Its header line starts with the "stop all" button, which stops every running background agent and shell.
   - The "tokens", "duration" and "model" headers sit above their columns.
   - Every row's figures line up under those headers, so a changing clock never moves the token count.
   - The "model" column names the model the agent's latest response came from.
     - It stays empty until the agent has answered once.
+- **Stopping the turn leaves its background shells running.**
+  - To end one, click the stop button on its bubble in the feed. Its row in the footer jumps there.
+  - With background agents running, the stop first asks about them. Saying yes ends the agents and the shells with the turn.
 - **A subagent's bubble in the feed names its model after its title, as `Explore (claude-sonnet-5)`.**
   - Synchronous and background subagents both show it.
   - It appears once the subagent has answered once, and follows the latest response if the model changes mid-run.
@@ -807,6 +810,7 @@ Every card in the feed has a question-mark icon: responses, tool cards, merge bu
   - A prompt counts as answered once a response bubble or a purple-titled card has landed after the prompt.
   - Once something has answered it, `C-c C-k` only stops the turn, as before.
   - With background agents running, `C-c C-k` only stops the turn, after asking about the agents.
+  - With a background shell running, `C-c C-k` only stops the turn, and the shell keeps running.
   - A prompt the vendor cannot cut away, such as one with a later prompt the feed never showed, is not rolled back. The turn is stopped anyway, the prompt stays, and the echo area says why.
   - The first prompt of a conversation rolls back like any other, including a new workspace's first prompt: the conversation becomes empty.
 - **`C-c C-k` on a held prompt that nothing has answered yet takes it back, and the turn keeps running.**
