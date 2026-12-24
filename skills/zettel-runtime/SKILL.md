@@ -101,8 +101,9 @@ the usage.
   profiling sessions and test-reuse records over five days old, the
   daemon-written logs of closed workspaces nobody touched for five days, and the Go
   build cache's entries nothing used for two business days (which the
-  service also trims alone at its start and every hour), and then trims that cache
-  back under 64 GiB, least recently used entries first; it prints what went
+  service also trims alone at its start and every hour), and then, as each of
+  those trims does, brings that cache back under 64 GiB, least recently used
+  entries first; it prints what went
   and the cache's size (`measured`). `-preview` prints what a sweep would
   delete and deletes nothing.
 - `runtime reap-worktrees [-preview] [-force]` runs the

@@ -9,8 +9,8 @@
 //   - directories of dated entries no record points at (AgedDir): the
 //     profiling sessions and the test runner's reuse records, judged by age;
 //   - caches kept under a size (BoundedDir): the host's Go build cache, which
-//     test runs fill, measured on every sweep and trimmed of its least
-//     recently used entries past its bound;
+//     test runs fill, measured on every sweep and every trim of it, and
+//     trimmed of its least recently used entries past its bound;
 //   - the daemon-written logs of each closed workspace nobody touched for days (see
 //     logs.go), which their writers' last-write retention never reaches;
 //   - the Go build cache's entries nothing used for two business days (see
@@ -247,16 +247,8 @@ func (s *Sweeper) sweep(ctx context.Context, report *Report) error {
 	if ctx.Err() == nil {
 		s.sweepLogs(ctx, now, report)
 	}
-	// THE BUILD CACHE'S AGE RULE RUNS BEFORE ITS SIZE BOUND, so the bound
-	// measures, and trims, only what the age rule left.
 	if ctx.Err() == nil {
-		s.sweepBuildCache(ctx, now, report)
-	}
-	for _, b := range s.deps.Bounded {
-		if ctx.Err() != nil {
-			break
-		}
-		s.sweepBounded(b, report)
+		s.trimCaches(ctx, now, report)
 	}
 	if ctx.Err() != nil {
 		s.deps.Log.Info(opSweep, "the sweep stopped with the daemon", summary(*report))

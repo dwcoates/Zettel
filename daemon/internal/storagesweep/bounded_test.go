@@ -1,8 +1,13 @@
 package storagesweep
 
 import (
+	"cmp"
+	"context"
+	"errors"
+	"io/fs"
 	"os"
 	"path/filepath"
+	"slices"
 	"testing"
 )
 
@@ -70,6 +75,140 @@ func TestTheBoundedRule(t *testing.T) {
 				t.Fatalf("removed %+v, want one removal of the cache freeing %d bytes", report.Removed, tt.wantFreed)
 			}
 		})
+	}
+}
+
+// TestTheBuildCachesOwnTrimsKeepItUnderItsBound pins that the size bound holds
+// at the trims' cadence and not only in the daily sweep: every entry here is
+// inside the age rule's window.
+func TestTheBuildCachesOwnTrimsKeepItUnderItsBound(t *testing.T) {
+	// Arrange
+	w := newWorld(t)
+	dir, oldest, middle, newest := w.goCache()
+	w.bounded = []BoundedDir{{Name: "go-build", Dir: dir, Bound: 15}}
+
+	// Act
+	report := w.trim(false)
+
+	// Assert
+	if exists(oldest) || exists(middle) || !exists(newest) {
+		t.Fatalf("entries exist %v %v %v, want only the newest kept", exists(oldest), exists(middle), exists(newest))
+	}
+	if want := []Removal{{Path: dir, Reason: ReasonOverBound, Bytes: 20}}; !slices.Equal(report.Removed, want) {
+		t.Fatalf("removed %+v, want %+v", report.Removed, want)
+	}
+}
+
+func TestMeasuringABoundedCache(t *testing.T) {
+	const dir = "/cache"
+	unreadable := errors.New("input/output error")
+	entry := cacheFile{name: "h1-d", size: 7, mod: now}
+	cancelled, cancel := context.WithCancel(context.Background())
+	cancel()
+	tests := []struct {
+		name    string
+		ctx     context.Context
+		path    string
+		file    cacheFile
+		walkErr error
+		want    []boundedEntry
+		wantErr error
+	}{
+		{name: "an entry is measured", path: "/cache/0a/h1-d", file: entry, want: []boundedEntry{{path: "/cache/0a/h1-d", bytes: 7, used: now}}},
+		{name: "the cache's own bookkeeping is not an entry", path: "/cache/trim.txt", file: cacheFile{name: "trim.txt", size: 9}},
+		{name: "a subdirectory gone before it is listed is passed over", path: "/cache/0a", file: cacheFile{name: "0a", dir: true}, walkErr: fs.ErrNotExist},
+		{name: "an entry gone before it is read is passed over", path: "/cache/0a/h1-d", file: cacheFile{name: "h1-d", infoErr: fs.ErrNotExist}},
+		{name: "the cache itself missing ends the walk", path: dir, file: cacheFile{name: "cache", dir: true}, walkErr: fs.ErrNotExist, wantErr: fs.ErrNotExist},
+		{name: "a subdirectory that cannot be listed ends the walk", path: "/cache/0a", file: cacheFile{name: "0a", dir: true}, walkErr: unreadable, wantErr: unreadable},
+		{name: "an entry that cannot be read ends the walk", path: "/cache/0a/h1-d", file: cacheFile{name: "h1-d", infoErr: unreadable}, wantErr: unreadable},
+		{name: "a context that ended ends the walk", ctx: cancelled, path: "/cache/0a/h1-d", file: entry, wantErr: context.Canceled},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange
+			var got []boundedEntry
+			ctx := cmp.Or(tt.ctx, context.Background())
+
+			// Act
+			err := measuring(ctx, dir, func(e boundedEntry) { got = append(got, e) })(tt.path, tt.file, tt.walkErr)
+
+			// Assert
+			if !errors.Is(err, tt.wantErr) || !slices.Equal(got, tt.want) {
+				t.Fatalf("measuring = %v with %+v, want %v with %+v", err, got, tt.wantErr, tt.want)
+			}
+		})
+	}
+}
+
+// boundedMessages is the bounded rule's records, by message.
+func (w *world) boundedMessages() []string {
+	var out []string
+	for _, r := range w.log.Records() {
+		if r.Operation == opBounded {
+			out = append(out, r.Message)
+		}
+	}
+	return out
+}
+
+func TestABoundedTrimStopsWithItsContext(t *testing.T) {
+	cancelled, cancel := context.WithCancel(context.Background())
+	cancel()
+	tests := []struct {
+		name string
+		act  func(*Sweeper, BoundedDir, []boundedEntry, *Report)
+		want string
+	}{
+		{
+			name: "while the cache is measured",
+			act:  func(s *Sweeper, b BoundedDir, _ []boundedEntry, r *Report) { s.sweepBounded(cancelled, b, r) },
+			want: "the trim of a bounded cache stopped with the daemon before it was measured",
+		},
+		{
+			name: "while its entries are deleted",
+			act:  func(s *Sweeper, b BoundedDir, e []boundedEntry, r *Report) { s.trimOldest(cancelled, b, e, 20, r) },
+			want: "the trim of a bounded cache stopped with the daemon",
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange
+			w := newWorld(t)
+			dir, oldest, middle, _ := w.goCache()
+			entries := []boundedEntry{{path: oldest, bytes: 10, used: now.Add(-3 * day)}, {path: middle, bytes: 10, used: now.Add(-2 * day)}}
+			report := Report{Kept: map[KeepReason]int{}}
+
+			// Act
+			tt.act(w.sweeper(), BoundedDir{Name: "go-build", Dir: dir, Bound: 1}, entries, &report)
+
+			// Assert
+			if !exists(oldest) || !exists(middle) || report.Failures != 0 || len(report.Removed) != 0 || len(w.errors()) != 0 {
+				t.Fatalf("report %+v errors %v, entries exist %v %v; want nothing deleted and no failure", report, w.errors(), exists(oldest), exists(middle))
+			}
+			if got := w.boundedMessages(); !slices.Equal(got, []string{tt.want}) {
+				t.Fatalf("records %q, want %q", got, tt.want)
+			}
+		})
+	}
+}
+
+func TestAnEntryUsedSinceItWasMeasuredIsKept(t *testing.T) {
+	// Arrange: the oldest entry was measured before a build took it up.
+	w := newWorld(t)
+	dir, oldest, middle, newest := w.goCache()
+	entries := []boundedEntry{
+		{path: oldest, bytes: 10, used: now.Add(-4 * day)},
+		{path: middle, bytes: 10, used: now.Add(-2 * day)},
+		{path: newest, bytes: 10, used: now.Add(-1 * day)},
+	}
+	report := Report{Kept: map[KeepReason]int{}}
+
+	// Act
+	w.sweeper().trimOldest(context.Background(), BoundedDir{Name: "go-build", Dir: dir, Bound: 20}, entries, 30, &report)
+
+	// Assert
+	if !exists(oldest) || exists(middle) || !exists(newest) {
+		t.Fatalf("entries exist %v %v %v, want the one in use kept and the next oldest deleted", exists(oldest), exists(middle), exists(newest))
 	}
 }
 
