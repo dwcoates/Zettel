@@ -88,10 +88,15 @@ func waitsOnTime(file string, src []byte) ([]string, error) {
 	return found, nil
 }
 
-// ownsItsWaits is the entry of ownWaits FILE (a path from the repository's
-// root) falls under, or "" for a file the rule holds.
-func ownsItsWaits(file string) string {
-	for entry := range ownWaits {
+// ownsItsWaits is the entry of ownWaits FILE falls under, or "" for a file the
+// rule holds.
+func ownsItsWaits(file string) string { return excusedBy(ownWaits, file) }
+
+// excusedBy is the entry of EXCUSED that FILE (a path from the repository's
+// root) falls under, or "" for a file none names. An entry is a file or, with a
+// trailing slash, a directory.
+func excusedBy(excused map[string]string, file string) string {
+	for entry := range excused {
 		if file == entry || (strings.HasSuffix(entry, "/") && strings.HasPrefix(file, entry)) {
 			return entry
 		}
@@ -99,18 +104,15 @@ func ownsItsWaits(file string) string {
 	return ""
 }
 
-// TestOnlyTheClockWaitsOnTime holds every Go program's production code to
-// clock.System (or the clock it was handed) for its waits, so a test can take
-// control of each and the timer census sees each. An entry of ownWaits that
-// excuses nothing any more fails too.
-func TestOnlyTheClockWaitsOnTime(t *testing.T) {
-	// Arrange.
+// strayClocks is what FIND answers for every Go file of the repository that
+// EXCUSED does not name, each led by its file, and the entries of EXCUSED that
+// excuse nothing any more. WANTED says which files are read, and FIND is asked
+// only of one that imports time or context.
+func strayClocks(t *testing.T, excused map[string]string, wanted func(file string) bool, find func(file string, src []byte) ([]string, error)) (strays, stale []string) {
+	t.Helper()
 	root := sourcescan.RepoRoot(t)
 	used := map[string]bool{}
-	var strays []string
 	read := 0
-
-	// Act.
 	err := repofiles.WalkDir(root, func(file string, d fs.DirEntry, err error) error {
 		if err != nil {
 			return err
@@ -121,7 +123,7 @@ func TestOnlyTheClockWaitsOnTime(t *testing.T) {
 			}
 			return nil
 		}
-		if !strings.HasSuffix(file, ".go") || strings.HasSuffix(file, "_test.go") {
+		if !strings.HasSuffix(file, ".go") || !wanted(file) {
 			return nil
 		}
 		rel, err := filepath.Rel(root, file)
@@ -137,34 +139,47 @@ func TestOnlyTheClockWaitsOnTime(t *testing.T) {
 		if !bytes.Contains(src, []byte(`"time"`)) && !bytes.Contains(src, []byte(`"context"`)) {
 			return nil
 		}
-		waits, err := waitsOnTime(rel, src)
+		found, err := find(rel, src)
 		if err != nil {
 			return err
 		}
-		if owner := ownsItsWaits(rel); owner != "" {
-			used[owner] = used[owner] || len(waits) > 0
+		if entry := excusedBy(excused, rel); entry != "" {
+			used[entry] = used[entry] || len(found) > 0
 			return nil
 		}
-		for _, wait := range waits {
-			strays = append(strays, rel+":"+wait)
+		for _, what := range found {
+			strays = append(strays, rel+":"+what)
 		}
 		return nil
 	})
-
-	// Assert.
 	if err != nil {
 		t.Fatalf("walk the repository: %v", err)
 	}
 	if read == 0 {
 		t.Fatal("the walk read no Go file; the rule held nothing")
 	}
+	for entry := range excused {
+		if !used[entry] {
+			stale = append(stale, entry)
+		}
+	}
+	return strays, stale
+}
+
+// TestOnlyTheClockWaitsOnTime holds every Go program's production code to
+// clock.System (or the clock it was handed) for its waits, so a test can take
+// control of each and the timer census sees each. An entry of ownWaits that
+// excuses nothing any more fails too.
+func TestOnlyTheClockWaitsOnTime(t *testing.T) {
+	// Act.
+	strays, stale := strayClocks(t, ownWaits, func(file string) bool { return !strings.HasSuffix(file, "_test.go") }, waitsOnTime)
+
+	// Assert.
 	if len(strays) > 0 {
 		t.Errorf("these wait on the standard library's time; take the clock the code was handed, or clock.System{} (zettel/logging/clock):\n%s", strings.Join(strays, "\n"))
 	}
-	for entry := range ownWaits {
-		if !used[entry] {
-			t.Errorf("ownWaits names %s, which waits on nothing any more", entry)
-		}
+	for _, entry := range stale {
+		t.Errorf("ownWaits names %s, which waits on nothing any more", entry)
 	}
 }
 

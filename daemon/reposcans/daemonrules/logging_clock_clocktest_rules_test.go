@@ -7,6 +7,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+
 	"zettel/daemon/reposcans/internal/repofiles"
 
 	"zettel/daemon/reposcans/internal/sourcescan"
@@ -18,7 +19,8 @@ const loggingDir = "../agent-shim/logging/go"
 
 // TestTheMigratedSuitesShareTheScriptedClock pins the suites that drive a
 // periodic schedule to this one clock: a hand-rolled After beside them fails
-// here rather than drifting from Scripted.
+// here rather than drifting from clocktest.Fake. The rule for every file of the
+// repository is reposcans' TestNoOtherPackageWritesItsOwnClock.
 func TestTheMigratedSuitesShareTheScriptedClock(t *testing.T) {
 	sourcescan.InPackage(t, loggingDir)
 	for _, dir := range []string{"clock", "../../../daemon/internal/worktreereap", "../../../daemon/internal/newsdigest", "../../../daemon/internal/repodivergence"} {
@@ -38,7 +40,7 @@ func TestTheMigratedSuitesShareTheScriptedClock(t *testing.T) {
 
 			// Assert.
 			if handRolled {
-				t.Errorf("%s declares its own After; use clocktest.Scripted", file)
+				t.Errorf("%s declares its own After; use clocktest.Fake", file)
 			}
 		}
 	}
