@@ -901,6 +901,23 @@ func TestUngovernedTestArgvRunsTheCommandUngovernedAtNicenessOne(t *testing.T) {
 	}
 }
 
+func TestLeadTestArgvRanksTheCommandBetweenAGateAndEveryOtherRun(t *testing.T) {
+	// Arrange
+	command := []string{"env", "ZETTEL_TEST_RUN_BY_DAEMON=1", "bash", "/w/bin/test-all.sh"}
+
+	// Act
+	got := LeadTestArgv(command)
+
+	// Assert
+	want := []string{"env", "ZETTEL_TEST_NICENESS=11", "env", "ZETTEL_TEST_RUN_BY_DAEMON=1", "bash", "/w/bin/test-all.sh"}
+	if strings.Join(got, " ") != strings.Join(want, " ") {
+		t.Fatalf("LeadTestArgv = %q, want %q", got, want)
+	}
+	if command[0] != "env" || len(command) != 4 {
+		t.Fatalf("the command handed in was changed: %q", command)
+	}
+}
+
 // TestAMergeJoiningTheChainIsAdmittedUnderTheLineLock pins where a chain
 // member's admission is written: inside extendOnce, under the line lock, as
 // admitFront writes a head's. Written later, by its run, the member stood

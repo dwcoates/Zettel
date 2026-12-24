@@ -158,12 +158,23 @@ func (s *server) RunTests(
 	}
 	defer os.Remove(selection) //nolint:errcheck // a temp file the run is done with
 	argv := runTestsArgv(merge.TestCommandFor(dir, script, w.name), msg.GetCpuLoad().GetLoops(), selection)
+	// The head a run is resolved by carries no derived fact, so what the
+	// workspace leads is read off its whole row here.
+	record, err := s.deps.DB.Workspace(ctx, w.id)
+	if err != nil {
+		log.Error(opRunTests, "could not read the workspace to rank its test run", dlog.WithCause(dlog.Context{"dir": dir}, err))
+		return connect.NewError(connect.CodeInternal, fmt.Errorf("run tests in %s: read the workspace: %w", dir, err))
+	}
 	// EVERY RUN IS GOVERNED unless the user asks for an ungoverned one
 	// (owner ruling, 2026-11-13, replacing the 2026-11-12 ruling that a queue
 	// bypass holder tests ungoverned: its full run starved the machine).
-	if msg.GetUngoverned() {
+	switch {
+	case msg.GetUngoverned():
 		argv = merge.UngovernedTestArgv(argv)
 		log.Info(opRunTests, "the user asked for an ungoverned run; it takes every core at the test runs' best priority", dlog.Context{"dir": dir, "workspace": string(w.id)})
+	case record.LeadsMergeQueue():
+		argv = merge.LeadTestArgv(argv)
+		log.Info(opRunTests, "the merge queue's lead asked for this run; it goes ahead of every other but a merge's gate", dlog.Context{"dir": dir, "workspace": string(w.id)})
 	}
 	// THE DAEMON'S EXIT STOPS THE RUN AND HANDS IT ON. A run is this daemon's
 	// child, so a deploy's handover cannot carry it; until 2026-11-14 the exit
