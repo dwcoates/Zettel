@@ -99,6 +99,10 @@ func openJournal(dir, head string) (_ *journal, err error) {
 	if err := syscall.Flock(int(j.file.Fd()), syscall.LOCK_EX|syscall.LOCK_NB); err != nil {
 		return nil, fmt.Errorf("gomeasure: another measurement is writing the journal %s: %w", j.path, err)
 	}
+	// Its last writer may have removed it since it was opened here.
+	if err := stillNamed(j.file, j.path); err != nil {
+		return nil, err
+	}
 	b, err := io.ReadAll(j.file)
 	if err != nil {
 		return nil, fmt.Errorf("gomeasure: read the journal: %w", err)
@@ -127,6 +131,22 @@ func openJournal(dir, head string) (_ *journal, err error) {
 		return j, j.write([]byte(head + "\n"))
 	}
 	return j, nil
+}
+
+// stillNamed fails unless path names the open file.
+func stillNamed(f *os.File, path string) error {
+	open, err := f.Stat()
+	if err != nil {
+		return fmt.Errorf("gomeasure: %w", err)
+	}
+	named, err := os.Stat(path)
+	if err != nil && !errors.Is(err, os.ErrNotExist) {
+		return fmt.Errorf("gomeasure: %w", err)
+	}
+	if err != nil || !os.SameFile(open, named) {
+		return fmt.Errorf("gomeasure: another measurement is writing the journal %s: it was removed as this one opened it", path)
+	}
+	return nil
 }
 
 // tracesRecord names the traces' record. A process is named by a hash.
