@@ -156,7 +156,7 @@ func (*ReleaseForkPointResponse_Success) isReleaseForkPointResponse_Result() {}
 
 func (*ReleaseForkPointResponse_Error) isReleaseForkPointResponse_Result() {}
 
-// The parent was held from the answered point until this release.
+// No prompt reached the parent from the answered point until this release.
 type ReleaseForkPointSuccess struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	unknownFields protoimpl.UnknownFields

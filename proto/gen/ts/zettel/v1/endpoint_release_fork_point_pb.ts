@@ -69,7 +69,7 @@ export const ReleaseForkPointResponseSchema: GenMessage<ReleaseForkPointResponse
   messageDesc(file_zettel_v1_endpoint_release_fork_point, 1);
 
 /**
- * The parent was held from the answered point until this release.
+ * No prompt reached the parent from the answered point until this release.
  *
  * @generated from message zettel.v1.ReleaseForkPointSuccess
  */

@@ -24,7 +24,7 @@ message ReleaseForkPointResponse {
   }
 }
 
-// The parent was held from the answered point until this release.
+// No prompt reached the parent from the answered point until this release.
 message ReleaseForkPointSuccess {}
 
 message ReleaseForkPointError {
