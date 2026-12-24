@@ -134,6 +134,22 @@ func findRecord(t *testing.T, sink *syncBuffer, operation, level string) (logRec
 	return logRecord{}, false
 }
 
+// onlyRecord answers the ONE record of an operation, failing when there is not
+// exactly one, or it is at another level.
+func onlyRecord(t *testing.T, sink *syncBuffer, operation, level string) logRecord {
+	t.Helper()
+	var own []logRecord
+	for _, rec := range records(t, sink) {
+		if rec.Operation == operation {
+			own = append(own, rec)
+		}
+	}
+	if len(own) != 1 || own[0].Level != level {
+		t.Fatalf("%s records = %+v, want exactly one, at %s", operation, own, level)
+	}
+	return own[0]
+}
+
 // oneNormalRecord answers the ONE record a refusal leaves at a level an
 // operator reads (info, warn or error), failing when there is not exactly one:
 // a refusal recorded twice, or by two layers, is the defect this guards.
@@ -2317,16 +2333,7 @@ func TestWatchOverflowEndsTheStreamAndLogsAWarning(t *testing.T) {
 	if connect.CodeOf(err) != connect.CodeResourceExhausted {
 		t.Fatalf("code = %v (err %v), want %v", connect.CodeOf(err), err, connect.CodeResourceExhausted)
 	}
-	var overflows []logRecord
-	for _, logged := range records(t, h.logs) {
-		if logged.Operation == "store.fanout.overflow" {
-			overflows = append(overflows, logged)
-		}
-	}
-	if len(overflows) != 1 || overflows[0].Level != "warn" {
-		t.Fatalf("store.fanout.overflow records = %+v, want exactly one warning", overflows)
-	}
-	rec := overflows[0]
+	rec := onlyRecord(t, h.logs, "store.fanout.overflow", "warn")
 	if rec.Context["book_agent_id"] != "a1" {
 		t.Errorf("book_agent_id = %v, want the watched book a1", rec.Context["book_agent_id"])
 	}

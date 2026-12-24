@@ -489,17 +489,8 @@ func TestAnOverflowedBashWatcherIsRecordedOnceNamingItsRunAndTheLoss(t *testing.
 	}
 
 	// Assert.
-	var overflows []logRecord
-	for _, rec := range records(t, h.logs) {
-		if rec.Operation == "store.fanout.overflow" {
-			overflows = append(overflows, rec)
-		}
-	}
-	if len(overflows) != 1 {
-		t.Fatalf("overflow records = %+v, want exactly one", overflows)
-	}
-	rec := overflows[0]
-	if rec.Level != "warn" || rec.Context["task_id"] != "run-slow" || !strings.Contains(rec.Message, "dropped=") {
+	rec := onlyRecord(t, h.logs, "store.fanout.overflow", "warn")
+	if rec.Context["task_id"] != "run-slow" || !strings.Contains(rec.Message, "dropped=") {
 		t.Fatalf("overflow record = %+v, want a warn naming run-slow and how much was dropped", rec)
 	}
 }
