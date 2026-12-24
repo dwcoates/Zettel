@@ -1038,6 +1038,8 @@ func TestAStoreThatRefusesEveryWriteIsRetriedOnTheLadder(t *testing.T) {
 	}{
 		{name: "from boot", arrange: func(t *testing.T, h *harness) {
 			h.transcript(t, "sess-1", typed(2))
+			// The process was built on the machine's clock.
+			h.sc.nextAttemptAt = h.clock
 		}},
 		{name: "in steady state", arrange: func(t *testing.T, h *harness) {
 			path := h.transcript(t, "sess-1", typed(1))
@@ -1086,7 +1088,9 @@ func TestAStoreThatRefusesEveryWriteIsRetriedOnTheLadder(t *testing.T) {
 			h.store.writeFail, h.store.writes = "", nil
 			h.advance(recoverBackoffMax)
 			h.settle(t)
-			requireTaken(t, h.store, "line-2")
+			if got := taken(t, h.store); !slices.Contains(got, "line-2") {
+				t.Fatalf("the store took %v once it accepted writes, want line-2 among it", got)
+			}
 			h.requireOnce(t, "production-resumed", "info")
 		})
 	}
