@@ -1010,7 +1010,7 @@ func (v *verbs) publishWalkedRoster(ctx context.Context, steps *startsteps.Recor
 	// Only the settle is theirs here: their views are bound where a lead's
 	// are, never by this walk.
 	for _, lead := range arrangement.SpaceLeads {
-		leave := steps.Enter("directories")
+		leave := steps.Enter("lead_directories")
 		_, err := v.settleGoneDirectory(ctx, lead)
 		leave()
 		if err != nil {

@@ -492,10 +492,13 @@ environment. Every flag is optional.
    missing-directory close is also done by `verbs.PublishOpeningViews`, the walk
    that publishes the opening roster. THE START'S TWO WALKS OVER EVERY WORKSPACE
    (`BindViews` and `PublishOpeningViews`, `internal/workspace/startwalk.go`) READ
-   BY KIND, NEVER BY WORKSPACE: a view that a workspace is brought up with states
-   its facts through `viewFacts`, whose batched and shared answers the opening
-   walk gives, and `TestTheStartReadsByKindNeverByWorkspace` fails on a read made
-   once per workspace. The INFO record `daemon.cmd.start_steps` says where a
+   BY KIND, NEVER BY WORKSPACE, in the verbs: a view that a workspace is brought
+   up with states its facts through `viewFacts`, whose batched and shared answers
+   the opening walk gives, and `TestTheStartReadsByKindNeverByWorkspace` fails on
+   a read the verbs make once per workspace. What a resolver reads when it is
+   first told of a workspace is still read for each one (the topbar's selections,
+   model catalog and context usage, the feed's opening page), and no test counts
+   those. The INFO record `daemon.cmd.start_steps` says where a
    start's time went, step by step;
 9. `server.New` behind `server.H2C` on the claimed listener;
 10. an orderly exit on SIGINT/SIGTERM: the advertisement is withdrawn (only

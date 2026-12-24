@@ -267,7 +267,7 @@ func TestTheStartReadsByKindNeverByWorkspace(t *testing.T) {
 			walk: func(t *testing.T, v *verbs) { startWalks(t, v) },
 			want: reads{
 				DB: map[string]int{
-					"ListWorkspaces": 1, "ReadArrangement": 2, "Tasks": 1, "Current": 1, "SidebarView": 1,
+					"ListWorkspaces": 2, "ReadArrangement": 2, "Tasks": 1, "Current": 1, "SidebarView": 1,
 					"ListRepositories": 2, "Sessions": 3, "RemoteControlsOf": 2, "QueueBypassesOf": 2, "WorkspaceLinksOf": 2,
 					"AccountDefaultModel": logins,
 				},
@@ -486,9 +486,9 @@ func TestBindViewsThatFailedRemembersNoBinding(t *testing.T) {
 	}
 }
 
-// TestPublishOpeningViewsDrawsRowsWrittenWhileItWalks covers each of a
-// workspace's own rows, written after the walk read them, by a session it
-// adopted whose own install the walk then overwrote.
+// TestPublishOpeningViewsDrawsRowsWrittenWhileItWalks covers a workspace's name
+// and each of its own rows, written after the walk read them, by a thread the boot
+// opened or a session it adopted, whose own install the walk then overwrote.
 func TestPublishOpeningViewsDrawsRowsWrittenWhileItWalks(t *testing.T) {
 	link := wsm.WorkspaceLink{URL: "https://example.test/doc", Label: "the design", Shown: true}
 	cases := []struct {
@@ -496,6 +496,13 @@ func TestPublishOpeningViewsDrawsRowsWrittenWhileItWalks(t *testing.T) {
 		write func(*fixture)
 		drawn func(drawnViews) bool
 	}{
+		{name: "its name",
+			write: func(f *fixture) {
+				ws := f.db.workspaces["w1"]
+				ws.Name = "named since"
+				f.db.with(ws)
+			},
+			drawn: func(v drawnViews) bool { return v.Namings["w1"].Name == "named since" }},
 		{name: "its account root",
 			write: func(f *fixture) { f.db.sessions["w1"] = wsm.Session{Workspace: "w1", SelectedConfigDir: "/chosen"} },
 			drawn: func(v drawnViews) bool {
@@ -739,8 +746,9 @@ func TestPublishOpeningViewsIsTimedByKindOfRead(t *testing.T) {
 		"arrangement": 1, "production_standings": 1, "repositories": 1, "install_roster": 1,
 		"sessions": 1, "remote_control": 1, "queue_bypass": 1, "links": 1, "summaries": 1,
 		"account_roster": 1, "default_model": 1, "effort_settings": 1,
-		"directories": 2, "draw_account": 2, "draw_naming": 2, "draw_links": 2,
-		"read_again": 1, "read_again.sessions": 1, "read_again.remote_control": 1,
+		// The leads are the repository's own and its merge queue's.
+		"lead_directories": 2, "directories": 2, "draw_account": 2, "draw_naming": 2, "draw_links": 2,
+		"read_again": 1, "read_again.workspaces": 1, "read_again.sessions": 1, "read_again.remote_control": 1,
 		"read_again.queue_bypass": 1, "read_again.links": 1, "read_again.summaries": 1,
 	}
 	if got := entered(taken); err != nil || !reflect.DeepEqual(got, want) {
@@ -769,6 +777,62 @@ func TestPublishRegistryReadsEachWorkspacesRowsAsItReachesIt(t *testing.T) {
 	}
 }
 
+// TestAFailedOriginReadUnlinksOneWorkspace covers an origin whose first read
+// fails and whose next is answered: the workspace whose bind met the failure links
+// nowhere until it is bound again, and no other is touched.
+func TestAFailedOriginReadUnlinksOneWorkspace(t *testing.T) {
+	cases := []struct {
+		name string
+		walk func(*testing.T, *fixture)
+		// linked is how many of the three workspaces the walk leaves linked, and
+		// binds how often they were bound in all.
+		linked, binds int
+	}{
+		{name: "a serving daemon's walk", linked: 2, binds: 3, walk: func(t *testing.T, f *fixture) {
+			if err := f.verbs.PublishRegistry(context.Background()); err != nil {
+				t.Fatalf("PublishRegistry: %v", err)
+			}
+		}},
+		{name: "the start's, whose second walk binds it again", linked: 3, binds: 4, walk: func(t *testing.T, f *fixture) {
+			startWalks(t, f.verbs)
+		}},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			// Arrange.
+			f := newFixture(t)
+			f.pullOwners["/config"] = "owner"
+			for _, id := range []ids.WorkspaceID{"w1", "w2", "w3"} {
+				f.workspace(id, worktreeDir(t))
+			}
+			f.git.onOriginRead = func() {
+				f.git.originErr = nil
+				if len(f.git.originReads) == 1 {
+					f.git.originErr = errFake
+				}
+			}
+			drawn := drawInto(t, f)
+
+			// Act.
+			tc.walk(t, f)
+
+			// Assert.
+			linked, binds := 0, 0
+			for _, target := range f.feed.pullTargets {
+				if target != nil {
+					linked++
+				}
+			}
+			for _, count := range drawn.binds {
+				binds += count
+			}
+			if linked != tc.linked || binds != tc.binds || len(f.git.originReads) != 2 {
+				t.Fatalf("%d linked by %d binds and %d origin reads, want %d by %d and 2", linked, binds, len(f.git.originReads), tc.linked, tc.binds)
+			}
+		})
+	}
+}
+
 func TestPublishRegistryReadsEachRepositorysOriginOnce(t *testing.T) {
 	// Arrange.
 	f := newFixture(t)
@@ -786,28 +850,128 @@ func TestPublishRegistryReadsEachRepositorysOriginOnce(t *testing.T) {
 	}
 }
 
-func TestAnswersAsksEachQuestionOnce(t *testing.T) {
+func TestAnswersAskAQuestionUntilItIsAnswered(t *testing.T) {
+	// Arrange: the first read fails.
+	kept, reads := answers[string, int]{}, 0
+	read := func() (int, error) {
+		reads++
+		if reads == 1 {
+			return 0, errFake
+		}
+		return reads, nil
+	}
+
+	// Act.
+	_, failed := kept.ask("a", read)
+	answered, err := kept.ask("a", read)
+	again, againErr := kept.ask("a", read)
+	other, otherErr := kept.ask("b", read)
+
+	// Assert.
+	if !errors.Is(failed, errFake) || err != nil || againErr != nil || otherErr != nil {
+		t.Fatalf("errors = %v, %v, %v, %v, want the first read's alone", failed, err, againErr, otherErr)
+	}
+	if answered != 2 || again != 2 || other != 3 {
+		t.Fatalf("answers = %d, %d and %d, want 2 kept and 3 for the other question", answered, again, other)
+	}
+}
+
+func TestPublishOpeningViewsReadsNoRowOfAWorkspaceWhoseDirectoryIsGone(t *testing.T) {
+	// Arrange.
+	f := newFixture(t)
+	f.workspace("w1", worktreeDir(t))
+	gone := f.workspace("gone", worktreeDir(t))
+	gone.Dir, gone.Finished = filepath.Join(gone.Dir, "gone"), true
+	f.db.with(gone)
+	drawInto(t, f)
+
+	// Act.
+	err := f.verbs.PublishOpeningViews(context.Background())
+
+	// Assert: the summaries are asked of the same workspaces every row is.
+	want := [][]ids.WorkspaceID{{"w1"}, {"w1"}}
+	if err != nil || !reflect.DeepEqual(f.summaries.storedReads, want) {
+		t.Fatalf("PublishOpeningViews = %v reading the rows of %v, want %v", err, f.summaries.storedReads, want)
+	}
+}
+
+// openingWalkOver is the start's walk over a workspace whose rows it has not
+// read, as of one whose directory was made after they were.
+func openingWalkOver(t *testing.T, f *fixture) *openingWalk {
+	t.Helper()
+	v := f.mutable(t)
+	return &openingWalk{v: v, bindings: newStartBindings(), walked: map[ids.WorkspaceID]bool{}, facts: v.openingFactsOver(nil, nil, map[ids.WorkspaceID]ownRows{})}
+}
+
+func TestTheOpeningWalkReadsTheRowsOfAWorkspaceItHasNoneOf(t *testing.T) {
+	// Arrange.
+	f := newFixture(t)
+	ws := f.workspace("w1", worktreeDir(t))
+	f.db.remote = map[ids.WorkspaceID]wsm.RemoteControl{"w1": {On: true}}
+	drawn := drawInto(t, f)
+	walk := openingWalkOver(t, f)
+
+	// Act.
+	err := walk.bringUp(context.Background(), f.log.Global(), ws)
+
+	// Assert.
+	if err != nil || !drawn.views.Namings["w1"].RemoteControl {
+		t.Fatalf("bringUp = %v drawing %+v, want its own rows drawn", err, drawn.views.Namings["w1"])
+	}
+}
+
+func TestTheOpeningWalkAnswersAFailedReadOfTheRowsItHasNoneOf(t *testing.T) {
+	// Arrange.
+	f := newFixture(t)
+	ws := f.workspace("w1", worktreeDir(t))
+	f.db.remoteErr = errFake
+	walk := openingWalkOver(t, f)
+
+	// Act.
+	err := walk.bringUp(context.Background(), f.log.Global(), ws)
+
+	// Assert.
+	if recorded := recordsAt(f.log, opRegister, dlog.LevelError); !errors.Is(err, errFake) || len(recorded) != 1 {
+		t.Fatalf("bringUp = %v recording %v, want the read's failure recorded once", err, recorded)
+	}
+}
+
+func TestPublishOpeningViewsAnswersAFailedSecondListing(t *testing.T) {
+	// Arrange: the listing fails only once the views are drawn.
+	f := newFixture(t)
+	f.workspace("w1", worktreeDir(t))
+	drawInto(t, f).onNaming = func(ids.WorkspaceID) { f.db.listWorkspacesErr = errFake }
+
+	// Act.
+	err := f.verbs.PublishOpeningViews(context.Background())
+
+	// Assert.
+	if !errors.Is(err, errFake) || !strings.Contains(err.Error(), "publish the opening roster: list the workspaces again") {
+		t.Fatalf("PublishOpeningViews = %v, want the listing's failure", err)
+	}
+	if recorded := recordsAt(f.log, opRegister, dlog.LevelError); len(recorded) != 1 || recorded[0]["cause"] != errFake.Error() {
+		t.Fatalf("errors = %v, want the one listing", recorded)
+	}
+}
+
+func TestOwnRowsAreRegisteredOnlyWhenEveryReadHeldTheWorkspace(t *testing.T) {
 	cases := []struct {
 		name string
-		err  error
+		rows ownRows
+		want bool
 	}{
-		{name: "an answer"},
-		{name: "a failure", err: errFake},
+		{name: "held throughout", rows: ownRows{remoteControl: &wsm.RemoteControl{}, queueBypass: &wsm.QueueBypass{}}, want: true},
+		{name: "deleted between the two reads", rows: ownRows{remoteControl: &wsm.RemoteControl{}}},
+		{name: "deleted ahead of both"},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			// Arrange.
-			kept, reads := answers[string, int]{}, 0
-			read := func() (int, error) { reads++; return reads, tc.err }
-
 			// Act.
-			first, firstErr := kept.ask("a", read)
-			second, secondErr := kept.ask("a", read)
-			other, _ := kept.ask("b", read)
+			got := tc.rows.registered()
 
 			// Assert.
-			if first != 1 || second != 1 || other != 2 || !errors.Is(firstErr, tc.err) || !errors.Is(secondErr, tc.err) {
-				t.Fatalf("answers = %d (%v), %d (%v), %d, want 1, 1 and 2 with %v", first, firstErr, second, secondErr, other, tc.err)
+			if got != tc.want {
+				t.Fatalf("registered = %t, want %t", got, tc.want)
 			}
 		})
 	}

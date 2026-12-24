@@ -2301,8 +2301,9 @@ type fakeGit struct {
 	defaultOrigin string
 	originErr     error
 	// originReads is every directory RemoteURL was asked the origin of, in
-	// order.
-	originReads []string
+	// order; onOriginRead, when set, runs ahead of each answer.
+	originReads  []string
+	onOriginRead func()
 
 	commonDir    string
 	mainWorktree string
@@ -2453,6 +2454,9 @@ func (g *fakeGit) RemoteURL(_ context.Context, dir, remote string) (string, bool
 		return "", false, fmt.Errorf("fakeGit: no remote %q", remote)
 	}
 	g.originReads = append(g.originReads, dir)
+	if g.onOriginRead != nil {
+		g.onOriginRead()
+	}
 	if g.originErr != nil {
 		return "", false, g.originErr
 	}
