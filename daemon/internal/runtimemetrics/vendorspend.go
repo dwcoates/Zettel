@@ -60,10 +60,10 @@ func (k spendKey) labels() []string {
 // kindCounts are tokens by kind, in vendorspend.Kinds order.
 type kindCounts [5]float64
 
-// spendRun is one shim counting run's last folded frame.
+// spendRun is one shim counting run's last admitted frame: what a later
+// frame of the run may not fall below.
 type spendRun struct {
 	since   int64
-	account string
 	entries map[string]*conversationv1.VendorSpend
 }
 
@@ -170,13 +170,12 @@ func countsOf(e *conversationv1.VendorSpend) kindCounts {
 	return out
 }
 
-// foldShim folds one shim measurements frame's spend for WS. Within a
-// counting run it adds each entry's growth since the run's last frame; a
-// frame from a new run adds its entries whole. A frame that breaks the
-// contract (an invalid entry, a repeated tag set, a figure that went down
-// within one run) is refused whole, recorded once per cause, and leaves the
-// folded state as it was.
-func (v *vendorSpend) foldShim(ws ids.WorkspaceID, m *shimv1.ShimMeasurements) {
+// admit judges one shim measurements frame's spend for WS. A frame that
+// breaks the contract (an invalid entry, a repeated tag set, a figure that
+// went down within one run) is refused whole, recorded once per cause, and
+// leaves the folded state as it was. What an admitted frame adds is what
+// nothing has counted yet (countLedger.claim, then addGrowth).
+func (v *vendorSpend) admit(ws ids.WorkspaceID, m *shimv1.ShimMeasurements) bool {
 	step := "spend:" + string(ws)
 	byTag, err := validateSpend(m.GetVendorSpend())
 	if err != nil {
@@ -185,7 +184,7 @@ func (v *vendorSpend) foldShim(ws ids.WorkspaceID, m *shimv1.ShimMeasurements) {
 				"workspace_id": string(ws), "counted_since_unix_ms": m.GetCountedSinceUnixMs(), "error": err.Error(),
 			})
 		}
-		return
+		return false
 	}
 	v.mu.Lock()
 	defer v.mu.Unlock()
@@ -198,40 +197,35 @@ func (v *vendorSpend) foldShim(ws ids.WorkspaceID, m *shimv1.ShimMeasurements) {
 					"workspace_id": string(ws), "counted_since_unix_ms": m.GetCountedSinceUnixMs(), "error": err.Error(),
 				})
 			}
-			return
+			return false
 		}
 	}
 	if v.causes.Succeeded(step) {
 		v.log.Info(Operation, "a shim's vendor spend is folded again", dlog.Context{"workspace_id": string(ws)})
 	}
-	run := &spendRun{since: m.GetCountedSinceUnixMs(), entries: byTag}
-	if sameRun && prev.account != "" {
-		run.account = prev.account
-	} else {
-		run.account = v.accountLabel(m.GetConfigDir())
-	}
-	for tag, e := range byTag {
-		calls, counts := float64(e.GetCalls()), countsOf(e)
-		if sameRun {
-			if before := prev.entries[tag]; before != nil {
-				calls -= float64(before.GetCalls())
-				was := countsOf(before)
-				for i := range counts {
-					counts[i] -= was[i]
-				}
-			}
-		}
-		v.add(ws, run.account, e, calls, counts)
-	}
 	if sameRun {
 		// An entry the frame left out keeps the run's last figures for it.
 		for tag, e := range prev.entries {
-			if _, ok := run.entries[tag]; !ok {
-				run.entries[tag] = e
+			if _, ok := byTag[tag]; !ok {
+				byTag[tag] = e
 			}
 		}
 	}
-	v.runs[ws] = run
+	v.runs[ws] = &spendRun{since: m.GetCountedSinceUnixMs(), entries: byTag}
+	return true
+}
+
+// addGrowth adds one claimed growth of WS's spend to its series.
+func (v *vendorSpend) addGrowth(ws ids.WorkspaceID, growth *shimv1.ShimMeasurements) {
+	if len(growth.GetVendorSpend()) == 0 {
+		return
+	}
+	v.mu.Lock()
+	defer v.mu.Unlock()
+	account := v.accountLabel(growth.GetConfigDir())
+	for _, e := range growth.GetVendorSpend() {
+		v.add(ws, account, e, float64(e.GetCalls()), countsOf(e))
+	}
 }
 
 // spendRegressed answers an error when any entry of PREV is missing from or
