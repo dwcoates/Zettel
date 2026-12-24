@@ -659,9 +659,11 @@ func (r *run) replayLoop(ctx context.Context, p *replay, step gitclient.RebaseSt
 		}
 		if len(step.Conflicted) > 0 {
 			resolvedAt = -1
-			gaveUp, err := r.conflict(ctx, p, step.Conflicted, targetBranch)
-			if err != nil || gaveUp != nil {
-				return gaveUp, err
+			// THE CONTINUE'S FAILURE BELOW IS THE LOOP'S OWN err, so the
+			// conflict's has a name of its own and hides it from nobody.
+			gaveUp, conflictErr := r.conflict(ctx, p, step.Conflicted, targetBranch)
+			if conflictErr != nil || gaveUp != nil {
+				return gaveUp, conflictErr
 			}
 			step, err = r.git.ContinueRebase(ctx, dir)
 			continue

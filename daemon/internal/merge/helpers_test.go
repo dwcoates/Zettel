@@ -2955,9 +2955,11 @@ type fakeGit struct {
 	seq func() int
 	at  map[string]int
 
-	// standingErr fails RebaseInProgress; abortErr fails AbortRebase.
+	// standingErr fails RebaseInProgress; abortErr fails AbortRebase;
+	// continueErr fails every ContinueRebase.
 	standingErr error
 	abortErr    error
+	continueErr error
 	// dropsEveryCommit scripts a rebase that finishes with the branch on the
 	// tip, every commit dropped; rebaseFinished marks that it finished.
 	dropsEveryCommit bool
@@ -3597,6 +3599,9 @@ func (g *fakeGit) ContinueRebase(context.Context, string) (gitclient.RebaseStep,
 	g.mu.Lock()
 	defer g.mu.Unlock()
 	g.rebaseCommands = append(g.rebaseCommands, "continue")
+	if g.continueErr != nil {
+		return gitclient.RebaseStep{}, g.continueErr
+	}
 	return g.replayLocked()
 }
 

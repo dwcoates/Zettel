@@ -1411,6 +1411,32 @@ func TestAConflictIsResolvedByTheRequestersSessionAndTheRebaseContinues(t *testi
 	}
 }
 
+// TestAContinueThatFailsAfterAResolvedConflictFailsTheMerge holds git's failure
+// apart from a commit replayed: it was once lost, and the commit counted as on
+// the tip.
+func TestAContinueThatFailsAfterAResolvedConflictFailsTheMerge(t *testing.T) {
+	// Arrange.
+	h := newHarness(t)
+	landing(h, 2)
+	h.git.rebaseConflicts[1] = []string{"a.go"}
+	h.git.continueErr = &gitclient.Error{Stderr: "fatal: could not write the index\n", ExitCode: 128}
+
+	// Act.
+	admitted(t, h)
+
+	// Assert.
+	if got := h.footer.last(); got.State != StateFailed || got.FailedArea != "other" {
+		t.Fatalf("facts = %+v, want the merge failed in other", got)
+	}
+	if h.git.seen("fast_forward") || h.git.seen("merge_no_ff") {
+		t.Fatalf("git was asked %v, want no landing after the failure", h.git.calls)
+	}
+	record, recorded := recordWith(h, "error", "daemon.merge.fault")
+	if cause, _ := record.Context["summary"].(string); !recorded || !strings.Contains(cause, "could not write the index") {
+		t.Fatalf("record = %+v (recorded %v), want git's failure at ERROR", record, recorded)
+	}
+}
+
 func TestAConflictRerereResolvedPromptsNothingAndTheRebaseContinues(t *testing.T) {
 	// Arrange: the second commit meets a conflict whose resolution was
 	// recorded, and rerere staged it.
