@@ -128,10 +128,11 @@ priority_exec() {
     os=$(uname -s) || priority_refuse "could not read the platform with uname"
 
     # THE TARGET NICENESS: 19, unless ZETTEL_TEST_NICENESS names another
-    # from 1 to 19. Only the merge queue's gates name one (owner ruling
-    # 2026-10-14): the queue's head runs at 10 and the merge behind it at 15,
-    # so under contention the head's tests run before any other test run's,
-    # and every one of them still yields to the owner's processes at 0.
+    # from 1 to 19. The merge queue's gate names 10 (owner ruling 2026-10-14)
+    # and a run its lead asks for 11, so under contention the gate's tests run
+    # before any other test run's, the lead's next, and every one of them still
+    # yields to the owner's processes at 0. An ungoverned run, which only the
+    # user asks for, names 1.
     # Nothing here ever raises a priority: a run already at or past its target
     # runs as it is.
     target=${ZETTEL_TEST_NICENESS:-19}

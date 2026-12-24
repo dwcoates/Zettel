@@ -5,6 +5,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -124,6 +125,38 @@ func TestALineMovesInTheOrderItsTakersCame(t *testing.T) {
 	}
 }
 
+func TestAWaitingTakerSaysHowManyStandBeforeIt(t *testing.T) {
+	// Arrange: two tickets stand before the taker's.
+	p := Pool{Dir: t.TempDir(), Prefix: "ram", N: 1, What: "test"}
+	first, second := inLine(t, p, runA), inLine(t, p, runA)
+	waits := make(chan Wait, 4)
+	a := admitAll(t, runA)
+	a.Waiting = func(w Wait) error { waits <- w; return nil }
+
+	// Act: they leave one by one.
+	done := admitAsync(p, a)
+	both := <-waits
+	if err := first.leave(); err != nil {
+		t.Fatal(err)
+	}
+	one := <-waits
+	if err := second.leave(); err != nil {
+		t.Fatal(err)
+	}
+	seated := <-done
+
+	// Assert
+	if both.Why != InLine || both.Ahead != 2 || one.Why != InLine || one.Ahead != 1 || len(waits) > 0 {
+		t.Fatalf("the waits were %+v, then %+v, with %d more; want two ahead, then one", both, one, len(waits))
+	}
+	if seated.err != nil {
+		t.Fatal(seated.err)
+	}
+	if err := seated.s.Release(); err != nil {
+		t.Fatal(err)
+	}
+}
+
 func TestATakerThatDiedInLineHoldsUpNobody(t *testing.T) {
 	// Arrange
 	p := Pool{Dir: t.TempDir(), Prefix: "ram", N: 1, What: "test"}
@@ -155,8 +188,8 @@ func TestATicketIsNumberedAfterEveryOneHeld(t *testing.T) {
 	defer third.leave()
 
 	// Assert
-	if before, err := p.ticketBefore(runA.Rank, third.n); err != nil || before != second.n || third.n <= second.n {
-		t.Fatalf("ticket %d stands behind %d (%v); want it behind %d", third.n, before, err, second.n)
+	if line, err := p.tickets(runA.Rank); err != nil || !slices.Equal(line, []int{second.n, third.n}) || third.n <= second.n {
+		t.Fatalf("the line is %v (%v); want ticket %d, then %d", line, err, second.n, third.n)
 	}
 }
 
@@ -215,20 +248,74 @@ func TestALineThatCannotBeReadFailsTheTaker(t *testing.T) {
 	}
 }
 
-func TestAWaitForATicketAlreadyGoneEndsAtOnce(t *testing.T) {
-	// Arrange
+func TestATakerWaitingOnOneThatDiesMovesUp(t *testing.T) {
+	// Arrange: a taker waits behind one that is still alive.
 	p := Pool{Dir: t.TempDir(), Prefix: "ram", N: 1, What: "test"}
-	gone := inLine(t, p, runA)
-	if err := gone.leave(); err != nil {
+	ahead := inLine(t, p, runA)
+	behind := queueUp(t, p, 1)
+
+	// Act
+	abandoned(t, ahead)
+	seated := <-behind.done
+
+	// Assert
+	if seated.err != nil {
+		t.Fatal(seated.err)
+	}
+	if err := seated.s.Release(); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// A reader of the line never meets a ticket half gone, since a taker leaves
+// under the turnstile the reader holds.
+func TestATakerLeavesTheLineOnlyWhileNobodyReadsIt(t *testing.T) {
+	// Arrange: the turnstile is held, as a reader holds it.
+	p := Pool{Dir: t.TempDir(), Prefix: "ram", N: 1, What: "test"}
+	line := inLine(t, p, runA)
+	turnstile, err := p.Turnstile()
+	if err != nil {
 		t.Fatal(err)
 	}
 
 	// Act
-	err := p.awaitTicket(runA.Rank, gone.n)
+	left := make(chan error, 1)
+	go func() { left <- line.leave() }()
+	held, readErr := p.tickets(runA.Rank)
+	if err := turnstile.Close(); err != nil {
+		t.Fatal(err)
+	}
+	leaveErr := <-left
 
 	// Assert
-	if err != nil {
-		t.Fatalf("awaitTicket = %v; want the ticket read as let go", err)
+	if readErr != nil || !slices.Equal(held, []int{line.n}) || leaveErr != nil {
+		t.Fatalf("the line read as %v (%v), and the taker left with %v; want its ticket still there", held, readErr, leaveErr)
+	}
+	if files := ticketFiles(t, p); len(files) > 0 {
+		t.Fatalf("the ticket is still there after its taker left: %v", files)
+	}
+}
+
+func TestATakerThatCannotReadTheTurnstileStillLeavesTheLine(t *testing.T) {
+	// Arrange: the turnstile's path no longer opens.
+	p := Pool{Dir: t.TempDir(), Prefix: "ram", N: 1, What: "test"}
+	line := inLine(t, p, runA)
+	if err := os.Remove(p.turnstilePath()); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Mkdir(p.turnstilePath(), 0o755); err != nil {
+		t.Fatal(err)
+	}
+
+	// Act
+	err := line.leave()
+
+	// Assert: the failure is said, and the ticket's lock is let go.
+	if err == nil {
+		t.Fatal("leave passed with no turnstile to take")
+	}
+	if held, heldErr := p.ticketHeld(runA.Rank, line.n); heldErr != nil || held {
+		t.Fatalf("the ticket is held = %v (%v); want it let go", held, heldErr)
 	}
 }
 

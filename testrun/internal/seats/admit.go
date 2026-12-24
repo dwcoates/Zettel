@@ -83,6 +83,9 @@ const (
 // Wait is one wait of an admitting taker: why, and every held seat's holder.
 type Wait struct {
 	Why Why
+	// Ahead is how many takers of the same rank stand in line before this one,
+	// zero unless Why is InLine.
+	Ahead int
 	// Held is every held seat's holder, in seat order.
 	Held []Holder
 	// at is the held seats' indexes, Held's order: the seats a full or

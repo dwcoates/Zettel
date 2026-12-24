@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"syscall"
@@ -15,14 +16,17 @@ import (
 // likes: at 22:11 on 2026-12-23 runs that had just come took seats past one that
 // had waited since 21:49. So each taker holds a ticket, a file of its own locked
 // for as long as it stands in line, numbered after every ticket held when it
-// came. It waits on the ticket just before its own, and only on that one, until
-// none before its own is held.
+// came. It waits on the ticket at the head of the line, looking again each time
+// that one is let go, until none before its own is held.
 //
-//   - A NUMBER IS NEVER HELD TWICE. A ticket is numbered, made and locked under
-//     the pool's turnstile, and a ticket left by a taker that died is removed
-//     only there.
-//   - A TAKER THAT LEAVES FROM THE MIDDLE CHANGES NOBODY'S ORDER. Whoever waited
-//     on its ticket looks again for the one before its own, and waits on that.
+//   - A TICKET IS MADE, READ AND REMOVED ONLY UNDER THE POOL'S TURNSTILE, so no
+//     number is held twice and no reader finds a ticket half gone. A waiting
+//     taker opens the ticket it waits on there too, so it can never come to wait
+//     on a later one of the same number.
+//   - A TAKER THAT LEAVES FROM THE MIDDLE CHANGES NOBODY'S ORDER: each of the
+//     others still waits for every ticket before its own.
+//   - A WAITING TAKER KNOWS HOW MANY STAND BEFORE IT, as of the last time the
+//     line moved (Wait.Ahead), since every one of them wakes as the head leaves.
 //   - A TAKER THAT DIES HOLDS UP NOBODY, since the kernel lets its ticket's lock
 //     go.
 
@@ -62,54 +66,52 @@ func (p Pool) joinLine(me Holder) (*ticket, error) {
 // nextTicket makes the ticket after every one held. The caller holds the
 // turnstile.
 func (p Pool) nextTicket(me Holder) (*ticket, error) {
-	last, err := p.lastTicketBelow(me.Rank, -1)
+	held, err := p.tickets(me.Rank)
 	if err != nil {
 		return nil, err
 	}
-	t := &ticket{pool: p, n: last + 1}
-	// No taker holds this file. At most the abandoned wait of a cut taker does,
-	// for the moment awaitTicket takes to close it.
-	if t.f, err = p.lock(p.ticketPath(me.Rank, t.n), syscall.LOCK_EX); err != nil {
+	t := &ticket{pool: p}
+	if len(held) > 0 {
+		t.n = held[len(held)-1] + 1
+	}
+	if t.f, err = p.lock(p.ticketPath(me.Rank, t.n), syscall.LOCK_EX|syscall.LOCK_NB); err != nil {
 		return nil, fmt.Errorf("take ticket %d for the %s seats: %w", t.n, p.What, err)
 	}
 	// The ticket names who holds it, for a person reading a line that does not
 	// move.
 	if err := writeHolder(t.f, me); err != nil {
-		return nil, errors.Join(err, t.leave())
+		return nil, errors.Join(err, t.drop())
 	}
 	return t, nil
 }
 
-// lastTicketBelow answers the highest held ticket of rank's line below n, or of
-// the whole line when n is negative; -1 when there is none. It removes every
+// tickets is every held ticket of rank's line, in its order. It removes every
 // ticket it finds that nobody holds. The caller holds the turnstile.
-func (p Pool) lastTicketBelow(rank, n int) (int, error) {
+func (p Pool) tickets(rank int) ([]int, error) {
 	entries, err := os.ReadDir(p.Dir)
 	if err != nil {
-		return 0, fmt.Errorf("read the line for the %s seats: %w", p.What, err)
+		return nil, fmt.Errorf("read the line for the %s seats: %w", p.What, err)
 	}
-	last := -1
+	var line []int
 	for _, e := range entries {
 		number, isTicket := strings.CutPrefix(e.Name(), p.ticketPrefix(rank))
 		if !isTicket {
 			continue
 		}
-		i, err := strconv.Atoi(number)
-		if err != nil || i < 0 {
-			return 0, fmt.Errorf("the line for the %s seats holds %s, which is no ticket", p.What, filepath.Join(p.Dir, e.Name()))
+		n, err := strconv.Atoi(number)
+		if err != nil || n < 0 {
+			return nil, fmt.Errorf("the line for the %s seats holds %s, which is no ticket", p.What, filepath.Join(p.Dir, e.Name()))
 		}
-		if n >= 0 && i >= n {
-			continue
-		}
-		held, err := p.ticketHeld(rank, i)
+		held, err := p.ticketHeld(rank, n)
 		if err != nil {
-			return 0, err
+			return nil, err
 		}
 		if held {
-			last = max(last, i)
+			line = append(line, n)
 		}
 	}
-	return last, nil
+	slices.Sort(line)
+	return line, nil
 }
 
 // ticketHeld answers whether a taker stands in line with ticket i of rank, and
@@ -123,67 +125,83 @@ func (p Pool) ticketHeld(rank, i int) (bool, error) {
 	if err != nil {
 		return false, err
 	}
-	return false, (&ticket{pool: p, n: i, f: f}).leave()
+	return false, (&ticket{pool: p, n: i, f: f}).drop()
 }
 
-// awaitHead waits until no ticket before t is held, stating the wait first.
+// awaitHead waits until no ticket before t is held, stating the wait when it
+// begins and each time the line has moved.
 func (p Pool) awaitHead(t *ticket, a Admission) error {
-	stated := false
 	for {
-		before, err := p.ticketBefore(a.Me.Rank, t.n)
-		if err != nil || before < 0 {
+		head, ahead, err := p.ticketsBefore(a.Me.Rank, t.n)
+		if err != nil || ahead == 0 {
 			return err
 		}
-		if !stated {
-			wait, err := p.heldNow(InLine)
-			if err != nil {
-				return err
-			}
-			if err := a.Waiting(wait); err != nil {
-				return err
-			}
-			stated = true
+		wait, err := p.heldNow(InLine)
+		if err == nil {
+			wait.Ahead = ahead
+			err = a.Waiting(wait)
 		}
-		if err := untilCut(a.Cut, p, func() error { return p.awaitTicket(a.Me.Rank, before) }); err != nil {
+		if err != nil {
+			return errors.Join(err, head.Close())
+		}
+		if err := untilCut(a.Cut, p, func() error { return awaitTicket(head) }); err != nil {
 			return err
 		}
 	}
 }
 
-// ticketBefore answers the ticket t's holder waits on: the highest one held
-// before n, or -1 when n is the head of its rank's line.
-func (p Pool) ticketBefore(rank, n int) (int, error) {
+// ticketsBefore answers how many held tickets of rank's line stand before n, and
+// the head of them, open and not locked, for awaitTicket.
+func (p Pool) ticketsBefore(rank, n int) (*os.File, int, error) {
 	turnstile, err := p.lock(p.turnstilePath(), syscall.LOCK_EX)
 	if err != nil {
-		return 0, err
+		return nil, 0, err
 	}
-	before, err := p.lastTicketBelow(rank, n)
+	var head *os.File
+	line, err := p.tickets(rank)
+	before, _ := slices.BinarySearch(line, n)
+	if err == nil && before > 0 {
+		if head, err = os.Open(p.ticketPath(rank, line[0])); err != nil {
+			err = fmt.Errorf("open the ticket at the head of the line for the %s seats: %w", p.What, err)
+		}
+	}
 	if closeErr := turnstile.Close(); closeErr != nil {
 		err = errors.Join(err, fmt.Errorf("let the %s seats' turnstile go: %w", p.What, closeErr))
-	}
-	return before, err
-}
-
-// awaitTicket blocks until ticket n of rank's line is let go. One already gone
-// from the directory was let go.
-func (p Pool) awaitTicket(rank, n int) error {
-	path := p.ticketPath(rank, n)
-	f, err := os.Open(path)
-	if errors.Is(err, os.ErrNotExist) {
-		return nil
+		if head != nil {
+			err = errors.Join(err, head.Close())
+		}
 	}
 	if err != nil {
-		return fmt.Errorf("open ticket %s: %w", path, err)
+		return nil, 0, err
 	}
+	return head, before, nil
+}
+
+// awaitTicket blocks until the ticket open as f is let go, and closes f.
+func awaitTicket(f *os.File) error {
 	if err := syscall.Flock(int(f.Fd()), syscall.LOCK_SH); err != nil {
-		return errors.Join(fmt.Errorf("wait for ticket %s: %w", path, err), f.Close())
+		return errors.Join(fmt.Errorf("wait for ticket %s: %w", f.Name(), err), f.Close())
 	}
 	return f.Close()
 }
 
-// leave gives the ticket up: its file first, while its lock is still held, so
-// the file removed is always the ticket's own.
+// leave gives the ticket up. Its lock is let go whatever else fails, so a taker
+// that cannot take the turnstile still holds up nobody.
 func (t *ticket) leave() error {
+	turnstile, err := t.pool.lock(t.pool.turnstilePath(), syscall.LOCK_EX)
+	if err != nil {
+		return errors.Join(err, t.f.Close())
+	}
+	err = t.drop()
+	if closeErr := turnstile.Close(); closeErr != nil {
+		err = errors.Join(err, fmt.Errorf("let the %s seats' turnstile go: %w", t.pool.What, closeErr))
+	}
+	return err
+}
+
+// drop removes the ticket's file and lets its lock go. The caller holds the
+// turnstile.
+func (t *ticket) drop() error {
 	var errs []error
 	if err := os.Remove(t.f.Name()); err != nil {
 		errs = append(errs, fmt.Errorf("remove the %s seats' ticket: %w", t.pool.What, err))
