@@ -1505,7 +1505,10 @@ the show, so the page can measure it."
       (let ((previous (and zettel-workspace--webhost-shown
                            (gethash zettel-workspace--webhost-shown zettel-workspace--webhost-views))))
         (setq zettel-workspace--webhost-shown id)
-        (zettel-workspace--info ws "elisp.webhost.show ws={ws} id={id}" :ws ws :id id)
+        ;; The profile report pairs this with the switch it ends, so it names
+        ;; the switch: two switches to one page are never one repeated record.
+        (zettel-workspace--info ws "elisp.webhost.show ws={ws} id={id} switch-started-ms={switch_started_ms}"
+                          :ws ws :id id :switch_started_ms switch-started)
         ;; A PAGE A RELOAD DEFERRED BOOTS NOW, the one page the show asks for.
         (zettel-workspace--webhost-hand-over-deferred id 'shown)
         (when previous
