@@ -33,10 +33,12 @@
 
 ;;; Code:
 
+;; Every log call is a log-site macro (log-site.el), needed where this
+;; file is expanded; loader.el loads it first.
+(require 'log-site)
+
 (require 'cl-lib)
 
-(declare-function zettel-workspace--error "core")
-(declare-function zettel-workspace--info "core")
 (declare-function zettel-workspace--global-state-file "core")
 (declare-function zettel-workspace--ws-current-name "core")
 (declare-function zettel-workspace-sidebar-view-window "sidebar-view" (&optional frame))
