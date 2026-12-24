@@ -1396,6 +1396,45 @@ func TestHandoverStandsDownAWorkspaceItCannotTransfer(t *testing.T) {
 	}
 }
 
+// TestStandDownLiveAnswersWhetherAShimWasHeld covers the one stand-down that a
+// surrender, the exit and a finished workspace's transfer share.
+func TestStandDownLiveAnswersWhetherAShimWasHeld(t *testing.T) {
+	tests := []struct {
+		name      string
+		live      bool
+		forceErr  error
+		wantHeld  bool
+		wantKills int
+	}{
+		{name: "no live shim, so nothing is stood down"},
+		{name: "a live shim is stood down", live: true, wantHeld: true, wantKills: 1},
+		{name: "a live shim that will not go", live: true, forceErr: errFake, wantHeld: true, wantKills: 1},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange
+			h := newHarness(t)
+			ws, _ := h.workspace(t)
+			shim := h.fleet.live[ws]
+			shim.SetForceError(tt.forceErr)
+			if !tt.live {
+				delete(h.fleet.live, ws)
+			}
+
+			// Act
+			held, err := h.c.standDownLive(context.Background(), ws)
+
+			// Assert
+			if held != tt.wantHeld || !errors.Is(err, tt.forceErr) {
+				t.Fatalf("standDownLive = (%v, %v), want (%v, %v)", held, err, tt.wantHeld, tt.forceErr)
+			}
+			if got := len(shim.ForceKills()); got != tt.wantKills {
+				t.Fatalf("force kills = %d, want %d", got, tt.wantKills)
+			}
+		})
+	}
+}
+
 // TestHandoverNeverTransfersAClosedWorkspace asserts the defense in depth
 // behind wsm.MarkFinished's release: a closed row still naming this daemon (the
 // stale record 498b3b658c074bf4 carried, 2026-09-27) is never transferred.

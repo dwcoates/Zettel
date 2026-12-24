@@ -1291,11 +1291,9 @@ func (c *controller) surrender(ctx context.Context, ws wsm.Workspace, plan *hand
 		}, dlog.Merge(fields, evidence))
 	c.log.Error(opHandover, "the successor did not adopt the workspace in every offer; standing its session down and handing it over without one",
 		dlog.Merge(fields, evidence))
-	if _, live := c.deps.Shims.Client(ws.ID); live {
-		if err := c.deps.Shims.StandDown(ctx, ws.ID); err != nil {
-			c.log.Error(opHandover, "the surrendered workspace's shim would not stand down; it keeps the workspace lock",
-				dlog.WithCause(dlog.Merge(fields, evidence), err))
-		}
+	if _, err := c.standDownLive(ctx, ws.ID); err != nil {
+		c.log.Error(opHandover, "the surrendered workspace's shim would not stand down; it keeps the workspace lock",
+			dlog.WithCause(dlog.Merge(fields, evidence), err))
 	}
 	if _, err := c.releaseServing(ctx, ws.ID, fields); err != nil {
 		c.log.Error(opHandover, "the surrendered workspace's serving row could not be released; it stays served here",
@@ -1751,17 +1749,27 @@ func (c *controller) reclaimLiveSession(ctx context.Context, ws ids.WorkspaceID,
 func (c *controller) standDownTheUntransferred(ctx context.Context, workspaces []wsm.Workspace) {
 	for _, ws := range workspaces {
 		fields := dlog.Context{"workspace": string(ws.ID), "dir": ws.Dir}
-		if _, live := c.deps.Shims.Client(ws.ID); !live {
-			c.log.Debug(opHandover, "the untransferred workspace has no live shim to stand down", fields)
-			continue
-		}
-		if err := c.deps.Shims.StandDown(ctx, ws.ID); err != nil {
+		live, err := c.standDownLive(ctx, ws.ID)
+		switch {
+		case err != nil:
 			c.log.Error(opHandover, "an untransferred workspace's shim would not stand down; it will outlive this daemon and hold the workspace lock",
 				dlog.WithCause(fields, err))
-			continue
+		case !live:
+			c.log.Debug(opHandover, "the untransferred workspace has no live shim to stand down", fields)
+		default:
+			c.log.Info(opHandover, "stood down the shim of a workspace this handover does not transfer", fields)
 		}
-		c.log.Info(opHandover, "stood down the shim of a workspace this handover does not transfer", fields)
 	}
+}
+
+// standDownLive stands WS's shim down when this daemon holds a live one, and
+// answers whether it did hold one. The caller records a failure, whose meaning
+// is its own.
+func (c *controller) standDownLive(ctx context.Context, ws ids.WorkspaceID) (bool, error) {
+	if _, live := c.deps.Shims.Client(ws); !live {
+		return false, nil
+	}
+	return true, c.deps.Shims.StandDown(ctx, ws)
 }
 
 // manifest builds the stand-down record for every workspace being handed over.
