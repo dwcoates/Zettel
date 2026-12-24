@@ -137,9 +137,16 @@ func TestOpenPprofSurfaceRecordsAnEnabledSurfaceAtWarn(t *testing.T) {
 
 	// Assert. An exposed profiling surface is not routine, and its record must
 	// name the socket a client dials.
-	record := decodeStoreRecords(t, durable)[0]
+	records := decodeStoreRecords(t, durable)
+	if len(records) != 1 {
+		t.Fatalf("records = %+v, want exactly one", records)
+	}
+	record := records[0]
 	if record.Level != "warn" || !strings.Contains(record.Message, surface.Address()) {
 		t.Fatalf("record = %+v, want warn naming %q", record, surface.Address())
+	}
+	if record.Context["socket"] != surface.Address() {
+		t.Fatalf("socket = %v, want the surface's %q", record.Context["socket"], surface.Address())
 	}
 }
 
