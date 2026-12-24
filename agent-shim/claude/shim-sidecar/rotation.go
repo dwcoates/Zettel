@@ -52,7 +52,6 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"io/fs"
 	"os"
 	"path/filepath"
 	"strings"
@@ -60,6 +59,7 @@ import (
 
 	"zettel/shim-claude-sidecar/internal/convert"
 	"zettel/shim-claude-sidecar/internal/discover"
+	"zettel/shim-claude-sidecar/internal/disk"
 	"zettel/shim-claude-sidecar/internal/identity"
 	"zettel/shim-claude-sidecar/internal/logging"
 	"zettel/shim-claude-sidecar/internal/readmeter"
@@ -222,7 +222,7 @@ func (s *sidecar) rotationHoldVerdict(target discover.Target) (bool, string, err
 		return false, "an identity record names it (source=" + string(source) + ")", nil
 	}
 	opening, err := readTranscriptOpening(target.Path)
-	if errors.Is(err, fs.ErrNotExist) {
+	if disk.Gone(err) {
 		// Gone before it could be examined: the watch path states a vanished
 		// transcript itself, and there is nothing left to hold.
 		return false, "it vanished before its opening could be read", nil

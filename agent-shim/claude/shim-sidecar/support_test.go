@@ -759,6 +759,18 @@ func (h *harness) spoolFile(t *testing.T, taskID, content string) string {
 	return normalized(path)
 }
 
+// fileInPlaceOf removes a directory and everything in it, and puts a file at its
+// path, so nothing can exist beneath it.
+func fileInPlaceOf(t testing.TB, dir string) {
+	t.Helper()
+	if err := os.RemoveAll(dir); err != nil {
+		t.Fatalf("removing %s: %v", dir, err)
+	}
+	if err := os.WriteFile(dir, nil, 0o644); err != nil {
+		t.Fatalf("writing a file in its place: %v", err)
+	}
+}
+
 func (h *harness) write(t testing.TB, path, content string) {
 	t.Helper()
 	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {

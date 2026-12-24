@@ -304,6 +304,26 @@ var readGuards = []struct {
 	}},
 }
 
+func TestAFileWhoseDirectoryIsAFileNowIsGoneAndNoFailedRead(t *testing.T) {
+	for _, guard := range readGuards {
+		t.Run(guard.name, func(t *testing.T) {
+			// Arrange.
+			h := newHarness(t, &fakeStore{})
+			spool := h.spoolFile(t, "a1", "x\n")
+			fileInPlaceOf(t, filepath.Dir(spool))
+
+			// Act.
+			guard.ask(h.sc, discover.Target{Path: spool, Kind: tail.KindAgentTranscript, TaskID: "a1"})
+
+			// Assert.
+			h.requireNone(t, guard.operation, "warn")
+			if len(h.sc.held.unexamined)+len(h.sc.held.unidentified) != 0 {
+				t.Fatalf("failed reads = %v and %v, want none", h.sc.held.unexamined, h.sc.held.unidentified)
+			}
+		})
+	}
+}
+
 // setMode changes one path's permissions.
 func setMode(t *testing.T, path string, mode os.FileMode) {
 	t.Helper()
@@ -753,6 +773,23 @@ func TestATranscriptGoneBeforeItsFirstByteIsStatedNotWarned(t *testing.T) {
 	if _, ok := h.sc.resolveTranscriptWorkspace(target); ok {
 		t.Fatal("a transcript that is not on disk was attributed")
 	}
+
+	// Assert.
+	h.requireNone(t, "resolve-transcript-workspace", "warn")
+	rec := h.requireOnce(t, "resolve-transcript-workspace", "info")
+	if got := ctxString(t, rec, "reason"); got != reasonTranscriptVanished {
+		t.Fatalf("the record's reason = %q, want %q", got, reasonTranscriptVanished)
+	}
+}
+
+func TestATranscriptWhoseDirectoryIsAFileNowIsStatedNotWarned(t *testing.T) {
+	// Arrange.
+	h := newHarness(t, &fakeStore{})
+	target := h.vanishedTranscript("90000000-0000-4000-8000-000000000006")
+	h.write(t, filepath.Dir(target.Path), "")
+
+	// Act.
+	h.sc.resolveTranscriptWorkspace(target)
 
 	// Assert.
 	h.requireNone(t, "resolve-transcript-workspace", "warn")

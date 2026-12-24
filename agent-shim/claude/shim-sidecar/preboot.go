@@ -38,13 +38,12 @@ package main
 // store one run at a time would be a store call per historical launch.
 
 import (
-	"errors"
-	"io/fs"
 	"os"
 	"sort"
 
 	storev1 "zettel/proto/store/v1"
 	"zettel/shim-claude-sidecar/internal/discover"
+	"zettel/shim-claude-sidecar/internal/disk"
 	"zettel/shim-claude-sidecar/internal/handler"
 	"zettel/shim-claude-sidecar/internal/logging"
 	"zettel/shim-claude-sidecar/internal/stale"
@@ -92,7 +91,7 @@ func (s *sidecar) holdPreBoot(taskID, run, owner, output string, backgrounded bo
 			// concludes it from the file.
 			return
 		}
-		if !errors.Is(err, fs.ErrNotExist) {
+		if !disk.Gone(err) {
 			bound.With(logging.Context{Level: "warn"}).Log(
 				"whether this pre-boot shell's spool exists could not be established, so it is not concluded LOST now: {cause}", logging.Values{"cause": err.Error()})
 			return

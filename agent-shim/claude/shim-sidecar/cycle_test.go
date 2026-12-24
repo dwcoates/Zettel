@@ -912,12 +912,7 @@ func TestAFileWhoseDirectoryIsAFileNowHasVanished(t *testing.T) {
 	if err := h.sc.beginCycle(); err != nil {
 		t.Fatalf("beginCycle: %v", err)
 	}
-	if err := os.RemoveAll(filepath.Dir(spool)); err != nil {
-		t.Fatalf("removing the spool's directory: %v", err)
-	}
-	if err := os.WriteFile(filepath.Dir(spool), nil, 0o644); err != nil {
-		t.Fatalf("writing a file in its place: %v", err)
-	}
+	fileInPlaceOf(t, filepath.Dir(spool))
 
 	// Act.
 	h.readAll()

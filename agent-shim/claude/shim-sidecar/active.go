@@ -77,13 +77,13 @@ package main
 // (Scan and ScanChanged).
 
 import (
-	"errors"
 	"fmt"
 	"io/fs"
 	"sort"
 	"time"
 
 	"zettel/shim-claude-sidecar/internal/discover"
+	"zettel/shim-claude-sidecar/internal/disk"
 	"zettel/shim-claude-sidecar/internal/logging"
 	"zettel/shim-claude-sidecar/internal/tail"
 )
@@ -177,7 +177,7 @@ func (s *sidecar) owedAgain(ended drainingConversation, target discover.Target) 
 		return true
 	}
 	fileID, info, err := tail.Examine(path)
-	if err != nil && !errors.Is(err, fs.ErrNotExist) {
+	if err != nil && !disk.Gone(err) {
 		s.stateOwedFailure(target, err)
 		return true
 	}
@@ -469,7 +469,7 @@ func (s *sidecar) drained(path string, w *watched, now time.Time) (*drainedFile,
 	}
 	fileID, info, err := tail.Examine(path)
 	if err != nil {
-		if errors.Is(err, fs.ErrNotExist) {
+		if disk.Gone(err) {
 			return nil, true
 		}
 		s.stateDrainFailure(path, err)

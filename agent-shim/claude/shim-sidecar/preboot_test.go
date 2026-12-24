@@ -37,11 +37,16 @@ func prebootHarness(t *testing.T, store *fakeStore) *harness {
 func TestAPreBootShellWithNoSpoolIsConcludedLostAtTheSweep(t *testing.T) {
 	cases := []struct {
 		name   string
-		output func(h *harness) string
+		output func(t *testing.T, h *harness) string
 	}{
-		{name: "the launch named no spool", output: func(*harness) string { return "" }},
-		{name: "the launch named a spool the boot wiped", output: func(h *harness) string {
+		{name: "the launch named no spool", output: func(*testing.T, *harness) string { return "" }},
+		{name: "the launch named a spool the boot wiped", output: func(_ *testing.T, h *harness) string {
 			return filepath.Join(h.spool, "claude-501", "proj", "sess", "tasks", "b1gone.output")
+		}},
+		{name: "the launch named a spool whose directory is a file now", output: func(t *testing.T, h *harness) string {
+			dir := filepath.Join(h.base, "plain")
+			h.write(t, dir, "")
+			return filepath.Join(dir, "b1gone.output")
 		}},
 	}
 	for _, tc := range cases {
@@ -49,7 +54,7 @@ func TestAPreBootShellWithNoSpoolIsConcludedLostAtTheSweep(t *testing.T) {
 			// Arrange
 			store := &fakeStore{}
 			h := prebootHarness(t, store)
-			h.sc.TaskSpawned("b1gone", "toolu_gone", "agent-1", tc.output(h), false, "/workspace", "workspace-id", "session-1", launchAt(beforeBoot))
+			h.sc.TaskSpawned("b1gone", "toolu_gone", "agent-1", tc.output(t, h), false, "/workspace", "workspace-id", "session-1", launchAt(beforeBoot))
 			h.sc.rescan()
 
 			// Act

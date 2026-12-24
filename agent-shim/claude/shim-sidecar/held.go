@@ -31,11 +31,11 @@ package main
 import (
 	"errors"
 	"fmt"
-	"io/fs"
 	"os"
 	"time"
 
 	"zettel/shim-claude-sidecar/internal/discover"
+	"zettel/shim-claude-sidecar/internal/disk"
 	"zettel/shim-claude-sidecar/internal/logging"
 	"zettel/shim-claude-sidecar/internal/tail"
 )
@@ -285,7 +285,7 @@ func (s *sidecar) unrenderedSpool(target discover.Target) (reason, why string, s
 	case tail.KindAgentTranscript:
 		info, err := os.Lstat(target.Path)
 		if err != nil {
-			if errors.Is(err, fs.ErrNotExist) {
+			if disk.Gone(err) {
 				delete(s.held.unexamined, target.Path)
 				return reasonSpoolVanished, "it was gone before it could be examined; nothing was skipped because nothing was read", true, true
 			}
@@ -322,7 +322,7 @@ func (s *sidecar) identityToWatch(target, resolved discover.Target) (identity st
 		delete(s.held.unidentified, target.Path)
 		return identity, true
 	}
-	if errors.Is(err, fs.ErrNotExist) {
+	if disk.Gone(err) {
 		delete(s.held.unidentified, target.Path)
 		s.forgetVanished(target, resolved, err)
 		return "", false
@@ -518,7 +518,7 @@ func (s *sidecar) resolveTranscriptWorkspace(target discover.Target) (discover.T
 				s.log.With(ctx).LogVerbose("transcript held without workspace attribution during startup catch-up; it is summarized rather than stated on its own: {cause}", logging.Values{"cause": err.Error()})
 				return discover.Target{}, false
 			}
-			if errors.Is(err, fs.ErrNotExist) {
+			if disk.Gone(err) {
 				delete(s.firstCWDPending, key)
 				// THE TRANSCRIPT IS GONE, SO THERE IS NOTHING TO HOLD FOR. The
 				// attribution read is the FIRST thing done to a discovered
