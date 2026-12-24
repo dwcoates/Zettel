@@ -27,7 +27,7 @@
  * WHAT IS SKIPPED. node_modules, dist, coverage,
  * .vite-cache, .typecheck-cache, .build (SwiftPM's build output, which
  * records absolute paths) and .git (a file in a linked worktree), a session's state under
- * .claude (SKIPPED_PATHS), binary files, and a skill's
+ * .claude and the merge queue's list of failing tests (SKIPPED_PATHS), binary files, and a skill's
  * `lineage_root:` line (the GNS address a skill was first published under,
  * kept as published).
  *
@@ -82,8 +82,16 @@ function publicFaults(line) {
 
 // What a session keeps in a checkout of its own: its log links, which name the
 // machine's directories (.claude/emacs), and other checkouts whole
-// (.claude/worktrees). Git ignores or never lists either.
-const SKIPPED_PATHS = new Set([path.join(".claude", "emacs"), path.join(".claude", "worktrees")]);
+// (.claude/worktrees). Git ignores or never lists either. The merge queue
+// writes the failing tests of its last gate run at the root of the merging
+// worktree (daemon/internal/merge/failingtests.go), naming that worktree's own
+// paths, and excludes the file from commits. It stands through the next gate
+// run, which would otherwise fail on it.
+const SKIPPED_PATHS = new Set([
+  path.join(".claude", "emacs"),
+  path.join(".claude", "worktrees"),
+  ".zettel-merge-failing-tests",
+]);
 
 /** Every file under root the check reads, as paths relative to root. */
 function filesUnder(root, rel = "") {
@@ -92,10 +100,10 @@ function filesUnder(root, rel = "") {
     const child = path.join(rel, name);
     // A linked worktree's .git is a file naming the main checkout, which git
     // never tracks.
-    if (name === ".git") continue;
+    if (name === ".git" || SKIPPED_PATHS.has(child)) continue;
     const info = statSync(path.join(root, child));
     if (info.isDirectory()) {
-      if (SKIPPED_DIRS.has(name) || SKIPPED_PATHS.has(child)) continue;
+      if (SKIPPED_DIRS.has(name)) continue;
       out.push(...filesUnder(root, child));
     } else if (info.isFile()) {
       out.push(child);

@@ -10,6 +10,7 @@ package runtimemetrics
 
 import (
 	"fmt"
+	"sync"
 	"sync/atomic"
 	"time"
 
@@ -17,6 +18,7 @@ import (
 	"zettel/daemon/internal/powerlabels"
 	"zettel/daemon/internal/restarttiming"
 
+	"zettel/logging/causelog"
 	"zettel/logging/metrics"
 
 	"github.com/prometheus/client_golang/prometheus"
@@ -32,12 +34,19 @@ type Surface struct {
 	// queue hands its test runs so they push their timings to the same store.
 	root string
 	// power reads the host's power for the labels of every deployment series.
-	power          powerlabels.Reader
-	srv            *metrics.Server
-	log            dlog.Logger
-	version        *deployedVersion
-	latencies      *latencies
-	spend          *vendorSpend
+	power     powerlabels.Reader
+	srv       *metrics.Server
+	log       dlog.Logger
+	version   *deployedVersion
+	latencies *latencies
+	spend     *vendorSpend
+	// counted is what of every shim's cumulative figures has been added to a
+	// series, this daemon's or an earlier one's. countMu holds a fold's claim
+	// and its adds together, so Close's push carries everything claimed.
+	counted        *countLedger
+	countCauses    causelog.Tracker
+	countMu        sync.Mutex
+	countClosed    bool
 	restarts       *restarts
 	rpcs           *prometheus.HistogramVec
 	records        *prometheus.CounterVec
@@ -66,6 +75,13 @@ func Open(log dlog.Logger, root string, power powerlabels.Reader) (*Surface, err
 		log.Info(Operation, "the metrics surface is off: no metrics root was configured", nil)
 		return nil, nil
 	}
+	counted, stale, err := openCountLedger(root, time.Now())
+	if err != nil {
+		return nil, fmt.Errorf("runtimemetrics: %w", err)
+	}
+	if stale != nil {
+		log.Error(Operation, "old count marks were not removed; they stay until a later open", dlog.Context{"metrics_root": root, "error": stale.Error()})
+	}
 	version := newDeployedVersion()
 	lat := newLatencies(log)
 	spend := newVendorSpend(log)
@@ -92,7 +108,7 @@ func Open(log dlog.Logger, root string, power powerlabels.Reader) (*Surface, err
 		"address": srv.Addr(),
 		"target":  srv.TargetPath(),
 	})
-	return &Surface{power: power, root: root, srv: srv, log: log, version: version, latencies: lat, spend: spend, restarts: rst, rpcs: rpcs, records: records, merges: mrg, cache: cache, shimLife: life, quiet: quiet, prompts: prompts, visibility: visibility, idleBeforePark: idleBeforePark, pages: pages,
+	return &Surface{power: power, root: root, srv: srv, log: log, version: version, latencies: lat, spend: spend, counted: counted, restarts: rst, rpcs: rpcs, records: records, merges: mrg, cache: cache, shimLife: life, quiet: quiet, prompts: prompts, visibility: visibility, idleBeforePark: idleBeforePark, pages: pages,
 		emacs: NewEmacsProcess(log)}, nil
 }
 
@@ -143,6 +159,11 @@ func (s *Surface) Close() {
 	if s == nil {
 		return
 	}
+	// NOTHING IS CLAIMED AFTER THE CLOSING PUSH GATHERS: a frame folded now
+	// is left for the next daemon to count.
+	s.countMu.Lock()
+	s.countClosed = true
+	s.countMu.Unlock()
 	if err := s.srv.Close(); err != nil {
 		s.log.Error(Operation, "the metrics surface did not stop cleanly", dlog.Context{"error": err.Error()})
 	}
