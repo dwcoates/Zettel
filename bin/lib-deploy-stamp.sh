@@ -293,13 +293,25 @@ deploy_stamp_relativize() {
     ' | sort -u
 }
 
+# deploy_go ARGS... — run go with its module index off. The index stores what
+# go read of a package's directory in the build cache, a failed read included,
+# which then fails every go command on the host until the directory changes
+# (testrun's suites.GoDebugEnv, whose runs do the same).
+deploy_go() {
+    GODEBUG="${GODEBUG:+$GODEBUG,}goindex=0" go "$@"
+}
+
 # deploy_stamp_go_files REPO MODULE_DIR PACKAGE — the repo-relative files a
-# `go build PACKAGE` in MODULE_DIR reads. Returns 1 (printing nothing) when
-# `go list` fails, which callers treat as "source set unknown".
+# `go build PACKAGE` in MODULE_DIR reads. The module is listed ALONE
+# (GOWORK=off): the workspace a deploy builds in decides nothing a module
+# compiles (testrun/internal/gowork), so go.work is no input, and in it every
+# contributing module would count as the main one, its go.sum with it. Returns
+# 1 (printing nothing) when `go list` fails, which callers treat as "source set
+# unknown".
 deploy_stamp_go_files() {
     local repo="$1" dir="$2" package="$3" listing
     command -v go >/dev/null 2>&1 || return 1
-    listing="$(cd "$dir" && go list -deps -f "$(deploy_stamp_go_list_format)" "$package" 2>/dev/null)" || return 1
+    listing="$(cd "$dir" && GOWORK=off deploy_go list -deps -f "$(deploy_stamp_go_list_format)" "$package" 2>/dev/null)" || return 1
     printf '%s\n' "$listing" | deploy_stamp_relativize "$repo"
 }
 

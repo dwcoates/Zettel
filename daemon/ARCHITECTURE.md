@@ -16,8 +16,7 @@ reference only: `internal/workspace/merge/` (git edge cases),
 
 ## Module and toolchain
 
-- Module `zettel` at `daemon/`, Go 1.24 toolchain (`go 1.23` in
-  go.mod is fine). Dependencies: `connectrpc.com/connect`,
+- Module `zettel/daemon` at `daemon/`, Go 1.24. Dependencies: `connectrpc.com/connect`,
   `golang.org/x/net/http2` (+ `h2c`), `modernc.org/sqlite`,
   `github.com/google/uuid`, `github.com/creack/pty` (login pty),
   `google.golang.org/protobuf`. Replace directives stay:

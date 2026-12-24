@@ -307,13 +307,14 @@ func TestANeedNamingTwoPackagesPanics(t *testing.T) {
 
 func TestWidePinnedEnvPinsTheCoresItsSlotsGive(t *testing.T) {
 	// Arrange
-	t.Setenv("GOFLAGS", "-mod=mod")
+	t.Setenv("GOFLAGS", "-race")
+	t.Setenv("GODEBUG", "")
 
 	// Act
 	got := WidePinnedEnv(2)
 
 	// Assert
-	if want := []string{"GOFLAGS=-mod=mod -p=2 -trimpath", "GOMAXPROCS=2"}; !reflect.DeepEqual(got, want) {
+	if want := []string{"GOFLAGS=-race -p=2 -trimpath", "GODEBUG=goindex=0", "GOMAXPROCS=2"}; !reflect.DeepEqual(got, want) {
 		t.Fatalf("WidePinnedEnv(2) = %v, want %v", got, want)
 	}
 }

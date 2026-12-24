@@ -17,6 +17,7 @@ import (
 	"strings"
 	"time"
 
+	"zettel/testrun/internal/gobuild"
 	"zettel/testrun/internal/goprofile"
 	"zettel/testrun/internal/gotest"
 	"zettel/testrun/internal/redundancy"
@@ -259,7 +260,7 @@ func Measure(ctx context.Context, cfg Config, exec Exec, log *run.Log) (*redunda
 	if err != nil {
 		return nil, err
 	}
-	if out.Modules, err = m.modulePath(ctx); err != nil {
+	if out.Modules, err = m.modulePath(); err != nil {
 		return nil, err
 	}
 	if err := m.preflight(ctx, imports); err != nil {
@@ -388,15 +389,12 @@ func (m *measurer) importPaths(ctx context.Context, pkgs []string) (map[string]s
 
 // modulePath is the measured module's path, the one system its blocks
 // belong to.
-func (m *measurer) modulePath(ctx context.Context) ([]string, error) {
-	res, err := m.gocmd(ctx, BuildTimeout, "list", "-m")
+func (m *measurer) modulePath() ([]string, error) {
+	path, err := gobuild.ModulePath(m.cfg.Module)
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("gomeasure: %w", err)
 	}
-	if res.Exit != 0 || res.TimedOut || len(res.Lines) != 1 {
-		return nil, fmt.Errorf("gomeasure: go list -m in %s failed or named no one module:\n%s", m.cfg.Module, res.Text())
-	}
-	return []string{strings.TrimSpace(res.Lines[0].Text)}, nil
+	return []string{path}, nil
 }
 
 // goBuild runs one build in dir and answers its result; a failure to run it

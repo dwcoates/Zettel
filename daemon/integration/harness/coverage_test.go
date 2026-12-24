@@ -167,7 +167,7 @@ func TestCoverageBuildArgsInstrumentOnlyWhenEnabled(t *testing.T) {
 		want []string
 	}{
 		{name: "off", root: "", want: nil},
-		{name: "on", root: "/tmp/cov", want: []string{"-cover"}},
+		{name: "on", root: "/tmp/cov", want: []string{"-cover", "-coverpkg=./..."}},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {

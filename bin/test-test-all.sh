@@ -43,9 +43,13 @@ EOF
     cat >"$tree/stubs/go" <<'EOF'
 #!/usr/bin/env bash
 printf 'go %s (in %s)\n' "$*" "$PWD" >>"$STUB_LOG"
+printf 'godebug=%s gowork=%s\n' "${GODEBUG:-}" "${GOWORK:-}" >>"$STUB_LOG"
 [ "${STUB_GO_FAIL:-0}" = 1 ] && { printf '%s\n' "${STUB_GO_ERRORS:-stub go: compile error}" >&2; exit 1; }
-[ "$1" = build ] && [ "$2" = -o ] || exit 98
-cat >"$3" <<'INNER'
+[ "$1" = build ] || exit 98
+while [ "$#" -gt 0 ] && [ "$1" != -o ]; do shift; done
+[ "$#" -ge 2 ] || exit 98
+out="$2"
+cat >"$out" <<'INNER'
 #!/usr/bin/env bash
 printf 'testrun %s\n' "$*" >>"$STUB_LOG"
 printf 'marker=%s\n' "${ZETTEL_TEST_ALL_LOGGED:-}" >>"$STUB_LOG"
@@ -74,7 +78,7 @@ for a in "$@"; do
 done
 exit "${STUB_TESTRUN_EXIT:-0}"
 INNER
-chmod +x "$3"
+chmod +x "$out"
 EOF
     chmod +x "$module/bin/test-all.sh" \
         "$tree/.claude/safe-test-run.sh" "$tree/stubs/go"
@@ -138,8 +142,11 @@ make_real_net_tree() {
     # appends to the real test_time.csv.
     cat >"$tree/stubs/go" <<'EOF'
 #!/usr/bin/env bash
-[ "$1" = build ] && [ "$2" = -o ] || exit 98
-cat >"$3" <<'INNER'
+[ "$1" = build ] || exit 98
+while [ "$#" -gt 0 ] && [ "$1" != -o ]; do shift; done
+[ "$#" -ge 2 ] || exit 98
+out="$2"
+cat >"$out" <<'INNER'
 #!/usr/bin/env bash
 set -euo pipefail
 printf 'testrun %s\n' "$*" >>"$STUB_LOG"
@@ -167,7 +174,7 @@ case "$sub" in
         ;;
 esac
 INNER
-chmod +x "$3"
+chmod +x "$out"
 EOF
     chmod +x "$module/bin/test-all.sh" \
         "$repo/.claude/safe-test-run.sh" "$tree/stubs/go"
@@ -270,7 +277,7 @@ test_runs_testrun_inside_the_git_net() {
     module="$(cd "$tree" && pwd)"
     record_out="$(sed -n 's/^testrun run .*--record-out \(.*\)$/\1/p' "$STUB_LOG")"
     want="$(printf 'safe --\ntestrun run --module %s --suites ert,daemon --record-out %s' "$module" "$record_out")"
-    if [ "$RUN_RC" -eq 0 ] && [ -n "$record_out" ] && [ "$(grep -v -e '^go ' -e '^marker=' -e '^runlog=' -e '^eventsenv=' "$STUB_LOG")" = "$want" ]; then
+    if [ "$RUN_RC" -eq 0 ] && [ -n "$record_out" ] && [ "$(grep -v -e '^go ' -e '^godebug=' -e '^marker=' -e '^runlog=' -e '^eventsenv=' "$STUB_LOG")" = "$want" ]; then
         pass "testrun runs under the git net, with every argument"
     else
         fail "wrapper order or arguments (rc=$RUN_RC): $(cat "$STUB_LOG")"
@@ -392,9 +399,11 @@ test_builds_the_runner_from_its_own_tree() {
     local tree
     tree="$(mktemp -d "${TMPDIR:-/tmp}/tmp.XXXXXXXXXX")"
     make_tree "$tree"
-    run_test_all "$tree" "$(stub_path "$tree")"
-    if grep -q "^go build -o .*/testrun \. (in $(cd "$tree/testrun" && pwd))$" "$STUB_LOG"; then
-        pass "the runner is built from the checkout test-all.sh lives in"
+    # The unit running this harness already turns the module index off.
+    GODEBUG='' run_test_all "$tree" "$(stub_path "$tree")"
+    if grep -q "^go build -buildvcs=false -trimpath -ldflags=-w -o .*/testrun \. (in $(cd "$tree/testrun" && pwd))$" "$STUB_LOG" &&
+        grep -q '^godebug=goindex=0 gowork=off$' "$STUB_LOG"; then
+        pass "the runner is built from the checkout test-all.sh lives in, alone, into cache entries every checkout's runner shares, without the module index"
     else
         fail "runner build: $(cat "$STUB_LOG")"
     fi
@@ -458,7 +467,20 @@ test_a_build_the_compiler_rejected_at_the_trees_source_is_the_trees_failure() {
     done <<'CASES'
 a call with too few arguments|# zettel/testrun/internal/reuse\ninternal/reuse/reuse.go:252:37: not enough arguments in call to addProgramGraphs\n\thave (Deps, *InputSet, roster.Suite, []string)\n\twant (Deps, *InputSet, roster.Suite, []string, placeGo)
 a report cut at the compiler's cap|# zettel/testrun/internal/reuse\ninternal/reuse/reuse.go:252:37: undefined: placeGo\ninternal/reuse/reuse.go:260:2: undefined: placeGo\ntoo many errors
+an import the runner's go.mod does not require|internal/reuse/reuse.go:252:37: no required module provides package example.com/x; to add it:\n\tgo get example.com/x
+an import the runner's go.sum does not cover|internal/reuse/reuse.go:252:37: missing go.sum entry for module providing package example.com/x (imported by zettel/testrun/internal/reuse); to add:\n\tgo get zettel/testrun/internal/reuse
 CASES
+}
+
+# So is a module of the tree that names a newer Go than the host's.
+test_a_module_naming_a_newer_go_is_the_trees_failure() {
+    failed_build 'go: module ../agent-shim/logging/go requires go >= 1.24.9 (running go 1.24.6)'
+    if [ "$RUN_RC" -eq 65 ] && grep -q 'ERROR: the test runner in .*/testrun does not compile' "$FAILED_BUILD_TREE/stdout"; then
+        pass "a module of the tree naming a newer Go is the tree's failure (65)"
+    else
+        fail "a module naming a newer Go (rc=$RUN_RC): $(cat "$FAILED_BUILD_TREE/stdout")"
+    fi
+    rm -rf "$FAILED_BUILD_TREE"
 }
 
 # Any other failed build is the runner unavailable (75): the host's fault.
@@ -482,6 +504,8 @@ a diagnostic in a file the tree does not hold|# zettel/testrun/internal/reuse\ni
 a diagnostic at an absolute path|# crypto/tls\n/usr/local/go/src/crypto/tls/conn.go:3:1: undefined: x
 an import the compiler could not read|# zettel/testrun/internal/reuse\ninternal/reuse/reuse.go:5:2: could not import os (open /cache/os.a: too many open files in system)
 a compiler that could not write its output|# zettel/testrun/internal/reuse\ncompile: writing output: no space left on device
+an unstated import in a file the tree does not hold|internal/elsewhere/gone.go:3:1: no required module provides package example.com/x; to add it:\n\tgo get example.com/x
+a downloaded module naming a newer Go|go: example.com/x@v1.0.0 requires go >= 1.25.0 (running go 1.24.6)
 a header with no diagnostic|# zettel/testrun/internal/reuse
 a continuation line before any diagnostic|# zettel/testrun/internal/reuse\n\thave (Deps)
 CASES
@@ -509,7 +533,7 @@ test_a_select_request_asks_the_trees_runner_outside_the_test_net() {
     run_test_all "$tree" "$(stub_path "$tree")" --select /in/request.pb /out/answer.pb
     if [ "$RUN_RC" -eq 0 ] &&
         grep -qx 'testrun select --request /in/request.pb --answer /out/answer.pb' "$STUB_LOG" &&
-        grep -q "^go build -o .*/testrun \. (in $(cd "$tree/testrun" && pwd))$" "$STUB_LOG" &&
+        grep -q "^go build -buildvcs=false -trimpath -ldflags=-w -o .*/testrun \. (in $(cd "$tree/testrun" && pwd))$" "$STUB_LOG" &&
         ! grep -q '^safe' "$STUB_LOG" && [ ! -e "$tree/test-runs" ]; then
         pass "--select builds the tree's runner and asks it, with no test net and no run log"
     else

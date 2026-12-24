@@ -15,6 +15,8 @@ import (
 
 	"zettel/testrun/internal/command"
 	"zettel/testrun/internal/cores"
+	"zettel/testrun/internal/gowork"
+	"zettel/testrun/internal/suites"
 )
 
 // GoPackage is the part of one `go list -json` record the input set needs.
@@ -56,6 +58,11 @@ type GoLister func(dir, tags string, tests bool, patterns ...string) ([]GoPackag
 
 // ExecGoList is GoLister over the real `go list -deps -json`. A listing the
 // tree itself makes impossible fails as a TreeFaultError.
+//
+// THE MODULE IS LISTED ALONE (GOWORK=off). In the workspace a package its
+// go.mod does not require, or a checksum its go.sum lacks, is found through
+// another module, and a unit would be keyed on files that do not name what it
+// builds. Alone, such a module fails its listing, and with it the run.
 func ExecGoList(dir, tags string, tests bool, patterns ...string) ([]GoPackage, error) {
 	args := []string{"list", "-deps", "-json=ImportPath,Dir,Standard,Module,CgoFiles,GoFiles,CFiles,CXXFiles,MFiles,HFiles,FFiles,SFiles,SwigFiles,SwigCXXFiles,SysoFiles,Deps,EmbedFiles,TestEmbedFiles,XTestEmbedFiles"}
 	if tests {
@@ -67,7 +74,7 @@ func ExecGoList(dir, tags string, tests bool, patterns ...string) ([]GoPackage, 
 	args = append(args, patterns...)
 	out, err := command.Output(command.Call{
 		What: "list the dependencies of " + strings.Join(patterns, " "), Limit: goListLimit,
-		Dir: dir, Env: CanonicalOver(os.Environ()), Name: "go", Args: args,
+		Dir: dir, Env: append(CanonicalOver(os.Environ()), suites.GoDebugEnv(), "GOWORK=off"), Name: "go", Args: args,
 	})
 	if err != nil {
 		return nil, fmt.Errorf("reuse: %w", asTreeFault(err))
@@ -237,6 +244,25 @@ func relInside(repo, abs string) (string, bool, error) {
 		return "", false, nil
 	}
 	return filepath.ToSlash(rel), true, nil
+}
+
+// AddWorkspace places what a go command reads of the Go workspace at repo.
+//
+// ONLY A UNIT THAT ITSELF BUILDS THROUGH THE WORKSPACE TAKES IT: refused
+// go.work, the go command builds the module alone, into cache entries no other
+// build shares. The workspace decides nothing a module compiles
+// (gowork.Check), so a unit that only runs what was built does not.
+func AddWorkspace(set *InputSet, repo string) error {
+	files, err := gowork.Files(repo)
+	if err != nil {
+		return fmt.Errorf("reuse: %w", err)
+	}
+	for _, f := range files {
+		if err := set.AddFile(f); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // AddPatternWalk places the listing of every directory a `./...` pattern

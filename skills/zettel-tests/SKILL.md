@@ -608,7 +608,7 @@ coverage impact (always none).
 
 25. **SQLite's allocator mapping and unmapping a page on every turnover.**
     - Evidence (2026-11-25, `-profile`): modernc.org/memory v1.11.0, the allocator under modernc.org/sqlite, unmapped a shared page the moment its last slot freed and gave every allocation above 16 KiB its own mmap and munmap, so SQLite's per-statement buffers and schema parsing (`sqlite3InitCallback`, `yy_reduce`) paid a system call pair each time. Profile samples under `(*Allocator).mmap`/`unmap`: `daemon/internal/wsm` 33.5 of 78.3 CPU-s (43%; 64% on a quieter host), `daemon/internal/merge` 3.1 of 14.8 (21%), the integration suite's daemon under three concurrent-workspace tests 0.33 of 1.06 (31%), the live daemon in use 0.26 of 8.2 over 25s (3%), the live store 6%.
-    - Fix: modernc.org/memory v1.12.1 in every Go module, which keeps emptied regions for reuse (up to 4 MiB plus the live high-water mark) and rounds large requests to power-of-two classes. Every modernc.org/sqlite release since v1.58.0 pairs with it, but those need Go 1.25+, which the store's `go 1.23.0` ruling keeps out; v1.13.0 changes the size classes later libc builds rely on. No SQLite connection setting was needed: the state database already holds one long-lived connection.
+    - Fix: modernc.org/memory v1.12.1 in every Go module, which keeps emptied regions for reuse (up to 4 MiB plus the live high-water mark) and rounds large requests to power-of-two classes. Every modernc.org/sqlite release since v1.58.0 pairs with it, but those need Go 1.25+, which the workspace's `go 1.24.0` keeps out; v1.13.0 changes the size classes later libc builds rely on. No SQLite connection setting was needed: the state database already holds one long-lived connection.
     - Measured after, same host, before and after runs interleaved: mmap/munmap samples fell to 0.14% of `wsm` and under 2% of `merge`, 1.2% of the integration daemon (0.81 CPU-s). The runner's per-unit CPU, the number to trust: `wsm` 82.0 CPU-s mean (3 runs, 80.1-83.2) to 76.8 (4 runs, 74.9-81.5), `merge` 16.5 (15.5-17.5) to 13.1 (12.1-14.5).
     - Pitfall inside the measurement: `wsm` gained back much of what its profile said mmap cost, as Go scheduler wakeups (`runtime.pthread_cond_signal` under `closechan`, +9.3 CPU-s) and slower parser samples. Judge a change by the runner's unit CPU across interleaved runs, never by one profile's share, and never by a single before and after pair: the same unchanged build took 51.1 and 82.6 CPU-s an hour apart on one host.
     - Open lead: schema parsing (`sqlite3RunParser`) is now about a third of `wsm`'s CPU, from every test opening a fresh database and running the migrations.
@@ -618,6 +618,11 @@ coverage impact (always none).
     - Evidence (2026-12-18 to 2026-12-22, about 192 gates): 807 of 3,511 missed `daemon` units differed from their record in `PATH` alone; the daemon's and the tests service's `PATH` differ, and any reorder or unrelated entry changes the string.
     - Fix: the runner sets its own fixed `PATH` and keys each tool it holds by resolved path and version (`AGENTS.md`, "A run reuses an earlier pass of each unit's exact inputs"). A new tool a suite runs is added to `hostTools` (`testrun/internal/reuse/toolchain.go`).
     - Coverage impact: none; every input a test observes is still keyed.
+
+27. **Each Go module compiling its own copy of the packages it shares.**
+    - Evidence (2026-12-23): a module's own packages carry no version and a replaced dependency's do, so the same source had another build id under each module that imported it; about 42 packages were compiled more than once per merge gate, and the shared Go build cache grew by about 1 GB a minute.
+    - Fix: every module is a module of one workspace, `go.work`, held to building what each module alone would (`AGENTS.md`, "The Go modules build as one workspace, which decides nothing a module compiles").
+    - Coverage impact: none; every module still builds and tests the same source at the same versions.
 
 ## Changes that LOOK faster and are refused
 

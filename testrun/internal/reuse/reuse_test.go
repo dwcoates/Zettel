@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"maps"
+	"os"
 	"path/filepath"
 	"reflect"
 	"slices"
@@ -32,6 +33,7 @@ type fixture struct {
 func newFixture(t *testing.T) fixture {
 	t.Helper()
 	root := writeTree(t, map[string]string{
+		"go.work":          "go 1.24.0\nuse ./lock\n",
 		"lock/go.mod":      "module lock",
 		"lock/lock.go":     "package lock",
 		"testrun/go.mod":   "module testrun",
@@ -926,6 +928,47 @@ func TestAnEnvelopeHoldsEveryUnitsDeclaredInputs(t *testing.T) {
 	}
 	if !set.Contains("prompts/p.md") {
 		t.Fatal("the envelope does not place a unit's declared input")
+	}
+}
+
+func TestAnEnvelopeWhoseUnitsRunGoHoldsTheWorkspace(t *testing.T) {
+	ert := roster.Suite{Name: "ert", Kind: roster.ERT, Path: "lisp", Reuse: &roster.Reuse{}}
+	for _, s := range []roster.Suite{lockSuite, e2eSuite, ert} {
+		t.Run(s.Name, func(t *testing.T) {
+			// Arrange
+			f := e2eFixture(t)
+			write(t, f.d.Repo, "lisp/testsupport/fakedaemon/go.mod", "module fakedaemon")
+			write(t, f.d.Repo, "testrun/ert/driver.el", ";;; driver")
+
+			// Act
+			set, err := SuiteInputs(f.d, s)
+
+			// Assert
+			if err != nil {
+				t.Fatal(err)
+			}
+			for _, p := range []string{"go.work", "lock/go.mod"} {
+				if !set.Contains(p) {
+					t.Errorf("%s's units run go, yet are refused %s", s.Name, p)
+				}
+			}
+		})
+	}
+}
+
+func TestAnEnvelopeWithoutAWorkspaceIsAnError(t *testing.T) {
+	// Arrange
+	f := newFixture(t)
+	if err := os.Remove(filepath.Join(f.d.Repo, "go.work")); err != nil {
+		t.Fatal(err)
+	}
+
+	// Act
+	_, err := SuiteInputs(f.d, lockSuite)
+
+	// Assert
+	if err == nil || !strings.Contains(err.Error(), "go.work") {
+		t.Fatalf("SuiteInputs = %v, want an error naming go.work", err)
 	}
 }
 

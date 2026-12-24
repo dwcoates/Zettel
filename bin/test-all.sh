@@ -101,14 +101,19 @@ RUNNER_UNAVAILABLE=75
 RUNNER_DOES_NOT_COMPILE=65
 
 # build_rejected_the_source answers whether the failed build whose standard
-# error is the file $1 failed ONLY because the compiler rejected the tree's
-# own source. That is so when the output is nothing but the compiler's own
-# report: package headers ("# <package>"), diagnostics positioned in a file
-# that exists in this tree, read relative to the runner's directory $2, their
-# indented continuation lines, and the "too many errors" cap. Any other line
-# (a package that could not be loaded, a tool that could not start), a
-# position outside the tree, or an import the compiler could not read is not
-# the source's doing, and neither is a report with no diagnostic at all.
+# error is the file $1 failed ONLY because of the tree's own source or go.mod
+# files. That is so when the output is nothing but:
+#   - the compiler's own report: package headers ("# <package>"), diagnostics
+#     positioned in a file that exists in this tree, read relative to the
+#     runner's directory $2, their indented continuation lines, and the "too
+#     many errors" cap;
+#   - the go command's report of an import, in such a file, that the module's
+#     go.mod does not require or its go.sum does not cover;
+#   - its report of a module of the tree naming a newer Go than the host's.
+# Any other line (a package that could not be loaded, a tool that could not
+# start), a position outside the tree, or an import the compiler could not
+# read is not the source's doing, and neither is a report with no diagnostic
+# at all.
 build_rejected_the_source() {
     local log=$1 dir=$2 line path diagnostics=0 headed=0
     while IFS= read -r line || [ -n "$line" ]; do
@@ -117,9 +122,13 @@ build_rejected_the_source() {
             '# '*) headed=1; continue ;;
             'too many errors') continue ;;
             [[:space:]]*) [ "$diagnostics" -gt 0 ] || return 1; continue ;;
+            'go: module ../'*' requires go >= '*) diagnostics=$((diagnostics + 1)); continue ;;
         esac
-        [ "$headed" -eq 1 ] || return 1
         [[ "$line" =~ ^([^[:space:]:]+\.go):[0-9]+(:[0-9]+)?:\ (.*)$ ]] || return 1
+        case "${BASH_REMATCH[3]}" in
+            'no required module provides package '* | 'missing go.sum entry for module providing package '*) ;;
+            *) [ "$headed" -eq 1 ] || return 1 ;;
+        esac
         path=${BASH_REMATCH[1]}
         case "$path" in /*) return 1 ;; esac
         [ -f "$dir/$path" ] || return 1
@@ -138,7 +147,17 @@ build_runner() {
         err "go is not on PATH; the test runner (testrun) is a Go program"
         exit "$RUNNER_UNAVAILABLE"
     }
-    if ! (cd "$MODULE_ROOT/testrun" && go build -o "$TESTRUN" .) 2>"$BUILD_ERRORS"; then
+    # -trimpath shares one cached copy of every package with every other
+    # worktree's runner; the module index is off as in the units' own builds
+    # (testrun's suites.GoDebugEnv).
+    # THE RUNNER BUILDS OUTSIDE THE WORKSPACE (GOWORK=off): a go.work, or a
+    # go.mod of a module the runner does not import, that the go command cannot
+    # read would otherwise stop the runner itself, which reads as the host's
+    # fault and holds the merge queue. Built alone, the runner refuses such a
+    # workspace as the tree's own failure (testrun/internal/gowork). The price
+    # is a second compile of the few modules it imports, which the units
+    # compile in the workspace.
+    if ! (cd "$MODULE_ROOT/testrun" && GOWORK=off GODEBUG="${GODEBUG:+$GODEBUG,}goindex=0" go build -buildvcs=false -trimpath -ldflags=-w -o "$TESTRUN" .) 2>"$BUILD_ERRORS"; then
         cat "$BUILD_ERRORS" >&2
         if build_rejected_the_source "$BUILD_ERRORS" "$MODULE_ROOT/testrun"; then
             err "the test runner in $MODULE_ROOT/testrun does not compile: the tree's own failure, to fix in its source"

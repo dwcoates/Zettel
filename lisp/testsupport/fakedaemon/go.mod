@@ -1,8 +1,6 @@
 module zettel/fakedaemon
 
-go 1.23.0
-
-toolchain go1.24.6
+go 1.24.0
 
 require (
 	zettel/proto v0.0.0-00010101000000-000000000000

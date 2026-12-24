@@ -499,7 +499,7 @@ go_link_flags() {
 go_build() {
     local dir="$1" artifact="$2" package="$3" ldflags="${4:-}"
     local args=("${GO_BUILD_FLAGS[@]}" -ldflags "$(go_link_flags "$ldflags")")
-    ( cd "$dir" && go build "${args[@]}" -o "$artifact" "$package" )
+    ( cd "$dir" && deploy_go build "${args[@]}" -o "$artifact" "$package" )
 }
 
 # Default set, in dependency-agnostic order. `gc` is never implicit: it is

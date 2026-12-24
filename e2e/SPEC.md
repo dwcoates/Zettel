@@ -56,7 +56,7 @@ published anywhere — they only exist as local paths).
 ```
 module zettel/e2e
 
-go 1.23.0
+go 1.24.0
 
 require (
 	zettel v0.0.0-00010101000000-000000000000
@@ -81,7 +81,8 @@ The store module (`agent-shim/shim-store`) and the sidecar module
 own directory, exactly as the deleted `daemon/e2e`'s `buildShimStore` did and
 as `shim-sidecar/integration/helpers_test.go` does for the store today. A
 child `go build` inside a different module directory needs no `replace` in
-the parent — it resolves its own `go.mod` on its own.
+the parent: every module is one of the workspace (`go.work`), which builds what
+that module's own `go.mod` states.
 
 ### The one daemon-tree change: an additive harness seam
 
