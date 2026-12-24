@@ -47,6 +47,34 @@ type retryStep struct {
 	session *conversationv1.SessionUpdate
 }
 
+// routeSteps routes STEPS through H's watcher, in order.
+func routeSteps(h *harness, steps []retryStep) {
+	for _, step := range steps {
+		if step.main != nil {
+			h.route(h.main, step.main)
+			continue
+		}
+		h.routeNow(func(w *watcher) { w.routeSessionUpdateLocked(step.session) })
+	}
+}
+
+// settledAnswer is what one AwaitTurnSettled answered.
+type settledAnswer struct {
+	how wsm.TurnClose
+	err error
+}
+
+// awaitSettled starts a wait on the work TURN was opened for, and answers the
+// channel its one answer arrives on.
+func awaitSettled(h *harness, turn ids.TurnID) <-chan settledAnswer {
+	answered := make(chan settledAnswer, 1)
+	go func() {
+		how, err := h.w.AwaitTurnSettled(context.Background(), turn)
+		answered <- settledAnswer{how, err}
+	}()
+	return answered
+}
+
 // TestAwaitTurnSettledFollowsTheRetryChain covers what the work of turn-1
 // ends with, by how the turns of its session end.
 func TestAwaitTurnSettledFollowsTheRetryChain(t *testing.T) {
@@ -129,13 +157,7 @@ func TestAwaitTurnSettledFollowsTheRetryChain(t *testing.T) {
 			h.quiet()
 
 			// Act.
-			for _, step := range tt.steps {
-				if step.main != nil {
-					h.route(h.main, step.main)
-					continue
-				}
-				h.routeNow(func(w *watcher) { w.routeSessionUpdateLocked(step.session) })
-			}
+			routeSteps(h, tt.steps)
 			how, err := h.w.AwaitTurnSettled(context.Background(), ids.TurnID("turn-1"))
 
 			// Assert.
@@ -158,15 +180,7 @@ func TestAwaitTurnSettledIsReleasedByTheRetry(t *testing.T) {
 	h.w.SetMainAgent(agentID("main-1"))
 	h.quiet()
 	h.route(h.main, entryFrameAt(frameFailed("main-1", true), "ptr-14"))
-	type answer struct {
-		how wsm.TurnClose
-		err error
-	}
-	answered := make(chan answer, 1)
-	go func() {
-		how, err := h.w.AwaitTurnSettled(context.Background(), ids.TurnID("turn-1"))
-		answered <- answer{how, err}
-	}()
+	answered := awaitSettled(h, "turn-1")
 
 	// Act.
 	h.route(h.main, entryVendorPrompt("turn-2", "main-1"))
@@ -216,26 +230,12 @@ func TestAwaitTurnSettledIsAnsweredAfterARefusedPrompt(t *testing.T) {
 			h.w.SetMainAgent(agentID("main-1"))
 			h.quiet()
 			h.route(h.main, entryFrameAt(frameFailed("main-1", true), "ptr-refused-0"))
-			type answer struct {
-				how wsm.TurnClose
-				err error
-			}
-			answered := make(chan answer, 1)
-			go func() {
-				how, err := h.w.AwaitTurnSettled(context.Background(), ids.TurnID("turn-1"))
-				answered <- answer{how, err}
-			}()
+			answered := awaitSettled(h, "turn-1")
 			h.w.OnTurnOpening("ws-1", "turn-2")
 			h.w.OnTurnOpenFailed("ws-1", "turn-2")
 
 			// Act.
-			for _, step := range tt.steps {
-				if step.main != nil {
-					h.route(h.main, step.main)
-					continue
-				}
-				h.routeNow(func(w *watcher) { w.routeSessionUpdateLocked(step.session) })
-			}
+			routeSteps(h, tt.steps)
 
 			// Assert.
 			if got := <-answered; got.err != nil || got.how != tt.want {
