@@ -496,33 +496,6 @@ type line struct {
 	Context     json.RawMessage `json:"context"`
 }
 
-// repeatsField is the context field no count record lacks; a context without
-// it is not decoded to tell.
-var repeatsField = []byte(`"` + repeats.FieldRepeats + `"`)
-
-// counted answers what the record written at WRITTEN with CONTEXT stands for
-// and the instant it is credited at, and false for a count that names no
-// repeats or no last one. A context that has some of a count's fields and not
-// all of them is a call's own, which happens to use one of their names.
-func counted(written time.Time, context []byte) (records int64, at time.Time, ok bool) {
-	if !bytes.Contains(context, repeatsField) {
-		return 1, written, true
-	}
-	var fields map[string]json.RawMessage
-	if err := json.Unmarshal(context, &fields); err != nil {
-		return 0, time.Time{}, false
-	}
-	_, first := fields[repeats.FieldFirstRepeat]
-	last, second := fields[repeats.FieldLastRepeat]
-	if fields[repeats.FieldRepeats] == nil || !first || !second {
-		return 1, written, true
-	}
-	if json.Unmarshal(fields[repeats.FieldRepeats], &records) != nil || json.Unmarshal(last, &at) != nil {
-		return 0, time.Time{}, false
-	}
-	return records, at, records > 0 && !at.IsZero()
-}
-
 // siteField is the key a keyed record's JSONL names its site under; a
 // line without it holds no site, and one with it is decoded to tell.
 var siteField = []byte(`"site"`)
@@ -553,7 +526,7 @@ func decode(raw []byte) (record, bool) {
 		return record{}, false
 	}
 	var ok bool
-	if rec.records, rec.at, ok = counted(at, l.Context); !ok {
+	if rec.records, rec.at, ok = repeats.StandsFor(at, l.Context); !ok {
 		return record{}, false
 	}
 	ctx := "{}"

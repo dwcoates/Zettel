@@ -13,6 +13,8 @@ import (
 	"strings"
 	"syscall"
 	"time"
+
+	"zettel/logging/repeats"
 )
 
 // THE REMEDIATION BAR. A realtest is remediated if and only if every warning
@@ -474,14 +476,14 @@ func harvestOne(src Source, path string, offset int64, window Window, index *wor
 			})
 			continue
 		}
-		finding, counted, ok := classify(src, path, line, text, window, index)
+		finding, counted, records, ok := classify(src, path, line, text, window, index)
 		if counted != "" {
 			bucket := infoCounts[src.Name]
 			if bucket == nil {
 				bucket = make(map[string]int)
 				infoCounts[src.Name] = bucket
 			}
-			bucket[counted]++
+			bucket[counted] += records
 		}
 		if ok {
 			findings = append(findings, finding)
@@ -496,8 +498,9 @@ func harvestOne(src Source, path string, offset int64, window Window, index *wor
 // classify decides what one structured line is.
 //
 // It returns the finding (when there is one), the operation to count as info
-// (when the line is an in-window info record), and whether the finding is real.
-func classify(src Source, path string, line int, text string, window Window, index *workspaceIndex) (Finding, string, bool) {
+// (when the line is an in-window info record) with how many records it stands
+// for, and whether the finding is real.
+func classify(src Source, path string, line int, text string, window Window, index *workspaceIndex) (Finding, string, int, bool) {
 	base := Finding{
 		Source: src.Name,
 		Path:   path,
@@ -514,7 +517,7 @@ func classify(src Source, path string, line int, text string, window Window, ind
 		base.Kind = KindMalformed
 		base.Workspace = sourceWorkspace(src, index)
 		base.Note = fmt.Sprintf("the line does not parse as a log record: %v", err)
-		return base, "", true
+		return base, "", 0, true
 	}
 
 	ts, tsErr := time.Parse(time.RFC3339Nano, rec.Timestamp)
@@ -525,7 +528,7 @@ func classify(src Source, path string, line int, text string, window Window, ind
 		base.Message = rec.Message
 		base.Workspace = attribute(src, rec, index, &base)
 		base.Note = fmt.Sprintf("the record carries no usable timestamp (%q): it cannot be placed in or out of the run window", rec.Timestamp)
-		return base, "", true
+		return base, "", 0, true
 	}
 	base.Timestamp = ts
 
@@ -533,7 +536,7 @@ func classify(src Source, path string, line int, text string, window Window, ind
 		// Outside the run. Dropped, and deliberately not reported: the shared
 		// logs hold months of records and a run is answerable only for its
 		// own window.
-		return Finding{}, "", false
+		return Finding{}, "", 0, false
 	}
 
 	if rec.Level == "" {
@@ -542,7 +545,7 @@ func classify(src Source, path string, line int, text string, window Window, ind
 		base.Message = rec.Message
 		base.Workspace = attribute(src, rec, index, &base)
 		base.Note = "the record carries no level: it cannot be judged against the remediation bar"
-		return base, "", true
+		return base, "", 0, true
 	}
 
 	base.Level = rec.Level
@@ -552,17 +555,23 @@ func classify(src Source, path string, line int, text string, window Window, ind
 
 	if findingLevels[strings.ToLower(rec.Level)] {
 		base.Kind = KindRecord
-		return base, "", true
+		return base, "", 0, true
 	}
 	if base.Kind == KindAttributionConflict {
 		// The record's severity is fine but its routing is not, and
 		// `attribute` already said so.
-		return base, "", true
+		return base, "", 0, true
 	}
 	if strings.EqualFold(rec.Level, "info") {
-		return Finding{}, operationOrUnnamed(rec.Operation), false
+		records, _, ok := repeats.StandsFor(ts, rec.Context)
+		if !ok {
+			base.Kind = KindMalformed
+			base.Note = "the record counts repeated records, and names no such count or no last one"
+			return base, "", 0, true
+		}
+		return Finding{}, operationOrUnnamed(rec.Operation), int(records), false
 	}
-	return Finding{}, "", false
+	return Finding{}, "", 0, false
 }
 
 func operationOrUnnamed(operation string) string {
