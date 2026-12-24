@@ -428,19 +428,45 @@ function acquireExclusiveLock(claim: {
         return;
       }
       settle(() => {
-        LOGGER.debug(claim.context, "holding {kind} lock {file}", { kind: claim.kind, file });
+        LOGGER.debug({ ...claim.context, holder_stderr: stderr.trim() }, "holding {kind} lock {file}", { kind: claim.kind, file });
+        const failures = holderFailures(stderr);
+        if (failures.length > 0) {
+          // error: a defect, because the shim's own lock helper failed at something it
+          // must do, though the lock itself is held.
+          LOGGER.error(
+            { ...claim.context, lock_path: file, lock_binary: binary, holder_failures: failures },
+            "the {kind} lock is held, but the holder that took it reported a failure", { kind: claim.kind },
+          );
+        }
         let released = false;
         resolve(() => {
           if (released) return;
           released = true;
           fs.closeSync(fd);
           LOGGER.debug(
-            { ...claim.context, lock_path: file, holder_stderr: stderr.trim() },
+            { ...claim.context, lock_path: file },
             "released exclusive shim {kind} lock", { kind: claim.kind },
           );
         });
       });
     });
+  });
+}
+
+/**
+ * What a holder that TOOK its lock said went wrong all the same, one line
+ * each: its own ERROR records, and any line that is no record of its, which
+ * something other than its logger wrote.
+ */
+function holderFailures(stderr: string): string[] {
+  return stderr.split("\n").map((line) => line.trim()).filter((line) => {
+    if (line === "") return false;
+    try {
+      const record: unknown = JSON.parse(line);
+      return typeof record !== "object" || record === null || !("level" in record) || record.level !== "info";
+    } catch {
+      return true;
+    }
   });
 }
 

@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { textContaining } from "./expect-shapes.js";
+import { logRecordsSince, logSinkMark } from "./log-records.js";
 import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import { EventEmitter } from "node:events";
@@ -575,6 +576,49 @@ describe("the claim protocol over a synthetic holder", () => {
     expect(recorded).toContainEqual(
       expect.objectContaining({ level: "error", message: textContaining("could not be spawned") }),
     );
+  });
+
+  const INFO_RECORD = JSON.stringify({ level: "info", operation: "shim-lock.take", message: "took the lock" });
+  const ERROR_RECORD = JSON.stringify({ level: "error", operation: "shim-lock.claim", message: "could not set the file's times" });
+
+  it.each([
+    { name: "its own ERROR record", stderr: `${INFO_RECORD}\n${ERROR_RECORD}\n`, failures: [ERROR_RECORD] },
+    { name: "a line that is no record", stderr: `runtime: odd\n${INFO_RECORD}\n`, failures: ["runtime: odd"] },
+    { name: "a record with no level", stderr: `{"message":"odd"}\nnull\n`, failures: [`{"message":"odd"}`, "null"] },
+  ])("records $name from a holder that took the lock at ERROR, and holds the claim", async ({ stderr, failures }) => {
+    // Arrange.
+    const { locks, child } = await withFakeChild();
+    const claim = locks.acquireSessionLock("s_took_with_failure");
+    const before = logSinkMark();
+
+    // Act.
+    child.stderr.emit("data", stderr);
+    take(child);
+    releases.push(await claim);
+
+    // Assert.
+    expect(logRecordsSince(before).filter((record) => record.level === "error")).toEqual([
+      expect.objectContaining({
+        message: textContaining("the holder that took it reported a failure"),
+        context: expect.objectContaining({ holder_failures: failures }) as unknown,
+      }),
+    ]);
+    expect(isOpen(child.lockFd)).toBe(true);
+  });
+
+  it("records nothing above DEBUG from a holder that took the lock and reported no failure", async () => {
+    // Arrange.
+    const { locks, child } = await withFakeChild();
+    const claim = locks.acquireSessionLock("s_took_cleanly");
+    const before = logSinkMark();
+
+    // Act.
+    child.stderr.emit("data", `${INFO_RECORD}\n`);
+    take(child);
+    releases.push(await claim);
+
+    // Assert.
+    expect(logRecordsSince(before).filter((record) => record.level !== "debug")).toEqual([]);
   });
 
   it("records an error raised after the claim is held at WARN, never as a spawn failure", async () => {
