@@ -1,6 +1,6 @@
-// Package repeatstest is the clock a test drives a repeats.Folder with: time
-// moves only when the test advances it, and every window that ends then ends
-// on the test's own goroutine.
+// Package repeatstest is what a test of a writer that folds repeated records
+// (package repeats) stands on: the Clock its windows end by, and the Capture
+// its records are read from.
 package repeatstest
 
 import (
@@ -8,7 +8,8 @@ import (
 	"time"
 )
 
-// Clock is a clock that stands still until Advance.
+// Clock is a clock that stands still until Advance, so every window that ends
+// ends on the test's own goroutine.
 type Clock struct {
 	mu      sync.Mutex
 	now     time.Time
