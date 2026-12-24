@@ -4,8 +4,10 @@ import (
 	"context"
 	"encoding/binary"
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -111,6 +113,16 @@ func walIndexBytes(version uint32, isInit byte, frames, backfilled uint32) []byt
 	return buf
 }
 
+// saltedWALIndexBytes is a healthy WAL-index header of the log SALT names.
+func saltedWALIndexBytes(frames, backfilled uint32, salt [2]uint32) []byte {
+	content := walIndexBytes(walIndexVersion, 1, frames, backfilled)
+	for _, at := range []int{0, walIndexHeaderSize} {
+		binary.NativeEndian.PutUint32(content[at+walIndexSalt:], salt[0])
+		binary.NativeEndian.PutUint32(content[at+walIndexSalt+4:], salt[1])
+	}
+	return content
+}
+
 func openBytes(t *testing.T, content []byte) *os.File {
 	t.Helper()
 	path := filepath.Join(t.TempDir(), "index-shm")
@@ -145,12 +157,7 @@ func TestReadWALIndexReadsTheFrameCountAndTheBackfillMark(t *testing.T) {
 
 func TestReadWALIndexReadsTheLogsSalt(t *testing.T) {
 	// Arrange: both header copies carry the same salt, as SQLite writes them.
-	content := walIndexBytes(walIndexVersion, 1, 10, 0)
-	for _, at := range []int{0, walIndexHeaderSize} {
-		binary.NativeEndian.PutUint32(content[at+walIndexSalt:], 0xdeadbeef)
-		binary.NativeEndian.PutUint32(content[at+walIndexSalt+4:], 7)
-	}
-	f := openBytes(t, content)
+	f := openBytes(t, saltedWALIndexBytes(10, 0, [2]uint32{0xdeadbeef, 7}))
 
 	// Act
 	index, err := readWALIndex(f)
@@ -675,7 +682,7 @@ func TestCheckpointPolicyTakesTheDefaultsForZeroValues(t *testing.T) {
 	resolved := policy.resolve()
 
 	// Assert
-	if resolved.Pages != DefaultCheckpointPages || resolved.Idle != DefaultCheckpointIdle {
+	if resolved.Pages != DefaultCheckpointPages || resolved.Idle != DefaultCheckpointIdle || resolved.PinWarnAfter != DefaultPinWarnAfter {
 		t.Fatalf("resolved = %+v, want the shipped defaults", resolved)
 	}
 }
@@ -962,7 +969,7 @@ func TestTheWALPinWatchTracksAPinOpenedAtTheClocksZeroInstant(t *testing.T) {
 	}
 }
 
-// ---- the checkpoint never holds the writer ----
+// ---- a checkpoint holds the writer only at the bound ----
 
 // stallCheckpoints makes every checkpoint stop inside its pass, after its
 // first WAL-index reading, until the returned release is called. stalled
@@ -1232,4 +1239,570 @@ func TestAWALReadingTakesTheWriterInTheBulkTierAndReportsItsWait(t *testing.T) {
 	if got.waited != 40*time.Millisecond {
 		t.Fatalf("waited = %v, want the 40ms it queued", got.waited)
 	}
+}
+
+// ---- the log restarts, and is bounded ----
+
+// logState is a log as its WAL-index header describes it. Two states of one
+// salt are the same log.
+type logState struct{ frames, backfilled, salt uint32 }
+
+func (s logState) bytes() []byte {
+	return saltedWALIndexBytes(s.frames, s.backfilled, [2]uint32{s.salt, s.salt})
+}
+
+// scriptedPass is one checkpoint of a scripted log: what SQLite answers for it,
+// and the log it leaves.
+type scriptedPass struct {
+	frames, checkpointed int64
+	leaves               logState
+}
+
+// scriptedLog puts a store's WAL-index and its checkpoints under a script, so a
+// test states exactly which commits land during which pass.
+type scriptedLog struct {
+	t      *testing.T
+	d      *DB
+	path   string
+	passes []scriptedPass
+	// held says, for each pass that ran, whether the writer was held during it.
+	held []bool
+	// during runs inside every pass, given its index. Nil does nothing.
+	during func(pass int)
+}
+
+func newScriptedLog(t *testing.T, d *DB, first logState, passes ...scriptedPass) *scriptedLog {
+	t.Helper()
+	l := &scriptedLog{t: t, d: d, passes: passes}
+	f := openBytes(t, first.bytes())
+	l.path = f.Name()
+	healthy := d.wal.shm
+	d.wal.shm = f
+	t.Cleanup(func() { d.wal.shm = healthy })
+	d.runCheckpoint = l.run
+	d.observeWAL()
+	return l
+}
+
+// set makes the log STATE. Only one goroutine at a time touches the script: the
+// job inside a pass, or the test while the job waits.
+func (l *scriptedLog) set(state logState) error { return os.WriteFile(l.path, state.bytes(), 0o600) }
+
+func (l *scriptedLog) run(context.Context) (int, int64, int64, error) {
+	pass := len(l.held)
+	l.d.writes.mu.Lock()
+	l.held = append(l.held, l.d.writes.held)
+	l.d.writes.mu.Unlock()
+	if pass >= len(l.passes) {
+		return 0, 0, 0, errors.New("the script has no such pass")
+	}
+	if l.during != nil {
+		l.during(pass)
+	}
+	p := l.passes[pass]
+	return 0, p.frames, p.checkpointed, l.set(p.leaves)
+}
+
+// settle waits until the job has finished reacting to the scripted passes: it
+// commits one more frame, too few to trigger anything, and waits for the idle
+// timer the job arms for it. The job armed one at its start, and one more when
+// its last pass left frames waiting.
+func (l *scriptedLog) settle(timers *fakeTimers) {
+	l.t.Helper()
+	last := l.passes[len(l.passes)-1].leaves
+	armed := 2
+	if last.frames > last.backfilled {
+		armed++
+	}
+	if err := l.set(logState{last.frames + 1, last.backfilled, last.salt}); err != nil {
+		l.t.Fatalf("committing one more frame: %v", err)
+	}
+	l.d.observeWAL()
+	for range armed {
+		<-timers.made
+	}
+}
+
+func TestAGrowthCheckpointIsFollowedByShortOnes(t *testing.T) {
+	tests := []struct {
+		name   string
+		first  logState
+		passes []scriptedPass
+		held   []bool
+	}{
+		{
+			name:   "none, when nothing arrived during it",
+			first:  logState{100, 0, 1},
+			passes: []scriptedPass{{100, 100, logState{100, 100, 1}}},
+			held:   []bool{false},
+		},
+		{
+			name:  "until one ends between two commits",
+			first: logState{100, 0, 1},
+			passes: []scriptedPass{
+				{100, 100, logState{120, 100, 1}},
+				{120, 120, logState{125, 120, 1}},
+				{125, 125, logState{125, 125, 1}},
+			},
+			held: []bool{false, false, false},
+		},
+		{
+			name:  "three at most, when commits land during every one",
+			first: logState{100, 0, 1},
+			passes: []scriptedPass{
+				{100, 100, logState{120, 100, 1}},
+				{120, 120, logState{130, 120, 1}},
+				{130, 130, logState{135, 130, 1}},
+				{135, 135, logState{138, 135, 1}},
+			},
+			held: []bool{false, false, false, false},
+		},
+		{
+			name:   "none, when a commit restarted the log during it",
+			first:  logState{100, 0, 1},
+			passes: []scriptedPass{{100, 0, logState{8, 0, 2}}},
+			held:   []bool{false},
+		},
+		{
+			name:   "none, when a reader pinned everything it saw",
+			first:  logState{100, 0, 1},
+			passes: []scriptedPass{{100, 0, logState{120, 0, 1}}},
+			held:   []bool{false},
+		},
+		{
+			name:  "until one copies nothing",
+			first: logState{100, 0, 1},
+			passes: []scriptedPass{
+				{100, 100, logState{120, 100, 1}},
+				{120, 100, logState{130, 100, 1}},
+			},
+			held: []bool{false, false},
+		},
+		{
+			name:  "which copy what a reader cut it short of",
+			first: logState{100, 0, 1},
+			passes: []scriptedPass{
+				{100, 60, logState{110, 60, 1}},
+				{110, 110, logState{110, 110, 1}},
+			},
+			held: []bool{false, false},
+		},
+		{
+			name:  "the last of which holds the writer at the bound",
+			first: logState{390, 0, 1},
+			passes: []scriptedPass{
+				{390, 390, logState{395, 390, 1}},
+				{395, 395, logState{398, 395, 1}},
+				{398, 398, logState{400, 398, 1}},
+				{400, 400, logState{400, 400, 1}},
+			},
+			held: []bool{false, false, false, true},
+		},
+		{
+			name:  "none of which holds the writer a frame below the bound",
+			first: logState{390, 0, 1},
+			passes: []scriptedPass{
+				{390, 390, logState{395, 390, 1}},
+				{395, 395, logState{398, 395, 1}},
+				{398, 398, logState{399, 398, 1}},
+				{399, 399, logState{399, 399, 1}},
+			},
+			held: []bool{false, false, false, false},
+		},
+		{
+			name:  "none of which holds the writer for a backlog a reader left",
+			first: logState{500, 0, 1},
+			passes: []scriptedPass{
+				{500, 500, logState{520, 500, 1}},
+				{520, 520, logState{530, 520, 1}},
+				{530, 525, logState{540, 525, 1}},
+				{540, 540, logState{545, 540, 1}},
+			},
+			held: []bool{false, false, false, false},
+		},
+		{
+			name:  "none of which holds the writer at the bound when an earlier one caught up",
+			first: logState{500, 0, 1},
+			passes: []scriptedPass{
+				{500, 500, logState{520, 500, 1}},
+				{520, 520, logState{520, 520, 1}},
+			},
+			held: []bool{false, false},
+		},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			// Arrange
+			d, _ := newFileStore(t)
+			log := newScriptedLog(t, d, test.first, test.passes...)
+
+			// Act
+			timers, runs := startCheckpoints(t, d, CheckpointPolicy{Pages: 100})
+			for i := range test.passes {
+				if run := <-runs; run.err != nil || run.result.Trigger != TriggerGrowth {
+					t.Fatalf("run %d = %+v, want a growth checkpoint", i, run)
+				}
+			}
+			log.settle(timers)
+
+			// Assert
+			if !slices.Equal(log.held, test.held) {
+				t.Fatalf("the writer was held during the passes %v, want %v", log.held, test.held)
+			}
+		})
+	}
+}
+
+func TestAFailedShortCopyIsNotFollowedByAnother(t *testing.T) {
+	// Arrange: the script ends after the growth checkpoint, so the short copy
+	// that follows it fails.
+	d, s := newFileStore(t)
+	log := newScriptedLog(t, d, logState{100, 0, 1}, scriptedPass{100, 100, logState{120, 100, 1}})
+
+	// Act
+	timers, runs := startCheckpoints(t, d, CheckpointPolicy{Pages: 100})
+	<-runs
+	failed := <-runs
+	log.settle(timers) // the failure armed the idle trigger, which retries it
+
+	// Assert
+	if failed.err == nil || len(log.held) != 2 {
+		t.Fatalf("run = %+v after %d passes, want the second and last to fail", failed, len(log.held))
+	}
+	s.assertLogged(t, "error", "running the growth-triggered checkpoint")
+}
+
+func TestAnIdleCheckpointIsNotFollowedByAnother(t *testing.T) {
+	// Arrange: a commit lands during the idle checkpoint.
+	d, _ := newFileStore(t)
+	log := newScriptedLog(t, d, logState{50, 0, 1}, scriptedPass{50, 50, logState{60, 50, 1}})
+	timers, runs := startCheckpoints(t, d, CheckpointPolicy{Pages: 100})
+	<-timers.made
+
+	// Act
+	(<-timers.made).fire()
+	run := <-runs
+	<-timers.made // re-armed for the frames that arrived
+
+	// Assert
+	if run.err != nil || run.result.Trigger != TriggerIdle || len(log.held) != 1 {
+		t.Fatalf("run = %+v after %d passes, want one idle checkpoint", run, len(log.held))
+	}
+}
+
+func TestTheIdleTriggerWaitsAMinuteByDefault(t *testing.T) {
+	// Arrange
+	d, _ := newFileStore(t)
+
+	// Act
+	timers, _ := startCheckpoints(t, d, CheckpointPolicy{})
+
+	// Assert
+	if armed := <-timers.made; armed.after != time.Minute {
+		t.Fatalf("idle timer armed for %v, want a minute", armed.after)
+	}
+}
+
+// TestGrowthIsCountedAfreshInALogThatRestarted: the new log has already grown
+// past the frames the old one held at its checkpoint, so only the salt says
+// that all of it is new.
+func TestGrowthIsCountedAfreshInALogThatRestarted(t *testing.T) {
+	// Arrange
+	d, _ := newFileStore(t)
+	log := newScriptedLog(t, d, logState{100, 0, 1},
+		scriptedPass{100, 100, logState{100, 100, 1}},
+		scriptedPass{110, 110, logState{110, 110, 2}})
+	_, runs := startCheckpoints(t, d, CheckpointPolicy{Pages: 100})
+	<-runs
+
+	// Act
+	if err := log.set(logState{110, 0, 2}); err != nil {
+		t.Fatalf("restarting the log: %v", err)
+	}
+	d.observeWAL()
+
+	// Assert
+	if run := <-runs; run.err != nil || run.result.Trigger != TriggerGrowth || run.result.Copied != 110 {
+		t.Fatalf("run = %+v, want a growth checkpoint of the new log", run)
+	}
+}
+
+// arrivesDuringPass runs a real checkpoint that one commit lands during, and
+// answers what the pass that began before that commit would: a read snapshot
+// taken first keeps the pass from copying the commit.
+func arrivesDuringPass(c context.Context, d *DB, id string) (busy int, frames, checkpointed int64, err error) {
+	tx, err := d.beginRead(c)
+	if err != nil {
+		return 0, 0, 0, err
+	}
+	defer d.endTx(tx, logging.Fields{Operation: "store.db.test"})
+	var n int
+	if err := tx.QueryRowContext(c, `SELECT COUNT(*) FROM entry`).Scan(&n); err != nil {
+		return 0, 0, 0, err
+	}
+	entry := pageEntry("w-"+id, "u-"+id, "agent-1", frameItem(activityFrame("agent-1", "act-"+id, prose())))
+	if _, err := d.WriteBatch(c, "test-producer", WriteInteractive, batch(entry), nil); err != nil {
+		return 0, 0, 0, err
+	}
+	busy, _, checkpointed, err = d.passiveCheckpoint(c)
+	return busy, checkpointed, checkpointed, err
+}
+
+func TestTheLogRestartsUnderWritesThatNeverPause(t *testing.T) {
+	// Arrange: commits land during the growth checkpoint and the first short
+	// copy, and the second ends between two commits.
+	d, _ := newFileStore(t)
+	for i := range 10 {
+		writeOne(t, d, fmt.Sprint("before-", i))
+	}
+	first := d.wal.last
+	pass := 0
+	d.runCheckpoint = func(c context.Context) (int, int64, int64, error) {
+		pass++
+		if pass <= 2 {
+			return arrivesDuringPass(c, d, fmt.Sprint("during-", pass))
+		}
+		return d.passiveCheckpoint(c)
+	}
+	_, runs := startCheckpoints(t, d, CheckpointPolicy{Pages: int64(first.frames)})
+	for i := range 3 {
+		if run := <-runs; run.err != nil || run.result.Copied == 0 || run.result.restarted() {
+			t.Fatalf("run %d = %+v, want a copy of the one log", i, run)
+		}
+	}
+
+	// Act
+	writeOne(t, d, "after")
+
+	// Assert
+	index, _, err := d.walReading()
+	if err != nil || index.salt == first.salt || index.frames >= first.frames {
+		t.Fatalf("the log after the next write = %+v err=%v, want it restarted from %+v", index, err, first)
+	}
+}
+
+func TestAWriteWaitsForTheCopyAtTheBoundAndThenRestartsTheLog(t *testing.T) {
+	// Arrange: the log is at its bound, commits land during every copy that
+	// does not hold the writer, and one queues during the copy that does.
+	d, s := newFileStore(t)
+	for i := range 40 {
+		writeOne(t, d, fmt.Sprint("before-", i))
+	}
+	first := d.wal.last
+	queued := make(chan WriteClass, 8)
+	d.queuedForWrite = func(class WriteClass) { queued <- class }
+	wrote := make(chan error, 1)
+	pass, wroteDuringHold := 0, false
+	d.runCheckpoint = func(c context.Context) (int, int64, int64, error) {
+		pass++
+		if pass <= ShortCopies {
+			return arrivesDuringPass(c, d, fmt.Sprint("during-", pass))
+		}
+		go func() {
+			entry := pageEntry("w-waits", "u-waits", "agent-1", frameItem(activityFrame("agent-1", "act-waits", prose())))
+			_, err := d.WriteBatch(c, "test-producer", WriteInteractive, batch(entry), nil)
+			wrote <- err
+		}()
+		<-queued
+		busy, frames, checkpointed, err := d.passiveCheckpoint(c)
+		wroteDuringHold = len(wrote) > 0
+		return busy, frames, checkpointed, err
+	}
+
+	// Act
+	_, runs := startCheckpoints(t, d, CheckpointPolicy{Pages: int64(first.frames) / CheckpointBoundFactor})
+	var last checkpointRun
+	for range 1 + ShortCopies {
+		last = <-runs
+	}
+	if err := <-wrote; err != nil {
+		t.Fatalf("the write that waited: %v", err)
+	}
+
+	// Assert
+	if last.err != nil || last.result.waiting() != 0 || wroteDuringHold {
+		t.Fatalf("last run = %+v, a write landed during it = %v; want every frame copied and no write", last, wroteDuringHold)
+	}
+	if index, _, err := d.walReading(); err != nil || index.salt == first.salt {
+		t.Fatalf("the log after the write that waited = %+v err=%v, want it restarted from %+v", index, err, first)
+	}
+	if records := writerHeldRecords(t, s); len(records) != 1 {
+		t.Fatalf("got %d records of the writer being held, want one: %v", len(records), records)
+	}
+}
+
+func TestAPinnedLogPastItsBoundIsReportedAndNeverHoldsTheWriter(t *testing.T) {
+	// Arrange: a reader's snapshot pins a log already past its bound.
+	clock := &fakeClock{}
+	d, s, _ := pinnedStore(t, clock)
+	timers, runs := startCheckpoints(t, d, CheckpointPolicy{Pages: 1, PinWarnAfter: time.Minute})
+	first := <-runs
+	<-timers.made // at start
+	<-timers.made // for the frames the reader pins
+	clock.advance(time.Minute)
+
+	// Act
+	writeOne(t, d, "c")
+	second := <-runs
+	<-timers.made
+
+	// Assert
+	for _, run := range []checkpointRun{first, second} {
+		if run.err != nil || run.result.Copied != 0 || run.result.Trigger != TriggerGrowth {
+			t.Fatalf("run = %+v, want a growth checkpoint that copied nothing", run)
+		}
+	}
+	if len(runs) != 0 {
+		t.Fatalf("%d more checkpoints ran against the same reader", len(runs))
+	}
+	if records := writerHeldRecords(t, s); len(records) != 0 {
+		t.Fatalf("the writer was held for a pinned log: %v", records)
+	}
+	s.assertLogged(t, "warn", "a reader has pinned the WAL for at least 1m0s")
+}
+
+// writerHeldRecords is every record of a checkpoint that held the writer.
+func writerHeldRecords(t *testing.T, s *sink) []map[string]any {
+	t.Helper()
+	var out []map[string]any
+	for _, record := range checkpointRecords(t, s) {
+		if message, _ := record["message"].(string); strings.Contains(message, "holding the writer") {
+			out = append(out, record)
+		}
+	}
+	return out
+}
+
+func TestACopyThatHoldsTheWriterIsRecordedWithItsFramesAndItsHold(t *testing.T) {
+	tests := []struct {
+		name   string
+		pass   scriptedPass
+		copied int64
+	}{
+		{"a copy of every frame", scriptedPass{500, 500, logState{500, 500, 1}}, 20},
+		{"a copy a reader kept from copying anything", scriptedPass{500, 480, logState{500, 480, 1}}, 0},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			// Arrange
+			clock := &fakeClock{}
+			d, s := newClockedFileStore(t, clock)
+			log := newScriptedLog(t, d, logState{500, 480, 1}, test.pass)
+			log.during = func(int) { clock.advance(40 * time.Millisecond) }
+
+			// Act
+			_, err := d.checkpoint(ctx(), TriggerGrowth, true)
+
+			// Assert
+			if err != nil {
+				t.Fatalf("checkpoint: %v", err)
+			}
+			records := checkpointRecords(t, s)
+			if len(records) != 1 || records[0]["level"] != "info" {
+				t.Fatalf("records = %v, want one at info", records)
+			}
+			message, _ := records[0]["message"].(string)
+			if !strings.Contains(message, "holding the writer for 40ms") || !strings.Contains(message, fmt.Sprintf("copied=%d ", test.copied)) {
+				t.Fatalf("message = %q, want a 40ms hold that copied %d frames", message, test.copied)
+			}
+			assertWriterFree(t, d)
+		})
+	}
+}
+
+func assertWriterFree(t *testing.T, d *DB) {
+	t.Helper()
+	d.writes.mu.Lock()
+	defer d.writes.mu.Unlock()
+	if d.writes.held {
+		t.Fatal("the writer is still held after the checkpoint returned")
+	}
+}
+
+func TestACopyThatHoldsTheWriterReleasesItWhenItFails(t *testing.T) {
+	tests := []struct {
+		name     string
+		sabotage func(t *testing.T, d *DB)
+		want     string
+	}{
+		{"the first reading fails", func(t *testing.T, d *DB) { breakWAL(t, d) }, "reading the WAL-index for the growth-triggered checkpoint"},
+		{"the copy fails", func(_ *testing.T, d *DB) { failOnce(d) }, "running the growth-triggered checkpoint"},
+		{"the second reading fails", func(t *testing.T, d *DB) {
+			d.runCheckpoint = func(c context.Context) (int, int64, int64, error) {
+				breakWAL(t, d)
+				return 0, 1, 1, nil
+			}
+		}, "reading the WAL-index after the growth-triggered checkpoint"},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			// Arrange
+			d, s := newFileStore(t)
+			writeOne(t, d, "a")
+			test.sabotage(t, d)
+
+			// Act
+			_, err := d.checkpoint(ctx(), TriggerGrowth, true)
+
+			// Assert
+			if !errors.Is(err, ErrStorage) {
+				t.Fatalf("checkpoint = %v, want a storage failure", err)
+			}
+			if records := checkpointRecords(t, s); len(records) != 1 || records[0]["level"] != "error" {
+				t.Fatalf("records = %v, want exactly one error", records)
+			}
+			s.assertLogged(t, "error", test.want)
+			assertWriterFree(t, d)
+		})
+	}
+}
+
+func TestACopyThatWouldHoldTheWriterSkipsWhenNothingWaits(t *testing.T) {
+	// Arrange
+	d, s := newFileStore(t)
+	log := newScriptedLog(t, d, logState{500, 500, 1})
+
+	// Act
+	result, err := d.checkpoint(ctx(), TriggerGrowth, true)
+
+	// Assert
+	if err != nil || !result.Skipped || len(log.held) != 0 {
+		t.Fatalf("checkpoint = %+v err=%v after %d passes, want a skip", result, err, len(log.held))
+	}
+	if records := checkpointRecords(t, s); len(records) != 0 {
+		t.Fatalf("a skip wrote normal records: %v", records)
+	}
+	assertWriterFree(t, d)
+}
+
+func TestACopyCanceledWhileItQueuesForTheWriterIsRecordedAsAbandoned(t *testing.T) {
+	// Arrange: an interactive writer holds the writer.
+	d, s := newFileStore(t)
+	writeOne(t, d, "a")
+	queued := make(chan WriteClass, 1)
+	d.queuedForWrite = func(class WriteClass) { queued <- class }
+	release, err := d.acquireWrite(ctx(), WriteInteractive)
+	if err != nil {
+		t.Fatalf("acquireWrite: %v", err)
+	}
+	stopping, cancel := context.WithCancel(ctx())
+	defer cancel()
+	done := make(chan error, 1)
+	go func() {
+		_, err := d.checkpoint(stopping, TriggerGrowth, true)
+		done <- err
+	}()
+	class := <-queued
+
+	// Act
+	cancel()
+	err = <-done
+	release()
+
+	// Assert
+	if class != WriteBulk || !errors.Is(err, context.Canceled) {
+		t.Fatalf("checkpoint queued as %v and answered %v, want bulk and its cancellation", class, err)
+	}
+	s.assertLogged(t, "info", "abandoned")
+	assertWriterFree(t, d)
 }

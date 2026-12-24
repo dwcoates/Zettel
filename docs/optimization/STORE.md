@@ -439,6 +439,23 @@ A frame of 1 KB or more is compressed. That leaves about 0.55 GB of the frames'
   median rises, the threshold goes up or a faster code is used.
 - Anything else that opens the database and reads frames, such as the debug skill's
   queries, learns the same form in the writer's change.
+- **The code is zstd** (`github.com/klauspost/compress/zstd`, default level), not
+  the standard library's deflate. It reads a frame in about half the time at every
+  size and writes one in about a third of it, for 2 to 3 points more space.
+  - Medians, measured 2026-12-24 over 200 pieces of this repository's documents and
+    source at each size, the two codes taken in turns, at load averages above 80.
+  - A zstd frame ends with a checksum, so a changed byte is refused as well as a
+    wrong length.
+  - The bytes 1 to 7 begin no message either. A later form can take one, so there
+    is no separate byte naming the code.
+
+| Plain size | Left, deflate | Left, zstd | Read, deflate | Read, zstd | Write, deflate | Write, zstd |
+| --- | --- | --- | --- | --- | --- | --- |
+| 1 KB | 52.9% | 56.1% | 6.4 us | 4.0 us | 26 us | 8 us |
+| 2 KB | 46.9% | 49.7% | 10.3 us | 5.1 us | 34 us | 12 us |
+| 4 KB | 42.7% | 45.3% | 17.4 us | 7.3 us | 51 us | 20 us |
+| 10 KB | 38.0% | 40.1% | 38.1 us | 16.5 us | 124 us | 49 us |
+| 40 KB | 33.4% | 35.4% | 143.9 us | 67.1 us | 782 us | 233 us |
 
 ## Design: fewer checkpoints, and a log that restarts
 
@@ -454,10 +471,23 @@ A frame of 1 KB or more is compressed. That leaves about 0.55 GB of the frames'
   are waiting again, another starts at once, at most three. Each copies only what
   arrived during the one before, so the last one ends between two commits and the
   next write restarts the log. None of them holds the writer.
+  They stop early at a copy that moved nothing, because a reader holds the log.
 - **The bound.** At four times the trigger, 256 MB, the last of these copies holds
   the writer, so the log restarts unless a reader still pins it. That is the one
   case in which a write waits for a copy, and it is recorded at INFO with the
   frames copied and the time the writer was held.
+  - It holds the writer only when the copy before it left nothing it saw behind.
+    Otherwise a reader's backlog, seconds of copying, would be copied with every
+    write waiting. The next growth checkpoint tries again.
+- **Growth is counted by the log's salt.** The job told a restarted log only by its
+  frame count having fallen. A new log already past the old mark was counted from
+  that mark, so its checkpoint came at up to twice the trigger.
 - A reader that pins the log is reported as today.
-- Opening the store after a crash reads the whole log once. That time is measured at
-  64 MB before the trigger changes, and the trigger comes down if it is felt.
+- Opening the store after a crash reads the whole log once: 25 to 76 ms at 64 MB,
+  and 121 to 185 ms at 256 MB. It is not felt, so the trigger stands.
+- **An orderly stop pays more.** SQLite copies what still waits when the store
+  closes: 352 to 368 ms at 16,000 pages, against 27 to 33 ms at 1,000. A copy
+  beside the writer takes 376 to 645 ms.
+- All of these were measured on 2026-12-24 on a synthetic 1 GB database whose
+  writes touch pages at random, at load averages of 40 to 80, with the files in the
+  system's cache. The live file is four times that size.

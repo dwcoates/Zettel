@@ -764,7 +764,8 @@ checkpoint inline (p50 28ms, p99 ~90ms), paying for bulk pages.
 - **`DB.RunCheckpoints` (`internal/db/checkpoint.go`) is the only thing that
   folds the WAL back.** `main.go` runs it beside the ledger sweep and stops it
   BEFORE the database closes.
-- **THE CHECKPOINT NEVER HOLDS THE WRITER.** It runs on a THIRD handle, the
+- **THE CHECKPOINT RUNS BESIDE THE WRITER**, but for the one copy at the bound
+  (below). It runs on a THIRD handle, the
   checkpoint connection (`DB.ckpt`): one connection, `query_only(true)`,
   `synchronous(NORMAL)`. A PASSIVE checkpoint takes SQLite's checkpointer lock
   alone and never the WAL write lock, so producers keep committing while it
@@ -775,7 +776,7 @@ checkpoint inline (p50 28ms, p99 ~90ms), paying for bulk pages.
   3123ms, the sidecar's batch committing a turn's transcript waited out all of
   it, and `TestPlanModeCoalescesOntoOneBubble` ran out of its 5s for the cursor
   to advance. Reads were never in the way: they have their own pool.
-- **ONLY THE TWO WAL-INDEX READINGS TAKE THE WRITER.** A checkpoint reads the
+- **OTHERWISE ONLY THE TWO WAL-INDEX READINGS TAKE THE WRITER.** A checkpoint reads the
   header before its pass and again after it, each through the BULK tier, for
   one 136-byte read. The header is written by every commit, so it is exact only
   under the writer. The second reading's salt answers the one race the
@@ -786,18 +787,37 @@ checkpoint inline (p50 28ms, p99 ~90ms), paying for bulk pages.
 - **GROWTH TRIGGER.** Every writer's release (`releaseWrite`, `writer.go`)
   reads the WAL-index header from `-shm` while it still holds the writer. That
   is SQLite's documented WAL-index format: `mxFrame` and `nBackfill`, with both
-  header copies compared. The job runs once `DefaultCheckpointPages` (1000)
-  frames have been appended since the last checkpoint. The mark is the frame
-  count at the last successful checkpoint, so a pass that a reader cut short
-  is not re-run on every commit.
+  header copies compared. The job runs once `DefaultCheckpointPages` (16,000,
+  about 64 MB) frames have been appended since the last checkpoint: a page
+  logged many times is copied once, and the copies are most of what the store
+  writes. The mark is the frame count at the last successful checkpoint, so a
+  pass that a reader cut short is not re-run on every commit, with the log's
+  salt, so a log that restarted since is counted from its first frame.
+- **SHORT COPIES FOLLOW A GROWTH CHECKPOINT**, at once, while frames wait and at
+  most `ShortCopies` (3) times. The log restarts only when a write begins with
+  every frame copied, and under writes that never pause one long copy never
+  ends at such a moment (788 MB on 2026-12-23). Each short copy moves only what
+  arrived during the one before, so one soon ends between two commits. They stop
+  at a copy that moved nothing, since a reader holds the log.
+- **THE BOUND.** At `CheckpointBoundFactor` (4) times the growth trigger, 256 MB,
+  the last short copy holds the writer. It is the ONE case in which a write
+  waits for a copy, and an `info` record says so with the frames copied and the
+  time the writer was held. It is taken only when the copy before it left
+  nothing it saw behind, so the writer never waits for a backlog. A pinned log
+  therefore never takes the writer, and ends in the pin's report.
 - **IDLE TRIGGER.** The job also runs once no writer has released for
-  `DefaultCheckpointIdle` (2s) with frames still waiting. It is re-armed by
+  `DefaultCheckpointIdle` (1 minute) with frames still waiting. The log is
+  durable without the copy, and a shorter wait copies pages the next burst logs
+  again. It is re-armed by
   every release and armed once at start for a WAL left from a previous run.
   Neither trigger is a bare timer.
 - **PASSIVE, always.** FULL, RESTART and TRUNCATE take the WAL write lock and
   run the busy handler until every reader leaves the WAL, so they would block
   producers. PASSIVE never waits and never takes the write lock, and the growth
-  trigger bounds its copy.
+  trigger bounds its copy. The copy at the bound is PASSIVE too.
+- **WHAT A 64 MB LOG COSTS** (2026-12-24, a synthetic 1 GB database, load
+  averages of 40 to 80): opening after a crash took 25 to 76ms, one copy 376 to
+  645ms, and an orderly close, which copies what still waits, 352 to 368ms.
 - **NO DEADLINE, on purpose.** SQLite advances `nBackfill` only after a whole
   pass has been copied and synced. An interrupted checkpoint therefore keeps
   none of its progress, and a deadline would retry it forever against a WAL
@@ -812,7 +832,8 @@ checkpoint inline (p50 28ms, p99 ~90ms), paying for bulk pages.
   `write_class=bulk`, `rows` (pages copied), `duration_ms`, `lock_wait_ms` (the
   two readings' bulk-tier queue, summed) and `exec_ms`, and its message names the trigger and the mode. A pass that
   copied nothing because a reader pinned the frames, and a trigger that found
-  nothing waiting, are both verbose. A failed checkpoint is one `error` record
+  nothing waiting, are both verbose; a copy that held the writer is `info`
+  whatever it moved. A failed checkpoint is one `error` record
   and is retried at the next trigger: its mark does not move, so the next
   release re-runs it, and the idle trigger is re-armed. A failed WAL-index read
   is also one `error` record, and the idle trigger retries it.
@@ -882,6 +903,21 @@ test runs are niced, so the tails are noisy. The medians repeated.
 In the mixed run, interactive latency is dominated by queueing behind bulk
 transactions of up to 100ms, which is the two-tier writer's documented bound
 and not something this change touches.
+
+## A stored frame has two forms, and one function reads both
+
+`entry.frame` holds either the serialized `store.v1.StoreEntry` or its
+compressed form: a zero byte, the plain length as a varint, and zstd bytes. No
+serialized message begins with a zero byte, so a frame says which form it is.
+
+- **`readStoredFrame` (`internal/db/storedframe.go`) is the only reader.** Never
+  `proto.Unmarshal` a frame anywhere else:
+  `TestEveryStoredFrameIsReadThroughOneFunction` refuses it.
+- **Nothing writes the compressed form yet.** The writer lands once the build
+  with this reader is the one a rollback returns to
+  (`docs/optimization/STORE.md`, "Design: large frames are stored compressed").
+- A frame that does not decompress to its stated length is damage, and fails as
+  loudly as one that does not decode.
 
 ## Routing, orderings, pointers, tokens
 
@@ -1632,7 +1668,8 @@ Per-site exception, deliberately NOT tightened by this pass:
 `zettel/proto` (generated Go for `store.v1` and `conversation.v1`, plus the
 `storev1connect` handlers and clients), `zettel/logging`,
 `connectrpc.com/connect` **v1.17.0**, `golang.org/x/net` **v0.43.0**,
-`modernc.org/sqlite`. Both pins are project rulings: keep them. The module's Go
+`github.com/klauspost/compress` (zstd alone), `modernc.org/sqlite`. The pins on
+Connect and `golang.org/x/net` are project rulings: keep them. The module's Go
 version is the workspace's (`AGENTS.md`, "The Go modules build as one workspace,
 which decides nothing a module compiles").
 
