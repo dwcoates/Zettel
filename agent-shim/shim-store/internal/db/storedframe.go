@@ -1,0 +1,91 @@
+package db
+
+import (
+	"encoding/binary"
+	"errors"
+	"fmt"
+
+	"github.com/klauspost/compress/zstd"
+	"google.golang.org/protobuf/proto"
+
+	storev1 "zettel/proto/store/v1"
+)
+
+// storedframe.go — the two forms an `entry.frame` is stored in, and the one
+// function that reads either.
+//
+//   - PLAIN: the serialized store.v1.StoreEntry itself.
+//   - COMPRESSED: a zero byte, the plain form's length as an unsigned varint,
+//     then the plain form compressed with zstd.
+//
+// A STORED FRAME SAYS WHICH FORM IT IS. A serialized message begins with a
+// field's tag, and field number 0 does not exist, so no message begins with a
+// byte below 8. The zero byte therefore never begins a plain frame. The bytes 1
+// to 7 begin neither form, and proto.Unmarshal refuses them.
+//
+// NOTHING WRITES THE COMPRESSED FORM YET. A build that cannot read it would fail
+// every page holding one, and a deploy can be rolled back by one build, so the
+// writer lands after this reader is the build a rollback returns to. The
+// encoder is in this file's test.
+//
+// WHY ZSTD: the numbers are in docs/optimization/STORE.md, "Design: large
+// frames are stored compressed".
+
+// compressedFrameLead is the first byte of a compressed frame.
+const compressedFrameLead = 0x00
+
+// maxPlainFrameBytes is the longest plain frame a compressed one may state. It
+// is SQLite's own limit on a value, which every plain frame has always met, so
+// only a damaged length is above it. It bounds what reading a damaged frame can
+// allocate.
+const maxPlainFrameBytes = 1_000_000_000
+
+var (
+	errFrameLengthDamaged   = errors.New("the compressed frame's stated length cannot be read")
+	errFrameLengthDisagrees = errors.New("the compressed frame does not decompress to its stated length")
+)
+
+// frameDecoder decompresses whole frames, for any number of readers at once.
+var frameDecoder = newFrameDecoder()
+
+func newFrameDecoder() *zstd.Decoder {
+	decoder, err := zstd.NewReader(nil, zstd.WithDecoderMaxMemory(maxPlainFrameBytes))
+	if err != nil {
+		panic(fmt.Sprintf("shim-store db: the frame decoder's fixed options were refused: %v", err))
+	}
+	return decoder
+}
+
+// readStoredFrame is the ONE way a stored frame becomes an entry again, whatever
+// form it is in (TestEveryStoredFrameIsReadThroughOneFunction). A frame it
+// cannot read is damaged; the caller names the row and records it.
+func readStoredFrame(stored []byte) (*storev1.StoreEntry, error) {
+	plain, err := plainFrame(stored)
+	if err != nil {
+		return nil, err
+	}
+	entry := &storev1.StoreEntry{}
+	if err := proto.Unmarshal(plain, entry); err != nil {
+		return nil, err
+	}
+	return entry, nil
+}
+
+// plainFrame answers a stored frame's plain form.
+func plainFrame(stored []byte) ([]byte, error) {
+	if len(stored) == 0 || stored[0] != compressedFrameLead {
+		return stored, nil
+	}
+	length, n := binary.Uvarint(stored[1:])
+	if n <= 0 || length > maxPlainFrameBytes {
+		return nil, errFrameLengthDamaged
+	}
+	plain, err := frameDecoder.DecodeAll(stored[1+n:], nil)
+	if err != nil {
+		return nil, fmt.Errorf("decompressing the frame: %w", err)
+	}
+	if uint64(len(plain)) != length {
+		return nil, fmt.Errorf("%w: stated %d bytes, got %d", errFrameLengthDisagrees, length, len(plain))
+	}
+	return plain, nil
+}

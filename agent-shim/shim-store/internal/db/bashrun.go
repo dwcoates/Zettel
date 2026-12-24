@@ -3,7 +3,6 @@ package db
 import (
 	"context"
 
-	"google.golang.org/protobuf/proto"
 	conversationv1 "zettel/proto/conversation/v1"
 	storev1 "zettel/proto/store/v1"
 	"zettel/shim-store/internal/logging"
@@ -121,8 +120,8 @@ func (d *DB) BashRun(ctx context.Context, runID string) (BashRunReplay, error) {
 // a hole in it would report the damage as a shell that produced less than it
 // did.
 func decodeBashRow(frame []byte, position int64) (*storev1.StoreAgentBash, error) {
-	entry := &storev1.StoreEntry{}
-	if err := proto.Unmarshal(frame, entry); err != nil {
+	entry, err := readStoredFrame(frame)
+	if err != nil {
 		return nil, storagef(err, "stored frame at position %d cannot be decoded", position)
 	}
 	row := entry.GetAgentUpdate().GetBash()

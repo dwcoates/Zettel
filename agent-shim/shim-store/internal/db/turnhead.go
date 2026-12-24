@@ -4,7 +4,6 @@ import (
 	"context"
 	"database/sql"
 
-	"google.golang.org/protobuf/proto"
 	storev1 "zettel/proto/store/v1"
 )
 
@@ -226,8 +225,8 @@ func backfillTurnLines(ctx context.Context, tx *sql.Tx) error {
 			rows.Close() //nolint:errcheck // the scan already failed
 			return storagef(err, "scanning a page line to index its turn")
 		}
-		entry := &storev1.StoreEntry{}
-		if err := proto.Unmarshal(frame, entry); err != nil {
+		entry, err := readStoredFrame(frame)
+		if err != nil {
 			rows.Close() //nolint:errcheck // the decode already failed
 			return storagef(err, "stored frame at position %d cannot be decoded", position)
 		}

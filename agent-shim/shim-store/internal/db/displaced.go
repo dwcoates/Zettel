@@ -3,10 +3,6 @@ package db
 import (
 	"context"
 	"database/sql"
-
-	"google.golang.org/protobuf/proto"
-
-	storev1 "zettel/proto/store/v1"
 )
 
 // displaced.go: the write a row stops naming when another write takes the row.
@@ -121,8 +117,8 @@ func storedProgress(upsertKey string, stored *storedRow) (bool, error) {
 	if stored.kind != kindPageLine {
 		return false, nil
 	}
-	entry := &storev1.StoreEntry{}
-	if err := proto.Unmarshal(stored.frame, entry); err != nil {
+	entry, err := readStoredFrame(stored.frame)
+	if err != nil {
 		return false, storagef(err, "the stored frame of row %q cannot be decoded to read whether it is progress", upsertKey)
 	}
 	return activityIsProgress(pageLineActivity(entry.GetAgentUpdate().GetServeableFrame())), nil

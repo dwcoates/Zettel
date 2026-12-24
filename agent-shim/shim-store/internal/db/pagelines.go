@@ -4,7 +4,6 @@ import (
 	"context"
 	"database/sql"
 
-	"google.golang.org/protobuf/proto"
 	storev1 "zettel/proto/store/v1"
 )
 
@@ -49,8 +48,8 @@ func storedPageLines(ctx context.Context, tx *sql.Tx, indexing string) ([]stored
 			rows.Close() //nolint:errcheck // the scan already failed
 			return nil, storagef(err, "scanning a page line to index %s", indexing)
 		}
-		entry := &storev1.StoreEntry{}
-		if err := proto.Unmarshal(frame, entry); err != nil {
+		entry, err := readStoredFrame(frame)
+		if err != nil {
 			rows.Close() //nolint:errcheck // the decode already failed
 			return nil, storagef(err, "stored frame at position %d cannot be decoded", position)
 		}

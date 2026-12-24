@@ -3,7 +3,6 @@ package db
 import (
 	"google.golang.org/protobuf/proto"
 
-	storev1 "zettel/proto/store/v1"
 	"zettel/shim-store/internal/logging"
 )
 
@@ -39,8 +38,8 @@ func (d *DB) concludedAfter(fields logging.Fields, r routed, prior *storedRow) (
 	if incoming == nil || activityIsSettled(incoming) {
 		return nil, nil
 	}
-	stored := &storev1.StoreEntry{}
-	if err := proto.Unmarshal(prior.frame, stored); err != nil {
+	stored, err := readStoredFrame(prior.frame)
+	if err != nil {
 		return nil, storagef(err, "the stored frame of row %q cannot be decoded to read whether its unit concluded", r.upsertKey)
 	}
 	line := stored.GetAgentUpdate().GetServeableFrame()

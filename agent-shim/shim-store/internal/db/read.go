@@ -5,7 +5,6 @@ import (
 	"database/sql"
 	"errors"
 
-	"google.golang.org/protobuf/proto"
 	storev1 "zettel/proto/store/v1"
 	"zettel/shim-store/internal/logging"
 )
@@ -687,8 +686,8 @@ func (d *DB) pageLines(ctx context.Context, tx *sql.Tx, agentID string, statemen
 // (carryStoredStamps), so the blob is the one place it lives. THE PLACE IS THE
 // ORDER INDEX'S (entry_place), read beside the frame by every serving path.
 func decodeLineAt(frame []byte, position int64, place servedPlace) (*storev1.StoreLineAt, error) {
-	entry := &storev1.StoreEntry{}
-	if err := proto.Unmarshal(frame, entry); err != nil {
+	entry, err := readStoredFrame(frame)
+	if err != nil {
 		return nil, storagef(err, "stored frame at position %d cannot be decoded", position)
 	}
 	line := entry.GetAgentUpdate().GetServeableFrame()

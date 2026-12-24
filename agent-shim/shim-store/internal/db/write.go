@@ -1084,8 +1084,8 @@ func sameContentBarVersion(r routed, prior *storedRow) (bool, error) {
 	if r.plane != planeFile || prior.plane != planeFile {
 		return false, nil
 	}
-	stored := &storev1.StoreEntry{}
-	if err := proto.Unmarshal(prior.frame, stored); err != nil {
+	stored, err := readStoredFrame(prior.frame)
+	if err != nil {
 		return false, storagef(err, "the stored frame of row %q cannot be decoded to compare its content", r.upsertKey)
 	}
 	incoming := proto.Clone(r.entry).(*storev1.StoreEntry)
@@ -1147,8 +1147,8 @@ func (d *DB) restamp(ctx context.Context, tx *sql.Tx, fields logging.Fields, r r
 // stored blob is the one home of the turn (decodeLineAt serves it from there)
 // and the place the order index is written from (placeRow).
 func (d *DB) carryStoredStamps(fields logging.Fields, r *routed, stored []byte) error {
-	prior := &storev1.StoreEntry{}
-	if err := proto.Unmarshal(stored, prior); err != nil {
+	prior, err := readStoredFrame(stored)
+	if err != nil {
 		return storagef(err, "the stored frame of row %q cannot be decoded to read its turn and place", r.upsertKey)
 	}
 	rewritten := false
@@ -1365,8 +1365,8 @@ func (d *DB) fileTerminalHeld(ctx context.Context, tx *sql.Tx, r routed) (bool, 
 	if plane != planeFile {
 		return false, nil
 	}
-	entry := &storev1.StoreEntry{}
-	if err := proto.Unmarshal(stored, entry); err != nil {
+	entry, err := readStoredFrame(stored)
+	if err != nil {
 		return false, storagef(err, "the stored frame of bash row %q cannot be decoded", r.upsertKey)
 	}
 	held := entry.GetAgentUpdate().GetBash()
