@@ -142,9 +142,10 @@ daemon/
                    SetModel/SetDefaultModel/SetPermissionMode/SetEffort/UpdateRemoteControlMode
     health/        DaemonHealth / SessionHealth answers (unhealthy is an answer) + fault records
                    mapped onto the same internal paths as the rpcs
-    heldingress/   the held-prompt ingress ($ZETTEL_STATE_DIR/held-prompts/held_*.json): prompts a
-                   client could not hand to a live daemon, submitted through the prompt handler under
-                   their own idempotency keys once one serves
+    heldingress/   the held-prompt ingress ($ZETTEL_STATE_DIR/held-prompts/held_*.json, and
+                   held-ref_*.json for a prompt that refers to something): prompts a client could
+                   not hand to a live daemon, submitted through the prompt handler under their own
+                   idempotency keys once one serves
     intakegate/    whether THIS daemon takes the two on-disk intakes: only the daemon that serves (not a
                    successor still joining, not an incumbent handing over)
     server/        Connect handlers (validation via base functions, delegation), publishers wiring,
@@ -182,7 +183,8 @@ lease) and at the shim client.
   `shim/<workspace key>/carry/*.carry`.
 - `intent/manifest.json` — the stand-down intent manifest (pid + intent per
   session), written by the outgoing daemon, reconciled by the incoming one.
-- `held-prompts/held_*.json` — the held-prompt ingress ("heldingress" below);
+- `held-prompts/held_*.json`, and `held-prompts/held-ref_*.json` for a prompt
+  that refers to something — the held-prompt ingress ("heldingress" below);
   `held-prompts/quarantine/` keeps a malformed entry where a person can read it.
 - `logs/zettel-<workspace-log-id>-<sink>-*.log` — the per-workspace durable
   sink TARGETS. The sinks themselves are symlinks at
