@@ -1337,22 +1337,29 @@ ring (owner ruling overrides the old keep-the-text contract)."
     (should-not (plist-member (car zettel-workspace-test-input--submitted) :submitted-at-unix-ms))))
 
 (ert-deftest zettel-workspace-input-a-send-is-timed-from-its-start ()
-  "A send carries the instant it began, before the composer is read.
-The clock moves with every step of the send, so an instant taken anywhere
-later would read higher than the first."
-  (zettel-workspace-test-input--with
-    ;; Arrange
-    (zettel-workspace-test-input--type "my draft")
-    (let* ((clock 1000)
-           (read-parts (symbol-function 'zettel-workspace--read-input-parts)))
-      (cl-letf (((symbol-function 'zettel-workspace--now-unix-ms) (lambda () clock))
-                ((symbol-function 'zettel-workspace--read-input-parts)
-                 (lambda (ws) (setq clock (+ clock 14)) (funcall read-parts ws))))
-        ;; Act
-        (zettel-workspace--send :user-sent)))
-    ;; Assert
-    (should (equal (plist-get (car zettel-workspace-test-input--submitted) :submitted-at-unix-ms)
-                   1000))))
+  "A send carries the instant it began, whichever command made it.
+The clock moves with every step the command takes on the composer and with
+every record it writes, so an instant taken anywhere later would read higher
+than the first."
+  (dolist (send (list (lambda () (zettel-workspace--send :user-sent))
+                      #'zettel-workspace-send-with-prefix
+                      #'zettel-workspace-send-with-postfix))
+    (zettel-workspace-test-input--with
+      ;; Arrange
+      (zettel-workspace-test-input--type "my draft")
+      (let* ((clock 1000)
+             (tick (lambda (&rest _) (setq clock (+ clock 14)))))
+        (cl-letf (((symbol-function 'zettel-workspace--now-unix-ms) (lambda () clock)))
+          (advice-add 'zettel-workspace--read-input-parts :before tick)
+          (advice-add 'zettel-workspace--log :before tick)
+          (unwind-protect
+              ;; Act
+              (funcall send)
+            (advice-remove 'zettel-workspace--read-input-parts tick)
+            (advice-remove 'zettel-workspace--log tick))))
+      ;; Assert
+      (should (equal (plist-get (car zettel-workspace-test-input--submitted) :submitted-at-unix-ms)
+                     1000)))))
 
 (ert-deftest zettel-workspace-input-a-metaprompt-read-carries-its-instant ()
   "The standalone metaprompt read carries the instant it began."

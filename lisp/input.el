@@ -2653,7 +2653,7 @@ draft as words (a command prefix, a seeded prompt) gets the words."
   (when (zettel-workspace--input-buffer ws)
     (zettel-workspace--input-parts-text (zettel-workspace--read-input-parts ws))))
 
-(defun zettel-workspace--send (origin &optional prompt ws force-metaprompt delivery)
+(defun zettel-workspace--send (origin &optional prompt ws force-metaprompt delivery submitted-at)
   "Submit PROMPT (or the input buffer's contents) to workspace WS.
 ORIGIN is this send site's own `PromptOrigin' keyword and is REQUIRED --
 it rides the wire and the daemon persists it onto the turn's durable
@@ -2669,6 +2669,8 @@ record their prompt on the ack instead.  When WS is nil the current
 workspace is used.  FORCE-METAPROMPT prepends the on-demand
 read-directive.  DELIVERY is the `SubmitPromptDelivery' keyword the
 submission asks for (`:now' for `C-RET'), nil for the ordinary one.
+SUBMITTED-AT is when the send began (`zettel-workspace--now-unix-ms'), from a
+command that works on the composer before calling this; nil is now.
 
 While the composer is editing a held prompt, a from-buffer send COMMITS
 the edit instead (`zettel-workspace-held-edit-commit') and returns nil.
@@ -2683,7 +2685,7 @@ Returns the submission's idempotency key, or nil when nothing was sent."
     (zettel-workspace--fatal ws "elisp.input.invalid-origin origin={origin}" :origin (prin1-to-string origin)))
   ;; THE SEND BEGINS HERE, before the composer is read, saved and cleared: the
   ;; page times the prompt's draw from this instant.
-  (let* ((submitted-at (zettel-workspace--now-unix-ms))
+  (let* ((submitted-at (or submitted-at (zettel-workspace--now-unix-ms)))
          (ws (or ws (zettel-workspace--ws-current-name))))
     (unless ws
       (zettel-workspace--fatal '(:zettel-workspace-central "the record reports that no workspace exists") "elisp.input.no-workspace origin={origin} prompt-supplied={prompt_supplied}"
@@ -2802,9 +2804,10 @@ sits behind a harness re-read."
 (defun zettel-workspace-send-with-postfix ()
   "Append `zettel-workspace-send-postfix' to the composer, then submit."
   (interactive)
-  (zettel-workspace--log (zettel-workspace--ws-current-log-name) "elisp.input.send-with-postfix")
-  (zettel-workspace--append-to-input-buffer zettel-workspace-send-postfix)
-  (zettel-workspace--send :user-sent-with-postfix))
+  (let ((submitted-at (zettel-workspace--now-unix-ms)))
+    (zettel-workspace--log (zettel-workspace--ws-current-log-name) "elisp.input.send-with-postfix")
+    (zettel-workspace--append-to-input-buffer zettel-workspace-send-postfix)
+    (zettel-workspace--send :user-sent-with-postfix nil nil nil nil submitted-at)))
 
 (defun zettel-workspace--prepend-to-input-buffer (text)
   "Prepend TEXT to the start of the current workspace's input buffer."
@@ -2820,9 +2823,10 @@ sits behind a harness re-read."
 (defun zettel-workspace-send-with-prefix ()
   "Prepend `zettel-workspace-send-prefix' to the composer, then submit."
   (interactive)
-  (zettel-workspace--log (zettel-workspace--ws-current-log-name) "elisp.input.send-with-prefix")
-  (zettel-workspace--prepend-to-input-buffer zettel-workspace-send-prefix)
-  (zettel-workspace--send :user-sent-with-prefix))
+  (let ((submitted-at (zettel-workspace--now-unix-ms)))
+    (zettel-workspace--log (zettel-workspace--ws-current-log-name) "elisp.input.send-with-prefix")
+    (zettel-workspace--prepend-to-input-buffer zettel-workspace-send-prefix)
+    (zettel-workspace--send :user-sent-with-prefix nil nil nil nil submitted-at)))
 
 ;;;; ---- Numbered answers (a lone digit, `C-RET' on a multi-select) ------
 ;;
