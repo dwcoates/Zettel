@@ -14,6 +14,7 @@ import (
 	"zettel/testrun/caselist"
 	"zettel/testrun/internal/redundancy"
 	"zettel/testrun/internal/redundancy/fence"
+	"zettel/testrun/internal/redundancy/measure"
 	"zettel/testrun/internal/redundancy/proc"
 	"zettel/testrun/internal/run"
 	"zettel/testrun/internal/suites"
@@ -161,7 +162,7 @@ func ParseArgs(argv []string, stderr io.Writer) (Args, error) {
 }
 
 // fencedMeasure is Measure with every test binary inside a fence.
-func fencedMeasure(ctx context.Context, cfg Config, exec proc.Exec, log *run.Log) (done []*Matrix, err error) {
+func fencedMeasure(ctx context.Context, cfg Config, exec proc.Exec, log *run.Log) (done []*measure.Matrix, err error) {
 	for _, d := range []string{TraceDir(cfg.Scratch), ProgramsDir(cfg.Scratch)} {
 		if err := os.MkdirAll(d, 0o755); err != nil {
 			return nil, fmt.Errorf("gomeasure: %w", err)

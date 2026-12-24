@@ -4,16 +4,15 @@ import (
 	"bytes"
 	"context"
 	"errors"
-	"fmt"
 	"os"
 	"path/filepath"
 	"slices"
 	"strings"
-	"sync"
 	"testing"
 	"time"
 
 	"zettel/testrun/internal/redundancy/gofault"
+	"zettel/testrun/internal/redundancy/measure"
 	"zettel/testrun/internal/redundancy/proc"
 	"zettel/testrun/roster"
 )
@@ -100,19 +99,19 @@ func TestMeasure(t *testing.T) {
 	suites := []Suite{{Package: "./cart"}, {Package: "./price"}}
 
 	// Act
-	xs, said, err := measure(t, module, out, proc.OSExec, proc.OSExec, suites...)
+	xs, said, err := measured(t, module, out, proc.OSExec, proc.OSExec, suites...)
 
 	// Assert
 	if err != nil {
 		t.Fatalf("%v\n%s", err, said)
 	}
-	if got := xs["price"].kept(); got != "TestOf TestSkips" {
+	if got := kept(xs["price"]); got != "TestOf TestSkips" {
 		t.Errorf("price keeps %q", got)
 	}
-	if got := xs["cart"].kept(); got != "TestTotal TestTotalRounds" {
+	if got := kept(xs["cart"]); got != "TestTotal TestTotalRounds" {
 		t.Errorf("cart keeps %q, want what alone catches price.Round's faults kept too", got)
 	}
-	var skipped TestResult
+	var skipped measure.TestResult
 	for _, r := range xs["price"].Tests {
 		if r.Name == "TestSkips" {
 			skipped = r
@@ -134,10 +133,10 @@ func TestMeasure(t *testing.T) {
 		}
 
 		// Act
-		again, said, err := measure(t, module, out, proc.OSExec, ran, suites...)
+		again, said, err := measured(t, module, out, proc.OSExec, ran, suites...)
 
 		// Assert
-		if err != nil || again["cart"].kept() != xs["cart"].kept() || !strings.Contains(said, "measured already") {
+		if err != nil || kept(again["cart"]) != kept(xs["cart"]) || !strings.Contains(said, "measured already") {
 			t.Fatalf("again: %v\n%s", err, said)
 		}
 	})
@@ -150,11 +149,11 @@ func TestMeasure(t *testing.T) {
 		}
 
 		// Act
-		again, said, err := measure(t, module, out, proc.OSExec, proc.OSExec, suites...)
+		again, said, err := measured(t, module, out, proc.OSExec, proc.OSExec, suites...)
 
 		// Assert
-		if err != nil || again["cart"].kept() != "TestNothing TestTotal TestTotalRounds" || len(again["cart"].Tests) != 4 || strings.Count(said, "measured already") != 1 {
-			t.Fatalf("again: %v, keeping %q\n%s", err, again["cart"].kept(), said)
+		if err != nil || kept(again["cart"]) != "TestNothing TestTotal TestTotalRounds" || len(again["cart"].Tests) != 4 || strings.Count(said, "measured already") != 1 {
+			t.Fatalf("again: %v, keeping %q\n%s", err, kept(again["cart"]), said)
 		}
 	})
 }
@@ -231,9 +230,9 @@ func TestDeclaredIsWhatTheRosterSaysAPackageReads(t *testing.T) {
 func TestWhatThePackageIsDeclaredToReadIsAnInput(t *testing.T) {
 	// Arrange
 	root := writeModule(t, map[string]string{"daemon/internal/paint/a.go": "package paint\n", "proto/vocab/v.json": "1", "other.json": "1"})
-	m, _, _ := bench(t, &binary{}, 1, 0, "TestA")
+	m, _ := traceable(t, 0)
 	m.cfg.Root, m.cfg.Module = root, filepath.Join(root, "daemon")
-	p := &pack{Suite: Suite{Package: "./internal/paint"}, dir: filepath.Join(root, "daemon", "internal", "paint")}
+	p := &pack{Pack: &measure.Pack{}, suite: Suite{Package: "./internal/paint"}, dir: filepath.Join(root, "daemon", "internal", "paint")}
 	after := func(name, src string) string {
 		if err := os.WriteFile(filepath.Join(root, name), []byte(src), 0o644); err != nil {
 			t.Fatal(err)
@@ -296,7 +295,7 @@ func TestTheDataOfThePackagesItUsesIsAnInput(t *testing.T) {
 		if err := m.buildSchema(context.Background()); err != nil {
 			t.Fatalf("%v\n%s", err, said)
 		}
-		got, err := m.inputs(&pack{Suite: Suite{Package: "./a"}, importPath: "shop/a", dir: filepath.Join(module, "a")})
+		got, err := m.inputs(&pack{Pack: &measure.Pack{Name: "shop/a"}, suite: Suite{Package: "./a"}, dir: filepath.Join(module, "a")})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -331,13 +330,13 @@ func TestMeasureKeepsATestThatFailsWithNoFault(t *testing.T) {
 	})
 
 	// Act
-	xs, said, err := measure(t, module, t.TempDir(), proc.OSExec, proc.OSExec, Suite{Package: "./a"}, Suite{Package: "./b"})
+	xs, said, err := measured(t, module, t.TempDir(), proc.OSExec, proc.OSExec, Suite{Package: "./a"}, Suite{Package: "./b"})
 
 	// Assert
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got := xs["a"].kept(); got != "TestBroken TestOne" || !strings.Contains(xs["a"].Tests[0].Pinned, "does not pass") || !strings.Contains(said, "TestBroken is kept unmeasured") {
+	if got := kept(xs["a"]); got != "TestBroken TestOne" || !strings.Contains(xs["a"].Tests[0].Pinned, "does not pass") || !strings.Contains(said, "TestBroken is kept unmeasured") {
 		t.Fatalf("keeps %q\n%s", got, said)
 	}
 	if got := xs["b"].Tests[0]; !got.Keep || !strings.Contains(got.Pinned, "none of the rewritten code") {
@@ -372,6 +371,18 @@ func tracer(t *testing.T, faults int, runs ...func(trace []byte) string) proc.Ex
 	}
 }
 
+// traceable is a measurer about to trace a package's one test, TestA.
+func traceable(t *testing.T, faults int) (*measurer, *pack) {
+	t.Helper()
+	idle := func(context.Context, proc.Cmd) (proc.Result, error) {
+		return proc.Result{Lines: []proc.Line{{Text: "{ 1.00 1.00 1.00 }"}}}, nil
+	}
+	log, _ := quietLog()
+	m := newMeasurer(Config{Jobs: 1, Procs: 1, Runs: 1, MaxLoad: 1e9, QuietWait: time.Minute, Scratch: t.TempDir()}, idle, nil, log)
+	m.schema = &gofault.Schema{Faults: make([]gofault.Fault, faults)}
+	return m, &pack{Pack: &measure.Pack{Name: "p", Tests: []*measure.Candidate{{Name: "TestA"}}}}
+}
+
 func TestTrace(t *testing.T) {
 	changes := func(b []byte) string { b[1], b[3+1] = 1, 1; return "--- PASS: TestA (0.00s)" }
 	reaches := func(b []byte) string { b[1] = 1; return "--- PASS: TestA (0.00s)" }
@@ -391,15 +402,15 @@ func TestTrace(t *testing.T) {
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			// Arrange
-			m, p, _ := bench(t, &binary{}, 2, 0, "TestA")
+			m, p := traceable(t, 2)
 			m.cfg.Runs, m.tests.Exec = 2, tracer(t, 2, tc.runs...)
 
 			// Act
 			err := m.trace(context.Background(), p)
 
 			// Assert
-			c := p.tests[0]
-			if err != nil || !strings.Contains(c.pinned, tc.pinned) || (c.pinned == "") != (tc.pinned == "") || (c.changed != nil) != tc.measured || (c.reached != nil) != tc.measured {
+			c := p.Tests[0]
+			if err != nil || !strings.Contains(c.Pinned, tc.pinned) || (c.Pinned == "") != (tc.pinned == "") || (c.Changed != nil) != tc.measured || (c.Reached != nil) != tc.measured {
 				t.Fatalf("trace (%v): %+v", err, c)
 			}
 		})
@@ -408,7 +419,7 @@ func TestTrace(t *testing.T) {
 
 func TestAProcessThatFailsWithNoTestInItEndsTheMeasurement(t *testing.T) {
 	// Arrange
-	m, p, _ := bench(t, &binary{}, 1, 0, "TestA")
+	m, p := traceable(t, 1)
 	m.tests.Exec = tracer(t, 1, func([]byte) string { return "FAIL" })
 
 	// Act
@@ -420,23 +431,73 @@ func TestAProcessThatFailsWithNoTestInItEndsTheMeasurement(t *testing.T) {
 	}
 }
 
-func TestEachNamesEveryFailure(t *testing.T) {
-	// Arrange: two workers fail each on its own, neither before both run.
-	m, _, _ := bench(t, &binary{}, 1, 0, "TestA")
-	m.cfg.Jobs = 2
-	var both sync.WaitGroup
-	both.Add(2)
+// THE RUNNER ANSWERS FOR THE PROCESS IT NAMES: the same tests and faults, and
+// a bound of its own.
+func TestRunner(t *testing.T) {
+	// Arrange
+	m, p := traceable(t, 0)
+	var ran proc.Cmd
+	m.tests.Exec = func(_ context.Context, c proc.Cmd) (proc.Result, error) {
+		ran = c
+		return proc.Result{Exit: 1, Lines: []proc.Line{{Text: "--- FAIL: TestA (0.00s)"}, {Text: "    --- FAIL: TestA/one (0.00s)"}}}, nil
+	}
+	r := runner{m, p}
 
 	// Act
-	err := m.each(context.Background(), 2, "work", func(_ context.Context, i int) error {
-		both.Done()
-		both.Wait()
-		return fmt.Errorf("worker %d broke", i)
-	})
+	e, err := r.Run(context.Background(), []int{3, 5}, []string{"TestA", "TestB"}, time.Second)
 
 	// Assert
-	if err == nil || !strings.Contains(err.Error(), "worker 0 broke") || !strings.Contains(err.Error(), "worker 1 broke") {
-		t.Fatalf("each: %v", err)
+	if err != nil || !slices.Equal(e.Failed["TestA"], []string{"TestA/one"}) || !slices.Equal(e.Left, []string{"TestB"}) || r.Test("TestA/one") != "TestA" {
+		t.Errorf("ended %+v (%v)", e, err)
+	}
+	if !slices.Contains(ran.Env, gofault.EnvMutant+"=3,5") || !slices.Contains(ran.Args, "^(TestA|TestB)$") || !slices.Contains(ran.Args, "1s") {
+		t.Errorf("ran %q under %q", ran.Args, ran.Env)
+	}
+	same := r.Process([]int{3, 5}, []string{"TestA", "TestB"}, time.Second)
+	for _, other := range []string{
+		r.Process([]int{3}, []string{"TestA", "TestB"}, time.Second),
+		r.Process([]int{3, 5}, []string{"TestA"}, time.Second),
+		r.Process([]int{3, 5}, []string{"TestA", "TestB"}, time.Minute),
+	} {
+		if other == same {
+			t.Errorf("two processes go by %s", same)
+		}
+	}
+}
+
+func TestARunThatCannotStartIsNoEnding(t *testing.T) {
+	// Arrange
+	m, p := traceable(t, 0)
+	m.tests.Exec = func(context.Context, proc.Cmd) (proc.Result, error) {
+		return proc.Result{}, errors.New("no such program")
+	}
+
+	// Act
+	_, err := runner{m, p}.Run(context.Background(), []int{1}, []string{"TestA"}, time.Second)
+
+	// Assert
+	if err == nil || !strings.Contains(err.Error(), "no such program") {
+		t.Fatalf("run: %v", err)
+	}
+}
+
+// THE PACKAGES AFTER ONE ARE TOLD what its kept tests were proved to catch.
+func TestNote(t *testing.T) {
+	// Arrange
+	m, _ := traceable(t, 0)
+	m.caught[4] = "earlier"
+	proved := func(id int, p *measure.Proof) measure.FaultResult {
+		return measure.FaultResult{Fault: gofault.Fault{ID: id}, Proof: p}
+	}
+
+	// Act
+	m.note(&measure.Matrix{Package: "p", Faults: []measure.FaultResult{
+		proved(1, nil), proved(2, &measure.Proof{}), proved(3, &measure.Proof{Weak: true}), proved(4, &measure.Proof{}),
+	}})
+
+	// Assert
+	if len(m.caught) != 2 || m.caught[2] != "p" || m.caught[4] != "earlier" {
+		t.Fatalf("they are told %v is caught", m.caught)
 	}
 }
 
@@ -470,13 +531,13 @@ func TestMeasureNamesWhatFailed(t *testing.T) {
 	boom := func(context.Context, proc.Cmd) (proc.Result, error) { return proc.Result{}, errors.New("no process") }
 
 	t.Run("the go command", func(t *testing.T) {
-		_, _, err := measure(t, module, t.TempDir(), boom, boom, Suite{Package: "./cart"})
+		_, _, err := measured(t, module, t.TempDir(), boom, boom, Suite{Package: "./cart"})
 		if err == nil || !strings.Contains(err.Error(), "go env GOROOT") && !strings.Contains(err.Error(), "no process") {
 			t.Fatalf("Measure: %v", err)
 		}
 	})
 	t.Run("a package with no test", func(t *testing.T) {
-		_, _, err := measure(t, module, t.TempDir(), proc.OSExec, proc.OSExec, Suite{Package: "."})
+		_, _, err := measured(t, module, t.TempDir(), proc.OSExec, proc.OSExec, Suite{Package: "."})
 		if err == nil || !strings.Contains(err.Error(), "gomeasure: .:") {
 			t.Fatalf("Measure: %v", err)
 		}
@@ -496,7 +557,7 @@ func TestMeasureNamesWhatFailed(t *testing.T) {
 		}
 	})
 	t.Run("a file the package does not hold", func(t *testing.T) {
-		_, _, err := measure(t, module, t.TempDir(), boom, boom, Suite{Package: "./price", Tests: []string{"gone_test.go"}})
+		_, _, err := measured(t, module, t.TempDir(), boom, boom, Suite{Package: "./price", Tests: []string{"gone_test.go"}})
 		if err == nil || !strings.Contains(err.Error(), "gone_test.go, named with -tests") {
 			t.Fatalf("Measure: %v", err)
 		}
@@ -513,10 +574,10 @@ func TestMeasureKeepsATestThatWritesNoTrace(t *testing.T) {
 		}
 
 		// Act
-		xs, _, err := measure(t, module, t.TempDir(), proc.OSExec, silent, Suite{Package: "./cart"})
+		xs, _, err := measured(t, module, t.TempDir(), proc.OSExec, silent, Suite{Package: "./cart"})
 
 		// Assert
-		if err != nil || xs["cart"].kept() != "TestTotal TestTotalAgain TestTotalRounds" || !strings.Contains(xs["cart"].Tests[0].Pinned, "none of the rewritten code") {
+		if err != nil || kept(xs["cart"]) != "TestTotal TestTotalAgain TestTotalRounds" || !strings.Contains(xs["cart"].Tests[0].Pinned, "none of the rewritten code") {
 			t.Fatalf("Measure: %+v, %v", xs["cart"], err)
 		}
 	}

@@ -1,4 +1,4 @@
-package gomeasure
+package measure
 
 import (
 	"bytes"
@@ -26,7 +26,7 @@ const journalName = "journal"
 // journalFormat is raised when what a record holds changes.
 const journalFormat = 2
 
-// journal is what a package's measurement has learned so far, on disk as it
+// Journal is what a package's measurement has learned so far, on disk as it
 // is learned, so one cut short goes on where it stopped. It holds the traces
 // and how every process a fault ran in ended, never a verdict: those are
 // reached anew, by asking for the same processes.
@@ -39,12 +39,12 @@ const journalFormat = 2
 //
 // A record is one line, its name and its content, appended by one write. One
 // the host cut off lacks its newline and is dropped.
-type journal struct {
+type Journal struct {
 	path string
-	// resumed says it holds what an earlier measurement learned.
-	resumed bool
-	// cpu is what the processes that answered had cost.
-	cpu time.Duration
+	// Resumed says it holds what an earlier measurement learned.
+	Resumed bool
+	// CPU is what the processes that answered had cost.
+	CPU time.Duration
 	// traces is the recorded trace, "" for none.
 	traces string
 	// ran are the recorded processes no one has asked for yet, by name, in
@@ -69,27 +69,27 @@ type tracedTest struct {
 	Reached, Changed redundancy.IndexSet
 }
 
-// journalHead is a journal's first line: the inputs it is of, "" where they
+// JournalHead is a journal's first line: the inputs it is of, "" where they
 // cannot be listed, and what else its processes ran under.
-func journalHead(inputs string, procs int) string {
+func JournalHead(inputs string, procs int) string {
 	if inputs == "" {
 		return ""
 	}
 	return fmt.Sprintf("format %d procs %d inputs %s", journalFormat, procs, inputs)
 }
 
-// openJournal takes up the journal in dir if it has that head, and starts one
+// OpenJournal takes up the journal in dir if it has that head, and starts one
 // otherwise. With no head it keeps none.
-func openJournal(dir, head string) (_ *journal, err error) {
-	j := &journal{path: filepath.Join(dir, journalName), ran: map[string][]string{}}
+func OpenJournal(dir, head string) (_ *Journal, err error) {
+	j := &Journal{path: filepath.Join(dir, journalName), ran: map[string][]string{}}
 	if head == "" {
 		return j, nil
 	}
 	if err := os.MkdirAll(dir, 0o755); err != nil {
-		return nil, fmt.Errorf("gomeasure: %w", err)
+		return nil, fmt.Errorf("measure: %w", err)
 	}
 	if j.file, err = os.OpenFile(j.path, os.O_CREATE|os.O_RDWR|os.O_APPEND, 0o644); err != nil {
-		return nil, fmt.Errorf("gomeasure: %w", err)
+		return nil, fmt.Errorf("measure: %w", err)
 	}
 	defer func() {
 		if err != nil {
@@ -97,7 +97,7 @@ func openJournal(dir, head string) (_ *journal, err error) {
 		}
 	}()
 	if err := syscall.Flock(int(j.file.Fd()), syscall.LOCK_EX|syscall.LOCK_NB); err != nil {
-		return nil, fmt.Errorf("gomeasure: another measurement is writing the journal %s: %w", j.path, err)
+		return nil, fmt.Errorf("measure: another measurement is writing the journal %s: %w", j.path, err)
 	}
 	// Its last writer may have removed it since it was opened here.
 	if err := stillNamed(j.file, j.path); err != nil {
@@ -105,7 +105,7 @@ func openJournal(dir, head string) (_ *journal, err error) {
 	}
 	b, err := io.ReadAll(j.file)
 	if err != nil {
-		return nil, fmt.Errorf("gomeasure: read the journal: %w", err)
+		return nil, fmt.Errorf("measure: read the journal: %w", err)
 	}
 	whole := bytes.LastIndexByte(b, '\n') + 1
 	was, records, _ := strings.Cut(string(b[:whole]), "\n")
@@ -116,16 +116,16 @@ func openJournal(dir, head string) (_ *journal, err error) {
 		name, content, ok := strings.Cut(strings.TrimSuffix(line, "\n"), " ")
 		switch {
 		case !ok:
-			return nil, fmt.Errorf("gomeasure: the journal %s holds the line %q, which is no record; remove it to measure from the start", j.path, name)
+			return nil, fmt.Errorf("measure: the journal %s holds the line %q, which is no record; remove it to measure from the start", j.path, name)
 		case name == tracesRecord:
 			j.traces = content
 		default:
 			j.ran[name] = append(j.ran[name], content)
 		}
 	}
-	j.resumed, j.size = records != "", int64(whole)
+	j.Resumed, j.size = records != "", int64(whole)
 	if err := j.file.Truncate(j.size); err != nil {
-		return nil, fmt.Errorf("gomeasure: start the journal: %w", err)
+		return nil, fmt.Errorf("measure: start the journal: %w", err)
 	}
 	if j.size == 0 {
 		return j, j.write([]byte(head + "\n"))
@@ -137,14 +137,14 @@ func openJournal(dir, head string) (_ *journal, err error) {
 func stillNamed(f *os.File, path string) error {
 	open, err := f.Stat()
 	if err != nil {
-		return fmt.Errorf("gomeasure: %w", err)
+		return fmt.Errorf("measure: %w", err)
 	}
 	named, err := os.Stat(path)
 	if err != nil && !errors.Is(err, os.ErrNotExist) {
-		return fmt.Errorf("gomeasure: %w", err)
+		return fmt.Errorf("measure: %w", err)
 	}
 	if err != nil || !os.SameFile(open, named) {
-		return fmt.Errorf("gomeasure: another measurement is writing the journal %s: it was removed as this one opened it", path)
+		return fmt.Errorf("measure: another measurement is writing the journal %s: it was removed as this one opened it", path)
 	}
 	return nil
 }
@@ -152,14 +152,14 @@ func stillNamed(f *os.File, path string) error {
 // tracesRecord names the traces' record. A process is named by a hash.
 const tracesRecord = "traces"
 
-// processName is what a process is recorded under: what is asked of it.
-func processName(args []string, env string) string {
+// ProcessName is what a process is recorded under: what is asked of it.
+func ProcessName(args []string, env string) string {
 	h := sha256.Sum256(fmt.Appendf(nil, "%q %q", args, env))
 	return hex.EncodeToString(h[:16])
 }
 
-// held is how many recorded processes nobody has asked for yet.
-func (j *journal) held() int {
+// Held is how many recorded processes nobody has asked for yet.
+func (j *Journal) Held() int {
 	n := 0
 	for _, r := range j.ran {
 		n += len(r)
@@ -168,7 +168,7 @@ func (j *journal) held() int {
 }
 
 // answer is how the next recorded process of that name ended, if one is left.
-func (j *journal) answer(name string) (e ending, ok bool, err error) {
+func (j *Journal) answer(name string) (e Ending, ok bool, err error) {
 	j.mu.Lock()
 	defer j.mu.Unlock()
 	left := j.ran[name]
@@ -179,12 +179,12 @@ func (j *journal) answer(name string) (e ending, ok bool, err error) {
 		return e, false, err
 	}
 	j.ran[name] = left[1:]
-	j.cpu += e.CPU
+	j.CPU += e.CPU
 	return e, true, nil
 }
 
 // record keeps how a process ended.
-func (j *journal) record(name string, e ending) error {
+func (j *Journal) record(name string, e Ending) error {
 	line, err := j.encode(name, e)
 	if err != nil {
 		return err
@@ -199,11 +199,11 @@ func (j *journal) record(name string, e ending) error {
 	return j.write(line)
 }
 
-// recordTraces keeps p's traces.
-func (j *journal) recordTraces(p *pack) error {
-	all := make([]tracedTest, 0, len(p.tests)+1)
-	for _, c := range append([]*candidate{&p.started}, p.tests...) {
-		all = append(all, tracedTest{Name: c.name, Pinned: c.pinned, Cost: c.cost, Reached: c.reached, Changed: c.changed})
+// RecordTraces keeps p's traces.
+func (j *Journal) RecordTraces(p *Pack) error {
+	all := make([]tracedTest, 0, len(p.Tests)+1)
+	for _, c := range append([]*Candidate{&p.Started}, p.Tests...) {
+		all = append(all, tracedTest{Name: c.Name, Pinned: c.Pinned, Cost: c.Cost, Reached: c.Reached, Changed: c.Changed})
 	}
 	line, err := j.encode(tracesRecord, all)
 	if err != nil {
@@ -214,8 +214,8 @@ func (j *journal) recordTraces(p *pack) error {
 	return j.write(line)
 }
 
-// answerTraces gives p the recorded traces, saying whether there are any.
-func (j *journal) answerTraces(p *pack) (bool, error) {
+// AnswerTraces gives p the recorded traces, saying whether there are any.
+func (j *Journal) AnswerTraces(p *Pack) (bool, error) {
 	if j.traces == "" {
 		return false, nil
 	}
@@ -223,21 +223,21 @@ func (j *journal) answerTraces(p *pack) (bool, error) {
 	if err := j.decode(j.traces, &all); err != nil {
 		return false, err
 	}
-	into := append([]*candidate{&p.started}, p.tests...)
+	into := append([]*Candidate{&p.Started}, p.Tests...)
 	if len(all) != len(into) {
-		return false, fmt.Errorf("gomeasure: the journal %s holds the traces of %d tests, not %d", j.path, len(all)-1, len(p.tests))
+		return false, fmt.Errorf("measure: the journal %s holds the traces of %d tests, not %d", j.path, len(all)-1, len(p.Tests))
 	}
 	for i, t := range all {
-		if t.Name != into[i].name {
-			return false, fmt.Errorf("gomeasure: the journal %s holds the traces of %s where %s stands", j.path, t.Name, into[i].name)
+		if t.Name != into[i].Name {
+			return false, fmt.Errorf("measure: the journal %s holds the traces of %s where %s stands", j.path, t.Name, into[i].Name)
 		}
-		into[i].pinned, into[i].cost, into[i].reached, into[i].changed = t.Pinned, t.Cost, t.Reached, t.Changed
+		into[i].Pinned, into[i].Cost, into[i].Reached, into[i].Changed = t.Pinned, t.Cost, t.Reached, t.Changed
 	}
 	return true, nil
 }
 
 // encode is the line of one record.
-func (j *journal) encode(name string, content any) ([]byte, error) {
+func (j *Journal) encode(name string, content any) ([]byte, error) {
 	if j.file == nil {
 		return nil, nil
 	}
@@ -247,42 +247,42 @@ func (j *journal) encode(name string, content any) ([]byte, error) {
 	// A level flate knows, so no error comes of it.
 	packed, _ := flate.NewWriter(text, flate.BestSpeed)
 	if err := errors.Join(gob.NewEncoder(packed).Encode(content), packed.Close(), text.Close()); err != nil {
-		return nil, fmt.Errorf("gomeasure: encode a record of the journal: %w", err)
+		return nil, fmt.Errorf("measure: encode a record of the journal: %w", err)
 	}
 	b.WriteByte('\n')
 	return b.Bytes(), nil
 }
 
 // write appends whole lines, or nothing.
-func (j *journal) write(lines []byte) error {
+func (j *Journal) write(lines []byte) error {
 	if j.file == nil {
 		return nil
 	}
 	if _, err := j.file.Write(lines); err != nil {
-		return errors.Join(fmt.Errorf("gomeasure: write the journal: %w", err), j.file.Truncate(j.size))
+		return errors.Join(fmt.Errorf("measure: write the journal: %w", err), j.file.Truncate(j.size))
 	}
 	j.size += int64(len(lines))
 	return nil
 }
 
-func (j *journal) decode(content string, into any) error {
+func (j *Journal) decode(content string, into any) error {
 	packed := flate.NewReader(base64.NewDecoder(base64.StdEncoding, strings.NewReader(content)))
 	if err := gob.NewDecoder(packed).Decode(into); err != nil {
-		return fmt.Errorf("gomeasure: the journal %s holds a record that cannot be read; remove it to measure from the start: %w", j.path, err)
+		return fmt.Errorf("measure: the journal %s holds a record that cannot be read; remove it to measure from the start: %w", j.path, err)
 	}
 	return nil
 }
 
-// close ends the writing, and with it the lock.
-func (j *journal) close() error {
+// Close ends the writing, and with it the lock.
+func (j *Journal) Close() error {
 	if j.file == nil {
 		return nil
 	}
 	return j.file.Close()
 }
 
-// finish removes the journal of a package whose measurement is whole.
-func (j *journal) finish() error {
+// Finish removes the journal of a package whose measurement is whole.
+func (j *Journal) Finish() error {
 	if j.file == nil {
 		return nil
 	}

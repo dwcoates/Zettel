@@ -1,4 +1,4 @@
-package gomeasure
+package measure
 
 import (
 	"bufio"
@@ -16,7 +16,6 @@ import (
 	"time"
 
 	"zettel/testrun/internal/redundancy"
-	"zettel/testrun/internal/redundancy/gofault"
 )
 
 // Status is one fault's fate in its own package's tests.
@@ -32,7 +31,7 @@ const (
 
 // FaultResult is one fault and the tests that catch it.
 type FaultResult struct {
-	gofault.Fault
+	redundancy.Fault
 	Status Status
 	// Killers index Matrix.Tests. They are tests known to catch the fault,
 	// not all that would: the search stops once it has some. Leaves are the
@@ -84,7 +83,7 @@ type Matrix struct {
 	Package string
 	// Tags are the build tags its tests were compiled under.
 	Tags string `json:",omitempty"`
-	// Inputs names everything the measurement depends on (measurer.inputs),
+	// Inputs names everything the measurement depends on (its adapter says what),
 	// and is empty where they cannot be listed.
 	Inputs string
 	Tests  []TestResult
@@ -115,29 +114,31 @@ type Residue struct {
 	Faults []string
 }
 
-// newMatrix is p's measurement before any fault has run. open says a fault
+// NewMatrix is p's measurement before any fault has run. open says a fault
 // of another package is still uncaught.
-func newMatrix(p *pack, s *gofault.Schema, open func(gofault.Fault) bool) *Matrix {
-	x := &Matrix{Package: p.importPath, Tags: p.Tags}
-	for _, f := range s.Faults {
-		changes := func(c *candidate) bool { return c.changed != nil && c.changed.Has(f.ID-1) }
-		if f.Pkg == p.importPath || len(p.Programs) == 0 && open(f) && slices.ContainsFunc(p.tests, changes) {
+func NewMatrix(p *Pack, faults []redundancy.Fault, open func(redundancy.Fault) bool) *Matrix {
+	x := &Matrix{Package: p.Name, Tags: p.Tags}
+	for _, f := range faults {
+		changes := func(c *Candidate) bool { return c.Changed != nil && c.Changed.Has(f.ID-1) }
+		if f.Pkg == p.Name || !p.Programs && open(f) && slices.ContainsFunc(p.Tests, changes) {
 			x.Faults = append(x.Faults, FaultResult{Fault: f})
 		}
 	}
-	for _, c := range p.tests {
-		x.Tests = append(x.Tests, TestResult{Name: c.name, File: c.file, Line: c.line, Lines: c.lines, Cost: c.cost, Pinned: c.pinned, Keep: true})
+	for _, c := range p.Tests {
+		x.Tests = append(x.Tests, TestResult{Name: c.Name, File: c.File, Line: c.Line, Lines: c.Lines, Cost: c.Cost, Pinned: c.Pinned, Keep: true})
 	}
 	return x
 }
 
-func (x *Matrix) residue(p *pack, s *gofault.Schema, caught map[int]string) {
-	for _, c := range p.tests {
-		r := Residue{Test: c.name}
-		if c.changed != nil {
-			r.Changed = c.changed.Len()
-			for _, f := range s.Faults {
-				if c.changed.Has(f.ID-1) && caught[f.ID] == "" {
+// AddResidue fills in what p's tests reach that no measured unit test catches,
+// caught naming the package that catches each fault one does.
+func (x *Matrix) AddResidue(p *Pack, faults []redundancy.Fault, caught map[int]string) {
+	for _, c := range p.Tests {
+		r := Residue{Test: c.Name}
+		if c.Changed != nil {
+			r.Changed = c.Changed.Len()
+			for _, f := range faults {
+				if c.Changed.Has(f.ID-1) && caught[f.ID] == "" {
 					r.Faults = append(r.Faults, f.Key())
 				}
 			}
@@ -166,14 +167,14 @@ func (x *Matrix) weights() []redundancy.CoverTest {
 // needs are what a kept set must still have: a catcher of every caught
 // fault that use admits, and a test reaching every reached one of the
 // package's own, so no line a fault stands on goes unrun.
-func (x *Matrix) needs(p *pack, use func(gofault.Fault) bool) [][]int {
+func (x *Matrix) needs(p *Pack, use func(redundancy.Fault) bool) [][]int {
 	var out [][]int
 	seen := map[string]bool{}
 	add := func(tests []int) {
 		if len(tests) == 0 {
 			return
 		}
-		key := joinIDs(tests)
+		key := JoinIDs(tests)
 		if !seen[key] {
 			seen[key] = true
 			out = append(out, tests)
@@ -185,8 +186,8 @@ func (x *Matrix) needs(p *pack, use func(gofault.Fault) bool) [][]int {
 		}
 		add(f.catchers())
 		var reach []int
-		for t, c := range p.tests {
-			if f.Pkg == p.importPath && c.reached != nil && c.reached.Has(f.ID-1) {
+		for t, c := range p.Tests {
+			if f.Pkg == p.Name && c.Reached != nil && c.Reached.Has(f.ID-1) {
 				reach = append(reach, t)
 			}
 		}
@@ -201,9 +202,9 @@ func (x *Matrix) needs(p *pack, use func(gofault.Fault) bool) [][]int {
 	return out
 }
 
-// choose picks the kept tests, then proves the choice (prove.go).
-func (m *measurer) choose(ctx context.Context, p *pack, x *Matrix) error {
-	c := newChoice(m, p, x, redundancy.Cover(x.weights(), x.needs(p, func(gofault.Fault) bool { return true })))
+// Choose picks the kept tests, then proves the choice (prove.go).
+func (m *Measurer) Choose(ctx context.Context, p *Pack, x *Matrix) error {
+	c := newChoice(m, p, x, redundancy.Cover(x.weights(), x.needs(p, func(redundancy.Fault) bool { return true })))
 	if err := c.proveAll(ctx); err != nil {
 		return err
 	}
@@ -221,7 +222,7 @@ const (
 // settle records the choice, and what stands in for each removed test: of the
 // caught faults that change something in its run, which kept test was seen to
 // catch each.
-func (x *Matrix) settle(p *pack, keep []bool) {
+func (x *Matrix) settle(p *Pack, keep []bool) {
 	instead := make([]map[int]int, len(x.Tests))
 	for i := range x.Tests {
 		x.Tests[i].Keep = keep[i]
@@ -305,9 +306,9 @@ func retired(op string) bool {
 // randomFolds is how many parts the random check holds out in turn.
 const randomFolds = 10
 
-func (x *Matrix) holdOuts(p *pack) []HoldOut {
-	check := func(kind string, held func(gofault.Fault) bool) HoldOut {
-		keep := redundancy.Cover(x.weights(), x.needs(p, func(f gofault.Fault) bool { return !held(f) }))
+func (x *Matrix) holdOuts(p *Pack) []HoldOut {
+	check := func(kind string, held func(redundancy.Fault) bool) HoldOut {
+		keep := redundancy.Cover(x.weights(), x.needs(p, func(f redundancy.Fault) bool { return !held(f) }))
 		h := HoldOut{Kind: kind}
 		for _, f := range x.Faults {
 			if len(f.Killers) == 0 || f.Unrepeated || !held(f.Fault) {
@@ -322,29 +323,29 @@ func (x *Matrix) holdOuts(p *pack) []HoldOut {
 	}
 	var out []HoldOut
 	for _, kind := range []string{"queries", "statements", "values", "conditions", "operators", "repetition"} {
-		out = append(out, check(kind, func(f gofault.Fault) bool { return kindOf(f.Op) == kind }))
+		out = append(out, check(kind, func(f redundancy.Fault) bool { return kindOf(f.Op) == kind }))
 	}
-	out = append(out, check("everything the retired tool could not break", func(f gofault.Fault) bool { return !retired(f.Op) }))
+	out = append(out, check("everything the retired tool could not break", func(f redundancy.Fault) bool { return !retired(f.Op) }))
 	// Whole functions are held out, not single faults: a fault's neighbors
 	// in its own function would all but answer for it.
 	random := HoldOut{Kind: "one function in ten, each tenth in turn"}
 	for fold := range randomFolds {
-		h := check("", func(f gofault.Fault) bool { return foldOf(f) == fold })
+		h := check("", func(f redundancy.Fault) bool { return foldOf(f) == fold })
 		random.Caught += h.Caught
 		random.Missed += h.Missed
 	}
 	return append(out, random)
 }
 
-func foldOf(f gofault.Fault) int {
+func foldOf(f redundancy.Fault) int {
 	h := fnv.New32a()
 	io.WriteString(h, f.File+" "+f.Func) //nolint:errcheck // a hash never fails a write
 	return int(h.Sum32() % randomFolds)
 }
 
-// outDir is where a package's files are written. A tagged pass of a package
+// OutDir is where a package's files are written. A tagged pass of a package
 // is a measurement of its own.
-func outDir(dir, importPath, tags string, residue bool) string {
+func OutDir(dir, importPath, tags string, residue bool) string {
 	name := strings.ReplaceAll(importPath, "/", "_")
 	if tags != "" {
 		name += "+" + tags
@@ -355,22 +356,22 @@ func outDir(dir, importPath, tags string, residue bool) string {
 	return filepath.Join(dir, name)
 }
 
-// readMatrix is p's measurement already in dir, nil when there is none of
+// ReadMatrix is p's measurement already in dir, nil when there is none of
 // the same inputs, or no telling.
-func readMatrix(dir string, p *pack, inputs string) (*Matrix, error) {
+func ReadMatrix(dir string, p *Pack, inputs string) (*Matrix, error) {
 	if inputs == "" {
 		return nil, nil
 	}
-	b, err := os.ReadFile(filepath.Join(outDir(dir, p.importPath, p.Tags, len(p.Programs) > 0), "matrix.json"))
+	b, err := os.ReadFile(filepath.Join(OutDir(dir, p.Name, p.Tags, p.Programs), "matrix.json"))
 	if errors.Is(err, os.ErrNotExist) {
 		return nil, nil
 	}
 	if err != nil {
-		return nil, fmt.Errorf("gomeasure: %w", err)
+		return nil, fmt.Errorf("measure: %w", err)
 	}
 	var x Matrix
 	if err := json.Unmarshal(b, &x); err != nil {
-		return nil, fmt.Errorf("gomeasure: read the measurement of %s in %s: %w", p.importPath, dir, err)
+		return nil, fmt.Errorf("measure: read the measurement of %s in %s: %w", p.Name, dir, err)
 	}
 	if x.Inputs != inputs {
 		return nil, nil
@@ -378,35 +379,36 @@ func readMatrix(dir string, p *pack, inputs string) (*Matrix, error) {
 	return &x, nil
 }
 
-func (x *Matrix) write(dir string) error {
-	dir = outDir(dir, x.Package, x.Tags, len(x.Residue) > 0)
+// Write writes the measurement beneath dir.
+func (x *Matrix) Write(dir string) error {
+	dir = OutDir(dir, x.Package, x.Tags, len(x.Residue) > 0)
 	if err := os.MkdirAll(dir, 0o755); err != nil {
-		return fmt.Errorf("gomeasure: %w", err)
+		return fmt.Errorf("measure: %w", err)
 	}
 	f, err := os.Create(filepath.Join(dir, "report.md"))
 	if err != nil {
-		return fmt.Errorf("gomeasure: %w", err)
+		return fmt.Errorf("measure: %w", err)
 	}
 	w := bufio.NewWriter(f)
 	x.report(w)
 	if err := w.Flush(); err != nil {
 		f.Close()
-		return fmt.Errorf("gomeasure: write the report: %w", err)
+		return fmt.Errorf("measure: write the report: %w", err)
 	}
 	if err := f.Close(); err != nil {
-		return fmt.Errorf("gomeasure: close the report: %w", err)
+		return fmt.Errorf("measure: close the report: %w", err)
 	}
 	if err := os.WriteFile(filepath.Join(dir, "removed.tsv"), []byte("test\tfault\tfunction\tcaught by\n"+strings.Join(x.standIns, "\n")+"\n"), 0o644); err != nil {
-		return fmt.Errorf("gomeasure: %w", err)
+		return fmt.Errorf("measure: %w", err)
 	}
 	b, err := json.Marshal(x)
 	if err != nil {
-		return fmt.Errorf("gomeasure: encode the matrix: %w", err)
+		return fmt.Errorf("measure: encode the matrix: %w", err)
 	}
 	// Last and at once: a matrix that is there is whole, and is resumed from.
 	whole := filepath.Join(dir, "matrix.json")
 	if err := errors.Join(os.WriteFile(whole+".new", b, 0o644), os.Rename(whole+".new", whole)); err != nil {
-		return fmt.Errorf("gomeasure: %w", err)
+		return fmt.Errorf("measure: %w", err)
 	}
 	return nil
 }

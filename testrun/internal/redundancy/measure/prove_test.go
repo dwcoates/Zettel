@@ -1,4 +1,4 @@
-package gomeasure
+package measure
 
 import (
 	"context"
@@ -73,9 +73,6 @@ func TestChooseNamesACatchNothingRepeats(t *testing.T) {
 	if !x.Faults[0].Unrepeated || x.Faults[0].Proof != nil || x.kept() != "TestA" {
 		t.Fatalf("keeps %q, fault %+v", x.kept(), x.Faults[0])
 	}
-	if m.note(x); m.caught[1] != "" || m.caught[2] != "p" {
-		t.Fatalf("the packages after it are told %v is caught", m.caught)
-	}
 }
 
 func TestAHangCountsOnlyPastALongerBound(t *testing.T) {
@@ -88,7 +85,7 @@ func TestAHangCountsOnlyPastALongerBound(t *testing.T) {
 	chosen(t, b, x, m, p)
 
 	// Assert
-	if want := (hangPatience * (3*time.Second + startSlack)).String(); len(b.bounds) != 1 || b.bounds[0] != want {
+	if want := hangPatience * (3*time.Second + StartSlack); len(b.bounds) != 1 || b.bounds[0] != want {
 		t.Fatalf("the hang was confirmed under %v, want once under %s", b.bounds, want)
 	}
 }
@@ -239,12 +236,12 @@ func TestProveKeepsWhatFailsOnlyTogether(t *testing.T) {
 }
 
 // blind makes no test of p reach the last of its faults.
-func blind(p *pack, faults int) {
-	for _, c := range p.tests {
-		c.reached, c.changed = redundancy.NewIndexSet(faults), redundancy.NewIndexSet(faults)
+func blind(p *Pack, faults int) {
+	for _, c := range p.Tests {
+		c.Reached, c.Changed = redundancy.NewIndexSet(faults), redundancy.NewIndexSet(faults)
 		for f := range faults - 1 {
-			c.reached.Add(f)
-			c.changed.Add(f)
+			c.Reached.Add(f)
+			c.Changed.Add(f)
 		}
 	}
 }
@@ -303,7 +300,7 @@ func TestChooseSaysWhatFailed(t *testing.T) {
 	cancel()
 
 	// Act
-	err := m.choose(ctx, p, x)
+	err := m.Choose(ctx, p, x)
 
 	// Assert
 	if err == nil {

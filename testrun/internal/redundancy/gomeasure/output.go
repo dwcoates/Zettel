@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"zettel/testrun/internal/gotest"
+	"zettel/testrun/internal/redundancy/measure"
 	"zettel/testrun/internal/redundancy/proc"
 )
 
@@ -72,25 +73,9 @@ func readOutput(lines []proc.Line) reading {
 	return r
 }
 
-// ending is how a process some faults ran in ended, as far as a verdict goes
-// by it. A test asked for that is neither Failed, Left nor Skipped passed.
-type ending struct {
-	// Failed are the top-level tests that failed, each with its failing leaves.
-	Failed map[string][]string
-	// Left are those asked for that nothing said the end of.
-	Left, Skipped []string
-	// TimedOut and Current are reading's.
-	TimedOut []string
-	Current  string
-	Exit     int
-	// Stalled says a timeout ended it, its own or ours, and Refused that the
-	// fence refused it something.
-	Stalled, Refused bool
-	CPU              time.Duration
-}
-
-func endingOf(asked []string, res proc.Result, rd reading) ending {
-	e := ending{TimedOut: rd.timedOut, Current: rd.current, Exit: res.Exit,
+// endingOf is how a process asked for those tests ended.
+func endingOf(asked []string, res proc.Result, rd reading) measure.Ending {
+	e := measure.Ending{TimedOut: rd.timedOut, Current: rd.current, Exit: res.Exit,
 		Stalled: res.TimedOut || len(rd.timedOut) > 0, Refused: refused(res), CPU: res.CPU}
 	for _, name := range asked {
 		switch rd.outcomes[name] {

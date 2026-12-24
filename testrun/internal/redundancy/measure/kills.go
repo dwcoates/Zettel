@@ -1,4 +1,4 @@
-package gomeasure
+package measure
 
 import (
 	"cmp"
@@ -52,7 +52,8 @@ func (v *verdict) merge(o verdict) {
 
 func (v verdict) clean() bool { return len(v.killers) == 0 && len(v.hung) == 0 && len(v.unrun) == 0 }
 
-func joinIDs(ids []int) string {
+// JoinIDs spells fault ids as one argument.
+func JoinIDs(ids []int) string {
 	s := make([]string, len(ids))
 	for i, id := range ids {
 		s[i] = strconv.Itoa(id)
@@ -62,7 +63,7 @@ func joinIDs(ids []int) string {
 
 // try runs tests with the faults active, again without each test that ended
 // the process. patience stretches the bound past which a test counts as hung.
-func (m *measurer) try(ctx context.Context, p *pack, ids, tests []int, patience time.Duration) (verdict, error) {
+func (m *Measurer) try(ctx context.Context, p *Pack, ids, tests []int, patience time.Duration) (verdict, error) {
 	v := verdict{killers: map[int][]string{}}
 	left := slices.Clone(tests)
 	// apart tries groups, whose tests all passed in a process that failed,
@@ -89,10 +90,10 @@ func (m *measurer) try(ctx context.Context, p *pack, ids, tests []int, patience 
 		names := make([]string, len(left))
 		var cost time.Duration
 		for i, t := range left {
-			names[i] = p.tests[t].name
-			cost += p.tests[t].cost
+			names[i] = p.Tests[t].Name
+			cost += p.Tests[t].Cost
 		}
-		e, err := m.runFaulted(ctx, p, ids, names, patience*(3*cost+startSlack))
+		e, err := m.runFaulted(ctx, p, ids, names, patience*(3*cost+StartSlack))
 		if err != nil {
 			return v, err
 		}
@@ -102,7 +103,7 @@ func (m *measurer) try(ctx context.Context, p *pack, ids, tests []int, patience 
 		var passes []int // those of this process that passed
 		fell := false    // one of this process failed
 		for _, t := range asked {
-			name := p.tests[t].name
+			name := p.Tests[t].Name
 			switch {
 			case e.Failed[name] != nil:
 				fell = true
@@ -134,7 +135,7 @@ func (m *measurer) try(ctx context.Context, p *pack, ids, tests []int, patience 
 			// Tests that never ran, and go test calls it a pass. Where none
 			// began, one fault alone survives them all; anywhere else it hid
 			// what they do.
-			if i := slices.IndexFunc(left, func(t int) bool { return p.tests[t].name == top(e.Current) }); i >= 0 {
+			if i := slices.IndexFunc(left, func(t int) bool { return p.Tests[t].Name == p.Runner.Test(e.Current) }); i >= 0 {
 				v.unrun = append(v.unrun, left[i])
 				left = slices.Delete(left, i, i+1)
 				continue
@@ -146,7 +147,7 @@ func (m *measurer) try(ctx context.Context, p *pack, ids, tests []int, patience 
 		}
 		blamed := false
 		blame := func(name string) {
-			i := slices.IndexFunc(left, func(t int) bool { return p.tests[t].name == top(name) })
+			i := slices.IndexFunc(left, func(t int) bool { return p.Tests[t].Name == p.Runner.Test(name) })
 			switch {
 			case i < 0:
 				return
@@ -171,7 +172,7 @@ func (m *measurer) try(ctx context.Context, p *pack, ids, tests []int, patience 
 				if e.Stalled {
 					v.hung = append(v.hung, t)
 				} else {
-					v.killers[t] = []string{p.tests[t].name}
+					v.killers[t] = []string{p.Tests[t].Name}
 				}
 			}
 			left, blamed = nil, true
@@ -189,31 +190,31 @@ func (m *measurer) try(ctx context.Context, p *pack, ids, tests []int, patience 
 
 // take splits off the tests whose measured time fits budget, and least of
 // them whatever they cost.
-func take(p *pack, tests []int, budget time.Duration, least int) (now, later []int) {
+func take(p *Pack, tests []int, budget time.Duration, least int) (now, later []int) {
 	var sum time.Duration
 	for i, t := range tests {
-		if sum += p.tests[t].cost; sum > budget && i >= least {
+		if sum += p.Tests[t].Cost; sum > budget && i >= least {
 			return tests[:i], tests[i:]
 		}
 	}
 	return tests, nil
 }
 
-// kills finds, for every fault of the package some test's run was changed
+// Kills finds, for every fault of the package some test's run was changed
 // by, tests that catch it: the cheapest first, and past secondBudget in
 // groups of faults, whose one clean run clears them all.
-func (m *measurer) kills(ctx context.Context, p *pack, x *Matrix) error {
+func (m *Measurer) Kills(ctx context.Context, p *Pack, x *Matrix) error {
 	var trial []int
 	changed := make([][]int, len(x.Faults))
 	for i := range x.Faults {
 		f := &x.Faults[i]
 		reached := 0
-		for t, c := range p.tests {
-			if c.reached == nil || !c.reached.Has(f.ID-1) {
+		for t, c := range p.Tests {
+			if c.Reached == nil || !c.Reached.Has(f.ID-1) {
 				continue
 			}
 			reached++
-			if c.changed.Has(f.ID - 1) {
+			if c.Changed.Has(f.ID - 1) {
 				changed[i] = append(changed[i], t)
 			}
 		}
@@ -227,7 +228,7 @@ func (m *measurer) kills(ctx context.Context, p *pack, x *Matrix) error {
 			trial = append(trial, i)
 		}
 	}
-	m.log.Infof("redundancy: %s: %d faults, %d reached with a change", p.Package, len(x.Faults), len(trial))
+	m.Log.Infof("redundancy: %s: %d faults, %d reached with a change", p.Name, len(x.Faults), len(trial))
 	var mu sync.Mutex
 	var deferred []int
 	rest := make([][]int, len(x.Faults))
@@ -251,7 +252,7 @@ func (m *measurer) kills(ctx context.Context, p *pack, x *Matrix) error {
 			f.Status = Survived
 		}
 	}
-	err := m.each(ctx, len(trial), p.Package+": faults", func(ctx context.Context, k int) error {
+	err := m.Each(ctx, len(trial), p.Name+": faults", func(ctx context.Context, k int) error {
 		i := trial[k]
 		f := &x.Faults[i]
 		left := changed[i]
@@ -279,7 +280,7 @@ func (m *measurer) kills(ctx context.Context, p *pack, x *Matrix) error {
 	if err != nil {
 		return err
 	}
-	return m.grouped(ctx, p, x, deal(x, deferred, 0), p.Package+": groups of the faults left",
+	return m.grouped(ctx, p, x, deal(x, deferred, 0), p.Name+": groups of the faults left",
 		func(i int) []int { return rest[i] },
 		func(i int, v verdict, alone bool) {
 			f := &x.Faults[i]
@@ -323,8 +324,8 @@ func deal(x *Matrix, faults []int, more int) [][]int {
 // grouped runs each group of faults at once against every test any of them
 // asks for. A clean run clears them all; one that is not is halved until the
 // faults to blame stand alone.
-func (m *measurer) grouped(ctx context.Context, p *pack, x *Matrix, groups [][]int, what string, tests func(i int) []int, done func(i int, v verdict, alone bool)) error {
-	return m.each(ctx, len(groups), what, func(ctx context.Context, n int) error {
+func (m *Measurer) grouped(ctx context.Context, p *Pack, x *Matrix, groups [][]int, what string, tests func(i int) []int, done func(i int, v verdict, alone bool)) error {
+	return m.Each(ctx, len(groups), what, func(ctx context.Context, n int) error {
 		var split func(g []int) error
 		split = func(g []int) error {
 			ids := make([]int, len(g))
