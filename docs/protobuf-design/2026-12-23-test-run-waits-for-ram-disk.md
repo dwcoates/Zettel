@@ -55,7 +55,8 @@ The event's arms, then the wait's reason, then its holders, then its end.
   frontend message.
 - Consequence: the number of runs ahead comes from the numbered tickets of a
   rank's line (`testrun/internal/seats/line.go`), so the wait is stated again
-  each time a run ahead leaves.
+  each time the run at the head of the line is served or leaves. A run in line
+  looks at nothing else meanwhile, so the holders it named can be out of date.
 
 ### A holder is a workspace by name, or a process by its id
 

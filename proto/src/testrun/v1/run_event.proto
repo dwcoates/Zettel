@@ -4,14 +4,15 @@
 // daemon relays them verbatim to whoever asked (zettel.v1 RunTests).
 //
 // THE ORDER IS FIXED. A run that has to wait for a RAM disk states
-// `waiting_for_ram_disk` when the wait begins and each time what it waits for
-// changes, then `ram_disk_wait_ended` once, all before anything else: it reads
-// no selection and plans nothing until the wait is over. A run stopped while it
-// waits states nothing more. From there, a run that can plan states `planned`
+// `waiting_for_ram_disk` when the wait begins and again when it looks and finds
+// that what it waits for has changed, then `ram_disk_wait_ended` once, all
+// before anything else: it reads no selection and plans nothing until the wait
+// is over. A run stopped while it waits states nothing more. From there, a run that can plan states `planned`
 // first, then one `unit_ended` per planned unit, then `ended` last. A selection
 // the runner cannot resolve states `refused` alone, and a run the runner
 // resolved but could not plan (an input it could not read, a plan it could not
-// build) states `aborted` alone. A rerun (TestRunRequest.drop_missing) that dropped
+// build) states `aborted` in place of all of that. So does a run the runner could
+// not set up. A rerun (TestRunRequest.drop_missing) that dropped
 // a case states `dropped` once, before its `planned` (or before the
 // `refused` of a rerun that dropped every case). Between `planned` and `ended`, a unit
 // the host's CPU holds back states `waiting_for_cpu` when its wait begins and
@@ -44,7 +45,8 @@ message TestRunEvent {
     // A unit that waited for the host's CPU has its cores and starts.
     TestRunCpuWaitEnded cpu_wait_ended = 6;
     // The run stopped before it planned, on the runner's own failure: the
-    // run's last event. A runner never exits before planning without it.
+    // run's last event. Only a runner that was stopped, or that could not write
+    // its events, exits before planning without it.
     TestRunAborted aborted = 7;
     // The cases a rerun dropped because the tree no longer holds them.
     TestRunDropped dropped = 8;
@@ -295,8 +297,10 @@ message TestRunCpuWaitEnded {
 // The run waits for a RAM disk, as things stood when this was stated. A later
 // one replaces it whole.
 message TestRunWaitingForRamDisk {
-  // REQUIRED. The one thing the run waits for now: the first of these, in the
-  // order the runner checks them, that holds it back.
+  // REQUIRED. The one thing the run waits for now. A run in line behind others
+  // of its rank states that alone, whatever else holds it back too; only the
+  // next of its rank looks for a better rank, then for room, then at the host's
+  // memory.
   oneof reason {
     // A run that ranks above this one waits too, and is served first.
     TestRunWaitingForRamDiskOutranked outranked = 1;
@@ -318,7 +322,8 @@ message TestRunWaitingForRamDiskOutranked {}
 
 // Runs of this one's rank came earlier and have not been given a disk yet.
 message TestRunWaitingForRamDiskInLine {
-  // REQUIRED. How many of them there are, at least 1.
+  // REQUIRED. How many of them there were when the run last looked, at least 1.
+  // It looks again each time the first of them is served or leaves.
   uint32 runs_ahead = 1;
 }
 
@@ -364,15 +369,17 @@ message TestRunRamDiskHolderByHand {
   uint32 pid = 1;
 }
 
-// A run's wait for a RAM disk is over. A run that never waited states none.
+// A run's wait for a RAM disk is over: the disk is made and mounted, or the run
+// will have none. A run that never waited states none.
 message TestRunRamDiskWaitEnded {
-  // REQUIRED. How long the run waited, from the first waiting_for_ram_disk.
+  // REQUIRED. How long that took from the first waiting_for_ram_disk, the
+  // making of the disk included.
   int64 waited_ms = 1;
   // REQUIRED. What the wait ended in; the run goes on either way.
   oneof outcome {
     // The run has its RAM disk.
     TestRunRamDiskWaitEndedGranted granted = 2;
-    // The wait failed, so the run goes on without a RAM disk.
+    // The wait or the making of the disk failed, so the run goes on without one.
     TestRunRamDiskWaitEndedFailed failed = 3;
   }
 }
@@ -382,6 +389,6 @@ message TestRunRamDiskWaitEndedGranted {}
 
 // The run runs on the host's own disk, which is slower and wears it.
 message TestRunRamDiskWaitEndedFailed {
-  // REQUIRED. What went wrong with the wait, for a person.
+  // REQUIRED. What went wrong, for a person.
   string detail = 1;
 }

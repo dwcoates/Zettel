@@ -4,14 +4,15 @@
 // daemon relays them verbatim to whoever asked (zettel.v1 RunTests).
 //
 // THE ORDER IS FIXED. A run that has to wait for a RAM disk states
-// `waiting_for_ram_disk` when the wait begins and each time what it waits for
-// changes, then `ram_disk_wait_ended` once, all before anything else: it reads
-// no selection and plans nothing until the wait is over. A run stopped while it
-// waits states nothing more. From there, a run that can plan states `planned`
+// `waiting_for_ram_disk` when the wait begins and again when it looks and finds
+// that what it waits for has changed, then `ram_disk_wait_ended` once, all
+// before anything else: it reads no selection and plans nothing until the wait
+// is over. A run stopped while it waits states nothing more. From there, a run that can plan states `planned`
 // first, then one `unit_ended` per planned unit, then `ended` last. A selection
 // the runner cannot resolve states `refused` alone, and a run the runner
 // resolved but could not plan (an input it could not read, a plan it could not
-// build) states `aborted` alone. A rerun (TestRunRequest.drop_missing) that dropped
+// build) states `aborted` in place of all of that. So does a run the runner could
+// not set up. A rerun (TestRunRequest.drop_missing) that dropped
 // a case states `dropped` once, before its `planned` (or before the
 // `refused` of a rerun that dropped every case). Between `planned` and `ended`, a unit
 // the host's CPU holds back states `waiting_for_cpu` when its wait begins and
@@ -228,7 +229,8 @@ type TestRunEvent_CpuWaitEnded struct {
 
 type TestRunEvent_Aborted struct {
 	// The run stopped before it planned, on the runner's own failure: the
-	// run's last event. A runner never exits before planning without it.
+	// run's last event. Only a runner that was stopped, or that could not write
+	// its events, exits before planning without it.
 	Aborted *TestRunAborted `protobuf:"bytes,7,opt,name=aborted,proto3,oneof"`
 }
 
@@ -1651,8 +1653,10 @@ func (x *TestRunCpuWaitEnded) GetWaitedMs() int64 {
 // one replaces it whole.
 type TestRunWaitingForRamDisk struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
-	// REQUIRED. The one thing the run waits for now: the first of these, in the
-	// order the runner checks them, that holds it back.
+	// REQUIRED. The one thing the run waits for now. A run in line behind others
+	// of its rank states that alone, whatever else holds it back too; only the
+	// next of its rank looks for a better rank, then for room, then at the host's
+	// memory.
 	//
 	// Types that are valid to be assigned to Reason:
 	//
@@ -1821,7 +1825,8 @@ func (*TestRunWaitingForRamDiskOutranked) Descriptor() ([]byte, []int) {
 // Runs of this one's rank came earlier and have not been given a disk yet.
 type TestRunWaitingForRamDiskInLine struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
-	// REQUIRED. How many of them there are, at least 1.
+	// REQUIRED. How many of them there were when the run last looked, at least 1.
+	// It looks again each time the first of them is served or leaves.
 	RunsAhead     uint32 `protobuf:"varint,1,opt,name=runs_ahead,json=runsAhead,proto3" json:"runs_ahead,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
@@ -2156,10 +2161,12 @@ func (x *TestRunRamDiskHolderByHand) GetPid() uint32 {
 	return 0
 }
 
-// A run's wait for a RAM disk is over. A run that never waited states none.
+// A run's wait for a RAM disk is over: the disk is made and mounted, or the run
+// will have none. A run that never waited states none.
 type TestRunRamDiskWaitEnded struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
-	// REQUIRED. How long the run waited, from the first waiting_for_ram_disk.
+	// REQUIRED. How long that took from the first waiting_for_ram_disk, the
+	// making of the disk included.
 	WaitedMs int64 `protobuf:"varint,1,opt,name=waited_ms,json=waitedMs,proto3" json:"waited_ms,omitempty"`
 	// REQUIRED. What the wait ended in; the run goes on either way.
 	//
@@ -2244,7 +2251,7 @@ type TestRunRamDiskWaitEnded_Granted struct {
 }
 
 type TestRunRamDiskWaitEnded_Failed struct {
-	// The wait failed, so the run goes on without a RAM disk.
+	// The wait or the making of the disk failed, so the run goes on without one.
 	Failed *TestRunRamDiskWaitEndedFailed `protobuf:"bytes,3,opt,name=failed,proto3,oneof"`
 }
 
@@ -2292,7 +2299,7 @@ func (*TestRunRamDiskWaitEndedGranted) Descriptor() ([]byte, []int) {
 // The run runs on the host's own disk, which is slower and wears it.
 type TestRunRamDiskWaitEndedFailed struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
-	// REQUIRED. What went wrong with the wait, for a person.
+	// REQUIRED. What went wrong, for a person.
 	Detail        string `protobuf:"bytes,1,opt,name=detail,proto3" json:"detail,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache

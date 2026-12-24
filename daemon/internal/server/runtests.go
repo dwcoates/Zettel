@@ -44,7 +44,7 @@ import (
 // THE STREAM IS RELAYED, TYPED. The runner writes testrun.v1.TestRunEvent
 // messages to the pipe as it plans, as each unit ends and as it ends; each is
 // sent on as it arrives. Nothing is parsed out of the run's text: the text is
-// the run's log, which the runner keeps and names in its first event.
+// the run's log, which the runner keeps and names in `planned`.
 //
 // A RUN THAT DOES NOT SAY HOW IT ENDED ENDS IN AN ERROR. A runner that dies,
 // or a script that fails before the runner starts, leaves the stream without
