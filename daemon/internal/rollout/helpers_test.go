@@ -1063,21 +1063,21 @@ func (f *fakeFleet) HandOver(ws ids.WorkspaceID) (bool, error) {
 	return true, nil
 }
 
-// StandDown mirrors the real fleet's: the session is ended, then the process.
+// StandDown mirrors the real fleet's: the session is ended, the fleet lets go of
+// it, then the process is stopped, whether or not the shim answered.
 func (f *fakeFleet) StandDown(ctx context.Context, ws ids.WorkspaceID) error {
 	f.mu.Lock()
 	shim := f.live[ws]
 	if shim != nil {
 		f.stoodDown = append(f.stoodDown, ws)
+		delete(f.live, ws)
 	}
 	f.mu.Unlock()
 	if shim == nil {
 		return nil
 	}
-	if _, err := shim.KillSession(ctx, &shimv1.KillSessionRequest{Force: true}); err != nil {
-		return err
-	}
-	return shim.Kill(context.Background(), shimclient.KillAttribution{Actor: "test.standdown", Reason: "stand down", Force: true})
+	_, _ = shim.KillSession(ctx, &shimv1.KillSessionRequest{Force: true})
+	return shim.Kill(ctx, shimclient.KillAttribution{Actor: "test.standdown", Reason: "stand down", Force: true})
 }
 
 func (f *fakeFleet) Resume(_ context.Context, ws ids.WorkspaceID, _ shimclient.Client) (Resumed, error) {

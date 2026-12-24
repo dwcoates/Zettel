@@ -1435,6 +1435,27 @@ func TestStandDownLiveAnswersWhetherAShimWasHeld(t *testing.T) {
 	}
 }
 
+// TestAStandDownThatHangsEndsAtItsBound: an unbounded one held every transfer
+// behind it, and the successor never took over.
+func TestAStandDownThatHangsEndsAtItsBound(t *testing.T) {
+	// Arrange
+	h := newHarness(t, func(d *Deps) { d.StandDownCallBound = time.Millisecond })
+	ws, _ := h.linkedWorkspace(t)
+	shim := h.fleet.live[ws]
+	shim.killHangs = true
+	finishWhileSuspended(t, h)
+
+	// Act
+	if err := runHandover(t, h, 0); err != nil {
+		t.Fatalf("Handover: %v", err)
+	}
+
+	// Assert
+	if kills := len(shim.ForceKills()); kills != 1 {
+		t.Fatalf("force kills = %d, want the hung shim killed at the bound", kills)
+	}
+}
+
 // TestHandoverNeverTransfersAClosedWorkspace asserts the defense in depth
 // behind wsm.MarkFinished's release: a closed row still naming this daemon (the
 // stale record 498b3b658c074bf4 carried, 2026-09-27) is never transferred.

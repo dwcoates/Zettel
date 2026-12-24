@@ -1807,11 +1807,19 @@ func (c *controller) standDownTheUntransferred(ctx context.Context, workspaces [
 // standDownLive stands WS's shim down when this daemon holds a live one, and
 // answers whether it did hold one. The caller records a failure, whose meaning
 // is its own.
+//
+// IT IS BOUNDED (Deps.StandDownCallBound). A shim whose vendor is unreachable can
+// hold its session's end forever, and no transfer after it, takeover or exit
+// would run. The bound contains the shim's teardown and the kill behind it
+// (drain.DefaultStandBound), and a bound that runs out still sends the SIGKILL
+// (shimclient.Client.Kill).
 func (c *controller) standDownLive(ctx context.Context, ws ids.WorkspaceID) (bool, error) {
 	if _, live := c.deps.Shims.Client(ws); !live {
 		return false, nil
 	}
-	return true, c.deps.Shims.StandDown(ctx, ws)
+	bounded, end := context.WithTimeout(ctx, c.deps.StandDownCallBound)
+	defer end()
+	return true, c.deps.Shims.StandDown(bounded, ws)
 }
 
 // manifest builds the stand-down record for every workspace being handed over.
