@@ -1788,8 +1788,8 @@ network resume uses.
 - **The schedule is stated on the session stream**
   (`SessionUpdate.vendor_error_retry`, a replayed level in
   `src/engine/pushes.ts`): the retry made next, its instant and the failure
-  it retries, or none while no retry is due (the chain ended, its usage is
-  being read, or its latest retry runs as a turn).
+  it retries, or none while no retry is due (the chain ended, a prompt being
+  submitted holds it, or its latest retry runs as a turn).
 - **`RetryVendorErrorNow` makes the pending retry at once** (RET in an empty
   composer). It answers `retried`, `nothing_scheduled`, `busy` (the main agent
   was busy; asked again shortly) or `ended` (the chain could not deliver and
@@ -1802,7 +1802,8 @@ network resume uses.
   `VendorErrorRetry.yieldTo` wraps every submission of someone else's prompt
   (a `StartTurn`'s, and one joining a running turn): the chain is held while
   it is awaited, ends when the vendor takes the prompt, and goes on when the
-  vendor refuses it. The daemon awaits the promised retry
+  vendor refuses it. A chain that opens while a submission is awaited opens
+  held. The daemon awaits the promised retry
   (`daemon/internal/sessionwatcher/retrychain.go`) until a turn ends or the
   retry is abandoned, so a chain dropped at the submission left it waiting on
   a retry nobody would make.

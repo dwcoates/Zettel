@@ -1146,6 +1146,21 @@ describe("a prompt submitted in the retry's place", () => {
       expect([h.scheduler.pendingTimeout()?.delayMs, h.states.at(-1)]).toEqual([VENDOR_ERROR_RETRY_INTERVAL_MS - 10_000, FIRST]);
     });
 
+    it("leaves a usage-limit retry at its window's reset when the probe answered during the submission", async () => {
+      // Arrange
+      const h = harness();
+      h.reading = usage({ five_hour: { utilization: 100, resetsAtMs: START + 76 * MINUTE } });
+      await failedTurnEnds(h, "turn-1", BLOCKING_LIMIT);
+      const submission = submitting(h, "turn-2");
+      h.retry.networkRecovered();
+
+      // Act
+      await submission.refuse();
+
+      // Assert
+      expect(h.scheduler.pendingTimeout()?.delayMs).toBe(76 * MINUTE);
+    });
+
     it("makes a retry whose instant passed during the submission due at once", async () => {
       // Arrange
       const h = await scheduledChain();
@@ -1395,6 +1410,25 @@ describe("a prompt submitted in the retry's place", () => {
       ]);
     });
 
+    it.each(failures)("records at once, before the prompt is answered, that $name", async ({ delivery, cause }) => {
+      // Arrange
+      const { h, land } = await deliveringChain();
+      submitting(h, "turn-2");
+      const before = logSinkMark();
+
+      // Act
+      await land(delivery);
+
+      // Assert
+      const records = recordsSaying(
+        logRecordsSince(before),
+        "the retry could not be delivered while a prompt is being submitted in its place; the retry chain ends should the vendor refuse that prompt",
+      );
+      expect(records.map(({ level, context }) => [level, context["turn_ids"], context["attempt"], context["cause"]])).toEqual([
+        ["info", "turn-2", 1, cause],
+      ]);
+    });
+
     it.each(failures)("states nothing abandoned when the vendor takes the prompt, though $name", async ({ delivery }) => {
       // Arrange
       const { h, land } = await deliveringChain();
@@ -1406,6 +1440,87 @@ describe("a prompt submitted in the retry's place", () => {
 
       // Assert
       expect([h.states.at(-1), h.standings]).toEqual([undefined, [true, false]]);
+    });
+  });
+
+  describe("before the running turn it joined failed", () => {
+    it("holds the chain that turn's failure opens", async () => {
+      // Arrange
+      const h = harness();
+      submitting(h, "turn-2");
+
+      // Act
+      await failedTurnEnds(h, "turn-1");
+
+      // Assert
+      expect([h.retry.standing(), h.scheduler.pendingTimeout(), h.states]).toEqual([true, undefined, []]);
+    });
+
+    it("schedules the retry once the vendor refuses it", async () => {
+      // Arrange
+      const h = harness();
+      const submission = submitting(h, "turn-2");
+      await failedTurnEnds(h, "turn-1");
+
+      // Act
+      await submission.refuse();
+
+      // Assert
+      expect([h.scheduler.pendingTimeout()?.delayMs, h.states.at(-1)]).toEqual([VENDOR_ERROR_RETRY_INTERVAL_MS, FIRST]);
+    });
+
+    it("ends the chain once the vendor takes it", async () => {
+      // Arrange
+      const h = harness();
+      const submission = submitting(h, "turn-2");
+      await failedTurnEnds(h, "turn-1");
+
+      // Act
+      await submission.take();
+
+      // Assert
+      expect([h.retry.standing(), h.scheduler.pendingTimeout(), h.standings]).toEqual([false, undefined, [true, false]]);
+    });
+
+    it("opens an unheld chain when the vendor answered it first", async () => {
+      // Arrange
+      const h = harness();
+      await submitting(h, "turn-2").refuse();
+
+      // Act
+      await failedTurnEnds(h, "turn-1");
+
+      // Assert
+      expect(h.scheduler.pendingTimeout()?.delayMs).toBe(VENDOR_ERROR_RETRY_INTERVAL_MS);
+    });
+
+    it("does not hold the chain its own turn's failure opens", async () => {
+      // Arrange
+      const h = harness();
+      submitting(h, "turn-1");
+
+      // Act
+      await failedTurnEnds(h, "turn-1");
+
+      // Assert
+      expect(h.scheduler.pendingTimeout()?.delayMs).toBe(VENDOR_ERROR_RETRY_INTERVAL_MS);
+    });
+
+    it("records the hold with its turn", async () => {
+      // Arrange
+      const h = harness();
+      submitting(h, "turn-2");
+      const before = logSinkMark();
+
+      // Act
+      await failedTurnEnds(h, "turn-1");
+
+      // Assert
+      const records = recordsSaying(
+        logRecordsSince(before),
+        "the retry chain opened while a prompt was being submitted; it is held until the vendor takes or refuses that prompt",
+      );
+      expect(records.map(({ level, context }) => [level, context["turn_ids"]])).toEqual([["debug", "turn-2"]]);
     });
   });
 
