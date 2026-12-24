@@ -700,6 +700,54 @@ func TestCreateSendsAPriorityItNames(t *testing.T) {
 	}
 }
 
+func TestCreateSendsTheEffortItNames(t *testing.T) {
+	tests := []struct {
+		name string
+		args []string
+		want *conversationv1.AgentEffortLevel
+	}{
+		{name: "a level", args: []string{"-effort", "high"}, want: conversationv1.AgentEffortLevel_AGENT_EFFORT_LEVEL_HIGH.Enum()},
+		{name: "a level on a one-shot", args: []string{"-one-shot", "-prompt", "fix it", "-effort", "xhigh"}, want: conversationv1.AgentEffortLevel_AGENT_EFFORT_LEVEL_XHIGH.Enum()},
+		{name: "none named", want: nil},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange
+			f := newCLIFixture()
+
+			// Act
+			code := f.run(workspaceNoun, append([]string{"create", "-repository", "here", "-relationship", "peer", "-context", "fresh"}, tt.args...)...)
+
+			// Assert
+			if code != exitSuccess {
+				t.Fatalf("exit %d, stderr %q", code, f.errOut.String())
+			}
+			req := only[*zettelv1.CreateWorkspaceRequest](t, f)
+			if (req.Effort == nil) != (tt.want == nil) || req.GetEffort() != (&zettelv1.CreateWorkspaceRequest{Effort: tt.want}).GetEffort() {
+				t.Fatalf("effort = %v, want %v", req.Effort, tt.want)
+			}
+		})
+	}
+}
+
+func TestCreateRefusesAnEffortNoLevelIsNamedBy(t *testing.T) {
+	// Arrange
+	f := newCLIFixture()
+
+	// Act
+	code := f.run(workspaceNoun, "create", "-repository", "here", "-relationship", "peer", "-context", "fresh", "-effort", "ultra")
+
+	// Assert
+	if code != exitFailure || !strings.Contains(f.errOut.String(), `-effort is one of low, medium, high, xhigh, max, not "ultra"`) {
+		t.Fatalf("exit %d, stderr %q; want the level refused", code, f.errOut.String())
+	}
+	for _, req := range f.client.requests {
+		if _, created := req.(*zettelv1.CreateWorkspaceRequest); created {
+			t.Fatalf("requests = %v, want no create sent", f.client.requests)
+		}
+	}
+}
+
 func TestCreateSendsNoPriorityItWasNotGiven(t *testing.T) {
 	// Arrange
 	f := newCLIFixture()

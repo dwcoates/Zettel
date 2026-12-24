@@ -500,7 +500,7 @@ func TestAHeldRequestSurvivesItsEncoding(t *testing.T) {
 		ContextWorkspace: ptr(ids.WorkspaceID("ctx")), Parent: ptr(ids.WorkspaceID("owner")),
 		ContextSelection: &ContextSelection{Kind: ContextSelectionBubble, Row: "row-1", Markdown: "the text"},
 		ForkFrom:         ptr(ids.WorkspaceID("source")), Requester: ptr(ids.WorkspaceID("asker")),
-		ConsentedUngatedMode: "bypassPermissions", Name: "n", Model: "opus",
+		ConsentedUngatedMode: "bypassPermissions", Name: "n", Model: "opus", Effort: effortHigh,
 		PermissionMode: "bypassPermissions", Priority: &p2,
 		DeployHooks: wsm.DeployHooks{PreDeploy: []*repoconfigv1.Hook{{}}},
 	}
@@ -517,7 +517,7 @@ func TestAHeldRequestSurvivesItsEncoding(t *testing.T) {
 		t.Fatalf("decode: %v", err)
 	}
 	if createKey(decoded) != createKey(spec) || *decoded.Requester != *spec.Requester || *decoded.Priority != p2 || decoded.Landing == nil || decoded.Landing.Into != nil ||
-		decoded.ContextSelection == nil || *decoded.ContextSelection != *spec.ContextSelection || decoded.SlackSubscribe != wsm.SlackThreadModeInteract {
+		decoded.ContextSelection == nil || *decoded.ContextSelection != *spec.ContextSelection || decoded.SlackSubscribe != wsm.SlackThreadModeInteract || decoded.Effort != effortHigh {
 		t.Fatalf("decoded %+v, want the request encoded", decoded)
 	}
 }
@@ -678,6 +678,26 @@ func TestAHeldRequestNamingAnUnknownOriginatorIsRefused(t *testing.T) {
 	// Assert
 	if err == nil {
 		t.Fatal("decodeHeldSpec succeeded, want the unknown originator refused")
+	}
+}
+
+func TestAHeldRequestNamingAnUnknownEffortIsRefused(t *testing.T) {
+	// Act
+	_, err := decodeHeldSpec(`{"repo_dir":"/r","effort":"ultra"}`)
+
+	// Assert
+	if err == nil || !strings.Contains(err.Error(), `"ultra"`) {
+		t.Fatalf("decodeHeldSpec = %v, want the unknown effort refused by name", err)
+	}
+}
+
+func TestAHeldRequestFromBeforeEffortsNamesNone(t *testing.T) {
+	// Act
+	spec, err := decodeHeldSpec(`{"repo_dir":"/r","initial_prompt":"fix it"}`)
+
+	// Assert
+	if err != nil || spec.Effort != conversationv1.AgentEffortLevel_AGENT_EFFORT_LEVEL_UNSPECIFIED {
+		t.Fatalf("decodeHeldSpec = %+v, %v; want a create naming no effort", spec, err)
 	}
 }
 
@@ -987,13 +1007,15 @@ func TestAHeldRequestKeepsItsBacklogFlagAndPlacement(t *testing.T) {
 	}
 }
 
-func TestCreateKeyDistinguishesBackloggedAndEveryPlacement(t *testing.T) {
+func TestCreateKeyDistinguishesBackloggedEveryEffortAndEveryPlacement(t *testing.T) {
 	base := func() CreateSpec {
 		return CreateSpec{originator: lifecycleconfig.OriginatorUserOrWorkspace, RepoDir: "/r", InitialPrompt: "fix it"}
 	}
 	variants := map[string]func(*CreateSpec){
 		"plain":        func(*CreateSpec) {},
 		"backlogged":   func(s *CreateSpec) { s.Backlogged = true },
+		"low effort":   func(s *CreateSpec) { s.Effort = effortLow },
+		"high effort":  func(s *CreateSpec) { s.Effort = effortHigh },
 		"into auth":    func(s *CreateSpec) { s.Placement = &CreatePlacement{Subsection: "auth"} },
 		"into billing": func(s *CreateSpec) { s.Placement = &CreatePlacement{Subsection: "billing"} },
 		"new auth": func(s *CreateSpec) {

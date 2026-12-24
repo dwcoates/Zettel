@@ -3,7 +3,6 @@ package workspace
 import (
 	"context"
 	"fmt"
-	"slices"
 
 	"zettel/logging/logsite"
 	conversationv1 "zettel/proto/conversation/v1"
@@ -100,7 +99,7 @@ func (v *verbs) CreateLead(ctx context.Context, repoDir string, cfg *repoconfigv
 // session's catalog does not offer is refused at ERROR, never swapped for
 // another.
 //
-// THE EFFORT IS A RECORDED PICK FIRST (Topbar.SetPickedEffort), which every
+// THE EFFORT IS A RECORDED PICK FIRST (pickEffort), which every
 // session start states (Fleet.recordedEffort, a cold bring-up and a
 // rollout's relaunch alike); only then is a live session
 // switched. So the lead's shim being absent, stood down, mid-replacement
@@ -191,9 +190,9 @@ func (v *verbs) setLeadEffort(ctx context.Context, ws wsm.WorkspaceID, effort co
 	// is only picked: setting it through the selector refused every fresh
 	// intake (2026-11-15 16:17, 0.444.0: "serves no effort level for its
 	// model") and left the queue held for it.
-	served, live := v.deps.Cards.EffortLevels(ws)
-	if !live {
-		if err := v.deps.Topbar.SetPickedEffort(ws, effort); err != nil {
+	support := v.deps.Cards.EffortSupport(ws)
+	if len(support.Accepted()) == 0 {
+		if err := v.pickEffort(ws, effort); err != nil {
 			return unset(err)
 		}
 		// A SHIM MAY STAND WITHOUT A SESSION, and one asked for a level before
@@ -206,14 +205,14 @@ func (v *verbs) setLeadEffort(ctx context.Context, ws wsm.WorkspaceID, effort co
 		v.deps.Log.Global().Info(opDeployChecks, "picked the standing lead's effort; its session starts at it", fields)
 		return nil
 	}
-	if !slices.Contains(served, effort) {
-		return unset(fmt.Errorf("the selector served %v and never offered %v", served, effort))
+	if !support.Accepts(effort) {
+		return unset(fmt.Errorf("the selector served %v and never offered %v", support.Accepted(), effort))
 	}
 	_, log, err := v.owned(ctx, "SetLeadAgent", ws)
 	if err != nil {
 		return unset(err)
 	}
-	if err := v.deps.Topbar.SetPickedEffort(ws, effort); err != nil {
+	if err := v.pickEffort(ws, effort); err != nil {
 		return unset(err)
 	}
 	v.deps.Sessions.SwitchEffort(log, ws, effort)

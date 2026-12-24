@@ -14,6 +14,7 @@ import (
 // CreateWorkspaceError arm.
 var createRefusals = func() []describedRefusal {
 	e := &zettelv1.CreateWorkspaceError{}
+	effortHigh := conversationv1.AgentEffortLevel_AGENT_EFFORT_LEVEL_HIGH
 	ref := func(dir string) *workspacev1.WorkspaceRef { return &workspacev1.WorkspaceRef{Dir: dir} }
 	plain := func(arm, want string) refusalCase { return refusalCase{name: arm, err: armed(e, arm, nil), want: want} }
 	with := func(arm string, fields map[string]any, want string) refusalCase {
@@ -74,6 +75,15 @@ var createRefusals = func() []describedRefusal {
 			"the model x is not in the catalog of the login at /c, which offers opus, haiku"),
 		with("model_catalog_unknown", map[string]any{"model": "x", "config_dir": "/c"},
 			"no session on the login at /c has served a model catalog yet, so the model x is unknown; create it without -model to run under the daemon's default"),
+		set("effort_not_supported", "effort_not_supported", &zettelv1.CreateWorkspaceEffortNotSupported{Effort: effortHigh, Model: "x", ConfigDir: "/c",
+			Accepted: []conversationv1.AgentEffortLevel{conversationv1.AgentEffortLevel_AGENT_EFFORT_LEVEL_LOW, conversationv1.AgentEffortLevel_AGENT_EFFORT_LEVEL_MEDIUM}},
+			"the model x does not accept the effort high on the login at /c, only low, medium"),
+		set("effort_not_supported by a model that takes none", "effort_not_supported", &zettelv1.CreateWorkspaceEffortNotSupported{Effort: effortHigh, Model: "x", ConfigDir: "/c"},
+			"the model x takes no reasoning effort at all, so not high either; create it without -effort"),
+		set("effort_capabilities_unknown", "effort_capabilities_unknown", &zettelv1.CreateWorkspaceEffortCapabilitiesUnknown{Effort: effortHigh, Model: proto.String("x"), ConfigDir: "/c"},
+			"no session on the login at /c has stated which efforts the model x accepts, so the effort high cannot be checked; create it without -effort to run at the login's own"),
+		set("effort_capabilities_unknown with no model", "effort_capabilities_unknown", &zettelv1.CreateWorkspaceEffortCapabilitiesUnknown{Effort: effortHigh, ConfigDir: "/c"},
+			"the model the forked conversation runs under is not recorded, so the effort high cannot be checked; name one with -model, or create it without -effort"),
 		with("lifecycle_config_invalid", map[string]any{"path": "/r/l.yaml", "detail": "bad"}, "the repository's /r/l.yaml is unusable (bad), so its creation stage cannot be read"),
 		with("creation_hook_failed", map[string]any{"path": "/r/h.sh", "detail": "exit 1", "log_path": "/l"},
 			"the creation hook /r/h.sh failed (exit 1; its log is /l); the create was undone, and the repository's main workspace was asked to find out why"),

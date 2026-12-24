@@ -190,7 +190,7 @@ type cliCommand struct {
 // cliNouns are every noun's subcommands.
 var cliNouns = map[string]map[string]cliCommand{
 	workspaceNoun: {
-		"create":                 {usage: "create -repository here|DIR -relationship child|peer [-parent SPACE|WS [-new-subsection]] [-lands-into WS|main] [-origin-master] [-source-branch BRANCH] -context fresh|fork|subagent|transcript [-fork WS] [-subagent ID] [-transcript PATH] [-one-shot [-close-after WS] [-cleanup-source-worktree] [-compact-requester-after] [-profile-gate]] [-prompt TEXT] [-name NAME] [-model M] [-priority p05|p1|p2|p3] [-pre-deploy-prompt TEXT] [-pre-deploy-script PATH:SECONDS] [-post-deploy-prompt TEXT] [-post-deploy-script PATH:SECONDS] [-slack-thread URL [-slack-subscribe " + slackModes + "]] [-originator emoji-ack|user-or-workspace] [-as-user]", run: workspaceCreate},
+		"create":                 {usage: "create -repository here|DIR -relationship child|peer [-parent SPACE|WS [-new-subsection]] [-lands-into WS|main] [-origin-master] [-source-branch BRANCH] -context fresh|fork|subagent|transcript [-fork WS] [-subagent ID] [-transcript PATH] [-one-shot [-close-after WS] [-cleanup-source-worktree] [-compact-requester-after] [-profile-gate]] [-prompt TEXT] [-name NAME] [-model M] [-effort low|medium|high|xhigh|max] [-priority p05|p1|p2|p3] [-pre-deploy-prompt TEXT] [-pre-deploy-script PATH:SECONDS] [-post-deploy-prompt TEXT] [-post-deploy-script PATH:SECONDS] [-slack-thread URL [-slack-subscribe " + slackModes + "]] [-originator emoji-ack|user-or-workspace] [-as-user]", run: workspaceCreate},
 		"prompt":                 {usage: "prompt [-as-user] [-slack-forward URL] WS TEXT", run: workspacePrompt},
 		"gather":                 {usage: "gather -workspaces A,B,C -prompt TEXT [-as-user]", run: workspaceGather},
 		"gather-status":          {usage: "gather-status GATHER", run: workspaceGatherStatus},
@@ -877,6 +877,7 @@ func workspaceCreate(c *cliCall, args []string) int {
 	prompt := fs.String("prompt", "", "the first prompt")
 	name := fs.String("name", "", "the workspace's name; unset derives it from the prompt")
 	model := fs.String("model", "", "the session's model; unset is the daemon's")
+	effort := fs.String("effort", "", "the reasoning effort its first turn already runs at: "+strings.Join(effortWords, ", ")+"; unset is the login's own")
 	priority := fs.String("priority", "", "p05, p1, p2 or p3; unset is unprioritized")
 	pre, post := hookFlags(fs)
 	slackThread := fs.String("slack-thread", "", "the link of the Slack message the workspace acts on; its hooks read it as ZETTEL_SLACK_THREAD and {{slack_thread}}")
@@ -1025,6 +1026,13 @@ func workspaceCreate(c *cliCall, args []string) int {
 	}
 	if *model != "" {
 		req.Model = model
+	}
+	if *effort != "" {
+		level, err := effortOf(*effort)
+		if err != nil {
+			return c.usageFailed("%v", err)
+		}
+		req.Effort = &level
 	}
 	if *priority != "" {
 		level, err := priorityOf(*priority)

@@ -14,6 +14,7 @@ import (
 	conversationv1 "zettel/proto/conversation/v1"
 
 	"zettel/daemon/internal/dlog"
+	"zettel/daemon/internal/effortlevel"
 	"zettel/daemon/internal/headless"
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/lifecycleconfig"
@@ -129,15 +130,16 @@ func TestTheMergeQueueLeadIsSetToLowEffort(t *testing.T) {
 	// Arrange
 	f := newFixture(t)
 	ws := onTheDefaultModel(f, f.workspace("w1", t.TempDir()).ID)
-	f.cards.efforts, f.cards.hasEfforts = []conversationv1.AgentEffortLevel{leadEffort}, true
+	f.cards.effort = effortlevel.Accepting(leadEffort)
+	f.fleet.live = map[ids.WorkspaceID]bool{ws: true}
 
 	// Act
 	err := f.verbs.(*verbs).SetLeadAgent(context.Background(), ws, nil)
 
 	// Assert: picked, and the live session switched off the round's
 	// goroutine, never waited on.
-	if err != nil || f.topbarPicked != leadEffort {
-		t.Fatalf("SetLeadAgent = %v, picked %v; want low picked", err, f.topbarPicked)
+	if err != nil || f.topbarPicked != leadEffort || len(f.topbarStaged) != 0 {
+		t.Fatalf("SetLeadAgent = %v, picked %v, staged %v; want low picked", err, f.topbarPicked, f.topbarStaged)
 	}
 	if len(f.fleet.switches) != 1 || f.fleet.switches[0].Level != leadEffort || len(f.fleet.efforts) != 0 {
 		t.Fatalf("switches %+v, sets %+v; want one switch at low and no set waited on", f.fleet.switches, f.fleet.efforts)
@@ -159,8 +161,8 @@ func TestASessionlessMergeQueueLeadHasItsEffortPickedForItsStart(t *testing.T) {
 	if len(f.fleet.switches) != 1 || f.fleet.switches[0].Level != leadEffort {
 		t.Fatalf("switches = %+v, want a shim with no session yet asked for it too", f.fleet.switches)
 	}
-	if err != nil || f.topbarPicked != leadEffort || len(f.fleet.efforts) != 0 {
-		t.Fatalf("SetLeadAgent = %v, picked %v, set %+v; want its effort picked and nothing set", err, f.topbarPicked, f.fleet.efforts)
+	if err != nil || !slices.Equal(f.topbarStaged, []conversationv1.AgentEffortLevel{leadEffort}) || len(f.fleet.efforts) != 0 {
+		t.Fatalf("SetLeadAgent = %v, staged %v, set %+v; want its effort staged and nothing set", err, f.topbarStaged, f.fleet.efforts)
 	}
 	if _, ok := dlog.FindRecord(f.log.logger.Records(), dlog.RecordQuery{Level: "info", Operation: opDeployChecks, Message: "picked the standing lead's effort; its session starts at it"}); !ok {
 		t.Fatalf("records = %+v, want the pick at INFO", f.log.logger.Records())
@@ -173,7 +175,10 @@ func TestALeadWhoseEffortTheStoreDidNotTakeFails(t *testing.T) {
 			// Arrange
 			f := newFixture(t)
 			ws := onTheDefaultModel(f, f.workspace("w1", t.TempDir()).ID)
-			f.cards.efforts, f.cards.hasEfforts = []conversationv1.AgentEffortLevel{leadEffort}, live
+			if live {
+				f.cards.effort = effortlevel.Accepting(leadEffort)
+				f.fleet.live = map[ids.WorkspaceID]bool{ws: true}
+			}
 			f.topbarPickErr = errFake
 
 			// Act
@@ -198,12 +203,12 @@ func TestAMergeQueueLeadWhoseEffortCannotBeSetIsRecorded(t *testing.T) {
 	}{
 		{name: "a live session whose selector never offered low", cause: "never offered",
 			arrange: func(t *testing.T, f *fixture) wsm.WorkspaceID {
-				f.cards.efforts, f.cards.hasEfforts = []conversationv1.AgentEffortLevel{conversationv1.AgentEffortLevel_AGENT_EFFORT_LEVEL_MEDIUM}, true
+				f.cards.effort = effortlevel.Accepting(conversationv1.AgentEffortLevel_AGENT_EFFORT_LEVEL_MEDIUM)
 				return onTheDefaultModel(f, f.workspace("w1", t.TempDir()).ID)
 			}},
 		{name: "a workspace this daemon does not own", cause: "w-unknown",
 			arrange: func(t *testing.T, f *fixture) wsm.WorkspaceID {
-				f.cards.efforts, f.cards.hasEfforts = []conversationv1.AgentEffortLevel{leadEffort}, true
+				f.cards.effort = effortlevel.Accepting(leadEffort)
 				return onTheDefaultModel(f, "w-unknown")
 			}},
 	}
@@ -258,7 +263,7 @@ func TestALeadIsPutOnItsConfiguredModelBeforeItsBrief(t *testing.T) {
 			ws := f.workspace("w1", t.TempDir()).ID
 			f.db.sessions[ws] = wsm.Session{Workspace: ws, Model: tc.recorded}
 			f.cards.models, f.cards.hasModels = tc.live, tc.live != nil
-			f.cards.efforts, f.cards.hasEfforts = []conversationv1.AgentEffortLevel{leadEffort}, true
+			f.cards.effort = effortlevel.Accepting(leadEffort)
 
 			// Act
 			err := f.verbs.(*verbs).SetLeadAgent(context.Background(), ws, &repoconfigv1.LeadAgent{Model: &fable})

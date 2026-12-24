@@ -666,6 +666,49 @@ func TestSetArmFillsARepeatedStringField(t *testing.T) {
 	}
 }
 
+// TestSetArmFillsTheCreateEffortArms pins that a create's effort refusals carry
+// their levels, whose fields are enums.
+func TestSetArmFillsTheCreateEffortArms(t *testing.T) {
+	low, high := conversationv1.AgentEffortLevel_AGENT_EFFORT_LEVEL_LOW, conversationv1.AgentEffortLevel_AGENT_EFFORT_LEVEL_HIGH
+	model := "opus"
+	tests := []struct {
+		name   string
+		arm    string
+		fields map[string]any
+		want   *zettelv1.CreateWorkspaceError
+	}{
+		{name: "a level the model does not accept", arm: workspace.ArmCreateEffortNotSupported,
+			fields: map[string]any{"effort": high, "model": model, "config_dir": "/c", "accepted": []conversationv1.AgentEffortLevel{low}},
+			want: &zettelv1.CreateWorkspaceError{Cause: &zettelv1.CreateWorkspaceError_EffortNotSupported{EffortNotSupported: &zettelv1.CreateWorkspaceEffortNotSupported{
+				Effort: high, Model: model, ConfigDir: "/c", Accepted: []conversationv1.AgentEffortLevel{low}}}}},
+		{name: "a level nothing can check, its model known", arm: workspace.ArmCreateEffortUnknown,
+			fields: map[string]any{"effort": high, "model": model, "config_dir": "/c"},
+			want: &zettelv1.CreateWorkspaceError{Cause: &zettelv1.CreateWorkspaceError_EffortCapabilitiesUnknown{EffortCapabilitiesUnknown: &zettelv1.CreateWorkspaceEffortCapabilitiesUnknown{
+				Effort: high, Model: &model, ConfigDir: "/c"}}}},
+		{name: "a level nothing can check, its model not known", arm: workspace.ArmCreateEffortUnknown,
+			fields: map[string]any{"effort": high, "config_dir": "/c"},
+			want: &zettelv1.CreateWorkspaceError{Cause: &zettelv1.CreateWorkspaceError_EffortCapabilitiesUnknown{EffortCapabilitiesUnknown: &zettelv1.CreateWorkspaceEffortCapabilitiesUnknown{
+				Effort: high, ConfigDir: "/c"}}}},
+		{name: "values of other types are left unset", arm: workspace.ArmCreateEffortNotSupported,
+			fields: map[string]any{"effort": "high", "accepted": high, "model": []conversationv1.AgentEffortLevel{low}},
+			want:   &zettelv1.CreateWorkspaceError{Cause: &zettelv1.CreateWorkspaceError_EffortNotSupported{EffortNotSupported: &zettelv1.CreateWorkspaceEffortNotSupported{}}}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange.
+			resp := &zettelv1.CreateWorkspaceResponse{}
+
+			// Act.
+			ok := setResponseError(resp, tt.arm, tt.fields)
+
+			// Assert.
+			if !ok || !proto.Equal(resp.GetError(), tt.want) {
+				t.Fatalf("setResponseError = %v, error = %v, want %v", ok, resp.GetError(), tt.want)
+			}
+		})
+	}
+}
+
 // TestSetArmLeavesARepeatedFieldUnsetForAWrongValueType pins that a value the
 // list branch cannot convert leaves the field UNSET rather than writing a
 // wrong one; the refusal's prose still states the evidence.

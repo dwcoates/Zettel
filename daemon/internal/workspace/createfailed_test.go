@@ -484,7 +484,7 @@ func TestDescribeCreateRequest(t *testing.T) {
 			spec: CreateSpec{
 				Name: "fix-login", OneShot: true, SourceBranch: "master", Parent: &parent, ForkFrom: &parent,
 				ForkTranscript: "/accounts/personal/projects/-w/vendor-old.jsonl",
-				Model:          "opus", PermissionMode: "auto", InitialPrompt: "fix the login bug",
+				Model:          "opus", Effort: effortHigh, PermissionMode: "auto", InitialPrompt: "fix the login bug",
 			},
 			want: strings.Join([]string{
 				"- name: `fix-login`",
@@ -494,6 +494,7 @@ func TestDescribeCreateRequest(t *testing.T) {
 				"- forked from workspace id: `ws-parent`",
 				"- forked from transcript: `/accounts/personal/projects/-w/vendor-old.jsonl`",
 				"- model: `opus`",
+				"- effort: `high`",
 				"- permission mode: `auto`",
 				"- initial prompt:",
 				"",

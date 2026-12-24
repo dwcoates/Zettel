@@ -219,6 +219,7 @@ func (s *server) CreateWorkspace(
 	if req.Msg.Model != nil {
 		spec.Model = req.Msg.GetModel()
 	}
+	spec.Effort = req.Msg.GetEffort()
 	if req.Msg.GetAllowUngated() != nil {
 		// The consent is recorded against the mode the creation asks for; the
 		// verbs refuse an ungated mode with none.

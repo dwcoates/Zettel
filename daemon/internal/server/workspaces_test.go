@@ -3085,6 +3085,33 @@ func TestListCreationModelsFailsWhenTheCatalogCannotBeRead(t *testing.T) {
 	}
 }
 
+func TestCreateWorkspaceHandsItsEffortToTheVerb(t *testing.T) {
+	tests := []struct {
+		name   string
+		effort *conversationv1.AgentEffortLevel
+		want   conversationv1.AgentEffortLevel
+	}{
+		{name: "a named level", effort: conversationv1.AgentEffortLevel_AGENT_EFFORT_LEVEL_HIGH.Enum(), want: conversationv1.AgentEffortLevel_AGENT_EFFORT_LEVEL_HIGH},
+		{name: "none named", want: conversationv1.AgentEffortLevel_AGENT_EFFORT_LEVEL_UNSPECIFIED},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange.
+			h := newHarness(t)
+			req := standardCreate(registeredRepoRef(h), "")
+			req.Effort = tt.effort
+
+			// Act.
+			_, err := h.Client.CreateWorkspace(context.Background(), connect.NewRequest(req))
+
+			// Assert.
+			if err != nil || len(h.Verbs.createSpecs) != 1 || h.Verbs.createSpecs[0].Effort != tt.want {
+				t.Fatalf("CreateWorkspace = %v, specs = %+v; want one create at %v", err, h.Verbs.createSpecs, tt.want)
+			}
+		})
+	}
+}
+
 func TestCreateWorkspaceCarriesTheModelRefusalsOnTheirArms(t *testing.T) {
 	tests := []struct {
 		name   string

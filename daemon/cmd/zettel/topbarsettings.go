@@ -38,11 +38,30 @@ func permissionModeRequest(ref *workspacev1.WorkspaceRef, mode string) (*zettelv
 // REF's reasoning effort. The level is one of effortWords: the selector
 // serves no other.
 func effortRequest(ref *workspacev1.WorkspaceRef, word string) (*zettelv1.SetEffortRequest, error) {
-	level, err := effortlevel.Parse(word)
-	if err != nil || level == conversationv1.AgentEffortLevel_AGENT_EFFORT_LEVEL_UNSPECIFIED {
-		return nil, fmt.Errorf("-effort is one of %s, not %q", strings.Join(effortWords, ", "), word)
+	level, err := effortOf(word)
+	if err != nil {
+		return nil, err
 	}
 	return &zettelv1.SetEffortRequest{Workspace: ref, Effort: level}, nil
+}
+
+// effortOf reads an -effort flag, of a create or a set, into its level.
+func effortOf(word string) (conversationv1.AgentEffortLevel, error) {
+	level, err := effortlevel.Parse(word)
+	if err != nil || level == conversationv1.AgentEffortLevel_AGENT_EFFORT_LEVEL_UNSPECIFIED {
+		return conversationv1.AgentEffortLevel_AGENT_EFFORT_LEVEL_UNSPECIFIED,
+			fmt.Errorf("-effort is one of %s, not %q", strings.Join(effortWords, ", "), word)
+	}
+	return level, nil
+}
+
+// effortWordsOf is LEVELS as the words `-effort` names them by.
+func effortWordsOf(levels []conversationv1.AgentEffortLevel) string {
+	words := make([]string, 0, len(levels))
+	for _, level := range levels {
+		words = append(words, effortlevel.Word(level))
+	}
+	return strings.Join(words, ", ")
 }
 
 // accountRequest reads an -account flag into the request that makes workspace
@@ -148,6 +167,14 @@ func describeEffortRefusal(ws, effort string, e *zettelv1.SetEffortError) (strin
 		return fmt.Sprintf("%s has no session to set an effort on", ws), nil
 	case *zettelv1.SetEffortError_NotSupported:
 		return fmt.Sprintf("%s's model does not accept the effort %q, or takes no effort level at all", ws, effort), nil
+	case *zettelv1.SetEffortError_CapabilitiesUnknown:
+		model := r.CapabilitiesUnknown.GetModel()
+		if model == "" {
+			return fmt.Sprintf("the model %s runs under is not recorded, so the effort %q cannot be checked; set it again once its session has started", ws, effort), nil
+		}
+		return fmt.Sprintf("no session on %s's login has stated which efforts the model %s accepts, so the effort %q cannot be checked; set it again once a session has run there", ws, model, effort), nil
+	case *zettelv1.SetEffortError_ColdGate:
+		return fmt.Sprintf("%s is parked at its cold gate; set its effort once the gate is answered", ws), nil
 	case *zettelv1.SetEffortError_VendorRefused:
 		return fmt.Sprintf("the vendor refused the effort %q for %s (%s)", effort, ws, r.VendorRefused.GetDetail()), nil
 	}

@@ -20,6 +20,7 @@ import (
 	"google.golang.org/protobuf/proto"
 
 	"zettel/daemon/internal/dlog"
+	"zettel/daemon/internal/effortlevel"
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/inflight"
 	"zettel/daemon/internal/lifecycleconfig"
@@ -746,7 +747,7 @@ func opIDsOf(rs []CreateProgress) []string {
 // createKey is a create's NORMALIZED REQUEST: two requests are the same create
 // exactly when every fact that shapes what is built is equal -- the
 // repository, the topology (owner, cut from origin), the context
-// and fork sources, one-shot, the name, the model, the priority, the
+// and fork sources, one-shot, the name, the model, the effort, the priority, the
 // permission mode and its consent, the deploy hooks, and the initial prompt
 // after whitespace trimming. Who asked is not one of them.
 func createKey(spec CreateSpec) string {
@@ -763,7 +764,10 @@ func createKey(spec CreateSpec) string {
 		PreDeploy, PostDeploy                                  []string
 		// Omitted when empty, so a create of words alone keys as it did
 		// before prompts carried images.
-		Images     []string `json:",omitempty"`
+		Images []string `json:",omitempty"`
+		// Omitted when unset, so a create naming no effort keys as it did
+		// before a create could name one.
+		Effort     string `json:",omitempty"`
 		Backlogged bool
 		Placement  *heldPlacement
 		// The one-shot's source and landing effects, omitted when unset, so a
@@ -787,6 +791,7 @@ func createKey(spec CreateSpec) string {
 		ContextSelection: heldSelectionOf(spec.ContextSelection),
 		FromOrigin:       spec.FromOrigin, OneShot: spec.OneShot,
 		Name: strings.TrimSpace(spec.Name), Model: spec.Model, Priority: priority,
+		Effort:         effortlevel.Word(spec.Effort),
 		PermissionMode: spec.PermissionMode, Consent: spec.ConsentedUngatedMode,
 		Prompt:    strings.TrimSpace(spec.InitialPrompt),
 		PreDeploy: hookBytes(spec.DeployHooks.PreDeploy), PostDeploy: hookBytes(spec.DeployHooks.PostDeploy),
@@ -873,9 +878,12 @@ type heldSpec struct {
 	PostDeploy           []string `json:"post_deploy,omitempty"`
 	Name                 string   `json:"name,omitempty"`
 	Model                string   `json:"model,omitempty"`
-	PermissionMode       string   `json:"permission_mode,omitempty"`
-	Priority             *int     `json:"priority,omitempty"`
-	SlackThread          string   `json:"slack_thread,omitempty"`
+	// Effort is the vendor's word for the level (effortlevel.Word); a row
+	// written before it existed has none, which is what its create meant.
+	Effort         string `json:"effort,omitempty"`
+	PermissionMode string `json:"permission_mode,omitempty"`
+	Priority       *int   `json:"priority,omitempty"`
+	SlackThread    string `json:"slack_thread,omitempty"`
 	// SlackSubscribe is the subscription at creation's mode; a row written
 	// before it existed has none, which is what its create meant.
 	SlackSubscribe string `json:"slack_subscribe,omitempty"`
@@ -1000,6 +1008,7 @@ func encodeHeldSpec(spec CreateSpec) (string, error) {
 		ForkFrom: ids.Optional(spec.ForkFrom), ForkTranscript: spec.ForkTranscript, Requester: ids.Optional(spec.Requester),
 		ConsentedUngatedMode: spec.ConsentedUngatedMode, PreDeploy: hookBytes(spec.DeployHooks.PreDeploy),
 		PostDeploy: hookBytes(spec.DeployHooks.PostDeploy), Name: spec.Name, Model: spec.Model, PermissionMode: spec.PermissionMode,
+		Effort:      effortlevel.Word(spec.Effort),
 		SlackThread: spec.SlackThread, SlackSubscribe: string(spec.SlackSubscribe), Originator: spec.originator.String(),
 		Backlogged: spec.Backlogged, Placement: heldPlacementOf(spec.Placement),
 	}
@@ -1042,7 +1051,12 @@ func decodeHeldSpec(encoded string) (CreateSpec, error) {
 			return CreateSpec{}, fmt.Errorf("decode a held create's request: %w", err)
 		}
 	}
+	effort, err := effortlevel.Parse(held.Effort)
+	if err != nil {
+		return CreateSpec{}, fmt.Errorf("decode a held create's request: %w", err)
+	}
 	spec := NewCreateSpec(originator)
+	spec.Effort = effort
 	spec.RepoDir, spec.InitialPrompt, spec.OneShot, spec.FromOrigin = held.RepoDir, held.InitialPrompt, held.OneShot, held.FromOrigin
 	spec.InitialImages = images
 	spec.ContextWorkspace, spec.ContextSelection = optionalID(held.ContextWorkspace), contextSelectionOf(held.ContextSelection)

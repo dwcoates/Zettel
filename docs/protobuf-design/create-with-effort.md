@@ -13,9 +13,8 @@ tell the truth, and that a workspace's status answer both.
   Evidence tier: existing code (`topbar.acceptedLevels`,
   `workspace.CreationCatalog`).
 - The level a session starts at is the workspace's recorded pick, which every
-  bring-up puts in force before the session is called up
-  (`Fleet.reapplyEffort`). A create therefore records a pick, and the first
-  turn already runs at it. No shim contract changes.
+  StartSession states (`Fleet.startSessionRequest`). A create therefore records
+  a pick, and the first turn already runs at it. No shim contract changes.
 - Why the old refusal was false: a workspace that never had a session has no
   model on its topbar, so no catalog row matched it, and "nothing known" and
   "takes no level" were one answer (`topbar.EffortLevels` answered false for

@@ -8,6 +8,7 @@ import (
 	frontendv1 "zettel/proto/frontend/v1"
 
 	"zettel/daemon/internal/claudesettings"
+	"zettel/daemon/internal/effortlevel"
 )
 
 const (
@@ -238,65 +239,148 @@ func TestTheSelectedRowIsFoundByTheVendorsResolutionOfAnAlias(t *testing.T) {
 	}
 }
 
-func TestEffortLevelsAnswersTheSelectedModelsLevels(t *testing.T) {
-	// Arrange.
+func TestEffortSupport(t *testing.T) {
+	opus := []*conversationv1.ModelOption{effortCatalogOption("claude-opus-5", effortLow, effortHigh)}
+	tests := []struct {
+		name    string
+		arrange func(t *testing.T, h *harness)
+		want    effortlevel.Support
+	}{
+		{name: "the selected model's levels, in the vendor's order", want: effortlevel.Accepting(effortLow, effortHigh),
+			arrange: func(t *testing.T, h *harness) { h.ready(t); h.r.SetModelCatalog(testWS, opus) }},
+		{name: "a model that takes no level is known to take none", want: effortlevel.Accepting(),
+			arrange: func(t *testing.T, h *harness) {
+				h.ready(t)
+				h.r.SetModelCatalog(testWS, []*conversationv1.ModelOption{noEffortCatalogOption("claude-opus-5")})
+			}},
+		{name: "a session that served no catalog is not known", want: effortlevel.Support{},
+			arrange: func(t *testing.T, h *harness) { h.ready(t) }},
+		{name: "a workspace no session ran in is not known", want: effortlevel.Support{},
+			arrange: func(_ *testing.T, h *harness) { h.r.SetModelCatalog(testWS, opus) }},
+		{name: "the controls outlive the shim (owner request, 2026-10-29)", want: effortlevel.Accepting(effortLow, effortHigh),
+			arrange: func(t *testing.T, h *harness) {
+				h.ready(t)
+				h.r.SetModelCatalog(testWS, opus)
+				h.r.SetParked(testWS, true)
+			}},
+		{name: "a standing cold gate withholds the controls", want: effortlevel.Support{},
+			arrange: func(t *testing.T, h *harness) {
+				h.ready(t)
+				h.r.SetModelCatalog(testWS, opus)
+				h.r.SetColdGate(testWS, ColdGate{Standing: true, ContextTokens: 100_000})
+			}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange.
+			h := newHarness(t)
+			tt.arrange(t, h)
+
+			// Act.
+			got := h.r.EffortSupport(testWS)
+
+			// Assert.
+			if got.Known() != tt.want.Known() || !slices.Equal(got.Accepted(), tt.want.Accepted()) {
+				t.Errorf("EffortSupport = %+v, want %+v", got, tt.want)
+			}
+		})
+	}
+}
+
+// mustPick fails the test when a pick was not recorded.
+func mustPick(t *testing.T, err error) {
+	t.Helper()
+	if err != nil {
+		t.Fatalf("record the pick: %v", err)
+	}
+}
+
+func TestEffortInForce(t *testing.T) {
+	opus := []*conversationv1.ModelOption{effortCatalogOption("claude-opus-5", effortLow, effortMedium, effortHigh)}
+	tests := []struct {
+		name    string
+		model   string
+		arrange func(t *testing.T, h *harness)
+		want    conversationv1.AgentEffortLevel
+	}{
+		{name: "a level staged before any session, on a model nothing is known of", model: "opus", want: effortHigh,
+			arrange: func(t *testing.T, h *harness) { mustPick(t, h.r.StageEffort(testWS, effortHigh)) }},
+		{name: "a level staged before any session, on the recorded model's catalog", model: "claude-opus-5", want: effortHigh,
+			arrange: func(t *testing.T, h *harness) {
+				h.r.SetModelCatalog(testWS, opus)
+				mustPick(t, h.r.StageEffort(testWS, effortHigh))
+			}},
+		{name: "the settings' level, on the recorded model's catalog", model: "claude-opus-5", want: effortMedium,
+			arrange: func(_ *testing.T, h *harness) {
+				h.r.SetModelCatalog(testWS, opus)
+				h.r.SetEffortSettings(testWS, settingsDefault(effortMedium))
+			}},
+		{name: "an alias's own settings, keyed by the model it resolves to", model: "opus", want: effortHigh,
+			arrange: func(_ *testing.T, h *harness) {
+				alias := effortCatalogOption("opus", effortMedium, effortHigh)
+				alias.Capabilities.ResolvedModel = &conversationv1.AgentModel{Name: "claude-opus-5"}
+				h.r.SetModelCatalog(testWS, []*conversationv1.ModelOption{alias})
+				settings := settingsDefault(effortMedium)
+				settings.PerModel = map[string]conversationv1.AgentEffortLevel{"claude-opus-5": effortHigh}
+				h.r.SetEffortSettings(testWS, settings)
+			}},
+		{name: "the settings' level is never answered for a model nothing is known of", model: "opus", want: effortUnspecified,
+			arrange: func(_ *testing.T, h *harness) { h.r.SetEffortSettings(testWS, settingsDefault(effortMedium)) }},
+		{name: "the session's own model wins over the recorded one", model: "haiku", want: effortLow,
+			arrange: func(t *testing.T, h *harness) {
+				h.ready(t)
+				h.r.SetModelCatalog(testWS, []*conversationv1.ModelOption{effortCatalogOption("claude-opus-5", effortLow), noEffortCatalogOption("haiku")})
+				mustPick(t, h.r.SetPickedEffort(testWS, effortLow))
+			}},
+		{name: "a level the model does not accept is not in force", model: "claude-opus-5", want: effortUnspecified,
+			arrange: func(t *testing.T, h *harness) {
+				h.r.SetModelCatalog(testWS, opus)
+				mustPick(t, h.r.StageEffort(testWS, effortMax))
+			}},
+		{name: "a model that takes no level runs at none", model: "claude-opus-5", want: effortUnspecified,
+			arrange: func(t *testing.T, h *harness) {
+				h.r.SetModelCatalog(testWS, []*conversationv1.ModelOption{noEffortCatalogOption("claude-opus-5")})
+				mustPick(t, h.r.StageEffort(testWS, effortHigh))
+			}},
+		{name: "nothing staged, pushed or set is not known", model: "opus", want: effortUnspecified,
+			arrange: func(*testing.T, *harness) {}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange.
+			h := newHarness(t)
+			tt.arrange(t, h)
+
+			// Act.
+			got, known := h.r.EffortInForce(testWS, tt.model)
+
+			// Assert.
+			if got != tt.want || known != (tt.want != effortUnspecified) {
+				t.Errorf("EffortInForce = (%v, %v), want %v", got, known, tt.want)
+			}
+		})
+	}
+}
+
+func TestStageEffortReplacesTheLevelTheLastShimPushed(t *testing.T) {
+	// Arrange: the level is the departed shim's, not the next one's.
 	h := newHarness(t)
 	h.ready(t)
 	h.r.SetModelCatalog(testWS, []*conversationv1.ModelOption{effortCatalogOption("claude-opus-5", effortLow, effortHigh)})
+	h.r.OnSessionUpdate(testWS, effortPushed(effortLow))
 
 	// Act.
-	got, ok := h.r.EffortLevels(testWS)
+	err := h.r.StageEffort(testWS, effortHigh)
 
 	// Assert.
-	if want := []conversationv1.AgentEffortLevel{effortLow, effortHigh}; !ok || !slices.Equal(got, want) {
-		t.Errorf("EffortLevels = (%v, %v), want (%v, true)", got, ok, want)
+	if err != nil {
+		t.Fatalf("StageEffort: %v", err)
 	}
-}
-
-func TestEffortLevelsReportsFalseForAModelThatTakesNoLevel(t *testing.T) {
-	// Arrange.
-	h := newHarness(t)
-	h.ready(t)
-	h.r.SetModelCatalog(testWS, []*conversationv1.ModelOption{noEffortCatalogOption("claude-opus-5")})
-
-	// Act.
-	_, ok := h.r.EffortLevels(testWS)
-
-	// Assert.
-	if ok {
-		t.Errorf("EffortLevels ok = true, want false")
+	if got := supportedSelector(t, h.view(t)).GetCurrent().GetLevel(); got != effortHigh {
+		t.Errorf("current = %v, want the staged high", got)
 	}
-}
-
-func TestEffortLevelsAnswersWhileParked(t *testing.T) {
-	// Arrange: the controls outlive the shim (owner request, 2026-10-29).
-	h := newHarness(t)
-	h.ready(t)
-	h.r.SetModelCatalog(testWS, []*conversationv1.ModelOption{effortCatalogOption("claude-opus-5", effortLow)})
-
-	// Act.
-	h.r.SetParked(testWS, true)
-	_, ok := h.r.EffortLevels(testWS)
-
-	// Assert.
-	if !ok {
-		t.Errorf("EffortLevels ok = false, want the remembered levels while parked")
-	}
-}
-
-func TestEffortLevelsReportsFalseAtAColdGate(t *testing.T) {
-	// Arrange.
-	h := newHarness(t)
-	h.ready(t)
-	h.r.SetModelCatalog(testWS, []*conversationv1.ModelOption{effortCatalogOption("claude-opus-5", effortLow)})
-
-	// Act.
-	h.r.SetColdGate(testWS, ColdGate{Standing: true, ContextTokens: 100_000})
-	_, ok := h.r.EffortLevels(testWS)
-
-	// Assert.
-	if ok {
-		t.Errorf("EffortLevels ok = true, want false at a standing cold gate")
+	if picked := pickedOn(h); picked != effortHigh {
+		t.Errorf("picked = %v, want the staged high for the next start", picked)
 	}
 }
 

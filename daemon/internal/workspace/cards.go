@@ -3,6 +3,7 @@ package workspace
 import (
 	conversationv1 "zettel/proto/conversation/v1"
 
+	"zettel/daemon/internal/effortlevel"
 	"zettel/daemon/internal/feedid"
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/resolve/feed"
@@ -106,7 +107,7 @@ func (c *cards) PermissionModes(ws ids.WorkspaceID) ([]string, bool) {
 	return c.topbar.PermissionModes(ws)
 }
 
-// EffortLevels answers exactly the levels the topbar's effort selector served.
-func (c *cards) EffortLevels(ws ids.WorkspaceID) ([]conversationv1.AgentEffortLevel, bool) {
-	return c.topbar.EffortLevels(ws)
+// EffortSupport answers which levels the topbar's selected model accepts.
+func (c *cards) EffortSupport(ws ids.WorkspaceID) effortlevel.Support {
+	return c.topbar.EffortSupport(ws)
 }

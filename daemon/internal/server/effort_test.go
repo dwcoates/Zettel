@@ -75,6 +75,23 @@ func TestSetEffortAnswersEachRefusalByItsArm(t *testing.T) {
 			want: func(e *zettelv1.SetEffortError) bool { return e.GetNotSupported() != nil },
 		},
 		{
+			name: "a level nothing can check names the model",
+			err:  &workspace.Refusal{Arm: workspace.ArmEffortCapabilitiesUnknown, Reason: "not known", Fields: map[string]any{"model": "opus"}},
+			want: func(e *zettelv1.SetEffortError) bool { return e.GetCapabilitiesUnknown().GetModel() == "opus" },
+		},
+		{
+			name: "a level nothing can check, on a model not known",
+			err:  &workspace.Refusal{Arm: workspace.ArmEffortCapabilitiesUnknown, Reason: "not known"},
+			want: func(e *zettelv1.SetEffortError) bool {
+				return e.GetCapabilitiesUnknown() != nil && e.GetCapabilitiesUnknown().Model == nil
+			},
+		},
+		{
+			name: "a standing cold gate",
+			err:  &workspace.Refusal{Arm: workspace.ArmEffortColdGate, Reason: "parked"},
+			want: func(e *zettelv1.SetEffortError) bool { return e.GetColdGate() != nil },
+		},
+		{
 			name: "the shim's own not_supported",
 			err:  &workspace.ShimRefusal{Verb: "SetSessionEffort", Arm: workspace.ArmEffortNotSupported, Detail: "no"},
 			want: func(e *zettelv1.SetEffortError) bool { return e.GetNotSupported() != nil },
