@@ -64,7 +64,7 @@ Latencies are p50 and p95 over 14 days unless stated.
 | 11 | The sidecar | 0.025 cores and 3.2 kJ a day, close to the daemon group's 4.0 kJ; 1,305 of 4,000 records are one operation, `hold-spool` | `perf-sidecar` |
 | 12 | Merge queue outside its tests, git, and the daemon's start | `GetMergeQueueStatus` 51 s a day, p95 0.20 s; rebasing 4.7 s and committing 6.7 s p90; cold start to serving 2.1 s mean, a successor's 1.6 s | `perf-merge-and-tools` |
 | 13 | Metrics store, watcher, logs | above; the watcher logs an ERROR every 5 s while no daemon is up | implementers sent by the area lead |
-| 14 | Logs, disk writes and disk space | read 2026-12-24 for the day before, a day with an outage in it: log files holding 4.7 GB were written to, among them 1.6 GB of the daemon's per-workspace logs, about 1.3 GB of Emacs's and 0.5 GB of the webapp's; processes wrote 66 GB (store), 15 GB (daemon) and 1.1 GB (shims), and read 56 GB (shims), 43 GB (daemon), 27 GB (store) and 15 GB (sidecar); the runtime's directory holds 35 GB, 5.6 of it logs, and an older `~/.cache/zettel` another 10 | `perf-logs-and-disk` |
+| 14 | Logs, disk writes and disk space | read 2026-12-24 for the day before, a day with an outage in it: log files holding 4.7 GB were written to, among them 1.6 GB of the daemon's per-workspace logs, about 1.3 GB of Emacs's and 0.5 GB of the webapp's; processes wrote 66 GB (store), 15 GB (daemon) and 1.1 GB (shims), and read 56 GB (shims), 43 GB (daemon), 27 GB (store) and 15 GB (sidecar). That is far above the six days before it: the store wrote 1 to 8 GB on five of them and 35 GB on one, the shims read 0.2 to 11 GB and the daemon 1.5 to 16 GB. The runtime's directory holds 35 GB, 5.6 of it logs, and an older `~/.cache/zettel` another 10 | `perf-logs-and-disk` |
 | 15 | Starting the app, and the small services | nothing measures the time from opening the app to a usable window; the learn, login, wifi, resources, news, chess board and tests services, the launcher and their energy were never looked at one by one (the resources service reads 5 GB a day) | `perf-startup-and-services` |
 
 Deploys and the handover belong to `deploy-optimization`. `perf-merge-and-tools`
@@ -165,4 +165,4 @@ use, by deployed version.
 | Store database | 3.8 GB | 1.5 GB |
 | State database | 3.4 GB | 0.3 GB |
 | Log bytes a day | about 4.7 GB | 0.5 GB, with nothing lost that a diagnosis needs |
-| Written to disk by the runtime itself, a day | 82 GB | 10 GB |
+| Written to disk by the runtime itself, a day | 82 GB on 2026-12-23, 2 to 41 GB on the six days before | 2 GB on an ordinary day, and no more than a few times that on a busy one |
