@@ -87,7 +87,7 @@ message HoldForkPointError {
     // This daemon does not serve the parent. The caller reads which daemon
     // does and asks that one.
     HoldForkPointNotServedHere not_served_here = 3;
-    // The turn in flight is the parent's conversation's first.
+    // The parent's conversation holds no finished turn.
     HoldForkPointNothingFinished nothing_finished = 4;
     // The serving daemon could name no point.
     HoldForkPointNoPoint no_point = 5;

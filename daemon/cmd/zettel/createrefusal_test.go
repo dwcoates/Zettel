@@ -39,7 +39,7 @@ var createRefusals = func() []describedRefusal {
 		set("fork_source_has_no_conversation", "fork_source_has_no_conversation", &zettelv1.CreateWorkspaceForkSourceHasNoConversation{Workspace: ref("/w/f")},
 			"/w/f has no conversation to fork"),
 		set("fork_source_has_no_finished_turn", "fork_source_has_no_finished_turn", &zettelv1.CreateWorkspaceForkSourceHasNoFinishedTurn{Workspace: ref("/w/f")},
-			"/w/f is still in its first turn, so a fork would carry nothing; create the workspace with a fresh context, carrying what it should know in the prompt, or fork once that turn ends"),
+			"/w/f has no finished turn, so a fork would carry nothing; create the workspace with a fresh context, carrying what it should know in the prompt, or fork once a turn has ended"),
 		with("name_reserved", map[string]any{"branch": "x/y"}, "the name x/y is claimed by a create in flight; ask again once that create settles"),
 		set("name_held/open", "name_held", &zettelv1.CreateWorkspaceNameHeld{Branch: "x/y", Workspace: ref("/w/y"), Open: true},
 			"the name x/y is already the name or branch of the open workspace at /w/y, which has not landed"),

@@ -56,7 +56,9 @@ the parent's shim, its delivery hold and its turn ends.
   back with nothing sent since still ends on the dropped branch in its transcript,
   so `shim.v1.ForkSessionRequest.rolled_back_turns` states every rolled-back turn.
   A `whole` fork ends where a resume would start (the shim's `readLiveChain`); a
-  point that names a record on the dropped branch is refused (`record_absent`);
+  point that names a record on the dropped branch is refused (`record_absent`),
+  as is a cut before an opener filed just after that branch, which only a shim of
+  an earlier build names while its turn runs;
   and a parent whose live end cannot be read is refused (`transcript_unreadable`).
   The same turns are recorded as uninherited, because the parent's book, which the
   fork's past is read from, still holds them.

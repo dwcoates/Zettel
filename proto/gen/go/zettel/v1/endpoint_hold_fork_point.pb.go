@@ -642,7 +642,7 @@ type HoldForkPointError_NotServedHere struct {
 }
 
 type HoldForkPointError_NothingFinished struct {
-	// The turn in flight is the parent's conversation's first.
+	// The parent's conversation holds no finished turn.
 	NothingFinished *HoldForkPointNothingFinished `protobuf:"bytes,4,opt,name=nothing_finished,json=nothingFinished,proto3,oneof"`
 }
 

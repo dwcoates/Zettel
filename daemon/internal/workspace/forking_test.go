@@ -1175,7 +1175,8 @@ func TestAForkIsNotUsedWhenItsParentWasHandedOnMeanwhile(t *testing.T) {
 	}
 }
 
-// wholeForkPointResponse is a parent shim whose conversation holds no record.
+// wholeForkPointResponse is a parent shim whose transcript held no record when it
+// took the conversation up, and in which no turn has concluded since.
 func wholeForkPointResponse() *shimv1.GetForkPointResponse {
 	return &shimv1.GetForkPointResponse{Result: &shimv1.GetForkPointResponse_Success{Success: wholeForkPoint(1)}}
 }
@@ -1197,7 +1198,7 @@ func TestForkPointStands(t *testing.T) {
 			f.forkPeers.served = []string{"successor:1"}
 		}},
 		{name: "the whole of a parent still driven by nothing", cut: wholeForkPoint(1), arrange: func(*fleetFixture, ids.WorkspaceID) {}},
-		{name: "the whole of a conversation still without a record", cut: wholeForkPoint(1), arrange: func(f *fleetFixture, parent ids.WorkspaceID) {
+		{name: "the whole of a conversation in which no turn ran since", cut: wholeForkPoint(1), arrange: func(f *fleetFixture, parent ids.WorkspaceID) {
 			f.fleet.remember(parent, &live{client: f.client})
 			f.client.forkPoint = wholeForkPointResponse()
 		}},

@@ -270,7 +270,7 @@ export type HoldForkPointError = Message<"zettel.v1.HoldForkPointError"> & {
     case: "notServedHere";
   } | {
     /**
-     * The turn in flight is the parent's conversation's first.
+     * The parent's conversation holds no finished turn.
      *
      * @generated from field: zettel.v1.HoldForkPointNothingFinished nothing_finished = 4;
      */

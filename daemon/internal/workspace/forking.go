@@ -319,7 +319,8 @@ func (f *Fleet) whileStanding(log dlog.Logger, parent ids.WorkspaceID, use ForkU
 //     without waiting for the hold, and the daemon that has it then delivers its
 //     prompts.
 //   - A `whole` cut names no record to end at, so a turn that began since would be
-//     copied with the rest. No shim ran the conversation, or it held no record.
+//     copied with the rest. No shim ran the conversation, or it held no
+//     record when its shim took it up.
 func (f *Fleet) ForkPointStands(ctx context.Context, log dlog.Logger, parent ids.WorkspaceID, cut *conversationv1.ForkCut) error {
 	err := f.servesForkParent(ctx, log, parent)
 	if errors.Is(err, ErrForkParentMoved) {
