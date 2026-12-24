@@ -1920,6 +1920,20 @@ func finishWhileSuspended(t *testing.T, h *harness) {
 	}
 }
 
+// finishWhileSuspendedAndReclaimed is finishWhileSuspended with the serving row
+// naming this daemon again, as the take-back of an earlier offer leaves it.
+func finishWhileSuspendedAndReclaimed(t *testing.T, h *harness) {
+	t.Helper()
+	finishWhileSuspended(t, h)
+	finish := h.merges.suspended
+	h.merges.suspended = func(ws ids.WorkspaceID) {
+		finish(ws)
+		if err := h.db.ClaimServing(context.Background(), ws, selfInstance); err != nil {
+			t.Errorf("ClaimServing: %v", err)
+		}
+	}
+}
+
 // TestAWorkspaceThatFinishesDuringItsTransferIsNotHandedOver covers the
 // landing a suspension waits out: the workspace it finished is never handed
 // over, and the handover goes on to its exit without waiting for an adoption.
@@ -1969,6 +1983,103 @@ func TestAWorkspaceThatFinishesDuringItsTransferIsNotHandedOver(t *testing.T) {
 			if _, ok := dlog.FindRecord(h.log.Records(), dlog.RecordQuery{Level: dlog.LevelInfo, Operation: opTransfer,
 				Message: "the workspace finished while its transfer waited for its merge; nothing is handed over"}); !ok {
 				t.Fatalf("records = %+v, want the ended transfer at INFO", h.log.Records())
+			}
+		})
+	}
+}
+
+// TestAFinishedWorkspacesTransferAnswersTheReplacementsItCarried: a replacement
+// the transfer took with it has nothing left to replace, which is an outcome
+// and never a failed bounce.
+func TestAFinishedWorkspacesTransferAnswersTheReplacementsItCarried(t *testing.T) {
+	// Arrange
+	h := newHarness(t)
+	ws, _ := h.linkedWorkspace(t)
+	finishWhileSuspended(t, h)
+	told := make(chan error, 1)
+	h.registry.across[ws] = []bounce.Request{{Reason: string(ReasonBuildStale), Done: func(err error) { told <- err }}}
+
+	// Act
+	if err := runHandover(t, h, 0); err != nil {
+		t.Fatalf("Handover: %v", err)
+	}
+
+	// Assert: the exit came after the transfer, so the answer is in.
+	select {
+	case err := <-told:
+		if !errors.Is(err, bounce.ErrUnregistered) {
+			t.Fatalf("the carried replacement was told %v, want bounce.ErrUnregistered", err)
+		}
+	default:
+		t.Fatal("the carried replacement's requester was told nothing")
+	}
+}
+
+// TestAFinishedWorkspacesTransferFreesARowATakeBackClaimed: the transfer
+// offered again after a take-back finds its own daemon in the row, and the
+// successor would wait on it.
+func TestAFinishedWorkspacesTransferFreesARowATakeBackClaimed(t *testing.T) {
+	// Arrange
+	h := newHarness(t)
+	ws, _ := h.linkedWorkspace(t)
+	finishWhileSuspendedAndReclaimed(t, h)
+
+	// Act
+	if err := runHandover(t, h, 0); err != nil {
+		t.Fatalf("Handover: %v", err)
+	}
+
+	// Assert
+	if owner, err := h.db.Serving(context.Background(), ws); err != nil || owner != nil {
+		t.Fatalf("serving owner = %v (%v), want none", owner, err)
+	}
+}
+
+// TestAFinishedWorkspacesTransferThatCannotEndIsTakenBack covers the two steps
+// that must succeed for the successor to take the workspace up.
+func TestAFinishedWorkspacesTransferThatCannotEndIsTakenBack(t *testing.T) {
+	tests := []struct {
+		name string
+		fail func(*harness, *atomic.Bool)
+		want string
+	}{
+		{
+			name: "its queue will not seal",
+			fail: func(h *harness, _ *atomic.Bool) { h.registry.sealErr = errFake },
+			want: "could not seal the queue of a workspace that finished during its transfer",
+		},
+		{
+			name: "its serving row will not release",
+			fail: func(_ *harness, release *atomic.Bool) { release.Store(true) },
+			want: "could not release serving ownership",
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange
+			release := &atomic.Bool{}
+			h := newHarness(t, func(d *Deps) { d.DB = releaseFailingDB{DB: d.DB, fail: release} })
+			ws, _ := h.linkedWorkspace(t)
+			finishWhileSuspendedAndReclaimed(t, h)
+			tt.fail(h, release)
+
+			// Act
+			if _, err := h.c.HandOver(context.Background(), unforcedAsk); err != nil {
+				t.Fatalf("HandOver: %v", err)
+			}
+			h.registry.wait()
+			// The take-back is done once its re-offer waits out its pacing delay.
+			h.clock.awaitArmed(t, adoptionWindow)
+
+			// Assert
+			if _, held, err := h.db.Lease(context.Background(), ws); err != nil || held {
+				t.Fatalf("Lease = (held %v, %v), want the transfer's hold released", held, err)
+			}
+			if standing := h.c.Standing(ws); standing != StandingOwned {
+				t.Fatalf("Standing = %v, want owned until the next offer", standing)
+			}
+			if !loggedError(h.log, opTransfer, tt.want) {
+				t.Fatalf("records = %+v, want %q at ERROR", h.log.Records(), tt.want)
 			}
 		})
 	}

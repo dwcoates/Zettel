@@ -485,13 +485,17 @@ func (c *controller) reRequest(ctx context.Context, ws ids.WorkspaceID, move *se
 
 // handedAcross tells every carried replacement's requester that the daemon
 // the workspace moved to runs it.
-func handedAcross(move *sealedMove) {
+func handedAcross(move *sealedMove) { tellCarried(move, bounce.ErrHandedAcross) }
+
+// tellCarried tells every carried replacement's requester OUTCOME, what became
+// of it with the move.
+func tellCarried(move *sealedMove, outcome error) {
 	if move == nil {
 		return
 	}
 	for _, req := range append(append([]bounce.Request(nil), move.carried...), move.rejudged...) {
 		if req.Done != nil {
-			req.Done(bounce.ErrHandedAcross)
+			req.Done(outcome)
 		}
 	}
 }

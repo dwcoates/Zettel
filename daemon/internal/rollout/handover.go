@@ -814,8 +814,7 @@ func (c *controller) transfer(ctx context.Context, ws wsm.Workspace, plan *hando
 			c.takeBack(ctx, ws.ID, lease, hadShim, nil, fields))
 	}
 	if record.Finished {
-		c.endFinished(ctx, record, plan, successor, lease, fields)
-		return nil
+		return c.endFinished(ctx, record, plan, successor, lease, hadShim, fields)
 	}
 
 	// SEAL, THEN CARRY, BEFORE THE RELEASE. The queue's memory of the work
@@ -904,8 +903,16 @@ func (c *controller) transfer(ctx context.Context, ws wsm.Workspace, plan *hando
 
 // endFinished ends the transfer of WS, which finished while the transfer waited
 // for its merge. Nothing is handed over: no carry, no notice, no adoption
-// window. The finish already released the serving row, and the successor, whose
-// manifest names the workspace, takes the finished record up on its facts.
+// window. The successor, whose manifest names the workspace, takes the finished
+// record up on its facts once the serving row is free. An error is a failed
+// transfer's (failedTransfer): the workspace is taken back and offered again.
+//
+// THE QUEUE IS SEALED ALL THE SAME, because the registry holds a move that
+// finished without sealing as a broken carry, and the replacements the move
+// took with it are its to answer: nothing is left to replace.
+//
+// THE SERVING ROW IS RELEASED HERE TOO. The finish released it, but a transfer
+// offered again comes after a take-back, which claimed the row for this daemon.
 //
 // THE HOLD ENDS HERE, since no carry names it to the successor. A release that
 // fails is recorded by releaseHold and does not fail the transfer: the hold
@@ -914,7 +921,19 @@ func (c *controller) transfer(ctx context.Context, ws wsm.Workspace, plan *hando
 //
 // A SHIM STILL LIVE IS STOOD DOWN with the untransferable ones, before the
 // exit: the finish that stops it itself has had until then to do so.
-func (c *controller) endFinished(ctx context.Context, ws wsm.Workspace, plan *handoverPlan, successor string, lease ids.LeaseID, fields dlog.Context) {
+func (c *controller) endFinished(ctx context.Context, ws wsm.Workspace, plan *handoverPlan, successor string, lease ids.LeaseID, hadShim bool, fields dlog.Context) error {
+	handoff, carried, err := c.deps.Bounces.SealMove(ctx, ws.ID)
+	if err != nil {
+		c.log.Error(opTransfer, "could not seal the queue of a workspace that finished during its transfer; taking the workspace back", dlog.WithCause(fields, err))
+		return failedTransfer(fmt.Errorf("rollout: transfer %q: seal the finished workspace: %w", ws.ID, err),
+			c.takeBack(ctx, ws.ID, lease, hadShim, nil, fields))
+	}
+	move := &sealedMove{handoff: handoff, carried: carried}
+	if _, err := c.releaseServing(ctx, ws.ID, fields); err != nil {
+		return failedTransfer(fmt.Errorf("rollout: transfer %q: release the finished workspace's serving: %w", ws.ID, err),
+			c.takeBack(ctx, ws.ID, lease, hadShim, move, fields))
+	}
+	tellCarried(move, bounce.ErrUnregistered)
 	if c.releaseHold(context.WithoutCancel(ctx), ws.ID, lease, fields) != nil {
 		c.log.Debug(opTransfer, "the finished workspace's hold is left to end with this daemon", fields)
 	}
@@ -929,6 +948,7 @@ func (c *controller) endFinished(ctx context.Context, ws wsm.Workspace, plan *ha
 		c.recordTransfer(ws.ID, successor)
 	}
 	c.log.Info(opTransfer, "the workspace finished while its transfer waited for its merge; nothing is handed over", fields)
+	return nil
 }
 
 // takeBack is a failed transfer's reclaim: the workspace never reached the
