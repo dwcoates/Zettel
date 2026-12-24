@@ -79,8 +79,9 @@ func skillCards(t *testing.T, w *stack.World, ws *workspacev1.WorkspaceRef, turn
 // ("!skill", which the fake's skillInvocationOf resolves to "fake-skill") and
 // is the one step in which both planes meet in a real store: the shim's
 // stream and the sidecar's transcript write one card under one key, and the
-// page holds that one card. How often it was drawn settled is not asserted:
-// the second plane's write may restate the settled card, which nothing records.
+// page holds that one card. How often it was drawn settled is not asserted,
+// though each redraw is a push on the feed's stream: the count is no contract,
+// since the second plane's write may restate the settled card.
 //
 // Seam: skill
 // Seam: two-plane-episode
