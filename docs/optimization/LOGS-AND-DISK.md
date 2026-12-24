@@ -107,6 +107,11 @@ the sizes `du` prints overstate what a deletion frees.
   should go on writing to the file it holds and try again. To do once
   `fold-repeated-records` and `log-retention-gaps` have landed: both work on the
   code around it.
+- **Closed workspaces' logs are discarded by a process that cannot do it well.** The
+  storage sweep runs in `zettel-resources`, which has no tally of log sites and
+  none of the daemon's open files. So the records it removes may never be counted,
+  and it must skip every log the daemon still holds. The rule belongs in the
+  daemon, which has both.
 - **Emacs's 144 log files under the former name (69 MB) are removed by nobody.**
   Emacs can still write to three of them, so the daemon may not. Its own sweep
   matches only the new name (`zettel-workspace--emacs-log-file-re`). For `perf-emacs`.
