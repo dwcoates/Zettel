@@ -2683,6 +2683,65 @@ t_heal_record_rule_agrees_with_the_test_runners() {
     rm -rf "$root"
 }
 
+t_heal_a_changed_lockfile_relinks() {
+    local root old new; root="$(heal_fixture)"; old="$(heal_lockfile_entry "$root")"
+    touch -t 202001010000 "$old"
+    sed -i.bak 's/1\.0\.0/2.0.0/' "$root/webapp/package-lock.json"
+    new="$root/store/webapp-$(store_key_of "$root/webapp/package-lock.json")"
+    # The run mints an entry, so it sweeps too: the old one, that nothing links
+    # any more, stays for its grace window.
+    WORKTREE_ROOTS="$root" run_script "$root" deps >"$root/out" 2>"$root/err"
+    if [ "$(readlink "$root/webapp/node_modules")" = "$new/node_modules" ] &&
+           grep -q '"version":"2.0.0"' "$root/webapp/node_modules/.package-lock.json" &&
+           [ -f "$old/node_modules/sentinel" ] && grep -q "is another lockfile's" "$root/err" &&
+           grep -q 'gc:' "$root/out" && ! grep -q 'INSTALL-THROUGH-LINK' "$root/stub.log"; then
+        pass "deps: a changed lockfile links its own entry, installed when missing, and leaves the old one"
+    else
+        fail "deps: a changed lockfile links its own entry" "err: $(cat "$root/err") out: $(cat "$root/out") log: $(cat "$root/stub.log")"
+    fi
+    rm -rf "$root"
+}
+
+t_heal_a_changed_lockfile_links_an_entry_already_there() {
+    local root old new; root="$(heal_fixture)"; old="$(heal_entry "$root")"; new="$(heal_lockfile_entry "$root")"
+    rm "$root/webapp/node_modules"; ln -s "$old/node_modules" "$root/webapp/node_modules"
+    run_script "$root" deps >/dev/null 2>"$root/err"
+    # The old entry is broken, and stays so: nobody asked for its lockfile.
+    if [ "$(readlink "$root/webapp/node_modules")" = "$new/node_modules" ] && [ -f "$new/node_modules/sentinel" ] &&
+           [ -z "$(ls -A "$old/node_modules")" ] && ! grep -qE 'npm (ci|install)' "$root/stub.log"; then
+        pass "deps: a changed lockfile links an entry another checkout installed, installing nothing"
+    else
+        fail "deps: a changed lockfile links an entry another checkout installed" "err: $(cat "$root/err") log: $(cat "$root/stub.log")"
+    fi
+    rm -rf "$root"
+}
+
+t_heal_a_changed_lockfile_that_cannot_install_keeps_the_link() {
+    local root old rc=0; root="$(heal_fixture)"; old="$(heal_lockfile_entry "$root")"
+    sed -i.bak 's/1\.0\.0/2.0.0/' "$root/webapp/package-lock.json"
+    NPM_FAIL_IN_TREES=1 run_script "$root" deps >/dev/null 2>"$root/err" || rc=$?
+    if [ "$rc" -ne 0 ] && [ "$(readlink "$root/webapp/node_modules")" = "$old/node_modules" ] &&
+           [ -f "$old/node_modules/sentinel" ] && grep -q 'could not be installed' "$root/err"; then
+        pass "deps: a changed lockfile whose entry cannot be installed fails loudly and keeps the old link"
+    else
+        fail "deps: a changed lockfile whose entry cannot be installed fails loudly" "rc=$rc err: $(cat "$root/err")"
+    fi
+    rm -rf "$root"
+}
+
+t_heal_a_link_outside_the_store_is_left_alone() {
+    local root; root="$(heal_fixture)"
+    mkdir -p "$root/elsewhere/node_modules"
+    rm "$root/webapp/node_modules"; ln -s "$root/elsewhere/node_modules" "$root/webapp/node_modules"
+    run_script "$root" deps >/dev/null 2>"$root/err"
+    if [ "$(readlink "$root/webapp/node_modules")" = "$root/elsewhere/node_modules" ] && ! grep -qE 'npm (ci|install)' "$root/stub.log"; then
+        pass "deps: a link to a tree outside the store is left alone"
+    else
+        fail "deps: a link to a tree outside the store is left alone" "err: $(cat "$root/err")"
+    fi
+    rm -rf "$root"
+}
+
 t_heal_healthy_entry_untouched() {
     local root entry; root="$(heal_fixture)"; entry="$(heal_entry "$root")"
     ed_complete_tree "$entry/node_modules"
@@ -2915,6 +2974,10 @@ build_group_healing() {
     t_heal_leaves_a_record_of_its_lockfile_alone
     t_heal_a_fresh_install_is_complete_on_the_next_check
     t_heal_record_rule_agrees_with_the_test_runners
+    t_heal_a_changed_lockfile_relinks
+    t_heal_a_changed_lockfile_links_an_entry_already_there
+    t_heal_a_changed_lockfile_that_cannot_install_keeps_the_link
+    t_heal_a_link_outside_the_store_is_left_alone
     t_heal_healthy_entry_untouched
     t_heal_waits_for_a_concurrent_repair_then_skips
     t_heal_breaks_a_dead_holders_lock

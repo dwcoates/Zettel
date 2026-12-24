@@ -659,16 +659,17 @@ reuse_installed() {
 # (lib-node-store.sh's node_store_link, the one link path, which ensure-deps.sh
 # takes too). A repair or install that fails fails the build.
 link_node_modules() {
-    local dir="$1" entry
+    local dir="$1" entry absent=0
     require_bin npm "install Node.js"
-    if [ ! -e "$dir/node_modules" ] && entry="$(node_store_entry_for "$dir")" && [ ! -e "$entry/node_modules" ]; then
-        echo "[build-frontend] $(node_store_name "$dir"): populating shared dep store $entry"
-        # The store just grew: this run is the one that should sweep.
-        MINTED_ENTRY=1
-    fi
+    entry="$(node_store_entry_for "$dir")" && [ ! -e "$entry/node_modules" ] && absent=1
     if ! node_store_link "$dir"; then
         echo "[build-frontend] $(node_store_name "$dir"): node_modules could not be linked into the store" >&2
         return 1
+    fi
+    if [ "$absent" -eq 1 ] && [ -e "$entry/node_modules" ]; then
+        echo "[build-frontend] $(node_store_name "$dir"): populated shared dep store $entry"
+        # The store just grew: this run is the one that should sweep.
+        MINTED_ENTRY=1
     fi
 }
 

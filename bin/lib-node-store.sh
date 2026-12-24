@@ -159,42 +159,54 @@ node_store_bounded() {
 }
 
 # node_store_link DIR — point DIR/node_modules at the store entry DIR's
-# manifests key, making sure the entry it points at SATISFIES ITS LOCKFILE.
+# manifests key, making sure that entry SATISFIES ITS LOCKFILE: installed once,
+# for every checkout, when it is not there yet, and repaired in place under the
+# entry's lock when it is broken.
 #
-#   - A real directory is a deliberate local install and is left exactly as it
-#     is.
-#   - A link into the store has THAT entry checked (`npm ls` inside it) and,
-#     when it exists but is broken — emptied or partial — repaired in place
-#     under the entry's lock. The link itself is kept.
-#   - Anything else (absent, dangling) is linked to the entry the current
-#     lockfile keys, installing that entry once, for every checkout, when it
-#     is not there yet.
+#   - A real directory, or a link to anywhere but the store, is a deliberate
+#     local install and is left exactly as it is.
+#   - A link to that entry is kept.
+#   - A link to ANOTHER lockfile's entry (DIR's lockfile changed since it was
+#     linked) is replaced, atomically, once the new entry is whole. Kept, it
+#     would run and build DIR on the old packages. The old entry is not
+#     changed, only touched, so gc leaves it for its grace window to whatever
+#     still runs on it.
+#   - An absent or dangling link is made.
 #
-# Fails, loudly, when the entry could not be installed or repaired: a checkout
-# linked to a tree that does not satisfy its lockfile would run against
-# missing dependencies.
+# Fails, loudly, leaving DIR/node_modules as it was, when the entry could not
+# be installed or repaired: a checkout linked to a tree that does not satisfy
+# its lockfile would run against missing dependencies.
 node_store_link() {
-    local dir="$1" entry linked
-    if [ -d "$dir/node_modules" ] && [ ! -L "$dir/node_modules" ]; then
+    local dir="$1" entry linked=""
+    if [ -d "$dir/node_modules" ] && ! linked="$(node_store_entry_of_link "$dir/node_modules")"; then
         return 0
     fi
-    if [ -d "$dir/node_modules" ] && linked="$(node_store_entry_of_link "$dir/node_modules")"; then
+    if ! entry="$(node_store_entry_for "$dir")"; then
+        node_store_say "$dir has no package.json to key a store entry by"
+        return 1
+    fi
+    if [ -n "$linked" ] && [ "$(basename "$linked")" = "$(basename "$entry")" ]; then
         if ! node_store_repair "$linked" "$dir"; then
             node_store_say "the store entry $linked that $dir links is broken and could not be repaired"
             return 1
         fi
         return 0
     fi
-    [ -d "$dir/node_modules" ] && return 0
-    if ! entry="$(node_store_entry_for "$dir")"; then
-        node_store_say "$dir has no package.json to key a store entry by"
-        return 1
+    if [ -n "$linked" ]; then
+        node_store_say "$dir links $linked, which is another lockfile's; linking this one's, $entry, in its place"
     fi
     if ! node_store_repair "$entry" "$dir"; then
         node_store_say "the store entry $entry could not be installed for $dir"
         return 1
     fi
-    ln -sfn "$entry/node_modules" "$dir/node_modules"
+    if [ -n "$linked" ] && ! touch "$linked"; then
+        node_store_say "could not touch $linked, which $dir is leaving"
+        return 1
+    fi
+    if ! node_store_point_link "$dir/node_modules" "$entry/node_modules"; then
+        node_store_say "could not link $dir/node_modules to $entry/node_modules"
+        return 1
+    fi
     node_store_say "$dir/node_modules -> $entry/node_modules"
 }
 
