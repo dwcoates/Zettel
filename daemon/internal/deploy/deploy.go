@@ -782,10 +782,12 @@ func movesDaemon(r Result) bool {
 }
 
 // unchanged reports whether R changed nothing: every component it decided
-// was up to date, or was elisp with no editor to reload.
+// was up to date. A deploy with NoEditor cannot say so: the elisp it put in
+// the checkout was compared with no editor, and the next one to connect may
+// load it, so the deploy's check stands.
 func unchanged(r Result) bool {
 	for _, o := range r.Outcomes {
-		if o.Kind != UpToDate && o.Kind != NoEditor {
+		if o.Kind != UpToDate {
 			return false
 		}
 	}

@@ -4628,7 +4628,7 @@ Its minibuffer line is the pushed fault's, never the verb's.")
     (zettel-workspace-deploy nil)
     ;; Assert
     (should (equal (car zettel-workspace-test-verbs--messages)
-                   "zettel: deploy: elisp no editor connected"))))
+                   "zettel: deploy: elisp no editor connected to the daemon"))))
 
 (ert-deftest zettel-workspace-verbs-deploy-restarting-names-both-layouts ()
   "A layout restart's decision names the running and the fresh state layout."

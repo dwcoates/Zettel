@@ -544,7 +544,8 @@ type DeployComponentOutcome_Restarting struct {
 }
 
 type DeployComponentOutcome_NoEditor struct {
-	// No client that runs this component was connected to the daemon, so
+	// No client that runs this component was connected to this daemon (one
+	// still linked to an older daemon during a handover is not), so
 	// nothing was compared with the fresh build and nothing was told to
 	// reload. Only elisp is decided this way: each Emacs is decided as it
 	// connects (WatchDaemon's `elisp_current` or `reload_elisp`).
