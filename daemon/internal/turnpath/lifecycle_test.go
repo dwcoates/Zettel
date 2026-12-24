@@ -1,4 +1,4 @@
-package main
+package turnpath
 
 import (
 	"context"
@@ -10,18 +10,16 @@ import (
 
 	"zettel/logging/logsite"
 	conversationv1 "zettel/proto/conversation/v1"
-	shimv1 "zettel/proto/shim/v1"
 	zettelv1 "zettel/proto/zettel/v1"
 
 	"zettel/daemon/internal/bounce"
 	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/drain"
 	"zettel/daemon/internal/health"
 	"zettel/daemon/internal/ids"
+	"zettel/daemon/internal/latebound"
 	"zettel/daemon/internal/promptqueue"
 	"zettel/daemon/internal/rollout"
 	"zettel/daemon/internal/sessionwatcher"
-	"zettel/daemon/internal/workspace"
 	"zettel/daemon/internal/wsm"
 )
 
@@ -79,13 +77,39 @@ func (r *fakeReporter) OpenFaults(_ context.Context, scope wsm.FaultScope) ([]ws
 	return out, nil
 }
 
+// newTestLifecycle is a lifecycle sink with nothing outside the module built
+// yet, which is how the graph stands before the first session: a test installs
+// what its case is about.
+func newTestLifecycle(log dlog.Logger) *lifecycleSink {
+	return &lifecycleSink{
+		attention:   (&latebound.Ref[Attention]{}).Load,
+		publishHost: func(ids.WorkspaceID) {},
+		health:      (&latebound.Ref[health.Reporter]{}).Load,
+		shims:       (&latebound.Ref[ShimReplacer]{}).Load,
+		standDowns:  (&latebound.Ref[WithheldRetrier]{}).Load,
+		turnEnded:   func(ids.WorkspaceID) {},
+		fellFree:    func(ids.WorkspaceID) {},
+		log:         log,
+	}
+}
+
+// built is a component that exists already.
+func built[T any](target T) func() (T, bool) {
+	ref := &latebound.Ref[T]{}
+	ref.Bind(target)
+	return ref.Load
+}
+
 func newDiagnosticsSink(t *testing.T, reporter health.Reporter) *lifecycleSink {
 	t.Helper()
-	ref := &healthForwarder{}
-	ref.bind(reporter, feedAttached{feed: &recordingFeed{}})
-	builds := &rolloutForwarder{}
+	ref := &latebound.Ref[health.Reporter]{}
+	ref.Bind(reporter)
+	builds := &latebound.Ref[ShimReplacer]{}
 	builds.Bind(&fakeBuildJudge{})
-	return &lifecycleSink{health: ref, builds: builds, log: dlog.NewTestLogger()}
+	sink := newTestLifecycle(dlog.NewTestLogger())
+	sink.health = ref.Load
+	sink.shims = builds.Load
+	return sink
 }
 
 // fakeBuildJudge records the shim builds the lifecycle sink reports.
@@ -383,7 +407,7 @@ func TestARestoredLinkClosesOnlyItsSevering(t *testing.T) {
 func TestARestoredLinkWithNoBoundReporterIsRecordedAtError(t *testing.T) {
 	// Arrange
 	log := dlog.NewTestLogger()
-	sink := &lifecycleSink{health: &healthForwarder{}, log: log}
+	sink := newTestLifecycle(log)
 
 	// Act
 	sink.OnLinkRestored("ws-1")
@@ -425,9 +449,10 @@ func TestCloseOnEdgeClosesTheWorkspacesFaultsTheEdgeEnds(t *testing.T) {
 
 func TestADiagnosticsPushWithNoBoundReporterIsRecordedNotDropped(t *testing.T) {
 	// Arrange
-	builds := &rolloutForwarder{}
+	builds := &latebound.Ref[ShimReplacer]{}
 	builds.Bind(&fakeBuildJudge{})
-	sink := &lifecycleSink{health: &healthForwarder{}, builds: builds, log: dlog.NewTestLogger()}
+	sink := newTestLifecycle(dlog.NewTestLogger())
+	sink.shims = builds.Load
 
 	// Act / Assert: an unbound forwarder must not panic; the boot-order defect
 	// is surfaced through the error record instead.
@@ -450,13 +475,15 @@ func TestEveryDiagnosticsPushRecordNamesItsWorkspace(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			// Arrange
 			log := dlog.NewTestLogger()
-			forwarder := &healthForwarder{}
+			forwarder := &latebound.Ref[health.Reporter]{}
 			if tc.bound {
-				forwarder.bind(&fakeReporter{}, feedAttached{feed: &recordingFeed{}})
+				forwarder.Bind(&fakeReporter{})
 			}
-			builds := &rolloutForwarder{}
+			builds := &latebound.Ref[ShimReplacer]{}
 			builds.Bind(&fakeBuildJudge{})
-			sink := &lifecycleSink{health: forwarder, builds: builds, log: log}
+			sink := newTestLifecycle(log)
+			sink.health = forwarder.Load
+			sink.shims = builds.Load
 
 			// Act
 			sink.OnSessionDiagnostics("ws-1", unhealthyDiagnostics())
@@ -587,9 +614,10 @@ func TestEveryDiagnosticsFrameReportsItsShimBuild(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			// Arrange
 			judge := &fakeBuildJudge{}
-			builds := &rolloutForwarder{}
+			builds := &latebound.Ref[ShimReplacer]{}
 			builds.Bind(judge)
-			sink := &lifecycleSink{health: &healthForwarder{}, builds: builds, log: dlog.NewTestLogger()}
+			sink := newTestLifecycle(dlog.NewTestLogger())
+			sink.shims = builds.Load
 
 			// Act
 			sink.OnSessionDiagnostics("ws-1", tc.diagnostics)
@@ -605,7 +633,7 @@ func TestEveryDiagnosticsFrameReportsItsShimBuild(t *testing.T) {
 func TestABuildReportedBeforeTheRolloutExistsIsRecordedNotDropped(t *testing.T) {
 	// Arrange
 	log := dlog.NewTestLogger()
-	sink := &lifecycleSink{health: &healthForwarder{}, builds: &rolloutForwarder{}, log: log}
+	sink := newTestLifecycle(log)
 
 	// Act
 	sink.OnSessionDiagnostics("ws-1", &conversationv1.SessionDiagnostics{ShimBuild: "b1"})
@@ -628,7 +656,11 @@ func (f *fakeFellFree) FellFree(ws ids.WorkspaceID) { f.freed = append(f.freed, 
 func TestTheFreenessEdgeReachesTheStandingFinishes(t *testing.T) {
 	// Arrange
 	closes := &fakeFellFree{}
-	sink := &lifecycleSink{queue: &fakeFreeQueue{}, standDowns: &fakeRetrier{}, caches: &fakeCaches{}, standingFinishes: closes, log: dlog.NewTestLogger()}
+	sink := newTestLifecycle(dlog.NewTestLogger())
+	sink.queue = &fakeFreeQueue{}
+	sink.standDowns = built[WithheldRetrier](&fakeRetrier{})
+	sink.caches = &fakeCaches{}
+	sink.fellFree = closes.FellFree
 
 	// Act
 	sink.OnFree("ws-1", true)
@@ -642,7 +674,6 @@ func TestTheFreenessEdgeReachesTheStandingFinishes(t *testing.T) {
 // noticingVerbs records the host notifications and ask settles the lifecycle
 // sink hands the workspace verbs.
 type noticingVerbs struct {
-	workspace.Verbs
 	notified []ids.WorkspaceID
 	notes    []sessionwatcher.HostNotification
 	settled  []ids.WorkspaceID
@@ -663,9 +694,10 @@ func TestAHostNotificationIsRaisedThroughTheWorkspaceVerbs(t *testing.T) {
 	// Arrange: a permission ask's notification, the edge that sets the
 	// roster's attention marker.
 	verbs := &noticingVerbs{}
-	forwarder := &verbsForwarder{}
+	forwarder := &latebound.Ref[Attention]{}
 	forwarder.Bind(verbs)
-	sink := &lifecycleSink{verbs: forwarder, log: dlog.NewTestLogger()}
+	sink := newTestLifecycle(dlog.NewTestLogger())
+	sink.attention = forwarder.Load
 	note := sessionwatcher.HostNotification{Kind: sessionwatcher.NotificationPermissionRequested}
 
 	// Act.
@@ -680,9 +712,10 @@ func TestAHostNotificationIsRaisedThroughTheWorkspaceVerbs(t *testing.T) {
 func TestSettledAsksClearTheAttentionMarkerThroughTheWorkspaceVerbs(t *testing.T) {
 	// Arrange.
 	verbs := &noticingVerbs{}
-	forwarder := &verbsForwarder{}
+	forwarder := &latebound.Ref[Attention]{}
 	forwarder.Bind(verbs)
-	sink := &lifecycleSink{verbs: forwarder, log: dlog.NewTestLogger()}
+	sink := newTestLifecycle(dlog.NewTestLogger())
+	sink.attention = forwarder.Load
 
 	// Act.
 	sink.OnAsksSettled("ws-1")
@@ -696,7 +729,8 @@ func TestSettledAsksClearTheAttentionMarkerThroughTheWorkspaceVerbs(t *testing.T
 func TestTheFreenessEdgeReachesTheQueue(t *testing.T) {
 	// Arrange
 	queue := &fakeFreeQueue{}
-	sink := &lifecycleSink{standingFinishes: &fakeFellFree{}, queue: queue, log: dlog.NewTestLogger()}
+	sink := newTestLifecycle(dlog.NewTestLogger())
+	sink.queue = queue
 
 	// Act
 	sink.OnFree("ws-1", true)
@@ -710,7 +744,8 @@ func TestTheFreenessEdgeReachesTheQueue(t *testing.T) {
 func TestTheDepartureEdgeReachesTheQueueNamingItsWatcher(t *testing.T) {
 	// Arrange
 	queue := &fakeFreeQueue{}
-	sink := &lifecycleSink{standingFinishes: &fakeFellFree{}, queue: queue, log: dlog.NewTestLogger()}
+	sink := newTestLifecycle(dlog.NewTestLogger())
+	sink.queue = queue
 	watcher := &departingWatcher{}
 	departure := sessionwatcher.Departure{Ordered: false, Cause: sessionwatcher.DepartureLinkDead}
 
@@ -730,7 +765,8 @@ func TestTheDepartureEdgeReachesTheQueueNamingItsWatcher(t *testing.T) {
 func TestTheTurnsAnAdoptionFoundEndedUnobservedReachTheQueue(t *testing.T) {
 	// Arrange
 	queue := &fakeFreeQueue{}
-	sink := &lifecycleSink{standingFinishes: &fakeFellFree{}, queue: queue, log: dlog.NewTestLogger()}
+	sink := newTestLifecycle(dlog.NewTestLogger())
+	sink.queue = queue
 
 	// Act
 	sink.OnTurnsEndedUnobserved("ws-1", []ids.TurnID{"turn-1", "turn-2"})
@@ -744,7 +780,8 @@ func TestTheTurnsAnAdoptionFoundEndedUnobservedReachTheQueue(t *testing.T) {
 func TestAVendorStartedTurnTheWatcherAdoptedReachesTheQueue(t *testing.T) {
 	// Arrange
 	queue := &fakeFreeQueue{}
-	sink := &lifecycleSink{standingFinishes: &fakeFellFree{}, queue: queue, log: dlog.NewTestLogger()}
+	sink := newTestLifecycle(dlog.NewTestLogger())
+	sink.queue = queue
 
 	// Act
 	sink.OnTurnAdopted("ws-1", sessionwatcher.AdoptedTurn{Turn: "turn-v", Origin: conversationv1.PromptOrigin_PROMPT_ORIGIN_VENDOR_STARTED})
@@ -758,7 +795,8 @@ func TestAVendorStartedTurnTheWatcherAdoptedReachesTheQueue(t *testing.T) {
 func TestATurnTheWatcherFoundHeldAtAttachReachesTheQueue(t *testing.T) {
 	// Arrange
 	queue := &fakeFreeQueue{}
-	sink := &lifecycleSink{standingFinishes: &fakeFellFree{}, queue: queue, log: dlog.NewTestLogger()}
+	sink := newTestLifecycle(dlog.NewTestLogger())
+	sink.queue = queue
 
 	// Act
 	sink.OnTurnHeldAtAttach("ws-1", sessionwatcher.AdoptedTurn{Turn: "turn-v"})
@@ -772,7 +810,8 @@ func TestATurnTheWatcherFoundHeldAtAttachReachesTheQueue(t *testing.T) {
 func TestAJoinTheWatcherRestoredReachesTheQueue(t *testing.T) {
 	// Arrange
 	queue := &fakeFreeQueue{}
-	sink := &lifecycleSink{standingFinishes: &fakeFellFree{}, queue: queue, log: dlog.NewTestLogger()}
+	sink := newTestLifecycle(dlog.NewTestLogger())
+	sink.queue = queue
 
 	// Act
 	sink.OnJoiningRestored("ws-1", "turn-2", "turn-1")
@@ -806,9 +845,11 @@ func (f *fakeShimBouncer) BounceShim(_ context.Context, ws ids.WorkspaceID, reas
 
 func queryDiedSink(bouncer *fakeShimBouncer) (*lifecycleSink, *dlog.TestLogger) {
 	log := dlog.NewTestLogger()
-	builds := &rolloutForwarder{}
+	builds := &latebound.Ref[ShimReplacer]{}
 	builds.Bind(bouncer)
-	return &lifecycleSink{health: &healthForwarder{}, builds: builds, log: log}, log
+	sink := newTestLifecycle(log)
+	sink.shims = builds.Load
+	return sink, log
 }
 
 // hasLifecycleRecord reports whether a lifecycle record at level carries msg.
@@ -840,7 +881,7 @@ func TestADeadQueryReplacesTheShimAtFreeness(t *testing.T) {
 func TestADeadQueryBeforeTheRolloutExistsIsRecordedNotDropped(t *testing.T) {
 	// Arrange
 	log := dlog.NewTestLogger()
-	sink := &lifecycleSink{health: &healthForwarder{}, builds: &rolloutForwarder{}, log: log}
+	sink := newTestLifecycle(log)
 
 	// Act
 	sink.OnQueryDied("ws-1")
@@ -892,7 +933,7 @@ func TestAStaleSkillSetReplacesTheShimAtItsNextIdlePoint(t *testing.T) {
 func TestAStaleSkillSetBeforeTheRolloutExistsIsRecordedNotDropped(t *testing.T) {
 	// Arrange
 	log := dlog.NewTestLogger()
-	sink := &lifecycleSink{health: &healthForwarder{}, builds: &rolloutForwarder{}, log: log}
+	sink := newTestLifecycle(log)
 
 	// Act
 	sink.OnSkillsChanged("ws-1", []string{"/c/skills/new"})
@@ -968,7 +1009,7 @@ func TestReplaceShimStatesNothingOverARefusal(t *testing.T) {
 func TestReplaceShimWithNoRolloutSaysUnboundAtError(t *testing.T) {
 	// Arrange
 	log := dlog.NewTestLogger()
-	sink := &lifecycleSink{health: &healthForwarder{}, builds: &rolloutForwarder{}, log: log}
+	sink := newTestLifecycle(log)
 
 	// Act
 	sink.replaceShim("ws-1", rollout.ReasonQueryDied, dlog.Context{"extra": 1}, logsite.Msg("unbound"), logsite.Msg("stated"))
@@ -1024,7 +1065,8 @@ func TestTheVendorSessionIdInForceIsRecordedAsTheResumeHandle(t *testing.T) {
 			// Arrange
 			sessions := &fakeVendorSessions{stored: tt.stored}
 			log := dlog.NewTestLogger()
-			sink := &lifecycleSink{sessions: sessions, log: log}
+			sink := newTestLifecycle(log)
+			sink.sessions = sessions
 
 			// Act
 			sink.OnVendorSessionID("ws-1", "vendor-now")
@@ -1046,7 +1088,8 @@ func TestTheVendorSessionIdInForceIsRecordedAsTheResumeHandle(t *testing.T) {
 func TestAResumeHandleThatCannotBeRecordedIsAnError(t *testing.T) {
 	// Arrange
 	log := dlog.NewTestLogger()
-	sink := &lifecycleSink{sessions: &fakeVendorSessions{err: errors.New("disk full")}, log: log}
+	sink := newTestLifecycle(log)
+	sink.sessions = &fakeVendorSessions{err: errors.New("disk full")}
 
 	// Act
 	sink.OnVendorSessionID("ws-1", "vendor-now")
@@ -1068,7 +1111,8 @@ func (q *fakeFreeQueue) ReleaseReconnectHolds(ws ids.WorkspaceID) {
 func TestSessionUpReleasesTheQueuesReconnectHolds(t *testing.T) {
 	// Arrange
 	queue := &fakeFreeQueue{}
-	sink := &lifecycleSink{standingFinishes: &fakeFellFree{}, queue: queue, log: dlog.NewTestLogger()}
+	sink := newTestLifecycle(dlog.NewTestLogger())
+	sink.queue = queue
 
 	// Act
 	sink.SessionUp("ws-1")
@@ -1082,7 +1126,7 @@ func TestSessionUpReleasesTheQueuesReconnectHolds(t *testing.T) {
 func TestSessionUpBeforeTheQueueIsWiredIsRecordedAtError(t *testing.T) {
 	// Arrange
 	log := dlog.NewTestLogger()
-	sink := &lifecycleSink{log: log}
+	sink := newTestLifecycle(log)
 
 	// Act
 	sink.SessionUp("ws-1")
@@ -1111,8 +1155,9 @@ func TestALinkEdgeReleasesTheQueuesReconnectHoldsOnlyWhenItComesBack(t *testing.
 			// Arrange
 			queue := &releaseQueue{released: make(chan ids.WorkspaceID, 4)}
 			var ran []string
-			sink := &lifecycleSink{standingFinishes: &fakeFellFree{}, queue: queue, relay: &relayForwarder{}, log: dlog.NewTestLogger(),
-				async: func(f func()) { ran = append(ran, "off the caller"); f() }}
+			sink := newTestLifecycle(dlog.NewTestLogger())
+			sink.queue = queue
+			sink.async = func(f func()) { ran = append(ran, "off the caller"); f() }
 
 			// Act
 			for _, attached := range tc.edges {
@@ -1127,6 +1172,22 @@ func TestALinkEdgeReleasesTheQueuesReconnectHoldsOnlyWhenItComesBack(t *testing.
 	}
 }
 
+func TestEveryLinkEdgePublishesTheHostView(t *testing.T) {
+	// Arrange
+	var published []ids.WorkspaceID
+	sink := newTestLifecycle(dlog.NewTestLogger())
+	sink.publishHost = func(ws ids.WorkspaceID) { published = append(published, ws) }
+
+	// Act
+	sink.OnLinkChanged("ws-1", true)
+	sink.OnLinkChanged("ws-1", false)
+
+	// Assert
+	if !slices.Equal(published, []ids.WorkspaceID{"ws-1", "ws-1"}) {
+		t.Fatalf("published %v, want ws-1's host view once an edge", published)
+	}
+}
+
 // releaseQueue counts the reconnect releases a sink asked of it.
 type releaseQueue struct {
 	promptqueue.Queue
@@ -1138,7 +1199,7 @@ func (q *releaseQueue) ReleaseReconnectHolds(ws ids.WorkspaceID) { q.released <-
 func TestALinkComingBackBeforeTheQueueIsWiredIsRecordedAtError(t *testing.T) {
 	// Arrange
 	log := dlog.NewTestLogger()
-	sink := &lifecycleSink{relay: &relayForwarder{}, log: log}
+	sink := newTestLifecycle(log)
 
 	// Act
 	sink.OnLinkChanged("ws-1", false)
@@ -1157,7 +1218,9 @@ func TestAColdGateChangeSettlesTheQueuesReconnectHolds(t *testing.T) {
 	// Arrange
 	queue := &releaseQueue{released: make(chan ids.WorkspaceID, 1)}
 	var deferred []func()
-	sink := &lifecycleSink{queue: queue, log: dlog.NewTestLogger(), async: func(f func()) { deferred = append(deferred, f) }}
+	sink := newTestLifecycle(dlog.NewTestLogger())
+	sink.queue = queue
+	sink.async = func(f func()) { deferred = append(deferred, f) }
 
 	// Act
 	sink.OnColdGateChanged("ws-1")
@@ -1175,7 +1238,7 @@ func TestAColdGateChangeSettlesTheQueuesReconnectHolds(t *testing.T) {
 func TestAColdGateChangeBeforeTheQueueIsWiredIsRecordedAtError(t *testing.T) {
 	// Arrange
 	log := dlog.NewTestLogger()
-	sink := &lifecycleSink{log: log}
+	sink := newTestLifecycle(log)
 
 	// Act
 	sink.OnColdGateChanged("ws-1")
@@ -1204,7 +1267,9 @@ func (c *fakeCaches) SessionFree(ws ids.WorkspaceID, workEnded bool) {
 func TestTheDepartureEdgeReachesTheCacheKeeper(t *testing.T) {
 	// Arrange
 	caches := &fakeCaches{}
-	sink := &lifecycleSink{queue: &fakeFreeQueue{}, caches: caches, log: dlog.NewTestLogger()}
+	sink := newTestLifecycle(dlog.NewTestLogger())
+	sink.queue = &fakeFreeQueue{}
+	sink.caches = caches
 
 	// Act
 	sink.OnDeparted("ws-1", &departingWatcher{}, sessionwatcher.Departure{Ordered: true, Cause: sessionwatcher.DepartureClosed})
@@ -1218,7 +1283,8 @@ func TestTheDepartureEdgeReachesTheCacheKeeper(t *testing.T) {
 func TestADepartureBeforeTheCacheKeeperIsWiredIsAnError(t *testing.T) {
 	// Arrange
 	log := dlog.NewTestLogger()
-	sink := &lifecycleSink{queue: &fakeFreeQueue{}, log: log}
+	sink := newTestLifecycle(log)
+	sink.queue = &fakeFreeQueue{}
 
 	// Act
 	sink.OnDeparted("ws-1", &departingWatcher{}, sessionwatcher.Departure{Ordered: true, Cause: sessionwatcher.DepartureClosed})
@@ -1232,7 +1298,10 @@ func TestADepartureBeforeTheCacheKeeperIsWiredIsAnError(t *testing.T) {
 func TestOnFreeTellsTheCacheKeeper(t *testing.T) {
 	// Arrange
 	caches := &fakeCaches{}
-	sink := &lifecycleSink{standingFinishes: &fakeFellFree{}, queue: &fakeFreeQueue{}, standDowns: &fakeRetrier{}, caches: caches, log: dlog.NewTestLogger()}
+	sink := newTestLifecycle(dlog.NewTestLogger())
+	sink.queue = &fakeFreeQueue{}
+	sink.standDowns = built[WithheldRetrier](&fakeRetrier{})
+	sink.caches = caches
 
 	// Act
 	sink.OnFree("ws-1", true)
@@ -1248,7 +1317,10 @@ func TestOnFreeTellsTheCacheKeeperWhetherWorkEnded(t *testing.T) {
 		t.Run(fmt.Sprint(workEnded), func(t *testing.T) {
 			// Arrange
 			caches := &fakeCaches{}
-			sink := &lifecycleSink{standingFinishes: &fakeFellFree{}, queue: &fakeFreeQueue{}, standDowns: &fakeRetrier{}, caches: caches, log: dlog.NewTestLogger()}
+			sink := newTestLifecycle(dlog.NewTestLogger())
+			sink.queue = &fakeFreeQueue{}
+			sink.standDowns = built[WithheldRetrier](&fakeRetrier{})
+			sink.caches = caches
 
 			// Act
 			sink.OnFree("ws-1", workEnded)
@@ -1264,7 +1336,9 @@ func TestOnFreeTellsTheCacheKeeperWhetherWorkEnded(t *testing.T) {
 func TestSessionUpTellsTheCacheKeeper(t *testing.T) {
 	// Arrange
 	caches := &fakeCaches{}
-	sink := &lifecycleSink{standingFinishes: &fakeFellFree{}, queue: &fakeFreeQueue{}, caches: caches, log: dlog.NewTestLogger()}
+	sink := newTestLifecycle(dlog.NewTestLogger())
+	sink.queue = &fakeFreeQueue{}
+	sink.caches = caches
 
 	// Act
 	sink.SessionUp("ws-1")
@@ -1278,7 +1352,8 @@ func TestSessionUpTellsTheCacheKeeper(t *testing.T) {
 func TestSessionUpBeforeTheCacheKeeperIsWiredIsRecordedAtError(t *testing.T) {
 	// Arrange
 	log := dlog.NewTestLogger()
-	sink := &lifecycleSink{standingFinishes: &fakeFellFree{}, queue: &fakeFreeQueue{}, log: log}
+	sink := newTestLifecycle(log)
+	sink.queue = &fakeFreeQueue{}
 
 	// Act
 	sink.SessionUp("ws-1")
@@ -1291,64 +1366,6 @@ func TestSessionUpBeforeTheCacheKeeperIsWiredIsRecordedAtError(t *testing.T) {
 	}
 }
 
-func TestStandDownsFuncForwardsTheWorkspace(t *testing.T) {
-	// Arrange
-	var got ids.WorkspaceID
-	var trigger drain.WithheldTrigger
-	standDowns := standDownsFunc(func(ws ids.WorkspaceID, why drain.WithheldTrigger) { got, trigger = ws, why })
-
-	// Act
-	standDowns.StandDownWithheld("ws-1", drain.WithheldCacheLapse)
-
-	// Assert
-	if got != "ws-1" {
-		t.Fatalf("stood down %q, want ws-1", got)
-	}
-	if trigger != drain.WithheldCacheLapse {
-		t.Fatalf("trigger = %s, want cache_lapse", trigger)
-	}
-}
-
-// fakeParked answers one parked keep-alive and records the workspace asked.
-type fakeParked struct{ asked []ids.WorkspaceID }
-
-func (f *fakeParked) ParkedKeepalive(_ context.Context, ws ids.WorkspaceID) (*shimv1.SendKeepaliveParked, error) {
-	f.asked = append(f.asked, ws)
-	return &shimv1.SendKeepaliveParked{}, nil
-}
-
-func TestLateParkedKeepaliveRefusesBeforeTheFleetIsBuilt(t *testing.T) {
-	// Arrange
-	log := dlog.NewTestLogger()
-	parked := lateParkedKeepalive(log, func() (parkedKeepaliver, bool) { return nil, false })
-
-	// Act
-	got, err := parked(context.Background(), "ws-1")
-
-	// Assert
-	if got != nil || !errors.Is(err, errFleetNotBuilt) {
-		t.Fatalf("parked = %v, %v; want the not-built refusal", got, err)
-	}
-	if _, ok := dlog.FindRecord(log.Records(), dlog.RecordQuery{Level: dlog.LevelError, Message: "a parked keep-alive was read before the session fleet was built"}); !ok {
-		t.Fatalf("records = %+v, want the refusal at ERROR", log.Records())
-	}
-}
-
-func TestLateParkedKeepaliveReachesTheFleetBuiltAfterIt(t *testing.T) {
-	// Arrange: the adapter is made while the fleet is still nil, as the graph makes it.
-	var fleet *fakeParked
-	parked := lateParkedKeepalive(dlog.NewTestLogger(), func() (parkedKeepaliver, bool) { return fleet, fleet != nil })
-	fleet = &fakeParked{}
-
-	// Act
-	got, err := parked(context.Background(), "ws-1")
-
-	// Assert
-	if err != nil || got == nil || len(fleet.asked) != 1 || fleet.asked[0] != "ws-1" {
-		t.Fatalf("parked = %v, %v, asked %v; want the late-built fleet asked for ws-1", got, err, fleet.asked)
-	}
-}
-
 // fakeRetrier records every workspace a deferred stand-down was retried for.
 type fakeRetrier struct{ retried []ids.WorkspaceID }
 
@@ -1357,7 +1374,9 @@ func (f *fakeRetrier) RetryWithheld(ws ids.WorkspaceID) { f.retried = append(f.r
 func TestTheFreenessEdgeRetriesADeferredStandDown(t *testing.T) {
 	// Arrange
 	retrier := &fakeRetrier{}
-	sink := &lifecycleSink{standingFinishes: &fakeFellFree{}, queue: &fakeFreeQueue{}, standDowns: retrier, log: dlog.NewTestLogger()}
+	sink := newTestLifecycle(dlog.NewTestLogger())
+	sink.queue = &fakeFreeQueue{}
+	sink.standDowns = built[WithheldRetrier](retrier)
 
 	// Act
 	sink.OnFree("ws-1", true)
@@ -1371,7 +1390,9 @@ func TestTheFreenessEdgeRetriesADeferredStandDown(t *testing.T) {
 func TestASessionComingUpRetriesADeferredStandDown(t *testing.T) {
 	// Arrange
 	retrier := &fakeRetrier{}
-	sink := &lifecycleSink{standingFinishes: &fakeFellFree{}, queue: &fakeFreeQueue{}, standDowns: retrier, log: dlog.NewTestLogger()}
+	sink := newTestLifecycle(dlog.NewTestLogger())
+	sink.queue = &fakeFreeQueue{}
+	sink.standDowns = built[WithheldRetrier](retrier)
 
 	// Act
 	sink.SessionUp("ws-1")
@@ -1385,7 +1406,8 @@ func TestASessionComingUpRetriesADeferredStandDown(t *testing.T) {
 func TestAnEdgeBeforeTheStandDownsAreWiredIsAnError(t *testing.T) {
 	// Arrange
 	log := dlog.NewTestLogger()
-	sink := &lifecycleSink{standingFinishes: &fakeFellFree{}, queue: &fakeFreeQueue{}, log: log}
+	sink := newTestLifecycle(log)
+	sink.queue = &fakeFreeQueue{}
 
 	// Act
 	sink.OnFree("ws-1", true)
@@ -1417,7 +1439,9 @@ func (o *turnEndOrder) turnEnded(ws ids.WorkspaceID) {
 func TestATurnsEndReachesTheQueueAndThenTheDeployChecks(t *testing.T) {
 	// Arrange
 	order := &turnEndOrder{}
-	sink := &lifecycleSink{standingFinishes: &fakeFellFree{}, queue: order, deployCheck: order, log: dlog.NewTestLogger()}
+	sink := newTestLifecycle(dlog.NewTestLogger())
+	sink.queue = order
+	sink.turnEnded = order.turnEnded
 
 	// Act
 	sink.OnTurnEnded("ws-1", "turn-1", wsm.CloseCompleted)
@@ -1432,7 +1456,8 @@ func TestAFreshAnnouncedConversationIsRecorded(t *testing.T) {
 	// Arrange
 	sessions := &fakeVendorSessions{}
 	log := dlog.NewTestLogger()
-	sink := &lifecycleSink{sessions: sessions, log: log}
+	sink := newTestLifecycle(log)
+	sink.sessions = sessions
 
 	// Act
 	sink.OnConversationAnnouncedFresh("ws-1", "vendor-new")
@@ -1453,7 +1478,8 @@ func TestAFreshAnnouncementThatCannotBeRecordedIsAnError(t *testing.T) {
 	// Arrange
 	log := dlog.NewTestLogger()
 	sessions := &fakeVendorSessions{freshErr: errors.New("disk full")}
-	sink := &lifecycleSink{sessions: sessions, log: log}
+	sink := newTestLifecycle(log)
+	sink.sessions = sessions
 
 	// Act
 	sink.OnConversationAnnouncedFresh("ws-1", "vendor-new")

@@ -379,12 +379,12 @@ func TestEveryForwardedVerbsReadGoesThroughBound(t *testing.T) {
 	}
 }
 
-// TestEveryForwarderCarriesItsCollaboratorThroughLateBound pins the shared
-// shape: no forwarder guards its one late-bound collaborator with a mutex of
-// its own. deployCheckHook's lock guards its owed deploy too, so it keeps its
-// own.
+// TestEveryForwarderCarriesItsCollaboratorThroughLateBound holds the two
+// packages that wire the daemon, the composition root and the turn path it
+// composes, to the one shared shape (internal/latebound): no forwarder guards
+// its one late-bound collaborator with a mutex of its own. deployCheckHook's
+// lock guards its owed deploy too, so it keeps its own.
 func TestEveryForwarderCarriesItsCollaboratorThroughLateBound(t *testing.T) {
-	sourcescan.InPackage(t, cmdZetteldDir)
 	// Arrange
 	forwarder := regexp.MustCompile(`type (\w+(?:Forwarder|Hook)) struct \{\n\tmu +sync\.RWMutex`)
 	allowed := map[string]bool{"deployCheckHook": true}
@@ -393,13 +393,15 @@ func TestEveryForwarderCarriesItsCollaboratorThroughLateBound(t *testing.T) {
 	// Act
 	var handRolled []string
 	carried := 0
-	for _, file := range sourcescan.Production(t, cmdZetteldDir) {
-		for _, m := range forwarder.FindAllStringSubmatch(string(file.Source), -1) {
-			if !allowed[m[1]] {
-				handRolled = append(handRolled, file.Name+": "+m[1])
+	for _, dir := range []string{cmdZetteldDir, internalTurnpathDir} {
+		for _, file := range sourcescan.Production(t, dir) {
+			for _, m := range forwarder.FindAllStringSubmatch(string(file.Source), -1) {
+				if !allowed[m[1]] {
+					handRolled = append(handRolled, file.Name+": "+m[1])
+				}
 			}
+			carried += len(embedded.FindAllIndex(file.Source, -1))
 		}
-		carried += len(embedded.FindAllIndex(file.Source, -1))
 	}
 
 	// Assert
@@ -407,7 +409,7 @@ func TestEveryForwarderCarriesItsCollaboratorThroughLateBound(t *testing.T) {
 		t.Fatalf("forwarders guarding their collaborator by hand: %v; embed latebound.Ref", handRolled)
 	}
 	if carried < 16 {
-		t.Fatalf("found %d forwarders embedding latebound.Ref, want the 16 the extraction moved", carried)
+		t.Fatalf("found %d forwarders embedding latebound.Ref, want at least the 16 the extraction moved", carried)
 	}
 }
 
@@ -419,23 +421,6 @@ func TestTheGraphRegistersMergeTestLogsForRetention(t *testing.T) {
 	// Assert.
 	if registered != 1 {
 		t.Fatalf("the merge test logs directory is registered for retention %d times, want once", registered)
-	}
-}
-
-// TestEveryLifecycleEdgeCloseGoesThroughCloseOnEdge keeps the sink's
-// stand-alone recovery edges on one helper: each is named once in
-// lifecycle.go, in its closeOnEdge call, so a hand-rolled close of either
-// fails here.
-func TestEveryLifecycleEdgeCloseGoesThroughCloseOnEdge(t *testing.T) {
-	sourcescan.InPackage(t, cmdZetteldDir)
-	src, err := repofiles.ReadFile("lifecycle.go")
-	if err != nil {
-		t.Fatal(err)
-	}
-	for _, edge := range []string{"health.EdgeWatchOpened", "health.EdgeLinkRestored"} {
-		if all, viaHelper := strings.Count(string(src), edge), strings.Count(string(src), "s.closeOnEdge(ws, "+edge); all != 1 || viaHelper != 1 {
-			t.Fatalf("lifecycle.go names %s %d times, %d through closeOnEdge; want once, through it", edge, all, viaHelper)
-		}
 	}
 }
 

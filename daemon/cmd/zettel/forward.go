@@ -6,11 +6,9 @@ import (
 	"fmt"
 	"sync"
 	"time"
-	"zettel/daemon/internal/cachelapse"
 	"zettel/daemon/internal/children"
 	repoconfigv1 "zettel/proto/repoconfig/v1"
 
-	conversationv1 "zettel/proto/conversation/v1"
 	zettelv1 "zettel/proto/zettel/v1"
 
 	"zettel/daemon/internal/deploy"
@@ -22,11 +20,9 @@ import (
 	"zettel/daemon/internal/latebound"
 	"zettel/daemon/internal/merge"
 	"zettel/daemon/internal/promptqueue"
-	"zettel/daemon/internal/resolve/feed"
-	"zettel/daemon/internal/resolve/sidebar"
-	"zettel/daemon/internal/resolve/topbar"
 	"zettel/daemon/internal/rollout"
 	"zettel/daemon/internal/server"
+	"zettel/daemon/internal/turnpath"
 	"zettel/daemon/internal/untoldnotice"
 	"zettel/daemon/internal/workspace"
 	"zettel/daemon/internal/wsm"
@@ -220,6 +216,11 @@ type verbsForwarder struct {
 func (f *verbsForwarder) verbs() (workspace.Verbs, bool) {
 	return f.Load()
 }
+
+// attention is the verbs as the turn path tells them what needs the user, false
+// while they do not exist yet: the lifecycle sink records what it could not
+// tell (turnpath.Deps.Attention).
+func (f *verbsForwarder) attention() (turnpath.Attention, bool) { return f.Load() }
 
 // bound answers the workspace verbs for a call made through the forwarder. One
 // made before they are bound is a wiring defect, answered as an error naming
@@ -641,96 +642,11 @@ func (d deployChecks) Resume(ctx context.Context, ws ids.WorkspaceID) error {
 // healthForwarder carries the session watcher's diagnostics verdict to the
 // health reporter, which is built after the fleet the watchers live in.
 type healthForwarder struct {
-	bound latebound.Ref[health.Reporter]
-}
-
-// bind installs the reporter. THE REPORTER OPENS THE NETWORK FAULTS, which the
-// fault surfaces pass to the feed, so it is bound only with the proof that the
-// feed is attached to them.
-func (f *healthForwarder) bind(reporter health.Reporter, attached feedAttached) {
-	if attached.feed == nil {
-		panic("zettel: the health reporter was bound before the feed was attached to the fault surfaces")
-	}
-	f.bound.Bind(reporter)
+	latebound.Ref[health.Reporter]
 }
 
 func (f *healthForwarder) reporter() (health.Reporter, bool) {
-	return f.bound.Load()
-}
-
-// historyForwarder is the feed resolver's history source, which is the session
-// fleet's: the fleet is built after the feed resolver (it routes into it), so
-// the source is bound once the fleet exists.
-type historyForwarder struct {
-	latebound.Ref[historyAndPeers]
-}
-
-// historyAndPeers is what the fleet serves the feed: its history, the ends of
-// its cross-session messages, and the agents its task ids name.
-type historyAndPeers interface {
-	feed.HistorySource
-	feed.PeerDeliverySource
-	feed.VendorTaskSource
-}
-
-// ResolveVendorTask asks through the fleet which agent of a session one vendor
-// task id names. A lookup before the fleet exists is a boot-order defect and
-// fails loudly.
-func (h *historyForwarder) ResolveVendorTask(ctx context.Context, ws ids.WorkspaceID, session, vendorTaskID string) (feed.VendorTaskAgent, error) {
-	fleet, ok := h.Load()
-	if !ok {
-		return feed.VendorTaskAgent{}, errors.New("zettel: a vendor task was resolved before the session fleet was built")
-	}
-	return fleet.ResolveVendorTask(ctx, ws, session, vendorTaskID)
-}
-
-// ReadHistory reads through the fleet. A read before the fleet exists is a
-// boot-order defect and fails loudly rather than reading as "no session".
-func (h *historyForwarder) ReadHistory(ctx context.Context, ws ids.WorkspaceID, target *conversationv1.AgentId, after *conversationv1.HistoryPointer) (*conversationv1.HistoryPage, error) {
-	fleet, ok := h.Load()
-	if !ok {
-		return nil, errors.New("zettel: history was read before the session fleet was built")
-	}
-	return fleet.ReadHistory(ctx, ws, target, after)
-}
-
-// ReadInherited reads a fork's inherited past through the fleet. A read before
-// the fleet exists is a boot-order defect and fails loudly.
-func (h *historyForwarder) ReadInherited(ctx context.Context, ws ids.WorkspaceID, book *conversationv1.AgentId, after *conversationv1.HistoryPointer, throughMs int64) (*conversationv1.HistoryPage, error) {
-	fleet, ok := h.Load()
-	if !ok {
-		return nil, errors.New("zettel: history was read before the session fleet was built")
-	}
-	return fleet.ReadInherited(ctx, ws, book, after, throughMs)
-}
-
-// ResolvePeerDelivery asks through the fleet which sessions hold the two ends
-// of one cross-session message. A lookup before the fleet exists is a
-// boot-order defect and fails loudly.
-func (h *historyForwarder) ResolvePeerDelivery(ctx context.Context, ws ids.WorkspaceID, deliveryID string) (feed.PeerDeliveryEnds, error) {
-	fleet, ok := h.Load()
-	if !ok {
-		return feed.PeerDeliveryEnds{}, errors.New("zettel: a peer delivery was resolved before the session fleet was built")
-	}
-	return fleet.ResolvePeerDelivery(ctx, ws, deliveryID)
-}
-
-// deliveryForwarder carries the fleet's fork to the prompt queue's
-// Exclusively: the fleet is built before the queue, and a fork is made only
-// at a bring-up, after both exist. A fork asked for before the queue is bound
-// is a boot-order defect and fails loudly rather than forking a parent whose
-// deliveries nothing holds.
-type deliveryForwarder struct {
-	latebound.Ref[promptqueue.Queue]
-}
-
-// Exclusively runs PERFORM while the queue delivers nothing to WS.
-func (d *deliveryForwarder) Exclusively(ctx context.Context, ws ids.WorkspaceID, what string, perform func(context.Context) error) error {
-	queue, ok := d.Load()
-	if !ok {
-		return errors.New("zettel: a fork was made before the prompt queue was built")
-	}
-	return queue.Exclusively(ctx, ws, what, perform)
+	return f.Load()
 }
 
 // forkPeersForwarder carries the fleet's forks to the peers that reach the
@@ -777,66 +693,6 @@ func (f *forkPeersForwarder) Await(ctx context.Context, address string, parent i
 		return errForkPeersUnbound
 	}
 	return peers.Await(ctx, address, parent)
-}
-
-// vendorServesForwarder carries the footer's vendor-serves edge
-// (footer.WithVendorServes) to the prompt queue, which is built after the
-// footer. An edge before the queue is bound is a wiring defect, said at ERROR:
-// the prompts held after reconnect would wait for the next edge.
-type vendorServesForwarder struct {
-	latebound.Ref[promptqueue.Queue]
-	log dlog.Logger
-}
-
-// VendorServes tells the queue the workspace's vendor serves again.
-func (f *vendorServesForwarder) VendorServes(ws ids.WorkspaceID, was string) {
-	queue, ok := f.Load()
-	if !ok {
-		f.log.Error("daemon.cmd.vendor_serves", "the vendor served again before the prompt queue was wired; its after-reconnect holds were not released", dlog.Context{
-			dlog.KeyWorkspaceID: string(ws), "vendor_block": was, "invariant_violation": "the queue is bound before any footer edge",
-		})
-		return
-	}
-	queue.OnVendorServes(ws)
-}
-
-// statusChangedForwarder carries the footer's status edge to the roster,
-// which is built after the footer because it takes the footer as its status
-// source.
-type statusChangedForwarder struct {
-	latebound.Ref[sidebar.Resolver]
-	log dlog.Logger
-}
-
-// StatusChanged tells the roster the workspace's footer status moved.
-func (f *statusChangedForwarder) StatusChanged(ws ids.WorkspaceID) {
-	roster, ok := f.Load()
-	if !ok {
-		f.log.Error("daemon.cmd.status_changed", "the footer's status moved before the roster was wired; the row did not re-project it", dlog.Context{
-			dlog.KeyWorkspaceID: string(ws), "invariant_violation": "the roster is bound before any footer edge",
-		})
-		return
-	}
-	roster.FooterStatusChanged(ws)
-}
-
-// shimHoldForwarder carries the roster's shim hold changes to the cache
-// keeper, which is built after the roster.
-type shimHoldForwarder struct {
-	latebound.Ref[*cachelapse.Keeper]
-	log dlog.Logger
-}
-
-// ShimHoldChanged tells the keeper workspace WS's shim hold moved.
-func (f *shimHoldForwarder) ShimHoldChanged(ws ids.WorkspaceID) {
-	keeper, ok := f.Load()
-	if !ok {
-		f.log.Error("daemon.cmd.shim_hold_changed", "a shim hold moved before the cache keeper was wired; its stand-down was not reconciled", dlog.Context{
-			dlog.KeyWorkspaceID: string(ws), "invariant_violation": "the cache keeper is bound before any roster render",
-		})
-		return
-	}
-	keeper.ShimHoldChanged(ws)
 }
 
 // mergeTarget is what the merge forwarder hands on to: the orchestrator's
@@ -1118,52 +974,6 @@ func (f *moveForwarder) MoveOwed(ctx context.Context, ws ids.WorkspaceID) (bool,
 	return m.MoveOwed(ctx, ws)
 }
 
-// childrenForwarder carries the roster's registries and arm moves, and the
-// summary keeper's summaries, to the children tracker, which draws into the
-// feed resolver built after the roster. The roster renders nothing before a
-// registry, and the first registry is installed at the boot's bring-up, after
-// the graph that binds the tracker, so a fact reaching it unbound is a defect
-// in the graph's order, and panics.
-type childrenForwarder struct {
-	latebound.Ref[*children.Tracker]
-}
-
-func (f *childrenForwarder) tracker() *children.Tracker {
-	target, ok := f.Load()
-	if !ok {
-		panic("zettel: a child's fact arrived before the children tracker existed")
-	}
-	return target
-}
-
-// SetRegistry reaches the tracker (sidebar.RegistrySink).
-func (f *childrenForwarder) SetRegistry(reg sidebar.Registry) { f.tracker().SetRegistry(reg) }
-
-// SetMark reaches the tracker (sidebar.MarkSink).
-func (f *childrenForwarder) SetMark(ws ids.WorkspaceID, mark sidebar.Mark) {
-	f.tracker().SetMark(ws, mark)
-}
-
-// SetSharedColumns reaches the tracker (topbar.SharedColumnsSink, through
-// the writer that takes it off the topbar's lock).
-func (f *childrenForwarder) SetSharedColumns(ws ids.WorkspaceID, columns topbar.SharedColumns) {
-	f.tracker().SetSharedColumns(ws, columns)
-}
-
-// columnsFan hands a workspace's topbar shared columns to the children
-// tracker, whose parent footer rows repeat them, and its title to the roster,
-// whose row detail draws it.
-type columnsFan struct {
-	children topbar.SharedColumnsSink
-	title    func(ws ids.WorkspaceID, title string)
-}
-
-// SetSharedColumns states COLUMNS to both (a topbar.SharedColumnsSink).
-func (f columnsFan) SetSharedColumns(ws ids.WorkspaceID, columns topbar.SharedColumns) {
-	f.children(ws, columns)
-	f.title(ws, columns.Title)
-}
-
 // followingsDB is the server's state client, which tells the children tracker
 // every workspace subscription it takes or ends, so the subscriber's
 // subscriptions panel lists the followed workspace, and stops listing it, at
@@ -1189,19 +999,6 @@ func (d followingsDB) UnsubscribeWorkspace(ctx context.Context, subscriber, foll
 		d.tracker.Unfollow(subscriber, followed)
 	}
 	return ended, err
-}
-
-// summaryFan installs every summary in the topbar and hands it to the
-// children tracker, the summary keeper's one Topbar.
-type summaryFan struct {
-	topbar   topbar.Resolver
-	children *childrenForwarder
-}
-
-// SetSummary installs SUMMARY in both.
-func (f summaryFan) SetSummary(ws ids.WorkspaceID, summary wsm.WorkspaceSummary) {
-	f.topbar.SetSummary(ws, summary)
-	f.children.tracker().SetSummary(ws, summary)
 }
 
 // createIntakeVia is the bound verbs' CreateIntake, refused before they

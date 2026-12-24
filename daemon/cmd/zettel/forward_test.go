@@ -7,24 +7,16 @@ import (
 	"reflect"
 	"slices"
 	"testing"
-	"time"
 
-	conversationv1 "zettel/proto/conversation/v1"
-	frontendv1 "zettel/proto/frontend/v1"
 	zettelv1 "zettel/proto/zettel/v1"
 
-	"zettel/daemon/internal/children"
 	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/feedid"
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/landingreports"
 	"zettel/daemon/internal/merge"
 	"zettel/daemon/internal/promptqueue"
-	"zettel/daemon/internal/resolve/feed"
-	"zettel/daemon/internal/resolve/footer"
-	"zettel/daemon/internal/resolve/sidebar"
-	"zettel/daemon/internal/resolve/topbar"
 	"zettel/daemon/internal/rollout"
+	"zettel/daemon/internal/turnpath"
 	"zettel/daemon/internal/workspace"
 	"zettel/daemon/internal/wsm"
 	"zettel/daemon/internal/wsm/wsmtest"
@@ -96,216 +88,6 @@ func TestRelayForwarderCarriesRunInTerminalToTheBoundRelay(t *testing.T) {
 	if len(target.terminalRuns) != 1 || target.terminalRuns[0] != command {
 		t.Fatalf("terminal runs = %v, want the one forwarded", target.terminalRuns)
 	}
-}
-
-// fixedHistory is a feed.HistorySource answering one page.
-type fixedHistory struct{ page *conversationv1.HistoryPage }
-
-func (f fixedHistory) ReadHistory(context.Context, ids.WorkspaceID, *conversationv1.AgentId, *conversationv1.HistoryPointer) (*conversationv1.HistoryPage, error) {
-	return f.page, nil
-}
-
-func (f fixedHistory) ReadInherited(context.Context, ids.WorkspaceID, *conversationv1.AgentId, *conversationv1.HistoryPointer, int64) (*conversationv1.HistoryPage, error) {
-	return f.page, nil
-}
-
-func (f fixedHistory) ResolvePeerDelivery(context.Context, ids.WorkspaceID, string) (feed.PeerDeliveryEnds, error) {
-	return feed.PeerDeliveryEnds{Sender: "session-a", Recipient: "session-b"}, nil
-}
-
-func (f fixedHistory) ResolveVendorTask(context.Context, ids.WorkspaceID, string, string) (feed.VendorTaskAgent, error) {
-	return feed.VendorTaskAgent{Agent: "toolu_spawn", RequestedName: "vetter"}, nil
-}
-
-func TestHistoryForwarderResolvesAVendorTaskThroughTheBoundFleet(t *testing.T) {
-	// Arrange.
-	var f historyForwarder
-	f.Bind(fixedHistory{})
-
-	// Act.
-	got, err := f.ResolveVendorTask(context.Background(), "w1", "agent-main", "a47cd")
-
-	// Assert.
-	if err != nil || got != (feed.VendorTaskAgent{Agent: "toolu_spawn", RequestedName: "vetter"}) {
-		t.Fatalf("ResolveVendorTask = %+v, %v; want the fleet's agent", got, err)
-	}
-}
-
-func TestHistoryForwarderResolvingAVendorTaskBeforeTheFleetIsAnError(t *testing.T) {
-	// Arrange.
-	var f historyForwarder
-
-	// Act.
-	_, err := f.ResolveVendorTask(context.Background(), "w1", "agent-main", "a47cd")
-
-	// Assert.
-	if err == nil {
-		t.Fatal("ResolveVendorTask before the fleet is bound = nil, want the boot-order error")
-	}
-}
-
-func TestHistoryForwarderResolvesAPeerDeliveryThroughTheBoundFleet(t *testing.T) {
-	// Arrange.
-	var f historyForwarder
-	f.Bind(fixedHistory{})
-
-	// Act.
-	got, err := f.ResolvePeerDelivery(context.Background(), "w1", "m-1")
-
-	// Assert.
-	if err != nil || got != (feed.PeerDeliveryEnds{Sender: "session-a", Recipient: "session-b"}) {
-		t.Fatalf("ResolvePeerDelivery = %+v, %v; want the fleet's ends", got, err)
-	}
-}
-
-func TestHistoryForwarderResolvingAPeerDeliveryBeforeTheFleetIsAnError(t *testing.T) {
-	// Arrange.
-	var f historyForwarder
-
-	// Act.
-	_, err := f.ResolvePeerDelivery(context.Background(), "w1", "m-1")
-
-	// Assert.
-	if err == nil {
-		t.Fatal("ResolvePeerDelivery before the fleet is bound = nil, want the boot-order error")
-	}
-}
-
-func TestHistoryForwarderReadsThroughTheBoundFleet(t *testing.T) {
-	// Arrange.
-	want := &conversationv1.HistoryPage{}
-	var f historyForwarder
-	f.Bind(fixedHistory{page: want})
-
-	// Act.
-	got, err := f.ReadHistory(context.Background(), "w1", nil, nil)
-
-	// Assert.
-	if err != nil || got != want {
-		t.Fatalf("ReadHistory = %v, %v; want the fleet's page", got, err)
-	}
-}
-
-func TestHistoryForwarderBeforeTheFleetIsAnError(t *testing.T) {
-	// Arrange.
-	var f historyForwarder
-
-	// Act.
-	_, err := f.ReadHistory(context.Background(), "w1", nil, nil)
-
-	// Assert.
-	if err == nil {
-		t.Fatal("ReadHistory before the fleet was bound answered no error")
-	}
-}
-
-func TestHistoryForwarderReadsInheritedThroughTheBoundFleet(t *testing.T) {
-	// Arrange.
-	want := &conversationv1.HistoryPage{}
-	var f historyForwarder
-	f.Bind(fixedHistory{page: want})
-
-	// Act.
-	got, err := f.ReadInherited(context.Background(), "w1", &conversationv1.AgentId{Value: "book"}, nil, 1)
-
-	// Assert.
-	if err != nil || got != want {
-		t.Fatalf("ReadInherited = %v, %v; want the fleet's page", got, err)
-	}
-}
-
-func TestHistoryForwarderReadsNoInheritedPageBeforeTheFleet(t *testing.T) {
-	// Arrange.
-	var f historyForwarder
-
-	// Act.
-	_, err := f.ReadInherited(context.Background(), "w1", &conversationv1.AgentId{Value: "book"}, nil, 1)
-
-	// Assert.
-	if err == nil {
-		t.Fatal("ReadInherited before the fleet was bound answered no error")
-	}
-}
-
-// exclusiveQueue records the holds the delivery forwarder carried.
-type exclusiveQueue struct {
-	promptqueue.Queue
-	held []ids.WorkspaceID
-}
-
-func (q *exclusiveQueue) Exclusively(ctx context.Context, ws ids.WorkspaceID, _ string, perform func(context.Context) error) error {
-	q.held = append(q.held, ws)
-	return perform(ctx)
-}
-
-func TestDeliveryForwarderHoldsThroughTheBoundQueue(t *testing.T) {
-	// Arrange.
-	queue := &exclusiveQueue{}
-	var d deliveryForwarder
-	d.Bind(queue)
-	ran := false
-
-	// Act.
-	err := d.Exclusively(context.Background(), "w1", "fork", func(context.Context) error { ran = true; return nil })
-
-	// Assert.
-	if err != nil || !ran || len(queue.held) != 1 || queue.held[0] != "w1" {
-		t.Fatalf("Exclusively = %v, ran %v, held %v; want the work run under the queue's hold", err, ran, queue.held)
-	}
-}
-
-func TestDeliveryForwarderBeforeTheQueueRunsNothing(t *testing.T) {
-	// Arrange.
-	var d deliveryForwarder
-	ran := false
-
-	// Act.
-	err := d.Exclusively(context.Background(), "w1", "fork", func(context.Context) error { ran = true; return nil })
-
-	// Assert.
-	if err == nil || ran {
-		t.Fatalf("Exclusively = %v, ran %v; want an error and nothing run", err, ran)
-	}
-}
-
-// servedQueue records the vendor-serves edges the forwarder carried.
-type servedQueue struct {
-	promptqueue.Queue
-	served []ids.WorkspaceID
-}
-
-func (q *servedQueue) OnVendorServes(ws ids.WorkspaceID) { q.served = append(q.served, ws) }
-
-func TestVendorServesForwarderCarriesTheEdgeToTheBoundQueue(t *testing.T) {
-	// Arrange
-	queue := &servedQueue{}
-	f := &vendorServesForwarder{log: dlog.NewTestLogger()}
-	f.Bind(queue)
-
-	// Act
-	f.VendorServes("ws-1", "usage_limit")
-
-	// Assert
-	if !slices.Equal(queue.served, []ids.WorkspaceID{"ws-1"}) {
-		t.Fatalf("served = %v, want [ws-1]", queue.served)
-	}
-}
-
-func TestVendorServesForwarderWithNoQueueIsAWiringDefectAtError(t *testing.T) {
-	// Arrange
-	log := dlog.NewTestLogger()
-	f := &vendorServesForwarder{log: log}
-
-	// Act
-	f.VendorServes("ws-1", "usage_limit")
-
-	// Assert
-	for _, rec := range log.Records() {
-		if rec.Level == "error" && rec.Operation == "daemon.cmd.vendor_serves" {
-			return
-		}
-	}
-	t.Fatalf("no ERROR record of an edge before the queue was bound")
 }
 
 func TestAnUnboundMergeMoverRefusesTheMove(t *testing.T) {
@@ -556,6 +338,21 @@ type publishingVerbs struct {
 func (v *publishingVerbs) PublishRegistry(context.Context) error {
 	v.calls++
 	return v.err
+}
+
+func TestVerbsForwarderAnswersTheAttentionOnlyOnceTheVerbsExist(t *testing.T) {
+	// Arrange.
+	f, target := &verbsForwarder{}, &publishingVerbs{}
+
+	// Act.
+	early, before := f.attention()
+	f.Bind(target)
+	late, after := f.attention()
+
+	// Assert.
+	if before || early != nil || !after || late != turnpath.Attention(target) {
+		t.Fatalf("the attention = (%v, %v) before the verbs and (%v, %v) after, want none, then the verbs", early, before, late, after)
+	}
 }
 
 func TestVerbsForwarderPublishRegistryReachesTheBoundVerbs(t *testing.T) {
@@ -1183,67 +980,6 @@ func TestFoldSweepForwarderSweepingBeforeItIsBoundIsAnError(t *testing.T) {
 	}
 	if _, ok := dlog.FindRecord(log.Records(), dlog.RecordQuery{Level: dlog.LevelError, Operation: "daemon.foldsweep.sweep"}); !ok {
 		t.Fatal("the unbound sweep was not recorded at error")
-	}
-}
-
-// childRowsFeed records every row upserted into a feed, for the children forwarder.
-type childRowsFeed struct{ rows []*frontendv1.FeedRow }
-
-func (f *childRowsFeed) UpsertDurableAt(_ ids.WorkspaceID, _ feedid.Feed, row *frontendv1.FeedRow, _ time.Time) bool {
-	f.rows = append(f.rows, row)
-	return true
-}
-
-type discardOpenChildren struct{}
-
-func (discardOpenChildren) SetOpenChildren(ids.WorkspaceID, []footer.OpenChild) {}
-
-func (discardOpenChildren) SetSubscriptions(ids.WorkspaceID, []footer.OpenChild) {}
-
-type discardClosedChildren struct{}
-
-func (discardClosedChildren) SetClosedChildren(ids.WorkspaceID, []topbar.ClosedChild) {}
-
-func TestChildrenForwarderCarriesARegistryToTheBoundTracker(t *testing.T) {
-	// Arrange
-	feed := &childRowsFeed{}
-	f := &childrenForwarder{}
-	f.Bind(children.New(children.Deps{Feed: feed, Footer: discardOpenChildren{}, Topbar: discardClosedChildren{},
-		Now: time.Now, Log: dlog.NewTestLogger()}))
-	parent := ids.WorkspaceID("ws-parent")
-
-	// Act
-	f.SetRegistry(sidebar.Registry{Workspaces: []wsm.Workspace{{ID: parent}, {ID: "ws-child", Parent: &parent}}})
-
-	// Assert
-	if len(feed.rows) != 1 || feed.rows[0].GetChild() == nil {
-		t.Fatalf("rows = %v, want the child's bubble drawn", feed.rows)
-	}
-}
-
-func TestChildrenForwarderPanicsOnAFactBeforeTheTracker(t *testing.T) {
-	tests := []struct {
-		name string
-		call func(f *childrenForwarder)
-	}{
-		{name: "a registry", call: func(f *childrenForwarder) { f.SetRegistry(sidebar.Registry{}) }},
-		{name: "a mark move", call: func(f *childrenForwarder) { f.SetMark("ws-1", sidebar.Mark{Arm: "ready", Tone: "green"}) }},
-		{name: "a summary", call: func(f *childrenForwarder) {
-			summaryFan{children: f}.children.tracker().SetSummary("ws-1", wsm.WorkspaceSummary{})
-		}},
-	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			defer func() {
-				// Assert
-				if recover() == nil {
-					t.Fatal("the fact reached an unbound forwarder without a panic")
-				}
-			}()
-
-			// Act
-			tt.call(&childrenForwarder{})
-		})
 	}
 }
 

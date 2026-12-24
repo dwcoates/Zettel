@@ -3525,7 +3525,7 @@ Owner ruling, 2026-10-06 (`internal/promptqueue/vendorblock.go`,
   `SubmitSessionAct` are not held by it.
 - **THE RELEASE EDGE** is the footer mutation in which the block stops
   standing (`footer.WithVendorServes`, bound through
-  `cmd/zettel`'s `vendorServesForwarder` to `Queue.OnVendorServes`,
+  `internal/turnpath`'s `vendorServesForwarder` to `Queue.OnVendorServes`,
   which runs off the caller's goroutine and is joined by `Drain`): a session
   (re)start, a rate-limit verdict that is not rejected, a new turn opening, the
   retried call answered, the retried turn ending, Zettel scheduling its own

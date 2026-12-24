@@ -1,4 +1,4 @@
-package main
+package turnpath
 
 import (
 	conversationv1 "zettel/proto/conversation/v1"

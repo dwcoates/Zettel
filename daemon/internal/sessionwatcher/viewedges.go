@@ -27,7 +27,7 @@ import (
 // own hold queued has reached its view, exactly as a call made under the
 // lock had.
 //
-// THE ROSTER IS TOLD THROUGH ITS POSTING VIEW (cmd/zettel graph.go), so
+// THE ROSTER IS TOLD THROUGH ITS POSTING VIEW (internal/turnpath), so
 // a roster edge only takes its place in the roster's queue and the delivery
 // lock is never held across a roster render (sidebar combine.go's lock
 // order): on 2026-11-23 a handover's successor fired the stall on this lock
