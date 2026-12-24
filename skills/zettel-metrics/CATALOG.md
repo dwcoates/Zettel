@@ -285,11 +285,13 @@ How a start of the app is timed (`editor_start`):
 - **`first_page` is the page's own instant**, the frame painted after Emacs
   showed the drawn page, not when Emacs heard of it. A start has none when it
   lands on no page (a cold gate holds it back), when the page shows a refusal,
-  when the person left the page or the window was not visible before the paint,
-  or when the page's frames were held back more than 2s, as behind another
+  when the person switched for themself first (even to the page the start would
+  have landed on), when the page was removed, when the person left the page or the
+  window was not visible before the paint, or when the page's frames were held back more than 2s, as behind another
   app's window. So its count is lower than `all_tabs`'s. The page's records
   `page.first-paint-unseen` and `page.first-paint-held-back` and Emacs's
-  `elisp.webhost.no-first-page`, whose `cause` names it, say which.
+  `elisp.webhost.no-first-page`, whose `cause` names it, say which. Only a page
+  that ended between Emacs's ask and its paint, a frame or two, leaves neither.
 - **A start the host slept or changed its clock through is not recorded at
   all.** The daemon compares the process's age by the wall clock with how long
   the kernel says the host was awake since the process began, and drops the

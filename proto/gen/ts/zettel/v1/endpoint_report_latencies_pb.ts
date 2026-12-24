@@ -1783,9 +1783,10 @@ export enum EditorStartupMilestone {
    * The page of the workspace the startup lands on has its conversation
    * painted in the window: the person can work. Its instant is the page's own,
    * read when its frame was painted, never when the editor heard of it. A
-   * startup that lands on no page never reaches it, nor one whose person left
-   * that page, or whose window was not visible, before it was painted, nor one
-   * whose page's frames were held back longer than a paint takes, as behind
+   * startup that lands on no page never reaches it, nor one whose person
+   * switched for themself before the landing, nor one whose person left that
+   * page, whose page was removed, or whose window was not visible, before it was
+   * painted, nor one whose page's frames were held back longer than a paint takes, as behind
    * another app's window.
    *
    * @generated from enum value: EDITOR_STARTUP_MILESTONE_FIRST_PAGE = 8;

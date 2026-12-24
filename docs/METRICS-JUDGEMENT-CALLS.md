@@ -378,7 +378,8 @@ Each entry says what was decided, why, and what it departs from.
   shown, and the page answers with the wall clock of the second animation frame
   after, the rule a switch is timed by. It can be early by one redisplay of
   Emacs, which puts the page's view in the window. A page the person left first
-  is not timed, since what they waited for was another page. Nor is one held
+  is not timed, since what they waited for was another page. Nor is one they
+  switched to for themself before the start landed on it, one removed, one held
   back at a cold gate, or one whose frames came more than 2s after the ask
   (2.6 times the 760ms a switch takes at the 99th percentile): a window behind
   another app's has no frames, so its paint is when the person came back. That
