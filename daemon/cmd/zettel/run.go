@@ -149,6 +149,11 @@ type hooks struct {
 	// is run with (deploy.ScriptRequirements.WorkConfigRoot), and ON the
 	// features that are on, whose holders alone are declared.
 	Holders func(log dlog.Logger, workRoot string, on features.Set) (holders []holderensure.Holder, install func(ctx context.Context, id string) error, err error)
+	// JoiningLoops is told, as the exit begins to wait for the background
+	// loops, that it does; nil, which production leaves it, is told nothing.
+	// It is a seam because a loop that outlasts the serving lifetime up to that
+	// wait has no other event to end on.
+	JoiningLoops func()
 }
 
 // productionHooks are the real seams.
@@ -867,7 +872,12 @@ func run(ctx context.Context, opts options, h hooks) error {
 			},
 		}.run(serving)
 	})
-	defer teardown.step("join_loops", func() { joinBackgroundLoops(&loops, loopJoinBound, log) })
+	defer teardown.step("join_loops", func() {
+		if h.JoiningLoops != nil {
+			h.JoiningLoops()
+		}
+		joinBackgroundLoops(&loops, loopJoinBound, log)
+	})
 	// AND THE QUEUE'S OWN GOROUTINES, for the same reason and on the same
 	// bound: a classification verdict and a background revival each read and
 	// write the state client off their own goroutine.

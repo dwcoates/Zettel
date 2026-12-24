@@ -3267,7 +3267,9 @@ type bringingUp struct {
 	answeringSequence
 	entered chan struct{}
 	finish  chan struct{}
-	// tornDown closes when the exit takes down what a session start uses.
+	// joining closes when the exit begins to wait for its loops, and tornDown
+	// when it takes down what a session start uses.
+	joining  chan struct{}
 	tornDown chan struct{}
 	left     atomic.Bool
 	// given is what the bring-up was asked to bring up, and joined whether it
@@ -3280,7 +3282,8 @@ type bringingUp struct {
 func newBringingUp(pending ...wsm.Workspace) *bringingUp {
 	return &bringingUp{
 		answeringSequence: answeringSequence{report: boot.Report{PendingBringUp: pending}},
-		entered:           make(chan struct{}), finish: make(chan struct{}), tornDown: make(chan struct{}),
+		entered:           make(chan struct{}), finish: make(chan struct{}),
+		joining: make(chan struct{}), tornDown: make(chan struct{}),
 	}
 }
 
@@ -3298,24 +3301,13 @@ func (s *bringingUp) BringUp(ctx context.Context, pending []wsm.Workspace) boot.
 }
 
 // outlastTheTeardown holds an ended bring-up until the exit is waiting for
-// its loops, or has gone past them: a goroutine's wait reports no event, so
-// the wait is read off the stacks.
+// its loops, or has gone past them.
 func (s *bringingUp) outlastTheTeardown() {
-	stacks := make([]byte, 1<<20)
-	overdue := time.After(spineAnswerBound)
-	for {
-		select {
-		case <-s.tornDown:
-			return
-		case <-overdue:
-			// The test fails on its own bound; this only stops looking.
-			return
-		default:
-		}
-		if strings.Contains(string(stacks[:runtime.Stack(stacks, true)]), ".joinBackgroundLoops(") {
-			return
-		}
-		runtime.Gosched()
+	select {
+	case <-s.joining:
+	case <-s.tornDown:
+	case <-time.After(spineAnswerBound):
+		// The test fails on its own bound; this only stops waiting.
 	}
 }
 
@@ -3435,6 +3427,7 @@ func TestAnExitDuringTheBringUpEndsItBeforeTheTeardown(t *testing.T) {
 	sequence := newBringingUp()
 	th := servingHooks(sequence)
 	leftFirst := false
+	th.hooks.JoiningLoops = func() { close(sequence.joining) }
 	th.hooks.Graph = func(context.Context, process) (*graph, error) {
 		return &graph{StandDownDisabled: noneDisabled, CloseWatchers: func() {
 			leftFirst = sequence.left.Load()
