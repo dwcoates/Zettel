@@ -110,7 +110,7 @@ refuses another checkout's.")
          (zettel-workspace-link--bounce-cause nil)
          (zettel-workspace-link--ending-conn nil)
          (zettel-workspace-link--primary-ended nil)
-         (zettel-workspace-link--shared-handover nil)
+         (zettel-workspace-link--stood-down nil)
          (zettel-workspace-link--successor-owed nil)
          (zettel-workspace-link--kept nil)
          (zettel-workspace-link--successor-timer nil)
@@ -1023,7 +1023,7 @@ Nothing goes down: the daemon that accepts the address next is promoted."
         (should (eq (zettel-workspace-link-primary) redial))
         (should (assq :promote zettel-workspace-test-link--hooks))
         (should-not (assq :down zettel-workspace-test-link--hooks))
-        (should-not zettel-workspace-link--shared-handover)
+        (should-not zettel-workspace-link--stood-down)
         (should (zettel-workspace-test-link--logged-p :info "elisp.link.shared-handover-redial"))))))
 
 ;;;; ---- The outgoing daemon yielded: its successor accepts at the address ----
@@ -1330,6 +1330,50 @@ accepts nothing, so the reconnect loop has to start one."
       (should-not zettel-workspace-link--successor-owed)
       (should zettel-workspace-link--reconnect-timer)
       (should (zettel-workspace-test-link--logged-p :warn "elisp.link.successor-gone")))))
+
+(ert-deftest zettel-workspace-test-link-the-tick-says-whether-the-old-daemon-still-serves ()
+  "Only the successor is gone while the old stream stands, or ended as announced;
+one that broke is a daemon lost."
+  (dolist (case '((:standing t) (:planned t) (:broken nil)))
+    (pcase-let ((`(,old-stream ,served) case))
+      (zettel-workspace-test-link--with-harness
+        ;; Arrange
+        (let ((conn (zettel-workspace-test-link--yielded))
+              (zettel-workspace-link-daemon-gone-function (lambda () t))
+              (seen 'unread))
+          (add-hook 'zettel-workspace-link-down-functions
+                    (lambda (_conn) (setq seen (and zettel-workspace-link-down-still-served t))))
+          (pcase old-stream
+            (:planned (zettel-workspace-test-link--push conn '(:arm :ending :value nil))
+                      (zettel-workspace-test-link--close conn '(:ended)))
+            (:broken (zettel-workspace-test-link--close conn '(:error (:kind :transport)))))
+          ;; Act
+          (zettel-workspace-link--successor-tick)
+          ;; Assert
+          (should (eq seen served))
+          (should-not zettel-workspace-link-down-still-served))))))
+
+(ert-deftest zettel-workspace-test-link-yielded-names-only-the-connection-whose-daemon-yielded ()
+  "A stream opened on the primary stands on it until its daemon yields."
+  (zettel-workspace-test-link--with-harness
+    (let ((conn (zettel-workspace-test-link--connect zettel-workspace-test-link--shared-address)))
+      (should-not (zettel-workspace-link-yielded-p conn))
+      ;; Act
+      (zettel-workspace-test-link--push conn '(:arm :successor-accepting :value nil))
+      ;; Assert
+      (should (zettel-workspace-link-yielded-p conn))
+      (should-not (zettel-workspace-link-yielded-p zettel-workspace-link--pending-successor)))))
+
+(ert-deftest zettel-workspace-test-link-handing-over-holds-while-the-owed-dial-is-lost ()
+  "The yielded primary is still to be promoted off with no successor dialed."
+  (zettel-workspace-test-link--with-harness
+    ;; Arrange
+    (zettel-workspace-test-link--yielded)
+    ;; Act
+    (zettel-workspace-test-link--close zettel-workspace-link--pending-successor '(:error (:kind :transport)))
+    ;; Assert
+    (should-not zettel-workspace-link--pending-successor)
+    (should (zettel-workspace-link-handing-over-p))))
 
 (ert-deftest zettel-workspace-test-link-the-tick-with-no-daemon-left-after-the-old-end-takes-the-link-down ()
   "The old stream ended first and the dial waits on nobody: the end is the loss."

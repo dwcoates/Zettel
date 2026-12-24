@@ -2054,7 +2054,33 @@ told the difference so it can reconnect."
         ;; Act
         (should-error (zettel-workspace-connect-split elsewhere (list stream))))
       ;; Assert
-      (should (string-match-p "elisp.connect.split-stream-off-connection" (car fatals)))
+      (should (string-match-p "elisp.connect.moved-stream-off-connection" (car fatals)))
+      (should (eq (zettel-workspace-connect-stream-conn stream) conn)))))
+
+(ert-deftest zettel-workspace-test-connect-moved-streams-stand-on-the-connection-named ()
+  "A stream moves onto a standing connection to its address, which then owns it."
+  (zettel-workspace-test-connect--with-stream
+    ;; Arrange
+    (let ((to (zettel-workspace-connect-open (zettel-workspace-connect-connection-address conn))))
+      ;; Act
+      (zettel-workspace-connect-move-streams conn to (list stream))
+      (zettel-workspace-connect-close conn)
+      ;; Assert
+      (should (null zettel-workspace-test-connect--closes))
+      (should (eq (zettel-workspace-connect-stream-conn stream) to))
+      (should (equal (zettel-workspace-connect-connection-streams to) (list stream))))))
+
+(ert-deftest zettel-workspace-test-connect-moved-streams-to-another-address-fail-hard ()
+  "A connection at another address reaches another daemon: nothing moves there."
+  (zettel-workspace-test-connect--with-stream
+    ;; Arrange
+    (let ((fatals nil)
+          (elsewhere (zettel-workspace-connect-open "127.0.0.1:1")))
+      (cl-letf (((symbol-function 'zettel-workspace--emit-fatal) (zettel-workspace-test--fatal-into fatals)))
+        ;; Act
+        (should-error (zettel-workspace-connect-move-streams conn elsewhere (list stream))))
+      ;; Assert
+      (should (string-match-p "elisp.connect.moved-streams-to-another-address" (car fatals)))
       (should (eq (zettel-workspace-connect-stream-conn stream) conn)))))
 
 ;;;; ---- Tests: stream acceptance (ON-OPEN) ----
