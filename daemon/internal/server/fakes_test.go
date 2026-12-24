@@ -4144,9 +4144,14 @@ type fakeEmacsMeasure struct {
 	events []string
 	// released is signalled once per release, so a test awaits a stream's end.
 	released chan struct{}
+	// attaching, when set, runs as each attach arrives.
+	attaching func()
 }
 
 func (f *fakeEmacsMeasure) AttachEmacs(pid int) func() {
+	if f.attaching != nil {
+		f.attaching()
+	}
 	f.mu.Lock()
 	f.events = append(f.events, fmt.Sprintf("attach:%d", pid))
 	f.mu.Unlock()
