@@ -16,7 +16,8 @@
  * NOTHING WAITS ON A READ. It runs beside the message loop. An agent is read
  * when its task reports progress or an end, and at each turn's result until one
  * such read succeeds, so a line the vendor had not flushed at one read is taken
- * by a later one, and an agent that ended is not read forever.
+ * by a later one, and an agent that ended is not read again once its transcript
+ * was.
  */
 import * as fs from "node:fs/promises";
 import path from "node:path";
@@ -168,7 +169,7 @@ export class SubagentOutput {
       const unended = [...open].filter((id) => !ended.has(id)).length;
       // AN INTERRUPTED CALL IS ONE OF THESE. Many of them mean the vendor's CLI
       // stopped writing what its calls wrote, as builds before 2.1.311 often did.
-      if (unended > 0) LOGGER.info({ transcript: followed.file, calls: unended }, "a subagent's transcript states no end of some calls; they keep the output they opened with");
+      if (unended > 0) LOGGER.info({ transcript: followed.file, calls: unended }, "a subagent's transcript states no end of some calls yet; until it does they keep the output they opened with");
       return true;
     } finally {
       await file.close();

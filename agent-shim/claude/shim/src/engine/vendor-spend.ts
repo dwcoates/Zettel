@@ -445,8 +445,8 @@ export class VendorSpendLedger {
   /**
    * Take the final output of a call off one of the vendor's stream events: a
    * `message_start` names the response its stream answers, and the
-   * `message_delta` that ends it states what it wrote. Any other message
-   * states no output. AGENT is whose query the event came from: a side query
+   * `message_delta` that ends it states what it wrote, the last one if the
+   * vendor sends several. Any other message states no output. AGENT is whose query the event came from: a side query
    * streams beside the main loop, and neither may end the other's response.
    */
   noteStreamEvent(message: { readonly type?: unknown; readonly event?: unknown; readonly parent_tool_use_id?: unknown }, agent: Agent): void {
@@ -455,6 +455,10 @@ export class VendorSpendLedger {
     const stream = streamKey(agent, message.parent_tool_use_id);
     if (event?.type === "message_start") {
       if (typeof event.message?.id === "string") this.streaming.set(stream, event.message.id);
+      return;
+    }
+    if (event?.type === "message_stop") {
+      this.streaming.delete(stream);
       return;
     }
     if (event?.type !== "message_delta" || event.usage === undefined) return;
@@ -467,7 +471,6 @@ export class VendorSpendLedger {
       );
       return;
     }
-    this.streaming.delete(stream);
     this.settleOutput(messageId, output);
   }
 

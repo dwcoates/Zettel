@@ -235,6 +235,20 @@ describe("VendorSpendLedger", () => {
     expect(ledger.snapshot().map((entry) => [entry.model, entry.tokens?.output])).toEqual([[MODEL, 70n], ["other-model", 1n]]);
   });
 
+  it("takes the last of several deltas of one response, and forgets it at its stop", () => {
+    // Arrange
+    const ledger = new VendorSpendLedger();
+    ledger.countMessage(assistant("m1", usage(1000, 0, 3, 1)), MAIN_AGENT, C.USER_PROMPT, AT);
+    ledger.noteStreamEvent(streamEvent({ type: "message_start", message: { id: "m1" } }), MAIN_AGENT);
+    // Act
+    ledger.noteStreamEvent(streamEvent({ type: "message_delta", usage: { output_tokens: 70 } }), MAIN_AGENT);
+    ledger.noteStreamEvent(streamEvent({ type: "message_delta", usage: { output_tokens: 90 } }), MAIN_AGENT);
+    ledger.noteStreamEvent(streamEvent({ type: "message_stop" }), MAIN_AGENT);
+    // Assert
+    expect(only(ledger).tokens?.output).toBe(90n);
+    expect(ledger.carry().streaming.size).toBe(0);
+  });
+
   it("ends no response of the main loop with a side query's, nor the other way round", () => {
     // Arrange: both answer at once, on one ledger.
     const ledger = new VendorSpendLedger();
