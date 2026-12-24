@@ -585,7 +585,7 @@ of what PATH holds instead."
      (t (format "<%s is empty>" path)))))
 
 (defun zettel-workspace--frontend-run-log-tail ()
-  "External-boundary wrapper: the last line of `daemon.run.log\=' that says something.
+  "External-boundary wrapper: the last telling line of `daemon.run.log\='.
 Returns a DESCRIPTION when there is no line to return — an unreadable or
 empty run log is itself the diagnosis, and answering nil would hand the
 caller a blank where the reason belongs."
