@@ -240,7 +240,12 @@ func (c *sharedCarry) carry(t *testing.T) string {
 		c.failed = fmt.Sprintf(format, args...)
 		t.Fatalf("the shared carry failed: %s", c.failed)
 	}
-	c.failed = "its build ended while it was starting"
+	// ended says how far the build got when a helper's own Fatal ends it, whose
+	// message only the test that built the carry shows.
+	ended := func(doing string) string {
+		return fmt.Sprintf("its build, by %s, which reports why, ended while %s", t.Name(), doing)
+	}
+	c.failed = ended("starting")
 	path := layout3Fixture(t)
 	s, err := openStore(context.Background(), path, writingDSNFor(path, true), false, []Option{WithUnsyncedWrites()})
 	if err != nil {
@@ -253,7 +258,7 @@ func (c *sharedCarry) carry(t *testing.T) string {
 	exec := func(query string, args ...any) {
 		t.Helper()
 		if _, err := s.db().ExecContext(context.Background(), query, args...); err != nil {
-			fail("%s: %q: %v", c.failed, query, err)
+			fail("write a case's rows: %s: %q: %v", c.failed, query, err)
 		}
 	}
 	written := map[*carriedCase]bool{}
@@ -265,13 +270,13 @@ func (c *sharedCarry) carry(t *testing.T) string {
 			// The rows are written without foreign keys enforced, as execRaw
 			// writes them: a case names only the rows it is about, not the
 			// ones a real file would hold beside them.
-			c.failed = fmt.Sprintf("its build ended while writing the rows of %q before step %d (%s)", joined.name, m.To, m.Name)
+			c.failed = ended(fmt.Sprintf("writing the rows of %q before step %d (%s)", joined.name, m.To, m.Name))
 			exec(`PRAGMA foreign_keys = OFF`)
 			joined.write(t, exec)
 			exec(`PRAGMA foreign_keys = ON`)
 			written[joined] = true
 		}
-		c.failed = fmt.Sprintf("its build ended while applying step %d (%s)", m.To, m.Name)
+		c.failed = ended(fmt.Sprintf("applying step %d (%s)", m.To, m.Name))
 		if err := s.applyMigration(context.Background(), m); err != nil {
 			fail("apply step %d (%s): %v", m.To, m.Name, err)
 		}
@@ -281,7 +286,7 @@ func (c *sharedCarry) carry(t *testing.T) string {
 			fail("the rows of %q were never written: no step of the list follows layout %d or is named %q", joined.name, joined.layout, joined.before)
 		}
 	}
-	c.failed = "its build ended while finishing"
+	c.failed = ended("finishing")
 	if err := s.Close(); err != nil {
 		fail("close it: %v", err)
 	}
@@ -297,8 +302,8 @@ func (c *sharedCarry) carry(t *testing.T) string {
 	return finished.Name()
 }
 
-// commonCarry carries every case that reads only rows it names, whatever
-// other cases write beside them.
+// commonCarry carries every case that reads only rows it names, or whole
+// tables no other of its cases writes.
 //
 // orderCarry carries the few cases whose rows or assertions would meet another
 // case's there: one that reads a whole list (every repository, every

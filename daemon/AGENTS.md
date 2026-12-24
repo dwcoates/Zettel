@@ -2427,7 +2427,8 @@ Every case still reads its own copy of the finished file.
   `commonCarry.rows(name, layout, write)`, whose rows are written at the layout
   before the step on the one chain all such cases share, and `rows.open(t)` in
   the test. The rows name workspaces, queues and turns no other case names, and
-  the assertions name them. `orderCarry` is for the few cases that would meet
+  the assertions name them, or read a table no other case of the carry writes.
+  `orderCarry` is for the few cases that would meet
   another's rows there: one that reads a whole list, or one whose table holds a
   single row, or whose names or keys a `commonCarry` case also uses. A case
   about one step names it with `rowsBefore` instead of its layout.

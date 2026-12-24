@@ -46,7 +46,7 @@ func TestEveryFakeStoreCompletesItsLeadsThroughWsmtest(t *testing.T) {
 func TestEveryTestOpensItsStateThroughWsmtest(t *testing.T) {
 	// Arrange
 	root := sourcescan.DaemonRoot(t)
-	opens := regexp.MustCompile(`\bwsm\.(Open|OpenInMemory)\(`)
+	opens := regexp.MustCompile(`\bwsm\.(Open|OpenInMemory|OpenJoining)\b`)
 	read := 0
 
 	// Act
@@ -75,8 +75,10 @@ func TestEveryTestOpensItsStateThroughWsmtest(t *testing.T) {
 		read++
 
 		// Assert
-		if at := opens.FindIndex(src); at != nil {
-			t.Errorf("%s:%d opens a state database of its own; use wsmtest.OpenMemory, OpenFile, FreshFile or MemoryOnDemand", path, 1+bytes.Count(src[:at[0]], []byte("\n")))
+		for i, line := range bytes.Split(src, []byte("\n")) {
+			if code, _, _ := bytes.Cut(line, []byte("//")); opens.Match(code) {
+				t.Errorf("%s:%d opens a state database of its own; use wsmtest.OpenMemory, OpenFile, FreshFile or MemoryOnDemand", path, i+1)
+			}
 		}
 		return nil
 	})
