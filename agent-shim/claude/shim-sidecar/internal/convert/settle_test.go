@@ -105,9 +105,7 @@ func TestOrphanToolResultIsResidueRatherThanAnInventedParent(t *testing.T) {
 func TestExemptToolCallProducesNoEntryAtAll(t *testing.T) {
 	// Arrange. A DROP IS NOT RESIDUE: filing an exempt built-in as unknown would
 	// pollute the very query built to find real modelling gaps.
-	tests := []string{"TaskOutput", "TaskGet", "TaskList", "ToolSearch", "NotebookEdit", "REPL",
-		"ListMcpResources", "ReadMcpResource", "SendFeedback"}
-	for _, tool := range tests {
+	for tool := range exemptTools {
 		t.Run(tool, func(t *testing.T) {
 			c := newTestConverter(t)
 

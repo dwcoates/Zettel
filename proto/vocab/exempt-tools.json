@@ -1,0 +1,41 @@
+{
+  "_comment": [
+    "THE EXEMPT SET: the vendor's built-in tools conversation.v1 deliberately",
+    "does not carry. A call to one is dropped: no activity, no AgentUnmodeled,",
+    "no unmodeled warning.",
+    "",
+    "The shim (TypeScript) converts the calls off the stream; the sidecar (Go)",
+    "converts the same calls off the transcript files. Two languages cannot",
+    "compile one constant, so each holds its own set, with each member's reason",
+    "beside it, and each asserts it is EXACTLY this list. A tool one producer",
+    "drops and the other carries fails a suite, instead of reaching the feed",
+    "from one side only.",
+    "",
+    "No tool is exempt in only one producer. The shim's set is `EXEMPT_TOOLS`",
+    "(agent-shim/claude/shim/src/convert/tool-calls.ts), the sidecar's is",
+    "`exemptTools` (agent-shim/claude/shim-sidecar/internal/convert/exempt.go)."
+  ],
+  "tools": [
+    "BashOutput",
+    "ClaudeDesign",
+    "ListAgents",
+    "ListMcpResources",
+    "NotebookEdit",
+    "Projects",
+    "ProposeSkills",
+    "REPL",
+    "ReadMcpResource",
+    "ReadMcpResourceDir",
+    "RefreshMcpTools",
+    "RemoteTrigger",
+    "SendFeedback",
+    "ShowOnboardingRolePicker",
+    "TaskGet",
+    "TaskList",
+    "TaskOutput",
+    "TaskStop",
+    "TodoWrite",
+    "ToolSearch",
+    "Workflow"
+  ]
+}

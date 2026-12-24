@@ -455,7 +455,7 @@ var Suites = []Suite{
 			// The root package's scans walk the sidecar's own tree.
 			".": {"agent-shim/claude/shim-sidecar/"},
 		}, Inputs: []string{
-			"proto/vocab/zettel-tools.json", "testdata/corpus/", "testdata/projects/", "logging-contract.md",
+			"proto/vocab/zettel-tools.json", "proto/vocab/exempt-tools.json", "testdata/corpus/", "testdata/projects/", "logging-contract.md",
 			// The mocked vendor's scenarios, as the shim's suite generates and
 			// keeps them fresh: this suite reads their files and never boots
 			// the shim.
