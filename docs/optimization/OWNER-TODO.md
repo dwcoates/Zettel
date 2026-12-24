@@ -31,3 +31,21 @@ Each entry:
     out of it sooner.
 - Waits on the answer: that one setting, because it is Claude Code's own config.
 - Goes ahead without it: everything else in the area.
+
+## How old a daemon database must a new version still open?
+
+Today a new Zettel opens a database written by any version since October, by
+running up to 263 upgrade steps in turn. Your own database takes each step once
+and never needs it again. The steps matter only to an install that has not been
+updated for a while.
+
+- Raised by: Pruning, `test-pruning`, 2026-12-23
+- Options:
+  1. Recommended: open databases up to 30 days old. An older one is refused with a
+     message naming the release to install first, which still holds every step. The
+     old steps and their tests go, some 170 tests and 3,800 lines at most, in the
+     most expensive unit test package there is.
+  2. Keep every step for good. Each new step then makes every older step's test
+     slower.
+- Waits on the answer: removing old steps and their tests.
+- Goes ahead without it: making the package's other tests cheaper.
