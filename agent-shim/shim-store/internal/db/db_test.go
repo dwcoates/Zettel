@@ -7,11 +7,15 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"os"
 	"path/filepath"
 	"strings"
 	"syscall"
 	"testing"
+
+	sqlite3 "modernc.org/sqlite/lib"
+	"modernc.org/sqlite/vfs"
 
 	conversationv1 "zettel/proto/conversation/v1"
 	storev1 "zettel/proto/store/v1"
@@ -499,7 +503,7 @@ func TestOpenRecordsAFirstCreateWithoutWarning(t *testing.T) {
 	}
 }
 
-func TestOpenNukesADatabaseStampedAtAnotherVersion(t *testing.T) {
+func TestOpenStartsAnewBesideADatabaseOfANewerVersion(t *testing.T) {
 	// Arrange: a store with a row in it, re-stamped at a version ABOVE this
 	// binary's — a database only a newer store could have written.
 	path := filepath.Join(t.TempDir(), "store.db")
@@ -522,14 +526,14 @@ func TestOpenNukesADatabaseStampedAtAnotherVersion(t *testing.T) {
 	}
 	defer second.Close() //nolint:errcheck // test teardown
 
-	// Assert: the rows are gone and the stamp is this binary's.
+	// Assert: the new database is empty and the stamp is this binary's.
 	if got := scalar[int](t, second, `SELECT COUNT(*) FROM entry`); got != 0 {
-		t.Fatalf("entry rows after nuke = %d, want 0", got)
+		t.Fatalf("entry rows in the new database = %d, want 0", got)
 	}
 	if got := scalar[int](t, second, `SELECT version FROM schema_meta`); got != SchemaVersion {
 		t.Fatalf("schema version = %d, want %d", got, SchemaVersion)
 	}
-	s.assertLogged(t, "error", "removing the database file and its WAL siblings and recreating")
+	s.assertLogged(t, "error", "it is set aside as ")
 }
 
 func TestOpenRecordsASupersededSchemaVersionAtInfo(t *testing.T) {
@@ -623,7 +627,7 @@ func TestOpenNamesBothVersionsWhenItReplacesASupersededSchema(t *testing.T) {
 func TestOpenReportsADatabaseCarryingNoSchemaStampAsAnError(t *testing.T) {
 	// Arrange: tables, but no `schema_meta` — version 0. That is somebody
 	// else's file at the store's path, never a version of ours this binary
-	// superseded, so it is discarded loudly rather than as a routine bump.
+	// superseded, so it is set aside loudly rather than deleted as a routine bump.
 	path := filepath.Join(t.TempDir(), "store.db")
 	staged, err := sql.Open("sqlite", "file:"+path)
 	if err != nil {
@@ -643,11 +647,11 @@ func TestOpenReportsADatabaseCarryingNoSchemaStampAsAnError(t *testing.T) {
 	defer d.Close() //nolint:errcheck // test teardown
 
 	// Assert
-	s.assertLogged(t, "error", "is not a version it superseded")
+	s.assertLogged(t, "error", "was not created by this binary")
 }
 
-func TestOpenRemovesTheFileOfADatabaseStampedAtAnotherVersion(t *testing.T) {
-	// Arrange: a foreign shape is DISCARDED BY UNLINK, never emptied in place.
+func TestOpenRemovesTheFileOfASupersededDatabase(t *testing.T) {
+	// Arrange: a superseded shape is DISCARDED BY UNLINK, never emptied in place.
 	// DROP TABLE walks every page of what it discards, and on a multi-gigabyte
 	// events.db that is minutes of boot with no socket — long enough that a
 	// deploy waiting on the socket gives up and leaves the stack half-bounced.
@@ -657,7 +661,7 @@ func TestOpenRemovesTheFileOfADatabaseStampedAtAnotherVersion(t *testing.T) {
 	if err != nil {
 		t.Fatalf("first open: %v", err)
 	}
-	if _, err := first.sql.Exec(`UPDATE schema_meta SET version = 99`); err != nil {
+	if _, err := first.sql.Exec(`UPDATE schema_meta SET version = ?`, SchemaVersion-1); err != nil {
 		t.Fatalf("restamp: %v", err)
 	}
 	first.Close() //nolint:errcheck // reopened below
@@ -677,7 +681,7 @@ func TestOpenRemovesTheFileOfADatabaseStampedAtAnotherVersion(t *testing.T) {
 	}
 }
 
-func TestOpenRemovesTheWalSiblingsOfADatabaseStampedAtAnotherVersion(t *testing.T) {
+func TestOpenRemovesTheWalSiblingsOfASupersededDatabase(t *testing.T) {
 	// Arrange: a -wal or -shm left beside a recreated database belongs to the
 	// file that was just discarded, and SQLite meeting it on the next open is
 	// how a "fresh" store comes up carrying fragments of the one it replaced.
@@ -688,7 +692,7 @@ func TestOpenRemovesTheWalSiblingsOfADatabaseStampedAtAnotherVersion(t *testing.
 	if err != nil {
 		t.Fatalf("first open: %v", err)
 	}
-	if _, err := first.sql.Exec(`UPDATE schema_meta SET version = 99`); err != nil {
+	if _, err := first.sql.Exec(`UPDATE schema_meta SET version = ?`, SchemaVersion-1); err != nil {
 		t.Fatalf("restamp: %v", err)
 	}
 	first.Close() //nolint:errcheck // reopened below
@@ -719,42 +723,51 @@ func TestOpenRemovesTheWalSiblingsOfADatabaseStampedAtAnotherVersion(t *testing.
 	}
 }
 
-func TestOpenSurfacesAFailureToRemoveTheDatabaseItMustDiscard(t *testing.T) {
-	// Arrange: a database this binary must replace, in a directory nothing may
-	// be unlinked from. A store that cannot discard the file in its way has no
-	// database at all, so the boot fails rather than continuing over it.
-	dir := t.TempDir()
-	path := filepath.Join(dir, "store.db")
-	staged, err := sql.Open("sqlite", "file:"+path)
-	if err != nil {
-		t.Fatalf("staging a foreign database: %v", err)
-	}
-	if _, err := staged.Exec(`CREATE TABLE schema_meta (version INTEGER NOT NULL);
-	  INSERT INTO schema_meta(version) VALUES (99);`); err != nil {
-		t.Fatalf("staging a foreign schema: %v", err)
-	}
-	staged.Close() //nolint:errcheck // staged and done
-	if err := os.Chmod(dir, 0o500); err != nil {
-		t.Fatalf("chmod: %v", err)
-	}
-	t.Cleanup(func() { _ = os.Chmod(dir, 0o700) })
-	s, log := newSink(t)
-
-	// Act
-	d, err := OpenWithOptions(path, log, Options{unsynced: true})
-
-	// Assert
-	if err == nil {
-		d.Close() //nolint:errcheck // the open should not have succeeded
-		t.Fatal("OpenWithOptions = nil, want the un-removable database surfaced")
-	}
-	if !errors.Is(err, ErrStorage) {
-		t.Fatalf("error = %v, want an ErrStorage", err)
-	}
-	s.assertLogged(t, "error", "removing the superseded database failed")
+// failFirstOpen makes Open's first attempt fail with err.
+func failFirstOpen(t *testing.T, err error) {
+	t.Helper()
+	previous := openFirst
+	t.Cleanup(func() { openFirst = previous })
+	openFirst = func(poolDSNs, string, *logging.Logger, Options, func() int64) (*DB, error) { return nil, err }
 }
 
-func TestOpenNukesADatabaseWhoseTableSetDiffers(t *testing.T) {
+func TestOpenSurfacesAFailureToTakeTheDatabaseOutOfItsWay(t *testing.T) {
+	for _, tt := range []struct {
+		name    string
+		version int
+		says    string
+	}{
+		{"deleting a superseded one", SchemaVersion - 1, "removing the superseded database failed"},
+		{"setting a newer one aside", SchemaVersion + 1, "so the store does not start"},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange: a database this binary must replace, in a directory nothing
+			// may be unlinked from. A store that cannot clear the path has no
+			// database at all, so the boot fails rather than continuing over it.
+			path := closedStore(t)
+			before := filesBeside(t, path)
+			failFirstOpen(t, &schemaMismatchError{version: tt.version, tables: schemaTables})
+			if err := os.Chmod(filepath.Dir(path), 0o500); err != nil {
+				t.Fatalf("chmod: %v", err)
+			}
+			t.Cleanup(func() { _ = os.Chmod(filepath.Dir(path), 0o700) })
+
+			// Act
+			s, err := refusedOpen(t, path)
+
+			// Assert
+			if !errors.Is(err, ErrStorage) || !errors.Is(err, os.ErrPermission) {
+				t.Fatalf("error = %v, want an ErrStorage for what the directory refused", err)
+			}
+			s.assertLogged(t, "error", tt.says)
+			if after := filesBeside(t, path); !maps.Equal(after, before) {
+				t.Fatalf("the files are no longer what they were: %d, want %d", len(after), len(before))
+			}
+		})
+	}
+}
+
+func TestOpenStartsAnewBesideADatabaseWhoseTableSetDiffers(t *testing.T) {
 	// Arrange: the right stamp on a shape this binary did not create.
 	path := filepath.Join(t.TempDir(), "store.db")
 	_, log := newSink(t)
@@ -783,7 +796,7 @@ func TestOpenNukesADatabaseWhoseTableSetDiffers(t *testing.T) {
 	if !slicesEqual(tables, schemaTables) {
 		t.Fatalf("tables = %v, want %v", tables, schemaTables)
 	}
-	s.assertLogged(t, "error", "removing the database file and its WAL siblings and recreating")
+	s.assertLogged(t, "error", "it is set aside as ")
 }
 
 func TestOpenLeavesAMatchingDatabaseUntouched(t *testing.T) {
@@ -1112,7 +1125,7 @@ func TestCloseReportsADoubleCloseAsAStorageFailure(t *testing.T) {
 	}
 }
 
-func TestOpenNukesAFileThatIsNotADatabaseAtAll(t *testing.T) {
+func TestOpenStartsAnewBesideAFileThatIsNotADatabaseAtAll(t *testing.T) {
 	// Arrange: a truncated copy, a half-written file, somebody's notes. A --db
 	// path this binary cannot read is the SAME situation as a schema it did not
 	// create, and refusing to boot would wedge the service on bytes nobody can
@@ -1134,10 +1147,10 @@ func TestOpenNukesAFileThatIsNotADatabaseAtAll(t *testing.T) {
 	if got := scalar[int](t, d, `SELECT version FROM schema_meta`); got != SchemaVersion {
 		t.Fatalf("schema version = %d, want %d", got, SchemaVersion)
 	}
-	s.assertLogged(t, "error", "cannot be read by this binary")
+	s.assertLogged(t, "error", "it is set aside as ")
 }
 
-func TestNukingAnUnreadableDatabaseIsOneErrorRecordNamingTheCauseAndTheFile(t *testing.T) {
+func TestSettingAnUnreadableDatabaseAsideIsOneErrorRecordNamingTheCauseAndTheFile(t *testing.T) {
 	// Arrange.
 	path := filepath.Join(t.TempDir(), "store.db")
 	if err := os.WriteFile(path, []byte("this is not a SQLite database"), 0o600); err != nil {
@@ -1165,6 +1178,395 @@ func TestNukingAnUnreadableDatabaseIsOneErrorRecordNamingTheCauseAndTheFile(t *t
 	context, _ := errored[0]["context"].(map[string]any)
 	if cause, _ := context["error"].(string); cause == "" || context["db"] != path {
 		t.Fatalf("the nuke record's context = %v, want the cause and db %q", context, path)
+	}
+}
+
+// closedStore is the path of a store that holds one entry and is closed.
+func closedStore(t *testing.T) string {
+	t.Helper()
+	d, _ := newFileStore(t)
+	writeOne(t, d, "a")
+	if err := d.Close(); err != nil {
+		t.Fatalf("Close: %v", err)
+	}
+	return d.path
+}
+
+// refusedOpen opens a store that must not open, and answers what it logged.
+func refusedOpen(t *testing.T, path string) (*sink, error) {
+	t.Helper()
+	s, log := newSink(t)
+	d, err := OpenWithOptions(path, log, Options{unsynced: true, Now: func() int64 { return testNow }})
+	if err == nil {
+		d.Close() //nolint:errcheck // it should not have opened
+		t.Fatal("the store opened, want a refusal")
+	}
+	return s, err
+}
+
+// filesBeside is every file in the directory of path, with what is in it.
+func filesBeside(t *testing.T, path string) map[string]string {
+	t.Helper()
+	entries, err := os.ReadDir(filepath.Dir(path))
+	if err != nil {
+		t.Fatalf("ReadDir: %v", err)
+	}
+	files := map[string]string{}
+	for _, entry := range entries {
+		body, err := os.ReadFile(filepath.Join(filepath.Dir(path), entry.Name()))
+		if err != nil {
+			t.Fatalf("ReadFile: %v", err)
+		}
+		files[entry.Name()] = string(body)
+	}
+	return files
+}
+
+// realFailure answers the error SQLite itself gives for one kind of failure,
+// made without using anything up.
+func realFailure(t *testing.T, kind string) error {
+	t.Helper()
+	dir := t.TempDir()
+	path := filepath.Join(dir, "other.db")
+	open := func(name string) *sql.DB {
+		pool, err := sql.Open("sqlite", "file:"+name)
+		if err != nil {
+			t.Fatalf("sql.Open: %v", err)
+		}
+		pool.SetMaxOpenConns(1)
+		t.Cleanup(func() { pool.Close() }) //nolint:errcheck // test teardown
+		return pool
+	}
+	exec := func(pool *sql.DB, statement string) error {
+		_, err := pool.Exec(statement)
+		return err
+	}
+	must := func(pool *sql.DB, statement string) {
+		if err := exec(pool, statement); err != nil {
+			t.Fatalf("%s: %v", statement, err)
+		}
+	}
+	const table = `CREATE TABLE t (a); INSERT INTO t VALUES (zeroblob(9000))`
+	switch kind {
+	case "a lock held elsewhere":
+		holder := open(path)
+		must(holder, table)
+		must(holder, `BEGIN EXCLUSIVE`)
+		return exec(open(path+"?_pragma=busy_timeout(0)"), `INSERT INTO t VALUES (1)`)
+	case "a full disk":
+		pool := open(path)
+		must(pool, table)
+		must(pool, `PRAGMA max_page_count=1`)
+		return exec(pool, `INSERT INTO t VALUES (zeroblob(100000))`)
+	case "an I/O error":
+		// A directory has a size and cannot be read.
+		if err := os.Mkdir(path, 0o700); err != nil {
+			t.Fatalf("Mkdir: %v", err)
+		}
+		name, files, err := vfs.New(os.DirFS(dir))
+		if err != nil {
+			t.Fatalf("vfs.New: %v", err)
+		}
+		t.Cleanup(func() { files.Close() }) //nolint:errcheck // test teardown
+		return exec(open("other.db?vfs="+name), `SELECT * FROM t`)
+	case "a file that cannot be opened":
+		return exec(open(filepath.Join(dir, "missing", "other.db")), `CREATE TABLE t (a)`)
+	case "a file that may not be written":
+		must(open(path), table)
+		return exec(open(path+"?mode=ro"), `INSERT INTO t VALUES (1)`)
+	case "a wrong statement":
+		return exec(open(path), `SELECT nothing FROM nowhere`)
+	case "no database":
+		if err := os.WriteFile(path, []byte(strings.Repeat("no database at all ", 100)), 0o600); err != nil {
+			t.Fatalf("WriteFile: %v", err)
+		}
+		return exec(open(path), `CREATE TABLE t (a)`)
+	case "a damaged database":
+		pool := open(path)
+		must(pool, table)
+		if err := pool.Close(); err != nil {
+			t.Fatalf("Close: %v", err)
+		}
+		overwrite(t, path, 4096, strings.Repeat("\xff", 4096))
+		return exec(open(path), `INSERT INTO t VALUES (1)`)
+	}
+	t.Fatalf("no failure of kind %q", kind)
+	return nil
+}
+
+// overwrite puts body into a file at an offset and answers what was there.
+func overwrite(t *testing.T, path string, at int64, body string) string {
+	t.Helper()
+	f, err := os.OpenFile(path, os.O_RDWR, 0)
+	if err != nil {
+		t.Fatalf("OpenFile: %v", err)
+	}
+	defer f.Close() //nolint:errcheck // the writes are checked
+	before := make([]byte, len(body))
+	if _, err := f.ReadAt(before, at); err != nil {
+		t.Fatalf("ReadAt: %v", err)
+	}
+	if _, err := f.WriteAt([]byte(body), at); err != nil {
+		t.Fatalf("WriteAt: %v", err)
+	}
+	return string(before)
+}
+
+func TestOnlyADamagedOrForeignFileIsUnreadable(t *testing.T) {
+	for _, tt := range []struct {
+		kind       string
+		code       int
+		unreadable bool
+	}{
+		{"a lock held elsewhere", sqlite3.SQLITE_BUSY, false},
+		{"a full disk", sqlite3.SQLITE_FULL, false},
+		{"an I/O error", sqlite3.SQLITE_IOERR, false},
+		{"a file that cannot be opened", sqlite3.SQLITE_CANTOPEN, false},
+		{"a file that may not be written", sqlite3.SQLITE_READONLY, false},
+		{"a wrong statement", sqlite3.SQLITE_ERROR, false},
+		{"no database", sqlite3.SQLITE_NOTADB, true},
+		{"a damaged database", sqlite3.SQLITE_CORRUPT, true},
+	} {
+		t.Run(tt.kind, func(t *testing.T) {
+			// Arrange
+			err := storagef(realFailure(t, tt.kind), "wrapped")
+
+			// Act
+			code, failed := sqliteCode(err)
+
+			// Assert
+			if !failed || code != tt.code {
+				t.Errorf("sqliteCode(%v) = %d, %t; want %d", err, code, failed, tt.code)
+			}
+			if got := unreadableDatabase(err); got != tt.unreadable {
+				t.Errorf("unreadableDatabase(%v) = %t, want %t", err, got, tt.unreadable)
+			}
+		})
+	}
+	if code, failed := sqliteCode(errors.New("not SQLite's")); failed || code != 0 {
+		t.Errorf("sqliteCode of another error = %d, %t; want none", code, failed)
+	}
+}
+
+// A full disk or another process's lock says nothing about the records in the
+// file, so the start fails and the next one finds them all.
+func TestAStartThatFailsForAnotherReasonThanTheFileChangesNothing(t *testing.T) {
+	sqlites := func(kind string) func(*testing.T) error {
+		return func(t *testing.T) error { return realFailure(t, kind) }
+	}
+	other := func(err error) func(*testing.T) error { return func(*testing.T) error { return err } }
+	for _, tt := range []struct {
+		name string
+		fail func(*testing.T) error
+	}{
+		{"a full disk", sqlites("a full disk")},
+		{"a read error", sqlites("an I/O error")},
+		{"a write error", other(&os.PathError{Op: "write", Path: "store.db", Err: syscall.EIO})},
+		{"a lock held elsewhere", sqlites("a lock held elsewhere")},
+		{"a file that may not be written", sqlites("a file that may not be written")},
+		{"permission denied", other(&os.PathError{Op: "open", Path: "store.db", Err: syscall.EACCES})},
+		{"a file that cannot be opened", sqlites("a file that cannot be opened")},
+		{"too many open files", other(&os.PathError{Op: "open", Path: "store.db", Err: syscall.EMFILE})},
+		{"a cancelled open", other(context.Canceled)},
+		{"a cause nobody thought of", other(errors.New("something else"))},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange: the store before this one was killed, so its log is there.
+			path := closedStore(t)
+			for _, sibling := range []string{"-wal", "-shm"} {
+				if err := os.WriteFile(path+sibling, []byte("the killed store's "+sibling), 0o600); err != nil {
+					t.Fatalf("WriteFile: %v", err)
+				}
+			}
+			before := filesBeside(t, path)
+			failure := storagef(tt.fail(t), "opening the database")
+			failFirstOpen(t, failure)
+
+			// Act
+			s, err := refusedOpen(t, path)
+
+			// Assert
+			if !errors.Is(err, failure) {
+				t.Errorf("Open = %v, want %v", err, failure)
+			}
+			if after := filesBeside(t, path); !maps.Equal(after, before) {
+				t.Error("the files are no longer what they were, byte for byte")
+			}
+			if said := recordsAtLevel(t, s, "error"); len(said) != 1 || !strings.Contains(said[0], "left as they are") || !strings.Contains(said[0], failure.Error()) {
+				t.Errorf("error records = %q, want one that names the cause", said)
+			}
+		})
+	}
+}
+
+// SQLite reports a read that the drive failed inside a statement as damage, so its
+// first word moves nothing.
+func TestDamageIsBelievedOnlyWhenReadAndSaidAgain(t *testing.T) {
+	damaged := realFailure(t, "a damaged database")
+	locked := realFailure(t, "a lock held elsewhere")
+	for _, tt := range []struct {
+		name string
+		// second is what the second try fails with, and nil opens the store.
+		second error
+		// mode is the database's while the store starts.
+		mode  os.FileMode
+		tries int
+		cause error
+		says  string
+	}{
+		{"opened at the second try", nil, 0o600, 2, nil, "a read of it failed in passing"},
+		{"another failure at the second try", locked, 0o600, 2, locked, "left as they are, because nothing says"},
+		{"files that cannot be read", damaged, 0, 1, os.ErrPermission, "because reading them fails"},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange
+			path := closedStore(t)
+			before := filesBeside(t, path)
+			tries := 0
+			previous := openFirst
+			t.Cleanup(func() { openFirst = previous })
+			openFirst = func(dsns poolDSNs, path string, log *logging.Logger, opts Options, clock func() int64) (*DB, error) {
+				tries++
+				switch {
+				case tries == 1:
+					return nil, damaged
+				case tt.second != nil:
+					return nil, tt.second
+				}
+				return openAt(dsns, path, log, opts, clock)
+			}
+			if err := os.Chmod(path, tt.mode); err != nil {
+				t.Fatalf("Chmod: %v", err)
+			}
+			s, log := newSink(t)
+
+			// Act
+			d, err := OpenWithOptions(path, log, Options{unsynced: true, Now: func() int64 { return testNow }})
+
+			// Assert
+			if chmodErr := os.Chmod(path, 0o600); chmodErr != nil {
+				t.Fatalf("Chmod: %v", chmodErr)
+			}
+			if !errors.Is(err, tt.cause) || (err == nil) != (tt.cause == nil) || tries != tt.tries {
+				t.Fatalf("Open = %v after %d tries, want %v after %d", err, tries, tt.cause, tt.tries)
+			}
+			if err == nil {
+				if got := scalar[int](t, d, `SELECT COUNT(*) FROM entry`); got != 1 {
+					t.Errorf("the store serves %d entries, want the one it had", got)
+				}
+				if err := d.Close(); err != nil {
+					t.Fatalf("Close: %v", err)
+				}
+			}
+			after := filesBeside(t, path)
+			if err != nil && !maps.Equal(after, before) {
+				t.Error("the files are no longer what they were, byte for byte")
+			}
+			if len(after) != len(before) {
+				t.Errorf("%d files, want the %d there were: nothing is set aside", len(after), len(before))
+			}
+			if said := recordsAtLevel(t, s, "error"); len(said) != 1 || !strings.Contains(said[0], tt.says) {
+				t.Errorf("error records = %q, want one saying %q", said, tt.says)
+			}
+			// What the first try said stays on record, whatever the second one does.
+			s.assertLogged(t, "info", damaged.Error())
+		})
+	}
+}
+
+func TestOpenRefusesASymbolicLinkToAFileItCannotRead(t *testing.T) {
+	// Arrange
+	target := filepath.Join(t.TempDir(), "notes")
+	if err := os.WriteFile(target, []byte("this is not a SQLite database"), 0o600); err != nil {
+		t.Fatalf("WriteFile: %v", err)
+	}
+	path := filepath.Join(t.TempDir(), "store.db")
+	if err := os.Symlink(target, path); err != nil {
+		t.Fatalf("Symlink: %v", err)
+	}
+	before := filesBeside(t, path)
+
+	// Act
+	s, err := refusedOpen(t, path)
+
+	// Assert
+	if !unreadableDatabase(err) {
+		t.Errorf("Open = %v, want SQLite's word on the file", err)
+	}
+	if info, err := os.Lstat(path); err != nil || info.Mode()&os.ModeSymlink == 0 {
+		t.Errorf("Lstat = %v, %v; want the link still there", info, err)
+	}
+	if after := filesBeside(t, path); !maps.Equal(after, before) {
+		t.Error("the files are no longer what they were, byte for byte")
+	}
+	if said := recordsAtLevel(t, s, "error"); len(said) != 1 || !strings.Contains(said[0], "is not a regular file") {
+		t.Errorf("error records = %q, want one", said)
+	}
+}
+
+// versionThatCannotBeRead replaces the version by a value longer than SQLite
+// lets any be, so reading it is what fails.
+const versionThatCannotBeRead = `DROP TABLE schema_meta; CREATE TABLE schema_meta (size); INSERT INTO schema_meta VALUES (4000000000);
+ ALTER TABLE schema_meta ADD COLUMN version AS (zeroblob(size))`
+
+func TestAStartThatCannotReadTheVersionChangesNothing(t *testing.T) {
+	// Arrange
+	path := closedStore(t)
+	pool, err := openPool("file:"+path, 1, "the database to change")
+	if err != nil {
+		t.Fatalf("openPool: %v", err)
+	}
+	if _, err := pool.Exec(versionThatCannotBeRead); err != nil {
+		t.Fatalf("changing the version: %v", err)
+	}
+	if err := pool.Close(); err != nil {
+		t.Fatalf("Close: %v", err)
+	}
+	before := filesBeside(t, path)
+
+	// Act
+	s, err := refusedOpen(t, path)
+
+	// Assert
+	if code, _ := sqliteCode(err); code != sqlite3.SQLITE_TOOBIG {
+		t.Errorf("Open = %v, want the failure of the read", err)
+	}
+	if after := filesBeside(t, path); !maps.Equal(after, before) {
+		t.Error("the files are no longer what they were, byte for byte")
+	}
+	if said := recordsAtLevel(t, s, "error"); len(said) != 1 || !strings.Contains(said[0], "reading the schema's version") {
+		t.Errorf("error records = %q, want one that names the read", said)
+	}
+}
+
+func TestInspectSchemaTellsAStrangeVersionFromOneItCannotRead(t *testing.T) {
+	for _, tt := range []struct {
+		name string
+		meta string
+		want int
+		code int
+	}{
+		{"a version", `UPDATE schema_meta SET version = 5`, 5, 0},
+		{"a table without a version", `DROP TABLE schema_meta; CREATE TABLE schema_meta (other)`, 0, 0},
+		{"a version that is no number", `DROP TABLE schema_meta; CREATE TABLE schema_meta (version); INSERT INTO schema_meta VALUES ('eight')`, 0, 0},
+		{"no row", `DELETE FROM schema_meta`, 0, 0},
+		{"a version whose reading fails", versionThatCannotBeRead, 0, sqlite3.SQLITE_TOOBIG},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange
+			d, _ := newFileStore(t)
+			if _, err := d.sql.Exec(tt.meta); err != nil {
+				t.Fatalf("%s: %v", tt.meta, err)
+			}
+
+			// Act
+			version, _, err := d.inspectSchema(ctx())
+
+			// Assert
+			if code, _ := sqliteCode(err); code != tt.code || version != tt.want || (err == nil) != (tt.code == 0) {
+				t.Fatalf("inspectSchema = version %d, %v; want version %d and SQLite's code %d", version, err, tt.want, tt.code)
+			}
+		})
 	}
 }
 

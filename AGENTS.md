@@ -2834,10 +2834,11 @@ target does not compile from never makes its stamp stale.
 ### Resetting the record store
 
 `bin/store-reset.sh` throws `events.db` away and brings the store and the
-sidecar back up. The store holds nothing that is not re-derivable, and during
-development it needs no retention (owner ruling 2026-09-13), so this is the
-answer to a database that has outgrown its machine — not pruning, and not a
-migration.
+sidecar back up. During development the store needs no retention (owner ruling
+2026-09-13), so this is the answer to a database that has outgrown its machine —
+not pruning, and not a migration. It loses records: the vendor's transcripts are read
+again, but the live stream's rows and any conversation whose transcript the vendor
+has purged are gone for good.
 
 ```sh
 ZETTEL_STORE_RESET=1 bin/store-reset.sh
@@ -4187,14 +4188,16 @@ what the vendor is emitting that this system does not model.
 
 ## The shim-store database is nuked, not migrated
 
-`shim-store`'s SQLite database is DISPOSABLE and is to be regarded as EMPTY. A
-schema change deletes the file and recreates it; there are no migrations and no
-backfills, and existing rows go away with the database.
+For a SCHEMA CHANGE, `shim-store`'s SQLite database is DISPOSABLE and is to be
+regarded as EMPTY. The change deletes the file and recreates it; there are no
+migrations and no backfills, and existing rows go away with the database. NOTHING
+ELSE DELETES IT: a database that is damaged, foreign or of a newer build is set
+aside, and any other failure to open it moves nothing (`agent-shim/shim-store/AGENTS.md`).
 
 THIS IS A DEVELOPMENT-STAGE POSTURE, not a permanent property of the store.
-Nobody currently cares what is in that database, so migrating it is complexity
-bought for nothing. That stops being true the moment its contents matter to
-someone, and this section is what has to change first when that happens — it is
+The owner needs no retention across a schema change yet (ruling 2026-09-13), so
+migrating the database is complexity bought for nothing. That stops being true the
+moment its contents must outlive one, and this section is what has to change first when that happens — it is
 not licence to treat stored data as expendable forever. This is the same posture
 the frozen durable shapes above take from the other end — `state.v1` replay is
 protected by never changing those messages, not by migrating what was written
