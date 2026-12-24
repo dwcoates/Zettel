@@ -172,15 +172,19 @@ export function pageIntersectionObserver(): typeof IntersectionObserver | null {
 }
 
 /** How many times each page's fonts finished loading, counted from the first ask. */
-const fontsArrived = perDocument((doc) => {
-  const arrived = { times: 0 };
-  // jsdom has no font loading, so nothing arrives there.
-  const fonts = doc.fonts as FontFaceSet | undefined;
-  fonts?.addEventListener("loadingdone", () => {
-    arrived.times++;
-  });
-  return arrived;
-});
+const fontsArrived = perDocument(
+  (doc) => {
+    // jsdom has no font loading, so nothing arrives there.
+    const fonts = doc.fonts as FontFaceSet | undefined;
+    const count = (): void => {
+      arrived.times++;
+    };
+    const arrived = { times: 0, stop: () => fonts?.removeEventListener("loadingdone", count) };
+    fonts?.addEventListener("loadingdone", count);
+    return arrived;
+  },
+  (arrived) => arrived.stop(),
+);
 
 /**
  * How many times DOC's fonts have finished loading: a width measured before a

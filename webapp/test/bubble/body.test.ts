@@ -58,10 +58,6 @@ import { tearDownPage } from "../../src/page-teardown.js";
 import { captureLogRecords, forwardedRecord } from "../log-capture.js";
 import { fireResize } from "../resize-observer.js";
 import { plainProse, promptProse, servedProse, treeProse } from "../prose.js";
-
-/** How many times the page's fonts arrived: jsdom loads none, so a test says it. */
-const fontsArrived = vi.hoisted(() => ({ times: 0 }));
-vi.mock(import("../../src/dom.js"), async (original) => ({ ...(await original()), pageFontsArrived: () => fontsArrived.times }));
 import { create } from "@bufbuild/protobuf";
 import { ParsedProseSchema, ProseTreeSchema, type ParsedProse } from "../../../proto/gen/ts/frontend/v1/prose_pb";
 import { MalformedView } from "../../src/rpc/malformed.js";
@@ -1053,7 +1049,6 @@ describe("a repaint of a slot that keeps its tree's pieces", () => {
     { name: "the bubble's classes", move: (bubble) => bubble.classList.add("another-face") },
     { name: "the root's font size", move: () => document.documentElement.style.setProperty("font-size", "20px") },
     { name: "the device's pixels", move: () => vi.stubGlobal("devicePixelRatio", 3) },
-    { name: "the page's fonts arriving", move: () => (fontsArrived.times += 1) },
     ...[
       ["font-family", "serif"],
       ["font-weight", "700"],
@@ -1070,6 +1065,22 @@ describe("a repaint of a slot that keeps its tree's pieces", () => {
     const { bubble, paint } = painted(rooted("alpha"));
     // Act
     move(bubble);
+    // Assert
+    expect(paint(rooted("alpha"))).toBe(4);
+  });
+
+  it("measures every piece again once the page's fonts arrived", () => {
+    // Arrange — a fresh page that loads fonts, which jsdom's does not.
+    tearDownPage();
+    const fonts = new EventTarget();
+    Object.defineProperty(document, "fonts", { configurable: true, value: fonts });
+    onTestFinished(() => {
+      Reflect.deleteProperty(document, "fonts");
+      tearDownPage();
+    });
+    const { paint } = painted(rooted("alpha"));
+    // Act
+    fonts.dispatchEvent(new Event("loadingdone"));
     // Assert
     expect(paint(rooted("alpha"))).toBe(4);
   });

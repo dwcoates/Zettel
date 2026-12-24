@@ -18,6 +18,7 @@ import {
   scrollbarWidthPx,
   windowOf,
 } from "../src/dom.js";
+import { tearDownPage } from "../src/page-teardown.js";
 import { captureLogRecords, forwardedRecord } from "./log-capture.js";
 import { dispatchPageTransition } from "./page-transition.js";
 
@@ -740,6 +741,19 @@ describe("pageFontsArrived", () => {
     fonts.dispatchEvent(new Event("loadingdone"));
     // Assert
     expect([before, pageFontsArrived(doc)]).toEqual([0, 2]);
+  });
+
+  it("stops listening when the page is torn down", () => {
+    // Arrange
+    const doc = document.implementation.createHTMLDocument("fonts");
+    const fonts = new EventTarget();
+    const removed = vi.spyOn(fonts, "removeEventListener");
+    Object.defineProperty(doc, "fonts", { value: fonts });
+    pageFontsArrived(doc);
+    // Act
+    tearDownPage();
+    // Assert
+    expect(removed.mock.calls.map(([event]) => event)).toEqual(["loadingdone"]);
   });
 
   it("answers none on a page that loads no fonts", () => {
