@@ -138,23 +138,50 @@ func servingHooks(sequence boot.Sequence) *testHooks {
 	return th
 }
 
-// runIn runs the spine against a state root, returning its error.
+// runIn runs the spine against a state root, returning its error. Its state
+// lives in memory (stateInMemory); a test whose subject is the state file runs
+// runOverStateFile.
 func runIn(t *testing.T, root string, adjust ...func(*options)) error {
 	t.Helper()
 	return runHooksIn(t, root, newTestHooks().hooks, adjust...)
 }
 
-// runHooksIn is runIn with the test's own hooks.
+// runHooksIn is runIn with the test's own hooks. A joining daemon keeps the
+// state file: joining is reading it, and it refuses the memory seam.
 func runHooksIn(t *testing.T, root string, h hooks, adjust ...func(*options)) error {
 	t.Helper()
-	t.Setenv("ZETTEL_FORBID_VENDOR_CALLS", "1")
-	t.Setenv(wsm.EnvTestUnsyncedWrites, "1")
-	t.Setenv(dlog.LevelEnvironment, "info")
+	opts := testOptions(t, root, adjust...)
+	if opts.joining == "" {
+		stateInMemory(t)
+	}
+	bootEnvironment(t)
+	return run(context.Background(), opts, h)
+}
+
+// runOverStateFile is runIn over the state root's wsm.db, for a test whose
+// subject is that file.
+func runOverStateFile(t *testing.T, root string) error {
+	t.Helper()
+	bootEnvironment(t)
+	return run(context.Background(), testOptions(t, root), newTestHooks().hooks)
+}
+
+// testOptions are a test daemon's options over ROOT, served from the test's
+// own holder.
+func testOptions(t *testing.T, root string, adjust ...func(*options)) options {
+	t.Helper()
 	opts := options{stateDir: root, holder: testHolder(t)}
 	for _, a := range adjust {
 		a(&opts)
 	}
-	return run(context.Background(), opts, h)
+	return opts
+}
+
+// stateInMemory keeps the state of the daemons the test runs in memory: a boot
+// over a fresh root builds the whole schema on disk otherwise.
+func stateInMemory(t *testing.T) {
+	t.Helper()
+	t.Setenv(wsm.EnvTestStateInMemory, "1")
 }
 
 // testHolder serves a shared loopback listener, named "daemon", on a control
@@ -216,6 +243,7 @@ func TestRunWithNoHolderFlagTakesTheDeclaredHolder(t *testing.T) {
 	}
 	t.Setenv("ZETTEL_FORBID_VENDOR_CALLS", "1")
 	t.Setenv(wsm.EnvTestUnsyncedWrites, "1")
+	stateInMemory(t)
 	t.Setenv(dlog.LevelEnvironment, "info")
 
 	// Act
@@ -351,7 +379,7 @@ func TestAnUnsyncedStateDatabaseIsRecordedAtBoot(t *testing.T) {
 	root := shortRoot(t)
 
 	// Act.
-	_ = runIn(t, root)
+	_ = runOverStateFile(t, root)
 
 	// Assert.
 	raw, err := os.ReadFile(filepath.Join(root, "logs", "daemon.run.log"))
@@ -832,6 +860,7 @@ func TestABootErrorBeforeServingWithdrawsViaTheDefer(t *testing.T) {
 	// Arrange.
 	root := shortRoot(t)
 	t.Setenv("ZETTEL_FORBID_VENDOR_CALLS", "1")
+	stateInMemory(t)
 	t.Setenv(dlog.LevelEnvironment, "info")
 	th := newTestHooks()
 	bootErr := errors.New("graph refused to build")
@@ -882,7 +911,7 @@ func TestAJoiningDaemonServesTheAddressItReported(t *testing.T) {
 	bootEnvironment(t)
 	root := shortRoot(t)
 	// A first boot writes the state database a successor joins.
-	_ = runIn(t, root)
+	_ = runOverStateFile(t, root)
 	incumbent, before := publishedIncumbent(t, root)
 	th := servingHooks(&answeringSequence{})
 	serving := servedAddress(th)
@@ -973,6 +1002,7 @@ func bootWithPprofSocket(t *testing.T) pprofBoot {
 	t.Helper()
 	t.Setenv("ZETTEL_FORBID_VENDOR_CALLS", "1")
 	t.Setenv(wsm.EnvTestUnsyncedWrites, "1")
+	stateInMemory(t)
 	t.Setenv(dlog.LevelEnvironment, "info")
 	root := shortRoot(t)
 	out := pprofBoot{socket: filepath.Join(root, "p.sock")}
@@ -1130,7 +1160,7 @@ func TestTheBootOpensAFreshWorkspaceStateAndLeavesTheLegacyDatabaseAlone(t *test
 	}
 
 	// Act.
-	_ = runIn(t, root)
+	_ = runOverStateFile(t, root)
 
 	// Assert.
 	if got, err := os.ReadFile(legacy); err != nil || string(got) != "legacy sqlite bytes" {
@@ -1145,7 +1175,7 @@ func TestTheBootRefusesAForeignLayoutVersionInOneErrorRecord(t *testing.T) {
 	// Arrange: a first boot stamps the layout row, which is then moved past
 	// what this build knows.
 	root := shortRoot(t)
-	_ = runIn(t, root)
+	_ = runOverStateFile(t, root)
 	handle, err := sql.Open("sqlite", filepath.Join(root, "wsm.db"))
 	if err != nil {
 		t.Fatalf("open wsm.db: %v", err)
@@ -1156,7 +1186,7 @@ func TestTheBootRefusesAForeignLayoutVersionInOneErrorRecord(t *testing.T) {
 	handle.Close()
 
 	// Act.
-	err = runIn(t, root)
+	err = runOverStateFile(t, root)
 
 	// Assert.
 	if err == nil {
@@ -2600,6 +2630,7 @@ func TestTheBootMeasuresTheDaemonUntilItEnds(t *testing.T) {
 	root := shortRoot(t)
 	t.Setenv("ZETTEL_FORBID_VENDOR_CALLS", "1")
 	t.Setenv(wsm.EnvTestUnsyncedWrites, "1")
+	stateInMemory(t)
 	th := newTestHooks()
 
 	// Act
@@ -2628,6 +2659,9 @@ func TestTheBootTimesTheClaimFromTheProcessStart(t *testing.T) {
 			root := shortRoot(t)
 			t.Setenv("ZETTEL_FORBID_VENDOR_CALLS", "1")
 			t.Setenv(wsm.EnvTestUnsyncedWrites, "1")
+			if tc.joining == "" {
+				stateInMemory(t)
+			}
 			th := newTestHooks()
 
 			// Act
@@ -3248,6 +3282,7 @@ func TestRunEndsASpentScheduleWhileTheStateClientIsOpen(t *testing.T) {
 	root := shortRoot(t)
 	t.Setenv("ZETTEL_FORBID_VENDOR_CALLS", "1")
 	t.Setenv(wsm.EnvTestUnsyncedWrites, "1")
+	stateInMemory(t)
 	t.Setenv(dlog.LevelEnvironment, "info")
 	ended := 0
 	var stateErr error
@@ -3456,6 +3491,7 @@ func TestMoveStoredRowsOfADaemonThatEndsBeforeItIsAloneMovesNothing(t *testing.T
 func TestEveryBootMintsItsOwnInstance(t *testing.T) {
 	// Arrange.
 	bootEnvironment(t)
+	stateInMemory(t)
 	root := shortRoot(t)
 	var instances []ids.InstanceID
 	th := newTestHooks()
@@ -3576,6 +3612,7 @@ func awaitServed(t *testing.T, serving <-chan string, ended <-chan error) string
 func TestTheDaemonAnswersWhileItsSessionsComeUp(t *testing.T) {
 	// Arrange.
 	bootEnvironment(t)
+	stateInMemory(t)
 	pending := wsm.Workspace{ID: "w-pending"}
 	sequence := newBringingUp(pending)
 	th := servingHooks(sequence)
@@ -3640,6 +3677,7 @@ func TestTheDaemonAnswersWhileItsSessionsComeUp(t *testing.T) {
 func TestAnExitDuringTheBringUpEndsItBeforeTheTeardown(t *testing.T) {
 	// Arrange.
 	bootEnvironment(t)
+	stateInMemory(t)
 	sequence := newBringingUp()
 	th := servingHooks(sequence)
 	leftFirst := false
