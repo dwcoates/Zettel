@@ -201,3 +201,42 @@ func TestCaptureSizeOfAClosedCaptureFails(t *testing.T) {
 		t.Fatalf("Size = %v, want the refusal", err)
 	}
 }
+
+func TestInputFileIsReadByTheChildToItsEndAndLeavesNoName(t *testing.T) {
+	// Arrange
+	tmp := t.TempDir()
+	t.Setenv("TMPDIR", tmp)
+	content := "first\nsecond\n"
+
+	// Act
+	input, err := InputFile(content)
+	if err != nil {
+		t.Fatalf("InputFile: %v", err)
+	}
+	t.Cleanup(func() { _ = input.Close() })
+	entries, readErr := os.ReadDir(tmp)
+	cmd := Command(Stable, "/bin/cat")
+	cmd.Stdin = input
+	got, runErr := cmd.Output()
+
+	// Assert
+	if readErr != nil || len(entries) != 0 {
+		t.Fatalf("TMPDIR holds %v (%v) while the input is open; want nothing", entries, readErr)
+	}
+	if runErr != nil || string(got) != content {
+		t.Fatalf("the child read %q, %v; want %q", got, runErr, content)
+	}
+}
+
+func TestInputFileRefusesWhenNoFileCanBeMade(t *testing.T) {
+	// Arrange
+	t.Setenv("TMPDIR", filepath.Join(t.TempDir(), "absent"))
+
+	// Act
+	input, err := InputFile("content")
+
+	// Assert
+	if input != nil || err == nil || !strings.Contains(err.Error(), "make the child's stdin file") {
+		t.Fatalf("InputFile = %v, %v; want a refusal naming the stdin file", input, err)
+	}
+}
