@@ -278,7 +278,9 @@ func recordedAt(t *testing.T, r harness.LogRecord) time.Time {
 // THE DEPLOY INSTALLS A NEWER SHIM BUILD TOO, as an ordinary one does, so each
 // shim the successor adopts is judged old and replaced: the free workspace's at
 // once, and the busy one's in the middle of its turn, whose held prompts then
-// drain on the newer shim. Nothing on the way is a warning, on either daemon.
+// drain on the newer shim (owner ruling, 2026-12-21: a stale shim is replaced
+// without waiting for its work, and nothing in that work notices). Nothing on
+// the way is a warning, on either daemon.
 //
 // A PROMPT IS LEFT IN THE HELD-PROMPT INGRESS between the transfer and the busy
 // workspace's adoption ($ZETTEL_STATE_DIR/held-prompts, internal/heldingress):
@@ -587,7 +589,10 @@ func TestHandoverTransfersAFreeWorkspaceThroughTheAdoptionRendezvous(t *testing.
 	// end and without interrupting it.
 	t.Run("the busy workspace is adopted and its shim replaced mid-turn, and its held prompts drain in order", func(t *testing.T) {
 		requireAdopted(t, adopted)
-		newer := awaitReplacementShim(t, d, busy)
+		newer, start := awaitReplacementShim(t, d, busy)
+		if start.GetAttach().GetDetached().GetCarryPath() == "" {
+			t.Fatalf("StartSession on the newer shim = %v, want an attach to the session the older one detached", start)
+		}
 		if shell := newer.ExpectWatchBash(); shell.GetWork().GetValue() != "work-handover-1" {
 			t.Fatalf("the newer shim's shell watch = %v, want the running shell's", shell)
 		}
@@ -665,8 +670,8 @@ const opStaleness = "daemon.rollout.staleness"
 // awaitReplacementShim waits until the successor of D has judged F's adopted
 // shim old and stood it down by an order that forces nothing, and a newer one
 // runs in its place, on the installed build and watched. It answers the newer
-// one.
-func awaitReplacementShim(t *testing.T, d *harness.Daemon, f *fixture) *harness.ShimControl {
+// one and the StartSession it was given.
+func awaitReplacementShim(t *testing.T, d *harness.Daemon, f *fixture) (*harness.ShimControl, *shimv1.StartSessionRequest) {
 	t.Helper()
 	judged := awaitRunLogWithin(t, d, "the successor judging the adopted shim old", func(r harness.LogRecord) bool {
 		return r.PID != d.PID() && r.Operation == opStaleness && r.WorkspaceID == f.ws.GetId() &&
@@ -678,7 +683,7 @@ func awaitReplacementShim(t *testing.T, d *harness.Daemon, f *fixture) *harness.
 			r.Message == "relaunched the workspace's shim"
 	})
 	newer := d.ShimAt(prelaunchControlSocket(d, f.ws, 1))
-	newer.ExpectStartSession()
+	start := newer.ExpectStartSession()
 	newer.ExpectWatchSession()
 	if got := newer.Info().Env["SHIM_BUILD_SHA"]; got != judged.Context["installed_build"] {
 		t.Fatalf("the replacement shim runs build %q, want the installed %v", got, judged.Context["installed_build"])
@@ -687,7 +692,7 @@ func awaitReplacementShim(t *testing.T, d *harness.Daemon, f *fixture) *harness.
 	if !harness.ShimLoggedRequest(t, f.ws.GetDir(), harness.RPCKillSession, &stoodDown) || stoodDown.GetForce() {
 		t.Errorf("the adopted shim's stand-down = %v, want one that forces nothing", &stoodDown)
 	}
-	return newer
+	return newer, start
 }
 
 // verbsAsked answers, in order, what F's shim process PID was asked, off the
