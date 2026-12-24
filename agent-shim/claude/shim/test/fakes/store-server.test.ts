@@ -395,6 +395,61 @@ describe("WriteBatch", () => {
     expect(line?.case === "agentPrompt" ? line.value.id?.value : undefined).toBe("second");
   });
 
+  describe("a numbered batch", () => {
+    const numbered = (number: bigint, ...entries: storev1.StoreEntry[]): storev1.WriteBatchRequest =>
+      create(storev1.WriteBatchRequestSchema, {
+        writeClass: create(storev1.WriteClassSchema, {
+          writeClass: { case: "interactive", value: create(storev1.WriteClassInteractiveSchema, {}) },
+        }),
+        producer: "claude-shim:test",
+        batch: create(storev1.EntryBatchSchema, { entries }),
+        writerBatch: create(storev1.WriterBatchSchema, { writerId: "writer-1", number }),
+      });
+
+    it("lands nothing at its writer's highest number and repeats that number's answer", async () => {
+      // Arrange.
+      const { store: fake, client } = await store();
+      await client.writeBatch(numbered(1n, unownedEntry(spawnEntry("x", "toolu_new", "toolu_new"))));
+
+      // Act: other content, under the number already committed.
+      const response = await client.writeBatch(numbered(1n, pageLineEntry("a", "prompt:t1", "t1")));
+
+      // Assert.
+      const unplaced = response.result.case === "success" ? response.result.value.unplaced : [];
+      expect({ unplaced: unplaced.map((u) => u.upsertKey), landed: fake.book("a").length }).toEqual({
+        unplaced: ["toolu_new"],
+        landed: 0,
+      });
+    });
+
+    it("lands nothing below its writer's highest number and answers an empty success", async () => {
+      // Arrange.
+      const { store: fake, client } = await store();
+      await client.writeBatch(numbered(2n, unownedEntry(spawnEntry("x", "toolu_new", "toolu_new"))));
+
+      // Act.
+      const response = await client.writeBatch(numbered(1n, pageLineEntry("a", "prompt:t1", "t1")));
+
+      // Assert.
+      const unplaced = response.result.case === "success" ? response.result.value.unplaced : undefined;
+      expect({ unplaced, landed: fake.book("a").length }).toEqual({ unplaced: [], landed: 0 });
+    });
+
+    it("does not count a number whose batch failed", async () => {
+      // Arrange.
+      const { store: fake, client } = await store();
+      fake.failWrites("store is down");
+      await client.writeBatch(numbered(1n, pageLineEntry("a", "prompt:t1", "t1")));
+      fake.failWrites(null);
+
+      // Act.
+      await client.writeBatch(numbered(1n, pageLineEntry("a", "prompt:t1", "t1")));
+
+      // Assert.
+      expect(fake.book("a").length).toBe(1);
+    });
+  });
+
   it("UPSERTS by key: a re-sent row replaces rather than appends", async () => {
     // Arrange.
     const { store: fake, client } = await store();

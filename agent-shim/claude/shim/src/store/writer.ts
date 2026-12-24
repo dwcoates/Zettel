@@ -46,10 +46,24 @@
  *
  * # Why replay is safe
  *
- * `write_id` is `sha256(producer | source coordinates | discriminator)` — a
- * function of the frame's PROVENANCE, not of when it was sent. A replayed batch
- * mints the same ids and the store absorbs it as a no-op. That is the whole
+ * EVERY BATCH IS NUMBERED (`store.v1.WriterBatch`). One persistence is one
+ * writer, under a random id it draws when it is built, and each batch it
+ * delivers takes the next number and KEEPS IT ON EVERY RESEND. The store keeps
+ * each writer's highest committed number with the answer it gave, so a batch
+ * whose reply was lost is answered again and applies nothing. That is the whole
  * reason the buffer can resend freely.
+ *
+ * TWO THINGS HERE MUST HOLD FOR IT, since a batch the store reads as already
+ * committed is not applied:
+ *   - a number names one set of rows. A refused batch sent again row by row is
+ *     that many NEW batches, and each takes a number of its own;
+ *   - numbers rise in the order batches are sent. The drain delivers one batch
+ *     at a time and never starts the next before the last is settled.
+ *
+ * `write_id` is what absorbs a row across WRITERS: it is
+ * `sha256(producer | source coordinates | discriminator)`, a function of the
+ * frame's PROVENANCE, not of when it was sent, so a restarted shim that mints a
+ * write its predecessor made mints the same id.
  *
  * # Routing (the CROSS-PLANE rule agreed with the store lead)
  *
@@ -81,6 +95,7 @@
  * permission gate, a terminal the teardown writes) is dropped here and nowhere
  * needs to remember to ask.
  */
+import { randomUUID } from "node:crypto";
 import { create, toBinary } from "@bufbuild/protobuf";
 import { bindLog } from "../log.js";
 import { conversationv1, storev1 } from "../proto.js";
@@ -279,10 +294,19 @@ export function toStoreEntry(producer: string, placed: PlacedEntry): storev1.Sto
   });
 }
 
-/** The batch request one group of entries becomes. */
+/** Which of its writer's batches one delivery is, the same on every resend. */
+export interface BatchName {
+  /** The writer, one per persistence and never reused. */
+  readonly writerId: string;
+  /** The batch's place in the writer's own count, from 1. */
+  readonly number: bigint;
+}
+
+/** The batch request one group of entries becomes, under the name it is sent by. */
 export function toWriteBatchRequest(
   producer: string,
   entries: readonly PlacedEntry[],
+  name: BatchName,
 ): storev1.WriteBatchRequest {
   // A CLAIM IS NOT A ROW: it joins a spool's task id to its run and lands in
   // the batch's own claim list, never as a StoreEntry.
@@ -294,6 +318,7 @@ export function toWriteBatchRequest(
   }
   return create(storev1.WriteBatchRequestSchema, {
     producer,
+    writerBatch: create(storev1.WriterBatchSchema, { writerId: name.writerId, number: name.number }),
     // EVERY SHIM WRITE IS INTERACTIVE: it is live turn content somebody is
     // waiting to see, and the store takes it ahead of any queued bulk copy.
     // The store refuses a write that states no class, so this is not optional.
@@ -476,6 +501,19 @@ export function createPersistence(options: PersistenceOptions): Persistence {
   const retry: PersistenceRetryPolicy = options.retry ?? DEFAULT_RETRY_POLICY;
   const bounds: PersistenceBatchPolicy = options.batching ?? DEFAULT_BATCH_POLICY;
   const sleep = options.sleep ?? defaultSleep;
+  /**
+   * Who the store knows this persistence's batches by (see "Why replay is
+   * safe"). RANDOM, so a restarted shim is a new writer whose count from 1 is
+   * never read against its predecessor's.
+   */
+  const writerId = randomUUID();
+  /** The number the last delivery took. */
+  let lastBatchNumber = 0n;
+  /** The name of a new delivery: the next number, which nothing else takes. */
+  const nextBatchName = (): BatchName => {
+    lastBatchNumber += 1n;
+    return { writerId, number: lastBatchNumber };
+  };
   /**
    * This writer's name — UNSET until StartSession names the conversation.
    *
@@ -802,7 +840,7 @@ export function createPersistence(options: PersistenceOptions): Persistence {
    * the same malformed row while every later batch waits behind it in the one
    * ordered drain.
    */
-  const attempt = async (entries: readonly QueuedRow[]): Promise<BatchFailure | null> => {
+  const attempt = async (entries: readonly QueuedRow[], name: BatchName): Promise<BatchFailure | null> => {
     // THE ENVELOPE IS BUILT OUTSIDE THE TRANSPORT'S TRY, so a row this writer
     // cannot envelope at all is never mistaken for the store being down.
     // `toStoreEntry` refuses an entry with no servable item and one with an
@@ -820,7 +858,7 @@ export function createPersistence(options: PersistenceOptions): Persistence {
         ? { group: last.durable, thenOpen: last.thenOpen }
         : undefined;
     try {
-      request = toWriteBatchRequest(requireProducer(), entries);
+      request = toWriteBatchRequest(requireProducer(), entries, name);
       if (asking !== undefined) request.thenOpen = asking.thenOpen;
     } catch (error) {
       return {
@@ -1011,11 +1049,15 @@ export function createPersistence(options: PersistenceOptions): Persistence {
    * retried every `heldRetryMs` for as long as the process lives, in
    * its place at the head of the buffer, while the backlog's backpressure
    * pauses the vendor stream. It never rejects: `write()` is fire-and-forget.
+   *
+   * THE NAME IS TAKEN ONCE, HERE, so every attempt below carries the same one,
+   * and a refused batch's rows, delivered one by one, each take their own.
    */
   const deliver = async (batch: readonly QueuedRow[]): Promise<void> => {
+    const name = nextBatchName();
     for (let attempts = 1; ; attempts += 1) {
       const startedAt = options.nowMs();
-      const failure = await attempt(batch);
+      const failure = await attempt(batch, name);
       if (failure === null) {
         landed(batch, attempts, options.nowMs() - startedAt);
         return;

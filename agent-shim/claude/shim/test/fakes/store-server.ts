@@ -394,6 +394,13 @@ export async function startFakeStore(socketPath: string, options: FakeStoreOptio
   const endedByUnit = new Set<string>();
   /** Every write id an accepted batch APPLIED: the store's write ledger. */
   const appliedWriteIds = new Set<string>();
+  /**
+   * Each writer's highest committed batch number and the answer it was given,
+   * as the real store's `batch_writer` table keeps them. It is asked before the
+   * write ids, so a shim that reuses or lowers a number loses the rows here
+   * exactly as it would in production.
+   */
+  const batchWriters = new Map<string, { number: bigint; answer: storev1.WriteBatchSuccess }>();
   /** Tails following one run's rows. */
   const bashWatchers = new Set<{
     readonly run: string;
@@ -1292,6 +1299,32 @@ export async function startFakeStore(socketPath: string, options: FakeStoreOptio
           hold.arrive();
           await hold.gate;
         }
+        // THE OPEN RUNS ONCE THE BATCH IS DURABLE, as the real store runs it: for
+        // a batch it lands now and for one it answers by its number. The answer
+        // kept for the number holds no page, so the page goes on a copy.
+        const durable = (answer: storev1.WriteBatchSuccess): storev1.WriteBatchResponse =>
+          create(storev1.WriteBatchResponseSchema, {
+            result: {
+              case: "success",
+              value: create(storev1.WriteBatchSuccessSchema, {
+                skipped: answer.skipped,
+                unplaced: answer.unplaced,
+                opened: request.thenOpen === undefined || predatesThenOpen ? undefined : openBook(request.thenOpen),
+              }),
+            },
+          });
+        // THE NUMBER ANSWERS FIRST, as the real store's does: a batch at or below
+        // its writer's highest committed one lands nothing, whatever else is
+        // wrong with it. A store that cannot read answers its storage failure.
+        const named = request.writerBatch;
+        if (named !== undefined && (named.writerId === "" || named.number === 0n)) {
+          throw new Error("fake store: a batch names no writer, or number 0");
+        }
+        const highest = named === undefined ? undefined : batchWriters.get(named.writerId);
+        if (named !== undefined && highest !== undefined && named.number <= highest.number && writeFailure?.arm !== "storage_failure") {
+          writeVerdicts.push({ request, accepted: true });
+          return durable(named.number === highest.number ? highest.answer : create(storev1.WriteBatchSuccessSchema, {}));
+        }
         // AN UNCLASSIFIED WRITE IS REFUSED, as the real store refuses it: the
         // class decides which queue the write takes, and nothing guesses it.
         if (request.writeClass?.writeClass.case === undefined) {
@@ -1366,16 +1399,9 @@ export async function startFakeStore(socketPath: string, options: FakeStoreOptio
           landedEntries.push(entry);
           for (const wake of [...landedWaiters]) wake(entry);
         }
-        return create(storev1.WriteBatchResponseSchema, {
-          result: {
-            case: "success",
-            value: create(storev1.WriteBatchSuccessSchema, {
-              unplaced,
-              // THE OPEN RUNS ONCE THE BATCH LANDED, as the real store runs it.
-              opened: request.thenOpen === undefined || predatesThenOpen ? undefined : openBook(request.thenOpen),
-            }),
-          },
-        });
+        const answer = create(storev1.WriteBatchSuccessSchema, { unplaced });
+        if (named !== undefined) batchWriters.set(named.writerId, { number: named.number, answer });
+        return durable(answer);
       },
     });
   };
