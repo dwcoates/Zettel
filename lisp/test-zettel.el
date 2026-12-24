@@ -82,6 +82,7 @@
   (load (expand-file-name "test-panels.el" dir) nil t)
   (load (expand-file-name "test-perspectives.el" dir) nil t)
   (load (expand-file-name "test-persistent-wifi.el" dir) nil t)
+  (load (expand-file-name "test-pieces.el" dir) nil t)
   (load (expand-file-name "test-popup.el" dir) nil t)
   (load (expand-file-name "test-push-cost.el" dir) nil t)
   (load (expand-file-name "test-terminal.el" dir) nil t)

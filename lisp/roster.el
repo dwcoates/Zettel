@@ -93,6 +93,7 @@
 (declare-function zettel-workspace--ws-move-dir "workspace" (ws new-dir))
 (declare-function zettel-workspace--ws-rename-persp "workspace" (old new))
 (declare-function zettel-workspace--ws-switch "workspace" (ws &rest args))
+(declare-function zettel-workspace-pieces-add "pieces" (key id fn))
 (declare-function zettel-workspace--when-minibuffer-free "workspace" (scope label key fn))
 (declare-function zettel-workspace--ws-by-ref-id "workspace" (id))
 (declare-function zettel-workspace--ws-ref-id-table "workspace" ())
@@ -1391,8 +1392,22 @@ DECIDED is the roster facts that asked for it, recorded with the open."
     ;; (`zettel-workspace--panels-arrivals-armed').  A plain switch never reaches
     ;; here: its tab already exists.
     (unless rehold
-      (zettel-workspace--panels-open-on-arrival name (plist-get desired :id)))
+      (zettel-workspace-roster--open-panels-on-arrival name (plist-get desired :id)))
     name))
+
+(defun zettel-workspace-roster--open-panels-on-arrival (name id)
+  "Have workspace NAME, ref ID, open its panels because it just arrived.
+IN A PIECE OF ITS OWN (pieces.el), so the push that carried it does not wait
+for its windows and buffers; a switch to it finishes the piece first, so no
+frame lands on it without them.  Before the startup roster is delivered the
+arrival is asked at once instead: whether it is one is decided by that very
+fact (`zettel-workspace--panels-open-on-arrival'), which a later turn would read
+after it changed."
+  (if zettel-workspace--panels-arrivals-armed
+      (zettel-workspace-pieces-add
+       'panels id
+       (lambda (ws) (when ws (zettel-workspace--panels-open-on-arrival ws id))))
+    (zettel-workspace--panels-open-on-arrival name id)))
 
 (defun zettel-workspace-roster--subscribe-host (name ref)
   "Start NAME's host stream for REF on the primary link, when there is one."

@@ -4030,6 +4030,48 @@ and `:backlogged'."
       ;; Assert
       (should (equal seen '(("one" "a")))))))
 
+(ert-deftest zettel-workspace-test-roster-a-birth-opens-no-panels-in-its-own-filter ()
+  "A tab born after startup leaves its panels to a piece of its own."
+  ;; Arrange
+  (zettel-workspace-test-roster--with-editor
+    (let ((zettel-workspace--panels-arrivals-armed t)
+          (zettel-workspace-pieces-arm-function #'ignore)
+          seen queued)
+      (zettel-workspace-test-roster--recording-arrivals seen
+        ;; Act
+        (zettel-workspace-roster-apply (zettel-workspace-test-roster--one-row :ready))
+        (setq queued (copy-sequence seen))
+        (zettel-workspace-pieces--run-turn))
+      ;; Assert
+      (should (equal (list queued seen) '(nil (("fix-login" "a"))))))))
+
+(ert-deftest zettel-workspace-test-roster-a-startup-birth-asks-its-arrival-at-once ()
+  "Before the startup roster is delivered, whether a birth is an arrival is asked
+in the birth itself."
+  ;; Arrange
+  (zettel-workspace-test-roster--with-editor
+    (let ((zettel-workspace-pieces-arm-function #'ignore)
+          seen)
+      (zettel-workspace-test-roster--recording-arrivals seen
+        ;; Act
+        (zettel-workspace-roster--open-panels-on-arrival "one" "a"))
+      ;; Assert
+      (should (equal seen '(("one" "a")))))))
+
+(ert-deftest zettel-workspace-test-roster-panels-of-a-tab-closed-meanwhile-are-not-opened ()
+  "A workspace closed before its panels' turn opens none."
+  ;; Arrange
+  (zettel-workspace-test-roster--with-editor
+    (let ((zettel-workspace--panels-arrivals-armed t)
+          (zettel-workspace-pieces-arm-function #'ignore)
+          seen)
+      (zettel-workspace-test-roster--recording-arrivals seen
+        (zettel-workspace-roster--open-panels-on-arrival "never-registered" "gone")
+        ;; Act
+        (zettel-workspace-pieces--run-turn))
+      ;; Assert
+      (should-not seen))))
+
 (ert-deftest zettel-workspace-test-roster-a-steady-state-push-opens-no-panels ()
   "A push whose rows are already tabbed — a plain switch — touches no panels."
   ;; Arrange

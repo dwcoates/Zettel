@@ -3311,10 +3311,17 @@ deferred."
     (should (zettel-workspace-webhost-page-deferred-p "beta"))))
 
 (defun zettel-workspace-test-wh--ask-page (ws hidden)
-  "Run the open's page step for WS, HIDDEN or not, over its standing slot."
-  (cl-letf (((symbol-function 'zettel-workspace--ensure-input-buffer) #'ignore)
-            ((symbol-function 'zettel-workspace--frontend-precreate-webview) #'ignore))
-    (zettel-workspace-open-tabs--page ws hidden)))
+  "Open WS, HIDDEN or not, over its standing slot; return the page it asked with."
+  (let* ((id (concat "id-" ws))
+         (row (list :id id :name ws :ref (list :id id) :backlogged hidden))
+         (asked nil)
+         (zettel-workspace-open-tabs--rows (list row))
+         (zettel-workspace-open-tabs-sender
+          (lambda (workspaces &rest _) (setq asked workspaces) #'ignore)))
+    (cl-letf (((symbol-function 'zettel-workspace--ensure-input-buffer) #'ignore)
+              ((symbol-function 'zettel-workspace--frontend-precreate-webview) #'ignore))
+      (zettel-workspace-open-tabs--open (list row)))
+    (plist-get (car asked) :page)))
 
 (ert-deftest zettel-workspace-test-wh-an-open-of-a-deferred-page-loads-it ()
   "An open asked for a page a reload deferred loads it, and waits on it."

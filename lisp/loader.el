@@ -379,6 +379,10 @@ returning the SHA string (or the sentinel \"unknown\" when undetermined)."
 ;; standing daemon-link.el hands it from WatchDaemon, and the toggle verb.
 ;; It sends through verbs.el's dispatcher, so it loads right after it.
 (zettel-workspace--load-module "persistent-wifi")
+;; WHY: pieces.el runs a workspace's owed work in short turns.  roster.el,
+;; open-tabs.el, webview-recovery.el and page-unload.el queue on it, at
+;; runtime only.
+(zettel-workspace--load-module "pieces")
 ;; WHY: roster.el is the WatchWorkspaceRoster consumer — the one source of
 ;; Emacs's tabs, their order and their paint.  It sits above rpc.el (it
 ;; subscribes through it) and calls workspace.el and status.el at runtime

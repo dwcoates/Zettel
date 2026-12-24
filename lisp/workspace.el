@@ -66,6 +66,7 @@
 (declare-function zettel-workspace--log-forget-file "core" (path))
 (declare-function zettel-workspace--git-string-quiet "core")
 (declare-function zettel-workspace--now "core" ())
+(declare-function zettel-workspace-pieces-finish "pieces" (ws))
 (declare-function zettel-workspace--kill-cause-str "core")
 (declare-function zettel-workspace--pseudo-workspace-name-p "core")
 (declare-function zettel-workspace-roster-selection-recency-order "roster" (names))
@@ -1549,8 +1550,16 @@ tab-bar flash that `zettel-perspectives-switch' normally triggers).
 
 This is the persp-mode navigation boundary owned by `workspace.el'.
 Callers must use this function instead of calling `zettel-perspectives-switch'
-directly or wrapping it themselves with `fboundp'."
+directly or wrapping it themselves with `fboundp'.
+
+WHAT WS IS STILL OWED IS MADE BEFORE IT IS SHOWN, here
+\(`zettel-workspace-pieces-finish'), so no caller can show a workspace whose
+panels or page still wait for their turn.  A background build's activation
+shows WS to nobody
+\(`zettel-workspace--eager-open-in-progress'), so it finishes nothing."
   (when (fboundp 'persp-frame-switch)
+    (unless zettel-workspace--eager-open-in-progress
+      (zettel-workspace-pieces-finish ws))
     (apply 'zettel-perspectives-switch ws args)))
 
 ;;;; ---- Transient activation of a background workspace --------------------

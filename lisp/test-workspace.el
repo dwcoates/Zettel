@@ -1519,6 +1519,41 @@ keyword."
         (zettel-workspace--ws-switch "my-ws" t)
         (should (equal captured-args '("my-ws" t)))))))
 
+(defmacro zettel-workspace-test--with-an-owed-page (events &rest body)
+  "Run BODY with workspace my-ws owed one piece, whose run is recorded in EVENTS.
+Each perspective switch is recorded there too, oldest first; no turn runs."
+  (declare (indent 1))
+  `(zettel-workspace-test--with-clean-state
+     (let ((zettel-workspace-pieces-arm-function #'ignore))
+       (zettel-workspace--ws-put "my-ws" :ref '(:id "id-my-ws"))
+       (zettel-workspace-pieces-add
+        'page "id-my-ws" (lambda (ws) (setq ,events (append ,events (list (list 'page ws))))))
+       (cl-letf (((symbol-function 'persp-frame-switch) #'ignore)
+                 ((symbol-function 'zettel-perspectives-switch)
+                  (lambda (ws &rest _) (setq ,events (append ,events (list (list 'shown ws)))))))
+         ,@body))))
+
+(ert-deftest zettel-workspace-test-ws-switch-makes-a-queued-page-before-it-shows ()
+  "A switch to a workspace whose page still waits loads it in the switch itself,
+before the frame shows it, and the page's own turn then does nothing."
+  (let ((events nil))
+    (zettel-workspace-test--with-an-owed-page events
+      ;; Act
+      (zettel-workspace--ws-switch "my-ws")
+      (zettel-workspace-pieces--run-turn))
+    ;; Assert
+    (should (equal events '((page "my-ws") (shown "my-ws"))))))
+
+(ert-deftest zettel-workspace-test-ws-switch-for-a-background-build-finishes-nothing ()
+  "A background activation shows the workspace to nobody, so its page waits."
+  (let ((events nil))
+    (zettel-workspace-test--with-an-owed-page events
+      (let ((zettel-workspace--eager-open-in-progress t))
+        ;; Act
+        (zettel-workspace--ws-switch "my-ws")))
+    ;; Assert
+    (should (equal events '((shown "my-ws"))))))
+
 (ert-deftest zettel-workspace-test-ws-switch-noop-when-unbound ()
   "ws-switch is a no-op before persp-mode has loaded."
   (zettel-workspace-test--with-clean-state

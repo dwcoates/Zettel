@@ -76,6 +76,7 @@
 (declare-function zettel-workspace--ws-get "zettel-workspace-workspace" (ws key))
 (declare-function zettel-workspace--ws-put "zettel-workspace-workspace" (ws key value))
 (declare-function zettel-workspace--live-ws-names "zettel-workspace-workspace" ())
+(declare-function zettel-workspace-pieces-add "pieces" (key id fn))
 (declare-function zettel-workspace--log-workspace-departing-p "zettel-workspace-core" (ws))
 (declare-function zettel-workspace-webhost-ensure-page "webhost" (ws why))
 (declare-function zettel-workspace-webhost-has-page-p "webhost" (ws))
@@ -200,13 +201,19 @@ held the tab up about 200ms.  Non-nil if loaded."
 
 (defun zettel-workspace-page-unload--load-allocated (ws)
   "Load WS\='s unloaded page when the daemon\='s verdict holds it.
-Its slot stands, its page is wanted (the verdict holds it),
-and no drop of it is in flight.  Non-nil if loaded."
-  (when (and (zettel-workspace-page-unloaded-p ws)
-             (not (zettel-workspace--ws-get ws :page-unloading))
-             (zettel-workspace-page-unload-wanted-p ws))
+Asked again here, in the load's own piece: WS may have closed since (nil),
+been shown, or lost the verdict.  Non-nil if loaded."
+  (when (and ws (zettel-workspace-page-unload--allocated-p ws))
     (zettel-workspace-page-unload-load ws 'allocated)
     t))
+
+(defun zettel-workspace-page-unload--allocated-p (ws)
+  "Return non-nil when the daemon\='s verdict holds WS\='s page and it holds none.
+Its slot stands, its page is wanted (the verdict holds it),
+and no drop of it is in flight."
+  (and (zettel-workspace-page-unloaded-p ws)
+       (not (zettel-workspace--ws-get ws :page-unloading))
+       (zettel-workspace-page-unload-wanted-p ws)))
 
 (defun zettel-workspace-page-drop-announced (ws still-p drop on-kept)
   "Drop open workspace WS='s page by calling DROP, once the daemon is told.
@@ -244,12 +251,19 @@ the daemon ended it first, so its stream='s end draws nothing."
 Load every page held back on screen whose gate the push answered, and
 every page the daemon\='s verdict holds whose slot holds none; unload every
 page the verdict lets go while the host does not show it
-\(`zettel-workspace-page-unload--release').  Answers how many were loaded."
+\(`zettel-workspace-page-unload--release').  The page on screen loads at
+once; one off screen loads in a piece of its own (pieces.el), or in the show
+that comes first (`zettel-workspace-page-unload-note-shown').  Answers how many
+loads that is."
   (let ((loaded 0))
     (dolist (ws (zettel-workspace--live-ws-names))
-      (when (or (zettel-workspace-page-unload--load-ungated ws)
-                (zettel-workspace-page-unload--load-allocated ws))
+      (cond
+       ((zettel-workspace-page-unload--load-ungated ws)
         (setq loaded (1+ loaded)))
+       ((zettel-workspace-page-unload--allocated-p ws)
+        (setq loaded (1+ loaded))
+        (zettel-workspace-pieces-add 'page (plist-get (zettel-workspace--ws-get ws :ref) :id)
+                               #'zettel-workspace-page-unload--load-allocated)))
       (when (zettel-workspace-page-unload--releasable-p ws)
         (zettel-workspace-page-unload--release ws)))
     loaded))
