@@ -815,6 +815,24 @@ the signal propagates."
       ;; Assert
       (should (equal zettel-workspace-test-eb--reported '((:elisp-reload 0.25)))))))
 
+(ert-deftest zettel-workspace-test-eb-reload-under-a-clock-set-back-reports-nothing ()
+  "A reload whose clock went backwards completes, and its length is not claimed."
+  (zettel-workspace-test-eb--with-harness
+    (zettel-workspace-test-eb--with-root root
+      ;; Arrange
+      (zettel-workspace-test-eb--write-root root '("core"))
+      (let ((clock 10.0))
+        (cl-letf (((symbol-function 'zettel-workspace--now) (lambda () clock))
+                  ((symbol-function 'zettel-workspace--elisp-reload-load-file)
+                   (lambda (_file) (setq clock (- clock 5.0)))))
+          ;; Act
+          (zettel-workspace--elisp-reload-run root "any")))
+      ;; Assert
+      (should-not zettel-workspace-test-eb--reported)
+      (should (cl-some (lambda (record)
+                         (string-match-p "reload-complete .* held-ms=nil" (cdr record)))
+                       zettel-workspace-test-eb--logs)))))
+
 (ert-deftest zettel-workspace-test-eb-reload-of-no-module-reports-nothing ()
   "A reload whose config names no module loads nothing and reports no span."
   (zettel-workspace-test-eb--with-harness

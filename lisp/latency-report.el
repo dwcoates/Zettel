@@ -43,6 +43,7 @@
 
 (require 'cl-lib)
 
+(declare-function zettel-workspace--now "core" ())
 (declare-function zettel-workspace--now-unix-ms "core" ())
 (declare-function zettel-workspace-link-newest "daemon-link" ())
 (declare-function zettel-workspace-rpc-report-latencies "rpc" (conn request &rest keys))
@@ -90,6 +91,24 @@ Each is a plist (:kind KEYWORD :seconds NUMBER :ended-at-ms INTEGER) for
 It ended just now."
   (zettel-workspace-latency-report--queue-editor
    (list :kind kind :seconds seconds :ended-at-ms (zettel-workspace--now-unix-ms))))
+
+;; THE CLOCK IS THE HOST'S WALL CLOCK, which can be set back while a
+;; measurement runs.  Its length is then unknown, and a 0 in its place would be
+;; the best sample there is, so no sample is reported.
+(defun zettel-workspace-latency-report-editor-since (kind started)
+  "Queue the editor latency of KIND that ran from STARTED to now.
+STARTED is a `zettel-workspace--now'.  Returns its seconds, or nil, with
+nothing queued, when the clock was set back past STARTED."
+  (let ((seconds (- (zettel-workspace--now) started)))
+    (cond
+     ((< seconds 0)
+      (zettel-workspace--info zettel-workspace-latency-report--central
+                        "elisp.latency-report.clock-set-back kind={kind} seconds={seconds}: not reported"
+                        :kind (prin1-to-string kind) :seconds (format "%.3f" seconds))
+      nil)
+     (t
+      (zettel-workspace-latency-report-editor kind seconds)
+      seconds))))
 
 (defun zettel-workspace-latency-report-stall (seconds culprit ended-at-ms)
   "Queue one command-loop stall of SECONDS held by CULPRIT, and schedule its send.

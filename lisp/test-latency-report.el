@@ -63,6 +63,29 @@
   '(:milestone :all-tabs :daemon :running :seconds 4.0)
   "One startup milestone as startup.el queues it.")
 
+(ert-deftest zettel-workspace-test-latency-report-since-queues-the-time-passed ()
+  "A latency given by its start is queued with the seconds since, and answers them."
+  (zettel-workspace-test-latency-report--with
+    (cl-letf (((symbol-function 'zettel-workspace--now) (lambda () 101.5)))
+      ;; Act
+      (let ((seconds (zettel-workspace-latency-report-editor-since :elisp-reload 100.0)))
+        ;; Assert
+        (should (equal seconds 1.5))
+        (should (equal zettel-workspace-latency-report--editor
+                       '((:kind :elisp-reload :seconds 1.5 :ended-at-ms 1700000000000))))))))
+
+(ert-deftest zettel-workspace-test-latency-report-since-a-clock-set-back-queues-nothing ()
+  "A clock set back leaves the length unknown, which is recorded and not reported."
+  (zettel-workspace-test-latency-report--with
+    (cl-letf (((symbol-function 'zettel-workspace--now) (lambda () 95.0)))
+      ;; Act
+      (let ((seconds (zettel-workspace-latency-report-editor-since :elisp-reload 100.0)))
+        ;; Assert
+        (should-not seconds)
+        (should-not zettel-workspace-latency-report--editor)
+        (should (zettel-workspace-test-latency-report--recorded-p
+                 'info "clock-set-back kind=:elisp-reload seconds=-5\\.000: not reported"))))))
+
 (ert-deftest zettel-workspace-test-latency-report-startup-milestones-are-sent-at-once ()
   "Queued startup milestones go out immediately, and the acknowledgment clears
 them."

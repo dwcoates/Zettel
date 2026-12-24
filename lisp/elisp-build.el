@@ -71,7 +71,7 @@
 (declare-function zettel-workspace--cancel-timer-key "core" (key))
 (declare-function zettel-workspace--async-command "core" (label dir command callback &optional input))
 (declare-function zettel-workspace--signal-process "core" (pid sig))
-(declare-function zettel-workspace-latency-report-editor "latency-report" (kind seconds))
+(declare-function zettel-workspace-latency-report-editor-since "latency-report" (kind started))
 
 (defvar zettel-workspace--elisp-module-builds)
 (defvar zettel-workspace--frontend-root)
@@ -1054,15 +1054,16 @@ pushed one, nil otherwise; every failure is already recorded at ERROR."
       (zettel-workspace--elisp-reload-report-retired (zettel-workspace--elisp-retire-undefined)))
     (let* ((loaded-build (zettel-workspace-elisp-build-of entries))
            (pushed-p (zettel-workspace--elisp-build-loaded-p build loaded-build))
-           (held (max 0.0 (- (zettel-workspace--now) (plist-get result :started)))))
-      ;; THE EDITOR RAN NOTHING ELSE from the start to here, so this span
-      ;; is how long the reload held the person up (`elisp_reload').
-      (zettel-workspace-latency-report-editor :elisp-reload held)
+           ;; THE EDITOR RAN NOTHING ELSE from the start to here, so this span
+           ;; is how long the reload held the person up (`elisp_reload'); nil
+           ;; when the clock was set back meanwhile.
+           (held (zettel-workspace-latency-report-editor-since
+                  :elisp-reload (plist-get result :started))))
       (zettel-workspace--info zettel-workspace--elisp-build-log-scope
                         "elisp.elisp-build.reload-complete modules={modules} recorded={recorded} compiled={compiled} failed={failed} build={build} held-ms={held_ms}"
                         :modules (length outcomes) :recorded (length entries)
                         :compiled (length zettel-workspace--elisp-loaded-artifacts) :failed (length failures)
-                        :build (prin1-to-string loaded-build) :held_ms (round (* 1000 held)))
+                        :build (prin1-to-string loaded-build) :held_ms (and held (round (* 1000 held))))
       (unless (plist-get result :compile-tried)
         (zettel-workspace-elisp-compile-loaded root))
       (and (null failures) pushed-p))))
