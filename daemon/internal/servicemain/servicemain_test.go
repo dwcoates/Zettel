@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"syscall"
@@ -390,5 +391,107 @@ func TestMetricsRecordWritesUnderTheServicesOperation(t *testing.T) {
 	// Assert
 	if r := records(log, dlog.LevelInfo, "test.service.metrics"); len(r) != 1 || r[0].Context["address"] != "a" {
 		t.Fatalf("records = %+v, want the one metrics record with its values", log.Records())
+	}
+}
+
+func TestWaitSlicedCountsOnlyTheSlicesTheProcessSaw(t *testing.T) {
+	closed := make(chan struct{})
+	close(closed)
+	tests := []struct {
+		name  string
+		done  chan struct{}
+		ticks int
+		want  bool
+	}{
+		{"every slice seen and the group still running", make(chan struct{}), waitSlices, false},
+		{"every slice seen and the group finished with the last one", closed, waitSlices, true},
+		{"a finished group and no slice at all", closed, 0, true},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange
+			ticks := make(chan time.Time, waitSlices)
+			for range tt.ticks {
+				ticks <- time.Time{}
+			}
+
+			// Act
+			got := waitSliced(tt.done, ticks)
+
+			// Assert
+			if got != tt.want {
+				t.Fatalf("waitSliced() = %v, want %v", got, tt.want)
+			}
+		})
+	}
+}
+
+func TestWaitSlicedOutlivesAStallThatDeliveredOneTick(t *testing.T) {
+	// Arrange: a stalled process wakes to the one tick a ticker keeps, and
+	// its group ends only once that tick is taken.
+	done, ticks := make(chan struct{}), make(chan time.Time)
+	go func() { ticks <- time.Time{}; close(done) }()
+
+	// Act
+	got := waitSliced(done, ticks)
+
+	// Assert
+	if !got {
+		t.Fatal("waitSliced() = false after one tick, want the stall to cost one slice")
+	}
+}
+
+// stuckServer drains until its context is cut.
+type stuckServer struct{ *fakeServer }
+
+func (s stuckServer) Shutdown(ctx context.Context) error {
+	defer close(s.stopped)
+	<-ctx.Done()
+	return ctx.Err()
+}
+
+func TestServeCutsADrainThatOutlivesItsBound(t *testing.T) {
+	// Arrange
+	signals := make(chan os.Signal, 1)
+	signals <- syscall.SIGTERM
+	log := dlog.NewTestLogger()
+
+	// Act
+	err := testService.Serve(Run{Server: stuckServer{newFakeServer()}, Signals: signals, ShutdownGrace: 20 * time.Millisecond, LoopsGrace: time.Second}, log)
+
+	// Assert
+	if !errors.Is(err, context.Canceled) {
+		t.Fatalf("Serve = %v, want the cut drain's failure", err)
+	}
+	if n := len(dlog.FilterRecords(log.Records(), dlog.RecordQuery{Level: dlog.LevelError, Operation: "test.service", Message: "draining in-flight requests failed"})); n != 1 {
+		t.Fatalf("ERROR records = %d, want the one failed drain", n)
+	}
+}
+
+func TestServeNamesTheLoopsThatOverranTheirBound(t *testing.T) {
+	// Arrange: one loop ends with the stop, two outlive it.
+	signals := make(chan os.Signal, 1)
+	signals <- syscall.SIGTERM
+	release := make(chan struct{})
+	defer close(release)
+	stuck := func(context.Context) error { <-release; return nil }
+	log := dlog.NewTestLogger()
+
+	// Act
+	_ = testService.Serve(Run{Server: newFakeServer(), Signals: signals, ShutdownGrace: time.Second, LoopsGrace: 200 * time.Millisecond,
+		Loops: []Loop{{Name: "sweep", Run: stuck}, untilStopped(nil), {Name: "reaper", Run: stuck}}}, log)
+
+	// Assert
+	rec, ok := dlog.FindRecord(log.Records(), dlog.RecordQuery{Level: dlog.LevelError, Operation: "test.service", Message: "the service's loops did not end within their bound"})
+	if got, _ := rec.Context["loops"].([]string); !ok || !slices.Equal(got, []string{"reaper", "sweep"}) {
+		t.Fatalf("record = %+v, want the two loops still running named", rec)
+	}
+}
+
+func TestTheChildStopGraceIsTwoToThreeTimesTheWorstChildMeasured(t *testing.T) {
+	// Assert: a loop's stop waits out one child in flight, so its bound is
+	// sized from that child's measured worst, with the usual headroom.
+	if ChildStopGrace < 2*ChildWorst || ChildStopGrace > 3*ChildWorst {
+		t.Fatalf("ChildStopGrace = %s, want 2 to 3 times ChildWorst (%s)", ChildStopGrace, ChildWorst)
 	}
 }

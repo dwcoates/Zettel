@@ -291,12 +291,15 @@ type fakeDB struct {
 	removeEntryErr error
 	// offQueueReads counts OffQueueMerges calls; offQueueHold, when set, is
 	// received from before a read answers, after offQueueEntered is sent to.
-	offQueueReads   int
-	offQueueHold    chan struct{}
-	offQueueEntered chan struct{}
-	releasedLeases  []wsm.LeaseID
-	policies        map[wsm.LeaseID]wsm.LeasePolicy
-	dropped         []string
+	offQueueReads int
+	offQueueHold  chan struct{}
+	// offQueueUntilCut holds a read until its context ends, and answers that
+	// end, as the state client does.
+	offQueueUntilCut bool
+	offQueueEntered  chan struct{}
+	releasedLeases   []wsm.LeaseID
+	policies         map[wsm.LeaseID]wsm.LeasePolicy
+	dropped          []string
 	// enqueueErr, when set, fails the next EnqueueMerge.
 	enqueueErr error
 	// queueErr, when set, fails every QueueMerge.
@@ -2178,11 +2181,16 @@ func (f *fakeDB) keepOffQueueLocked(entry wsm.MergeQueueEntry, cause string) {
 // clockNow is the fake store's instant for what it writes.
 func (f *fakeDB) clockNow() time.Time { return time.Unix(1_700_000_000, 0).UTC() }
 
-func (f *fakeDB) OffQueueMerges(context.Context) ([]wsm.OffQueueMerge, error) {
+func (f *fakeDB) OffQueueMerges(ctx context.Context) ([]wsm.OffQueueMerge, error) {
 	f.mu.Lock()
 	f.offQueueReads++
-	hold, entered := f.offQueueHold, f.offQueueEntered
+	hold, entered, untilCut := f.offQueueHold, f.offQueueEntered, f.offQueueUntilCut
 	f.mu.Unlock()
+	if untilCut {
+		entered <- struct{}{}
+		<-ctx.Done()
+		return nil, ctx.Err()
+	}
 	if hold != nil {
 		entered <- struct{}{}
 		<-hold

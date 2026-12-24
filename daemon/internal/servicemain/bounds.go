@@ -24,11 +24,25 @@ const ShutdownGrace = 100 * time.Millisecond
 // 24us over 300 dials on 2026-11-26 (see above for the loaded bound).
 const ProbeTimeout = 100 * time.Millisecond
 
-// StopGrace bounds a service's loops ending once it is told to stop. Idle
+// StopGrace bounds a service's loops ending once it is told to stop, for loops
+// that run no child process, in the service's own running time (WaitFor). Idle
 // worst 0.25ms over 200 stops over the persistent-wifi loop's fakes and 0.19ms
-// over 12 real services on 2026-11-26 (see above for the loaded bound). The
-// persistent-wifi service's lid and network watchers are bounded by it too.
+// over 12 real services on 2026-11-26 (see above for the loaded bound).
 const StopGrace = 100 * time.Millisecond
+
+// ChildWorst is the longest one child process of a service's loop took under a
+// merge gate's load: 119ms over 29 git calls (median 9ms, p90 36ms) in an
+// integration run of TestTheReaperRemovesALandedIdleWorktreeAndKeepsTheRest on
+// 2026-11-30, the run where StopGrace fired for the resources service.
+const ChildWorst = 119 * time.Millisecond
+
+// ChildStopGrace bounds the stop of loops that run child processes, in the
+// service's own running time (WaitFor). Such a loop ends at its next step once
+// its context is cancelled, but a child in flight ends only once it is killed
+// and reaped, which under load takes as long as the child does: so the bound
+// is about 2.5 times ChildWorst. The resources service's reaper runs git, and
+// the persistent-wifi service reads the network with the host's own tools.
+const ChildStopGrace = 300 * time.Millisecond
 
 // ReadHeaderTimeout bounds a client's request headers on a service's unix
 // socket. The headers arrive inside a fresh connection's first exchange (worst

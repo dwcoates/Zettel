@@ -114,6 +114,9 @@ type controller struct {
 	// with `transferring_away{address}` instead of serving a workspace this
 	// daemon no longer owns.
 	transferred map[ids.WorkspaceID]string
+	// takingBack is every workspace being taken back from its successor now
+	// (takeback.go).
+	takingBack map[ids.WorkspaceID]*takeBack
 	// pendingDispositions are the bounce dispositions reconciled while the
 	// state handle was still READ-ONLY. A joining successor reconciles the
 	// outgoing daemon's manifest before it owns anything, and the accounting
@@ -257,6 +260,10 @@ type entry struct {
 	// the handover hold, and the second's release met "lease not found"
 	// (e2e TestWebappLayerRestartHandover, 2026-09-24).
 	adopting bool
+	// deferred records that the last adoption run here ended with the
+	// workspace left to the incumbent: refused mid-work, or taken back
+	// (stillDeferred).
+	deferred bool
 	// called closes once every expected participant has called. Only the
 	// Deps.AdoptAwaitsParticipants test seam waits on it.
 	called chan struct{}

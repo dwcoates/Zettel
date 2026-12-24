@@ -38,19 +38,38 @@ func newUDSClient(udsPath string, conns *dialedConns) *http.Client {
 type dialedConns struct {
 	mu   sync.Mutex
 	open map[*trackedConn]struct{}
+	// retired is set once the client has let the shim go (retire): no
+	// connection is kept from then on.
+	retired bool
 }
 
 func newDialedConns() *dialedConns {
 	return &dialedConns{open: map[*trackedConn]struct{}{}}
 }
 
-// track keeps conn until it is closed.
+// track keeps conn until it is closed. One dialed by a client that has let the
+// shim go is closed at once, so the call it was dialed for fails on it.
 func (d *dialedConns) track(conn net.Conn) net.Conn {
 	t := &trackedConn{Conn: conn, owner: d}
 	d.mu.Lock()
-	d.open[t] = struct{}{}
+	retired := d.retired
+	if !retired {
+		d.open[t] = struct{}{}
+	}
 	d.mu.Unlock()
+	if retired {
+		_ = t.Close() // nothing was ever sent on it
+	}
 	return t
+}
+
+// retire hangs up for good: every connection open now is closed, and so is any
+// a dial already under way still brings.
+func (d *dialedConns) retire() (int, error) {
+	d.mu.Lock()
+	d.retired = true
+	d.mu.Unlock()
+	return d.hangUp()
 }
 
 // hangUp closes every connection still open, answering how many it closed.

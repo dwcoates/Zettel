@@ -1152,9 +1152,11 @@ func TestTransferAcceptsServingOwnershipThatAlreadyMoved(t *testing.T) {
 		t.Fatalf("ClaimServing(successor): %v", err)
 	}
 	var windows sync.WaitGroup
+	finished := make(chan struct{})
+	close(finished)
 
 	// Act.
-	err = h.c.transfer(context.Background(), record, &handoverPlan{successor: "127.0.0.1:7788"}, &windows)
+	err = h.c.transfer(context.Background(), record, &handoverPlan{successor: "127.0.0.1:7788"}, &windows, finished)
 	windows.Wait()
 
 	// Assert.

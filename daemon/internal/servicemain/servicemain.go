@@ -9,9 +9,11 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"maps"
 	"net"
 	"net/http"
 	"os"
+	"slices"
 	"sync"
 	"time"
 
@@ -106,16 +108,99 @@ func (s Service) AnnounceBuild(log dlog.Logger, getenv func(string) string) {
 	log.Info(op, "the service reported its build", dlog.Context{"build": report.Build, "path": buildreport.Path(dir, s.Build)})
 }
 
-// WaitFor answers whether WG finished within BOUND.
+// waitSlices is how many slices WaitFor counts its bound in.
+const waitSlices = 20
+
+// WaitFor answers whether WG finished within BOUND of this process's own
+// running time.
+//
+// A STARVED PROCESS SPENDS NONE OF ITS BOUND. The bound is counted in slices,
+// each counted only when this process ran to see it end: a ticker keeps one
+// tick for a late receiver and drops the rest, so a stall of any length costs
+// one slice. A plain timer charged the whole stall to the loops, which had not
+// run either, and the first thing the process learned on waking was that they
+// were late (eleven tests' services on a saturated host, 2026-12-23). On a
+// host that runs the process the slices add up to BOUND.
 func WaitFor(wg *sync.WaitGroup, bound time.Duration) bool {
 	done := make(chan struct{})
 	inflight.Standing(func() { wg.Wait(); close(done) })
+	return within(done, bound)
+}
+
+// within answers whether done closed within BOUND of this process's own
+// running time (WaitFor).
+func within(done <-chan struct{}, bound time.Duration) bool {
+	slice := time.NewTicker(max(bound/waitSlices, 1))
+	defer slice.Stop()
+	return waitSliced(done, slice.C)
+}
+
+// drain drains SERVER's in-flight requests, cut once BOUND of this process's
+// own running time is spent (WaitFor).
+func drain(server Server, bound time.Duration) error {
+	ctx, cut := context.WithCancel(context.Background())
+	defer cut()
+	var err error
+	done := make(chan struct{})
+	inflight.Standing(func() { err = server.Shutdown(ctx); close(done) })
+	if within(done, bound) {
+		return err
+	}
+	// The cut drain answers at once, and its answer stands: one that finished
+	// as it was cut is no failure.
+	cut()
+	<-done
+	return err
+}
+
+// waitSliced answers whether done closed before waitSlices slices ended.
+func waitSliced(done <-chan struct{}, slices <-chan time.Time) bool {
+	for range waitSlices {
+		select {
+		case <-done:
+			return true
+		case <-slices:
+		}
+	}
+	// BOTH MAY HAVE COME AT ONCE, and select then picks either: a group that
+	// finished is never answered as late.
 	select {
 	case <-done:
 		return true
-	case <-time.After(bound):
+	default:
 		return false
 	}
+}
+
+// running is the names of the loops that have not ended yet.
+type running struct {
+	mu    sync.Mutex
+	names map[string]int
+}
+
+// began and ended count one run of the loop NAME.
+func (r *running) began(name string) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if r.names == nil {
+		r.names = map[string]int{}
+	}
+	r.names[name]++
+}
+
+func (r *running) ended(name string) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if r.names[name]--; r.names[name] == 0 {
+		delete(r.names, name)
+	}
+}
+
+// left answers the loops still running, sorted.
+func (r *running) left() []string {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return slices.Sorted(maps.Keys(r.names))
 }
 
 // Server is a service's API server: it serves a listener until it is shut
@@ -163,12 +248,15 @@ func (s Service) Serve(r Run, log dlog.Logger) error {
 	ctx, stop := context.WithCancel(parent)
 	defer stop()
 	var loops sync.WaitGroup
+	var live running
 	loopErrs := make(chan error, len(r.Loops))
 	for _, l := range r.Loops {
 		loops.Add(1)
+		live.began(l.Name)
 		// inflight: joined: WaitFor ends the service's stop on the group.
 		go func() {
 			defer loops.Done()
+			defer live.ended(l.Name)
 			err := l.Run(ctx)
 			if err == nil || (errors.Is(err, context.Canceled) && ctx.Err() != nil) {
 				log.Debug(op, "a service loop ended with its context", dlog.Context{"loop": l.Name})
@@ -193,17 +281,15 @@ func (s Service) Serve(r Run, log dlog.Logger) error {
 		}
 	}
 	stop()
-	drain, cancel := context.WithTimeout(context.Background(), r.ShutdownGrace)
-	defer cancel()
 	began := time.Now()
-	if err := r.Server.Shutdown(drain); err != nil {
+	if err := drain(r.Server, r.ShutdownGrace); err != nil {
 		log.Error(op, "draining in-flight requests failed", dlog.Context{"cause": err.Error(), "bound": r.ShutdownGrace.String()})
 		result = errors.Join(result, err)
 	}
 	drained := time.Since(began)
 	began = time.Now()
 	if !WaitFor(&loops, r.LoopsGrace) {
-		log.Error(op, "the service's loops did not end within their bound", dlog.Context{"bound": r.LoopsGrace.String()})
+		log.Error(op, "the service's loops did not end within their bound", dlog.Context{"bound": r.LoopsGrace.String(), "loops": live.left()})
 		result = errors.Join(result, fmt.Errorf("%s: the loops did not end in time", s.Program))
 	}
 	log.Info(op, "the service's stop steps ended", dlog.Context{"drain_us": drained.Microseconds(), "loops_us": time.Since(began).Microseconds()})

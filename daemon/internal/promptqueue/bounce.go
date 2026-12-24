@@ -1355,7 +1355,7 @@ func (q *queue) EndKeptDrain(ws ids.WorkspaceID) {
 	}
 	q.mu.Unlock()
 	if !kept {
-		log.Debug(opBounce, "no kept drain stands on the workspace; nothing to end", nil)
+		log.Info(opBounce, "no kept drain stands on the workspace; nothing to end", nil)
 		return
 	}
 	log.Info(opBounce, "ended the handover's kept drain; the workspace was taken back and dispatch resumes here", dlog.Context{

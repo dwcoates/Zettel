@@ -93,6 +93,14 @@ func (c *controller) carryWork(ctx context.Context, ws ids.WorkspaceID, reason R
 		return lost, nil
 	}
 
+	// THE OLD SHIM'S REPORTED BUILD LEAVES WITH IT, HERE AND NOT AFTER THE
+	// TAKE-UP. The old shim is gone and the fresh one reports its build while
+	// it is taken up, once: forgotten afterwards, that report went with the old
+	// one's and never came again, so every later handover carried no build for
+	// the workspace and its successor refused it mid-work (27 workspaces,
+	// 2026-12-24T02:48).
+	c.forgetReported(ws)
+
 	attaching := c.deps.Clock.Now()
 	if err := c.deps.Shims.TakeUp(settling, ws, fresh, detached); errors.Is(err, ErrTakenAway) {
 		c.log.Info(opRelaunch, "the workspace's session was stopped while it moved; nothing is left to relaunch", dlog.WithCause(fields, err))

@@ -26,9 +26,9 @@ import (
 // thresholds, which the service reads, not the daemon).
 
 // resourcesServiceStopBound bounds the service's exit on SIGTERM. Its stop
-// is the persistent-wifi service's (servicemain.ShutdownGrace and
-// servicemain.StopGrace, each measured under 0.4ms idle and bounded at
-// 100ms), so it takes that service's bound.
+// is the persistent-wifi service's (servicemain.ShutdownGrace, then
+// servicemain.ChildStopGrace for loops that run child processes), so it takes
+// that service's bound.
 const resourcesServiceStopBound = wifiServiceStopBound
 
 // resourcesServices is the socket of the service of each state root this
