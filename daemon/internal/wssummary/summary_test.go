@@ -37,6 +37,8 @@ type fakeStore struct {
 	activityPutErr  error
 	activityDropErr error
 	activityReadErr error
+	// reads counts the reads over many workspaces.
+	reads int
 }
 
 func newFakeStore() *fakeStore {
@@ -109,6 +111,33 @@ func (s *fakeStore) WorkspaceSummaryOf(_ context.Context, ws ids.WorkspaceID) (w
 	}
 	summary, ok := s.summaries[ws]
 	return summary, ok, nil
+}
+
+func (s *fakeStore) WorkspaceSummariesOf(_ context.Context, workspaces []ids.WorkspaceID) (map[ids.WorkspaceID]wsm.WorkspaceSummary, error) {
+	s.reads++
+	if s.readErr != nil {
+		return nil, s.readErr
+	}
+	return keptOf(s.summaries, workspaces), nil
+}
+
+func (s *fakeStore) WorkspaceActivitiesOf(_ context.Context, workspaces []ids.WorkspaceID) (map[ids.WorkspaceID]string, error) {
+	s.reads++
+	if s.activityReadErr != nil {
+		return nil, s.activityReadErr
+	}
+	return keptOf(s.activities, workspaces), nil
+}
+
+// keptOf is KEPT narrowed to WORKSPACES.
+func keptOf[T any](kept map[ids.WorkspaceID]T, workspaces []ids.WorkspaceID) map[ids.WorkspaceID]T {
+	out := map[ids.WorkspaceID]T{}
+	for _, ws := range workspaces {
+		if value, ok := kept[ws]; ok {
+			out[ws] = value
+		}
+	}
+	return out
 }
 
 // fakeTopbar records every summary it is handed.
