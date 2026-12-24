@@ -169,6 +169,10 @@ type store struct {
 	writeTurn *semaphore.Weighted
 	apart     bool
 
+	// dirs is the directories this handle keeps of the workspaces it serves
+	// (workspacedir.go).
+	dirs dirBook
+
 	// conns accounts for every operation's use of the one connection
 	// (conn.go); now is its clock, time.Now outside a test.
 	conns connUse
@@ -695,7 +699,12 @@ func (s *store) write(ctx context.Context, op string, fields dlog.Context, fn fu
 	asked, acquired := s.now(), false
 	err := s.inTurn(ctx, op, fields, func(taken time.Time) (err error) {
 		acquired, err = s.takeConn(ctx, current.db, asked, OperationWrite, op, waitedForAPass(fields, taken.Sub(asked)), func(ctx context.Context) error {
-			return s.writeTx(ctx, op, fields, fn)
+			// THE KEPT DIRECTORIES FOLLOW THE WRITE BEFORE THE CONNECTION IS
+			// GIVEN BACK (workspacedir.go), so no read falls between the two.
+			notes := &dirNotes{}
+			err := s.writeTx(context.WithValue(ctx, dirNotesKey{}, notes), op, fields, fn)
+			s.dirs.apply(notes, err == nil)
+			return err
 		})
 		return err
 	})

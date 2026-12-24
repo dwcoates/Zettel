@@ -1316,3 +1316,108 @@ func TestOpenLandersSQLIsTheOneSpellingOfTheWorkspacesLandingIntoOne(t *testing.
 		t.Fatalf("%q is spelled %d times in %s, want once (openLandersSQL)", join, count, internalWsmDir)
 	}
 }
+
+// workspaceRowDelete matches a statement deleting workspaces' rows, and
+// workspaceUpdate one that updates them, its SET clause captured: the columns a
+// kept directory's answer turns on are the directory and the serving instance.
+var (
+	workspaceRowDelete = regexp.MustCompile(`(?i)DELETE\s+FROM\s+workspaces\b`)
+	workspaceUpdate    = regexp.MustCompile(`(?is)UPDATE\s+workspaces\s+SET\b(.*?)(\bWHERE\b|$)`)
+	directoryColumn    = regexp.MustCompile(`(?i)(^|[\s,])dir\s*=`)
+	servingInstance    = regexp.MustCompile(`(?i)\bserving_instance\s*=`)
+)
+
+// unnotedDirectoryWrites answers each function of FILES holding a statement
+// that can change which directory a workspace is kept under, and that does not
+// say so (workspacedir.go): a directory written or a row deleted with no
+// noteDirsMoved, or a serving instance written with no noteServing.
+func unnotedDirectoryWrites(t *testing.T, files []sourcescan.File) []string {
+	t.Helper()
+	var unnoted []string
+	for _, file := range files {
+		parsed, err := file.Parse()
+		if err != nil {
+			t.Fatalf("parsing %s: %v", file.Name, err)
+		}
+		for _, decl := range parsed.Decls {
+			d, ok := decl.(*ast.FuncDecl)
+			if !ok || d.Body == nil {
+				continue
+			}
+			var moves, serves bool
+			calls := map[string]bool{}
+			ast.Inspect(d.Body, func(n ast.Node) bool {
+				switch n := n.(type) {
+				case *ast.BasicLit:
+					text, err := strconv.Unquote(n.Value)
+					if n.Kind != token.STRING || err != nil {
+						return true
+					}
+					moves = moves || workspaceRowDelete.MatchString(text)
+					if m := workspaceUpdate.FindStringSubmatch(text); m != nil {
+						moves = moves || directoryColumn.MatchString(m[1])
+						serves = serves || servingInstance.MatchString(m[1])
+					}
+				case *ast.CallExpr:
+					if fun, ok := n.Fun.(*ast.Ident); ok {
+						calls[fun.Name] = true
+					}
+				}
+				return true
+			})
+			if moves && !calls["noteDirsMoved"] || serves && !calls["noteServing"] {
+				unnoted = append(unnoted, d.Name.Name)
+			}
+		}
+	}
+	slices.Sort(unnoted)
+	return unnoted
+}
+
+// TestEveryWriteThatCanMoveAWorkspacesDirectorySaysSo pins the rule a kept
+// directory rests on. A column update by name is held to it inside
+// updateWorkspaceColumns, whose own tests cover both columns.
+func TestEveryWriteThatCanMoveAWorkspacesDirectorySaysSo(t *testing.T) {
+	sourcescan.InPackage(t, internalWsmDir)
+	// Act
+	got := unnotedDirectoryWrites(t, sourcescan.Production(t, internalWsmDir))
+	deletes := sourcescan.SitesMatching(t, internalWsmDir, workspaceRowDelete)
+
+	// Assert
+	if len(got) != 0 {
+		t.Fatalf("functions that can move a kept directory and do not say so: %v; call noteDirsMoved or noteServing", got)
+	}
+	if !slices.Equal(deletes, []string{"workspacedir.go"}) {
+		t.Fatalf("workspaces are deleted in %v, want only deleteWorkspaceRows in workspacedir.go", deletes)
+	}
+}
+
+func TestUnnotedDirectoryWritesFindsABypass(t *testing.T) {
+	tests := []struct {
+		name string
+		body string
+		want []string
+	}{
+		{name: "a directory written in silence", want: []string{"f"}, body: `tx.ExecContext(ctx, "UPDATE workspaces SET name = ?, dir = ? WHERE id = ?")`},
+		{name: "a serving instance written in silence", want: []string{"f"}, body: `tx.ExecContext(ctx, "UPDATE workspaces SET serving_instance = NULL WHERE id = ?")`},
+		{name: "a row deleted in silence", want: []string{"f"}, body: `tx.ExecContext(ctx, "DELETE FROM workspaces WHERE id = ?")`},
+		{name: "a directory written and said", body: `noteDirsMoved(ctx); tx.ExecContext(ctx, "UPDATE workspaces SET dir = ? WHERE id = ?")`},
+		{name: "a serving instance written and said", body: `noteServing(ctx, id, false); tx.ExecContext(ctx, "UPDATE workspaces SET serving_instance = NULL")`},
+		{name: "a directory only compared", body: `tx.ExecContext(ctx, "UPDATE workspaces SET name = ? WHERE dir = ?")`},
+		{name: "another table's rows", body: `tx.ExecContext(ctx, "DELETE FROM workspaces_seen WHERE id = ?")`},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange
+			source := "package wsm\nfunc f() { " + tt.body + " }"
+
+			// Act
+			got := unnotedDirectoryWrites(t, []sourcescan.File{{Name: "x.go", Source: []byte(source)}})
+
+			// Assert
+			if !slices.Equal(got, tt.want) {
+				t.Fatalf("unnoted = %v, want %v", got, tt.want)
+			}
+		})
+	}
+}

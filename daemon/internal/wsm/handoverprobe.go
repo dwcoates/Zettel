@@ -307,6 +307,10 @@ var readBase = []readStep{
 		_, err := db.Workspace(ctx, ws.ID)
 		return err
 	})},
+	{"WorkspaceDir", eachWorkspace(func(ctx context.Context, db DB, ws Workspace) error {
+		_, err := db.WorkspaceDir(ctx, ws.ID)
+		return err
+	})},
 	{"WorkspaceHead", eachWorkspace(func(ctx context.Context, db DB, ws Workspace) error {
 		_, err := db.WorkspaceHead(ctx, ws.ID)
 		return err

@@ -1,0 +1,322 @@
+package wsm
+
+import (
+	"context"
+	"database/sql"
+	"errors"
+	"testing"
+	"time"
+
+	"zettel/daemon/internal/dlog"
+)
+
+// dirBehind is where moveBehind moves a workspace.
+const dirBehind = "/behind/the/store"
+
+// moveBehind rewrites WS's directory without the store's write path, so a later
+// WorkspaceDir says whether it asked the database: it answers dirBehind only
+// when it did.
+func moveBehind(t *testing.T, s *store, ws WorkspaceID) {
+	t.Helper()
+	corrupt(t, s, `UPDATE workspaces SET dir = ? WHERE id = ?`, dirBehind, ws)
+}
+
+// servedWorkspace is a linked workspace this handle serves, its directory
+// already asked for once.
+func servedWorkspace(t *testing.T, s *store) (Workspace, InstanceID) {
+	t.Helper()
+	ws, instance := testLinkedWorkspace(t, s), NewInstanceID()
+	if err := s.ClaimServing(context.Background(), ws.ID, instance); err != nil {
+		t.Fatalf("ClaimServing: %v", err)
+	}
+	if dir, err := s.WorkspaceDir(context.Background(), ws.ID); err != nil || dir != ws.Dir {
+		t.Fatalf("WorkspaceDir = %q, %v; want %q", dir, err, ws.Dir)
+	}
+	return ws, instance
+}
+
+func TestAServedWorkspacesDirectoryIsReadOnce(t *testing.T) {
+	tests := []struct {
+		name string
+		// between is what the handle writes after the first answer.
+		between func(t *testing.T, s *store, ws WorkspaceID, by InstanceID)
+	}{
+		{name: "with nothing written since", between: func(*testing.T, *store, WorkspaceID, InstanceID) {}},
+		{name: "after a write that moves no directory", between: func(t *testing.T, s *store, ws WorkspaceID, _ InstanceID) {
+			if err := s.Rename(context.Background(), ws, "renamed", nil); err != nil {
+				t.Fatalf("Rename: %v", err)
+			}
+		}},
+		{name: "after it is claimed again", between: func(t *testing.T, s *store, ws WorkspaceID, by InstanceID) {
+			if err := s.ClaimServing(context.Background(), ws, by); err != nil {
+				t.Fatalf("ClaimServing: %v", err)
+			}
+		}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange
+			s, _ := testStore(t)
+			ws, by := servedWorkspace(t, s)
+			moveBehind(t, s, ws.ID)
+			tt.between(t, s, ws.ID, by)
+
+			// Act
+			dir, err := s.WorkspaceDir(context.Background(), ws.ID)
+
+			// Assert
+			if err != nil || dir != ws.Dir {
+				t.Fatalf("WorkspaceDir = %q, %v; want the kept %q with no read", dir, err, ws.Dir)
+			}
+		})
+	}
+}
+
+func TestAKeptDirectoryIsAnsweredOnAnEndedContext(t *testing.T) {
+	// Arrange
+	s, _ := testStore(t)
+	ws, _ := servedWorkspace(t, s)
+	ended, cancel := context.WithCancel(context.Background())
+	cancel()
+
+	// Act
+	dir, err := s.WorkspaceDir(ended, ws.ID)
+
+	// Assert
+	if err != nil || dir != ws.Dir {
+		t.Fatalf("WorkspaceDir = %q, %v; want the kept %q", dir, err, ws.Dir)
+	}
+}
+
+// TestAWriteThatCanMoveADirectoryIsFollowed pins that no kept directory
+// outlives a write that could have changed the answer, or the claim it was kept
+// under.
+func TestAWriteThatCanMoveADirectoryIsFollowed(t *testing.T) {
+	ctx := context.Background()
+	finish := Finish{At: instant, By: FinishByUser, Outcome: OutcomeAbandoned}
+	tests := []struct {
+		name  string
+		write func(t *testing.T, s *store, ws Workspace, by InstanceID)
+		want  func(ws Workspace) string
+		// gone is that the workspace is no longer recorded.
+		gone bool
+	}{
+		{name: "the workspace's own move", want: func(ws Workspace) string { return "/moved/" + string(ws.ID) }, write: func(t *testing.T, s *store, ws Workspace, _ InstanceID) {
+			if err := s.Rename(ctx, ws.ID, "moved", &MoveTarget{Branch: "moved", Dir: "/moved/" + string(ws.ID)}); err != nil {
+				t.Fatalf("Rename: %v", err)
+			}
+			if _, moved, err := s.CompleteMove(ctx, ws.ID); err != nil || !moved {
+				t.Fatalf("CompleteMove = %v, %v; want a move completed", moved, err)
+			}
+		}},
+		{name: "another workspace vacating its directory", write: func(t *testing.T, s *store, ws Workspace, _ InstanceID) {
+			landed := testLinkedWorkspaceNamed(t, s, "landed")
+			if err := s.write(ctx, "test.vacate", dlog.Context{}, func(ctx context.Context, tx *sql.Tx) error {
+				landed.MergedAt = &instant
+				return vacateLandedDir(ctx, tx, landed)
+			}); err != nil {
+				t.Fatalf("vacateLandedDir: %v", err)
+			}
+		}},
+		{name: "a directory respelled", write: func(t *testing.T, s *store, ws Workspace, _ InstanceID) {
+			other := testLinkedWorkspaceNamed(t, s, "respelled")
+			if err := s.respell(ctx, spelledRow{id: other.ID, dir: other.Dir}, other.Dir+"-respelled"); err != nil {
+				t.Fatalf("respell: %v", err)
+			}
+		}},
+		{name: "its release", write: func(t *testing.T, s *store, ws Workspace, by InstanceID) {
+			if err := s.ReleaseServing(ctx, ws.ID, by); err != nil {
+				t.Fatalf("ReleaseServing: %v", err)
+			}
+		}},
+		{name: "a refused release", write: func(t *testing.T, s *store, ws Workspace, _ InstanceID) {
+			var refused *ServingError
+			if err := s.ReleaseServing(ctx, ws.ID, NewInstanceID()); !errors.As(err, &refused) {
+				t.Fatalf("ReleaseServing = %v, want a *ServingError", err)
+			}
+		}},
+		{name: "a claim another instance holds", write: func(t *testing.T, s *store, ws Workspace, _ InstanceID) {
+			if claimed, _, err := s.ClaimUnownedServing(ctx, ws.ID, NewInstanceID()); err != nil || claimed {
+				t.Fatalf("ClaimUnownedServing = %v, %v; want the claim lost", claimed, err)
+			}
+		}},
+		{name: "every other instance's release", write: func(t *testing.T, s *store, ws Workspace, _ InstanceID) {
+			if released, err := s.ReleaseOthersServing(ctx, NewInstanceID()); err != nil || len(released) != 1 {
+				t.Fatalf("ReleaseOthersServing = %v, %v; want the workspace's row released", released, err)
+			}
+		}},
+		{name: "the release of its instance once that ended", write: func(t *testing.T, s *store, ws Workspace, by InstanceID) {
+			if released, err := s.ReleaseEndedServing(ctx, by); err != nil || len(released) != 1 {
+				t.Fatalf("ReleaseEndedServing = %v, %v; want the workspace's row released", released, err)
+			}
+		}},
+		{name: "its finish", write: func(t *testing.T, s *store, ws Workspace, _ InstanceID) {
+			if err := s.MarkFinished(ctx, ws.ID, finish); err != nil {
+				t.Fatalf("MarkFinished: %v", err)
+			}
+		}},
+		{name: "its removal", gone: true, write: func(t *testing.T, s *store, ws Workspace, _ InstanceID) {
+			if _, err := s.Forget(ctx, ws.ID); err != nil {
+				t.Fatalf("Forget: %v", err)
+			}
+		}},
+		{name: "its repository's removal", gone: true, write: func(t *testing.T, s *store, ws Workspace, _ InstanceID) {
+			if err := s.write(ctx, "test.delete", dlog.Context{}, func(ctx context.Context, tx *sql.Tx) error {
+				return deleteWorkspacesOf(ctx, tx, ws.Repo)
+			}); err != nil {
+				t.Fatalf("deleteWorkspacesOf: %v", err)
+			}
+		}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange
+			s, _ := testStore(t)
+			ws, by := servedWorkspace(t, s)
+			moveBehind(t, s, ws.ID)
+
+			// Act
+			tt.write(t, s, ws, by)
+			dir, err := s.WorkspaceDir(ctx, ws.ID)
+
+			// Assert
+			if tt.gone {
+				if !errors.Is(err, ErrNotFound) {
+					t.Fatalf("WorkspaceDir = %q, %v; want ErrNotFound", dir, err)
+				}
+				if len(s.dirs.served) != 0 || len(s.dirs.dirs) != 0 {
+					t.Fatalf("a removed workspace is still held: served %v, dirs %v", s.dirs.served, s.dirs.dirs)
+				}
+				return
+			}
+			want := dirBehind
+			if tt.want != nil {
+				want = tt.want(ws)
+			}
+			if err != nil || dir != want {
+				t.Fatalf("WorkspaceDir = %q, %v; want the row's %q", dir, err, want)
+			}
+		})
+	}
+}
+
+func TestAWorkspaceThisHandleDoesNotServeIsReadEveryTime(t *testing.T) {
+	// Arrange
+	s, _ := testStore(t)
+	ws := testWorkspace(t, s)
+	if dir, err := s.WorkspaceDir(context.Background(), ws.ID); err != nil || dir != ws.Dir {
+		t.Fatalf("WorkspaceDir = %q, %v; want %q", dir, err, ws.Dir)
+	}
+	moveBehind(t, s, ws.ID)
+
+	// Act
+	dir, err := s.WorkspaceDir(context.Background(), ws.ID)
+
+	// Assert
+	if err != nil || dir != dirBehind {
+		t.Fatalf("WorkspaceDir = %q, %v; want the row's %q", dir, err, dirBehind)
+	}
+}
+
+// TestAReopenedWorkspaceIsServed pins that a reopen, which writes the serving
+// instance with the row, is a claim like any other.
+func TestAReopenedWorkspaceIsServed(t *testing.T) {
+	// Arrange
+	s, _ := testStore(t)
+	ws, by := servedWorkspace(t, s)
+	if err := s.MarkFinished(context.Background(), ws.ID, Finish{At: time.Now(), By: FinishByUser, Outcome: OutcomeAbandoned}); err != nil {
+		t.Fatalf("MarkFinished: %v", err)
+	}
+
+	// Act
+	if err := s.Reopen(context.Background(), ws.ID, by); err != nil {
+		t.Fatalf("Reopen: %v", err)
+	}
+
+	// Assert
+	if !s.dirs.served[ws.ID] {
+		t.Fatal("a reopened workspace is not served")
+	}
+}
+
+func TestAFailedDirectoryReadKeepsNothing(t *testing.T) {
+	t.Run("an unknown workspace is ErrNotFound at debug", func(t *testing.T) {
+		// Arrange
+		s, log := testStore(t)
+
+		// Act
+		dir, err := s.WorkspaceDir(context.Background(), "absent")
+
+		// Assert
+		if !errors.Is(err, ErrNotFound) || dir != "" || len(s.dirs.dirs) != 0 {
+			t.Fatalf("WorkspaceDir = %q, %v with %v kept; want ErrNotFound and nothing kept", dir, err, s.dirs.dirs)
+		}
+		if !loggedOperation(log, "daemon.wsm.workspace_dir", "debug") {
+			t.Fatalf("the absent record was not logged at debug: %v", log.Records())
+		}
+	})
+	t.Run("a broken read is an error", func(t *testing.T) {
+		// Arrange
+		s, log := testStore(t)
+		ws := testWorkspace(t, s)
+		if err := s.Close(); err != nil {
+			t.Fatalf("Close: %v", err)
+		}
+
+		// Act
+		dir, err := s.WorkspaceDir(context.Background(), ws.ID)
+
+		// Assert
+		if err == nil || dir != "" {
+			t.Fatalf("WorkspaceDir on a closed handle = %q, %v; want an error", dir, err)
+		}
+		if !loggedOperation(log, "daemon.wsm.workspace_dir", "error") {
+			t.Fatalf("the broken read was not logged at error: %v", log.Records())
+		}
+	})
+}
+
+func TestAReadOnlyHandleKeepsNoDirectory(t *testing.T) {
+	// Arrange
+	ro, ws, _ := readOnlyDurableStore(t)
+
+	// Act
+	dir, err := ro.WorkspaceDir(context.Background(), ws)
+
+	// Assert
+	if err != nil || dir == "" {
+		t.Fatalf("WorkspaceDir = %q, %v; want the row's directory", dir, err)
+	}
+	if kept := ro.(*store).dirs.dirs; len(kept) != 0 {
+		t.Fatalf("a read-only handle kept %v", kept)
+	}
+}
+
+func TestAWriteThatDidNotCommitClaimsNothingAndStillDrops(t *testing.T) {
+	// Arrange
+	book := dirBook{served: map[WorkspaceID]bool{"moved": true, "released": true}, dirs: map[WorkspaceID]string{"moved": "/a", "released": "/b"}}
+
+	// Act
+	book.apply(&dirNotes{moved: true, serving: map[WorkspaceID]bool{"claimed": true, "released": false}}, false)
+
+	// Assert
+	if book.served["claimed"] || book.served["released"] || !book.served["moved"] {
+		t.Fatalf("served = %v, want only the workspace the write did not name", book.served)
+	}
+	if len(book.dirs) != 0 {
+		t.Fatalf("dirs = %v, want every one dropped", book.dirs)
+	}
+}
+
+func TestAStatementThatCanMoveADirectoryOutsideAWritePanics(t *testing.T) {
+	// Arrange
+	defer func() {
+		// Assert
+		if recover() == nil {
+			t.Fatal("a directory noted outside the write path did not panic")
+		}
+	}()
+
+	// Act
+	noteDirsMoved(context.Background())
+}

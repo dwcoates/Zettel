@@ -185,12 +185,8 @@ func deleteWorkspacesOf(ctx context.Context, tx *sql.Tx, repo RepoID) error {
 		}
 	}
 	for {
-		res, err := tx.ExecContext(ctx, `DELETE FROM workspaces WHERE repo_id = ?
+		deleted, err := deleteWorkspaceRows(ctx, tx, `repo_id = ?
 			AND NOT EXISTS (SELECT 1 FROM workspaces AS child WHERE child.parent_id = workspaces.id)`, repo)
-		if err != nil {
-			return err
-		}
-		deleted, err := res.RowsAffected()
 		if err != nil {
 			return err
 		}
