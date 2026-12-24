@@ -166,10 +166,15 @@ func (e *Emitter) PlannedOnly(n int) {
 		Outcome: &testrunv1.TestRunEnded_Planned{Planned: &testrunv1.TestRunEndedPlanned{PlannedUnits: int32(n)}}}}})
 }
 
-// Aborted states that the run stopped before it planned, on the runner's
-// own failure: what it was asked to run, and why it stopped.
-func (e *Emitter) Aborted(selection, detail string) {
-	e.write(&testrunv1.TestRunEvent{Event: &testrunv1.TestRunEvent_Aborted{Aborted: &testrunv1.TestRunAborted{Selection: selection, Detail: detail}}})
+// Aborted states that the run stopped before it planned: what it was asked to
+// run, why it stopped, and whether the fault is the tested tree's own rather
+// than the runner's.
+func (e *Emitter) Aborted(selection, detail string, treeFault bool) {
+	aborted := &testrunv1.TestRunAborted{Selection: selection, Detail: detail}
+	if treeFault {
+		aborted.TreeFault = &testrunv1.TestRunAbortedTreeFault{}
+	}
+	e.write(&testrunv1.TestRunEvent{Event: &testrunv1.TestRunEvent_Aborted{Aborted: aborted}})
 }
 
 // Refused states that the selection could not be run, and why.

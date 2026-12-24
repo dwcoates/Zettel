@@ -259,7 +259,7 @@ const (
 	runFailed
 	runRefused
 	// runAborted is a run the runner stopped before it planned, on its own
-	// failure (testrun.v1.TestRunAborted).
+	// failure or its worktree's (testrun.v1.TestRunAborted).
 	runAborted
 	// runCutByExit is a run this daemon stopped before its end because it is
 	// exiting (answerRunCutByExit); nothing about its end was sent.
@@ -354,7 +354,14 @@ relay:
 			outcome = runRefused
 		case ev.GetAborted() != nil:
 			outcome = runAborted
-			log.Error(opRunTests, "a test run stopped before it planned", dlog.Context{"dir": dir, "run": run, "selection": ev.GetAborted().GetSelection(), "cause": ev.GetAborted().GetDetail()})
+			abort := dlog.Context{"dir": dir, "run": run, "selection": ev.GetAborted().GetSelection(), "cause": ev.GetAborted().GetDetail()}
+			if ev.GetAborted().GetTreeFault() != nil {
+				// The worktree's own half-made edit, its author's to fix:
+				// the caller is told, and nothing of the daemon's failed.
+				log.Info(opRunTests, "a test run could not be planned from its worktree as it stands", abort)
+			} else {
+				log.Error(opRunTests, "a test run stopped before it planned", abort)
+			}
 		}
 		seen(ev)
 		if ev.GetEnded() != nil {

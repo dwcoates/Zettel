@@ -430,6 +430,8 @@ type fakeReuser struct {
 	mode     *reuse.Mode
 	// decideErr fails every decision.
 	decideErr error
+	// unplacedErr fails the placement check.
+	unplacedErr error
 	// suiteDecideErrs fails the decision of each suite named.
 	suiteDecideErrs map[string]error
 	// recordErr fails Record.
@@ -471,7 +473,9 @@ func (f fakeReuser) Decide(s roster.Suite, u suites.Units, mode reuse.Mode, _ er
 	return v, nil
 }
 
-func (f fakeReuser) Unplaced([]reuse.SuiteVerdict) ([]string, error) { return f.unplaced, nil }
+func (f fakeReuser) Unplaced([]reuse.SuiteVerdict) ([]string, error) {
+	return f.unplaced, f.unplacedErr
+}
 
 func (f fakeReuser) Confine(_ reuse.SuiteVerdict, u suites.Units) suites.Units { return u }
 
@@ -1907,6 +1911,43 @@ func TestARunThatStopsBeforeItPlansStatesItsAbort(t *testing.T) {
 			}
 			if len(h.exec.ran) != 0 {
 				t.Fatalf("units ran after the abort: %v", h.exec.ran)
+			}
+		})
+	}
+}
+
+func TestAnAbortSaysWhetherTheTreeIsAtFault(t *testing.T) {
+	tree := &reuse.TreeFaultError{Err: errors.New("go: updates to go.mod needed")}
+	host := errors.New("git did not answer within 10s")
+	cases := []struct {
+		name    string
+		arrange func(r *fakeReuser)
+		want    bool
+	}{
+		{name: "the reuse decision met the tree's fault", arrange: func(r *fakeReuser) { r.decideErr = fmt.Errorf("reuse: list daemon's packages: %w", tree) }, want: true},
+		{name: "the placement check met the tree's fault", arrange: func(r *fakeReuser) { r.unplacedErr = fmt.Errorf("reuse: derive: %w", tree) }, want: true},
+		{name: "the placement check met the host's", arrange: func(r *fakeReuser) { r.unplacedErr = host }},
+		{name: "the host failed beside the tree", arrange: func(r *fakeReuser) { r.decideErr = errors.Join(tree, host) }},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			// Arrange
+			h := newHarness(t, nil, nil)
+			h.deps.Build = packageBuild
+			var stream bytes.Buffer
+			h.deps.Events = events.New(&stream, h.deps.Log)
+			tc.arrange(h.reuser)
+
+			// Act
+			code := h.run(t, "--suites", "daemon")
+
+			// Assert
+			evs := eventsOf(t, &stream)
+			if code != 1 || len(evs) != 1 || evs[0].GetAborted() == nil {
+				t.Fatalf("exit = %d, events = %v; want 1 and one aborted", code, evs)
+			}
+			if got := evs[0].GetAborted().GetTreeFault() != nil; got != tc.want {
+				t.Fatalf("aborted = %v, want the tree at fault: %v", evs[0].GetAborted(), tc.want)
 			}
 		})
 	}

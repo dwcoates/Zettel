@@ -54,7 +54,8 @@ type GoModule struct {
 // tags.
 type GoLister func(dir, tags string, tests bool, patterns ...string) ([]GoPackage, error)
 
-// ExecGoList is GoLister over the real `go list -deps -json`.
+// ExecGoList is GoLister over the real `go list -deps -json`. A listing the
+// tree itself makes impossible fails as a TreeFaultError.
 func ExecGoList(dir, tags string, tests bool, patterns ...string) ([]GoPackage, error) {
 	args := []string{"list", "-deps", "-json=ImportPath,Dir,Standard,Module,CgoFiles,GoFiles,CFiles,CXXFiles,MFiles,HFiles,FFiles,SFiles,SwigFiles,SwigCXXFiles,SysoFiles,Deps,EmbedFiles,TestEmbedFiles,XTestEmbedFiles"}
 	if tests {
@@ -69,7 +70,7 @@ func ExecGoList(dir, tags string, tests bool, patterns ...string) ([]GoPackage, 
 		Dir: dir, Env: CanonicalOver(os.Environ()), Name: "go", Args: args,
 	})
 	if err != nil {
-		return nil, fmt.Errorf("reuse: %w", err)
+		return nil, fmt.Errorf("reuse: %w", asTreeFault(err))
 	}
 	return DecodeGoList(out)
 }

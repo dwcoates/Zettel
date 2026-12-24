@@ -44,9 +44,10 @@ message TestRunEvent {
     TestRunWaitingForCpu waiting_for_cpu = 5;
     // A unit that waited for the host's CPU has its cores and starts.
     TestRunCpuWaitEnded cpu_wait_ended = 6;
-    // The run stopped before it planned, on the runner's own failure: the
-    // run's last event. Only a runner that was stopped, or that could not read
-    // its arguments or write its events, exits before planning without it.
+    // The run stopped before it planned, on the runner's own failure or on a
+    // fault of the tested tree's: the run's last event. Only a runner that was
+    // stopped, or that could not read its arguments or write its events, exits
+    // before planning without it.
     TestRunAborted aborted = 7;
     // The cases a rerun dropped because the tree no longer holds them.
     TestRunDropped dropped = 8;
@@ -247,9 +248,9 @@ message TestRunEndedFailed {
   repeated string run_failures = 4;
 }
 
-// The run stopped before it planned, on a failure of the runner's own rather
-// than of the selection: an input it could not read, a plan it could not
-// build.
+// The run stopped before it planned, on a failure that is not the selection's:
+// an input the runner could not read, a plan it could not build, or a tree the
+// go command could not list.
 message TestRunAborted {
   // What the run was asked to run, for a person: each selection's target
   // (an ERT file, a Go package with its tests, a suite), or the suites its
@@ -258,7 +259,17 @@ message TestRunAborted {
   // Why it stopped, for a person: the step that failed and its cause,
   // naming the file it could not read where there is one.
   string detail = 2;
+  // Set when the tested tree's own contents are the whole cause, so its author
+  // fixes it and nothing of the runner or its host failed. UNSET when any part
+  // of the cause is the runner's or its host's, or is not known to be the
+  // tree's; a consumer that records failures treats unset as the runner's.
+  optional TestRunAbortedTreeFault tree_fault = 3;
 }
+
+// The tested tree cannot be planned as it stands: its go.mod lacks what its
+// packages import, or a package imports one that is not there. `detail` holds
+// the go command's own report, which names the fix.
+message TestRunAbortedTreeFault {}
 
 // The selection could not be run.
 message TestRunRefused {
