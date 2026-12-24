@@ -1,6 +1,8 @@
 package feed
 
 import (
+	"slices"
+
 	frontendv1 "zettel/proto/frontend/v1"
 	zettelv1 "zettel/proto/zettel/v1"
 )
@@ -42,14 +44,15 @@ type loggedPublication struct {
 	pub Publication
 }
 
-// rowRun is every upsert of one row between two publications that end it (a
-// removal of the row, or a held-section change that carries it), holding only
-// the NEWEST of them.
+// rowRun is every upsert of one row at one order key between two publications
+// that end it (a removal of the row, a held-section change that carries it, or
+// the upsert that settles a pinned row at its key), holding only the NEWEST of
+// them.
 //
 // A ROW'S PUBLICATION CARRIES THE ROW WHOLE, so an older version says nothing
 // the newest does not, and a streaming response once left the log holding
 // every length it had passed through. The upserts keep their places in the log
-// and share this one row, which is the very object the feed draws.
+// and share this one row, the snapshot the feed published last.
 type rowRun struct {
 	newest *frontendv1.FeedRow
 }
@@ -90,7 +93,7 @@ func (f *feedState) logged(pub Publication) *loggedPublication {
 		return entry
 	}
 	run, ok := f.runs[id]
-	if !ok {
+	if !ok || run.newest.GetOrder().GetKey() != pub.Row.GetOrder().GetKey() {
 		run = &rowRun{}
 		f.runs[id] = run
 	}
@@ -101,11 +104,14 @@ func (f *feedState) logged(pub Publication) *loggedPublication {
 // replayAfter is every publication a reader pinned after SEQ still needs, in
 // order, and how many superseded upserts it leaves out.
 //
-// EACH RUN OF A ROW IS HANDED OVER ONCE, at its newest, in the place of the
-// first of its upserts the reader has not seen. That place matters: a page
-// decides whether a row it never held is drawn from the rows it holds when the
-// row arrives, so a row handed over at its last place could be judged against
-// a page the rows since have changed.
+// EACH RUN OF A ROW IS HANDED OVER AT ITS NEWEST, in the place of the first of
+// its upserts the reader has not seen, and again in the place of its first
+// upsert after any removal. Those places matter: a page that has older pages
+// still to load draws a row it never held only when the row belongs below the
+// oldest one it holds, or when it holds none. Between two removals what it
+// holds only grows downward, so the first of a row's upserts there decides for
+// all of them; a removal can take the page's oldest row, or its last, so the
+// next upsert is judged anew.
 func (f *feedState) replayAfter(seq uint64) (replay []Publication, superseded int) {
 	handed := map[*rowRun]bool{}
 	for _, entry := range f.log {
@@ -113,6 +119,9 @@ func (f *feedState) replayAfter(seq uint64) (replay []Publication, superseded in
 		case entry.seq <= seq:
 		case entry.run == nil:
 			replay = append(replay, entry.pub)
+			if removesRow(entry.pub) {
+				clear(handed)
+			}
 		case handed[entry.run]:
 			superseded++
 		default:
@@ -121,6 +130,12 @@ func (f *feedState) replayAfter(seq uint64) (replay []Publication, superseded in
 		}
 	}
 	return replay, superseded
+}
+
+// removesRow reports whether a publication takes a row off the page.
+func removesRow(pub Publication) bool {
+	return pub.Row.GetRemoved() != nil ||
+		slices.ContainsFunc(pub.Held.GetRows(), func(row *frontendv1.FeedRow) bool { return row.GetRemoved() != nil })
 }
 
 // emit files one publication in the feed's log and hands it to the feed's

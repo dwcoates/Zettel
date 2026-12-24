@@ -159,11 +159,6 @@ func rowsOf(pub Publication) []*frontendv1.FeedRow {
 	return pub.Held.GetRows()
 }
 
-// oldestRow is a row every page with older pages still to load holds from its
-// opening and no case removes: such a page opened on the feed's newest page,
-// so it is never empty.
-func oldestRow() *frontendv1.FeedRow { return saidRow("oldest", "a", "0") }
-
 // assertEveryPinAgrees files FULL in a log and, for a page that stopped at
 // each position in turn, compares what the log's replay leaves it showing
 // with what every publication after that position, in order, would.
@@ -179,9 +174,6 @@ func assertEveryPinAgrees(t *testing.T, full []Publication) {
 			replay, _ := f.replayAfter(uint64(pin))
 			for i, rest := range [][]Publication{full[pin:], replay} {
 				readers[i].olderPages = olderPages
-				if olderPages {
-					readers[i].rows = []*frontendv1.FeedRow{oldestRow()}
-				}
 				readers[i].apply(deliverable(full[:pin], full[:pin]))
 				readers[i].apply(deliverable(rest, full))
 			}
@@ -215,10 +207,15 @@ func TestAReplayLeavesEveryPinShowingWhatTheFullLogWould(t *testing.T) {
 		{"a row removed after it streamed", []Publication{said("a", "k1", "1"), said("a", "k1", "2"), gone("a", "k1")}},
 		{"a row removed and drawn again", []Publication{said("a", "k1", "1"), gone("a", "k1"), said("a", "k2", "2"), said("a", "k2", "3")}},
 		{"a row that settled from the bottom", []Publication{said("a", "k1", "1"), said("p", "z", "1"), said("b", "k2", "1"), said("p", "k3", "2"), said("c", "k4", "1"), said("p", "k3", "3")}},
+		{"a row that settled above the only other row, itself at the bottom", []Publication{said("p", "z1", "1"), said("q", "z2", "1"), said("q", "k1", "2"), said("q", "k1", "3")}},
 		// The page's oldest row leaves between two versions of the one after it:
 		// handed over at its last version's place, that row would sort above
 		// everything the page then holds and be taken for unloaded history.
 		{"the oldest row removed between two versions of the next", []Publication{said("a", "k1", "1"), said("c", "k3", "1"), said("b", "k2", "1"), gone("a", "k1"), said("b", "k2", "2")}},
+		// The page is emptied between two versions of a row it took for
+		// unloaded history the first time.
+		{"the only row removed between two versions of an older one", []Publication{said("c", "k3", "1"), said("b", "k2", "1"), gone("c", "k3"), said("b", "k2", "2"), said("d", "k4", "1"), said("b", "k2", "3")}},
+		{"the only row removed by a held change between two versions of an older one", []Publication{said("c", "k3", "1"), said("b", "k2", "1"), heldWith("c", removalRow("c", "k3", &frontendv1.FeedRowRemoved{})), said("b", "k2", "2"), said("d", "k4", "1"), said("b", "k2", "3")}},
 		{"a cut restated after rows below it", []Publication{said("a", "k1", "1"), cutRowPub("x", "k2", "1"), said("b", "k3", "1"), cutRowPub("x", "k2", "2"), said("b", "k3", "2")}},
 		{"a cut removed again", []Publication{said("a", "k1", "1"), cutRowPub("x", "k2", "1"), gone("x", "k2"), said("b", "k3", "1")}},
 		{"a held item settling into a row that then changes", []Publication{heldWith("h1"), heldWith("none", saidRow("h1", "k1", "1")), said("h1", "k1", "2"), said("h1", "k1", "3")}},
