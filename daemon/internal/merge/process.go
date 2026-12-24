@@ -1392,15 +1392,11 @@ func (r *run) fixesExhausted(ctx context.Context, archive string, extra dlog.Con
 	return failedIn(footer.FailedTests, summary)
 }
 
-// fix hands one failing run to the requester's session, which repairs the
+// fixThen hands one failing run to the requester's session, which repairs the
 // branch in its worktree: fixing attempt x of MaxFixAttempts. It answers the
-// failed outcome when the agent escalated.
-func (r *run) fix(ctx context.Context, attempt int, failing GateResult, targetBranch string) (*outcome, error) {
-	return r.fixThen(ctx, attempt, failing, targetBranch, false)
-}
-
-// fixThen is fix, stepping the merge aside for the fixing-tests slot when
-// MAYSTEPASIDE and it has a merge in line behind it (handOff).
+// failed outcome when the agent escalated, and steps the merge aside for the
+// fixing-tests slot when MAYSTEPASIDE and it has a merge in line behind it
+// (handOff).
 func (r *run) fixThen(ctx context.Context, attempt int, failing GateResult, targetBranch string, mayStepAside bool) (*outcome, error) {
 	// THE AGENT RUNS EXACTLY THE FAILING TESTS (owner ruling, 2026-10-12): they
 	// are read off the failing run's archive into the worktree and the brief.

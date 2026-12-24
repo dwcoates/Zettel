@@ -126,10 +126,6 @@ func (s span) state(mode tabMode) tabState {
 	return tabState{startedMS: s.StartedMS, waiting: mode == modeWaitingOnUser}
 }
 
-// open reports whether the span stands open: begun and not settled, which is
-// a tab drawn live (or waiting on the user).
-func (s span) open() bool { return s.begun() && !s.settled() }
-
 // tabMode is how a view draws a tab that stands open: running, running with
 // its agent's ask open (waiting on the user).
 type tabMode int
