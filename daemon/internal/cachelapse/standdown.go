@@ -104,7 +104,7 @@ func (k *Keeper) own(ctx context.Context, log dlog.Logger, record wsm.Workspace,
 	// ownCold and ownIdle re-arm it from the row.
 	armed, wasArmed := k.idleDue[ws]
 	delete(k.idleDue, ws)
-	k.deps.Why.ClearParkDue(ws)
+	k.deps.Why.ClearParkWait(ws)
 	if _, served := k.deps.Shim(ws); !served {
 		k.endStoodDownVisit(ctx, log, record)
 		k.disown(log, ws)
@@ -232,7 +232,8 @@ func (k *Keeper) parkIdle(ctx context.Context, log dlog.Logger, record wsm.Works
 
 // idleSince answers when RECORD's workspace last did real work
 // (wsm.Workspace.IdleSince), for the record, and until when its idle shim is
-// held up (shimHold). False when the session is gone (disowned) or cannot be
+// held up (shimHold), telling the facts table of a hold with no end of its own
+// (sessionwhy.HeldByAllocation). False when the session is gone (disowned) or cannot be
 // read (recorded at ERROR).
 func (k *Keeper) idleSince(ctx context.Context, log dlog.Logger, record wsm.Workspace) (time.Time, wsm.ShimHold, bool) {
 	ws := record.ID
@@ -247,7 +248,11 @@ func (k *Keeper) idleSince(ctx context.Context, log dlog.Logger, record wsm.Work
 		k.disown(log, ws)
 		return time.Time{}, wsm.ShimHold{}, false
 	}
-	return record.IdleSince(), k.shimHold(record, session), true
+	hold := k.shimHold(record, session)
+	if hold.Indefinite {
+		k.deps.Why.SetHeld(ws)
+	}
+	return record.IdleSince(), hold, true
 }
 
 // shimHold answers until when RECORD's idle SESSION is held up: the later of
@@ -292,7 +297,7 @@ func (k *Keeper) idleParksDue(ctx context.Context) {
 			continue
 		}
 		delete(k.idleDue, ws)
-		k.deps.Why.ClearParkDue(ws)
+		k.deps.Why.ClearParkWait(ws)
 		k.schedule(ctx, ws, "its idle park came due")
 	}
 }
