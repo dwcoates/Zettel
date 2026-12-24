@@ -9690,6 +9690,10 @@ bubble-body.bubble-body { display: block; }
   white-space: pre-wrap;
 }
 
+/* Under the suites, when their stored output could not be read
+   (src/feed/merge/stored-output.ts). */
+.merge-output-unread { color: var(--err); font-size: 0.85em; }
+
 /* The merge commit's narration lines. */
 .merge-line { padding: 0.1rem 0; color: var(--muted); }
 /* The replay header (step-tabs.ts): the branch and the target in the merge

@@ -652,7 +652,10 @@ hand any more:
   2026-10-24): the strip opening a tab's panel (`TabPanel.opened`, a click,
   the auto rule moving on, or the bubble opening) and a run's view newly
   shown each bring the output's newest page into view once
-  (`openAtNewest`), never on a push that restates the tab. A wheel over an
+  (`openAtNewest`), never on a push that restates the tab. A settled run's
+  stored output arrives a moment after its tab opens and FINISHES THAT OPENING
+  (`finishOpeningAtNewest`): it shows its newest page unless the reader
+  scrolled away in between. A wheel over an
   unarmed box nested inside the armed one scrolls the armed box, never the
   feed, and an open merge bubble's boxes wear `overscroll-behavior:
   contain`. The
