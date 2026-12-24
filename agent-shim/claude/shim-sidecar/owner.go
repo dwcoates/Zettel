@@ -546,22 +546,13 @@ type shellNotice struct {
 // among them is the evidence that wins. pollOnce applies it at the spool's end,
 // and the spool is read once more for it: it may have been read to its end
 // already, and a run that is over writes nothing that would be reported.
-//
-// THE SAME NOTIFICATION READ AGAIN IS NOT NEWS once its run ended at its spool
-// (noticesSpent).
 func (s *sidecar) ShellConcluded(taskID, status string, atMs int64) {
 	if taskID == "" {
 		s.log.With(logging.Context{Operation: "shell-concluded", Level: "error"}).
 			Log("shell run conclusion reported with no task id; it names no run and cannot be attributed", nil)
 		return
 	}
-	notice := shellNotice{status: status, atMs: atMs}
-	if spent, ok := s.noticesSpent[taskID]; ok && spent == notice {
-		s.log.With(logging.Context{Operation: "shell-concluded", TaskID: taskID}).
-			LogVerbose("the shell run's task notification was read again; its run already ended at its spool, so it adds nothing", nil)
-		return
-	}
-	s.notified[taskID] = notice
+	s.notified[taskID] = shellNotice{status: status, atMs: atMs}
 	s.log.With(logging.Context{Operation: "shell-concluded", TaskID: taskID}).
 		Log("the shell run's task notification was recorded (status={status}); its terminal is written once its spool is read to its end", logging.Values{"status": status})
 	s.applyNotifiedUnread(taskID)
@@ -586,7 +577,7 @@ func (s *sidecar) applyNotified(taskID, path string) {
 		// The spool's terminator (or a stop, or a LOST conclusion) already
 		// ended the run: that is its one terminal, and the notification's
 		// weaker account adds nothing.
-		s.retireNotice(taskID, path)
+		delete(s.notified, taskID)
 		bound.LogVerbose("the run had already ended when its spool was read to the end; the notification adds nothing to its terminal", nil)
 		return
 	}
@@ -601,7 +592,9 @@ func (s *sidecar) applyNotified(taskID, path string) {
 			"no terminal for the notified run: the {kind} converter implements no NotifiedTerminal, so the run stays open until it is concluded LOST", logging.Values{"kind": s.watchers[path].target.Kind.String()})
 		return
 	}
-	s.commitNotified(bound, taskID, path, run, sink.NotifiedTerminal(taskID, run, s.owners.agentFor(taskID), notice.status, notice.atMs))
+	s.commitNotified(bound, taskID, path, run, func() []*storev1.StoreEntry {
+		return sink.NotifiedTerminal(taskID, run, s.owners.agentFor(taskID), notice.status, notice.atMs)
+	})
 }
 
 // applyNotifiedUnread writes a notified shell run's terminal when the run's
@@ -636,26 +629,43 @@ func (s *sidecar) applyNotifiedUnread(taskID string) {
 			return
 		}
 	}
-	entries := handler.NewRunOutput(s.log).Notified(taskID, run, s.owners.agentFor(taskID), notice.status, notice.atMs)
-	s.commitNotified(bound, taskID, "", run, entries)
+	s.commitNotified(bound, taskID, "", run, func() []*storev1.StoreEntry {
+		return handler.NewRunOutput(s.log).Notified(taskID, run, s.owners.agentFor(taskID), notice.status, notice.atMs)
+	})
 }
 
-// commitNotified commits a notified shell run's terminal through the one
-// inferred-terminal commit (commitInferredTerminal).
-func (s *sidecar) commitNotified(bound *logging.Bound, taskID, path, run string, entries []*storev1.StoreEntry) {
+// commitNotified writes a notified shell run's terminal, as MINT spells it,
+// unless the record already holds the run as ended.
+//
+// THE RECORD IS ASKED BEFORE ANYTHING IS MINTED, as for a LOST conclusion
+// (concludeLost). A transcript's turn in progress is read again whenever it is
+// watched anew, by the next process as well as by this one, and its
+// notifications with it. By then the vendor may have removed the spool: the
+// notification alone would be taken for the run's whole account, and its
+// terminal, with no output and no exit status, would replace the one read off
+// the spool. A store that cannot answer leaves the notification pending and
+// production suspended, and the next cycle reads the notification again.
+func (s *sidecar) commitNotified(bound *logging.Bound, taskID, path, run string, mint func() []*storev1.StoreEntry) {
+	ended, err := s.askSettlements([]string{run})
+	if err != nil {
+		if !s.interrupted(err) {
+			bound.With(logging.Context{Level: "error", ActivityID: run}).Log(
+				"the notified run has no terminal yet: the store could not say whether it already ended, and a terminal minted from the notification would replace the one it has; the notification stays pending and the next cycle reads it again: {cause}", logging.Values{"cause": err.Error()})
+		}
+		s.noteStoreErr("run-settlements", err)
+		return
+	}
+	if ms, settled := ended[run]; settled {
+		delete(s.notified, taskID)
+		if path != "" {
+			s.settleRun(path)
+		}
+		bound.With(logging.Context{ActivityID: run}).LogVerbose(
+			"the record already holds the notified run as ended (ended_at_ms={ms}); the notification adds nothing to its terminal", logging.Values{"ms": ms})
+		return
+	}
 	s.commitInferredTerminal(bound, inferredTerminal{
 		what: "notified terminal", fact: "notification", retry: "applied again at the spool's next end",
-		path: path, run: run, retire: func() { s.retireNotice(taskID, path) },
-	}, entries)
-}
-
-// retireNotice forgets a pending notification whose run has its durable
-// terminal. PATH is the spool the run ended at, empty for a run that has none:
-// that run's terminal is minted from the notification alone, so the same line
-// read again mints the same one, which the store absorbs.
-func (s *sidecar) retireNotice(taskID, path string) {
-	if path != "" {
-		s.noticesSpent[taskID] = s.notified[taskID]
-	}
-	delete(s.notified, taskID)
+		path: path, run: run, retire: func() { delete(s.notified, taskID) },
+	}, mint())
 }

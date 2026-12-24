@@ -277,13 +277,6 @@ type sidecar struct {
 	// after the notification (applyNotified), so a terminator the spool carries
 	// always wins over the notification's weaker account.
 	notified map[string]shellNotice
-	// noticesSpent holds each notification whose run ended at its spool, by task
-	// id, so that the same line read again adds nothing. A transcript's turn in
-	// progress is read again whenever it is watched anew (rewindOnce), and by
-	// then the vendor may have removed the spool: the notification would be
-	// taken for the whole account of a run that has none, and its terminal, with
-	// no output and no exit status, would replace the one read off the spool.
-	noticesSpent map[string]shellNotice
 	// preBoot holds, by spawning call, each detached shell run launched before
 	// the machine last booted that no spool accounts for (preboot.go); the
 	// sweep concludes them once a full scan has found no spool for them either.
@@ -464,7 +457,6 @@ func newSidecar(options Options, log *logging.Bound) *sidecar {
 		stopped:            map[string]int64{},
 		concluded:          map[string]struct{}{},
 		notified:           map[string]shellNotice{},
-		noticesSpent:       map[string]shellNotice{},
 		preBoot:            map[string]preBootHold{},
 		parked:             map[string]bool{},
 		residueWithheld:    map[string]map[string]int{},
@@ -1614,9 +1606,11 @@ func (s *sidecar) pollOnce(path string, w *watched, nowMs int64) (more, abandon 
 		return false, false
 	}
 	if s.cursors == nil {
-		// A record of the batch ended another run, and the store refused that
-		// terminal. The batch goes with its cycle: written now, it would advance a
-		// cursor this cycle no longer holds.
+		// A RECORD OF THE BATCH ENDED ANOTHER RUN, and the store could not say
+		// whether that run already ended, or refused its terminal: production was
+		// suspended. The batch goes with its cycle: written now, it would advance a
+		// cursor this cycle no longer holds. The next cycle reads the same bytes
+		// and asks again.
 		return false, true
 	}
 	if !result.Changed {

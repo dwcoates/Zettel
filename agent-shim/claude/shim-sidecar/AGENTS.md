@@ -307,9 +307,11 @@ ending at the committed offset, targeting the last user-prompt record within it.
   so repeated outages never reach further back.
 - A FACT READ AGAIN IN ONE PROCESS IS THE SAME FACT. A launch, a stop and a
   conclusion are remembered by task id and a settled run is never tracked again.
-  A shell's task notification whose run already ended at its spool is dropped
-  (`noticesSpent`, `owner.go`): the vendor may have removed the spool by then,
-  and the notification alone would replace the terminal read off it.
+- A SHELL'S TASK NOTIFICATION READ AGAIN NEVER REPLACES THE RUN'S TERMINAL, in
+  this process or the next. The vendor may have removed the spool since, so the
+  notification would look like the run's whole account. The store is asked first
+  (`commitNotified`, `GetRunSettlements`), and a run it holds as ended is left
+  as it is.
 - WHY IT IS FREE: every record mints a DETERMINISTIC `write_id` from its source
   coordinates, so the re-emitted records are absorbed as the same success arm
   rather than duplicated.
@@ -1130,7 +1132,7 @@ record MEANS.
     after it, so a terminator the vendor wrote before notifying always wins,
     and only a spool that carried none ends on the notification. A run whose
     spool will never be read (none named, or none on disk) ends on the notice
-    at once. Every ending clears the LOST tracker, which is the one "already
+    at once, unless the store already holds it as ended (`commitNotified`). Every ending clears the LOST tracker, which is the one "already
     ended" latch every later ending (a stop, a notice, a sweep) checks.
   - `NotifiedTerminal(taskID, run, ownerAgentID, status string, settledAtMs int64) []*storev1.StoreEntry`
     — the spool handler spells that notice as the run's terminal, carrying the

@@ -5,7 +5,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
-	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -859,66 +859,90 @@ func TestANotificationAfterTheTerminatorAddsNoSecondTerminal(t *testing.T) {
 	}
 }
 
+// TestANotificationReadAgainOnceItsSpoolIsGoneAddsNoSecondTerminal asserts the
+// record decides it, so that whatever has the turn read again, this process or
+// the next, the terminal read off the spool stands.
 func TestANotificationReadAgainOnceItsSpoolIsGoneAddsNoSecondTerminal(t *testing.T) {
-	// Arrange. The run ended at its spool's terminator, its notification was
-	// read, and the vendor removed the spool.
-	store := &fakeStore{}
-	h, spool := watchedShellRun(t, store, "b1again", "toolu_again_run", "done\nEXIT=3\n")
-	h.sc.ShellConcluded("b1again", "failed", 1700)
-	h.readAll()
-	if err := os.Remove(spool); err != nil {
-		t.Fatalf("removing the spool: %v", err)
+	tests := []struct {
+		name  string
+		again func(t *testing.T, h *harness)
+	}{
+		{name: "by a restart", again: func(t *testing.T, h *harness) {
+			h.restart(t)
+			h.attribute(t, "proj", "sess-1")
+			if err := h.sc.beginCycle(); err != nil {
+				t.Fatalf("beginCycle: %v", err)
+			}
+		}},
+		{name: "by a store outage", again: func(t *testing.T, h *harness) { h.outage(t) }},
 	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			// Arrange: a transcript whose turn launched a shell, whose spool ended
+			// it, and whose notification arrived in the same turn.
+			store := &fakeStore{}
+			h := newHarness(t, store)
+			spool := h.spoolFile(t, "b1again", "done\nEXIT=3\n")
+			h.transcript(t, "sess-1", promptLine,
+				`{"type":"assistant","uuid":"a-sh","message":{"id":"m-sh","role":"assistant","content":[{"type":"tool_use","id":"toolu_again","name":"Bash","input":{"command":"make","run_in_background":true}}]}}`,
+				`{"type":"user","uuid":"u-sh","message":{"role":"user","content":[{"type":"tool_result","tool_use_id":"toolu_again","content":"started"}]},"toolUseResult":{"stdout":"","backgroundTaskId":"b1again","outputFile":"`+spool+`"}}`,
+				`{"type":"attachment","uuid":"n-sh","timestamp":"2026-07-21T15:36:10.000Z","attachment":{"type":"queued_command","prompt":"<task-notification><task-id>b1again</task-id><tool-use-id>toolu_again</tool-use-id><status>failed</status></task-notification>"}}`,
+			)
+			h.begin(t)
+			if got := terminalsFor(store.writes, "toolu_again"); len(got) != 1 {
+				t.Fatalf("precondition: the run has %d terminal(s), want its spool's: %s", len(got), h.logText())
+			}
+			if err := os.Remove(spool); err != nil {
+				t.Fatalf("removing the spool: %v", err)
+			}
 
-	// Act: an outage has the transcript's turn read again, launch and all.
-	h.outage(t)
-	h.sc.TaskSpawned("b1again", "toolu_again_run", "", spool, false, "/workspace", "workspace-id", "session-1", noLaunch)
-	h.sc.ShellConcluded("b1again", "failed", 1700)
+			// Act.
+			tc.again(t, h)
+			*h.logs = nil
+			h.readAll()
 
-	// Assert.
-	got := terminalsFor(store.writes, "toolu_again_run")
-	if len(got) != 1 || got[0].GetCompleted().GetTermination().GetExited().GetCode() != 3 {
-		t.Fatalf("terminals = %v, want only the spool's own exit 3", got)
+			// Assert.
+			h.requireOnce(t, "shell-concluded", "info")
+			got := terminalsFor(store.writes, "toolu_again")
+			if len(got) != 1 || got[0].GetCompleted().GetTermination().GetExited().GetCode() != 3 {
+				t.Fatalf("terminals = %v, want only the spool's own exit 3", got)
+			}
+			if _, pending := h.sc.notified["b1again"]; pending {
+				t.Error("the notification is still pending for a run the record holds as ended")
+			}
+		})
 	}
 }
 
-func TestALaterNotificationIsNotTakenForTheOneAlreadySpent(t *testing.T) {
-	// Arrange.
-	store := &fakeStore{}
-	h, _ := watchedShellRun(t, store, "b1later", "toolu_later_run", "done\nEXIT=0\n")
-	h.sc.ShellConcluded("b1later", "completed", 1700)
-	h.readAll()
-
-	// Act.
-	h.sc.ShellConcluded("b1later", "completed", 1800)
-
-	// Assert.
-	if _, pending := h.sc.notified["b1later"]; !pending {
-		t.Fatal("a notification written at another instant was dropped as one already read")
-	}
-}
-
-func TestANotificationOfARunWithNoSpoolReadAgainWritesTheSameRecord(t *testing.T) {
-	// Arrange. No spool: the notification alone ended the run.
+func TestANotifiedRunTheStoreCannotAnswerForStaysPending(t *testing.T) {
+	// Arrange: a run with no spool, and a store that cannot say whether it ended.
 	store := &fakeStore{}
 	h := newHarness(t, store)
 	if err := h.sc.beginCycle(); err != nil {
 		t.Fatalf("beginCycle: %v", err)
 	}
-	h.sc.TaskSpawned("b1bare", "toolu_bare_run", "", "", false, "/workspace", "workspace-id", "session-1", noLaunch)
-	h.sc.ShellConcluded("b1bare", "completed", 1700)
+	h.sc.TaskSpawned("b1unsaid", "toolu_unsaid_run", "", "", false, "/workspace", "workspace-id", "session-1", noLaunch)
+	store.settlementsFail = "disk I/O error"
 
 	// Act.
-	h.outage(t)
-	h.sc.ShellConcluded("b1bare", "completed", 1700)
+	h.sc.ShellConcluded("b1unsaid", "completed", 1700)
 
-	// Assert: one write id, which the store absorbs.
-	if len(store.writes) != 2 {
-		t.Fatalf("writes = %d, want the terminal and its repeat", len(store.writes))
+	// Assert.
+	rec := h.requireOnce(t, "notified-terminal", "error")
+	if got := ctxString(t, rec, "task_id"); got != "b1unsaid" {
+		t.Errorf("task_id = %q, want the run left without a terminal", got)
 	}
-	first, again := writeIDsOf(store.writes[0].GetEntries()), writeIDsOf(store.writes[1].GetEntries())
-	if !slices.Equal(first, again) {
-		t.Fatalf("the repeat was written under %v, want the first one's %v", again, first)
+	if !strings.Contains(rec.Message, "disk I/O error") {
+		t.Errorf("the record says %q, want the store's own cause", rec.Message)
+	}
+	if got := terminalsFor(store.writes, "toolu_unsaid_run"); len(got) != 0 {
+		t.Errorf("a terminal was written without the store's answer: %v", got)
+	}
+	if _, pending := h.sc.notified["b1unsaid"]; !pending {
+		t.Error("the notification was forgotten")
+	}
+	if h.sc.cursors != nil {
+		t.Error("production goes on with a store that could not answer")
 	}
 }
 

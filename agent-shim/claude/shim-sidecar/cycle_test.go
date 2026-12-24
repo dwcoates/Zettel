@@ -192,6 +192,38 @@ func TestAFileTheStoreHoldsNoCursorForStartsAtZero(t *testing.T) {
 	}
 }
 
+func TestAReadThatSuspendedProductionWritesNothing(t *testing.T) {
+	// Arrange: the store takes writes, but cannot answer the question that
+	// converting this transcript asks it: whether a notified shell ended.
+	store := &fakeStore{settlementsFail: "disk I/O error"}
+	h := newHarness(t, store)
+	h.transcript(t, "sess-1", promptLine,
+		`{"type":"assistant","uuid":"a-sh","message":{"id":"m-sh","role":"assistant","content":[{"type":"tool_use","id":"toolu_sh","name":"Bash","input":{"command":"make","run_in_background":true}}]}}`,
+		`{"type":"user","uuid":"u-sh","message":{"role":"user","content":[{"type":"tool_result","tool_use_id":"toolu_sh","content":"started"}]},"toolUseResult":{"stdout":"","backgroundTaskId":"b1sh"}}`,
+		`{"type":"attachment","uuid":"n-sh","timestamp":"2026-07-21T15:36:10.000Z","attachment":{"type":"queued_command","prompt":"<task-notification><task-id>b1sh</task-id><tool-use-id>toolu_sh</tool-use-id><status>completed</status></task-notification>"}}`,
+	)
+	if err := h.sc.beginCycle(); err != nil {
+		t.Fatalf("beginCycle: %v", err)
+	}
+
+	// Act.
+	h.readAll()
+	refused := store.writeCalls
+	store.settlementsFail = ""
+	if err := h.sc.beginCycle(); err != nil {
+		t.Fatalf("beginCycle after the store answers again: %v", err)
+	}
+	h.readAll()
+
+	// Assert: the next cycle reads the same bytes, and the run ends.
+	if refused != 0 {
+		t.Errorf("%d batch(es) were written by a read that suspended production", refused)
+	}
+	if got := terminalsFor(store.writes, "toolu_sh"); len(got) != 1 {
+		t.Errorf("terminals = %d, want one once the store answers", len(got))
+	}
+}
+
 func TestRescanWithoutCursorsPanics(t *testing.T) {
 	// Arrange.
 	h := newHarness(t, &fakeStore{})
