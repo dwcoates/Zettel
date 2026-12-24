@@ -59,7 +59,7 @@ package main
 // file it owned is then either watched, and drains by the bounds above, or
 // does not exist.
 //
-// DISCOVERY IS NOT PER-FILE. The probe is one readdir of `<state>/shim`, two
+// DISCOVERY IS NOT PER-FILE. The probe is one stat of `<state>/shim`, two
 // stats and one lock query per workspace, a constant per tick; files are found
 // by the directory-level discovery that already exists (Scan and ScanChanged).
 
@@ -193,8 +193,8 @@ func (s *sidecar) refreshActive(now time.Time) {
 // refreshActiveAfterRescanRefresh is refreshActive for the rescan, which has
 // just refreshed the identity records itself.
 //
-// OPTIMIZATION: the record fingerprint is not re-walked (one glob and two stats
-// per workspace saved per rescan), and the dormant set is not re-offered for
+// OPTIMIZATION: the record directories are not looked at again (two stats per
+// workspace saved per rescan), and the dormant set is not re-offered for
 // the refresh — the scan right after offers every discovered file anyway.
 func (s *sidecar) refreshActiveAfterRescanRefresh(now time.Time) {
 	s.requireCursors("refreshActive")

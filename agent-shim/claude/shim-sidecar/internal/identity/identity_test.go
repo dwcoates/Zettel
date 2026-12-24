@@ -675,3 +675,81 @@ func TestLookupNeverGlobs(t *testing.T) {
 		t.Fatalf("Lookup ran %d glob(s) and answered %+v, want none and the in-memory answer", idx.globs-before, got)
 	}
 }
+
+// TestARecheckLooksForItself: a link that lands after the tick's RefreshIfMoved
+// and before its recheck is found by the recheck, right before the transcripts
+// are read under what it says.
+func TestARecheckLooksForItself(t *testing.T) {
+	// Arrange: a remembered miss, a look, and then the link.
+	stateDir := t.TempDir()
+	writeAgentID(t, stateDir, wsKey, original)
+	idx, _, _ := watched(t, stateDir)
+	idx.Refresh()
+	idx.Resolve(rotated)
+	idx.RefreshIfMoved()
+	writeVendorLink(t, stateDir, wsKey, rotated, original)
+
+	// Act.
+	idx.RecheckLinks()
+
+	// Assert.
+	if got := idx.Resolve(rotated); got.Original != original {
+		t.Fatalf("Resolve = %+v, want the link that landed since the look, to %s", got, original)
+	}
+}
+
+func TestARecheckAsksOnlyAboutTheLinks(t *testing.T) {
+	// Arrange.
+	idx, disk, _ := watched(t, twoWorkspaces(t))
+	idx.Refresh()
+	disk.Forget()
+
+	// Act.
+	idx.RecheckLinks()
+
+	// Assert: one stat of the root and one per workspace.
+	if len(disk.Statted) != 3 || len(disk.Listed) != 0 || len(disk.Read) != 0 {
+		t.Fatalf("stat'ed %v, listed %v, read %v; want 3 stats and nothing else", disk.Statted, disk.Listed, disk.Read)
+	}
+}
+
+// TestALinkAGlobFoundStopsAnsweringOnceRemoved: Resolve's fallback finds a link
+// no look has read yet, and its removal before the next look is seen by it.
+func TestALinkAGlobFoundStopsAnsweringOnceRemoved(t *testing.T) {
+	// Arrange.
+	stateDir := t.TempDir()
+	writeAgentID(t, stateDir, wsKey, original)
+	idx, _, _ := watched(t, stateDir)
+	idx.Refresh()
+	writeVendorLink(t, stateDir, wsKey, rotated, original)
+	if got := idx.Resolve(rotated); got.Original != original {
+		t.Fatalf("precondition: Resolve = %+v, want the link the glob found, to %s", got, original)
+	}
+	remove(t, filepath.Join(keyDir(stateDir, wsKey), "vendor-id", rotated+".json"))
+
+	// Act.
+	idx.RefreshKeepingMisses()
+
+	// Assert.
+	if got := idx.Lookup(rotated); got.Source != SourceUnrecorded {
+		t.Fatalf("Lookup = %+v, want the removed link to answer nothing", got)
+	}
+}
+
+func TestAChangeARecheckFindsIsStillReported(t *testing.T) {
+	// Arrange: a recheck brings a new workspace into the index.
+	stateDir := t.TempDir()
+	writeAgentID(t, stateDir, wsKey, original)
+	idx, _, _ := watched(t, stateDir)
+	idx.Refresh()
+	writeAgentID(t, stateDir, otherKey, stranger)
+	idx.RecheckLinks()
+
+	// Act.
+	first, second := idx.RefreshIfMoved(), idx.RefreshIfMoved()
+
+	// Assert.
+	if !first || second {
+		t.Fatalf("RefreshIfMoved = %t then %t, want the recheck's find reported once", first, second)
+	}
+}

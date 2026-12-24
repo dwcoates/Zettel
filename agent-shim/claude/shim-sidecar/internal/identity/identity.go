@@ -24,8 +24,8 @@
 // directory by md5(cwd)[:8] of the workspace it was spawned in; the sidecar
 // knows a transcript by a config-root path whose project segment is the
 // vendor's LOSSY, non-invertible cwd slug, so anything this package computed
-// from it would be a guess. The directories are ENUMERATED instead — one glob
-// over `<state>/shim/*` — and the key is whatever the records themselves say.
+// from it would be a guess. The directories are ENUMERATED instead — every
+// entry of `<state>/shim` — and the key is whatever the records themselves say.
 //
 // NO STATE DIR MEANS NO RESOLUTION, NOT A GUESS. An Index with an empty state
 // dir answers every id with itself, which is the reader's behavior before this
@@ -37,10 +37,10 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
-	"sort"
-	"strconv"
-	"strings"
+	"time"
 
+	"zettel/shim-claude-sidecar/internal/disk"
+	"zettel/shim-claude-sidecar/internal/filestamp"
 	"zettel/shim-claude-sidecar/internal/logging"
 )
 
@@ -124,23 +124,26 @@ type Index struct {
 	// inside filepath.Glob under Resolve, with poll ticks running seconds long.
 	//
 	// THE CACHE IS BOUNDED BY THE ONE EVENT THAT CAN FALSIFY IT: a link file
-	// appearing. `RecheckLinks` asks the LINK DIRECTORIES whether that has
-	// happened — one readdir of `<state>/shim` and one stat per workspace, a
-	// constant per tick rather than one glob per watcher — and clears the map
-	// when it has; `Refresh` clears it outright alongside the other two. A
+	// appearing. `RecheckLinks` asks the DIRECTORIES whether that has happened —
+	// one stat per workspace, a constant per tick rather than one glob per
+	// watcher — and clears the map when it has; `Refresh` clears it outright. A
 	// positive answer the fallback glob finds is still cached exactly as before,
 	// and a miss is still re-globbed the moment anything writes a link.
 	unlinked map[string]bool
-	// linkStamp fingerprints the link directories as of the last RecheckLinks:
-	// each `<state>/shim/*/vendor-id` and its mtime, which moves when a file is
-	// created in it. An empty stamp means no check has run yet.
-	linkStamp string
-	// recordStamp fingerprints EVERY identity record directory as of the last
-	// refresh: each `<state>/shim/<key>` (agent-id.json is written by
-	// tmp-and-rename there) and its `vendor-id`, with their mtimes. It is what
-	// lets RefreshIfMoved answer "has any record changed" with one readdir and
-	// two stats per workspace instead of re-reading every record.
-	recordStamp string
+	// dirs is every `<state>/shim/<key>` with the records last read from it, in
+	// path order, and root the stamp of `<state>/shim` they were listed under,
+	// which rootTrusted says still stands while it does not move (shimdirs.go).
+	dirs        []*shimDir
+	root        filestamp.Stamp
+	rootTrusted bool
+	// failures is the last failure stated for each directory of records.
+	failures map[string]string
+	// unreported says a record changed that no RefreshIfMoved has reported yet.
+	unreported bool
+	// files is the disk and now the clock its stamps are judged against, seams
+	// for the suites.
+	files disk.FS
+	now   func() time.Time
 	// globs counts filepath.Glob calls, for the suite that pins the poll
 	// path's cost.
 	globs int
@@ -157,97 +160,74 @@ func New(stateDir string, log *logging.Bound) *Index {
 		originals: map[string]string{},
 		unlinked:  map[string]bool{},
 		warned:    map[string]bool{},
+		failures:  map[string]string{},
+		files:     disk.OS{},
+		now:       time.Now,
 	}
 }
 
-// Refresh re-reads every identity record under the state root.
+// Refresh re-reads every identity record under the state root, whatever the
+// directories' stamps say, and drops every remembered miss.
 //
-// It runs on the rescan interval, beside discovery, because a rotation's link
-// file appears without warning and nothing notifies this process of it. A
+// It is the net under the kept records: the rescan runs it every few minutes
+// (missClearInterval), so a record changed in a way no stamp showed is found. A
 // missing state root is NOT an error: the sidecar may be running beside a
-// daemon that has not started a shim yet.
-func (i *Index) Refresh() { i.refresh(true) }
-
-// RefreshKeepingMisses is Refresh for the POLL PATH: it re-reads every record
-// but keeps the remembered misses unless a link directory moved (see refresh).
-// The rescan's Refresh stays unconditional, which is the net under a link
-// written inside the same mtime tick as the fingerprint.
-func (i *Index) RefreshKeepingMisses() { i.refresh(false) }
-
-func (i *Index) refresh(clearMisses bool) {
+// daemon that has not started a shim yet. What it finds changed is not left for
+// RefreshIfMoved to report, because the rescan that runs it offers every
+// discovered file itself.
+func (i *Index) Refresh() {
 	if i.stateDir == "" {
 		return
 	}
-	// Cleared together, because a record that has been REMOVED must stop
-	// answering: an index that only ever grew would go on booking rows against
-	// a link nobody stands behind any more.
-	i.links = map[string]Resolution{}
-	i.originals = map[string]string{}
-	// THE NEGATIVE CACHE GOES ONLY IF A LINK CAN HAVE APPEARED. A miss is
-	// falsified by exactly one event, a link file landing, and that moves its
-	// `vendor-id` directory's mtime, which the fingerprint reads. Refresh runs
-	// on every poll tick whose change probe found anything, and an active
-	// session creates files nearly every tick; clearing the misses on each one
-	// sent every watcher back to a per-id glob over every shim directory,
-	// which held 74% of the sidecar's CPU (2026-09-24 profile, 2085 watchers,
-	// 132 shim directories).
-	stamp, records := i.fingerprints()
-	if clearMisses || stamp != i.linkStamp {
-		i.unlinked = map[string]bool{}
+	i.rootTrusted = false
+	for _, dir := range i.dirs {
+		dir.trusted = false
 	}
-	i.linkStamp = stamp
-	i.recordStamp = records
-
-	for _, path := range i.glob(filepath.Join(i.stateDir, "shim", "*", "agent-id.json")) {
-		var record agentIDRecord
-		if !i.readJSON(path, &record) {
-			continue
-		}
-		if record.OriginalVendorSessionID == "" {
-			i.malformed(path, "agent-id.json names no original_vendor_session_id, so it cannot say which book its conversation writes to")
-			continue
-		}
-		i.originals[record.OriginalVendorSessionID] = record.WorkspaceKey
-	}
-
-	for _, path := range i.glob(filepath.Join(i.stateDir, "shim", "*", "vendor-id", "*.json")) {
-		record, ok := i.readLink(path)
-		if !ok {
-			continue
-		}
-		i.links[record.VendorSessionID] = Resolution{
-			Original:     record.OriginalVendorSessionID,
-			Source:       SourceVendorLink,
-			WorkspaceKey: workspaceKeyOfLink(path),
-		}
-	}
-
-	i.log.With(logging.Context{Operation: "identity-refresh"}).LogVerbose(
-		"read the shim's identity records under {state_dir}: {originals_length} minted identit(ies), {links_length} vendor-session link(s)", logging.Values{"state_dir": i.stateDir, "originals_length": len(i.originals), "links_length": len(i.links)})
+	i.look()
+	i.dropMisses()
+	i.unreported = false
 }
 
-// RefreshIfMoved re-reads every record, keeping the remembered misses as
-// RefreshKeepingMisses does, but ONLY when a record directory changed since the
-// last refresh, and reports whether it did.
+// RefreshKeepingMisses brings the records up to date, reading again only the
+// directories that moved, and keeps the remembered misses unless a link can
+// have appeared.
 //
-// IT IS AN OPTIMIZATION FOR THE ACTIVE-WORKSPACE PROBE, which runs on every poll
-// tick. Re-reading all 132 agent-id.json files and every link each second would
-// be ~150 file reads a second for records that change a handful of times a day;
-// the fingerprint is one readdir of `<state>/shim` plus two stats per workspace
-// (~265 stats on the owner's machine, 2026-09-24). Every record the shim writes
-// lands by tmp-and-rename or removal inside one of those directories, which
-// moves that directory's mtime, so the fingerprint cannot miss a record the
-// shim wrote. The rescan's unconditional Refresh stays the backstop for a write
-// inside the same mtime tick as the fingerprint.
+// THE NEGATIVE CACHE GOES ONLY IF A LINK CAN HAVE APPEARED. A miss is falsified
+// by exactly one event, a link file landing, and that moves its `vendor-id`
+// directory's stamp. This runs on every poll tick whose change probe found
+// anything, and an active session creates files nearly every tick; clearing
+// the misses on each one sent every watcher back to a per-id glob over every
+// shim directory, which held 74% of the sidecar's CPU (2026-09-24 profile,
+// 2085 watchers, 132 shim directories).
+func (i *Index) RefreshKeepingMisses() {
+	if i.stateDir == "" {
+		return
+	}
+	i.look()
+}
+
+// dropMisses forgets every id a lookup did not find, so the next one asks the
+// disk again.
+func (i *Index) dropMisses() {
+	if len(i.unlinked) == 0 {
+		return
+	}
+	i.log.With(logging.Context{Operation: "identity-recheck", Repeat: logging.Repeat(len(i.unlinked))}).LogVerbose(
+		"the shim's identity records were read again; {unlinked_length} remembered miss(es) are dropped so the next lookup asks the disk again", logging.Values{"unlinked_length": len(i.unlinked)})
+	i.unlinked = map[string]bool{}
+}
+
+// RefreshIfMoved is RefreshKeepingMisses for the ACTIVE-WORKSPACE PROBE, which
+// runs on every poll tick, and reports whether any record appeared, changed or
+// went since it last did.
 func (i *Index) RefreshIfMoved() bool {
 	if i.stateDir == "" {
 		return false
 	}
-	if i.recordStamp != "" && i.recordFingerprint() == i.recordStamp {
-		return false
-	}
-	i.refresh(false)
-	return true
+	i.look()
+	changed := i.unreported
+	i.unreported = false
+	return changed
 }
 
 // Workspaces answers each workspace key an agent-id.json names, mapped to the
@@ -313,115 +293,74 @@ func (i *Index) Resolve(vendorSessionID string) Resolution {
 		return Resolution{Original: vendorSessionID, Source: SourceUnrecorded}
 	}
 	for _, path := range i.glob(filepath.Join(i.stateDir, "shim", "*", "vendor-id", vendorSessionID+".json")) {
-		record, ok := i.readLink(path)
-		if !ok {
+		record, state := i.readLink(path)
+		if state != recordRead {
 			continue
 		}
-		resolution := Resolution{
+		// THE LINK ENTERS THE INDEX BY ITS DIRECTORY, never by itself: a record
+		// only the maps held would go on answering after its file was removed.
+		i.Reread(filepath.Dir(path))
+		return Resolution{
 			Original:     record.OriginalVendorSessionID,
 			Source:       SourceVendorLink,
 			WorkspaceKey: workspaceKeyOfLink(path),
 		}
-		i.links[record.VendorSessionID] = resolution
-		return resolution
 	}
 	i.unlinked[vendorSessionID] = true
 	return Resolution{Original: vendorSessionID, Source: SourceUnrecorded}
 }
 
 // RecheckLinks drops the remembered misses IF the shim's link directories have
-// changed since the last check, and is the poll path's whole answer to "has a
+// changed since the last look, and is the poll path's whole answer to "has a
 // rotation happened since I last looked".
 //
 // IT ASKS THE DIRECTORY, NOT THE FILES — the same shape the discovery change
 // probe already uses, and for the same reason. A link file lands INSIDE
-// `<state>/shim/<key>/vendor-id/`, so creating one moves that directory's mtime;
-// one readdir of `<state>/shim` plus one stat per workspace therefore answers
-// for every id at once. That is a constant per poll tick, against the ~2900
-// per-watcher globs a second that re-checking each miss cost.
+// `<state>/shim/<key>/vendor-id/`, so creating one moves that directory's stamp;
+// one stat per workspace therefore answers for every id at once. That is a
+// constant per poll tick, against the ~2900 per-watcher globs a second that
+// re-checking each miss cost.
+//
+// IT TAKES ITS OWN LOOK although RefreshIfMoved took one earlier in the same
+// tick, because it runs right before the transcripts are read: a link that
+// landed in between would otherwise be missed by that read, whose rows are
+// written once and stay under the wrong book. It costs half a look, since the
+// links are all it asks about.
 //
 // IT IS WHY THE NEGATIVE CACHE DOES NOT COST A GUARANTEE. "The link that appears
 // mid-tail moves the book on the very next poll" is a rule about a rotation
 // while a transcript is being read, and this is the event that rule turns on —
 // not the rescan cadence, which would have delayed it by a whole rescan.
-//
-// It is ALLOWED TO MISS, and Refresh is why that is safe: a write inside the
-// microseconds between the stat and the readdir, or a filesystem whose mtime
-// granularity swallowed one, is found by the next full refresh, exactly as the
-// discovery probe's misses are found by the next full scan.
 func (i *Index) RecheckLinks() {
 	if i.stateDir == "" {
 		return
 	}
-	stamp := i.linkFingerprint()
-	if stamp == i.linkStamp {
-		return
-	}
-	i.linkStamp = stamp
-	if len(i.unlinked) == 0 {
-		return
-	}
-	i.log.With(logging.Context{Operation: "identity-recheck", Repeat: logging.Repeat(len(i.unlinked))}).LogVerbose(
-		"the shim's link directories changed since the last check; {unlinked_length} remembered miss(es) are dropped so the next lookup asks the disk again", logging.Values{"unlinked_length": len(i.unlinked)})
-	i.unlinked = map[string]bool{}
+	i.lookAtLinks()
 }
 
-// linkFingerprint renders the link directories and their mtimes, in a stable
-// order, so two checks over an unchanged tree read identically.
-func (i *Index) linkFingerprint() string {
-	link, _ := i.fingerprints()
-	return link
-}
+// recordState is what reading one record file came to.
+type recordState int
 
-// recordFingerprint renders every identity record directory — each
-// `<state>/shim/<key>` and its `vendor-id` — with its mtime, in a stable order.
-func (i *Index) recordFingerprint() string {
-	_, record := i.fingerprints()
-	return record
-}
-
-// fingerprints renders both fingerprints from ONE glob of `<state>/shim/*` and
-// one stat per directory.
-//
-// OPTIMIZATION: the two share a walk because a refresh needs both, and the
-// active-workspace probe runs a refresh check every poll tick; one glob per
-// refresh instead of two keeps a rescan's identity cost to a constant handful
-// of globs (cycle_test.go pins it).
-//
-// A DIRECTORY THAT CANNOT BE STAT'D IS RENDERED AS SUCH rather than skipped: a
-// workspace whose records became unreadable is a CHANGE, and skipping it would
-// make the tree look untouched.
-func (i *Index) fingerprints() (link, record string) {
-	dirs := i.glob(filepath.Join(i.stateDir, "shim", "*"))
-	sort.Strings(dirs)
-	var links, records strings.Builder
-	for _, dir := range dirs {
-		for _, path := range []string{dir, filepath.Join(dir, "vendor-id")} {
-			line := path
-			if info, err := os.Stat(path); err == nil {
-				line += "|" + strconv.FormatInt(info.ModTime().UnixNano(), 10)
-			} else {
-				line += "|absent"
-			}
-			line += "\n"
-			records.WriteString(line)
-			if path != dir {
-				links.WriteString(line)
-			}
-		}
-	}
-	return links.String(), records.String()
-}
+const (
+	// recordRead: it was read and names what it must.
+	recordRead recordState = iota
+	// recordAbsent: there is no such file.
+	recordAbsent
+	// recordUnreadable: it is there and the process could not read it, which
+	// says nothing about what it holds.
+	recordUnreadable
+	// recordUnusable: it was read and is no usable record.
+	recordUnusable
+)
 
 // readLink reads and validates one vendor-session pointer file.
-func (i *Index) readLink(path string) (vendorLinkRecord, bool) {
-	var record vendorLinkRecord
-	if !i.readJSON(path, &record) {
-		return record, false
+func (i *Index) readLink(path string) (record vendorLinkRecord, state recordState) {
+	if state := i.readJSON(path, &record); state != recordRead {
+		return record, state
 	}
 	if record.OriginalVendorSessionID == "" {
 		i.malformed(path, "a vendor-session link names no original_vendor_session_id; booking a transcript under the empty id is worse than booking it under its own")
-		return record, false
+		return record, recordUnusable
 	}
 	if record.VendorSessionID == "" {
 		// The file name IS the rotated id (vendorLinkPath), so a record that
@@ -430,16 +369,16 @@ func (i *Index) readLink(path string) (vendorLinkRecord, bool) {
 		record.VendorSessionID = vendorIDOfLink(path)
 		i.malformed(path, "a vendor-session link names no vendor_session_id; its file name is read as the rotated id instead")
 	}
-	return record, true
+	return record, recordRead
 }
 
-// glob enumerates one shape under the state root. A glob error is a malformed
-// PATTERN, which is this package's own bug, so it is stated at error rather
-// than passed off as "no records".
 // Globs is how many filepath.Glob calls the index has made, for the suites
 // that pin the poll and rescan paths' cost.
 func (i *Index) Globs() int { return i.globs }
 
+// glob enumerates one shape under the state root. A glob error is a malformed
+// PATTERN, which is this package's own bug, so it is stated at error rather
+// than passed off as "no records".
 func (i *Index) glob(pattern string) []string {
 	i.globs++
 	matches, err := filepath.Glob(pattern)
@@ -467,20 +406,20 @@ func (i *Index) malformed(path, what string) {
 // be about to write it, and a glob's match can vanish between the readdir and
 // the read — while an unreadable or unparseable one is stated, because a record
 // that exists and cannot be read is the shape that silently splits a book.
-func (i *Index) readJSON(path string, into any) bool {
-	raw, err := os.ReadFile(path)
+func (i *Index) readJSON(path string, into any) recordState {
+	raw, err := i.files.ReadFile(path)
 	if err != nil {
 		if os.IsNotExist(err) {
-			return false
+			return recordAbsent
 		}
-		i.malformed(path, "it could not be read, so the conversation it names resolves to no book through it: "+err.Error())
-		return false
+		i.malformed(path, "it could not be read, so the conversation it names resolves through what was last read from it, or to no book when nothing was: "+err.Error())
+		return recordUnreadable
 	}
 	if err := json.Unmarshal(raw, into); err != nil {
 		i.malformed(path, "it could not be parsed, so the conversation it names resolves to no book through it: "+err.Error())
-		return false
+		return recordUnusable
 	}
-	return true
+	return recordRead
 }
 
 // workspaceKeyOfLink reads the workspace key out of a link file's path:
