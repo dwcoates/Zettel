@@ -9,7 +9,7 @@
 // is the sweep's to log, and is told to no workspace.
 //
 // NOTHING ELSE WRITES THE CHECKOUT WHILE IT IS FAST-FORWARDED, BY
-// CONSTRUCTION:
+// CONSTRUCTION, but for the two gaps named below:
 //
 //   - the repository's merge queue, the one writer of its main branch, holds
 //     its target for the sync (merge.Orchestrator.HoldTargetForSync), which
@@ -32,6 +32,16 @@
 // workspace cannot leave between the answer and the fast-forward. A closed
 // main workspace has no turn sequence and no daemon moves it, so it is asked
 // right before the fast-forward, with nothing held.
+//
+// WHAT THE HOLD DOES NOT COVER, each open only for the length of one
+// fast-forward or at the very start of a handover:
+//
+//   - a turn the vendor opens by itself, which passes no turn sequence, may
+//     begin after TurnMayRun was asked;
+//   - an open main workspace no daemon has claimed has no session to hand over,
+//     so a successor may open it, once a handover began, without waiting for
+//     this hold. Deps.Serves, asked under the hold, refuses every sync begun
+//     after the handover did.
 //
 // ONE FAILURE IS TOLD ONCE: the failure last told is recorded per repository
 // (wsm MainSyncTold), and the same upstream commit and cause found again, by
