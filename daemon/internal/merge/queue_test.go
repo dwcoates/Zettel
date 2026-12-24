@@ -1825,6 +1825,9 @@ func TestADequeueDecidesAgainstASuspensionUnderOneLock(t *testing.T) {
 			if (err != nil) != tc.wantErr {
 				t.Fatalf("dequeue = %v, want an error %v", err, tc.wantErr)
 			}
+			if tc.wantErr && !errors.Is(err, errMergeHandedOn) {
+				t.Fatalf("dequeue = %v, want errMergeHandedOn", err)
+			}
 			h.o.mu.Lock()
 			recorded := h.o.abandonsAtTakeBack[theWorkspace]
 			var abandoned AbandonCause

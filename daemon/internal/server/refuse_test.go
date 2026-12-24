@@ -1262,3 +1262,28 @@ func TestWholeRowReadsTheWorkspacesWholeRow(t *testing.T) {
 		})
 	}
 }
+
+func TestSuccessorForClientsNamesWhatAClientMayReach(t *testing.T) {
+	tests := []struct{ name, shared, successor, want string }{
+		{name: "no successor serves", shared: "127.0.0.1:1", want: ""},
+		{name: "the daemons share an address", shared: "127.0.0.1:1", successor: "127.0.0.1:2", want: "127.0.0.1:1"},
+		{name: "the successor has its own address", successor: "127.0.0.1:2", want: "127.0.0.1:2"},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			// Arrange
+			s := &server{deps: Deps{
+				SharedAddress:    func() string { return tc.shared },
+				SuccessorAddress: func() string { return tc.successor },
+			}}
+
+			// Act
+			got := s.successorForClients()
+
+			// Assert
+			if got != tc.want {
+				t.Fatalf("successorForClients = %q, want %q", got, tc.want)
+			}
+		})
+	}
+}

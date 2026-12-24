@@ -308,6 +308,64 @@ func TestARunningMergeWhoseSessionParksAtItsColdGateGoesBackToItsPlace(t *testin
 	}
 }
 
+// TestAColdGateRaisedOnAMergeHandedOnIsLeftToItsOwner covers a handover's
+// daemons all seeing one raise: only the merge's owner keeps it in line.
+func TestAColdGateRaisedOnAMergeHandedOnIsLeftToItsOwner(t *testing.T) {
+	tests := []struct {
+		name  string
+		raise func(h *harness)
+	}{
+		{name: "a gate raised", raise: func(h *harness) { h.o.ColdGateRaised(theWorkspace) }},
+		{name: "a gate standing again after a failed answer", raise: func(h *harness) { h.o.ColdGateStoodAfterFailedAnswer(theWorkspace) }},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			// Arrange: a waiting merge its workspace's transfer took.
+			h := newHarness(t)
+			enqueue(t, h)
+			forgetTakeBackAtCleanup(t, h, theWorkspace)
+			h.o.mu.Lock()
+			h.o.takenAway[theWorkspace] = suspendTransfer
+			h.o.mu.Unlock()
+
+			// Act
+			tc.raise(h)
+
+			// Assert
+			if entry := entryIn(t, h, theWorkspace); entry.State != wsm.MergeQueued || entry.ColdGated {
+				t.Fatalf("entry = %s, cold gated %v; want the owner's entry untouched", entry.State, entry.ColdGated)
+			}
+			if len(h.gatesCompacted) != 0 {
+				t.Fatalf("gates compacted = %v, want the gate left to the merge's owner", h.gatesCompacted)
+			}
+			rec, ok := coldGateRecord(h, "info", "the session parked at its cold gate after its merge was handed on; the daemon that owns the merge keeps it at its place")
+			if !ok || rec.Context["workspace"] != string(theWorkspace) || rec.Context["cause"] == nil {
+				t.Fatalf("record = %+v (found %v), want the raise left to the owner at INFO with its cause", rec, ok)
+			}
+			if rec, found := dlog.FindRecord(h.logs.Records(), dlog.RecordQuery{Level: dlog.LevelError}); found {
+				t.Fatalf("recorded %+v, want no error for a merge another daemon owns", rec)
+			}
+		})
+	}
+}
+
+func TestARunningMergeThatCannotGoBackToItsPlaceAtItsColdGateIsAnError(t *testing.T) {
+	// Arrange: a merge taken back for its resume whose entry cannot be written.
+	h := pendingResume(t)
+	h.db.mu.Lock()
+	h.db.coldGateErr = errors.New("the store refused")
+	h.db.mu.Unlock()
+
+	// Act
+	h.o.ColdGateRaised(theWorkspace)
+
+	// Assert
+	rec, ok := coldGateRecord(h, "error", "could not put the merge of a workspace whose session parked at its cold gate back at its place in line")
+	if !ok || rec.Context["error"] == nil {
+		t.Fatalf("record = %+v (found %v), want a real failure still an ERROR with its cause", rec, ok)
+	}
+}
+
 func TestAMergeTakenBackButNotResumedGoesBackToItsPlaceAtItsColdGate(t *testing.T) {
 	// Arrange
 	h := pendingResume(t)

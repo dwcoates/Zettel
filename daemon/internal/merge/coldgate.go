@@ -171,7 +171,8 @@ func (o *orchestrator) applyColdGateEdge(ctx context.Context, edge coldGateEdge)
 // requested is in nobody's line, a merge remediating out of line waits on its
 // repairing turn and is taken back at the head when it returns, and a merge
 // admitted with no run here is driven by another daemon: each is left as it
-// stands. A merge whose run is taken (running, suspended for its take-back,
+// stands. A merge a suspension handed on is its next owner's to keep in line
+// (errMergeHandedOn). A merge whose run is taken (running, suspended for its take-back,
 // or taken back to resume) is put back in line at its own place
 // (CauseColdGate). It answers whether the merge stands in line at the gate,
 // which is the merge whose gate the queue answers (compactQueuedColdGate).
@@ -221,7 +222,16 @@ func (o *orchestrator) coldGateRaised(ctx context.Context, ws ids.WorkspaceID) b
 		return false
 	}
 	if taken {
-		if err := o.dequeue(ctx, ws, CauseColdGate); err != nil {
+		err := o.dequeue(ctx, ws, CauseColdGate)
+		if errors.Is(err, errMergeHandedOn) {
+			// THE RAISE REACHES EVERY DAEMON WATCHING THE WORKSPACE'S SHIM,
+			// and a handover leaves several up: the one that owns the merge
+			// keeps it at its place, and answers its gate (2026-12-23: two
+			// daemons that had handed a merge on recorded this at ERROR).
+			log.Info(opColdGate, "the session parked at its cold gate after its merge was handed on; the daemon that owns the merge keeps it at its place", withField(fields, "cause", err.Error()))
+			return false
+		}
+		if err != nil {
 			log.Error(opColdGate, "could not put the merge of a workspace whose session parked at its cold gate back at its place in line", withField(fields, "error", err.Error()))
 			return false
 		}

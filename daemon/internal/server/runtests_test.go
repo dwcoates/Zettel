@@ -49,7 +49,7 @@ type fakeTests struct {
 	lines     []string
 	exit      int
 	err       error
-	// running, when set, is closed once the run wrote its events; the run
+	// running, when set, is closed once the run wrote its events or lines; the run
 	// then lasts until its context ends, as a script the daemon stops does.
 	running chan struct{}
 	// escaped, when set, receives a duplicate of the events pipe's write end
@@ -95,6 +95,11 @@ func (f *fakeTests) RunLinesWith(ctx context.Context, dir string, argv []string,
 	if len(opts.ExtraFiles) == 0 {
 		for _, l := range f.lines {
 			onLine(l)
+		}
+		if f.running != nil {
+			close(f.running)
+			<-ctx.Done()
+			return scriptrunner.Run{}, fmt.Errorf("scriptrunner: run %s: %w", argv[0], ctx.Err())
 		}
 		return scriptrunner.Run{ExitCode: f.exit}, nil
 	}

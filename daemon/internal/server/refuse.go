@@ -234,6 +234,12 @@ func (s *server) asRefusal(err error) (refusal, bool) {
 	return refusal{}, false
 }
 
+// successorForClients is the address a transferring_away answer names: where a
+// client reaches this daemon's successor, empty when none serves.
+func (s *server) successorForClients() string {
+	return daemonaddr.ClientAddress(s.deps.SharedAddress(), s.deps.SuccessorAddress())
+}
+
 // fill supplies the arm-field values every refusal shares: the successor
 // address a transferring_away arm carries, and the sentence the text- or
 // detail-bearing arms carry.
@@ -247,7 +253,7 @@ func (s *server) fill(r refusal) refusal {
 	}
 	r.Fields = fields
 	if _, ok := r.Fields["address"]; !ok && r.Arm == workspace.ArmTransferringAway {
-		r.Fields["address"] = daemonaddr.ClientAddress(s.deps.SharedAddress(), s.deps.SuccessorAddress())
+		r.Fields["address"] = s.successorForClients()
 	}
 	// THE DAEMON THAT SERVES THE WORKSPACE MEANWHILE rides not_yet_adopted, so
 	// a client views and acts on it there rather than waiting out the
