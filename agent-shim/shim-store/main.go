@@ -35,7 +35,6 @@ import (
 	"sync"
 	"syscall"
 	"time"
-	"zettel/logging/pprofsurface"
 
 	"zettel/shim-store/internal/db"
 	"zettel/shim-store/internal/logging"
@@ -43,6 +42,7 @@ import (
 
 	sharedlogging "zettel/logging"
 	"zettel/logging/clock"
+	"zettel/logging/pprofsurface"
 	"zettel/logging/storesocket"
 	"zettel/logging/zettelhome"
 )
@@ -118,12 +118,13 @@ func run(socketPath, readSocketPath, holderPath, dbPath, logPath, pprofAddr, met
 	defer closeLog()
 	defer logProcessExit(log, &err)
 	reportBuild(log, defaultBuildReportDeps())
-	return runWithLogger(socketPath, readSocketPath, holderPath, dbPath, pprofAddr, metricsRoot, watchBuffer, log)
+	return runWithLogger(socketPath, readSocketPath, holderPath, dbPath, pprofAddr, metricsRoot, watchBuffer, clock.System{}, log)
 }
 
 // runWithLogger owns errors that reach the process orchestration after logging
 // is available. db.Open and server.Listen retain their lower-layer ownership.
-func runWithLogger(socketPath, readSocketPath, holderPath, dbPath, pprofAddr, metricsRoot string, watchBuffer int, log *logging.Logger) (err error) {
+// CLK counts the hold of a failed boot's profiling surface and the drain's grace.
+func runWithLogger(socketPath, readSocketPath, holderPath, dbPath, pprofAddr, metricsRoot string, watchBuffer int, clk clock.Source, log *logging.Logger) (err error) {
 	// OPENED BEFORE THE DATABASE, so a store wedged recreating its schema or
 	// on a cold-cache first read of a large database is still profilable.
 	pprofSurface, err := openPprofSurface(pprofAddr, log)
@@ -156,7 +157,7 @@ func runWithLogger(socketPath, readSocketPath, holderPath, dbPath, pprofAddr, me
 	// still listening while a failed boot is held open to be profiled.
 	defer func() {
 		if err != nil {
-			holdPprofForDiagnosis(pprofSurface, log)
+			holdPprofForDiagnosis(pprofSurface, clk, log)
 		}
 	}()
 
@@ -268,7 +269,7 @@ func runWithLogger(socketPath, readSocketPath, holderPath, dbPath, pprofAddr, me
 	case first = <-errc:
 		log.Log(logging.Fields{Operation: "store.shutdown", Level: "error"}, "one of the store's servers stopped; stopping the other: {cause}", logging.Values{"cause": first.Error()})
 	}
-	ctx, cancel := clock.System{}.WithTimeout(context.Background(), shutdownGrace)
+	ctx, cancel := clk.WithTimeout(context.Background(), shutdownGrace)
 	defer cancel()
 	if shutdownErr := errors.Join(srv.Shutdown(ctx), readSrv.Shutdown(ctx)); shutdownErr != nil {
 		return errors.Join(servingFailure(first), shutdownErr)
@@ -352,7 +353,7 @@ func openPprofSurface(addr string, log *logging.Logger) (*pprofsurface.Surface, 
 // ordinary failed boot still exits at once. Only an operator who asked for
 // profiles by name pays this wait, and it is what makes the surface's
 // before-the-database boot order mean anything.
-func holdPprofForDiagnosis(surface *pprofsurface.Surface, log *logging.Logger) {
+func holdPprofForDiagnosis(surface *pprofsurface.Surface, clk clock.Source, log *logging.Logger) {
 	if surface == nil {
 		log.LogVerbose(logging.Fields{Operation: "store.pprof.hold", Level: "debug"},
 			"the boot failed with no profiling surface to hold open", nil)
@@ -360,7 +361,7 @@ func holdPprofForDiagnosis(surface *pprofsurface.Surface, log *logging.Logger) {
 	}
 	log.Log(logging.Fields{Operation: "store.pprof.hold", Level: "warn", Socket: surface.Address()},
 		"the boot failed; holding the profiling surface open so it can be profiled url={url} grace_ms={grace_ms}", logging.Values{"url": surface.URL(), "grace_ms": pprofBootFailureGrace.Milliseconds()})
-	expired := clock.System{}.NewTimer(pprofBootFailureGrace)
+	expired := clk.NewTimer(pprofBootFailureGrace)
 	defer expired.Stop()
 	select {
 	case <-surface.Served():

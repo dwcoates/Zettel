@@ -1481,10 +1481,9 @@ a number that started failing.
 Per-site exception, deliberately NOT tightened by this pass:
 
 - `pprofBootFailureGrace` (`main.go`, 5s) is production behavior, not a test
-  harness default: `TestRunWithLoggerOpensThePprofSurfaceBeforeTheDatabase`
-  observes the real hold duration directly, so its ~5s cost is the thing under
-  test, not a bound guarding the test. Tightening it would change the store's
-  runtime diagnosability contract, which this pass does not touch.
+  harness default. No test sits through it: `runWithLogger` takes its clock,
+  and `TestAFailedBootHoldsItsPprofSurface` moves that clock past the grace and
+  reads the 5s from the record the hold writes.
 - `shutdownGrace` (`main.go`, 5s), `occupancyDialTimeout`
   (`internal/server/listen.go`, 2s), the `http.Server` `ReadHeaderTimeout`
   values (10s), and `DefaultSlowQuery` (`internal/db/slowquery.go`, 250ms) are

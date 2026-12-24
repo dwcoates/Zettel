@@ -2,16 +2,22 @@ package main
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"errors"
+	"net"
 	"net/http"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
+
 	"zettel/shim-store/internal/testclose"
 
 	sharedlogging "zettel/logging"
+	"zettel/logging/clock"
+	"zettel/logging/clock/clocktest"
 	"zettel/logging/pprofsurface"
 	"zettel/logging/zettelhome"
 	"zettel/shim-store/internal/db"
@@ -75,27 +81,102 @@ func TestSocketDefaultPrefersTheEnvironment(t *testing.T) {
 	}
 }
 
-func TestRunWithLoggerOpensThePprofSurfaceBeforeTheDatabase(t *testing.T) {
-	// Arrange. The database path is a DIRECTORY, so db.Open must fail — which
-	// makes the profiling record's presence proof that the surface was already
-	// bound when the wedged open happened.
-	root := t.TempDir()
-	unopenable := filepath.Join(root, "events.db")
+// failedBoot runs a store whose database cannot open, its profiling surface
+// bound at the answered address, until its hold on that surface stands.
+type failedBoot struct {
+	surface string
+	clock   *clocktest.Fake
+	sink    *bytes.Buffer
+	ended   chan error
+}
+
+// newFailedBoot stages the boot. The database path is a DIRECTORY, so db.Open
+// must fail.
+func newFailedBoot(t *testing.T) failedBoot {
+	t.Helper()
+	unopenable := filepath.Join(t.TempDir(), "events.db")
 	if err := os.Mkdir(unopenable, 0o755); err != nil {
 		t.Fatalf("stage an unopenable database: %v", err)
 	}
-	sink := &bytes.Buffer{}
-	log := logging.New(sink, &bytes.Buffer{}, true)
+	b := failedBoot{surface: storePprofSock(t), clock: clocktest.NewFake(t, time.Unix(0, 0)), sink: &bytes.Buffer{}, ended: make(chan error, 1)}
+	log := logging.New(b.sink, &bytes.Buffer{}, true)
+	socket, readSocket := shortSocketPath(t), shortSocketPath(t)
+	go func() { b.ended <- runWithLogger(socket, readSocket, "", unopenable, b.surface, "", 0, b.clock, log) }()
+	b.clock.AwaitArmed(pprofBootFailureGrace)
+	return b
+}
+
+// end is how the boot ended, once its hold did.
+func (b failedBoot) end(t *testing.T) error {
+	t.Helper()
+	select {
+	case err := <-b.ended:
+		return err
+	case <-time.After(2 * time.Second):
+		t.Fatal("the failed boot never let go of its profiling surface")
+		return nil
+	}
+}
+
+func TestRunWithLoggerOpensThePprofSurfaceBeforeTheDatabase(t *testing.T) {
+	// Arrange. The profiling record's presence is proof that the surface was
+	// already bound when the wedged open happened.
+	boot := newFailedBoot(t)
 
 	// Act.
-	err := runWithLogger(shortSocketPath(t), shortSocketPath(t), "", unopenable, storePprofSock(t), "", 0, log)
+	boot.clock.Advance(pprofBootFailureGrace)
+	err := boot.end(t)
 
 	// Assert.
 	if err == nil {
 		t.Fatal("runWithLogger = nil, want the database open to fail")
 	}
-	if !hasOperation(storeRecords(t, sink), "store.pprof.enabled") {
-		t.Fatalf("records = %+v, want the pprof surface recorded before the database failed", storeRecords(t, sink))
+	if !hasOperation(storeRecords(t, boot.sink), "store.pprof.enabled") {
+		t.Fatalf("records = %+v, want the pprof surface recorded before the database failed", storeRecords(t, boot.sink))
+	}
+}
+
+func TestAFailedBootHoldsItsPprofSurface(t *testing.T) {
+	cases := []struct {
+		name string
+		// ends is what ends the hold.
+		ends func(t *testing.T, boot failedBoot)
+		want string
+	}{
+		{name: "until it answered a request", want: "the failed boot was profiled; exiting",
+			ends: func(t *testing.T, boot failedBoot) {
+				client := &http.Client{Transport: &http.Transport{DialContext: func(ctx context.Context, _, _ string) (net.Conn, error) {
+					return (&net.Dialer{}).DialContext(ctx, "unix", boot.surface)
+				}}}
+				response, err := client.Get("http://store" + pprofsurface.Path)
+				if err != nil {
+					t.Fatalf("profile the failed boot: %v", err)
+				}
+				testclose.OrFail(t, response.Body)
+			}},
+		{name: "for the grace when nobody asks", want: "nobody profiled the failed boot within the grace; exiting grace_ms=5000",
+			ends: func(_ *testing.T, boot failedBoot) { boot.clock.Advance(pprofBootFailureGrace) }},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			// Arrange.
+			boot := newFailedBoot(t)
+
+			// Act.
+			tc.ends(t, boot)
+			boot.end(t)
+
+			// Assert.
+			var last string
+			for _, rec := range storeRecords(t, boot.sink) {
+				if rec.Operation == "store.pprof.hold" {
+					last = rec.Message
+				}
+			}
+			if last != tc.want {
+				t.Fatalf("the hold's last record = %q, want %q", last, tc.want)
+			}
+		})
 	}
 }
 
@@ -106,7 +187,7 @@ func TestRunWithLoggerRefusesAnUnsafePprofAddressBeforeTouchingTheDatabase(t *te
 	log := logging.New(sink, &bytes.Buffer{}, true)
 
 	// Act.
-	err := runWithLogger(shortSocketPath(t), shortSocketPath(t), "", filepath.Join(root, "events.db"), "0.0.0.0:6061", "", 0, log)
+	err := runWithLogger(shortSocketPath(t), shortSocketPath(t), "", filepath.Join(root, "events.db"), "0.0.0.0:6061", "", 0, clocktest.NewFake(t, time.Unix(0, 0)), log)
 
 	// Assert.
 	if err == nil {
@@ -131,7 +212,7 @@ func TestRunWithLoggerClosesTheMetricsSurfaceBeforeTheDatabase(t *testing.T) {
 	log := logging.New(sink, &bytes.Buffer{}, true)
 
 	// Act.
-	err := runWithLogger(filepath.Join(blocked, "store.sock"), shortSocketPath(t), "", filepath.Join(root, "events.db"), "", t.TempDir(), 0, log)
+	err := runWithLogger(filepath.Join(blocked, "store.sock"), shortSocketPath(t), "", filepath.Join(root, "events.db"), "", t.TempDir(), 0, clocktest.NewFake(t, time.Unix(0, 0)), log)
 
 	// Assert.
 	if err == nil {
@@ -258,7 +339,7 @@ func TestHoldPprofForDiagnosisReturnsWhenTheFailedBootIsProfiled(t *testing.T) {
 		t.Fatalf("GET the profiling index: %v", err)
 	}
 	testclose.OrFail(t, response.Body)
-	holdPprofForDiagnosis(surface, log)
+	holdPprofForDiagnosis(surface, clock.System{}, log)
 
 	// Assert.
 	if !strings.Contains(sink.String(), "the failed boot was profiled") {
@@ -273,7 +354,7 @@ func TestHoldPprofForDiagnosisHoldsNothingWhenTheSurfaceIsOff(t *testing.T) {
 	log := logging.New(sink, &bytes.Buffer{}, true)
 
 	// Act.
-	holdPprofForDiagnosis(nil, log)
+	holdPprofForDiagnosis(nil, clock.System{}, log)
 
 	// Assert.
 	if strings.Contains(sink.String(), "holding the profiling surface open") {
