@@ -108,6 +108,16 @@ Each team's own document holds the detail and how it was measured.
   disk: 28 of 37,822 commands in a day did, about 20 minutes in all, so they do not
   explain the 590 GB that sessions' tools read in five hours. What does is not known.
 
+### Calls that answer for a workspace another daemon serves
+
+`fork-across-handover` read nine places in the code where a new daemon answers from
+its own empty memory while an older one still serves the workspace. None has been
+seen to happen. `perf-prompt-path` fixes them in this order: first the two that can
+change files under a running turn (the main checkout's fast-forward, and a merge's
+rebase in a second workspace's worktree), which will wait until this daemon serves
+the workspace. Then the reads get a third answer, "served elsewhere", that every
+caller must handle. The memory popup and a missed finish are left until seen.
+
 ## The teams
 
 A lead per team, each long-lived. Slow paths that cross systems (1, 2 and 4) have
