@@ -19,6 +19,9 @@ import (
 // forwards the transferred workspace's adoption to its successor, and after
 // it exits the same address is answered by the successor, with daemon.addr
 // naming it throughout. No client ever needs a daemon's private address.
+// Emacs's own stream moves with the address, while the incumbent still serves
+// (docs/investigations/2026-12-23-editor-across-a-handover.md). Seam: the
+// editor relay between two real daemons.
 func TestAHandoverOnASharedAddressIsReachedOnlyThroughThatAddress(t *testing.T) {
 	t.Parallel()
 	// Arrange: a holder, and a daemon serving its shared address.
@@ -32,6 +35,9 @@ func TestAHandoverOnASharedAddressIsReachedOnlyThroughThatAddress(t *testing.T) 
 		DurableState: true,
 		Holder:       holder,
 		Timeout:      harness.HandoverChainTimeout,
+		// The incumbent keeps serving until the host adopts, so the test can
+		// see Emacs move while it does.
+		ExtraEnv: []string{adoptAwaitsParticipantsEnv},
 	})
 	d.AwaitAddrMatching(holder.Address, func(addr string) bool { return addr == holder.Address })
 	f := drainOpenWorkspace(t, d)
@@ -57,11 +63,38 @@ func TestAHandoverOnASharedAddressIsReachedOnlyThroughThatAddress(t *testing.T) 
 	})
 
 	// Assert: the successor compares no held pages while the incumbent runs,
-	// since Emacs's page reports stay on the incumbent until it exits.
+	// since a page's report may still stand on the incumbent.
 	d.AwaitRunLogRecordFromAnyProcess("the successor's held-page table reading that the incumbent runs", func(r harness.LogRecord) bool {
 		return r.Operation == "daemon.pageheld.views" &&
 			r.Message == "another daemon of this state root runs; the page views and Emacs's report may stand on different daemons, so nothing is compared"
 	})
+
+	// Act: Emacs follows the shared address once it is the successor's, with
+	// its first stream still standing.
+	harness.AwaitView(t, d.Ctx(), daemonStream, "successor_accepting", func(r *zettelv1.WatchDaemonResponse) bool {
+		return r.GetSuccessorAccepting() != nil
+	})
+	moved := d.WatchDaemonStreamOn(drainDial(holder.Address))
+	harness.AwaitView(t, d.Ctx(), moved, "the successor's elisp verdict", func(r *zettelv1.WatchDaemonResponse) bool {
+		return r.GetElispCurrent() != nil
+	})
+
+	// Assert: the incumbent, still serving, ends the first stream because the
+	// successor stands the same Emacs there now, not because it exits.
+	d.AwaitUnscopedRunLogRecord("the incumbent's Emacs stream giving way to the successor's", func(r harness.LogRecord) bool {
+		return r.Operation == "daemon.server.relay_editor" &&
+			r.Message == "an Emacs stream was superseded; it ends once it has written what it was owed"
+	})
+	harness.AwaitView(t, d.Ctx(), daemonStream, "the first stream's planned ending", func(r *zettelv1.WatchDaemonResponse) bool {
+		return r.GetEnding() != nil
+	})
+
+	// Assert: the successor takes Emacs's recency reach with the incumbent
+	// still running (on 2026-12-23 it refused 581 of them over 40 minutes).
+	reach, err := drainDial(holder.Address).ReportRecencyReach(d.Ctx(), connect.NewRequest(&zettelv1.ReportRecencyReachRequest{}))
+	if err != nil || reach.Msg.GetSuccess() == nil {
+		t.Fatalf("ReportRecencyReach through the shared address = (%v, %v), want the successor to take it", reach, err)
+	}
 
 	// Act: the host adopts through the shared address (the workspace has no
 	// page, so the host is its one participant); the incumbent forwards it
