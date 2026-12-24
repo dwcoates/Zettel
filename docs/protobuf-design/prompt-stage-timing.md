@@ -63,5 +63,10 @@ Assumptions, each read from the code on 2026-12-23:
   daemon reads it (a store watch re-opened at that moment), never a wrong one.
 - Why beside `row` rather than a frame of its own: two frames would have to be
   paired by the page, and the instant is said of that row.
+- The page always draws the push carrying `first_text` itself. Where a feed
+  replaces a push still waiting to be drawn by the row's newer one, the waiting
+  push that carries `first_text` is a barrier: replaced, it would take the
+  instant with it on exactly the pages that draw late, and the latency would
+  leave out its slow cases. Later pushes of the row replace only each other.
 
 All three are additive, so no consumer breaks.
