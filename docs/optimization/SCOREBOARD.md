@@ -247,6 +247,7 @@ measured it. Two other suspicions about the governor cost nothing in that journa
 are left as they are: a decision takes 0.6ms at the median and every start wakes the
 next one, so 1,162 admitting decisions stood for 4s in all, and no unit was ever
 held only because a costlier one was being decided on.
+so its use was still in the governor's 3-second average.
 
 Goals, for gates with the governor off:
 
