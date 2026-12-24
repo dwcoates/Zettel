@@ -405,3 +405,29 @@ func TestAHoldRedrawsTheFactsOnlyOfTheMergeItsBubbleIsKeyedBy(t *testing.T) {
 		})
 	}
 }
+
+func TestALandedMergeLeavesNoTabsKept(t *testing.T) {
+	// Arrange
+	h := newHarness(t)
+	h.emacsRepo()
+	h.landsCleanly("abc123def4567")
+	enqueue(t, h)
+	ledger, _ := h.o.leaseOf(theWorkspace)
+	key := roundTabKey(TabQueue, 1)
+	if _, _, standing := h.o.bubbleTabs.standing(ledger, key); !standing {
+		t.Fatal("the merge in line keeps no queue tab")
+	}
+
+	// Act
+	if err := h.admit(context.Background()); err != nil {
+		t.Fatalf("admit: %v", err)
+	}
+
+	// Assert: its queue tab, settled as it left, was its bubble's last.
+	if got := h.footer.last().State; got != StateMerged {
+		t.Fatalf("state = %q, want the merge landed", got)
+	}
+	if _, _, standing := h.o.bubbleTabs.standing(ledger, key); standing {
+		t.Fatal("the landed merge's tabs are still kept")
+	}
+}
