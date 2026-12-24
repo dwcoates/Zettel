@@ -648,6 +648,8 @@ alone, and never on the measurement alone: a reader decides each removal (see
   - A package whose inputs did not change since the `matrix.json` in `DIR` is
     not measured again, so an interrupted measurement resumes with the same
     `-out`. One whose reads the roster cannot list (`Reuse.Never`) always is.
+  - Each build tag's pass of a package is a measurement of its own. A test may
+    go only where every pass holding it says so.
 - EVERY PROCESS A FAULT RUNS IN IS FENCED (`internal/redundancy/fence`), by
   the kernel: it writes only beneath its own throwaway root, signals only its
   own processes, reaches only localhost ports nothing else listened on when
