@@ -17,7 +17,6 @@ import (
 	frontendv1 "zettel/proto/frontend/v1"
 	zettelv1 "zettel/proto/zettel/v1"
 
-	"zettel/daemon/internal/ctxend"
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/inflight"
@@ -848,9 +847,8 @@ func (o *orchestrator) reorderFailed(log dlog.Logger, r reordering, fields dlog.
 		log.Info(r.op, "refused to move a merge; nothing was moved", fields)
 		return err
 	}
-	fields["error"] = err.Error()
-	ctxend.Log(err, log, dlog.LevelInfo, r.op,
-		logsite.Msg("the caller ended its request before its move of a merge ran; nothing was moved"), r.failed, fields)
+	recordFailed(log, r.op, r.failed,
+		logsite.Msg("the caller ended its request before its move of a merge ran; nothing was moved"), fields, err)
 	return err
 }
 
