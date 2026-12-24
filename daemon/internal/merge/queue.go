@@ -448,11 +448,11 @@ func (o *orchestrator) scopedRepository(ctx context.Context, op, what string, sc
 		// registry's worktree dir: keying a scoped pause by repo.Dir wrote
 		// and read a key no queue is ever stored under, so a scoped pause
 		// never saw what an unscoped one had done.
-		common, err := o.deps.Git.CommonDir(ctx, repo.Dir)
+		key, err := o.repoKeyFor(ctx, repo.Dir)
 		if err != nil {
-			return wsm.Repository{}, "", fmt.Errorf("merge: resolving the repository of %s: %w", repo.Dir, err)
+			return wsm.Repository{}, "", err
 		}
-		return repo, wsm.RepoKey(common), nil
+		return repo, key, nil
 	}
 	o.deps.Log.Global().Warn(op, "refused {what} for a repository the registry does not hold", dlog.Context{"what": what, "arm": ArmUnknownRepository, "repository": string(scope.ID), "dir": scope.Dir})
 	return wsm.Repository{}, "", &RefusalError{Arm: ArmUnknownRepository, Reason: "no registered repository matches the request's repository ref"}

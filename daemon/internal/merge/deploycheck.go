@@ -242,21 +242,28 @@ func (o *orchestrator) queuesWhere(ctx context.Context, op string, checks func(*
 	}
 	var out []checkedQueue
 	for _, q := range queues {
-		cfg, err := o.deps.DeployConfig.Load(q.repository.Dir)
-		var missing *lifecycleconfig.MissingError
-		switch {
-		case errors.As(err, &missing):
-			continue
-		case err != nil:
-			o.deps.Log.Global().Error(op, "could not read a repository's lifecycle config to find whether its deploys are checked; it is passed over",
-				dlog.Context{"repository": q.repository.Dir, "error": err.Error()})
-			continue
-		}
-		if checks(cfg) {
-			out = append(out, checkedQueue{registeredQueue: q, config: cfg})
+		if checked, ok := o.queueIfChecked(op, q, checks); ok {
+			out = append(out, checked)
 		}
 	}
 	return out, nil
+}
+
+// queueIfChecked answers Q with its repository's lifecycle config, and whether
+// CHECKS says yes to it. A repository with no lifecycle config answers no; so
+// does one whose config cannot be read, recorded under OP.
+func (o *orchestrator) queueIfChecked(op string, q registeredQueue, checks func(*repoconfigv1.LifecycleConfig) bool) (checkedQueue, bool) {
+	cfg, err := o.deps.DeployConfig.Load(q.repository.Dir)
+	var missing *lifecycleconfig.MissingError
+	switch {
+	case errors.As(err, &missing):
+		return checkedQueue{}, false
+	case err != nil:
+		o.deps.Log.Global().Error(op, "could not read a repository's lifecycle config to find whether its deploys are checked; it is passed over",
+			dlog.Context{"repository": q.repository.Dir, "error": err.Error()})
+		return checkedQueue{}, false
+	}
+	return checkedQueue{registeredQueue: q, config: cfg}, checks(cfg)
 }
 
 // checkedQueueOf answers the checked queue keyed REPO, false when its

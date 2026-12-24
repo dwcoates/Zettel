@@ -71,6 +71,10 @@ type fakeDB struct {
 	retellErr error
 	// productionPauseErr fails every read and write of the production pause.
 	productionPauseErr error
+	// productionPauseWriteErr fails the pause's write alone, and
+	// productionPauseWrites counts the writes tried.
+	productionPauseWriteErr error
+	productionPauseWrites   int
 
 	// links are each workspace's stored links, and linksErr fails their read.
 	links    map[ids.WorkspaceID][]wsm.WorkspaceLink
@@ -821,6 +825,13 @@ func (f *fakeDB) pauseErr() error {
 
 func (f *fakeDB) PauseProduction(ctx context.Context, repo wsm.RepoKey, at time.Time) ([]wsm.ProductionCheck, error) {
 	if err := f.pauseErr(); err != nil {
+		return nil, err
+	}
+	f.mu.Lock()
+	f.productionPauseWrites++
+	err := f.productionPauseWriteErr
+	f.mu.Unlock()
+	if err != nil {
 		return nil, err
 	}
 	return f.checks.PauseProduction(ctx, repo, at)
@@ -2801,6 +2812,8 @@ type fakeGit struct {
 
 	defaultBranch string
 	commonDirs    map[string]string
+	// commonDirsOf is every directory CommonDir was asked of, in order.
+	commonDirsOf []string
 	// commonDirErr, when set, fails every CommonDir.
 	commonDirErr error
 	// commonDirErrs fails the CommonDir of each directory it names.
@@ -3156,6 +3169,9 @@ func (g *fakeGit) Nuke(context.Context, string, string, string) error {
 
 func (g *fakeGit) CommonDir(_ context.Context, dir string) (string, error) {
 	g.record("common_dir")
+	g.mu.Lock()
+	g.commonDirsOf = append(g.commonDirsOf, dir)
+	g.mu.Unlock()
 	if g.commonDirErr != nil {
 		return "", g.commonDirErr
 	}

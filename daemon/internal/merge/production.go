@@ -130,7 +130,12 @@ const (
 // productionQueues answers every registered repository whose lifecycle config
 // checks its production.
 func (o *orchestrator) productionQueues(ctx context.Context, op string) ([]checkedQueue, error) {
-	return o.queuesWhere(ctx, op, func(cfg *repoconfigv1.LifecycleConfig) bool { return cfg.GetProductionChecks() != nil })
+	return o.queuesWhere(ctx, op, checksProduction)
+}
+
+// checksProduction reports whether CFG turns production checks on.
+func checksProduction(cfg *repoconfigv1.LifecycleConfig) bool {
+	return cfg.GetProductionChecks() != nil
 }
 
 // oweProductionChecks owes, in every repository that checks its production,

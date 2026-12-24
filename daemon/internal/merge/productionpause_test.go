@@ -195,6 +195,111 @@ func TestPauseProductionForUserAnswersAFailedPause(t *testing.T) {
 	}
 }
 
+// besideAnotherRepository registers a second repository, whose checkout is
+// gone, beside the harness's own: a resolve of it is recorded, and in
+// production starts a git that fails.
+func besideAnotherRepository(h *harness) {
+	const gone = "/gone/checkout"
+	h.registerRepo("repo-gone", gone)
+	h.git.commonDirErrs = map[string]error{gone: errors.New("not a git repository")}
+	h.configErrAt = map[string]error{gone: errors.New("the config of another repository was read")}
+	h.git.commonDirsOf = nil
+}
+
+// resolvedOnlyItsOwn fails the test unless every common dir H resolved since
+// besideAnotherRepository was its own repository's, and one was.
+func resolvedOnlyItsOwn(t *testing.T, h *harness) {
+	t.Helper()
+	asked := h.git.commonDirsOf
+	if len(asked) == 0 || slices.ContainsFunc(asked, func(dir string) bool { return dir != h.repoRoot }) {
+		t.Fatalf("resolved the common dirs of %v, want %s alone", asked, h.repoRoot)
+	}
+}
+
+func TestAUsersPromptToALeadReadsItsOwnRepositoryAlone(t *testing.T) {
+	cases := []struct {
+		name          string
+		alreadyPaused bool
+	}{
+		{name: "the first prompt, which pauses the checks"},
+		{name: "a prompt while they stand paused", alreadyPaused: true},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			// Arrange
+			h := production(t)
+			if tc.alreadyPaused {
+				pauseProduction(t, h)
+			}
+			besideAnotherRepository(h)
+
+			// Act: what the prompt handler asks before it queues the prompt.
+			err := h.o.PauseProductionForUser(context.Background(), "ws-fixer")
+			pause, key, isLead, readErr := h.o.ProductionPauseOfLead(context.Background(), "ws-fixer")
+
+			// Assert
+			if err != nil || readErr != nil || !pause.Paused || !isLead || key != deployCheckKey(h) {
+				t.Fatalf("paused %v, then read (%+v, %q, %v, %v); want the lead's repository paused", err, pause, key, isLead, readErr)
+			}
+			resolvedOnlyItsOwn(t, h)
+			for _, level := range []string{dlog.LevelWarn, dlog.LevelError} {
+				if record, found := dlog.FindRecord(h.logs.Records(), dlog.RecordQuery{Level: level}); found {
+					t.Fatalf("recorded %+v, want no warning and no error", record)
+				}
+			}
+		})
+	}
+}
+
+func TestResumingProductionReadsItsOwnRepositoryAlone(t *testing.T) {
+	// Arrange
+	h := production(t)
+	pauseProduction(t, h)
+	besideAnotherRepository(h)
+
+	// Act
+	err := h.o.ResumeProduction(context.Background(), theScope)
+
+	// Assert
+	if err != nil || productionPaused(t, h) {
+		t.Fatalf("ResumeProduction = %v, paused %v; want resumed", err, productionPaused(t, h))
+	}
+	resolvedOnlyItsOwn(t, h)
+}
+
+func TestAPauseOfPausedChecksWritesNothing(t *testing.T) {
+	// Arrange
+	h := production(t)
+	pauseProduction(t, h)
+	written := h.db.productionPauseWrites
+
+	// Act
+	err := h.o.PauseProductionForUser(context.Background(), "ws-fixer")
+
+	// Assert
+	if err != nil || h.db.productionPauseWrites != written {
+		t.Fatalf("PauseProductionForUser = %v with %d writes, want none past the %d before it", err, h.db.productionPauseWrites, written)
+	}
+}
+
+func TestAPauseWhoseConfigCannotBeReadIsRefusedAndRecorded(t *testing.T) {
+	// Arrange
+	h := production(t)
+	h.configErr = errors.New("permission denied")
+
+	// Act
+	_, err := h.o.PauseProduction(context.Background(), theScope)
+
+	// Assert
+	if refused, ok := Refused(err); !ok || refused.Arm != ArmProductionChecksOff || productionPaused(t, h) {
+		t.Fatalf("PauseProduction = %v, paused %v; want the checks_off refusal", err, productionPaused(t, h))
+	}
+	record, logged := h.recordFor(dlog.LevelError, opPauseProduction)
+	if !logged || record.Context["repository"] != h.repoRoot || record.Context["error"] != "permission denied" {
+		t.Fatalf("record = %+v (logged %v), want the unread config at ERROR", record, logged)
+	}
+}
+
 func TestAPausedRepositoryTellsItsLeadNoSpan(t *testing.T) {
 	// Arrange: a span falls due, then the checks are paused.
 	h := production(t)
@@ -310,8 +415,17 @@ func TestAProductionPauseThatFailsSurfacesTheFailure(t *testing.T) {
 		resumes bool
 	}{
 		{
-			name:    "a pause the store cannot write pauses nothing",
+			name:    "a pause whose standing cannot be read pauses nothing",
 			arrange: func(h *harness) { h.db.productionPauseErr = cause },
+			act: func(h *harness) error {
+				_, err := h.o.PauseProduction(context.Background(), theScope)
+				return err
+			},
+			op: opPauseProduction,
+		},
+		{
+			name:    "a pause the store cannot write pauses nothing",
+			arrange: func(h *harness) { h.db.productionPauseWriteErr = cause },
 			act: func(h *harness) error {
 				_, err := h.o.PauseProduction(context.Background(), theScope)
 				return err

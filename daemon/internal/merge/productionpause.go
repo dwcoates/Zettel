@@ -61,19 +61,15 @@ func (o *orchestrator) underProductionLock(repo wsm.RepoKey, perform func()) {
 }
 
 // productionQueueOf answers the production-checked queue SCOPE names: an
-// unknown repository, or one that checks no production, is refused.
+// unknown repository, or one that checks no production, is refused. It reads
+// that repository alone, never the others registered.
 func (o *orchestrator) productionQueueOf(ctx context.Context, op, what string, scope RepositoryScope) (checkedQueue, dlog.Context, error) {
 	repository, key, err := o.scopedRepository(ctx, op, what, scope)
 	if err != nil {
 		return checkedQueue{}, nil, err
 	}
 	fields := dlog.Context{"repo": string(key), "repository": repository.Dir}
-	queues, err := o.productionQueues(ctx, op)
-	if err != nil {
-		o.deps.Log.Global().Error(op, "could not list the repositories that check their production", withField(fields, "error", err.Error()))
-		return checkedQueue{}, nil, err
-	}
-	q, found := queueKeyed(queues, key)
+	q, found := o.queueIfChecked(op, registeredQueue{repository: repository, key: key}, checksProduction)
 	if !found {
 		o.deps.Log.Global().Info(op, "refused {what} of a repository that checks no production", dlog.Context{
 			"repo": string(key), "repository": repository.Dir, "what": what, "arm": ArmProductionChecksOff,
@@ -100,6 +96,18 @@ func (o *orchestrator) PauseProduction(ctx context.Context, scope RepositoryScop
 		retired []error
 	)
 	o.underProductionLock(q.key, func() {
+		// ALREADY PAUSED IS ANSWERED BY A READ: it is the usual answer to a
+		// user's prompt to the lead, and a write the store refuses is a
+		// transaction and an ERROR record for nothing. Every pause holds this
+		// lock, so none can begin between the read and the write.
+		var standing wsm.ProductionPause
+		if standing, err = o.deps.DB.ProductionPauseOf(ctx, q.key); err != nil {
+			return
+		}
+		if standing.Paused {
+			err = wsm.ErrProductionPaused
+			return
+		}
 		dropped, err = o.deps.DB.PauseProduction(ctx, q.key, o.deps.Now())
 		if err != nil || !hasLead {
 			return
