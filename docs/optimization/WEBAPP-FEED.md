@@ -26,21 +26,41 @@ without a profile session. The new repository's records begin on 2026-12-23.
   in the minute after 31 and 35 s, shown page 36 and 13 s, page start 38 and 9 s,
   mentions 21 and 4 s, a show or resize 6 and 1 s.
 
+## What one push costs
+
+One response growing over 300 pushes, drawn by the page's own `drawFeedResponse` in
+headless WebKit on 2026-12-23, one run on a shared machine. Milliseconds a push.
+
+| | Tree, 8,200 characters | Plain prose, 3,860 |
+| --- | --- | --- |
+| The draw, mean | 11.5 to 12.1 | 1.6 |
+| The draw and the tail, last ten pushes | 21 | 2.5 |
+| The tree's or the prose's HTML alone, no layout | 6.6 to 7.0 | 0.17 |
+| Mentions linked in it, 150 names | 0.6 | 0.25 |
+| Following the tail | 0.6 to 0.8 | 0.1 to 0.2 |
+| Decoding | 0.15 | 0.01 |
+| Strict check and deep compares | 0.2 | 0.03 |
+| The daemon's parse, timed apart | 0.32 | 0.19 |
+
+- **Laying out a metaprompt tree is the cost**: every branch is parsed, wrapped and
+  measured again on every push, though only the last one changed.
+- Rows already on the page add nothing measurable: 7,900 elements against 600.
+- Not measured here: arranging the rows, and the painting after the draw.
+
 ## The list, ranked
 
 1. **Draw a row once a frame at most**, only its newest state, and yield between
    draws. An unshown page draws at a slow cadence and catches up when shown.
-2. **Name the cause in `page.stall`**: which streams, frames and timers ran during
+2. **Lay out only the branches of a tree that changed**, and touch only their lines.
+3. **Name the cause in `page.stall`**: which streams, frames and timers ran during
    the block, and how much of it nothing accounts for.
-3. **Re-link mentions only where the targets changed.**
-4. **Redraw only the part of a response that changed**: blocks and tree lines whose
-   source is the same keep their HTML, their measured widths and their nodes.
-5. **Send less from the daemon**: a newer state of a row replaces an undelivered
-   one in a tail, so a long response is not marshaled once a fragment. Cut the
-   `daemon.feed.row_placed` volume with it.
-6. **The work every push repeats over the whole feed**: arranging all rows, the
-   ended-turn sweep, the latest-prompt mark, the strict check, two deep compares.
-7. **Page start**, once item 2 says what blocks it.
+4. **Re-link mentions only where the targets changed.**
+5. **Page start**, and whatever else item 3 then names.
+6. **Send less from the daemon.** A push costs it a parse and a marshal of the whole
+   response, small beside the page's draw. The `daemon.feed.row_placed` volume is
+   worth a look on its own.
+
+Dropped on the measurement: speeding up the strict check and the deep compares.
 
 ## Goals
 
