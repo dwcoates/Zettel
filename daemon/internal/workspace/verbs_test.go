@@ -428,17 +428,16 @@ func TestARegistryInstallReturnsAFailedRead(t *testing.T) {
 	f.workspace("w1", t.TempDir())
 	f.db.readArrangementErr = errors.New("the database is gone")
 	v := f.verbs.(*verbs)
-	installed := false
 
 	// Act.
-	_, err := v.installRegistry(context.Background(), f.log.logger, "daemon.workspace.test", func(sidebar.Registry) { installed = true })
+	_, err := v.installRegistry(context.Background(), f.log.logger, "daemon.workspace.test", f.sidebar.SetRegistry)
 
 	// Assert.
 	if err == nil || !strings.Contains(err.Error(), "the database is gone") {
 		t.Fatalf("installRegistry = %v, want the read's failure", err)
 	}
-	if installed {
-		t.Fatal("a failed read was installed")
+	if installed := f.sidebar.snapshotRegistries(); len(installed) != 0 {
+		t.Fatalf("installed %d rosters, want none from a failed read", len(installed))
 	}
 	if _, ok := dlog.FindRecord(f.log.logger.Records(), dlog.RecordQuery{Level: "error", Operation: "daemon.workspace.test", Message: "could not read the workspaces, repositories and subsections for the roster"}); !ok {
 		t.Fatalf("records = %v, want the failed read at error", f.log.logger.Records())

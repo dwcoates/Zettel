@@ -1179,6 +1179,7 @@ func TestHeldDeployHooksShareTheProtoHexEncoding(t *testing.T) {
 const (
 	seamWorktree = "the worktree step"
 	seamRoster   = "the roster republish after registration"
+	seamShim     = "the shim spawned beside the create"
 )
 
 // createPanicValue is what an injected create panic raises.
@@ -1206,6 +1207,9 @@ func panickedCreate(t *testing.T, seam string) (*fixture, *CreateTicket, any, *C
 	if seam == seamRoster {
 		f.sidebar.panicOnce = createPanicValue
 	}
+	if seam == seamShim {
+		f.fleet.aheadPanic = createPanicValue
+	}
 	ticket := f.verbs.EnterCreate(spec)
 	raised := func() (r any) {
 		defer func() { r = recover() }()
@@ -1216,7 +1220,7 @@ func panickedCreate(t *testing.T, seam string) (*fixture, *CreateTicket, any, *C
 }
 
 func TestACreateThatPanicsPanicsAgainWithItsValue(t *testing.T) {
-	for _, seam := range []string{seamWorktree, seamRoster} {
+	for _, seam := range []string{seamWorktree, seamRoster, seamShim} {
 		t.Run(seam, func(t *testing.T) {
 			// Arrange: panickedCreate.
 
@@ -1240,6 +1244,7 @@ func TestACreateThatPanicsIsUndone(t *testing.T) {
 	}{
 		{seam: seamWorktree},
 		{seam: seamRoster, wantNuked: true},
+		{seam: seamShim, wantNuked: true},
 	}
 	for _, tc := range cases {
 		t.Run(tc.seam, func(t *testing.T) {

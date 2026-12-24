@@ -100,6 +100,9 @@ type verbs struct {
 	// installedRevision is the revision of the registry the roster holds
 	// (sidebar.Registry.Revision); guarded by selection.
 	installedRevision int64
+	// publishes runs the whole-registry publishes one at a time, one read for
+	// all that wait together (rosterpublish.go).
+	publishes *rosterPublishes
 	// mintSelection mints each select's id (ids.NewSelectionID).
 	mintSelection func() string
 	// naming is the process ready to name the workspace the user is typing a
@@ -206,31 +209,6 @@ func (v *verbs) owned(ctx context.Context, rpc string, ws ids.WorkspaceID) (work
 	}
 }
 
-// republishRegistry re-renders the roster from WSM. Every verb that changes a
-// durable registry fact calls it, which is what keeps the roster from needing
-// its own copy of the registry. A read that fails was recorded where it failed
-// (readRegistry) and installs nothing.
-func (v *verbs) republishRegistry(ctx context.Context, log dlog.Logger, operation string) {
-	_, _ = v.installRegistry(ctx, log, operation, func(reg sidebar.Registry) {
-		v.deps.Sidebar.SetRegistry(reg)
-		logRepublished(log, operation, reg)
-	})
-}
-
-// RepublishRoster implements Verbs: republishRegistry, answering the read's
-// failure, recorded where it failed (readRegistry).
-func (v *verbs) RepublishRoster(ctx context.Context, cause string) error {
-	log := v.deps.Log.Global().With(dlog.Context{"changed": cause})
-	_, err := v.installRegistry(ctx, log, opRepublishRoster, func(reg sidebar.Registry) {
-		v.deps.Sidebar.SetRegistry(reg)
-		logRepublished(log, opRepublishRoster, reg)
-	})
-	return err
-}
-
-// opRepublishRoster is RepublishRoster's operation.
-const opRepublishRoster = "daemon.workspace.republish_roster"
-
 // installRegistry reads the roster's registry from WSM and hands it to
 // INSTALL. Every whole registry install goes through here. A read that fails
 // is recorded where it failed (readRegistry), installs nothing, and is returned.
@@ -246,22 +224,22 @@ const opRepublishRoster = "daemon.workspace.republish_roster"
 // is taken again, and only a read no select overtook is installed.
 //
 // A READ OLDER THAN THE ROSTER'S IS LEFT OUT (installUnlessOvertaken). It
-// answers the revision it read, which the roster then holds or is past.
-func (v *verbs) installRegistry(ctx context.Context, log dlog.Logger, operation string, install func(sidebar.Registry)) (int64, error) {
+// answers the registry it read, whose revision the roster then holds or is past.
+func (v *verbs) installRegistry(ctx context.Context, log dlog.Logger, operation string, install func(sidebar.Registry)) (sidebar.Registry, error) {
 	for {
 		v.selection.Lock()
 		epoch := v.selectEpoch
 		v.selection.Unlock()
 		reg, err := v.readRegistry(ctx, log, operation)
 		if err != nil {
-			return 0, err
+			return sidebar.Registry{}, err
 		}
 		installed, overtaken := v.installUnlessOvertaken(log, operation, epoch, reg, install)
 		if installed {
 			// A WRITE THAT MADE A SPACE MADE ITS LEAD, which owes its
 			// worktree: every publish wakes the service that makes it.
 			v.deps.OwedWorktrees.Wake()
-			return reg.Revision, nil
+			return reg, nil
 		}
 		log.Debug(operation, "a select landed while the registry was read, so the read may predate its selection; it is taken again", dlog.Context{
 			"read_from_epoch": epoch, "select_epoch": overtaken,
@@ -374,19 +352,6 @@ func (v *verbs) readRegistryParts(ctx context.Context, log dlog.Logger, operatio
 		return registryParts{}, fmt.Errorf("read the session records: %w", err)
 	}
 	return registryParts{arrangement: arrangement, tasks: tasks, sessions: sessions, current: current, view: view}, nil
-}
-
-// logRepublished records a registry republish.
-//
-// THE ROSTER REPUBLISH STANDS AT INFO. Every verb that reaches here has just
-// changed the roster clients read — a select above all, whose switch otherwise
-// left no trace in an info-level log. It is one concise line per discrete
-// roster mutation, never a per-frame push, so it informs without spamming.
-func logRepublished(log dlog.Logger, operation string, reg sidebar.Registry) {
-	log.Info(operation, "republished the roster registry", dlog.Context{
-		"workspaces": len(reg.Workspaces), "repositories": len(reg.Repositories), "subsections": len(reg.Subsections),
-		"tasks": len(reg.Tasks), "sessions": len(reg.Sessions),
-	})
 }
 
 // promptSubmission composes the queue submission for a daemon-born prompt: the

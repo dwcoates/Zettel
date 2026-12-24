@@ -689,6 +689,36 @@ concluded its own shim for the workspace gone (`Fleet.noteReap`, stamped from
 `shimclient.ExitInfo.At` on a stop, a relaunch's install, or a death found at
 the next bring-up). A never-engaged workspace still comes up fresh quietly.
 
+### A create spawns its shim beside its own work
+
+A shim needs the workspace's row, directory and spawn facts, and nothing else a
+create makes. So `verbs.create` writes the row (`registerRow`) and the facts, then
+spawns the shim (`Sessions.SpawnAhead`) while it admits the workspace,
+publishes the roster and composes the first prompt. The order that holds:
+
+- **The row stands before anything names it**, and the roster carries the
+  workspace before its session starts: the sidebar refuses a fact pushed for a
+  workspace it does not hold. `SpawnAhead` therefore draws NOTHING, a failure
+  included (`bringUpClient`), and stopping a shim no `Start` took up draws
+  nothing either (`teardown`); only `Start` draws. A publish that fails fails
+  the create.
+- **A start that came first is left alone.** The row stands, so a prompt can
+  start the session before the create asks for its shim; `SpawnAhead` then
+  spawns none.
+- **Creation scripts finish before any shim exists**, so a repository that has
+  one spawns none ahead.
+- **A create that fails ends its spawn and waits for it before it undoes
+  itself** (`shimAhead.abandon`), so no shim outlives the workspace. A panic of
+  the spawn is the create's own.
+- `Start` takes the held shim with the session identity it was stamped with
+  (`startIdentity`), and is timed from the spawn's beginning (`session_start`'s
+  `shim` phase is the spawn's own time). A spawn its create ended counts as no
+  start.
+
+**Whole roster publishes run one at a time** (`rosterPublishes`): the ones that
+wait are served together by one registry read begun after they all asked, so
+workspaces created together do not queue behind each other's reads.
+
 ### Only visible workspaces run; the editor opens them with OpenTabs
 
 There is no startup run on a new Emacs's WatchDaemon stream any more: the

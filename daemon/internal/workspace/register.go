@@ -12,7 +12,6 @@ import (
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/resolve/nameprefix"
-	"zettel/daemon/internal/resolve/sidebar"
 	"zettel/daemon/internal/resolve/topbar"
 	"zettel/daemon/internal/startsteps"
 	"zettel/daemon/internal/state"
@@ -52,7 +51,7 @@ func (v *verbs) RegisterAll(ctx context.Context, dirs []string) []Registered {
 	answers := make([]Registered, 0, len(dirs))
 	registered := 0
 	for _, dir := range dirs {
-		record, _, err := v.registerRow(ctx, dir, workspacestate.RegisterFacts{})
+		record, _, err := v.registerAdmitted(ctx, dir, workspacestate.RegisterFacts{})
 		if err == nil {
 			registered++
 		}
@@ -77,7 +76,7 @@ func (v *verbs) RegisterAll(ctx context.Context, dirs []string) []Registered {
 // already held. Register itself has no field to put that in
 // (RegisterWorkspaceSuccess carries the ref and nothing else) and drops it.
 func (v *verbs) register(ctx context.Context, dir string, facts workspacestate.RegisterFacts) (workspacestate.Workspace, bool, error) {
-	record, created, err := v.registerRow(ctx, dir, facts)
+	record, created, err := v.registerAdmitted(ctx, dir, facts)
 	if err != nil {
 		return workspacestate.Workspace{}, false, err
 	}
@@ -85,21 +84,50 @@ func (v *verbs) register(ctx context.Context, dir string, facts workspacestate.R
 	return record, created, nil
 }
 
-// registerRow is the whole of a registration but the roster's republication,
-// which is register's. ensureMainWorktree runs it for a linked worktree's main
-// worktree INSIDE that worktree's own registration, whose republication then
-// carries both rows: one gesture, one roster.
+// registerAdmitted is the whole of a registration but the roster's
+// republication, which is register's: the row (registerRow), then its admission
+// (admit).
+// ensureMainWorktree runs it for a linked worktree's main worktree INSIDE that
+// worktree's own registration, whose republication then carries both rows: one
+// gesture, one roster.
+//
+// EVERY FAILURE IS RECORDED BY THE HALF IT FAILED IN, once. A caller wraps it
+// and records nothing more.
+func (v *verbs) registerAdmitted(ctx context.Context, dir string, facts workspacestate.RegisterFacts) (workspacestate.Workspace, bool, error) {
+	entered, err := v.registerRow(ctx, dir, facts)
+	if err != nil {
+		return workspacestate.Workspace{}, false, err
+	}
+	if err := v.admit(ctx, entered.log, entered.record, entered.created); err != nil {
+		return workspacestate.Workspace{}, false, fmt.Errorf("register %q: %w", entered.record.Dir, err)
+	}
+	return entered.record, entered.created, nil
+}
+
+// registeredRow is a workspace whose row the registry holds and whose directory
+// has its log sink, and which nothing serves yet: it is owed its admission
+// (admit) and the roster's republication.
+type registeredRow struct {
+	record  workspacestate.Workspace
+	created bool
+	log     dlog.Logger
+}
+
+// registerRow is a registration up to its row: the directory's facts derived
+// and checked, the row written or found, and settled (settleRegistered). It
+// draws nothing. Create runs it apart from the admission, because the row is all a
+// new workspace's shim needs (create.go).
 //
 // EVERY FAILURE IS RECORDED HERE, once: a fault at ERROR, a refusal at INFO
 // through its typed refusal. A caller wraps it and records nothing more.
-func (v *verbs) registerRow(ctx context.Context, dir string, facts workspacestate.RegisterFacts) (workspacestate.Workspace, bool, error) {
+func (v *verbs) registerRow(ctx context.Context, dir string, facts workspacestate.RegisterFacts) (registeredRow, error) {
 	noDefaultBranch := logsite.Msg("could not resolve the repository default branch")
 	global := v.deps.Log.Global().With(dlog.Context{"dir": dir})
 
 	normalized, err := normalizeDir(dir)
 	if err != nil {
 		global.Error(opRegister, "the announced directory cannot be normalized", dlog.Context{"cause": err.Error()})
-		return workspacestate.Workspace{}, false, fmt.Errorf("register %q: %w", dir, err)
+		return registeredRow{}, fmt.Errorf("register %q: %w", dir, err)
 	}
 	// A DIRECTORY THE REGISTRY HOLDS AS ANOTHER KIND IS ANSWERED AS ITSELF.
 	// Registration is idempotent by dir, and Emacs re-announces every
@@ -123,7 +151,7 @@ func (v *verbs) registerRow(ctx context.Context, dir string, facts workspacestat
 	// reclaim), never a registration.
 	if err == nil {
 		if err := v.refuseHandedAway(ctx, global, held); err != nil {
-			return workspacestate.Workspace{}, false, err
+			return registeredRow{}, err
 		}
 	}
 	switch {
@@ -131,17 +159,16 @@ func (v *verbs) registerRow(ctx context.Context, dir string, facts workspacestat
 		global.Debug(opRegister, "the announced directory is a workspace of a kind git does not describe", dlog.Context{
 			dlog.KeyWorkspaceID: string(held.ID), "kind": string(held.Kind),
 		})
-		record, err := v.settleRegistered(ctx, global, normalized, held, false, facts)
-		return record, false, err
+		return v.settleRegistered(ctx, global, normalized, held, false, facts)
 	case err != nil && !errors.Is(err, state.ErrNotFound):
 		global.Error(opRegister, "could not look up the announced directory's workspace", dlog.Context{"cause": err.Error()})
-		return workspacestate.Workspace{}, false, fmt.Errorf("register %q: look up the held workspace: %w", normalized, err)
+		return registeredRow{}, fmt.Errorf("register %q: look up the held workspace: %w", normalized, err)
 	}
 	if !IsWorktree(normalized) {
 		// THE RPC IS THE CALLER'S TO NAME. This body serves two of them, so
 		// it raises the refusal unnamed and each verb stamps its own through
 		// namedRefusal.
-		return workspacestate.Workspace{}, false, refuse(global, "", ArmNotAWorktree,
+		return registeredRow{}, refuse(global, "", ArmNotAWorktree,
 			fmt.Sprintf("%q is not a git worktree", normalized), false)
 	}
 
@@ -167,14 +194,14 @@ func (v *verbs) registerRow(ctx context.Context, dir string, facts workspacestat
 	// fails the registration with nothing written.
 	main, err := v.repositoryOfWorktree(ctx, global, normalized, facts.RepoDir)
 	if err != nil {
-		return workspacestate.Workspace{}, false, err
+		return registeredRow{}, err
 	}
 	facts.RepoDir = main
 	if facts.Branch == "" {
 		branch, err := v.deps.Git.CurrentBranch(ctx, normalized)
 		if err != nil {
 			global.Error(opRegister, "could not resolve the checked-out branch", dlog.Context{"cause": err.Error()})
-			return workspacestate.Workspace{}, false, fmt.Errorf("register %q: current branch: %w", normalized, err)
+			return registeredRow{}, fmt.Errorf("register %q: current branch: %w", normalized, err)
 		}
 		facts.Branch = branch
 		global.Debug(opRegister, "derived the branch from git", dlog.Context{"branch": branch})
@@ -186,7 +213,7 @@ func (v *verbs) registerRow(ctx context.Context, dir string, facts workspacestat
 		branch, err := v.deps.Git.DefaultBranch(ctx, facts.RepoDir)
 		if err != nil {
 			global.Log(dlog.LevelError, opRegister, noDefaultBranch, dlog.Context{"cause": err.Error()})
-			return workspacestate.Workspace{}, false, fmt.Errorf("register %q: default branch: %w", normalized, err)
+			return registeredRow{}, fmt.Errorf("register %q: default branch: %w", normalized, err)
 		}
 		facts.DefaultBranch = branch
 		global.Debug(opRegister, "derived the repository default branch from git", dlog.Context{
@@ -211,41 +238,37 @@ func (v *verbs) registerRow(ctx context.Context, dir string, facts workspacestat
 	// itself, as the repository's open lead.
 	if !workspacestate.IsMainWorktree(normalized, facts.RepoDir) {
 		if _, err := v.ensureMainWorktree(ctx, global, facts.RepoDir, facts.DefaultBranch); err != nil {
-			return workspacestate.Workspace{}, false, err
+			return registeredRow{}, err
 		}
 	}
 
 	record, created, err := v.deps.DB.RegisterWorkspace(ctx, normalized, facts)
 	if refused := temporaryRefusal(global, "", err); refused != nil {
 		// THE RPC IS THE CALLER'S TO NAME, as for not_a_worktree above.
-		return workspacestate.Workspace{}, false, refused
+		return registeredRow{}, refused
 	}
 	// A NEW CHILD OF A PARENT THAT IS NOT OPEN IS REFUSED (wsm/family.go).
 	if refusedByFamily(global, opRegister, err) {
-		return workspacestate.Workspace{}, false, err
+		return registeredRow{}, err
 	}
 	if err != nil {
 		global.Error(opRegister, "could not record the workspace", dlog.Context{"cause": err.Error()})
-		return workspacestate.Workspace{}, false, fmt.Errorf("register %q: %w", normalized, err)
+		return registeredRow{}, fmt.Errorf("register %q: %w", normalized, err)
 	}
-	record, err = v.settleRegistered(ctx, global, normalized, record, created, facts)
-	if err != nil {
-		return workspacestate.Workspace{}, false, err
-	}
-	return record, created, nil
+	return v.settleRegistered(ctx, global, normalized, record, created, facts)
 }
 
-// settleRegistered is a registered row's whole settling, whichever path
-// found it: recorded on the workspace's own sink, re-opened if the
-// announcement means to hold it, and admitted. CREATED says the
-// registration minted the row. Every failure is recorded here, once.
-func (v *verbs) settleRegistered(ctx context.Context, global dlog.Logger, normalized string, record workspacestate.Workspace, created bool, facts workspacestate.RegisterFacts) (workspacestate.Workspace, error) {
+// settleRegistered is a registered row's settling, whichever path found it:
+// recorded on the workspace's own sink, and re-opened if the announcement means
+// to hold it. CREATED says the registration minted the row. Every failure is
+// recorded here, once.
+func (v *verbs) settleRegistered(ctx context.Context, global dlog.Logger, normalized string, record workspacestate.Workspace, created bool, facts workspacestate.RegisterFacts) (registeredRow, error) {
 	log, err := v.deps.Log.Workspace(normalized)
 	if err != nil {
 		global.Error(opRegister, "could not resolve the workspace log sink", dlog.Context{
 			dlog.KeyWorkspaceID: string(record.ID), "cause": err.Error(),
 		})
-		return workspacestate.Workspace{}, fmt.Errorf("register %q: resolve log sink: %w", normalized, err)
+		return registeredRow{}, fmt.Errorf("register %q: resolve log sink: %w", normalized, err)
 	}
 	if created {
 		// A WORKSPACE IS OWNED BY THE DAEMON THAT CREATED IT, from this
@@ -290,7 +313,7 @@ func (v *verbs) settleRegistered(ctx context.Context, global dlog.Logger, normal
 		// purge or retire takes the tree in between.
 		release, err := v.holdDirGate(ctx, log, opRegister, record.ID)
 		if err != nil {
-			return workspacestate.Workspace{}, fmt.Errorf("register %q: %w", normalized, err)
+			return registeredRow{}, fmt.Errorf("register %q: %w", normalized, err)
 		}
 		err = v.deps.DB.Reopen(ctx, record.ID, v.deps.Instance)
 		release()
@@ -298,22 +321,19 @@ func (v *verbs) settleRegistered(ctx context.Context, global dlog.Logger, normal
 			// A CLOSED CHILD OF A PARENT THAT IS NOT OPEN STAYS CLOSED
 			// (wsm/family.go): the announcement is refused parent_not_open.
 			if refusedByFamily(log, opRegister, err) {
-				return workspacestate.Workspace{}, err
+				return registeredRow{}, err
 			}
 			log.Error(opRegister, "could not re-open the announced workspace", dlog.Context{
 				dlog.KeyWorkspaceID: string(record.ID), "cause": err.Error(),
 			})
-			return workspacestate.Workspace{}, fmt.Errorf("register %q: re-open the closed workspace: %w", normalized, err)
+			return registeredRow{}, fmt.Errorf("register %q: re-open the closed workspace: %w", normalized, err)
 		}
 		record.Finished = false
 		log.Info(opRegister, "the announcement re-opened a closed workspace", dlog.Context{
 			dlog.KeyWorkspaceID: string(record.ID), "dir": record.Dir,
 		})
 	}
-	if err := v.admit(ctx, log, record, created); err != nil {
-		return workspacestate.Workspace{}, fmt.Errorf("register %q: %w", normalized, err)
-	}
-	return record, nil
+	return registeredRow{record: record, created: created, log: log}, nil
 }
 
 // admit makes a registered workspace one this daemon serves: its directory
@@ -434,7 +454,7 @@ func (v *verbs) refuseHandedAway(ctx context.Context, log dlog.Logger, held work
 // claim git disagrees with is an invariant violation, recorded at ERROR and
 // answered as ErrRepositoryMismatch.
 //
-// Every failure is recorded here, once, as registerRow's are.
+// Every failure is recorded here, once, as registerAdmitted's are.
 func (v *verbs) repositoryOfWorktree(ctx context.Context, log dlog.Logger, normalized, claimed string) (string, error) {
 	main, err := v.deps.Git.MainWorktree(ctx, normalized)
 	if err != nil {
@@ -492,9 +512,9 @@ func (v *verbs) ensureMainWorktree(ctx context.Context, log dlog.Logger, repoDir
 		log.Error(opRegister, "could not look up the repository's main-worktree workspace", dlog.Context{"repo_dir": repoDir, "cause": err.Error()})
 		return false, fmt.Errorf("ensure the main worktree %q: %w", repoDir, err)
 	}
-	// registerRow recorded any failure itself (at ERROR, or a refusal at
+	// registerAdmitted recorded any failure itself (at ERROR, or a refusal at
 	// INFO), so it is wrapped and not recorded again.
-	main, _, err := v.registerRow(ctx, repoDir, workspacestate.RegisterFacts{
+	main, _, err := v.registerAdmitted(ctx, repoDir, workspacestate.RegisterFacts{
 		RepoDir:       repoDir,
 		DefaultBranch: defaultBranch,
 	})
@@ -1037,16 +1057,14 @@ func (v *verbs) publishWalkedRoster(ctx context.Context, steps *startsteps.Recor
 		return fmt.Errorf("publish the opening roster: %w", err)
 	}
 	defer steps.Enter("install_roster")()
-	_, err = v.installRegistry(ctx, log, opRegister, func(reg sidebar.Registry) {
-		v.deps.Sidebar.SetRegistry(reg)
-		log.Debug(opRegister, "published the opening roster", dlog.Context{
-			"workspaces": len(reg.Workspaces), "repositories": len(reg.Repositories), "tasks": len(reg.Tasks),
-			"sessions": len(reg.Sessions),
-		})
-	})
+	reg, err := v.installRegistry(ctx, log, opRegister, v.deps.Sidebar.SetRegistry)
 	if err != nil {
 		return fmt.Errorf("publish the opening roster: %w", err)
 	}
+	log.Debug(opRegister, "published the opening roster", dlog.Context{
+		"workspaces": len(reg.Workspaces), "repositories": len(reg.Repositories), "tasks": len(reg.Tasks),
+		"sessions": len(reg.Sessions),
+	})
 	return nil
 }
 

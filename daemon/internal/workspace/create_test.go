@@ -29,6 +29,7 @@ import (
 	"zettel/daemon/internal/lifecycleconfig"
 	"zettel/daemon/internal/promptqueue"
 	"zettel/daemon/internal/prompts"
+	"zettel/daemon/internal/shimlife"
 	"zettel/daemon/internal/workspacesteps"
 )
 
@@ -55,6 +56,14 @@ func mainWorktree(t *testing.T, f *fixture) string {
 		DefaultBranch: "master",
 	})
 	return normalized
+}
+
+// registerLead registers the lead of every repository F holds, so a create
+// registers its own workspace alone.
+func registerLead(f *fixture) {
+	for _, repo := range f.db.repositories {
+		f.db.with(workspacestate.Workspace{ID: ids.WorkspaceID("lead-" + repo.Name), Dir: repo.Dir, Repo: repo.ID, Name: repo.Name, Branch: repo.DefaultBranch})
+	}
 }
 
 // standardSpec is the ordinary creation form against a real, registered main
@@ -3502,6 +3511,15 @@ func TestCreateThatFailsAfterMaterializingLeavesNothingBehind(t *testing.T) {
 		registered bool
 	}{
 		{name: "the registration fails", arrange: func(f *fixture) { f.db.registerErr = errFake }, registered: false},
+		{name: "the admission fails", arrange: func(f *fixture) {
+			registerLead(f)
+			f.db.claimErr = errors.New("the serving row is locked")
+		}, registered: true},
+		{name: "the roster cannot be drawn", arrange: func(f *fixture) {
+			registerLead(f)
+			f.db.readArrangementErr = errors.New("the store is gone")
+		}, registered: true},
+		{name: "the shim is not spawned", arrange: func(f *fixture) { f.fleet.aheadErr = errors.New("no such bundle") }, registered: true},
 		{name: "the session does not come up", arrange: func(f *fixture) { f.fleet.startErr = errors.New("the fork could not be made") }, registered: true},
 		{name: "the queue refuses the initial prompt", arrange: func(f *fixture) { f.queue.submitErr = errors.New("the queue is closed") }, registered: true},
 		{name: "the initial prompt meets the session's cold gate", arrange: func(f *fixture) {
@@ -3541,6 +3559,178 @@ func TestCreateThatFailsAfterMaterializingLeavesNothingBehind(t *testing.T) {
 				t.Errorf("context = %v, want the branch, whether it was registered and the cause", record.Context)
 			}
 		})
+	}
+}
+
+// TestCreateStartsTheSessionOnlyOnceItsRosterAndShimStand pins the order the
+// overlap must keep: the shim is asked for beside the create's own work, and
+// the session starts after both, with the roster published exactly once.
+func TestCreateStartsTheSessionOnlyOnceItsRosterAndShimStand(t *testing.T) {
+	// Arrange: the shim's spawn ends only when the roster has been published.
+	f := newFixture(t)
+	f.fleet.aheadEntered, f.fleet.aheadHold = make(chan ids.WorkspaceID, 1), make(chan struct{})
+	f.fleet.startEntered, f.fleet.startHold = make(chan ids.WorkspaceID, 1), make(chan struct{})
+	published := make(chan struct{})
+	f.sidebar.onRegistry = func() { close(published) }
+	spec := standardSpec(t, f)
+	created := make(chan error, 1)
+
+	// Act.
+	go func() {
+		_, err := f.verbs.Create(context.Background(), spec)
+		created <- err
+	}()
+	spawning := <-f.fleet.aheadEntered
+	<-published
+	close(f.fleet.aheadHold)
+	started := <-f.fleet.startEntered
+	rosters := len(f.sidebar.snapshotRegistries())
+	close(f.fleet.startHold)
+	err := <-created
+
+	// Assert.
+	if err != nil {
+		t.Fatalf("Create: %v", err)
+	}
+	if started != spawning || rosters != 1 {
+		t.Fatalf("spawned %s, started %s after %d rosters; want one workspace, its roster published once before its start", spawning, started, rosters)
+	}
+	if !slices.Equal(f.fleet.endedAtStart, []int{1}) {
+		t.Fatalf("spawns ended as each start was made = %v, want the one spawn ended before the one start", f.fleet.endedAtStart)
+	}
+	if after := len(f.sidebar.snapshotRegistries()); after != 1 {
+		t.Fatalf("rosters = %d, want the one publish", after)
+	}
+}
+
+func TestCreateSpawnsItsShimAheadOnlyWhenItStartsASession(t *testing.T) {
+	tests := []struct {
+		name    string
+		arrange func(f *fixture, spec *CreateSpec)
+		want    []shimlife.StartCause
+	}{
+		{name: "a create with a prompt", arrange: func(*fixture, *CreateSpec) {}, want: []shimlife.StartCause{shimlife.StartCreate}},
+		{name: "a create with no prompt", arrange: func(_ *fixture, spec *CreateSpec) { spec.InitialPrompt = "" }},
+		{name: "a repository with a creation script", arrange: func(f *fixture, _ *CreateSpec) {
+			f.creationHooks(anyTargetEntry(lifecycleconfig.ScriptHook("bin/setup.sh", 30)))
+		}},
+		{name: "a repository with only a creation prompt", arrange: func(f *fixture, _ *CreateSpec) {
+			f.creationHooks(anyTargetEntry(lifecycleconfig.PromptHook("read NOTES.md first")))
+		}, want: []shimlife.StartCause{shimlife.StartCreate}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange.
+			f := newFixture(t)
+			spec := standardSpec(t, f)
+			tt.arrange(f, &spec)
+
+			// Act.
+			created, err := f.verbs.Create(context.Background(), spec)
+
+			// Assert.
+			if err != nil {
+				t.Fatalf("Create: %v", err)
+			}
+			var got []shimlife.StartCause
+			for _, ahead := range f.fleet.aheads {
+				if ahead.WS != created.ID {
+					t.Fatalf("spawned ahead for %s, want %s", ahead.WS, created.ID)
+				}
+				got = append(got, ahead.Cause)
+			}
+			if !slices.Equal(got, tt.want) {
+				t.Fatalf("spawns ahead = %v, want %v", got, tt.want)
+			}
+		})
+	}
+}
+
+func TestCreateSpawnsAForksShimAheadAsAFork(t *testing.T) {
+	// Arrange.
+	f, _, spec := forkFixture(t, nil)
+
+	// Act.
+	created, err := f.verbs.Create(context.Background(), spec)
+
+	// Assert.
+	if err != nil {
+		t.Fatalf("Create: %v", err)
+	}
+	if want := []aheadCall{{created.ID, shimlife.StartFork}}; !slices.Equal(f.fleet.aheads, want) {
+		t.Fatalf("spawns ahead = %v, want %v", f.fleet.aheads, want)
+	}
+}
+
+// TestCreateThatFailsWhileItsShimSpawnsEndsTheSpawnFirst pins that the undo
+// runs only once nothing of the spawn does: a shim held after the undo stopped
+// the workspace's shims would be left running for a workspace that is gone.
+func TestCreateThatFailsWhileItsShimSpawnsEndsTheSpawnFirst(t *testing.T) {
+	// Arrange: the spawn ends only by its context, and the admission fails.
+	f := newFixture(t)
+	f.fleet.aheadHold = make(chan struct{})
+	spec := standardSpec(t, f)
+	registerLead(f)
+	f.db.claimErr = errors.New("the serving row is locked")
+	endedAtNuke := 0
+	f.git.onNuke = func() {
+		f.fleet.startMu.Lock()
+		defer f.fleet.startMu.Unlock()
+		endedAtNuke = f.fleet.aheadsEnded
+	}
+
+	// Act: it returns only if the create ended the spawn.
+	_, err := f.verbs.Create(context.Background(), spec)
+
+	// Assert.
+	if err == nil || !strings.Contains(err.Error(), "the serving row is locked") || errors.Is(err, context.Canceled) {
+		t.Fatalf("Create = %v, want the admission's failure alone", err)
+	}
+	if len(f.git.nuked) != 1 || len(f.fleet.started) != 0 {
+		t.Fatalf("nuked = %v, started = %v; want the create undone and no session", f.git.nuked, f.fleet.started)
+	}
+	if len(f.fleet.aheads) != 1 || endedAtNuke != 1 {
+		t.Fatalf("spawns = %v, ended as the undo ran = %d; want the one spawn ended first", f.fleet.aheads, endedAtNuke)
+	}
+}
+
+func TestCreateWhoseRosterCannotBeDrawnStartsNoSession(t *testing.T) {
+	// Arrange.
+	f := newFixture(t)
+	spec := standardSpec(t, f)
+	registerLead(f)
+	f.db.readArrangementErr = errors.New("the store is gone")
+
+	// Act.
+	_, err := f.verbs.Create(context.Background(), spec)
+
+	// Assert.
+	if !errors.Is(err, f.db.readArrangementErr) || !strings.Contains(err.Error(), "draw it on the roster") {
+		t.Fatalf("Create = %v, want the roster's failure", err)
+	}
+	if len(f.fleet.aheads) != 1 || len(f.fleet.startCalls) != 0 || len(f.queue.submissions) != 0 {
+		t.Fatalf("spawns = %v, starts = %v, submissions = %v; want a shim and nothing started on it", f.fleet.aheads, f.fleet.startCalls, f.queue.submissions)
+	}
+}
+
+func TestCreateWhoseShimDoesNotSpawnStartsNoSession(t *testing.T) {
+	// Arrange.
+	f := newFixture(t)
+	f.fleet.aheadErr = errors.New("no such bundle")
+
+	// Act.
+	_, err := f.verbs.Create(context.Background(), standardSpec(t, f))
+
+	// Assert.
+	if !errors.Is(err, f.fleet.aheadErr) {
+		t.Fatalf("Create = %v, want the spawn's failure", err)
+	}
+	if len(f.fleet.startCalls) != 0 || len(f.queue.submissions) != 0 {
+		t.Fatalf("starts = %v, submissions = %v; want neither", f.fleet.startCalls, f.queue.submissions)
+	}
+	record, ok := dlog.FindRecord(f.log.logger.Records(), dlog.RecordQuery{Level: dlog.LevelError, Operation: opCreate, Message: "the session's shim did not come up"})
+	if !ok || record.Context["cause"] != "no such bundle" {
+		t.Fatalf("records = %+v, want the failure at error with its cause", f.log.logger.Records())
 	}
 }
 
@@ -3849,15 +4039,15 @@ func TestACreateIsTimedStepByStep(t *testing.T) {
 			name:       "one the model named",
 			arrange:    func(*fixture, *CreateSpec) {},
 			wantLabels: "create/ok/model/made/none",
-			want: []string{"other=", "waiting=admitted", "checking=job", "naming=named", "worktree=cut", "registration=registered+spawn_facts+roster",
-				"session=started", "prompt=prompted", "republish=roster"},
+			want: []string{"other=", "waiting=admitted", "checking=job", "naming=named", "worktree=cut", "registration=registered+spawn_facts",
+				"republish=roster", "prompt=prompted", "session=started"},
 		},
 		{
 			name:       "one whose request named it",
 			arrange:    func(_ *fixture, spec *CreateSpec) { spec.Name = "chosen-name" },
 			wantLabels: "create/ok/given/made/none",
-			want: []string{"other=", "waiting=admitted", "checking=job", "naming=", "worktree=cut", "registration=registered+spawn_facts+roster",
-				"session=started", "prompt=prompted", "republish=roster"},
+			want: []string{"other=", "waiting=admitted", "checking=job", "naming=", "worktree=cut", "registration=registered+spawn_facts",
+				"republish=roster", "prompt=prompted", "session=started"},
 		},
 		{
 			name: "one cut from origin, with a creation script",
@@ -3867,13 +4057,13 @@ func TestACreateIsTimedStepByStep(t *testing.T) {
 			},
 			wantLabels: "create/ok/model/made/none",
 			want: []string{"other=", "waiting=admitted", "checking=job", "naming=named", "fetching_origin=fetched", "worktree=cut",
-				"registration=registered+spawn_facts+roster", "creation_scripts=script", "session=started", "prompt=prompted", "republish=roster"},
+				"registration=registered+spawn_facts", "republish=roster", "creation_scripts=script", "prompt=prompted", "session=started"},
 		},
 		{
 			name:       "one with no prompt starts no session",
 			arrange:    func(_ *fixture, spec *CreateSpec) { spec.InitialPrompt = "" },
 			wantLabels: "create/ok/given/made/none",
-			want: []string{"other=", "waiting=admitted", "checking=job", "naming=", "worktree=cut", "registration=registered+spawn_facts+roster",
+			want: []string{"other=", "waiting=admitted", "checking=job", "naming=", "worktree=cut", "registration=registered+spawn_facts",
 				"republish=roster"},
 		},
 		{

@@ -2605,7 +2605,9 @@ type fakeGit struct {
 	fetched  []string
 	fetchErr error
 	nuked    []nukedWorktree
-	nukeErr  error
+	// onNuke, when set, runs at the top of every Nuke.
+	onNuke  func()
+	nukeErr error
 
 	// gitCalls records the restore path's git, in order, so a test can tell
 	// a prune that came BEFORE the add from one that came after it.
@@ -2972,6 +2974,9 @@ func (g *fakeGit) ListRefs(_ context.Context, _, prefix string) ([]string, error
 }
 
 func (g *fakeGit) Nuke(_ context.Context, repoDir, worktreeDir, branch string) error {
+	if g.onNuke != nil {
+		g.onNuke()
+	}
 	if g.nukeErr != nil {
 		return g.nukeErr
 	}
@@ -3947,6 +3952,8 @@ type fakeSidebar struct {
 	// calls records the ORDER the resolver was told things in, which is what
 	// decides whether a push carries a whole view or a half-refreshed one.
 	calls []string
+	// onRegistry, when set, runs once a registry was installed.
+	onRegistry func()
 	// selections are the select changes SetSelection took, in order, and
 	// stamps every select stamp the roster was handed with a selection.
 	selections []viewstate.Selection
@@ -4019,6 +4026,9 @@ func (s *fakeSidebar) SetRegistry(reg sidebar.Registry) {
 	s.mu.Unlock()
 	if raise != nil {
 		panic(raise)
+	}
+	if s.onRegistry != nil {
+		s.onRegistry()
 	}
 }
 
@@ -4253,6 +4263,20 @@ type fakeSessions struct {
 	// startCauses are the start causes the starts' contexts stated.
 	startCauses []shimlife.StartCause
 
+	// aheads is every SpawnAhead asked, with the start cause its context
+	// stated, under startMu. aheadEntered, when set, receives each as it is
+	// entered; aheadHold, when set, then holds it until it is closed or its
+	// context ends, whose cause it answers. aheadPanic, when set, is what it
+	// panics with, and aheadErr is what it answers. aheadsEnded counts the ones
+	// that returned, and endedAtStart is that count as each Start was made.
+	aheads       []aheadCall
+	aheadsEnded  int
+	endedAtStart []int
+	aheadEntered chan ids.WorkspaceID
+	aheadHold    chan struct{}
+	aheadPanic   any
+	aheadErr     error
+
 	// resumeHold, when set, holds a detached cold re-open until it is closed,
 	// for the tests whose subject is that the answer does NOT wait on it;
 	// resumeSettled is closed once that held re-open's outcome has been
@@ -4360,6 +4384,38 @@ func newFakeSessions() *fakeSessions {
 	return &fakeSessions{live: map[ids.WorkspaceID]bool{}}
 }
 
+// aheadCall is one SpawnAhead asked of a fakeSessions.
+type aheadCall struct {
+	WS    ids.WorkspaceID
+	Cause shimlife.StartCause
+}
+
+func (s *fakeSessions) SpawnAhead(ctx context.Context, ws ids.WorkspaceID) error {
+	cause, _ := shimlife.StartOf(ctx)
+	s.startMu.Lock()
+	s.aheads = append(s.aheads, aheadCall{ws, cause})
+	s.startMu.Unlock()
+	defer func() {
+		s.startMu.Lock()
+		s.aheadsEnded++
+		s.startMu.Unlock()
+	}()
+	if s.aheadEntered != nil {
+		s.aheadEntered <- ws
+	}
+	if s.aheadHold != nil {
+		select {
+		case <-s.aheadHold:
+		case <-ctx.Done():
+			return ctx.Err()
+		}
+	}
+	if s.aheadPanic != nil {
+		panic(s.aheadPanic)
+	}
+	return s.aheadErr
+}
+
 func (s *fakeSessions) Start(ctx context.Context, ws ids.WorkspaceID) error {
 	// THE GATE: a test that arranged one learns the start was entered and
 	// holds it there until it releases, which is how an interleaving with a
@@ -4377,6 +4433,7 @@ func (s *fakeSessions) Start(ctx context.Context, ws ids.WorkspaceID) error {
 	defer s.startMu.Unlock()
 	s.startCtxErr = ctx.Err()
 	s.startCalls = append(s.startCalls, ws)
+	s.endedAtStart = append(s.endedAtStart, s.aheadsEnded)
 	if cause, ok := shimlife.StartOf(ctx); ok {
 		s.startCauses = append(s.startCauses, cause)
 	}

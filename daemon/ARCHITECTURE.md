@@ -699,7 +699,10 @@ the directory under `~/workspace` or `$MULTI_REPO_ROOT`, `gitclient.Init`
 and `CommitEmpty`, then `RegisterRepository`; any refusal or failure after
 the directory exists removes it), `Create` (standard + one-shot; a one-shot with `SourceBranch` is a LANDING CHILD, its branch cut with `git worktree add -b` at that branch's tip, carrying its `wsm.LandingEffects`; slug from the
 initial prompt via the naming rule; branch; worktree; layout facts recorded;
-registration only after materialization; consent check for ungated modes;
+registration only after materialization; the shim spawned beside the admission,
+the roster and the prompt's composing (`internal/workspace/spawnahead.go`)
+unless the repository has creation scripts, and the session started on it once
+all are done; consent check for ungated modes;
 fork = the create records a pending fork; the bring-up asks the daemon serving
 the parent to hold the parent's deliveries and name the fork point (its shim's
 GetForkPoint; another daemon is asked over HoldForkPoint, `internal/forkpeer`),
