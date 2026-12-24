@@ -978,8 +978,9 @@ type Verbs interface {
 	// AskAboutCard hands QUESTION, a `?` question about CARD from its asker,
 	// to the workspace already addressing the card's questions, through SEND,
 	// or to an intake workspace created for it in the repository Zettel's
-	// own checkout is in, and answers the recipient (intake.go).
-	AskAboutCard(ctx context.Context, card wsm.IntakeCard, question string, send CardQuestionSend) (CardQuestionAnswer, error)
+	// own checkout is in, and answers the recipient (intake.go). KEY is the
+	// send's idempotency key: every try of one send reaches one workspace.
+	AskAboutCard(ctx context.Context, card wsm.IntakeCard, key, question string, send CardQuestionSend) (CardQuestionAnswer, error)
 	// Notify raises one host notification: it raises the workspace's desktop
 	// banner (the daemon's own, decided on Emacs's focus) and sets the roster's
 	// attention marker, which SelectWorkspace and AsksSettled clear. It is the

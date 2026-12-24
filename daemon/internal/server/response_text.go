@@ -196,14 +196,22 @@ func validateSelectResponseTextRequest(req *zettelv1.SelectResponseTextRequest) 
 // submitRevision is SubmitPrompt's body for a prompt sent while words of a
 // final response were highlighted: the response is revised to answer it, and
 // no turn is minted.
+//
+// THE KEY IS CLAIMED FOR THE REVISION as for any submission, so another try of
+// this send is a duplicate, never a prompt to the workspace beside the
+// revision it already asked for.
 func (s *server) submitRevision(
+	ctx context.Context,
 	subject resolved,
 	req *zettelv1.SubmitPromptRequest,
 	resp *zettelv1.SubmitPromptResponse,
 	held responseHighlight,
 ) (*connect.Response[zettelv1.SubmitPromptResponse], error) {
 	const rpc = "SubmitPrompt"
-	err := s.deps.Revisions.Revise(subject.Record.ID, revision.Ask{Row: held.row, Words: held.words, Said: req.GetSaid()})
+	err := s.deps.Prompts.HandOff(ctx, subject.Record.ID, req.GetIdempotencyKey(), func() (bool, error) {
+		err := s.deps.Revisions.Revise(subject.Record.ID, revision.Ask{Row: held.row, Words: held.words, Said: req.GetSaid()})
+		return err == nil, err
+	})
 	switch {
 	case errors.Is(err, revision.ErrNotRevisable):
 		// THE HIGHLIGHTED RESPONSE IS GONE (a rollback took it, a reload
@@ -215,7 +223,7 @@ func (s *server) submitRevision(
 			NotFound: true,
 		}))))
 	case err != nil:
-		return nil, fail(subject.Log, rpc, err)
+		return s.handOffFailed(subject, resp, err)
 	}
 	subject.Log.Info(rpc, "the prompt revises the highlighted final response; no turn was minted", dlog.Context{"row": held.row.GetValue()})
 	resp.Result = &zettelv1.SubmitPromptResponse_Success{Success: &zettelv1.SubmitPromptSuccess{

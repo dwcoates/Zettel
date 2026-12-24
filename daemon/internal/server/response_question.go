@@ -2,8 +2,10 @@ package server
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"sync"
+	"time"
 
 	"connectrpc.com/connect"
 
@@ -13,6 +15,7 @@ import (
 
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
+	"zettel/daemon/internal/prompthandler"
 	"zettel/daemon/internal/publish"
 	"zettel/daemon/internal/replyquote"
 	"zettel/daemon/internal/resolve/feed"
@@ -21,6 +24,13 @@ import (
 )
 
 const opResponseQuestion = "daemon.server.response_question"
+
+// defaultCardQuestionBound bounds handing one card's question over, whose long
+// case is creating an intake workspace. MEASURED from the daemon's records of 113
+// creates, 2026-12-21 to 2026-12-24, from the worktree step's start to the
+// created workspace: median 10.7s, p90 45.6s, slowest healthy 99.1s, on a host
+// busy with other workspaces' work. Four minutes is 2.4 times the slowest.
+const defaultCardQuestionBound = 4 * time.Minute
 
 // A QUESTION ABOUT A CARD of the feed (a final response's first, every card's
 // since 2026-11-09). The daemon is the only holder of each workspace's question (endpoint_ask_about_response.proto): the webapp's
@@ -234,15 +244,39 @@ func (s *server) submitQuestion(
 		}))))
 	}
 	question := questionPrompt(card, s.saidText(subject.Log, "said", req.GetSaid()))
-	answer, err := s.deps.Verbs.AskAboutCard(ctx, wsm.IntakeCard{Asker: ws, Row: row.GetValue()}, question, s.cardQuestionSend(subject, req, question))
+	var handed workspace.CardQuestionAnswer
+	// THE KEY IS THE ASKER'S CLAIM for the whole hand-off, as an ordinary
+	// prompt's is for its delivery, so another try of this send waits for this
+	// one and is then a duplicate, never a prompt to the asker.
+	err := s.deps.Prompts.HandOff(ctx, ws, req.GetIdempotencyKey(), func() (bool, error) {
+		// THE HAND-OFF OUTLIVES THE CALL AND ENDS WITH THE DAEMON. The editor
+		// hangs up after 10s, which used to cancel a slow create and undo it.
+		// A stand-down waits for a create (creategate), and one that ends the
+		// daemon ends this context. An asker moved to another daemon meanwhile
+		// is covered by what AskAboutCard records, never by this wait: the
+		// intake's insert is refused a second time for one request, so of two
+		// daemons trying one send only one makes a workspace.
+		life, cancel := s.backgroundContext(ctx)
+		defer cancel()
+		life, cancel = context.WithTimeout(life, s.cardQuestionBound)
+		defer cancel()
+		answer, err := s.deps.Verbs.AskAboutCard(life, wsm.IntakeCard{Asker: ws, Row: row.GetValue()}, req.GetIdempotencyKey(), question, s.cardQuestionSend(subject, req, question))
+		if err != nil && errors.Is(life.Err(), context.DeadlineExceeded) {
+			subject.Log.Error(opResponseQuestion, "handing the question over ran past its bound; it was stopped", dlog.WithCause(dlog.Context{
+				"row": row.GetValue(), "bound_ms": s.cardQuestionBound.Milliseconds(),
+			}, err))
+		}
+		handed = answer
+		return err == nil && answer.Refused == nil, err
+	})
 	if err != nil {
-		return nil, fail(subject.Log, rpc, err)
+		return s.handOffFailed(subject, resp, err)
 	}
-	recipient := answer.Recipient
-	if answer.Refused != nil {
+	recipient := handed.Recipient
+	if handed.Refused != nil {
 		// THE ADDRESSEE'S REFUSAL IS THE ASKER'S: the question was for it, so
 		// the composer keeps the text exactly as that refusal says.
-		resp.Result = &zettelv1.SubmitPromptResponse_Error{Error: answer.Refused}
+		resp.Result = &zettelv1.SubmitPromptResponse_Error{Error: handed.Refused}
 		return connect.NewResponse(resp), nil
 	}
 	subject.Log.Info(opResponseQuestion, "the prompt asks about a card; handed it to the workspace addressing the card", dlog.Context{
@@ -300,6 +334,19 @@ func (s *server) directQuestionSaid(subject resolved, req *zettelv1.SubmitPrompt
 	return feed.SaidText(questionPrompt(card, s.saidText(subject.Log, "said", req.GetSaid()))), nil
 }
 
+// handOffFailed answers SubmitPrompt for a hand-off that ended in ERR: the
+// send's key was already accepted, which is the duplicate it is for any
+// submission, or the hand-off failed.
+func (s *server) handOffFailed(subject resolved, resp *zettelv1.SubmitPromptResponse, err error) (*connect.Response[zettelv1.SubmitPromptResponse], error) {
+	const rpc = "SubmitPrompt"
+	if errors.Is(err, prompthandler.ErrDuplicateSubmission) {
+		return answer(resp, s.refuse(subject.Log, rpc, resp, submitRefusal(s.fill(refusal{
+			Arm: "duplicate_submission", Reason: err.Error(),
+		}))))
+	}
+	return nil, fail(subject.Log, rpc, err)
+}
+
 // cardQuestionSend sends QUESTION, asked in REQ, to the workspace already
 // addressing its card, as an agent-sent prompt from the asker SUBJECT,
 // through submitAgentSent, so the recipient meets exactly the refusals
@@ -308,7 +355,7 @@ func (s *server) directQuestionSaid(subject resolved, req *zettelv1.SubmitPrompt
 // asker's, so a resent submission is not delivered twice.
 func (s *server) cardQuestionSend(subject resolved, req *zettelv1.SubmitPromptRequest, question string) workspace.CardQuestionSend {
 	return func(ctx context.Context, to wsm.Workspace) (*zettelv1.SubmitPromptError, error) {
-		resp, err := s.submitAgentSent(ctx, agentSentPrompt(to, subject.Record.Ref(), feed.SaidText(question), req.GetIdempotencyKey()+":card-question", true))
+		resp, err := s.submitAgentSent(ctx, agentSentPrompt(to, subject.Record.Ref(), feed.SaidText(question), workspace.CardQuestionKey(req.GetIdempotencyKey()), true))
 		if err != nil {
 			return nil, err
 		}

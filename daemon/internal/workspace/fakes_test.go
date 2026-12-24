@@ -398,6 +398,17 @@ type fakeDB struct {
 	intakeCards       map[ids.WorkspaceID]wsm.IntakeCard
 	cardAddressees    wsm.CardAddressees
 	cardAddresseesErr error
+	// serviceRequests is the workspace each service request is recorded for,
+	// by service and request, and claims each workspace's idempotency claims;
+	// each error fails its own call.
+	serviceRequests   map[[2]string]ids.WorkspaceID
+	serviceRequestErr map[string]error
+	putRequestErr     error
+	keyClaims         map[claimKey]*claimed
+	keyClaimErr       error
+	keyAcceptErr      error
+	keyAcceptedErr    error
+	turnErr           error
 	// refusePlacementErr is the registry's answer to RefusePlacement, and
 	// placementChecks records every placement it was asked about.
 	refusePlacementErr error
@@ -890,6 +901,12 @@ func (d *fakeDB) RegisterWorkspace(_ context.Context, dir string, facts wsm.Regi
 	}
 	if facts.IntakeCard != nil {
 		d.intakeCards[id] = *facts.IntakeCard
+	}
+	if req := facts.Request; req != nil {
+		if made, ok := d.serviceRequests[[2]string{req.Service, req.ID}]; ok {
+			return wsm.Workspace{}, false, fmt.Errorf("fake: request %s of %s already made %s", req.ID, req.Service, made)
+		}
+		d.recordRequest(req.Service, req.ID, id)
 	}
 	if p := facts.Placement; p != nil {
 		sub := wsm.Subsection{ID: "sub-born", Repo: ws.Repo}
@@ -1500,6 +1517,102 @@ func (d *fakeDB) CardAddressees(context.Context, wsm.IntakeCard) (wsm.CardAddres
 	return d.cardAddressees, d.cardAddresseesErr
 }
 
+// claimKey is one workspace's idempotency key, and claimed what stands on it.
+type claimKey struct {
+	ws  ids.WorkspaceID
+	key string
+}
+
+type claimed struct {
+	turn     ids.TurnID
+	accepted bool
+}
+
+// ServiceRequestWorkspace answers the workspace recorded for the request;
+// serviceRequestErr fails the reads of one service.
+func (d *fakeDB) ServiceRequestWorkspace(_ context.Context, service, request string) (ids.WorkspaceID, bool, error) {
+	if err := d.serviceRequestErr[service]; err != nil {
+		return "", false, err
+	}
+	ws, ok := d.serviceRequests[[2]string{service, request}]
+	return ws, ok, nil
+}
+
+// PutServiceRequest records WS for the request, in place of any before.
+func (d *fakeDB) PutServiceRequest(_ context.Context, service, request string, ws ids.WorkspaceID) error {
+	if d.putRequestErr != nil {
+		return d.putRequestErr
+	}
+	d.recordRequest(service, request, ws)
+	return nil
+}
+
+func (d *fakeDB) recordRequest(service, request string, ws ids.WorkspaceID) {
+	if d.serviceRequests == nil {
+		d.serviceRequests = map[[2]string]ids.WorkspaceID{}
+	}
+	d.serviceRequests[[2]string{service, request}] = ws
+}
+
+// claimKeyFor puts a standing on WS's KEY.
+func (d *fakeDB) claimKeyFor(ws ids.WorkspaceID, key string, turn ids.TurnID, accepted bool) {
+	if d.keyClaims == nil {
+		d.keyClaims = map[claimKey]*claimed{}
+	}
+	d.keyClaims[claimKey{ws, key}] = &claimed{turn: turn, accepted: accepted}
+}
+
+// ClaimIdempotencyKey answers the key's standing as the store does.
+func (d *fakeDB) ClaimIdempotencyKey(_ context.Context, ws ids.WorkspaceID, key string, turn ids.TurnID) (wsm.IdempotencyClaim, error) {
+	if d.keyClaimErr != nil {
+		return wsm.IdempotencyClaim{}, d.keyClaimErr
+	}
+	got, ok := d.keyClaims[claimKey{ws, key}]
+	switch {
+	case !ok:
+		d.claimKeyFor(ws, key, turn, false)
+		return wsm.IdempotencyClaim{Standing: wsm.ClaimMinted, Turn: turn}, nil
+	case got.accepted:
+		return wsm.IdempotencyClaim{Standing: wsm.ClaimAccepted, Turn: got.turn}, nil
+	}
+	return wsm.IdempotencyClaim{Standing: wsm.ClaimRedriven, Turn: got.turn}, nil
+}
+
+// AcceptIdempotencyKey stamps the claim, refusing one not bound to TURN.
+func (d *fakeDB) AcceptIdempotencyKey(_ context.Context, ws ids.WorkspaceID, key string, turn ids.TurnID) error {
+	if d.keyAcceptErr != nil {
+		return d.keyAcceptErr
+	}
+	got, ok := d.keyClaims[claimKey{ws, key}]
+	if !ok || got.accepted || got.turn != turn {
+		return fmt.Errorf("fake: key %q of %s is not claimed for turn %s", key, ws, turn)
+	}
+	got.accepted = true
+	return nil
+}
+
+// SubmissionAccepted reports whether WS's KEY was accepted.
+func (d *fakeDB) SubmissionAccepted(_ context.Context, ws ids.WorkspaceID, key string) (bool, error) {
+	if d.keyAcceptedErr != nil {
+		return false, d.keyAcceptedErr
+	}
+	got, ok := d.keyClaims[claimKey{ws, key}]
+	return ok && got.accepted, nil
+}
+
+// Turn answers a recorded turn (putTurns).
+func (d *fakeDB) Turn(_ context.Context, ws ids.WorkspaceID, turn ids.TurnID) (wsm.Turn, error) {
+	if d.turnErr != nil {
+		return wsm.Turn{}, d.turnErr
+	}
+	for _, t := range d.putTurns {
+		if t.ID == turn && t.Workspace == ws {
+			return t, nil
+		}
+	}
+	return wsm.Turn{}, fmt.Errorf("fake: no turn %s: %w", turn, wsm.ErrNotFound)
+}
+
 // FinishDeparentingChildren records the finish in deparentingFinishes and
 // writes it as MarkFinished does, answering deparented.
 func (d *fakeDB) FinishDeparentingChildren(ctx context.Context, id ids.WorkspaceID, closure wsm.Finish) ([]wsm.FamilyRef, error) {
@@ -1816,6 +1929,11 @@ func (d *fakeDB) Forget(_ context.Context, id ids.WorkspaceID) (wsm.ForgetReport
 	}
 	d.forgotten = append(d.forgotten, id)
 	delete(d.workspaces, id)
+	for request, ws := range d.serviceRequests {
+		if ws == id {
+			delete(d.serviceRequests, request)
+		}
+	}
 	return d.forgetReport, nil
 }
 

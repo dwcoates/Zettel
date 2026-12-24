@@ -681,6 +681,12 @@ type fakeVerbs struct {
 	questionIntake    wsm.Workspace
 	questionIntakeErr error
 	cardAddressee     *wsm.Workspace
+	// intakeQuestionCtxErr and intakeQuestionBounded are the last question's
+	// context as the verb began: its error, and whether it had a deadline.
+	intakeQuestionCtxErr  error
+	intakeQuestionBounded bool
+	// intakeQuestionHangs has a question answer only once its context ends.
+	intakeQuestionHangs bool
 	// intakeSpecs records every CreateIntake spec, in order.
 	intakeSpecs []workspace.IntakeSpec
 	// createJoined, when set, makes EnterCreate answer a ticket that joined
@@ -1554,8 +1560,38 @@ type fakePrompts struct {
 	// laps are the stages every submission's timer is lapped through, as the
 	// handler and its queue do.
 	laps []promptstage.Stage
+	// handOffs are the keys handed off and TAKEN, by workspace and key;
+	// another hand-off of one answers ErrDuplicateSubmission, as the durable
+	// claim does. handOffErr answers every hand-off without running it.
+	handOffs   map[handOffKey]bool
+	handOffErr error
 	// threadSubmissions records every SubmitThreadQuestion.
 	threadSubmissions []threadSubmission
+}
+
+// handOffKey is one workspace's idempotency key.
+type handOffKey struct {
+	ws  ids.WorkspaceID
+	key string
+}
+
+// HandOff runs SEND unless its key was already taken, and records it taken.
+func (f *fakePrompts) HandOff(_ context.Context, ws ids.WorkspaceID, key string, send func() (bool, error)) error {
+	if f.handOffErr != nil {
+		return f.handOffErr
+	}
+	k := handOffKey{ws, key}
+	if f.handOffs[k] {
+		return prompthandler.ErrDuplicateSubmission
+	}
+	taken, err := send()
+	if taken && err == nil {
+		if f.handOffs == nil {
+			f.handOffs = map[handOffKey]bool{}
+		}
+		f.handOffs[k] = true
+	}
+	return err
 }
 
 // threadSubmission is one SubmitThreadQuestion the handler made.
@@ -4596,14 +4632,21 @@ func (f *fakeMemory) Workspace(ids.WorkspaceID) *frontendv1.SidebarWorkspaceMemo
 type fakeIntakeQuestion struct {
 	asker    ids.WorkspaceID
 	row      string
+	key      string
 	question string
 }
 
 // AskAboutCard records the call, then sends the question to cardAddressee
 // when one is set, as the verb does for a card already addressed, and answers
 // questionIntake otherwise.
-func (f *fakeVerbs) AskAboutCard(ctx context.Context, card wsm.IntakeCard, question string, send workspace.CardQuestionSend) (workspace.CardQuestionAnswer, error) {
-	f.intakeQuestions = append(f.intakeQuestions, fakeIntakeQuestion{asker: card.Asker, row: card.Row, question: question})
+func (f *fakeVerbs) AskAboutCard(ctx context.Context, card wsm.IntakeCard, key, question string, send workspace.CardQuestionSend) (workspace.CardQuestionAnswer, error) {
+	f.intakeQuestions = append(f.intakeQuestions, fakeIntakeQuestion{asker: card.Asker, row: card.Row, key: key, question: question})
+	f.intakeQuestionCtxErr = ctx.Err()
+	_, f.intakeQuestionBounded = ctx.Deadline()
+	if f.intakeQuestionHangs {
+		<-ctx.Done()
+		return workspace.CardQuestionAnswer{}, ctx.Err()
+	}
 	if f.cardAddressee != nil {
 		refused, err := send(ctx, *f.cardAddressee)
 		if err != nil {

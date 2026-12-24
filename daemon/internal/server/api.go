@@ -454,6 +454,9 @@ type server struct {
 	// life is cancelled by Close, which is what ends every open stream.
 	life   context.Context
 	cancel context.CancelFunc
+	// cardQuestionBound bounds one card question's hand-off
+	// (defaultCardQuestionBound); a test shortens it.
+	cardQuestionBound time.Duration
 	// closeOnce makes Close idempotent: the orderly exit ends the streams
 	// through it while it still serves, and the teardown's deferred Close
 	// then finds nothing left to do.
@@ -896,6 +899,7 @@ func New(deps Deps) (Server, error) {
 		log:                     deps.Log.Global(),
 		life:                    life,
 		cancel:                  cancel,
+		cardQuestionBound:       defaultCardQuestionBound,
 		hostNoticeTopics:        make(map[ids.WorkspaceID]*publish.Topic[*zettelv1.WatchHostWorkspaceResponse]),
 		hostEvents:              make(map[ids.WorkspaceID]*publish.Events[*zettelv1.WatchHostWorkspaceResponse]),
 		hostStateTopics:         make(map[ids.WorkspaceID]*publish.Topic[*zettelv1.HostWorkspace]),

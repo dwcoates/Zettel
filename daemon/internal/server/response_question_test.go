@@ -5,6 +5,7 @@ import (
 	"errors"
 	"strings"
 	"testing"
+	"time"
 
 	"connectrpc.com/connect"
 
@@ -590,4 +591,105 @@ func TestAQuestionWhoseBypassStandingCannotBeReadFailsAndIsLogged(t *testing.T) 
 		}
 	}
 	t.Fatalf("records = %v, want the routing read failure with the workspace", log.records())
+}
+
+func TestAQuestionSentAgainUnderItsKeyIsHandedOverOnce(t *testing.T) {
+	// Arrange: the first try took the question and its key.
+	h := newHarness(t)
+	withAskable(h)
+	withQuestionIntake(h)
+	ask(t, h, "row-1")
+	if _, err := h.Client.SubmitPrompt(context.Background(), connect.NewRequest(submitRequest())); err != nil {
+		t.Fatalf("arrange SubmitPrompt: %v", err)
+	}
+	ask(t, h, "row-1")
+
+	// Act
+	resp, err := h.Client.SubmitPrompt(context.Background(), connect.NewRequest(submitRequest()))
+
+	// Assert
+	if err != nil {
+		t.Fatalf("SubmitPrompt: %v", err)
+	}
+	if resp.Msg.GetError().GetDuplicateSubmission() == nil {
+		t.Fatalf("SubmitPrompt answered %v, want duplicate_submission", resp.Msg)
+	}
+	if asked := h.Verbs.intakeQuestions; len(asked) != 1 || asked[0].key != "k1" || h.Prompts.submits != 0 {
+		t.Fatalf("questions = %+v, submits = %d; want one question under k1 and no prompt", asked, h.Prompts.submits)
+	}
+}
+
+func TestARefusedQuestionLeavesItsKeyFree(t *testing.T) {
+	// Arrange: the asker addresses its own card, which the send refuses.
+	h := newHarness(t)
+	withAskable(h)
+	asker := h.DB.workspaces[testWorkspaceID]
+	h.Verbs.cardAddressee = &asker
+	ask(t, h, "row-1")
+
+	// Act
+	if _, err := h.Client.SubmitPrompt(context.Background(), connect.NewRequest(submitRequest())); err != nil {
+		t.Fatalf("SubmitPrompt: %v", err)
+	}
+
+	// Assert
+	if len(h.Prompts.handOffs) != 0 {
+		t.Fatalf("handed off = %v, want the refused question's key free", h.Prompts.handOffs)
+	}
+}
+
+func TestAQuestionsHandOffOutlivesItsCaller(t *testing.T) {
+	// Arrange: the caller has hung up.
+	h := newHarness(t)
+	withAskable(h)
+	withQuestionIntake(h)
+	ask(t, h, "row-1")
+	ctx, hangUp := context.WithCancel(context.Background())
+	hangUp()
+
+	// Act
+	resp, err := h.Server.(*server).SubmitPrompt(ctx, connect.NewRequest(submitRequest()))
+
+	// Assert
+	if err != nil || resp.Msg.GetSuccess().GetQuestionSent() == nil {
+		t.Fatalf("SubmitPrompt = %v, %v; want the question handed over", resp, err)
+	}
+	if h.Verbs.intakeQuestionCtxErr != nil || !h.Verbs.intakeQuestionBounded {
+		t.Fatalf("the hand-off's context: %v, bounded %v; want it live and bounded", h.Verbs.intakeQuestionCtxErr, h.Verbs.intakeQuestionBounded)
+	}
+}
+
+func TestAQuestionsHandOffIsStopped(t *testing.T) {
+	const overran = "handing the question over ran past its bound; it was stopped"
+	tests := []struct {
+		name       string
+		arrange    func(s *server)
+		wantRecord bool
+	}{
+		{name: "past its bound, with a record", arrange: func(s *server) { s.cardQuestionBound = time.Nanosecond }, wantRecord: true},
+		{name: "with the daemon", arrange: func(s *server) { s.cancel() }},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			// Arrange
+			h := newHarness(t)
+			withAskable(h)
+			log := dlog.NewTestLogger()
+			h.Surfaces.workspace = log
+			h.Verbs.intakeQuestionHangs = true
+			ask(t, h, "row-1")
+			tc.arrange(h.Server.(*server))
+
+			// Act
+			_, err := h.Server.(*server).SubmitPrompt(context.Background(), connect.NewRequest(submitRequest()))
+
+			// Assert
+			if err == nil {
+				t.Fatal("SubmitPrompt succeeded")
+			}
+			if _, ok := dlog.FindRecord(log.Records(), dlog.RecordQuery{Level: dlog.LevelError, Operation: opResponseQuestion, Message: overran}); ok != tc.wantRecord {
+				t.Fatalf("the overrun recorded %v, want %v; records = %+v", ok, tc.wantRecord, log.Records())
+			}
+		})
+	}
 }

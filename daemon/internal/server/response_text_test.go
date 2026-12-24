@@ -421,3 +421,28 @@ func TestTakingWithNoHighlightHeldPublishesNothing(t *testing.T) {
 		t.Fatalf("take answered %v and published %v, want false and nothing", ok, published)
 	}
 }
+
+func TestARevisionSentAgainUnderItsKeyIsAskedForOnce(t *testing.T) {
+	// Arrange: the first try took the highlight and its key.
+	h := newHarness(t)
+	withRevisable(h)
+	highlight(t, h, "row-1", "entropy")
+	if _, err := h.Client.SubmitPrompt(context.Background(), connect.NewRequest(submitRequest())); err != nil {
+		t.Fatalf("arrange SubmitPrompt: %v", err)
+	}
+	highlight(t, h, "row-1", "entropy")
+
+	// Act
+	resp, err := h.Client.SubmitPrompt(context.Background(), connect.NewRequest(submitRequest()))
+
+	// Assert
+	if err != nil {
+		t.Fatalf("SubmitPrompt: %v", err)
+	}
+	if resp.Msg.GetError().GetDuplicateSubmission() == nil {
+		t.Fatalf("SubmitPrompt answered %v, want duplicate_submission", resp.Msg)
+	}
+	if len(h.Revisions.asks) != 1 || h.Prompts.submits != 0 {
+		t.Fatalf("revisions = %d, submits = %d; want one revision and no prompt", len(h.Revisions.asks), h.Prompts.submits)
+	}
+}

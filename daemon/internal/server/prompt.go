@@ -129,7 +129,7 @@ func (s *server) SubmitPrompt(
 	// the question, a highlight and the selection: it is the one thing the
 	// user pressed for this prompt (update_response.go).
 	if isUpdateResponse(req.Msg) {
-		return s.submitUpdateResponse(subject, req.Msg, resp)
+		return s.submitUpdateResponse(ctx, subject, req.Msg, resp)
 	}
 
 	// A QUESTION ABOUT A FINAL RESPONSE STANDS: the user's prompt to the root
@@ -161,7 +161,7 @@ func (s *server) SubmitPrompt(
 	// highlight is the user's, in the feed they are reading.
 	if sentBy == nil && target == nil && directQuestion == nil {
 		if held, ok := s.takeResponseHighlight(subject.Record.ID); ok {
-			return s.submitRevision(subject, req.Msg, resp, held)
+			return s.submitRevision(ctx, subject, req.Msg, resp, held)
 		}
 	}
 

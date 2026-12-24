@@ -8,6 +8,7 @@ import (
 	"os"
 	"strconv"
 
+	conversationv1 "zettel/proto/conversation/v1"
 	zettelv1 "zettel/proto/zettel/v1"
 
 	"zettel/daemon/internal/dlog"
@@ -124,13 +125,30 @@ type CardQuestionAnswer struct {
 // quiet check through its close, so the intake either takes the question
 // before it is judged quiet, and is kept for it, or is already closed and is
 // no addressee.
-func (v *verbs) AskAboutCard(ctx context.Context, card wsm.IntakeCard, question string, send CardQuestionSend) (CardQuestionAnswer, error) {
+//
+// ONE SEND REACHES ONE WORKSPACE, HOWEVER OFTEN IT IS TRIED. KEY is the send's
+// idempotency key, and the workspace the send was handed to is recorded under
+// it (service_requests) before anything is handed over: an intake in the
+// transaction that inserts it, an addressee before the question is sent to it.
+// So a try made after the first one died, in this daemon or in the one the
+// asker moved to, finds that workspace rather than looking for another. The
+// record is read BEFORE the card's addressees are: the intake the first try
+// made is one of them, and holds the question already.
+func (v *verbs) AskAboutCard(ctx context.Context, card wsm.IntakeCard, key, question string, send CardQuestionSend) (CardQuestionAnswer, error) {
 	record, log, err := v.owned(ctx, "SubmitPrompt", card.Asker)
 	if err != nil {
 		return CardQuestionAnswer{}, err
 	}
-	log = log.With(dlog.Context{"row": card.Row})
-	answer, handed, err := v.handToAddressee(ctx, log, card, send)
+	log = log.With(dlog.Context{"row": card.Row, "idempotency_key": key})
+	request := cardQuestionRequest(card.Asker, key)
+	made, found, err := v.intakeMadeFor(ctx, log, request)
+	if err != nil {
+		return CardQuestionAnswer{}, fmt.Errorf("ask about a card of %s: %w", card.Asker, err)
+	}
+	if found {
+		return CardQuestionAnswer{Recipient: made}, nil
+	}
+	answer, handed, err := v.handToAddressee(ctx, log, card, key, request, send)
 	if err != nil || handed {
 		return answer, err
 	}
@@ -150,7 +168,8 @@ func (v *verbs) AskAboutCard(ctx context.Context, card wsm.IntakeCard, question 
 			"asker":    record.Name,
 			"question": question,
 		},
-		Card: &card,
+		Card:    &card,
+		Request: &wsm.ServiceRequest{Service: wsm.ServiceCardIntake, ID: request},
 	})
 	if err != nil {
 		return CardQuestionAnswer{}, err
@@ -158,18 +177,183 @@ func (v *verbs) AskAboutCard(ctx context.Context, card wsm.IntakeCard, question 
 	return CardQuestionAnswer{Recipient: created}, nil
 }
 
-// handToAddressee sends CARD's question through SEND to the workspace already
-// addressing the card, answering false when none does. It holds
+// cardQuestionRequest names, in service_requests, the question ASKER sent
+// under KEY: a key is unique only in the workspace it was sent in.
+func cardQuestionRequest(asker ids.WorkspaceID, key string) string {
+	return string(asker) + ":" + key
+}
+
+// CardQuestionKey is the idempotency key a card's question sent under KEY is
+// submitted to its addressee with (CardQuestionSend).
+func CardQuestionKey(key string) string { return key + ":card-question" }
+
+// initialPromptKey is the idempotency key the first prompt of a workspace made
+// for REQ is submitted to it under.
+func initialPromptKey(req wsm.ServiceRequest) string {
+	return "initial:" + req.Service + ":" + req.ID
+}
+
+// submitRequestedPrompt submits SAID, the first prompt of RECORD, a workspace
+// made for the service request REQ, under that request's claim, so a request
+// tried again after this process died can tell whether its workspace was ever
+// handed the prompt (intakeMadeFor). THE TURN IS NOT RECORDED HERE, as an
+// ordinary create records it: the queue records it as it delivers it, so a
+// turn row proves the queue had the prompt.
+func (v *verbs) submitRequestedPrompt(ctx context.Context, log dlog.Logger, record wsm.Workspace, req wsm.ServiceRequest, said *conversationv1.UserSaid) error {
+	key := initialPromptKey(req)
+	fields := dlog.Context{"idempotency_key": key}
+	claim, err := v.deps.DB.ClaimIdempotencyKey(ctx, record.ID, key, wsm.NewTurnID())
+	if err != nil {
+		log.Error(opCreate, "could not claim the initial prompt of a workspace made for a request", dlog.WithCause(fields, err))
+		return fmt.Errorf("create %q: claim the initial prompt: %w", record.Name, err)
+	}
+	return v.submitClaimedPrompt(ctx, log, record, key, claim.Turn, said)
+}
+
+// submitClaimedPrompt submits SAID to RECORD as TURN, which KEY is claimed
+// for, and records the claim accepted once the queue took it. The record
+// outlives CTX: the queue already has the prompt.
+func (v *verbs) submitClaimedPrompt(ctx context.Context, log dlog.Logger, record wsm.Workspace, key string, turn ids.TurnID, said *conversationv1.UserSaid) error {
+	fields := dlog.Context{"idempotency_key": key, "turn": string(turn)}
+	disposition, err := v.deps.Queue.Submit(ctx, promptSubmission(record.ID, turn, said))
+	if err != nil {
+		log.Error(opCreate, "the initial prompt was not accepted", dlog.WithCause(fields, err))
+		return fmt.Errorf("create %q: submit the initial prompt: %w", record.Name, err)
+	}
+	if err := v.deps.DB.AcceptIdempotencyKey(context.WithoutCancel(ctx), record.ID, key, turn); err != nil {
+		log.Error(opCreate, "the queue accepted the initial prompt but its claim could not be recorded accepted", dlog.WithCause(fields, err))
+		return fmt.Errorf("create %q: record the initial prompt accepted: %w", record.Name, err)
+	}
+	log.Debug(opCreate, "submitted the initial prompt under its request's claim", dlog.Context{
+		"turn": string(turn), "delivered": disposition.Delivered, "refused_arm": disposition.RefusedArm,
+	})
+	return nil
+}
+
+// intakeMadeFor answers the intake workspace an earlier try of the question
+// REQUEST names made, holding that question, and false when there is none.
+//
+// A PROCESS CAN DIE BETWEEN THE INTAKE'S INSERT AND ITS FIRST PROMPT. The
+// claim on that prompt says how far it came:
+//
+//   - accepted: the intake has the question, and so has one that has finished;
+//   - claimed with its turn recorded: the queue was delivering it, so it is
+//     submitted again under the same turn, which the shim starts once;
+//   - never offered to the queue: the create is undone as any failed create
+//     is, and the caller makes the intake again. The undo takes the request's
+//     row with it, so two intakes never stand for one question. An intake
+//     already finished here is an undo that stopped part way, never one that
+//     took its question, so its purge is what is left to do.
+func (v *verbs) intakeMadeFor(ctx context.Context, log dlog.Logger, request string) (wsm.Workspace, bool, error) {
+	none := wsm.Workspace{}
+	made, found, err := v.deps.DB.ServiceRequestWorkspace(ctx, wsm.ServiceCardIntake, request)
+	if err != nil {
+		log.Error(opIntake, "could not read whether an earlier try of the question made an intake workspace", dlog.WithCause(nil, err))
+		return none, false, fmt.Errorf("read the question's intake: %w", err)
+	}
+	if !found {
+		return none, false, nil
+	}
+	fields := dlog.Context{"intake": string(made)}
+	record, err := v.deps.DB.Workspace(ctx, made)
+	if err != nil {
+		log.Error(opIntake, "could not read the intake workspace an earlier try of the question made", dlog.WithCause(fields, err))
+		return none, false, fmt.Errorf("read the question's intake %s: %w", made, err)
+	}
+	key := initialPromptKey(wsm.ServiceRequest{Service: wsm.ServiceCardIntake, ID: request})
+	claim, err := v.deps.DB.ClaimIdempotencyKey(ctx, made, key, wsm.NewTurnID())
+	if err != nil {
+		log.Error(opIntake, "could not read whether the question's intake workspace was handed it", dlog.WithCause(fields, err))
+		return none, false, fmt.Errorf("claim the first prompt of the question's intake %s: %w", made, err)
+	}
+	if claim.Standing == wsm.ClaimAccepted {
+		log.Info(opIntake, "an earlier try of the question made its intake workspace, which has it; nothing is made again", fields)
+		return record, true, nil
+	}
+	if claim.Standing == wsm.ClaimRedriven {
+		turn, err := v.deps.DB.Turn(ctx, made, claim.Turn)
+		if err == nil && record.Finished {
+			log.Info(opIntake, "the question's intake workspace was handed it and has finished; the question is not asked again", fields)
+			return record, true, nil
+		}
+		if err == nil {
+			if err := v.submitClaimedPrompt(ctx, log, record, key, turn.ID, SaidText(turn.Text)); err != nil {
+				return none, false, err
+			}
+			log.Info(opIntake, "the question's intake workspace was handed it again under the same turn, after an earlier try ended before that was recorded", fields)
+			return record, true, nil
+		}
+		if !errors.Is(err, wsm.ErrNotFound) {
+			log.Error(opIntake, "could not read the first turn of the question's intake workspace", dlog.WithCause(fields, err))
+			return none, false, fmt.Errorf("read the first turn of the question's intake %s: %w", made, err)
+		}
+	}
+	undo := v.undoCreation
+	if record.Finished {
+		undo = v.purge
+	}
+	if err := undo(ctx, log, record); err != nil {
+		log.Error(opIntake, "could not undo an intake workspace that was never handed its question; none is made in its place", dlog.WithCause(fields, err))
+		return none, false, fmt.Errorf("undo the question's intake %s: %w", made, err)
+	}
+	log.Info(opIntake, "undid an intake workspace an earlier try made and never handed its question", fields)
+	return none, false, nil
+}
+
+// sentAddressee answers the workspace an earlier try of the question REQUEST
+// names was sent to, with whether that workspace accepted it, and nil when
+// there is none to go back to: no earlier try was sent, or the workspace has
+// closed without accepting it.
+func (v *verbs) sentAddressee(ctx context.Context, log dlog.Logger, key, request string) (to *ids.WorkspaceID, accepted bool, err error) {
+	sent, found, err := v.deps.DB.ServiceRequestWorkspace(ctx, wsm.ServiceCardQuestion, request)
+	if err != nil {
+		log.Error(opIntake, "could not read which workspace an earlier try of the question was sent to", dlog.WithCause(nil, err))
+		return nil, false, fmt.Errorf("read the question's addressee: %w", err)
+	}
+	if !found {
+		return nil, false, nil
+	}
+	fields := dlog.Context{"recipient": string(sent)}
+	accepted, err = v.deps.DB.SubmissionAccepted(ctx, sent, CardQuestionKey(key))
+	if err != nil {
+		log.Error(opIntake, "could not read whether the question's addressee accepted it", dlog.WithCause(fields, err))
+		return nil, false, fmt.Errorf("read whether %s accepted the question: %w", sent, err)
+	}
+	if accepted {
+		return &sent, true, nil
+	}
+	record, err := v.deps.DB.Workspace(ctx, sent)
+	if err != nil {
+		log.Error(opIntake, "could not read the workspace an earlier try of the question was sent to", dlog.WithCause(fields, err))
+		return nil, false, fmt.Errorf("read the question's addressee %s: %w", sent, err)
+	}
+	if record.Finished {
+		log.Info(opIntake, "the workspace the question was sent to finished without accepting it; the question goes to another", fields)
+		return nil, false, nil
+	}
+	return &sent, false, nil
+}
+
+// handToAddressee sends CARD's question through SEND to the workspace an
+// earlier try of it was sent to (sentAddressee), else to the one already
+// addressing the card, answering false when there is neither. It holds
 // intakeHandoffs throughout (AskAboutCard).
-func (v *verbs) handToAddressee(ctx context.Context, log dlog.Logger, card wsm.IntakeCard, send CardQuestionSend) (CardQuestionAnswer, bool, error) {
+func (v *verbs) handToAddressee(ctx context.Context, log dlog.Logger, card wsm.IntakeCard, key, request string, send CardQuestionSend) (CardQuestionAnswer, bool, error) {
 	v.intakeHandoffs.Lock()
 	defer v.intakeHandoffs.Unlock()
+	sent, accepted, err := v.sentAddressee(ctx, log, key, request)
+	if err != nil {
+		return CardQuestionAnswer{}, false, fmt.Errorf("ask about a card of %s: %w", card.Asker, err)
+	}
 	addressees, err := v.deps.DB.CardAddressees(ctx, card)
 	if err != nil {
 		log.Error(opIntake, "could not read which workspace already addresses the card's questions", dlog.WithCause(nil, err))
 		return CardQuestionAnswer{}, false, fmt.Errorf("ask about a card of %s: read its addressees: %w", card.Asker, err)
 	}
-	to, by := addressees.Work, "work"
+	to, by := sent, "earlier_try"
+	if to == nil {
+		to, by = addressees.Work, "work"
+	}
 	if to == nil {
 		to, by = addressees.OpenIntake, "intake"
 	}
@@ -183,6 +367,14 @@ func (v *verbs) handToAddressee(ctx context.Context, log dlog.Logger, card wsm.I
 		return CardQuestionAnswer{}, false, fmt.Errorf("ask about a card of %s: read %s: %w", card.Asker, *to, err)
 	}
 	fields := dlog.Context{"recipient": string(recipient.ID), "recipient_name": recipient.Name, "addressee": by}
+	if accepted {
+		log.Info(opIntake, "the workspace an earlier try of the question was sent to has accepted it; it is not sent again", fields)
+		return CardQuestionAnswer{Recipient: recipient}, true, nil
+	}
+	if err := v.deps.DB.PutServiceRequest(ctx, wsm.ServiceCardQuestion, request, recipient.ID); err != nil {
+		log.Error(opIntake, "could not record which workspace the card's question is sent to; it was not sent", dlog.WithCause(fields, err))
+		return CardQuestionAnswer{}, false, fmt.Errorf("ask about a card of %s: record its addressee %q: %w", card.Asker, recipient.Name, err)
+	}
 	refused, err := send(ctx, recipient)
 	if err != nil {
 		log.Error(opIntake, "could not send the card's question to the workspace already addressing it", dlog.WithCause(fields, err))
