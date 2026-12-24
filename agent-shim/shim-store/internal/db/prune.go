@@ -15,10 +15,15 @@ import (
 // The ledger exists for exactly one question: "has this write_id already been
 // applied?" — asked when a producer re-emits bytes it has already sent, so the
 // store absorbs the replay instead of re-upserting the row, bumping write_seq
-// and re-delivering a regression to every live watcher. It answered that
-// question for EVERY write the store had ever applied, forever: 735k rows and
-// 204 MB with its indexes on the owner's box, none of which any producer could
-// still ask about.
+// and re-delivering a regression to every live watcher. It once held EVERY
+// write the store had ever applied, forever: 735k rows and 204 MB with its
+// indexes on the owner's box, none of which any producer could still ask about.
+//
+// WHAT GOES IN, applyEntry decides (write.go): every file-plane write and every
+// write of a batch nobody numbered, as it lands; and a numbered batch's
+// stream-plane write only once another write has displaced it from its row, and
+// then only when it was not progress (displaced.go). This sweep is about the
+// file-plane rows alone.
 //
 // WHO CAN RE-EMIT, AND HOW FAR BACK
 //
@@ -55,9 +60,12 @@ import (
 // WHAT IS NEVER PRUNED, AND WHY
 //
 //   - A ROW WITH NO SOURCE FILE. Stream-plane writes and any file-plane batch
-//     that carried no cursor advance are stamped NULL and are kept. The shim
-//     re-emits from an in-memory retry buffer whose bound the store cannot see,
-//     and there is no structural argument for a cutoff, so there is no cutoff.
+//     that carried no cursor advance are stamped NULL and are kept. A resend
+//     of a numbered batch is absorbed by its number, so what a stream-plane row
+//     here guards against is a RESTARTED shim minting the same id again, which
+//     it may do at any time, so there is no cutoff. A shim too old to number
+//     its batches re-emits from a retry buffer the store cannot see the bound
+//     of, and its rows are kept for that.
 //   - A ROW WHOSE FILE HAS NO CURSOR. No cursor row means a sidecar would
 //     re-read that file FROM ZERO, which is precisely when the ledger is doing
 //     the most work; pruning there would re-write the whole file's corpus. The

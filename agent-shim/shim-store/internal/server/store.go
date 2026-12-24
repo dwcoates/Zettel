@@ -59,6 +59,14 @@ type Store interface {
 	// transactions, and the lines its leading ones made durable must still be
 	// published to live watchers.
 	WriteBatch(ctx context.Context, producer string, class WriteClass, batch *storev1.EntryBatch, shapes []*storev1.ShapeObservation) (WriteResult, error)
+	// WriteNumberedBatch is WriteBatch for a batch its writer numbered, which
+	// is interactive. A batch already committed applies nothing and its result
+	// carries no line and no bash row (WriteResult.Resent).
+	WriteNumberedBatch(ctx context.Context, producer string, named *storev1.WriterBatch, batch *storev1.EntryBatch, shapes []*storev1.ShapeObservation) (WriteResult, error)
+	// CommittedBatchAnswer answers what is owed for a numbered batch already
+	// committed; false when its number is above its writer's highest. refused is
+	// why its content would be refused now, for the store's record.
+	CommittedBatchAnswer(ctx context.Context, named *storev1.WriterBatch, refused error) (WriteResult, bool, error)
 	// OpenPage answers the opening page the Opening asks for. Every page is the
 	// store's own size (db.PageSize); no caller states one.
 	OpenPage(ctx context.Context, agentID string, opening Opening) (OpenedPage, error)

@@ -1219,6 +1219,16 @@ var writeBatchStatements = []struct {
 		args:      []any{"corpus-write-1", "corpus-write-1"},
 	},
 	{
+		name:      "the highest batch of a writer",
+		statement: batchWriterSQL,
+		args:      []any{"writer-1"},
+	},
+	{
+		name:      "the writer's move to a batch",
+		statement: recordBatchWriterSQL,
+		args:      []any{"writer-1", 1, []byte{}, testNow},
+	},
+	{
 		name:      "the ledger insert of a displaced write",
 		statement: rememberDisplacedSQL,
 		args:      []any{"w", "k", 1, testNow},

@@ -74,10 +74,13 @@ const SlowQueryOperation = "store.db.slow-query"
 // addressing and died with it.
 const (
 	StatementWriteBatch = "write_batch"
-	StatementOpenPage   = "open_page"
-	StatementReadPage   = "read_page"
-	StatementLinesSince = "lines_since"
-	StatementLiveWork   = "live_work"
+	// StatementCommittedBatch is the read of a writer's highest committed batch
+	// made before a numbered batch is refused on its content.
+	StatementCommittedBatch = "committed_batch"
+	StatementOpenPage       = "open_page"
+	StatementReadPage       = "read_page"
+	StatementLinesSince     = "lines_since"
+	StatementLiveWork       = "live_work"
 	// StatementAgentByVendorTask is the lineage-scoped locator lookup.
 	StatementAgentByVendorTask = "agent_by_vendor_task"
 	// StatementAgentCommission is the read of an agent's recorded commission.

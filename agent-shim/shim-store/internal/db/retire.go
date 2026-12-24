@@ -21,9 +21,9 @@ package db
 //     would ever withdraw;
 //   - its position stays a valid pointer into its book, so a reader whose
 //     high-water mark was that row is not sent to repaint;
-//   - the write ledger is untouched: the writes that produced the row were
-//     applied and stay absorbable, so a replay of the old conversion's bytes
-//     can never resurrect it.
+//   - the write ledger is untouched, and the row goes on naming its write: the
+//     writes that produced the row were applied and stay absorbable, so a
+//     replay of the old conversion's bytes can never resurrect it.
 //
 // ONLY WHAT THE STORE CAN UNDO WHOLE IS RETIRED. A prompt, a peer message, or
 // an agent frame carrying a non-activity update touches no lifecycle table

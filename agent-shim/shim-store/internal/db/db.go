@@ -885,8 +885,12 @@ CREATE TABLE cursor (
   updated_at_ms INTEGER NOT NULL
 );
 
--- write_ledger answers "has this write_id already been applied?" and is
--- RETAINED ONLY AS LONG AS SOMEBODY CAN STILL ASK. source_file_id and
+-- write_ledger answers "has this write_id already been applied?" FOR THE
+-- WRITES THE entry ROW CANNOT ANSWER FOR, and is RETAINED ONLY AS LONG AS
+-- SOMEBODY CAN STILL ASK. A stream-plane write of a numbered batch is not here
+-- while entry.write_id names it; it is added when another write displaces it,
+-- unless it was progress (displaced.go). Every write of a batch nobody
+-- numbered, and every file-plane write, is added as it lands. source_file_id and
 -- source_offset are the batch's own cursor_advance — the file the rows were
 -- read from and the offset the producer's NEXT read starts at, which is above
 -- every offset the batch covered. They are what lets the sweep decide a row is
@@ -1134,6 +1138,15 @@ CREATE INDEX IF NOT EXISTS entry_place_book_order ON entry_place(book_agent_id, 
 	// served when this build returns.
 	{cursorKeepaliveTable, cursorKeepaliveDDL, "", nil},
 	{cursorKeepaliveThroughTable, cursorKeepaliveThroughDDL, "", nil},
+	// EACH WRITER'S HIGHEST COMMITTED BATCH AND THE ANSWER IT WAS GIVEN
+	// (writerbatch.go; store.v1 WriterBatch), one row per writer, which is one
+	// shim process. recordBatchWriter is its one writer, in the batch's own
+	// transaction.
+	//
+	// WHY IN PLACE AND NOT A VERSION BUMP: as for entry_place. A database that
+	// predates the table holds no writer, which reads as "nothing of this
+	// writer is committed yet", and every write it holds is in the ledger.
+	{batchWriterTable, batchWriterDDL, "", nil},
 }
 
 // indexMigrationError is a failure to build a missing lineage index or
@@ -1152,7 +1165,7 @@ func (e *indexMigrationError) Unwrap() error { return e.err }
 // binary that crashed between DROP and CREATE — is nuked rather than trusted.
 // A database that lacks one of these is that shape. One that holds a table
 // besides them is not (compareTables).
-var schemaTables = []string{"agent", "ask_line", "cursor", "cursor_conversion", "cursor_keepalive", "cursor_keepalive_through", "detached_work", "entry", "entry_place", "peer_delivery", "residue_shapes", "schema_meta", "shell_run_claim", "turn_line", "turn_prompt", "vendor_task", "workflow", "write_ledger"}
+var schemaTables = []string{"agent", "ask_line", "batch_writer", "cursor", "cursor_conversion", "cursor_keepalive", "cursor_keepalive_through", "detached_work", "entry", "entry_place", "peer_delivery", "residue_shapes", "schema_meta", "shell_run_claim", "turn_line", "turn_prompt", "vendor_task", "workflow", "write_ledger"}
 
 // compareTables sets a database's tables against the ones this build knows.
 //

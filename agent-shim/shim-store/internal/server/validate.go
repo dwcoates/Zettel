@@ -20,18 +20,21 @@ import (
 // below is one field that must be there and is not, or one identity the store
 // does not recognize.
 const (
-	SiteProducerEmpty          = storewrite.SiteProducerEmpty
-	SiteBatchMissing           = storewrite.SiteBatchMissing
-	SiteBatchEmpty             = storewrite.SiteBatchEmpty
-	SiteEntryPlaneUnset        = storewrite.SiteEntryPlaneUnset
-	SiteEntryWriteIDEmpty      = storewrite.SiteEntryWriteIDEmpty
-	SiteEntryUpsertKeyEmpty    = storewrite.SiteEntryUpsertKeyEmpty
-	SiteEntryArmUnset          = storewrite.SiteEntryArmUnset
-	SiteCursorFileIDEmpty      = storewrite.SiteCursorFileIDEmpty
-	SiteCursorKeepaliveInvalid = storewrite.SiteCursorKeepaliveInvalid
-	SiteAgentIDEmpty           = "agent_id_empty"
-	SitePointerEmpty           = "pointer_empty"
-	SiteWriteMarkEmpty         = "write_mark_empty"
+	SiteProducerEmpty             = storewrite.SiteProducerEmpty
+	SiteWriterIDEmpty             = storewrite.SiteWriterIDEmpty
+	SiteWriterBatchNumberZero     = storewrite.SiteWriterBatchNumberZero
+	SiteWriterBatchNotInteractive = storewrite.SiteWriterBatchNotInteractive
+	SiteBatchMissing              = storewrite.SiteBatchMissing
+	SiteBatchEmpty                = storewrite.SiteBatchEmpty
+	SiteEntryPlaneUnset           = storewrite.SiteEntryPlaneUnset
+	SiteEntryWriteIDEmpty         = storewrite.SiteEntryWriteIDEmpty
+	SiteEntryUpsertKeyEmpty       = storewrite.SiteEntryUpsertKeyEmpty
+	SiteEntryArmUnset             = storewrite.SiteEntryArmUnset
+	SiteCursorFileIDEmpty         = storewrite.SiteCursorFileIDEmpty
+	SiteCursorKeepaliveInvalid    = storewrite.SiteCursorKeepaliveInvalid
+	SiteAgentIDEmpty              = "agent_id_empty"
+	SitePointerEmpty              = "pointer_empty"
+	SiteWriteMarkEmpty            = "write_mark_empty"
 	// SiteResumeWithoutWatch is an open by a write mark that says no watch
 	// follows, which would leave its whole answer unsent.
 	SiteResumeWithoutWatch = "resume_without_watch"
@@ -335,6 +338,11 @@ func fromStorewrite(r *storewrite.Refusal) *refusal {
 		return nil
 	}
 	return &refusal{site: r.Site, field: r.Field, detail: r.Detail, class: classInvalid}
+}
+
+// validateWriterBatch is storewrite.ValidateWriterBatch.
+func validateWriterBatch(req *storev1.WriteBatchRequest) *refusal {
+	return fromStorewrite(storewrite.ValidateWriterBatch(req))
 }
 
 // validateShapeObservation is storewrite.ValidateShapeObservation.

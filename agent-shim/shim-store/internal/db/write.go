@@ -74,6 +74,10 @@ type UnplacedEntry struct {
 // a replayed batch whose write_ids all landed before is the SAME durable
 // answer, and the producer retires it from its retry buffer either way.
 type WriteResult struct {
+	// Resent says the batch is one its writer numbered and the store had
+	// already answered (writerbatch.go): it applied nothing, and Skipped and
+	// Unplaced are the answer owed for it.
+	Resent   bool
 	Written  int
 	Absorbed int
 	// Skipped is the entries left unchanged as legacy book-conflicts (see
@@ -170,67 +174,35 @@ func resolveBulkBounds(opts Options) bulkBounds {
 // On failure the result still carries what DID commit, so the caller can
 // publish those lines to live watchers — a durable line nobody was told about
 // would be absorbed on the retry and never streamed.
+//
+// A BATCH ITS WRITER NUMBERED TAKES WriteNumberedBatch INSTEAD. This one is for
+// a batch nobody numbered, whose every applied write is recorded in the ledger
+// as it lands, because its write ids are all the store will know a resend by.
 func (d *DB) WriteBatch(ctx context.Context, producer string, class WriteClass, batch *storev1.EntryBatch, shapes []*storev1.ShapeObservation) (WriteResult, error) {
+	return d.writeBatch(ctx, producer, class, nil, batch, shapes)
+}
+
+// writeBatch is WriteBatch and WriteNumberedBatch: NAMED is the batch's name
+// when its writer numbered it, and nil when nobody did.
+func (d *DB) writeBatch(ctx context.Context, producer string, class WriteClass, named *storev1.WriterBatch, batch *storev1.EntryBatch, shapes []*storev1.ShapeObservation) (WriteResult, error) {
 	var result WriteResult
 	base := logging.Fields{Operation: "store.db.write-batch", Table: "entry", Producer: producer, WriteClass: class.String()}
 
-	if producer == "" {
-		return result, d.refuse(base, invalidFieldf("producer", "producer is empty — every write is attributed"))
+	routes, blamed, err := validateBatch(base, producer, class, batch, shapes)
+	if err != nil {
+		if named != nil {
+			// THE NUMBER ANSWERS FIRST (CommittedBatchAnswer says why).
+			answer, committed, lookupErr := d.CommittedBatchAnswer(ctx, named, err)
+			if lookupErr != nil {
+				return result, lookupErr
+			}
+			if committed {
+				return answer, nil
+			}
+		}
+		return result, d.refuse(blamed, err)
 	}
-	if !class.valid() {
-		return result, d.refuse(base, invalidSitef(SiteWriteClassUnset, "write_class",
-			"write_class is unset — every write states whether it is interactive or bulk, and the store never guesses"))
-	}
-	if batch == nil {
-		return result, d.refuse(base, invalidFieldf("batch", "batch is unset"))
-	}
-	entries := batch.GetEntries()
 	cursor := batch.GetCursorAdvance()
-	locators := batch.GetAgentLocators()
-	claims := batch.GetShellRunClaims()
-	if len(entries) == 0 && cursor == nil && len(shapes) == 0 && len(locators) == 0 && len(claims) == 0 {
-		return result, d.refuse(base, invalidFieldf("batch", "batch carries neither entries nor a cursor advance nor a shape observation nor an agent locator nor a shell run claim"))
-	}
-
-	// Validation first and whole, so a refusal names the offending entry
-	// without a transaction ever having been opened.
-	routes := make([]routed, 0, len(entries))
-	for i, entry := range entries {
-		r, err := classify(entry, i)
-		if err != nil {
-			fields := base
-			fields.WriteID = entry.GetWriteId()
-			fields.UpsertKey = entry.GetUpsertKey()
-			return result, d.refuse(fields, err)
-		}
-		routes = append(routes, r)
-	}
-	if cursor != nil {
-		if err := validateCursorState(cursor); err != nil {
-			return result, d.refuse(base, err)
-		}
-	}
-	if err := validateRetirements(batch.GetRetirements(), cursor); err != nil {
-		return result, d.refuse(base, err)
-	}
-	// THE SHAPE CATALOG IS VALIDATED WITH EVERYTHING ELSE, before any
-	// transaction opens, so a malformed observation refuses the batch whole
-	// rather than half-committing the records beside it.
-	for i, shape := range shapes {
-		if err := validateShapeObservation(shape, i); err != nil {
-			return result, d.refuse(base, err)
-		}
-	}
-	for i, locator := range locators {
-		if err := validateAgentLocator(locator, i); err != nil {
-			return result, d.refuse(base, err)
-		}
-	}
-	for i, claim := range claims {
-		if err := validateShellRunClaim(claim, i); err != nil {
-			return result, d.refuse(base, err)
-		}
-	}
 
 	remaining := routes
 	for transaction := 1; ; transaction++ {
@@ -240,9 +212,9 @@ func (d *DB) WriteBatch(ctx context.Context, producer string, class WriteClass, 
 		// re-read re-states them into the absorbing insert.
 		var first pairings
 		if transaction == 1 {
-			first = pairings{locators: locators, claims: claims}
+			first = pairings{locators: batch.GetAgentLocators(), claims: batch.GetShellRunClaims()}
 		}
-		part, consumed, err := d.writeTransaction(ctx, base, class, transaction, remaining, cursor, shapes, first, batch.GetRetirements())
+		part, consumed, err := d.writeTransaction(ctx, base, class, named, transaction, remaining, cursor, shapes, first, batch.GetRetirements())
 		if err != nil {
 			if transaction > 1 {
 				// THE LEADING TRANSACTIONS STAY COMMITTED, and the record says so,
@@ -262,8 +234,73 @@ func (d *DB) WriteBatch(ctx context.Context, producer string, class WriteClass, 
 	}
 }
 
+// validateBatch is every check a batch must pass before a transaction opens,
+// and the routes its entries resolve to. A refusal comes back with the fields
+// its record names it by: BASE, and the offending entry where there is one.
+func validateBatch(base logging.Fields, producer string, class WriteClass, batch *storev1.EntryBatch, shapes []*storev1.ShapeObservation) ([]routed, logging.Fields, error) {
+	if producer == "" {
+		return nil, base, invalidFieldf("producer", "producer is empty — every write is attributed")
+	}
+	if !class.valid() {
+		return nil, base, invalidSitef(SiteWriteClassUnset, "write_class",
+			"write_class is unset — every write states whether it is interactive or bulk, and the store never guesses")
+	}
+	if batch == nil {
+		return nil, base, invalidFieldf("batch", "batch is unset")
+	}
+	entries := batch.GetEntries()
+	cursor := batch.GetCursorAdvance()
+	locators := batch.GetAgentLocators()
+	claims := batch.GetShellRunClaims()
+	if len(entries) == 0 && cursor == nil && len(shapes) == 0 && len(locators) == 0 && len(claims) == 0 {
+		return nil, base, invalidFieldf("batch", "batch carries neither entries nor a cursor advance nor a shape observation nor an agent locator nor a shell run claim")
+	}
+
+	// Validation first and whole, so a refusal names the offending entry
+	// without a transaction ever having been opened.
+	routes := make([]routed, 0, len(entries))
+	for i, entry := range entries {
+		r, err := classify(entry, i)
+		if err != nil {
+			fields := base
+			fields.WriteID = entry.GetWriteId()
+			fields.UpsertKey = entry.GetUpsertKey()
+			return nil, fields, err
+		}
+		routes = append(routes, r)
+	}
+	if cursor != nil {
+		if err := validateCursorState(cursor); err != nil {
+			return nil, base, err
+		}
+	}
+	if err := validateRetirements(batch.GetRetirements(), cursor); err != nil {
+		return nil, base, err
+	}
+	// THE SHAPE CATALOG IS VALIDATED WITH EVERYTHING ELSE, before any
+	// transaction opens, so a malformed observation refuses the batch whole
+	// rather than half-committing the records beside it.
+	for i, shape := range shapes {
+		if err := validateShapeObservation(shape, i); err != nil {
+			return nil, base, err
+		}
+	}
+	for i, locator := range locators {
+		if err := validateAgentLocator(locator, i); err != nil {
+			return nil, base, err
+		}
+	}
+	for i, claim := range claims {
+		if err := validateShellRunClaim(claim, i); err != nil {
+			return nil, base, err
+		}
+	}
+	return routes, base, nil
+}
+
 // merge folds one committed transaction's outcome into the batch's.
 func (r *WriteResult) merge(part WriteResult) {
+	r.Resent = r.Resent || part.Resent
 	r.Written += part.Written
 	r.Absorbed += part.Absorbed
 	r.Skipped = append(r.Skipped, part.Skipped...)
@@ -290,7 +327,11 @@ type pairings struct {
 // reports how many entries it consumed, and applies the shapes and the cursor
 // advance only when it consumed the last of them. Its outcome is returned only
 // once it has COMMITTED; a rolled-back transaction contributes nothing.
-func (d *DB) writeTransaction(ctx context.Context, base logging.Fields, class WriteClass, transaction int, routes []routed,
+//
+// A NUMBERED BATCH (NAMED) IS CHECKED AGAINST ITS WRITER HERE, WITH THE WRITE
+// SLOT HELD, so two attempts of one batch cannot both read that it is new. One
+// already committed is answered and nothing of it is applied.
+func (d *DB) writeTransaction(ctx context.Context, base logging.Fields, class WriteClass, named *storev1.WriterBatch, transaction int, routes []routed,
 	cursor *storev1.CursorState, shapes []*storev1.ShapeObservation, joins pairings, retirements []*storev1.StoreRetirement) (WriteResult, int, error) {
 	var result WriteResult
 	consumed := 0
@@ -338,6 +379,16 @@ func (d *DB) writeTransaction(ctx context.Context, base logging.Fields, class Wr
 	defer d.endTx(tx, base)
 	began := d.mono()
 
+	if named != nil {
+		answer, committed, err := d.answeredBefore(ctx, tx, base, named)
+		if err != nil {
+			return WriteResult{}, 0, d.refuse(base, err)
+		}
+		if committed {
+			return answer, len(routes), nil
+		}
+	}
+
 	nextSeq, err := d.currentWriteSeq(ctx, tx)
 	if err != nil {
 		return WriteResult{}, 0, d.refuse(base, err)
@@ -351,7 +402,7 @@ func (d *DB) writeTransaction(ctx context.Context, base logging.Fields, class Wr
 		}
 		consumed = i + 1
 		frameBytes += len(r.frame)
-		if err := d.applyEntry(ctx, tx, base, r, cursor, &nextSeq, now, &result); err != nil {
+		if err := d.applyEntry(ctx, tx, base, r, named != nil, cursor, &nextSeq, now, &result); err != nil {
 			return WriteResult{}, 0, err
 		}
 		if class == WriteBulk && d.bulkEntryApplied != nil {
@@ -395,6 +446,12 @@ func (d *DB) writeTransaction(ctx context.Context, base logging.Fields, class Wr
 		}
 	}
 
+	if named != nil {
+		if err := d.recordBatchWriter(ctx, tx, named, result, now); err != nil {
+			return WriteResult{}, 0, d.refuse(base, err)
+		}
+	}
+
 	if err := tx.Commit(); err != nil {
 		return WriteResult{}, 0, d.refuse(base, storagef(err, "commit write transaction"))
 	}
@@ -417,8 +474,20 @@ func (d *DB) bulkFull(applied, frameBytes int, began time.Time) bool {
 }
 
 // applyEntry applies one validated entry inside an open write transaction:
-// absorb it, skip it, or upsert it and record it in the ledger.
-func (d *DB) applyEntry(ctx context.Context, tx *sql.Tx, base logging.Fields, r routed, cursor *storev1.CursorState,
+// absorb it, skip it, or upsert it.
+//
+// WHAT IT PUTS IN THE LEDGER is what the entry row will not be able to answer:
+//
+//   - the write it DISPLACES from the row (rememberDisplaced, displaced.go);
+//   - its own id, when the batch is not NUMBERED, because that id is all the
+//     store will know a resend by;
+//   - its own id, on the FILE plane whatever the batch, because only the batch
+//     that lands it says which file and offset it came from, and the sweep
+//     (prune.go) reads that from the ledger row;
+//   - its own id, when it lands after its unit's conclusion and the conclusion
+//     is written again over it: the row then names the conclusion's write, so
+//     nothing else would remember that this one was applied.
+func (d *DB) applyEntry(ctx context.Context, tx *sql.Tx, base logging.Fields, r routed, numbered bool, cursor *storev1.CursorState,
 	nextSeq *uint64, now int64, result *WriteResult) error {
 	fields := base
 	fields.WriteID = r.writeID
@@ -558,24 +627,28 @@ func (d *DB) applyEntry(ctx context.Context, tx *sql.Tx, base logging.Fields, r 
 			return d.refuse(fields, err)
 		}
 	}
-	if err := d.landRow(ctx, tx, fields, r, cursor, nextSeq, now, result, retiredFrom, true); err != nil {
+	if err := d.landRow(ctx, tx, fields, r, nextSeq, now, result, retiredFrom, true); err != nil {
 		return err
+	}
+	if !numbered || r.plane == planeFile || reassert != nil {
+		if err := d.recordApplied(ctx, tx, r, cursor, *nextSeq, now); err != nil {
+			return d.refuse(fields, err)
+		}
 	}
 	// THE CONCLUSION IS SAID AGAIN AFTER THE LATE WRITE (settledguard.go), so
 	// every reader sees the unit's lifecycle in order and the row ends on it.
 	if reassert != nil {
-		return d.landRow(ctx, tx, fields, *reassert, cursor, nextSeq, now, result, "", false)
+		return d.landRow(ctx, tx, fields, *reassert, nextSeq, now, result, "", false)
 	}
 	return nil
 }
 
 // landRow upserts R under the next write ordinal, places it in its book and
 // its turn indexes, and adds it to RESULT for the watchers. APPLIED is a
-// producer's write: its ledger row and its lifecycle are recorded, and
-// RETIREDFROM names the retired kind it supersedes; a reassertion the store
-// makes itself (concludedAfter) records neither, since the write it repeats
-// already did.
-func (d *DB) landRow(ctx context.Context, tx *sql.Tx, fields logging.Fields, r routed, cursor *storev1.CursorState,
+// producer's write: its lifecycle is recorded, and RETIREDFROM names the
+// retired kind it supersedes; a reassertion the store makes itself
+// (concludedAfter) records none, since the write it repeats already did.
+func (d *DB) landRow(ctx context.Context, tx *sql.Tx, fields logging.Fields, r routed,
 	nextSeq *uint64, now int64, result *WriteResult, retiredFrom string, applied bool) error {
 	*nextSeq++
 	seq := *nextSeq
@@ -612,9 +685,6 @@ func (d *DB) landRow(ctx context.Context, tx *sql.Tx, fields logging.Fields, r r
 		}
 	}
 	if applied {
-		if err := d.recordApplied(ctx, tx, r, cursor, seq, now); err != nil {
-			return d.refuse(fields, err)
-		}
 		if err := d.applyLifecycle(ctx, tx, r, now); err != nil {
 			return d.refuse(fields, err)
 		}
@@ -739,15 +809,13 @@ const absorbedSQL = `SELECT 1 FROM write_ledger WHERE write_id = ?
 // absorbedBefore reports whether this exact write already landed, by asking
 // the WRITE LEDGER and the `entry` row together.
 //
-// THE LEDGER IS ASKED because `entry.write_id` holds only the LATEST write
-// applied to a row. On its own it read a replay of a SUPERSEDED write (w1 after
-// w2 settled the same upsert_key) as never-seen, re-applied it over the newer
-// content, and bumped write_seq, re-delivering the regressed line to every live
-// watcher.
-//
-// THE ENTRY IS ASKED because a later build of this store may leave a write out
-// of the ledger while its row names it, and a failed deploy hands that build's
-// database back to this one. This build records every write as it lands.
+// NEITHER ALONE ANSWERS IT. `entry.write_id` holds only the LATEST write
+// applied to a row, so on its own it read a replay of a SUPERSEDED write (w1
+// after w2 settled the same upsert_key) as never-seen, re-applied it over the
+// newer content, and bumped write_seq, re-delivering the regressed line to
+// every live watcher. And a numbered batch's stream-plane write has no ledger
+// row while the entry names it; it gets one when another write displaces it
+// (displaced.go).
 //
 // THE ENTRY IS ASKED FOR STREAM-PLANE WRITES ONLY. A file-plane write is in the
 // ledger from the moment it lands until the sweep removes it (prune.go), and
@@ -767,7 +835,9 @@ func (d *DB) absorbedBefore(ctx context.Context, tx *sql.Tx, writeID string) (bo
 // recordApplied writes the ledger row for one applied write, IN THE SAME
 // TRANSACTION as the row it applied. Split them and a crash between the two
 // would either lose the absorption fact (a replay regresses the row) or claim
-// one that never happened (a write is silently dropped).
+// one that never happened (a write is silently dropped). applyEntry says which
+// writes are recorded as they land.
+//
 // THE ROW IS STAMPED WITH THE BATCH'S SOURCE POSITION WHERE THERE IS ONE, and
 // that stamp is the whole basis of the ledger's retention (see prune.go). It is
 // the batch's `cursor_advance` — the file these rows were read from and the
@@ -1018,6 +1088,9 @@ func sameContentBarVersion(r routed, prior *storedRow) (bool, error) {
 // and ledger row, and NOTHING that a reader can observe changes — its write_seq
 // stays, so no watch replays it, no line is published, and no lifecycle table
 // is touched, since those were derived from the same content already.
+//
+// THE WRITE IT DISPLACES NEEDS NOTHING KEPT: both are file-plane writes, and a
+// file-plane write went in the ledger, with its own source, when it landed.
 func (d *DB) restamp(ctx context.Context, tx *sql.Tx, fields logging.Fields, r routed, cursor *storev1.CursorState, prior *storedRow, now int64, result *WriteResult) error {
 	if _, err := tx.ExecContext(ctx, `UPDATE entry SET write_id = ?, frame = ? WHERE position = ?`, r.writeID, r.frame, prior.position); err != nil {
 		return d.refuse(fields, storagef(err, "restamping row %q with its new conversion version", r.upsertKey))
