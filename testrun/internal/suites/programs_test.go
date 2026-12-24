@@ -1,6 +1,7 @@
 package suites
 
 import (
+	"path/filepath"
 	"reflect"
 	"slices"
 	"strings"
@@ -115,7 +116,11 @@ func TestTheTaggedIntegrationPassWaitsForItsPrograms(t *testing.T) {
 func TestAModuleWithAnIntegrationPassNeedsThatPassesPrograms(t *testing.T) {
 	// Arrange: an ordinary package that runs no program, and a tagged one
 	// that runs two.
-	module := moduleFixture(t, map[string]string{"a": "func TestA(t *testing.T) {}\n", "p": "func TestP(t *testing.T) {}\n"})
+	// The runner's paths are real ones, and the temp directory may be a link.
+	module, err := filepath.EvalSymlinks(moduleFixture(t, map[string]string{"a": "func TestA(t *testing.T) {}\n", "p": "func TestP(t *testing.T) {}\n"}))
+	if err != nil {
+		t.Fatal(err)
+	}
 	l := Layout{Repo: module, Work: t.TempDir()}
 	s := roster.Suite{Name: "daemon", Path: ".", IntegrationTags: "integration", IntegrationPackages: "./p",
 		Programs: map[string][]string{"p": {"zettel", "git"}}}
