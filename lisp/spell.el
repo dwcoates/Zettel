@@ -201,8 +201,12 @@ language name, not prose."
 (defun zettel-workspace--spell-in-inline-code-p (pos)
   "Return non-nil when POS lies inside an inline `code' span on its line."
   (save-excursion
-    (goto-char pos)
-    (cl-oddp (cl-count ?` (buffer-substring-no-properties (line-beginning-position) pos)))))
+    (let ((inside nil))
+      (goto-char pos)
+      (goto-char (line-beginning-position))
+      (while (search-forward "`" pos t)
+        (setq inside (not inside)))
+      inside)))
 
 (defun zettel-workspace--spell-token-at (pos)
   "Return the whitespace-delimited token around POS."
@@ -221,10 +225,12 @@ step), or an address (`@')."
     (string-match-p "[/\\\\_=@]\\|[[:alnum:]]\\.[[:alnum:]]\\|[[:lower:]][[:upper:]]" token)))
 
 (defun zettel-workspace--spell-prose-at-p (pos)
-  "Return non-nil when the word at POS is prose, which is spellchecked."
-  (not (or (zettel-workspace--spell-in-fence-p pos)
+  "Return non-nil when the word at POS is prose, which is spellchecked.
+The word's own token is read first and the fences, which take a scan of the
+whole text before POS, last."
+  (not (or (zettel-workspace--spell-code-token-p (zettel-workspace--spell-token-at pos))
            (zettel-workspace--spell-in-inline-code-p pos)
-           (zettel-workspace--spell-code-token-p (zettel-workspace--spell-token-at pos)))))
+           (zettel-workspace--spell-in-fence-p pos))))
 
 (defun zettel-workspace--spell-check-word-p ()
   "The composer's `flyspell-generic-check-word-predicate'.

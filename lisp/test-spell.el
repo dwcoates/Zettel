@@ -203,6 +203,16 @@ logged."
   "Prose resumes after an inline code span closes on the same line."
   (should (zettel-workspace-test-spell--prose-p "run `git` and re|cieve")))
 
+(ert-deftest zettel-workspace-test-spell-prose-after-the-last-lines-backtick ()
+  "A backtick left open on an earlier line opens no code on this one."
+  (should (zettel-workspace-test-spell--prose-p "an odd ` here\nthen re|cieve")))
+
+(ert-deftest zettel-workspace-test-spell-prose-a-code-token-needs-no-scan-of-the-text ()
+  "A word whose own token is code is decided without looking for a fence."
+  (cl-letf (((symbol-function 'zettel-workspace--spell-in-fence-p)
+             (lambda (_pos) (ert-fail "scanned the text for fences"))))
+    (should-not (zettel-workspace-test-spell--prose-p "call foo_ba|r here"))))
+
 (ert-deftest zettel-workspace-test-spell-prose-not-a-path ()
   "A path is code."
   (should-not (zettel-workspace-test-spell--prose-p "open ~/src/foo|bar/baz")))
