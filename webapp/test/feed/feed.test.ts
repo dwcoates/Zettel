@@ -74,6 +74,7 @@ import { HAS_MORE_CLASS } from "../../src/feed/bubble-more.js";
 import { bubbleBox } from "../../src/feed/bubble-scroll.js";
 import { createBubbleBody } from "../../src/bubble/body.js";
 import { drawFeedResponse } from "../../src/feed/cards/response.js";
+import { installFirstTextTiming } from "../../src/first-text.js";
 import { resetLoggingForTests } from "../../src/log.js";
 import { captureLogRecords, forwardedRecord } from "../log-capture.js";
 import { createPresence } from "../../src/presence.js";
@@ -160,6 +161,41 @@ describe("mountFeed: opening the root feed", () => {
     channel.push(push(responseRow("r1")));
     await settle();
     expect(host.querySelector('[data-feed-row="r1"]')).not.toBeNull();
+  });
+
+  it("tells the first-text timing once the push carrying the first text is drawn", async () => {
+    // Arrange
+    const { h, channel } = liveRootHarness();
+    const { host } = mount(h);
+    await settle();
+    const told: [number, boolean][] = [];
+    const uninstall = installFirstTextTiming((at) =>
+      told.push([at, host.querySelector('[data-feed-row="r1"]') !== null]));
+    // Act
+    channel.push(create(WatchFeedResponseSchema, {
+      row: responseRow("r1"),
+      firstText: { receivedAtUnixMs: 1_700_000_000_123n },
+    }));
+    await settle();
+    uninstall();
+    // Assert
+    expect(told).toEqual([[1_700_000_000_123, true]]);
+  });
+
+  it("tells the first-text timing nothing for a push that carries no instant", async () => {
+    // Arrange
+    const { h, channel } = liveRootHarness();
+    const { host } = mount(h);
+    await settle();
+    const told: number[] = [];
+    const uninstall = installFirstTextTiming((at) => told.push(at));
+    // Act
+    channel.push(push(responseRow("r1")));
+    await settle();
+    uninstall();
+    // Assert
+    expect(host.querySelector('[data-feed-row="r1"]')).not.toBeNull();
+    expect(told).toEqual([]);
   });
 
   it("routes an image-overlay frame to the page's overlay rather than reading it as a row", async () => {

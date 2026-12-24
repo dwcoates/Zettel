@@ -28,6 +28,7 @@ import { GetFeedPageResponseSchema, type GetFeedPageResponse } from "../../../pr
 import { MalformedView } from "../../src/rpc/malformed.js";
 import { hoverStampOf } from "../../src/feed/hover-stamp.js";
 import { installPromptEcho } from "../../src/prompt-echo.js";
+import { promptEchoStub } from "../prompt-echo-stub.js";
 import { TurnIdSchema } from "../../../proto/gen/ts/conversation/v1/turn_pb";
 import {
   forgetOwnTurns,
@@ -304,7 +305,7 @@ describe("createFeedController: painting a page", () => {
 
   it("tells the prompt echo timing it drew a user prompt, naming the row's turn", () => {
     const drawn: string[] = [];
-    const uninstall = installPromptEcho({ echoed: () => undefined, drawn: (turn) => drawn.push(turn) });
+    const uninstall = installPromptEcho(promptEchoStub({ drawn: (turn) => drawn.push(turn) }));
     const { controller } = fixture();
     controller.applyPage(page([userPromptRow("a", "1", "turn-7"), responseRow("r1")]), "replace");
     uninstall();

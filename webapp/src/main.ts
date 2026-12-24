@@ -100,6 +100,7 @@ import { createPageStart } from "./page-start.js";
 import { installRenderProbe } from "./render-probe.js";
 import { pageWork } from "./work-ledger.js";
 import { pageInterval } from "./timers.js";
+import { createFirstTextTiming, installFirstTextTiming } from "./first-text.js";
 import { createPromptEcho, installPromptEcho } from "./prompt-echo.js";
 import { createPageSeen } from "./page-seen.js";
 import { createAppContext, type AppContext } from "./rpc/context.js";
@@ -284,9 +285,13 @@ export async function boot(): Promise<void> {
       },
       (seconds, culprit) => latencies.recordPageStall(seconds, culprit),
     ));
-    // A PROMPT'S ECHO ends at its row drawn here (prompt-echo.ts).
+    // A PROMPT'S ECHO ends at its row or held card drawn here (prompt-echo.ts).
     const promptEcho = createPromptEcho(latencyEnv.wallNow, (kind, seconds) => latencies.record(kind, seconds));
     installPromptEcho(promptEcho);
+    // A TURN'S FIRST TEXT ends its way through Zettel drawn here (first-text.ts).
+    installFirstTextTiming(
+      createFirstTextTiming(pagePresence(), latencyEnv.wallNow, (kind, seconds) => latencies.record(kind, seconds)),
+    );
     logBootTiming();
     log.info("the webapp booted", {
       operation: "main.boot",
