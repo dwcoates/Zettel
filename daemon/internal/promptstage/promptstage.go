@@ -40,19 +40,26 @@ const (
 	// AnswerHeld is the card drawn to SubmitPrompt's answer, for a prompt that
 	// was held.
 	AnswerHeld Stage = "answer_held"
+	// Others is what the queue did for the workspace's other prompts under this
+	// one's delivery lock, shim calls included: the holds it released ahead of
+	// it, the oldest held prompt it tried because of it, and the decisions its
+	// own shim call deferred. A held prompt the user sent to go at once leaves
+	// its hold here too. Every prompt has one, near zero when nothing waited.
+	Others Stage = "others"
 )
 
 // The stages nobody's answer waits on, each recorded alone.
 const (
 	// Classify is one classifier call that returned a verdict on a held prompt.
 	Classify Stage = "classify"
-	// SessionWait is a prompt held because its session did not serve, from the
-	// hold to its release by the session coming up.
+	// SessionWait is a prompt held because its session was not up, from the hold
+	// to the session coming up. What each wait covers is promptqueue's
+	// noteSessionWait.
 	SessionWait Stage = "session_wait"
 )
 
 // All is every stage, the closed vocabulary of the `stage` label.
-var All = []Stage{Prepare, Decide, DrawRow, DrawTray, OpenTurn, StartTurn, Answer, AnswerHeld, Classify, SessionWait}
+var All = []Stage{Prepare, Decide, DrawRow, DrawTray, OpenTurn, StartTurn, Answer, AnswerHeld, Others, Classify, SessionWait}
 
 // Recorder takes one stage's time (runtimemetrics.Surface). It is called on
 // the submit path, so it must be one atomic update: no lock, no I/O.
@@ -77,14 +84,17 @@ type Timer struct {
 	recorder Recorder
 	now      func() time.Time
 	last     time.Time
-	// ended is the stage the last lap ended, empty before the first.
-	ended Stage
-	laps  []lap
+	// answer is the stage the submission's answer ends, once the prompt went or
+	// was held; empty before, and for a submission that goes neither way.
+	answer Stage
+	// dropped reports that the submission is timed no more (Drop).
+	dropped bool
+	laps    []lap
 }
 
 // lapsPerPrompt is room for every lap of a delivered or a held prompt, so an
 // ordinary submission allocates its laps once.
-const lapsPerPrompt = 6
+const lapsPerPrompt = 7
 
 // Start starts timing a submission from now, on NOW's clock.
 func Start(recorder Recorder, now func() time.Time) *Timer {
@@ -92,15 +102,21 @@ func Start(recorder Recorder, now func() time.Time) *Timer {
 }
 
 // Lap ends STAGE here, and starts the next. A stage reached twice in one
-// submission (a delivery the shim could not take is decided again, as a hold)
-// is timed as the sum of both.
+// submission (a decision interrupted by the queue's work for other prompts) is
+// timed as the sum of both.
 func (t *Timer) Lap(stage Stage) {
-	if t == nil {
+	if t == nil || t.dropped {
 		return
 	}
 	now := t.now()
 	took := now.Sub(t.last)
-	t.last, t.ended = now, stage
+	t.last = now
+	switch stage {
+	case StartTurn:
+		t.answer = Answer
+	case DrawTray:
+		t.answer = AnswerHeld
+	}
 	for i := range t.laps {
 		if t.laps[i].stage == stage {
 			t.laps[i].took += took
@@ -110,24 +126,43 @@ func (t *Timer) Lap(stage Stage) {
 	t.laps = append(t.laps, lap{stage: stage, took: took})
 }
 
+// ForOthers runs FN, the queue's work for other prompts, timed as Others. The
+// submission's own stage pauses while it runs: the answer once the prompt went
+// or was held, the decision before.
+func (t *Timer) ForOthers(fn func()) {
+	if t == nil {
+		fn()
+		return
+	}
+	own := t.answer
+	if own == "" {
+		own = Decide
+	}
+	t.Lap(own)
+	fn()
+	t.Lap(Others)
+}
+
+// Drop stops timing the submission, so nothing of it is recorded: the shim did
+// not take its prompt, so its stages are those of a failure, and a hold it
+// falls back to answers a wait no other held prompt has.
+func (t *Timer) Drop() {
+	if t != nil {
+		t.dropped = true
+	}
+}
+
 // Answered ends the submission's last stage and records every lap.
 //
-// ONLY A PROMPT THAT WENT OR WAS HELD IS RECORDED: one whose last lap is the
-// shim's answer or its card drawn. Anything else the same call answers (a
-// command, a context cut, a prompt to a subagent, a prompt joining the running
-// turn) went another way, and its laps would mix into stages it never had.
+// ONLY A PROMPT THAT WENT OR WAS HELD IS RECORDED: one the shim took, or whose
+// card was drawn. Anything else the same call answers (a command, a context
+// cut, a prompt to a subagent, a prompt joining the running turn) went another
+// way, and its laps would mix into stages it never had.
 func (t *Timer) Answered() {
-	if t == nil {
+	if t == nil || t.dropped || t.answer == "" {
 		return
 	}
-	switch t.ended {
-	case StartTurn:
-		t.Lap(Answer)
-	case DrawTray:
-		t.Lap(AnswerHeld)
-	default:
-		return
-	}
+	t.Lap(t.answer)
 	for _, l := range t.laps {
 		t.recorder.ObservePromptStage(l.stage, l.took)
 	}

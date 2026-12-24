@@ -15,6 +15,7 @@ func TestPromptStagesAreServedByStage(t *testing.T) {
 	s.ObservePromptStage(promptstage.DrawRow, 4*time.Millisecond)
 	s.ObservePromptStage(promptstage.DrawRow, 40*time.Millisecond)
 	s.ObservePromptStage(promptstage.Classify, 1500*time.Millisecond)
+	s.ObservePromptStage(promptstage.SessionWait, 4*time.Minute)
 	body := scrape(t, s)
 
 	// Assert
@@ -24,6 +25,8 @@ func TestPromptStagesAreServedByStage(t *testing.T) {
 		`zettel_prompt_stage_seconds_count{stage="draw_row"} 2`,
 		`zettel_prompt_stage_seconds_bucket{stage="classify",le="1"} 0`,
 		`zettel_prompt_stage_seconds_bucket{stage="classify",le="2"} 1`,
+		`zettel_prompt_stage_seconds_bucket{stage="session_wait",le="120"} 0`,
+		`zettel_prompt_stage_seconds_bucket{stage="session_wait",le="300"} 1`,
 	)
 }
 

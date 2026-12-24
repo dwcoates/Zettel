@@ -213,7 +213,8 @@ func (q *queue) driveCreatePrompt(ctx context.Context, ws ids.WorkspaceID) {
 		return
 	}
 	log.Info(opGatePass, "an agent's create prompt is held for a cold gate and the workspace has no shim; its session is revived", nil)
-	q.reviveForLease(ctx, ws, log)
+	// NO WAIT IS NOTED: this one began under an earlier daemon (noteSessionWait).
+	q.reviveForLease(ctx, ws, nil, log)
 }
 
 // runGatePass runs the pass of WS's cold gate to its end, off the delivery

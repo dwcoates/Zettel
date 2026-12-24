@@ -108,6 +108,7 @@ func (q *queue) deliver(ctx context.Context, d *delivery, sub Submission, sender
 		sub.Stages.Lap(promptstage.StartTurn)
 	})
 	if err != nil {
+		sub.Stages.Drop()
 		// A refusal is surfaced to the caller (which answers the rpc with it)
 		// rather than swallowed, and the footer and roster drop the submitting
 		// turn so no workspace is left showing a `submitting` phase for a turn

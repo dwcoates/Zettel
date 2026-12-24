@@ -78,7 +78,9 @@ func (q *queue) submit(ctx context.Context, sub Submission) (Disposition, error)
 	// refused `query_dead` (e2e TestKeepAliveAnswerAfterVendorTurnNeverServed,
 	// 2026-10-31).
 	d := q.lockDelivery(sub.WS)
-	defer d.unlock()
+	// THE UNLOCK DELIVERS WHAT OTHER PROMPTS ARE OWED (call.go) before this
+	// submission is answered, which is timed as their work, not as its own.
+	defer func() { sub.Stages.ForOthers(d.unlock) }()
 
 	// A WORKSPACE MOVED OFF THIS DAEMON TAKES NO PROMPT HERE (movedAway):
 	// held for "the new shim", it would wait on a shim this daemon never
@@ -185,7 +187,7 @@ func (q *queue) submit(ctx context.Context, sub Submission) (Disposition, error)
 		if block, blocked := q.vendorBlocked(sub.WS); blocked {
 			return q.holdForVendorBlock(ctx, sub, block, log)
 		}
-		q.releaseBeforeSubmit(ctx, d, log)
+		sub.Stages.ForOthers(func() { q.releaseBeforeSubmit(ctx, d, log) })
 	}
 
 	// A BUBBLE-ADDRESSED prompt goes to THAT agent through UpdateAgent.prompt.
@@ -940,7 +942,7 @@ func (q *queue) releaseReconnectHoldsLocked(ctx context.Context, d *delivery, lo
 	// held under the hold that names why, and the session coming up releases it.
 	if atGate, why, waiting := q.sessionWait(ws); waiting {
 		kind := wsm.HoldReconnect
-		moved := q.holdForSession(ctx, ws, kind, opSubmit, log)
+		moved := q.holdForSession(ctx, ws, kind, atGate, opSubmit, log)
 		// NOTHING MOVED AND THE TRAY IS REPUBLISHED ANYWAY: what it draws of
 		// these prompts follows whether the gate stands (publishTray, which
 		// also passes it for an agent's create prompt), and a gate raised or

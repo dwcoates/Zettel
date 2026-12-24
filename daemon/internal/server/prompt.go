@@ -34,8 +34,12 @@ func (s *server) SubmitPrompt(
 	req *connect.Request[zettelv1.SubmitPromptRequest],
 ) (*connect.Response[zettelv1.SubmitPromptResponse], error) {
 	const rpc = "SubmitPrompt"
-	// THE STAGES ARE TIMED FROM HERE, the handler's entry (promptstage).
-	stages := promptstage.Start(s.deps.PromptStages, s.now)
+	// THE USER'S OWN PROMPT IS TIMED FROM HERE, the handler's entry
+	// (promptstage). An agent waits on no draw, so its prompt is not.
+	var stages *promptstage.Timer
+	if promptorigin.UserSent(req.Msg.GetOrigin()) {
+		stages = promptstage.Start(s.deps.PromptStages, s.now)
+	}
 	if err := validateSubmitPromptRequest(req.Msg); err != nil {
 		return nil, err
 	}

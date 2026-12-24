@@ -42,7 +42,7 @@ type LatencyKind struct {
 var (
 	navigationBuckets = []float64{0.016, 0.033, 0.05, 0.1, 0.2, 0.3, 0.5, 1, 2, 5}
 	// textBuckets are fine around the 50 ms the first text is allowed from the
-	// shim to the page (docs/optimization/PROMPT-PATH.md).
+	// shim to the page (first_text_drawn's threshold).
 	textBuckets      = []float64{0.005, 0.01, 0.02, 0.03, 0.05, 0.075, 0.1, 0.2, 0.5, 1, 2, 5}
 	pageBootBuckets  = []float64{0.05, 0.1, 0.2, 0.3, 0.5, 1, 2, 5, 10, 30}
 	vendorBuckets    = []float64{0.5, 1, 2, 3, 5, 8, 13, 21, 34, 60}

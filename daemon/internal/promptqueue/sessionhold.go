@@ -61,15 +61,42 @@ func (q *queue) sessionWait(ws ids.WorkspaceID) (atGate bool, why string, waitin
 }
 
 // noteSessionWait records that TURN's prompt was held at AT for a session that
-// does not serve, so the session coming up times the wait.
+// is not up, so the session coming up times the wait (promptstage.SessionWait).
+//
+// EVERY HOLD THAT ONLY THE SESSION KEEPS IS NOTED, on whichever way it was put
+// there: a submission, a delivery the shim could not take, a queue whose
+// session went down, a lease that ended over no session. A delivery that brings
+// the session up itself is measured by itself (deliverHeld). NOT NOTED is a wait
+// somebody else owes: the user's at a cold gate, the vendor's behind a block, a
+// lease's while it stands, and that of a prompt behind another's delivery.
 func (q *queue) noteSessionWait(ws ids.WorkspaceID, turn ids.TurnID, at time.Time) {
 	q.mu.Lock()
 	defer q.mu.Unlock()
+	q.sessionWaitsLocked(ws)[turn] = at
+}
+
+// sessionWaitsLocked is WS's noted waits, made on first use. The caller holds
+// q.mu.
+func (q *queue) sessionWaitsLocked(ws ids.WorkspaceID) map[ids.TurnID]time.Time {
 	state := q.stateLocked(ws)
 	if state.sessionWaits == nil {
 		state.sessionWaits = map[ids.TurnID]time.Time{}
 	}
-	state.sessionWaits[turn] = at
+	return state.sessionWaits
+}
+
+// noteLeftForSession notes, from now, every prompt of STANDING a lease that
+// ended left to its session, but for those already waiting for it.
+func (q *queue) noteLeftForSession(ws ids.WorkspaceID, standing []wsm.HeldPrompt) {
+	now := q.deps.Now()
+	q.mu.Lock()
+	defer q.mu.Unlock()
+	waits := q.sessionWaitsLocked(ws)
+	for _, h := range standing {
+		if _, noted := waits[h.Turn]; !noted && h.Tombstone == nil && h.Act == nil {
+			waits[h.Turn] = now
+		}
+	}
 }
 
 // takeSessionWaits answers and clears every wait noted on WS. The session's
@@ -98,10 +125,11 @@ func (q *queue) observeSessionWaits(waits map[ids.TurnID]time.Time, released []w
 // holdForSession stamps KIND on every standing entry that waits on the session:
 // the free entries (no hold) and those already held for the session under the
 // other kind. An entry a shim call claims, and one held by another condition (a
-// drain, a build refresh, a merge), is left as it stands. It reports how many
-// entries moved, and republishes the tray when any did. The caller holds the
-// delivery lock.
-func (q *queue) holdForSession(ctx context.Context, ws ids.WorkspaceID, kind wsm.HoldKind, op string, log dlog.Logger) int {
+// drain, a build refresh, a merge), is left as it stands. A prompt moved while
+// the session is down rather than parked at its cold gate (ATGATE) is timed to
+// the session's coming up. It reports how many entries moved, and republishes
+// the tray when any did. The caller holds the delivery lock.
+func (q *queue) holdForSession(ctx context.Context, ws ids.WorkspaceID, kind wsm.HoldKind, atGate bool, op string, log dlog.Logger) int {
 	standing, err := q.deps.DB.HeldPrompts(ctx, ws)
 	if err != nil {
 		log.Error(op, "could not read the holds that wait on the session", dlog.Context{"cause": err.Error()})
@@ -120,6 +148,9 @@ func (q *queue) holdForSession(ctx context.Context, ws ids.WorkspaceID, kind wsm
 				"turn": string(h.Turn), "hold": kind.String(), "cause": err.Error(),
 			})
 			continue
+		}
+		if !atGate && h.Act == nil {
+			q.noteSessionWait(ws, h.Turn, q.deps.Now())
 		}
 		moved++
 	}

@@ -637,6 +637,80 @@ func TestAPromptsWaitForItsSessionIsMeasuredWhenTheSessionComesUp(t *testing.T) 
 			want: []time.Duration{waited},
 		},
 		{
+			name: "a prompt whose delivery brought the session up",
+			act: func(t *testing.T, h *harness) {
+				h.noSession = true
+				strandedRow(t, h, "t1")
+				h.reviveHook = func() {
+					h.elapsed.Add(int64(waited))
+					h.noSession = false
+				}
+				d := h.q.lockDelivery(theWorkspace)
+				defer d.unlock()
+				if sent, err := h.q.deliverHeld(context.Background(), d, h.db.hold("t1"), h.log.Global()); !sent || err != nil {
+					t.Fatalf("deliverHeld = (%v, %v), want t1 sent", sent, err)
+				}
+			},
+			want: []time.Duration{waited},
+		},
+		{
+			name: "a prompt whose delivery found no session watcher",
+			act: func(t *testing.T, h *harness) {
+				h.noWatcher = true
+				strandedRow(t, h, "t1")
+				d := h.q.lockDelivery(theWorkspace)
+				_, err := h.q.deliverHeld(context.Background(), d, h.db.hold("t1"), h.log.Global())
+				d.unlock()
+				if !errors.Is(err, ErrNoSession) {
+					t.Fatalf("deliverHeld = %v, want ErrNoSession", err)
+				}
+				h.elapsed.Add(int64(waited))
+				h.noWatcher = false
+				h.q.ReleaseReconnectHolds(theWorkspace)
+			},
+			want: []time.Duration{waited},
+		},
+		{
+			name: "a queued prompt whose session went down",
+			act: func(t *testing.T, h *harness) {
+				h.notStarted = true
+				strandedRow(t, h, "t1")
+				h.q.ReleaseReconnectHolds(theWorkspace)
+				comesUp(h)
+			},
+			want: []time.Duration{waited},
+		},
+		{
+			name: "a prompt a hibernation's lease held, from the lease's end",
+			act: func(t *testing.T, h *harness) {
+				h.lease(wsm.HolderHibernate, wsm.PolicyHold)
+				submitted(t, h)
+				h.elapsed.Add(int64(time.Hour))
+				h.noSession = true
+				h.reviveHook = func() {
+					h.elapsed.Add(int64(waited))
+					h.noSession = false
+				}
+				h.clearLease()
+				h.q.OnLeaseChanged(theWorkspace)
+				h.waitRevivals()
+			},
+			want: []time.Duration{waited},
+		},
+		{
+			name: "a prompt already waiting when a lease ended, from its own hold",
+			act: func(t *testing.T, h *harness) {
+				h.notStarted = true
+				submitted(t, h)
+				h.elapsed.Add(int64(waited))
+				h.noSession = true
+				h.reviveHook = func() { h.noSession, h.notStarted = false, false }
+				h.q.OnLeaseChanged(theWorkspace)
+				h.waitRevivals()
+			},
+			want: []time.Duration{waited},
+		},
+		{
 			name: "a second session-up measures nothing again",
 			act: func(t *testing.T, h *harness) {
 				h.notStarted = true
@@ -662,7 +736,10 @@ func TestAPromptsWaitForItsSessionIsMeasuredWhenTheSessionComesUp(t *testing.T) 
 			act: func(t *testing.T, h *harness) {
 				h.notStarted = true
 				strandedRow(t, h, "t1")
-				h.q.ReleaseReconnectHolds(theWorkspace)
+				kind := wsm.HoldReconnect
+				if err := h.db.UpdateHeldPromptHold(context.Background(), "t1", &kind, ""); err != nil {
+					t.Fatalf("UpdateHeldPromptHold: %v", err)
+				}
 				comesUp(h)
 			},
 		},

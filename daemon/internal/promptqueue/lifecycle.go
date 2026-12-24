@@ -487,7 +487,7 @@ func (q *queue) mayPop(ctx context.Context, ws ids.WorkspaceID, log dlog.Logger)
 	if atGate, why, waiting := q.sessionWait(ws); waiting {
 		if _, shim := q.deps.Client(ws); shim || atGate {
 			kind := wsm.HoldReconnect
-			moved := q.holdForSession(ctx, ws, kind, opTurnEnded, log)
+			moved := q.holdForSession(ctx, ws, kind, atGate, opTurnEnded, log)
 			log.Info(opTurnEnded, "the session does not serve; nothing is delivered and the waiting prompts are held for it",
 				dlog.Context{"hold": kind.String(), "why": why, "moved": moved})
 			return nil, false, nil
@@ -611,7 +611,10 @@ func (q *queue) nextDeliverable(ctx context.Context, ws ids.WorkspaceID, holding
 // a turn on a workspace just killed, which a forget then refused as live state
 // (the harness's retirement of a workspace holding prompts held after
 // reconnect). Its holds stay held for the workspace to be opened again.
-func (q *queue) reviveForLease(ctx context.Context, ws ids.WorkspaceID, log dlog.Logger) {
+//
+// STANDING is what the lease left to its session, whose wait for it starts here
+// (noteLeftForSession).
+func (q *queue) reviveForLease(ctx context.Context, ws ids.WorkspaceID, standing []wsm.HeldPrompt, log dlog.Logger) {
 	record, err := q.deps.DB.Workspace(ctx, ws)
 	if err != nil {
 		log.Error(opLeaseChange, "could not read the workspace to decide whether its holds' revival starts",
@@ -622,6 +625,7 @@ func (q *queue) reviveForLease(ctx context.Context, ws ids.WorkspaceID, log dlog
 		log.Info(opLeaseChange, "the lease ended on a closed workspace; its holds wait for it to be opened again, and no revival starts", nil)
 		return
 	}
+	q.noteLeftForSession(ws, standing)
 	q.reviveInBackground(ctx, ws, revivalLoad, log)
 }
 
@@ -751,7 +755,7 @@ func (q *queue) OnLeaseChanged(ws ids.WorkspaceID) {
 		// pass is asked for directly. A failure is recorded where it happened.
 		_ = q.passGateForCreatePrompts(ctx, ws, standing, log)
 		if revivalPending {
-			q.reviveForLease(ctx, ws, log)
+			q.reviveForLease(ctx, ws, standing, log)
 			return
 		}
 		// AN UNCHANGED TRAY CAN STILL HOLD AN ENTRY NOTHING DRIVES: a free
@@ -771,7 +775,7 @@ func (q *queue) OnLeaseChanged(ws ids.WorkspaceID) {
 	if revivalPending {
 		log.Debug(opLeaseChange, "the lease ended with no session up; the holds wait on a revival",
 			dlog.Context{"holds": len(standing)})
-		q.reviveForLease(ctx, ws, log)
+		q.reviveForLease(ctx, ws, standing, log)
 		return
 	}
 

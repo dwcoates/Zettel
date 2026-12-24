@@ -55,7 +55,7 @@ func (q *queue) submitBehindHeld(ctx context.Context, d *delivery, sub Submissio
 	if err != nil {
 		return Disposition{}, true, err
 	}
-	q.tryOldestHeld(ctx, d, held, log)
+	sub.Stages.ForOthers(func() { q.tryOldestHeld(ctx, d, held, log) })
 	return disposition, true, nil
 }
 
