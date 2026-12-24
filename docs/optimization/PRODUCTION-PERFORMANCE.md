@@ -1,0 +1,106 @@
+# Production performance: what is worth optimizing, and who does it
+
+Area 9 of `PLAN.md`, led by `production-performance`. Every number was read on
+2026-12-23 from the metrics store, the runtime's logs, the process table and the
+databases, without a profile session. "7 days" and "14 days" are the old
+repository's `agentrepl_*` series; the new names begin on 2026-12-23. Say so
+when a later number is taken another way.
+
+## What was found first
+
+- **The CPU attributed to the daemon is mostly not the daemon.** The `daemon`
+  process group counts the CPU of children that exit between two samples. One
+  daemon's group stood at 175 s while its own process had used 29 s. In a 45 s
+  window the daemon itself used 3.5 s, about 0.08 cores.
+- **The tools the daemon starts are mostly tests.** In that window, test
+  binaries, `testrun`, `go` builds and the linker used nearly all of it, and git
+  about 1 s. Both groups sit near zero in hours without tests. The daemon's group
+  of 0.66 cores and its tools' 0.86 are therefore mainly the test areas' work.
+  This is one 45 s sample plus hourly history: the split has to be measured, which
+  is the first change below.
+- **More than half of the store's database is a write ledger**, 2.2 of 3.8 GB.
+- **88% of the daemon's state database is free pages**, 2,957 of 3,355 MB.
+- **The metrics store is outside every process group** and holds 2.1 GB, of which
+  1.5 GB can be reclaimed.
+- **Already fixed, not to be repeated:** a page reopened its stream over 100 times
+  a second during a handover, which made 1.3 million `ClientLog` calls in one hour
+  (`handover-page-reopen-loop`, landed 2026-12-23).
+
+## The list, ranked, with a measurement for each
+
+Latencies are p50 and p95 over 14 days unless stated.
+
+| # | What | Measured | Team |
+| --- | --- | --- | --- |
+| 1 | Opening, creating and resuming a workspace | open 2 s and 7.2 s (10 samples only); create 3.8 s mean over a day, its worktree 1.5 to 5.7 s; a resumed session 5.8 s mean, 22 s p90 over 2 days, nearly all of it the vendor's start | `perf-workspace-open` |
+| 2 | Switching workspaces, first and repeated, and page load | first 0.61 and 1.49 s; repeated 0.08 and 0.40 s; page boot 0.20 and 0.84 s | `perf-switching` |
+| 3 | Editor stalls and input wait | stalls 0.09 and 0.49 s, 5,922 of them; input wait 0.22 and 0.47 s; elisp reload 3.9 and 9.7 s. By culprit over 7 days: 908 s unattributed, 266 s charged to the stall sampler itself, 55 s to byte-compiling | `perf-emacs` |
+| 4 | Sending a prompt, to the echo and the first output | echo 0.03 and 0.22 s; `SubmitPrompt` 0.06 and 0.41 s (7 days); first output 1.8 and 18.8 s, mostly the vendor | `perf-prompt-path` |
+| 5 | Drawing the feed as a turn streams | page stalls 0.20 and 0.98 s, 5,194 of them; the worst minute spent 4.8 s drawing 338 feed pushes, 14 ms each, on a page that was not shown | `perf-webapp-feed` |
+| 6 | Memory of a session: shim and vendor process | each about 113 to 125 MB for the shim and 210 to 260 MB for the vendor, resident; 26 sessions up; the groups' footprints average 7.8 and 6.2 GB over a day | `perf-shim` |
+| 7 | The daemon's state database | one connection for everything; promoting race findings held it 0.55 to 1.5 s, 35 holds past 250 ms in one log; 320 MB of durable feed rows, the largest 6.6 MB; faults 28 MB | `perf-daemon-state` |
+| 8 | The record store | 7.6 million ledger rows, 5,000 to 15,000 more an hour; 8 to 10 GB written to disk a day; nearly every log record is a checkpoint; 0.93 GB footprint | `perf-store` |
+| 9 | Web content memory | 5.1 GB on average for about 6 processes, 170 MB or more each; graphics process 1.3 GB | `perf-webapp-memory` |
+| 10 | View resolvers, connect server, logging, the daemon's heap | the daemon's own CPU about 0.08 cores, 28 MB/s allocated, 958 goroutines, footprint 2.0 GB on average, 0.4 GB just after a start; `ClientLog` 4,000 to 6,000 calls in a working hour | `perf-daemon-views` |
+| 11 | The sidecar | 0.025 cores and 3.2 kJ a day, close to the daemon group's 4.0 kJ; 1,305 of 4,000 records are one operation, `hold-spool` | `perf-sidecar` |
+| 12 | Merge queue outside its tests, git, and the daemon's start | `GetMergeQueueStatus` 51 s a day, p95 0.20 s; rebasing 4.7 s and committing 6.7 s p90; cold start to serving 2.1 s mean, a successor's 1.6 s | `perf-merge-and-tools` |
+| 13 | Metrics store, watcher, logs | above; the watcher logs an ERROR every 5 s while no daemon is up | implementers sent by the area lead |
+
+Deploys and the handover belong to `deploy-optimization`. `perf-merge-and-tools`
+reads what it did and does not repeat it.
+
+## The teams
+
+A lead per team, each long-lived. Slow paths that cross systems (1, 2 and 4) have
+one owner from end to end, who may change any system on that path. Where two teams
+meet in a file, the owner of the system reviews.
+
+- **First wave**, evidence in hand and files apart: `perf-workspace-open`,
+  `perf-switching`, `perf-emacs`, `perf-prompt-path`, `perf-webapp-feed`,
+  `perf-shim`, `perf-daemon-state`, `perf-store`.
+- **Second wave**: `perf-webapp-memory`, `perf-daemon-views`, `perf-sidecar`,
+  `perf-merge-and-tools`. The first two share files with the first wave, and the
+  last needs the corrected CPU attribution before it can rank anything.
+
+Files each team owns. Anyone else asks its lead first.
+
+| Team | Owns |
+| --- | --- |
+| `perf-workspace-open` | `daemon/internal/{bringup,startslots,startingshim}`, creating and opening in `daemon/internal/workspace`, the shim's start |
+| `perf-switching` | `lisp/{host,panels,webhost,page-unload}.el`, `webapp/src/host`, `daemon/internal/{pageheld,opentabs}`, page boot |
+| `perf-emacs` | the rest of `lisp/` |
+| `perf-prompt-path` | `daemon/internal/{promptqueue,shimclient}`, submitting in `lisp/input.el` |
+| `perf-webapp-feed` | `webapp/src/feed`, `webapp/src/scroll.ts`, `daemon/internal/resolve/feed` |
+| `perf-shim` | `agent-shim/claude/shim` past its start, `agent-shim/vendor-holder`, `daemon/internal/{cachelapse,drain,shimlife}` |
+| `perf-daemon-state` | `daemon/internal/wsm` |
+| `perf-store` | `agent-shim/shim-store` |
+| `perf-webapp-memory` | the rest of `webapp/src` |
+| `perf-daemon-views` | the rest of `daemon/internal/resolve`, `daemon/internal/{server,dlog,runtimemetrics}` |
+| `perf-sidecar` | `agent-shim/claude/shim-sidecar`, `daemon/internal/sessionwatcher` |
+| `perf-merge-and-tools` | `daemon/internal/{merge,gitclient,boot}` |
+
+Held by another area until it lands, so not to be edited:
+`daemon/internal/wsm/{open,schema,memory}.go` (`flat-schema-creation`) and
+`daemon/internal/kernelevent` with its callers `wsm/changes.go`, `rootwatch.go`,
+`heldingress` and `rollout` (`cheap-test-harness`).
+
+## The goals
+
+Chosen by the area lead as a floor. Each team sets its own at least as high, and
+raises them as it learns. All are read from the metrics store over days of real
+use, by deployed version.
+
+| What | From (p95 unless stated) | Goal |
+| --- | --- | --- |
+| Repeated switch | 0.40 s | 0.10 s |
+| First switch | 1.49 s | 0.30 s |
+| Page boot | 0.84 s | 0.25 s |
+| Workspace open | 7.2 s | 1 s |
+| Prompt echo | 0.22 s | 0.05 s |
+| Editor stalls | 5,922 in 14 days | a tenth as many, none over 0.25 s |
+| Page stalls | 5,194 in 14 days | a tenth as many |
+| Shims and their tools, mean footprint | 14 GB over a day | 5 GB |
+| Web content, mean footprint | 5.1 GB | 2 GB |
+| Daemon, mean footprint | 2.0 GB | 0.5 GB |
+| Store database | 3.8 GB | 1.5 GB |
+| State database | 3.4 GB | 0.3 GB |
