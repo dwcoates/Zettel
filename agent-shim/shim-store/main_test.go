@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"io"
 	"net"
 	"net/http"
 	"os"
@@ -19,6 +20,7 @@ import (
 	"zettel/logging/clock"
 	"zettel/logging/clock/clocktest"
 	"zettel/logging/pprofsurface"
+	"zettel/logging/rolltest"
 	"zettel/logging/zettelhome"
 	"zettel/shim-store/internal/db"
 	"zettel/shim-store/internal/logging"
@@ -641,9 +643,7 @@ func TestARollThatFailsIsRecordedAndTheStoreGoesOnLogging(t *testing.T) {
 	if err := os.Truncate(logPath, sharedlogging.DefaultCapBytes); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.Mkdir(sharedlogging.ReplacementPath(logPath), 0o755); err != nil {
-		t.Fatal(err)
-	}
+	rolltest.Block(t, logPath)
 	log, closeLog, err := openLogger(filepath.Join(root, "store.sock"), filepath.Join(root, "events.db"), logPath)
 	if err != nil {
 		t.Fatal(err)
@@ -659,14 +659,39 @@ func TestARollThatFailsIsRecordedAndTheStoreGoesOnLogging(t *testing.T) {
 		t.Fatal(err)
 	}
 	records := rawStoreRecords(t, bytes.NewBuffer(raw))
-	if len(records) != 1 || records[0]["operation"] != "store.log.roll_failed" || records[0]["level"] != "error" {
-		t.Fatalf("records = %v, want the one failed roll", records)
-	}
-	ctx, _ := records[0]["context"].(map[string]any)
-	if ctx["log"] != logPath || ctx["step"] != sharedlogging.StepOpen || ctx["cap_bytes"] != float64(sharedlogging.DefaultCapBytes) || ctx["size_bytes"] == nil || ctx["error"] == nil {
-		t.Errorf("context = %v, want the log, step, size, cap and cause", ctx)
-	}
+	rolltest.Require(t, records, rolltest.Record{Operation: "store.log.roll_failed", Level: "error", Log: logPath, Cap: sharedlogging.DefaultCapBytes})
 	if info, err := os.Stat(logPath); err != nil || info.Size() <= sharedlogging.DefaultCapBytes {
 		t.Errorf("stat = %v, %v; want the record in the file the log was on", info, err)
+	}
+}
+
+func TestAnExpirysFailedRollIsRecorded(t *testing.T) {
+	// Arrange: an expired log whose roll fails.
+	file, err := sharedlogging.OpenRotating(filepath.Join(t.TempDir(), "shim-store.log"), rolltest.Cap, 2)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = file.Close() })
+	rolltest.Fill(t, file, 0)
+	now := time.Now()
+	old := now.Add(-sharedlogging.DefaultRetention - time.Hour)
+	if err := os.Chtimes(file.Path(), old, old); err != nil {
+		t.Fatal(err)
+	}
+	rolltest.Block(t, file.Path())
+	log := logging.New(file, io.Discard, true)
+
+	// Act
+	reportLogExpiry(log, file.Path())(file.Expire(now))
+
+	// Assert
+	body, err := os.ReadFile(file.Path())
+	if err != nil {
+		t.Fatal(err)
+	}
+	records := rawStoreRecords(t, bytes.NewBuffer(body))
+	rolltest.Require(t, records, rolltest.Record{Operation: "store.log.roll_failed", Level: "error", Log: file.Path(), Cap: rolltest.Cap})
+	if len(records) != 2 {
+		t.Errorf("records = %v, want the failed roll alone after what the log held", records)
 	}
 }
