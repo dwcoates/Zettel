@@ -34,6 +34,9 @@ type choice struct {
 	// barred the faults (by id) a test turned out not to catch every time.
 	noisy  map[int]bool
 	barred map[catch]bool
+	// suspects are the tests kept because they may be what a fault failed,
+	// though none was seen to catch it alone.
+	suspects map[int]bool
 }
 
 // catch is a test failing under a fault.
@@ -48,7 +51,7 @@ const (
 )
 
 func newChoice(m *Measurer, p *Pack, x *Matrix, keep []bool) *choice {
-	return &choice{m: m, p: p, x: x, keep: keep, slips: map[int]int{}, noisy: map[int]bool{}, barred: map[catch]bool{}}
+	return &choice{m: m, p: p, x: x, keep: keep, slips: map[int]int{}, noisy: map[int]bool{}, barred: map[catch]bool{}, suspects: map[int]bool{}}
 }
 
 // trusted are the tests whose failing under fault id still means anything.
@@ -93,6 +96,14 @@ func (c *choice) putBack(t int, f *FaultResult) {
 	}
 }
 
+// suspect keeps t for f, which it may fail under only beside other tests.
+func (c *choice) suspect(t int, f *FaultResult) {
+	c.putBack(t, f)
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.suspects[t] = true
+}
+
 func (c *choice) slip(t int) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
@@ -134,7 +145,7 @@ func (c *choice) proveAll(ctx context.Context) error {
 			f.Grouped, f.Unrun = !alone, v.unrun
 			// A test the fault never let run may be the one that catches it.
 			for _, t := range v.unrun {
-				c.putBack(t, f)
+				c.suspect(t, f)
 			}
 			switch {
 			case len(v.killers) > 0:
@@ -291,7 +302,7 @@ func (c *choice) prove(ctx context.Context, f *FaultResult) error {
 		c.putBack(gone[0], f)
 	}
 	for t := range together {
-		c.putBack(t, f)
+		c.suspect(t, f)
 	}
 	return nil
 }
@@ -317,7 +328,7 @@ func (c *choice) askHidden(ctx context.Context, f *FaultResult, together map[int
 	found, err := c.ask(ctx, f, tests, true, func(int) bool { return false })
 	if weak && err == nil && (found == nil || found.Weak) {
 		for _, t := range tests {
-			c.putBack(t, f)
+			c.suspect(t, f)
 		}
 	}
 	return found, err

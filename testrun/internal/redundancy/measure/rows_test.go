@@ -3,6 +3,7 @@ package measure
 import (
 	"context"
 	"errors"
+	"fmt"
 	"reflect"
 	"slices"
 	"strings"
@@ -16,9 +17,9 @@ import (
 // is none as itself.
 type rowed struct {
 	rows map[string][]string
-	// lines are the rows' own, and reaches the faults (by index) each row
+	// held is how the tests hold them, and reaches the faults (by index) each row
 	// reaches, every one for a row not in it.
-	lines   map[string]int
+	held    Rows
 	reaches map[string][]int
 	faults  int
 	// under says how a run under a fault ends: its failing leaves, or more.
@@ -26,8 +27,8 @@ type rowed struct {
 	// quiet says why a run with no fault shows nothing, "" where it does.
 	quiet func(ran []string) string
 	// traces is how many it makes before it fails to start, -1 for no end.
-	traces   int
-	linesErr error
+	traces  int
+	heldErr error
 }
 
 func (r *rowed) Test(leaf string) string {
@@ -90,7 +91,7 @@ func (r *rowed) TraceRows(_ context.Context, test string, rows []string) (Traced
 	return t, r.rows[test], nil
 }
 
-func (r *rowed) RowLines(*Candidate, []string) (map[string]int, error) { return r.lines, r.linesErr }
+func (r *rowed) Rows(*Candidate, []string) (Rows, error) { return r.held, r.heldErr }
 
 // failsIn answers for faults caught by rows, whatever runs beside them.
 func failsIn(by map[int][]string) func(int, []string) ([]string, Ending) {
@@ -165,7 +166,7 @@ func TestChooseNarrowsATable(t *testing.T) {
 				return "it does not pass"
 			}
 			return ""
-		}}, RowResult{Total: 3, Whole: "a row of it does not pass without the others: " + b}},
+		}}, RowResult{Total: 3, Whole: "its row " + b + " says nothing alone: it does not pass"}},
 		{"so do rows that pass each alone and not together", rowed{under: failsIn(map[int][]string{1: {a}, 2: {b}}), quiet: func(ran []string) string {
 			if slices.Equal(ran, []string{a, b}) {
 				return "it does not pass"
@@ -178,13 +179,17 @@ func TestChooseNarrowsATable(t *testing.T) {
 			}
 			return ""
 		}}, RowResult{Total: 3, Whole: "it does not pass"}},
+		{"a row the test runs something for outside it stays", rowed{under: failsIn(map[int][]string{1: {a}, 2: {a}}), held: Rows{Stays: map[string]bool{c: true}}},
+			RowResult{Total: 3, Gone: []string{b}, Lines: 3}},
+		{"a test whose source does not part them keeps them", rowed{under: failsIn(map[int][]string{1: {a}, 2: {a}}), held: Rows{Whole: "its loop runs something"}},
+			RowResult{Total: 3, Whole: "its loop runs something"}},
 		{"every row needed, none goes", rowed{under: failsIn(map[int][]string{1: {a}, 2: {b}}), rows: map[string][]string{"TestA": {a, b}}}, RowResult{Total: 2}},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			// Arrange
 			r := tc.r
-			r.traces, r.lines = -1, map[string]int{a: 1, b: 3, c: 3}
+			r.traces, r.held.Lines = -1, map[string]int{a: 1, b: 3, c: 3}
 			if r.rows == nil {
 				r.rows = map[string][]string{"TestA": {a, b, c}}
 			}
@@ -236,6 +241,77 @@ func TestATableKeptOnSuspicionStaysWhole(t *testing.T) {
 	}
 }
 
+// SO DOES ONE THAT MAY FAIL A FAULT ONLY BESIDE ANOTHER TEST, whatever else it
+// is the proof of.
+func TestATableThatMayHaveFailedBesideAnotherStaysWhole(t *testing.T) {
+	cases := []struct {
+		name    string
+		suspect func(c *choice, f *FaultResult)
+	}{
+		{"it was hidden by the one blamed", func(c *choice, f *FaultResult) { c.suspect(0, f) }},
+		{"nothing says how it ended", func(_ *choice, f *FaultResult) { f.Unrun = []int{0} }},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			// Arrange: the test is kept already, and proves fault 1.
+			r := &rowed{traces: -1, rows: map[string][]string{"TestA": {"TestA/a", "TestA/b"}}, under: failsIn(map[int][]string{1: {"TestA/a"}})}
+			m, p, x := tabled(t, r, 2, "TestA")
+			x.Faults[0].Proof, x.Faults[1].Killers = &Proof{Leaves: []string{"TestA/a"}}, nil
+			c := newChoice(m, p, x, []bool{true})
+			tc.suspect(c, &x.Faults[1])
+
+			// Act
+			err := c.narrow(context.Background())
+
+			// Assert
+			if got := x.Tests[0].Rows; err != nil || got == nil || got.Whole != onSuspicion {
+				t.Fatalf("rows %+v (%v)", got, err)
+			}
+		})
+	}
+}
+
+// ONE FAILURE MAY BE LOAD'S, so rows nothing saw fail must do it again, and an
+// unsteady test's as often as its proofs did.
+func TestTheRowsRepeatADoubtfulCatch(t *testing.T) {
+	cases := []struct {
+		name  string
+		leaf  string
+		slips int
+		runs  int
+	}{
+		{"a row was seen to fail", "TestA/a", 0, 1},
+		{"no row was", "TestA", 0, 2},
+		{"the test is unsteady", "TestA/a", maxSlips, 1 + repeats},
+	}
+	for _, tc := range cases {
+		for _, last := range []bool{true, false} {
+			t.Run(fmt.Sprintf("%s, the last run failing: %t", tc.name, last), func(t *testing.T) {
+				// Arrange
+				runs := 0
+				r := &rowed{under: func(int, []string) ([]string, Ending) {
+					if runs++; runs == tc.runs && !last {
+						return nil, Ending{}
+					}
+					return []string{"TestA/a"}, Ending{}
+				}}
+				m, p, x := tabled(t, r, 1, "TestA")
+				x.Faults[0].Proof = &Proof{Leaves: []string{tc.leaf}}
+				c := newChoice(m, p, x, []bool{true})
+				c.slips[0] = tc.slips
+
+				// Act
+				caught, err := c.rowsCatch(context.Background(), &table{rows: []string{"TestA/a", "TestA/b"}, kept: []string{"TestA/a"}}, &x.Faults[0])
+
+				// Assert
+				if err != nil || caught != last || runs != tc.runs {
+					t.Fatalf("caught %t (%v) in %d runs, want %t in %d", caught, err, runs, last, tc.runs)
+				}
+			})
+		}
+	}
+}
+
 func TestWhatIsNoTableHasNoRows(t *testing.T) {
 	// Arrange: one test has no row, the next a single one, the last is pinned.
 	r := &rowed{traces: -1, rows: map[string][]string{"TestB": {"TestB/a"}, "TestC": {"TestC/a", "TestC/b"}}, under: failsIn(map[int][]string{1: {"TestA"}, 2: {"TestB/a"}})}
@@ -255,20 +331,20 @@ func TestWhatIsNoTableHasNoRows(t *testing.T) {
 
 func TestARowThatCannotRunEndsTheMeasurement(t *testing.T) {
 	cases := []struct {
-		name     string
-		traces   int
-		linesErr error
-		want     string
+		name    string
+		traces  int
+		heldErr error
+		want    string
 	}{
 		{"the whole test", 0, nil, "cut"},
 		{"a row alone", 1, nil, "cut"},
 		{"the rows left", 3, nil, "cut"},
-		{"their lines", -1, errors.New("no such file"), "no such file"},
+		{"their source", -1, errors.New("no such file"), "no such file"},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			// Arrange
-			r := &rowed{traces: tc.traces, linesErr: tc.linesErr, rows: map[string][]string{"TestA": {"TestA/a", "TestA/b"}}, under: failsIn(map[int][]string{1: {"TestA/a"}})}
+			r := &rowed{traces: tc.traces, heldErr: tc.heldErr, rows: map[string][]string{"TestA": {"TestA/a", "TestA/b"}}, under: failsIn(map[int][]string{1: {"TestA/a"}})}
 			m, p, x := tabled(t, r, 1, "TestA")
 
 			// Act
@@ -285,6 +361,10 @@ func TestARowThatCannotRunEndsTheMeasurement(t *testing.T) {
 func TestTheReportNamesTheRows(t *testing.T) {
 	// Arrange
 	_, _, x := bench(t, &binary{}, 1, time.Millisecond, "TestA", "TestB")
+	var none strings.Builder
+	x.report(&none)
+	before := x.Summary()
+	x.Narrowed = true
 	x.Tests[0].Rows = &RowResult{Total: 3, Gone: []string{"TestA/one", "TestA/two"}, Lines: 7}
 	x.Tests[1].Rows = &RowResult{Total: 2, Whole: "its rows build on each other"}
 	var b strings.Builder
@@ -300,5 +380,8 @@ func TestTheReportNamesTheRows(t *testing.T) {
 	}
 	if s := x.Summary(); !strings.Contains(s, "2 rows of kept tests, 7 lines") {
 		t.Errorf("it says %q", s)
+	}
+	if strings.Contains(none.String()+before, "rows of kept tests") {
+		t.Errorf("where no row was measured it says %q and\n%s", before, none.String())
 	}
 }

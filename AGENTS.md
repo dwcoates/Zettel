@@ -628,7 +628,8 @@ alone, and never on the measurement alone: a reader decides each removal (see
     bound, and only where nothing fails.
   - ROWS: a kept test whose direct subtests run apart is then narrowed to the
     rows it needs: one that failed under each fault the test is the proof of,
-    and one that reaches each fault site no other kept test does. The test must
+    and one that reaches each fault site no other kept test does. A test whose
+    own code does something for a row outside it keeps that row. The test must
     then pass, reach and catch the same with those rows alone, or it keeps them
     all. `report.md` names the rows that may go, and why a table stayed whole.
   - `report.md` names each fault caught once and never again (one test that
