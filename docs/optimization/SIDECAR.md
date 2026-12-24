@@ -100,6 +100,12 @@ median of 28 bytes a file, 2.3 KB for the worst.
   An offset at which no keep-alive record starts is a violated invariant: it is
   recorded at ERROR and the file is read from its start, which is the full answer
   and not a guess.
+- "Unchanged" is said only of a set the reader itself had committed, so a
+  resumed reader's first advance states its set whole. The cursor it resumed from
+  may have been carried from an earlier spelling of the file's identity, under
+  which the store keeps the set.
+- An advance also says neither when the file is of a kind whose reader does not
+  classify keep-alives, which is every kind but a session transcript.
 - A cursor served without the message has no set that is complete. The file is read
   from its start once, and the set is stated from then on, empty or not.
 - A rotation, a truncation or a re-derivation starts again at 0 with the empty set.
