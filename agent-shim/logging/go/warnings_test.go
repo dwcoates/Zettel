@@ -247,3 +247,22 @@ func TestAPairHoldsBackFromItsLogAlone(t *testing.T) {
 		t.Errorf("the warnings file holds %q, want nothing", got)
 	}
 }
+
+func TestAPairAnswersTheRollReportsOfBothItsFiles(t *testing.T) {
+	// Arrange
+	pair, err := OpenRotatingPair(filepath.Join(t.TempDir(), "svc.log"), 32, 2)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = pair.Close() })
+	pair.Log.KeepOwnStep("one", errFull)
+	pair.Warnings.KeepOwnStep("two", errFull)
+
+	// Act
+	reports, again := TakeRollReports(pair), TakeRollReports(pair)
+
+	// Assert
+	if len(reports) != 2 || reports[0].Path != pair.Log.Path() || reports[1].Path != pair.Warnings.Path() || len(again) != 0 {
+		t.Errorf("reports = %+v, then %+v; want one of each file, once", reports, again)
+	}
+}

@@ -17,6 +17,7 @@ import (
 	"zettel/logging/logsite"
 	"zettel/logging/repeats"
 	"zettel/logging/repeats/repeatstest"
+	"zettel/logging/rolltest"
 )
 
 func fixedClock() time.Time { return time.Date(2026, 10, 24, 12, 0, 0, 0, time.UTC) }
@@ -608,9 +609,7 @@ func TestARollThatFailsIsRecordedAndTheLogGoesOn(t *testing.T) {
 	if err := os.Truncate(logPath, sharedlogging.DefaultCapBytes); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.Mkdir(sharedlogging.ReplacementPath(logPath), 0o755); err != nil {
-		t.Fatal(err)
-	}
+	rolltest.Block(t, logPath)
 	var terminal bytes.Buffer
 	log, closeFile, err := Open("tests", logPath, &terminal, func(string) string { return "" }, fixedClock)
 	if err != nil {
@@ -629,14 +628,82 @@ func TestARollThatFailsIsRecordedAndTheLogGoesOn(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	var rec record
-	if err := json.Unmarshal(raw, &rec); err != nil {
-		t.Fatalf("the warnings file holds %q, want one record: %v", raw, err)
-	}
-	if rec.Level != "error" || rec.Operation != "tests.log.roll_failed" || rec.Context["log"] != logPath || rec.Context["step"] != sharedlogging.StepOpen || rec.Context["cause"] == nil {
-		t.Errorf("record = %+v, want the failed roll", rec)
-	}
+	rolltest.Require(t, decodeAll(t, string(raw)), rolltest.Record{
+		Operation: "tests.log.roll_failed", Level: "error", Log: logPath, Cap: sharedlogging.DefaultCapBytes,
+	})
 	if info, err := os.Stat(logPath); err != nil || info.Size() <= sharedlogging.DefaultCapBytes {
 		t.Errorf("stat = %v, %v; want the record in the file the log was on", info, err)
+	}
+}
+
+func TestWhatCameOfARollIsRecordedAfterTheWriteThatNeededIt(t *testing.T) {
+	tests := []struct {
+		name string
+		stop func(t *testing.T, path string)
+		act  func(log *Logger, clock *repeatstest.Clock)
+		want rolltest.Record
+	}{
+		{"a failure, at a count", func(t *testing.T, path string) { rolltest.Block(t, path) },
+			func(_ *Logger, clock *repeatstest.Clock) { clock.Advance(repeats.Window) },
+			rolltest.Record{Operation: "learn.log.roll_failed", Level: "error"}},
+		{"a roll left to another process, at a record", func(t *testing.T, path string) { rolltest.Occupy(t, path) },
+			func(log *Logger, _ *repeatstest.Clock) {
+				log.With(Context{"graph": "g"}).Info("learn.other", "said", nil)
+			},
+			rolltest.Record{Operation: "learn.log.roll_elsewhere", Level: "info"}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange
+			file, err := sharedlogging.OpenRotating(filepath.Join(t.TempDir(), "learn.log"), rolltest.Cap, 2)
+			if err != nil {
+				t.Fatal(err)
+			}
+			t.Cleanup(func() { _ = file.Close() })
+			var terminal bytes.Buffer
+			log, clock := repeating(file, &terminal)
+			log.Info("learn.test", "said", nil)
+			log.Info("learn.test", "said", nil)
+			rolltest.Fill(t, file, file.Size())
+			tt.stop(t, file.Path())
+
+			// Act
+			tt.act(log, clock)
+
+			// Assert
+			body, err := os.ReadFile(file.Path())
+			if err != nil {
+				t.Fatal(err)
+			}
+			tt.want.Log, tt.want.Cap = file.Path(), rolltest.Cap
+			rec := rolltest.Require(t, decodeAll(t, string(body)), tt.want)
+			if rec["context"].(map[string]any)["graph"] != nil || terminal.Len() != 0 {
+				t.Errorf("record %v, terminal %q; want nothing of the record that needed the roll, and nothing refused", rec, terminal.String())
+			}
+		})
+	}
+}
+
+func TestALogThatFailsRightAfterItsRollLeavesBothOnTheTerminal(t *testing.T) {
+	// Arrange: a descriptor that fails the roll and then the append.
+	file, err := sharedlogging.OpenRotating(filepath.Join(t.TempDir(), "learn.log"), rolltest.Cap, 2)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var terminal bytes.Buffer
+	log, _ := repeating(file, &terminal)
+	rolltest.Fill(t, file, 0)
+	if err := file.File().Close(); err != nil {
+		t.Fatal(err)
+	}
+
+	// Act
+	log.Info("learn.test", "said", nil)
+
+	// Assert
+	for _, operation := range []string{`"operation":"learn.test"`, `"operation":"learn.log.roll_failed"`} {
+		if strings.Count(terminal.String(), operation) != 1 {
+			t.Errorf("terminal = %q, want %s in it once", terminal.String(), operation)
+		}
 	}
 }
