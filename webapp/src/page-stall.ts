@@ -6,7 +6,9 @@
  * every `PAGE_STALL_INTERVAL_MS`; the time between two runs, less the
  * interval, is how long the thread could not run it. A stall of at least
  * `PAGE_STALL_FLOOR_MS` (the vocabulary's detection floor) is reported;
- * anything shorter is a healthy page and sends nothing.
+ * anything shorter is a healthy page and sends nothing. Each stall is
+ * reported with the kind of work that held the thread across it
+ * (page-stall-culprit.ts), looked up in the page's work ledger.
  *
  * ONLY A SEEN PAGE SAMPLES (presence.ts `seen`). WebKit slows the timers of a
  * page nobody can see, which would read as stalls, and nobody is waiting on
@@ -15,10 +17,11 @@
  * A GAP PAST `PAGE_STALL_UNCLASSIFIED_MS` IS NOT A STALL: the host slept, or
  * WebKit suspended the view. It is recorded at info and reported as nothing.
  */
-import { ReportedLatencyKind } from "../../proto/gen/ts/zettel/v1/endpoint_report_latencies_pb";
+import type { PageStallCulprit } from "../../proto/gen/ts/zettel/v1/endpoint_report_latencies_pb";
 import { createLogger } from "./log.js";
 import type { Presence } from "./presence.js";
-import type { RecordLatency } from "./wall-latency.js";
+import { pageStallCulprit } from "./page-stall-culprit.js";
+import type { Attribution } from "./work-ledger.js";
 
 const log = createLogger("webapp.page-stall");
 
@@ -29,21 +32,27 @@ export const PAGE_STALL_FLOOR_MS = 50;
 /** The longest gap measured as a stall; a longer one is a host sleep. */
 export const PAGE_STALL_UNCLASSIFIED_MS = 60_000;
 
-/** The clock and timer the sampler runs on. */
+/** Takes one stall: how long it lasted, and the work that held the page. */
+export type RecordPageStall = (seconds: number, culprit: PageStallCulprit) => void;
+
+/** The clock, timer and work ledger the sampler runs on. */
 export interface PageStallEnv {
   /** Monotonic milliseconds. */
   readonly now: () => number;
   /** Run FN every MS milliseconds; answers the stop. */
   readonly every: (fn: () => void, ms: number) => () => void;
+  /** What the page's main thread ran between two of the clock's instants. */
+  readonly attribute: (from: number, until: number) => Attribution;
 }
 
 /** Sample the page PRESENCE describes while it is seen; answers the stop. */
-export function watchPageStall(presence: Presence, env: PageStallEnv, record: RecordLatency): () => void {
+export function watchPageStall(presence: Presence, env: PageStallEnv, record: RecordPageStall): () => void {
   let stopSampling: (() => void) | undefined;
   let last = 0;
   const sample = (): void => {
     const now = env.now();
-    const stall = now - last - PAGE_STALL_INTERVAL_MS;
+    const due = last + PAGE_STALL_INTERVAL_MS;
+    const stall = now - due;
     last = now;
     if (stall < PAGE_STALL_FLOOR_MS) return;
     if (stall > PAGE_STALL_UNCLASSIFIED_MS) {
@@ -53,7 +62,8 @@ export function watchPageStall(presence: Presence, env: PageStallEnv, record: Re
       });
       return;
     }
-    record(ReportedLatencyKind.PAGE_STALL, stall / 1000);
+    // THE WINDOW IS THE LATENESS: from when this run was due to when it ran.
+    record(stall / 1000, pageStallCulprit(env.attribute(due, now)));
   };
   const follow = (): void => {
     const seen = presence.seen();

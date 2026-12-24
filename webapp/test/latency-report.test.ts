@@ -5,9 +5,11 @@ import { create } from "@bufbuild/protobuf";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import {
+  PageStallCulpritSchema,
   ReportedLatencyKind,
   ReportLatenciesResponseSchema,
   type ReportedLatency,
+  type ReportedPageStall,
   type ReportLatenciesResponse,
 } from "../../proto/gen/ts/zettel/v1/endpoint_report_latencies_pb";
 import { WorkspaceRefSchema, type WorkspaceRef } from "../../proto/gen/ts/workspace/v1/workspace_pb";
@@ -16,6 +18,7 @@ import {
   installLatencyReport,
   MAX_PENDING_LATENCIES,
   REPORT_DELAY_MS,
+  reportLatenciesRequest,
   type LatencyReporter,
 } from "../src/latency-report.js";
 import type { DaemonContext } from "../src/rpc/context.js";
@@ -38,7 +41,9 @@ const refused = (): ReportLatenciesResponse =>
 
 /** A page whose timers, stream attaches and daemon answers a test drives. */
 class FakePage {
+  /** Each batch's latencies, and its page stalls, as the request carries them. */
   readonly sent: ReportedLatency[][] = [];
+  readonly sentStalls: ReportedPageStall[][] = [];
   private timers: { ms: number; fn: () => void; live: boolean }[] = [];
   private attached = new Set<() => void>();
   private quiet = new Set<() => void>();
@@ -51,7 +56,9 @@ class FakePage {
     this.reporter = installLatencyReport({
       ...(workspace === null ? {} : { workspace }),
       send: (batch) => {
-        this.sent.push(batch);
+        const { latencies, pageStalls } = reportLatenciesRequest(batch);
+        this.sent.push(latencies);
+        this.sentStalls.push(pageStalls);
         const answer = this.answers.shift() ?? (() => Promise.resolve(recorded(batch.length)));
         return answer();
       },
@@ -260,6 +267,79 @@ describe("installLatencyReport", () => {
 
     // Assert
     expect(page.sent).toEqual([]);
+  });
+});
+
+describe("a page's stalls", () => {
+  const culprit = create(PageStallCulpritSchema, { work: { case: "stream", value: { rpcMethod: "WatchPage" } } });
+
+  it("go in the batch beside its latencies, under the page's workspace", async () => {
+    // Arrange
+    const page = new FakePage().install();
+
+    // Act
+    page.reporter.record(ReportedLatencyKind.PAGE_BOOT, 0.4);
+    page.reporter.recordPageStall(0.2, culprit);
+    await page.elapse();
+
+    // Assert
+    expect(page.sent.map(kinds)).toEqual([[ReportedLatencyKind.PAGE_BOOT]]);
+    expect(page.sentStalls).toMatchObject([
+      [{ workspace: { id: "ws-1" }, seconds: 0.2, culprit: { work: { case: "stream", value: { rpcMethod: "WatchPage" } } } }],
+    ]);
+  });
+
+  it("wait for the next report when the call failed", async () => {
+    // Arrange
+    const page = new FakePage().install();
+    page.failNext();
+    page.reporter.recordPageStall(0.2, culprit);
+    await page.elapse();
+
+    // Act
+    await page.attach();
+
+    // Assert
+    expect(page.sentStalls.map((stalls) => stalls.map((stall) => stall.seconds))).toEqual([[0.2], [0.2]]);
+  });
+
+  it("share the bound of what is held unsent with the latencies", async () => {
+    // Arrange
+    const capture = captureLogRecords();
+    const page = new FakePage().install();
+    page.reporter.recordPageStall(0.2, culprit);
+
+    // Act
+    for (let i = 0; i < MAX_PENDING_LATENCIES; i++) page.reporter.record(ReportedLatencyKind.SWITCH_REPEAT, i);
+    await page.elapse();
+
+    // Assert
+    expect(page.sentStalls).toEqual([[]]);
+    expect(page.sent[0]).toHaveLength(MAX_PENDING_LATENCIES);
+    expect((await forwardedRecord(capture, "latency.report-overflow")).level.case).toBe("warn");
+  });
+
+  it("throw on a page with no workspace of its own", () => {
+    // Arrange
+    const page = new FakePage().install(null);
+
+    // Act / Assert
+    expect(() => page.reporter.recordPageStall(0.2, culprit)).toThrow(/page stall names no workspace/);
+  });
+
+  it("are dropped with a record once the page went quiet", async () => {
+    // Arrange
+    const capture = captureLogRecords();
+    const page = new FakePage().install();
+    await page.quiesce();
+
+    // Act
+    page.reporter.recordPageStall(0.2, culprit);
+    await page.elapse();
+
+    // Assert
+    expect(page.sentStalls).toEqual([]);
+    expect((await forwardedRecord(capture, "latency.report-ended")).message).toMatch(/page stall/);
   });
 });
 

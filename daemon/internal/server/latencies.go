@@ -14,6 +14,7 @@ import (
 
 	"connectrpc.com/connect"
 
+	workspacev1 "zettel/proto/workspace/v1"
 	zettelv1 "zettel/proto/zettel/v1"
 )
 
@@ -29,6 +30,8 @@ type LatencyRecorder interface {
 	ObserveEditorLatency(kind runtimemetrics.LatencyKind, seconds float64)
 	// ObserveEditorStall records one validated editor stall by its culprit.
 	ObserveEditorStall(kind runtimemetrics.LatencyKind, culprit runtimemetrics.StallCulprit, seconds float64)
+	// ObservePageStall records one validated stall of ws's page by its culprit.
+	ObservePageStall(ws ids.WorkspaceID, kind runtimemetrics.LatencyKind, culprit runtimemetrics.StallCulprit, seconds float64)
 	// ObserveEditorMemory records one validated window of the editor's
 	// collections and allocation.
 	ObserveEditorMemory(m runtimemetrics.EditorMemory)
@@ -36,8 +39,9 @@ type LatencyRecorder interface {
 	restarttiming.Recorder
 }
 
-// ReportLatencies records a client's finished interaction latencies, and the
-// editor's startup milestones, editor-wide latencies, attributed stalls and memory windows, in the always-on metrics
+// ReportLatencies records a client's finished interaction latencies, a page's
+// attributed stalls, and the editor's startup milestones, editor-wide
+// latencies, attributed stalls and memory windows, in the always-on metrics
 // (endpoint_report_latencies.proto).
 //
 // THE BATCH IS ALL OR NOTHING ON A DEFECT, PER WORKSPACE ON A SCHEDULE. A
@@ -45,7 +49,7 @@ type LatencyRecorder interface {
 // registry refuses the whole batch, because either is a client defect and a
 // half-recorded batch would hide it. A workspace the registry no longer holds
 // is an ordinary schedule (it closed while the report was in flight): its
-// latencies are dropped and counted, the rest recorded.
+// latencies and page stalls are dropped and counted, the rest recorded.
 func (s *server) ReportLatencies(
 	ctx context.Context,
 	req *connect.Request[zettelv1.ReportLatenciesRequest],
@@ -88,6 +92,19 @@ func (s *server) ReportLatencies(
 		}
 		stallKinds[i], stallCulprits[i] = kind, culprit
 	}
+	pageStallKinds := make([]runtimemetrics.LatencyKind, len(req.Msg.GetPageStalls()))
+	pageStallCulprits := make([]runtimemetrics.StallCulprit, len(req.Msg.GetPageStalls()))
+	for i, st := range req.Msg.GetPageStalls() {
+		field := fmt.Sprintf("page_stalls[%d]", i)
+		if err := validateWorkspaceRef(field+".workspace", st.GetWorkspace()); err != nil {
+			return nil, err
+		}
+		kind, culprit, err := runtimemetrics.ValidatePageStall(st)
+		if err != nil {
+			return nil, invalid(field, err.Error())
+		}
+		pageStallKinds[i], pageStallCulprits[i] = kind, culprit
+	}
 	memory := make([]runtimemetrics.EditorMemory, len(req.Msg.GetEditorMemory()))
 	for i, m := range req.Msg.GetEditorMemory() {
 		window, err := runtimemetrics.ValidateEditorMemory(m)
@@ -104,9 +121,16 @@ func (s *server) ReportLatencies(
 		return connect.NewResponse(resp), nil
 	}
 
-	known := map[ids.WorkspaceID]bool{}
+	refs := make([]*workspacev1.WorkspaceRef, 0, len(req.Msg.GetLatencies())+len(req.Msg.GetPageStalls()))
 	for _, l := range req.Msg.GetLatencies() {
-		id := ids.WorkspaceID(l.GetWorkspace().GetId())
+		refs = append(refs, l.GetWorkspace())
+	}
+	for _, st := range req.Msg.GetPageStalls() {
+		refs = append(refs, st.GetWorkspace())
+	}
+	known := map[ids.WorkspaceID]bool{}
+	for _, ref := range refs {
+		id := ids.WorkspaceID(ref.GetId())
 		if _, decided := known[id]; decided {
 			continue
 		}
@@ -121,7 +145,7 @@ func (s *server) ReportLatencies(
 		case err != nil:
 			return nil, fail(s.log, rpc, fmt.Errorf("read workspace %q: %w", id, err))
 		}
-		if dir := l.GetWorkspace().GetDir(); dir != "" && dir != record.Dir {
+		if dir := ref.GetDir(); dir != "" && dir != record.Dir {
 			if cerr := s.refuse(s.log, rpc, resp, s.fill(refusal{
 				Arm:    workspace.ArmWorkspaceRefMismatch,
 				Reason: fmt.Sprintf("the ref for workspace %q names dir %q; the registry holds %q", id, dir, record.Dir),
@@ -142,6 +166,15 @@ func (s *server) ReportLatencies(
 			continue
 		}
 		s.deps.Latencies.ObserveLatency(id, kinds[i], l.GetSeconds())
+		recorded++
+	}
+	for i, st := range req.Msg.GetPageStalls() {
+		id := ids.WorkspaceID(st.GetWorkspace().GetId())
+		if !known[id] {
+			dropped++
+			continue
+		}
+		s.deps.Latencies.ObservePageStall(id, pageStallKinds[i], pageStallCulprits[i], st.GetSeconds())
 		recorded++
 	}
 	// A MILESTONE NAMES NO WORKSPACE, so none is ever dropped.

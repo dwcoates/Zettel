@@ -2,7 +2,8 @@
  * latency-report — THE PAGE REPORTS HOW LONG ITS INTERACTIONS TOOK.
  *
  * The page measures the latencies whose end it sees (switch-latency.ts) and
- * hands them here; this batches them to the daemon's always-on metrics
+ * the stalls of its own main thread (page-stall.ts), and hands them here; this
+ * batches them to the daemon's always-on metrics
  * (ReportLatencies, endpoint_report_latencies.proto).
  *
  * A BATCH IS KEPT UNTIL THE DAEMON ACKNOWLEDGES IT. A report is sent a short
@@ -27,16 +28,20 @@
 import { create } from "@bufbuild/protobuf";
 import {
   ReportedLatencySchema,
+  ReportedPageStallSchema,
   ReportLatenciesRequestSchema,
   ReportLatenciesResponseSchema,
+  type PageStallCulprit,
   type ReportedLatency,
   type ReportedLatencyKind,
+  type ReportedPageStall,
   type ReportLatenciesResponse,
 } from "../../proto/gen/ts/zettel/v1/endpoint_report_latencies_pb";
 import type { WorkspaceRef } from "../../proto/gen/ts/workspace/v1/workspace_pb";
 import { createLogger } from "./log.js";
 import type { DaemonContext } from "./rpc/context.js";
 import { callUnary } from "./rpc/unary.js";
+import { pageAfter } from "./every.js";
 
 const log = createLogger("webapp.latency-report");
 
@@ -50,6 +55,14 @@ export const REPORT_DELAY_MS = 2_000;
  */
 export const MAX_PENDING_LATENCIES = 512;
 
+/**
+ * One measurement waiting to be sent. Every kind waits in ONE queue, so the
+ * bound, the resend and the drop hold for all of them alike.
+ */
+export type PendingReport =
+  | { readonly case: "latency"; readonly value: ReportedLatency }
+  | { readonly case: "pageStall"; readonly value: ReportedPageStall };
+
 /** What the reporter needs from the page. */
 export interface LatencyReportDeps {
   /**
@@ -59,7 +72,7 @@ export interface LatencyReportDeps {
    */
   readonly workspace?: WorkspaceRef;
   /** Send one batch; rejects when the call did not reach the daemon. */
-  readonly send: (latencies: ReportedLatency[]) => Promise<ReportLatenciesResponse>;
+  readonly send: (batch: readonly PendingReport[]) => Promise<ReportLatenciesResponse>;
   /** Run FN after MS; answers the cancel. */
   readonly after: (ms: number, fn: () => void) => () => void;
   /** Call FN every time the page's stream re-attaches; answers the stop. */
@@ -76,13 +89,15 @@ export interface LatencyReporter {
    * throws.
    */
   record(kind: ReportedLatencyKind, seconds: number, workspace?: WorkspaceRef): void;
+  /** Record one stall of the page's main thread, in the page's own workspace. */
+  recordPageStall(seconds: number, culprit: PageStallCulprit): void;
   /** Stop: cancels a scheduled send and the re-attach watch. */
   dispose(): void;
 }
 
 /** Report the page's latencies through DEPS. */
 export function installLatencyReport(deps: LatencyReportDeps): LatencyReporter {
-  let pending: ReportedLatency[] = [];
+  let pending: PendingReport[] = [];
   let dropped = 0;
   let inFlight = false;
   let ended = false;
@@ -175,18 +190,32 @@ export function installLatencyReport(deps: LatencyReportDeps): LatencyReporter {
   };
   const stopQuiesced = deps.onQuiesced(end);
 
+  /** Queue the WHAT that REPORT builds for WORKSPACE, or drop it past the end. */
+  const queue = (what: string, workspace: WorkspaceRef | undefined, report: (workspace: WorkspaceRef) => PendingReport): void => {
+    if (workspace === undefined) {
+      throw new Error(`latency-report: a ${what} names no workspace, and the page has none of its own`);
+    }
+    if (ended) {
+      dropAtEnd(1, `(a ${what}) recorded after the end`);
+      return;
+    }
+    pending.push(report(workspace));
+    trim();
+    schedule();
+  };
+
   return {
     record(kind, seconds, workspace = deps.workspace) {
-      if (workspace === undefined) {
-        throw new Error(`latency-report: a ${String(kind)} latency names no workspace, and the page has none of its own`);
-      }
-      if (ended) {
-        dropAtEnd(1, `of kind ${String(kind)} recorded after the end`);
-        return;
-      }
-      pending.push(create(ReportedLatencySchema, { kind, workspace, seconds }));
-      trim();
-      schedule();
+      queue(`latency of kind ${String(kind)}`, workspace, (named) => ({
+        case: "latency",
+        value: create(ReportedLatencySchema, { kind, workspace: named, seconds }),
+      }));
+    },
+    recordPageStall(seconds, culprit) {
+      queue("page stall", deps.workspace, (named) => ({
+        case: "pageStall",
+        value: create(ReportedPageStallSchema, { workspace: named, seconds, culprit }),
+      }));
     },
     dispose() {
       cancelScheduled?.();
@@ -204,22 +233,25 @@ export function installLatencyReport(deps: LatencyReportDeps): LatencyReporter {
  * waits before sending, and resends on a re-attach alike.
  */
 export function installDaemonLatencyReport(ctx: DaemonContext, workspace?: WorkspaceRef): LatencyReporter {
+  const reportAfter = pageAfter("latency-report");
   return installLatencyReport({
     ...(workspace === undefined ? {} : { workspace }),
     send: (batch) =>
       callUnary(ctx, "ReportLatencies", (client) => client.reportLatencies(reportLatenciesRequest(batch)), REPORT_LATENCIES_RESPONSE),
-    after: (ms, fn) => {
-      const timer = window.setTimeout(fn, ms);
-      return () => window.clearTimeout(timer);
-    },
+    after: (ms, fn) => reportAfter(fn, ms),
     onAttached: (fn) => ctx.streams.onAttached(fn),
     onQuiesced: (fn) => ctx.onQuiesced(fn),
   });
 }
 
 /** The request a batch is sent as. */
-export function reportLatenciesRequest(latencies: ReportedLatency[]) {
-  return create(ReportLatenciesRequestSchema, { latencies });
+export function reportLatenciesRequest(batch: readonly PendingReport[]) {
+  const request = create(ReportLatenciesRequestSchema);
+  for (const report of batch) {
+    if (report.case === "latency") request.latencies.push(report.value);
+    else request.pageStalls.push(report.value);
+  }
+  return request;
 }
 
 /** The response schema callUnary checks a report's answer against. */

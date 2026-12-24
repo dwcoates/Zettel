@@ -98,6 +98,7 @@ import { watchViewedDowntime } from "./viewed-downtime.js";
 import { watchPageStall } from "./page-stall.js";
 import { createPageStart } from "./page-start.js";
 import { installRenderProbe } from "./render-probe.js";
+import { pageWork } from "./work-ledger.js";
 import { pageInterval } from "./timers.js";
 import { createPromptEcho, installPromptEcho } from "./prompt-echo.js";
 import { createPageSeen } from "./page-seen.js";
@@ -279,8 +280,9 @@ export async function boot(): Promise<void> {
       {
         now: () => performance.now(),
         every: pageInterval("page-stall"),
+        attribute: (from, until) => pageWork.attribute(from, until),
       },
-      (kind, seconds) => latencies.record(kind, seconds),
+      (seconds, culprit) => latencies.recordPageStall(seconds, culprit),
     ));
     // A PROMPT'S ECHO ends at its row drawn here (prompt-echo.ts).
     const promptEcho = createPromptEcho(latencyEnv.wallNow, (kind, seconds) => latencies.record(kind, seconds));

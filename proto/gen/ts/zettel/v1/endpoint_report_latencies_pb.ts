@@ -31,7 +31,7 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file zettel/v1/endpoint_report_latencies.proto.
  */
 export const file_zettel_v1_endpoint_report_latencies: GenFile = /*@__PURE__*/
-  fileDesc("Cil6ZXR0ZWwvdjEvZW5kcG9pbnRfcmVwb3J0X2xhdGVuY2llcy5wcm90bxIJemV0dGVsLnYxIn8KD1JlcG9ydGVkTGF0ZW5jeRIsCgRraW5kGAEgASgOMh4uemV0dGVsLnYxLlJlcG9ydGVkTGF0ZW5jeUtpbmQSLQoJd29ya3NwYWNlGAIgASgLMhoud29ya3NwYWNlLnYxLldvcmtzcGFjZVJlZhIPCgdzZWNvbmRzGAMgASgBIqwCChZSZXBvcnRMYXRlbmNpZXNSZXF1ZXN0Ei0KCWxhdGVuY2llcxgBIAMoCzIaLnpldHRlbC52MS5SZXBvcnRlZExhdGVuY3kSOAoOZWRpdG9yX3N0YXJ0dXAYAiADKAsyIC56ZXR0ZWwudjEuUmVwb3J0ZWRFZGl0b3JTdGFydHVwEjoKEGVkaXRvcl9sYXRlbmNpZXMYAyADKAsyIC56ZXR0ZWwudjEuUmVwb3J0ZWRFZGl0b3JMYXRlbmN5EjUKDWVkaXRvcl9zdGFsbHMYBCADKAsyHi56ZXR0ZWwudjEuUmVwb3J0ZWRFZGl0b3JTdGFsbBI2Cg1lZGl0b3JfbWVtb3J5GAUgAygLMh8uemV0dGVsLnYxLlJlcG9ydGVkRWRpdG9yTWVtb3J5ImAKFFJlcG9ydGVkRWRpdG9yTWVtb3J5EhMKC2NvbGxlY3Rpb25zGAEgASgEEhoKEmNvbGxlY3Rpb25fc2Vjb25kcxgCIAEoARIXCg9hbGxvY2F0ZWRfYnl0ZXMYAyABKAQiVgoTUmVwb3J0ZWRFZGl0b3JTdGFsbBIPCgdzZWNvbmRzGAEgASgBEi4KB2N1bHByaXQYAiABKAsyHS56ZXR0ZWwudjEuRWRpdG9yU3RhbGxDdWxwcml0IoEDChJFZGl0b3JTdGFsbEN1bHByaXQSLAoFdGltZXIYASABKAsyGy56ZXR0ZWwudjEuRWRpdG9yU3RhbGxUaW1lckgAEj0KDnByb2Nlc3NfZmlsdGVyGAIgASgLMiMuemV0dGVsLnYxLkVkaXRvclN0YWxsUHJvY2Vzc0ZpbHRlckgAEkEKEHByb2Nlc3Nfc2VudGluZWwYAyABKAsyJS56ZXR0ZWwudjEuRWRpdG9yU3RhbGxQcm9jZXNzU2VudGluZWxIABIwCgdjb21tYW5kGAQgASgLMh0uemV0dGVsLnYxLkVkaXRvclN0YWxsQ29tbWFuZEgAEkUKEmdhcmJhZ2VfY29sbGVjdGlvbhgFIAEoCzInLnpldHRlbC52MS5FZGl0b3JTdGFsbEdhcmJhZ2VDb2xsZWN0aW9uSAASOgoMdW5hdHRyaWJ1dGVkGAYgASgLMiIuemV0dGVsLnYxLkVkaXRvclN0YWxsVW5hdHRyaWJ1dGVkSABCBgoEd29yayJEChBFZGl0b3JTdGFsbFRpbWVyEjAKCGZ1bmN0aW9uGAEgASgLMh4uemV0dGVsLnYxLkVkaXRvclN0YWxsRnVuY3Rpb24iLgoYRWRpdG9yU3RhbGxQcm9jZXNzRmlsdGVyEhIKCnJwY19tZXRob2QYASABKAkiMAoaRWRpdG9yU3RhbGxQcm9jZXNzU2VudGluZWwSEgoKcnBjX21ldGhvZBgBIAEoCSJGChJFZGl0b3JTdGFsbENvbW1hbmQSMAoIZnVuY3Rpb24YASABKAsyHi56ZXR0ZWwudjEuRWRpdG9yU3RhbGxGdW5jdGlvbiIeChxFZGl0b3JTdGFsbEdhcmJhZ2VDb2xsZWN0aW9uIhkKF0VkaXRvclN0YWxsVW5hdHRyaWJ1dGVkIpUBChNFZGl0b3JTdGFsbEZ1bmN0aW9uEjQKBW5hbWVkGAEgASgLMiMuemV0dGVsLnYxLkVkaXRvclN0YWxsRnVuY3Rpb25OYW1lZEgAEjwKCWFub255bW91cxgCIAEoCzInLnpldHRlbC52MS5FZGl0b3JTdGFsbEZ1bmN0aW9uQW5vbnltb3VzSABCCgoIZnVuY3Rpb24iKgoYRWRpdG9yU3RhbGxGdW5jdGlvbk5hbWVkEg4KBnN5bWJvbBgBIAEoCSIeChxFZGl0b3JTdGFsbEZ1bmN0aW9uQW5vbnltb3VzIlQKFVJlcG9ydGVkRWRpdG9yTGF0ZW5jeRIqCgRraW5kGAEgASgOMhwuemV0dGVsLnYxLkVkaXRvckxhdGVuY3lLaW5kEg8KB3NlY29uZHMYAiABKAEi8AEKFVJlcG9ydGVkRWRpdG9yU3RhcnR1cBI0CgltaWxlc3RvbmUYASABKA4yIS56ZXR0ZWwudjEuRWRpdG9yU3RhcnR1cE1pbGVzdG9uZRI4CgdzcGF3bmVkGAIgASgLMiUuemV0dGVsLnYxLkVkaXRvclN0YXJ0dXBEYWVtb25TcGF3bmVkSAASOAoHcnVubmluZxgDIAEoCzIlLnpldHRlbC52MS5FZGl0b3JTdGFydHVwRGFlbW9uUnVubmluZ0gAEiMKG3NlY29uZHNfc2luY2VfcHJvY2Vzc19zdGFydBgEIAEoAUIICgZkYWVtb24iHAoaRWRpdG9yU3RhcnR1cERhZW1vblNwYXduZWQiHAoaRWRpdG9yU3RhcnR1cERhZW1vblJ1bm5pbmciiwEKF1JlcG9ydExhdGVuY2llc1Jlc3BvbnNlEjQKB3N1Y2Nlc3MYASABKAsyIS56ZXR0ZWwudjEuUmVwb3J0TGF0ZW5jaWVzU3VjY2Vzc0gAEjAKBWVycm9yGAIgASgLMh8uemV0dGVsLnYxLlJlcG9ydExhdGVuY2llc0Vycm9ySABCCAoGcmVzdWx0It0BChZSZXBvcnRMYXRlbmNpZXNTdWNjZXNzEjYKCHJlY29yZGVkGAEgASgLMiIuemV0dGVsLnYxLlJlcG9ydExhdGVuY2llc1JlY29yZGVkSAASQwoPcGFydGx5X3JlY29yZGVkGAIgASgLMiguemV0dGVsLnYxLlJlcG9ydExhdGVuY2llc1BhcnRseVJlY29yZGVkSAASOwoLbWV0cmljc19vZmYYAyABKAsyJC56ZXR0ZWwudjEuUmVwb3J0TGF0ZW5jaWVzTWV0cmljc09mZkgAQgkKB291dGNvbWUiKwoXUmVwb3J0TGF0ZW5jaWVzUmVjb3JkZWQSEAoIcmVjb3JkZWQYASABKA0iVAodUmVwb3J0TGF0ZW5jaWVzUGFydGx5UmVjb3JkZWQSEAoIcmVjb3JkZWQYASABKA0SIQoZZHJvcHBlZF91bmtub3duX3dvcmtzcGFjZRgCIAEoDSIbChlSZXBvcnRMYXRlbmNpZXNNZXRyaWNzT2ZmInEKFFJlcG9ydExhdGVuY2llc0Vycm9yElAKFndvcmtzcGFjZV9yZWZfbWlzbWF0Y2gYASABKAsyLi56ZXR0ZWwudjEuUmVwb3J0TGF0ZW5jaWVzV29ya3NwYWNlUmVmTWlzbWF0Y2hIAEIHCgVjYXVzZSJnCiNSZXBvcnRMYXRlbmNpZXNXb3Jrc3BhY2VSZWZNaXNtYXRjaBIUCgx3b3Jrc3BhY2VfaWQYASABKAkSFAoMcmVwb3J0ZWRfZGlyGAIgASgJEhQKDHJlZ2lzdHJ5X2RpchgDIAEoCSr8AgoTUmVwb3J0ZWRMYXRlbmN5S2luZBIlCiFSRVBPUlRFRF9MQVRFTkNZX0tJTkRfVU5TUEVDSUZJRUQQABInCiNSRVBPUlRFRF9MQVRFTkNZX0tJTkRfU1dJVENIX1JFUEVBVBABEiYKIlJFUE9SVEVEX0xBVEVOQ1lfS0lORF9TV0lUQ0hfRklSU1QQAhIjCh9SRVBPUlRFRF9MQVRFTkNZX0tJTkRfUEFHRV9CT09UEAMSJQohUkVQT1JURURfTEFURU5DWV9LSU5EX1BST01QVF9FQ0hPEAQSJAogUkVQT1JURURfTEFURU5DWV9LSU5EX1BBR0VfU1RBTEwQBRImCiJSRVBPUlRFRF9MQVRFTkNZX0tJTkRfUkVMT0FEX0JMQU5LEAYSKAokUkVQT1JURURfTEFURU5DWV9LSU5EX1NXSVRDSF9TSURFQkFSEAcSKQolUkVQT1JURURfTEFURU5DWV9LSU5EX1ZJRVdFRF9ET1dOVElNRRAIKsoBChFFZGl0b3JMYXRlbmN5S2luZBIjCh9FRElUT1JfTEFURU5DWV9LSU5EX1VOU1BFQ0lGSUVEEAASHQoZRURJVE9SX0xBVEVOQ1lfS0lORF9TVEFMTBABEiQKIEVESVRPUl9MQVRFTkNZX0tJTkRfRUxJU1BfUkVMT0FEEAISIgoeRURJVE9SX0xBVEVOQ1lfS0lORF9JTlBVVF9XQUlUEAMSJwojRURJVE9SX0xBVEVOQ1lfS0lORF9WSUVXRURfUkVBVFRBQ0gQBCrgAQoWRWRpdG9yU3RhcnR1cE1pbGVzdG9uZRIoCiRFRElUT1JfU1RBUlRVUF9NSUxFU1RPTkVfVU5TUEVDSUZJRUQQABIhCh1FRElUT1JfU1RBUlRVUF9NSUxFU1RPTkVfSU5JVBABEioKJkVESVRPUl9TVEFSVFVQX01JTEVTVE9ORV9EQUVNT05fTElOS0VEEAISJgoiRURJVE9SX1NUQVJUVVBfTUlMRVNUT05FX0ZJUlNUX1RBQhADEiUKIUVESVRPUl9TVEFSVFVQX01JTEVTVE9ORV9BTExfVEFCUxAEQiFaH3pldHRlbC9wcm90by96ZXR0ZWwvdjE7emV0dGVsdjFiBnByb3RvMw", [file_workspace_v1_workspace]);
+  fileDesc("Cil6ZXR0ZWwvdjEvZW5kcG9pbnRfcmVwb3J0X2xhdGVuY2llcy5wcm90bxIJemV0dGVsLnYxIn8KD1JlcG9ydGVkTGF0ZW5jeRIsCgRraW5kGAEgASgOMh4uemV0dGVsLnYxLlJlcG9ydGVkTGF0ZW5jeUtpbmQSLQoJd29ya3NwYWNlGAIgASgLMhoud29ya3NwYWNlLnYxLldvcmtzcGFjZVJlZhIPCgdzZWNvbmRzGAMgASgBIt8CChZSZXBvcnRMYXRlbmNpZXNSZXF1ZXN0Ei0KCWxhdGVuY2llcxgBIAMoCzIaLnpldHRlbC52MS5SZXBvcnRlZExhdGVuY3kSOAoOZWRpdG9yX3N0YXJ0dXAYAiADKAsyIC56ZXR0ZWwudjEuUmVwb3J0ZWRFZGl0b3JTdGFydHVwEjoKEGVkaXRvcl9sYXRlbmNpZXMYAyADKAsyIC56ZXR0ZWwudjEuUmVwb3J0ZWRFZGl0b3JMYXRlbmN5EjUKDWVkaXRvcl9zdGFsbHMYBCADKAsyHi56ZXR0ZWwudjEuUmVwb3J0ZWRFZGl0b3JTdGFsbBI2Cg1lZGl0b3JfbWVtb3J5GAUgAygLMh8uemV0dGVsLnYxLlJlcG9ydGVkRWRpdG9yTWVtb3J5EjEKC3BhZ2Vfc3RhbGxzGAYgAygLMhwuemV0dGVsLnYxLlJlcG9ydGVkUGFnZVN0YWxsImAKFFJlcG9ydGVkRWRpdG9yTWVtb3J5EhMKC2NvbGxlY3Rpb25zGAEgASgEEhoKEmNvbGxlY3Rpb25fc2Vjb25kcxgCIAEoARIXCg9hbGxvY2F0ZWRfYnl0ZXMYAyABKAQiVgoTUmVwb3J0ZWRFZGl0b3JTdGFsbBIPCgdzZWNvbmRzGAEgASgBEi4KB2N1bHByaXQYAiABKAsyHS56ZXR0ZWwudjEuRWRpdG9yU3RhbGxDdWxwcml0IoEDChJFZGl0b3JTdGFsbEN1bHByaXQSLAoFdGltZXIYASABKAsyGy56ZXR0ZWwudjEuRWRpdG9yU3RhbGxUaW1lckgAEj0KDnByb2Nlc3NfZmlsdGVyGAIgASgLMiMuemV0dGVsLnYxLkVkaXRvclN0YWxsUHJvY2Vzc0ZpbHRlckgAEkEKEHByb2Nlc3Nfc2VudGluZWwYAyABKAsyJS56ZXR0ZWwudjEuRWRpdG9yU3RhbGxQcm9jZXNzU2VudGluZWxIABIwCgdjb21tYW5kGAQgASgLMh0uemV0dGVsLnYxLkVkaXRvclN0YWxsQ29tbWFuZEgAEkUKEmdhcmJhZ2VfY29sbGVjdGlvbhgFIAEoCzInLnpldHRlbC52MS5FZGl0b3JTdGFsbEdhcmJhZ2VDb2xsZWN0aW9uSAASOgoMdW5hdHRyaWJ1dGVkGAYgASgLMiIuemV0dGVsLnYxLkVkaXRvclN0YWxsVW5hdHRyaWJ1dGVkSABCBgoEd29yayJEChBFZGl0b3JTdGFsbFRpbWVyEjAKCGZ1bmN0aW9uGAEgASgLMh4uemV0dGVsLnYxLkVkaXRvclN0YWxsRnVuY3Rpb24iLgoYRWRpdG9yU3RhbGxQcm9jZXNzRmlsdGVyEhIKCnJwY19tZXRob2QYASABKAkiMAoaRWRpdG9yU3RhbGxQcm9jZXNzU2VudGluZWwSEgoKcnBjX21ldGhvZBgBIAEoCSJGChJFZGl0b3JTdGFsbENvbW1hbmQSMAoIZnVuY3Rpb24YASABKAsyHi56ZXR0ZWwudjEuRWRpdG9yU3RhbGxGdW5jdGlvbiIeChxFZGl0b3JTdGFsbEdhcmJhZ2VDb2xsZWN0aW9uIhkKF0VkaXRvclN0YWxsVW5hdHRyaWJ1dGVkIpUBChNFZGl0b3JTdGFsbEZ1bmN0aW9uEjQKBW5hbWVkGAEgASgLMiMuemV0dGVsLnYxLkVkaXRvclN0YWxsRnVuY3Rpb25OYW1lZEgAEjwKCWFub255bW91cxgCIAEoCzInLnpldHRlbC52MS5FZGl0b3JTdGFsbEZ1bmN0aW9uQW5vbnltb3VzSABCCgoIZnVuY3Rpb24iKgoYRWRpdG9yU3RhbGxGdW5jdGlvbk5hbWVkEg4KBnN5bWJvbBgBIAEoCSIeChxFZGl0b3JTdGFsbEZ1bmN0aW9uQW5vbnltb3VzIoEBChFSZXBvcnRlZFBhZ2VTdGFsbBItCgl3b3Jrc3BhY2UYASABKAsyGi53b3Jrc3BhY2UudjEuV29ya3NwYWNlUmVmEg8KB3NlY29uZHMYAiABKAESLAoHY3VscHJpdBgDIAEoCzIbLnpldHRlbC52MS5QYWdlU3RhbGxDdWxwcml0IsQDChBQYWdlU3RhbGxDdWxwcml0EiwKBnN0cmVhbRgBIAEoCzIaLnpldHRlbC52MS5QYWdlU3RhbGxTdHJlYW1IABIqCgV1bmFyeRgCIAEoCzIZLnpldHRlbC52MS5QYWdlU3RhbGxVbmFyeUgAEioKBWZyYW1lGAMgASgLMhkuemV0dGVsLnYxLlBhZ2VTdGFsbEZyYW1lSAASKgoFdGltZXIYBCABKAsyGS56ZXR0ZWwudjEuUGFnZVN0YWxsVGltZXJIABIwCghvYnNlcnZlchgFIAEoCzIcLnpldHRlbC52MS5QYWdlU3RhbGxPYnNlcnZlckgAEiwKBmVkaXRvchgGIAEoCzIaLnpldHRlbC52MS5QYWdlU3RhbGxFZGl0b3JIABIoCgRib290GAcgASgLMhguemV0dGVsLnYxLlBhZ2VTdGFsbEJvb3RIABIyCglyZW5kZXJpbmcYCCABKAsyHS56ZXR0ZWwudjEuUGFnZVN0YWxsUmVuZGVyaW5nSAASOAoMdW5hdHRyaWJ1dGVkGAkgASgLMiAuemV0dGVsLnYxLlBhZ2VTdGFsbFVuYXR0cmlidXRlZEgAQgYKBHdvcmsiJQoPUGFnZVN0YWxsU3RyZWFtEhIKCnJwY19tZXRob2QYASABKAkiJAoOUGFnZVN0YWxsVW5hcnkSEgoKcnBjX21ldGhvZBgBIAEoCSIQCg5QYWdlU3RhbGxGcmFtZSIQCg5QYWdlU3RhbGxUaW1lciITChFQYWdlU3RhbGxPYnNlcnZlciIRCg9QYWdlU3RhbGxFZGl0b3IiDwoNUGFnZVN0YWxsQm9vdCIUChJQYWdlU3RhbGxSZW5kZXJpbmciFwoVUGFnZVN0YWxsVW5hdHRyaWJ1dGVkIlQKFVJlcG9ydGVkRWRpdG9yTGF0ZW5jeRIqCgRraW5kGAEgASgOMhwuemV0dGVsLnYxLkVkaXRvckxhdGVuY3lLaW5kEg8KB3NlY29uZHMYAiABKAEi8AEKFVJlcG9ydGVkRWRpdG9yU3RhcnR1cBI0CgltaWxlc3RvbmUYASABKA4yIS56ZXR0ZWwudjEuRWRpdG9yU3RhcnR1cE1pbGVzdG9uZRI4CgdzcGF3bmVkGAIgASgLMiUuemV0dGVsLnYxLkVkaXRvclN0YXJ0dXBEYWVtb25TcGF3bmVkSAASOAoHcnVubmluZxgDIAEoCzIlLnpldHRlbC52MS5FZGl0b3JTdGFydHVwRGFlbW9uUnVubmluZ0gAEiMKG3NlY29uZHNfc2luY2VfcHJvY2Vzc19zdGFydBgEIAEoAUIICgZkYWVtb24iHAoaRWRpdG9yU3RhcnR1cERhZW1vblNwYXduZWQiHAoaRWRpdG9yU3RhcnR1cERhZW1vblJ1bm5pbmciiwEKF1JlcG9ydExhdGVuY2llc1Jlc3BvbnNlEjQKB3N1Y2Nlc3MYASABKAsyIS56ZXR0ZWwudjEuUmVwb3J0TGF0ZW5jaWVzU3VjY2Vzc0gAEjAKBWVycm9yGAIgASgLMh8uemV0dGVsLnYxLlJlcG9ydExhdGVuY2llc0Vycm9ySABCCAoGcmVzdWx0It0BChZSZXBvcnRMYXRlbmNpZXNTdWNjZXNzEjYKCHJlY29yZGVkGAEgASgLMiIuemV0dGVsLnYxLlJlcG9ydExhdGVuY2llc1JlY29yZGVkSAASQwoPcGFydGx5X3JlY29yZGVkGAIgASgLMiguemV0dGVsLnYxLlJlcG9ydExhdGVuY2llc1BhcnRseVJlY29yZGVkSAASOwoLbWV0cmljc19vZmYYAyABKAsyJC56ZXR0ZWwudjEuUmVwb3J0TGF0ZW5jaWVzTWV0cmljc09mZkgAQgkKB291dGNvbWUiKwoXUmVwb3J0TGF0ZW5jaWVzUmVjb3JkZWQSEAoIcmVjb3JkZWQYASABKA0iVAodUmVwb3J0TGF0ZW5jaWVzUGFydGx5UmVjb3JkZWQSEAoIcmVjb3JkZWQYASABKA0SIQoZZHJvcHBlZF91bmtub3duX3dvcmtzcGFjZRgCIAEoDSIbChlSZXBvcnRMYXRlbmNpZXNNZXRyaWNzT2ZmInEKFFJlcG9ydExhdGVuY2llc0Vycm9yElAKFndvcmtzcGFjZV9yZWZfbWlzbWF0Y2gYASABKAsyLi56ZXR0ZWwudjEuUmVwb3J0TGF0ZW5jaWVzV29ya3NwYWNlUmVmTWlzbWF0Y2hIAEIHCgVjYXVzZSJnCiNSZXBvcnRMYXRlbmNpZXNXb3Jrc3BhY2VSZWZNaXNtYXRjaBIUCgx3b3Jrc3BhY2VfaWQYASABKAkSFAoMcmVwb3J0ZWRfZGlyGAIgASgJEhQKDHJlZ2lzdHJ5X2RpchgDIAEoCSr8AgoTUmVwb3J0ZWRMYXRlbmN5S2luZBIlCiFSRVBPUlRFRF9MQVRFTkNZX0tJTkRfVU5TUEVDSUZJRUQQABInCiNSRVBPUlRFRF9MQVRFTkNZX0tJTkRfU1dJVENIX1JFUEVBVBABEiYKIlJFUE9SVEVEX0xBVEVOQ1lfS0lORF9TV0lUQ0hfRklSU1QQAhIjCh9SRVBPUlRFRF9MQVRFTkNZX0tJTkRfUEFHRV9CT09UEAMSJQohUkVQT1JURURfTEFURU5DWV9LSU5EX1BST01QVF9FQ0hPEAQSJAogUkVQT1JURURfTEFURU5DWV9LSU5EX1BBR0VfU1RBTEwQBRImCiJSRVBPUlRFRF9MQVRFTkNZX0tJTkRfUkVMT0FEX0JMQU5LEAYSKAokUkVQT1JURURfTEFURU5DWV9LSU5EX1NXSVRDSF9TSURFQkFSEAcSKQolUkVQT1JURURfTEFURU5DWV9LSU5EX1ZJRVdFRF9ET1dOVElNRRAIKsoBChFFZGl0b3JMYXRlbmN5S2luZBIjCh9FRElUT1JfTEFURU5DWV9LSU5EX1VOU1BFQ0lGSUVEEAASHQoZRURJVE9SX0xBVEVOQ1lfS0lORF9TVEFMTBABEiQKIEVESVRPUl9MQVRFTkNZX0tJTkRfRUxJU1BfUkVMT0FEEAISIgoeRURJVE9SX0xBVEVOQ1lfS0lORF9JTlBVVF9XQUlUEAMSJwojRURJVE9SX0xBVEVOQ1lfS0lORF9WSUVXRURfUkVBVFRBQ0gQBCrgAQoWRWRpdG9yU3RhcnR1cE1pbGVzdG9uZRIoCiRFRElUT1JfU1RBUlRVUF9NSUxFU1RPTkVfVU5TUEVDSUZJRUQQABIhCh1FRElUT1JfU1RBUlRVUF9NSUxFU1RPTkVfSU5JVBABEioKJkVESVRPUl9TVEFSVFVQX01JTEVTVE9ORV9EQUVNT05fTElOS0VEEAISJgoiRURJVE9SX1NUQVJUVVBfTUlMRVNUT05FX0ZJUlNUX1RBQhADEiUKIUVESVRPUl9TVEFSVFVQX01JTEVTVE9ORV9BTExfVEFCUxAEQiFaH3pldHRlbC9wcm90by96ZXR0ZWwvdjE7emV0dGVsdjFiBnByb3RvMw", [file_workspace_v1_workspace]);
 
 /**
  * One finished interaction.
@@ -123,6 +123,16 @@ export type ReportLatenciesRequest = Message<"zettel.v1.ReportLatenciesRequest">
    * @generated from field: repeated zettel.v1.ReportedEditorMemory editor_memory = 5;
    */
   editorMemory: ReportedEditorMemory[];
+
+  /**
+   * The stalls of a page's main thread since the page's last acknowledged
+   * report, oldest first, each with the work that held the thread. Sent by
+   * the webapp only, and kept and sent again with the next batch until a
+   * report is acknowledged, as `latencies' are.
+   *
+   * @generated from field: repeated zettel.v1.ReportedPageStall page_stalls = 6;
+   */
+  pageStalls: ReportedPageStall[];
 };
 
 /**
@@ -493,6 +503,308 @@ export const EditorStallFunctionAnonymousSchema: GenMessage<EditorStallFunctionA
   messageDesc(file_zettel_v1_endpoint_report_latencies, 13);
 
 /**
+ * One stall of a page's main thread while someone saw the page: how late the
+ * page's steady sampling timer ran, when it ran at least the vocabulary's
+ * detection floor late, and which work held the thread meanwhile. The daemon
+ * records the seconds as the workspace's `page_stall' latency and, by
+ * culprit, in `zettel_page_stall_culprit_seconds'. The page's log holds the
+ * same stall in full, when it is long enough for the page's own stall record
+ * (`page.stall').
+ *
+ * @generated from message zettel.v1.ReportedPageStall
+ */
+export type ReportedPageStall = Message<"zettel.v1.ReportedPageStall"> & {
+  /**
+   * The workspace whose page stalled. Required, as ReportedLatency.workspace.
+   *
+   * @generated from field: workspace.v1.WorkspaceRef workspace = 1;
+   */
+  workspace?: WorkspaceRef | undefined;
+
+  /**
+   * How late the sampling timer ran, in seconds. Finite and not negative;
+   * anything else is InvalidArgument.
+   *
+   * @generated from field: double seconds = 2;
+   */
+  seconds: number;
+
+  /**
+   * The kind of work that held the thread longest over `seconds', from when
+   * the sampling timer was due to when it ran. Required: an unset culprit is
+   * InvalidArgument.
+   *
+   * @generated from field: zettel.v1.PageStallCulprit culprit = 3;
+   */
+  culprit?: PageStallCulprit | undefined;
+};
+
+/**
+ * Describes the message zettel.v1.ReportedPageStall.
+ * Use `create(ReportedPageStallSchema)` to create a new message.
+ */
+export const ReportedPageStallSchema: GenMessage<ReportedPageStall> = /*@__PURE__*/
+  messageDesc(file_zettel_v1_endpoint_report_latencies, 14);
+
+/**
+ * The kind of work that held a page's main thread longest across one stall.
+ * The page times every piece of work it starts (its work ledger), each
+ * charged only the time it ran itself, and adds the pieces of one kind
+ * together, so many short frames of one stream count as the stream work they
+ * are; or nothing it timed, when the time no piece accounts for is longer
+ * than every kind (a browser input handler, the engine's own work outside a
+ * rendering update, a process the host did not schedule).
+ *
+ * @generated from message zettel.v1.PageStallCulprit
+ */
+export type PageStallCulprit = Message<"zettel.v1.PageStallCulprit"> & {
+  /**
+   * Which kind of work it was. Set but unassigned is a kind of work this
+   * schema revision does not name; the daemon records it as `unknown'.
+   *
+   * @generated from oneof zettel.v1.PageStallCulprit.work
+   */
+  work: {
+    /**
+     * Frames of the daemon's streams handled by the page.
+     *
+     * @generated from field: zettel.v1.PageStallStream stream = 1;
+     */
+    value: PageStallStream;
+    case: "stream";
+  } | {
+    /**
+     * Answers of the page's unary calls handled by the page.
+     *
+     * @generated from field: zettel.v1.PageStallUnary unary = 2;
+     */
+    value: PageStallUnary;
+    case: "unary";
+  } | {
+    /**
+     * The page's animation-frame callbacks.
+     *
+     * @generated from field: zettel.v1.PageStallFrame frame = 3;
+     */
+    value: PageStallFrame;
+    case: "frame";
+  } | {
+    /**
+     * The page's timers, its shared ticker among them.
+     *
+     * @generated from field: zettel.v1.PageStallTimer timer = 4;
+     */
+    value: PageStallTimer;
+    case: "timer";
+  } | {
+    /**
+     * The page's observer callbacks (resize, intersection, mutation).
+     *
+     * @generated from field: zettel.v1.PageStallObserver observer = 5;
+     */
+    value: PageStallObserver;
+    case: "observer";
+  } | {
+    /**
+     * Calls and messages of the editor or the host page, handled by the page.
+     *
+     * @generated from field: zettel.v1.PageStallEditor editor = 6;
+     */
+    value: PageStallEditor;
+    case: "editor";
+  } | {
+    /**
+     * The page starting up.
+     *
+     * @generated from field: zettel.v1.PageStallBoot boot = 7;
+     */
+    value: PageStallBoot;
+    case: "boot";
+  } | {
+    /**
+     * The engine's style, layout and paint after work that may have drawn.
+     *
+     * @generated from field: zettel.v1.PageStallRendering rendering = 8;
+     */
+    value: PageStallRendering;
+    case: "rendering";
+  } | {
+    /**
+     * Work the page does not time ran longer than every kind it does.
+     *
+     * @generated from field: zettel.v1.PageStallUnattributed unattributed = 9;
+     */
+    value: PageStallUnattributed;
+    case: "unattributed";
+  } | { case: undefined; value?: undefined };
+};
+
+/**
+ * Describes the message zettel.v1.PageStallCulprit.
+ * Use `create(PageStallCulpritSchema)` to create a new message.
+ */
+export const PageStallCulpritSchema: GenMessage<PageStallCulprit> = /*@__PURE__*/
+  messageDesc(file_zettel_v1_endpoint_report_latencies, 15);
+
+/**
+ * Stream frames held the thread.
+ *
+ * @generated from message zettel.v1.PageStallStream
+ */
+export type PageStallStream = Message<"zettel.v1.PageStallStream"> & {
+  /**
+   * The Zettel rpc whose frames took longest, by its bare method name
+   * ("WatchPage"). The daemon's metric labels a method of service Zettel
+   * by name and anything else (a stream of another service) as `other', so
+   * the label stays a closed set.
+   *
+   * @generated from field: string rpc_method = 1;
+   */
+  rpcMethod: string;
+};
+
+/**
+ * Describes the message zettel.v1.PageStallStream.
+ * Use `create(PageStallStreamSchema)` to create a new message.
+ */
+export const PageStallStreamSchema: GenMessage<PageStallStream> = /*@__PURE__*/
+  messageDesc(file_zettel_v1_endpoint_report_latencies, 16);
+
+/**
+ * Unary answers held the thread.
+ *
+ * @generated from message zettel.v1.PageStallUnary
+ */
+export type PageStallUnary = Message<"zettel.v1.PageStallUnary"> & {
+  /**
+   * The Zettel rpc whose answers took longest, as for
+   * PageStallStream.rpc_method.
+   *
+   * @generated from field: string rpc_method = 1;
+   */
+  rpcMethod: string;
+};
+
+/**
+ * Describes the message zettel.v1.PageStallUnary.
+ * Use `create(PageStallUnarySchema)` to create a new message.
+ */
+export const PageStallUnarySchema: GenMessage<PageStallUnary> = /*@__PURE__*/
+  messageDesc(file_zettel_v1_endpoint_report_latencies, 17);
+
+/**
+ * Animation-frame callbacks held the thread. Which callback is in the page's
+ * `page.stall' record, not here, since the metric has no label for it.
+ *
+ * @generated from message zettel.v1.PageStallFrame
+ */
+export type PageStallFrame = Message<"zettel.v1.PageStallFrame"> & {
+};
+
+/**
+ * Describes the message zettel.v1.PageStallFrame.
+ * Use `create(PageStallFrameSchema)` to create a new message.
+ */
+export const PageStallFrameSchema: GenMessage<PageStallFrame> = /*@__PURE__*/
+  messageDesc(file_zettel_v1_endpoint_report_latencies, 18);
+
+/**
+ * Timers held the thread. Which timer is in the page's `page.stall' record,
+ * as for PageStallFrame.
+ *
+ * @generated from message zettel.v1.PageStallTimer
+ */
+export type PageStallTimer = Message<"zettel.v1.PageStallTimer"> & {
+};
+
+/**
+ * Describes the message zettel.v1.PageStallTimer.
+ * Use `create(PageStallTimerSchema)` to create a new message.
+ */
+export const PageStallTimerSchema: GenMessage<PageStallTimer> = /*@__PURE__*/
+  messageDesc(file_zettel_v1_endpoint_report_latencies, 19);
+
+/**
+ * Observer callbacks held the thread. Which observer is in the page's
+ * `page.stall' record, as for PageStallFrame.
+ *
+ * @generated from message zettel.v1.PageStallObserver
+ */
+export type PageStallObserver = Message<"zettel.v1.PageStallObserver"> & {
+};
+
+/**
+ * Describes the message zettel.v1.PageStallObserver.
+ * Use `create(PageStallObserverSchema)` to create a new message.
+ */
+export const PageStallObserverSchema: GenMessage<PageStallObserver> = /*@__PURE__*/
+  messageDesc(file_zettel_v1_endpoint_report_latencies, 20);
+
+/**
+ * Editor or host-page calls held the thread. Which call is in the page's
+ * `page.stall' record, as for PageStallFrame.
+ *
+ * @generated from message zettel.v1.PageStallEditor
+ */
+export type PageStallEditor = Message<"zettel.v1.PageStallEditor"> & {
+};
+
+/**
+ * Describes the message zettel.v1.PageStallEditor.
+ * Use `create(PageStallEditorSchema)` to create a new message.
+ */
+export const PageStallEditorSchema: GenMessage<PageStallEditor> = /*@__PURE__*/
+  messageDesc(file_zettel_v1_endpoint_report_latencies, 21);
+
+/**
+ * The page's own start held the thread. Which phase is in the page's
+ * `page.stall' record, as for PageStallFrame.
+ *
+ * @generated from message zettel.v1.PageStallBoot
+ */
+export type PageStallBoot = Message<"zettel.v1.PageStallBoot"> & {
+};
+
+/**
+ * Describes the message zettel.v1.PageStallBoot.
+ * Use `create(PageStallBootSchema)` to create a new message.
+ */
+export const PageStallBootSchema: GenMessage<PageStallBoot> = /*@__PURE__*/
+  messageDesc(file_zettel_v1_endpoint_report_latencies, 22);
+
+/**
+ * The engine's rendering held the thread. DELIBERATELY EMPTY: the arm is the
+ * fact.
+ *
+ * @generated from message zettel.v1.PageStallRendering
+ */
+export type PageStallRendering = Message<"zettel.v1.PageStallRendering"> & {
+};
+
+/**
+ * Describes the message zettel.v1.PageStallRendering.
+ * Use `create(PageStallRenderingSchema)` to create a new message.
+ */
+export const PageStallRenderingSchema: GenMessage<PageStallRendering> = /*@__PURE__*/
+  messageDesc(file_zettel_v1_endpoint_report_latencies, 23);
+
+/**
+ * Nothing the page times ran as long as the stall's untimed remainder.
+ * DELIBERATELY EMPTY: the arm is the fact.
+ *
+ * @generated from message zettel.v1.PageStallUnattributed
+ */
+export type PageStallUnattributed = Message<"zettel.v1.PageStallUnattributed"> & {
+};
+
+/**
+ * Describes the message zettel.v1.PageStallUnattributed.
+ * Use `create(PageStallUnattributedSchema)` to create a new message.
+ */
+export const PageStallUnattributedSchema: GenMessage<PageStallUnattributed> = /*@__PURE__*/
+  messageDesc(file_zettel_v1_endpoint_report_latencies, 24);
+
+/**
  * One finished editor-wide interaction.
  *
  * @generated from message zettel.v1.ReportedEditorLatency
@@ -520,7 +832,7 @@ export type ReportedEditorLatency = Message<"zettel.v1.ReportedEditorLatency"> &
  * Use `create(ReportedEditorLatencySchema)` to create a new message.
  */
 export const ReportedEditorLatencySchema: GenMessage<ReportedEditorLatency> = /*@__PURE__*/
-  messageDesc(file_zettel_v1_endpoint_report_latencies, 14);
+  messageDesc(file_zettel_v1_endpoint_report_latencies, 25);
 
 /**
  * One milestone of the editor's startup, timed by the editor from its own
@@ -576,7 +888,7 @@ export type ReportedEditorStartup = Message<"zettel.v1.ReportedEditorStartup"> &
  * Use `create(ReportedEditorStartupSchema)` to create a new message.
  */
 export const ReportedEditorStartupSchema: GenMessage<ReportedEditorStartup> = /*@__PURE__*/
-  messageDesc(file_zettel_v1_endpoint_report_latencies, 15);
+  messageDesc(file_zettel_v1_endpoint_report_latencies, 26);
 
 /**
  * The editor found no daemon serving and started one, so its startup
@@ -592,7 +904,7 @@ export type EditorStartupDaemonSpawned = Message<"zettel.v1.EditorStartupDaemonS
  * Use `create(EditorStartupDaemonSpawnedSchema)` to create a new message.
  */
 export const EditorStartupDaemonSpawnedSchema: GenMessage<EditorStartupDaemonSpawned> = /*@__PURE__*/
-  messageDesc(file_zettel_v1_endpoint_report_latencies, 16);
+  messageDesc(file_zettel_v1_endpoint_report_latencies, 27);
 
 /**
  * The editor linked to a daemon that was already serving. DELIBERATELY
@@ -608,7 +920,7 @@ export type EditorStartupDaemonRunning = Message<"zettel.v1.EditorStartupDaemonR
  * Use `create(EditorStartupDaemonRunningSchema)` to create a new message.
  */
 export const EditorStartupDaemonRunningSchema: GenMessage<EditorStartupDaemonRunning> = /*@__PURE__*/
-  messageDesc(file_zettel_v1_endpoint_report_latencies, 17);
+  messageDesc(file_zettel_v1_endpoint_report_latencies, 28);
 
 /**
  * THE ARM IS THE OUTCOME.
@@ -639,7 +951,7 @@ export type ReportLatenciesResponse = Message<"zettel.v1.ReportLatenciesResponse
  * Use `create(ReportLatenciesResponseSchema)` to create a new message.
  */
 export const ReportLatenciesResponseSchema: GenMessage<ReportLatenciesResponse> = /*@__PURE__*/
-  messageDesc(file_zettel_v1_endpoint_report_latencies, 18);
+  messageDesc(file_zettel_v1_endpoint_report_latencies, 29);
 
 /**
  * The report was received: the client drops the batch. Which of the arms is
@@ -687,7 +999,7 @@ export type ReportLatenciesSuccess = Message<"zettel.v1.ReportLatenciesSuccess">
  * Use `create(ReportLatenciesSuccessSchema)` to create a new message.
  */
 export const ReportLatenciesSuccessSchema: GenMessage<ReportLatenciesSuccess> = /*@__PURE__*/
-  messageDesc(file_zettel_v1_endpoint_report_latencies, 19);
+  messageDesc(file_zettel_v1_endpoint_report_latencies, 30);
 
 /**
  * Every latency in the batch was recorded.
@@ -696,8 +1008,8 @@ export const ReportLatenciesSuccessSchema: GenMessage<ReportLatenciesSuccess> = 
  */
 export type ReportLatenciesRecorded = Message<"zettel.v1.ReportLatenciesRecorded"> & {
   /**
-   * How many latencies were recorded: the length of the batch's
-   * `latencies`. Every editor startup milestone, editor latency and editor
+   * How many latencies were recorded: the lengths of the batch's
+   * `latencies` and `page_stalls` together. Every editor startup milestone, editor latency and editor
    * stall in the batch is recorded too and is not counted here, since none
    * names a workspace, so none is ever dropped.
    *
@@ -711,10 +1023,11 @@ export type ReportLatenciesRecorded = Message<"zettel.v1.ReportLatenciesRecorded
  * Use `create(ReportLatenciesRecordedSchema)` to create a new message.
  */
 export const ReportLatenciesRecordedSchema: GenMessage<ReportLatenciesRecorded> = /*@__PURE__*/
-  messageDesc(file_zettel_v1_endpoint_report_latencies, 20);
+  messageDesc(file_zettel_v1_endpoint_report_latencies, 31);
 
 /**
- * Part of the batch named workspaces the daemon's registry no longer holds:
+ * Part of the batch's `latencies` and `page_stalls` named workspaces the
+ * daemon's registry no longer holds:
  * a workspace closed between the interaction and its report, which is an
  * ordinary schedule. Those latencies are dropped rather than recreating the
  * series the daemon deleted when the workspace closed.
@@ -742,7 +1055,7 @@ export type ReportLatenciesPartlyRecorded = Message<"zettel.v1.ReportLatenciesPa
  * Use `create(ReportLatenciesPartlyRecordedSchema)` to create a new message.
  */
 export const ReportLatenciesPartlyRecordedSchema: GenMessage<ReportLatenciesPartlyRecorded> = /*@__PURE__*/
-  messageDesc(file_zettel_v1_endpoint_report_latencies, 21);
+  messageDesc(file_zettel_v1_endpoint_report_latencies, 32);
 
 /**
  * The daemon was started without a metrics root, so it records no metrics.
@@ -759,7 +1072,7 @@ export type ReportLatenciesMetricsOff = Message<"zettel.v1.ReportLatenciesMetric
  * Use `create(ReportLatenciesMetricsOffSchema)` to create a new message.
  */
 export const ReportLatenciesMetricsOffSchema: GenMessage<ReportLatenciesMetricsOff> = /*@__PURE__*/
-  messageDesc(file_zettel_v1_endpoint_report_latencies, 22);
+  messageDesc(file_zettel_v1_endpoint_report_latencies, 33);
 
 /**
  * The daemon's refusals. Validation failures (an unspecified kind, an unset
@@ -792,7 +1105,7 @@ export type ReportLatenciesError = Message<"zettel.v1.ReportLatenciesError"> & {
  * Use `create(ReportLatenciesErrorSchema)` to create a new message.
  */
 export const ReportLatenciesErrorSchema: GenMessage<ReportLatenciesError> = /*@__PURE__*/
-  messageDesc(file_zettel_v1_endpoint_report_latencies, 23);
+  messageDesc(file_zettel_v1_endpoint_report_latencies, 34);
 
 /**
  * A ref in the batch named a known workspace id with the wrong dir.
@@ -827,7 +1140,7 @@ export type ReportLatenciesWorkspaceRefMismatch = Message<"zettel.v1.ReportLaten
  * Use `create(ReportLatenciesWorkspaceRefMismatchSchema)` to create a new message.
  */
 export const ReportLatenciesWorkspaceRefMismatchSchema: GenMessage<ReportLatenciesWorkspaceRefMismatch> = /*@__PURE__*/
-  messageDesc(file_zettel_v1_endpoint_report_latencies, 24);
+  messageDesc(file_zettel_v1_endpoint_report_latencies, 35);
 
 /**
  * Which interaction a reported latency measured. Each value names one entry
@@ -885,6 +1198,10 @@ export enum ReportedLatencyKind {
    * detection floor late. Measured by the webapp alone. A page that is not
    * shown samples nothing, because WebKit slows a hidden frame's timers and
    * nobody is looking at it.
+   * Sent only by a page that does not attribute its stalls; a page that does
+   * reports each stall as a ReportedPageStall instead, and the daemon records
+   * both as the same `page_stall' latency. A page and a daemon are loaded and
+   * deployed apart, so either may run the older code.
    *
    * @generated from enum value: REPORTED_LATENCY_KIND_PAGE_STALL = 5;
    */

@@ -50,6 +50,10 @@ enum ReportedLatencyKind {
   // detection floor late. Measured by the webapp alone. A page that is not
   // shown samples nothing, because WebKit slows a hidden frame's timers and
   // nobody is looking at it.
+  // Sent only by a page that does not attribute its stalls; a page that does
+  // reports each stall as a ReportedPageStall instead, and the daemon records
+  // both as the same `page_stall' latency. A page and a daemon are loaded and
+  // deployed apart, so either may run the older code.
   REPORTED_LATENCY_KIND_PAGE_STALL = 5;
   // A reload's blank page: from Emacs starting a reload of the page (the
   // host's reload, which reloads every page, or the page's own) to the
@@ -114,6 +118,11 @@ message ReportLatenciesRequest {
   // by Emacs only, and kept and sent again with the next batch until a report
   // is acknowledged, as `latencies' are, so a window is counted once.
   repeated ReportedEditorMemory editor_memory = 5;
+  // The stalls of a page's main thread since the page's last acknowledged
+  // report, oldest first, each with the work that held the thread. Sent by
+  // the webapp only, and kept and sent again with the next batch until a
+  // report is acknowledged, as `latencies' are.
+  repeated ReportedPageStall page_stalls = 6;
 }
 
 // ---- Editor memory: how often the editor collects, and what it allocated ----
@@ -248,6 +257,103 @@ message EditorStallFunctionNamed {
 // is the fact.
 message EditorStallFunctionAnonymous {}
 
+// ---- Page stalls: a page's main thread held, and by what ----
+
+// One stall of a page's main thread while someone saw the page: how late the
+// page's steady sampling timer ran, when it ran at least the vocabulary's
+// detection floor late, and which work held the thread meanwhile. The daemon
+// records the seconds as the workspace's `page_stall' latency and, by
+// culprit, in `zettel_page_stall_culprit_seconds'. The page's log holds the
+// same stall in full, when it is long enough for the page's own stall record
+// (`page.stall').
+message ReportedPageStall {
+  // The workspace whose page stalled. Required, as ReportedLatency.workspace.
+  workspace.v1.WorkspaceRef workspace = 1;
+  // How late the sampling timer ran, in seconds. Finite and not negative;
+  // anything else is InvalidArgument.
+  double seconds = 2;
+  // The kind of work that held the thread longest over `seconds', from when
+  // the sampling timer was due to when it ran. Required: an unset culprit is
+  // InvalidArgument.
+  PageStallCulprit culprit = 3;
+}
+
+// The kind of work that held a page's main thread longest across one stall.
+// The page times every piece of work it starts (its work ledger), each
+// charged only the time it ran itself, and adds the pieces of one kind
+// together, so many short frames of one stream count as the stream work they
+// are; or nothing it timed, when the time no piece accounts for is longer
+// than every kind (a browser input handler, the engine's own work outside a
+// rendering update, a process the host did not schedule).
+message PageStallCulprit {
+  // Which kind of work it was. Set but unassigned is a kind of work this
+  // schema revision does not name; the daemon records it as `unknown'.
+  oneof work {
+    // Frames of the daemon's streams handled by the page.
+    PageStallStream stream = 1;
+    // Answers of the page's unary calls handled by the page.
+    PageStallUnary unary = 2;
+    // The page's animation-frame callbacks.
+    PageStallFrame frame = 3;
+    // The page's timers, its shared ticker among them.
+    PageStallTimer timer = 4;
+    // The page's observer callbacks (resize, intersection, mutation).
+    PageStallObserver observer = 5;
+    // Calls and messages of the editor or the host page, handled by the page.
+    PageStallEditor editor = 6;
+    // The page starting up.
+    PageStallBoot boot = 7;
+    // The engine's style, layout and paint after work that may have drawn.
+    PageStallRendering rendering = 8;
+    // Work the page does not time ran longer than every kind it does.
+    PageStallUnattributed unattributed = 9;
+  }
+}
+
+// Stream frames held the thread.
+message PageStallStream {
+  // The Zettel rpc whose frames took longest, by its bare method name
+  // ("WatchPage"). The daemon's metric labels a method of service Zettel
+  // by name and anything else (a stream of another service) as `other', so
+  // the label stays a closed set.
+  string rpc_method = 1;
+}
+
+// Unary answers held the thread.
+message PageStallUnary {
+  // The Zettel rpc whose answers took longest, as for
+  // PageStallStream.rpc_method.
+  string rpc_method = 1;
+}
+
+// Animation-frame callbacks held the thread. Which callback is in the page's
+// `page.stall' record, not here, since the metric has no label for it.
+message PageStallFrame {}
+
+// Timers held the thread. Which timer is in the page's `page.stall' record,
+// as for PageStallFrame.
+message PageStallTimer {}
+
+// Observer callbacks held the thread. Which observer is in the page's
+// `page.stall' record, as for PageStallFrame.
+message PageStallObserver {}
+
+// Editor or host-page calls held the thread. Which call is in the page's
+// `page.stall' record, as for PageStallFrame.
+message PageStallEditor {}
+
+// The page's own start held the thread. Which phase is in the page's
+// `page.stall' record, as for PageStallFrame.
+message PageStallBoot {}
+
+// The engine's rendering held the thread. DELIBERATELY EMPTY: the arm is the
+// fact.
+message PageStallRendering {}
+
+// Nothing the page times ran as long as the stall's untimed remainder.
+// DELIBERATELY EMPTY: the arm is the fact.
+message PageStallUnattributed {}
+
 // ---- Editor latencies: the editor as a whole, no workspace ----
 
 // Which editor-wide interaction a reported editor latency measured. Each
@@ -373,14 +479,15 @@ message ReportLatenciesSuccess {
 
 // Every latency in the batch was recorded.
 message ReportLatenciesRecorded {
-  // How many latencies were recorded: the length of the batch's
-  // `latencies`. Every editor startup milestone, editor latency and editor
+  // How many latencies were recorded: the lengths of the batch's
+  // `latencies` and `page_stalls` together. Every editor startup milestone, editor latency and editor
   // stall in the batch is recorded too and is not counted here, since none
   // names a workspace, so none is ever dropped.
   uint32 recorded = 1;
 }
 
-// Part of the batch named workspaces the daemon's registry no longer holds:
+// Part of the batch's `latencies` and `page_stalls` named workspaces the
+// daemon's registry no longer holds:
 // a workspace closed between the interaction and its report, which is an
 // ordinary schedule. Those latencies are dropped rather than recreating the
 // series the daemon deleted when the workspace closed.
