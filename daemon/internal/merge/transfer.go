@@ -177,10 +177,10 @@ var (
 		gateRerun: "its run goes on on the test service, and the next boot's merge watches it again", keepsGateRun: true}
 	// suspendReturned is a workspace that came back to this daemon while its
 	// merges could not be taken back (adoptMerges). It took no run, so it
-	// says nothing of one: it stands so that a restart or a hold, which take
-	// nothing of a workspace another daemon has, takes these back.
+	// says nothing of one: it stands so that a restart, which takes nothing
+	// of a workspace another daemon has, takes these back.
 	suspendReturned = suspension{op: "daemon.merge.adopt", by: "its return from a transfer",
-		resumes: "it resumes at the step it recorded once a restart, a hold or another adoption takes the workspace's merges back"}
+		resumes: "it resumes at the step it recorded once a restart or another adoption takes the workspace's merges back"}
 )
 
 // suspendLocked marks R suspending for WHY. It is the ONE way a run starts
@@ -525,7 +525,7 @@ func (o *orchestrator) keepReturned(ws ids.WorkspaceID) {
 	}
 	o.mu.Unlock()
 	if returned {
-		o.deps.Log.Global().Info(suspendReturned.op, "the workspace came back but its merges could not be taken; its next restart, hold or adoption here takes them",
+		o.deps.Log.Global().Info(suspendReturned.op, "the workspace came back but its merges could not be taken; its next restart or adoption here takes them",
 			dlog.Context{"workspace": string(ws)})
 	}
 }
