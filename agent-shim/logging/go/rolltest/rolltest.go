@@ -1,11 +1,13 @@
 // Package rolltest is what a test of a log's owner stands on to see what the
-// owner records of the log's rolls (logging.RollReport): a log at its cap, the two
+// owner records of the log's rolls (logging.RollReport): a log at its cap, the
 // ways its next roll does not go as a roll does, and the record that must follow.
 package rolltest
 
 import (
 	"bytes"
+	"errors"
 	"io"
+	"io/fs"
 	"os"
 	"syscall"
 	"testing"
@@ -57,14 +59,54 @@ func Occupy(t testing.TB, path string) {
 	}
 }
 
-// Record is what an owner must have recorded of a roll that stopped as the
-// replacement was opened, the log standing at its cap.
+// RolledByAnother has another process roll the log at path, and hold the fresh file
+// for the rest of the test.
+func RolledByAnother(t testing.TB, path string) {
+	t.Helper()
+	other, err := logging.OpenRotating(path, Cap, logging.DefaultBackups)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = other.Close() })
+	if err := other.Roll(); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// RequireJoined fails the test unless log, of cap Cap and with one generation
+// before RolledByAnother, was written since to the file that put at its path: it
+// holds it, moved no generation itself, rolls at the cap again, and its file has
+// MODE.
+func RequireJoined(t testing.TB, log *logging.RotatingFile, mode os.FileMode) {
+	t.Helper()
+	held, err := log.File().Stat()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if named, err := os.Stat(log.Path()); err != nil || !os.SameFile(held, named) {
+		t.Errorf("the log is not on the file at its path (%v)", err)
+	}
+	if held.Mode().Perm() != mode {
+		t.Errorf("the file's mode is %o, want %o", held.Mode().Perm(), mode)
+	}
+	if _, err := os.Stat(log.Path() + ".2"); !errors.Is(err, fs.ErrNotExist) {
+		t.Errorf("stat of a second generation = %v, want none made", err)
+	}
+	if room := int(Cap - log.Size()); log.RollsBefore(room) || !log.RollsBefore(room+1) {
+		t.Errorf("the log does not roll at its cap, %d bytes on", room)
+	}
+}
+
+// Record is what an owner must have recorded of a roll of a log at its cap: one
+// that stopped as the replacement was opened, or, when Joined, one that found the
+// fresh file of RolledByAnother.
 type Record struct {
 	Operation string
 	Level     string
 	// Log is the log's path, and Cap its cap.
-	Log string
-	Cap int64
+	Log    string
+	Cap    int64
+	Joined bool
 }
 
 // Require fails the test unless one record of want.Operation is in RECORDS and
@@ -84,9 +126,13 @@ func Require(t testing.TB, records []map[string]any, want Record) map[string]any
 	if found[0]["level"] != want.Level {
 		t.Errorf("level = %v, want %s", found[0]["level"], want.Level)
 	}
+	step, size := logging.StepOpen, want.Cap
+	if want.Joined {
+		step, size = logging.StepJoin, 0
+	}
 	ctx, _ := found[0]["context"].(map[string]any)
 	for name, value := range map[string]any{
-		"log": want.Log, "step": logging.StepOpen, "rolled": false, "size_bytes": float64(want.Cap), "cap_bytes": float64(want.Cap),
+		"log": want.Log, "step": step, "rolled": want.Joined, "size_bytes": float64(size), "cap_bytes": float64(want.Cap),
 	} {
 		if ctx[name] != value {
 			t.Errorf("%s = %v, want %v", name, ctx[name], value)

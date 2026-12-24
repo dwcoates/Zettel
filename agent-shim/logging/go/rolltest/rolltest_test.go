@@ -1,6 +1,7 @@
 package rolltest
 
 import (
+	"os"
 	"path/filepath"
 	"testing"
 
@@ -71,6 +72,33 @@ func TestAnUnblockedLogRolls(t *testing.T) {
 	}
 }
 
+func TestALogRolledByAnotherJoinsItsFile(t *testing.T) {
+	// Arrange
+	log, path := atCap(t)
+	info, err := os.Stat(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	before := &judged{TB: t}
+	RolledByAnother(t, path)
+	RequireJoined(before, log, info.Mode().Perm())
+
+	// Act
+	outcome, err := log.TryRoll()
+
+	// Assert
+	if err != nil || outcome != logging.RollJoined {
+		t.Errorf("TryRoll = %v, %v; want the file joined", outcome, err)
+	}
+	if _, err := log.Write([]byte("{}\n")); err != nil {
+		t.Fatal(err)
+	}
+	RequireJoined(t, log, info.Mode().Perm())
+	if !before.failed {
+		t.Error("RequireJoined passes a log still on its old file")
+	}
+}
+
 // judged is a testing.TB that only notes that it failed.
 type judged struct {
 	testing.TB
@@ -87,12 +115,16 @@ func TestRequireJudgesEveryValue(t *testing.T) {
 			"log": want.Log, "step": logging.StepOpen, "rolled": false, "size_bytes": float64(Cap), "cap_bytes": float64(Cap), "cause": "no room",
 		}}
 	}
+	joined := func(rec, ctx map[string]any) {
+		ctx["step"], ctx["rolled"], ctx["size_bytes"] = logging.StepJoin, true, 0.0
+	}
 	tests := []struct {
 		name   string
 		spoil  func(rec, ctx map[string]any)
 		refuse bool
 	}{
 		{"a sound record", func(_, _ map[string]any) {}, false},
+		{"a join, where a failure is wanted", joined, true},
 		{"another level", func(rec, _ map[string]any) { rec["level"] = "info" }, true},
 		{"no log", func(_, ctx map[string]any) { delete(ctx, "log") }, true},
 		{"no step", func(_, ctx map[string]any) { delete(ctx, "step") }, true},

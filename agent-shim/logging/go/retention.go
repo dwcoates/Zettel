@@ -50,7 +50,8 @@ const DefaultExpireInterval = time.Hour
 // ExpireResult is what one Expire did.
 type ExpireResult struct {
 	// RolledCurrent says the current generation was past the retention and
-	// was rolled away, so the next write starts a fresh file.
+	// was rolled away, so the next write starts a fresh file. It does not say
+	// so of a writer that joined another process's file (RollJoined).
 	RolledCurrent bool
 	// Removed are the generation files removed, oldest slot last.
 	Removed []string
@@ -141,11 +142,11 @@ func (r *RotatingFile) Expire(now time.Time) (ExpireResult, error) {
 	}
 	var result ExpireResult
 	if expired {
-		held := r.f
-		if err := r.rollKeepingLocked(); err != nil {
+		outcome, err := r.rollKeepingLocked()
+		if err != nil {
 			return ExpireResult{}, fmt.Errorf("roll the expired current generation: %w", err)
 		}
-		result.RolledCurrent = r.f != held
+		result.RolledCurrent = outcome == RollMade
 	}
 	removed, err := r.expireGenerationsLocked(now)
 	result.Removed = removed

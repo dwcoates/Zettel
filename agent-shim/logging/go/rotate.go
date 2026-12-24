@@ -189,18 +189,25 @@ func openLockedWith(open openFunc, path string, flag int, perm os.FileMode) (*os
 
 // namesFile answers whether path names the file f has open.
 func namesFile(path string, f *os.File) (bool, error) {
+	same, _, err := fileAt(path, f)
+	return same, err
+}
+
+// fileAt answers whether path names the file f has open, and whether it names
+// nothing at all.
+func fileAt(path string, f *os.File) (same, absent bool, err error) {
 	held, err := f.Stat()
 	if err != nil {
-		return false, fmt.Errorf("stat the open rotating log %q: %w", path, err)
+		return false, false, fmt.Errorf("stat the open rotating log %q: %w", path, err)
 	}
 	named, err := os.Stat(path)
 	if errors.Is(err, fs.ErrNotExist) {
-		return false, nil
+		return false, true, nil
 	}
 	if err != nil {
-		return false, fmt.Errorf("stat rotating log path %q: %w", path, err)
+		return false, false, fmt.Errorf("stat rotating log path %q: %w", path, err)
 	}
-	return os.SameFile(held, named), nil
+	return os.SameFile(held, named), false, nil
 }
 
 // closeAfter closes f and answers cause joined with any close failure.
@@ -250,7 +257,7 @@ func (r *RotatingFile) writeLocked(p []byte) (int, error) {
 		return 0, fmt.Errorf("rotating log %q is closed", r.path)
 	}
 	if r.rollsBeforeLocked(len(p)) {
-		if err := r.rollKeepingLocked(); err != nil {
+		if _, err := r.rollKeepingLocked(); err != nil {
 			return 0, err
 		}
 	}
@@ -268,7 +275,8 @@ func (r *RotatingFile) appendLocked(p []byte) (int, error) {
 // the descriptor, which it does even when the file refuses the last of it. A
 // closed writer refuses further writes rather than silently dropping them.
 //
-// A RollReport its owner did not take is part of the error, so none is lost.
+// A failed roll whose report the owner did not take is part of the error, so none
+// is lost. A roll left to another process is no failure and is dropped.
 func (r *RotatingFile) Close() error {
 	r.mu.Lock()
 	defer r.mu.Unlock()
@@ -281,9 +289,7 @@ func (r *RotatingFile) Close() error {
 	if err := f.Close(); err != nil {
 		errs = append(errs, fmt.Errorf("close rotating log %q: %w", r.path, err))
 	}
-	for i := range r.kept {
-		errs = append(errs, &r.kept[i])
-	}
+	errs = append(errs, rollFailures(r.kept)...)
 	r.kept = nil
 	return errors.Join(errs...)
 }

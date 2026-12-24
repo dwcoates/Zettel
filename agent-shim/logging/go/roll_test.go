@@ -553,6 +553,9 @@ func TestAWriterJoinsTheFileAnotherProcessPutAtThePath(t *testing.T) {
 				t.Fatalf("err = %v, want none", err)
 			}
 			files := family(t, path)
+			if w.RollsBefore(32-int(w.Size())) || !w.RollsBefore(33-int(w.Size())) {
+				t.Errorf("the log of %d bytes does not roll at its cap of 32", w.Size())
+			}
 			if !strings.HasPrefix(files["svc.log"], "theirs\n") || files["svc.log.held"] != "current\ncount\n" ||
 				files["svc.log.1"] != "gen1\n" || files["svc.log.3"] != "gen3\n" || len(files) != 5 {
 				t.Errorf("the family is %v, want the file joined and nothing rolled", files)
@@ -586,6 +589,150 @@ func TestAWriterThatCannotJoinGoesOnWithItsFile(t *testing.T) {
 	}
 	if got := onlyReport(t, w); got.Step != StepJoin || got.Rolled || got.Elsewhere || !errors.Is(got.Cause, syscall.EMFILE) {
 		t.Errorf("reported %+v, want the failed join", got)
+	}
+}
+
+func TestAWriterThatJoinsAndCannotCloseItsOldFileReportsAFailure(t *testing.T) {
+	// Arrange: the joined file stands two bytes under the cap.
+	f := &faults{}
+	w, path := fullFamily(t, f)
+	rolledByAnother(t, path)
+	theirs := strings.Repeat("t", 30)
+	if err := os.WriteFile(path, []byte(theirs), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	held := w.f
+	f.open = func(name string) error {
+		if filepath.Base(name) == "svc.log" {
+			return held.Close()
+		}
+		return nil
+	}
+
+	// Act
+	outcome, err := w.TryRoll()
+
+	// Assert
+	if err != nil || outcome != RollJoined {
+		t.Errorf("TryRoll = %v, %v; want the file joined", outcome, err)
+	}
+	got := onlyReport(t, w)
+	if got.Step != StepCloseRetired || !got.Rolled || got.Elsewhere || !errors.Is(got.Cause, fs.ErrClosed) || !errors.Is(got.Cause, errJoined) {
+		t.Errorf("reported %+v, want the failed close of a join", got)
+	}
+	if w.RollsBefore(2) || !w.RollsBefore(3) {
+		t.Error("the joined file does not roll at its cap")
+	}
+}
+
+func TestALogRemovedFromItsPathIsCreatedAgain(t *testing.T) {
+	// Arrange: a count is still held back as somebody removes the log.
+	w, path := fullFamily(t, &faults{})
+	if err := os.Chmod(path, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	released := 0
+	w.BeforeRelease(func(io.Writer) error { released++; return nil })
+	mustRemove(t, path)
+	record := strings.Repeat("x", 30) + "\n"
+
+	// Act
+	mustWrite(t, w, record)
+
+	// Assert: the record is at the path, the history where it was.
+	want := map[string]string{"svc.log": record, "svc.log.1": "gen1\n", "svc.log.2": "gen2\n", "svc.log.3": "gen3\n"}
+	if got := family(t, path); !reflect.DeepEqual(got, want) {
+		t.Errorf("the family is %v, want %v", got, want)
+	}
+	got := onlyReport(t, w)
+	if got.Step != StepRecreate || !got.Rolled || got.Elsewhere || got.Size != 0 || !errors.Is(got.Cause, errRemoved) {
+		t.Errorf("reported %+v, want the removed log, and no word of another process", got)
+	}
+	if released != 0 {
+		t.Error("what was held back was written to the removed file")
+	}
+	if info, err := os.Stat(path); err != nil || info.Mode().Perm() != 0o600 {
+		t.Errorf("stat = %v, %v; want mode 600", info, err)
+	}
+	if lock := lockOutcomeOf(t, path); lock != lockHeld {
+		t.Errorf("lock outcome on the fresh file = %v, want it held", lock)
+	}
+	if w.RollsBefore(1) || !w.RollsBefore(2) {
+		t.Error("the fresh file does not roll at its cap")
+	}
+}
+
+func TestOnlyABareRollElsewhereIsNoFailure(t *testing.T) {
+	tests := []struct {
+		name  string
+		cause error
+		want  bool
+	}{
+		{"another process at work", errElsewhere, true},
+		{"and a real error with it", errors.Join(errElsewhere, errShort), false},
+		{"a real error", errShort, false},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange
+			w, _ := fullFamily(t, &faults{})
+
+			// Act
+			report, ok := AsRollReport(w.stoppedLocked(StepOpen, false, tt.cause))
+
+			// Assert
+			if !ok || report.Elsewhere != tt.want || !errors.Is(report.Cause, tt.cause) {
+				t.Errorf("report = %+v, want elsewhere %v", report, tt.want)
+			}
+		})
+	}
+}
+
+func TestTryRoll(t *testing.T) {
+	tests := []struct {
+		name    string
+		arrange func(t *testing.T, w *RotatingFile, f *faults)
+		want    RollOutcome
+		// kept is the step of the one report kept, "" for none.
+		kept    string
+		refused bool
+	}{
+		{"a roll", func(*testing.T, *RotatingFile, *faults) {}, RollMade, "", false},
+		{"one that fails", func(_ *testing.T, _ *RotatingFile, f *faults) { *f = *failingAt(StepInstall, errShort) }, RollStayed, StepInstall, false},
+		{"one that fails at its end", func(_ *testing.T, _ *RotatingFile, f *faults) { f.remove = failsFor(errShort, "svc.log.4") }, RollMade, StepDropOldest, false},
+		{"a join", func(t *testing.T, w *RotatingFile, _ *faults) { rolledByAnother(t, w.path) }, RollJoined, StepJoin, false},
+		{"a removed log", func(t *testing.T, w *RotatingFile, _ *faults) { mustRemove(t, w.path) }, RollJoined, StepRecreate, false},
+		{"one whose file refuses what is held back", func(_ *testing.T, w *RotatingFile, _ *faults) {
+			w.BeforeRelease(func(io.Writer) error { return errFull })
+		}, RollStayed, "", true},
+		{"a closed log", func(t *testing.T, w *RotatingFile, _ *faults) {
+			if err := w.Close(); err != nil {
+				t.Fatal(err)
+			}
+		}, RollStayed, "", true},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange
+			f := &faults{}
+			w, _ := fullFamily(t, f)
+			tt.arrange(t, w, f)
+
+			// Act
+			outcome, err := w.TryRoll()
+
+			// Assert
+			if outcome != tt.want || (err != nil) != tt.refused {
+				t.Errorf("TryRoll = %v, %v; want %v and an error %v", outcome, err, tt.want, tt.refused)
+			}
+			kept := ""
+			for _, report := range w.TakeRollReports() {
+				kept += report.Step
+			}
+			if kept != tt.kept {
+				t.Errorf("kept %q, want %q", kept, tt.kept)
+			}
+		})
 	}
 }
 
@@ -754,21 +901,32 @@ func TestTheEndOfARollThatFails(t *testing.T) {
 	}
 }
 
-func TestCloseAnswersTheReportsNobodyTook(t *testing.T) {
+func TestCloseAnswersTheFailuresNobodyTook(t *testing.T) {
 	tests := []struct {
-		name string
-		take bool
+		name    string
+		arrange func(t *testing.T, w *RotatingFile, f *faults)
+		take    bool
+		// want is the step of the failure answered, "" for none.
+		want string
 	}{
-		{"taken", true},
-		{"left", false},
+		{"a failure", func(_ *testing.T, _ *RotatingFile, f *faults) { *f = *failingAt(StepOpen, errShort) }, false, StepOpen},
+		{"a failure somebody took", func(_ *testing.T, _ *RotatingFile, f *faults) { *f = *failingAt(StepOpen, errShort) }, true, ""},
+		{"a removed log", func(t *testing.T, w *RotatingFile, _ *faults) { mustRemove(t, w.path) }, false, StepRecreate},
+		{"a join", func(t *testing.T, w *RotatingFile, _ *faults) { rolledByAnother(t, w.path) }, false, ""},
+		{"another process's roll", func(t *testing.T, w *RotatingFile, _ *faults) {
+			holdExclusive(t, ReplacementPath(w.path))
+		}, false, ""},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			// Arrange
 			f := &faults{}
 			w, _ := fullFamily(t, f)
-			*f = *failingAt(StepOpen, errShort)
+			tt.arrange(t, w, f)
 			mustWrite(t, w, strings.Repeat("x", 30)+"\n")
+			if len(w.kept) != 1 {
+				t.Fatalf("kept %v, want one report", w.kept)
+			}
 			if tt.take {
 				onlyReport(t, w)
 			}
@@ -778,27 +936,26 @@ func TestCloseAnswersTheReportsNobodyTook(t *testing.T) {
 			again := w.Close()
 
 			// Assert
-			if report, left := AsRollReport(err); left == tt.take || (left && report.Step != StepOpen) {
-				t.Errorf("Close = %v, want the report only when nobody took it", err)
+			report, left := AsRollReport(err)
+			if left != (tt.want != "") || report.Step != tt.want || (err != nil) != left {
+				t.Errorf("Close = %v, want the failure %q alone", err, tt.want)
 			}
-			if tt.take && err != nil || again != nil {
-				t.Errorf("Close = %v, then %v; want nothing else", err, again)
+			if again != nil || len(w.TakeRollReports()) != 0 {
+				t.Errorf("a second Close = %v, want nothing left", again)
 			}
 		})
 	}
 }
 
-func TestAnOwnersOwnReportsAreKept(t *testing.T) {
+func TestAnOwnersOwnStepIsKept(t *testing.T) {
 	// Arrange
 	w, path := fullFamily(t, &faults{})
-	answered := RollReport{Path: path, Size: 8, Cap: 32, Step: StepOpen, Cause: errShort}
 
 	// Act
-	w.Keep(answered)
 	w.KeepOwnStep("refresh_link", errFull)
 
 	// Assert
-	want := []RollReport{answered, {Path: path, Size: 8, Cap: 32, Step: "refresh_link", Rolled: true, Cause: errFull}}
+	want := []RollReport{{Path: path, Size: 8, Cap: 32, Step: "refresh_link", Rolled: true, Cause: errFull}}
 	if got := TakeRollReports(w); !reflect.DeepEqual(got, want) {
 		t.Errorf("reports = %+v, want %+v", got, want)
 	}
@@ -828,6 +985,18 @@ func TestWithRollReports(t *testing.T) {
 	}
 	if left := w.TakeRollReports(); len(left) != 0 {
 		t.Errorf("still kept: %v", left)
+	}
+}
+
+func TestWithRollReportsLeavesOutAnotherProcessesRoll(t *testing.T) {
+	// Arrange
+	w, path := fullFamily(t, &faults{})
+	rolledByAnother(t, path)
+	mustWrite(t, w, strings.Repeat("x", 30)+"\n")
+
+	// Act and Assert
+	if got := WithRollReports(w, errFull); got != errFull {
+		t.Errorf("the cause is %v, want it unchanged by a join", got)
 	}
 }
 
@@ -905,5 +1074,23 @@ func TestAnExpiryWhoseRollFails(t *testing.T) {
 				t.Errorf("the next Expire = %+v, %v; want it rolled", again, retried)
 			}
 		})
+	}
+}
+
+func TestAnExpiryThatJoinsRolledNothing(t *testing.T) {
+	// Arrange: the file held is past the retention, and another process has rolled it.
+	w, path := fullFamily(t, &faults{})
+	writeAged(t, path, "current\n", expired)
+	rolledByAnother(t, path)
+
+	// Act
+	result, err := w.Expire(retentionNow)
+
+	// Assert
+	if err != nil || result.RolledCurrent {
+		t.Errorf("Expire = %+v, %v; want no word of a roll", result, err)
+	}
+	if got := onlyReport(t, w); got.Step != StepJoin {
+		t.Errorf("reported %+v, want the join", got)
 	}
 }
