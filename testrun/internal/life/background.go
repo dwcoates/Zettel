@@ -25,7 +25,8 @@ const slowestStep = 244 * time.Millisecond
 //
 // A LOOP CANCELLED BUT NOT JOINED STARTS ONE MORE STEP. Its select picks at
 // random among ready cases, so a tick that arrives with the cancellation
-// runs one more step, and the governor's step runs `ioreg` and `pmset`. Run
+// runs one more step, and a step may start a command (the governor's ran
+// `ioreg` and `pmset` until 2026-12-24). Run
 // 79559 (2026-11-24) passed every unit, then its reap found `ioreg` started
 // after the kill and failed the run. Stop returns only once every loop has,
 // so no loop's command can start after it.

@@ -1,6 +1,7 @@
 package hostcpu
 
 import (
+	"errors"
 	"math"
 	"runtime"
 	"strings"
@@ -20,9 +21,10 @@ func TestBusy(t *testing.T) {
 		{name: "nice time is busy time", now: Times{User: 10, System: 5, Idle: 90, Nice: 15}, want: 0.5},
 		{name: "a wholly idle interval", now: Times{User: 10, System: 5, Idle: 100, Nice: 5}, want: 0},
 		{name: "a wholly busy interval", now: Times{User: 30, System: 5, Idle: 80, Nice: 5}, want: 1},
-		{name: "counters that did not move are refused", now: prev, wantErr: "did not move forward"},
-		{name: "counters that went backwards are refused", now: Times{User: 1, System: 1, Idle: 1, Nice: 1}, wantErr: "did not move forward"},
-		{name: "busy time that went backwards is refused", now: Times{User: 5, System: 5, Idle: 120, Nice: 5}, wantErr: "did not move forward"},
+		{name: "counters that did not move answer that they stand still", now: prev, wantErr: "no CPU counter moved"},
+		{name: "counters that went backwards are refused", now: Times{User: 1, System: 1, Idle: 1, Nice: 1}, wantErr: "ran backwards"},
+		{name: "busy time that went backwards is refused", now: Times{User: 5, System: 5, Idle: 120, Nice: 5}, wantErr: "ran backwards"},
+		{name: "idle time that went backwards is refused", now: Times{User: 20, System: 5, Idle: 70, Nice: 5}, wantErr: "ran backwards"},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -40,6 +42,37 @@ func TestBusy(t *testing.T) {
 				t.Fatalf("Busy = %v, %v; want %v", got, err, tc.want)
 			}
 		})
+	}
+}
+
+func TestBusyReadsAHostWithNoIdleTimeAsWhollyBusy(t *testing.T) {
+	// Arrange: counters as the kernel's ticks give them, over enough busy
+	// intervals that differencing the totals rounds some above the whole.
+	const idle, nice = 9000000.0 / 100, 1234.0 / 100
+	for i := range 100000 {
+		prev := Times{User: float64(5000000+i*7) / 100, System: float64(3000000+i*3) / 100, Idle: idle, Nice: nice}
+		now := Times{User: float64(5000000+i*7+1200) / 100, System: float64(3000000+i*3+400) / 100, Idle: idle, Nice: nice}
+
+		// Act
+		got, err := now.Busy(prev)
+
+		// Assert
+		if err != nil || got != 1 {
+			t.Fatalf("interval %d: Busy = %v, %v; want exactly 1", i, got, err)
+		}
+	}
+}
+
+func TestBusyAnswersErrStillForCountersThatStandStill(t *testing.T) {
+	// Arrange
+	read := Times{User: 10, System: 5, Idle: 80, Nice: 5}
+
+	// Act
+	_, err := read.Busy(read)
+
+	// Assert
+	if !errors.Is(err, ErrStill) {
+		t.Fatalf("Busy = %v; want ErrStill", err)
 	}
 }
 
