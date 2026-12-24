@@ -2,12 +2,17 @@ package wsm
 
 import (
 	"context"
+	"database/sql"
 	"errors"
+	"fmt"
+	"reflect"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
 	"zettel/daemon/internal/dlog"
+	"zettel/daemon/internal/sqlrows"
 )
 
 var raceTest = RaceFindingRef{Suite: "e2e", Test: "TestLanding"}
@@ -460,6 +465,433 @@ func TestTheRaceFindingsLayoutStartsEmpty(t *testing.T) {
 			// Assert
 			if got := rawScalar[int](t, path, "SELECT count(*) FROM "+table); got != 0 {
 				t.Fatalf("%s holds %d rows, want none", table, got)
+			}
+		})
+	}
+}
+
+// otherRaceTest is a second test, whose candidates are its own.
+var otherRaceTest = RaceFindingRef{Suite: "daemon", Test: "TestOther"}
+
+// passUnder is LANDING's pass under DIGEST.
+func passUnder(digest string) TestPass { return TestPass{Ref: raceTest, InputsDigest: digest} }
+
+// unmatchedUnder is LANDING's pass under DIGEST, unmatched among DIGESTS and
+// MERGES.
+func unmatchedUnder(digest string, digests, merges []string) UnmatchedPass {
+	return UnmatchedPass{Pass: passUnder(digest), CandidateDigests: digests, Merges: merges}
+}
+
+func TestPassesOfOneCallAreSettledInOrder(t *testing.T) {
+	twoDigests := []GateTestFailure{failedIn("merge-a", "d1", instant), failedIn("merge-b", "d2", instant.Add(time.Hour))}
+	both := unmatchedUnder("d3", []string{"d1", "d2"}, []string{"merge-a", "merge-b"})
+	tests := []struct {
+		name     string
+		failures []GateTestFailure
+		passes   []TestPass
+		// wantRecurrences are the promotions' tests and recurrences, in order.
+		wantRecurrences []string
+		wantUnmatched   []UnmatchedPass
+	}{
+		{name: "a pass after a match is judged against what the match left",
+			failures: twoDigests, passes: []TestPass{passUnder("d1"), passUnder("d3")},
+			wantRecurrences: []string{"e2e/TestLanding 1"},
+			wantUnmatched:   []UnmatchedPass{unmatchedUnder("d3", []string{"d2"}, []string{"merge-b"})}},
+		{name: "a pass before a match is judged against every candidate",
+			failures: twoDigests, passes: []TestPass{passUnder("d3"), passUnder("d1")},
+			wantRecurrences: []string{"e2e/TestLanding 1"}, wantUnmatched: []UnmatchedPass{both}},
+		{name: "a pass under each digest promotes each",
+			failures: twoDigests, passes: []TestPass{passUnder("d2"), passUnder("d1")},
+			wantRecurrences: []string{"e2e/TestLanding 1", "e2e/TestLanding 2"}},
+		{name: "a pass after its test's only candidate was promoted is nothing",
+			failures: twoDigests[:1], passes: []TestPass{passUnder("d1"), passUnder("d3")},
+			wantRecurrences: []string{"e2e/TestLanding 1"}},
+		{name: "a matching pass repeated is unmatched among the candidates left",
+			failures: twoDigests, passes: []TestPass{passUnder("d1"), passUnder("d1")},
+			wantRecurrences: []string{"e2e/TestLanding 1"},
+			wantUnmatched:   []UnmatchedPass{unmatchedUnder("d1", []string{"d2"}, []string{"merge-b"})}},
+		{name: "a matching pass repeated with no candidate left is nothing",
+			failures: twoDigests[:1], passes: []TestPass{passUnder("d1"), passUnder("d1")},
+			wantRecurrences: []string{"e2e/TestLanding 1"}},
+		{name: "an unmatched pass repeated is unmatched twice",
+			failures: twoDigests, passes: []TestPass{passUnder("d3"), passUnder("d3")},
+			wantUnmatched: []UnmatchedPass{both, both}},
+		{name: "one pass promotes every merge that failed under its digest",
+			failures:        []GateTestFailure{failedIn("merge-a", "d1", instant), failedIn("merge-b", "d1", instant.Add(time.Hour))},
+			passes:          []TestPass{passUnder("d1")},
+			wantRecurrences: []string{"e2e/TestLanding 2"}},
+		{name: "each test is judged by its own candidates, in the order of the passes",
+			failures: append([]GateTestFailure{
+				{Ref: otherRaceTest, InputsDigest: "o1", Merge: "merge-c", FailedAt: instant},
+				{Ref: otherRaceTest, InputsDigest: "o2", Merge: "merge-d", FailedAt: instant},
+			}, twoDigests...),
+			passes:          []TestPass{passUnder("o1"), {Ref: otherRaceTest, InputsDigest: "o1"}, passUnder("d1"), {Ref: otherRaceTest, InputsDigest: "d1"}},
+			wantRecurrences: []string{"daemon/TestOther 1", "e2e/TestLanding 1"},
+			wantUnmatched: []UnmatchedPass{
+				unmatchedUnder("o1", []string{"d1", "d2"}, []string{"merge-a", "merge-b"}),
+				{Pass: TestPass{Ref: otherRaceTest, InputsDigest: "d1"}, CandidateDigests: []string{"o2"}, Merges: []string{"merge-d"}},
+			}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange
+			s, _ := testStore(t)
+			repo := RepoKey(t.TempDir())
+			recordFailures(t, s, repo, tt.failures...)
+
+			// Act
+			got, err := s.PromoteRaces(context.Background(), repo, tt.passes)
+
+			// Assert
+			if err != nil {
+				t.Fatalf("PromoteRaces: %v", err)
+			}
+			var recurrences []string
+			for _, p := range got.Promoted {
+				recurrences = append(recurrences, fmt.Sprintf("%s %d", p.Finding.Ref, p.Finding.Recurrences))
+			}
+			if !slices.Equal(recurrences, tt.wantRecurrences) {
+				t.Errorf("promoted = %q, want %q", recurrences, tt.wantRecurrences)
+			}
+			if !reflect.DeepEqual(got.Unmatched, tt.wantUnmatched) {
+				t.Errorf("Unmatched = %+v, want %+v", got.Unmatched, tt.wantUnmatched)
+			}
+		})
+	}
+}
+
+func TestAnotherRepositorysCandidateIsNeverMatched(t *testing.T) {
+	// Arrange
+	s, _ := testStore(t)
+	repo, foreign := RepoKey(t.TempDir()), RepoKey(t.TempDir())
+	recordFailures(t, s, foreign, failedIn("merge-a", "d1", instant))
+
+	// Act
+	got, err := s.PromoteRaces(context.Background(), repo, []TestPass{passUnder("d1"), passUnder("d2")})
+
+	// Assert
+	if err != nil || len(got.Promoted) != 0 || len(got.Unmatched) != 0 {
+		t.Fatalf("PromoteRaces = %+v, %v; want nothing of another repository's candidate", got, err)
+	}
+}
+
+// TestOnlyAMatchOpensATransaction pins what a run's passes cost the state
+// database: one operation, and no commit, unless one of them matched.
+func TestOnlyAMatchOpensATransaction(t *testing.T) {
+	tests := []struct {
+		name       string
+		passes     []TestPass
+		wantOps    int
+		wantCommit bool
+	}{
+		{name: "no pass", wantOps: 0},
+		{name: "passes of tests with no candidate", passes: []TestPass{{Ref: otherRaceTest, InputsDigest: "d1"}, {Ref: otherRaceTest, InputsDigest: "d2"}}, wantOps: 1},
+		{name: "passes under other digests alone", passes: []TestPass{passUnder("d2"), passUnder("d3")}, wantOps: 1},
+		{name: "a pass that matches", passes: []TestPass{passUnder("d2"), passUnder("d1")}, wantOps: 2, wantCommit: true},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange
+			s, _ := testStore(t)
+			repo := RepoKey(t.TempDir())
+			recordFailures(t, s, repo, failedIn("merge-a", "d1", instant))
+			before, commit := s.conns.next, s.nextCommit()
+
+			// Act
+			_, err := s.PromoteRaces(context.Background(), repo, tt.passes)
+
+			// Assert
+			if err != nil {
+				t.Fatalf("PromoteRaces: %v", err)
+			}
+			if ops := s.conns.next - before; ops != tt.wantOps {
+				t.Errorf("operations on the connection = %d, want %d", ops, tt.wantOps)
+			}
+			committed := false
+			select {
+			case <-commit:
+				committed = true
+			default:
+			}
+			if committed != tt.wantCommit {
+				t.Errorf("committed = %v, want %v", committed, tt.wantCommit)
+			}
+		})
+	}
+}
+
+// TestACandidateTakenAfterThePlanPromotesNothing pins the write's second look:
+// a candidate another call promoted between the read and the transaction is not
+// promoted twice, and its pass is settled by what still stands.
+func TestACandidateTakenAfterThePlanPromotesNothing(t *testing.T) {
+	tests := []struct {
+		name          string
+		failures      []GateTestFailure
+		passes        []TestPass
+		wantPromoted  int
+		wantUnmatched []UnmatchedPass
+		// wantRecurrences is LANDING's, the other call's promotion included.
+		wantRecurrences int
+	}{
+		{name: "no candidate of its test left is nothing",
+			failures: []GateTestFailure{failedIn("merge-a", "d1", instant)}, passes: []TestPass{passUnder("d1")}, wantRecurrences: 1},
+		{name: "candidates left under other digests make it unmatched, in its place",
+			failures:        []GateTestFailure{failedIn("merge-a", "d1", instant), failedIn("merge-b", "d2", instant)},
+			passes:          []TestPass{passUnder("d1"), passUnder("d3")},
+			wantRecurrences: 1,
+			wantUnmatched: []UnmatchedPass{
+				unmatchedUnder("d1", []string{"d2"}, []string{"merge-b"}),
+				unmatchedUnder("d3", []string{"d2"}, []string{"merge-b"}),
+			}},
+		{name: "a later match of the same call still promotes",
+			failures:     []GateTestFailure{failedIn("merge-a", "d1", instant), failedIn("merge-b", "d2", instant)},
+			passes:       []TestPass{passUnder("d1"), passUnder("d2")},
+			wantPromoted: 1, wantRecurrences: 2,
+			wantUnmatched: []UnmatchedPass{unmatchedUnder("d1", []string{"d2"}, []string{"merge-b"})}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange
+			ctx := context.Background()
+			s, _ := testStore(t)
+			repo := RepoKey(t.TempDir())
+			recordFailures(t, s, repo, tt.failures...)
+			key, err := s.normalizedRepoKey("test.key", repo, dlog.Context{})
+			if err != nil {
+				t.Fatal(err)
+			}
+			candidates, err := raceCandidatesIn(ctx, s.db(), string(key))
+			if err != nil {
+				t.Fatal(err)
+			}
+			steps := planRaces(candidates, tt.passes)
+			if taken := promote(t, s, repo, "d1"); len(taken) != 1 {
+				t.Fatalf("the other call promoted %+v, want the candidate taken", taken)
+			}
+
+			// Act
+			got, err := s.settleRaces(ctx, "daemon.wsm.promote_races", dlog.Context{}, string(key), steps)
+
+			// Assert
+			if err != nil {
+				t.Fatalf("settleRaces: %v", err)
+			}
+			if len(got.Promoted) != tt.wantPromoted || !reflect.DeepEqual(got.Unmatched, tt.wantUnmatched) {
+				t.Errorf("settleRaces = %+v, want %d promoted and unmatched %+v", got, tt.wantPromoted, tt.wantUnmatched)
+			}
+			findings, err := s.RaceFindings(ctx, repo)
+			if err != nil || len(findings) != 1 || findings[0].Recurrences != tt.wantRecurrences {
+				t.Errorf("findings = %+v, %v; want one with %d recurrences", findings, err, tt.wantRecurrences)
+			}
+		})
+	}
+}
+
+// TestAReadOnlyHandleRefusesAPromotionThatWouldMatchNothing pins that the
+// refusal never depends on what the passes match.
+func TestAReadOnlyHandleRefusesAPromotionThatWouldMatchNothing(t *testing.T) {
+	// Arrange
+	log := dlog.NewTestLogger()
+	ro, err := OpenReadOnly(context.Background(), writableStore(t), WithUnsyncedWrites(), WithLogger(log))
+	if err != nil {
+		t.Fatalf("OpenReadOnly: %v", err)
+	}
+	defer ro.Close()
+
+	// Act
+	_, err = ro.PromoteRaces(context.Background(), RepoKey(t.TempDir()), []TestPass{passUnder("d1")})
+
+	// Assert
+	if !errors.Is(err, ErrReadOnly) {
+		t.Fatalf("PromoteRaces on a read-only handle = %v, want ErrReadOnly", err)
+	}
+	if !loggedOperation(log, "daemon.wsm.promote_races", "error") {
+		t.Fatalf("the read-only refusal was not logged at error: %v", log.Records())
+	}
+}
+
+func TestARaceStatementThatFailsIsAnsweredAndRecorded(t *testing.T) {
+	promoteOne := func(s *store, repo RepoKey) error {
+		got, err := s.PromoteRaces(context.Background(), repo, []TestPass{passUnder("d1")})
+		if len(got.Promoted) != 0 {
+			return fmt.Errorf("promoted %+v beside its error %w", got.Promoted, err)
+		}
+		return err
+	}
+	unpromoted := func(s *store, repo RepoKey) error {
+		_, err := s.UnpromotedGateFailures(context.Background(), repo, "merge-a", []TestPass{passUnder("d1")})
+		return err
+	}
+	findings := func(s *store, repo RepoKey) error {
+		_, err := s.RaceFindings(context.Background(), repo)
+		return err
+	}
+	tests := []struct {
+		name string
+		// gone is the table the failing statement reads or writes.
+		gone string
+		op   string
+		call func(s *store, repo RepoKey) error
+	}{
+		{name: "the candidates' read", gone: "queue_gate_failures", op: "daemon.wsm.promote_races", call: promoteOne},
+		{name: "the promotion's transaction", gone: "queue_race_finding_merges", op: "daemon.wsm.promote_races", call: promoteOne},
+		{name: "the unpromoted failures' candidates", gone: "queue_gate_failures", op: "daemon.wsm.unpromoted_gate_failures", call: unpromoted},
+		{name: "the unpromoted failures' findings", gone: "queue_race_finding_merges", op: "daemon.wsm.unpromoted_gate_failures", call: unpromoted},
+		{name: "the findings", gone: "queue_race_findings", op: "daemon.wsm.race_findings", call: findings},
+		{name: "the findings' merges", gone: "queue_race_finding_merges", op: "daemon.wsm.race_findings", call: findings},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange
+			s, log := testStore(t)
+			repo := RepoKey(t.TempDir())
+			recordFailures(t, s, repo, failedIn("merge-a", "d1", instant))
+			if _, err := s.db().Exec(`ALTER TABLE ` + tt.gone + ` RENAME TO set_aside`); err != nil {
+				t.Fatal(err)
+			}
+
+			// Act
+			err := tt.call(s, repo)
+
+			// Assert
+			if err == nil || !strings.Contains(err.Error(), "no such table: "+tt.gone) {
+				t.Fatalf("err = %v, want the statement's failure on %s", err, tt.gone)
+			}
+			if !loggedOperation(log, tt.op, "error") {
+				t.Fatalf("no ERROR record under %s: %+v", tt.op, log.Records())
+			}
+			if _, err := s.db().Exec(`ALTER TABLE set_aside RENAME TO ` + tt.gone); err != nil {
+				t.Fatal(err)
+			}
+			var candidates, promoted int
+			if err := s.db().QueryRow(`SELECT (SELECT count(*) FROM queue_gate_failures), (SELECT count(*) FROM queue_race_findings)`).Scan(&candidates, &promoted); err != nil {
+				t.Fatal(err)
+			}
+			if candidates != 1 || promoted != 0 {
+				t.Fatalf("%d candidates and %d findings stand, want the candidate alone", candidates, promoted)
+			}
+		})
+	}
+}
+
+func TestUnpromotedGateFailuresJudgesEachFailureByItsDigestInOrder(t *testing.T) {
+	// Arrange: LANDING was promoted under d1 and still stands under d2, OTHER
+	// was promoted, and the last test was never recorded.
+	s, _ := testStore(t)
+	repo := RepoKey(t.TempDir())
+	never := RaceFindingRef{Suite: "daemon", Test: "TestNever"}
+	recordFailures(t, s, repo, failedIn("merge-a", "d1", instant), failedIn("merge-a", "d2", instant),
+		GateTestFailure{Ref: otherRaceTest, InputsDigest: "o1", Merge: "merge-a", FailedAt: instant})
+	if _, err := s.PromoteRaces(context.Background(), repo, []TestPass{passUnder("d1"), {Ref: otherRaceTest, InputsDigest: "o1"}}); err != nil {
+		t.Fatal(err)
+	}
+
+	// Act
+	got, err := s.UnpromotedGateFailures(context.Background(), repo, "merge-a",
+		[]TestPass{{Ref: never, InputsDigest: "n1"}, {Ref: otherRaceTest, InputsDigest: "o1"}, passUnder("d1"), passUnder("d2")})
+
+	// Assert
+	if want := []RaceFindingRef{never, raceTest}; err != nil || !slices.Equal(got, want) {
+		t.Fatalf("UnpromotedGateFailures = %v, %v; want %v", got, err, want)
+	}
+}
+
+// TestRaceFindingsAnswersEachFindingWhole pins the listing against the
+// single read a promotion answers with: every field, each finding's own
+// merges, oldest first.
+func TestRaceFindingsAnswersEachFindingWhole(t *testing.T) {
+	// Arrange: OTHER was seen first, and LANDING's later merge was recorded
+	// before its earlier one.
+	s, _ := testStore(t)
+	repo := RepoKey(t.TempDir())
+	recordFailures(t, s, repo, failedIn("merge-late", "d1", instant.Add(2*time.Hour)), failedIn("merge-early", "d2", instant.Add(time.Hour)),
+		GateTestFailure{Ref: otherRaceTest, InputsDigest: "o1", Merge: "merge-early", FailedAt: instant, Failure: "other", Artifacts: "/o"})
+	promoted, err := s.PromoteRaces(context.Background(), repo, []TestPass{passUnder("d1"), passUnder("d2"), {Ref: otherRaceTest, InputsDigest: "o1"}})
+	if err != nil || len(promoted.Promoted) != 3 {
+		t.Fatalf("PromoteRaces = %+v, %v; want three promotions", promoted, err)
+	}
+
+	// Act
+	got, err := s.RaceFindings(context.Background(), repo)
+
+	// Assert
+	want := []RaceFinding{promoted.Promoted[2].Finding, promoted.Promoted[1].Finding}
+	if err != nil || !reflect.DeepEqual(got, want) {
+		t.Fatalf("RaceFindings = %+v, %v; want %+v", got, err, want)
+	}
+	if merges := got[1].Merges; !slices.Equal(merges, []string{"merge-early", "merge-late"}) {
+		t.Fatalf("merges = %q, want the oldest first", merges)
+	}
+}
+
+// countingQuerier counts the statements run through it.
+type countingQuerier struct {
+	sqlrows.Querier
+	statements int
+}
+
+func (c *countingQuerier) QueryContext(ctx context.Context, query string, args ...any) (*sql.Rows, error) {
+	c.statements++
+	return c.Querier.QueryContext(ctx, query, args...)
+}
+
+// TestARaceReadsStatementsDoNotGrowWithItsRows pins that no read of the race
+// tables runs a statement per row.
+func TestARaceReadsStatementsDoNotGrowWithItsRows(t *testing.T) {
+	const rows = 5
+	tests := []struct {
+		name string
+		read func(ctx context.Context, q sqlrows.Querier, repo string, asked []TestPass) (int, error)
+		want int
+	}{
+		{name: "the candidates", want: 1, read: func(ctx context.Context, q sqlrows.Querier, repo string, _ []TestPass) (int, error) {
+			got, err := raceCandidatesIn(ctx, q, repo)
+			return len(got), err
+		}},
+		{name: "the findings", want: 2, read: func(ctx context.Context, q sqlrows.Querier, repo string, _ []TestPass) (int, error) {
+			got, err := raceFindingsIn(ctx, q, repo)
+			return len(got), err
+		}},
+		{name: "the unpromoted failures", want: 2, read: func(ctx context.Context, q sqlrows.Querier, repo string, asked []TestPass) (int, error) {
+			got, err := unpromotedIn(ctx, q, repo, "merge-a", asked)
+			return len(got), err
+		}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange: ROWS tests, each with a finding and a candidate.
+			ctx := context.Background()
+			s, _ := testStore(t)
+			repo := RepoKey(t.TempDir())
+			var promoted, standing []TestPass
+			var failures []GateTestFailure
+			for i := range rows {
+				ref := RaceFindingRef{Suite: "daemon", Test: fmt.Sprintf("Test%d", i)}
+				promoted = append(promoted, TestPass{Ref: ref, InputsDigest: "d1"})
+				standing = append(standing, TestPass{Ref: ref, InputsDigest: "d2"})
+				for _, digest := range []string{"d1", "d2"} {
+					failures = append(failures, GateTestFailure{Ref: ref, InputsDigest: digest, Merge: "merge-a", FailedAt: instant})
+				}
+			}
+			recordFailures(t, s, repo, failures...)
+			if _, err := s.PromoteRaces(ctx, repo, promoted); err != nil {
+				t.Fatal(err)
+			}
+			key, err := s.normalizedRepoKey("test.key", repo, dlog.Context{})
+			if err != nil {
+				t.Fatal(err)
+			}
+			q := &countingQuerier{Querier: s.db()}
+
+			// Act
+			n, err := tt.read(ctx, q, string(key), standing)
+
+			// Assert
+			if err != nil || n != rows {
+				t.Fatalf("read = %d rows, %v; want %d", n, err, rows)
+			}
+			if q.statements != tt.want {
+				t.Fatalf("statements = %d for %d rows, want %d", q.statements, rows, tt.want)
 			}
 		})
 	}
