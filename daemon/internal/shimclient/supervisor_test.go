@@ -35,6 +35,7 @@ func TestSpawnArgvIsTheContractVerbatim(t *testing.T) {
 	// Assert.
 	want := []string{
 		spec.NodeBin,
+		"--max-semi-space-size=1",
 		spec.MainJS,
 		"--listen", spec.UDSPath,
 		"--store-socket", spec.StoreSocket,
@@ -94,6 +95,7 @@ func TestSpawnSetsTheContractedEnvironment(t *testing.T) {
 		EnvShimBuildSHA:           spec.ShimBuildSHA,
 		EnvSessionID:              spec.SessionID,
 		EnvWorkspaceDir:           spec.WorkspaceDir,
+		EnvMallocSpaceEfficient:   "1",
 		envc.EnvForbidVendorCalls: "1",
 	}
 	for name, value := range want {

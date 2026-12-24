@@ -3,7 +3,7 @@
  *
  * # The spawn contract, whole
  *
- *   node dist/main.js --listen <uds> --store-socket <uds> --log-fd 3 --warnings-fd 6 [--spawn-gate-fd 4] [--ready-fd 5] [--fake]
+ *   node --max-semi-space-size=1 dist/main.js --listen <uds> --store-socket <uds> --log-fd 3 --warnings-fd 6 [--spawn-gate-fd 4] [--ready-fd 5] [--fake]
  *   node dist/main.js --version
  *
  * The inherited descriptors (fd 3 the log, fd 4 the spawn gate, fd 5 the
@@ -252,6 +252,13 @@ export function requireServingArgs(
 
 /** The env var naming the store socket when `--store-socket` is absent. */
 export const STORE_SOCKET_ENV = "ZETTEL_STORE_SOCKET";
+
+/**
+ * The setting macOS's allocator reads once, as this process starts, which the
+ * daemon spawns every shim with (`EnvMallocSpaceEfficient`,
+ * daemon/internal/shimclient/supervisor.go).
+ */
+export const MALLOC_SPACE_EFFICIENT_ENV = "MallocSpaceEfficient";
 
 /** The env var the daemon sets to prove it spawned us. */
 export const OWNED_ENV = "ZETTEL_OWNED";
@@ -1010,6 +1017,10 @@ export async function main(deps: MainDeps = PRODUCTION_MAIN_DEPS): Promise<void>
   }
 
   requireServingArgs(args);
+  // THE ALLOCATOR SETTING IS THIS PROCESS'S ALONE. The allocator has read it
+  // by now, and the vendor, its tools and the user's own commands inherit this
+  // environment, so it is taken off before anything can be started.
+  delete process.env[MALLOC_SPACE_EFFICIENT_ENV];
   const environment = resolveEnvironment(process.env, args);
   const cwd = process.cwd();
 

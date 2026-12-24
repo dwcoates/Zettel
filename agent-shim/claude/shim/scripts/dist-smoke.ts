@@ -30,7 +30,7 @@
  *      behaving correctly, and asserting it here is what stops a future "fix"
  *      from making a lost record look clean.
  *
- * Usage: npm run build && npm run smoke
+ * Usage: npm run smoke
  */
 import { spawn, type ChildProcess } from "node:child_process";
 import { createClient, Code, ConnectError } from "@connectrpc/connect";
@@ -45,6 +45,7 @@ import { fileURLToPath } from "node:url";
 // single import site — so the smoke cannot dial a contract the shim does not.
 import { conversationv1, shimv1 } from "../src/proto.js";
 import { startFakeStore, type FakeStore } from "../test/fakes/store-server.js";
+import { freshSession } from "../test/integration-support/client.js";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const bundle = path.join(here, "..", "dist", "main.js");
@@ -81,13 +82,15 @@ function spawnShim(tag: string): Spawned {
   const logPath = path.join(scratch, "shim.log");
   const workspace = path.join(scratch, "workspace");
   const lockDir = path.join(scratch, "locks");
+  const account = path.join(scratch, "account");
   mkdirSync(workspace, { recursive: true });
+  mkdirSync(account);
 
   const logFd = openSync(logPath, "a");
   const warningsFd = openSync(warningsPath(logPath), "a");
   const child = spawn(
     process.execPath,
-    [bundle, "--listen", listen, "--store-socket", storeSocket, "--log-fd", "3", "--warnings-fd", "6", "--fake"],
+    ["--max-semi-space-size=1", bundle, "--listen", listen, "--store-socket", storeSocket, "--log-fd", "3", "--warnings-fd", "6", "--fake"],
     {
       cwd: workspace,
       // fd 3 is the durable sink the shim writes its record to, inherited exactly
@@ -100,13 +103,17 @@ function spawnShim(tag: string): Spawned {
       stdio: ["ignore", "inherit", "ignore", logFd, "ignore", "ignore", warningsFd],
       env: {
         ...process.env,
-        CLAUDE_CONFIG_DIR: path.join(scratch, "account"),
+        CLAUDE_CONFIG_DIR: account,
         ZETTEL_OWNED: "1",
         SHIM_BUILD_SHA: "dist-smoke",
+        MallocSpaceEfficient: "1",
         // What a shim keeps in the home (its armed profile marker) stays here.
         ZETTEL_HOME: path.join(scratch, "home"),
         ZETTEL_STATE_DIR: path.join(scratch, "state"),
         ZETTEL_LOCK_DIR: lockDir,
+        // The lock helper `presmoke` built beside the bundle: the scratch home
+        // holds no installed one.
+        ZETTEL_SHIM_LOCK_BIN: path.join(path.dirname(bundle), "shim-lock"),
         ZETTEL_FORBID_VENDOR_CALLS: "1",
       },
     },
@@ -145,17 +152,7 @@ async function awaitServing(client: ReturnType<typeof createClient<typeof shimv1
 // A LEGAL request, so it passes validation and reaches the engine — which is
 // what "answers Unimplemented" is actually about. An empty request would be
 // refused earlier, by validation, and would prove nothing about the engine.
-const legalStartSession = create(shimv1.StartSessionRequestSchema, {
-  source: {
-    case: "fresh",
-    value: create(shimv1.StartSessionFreshSchema, {
-      model: create(conversationv1.AgentModelSchema, { name: "claude-opus-5" }),
-      permissionMode: create(conversationv1.AgentPermissionModeSchema, {
-        mode: { case: "default", value: create(conversationv1.AgentPermissionModeDefaultSchema, {}) },
-      }),
-    }),
-  },
-});
+const legalStartSession = freshSession();
 
 /** SIGTERM, then the exit — with a ceiling so a wedged stand-down still reports. */
 async function sigtermAndWait(shim: Spawned): Promise<Exit> {

@@ -8,10 +8,11 @@ import (
 
 // Argv is the shim's spawn contract, as the fake parses it:
 //
-//	<main.js> --listen <uds> --store-socket <uds> --log-fd 3 --warnings-fd 6 [--spawn-gate-fd 4] [--ready-fd 5] [--fake]
+//	--max-semi-space-size=1 <main.js> --listen <uds> --store-socket <uds> --log-fd 3 --warnings-fd 6 [--spawn-gate-fd 4] [--ready-fd 5] [--fake]
 //
 // The daemon runs `node <main.js> ...`; the harness substitutes this binary
-// for node, so argv[1] is the module path and the flags follow.
+// for node, so node's own flag comes first, then the module path, then the
+// shim's flags.
 type Argv struct {
 	MainJS      string
 	Listen      string
@@ -30,9 +31,17 @@ type Argv struct {
 	Fake    bool
 }
 
+// nodeYoungSpaceFlag is the one node flag the daemon runs the shim under.
+const nodeYoungSpaceFlag = "--max-semi-space-size=1"
+
 // ParseArgv parses the shim's argument vector (without argv[0]). Every field
 // the contract fixes is required; an unknown flag is an error, never ignored.
 func ParseArgv(args []string) (Argv, error) {
+	// node's flag is node's to read: it is taken only where node takes it,
+	// before the module path.
+	if len(args) > 0 && args[0] == nodeYoungSpaceFlag {
+		args = args[1:]
+	}
 	var a Argv
 	a.LogFD = -1
 	a.WarningsFD = -1

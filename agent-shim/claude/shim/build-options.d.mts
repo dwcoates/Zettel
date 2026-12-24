@@ -5,3 +5,6 @@ import type { BuildOptions } from "esbuild";
 
 /** The shared options for bundling `entry` into the single file `outfile`. */
 export function bundleOptions(entry: string, outfile: string): BuildOptions;
+
+/** SOURCE spelled in ASCII alone: every other code unit as its escape. */
+export function asciiSource(source: string): string;
