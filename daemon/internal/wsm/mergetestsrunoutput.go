@@ -53,6 +53,10 @@ CREATE TABLE merge_tests_run_outputs (
 // run is read and drawn as it stands, in most cases for its workspace's life: a
 // settled run is seldom written again, and only a write splits it
 // (DurableFeedRow.prepare).
+//
+// THE INCUMBENT'S WRITES WAIT WHILE IT RUNS, for up to their busy timeout of
+// 5 s (writingPragmas). It took 1.7 to 1.9 s over a copy of the file of
+// 2026-12-23 (209 runs, 328 MB of rows) on a loaded host.
 func moveMergeTestsRunOutputs(ctx context.Context, tx *sql.Tx, log dlog.Logger) error {
 	stored := 0
 	moved, _, err := editDurableRows(ctx, tx, func(key durableRowKey, raw []byte) (rowEdit, error) {

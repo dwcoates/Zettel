@@ -1523,3 +1523,11 @@ CREATE TABLE sidebar_text_scale (
   id    INTEGER PRIMARY KEY CHECK (id = 1),
   scale REAL NOT NULL
 );
+
+-- table merge_tests_run_outputs
+CREATE TABLE merge_tests_run_outputs (
+  workspace_id TEXT NOT NULL REFERENCES workspaces(id) ON DELETE CASCADE,
+  row_id       TEXT NOT NULL,
+  output       BLOB NOT NULL,
+  PRIMARY KEY (workspace_id, row_id)
+);

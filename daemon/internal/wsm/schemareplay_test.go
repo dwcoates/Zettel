@@ -248,6 +248,7 @@ var schemaDDL = strings.Join([]string{
 	sidebarTextScaleDDL,
 	queueContextDDL,
 	disabledDDL,
+	mergeTestsRunOutputsDDL,
 }, "")
 
 // originalTablesDDL is the tables the first layouts declared, with the columns
