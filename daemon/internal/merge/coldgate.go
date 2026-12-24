@@ -381,7 +381,10 @@ func (o *orchestrator) leaveFailedColdGateStanding(ctx context.Context, ws ids.W
 //   - WS IS CLAIMED for as long as its answer runs, compaction and re-open
 //     included (coldAnswering): a gate raised meanwhile, the failed
 //     re-open's own included, is not answered, and a merge turn that meets
-//     the gate waits on this same answer (passColdGate).
+//     the gate waits on this same answer (passColdGate). The raise is noted on
+//     the claim (coldAnswer.raised), and an answer that settles with neither a
+//     session nor a failure applies it once the claim is let go: its re-open
+//     was abandoned and the gate stands again with nobody answering it.
 //   - A FAILURE IS FINAL. It is recorded once at ERROR (settleColdAnswer),
 //     the gate is kept as failed (coldFailed) so no raise after it answers
 //     it again, and the merge leaves its queue as a failed merge
@@ -397,7 +400,8 @@ func (o *orchestrator) answerQueuedColdGate(ctx context.Context, ws ids.Workspac
 		return
 	}
 	o.coldMu.Lock()
-	if _, answering := o.coldAnswering[ws]; answering {
+	if running, answering := o.coldAnswering[ws]; answering {
+		running.raised = true
 		o.coldMu.Unlock()
 		log.Debug(opColdGate, "the cold gate of a queued merge's workspace is being answered already; the gate raised again is not answered twice", fields)
 		return
@@ -426,6 +430,9 @@ type coldAnswer struct {
 	waiters int
 	// settled is whether the answer settled, guarded by coldMu.
 	settled bool
+	// raised is whether a raise the queue would answer came while this answer
+	// ran, guarded by coldMu.
+	raised bool
 	// up is whether the answer brought the session up.
 	up bool
 	// err is the answer's failure.
@@ -463,6 +470,7 @@ func (o *orchestrator) settleColdAnswer(ctx context.Context, ws ids.WorkspaceID,
 	o.coldMu.Lock()
 	a.up, a.err, a.settled = up, err, true
 	waited := a.waiters > 0
+	again := a.raised && err == nil && !up
 	if o.coldAnswering[ws] == a {
 		delete(o.coldAnswering, ws)
 	}
@@ -472,6 +480,11 @@ func (o *orchestrator) settleColdAnswer(ctx context.Context, ws ids.WorkspaceID,
 	o.coldMu.Unlock()
 	close(a.done)
 	switch {
+	case again:
+		// ONE RAISE IS APPLIED ONCE, so this ends: the next answer is asked
+		// again only by a raise that comes while it runs itself.
+		log.Info(opColdGate, "the answer to the cold gate of a queued merge's workspace was abandoned and the gate was raised while it ran; the raise is applied now", fields)
+		o.ColdGateRaised(ws)
 	case err == nil && up:
 		log.Info(opColdGate, "the cold gate of a queued merge's workspace was answered by a compaction; the session is up, and the merge resumes at its place", fields)
 	case err == nil:

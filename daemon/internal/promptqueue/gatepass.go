@@ -48,6 +48,12 @@ import (
 // the gate, and leaves the prompts waiting for the user's answer: a failing
 // re-open is never retried in a loop (the merge queue's 2026-11-21 lesson).
 //
+// A PASS ABANDONED WITH THE GATE STANDING AGAIN IS MADE AGAIN. Its re-open's
+// shim went to a handover, the transfer failed, and the gate stood again while
+// the pass was still ending, so the prompts driven back to the gate joined a
+// pass that will never answer it (runGatePass). It is no failure, and it ends:
+// each further pass needs a prompt that joined the one before it.
+//
 // WHAT EACH ORIGIN DOES AT A STANDING GATE:
 //
 //   - an agent's prompt waits at the gate and passes it (passesColdGate);
@@ -97,6 +103,9 @@ func (q *queue) passGate(ws ids.WorkspaceID, turn ids.TurnID, log dlog.Logger) {
 	s.gatePassTurns[turn] = struct{}{}
 	running := s.gatePass
 	s.gatePass = true
+	if running {
+		s.gatePassJoined = append(s.gatePassJoined, turn)
+	}
 	q.mu.Unlock()
 	if running {
 		log.Info(opGatePass, "an agent's prompt waits at the cold gate a pass is already compacting; it joins that pass", fields)
@@ -235,6 +244,8 @@ func (q *queue) runGatePass(ws ids.WorkspaceID, log dlog.Logger) {
 	s := q.state(ws)
 	q.mu.Lock()
 	s.gatePass = false
+	joined := s.gatePassJoined
+	s.gatePassJoined = nil
 	if err == nil {
 		// THE GATE IS GONE OR ANSWERED: a turn that meets a gate again meets
 		// a new one, which it may pass once.
@@ -247,6 +258,14 @@ func (q *queue) runGatePass(ws ids.WorkspaceID, log dlog.Logger) {
 		q.gatePassFailed(ws, err, log)
 	case up:
 		log.Info(opGatePass, "the pass of the cold gate brought the session up; the prompts that waited at it are delivered as it serves", nil)
+	// THE GATE IS READ AFTER THE PASS LET GO: a prompt that met the gate before
+	// that joined this pass and is passed for here, and one that meets it after
+	// starts its own.
+	case len(joined) > 0 && q.standsAtColdGate(ws):
+		log.Info(opGatePass, "the pass of the cold gate was abandoned and the gate stands again; it is passed again for the prompts that joined the pass", dlog.Context{"joined": len(joined)})
+		for _, turn := range joined {
+			q.passGate(ws, turn, log)
+		}
 	default:
 		log.Info(opGatePass, "the pass of the cold gate found no gate to answer or was abandoned; the prompts wait for the gate's next answer", nil)
 	}
@@ -303,11 +322,12 @@ func (q *queue) gateSenders(ctx context.Context, ws ids.WorkspaceID) ([]ids.Work
 	return senders, nil
 }
 
-// forgetGatePass drops TURN from the prompts that passed WS's gate, once it
-// was delivered.
+// forgetGatePass drops TURN from the prompts that passed WS's gate or joined
+// its running pass, once it was delivered.
 func (q *queue) forgetGatePass(ws ids.WorkspaceID, turn ids.TurnID) {
 	s := q.state(ws)
 	q.mu.Lock()
 	delete(s.gatePassTurns, turn)
+	s.gatePassJoined = slices.DeleteFunc(s.gatePassJoined, func(joined ids.TurnID) bool { return joined == turn })
 	q.mu.Unlock()
 }

@@ -1148,6 +1148,65 @@ func TestAnAbandonedAnswerToAQueuedMergesColdGateLeavesTheMergeAtItsPlace(t *tes
 	}
 }
 
+// A HANDOVER THAT IS TAKEN BACK ends the answer's re-open and stands the gate
+// again while the answer still settles: the raise comes under the answer's own
+// claim, and nothing else raises the gate after it.
+func TestAGateRaisedDuringAnAnswerThatIsAbandonedIsAnsweredAgain(t *testing.T) {
+	// raisedOnce queues two merges and answers theWorkspace's gate with an
+	// abandoned answer, the gate raised again inside it, and lets the next
+	// answer bring the session up.
+	raisedOnce := func(t *testing.T) *harness {
+		t.Helper()
+		h := twoInLine(t)
+		h.compactGateAbandoned = true
+		h.duringCompactGate = func(ws ids.WorkspaceID) {
+			// This answer's own abandonment is already read.
+			h.mu.Lock()
+			h.duringCompactGate, h.compactGateAbandoned = nil, false
+			h.mu.Unlock()
+			h.o.ColdGateRaised(ws)
+		}
+		return h
+	}
+	t.Run("once per raise", func(t *testing.T) {
+		// Arrange
+		h := raisedOnce(t)
+
+		// Act
+		h.o.ColdGateRaised(theWorkspace)
+
+		// Assert
+		if got := compacted(h); !slices.Equal(got, []ids.WorkspaceID{theWorkspace, theWorkspace}) {
+			t.Fatalf("gates compacted = %v, want the abandoned answer and one more", got)
+		}
+	})
+	t.Run("the merge keeps its place", func(t *testing.T) {
+		// Arrange
+		h := raisedOnce(t)
+
+		// Act
+		h.o.ColdGateRaised(theWorkspace)
+
+		// Assert
+		if got := queueOrderOf(t, h); !slices.Equal(got, []ids.WorkspaceID{theWorkspace, "ws-2"}) {
+			t.Fatalf("queue = %v, want the merge kept at its place", got)
+		}
+	})
+	t.Run("recorded with the workspace", func(t *testing.T) {
+		// Arrange
+		h := raisedOnce(t)
+
+		// Act
+		h.o.ColdGateRaised(theWorkspace)
+
+		// Assert
+		rec, ok := coldGateRecord(h, "info", "the answer to the cold gate of a queued merge's workspace was abandoned and the gate was raised while it ran; the raise is applied now")
+		if !ok || rec.Context["workspace"] != string(theWorkspace) || rec.Context["asker"] != "the queue" {
+			t.Fatalf("the second answer was recorded as %+v, want an INFO naming the workspace and who asked first", rec)
+		}
+	})
+}
+
 func TestAGateStoodAgainAfterAFailedAnswerIsNeverAnsweredAgainByTheQueue(t *testing.T) {
 	// Arrange: the queue answered the raise once, and the answer's re-open
 	// failed, which stood the gate again.
