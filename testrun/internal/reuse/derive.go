@@ -794,10 +794,15 @@ func deriveVitest(k unitKeyer, u suites.Units, env *confine.InputSet) ([]Unit, [
 			}
 			snapshot := snapshotOf(file)
 			held, err := graph.isFile(snapshot)
-			if err != nil || !held {
+			if err != nil {
 				return err
 			}
-			return own.AddFile(snapshot)
+			if held {
+				if err := own.AddFile(snapshot); err != nil {
+					return err
+				}
+			}
+			return addScope(graph, own)
 		}); err != nil {
 			return nil, nil, err
 		}
@@ -815,7 +820,7 @@ func deriveVitest(k unitKeyer, u suites.Units, env *confine.InputSet) ([]Unit, [
 		}
 		set.AddAll(env)
 		set.AddAll(all)
-		if err := addScopeFiles(graph, set); err != nil {
+		if err := addScope(graph, set); err != nil {
 			return nil, nil, err
 		}
 		b.units[check].Set = set
@@ -826,35 +831,49 @@ func deriveVitest(k unitKeyer, u suites.Units, env *confine.InputSet) ([]Unit, [
 	return b.list(), b.infra, nil
 }
 
-// scopeFiles are the files tsc and knip look for in every directory above a
-// file they read: tsc the package.json that says how the file's modules
-// resolve, knip the .gitignore that hides files from it. Either tool takes a
-// refused read as no such file and says nothing, so nothing would fail where
-// one was left off the set. Above the checkout's root knip climbs on, since the
-// checkout's own .git is refused it, and what it finds there is neither keyed
-// nor refused, as no file outside the checkout is.
-var scopeFiles = []string{"package.json", ".gitignore"}
+// scopeFiles are the files a node tool looks for in every directory above a
+// file it reads: package.json, which says how the file's modules resolve and
+// what npm runs; tsconfig.json, which says how Vite, esbuild and tsc compile
+// it; and .gitignore, which hides files from knip. Above the checkout's root
+// knip climbs on, since the checkout's own .git is refused it, and what it
+// finds there is neither keyed nor refused, as no file outside the checkout is.
+var scopeFiles = []string{"package.json", "tsconfig.json", ".gitignore"}
 
-// addScopeFiles places every scope file in a directory above anything set
-// places, up to the checkout's root. One added later joins the set, and so
+// installDir is the directory those tools look for beside each scope file, for
+// a module or a command (npm puts every node_modules/.bin above it on PATH).
+const installDir = "node_modules"
+
+// addScope places what a node tool looks for in each directory above anything
+// set places. A scope file that is there is an input. What is not there may be
+// seen to be absent (InputSet.AddAbsent), for these tools end at a refusal
+// where they pass over a missing file. ONE ADDED LATER JOINS THE SET, and so
 // moves the key, by being there.
-func addScopeFiles(graph *ImportGraph, set *confine.InputSet) error {
-	above := map[string]bool{}
-	for _, placed := range [][]string{set.Files(), set.Texts(), set.Dirs(), set.FlatDirs(), set.Trees()} {
-		for _, p := range placed {
-			for d := path.Dir(p); !above[d]; d = path.Dir(d) {
-				above[d] = true
-			}
-		}
-	}
-	for d := range above {
+//
+// AN INSTALL THAT IS THERE STAYS REFUSED unless the suite declares it
+// (roster.Reuse.Generated): what it holds follows from a package-lock.json this
+// set does not name, and its directory is often a link out of the checkout,
+// where nothing is refused.
+func addScope(graph *ImportGraph, set *confine.InputSet) error {
+	for _, d := range set.Above() {
 		for _, f := range scopeFiles {
-			if err := graph.addIfFile(set, path.Join(d, f)); err != nil {
+			p := path.Join(d, f)
+			if err := graph.addIfFile(set, p); err != nil {
+				return err
+			}
+			if err := graph.addIfAbsent(set, p); err != nil {
 				return err
 			}
 		}
+		if err := graph.addIfAbsent(set, path.Join(d, installDir)); err != nil {
+			return err
+		}
 	}
 	return nil
+}
+
+// runsNode reports whether a suite's units run node tools over the checkout.
+func runsNode(s roster.Suite) bool {
+	return s.Kind == roster.Vitest || s.Kind == roster.E2E || s.NpmDeps != "" || len(s.Reuse.Imports) > 0
 }
 
 // packageListings is every directory of the package at pkgRel that vitest's

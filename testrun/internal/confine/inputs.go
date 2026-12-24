@@ -45,11 +45,16 @@ type InputSet struct {
 	// all the same: what git ignores, for a suite that reads sources alone
 	// (roster.Reuse.SourcesOnly). No key reads an ignored path.
 	refused map[string]bool
+	// absent are paths the suite's tools look for that are not there. A unit
+	// may see so, there and beneath; everywhere else a path outside the set
+	// is refused whether or not it exists. No key names them: whoever derives
+	// the set looks for each one, and places it once it is there.
+	absent map[string]bool
 }
 
 // NewInputSet is an empty set.
 func NewInputSet() *InputSet {
-	return &InputSet{files: map[string]bool{}, texts: map[string]bool{}, dirs: map[string]bool{}, flats: map[string]bool{}, trees: map[string]bool{}, generated: map[string]bool{}, refused: map[string]bool{}}
+	return &InputSet{files: map[string]bool{}, texts: map[string]bool{}, dirs: map[string]bool{}, flats: map[string]bool{}, trees: map[string]bool{}, generated: map[string]bool{}, refused: map[string]bool{}, absent: map[string]bool{}}
 }
 
 // Clean checks one repository-relative path and normalizes it. A path that
@@ -80,6 +85,35 @@ func (s *InputSet) AddTree(p string) error { return s.add(s.trees, p) }
 // AddGenerated places a subtree the suite's own run produces.
 func (s *InputSet) AddGenerated(p string) error { return s.add(s.generated, p) }
 
+// AddAbsent places a path that is looked for and is not there.
+func (s *InputSet) AddAbsent(p string) error { return s.add(s.absent, p) }
+
+// Absent lists the paths looked for and not there, sorted.
+func (s *InputSet) Absent() []string { return sorted(s.absent) }
+
+// Above is every directory above anything the set places, the checkout's root
+// among them.
+func (s *InputSet) Above() []string {
+	above := map[string]bool{".": true}
+	for _, m := range []map[string]bool{s.files, s.texts, s.dirs, s.flats, s.trees, s.generated} {
+		for p := range m {
+			for d := path.Dir(p); !above[d]; d = path.Dir(d) {
+				above[d] = true
+			}
+		}
+	}
+	return sorted(above)
+}
+
+func sorted(m map[string]bool) []string {
+	out := make([]string, 0, len(m))
+	for p := range m {
+		out = append(out, p)
+	}
+	sort.Strings(out)
+	return out
+}
+
 // Refuse refuses every read of what git ignores, whatever placement covers
 // it.
 func (s *InputSet) Refuse(ignored []string) error {
@@ -92,14 +126,7 @@ func (s *InputSet) Refuse(ignored []string) error {
 }
 
 // Refused lists the paths the profile refuses within the placements, sorted.
-func (s *InputSet) Refused() []string {
-	out := make([]string, 0, len(s.refused))
-	for p := range s.refused {
-		out = append(out, p)
-	}
-	sort.Strings(out)
-	return out
-}
+func (s *InputSet) Refused() []string { return sorted(s.refused) }
 
 func (s *InputSet) add(m map[string]bool, p string) error {
 	c, err := Clean(p)
@@ -131,6 +158,16 @@ func (s *InputSet) Contains(p string) bool {
 	return s.files[p] || s.texts[p] || s.flats[path.Dir(p)] || coveredBy(p, s.trees) || coveredBy(p, s.generated)
 }
 
+// KnownAbsent reports whether the suite may see that nothing is at p.
+func (s *InputSet) KnownAbsent(p string) bool {
+	for ; p != "." && p != "/"; p = path.Dir(p) {
+		if s.absent[p] {
+			return true
+		}
+	}
+	return false
+}
+
 // Size is how many paths the set places, before subtrees are expanded.
 func (s *InputSet) Size() int {
 	return len(s.files) + len(s.texts) + len(s.dirs) + len(s.flats) + len(s.trees) + len(s.generated)
@@ -150,14 +187,7 @@ func (s *InputSet) Files() []string {
 
 // Texts lists every file placed as text, sorted, a broader placement's own
 // among them: that placement may key the file by less than its bytes.
-func (s *InputSet) Texts() []string {
-	out := make([]string, 0, len(s.texts))
-	for p := range s.texts {
-		out = append(out, p)
-	}
-	sort.Strings(out)
-	return out
-}
+func (s *InputSet) Texts() []string { return sorted(s.texts) }
 
 // Dirs lists the directories placed for their listing alone.
 func (s *InputSet) Dirs() []string {
@@ -229,7 +259,7 @@ func (s *InputSet) Overlap() error {
 
 // AddAll places every placement of o in s.
 func (s *InputSet) AddAll(o *InputSet) {
-	for _, pair := range [][2]map[string]bool{{s.files, o.files}, {s.texts, o.texts}, {s.dirs, o.dirs}, {s.flats, o.flats}, {s.trees, o.trees}, {s.generated, o.generated}, {s.refused, o.refused}} {
+	for _, pair := range [][2]map[string]bool{{s.files, o.files}, {s.texts, o.texts}, {s.dirs, o.dirs}, {s.flats, o.flats}, {s.trees, o.trees}, {s.generated, o.generated}, {s.refused, o.refused}, {s.absent, o.absent}} {
 		for p := range pair[1] {
 			pair[0][p] = true
 		}

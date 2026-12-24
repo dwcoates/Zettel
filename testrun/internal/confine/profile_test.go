@@ -163,28 +163,31 @@ func TestAConfinedUnitKnowsADirectoryItMayNotList(t *testing.T) {
 // A test may ask only whether a file is there, which opens nothing: every read
 // of an undeclared file could be refused and its deletion still reuse the pass.
 func TestAnUndeclaredPathNeverTellsWhetherItExists(t *testing.T) {
+	const refused, absent = "Operation not permitted", "No such file or directory"
 	tests := []struct {
 		name string
 		path string
-		seen bool
+		want string
 	}{
-		{"a placed file", "go.mod", true},
-		{"a file in a flat directory", "pkg/a.go", true},
-		{"a flat directory", "pkg", true},
-		{"a listed directory", "listed", true},
-		{"a file in a tree", "prompts/p.md", true},
-		{"a file in a generated tree", "pkg/gen/out.js", true},
-		{"a file read as text", "texts/read.txt", true},
-		{"the directory above a file read as text", "texts", true},
-		{"a refused file in a tree, whose metadata is not refused", "prompts/session/emacs.log", true},
-		{"the checkout", ".", true},
-		{"the directory above the checkout", "..", true},
-		{"a file outside the set", "other/x.go", false},
-		{"a directory outside the set", "other", false},
-		{"a file in a listed directory", "listed/l.go", false},
-		{"a file in a flat directory's subdirectory", "pkg/sub/deep.go", false},
-		{"a file beside one read as text", "texts/beside.txt", false},
-		{"a path outside the set where nothing is", "other/gone.go", false},
+		{"a placed file", "go.mod", "seen"},
+		{"a file in a flat directory", "pkg/a.go", "seen"},
+		{"a flat directory", "pkg", "seen"},
+		{"a listed directory", "listed", "seen"},
+		{"a file in a tree", "prompts/p.md", "seen"},
+		{"a file in a generated tree", "pkg/gen/out.js", "seen"},
+		{"a file read as text", "texts/read.txt", "seen"},
+		{"the directory above a file read as text", "texts", "seen"},
+		{"a refused file in a tree, whose metadata is not refused", "prompts/session/emacs.log", "seen"},
+		{"the checkout", ".", "seen"},
+		{"the directory above the checkout", "..", "seen"},
+		{"a file outside the set", "other/x.go", refused},
+		{"a directory outside the set", "other", refused},
+		{"a file in a listed directory", "listed/l.go", refused},
+		{"a file in a flat directory's subdirectory", "pkg/sub/deep.go", refused},
+		{"a file beside one read as text", "texts/beside.txt", refused},
+		{"a path outside the set where nothing is", "other/gone.go", refused},
+		{"a path known to be absent", "other/tsconfig.json", absent},
+		{"a path beneath one known to be absent", "other/node_modules/.bin/env", absent},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -195,7 +198,8 @@ func TestAnUndeclaredPathNeverTellsWhetherItExists(t *testing.T) {
 			write(t, root, "texts/beside.txt", "beside")
 			write(t, root, "prompts/session/emacs.log", "one session")
 			set := confinetest.BaseSet(t)
-			for _, err := range []error{set.AddDir("listed"), set.AddText("texts/read.txt"), set.Refuse([]string{"prompts/session/"})} {
+			for _, err := range []error{set.AddDir("listed"), set.AddText("texts/read.txt"), set.Refuse([]string{"prompts/session/"}),
+				set.AddAbsent("other/tsconfig.json"), set.AddAbsent("other/node_modules")} {
 				if err != nil {
 					t.Fatal(err)
 				}
@@ -210,12 +214,8 @@ func TestAnUndeclaredPathNeverTellsWhetherItExists(t *testing.T) {
 				`print access($ARGV[0], POSIX::F_OK()) ? "seen" : $!`, filepath.Join(root, tt.path)).CombinedOutput()
 
 			// Assert
-			want := "Operation not permitted"
-			if tt.seen {
-				want = "seen"
-			}
-			if err != nil || string(out) != want {
-				t.Fatalf("access(2) answered %q, %v; want %q", out, err, want)
+			if err != nil || string(out) != tt.want {
+				t.Fatalf("access(2) answered %q, %v; want %q", out, err, tt.want)
 			}
 		})
 	}

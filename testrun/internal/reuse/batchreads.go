@@ -170,18 +170,14 @@ type allowedReads struct {
 }
 
 func readsOf(set *confine.InputSet) *allowedReads {
-	a := &allowedReads{set: set, listed: map[string]bool{}, above: map[string]bool{".": true}}
+	a := &allowedReads{set: set, listed: map[string]bool{}, above: map[string]bool{}}
 	for _, dirs := range [][]string{set.Dirs(), set.FlatDirs()} {
 		for _, d := range dirs {
 			a.listed[d] = true
 		}
 	}
-	for _, placed := range [][]string{set.Files(), set.Texts(), set.Dirs(), set.FlatDirs(), set.Trees(), set.Generated()} {
-		for _, p := range placed {
-			for d := path.Dir(p); !a.above[d]; d = path.Dir(d) {
-				a.above[d] = true
-			}
-		}
+	for _, d := range set.Above() {
+		a.above[d] = true
 	}
 	return a
 }
@@ -189,6 +185,9 @@ func readsOf(set *confine.InputSet) *allowedReads {
 // allow reports whether the profile allows a read of KIND at p: a file's
 // content, a directory's listing, or a path's metadata.
 func (a *allowedReads) allow(kind, p string) (bool, error) {
+	if a.set.KnownAbsent(p) {
+		return true, nil
+	}
 	switch kind {
 	case "read":
 		return a.set.Contains(p), nil

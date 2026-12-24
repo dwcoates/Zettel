@@ -21,6 +21,7 @@ func readsBatch(t *testing.T) UnitVerdict {
 	for _, err := range []error{
 		a.AddFile("pkg/a.test.ts"), a.AddFile("pkg/shared.ts"),
 		b.AddFile("pkg/b.test.ts"), b.AddFile("pkg/shared.ts"),
+		a.AddAbsent("pkg/tsconfig.json"), b.AddAbsent("data/tsconfig.json"),
 		b.AddFile("data/b.json"), b.AddTree("data/deep"), b.AddDir("data/names"), b.AddTree("pkg/__snapshots__"),
 	} {
 		if err != nil {
@@ -64,6 +65,8 @@ func TestABatchFileIsHeldToItsOwnInputs(t *testing.T) {
 		{name: "a listing is no leave to read its entries' contents", record: readLine("b.test.ts", "read", "data/names")},
 		{name: "a file looks for a package in its batch-mate's subtree", record: readLine("a.test.ts", "stat", "data/deep/node_modules/@x/y/index.d.ts")},
 		{name: "a directory only named like an install", record: readLine("a.test.ts", "stat", "data/deep/node_modules.md"), want: "a.test.ts reads data/deep/node_modules.md (stat)"},
+		{name: "a file looks for what its own inputs say is absent", record: readLine("a.test.ts", "stat", "pkg/tsconfig.json")},
+		{name: "a file looks for what only its batch-mate's inputs say is absent", record: readLine("a.test.ts", "stat", "data/tsconfig.json"), want: "a.test.ts reads data/tsconfig.json (stat)"},
 		{name: "a file of no batch", record: readLine("c.test.ts", "read", "data/b.json"), want: "/repo/pkg/c.test.ts, which is none of its files"},
 		{name: "a kind no recorder writes", record: readLine("a.test.ts", "write", "data/b.json"), want: `the unknown kind "write"`},
 		{name: "a path outside the checkout", record: `{"file":"/repo/pkg/a.test.ts","kind":"read","path":"/elsewhere/x"}`, want: "is not a path inside the checkout"},

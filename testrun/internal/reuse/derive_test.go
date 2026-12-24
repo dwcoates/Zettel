@@ -686,16 +686,32 @@ func TestDeriveVitestKeysEachFileOnItsOwnImportGraph(t *testing.T) {
 	}
 }
 
-func TestDeriveVitestKeysThePackageChecksOnTheScopeFilesAboveWhatTheyRead(t *testing.T) {
+func TestAVitestUnitIsKeyedOnTheScopeFilesAboveWhatItReads(t *testing.T) {
 	// Arrange: a package outside the suite's, whose package.json says how the
-	// module a test imports from it resolves.
+	// module a test imports from it resolves, beside an install of its own.
 	f := newFixture(t)
 	s := webFixture(t, f)
 	write(t, f.d.Repo, "gen/package.json", "{}")
+	write(t, f.d.Repo, "gen/node_modules/dep/index.js", "x")
 	write(t, f.d.Repo, "gen/ts/deep/stub.ts", "export {}")
+	write(t, f.d.Repo, "gen/ts/deep/tsconfig.json", "{}")
 	write(t, f.d.Repo, ".gitignore", "dist")
 	write(t, f.d.Repo, "aside/package.json", "{}")
 	write(t, f.d.Repo, "web/test/a.test.ts", `import { a } from "../src/a.js"; import "../../gen/ts/deep/stub";`)
+	const input, absent, refused = "an input", "known to be absent", "refused"
+	tests := []struct{ file, want string }{
+		{"gen/package.json", input},
+		{"gen/ts/deep/tsconfig.json", input},
+		{".gitignore", input},
+		{"gen/ts/package.json", absent},
+		{"gen/ts/tsconfig.json", absent},
+		{"package.json", absent},
+		{"gen/ts/node_modules/.bin/env", absent},
+		{"node_modules", absent},
+		{"gen/node_modules/dep/index.js", refused},
+		{"aside/package.json", refused},
+		{"aside/tsconfig.json", refused},
+	}
 
 	// Act
 	su, err := derive(f.d, s, webUnits(), true)
@@ -705,22 +721,155 @@ func TestDeriveVitestKeysThePackageChecksOnTheScopeFilesAboveWhatTheyRead(t *tes
 		t.Fatal(err)
 	}
 	byName := unitsByName(su)
-	for _, tc := range []struct {
-		unit, file string
-		has        bool
-	}{
-		{"typecheck", "gen/package.json", true},
-		{"typecheck", ".gitignore", true},
-		{"knip", "gen/package.json", true},
-		{"knip", ".gitignore", true},
-		{"typecheck", "aside/package.json", false},
-		{"test/a.test.ts", "gen/package.json", false},
+	for what, set := range map[string]*confine.InputSet{
+		"the typecheck": byName["typecheck"].Set, "knip": byName["knip"].Set,
+		"a batch": byName["test/a.test.ts"].Set, "a batch's file": byName["test/a.test.ts"].MemberSets["test/a.test.ts"],
 	} {
-		t.Run(tc.unit+" "+tc.file, func(t *testing.T) {
-			if got := byName[tc.unit].Set.Contains(tc.file); got != tc.has {
-				t.Errorf("%s's set places %s = %v, want %v", tc.unit, tc.file, got, tc.has)
+		for _, tc := range tests {
+			t.Run(what+" "+tc.file, func(t *testing.T) {
+				got := refused
+				switch {
+				case set.Contains(tc.file):
+					got = input
+				case set.KnownAbsent(tc.file):
+					got = absent
+				}
+				if got != tc.want {
+					t.Errorf("%s is %s, want %s", tc.file, got, tc.want)
+				}
+			})
+		}
+	}
+}
+
+func TestOnlyASuiteThatRunsNodeLooksForScopeFiles(t *testing.T) {
+	tests := []struct {
+		name  string
+		suite roster.Suite
+		want  bool
+	}{
+		{"a vitest package", roster.Suite{Kind: roster.Vitest, Reuse: &roster.Reuse{}}, true},
+		{"the end-to-end suite", roster.Suite{Kind: roster.E2E, Reuse: &roster.Reuse{}}, true},
+		{"a script suite with a package's install", roster.Suite{Kind: roster.Script, NpmDeps: "web", Reuse: &roster.Reuse{}}, true},
+		{"a script suite that runs a module by its imports", roster.Suite{Kind: roster.Script, Reuse: &roster.Reuse{Imports: []string{"bin/x.mjs"}}}, true},
+		{"a script suite", roster.Suite{Kind: roster.Script, Reuse: &roster.Reuse{}}, false},
+		{"a Go module", roster.Suite{Kind: roster.GoModule, Reuse: &roster.Reuse{}}, false},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Act
+			got := runsNode(tt.suite)
+
+			// Assert
+			if got != tt.want {
+				t.Fatalf("runsNode = %v, want %v", got, tt.want)
 			}
 		})
+	}
+}
+
+// The compiler takes the nearest tsconfig.json above a source, so one added
+// beside a file changes how that file compiles.
+func TestAScopeFileAddedAboveAFileMovesTheKeysOfWhatReadsIt(t *testing.T) {
+	// Arrange
+	f := newFixture(t)
+	s := webFixture(t, f)
+	const reads, other = "test/a.test.ts", "test/b.test.ts"
+	write(t, f.d.Repo, "gen/ts/stub.ts", "export {}")
+	write(t, f.d.Repo, "web/test/a.test.ts", `import "../../gen/ts/stub";`)
+	keys := func() map[string]string {
+		su, err := derive(f.d, s, webUnits(), true)
+		if err != nil {
+			t.Fatal(err)
+		}
+		out := map[string]string{}
+		for _, name := range []string{reads, other} {
+			out[name] = mustKey(t, f.d.Repo, unitsByName(su)[name].Set, Facts{}).Digest
+		}
+		return out
+	}
+	before := keys()
+
+	// Act
+	write(t, f.d.Repo, "gen/ts/tsconfig.json", "{}")
+	after := keys()
+
+	// Assert
+	if after[reads] == before[reads] {
+		t.Error("a tsconfig.json added beside what a test imports left its key as it was")
+	}
+	if after[other] != before[other] {
+		t.Error("a tsconfig.json beside nothing a test reads moved its key")
+	}
+}
+
+func TestOnlyWhereNothingIsAtAllIsAPathKnownToBeAbsent(t *testing.T) {
+	// Arrange
+	root := t.TempDir()
+	write(t, root, "a/file", "x")
+	if err := os.Symlink(filepath.Join(root, "nowhere"), filepath.Join(root, "a/dangling")); err != nil {
+		t.Fatal(err)
+	}
+	tests := []struct {
+		name, path string
+		want       bool
+	}{
+		{"nothing there", "a/none", true},
+		{"nothing there, nor above it", "b/none", true},
+		{"a path through a file", "a/file/none", true},
+		{"a file", "a/file", false},
+		{"a directory", "a", false},
+		{"a link to nothing", "a/dangling", false},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			set := confine.NewInputSet()
+
+			// Act
+			err := NewImportGraph(root).addIfAbsent(set, tt.path)
+
+			// Assert
+			if err != nil || set.KnownAbsent(tt.path) != tt.want {
+				t.Fatalf("known to be absent = %v, %v; want %v", set.KnownAbsent(tt.path), err, tt.want)
+			}
+		})
+	}
+}
+
+func TestAPathThatCannotBeLookedForIsNotTakenAsAbsent(t *testing.T) {
+	// Arrange: a directory that may not be searched.
+	root := t.TempDir()
+	write(t, root, "shut/a.ts", "export {}")
+	chmod(t, root, "shut", 0)
+	t.Cleanup(func() { chmod(t, root, "shut", 0o755) })
+	set := confine.NewInputSet()
+
+	// Act
+	err := NewImportGraph(root).addIfAbsent(set, "shut/node_modules")
+
+	// Assert
+	if err == nil || !strings.Contains(err.Error(), "shut/node_modules") || set.KnownAbsent("shut/node_modules") {
+		t.Fatalf("err = %v, want the lookup that failed named and nothing placed", err)
+	}
+}
+
+func TestAScopeFileThatCannotBeLookedForIsAnError(t *testing.T) {
+	// Arrange: a directory that may not be searched.
+	root := t.TempDir()
+	write(t, root, "shut/a.ts", "export {}")
+	set := confine.NewInputSet()
+	if err := set.AddFile("shut/a.ts"); err != nil {
+		t.Fatal(err)
+	}
+	chmod(t, root, "shut", 0)
+	t.Cleanup(func() { chmod(t, root, "shut", 0o755) })
+
+	// Act
+	err := addScope(NewImportGraph(root), set)
+
+	// Assert
+	if err == nil || !strings.Contains(err.Error(), "shut/package.json") {
+		t.Fatalf("err = %v, want the lookup that failed named", err)
 	}
 }
 

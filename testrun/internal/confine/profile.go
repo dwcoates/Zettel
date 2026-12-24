@@ -52,11 +52,13 @@ func Profile(repo string, denyRoots []string, set *InputSet) (string, error) {
 		fmt.Fprintf(&b, "(deny %s (subpath %s))\n", seen, quote(r))
 	}
 	abs := func(p string) string { return filepath.Join(repo, filepath.FromSlash(p)) }
-	ancestors := map[string]bool{".": true}
-	note := func(p string) {
-		for d := path.Dir(p); d != "."; d = path.Dir(d) {
-			ancestors[d] = true
+	// One rule for them all: a unit may look for a few hundred.
+	if absent := set.Absent(); len(absent) > 0 {
+		fmt.Fprintf(&b, "(allow %s", seen)
+		for _, p := range absent {
+			fmt.Fprintf(&b, " (subpath %s)", quote(abs(p)))
 		}
+		b.WriteString(")\n")
 	}
 	for _, p := range append(set.Files(), set.Texts()...) {
 		fmt.Fprintf(&b, "(allow %s (literal %s))\n", seen, quote(abs(p)))
@@ -67,7 +69,6 @@ func Profile(repo string, denyRoots []string, set *InputSet) (string, error) {
 			}
 			fmt.Fprintf(&b, "(allow %s (regex %s))\n", seen, bundles)
 		}
-		note(p)
 	}
 	// A flat directory is ONE pattern for every entry in it, not one literal
 	// per file: a profile of a few thousand literals takes the kernel about a
@@ -87,7 +88,6 @@ func Profile(repo string, denyRoots []string, set *InputSet) (string, error) {
 		fmt.Fprintf(&b, "(allow file-read-data (literal %s))\n", quote(abs(p)))
 		fmt.Fprintf(&b, "(allow %s (regex %s))\n", seen, entries)
 		fmt.Fprintf(&b, "(deny file-read-data (require-all (regex %s) (vnode-type DIRECTORY)))\n", entries)
-		note(p)
 	}
 	// A listed directory or a subtree may sit directly in a flat directory (a
 	// module root whose subdirectory holds only packages, a package's
@@ -97,12 +97,10 @@ func Profile(repo string, denyRoots []string, set *InputSet) (string, error) {
 	for _, p := range set.Dirs() {
 		fmt.Fprintf(&b, "(allow %s (literal %s))\n", seen, quote(abs(p)))
 		fmt.Fprintf(&b, "(allow file-read-data (literal %s))\n", quote(abs(p)))
-		note(p)
 	}
 	for _, p := range append(set.Trees(), set.Generated()...) {
 		fmt.Fprintf(&b, "(allow %s (subpath %s))\n", seen, quote(abs(p)))
 		fmt.Fprintf(&b, "(allow file-read-data (subpath %s))\n", quote(abs(p)))
-		note(p)
 	}
 	// A REFUSED PATH comes after every allowance, and names file-read-data, so
 	// it wins over them: its contents and its listing are refused, its
@@ -113,12 +111,7 @@ func Profile(repo string, denyRoots []string, set *InputSet) (string, error) {
 	// Reaching a placed path means looking up every directory above it, which
 	// needs their existence and their metadata and nothing more: their listings
 	// stay refused.
-	var dirs []string
-	for d := range ancestors {
-		dirs = append(dirs, d)
-	}
-	sort.Strings(dirs)
-	for _, d := range dirs {
+	for _, d := range set.Above() {
 		fmt.Fprintf(&b, "(allow file-read-metadata file-test-existence (literal %s))\n", quote(abs(d)))
 	}
 	// The ancestors of the checkout itself are outside every denied root

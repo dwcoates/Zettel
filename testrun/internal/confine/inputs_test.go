@@ -48,6 +48,62 @@ func TestRefusedPathsTravelWithTheSet(t *testing.T) {
 	}
 }
 
+func TestPathsKnownToBeAbsentTravelWithTheSet(t *testing.T) {
+	// Arrange
+	a, b := confine.NewInputSet(), confine.NewInputSet()
+	for _, err := range []error{a.AddAbsent("web/tsconfig.json"), b.AddAbsent("web/node_modules")} {
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	tests := []struct {
+		path string
+		want bool
+	}{
+		{"web/tsconfig.json", true},
+		{"web/node_modules", true},
+		{"web/node_modules/.bin/env", true},
+		{"web/node_modules.md", false},
+		{"web", false},
+		{".", false},
+	}
+
+	// Act
+	a.AddAll(b)
+
+	// Assert
+	if want := []string{"web/node_modules", "web/tsconfig.json"}; !slices.Equal(a.Absent(), want) {
+		t.Fatalf("Absent = %v, want %v", a.Absent(), want)
+	}
+	if a.Size() != 0 || a.Contains("web/tsconfig.json") {
+		t.Error("a path known to be absent counts as an input")
+	}
+	for _, tt := range tests {
+		if got := a.KnownAbsent(tt.path); got != tt.want {
+			t.Errorf("KnownAbsent(%q) = %v, want %v", tt.path, got, tt.want)
+		}
+	}
+}
+
+func TestAboveIsEveryDirectoryOverAPlacement(t *testing.T) {
+	// Arrange
+	s := confine.NewInputSet()
+	for _, err := range []error{s.AddFile("a/b/f"), s.AddText("t/x"), s.AddDir("l/m"), s.AddFlatDir("p/q"), s.AddTree("r/s"),
+		s.AddGenerated("g/out"), s.AddAbsent("n/one"), s.Refuse([]string{"i/gone"})} {
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	// Act
+	got := s.Above()
+
+	// Assert
+	if want := []string{".", "a", "a/b", "g", "l", "p", "r", "t"}; !slices.Equal(got, want) {
+		t.Fatalf("Above = %v, want %v", got, want)
+	}
+}
+
 func TestRefuseFailsOnAPathOutsideTheCheckout(t *testing.T) {
 	// Act
 	err := confine.NewInputSet().Refuse([]string{"../elsewhere"})

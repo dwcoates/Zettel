@@ -160,7 +160,7 @@ func (g *ImportGraph) Closure(entries []string) ([]string, error) {
 // checkout an input of 19 shim units, the integration files, the typecheck
 // and knip among them, so 284 of 286 landings reran them (measured
 // 2026-12-23). What such a file reads under the root is declared in the
-// roster or, for the package's typecheck and knip, derived (addScopeFiles).
+// roster or, for the package's typecheck and knip, derived (addScope).
 func (g *ImportGraph) ReadTrees(files []string) ([]string, error) {
 	seen := map[string]bool{}
 	for _, f := range files {
@@ -469,6 +469,19 @@ func (g *ImportGraph) addIfFile(set *confine.InputSet, p string) error {
 		return err
 	}
 	return set.AddFile(p)
+}
+
+// addIfAbsent places p in set as known to be absent when nothing is there: no
+// file, no directory, and no link either, whose target may yet appear.
+func (g *ImportGraph) addIfAbsent(set *confine.InputSet, p string) error {
+	_, err := os.Lstat(g.abs(p))
+	if errors.Is(err, fs.ErrNotExist) || errors.Is(err, syscall.ENOTDIR) {
+		return set.AddAbsent(p)
+	}
+	if err != nil {
+		return fmt.Errorf("reuse: lstat %s: %w", p, err)
+	}
+	return nil
 }
 
 // setupFilesPattern finds a vitest config's setupFiles and globalSetup
