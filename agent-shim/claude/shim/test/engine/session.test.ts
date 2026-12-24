@@ -3346,10 +3346,6 @@ describe("a prompt joining the running turn", () => {
     return h.minted.at(-1) ?? "";
   }
 
-  /** A frame answering `answers` in a turn that consumed every send in `all`. */
-  const consumed = (message: SdkMessage, answers: string, all: string[]): SdkMessage =>
-    ({ ...message, user_message_uuid: answers, user_message_uuids: all }) as SdkMessage;
-
   /** Every prompt row written, as [turn, folded_into], in order. */
   const promptRows = (h: Harness): [string, string | undefined][] =>
     [...h.persistence.durable, ...h.persistence.buffered].flatMap((entry) =>
@@ -11189,6 +11185,10 @@ async function statedSpend(h: Harness): Promise<conversationv1.VendorSpend[]> {
   await iterator.return?.();
   return spend;
 }
+
+/** A frame answering `answers` in a turn that consumed every send in `all`. */
+const consumed = (message: SdkMessage, answers: string, all: string[]): SdkMessage =>
+  ({ ...message, user_message_uuid: answers, user_message_uuids: all }) as SdkMessage;
 
 function answering(h: Harness, message: SdkMessage): SdkMessage {
   const send = h.minted.at(-1);
@@ -23489,6 +23489,33 @@ describe("an agent's prompt delivered as a peer message", () => {
 
       // Act
       await h.engine.onSdkMessage(lifecycle("queued", uuid));
+      await starting;
+
+      // Assert
+      expect([h.retryScheduler.pendingTimeout(), (await replayedSchedule(h))?.stated.case]).toEqual([undefined, undefined]);
+    });
+
+    it("is not proven taken by a late answer of the failed turn", async () => {
+      // Arrange: the prompt has the send slot while the failed turn's line lands.
+      const { h, starting, uuid } = await pendingOverRetry();
+      const failed = promptVendorUuid("turn-1");
+      await h.engine.onSdkMessage(consumed(assistantMessage("late"), failed, [failed]));
+
+      // Act
+      await h.engine.onSdkMessage(held(uuid));
+      await starting;
+
+      // Assert
+      expect(h.retryScheduler.pendingTimeout()).toBeDefined();
+    });
+
+    it("yields the retry to a prompt typed on claude.ai meanwhile, whatever the vendor answers", async () => {
+      // Arrange
+      const { h, starting, uuid } = await pendingOverRetry();
+      await h.engine.onSdkMessage(remoteEcho("and this"));
+
+      // Act
+      await h.engine.onSdkMessage(held(uuid));
       await starting;
 
       // Assert

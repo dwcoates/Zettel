@@ -3073,7 +3073,9 @@ export function createEngine(deps: EngineDeps): SessionEngine {
         // BEFORE THE MESSAGE'S REACH IS READ (noteNetworkReach): that fires a
         // retry waiting for the network, which would only find this turn
         // running.
-        if (answersMainAgent(message)) vendorErrorRetry.answered(served?.id.value ?? "");
+        // THE TURN IS THE VERDICT'S, never the open slot's: a prompt that took
+        // the slot behind this turn is not proven taken by its answer.
+        if (answersMainAgent(message)) vendorErrorRetry.answered(shimTurnOf(verdict.turn) ?? "");
       }
       // AFTER the adoption: the adopting message's own instant is the new
       // turn's, so it must not lift the bound its prompt is placed at.
@@ -6071,8 +6073,9 @@ export function createEngine(deps: EngineDeps): SessionEngine {
           break;
       }
     } catch (err) {
-      // THE WHOLE RESUME FAILED TOO: the session's query is lost, which
-      // `resumeWholeAfterRollback` has already stated as its death.
+      // THE WHOLE RESUME FAILED TOO, and the session's query is lost, which
+      // `resumeWholeAfterRollback` has already stated as its death; or the
+      // emptied conversation's new id could not be linked, and the query runs.
       const detail = err instanceof Error ? err.message : String(err);
       LOGGER.error({ ...cut, outcome: "failed", detail }, "the rollback's restart could not settle the session");
       outcome = { case: "failed", value: create(conversationv1.SessionRollbackFailedSchema, { detail }) };

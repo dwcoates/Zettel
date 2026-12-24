@@ -1816,8 +1816,9 @@ network resume uses.
   (`VendorErrorRetry.rolledBack`, called once the vendor booted at the cut), and
   the abandonment is stated, so the daemon stops awaiting it. A refused or
   failed rollback, and one that keeps the failed turn, leaves a retry that
-  still waits. One already running as a turn is interrupted by the rollback
-  before the vendor judges the cut, which ends its chain either way. A rollback
+  still waits. A turn running is interrupted by the rollback before the vendor
+  judges the cut, which ends the chain either way when that turn is the retry,
+  or one the vendor answered since the failure. A rollback
   and a retry's delivery are never under way together: `rollBackSession` waits
   for a shim prompt being delivered (`shimDeliveries`), which is then not sent.
 - **An answer in another turn withdraws the schedule, never the work**
@@ -1826,7 +1827,8 @@ network resume uses.
   the main agent (`answersMainAgent`) voids whatever the retry waited for, so
   none is stated, and the retry is made as soon as the main agent is free,
   asked for every five seconds. A turn that then fails retryably is the
-  chain's next failure; one that is stopped or fails otherwise ends the chain.
+  chain's next failure; one that is stopped or fails otherwise ends the chain,
+  and states the abandonment, since the promised retry was never made.
 - **Every transition is one record** under `shim.engine.vendor_error_retry`.
   Running out of window, of tail, or the vendor refusing the retry prompt is
   ERROR, because the turn's work is left undone.

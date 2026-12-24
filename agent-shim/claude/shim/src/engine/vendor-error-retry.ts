@@ -88,19 +88,20 @@
  *   conversation no longer holds that place. The abandonment is stated, so the
  *   daemon stops awaiting the retry. A rollback that keeps the failed turn (it
  *   cuts before a turn that opened after it), and one that was refused or
- *   failed, leaves a waiting chain as it was. A retry already running as a
- *   turn is interrupted by the rollback before the vendor judges the cut, and
- *   that end is the chain's.
+ *   failed, leaves a waiting chain as it was. A turn running is interrupted by
+ *   the rollback before the vendor judges the cut, and that end is the chain's
+ *   when the turn is the retry, or one the vendor answered since the failure.
  * - THE CHAIN ENDS on the first retry turn that ends any other way (answered,
  *   interrupted, a failure neither rule retries), on a prompt someone else
  *   submits and the vendor takes (the session is theirs again; a prompt of
  *   theirs that fails the same way opens a fresh chain), on one typed on
  *   claude.ai, which the vendor has taken already when the shim hears of it
  *   ({@link VendorErrorRetry.promptTaken}), on a rollback past its failed
- *   turn, and at stand-down. A chain the shim's stand-down or death cuts is
- *   not lost: the daemon reads the schedule this shim stated, and a departure
- *   it did not leave to the user owes the workspace the failed turn's
- *   resumption, which the next session pays (daemon promptqueue `oweRetry`).
+ *   turn, and at stand-down. A chain cut by the shim's stand-down or death
+ *   while its schedule is STATED is not lost: the daemon reads that schedule,
+ *   and a departure it did not leave to the user owes the workspace the failed
+ *   turn's resumption, which the next session pays (daemon promptqueue
+ *   `oweRetry`). One owed unstated (below) is not covered by that.
  * - AN ANSWER IN ANOTHER TURN WITHDRAWS THE SCHEDULE, NEVER THE WORK
  *   ({@link VendorErrorRetry.answered}, 2026-12-23). The vendor starts turns of
  *   its own, when background work ends, and the shim submits its network
@@ -114,7 +115,9 @@
  *   for on the busy beat and UNSTATED, since no fault stands. It waits on no
  *   turn's end being heard, so no ending the vendor omits can strand it. A
  *   turn that then fails retryably is the chain's next failure, and one that
- *   is interrupted or fails otherwise ends the chain. A turn that fails before
+ *   is interrupted or fails otherwise ends the chain, whose promised retry was
+ *   never made, so the abandonment is stated and the withheld failure is drawn.
+ *   A turn that fails before
  *   any answer leaves the schedule as it stood. A chain answered while it is
  *   held stays held: the prompt being submitted still decides first.
  * - ONE TIMER, and it exists only while a retry is due at an instant.
@@ -458,10 +461,13 @@ export class VendorErrorRetry {
       if (chain === undefined) return "not_retried";
       // THE ANSWERED TURN COMPLETED, and the retry is still owed.
       if (chain.answered && completed(frame)) return "retry_owed";
-      this.end(chain, LOGGER.message("the retried turn ended without a failure Zettel retries"), {
-        turn_id: turnId,
-        outcome: frame.result.case === "failure" ? `failure.${String(frame.result.value.failure.case)}` : "success",
-      });
+      const failed = frame.result.case === "failure" ? `failure.${String(frame.result.value.failure.case)}` : undefined;
+      this.endAtTurn(
+        chain,
+        LOGGER.message("the retried turn ended without a failure Zettel retries"),
+        failed === undefined ? "was stopped" : `ended in ${failed}`,
+        { turn_id: turnId, outcome: failed ?? "success" },
+      );
       return "chain_ended";
     }
     const retrying = chain ?? this.open(failure);
@@ -664,7 +670,19 @@ export class VendorErrorRetry {
   turnStopped(turnId: string): void {
     const chain = this.chain;
     if (chain === undefined || !this.isChainsTurn(chain, turnId)) return;
-    this.end(chain, LOGGER.message("the shim concluded the chain's stopped turn itself; the retry chain ends"), { turn_id: turnId });
+    this.endAtTurn(chain, LOGGER.message("the shim concluded the chain's stopped turn itself; the retry chain ends"), "was stopped", { turn_id: turnId });
+  }
+
+  /**
+   * CHAIN ends with a turn whose end is its to read ({@link isChainsTurn}),
+   * which ENDED as said. Its own retry ending made the promise good. A turn the
+   * vendor answered instead leaves the retry unmade, so the abandonment is
+   * stated: at INFO, since the stop is the user's act and a failure is that
+   * turn's own to report.
+   */
+  private endAtTurn(chain: Chain, why: LogMessage, ended: string, fields: Record<string, unknown>): void {
+    const cause = `a later turn the vendor answered ${ended} before the retry was made`;
+    this.abandon(chain, { why, cause, level: "info", fields }, () => this.end(chain, why, fields));
   }
 
   /**
@@ -1074,7 +1092,8 @@ export class VendorErrorRetry {
    * that promised nothing has nothing to take back: each ends as UNPROMISED
    * says. A stand-down records at INFO, as its end always did: standing down
    * is the shim's own act, and the failure it leaves is drawn. So does a
-   * rollback, which is the user's act and leaves no failure behind.
+   * rollback, which is the user's act and leaves no failure behind, and the end
+   * of a later turn the vendor answered ({@link endAtTurn}).
    */
   private abandon(chain: Chain, ending: ChainAbandonment, unpromised: () => void): void {
     const { why, cause, level, fields } = ending;

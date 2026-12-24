@@ -2010,6 +2010,51 @@ describe("another turn the vendor answers", () => {
     expect(h.retry.standing()).toBe(false);
   });
 
+  it.each([
+    { name: "is interrupted", terminal: INTERRUPTED, cause: "a later turn the vendor answered was stopped before the retry was made" },
+    {
+      name: "fails on a refusal nothing retries",
+      terminal: INVALID_REQUEST,
+      cause: `a later turn the vendor answered ended in failure.${String(INVALID_REQUEST.result.case === "failure" ? INVALID_REQUEST.result.value.failure.case : "")} before the retry was made`,
+    },
+  ])("states the promised retry abandoned when the turn $name", async ({ terminal, cause }) => {
+    // Arrange
+    const h = await answeredAfterWeeklyLimit();
+
+    // Act
+    await failedTurnEnds(h, "vendor-turn", terminal);
+
+    // Assert
+    expect(h.states.at(-1)).toEqual({ abandoned: true, failedTurn: "turn-1", cause });
+  });
+
+  it("records the abandonment at INFO with both turns when the turn is interrupted", async () => {
+    // Arrange
+    const h = await answeredAfterWeeklyLimit();
+    const before = logSinkMark();
+
+    // Act
+    await failedTurnEnds(h, "vendor-turn", INTERRUPTED);
+
+    // Assert
+    const records = recordsSaying(logRecordsSince(before), "the retried turn ended without a failure Zettel retries");
+    expect(records.map(({ level, context }) => ({ level, failed: context["failed_turn"], turn: context["turn_id"] }))).toEqual([
+      { level: "info", failed: "turn-1", turn: "vendor-turn" },
+    ]);
+  });
+
+  it("abandons nothing when the retry made after the answer is interrupted", async () => {
+    // Arrange
+    const h = await answeredAfterWeeklyLimit();
+    await fire(h);
+
+    // Act
+    await failedTurnEnds(h, "retry-1", INTERRUPTED);
+
+    // Assert
+    expect(h.states.at(-1)).toBeUndefined();
+  });
+
   it("takes a retry waiting for the network off the latch", async () => {
     // Arrange
     const h = harness();
@@ -2186,6 +2231,36 @@ describe("a stopped turn the shim concludes itself", () => {
 
     // Assert
     expect(h.retry.standing()).toBe(stands);
+  });
+
+  it("states the promised retry abandoned when the vendor answered that turn", async () => {
+    // Arrange
+    const h = harness();
+    await failedTurnEnds(h, "turn-1");
+    h.retry.answered("vendor-turn");
+
+    // Act
+    h.retry.turnStopped("vendor-turn");
+
+    // Assert
+    expect(h.states.at(-1)).toEqual({
+      abandoned: true,
+      failedTurn: "turn-1",
+      cause: "a later turn the vendor answered was stopped before the retry was made",
+    });
+  });
+
+  it("abandons nothing when the turn is its own retry", async () => {
+    // Arrange
+    const h = harness();
+    await failedTurnEnds(h, "turn-1");
+    await fire(h);
+
+    // Act
+    h.retry.turnStopped("retry-1");
+
+    // Assert
+    expect(h.states.at(-1)).toBeUndefined();
   });
 });
 

@@ -1251,9 +1251,10 @@ export type SessionVendorErrorRetry = Message<"conversation.v1.SessionVendorErro
     /**
      * The chain ended WITHOUT the retry its failed turn was promised
      * (conversation.v1.AgentFailure.retry_promised): the retry prompt could not
-     * be delivered, the shim stood down while the retry waited, or a rollback
-     * (conversation.v1.SessionRollbackSettled) dropped the failed turn. No
-     * retry is pending. The failed turn's failure stands, unless a rollback
+     * be delivered, the shim stood down while the retry waited, a later turn the
+     * vendor answered was stopped or failed before the retry was made, or a
+     * rollback (conversation.v1.SessionRollbackSettled) dropped the failed
+     * turn. No retry is pending. The failed turn's failure stands, unless a rollback
      * dropped the turn: the failure is gone with it. The statement stands until
      * the next one replaces it, and is restated on every WatchSession open like
      * every other statement of this level.
