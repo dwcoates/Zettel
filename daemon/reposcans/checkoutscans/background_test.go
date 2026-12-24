@@ -360,9 +360,10 @@ func TestEveryTestEntryPointRunsThroughTheBackgroundHelper(t *testing.T) {
 
 // idleNames are the scripts of bin/ whose names the priority helpers' texts
 // hold though neither runs them, one line each. Every script harness reads the
-// helpers, and a harness is keyed on every script a script it reads names, a
-// comment's mention included, so one idle name re-runs all of them on a change
-// to that script.
+// helpers, and a harness is keyed on every script a script it reads names in its
+// code, so one idle name re-runs all of them on a change to that script. A
+// comment's mention is refused too, though the key does not count one: a rule
+// that reads the text whole cannot mistake code for a comment.
 func idleNames(root string, files []string) ([]string, error) {
 	helpers := []string{backgroundHelper, unmarkedHelper}
 	var idle []string

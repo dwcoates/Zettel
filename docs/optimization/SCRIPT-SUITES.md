@@ -133,16 +133,55 @@ Ranked, as of 2026-12-24. Wall and CPU are of one gate unit unless said otherwis
    - Fix: `requirements-harness` in 16 groups, build-frontend's largest
      group in two, and a floor of four units each (`roster.Suite.MinUnits`). A
      harness refuses to run while a case is in no group, in two, or defined twice.
-2. **`bin/requirements.sh` starts a process for almost every question.** Fixed on a later branch:
+2. **`bin/requirements.sh` started a process for almost every question.** Fixed (figures below):
    a check of one program 111 to about 45 CPU-ms; one real skill link's check 3.4 to
    0.6 CPU-s, because every one of 165 linked worktrees was resolved in a subshell of
    its own for each link (two runs of each in turn, on a loaded machine).
 3. **The launcher's Swift suite** (50 to 56 CPU-s): `swift-build-reuse` has it.
 4. **No tool shows redundancy for shell.** `shell-fault-injection` is building one.
    No case goes, and no harness is rewritten, before it can check the result.
-5. **`readiness-harness`** (43 to 64 s of wall, 30 to 33 CPU-s), then
-   `bin/build-frontend.sh` itself, which waits for seven unlanded branches.
-6. **`realtest-harness` and `logs-harness`** (57 and 28 s of wall in one gate).
+5. **`readiness-harness`** (43 to 64 s of wall, 30 to 33 CPU-s). Fixed (figures
+   below). These are pairs run in turn by hand, on a machine at load 30
+   to 90.
+   - One report on the harness's fixture: 1.5 to 0.65 CPU-s. It prints values in
+     place, asks go once for the daemon module's seven commands, and digests with
+     macOS's own `sha256sum`.
+   - One report over the real checkout: 5.5 to 3.2 CPU-s, the same bytes.
+   - One fixture: 0.20 to 0.04 CPU-s, cloned instead of rebuilt.
+   - What is left in a real report: git, 1.0 CPU-s. The daemon's 1,846 literal
+     paths cost 0.28 for a status and 0.09 for an index listing, where the whole
+     index lists in 0.006. One status and one listing for all systems would save
+     about 0.5. A deploy asks the same questions through `bin/build-frontend.sh`.
+6. **`build-frontend-harness`'s fixtures**: 0.58 to 0.04 CPU-s each, about sixty a
+   run. Fixed (figures below). `bin/build-frontend.sh` itself waits for
+   seven unlanded branches.
+7. **Stubs that start through `/usr/bin/env bash`** cost about 7 CPU-ms a start,
+   and through `/bin/bash` about 2.3. Changed in the four files that start the most.
+8. **`realtest-harness` and `install-harness`** (57 s of wall for `realtest` in one
+   gate). `bin/realtest.sh` started a process for each field of its table, about 45 in
+   a run of all nine at some 3 CPU-ms each; it now starts none. Both harnesses build
+   their stubs or their repository once and clone them per case. Fixed (figures
+   below).
+9. **`logs-harness`** (28 s of wall in one gate). Six unlanded branches change it or the
+   scripts it tests, so it waits for them.
+
+What items 2 and 5 to 8 changed, in CPU-s of a whole suite. "Before" is the median of
+each suite's last ten merge gates up to 2026-12-24 at 04:12, a day of heavy load.
+"After" is one confined run at 04:35 that day (the 1-minute load was about 20 four
+minutes before it), so later gates must confirm it.
+
+| Suite | Before (range) | After | Longest unit after |
+| --- | --- | --- | --- |
+| `build-frontend-harness` | 82.2 (65.9 to 102.4) | 38.7 | 19 s |
+| `requirements-harness` | 55.0 (47.7 to 62.5) | 34.4 | 15 s |
+| `readiness-harness` | 31.4 (27.1 to 37.9) | 15.5 | 17 s |
+| `realtest-harness` | 20.4 (17.8 to 22.9) | 11.4 | 20 s |
+| `install-harness` | 16.9 (14.1 to 19.3) | 10.3 | 20 s |
+| `deploy-stamp-lib-harness` | 11.4 (9.2 to 13.8) | 10.4 | 11 s |
+
+The first two also ran at 04:24 that day, split but without these changes: 97.5 and
+50.1 CPU-s. `deploy-stamp-lib-harness` gained cases and its difference is within the
+range, so nothing is claimed for it.
 
 ### 3. `webapp-suite`: webapp unit and integration (1,843 CPU-s)
 
@@ -606,14 +645,14 @@ Proven:
    whole tree the report took 16.4 CPU-s, and 1.2 with one `cat | wc` for each
    component, with the same output (2026-12-23 at 21:28, two runs of each in turn,
    load 34 to 58).
-3. **A run of `requirements.sh` is 40 or so subshells and 10 `jq` processes**,
+3. **A run of `requirements.sh` was 40 or so subshells and 10 `jq` processes**,
    about 0.08 CPU-s for one entry, and the harness makes about 300. Sourcing the
    script once and calling it in a subshell saves only about 10% to 15%
-   (1.66 to 1.51 CPU-s for 20 checks), so running the cases in one shell is NOT the
+   (1.66 to 1.51 CPU-s for 20 checks), so running the cases in one shell was NOT the
    fix. Fewer processes inside the script is, which speeds up installs too.
    These times are unreliable: they were taken between 20:35 and 21:20 on
-   2026-12-23, when the machine was overloaded. Whoever takes the piece measures
-   them again. The process counts do not depend on the load.
+   2026-12-23, when the machine was overloaded. The later ones are in my section
+   above, item 2.
 
 Likely, to be proven by whoever takes the piece:
 
@@ -622,10 +661,13 @@ Likely, to be proven by whoever takes the piece:
    and two others holds a `.build`.
 5. `launcher` is keyed on `conversation.v1` symbols, which it never uses, because a
    word in its Swift sources equals a Go or TypeScript binding's name.
-6. `build-frontend`, `readiness` and `deploy-stamp` rebuild a repository fixture and
-   recompute every system's source set for each case, with a process per step.
-   - `readiness-report.sh` starts a subshell for nearly every value it prints, for
-     16 systems. Its harness starts one `python3` for each value it reads.
+6. `build-frontend` and `readiness` rebuilt a repository fixture and recomputed every
+   system's source set for each case, with a process per step. `deploy-stamp` still
+   rebuilds its fixture for each case.
+   - `readiness-report.sh` started a subshell for nearly every value it printed, for
+     16 systems, and its harness one `python3` for each value it read.
+   - Proven and fixed for `readiness` and `build-frontend` (items 5 and 6 of my
+     section above).
 
 ## The goal
 
@@ -643,8 +685,8 @@ Likely, to be proven by whoever takes the piece:
 | 3 | The density report | One process counts the lines | this team | 1,300 a week |
 | 4 | `launcher`, the `proto` plugin, `wifi-helper` | Keep one compiled `swift-protobuf` for the host | `swift-build-reuse` | About 3,000 a week |
 | 5 | Faults injected into shell | A measuring tool (below). Every later piece needs it. | `shell-fault-injection` | Safety |
-| 6 | `build-frontend`, `readiness`, `deploy-stamp` | Cheaper in place: one fixture copied per case, fewer processes in the shared library. Deploys run the same code. | next | 70% of each run |
-| 7 | `requirements`, `install` | Fewer processes in the script. It must run before Go is installed, so it stays bash. | next | Half of each run |
+| 6 | `build-frontend`, `readiness`, `deploy-stamp` | Cheaper in place: one fixture copied per case, fewer processes in the shared library. Deploys run the same code. Written for the first two and the library; `deploy-stamp`'s fixture is still rebuilt per case, and `bin/build-frontend.sh` itself waits for unlanded branches. | this team | 70% of each run |
+| 7 | `requirements`, `install` | Fewer processes in the script. It must run before Go is installed, so it stays bash. Written. | this team | Half of each run |
 | 8 | `realtest`, `logs` | Move the log reader's cases to its Go tests, which exist. Decide for `realtest` after piece 5. | later | 70% of each run |
 | 9 | `shellcheck` | One verdict per script | `test-builds` | About 900 a week |
 | 10 | The harnesses that wait: bounce, runtime, store-reset, deploy-hook-probe, doctor, second-install | End each wait on its event, or give the script its bound | this team | 36 s of held seats a full gate |

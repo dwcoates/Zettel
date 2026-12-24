@@ -951,7 +951,8 @@ func TestTheRepoScansReadSourcesAloneAndDeclareTheirTrees(t *testing.T) {
 					t.Errorf("%s declares %v, want %s among them", tt.unit, declared, want)
 				}
 			}
-			// Only the root package's scans read every file.
+			// Of these none but the root package reads every file. checkoutscans
+			// does too, and is held to it by the test of its own below.
 			if tt.unit != "." && slices.Contains(declared, "./") {
 				t.Errorf("%s declares the whole repository, so every landing reruns it", tt.unit)
 			}

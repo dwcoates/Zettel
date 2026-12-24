@@ -698,6 +698,13 @@ coverage impact (always none).
     - What the image may carry of the process that made it is `lisp/test-helpers.el`'s, "The preloaded image": every value naming the maker's own directory is put back per process, and one it cannot put back fails the dump.
     - Coverage impact: none; the image is never kept for another run, and its unit reads only what its chunks' keys cover.
 
+31. **Shell stubs started through `/usr/bin/env bash`, and a fixture rebuilt per case.**
+    - Evidence (2026-12-24, loaded host, pairs run in turn): thirty starts of an empty stub cost 0.21 CPU-s through `/usr/bin/env bash` (a Homebrew bash 5) and 0.07 through `/bin/bash`; one build-frontend fixture (some sixty commands, a commit and seven source ids) cost 0.58 CPU-s, and a clone of it 0.04, about sixty times a run.
+    - Fix: a stub that a harness starts often is `#!/bin/bash`, written for bash 3.2; a fixture is built once per run and each case takes a clone (`cp -cR` on macOS), as `copy_pristine` in `bin/test-build-frontend.sh` does; anything in it that names its own path is written again.
+    - Also: `shasum` is a perl script at about 18 CPU-ms a call, and macOS's own `/sbin/sha256sum` about 5; a function that leaves its answer in a variable starts no process, where `$(...)` starts one per value.
+    - Pitfalls inside the fix: bash drops `set -e` inside `$(...)`, so the shared fixture is built at the harness's top level, never by the first case to ask. And a `$((...))` moved out of `$(...)` must match its input first: a number bash cannot read there leaves the enclosing loop and carries on with status 0, which once would have passed the deployment gate (`load_proc_start` in `bin/readiness-report.sh`).
+    - Coverage impact: none; every case keeps its fixture's contents and its assertions.
+
 ## Changes that LOOK faster and are refused
 
 - Skipping a test, or moving it behind a flag nobody sets: coverage loss.
