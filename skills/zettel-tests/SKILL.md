@@ -634,12 +634,12 @@ coverage impact (always none).
 
 29. **A test's in-memory database left open.**
     - Evidence (2026-12-24, read from the source): each of about 1,000 `internal/merge` harnesses opened a state database at its start, needed or not, and none closed it, so the test binary held every one, about a megabyte each, until it ended.
-    - Fix: `wsmtest.MemoryOnDemand` opens it at the first call that needs it and closes it with the test; every package opens its state through `wsmtest`, held by a rule test.
+    - Fix: `wsmtest.MemoryOnDemand` opens it at the first call that needs it and closes it with the test; every test and test-helper package outside `internal/wsm` opens a writing state database through `wsmtest`, held by a rule test.
     - Coverage impact: none.
 
 30. **A process's CPU taken off its parent before the parent held it.**
     - Evidence (2026-12-24, a day's gates): `internal/merge` read 617 CPU-seconds of `test_binary`, minus 152 of `testrun`, minus 42 of `other` and 255 of `unsampled`, and looked as if it started many short children. It starts none. A large test binary leaves the process scan while it tears its memory down, and the sampler took its use off its wrapper there; when the unit ended before the next read, the use was lost and came back as `unsampled`.
-    - Fix: a process gone from the scan keeps what it was counted for until its parent's children grow by it (`testrun/internal/cores/testcpu.go`). Read a negative program in a sample from before this fix as the same amount of `unsampled` too many.
+    - Fix: what a gone process was counted for is a debt of its nearest ancestor still alive, paid out of the growth of that ancestor's children's CPU whenever it comes, so no program reads below zero (`testrun/internal/cores/testcpu.go`). Read a negative program in a sample from before this fix as the same amount of `unsampled` too many.
     - Coverage impact: none.
 
 ## Changes that LOOK faster and are refused

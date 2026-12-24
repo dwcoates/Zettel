@@ -2416,8 +2416,8 @@ file never held stops at the first.
 
 ### Testing a layout step
 
-Carrying a file from layout 3 to this build's costs 430 ms of CPU, so a test
-never pays for a chain another has run (`internal/wsm/carryforward_test.go`).
+Carrying a file from layout 3 to this build's costs 430 ms of CPU, so cases
+share one chain wherever their files allow (`internal/wsm/carryforward_test.go`).
 Every case still reads its own copy of the finished file.
 
 - **What the step made in a file with no rows of the case's own**:
@@ -2427,8 +2427,10 @@ Every case still reads its own copy of the finished file.
   `commonCarry.rows(name, layout, write)`, whose rows are written at the layout
   before the step on the one chain all such cases share, and `rows.open(t)` in
   the test. The rows name workspaces, queues and turns no other case names, and
-  the assertions name them. `orderCarry` is for a case about every repository's
-  or workspace's order, or about a one-row table `commonCarry` also writes.
+  the assertions name them. `orderCarry` is for the few cases that would meet
+  another's rows there: one that reads a whole list, or one whose table holds a
+  single row, or whose names or keys a `commonCarry` case also uses. A case
+  about one step names it with `rowsBefore` instead of its layout.
 - **What the step alone does, before later steps**: `fixtureAt(t, layout)` and
   the step's DDL, or `withStepsThrough`.
 - **A refusal, or an opening no other case shares**: `Open` itself.
