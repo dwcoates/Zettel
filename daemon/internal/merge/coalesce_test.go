@@ -32,6 +32,16 @@ func (r *coalesceRig) request(key string) (<-chan struct{}, bool) {
 	})
 }
 
+// isClosed reports whether DONE, which nothing is ever sent on, is closed.
+func isClosed(done <-chan struct{}) bool {
+	select {
+	case <-done:
+		return true
+	default:
+		return false
+	}
+}
+
 func TestRequestsDuringARunFoldIntoOneMoreRun(t *testing.T) {
 	// Arrange
 	r := newCoalesceRig()
@@ -51,10 +61,8 @@ func TestRequestsDuringARunFoldIntoOneMoreRun(t *testing.T) {
 	<-first
 	<-r.started
 	for _, done := range folded {
-		select {
-		case <-done:
+		if isClosed(done) {
 			t.Fatal("a request made during a run was answered before a later run ended")
-		default:
 		}
 	}
 	r.end <- false
@@ -72,19 +80,67 @@ func TestRequestsDuringARunFoldIntoOneMoreRun(t *testing.T) {
 func TestARunThatAsksForAnotherGetsOne(t *testing.T) {
 	// Arrange
 	r := newCoalesceRig()
-	r.request("repo")
+	asked, _ := r.request("repo")
 
 	// Act
 	<-r.started
 	r.end <- true
 	<-r.started
-	r.end <- false
-	r.workers.Wait()
 
-	// Assert
+	// Assert: who asked is answered with the run that asked for no other.
+	if isClosed(asked) {
+		t.Error("the request was answered though its run asked for another")
+	}
+	r.end <- false
+	<-asked
+	r.workers.Wait()
 	if extra := len(r.started); extra != 0 {
 		t.Fatalf("%d further runs started, want one", extra)
 	}
+}
+
+func TestARunThatAsksForAnotherSharesTheOneAlreadyOwed(t *testing.T) {
+	// Arrange: a run under way, and one more owed for a request since.
+	r := newCoalesceRig()
+	asked, _ := r.request("repo")
+	<-r.started
+	owed, _ := r.request("repo")
+
+	// Act
+	r.end <- true
+	<-r.started
+
+	// Assert: one more run answers both, once it ended.
+	if isClosed(asked) || isClosed(owed) {
+		t.Error("a request was answered before the run it waits on ended")
+	}
+	r.end <- false
+	<-asked
+	<-owed
+	r.workers.Wait()
+	if extra := len(r.started); extra != 0 {
+		t.Fatalf("%d further runs started, want the two folded into one", extra)
+	}
+}
+
+func TestCutAnswersARequestWhoseRunAskedForAnother(t *testing.T) {
+	// Arrange: the first run asked for another beside the one owed, which runs.
+	r := newCoalesceRig()
+	asked, _ := r.request("repo")
+	<-r.started
+	r.request("repo")
+	r.end <- true
+	<-r.started
+	idle := r.c.refuse()
+
+	// Act
+	r.c.cut()
+
+	// Assert
+	<-asked
+	r.end <- false
+	<-idle[0]
+	r.workers.Wait()
 }
 
 func TestKeysAreWorkedSideBySide(t *testing.T) {

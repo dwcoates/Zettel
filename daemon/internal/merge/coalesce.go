@@ -23,6 +23,10 @@ type coalescedWorker struct {
 	// owed is the run that has not started, closed when it ends; nil when
 	// none is owed.
 	owed chan struct{}
+	// carried are the ended runs that asked for another: closed with the next
+	// run that asks for none, so no request is answered while its work is
+	// still owed.
+	carried []chan struct{}
 	// idle is closed when the worker ends.
 	idle chan struct{}
 	ctx  context.Context
@@ -30,8 +34,9 @@ type coalescedWorker struct {
 }
 
 // request asks for a run of KEY and answers a channel closed when a run that
-// STARTED AFTER this call has ended (or was dropped by cut), or false when
-// requests are refused. RUN answers whether it must run once more. SPAWN
+// STARTED AFTER this call has ended (or was dropped by cut), and any further
+// run it asked for with it, or false when requests are refused. RUN answers
+// whether it must run once more. SPAWN
 // starts a worker on a goroutine of its caller's own accounting.
 func (c *coalescer[K]) request(key K, spawn func(work func()), run func(context.Context) (again bool)) (<-chan struct{}, bool) {
 	c.mu.Lock()
@@ -73,11 +78,19 @@ func (c *coalescer[K]) work(key K, w *coalescedWorker, run func(context.Context)
 		c.mu.Unlock()
 		again := run(w.ctx)
 		c.mu.Lock()
-		if again && w.owed == nil && w.ctx.Err() == nil {
-			w.owed = make(chan struct{})
+		var ended []chan struct{}
+		switch {
+		case !again || w.ctx.Err() != nil:
+			ended, w.carried = append(w.carried, ran), nil
+		case w.owed == nil:
+			w.owed = ran
+		default:
+			w.carried = append(w.carried, ran)
 		}
 		c.mu.Unlock()
-		close(ran)
+		for _, done := range ended {
+			close(done)
+		}
 	}
 }
 
@@ -106,5 +119,9 @@ func (c *coalescer[K]) cut() {
 			close(w.owed)
 			w.owed = nil
 		}
+		for _, done := range w.carried {
+			close(done)
+		}
+		w.carried = nil
 	}
 }
