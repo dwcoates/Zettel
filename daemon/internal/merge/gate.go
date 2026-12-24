@@ -366,9 +366,10 @@ func (g *gateRun) unrun(ctx context.Context, err error) error {
 	return err
 }
 
-// gateRunnerUnavailable is the exit status of a test run whose runner could
-// not be built or started (bin/test-all.sh RUNNER_UNAVAILABLE): no suite ran,
-// so nothing of the branch was judged. A runner the compiler rejected at the
+// gateRunnerUnavailable is the exit status of a test run the host failed
+// (bin/test-all.sh RUNNER_UNAVAILABLE): its runner could not be built or
+// started, or it failed while the host's file table was full
+// (testrun/internal/hostfiles). Nothing of the branch was judged. A runner the compiler rejected at the
 // branch's own source is not one: the script exits as a failed run
 // (RUNNER_DOES_NOT_COMPILE), which takes a fixing attempt.
 const gateRunnerUnavailable = 75
@@ -386,7 +387,7 @@ func runnerUnavailableCause(tail string) string {
 		}
 	}
 	if len(lines) == 0 {
-		return fmt.Sprintf("the test runner could not be built or started (exit %d)", gateRunnerUnavailable)
+		return fmt.Sprintf("the host could not run the tests (exit %d)", gateRunnerUnavailable)
 	}
 	const keep = 3
 	if len(lines) > keep {
@@ -395,7 +396,7 @@ func runnerUnavailableCause(tail string) string {
 	return strings.Join(lines, "; ")
 }
 
-// hostFault settles a gate whose runner could not be built or started: a
+// hostFault settles a gate the host failed (gateRunnerUnavailable): a
 // fault of the HOST, never a verdict on the branch. It is recorded at ERROR
 // naming CAUSE, spends no fixing attempt, and holds the merge's queue in the
 // host's name (holdForHostFault); the pause suspends this run, whose gate
@@ -407,7 +408,7 @@ func runnerUnavailableCause(tail string) string {
 // merge to a fixing round with nothing to fix.
 func (g *gateRun) hostFault(ctx context.Context, result GateResult, cause string) error {
 	r := g.r
-	r.o.log(ctx, r.ws).Error("daemon.merge.tests", "the test gate's runner could not be built or started on this host; nothing of the branch was judged, no fixing attempt is spent, and the queue is held until it is resumed", dlog.Context{
+	r.o.log(ctx, r.ws).Error("daemon.merge.tests", "this host could not run the test gate; nothing of the branch was judged, no fixing attempt is spent, and the queue is held until it is resumed", dlog.Context{
 		"workspace": string(r.ws), "round": g.round.n, "cause": cause, "exit_code": result.ExitCode,
 		"archive": result.ArchivePath, "verdict": "host_fault", "total_seconds": g.since()})
 	// THE FAULTED RUN IS NEVER WATCHED AGAIN: the queue's resume runs the

@@ -135,7 +135,9 @@ err() {
 # RUNNER_UNAVAILABLE is the exit status of a run whose runner could not be
 # built or started for a reason that is not the tree's own: no suite ran, so
 # nothing of the tree was judged. The merge gate reads it as a fault of the
-# HOST, never as a test failure (daemon/internal/merge/gate.go
+# HOST, never as a test failure. The runner itself exits it for a failed run
+# during which the host's file table was full (testrun/internal/hostfiles).
+# The gate (daemon/internal/merge/gate.go
 # gateRunnerUnavailable): it holds the queue naming the cause, and spends no
 # fixing attempt (2026-11-14 20:47:31: the build hit "too many open files in
 # system", and the queue sent the merge to fix tests that never ran). 75 is

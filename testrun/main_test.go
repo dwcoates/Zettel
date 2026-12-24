@@ -219,10 +219,10 @@ func TestARunThatCannotBeSetUpStatesItsAbort(t *testing.T) {
 		wantDetail string
 	}{
 		{name: "no temp root can be made", start: func(log *run.Log, ev *events.Emitter) int {
-			return runRooted(context.Background(), log, cli.Args{}, "", "", missing, nil, nil, ev, 0)
+			return runRooted(context.Background(), log, cli.Args{}, "", "", missing, nil, nil, ev, nil, 0)
 		}, wantDetail: "create the run's temp root: "},
 		{name: "no scratch directory can be made", start: func(log *run.Log, ev *events.Emitter) int {
-			return runIn(context.Background(), log, cli.Args{}, "", "", missing, nil, ev, 0)
+			return runIn(context.Background(), log, cli.Args{}, "", "", missing, nil, ev, nil, 0)
 		}, wantDetail: "create the run's scratch directory: "},
 	}
 	for _, tc := range cases {

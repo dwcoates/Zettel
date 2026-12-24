@@ -85,6 +85,9 @@ type Deps struct {
 	Admission func(completed []cores.Completion, from, to time.Time) (cores.AdmissionReport, error)
 	// PushTimes sends the run's report, stamped AT, to TARGET (testtimes.Push).
 	PushTimes func(ctx context.Context, target testtimes.Target, report testtimes.Report, at time.Time) error
+	// HostFault answers the host shortage the run saw, if it saw one
+	// (hostfiles.Watch.Fault): a failed run says it in its end.
+	HostFault func() (cause string, ok bool)
 	// CPU measures each unit's CPU over time, for each test's share
 	// (cputime.Sampler); nil, as in a run that pushes nothing, measures none.
 	CPU run.UnitCPU
@@ -423,6 +426,13 @@ func Run(ctx context.Context, d Deps, a Args) int {
 	var runFailures []string
 	if runFailure != "" {
 		runFailures = []string{runFailure}
+	}
+	// A FAILED RUN ON A HOST THAT COULD NOT OPEN FILES SAYS SO IN ITS END, so
+	// no reader takes its failed units for the tree's.
+	if d.HostFault != nil && code != 0 {
+		if cause, ok := d.HostFault(); ok {
+			runFailures = append(runFailures, cause)
+		}
 	}
 	ev.Ended(results, unplanned, runFailures, profileDir)
 	return code
