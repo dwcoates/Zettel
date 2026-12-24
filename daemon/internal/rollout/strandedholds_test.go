@@ -378,7 +378,7 @@ func TestAShimAttachedBeforeItsAdoptionEndsLeavesTheHoldToIt(t *testing.T) {
 	h := newFileHarness(t)
 	ws, _ := h.workspace(t)
 	hold := leaveHold(t, h, ws, wsm.HolderRestart)
-	h.c.joining[ws] = true
+	h.c.joining = map[ids.WorkspaceID]bool{ws: true}
 	h.c.rendezvous[ws] = &entry{run: newAdoptionRun()}
 
 	// Act
@@ -554,7 +554,7 @@ func TestADaemonHandingOverReleasesNoHoldOnAWorkspaceNobodyServes(t *testing.T) 
 	if err := h.db.ReleaseServing(context.Background(), straggler, selfInstance); err != nil {
 		t.Fatalf("ReleaseServing: %v", err)
 	}
-	h.c.joining[straggler] = true
+	h.c.joining = map[ids.WorkspaceID]bool{straggler: true}
 	h.c.rendezvous[straggler] = &entry{outgoing: previousInstance, run: newAdoptionRun()}
 	adopting, finish := make(chan struct{}), make(chan struct{})
 	h.fleet.onAdopt = func(ids.WorkspaceID) { close(adopting); <-finish }
