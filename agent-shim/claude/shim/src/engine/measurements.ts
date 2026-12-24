@@ -4,10 +4,11 @@
  * docs/protobuf-design/runtime-metrics.md).
  *
  * WHAT IS MEASURED HERE: what only the shim can see (proto/vocab/latencies.json).
- * `vendor_first_output` is from a prompt registered with the send ledger,
- * just before it is pushed into the vendor, to the first top-level reply frame
- * the vendor stamps with that prompt's uuid; the shim's own keep-alive sends
- * are not prompts and are not counted. `vendor_update_gap` is the silence
+ * `vendor_first_output` is from the vendor taking a prompt into a turn (its
+ * `command_lifecycle` `started`, else the prompt's registration with the send
+ * ledger) to the first top-level reply frame to that prompt, so a tool running
+ * ahead of a prompt sent to join a turn is not in it; the shim's own
+ * keep-alive sends are not prompts and are not counted. `vendor_update_gap` is the silence
  * between two vendor messages while a prompt runs (engine/update-gaps.ts).
  * `shim_event_loop_delay` is how late a
  * steady timer ran (sampleEventLoop). The heap is read as each frame is built.

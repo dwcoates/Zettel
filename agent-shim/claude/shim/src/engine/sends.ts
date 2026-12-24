@@ -96,6 +96,13 @@
  * frame about any other send: an ordinary send is still matched by its echo
  * alone.
  *
+ * A PROMPT'S FIRST REPLY IS TIMED FROM WHEN THE VENDOR TOOK IT IN, which its
+ * `started` states for a peer send and an ordinary one alike. A prompt pushed
+ * into a running turn sits in the vendor's queue until the current tool call
+ * ends, and that wait is the tool's time, not the vendor's (zettel-extraction,
+ * 2026-12-23: a 35 s tool wait read as 35 s of vendor first output). Until a
+ * `started` arrives the clock runs from the send's registration.
+ *
  * THE VENDOR'S MAIN-THREAD COMMANDS ARE ONE QUEUE (sdk.d.ts), peer messages
  * and ordinary prompts alike, run in the order they were pushed. So a send
  * that starts between turns, by its echo or by its lifecycle, while an
@@ -275,14 +282,18 @@ export function isTopLevelReply(message: SdkMessage): boolean {
  */
 /**
  * Told when the vendor's first top-level reply to one of the shim's prompts
- * arrives: the send, and the seconds since it was registered on the ledger's
- * monotonic clock. The shim's keep-alive sends are never reported.
+ * arrives: the send, and the seconds since the vendor took it into a turn
+ * (else since it was registered) on the ledger's monotonic clock. The shim's
+ * keep-alive sends are never reported.
  */
 export type FirstReply = (send: Send, seconds: number) => void;
 
 export class SendLedger {
   private open = new Map<string, Send>();
-  /** When each prompt still awaiting its first reply was registered, monotonic ms. */
+  /**
+   * When each prompt still awaiting its first reply started waiting on the
+   * vendor, monotonic ms: its registration, then its `started`.
+   */
   private awaitingFirstReply = new Map<string, number>();
   /** Answered or forgotten sends, oldest first, bounded by {@link RETIRED_SENDS_REMEMBERED}. */
   private retired = new Map<string, Send>();
@@ -537,6 +548,10 @@ export class SendLedger {
     const unchanged: SendVerdict = { turn: this.running, openedVendorTurn: false, absorbed: [], dropped: [], ended: false };
     if (DROPPING_STATES.has(lifecycle.state)) return this.droppedByVendor(lifecycle, unchanged);
     if (lifecycle.state !== "started") return unchanged;
+    // THE VENDOR'S OWN WAIT STARTS HERE (see the file comment).
+    if (this.awaitingFirstReply.has(lifecycle.commandUuid)) {
+      this.awaitingFirstReply.set(lifecycle.commandUuid, this.monoMs());
+    }
     // A BATCH THE VENDOR DRAINED INTO ONE TURN states `started` for each of
     // its members, ordinary sends among them: none of those was passed over.
     if (this.open.has(lifecycle.commandUuid)) this.startedByVendor.add(lifecycle.commandUuid);

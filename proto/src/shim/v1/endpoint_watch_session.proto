@@ -115,8 +115,9 @@ message ShimVendorTraffic {
 enum ShimLatencyKind {
   // Never sent: a frame carrying it is refused by the daemon, loudly.
   SHIM_LATENCY_KIND_UNSPECIFIED = 0;
-  // From a prompt handed to the vendor to the first response text arriving:
-  // what the vendor's first token costs, plus the shim's own share.
+  // From the vendor taking a prompt into a turn to the first response text
+  // arriving: what the vendor's first token costs, plus the shim's own share.
+  // A tool that runs ahead of a prompt sent to join a turn is not in it.
   SHIM_LATENCY_KIND_FIRST_OUTPUT = 1;
   // How late a timer the shim arms on a steady cadence runs: the time the
   // shim's event loop was busy elsewhere when the timer was due. A stuck
