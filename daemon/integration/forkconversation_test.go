@@ -37,18 +37,20 @@ const (
 // the answer as the parent's feed draws it, above the fork's own question.
 func TestAForksFeedReadsItsParentsTurnAboveItsOwn(t *testing.T) {
 	t.Parallel()
-	// Arrange: a parent asked something, then forked.
-	f := newDerivingOpened(t)
+	// Arrange: a parent asked something, then forked. The daemon tells the
+	// parent of its fork after this case may have ended; it tells the parent
+	// alone, which is this case's own.
+	f := newCanonical(t)
 	if req := f.shim.ExpectStartSession(); req.GetFresh() == nil {
 		t.Fatalf("the parent's StartSession = %v, want fresh", req)
 	}
-	parentTurn := f.submit(forkParentQuestion, "fork-parent-turn", conversationv1.PromptOrigin_PROMPT_ORIGIN_WEBAPP_USER_SENT).
+	parentTurn := f.submit(forkParentQuestion, "fork-parent-turn-"+f.ws.GetId(), conversationv1.PromptOrigin_PROMPT_ORIGIN_WEBAPP_USER_SENT).
 		GetSuccess().GetTurn().GetTurn().GetValue()
 	kid, book := forkedChild(t, f)
 	fileInheritedTurn(kid, book, parentTurn, forkParentQuestion, "parent-answer", forkParentAnswer)
 
 	// Act
-	kid.submit(forkOwnQuestion, "fork-child-turn", conversationv1.PromptOrigin_PROMPT_ORIGIN_WEBAPP_USER_SENT)
+	kid.submit(forkOwnQuestion, "fork-child-turn-"+kid.ws.GetId(), conversationv1.PromptOrigin_PROMPT_ORIGIN_WEBAPP_USER_SENT)
 	rows := walkFeedToStart(kid)
 
 	// Assert

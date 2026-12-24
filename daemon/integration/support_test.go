@@ -81,18 +81,6 @@ func newOpenedOn(t *testing.T, owner *harness.Daemon) *fixture {
 	return f
 }
 
-// newOpenedWithProfile is newOpened for a fake shim that must be born with a
-// profile in force — a condition the daemon can meet on its very first request
-// or its very first idle sweep, which a control-socket script filed after the
-// workspace is open would be racing.
-func newOpenedWithProfile(t *testing.T, opts harness.Opts, profile harness.ShimProfile) *fixture {
-	t.Helper()
-	f := newRegistered(t, opts)
-	f.d.WriteShimProfile(f.ws.GetDir(), profile)
-	f.openWatched()
-	return f
-}
-
 // openWatched opens the workspace and holds both of its frontend watches.
 //
 // AN OPENED WORKSPACE HAS ALL THREE CONNECTIVITY HOPS UP (daemon.md invariant

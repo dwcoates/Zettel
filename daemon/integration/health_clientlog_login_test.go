@@ -19,8 +19,10 @@ import (
 
 func TestOpenLoginSpawnsThePtyAndReplaysItsScrollback(t *testing.T) {
 	t.Parallel()
-	// Arrange
-	f := newRegisteredInGroup(t, groupLoginTerminal)
+	// Arrange. There is one login terminal per account root, and every case's
+	// workspace signs in as the same default account: this is the one case that
+	// opens it.
+	f := newCanonicalRegistered(t)
 
 	// Act
 	resp, err := f.d.Client().OpenLogin(f.d.Ctx(), connect.NewRequest(&zettelv1.OpenLoginRequest{Workspace: f.ws}))

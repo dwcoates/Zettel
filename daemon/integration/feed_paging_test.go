@@ -40,8 +40,8 @@ func pagedFeed(t *testing.T) (*fixture, *frontendv1.FeedRow) {
 // markdown.
 func pagedFeedRows(t *testing.T) (*fixture, map[string]*frontendv1.FeedRow) {
 	t.Helper()
-	f := newOpenedWithProfile(t, harness.Opts{}, harness.ShimProfile{HistoryPageSize: pagingStorePage})
-	f.submit("go", "k-paging", conversationv1.PromptOrigin_PROMPT_ORIGIN_WEBAPP_USER_SENT)
+	f := newCanonicalWithProfile(t, harness.ShimProfile{HistoryPageSize: pagingStorePage})
+	f.submit("go", "k-paging-"+f.ws.GetId(), conversationv1.PromptOrigin_PROMPT_ORIGIN_WEBAPP_USER_SENT)
 	tail := f.watchRootFeed()
 	for i := range pagingRows {
 		f.shim.PushAgentFrame(mainAgent, feedRowLabeledResponse(i))
