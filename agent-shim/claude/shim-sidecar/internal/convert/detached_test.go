@@ -137,21 +137,53 @@ func TestLostVerdictIsStableSoAReEmissionIsANoOp(t *testing.T) {
 	}
 }
 
-func TestLostAndExitedShareTheTerminalDiscriminator(t *testing.T) {
-	// Arrange. A run reaches exactly ONE terminal. Whichever way we conclude it,
-	// the terminal is the same write, so a LOST verdict that arrives after an
-	// observed exit cannot append a second, contradictory ending.
-	c := newTestConverter(t)
-	at := testAttribution(0)
-	at.TaskID = "b1"
+// TestAnEndingOnEvidenceIsNeverTheWriteItsLostTerminalWas asserts that the true
+// ending of a run concluded LOST at the same position of the same spool is not
+// absorbed as a replay of the LOST terminal, and takes its row.
+func TestAnEndingOnEvidenceIsNeverTheWriteItsLostTerminalWas(t *testing.T) {
+	tests := []struct {
+		name  string
+		scope func(at Attribution) Attribution
+		ended func(c *Converter, at Attribution) *storev1.StoreEntry
+	}{
+		{name: "its notification", ended: func(c *Converter, at Attribution) *storev1.StoreEntry {
+			return c.BashNotified(at, "toolu_run", "out", 0, "completed", 1700, true)
+		}},
+		{name: "a person's stop", ended: func(c *Converter, at Attribution) *storev1.StoreEntry {
+			return c.BashCancelled(at, "toolu_run", "out", 0, 1700, true)
+		}},
+		{name: "its terminator", ended: func(c *Converter, at Attribution) *storev1.StoreEntry {
+			return c.BashExited(at, "toolu_run", "out", 0, 0)
+		}},
+		{name: "its notification, with no spool read", scope: func(at Attribution) Attribution {
+			at.FileID, at.WriteScope = "", RunScope("toolu_run")
+			return at
+		}, ended: func(c *Converter, at Attribution) *storev1.StoreEntry {
+			return c.BashNotified(at, "toolu_run", "", 0, "completed", 1700, false)
+		}},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			// Arrange.
+			c := newTestConverter(t)
+			at := testAttribution(0)
+			at.TaskID = "b1"
+			if test.scope != nil {
+				at = test.scope(at)
+			}
 
-	// Act.
-	exited := c.BashExited(at, "toolu_run", "out", 0, 0)
-	lost := c.BashLost(at, "toolu_run", "out", 0, LostSweptUp, true, false)
+			// Act.
+			lost := c.BashLost(at, "toolu_run", "out", 0, LostWentSilent, true, false)
+			ended := test.ended(c, at)
 
-	// Assert.
-	if exited.GetWriteId() != lost.GetWriteId() {
-		t.Fatal("a run's terminal is one write: a later LOST must be absorbed, never appended beside an observed exit")
+			// Assert.
+			if ended.GetWriteId() == lost.GetWriteId() {
+				t.Error("the true ending has the LOST terminal's write id, so the store absorbs it and the run stays LOST")
+			}
+			if ended.GetUpsertKey() != lost.GetUpsertKey() {
+				t.Errorf("upsert keys = %q and %q, want the one terminal row", lost.GetUpsertKey(), ended.GetUpsertKey())
+			}
+		})
 	}
 }
 

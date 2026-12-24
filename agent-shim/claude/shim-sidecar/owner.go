@@ -562,7 +562,8 @@ func (s *sidecar) ShellConcluded(taskID, status string, atMs int64) {
 }
 
 // applyNotified writes a notified shell run's terminal once its WATCHED spool
-// at PATH has been read to its end, unless the run already ended.
+// at PATH has been read to its end, unless the run already ended on evidence
+// (commitNotified).
 func (s *sidecar) applyNotified(taskID, path string) {
 	notice, pending := s.notified[taskID]
 	if !pending {
@@ -571,14 +572,6 @@ func (s *sidecar) applyNotified(taskID, path string) {
 	bound := s.log.With(logging.Context{Operation: "notified-terminal", TaskID: taskID, Path: path})
 	if s.watchers[path] == nil {
 		bound.LogVerbose("the store refused the terminal of this run's stop, and its spool went with the cycle; the notification is applied when the spool is read again", nil)
-		return
-	}
-	if !s.tracking(path) {
-		// The spool's terminator (or a stop, or a LOST conclusion) already
-		// ended the run: that is its one terminal, and the notification's
-		// weaker account adds nothing.
-		delete(s.notified, taskID)
-		bound.LogVerbose("the run had already ended when its spool was read to the end; the notification adds nothing to its terminal", nil)
 		return
 	}
 	run := s.owners.activityFor(taskID)
@@ -635,7 +628,15 @@ func (s *sidecar) applyNotifiedUnread(taskID string) {
 }
 
 // commitNotified writes a notified shell run's terminal, as MINT spells it,
-// unless the record already holds the run as ended.
+// unless the record already holds the run as ended on evidence.
+//
+// LOST IS NOT EVIDENCE. It says the reader stopped seeing the run, and a shell
+// that ends while its agent is busy is notified late, after its spool went quiet
+// or was removed: the notification then says how the run truly ended, and its
+// terminal replaces the LOST one. A record that does not say what the ending
+// rests on (an older store) is answered the same way, stated at WARN: at worst
+// the notification's terminal repeats an ending without its output, where
+// leaving it out could show a finished run as lost for good.
 //
 // THE RECORD IS ASKED BEFORE ANYTHING IS MINTED, as for a LOST conclusion
 // (concludeLost). A transcript's turn in progress is read again whenever it is
@@ -655,14 +656,23 @@ func (s *sidecar) commitNotified(bound *logging.Bound, taskID, path, run string,
 		s.noteStoreErr("run-settlements", err)
 		return
 	}
-	if ms, settled := ended[run]; settled {
+	settlement, settled := ended[run]
+	switch {
+	case !settled:
+	case settlement.GetOnEvidence() != nil:
 		delete(s.notified, taskID)
 		if path != "" {
 			s.settleRun(path)
 		}
 		bound.With(logging.Context{ActivityID: run}).LogVerbose(
-			"the record already holds the notified run as ended (ended_at_ms={ms}); the notification adds nothing to its terminal", logging.Values{"ms": ms})
+			"the record already holds the notified run as ended (ended_at_ms={ms}); the notification adds nothing to its terminal", logging.Values{"ms": settlement.GetEndedAtMs()})
 		return
+	case settlement.GetLost() != nil:
+		bound.With(logging.Context{ActivityID: run}).Log(
+			"the record holds the notified run as LOST (ended_at_ms={ms}), and its notification says how it ended; the notification's terminal replaces the LOST one", logging.Values{"ms": settlement.GetEndedAtMs()})
+	default:
+		bound.With(logging.Context{Level: "warn", ActivityID: run}).Log(
+			"the record holds the notified run as ended (ended_at_ms={ms}) without saying whether it was LOST; the notification's terminal is written over it, which may drop the output of a terminal read off the spool", logging.Values{"ms": settlement.GetEndedAtMs()})
 	}
 	s.commitInferredTerminal(bound, inferredTerminal{
 		what: "notified terminal", fact: "notification", retry: "applied again at the spool's next end",

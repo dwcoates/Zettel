@@ -54,6 +54,7 @@ import (
 	"zettel/protohelpers/storewrite"
 	"zettel/shim-claude-sidecar/internal/convert"
 	"zettel/shim-claude-sidecar/internal/recorded"
+	"zettel/shim-claude-sidecar/internal/storeclient/settlementtest"
 	"zettel/shim-claude-sidecar/internal/tail"
 	"zettel/shim-claude-sidecar/internal/testclose"
 	"zettel/testrun/testenv"
@@ -1816,18 +1817,15 @@ func (f *fakeStore) GetRunSettlements(_ context.Context, request *connect.Reques
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.calls = append(f.calls, "GetRunSettlements")
-	ended := map[string]bool{}
+	var landed []*storev1.StoreEntry
 	for _, batch := range f.acked {
-		for _, entry := range batch.GetBatch().GetEntries() {
-			if run, ok := terminalRunOf(entry); ok {
-				ended[run] = true
-			}
-		}
+		landed = append(landed, batch.GetBatch().GetEntries()...)
 	}
+	ended := settlementtest.Ended(landed)
 	var settled []*storev1.RunSettlement
 	for _, run := range request.Msg.GetRunIds() {
-		if ended[run] {
-			settled = append(settled, &storev1.RunSettlement{RunId: run, EndedAtMs: 1})
+		if settlement, ok := ended[run]; ok {
+			settled = append(settled, settlement)
 		}
 	}
 	return connect.NewResponse(&storev1.GetRunSettlementsResponse{
@@ -1845,24 +1843,6 @@ func (f *fakeStore) GetLiveShellRunsAnnouncedBefore(_ context.Context, _ *connec
 	return connect.NewResponse(&storev1.GetLiveShellRunsAnnouncedBeforeResponse{
 		Result: &storev1.GetLiveShellRunsAnnouncedBeforeResponse_Success{Success: &storev1.GetLiveShellRunsAnnouncedBeforeSuccess{}},
 	}), nil
-}
-
-// terminalRunOf names the run an entry ENDS, the way the store's detached_work
-// row is ended: a detached shell's terminal bash frame, or a spawn activity
-// that settled (a backgrounded subagent's settle, whose activity id is the run).
-func terminalRunOf(entry *storev1.StoreEntry) (string, bool) {
-	if bash := entry.GetAgentUpdate().GetBash(); bash != nil {
-		if bash.GetFrame().GetSuccess() != nil || bash.GetFrame().GetFailure() != nil {
-			return bash.GetRun().GetValue(), true
-		}
-		return "", false
-	}
-	activity := entry.GetAgentUpdate().GetServeableFrame().GetAgentItem().GetAgentFrame().GetUpdate().GetActivity()
-	subagent := activity.GetSubagent()
-	if subagent.GetSuccess() != nil || subagent.GetFailure() != nil {
-		return activity.GetActivityId().GetValue(), true
-	}
-	return "", false
 }
 
 // recordShellRunClaims makes a batch's shell run claims durable, as the store

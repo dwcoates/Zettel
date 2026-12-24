@@ -27,7 +27,7 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file store/v1/endpoint_get_run_settlements.proto.
  */
 export const file_store_v1_endpoint_get_run_settlements: GenFile = /*@__PURE__*/
-  fileDesc("CitzdG9yZS92MS9lbmRwb2ludF9nZXRfcnVuX3NldHRsZW1lbnRzLnByb3RvEghzdG9yZS52MSIrChhHZXRSdW5TZXR0bGVtZW50c1JlcXVlc3QSDwoHcnVuX2lkcxgBIAMoCSKTAQoZR2V0UnVuU2V0dGxlbWVudHNSZXNwb25zZRI1CgdzdWNjZXNzGAEgASgLMiIuc3RvcmUudjEuR2V0UnVuU2V0dGxlbWVudHNTdWNjZXNzSAASNQoHZmFpbHVyZRgCIAEoCzIiLnN0b3JlLnYxLkdldFJ1blNldHRsZW1lbnRzRmFpbHVyZUgAQggKBnJlc3VsdCJEChhHZXRSdW5TZXR0bGVtZW50c1N1Y2Nlc3MSKAoHc2V0dGxlZBgBIAMoCzIXLnN0b3JlLnYxLlJ1blNldHRsZW1lbnQiNAoNUnVuU2V0dGxlbWVudBIOCgZydW5faWQYASABKAkSEwoLZW5kZWRfYXRfbXMYAiABKAMivgEKGEdldFJ1blNldHRsZW1lbnRzRmFpbHVyZRIOCgZkZXRhaWwYASABKAkSRAoPaW52YWxpZF9yZXF1ZXN0GAIgASgLMikuc3RvcmUudjEuR2V0UnVuU2V0dGxlbWVudHNJbnZhbGlkUmVxdWVzdEgAEkQKD3N0b3JhZ2VfZmFpbHVyZRgDIAEoCzIpLnN0b3JlLnYxLkdldFJ1blNldHRsZW1lbnRzU3RvcmFnZUZhaWx1cmVIAEIGCgRraW5kIjAKH0dldFJ1blNldHRsZW1lbnRzSW52YWxpZFJlcXVlc3QSDQoFZmllbGQYASABKAkiIQofR2V0UnVuU2V0dGxlbWVudHNTdG9yYWdlRmFpbHVyZUIfWh16ZXR0ZWwvcHJvdG8vc3RvcmUvdjE7c3RvcmV2MWIGcHJvdG8z");
+  fileDesc("CitzdG9yZS92MS9lbmRwb2ludF9nZXRfcnVuX3NldHRsZW1lbnRzLnByb3RvEghzdG9yZS52MSIrChhHZXRSdW5TZXR0bGVtZW50c1JlcXVlc3QSDwoHcnVuX2lkcxgBIAMoCSKTAQoZR2V0UnVuU2V0dGxlbWVudHNSZXNwb25zZRI1CgdzdWNjZXNzGAEgASgLMiIuc3RvcmUudjEuR2V0UnVuU2V0dGxlbWVudHNTdWNjZXNzSAASNQoHZmFpbHVyZRgCIAEoCzIiLnN0b3JlLnYxLkdldFJ1blNldHRsZW1lbnRzRmFpbHVyZUgAQggKBnJlc3VsdCJEChhHZXRSdW5TZXR0bGVtZW50c1N1Y2Nlc3MSKAoHc2V0dGxlZBgBIAMoCzIXLnN0b3JlLnYxLlJ1blNldHRsZW1lbnQipQEKDVJ1blNldHRsZW1lbnQSDgoGcnVuX2lkGAEgASgJEhMKC2VuZGVkX2F0X21zGAIgASgDEjgKC29uX2V2aWRlbmNlGAMgASgLMiEuc3RvcmUudjEuUnVuU2V0dGxlbWVudE9uRXZpZGVuY2VIABIrCgRsb3N0GAQgASgLMhsuc3RvcmUudjEuUnVuU2V0dGxlbWVudExvc3RIAEIICgZlbmRpbmciGQoXUnVuU2V0dGxlbWVudE9uRXZpZGVuY2UiEwoRUnVuU2V0dGxlbWVudExvc3QivgEKGEdldFJ1blNldHRsZW1lbnRzRmFpbHVyZRIOCgZkZXRhaWwYASABKAkSRAoPaW52YWxpZF9yZXF1ZXN0GAIgASgLMikuc3RvcmUudjEuR2V0UnVuU2V0dGxlbWVudHNJbnZhbGlkUmVxdWVzdEgAEkQKD3N0b3JhZ2VfZmFpbHVyZRgDIAEoCzIpLnN0b3JlLnYxLkdldFJ1blNldHRsZW1lbnRzU3RvcmFnZUZhaWx1cmVIAEIGCgRraW5kIjAKH0dldFJ1blNldHRsZW1lbnRzSW52YWxpZFJlcXVlc3QSDQoFZmllbGQYASABKAkiIQofR2V0UnVuU2V0dGxlbWVudHNTdG9yYWdlRmFpbHVyZUIfWh16ZXR0ZWwvcHJvdG8vc3RvcmUvdjE7c3RvcmV2MWIGcHJvdG8z");
 
 /**
  * Ask which runs have ended.
@@ -125,6 +125,37 @@ export type RunSettlement = Message<"store.v1.RunSettlement"> & {
    * @generated from field: int64 ended_at_ms = 2;
    */
   endedAtMs: bigint;
+
+  /**
+   * WHAT THE ENDING RESTS ON, read off the terminal that ended the run's row:
+   * the one `ended_at_ms` is the instant of. LOST means only "the reader
+   * stopped seeing the run", so evidence of how it really ended, arriving
+   * later, replaces it; an ending on evidence is final and such a fact adds
+   * nothing to it.
+   *
+   * UNSET MEANS THE STORE DOES NOT SAY, AND NEVER "ON EVIDENCE". A store older
+   * than this field sets neither arm, and so does one that cannot read the
+   * stored terminal (which it records at ERROR). The sidecar then applies the
+   * fact it holds, as it does over a LOST: a task notification states how the
+   * run truly ended, so the most it can cost is the output and exit status of
+   * the terminal it replaces, while leaving it out could show a finished run as
+   * lost for good.
+   *
+   * @generated from oneof store.v1.RunSettlement.ending
+   */
+  ending: {
+    /**
+     * @generated from field: store.v1.RunSettlementOnEvidence on_evidence = 3;
+     */
+    value: RunSettlementOnEvidence;
+    case: "onEvidence";
+  } | {
+    /**
+     * @generated from field: store.v1.RunSettlementLost lost = 4;
+     */
+    value: RunSettlementLost;
+    case: "lost";
+  } | { case: undefined; value?: undefined };
 };
 
 /**
@@ -133,6 +164,38 @@ export type RunSettlement = Message<"store.v1.RunSettlement"> & {
  */
 export const RunSettlementSchema: GenMessage<RunSettlement> = /*@__PURE__*/
   messageDesc(file_store_v1_endpoint_get_run_settlements, 3);
+
+/**
+ * The run ended on evidence: its own terminator, the vendor's notification, or
+ * a person's stop.
+ *
+ * @generated from message store.v1.RunSettlementOnEvidence
+ */
+export type RunSettlementOnEvidence = Message<"store.v1.RunSettlementOnEvidence"> & {
+};
+
+/**
+ * Describes the message store.v1.RunSettlementOnEvidence.
+ * Use `create(RunSettlementOnEvidenceSchema)` to create a new message.
+ */
+export const RunSettlementOnEvidenceSchema: GenMessage<RunSettlementOnEvidence> = /*@__PURE__*/
+  messageDesc(file_store_v1_endpoint_get_run_settlements, 4);
+
+/**
+ * The run was concluded LOST: its file went quiet or vanished, and nothing has
+ * said since how it ended.
+ *
+ * @generated from message store.v1.RunSettlementLost
+ */
+export type RunSettlementLost = Message<"store.v1.RunSettlementLost"> & {
+};
+
+/**
+ * Describes the message store.v1.RunSettlementLost.
+ * Use `create(RunSettlementLostSchema)` to create a new message.
+ */
+export const RunSettlementLostSchema: GenMessage<RunSettlementLost> = /*@__PURE__*/
+  messageDesc(file_store_v1_endpoint_get_run_settlements, 5);
 
 /**
  * The settlements could not be read. THE ARM IS WHY.
@@ -174,7 +237,7 @@ export type GetRunSettlementsFailure = Message<"store.v1.GetRunSettlementsFailur
  * Use `create(GetRunSettlementsFailureSchema)` to create a new message.
  */
 export const GetRunSettlementsFailureSchema: GenMessage<GetRunSettlementsFailure> = /*@__PURE__*/
-  messageDesc(file_store_v1_endpoint_get_run_settlements, 4);
+  messageDesc(file_store_v1_endpoint_get_run_settlements, 6);
 
 /**
  * The request was malformed.
@@ -196,7 +259,7 @@ export type GetRunSettlementsInvalidRequest = Message<"store.v1.GetRunSettlement
  * Use `create(GetRunSettlementsInvalidRequestSchema)` to create a new message.
  */
 export const GetRunSettlementsInvalidRequestSchema: GenMessage<GetRunSettlementsInvalidRequest> = /*@__PURE__*/
-  messageDesc(file_store_v1_endpoint_get_run_settlements, 5);
+  messageDesc(file_store_v1_endpoint_get_run_settlements, 7);
 
 /**
  * The database failed.
@@ -211,5 +274,5 @@ export type GetRunSettlementsStorageFailure = Message<"store.v1.GetRunSettlement
  * Use `create(GetRunSettlementsStorageFailureSchema)` to create a new message.
  */
 export const GetRunSettlementsStorageFailureSchema: GenMessage<GetRunSettlementsStorageFailure> = /*@__PURE__*/
-  messageDesc(file_store_v1_endpoint_get_run_settlements, 6);
+  messageDesc(file_store_v1_endpoint_get_run_settlements, 8);
 

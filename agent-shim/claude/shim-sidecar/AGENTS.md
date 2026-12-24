@@ -310,8 +310,11 @@ ending at the committed offset, targeting the last user-prompt record within it.
 - A SHELL'S TASK NOTIFICATION READ AGAIN NEVER REPLACES THE RUN'S TERMINAL, in
   this process or the next. The vendor may have removed the spool since, so the
   notification would look like the run's whole account. The store is asked first
-  (`commitNotified`, `GetRunSettlements`), and a run it holds as ended is left
-  as it is.
+  (`commitNotified`, `GetRunSettlements`), and a run it holds as ended ON
+  EVIDENCE is left as it is. One it holds as LOST gets the notification's
+  terminal: LOST says only that the reader stopped seeing the run. A store that
+  says neither (`RunSettlement.ending` unset, an older one) is answered as for
+  LOST, at WARN, never as if it had said "on evidence".
 - WHY IT IS FREE: every record mints a DETERMINISTIC `write_id` from its source
   coordinates, so the re-emitted records are absorbed as the same success arm
   rather than duplicated.
@@ -1132,8 +1135,11 @@ record MEANS.
     after it, so a terminator the vendor wrote before notifying always wins,
     and only a spool that carried none ends on the notification. A run whose
     spool will never be read (none named, or none on disk) ends on the notice
-    at once, unless the store already holds it as ended (`commitNotified`). Every ending clears the LOST tracker, which is the one "already
-    ended" latch every later ending (a stop, a notice, a sweep) checks.
+    at once. Either way the store is asked first, and the notice adds nothing to
+    a run it holds as ended on evidence (`commitNotified`). Every ending settles
+    the run in the LOST tracker, the "already ended" latch a stop and a sweep
+    check; a notice does not, since the tracker does not say which runs were
+    settled as LOST.
   - `NotifiedTerminal(taskID, run, ownerAgentID, status string, settledAtMs int64) []*storev1.StoreEntry`
     — the spool handler spells that notice as the run's terminal, carrying the
     bytes read so far: `completed`/`failed` → completed with no termination
@@ -2235,8 +2241,12 @@ the bytes only the spool holds. A stop for a spool not yet claimed is held as on
 pending value per task and applied on claim; it is retired only on a durable
 write, and untracks the run at the same moment.
 
-The LOST terminal shares the exited terminal's write identity, so a late LOST
-verdict is absorbed rather than appended beside an observed exit.
+Every terminal takes the run's one row (`bash:<run>:terminal`). The LOST one has a
+write identity of its own (discriminator `bash_lost`, every other `bash_terminal`):
+a quiet spool is LOST at the same position its notification is later minted from,
+and sharing an identity had the store absorb the true ending. A LOST after an
+observed ending is refused by the store (`lost_over_settled`), and the sidecar
+asks before it mints one.
 
 A non-zero shell exit is COMPLETED, not a failure arm; empty search results are
 SUCCESS with an empty answer.

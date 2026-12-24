@@ -223,7 +223,26 @@ type RunSettlement struct {
 	// The asked run id, exactly as asked.
 	RunId string `protobuf:"bytes,1,opt,name=run_id,json=runId,proto3" json:"run_id,omitempty"`
 	// When the record says the run ended (its row's ended_at). Always set.
-	EndedAtMs     int64 `protobuf:"varint,2,opt,name=ended_at_ms,json=endedAtMs,proto3" json:"ended_at_ms,omitempty"`
+	EndedAtMs int64 `protobuf:"varint,2,opt,name=ended_at_ms,json=endedAtMs,proto3" json:"ended_at_ms,omitempty"`
+	// WHAT THE ENDING RESTS ON, read off the terminal that ended the run's row:
+	// the one `ended_at_ms` is the instant of. LOST means only "the reader
+	// stopped seeing the run", so evidence of how it really ended, arriving
+	// later, replaces it; an ending on evidence is final and such a fact adds
+	// nothing to it.
+	//
+	// UNSET MEANS THE STORE DOES NOT SAY, AND NEVER "ON EVIDENCE". A store older
+	// than this field sets neither arm, and so does one that cannot read the
+	// stored terminal (which it records at ERROR). The sidecar then applies the
+	// fact it holds, as it does over a LOST: a task notification states how the
+	// run truly ended, so the most it can cost is the output and exit status of
+	// the terminal it replaces, while leaving it out could show a finished run as
+	// lost for good.
+	//
+	// Types that are valid to be assigned to Ending:
+	//
+	//	*RunSettlement_OnEvidence
+	//	*RunSettlement_Lost
+	Ending        isRunSettlement_Ending `protobuf_oneof:"ending"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -272,6 +291,123 @@ func (x *RunSettlement) GetEndedAtMs() int64 {
 	return 0
 }
 
+func (x *RunSettlement) GetEnding() isRunSettlement_Ending {
+	if x != nil {
+		return x.Ending
+	}
+	return nil
+}
+
+func (x *RunSettlement) GetOnEvidence() *RunSettlementOnEvidence {
+	if x != nil {
+		if x, ok := x.Ending.(*RunSettlement_OnEvidence); ok {
+			return x.OnEvidence
+		}
+	}
+	return nil
+}
+
+func (x *RunSettlement) GetLost() *RunSettlementLost {
+	if x != nil {
+		if x, ok := x.Ending.(*RunSettlement_Lost); ok {
+			return x.Lost
+		}
+	}
+	return nil
+}
+
+type isRunSettlement_Ending interface {
+	isRunSettlement_Ending()
+}
+
+type RunSettlement_OnEvidence struct {
+	OnEvidence *RunSettlementOnEvidence `protobuf:"bytes,3,opt,name=on_evidence,json=onEvidence,proto3,oneof"`
+}
+
+type RunSettlement_Lost struct {
+	Lost *RunSettlementLost `protobuf:"bytes,4,opt,name=lost,proto3,oneof"`
+}
+
+func (*RunSettlement_OnEvidence) isRunSettlement_Ending() {}
+
+func (*RunSettlement_Lost) isRunSettlement_Ending() {}
+
+// The run ended on evidence: its own terminator, the vendor's notification, or
+// a person's stop.
+type RunSettlementOnEvidence struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *RunSettlementOnEvidence) Reset() {
+	*x = RunSettlementOnEvidence{}
+	mi := &file_store_v1_endpoint_get_run_settlements_proto_msgTypes[4]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *RunSettlementOnEvidence) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*RunSettlementOnEvidence) ProtoMessage() {}
+
+func (x *RunSettlementOnEvidence) ProtoReflect() protoreflect.Message {
+	mi := &file_store_v1_endpoint_get_run_settlements_proto_msgTypes[4]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use RunSettlementOnEvidence.ProtoReflect.Descriptor instead.
+func (*RunSettlementOnEvidence) Descriptor() ([]byte, []int) {
+	return file_store_v1_endpoint_get_run_settlements_proto_rawDescGZIP(), []int{4}
+}
+
+// The run was concluded LOST: its file went quiet or vanished, and nothing has
+// said since how it ended.
+type RunSettlementLost struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *RunSettlementLost) Reset() {
+	*x = RunSettlementLost{}
+	mi := &file_store_v1_endpoint_get_run_settlements_proto_msgTypes[5]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *RunSettlementLost) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*RunSettlementLost) ProtoMessage() {}
+
+func (x *RunSettlementLost) ProtoReflect() protoreflect.Message {
+	mi := &file_store_v1_endpoint_get_run_settlements_proto_msgTypes[5]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use RunSettlementLost.ProtoReflect.Descriptor instead.
+func (*RunSettlementLost) Descriptor() ([]byte, []int) {
+	return file_store_v1_endpoint_get_run_settlements_proto_rawDescGZIP(), []int{5}
+}
+
 // The settlements could not be read. THE ARM IS WHY.
 type GetRunSettlementsFailure struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
@@ -288,7 +424,7 @@ type GetRunSettlementsFailure struct {
 
 func (x *GetRunSettlementsFailure) Reset() {
 	*x = GetRunSettlementsFailure{}
-	mi := &file_store_v1_endpoint_get_run_settlements_proto_msgTypes[4]
+	mi := &file_store_v1_endpoint_get_run_settlements_proto_msgTypes[6]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -300,7 +436,7 @@ func (x *GetRunSettlementsFailure) String() string {
 func (*GetRunSettlementsFailure) ProtoMessage() {}
 
 func (x *GetRunSettlementsFailure) ProtoReflect() protoreflect.Message {
-	mi := &file_store_v1_endpoint_get_run_settlements_proto_msgTypes[4]
+	mi := &file_store_v1_endpoint_get_run_settlements_proto_msgTypes[6]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -313,7 +449,7 @@ func (x *GetRunSettlementsFailure) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetRunSettlementsFailure.ProtoReflect.Descriptor instead.
 func (*GetRunSettlementsFailure) Descriptor() ([]byte, []int) {
-	return file_store_v1_endpoint_get_run_settlements_proto_rawDescGZIP(), []int{4}
+	return file_store_v1_endpoint_get_run_settlements_proto_rawDescGZIP(), []int{6}
 }
 
 func (x *GetRunSettlementsFailure) GetDetail() string {
@@ -378,7 +514,7 @@ type GetRunSettlementsInvalidRequest struct {
 
 func (x *GetRunSettlementsInvalidRequest) Reset() {
 	*x = GetRunSettlementsInvalidRequest{}
-	mi := &file_store_v1_endpoint_get_run_settlements_proto_msgTypes[5]
+	mi := &file_store_v1_endpoint_get_run_settlements_proto_msgTypes[7]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -390,7 +526,7 @@ func (x *GetRunSettlementsInvalidRequest) String() string {
 func (*GetRunSettlementsInvalidRequest) ProtoMessage() {}
 
 func (x *GetRunSettlementsInvalidRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_store_v1_endpoint_get_run_settlements_proto_msgTypes[5]
+	mi := &file_store_v1_endpoint_get_run_settlements_proto_msgTypes[7]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -403,7 +539,7 @@ func (x *GetRunSettlementsInvalidRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetRunSettlementsInvalidRequest.ProtoReflect.Descriptor instead.
 func (*GetRunSettlementsInvalidRequest) Descriptor() ([]byte, []int) {
-	return file_store_v1_endpoint_get_run_settlements_proto_rawDescGZIP(), []int{5}
+	return file_store_v1_endpoint_get_run_settlements_proto_rawDescGZIP(), []int{7}
 }
 
 func (x *GetRunSettlementsInvalidRequest) GetField() string {
@@ -422,7 +558,7 @@ type GetRunSettlementsStorageFailure struct {
 
 func (x *GetRunSettlementsStorageFailure) Reset() {
 	*x = GetRunSettlementsStorageFailure{}
-	mi := &file_store_v1_endpoint_get_run_settlements_proto_msgTypes[6]
+	mi := &file_store_v1_endpoint_get_run_settlements_proto_msgTypes[8]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -434,7 +570,7 @@ func (x *GetRunSettlementsStorageFailure) String() string {
 func (*GetRunSettlementsStorageFailure) ProtoMessage() {}
 
 func (x *GetRunSettlementsStorageFailure) ProtoReflect() protoreflect.Message {
-	mi := &file_store_v1_endpoint_get_run_settlements_proto_msgTypes[6]
+	mi := &file_store_v1_endpoint_get_run_settlements_proto_msgTypes[8]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -447,7 +583,7 @@ func (x *GetRunSettlementsStorageFailure) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetRunSettlementsStorageFailure.ProtoReflect.Descriptor instead.
 func (*GetRunSettlementsStorageFailure) Descriptor() ([]byte, []int) {
-	return file_store_v1_endpoint_get_run_settlements_proto_rawDescGZIP(), []int{6}
+	return file_store_v1_endpoint_get_run_settlements_proto_rawDescGZIP(), []int{8}
 }
 
 var File_store_v1_endpoint_get_run_settlements_proto protoreflect.FileDescriptor
@@ -462,10 +598,16 @@ const file_store_v1_endpoint_get_run_settlements_proto_rawDesc = "" +
 	"\afailure\x18\x02 \x01(\v2\".store.v1.GetRunSettlementsFailureH\x00R\afailureB\b\n" +
 	"\x06result\"M\n" +
 	"\x18GetRunSettlementsSuccess\x121\n" +
-	"\asettled\x18\x01 \x03(\v2\x17.store.v1.RunSettlementR\asettled\"F\n" +
+	"\asettled\x18\x01 \x03(\v2\x17.store.v1.RunSettlementR\asettled\"\xc9\x01\n" +
 	"\rRunSettlement\x12\x15\n" +
 	"\x06run_id\x18\x01 \x01(\tR\x05runId\x12\x1e\n" +
-	"\vended_at_ms\x18\x02 \x01(\x03R\tendedAtMs\"\xe6\x01\n" +
+	"\vended_at_ms\x18\x02 \x01(\x03R\tendedAtMs\x12D\n" +
+	"\von_evidence\x18\x03 \x01(\v2!.store.v1.RunSettlementOnEvidenceH\x00R\n" +
+	"onEvidence\x121\n" +
+	"\x04lost\x18\x04 \x01(\v2\x1b.store.v1.RunSettlementLostH\x00R\x04lostB\b\n" +
+	"\x06ending\"\x19\n" +
+	"\x17RunSettlementOnEvidence\"\x13\n" +
+	"\x11RunSettlementLost\"\xe6\x01\n" +
 	"\x18GetRunSettlementsFailure\x12\x16\n" +
 	"\x06detail\x18\x01 \x01(\tR\x06detail\x12T\n" +
 	"\x0finvalid_request\x18\x02 \x01(\v2).store.v1.GetRunSettlementsInvalidRequestH\x00R\x0einvalidRequest\x12T\n" +
@@ -487,27 +629,31 @@ func file_store_v1_endpoint_get_run_settlements_proto_rawDescGZIP() []byte {
 	return file_store_v1_endpoint_get_run_settlements_proto_rawDescData
 }
 
-var file_store_v1_endpoint_get_run_settlements_proto_msgTypes = make([]protoimpl.MessageInfo, 7)
+var file_store_v1_endpoint_get_run_settlements_proto_msgTypes = make([]protoimpl.MessageInfo, 9)
 var file_store_v1_endpoint_get_run_settlements_proto_goTypes = []any{
 	(*GetRunSettlementsRequest)(nil),        // 0: store.v1.GetRunSettlementsRequest
 	(*GetRunSettlementsResponse)(nil),       // 1: store.v1.GetRunSettlementsResponse
 	(*GetRunSettlementsSuccess)(nil),        // 2: store.v1.GetRunSettlementsSuccess
 	(*RunSettlement)(nil),                   // 3: store.v1.RunSettlement
-	(*GetRunSettlementsFailure)(nil),        // 4: store.v1.GetRunSettlementsFailure
-	(*GetRunSettlementsInvalidRequest)(nil), // 5: store.v1.GetRunSettlementsInvalidRequest
-	(*GetRunSettlementsStorageFailure)(nil), // 6: store.v1.GetRunSettlementsStorageFailure
+	(*RunSettlementOnEvidence)(nil),         // 4: store.v1.RunSettlementOnEvidence
+	(*RunSettlementLost)(nil),               // 5: store.v1.RunSettlementLost
+	(*GetRunSettlementsFailure)(nil),        // 6: store.v1.GetRunSettlementsFailure
+	(*GetRunSettlementsInvalidRequest)(nil), // 7: store.v1.GetRunSettlementsInvalidRequest
+	(*GetRunSettlementsStorageFailure)(nil), // 8: store.v1.GetRunSettlementsStorageFailure
 }
 var file_store_v1_endpoint_get_run_settlements_proto_depIdxs = []int32{
 	2, // 0: store.v1.GetRunSettlementsResponse.success:type_name -> store.v1.GetRunSettlementsSuccess
-	4, // 1: store.v1.GetRunSettlementsResponse.failure:type_name -> store.v1.GetRunSettlementsFailure
+	6, // 1: store.v1.GetRunSettlementsResponse.failure:type_name -> store.v1.GetRunSettlementsFailure
 	3, // 2: store.v1.GetRunSettlementsSuccess.settled:type_name -> store.v1.RunSettlement
-	5, // 3: store.v1.GetRunSettlementsFailure.invalid_request:type_name -> store.v1.GetRunSettlementsInvalidRequest
-	6, // 4: store.v1.GetRunSettlementsFailure.storage_failure:type_name -> store.v1.GetRunSettlementsStorageFailure
-	5, // [5:5] is the sub-list for method output_type
-	5, // [5:5] is the sub-list for method input_type
-	5, // [5:5] is the sub-list for extension type_name
-	5, // [5:5] is the sub-list for extension extendee
-	0, // [0:5] is the sub-list for field type_name
+	4, // 3: store.v1.RunSettlement.on_evidence:type_name -> store.v1.RunSettlementOnEvidence
+	5, // 4: store.v1.RunSettlement.lost:type_name -> store.v1.RunSettlementLost
+	7, // 5: store.v1.GetRunSettlementsFailure.invalid_request:type_name -> store.v1.GetRunSettlementsInvalidRequest
+	8, // 6: store.v1.GetRunSettlementsFailure.storage_failure:type_name -> store.v1.GetRunSettlementsStorageFailure
+	7, // [7:7] is the sub-list for method output_type
+	7, // [7:7] is the sub-list for method input_type
+	7, // [7:7] is the sub-list for extension type_name
+	7, // [7:7] is the sub-list for extension extendee
+	0, // [0:7] is the sub-list for field type_name
 }
 
 func init() { file_store_v1_endpoint_get_run_settlements_proto_init() }
@@ -519,7 +665,11 @@ func file_store_v1_endpoint_get_run_settlements_proto_init() {
 		(*GetRunSettlementsResponse_Success)(nil),
 		(*GetRunSettlementsResponse_Failure)(nil),
 	}
-	file_store_v1_endpoint_get_run_settlements_proto_msgTypes[4].OneofWrappers = []any{
+	file_store_v1_endpoint_get_run_settlements_proto_msgTypes[3].OneofWrappers = []any{
+		(*RunSettlement_OnEvidence)(nil),
+		(*RunSettlement_Lost)(nil),
+	}
+	file_store_v1_endpoint_get_run_settlements_proto_msgTypes[6].OneofWrappers = []any{
 		(*GetRunSettlementsFailure_InvalidRequest)(nil),
 		(*GetRunSettlementsFailure_StorageFailure)(nil),
 	}
@@ -529,7 +679,7 @@ func file_store_v1_endpoint_get_run_settlements_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_store_v1_endpoint_get_run_settlements_proto_rawDesc), len(file_store_v1_endpoint_get_run_settlements_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   7,
+			NumMessages:   9,
 			NumExtensions: 0,
 			NumServices:   0,
 		},

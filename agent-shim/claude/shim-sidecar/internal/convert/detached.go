@@ -185,8 +185,14 @@ func lostCtx(at Attribution, operation string, catchup bool, reason LostReason) 
 // THE WRITE IDENTITY IS STABLE FOR THE VERDICT: a run is lost once however many
 // sweeps observe it, so a re-emission is absorbed at the store rather than
 // appending a second terminal.
+//
+// ITS WRITE IDENTITY IS ITS OWN, unlike every terminal minted on evidence. A
+// quiet spool is LOST at the very position a later notification or stop is
+// minted from, and one identity for both had the store absorb the true ending
+// as a replay of the LOST one. A LOST after an ending needs no such absorption:
+// the store refuses it (its lostguard.go).
 func BashLostEntry(at Attribution, run, output string, omitted uint64, reason LostReason, observed bool) *storev1.StoreEntry {
-	return BashRun(at, "bash_terminal", BashTerminalKey(run), run, &conversationv1.AgentBash{
+	return BashRun(at, "bash_lost", BashTerminalKey(run), run, &conversationv1.AgentBash{
 		Result: &conversationv1.AgentBash_Success{Success: &conversationv1.AgentBashSuccess{
 			Outcome: &conversationv1.AgentBashSuccess_Interrupted{Interrupted: &conversationv1.AgentBashInterrupted{
 				// A run concluded from the ABSENCE of a file states

@@ -40,10 +40,12 @@ had no verb to read it.
      - It must be non-empty, every id must be non-empty, and it is unscoped,
        like `GetShellRunClaims`.
    - Success: `repeated RunSettlement settled`, where `RunSettlement { string
-     run_id = 1; int64 ended_at_ms = 2; }`.
+     run_id = 1; int64 ended_at_ms = 2; oneof ending { on_evidence = 3; lost =
+     4; } }`. The `ending` arm is the 2026-12-24 addition below.
    - Failure: `detail` plus `oneof kind { invalid_request{field} |
      storage_failure }`, mirroring `GetShellRunClaims`.
-   - No terminal arm: nothing acts on how the run ended, only on whether it did.
+   - No terminal arm: nothing acts on how the run ended beyond what `ending`
+     says.
 2. Why absence means "not settled".
    - The store answers a run only when every row its origin unit locates has
      ended.
@@ -69,3 +71,50 @@ had no verb to read it.
    - Every in-process settle goes through `settleRun` into the tracker's
      settled set, and observing a settled run panics.
    - The corrupted `bs38ysohm` row is not hand-repaired.
+
+## LOST or on evidence (2026-12-24)
+
+The sidecar also asks before it writes a terminal from a task notification,
+because a transcript's turn is read again after a restart or a store outage and
+its notifications with it. "Ended" alone was not enough to decide that.
+
+- The rule, for a run the record holds as ended:
+  - Ended on evidence (its own terminator, a stop, an earlier notification): the
+    notification adds nothing.
+  - Ended LOST: the notification's terminal replaces it. LOST is "we stopped
+    seeing it", and a shell that ends while its agent is busy is notified late,
+    after its spool may have gone.
+- `RunSettlement.ending` is a `oneof` of two empty messages, `on_evidence` and
+  `lost`.
+  - A bool would make an older store's silence read as one of the two answers.
+    An unset `oneof` is neither.
+  - No "unknown" arm: unset is the only signal an older store can give.
+- Unset, the sidecar writes the notification's terminal and says so at WARN.
+  - Both harms were weighed. Writing can replace a terminal with one that states
+    the same ending without its output and exit status, and only where the turn
+    was read again and its spool is gone. Not writing can leave a finished run
+    shown as lost for good.
+  - Holding the notification back until a store answers would suspend production
+    for as long as an older store runs, and forever over a terminal the store
+    cannot read.
+- The store's source is `detached_work.terminal`, written with `ended_at_ms` in
+  the same statement since the table exists, so rows from before this change are
+  answered too and no layout changes.
+  - The column holds one of two messages, a shell run's `AgentBash` or the
+    `AgentFrame` whose activity closed the row, with nothing beside it saying
+    which. They are told apart by `AgentFrame.update`, whose field number no
+    `AgentBash` terminal uses. A test pins that.
+  - A terminal that cannot be read is answered unset, and recorded at ERROR. It
+    does not fail the lookup: one bad row would leave every run asked about with
+    it untracked.
+- A subagent's row is closed by its first terminal and later ones do not move
+  it, so `ending` and `ended_at_ms` both describe that first one.
+- No source existed that needed no contract change and held across a restart. The
+  sidecar's own memory of what it concluded LOST ends with its process.
+- The LOST terminal has a write identity of its own (`bash_lost`).
+  - Every terminal used to digest one identity from the spool's position, and a
+    quiet spool's LOST terminal and its later notification are minted at the same
+    position. The store absorbed the notification's as a replay, so asking about
+    the ending would have changed nothing there.
+  - What the shared identity gave, a LOST after an exit absorbed, the store now
+    gives by refusing the LOST.

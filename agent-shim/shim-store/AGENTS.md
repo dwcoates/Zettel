@@ -1119,6 +1119,9 @@ and not something this change touches.
   (the row's `origin_unit`). A run is answered only when EVERY row its origin
   unit locates has ended, with the latest `ended_at_ms`; a run absent from the
   answer is NOT settled (no row yet, or a row still live), never an error.
+  Each answer says whether that ending is LOST or on evidence, read off the
+  row's `terminal` (`recordedEnding`); one that cannot be read is answered with
+  neither, at ERROR, and refuses nothing.
   Empty `run_ids` or an empty id is refused (`run_id_empty`). Design record:
   `../../docs/protobuf-design/run-settlements.md`.
 - **`GetDetachedWork` IS ONE UNIT'S KIND AND END, BY UNIT AND UNSCOPED**

@@ -31,6 +31,7 @@ import (
 	"sort"
 	"time"
 
+	storev1 "zettel/proto/store/v1"
 	"zettel/shim-claude-sidecar/internal/discover"
 	"zettel/shim-claude-sidecar/internal/logging"
 	"zettel/shim-claude-sidecar/internal/stale"
@@ -94,20 +95,20 @@ func (s *sidecar) settleRun(path string) bool {
 }
 
 // askSettlements asks the store which of runs the record holds as ended,
-// answering each one's end instant. A run absent from the answer has not
+// answering each one's settlement. A run absent from the answer has not
 // settled. An error is returned as is; storeclient owns its causal record.
-func (s *sidecar) askSettlements(runs []string) (map[string]int64, error) {
+func (s *sidecar) askSettlements(runs []string) (map[string]*storev1.RunSettlement, error) {
 	ctx, cancel := s.rpcContext()
 	defer cancel()
 	settled, err := s.store.RunSettlements(ctx, runs)
 	if err != nil {
 		return nil, err
 	}
-	endedAt := make(map[string]int64, len(settled))
+	ended := make(map[string]*storev1.RunSettlement, len(settled))
 	for _, run := range settled {
-		endedAt[run.GetRunId()] = run.GetEndedAtMs()
+		ended[run.GetRunId()] = run
 	}
-	return endedAt, nil
+	return ended, nil
 }
 
 // resolvePendingTracking asks the store, in one read, whether each run awaiting
@@ -135,7 +136,7 @@ func (s *sidecar) resolvePendingTracking(now time.Time) {
 	}
 	sort.Strings(paths)
 	sort.Strings(runs)
-	endedAt, err := s.askSettlements(runs)
+	ended, err := s.askSettlements(runs)
 	if err != nil {
 		if s.interrupted(err) {
 			s.log.With(logging.Context{Operation: "run-settlements", Repeat: logging.Repeat(len(paths))}).
@@ -149,7 +150,8 @@ func (s *sidecar) resolvePendingTracking(now time.Time) {
 	for _, path := range paths {
 		work := s.trackPending[path]
 		delete(s.trackPending, path)
-		ms, settled := endedAt[work.RunActivityID]
+		settlement, settled := ended[work.RunActivityID]
+		ms := settlement.GetEndedAtMs()
 		switch {
 		case settled && s.tracker.Open(path):
 			// It was tracked before an outage, and ended on record during it: by
@@ -193,7 +195,7 @@ func (s *sidecar) concludeLost(what string, conclusions []stale.Lost) {
 		}
 	}
 	sort.Strings(runs)
-	endedAt := map[string]int64{}
+	ended := map[string]*storev1.RunSettlement{}
 	if len(runs) > 0 {
 		answered, err := s.askSettlements(runs)
 		if err != nil {
@@ -204,11 +206,11 @@ func (s *sidecar) concludeLost(what string, conclusions []stale.Lost) {
 			s.noteStoreErr("run-settlements", err)
 			return
 		}
-		endedAt = answered
+		ended = answered
 	}
 	var minting []stale.Lost
 	for _, lost := range conclusions {
-		ms, settled := endedAt[lost.RunActivityID]
+		settlement, settled := ended[lost.RunActivityID]
 		if !settled {
 			minting = append(minting, lost)
 			continue
@@ -217,7 +219,7 @@ func (s *sidecar) concludeLost(what string, conclusions []stale.Lost) {
 		s.log.With(logging.Context{
 			Operation: "lost-terminal-settled", Path: lost.Path, TaskID: lost.TaskID,
 			AgentID: lost.OwnerAgentID, ActivityID: lost.RunActivityID, Reason: string(lost.Reason),
-		}).Log("no LOST terminal for this run: the record already holds it as ended (ended_at_ms={ms}), so it settled rather than went unseen (reason={lost_reason})", logging.Values{"ms": ms, "lost_reason": string(lost.Reason)})
+		}).Log("no LOST terminal for this run: the record already holds it as ended (ended_at_ms={ms}), so it settled rather than went unseen (reason={lost_reason})", logging.Values{"ms": settlement.GetEndedAtMs(), "lost_reason": string(lost.Reason)})
 	}
 	if !s.emit(what, s.lostEntries(minting)) {
 		return

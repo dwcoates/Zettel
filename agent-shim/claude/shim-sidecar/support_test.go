@@ -26,6 +26,7 @@ import (
 	"zettel/shim-claude-sidecar/internal/handler"
 	"zettel/shim-claude-sidecar/internal/livelock"
 	"zettel/shim-claude-sidecar/internal/logging"
+	"zettel/shim-claude-sidecar/internal/storeclient/settlementtest"
 
 	"connectrpc.com/connect"
 )
@@ -98,12 +99,14 @@ type fakeStore struct {
 	claimsFail  string
 	claimsAsked [][]string
 
-	// settled is every run the record holds as ended beyond the ones this
-	// fake's own writes ended (see GetRunSettlements); settlementsFail,
-	// non-empty, answers the failure arm; settlementsAsked is every id list
-	// asked.
+	// settled is every run the record holds as ended on evidence beyond the
+	// ones this fake's own writes ended (see GetRunSettlements);
+	// settlementsFail, non-empty, answers the failure arm; endingUnstated
+	// answers as a store that does not say what an ending rests on;
+	// settlementsAsked is every id list asked.
 	settled          map[string]int64
 	settlementsFail  string
+	endingUnstated   bool
 	settlementsAsked [][]string
 
 	// liveShells is what GetLiveShellRunsAnnouncedBefore answers; liveShellsFail,
@@ -143,46 +146,30 @@ func (f *fakeStore) GetRunSettlements(_ context.Context, request *connect.Reques
 			}},
 		}), nil
 	}
-	ended := map[string]int64{}
-	for run, ms := range f.settled {
-		ended[run] = ms
-	}
+	var landed []*storev1.StoreEntry
 	if f.writeFail == "" {
 		for _, batch := range f.writes {
-			for _, entry := range batch.GetEntries() {
-				if run, ok := terminalRunOf(entry); ok {
-					ended[run] = 1
-				}
-			}
+			landed = append(landed, batch.GetEntries()...)
+		}
+	}
+	ended := settlementtest.Ended(landed)
+	for run, ms := range f.settled {
+		if _, wrote := ended[run]; !wrote {
+			ended[run] = settlementtest.OnEvidence(run, ms)
 		}
 	}
 	var settled []*storev1.RunSettlement
 	for _, run := range request.Msg.GetRunIds() {
-		if ms, ok := ended[run]; ok {
-			settled = append(settled, &storev1.RunSettlement{RunId: run, EndedAtMs: ms})
+		if settlement, ok := ended[run]; ok {
+			if f.endingUnstated {
+				settlement.Ending = nil
+			}
+			settled = append(settled, settlement)
 		}
 	}
 	return connect.NewResponse(&storev1.GetRunSettlementsResponse{
 		Result: &storev1.GetRunSettlementsResponse_Success{Success: &storev1.GetRunSettlementsSuccess{Settled: settled}},
 	}), nil
-}
-
-// terminalRunOf names the run an entry ENDS, the way the store's detached_work
-// row is ended: a detached shell's terminal bash frame, or a spawn activity
-// that settled (a backgrounded subagent's settle, whose activity id is the run).
-func terminalRunOf(entry *storev1.StoreEntry) (string, bool) {
-	if bash := entry.GetAgentUpdate().GetBash(); bash != nil {
-		if bash.GetFrame().GetSuccess() != nil || bash.GetFrame().GetFailure() != nil {
-			return bash.GetRun().GetValue(), true
-		}
-		return "", false
-	}
-	activity := entry.GetAgentUpdate().GetServeableFrame().GetAgentItem().GetAgentFrame().GetUpdate().GetActivity()
-	subagent := activity.GetSubagent()
-	if subagent.GetSuccess() != nil || subagent.GetFailure() != nil {
-		return activity.GetActivityId().GetValue(), true
-	}
-	return "", false
 }
 
 func (f *fakeStore) GetShellRunClaims(_ context.Context, request *connect.Request[storev1.GetShellRunClaimsRequest]) (*connect.Response[storev1.GetShellRunClaimsResponse], error) {

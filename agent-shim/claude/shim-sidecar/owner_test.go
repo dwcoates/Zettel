@@ -914,6 +914,138 @@ func TestANotificationReadAgainOnceItsSpoolIsGoneAddsNoSecondTerminal(t *testing
 	}
 }
 
+// lostShellRun is a shell that went quiet, was concluded LOST by its silence,
+// and is still watched.
+func lostShellRun(t *testing.T, store *fakeStore, task, run string) (*harness, string) {
+	t.Helper()
+	h, spool := watchedShellRun(t, store, task, run, "partial work\n")
+	h.advance(24 * time.Hour)
+	h.sc.sweep()
+	if got := lostTerminalsFor(store.writes, run); got != 1 {
+		t.Fatalf("precondition: the run has %d LOST terminal(s), want one: %s", got, h.logText())
+	}
+	return h, spool
+}
+
+// restartKnowing is the next process, once it has read the launch again.
+func (h *harness) restartKnowing(t *testing.T, task, run, spool string) {
+	t.Helper()
+	h.restart(t)
+	h.sc.TaskSpawned(task, run, "", spool, false, "/workspace", "workspace-id", "session-1", noLaunch)
+	if err := h.sc.beginCycle(); err != nil {
+		t.Fatalf("beginCycle: %v", err)
+	}
+	h.readAll()
+}
+
+// removeSpool removes a watched run's spool, and looks twice for it: the reader
+// lets a file go at the second look that does not find it.
+func (h *harness) removeSpool(t *testing.T, spool string) {
+	t.Helper()
+	if err := os.Remove(spool); err != nil {
+		t.Fatalf("removing the spool: %v", err)
+	}
+	h.readAll()
+	h.readAll()
+	if _, watched := h.sc.watchers[spool]; watched {
+		t.Fatalf("precondition: the removed spool is still watched: %s", h.logText())
+	}
+}
+
+func TestANotificationReplacesALostTerminal(t *testing.T) {
+	const task, run = "b1waslost", "toolu_waslost"
+	tests := []struct {
+		name  string
+		until func(t *testing.T, h *harness, spool string)
+	}{
+		{name: "its spool still watched", until: func(*testing.T, *harness, string) {}},
+		{name: "its spool still watched, by the next process", until: func(t *testing.T, h *harness, spool string) {
+			h.restartKnowing(t, task, run, spool)
+		}},
+		{name: "its spool gone", until: func(t *testing.T, h *harness, spool string) {
+			h.removeSpool(t, spool)
+		}},
+		{name: "its spool gone, to the next process", until: func(t *testing.T, h *harness, spool string) {
+			h.removeSpool(t, spool)
+			h.restartKnowing(t, task, run, spool)
+		}},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			// Arrange.
+			store := &fakeStore{}
+			h, spool := lostShellRun(t, store, task, run)
+			tc.until(t, h, spool)
+			*h.logs = nil
+
+			// Act.
+			h.sc.ShellConcluded(task, "completed", 1700)
+			h.readAll()
+
+			// Assert.
+			got := terminalsFor(store.writes, run)
+			if len(got) != 2 || got[1].GetCompleted() == nil {
+				t.Fatalf("terminals = %v, want the LOST one and then the notification's: %s", got, h.logText())
+			}
+			if _, pending := h.sc.notified[task]; pending {
+				t.Error("the notification is still pending though its terminal is durable")
+			}
+			h.requireNone(t, "notified-terminal", "warn")
+
+			// THE RUN NOW ENDED ON EVIDENCE, so the same notification read again
+			// adds nothing.
+			h.sc.ShellConcluded(task, "completed", 1700)
+			h.readAll()
+			if again := terminalsFor(store.writes, run); len(again) != 2 {
+				t.Errorf("terminals after the notification was read again = %d, want the same 2", len(again))
+			}
+		})
+	}
+}
+
+// TestANotificationIsWrittenOverAnEndingTheRecordDoesNotQualify asserts that a
+// store that does not say what an ending rests on is never read as saying that
+// it rests on evidence.
+func TestANotificationIsWrittenOverAnEndingTheRecordDoesNotQualify(t *testing.T) {
+	const task, run = "b1unsaidend", "toolu_unsaidend"
+	tests := []struct {
+		name  string
+		ended func(t *testing.T, store *fakeStore) *harness
+	}{
+		{name: "a run that was concluded LOST", ended: func(t *testing.T, store *fakeStore) *harness {
+			h, _ := lostShellRun(t, store, task, run)
+			return h
+		}},
+		{name: "a run its spool ended", ended: func(t *testing.T, store *fakeStore) *harness {
+			h, _ := watchedShellRun(t, store, task, run, "done\nEXIT=3\n")
+			return h
+		}},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			// Arrange.
+			store := &fakeStore{endingUnstated: true}
+			h := tc.ended(t, store)
+
+			// Act.
+			h.sc.ShellConcluded(task, "completed", 1700)
+			h.readAll()
+
+			// Assert.
+			if got := terminalsFor(store.writes, run); len(got) != 2 || got[1].GetCompleted() == nil {
+				t.Fatalf("terminals = %v, want the notification's written last: %s", got, h.logText())
+			}
+			rec := h.requireOnce(t, "notified-terminal", "warn")
+			if got := ctxString(t, rec, "activity_id"); got != run {
+				t.Errorf("activity_id = %q, want %q", got, run)
+			}
+			if _, pending := h.sc.notified[task]; pending {
+				t.Error("the notification is still pending though its terminal is durable")
+			}
+		})
+	}
+}
+
 func TestANotifiedRunTheStoreCannotAnswerForStaysPending(t *testing.T) {
 	// Arrange: a run with no spool, and a store that cannot say whether it ended.
 	store := &fakeStore{}

@@ -19,6 +19,7 @@ import (
 	"google.golang.org/protobuf/encoding/protojson"
 
 	"zettel/shim-claude-sidecar/internal/stale"
+	"zettel/shim-claude-sidecar/internal/storeclient/settlementtest"
 )
 
 // typed is a prompt a person typed, numbered so a subject can name it in what
@@ -438,7 +439,7 @@ func TestANotifiedShellEndsOnTheTurnThatReportsIt(t *testing.T) {
 	ended := false
 	for _, batch := range h.store.writes {
 		for _, entry := range batch.GetEntries() {
-			if _, terminal := terminalRunOf(entry); terminal {
+			if _, terminal := settlementtest.EndedBy(entry); terminal {
 				ended = true
 			}
 		}
