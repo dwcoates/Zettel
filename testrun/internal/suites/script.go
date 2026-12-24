@@ -63,7 +63,7 @@ func splitScriptUnitsForItems(path string, s roster.Suite, items []string) Units
 		}
 		return sp
 	}
-	return Units{Splits: []Split{{Group: s.Name, Suite: s.Name, Items: items, Chunk: chunk}}}
+	return Units{Splits: []Split{{Group: s.Name, Suite: s.Name, Items: items, MinChunks: s.MinUnits, Chunk: chunk}}}
 }
 
 func parseScriptList(out []byte) ([]string, error) {

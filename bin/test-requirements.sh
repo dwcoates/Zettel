@@ -12,13 +12,17 @@
 
 # shellcheck disable=SC2016,SC2329
 # SC2016: every stub body is single-quoted on purpose, so it expands when the
-# stub runs, not when the case writes it. SC2329: the tests are found and run
-# by name (declare -F), so shellcheck sees no caller for them or their helpers.
+# stub runs, not when the case writes it. SC2329: the groups are run by name
+# (test_split_run), so shellcheck sees no caller for them or their cases.
 
 # Tests run only at background priority: re-exec once through bin/background.sh.
 [[ -n ${ZETTEL_BACKGROUND_PRIORITY:-} ]] || exec "$(dirname "${BASH_SOURCE[0]}")/background.sh" bash "${BASH_SOURCE[0]}" "$@"
 
 set -euo pipefail
+
+# shellcheck source=lib-test-split.sh
+. "$(dirname "${BASH_SOURCE[0]}")/lib-test-split.sh"
+test_split_init "${BASH_SOURCE[0]}" "$@"
 
 THIS_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)"
 RUNNER="$THIS_DIR/requirements.sh"
@@ -3139,8 +3143,323 @@ test_install_fetches_a_missing_playwright_browser() {
   else fail "browser install" "rc=$RC" "$OUT" "$(cat "$CASE/transcript")"; fi
 }
 
-for t in $(declare -F | awk '{print $3}' | grep '^test_'); do
-  "$t"
-done
+# ---------------------------------------------------------------------------
+# The groups the test runner places side by side. A case belongs to exactly one
+# (lib-test-split.sh refuses to run otherwise), and makes its own world, so no
+# case relies on another's.
+# ---------------------------------------------------------------------------
+
+group_manifest() {
+  test_an_unknown_kind_is_refused
+  test_a_missing_field_is_refused
+  test_a_command_link_with_no_name_is_refused
+  test_a_command_link_sourced_outside_the_repository_is_refused
+  test_a_broken_manifest_fails_the_load_naming_it
+  test_a_bad_profile_is_refused
+  test_a_missing_include_is_refused
+  test_a_shared_id_declared_differently_is_refused
+  test_a_shared_id_declared_identically_loads_once
+  test_the_run_profile_leaves_dev_entries_out
+  test_another_platforms_entry_is_left_out
+  test_check_json_reports_each_entry
+  test_usage_errors_exit_two
+  test_version_ge
+}
+
+group_program() {
+  test_a_present_program_is_ok
+  test_a_missing_program_fails_the_check_with_its_fix
+  test_a_program_at_its_minimum_is_ok
+  test_a_program_below_its_minimum_is_outdated
+  test_a_failing_version_query_is_failed
+  test_a_version_answer_with_no_number_is_failed
+  test_install_brews_a_missing_program
+  test_install_upgrades_an_outdated_program
+  test_install_taps_and_passes_options
+  test_install_brews_a_cask
+  test_install_go_installs
+  test_a_manual_program_needs_the_user
+  test_install_apt_installs_a_missing_linux_program_after_refreshing_its_lists
+  test_install_runs_each_linux_package_managers_own_install
+  test_the_linux_package_manager_is_apt_before_dnf
+  test_a_failed_linux_install_names_the_command_to_run
+  test_a_linux_entry_without_this_managers_package_says_to_add_it
+  test_a_linux_entry_go_installs_without_a_package
+  test_an_unknown_package_manager_override_is_refused
+  test_an_unmet_optional_entry_does_not_fail_the_run
+}
+
+group_program_releases() {
+  test_a_go_installed_program_is_found_in_the_user_bin_dir
+  test_install_runs_a_publishers_own_installer
+  test_a_publishers_installer_that_fails_fails_the_install
+  test_a_publishers_installer_that_does_not_download_runs_nothing
+  test_a_missing_script_program_names_the_installer_as_its_fix
+  test_install_installs_a_pinned_release_into_the_bin_dir
+  test_a_missing_release_program_names_the_download_as_its_fix
+  test_a_release_unlike_its_pin_installs_nothing
+  test_a_machine_with_no_pinned_release_installs_nothing_and_says_to_pin_one
+  test_a_release_lacking_its_program_installs_nothing
+  test_a_failed_release_download_installs_nothing
+  test_a_release_that_is_not_an_archive_installs_nothing
+  test_a_release_lacking_a_field_is_refused
+  test_a_program_in_the_bin_dir_is_found_when_the_dir_is_not_on_path
+  test_machine_names_the_platform_and_the_publishers_arch
+}
+
+group_settings() {
+  test_a_set_variable_is_ok
+  test_an_unset_variable_needs_the_user
+  test_a_freeze_list_is_ok_and_reported
+  test_a_freeze_value_of_none_is_flagged_as_freezing_nothing
+  test_a_refused_freeze_value_is_reported
+  test_an_unbuilt_freeze_program_is_reported_not_guessed
+  test_install_never_installs_a_freeze_value
+  test_a_marked_hotspot_is_ok
+  test_an_unmarked_hotspot_is_installed_with_set
+  test_a_hotspot_only_the_owner_can_mark_needs_the_user
+  test_a_failed_hotspot_check_is_reported
+  test_an_unbuilt_hotspot_program_is_reported_not_guessed
+  test_a_user_in_the_group_is_ok
+  test_a_user_outside_the_group_needs_an_administrator
+  test_a_group_entry_needs_its_name
+  test_install_writes_the_shells_environment_once
+  test_an_environment_that_cannot_be_read_fails_with_why
+  test_the_installed_module_is_the_main_checkouts_unless_the_home_is_named
+  test_only_acts_on_the_one_entry_named
+  test_only_refuses_an_id_no_entry_has
+  test_only_is_refused_by_every_other_verb
+  test_expand_placeholders
+  test_expand_placeholders_fails_when_gcc_cannot_say_its_version
+  test_claude_config_roots_adds_the_work_accounts_root_only_when_named
+  test_skills_dirs_are_the_config_roots_skills_dirs
+}
+
+group_emacs_check() {
+  test_an_emacs_with_its_features_is_ok
+  test_an_emacs_lacking_a_feature_is_outdated
+  test_an_old_emacs_is_outdated
+  test_an_emacs_at_its_pinned_revision_is_ok
+  test_an_emacs_app_without_this_checkouts_starter_is_outdated
+  test_an_emacs_app_wanting_only_its_starter_is_branded_and_not_built
+  test_entries_install_after_what_makes_them
+  test_an_installer_that_reads_its_input_takes_no_later_entry_or_dependency
+  test_a_starter_that_does_not_compile_leaves_the_installed_app
+  test_an_emacs_outside_the_configured_app_is_missing
+  test_an_emacs_built_from_another_revision_is_outdated
+  test_an_emacs_with_no_recorded_revision_is_outdated
+  test_an_emacs_configured_without_a_feature_is_outdated
+  test_an_emacs_source_fix_names_the_build
+  test_an_emacs_source_without_a_revision_is_refused
+  test_an_emacs_source_lacking_a_field_is_refused
+  test_an_emacs_without_its_platform_blocks_configuration_feature_is_outdated
+}
+
+group_emacs_build() {
+  test_installing_a_linux_emacs_source_installs_deps_then_builds_into_the_prefix
+  test_a_linux_emacs_source_without_this_managers_deps_builds_nothing
+  test_a_failed_linux_emacs_dependency_install_builds_nothing
+  test_installing_an_emacs_source_builds_and_replaces_the_app
+  test_installing_an_emacs_source_names_and_signs_the_app_as_zettel_emacs
+  test_installing_an_emacs_source_prunes_only_the_dated_zettel_emacs_backups
+  test_installing_an_emacs_source_leaves_and_logs_the_old_emacs_app
+  test_a_dated_backup_that_cannot_be_removed_is_an_error_naming_it
+  test_a_failed_emacs_app_rename_leaves_the_installed_app
+  test_a_failed_emacs_app_signature_leaves_the_installed_app
+  test_an_emacs_install_without_a_signing_identity_signs_nothing
+  test_a_failed_emacs_source_configure_leaves_the_app
+  test_a_source_build_that_makes_no_app_leaves_the_app
+  test_a_failed_emacs_source_fetch_stops_the_build
+}
+
+group_emacs_packages() {
+  test_install_clones_and_compiles_each_package_after_what_it_needs
+  test_a_new_commit_builds_the_package_and_what_needs_it_again
+  test_another_build_of_emacs_compiles_the_packages_again
+  test_a_failed_packages_install_says_which_step_and_leaves_no_stamp
+  test_the_packages_wait_for_the_emacs_that_compiles_them
+  test_the_users_packages_are_installed_beside_zettels_and_removed_with_their_name
+  test_a_users_manifest_that_breaks_the_shape_is_theirs_to_correct
+  test_zettels_own_broken_manifest_fails
+  test_a_file_of_the_users_at_the_checkout_link_is_never_replaced
+  test_uninstall_removes_the_packages_and_keeps_the_users_configuration
+}
+
+group_emacs_packages_check() {
+  test_the_packages_check_names_what_is_not_as_installed
+}
+
+group_apps() {
+  test_an_authorized_notifier_is_ok
+  test_install_asks_for_an_unauthorized_notifiers_permission
+  test_a_notifier_at_a_home_path_is_found
+  test_an_accessibility_permission_is_checked_and_asked_by_its_own_flags
+  test_an_app_permission_with_no_permission_is_refused
+  test_an_app_permission_naming_an_unknown_permission_is_refused
+  test_an_app_built_from_the_checkouts_sources_is_ok
+  test_an_app_not_built_is_missing_and_install_builds_it
+  test_an_app_built_from_other_sources_is_outdated_and_rebuilt
+  test_an_app_built_from_the_same_sources_is_never_rebuilt
+  test_an_app_build_with_no_module_path_is_refused
+  test_an_authorized_helper_is_ok
+  test_install_asks_for_an_unauthorized_helpers_location_services
+  test_a_location_permission_for_an_app_not_built_is_missing
+}
+
+group_grants() {
+  test_a_listed_signing_identity_is_ok
+  test_a_missing_signing_identity_the_user_names_is_theirs_to_fix
+  test_install_makes_a_missing_signing_identity_in_the_login_keychain
+  test_install_lets_codesign_use_the_new_key_unprompted
+  test_install_reports_a_partition_list_it_could_not_set
+  test_install_reports_a_signing_identity_it_could_not_make
+  test_install_unlocks_the_new_keys_partition_list_with_the_named_password
+  test_the_signing_identity_is_made_as_macos_own_openssl_makes_it
+  test_a_signing_identity_with_no_name_is_refused
+  test_a_sudo_grant_listing_every_invocation_is_ok
+  test_a_sudo_grant_lacking_invocations_needs_the_user_naming_exactly_those
+  test_a_sudo_grant_that_asks_for_a_password_is_not_granted
+  test_a_sudo_grant_tag_holds_until_another_tag_on_its_line
+  test_a_sudo_grant_running_as_another_user_is_not_granted
+  test_a_nopasswd_grant_of_the_bare_command_covers_every_invocation
+  test_a_nopasswd_grant_of_all_covers_every_invocation
+  test_a_sudo_that_cannot_list_grants_none
+  test_install_never_runs_sudo_beyond_listing_a_sudo_grant
+  test_a_sudo_grant_fix_checks_then_installs_every_invocation
+  test_a_sudo_grant_fix_that_visudo_refuses_installs_nothing
+  test_uninstall_names_the_command_that_removes_a_sudo_grant
+  test_a_sudo_grant_lacking_a_field_is_refused
+  test_a_sudo_grant_with_a_relative_command_is_refused
+  test_a_sudo_grant_invocation_sudoers_would_misread_is_refused
+  test_a_sudo_grant_file_sudo_would_skip_is_refused
+}
+
+group_service_install() {
+  test_install_builds_renders_and_loads_a_launchd_service
+  test_install_builds_renders_and_starts_a_systemd_service
+  test_a_systemd_service_that_is_not_active_is_missing
+  test_a_failed_systemctl_step_fails_the_install_naming_it
+  test_install_reloads_a_stale_service_definition
+  test_a_stale_service_definition_names_what_differs
+  test_install_from_a_linked_worktree_never_touches_a_service
+  test_install_retires_the_services_an_entry_replaced
+  test_uninstall_removes_the_service
+  test_uninstall_removes_a_built_app
+  test_install_loads_a_command_service_without_building_and_copies_its_files
+  test_a_systemd_command_service_finds_its_command_on_the_users_path
+  test_a_command_service_whose_command_is_missing_is_missing_and_not_installed
+  test_a_changed_service_file_is_outdated_and_reinstalled
+  test_uninstall_removes_a_command_services_files_and_leaves_its_command
+  test_a_service_with_a_program_runs_from_it
+  test_a_service_with_a_program_needs_no_cache_binary
+  test_a_service_whose_program_is_not_installed_is_missing
+  test_a_service_program_without_a_build_is_refused
+  test_a_service_with_both_a_command_and_a_build_is_refused
+  test_a_service_with_neither_a_command_nor_a_build_is_refused
+  test_a_service_file_without_a_destination_is_refused
+  test_a_service_lacking_its_arguments_or_a_log_is_refused
+}
+
+group_socket_holder() {
+  test_install_renders_the_holders_plist_exactly_and_loads_it
+  test_a_loaded_holder_matching_its_rendering_is_never_reloaded
+  test_a_holder_whose_plist_differs_is_outdated_and_reloaded
+  test_the_holders_service_settings_never_follow_the_services
+  test_a_held_socket_needs_exactly_one_address
+  test_the_holders_systemd_units_name_each_socket
+  test_the_holder_binds_its_tcp_sockets_under_systemd
+  test_a_holder_of_unix_sockets_alone_asks_systemd_to_keep_nothing
+  test_the_holders_launchd_and_systemd_definitions_run_one_argv
+  test_ensure_holder_installs_and_loads_the_holder_it_names
+  test_ensure_holder_never_reloads_a_matching_holder
+  test_ensure_holder_refuses_an_unknown_id
+  test_ensure_holder_needs_an_id
+  test_a_rendered_service_expands_its_arguments_placeholders
+  test_uninstall_removes_a_socket_holder_after_the_services_on_it
+}
+
+group_named_home() {
+  test_a_named_home_is_stated_in_the_definitions
+  test_a_named_homes_service_leaves_the_default_homes_alone
+  test_a_named_homes_service_is_defined_by_its_own_name
+  test_a_named_homes_metrics_port_is_filled_in
+  test_a_named_home_leaves_the_users_skill_links_alone
+  test_a_named_homes_uninstall_leaves_the_users_skill_links
+  test_the_default_config_root_can_be_named
+  test_a_named_homes_emacs_is_its_own_app
+}
+
+group_service_define() {
+  test_ensure_service_builds_a_missing_binary_writes_the_definition_and_loads
+  test_ensure_service_with_its_binary_present_builds_nothing_and_leaves_a_loaded_service
+  test_ensure_service_with_its_binary_present_loads_an_unloaded_service
+  test_ensure_service_fails_when_its_build_fails
+  test_ensure_service_builds_nothing_for_a_command_service
+  test_ensure_service_refuses_a_command_service_whose_command_is_missing
+  test_ensure_service_refuses_an_unknown_label
+  test_ensure_service_needs_a_label
+  test_ensure_service_from_a_linked_worktree_never_touches_a_service
+  test_define_service_writes_the_rendered_plist_without_building_or_loading
+  test_define_service_writes_the_rendered_systemd_unit
+  test_define_service_refuses_an_unknown_label
+  test_define_service_needs_a_label
+  test_a_rendered_service_carries_the_passthrough_variables_it_names_that_are_set
+  test_a_rendered_systemd_unit_carries_the_passthrough_variables_it_names_that_are_set
+}
+
+group_downloads() {
+  test_a_missing_download_fails_the_check_with_its_fix
+  test_install_downloads_checks_and_unpacks_a_download
+  test_a_download_that_differs_from_its_pin_is_outdated_and_replaced
+  test_install_refuses_a_download_unlike_its_pin
+  test_install_refuses_an_archive_lacking_a_pinned_file
+  test_install_reports_a_failed_download
+  test_install_reports_an_archive_unzip_cannot_unpack
+  test_uninstall_removes_a_download
+  test_a_download_with_a_bad_archive_or_file_is_refused
+  test_an_installed_playwright_browser_is_ok
+  test_a_missing_playwright_browser_fails_the_check_with_its_fix
+  test_a_package_without_playwright_core_reports_its_browser_missing
+  test_a_playwright_core_that_cannot_name_its_build_fails
+  test_install_fetches_a_missing_playwright_browser
+}
+
+group_loading() {
+  test_a_run_reads_the_worktree_list_once
+  test_a_run_with_no_worktree_question_never_asks_git
+  test_a_failed_worktree_list_fails_the_run
+  test_an_empty_worktree_list_fails_the_run
+  test_a_worktree_question_before_the_list_is_read_fails_hard
+  test_a_run_reads_the_hook_directory_once
+  test_field_answers_exactly_as_jq_does
+  test_index_fields_fails_on_entries_it_cannot_decode
+  test_enabled_by_naming_an_unknown_feature_is_refused
+  test_an_empty_enabled_by_is_refused
+  test_a_feature_variable_neither_on_nor_off_refuses_the_run
+  test_an_entry_whose_feature_is_off_is_met_without_being_checked
+  test_an_entry_whose_feature_is_on_is_checked_as_itself
+  test_an_entry_of_two_features_is_checked_when_either_is_on
+  test_install_removes_the_service_of_a_feature_turned_off
+  test_install_removes_the_socket_holder_of_a_feature_turned_off
+  test_install_unlinks_the_skill_of_a_feature_turned_off
+  test_the_ensure_verbs_refuse_an_entry_whose_feature_is_off
+}
+
+test_split_run manifest group_manifest
+test_split_run program group_program
+test_split_run program-releases group_program_releases
+test_split_run settings group_settings
+test_split_run emacs-check group_emacs_check
+test_split_run emacs-build group_emacs_build
+test_split_run emacs-packages group_emacs_packages
+test_split_run emacs-packages-check group_emacs_packages_check
+test_split_run apps group_apps
+test_split_run grants group_grants
+test_split_run service-install group_service_install
+test_split_run socket-holder group_socket_holder
+test_split_run named-home group_named_home
+test_split_run service-define group_service_define
+test_split_run downloads group_downloads
+test_split_run loading group_loading
 
 harness_finish

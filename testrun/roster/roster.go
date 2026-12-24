@@ -150,6 +150,16 @@ type Suite struct {
 	// Zero is one slot. A wider suite is told its width in
 	// ZETTEL_UNIT_SLOTS and must cap itself to exactly that many cores.
 	Slots int
+	// MinUnits is the least number of units a SplitScript's groups are placed
+	// in (fewer when it has fewer groups, or the host fewer slots). Zero leaves
+	// the count to the planner, which cuts a suite only when its estimates say
+	// the run would end sooner. A harness that mostly starts processes takes
+	// two to four times its estimate on a busy host, so one that long as a
+	// single unit is what the whole run ends up waiting for: MEASURED over
+	// 2026-12-23's merge gates, build-frontend-harness was one unit in every
+	// one and took up to 302 s of a 319 s run it was estimated at 82 s for.
+	// Any other kind declares none, and one is no floor (Check).
+	MinUnits int
 	// TestParallel names the Go packages (by path relative to Path, "." for
 	// the root) whose chunks overlap Tests of their top-level tests
 	// (-test.parallel) on Slots cores. A package not named runs its tests one
@@ -365,7 +375,7 @@ func LookupProgram(name string) (Program, bool) {
 var Suites = []Suite{
 	{Name: "orchestrator-harness", Kind: Script, Path: "bin/test-test-all.sh", Harness: true, Reuse: scripts(fakeGitScripts, "lisp/test-zettel.el", "test_time.csv", "testrun/")},
 	{Name: "logging-density-harness", Kind: Script, Path: "bin/test-report-logging-density.sh", Harness: true, Reuse: harness(append([]string{"bin/"}, loggingDensityInputs...)...)},
-	{Name: "build-frontend-harness", Kind: SplitScript, Path: "bin/test-build-frontend.sh", Harness: true,
+	{Name: "build-frontend-harness", Kind: SplitScript, Path: "bin/test-build-frontend.sh", Harness: true, MinUnits: 4,
 		Reuse: scripts(moduleScripts, "daemon/internal/checkout/checkout.go", "testrun/internal/reuse/testdata/npm-records.json")},
 	// The cases of bin/background.sh itself. That every test entry point runs
 	// through it is a scan of the checkout, repo-scans' checkoutscans. One case
@@ -382,7 +392,7 @@ var Suites = []Suite{
 	{Name: "zettel-emacs-harness", Kind: Script, Path: "bin/test-zettel-emacs.sh", Harness: true,
 		Reuse: scripts(moduleScripts, "bin/zettel-emacs", "bin/zettel-emacs-refresh", "launcher/EmacsStarter/",
 			"emacs/", "lisp/home.el", "lisp/log-site.el", "lisp/user-config.el", "lisp/keys.el")},
-	{Name: "requirements-harness", Kind: Script, Path: "bin/test-requirements.sh", Harness: true, Reuse: scripts(moduleScripts, "launcher/EmacsStarter/starter.c")},
+	{Name: "requirements-harness", Kind: SplitScript, Path: "bin/test-requirements.sh", Harness: true, MinUnits: 4, Reuse: scripts(moduleScripts, "launcher/EmacsStarter/starter.c")},
 	// The module's own manifests, read through the runner requirements-harness
 	// tests on fixtures. A requirements.json added where no manifest includes
 	// it is found by repo-scans' checkoutscans.
@@ -1100,6 +1110,14 @@ func Check(suites []Suite) error {
 				errs = append(errs, fmt.Errorf("roster: %s declares a Batch, but only a vitest or ERT suite's files are batched", s.Name))
 			case b.Max < 1 || b.Min < 1 || b.Min > b.Max:
 				errs = append(errs, fmt.Errorf("roster: %s declares Batch max %d min %d: both must be at least 1, and min no more than max", s.Name, b.Max, b.Min))
+			}
+		}
+		if s.MinUnits != 0 {
+			switch {
+			case s.Kind != SplitScript:
+				errs = append(errs, fmt.Errorf("roster: %s declares MinUnits, but only a SplitScript's groups are placed in units", s.Name))
+			case s.MinUnits < 2:
+				errs = append(errs, fmt.Errorf("roster: %s declares MinUnits %d: a floor is at least 2 units", s.Name, s.MinUnits))
 			}
 		}
 		if s.ERTFiles != "" {

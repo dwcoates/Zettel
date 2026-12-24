@@ -71,16 +71,45 @@ The rest is process start, module loading, builds and teardown.
 - Mean CPU-s per run: launcher 50, requirements 36, build-frontend 35, readiness
   27, realtest 18, install 14, logs 14, logging-density 9 for its harness and 8
   for its report, deploy-stamp 9, personal-values 8.
-- Four are never reused because they walk the whole module, so they run in every
-  gate that selects them: `requirements`, `background`, `home-lib` and
-  `personal-values`. The `proto` suite is a fifth, for its isolation check. The two
-  logging-density suites ran as often, since they read every system's sources.
+- Four were never reused because they walked the whole module, so they ran in every
+  gate that selected them: `requirements`, `background`, `home-lib` and
+  `personal-values`. The `proto` suite was a fifth, for its isolation check.
+  `reuse-harnesses` ended that for all five. The two logging-density suites ran as
+  often, since they read every system's sources.
 - To weigh: split the walk from the cases, so the cases are reused; move logic out
   of bash into Go where a unit test costs microseconds, starting with
   `bin/requirements.sh` (3,044 lines) and `bin/build-frontend.sh`; build one
   fixture and copy it, rather than one per case.
 - Nothing measures redundancy for shell. Where logic moves to Go, use the Go tool.
   Where it stays in bash, show by injected faults which cases catch what.
+
+Ranked, as of 2026-12-24. Wall and CPU are of one gate unit unless said otherwise.
+
+1. **The two longest units of a full gate**, `build-frontend-harness` (134 to 302 s
+   of wall, 77 to 86 CPU-s in five gates of 2026-12-23) and `requirements-harness`
+   (82 to 174 s of wall, 48 to 55 CPU-s).
+   - The runner put all of build-frontend's groups in one unit in each of those five
+     gates. Its planner (`testrun/internal/sched/plan.go`, `PlanRun`) takes the plan
+     with the least work among those within 2% of the shortest predicted run, so it
+     splits a suite only when that suite sets the prediction.
+   - The prediction was also too long, which hid every other suite: tests that run
+     side by side in one Go process were counted one after another.
+     `daemon:integration[integration]#03` was predicted at 338 s and 266 s and took
+     69 s and 56 s. `gate-longest-work-first` fixes that. With its fix alone,
+     simulated, build-frontend still got one unit and requirements at most two.
+   - Fix: `requirements-harness` in 16 groups, build-frontend's largest
+     group in two, and a floor of four units each (`roster.Suite.MinUnits`). A
+     harness refuses to run while a case is in no group, in two, or defined twice.
+2. **`bin/requirements.sh` starts a process for almost every question.** Fixed on a later branch:
+   a check of one program 111 to about 45 CPU-ms; one real skill link's check 3.4 to
+   0.6 CPU-s, because every one of 165 linked worktrees was resolved in a subshell of
+   its own for each link (two runs of each in turn, on a loaded machine).
+3. **The launcher's Swift suite** (50 to 56 CPU-s): `swift-build-reuse` has it.
+4. **No tool shows redundancy for shell.** `shell-fault-injection` is building one.
+   No case goes, and no harness is rewritten, before it can check the result.
+5. **`readiness-harness`** (43 to 64 s of wall, 30 to 33 CPU-s), then
+   `bin/build-frontend.sh` itself, which waits for seven unlanded branches.
+6. **`realtest-harness` and `logs-harness`** (57 and 28 s of wall in one gate).
 
 ### 3. `webapp-suite`: webapp unit and integration (1,843 CPU-s)
 
@@ -231,13 +260,14 @@ Proven:
    cost. In the 288 first-parent merges since 2026-12-09, `bin/requirements.sh`
    changed in 9, `bin/build-frontend.sh` in 6, `bin/background.sh` in 2 and
    `proto/gen/swift` in 2.
-   - `addScriptGraph` (`testrun/internal/reuse/scriptgraph.go`) counts a script as
-     an input when its file name is a substring of another's text, comments
-     included. The file `bin/zettel` is therefore an input of everything that says
-     "zettel". Every harness depends on 65 to 92 scripts. Matching whole names
-     outside comments gives 3 to 5 for eleven of them and roughly halves the rest.
-   - `requirements`, `background`, `home-lib`, `personal-values` and `proto` are
-     never reused, each for one walk of the module beside its cases.
+   - Fixed: `addScriptGraph` (`testrun/internal/reuse/scriptgraph.go`) counted a
+     script as an input when its file name was a substring of another's text,
+     comments included, so every harness depended on 65 to 92 scripts. It now
+     matches whole names outside comments: 22 scripts for `requirements`, 23 for
+     `build-frontend`, 18 for `readiness`.
+   - Fixed: `requirements`, `background`, `home-lib`, `personal-values` and `proto`
+     were never reused, each for one walk of the module beside its cases. The walks
+     are scans of their own now.
 2. **The density report starts `wc` and `tr` once per source file.** Over the
    whole tree the report took 16.4 CPU-s, and 1.2 with one `cat | wc` for each
    component, with the same output (2026-12-23 at 21:28, two runs of each in turn,
@@ -266,7 +296,7 @@ Likely, to be proven by whoever takes the piece:
 ## The goal
 
 - Under 30 CPU-s of shell suites per main gate, from about 298: a cut of 90%.
-- No suite is never reused.
+- No suite is never reused. True of every shell harness since `reuse-harnesses`.
 - Every case that goes, and every harness that is rewritten, is held to the faults
   the old one caught.
 
@@ -274,8 +304,8 @@ Likely, to be proven by whoever takes the piece:
 
 | # | Piece | Decision | Who | Expected |
 | --- | --- | --- | --- | --- |
-| 1 | The script graph and the launcher's key | Narrow both | `reuse-key-names`, a child of `test-reuse` | Most reruns of 43 harnesses |
-| 2 | The walks of the five suites that are never reused | Split each walk from its cases, so the cases are reused | `reuse-harnesses`, a child of `test-reuse` | About 4,000 a week |
+| 1 | The script graph and the launcher's key | Narrow both. Done for the script graph. | `reuse-key-names`, a child of `test-reuse` | Most reruns of 43 harnesses |
+| 2 | The walks of the five suites that were never reused | Done: each walk is split from its cases, so the cases are reused | `reuse-harnesses`, a child of `test-reuse` | About 4,000 a week |
 | 3 | The density report | One process counts the lines | this team | 1,300 a week |
 | 4 | `launcher`, the `proto` plugin, `wifi-helper` | Keep one compiled `swift-protobuf` for the host | `swift-build-reuse` | About 3,000 a week |
 | 5 | Faults injected into shell | A measuring tool (below). Every later piece needs it. | `shell-fault-injection` | Safety |

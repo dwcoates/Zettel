@@ -158,17 +158,127 @@ t_a_failing_group_fails_the_harness() {
     fi
 }
 
-t_a_bash_without_epochrealtime_is_refused() {
-    # bash before 5 has no EPOCHREALTIME; unsetting it reproduces that shell.
-    local old="$TMP/old-bash.sh" rc=0 err
-    printf '#!/usr/bin/env bash\nunset EPOCHREALTIME\n. "%s"\ntest_split_init "${BASH_SOURCE[0]}" "$@"\ntest_split_run alpha true\n' "$LIB_UNDER_TEST" >"$old"
+# old_bash ARGS...: a harness under a bash before 5, which has no EPOCHREALTIME;
+# unsetting it reproduces that shell. Its output in OUT, stderr in ERR, status in RC.
+old_bash() {
+    local old="$TMP/old-bash.sh"
+    printf '#!/usr/bin/env bash\nset -euo pipefail\nunset EPOCHREALTIME\n. "%s"\ntest_split_init "${BASH_SOURCE[0]}" "$@"\ntest_split_run alpha echo ran alpha\ntest_split_run broken "${BROKEN:-true}"\n' "$LIB_UNDER_TEST" >"$old"
     chmod +x "$old"
-    err="$("$old" 2>&1 >/dev/null)" || rc=$?
-    if [ "$rc" -eq 2 ] && [[ "$err" == *"needs bash 5 or later (EPOCHREALTIME)"* ]]; then
-        pass "a bash without EPOCHREALTIME is refused rather than timing every group as zero"
+    RC=0
+    "$old" "$@" >"$TMP/out" 2>"$TMP/err" || RC=$?
+    OUT="$(cat "$TMP/out")"
+    ERR="$(cat "$TMP/err")"
+}
+
+t_only_without_epochrealtime_is_refused() {
+    old_bash --only alpha
+    if [ "$RC" -eq 2 ] && [[ "$ERR" == *"--only needs bash 5 or later (EPOCHREALTIME)"* ]] && [ -z "$OUT" ]; then
+        pass "--only under a bash without EPOCHREALTIME is refused rather than timing every group as zero"
     else
-        fail "a bash without EPOCHREALTIME is refused rather than timing every group as zero" "rc=$rc err=$err"
+        fail "--only under a bash without EPOCHREALTIME is refused rather than timing every group as zero" "rc=$RC out=$OUT err=$ERR"
     fi
+}
+
+t_a_whole_run_without_epochrealtime_runs_and_prints_no_times() {
+    old_bash
+    if [ "$RC" -eq 0 ] && [ "$OUT" = "ran alpha" ]; then
+        pass "a whole run under a bash without EPOCHREALTIME runs every group and prints no times"
+    else
+        fail "a whole run under a bash without EPOCHREALTIME runs every group and prints no times" "rc=$RC out=$OUT err=$ERR"
+    fi
+    BROKEN=false old_bash
+    if [ "$RC" -ne 0 ]; then
+        pass "a failing group fails that run too"
+    else
+        fail "a failing group fails that run too" "rc=$RC out=$OUT err=$ERR"
+    fi
+}
+
+# cases_harness BODY: a harness of two groups, one and two, whose cases and
+# group functions are BODY, run whole.
+cases_harness() {
+    { printf '#!/usr/bin/env bash\nset -euo pipefail\n. "%s"\ntest_split_init "${BASH_SOURCE[0]}" "$@"\n%s\n' "$LIB_UNDER_TEST" "$1"
+      printf 'test_split_run one group_one\ntest_split_run two group_two\n'; } >"$TMP/cases.sh"
+    RC=0
+    bash "$TMP/cases.sh" "${@:2}" >"$TMP/out" 2>"$TMP/err" || RC=$?
+    OUT="$(cat "$TMP/out")"
+    ERR="$(cat "$TMP/err")"
+}
+
+t_every_case_in_one_group_runs() {
+    cases_harness $'t_a() { echo a; }\ntest_b() {\n    echo "b $1"\n}\ngroup_one() {\n    t_a\n    test_b 1\n    test_b 2\n}\ngroup_two() {\n    echo other\n}'
+    if [ "$RC" -eq 0 ] && [ -z "$ERR" ] && [ "$(grep -v '^TESTRUN-ITEM' <<<"$OUT")" = $'a\nb 1\nb 2\nother' ]; then
+        pass "a harness whose every case is in one group runs, a case called twice with other arguments included"
+    else
+        fail "a harness whose every case is in one group runs, a case called twice with other arguments included" "rc=$RC out=$OUT err=$ERR"
+    fi
+}
+
+# misplaced WHAT BODY MESSAGE: BODY's harness runs nothing, naming MESSAGE, whole
+# and for one group alike, and still lists its groups.
+misplaced() {
+    local bad=""
+    cases_harness "$2"
+    { [ "$RC" -eq 2 ] && [ -z "$OUT" ] && [ "$ERR" = "$TMP/cases.sh: $3" ]; } || bad="$bad whole(rc=$RC out=$OUT err=$ERR)"
+    cases_harness "$2" --only two
+    { [ "$RC" -eq 2 ] && [ -z "$OUT" ] && [ "$ERR" = "$TMP/cases.sh: $3" ]; } || bad="$bad only(rc=$RC out=$OUT err=$ERR)"
+    cases_harness "$2" --list
+    { [ "$RC" -eq 0 ] && [ "$OUT" = $'one\ntwo' ]; } || bad="$bad list(rc=$RC out=$OUT err=$ERR)"
+    if [ -z "$bad" ]; then pass "$1"; else fail "$1" "$bad"; fi
+}
+
+t_a_case_in_no_group_is_refused() {
+    misplaced "a case in no group is refused by name" \
+        $'t_a() { echo a; }\nt_lost() {\n    echo lost\n}\ngroup_one() {\n    t_a\n}\ngroup_two() {\n    : t_lost\n}' \
+        "t_lost is in no group, so no run would run it"
+}
+
+t_a_case_in_two_groups_is_refused() {
+    misplaced "a case in two groups is refused, naming both" \
+        $'t_a() { echo a; }\ngroup_one() {\n    t_a\n}\ngroup_two() {\n    t_a\n}' \
+        "t_a is in 2 groups: one, two"
+}
+
+t_a_case_called_twice_alike_is_refused() {
+    misplaced "a case a group calls twice with the same arguments is refused" \
+        $'t_a() { echo a; }\ngroup_one() {\n    t_a 1\n    t_a 2\n    t_a 1\n}\ngroup_two() {\n    echo other\n}' \
+        "a group calls it twice alike: t_a 1"
+}
+
+t_a_case_is_seen_however_it_is_defined() {
+    local form bad=""
+    for form in 't_x () { :; }' 'function t_x { :; }' 'function t_x() { :; }' $'  t_x() {\n    :\n  }' $'t_x()\n{\n    :\n}' 'test_x() ( : )'; do
+        cases_harness "$form"$'\ngroup_one() {\n    echo one\n}\ngroup_two() {\n    echo two\n}'
+        { [ "$RC" -eq 2 ] && [[ "$ERR" == *"_x is in no group"* ]]; } || bad="$bad [$form: rc=$RC err=$ERR]"
+    done
+    if [ -z "$bad" ]; then pass "a case in no group is refused however bash allows it to be defined"; else fail "a case in no group is refused however bash allows it to be defined" "$bad"; fi
+}
+
+t_a_case_whose_definition_cannot_be_read_is_refused() {
+    local form bad=""
+    for form in 't_x-y() { :; }' 't_x.y() { :; }' 'X=1; t_x() { :; }' 't_a() { :; }; t_x() { :; }' 'if true; then t_x() { :; }; fi' "eval 't_x() { :; }'"; do
+        cases_harness "$form"$'\ngroup_one() {\n    echo one\n    t_a\n}\ngroup_two() {\n    echo two\n}'
+        { [ "$RC" -eq 2 ] && [ -z "$OUT" ] && [[ "$ERR" == *": t_x"*" is a case whose definition cannot be read"* ]]; } || bad="$bad [$form: rc=$RC out=$OUT err=$ERR]"
+    done
+    if [ -z "$bad" ]; then pass "a case the check cannot read is refused before any group runs"; else fail "a case the check cannot read is refused before any group runs" "$bad"; fi
+}
+
+t_a_group_function_defined_twice_is_refused() {
+    misplaced "a group's function defined twice is refused" \
+        $'t_a() { echo a; }\nt_b() { echo b; }\ngroup_one() {\n    t_a\n}\ngroup_one() {\n    t_b\n}\ngroup_two() {\n    echo other\n}' \
+        "group_one, group one's function, is defined 2 times, so only the last would run"
+}
+
+t_a_case_called_twice_alike_but_for_a_comment_is_refused() {
+    misplaced "a case called twice alike but for a comment is refused" \
+        $'t_a() { echo a; }\ngroup_one() {\n    t_a\n    t_a # again\n}\ngroup_two() {\n    echo other\n}' \
+        "a group calls it twice alike: t_a"
+}
+
+t_a_case_defined_twice_is_refused() {
+    misplaced "a case defined twice is refused" \
+        $'t_a() { echo a; }\nt_a() { echo again; }\ngroup_one() {\n    t_a\n}\ngroup_two() {\n    echo other\n}' \
+        "t_a is defined 2 times, so only the last would run"
 }
 
 t_list_prints_every_group_in_order_and_runs_none
@@ -182,6 +292,16 @@ t_only_refuses_a_missing_list
 t_unknown_argument_is_refused
 t_a_harness_with_no_groups_is_refused
 t_a_failing_group_fails_the_harness
-t_a_bash_without_epochrealtime_is_refused
+t_only_without_epochrealtime_is_refused
+t_a_whole_run_without_epochrealtime_runs_and_prints_no_times
+t_every_case_in_one_group_runs
+t_a_case_in_no_group_is_refused
+t_a_case_in_two_groups_is_refused
+t_a_case_called_twice_alike_is_refused
+t_a_case_is_seen_however_it_is_defined
+t_a_case_defined_twice_is_refused
+t_a_case_whose_definition_cannot_be_read_is_refused
+t_a_group_function_defined_twice_is_refused
+t_a_case_called_twice_alike_but_for_a_comment_is_refused
 
 harness_finish

@@ -275,7 +275,7 @@ func TestParseScriptList(t *testing.T) {
 func TestSplitScriptUnitsChunkSelectedItems(t *testing.T) {
 	// Arrange
 	path := filepath.Join(t.TempDir(), "bin", "harness.sh")
-	suite := roster.Suite{Name: "harness", Kind: roster.SplitScript}
+	suite := roster.Suite{Name: "harness", Kind: roster.SplitScript, MinUnits: 2}
 	units := splitScriptUnitsForItems(path, suite, []string{"core", "stamps"})
 
 	// Act
@@ -283,6 +283,9 @@ func TestSplitScriptUnitsChunkSelectedItems(t *testing.T) {
 	got, err := spec.Items([]byte("noise\nTESTRUN-ITEM stamps 2.5\nTESTRUN-ITEM core 1.25\n"))
 
 	// Assert
+	if got := units.Splits[0].MinChunks; got != 2 {
+		t.Fatalf("least chunks = %d, want the suite's MinUnits, 2", got)
+	}
 	if want := []string{path, "--only", "stamps,core"}; !reflect.DeepEqual(spec.Argv, want) {
 		t.Fatalf("argv = %v, want %v", spec.Argv, want)
 	}

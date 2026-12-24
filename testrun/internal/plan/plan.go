@@ -212,7 +212,7 @@ func Build(est Estimates, all []suites.Units, slots int, remeasure bool) (Planne
 		}
 		overheads[sp.Group] = overhead
 		chunkables = append(chunkables, sched.Chunkable{
-			Group: sp.Group, Suite: sp.Suite, Items: items, Overhead: overhead, Deps: sp.Deps, Slots: sp.Slots, Overlap: sp.Overlap,
+			Group: sp.Group, Suite: sp.Suite, Items: items, Overhead: overhead, Deps: sp.Deps, Slots: sp.Slots, Overlap: sp.Overlap, MinChunks: sp.MinChunks,
 		})
 	}
 
