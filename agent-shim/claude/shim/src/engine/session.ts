@@ -284,6 +284,7 @@ import {
   promptEntry,
   buildPrompt,
   textSaid,
+  type BashWatch,
   type OpenTurn,
   type SessionContext,
 } from "./turn.js";
@@ -615,7 +616,7 @@ export interface Join {
   readonly into: OpenTurn;
 }
 
-interface OpenBashWatcher {
+interface OpenBashWatcher extends BashWatch {
   readonly work: conversationv1.DetachedWorkId;
   /** Resolves when the handler's stream has finished, however it finished. */
   readonly ended: Promise<void>;
@@ -8459,9 +8460,10 @@ export function createEngine(deps: EngineDeps): SessionEngine {
       concludeStoppedRuns(entries);
     },
     shellRunStart: (work) => shellRunStarts.get(work),
-    bashWatcherOpened: (work) => {
+    bashWatcherOpened: (work, watch) => {
       let settle: () => void = () => undefined;
       const entry: OpenBashWatcher = {
+        ...watch,
         work,
         ended: new Promise<void>((resolve) => {
           settle = resolve;
@@ -9160,19 +9162,16 @@ export function createEngine(deps: EngineDeps): SessionEngine {
     const starts = new Map<string, conversationv1.AgentBashStart>();
     for (const handle of handles) {
       try {
-        const rows = await deps.persistence.openBashRun(handle, { awaitFirstRow: false });
-        for await (const frame of rows) {
-          if (frame.result.case === "start") starts.set(handle.value, frame.result.value);
-          break;
-        }
-      } catch (err) {
-        if (err instanceof PersistenceError && err.kind === "unknown_work") {
+        const first = await firstBashRow(handle);
+        if (first === undefined) {
           LOGGER.debug(
             { work_id: handle.value },
             "the store holds no rows for this live shell run; its announcement states no command",
           );
           continue;
         }
+        if (first.result.case === "start") starts.set(handle.value, first.result.value);
+      } catch (err) {
         LOGGER.error(
           { work_id: handle.value, cause: err instanceof Error ? err.message : String(err) },
           "the live shell run's own start row could not be read; its announcement states no command",
@@ -9180,6 +9179,20 @@ export function createEngine(deps: EngineDeps): SessionEngine {
       }
     }
     return starts;
+  }
+
+  /**
+   * The first row the store holds of a shell run, or undefined when it holds
+   * none. The stream is ended at once: it would otherwise stand and follow.
+   */
+  async function firstBashRow(work: conversationv1.DetachedWorkId): Promise<conversationv1.AgentBash | undefined> {
+    try {
+      for await (const frame of await deps.persistence.openBashRun(work, { awaitFirstRow: false })) return frame;
+      return undefined;
+    } catch (err) {
+      if (err instanceof PersistenceError && err.kind === "unknown_work") return undefined;
+      throw err;
+    }
   }
 
   /**
@@ -9589,8 +9602,9 @@ export function createEngine(deps: EngineDeps): SessionEngine {
    * Wait for every open `WatchBash` stream to end.
    *
    * A bash stream concludes ITSELF once the terminal row reaches it — the store
-   * ends `WatchBashRun` after a terminal — so there is nothing to conclude
-   * here, only something to WAIT FOR. Exiting the process first would cut the
+   * ends `WatchBashRun` after a terminal — so a run with stored rows is only
+   * WAITED FOR. A run the store holds no row of is owed none: the flush above
+   * landed everything this shim had to write, so its watch is ended here. Exiting the process first would cut the
    * stream exactly where its terminal was owed, which a consumer reads as a
    * transport failure rather than as the interrupted arm it was promised.
    */
@@ -9598,15 +9612,30 @@ export function createEngine(deps: EngineDeps): SessionEngine {
     const open = [...bashWatchers];
     if (open.length === 0) return;
     await Promise.all(
-      open.map((entry) =>
-        withBudget(
+      open.map((entry) => {
+        // Only the stream's own end is waited on; the read merely provokes it.
+        void endIfOwedNothing(entry);
+        return withBudget(
           entry.ended,
           watcherConclusionBudgetMs,
           LOGGER.message("the WatchBash stream on {work_id} did not end within its conclusion budget", { work_id: entry.work.value }),
-        ),
-      ),
+        );
+      }),
     );
     bashWatchers.clear();
+  }
+
+  /** End a shell watch that served no row, when the store holds none to serve. */
+  async function endIfOwedNothing(entry: OpenBashWatcher): Promise<void> {
+    if (entry.rowsServed() > 0) return;
+    try {
+      if ((await firstBashRow(entry.work)) === undefined) entry.endOwedNothing();
+    } catch (err) {
+      LOGGER.error(
+        { work_id: entry.work.value, cause: err instanceof Error ? err.message : String(err) },
+        "could not read whether a watched shell run has a stored row; its watch is waited for",
+      );
+    }
   }
 
   /**

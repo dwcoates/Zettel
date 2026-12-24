@@ -61,7 +61,8 @@ func (s Standing) String() string {
 //   - not_yet_adopted: this daemon is still joining (the outgoing daemon
 //     lives and may serve any workspace it did not hand over) or the
 //     predecessor's manifest names the workspace, and the workspace is
-//     neither adopted nor one this daemon created itself. A created
+//     neither adopted nor one this daemon created itself; or a daemon older
+//     than the predecessor still serves it (elderServed). A created
 //     workspace is in no manifest and no other daemon serves it, so it is
 //     owned from its creation.
 //
@@ -120,10 +121,17 @@ func (c *controller) standingLocked(ws ids.WorkspaceID) Standing {
 	if c.owned[ws] || c.created[ws] {
 		return StandingOwned
 	}
-	if c.joining[ws] || c.joiningMode {
+	if c.unadoptedLocked(ws) {
 		return StandingNotYetAdopted
 	}
 	return StandingOwned
+}
+
+// unadoptedLocked reports that an older daemon may still serve ws, for a
+// workspace this daemon does not own. The caller holds c.mu.
+func (c *controller) unadoptedLocked(ws ids.WorkspaceID) bool {
+	_, elder := c.elderServed[ws]
+	return elder || c.joining[ws] || c.joiningMode
 }
 
 // successorsLocked reports that a handover in flight fixed a served set this
@@ -299,7 +307,8 @@ func (c *controller) ServesWorkspace(ws ids.WorkspaceID) bool {
 	// daemon's, after this daemon's takeover too: an older daemon keeps its
 	// holdouts until each is free to move (adoptStragglers marks owned only
 	// what no daemon serves).
-	if c.joining[ws] && !c.owned[ws] {
+	// So is one an older daemon still serves that no manifest named.
+	if _, elder := c.elderServed[ws]; (elder || c.joining[ws]) && !c.owned[ws] {
 		return false
 	}
 	return true

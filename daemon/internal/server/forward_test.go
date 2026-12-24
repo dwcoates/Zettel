@@ -3,6 +3,7 @@ package server
 import (
 	"context"
 	"errors"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -437,6 +438,31 @@ func TestAPageOfAWorkspaceStillServedByTheOutgoingDaemonStaysOnTheSuccessor(t *t
 	next := nextPageFrame(t, cancel, stream)
 	if footerMark(next.GetPush().GetFooter().GetFooter()) != 42 {
 		t.Fatalf("the page was sent %v, want the outgoing daemon's footer", next)
+	}
+}
+
+// TestAnAnnouncedMoveIsAnsweredByTheDaemonItIsMadeTo: the announcer still
+// serves the workspace, so a route by its serving row sends the announcement
+// back to the daemon that made it.
+func TestAnAnnouncedMoveIsAnsweredByTheDaemonItIsMadeTo(t *testing.T) {
+	for _, standing := range []workspace.Standing{workspace.StandingOwned, workspace.StandingNotYetAdopted, workspace.StandingTransferringAway} {
+		t.Run(fmt.Sprint(standing), func(t *testing.T) {
+			// Arrange
+			h := newHarness(t, func(d *Deps) {
+				d.Ownership = &fakeOwnership{standing: standing}
+				d.SuccessorAddress = func() string { return "successor" }
+				d.ServingElsewhere = func(context.Context, ids.WorkspaceID) (string, bool, error) { return "announcer", true, nil }
+			})
+			msg := &zettelv1.AcceptHandedWorkspaceRequest{Workspace: ref(), OutgoingDaemon: "announcer"}
+
+			// Act
+			target, ok, err := h.Server.(*server).forwardTarget(context.Background(), "AcceptHandedWorkspace", http.Header{}, msg)
+
+			// Assert
+			if err != nil || ok || target != "" {
+				t.Fatalf("forwardTarget = (%q, %v, %v), want the announcement answered here", target, ok, err)
+			}
+		})
 	}
 }
 

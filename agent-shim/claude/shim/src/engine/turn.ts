@@ -123,6 +123,14 @@ export const UNATTENDED_ORIGINS: ReadonlySet<conversationv1.PromptOrigin> = new 
   conversationv1.PromptOrigin.MERGE_AFTER_ACTION,
 ]);
 
+/** What the teardown asks of one open `WatchBash` stream. */
+export interface BashWatch {
+  /** How many of the run's rows it has served. */
+  rowsServed(): number;
+  /** End it: the store holds no row of its run, and none is coming. */
+  endOwedNothing(): void;
+}
+
 /** What the turn verbs need from the session that owns them. */
 export interface SessionContext {
   readonly persistence: Persistence;
@@ -252,7 +260,7 @@ export interface SessionContext {
    * terminal was owed reads as a transport failure. Returns the callback that
    * retires the registration, however the stream ended.
    */
-  bashWatcherOpened(work: conversationv1.DetachedWorkId): () => void;
+  bashWatcherOpened(work: conversationv1.DetachedWorkId, watch: BashWatch): () => void;
   /**
    * The START row this process wrote for a detached shell run, if it still
    * remembers one ({@link ShellRunStarts}): what `WatchBash` makes durable
@@ -1763,14 +1771,40 @@ export class TurnEngine {
   // -- WatchBash / StopBash -------------------------------------------------
 
   /** Follow one backgrounded shell: its start, the sidecar-fed tail, its terminal. */
-  async *watchBash(request: shimv1.WatchBashRequest): AsyncIterable<shimv1.WatchBashResponse> {
+  async *watchBash(
+    request: shimv1.WatchBashRequest,
+    signal?: AbortSignal,
+  ): AsyncIterable<shimv1.WatchBashResponse> {
     const work = request.work;
     if (work === undefined) throw notFound("WatchBash reached the engine with no work id");
     // A REFUSAL CAN SURFACE FROM THE ITERATION, not only from the open: the
     // store's own stream is what refuses, and its first frame is pulled when
     // the tail is read. Both are mapped, or the transport answers a bare
     // `internal error` for a refusal the shim understood perfectly well.
-    const watcherEnded = this.session.bashWatcherOpened(work);
+    //
+    // TWO THINGS END A WATCH EARLY, and each cancels the store's call: the
+    // consumer's departure, and a teardown that owes this run no row. Until
+    // 2026-12-24 neither did, so a watch on a run with no stored row outlived
+    // every consumer, and one stand-down waited its whole budget on 12 of them.
+    const ending = new AbortController();
+    let rowsServed = 0;
+    let owedNothing = false;
+    const watcherEnded = this.session.bashWatcherOpened(work, {
+      rowsServed: () => rowsServed,
+      endOwedNothing: () => {
+        owedNothing = true;
+        ending.abort();
+      },
+    });
+    const onDeparted = (): void => {
+      LOGGER.info(
+        { work_id: work.value, rows_served: rowsServed },
+        "the WatchBash consumer departed; its store watch is cancelled",
+      );
+      ending.abort();
+    };
+    if (signal?.aborted === true) onDeparted();
+    else signal?.addEventListener("abort", onDeparted, { once: true });
     try {
       // THE FIRST FRAME IS OWED AT ONCE, AND NEVER WAITED FOR. The shim writes
       // a run's start ahead of its announcement, but a consumer opens the
@@ -1793,9 +1827,19 @@ export class TurnEngine {
         request.expected ||
         this.session.live.byToolUseId(work.value) !== undefined ||
         this.session.live.retired(work.value);
-      const run = await this.session.persistence.openBashRun(work, { awaitFirstRow });
+      const run = await this.session.persistence.openBashRun(work, { awaitFirstRow, signal: ending.signal });
       for await (const frame of run) {
+        if (ending.signal.aborted) break;
+        rowsServed += 1;
         yield create(shimv1.WatchBashResponseSchema, { bash: frame });
+      }
+      if (owedNothing) {
+        // Never a clean end: that says the run's terminal was served.
+        LOGGER.info(
+          { work_id: work.value },
+          "ended a WatchBash stream at the stand-down: the store holds no row of its run",
+        );
+        throw storeUnavailable(`WatchBash(${work.value}): the session stood down before the run had a stored row`);
       }
     } catch (err) {
       if (err instanceof PersistenceError && err.kind === "store_unavailable") {
@@ -1814,6 +1858,7 @@ export class TurnEngine {
       }
       throw err;
     } finally {
+      signal?.removeEventListener("abort", onDeparted);
       watcherEnded();
     }
   }

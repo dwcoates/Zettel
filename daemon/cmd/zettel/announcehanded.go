@@ -16,13 +16,13 @@ import (
 
 // acceptHandedBound bounds an older daemon's announcement of a move to the
 // newest daemon: a loopback unary answered from one state-database read and
-// an in-memory insert. Measured 2026-11-16 13:31 on the live daemon under a
-// load average of 10 with three test runs going: a loopback DaemonHealth
-// round trip had a worst of 18ms over 60 calls, and GetWorkspaceStatus, which
-// reads the workspace's row as this call does, a worst of 9ms over 60. The
-// bound is a little under three times the worse of the two. One that fires
+// an in-memory insert. Its worst is an announcement made while the newest
+// daemon is still busy with its own takeover: measured 2026-12-24T03:33, three
+// minutes after a deploy with three test runs going, one took 85ms from the
+// call to the workspace armed, 44ms of it in the handler. The bound is about
+// two and a half times that. One that fires
 // fails the move, which stays served where it is and is offered again.
-const acceptHandedBound = 50 * time.Millisecond
+const acceptHandedBound = 210 * time.Millisecond
 
 // announceHanded tells the daemon at ADDRESS that OUTGOING is about to move
 // WS there (rollout.Deps.AnnounceHanded), bounded by acceptHandedBound. Its

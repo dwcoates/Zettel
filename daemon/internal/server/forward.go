@@ -74,6 +74,11 @@ func (s *server) forwardTarget(ctx context.Context, rpc string, header http.Head
 	if opensPage(msg) {
 		return "", false, nil
 	}
+	// A MOVE IS ANNOUNCED TO THE DAEMON IT IS MADE TO, whose serving row still
+	// names the announcer: see announcesMove.
+	if announcesMove(msg) {
+		return "", false, nil
+	}
 	// A CALL THAT NAMES A DAEMON GOES TO THAT DAEMON, before any workspace
 	// rule: a page call belongs to the daemon holding the page's stream, and
 	// a feed tail to the daemon holding its pin, whichever daemon serves the
@@ -105,6 +110,17 @@ func (s *server) forwardTarget(ctx context.Context, rpc string, header http.Head
 func opensPage(msg proto.Message) bool {
 	_, opens := msg.(*zettelv1.WatchPageRequest)
 	return opens
+}
+
+// announcesMove reports whether MSG is an older daemon's announcement that it
+// is moving a workspace HERE. Routed by the workspace it names, it went back
+// to the daemon that sent it, which still serves the workspace and refused its
+// own announcement as not_newest: a first announcement had armed the
+// rendezvous and timed out, so every later one was forwarded, and the
+// workspace could never move (perf-switching, 2026-12-24T03:33).
+func announcesMove(msg proto.Message) bool {
+	_, announces := msg.(*zettelv1.AcceptHandedWorkspaceRequest)
+	return announces
 }
 
 // requestInstance answers the daemon instance a call names, and whether the

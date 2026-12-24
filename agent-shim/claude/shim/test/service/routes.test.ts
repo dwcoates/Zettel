@@ -237,6 +237,46 @@ describe("shimRoutes RollBackSession outcomes", () => {
 
 describe("shimRoutes stream delegation", () => {
   it.each([
+    ["watchAgent", requests.watchAgentRequest],
+    ["watchBash", requests.watchBashRequest],
+  ] as const)("tells the engine's %s when its consumer departs", async (verb, build) => {
+    // Arrange: a stream that serves nothing and ends only on its own signal.
+    let opened: () => void = () => undefined;
+    const open = new Promise<void>((resolve) => {
+      opened = resolve;
+    });
+    let departed: () => void = () => undefined;
+    const departure = new Promise<void>((resolve) => {
+      departed = resolve;
+    });
+    async function* standing(_request: unknown, signal?: AbortSignal): AsyncGenerator<never> {
+      await new Promise<void>((resolve) => {
+        signal?.addEventListener("abort", () => {
+          departed();
+          resolve();
+        });
+        opened();
+      });
+    }
+    const { engine } = recordingEngine();
+    const client = clientFor({ ...engine, [verb]: standing });
+    const call = new AbortController();
+    const drained = drain(
+      (client[verb] as (r: unknown, o: { signal: AbortSignal }) => AsyncIterable<unknown>)(build(), {
+        signal: call.signal,
+      }),
+    ).catch(() => undefined);
+    await open;
+
+    // Act.
+    call.abort();
+
+    // Assert: resolves only because the engine heard of it.
+    await expect(departure).resolves.toBeUndefined();
+    await drained;
+  });
+
+  it.each([
     ["watchSession", requests.watchSessionRequest],
     ["watchAgent", requests.watchAgentRequest],
     ["watchBash", requests.watchBashRequest],

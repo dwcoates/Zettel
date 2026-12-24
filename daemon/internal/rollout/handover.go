@@ -148,6 +148,10 @@ type handoverSlot struct {
 	// transfer has not finished: what a refused second handover names. Nil
 	// until the served set is fixed.
 	holdouts map[ids.WorkspaceID]bool
+	// sealed is set once this daemon takes no more workspaces from an older
+	// one (sealAdoptions): whatever is still unadopted moves to the newest
+	// daemon, never through this one.
+	sealed bool
 }
 
 // claimHandover claims the successor slot, or refuses naming what the
@@ -298,6 +302,12 @@ func (c *controller) beginHandover(ctx context.Context, ask Ask) (*handoverPlan,
 		return nil, err
 	}
 
+	// NO WORKSPACE JOINS THIS DAEMON'S SET ONCE IT IS LISTED: the creates are
+	// closed above, and the adoptions from an older daemon here.
+	if err := c.sealAdoptions(ctx, slot, fields); err != nil {
+		c.abandonHandover(ctx, slot, fields, err)
+		return nil, err
+	}
 	workspaces, untransferable, err := c.served(ctx)
 	if err != nil {
 		c.log.Error(opHandover, "could not list what this daemon serves; the handover is abandoned before anything was announced",
