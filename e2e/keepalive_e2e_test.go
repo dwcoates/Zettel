@@ -65,6 +65,11 @@ const (
 	stopReplayMessage = "fake vendor replays a task STOPPED by the rewind and answers it in a turn of its OWN before the next send"
 )
 
+// keepaliveTestRunCap is more keep-alives than any run here sends: at
+// keepaliveTestInterval it is over a day of beats. The production cap is under
+// two seconds of them, which a slow restart outlasts (2026-12-24 merge gate).
+const keepaliveTestRunCap = 1_000_000
+
 // keepaliveWorld is the keep-alive GROUP world (stack.GroupWorld): one World
 // whose shims beat their keep-alive fast enough to observe, shared by every
 // step that needs that interval, each on a fresh registered workspace of its
@@ -75,6 +80,7 @@ func keepaliveWorld(t *testing.T) (*stack.World, *workspacev1.WorkspaceRef, stri
 	w := stack.GroupWorld(t, "keepalive", stack.WorldOpts{DaemonOpts: harness.Opts{
 		KeepaliveInterval: keepaliveTestInterval,
 		KeepSmallContexts: true,
+		KeepaliveRunCap:   keepaliveTestRunCap,
 	}})
 	_, ws := w.NewRepoWorkspace(t)
 	return w, ws, harness.WorkspaceLogPath(ws.GetDir(), "shim")

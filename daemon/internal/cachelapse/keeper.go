@@ -222,6 +222,9 @@ type Deps struct {
 	// Interval is how long after the cache clock a beat is due:
 	// KeepaliveInterval, or a test run's compressed cadence (IntervalFromEnv).
 	Interval time.Duration
+	// RunCap is how many keep-alives a run spends with no turn between them:
+	// KeepaliveRunCap, or a test run's seam (RunCapFromEnv).
+	RunCap int
 	// CycleDown asks for WS's session to be stood down after the keep-alive
 	// asked at BEAT (drain.Controller.CycleDownThen), calling DONE, when
 	// given, once the stand-down settles: a keep-live run waits on it.
@@ -441,6 +444,8 @@ func New(deps Deps) (*Keeper, error) {
 		return nil, errors.New("cachelapse: the keeper needs the roster republish")
 	case deps.Interval <= 0:
 		return nil, errors.New("cachelapse: the keeper needs a positive keep-alive interval")
+	case deps.RunCap <= 0:
+		return nil, errors.New("cachelapse: the keeper needs a positive keep-alive run cap")
 	case deps.CycleDown == nil:
 		return nil, errors.New("cachelapse: the keeper needs the keep-alive cycle's stand-down")
 	case deps.ColdDown == nil:
