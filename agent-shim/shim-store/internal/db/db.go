@@ -139,7 +139,8 @@ type DB struct {
 	// `query_only(true)`, that runs nothing but the checkpoint job's PASSIVE
 	// checkpoint (checkpoint.go). A PASSIVE checkpoint takes none of SQLite's
 	// writer locks, so running it here rather than on the write handle means a
-	// slow copy can never hold the one writer, and so never delays a write.
+	// slow copy delays no write. Only the job's short copy at the log's bound
+	// holds the writer, and it takes the store's own write slot to do so.
 	ckpt *sql.DB
 	log  *logging.Logger
 	// marks is what this open of the database mints and judges write marks by
