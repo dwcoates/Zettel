@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"zettel/daemon/internal/bounce"
+	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
 )
 
@@ -391,6 +392,48 @@ func TestAnAbandonedRestartLetsGoOfAWorkspaceThatFinishedDuringIt(t *testing.T) 
 			}
 			if got := loggedError(h.log, opTransfer, "finished during the abandoned restart could not be taken back"); got != tt.wantError {
 				t.Fatalf("ERROR recorded = %v, want %v; records = %+v", got, tt.wantError, h.log.Records())
+			}
+		})
+	}
+}
+
+// TestAnAbandonedRestartReleasesAHoldAFinishedWorkspacesTransferCouldNot: the
+// process lives on, so nothing else would end the hold.
+func TestAnAbandonedRestartReleasesAHoldAFinishedWorkspacesTransferCouldNot(t *testing.T) {
+	tests := []struct {
+		name string
+		// releases is whether the hold can be released by the abandonment.
+		releases bool
+		// wantFailures is how many failed releases are recorded.
+		wantFailures int
+	}{
+		{name: "released by the abandonment", releases: true, wantFailures: 1},
+		{name: "refused again, which is recorded", releases: false, wantFailures: 2},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange
+			h, failRelease, _ := newFailingHarness(t)
+			ws, _ := h.linkedWorkspace(t)
+			finishWhileSuspended(t, h)
+			failRelease.Store(true)
+			h.spawner.onReplacement = func() { failRelease.Store(!tt.releases) }
+			h.spawner.replacementErr = errFake
+
+			// Act
+			runRestart(t, h)
+
+			// Assert
+			if _, held, err := h.db.Lease(context.Background(), ws); err != nil || held == tt.releases {
+				t.Fatalf("Lease = (held %v, %v), want held %v", held, err, !tt.releases)
+			}
+			failed := dlog.FilterRecords(h.log.Records(), dlog.RecordQuery{Level: dlog.LevelError, Operation: opTransfer,
+				Message: "could not release the transfer's hold; it stays until this daemon's state handle closes"})
+			if len(failed) != tt.wantFailures {
+				t.Fatalf("failed releases recorded = %d, want %d; records = %+v", len(failed), tt.wantFailures, h.log.Records())
+			}
+			if ended := h.registry.EndedDrains(); !slices.Equal(ended, []ids.WorkspaceID{ws}) {
+				t.Fatalf("ended drains = %v, want the finished workspace's", ended)
 			}
 		})
 	}

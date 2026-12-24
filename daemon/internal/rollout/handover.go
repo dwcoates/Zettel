@@ -53,9 +53,10 @@ type handoverPlan struct {
 	// moved is what each of a restart's stand-downs took, so an abandoned
 	// restart takes every one of them back.
 	moved map[ids.WorkspaceID]movedWorkspace
-	// finished is what finished while its transfer waited (endFinished), so an
-	// abandoned restart lets go of what the transfer took of each.
-	finished []ids.WorkspaceID
+	// finished is what finished before its transfer could hand it over
+	// (endFinished), so an abandoned restart lets go of what the transfer took
+	// of each.
+	finished []finishedWorkspace
 	// reclaimed counts the workspaces this daemon took BACK after handing
 	// them toward the successor and will not offer again: a take-back that
 	// did not finish cleanly (one that did is offered again, errServedWhole). A
@@ -959,7 +960,8 @@ func (c *controller) transfer(ctx context.Context, ws wsm.Workspace, plan *hando
 // when the workspace was already finished at the quiesce. A release that
 // fails is recorded by releaseHold and does not fail the transfer: the hold
 // then ends with this process, and a handover kept from its exit would only
-// make it last longer.
+// make it last longer. The plan keeps such a hold, for a restart that is
+// abandoned releases it (abandonRestart).
 func (c *controller) endFinished(ctx context.Context, ws wsm.Workspace, plan *handoverPlan, successor string, lease ids.LeaseID, fields dlog.Context) error {
 	handoff, carried, err := c.deps.Bounces.SealMove(ctx, ws.ID)
 	if err != nil {
@@ -980,11 +982,13 @@ func (c *controller) endFinished(ctx context.Context, ws wsm.Workspace, plan *ha
 			c.takeBack(ctx, ws.ID, lease, false, move, fields))
 	}
 	tellCarried(move, bounce.ErrUnregistered)
+	ended := finishedWorkspace{ws: ws.ID}
 	if c.releaseHold(context.WithoutCancel(ctx), ws.ID, lease, fields) != nil {
 		c.log.Debug(opTransfer, "the finished workspace's hold is left to end with this daemon", fields)
+		ended.lease = lease
 	}
 	plan.mu.Lock()
-	plan.finished = append(plan.finished, ws.ID)
+	plan.finished = append(plan.finished, ended)
 	plan.mu.Unlock()
 	// WHAT IS ASKED OF THE WORKSPACE FROM HERE GOES TO THE SUCCESSOR, as for
 	// any workspace finished before the handover began (successorsLocked). A

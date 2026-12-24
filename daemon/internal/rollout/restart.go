@@ -165,6 +165,14 @@ type movedWorkspace struct {
 	move     *sealedMove
 }
 
+// finishedWorkspace is a workspace whose transfer ended because it finished
+// (endFinished), with the hold that transfer took and could not release, empty
+// when none is left.
+type finishedWorkspace struct {
+	ws    ids.WorkspaceID
+	lease ids.LeaseID
+}
+
 // finishRestart is the restart's end once every stand-down has run: spawn the
 // replacement and exit -- or, when anything failed, take EVERY workspace
 // back and stay. A restart that cannot finish must not exit into nothing,
@@ -216,14 +224,21 @@ func (c *controller) abandonRestart(ctx context.Context, plan *handoverPlan, cau
 		}
 	}
 	// A WORKSPACE THAT FINISHED MEANWHILE IS NOT TAKEN BACK, being served by
-	// no daemon, but the drain and the merges' mark its transfer left go all
-	// the same: reopened here, it would refuse every prompt and every merge.
-	for _, ws := range finished {
-		c.deps.Bounces.EndKeptDrain(ws)
-		if err := c.deps.Merges.AdoptWorkspace(context.WithoutCancel(ctx), ws); err != nil {
+	// no daemon, but a hold its transfer could not release, the drain and the
+	// merges' mark it left go all the same: reopened here, it would refuse
+	// every prompt and every merge.
+	for _, f := range finished {
+		wsFields := dlog.Merge(fields, dlog.Context{"workspace": string(f.ws), "lease": string(f.lease)})
+		if f.lease != "" {
+			if err := c.releaseHold(context.WithoutCancel(ctx), f.ws, f.lease, wsFields); err != nil {
+				failures = append(failures, err)
+			}
+		}
+		c.deps.Bounces.EndKeptDrain(f.ws)
+		if err := c.deps.Merges.AdoptWorkspace(context.WithoutCancel(ctx), f.ws); err != nil {
 			c.log.Error(opTransfer, "the merges of a workspace that finished during the abandoned restart could not be taken back",
-				dlog.WithCause(dlog.Merge(fields, dlog.Context{"workspace": string(ws)}), err))
-			failures = append(failures, fmt.Errorf("rollout: abandoned restart: take the merges of %q back: %w", ws, err))
+				dlog.WithCause(wsFields, err))
+			failures = append(failures, fmt.Errorf("rollout: abandoned restart: take the merges of %q back: %w", f.ws, err))
 		}
 	}
 	c.log.Error(opHandover, "the restart cannot finish; every workspace it stood down was taken back and this daemon keeps serving",

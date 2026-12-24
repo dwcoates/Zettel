@@ -206,6 +206,9 @@ type fakeSpawner struct {
 	readyErr error
 	// replacementErr is what SpawnReplacement answers.
 	replacementErr error
+	// onReplacement, when set, runs as each SpawnReplacement is called, once
+	// every workspace has stood down.
+	onReplacement func()
 	// preflightErr is what Preflight answers.
 	preflightErr error
 	// preflighted is every address a Preflight was told.
@@ -301,6 +304,9 @@ func (s *fakeSpawner) Preflight(selfAddress string) error {
 func (s *fakeSpawner) SpawnReplacement(context.Context) (int, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	if s.onReplacement != nil {
+		s.onReplacement()
+	}
 	if s.replacementErr != nil {
 		return 0, s.replacementErr
 	}
