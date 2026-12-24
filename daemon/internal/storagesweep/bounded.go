@@ -100,7 +100,7 @@ func measuring(ctx context.Context, dir string, add func(boundedEntry)) fs.WalkD
 // sweepBounded measures one bounded cache and, past its bound, deletes its
 // least recently used entries until it is down to its target. It answers how
 // much the cache may grow before it must be measured again (roomUnder), which
-// is anyGrowth for one it could not measure. The whole trim is one
+// is the least room for one it could not measure. The whole trim is one
 // removal naming the cache and what was freed. An entry gone before it is
 // measured is no failure: the cache's own writer trims it too. The pass stops,
 // at the entry it has reached, with ctx: the service that runs it stops within
@@ -114,18 +114,18 @@ func (s *Sweeper) sweepBounded(ctx context.Context, b BoundedDir, report *Report
 	}))
 	if os.IsNotExist(err) {
 		s.deps.Log.Debug(opBounded, "a bounded cache does not exist; nothing to measure", dlog.Context{"name": b.Name, "dir": b.Dir})
-		return anyGrowth
+		return minBuildCacheRoom
 	}
 	if ctx.Err() != nil {
 		s.deps.Log.Info(opBounded, "the trim of a bounded cache stopped with the daemon before it was measured", dlog.Context{"name": b.Name, "dir": b.Dir})
-		return anyGrowth
+		return minBuildCacheRoom
 	}
 	if err != nil {
 		report.Failures++
 		s.deps.Log.Error(opBounded, "a bounded cache could not be measured; it is not trimmed", dlog.Context{
 			"name": b.Name, "dir": b.Dir, "cause": err.Error(),
 		})
-		return anyGrowth
+		return minBuildCacheRoom
 	}
 	report.Measured = append(report.Measured, Measured{Name: b.Name, Dir: b.Dir, Bytes: total, Bound: b.Bound})
 	if total <= b.Bound {
@@ -134,12 +134,12 @@ func (s *Sweeper) sweepBounded(ctx context.Context, b BoundedDir, report *Report
 		})
 		return roomUnder(b, total)
 	}
-	return roomUnder(b, s.trimOldest(ctx, b, entries, total, report))
+	return s.trimOldest(ctx, b, entries, total, report)
 }
 
 // trimOldest deletes the least recently used of ENTRIES, the cache as it was
 // measured at TOTAL bytes, until the cache is down to its target, and answers
-// the bytes left.
+// how much the cache may grow after it (roomUnder).
 //
 // AN ENTRY WHOSE TIME MOVED SINCE IT WAS MEASURED IS KEPT. Its writer moves
 // the time forward as it takes the entry up, and may open it a moment later, so
@@ -185,7 +185,7 @@ func (s *Sweeper) trimOldest(ctx context.Context, b BoundedDir, entries []bounde
 		"name": b.Name, "dir": b.Dir, "bytes": total, "bound": b.Bound, "target": b.Target, "freed": freed, "deleted": deleted, "reused": reused,
 		"remaining": total - freed, "dry_run": report.DryRun, "oldest_kept": oldestKept(entries, reached),
 	})
-	return total - freed
+	return roomUnder(b, total-freed)
 }
 
 // oldestKept is the last use of the oldest of ENTRIES (oldest first) a trim
