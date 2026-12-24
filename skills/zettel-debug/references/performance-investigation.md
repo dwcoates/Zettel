@@ -26,7 +26,7 @@ no reproduction. Escalate to fresh sampling only when the log-derived answer
 stops inside Emacs and cannot name the function.
 
 For workspace switching, one command does the whole fresh measurement:
-`bin/zettel-profile.sh switch-bench` (`/zettel-profile`, step 5,
+`bin/profile-zettel.sh switch-bench` (`/zettel-profile`, step 5,
 LEAD SESSION ONLY and with the owner's agreement, since it drives the live
 editor). It raises every runtime to debug for its run, drives a slow switch
 tour and a fast one (a held key's pace) through Emacs's key loop, turns the
