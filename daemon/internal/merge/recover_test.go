@@ -465,6 +465,29 @@ func TestRecoverSweepsTheQueueTreesADeadRunLeft(t *testing.T) {
 	}
 }
 
+// TestRecoverSweepsTheHandoverWorkADeadRunLeft covers a daemon killed in a
+// merge's handover check, which removed no work directory.
+func TestRecoverSweepsTheHandoverWorkADeadRunLeft(t *testing.T) {
+	// Arrange
+	h := newHarness(t)
+	enqueue(t, h)
+	interruptMerge(t, h)
+	dead := aDeadChecksWork(t, h, string(h.leaseID(t)))
+
+	// Act
+	if err := h.o.Recover(context.Background()); err != nil {
+		t.Fatalf("Recover failed: %v", err)
+	}
+
+	// Assert
+	if _, err := os.Stat(dead); !os.IsNotExist(err) {
+		t.Fatalf("the dead run's handover work still stands: %v", err)
+	}
+	if got := len(h.recordsFor("info", opHandoverCheck, "removed the work directory of a dead handover check")); got != 1 {
+		t.Errorf("%d records of the removal, want one", got)
+	}
+}
+
 func TestRecoverReArmsARequestStillWaitingForItsTurn(t *testing.T) {
 	// Arrange: a request recorded before the restart.
 	h := newHarness(t)

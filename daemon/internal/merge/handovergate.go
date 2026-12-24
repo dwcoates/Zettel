@@ -113,14 +113,14 @@ func (o *orchestrator) startHandoverCheck(ctx context.Context, log dlog.Logger, 
 	}
 	inflight.Go(func() {
 		defer close(c.ended)
-		c.run(ctx, o, dir, tip, head, script, workspace)
+		c.run(ctx, o, key, dir, tip, head, script, workspace)
 		c.took = c.now().Sub(c.began)
 	})
 	return c
 }
 
 // run is the check, from whether the branch needs one to its verdict.
-func (c *handoverCheck) run(ctx context.Context, o *orchestrator, dir, tip, head, script, workspace string) {
+func (c *handoverCheck) run(ctx context.Context, o *orchestrator, key, dir, tip, head, script, workspace string) {
 	paths, err := o.deps.Git.ChangedPaths(ctx, dir, tip+".."+head)
 	switch {
 	case ctx.Err() != nil:
@@ -143,7 +143,7 @@ func (c *handoverCheck) run(ctx context.Context, o *orchestrator, dir, tip, head
 			return
 		}
 	}
-	c.verdict, c.err = o.runHandoverCheck(ctx, dir, tip, c.path, strings.TrimSuffix(c.path, ".log")+".d")
+	c.verdict, c.err = o.runHandoverCheck(ctx, c.log, key, dir, tip, c.path)
 }
 
 // await waits for the check's end, records it and answers it. An error is a
@@ -187,8 +187,8 @@ func (c *handoverCheck) await(ctx context.Context) (handoverCheckResult, error) 
 }
 
 // stop ends the check and returns once it is over. A check whose verdict was
-// not read is recorded as stopped, and a work directory it could not remove
-// at ERROR.
+// not read is recorded as stopped, and what it could not end, a process or its
+// work directory, at ERROR.
 func (c *handoverCheck) stop() {
 	c.cancel(errHandoverUnwanted)
 	<-c.ended
@@ -204,6 +204,10 @@ func (c *handoverCheck) stop() {
 	if errors.As(c.err, &left) {
 		c.log.Error(opHandoverCheck, "a stopped handover check left its work directory behind", dlog.Merge(fields, dlog.Context{"work_dir": left.dir, "error": left.err.Error()}))
 	}
+	var unkilled *handovercheck.UnkilledError
+	if errors.As(c.err, &unkilled) {
+		c.log.Error(opHandoverCheck, "a stopped handover check left processes it could not kill", withField(fields, "error", unkilled.Err.Error()))
+	}
 	if ended := errors.Join(c.unasked, c.err); ended != nil {
 		fields = withField(fields, "error", ended.Error())
 	}
@@ -218,15 +222,42 @@ func (o *orchestrator) checkHandover(ctx context.Context, log dlog.Logger, key, 
 	return check.await(ctx)
 }
 
-// runHandoverCheck runs the check with its output at PATH and its work
-// directory WORK, which it removes once the check ends. It starts from an
-// empty one: a daemon that died in the check of this very head left its files
-// there, and a state file already seeded reads as a branch that cannot be.
-func (o *orchestrator) runHandoverCheck(ctx context.Context, dir, tip, path, work string) (v handovercheck.Verdict, err error) {
-	if err := os.RemoveAll(work); err != nil {
-		return v, fmt.Errorf("clear its work directory: %w", err)
+// handoverWorkPattern names the work directories of KEY's handover checks,
+// beside their logs, its last star what os.MkdirTemp fills in.
+func handoverWorkPattern(stateDir, key string) string {
+	return filepath.Join(LogsDir(stateDir), key+"-handover-*.d")
+}
+
+// sweepHandoverWork removes, recording through LOG, every work directory a
+// check of KEY left when its daemon died in it. KEY has no check going on. One
+// that will not go is recorded and left: no later check uses it.
+func (o *orchestrator) sweepHandoverWork(log dlog.Logger, key string) {
+	pattern := handoverWorkPattern(o.deps.StateDir, key)
+	left, err := filepath.Glob(pattern)
+	if err != nil {
+		log.Error(opHandoverCheck, "could not list the work directories of dead handover checks", dlog.Context{"key": key, "pattern": pattern, "error": err.Error()})
+		return
 	}
-	if err := os.MkdirAll(work, 0o755); err != nil {
+	for _, work := range left {
+		if err := os.RemoveAll(work); err != nil {
+			log.Error(opHandoverCheck, "could not remove the work directory of a dead handover check", dlog.Context{"key": key, "work_dir": work, "error": err.Error()})
+			continue
+		}
+		log.Info(opHandoverCheck, "removed the work directory of a dead handover check", dlog.Context{"key": key, "work_dir": work})
+	}
+}
+
+// runHandoverCheck runs a check of KEY with its output at PATH. ITS WORK
+// DIRECTORY IS ITS OWN, made new and removed once the check ends: a build of a
+// daemon that was killed in a check may still be writing into that check's.
+func (o *orchestrator) runHandoverCheck(ctx context.Context, log dlog.Logger, key, dir, tip, path string) (v handovercheck.Verdict, err error) {
+	o.sweepHandoverWork(log, key)
+	if err := os.MkdirAll(LogsDir(o.deps.StateDir), 0o755); err != nil {
+		return v, fmt.Errorf("make the directory of its work directory: %w", err)
+	}
+	parent, name := filepath.Split(handoverWorkPattern(o.deps.StateDir, key))
+	work, err := os.MkdirTemp(parent, name)
+	if err != nil {
 		return v, fmt.Errorf("make its work directory: %w", err)
 	}
 	defer func() {

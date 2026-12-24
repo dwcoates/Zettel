@@ -16,6 +16,7 @@ import (
 	"zettel/daemon/internal/promptqueue"
 	"zettel/daemon/internal/resolve/footer"
 	"zettel/daemon/internal/scriptrunner"
+	"zettel/daemon/internal/wsm"
 )
 
 // daemonChange is a change the state probe builds from.
@@ -441,50 +442,124 @@ func TestAMergeTakenAwayEndsItsHandoverCheck(t *testing.T) {
 	}
 }
 
-// TestAHandoverCheckStartsFromAnEmptyWorkDirectory covers the check of a head
-// whose earlier check a dead daemon left half done.
-func TestAHandoverCheckStartsFromAnEmptyWorkDirectory(t *testing.T) {
+// aDeadChecksWork makes the work directory a daemon killed in a handover check
+// of KEY left, with a file in it.
+func aDeadChecksWork(t *testing.T, h *harness, key string) string {
+	t.Helper()
+	work := strings.Replace(handoverWorkPattern(h.stateDir, key), "*", "thehead", 1)
+	if err := os.MkdirAll(filepath.Join(work, "gotmp"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	return work
+}
+
+// unremovable makes a directory under DIR whose entry cannot be removed until
+// the test ends.
+func unremovable(t *testing.T, dir string) {
+	stuck := filepath.Join(dir, "stuck")
+	if err := os.MkdirAll(filepath.Join(stuck, "file"), 0o755); err != nil {
+		t.Error(err)
+	}
+	if err := os.Chmod(stuck, 0o500); err != nil {
+		t.Error(err)
+	}
+	t.Cleanup(func() { _ = os.Chmod(stuck, 0o755) })
+}
+
+// checkOf runs the handover check of the lease "lease" to its end.
+func checkOf(h *harness) (handovercheck.Verdict, error) {
+	log := h.o.log(context.Background(), theWorkspace)
+	return h.o.runHandoverCheck(context.Background(), log, "lease", h.sourceD, "thetip", HandoverLogPath(h.stateDir, "lease", "thehead"))
+}
+
+// TestAHandoverCheckStartsInADirectoryOfItsOwn covers the check of a head
+// whose earlier check a dead daemon left half done: that one's directory goes,
+// and nothing of it is used.
+func TestAHandoverCheckStartsInADirectoryOfItsOwn(t *testing.T) {
 	// Arrange
 	h := newHarness(t)
-	work := filepath.Join(t.TempDir(), "check.d")
-	if err := os.MkdirAll(work, 0o755); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(filepath.Join(work, "wsm.db"), []byte("seeded"), 0o644); err != nil {
-		t.Fatal(err)
-	}
+	dead := aDeadChecksWork(t, h, "lease")
+	another := aDeadChecksWork(t, h, "other")
 	var found []os.DirEntry
 	var readErr error
 	h.handover.during = func(_ context.Context, req handovercheck.Request) { found, readErr = os.ReadDir(req.WorkDir) }
 
 	// Act
-	_, err := h.o.runHandoverCheck(context.Background(), h.sourceD, "thetip", work+".log", work)
+	_, err := checkOf(h)
 
 	// Assert
 	if err != nil || readErr != nil || len(found) != 0 {
 		t.Fatalf("the check began with %v (%v), %v; want an empty directory", found, readErr, err)
 	}
+	if work := h.handover.asked()[0].WorkDir; work == dead {
+		t.Fatalf("the check worked in %s, the dead check's directory", work)
+	}
+	if _, err := os.Stat(dead); !os.IsNotExist(err) {
+		t.Errorf("the dead check's directory still stands: %v", err)
+	}
+	if _, err := os.Stat(another); err != nil {
+		t.Errorf("another merge's directory is gone: %v", err)
+	}
 }
 
-func TestAWorkDirectoryThatCannotBeClearedIsTheChecksOwnFailure(t *testing.T) {
-	// Arrange: a leftover directory holds an entry that cannot be removed.
+// TestADeadChecksDirectoryThatWillNotGoStopsNoCheck covers a dead daemon's
+// build still writing: its directory is recorded and left, and the check runs.
+func TestADeadChecksDirectoryThatWillNotGoStopsNoCheck(t *testing.T) {
+	// Arrange
 	h := newHarness(t)
-	work := filepath.Join(t.TempDir(), "check.d")
-	stuck := filepath.Join(work, "stuck")
-	if err := os.MkdirAll(filepath.Join(stuck, "file"), 0o755); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.Chmod(stuck, 0o500); err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { _ = os.Chmod(stuck, 0o755) })
+	dead := aDeadChecksWork(t, h, "lease")
+	unremovable(t, dead)
 
 	// Act
-	_, err := h.o.runHandoverCheck(context.Background(), h.sourceD, "thetip", work+".log", work)
+	_, err := checkOf(h)
 
 	// Assert
-	if err == nil || !strings.Contains(err.Error(), "clear its work directory") || len(h.handover.asked()) != 0 {
+	if err != nil || len(h.handover.asked()) != 1 {
+		t.Fatalf("runHandoverCheck = %v after %d checks, want the check run", err, len(h.handover.asked()))
+	}
+	records := h.recordsFor("error", opHandoverCheck, "could not remove the work directory of a dead handover check")
+	if len(records) != 1 || records[0].Context["work_dir"] != dead || records[0].Context["error"] == nil {
+		t.Fatalf("records = %+v, want the directory and why at ERROR", h.logs.Records())
+	}
+}
+
+// TestACheckWithNowhereToWorkIsItsOwnFailure covers a logs directory that
+// cannot be made.
+func TestACheckWithNowhereToWorkIsItsOwnFailure(t *testing.T) {
+	// Arrange
+	h := newHarness(t)
+	if err := os.WriteFile(LogsDir(h.stateDir), nil, 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	// Act
+	_, err := checkOf(h)
+
+	// Assert
+	if err == nil || !strings.Contains(err.Error(), "make the directory of its work directory") || len(h.handover.asked()) != 0 {
 		t.Fatalf("runHandoverCheck = %v after %d checks, want it refused before the check", err, len(h.handover.asked()))
+	}
+}
+
+// TestAStoppedCheckThatLeavesProcessesIsRecordedAtError covers a check nobody
+// reads whose processes could not be killed.
+func TestAStoppedCheckThatLeavesProcessesIsRecordedAtError(t *testing.T) {
+	// Arrange
+	h := newHarness(t)
+	h.git.changed = []string{daemonChange}
+	h.handover.answer(handovercheck.Verdict{}, fmt.Errorf("cancelled; %w", &handovercheck.UnkilledError{Err: errors.New("list the group: operation not permitted")}))
+	ready := make(chan struct{})
+	h.handover.during = func(context.Context, handovercheck.Request) { close(ready) }
+	check := h.o.startHandoverCheck(context.Background(), h.o.log(context.Background(), theWorkspace), "lease", h.sourceD, "thetip", "thehead", h.script, "ws-one")
+	receiveWithin(t, ready, "the check starting")
+
+	// Act
+	check.stop()
+
+	// Assert
+	records := h.recordsFor("error", opHandoverCheck, "a stopped handover check left processes it could not kill")
+	if len(records) != 1 || records[0].Context["error"] != "list the group: operation not permitted" {
+		t.Fatalf("records = %+v, want the failed kill at ERROR", h.logs.Records())
 	}
 }
 
@@ -497,14 +572,7 @@ func TestAStoppedCheckThatLeavesItsWorkDirectoryIsRecordedAtError(t *testing.T) 
 	ready := make(chan struct{})
 	h.handover.during = func(ctx context.Context, req handovercheck.Request) {
 		defer close(ready)
-		stuck := filepath.Join(req.WorkDir, "stuck")
-		if err := os.MkdirAll(filepath.Join(stuck, "file"), 0o755); err != nil {
-			t.Error(err)
-		}
-		if err := os.Chmod(stuck, 0o500); err != nil {
-			t.Error(err)
-		}
-		t.Cleanup(func() { _ = os.Chmod(stuck, 0o755) })
+		unremovable(t, req.WorkDir)
 	}
 	log := h.o.log(context.Background(), theWorkspace)
 	check := h.o.startHandoverCheck(context.Background(), log, "lease", h.sourceD, "thetip", "thehead", h.script, "ws-one")
@@ -604,5 +672,41 @@ func TestAStoppedCheckWhoseSelectionCouldNotBeReadSaysWhy(t *testing.T) {
 	}
 	if len(h.handover.asked()) != 0 {
 		t.Fatalf("checks = %+v, want none", h.handover.asked())
+	}
+}
+
+// TestARemediationsHandoverCheckCutByTheDaemonsExitIsLeftForTheNextDaemon
+// covers the exit in the check that follows a remediation's passed gate: it is
+// a cut, never a failed step sent back to the lead.
+func TestARemediationsHandoverCheckCutByTheDaemonsExitIsLeftForTheNextDaemon(t *testing.T) {
+	// Arrange: the check ends only by the exit.
+	h := finishing(t)
+	f, err := h.db.BeginRemediationFinish(context.Background(), wsm.RemediationFinish{Workspace: "ws-fixer", Repo: deployCheckKey(h), StartedAt: deployStarted, Version: aRemediationPatch})
+	if err != nil {
+		t.Fatal(err)
+	}
+	h.git.mu.Lock()
+	h.git.changed = []string{daemonChange}
+	h.git.mu.Unlock()
+	h.handover.answer(handovercheck.Verdict{}, errors.New("handovercheck: the check was cancelled"))
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	h.handover.during = func(ctx context.Context, _ handovercheck.Request) {
+		cancel()
+		<-ctx.Done()
+	}
+
+	// Act
+	h.o.runRemediationFinish(ctx, f)
+
+	// Assert
+	if got := finishOf(t, h); got == nil || got.Step != wsm.RemediationGating || got.GateRounds != 0 {
+		t.Fatalf("finish %+v, want it still gating for the next daemon", got)
+	}
+	if len(h.recordsFor("info", opDeployCheck, "the deploy check was cut by the daemon's exit; the next boot's pass runs it again")) != 1 {
+		t.Fatalf("records = %+v, want the cut at INFO", h.logs.Records())
+	}
+	if errs := recordsAtLevel(h, "error"); len(errs) != 0 {
+		t.Fatalf("errors = %+v, want none for a cut", errs)
 	}
 }
