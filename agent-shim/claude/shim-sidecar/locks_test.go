@@ -211,6 +211,33 @@ func TestALockReportedBeforeItIsFreeIsAskedAboutAgain(t *testing.T) {
 	}
 }
 
+// TestASessionThatEndsAsItIsReportedToHaveBegun: the start and the end of a short
+// session come in one report, and the lock is not free yet when it is asked about.
+func TestASessionThatEndsAsItIsReportedToHaveBegun(t *testing.T) {
+	// Arrange.
+	h := newHarness(t, &fakeStore{})
+	key := h.closedWorkspace(t, "sess-short")
+	h.freeLock(t, key)
+	h.begin(t)
+	h.hold(t, key)
+	h.report(t, h.lockPath("sess-short"))
+	h.settle(t)
+	if _, active := h.sc.active["sess-short"]; !active {
+		t.Fatal("the session never began, so this arrangement proves nothing")
+	}
+
+	// Act: nothing further is reported.
+	h.release(t, key)
+	h.advance(lookInterval)
+	h.settle(t)
+
+	// Assert.
+	if _, active := h.sc.active["sess-short"]; active {
+		t.Fatal("the session is still active a second after its lock was let go")
+	}
+	h.requireNone(t, "path-watch", "warn")
+}
+
 // TestTheRescanTellsOnAnUnreportedLock pins the check on the events for a lock,
 // as TestTheRescanTellsOnAnUnreportedChange does for a file.
 func TestTheRescanTellsOnAnUnreportedLock(t *testing.T) {

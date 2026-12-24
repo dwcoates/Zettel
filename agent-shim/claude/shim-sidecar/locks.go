@@ -164,9 +164,8 @@ func (s *sidecar) askLocks(paths []string, rescanning bool) {
 			s.log.With(logging.Context{Operation: "workspace-lock-probe", Path: path}).Log(
 				"workspace {key}'s lock answers again (held={held_entry})", logging.Values{"key": lock.key, "held_entry": lock.held})
 		}
-		stood := before.answered && before.held == lock.held
-		lock.doubted = before.named && lock.held && (stood || !before.answered)
-		if stood || !before.answered {
+		lock.doubted = before.named && lock.held
+		if !before.answered || before.held == lock.held {
 			continue
 		}
 		s.log.With(logging.Context{Operation: "workspace-lock-probe", Path: path}).LogVerbose(
