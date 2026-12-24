@@ -42,8 +42,8 @@ import (
 var ErrWrongMessage = errors.New("carry: a message of the wrong type")
 
 // Message is a message of any rpc. Request and a client's answers make them;
-// As reads one. One made any other way holds nothing, and sending it is an
-// error.
+// As reads one. One made any other way holds nothing: sending it in binary is an
+// error, and in JSON a panic.
 type Message struct {
 	of proto.Message
 }
