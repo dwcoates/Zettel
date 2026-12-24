@@ -3799,8 +3799,15 @@ func (f *Fleet) recordFacts(ctx context.Context, log dlog.Logger, ws ids.Workspa
 	if cause.ForWork() {
 		next.WorkBroughtUpAt = &now
 	}
-	if cause.UserStarted() {
+	// A SESSION THAT NEVER STOOD DOWN IS STILL THE ONE THE USER BROUGHT UP. A
+	// deploy, a takeover or an account switch that replaces its shim records
+	// this row afresh, and the hold the bring-up is owed runs on from when it
+	// was asked for (wsm.Session.BringUpHold, which ends it by itself).
+	switch {
+	case cause.UserStarted():
 		next.UserBroughtUpAt = &now
+	case previous.Terminal == nil:
+		next.UserBroughtUpAt = previous.UserBroughtUpAt
 	}
 	f.noteSDKVersion(log, started.GetRuntime().GetSdkVersion())
 	if next.StartedAt.IsZero() {

@@ -48,9 +48,9 @@ type Session struct {
 	WorkBroughtUpAt *time.Time
 	// UserBroughtUpAt is when a bring-up the user asked for that runs no turn
 	// of its own (shimlife.StartCause.UserStarted: a restart, a relaunch, a
-	// rebind, a swap) last brought the session up, nil otherwise. The session
-	// is held for ShimIdleHold from it unless a turn closes first
-	// (BringUpHold).
+	// rebind, a swap) last brought the session up, nil otherwise. A shim
+	// replaced under a session that never stood down keeps it. The session is
+	// held for ShimIdleHold from it unless a turn closes first (BringUpHold).
 	UserBroughtUpAt *time.Time
 	// ShimPID is the pid of the shim process serving this session, nil when no
 	// shim is up. It exists because the ROLLOUT's stand-down INTENT MANIFEST
