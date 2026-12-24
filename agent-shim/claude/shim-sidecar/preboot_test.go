@@ -158,6 +158,24 @@ func TestAPreBootShellAnotherFactEndsGetsNoLost(t *testing.T) {
 	}
 }
 
+func TestAPreBootShellWhoseNotificationWasRefusedIsConcludedLost(t *testing.T) {
+	// Arrange: the run's notification mints a terminal the store never accepts,
+	// so nothing but the pre-boot conclusion will end it.
+	store := &fakeStore{}
+	h := prebootHarness(t, store)
+	h.sc.TaskSpawned("b1refusednote", "toolu_refusednote", "agent-1", "", false, "/workspace", "workspace-id", "session-1", launchAt(beforeBoot))
+	h.sc.notified["b1refusednote"] = shellNotice{status: "completed", atMs: 1700, refused: true}
+	h.sc.rescan()
+
+	// Act
+	h.sc.concludePreBoot()
+
+	// Assert
+	if got := lostTerminalsFor(store.writes, "toolu_refusednote"); got != 1 {
+		t.Fatalf("LOST terminals = %d, want one for a run its notification can never end: %s", got, h.logText())
+	}
+}
+
 func TestAPreBootShellStaysHeldWhileTheStoreCannotSaySettled(t *testing.T) {
 	// Arrange
 	store := &fakeStore{settlementsFail: "disk I/O error"}
