@@ -899,8 +899,8 @@ write_webapp_build_id() {
 #
 # The webapp's typecheck is the same command in a deploy and in the merge gate,
 # so the gate's seed is the deploy's and the other way round. Measured
-# 2026-12-23: a full typecheck of the webapp costs 4.2 CPU-seconds, an
-# incremental one after a body edit 1.1. The testrun binary costs 1.3s to build
+# 2026-12-23 at GOMAXPROCS=2: a full typecheck of the webapp costs 3.8
+# CPU-seconds, an incremental one after a body edit 1.1. The testrun binary costs 1.3s to build
 # warm, into a directory removed with it.
 seeded_typecheck() {
     local dir="$1" suite="$2"; shift 2

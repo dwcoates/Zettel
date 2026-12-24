@@ -78,7 +78,7 @@ const TypecheckSlots = 2
 
 // KnipSlots is a vitest suite's knip width. MEASURED (2026-11-14, Low Power,
 // three runs over the webapp and the shim): user+sys over wall came to 1.5-1.7
-// cores, node's compiler thread and GC as tsc's, so it holds two slots.
+// cores, the work of node's compiler thread and GC, so it holds two slots.
 const KnipSlots = 2
 
 // vitestUnits is the typecheck, knip and the test files split into chunks. Coverage

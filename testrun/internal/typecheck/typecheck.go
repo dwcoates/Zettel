@@ -29,8 +29,11 @@
 //
 // ONE SEED PER COMPILER VERSION. tsc discards a state another version wrote
 // and checks everything, so branches on two versions sharing one seed would
-// each spoil it for the other. A seed's name therefore carries the version
-// of the compiler the package has installed.
+// each spoil it for the other. A seed's name therefore carries the compiler
+// version the package's lockfile names, never the installed one's: the
+// typecheck's own command may be what installs the lockfile's compiler (a
+// build's `prebuild` hook, after the lockfile changed), so what stands in
+// node_modules before it says nothing of what will write the state.
 package typecheck
 
 import (
@@ -81,24 +84,30 @@ func DefaultSeedDir() (string, error) {
 
 var seedName = regexp.MustCompile(`^[A-Za-z0-9_-]+$`)
 
-// CompilerVersion is the version of the compiler package pkgDir has
-// installed.
+// CompilerVersion is the version of the compiler package pkgDir's lockfile
+// names.
 func CompilerVersion(pkgDir string) (string, error) {
-	path := filepath.Join(pkgDir, "node_modules", CompilerPackage, "package.json")
+	path := filepath.Join(pkgDir, "package-lock.json")
 	data, err := os.ReadFile(path)
 	if err != nil {
-		return "", fmt.Errorf("typecheck: read the installed compiler's version: %w", err)
+		return "", fmt.Errorf("typecheck: read the compiler's version: %w", err)
 	}
-	var manifest struct {
-		Version string `json:"version"`
+	var lock struct {
+		Packages map[string]struct {
+			Version string `json:"version"`
+		} `json:"packages"`
 	}
-	if err := json.Unmarshal(data, &manifest); err != nil {
-		return "", fmt.Errorf("typecheck: read the installed compiler's version from %s: %w", path, err)
+	if err := json.Unmarshal(data, &lock); err != nil {
+		return "", fmt.Errorf("typecheck: read the compiler's version from %s: %w", path, err)
 	}
-	if !versionName.MatchString(manifest.Version) {
-		return "", fmt.Errorf("typecheck: %s names version %q, which no seed can be kept under", path, manifest.Version)
+	compiler, ok := lock.Packages["node_modules/"+CompilerPackage]
+	if !ok {
+		return "", fmt.Errorf("typecheck: %s names no %s", path, CompilerPackage)
 	}
-	return manifest.Version, nil
+	if !versionName.MatchString(compiler.Version) {
+		return "", fmt.Errorf("typecheck: %s names %s version %q, which no seed can be kept under", path, CompilerPackage, compiler.Version)
+	}
+	return compiler.Version, nil
 }
 
 var versionName = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9.+-]*$`)
