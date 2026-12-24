@@ -206,6 +206,8 @@ type Folder struct {
 	// timers numbers them, so one that fires as it is stopped does nothing.
 	timer, timers uint64
 	stop          func() bool
+	// due is when the timer set fires.
+	due time.Time
 }
 
 // slot is one record written in full, and the repeats of it since.
@@ -405,10 +407,10 @@ func (f *Folder) take(e *slot, generation uint64) bool {
 }
 
 // nextLocked answers the open slot whose window ends first, the oldest of
-// those that end together, and how much of it is left. It looks at each: a
-// clock that was set back leaves a later record the earlier end.
-func (f *Folder) nextLocked() (*slot, time.Duration) {
-	now := f.now().Round(0)
+// those that end together, and how much of it is left at NOW. It looks at
+// each: a clock that was set back leaves a later record the earlier end.
+func (f *Folder) nextLocked(now time.Time) (*slot, time.Duration) {
+	now = now.Round(0)
 	next, least := f.oldest, left(f.oldest.at, now)
 	for e := next.newer; e != nil; e = e.newer {
 		if l := left(e.at, now); l < least {
@@ -418,13 +420,18 @@ func (f *Folder) nextLocked() (*slot, time.Duration) {
 	return next, least
 }
 
-// armLocked sets the one timer to fire once D has passed, and never later
-// than a whole Window from now, whatever the clock reads.
-func (f *Folder) armLocked(d time.Duration) {
+// armLocked sets the one timer to fire once D has passed since NOW, and never
+// later than a whole Window, whatever the clock reads. One set before it is
+// stopped, or does nothing if it is firing already.
+func (f *Folder) armLocked(now time.Time, d time.Duration) {
+	if f.stop != nil {
+		f.stop()
+	}
+	d = min(max(d, 0), Window)
 	f.timers++
 	timer := f.timers
-	f.timer = timer
-	f.stop = f.afterFunc(min(max(d, 0), Window), func() { f.expire(timer) })
+	f.timer, f.due = timer, now.Add(d)
+	f.stop = f.afterFunc(d, func() { f.expire(timer) })
 }
 
 // expire is what the timer runs: it ends every window that is over, and sets
@@ -434,9 +441,10 @@ func (f *Folder) expire(timer uint64) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	for f.timer == timer {
-		e, d := f.nextLocked()
+		now := f.now()
+		e, d := f.nextLocked(now)
 		if d > 0 {
-			f.armLocked(d)
+			f.armLocked(now, d)
 			return
 		}
 		f.endLocked(e)
@@ -540,9 +548,12 @@ func (f *Folder) insertLocked(spare *slot, id Identity, at time.Time, hash uint6
 	f.newest = e
 	f.open++
 	f.held += len(key)
-	if f.timer == 0 {
-		_, d := f.nextLocked()
-		f.armLocked(d)
+	// A record stamped in the past, as a client's is, may end before every
+	// one open. NOW keeps its monotonic reading, which is what a timer runs
+	// by; the window of a record is counted in wall time.
+	now := f.now()
+	if d := left(at, now.Round(0)); f.timer == 0 || d < f.due.Sub(now) {
+		f.armLocked(now, d)
 	}
 	return Ticket{slot: e, generation: e.generation}
 }

@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"reflect"
 	"runtime"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -378,7 +379,7 @@ func TestAClockSetBackHoldsNoRecordPastOneMoreWindow(t *testing.T) {
 	s.clock.Jump(-50 * time.Second)
 	s.admits(info("late"), nil)
 
-	// Act: the timer set at the start fires, and finds neither window over.
+	// Act: the timer set at the start would fire now, with neither window over.
 	s.clock.Advance(50 * time.Second)
 	between := s.openTemplates()
 	s.clock.Advance(Window)
@@ -408,6 +409,49 @@ func TestNoTimerIsSetForLongerThanAWindow(t *testing.T) {
 	// Assert
 	if want := []time.Duration{Window, Window}; !reflect.DeepEqual(waits, want) {
 		t.Errorf("timers were set for %v, want %v", waits, want)
+	}
+}
+
+func TestARecordStampedInThePastLeavesAsItsOwnWindowEnds(t *testing.T) {
+	tests := []struct {
+		name  string
+		ago   time.Duration
+		waits []time.Duration
+	}{
+		{name: "it ends before every other", ago: 50 * time.Second, waits: []time.Duration{Window, 10 * time.Second}},
+		{name: "it ends with the first", ago: 5 * time.Second, waits: []time.Duration{Window}},
+		{name: "it ends after the first", ago: 0, waits: []time.Duration{Window}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange: a timer is set for an earlier record.
+			s := newSink()
+			var waits []time.Duration
+			s.afterFunc = func(d time.Duration, f func()) func() bool {
+				waits = append(waits, d)
+				return s.clock.AfterFunc(d, f)
+			}
+			s.admits(info("early"), nil)
+			s.clock.Advance(5 * time.Second)
+
+			// Act
+			for range 2 {
+				s.Admit(info("said"), s.clock.Now().Add(-tt.ago), nil, nil)
+			}
+			timers := s.clock.Pending()
+			set := slices.Clone(waits)
+			s.clock.Advance(Window - tt.ago)
+
+			// Assert
+			if !reflect.DeepEqual(set, tt.waits) || timers != 1 {
+				t.Errorf("timers were set for %v and %d wait, want %v and one", set, timers, tt.waits)
+			}
+			if len(s.counts) != 1 || s.counts[0].Message != "said" {
+				t.Errorf("counts = %+v as its window ends, want its own", s.counts)
+			}
+			s.clock.Advance(Window)
+			s.holdsNothing(t)
+		})
 	}
 }
 
@@ -749,7 +793,10 @@ func TestSystemAfterFuncStops(t *testing.T) {
 
 func TestEveryRecordIsWrittenOrCountedOnceUnderConcurrentWriters(t *testing.T) {
 	// Arrange: more records than the table holds, from several goroutines,
-	// with flushes and the timer racing them, so windows end by every path.
+	// with flushes, refusals and the timer racing them, so windows end by
+	// every path. One writer lets go of the sink before the others are done;
+	// what comes after belongs to the sink in its place. A refused record is
+	// its writer's to say, and counts here as written.
 	const writers, each = 4, 2000
 	var mu sync.Mutex
 	total := 0
@@ -773,22 +820,31 @@ func TestEveryRecordIsWrittenOrCountedOnceUnderConcurrentWriters(t *testing.T) {
 				if i%2 == 0 {
 					n = w*each + i
 				}
-				if _, verdict := f.Admit(info("said {n}"), began, map[string]any{"n": n}, nil); verdict == Full {
+				ticket, verdict := f.Admit(info("said {n}"), began, map[string]any{"n": n}, nil)
+				if verdict != Counted {
 					add(1)
 				}
-				switch i % 500 {
-				case 0:
+				if verdict == Full && i%5 == 0 {
+					f.Refused(ticket)
+				}
+				switch {
+				case w == 0 && i == each*3/4:
+					f.Close()
 					flush()
-				case 250:
+				case i%500 == 0:
+					flush()
+				case i%500 == 250:
 					clock.Advance(Window)
 				}
 			}
 		}()
 	}
 	wg.Wait()
-	flush()
 
-	// Assert
+	// Assert: with no flush since the close, so nothing was opened behind it.
+	if f.open != 0 || clock.Pending() != 0 {
+		t.Errorf("%d records are open and %d timers set after the close, want none", f.open, clock.Pending())
+	}
 	if total != writers*each {
 		t.Errorf("records written and counted = %d, want %d", total, writers*each)
 	}
