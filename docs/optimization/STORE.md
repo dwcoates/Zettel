@@ -192,34 +192,66 @@ Of the newest 376,000 stream writes, over 55 hours on the private copy:
   the one before, so a row holds the last few words of a block, never its text. The
   contract already says a lost fragment is not recovered and that the closing frame
   carries the whole text.
-- So the store hands a fragment to the watchers of its book and writes nothing. The
-  block's row stays as its start wrote it until the closing frame replaces it. A
+- So the store hands a fragment to the watchers of its book and writes nothing. A
   batch of fragments alone takes no write slot and no commit, which should also make
   streamed text arrive sooner while the disk is busy.
 
-What has to hold:
+### Who holds the text of an open block
+
+Today nobody can replay it. The row holds the last fragment alone, so a page read in
+the middle of a block shows a few words, and a daemon that already gathered the text
+adds them a second time. A crash of the shim leaves the row with those few words.
+
+After this change the store holds the whole text of each open block in memory, and
+the block's row serves it:
+
+- **A start says what has arrived so far.** The start of a response and of a thinking
+  block each gain an optional text: everything up to now. A reader that gets a start
+  sets its text to that, so a start can be served again at any time. This replaces
+  the special rule for the daemon that an earlier version of this design needed.
+- **A fragment says where it begins**, as the length of the text before it. The store
+  adds it to the text it holds and hands it to the watchers.
+- **Short blocks never touch the disk between their start and their end.** Of 403
+  blocks, half were open under 2.7 s and nine in ten under 7.1 s. The store writes
+  the text of a block into its row, as such a start, once it has been open 10 s and
+  every 10 s after while text arrives. All blocks due are written in one commit.
+
+| What happens in the middle of a block | What the reader gets |
+| --- | --- |
+| A page is opened, or opened again | The start with the text so far, then the fragments after it |
+| The daemon hands over or crashes | The same: its successor opens the book and starts from the store's text |
+| The store restarts as planned | It writes every open block's text into its row before it exits |
+| The store crashes | The next fragment's position does not match the row. The store says so in its answer, and the shim writes a start with all the text it holds |
+| The shim crashes or restarts | The store still holds the text, and the 10 s write puts it in the row |
+| The user stops the turn, or it fails | The shim closes the block with the text that arrived, as today |
+| The whole machine goes down | The text up to the last write, at most 10 s old. Today: the last fragment |
+
+### What has to hold
 
 - **Order.** Fragments and commits of one book reach a watcher in the order the shim
-  sent them, under the lock that already covers a commit and its publish. A fragment
-  that arrives after its block closed is not delivered.
-- **The handoff from replay to live.** A fragment carries the newest committed write
-  ordinal. It is delivered when that is not below the replay's newest, and dropped
-  otherwise.
+  sent them, under the lock that already covers a commit and its publish.
+- **The handoff from page to live.** A watch opens under that same lock: it joins the
+  live lines and copies the text of the book's open blocks in one step. It then
+  serves the replay, each open block's start with its text, and the live lines. A
+  copied start is dropped if the replay holds a newer write of the same row, so a
+  block that closed meanwhile is never opened again.
+- **A closed block stays closed.** A fragment for a block whose row is closed is
+  neither added nor delivered.
 - **A resend delivers once.** The batch's number answers, kept in memory for a batch
-  that commits nothing.
-- **Only fragments.** A subagent's update carries running totals, which a page opened
-  later needs, so it is stored as today.
+  that commits nothing. After a store crash the position catches it.
+- **Memory is bounded.** A block's text leaves memory when it closes, or once it is in
+  the row and nothing more has arrived for an interval. A later fragment reads it
+  back from the row.
+- **An old shim** sends fragments without a position. The store records those as it
+  does today.
+- **Only text and thinking.** A withheld thinking block sends a token estimate, which
+  is delivered and not kept: the next one replaces it. A subagent's update carries
+  running totals that a page opened later needs, so it is stored as today. So are
+  the "still running" beats, 4% of the stream writes: the feed's tool rows read the
+  last beat's time (`toolcall.go`, `sendmessage.go`).
 
-Read from the daemon's source, what a page read in the middle of a block draws:
+Every row of the table and every rule above gets a test.
 
-- Today the row holds the last fragment, so the text begins mid-sentence, and a
-  daemon that already gathered the text adds that fragment a second time.
-- With this change the row says "started". A daemon with no text yet begins at the
-  next fragment. One that already gathered text would clear it, in `response.go` and
-  `thinking.go`, and the block would show only what follows until it closes.
-- So the change needs one rule in the daemon: a start for a block that is already
-  open leaves its text alone. The feed's team owns those files.
-
-The "still running" beats are different: the feed's tool rows read the last beat's
-time (`toolcall.go`, `sendmessage.go`), so a page opened later uses the stored one.
-They stay stored. They are 4% of the stream writes.
+Files outside this team: `convert/stream-events.ts` (`perf-shim`), which must also
+gather thinking text as it does a response's, and `response.go` and `thinking.go` in
+the daemon's feed resolver (`perf-webapp-feed`). Each team reviews its part.
