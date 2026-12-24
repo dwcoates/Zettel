@@ -239,11 +239,11 @@ export default tseslint.config(
     languageOptions: { globals: globals.node },
   },
 
-  // ---- the page-retention program's launcher --------------------------
+  // ---- the launchers of the page-retention program and the switch bench
   {
-    // test/retention/run.mjs builds, serves and measures from node; it never
-    // runs in the page.
-    files: ["test/retention/**/*.mjs"],
+    // test/retention/run.mjs and test/switch-bench/run.mjs build, serve and
+    // measure from node; they never run in the page.
+    files: ["test/retention/**/*.mjs", "test/switch-bench/**/*.mjs"],
     languageOptions: { globals: globals.node },
   },
 );

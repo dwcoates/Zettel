@@ -4,13 +4,16 @@ import { describe, expect, it } from "vitest";
 import { ClientLogRequestSchema } from "../../../proto/gen/ts/zettel/v1/endpoint_client_log_pb";
 import { readWebappBuild } from "../../src/webapp-build";
 import {
+  answerDelayMs,
   bundleBuildOf,
   bundleFileFor,
   contentTypeOf,
+  pageRecordOf,
   parseRowKinds,
   problemLine,
   RETENTION_ROW_KINDS,
   retentionFeed,
+  servedPage,
 } from "./serve";
 
 describe("parseRowKinds", () => {
@@ -62,6 +65,33 @@ describe("retentionFeed", () => {
   it("refuses a feed with no kinds", () => {
     // Act / Assert
     expect(() => retentionFeed("rt1", [], 3)).toThrow(/at least one row kind/);
+  });
+});
+
+describe("servedPage", () => {
+  it("reads the page a served response carries, passing over fields it does not know", () => {
+    // Act
+    const page = servedPage({ success: { success: { rows: [{ id: { value: "row-1" } }] } }, addedLater: true });
+
+    // Assert
+    expect(page.result).toMatchObject({ case: "success", value: { rows: [{ id: { value: "row-1" } }] } });
+  });
+
+  it("refuses a response that carries no page", () => {
+    // Act / Assert
+    expect(() => servedPage({})).toThrow(/the served feed page is a refusal/);
+  });
+});
+
+describe("answerDelayMs", () => {
+  it("holds an OpenFeed back for the delay asked", () => {
+    // Act / Assert
+    expect(answerDelayMs("/zettel.v1.Zettel/OpenFeed", 1500)).toBe(1500);
+  });
+
+  it("answers every other call at once", () => {
+    // Act / Assert
+    expect(answerDelayMs("/zettel.v1.Zettel/ClientLog", 1500)).toBe(0);
   });
 });
 
@@ -127,6 +157,53 @@ describe("problemLine", () => {
   it("leaves a request with no record out", () => {
     // Act / Assert
     expect(problemLine(create(ClientLogRequestSchema, {}))).toBeNull();
+  });
+});
+
+describe("pageRecordOf", () => {
+  it("reads a page's record: its workspace, instant, level, operation and context", () => {
+    // Arrange
+    const request = create(ClientLogRequestSchema, {
+      source: { case: "workspace", value: { id: "sb1", dir: "/tmp/sb1" } },
+      record: {
+        level: { case: "info", value: {} },
+        operation: "main.boot",
+        message: "booted",
+        timestamp: "2026-12-23T20:00:00.250Z",
+        context: { now_ms: 127 },
+      },
+    });
+
+    // Act
+    const record = pageRecordOf(request);
+
+    // Assert
+    expect(record).toEqual({
+      ws: "sb1",
+      at: Date.UTC(2026, 11, 23, 20, 0, 0, 250),
+      level: "info",
+      operation: "main.boot",
+      ctx: { now_ms: 127 },
+    });
+  });
+
+  it("names the webhost's own record and gives a bare one an empty context", () => {
+    // Arrange
+    const request = create(ClientLogRequestSchema, {
+      source: { case: "webhost", value: {} },
+      record: { level: { case: "warn", value: {} }, operation: "op.x", message: "", timestamp: "2026-12-23T20:00:00Z" },
+    });
+
+    // Act
+    const record = pageRecordOf(request);
+
+    // Assert
+    expect(record).toMatchObject({ ws: "webhost", level: "warn", ctx: {} });
+  });
+
+  it("leaves a request with no record out", () => {
+    // Act / Assert
+    expect(pageRecordOf(create(ClientLogRequestSchema, {}))).toBeNull();
   });
 });
 
