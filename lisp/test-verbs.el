@@ -37,7 +37,7 @@
 
 (defvar zettel-workspace-test-verbs--selected nil
   "Project roots handed to `zettel-workspace-switch-to-project', oldest first.
-The selection is commands.el's persp/projectile boundary, so it is
+The selection is commands.el's perspective boundary, so it is
 RECORDED here rather than run -- exactly as the tab teardown is.")
 
 (defvar zettel-workspace-test-verbs--tab-switched nil

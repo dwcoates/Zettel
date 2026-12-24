@@ -2,7 +2,7 @@
 
 ;;; Commentary:
 
-;; Module-wide structural rules: what config.el and doctor.el load and in what
+;; Module-wide structural rules: what loader.el and doctor.el load and in what
 ;; order, the one async runner, executable lookup, vocabulary reader, clock,
 ;; plural, serializer and keymap shapes, and every required timer's owner.
 ;;
@@ -20,17 +20,41 @@
                                             (or load-file-name buffer-file-name)))
       nil t)
 
-;;;; ---- config.el ----
+;;;; ---- The boundary with Doom ----
+
+(ert-deftest zettel-workspace-test-no-module-names-doom ()
+  "No source in lisp/ names Doom or uses one of its macros or commands.
+Zettel runs in any Emacs, so where a configuration has its own version of
+something, a module has a variable or a hook for it.  Doom's part of that is
+`doom/app/zettel/', the one place its names are allowed."
+  (let ((case-fold-search t)
+        (named nil))
+    (dolist (file (zettel-workspace-test--module-sources))
+      (with-temp-buffer
+        (insert-file-contents file)
+        (while (re-search-forward
+                (rx (or "doom"
+                        (seq (any " ('`") "+" (or "workspace" "popup" "vterm" "magit" "default" "evil"))
+                        (seq "(" (or "after" "map" "cmd" "modulep" "load" "add-hook" "use-package"
+                                     "setq-hook" "undefadvice" "defadvice" "set-popup-rule")
+                             "!")))
+                nil t)
+          (push (format "%s:%d %s" (file-name-nondirectory file) (line-number-at-pos)
+                        (string-trim (thing-at-point 'line t)))
+                named))))
+    (should-not named)))
+
+;;;; ---- loader.el ----
 
 (ert-deftest zettel-workspace-config-test-load-resets-the-record ()
-  "Every load of config.el starts the record over, like its load errors.
-Read from the source rather than by re-loading config.el here: a real load
+  "Every load of loader.el starts the record over, like its load errors.
+Read from the source rather than by re-loading loader.el here: a real load
 re-loads every module, which this suite has no business doing again.  The
 reset must be a top-level `setq' that precedes the first module load."
   ;; Arrange
   (let ((forms (with-temp-buffer
                  (insert-file-contents
-                  (expand-file-name "config.el" zettel-workspace-test--module-root))
+                  (expand-file-name "lisp/loader.el" zettel-workspace-test--module-root))
                  (let (acc)
                    (condition-case nil
                        (while t (push (read (current-buffer)) acc))
@@ -46,10 +70,10 @@ reset must be a top-level `setq' that precedes the first module load."
       (should (and reset first-load (< reset first-load))))))
 
 (defun zettel-workspace-config-test--top-level-forms ()
-  "Every top-level form of config.el, in order."
+  "Every top-level form of loader.el, in order."
   (with-temp-buffer
     (insert-file-contents
-     (expand-file-name "config.el" zettel-workspace-test--module-root))
+     (expand-file-name "lisp/loader.el" zettel-workspace-test--module-root))
     (let (acc)
       (condition-case nil
           (while t (push (read (current-buffer)) acc))
@@ -57,13 +81,13 @@ reset must be a top-level `setq' that precedes the first module load."
       (nreverse acc))))
 
 (ert-deftest zettel-workspace-config-test-every-load-in-config-names-its-source-with-no-suffix-search ()
-  "Every `load' form in config.el names a `.el' file and passes NOSUFFIX.
+  "Every `load' form in loader.el names a `.el' file and passes NOSUFFIX.
 The loader macro and the hand load of log-site.el both load a module
 source; a `load' of a bare name would prefer a stray `.elc' beside it."
   ;; Arrange
   (let ((loads nil))
     (with-temp-buffer
-      (insert-file-contents (expand-file-name "config.el" zettel-workspace-test--module-root))
+      (insert-file-contents (expand-file-name "lisp/loader.el" zettel-workspace-test--module-root))
       (goto-char (point-min))
       (while (re-search-forward "([[:space:]]*load[[:space:]]" nil t)
         (let ((start (match-beginning 0)))
@@ -85,10 +109,10 @@ source; a `load' of a bare name would prefer a stray `.elc' beside it."
       (should-not bare))))
 
 (ert-deftest zettel-workspace-config-test-lifecycle-is-registered-before-load-errors-signal ()
-  "config.el registers the lifecycle hooks BEFORE it reports the load errors.
+  "loader.el registers the lifecycle hooks BEFORE it reports the load errors.
 Regression, 2026-10-25: the report signalled first, and a cosmetic module
 failing its load left Emacs with no daemon at all.  Read from the source:
-a real load of config.el re-loads every module."
+a real load of loader.el re-loads every module."
   ;; Arrange
   (let ((forms (zettel-workspace-config-test--top-level-forms)))
     ;; Act
@@ -110,32 +134,32 @@ a real load of config.el re-loads every module."
   (should (string-match-p "(zettel-workspace--load-module \"verbs\")"
                           (with-temp-buffer
                             (insert-file-contents
-                             (expand-file-name "config.el"
+                             (expand-file-name "lisp/loader.el"
                                                zettel-workspace-test--module-root))
                             (buffer-string)))))
 
 (ert-deftest zettel-workspace-config-test-loads-no-deleted-module ()
-  "config.el names no module this branch deleted.
+  "loader.el names no module this branch deleted.
 A load of a missing module file is a load ERROR, which fails the whole
 module, so this is the cheapest place to catch a stale load line."
   (let ((text (with-temp-buffer
                 (insert-file-contents
-                 (expand-file-name "config.el" zettel-workspace-test--module-root))
+                 (expand-file-name "lisp/loader.el" zettel-workspace-test--module-root))
                 (buffer-string))))
     (dolist (name '("merge-handlers" "workspace-create-client"))
       (should-not (string-match-p (format "(zettel-workspace--load-module \"%s\")" name)
                                   text)))))
 
 (ert-deftest zettel-workspace-config-test-doctor-aggregates-the-requirements-provider ()
-  "The aggregation names the requirements provider, so doom doctor runs it."
+  "The aggregation names the requirements provider, so the doctor runs it."
   (with-temp-buffer
-    (insert-file-contents (expand-file-name "doctor.el" zettel-workspace-test--module-root))
+    (insert-file-contents (expand-file-name "lisp/doctor.el" zettel-workspace-test--module-root))
     (should (search-forward "zettel-workspace--doctor-requirements-issues\n" nil t))))
 
 (ert-deftest zettel-workspace-config-test-doctor-aggregates-the-spotlight-provider ()
-  "The aggregation names the Spotlight provider, so doom doctor runs it."
+  "The aggregation names the Spotlight provider, so the doctor runs it."
   (with-temp-buffer
-    (insert-file-contents (expand-file-name "doctor.el" zettel-workspace-test--module-root))
+    (insert-file-contents (expand-file-name "lisp/doctor.el" zettel-workspace-test--module-root))
     (should (search-forward "zettel-workspace--doctor-spotlight-issues\n" nil t))))
 
 ;;;; ---- core.el ----
@@ -219,9 +243,9 @@ module loaded, about jobs nothing owns any more."
       (should (memq (cdr entry) defined)))))
 
 (defun zettel-workspace-test-modules--config-order ()
-  "Every module config.el loads, in its load order."
+  "Every module loader.el loads, in its load order."
   (zettel-workspace--elisp-config-modules
-   (expand-file-name "config.el" zettel-workspace-test--module-root)))
+   (expand-file-name "lisp/loader.el" zettel-workspace-test--module-root)))
 
 (defun zettel-workspace-test-modules--defining-module (variable sources)
   "The module of SOURCES whose top-level `defvar' or `defconst' binds VARIABLE.
@@ -330,8 +354,7 @@ Shared shape with `zettel-workspace-refill-keymap': a keymap built inside its
   "Every external-boundary registry entry names a function some source defines.
 A stale entry guards nothing and hides that the wrapper it named is gone."
   ;; Arrange
-  (let ((sources (append (zettel-workspace-test--production-lisp-files)
-                         (list (expand-file-name "../config.el" zettel-workspace-test--module-dir))))
+  (let ((sources (zettel-workspace-test--production-lisp-files))
         (defined nil))
     (dolist (file sources)
       (with-temp-buffer

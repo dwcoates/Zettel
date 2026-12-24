@@ -653,8 +653,10 @@ export type TestRunEndedFailed = Message<"testrun.v1.TestRunEndedFailed"> & {
   /**
    * Each failure of the run itself rather than of a unit, for a person: a
    * full run's placement check (a file no suite reads and the roster lists
-   * nowhere), its timings or passes that could not be recorded, or the run's
-   * script exiting non-zero after its units passed. A run with any of these
+   * nowhere), its timings or passes that could not be recorded, the run's
+   * script exiting non-zero after its units passed, or a suite that could not
+   * be planned, which has no unit to state its failure and counts in
+   * failed_units too. A run with any of these
    * ended failed though every unit passed: the ended state always agrees with
    * the run's exit status.
    *

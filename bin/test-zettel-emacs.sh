@@ -1,9 +1,11 @@
 #!/usr/bin/env bash
-# Hermetic tests for bin/zettel-emacs, bin/zettel-doom, bin/lib-doom.sh and the
-# app's starter (launcher/EmacsStarter/starter.c).
+# Hermetic tests for bin/zettel-emacs, bin/zettel-emacs-refresh, the order
+# emacs/init.el loads in, and the app's starter (launcher/EmacsStarter/starter.c).
 #
-# NO EMACS AND NO DOOM RUN. Each case has a checkout and a home of its own, both
-# in paths holding a space, and an Emacs that prints what it was started with.
+# NO WINDOW OPENS AND NO DAEMON STARTS. Each case has a checkout and a home of
+# its own, both in paths holding a space, and an Emacs that prints what it was
+# started with. The load order alone runs the real Emacs, in batch, over
+# stand-ins for every package and for Zettel itself.
 
 # shellcheck disable=SC2329
 # SC2329: the tests are found and run by name (declare -F), so shellcheck sees
@@ -18,45 +20,39 @@ trap 'rm -rf "$TMP"' EXIT
 # shellcheck source=lib-harness-report.sh
 . "$THIS_DIR/lib-harness-report.sh"
 
-# new_case: CHECKOUT and HOME_DIR (Zettel's home), with a Doom installed in it
-# and FAKE_EMACS, which prints its argv and the variables Doom reads.
+# new_case: CHECKOUT and HOME_DIR (Zettel's home), with what the installer
+# leaves in it, and FAKE_EMACS, which prints its argv and the home it was given.
 new_case() {
   local case_dir; case_dir="$(mktemp -d "$TMP/case.XXXXXX")"
   CHECKOUT="$case_dir/the checkout"; HOME_DIR="$case_dir/the home"; FAKE_EMACS="$case_dir/an emacs"
-  mkdir -p "$CHECKOUT/bin" "$CHECKOUT/doom" "$HOME_DIR/doom/bin"
-  cp "$THIS_DIR"/{zettel-emacs,zettel-doom,lib-home.sh,lib-doom.sh} "$CHECKOUT/bin/"
-  touch "$HOME_DIR/doom/early-init.el" "$HOME_DIR/doom/bin/doom"
+  mkdir -p "$CHECKOUT/bin" "$CHECKOUT/emacs" "$HOME_DIR/emacs/packages" "$HOME_DIR/state"
+  cp "$THIS_DIR"/{zettel-emacs,zettel-emacs-refresh,lib-home.sh,lib-emacs.sh} "$CHECKOUT/bin/"
+  echo '("PATH=/bin")' >"$HOME_DIR/state/env"
   cat >"$FAKE_EMACS" <<'EOF'
 #!/bin/bash
-for a in "$@"; do printf 'arg:%s\n' "$a"; done
-for v in ZETTEL_HOME EMACSDIR DOOMDIR DOOMLOCALDIR DOOMPROFILE; do printf '%s=%s\n' "$v" "${!v-unset}"; done
-if IFS= read -r -t 1 line; then printf 'stdin:%s\n' "$line"; fi
+for a in "$@"; do printf 'arg:%s\n' "$a"; done >&"${FAKE_OUT:-1}"
+printf 'ZETTEL_HOME=%s\n' "${ZETTEL_HOME-unset}" >&"${FAKE_OUT:-1}"
 exit "${FAKE_EXIT:-0}"
 EOF
   chmod +x "$FAKE_EMACS"
 }
 
-# run NAME=VALUE... COMMAND ARGS...: the command in the case's environment, with
-# what a Doom of the user's own would leave there. Sets RC and OUT.
+# run NAME=VALUE... COMMAND ARGS...: the command in the case's environment.
+# Sets RC and OUT.
 run() {
   RC=0
   OUT="$(env -i HOME="$TMP/user" PATH=/usr/bin:/bin ZETTEL_STARTER_NO_ALERT=1 ZETTEL_HOME="$HOME_DIR" \
-    ZETTEL_EMACS_PROGRAM="$FAKE_EMACS" DOOMDIR=/theirs DOOMLOCALDIR=/theirs/local DOOMPROFILE=theirs EMACSDIR=/theirs/emacs \
-    "$@" 2>&1 <<<"an answer")" || RC=$?
+    ZETTEL_EMACS_PROGRAM="$FAKE_EMACS" "$@" 2>&1 <<<"an answer")" || RC=$?
 }
 has() { grep -qxF -- "$1" <<<"$OUT"; }
+args() { grep '^arg:' <<<"$OUT"; }
 
-zettels_doom_and_no_other() {
-  has "ZETTEL_HOME=$HOME_DIR" && has "EMACSDIR=$HOME_DIR/doom/" && has "DOOMDIR=$CHECKOUT/doom/" \
-    && has "DOOMLOCALDIR=unset" && has "DOOMPROFILE=unset"
-}
-
-test_emacs_starts_on_zettels_doom_with_the_arguments_given() {
+test_emacs_starts_on_the_checkouts_init_directory_with_the_arguments_given() {
   new_case
   run "$CHECKOUT/bin/zettel-emacs" --eval "(a b)"
-  if [ "$RC" -eq 0 ] && zettels_doom_and_no_other \
-    && [ "$(grep '^arg:' <<<"$OUT")" = "$(printf 'arg:%s\n' --init-directory "$HOME_DIR/doom" --eval "(a b)")" ]; then
-    pass "Emacs starts on Zettel's Doom, whatever Doom the environment named, with the arguments given"
+  if [ "$RC" -eq 0 ] && has "ZETTEL_HOME=$HOME_DIR" \
+    && [ "$(args)" = "$(printf 'arg:%s\n' --init-directory "$CHECKOUT/emacs" --eval "(a b)")" ]; then
+    pass "Emacs starts on the init directory of its checkout, with the arguments given"
   else fail "zettel-emacs" "rc=$RC" "$OUT"; fi
 }
 
@@ -64,65 +60,167 @@ test_emacs_starts_through_a_link() {
   new_case
   ln -s "$CHECKOUT/bin/zettel-emacs" "$TMP/link-emacs"
   run "$TMP/link-emacs"
-  if [ "$RC" -eq 0 ] && has "DOOMDIR=$CHECKOUT/doom/"; then pass "a link to zettel-emacs starts its own checkout"; else fail "through a link" "rc=$RC" "$OUT"; fi
+  if [ "$RC" -eq 0 ] && has "arg:$CHECKOUT/emacs"; then pass "a link to zettel-emacs starts its own checkout"; else fail "through a link" "rc=$RC" "$OUT"; fi
 }
 
-test_no_doom_is_refused_by_both_commands() {
-  local command bad=""
-  for command in zettel-emacs "zettel-doom sync"; do
-    new_case; rm -r "$HOME_DIR/doom"
-    # shellcheck disable=SC2086 # the command and its argument
-    run bash -c 'cd "$1"; shift; "$@"' _ "$CHECKOUT/bin" ./${command}
-    [ "$RC" -eq 1 ] && grep -qF "no Doom is installed in $HOME_DIR/doom; run $CHECKOUT/bin/requirements.sh install" <<<"$OUT" || bad="$bad [$command: rc=$RC $OUT]"
-  done
-  if [ -z "$bad" ]; then pass "a home with no Doom is refused, naming the install to run"; else fail "no doom" "$bad"; fi
+test_an_install_that_is_not_whole_is_refused() {
+  local gone want bad=""
+  while IFS='|' read -r gone want; do
+    new_case; rm -r "${HOME_DIR:?}/$gone"
+    run "$CHECKOUT/bin/zettel-emacs"
+    [ "$RC" -eq 1 ] && grep -qF "$want" <<<"$OUT" && [ -z "$(args)" ] || bad="$bad [$gone: rc=$RC $OUT]"
+  done <<'CASES'
+emacs/packages|the home/emacs/packages; run
+state/env|the home/state/env; run
+CASES
+  if [ -z "$bad" ]; then pass "a home with no packages or no environment file is refused, naming the command to run"; else fail "not whole" "$bad"; fi
+}
+
+# own_init TEXT: the person's file naming their own init directory.
+own_init() { mkdir -p "$HOME_DIR/config"; printf "$1" >"$HOME_DIR/config/init-directory"; }
+
+test_a_persons_own_init_directory_is_started_with_nothing_of_zettels() {
+  local text want bad=""
+  mkdir -p "$TMP/person/own emacs" "$TMP/elsewhere"
+  while IFS='|' read -r text want; do
+    new_case; rm -r "$HOME_DIR/emacs" "$HOME_DIR/state"; own_init "$text"
+    run HOME="$TMP/person" "$CHECKOUT/bin/zettel-emacs" -nw
+    [ "$RC" -eq 0 ] && has "ZETTEL_HOME=$HOME_DIR" \
+      && [ "$(args)" = "$(printf 'arg:%s\n' --init-directory "$want" -nw)" ] || bad="$bad [$text: rc=$RC $OUT]"
+  done <<CASES
+~/own emacs\\n|$TMP/person/own emacs
+$TMP/elsewhere|$TMP/elsewhere
+CASES
+  if [ -z "$bad" ]; then pass "a person's own init directory is started, though nothing of Zettel's own is installed"; else fail "own init directory" "$bad"; fi
+}
+
+test_an_own_init_directory_that_cannot_be_used_is_refused() {
+  local text want bad=""
+  while IFS='|' read -r text want; do
+    new_case; own_init "$text"
+    run "$CHECKOUT/bin/zettel-emacs"
+    [ "$RC" -eq 1 ] && grep -qF "$want" <<<"$OUT" && [ -z "$(args)" ] || bad="$bad [$text: rc=$RC $OUT]"
+  done <<'CASES'
+|init-directory is empty
+emacs.d|names emacs.d, which is not an absolute path
+/no/such/dir|names /no/such/dir, which is no directory
+CASES
+  if [ -z "$bad" ]; then pass "an init directory that is not named, not absolute or not there is refused"; else fail "unusable init directory" "$bad"; fi
 }
 
 test_no_emacs_is_refused_by_both_commands() {
   local command bad=""
-  for command in zettel-emacs "zettel-doom sync"; do
+  for command in zettel-emacs zettel-emacs-refresh; do
     new_case; rm "$FAKE_EMACS"
-    # shellcheck disable=SC2086 # the command and its argument
-    run bash -c 'cd "$1"; shift; "$@"' _ "$CHECKOUT/bin" ./${command}
+    run "$CHECKOUT/bin/$command"
     [ "$RC" -eq 1 ] && grep -qF "($FAKE_EMACS)" <<<"$OUT" || bad="$bad [$command: rc=$RC $OUT]"
   done
   if [ -z "$bad" ]; then pass "an Emacs that is not there is refused by name"; else fail "no emacs" "$bad"; fi
 }
 
-test_a_doom_command_runs_zettels_doom_with_no_stdin_and_its_own_exit() {
-  new_case
-  run FAKE_EXIT=254 "$CHECKOUT/bin/zettel-doom" doctor --pager x
-  if [ "$RC" -eq 254 ] && zettels_doom_and_no_other && ! grep -q '^stdin:' <<<"$OUT" \
-    && [ "$(grep '^arg:' <<<"$OUT" | tail -6)" = "$(printf 'arg:%s\n' --load "$HOME_DIR/doom/bin/doom" -- doctor --pager x)" ]; then
-    pass "a Doom command runs Zettel's Doom, asks nothing of stdin, and answers its exit status"
-  else fail "zettel-doom" "rc=$RC" "$OUT"; fi
+# installer_stub: the checkout's installer, which prints what it was asked for.
+installer_stub() {
+  # shellcheck disable=SC2016 # the stub's own words
+  printf '#!/bin/bash\necho "installer: $*"\nexit 7\n' >"$CHECKOUT/bin/requirements.sh"; chmod +x "$CHECKOUT/bin/requirements.sh"
 }
 
-test_doom_env_leaves_out_what_names_one_program() {
-  new_case
-  run "$CHECKOUT/bin/zettel-doom" env
-  # Doom matches each rule as an Emacs regexp, which grep's basic syntax is.
-  local rules name bad=""
-  rules="$(grep -A1 '^arg:-d$' <<<"$OUT" | sed -n 's/^arg:\(\^.*\)/\1/p')"
-  for name in ZETTEL_HOME ZETTEL_STATE_DIR ZETTEL_EMACS_PROGRAM CLAUDECODE CLAUDE_CODE_ENTRYPOINT; do
-    grep -qf <(printf '%s\n' "$rules") <<<"$name" || bad="$bad [$name kept]"
-  done
-  for name in ZETTEL_CHESSCOM CLAUDE_CONFIG_DIR PATH ZETTEL_HOMES; do
-    ! grep -qf <(printf '%s\n' "$rules") <<<"$name" || bad="$bad [$name left out]"
-  done
-  if [ "$RC" -eq 0 ] && [ -z "$bad" ]; then pass "doom env leaves out what names one program, and keeps the user's settings"; else fail "doom env" "rc=$RC" "$bad" "$OUT"; fi
+test_refresh_writes_the_environment_then_installs_the_packages() {
+  new_case; installer_stub
+  run FAKE_OUT=2 "$CHECKOUT/bin/zettel-emacs-refresh"
+  if [ "$RC" -eq 7 ] && has "zettel-emacs-refresh: wrote $HOME_DIR/state/env" && has "installer: install --only emacs-packages" \
+    && [ "$(args)" = "$(printf 'arg:%s\n' --init-directory "$HOME_DIR/emacs" -Q --batch --load "$CHECKOUT/emacs/zettel-env.el" --eval "(zettel-env-write-command)" "$HOME_DIR/state/env")" ]; then
+    pass "refresh writes the environment file, then installs the packages and answers as the installer does"
+  else fail "refresh" "rc=$RC" "$OUT"; fi
 }
 
-test_doom_sync_leaves_the_env_file_alone() {
-  new_case
-  run "$CHECKOUT/bin/zettel-doom" sync -u
-  if [ "$(grep '^arg:' <<<"$OUT" | tail -3)" = "$(printf 'arg:%s\n' sync -e -u)" ]; then pass "sync never rewrites the env file"; else fail "sync" "rc=$RC" "$OUT"; fi
+test_refresh_stops_when_the_environment_was_not_read() {
+  new_case; installer_stub
+  run FAKE_EXIT=255 "$CHECKOUT/bin/zettel-emacs-refresh"
+  if [ "$RC" -eq 1 ] && grep -qF "your shell's environment was not read" <<<"$OUT" && ! grep -q "^installer" <<<"$OUT"; then
+    pass "refresh stops, saying so, when the environment was not read"
+  else fail "refresh failure" "rc=$RC" "$OUT"; fi
 }
 
-test_zettel_doom_with_no_command_prints_its_usage() {
+test_refresh_takes_no_argument() {
+  new_case; installer_stub
+  run "$CHECKOUT/bin/zettel-emacs-refresh" env
+  if [ "$RC" -eq 2 ] && grep -q "^Usage: zettel-emacs-refresh" <<<"$OUT" && [ -z "$(args)" ]; then pass "refresh given an argument prints its usage"; else fail "usage" "rc=$RC" "$OUT"; fi
+}
+
+# ---- the order emacs/init.el loads in ----
+
+# init_case: a checkout with the real init directory and stand-ins for Zettel's
+# loader and every package. Each stand-in says when it is loaded.
+init_case() {
   new_case
-  run "$CHECKOUT/bin/zettel-doom"
-  if [ "$RC" -eq 2 ] && grep -q "^Usage: zettel-doom COMMAND" <<<"$OUT"; then pass "zettel-doom with no command prints its usage"; else fail "usage" "rc=$RC" "$OUT"; fi
+  local dir="$HOME_DIR/emacs/packages"
+  mkdir -p "$CHECKOUT/lisp" "$HOME_DIR/config"
+  cp "$THIS_DIR"/../emacs/*.el "$CHECKOUT/emacs/"
+  cp "$THIS_DIR"/../lisp/{home,log-site,user-config,keys}.el "$CHECKOUT/lisp/"
+  # shellcheck disable=SC2016 # Lisp's own quotes
+  echo '(message "AT zettel, leader %s %s" zettel-keys-leader-key zettel-keys-leader-state-key) (provide (quote zettel))' >"$CHECKOUT/lisp/zettel.el"
+  echo '{"packages": [{"name": "stand-in"}]}' >"$CHECKOUT/emacs/packages.json"
+  mkdir -p "$dir/stand-in" "$dir/mine"
+  cat >"$dir/stand-in/stand-in-autoloads.el" <<'EOF'
+(message "AT packages, SHELL_SAYS=%s" (getenv "SHELL_SAYS"))
+(add-to-list 'custom-theme-load-path (file-name-directory load-file-name))
+(defvar evil-window-map (make-sparse-keymap))
+(dolist (f '(evil-mode evil-select-search-module evil-collection-init ivy-mode counsel-mode global-company-mode))
+  (defalias f #'ignore))
+(dolist (f '(counsel-recentf counsel-git-grep swiper magit-status)) (defalias f (lambda () (interactive))))
+EOF
+  echo "(deftheme doom-tomorrow-night) (provide-theme 'doom-tomorrow-night)" >"$dir/stand-in/doom-tomorrow-night-theme.el"
+  echo '(message "AT a package of mine")' >"$dir/mine/mine-autoloads.el"
+  echo '{"packages": [{"name": "mine"}]}' >"$HOME_DIR/config/packages.json"
+  echo '("PATH=/usr/bin:/bin" "SHELL_SAYS=hi")' >"$HOME_DIR/state/env"
+  echo '(message "AT config.el, theme %s" custom-enabled-themes)' >"$HOME_DIR/config/config.el"
+  echo '(message "AT custom.el")' >"$HOME_DIR/config/custom.el"
+}
+
+# run_init [LOAD]: the real Emacs over the case's init directory, in batch. LOAD
+# is what loads init.el, `(load init)' when it is not given.
+run_init() {
+  local emacs; emacs="$(command -v emacs)" || { fail "no emacs on PATH ($PATH)"; return 1; }
+  run ZETTEL_STATE_DIR="$HOME_DIR/state" "$emacs" -Q --batch --init-directory "$CHECKOUT/emacs" \
+    --load "$CHECKOUT/emacs/early-init.el" --eval "(defconst init \"$CHECKOUT/emacs/init.el\")" --eval "${1:-(load init)}" \
+    --eval '(message "WROTE %s %s" user-emacs-directory custom-file)'
+}
+
+test_init_loads_the_user_after_the_defaults_and_zettel_last() {
+  init_case; run_init
+  if [ "$RC" -eq 0 ] && [ "$(grep '^AT' <<<"$OUT")" = "AT packages, SHELL_SAYS=hi
+AT a package of mine
+AT config.el, theme (doom-tomorrow-night)
+AT custom.el
+AT zettel, leader M-SPC SPC" ]; then pass "init.el loads the environment, the packages, the defaults, the user's files, then Zettel"; else fail "load order" "rc=$RC" "$OUT"; fi
+}
+
+test_init_writes_under_the_home_alone() {
+  init_case; run_init
+  if [ "$RC" -eq 0 ] && has "WROTE $HOME_DIR/emacs/ $HOME_DIR/config/custom.el" && [ ! -e "$TMP/user" ] \
+    && [ "$(ls "$CHECKOUT/emacs")" = "$(cd "$THIS_DIR/../emacs" && ls)" ]; then
+    pass "Emacs keeps its files under Zettel's home, never in the checkout or the user's home"
+  else fail "where Emacs writes" "rc=$RC" "$OUT" "$(ls -A "$TMP/user" "$CHECKOUT/emacs" 2>&1)"; fi
+}
+
+test_an_editor_with_a_broken_user_file_still_loads_zettel() {
+  init_case; echo '(error "mine is broken")' >"$HOME_DIR/config/config.el"; rm -r "$HOME_DIR/emacs/packages/mine"
+  # As an interactive Emacs, which starts a server too, and shows a warning only
+  # once it is up.
+  run_init "(progn (require 'server) (defalias 'display-warning (lambda (_ text &rest _) (message \"%s\" text))) (defalias 'server-running-p #'ignore) (defalias 'server-start (lambda () (message \"AT the server\"))) (let ((noninteractive nil)) (load init)))"
+  if [ "$RC" -eq 0 ] && [ "$(grep '^AT' <<<"$OUT" | tail -3)" = "AT the server
+AT custom.el
+AT zettel, leader M-SPC SPC" ] && grep -q "config.el did not load, and the rest of it is skipped: mine is broken" <<<"$OUT" \
+    && grep -q "packages.json did not load.*the package mine, named by" <<<"$OUT"; then
+    pass "a broken file of the user's is reported, and the rest and Zettel load"
+  else fail "broken user file" "rc=$RC" "$OUT"; fi
+}
+
+test_init_stops_when_a_package_of_zettels_is_not_installed() {
+  init_case; rm -r "$HOME_DIR/emacs/packages/stand-in"; run_init
+  if [ "$RC" -ne 0 ] && grep -q "the package stand-in, named by .* is not installed" <<<"$OUT" && ! grep -q "^AT zettel" <<<"$OUT"; then
+    pass "a package of Zettel's that is not installed stops the start, by name"
+  else fail "package missing" "rc=$RC" "$OUT"; fi
 }
 
 # ---- the app's starter, which only macOS compiles ----
@@ -147,8 +245,8 @@ starter_tests() {
 
   starter_app
   run env -u ZETTEL_HOME -u ZETTEL_EMACS_PROGRAM "$STARTER" --eval "(a b)"
-  if [ "$RC" -eq 0 ] && has "the app's own" && zettels_doom_and_no_other \
-    && [ "$(grep '^arg:' <<<"$OUT")" = "$(printf 'arg:%s\n' --init-directory "$HOME_DIR/doom" --eval "(a b)")" ]; then
+  if [ "$RC" -eq 0 ] && has "the app's own" && has "ZETTEL_HOME=$HOME_DIR" \
+    && [ "$(args)" = "$(printf 'arg:%s\n' --init-directory "$CHECKOUT/emacs" --eval "(a b)")" ]; then
     pass "the app opens its own Emacs on the home it records"
   else fail "starter" "rc=$RC" "$OUT"; fi
 

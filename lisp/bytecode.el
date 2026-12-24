@@ -2,7 +2,7 @@
 
 ;;; Commentary:
 
-;; EVERY MODULE IS LOADED FROM ITS SOURCE (config.el's `zettel-workspace--load-module'
+;; EVERY MODULE IS LOADED FROM ITS SOURCE (loader.el's `zettel-workspace--load-module'
 ;; and the deploy's reload, elisp-build.el), so every function starts out
 ;; INTERPRETED.  Interpreted lexical code conses its environment for every
 ;; `let' it enters: decoding one roster push took 27.6ms and 554K conses
@@ -15,7 +15,7 @@
 ;; every load.  Compiling the live definitions rather than building `.elc'
 ;; files means there is nothing to go stale (each compile reads the very
 ;; definition the load made) and no second build environment to keep in
-;; step with Doom's macros (this Emacs has them all).
+;; step with a configuration's macros (this Emacs has them all).
 ;;
 ;; THE COMPILE HOLDS A KEYSTROKE FOR ONE FUNCTION AT MOST.  It runs in slices
 ;; off a timer, each under `zettel-workspace-bytecode-slice-seconds', and a slice
@@ -39,7 +39,7 @@
 ;;; Code:
 
 ;; Every log call is a log-site macro (log-site.el), needed where this
-;; file is expanded; config.el loads it first.
+;; file is expanded; loader.el loads it first.
 (require 'log-site)
 
 (require 'cl-lib)

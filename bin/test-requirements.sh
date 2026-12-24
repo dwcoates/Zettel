@@ -716,7 +716,7 @@ test_a_set_variable_is_ok() {
 test_an_unset_variable_needs_the_user() {
   new_case; manifest "[$ENV_ENTRY]"
   run install
-  if [ "$RC" -eq 1 ] && has "needs-user  var: SOME_VAR is not set" && has "set SOME_VAR in your shell profile, then run \`bin/zettel-doom env\` (see docs/X.md)" && ! has "installing"; then
+  if [ "$RC" -eq 1 ] && has "needs-user  var: SOME_VAR is not set" && has "set SOME_VAR in your shell profile, then run \`bin/zettel-emacs-refresh\` (see docs/X.md)" && ! has "installing"; then
     pass "an unset variable needs the user and is never installed"
   else fail "unset variable" "rc=$RC" "$OUT"; fi
 }
@@ -996,7 +996,7 @@ test_entries_install_after_what_makes_them() {
 test_the_module_installs_every_tool_before_what_is_built_with_it() {
   local ids bad="" pair
   ids="$(/bin/bash "$RUNNER" list | cut -f1)"
-  for pair in go:protoc-gen-go go:socket-holder-daemon go:service-watcher node:service-watcher cmake:doom; do
+  for pair in go:protoc-gen-go go:socket-holder-daemon go:service-watcher node:service-watcher cmake:emacs-packages emacs:emacs-packages emacs:shell-environment; do
     [ "$(grep -nx "${pair%%:*}" <<<"$ids" | cut -d: -f1)" -lt "$(grep -nx "${pair#*:}" <<<"$ids" | cut -d: -f1)" ] || bad="$bad $pair"
   done
   if [ "$(uname)" = Darwin ]; then
@@ -1249,148 +1249,259 @@ test_a_failed_emacs_source_fetch_stops_the_build() {
 }
 
 # ---------------------------------------------------------------------------
-# doom.
+# emacs_packages.
 # ---------------------------------------------------------------------------
 
-DOOM_REVISION=4f4911fed96739aebbb6d1dbadf0cadbd418fb9a
-DOOM_ENTRY='{"id": "doom", "kind": "doom", "why": "w", "profile": "run", "platforms": ["darwin"], "repo": "https://example.test/doom.git", "revision": "'"$DOOM_REVISION"'", "config": "doom"}'
+PACKAGES_ENTRY='{"id": "emacs-packages", "kind": "emacs_packages", "why": "w", "profile": "run", "platforms": ["darwin"], "manifest": "emacs/packages.json"}'
+C1=1111111111111111111111111111111111111111 C2=2222222222222222222222222222222222222222 C3=3333333333333333333333333333333333333333
 
-# doom_case: a case whose Emacs is on PATH and whose git, cmake and make are
-# stubs. `git checkout` makes the home's Doom; the emacs stub runs Doom's
-# commands: a sync (STUB_SYNC_EXIT fails it) makes the vterm package, env writes
-# the env file, and each is recorded with the Doom it was given.
-doom_case() {
-  new_case; manifest "[$DOOM_ENTRY]"
-  mkdir -p "$CASE/module/doom"
-  echo ";; init" >"$CASE/module/doom/init.el"; echo ";; packages" >"$CASE/module/doom/packages.el"
+# package NAME COMMIT [MORE-FIELDS]: one package of a manifest.
+package() { printf '{"name": "%s", "repo": "https://example.test/%s.git", "commit": "%s"%s}' "$1" "$1" "$2" "${3:-}"; }
+
+# users_packages PACKAGES: the user's own manifest.
+users_packages() { mkdir -p "$Z/config"; printf '{"packages": [%s]}\n' "$1" >"$Z/config/packages.json"; }
+
+# packages_case: a case whose own manifest names `top`, which needs `base`, and
+# `base`, which has a native module. Its Emacs is on PATH, and its git, cmake
+# and make are stubs. The emacs stub records a compile with its arguments and
+# writes what it compiled (STUB_COMPILE_EXIT fails it).
+packages_case() {
+  new_case; manifest "[$PACKAGES_ENTRY]"
+  mkdir -p "$CASE/module/emacs"
+  printf '{"packages": [%s, %s]}\n' "$(package top "$C1" ', "lisp": "lisp", "files": ["a.el", "m/*.el"], "needs": ["base"]')" \
+    "$(package base "$C2" ', "cmake_module": "base-module"')" >"$CASE/module/emacs/packages.json"
   write_stub git '
 if [ "$3" = worktree ]; then
   printf "worktree %s\nHEAD 0\nbranch refs/heads/master\n" "$(cd "${STUB_DIR%/stubs}/module" && pwd -P)"
   exit 0
 fi
+if [ "$1" = init ]; then mkdir -p "$3/.git"; exit 0; fi
 dir="$2"; shift 2
 case "$1" in
-  init) mkdir -p "$dir/.git" ;;
-  fetch) exit "${STUB_FETCH_EXIT:-0}" ;;
-  checkout) printf "%s\n" "$4" >"$dir/.git/HEAD" ;;
+  fetch) [ "$GIT_TERMINAL_PROMPT" = 0 ] || exit 9; cat; exit "${STUB_FETCH_EXIT:-0}" ;;
+  checkout) printf "%s\n" "${STUB_CHECKED_OUT:-$4}" >"$dir/.git/HEAD"; : >"$dir/source.el" ;;
   rev-parse) cat "$dir/.git/HEAD" 2>/dev/null ;;
+  clean) rm -f "$dir"/*.elc "$dir"/*.so ;;
 esac'
   cat >"$CASE/stubs/emacs" <<'EOF'
 #!/bin/bash
-case "$1 $2" in "--batch --eval") printf '30.2 %s' "${STUB_EMACS_BUILD:-abc}"; exit 0 ;; esac
-while [ "$1" != -- ]; do shift; done
+[ "$1 $3 $4" = "--init-directory -Q --batch" ] && [ "$2" = "$Z/emacs" ] || { echo "stub emacs: $*" >&2; exit 9; }
+shift 4
+if [ "$1" = --eval ]; then printf '30.2 %s' "${STUB_EMACS_BUILD:-abc}"; exit 0; fi
+printf 'compile' >>"$STUB_DIR/../transcript"
+while [ "$1" != "(zettel-packages-build-command)" ]; do shift; done
 shift
-printf 'doom %s EMACSDIR=%s DOOMDIR=%s LOCAL=%s\n' "$*" "$EMACSDIR" "$DOOMDIR" "${DOOMLOCALDIR:-}" >>"$STUB_DIR/../transcript"
-local_dir="${EMACSDIR}.local"
-case "$1" in
-  sync)
-    [ -z "${STUB_SYNC_EXIT:-}" ] || exit "$STUB_SYNC_EXIT"
-    [ -z "${STUB_SYNC_NO_VTERM:-}" ] || exit 0
-    mkdir -p "$local_dir/straight/repos/emacs-libvterm" "$local_dir/straight/build-30.2/vterm" ;;
-  env) mkdir -p "$local_dir"; echo env >"$local_dir/env" ;;
-esac
+printf ' [%s]' "$@" >>"$STUB_DIR/../transcript"; echo >>"$STUB_DIR/../transcript"
+cat
+[ -z "${STUB_COMPILE_EXIT:-}" ] || { echo "source.el:1:2: broken"; exit "$STUB_COMPILE_EXIT"; }
+: >"$Z/emacs/packages/$1/source.elc"
 EOF
   chmod +x "$CASE/stubs/emacs"
   write_stub cmake ''
-  write_stub make '[ -n "${STUB_MAKE_NO_MODULE:-}" ] || echo module >../vterm-module.so'
+  write_stub make '[ -n "${STUB_MAKE_NO_MODULE:-}" ] || echo module >../base-module.so'
 }
 
-test_install_brings_doom_to_its_commit_syncs_it_and_checks_ok_again() {
-  doom_case
+test_install_clones_and_compiles_each_package_after_what_it_needs() {
+  packages_case
   run install
-  local module; module="$(cd "$CASE/module" && pwd -P)"
-  if [ "$RC" -eq 0 ] && ran "git -C $Z/doom fetch -q --depth 1 https://example.test/doom.git $DOOM_REVISION" \
-     && ran "doom sync --force -e EMACSDIR=$Z/doom/ DOOMDIR=$module/doom/ LOCAL=" \
-     && [ "$(readlink "$Z/checkout")" = "$module" ] && [ -f "$Z/doom/.local/straight/build-30.2/vterm/vterm-module.so" ] \
-     && [ -f "$Z/doom/.local/env" ]; then
+  local p="$Z/emacs/packages" module; module="$(cd "$CASE/module" && pwd -P)"
+  if [ "$RC" -eq 0 ] && ran "git -C $p/base fetch -q --depth 1 https://example.test/base.git $C2" \
+     && [ "$(grep '^compile' "$CASE/transcript")" = "compile [base] [$p/base] [*.el]
+compile [top] [$p/top/lisp] [a.el m/*.el] [$p/base]" ] \
+     && [ -f "$p/base/base-module.so" ] && [ "$(readlink "$Z/checkout")" = "$module" ]; then
     : >"$CASE/transcript"
     run install
-    if [ "$RC" -eq 0 ] && has "ok          doom: $Z/doom at $DOOM_REVISION, synced" && ! grep -q '^doom' "$CASE/transcript"; then
-      pass "install fetches the pinned Doom, syncs it, builds vterm, writes the env file, and does none of it twice"
-    else fail "second doom install" "rc=$RC" "$OUT" "$(cat "$CASE/transcript")"; fi
-  else fail "doom install" "rc=$RC" "$OUT" "$(cat "$CASE/transcript")"; fi
-}
-
-test_dooms_environment_file_leaves_out_what_names_one_program() {
-  doom_case; run install
-  local line; line="$(grep '^doom env' "$CASE/transcript")"
-  if grep -qF -- 'HOME\|STATE_DIR' <<<"$line" && grep -qF -- '-d ^CLAUDECODE$ -d ^CLAUDE_CODE_' <<<"$line"; then
-    pass "the env file leaves out the home, the state directory and an agent's variables"
-  else fail "doom env" "$line" "$OUT"; fi
+    if [ "$RC" -eq 0 ] && has "ok          emacs-packages: 2 packages in $p" && ! grep -qE '^compile|fetch|make' "$CASE/transcript"; then
+      pass "install clones, builds and compiles each package after what it needs, and does none of it twice"
+    else fail "second packages install" "rc=$RC" "$OUT" "$(cat "$CASE/transcript")"; fi
+  else fail "packages install" "rc=$RC" "$OUT" "$(cat "$CASE/transcript")"; fi
 }
 
 # Each thing the check reads, taken away or changed after an install, is what
-# the next check names.
-test_the_doom_check_names_what_is_not_as_installed() {
+# the next check names, and the next install puts right.
+test_the_packages_check_names_what_is_not_as_installed() {
   local change want bad=""
   while IFS='|' read -r change want; do
-    doom_case; run install
+    packages_case; run install
     [ "$RC" -eq 0 ] || { bad="$bad [install: $OUT]"; break; }
-    mkdir -p "$Z/config/modules/my/own"
-    (cd "$CASE" && Z="$Z" eval "$change")
+    (cd "$CASE" && P="$Z/emacs/packages" && Z="$Z" P="$P" eval "$change")
     run check
     if [ "$RC" -ne 1 ] || ! has "$want"; then bad="$bad [$change: rc=$RC $OUT]"; fi
+    run install
+    [ "$RC" -eq 0 ] || bad="$bad [$change, then install: rc=$RC $OUT]"
   done <<'CASES'
-rm -rf "$Z/doom/.git"|holds no Doom
-echo 111 >"$Z/doom/.git/HEAD"|is at 111, not the pinned
+rm -rf "$P/top"|top is not installed
+echo 111 >"$P/top/.git/HEAD"|top is at 111, not the pinned 1111111111
+rm "$P/top/.git/HEAD"|top has no commit checked out
+rm "$P/base/.git/zettel-built"|base was not built for this Emacs
+rm "$P/base/base-module.so"|base has no built base-module
 rm "$Z/checkout"|checkout does not link
-rm "$Z/doom/.local/zettel-synced"|were not synced
-echo ";; more" >>module/doom/packages.el|were not synced
-echo ";; mine" >"$Z/config/packages.el"|were not synced
-echo ";; mine" >"$Z/config/modules/my/own/config.el"|were not synced
-rm "$Z/doom/.local/straight/build-30.2/vterm/vterm-module.so"|vterm's module is not built
-rm "$Z/doom/.local/env"|your shell's environment for Emacs, is not written
+mkdir "$P/gone"|gone is installed and no manifest names it
+rm -rf "$P/top" "$P/base"|base is not installed, and 1 more
+sed -i.bak 's/m\/\*\.el/n.el/' module/emacs/packages.json|top was not built for this Emacs
 CASES
-  if [ -z "$bad" ]; then pass "the doom check names each thing that is not as the install left it"; else fail "doom check" "$bad"; fi
+  if [ -z "$bad" ]; then pass "the packages check names each thing that is not as installed, and install puts it right"; else fail "packages check" "$bad"; fi
 }
 
-test_another_build_of_emacs_syncs_doom_again() {
-  doom_case; run install
-  EXTRA_ENV="STUB_EMACS_BUILD=def" run check
-  if [ "$RC" -eq 1 ] && has "were not synced"; then pass "packages another Emacs compiled are synced again"; else fail "emacs build" "rc=$RC" "$OUT"; fi
+test_a_new_commit_builds_the_package_and_what_needs_it_again() {
+  packages_case; run install; : >"$CASE/transcript"
+  sed -i.bak "s/$C2/$C3/" "$CASE/module/emacs/packages.json"
+  run install
+  if [ "$RC" -eq 0 ] && ran "base.git $C3" && ! ran "top.git" && [ "$(grep -c '^compile' "$CASE/transcript")" -eq 2 ]; then
+    pass "a package at a new commit is fetched, and it and what needs it are compiled again"
+  else fail "new commit" "rc=$RC" "$OUT" "$(cat "$CASE/transcript")"; fi
 }
 
-test_a_failed_doom_install_says_which_step_and_stays_unsynced() {
+test_another_build_of_emacs_compiles_the_packages_again() {
+  packages_case; run install; : >"$CASE/transcript"
+  EXTRA_ENV="STUB_EMACS_BUILD=def" run install
+  if [ "$RC" -eq 0 ] && [ "$(grep -c '^compile' "$CASE/transcript")" -eq 2 ] && ! ran fetch; then
+    pass "packages another Emacs compiled are compiled again, and not fetched again"
+  else fail "emacs build" "rc=$RC" "$OUT" "$(cat "$CASE/transcript")"; fi
+}
+
+test_a_failed_packages_install_says_which_step_and_leaves_no_stamp() {
   local env want bad=""
   while IFS='|' read -r env want; do
-    doom_case
+    packages_case
     EXTRA_ENV="$env" run install
-    if [ "$RC" -ne 1 ] || ! has "$want" || [ -e "$Z/doom/.local/zettel-synced" ]; then bad="$bad [$env: rc=$RC $OUT]"; fi
+    if [ "$RC" -ne 1 ] || ! has "$want" || [ -e "$Z/emacs/packages/base/.git/zettel-built" ] || [ -e "$Z/emacs/packages/top" ]; then bad="$bad [$env: rc=$RC $OUT]"; fi
   done <<'CASES'
-STUB_FETCH_EXIT=1|from https://example.test/doom.git failed
-STUB_SYNC_EXIT=254|failed (exit 254)
-STUB_SYNC_NO_VTERM=1|the sync installed no vterm
-STUB_MAKE_NO_MODULE=1|the build made no vterm module
+STUB_FETCH_EXIT=1|fetching base at 2222222222222222222222222222222222222222 from https://example.test/base.git failed
+STUB_CHECKED_OUT=444|packages/base is at 444, not the pinned 2222222222222222222222222222222222222222
+STUB_MAKE_NO_MODULE=1|the build made no base-module
+STUB_COMPILE_EXIT=255|source.el:1:2: broken
+STUB_COMPILE_EXIT=255|compiling base in
 CASES
-  if [ -z "$bad" ]; then pass "a failed doom install names its step and leaves no sync stamp"; else fail "doom failures" "$bad"; fi
+  if [ -z "$bad" ]; then pass "a failed packages install names its step, builds nothing after it and leaves no stamp"; else fail "packages failures" "$bad"; fi
 }
 
-test_doom_waits_for_the_emacs_that_runs_it() {
-  doom_case; rm "$CASE/stubs/emacs"
+test_the_packages_wait_for_the_emacs_that_compiles_them() {
+  packages_case; rm "$CASE/stubs/emacs"
   run check
-  if [ "$RC" -eq 1 ] && has "missing     doom: Doom's packages are built by the Emacs Zettel runs on, which is not installed"; then
-    pass "doom without its Emacs is missing, and says so"
+  if [ "$RC" -eq 1 ] && has "missing     emacs-packages: the packages are compiled by the Emacs Zettel runs on, which is not installed"; then
+    pass "the packages without their Emacs are missing, and say so"
   else fail "no emacs" "rc=$RC" "$OUT"; fi
 }
 
+test_the_users_packages_are_installed_beside_zettels_and_removed_with_their_name() {
+  packages_case; users_packages "$(package mine "$C3" ', "needs": ["top"]')"
+  run install
+  local p="$Z/emacs/packages"
+  if [ "$RC" -eq 0 ] && ran "compile [mine] [$p/mine] [*.el] [$p/base] [$p/top/lisp]" && has "3 packages in"; then
+    users_packages ""
+    run install
+    if [ "$RC" -eq 0 ] && [ ! -e "$p/mine" ] && [ -d "$p/top" ] && has "removed mine, which no manifest names"; then
+      pass "a package the user names is installed with what it needs, and removed once it is not named"
+    else fail "user package removed" "rc=$RC" "$OUT"; fi
+  else fail "user package" "rc=$RC" "$OUT" "$(cat "$CASE/transcript")"; fi
+}
+
+test_a_users_manifest_that_breaks_the_shape_is_theirs_to_correct() {
+  local packages want bad=""
+  while IFS='|' read -r packages want; do
+    packages_case; users_packages "$packages"
+    run check
+    if [ "$RC" -ne 1 ] || ! has "needs-user" || ! has "$want" || ! has "correct $Z/config/packages.json"; then bad="$bad [$packages: rc=$RC $OUT]"; fi
+  done <<CASES
+{"name": "x"|is not a list of packages
+{"repo": "https://x"}|every package needs a "name"
+$(package ../x "$C3")|../x: a name is lower-case letters
+$(package top "$C3")|top: Zettel installs it already
+$(package x "$C3"), $(package x "$C3")|x: named twice
+$(package x master)|x: "commit" is a full commit hash of 40 digits
+{"name": "x", "commit": "$C3", "repo": "git@example.test:x"}|x: "repo" is the https address
+$(package x "$C3" ', "lisp": "../y"')|x: "lisp" is a directory in the repository
+$(package x "$C3" ', "files": ["/etc/*"]')|x: "files" is a list of wildcards
+$(package x "$C3" ', "files": "a.el"')|x: "files" is a list of wildcards
+$(package x "$C3" ', "needs": ["y"]')|x: needs y, which no manifest names
+$(package x "$C3" ', "needs": ["y"]'), $(package y "$C3" ', "needs": ["x"]')|x, y: each needs another of these first
+$(package x "$C3" ', "cmake_module": 1')|x: "cmake_module" is the name
+$(package x "$C3" ', "branch": "main"')|x: "branch" means nothing here
+CASES
+  if [ -z "$bad" ]; then pass "each way a user's manifest breaks the shape is named, and left to them"; else fail "user manifest" "$bad"; fi
+}
+
+test_zettels_own_broken_manifest_fails() {
+  packages_case; echo '{"packages": 1}' >"$CASE/module/emacs/packages.json"
+  run check
+  local first="$OUT"
+  rm "$CASE/module/emacs/packages.json"; run check
+  if grep -q 'failed .*packages.json is not a list of packages: it holds no "packages" list' <<<"$first" && has "packages.json, which names Emacs's packages, is not there"; then
+    pass "a broken or missing manifest of Zettel's own fails"
+  else fail "own manifest" "$first" "$OUT"; fi
+}
+
 test_a_file_of_the_users_at_the_checkout_link_is_never_replaced() {
-  doom_case; mkdir -p "$Z/checkout"; echo mine >"$Z/checkout/f"
+  packages_case; mkdir -p "$Z/checkout"; echo mine >"$Z/checkout/f"
   run install
   if [ "$RC" -eq 1 ] && has "$Z/checkout is not a link of Zettel's" && [ "$(cat "$Z/checkout/f")" = mine ]; then
     pass "a directory where the checkout link goes is refused, never replaced"
   else fail "checkout in the way" "rc=$RC" "$OUT"; fi
 }
 
-test_uninstall_removes_doom_and_keeps_the_users_configuration() {
-  doom_case; run install
+test_uninstall_removes_the_packages_and_keeps_the_users_configuration() {
+  packages_case; run install
   mkdir -p "$Z/config"; echo mine >"$Z/config/config.el"
   run uninstall
-  if [ ! -e "$Z/doom" ] && [ ! -L "$Z/checkout" ] && [ "$(cat "$Z/config/config.el")" = mine ]; then
-    pass "uninstall removes Doom and the checkout link, and keeps the user's configuration"
-  else fail "doom uninstall" "rc=$RC" "$OUT"; fi
+  if [ ! -e "$Z/emacs" ] && [ ! -L "$Z/checkout" ] && [ "$(cat "$Z/config/config.el")" = mine ]; then
+    pass "uninstall removes the packages and the checkout link, and keeps the user's configuration"
+  else fail "packages uninstall" "rc=$RC" "$OUT"; fi
 }
 
-# A linked worktree goes once its work lands, so the default home's Doom always
+test_the_modules_own_packages_honor_the_shape_and_the_adapter_pins_the_same() {
+  local bad name commit
+  # shellcheck source=/dev/null
+  bad="$(REQUIREMENTS_SH_LIB=1 source "$RUNNER"; package_problems "$MODULE/emacs/packages.json" '{"packages": []}')"
+  while read -r name commit; do
+    [ "$(jq -r --arg n "$name" '.packages[] | select(.name == $n) | .commit' "$MODULE/emacs/packages.json")" = "$commit" ] || bad="$bad [the adapter pins $name to '$commit']"
+  done < <(sed -n 's/^ *(package! \([^ ]*\)\(.*:pin "\([0-9a-f]*\)"\)\{0,1\}.*/\1 \3/p' "$MODULE/doom/app/zettel/packages.el")
+  grep -q 'package!' "$MODULE/doom/app/zettel/packages.el" || bad="$bad [the adapter declares nothing]"
+  if [ -z "$bad" ]; then pass "every package Zettel names is pinned in the shape, and the Doom adapter pins the same commits"; else fail "the module's packages" "$bad"; fi
+}
+
+# ---------------------------------------------------------------------------
+# env_file.
+# ---------------------------------------------------------------------------
+
+# env_case: a case whose emacs stub writes the file it is given, unless
+# STUB_ENV_EXIT fails it.
+env_case() {
+  new_case; manifest '[{"id": "shell", "kind": "env_file", "why": "w", "profile": "run", "platforms": ["darwin"]}]'
+  cat >"$CASE/stubs/emacs" <<'EOF'
+#!/bin/bash
+printf 'emacs' >>"$STUB_DIR/../transcript"; printf ' [%s]' "$@" >>"$STUB_DIR/../transcript"; echo >>"$STUB_DIR/../transcript"
+[ -z "${STUB_ENV_EXIT:-}" ] || { echo "SHELL is nil" >&2; exit "$STUB_ENV_EXIT"; }
+for file; do :; done
+mkdir -p "$(dirname "$file")"; echo '("A=1")' >"$file"
+EOF
+  chmod +x "$CASE/stubs/emacs"
+}
+
+test_install_writes_the_shells_environment_once() {
+  env_case; run install
+  local module; module="$(cd "$CASE/module" && pwd -P)"
+  if [ "$RC" -eq 0 ] && ran "[--load] [$module/emacs/zettel-env.el] [--eval] [(zettel-env-write-command)] [$Z/state/env]" && [ -s "$Z/state/env" ]; then
+    : >"$CASE/transcript"; run install
+    if [ "$RC" -eq 0 ] && ! grep -q '^emacs' "$CASE/transcript"; then
+      run uninstall
+      if [ ! -e "$Z/state/env" ]; then pass "install writes the shell's environment once, and uninstall removes it"; else fail "env uninstall" "$OUT"; fi
+    else fail "second env install" "rc=$RC" "$OUT"; fi
+  else fail "env install" "rc=$RC" "$OUT" "$(cat "$CASE/transcript")"; fi
+}
+
+test_an_environment_that_cannot_be_read_fails_with_why() {
+  env_case
+  EXTRA_ENV="STUB_ENV_EXIT=255" run install
+  local first="$OUT" rc="$RC"
+  rm "$CASE/stubs/emacs"; run install
+  if [ "$rc" -eq 1 ] && grep -qF "SHELL is nil" <<<"$first" && grep -qF "writing $Z/state/env failed" <<<"$first" \
+     && [ "$RC" -eq 1 ] && has "your environment is read by the Emacs Zettel runs on, which is not installed"; then
+    pass "an environment that cannot be read fails, saying why"
+  else fail "env failure" "rc=$rc $RC" "$first" "$OUT"; fi
+}
+
+# A linked worktree goes once its work lands, so the default home's Emacs always
 # runs the main checkout's module; a home of its own runs what installed it.
 test_the_installed_module_is_the_main_checkouts_unless_the_home_is_named() {
   local bad="" got home from want
@@ -1409,14 +1520,6 @@ test_the_installed_module_is_the_main_checkouts_unless_the_home_is_named() {
 /h2 linked linked
 CASES
   if [ -z "$bad" ]; then pass "the installed module is the main checkout's, or a named home's own"; else fail "installed_module:$bad"; fi
-}
-
-# A package fetched at whatever its branch holds today would make two installs
-# of one commit differ.
-test_every_package_zettels_doom_adds_is_pinned() {
-  local bad
-  bad="$(grep -n '^ *(package!' "$MODULE/doom/packages.el" "$MODULE/packages.el" | grep -v ':pin "[0-9a-f]\{40\}"' || true)"
-  if [ -z "$bad" ]; then pass "every package Zettel's Doom adds is pinned to a commit"; else fail "packages with no :pin on their line:" "$bad"; fi
 }
 
 # ---------------------------------------------------------------------------
@@ -2588,6 +2691,33 @@ test_uninstall_removes_the_service() {
      && ran "systemctl --user disable --now com.example.svc.service" && [ "$(grep -c "systemctl --user daemon-reload" "$CASE/transcript")" -eq 2 ]; then
     pass "uninstall stops and disables the systemd service, removes its unit and binary, and reloads systemd"
   else fail "systemd service uninstall" "rc=$RC" "$OUT" "$(cat "$CASE/transcript")"; fi
+}
+
+test_uninstall_removes_a_socket_holder_after_the_services_on_it() {
+  local bootouts
+  new_case
+  write_stub build 'mkdir -p "$Z/bin" && printf "#!/bin/sh\n" >"$Z/bin/svc" && chmod +x "$Z/bin/svc"'
+  manifest "[$HOLDER_ENTRY, $SVC_ENTRY]"
+  run install
+  : >"$CASE/transcript"
+  run uninstall
+  bootouts="$(grep "launchctl bootout" "$CASE/transcript")"
+  if [ "$RC" -eq 0 ] && [ ! -e "$CASE/home/Library/LaunchAgents/com.example.hold.plist" ] \
+     && has "uninstall: removed $CASE/home/Library/LaunchAgents/com.example.hold.plist" \
+     && case "$(tail -1 <<<"$bootouts")" in *com.example.hold*) true ;; *) false ;; esac; then
+    pass "uninstall boots a socket holder out after the services that stand on it and removes its definition"
+  else fail "holder uninstall" "rc=$RC" "$OUT" "$(cat "$CASE/transcript")"; fi
+  : >"$CASE/transcript"
+  run uninstall
+  if [ "$RC" -eq 0 ] && ! has "com.example.hold"; then pass "uninstall says nothing of a socket holder that is not installed"
+  else fail "absent holder uninstall" "rc=$RC" "$OUT" "$(cat "$CASE/transcript")"; fi
+}
+
+test_uninstall_removes_a_built_app() {
+  new_case; manifest "[$APP_BUILD]"; mkdir -p "$Z/Helper.app/Contents"
+  run uninstall
+  if [ "$RC" -eq 0 ] && [ ! -e "$Z/Helper.app" ] && has "uninstall: removed $Z/Helper.app"; then pass "uninstall removes an app the install built"
+  else fail "app uninstall" "rc=$RC" "$OUT"; fi
 }
 
 # command_service_case: a service whose program is an installed command, with

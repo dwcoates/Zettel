@@ -345,7 +345,8 @@ var Suites = []Suite{
 	{Name: "store-reset-harness", Kind: Script, Path: "bin/test-store-reset.sh", Harness: true, Reuse: scripts(moduleScripts)},
 	{Name: "home-lib-harness", Kind: Script, Path: "bin/test-lib-home.sh", Harness: true, NeverReused: "it walks the whole module for every file that spells a default path of Zettel's home"},
 	{Name: "zettel-emacs-harness", Kind: Script, Path: "bin/test-zettel-emacs.sh", Harness: true,
-		Reuse: scripts(moduleScripts, "bin/zettel-emacs", "bin/zettel-doom", "launcher/EmacsStarter/")},
+		Reuse: scripts(moduleScripts, "bin/zettel-emacs", "bin/zettel-emacs-refresh", "launcher/EmacsStarter/",
+			"emacs/", "lisp/home.el", "lisp/log-site.el", "lisp/user-config.el", "lisp/keys.el")},
 	{Name: "requirements-harness", Kind: Script, Path: "bin/test-requirements.sh", Harness: true, NeverReused: "it walks the whole module for every requirements.json, so no input set short of the checkout covers it"},
 	{Name: "push-release-harness", Kind: Script, Path: "bin/test-push-release.sh", Harness: true, Reuse: scripts(fakeGitScripts)},
 	{Name: "land-direct-harness", Kind: Script, Path: "bin/test-land-direct.sh", Harness: true, Reuse: scripts(fakeGitScripts)},
@@ -617,8 +618,8 @@ var Suites = []Suite{
 	{Name: "tree-sitter-tldr", Kind: Script, Path: "tree-sitter-tldr/test-tree-sitter-tldr.sh",
 		Reuse: &Reuse{Inputs: []string{"tree-sitter-tldr/", "bin/"}, Generated: []string{"tree-sitter-tldr/node_modules/"}}},
 	// THE LINT GATES, each failing on any warning so none lands to
-	// accumulate. The byte-compiler over lisp/'s sources:
-	{Name: "byte-compile", Kind: Script, Path: "bin/byte-compile.sh", Rules: true, Reuse: harness("lisp/", "bin/compile-prelude.el")},
+	// accumulate. The byte-compiler over lisp/'s and emacs/'s sources:
+	{Name: "byte-compile", Kind: Script, Path: "bin/byte-compile.sh", Rules: true, Reuse: harness("lisp/", "emacs/", "bin/compile-prelude.el")},
 	// shellcheck over every shell script of the module and of the
 	// repository's hooks, .claude scripts and bin/. It reads exactly the
 	// roots `bin/shellcheck.sh --roots` prints (ShellcheckRoots, which
@@ -909,10 +910,10 @@ var AlwaysRunRegions = append([]string{
 	"tree-sitter-tldr/",
 	// The logging module's TS half, which the Vitest suites import.
 	"agent-shim/logging/",
-	// The Doom module files the ERT suite loads, the metaprompt the shim
+	// The Doom module files and the init directory the ERT suite loads, the metaprompt the shim
 	// suite reads, the logging contract ERT reads, the requirement manifest
 	// and timing history the harnesses read.
-	"config.el", "doctor.el", "packages.el", "logging-contract.md",
+	"config.el", "doctor.el", "packages.el", "emacs/", "doom/", "logging-contract.md",
 	"requirements.json", "test_time.csv",
 	// The hooks and the .claude scripts each have their harness.
 	".githooks/", ".claude/",
@@ -1137,10 +1138,10 @@ func Harnesses() []string {
 }
 
 // ertInputs are what every ERT chunk reads beyond its suite's directory: the
-// Doom module files and the data the Emacs layer reads as the shared helpers
+// Doom module files, the init directory and the data the Emacs layer reads as the shared helpers
 // load it.
 var ertInputs = []string{
-	"config.el", "doctor.el", "packages.el", "proto/vocab/", "images/", "skills/", "hooks/",
+	"config.el", "doctor.el", "packages.el", "emacs/", "doom/", "proto/vocab/", "images/", "skills/", "hooks/",
 	"logging-contract.md", "metaprompt.md",
 }
 

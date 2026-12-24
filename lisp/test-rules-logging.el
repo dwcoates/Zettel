@@ -359,6 +359,12 @@ Each result is `(RELATIVE-FILE OWNER FORM)'."
      "tells the user why the daemon refused to send their held prompt now")
     ("keybindings.el" zettel-workspace-reload-config "[zettel] Reloaded %s"
      "confirms the interactive source reload")
+    ("loader.el" zettel-workspace--boot-emit "[zettel] WARNING: %s"
+     "shows a failed part of the boot before core.el's logging is loaded")
+    ("loader.el" zettel-workspace--boot-emit "[zettel] %s"
+     "keeps the boot's notices in *Messages* until core.el's logging is loaded")
+    ("loader.el" zettel-workspace-version "Zettel version: %s"
+     "answers the user's version command")
     ("magit.el" zettel-workspace-magit-copy-commit-link
      "GitHub commit link copied to clipboard: %s"
      "confirms an interactive clipboard write")
@@ -396,7 +402,7 @@ Each result is `(RELATIVE-FILE OWNER FORM)'."
      "zettel: tab-bar set to %s on this frame"
      "confirms the interactive tab-bar layout command")
     ("terminal.el" zettel-workspace-terminal-finished
-     "zettel: the command %s; SPC o t shows its output"
+     "zettel: the command %s; %s shows its output"
      "tells the user the shell code block they ran failed or was interrupted, since its terminal popup closes on exit")
     ("threads.el" zettel-workspace-threads--create "[zettel] Starting a thread…"
      "tells the user their new-thread question was sent")
@@ -544,14 +550,13 @@ Each result is `(RELATIVE-FILE OWNER FORM)'."
     (zettel-workspace--boot-info . 0) (zettel-workspace--boot-warn . 0)
     (zettel-workspace-open-tabs--say . 0))
   "Every log macro, with how many arguments precede its template.
-`zettel-workspace--boot-info', `zettel-workspace--boot-warn' (config.el) and
+`zettel-workspace--boot-info', `zettel-workspace--boot-warn' (loader.el) and
 `zettel-workspace-open-tabs--say' (open-tabs.el) are log macros of their own
 files, passing their template on to a rung.")
 
 (defun zettel-workspace-test-log-site--source-files ()
-  "Every Elisp source of the module: `lisp/*.el' and config.el."
-  (cons (expand-file-name "config.el" zettel-workspace-test--module-root)
-        (directory-files zettel-workspace-test--module-dir t "\\.el\\'")))
+  "Every Elisp source of the module."
+  (directory-files zettel-workspace-test--module-dir t "\\.el\\'"))
 
 (defun zettel-workspace-test-log-site--scan-form (form file enclosing quasi visit)
   "Call VISIT on every log macro call in FORM, read from FILE.
@@ -647,7 +652,7 @@ CALL).  Quoted data holds no calls and is not walked."
     ;; Act
     (dolist (site (plist-get (zettel-workspace-test-log-site--scan) :sites))
       (unless (or (string-prefix-p "test-" (nth 3 site))
-                  (equal (nth 3 site) "config.el")
+                  (equal (nth 3 site) "loader.el")
                   (gethash (car site) zettel-workspace-log-site--expanded))
         (push (format "%s: %s %S" (nth 3 site) (nth 1 site) (nth 2 site)) missing)))
     ;; Assert

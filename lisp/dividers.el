@@ -9,7 +9,7 @@
 ;; same case.  Every other frame keeps its dividers as they were.
 ;;
 ;; Emacs draws the line between two windows in the frame's
-;; `window-divider' faces (Doom turns `window-divider-mode' on, one pixel
+;; `window-divider' faces (a configuration may turn `window-divider-mode' on, one pixel
 ;; right and below) and, where a frame has no divider, in
 ;; `vertical-border'.  Both are frame-level faces no buffer can remap, so
 ;; the frame's own copy of each is set to `zettel-workspace-input-background',
@@ -18,7 +18,7 @@
 ;; dragged where it was.
 ;;
 ;; THE FRAME'S OWN COLORS ARE KEPT IN THE MARK.  A face set with no frame
-;; (config.el's `vertical-border') has no spec to recalculate back to, so
+;; (loader.el's `vertical-border') has no spec to recalculate back to, so
 ;; the frame parameter marking a frame hidden holds each face's foreground
 ;; from before, and the restore puts exactly those back.  A theme loaded
 ;; while a frame is hidden rewrites the faces it defines on that frame:
@@ -49,7 +49,7 @@
 ;;; Code:
 
 ;; Every log call is a log-site macro (log-site.el), needed where this
-;; file is expanded; config.el loads it first.
+;; file is expanded; loader.el loads it first.
 (require 'log-site)
 
 (require 'seq)

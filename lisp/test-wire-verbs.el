@@ -3380,14 +3380,14 @@ recipient."
   (zettel-workspace-test-wire-verbs--with-common
     (should (equal (zettel-workspace-wire-decode-submit-prompt-success
                     (zettel-workspace-test-wire-verbs--parse
-                     "{\"questionSent\":{\"row\":{\"value\":\"row-1\"},\"recipient\":\"main (doom)\"}}"))
-                   '(:arm :question-sent :value (:row (:value "row-1") :recipient "main (doom)"))))))
+                     "{\"questionSent\":{\"row\":{\"value\":\"row-1\"},\"recipient\":\"main (app)\"}}"))
+                   '(:arm :question-sent :value (:row (:value "row-1") :recipient "main (app)"))))))
 
 (ert-deftest zettel-workspace-test-wire-verbs-submit-success-question-sent-needs-row ()
   "A `question_sent' arm that names no row is a contract breach."
   (zettel-workspace-test-wire-verbs--with-common
     (should-error (zettel-workspace-wire-decode-submit-prompt-success
-                   (zettel-workspace-test-wire-verbs--parse "{\"questionSent\":{\"recipient\":\"main (doom)\"}}")))))
+                   (zettel-workspace-test-wire-verbs--parse "{\"questionSent\":{\"recipient\":\"main (app)\"}}")))))
 
 (ert-deftest zettel-workspace-test-wire-verbs-submit-success-question-sent-needs-recipient ()
   "A `question_sent' arm that names no recipient is a contract breach."

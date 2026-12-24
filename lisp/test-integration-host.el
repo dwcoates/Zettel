@@ -2209,7 +2209,7 @@ it."
 BODY.
 MINTED is bound to the ref the command handed to
 `zettel-workspace-verbs-select-minted'.
-The landing and the projectile registration are Doom boundaries: the landing
+The landing and the project registration are boundaries: the landing
 is recorded, never performed."
   (declare (indent 3) (debug (form symbolp symbolp body)))
   `(let* ((conn (zettel-workspace-connect-open (zettel-workspace-itest-daemon-address ,daemon)))

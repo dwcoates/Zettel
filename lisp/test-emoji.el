@@ -576,7 +576,7 @@ guard's UNMOCKED error if not `cl-letf'-ed)."
 The docstring already promised nil here; persp-mode's \"none\" placeholder
 was being returned instead, which owns no log sink."
   (zettel-workspace-test--with-clean-state
-    (cl-letf (((symbol-function '+workspace-current-name) (lambda () "none")))
+    (cl-letf (((symbol-function 'zettel-perspectives-current-name) (lambda () "none")))
       (should-not (zettel-workspace--emoji-log-ws)))))
 
 ;;;; ---- Tests: prepare-commit-msg hook installer ----

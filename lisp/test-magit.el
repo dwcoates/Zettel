@@ -146,7 +146,7 @@ metacharacters are never reachable as shell syntax."
   "Calls `browse-url' with the URL returned by the gh resolver."
   (zettel-workspace-test--with-clean-state
     (let ((browsed nil))
-      (cl-letf (((symbol-function '+workspace-current-name) (lambda () "ws-1"))
+      (cl-letf (((symbol-function 'zettel-perspectives-current-name) (lambda () "ws-1"))
                 ((symbol-function 'zettel-workspace--ws-dir) (lambda (_ws) "/tmp/proj"))
                 ((symbol-function 'zettel-workspace--git-string)
                  (lambda (&rest args)
@@ -165,7 +165,7 @@ metacharacters are never reachable as shell syntax."
 (ert-deftest zettel-workspace-test-open-workspace-pr-errors-when-no-pr ()
   "Signals `user-error' when no PR is associated with the branch."
   (zettel-workspace-test--with-clean-state
-    (cl-letf (((symbol-function '+workspace-current-name) (lambda () "ws-1"))
+    (cl-letf (((symbol-function 'zettel-perspectives-current-name) (lambda () "ws-1"))
               ((symbol-function 'zettel-workspace--ws-dir) (lambda (_ws) "/tmp/proj"))
               ((symbol-function 'zettel-workspace--git-string)
                (lambda (&rest _args) "main"))
@@ -181,7 +181,7 @@ metacharacters are never reachable as shell syntax."
   "Calls magit's status setup with the workspace's project directory."
   (zettel-workspace-test--with-clean-state
     (let ((magit-status-args nil))
-      (cl-letf (((symbol-function '+workspace-current-name) (lambda () "test-ws"))
+      (cl-letf (((symbol-function 'zettel-perspectives-current-name) (lambda () "test-ws"))
                 ((symbol-function 'zettel-workspace--ws-dir) (lambda (_ws) "/tmp/proj"))
                 ((symbol-function 'window-parameter) (lambda (_w _p) nil))
                 ((symbol-function 'magit-status-setup-buffer)
@@ -193,7 +193,7 @@ metacharacters are never reachable as shell syntax."
   "Never calls `split-window' -- magit always replaces the current buffer."
   (zettel-workspace-test--with-clean-state
     (let ((split-calls 0))
-      (cl-letf (((symbol-function '+workspace-current-name) (lambda () "test-ws"))
+      (cl-letf (((symbol-function 'zettel-perspectives-current-name) (lambda () "test-ws"))
                 ((symbol-function 'zettel-workspace--ws-dir) (lambda (_ws) "/tmp/proj"))
                 ((symbol-function 'window-parameter) (lambda (_w _p) nil))
                 ((symbol-function 'magit-status-setup-buffer) #'ignore)
@@ -208,7 +208,7 @@ brings the panels back, and their later close restores that layout."
   (zettel-workspace-test--with-clean-state
     (zettel-workspace--ws-put "test-ws" :project-dir "/tmp/proj")
     (zettel-workspace--ws-put "test-ws" :fullscreen-config 'fake-config)
-    (cl-letf (((symbol-function '+workspace-current-name) (lambda () "test-ws"))
+    (cl-letf (((symbol-function 'zettel-perspectives-current-name) (lambda () "test-ws"))
               ((symbol-function 'window-parameter) (lambda (_w _p) nil))
               ((symbol-function 'magit-status-setup-buffer) #'ignore))
       (zettel-workspace-magit-status-workspace)
@@ -220,7 +220,7 @@ so `magit-status' replaces the current buffer instead of popping a new
 window via the default traditional display behavior."
   (zettel-workspace-test--with-clean-state
     (let ((observed-fn nil))
-      (cl-letf (((symbol-function '+workspace-current-name) (lambda () "test-ws"))
+      (cl-letf (((symbol-function 'zettel-perspectives-current-name) (lambda () "test-ws"))
                 ((symbol-function 'zettel-workspace--ws-dir) (lambda (_ws) "/tmp/proj"))
                 ((symbol-function 'window-parameter) (lambda (_w _p) nil))
                 ((symbol-function 'magit-status-setup-buffer)
@@ -235,7 +235,7 @@ window via the default traditional display behavior."
 is unchanged -- other magit buffers (diffs, logs) keep normal display."
   (zettel-workspace-test--with-clean-state
     (let ((magit-display-buffer-function 'global-default))
-      (cl-letf (((symbol-function '+workspace-current-name) (lambda () "test-ws"))
+      (cl-letf (((symbol-function 'zettel-perspectives-current-name) (lambda () "test-ws"))
                 ((symbol-function 'zettel-workspace--ws-dir) (lambda (_ws) "/tmp/proj"))
                 ((symbol-function 'window-parameter) (lambda (_w _p) nil))
                 ((symbol-function 'magit-status-setup-buffer) #'ignore))
@@ -248,7 +248,7 @@ is unchanged -- other magit buffers (diffs, logs) keep normal display."
 buffer rather than failing on the dedicated side window."
   (zettel-workspace-test--with-clean-state
     (let ((selected-window-arg nil))
-      (cl-letf (((symbol-function '+workspace-current-name) (lambda () "test-ws"))
+      (cl-letf (((symbol-function 'zettel-perspectives-current-name) (lambda () "test-ws"))
                 ((symbol-function 'zettel-workspace--ws-dir) (lambda (_ws) "/tmp/proj"))
                 ((symbol-function 'window-parameter)
                  (lambda (_win param)
@@ -265,7 +265,7 @@ buffer rather than failing on the dedicated side window."
 `select-window' -- magit replaces the current buffer in place."
   (zettel-workspace-test--with-clean-state
     (let ((select-calls 0))
-      (cl-letf (((symbol-function '+workspace-current-name) (lambda () "test-ws"))
+      (cl-letf (((symbol-function 'zettel-perspectives-current-name) (lambda () "test-ws"))
                 ((symbol-function 'zettel-workspace--ws-dir) (lambda (_ws) "/tmp/proj"))
                 ((symbol-function 'window-parameter)
                  (lambda (_win _param) nil))
@@ -278,12 +278,12 @@ buffer rather than failing on the dedicated side window."
 (ert-deftest zettel-workspace-test-magit-status-workspace-falls-back-to-default-directory ()
   "When the workspace is untracked (zettel-workspace--ws-dir errors), falls back
 to `default-directory' so magit still opens without signalling.
-Repro: SPC g g from the main \"doom\" workspace or after a workspace's
+Repro: SPC g g from the main workspace or after a workspace's
 hash entry has been killed."
   (zettel-workspace-test--with-clean-state
     (let ((magit-status-args nil)
           (default-directory "/tmp/fallback-dir/"))
-      (cl-letf (((symbol-function '+workspace-current-name) (lambda () "untracked-ws"))
+      (cl-letf (((symbol-function 'zettel-perspectives-current-name) (lambda () "untracked-ws"))
                 ((symbol-function 'window-parameter) (lambda (_w _p) nil))
                 ((symbol-function 'magit-status-setup-buffer)
                  (lambda (&rest args) (setq magit-status-args args))))
@@ -296,7 +296,7 @@ so no STUB-CREATE entry leaks into the workspace state table."
   (zettel-workspace-test--with-clean-state
     (let ((ws-put-calls 0)
           (default-directory "/tmp/fallback-dir/"))
-      (cl-letf (((symbol-function '+workspace-current-name) (lambda () "untracked-ws"))
+      (cl-letf (((symbol-function 'zettel-perspectives-current-name) (lambda () "untracked-ws"))
                 ((symbol-function 'window-parameter) (lambda (_w _p) nil))
                 ((symbol-function 'zettel-workspace--ws-put)
                  (lambda (&rest _) (cl-incf ws-put-calls)))
@@ -319,48 +319,48 @@ directories need not exist."
   "Opens magit's status at the main worktree of the workspace's repository."
   (zettel-workspace-test--with-clean-state
     (let ((magit-status-args nil))
-      (zettel-workspace-test-magit--with-common-dir "/repos/doom/.git"
-        (cl-letf (((symbol-function '+workspace-current-name) (lambda () "test-ws"))
-                  ((symbol-function 'zettel-workspace--ws-dir) (lambda (_ws) "/repos/doom-worktrees/feat"))
+      (zettel-workspace-test-magit--with-common-dir "/repos/app/.git"
+        (cl-letf (((symbol-function 'zettel-perspectives-current-name) (lambda () "test-ws"))
+                  ((symbol-function 'zettel-workspace--ws-dir) (lambda (_ws) "/repos/app-worktrees/feat"))
                   ((symbol-function 'window-parameter) (lambda (_w _p) nil))
                   ((symbol-function 'magit-status-setup-buffer)
                    (lambda (&rest args) (setq magit-status-args args))))
           (zettel-workspace-magit-status-main-worktree)
-          (should (equal magit-status-args '("/repos/doom/"))))))))
+          (should (equal magit-status-args '("/repos/app/"))))))))
 
 (ert-deftest zettel-workspace-test-magit-status-main-worktree-resolves-from-workspace-dir ()
   "Resolves the main worktree from the workspace's own directory."
   (zettel-workspace-test--with-clean-state
     (let ((asked nil))
-      (cl-letf (((symbol-function '+workspace-current-name) (lambda () "test-ws"))
-                ((symbol-function 'zettel-workspace--ws-dir) (lambda (_ws) "/repos/doom-worktrees/feat"))
+      (cl-letf (((symbol-function 'zettel-perspectives-current-name) (lambda () "test-ws"))
+                ((symbol-function 'zettel-workspace--ws-dir) (lambda (_ws) "/repos/app-worktrees/feat"))
                 ((symbol-function 'zettel-workspace--main-worktree-for-dir)
-                 (lambda (dir) (push dir asked) "/repos/doom"))
+                 (lambda (dir) (push dir asked) "/repos/app"))
                 ((symbol-function 'window-parameter) (lambda (_w _p) nil))
                 ((symbol-function 'magit-status-setup-buffer) #'ignore))
         (zettel-workspace-magit-status-main-worktree)
-        (should (equal asked '("/repos/doom-worktrees/feat")))))))
+        (should (equal asked '("/repos/app-worktrees/feat")))))))
 
 (ert-deftest zettel-workspace-test-magit-status-main-worktree-untracked-resolves-from-default-directory ()
   "An untracked workspace resolves the main worktree from `default-directory'."
   (zettel-workspace-test--with-clean-state
     (let ((asked nil)
-          (default-directory "/repos/doom-worktrees/other/"))
-      (cl-letf (((symbol-function '+workspace-current-name) (lambda () "untracked-ws"))
+          (default-directory "/repos/app-worktrees/other/"))
+      (cl-letf (((symbol-function 'zettel-perspectives-current-name) (lambda () "untracked-ws"))
                 ((symbol-function 'zettel-workspace--main-worktree-for-dir)
-                 (lambda (dir) (push dir asked) "/repos/doom"))
+                 (lambda (dir) (push dir asked) "/repos/app"))
                 ((symbol-function 'window-parameter) (lambda (_w _p) nil))
                 ((symbol-function 'magit-status-setup-buffer) #'ignore))
         (zettel-workspace-magit-status-main-worktree)
-        (should (equal asked '("/repos/doom-worktrees/other/")))))))
+        (should (equal asked '("/repos/app-worktrees/other/")))))))
 
 (ert-deftest zettel-workspace-test-magit-status-main-worktree-binds-same-window-display-fn ()
   "Opens with the same-window display function, exactly as `SPC g g' does."
   (zettel-workspace-test--with-clean-state
     (let ((observed-fn nil))
-      (zettel-workspace-test-magit--with-common-dir "/repos/doom/.git"
-        (cl-letf (((symbol-function '+workspace-current-name) (lambda () "test-ws"))
-                  ((symbol-function 'zettel-workspace--ws-dir) (lambda (_ws) "/repos/doom-worktrees/feat"))
+      (zettel-workspace-test-magit--with-common-dir "/repos/app/.git"
+        (cl-letf (((symbol-function 'zettel-perspectives-current-name) (lambda () "test-ws"))
+                  ((symbol-function 'zettel-workspace--ws-dir) (lambda (_ws) "/repos/app-worktrees/feat"))
                   ((symbol-function 'window-parameter) (lambda (_w _p) nil))
                   ((symbol-function 'magit-status-setup-buffer)
                    (lambda (&rest _) (setq observed-fn magit-display-buffer-function))))
@@ -370,10 +370,10 @@ directories need not exist."
 (ert-deftest zettel-workspace-test-magit-status-main-worktree-keeps-fullscreen-config ()
   "A tracked workspace's `:fullscreen-config' is kept, exactly as `SPC g g' does."
   (zettel-workspace-test--with-clean-state
-    (zettel-workspace--ws-put "test-ws" :project-dir "/repos/doom-worktrees/feat")
+    (zettel-workspace--ws-put "test-ws" :project-dir "/repos/app-worktrees/feat")
     (zettel-workspace--ws-put "test-ws" :fullscreen-config 'fake-config)
-    (zettel-workspace-test-magit--with-common-dir "/repos/doom/.git"
-      (cl-letf (((symbol-function '+workspace-current-name) (lambda () "test-ws"))
+    (zettel-workspace-test-magit--with-common-dir "/repos/app/.git"
+      (cl-letf (((symbol-function 'zettel-perspectives-current-name) (lambda () "test-ws"))
                 ((symbol-function 'window-parameter) (lambda (_w _p) nil))
                 ((symbol-function 'magit-status-setup-buffer) #'ignore))
         (zettel-workspace-magit-status-main-worktree)
@@ -385,7 +385,7 @@ directories need not exist."
     (let ((magit-calls 0)
           (logged nil))
       (zettel-workspace-test-magit--with-common-dir "fatal: not a git repository"
-        (cl-letf (((symbol-function '+workspace-current-name) (lambda () "test-ws"))
+        (cl-letf (((symbol-function 'zettel-perspectives-current-name) (lambda () "test-ws"))
                   ((symbol-function 'zettel-workspace--ws-dir) (lambda (_ws) "/tmp/nowhere"))
                   ((symbol-function 'window-parameter) (lambda (_w _p) nil))
                   ((symbol-function 'zettel-workspace--emit-error)
@@ -404,7 +404,7 @@ directories need not exist."
     (zettel-workspace--ws-put "test-ws" :fullscreen-config 'fake-config)
     (let ((select-calls 0))
       (zettel-workspace-test-magit--with-common-dir "fatal: not a git repository"
-        (cl-letf (((symbol-function '+workspace-current-name) (lambda () "test-ws"))
+        (cl-letf (((symbol-function 'zettel-perspectives-current-name) (lambda () "test-ws"))
                   ((symbol-function 'window-parameter)
                    (lambda (_win param) (and (eq param 'window-side) 'left)))
                   ((symbol-function 'window-main-window) (lambda (&rest _) 'fake-main))
@@ -425,15 +425,13 @@ directories need not exist."
       (zettel-workspace-magit-status-main-worktree)
       (should (= (length target-fns) 2))
       (should (eq (car target-fns) #'zettel-workspace--magit-main-worktree-target))
-      (should (equal (funcall (cadr target-fns) "ws" "/repos/doom-worktrees/feat")
-                     "/repos/doom-worktrees/feat")))))
+      (should (equal (funcall (cadr target-fns) "ws" "/repos/app-worktrees/feat")
+                     "/repos/app-worktrees/feat")))))
 
 (ert-deftest zettel-workspace-test-magit-status-main-worktree-bound-to-spc-g-G ()
-  "`SPC g G' names the main-worktree command in the module's leader bindings."
-  (with-temp-buffer
-    (insert-file-contents (expand-file-name "magit.el" zettel-workspace-test--module-dir))
-    (should (re-search-forward
-             "\"g G\" #'zettel-workspace-magit-status-main-worktree" nil t))))
+  "`SPC g G' runs the main-worktree command."
+  (should (eq (lookup-key zettel-leader-map (kbd "g G"))
+              'zettel-workspace-magit-status-main-worktree)))
 
 ;;;; ---- Tests: zettel-workspace-magit-status-workspace (fullscreen panel handling) ----
 
@@ -445,7 +443,7 @@ webview window."
     (zettel-workspace--ws-put "test-ws" :input-buffer 'fake-input-buf)
     (zettel-workspace--ws-put "test-ws" :frontend-buffer 'fake-webview-buf)
     (let ((closed-bufs '()))
-      (cl-letf (((symbol-function '+workspace-current-name) (lambda () "test-ws"))
+      (cl-letf (((symbol-function 'zettel-perspectives-current-name) (lambda () "test-ws"))
                 ((symbol-function 'window-parameter) (lambda (_w _p) nil))
                 ((symbol-function 'zettel-workspace--panels-visible-p) (lambda () t))
                 ((symbol-function 'zettel-workspace--close-buffer-window)
@@ -466,7 +464,7 @@ display succeeds."
     (zettel-workspace--ws-put "test-ws" :input-buffer 'fake-input-buf)
     (zettel-workspace--ws-put "test-ws" :frontend-buffer 'fake-webview-buf)
     (let ((dedicate-args nil))
-      (cl-letf (((symbol-function '+workspace-current-name) (lambda () "test-ws"))
+      (cl-letf (((symbol-function 'zettel-perspectives-current-name) (lambda () "test-ws"))
                 ((symbol-function 'window-parameter) (lambda (_w _p) nil))
                 ((symbol-function 'zettel-workspace--panels-visible-p) (lambda () t))
                 ((symbol-function 'zettel-workspace--close-buffer-window) #'ignore)
@@ -487,7 +485,7 @@ magit-status."
     (zettel-workspace--ws-put "test-ws" :input-buffer 'fake-input-buf)
     (zettel-workspace--ws-put "test-ws" :frontend-buffer 'fake-webview-buf)
     (let ((selected-wins '()))
-      (cl-letf (((symbol-function '+workspace-current-name) (lambda () "test-ws"))
+      (cl-letf (((symbol-function 'zettel-perspectives-current-name) (lambda () "test-ws"))
                 ((symbol-function 'window-parameter) (lambda (_w _p) nil))
                 ((symbol-function 'zettel-workspace--panels-visible-p) (lambda () t))
                 ((symbol-function 'zettel-workspace--close-buffer-window) #'ignore)
@@ -507,7 +505,7 @@ the webview."
     (zettel-workspace--ws-put "test-ws" :project-dir "/tmp/proj")
     (zettel-workspace--ws-put "test-ws" :input-buffer 'fake-input-buf)
     (let ((close-calls 0))
-      (cl-letf (((symbol-function '+workspace-current-name) (lambda () "test-ws"))
+      (cl-letf (((symbol-function 'zettel-perspectives-current-name) (lambda () "test-ws"))
                 ((symbol-function 'window-parameter) (lambda (_w _p) nil))
                 ((symbol-function 'zettel-workspace--panels-visible-p) (lambda () nil))
                 ((symbol-function 'zettel-workspace--close-buffer-window)
@@ -523,7 +521,7 @@ close."
     (zettel-workspace--ws-put "test-ws" :project-dir "/tmp/proj")
     ;; :input-buffer and :frontend-buffer left nil
     (let ((close-calls 0))
-      (cl-letf (((symbol-function '+workspace-current-name) (lambda () "test-ws"))
+      (cl-letf (((symbol-function 'zettel-perspectives-current-name) (lambda () "test-ws"))
                 ((symbol-function 'window-parameter) (lambda (_w _p) nil))
                 ((symbol-function 'zettel-workspace--panels-visible-p) (lambda () t))
                 ((symbol-function 'zettel-workspace--close-buffer-window)
@@ -578,7 +576,7 @@ loop for good."
 (ert-deftest zettel-workspace-test-magit-status-same-window-binds-same-window-display-fn ()
   "Binds `magit-display-buffer-function' to the same-window helper for the
 `magit-status' call, so the status buffer replaces the current window
-instead of splitting via Doom's traditional display behavior."
+instead of splitting via the traditional display behavior."
   (let ((observed-fn nil))
     (cl-letf (((symbol-function 'magit-status-setup-buffer)
                (lambda (&rest _)
@@ -827,7 +825,7 @@ and log."
 
 ;;;; ---- Tests: GitHub commit-link commands ----
 ;;
-;; Both are interactive commands bound in this file's own `map!' (the magit
+;; Both are interactive commands bound in magit.el itself (the magit
 ;; transient's "g O" / "g C"), so they are live entry points with no elisp
 ;; caller.  These pin them against a dead-code sweep.
 
@@ -953,12 +951,12 @@ current, as magit's does when it restores a configuration."
          (elsewhere (generate-new-buffer " *restored*"))
          (calls nil) (infos nil) (errors nil))
      (unwind-protect
-         (cl-letf (((symbol-function '+workspace-current-name) (lambda () "ws-1"))
+         (cl-letf (((symbol-function 'zettel-perspectives-current-name) (lambda () "ws-1"))
                    ((symbol-function 'magit-restore-window-configuration)
                     (lambda (&rest _)
                       (push (list :restore (current-buffer)) calls)
                       (set-buffer elsewhere)))
-                   ((symbol-function '+magit/quit-all)
+                   ((symbol-function 'zettel-workspace-magit-kill-buffers)
                     (lambda () (push (list :quit-all (current-buffer)) calls)))
                    ((symbol-function 'zettel-workspace--emit-info)
                     (zettel-workspace-test--record-into infos))
@@ -1009,6 +1007,26 @@ buffer."
     (should (null infos))
     (should (equal errors
                    '("elisp.magit.status-quit ws=ws-1 buffer=magit: repo mode=magit-log-mode cause=not-a-magit-status-buffer")))))
+
+(ert-deftest zettel-workspace-test-magit-kill-buffers-waits-for-a-running-git ()
+  "Every magit buffer is killed, one still running git only once it has ended."
+  (let ((idle (generate-new-buffer "magit: idle")) (busy (generate-new-buffer "magit: busy"))
+        (running t) (later nil))
+    (unwind-protect
+        (cl-letf (((symbol-function 'magit-mode-get-buffers) (lambda () (list idle busy)))
+                  ((symbol-function 'zettel-workspace--magit-busy-p)
+                   (lambda (buffer) (and (eq buffer busy) running)))
+                  ((symbol-function 'run-with-timer)
+                   (lambda (_delay _repeat fn &rest args) (push (cons fn args) later))))
+          ;; Act
+          (zettel-workspace-magit-kill-buffers)
+          ;; Assert
+          (should-not (buffer-live-p idle))
+          (should (buffer-live-p busy))
+          (setq running nil)
+          (apply (caar later) (cdar later))
+          (should-not (buffer-live-p busy)))
+      (mapc (lambda (b) (when (buffer-live-p b) (kill-buffer b))) (list idle busy)))))
 
 (ert-deftest zettel-workspace-test-magit-status-quit-branch-names-each-saved-state ()
   "Each saved configuration state gets its own branch name."

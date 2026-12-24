@@ -57,11 +57,11 @@
 ;;; Code:
 
 ;; Every log call is a log-site macro (log-site.el), needed where this
-;; file is expanded; config.el loads it first.
+;; file is expanded; loader.el loads it first.
 (require 'log-site)
 
 ;; Cross-file forward declarations.  These sources load in the dependency
-;; order config.el establishes and resolve each other's calls at call time,
+;; order loader.el establishes and resolve each other's calls at call time,
 ;; so the declarations below exist for the byte-compiler alone.
 (declare-function zettel-workspace--git-string-quiet "core")
 (declare-function zettel-workspace--now "core" ())
@@ -91,8 +91,11 @@
 (declare-function zettel-workspace-frontend-kill-fn "frontends" (frontend))
 (declare-function zettel-workspace--kill-workspace-buffers "zettel-workspace-commands" (ws))
 (declare-function zettel-workspace-window--delete-buffer-windows "window" (buf &rest keys))
-(declare-function +workspace-exists-p "ext:persp-mode" (name))
-(declare-function +workspace--protected-p "ext:persp-mode" (name))
+(declare-function zettel-perspectives-current-name "perspectives" ())
+(declare-function zettel-perspectives-exists-p "perspectives" (name))
+(declare-function zettel-perspectives-names "perspectives" ())
+(declare-function zettel-perspectives-protected-p "perspectives" (name))
+(declare-function zettel-perspectives-switch "perspectives" (name &optional create))
 (declare-function persp-frames-with-persp "ext:persp-mode" (&optional persp))
 (declare-function persp-other-persps-with-buffer-except-nil "ext:persp-mode" (&optional buff-or-name persp phash del-weak))
 (declare-function persp-update-names-cache "ext:persp-mode" (cache))
@@ -100,7 +103,6 @@
 (declare-function safe-persp-name "ext:persp-mode" (p))
 (declare-function persp-rename "ext:persp-mode" (new-name &optional persp phash))
 (declare-function persp-add-new "ext:persp-mode" (name))
-(declare-function doom-project-root "ext:doom-lib-projects" (&optional dir))
 (declare-function set-persp-parameter "ext:persp-mode" (parameter value &optional persp))
 (declare-function persp-kill "ext:persp-mode" (name))
 (declare-function magit-status "ext:magit" (&optional directory cache))
@@ -110,8 +112,8 @@
 (declare-function zettel-workspace--log-note-workspace-registered "zettel-workspace-core" (ws))
 (declare-function zettel-workspace--ws-name-for-dir "zettel-workspace-worktree" (dir))
 (declare-function zettel-workspace--sidebar-push "sidebar" (&optional force))
-(declare-function doom-real-buffer-list "ext:doom" (&optional buffer-list))
-(declare-function doom-fallback-buffer "ext:doom" ())
+(declare-function zettel-perspectives-real-buffers "perspectives" ())
+(declare-function zettel-perspectives-fallback-buffer "perspectives" ())
 (declare-function zettel-workspace--foreign-owned-buffer-p "zettel-workspace-core" (buf ws))
 (declare-function zettel-workspace--buffer-owner "zettel-workspace-core" (buf))
 (declare-function zettel-workspace--safe-buffer-name "window" (b))
@@ -127,8 +129,13 @@
 (defvar persp-kill-foreign-buffer-behaviour)
 (defvar persp-set-frame-buffer-predicate)
 (defvar persp-autokill-buffer-on-remove)
-(defvar +workspaces-switch-project-function)
-(defvar +workspaces-on-switch-project-behavior)
+(defvar zettel-perspectives-main-name)
+(defvar zettel-perspectives-project-parameter)
+(defvar zettel-perspectives-remember-project-function)
+(defvar zettel-perspectives-show-project-function)
+(defvar zettel-perspectives-switch-project-function)
+(defvar zettel-perspectives-tab-face)
+(defvar zettel-perspectives-tab-selected-face)
 ;; Defined by roster.el; declared special here so this file's hook
 ;; registration byte-compiles standalone (mirrors daemon.el's forward
 ;; declaration of the same abnormal hook).
@@ -461,7 +468,7 @@ Internally uses plist-put (which returns a new list) threaded into puthash.
 Emits an unconditional log line (at info, bypassing
 `zettel-debug') when this call CREATES a fresh hash entry whose
 plist will lack `:project-dir' — the non-workspace stub shape (a plain
-persp such as Doom's default \"main\" auto-vivified by a persp hook).
+persp such as the default \"main\" auto-vivified by a persp hook).
 The workspace renderers (tab-bar, picker) and project-state poller
 filter that shape out entirely, so the log line is a producer
 diagnostic rather than a user-visible-bug warning.  Includes a
@@ -473,7 +480,7 @@ REFUSED — see the body."
   (if (and (eq key :project-dir)
            (zettel-workspace--pseudo-workspace-name-p ws))
       ;; A BUILT-IN PERSPECTIVE MAY NEVER CLAIM A DIRECTORY.  "none" and
-      ;; Doom's "main" are persp-mode's own perspectives, and every reader in
+      ;; the "main" are persp-mode's own perspectives, and every reader in
       ;; this file already documents them as live entries that intentionally
       ;; own no `:project-dir'.  A write is what made that documentation
       ;; false: the live registry on 2026-08-11 held
@@ -489,7 +496,7 @@ REFUSED — see the body."
       ;; shadowing entry never exists to be screened.  Loud rather than
       ;; silent, and the caller trace names the producer.  Deliberately not a
       ;; signal: `zettel-workspace--ws-current-log-name' documents how a signalling
-      ;; persp hook takes `doom-init-ui-hook' down with it, and a rejected
+      ;; persp hook takes Emacs's startup down with it, and a rejected
       ;; registration must not be able to do that.
       (zettel-workspace--info
        '(:zettel-workspace-central "a built-in perspective owns no workspace sink")
@@ -596,7 +603,7 @@ workspaces' — that idiom now over-includes tombstones, so route
 through this filter instead.
 
 A PSEUDO PERSPECTIVE IS NEVER A WORKSPACE CANDIDATE ANYWHERE.  persp-mode's
-own perspectives — `persp-nil-name' (\"none\") and Doom's startup
+own perspectives — `persp-nil-name' (\"none\") and the startup
 perspective (\"main\") — are auto-vivified into the registry by a persp
 hook and were live entries here, so every reader of this list carried
 them: the `SPC p p' switcher OFFERED \"main\" and \"none\" as workspaces to
@@ -649,7 +656,7 @@ every exclusion instead of silently skipping malformed input."
   "Return a live workspace (other than EXCEPT) owning canonical DIR, or nil.
 Enforces the one-live-workspace-per-`:project-dir' invariant: a second
 workspace must not claim a dir a live workspace already owns, since that
-shadowing is what lets a stub (e.g. a Doom-auto-named \"#N\" perspective)
+shadowing is what lets a stub (e.g. an auto-named \"#N\" perspective)
 collide with the real workspace in `zettel-workspace--ws-for-dir'."
   (when dir
     (let ((canonical (zettel-workspace--path-canonical dir)))
@@ -846,13 +853,13 @@ when `persp-names-cache' is unbound (vanilla Emacs / pre-persp init)."
   "Return the list of workspace names visible in the tab-bar.
 Intersection of `persp-names-cache' membership and
 `zettel-workspace--workspaces' registration, minus persp-mode's own
-perspectives (`zettel-workspace--pseudo-workspace-name-p': \"none\" and Doom's
+perspectives (`zettel-workspace--pseudo-workspace-name-p': \"none\" and the
 startup \"main\").  Equivalent to \"all names for which `--ws-open-p' returns
 non-nil\" but computed in one pass.
 
 This is the canonical iteration source for any renderer that
 enumerates the tab-bar (e.g. `status.el's tabline render functions).
-Callers should prefer it over `+workspace-list-names' so Zettel
+Callers should prefer it over `zettel-perspectives-names' so Zettel
 never depends on persp-mode's notion of \"all persps\" — only on its
 own notion of \"workspaces this module owns\".
 
@@ -875,9 +882,9 @@ Returns nil when `persp-names-cache' is unbound."
 
 (defun zettel-workspace--ws-all-names ()
   "Return the raw list of ALL workspace names known to persp-mode.
-Delegates to `+workspace-list-names', returning every persp in the
+Delegates to `zettel-perspectives-names', returning every persp in the
 tab-bar regardless of whether Zettel registered it.  Returns nil
-when `+workspace-list-names' is unbound (persp-mode not loaded).
+before persp-mode has loaded.
 
 Differs from `zettel-workspace--ws-list-names', which intersects the cache
 with `zettel-workspace--workspaces' to yield only zettel-workspace-owned names.
@@ -886,10 +893,10 @@ persps Zettel did not create.  Use `--ws-list-names' for
 renderers that should reflect only Zettel's own workspaces.
 
 This is the persp-mode namespace boundary owned by `workspace.el'.
-Callers must use this function instead of calling `+workspace-list-names'
+Callers must use this function instead of calling `zettel-perspectives-names'
 directly or wrapping it themselves with `fboundp'."
-  (when (fboundp '+workspace-list-names)
-    (+workspace-list-names)))
+  (when (boundp 'persp-names-cache)
+    (zettel-perspectives-names)))
 
 ;;;; ---- Repo grouping + folding -----------------------------------------
 ;;
@@ -1177,7 +1184,7 @@ Used for registered-but-not-yet-started workspaces (render-status nil)."
 ;;
 ;; The functions below are the ONLY place inside Zettel that touches
 ;; persp-mode internals (`persp-names-cache', `persp-kill',
-;; `+workspace-exists-p', `persp-update-names-cache', etc).  See AGENTS.md
+;; `zettel-perspectives-exists-p', `persp-update-names-cache', etc).  See AGENTS.md
 ;; "NEVER manipulate third-party internals from a high-level layer" — the
 ;; wrappers in this section ARE the integration boundary they describe.
 ;; Callers in `commands.el', `status.el', etc. must route
@@ -1266,9 +1273,10 @@ REFUSES (via `zettel-workspace--assert-persp-killable'), before any teardown
 step runs, a workspace whose perspective cannot be killed: one visible in
 another frame, or persp-mode's protected nil perspective.
 
-This function is part of the persp-mode integration boundary owned
-by `workspace.el' (see file Commentary and AGENTS.md).  It never calls
-Doom's `+workspace/kill': see `zettel-workspace--ws-land-then-kill' for why."
+This function is part of the persp-mode integration boundary owned by
+`workspace.el' (see file Commentary and AGENTS.md). It never calls
+another command's kill of the perspective: see
+`zettel-workspace--ws-land-then-kill' for why."
   (zettel-workspace--assert-mergeable-teardown ws)
   (zettel-workspace--assert-persp-killable ws)
   ;; The teardown is under way, so every record it writes from here on is a
@@ -1397,7 +1405,7 @@ passing for an already-merged workspace."
 
 ;;;; ---- persp-mode identity / navigation boundary -----------------------
 ;;
-;; These thin wrappers insulate callers from the +workspace-* API names so
+;; These thin wrappers insulate callers from perspectives.el's names so
 ;; (a) the fboundp guards are written once, in one place; (b) tests stub a
 ;; single symbol instead of juggling `fboundp' and the real function; and
 ;; (c) future persp-mode API changes require only a local edit here.
@@ -1436,17 +1444,17 @@ change in how availability is detected requires only a local edit."
 
 (defun zettel-workspace--ws-current-name ()
   "Return the name of the currently-active workspace, or nil.
-Delegates to `+workspace-current-name' when persp-mode is loaded;
+Delegates to `zettel-perspectives-current-name' when persp-mode is loaded;
 returns nil when that function is unbound (e.g. during tests that
 do not load persp-mode, or early during startup before the workspace
 system is ready).
 
 This is the persp-mode identity boundary owned by `workspace.el'.
 Callers must use this function instead of calling
-`+workspace-current-name' directly or wrapping it themselves with
+`zettel-perspectives-current-name' directly or wrapping it themselves with
 `fboundp'."
-  (and (fboundp '+workspace-current-name)
-       (+workspace-current-name)))
+  (and (fboundp 'get-current-persp)
+       (zettel-perspectives-current-name)))
 
 (defun zettel-workspace--ws-frame-name (frame)
   "Return the name of the workspace FRAME shows, or nil.
@@ -1465,7 +1473,7 @@ name captured at hook-fire time and carried through a timer, a name passed
 down as a function argument.
 
 Use it wherever a name of persp-mode provenance reaches the logging ladder.
-persp-mode's own perspectives (`persp-nil-name' \"none\", Doom's initial
+persp-mode's own perspectives (`persp-nil-name' \"none\", the initial
 \"main\") are live perspectives that are not Zettel workspaces and own no
 `:project-dir', so attributing a record to one asks the ladder to route to a
 sink that does not exist.  Passing nil instead routes the record to the
@@ -1492,7 +1500,7 @@ never nil, so the record never falls to the ladder='s ambient scopes.
   it to nil instead left a record written outside any request, buffer or
   current workspace with no scope at all, a routing error.
 - `zettel-workspace--global-log-scope' for nil and every name Zettel holds no
-  workspace under: persp-mode='s own placeholders (\"none\", Doom='s
+  workspace under: persp-mode='s own placeholders (\"none\", the
   \"main\") name no workspace."
   (if (and ws (or (zettel-workspace--ws-log-name ws) (zettel-workspace--ws-known-p ws)))
       ws
@@ -1503,8 +1511,8 @@ never nil, so the record never falls to the ladder='s ambient scopes.
 `zettel-workspace--ws-current-name' answers a persp-mode question, and
 persp-mode
 answers with its placeholder perspectives too: outside any Zettel
-workspace the current perspective is `persp-nil-name' (\"none\"), and Doom's
-initial perspective is \"main\".  Both are real perspectives that are not
+workspace the current perspective is `persp-nil-name' (\"none\"), or the
+initial one, \"main\".  Both are real perspectives that are not
 Zettel workspaces — `zettel-workspace--ws-project-pollable-p' already
 documents them as live entries that intentionally own no `:project-dir'.
 
@@ -1513,7 +1521,7 @@ selects a durable per-workspace sink, so a name owning no sink makes
 `zettel-workspace--workspace-log-identity' signal — and because every level of
 the
 ladder resolves that identity, a mere debug line would then abort its
-caller.  That is how a persp-activated hook took `doom-init-ui-hook' down
+caller.  That is how a persp-activated hook took Emacs's startup down
 with it.
 
 nil is the correct answer rather than a fallback: a diagnostic emitted while
@@ -1524,20 +1532,20 @@ switch, compare, or resolve directories keep using the unscreened name."
   (zettel-workspace--ws-log-name (zettel-workspace--ws-current-name)))
 
 (defun zettel-workspace--ws-switch (ws &rest args)
-  "Switch the active workspace to WS, passing ARGS to `+workspace-switch'.
-No-op when `+workspace-switch' is not bound (e.g. during tests that do
+  "Switch the active workspace to WS, passing ARGS to `zettel-perspectives-switch'.
+No-op when `zettel-perspectives-switch' is not bound (e.g. during tests that do
 not load persp-mode).  Any error from the underlying call propagates to
 the caller unchanged — silence errors at the call site when needed.
 
-ARGS are forwarded verbatim to `+workspace-switch', which lets callers
+ARGS are forwarded verbatim to `zettel-perspectives-switch', which lets callers
 pass optional flags (e.g., a non-nil second argument to suppress the
-tab-bar flash that `+workspace-switch' normally triggers).
+tab-bar flash that `zettel-perspectives-switch' normally triggers).
 
 This is the persp-mode navigation boundary owned by `workspace.el'.
-Callers must use this function instead of calling `+workspace-switch'
+Callers must use this function instead of calling `zettel-perspectives-switch'
 directly or wrapping it themselves with `fboundp'."
-  (when (fboundp '+workspace-switch)
-    (apply '+workspace-switch ws args)))
+  (when (fboundp 'persp-frame-switch)
+    (apply 'zettel-perspectives-switch ws args)))
 
 ;;;; ---- Transient activation of a background workspace --------------------
 
@@ -1555,7 +1563,7 @@ the macro's job is best-effort focus restoration, and a body that
 already succeeded must not be turned into a failure by the unwind.
 
 ORIG-PERSP MAY BE GONE, killed by BODY itself: a fresh Emacs starts on
-Doom\='s placeholder perspective, which the first workspace built replaces.
+the placeholder perspective, which the first workspace built replaces.
 There is then nothing to switch back to, and nothing failed."
   (when (and orig-persp
              (not (equal orig-persp (zettel-workspace--ws-current-name))))
@@ -1612,10 +1620,10 @@ and are left alone.
 Strips `no-delete-other-windows' and dedication from foreign windows
 first, so a prior workspace's Zettel panel windows — which carry
 both — can be torn down.  When EVERY frame window is foreign, all but
-one are deleted and that one's buffer is swapped to the Doom fallback
+one are deleted and that one's buffer is swapped to the fallback
 buffer, so WS starts from a clean single-window layout instead of
 inheriting the previous workspace's window configuration."
-  (let* ((fallback (and (fboundp 'doom-fallback-buffer) (doom-fallback-buffer)))
+  (let* ((fallback (zettel-perspectives-fallback-buffer))
          (all (window-list nil 'nomini))
          (foreign (cl-remove-if-not
                    (lambda (w)
@@ -1637,7 +1645,7 @@ inheriting the previous workspace's window configuration."
        (t
         (dolist (win (cdr foreign))
           (ignore-errors (delete-window win)))
-        (when (and fallback (car foreign) (window-live-p (car foreign)))
+        (when (and (car foreign) (window-live-p (car foreign)))
           (set-window-buffer (car foreign) fallback)))))))
 
 ;;;; ---- The user's minibuffer holds every automatic frame move -----------
@@ -1820,15 +1828,15 @@ never turn a teardown into an error."
                                :ws ws :reason reason :err (prin1-to-string err))))))
 
 (defun zettel-workspace--ws-main-name ()
-  "Return the name of Doom's main workspace, or nil.
-Reads `+workspaces-main', the variable holding the name Doom assigns to
-the startup workspace.  Returns nil when that variable is unbound or nil
-(e.g. persp-mode not loaded).
+  "Return the name of the main workspace, or nil.
+Reads `zettel-perspectives-main-name', the name of the perspective Emacs
+starts in.
 
 This is the persp-mode main-workspace boundary owned by `workspace.el'.
-Callers must use this function instead of reading `+workspaces-main'
-directly or guarding it themselves with `boundp'."
-  (and (boundp '+workspaces-main) +workspaces-main))
+Callers must use this function instead of reading
+`zettel-perspectives-main-name' directly or guarding it themselves with
+`boundp'."
+  zettel-perspectives-main-name)
 
 (defun zettel-workspace--ws-create (ws &optional project-dir)
   "Create persp WS via `persp-add-new' and tag it with PROJECT-DIR.
@@ -1842,15 +1850,9 @@ creation flow aborts before session-init would otherwise set it.
 
 When PROJECT-DIR is non-nil and the new persp is a real persp object
 \(not the `persp-not-persp' keyword sentinel), sets the persp's
-`+workspace-project' parameter to PROJECT-DIR.  This makes a later
-`SPC p p' to PROJECT-DIR match this workspace via Doom's
-`+workspaces-switch-to-project-h' instead of hitting its
-uniquify-by-parent-dir branch.  Without it, the `file-equal-p' check on
-`+workspace-project' inside that hook errors against nil, the loop walks
-up the path, and the workspace gets recreated under names like
-`doom-worktrees/<ws>'.  Doom's own project hook sets this parameter; we
-mirror it so the snapshot-restore and `SPC j o' paths produce
-equivalent state.
+`zettel-perspectives-project-parameter' to PROJECT-DIR, so a later
+project switch to PROJECT-DIR finds this perspective instead of making
+another one under a longer name.
 
 This is the persp-mode creation boundary owned by `workspace.el'.
 Callers must use this function instead of calling `persp-add-new' or
@@ -1859,7 +1861,7 @@ Callers must use this function instead of calling `persp-add-new' or
     (let ((persp (persp-add-new ws)))
       (when (and persp (not (keywordp persp)) project-dir)
         (when (fboundp 'set-persp-parameter)
-          (set-persp-parameter '+workspace-project project-dir persp))
+          (set-persp-parameter zettel-perspectives-project-parameter project-dir persp))
         ;; Seed `:project-dir' into `zettel-workspace--workspaces' at the
         ;; creation boundary so the hash entry is never project-dir-less
         ;; from birth.  Without this, the first later `--ws-put' on this
@@ -1965,22 +1967,14 @@ directly or wrapping it with `fboundp'."
        (persp-window-conf persp)))
 
 (defun zettel-workspace--ws-tab-face ()
-  "Return the Doom face symbol for an unselected workspace tab name.
-Names the `+workspace-tab-face' face that Doom's tab-bar defines.
-
-This is the Doom tab-face boundary owned by `workspace.el'.
-Callers must use this function instead of referring to
-`+workspace-tab-face' directly."
-  '+workspace-tab-face)
+  "Return the face symbol for an unselected workspace tab name.
+It is `zettel-perspectives-tab-face', the configuration's to set."
+  zettel-perspectives-tab-face)
 
 (defun zettel-workspace--ws-tab-selected-face ()
-  "Return the Doom face symbol for a selected workspace tab name.
-Names the `+workspace-tab-selected-face' face that Doom's tab-bar defines.
-
-This is the Doom tab-face boundary owned by `workspace.el'.
-Callers must use this function instead of referring to
-`+workspace-tab-selected-face' directly."
-  '+workspace-tab-selected-face)
+  "Return the face symbol for a selected workspace tab name.
+It is `zettel-perspectives-tab-selected-face', the configuration's to set."
+  zettel-perspectives-tab-selected-face)
 
 (defun zettel-workspace--ws-all-persps ()
   "Return the raw list of all perspective objects via `persp-persps'.
@@ -2030,18 +2024,15 @@ directly or guarding it themselves with `boundp'."
 
 ;; ---- The one teardown order: land first, then kill -------------------
 ;;
-;; LANDING NEVER FOLLOWS THE KILL.  Doom's `+workspace/kill', asked to kill
-;; the CURRENT workspace, kills it (dropping the frame into persp-mode's nil
-;; perspective), switches to `+workspace--last', and then -- when the window
-;; it lands on shows no Doom-"real" buffer -- puts `doom-fallback-buffer' in
-;; that window.  Zettel's panels are not Doom-real and a panels-only
-;; workspace has no other window to select, so the landing workspace's panel
-;; window got the Doom splash: closing workspace B destroyed workspace A's
-;; layout.  Zettel therefore never calls `+workspace/kill'.  It lands on
+;; LANDING NEVER FOLLOWS THE KILL.  A command that kills the CURRENT
+;; workspace first drops the frame into persp-mode's nil perspective, and
+;; then puts a fallback buffer in whatever window it lands on.  A
+;; panels-only workspace has no other window, so the landing workspace's
+;; panel window got the splash: closing workspace B destroyed workspace A's
+;; layout.  Zettel lands on
 ;; the chosen survivor through the ordinary switch a user makes, and only
-;; then kills the departing perspective, which is by then NOT current -- the
-;; branch of Doom's kill that is a bare `persp-kill', with no switch and no
-;; fallback.  Closing a workspace changes nothing about any other workspace.
+;; then kills the departing perspective, which is by then NOT current, with
+;; no switch and no fallback.  Closing a workspace changes nothing about any other workspace.
 
 (defun zettel-workspace--teardown-landing-target (ws)
   "Return the workspace a teardown of WS lands the user on, or nil.
@@ -2064,10 +2055,10 @@ first surviving perspective of any kind is taken.  Which source decided
 \(roster, tab-order or foreign-persp) is recorded at INFO.  WS itself is
 never a candidate.
 
-A BUILT-IN PERSPECTIVE IS NOT A LANDING.  \"none\" and Doom's startup
+A BUILT-IN PERSPECTIVE IS NOT A LANDING.  \"none\" and the startup
 \"main\" are persp-mode's own perspectives
 \(`zettel-workspace--pseudo-workspace-name-p'): they own no project, no session
-and no panels, and Doom's \"main\" is auto-vivified into the registry by a
+and no panels, and the \"main\" is auto-vivified into the registry by a
 persp hook, so it can lead `zettel-workspace--ws-list-names' and be picked ahead
 of every real workspace.  Landing there put the user on an EMPTY frame --
 the fallback buffer under a lone tab, observed as `*scratch*' in playbook
@@ -2150,22 +2141,16 @@ workspace the user is still standing on."
 (defun zettel-workspace--ws-persp-kill-refusal (ws)
   "Return why persp WS may not be killed, or nil when it may.
 
-The refusals Doom's `+workspace/kill' makes, reproduced here because
-Zettel no longer calls it (`zettel-workspace--ws-land-then-kill'):
+The refusals (`zettel-workspace--ws-land-then-kill'):
 
   - the perspective is visible in another frame
-    \(`persp-frames-with-persp'), which Doom refuses with \"Can't close
-    workspace, it's visible in another frame\".  Doom asks the question of
-    the CURRENT frame's perspective; it is asked here of WS's own, which is
-    the same question whenever WS is current and the meaningful one when it
-    is not;
-  - WS is persp-mode's protected nil perspective (`+workspace--protected-p',
-    the check Doom's `+workspace-kill' makes).
+  \(`persp-frames-with-persp'); - WS is persp-mode's protected nil
+  perspective (`zettel-perspectives-protected-p').
 
-Each probe is guarded on its persp-mode or Doom function being bound, so
-nil is also the answer when the workspace system is not loaded."
+Each probe is guarded on persp-mode being loaded, so nil is also the
+answer when it is not."
   (cond
-   ((and (fboundp '+workspace--protected-p) (+workspace--protected-p ws))
+   ((and (boundp 'persp-nil-name) (zettel-perspectives-protected-p ws))
     "it is persp-mode's protected nil perspective")
    ((when-let ((persp (zettel-workspace--ws-resolve-persp ws)))
       (and (fboundp 'persp-frames-with-persp)
@@ -2184,8 +2169,8 @@ have, and a silent skip would read as a completed teardown.  See
 
 (defun zettel-workspace--ws-persp-exists-p (ws)
   "Return non-nil when a perspective named WS is in the tab bar.
-Delegates to `+workspace-exists-p', the existence check Doom's
-`+workspace/kill' makes; nil when that function is unbound.  Part of the
+Delegates to `zettel-perspectives-exists-p'; nil before persp-mode has
+loaded.  Part of the
 persp-mode integration boundary owned by `workspace.el'.
 
 `persp-get-by-name' is NOT the test: it answers the truthy keyword
@@ -2193,17 +2178,15 @@ persp-mode integration boundary owned by `workspace.el'.
 short-circuits -- which let the merge flow's second close of an
 already-killed workspace through to a kill that echoed \"'<ws>' workspace
 doesn't exist\" after every successful merge."
-  (and (fboundp '+workspace-exists-p)
-       (+workspace-exists-p ws)
-       t))
+  (and (boundp 'persp-names-cache)
+       (zettel-perspectives-exists-p ws)))
 
 (defun zettel-workspace--ws-land-then-kill (ws)
   "Tear down perspective WS in the one teardown order: land, then kill.
 
-Emulates Doom's `+workspace/kill' without its landing and fallback (see
-the section commentary): the existence check, the refusals
-\(`zettel-workspace--assert-persp-killable'), then -- in place of Doom's
-kill-switch-fallback -- `zettel-workspace--land-before-teardown' followed by
+The existence check, the refusals
+\(`zettel-workspace--assert-persp-killable'), then
+`zettel-workspace--land-before-teardown' followed by
 the kill through `zettel-workspace--ws-persp-kill'.  By the time the kill runs
 WS is not current unless nothing survives, so the kill cannot touch the
 landing workspace's windows and no fallback buffer is ever displayed.
@@ -2247,7 +2230,7 @@ module's own way of saying \"this workspace becomes visible on arrival\"
 (`zettel-workspace--drain-pending-show-panels').  A second mechanism beside
 it would be a second answer to one question.
 
-`zettel-workspace-switch-to-project' arms it for the workspace a projectile
+`zettel-workspace-switch-to-project' arms it for the workspace a project
 switch is about to stand on -- a workspace you just created has never
 been stood in, so without the arm `SPC TAB n' left the user on an empty
 frame.  A teardown landing does NOT arm
@@ -2362,7 +2345,7 @@ exactly that -- see that function's docstring."
 Only `zettel-workspace--ws-persp-kill' asks for one, and it binds
 `zettel-workspace--ws-persp-kill-asked' to WS around the kill, so a
 `persp-before-kill-functions' handler tells Zettel's kill of WS from
-any other: Doom's `+workspace/kill', persp-mode's autokill of a persp
+any other: another command's kill, persp-mode's autokill of a persp
 whose last buffer left."
   (equal zettel-workspace--ws-persp-kill-asked ws))
 
@@ -2372,7 +2355,7 @@ No-op when `persp-remove-buffer' is unbound (persp-mode not loaded).
 
 Detach means DETACH: `persp-autokill-buffer-on-remove' is bound to nil
 for the call, so persp-mode's autokill never escalates the removal into
-a `kill-buffer'.  Doom ships that option as `kill-weak', under which
+a `kill-buffer'.  That option may be `kill-weak', under which
 persp-mode kills any removed buffer belonging to no perspective — and
 the frontend webview is exactly such a buffer, since it is mounted as a
 raw xwidget-webkit session and never `persp-add-buffer'ed.  Left
@@ -2408,7 +2391,7 @@ nil perspective cannot be removed).  Worse, `persp-kill' walks and
 detaches the perspective's buffers BEFORE that guard, so calling it on
 \"none\" would strip the nil
 perspective's buffers WITHOUT ever removing the \"none\" name — a
-destructive no-op.  The caller must therefore SKIP it.  Doom's initial
+destructive no-op.  The caller must therefore SKIP it.  the initial
 \"main\" IS a normal `make-persp' perspective and is killable."
   (and (zettel-workspace--pseudo-workspace-name-p name)
        (let ((nil-name (and (boundp 'persp-nil-name) persp-nil-name)))
@@ -2424,12 +2407,12 @@ deletion it was waiting for (`zettel-workspace--delete-pseudos-on-activation')."
   "Delete persp-mode's leading pseudo perspectives now a real one exists.
 
 WHY DELETE, NOT HIDE (regression watch, 2026-09-15).  persp-mode seeds a
-session with its own perspectives — `persp-nil-name' (\"none\") and Doom's
+session with its own perspectives — `persp-nil-name' (\"none\") and an
 initial \"main\" — that Zettel never created and that own no workspace
 (`zettel-workspace--pseudo-workspace-name-p').  While they sit in
 `persp-names-cache' they take its LEADING slots, so the perspective-list
-index is off by one against the drawn tab bar: the numeral chords and any
-`+workspace/switch-to-N' reach the tab after the one their number names.
+index is off by one against the drawn tab bar: a numeral chord reaches the
+tab after the one its number names.
 Filtering the pseudos out of the DRAWN list left the slots in the
 underlying list, so the durable fix is to REMOVE them — once they are gone
 `[N]' == `M-<n>' with nothing to filter or index around.
@@ -2524,32 +2507,21 @@ pseudos are DELETED, not hidden."
 (add-hook 'zettel-workspace-roster-bringup-functions
           #'zettel-workspace--delete-pseudos-on-bringup)
 
-;;;; ---- Projectile integration boundary ---------------------------------
+;;;; ---- Projects ------------------------------------------------------
 ;;
-;; A Zettel workspace IS a project (a dir-keyed persp), so projectile
-;; is part of the same workspace domain.  These wrappers are the single
-;; place Zettel touches the projectile known-projects API, mirroring
-;; the persp-mode boundary above.  Callers outside this file must use
-;; these wrappers rather than naming `projectile-*' directly.
+;; A Zettel workspace is a project (a perspective keyed by its directory).
+;; These wrappers are the one place Zettel tells the configuration's project
+;; list about one, through the seams of `perspectives.el'.
 
 (defun zettel-workspace--ws-register-project (dir)
-  "Register DIR with projectile via `projectile-add-known-project'.
-No-op when `projectile-add-known-project' is unbound (projectile not
-loaded).  DIR should already be normalized by the caller (e.g. via
-`file-name-as-directory') when canonical form matters.
-
-Projectile boundary owned by `workspace.el'."
-  (when (fboundp 'projectile-add-known-project)
-    (projectile-add-known-project dir)))
+  "Add DIR to the projects the user can pick.
+DIR should already be normalized by the caller (e.g. via
+`file-name-as-directory') when canonical form matters."
+  (funcall zettel-perspectives-remember-project-function dir))
 
 (defun zettel-workspace--ws-switch-project (project)
-  "Switch to PROJECT via `projectile-switch-project-by-name'.
-No-op when `projectile-switch-project-by-name' is unbound (projectile
-not loaded).
-
-Projectile boundary owned by `workspace.el'."
-  (when (fboundp 'projectile-switch-project-by-name)
-    (projectile-switch-project-by-name project)))
+  "Stand on the perspective of the project at the directory PROJECT."
+  (funcall zettel-perspectives-switch-project-function project))
 
 ;;;; ---- persp-mode load-ordering / hook-registration boundary -----------
 ;;
@@ -2633,55 +2605,34 @@ Boundary owned by `workspace.el'."
 ;; owns persp-mode's own configuration.  Deferred until persp-mode loads.
 
 (defun zettel-workspace--ws-switch-project-display (dir)
-  "Land a projectile switch to DIR on the display that dir OWNS.
+  "Land a project switch to DIR on the display that dir OWNS.
 
-This is `+workspaces-switch-project-function\' -- Doom calls it right
-after `+workspaces-switch-to-project-h\' has switched the perspective,
-to decide what the new perspective shows.
+This is `zettel-perspectives-show-project-function', called right after
+the switch, to decide what the perspective shows.
 
 A Zettel workspace ALREADY OWNS ITS DISPLAY: its panel is what the
 persp activation drains put in the main area, so this function has
 nothing left to choose and returns without touching the layout.  The
-panel is a webview buffer and is deliberately not a `doom-real-buffer-list\'
-member, so without this branch the empty-project fallback below fires for
-every workspace and replaces the panel with magit status -- which is
-exactly what a workspace you just created showed you instead of its
-agent.
+panel is a webview buffer and is deliberately no member of
+`zettel-perspectives-real-buffers', so without this branch the
+empty-project fallback below fires for every workspace and replaces the
+panel with magit status -- which is exactly what a workspace you just
+created showed you instead of its agent.
 
-For a plain project (no workspace at DIR) the old behavior stands: skip
-the find-file prompt when the project already has buffers open, and show
-magit status when it has none."
+A plain project (no workspace at DIR) shows magit status when it has no
+buffer open, and is left as it is otherwise."
   (let ((ws (zettel-workspace--ws-name-for-dir dir)))
     (cond
      (ws
       (zettel-workspace--log ws "ws-switch-project-display: ws={ws} dir={dir} branch=workspace-panel-owns-display"
                        :ws ws :dir dir))
-     ((doom-real-buffer-list)
+     ((zettel-perspectives-real-buffers)
       (zettel-workspace--log '(:zettel-workspace-central "a plain project is not an agent workspace")
                        "ws-switch-project-display: dir={dir} branch=has-real-buffers" :dir dir))
      (t
       (zettel-workspace--log '(:zettel-workspace-central "a plain project is not an agent workspace")
                        "ws-switch-project-display: dir={dir} branch=magit-status" :dir dir)
       (zettel-workspace--magit-status-same-window dir)))))
-
-(defun zettel-workspace--ws-doom-project-name (orig &optional dir)
-  "Answer a Zettel workspace\='s name as its project\='s name.
-Around advice on `doom-project-name\' (ORIG, called with DIR otherwise).
-
-A PERSPECTIVE IS NAMED FOR ITS WORKSPACE.  Doom names the perspective a
-project switch makes after `doom-project-name\' (via
-`+workspaces-switch-to-project-h\'), and that defaults to the
-directory\='s basename -- which was a workspace\='s name only by
-coincidence.  A repository\='s main checkout is named
-\"main (<repository>)\" (daemon wsm.MainWorkspaceName), so switching to
-it made a perspective named for the bare directory, the current
-workspace read as that name, and every verb on the current workspace
-missed it (the panel opened for a workspace with no ref).  A directory
-that holds a live workspace answers that workspace\='s name; any other
-directory keeps whatever `projectile-project-name-function\' names it."
-  (let ((root (and (fboundp 'doom-project-root) (doom-project-root dir))))
-    (or (and root (zettel-workspace--ws-name-for-dir root))
-        (funcall orig dir))))
 
 (defun zettel-workspace--ws-install-persp-policy ()
   "Install Zettel's persp-mode policy into persp-mode's own variables.
@@ -2696,37 +2647,8 @@ Run from the `persp-mode\=' after-load below, which is the only caller in
 the product."
   ;; What a project switch lands on -- a workspace's own panel, or magit
   ;; for a plain project with nothing open.  See the function's docstring.
-  (setq +workspaces-switch-project-function
+  (setq zettel-perspectives-show-project-function
         #'zettel-workspace--ws-switch-project-display)
-  ;; The perspective a project switch makes is named for the workspace at
-  ;; that directory.  See `zettel-workspace--ws-doom-project-name'.
-  (advice-add 'doom-project-name :around #'zettel-workspace--ws-doom-project-name)
-  ;; A PROJECT SWITCH ALWAYS MAKES ITS OWN WORKSPACE, AND NEVER RECYCLES THE
-  ;; ONE IT LEAVES.  This is the second half of the fact the line above is the
-  ;; first half of: the panel is a webview buffer and is deliberately not a
-  ;; `doom-real-buffer-list' member, so a zettel workspace showing its
-  ;; agent looks EMPTY to Doom.
-  ;;
-  ;; Under the `non-empty' default, `+workspaces-switch-to-project-h' reads
-  ;; that emptiness as "nothing here worth keeping" and takes its recycle
-  ;; branch, which `+workspace-rename's the workspace being LEFT to the name
-  ;; of the project being entered.  The renamed persp then leaves
-  ;; `persp-names-cache' under its old name while `zettel-workspace--workspaces' and
-  ;; the daemon's roster still carry it, and since `--ws-tabline-names'
-  ;; intersects the two, the abandoned workspace's TAB SILENTLY VANISHES
-  ;; while the roster keeps listing it.
-  ;;
-  ;; Measured, in a headless run's K.63 case: a workspace created on the
-  ;; daemon's own repository drew its tab, and registering a second repository
-  ;; a moment later left the bar drawing [repo-turning self-repo] with the
-  ;; roster's own order still [repo-turning self-repo k63-merging] and the
-  ;; perspective cache reading [none self-repo repo-turning].
-  ;;
-  ;; `t' is the only value that cannot express the recycle: zettel owns
-  ;; every workspace of its own, and none of them is ever a scratch one to be
-  ;; taken over.  Doom's protected main workspace already forced this branch
-  ;; for itself, so what changes is exactly the agent workspaces.
-  (setq +workspaces-on-switch-project-behavior t)
   ;; persp-mode's own session persistence is disabled — Zettel is the
   ;; single source of truth for workspace save/restore via its snapshot
   ;; mechanism.  -1 disables auto-resume; 0 disables auto-save on kill.
@@ -2830,7 +2752,7 @@ the persp before-deactivation hook below."
 ;;;; ---- Every perspective kill is recorded --------------------------------
 ;;
 ;; A PERSPECTIVE NEVER DIES UNRECORDED.  Zettel's own teardown logs its
-;; kills (`zettel-workspace--ws-land-then-kill'), but persp-mode and Doom kill
+;; kills (`zettel-workspace--ws-land-then-kill'), but persp-mode and other commands kill
 ;; perspectives too, and those left no trace: on 2026-10-17 every
 ;; perspective but `none' and the current one vanished at once, the tab bar
 ;; still drew all thirty, and each later switch failed with "is not an
@@ -2857,14 +2779,14 @@ Registered on `persp-before-kill-functions'
 ;;
 ;; A TAB'S PERSPECTIVE NEVER DIES BEHIND THE DAEMON'S BACK.  The daemon holds
 ;; the tab, and every move of the frame onto a selected workspace takes its
-;; perspective to exist (`zettel-workspace-roster-move-frame').  Doom's
-;; `+workspace/kill' on merge-queue-row-mocks (2026-12-15) killed one while
+;; perspective to exist (`zettel-workspace-roster-move-frame').  Another
+;; command's kill on merge-queue-row-mocks (2026-12-15) took one while
 ;; the daemon kept the tab, and the sidebar then highlighted a workspace
 ;; Emacs could not show.  So every kill of a roster-owned workspace's
 ;; perspective that Zettel's own teardown did not ask for
 ;; (`zettel-workspace--ws-persp-kill') is REFUSED at persp-mode's kill hook, which
-;; aborts the kill before any buffer leaves: `+workspace/kill',
-;; `+workspace/kill-session', `persp-kill' and persp-mode's autokill alike.
+;; aborts the kill before any buffer leaves: a configuration's own command,
+;; `persp-kill' and persp-mode's autokill alike.
 ;; The refusal names the two verbs that end a workspace or its session; Emacs
 ;; does not decide a workspace's lifecycle from a perspective key.
 

@@ -927,7 +927,7 @@ line and keep their own bindings elsewhere."
             (should (equal (list key (car case) (key-binding key)) (cons key case)))))))))
 
 (ert-deftest zettel-workspace-test-prompt-entries-C-i-off-an-entry-line-leaves-the-key-unbound ()
-  "Off an entry line `[C-i]' looks up as nothing, so Doom decodes a GUI `C-i' as
+  "Off an entry line `[C-i]' looks up as nothing, so Emacs decodes a GUI `C-i' as
 `TAB' there."
   (zettel-workspace-test-prompt-entries--stepping (zettel-workspace-test-prompt-entries--found "1.1.1")
     ;; Arrange

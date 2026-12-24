@@ -29,7 +29,7 @@
 ;;; Code:
 
 ;; Every log call is a log-site macro (log-site.el), needed where this
-;; file is expanded; config.el loads it first.
+;; file is expanded; loader.el loads it first.
 (require 'log-site)
 (require 'home)
 
@@ -531,7 +531,7 @@ The composer's `M-k' in insert mode on an entry line: `3.3 - ' opens
 ;; sibling, so a root steps back to the previous root (`3 - ' becomes
 ;; `2 - ').  The daemon finds the node
 ;; (FindEntryNeighbor's `following' and `enclosing').  Off an entry line either
-;; key is what it always was; `C-i' is Doom's GUI-only `[C-i]' event, so `TAB'
+;; key is what it always was; `C-i' is the GUI-only `[C-i]' event, so `TAB'
 ;; is never taken.
 
 (defun zettel-workspace-prompt-entries--relabel (from to)
@@ -734,7 +734,7 @@ nil off an entry line, so the key lookup goes on to the next map."
     (,(kbd "C-o") . ,(zettel-workspace-prompt-entries--on-entry-binding #'zettel-workspace-prompt-entries-step-back)))
   "The composer's entry-only keys in command and insert mode, as (KEY . BINDING).
 `C-i' steps on and `C-o' steps out on an entry line, and both fall through
-elsewhere.  `[C-i]' is the event Doom decodes a GUI `C-i' into when a
+elsewhere.  `[C-i]' is the event a graphical Emacs decodes a `C-i' into when a
 binding for it stands, so `TAB' keeps its own meaning.")
 
 (defconst zettel-workspace-prompt-entries--insert-entry-keys

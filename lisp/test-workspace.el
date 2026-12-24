@@ -941,7 +941,7 @@ to avoid surfacing killed workspaces."
   "Doom's startup perspective is never a workspace candidate."
   (zettel-workspace-test--with-clean-state
     ;; Arrange
-    (let ((+workspaces-main "main"))
+    (let ((zettel-perspectives-main-name "main"))
       (zettel-workspace--ws-put "main" :ref "doom-own")
       (zettel-workspace--ws-put "real-ws" :project-dir "/tmp/real")
       ;; Act
@@ -1026,7 +1026,7 @@ no longer workspace candidates anywhere, so the poller never sees them."
   (zettel-workspace-test--with-clean-state
     ;; Arrange
     (let ((persp-nil-name "none")
-          (+workspaces-main "main"))
+          (zettel-perspectives-main-name "main"))
       (zettel-workspace--ws-put "none" :repl-state :inactive)
       (zettel-workspace--ws-put "main" :agent-state :idle)
       ;; Act
@@ -1323,7 +1323,7 @@ kill-tombstoned."
   "The tab-bar iteration source drops Doom's startup perspective."
   (zettel-workspace-test--with-clean-state
     ;; Arrange
-    (let ((+workspaces-main "main")
+    (let ((zettel-perspectives-main-name "main")
           (persp-names-cache '("main" "real-ws")))
       (zettel-workspace--ws-put "main" :ref "doom-own")
       (zettel-workspace--ws-put "real-ws" :project-dir "/tmp/y")
@@ -1381,24 +1381,27 @@ contract explicitly so a renderer relying on it stays predictable."
 ;;;; ---- Tests: --ws-all-names -------------------------------------------
 
 (ert-deftest zettel-workspace-test-ws-all-names-delegates-when-bound ()
-  "--ws-all-names returns the raw +workspace-list-names value when bound."
+  "--ws-all-names returns the raw zettel-perspectives-names value when bound."
   (zettel-workspace-test--with-clean-state
-    (cl-letf (((symbol-function '+workspace-list-names)
+    (cl-letf (((symbol-function 'zettel-perspectives-names)
                (lambda () '("a" "b" "c"))))
       (should (equal (zettel-workspace--ws-all-names) '("a" "b" "c"))))))
 
 (ert-deftest zettel-workspace-test-ws-all-names-unfiltered-by-known ()
   "--ws-all-names returns names even when Zettel never registered them."
   (zettel-workspace-test--with-clean-state
-    (cl-letf (((symbol-function '+workspace-list-names)
+    (cl-letf (((symbol-function 'zettel-perspectives-names)
                (lambda () '("stray-persp"))))
       (should (equal (zettel-workspace--ws-all-names) '("stray-persp"))))))
 
 (ert-deftest zettel-workspace-test-ws-all-names-returns-nil-when-unbound ()
-  "--ws-all-names returns nil when +workspace-list-names is not fboundp."
+  "--ws-all-names returns nil before persp-mode has loaded."
   (zettel-workspace-test--with-clean-state
-    (fmakunbound '+workspace-list-names)
-    (should-not (zettel-workspace--ws-all-names))))
+    (let ((names persp-names-cache))
+      (unwind-protect
+          (progn (makunbound 'persp-names-cache)
+                 (should-not (zettel-workspace--ws-all-names)))
+        (setq persp-names-cache names)))))
 
 ;;;; ---- Tests: --ws-tombstoned-names ------------------------------------
 
@@ -1492,49 +1495,47 @@ keyword."
 ;;;; ---- Tests: --ws-switch ----
 
 (ert-deftest zettel-workspace-test-ws-switch-delegates-when-bound ()
-  "ws-switch calls +workspace-switch with the given ws name."
+  "ws-switch calls zettel-perspectives-switch with the given ws name."
   (zettel-workspace-test--with-clean-state
     (let (called-with)
-      (cl-letf (((symbol-function '+workspace-switch)
+      (cl-letf (((symbol-function 'zettel-perspectives-switch)
                  (lambda (ws &rest _args) (setq called-with ws))))
         (zettel-workspace--ws-switch "my-ws")
         (should (equal called-with "my-ws"))))))
 
 (ert-deftest zettel-workspace-test-ws-switch-passes-extra-args ()
-  "ws-switch forwards additional args to +workspace-switch."
+  "ws-switch forwards additional args to zettel-perspectives-switch."
   (zettel-workspace-test--with-clean-state
     (let (captured-args)
-      (cl-letf (((symbol-function '+workspace-switch)
+      (cl-letf (((symbol-function 'zettel-perspectives-switch)
                  (lambda (&rest args) (setq captured-args args))))
         (zettel-workspace--ws-switch "my-ws" t)
         (should (equal captured-args '("my-ws" t)))))))
 
 (ert-deftest zettel-workspace-test-ws-switch-noop-when-unbound ()
-  "ws-switch is a no-op when +workspace-switch is not fboundp."
+  "ws-switch is a no-op before persp-mode has loaded."
   (zettel-workspace-test--with-clean-state
-    (fmakunbound '+workspace-switch)
-    (should-not (zettel-workspace--ws-switch "my-ws"))))
+    (cl-letf (((symbol-function 'persp-frame-switch) nil))
+      (should-not (zettel-workspace--ws-switch "my-ws")))))
 
 ;;;; ---- Tests: --ws-current-name ----
 
 (ert-deftest zettel-workspace-test-ws-current-name-delegates-to-wrapper ()
-  "ws-current-name returns value from +workspace-current-name when bound."
+  "ws-current-name returns value from zettel-perspectives-current-name when bound."
   (zettel-workspace-test--with-clean-state
-    (cl-letf (((symbol-function '+workspace-current-name) (lambda () "my-ws")))
+    (cl-letf (((symbol-function 'zettel-perspectives-current-name) (lambda () "my-ws")))
       (should (equal (zettel-workspace--ws-current-name) "my-ws")))))
 
 (ert-deftest zettel-workspace-test-ws-current-name-returns-nil-when-unbound ()
-  "ws-current-name returns nil when +workspace-current-name is not fboundp."
+  "ws-current-name returns nil before persp-mode has loaded."
   (zettel-workspace-test--with-clean-state
-    (cl-letf (((symbol-function '+workspace-current-name) nil))
-      ;; Unbind by fmakunbound so fboundp returns nil.
-      (fmakunbound '+workspace-current-name)
+    (cl-letf (((symbol-function 'get-current-persp) nil))
       (should-not (zettel-workspace--ws-current-name)))))
 
 (ert-deftest zettel-workspace-test-ws-current-name-returns-nil-when-no-persp ()
   "ws-current-name returns nil when the workspace system returns nil."
   (zettel-workspace-test--with-clean-state
-    (cl-letf (((symbol-function '+workspace-current-name) (lambda () nil)))
+    (cl-letf (((symbol-function 'zettel-perspectives-current-name) (lambda () nil)))
       (should-not (zettel-workspace--ws-current-name)))))
 
 ;;;; ---- Tests: --ws-frame-name ----
@@ -1642,15 +1643,15 @@ gated push would then drop the very repaint this exists for."
 ;;;; ---- Tests: --ws-main-name ----
 
 (ert-deftest zettel-workspace-test-ws-main-name-returns-value ()
-  "ws-main-name returns the +workspaces-main value when bound and non-nil."
+  "ws-main-name returns the zettel-perspectives-main-name value when bound and non-nil."
   (zettel-workspace-test--with-clean-state
-    (let ((+workspaces-main "custom-main"))
+    (let ((zettel-perspectives-main-name "custom-main"))
       (should (equal (zettel-workspace--ws-main-name) "custom-main")))))
 
 (ert-deftest zettel-workspace-test-ws-main-name-returns-nil-when-nil ()
-  "ws-main-name returns nil when +workspaces-main is nil."
+  "ws-main-name returns nil when zettel-perspectives-main-name is nil."
   (zettel-workspace-test--with-clean-state
-    (let ((+workspaces-main nil))
+    (let ((zettel-perspectives-main-name nil))
       (should-not (zettel-workspace--ws-main-name)))))
 
 ;;;; ---- Tests: --ws-frame-switch ----
@@ -1658,7 +1659,7 @@ gated push would then drop the very repaint this exists for."
 ;;;; ---- Tests: --ws-create ----
 
 (ert-deftest zettel-workspace-test-ws-create-returns-persp-and-tags-project ()
-  "ws-create calls persp-add-new and sets +workspace-project on a real persp."
+  "ws-create calls persp-add-new and sets the project parameter on a real persp."
   (zettel-workspace-test--with-clean-state
     (let (added param-call)
       (cl-letf (((symbol-function 'persp-add-new) (lambda (ws) (setq added ws) 'a-persp))
@@ -1666,7 +1667,7 @@ gated push would then drop the very repaint this exists for."
                  (lambda (key val persp) (setq param-call (list key val persp)))))
         (should (eq (zettel-workspace--ws-create "ws1" "/tmp/p") 'a-persp))
         (should (equal added "ws1"))
-        (should (equal param-call '(+workspace-project "/tmp/p" a-persp)))))))
+        (should (equal param-call '(zettel-project "/tmp/p" a-persp)))))))
 
 (ert-deftest zettel-workspace-test-ws-create-skips-param-when-keyword-sentinel ()
   "ws-create does not set the project param when persp-add-new returns a keyword."
@@ -1856,51 +1857,37 @@ gated push would then drop the very repaint this exists for."
 
 ;;;; ---- Tests: --ws-tab-face / --ws-tab-selected-face ----
 
-(ert-deftest zettel-workspace-test-ws-tab-face-returns-doom-face-symbol ()
-  "ws-tab-face returns the +workspace-tab-face symbol."
-  (should (eq (zettel-workspace--ws-tab-face) '+workspace-tab-face)))
+(ert-deftest zettel-workspace-test-ws-tab-face-is-the-configured-one ()
+  "ws-tab-face answers the face the configuration names."
+  (let ((zettel-perspectives-tab-face 'bold))
+    (should (eq (zettel-workspace--ws-tab-face) 'bold))))
 
-(ert-deftest zettel-workspace-test-ws-tab-selected-face-returns-doom-face-symbol ()
-  "ws-tab-selected-face returns the +workspace-tab-selected-face symbol."
-  (should (eq (zettel-workspace--ws-tab-selected-face) '+workspace-tab-selected-face)))
+(ert-deftest zettel-workspace-test-ws-tab-selected-face-is-the-configured-one ()
+  "ws-tab-selected-face answers the face the configuration names."
+  (let ((zettel-perspectives-tab-selected-face 'bold))
+    (should (eq (zettel-workspace--ws-tab-selected-face) 'bold))))
 
 ;;;; ---- Tests: --ws-register-project ----
 
-(ert-deftest zettel-workspace-test-ws-register-project-delegates-when-bound ()
-  "ws-register-project forwards DIR to projectile-add-known-project."
+(ert-deftest zettel-workspace-test-ws-register-project-hands-over-the-directory ()
+  "ws-register-project hands DIR to the configured project list."
   (zettel-workspace-test--with-clean-state
-    (let (captured)
-      (cl-letf (((symbol-function 'projectile-add-known-project)
-                 (lambda (dir) (setq captured dir))))
-        (zettel-workspace--ws-register-project "/tmp/p/")
-        (should (equal captured "/tmp/p/"))))))
-
-(ert-deftest zettel-workspace-test-ws-register-project-noop-when-unbound ()
-  "ws-register-project is a no-op when projectile-add-known-project is unbound."
-  (zettel-workspace-test--with-clean-state
-    (cl-letf (((symbol-function 'projectile-add-known-project) nil))
-      (fmakunbound 'projectile-add-known-project)
-      (should-not (zettel-workspace--ws-register-project "/tmp/p/")))))
-
-;;;; ---- Tests: --ws-unregister-project ----
+    (let* ((captured nil)
+           (zettel-perspectives-remember-project-function
+            (lambda (dir) (setq captured dir))))
+      (zettel-workspace--ws-register-project "/tmp/p/")
+      (should (equal captured "/tmp/p/")))))
 
 ;;;; ---- Tests: --ws-switch-project ----
 
 (ert-deftest zettel-workspace-test-ws-switch-project-delegates-when-bound ()
-  "ws-switch-project forwards PROJECT to projectile-switch-project-by-name."
+  "ws-switch-project hands PROJECT to the configured switch."
   (zettel-workspace-test--with-clean-state
     (let (captured)
-      (cl-letf (((symbol-function 'projectile-switch-project-by-name)
-                 (lambda (project) (setq captured project))))
+      (let ((zettel-perspectives-switch-project-function
+             (lambda (project) (setq captured project))))
         (zettel-workspace--ws-switch-project "/tmp/p/")
         (should (equal captured "/tmp/p/"))))))
-
-(ert-deftest zettel-workspace-test-ws-switch-project-noop-when-unbound ()
-  "ws-switch-project is a no-op when projectile-switch-project-by-name is unbound."
-  (zettel-workspace-test--with-clean-state
-    (cl-letf (((symbol-function 'projectile-switch-project-by-name) nil))
-      (fmakunbound 'projectile-switch-project-by-name)
-      (should-not (zettel-workspace--ws-switch-project "/tmp/p/")))))
 
 ;;;; ---- Tests: --ws-known-projects ----
 
@@ -1957,27 +1944,6 @@ gated push would then drop the very repaint this exists for."
 
 ;;;; ---- Tests: --ws-doom-project-name ----
 
-(ert-deftest zettel-workspace-test-doom-project-name-answers-the-workspace-at-the-root ()
-  "A project root holding a live workspace is named for that workspace."
-  (zettel-workspace-test--with-clean-state
-    ;; Arrange.
-    (cl-letf (((symbol-function 'doom-project-root) (lambda (&optional _dir) "/tmp/repo/"))
-              ((symbol-function 'zettel-workspace--ws-name-for-dir)
-               (lambda (dir) (and (equal dir "/tmp/repo/") "main (repo)"))))
-      ;; Act + Assert.
-      (should (equal (zettel-workspace--ws-doom-project-name (lambda (&optional _dir) "repo") "/tmp/repo/")
-                     "main (repo)")))))
-
-(ert-deftest zettel-workspace-test-doom-project-name-defers-for-a-plain-project ()
-  "A project root holding no workspace keeps the configured name."
-  (zettel-workspace-test--with-clean-state
-    ;; Arrange.
-    (cl-letf (((symbol-function 'doom-project-root) (lambda (&optional _dir) "/tmp/plain/"))
-              ((symbol-function 'zettel-workspace--ws-name-for-dir) (lambda (_dir) nil)))
-      ;; Act + Assert.
-      (should (equal (zettel-workspace--ws-doom-project-name (lambda (&optional _dir) "plain") "/tmp/plain/")
-                     "plain")))))
-
 ;;;; ---- Tests: --ws-switch-project-display ----
 
 (ert-deftest zettel-workspace-test-switch-project-display-workspace-keeps-its-panel ()
@@ -1986,7 +1952,7 @@ gated push would then drop the very repaint this exists for."
     ;; Arrange.
     (let (magit-dirs)
       (cl-letf (((symbol-function 'zettel-workspace--ws-name-for-dir) (lambda (_dir) "ws-one"))
-                ((symbol-function 'doom-real-buffer-list) (lambda (&optional _b) nil))
+                ((symbol-function 'zettel-perspectives-real-buffers) (lambda (&optional _b) nil))
                 ((symbol-function 'zettel-workspace--magit-status-same-window)
                  (lambda (dir) (push dir magit-dirs))))
         ;; Act.
@@ -2000,7 +1966,7 @@ gated push would then drop the very repaint this exists for."
     ;; Arrange.
     (let (magit-dirs)
       (cl-letf (((symbol-function 'zettel-workspace--ws-name-for-dir) (lambda (_dir) nil))
-                ((symbol-function 'doom-real-buffer-list) (lambda (&optional _b) nil))
+                ((symbol-function 'zettel-perspectives-real-buffers) (lambda (&optional _b) nil))
                 ((symbol-function 'zettel-workspace--magit-status-same-window)
                  (lambda (dir) (push dir magit-dirs))))
         ;; Act.
@@ -2014,7 +1980,7 @@ gated push would then drop the very repaint this exists for."
     ;; Arrange.
     (let (magit-dirs)
       (cl-letf (((symbol-function 'zettel-workspace--ws-name-for-dir) (lambda (_dir) nil))
-                ((symbol-function 'doom-real-buffer-list)
+                ((symbol-function 'zettel-perspectives-real-buffers)
                  (lambda (&optional _b) (list (current-buffer))))
                 ((symbol-function 'zettel-workspace--magit-status-same-window)
                  (lambda (dir) (push dir magit-dirs))))
@@ -2025,36 +1991,11 @@ gated push would then drop the very repaint this exists for."
 
 ;;;; ---- Tests: --ws-install-persp-policy ----
 
-(ert-deftest zettel-workspace-test-persp-policy-never-recycles-the-workspace-being-left ()
-  "A project switch always makes its own workspace, never renaming the old one.
-
-Doom's `+workspaces-switch-to-project-h\=' recycles the workspace being
-LEFT -- `+workspace-rename\=' onto the entered project's name -- whenever
-`+workspaces-on-switch-project-behavior\=' is `non-empty\=' and
-`+workspace-buffer-list\=' is empty.  A Zettel workspace showing its
-agent IS empty by that test, because the panel is a webview buffer and
-deliberately not a `doom-real-buffer-list\=' member, so the abandoned
-workspace's persp left `persp-names-cache\=' under its old name while the
-registry and the roster kept carrying it -- and its TAB vanished."
-  (zettel-workspace-test--with-clean-state
-    ;; Arrange.
-    (let ((+workspaces-on-switch-project-behavior 'non-empty)
-          (+workspaces-switch-project-function nil)
-          (persp-auto-resume-time nil)
-          (persp-auto-save-opt nil)
-          (persp-kill-foreign-buffer-behaviour nil)
-          (persp-set-frame-buffer-predicate nil))
-      ;; Act.
-      (zettel-workspace--ws-install-persp-policy)
-      ;; Assert.
-      (should (eq +workspaces-on-switch-project-behavior t)))))
-
 (ert-deftest zettel-workspace-test-persp-policy-lands-a-project-switch-on-the-panel ()
   "The policy installs Zettel's own switch-project display function."
   (zettel-workspace-test--with-clean-state
     ;; Arrange.
-    (let ((+workspaces-on-switch-project-behavior nil)
-          (+workspaces-switch-project-function nil)
+    (let ((zettel-perspectives-show-project-function nil)
           (persp-auto-resume-time nil)
           (persp-auto-save-opt nil)
           (persp-kill-foreign-buffer-behaviour nil)
@@ -2062,7 +2003,7 @@ registry and the roster kept carrying it -- and its TAB vanished."
       ;; Act.
       (zettel-workspace--ws-install-persp-policy)
       ;; Assert.
-      (should (eq +workspaces-switch-project-function
+      (should (eq zettel-perspectives-show-project-function
                   #'zettel-workspace--ws-switch-project-display)))))
 
 ;;;; ---- Tests: --record-workspace-history ----
@@ -2794,7 +2735,7 @@ session it stands in for (the one park)."
 (ert-deftest zettel-workspace-test-ws-current-log-name-rejects-persp-placeholder ()
   "Outside any workspace the current perspective owns no log sink."
   (zettel-workspace-test--with-clean-state
-    (cl-letf (((symbol-function '+workspace-current-name) (lambda () "none")))
+    (cl-letf (((symbol-function 'zettel-perspectives-current-name) (lambda () "none")))
       (should-not (zettel-workspace--ws-current-log-name)))))
 
 (ert-deftest zettel-workspace-test-ws-current-log-name-returns-registered-workspace ()
@@ -2804,7 +2745,7 @@ session it stands in for (the one park)."
       (unwind-protect
           (progn
             (zettel-workspace--ws-put "live-ws" :project-dir project)
-            (cl-letf (((symbol-function '+workspace-current-name)
+            (cl-letf (((symbol-function 'zettel-perspectives-current-name)
                        (lambda () "live-ws")))
               (should (equal (zettel-workspace--ws-current-log-name) "live-ws"))))
         (delete-directory project t)))))
@@ -2814,7 +2755,7 @@ session it stands in for (the one park)."
 The 130 behavioral callers that switch, compare, and resolve directories
 must keep seeing what persp-mode actually says."
   (zettel-workspace-test--with-clean-state
-    (cl-letf (((symbol-function '+workspace-current-name) (lambda () "none")))
+    (cl-letf (((symbol-function 'zettel-perspectives-current-name) (lambda () "none")))
       (should (equal (zettel-workspace--ws-current-name) "none")))))
 
 ;;;; ---- Tests: the unfinished-merge teardown guard ----
@@ -3476,7 +3417,7 @@ the user still stands on."
   "A perspective neither protected nor shown in another frame may be killed."
   ;; Arrange
   (zettel-workspace-test--with-clean-state
-    (cl-letf (((symbol-function '+workspace--protected-p) (lambda (_ws) nil))
+    (cl-letf (((symbol-function 'zettel-perspectives-protected-p) (lambda (_ws) nil))
               ((symbol-function 'zettel-workspace--ws-resolve-persp) (lambda (_ws) 'persp))
               ((symbol-function 'persp-frames-with-persp)
                (lambda (&optional _persp) (list (selected-frame)))))
@@ -3514,7 +3455,7 @@ fallback buffer into the landing workspace's window."
   ;; Arrange
   (zettel-workspace-test--with-clean-state
     (let (fallback-asked switched-to)
-      (cl-letf (((symbol-function 'doom-fallback-buffer)
+      (cl-letf (((symbol-function 'zettel-perspectives-fallback-buffer)
                  (lambda () (setq fallback-asked t) (get-buffer-create " *test-fallback*")))
                 ((symbol-function 'switch-to-buffer)
                  (lambda (buf &rest _) (setq switched-to buf))))
@@ -3614,7 +3555,7 @@ before anything moves."
   (zettel-workspace-test--with-clean-state
     (let ((info (zettel-workspace-test-ws--recorder)))
       (cl-letf (((symbol-function 'zettel-workspace--emit-info) (car info))
-                ((symbol-function '+workspace--protected-p)
+                ((symbol-function 'zettel-perspectives-protected-p)
                  (lambda (ws) (equal ws "none"))))
         (zettel-workspace-test-ws--with-teardown "keeper" '("none" "keeper")
           ;; Act
@@ -3805,7 +3746,7 @@ Measured 2026-08-11: the live registry held `main' -> a real worktree, which
 made the perspective log-routable and gave it that workspace's durable sink."
   ;; Arrange
   (zettel-workspace-test--with-clean-state
-    (let ((+workspaces-main "main"))
+    (let ((zettel-perspectives-main-name "main"))
       (cl-letf (((symbol-function 'zettel-workspace--emit-info) #'ignore))
         ;; Act
         (zettel-workspace--ws-put "main" :project-dir "/tmp/some-real-worktree")
@@ -3816,7 +3757,7 @@ made the perspective log-routable and gave it that workspace's durable sink."
   "The refusal is loud: a producer bug must not be silently absorbed."
   ;; Arrange
   (zettel-workspace-test--with-clean-state
-    (let ((+workspaces-main "main")
+    (let ((zettel-perspectives-main-name "main")
           (log-calls nil))
       (cl-letf (((symbol-function 'zettel-workspace--emit-info)
                  (lambda (ws site &rest values)
@@ -3832,7 +3773,7 @@ made the perspective log-routable and gave it that workspace's durable sink."
   "Only `:project-dir' is refused; a pseudo entry is otherwise untouched."
   ;; Arrange
   (zettel-workspace-test--with-clean-state
-    (let ((+workspaces-main "main"))
+    (let ((zettel-perspectives-main-name "main"))
       (cl-letf (((symbol-function 'zettel-workspace--emit-info) #'ignore))
         ;; Act
         (zettel-workspace--ws-put "main" :priority "p1")
@@ -3843,7 +3784,7 @@ made the perspective log-routable and gave it that workspace's durable sink."
   "The refusal is scoped to the pseudo names and nothing else."
   ;; Arrange
   (zettel-workspace-test--with-clean-state
-    (let ((+workspaces-main "main"))
+    (let ((zettel-perspectives-main-name "main"))
       ;; Act
       (zettel-workspace--ws-put "real-ws" :project-dir "/tmp/real-ws")
       ;; Assert
@@ -4379,21 +4320,21 @@ recorded."
   "Doom's initial \"main\" is a normal perspective and IS killable."
   (zettel-workspace-test--with-clean-state
     (let ((persp-nil-name "none")
-          (+workspaces-main "main"))
+          (zettel-perspectives-main-name "main"))
       (should (zettel-workspace--pseudo-perspective-killable-p "main")))))
 
 (ert-deftest zettel-workspace-test-pseudo-killable-none-is-not-killable ()
   "persp-mode's nil perspective \"none\" is NOT killable."
   (zettel-workspace-test--with-clean-state
     (let ((persp-nil-name "none")
-          (+workspaces-main "main"))
+          (zettel-perspectives-main-name "main"))
       (should-not (zettel-workspace--pseudo-perspective-killable-p "none")))))
 
 (ert-deftest zettel-workspace-test-pseudo-killable-real-workspace-is-not-a-pseudo ()
   "A real workspace name is not a pseudo, so it is not a kill candidate here."
   (zettel-workspace-test--with-clean-state
     (let ((persp-nil-name "none")
-          (+workspaces-main "main"))
+          (zettel-perspectives-main-name "main"))
       (should-not (zettel-workspace--pseudo-perspective-killable-p "doom")))))
 
 ;;;; ---- Tests: --delete-pseudo-perspectives ----
@@ -4404,7 +4345,7 @@ recorded."
     ;; Arrange
     (let ((persp-mode t)
           (persp-nil-name "none")
-          (+workspaces-main "main")
+          (zettel-perspectives-main-name "main")
           (persp-names-cache '("none" "main" "doom"))
           (zettel-workspace--pseudo-perspectives-deleted nil)
           (killed nil))
@@ -4425,7 +4366,7 @@ recorded."
     ;; Arrange
     (let ((persp-mode t)
           (persp-nil-name "none")
-          (+workspaces-main "main")
+          (zettel-perspectives-main-name "main")
           (persp-names-cache '("none" "main" "doom"))
           (zettel-workspace--pseudo-perspectives-deleted nil)
           (automatic nil))
@@ -4446,7 +4387,7 @@ dies, the one-shot stays."
     ;; Arrange
     (let ((persp-mode t)
           (persp-nil-name "none")
-          (+workspaces-main "main")
+          (zettel-perspectives-main-name "main")
           (persp-names-cache '("none" "main" "definitions"))
           (zettel-workspace--pseudo-perspectives-deleted nil)
           (switched nil)
@@ -4469,7 +4410,7 @@ a vacate."
     ;; Arrange
     (let ((persp-mode t)
           (persp-nil-name "none")
-          (+workspaces-main "main")
+          (zettel-perspectives-main-name "main")
           (persp-names-cache '("none" "main" "definitions" "doom"))
           (zettel-workspace--pseudo-perspectives-deleted nil)
           (killed nil))
@@ -4506,7 +4447,7 @@ deferred."
     ;; Arrange
     (let ((zettel-workspace--pseudo-perspectives-deferred t)
           (zettel-workspace--pseudo-perspectives-deleted nil)
-          (+workspaces-main "main")
+          (zettel-perspectives-main-name "main")
           (scheduled nil))
       (cl-letf (((symbol-function 'zettel-workspace--ws-current-name) (lambda () "main"))
                 ((symbol-function 'run-at-time) (lambda (&rest args) (push args scheduled) nil)))
@@ -4548,7 +4489,7 @@ scope."
     ;; Arrange
     (let ((persp-mode t)
           (persp-nil-name "none")
-          (+workspaces-main "main")
+          (zettel-perspectives-main-name "main")
           (persp-names-cache '("none" "main" "doom"))
           (zettel-workspace--pseudo-perspectives-deleted nil)
           (killed nil))
@@ -4568,7 +4509,7 @@ scope."
     ;; Arrange -- only the pseudos are in the cache
     (let ((persp-mode t)
           (persp-nil-name "none")
-          (+workspaces-main "main")
+          (zettel-perspectives-main-name "main")
           (persp-names-cache '("none" "main"))
           (zettel-workspace--pseudo-perspectives-deleted nil)
           (killed nil))
@@ -4589,7 +4530,7 @@ scope."
     ;; Arrange -- flag already set from a prior pass
     (let ((persp-mode t)
           (persp-nil-name "none")
-          (+workspaces-main "main")
+          (zettel-perspectives-main-name "main")
           (persp-names-cache '("none" "main" "doom"))
           (zettel-workspace--pseudo-perspectives-deleted t)
           (killed nil))
@@ -4609,7 +4550,7 @@ scope."
     ;; Arrange
     (let ((persp-mode t)
           (persp-nil-name "none")
-          (+workspaces-main "main")
+          (zettel-perspectives-main-name "main")
           (persp-names-cache '("none" "main" "doom"))
           (zettel-workspace--pseudo-perspectives-deleted nil))
       (cl-letf (((symbol-function 'zettel-workspace--ws-current-name) (lambda () "doom"))
@@ -4627,7 +4568,7 @@ scope."
     ;; Arrange -- current is the pseudo "main"
     (let ((persp-mode t)
           (persp-nil-name "none")
-          (+workspaces-main "main")
+          (zettel-perspectives-main-name "main")
           (persp-names-cache '("none" "main" "doom"))
           (zettel-workspace--pseudo-perspectives-deleted nil)
           (events nil))
@@ -4650,7 +4591,7 @@ scope."
     ;; Arrange
     (let ((persp-mode nil)
           (persp-nil-name "none")
-          (+workspaces-main "main")
+          (zettel-perspectives-main-name "main")
           (persp-names-cache '("none" "main" "doom"))
           (zettel-workspace--pseudo-perspectives-deleted nil)
           (killed nil))

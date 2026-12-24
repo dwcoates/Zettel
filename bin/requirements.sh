@@ -93,11 +93,14 @@
 #                            socket. Its definition is rendered by its own
 #                            template and never changes with the services'
 #                            (docs/investigations/2026-11-18-stable-sockets-design.md)
-#   doom                     the Doom Zettel's Emacs runs: `repo` at its pinned
-#                            `revision`, in the home's own doom directory, with
-#                            the packages of the configuration at `config` (in
-#                            the module) and of the user's own synced, and the
-#                            home's `checkout` link naming the module
+#   emacs_packages           the Emacs packages the file `manifest` (in the module)
+#                            names, and the user's own that config/packages.json
+#                            under the home names in the same shape: each at its
+#                            commit in the home's emacs/packages, compiled by the
+#                            Emacs the manifests configure, and the home's
+#                            `checkout` link naming the module
+#   env_file                 the environment of the user's login shell, written to
+#                            `env` in the state directory (bin/lib-emacs.sh)
 #   download                 files unpacked from a zip at a URL into the cache,
 #                            each pinned by its sha256
 #
@@ -347,8 +350,8 @@ packages() {
 . "$THIS_DIR/lib-worktrees.sh"
 # shellcheck source=lib-service.sh
 . "$THIS_DIR/lib-service.sh"
-# shellcheck source=lib-doom.sh
-. "$THIS_DIR/lib-doom.sh"
+# shellcheck source=lib-emacs.sh
+. "$THIS_DIR/lib-emacs.sh"
 SERVICE_PLATFORM="$(platform)"
 
 # The repository's MAIN worktree. A skill link must never point into a linked
@@ -389,7 +392,7 @@ worktrees_read_or_die() {
 # (installed from the main checkout only). A run that needs none never asks git.
 resolve_worktrees() {
   local needed
-  needed="$(printf '%s\n' "$ENTRIES" | jq -s 'any(.[]; (.kind | IN("skill_link", "command_link", "socket_holder", "service", "doom")) or ((.source | type) == "object" and .source.repo != null))')" || { err "worktrees: reading the loaded entries' kinds failed"; exit 2; }
+  needed="$(printf '%s\n' "$ENTRIES" | jq -s 'any(.[]; (.kind | IN("skill_link", "command_link", "socket_holder", "service", "emacs_packages")) or ((.source | type) == "object" and .source.repo != null))')" || { err "worktrees: reading the loaded entries' kinds failed"; exit 2; }
   [ "$needed" = true ] || return 0
   WORKTREE_ROOTS="$(worktree_list "$MODULE_DIR")" || { err "worktrees: git worktree list failed for $MODULE_DIR"; exit 2; }
   [ -n "$WORKTREE_ROOTS" ] || { err "worktrees: git worktree list answered no worktree for $MODULE_DIR"; exit 2; }
@@ -580,7 +583,8 @@ validate_entries() {
        elif $e.kind == "socket_holder" then need($e; ["label", "control", "sockets", "log", "platforms"]),
          ($e.sockets // [] | .[] | select(.name == null or ((.unix == null) == (.tcp == null)))
            | "\($e._file): \($e.id): every held socket needs a \"name\" and exactly one of \"unix\" or \"tcp\"")
-       elif $e.kind == "doom" then need($e; ["repo", "revision", "config", "platforms"])
+       elif $e.kind == "emacs_packages" then need($e; ["manifest", "platforms"])
+       elif $e.kind == "env_file" then need($e; ["platforms"])
        elif $e.kind == "download" then need($e; ["url", "archive", "dest", "files"]),
          (select($e.archive != null and $e.archive != "zip") | "\($e._file): \($e.id): download archive must be zip, not \($e.archive)"),
          ($e.files // [] | .[] | select(.from == null or .to == null or .sha256 == null)
@@ -841,7 +845,7 @@ check_emacs() {
 check_env() {
   local e="$1" name
   name="$(field "$e" .name)"
-  FIX="set $name in your shell profile, then run \`bin/zettel-doom env\` (see $(field "$e" .doc))"
+  FIX="set $name in your shell profile, then run \`bin/zettel-emacs-refresh\` (see $(field "$e" .doc))"
   if [ -n "${!name:-}" ]; then
     STATUS=ok; DETAIL="$name is set"
   else
@@ -884,79 +888,165 @@ configured_emacs() {
   fi
 }
 
-# DOOM_*: what one doom entry's check and install both act on, set by
-# doom_facts. DOOM_KEY is what the synced packages follow from: the pinned Doom,
-# the Emacs that compiled them, and every file, Zettel's and the user's, that
-# declares a package or a module. DOOM_STAMP holds the key of the last sync that
-# finished.
-DOOM_DIR="" DOOM_MODULE="" DOOM_CONFIG="" DOOM_EMACS="" DOOM_EMACS_VERSION="" DOOM_KEY="" DOOM_STAMP="" DOOM_VTERM=""
+# PACKAGES_*: what an emacs_packages entry's check and install both act on, set
+# by packages_facts. PACKAGES_LIST is one line a package, after every package it
+# needs, its fields separated by tabs:
+#   NAME REPO COMMIT LISP MODULE FILES NEEDS
+# LISP is the directory of its Lisp in the clone, MODULE its native module or
+# "-", FILES the wildcards of its sources, and NEEDS the Lisp directories, under
+# PACKAGES_DIR and each followed by @ and its commit, of every package it needs,
+# directly or not, or "-".
+PACKAGES_DIR="" PACKAGES_MODULE="" PACKAGES_EMACS="" PACKAGES_BUILD="" PACKAGES_LIST=""
 
-# doom_facts ENTRY: set DOOM_*; non-zero, with DETAIL saying why, when the
-# Emacs that must run Doom cannot.
-doom_facts() {
-  local e="$1" build
-  DOOM_DIR="$ZETTEL_DIR/doom"
-  DOOM_MODULE="$(installed_module)"
-  DOOM_CONFIG="$DOOM_MODULE/$(field "$e" .config)"
-  DOOM_STAMP="$DOOM_DIR/.local/zettel-synced"
-  if ! DOOM_EMACS="$(configured_emacs)"; then
-    DETAIL="Doom's packages are built by ${DOOM_EMACS:-the Emacs Zettel runs on}, which is not installed"; return 1
+# packages_facts ENTRY: set PACKAGES_*; non-zero, with STATUS and DETAIL saying
+# why, when there is no Emacs to compile with or a manifest breaks the shape.
+packages_facts() {
+  local e="$1" own user problems
+  PACKAGES_DIR="$ZETTEL_DIR/emacs/packages"
+  PACKAGES_MODULE="$(installed_module)"
+  own="$PACKAGES_MODULE/$(field "$e" .manifest)"
+  user="$ZETTEL_DIR/config/packages.json"
+  STATUS=missing
+  if ! PACKAGES_EMACS="$(configured_emacs)"; then
+    DETAIL="the packages are compiled by ${PACKAGES_EMACS:-the Emacs Zettel runs on}, which is not installed"; return 1
   fi
-  if ! build="$("$DOOM_EMACS" --batch --eval '(princ (concat emacs-version " " emacs-repository-version))' 2>&1)"; then
-    DETAIL="$DOOM_EMACS --batch could not report its version: $build"; return 1
+  if ! PACKAGES_BUILD="$(emacs_batch "$PACKAGES_EMACS" --eval '(princ (concat emacs-version " " emacs-repository-version))' 2>&1)"; then
+    DETAIL="$PACKAGES_EMACS --batch could not report its version: $PACKAGES_BUILD"; return 1
   fi
-  DOOM_EMACS_VERSION="${build%% *}"
-  DOOM_VTERM="$DOOM_DIR/.local/straight/build-$DOOM_EMACS_VERSION/vterm"
-  DOOM_KEY="$(doom_key_text "$(field "$e" .revision)" "$build" | shasum -a 256 | cut -d' ' -f1)"
+  STATUS=failed
+  if [ ! -f "$own" ]; then DETAIL="$own, which names Emacs's packages, is not there"; return 1; fi
+  if ! problems="$(package_problems "$own" '{"packages": []}' 2>&1)" || [ -n "$problems" ]; then
+    DETAIL="$own is not a list of packages: $(printf '%s' "$problems" | paste -sd';' -)"; return 1
+  fi
+  if [ -f "$user" ]; then
+    STATUS=needs-user
+    FIX="correct $user (docs/USER-GUIDE.md says its shape)"
+    if ! problems="$(package_problems "$user" "$(cat "$own")" 2>&1)" || [ -n "$problems" ]; then
+      DETAIL="$user is not a list of packages: $(printf '%s' "$problems" | paste -sd';' -)"; return 1
+    fi
+  else
+    user=/dev/null
+  fi
+  PACKAGES_LIST="$(cat "$own" "$user" | jq -rs '
+    [.[].packages[]] as $all
+    | def path: .name + (if (.lisp // ".") == "." then "" else "/" + .lisp end) + "@" + .commit;
+      {done: [], left: $all, needs: {}}
+    | until(.left == []; . as $s
+        | [.left[] | select((.needs // []) - ($s.done | map(.name)) == [])] as $ready
+        | .done += $ready
+        | .left -= $ready
+        | reduce $ready[] as $p (.; .needs[$p.name] = ([($p.needs // [])[] as $n
+            | ($all[] | select(.name == $n) | path), $s.needs[$n][]] | unique)))
+    | .needs as $needs
+    | .done[]
+    | [.name, .repo, .commit, .lisp // ".", .cmake_module // "-", (.files // ["*.el"] | join(" ")),
+       (if $needs[.name] == [] then "-" else $needs[.name] | join("\t") end)] | join("\t")')" \
+    || { STATUS=failed; DETAIL="ordering the packages of $own and $user failed"; return 1; }
 }
 
-# doom_key_text REVISION BUILD: what DOOM_KEY is the hash of, a line each. The
-# files are found with globs, never find: the user's directory may be a link,
-# and may hold one that loops.
-doom_key_text() {
-  local f user="$ZETTEL_DIR/config"
-  printf '%s\n' "$1" "$2" "$DOOM_CONFIG"
-  for f in "$DOOM_CONFIG"/{init,packages}.el "$user"/{init,packages}.el \
-           "$user"/modules/*/*/{init,packages,config,autoload}.el "$user"/modules/*/*/autoload/*.el; do
-    [ -f "$f" ] || continue
-    printf '%s %s\n' "$(sha256_of "$f")" "$f"
-  done
+# package_problems FILE KNOWN: what breaks the shape of a package
+# manifest in FILE, a line each, given the packages of the manifest text KNOWN,
+# which its own may need and may not name again. Non-zero when it is no JSON.
+package_problems() {
+  jq -r --argjson known "$2" '
+    def text: type == "string";
+    def plain: text and test("^[A-Za-z0-9*][A-Za-z0-9*._+-]*(/[A-Za-z0-9*][A-Za-z0-9*._+-]*)*$");
+    def list(ok): type == "array" and length > 0 and all(.[]; ok);
+    if type != "object" or (.packages | type) != "array" then "it holds no \"packages\" list"
+    else
+      ($known.packages | map(.name)) as $theirs
+      | (.packages | map(.name? // empty)) as $mine
+      | (.packages[] | if type != "object" or (.name | text | not) then "every package needs a \"name\"" else
+          .name as $n
+          | (select($n | test("^[a-z0-9][a-z0-9._+-]*$") | not) | "\($n): a name is lower-case letters, digits and .+_-"),
+            (select($theirs | index($n)) | "\($n): Zettel installs it already"),
+            (select([$mine[] | select(. == $n)] | length > 1) | "\($n): named twice"),
+            (select((.repo | text and test("^https://[^[:space:]]+$")) | not) | "\($n): \"repo\" is the https address of a git repository"),
+            (select((.commit | text and test("^[0-9a-f]{40}$")) | not) | "\($n): \"commit\" is a full commit hash of 40 digits"),
+            (select(.lisp != null and (.lisp | . == "." or plain | not)) | "\($n): \"lisp\" is a directory in the repository"),
+            (select(.files != null and (.files | list(plain) | not)) | "\($n): \"files\" is a list of wildcards in \"lisp\""),
+            (select(.cmake_module != null and (.cmake_module | plain | not)) | "\($n): \"cmake_module\" is the name of the module cmake builds"),
+            (select(.needs != null and (.needs | list(text) | not)) | "\($n): \"needs\" is a list of package names"),
+            (.needs | arrays | .[] | select(text) | . as $need | select($theirs + $mine | index($need) | not) | "\($n): needs \($need), which no manifest names"),
+            (keys[] | select(IN("name", "why", "repo", "commit", "lisp", "files", "needs", "cmake_module") | not) | "\($n): \"\(.)\" means nothing here")
+        end),
+        ([.packages[] | objects | {name, needs: [(.needs | arrays | .[]) as $x | select($mine | index($x)) | $x]}]
+          | until(length == 0 or all(.[]; .needs != []); [.[] | select(.needs == []) | .name] as $free
+              | [.[] | select(.needs != []) | .needs -= $free])
+          | select(length > 0) | "\(map(.name) | join(", ")): each needs another of these first")
+    end' "$1"
 }
 
-# vterm_module DIR: the built vterm module in DIR; non-zero when there is none.
-vterm_module() {
+# package_stamp LINE: what a finished build of the package LINE of PACKAGES_LIST
+# follows from: the line, and the Emacs that compiled it. install_package writes
+# it last, so a build that stopped halfway has none.
+package_stamp() { printf '%s\n%s\n' "$1" "$PACKAGES_BUILD"; }
+
+# native_module DIR NAME: the built module NAME in DIR; non-zero when there is
+# none.
+native_module() {
   local f
-  for f in "$1"/vterm-module.so "$1"/vterm-module.dylib; do
+  for f in "$1/$2.so" "$1/$2.dylib"; do
     [ -f "$f" ] && { printf '%s\n' "$f"; return 0; }
   done
   return 1
 }
 
-check_doom() {
-  local e="$1" revision have
-  revision="$(field "$e" .revision)"
-  FIX="install $(field "$e" .repo) at $revision into $ZETTEL_DIR/doom and sync its packages"
-  if ! doom_facts "$e"; then STATUS=missing; return; fi
-  if [ ! -d "$DOOM_DIR/.git" ]; then STATUS=missing; DETAIL="$DOOM_DIR holds no Doom"; return; fi
-  if ! have="$(git -C "$DOOM_DIR" rev-parse HEAD 2>&1)"; then
-    STATUS=outdated; DETAIL="$DOOM_DIR has no commit checked out: $have"; return
+# package_unmet LINE: what is not as installed of the package LINE names;
+# nothing when it is all there.
+package_unmet() {
+  local name commit module dir have
+  IFS=$'\t' read -r name _ commit _ module _ <<<"$1"
+  dir="$PACKAGES_DIR/$name"
+  if [ ! -d "$dir/.git" ]; then printf '%s is not installed\n' "$name"; return; fi
+  have="$(git -C "$dir" rev-parse HEAD 2>&1)" || { printf '%s has no commit checked out (%s)\n' "$name" "$have"; return; }
+  if [ "$have" != "$commit" ]; then printf '%s is at %s, not the pinned %s\n' "$name" "$have" "$commit"; return; fi
+  if [ "$(cat "$dir/.git/zettel-built" 2>/dev/null || true)" != "$(package_stamp "$1")" ]; then
+    printf '%s was not built for this Emacs\n' "$name"; return
   fi
-  if [ "$have" != "$revision" ]; then
-    STATUS=outdated; DETAIL="$DOOM_DIR is at $have, not the pinned $revision"; return
+  if [ "$module" != - ] && ! native_module "$dir" "$module" >/dev/null; then printf '%s has no built %s\n' "$name" "$module"; fi
+}
+
+# packages_left_over: the packages standing in PACKAGES_DIR that no manifest names.
+packages_left_over() {
+  local dir
+  for dir in "$PACKAGES_DIR"/*/; do
+    [ -d "$dir" ] || continue
+    dir="$(basename "$dir")"
+    grep -q "^$dir"$'\t' <<<"$PACKAGES_LIST" || printf '%s\n' "$dir"
+  done
+}
+
+check_emacs_packages() {
+  local e="$1" line lacks=() left
+  FIX="clone each package at its commit into $ZETTEL_DIR/emacs/packages and compile it"
+  packages_facts "$e" || return 0
+  FIX="clone each package at its commit into $PACKAGES_DIR and compile it"
+  while IFS= read -r line; do
+    left="$(package_unmet "$line")"
+    [ -z "$left" ] || lacks+=("$left")
+  done <<<"$PACKAGES_LIST"
+  while IFS= read -r line; do
+    [ -z "$line" ] || lacks+=("$line is installed and no manifest names it")
+  done < <(packages_left_over)
+  if [ "$(readlink "$ZETTEL_DIR/checkout" 2>/dev/null || true)" != "$PACKAGES_MODULE" ]; then
+    lacks+=("$ZETTEL_DIR/checkout does not link $PACKAGES_MODULE")
   fi
-  if [ "$(readlink "$ZETTEL_DIR/checkout" 2>/dev/null || true)" != "$DOOM_MODULE" ]; then
-    STATUS=outdated; DETAIL="$ZETTEL_DIR/checkout does not link $DOOM_MODULE"; return
+  if [ "${#lacks[@]}" -gt 0 ]; then
+    STATUS=outdated; DETAIL="${lacks[0]}"
+    [ "${#lacks[@]}" -eq 1 ] || DETAIL="$DETAIL, and $((${#lacks[@]} - 1)) more"
+  else
+    STATUS=ok; DETAIL="$(grep -c . <<<"$PACKAGES_LIST") packages in $PACKAGES_DIR"
   fi
-  if [ "$(cat "$DOOM_STAMP" 2>/dev/null || true)" != "$DOOM_KEY" ]; then
-    STATUS=outdated; DETAIL="the packages in $DOOM_DIR were not synced for this Emacs and these package files"; return
+}
+
+check_env_file() {
+  FIX="write your login shell's environment to $STATE_DIR/env"
+  if [ -s "$STATE_DIR/env" ]; then
+    STATUS=ok; DETAIL="$STATE_DIR/env holds your shell's environment"
+  else
+    STATUS=missing; DETAIL="$STATE_DIR/env, your shell's environment for Emacs, is not written"
   fi
-  if ! vterm_module "$DOOM_VTERM" >/dev/null; then
-    STATUS=outdated; DETAIL="vterm's module is not built in $DOOM_VTERM"; return
-  fi
-  if [ ! -f "$DOOM_DIR/.local/env" ]; then
-    STATUS=outdated; DETAIL="$DOOM_DIR/.local/env, your shell's environment for Emacs, is not written"; return
-  fi
-  STATUS=ok; DETAIL="$DOOM_DIR at $revision, synced"
 }
 
 # built_or_needs_user BINARY WHAT: succeeds when BINARY, a program install
@@ -1323,7 +1413,7 @@ check_command_link() {
     *":$BIN_DIR:"*) ;;
     *)
       STATUS=needs-user; DETAIL="$dest is linked, but $BIN_DIR is not on PATH, so $name is not found by name"
-      FIX="add export PATH=\"$BIN_DIR:\$PATH\" to your shell profile, then run \`bin/zettel-doom env\`"; return ;;
+      FIX="add export PATH=\"$BIN_DIR:\$PATH\" to your shell profile, then run \`bin/zettel-emacs-refresh\`"; return ;;
   esac
   found="$(command -v "$name" 2>/dev/null || true)"
   if [ "$found" != "$dest" ]; then
@@ -1654,21 +1744,31 @@ install_socket_holder() {
   fi
 }
 
-# uninstall_socket_holder ENTRY: unload the holder and delete every
-# definition it renders, so the sockets it held are gone with it.
+# holder_defined ENTRY: succeeds when a definition the holder renders stands.
+holder_defined() {
+  local path name
+  while IFS=$'\t' read -r path name; do
+    [ ! -f "$path" ] || return 0
+  done < <(holder_definitions "$1")
+  return 1
+}
+
+# uninstall_socket_holder VERB ENTRY: unload the holder and delete every
+# definition it renders, so the sockets it held are gone with it. VERB, the one
+# running, opens each line it prints.
 uninstall_socket_holder() {
-  local e="$1" label path name
+  local verb="$1" e="$2" label path name
   label="$(field "$e" .label)"
   if [ "$(platform)" = linux ]; then
     while IFS= read -r name; do
       service_step systemctl "$SERVICE_SYSTEMCTL" --user disable --now "$label-$name.socket" || return 1
     done < <(holder_unit_names "$e")
   fi
-  service_unload "$label" || { err "install: $(field "$e" .id): $SERVICE_FAILED_STEP failed"; return 1; }
+  service_unload "$label" || { err "$verb: $(field "$e" .id): $SERVICE_FAILED_STEP failed"; return 1; }
   while IFS=$'\t' read -r path name; do
-    if [ -f "$path" ]; then rm -f "$path"; say "install: removed $path"; fi
+    if [ -f "$path" ]; then rm -f "$path"; say "$verb: removed $path"; fi
   done < <(holder_definitions "$e")
-  service_forget || { err "install: $(field "$e" .id): $SERVICE_FAILED_STEP failed"; return 1; }
+  service_forget || { err "$verb: $(field "$e" .id): $SERVICE_FAILED_STEP failed"; return 1; }
 }
 
 # service_files ENTRY: one "FROM<tab>TO" line per file a service copies from
@@ -1824,7 +1924,7 @@ install_off() {
   case "$(field "$e" .kind)" in
     skill_link) unlink_our_skill "$e" ;;
     service) uninstall_entry "$e" ;;
-    socket_holder) uninstall_socket_holder "$e" ;;
+    socket_holder) uninstall_socket_holder install "$e" ;;
     *) return 1 ;;
   esac
 }
@@ -1951,64 +2051,88 @@ install_emacs() {
   fi
 }
 
-# install_doom ENTRY: bring the home's Doom to the pinned commit, link the
-# module, sync the packages and write the env file. The stamp is taken away
-# first and written last, so an install that stopped halfway reads as not
-# synced.
-install_doom() {
-  local e="$1" id repo revision link status=0
-  id="$(field "$e" .id)"
-  repo="$(field "$e" .repo)"
-  revision="$(field "$e" .revision)"
-  doom_facts "$e" || { err "install: $id: $DETAIL"; return 1; }
+# install_emacs_packages ENTRY: bring every package to its commit, compile it,
+# remove the ones no manifest names any more, and link the module.
+install_emacs_packages() {
+  local id link line left
+  id="$(field "$1" .id)"
+  packages_facts "$1" || { err "install: $id: $DETAIL"; return 1; }
   link="$ZETTEL_DIR/checkout"
   if [ -e "$link" ] && [ ! -L "$link" ]; then
     err "install: $id: $link is not a link of Zettel's; move it aside"; return 1
   fi
-  mkdir -p "$DOOM_DIR" || return 1
-  if [ "$(git -C "$DOOM_DIR" rev-parse HEAD 2>/dev/null || true)" != "$revision" ] || [ ! -d "$DOOM_DIR/.git" ]; then
-    git -C "$DOOM_DIR" init -q || { err "install: $id: git init in $DOOM_DIR failed"; return 1; }
-    git -C "$DOOM_DIR" fetch -q --depth 1 "$repo" "$revision" || { err "install: $id: fetching $revision from $repo failed"; return 1; }
-    git -C "$DOOM_DIR" checkout -q --force "$revision" || { err "install: $id: checking out $revision in $DOOM_DIR failed"; return 1; }
-  fi
-  ln -sfn "$DOOM_MODULE" "$link" || { err "install: $id: linking $link to $DOOM_MODULE failed"; return 1; }
-  if [ "$(cat "$DOOM_STAMP" 2>/dev/null || true)" != "$DOOM_KEY" ]; then
-    rm -f "$DOOM_STAMP"
-    say "install: $id: syncing Doom's packages; the first sync downloads and builds every one"
-    # --force answers yes to Doom's questions. The env file is doom_env's below.
-    doom_command "$DOOM_EMACS" "$DOOM_DIR" "$DOOM_CONFIG" sync --force -e || status=$?
-    [ "$status" -eq 0 ] || { err "install: $id: doom sync in $DOOM_DIR failed (exit $status); its output above says why"; return 1; }
-  fi
-  install_vterm_module "$id" || return 1
-  if [ ! -f "$DOOM_DIR/.local/env" ]; then
-    doom_env "$DOOM_EMACS" "$DOOM_DIR" "$DOOM_CONFIG" || { err "install: $id: writing $DOOM_DIR/.local/env failed; its output above says why"; return 1; }
-  fi
-  printf '%s\n' "$DOOM_KEY" >"$DOOM_STAMP" || { err "install: $id: writing $DOOM_STAMP failed"; return 1; }
+  mkdir -p "$PACKAGES_DIR" || return 1
+  # On a descriptor of its own, so nothing a build starts reads the list.
+  while IFS= read -r line <&3; do
+    left="$(package_unmet "$line")"
+    [ -z "$left" ] || install_package "$id" "$line" || return 1
+  done 3<<<"$PACKAGES_LIST"
+  while IFS= read -r left; do
+    [ -n "$left" ] || continue
+    rm -rf "${PACKAGES_DIR:?}/$left" || return 1
+    say "install: $id: removed $left, which no manifest names"
+  done < <(packages_left_over)
+  ln -sfn "$PACKAGES_MODULE" "$link" || { err "install: $id: linking $link to $PACKAGES_MODULE failed"; return 1; }
 }
 
-# install_vterm_module ID: build the native module of the vterm package the
-# sync installed, so the first terminal opens without asking to compile it.
+# install_package ID LINE: clone, build and compile the package LINE of
+# PACKAGES_LIST names.
+install_package() {
+  local id="$1" line="$2" name repo commit lisp module files needed need dir have output
+  local argv=()
+  IFS=$'\t' read -r name repo commit lisp module files needed <<<"$line"
+  dir="$PACKAGES_DIR/$name"
+  say "install: $id: $name at $commit"
+  if [ "$(git -C "$dir" rev-parse HEAD 2>/dev/null || true)" != "$commit" ] || [ ! -d "$dir/.git" ]; then
+    git init -q "$dir" </dev/null || { err "install: $id: git init in $dir failed"; return 1; }
+    GIT_TERMINAL_PROMPT=0 git -C "$dir" fetch -q --depth 1 "$repo" "$commit" </dev/null || { err "install: $id: fetching $name at $commit from $repo failed"; return 1; }
+    git -C "$dir" checkout -q --force "$commit" </dev/null || { err "install: $id: checking out $commit in $dir failed"; return 1; }
+    have="$(git -C "$dir" rev-parse HEAD </dev/null)" || return 1
+    [ "$have" = "$commit" ] || { err "install: $id: $dir is at $have, not the pinned $commit"; return 1; }
+  fi
+  rm -f "$dir/.git/zettel-built" || return 1
+  # What an earlier build left is not this commit's, or not this Emacs's.
+  git -C "$dir" clean -fdxq </dev/null || { err "install: $id: clearing the earlier build in $dir failed"; return 1; }
+  if [ "$module" != - ]; then build_native_module "$id" "$dir" "$module" || return 1; fi
+  argv=("$name" "$dir/$lisp" "$files")
+  [ "$lisp" != . ] || argv[1]="$dir"
+  if [ "$needed" != - ]; then
+    while IFS= read -r need; do argv+=("$PACKAGES_DIR/${need%@*}"); done < <(printf '%s\n' "$needed" | tr '\t' '\n')
+  fi
+  if ! output="$(emacs_batch "$PACKAGES_EMACS" --load "$PACKAGES_MODULE/emacs/zettel-packages.el" \
+      --eval '(zettel-packages-build-command)' "${argv[@]}" 2>&1)"; then
+    printf '%s\n' "$output" >&2
+    err "install: $id: compiling $name in $dir failed; the lines above say why"; return 1
+  fi
+  package_stamp "$line" >"$dir/.git/zettel-built" || { err "install: $id: writing $dir/.git/zettel-built failed"; return 1; }
+}
+
+# build_native_module ID SOURCE NAME: build the native module NAME of the
+# package in SOURCE with cmake, so nothing asks to compile it later.
 #
 # IT BUILDS IN THE TEMPORARY DIRECTORY, like Emacs (install_emacs_source):
 # libvterm's Makefile splits its own path at a space, which the macOS home has.
-install_vterm_module() {
-  local id="$1" source="$DOOM_DIR/.local/straight/repos/emacs-libvterm" dir built=""
-  ! vterm_module "$DOOM_VTERM" >/dev/null || return 0
-  if [ ! -d "$source" ] || [ ! -d "$DOOM_VTERM" ]; then
-    err "install: $id: the sync installed no vterm in $DOOM_VTERM"; return 1
-  fi
-  dir="$(mktemp -d "${TMPDIR:-/tmp}/zettel-vterm.XXXXXX")" || { err "install: $id: no build directory could be made under ${TMPDIR:-/tmp}"; return 1; }
+build_native_module() {
+  local id="$1" source="$2" name="$3" dir built=""
+  dir="$(mktemp -d "${TMPDIR:-/tmp}/zettel-module.XXXXXX")" || { err "install: $id: no build directory could be made under ${TMPDIR:-/tmp}"; return 1; }
   case "$dir" in
-    *[[:space:]]*) err "install: $id: vterm's module does not build in a path holding a space, and the temporary directory gives $dir; set TMPDIR to one without"; rmdir "$dir"; return 1 ;;
+    *[[:space:]]*) err "install: $id: $name does not build in a path holding a space, and the temporary directory gives $dir; set TMPDIR to one without"; rmdir "$dir"; return 1 ;;
   esac
   if ! cp -R "$source/." "$dir/" || ! rm -rf "$dir/build" || ! mkdir "$dir/build"; then
     err "install: $id: copying $source to $dir failed"; return 1
   fi
   (cd "$dir/build" && cmake -G 'Unix Makefiles' .. </dev/null && make </dev/null) \
-    || { err "install: $id: building vterm's module in $dir failed; its output above says why"; return 1; }
-  built="$(vterm_module "$dir")" || { err "install: $id: the build made no vterm module in $dir"; return 1; }
-  cp "$built" "$DOOM_VTERM/" || { err "install: $id: copying $built to $DOOM_VTERM failed"; return 1; }
+    || { err "install: $id: building $name in $dir failed; its output above says why"; return 1; }
+  built="$(native_module "$dir" "$name")" || { err "install: $id: the build made no $name in $dir"; return 1; }
+  cp "$built" "$source/" || { err "install: $id: copying $built to $source failed"; return 1; }
   rm -rf "$dir"
+}
+
+install_env_file() {
+  local id emacs
+  id="$(field "$1" .id)"
+  emacs="$(configured_emacs)" || { err "install: $id: your environment is read by ${emacs:-the Emacs Zettel runs on}, which is not installed"; return 1; }
+  write_env_file "$emacs" "$(physical "$MODULE_DIR")" >/dev/null || { err "install: $id: writing $STATE_DIR/env failed; the lines above say why"; return 1; }
 }
 
 # expand_placeholders ARG: ARG with its placeholders replaced, so a manifest
@@ -2122,7 +2246,7 @@ prune_zettel_emacs_backups() {
 }
 
 # The program the app opens with (its CFBundleExecutable), which starts the
-# app's Emacs on Zettel's Doom.
+# app's Emacs on Zettel's init directory.
 EMACS_STARTER_SOURCE="$THIS_DIR/../launcher/EmacsStarter/starter.c"
 EMACS_STARTER_NAME="zettel-starter"
 
@@ -2619,15 +2743,24 @@ uninstall_entry() {
         [ -n "$from" ] || continue
         if [ -f "$ZETTEL_DIR/$to" ]; then rm -f "$ZETTEL_DIR/$to"; say "uninstall: removed $ZETTEL_DIR/$to"; fi
       done < <(service_files "$e") ;;
+    socket_holder)
+      # A machine that never loaded it has nothing to unload.
+      if service_held "$(field "$e" .label)" || holder_defined "$e"; then uninstall_socket_holder uninstall "$e"; fi ;;
+    app_build)
+      dest="$(app_path "$e")"
+      if [ -d "$dest" ]; then rm -rf "$dest"; say "uninstall: removed $dest"; fi ;;
     sudo_grant)
       dest="$SUDOERS_DIR/$(field "$e" .file)"
       if [ -e "$dest" ]; then
         say "uninstall: $dest is root's; remove it with \`sudo rm $dest\`"
       fi ;;
-    doom)
-      # The user's own configuration, in the home's config directory, stays.
+    emacs_packages)
+      # With what Emacs kept beside them. The user's own configuration, in the
+      # home's config directory, stays.
       if [ -L "$ZETTEL_DIR/checkout" ]; then rm -f "$ZETTEL_DIR/checkout"; say "uninstall: removed $ZETTEL_DIR/checkout"; fi
-      if [ -d "$ZETTEL_DIR/doom/.git" ]; then rm -rf "$ZETTEL_DIR/doom"; say "uninstall: removed $ZETTEL_DIR/doom"; fi ;;
+      if [ -d "$ZETTEL_DIR/emacs" ]; then rm -rf "$ZETTEL_DIR/emacs"; say "uninstall: removed $ZETTEL_DIR/emacs"; fi ;;
+    env_file)
+      if [ -f "$STATE_DIR/env" ]; then rm -f "$STATE_DIR/env"; say "uninstall: removed $STATE_DIR/env"; fi ;;
     download)
       dir="$(download_dir "$e")"
       while IFS=$'\t' read -r from to want; do
@@ -2734,12 +2867,14 @@ cmd_install() {
   say "install: every required entry is met"
 }
 
+# cmd_uninstall: the socket holders go last, once no service stands on them.
 cmd_uninstall() {
-  local e
+  local e failed=0
   while IFS= read -r e; do
     [ -n "$e" ] || continue
-    uninstall_entry "$e"
-  done < <(PROFILE=all selected)
+    uninstall_entry "$e" || failed=1
+  done < <(PROFILE=all selected | jq -cs 'sort_by(.kind == "socket_holder")[]')
+  [ "$failed" -eq 0 ] || return 1
   [ -n "$NAMED_HOME" ] || purge_legacy_hook_entries
   say "uninstall: done"
 }

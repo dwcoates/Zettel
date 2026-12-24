@@ -3,13 +3,12 @@
 ;;; Commentary:
 
 ;; All magit-related Zettel wiring lives here.  Previously split across
-;; the top-level doomdir config.el; moved here so it reloads with the module
-;; (see AGENTS.md — no Zettel code in the doomdir config.el).
+;; a personal configuration; it lives here so it reloads with Zettel.
 
 ;;; Code:
 
 ;; Every log call is a log-site macro (log-site.el), needed where this
-;; file is expanded; config.el loads it first.
+;; file is expanded; loader.el loads it first.
 (require 'log-site)
 
 ;; magit is an external package and is not installable under `emacs -Q', so
@@ -32,7 +31,17 @@
 (declare-function magit-insert-unpushed-to-upstream-or-recent "magit-status")
 (declare-function magit-refresh "magit-mode")
 (declare-function magit-restore-window-configuration "magit-mode" (&optional kill-buffer))
-(declare-function +magit/quit-all "ext:autoload")
+(declare-function magit-jump-to-unpushed-to-upstream "ext:magit-status" (&optional expand))
+(declare-function magit-mode-get-buffers "ext:magit-mode" ())
+(defvar magit-mode-map)
+(defvar magit-status-mode-map)
+(defvar magit-unstaged-section-map)
+(defvar magit-staged-section-map)
+(defvar magit-untracked-section-map)
+(defvar magit-diff-section-map)
+(defvar magit-diff-section-base-map)
+(declare-function zettel-keys-in-states "keys" (map states keys command))
+(declare-function zettel-keys-leader "keys" (table))
 (declare-function magit-status-setup-buffer "magit-status")
 (defvar magit-diff-visit-previous-blob)
 (defvar magit-display-buffer-function)
@@ -43,7 +52,7 @@
 (defvar magit-section-initial-visibility-alist)
 
 ;; Cross-file forward declarations.  These sources load in the dependency
-;; order config.el establishes and resolve each other's calls at call time,
+;; order loader.el establishes and resolve each other's calls at call time,
 ;; so the declarations below exist for the byte-compiler alone.
 (declare-function zettel-workspace--close-buffer-window "panels")
 (declare-function zettel-workspace--gh-string-quiet "core")
@@ -185,7 +194,7 @@ runs `magit-show-commit'.  Inserts nothing when
             (magit--insert-log nil sha '("-1"))))
       (zettel-workspace--log-verbose ws "magit-insert-merge-base: ws={ws} branch=no-merge-base no-op" :ws ws))))
 
-(after! magit
+(with-eval-after-load 'magit
   (setq magit-no-confirm (append magit-no-confirm zettel-workspace-magit-no-confirm-extras)
         magit-diff-visit-previous-blob nil)
 
@@ -202,13 +211,13 @@ runs `magit-show-commit'.  Inserts nothing when
                           #'magit-insert-unpushed-to-upstream-or-recent
                           t)
 
-  (map! :map (magit-unstaged-section-map magit-staged-section-map magit-untracked-section-map magit-mode-map)
-        :desc "Jump to recent commits"
-        "g r"
-        #'magit-jump-to-unpushed-to-upstream))
+  (dolist (map (list magit-unstaged-section-map magit-staged-section-map
+                     magit-untracked-section-map magit-mode-map))
+    (define-key map (kbd "g r")
+                (cons "Jump to recent commits" #'magit-jump-to-unpushed-to-upstream))))
 
 ;; Section map bindings must be done after magit-diff loads.
-(after! magit-diff
+(with-eval-after-load 'magit-diff
   (define-key magit-file-section-map [return] #'magit-diff-visit-worktree-file)
   (define-key magit-file-section-map [C-return] #'magit-diff-visit-file)
   (define-key magit-hunk-section-map [return] #'magit-diff-visit-worktree-file)
@@ -345,11 +354,10 @@ Binds `magit-display-buffer-function' to
 replaces the selected window's buffer rather than splitting.
 
 This is the canonical door every workspace-bring-up path opens magit
-through (restore via `+workspaces-switch-project-function', worktree
+through (restore via `zettel-perspectives-show-project-function', worktree
 create via `zettel-workspace--drain-pending-magit').  Without the same-window
-binding, Doom's
-`+magit-display-buffer-fn' routes a `magit-status-mode' buffer through
-`+magit--display-buffer-in-direction' (a SPLIT) whenever the selected
+binding, a configuration's own `magit-display-buffer-function' may
+SPLIT the frame whenever the selected
 window already shows a DIFFERENT repo's `magit-status' buffer — so a
 workspace opening its magit while the prior workspace's magit is still
 current lands TWO status windows side by side, the double-magit-windows
@@ -361,7 +369,7 @@ loaded yet, `magit-display-buffer-function' is not yet special, so the
 autoloads magit, whose own `defvar' of the variable signals
 \(\"Defining as dynamic an already lexical var\") and aborts magit's
 load halfway.  That was the first-restored-workspace bug: every fresh
-session's first workspace came up with no magit (Doom splash instead)
+session's first workspace came up with no magit (the splash instead)
 and its snapshot-load await burned the full ready-watchdog timeout.
 
 The `require' is NOERROR on purpose: when magit is genuinely
@@ -457,7 +465,7 @@ the dedicated side window.
 
 When the current workspace is tracked by Zettel, the workspace's
 directory is its `:project-dir'.  When the workspace is NOT tracked by
-zettel (e.g., the main \"doom\" workspace, or a workspace whose
+zettel (e.g., a repository's main workspace, or a workspace whose
 entry has been killed), the workspace's directory is
 `default-directory' so magit still opens, and no workspace state is
 written.
@@ -553,28 +561,50 @@ the selected frame, so one from another frame is named apart."
         ((eq (window-configuration-frame saved) (selected-frame)) "restore-windows")
         (t "other-frame")))
 
+(defvar zettel-workspace-magit-quit-function #'zettel-workspace-magit-kill-buffers
+  "Called with no argument to kill every magit buffer of the repository.")
+
+(defconst zettel-workspace-magit--busy-kill-delay 5
+  "Seconds between looks at a magit buffer whose git command still runs.")
+
+(defun zettel-workspace--magit-busy-p (buffer)
+  "Return non-nil while BUFFER runs a git command."
+  (process-live-p (get-buffer-process buffer)))
+
+(defun zettel-workspace--magit-kill-buffer (buffer)
+  "Kill the magit BUFFER once the git command it runs, if any, has ended."
+  (when (buffer-live-p buffer)
+    (if (zettel-workspace--magit-busy-p buffer)
+        (run-with-timer zettel-workspace-magit--busy-kill-delay nil
+                        #'zettel-workspace--magit-kill-buffer buffer)
+      (kill-buffer buffer))))
+
+(defun zettel-workspace-magit-kill-buffers ()
+  "Kill every magit buffer of the current repository."
+  (interactive)
+  (mapc #'zettel-workspace--magit-kill-buffer (magit-mode-get-buffers)))
+
 (defun zettel-workspace-magit-status-quit ()
   "Close magit for this repository and restore the windows magit-status replaced.
-`q' on every magit-status buffer.  Doom's `+magit/quit' (still `q' on
-every other magit buffer) quits the window with
+`q' on every magit-status buffer.  Magit's own quit is
 `magit-mode-quit-window', which in a single-window frame only switches
 it to a previous buffer.  Where the status buffer replaced the agent
 panels, the only buffers that switch may pick are other magit buffers:
 the panels are skipped by `zettel-workspace--prev-buffer-skip-agent-panel'
 and other workspaces' buffers by the perspective's frame predicate.  So
-`q' alternated between the status and log buffers, and `+magit/quit'
-never saw the last magit window go.
+`q' alternated between the status and log buffers, and no quit ever saw
+the last magit window go.
 
 This command leaves magit instead:
 
 1. `magit-restore-window-configuration' buries the status buffer and
-   puts back the configuration magit saved when it displayed it
-   (`magit-save-window-configuration', on
-   `magit-pre-display-buffer-hook').  When the status buffer replaced
-   the panels, that configuration shows the webview alone, and
-   `zettel-workspace-window--ensure-layout' rebuilds the two-panel layout.
-2. `+magit/quit-all' kills every magit buffer of the repository, run
-   from the status buffer so the repository is the status buffer's.
+puts back the configuration magit saved when it displayed it
+\(`magit-save-window-configuration', on `magit-pre-display-buffer-hook').
+When the status buffer replaced the panels, that configuration shows the
+webview alone, and `zettel-workspace-window--ensure-layout' rebuilds the
+two-panel layout. 2. `zettel-workspace-magit-quit-function' kills every
+magit buffer of the repository, run from the status buffer so the
+repository is the status buffer's.
 
 With no saved configuration (the status buffer was shown without
 `magit-display-buffer', e.g. by `switch-to-buffer'), step 1 only buries
@@ -593,7 +623,7 @@ buffer."
                        magit-previous-window-configuration))
     (magit-restore-window-configuration)
     (with-current-buffer status
-      (+magit/quit-all))))
+      (funcall zettel-workspace-magit-quit-function))))
 
 ;;;; --- Hide Claude panels before magit-status RET actions -----------------
 
@@ -636,22 +666,21 @@ paths (see `zettel-workspace--on-simple-close' for the user-initiated close)."
 
 ;;;; --- Keybindings --------------------------------------------------------
 
-(map! :leader
-      :desc "Magit status for workspace"     "g g" #'zettel-workspace-magit-status-workspace
-      :desc "Magit status for main worktree" "g G" #'zettel-workspace-magit-status-main-worktree
-      :desc "Open commit in GitHub"          "g O" #'zettel-workspace-magit-open-commit-in-github)
+(zettel-keys-leader
+ '(("g g" "Magit status for workspace" zettel-workspace-magit-status-workspace)
+   ("g G" "Magit status for main worktree" zettel-workspace-magit-status-main-worktree)
+   ("g O" "Open commit in GitHub" zettel-workspace-magit-open-commit-in-github)))
 
-(map! :leader
-      (:prefix "j"
-       :desc "Open workspace PR in browser" "P" #'zettel-workspace-open-workspace-pr-in-browser))
+(zettel-keys-leader
+ '(("j P" "Open workspace PR in browser" zettel-workspace-open-workspace-pr-in-browser)))
 
-(map! :map magit-status-mode-map
-      "g c" #'zettel-workspace-magit-copy-commit-link
-      "g C" #'zettel-workspace-magit-open-commit-in-github
-      "q"   #'zettel-workspace-magit-status-quit
-      :nv "q" #'zettel-workspace-magit-status-quit)
-
-(map! :map (magit-status-mode-map magit-diff-section-base-map magit-diff-section-map)
-      "C-<return>" #'magit-diff-visit-file-other-window)
+(with-eval-after-load 'magit
+  (define-key magit-status-mode-map (kbd "g c") #'zettel-workspace-magit-copy-commit-link)
+  (define-key magit-status-mode-map (kbd "g C") #'zettel-workspace-magit-open-commit-in-github)
+  (define-key magit-status-mode-map (kbd "q") #'zettel-workspace-magit-status-quit)
+  (zettel-keys-in-states magit-status-mode-map '(normal visual) "q"
+                         #'zettel-workspace-magit-status-quit)
+  (dolist (map (list magit-status-mode-map magit-diff-section-base-map magit-diff-section-map))
+    (define-key map (kbd "C-<return>") #'magit-diff-visit-file-other-window)))
 
 ;;; magit.el ends here

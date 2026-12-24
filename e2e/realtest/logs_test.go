@@ -151,7 +151,7 @@ func TestEnumerateSeparatesTheServicesStderrFromTheirRecords(t *testing.T) {
 
 func TestEnumerateNamesTheModuleLogAndItsPreviousSibling(t *testing.T) {
 	// Arrange.
-	moduleLog := filepath.Join(t.TempDir(), "doom-zettel-501", "doom-zettel.log")
+	moduleLog := filepath.Join(t.TempDir(), "zettel-501", "zettel.log")
 
 	// Act.
 	sources, err := EnumerateSources(Env{ModuleLog: moduleLog})

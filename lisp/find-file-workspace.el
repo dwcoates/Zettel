@@ -40,13 +40,13 @@
 ;;; Code:
 
 ;; Every log call is a log-site macro (log-site.el), needed where this
-;; file is expanded; config.el loads it first.
+;; file is expanded; loader.el loads it first.
 (require 'log-site)
 
 (require 'cl-lib)
 
 ;; Cross-module functions this one calls.  Each is defined by the module named
-;; in its declaration, all of which `config.el' loads before this file.
+;; in its declaration, all of which `loader.el' loads before this file.
 (declare-function zettel-workspace--git-string-quiet "core" (&rest args))
 (declare-function zettel-workspace--path-canonical "core" (path))
 (declare-function zettel-workspace--agent-panel-buffer-p "core" (&optional buf))

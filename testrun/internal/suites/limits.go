@@ -26,8 +26,10 @@ var (
 	// ertNamesLimit bounds the batch Emacs listing: loading every lisp/ test
 	// file took 85.5-89.1s.
 	ertNamesLimit = command.Limit{Expected: 90 * time.Second, Bound: 225 * time.Second}
-	// harnessListLimit bounds a split harness's --list: 0.1s at worst.
-	harnessListLimit = command.Limit{Expected: 100 * time.Millisecond, Bound: 300 * time.Millisecond}
+	// harnessListLimit bounds a split harness's --list: 0.1s alone, and 2.2s
+	// at worst with 44 of them contending, the host's cores twice over, as when
+	// two gates plan at once (measured 2026-12-23).
+	harnessListLimit = command.Limit{Expected: 2200 * time.Millisecond, Bound: 6 * time.Second}
 	// goListLimit bounds `go list` of a module's packages: 0.86s warm, and
 	// 8.2s for the daemon's with an empty module cache, as the first listing
 	// after a dependency change downloads inside it.

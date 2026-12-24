@@ -83,7 +83,8 @@ command -v shellcheck >/dev/null || {
 }
 
 list="$(files)"
-mapfile -t scripts <<<"$list"
+scripts=()
+while IFS= read -r script; do scripts+=("$script"); done <<<"$list"
 if [ "${#scripts[@]}" -eq 0 ] || [ -z "${scripts[0]}" ]; then
     printf 'shellcheck.sh: found no script under %s\n' "${ROOTS[*]}" >&2
     exit 1

@@ -49,9 +49,8 @@ set -euo pipefail
 
 REPO_ROOT="$(git rev-parse --show-toplevel)"
 MODULE_DIR="$REPO_ROOT"
-# The elisp sources and suites live in lisp/; only the three files Doom's
-# module loader resolves by exact path (config.el, packages.el, doctor.el)
-# remain at the module root.  Both directories carry production code, so
+# The elisp sources and suites live in lisp/; the module root holds only the
+# bridges to the Doom adapter (config.el, packages.el, doctor.el).  Both directories carry production code, so
 # both are scanned.
 LISP_DIR="$MODULE_DIR/lisp"
 
@@ -65,7 +64,8 @@ EXEMPT_FILES=(
 
 # Production files = *.el at $MODULE_DIR and in $LISP_DIR, excluding
 # test-*.el and any path in EXEMPT_FILES.
-mapfile -t prod_files < <(
+prod_files=()
+while IFS= read -r file; do prod_files+=("$file"); done < <(
   find "$MODULE_DIR" "$LISP_DIR" -maxdepth 1 -name "*.el" \
     ! -name "test-*.el" \
     ! -name "test-helpers.el" \

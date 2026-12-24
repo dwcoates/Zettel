@@ -913,7 +913,7 @@ The sources are the ones `logging-contract.md` names, and nothing else:
 | source | what |
 |---|---|
 | the five canonical per-workspace links | `<workspace>/.claude/emacs/{emacs,daemon,shim,webapp,sidecar}.log`, read through the LINK and never through a target path constructed by a reader |
-| the elisp global sink | `zettel-workspace-log-file-name` — `$ZETTEL_HOME/state/logs/emacs.central.log`, plus `.prev`. Both earlier defaults (`$ZETTEL_HOME/state/doom-zettel.log` and `$TMPDIR/doom-zettel-<uid>/doom-zettel.log`) are retired and hold only historical records; no run harvests them |
+| the elisp global sink | `zettel-workspace-log-file-name` — `$ZETTEL_HOME/state/logs/emacs.central.log`, plus `.prev`. Both earlier defaults (`$ZETTEL_HOME/state/zettel.log` and `$TMPDIR/zettel-<uid>/zettel.log`) are retired and hold only historical records; no run harvests them |
 | the daemon's global sink | `$ZETTEL_HOME/state/logs/daemon.run.log` and its rotation siblings |
 | the two services' global sinks | `$ZETTEL_HOME/log/shim-store.log`, `shim-claude-sidecar.log`, with rotation siblings |
 | the two services' stderr | `$ZETTEL_HOME/log/*.err.log` |

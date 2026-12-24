@@ -150,7 +150,7 @@ runs."
     (should-not (assq 'zettel-workspace--defer-to-main-thread calls))))
 
 (ert-deftest zettel-workspace-test-helpers-interactive-load-skips-module-reload ()
-  "Interactive load must not re-load the production module (config.el)."
+  "Interactive load must not re-load the production module (loader.el)."
   ;; Arrange: any module file logging during the load proves a reload.
   (let ((log-calls nil))
     (cl-letf (((symbol-function 'zettel-workspace--emit-log)

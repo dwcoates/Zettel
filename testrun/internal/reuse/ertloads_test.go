@@ -9,11 +9,11 @@ import (
 func TestERTModuleSourcesAreConfigItsModulesAndTheHelpers(t *testing.T) {
 	// Arrange
 	root := writeTree(t, map[string]string{
-		"m/config.el":            `(zettel-workspace--load-module "core") (zettel-workspace--load-module "wire")`,
+		"m/lisp/loader.el":       `(zettel-workspace--load-module "core") (zettel-workspace--load-module "wire")`,
 		"m/lisp/core.el":         "",
 		"m/lisp/wire.el":         "",
 		"m/lisp/unloaded.el":     "",
-		"m/lisp/test-helpers.el": `(load (expand-file-name "../config.el")) (load "helper-data.el")`,
+		"m/lisp/test-helpers.el": `(load (expand-file-name "loader.el")) (load "helper-data.el")`,
 		"m/lisp/helper-data.el":  "",
 	})
 
@@ -24,7 +24,7 @@ func TestERTModuleSourcesAreConfigItsModulesAndTheHelpers(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := []string{"m/config.el", "m/lisp/core.el", "m/lisp/helper-data.el", "m/lisp/test-helpers.el", "m/lisp/wire.el"}
+	want := []string{"m/lisp/core.el", "m/lisp/helper-data.el", "m/lisp/loader.el", "m/lisp/test-helpers.el", "m/lisp/wire.el"}
 	if !slices.Equal(got, want) {
 		t.Fatalf("ERTModuleSources = %q, want %q", got, want)
 	}
@@ -36,9 +36,9 @@ func TestERTModuleSourcesFailures(t *testing.T) {
 		files map[string]string
 		want  string
 	}{
-		{"no config.el", map[string]string{"m/lisp/test-helpers.el": ""}, "read m/config.el"},
-		{"a module config.el loads that is missing", map[string]string{"m/config.el": `(zettel-workspace--load-module "gone")`, "m/lisp/test-helpers.el": ""}, "loads the module gone"},
-		{"no helpers", map[string]string{"m/config.el": ""}, "read m/lisp/test-helpers.el"},
+		{"no loader.el", map[string]string{"m/lisp/test-helpers.el": ""}, "read m/lisp/loader.el"},
+		{"a module loader.el loads that is missing", map[string]string{"m/lisp/loader.el": `(zettel-workspace--load-module "gone")`, "m/lisp/test-helpers.el": ""}, "loads the module gone"},
+		{"no helpers", map[string]string{"m/lisp/loader.el": ""}, "read m/lisp/test-helpers.el"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

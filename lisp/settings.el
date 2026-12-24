@@ -27,12 +27,12 @@
 ;; WHERE AN ADDED KEY IS BOUND follows its section: a section with its own
 ;; keymaps binds into the first, in every mode, command mode or insert mode
 ;; as asked; a section without binds a key starting with the leader into
-;; Doom's leader map, and any other key globally.
+;; the leader map, and any other key globally.
 
 ;;; Code:
 
 ;; Every log call is a log-site macro (log-site.el), needed where this
-;; file is expanded; config.el loads it first.
+;; file is expanded; loader.el loads it first.
 (require 'log-site)
 (require 'home)
 
@@ -56,7 +56,9 @@
 (declare-function zettel-workspace--input-help-variable-value "input-help" (variable))
 (declare-function zettel-workspace--input-help-topic "input-help" (key value))
 (defvar zettel-workspace-input-help-topics)
-(defvar doom-leader-key)
+(defvar zettel-keys-leader-map-variable)
+(declare-function zettel-keys-leader-map "keys" ())
+(declare-function zettel-keys-leader-keys "keys" ())
 
 (defconst zettel-workspace-settings--log-scope
   '(:zettel-workspace-central "the settings are one per Emacs, not per workspace")
@@ -248,10 +250,10 @@ ESC with no key entered is no key, and a `user-error'."
 (defun zettel-workspace-settings--target (topic keys)
   "Return (VARIABLE . KEY) where adding KEYS for TOPIC binds them.
 KEY is a `key-description' in VARIABLE's keymap: TOPIC's first keymap in
-the mode asked for; with no keymaps of its own, Doom's leader map for a
+the mode asked for; with no keymaps of its own, the leader map for a
 sequence starting with the leader, the global map for any other."
   (let ((keymaps (plist-get topic :keymaps))
-        (leader (vconcat (kbd doom-leader-key))))
+        (leader (vconcat (kbd (zettel-keys-leader-keys)))))
     (cond
      (keymaps
       (let ((state (cdr (assoc (completing-read "Bind it in: " zettel-workspace-settings--modes nil t)
@@ -262,7 +264,7 @@ sequence starting with the leader, the global map for any other."
                                  keys)))))
      ((and (> (length keys) (length leader))
            (equal (seq-subseq keys 0 (length leader)) leader))
-      (cons 'doom-leader-map (key-description (seq-subseq keys (length leader)))))
+      (cons zettel-keys-leader-map-variable (key-description (seq-subseq keys (length leader)))))
      (t (cons 'global-map (key-description keys))))))
 
 (defun zettel-workspace-settings--check-free (variable key command)

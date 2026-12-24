@@ -40,13 +40,14 @@
 ;;; Code:
 
 ;; Every log call is a log-site macro (log-site.el), needed where this
-;; file is expanded; config.el loads it first.
+;; file is expanded; loader.el loads it first.
 (require 'log-site)
 
 (require 'image)
 (require 'seq)
 (require 'cl-lib)
 
+(declare-function zettel-keys-in-states "keys" (map states keys command))
 (declare-function zettel-workspace--buffer-owner "zettel-workspace-core" (buf))
 (declare-function zettel-workspace--input-image-present-p "zettel-workspace-input" (path))
 (declare-function zettel-workspace--input-open-feed-image "zettel-workspace-input" (ws image))
@@ -568,9 +569,8 @@ clipboard\='s image even beside text, as it does in the composer.")
 (define-key zettel-workspace-input-mode-map [remap clipboard-yank] #'zettel-workspace-input-yank)
 (define-key zettel-workspace-input-mode-map [remap evil-paste-after] #'zettel-workspace-input-evil-paste-after)
 (define-key zettel-workspace-input-mode-map [remap evil-paste-before] #'zettel-workspace-input-evil-paste-before)
-;; `map!' is a no-op stub in the batch harness, so this binding is not test-covered.
-(map! :map zettel-workspace-input-mode-map
-      :ni "C-c C-i" #'zettel-workspace-attach-clipboard-image)
+(zettel-keys-in-states zettel-workspace-input-mode-map '(normal insert) "C-c C-i"
+                       #'zettel-workspace-attach-clipboard-image)
 
 (provide 'clipboard-image)
 

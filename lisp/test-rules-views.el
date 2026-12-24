@@ -61,19 +61,24 @@ hand-rolls one."
 ;;;; ---- input-help.el ----
 
 (defconst zettel-workspace-test-input-help--binders
-  '(define-key map! evil-define-key evil-define-key* keymap-set global-set-key local-set-key)
+  '(define-key evil-define-key evil-define-key* keymap-set keymap-global-set global-set-key
+    local-set-key zettel-keys-in-states)
   "The forms that bind a key; a `#''-quoted command inside one is a binding.")
 
 (defun zettel-workspace-test-input-help--source-commands (file)
-  "Return the `#''-quoted commands inside FILE's binding forms.
-`map!' is a no-op stub under `emacs -Q', so its bindings are read off the
-source; so is every other binding form, wherever it nests."
+  "Return the commands inside FILE's binding forms: `#''-quoted, or in a table.
+Read off the source because some bindings are made only once something else
+holds: a key in one of Evil's states once Evil is there, and the Chess.com
+features' keys once those are on."
   (with-temp-buffer
     (insert-file-contents file)
     (let (found)
       (cl-labels ((walk (x inside)
                     (cond ((and inside (eq (car-safe x) 'function) (symbolp (cadr x)))
                            (push (cadr x) found))
+                          ((eq (car-safe x) 'zettel-keys-leader)
+                           (dolist (entry (cadr (cadr x)))
+                             (when (nth 2 entry) (push (nth 2 entry) found))))
                           ((consp x)
                            (let ((in (or inside (memq (car x) zettel-workspace-test-input-help--binders))))
                              (walk (car x) in)
@@ -85,10 +90,9 @@ source; so is every other binding form, wherever it nests."
       found)))
 
 (defun zettel-workspace-test-input-help--module-sources ()
-  "Return every non-test elisp source of the module, config.el included."
-  (cons (expand-file-name "config.el" zettel-workspace-test--module-root)
-        (seq-remove (lambda (file) (string-prefix-p "test-" (file-name-nondirectory file)))
-                    (directory-files zettel-workspace-test--module-dir t "\\.el\\'"))))
+  "Return every non-test elisp source of the module."
+  (seq-remove (lambda (file) (string-prefix-p "test-" (file-name-nondirectory file)))
+              (directory-files zettel-workspace-test--module-dir t "\\.el\\'")))
 
 (defun zettel-workspace-test-input-help--bound-commands ()
   "Return every command the module binds.
@@ -100,6 +104,7 @@ map's `[intercept-state] all'."
   (let (found)
     (cl-labels ((walk (map)
                   (map-keymap (lambda (_event def)
+                                (setq def (if (stringp (car-safe def)) (cdr def) def))
                                 (cond ((keymapp def) (walk def))
                                       ((and (symbolp def) (commandp def)) (push def found))))
                               map)))
@@ -689,7 +694,7 @@ registry scan per row (`zettel-workspace--ws-ref-id-table')."
 
 (ert-deftest zettel-workspace-test-no-source-calls-doom-workspace-kill ()
   "No Zettel source under `lisp/' calls or references Doom's `+workspace/kill'
-as code.  Its current-workspace branch puts `doom-fallback-buffer' into
+as code.  Its current-workspace branch puts `zettel-perspectives-fallback-buffer' into
 the landing workspace's panel window; teardown goes through
 `zettel-workspace--ws-land-then-kill' instead.  Mentions in docstrings and
 comments, written `+workspace/kill' with a leading backquote, are allowed."

@@ -732,15 +732,15 @@ func TestDeriveVitestFailures(t *testing.T) {
 	}
 }
 
-// lispFixture adds an ERT suite lisp/ to f's checkout: config.el loading one
+// lispFixture adds an ERT suite lisp/ to f's checkout: loader.el loading one
 // module, the helpers, two test files of which one loads a sibling, the
 // runner's driver and the fake daemon.
 func lispFixture(t *testing.T, f fixture) roster.Suite {
 	t.Helper()
 	for p, body := range map[string]string{
-		"/config.el":                          `(zettel-workspace--load-module "core")`,
+		"/lisp/loader.el":                     `(zettel-workspace--load-module "core")`,
 		"/lisp/core.el":                       "(provide 'core)",
-		"/lisp/test-helpers.el":               `(load (expand-file-name "../config.el"))`,
+		"/lisp/test-helpers.el":               `(load (expand-file-name "loader.el"))`,
 		"/lisp/test-a.el":                     `(load (expand-file-name "test-helpers.el" dir)) (load "a-fixtures.el")`,
 		"/lisp/a-fixtures.el":                 "(defvar a 1)",
 		"/lisp/test-b.el":                     "(ert-deftest b ())",
@@ -847,7 +847,7 @@ func TestDeriveERTKeysEachFileOnWhatItLoads(t *testing.T) {
 	}
 	byName := unitsByName(su)
 	a, b := byName["test-a.el"].Set, byName["test-b.el"].Set
-	for _, p := range []string{"/config.el", "/lisp/core.el", "/lisp/test-helpers.el", "/lisp/test-a.el", "/lisp/a-fixtures.el", "/testrun/ert/driver.el", "/lisp/testsupport/fakedaemon/go.mod"} {
+	for _, p := range []string{"/lisp/loader.el", "/lisp/core.el", "/lisp/test-helpers.el", "/lisp/test-a.el", "/lisp/a-fixtures.el", "/testrun/ert/driver.el", "/lisp/testsupport/fakedaemon/go.mod"} {
 		if !a.Contains(strings.TrimPrefix(p, "/")) {
 			t.Errorf("test-a.el's set does not place %s", p)
 		}
@@ -871,8 +871,8 @@ func TestDeriveERTFailures(t *testing.T) {
 	}{
 		{"a spec of no known kind", func(_ fixture, u *suites.Units) { u.Atomic = append(u.Atomic, spec("ert:mystery")) }, "is no file's or the fake daemon's build"},
 		{"a group of no batch", func(_ fixture, u *suites.Units) { u.Splits[0].Group = "ert" }, "is no batch group of ert"},
-		{"a module config.el loads that is not there", func(f fixture, _ *suites.Units) {
-			write(t, f.d.Repo, "config.el", `(zettel-workspace--load-module "gone")`)
+		{"a module loader.el loads that is not there", func(f fixture, _ *suites.Units) {
+			write(t, f.d.Repo, "lisp/loader.el", `(zettel-workspace--load-module "gone")`)
 		}, "loads the module gone"},
 	}
 	for _, tt := range tests {
@@ -906,7 +906,7 @@ func TestTheEnvelopeHoldsEveryUnitsInputs(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !su.Envelope.Contains("config.el") {
+	if !su.Envelope.Contains("lisp/loader.el") {
 		t.Fatal("the envelope does not hold a unit's input")
 	}
 }

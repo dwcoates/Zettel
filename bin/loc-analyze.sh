@@ -57,7 +57,8 @@ classify_file() {
 }
 
 # Collect files: anything ending in .el under the module dir.
-mapfile -t all_files < <(find "$MODULE_DIR" -type f -name '*.el' | sort)
+all_files=()
+while IFS= read -r file; do all_files+=("$file"); done < <(find "$MODULE_DIR" -type f -name '*.el' | sort)
 
 # Bucket into src / test.
 src_files=(); test_files=()

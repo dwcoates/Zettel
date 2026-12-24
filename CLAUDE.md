@@ -7,6 +7,8 @@ for working on it are in `AGENTS.md`, and each system's own directory has an
 ## Layout
 
 - `lisp/`: the Emacs frontend and its tests.
+- `emacs/`: the init directory Zettel Emacs starts with, and the packages it pins.
+- `doom/`: what loads Zettel in a Doom Emacs of the user's own.
 - `daemon/`: the resident Go daemon and the `zettel` command.
 - `agent-shim/`: the shim that drives the Claude SDK, the store and the sidecar.
 - `webapp/`: the browser interface.

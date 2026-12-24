@@ -228,7 +228,7 @@ Binds `ran' to the runner's arguments, `logged' to (LEVEL SCOPE TEXT)
 records, and `said' to the last echo-area text."
   (declare (indent 0))
   `(let ((ran nil) (logged nil) (said nil)
-         (zettel-workspace--config-file "/repo/config.el"))
+         (zettel-workspace--checkout-root "/repo/"))
      (cl-letf (((symbol-function 'zettel-workspace--async-command)
                 (lambda (&rest args) (setq ran args)))
                ((symbol-function 'zettel-workspace--emit-info)
@@ -462,7 +462,7 @@ opened over the new workspace's panel shows up here as a magit call."
     (let (magit-dirs)
       (cl-letf (((symbol-function 'zettel-workspace--ws-name-for-dir)
                  (lambda (dir) (and (equal dir "/tmp/proj/") "registered")))
-                ((symbol-function 'doom-real-buffer-list) (lambda (&optional _b) nil))
+                ((symbol-function 'zettel-perspectives-real-buffers) (lambda (&optional _b) nil))
                 ((symbol-function 'zettel-workspace--magit-status-same-window)
                  (lambda (dir) (push dir magit-dirs)))
                 ((symbol-function 'zettel-workspace--ws-switch-project)
@@ -2690,7 +2690,7 @@ workspaces only."
   ;; Arrange
   (zettel-workspace-test--with-clean-state
     (let ((persp-nil-name "none")
-          (+workspaces-main "main")
+          (zettel-perspectives-main-name "main")
           (offered nil))
       (zettel-workspace--ws-put "none" :repl-state :inactive)
       (zettel-workspace--ws-put "main" :agent-state :idle)

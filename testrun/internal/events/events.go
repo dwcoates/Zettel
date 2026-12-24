@@ -10,6 +10,7 @@ package events
 import (
 	"fmt"
 	"io"
+	"slices"
 	"sync"
 	"time"
 
@@ -126,12 +127,13 @@ func testResultOf(t testtimes.Test, digest string) *testrunv1.TestRunTestResult 
 }
 
 // Ended states how the run ended, from every unit's result, the suites that
-// could not even be planned, and the run's own failures apart from any unit's
-// (runFailures, each for a person). A run with a failure of its own ended
+// could not even be planned (unplanned, one line each for a person: such a
+// suite has no unit to state its failure), and the run's own failures apart
+// from any unit's (runFailures, each for a person). A run with a failure of its own ended
 // failed though every unit passed, so the ended state always agrees with the
 // run's exit status. A profiling run names its profiles directory
 // (profileDir); any other run passes "".
-func (e *Emitter) Ended(results []run.Result, unplannable int, runFailures []string, profileDir string) {
+func (e *Emitter) Ended(results []run.Result, unplanned, runFailures []string, profileDir string) {
 	var passed, failed, cancelled int32
 	for _, r := range results {
 		switch r.Outcome {
@@ -143,7 +145,8 @@ func (e *Emitter) Ended(results []run.Result, unplannable int, runFailures []str
 			cancelled++
 		}
 	}
-	failed += int32(unplannable)
+	failed += int32(len(unplanned))
+	runFailures = slices.Concat(unplanned, runFailures)
 	ended := &testrunv1.TestRunEnded{ProfileDir: profileDir}
 	if failed+cancelled == 0 && len(runFailures) == 0 {
 		ended.Outcome = &testrunv1.TestRunEnded_Passed{Passed: &testrunv1.TestRunEndedPassed{PassedUnits: passed}}

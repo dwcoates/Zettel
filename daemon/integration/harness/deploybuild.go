@@ -302,10 +302,10 @@ func (b *DeployBuilder) StatePlaceholderBuilds(t testing.TB, lockDir string, pid
 	}
 }
 
-// pinnedConfigEl is the elisp loader the pinned checkout carries: the deploy
+// pinnedLoader is the elisp loader the pinned checkout carries: the deploy
 // hashes the checkout's elisp by it. It names one module with no file, which
 // contributes nothing, exactly as a module absent from a checkout does.
-const pinnedConfigEl = "(zettel-workspace--load-module \"core\")\n"
+const pinnedLoader = "(zettel-workspace--load-module \"core\")\n"
 
 // PinnedElispBuild is the pinned checkouts' elisp build, which every Emacs
 // stream the harness opens reports: an Emacs running the checkout's elisp is
@@ -315,5 +315,9 @@ var PinnedElispBuild string
 
 // writePinnedConfig lays the loader into a pinned checkout.
 func writePinnedConfig(dir string) error {
-	return os.WriteFile(filepath.Join(dir, "config.el"), []byte(pinnedConfigEl), 0o644)
+	lisp := filepath.Join(dir, "lisp")
+	if err := os.MkdirAll(lisp, 0o755); err != nil {
+		return err
+	}
+	return os.WriteFile(filepath.Join(lisp, "loader.el"), []byte(pinnedLoader), 0o644)
 }

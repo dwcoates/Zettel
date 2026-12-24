@@ -10,7 +10,7 @@
 ;;
 ;; The buffer's own background is remapped, as the composer's and the
 ;; minibuffer's are (`zettel-workspace--set-buffer-background', core.el).
-;; Doom turns solaire-mode on in popups, which remaps `default' to
+;; A configuration may turn solaire-mode on in popups, which remaps `default' to
 ;; `solaire-default-face' and would win over an earlier remap, so the
 ;; two solaire faces are remapped too.  That holds in either order.
 ;;

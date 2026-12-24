@@ -231,9 +231,8 @@ var suiteRules = []suiteRule{
 	{Kind: matchDirFile, Path: "", Prefix: "metaprompt", Suffix: ".md", Suites: []string{"shim", "sidecar", "e2e"}},
 	{Kind: matchDirFile, Path: "", Suffix: ".md", Suites: []string{}},
 
-	// The module's elisp: every source and suite lives in lisp/, while the three
-	// files Doom's module loader resolves by exact path (config.el, packages.el,
-	// doctor.el) stay directly at the module root. `ert` carries Emacs's unit
+	// The module's elisp: every source and suite lives in lisp/, while the
+	// files a Doom configuration reads stand at the root and in doom/. `ert` carries Emacs's unit
 	// and integration tests both.
 	{Kind: matchDirFile, Path: "", Suffix: ".el", Suites: []string{"ert", "ert-rules"}},
 	// The repo scans read the wire decoders against the schema

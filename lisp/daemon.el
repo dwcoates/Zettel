@@ -93,7 +93,7 @@
 ;;; Code:
 
 ;; Every log call is a log-site macro (log-site.el), needed where this
-;; file is expanded; config.el loads it first.
+;; file is expanded; loader.el loads it first.
 (require 'log-site)
 (require 'home)
 
@@ -1706,7 +1706,7 @@ is stated on the spawn rather than assumed."
     (when root
       (push (format "MULTI_REPO_ROOT=%s" (directory-file-name root)) env))
     ;; EVERY LATER DAEMON TAKES THE USER'S SETTINGS FRESH from the env file
-    ;; Doom loads Emacs's environment from, so a setting added after Emacs
+    ;; `zettel-workspace-env-file' names, so a setting added after Emacs
     ;; started reaches it through an ordinary deploy (the daemon's userenv).
     ;; What Emacs states itself is named, and the file never overrides it.
     (zettel-workspace-daemon--with-user-env-file
@@ -1719,16 +1719,24 @@ is stated on the spawn rather than assumed."
                                (string-prefix-p "ZETTEL_USER_ENV_FILE=" entry)))
                          env)))))
 
-(defvar doom-env-file)  ; Doom's `defconst', bound only inside a booted Doom
+(defcustom zettel-workspace-env-file (expand-file-name "env" (zettel-home-state-dir))
+  "The file that holds the user's shell environment, for the daemon to read.
+It can hold secrets, so it stands in the state directory and never in
+`config/', which a user may keep in a repository.
+Every new daemon takes the per-user settings requirements.json declares from
+it.  Comment lines open with `;'; the rest is one parenthesized list of
+strings, each NAME=VALUE.  With no such file, a new daemon inherits the
+environment of the one before it."
+  :type 'file
+  :group 'zettel-workspace)
 
 (defun zettel-workspace-daemon--with-user-env-file (env)
-  "ENV with `ZETTEL_USER_ENV_FILE' naming Doom's env file, when there is one.
-Outside Doom, or before `doom env' has written the file, there is none, and
-every later daemon inherits its predecessor's environment unchanged."
-  (let ((file (and (boundp 'doom-env-file) doom-env-file)))
-    (if (and (stringp file) (file-readable-p file))
-        (cons (format "ZETTEL_USER_ENV_FILE=%s" (expand-file-name file)) env)
-      env)))
+  "ENV with `ZETTEL_USER_ENV_FILE' naming the env file, when there is one.
+Without one, every later daemon inherits its predecessor's environment
+unchanged."
+  (if (file-readable-p zettel-workspace-env-file)
+      (cons (format "ZETTEL_USER_ENV_FILE=%s" (expand-file-name zettel-workspace-env-file)) env)
+    env))
 
 ;;;; ---- A crash loop is said, since no daemon lives to say it ----
 
@@ -1979,8 +1987,8 @@ WHOLE decision, signals included."
 (defun zettel-workspace-daemon-schedule-ensure ()
   "Schedule `zettel-workspace-daemon-ensure' on an idle timer and return the timer.
 THE FRAME PAINTS FIRST.  This is what the startup hook registers, and the
-whole reason it exists: `emacs-startup-hook' runs BEFORE Doom's UI init
-and before the first redisplay, so anything it does synchronously — even
+whole reason it exists: `emacs-startup-hook' runs BEFORE the
+first redisplay, so anything it does synchronously — even
 deciding whether a build is needed — happens while there is no frame on
 screen.  An idle timer cannot run until the command loop is idle, which
 is after that first redisplay."

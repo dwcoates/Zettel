@@ -6,7 +6,7 @@
 #
 #   verify.sh [--keep] [--config DIR]
 #     --keep        leave the second install standing on failure
-#     --config DIR  run it with the user's own Doom configuration in DIR (what
+#     --config DIR  run it with the user's own Emacs configuration in DIR (what
 #                   `config` under Zettel's home holds), and fail on an error in it
 #
 # It runs from a clone of its own inside that home: a daemon registers the
@@ -46,7 +46,7 @@ export ZETTEL_DEFAULT_CONFIG_DIR="$CHECK_HOME/check/claude"
 export CLAUDE_CONFIG_DIR="$ZETTEL_DEFAULT_CONFIG_DIR"
 REPO="$CHECK_HOME/check/zettel"
 CHECK_MODULE="$REPO"
-INSTALLED_DOOM="$(ZETTEL_HOME="" zettel_home)/doom"
+INSTALLED_PACKAGES="$(ZETTEL_HOME="" zettel_home)/emacs/packages"
 SUFFIX="$(zettel_label_suffix)"
 [ -n "$SUFFIX" ] || die "$CHECK_HOME has no suffix of its own; it would be the running install"
 CHECK_APP="$CHECK_HOME/Applications/Zettel Emacs.app"
@@ -109,23 +109,32 @@ perl -e 'use Fcntl ":flock"; open(my $d, "<&=", 9) or die $!; flock($d, LOCK_EX 
 mkdir -p "$CHECK_HOME/Applications" "$ZETTEL_DEFAULT_CONFIG_DIR"
 [ -z "$CONFIG" ] || ln -s "$CONFIG" "$CHECK_HOME/config"
 cp -c -R "$EMACS_APP" "$CHECK_HOME/Applications/"
-# The running install's Doom is cloned without what its Emacs keeps there, only
-# to spare the downloads: the installer below syncs it for this home. With none
-# installed yet, that installer fetches everything.
-if [ -d "$INSTALLED_DOOM/.git" ]; then
-    cp -c -R "$INSTALLED_DOOM" "$CHECK_HOME/doom"
-    rm -rf "$CHECK_HOME"/doom/.local/{cache,state,env,zettel-synced}
+# The running install's Emacs packages are cloned only to spare the downloads:
+# the installer below brings each to this commit's pin. With none installed yet,
+# it fetches everything.
+if [ -d "$INSTALLED_PACKAGES" ]; then
+    mkdir -p "$CHECK_HOME/emacs"
+    cp -c -R "$INSTALLED_PACKAGES" "$CHECK_HOME/emacs/packages"
 fi
+# The shell its environment is read from: this run's own environment, without
+# what the user's profile sets for the running install.
+export -p >"$CHECK_HOME/check/environment.sh"
+cat >"$CHECK_HOME/check/shell" <<'EOF'
+#!/bin/bash
+. "$(dirname "$0")/environment.sh"
+exec /bin/bash -c "$4"
+EOF
+chmod +x "$CHECK_HOME/check/shell"
 git clone -q --shared "$SOURCE" "$REPO"
 git -C "$REPO" remote remove origin
 git -C "$REPO" checkout -q -B master "$COMMIT"
-# Its Emacs opens with its own starter, on a Doom of its own. The two installs
+# Its Emacs opens with its own starter, on packages of its own. The two installs
 # and the build touch nothing of each other's, so they run at once.
 install_one() { "$CHECK_MODULE/bin/requirements.sh" install --only "$1" >"$CHECK_HOME/check/$1.log" 2>&1; }
-(install_one emacs && install_one doom) &
+(install_one emacs && install_one emacs-packages && SHELL="$CHECK_HOME/check/shell" install_one shell-environment) &
 EDITOR_PID=$!
 "$CHECK_MODULE/bin/build-frontend.sh" >"$CHECK_HOME/check/build.log" 2>&1 || { tail -20 "$CHECK_HOME/check/build.log"; die "the build failed"; }
-wait "$EDITOR_PID" || { tail -n 20 "$CHECK_HOME"/check/{emacs,doom}.log; die "Emacs or Doom did not install"; }
+wait "$EDITOR_PID" || { tail -n 20 "$CHECK_HOME"/check/{emacs,emacs-packages,shell-environment}.log; die "Emacs or its packages did not install"; }
 say "built"
 
 # ---- 2. start it, hidden ----

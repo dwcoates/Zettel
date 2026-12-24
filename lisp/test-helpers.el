@@ -67,105 +67,8 @@ load (BATCH-P nil) is already inert and is never refused."
  (getenv "ZETTEL_BACKGROUND_PRIORITY") noninteractive)
 
 ;;;; ---- Stub layer ----
-;; Provide no-op stubs for Doom/vterm/evil/persp APIs so we can load
-;; config.el in a vanilla Emacs -Q environment.
-
-;; Doom macros
-(unless (fboundp 'after!)
-  (defmacro after! (_feature &rest body)
-    "No-op stub: ignore FEATURE, just execute BODY."
-    `(progn ,@body)))
-
-(unless (fboundp 'map!)
-  (defmacro map! (&rest _args)
-    "No-op stub: ignore all keybinding declarations."
-    nil))
-
-(unless (fboundp 'cmd!)
-  (defmacro cmd! (&rest body)
-    "No-op stub: return a lambda wrapping BODY."
-    `(lambda () (interactive) ,@body)))
-
-(unless (fboundp 'modulep!)
-  (defmacro modulep! (&rest _args)
-    "No-op stub: always return nil."
-    nil))
-
-(unless (fboundp 'load!)
-  (defmacro load! (filename &optional path noerror)
-    "Stub: load FILENAME relative to the current file's directory."
-    `(load (expand-file-name ,filename
-                             ,(or path '(file-name-directory
-                                         (or load-file-name buffer-file-name))))
-           nil ,(if noerror noerror t))))
-
-;; Doom workspace API
-;; Doom's dashboard module, which splash.el dresses as LEARN: its widget
-;; list as Doom defines it (bound wherever `:ui doom-dashboard' is
-;; enabled, the only profile splash.el installs in).
-(defvar +doom-dashboard-functions
-  '(doom-dashboard-widget-banner doom-dashboard-widget-shortmenu
-    doom-dashboard-widget-loaded doom-dashboard-widget-footer)
-  "Stub: Doom's dashboard widgets, in Doom's order.")
-
-(unless (fboundp '+workspace-current-name)
-  (defun +workspace-current-name ()
-    "Stub: return test workspace name."
-    "test-ws"))
-
-(unless (fboundp '+workspace-list-names)
-  (defun +workspace-list-names ()
-    "Stub: return list of workspace names."
-    '("test-ws" "other-ws")))
-
-(unless (fboundp '+workspace/display)
-  (defun +workspace/display ()
-    "Stub: no-op."
-    nil))
-
-(unless (fboundp '+workspace--tabline)
-  (defun +workspace--tabline (&optional _names)
-    "Stub: return empty string."
-    ""))
-
-(unless (fboundp '+workspace--message-body)
-  (defun +workspace--message-body (message &optional _type)
-    "Stub: mimic Doom by prefixing the (stubbed) tabline + separator.
-Tests that exercise the override at
-`zettel-workspace--workspace-message-body-advice' assert that the advice
-strips this prefix, so the stub must include it (otherwise the
-advice's effect would be invisible)."
-    (concat (+workspace--tabline) " | " (format "%s" message))))
-
-(unless (fboundp '+workspace--protected-p)
-  (defun +workspace--protected-p (name)
-    "Stub: protected when NAME equals `persp-nil-name'."
-    (equal name (and (boundp 'persp-nil-name) persp-nil-name))))
-
-(unless (fboundp '+workspace-switch)
-  (defun +workspace-switch (_name &optional _auto-create-p)
-    "Stub: no-op."
-    nil))
-
-(unless (fboundp '+workspace-error)
-  (defun +workspace-error (message &optional _noerror)
-    "Stub: signal `user-error' with MESSAGE so tests can observe it."
-    (user-error "%s" message)))
-
-(unless (boundp '+workspaces-main)
-  (defvar +workspaces-main "main" "Stub: simulated main workspace name."))
-
-;; Doom faces used by tabline
-(unless (facep '+workspace-tab-selected-face)
-  (defface +workspace-tab-selected-face '((t :weight bold)) "Stub face."
-    :group 'zettel-workspace))
-(unless (facep '+workspace-tab-face)
-  (defface +workspace-tab-face '((t)) "Stub face."
-    :group 'zettel-workspace))
-
-;; Doom leader map
-(unless (boundp 'doom-leader-map)
-  (defvar doom-leader-map (make-sparse-keymap) "Stub leader keymap."))
+;; Provide no-op stubs for vterm/evil/persp APIs so we can load
+;; loader.el in a vanilla Emacs -Q environment.
 
 ;; No vterm stubs: Zettel has no vterm frontend, so no production code
 ;; path reaches a `vterm-*' symbol.  A test that still calls one is testing
@@ -216,9 +119,8 @@ advice's effect would be invisible)."
 (unless (fboundp 'magit-format-ref-labels)
   (defun magit-format-ref-labels (string) "Stub: identity." string))
 
-;; magit variable stubs — `after!' is a no-op shim in tests, so the
-;; `(after! magit ...)' body in magit.el executes and would reference
-;; these at load time without them.
+;; magit variable stubs — this harness says magit is loaded (below), so the
+;; bodies magit.el defers until then run at load and reference these.
 (unless (boundp 'magit-no-confirm)
   (defvar magit-no-confirm nil "Stub."))
 (unless (boundp 'magit-diff-visit-previous-blob)
@@ -230,8 +132,8 @@ advice's effect would be invisible)."
 (unless (boundp 'magit-display-buffer-function)
   (defvar magit-display-buffer-function nil "Stub."))
 
-;; The `magit-add-section-hook' call in the `(after! magit ...)' body runs
-;; eagerly under the test shim, so the hook variable, its anchor entry, and
+;; The `magit-add-section-hook' call magit.el defers until magit has loaded
+;; runs at load, so the hook variable, its anchor entry, and
 ;; the registration helper must all exist at load time.
 (unless (fboundp 'magit-insert-unpushed-to-upstream-or-recent)
   (defun magit-insert-unpushed-to-upstream-or-recent (&rest _args) "Stub." nil))
@@ -244,8 +146,8 @@ advice's effect would be invisible)."
     "Stub: append FUNCTION to HOOK (ignores AT/APPEND positioning)."
     (add-hook hook function t)))
 
-;; magit keymap stubs — `define-key' in `(after! magit-diff ...)'
-;; executes eagerly under the test shim, so these must exist.
+;; magit keymap stubs — magit.el's deferred `define-key' calls run at load,
+;; so these must exist.
 (unless (boundp 'magit-unstaged-section-map)
   (defvar magit-unstaged-section-map (make-sparse-keymap) "Stub."))
 (unless (boundp 'magit-staged-section-map)
@@ -265,6 +167,9 @@ advice's effect would be invisible)."
 (unless (boundp 'magit-diff-section-map)
   (defvar magit-diff-section-map (make-sparse-keymap) "Stub."))
 
+(provide 'magit)
+(provide 'magit-diff)
+
 ;; eieio stubs — the source uses eieio-oref (the runtime function
 ;; underlying the `oref' macro) so it can be stubbed in tests.
 (unless (fboundp 'eieio-oref)
@@ -277,14 +182,6 @@ advice's effect would be invisible)."
   (defvar persp-mode nil "Stub."))
 (unless (boundp 'persp-names-cache)
   (defvar persp-names-cache nil "Stub: simulated persp-mode names cache."))
-;; Doom workspace existence helper.  Mirrors Doom's
-;; `+workspace-exists-p' (which checks `persp-names-cache' membership)
-;; so callers under test can use the production existence guard
-;; without a separate fboundp escape hatch firing first.
-(unless (fboundp '+workspace-exists-p)
-  (defun +workspace-exists-p (name)
-    "Stub: simulate Doom's `+workspace-exists-p' using `persp-names-cache'."
-    (and (member name persp-names-cache) t)))
 (unless (boundp 'persp-nil-name)
   (defvar persp-nil-name "main" "Stub: simulated persp-mode nil-persp name."))
 (unless (fboundp 'persp-persps)
@@ -293,32 +190,16 @@ advice's effect would be invisible)."
   (defun persp-add-new (_name) "Stub." nil))
 (unless (fboundp 'persp-frame-switch)
   (defun persp-frame-switch (_name) "Stub." nil))
-(unless (fboundp 'projectile-add-known-project)
-  (defun projectile-add-known-project (_dir) "Stub." nil))
-(unless (fboundp 'doom-fallback-buffer)
-  (defun doom-fallback-buffer () "Stub." (get-buffer-create " *test-fallback*")))
-(unless (fboundp 'doom-real-buffer-list)
-  (defun doom-real-buffer-list (&optional _buffer-list) "Stub." nil))
 (unless (fboundp 'hack-dir-local-variables-non-file-buffer)
   (defun hack-dir-local-variables-non-file-buffer () "Stub." nil))
-(unless (boundp '+workspaces-switch-project-function)
-  (defvar +workspaces-switch-project-function nil "Stub."))
-;; Doom's own default, stubbed at its own value rather than at nil: what
-;; `zettel-workspace--ws-install-persp-policy' has to overcome is precisely the
-;; `non-empty' recycle branch, so a stub starting anywhere else would let a
-;; test pass without the policy having changed anything.
-(unless (boundp '+workspaces-on-switch-project-behavior)
-  (defvar +workspaces-on-switch-project-behavior 'non-empty "Stub."))
 (unless (fboundp 'persp-contain-buffer-p)
   (defun persp-contain-buffer-p (_buf _persp) "Stub." nil))
 (unless (fboundp 'persp-remove-buffer)
   (defun persp-remove-buffer (_buf &optional _persp) "Stub." nil))
+(unless (fboundp 'get-current-persp)
+  (defun get-current-persp (&rest _) "Stub: the test workspace." "test-ws"))
 (unless (fboundp 'safe-persp-name)
   (defun safe-persp-name (persp) "Stub." persp))
-
-;; Doom dashboard stubs
-(unless (boundp '+doom-dashboard-buffer-name)
-  (defvar +doom-dashboard-buffer-name "*doom*" "Stub."))
 
 ;; filenotify stub (prevent side effects at load time).  Batch-gated:
 ;; stubbing `file-notify-add-watch' in a live session would silently
@@ -460,11 +341,21 @@ file the run made unremovable, which the person reading the run must see."
   (advice-add 'run-with-timer :override #'zettel-workspace-test--inert-timer)
   (advice-add 'run-with-idle-timer :override #'zettel-workspace-test--inert-timer)
 
-  ;; Load the module.  config.el stays at the module ROOT (Doom resolves it
-  ;; there); this harness lives in `lisp/', hence the `..'.
-  (load (expand-file-name "../config.el" (file-name-directory
+  ;; Load every module.  loader.el itself, never zettel.el, which loads
+  ;; nothing in the plain Emacs a suite may run in.
+  (load (expand-file-name "loader.el" (file-name-directory
                                            (or load-file-name buffer-file-name)))
         nil t)
+
+  ;; This harness has no perspectives to switch between, only a list of
+  ;; names, so a switch does nothing here.  test-perspectives.el, which gives
+  ;; it some, tests the real function.
+  (defalias 'zettel-workspace-test--real-perspectives-switch
+    (symbol-function 'zettel-perspectives-switch))
+  (defalias 'zettel-perspectives-switch #'ignore)
+
+  ;; Remembering a project asks git for its root and writes the user's list.
+  (setq zettel-perspectives-remember-project-function #'ignore)
 
   ;; Restore run-with-timer / run-with-idle-timer after loading
   (advice-remove 'run-with-timer #'zettel-workspace-test--inert-timer)
@@ -701,7 +592,7 @@ talks HTTP (the \"daemon never became ready\" incident)."
 session, so ANY later re-load of a production file silently DISARMS the
 guards for every wrapper that file `defun's: the re-`defun' overwrites
 the guard with the real implementation, and the install will not fire
-again.  A test file that re-loads a production file (e.g. `config.el',
+again.  A test file that re-loads a production file (e.g. `loader.el',
 to exercise a load-time code path) MUST call this afterwards — otherwise
 every test loaded after it in the aggregate run executes UNGUARDED and
 can silently reach the real `git' / `gh' / daemon.
@@ -758,7 +649,7 @@ shell out to the real binary."
 ;; side effect this file has when leaked into a live session.
 ;;
 ;; RE-ARM on every load, not just the first.  Every test file `load's this
-;; file, and this file's body re-`load's `config.el' (and with it every
+;; file, and this file's body re-`load's `loader.el' (and with it every
 ;; production module) — which re-`defun's the external-boundary wrappers and
 ;; overwrites the guards.  Since the install is once-per-session, the first
 ;; test file used to be the ONLY guarded one: from the second file onward the

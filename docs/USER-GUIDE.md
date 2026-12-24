@@ -8,18 +8,18 @@ user guide"). Controls that predate this guide are not all listed yet.
 
 Run `bash bin/zettel-install` from this repository, or ask an agent to run
 `/zettel-install`. It installs everything Zettel needs that is missing:
-Emacs with xwidgets and a Doom Emacs of Zettel's own (next section), the Go and Node toolchains, Zettel (the launcher: the app that posts
+Emacs with xwidgets and the packages it runs with (next section), the Go and Node toolchains, Zettel (the launcher: the app that posts
 Zettel's desktop notifications, installed in `~/Applications`; opening it opens Emacs, and Emacs's startup brings up the backend),
 `hunspell` and the input window's spelling dictionary, the Claude Code skills, the `zettel` command on your `PATH`, the git hook, and the store, sidecar and metrics-store (VictoriaMetrics) services. It then
 lists what only you can provide. `bash bin/zettel-install check` reports the
-same thing without changing anything, and `zettel-doom doctor` reports it too.
+same thing without changing anything.
 
 Zettel names no person and holds no person's values as defaults. The
 values below are yours to set. A value that is missing or does not match
 fails loudly, and the error points back to this section.
 
-Environment variables go in your shell profile. Then run `zettel-doom env` so Emacs,
-and the daemon Emacs starts, see them.
+Environment variables go in your shell profile. Then run `zettel-emacs-refresh` and restart
+Emacs, so Emacs and the daemon it starts see them.
 
 | Value | Where it is set | What reads it | When it is missing |
 | --- | --- | --- | --- |
@@ -36,7 +36,7 @@ and the daemon Emacs starts, see them.
 | `NotificationSeconds` | Optional. How many seconds a Slack or Zettel notification stays on screen, a whole number above zero: `defaults write app.zettel NotificationSeconds -int 20`. Unset is 15. It is read for every notification, so a change applies to the next one without a restart. | Zettel's notification closer. | Unset, notifications close after 15 seconds. A value that is not a whole number above zero leaves each such notification on screen, and the launcher records an error naming the value. |
 | `MULTI_REPO_ROOT` | Optional. The directory holding your work repositories, including the `explanation-engine` checkout, in your shell profile. | The installer, which links the `/create-or-update-skill` skill from `$MULTI_REPO_ROOT/explanation-engine`, workspaces worked under the work account, and `SPC TAB C-S-o`, which makes its one-shot in `$MULTI_REPO_ROOT/explanation-engine`. | That skill is not linked, and the installer reports it. `SPC TAB C-S-o` refuses, naming the variable. |
 | `MULTI_REPO_CONFIG_DIR` | Optional, but required while `MULTI_REPO_ROOT` is set. Your work account's Claude config dir, in your shell profile; with `ZETTEL_CHESSCOM` on it defaults to `~/.claude-chesscom`. | The installer, which links every global Zettel skill into its `skills/` as well as `~/.claude/skills` and renders the sidecar's service to watch it beside `~/.claude`, and Emacs, which hands it to the daemon as the config root of workspaces under `$MULTI_REPO_ROOT`. | Sessions under `$MULTI_REPO_ROOT` have none of the global Zettel skills, their composers complete none of them, and the sidecar watches none of their transcripts. With `MULTI_REPO_ROOT` set and no work config dir, Emacs refuses to start the daemon, naming the flag. |
-| Your bin dir on `PATH` | `~/.local/bin` on `PATH` in your shell profile (`export PATH="$HOME/.local/bin:$PATH"`), then `~/.local/bin/zettel-doom env`. `ZETTEL_BIN_DIR` names another dir instead. | The installer, which links `zettel` there, and every agent, skill and shell that calls `zettel` by name. | The installer reports `zettel-on-path` as needing you and prints the line to add. Calls of `zettel` by name fail with `command not found`. |
+| Your bin dir on `PATH` | `~/.local/bin` on `PATH` in your shell profile (`export PATH="$HOME/.local/bin:$PATH"`), then `~/.local/bin/zettel-emacs-refresh`. `ZETTEL_BIN_DIR` names another dir instead. | The installer, which links `zettel` there, and every agent, skill and shell that calls `zettel` by name. | The installer reports `zettel-on-path` as needing you and prints the line to add. Calls of `zettel` by name fail with `command not found`. |
 | `ZETTEL_SIGNING_IDENTITY` | Optional, macOS. The name of a code-signing certificate you already have in your login keychain, in your shell profile. | The installer and each build, which sign Zettel, Zettel Emacs and the Wi-Fi helper with it. | The installer makes a certificate named `Zettel local signing`, and macOS asks once for your login keychain's password. A name your keychain does not hold stops the build, naming the setting. |
 | `ZETTEL_KEYCHAIN_PASSWORD` | Optional, macOS. The login keychain's password, set only for the one install run on a machine nobody sits at. | The installer, which lets the builds use the certificate it makes. | macOS asks for the password itself. |
 | `ZETTEL_GITHUB_OWNERS` | Optional. The GitHub owner of each further account, as comma-separated `<config-dir>=<owner>` pairs, such as `~/.claude=your-login`, in your shell profile. While `ZETTEL_CHESSCOM` is on, the work account (`$MULTI_REPO_CONFIG_DIR`) is `ChessCom` unless a pair names it. | The feed, which links each `#<number>` in a prompt or response to `github.com/<owner>/<repository>/pull/<number>`. The owner is that of the account the workspace's directory is routed to. | `#<number>` stays plain text in the workspaces of that account. A pair that does not parse stops the daemon from starting, naming the pair. |
@@ -45,35 +45,71 @@ and the daemon Emacs starts, see them.
 | `ZETTEL_SLACK_TEAMS` | Optional. The team ID of each Slack workspace whose links should open in the Slack app, as comma-separated `<subdomain>=<team-id>` pairs, such as `acme=T0123ABCD`, in your shell profile. The subdomain is the part before `.slack.com`. The team ID starts with `T` (or `E` for an Enterprise Grid organization), and is the first ID in the address of Slack open in a browser, `app.slack.com/client/<team-id>/...`. | Every Slack message or channel link Zettel opens. A permalink on a named subdomain opens in the Slack desktop app, and no browser tab is made. When exactly one team is named, each `#<channel-name>` of yours in a prompt or response links to that channel on its subdomain. | Slack links open in Chrome like any other link, and Slack's redirect page leaves its tab behind. A pair that does not parse, or names a subdomain twice, stops the daemon from starting, naming the pair. |
 | `AGENT_WORKSPACE_PREFIX` | Optional. A prefix for new workspace branches, such as your initials, in your shell profile. The older `CLAUDE_WORKSPACE_PREFIX` is still read when this one is unset. | Workspace creation, which names a branch `<prefix>/<name>`. | Branches get no prefix. |
 
-### Zettel's own Emacs and Doom
+### Zettel Emacs
 
-Zettel runs in an Emacs app of its own, "Zettel Emacs", on a Doom Emacs of its
-own. Both are installed for you, and neither reads or changes another Emacs or
-Doom on your machine.
+Zettel runs in an Emacs app of its own, "Zettel Emacs", with packages of its
+own. Both are installed for you, and neither reads or changes another Emacs on
+your machine.
 
 - Open it from Zettel, from the Dock or Spotlight, or with `zettel-emacs` in a
   shell, which is how Linux opens it.
-- Your own settings go in the `config` directory of Zettel's home, which is
-  `config/` under the directory the installer names (`requirements.sh check
-  --only doom` prints it). Every file there is optional:
+- It has Evil on, with Zettel's keys under `SPC` in normal state and under
+  `M-SPC` everywhere.
+- Your own settings go in the `config` directory of Zettel's home (`~/Library/Application Support/Zettel`
+  on macOS, `~/.local/share/zettel` on Linux). Every file there is optional:
 
   | File | What it is |
   | --- | --- |
-  | `config.el` | Your settings and keys. It loads before Zettel's own. |
-  | `init.el` | Doom modules to add, in a `doom!` block of your own. |
-  | `packages.el` | Packages to add, with `package!`. |
-  | `modules/` | Doom modules you wrote, as `modules/<category>/<name>/`. |
+  | `config.el` | Your settings and keys. It loads after the defaults and before Zettel. |
+  | `packages.json` | Emacs packages to add, as below. |
   | `custom.el` | What Emacs's own Customize saves. |
+  | `init-directory` | One line naming your own Emacs init directory, to run Zettel there instead, as below. |
   | `metaprompt.md` | Your own rules for every agent. New sessions follow them after Zettel's. |
 
-- After changing `init.el`, `packages.el` or `modules/`, run `zettel-doom sync`
-  and restart Emacs. After changing your shell profile, run `zettel-doom env`.
-  `zettel-doom` runs any other command of Zettel's Doom too, such as
-  `zettel-doom doctor`.
+- To add a package, name it in `packages.json` with its git repository and the
+  commit to install, then run `zettel-emacs-refresh` and restart Emacs. The
+  package's commands work at once; configure it in `config.el`:
+
+  ```json
+  {
+    "packages": [
+      {
+        "name": "avy",
+        "repo": "https://github.com/abo-abo/avy.git",
+        "commit": "933d1f36cca0f71e4acb5fac707e9ae26c536264"
+      }
+    ]
+  }
+  ```
+
+  A package can also have:
+
+  - `lisp`: the directory of its Lisp, when that is not the repository's root.
+  - `files`: wildcards naming its sources there. The default is `["*.el"]`, and
+    test files are always left out.
+  - `needs`: the packages it loads, which must be named here or in Zettel's own
+    list (`emacs/packages.json`).
+  - `cmake_module`: the native module to build with cmake.
+
+- To remove a package, take it out of the file and run `zettel-emacs-refresh`.
+- After changing your shell profile, run `zettel-emacs-refresh` and restart
+  Emacs. It writes what your login shell sets to `state/env` in Zettel's home,
+  which only you can read. Your PATH in it also names the directories the
+  installer puts programs in, after your own.
 - A mistake in one of your files is shown as a warning when Emacs starts, and
-  Zettel starts without the rest of that file. The same mistake stops
-  `zettel-doom sync`, naming the file.
-- Uninstalling removes the Doom and leaves your `config` directory.
+  Zettel starts without the rest of that file.
+- To run Zettel in an Emacs configuration you already have, name its init
+  directory in `init-directory` (such as `~/.config/emacs`). Zettel Emacs then
+  starts on it, and `config.el`, `packages.json` and `custom.el` here are not
+  read. Your configuration loads Zettel itself:
+  - In Doom, add the `doom` directory of Zettel's checkout to
+    `doom-module-load-path` and list `zettel` under `:app` in your `init.el`,
+    then run `doom sync`.
+  - In any other configuration, add the checkout's `lisp` directory to
+    `load-path` and end with `(require 'zettel)`. It needs the packages
+    `emacs/packages.json` names.
+- Uninstalling removes the packages and what Emacs saved, and leaves your
+  `config` directory.
 
 ### The Configuration Monitor
 

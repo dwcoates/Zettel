@@ -22,8 +22,6 @@
 ;; The live context's maps, special here so a test can `let'-bind them.
 (defvar evil-normal-state-map)
 (defvar evil-insert-state-map)
-(defvar doom-leader-map)
-(defvar doom-leader-key)
 
 (defvar zettel-workspace-test-settings--map nil
   "The keymap the settings tests bind into.")
@@ -51,8 +49,8 @@
           (zettel-workspace-test-settings--map (make-sparse-keymap))
           (evil-normal-state-map (make-sparse-keymap))
           (evil-insert-state-map (make-sparse-keymap))
-          (doom-leader-map (make-sparse-keymap))
-          (doom-leader-key "SPC")
+          (zettel-leader-map (make-sparse-keymap))
+          (zettel-keys-leader-key "SPC")
           (global-map (make-sparse-keymap))
           (zettel-workspace-send-prefix "prefix: ")
           (zettel-workspace-input-help-topics (list zettel-workspace-test-settings--topic))
@@ -251,7 +249,7 @@
   "A section without keymaps binds a leader sequence into the leader map."
   (zettel-workspace-test-settings--with
     (should (equal (zettel-workspace-settings--target '(:id x) [?\s ?j ?z])
-                   '(doom-leader-map . "j z")))))
+                   '(zettel-leader-map . "j z")))))
 
 (ert-deftest zettel-workspace-test-settings-target-global-key ()
   "A section without keymaps binds any other sequence globally."

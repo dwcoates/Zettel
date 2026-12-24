@@ -1261,8 +1261,10 @@ type TestRunEndedFailed struct {
 	PassedUnits int32 `protobuf:"varint,3,opt,name=passed_units,json=passedUnits,proto3" json:"passed_units,omitempty"`
 	// Each failure of the run itself rather than of a unit, for a person: a
 	// full run's placement check (a file no suite reads and the roster lists
-	// nowhere), its timings or passes that could not be recorded, or the run's
-	// script exiting non-zero after its units passed. A run with any of these
+	// nowhere), its timings or passes that could not be recorded, the run's
+	// script exiting non-zero after its units passed, or a suite that could not
+	// be planned, which has no unit to state its failure and counts in
+	// failed_units too. A run with any of these
 	// ended failed though every unit passed: the ended state always agrees with
 	// the run's exit status.
 	RunFailures   []string `protobuf:"bytes,4,rep,name=run_failures,json=runFailures,proto3" json:"run_failures,omitempty"`

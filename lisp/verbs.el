@@ -50,7 +50,7 @@
 ;;; Code:
 
 ;; Every log call is a log-site macro (log-site.el), needed where this
-;; file is expanded; config.el loads it first.
+;; file is expanded; loader.el loads it first.
 (require 'log-site)
 
 (require 'cl-lib)
@@ -223,7 +223,7 @@ only when the streams hold no row for it
 
 (defun zettel-workspace-verbs--registered-ws-names ()
   "Return the live registry entries that are really Zettel workspaces.
-persp-mode's and Doom's own perspectives (`persp-nil-name', \"main\") can
+persp-mode's own perspectives (`persp-nil-name', \"main\") can
 be live registry entries while intentionally owning no `:project-dir'
 (see `zettel-workspace--pseudo-workspace-name-p'), and a verb must never act on
 one: it is not a workspace, so there is nothing for the daemon to address."
@@ -1779,9 +1779,9 @@ agent made is not the user\='s move and withdraws nothing
 \(`zettel-workspace-host--editor-switches\=').
 
 LANDER is HOW the landing is made, and defaults to
-`zettel-workspace-verbs--land-on\=' -- a projectile switch to the minted
+`zettel-workspace-verbs--land-on\=' -- a project switch to the minted
 WORKTREE, which is right for every verb whose workspace is a worktree
-Doom has never seen.  A verb whose workspace is a repository\='s MAIN
+Emacs has never seen.  A verb whose workspace is a repository\='s MAIN
 worktree passes `zettel-workspace-verbs--land-on-tab\=' instead; see that
 function for why landing by DIRECTORY cannot be used there.
 
@@ -1792,7 +1792,7 @@ every verb that stands on a workspace it just asked for stands on it HERE
 finished workspace from the switcher.  A CREATE never comes here: no
 creation moves the user (`zettel-workspace-verb-create\=').  Standing on the
 directory any earlier is standing on a dir that is not a workspace yet:
-`zettel-workspace-switch-to-project\' finds nothing to arm and Doom\'s
+`zettel-workspace-switch-to-project\' finds nothing to arm and the
 empty-project fallback lands the user on magit status instead of the
 workspace\'s own panel.
 
@@ -1827,7 +1827,7 @@ new workspace did not come up."
             ;; editor-side birth.  The answer beats that push, so landing
             ;; here found no workspace at the directory, armed no panels
             ;; (`zettel-workspace--switch-project-arm-panels' logged
-            ;; branch=not-a-workspace) and Doom's empty-project fallback put
+            ;; branch=not-a-workspace) and the empty-project fallback put
             ;; MAGIT STATUS in the main area instead of the new workspace's
             ;; own panel.  Whether the push won that race decided whether a
             ;; freshly made workspace came up on itself at all.
@@ -1929,13 +1929,13 @@ ref it belongs to, so the two can never disagree.")
 A LANDING BY DIRECTORY IS NOT A LANDING BY IDENTITY, and for a
 repository\='s MAIN worktree the difference is the whole bug.
 `zettel-workspace-verbs--land-on\=' stands on the workspace through
-`zettel-workspace-switch-to-project\=', i.e. through projectile, and Doom\='s
-`+workspaces-switch-to-project-h\=' then picks the perspective by the
+`zettel-workspace-switch-to-project\=', and a
+project switch that picks the perspective by the
 project directory\='s BASENAME.  A minted worktree\='s perspective is
 named after its own directory, so for create, fork and register that
 lookup finds the workspace\='s own tab.  The main worktree\='s workspace
 carries the DAEMON\='S name, which is not that basename, so the lookup
-missed, Doom minted a perspective of its own from the window
+missed, and minted a perspective of its own from the window
 configuration of the perspective the user was standing in, and the
 origin workspace\='s frame came up as the repository that had just been
 registered (`SPC j .\=' from iterm-2 turned iterm-2 into
@@ -1995,7 +1995,7 @@ pending ref is cleared before the landing runs or is withdrawn."
                          :id id :dir (plist-get ref :dir))))))
 
 ;; `zettel-workspace-roster-update-functions' is roster.el's, and roster.el loads
-;; AFTER this file (config.el); `add-hook' binds the symbol itself, and a
+;; AFTER this file (loader.el); `add-hook' binds the symbol itself, and a
 ;; later `defvar' leaves an already-bound variable alone, so the
 ;; registration holds either way.
 (defvar zettel-workspace-roster-update-functions)
@@ -2556,7 +2556,7 @@ MAIN (default) branch, and the daemon mints the name.  So the repository
 is READ from the roster's repository space the current workspace's row
 sits in, and
 never picked.  The exceptions are the creations bound to FIXED
-repositories: `SPC TAB n\=' and `SPC TAB o\=' always land in doom\='s own
+repositories: `SPC TAB n\=' and `SPC TAB o\=' always land in Zettel\='s own
 repository, `SPC TAB N\=' and `SPC TAB O\=' in the favorite repository\='s, and
 `SPC TAB C-n\=' picks one by hand; `SPC TAB M-o\=' derives.
 
@@ -2824,7 +2824,7 @@ so only an image-taking prompt='s own minibuffer pastes images."
   "Keys a creation prompt's minibuffer adds over its own local map.
 `C-r' searches the prompt's history backward, as a shell's `C-r' does:
 the minibuffer's isearch walks past the text being typed into the history
-entries (`minibuffer-history-isearch-setup').  Doom's evil bindings put
+entries (`minibuffer-history-isearch-setup').  A configuration's evil keys put
 `evil-paste-from-register' on `C-r' in every minibuffer map, so without
 this map the search is unreachable.")
 
@@ -3136,8 +3136,8 @@ recorded before the abandonment propagates."
      :model model)))
 
 (defun zettel-workspace-create-workspace ()
-  "Create a workspace in the doom repository from a prompt (`SPC TAB n\=').
-The repository is ALWAYS doom\='s own
+  "Create a workspace in Zettel\='s repository from a prompt (`SPC TAB n\=').
+The repository is ALWAYS Zettel\='s own
 \(`zettel-workspace-verbs--zettel-repository\='), whichever workspace
 \(or none) this runs from, off its main branch; the daemon mints the
 name.  The only question is the prompt, which defaults to
@@ -3279,7 +3279,7 @@ THE FORK IS NOT SELECTED."
 ;;
 ;; ONE-SHOTS RIDE THE WIRE.  Emacs supplies the prompt, the model and the
 ;; parentage; the DAEMON owns naming, the worktree and prompt decoration.
-;; Everything the old doom / explanation-engine one-shot commands did by
+;; Everything the old Zettel / explanation-engine one-shot commands did by
 ;; hand is now one CreateWorkspace request whose form arm says one_shot.
 ;;
 ;; THERE IS ONE ONE-SHOT COMMAND PER REPOSITORY, because there is no finish
@@ -3445,7 +3445,7 @@ A prefix argument PICK-MODEL asks for the model."
   (zettel-workspace-verbs--dynamic-repository "a one-shot"))
 
 ;; THE FAVORITE REPOSITORY ONE-SHOT (`SPC TAB O') is the one-shot whose repository is
-;; the favorite one: it is commissioned from any workspace, doom's included, and
+;; the favorite one: it is commissioned from any workspace, Zettel's included, and
 ;; always lands in the favorite repository.  What it does on completion is
 ;; that repository's own policy.  Emacs chooses no finish.
 

@@ -8,10 +8,10 @@
 ;; WatchHostWorkspace (`OpenInEditorTerminalCommand {command}'), and
 ;; `zettel-workspace-terminal-run' answers it exactly as the person would by hand:
 ;;
-;;   1. open the terminal popup `SPC o t' toggles (`+vterm/toggle'), at the
-;;      workspace's project root, unless it is already shown;
+;;   1. open the terminal popup, as `zettel-workspace-terminal-toggle' does, at
+;;      the workspace's project root, unless it is already shown;
 ;;   2. paste the command into it and press return;
-;;   3. close the popup once the command exits, as a second `SPC o t' would;
+;;   3. close the popup once the command exits, as a second toggle would;
 ;;   4. send the command's outcome to the workspace's agent (owner request,
 ;;      2026-11-08): the output itself when it is under
 ;;      `zettel-workspace-terminal-inline-word-limit' words, else the path of a
@@ -46,21 +46,25 @@
 ;;
 ;; THE POPUP CLOSES WHATEVER THE EXIT STATUS, as asked.  A non-zero status is
 ;; echoed in the minibuffer and recorded, and the output stays in the
-;; terminal's buffer for the next `SPC o t' to show.
+;; terminal's buffer for the next toggle to show.
 
 ;;; Code:
 
 ;; Every log call is a log-site macro (log-site.el), needed where this
-;; file is expanded; config.el loads it first.
+;; file is expanded; loader.el loads it first.
 (require 'log-site)
 
 (require 'cl-lib)
+(require 'project)
 (require 'subr-x)
 
 (declare-function zettel-workspace--ws-dir "status")
 (declare-function zettel-workspace--ws-get "workspace")
 (declare-function zettel-workspace--send "input")
-(declare-function +vterm/toggle "autoload" (arg))
+(declare-function zettel-workspace--kill-buffer-unasked "core" (buf))
+(declare-function zettel-workspace--ws-current-name "workspace" ())
+(declare-function zettel-workspace-sibling-popup-display-fn "sibling-popup" (buffer alist))
+(declare-function vterm-mode "ext:vterm" ())
 (declare-function vterm-send-string "vterm" (string &optional paste-p))
 (declare-function vterm-send-return "vterm")
 
@@ -69,8 +73,15 @@
 (defconst zettel-workspace-terminal-finished-command "zettel-workspace-terminal-finished"
   "The name the shell's finish escape calls, as `vterm-eval-cmds' lists it.")
 
-(defvar zettel-workspace-terminal-toggle-function #'+vterm/toggle
-  "The function `SPC o t' calls: toggles the terminal popup, answering its buffer.")
+(defvar zettel-workspace-terminal-toggle-function #'zettel-workspace-terminal-toggle
+  "The function that toggles the terminal popup and answers its buffer.
+Called with one argument, nil, or non-nil to start the terminal over.  Set
+it, with `zettel-workspace-terminal-toggle-keys', to run commands in the
+terminal a configuration already has.  That one must be a vterm.")
+
+(defvar zettel-workspace-terminal-toggle-keys nil
+  "How to say, to the person, what toggles the terminal popup.
+A string such as \"SPC o t\", or nil to name the command itself.")
 
 (defvar zettel-workspace-terminal-send-function #'zettel-workspace-terminal--send-to-vterm
   "The function that types a wrapped command into a terminal buffer and runs it.")
@@ -110,8 +121,44 @@ once the pipeline, and so the tee, has ended."
     (vterm-send-string text t)
     (vterm-send-return)))
 
+(defun zettel-workspace-terminal--buffer-name ()
+  "Return the name of the current workspace's terminal buffer."
+  (format "*zettel terminal: %s*" (or (zettel-workspace--ws-current-name) "none")))
+
+(defun zettel-workspace-terminal-toggle (arg)
+  "Show the current workspace's terminal in a popup, or close the popup.
+A new terminal starts in the current project's root.  With a prefix ARG the
+terminal starts over, in the current directory.  Answers its buffer."
+  (interactive "P")
+  (require 'vterm)
+  (let* ((name (zettel-workspace-terminal--buffer-name))
+         (window (get-buffer-window name)))
+    (when (and arg (get-buffer name))
+      (when window (delete-window window))
+      (setq window nil)
+      (zettel-workspace--kill-buffer-unasked (get-buffer name)))
+    (if window
+        (delete-window window)
+      (let* ((default-directory
+             (or (and (not arg) (when-let* ((project (project-current))) (project-root project)))
+                 default-directory))
+            (buffer (get-buffer-create name)))
+        (with-current-buffer buffer
+          (unless (derived-mode-p 'vterm-mode)
+            (vterm-mode)))
+        (select-window
+         (zettel-workspace-sibling-popup-display-fn
+          buffer '((side . bottom) (window-height . 0.3))))))
+    (get-buffer name)))
+
+(defun zettel-workspace-terminal--toggle-keys ()
+  "Return what toggles the terminal popup, as the person is told it."
+  (or zettel-workspace-terminal-toggle-keys
+      (substring-no-properties
+       (substitute-command-keys (format "\\[%s]" zettel-workspace-terminal-toggle-function)))))
+
 (defun zettel-workspace-terminal--show (dir)
-  "Show the terminal popup for project DIR as `SPC o t' does; answer its buffer.
+  "Show the terminal popup for project DIR; answer its buffer.
 A popup already shown stays shown: toggling it would close it."
   (let* ((default-directory dir)
          (buffer (funcall zettel-workspace-terminal-toggle-function nil)))
@@ -220,10 +267,11 @@ sent to its workspace's agent, whatever STATUS."
       (zettel-workspace--info ws "elisp.terminal.finished ws={ws} buffer={buffer} token={token} status={status}"
                         :ws ws :buffer (prin1-to-string (buffer-name buffer)) :token token :status status)
       (unless (equal status "0")
-        (message "zettel: the command %s; SPC o t shows its output"
+        (message "zettel: the command %s; %s shows its output"
                  (if (string-empty-p status)
                      "was interrupted"
-                   (format "exited with status %s" status))))
+                   (format "exited with status %s" status))
+                 (zettel-workspace-terminal--toggle-keys)))
       (when-let* ((window (get-buffer-window buffer)))
         (delete-window window))
       (zettel-workspace-terminal--deliver run status))))

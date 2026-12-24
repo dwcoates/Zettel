@@ -1,0 +1,158 @@
+{
+  "about": "The packages Zettel Emacs runs with, each cloned at its commit into Zettel's home and compiled there by bin/requirements.sh. config/packages.json under Zettel's home adds a person's own in the same shape. lisp is the directory of the package's Lisp (its root by default), files what of it is compiled (*.el by default, never a test file), needs the packages it loads, and cmake_module a native module built with cmake.",
+  "packages": [
+    {
+      "name": "evil",
+      "why": "modal editing, whose leader opens Zettel's commands",
+      "repo": "https://github.com/emacs-evil/evil.git",
+      "commit": "729d9a58b387704011a115c9200614e32da3cefc",
+      "needs": [
+        "goto-chg"
+      ]
+    },
+    {
+      "name": "goto-chg",
+      "why": "evil's jumps to the last change",
+      "repo": "https://github.com/emacs-evil/goto-chg.git",
+      "commit": "72f556524b88e9d30dc7fc5b0dc32078c166fda7"
+    },
+    {
+      "name": "evil-collection",
+      "why": "evil's keys in magit, dired, ivy and the terminal",
+      "repo": "https://github.com/emacs-evil/evil-collection.git",
+      "commit": "8f261eb0c284be23f534dbbef976d71a5ab5245f",
+      "files": [
+        "*.el",
+        "modes/*/*.el"
+      ],
+      "needs": [
+        "evil",
+        "annalist"
+      ]
+    },
+    {
+      "name": "annalist",
+      "why": "evil-collection records its keys with it",
+      "repo": "https://github.com/noctuid/annalist.el.git",
+      "commit": "e1ef5dad75fa502d761f70d9ddf1aeb1c423f41d"
+    },
+    {
+      "name": "swiper",
+      "why": "ivy and counsel, Zettel's completing prompts",
+      "repo": "https://github.com/abo-abo/swiper.git",
+      "commit": "ee79f68215ae7e2b8a38ba6bf7f82b3fe57dc16c",
+      "files": [
+        "colir.el",
+        "counsel.el",
+        "ivy.el",
+        "ivy-faces.el",
+        "ivy-overlay.el",
+        "swiper.el"
+      ]
+    },
+    {
+      "name": "company",
+      "why": "the composer's completions",
+      "repo": "https://github.com/company-mode/company-mode.git",
+      "commit": "42d3897308a992cd2268ba2d4e2ec013fc6c961e"
+    },
+    {
+      "name": "persp-mode",
+      "why": "one perspective per workspace",
+      "repo": "https://github.com/Bad-ptr/persp-mode.el.git",
+      "commit": "40e9993a9711cba5fb56dfec81a507fabeba9668"
+    },
+    {
+      "name": "magit",
+      "why": "a workspace's git status, diffs and commits",
+      "repo": "https://github.com/magit/magit.git",
+      "commit": "c800f79c2061621fde847f6a53129eca0e8da728",
+      "lisp": "lisp",
+      "needs": [
+        "compat",
+        "cond-let",
+        "llama",
+        "transient",
+        "with-editor"
+      ]
+    },
+    {
+      "name": "compat",
+      "why": "magit needs it",
+      "repo": "https://github.com/emacs-compat/compat.git",
+      "commit": "38df650dce9f862c6b523de5b683573df590ab85"
+    },
+    {
+      "name": "cond-let",
+      "why": "magit needs it",
+      "repo": "https://github.com/tarsius/cond-let.git",
+      "commit": "8bf87d45e169ebc091103b2aae325aece3aa804d"
+    },
+    {
+      "name": "llama",
+      "why": "magit needs it",
+      "repo": "https://github.com/tarsius/llama.git",
+      "commit": "e6d2127c12d43a923b86341cb160c8c23c3a2e0d",
+      "needs": [
+        "compat"
+      ]
+    },
+    {
+      "name": "transient",
+      "why": "magit's menus; newer than the one Emacs has",
+      "repo": "https://github.com/magit/transient.git",
+      "commit": "1f7039ef8d548d6fe858084fcbeae7588eba4190",
+      "lisp": "lisp",
+      "needs": [
+        "compat",
+        "cond-let"
+      ]
+    },
+    {
+      "name": "with-editor",
+      "why": "magit's commit messages",
+      "repo": "https://github.com/magit/with-editor.git",
+      "commit": "e1ab360024404fe6548505ab76616cfc42edf0cc",
+      "lisp": "lisp",
+      "needs": [
+        "compat",
+        "cond-let"
+      ]
+    },
+    {
+      "name": "vterm",
+      "why": "terminals",
+      "repo": "https://github.com/akermu/emacs-libvterm.git",
+      "commit": "a01a2894a1c1e81a39527835a9169e35b7ec5dec",
+      "cmake_module": "vterm-module"
+    },
+    {
+      "name": "markdown-mode",
+      "why": "notes and markdown files",
+      "repo": "https://github.com/jrblevin/markdown-mode.git",
+      "commit": "f8d1be7cd5dfd64c0e4f88c29a3f84408cde0b47"
+    },
+    {
+      "name": "yaml-mode",
+      "why": "YAML files",
+      "repo": "https://github.com/yoshiki/yaml-mode.git",
+      "commit": "d91f878729312a6beed77e6637c60497c5786efa"
+    },
+    {
+      "name": "nerd-icons",
+      "why": "the icons of the splash's menu",
+      "repo": "https://github.com/rainstormstudio/nerd-icons.el.git",
+      "commit": "1db0b0b9203cf293b38ac278273efcfc3581a05f"
+    },
+    {
+      "name": "doom-themes",
+      "why": "the default theme, doom-tomorrow-night",
+      "repo": "https://github.com/doomemacs/themes.git",
+      "commit": "53645a905dfb3055db52f5d418d5ef612027e062",
+      "files": [
+        "*.el",
+        "themes/*.el"
+      ]
+    }
+  ]
+}

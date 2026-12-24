@@ -508,7 +508,7 @@ Returns the list of workspaces a repair was dispatched for."
                                  input-buf))
             (when kill-view (kill-buffer view-buf))
             (when setup (funcall setup))
-            (cl-letf (((symbol-function '+workspace-current-name)
+            (cl-letf (((symbol-function 'zettel-perspectives-current-name)
                        (lambda () current-ws))
                       ((symbol-function 'zettel-workspace-host-state)
                        (lambda (ws) (and gate (equal ws "cur") (list :gate gate))))
@@ -1171,7 +1171,7 @@ that empty minibuffer back in the mini-window after it had exited."
     (let ((buf (generate-new-buffer " *test-neutralize-nofallback*"))
           (sole (selected-window)))
       (unwind-protect
-          (cl-letf (((symbol-function 'doom-fallback-buffer) (lambda () nil)))
+          (cl-letf (((symbol-function 'zettel-perspectives-fallback-buffer) (lambda () nil)))
             (set-window-buffer sole buf)
             ;; Act / Assert
             (should-error (zettel-workspace-window--delete-or-neutralize sole)
@@ -1270,7 +1270,7 @@ asked in their place."
           (sole (selected-window))
           (warned nil))
       (unwind-protect
-          (cl-letf (((symbol-function 'doom-fallback-buffer) (lambda () fallback))
+          (cl-letf (((symbol-function 'zettel-perspectives-fallback-buffer) (lambda () fallback))
                     ((symbol-function 'zettel-workspace--emit-warn)
                      (zettel-workspace-test--record-into warned)))
             (set-window-buffer sole buf)
@@ -1291,7 +1291,7 @@ asked in their place."
           (fallback (generate-new-buffer " *test-sole-return-fallback*"))
           (sole (selected-window)))
       (unwind-protect
-          (cl-letf (((symbol-function 'doom-fallback-buffer) (lambda () fallback)))
+          (cl-letf (((symbol-function 'zettel-perspectives-fallback-buffer) (lambda () fallback)))
             (set-window-buffer sole buf)
             ;; Act / Assert
             (should-not (zettel-workspace-window--delete-buffer-windows buf)))
@@ -1794,7 +1794,7 @@ the foreign window stood), :selected (`:input', `:view' or `:other'), and
               (set-window-buffer view-win view-buf)
               (when show-input
                 (set-window-buffer (split-window view-win) input-buf))
-              (cl-letf (((symbol-function '+workspace-current-name)
+              (cl-letf (((symbol-function 'zettel-perspectives-current-name)
                          (lambda () current-ws))
                         ((symbol-function 'zettel-workspace--emit-log)
                          (zettel-workspace-test--record-into logs)))

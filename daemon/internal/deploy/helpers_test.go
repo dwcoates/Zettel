@@ -829,7 +829,7 @@ func withWifiHelper(t *testing.T) func(*Live) {
 func newHarness(t *testing.T, opts ...func(*Live)) *harness {
 	t.Helper()
 	root := t.TempDir()
-	writeFile(t, filepath.Join(root, "config.el"), "(zettel-workspace--load-module \"core\")\n")
+	writeFile(t, filepath.Join(root, "lisp", "loader.el"), "(zettel-workspace--load-module \"core\")\n")
 	writeFile(t, filepath.Join(root, "lisp", "core.el"), "(provide 'core)\n")
 	elisp, err := buildid.Elisp(root)
 	if err != nil {

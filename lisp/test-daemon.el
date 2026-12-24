@@ -527,14 +527,11 @@ a root the daemon has never heard of."
       ;; Assert
       (should (member "MULTI_REPO_ROOT=/roots/inherited" env)))))
 
-(defvar doom-env-file)  ; Doom's `defconst', bound here by each test
-
 (ert-deftest zettel-workspace-test-daemon-environment-names-the-user-env-file ()
-  "Doom's env file is named, so every later daemon takes the user's settings from
-it."
+  "The env file is named, so every later daemon takes the user's settings from it."
   ;; Arrange
-  (let* ((file (make-temp-file "doom-env"))
-         (doom-env-file file))
+  (let* ((file (make-temp-file "env"))
+         (zettel-workspace-env-file file))
     (unwind-protect
         ;; Act
         (let ((env (zettel-workspace-daemon--environment)))
@@ -545,12 +542,17 @@ it."
 (ert-deftest zettel-workspace-test-daemon-environment-names-no-env-file-when-there-is-none ()
   "With no readable env file, nothing is named and successors inherit."
   ;; Arrange
-  (let ((doom-env-file "/no/such/doom/env")
+  (let ((zettel-workspace-env-file "/no/such/env")
         (process-environment (cons "ZETTEL_USER_ENV_FILE=/stale" process-environment)))
     ;; Act
     (let ((env (zettel-workspace-daemon--environment)))
       ;; Assert
       (should-not (seq-find (lambda (e) (string-prefix-p "ZETTEL_USER_ENV_FILE=" e)) env)))))
+
+(ert-deftest zettel-workspace-test-daemon-env-file-stands-in-the-state-directory ()
+  "The env file is `env' in the state directory, never in the user's `config/'."
+  (should (equal (eval (car (get 'zettel-workspace-env-file 'standard-value)) t)
+                 (expand-file-name "env" (zettel-home-state-dir)))))
 
 (ert-deftest zettel-workspace-test-daemon-environment-names-what-emacs-states ()
   "The variables Emacs states itself are named once, so the env file never

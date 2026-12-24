@@ -1,11 +1,16 @@
 #!/usr/bin/env bash
-# zettel-emacs: start Zettel's Emacs, on Zettel's own Doom.
+# zettel-emacs: start Zettel Emacs.
 #
 # Usage: zettel-emacs [EMACS-ARGUMENT...]
 #
-# The Doom is the one bin/requirements.sh installed under Zettel's home, and
-# its configuration is the doom/ directory of the checkout this script stands
-# in, so nothing of another Emacs or Doom the user has is read or written.
+# Its init directory is emacs/ of the checkout this script stands in, and its
+# packages are the ones bin/requirements.sh installed under Zettel's home, so
+# nothing of another Emacs the user has is read or written.
+#
+# A PERSON WHO RUNS ZETTEL IN THEIR OWN EMACS CONFIGURATION names its init
+# directory in config/init-directory under Zettel's home (docs/USER-GUIDE.md,
+# "Zettel Emacs"), and Zettel's Emacs starts on that one instead. What it needs
+# is then that configuration's own business, so nothing here is asked of it.
 #
 # THE HOME IS IN THE ENVIRONMENT EMACS RUNS WITH, so every program it starts
 # reads and writes the same one.
@@ -15,8 +20,8 @@ set -euo pipefail
 MODULE="$(cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")/.." && pwd -P)"
 # shellcheck source=lib-home.sh
 . "$MODULE/bin/lib-home.sh"
-# shellcheck source=lib-doom.sh
-. "$MODULE/bin/lib-doom.sh"
+# shellcheck source=lib-emacs.sh
+. "$MODULE/bin/lib-emacs.sh"
 
 # refuse MESSAGE: say why Emacs did not start, in an alert too when no terminal
 # reads stderr and macOS can show one.
@@ -30,8 +35,22 @@ refuse() {
 
 ZETTEL_HOME="$(zettel_home)"
 export ZETTEL_HOME
-[ -f "$ZETTEL_HOME/doom/early-init.el" ] || refuse "no Doom is installed in $ZETTEL_HOME/doom; run $MODULE/bin/requirements.sh install"
 EMACS="$(zettel_emacs_program)" || refuse "there is no Emacs to run ($EMACS); run $MODULE/bin/requirements.sh install"
 
-doom_environment "$ZETTEL_HOME/doom" "$MODULE/doom"
-exec "$EMACS" --init-directory "$ZETTEL_HOME/doom" "$@"
+OWN="$ZETTEL_HOME/config/init-directory"
+if [ -e "$OWN" ]; then
+  dir=
+  # read fails on a last line with no newline, which still names the directory.
+  read -r dir <"$OWN" || [ -n "$dir" ] || refuse "$OWN is empty; name your Emacs init directory in it, or delete it"
+  # shellcheck disable=SC2088 # a tilde as the person wrote it
+  case "$dir" in "~/"*) dir="$HOME/${dir#"~/"}" ;; esac
+  case "$dir" in /*) ;; *) refuse "$OWN names $dir, which is not an absolute path" ;; esac
+  [ -d "$dir" ] || refuse "$OWN names $dir, which is no directory"
+  exec "$EMACS" --init-directory "$dir" "$@"
+fi
+
+STATE="$(zettel_state_dir)"
+[ -d "$ZETTEL_HOME/emacs/packages" ] || refuse "Emacs's packages are not installed in $ZETTEL_HOME/emacs/packages; run $MODULE/bin/requirements.sh install"
+[ -f "$STATE/env" ] || refuse "your shell's environment is not written to $STATE/env; run $MODULE/bin/zettel-emacs-refresh"
+
+exec "$EMACS" --init-directory "$MODULE/emacs" "$@"

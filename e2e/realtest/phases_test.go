@@ -19,7 +19,7 @@ import (
 // fixture exactly as a real cold start reads its own fresh records.
 func phaseFixture(t *testing.T, lines ...string) (Source, Snapshot, time.Time) {
 	t.Helper()
-	path := filepath.Join(t.TempDir(), "doom-zettel.log")
+	path := filepath.Join(t.TempDir(), "zettel.log")
 	src := Source{Name: "emacs.global", Path: path, Kind: KindJSONL}
 	snap := TakeSnapshot([]Source{src})
 	writeLines(t, path, lines...)
@@ -395,7 +395,7 @@ func TestPhasesReadPerWorkspaceMarkersFromTheWorkspaceSink(t *testing.T) {
 	// the global module log, so a phase reader that opened only the global log
 	// would report a startup that drew every tab as "no tab drawn".
 	dir := t.TempDir()
-	global := filepath.Join(dir, "doom-zettel.log")
+	global := filepath.Join(dir, "zettel.log")
 	globalSrc := Source{Name: "emacs.global", Path: global, Kind: KindJSONL}
 	link := filepath.Join(dir, "ws", ".claude", "emacs", "emacs.log")
 	target := filepath.Join(dir, "ws-target.log")
@@ -489,7 +489,7 @@ func TestPhasesReadFromTheSnapshotOffset(t *testing.T) {
 	// previous run, even when its timestamps are indistinguishable. The
 	// snapshot is taken AFTER the previous run's line and BEFORE this run's, so
 	// the offset it records is the inode's size at that moment.
-	path := filepath.Join(t.TempDir(), "doom-zettel.log")
+	path := filepath.Join(t.TempDir(), "zettel.log")
 	src := Source{Name: "emacs.global", Path: path, Kind: KindJSONL}
 	writeLines(t, path,
 		elisp("2026-09-10T12:00:02.000000-04:00", "info", `elisp.link.up address="previous run"`, ""))

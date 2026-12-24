@@ -5,15 +5,15 @@
 #   run.sh --check     report every requirement's status; changes nothing
 #   run.sh --install   install every requirement that is missing or outdated
 #   run.sh --verify    run the requirements test suites (after a manifest or runner fix)
-#   run.sh --finish    refresh Zettel's Doom (bin/zettel-doom env, sync), then run its doctor
+#   run.sh --finish    read the shell's environment and the added packages (bin/zettel-emacs-refresh), then check again
 #
 # Exit codes:
 #   --check, --install: 0 every required requirement is met
 #                       1 at least one required requirement is unmet (the report says which and why)
 #                       2 the requirements could not be read (the report says why)
 #   --verify:           0 every suite passed, 1 a suite failed
-#   --finish:           0 Doom refreshed and doctor found nothing, 1 doctor reported findings,
-#                       2 zettel-doom env or sync failed
+#   --finish:           0 refreshed and every requirement is met, 1 a requirement is unmet,
+#                       2 zettel-emacs-refresh failed
 #   any verb:           2 usage error
 
 set -uo pipefail
@@ -44,15 +44,10 @@ case "${1:-}" in
     exit "$status"
     ;;
   --finish)
-    DOOM="$MODULE_DIR/bin/zettel-doom"
-    log "refreshing Doom's environment"
-    "$DOOM" env || die "doom env failed"
-    log "syncing Doom's packages"
-    "$DOOM" sync || die "doom sync failed"
-    log "running doom doctor"
-    out="$("$DOOM" doctor 2>&1)"
-    printf '%s\n' "$out"
-    if grep -q 'zettel:' <<<"$out"; then exit 1; fi
+    log "refreshing Zettel Emacs"
+    "$MODULE_DIR/bin/zettel-emacs-refresh" || die "zettel-emacs-refresh failed"
+    log "checking every requirement"
+    "$RUNNER" check
     ;;
   *)
     usage
