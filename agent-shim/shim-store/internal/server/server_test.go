@@ -1198,6 +1198,24 @@ func TestOpenAgentSessionFailsWhenItsMarkCannotBeMinted(t *testing.T) {
 	}
 }
 
+func TestOpenAgentSessionLeavesNoTokenWhenItsMarkCannotBeMinted(t *testing.T) {
+	// Arrange.
+	store := newFakeStore()
+	store.markErr = fmt.Errorf("%w: read failed", ErrStorage)
+	h := newHarness(t, store, 0)
+
+	// Act.
+	_, err := h.client.OpenAgentSession(context.Background(), connect.NewRequest(&storev1.OpenAgentSessionRequest{Agent: agentID("a1")}))
+
+	// Assert: the caller was given no token, so none may stay behind.
+	if err != nil {
+		t.Fatalf("OpenAgentSession: %v", err)
+	}
+	if got := h.server.tokens.outstanding(); got != 0 {
+		t.Fatalf("outstanding tokens = %d, want 0", got)
+	}
+}
+
 func TestOpenAgentSessionRecordsAStaleWriteMarkAtInfo(t *testing.T) {
 	// Arrange.
 	store := newFakeStore()

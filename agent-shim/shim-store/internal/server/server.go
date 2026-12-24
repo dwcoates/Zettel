@@ -501,17 +501,18 @@ func (s *Server) openAgentSession(ctx context.Context, procedure string, header 
 		})
 	}
 
+	// THE MARK IS WHERE THE TAIL BEGINS, so a watch cut before its first frame
+	// is resumed exactly where it stood. It is minted BEFORE the token: an open
+	// refused here must not leave a token nobody was given.
+	mark, err := s.store.WriteMark(correlated(ctx, header), agentID, opened.PinSeq)
+	if err != nil {
+		ref := storeFailure(ctx, log, "store.rpc.open-agent-session", err, logging.Fields{AgentID: agentID})
+		return openFailure(ref)
+	}
 	token, err := s.tokens.mint(agentID, opened.PinSeq)
 	if err != nil {
 		ref := refuseClass(classStorage, SiteDatabaseFailure, "", err.Error())
 		logOwnFailure(log, "store.rpc.open-agent-session", ref, logging.Fields{AgentID: agentID})
-		return openFailure(ref)
-	}
-	// THE MARK IS WHERE THE TAIL BEGINS, so a watch cut before its first frame
-	// is resumed exactly where it stood.
-	mark, err := s.store.WriteMark(correlated(ctx, header), agentID, opened.PinSeq)
-	if err != nil {
-		ref := storeFailure(ctx, log, "store.rpc.open-agent-session", err, logging.Fields{AgentID: agentID})
 		return openFailure(ref)
 	}
 	log.LogVerbose(logging.Fields{Operation: "store.rpc.open-agent-session", AgentID: agentID, WatchTokenHash: tokenHash(token), WriteSeq: opened.PinSeq},
