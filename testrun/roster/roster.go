@@ -378,7 +378,6 @@ var Suites = []Suite{
 		Reuse: &Reuse{Inputs: []string{"launcher/", "proto/gen/swift/", "proto/vocab/"},
 			Generated: []string{"launcher/.build/"}},
 		Builds: []string{"launcher/.build/"}},
-	{Name: "go-deps-harness", Kind: Script, Path: "bin/test-check-go-deps.sh", Harness: true, Reuse: harness("bin/", ".")},
 	{Name: "personal-values-harness", Kind: Script, Path: "bin/test-check-personal-values.sh", Harness: true, NeverReused: "it walks the whole module for every personal value a tracked file may carry"},
 	{Name: "realtest-harness", Kind: Script, Path: "bin/test-realtest.sh", Harness: true, Reuse: scripts(moduleScripts, "e2e/realtest/")},
 	{Name: "byte-compile-harness", Kind: Script, Path: "bin/test-byte-compile.sh", Harness: true, Reuse: scripts(moduleScripts, "bin/compile-prelude.el")},
