@@ -1746,7 +1746,11 @@ Owner rulings, 2026-09-30 (`internal/merge`; the contract is
   boot's own per-entry recovery): the suspended merge resumes at its step, in
   the same bubble. A merge past its landing is waited out instead, and a
   workspace that landing finished is not handed over: the transfer reads it
-  again and ends there (`rollout.controller.endFinished`). The successor's takeover review (`ReviewQueues`) leaves
+  again and ends there (`rollout.controller.endFinished`). A workspace already
+  finished when its transfer asks for the hold ends there too, without a hold,
+  which the store refuses it. A shim still live here is stood down before the
+  serving row is released, so a row a take-back claimed is never freed with its
+  shim still held here. The successor's takeover review (`ReviewQueues`) leaves
   alone every merge whose workspace an adoption of the join still hands here
   (`rollout.controller.adoptionHandsMerges`): those adoptions finish after
   the takeover, and a merge resumed before its session arrived found no

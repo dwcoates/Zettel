@@ -928,8 +928,8 @@ func (c *controller) transfer(ctx context.Context, ws wsm.Workspace, plan *hando
 
 // endFinished ends the transfer of WS, which finished before the transfer could
 // hand it over: before its intake was held, or while the transfer waited for its
-// merge. Nothing is handed over: no carry, no notice, no adoption
-// window. The successor, whose manifest names the workspace, takes the finished
+// merge. Nothing is handed over: no carry, no notice, no adoption window. The
+// successor, whose manifest names the workspace, takes the finished
 // record up on its facts once the serving row is free. An error is a failed
 // transfer's (failedTransfer): the workspace is taken back and offered again.
 //
@@ -960,8 +960,8 @@ func (c *controller) transfer(ctx context.Context, ws wsm.Workspace, plan *hando
 // when the workspace was already finished at the quiesce. A release that
 // fails is recorded by releaseHold and does not fail the transfer: the hold
 // then ends with this process, and a handover kept from its exit would only
-// make it last longer. The plan keeps such a hold, for a restart that is
-// abandoned releases it (abandonRestart).
+// make it last longer. The plan keeps such a hold, because an abandoned restart
+// keeps the process alive and must release it (abandonRestart).
 func (c *controller) endFinished(ctx context.Context, ws wsm.Workspace, plan *handoverPlan, successor string, lease ids.LeaseID, fields dlog.Context) error {
 	handoff, carried, err := c.deps.Bounces.SealMove(ctx, ws.ID)
 	if err != nil {
