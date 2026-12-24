@@ -163,6 +163,7 @@ a scenario names which pids are alive rather than depending on the host.")
          (zettel-workspace-test-daemon--looks-fresh 1)
          (zettel-workspace-test-daemon--fresh-asks nil)
          (zettel-workspace-daemon--early-pid nil)
+         (zettel-workspace-daemon--early-spent nil)
          (zettel-workspace-test-daemon--idle-timers nil)
          (zettel-workspace-test-daemon--spawns nil)
          (zettel-workspace-test-daemon--existing-paths t)
@@ -170,6 +171,8 @@ a scenario names which pids are alive rather than depending on the host.")
          (zettel-workspace-test-daemon--boot-claim-probes nil)
          (zettel-workspace-test-daemon--boot-claim-exit nil)
          (zettel-workspace-daemon--departure-ask nil)
+         (zettel-workspace-daemon--boot-ask nil)
+         (zettel-workspace-daemon--boot-process nil)
          (zettel-workspace-test-daemon--health-answer
           (list :response (list :arm :success
                                 :value (list :arm :healthy :value nil))))
@@ -699,6 +702,59 @@ a root the daemon has never heard of."
       (should-not zettel-workspace-test-daemon--spawns)
       (should (zettel-workspace-test-daemon--logged-p :error "elisp.daemon.boot-timeout")))))
 
+(ert-deftest zettel-workspace-test-daemon-waits-for-the-early-pid-once ()
+  "Later, the number may be any process's: only the first ensure waits for it."
+  (dolist (first-ends '(adopted linked))
+    (zettel-workspace-test-daemon--with-harness
+      ;; Arrange: the first ensure adopts a daemon, or finds a link standing.
+      (setq zettel-workspace-daemon--early-pid 77
+            zettel-workspace-test-daemon--alive-pids '(77 88)
+            zettel-workspace-test-daemon--link-up (eq first-ends 'linked)
+            zettel-workspace-test-daemon--address "127.0.0.1:9001"
+            zettel-workspace-test-daemon--addr-pid 88)
+      (zettel-workspace-daemon-ensure)
+      (setq zettel-workspace-test-daemon--link-up nil
+            zettel-workspace-test-daemon--address nil)
+      ;; Act: that daemon is gone, and a process numbered 77 lives.
+      (zettel-workspace-daemon-ensure)
+      ;; Assert
+      (should (= (length zettel-workspace-test-daemon--spawns) 1)))))
+
+(ert-deftest zettel-workspace-test-daemon-waits-for-the-early-daemon-past-a-silent-address ()
+  "An address nobody answers at leaves the early daemon the one to wait for."
+  (dolist (advertiser '(55 nil))
+    (zettel-workspace-test-daemon--with-harness
+      ;; Arrange
+      (setq zettel-workspace-daemon--early-pid 77
+            zettel-workspace-test-daemon--alive-pids '(55 77)
+            zettel-workspace-test-daemon--address "127.0.0.1:9001"
+            zettel-workspace-test-daemon--addr-pid advertiser
+            zettel-workspace-test-daemon--health-answer '(:failure "refused"))
+      ;; Act
+      (zettel-workspace-daemon-ensure)
+      ;; Assert
+      (should-not zettel-workspace-test-daemon--spawns)
+      (should (= zettel-workspace-test-daemon--link-connect-calls 0))
+      ;; Act: the early daemon publishes.
+      (setq zettel-workspace-test-daemon--addr-pid 77)
+      (zettel-workspace-daemon--boot-tick)
+      ;; Assert
+      (should (= zettel-workspace-test-daemon--link-connect-calls 1)))))
+
+(ert-deftest zettel-workspace-test-daemon-waits-for-no-early-daemon-that-is-silent ()
+  "The early daemon that published and does not answer is not waited for again."
+  (zettel-workspace-test-daemon--with-harness
+    ;; Arrange
+    (setq zettel-workspace-daemon--early-pid 77
+          zettel-workspace-test-daemon--alive-pids '(77)
+          zettel-workspace-test-daemon--address "127.0.0.1:9001"
+          zettel-workspace-test-daemon--addr-pid 77
+          zettel-workspace-test-daemon--health-answer '(:failure "refused"))
+    ;; Act
+    (zettel-workspace-daemon-ensure)
+    ;; Assert
+    (should (= (length zettel-workspace-test-daemon--spawns) 1))))
+
 (ert-deftest zettel-workspace-test-daemon-knows-a-daemon-started-for-it ()
   "The one serving is this Emacs's own when it is the early one, and no other's."
   (dolist (case '((77 77 t) (77 88 nil) (77 nil nil) (nil nil nil) (nil 88 nil)))
@@ -711,12 +767,17 @@ a root the daemon has never heard of."
 
 ;;;; ---- A spawn that lost the boot claim ----
 
+(defmacro zettel-workspace-test-daemon--with-lost-claim (&rest body)
+  "Run BODY where a spawned daemon has ended for another that holds the claim."
+  (declare (indent 0))
+  `(cl-letf (((symbol-function 'zettel-workspace-daemon--exited-p) (lambda (proc) (eq proc 'the-daemon-process)))
+             ((symbol-function 'process-exit-status) (lambda (_proc) zettel-workspace-daemon--claim-held-status)))
+     ,@body))
+
 (ert-deftest zettel-workspace-test-daemon-a-lost-claim-keeps-the-boot-wait-polling ()
-  "A daemon that lost the claim says another boots: its address is waited for."
+  "A daemon that lost the claim says another holds it: its address is waited for."
   (zettel-workspace-test-daemon--with-harness
-    ;; Arrange
-    (cl-letf (((symbol-function 'zettel-workspace-daemon--exited-p) (lambda (proc) (eq proc 'the-daemon-process)))
-              ((symbol-function 'process-exit-status) (lambda (_proc) zettel-workspace-daemon--claim-held-status)))
+    (zettel-workspace-test-daemon--with-lost-claim
       ;; Act
       (zettel-workspace-daemon-ensure)
       ;; Assert
@@ -728,6 +789,83 @@ a root the daemon has never heard of."
       ;; Assert
       (should (= zettel-workspace-test-daemon--link-connect-calls 1))
       (should-not zettel-workspace-daemon--own-address))))
+
+(ert-deftest zettel-workspace-test-daemon-a-held-claim-is-waited-for-poll-after-poll ()
+  "While the claim is held, or cannot be decided, the wait goes on."
+  (dolist (claim '(held undecided error))
+    (zettel-workspace-test-daemon--with-harness
+      (zettel-workspace-test-daemon--with-lost-claim
+        ;; Arrange
+        (setq zettel-workspace-test-daemon--boot-claim claim)
+        (zettel-workspace-daemon-ensure)
+        (let ((polls (length zettel-workspace-test-daemon--timers)))
+          ;; Act
+          (zettel-workspace-daemon--boot-tick)
+          ;; Assert
+          (should (= (length zettel-workspace-test-daemon--boot-claim-probes) 1))
+          (should (> (length zettel-workspace-test-daemon--timers) polls))
+          (should (= (length zettel-workspace-test-daemon--spawns) 1))
+          (should zettel-workspace-daemon--ensure-in-flight))))))
+
+(ert-deftest zettel-workspace-test-daemon-a-claim-that-came-free-starts-another ()
+  "The holder was leaving, not booting: with it gone, Emacs starts a daemon."
+  (zettel-workspace-test-daemon--with-harness
+    (zettel-workspace-test-daemon--with-lost-claim
+      ;; Arrange
+      (zettel-workspace-daemon-ensure)
+      (setq zettel-workspace-test-daemon--boot-claim 'free)
+      ;; Act
+      (zettel-workspace-daemon--boot-tick)
+      ;; Assert
+      (should (= (length zettel-workspace-test-daemon--spawns) 2))
+      (should-not zettel-workspace-daemon-launch-failure)
+      (should (zettel-workspace-test-daemon--logged-p :info "elisp.daemon.boot-claim-freed")))))
+
+(ert-deftest zettel-workspace-test-daemon-a-dropped-wait-ignores-its-claim-answer ()
+  "An answer for a wait that has ended starts nothing."
+  (zettel-workspace-test-daemon--with-harness
+    (zettel-workspace-test-daemon--with-lost-claim
+      ;; Arrange
+      (zettel-workspace-daemon-ensure)
+      (setq zettel-workspace-test-daemon--boot-claim 'running)
+      (zettel-workspace-daemon--boot-tick)
+      (zettel-workspace-daemon--cancel-boot-wait)
+      ;; Act
+      (funcall zettel-workspace-test-daemon--boot-claim-exit zettel-workspace-daemon--claim-free-status)
+      ;; Assert
+      (should (= (length zettel-workspace-test-daemon--spawns) 1))
+      (should (zettel-workspace-test-daemon--logged-p :log "elisp.daemon.boot-ask-superseded")))))
+
+(ert-deftest zettel-workspace-test-daemon-a-holder-that-never-publishes-is-a-failed-launch ()
+  "Past the boot timeout the user is told, and the caller answered nil."
+  (zettel-workspace-test-daemon--with-harness
+    (zettel-workspace-test-daemon--with-lost-claim
+      ;; Arrange
+      (let ((answers nil))
+        (zettel-workspace-daemon-ensure (lambda (conn) (push conn answers)))
+        (setq zettel-workspace-daemon--boot-deadline 0)
+        ;; Act
+        (zettel-workspace-daemon--boot-tick)
+        ;; Assert
+        (should (equal answers '(nil)))
+        (should (string-match-p "holds the boot claim" zettel-workspace-daemon-launch-failure))
+        (should (zettel-workspace-test-daemon--logged-p :error "elisp.daemon.boot-timeout"))))))
+
+(ert-deftest zettel-workspace-test-daemon-a-claim-lost-to-a-silent-daemon-is-a-failed-launch ()
+  "The daemon that did not answer holds the claim, and its address is refused:
+nothing is left to wait for."
+  (zettel-workspace-test-daemon--with-harness
+    (zettel-workspace-test-daemon--with-lost-claim
+      ;; Arrange
+      (setq zettel-workspace-test-daemon--address "127.0.0.1:9001"
+            zettel-workspace-test-daemon--addr-pid 55
+            zettel-workspace-test-daemon--alive-pids '(55)
+            zettel-workspace-test-daemon--health-answer '(:failure "timed out"))
+      ;; Act
+      (zettel-workspace-daemon-ensure)
+      ;; Assert
+      (should zettel-workspace-daemon-launch-failure)
+      (should-not zettel-workspace-daemon--ensure-in-flight))))
 
 (ert-deftest zettel-workspace-test-daemon-a-lost-claim-is-no-failed-exit ()
   "The claim doing its work is recorded at INFO."
@@ -768,6 +906,7 @@ a root the daemon has never heard of."
     (zettel-workspace-daemon-record-launch)
     ;; Assert
     (let ((written (funcall recorded)))
+      (should (equal (alist-get 'program written) (car zettel-workspace-daemon-command)))
       (should (equal (alist-get 'command written) (zettel-workspace-daemon--spawn-argv)))
       (should (equal (alist-get 'stated written) (zettel-workspace-daemon--stated-environment)))
       (should (member (concat "ZETTEL_STATE_DIR=" (directory-file-name dir)) (alist-get 'stated written)))
@@ -1305,6 +1444,47 @@ stubbed too, which is the only external thing about this branch."
       ;; Act
       (should-error (zettel-workspace-daemon-ensure))
       ;; Assert
+      (should-not zettel-workspace-daemon--ensure-in-flight))))
+
+(ert-deftest zettel-workspace-test-daemon-a-late-signal-settles-the-ensure ()
+  "A spawn that signals from a sentinel or a timer is recorded once, answers
+the caller and leaves the next ensure free to run."
+  (dolist (from '(question build early))
+    (zettel-workspace-test-daemon--with-harness
+      ;; Arrange: the ensure waits on a process, and the spawn after it signals.
+      (let ((answers nil))
+        (pcase from
+          ('question (setq zettel-workspace-test-daemon--looks-fresh 'running))
+          ('build (setq zettel-workspace-test-daemon--build-defer t))
+          ('early (setq zettel-workspace-daemon--early-pid 77
+                        zettel-workspace-test-daemon--alive-pids '(77)
+                        zettel-workspace-test-daemon--looks-fresh 0)))
+        (zettel-workspace-daemon-ensure (lambda (conn) (push conn answers)))
+        (cl-letf (((symbol-function 'zettel-workspace--frontend-spawn-daemon)
+                   (lambda (&rest _) (error "No pty is left"))))
+          ;; Act
+          (should-error
+           (if (eq from 'early)
+               (progn (setq zettel-workspace-test-daemon--alive-pids nil)
+                      (zettel-workspace-daemon--boot-tick))
+             (funcall (car zettel-workspace-test-daemon--build-exits) 0))))
+        ;; Assert
+        (should (equal answers '(nil)))
+        (should-not zettel-workspace-daemon--ensure-in-flight)
+        (should (= 1 (seq-count (lambda (entry) (and (eq (car entry) :error)
+                                                     (string-search "elisp.daemon.ensure-failed" (cdr entry))))
+                                zettel-workspace-test-daemon--logs)))))))
+
+(ert-deftest zettel-workspace-test-daemon-a-signal-out-of-the-callback-settles-once ()
+  "A caller that signals on its answer is not answered again."
+  (zettel-workspace-test-daemon--with-harness
+    ;; Arrange
+    (setq zettel-workspace-test-daemon--address "127.0.0.1:9001")
+    (let ((answers nil))
+      ;; Act
+      (should-error (zettel-workspace-daemon-ensure (lambda (conn) (push conn answers) (error "The caller's own"))))
+      ;; Assert
+      (should (equal answers '(the-connection)))
       (should-not zettel-workspace-daemon--ensure-in-flight))))
 
 (ert-deftest zettel-workspace-test-daemon-ensure-failure-is-recorded-at-error ()
@@ -2851,6 +3031,26 @@ and a later departure is heard as one this editor did not ask for."
     (should-not zettel-workspace-daemon--build-in-flight)
     (should-not zettel-workspace-daemon--build-continuations)
     (should (zettel-workspace-test-daemon--logged-p :error "elisp.daemon.build-spawn-failed"))))
+
+(ert-deftest zettel-workspace-test-daemon-a-build-that-cannot-start-answers-every-caller ()
+  "The build after the question reaches no caller with a signal: it answers."
+  (zettel-workspace-test-daemon--with-harness
+    ;; Arrange
+    (setq zettel-workspace-test-daemon--looks-fresh 'running)
+    (let ((answers nil))
+      (zettel-workspace-daemon--build nil (lambda (d) (push (cons :first d) answers)))
+      (zettel-workspace-daemon--build nil (lambda (d) (push (cons :second d) answers)))
+      (cl-letf (((symbol-function 'zettel-workspace--frontend-run-build-script)
+                 (lambda (&rest _) (error "No pty is left"))))
+        ;; Act
+        (funcall (car zettel-workspace-test-daemon--build-exits) 1))
+      ;; Assert
+      (should (equal (mapcar #'car answers) '(:second :first)))
+      (dolist (answer answers)
+        (should (string-search "No pty is left" (cdr answer))))
+      (should-not zettel-workspace-daemon--build-in-flight)
+      (should-not zettel-workspace-daemon--build-state)
+      (should (zettel-workspace-test-daemon--logged-p :error "elisp.daemon.build-spawn-failed")))))
 
 ;;;; ---- Concurrent builds coalesce ----
 
