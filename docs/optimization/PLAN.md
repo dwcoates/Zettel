@@ -4,8 +4,7 @@ This is the full plan of the program led by the workspace `Zettel Optimization`,
 as it stands on 2026-12-23. It is written so that the program can be run from
 this file alone. Whoever changes the plan changes this file in the same turn.
 
-Paths are relative to Zettel's own root, which is `modules/app/zettel` in the
-doom repository until the move and the repository root after it.
+Paths are relative to the repository's root.
 
 Each point is marked where its standing matters:
 
@@ -15,36 +14,14 @@ Each point is marked where its standing matters:
 
 ## Status
 
-- Stopped. Nothing has started: no research, dispatch, test run or profile.
-- The workspace starts on one notice from the workspace `zettel-extraction`,
-  described next.
-- This workspace and this file moved to the new repository on 2026-12-23, and the
-  file was checked against the old branch. The move is not the completion notice.
-- Asked of `zettel-extraction` and still open:
-  - Warn this workspace before any record the baseline needs is lost.
-
-## When it starts
-
-**Ruling.** The program starts when `zettel-extraction` sends this workspace a
-notice that both of these hold:
-
-1. Phase four of its plan, the last one, is done, verified and deployed.
-2. Every workspace, this one included, has moved to the new repository.
-
-- The notice was requested on 2026-12-23, and `zettel-extraction` confirmed it
-  has a phase four and will send the notice only when both hold.
-- The notice will name the repository's directory, the branch to cut from and
-  land into, anything still off limits, the time of the move, where the old
-  records are, and how to query them.
-- The new repository is expected at `~/workspace/Zettel`, on its main branch.
-- Until the notice arrives, do nothing and do not poll. Silence, or this
-  workspace's own reading of the repository, is never the notice.
-- When it arrives, start without asking the owner again. The same notice permits
-  both research and implementation.
-- The extraction's plan is
-  `docs/investigations/2026-12-22-zettel-three-phase-plan.md`. It recreates each
-  moved workspace's branch from the new main branch, so work that exists only on
-  a branch is lost unless it is carried over.
+- Started on 2026-12-23, on the completion notice from `zettel-extraction`. The
+  repository is `~/workspace/Zettel`, on `master`, and it builds and runs its
+  tests.
+- The old repository's numbers agree with the new one's. The baseline and the
+  goals are in `SCOREBOARD.md`.
+- What every lead is told is in `LEAD-BRIEF.md`.
+- Off limits until the owner has the old copy of Zettel removed from it:
+  `~/.config/doom` and `~/.config/doom-worktrees`.
 
 ## The goal
 
@@ -184,8 +161,7 @@ code faster.
 
 ## Questions for the owner
 
-**Ruling.** One file, `docs/optimization/OWNER-TODO.md`, created when the program
-starts.
+**Ruling.** One file, `docs/optimization/OWNER-TODO.md`.
 
 - It is an ordinary tracked file. Any lead or implementer may commit to it, and
   conflicts are resolved like any other, during development or in the merge
@@ -292,6 +268,39 @@ Areas 2, 3, 4, 5, 7 and 10 all meet in the daemon's integration tests, so their
 order there is decided explicitly. Moving or deleting a test comes before
 optimizing its setup. Decomposition moves code only after pruning and tier moves
 have shrunk what has to move, though its design comes first.
+
+### Who leads what, and which files are whose
+
+An area may read everything. It edits only what it owns, and asks the owner of
+any other file.
+
+| Area | Lead | Owns |
+| --- | --- | --- |
+| 1 Admission | `test-admission` | `testrun/internal/{cores,sched,seats,run,plan}` |
+| 2 Pruning | `test-pruning` | `testrun/internal/redundancy`; unit tests in every Go module |
+| 3 Shared setup | `test-shared-setup` | the harnesses: `daemon/integration/harness`, `fakeshim`, `fakegit`, the e2e stack, the store's and sidecar's harnesses, `testrun/testenv` |
+| 4 Waits | `test-waits` | clocks and waiting in production Go code, and what tests wait on |
+| 5 Tier moves | `test-tier-moves` | which Go integration and e2e tests exist, and the unit tests that replace them |
+| 6 Builds | `test-builds` | `testrun/internal/{gobuild,gocache,typecheck}`, build and vet units, protobuf generation |
+| 7 Reuse precision | `test-reuse` | `testrun/internal/reuse`, `testrun/roster`, `daemon/reposcans` |
+| 8 Elisp, TypeScript and shell suites | `script-suites` | tests of `lisp`, `webapp` and `agent-shim`, and the shell harnesses: areas 2 to 5 for them |
+| 9 Production performance | `production-performance` | production code of every system |
+| 10 Daemon decomposition | `daemon-decomposition` | the daemon's package layout and import rules |
+
+### The order in the daemon's integration tests
+
+1. Tier moves goes first. It decides for each test whether it stays, moves or
+   goes, and publishes the list of those that stay.
+2. Pruning works on unit tests meanwhile. For integration tests it gives tier
+   moves its evidence, and deletes none itself.
+3. Shared setup and waits may at once fix the harness and production code, which
+   help every test. They convert individual integration tests only once those are
+   on the list of what stays.
+4. Reuse precision may at once narrow what the integration units depend on. It
+   splits the package only after the tier moves for that part have landed.
+5. Decomposition designs from the start. It moves code only after the moves for
+   that component have landed, and tells production performance before it moves a
+   package that area is changing.
 
 ### Production performance
 
@@ -482,20 +491,3 @@ Earlier studies in `docs/investigations`, read before repeating them:
   - It records an audit that judged 381 of 549 daemon integration tests to be at
     the wrong tier. Its section 4 names the design causes that hold them there.
     Some have moved since.
-
-## The order of work once started
-
-1. Confirm this workspace is in the new repository, and that it builds and runs
-   there. Confirm this file came along.
-2. Load the skills and read the earlier studies.
-3. Check the new repository's numbers against the old baseline, and measure the
-   effect of the three changes of 2026-12-23. Put up the scoreboard.
-4. Create `docs/optimization/OWNER-TODO.md`.
-5. Settle which area owns which files, and the order in the daemon's integration
-   tests.
-6. Create the area leads with `-relationship child -parent here`, landing into
-   main, on Opus 5.6 at high effort. Each prompt carries its area's objective,
-   the measurements that bear on it, the standard, and the rules above.
-7. Set up the hourly check on every project, as "This workspace" describes.
-8. Follow the leads whose work has to be combined. Coordinate CPU and landings,
-   check results against the baseline, and report to the owner.
