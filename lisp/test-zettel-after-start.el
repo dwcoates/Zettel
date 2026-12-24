@@ -31,9 +31,10 @@
 
 (defmacro zettel-test-after-start--with-library (native &rest body)
   "Run BODY with a compiled `library' and the `functions' it defined.
-They are one function, whose `definition' is bytecode.  The native file `eln' stands there when NATIVE is non-nil.  `loaded' and
-`compiled' gather what Emacs is asked to load and to compile, and `load-error'
-is what a native load signals, when set."
+They are one function, whose `definition' is bytecode.  The native file `eln'
+stands there when NATIVE is non-nil.  `loaded' and `compiled' gather what Emacs
+is asked to load and to compile, and `load-error' is what a native load signals,
+when set."
   (declare (indent 1))
   `(zettel-workspace-test--with-temp-dir dir "zettel-after-start"
      (let* ((library (concat dir "zt.elc"))
