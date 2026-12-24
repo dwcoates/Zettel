@@ -279,10 +279,15 @@ mechanics (`integration/shareddaemon_test.go`).
   no other case touches that state and the case restores it before it ends.**
   Today that is the account root's one login terminal:
   `TestOpenLoginSpawnsThePtyAndReplaysItsScrollback` alone opens it, and ends
-  it with `CloseLogin`. When a second case needs such a state, or a case cannot
-  restore it, the cases that need it leave the canonical daemon for one
-  `sharedDaemon` of their own and run one at a time on it; none starts a daemon
-  for itself.
+  it with `CloseLogin`.
+- **Every other case that changes such state joins the group daemon**:
+  `newInGroup(t, group)` or `viewInGroup(t, group)`, one daemon per
+  `daemonGroup`, its cases running one at a time. The one group is
+  `groupHostState`, for what the host holds once: the editor's focus, and the
+  machine's wifi mode, lid and power source. A case that moves the machine puts
+  it back before it ends. A new case joins it, and only a precondition its
+  cases would read off one another is a new `daemonGroup` constant, never a
+  daemon for one case.
 - **A fresh daemon (`newOpened`, `newRegistered`, `harness.StartDaemon`) is
   only for a case whose subject is the daemon's own lifecycle**: startup,
   restart, handover, crash, shutdown, or a boot-time option or environment

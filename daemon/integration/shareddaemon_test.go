@@ -9,10 +9,11 @@ import (
 	"zettel/daemon/integration/harness"
 )
 
-// THE CANONICAL DAEMON: one daemon per test process, which every case shares
-// on its own slice (its own repository and workspace), per AGENTS.md
-// "Integration tests share one canonical process, each case on its own
-// slice". The suite's mechanics are daemon/AGENTS.md "The integration suite's
+// THE CANONICAL DAEMON AND ITS GROUPS: one daemon per test process, which
+// every case shares on its own slice (its own repository and workspace), and
+// one daemon per process-wide precondition a case changes and cannot keep to
+// itself, per AGENTS.md "Integration tests share one canonical process, each
+// case on its own slice". The suite's mechanics are daemon/AGENTS.md "The integration suite's
 // canonical daemon". A case that keeps a daemon of its own says at its
 // fixture which of that section's reasons it has.
 
@@ -22,6 +23,9 @@ type sharedDaemon struct {
 	daemon *harness.Daemon
 	fatal  *harness.SuiteFatal
 	skip   *harness.SuiteSkip
+	// toggle runs the cases that change the group's precondition one at a
+	// time; the canonical daemon's is never taken.
+	toggle sync.Mutex
 }
 
 // owner answers the daemon, started on the suite at the first call. A start
@@ -95,4 +99,57 @@ func newCanonicalWithProfile(t *testing.T, profile harness.ShimProfile) *fixture
 	f.d.WriteShimProfile(f.ws.GetDir(), profile)
 	f.openWatched()
 	return f
+}
+
+// A daemon group is the daemon of one process-wide precondition: every case
+// that changes it shares the group's daemon, one at a time, and never the
+// canonical daemon, whose other cases' contracts the change would move.
+type daemonGroup string
+
+const (
+	// groupHostState is the daemon whose one-per-host standings a case
+	// changes: the editor's focus, which every desktop banner turns on; and
+	// the machine's persistent wifi mode, lid and power source. No case of it
+	// reads a standing another one moves, so one daemon serves them all, one
+	// at a time, and a case that moves the machine puts it back.
+	groupHostState daemonGroup = "what the host holds once"
+)
+
+var (
+	groupsMu sync.Mutex
+	groups   = map[daemonGroup]*sharedDaemon{}
+)
+
+// newInGroup is newCanonical on GROUP's daemon, holding the group's toggle
+// for t's whole life, so no two cases change the group's precondition at
+// once.
+func newInGroup(t *testing.T, group daemonGroup) *fixture {
+	t.Helper()
+	return newOpenedOn(t, groupOwner(t, group))
+}
+
+// viewInGroup is t's view of GROUP's daemon, for a case that registers its
+// slice itself, holding the group's toggle as newInGroup does.
+func viewInGroup(t *testing.T, group daemonGroup) *harness.Daemon {
+	t.Helper()
+	return groupOwner(t, group).View(t)
+}
+
+// groupOwner answers GROUP's daemon, started at its first case, and takes the
+// group's toggle for t's whole life.
+func groupOwner(t *testing.T, group daemonGroup) *harness.Daemon {
+	t.Helper()
+	groupsMu.Lock()
+	g, ok := groups[group]
+	if !ok {
+		g = &sharedDaemon{}
+		groups[group] = g
+	}
+	groupsMu.Unlock()
+	owner := g.owner(t, "the daemon of "+string(group))
+	g.toggle.Lock()
+	// Registered first, so it runs last: the case's own cleanups end its
+	// slice before the next case of the group starts.
+	t.Cleanup(g.toggle.Unlock)
+	return owner
 }
