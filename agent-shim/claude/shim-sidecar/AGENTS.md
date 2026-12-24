@@ -441,8 +441,8 @@ policy tracks.
 - A watched file SHORTER than its cursor, or replaced under its name, has not
   drained: its next read takes it from its start. A parked file is never read,
   so neither keeps it.
-- A CONVERSATION IS RETIRED BY A LOOK OR AT A RESCAN'S END (`retireDrained`),
-  never before a rescan has enumerated: the first rescan after a store outage
+- A CONVERSATION IS RETIRED WHEN A LOCK, A RECORD OR A BACKFILL REQUEST IS TAKEN
+  UP, OR AT A RESCAN'S END (`retireDrained`), never before a rescan has enumerated: the first rescan after a store outage
   starts with no watcher, so nothing yet says its files are owed nothing. One
   whose dropped file has moved since, or cannot be read about, is kept for one
   more full scan.
@@ -870,6 +870,9 @@ second, and the median line waited 0.52s for its turn
   a change nothing reported, a transcript held as it was found, and a lock still
   held when it was reported. With none of those the loop waits for its rescan. A
   new reason to look goes into `needsLook`, or the look never runs for it.
+- A WATCHED FILE THAT IS GONE IS TRIED TWICE, a second apart, for it may be on its
+  way to a new name. After that it is forgotten unless an open run waits on it
+  (`forgetWatched`), and its directory's change finds it again.
 - A SESSION'S START AND END ARE EVENTS (`locks.go`). A lock let go is reported by
   the kernel. One taken is not, so `shim-lock` sets the file's times once it holds
   it. Either is a REASON TO ASK `F_GETLK` ABOUT THAT ONE LOCK, never the answer:

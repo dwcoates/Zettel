@@ -1909,6 +1909,10 @@ func (s *sidecar) pollFailed(path string, w *watched, err error, nowMs int64) {
 		reason := vanishReason(path, w)
 		s.tracker.MarkVanished(path, nowMs, reason)
 		if w.vanished {
+			if !s.tracking(path) {
+				s.forgetWatched(path, w)
+				return
+			}
 			s.log.With(logging.Context{Operation: "file-vanished", Path: path, TaskID: w.target.TaskID}).
 				LogVerbose("the vanished file is still absent; its grace window has not decided yet", nil)
 			return

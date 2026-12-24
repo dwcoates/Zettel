@@ -1197,6 +1197,72 @@ func TestAVanishedFileIsTriedOnceASecond(t *testing.T) {
 
 // TestAnUnparkedFileIsReadOnTheTurnThatUnparksIt: the read that parked the file
 // used its report up, and the link that un-parks it is a report of another path.
+func TestAFileThatStaysGoneIsNoLongerTried(t *testing.T) {
+	// Arrange.
+	h := newHarness(t, &fakeStore{})
+	path := h.transcript(t, "sess-1", typed(1))
+	h.begin(t)
+	h.forget()
+	if err := os.Rename(path, path+".away"); err != nil {
+		t.Fatalf("rename: %v", err)
+	}
+	h.gaveUp(path, fs.ErrNotExist)
+	h.settle(t)
+
+	// Act: it is tried twice.
+	for range 2 {
+		h.advance(lookInterval)
+		h.settle(t)
+	}
+
+	// Assert: nothing is due before the rescan, and it is stated once.
+	if _, watched := h.sc.watchers[path]; watched || !h.sc.nextLook.IsZero() {
+		t.Fatalf("watched = %v, next look %s, want neither", watched, h.sc.nextLook)
+	}
+	if got, want := h.sc.untilNext(), h.sc.nextRescan.Sub(h.clock); got != want {
+		t.Fatalf("the next turn is due in %s, want the rescan's %s", got, want)
+	}
+	h.requireOnce(t, "file-vanished", "info")
+	h.requireOnce(t, "watch-vanished", "debug")
+
+	// Act: it comes back, with a line more.
+	if err := os.Rename(path+".away", path); err != nil {
+		t.Fatalf("rename: %v", err)
+	}
+	h.add(t, path, typed(2))
+	h.report(t, filepath.Dir(path))
+	h.settle(t)
+
+	// Assert.
+	if got := taken(t, h.store); !slices.Contains(got, "line-2") {
+		t.Fatalf("the store took %v, want the new line among them", got)
+	}
+}
+
+func TestAGoneFileAnOpenRunWaitsOnIsStillTried(t *testing.T) {
+	// Arrange: a claimed spool of a run that has not ended.
+	h := newHarness(t, &fakeStore{})
+	spool := h.spoolFile(t, "b1", "work\n")
+	h.sc.TaskSpawned("b1", "call-1", "", "", false, "/workspace", "workspace-id", "session-1", noLaunch)
+	h.begin(t)
+	if err := os.Remove(spool); err != nil {
+		t.Fatalf("remove: %v", err)
+	}
+	h.gaveUp(spool, fs.ErrNotExist)
+	h.settle(t)
+
+	// Act.
+	for range 2 {
+		h.advance(lookInterval)
+		h.settle(t)
+	}
+
+	// Assert: only its reader can spell the run's end.
+	if _, watched := h.sc.watchers[spool]; !watched {
+		t.Fatal("the reader of a run that is still open was dropped")
+	}
+}
+
 func TestAnUnparkedFileIsReadOnTheTurnThatUnparksIt(t *testing.T) {
 	tests := []struct {
 		name string

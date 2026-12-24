@@ -505,17 +505,35 @@ func (s *sidecar) stateDrainFailure(path string, err error) {
 // drop stops watching one drained file and keeps it dormant, so a later
 // activation reads it again from the cursor the store holds.
 func (s *sidecar) drop(path string, w *watched) {
+	s.unwatch(path, w)
+	s.dormant[path] = w.target
+	s.log.With(logging.Context{
+		Operation: "watch-drop", Path: path, TaskID: w.target.TaskID, FileID: w.tailer.FileID(),
+		Offset: logging.Off(w.tailer.Offset()),
+	}).LogVerbose("dropped: its workspace's session ended and nothing more is owed from it ({kind})", logging.Values{"kind": w.target.Kind.String()})
+}
+
+// unwatch ends a file's watch.
+func (s *sidecar) unwatch(path string, w *watched) {
 	delete(s.watchers, path)
 	s.pickups.state(path)
 	// THE BOOT REWIND IS ONCE PER WATCH. A re-watched file gets its own at-rest
 	// decision, because the tailer and the converter's in-memory joins it would
 	// re-warm are new.
 	delete(s.rewound, w.tailer.FileID())
-	s.dormant[path] = w.target
+}
+
+// forgetWatched forgets a watched file that is gone and that no open run waits on.
+// Trying it again would wake the loop every second for as long as its session
+// lives. A file that comes back is found by its directory's change and read on
+// from the cursor the store holds.
+func (s *sidecar) forgetWatched(path string, w *watched) {
+	s.unwatch(path, w)
+	s.forgetDormant(path)
 	s.log.With(logging.Context{
-		Operation: "watch-drop", Path: path, TaskID: w.target.TaskID, FileID: w.tailer.FileID(),
+		Operation: "watch-vanished", Path: path, TaskID: w.target.TaskID, FileID: w.tailer.FileID(),
 		Offset: logging.Off(w.tailer.Offset()),
-	}).LogVerbose("dropped: its workspace's session ended and nothing more is owed from it ({kind})", logging.Values{"kind": w.target.Kind.String()})
+	}).LogVerbose("no longer watched: the file is still gone and nothing is owed from it, so it is forgotten until it is found again", nil)
 }
 
 // forgetVanished forgets a file that was offered for watching but no longer
