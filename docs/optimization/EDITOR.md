@@ -42,8 +42,21 @@ from the editor's central log, 2026-12-15 to 2026-12-23, 4,545 stall records and
 | 5 | Typing in the composer | 2.2 GB on the busiest day | after 2 names it |
 | 6 | Startup's hooks and idle run | 0.6 to 1.5 s each | compiled code from 1, then in pieces |
 | 7 | Redisplay and native work | not separated yet | after 2 names it |
+| 8 | Opening a workspace, from the key to its tab shown | not measured | a new latency, `workspace_open_shown` |
 
 Items 1, 2 and 3 touch different files and go side by side.
+
+Item 8 waits for item 2, which is changing the same report and its contract. Its
+design came from `start-phase-timing`:
+
+- A new `zettel.v1.EditorLatencyKind`, from the command that asks for the open to
+  the workspace's panels shown in its tab. Buckets on both sides of the 1 s goal.
+- `zettel-workspace-verb-open` keeps the start from the moment it sends, since the
+  tab can arrive before the answer, and forgets it when the open is refused, fails
+  or is never answered.
+- `zettel-workspace--panels-open-on-arrival` reports it. `perf-switching` owns that
+  file, so agree with it first.
+- An arrival nobody asked for reports nothing.
 
 ## Goals
 
