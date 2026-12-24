@@ -493,6 +493,33 @@ the compiled code's name."
   (zettel-workspace-config-test--with-cached-probe
     (should-not (zettel-workspace--elisp-startup-manifest root t))))
 
+(defun zettel-workspace-config-test--cache-files ()
+  "Return every file of the cache, each with when it was last written or used."
+  (mapcar (lambda (file) (cons file (file-attribute-modification-time (file-attributes file))))
+          (directory-files-recursively (expand-file-name "elisp-cache" (getenv "ZETTEL_HOME")) "" t)))
+
+(ert-deftest zettel-workspace-config-test-a-batch-load-leaves-the-cache-and-starts-nothing ()
+  "A batch load runs its own checkout's sources, whatever the cache holds.
+It neither reads the cache nor writes to it, and it starts no process."
+  (zettel-workspace-config-test--with-cached-probe
+    (let ((before (zettel-workspace-config-test--cache-files))
+          (touched nil))
+      (cl-letf (((symbol-function 'zettel-elisp-cache-file) (lambda (&rest args) (push args touched)))
+                ((symbol-function 'zettel-workspace--async-command) (lambda (&rest args) (push args touched)))
+                ((symbol-function 'zettel-elisp-cache--spawn-worker) (lambda (&rest args) (push args touched))))
+        (setq zettel-workspace--elisp-startup-manifest (zettel-workspace--elisp-startup-manifest root t))
+        (eval '(zettel-workspace--load-module "probe") t)
+        (zettel-workspace--elisp-compile-after-start root t))
+      (should before)
+      (should (equal (list zettel-workspace-config-test--probe zettel-workspace--elisp-loaded-artifacts
+                           zettel-workspace--elisp-module-builds touched (zettel-workspace-config-test--cache-files))
+                     (list 'source nil (zettel-workspace-elisp-build-entries root '("probe")) nil before))))))
+
+(ert-deftest zettel-workspace-config-test-this-suites-own-load-ran-the-sources ()
+  "The harness's real batch load took no module from the cache."
+  (should-not zettel-workspace--elisp-loaded-artifacts)
+  (should-not zettel-workspace--elisp-startup-manifest))
+
 (ert-deftest zettel-workspace-config-test-a-start-has-its-sources-compiled ()
   "An editor's start asks for the compile of its checkout; a batch run's does not."
   (pcase-dolist (`(,batch . ,want) '((nil . ("/ours/zettel/")) (t . nil)))
