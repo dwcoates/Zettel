@@ -226,6 +226,9 @@ type Orchestrator interface {
 	// resolution the queue gave it, that the target already carries all of
 	// its branch's work, saying REASON (alreadylanded.go).
 	AlreadyLanded(ctx context.Context, ws ids.WorkspaceID, reason string) error
+	// OffQueueMergeNamed answers the workspace whose request off its queue
+	// NAME names, one the status leaves out included (offqueue.go).
+	OffQueueMergeNamed(ctx context.Context, name string) (ids.WorkspaceID, error)
 	// Requeue puts a merge that left its queue without landing back in line
 	// as itself: the same workspace, branch and request (offqueue.go).
 	Requeue(ctx context.Context, req Requeue) (Requeued, error)

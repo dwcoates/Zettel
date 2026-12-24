@@ -2230,6 +2230,30 @@ func (f *fakeDB) OffQueueMergeOf(_ context.Context, id ids.WorkspaceID) (wsm.Off
 	return rec, ok, nil
 }
 
+// MergesNamed reads both of the store's tables, as its one statement does.
+func (f *fakeDB) MergesNamed(_ context.Context, name string) (wsm.NamedMerges, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if f.offQueueErr != nil {
+		return wsm.NamedMerges{}, f.offQueueErr
+	}
+	var out wsm.NamedMerges
+	for id := range f.offQueue {
+		if f.workspaces[id].Name == name {
+			out.OffQueue = append(out.OffQueue, id)
+		}
+	}
+	for _, entries := range f.queues {
+		for _, entry := range entries {
+			if f.workspaces[entry.Workspace].Name == name {
+				out.Queued = append(out.Queued, entry.Workspace)
+			}
+		}
+	}
+	slices.Sort(out.OffQueue)
+	slices.Sort(out.Queued)
+	return out, nil
+}
 
 // RequeueOffQueueMerge stands for the store's one transaction: the record
 // goes and the request is written back, requested, at the back.

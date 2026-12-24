@@ -1711,7 +1711,8 @@ func validateUnsubscribeMergeQueueRequest(req *zettelv1.UnsubscribeMergeQueueReq
 
 // validateRequeueMergeRequest is RequeueMergeRequest's base function.
 func validateRequeueMergeRequest(req *zettelv1.RequeueMergeRequest) *connect.Error {
-	if err := validateWorkspaceRef("workspace", req.GetWorkspace()); err != nil {
+	_, byName := req.GetMerge().(*zettelv1.RequeueMergeRequest_Name)
+	if err := validateOffQueueMerge(req.GetWorkspace(), req.GetName(), byName); err != nil {
 		return err
 	}
 	if err := validateMergeQueuePlacement("placement", req.GetPlacement()); err != nil {
@@ -1725,10 +1726,24 @@ func validateRequeueMergeRequest(req *zettelv1.RequeueMergeRequest) *connect.Err
 
 // validateDiscardMergeRequest is DiscardMergeRequest's base function.
 func validateDiscardMergeRequest(req *zettelv1.DiscardMergeRequest) *connect.Error {
-	if err := validateWorkspaceRef("workspace", req.GetWorkspace()); err != nil {
+	_, byName := req.GetMerge().(*zettelv1.DiscardMergeRequest_Name)
+	if err := validateOffQueueMerge(req.GetWorkspace(), req.GetName(), byName); err != nil {
 		return err
 	}
 	return validateWorkspaceRequester("requester", req.GetRequester())
+}
+
+// validateOffQueueMerge validates the `merge` oneof of a requeue or discard:
+// a name that says something, when BYNAME says that arm is set, and otherwise
+// a workspace ref, which an unset oneof is refused for lacking.
+func validateOffQueueMerge(ref *workspacev1.WorkspaceRef, name string, byName bool) *connect.Error {
+	if !byName {
+		return validateWorkspaceRef("workspace", ref)
+	}
+	if strings.TrimSpace(name) == "" {
+		return invalid("name", "the merge's name is blank")
+	}
+	return nil
 }
 
 // validateSubscribeWorkspaceRequest is SubscribeWorkspaceRequest's base

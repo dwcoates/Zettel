@@ -32,6 +32,7 @@ export const REQUEUE_MERGE_SENTENCES = {
   workspaceFinished: () => "this merge's workspace is finished",
   notInCatalog: () => "that model is not in this login's catalog",
   coldGated: () => "this merge's workspace is parked at its cold gate; answer the gate first",
+  ambiguousName: (v: { merges: number }) => `${v.merges} merges off the queues share this name`,
 } satisfies SentenceTable;
 
 /** RequeueMerge's refusal, worded from REQUEUE_MERGE_SENTENCES. */
@@ -43,6 +44,7 @@ export function requeueMergeRefusal(cause: Cause): string {
 export const DISCARD_MERGE_SENTENCES = {
   unknownMerge: () => "this merge no longer holds a request",
   stillQueued: () => "this merge is back in line; take it off the queue first",
+  ambiguousName: (v: { merges: number }) => `${v.merges} merges off the queues share this name`,
 } satisfies SentenceTable;
 
 /** DiscardMerge's refusal, worded from DISCARD_MERGE_SENTENCES. */

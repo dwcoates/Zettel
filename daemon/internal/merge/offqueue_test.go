@@ -3,7 +3,9 @@ package merge
 import (
 	"context"
 	"errors"
+	"fmt"
 	"reflect"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -593,17 +595,107 @@ func TestAMergeWhoseWorkspaceEndedWhileItWasJudgedIsDropped(t *testing.T) {
 	}
 }
 
+// offQueueVerbs are the two actions on a merge off its queue, by its
+// workspace.
+var offQueueVerbs = []struct {
+	name string
+	act  func(h *harness, ws ids.WorkspaceID) error
+}{
+	{name: "requeue", act: func(h *harness, ws ids.WorkspaceID) error {
+		_, err := h.o.Requeue(context.Background(), Requeue{Workspace: ws, By: RequestedByUser})
+		return err
+	}},
+	{name: "discard", act: func(h *harness, ws ids.WorkspaceID) error { return h.o.Discard(context.Background(), ws) }},
+}
+
 func TestAHiddenMergeOffItsQueueIsStillRequeuedByName(t *testing.T) {
-	// Arrange.
-	h, _ := offQueueLandedHarness(t, landedScript{ownLanded: true})
-	h.o.refreshOffQueueLanded(context.Background())
+	for _, verb := range offQueueVerbs {
+		for _, hidden := range []bool{true, false} {
+			t.Run(fmt.Sprintf("%s, hidden %v", verb.name, hidden), func(t *testing.T) {
+				// Arrange
+				h, _ := offQueueLandedHarness(t, landedScript{ownLanded: hidden})
+				h.o.refreshOffQueueLanded(context.Background())
+				if drawnOffQueue(h) == hidden {
+					t.Fatalf("drawn %v, want hidden %v", !hidden, hidden)
+				}
 
-	// Act.
-	_, err := h.o.Requeue(context.Background(), Requeue{Workspace: theWorkspace, By: RequestedByUser})
+				// Act
+				ws, err := h.o.OffQueueMergeNamed(context.Background(), h.db.workspaces[theWorkspace].Name)
+				if err != nil || ws != theWorkspace {
+					t.Fatalf("OffQueueMergeNamed = %q, %v; want the merge's workspace", ws, err)
+				}
+				err = verb.act(h, ws)
 
-	// Assert.
-	if err != nil {
-		t.Fatalf("Requeue of a hidden merge: %v", err)
+				// Assert: acted on, so no request stands off the queue.
+				if err != nil {
+					t.Fatalf("%s: %v", verb.name, err)
+				}
+				if rec, kept, _ := h.db.OffQueueMergeOf(context.Background(), theWorkspace); kept {
+					t.Fatalf("the request still stands off its queue: %+v", rec)
+				}
+			})
+		}
+	}
+}
+
+func TestANameThatNamesNoOneMergeOffAQueueIsRefused(t *testing.T) {
+	tests := []struct {
+		name    string
+		arrange func(t *testing.T, h *harness) string
+		wantArm string
+		fields  map[string]any
+	}{
+		{name: "a merge in line", arrange: func(t *testing.T, h *harness) string {
+			enqueue(t, h)
+			return h.db.workspaces[theWorkspace].Name
+		}, wantArm: ArmStillQueued},
+		{name: "no merge", arrange: func(t *testing.T, h *harness) string {
+			evicted(t, h)
+			return "nobody"
+		}, wantArm: ArmUnknownMerge},
+		{name: "a workspace that holds no merge", arrange: func(t *testing.T, h *harness) string {
+			return h.db.workspaces[theWorkspace].Name
+		}, wantArm: ArmUnknownMerge},
+		{name: "two merges off their queues", arrange: func(t *testing.T, h *harness) string {
+			rec := evicted(t, h)
+			twin := h.db.workspaces[theWorkspace]
+			twin.ID, rec.Workspace = "ws-twin", "ws-twin"
+			h.db.workspaces[twin.ID], h.db.offQueue[twin.ID] = twin, rec
+			return twin.Name
+		}, wantArm: ArmAmbiguousName, fields: map[string]any{"merges": uint32(2)}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange
+			h := newHarness(t)
+			name := tt.arrange(t, h)
+
+			// Act
+			ws, err := h.o.OffQueueMergeNamed(context.Background(), name)
+
+			// Assert
+			refusal, refused := Refused(err)
+			if !refused || ws != "" || refusal.Arm != tt.wantArm || !reflect.DeepEqual(refusal.Fields, tt.fields) {
+				t.Fatalf("OffQueueMergeNamed(%q) = %q, %v; want %s with %v", name, ws, err, tt.wantArm, tt.fields)
+			}
+			if !strings.Contains(err.Error(), strconv.Quote(name)) || strings.Contains(err.Error(), "(workspace") {
+				t.Fatalf("refusal %q, want the name it was asked and no workspace", err)
+			}
+		})
+	}
+}
+
+func TestAMergesNameThatCannotBeReadIsAnError(t *testing.T) {
+	// Arrange
+	h := newHarness(t)
+	h.db.offQueueErr = errors.New("the store is gone")
+
+	// Act
+	ws, err := h.o.OffQueueMergeNamed(context.Background(), "fix")
+
+	// Assert: a failure, never a refusal that says no such merge stands.
+	if _, refused := Refused(err); refused || !errors.Is(err, h.db.offQueueErr) || ws != "" {
+		t.Fatalf("OffQueueMergeNamed = %q, %v; want the store's failure", ws, err)
 	}
 }
 

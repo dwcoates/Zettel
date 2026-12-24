@@ -21,6 +21,7 @@ import (
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/h2cclient"
 	"zettel/daemon/internal/ids"
+	"zettel/daemon/internal/merge"
 	"zettel/daemon/internal/workspace"
 )
 
@@ -382,6 +383,54 @@ func TestAPageCallIsServedByTheDaemonItsAttachmentNames(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+// TestAMergeNamedByItsNameIsRoutedByItsWorkspace: a requeue or discard by name
+// reaches the daemon the same call by ref does.
+func TestAMergeNamedByItsNameIsRoutedByItsWorkspace(t *testing.T) {
+	requests := map[string]proto.Message{
+		"RequeueMerge": &zettelv1.RequeueMergeRequest{Merge: &zettelv1.RequeueMergeRequest_Name{Name: "fix"}},
+		"DiscardMerge": &zettelv1.DiscardMergeRequest{Merge: &zettelv1.DiscardMergeRequest_Name{Name: "fix"}},
+	}
+	cases := []struct {
+		name     string
+		standing workspace.Standing
+		namedErr error
+		want     string
+		wantErr  bool
+	}{
+		{name: "a workspace this daemon serves is served here", standing: workspace.StandingOwned},
+		{name: "a workspace an older daemon still serves goes there", standing: workspace.StandingNotYetAdopted, want: "127.0.0.1:8"},
+		{name: "a workspace handed on goes to the successor", standing: workspace.StandingTransferringAway, want: "127.0.0.1:9"},
+		{name: "a name that names none is answered here", standing: workspace.StandingNotYetAdopted, namedErr: &merge.RefusalError{Arm: merge.ArmUnknownMerge, Reason: "none"}},
+		{name: "a name that cannot be resolved is a failure", standing: workspace.StandingNotYetAdopted, namedErr: errors.New("the store is gone"), wantErr: true},
+	}
+	for rpc, msg := range requests {
+		for _, tc := range cases {
+			t.Run(rpc+" "+tc.name, func(t *testing.T) {
+				// Arrange
+				log := &recordingLogger{}
+				h := newHarness(t, func(d *Deps) {
+					d.Log = &fakeSurfaces{global: log}
+					d.Ownership = &fakeOwnership{standing: tc.standing}
+					d.SuccessorAddress = func() string { return "127.0.0.1:9" }
+					d.ServingElsewhere = func(context.Context, ids.WorkspaceID) (string, bool, error) { return "127.0.0.1:8", true, nil }
+				})
+				h.Merge.named, h.Merge.namedErr = map[string]ids.WorkspaceID{"fix": testWorkspaceID}, tc.namedErr
+
+				// Act
+				target, ok, err := h.Server.(*server).forwardTarget(context.Background(), rpc, http.Header{}, msg)
+
+				// Assert
+				if (err != nil) != tc.wantErr || target != tc.want || ok != (tc.want != "") {
+					t.Fatalf("forwardTarget = (%q, %v, %v), want %q (error %v)", target, ok, err, tc.want, tc.wantErr)
+				}
+				if errors := log.at("ERROR"); (len(errors) == 1) != tc.wantErr || (tc.wantErr && errors[0].Context["name"] != "fix") {
+					t.Fatalf("errors recorded = %+v, want one naming fix: %v", errors, tc.wantErr)
+				}
+			})
+		}
 	}
 }
 

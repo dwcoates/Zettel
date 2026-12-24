@@ -404,7 +404,7 @@ func (c *cliClient) UpdateMergeQueue(_ context.Context, req *connect.Request[zet
 }
 
 func (c *cliClient) RequeueMerge(_ context.Context, req *connect.Request[zettelv1.RequeueMergeRequest]) (*connect.Response[zettelv1.RequeueMergeResponse], error) {
-	return connect.NewResponse(&zettelv1.RequeueMergeResponse{}), c.record(req.Msg)
+	return connect.NewResponse(&zettelv1.RequeueMergeResponse{Result: &zettelv1.RequeueMergeResponse_Success{Success: &zettelv1.RequeueMergeSuccess{}}}), c.record(req.Msg)
 }
 
 func (c *cliClient) DiscardMerge(_ context.Context, req *connect.Request[zettelv1.DiscardMergeRequest]) (*connect.Response[zettelv1.DiscardMergeResponse], error) {
@@ -4164,21 +4164,21 @@ func TestRequeueAsksForTheMergeOffItsQueueByItsName(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			// Arrange: the name is listed off a queue, and in no line.
+			// Arrange
 			f := newCLIFixture()
-			f.client.queues = offQueueListing([2]string{"pt3-sentences", "ws-evicted"})
 
 			// Act
 			code := f.run(mergeQueueNoun, append([]string{"requeue"}, tt.args...)...)
 
-			// Assert
+			// Assert: the requeue is the one call, so the queues were not read
+			// for the name.
 			if code != exitSuccess {
 				t.Fatalf("exit %d, stderr %q", code, f.errOut.String())
 			}
 			req := only[*zettelv1.RequeueMergeRequest](t, f)
-			if req.GetWorkspace().GetId() != "ws-evicted" || (req.GetPlacement().GetFront() != nil) != tt.wantFront ||
+			if req.GetName() != "pt3-sentences" || (req.GetPlacement().GetFront() != nil) != tt.wantFront ||
 				req.GetModel().GetName() != tt.wantModel || req.GetRequester() == nil {
-				t.Fatalf("request = %v, want ws-evicted front %v model %q from the caller", req, tt.wantFront, tt.wantModel)
+				t.Fatalf("request = %v, want pt3-sentences front %v model %q from the caller", req, tt.wantFront, tt.wantModel)
 			}
 		})
 	}
@@ -4187,7 +4187,6 @@ func TestRequeueAsksForTheMergeOffItsQueueByItsName(t *testing.T) {
 func TestDiscardAsksForTheMergeOffItsQueueByItsName(t *testing.T) {
 	// Arrange
 	f := newCLIFixture()
-	f.client.queues = offQueueListing([2]string{"pt3-sentences", "ws-evicted"})
 
 	// Act
 	code := f.run(mergeQueueNoun, "discard", "pt3-sentences")
@@ -4196,39 +4195,55 @@ func TestDiscardAsksForTheMergeOffItsQueueByItsName(t *testing.T) {
 	if code != exitSuccess {
 		t.Fatalf("exit %d, stderr %q", code, f.errOut.String())
 	}
-	if req := only[*zettelv1.DiscardMergeRequest](t, f); req.GetWorkspace().GetId() != "ws-evicted" || req.GetRequester() == nil {
-		t.Fatalf("request = %v, want ws-evicted discarded by the caller", req)
+	if req := only[*zettelv1.DiscardMergeRequest](t, f); req.GetName() != "pt3-sentences" || req.GetRequester() == nil {
+		t.Fatalf("request = %v, want pt3-sentences discarded by the caller", req)
 	}
 }
 
-// TestTheOffQueueVerbsReadOnlyTheMergesOffTheQueues pins the shared mergeArg:
-// a requeue or discard addresses a name listed off a queue, never one in line,
-// and a dequeue the reverse.
-func TestTheOffQueueVerbsReadOnlyTheMergesOffTheQueues(t *testing.T) {
+func TestTheOffQueueVerbsNameTheCallingWorkspacesOwnMergeByItsRef(t *testing.T) {
 	tests := []struct {
-		verb   string
-		queues *zettelv1.GetMergeQueueStatusResponse
-		stderr string
+		verb string
+		ref  func(t *testing.T, f *cliFixture) *workspacev1.WorkspaceRef
 	}{
-		{verb: "requeue", queues: queuesListing([2]string{"peer", "ws-a"}), stderr: `no merge off any queue is named "peer"`},
-		{verb: "discard", queues: queuesListing([2]string{"peer", "ws-a"}), stderr: `no merge off any queue is named "peer"`},
-		{verb: "requeue", queues: offQueueListing([2]string{"peer", "ws-a"}, [2]string{"peer", "ws-b"}), stderr: `2 merges off the queues are named "peer"`},
-		{verb: "dequeue", queues: offQueueListing([2]string{"peer", "ws-a"}), stderr: `no merge in any queue is named "peer"`},
+		{verb: "requeue", ref: func(t *testing.T, f *cliFixture) *workspacev1.WorkspaceRef {
+			return only[*zettelv1.RequeueMergeRequest](t, f).GetWorkspace()
+		}},
+		{verb: "discard", ref: func(t *testing.T, f *cliFixture) *workspacev1.WorkspaceRef {
+			return only[*zettelv1.DiscardMergeRequest](t, f).GetWorkspace()
+		}},
 	}
 	for _, tt := range tests {
-		t.Run(tt.verb+" "+tt.stderr, func(t *testing.T) {
+		t.Run(tt.verb, func(t *testing.T) {
 			// Arrange
 			f := newCLIFixture()
-			f.client.queues = tt.queues
 
 			// Act
-			code := f.run(mergeQueueNoun, tt.verb, "peer")
+			code := f.run(mergeQueueNoun, tt.verb, "here")
 
 			// Assert
-			if code != exitFailure || !strings.Contains(f.errOut.String(), tt.stderr) {
-				t.Fatalf("exit %d, stderr %q, want a failure saying %q", code, f.errOut.String(), tt.stderr)
+			if code != exitSuccess {
+				t.Fatalf("exit %d, stderr %q", code, f.errOut.String())
+			}
+			if ref := tt.ref(t, f); ref.GetId() == "" {
+				t.Fatalf("ref = %v, want the calling workspace's", ref)
 			}
 		})
+	}
+}
+
+// TestAQueueVerbReadsOnlyTheMergesInLine: a merge off its queue is not one a
+// dequeue takes off.
+func TestAQueueVerbReadsOnlyTheMergesInLine(t *testing.T) {
+	// Arrange
+	f := newCLIFixture()
+	f.client.queues = offQueueListing([2]string{"peer", "ws-a"})
+
+	// Act
+	code := f.run(mergeQueueNoun, "dequeue", "peer")
+
+	// Assert
+	if want := `no merge in any queue is named "peer"`; code != exitFailure || !strings.Contains(f.errOut.String(), want) {
+		t.Fatalf("exit %d, stderr %q, want a failure saying %q", code, f.errOut.String(), want)
 	}
 }
 

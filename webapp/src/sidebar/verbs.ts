@@ -189,7 +189,7 @@ function drawDiscardMergeItem(target: VerbTarget, merge: WorkspaceRef): HTMLElem
     void fireVerb(button, {
       sc: target.sc,
       rpc: "DiscardMerge",
-      call: (client) => client.discardMerge({ workspace: merge, requester: userRequester() }),
+      call: (client) => client.discardMerge({ merge: { case: "workspace", value: merge }, requester: userRequester() }),
       schema: DiscardMergeResponseSchema,
       refusalText: discardMergeRefusal,
     });

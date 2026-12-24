@@ -225,6 +225,57 @@ func (s *store) OffQueueMergeOf(ctx context.Context, id WorkspaceID) (OffQueueMe
 	return out, found, nil
 }
 
+// NamedMerges are the merges one name names, by their workspaces.
+type NamedMerges struct {
+	// OffQueue are the workspaces of that name whose request stands off its
+	// queue.
+	OffQueue []WorkspaceID
+	// Queued are those with a queue row, whatever its state.
+	Queued []WorkspaceID
+}
+
+// MergesNamed answers the merges whose workspace is named NAME, across every
+// repository.
+//
+// A NAME IS NOT UNIQUE: no index holds it so, and a worktree registered by
+// its directory is named after it whatever other workspace carries that name
+// (RegisterWorkspace), so two repositories' worktrees can share one.
+//
+// BOTH TABLES ARE READ BY ONE STATEMENT. An exit or a requeue moves a request
+// from one to the other in one transaction, so a request that stands is in
+// exactly one of the two lists; two reads could miss it in both.
+func (s *store) MergesNamed(ctx context.Context, name string) (NamedMerges, error) {
+	var out NamedMerges
+	err := s.read(ctx, "daemon.wsm.merges_named", dlog.Context{"name": name}, func(ctx context.Context) error {
+		var named NamedMerges
+		_, err := sqlrows.ListRows(ctx, s.q(ctx), `
+SELECT w.id, 1 FROM off_queue_merges o JOIN workspaces w ON w.id = o.workspace_id WHERE w.name = ?1
+UNION ALL
+SELECT w.id, 0 FROM merge_queue q JOIN workspaces w ON w.id = q.workspace_id WHERE w.name = ?1
+ORDER BY 1`, func(row interface{ Scan(...any) error }) (WorkspaceID, error) {
+			var (
+				id  WorkspaceID
+				off bool
+			)
+			if err := row.Scan(&id, &off); err != nil {
+				return "", err
+			}
+			if off {
+				named.OffQueue = append(named.OffQueue, id)
+			} else {
+				named.Queued = append(named.Queued, id)
+			}
+			return id, nil
+		}, name)
+		out = named
+		return err
+	})
+	if err != nil {
+		return NamedMerges{}, err
+	}
+	return out, nil
+}
+
 // scanOffQueue is the one off_queue_merges decoding path, all-or-nothing.
 func scanOffQueue(ctx context.Context, q sqlrows.Querier, tail string, args ...any) ([]OffQueueMerge, error) {
 	query := `SELECT workspace_id, cause, left_at, enqueued_at, ` + requestColumns + ` FROM off_queue_merges ` + tail

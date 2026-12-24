@@ -832,6 +832,9 @@ type DB interface {
 	// OffQueueMergeOf answers one workspace's request off its queue; false
 	// when it holds none.
 	OffQueueMergeOf(ctx context.Context, id WorkspaceID) (OffQueueMerge, bool, error)
+	// MergesNamed answers the merges whose workspace is named NAME, off
+	// their queues and on them, across every repository, in one read.
+	MergesNamed(ctx context.Context, name string) (NamedMerges, error)
 	// RequeueOffQueueMerge puts a request off its queue back on it as
 	// itself, REQUESTED, at PLACE, recording MODEL (when set) as its
 	// session's model, in one transaction.

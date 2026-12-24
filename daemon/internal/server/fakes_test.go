@@ -1754,6 +1754,10 @@ type fakeMerge struct {
 	requeueErr error
 	discards   []ids.WorkspaceID
 	discardErr error
+	// named answers OffQueueMergeNamed by name; a name it lacks is refused as
+	// unknown_merge, unless namedErr answers every one.
+	named    map[string]ids.WorkspaceID
+	namedErr error
 	// moves records every move Move was asked for.
 	moves []fakeMove
 	// enqueuedBy records who each enqueue said asked for the merge, and
@@ -1912,6 +1916,17 @@ func (f *fakeMerge) TestLogPath(_ context.Context, _ ids.WorkspaceID, token stri
 func (f *fakeMerge) AnswerQueueOffer(_ context.Context, ws ids.WorkspaceID, answer merge.QueueOfferAnswer) error {
 	f.queueOfferAnswers = append(f.queueOfferAnswers, answer)
 	return f.answerQueueOfferErr
+}
+
+func (f *fakeMerge) OffQueueMergeNamed(_ context.Context, name string) (ids.WorkspaceID, error) {
+	if f.namedErr != nil {
+		return "", f.namedErr
+	}
+	ws, ok := f.named[name]
+	if !ok {
+		return "", &merge.RefusalError{Arm: merge.ArmUnknownMerge, Reason: "no such merge"}
+	}
+	return ws, nil
 }
 
 func (f *fakeMerge) Requeue(_ context.Context, req merge.Requeue) (merge.Requeued, error) {

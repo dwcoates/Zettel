@@ -20,7 +20,8 @@ import (
 // out of the roster's off-queue rows and out of `merge-queue status`. A
 // commit that came in when the branch merged another is that branch's, so
 // its landing hides nothing here. The record is KEPT: the owner asked to hide
-// it, not to discard it.
+// it, not to discard it, and a requeue or discard still finds it by name,
+// which is resolved from the stored requests (OffQueueMergeNamed).
 //
 // THE JUDGEMENT IS GIT'S, AND NO RENDER WAITS ON IT. It is made off every
 // lock (judgeOffQueue), cached per (branch head, master head), and read from
