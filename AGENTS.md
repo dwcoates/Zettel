@@ -3279,6 +3279,10 @@ elisp reload, persistent Wi-Fi and the daemon's standing faults. Use any of
 the three; never use them for the per-workspace
 `WatchHostWorkspace` stream, which is named by that rpc name and never "the host stream".
 
+- **Emacs holds one, with the daemon that accepts on the shared address.** At a
+  handover it moves to the successor the moment that daemon accepts, and every
+  other live daemon knows Emacs through the one holding it
+  (`docs/investigations/2026-12-23-editor-across-a-handover.md`).
 - **`WatchDaemonEmacs.instance` is required.** Emacs mints one `EditorInstance`
   per process (`zettel-workspace-editor-instance`), and the daemon refuses a watch
   without it.
