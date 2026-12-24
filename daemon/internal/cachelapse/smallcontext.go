@@ -8,10 +8,11 @@ import (
 	"zettel/daemon/internal/ids"
 )
 
-// A SMALL CONTEXT IS NOT KEPT WARM (owner request, 2026-11-26). A keep-alive
-// re-reads the whole context from the cache, and a cold resume rewrites it, so
-// at a context this small both sides of the trade are trivial and the beats'
-// own overhead (a restore, a turn, a park) costs more than the rewrite they
+// A SMALL CONTEXT IS NOT KEPT WARM (owner requests, 2026-11-26 and
+// 2026-12-24). A keep-alive re-reads the whole context from the cache, and a
+// cold resume rewrites it, so at a context this small both sides of the trade
+// are small and the beats' own overhead (a restore, a turn, a park) costs more
+// than the rewrite they
 // protect against. A workspace whose context is at or below
 // SmallContextTokens owes no keep-alive; its cache is left to lapse as any
 // unkept one does, and nothing is marked cold, since the shim's cold gate asks
@@ -21,8 +22,11 @@ import (
 // and ZERO MEANS NONE REPORTED YET, which is not a small context: a workspace
 // whose vendor has stated no usage is kept warm as before.
 
-// SmallContextTokens is the largest context, in tokens, that is not kept warm.
-const SmallContextTokens int64 = 80_000
+// SmallContextTokens is the largest context, in tokens, that is not kept warm:
+// the cold gate's own floor (COLD_GATE_FLOOR_TOKENS in the shim's
+// engine/cold.ts), so a cache no gate would ask about is never paid for
+// (owner request, 2026-12-24; 80,000 before it). The two are changed together.
+const SmallContextTokens int64 = 150_000
 
 // smallContext answers whether WS's context is reported and at or below
 // SmallContextTokens, with the reason it owes no keep-alive when it is.
