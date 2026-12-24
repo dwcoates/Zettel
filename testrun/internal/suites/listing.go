@@ -57,13 +57,13 @@ func (Lister) VitestNames(module, dir, config string, files []string) (map[strin
 	}
 	// A config that collects none of FILES lists nothing, which is no
 	// failure.
-	args := append([]string{"vitest", "list", "--json", "--passWithNoTests"}, flags...)
+	argv := append(vitestArgv("list", "--json", "--passWithNoTests"), flags...)
 	if config != "" {
-		args = append(args, "--config", config)
+		argv = append(argv, "--config", config)
 	}
 	out, err := command.Output(command.Call{
 		What: "list the vitest tests of " + strings.Join(files, ", "), Limit: vitestNamesLimit,
-		Dir: dir, Env: os.Environ(), Name: "npx", Args: append(args, files...),
+		Dir: dir, Env: os.Environ(), Name: argv[0], Args: append(argv[1:], files...),
 	})
 	if err != nil {
 		return nil, fmt.Errorf("suites: %w", err)

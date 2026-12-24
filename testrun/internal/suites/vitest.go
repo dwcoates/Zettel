@@ -17,6 +17,18 @@ import (
 	"zettel/testrun/roster"
 )
 
+// vitestEntry is the vitest program a package installs, relative to the
+// package's directory.
+const vitestEntry = "node_modules/vitest/vitest.mjs"
+
+// vitestArgv is the command line of the package's own vitest with ARGS, run
+// in the package's directory. It starts vitest's program directly: npx boots
+// npm first, which cost 0.26 CPU-seconds and about half of a listing's wall
+// time (2026-12-23: 0.46-0.53 CPU-s a start through npx, 0.22-0.23 without).
+func vitestArgv(args ...string) []string {
+	return append([]string{"node", vitestEntry}, args...)
+}
+
 // vitestFilesUnder lists a package's test files under CONFIG ("" is its
 // default config), as paths relative to the package, after making its npm
 // deps satisfy the lockfile through the one sanctioned path
@@ -25,13 +37,13 @@ func vitestFilesUnder(module, dir, config string) ([]string, error) {
 	if err := ensureNpmDeps(module, dir); err != nil {
 		return nil, err
 	}
-	args := []string{"vitest", "list", "--filesOnly", "--json"}
+	argv := vitestArgv("list", "--filesOnly", "--json")
 	if config != "" {
-		args = append(args, "--config", config)
+		argv = append(argv, "--config", config)
 	}
 	out, err := command.Output(command.Call{
 		What: "list the vitest files of " + dir, Limit: vitestFilesLimit,
-		Dir: dir, Env: os.Environ(), Name: "npx", Args: args,
+		Dir: dir, Env: os.Environ(), Name: argv[0], Args: argv[1:],
 	})
 	if err != nil {
 		return nil, fmt.Errorf("suites: %w", err)
@@ -171,11 +183,11 @@ func vitestIntegrationSplits(l Layout, s roster.Suite, dir string, batches []Fil
 		names := FlatNames(items, byItem)
 		tag := unitTag(id)
 		itemsOut := filepath.Join(work, "items", tag+".json")
-		argv := []string{
-			"npx", "vitest", "run", "--config", s.IntegrationConfig,
+		argv := vitestArgv(
+			"run", "--config", s.IntegrationConfig,
 			"--maxWorkers=1",
-			"--reporter=default", "--reporter=" + reporter,
-		}
+			"--reporter=default", "--reporter="+reporter,
+		)
 		if l.Coverage {
 			argv = append(argv,
 				// --isolate as `npm run coverage` passes it: istanbul resets a
@@ -232,7 +244,7 @@ func vitestUnitsForBatches(l Layout, s roster.Suite, dir string, batches []FileB
 		names := FlatNames(items, byItem)
 		tag := unitTag(id)
 		itemsOut := filepath.Join(work, "items", tag+".json")
-		argv := []string{"npx", "vitest", "run"}
+		argv := vitestArgv("run")
 		if s.VitestConfig != "" {
 			argv = append(argv, "--config", s.VitestConfig)
 		}
@@ -272,10 +284,10 @@ func vitestUnitsForBatches(l Layout, s roster.Suite, dir string, batches []FileB
 	splits := batchSplits(s.Name, s.Name, batches, chunk, named)
 	atomic := vitestChecks(l, s, dir)
 	if coverage {
-		merge := spec(s.Name+":coverage", s.Name, dir, []string{
-			"npx", "vitest", "run", "--merge-reports=" + blobs, "--coverage",
-			"--coverage.reportsDirectory=" + filepath.Dir(cover.VitestCoverage(l.Work, s.Name)),
-		})
+		merge := spec(s.Name+":coverage", s.Name, dir, vitestArgv(
+			"run", "--merge-reports="+blobs, "--coverage",
+			"--coverage.reportsDirectory="+filepath.Dir(cover.VitestCoverage(l.Work, s.Name)),
+		))
 		for _, sp := range splits {
 			merge.Deps = append(merge.Deps, sp.Group)
 		}

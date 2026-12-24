@@ -40,13 +40,13 @@ func TestEveryHangingListingFailsAtItsBound(t *testing.T) {
 		}},
 		{name: "vitest list", limit: &vitestNamesLimit, want: "list the vitest tests of a.test.ts", run: func(t *testing.T) error {
 			module, dir := vitestTree(t, passing)
-			commandtest.OnPath(t, "npx", commandtest.Hang)
+			commandtest.OnPath(t, "node", commandtest.Hang)
 			_, err := Lister{}.VitestNames(module, dir, "", []string{"a.test.ts"})
 			return err
 		}},
 		{name: "vitest list --filesOnly", limit: &vitestFilesLimit, want: "list the vitest files of", run: func(t *testing.T) error {
 			module, dir := vitestTree(t, passing)
-			commandtest.OnPath(t, "npx", commandtest.Hang)
+			commandtest.OnPath(t, "node", commandtest.Hang)
 			_, err := vitestFilesUnder(module, dir, "")
 			return err
 		}},

@@ -321,11 +321,11 @@ func TestPruneFailsOnAListingThatFailsRatherThanDropping(t *testing.T) {
 	}
 }
 
-// vitest5Npx puts an `npx` on PATH answering `vitest list` as vitest 5 does
+// vitest5 puts a `node` on PATH answering `vitest list` as vitest 5 does
 // for one file of l's webapp: by default it reads the titles from the source,
 // so a computed one comes back unexpanded; with --staticParse=false it
 // collects the file, so each is named as the run names it.
-func vitest5Npx(t *testing.T, l suites.Layout, file string, parsed, collected []string) {
+func vitest5(t *testing.T, l suites.Layout, file string, parsed, collected []string) {
 	t.Helper()
 	webapp := filepath.Join(l.Repo, "webapp")
 	bin := t.TempDir()
@@ -343,7 +343,7 @@ func vitest5Npx(t *testing.T, l suites.Layout, file string, parsed, collected []
 	for path, body := range map[string]string{
 		filepath.Join(bin, "parsed.json"):    answer(parsed),
 		filepath.Join(bin, "collected.json"): answer(collected),
-		filepath.Join(bin, "npx"): "#!/bin/sh\ncase \" $* \" in\n*\" --staticParse=false \"*) cat '" + bin + "/collected.json' ;;\n" +
+		filepath.Join(bin, "node"): "#!/bin/sh\ncase \" $* \" in\n*\" --staticParse=false \"*) cat '" + bin + "/collected.json' ;;\n" +
 			"*) cat '" + bin + "/parsed.json' ;;\nesac\n",
 		filepath.Join(l.Repo, "bin", "ensure-deps.sh"):                  "#!/bin/sh\n",
 		filepath.Join(webapp, "node_modules", "vitest", "package.json"): `{"version":"5.1.1"}`,
@@ -377,7 +377,7 @@ func TestPruneJudgesAVitestCaseByTheTitlesVitestCollects(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			// Arrange
 			l := pruneTree(t)
-			vitest5Npx(t, l, file, parsed, collected)
+			vitest5(t, l, file, parsed, collected)
 			sel := vitestNamed("webapp/"+file, tt.want)
 			req := &testrunv1.TestRunRequest{Selections: []*testrunv1.TestSelection{sel}, DropMissing: true}
 
