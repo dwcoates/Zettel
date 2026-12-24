@@ -439,3 +439,25 @@ A frame of 1 KB or more is compressed. That leaves about 0.55 GB of the frames'
   median rises, the threshold goes up or a faster code is used.
 - Anything else that opens the database and reads frames, such as the debug skill's
   queries, learns the same form in the writer's change.
+
+## Design: fewer checkpoints, and a log that restarts
+
+- **The growth trigger goes from 1,000 to 16,000 pages**, 64 MB of log. On one live
+  WAL that takes log and copy together from 13.7 to 10.0 KB a page logged.
+- **The idle trigger goes from 2 seconds to 60.** Most checkpoints of an ordinary
+  day are idle ones, and each copies again the pages the next burst rewrites. The
+  log is durable without the copy, so waiting risks nothing.
+- **Why the log grows under load.** It restarts only when a write begins with every
+  page copied. Under constant load new commits arrive during each copy, so that
+  moment never comes: 155 MB was seen on 12-24 and 788 MB the evening before.
+- **The copy is followed by short ones.** When a growth checkpoint ends and pages
+  are waiting again, another starts at once, at most three. Each copies only what
+  arrived during the one before, so the last one ends between two commits and the
+  next write restarts the log. None of them holds the writer.
+- **The bound.** At four times the trigger, 256 MB, the last of these copies holds
+  the writer, so the log restarts unless a reader still pins it. That is the one
+  case in which a write waits for a copy, and it is recorded at INFO with the
+  frames copied and the time the writer was held.
+- A reader that pins the log is reported as today.
+- Opening the store after a crash reads the whole log once. That time is measured at
+  64 MB before the trigger changes, and the trigger comes down if it is felt.
