@@ -87,6 +87,13 @@ message WatchAgentResponse {
     // also no high-water mark: its pointer is of an older entry than the page's
     // newest, so the caller keeps the `known_through` it has.
     conversation.v1.HistoryEntryAt restated = 4;
+    // NOTHING TO DRAW, ONLY A MARK TO KEEP: the last entry owed since
+    // `updated_since` is one this watch already sent as it stands, so it is not
+    // sent again, and this frame states the `written_through` that entry would
+    // have carried. Without it the caller would keep its old mark and be told
+    // the same entries over again by its next watch. Sent only to a caller that
+    // stated `updated_since`, and always with `written_through` set.
+    WatchAgentCaughtUp caught_up = 6;
   }
   // THE MARK THIS FRAME BRINGS THE CALLER TO. The caller keeps the last one it
   // was given, whatever the frame, and states it as `updated_since` when it
@@ -104,3 +111,8 @@ message WatchAgentResponse {
 // Open the stream with no history. DELIBERATELY EMPTY: the arm's presence is
 // the whole instruction.
 message WatchAgentTailOnly {}
+
+// Everything owed since the caller's mark has been sent. DELIBERATELY EMPTY: the
+// arm's presence says that the frame carries no entry, and the mark it brings
+// the caller to is the frame's own `written_through`, as on every other frame.
+message WatchAgentCaughtUp {}

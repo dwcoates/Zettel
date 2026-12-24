@@ -20,7 +20,7 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file shim/v1/endpoint_watch_agent.proto.
  */
 export const file_shim_v1_endpoint_watch_agent: GenFile = /*@__PURE__*/
-  fileDesc("CiJzaGltL3YxL2VuZHBvaW50X3dhdGNoX2FnZW50LnByb3RvEgdzaGltLnYxIrgCChFXYXRjaEFnZW50UmVxdWVzdBItCgZ0YXJnZXQYASABKAsyGC5jb252ZXJzYXRpb24udjEuQWdlbnRJZEgBiAEBEjgKDWtub3duX3Rocm91Z2gYAyABKAsyHy5jb252ZXJzYXRpb24udjEuSGlzdG9yeVBvaW50ZXJIABIwCgl0YWlsX29ubHkYBCABKAsyGy5zaGltLnYxLldhdGNoQWdlbnRUYWlsT25seUgAEhAKCGV4cGVjdGVkGAUgASgIEj0KDXVwZGF0ZWRfc2luY2UYBiABKAsyIS5jb252ZXJzYXRpb24udjEuSGlzdG9yeVdyaXRlTWFya0gCiAEBQgkKB29wZW5pbmdCCQoHX3RhcmdldEIQCg5fdXBkYXRlZF9zaW5jZUoECAIQA1IJcGFnZV9zaXplIrsCChJXYXRjaEFnZW50UmVzcG9uc2USLAoEcGFnZRgBIAEoCzIcLmNvbnZlcnNhdGlvbi52MS5IaXN0b3J5UGFnZUgAEjAKBWVudHJ5GAIgASgLMh8uY29udmVyc2F0aW9uLnYxLkhpc3RvcnlFbnRyeUF0SAASMgoHcmV0aXJlZBgDIAEoCzIfLmNvbnZlcnNhdGlvbi52MS5IaXN0b3J5RW50cnlBdEgAEjMKCHJlc3RhdGVkGAQgASgLMh8uY29udmVyc2F0aW9uLnYxLkhpc3RvcnlFbnRyeUF0SAASPwoPd3JpdHRlbl90aHJvdWdoGAUgASgLMiEuY29udmVyc2F0aW9uLnYxLkhpc3RvcnlXcml0ZU1hcmtIAYgBAUIHCgVmcmFtZUISChBfd3JpdHRlbl90aHJvdWdoIhQKEldhdGNoQWdlbnRUYWlsT25seUIdWht6ZXR0ZWwvcHJvdG8vc2hpbS92MTtzaGltdjFiBnByb3RvMw", [file_conversation_v1_agent_activity, file_conversation_v1_history]);
+  fileDesc("CiJzaGltL3YxL2VuZHBvaW50X3dhdGNoX2FnZW50LnByb3RvEgdzaGltLnYxIrgCChFXYXRjaEFnZW50UmVxdWVzdBItCgZ0YXJnZXQYASABKAsyGC5jb252ZXJzYXRpb24udjEuQWdlbnRJZEgBiAEBEjgKDWtub3duX3Rocm91Z2gYAyABKAsyHy5jb252ZXJzYXRpb24udjEuSGlzdG9yeVBvaW50ZXJIABIwCgl0YWlsX29ubHkYBCABKAsyGy5zaGltLnYxLldhdGNoQWdlbnRUYWlsT25seUgAEhAKCGV4cGVjdGVkGAUgASgIEj0KDXVwZGF0ZWRfc2luY2UYBiABKAsyIS5jb252ZXJzYXRpb24udjEuSGlzdG9yeVdyaXRlTWFya0gCiAEBQgkKB29wZW5pbmdCCQoHX3RhcmdldEIQCg5fdXBkYXRlZF9zaW5jZUoECAIQA1IJcGFnZV9zaXplIu0CChJXYXRjaEFnZW50UmVzcG9uc2USLAoEcGFnZRgBIAEoCzIcLmNvbnZlcnNhdGlvbi52MS5IaXN0b3J5UGFnZUgAEjAKBWVudHJ5GAIgASgLMh8uY29udmVyc2F0aW9uLnYxLkhpc3RvcnlFbnRyeUF0SAASMgoHcmV0aXJlZBgDIAEoCzIfLmNvbnZlcnNhdGlvbi52MS5IaXN0b3J5RW50cnlBdEgAEjMKCHJlc3RhdGVkGAQgASgLMh8uY29udmVyc2F0aW9uLnYxLkhpc3RvcnlFbnRyeUF0SAASMAoJY2F1Z2h0X3VwGAYgASgLMhsuc2hpbS52MS5XYXRjaEFnZW50Q2F1Z2h0VXBIABI/Cg93cml0dGVuX3Rocm91Z2gYBSABKAsyIS5jb252ZXJzYXRpb24udjEuSGlzdG9yeVdyaXRlTWFya0gBiAEBQgcKBWZyYW1lQhIKEF93cml0dGVuX3Rocm91Z2giFAoSV2F0Y2hBZ2VudFRhaWxPbmx5IhQKEldhdGNoQWdlbnRDYXVnaHRVcEIdWht6ZXR0ZWwvcHJvdG8vc2hpbS92MTtzaGltdjFiBnByb3RvMw", [file_conversation_v1_agent_activity, file_conversation_v1_history]);
 
 /**
  * Follow one agent.
@@ -163,6 +163,19 @@ export type WatchAgentResponse = Message<"shim.v1.WatchAgentResponse"> & {
      */
     value: HistoryEntryAt;
     case: "restated";
+  } | {
+    /**
+     * NOTHING TO DRAW, ONLY A MARK TO KEEP: the last entry owed since
+     * `updated_since` is one this watch already sent as it stands, so it is not
+     * sent again, and this frame states the `written_through` that entry would
+     * have carried. Without it the caller would keep its old mark and be told
+     * the same entries over again by its next watch. Sent only to a caller that
+     * stated `updated_since`, and always with `written_through` set.
+     *
+     * @generated from field: shim.v1.WatchAgentCaughtUp caught_up = 6;
+     */
+    value: WatchAgentCaughtUp;
+    case: "caughtUp";
   } | { case: undefined; value?: undefined };
 
   /**
@@ -204,4 +217,21 @@ export type WatchAgentTailOnly = Message<"shim.v1.WatchAgentTailOnly"> & {
  */
 export const WatchAgentTailOnlySchema: GenMessage<WatchAgentTailOnly> = /*@__PURE__*/
   messageDesc(file_shim_v1_endpoint_watch_agent, 2);
+
+/**
+ * Everything owed since the caller's mark has been sent. DELIBERATELY EMPTY: the
+ * arm's presence says that the frame carries no entry, and the mark it brings
+ * the caller to is the frame's own `written_through`, as on every other frame.
+ *
+ * @generated from message shim.v1.WatchAgentCaughtUp
+ */
+export type WatchAgentCaughtUp = Message<"shim.v1.WatchAgentCaughtUp"> & {
+};
+
+/**
+ * Describes the message shim.v1.WatchAgentCaughtUp.
+ * Use `create(WatchAgentCaughtUpSchema)` to create a new message.
+ */
+export const WatchAgentCaughtUpSchema: GenMessage<WatchAgentCaughtUp> = /*@__PURE__*/
+  messageDesc(file_shim_v1_endpoint_watch_agent, 3);
 
