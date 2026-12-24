@@ -325,3 +325,22 @@ func TestAFailedStartSessionIsRecordedByItsCause(t *testing.T) {
 		})
 	}
 }
+
+// TestAShimDyingWhileItStartsRefusesTheStartWithItsOwnAccount pins the arm and
+// the words a caller of the start is answered when the shim's process dies
+// before it is up.
+func TestAShimDyingWhileItStartsRefusesTheStartWithItsOwnAccount(t *testing.T) {
+	// Arrange.
+	f := newFleetFixture(t)
+	ws := f.workspace("w1")
+	death := &shimclient.BringUpDeathError{Exit: shimclient.ExitInfo{PID: 7, Code: 7, Stderr: "boom: the vendor binary is missing"}}
+	f.supervisor.spawnErr = death
+
+	// Act.
+	err := f.fleet.Start(context.Background(), ws.ID)
+
+	// Assert.
+	if refusal := asRefusal(t, err, ArmSpawnFailed); refusal.Reason != death.Error() {
+		t.Fatalf("reason = %q, want the death's own account %q", refusal.Reason, death.Error())
+	}
+}

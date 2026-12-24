@@ -1387,6 +1387,13 @@ func TestAConflictIsResolvedByTheRequestersSessionAndTheRebaseContinues(t *testi
 	if got := h.footer.last().State; got != StateMerged {
 		t.Fatalf("state = %q, want merged", got)
 	}
+	// Git was told to go on: the rebase the conflict stopped ran to its end.
+	h.git.mu.Lock()
+	commands, finished := slices.Clone(h.git.rebaseCommands), h.git.rebaseFinished
+	h.git.mu.Unlock()
+	if len(commands) != 3 || commands[1] != "continue" || commands[2] != "continue" || !finished {
+		t.Fatalf("rebase commands = %v, finished %v, want the start and two continues to its end", commands, finished)
+	}
 	// The rebase continued in the ONE rebasing tab, and the resolution is its
 	// own subtab of the resolving-conflicts tab, settled with the commit on the
 	// tip.

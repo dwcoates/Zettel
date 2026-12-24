@@ -57,8 +57,7 @@ func rt4BootstrapGuardMessage(dir string, cause string) string {
 	return fmt.Sprintf("realtest 4 needs %d open workspaces and could not bootstrap the ones the registry "+
 		"lacks: registering the scratch repository %s produced no workspace (%s).\n"+
 		"FIRST SUSPECT THE VENDOR GUARD: a create or register that reaches the shim's `createRealQuery` throws "+
-		"under the guard that forbids the vendor for a realtest run, and a run whose Emacs lacks "+
-		"ZETTEL_FAKE_SHIMS=1 will fail here and nowhere earlier. Check the register command's own record "+
+		"under the guard that forbids the vendor for a realtest run. Check the register command's own record "+
 		"(`elisp.commands.add-project-not-registered`) in the log before looking anywhere else.",
 		rt4MinimumWorkspaces, dir, cause)
 }

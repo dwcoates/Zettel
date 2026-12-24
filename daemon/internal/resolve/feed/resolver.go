@@ -720,6 +720,9 @@ func newResolver(deps Deps) (*resolver, error) {
 	if deps.WorkspaceDir == nil {
 		return nil, errors.New("feed: Deps.WorkspaceDir is required")
 	}
+	if deps.TurnAddresses == nil {
+		return nil, errors.New("feed: Deps.TurnAddresses is required")
+	}
 	if deps.Encode == nil {
 		deps.Encode = feedid.Encode
 	}

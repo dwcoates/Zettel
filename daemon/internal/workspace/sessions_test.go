@@ -599,6 +599,8 @@ type fakeWatcher struct {
 	// free answers AwaitFree: each call takes the next value sent on it. Nil
 	// leaves AwaitFree unanswerable, which no fixture that calls it does.
 	free chan error
+	// stood, when set, is told each time an AwaitFree begins to wait.
+	stood chan struct{}
 	// turnEnded answers AwaitTurnEnd: each call takes the next close sent on
 	// it.
 	turnEnded chan wsm.TurnClose
@@ -660,6 +662,9 @@ func (w *fakeWatcher) AwaitTurnEnd(ctx context.Context, _ ids.TurnID) (wsm.TurnC
 
 // AwaitFree answers the next value the fixture sends on free.
 func (w *fakeWatcher) AwaitFree(ctx context.Context) error {
+	if w.stood != nil {
+		w.stood <- struct{}{}
+	}
 	select {
 	case err := <-w.free:
 		return err

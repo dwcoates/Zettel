@@ -1015,20 +1015,21 @@ func TestTheDrainLetsATerminalFinishItsDurableStamps(t *testing.T) {
 
 	// Act: the orderly exit's drain.
 	o.Drain(context.Background())
-
-	// Assert: the terminal's durable stamps all landed, and nothing failed.
-	if err := <-done; err != nil {
-		t.Fatalf("the merge failed: %v", err)
-	}
 	h.db.mu.Lock()
 	_, stamped := h.db.mergedAt[theWorkspace]
 	closed := h.db.closed[theWorkspace]
 	h.db.mu.Unlock()
+
+	// Assert: the terminal's durable stamps had all landed when the drain
+	// returned, which is when the state client closes, and nothing failed.
 	if !stamped {
 		t.Fatal("merged_at was never stamped, want the drain to have held the store open for it")
 	}
 	if !closed {
 		t.Fatal("the merged workspace was never closed, want the drain to have held the store open for it")
+	}
+	if err := receiveWithin(t, done, "the merge ending"); err != nil {
+		t.Fatalf("the merge failed: %v", err)
 	}
 	if failures := recordsAtLevel(h, "error"); len(failures) > 0 {
 		t.Fatalf("the drained terminal produced %d error records, want none: %v", len(failures), failures)

@@ -13,12 +13,16 @@ import (
 	"zettel/daemon/internal/lifecycleconfig"
 
 	"zettel/daemon/internal/chessboardrpc"
+	"zettel/daemon/internal/classifier"
+	"zettel/daemon/internal/classifierupdate"
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/drain"
 	"zettel/daemon/internal/envc"
 	"zettel/daemon/internal/externalbrowser"
 	"zettel/daemon/internal/features"
+	"zettel/daemon/internal/headless"
 	"zettel/daemon/internal/ids"
+	"zettel/daemon/internal/prompts"
 
 	"zettel/daemon/internal/rollout"
 	"zettel/daemon/internal/slackchannels"
@@ -79,30 +83,6 @@ func TestANonPositiveHoldoutWarnCadenceIsRefused(t *testing.T) {
 	// Assert.
 	if err == nil {
 		t.Fatal("resolveHoldoutWarnEvery() accepted a non-positive cadence")
-	}
-}
-
-// TestTheShimOnlyFakeHookCanOnlyTurnFakeOn pins the hook's one-way nature: a
-// production spawn is never made LESS fake than the contract says it is.
-func TestTheShimOnlyFakeHookCanOnlyTurnFakeOn(t *testing.T) {
-	// Arrange, Act, Assert.
-	for _, tc := range []struct {
-		name  string
-		value string
-		want  bool
-	}{
-		{name: "unset", value: "", want: false},
-		{name: "zero", value: "0", want: false},
-		{name: "false", value: "false", want: false},
-		{name: "one", value: "1", want: true},
-		{name: "anything else", value: "yes", want: true},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			t.Setenv(FakeShimsEnv, tc.value)
-			if got := fakeShims(); got != tc.want {
-				t.Fatalf("fakeShims() with %s=%q = %v, want %v", FakeShimsEnv, tc.value, got, tc.want)
-			}
-		})
 	}
 }
 
@@ -811,4 +791,64 @@ func defaultHome(t *testing.T) zettelhome.Home {
 		t.Fatal(err)
 	}
 	return home
+}
+
+// answeringRunner is a headless.Runner that answers every run with its text.
+type answeringRunner string
+
+func (r answeringRunner) Run(context.Context, headless.Request) (headless.Response, error) {
+	return headless.Response{Text: string(r)}, nil
+}
+
+func (r answeringRunner) Bin() string { return "/fake/claude" }
+
+// committingGit is a classifierupdate.Git whose paths are clean and whose
+// commits are recorded as "<dir> <path>".
+type committingGit struct{ commits []string }
+
+func (g *committingGit) PathClean(context.Context, string, string) (bool, error) { return true, nil }
+
+func (g *committingGit) CommitPath(_ context.Context, dir, path, _ string) (string, error) {
+	g.commits = append(g.commits, dir+" "+path)
+	return "aaaabbbbccccdddd", nil
+}
+
+// TestTheClassifierPromptUpdaterRewritesTheDaemonsOwnPromptsDirectory pins
+// which directory the updater is given: the prompts directory the classifier
+// reads its brief from, rewritten on disk and committed there.
+func TestTheClassifierPromptUpdaterRewritesTheDaemonsOwnPromptsDirectory(t *testing.T) {
+	// Arrange
+	dir := t.TempDir()
+	brief := prompts.Path(dir, classifier.BriefRouting)
+	for path, content := range map[string]string{
+		brief: "<!-- used by: this test; placeholders: {{new_message}} -->\nRoute {{new_message}}.\n",
+		prompts.Path(dir, classifierupdate.BriefRewrite): "<!-- used by: this test; placeholders: {{current_prompt}}, {{instruction}}, {{example_text}}, {{example_route}} -->\n" +
+			"{{current_prompt}} {{instruction}} {{example_text}} {{example_route}}\n",
+	} {
+		if err := os.WriteFile(path, []byte(content), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	git := &committingGit{}
+	at := paths{Checkout: t.TempDir(), WebappDist: t.TempDir(), VocabDir: t.TempDir(), PromptsDir: dir}
+	updater, err := buildClassifierPrompt(answeringRunner("Route ⟦new_message⟧ at once."), git, at, dlog.NewTestLogger())
+	if err != nil {
+		t.Fatalf("buildClassifierPrompt: %v", err)
+	}
+
+	// Act
+	_, err = updater.Update(context.Background(), classifierupdate.Request{Instruction: "route at once",
+		Example: classifierupdate.Example{Text: "now", Route: classifier.RouteInterrupt}})
+
+	// Assert
+	if err != nil {
+		t.Fatalf("Update: %v", err)
+	}
+	loaded, err := prompts.Load(dir, classifier.BriefRouting)
+	if err != nil || !strings.Contains(loaded.Body, "Route {{new_message}} at once.") {
+		t.Fatalf("the brief on disk = %+v, %v; want the rewrite", loaded, err)
+	}
+	if want := []string{dir + " " + brief}; !slices.Equal(git.commits, want) {
+		t.Fatalf("commits = %v, want %v", git.commits, want)
+	}
 }

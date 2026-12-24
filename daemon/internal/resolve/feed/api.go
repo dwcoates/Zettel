@@ -529,10 +529,9 @@ type Deps struct {
 	// with (wsm.DB.TurnAddresses): a recorded turn answers its address, nil for
 	// the root feed, and an unrecorded one is absent. A replay takes each
 	// recorded turn's address into the table the live draw places it by
-	// (turnaddress.go), so a turn replays where it was drawn live.
-	//
-	// nil adds no address, which is what a test that is not about addressed
-	// turns wants.
+	// (turnaddress.go), so a turn replays where it was drawn live. Required:
+	// without it a restarted daemon would draw a merge's own turns on the root
+	// feed, in silence.
 	TurnAddresses func(context.Context, ids.WorkspaceID, []ids.TurnID) (map[ids.TurnID]*wsm.OutputAddress, error)
 	// TurnSenders answers the workspace whose agent sent each named turn's
 	// prompt (wsm.DB.TurnSenders), for the turns that have one. A replay takes

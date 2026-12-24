@@ -91,6 +91,5 @@ stay at the bottom while newer rows arrive. This change amends that contract.
     settled: no result means pinned, and any result settles.
   - The merge-in-line, restart, resume and adoption paths now all draw the
     bubble pinned. The 2026-10-08 `run.placed` / `started()` gate is removed,
-    and the merge tests and `integration/merge_placement_test.go` that pinned
-    "no bubble until started" now pin the reverse, per the owner's 2026-10-10
-    ruling.
+    and the merge tests that pinned "no bubble until started" now pin the
+    reverse, per the owner's 2026-10-10 ruling.

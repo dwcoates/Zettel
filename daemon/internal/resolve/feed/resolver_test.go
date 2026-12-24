@@ -577,10 +577,11 @@ func TestNewWatchesTheResolverMutex(t *testing.T) {
 
 	// Act.
 	r, err := newResolver(Deps{
-		Instance:     testInstance,
-		Log:          &fakeSurfaces{log: dlog.NewTestLogger()},
-		WorkspaceDir: func(ids.WorkspaceID) (string, error) { return "", nil },
-		Stalls:       stalls,
+		Instance:      testInstance,
+		Log:           &fakeSurfaces{log: dlog.NewTestLogger()},
+		WorkspaceDir:  func(ids.WorkspaceID) (string, error) { return "", nil },
+		TurnAddresses: noAddresses,
+		Stalls:        stalls,
 	})
 
 	// Assert.
@@ -602,6 +603,25 @@ func TestNewRefusesWithoutAWorkspaceDirResolver(t *testing.T) {
 	}
 }
 
+func TestNewRefusesWithoutTheTurnAddresses(t *testing.T) {
+	// Arrange, Act.
+	_, err := New(Deps{
+		Instance:     testInstance,
+		Log:          &fakeSurfaces{log: dlog.NewTestLogger()},
+		WorkspaceDir: func(ids.WorkspaceID) (string, error) { return "", nil },
+	})
+
+	// Assert.
+	if err == nil || !strings.Contains(err.Error(), "Deps.TurnAddresses") {
+		t.Fatalf("New = %v, want a refusal naming the missing turn addresses", err)
+	}
+}
+
+// noAddresses is a Deps.TurnAddresses that has recorded no turn.
+func noAddresses(context.Context, ids.WorkspaceID, []ids.TurnID) (map[ids.TurnID]*wsm.OutputAddress, error) {
+	return nil, nil
+}
+
 func TestNewRefusesWithoutADaemonInstance(t *testing.T) {
 	// Arrange, Act.
 	_, err := New(Deps{
@@ -619,11 +639,12 @@ func TestUnresolvableWorkspaceIsRecordedAsAnInvariantViolation(t *testing.T) {
 	// Arrange: a surface whose workspace sink refuses.
 	log := dlog.NewTestLogger()
 	r, err := newResolver(Deps{
-		Instance:     testInstance,
-		Log:          &fakeSurfaces{log: log, dirErr: fmt.Errorf("no sink")},
-		WorkspaceDir: func(ids.WorkspaceID) (string, error) { return "/tmp/ws", nil },
-		Encode:       testEncode,
-		EncodeFeed:   testEncodeFeed,
+		Instance:      testInstance,
+		Log:           &fakeSurfaces{log: log, dirErr: fmt.Errorf("no sink")},
+		WorkspaceDir:  func(ids.WorkspaceID) (string, error) { return "/tmp/ws", nil },
+		TurnAddresses: noAddresses,
+		Encode:        testEncode,
+		EncodeFeed:    testEncodeFeed,
 	})
 	if err != nil {
 		t.Fatalf("newResolver: %v", err)
@@ -651,11 +672,12 @@ func TestAWorkspaceWhoseDirectoryIsGoneLogsCentrallyWithNoError(t *testing.T) {
 	// Arrange: a closed workspace's worktree was removed.
 	log := dlog.NewTestLogger()
 	r, err := newResolver(Deps{
-		Instance:     testInstance,
-		Log:          &fakeSurfaces{log: log, dirErr: fmt.Errorf("resolve workspace: %w", dlog.ErrWorkspaceDirGone)},
-		WorkspaceDir: func(ids.WorkspaceID) (string, error) { return "/tmp/gone", nil },
-		Encode:       testEncode,
-		EncodeFeed:   testEncodeFeed,
+		Instance:      testInstance,
+		Log:           &fakeSurfaces{log: log, dirErr: fmt.Errorf("resolve workspace: %w", dlog.ErrWorkspaceDirGone)},
+		WorkspaceDir:  func(ids.WorkspaceID) (string, error) { return "/tmp/gone", nil },
+		TurnAddresses: noAddresses,
+		Encode:        testEncode,
+		EncodeFeed:    testEncodeFeed,
 	})
 	if err != nil {
 		t.Fatalf("newResolver: %v", err)
@@ -720,11 +742,12 @@ func TestAWorkspaceLookupFailureIsClassifiedByItsCause(t *testing.T) {
 			// Arrange.
 			log := dlog.NewTestLogger()
 			r, err := newResolver(Deps{
-				Instance:     testInstance,
-				Log:          &fakeSurfaces{log: log},
-				WorkspaceDir: func(ids.WorkspaceID) (string, error) { return "", tc.cause },
-				Encode:       testEncode,
-				EncodeFeed:   testEncodeFeed,
+				Instance:      testInstance,
+				Log:           &fakeSurfaces{log: log},
+				WorkspaceDir:  func(ids.WorkspaceID) (string, error) { return "", tc.cause },
+				TurnAddresses: noAddresses,
+				Encode:        testEncode,
+				EncodeFeed:    testEncodeFeed,
 			})
 			if err != nil {
 				t.Fatalf("newResolver: %v", err)

@@ -332,8 +332,11 @@ type fakeDB struct {
 	offQueueUntilCut bool
 	offQueueEntered  chan struct{}
 	releasedLeases   []wsm.LeaseID
-	policies         map[wsm.LeaseID]wsm.LeasePolicy
-	dropped          []string
+	// returnedBehind is the merges the last ReturnRemediatedMerge was told are
+	// being worked on.
+	returnedBehind []ids.WorkspaceID
+	policies       map[wsm.LeaseID]wsm.LeasePolicy
+	dropped        []string
 	// enqueueErr, when set, fails the next EnqueueMerge.
 	enqueueErr error
 	// queueErr, when set, fails every QueueMerge.
@@ -2184,6 +2187,7 @@ func (f *fakeDB) RecordResolvedRebase(_ context.Context, repo wsm.RepoKey, id id
 func (f *fakeDB) ReturnRemediatedMerge(_ context.Context, repo wsm.RepoKey, id ids.WorkspaceID, lease wsm.LeaseID, workedOn []ids.WorkspaceID) (wsm.MergeReturn, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
+	f.returnedBehind = slices.Clone(workedOn)
 	queue := f.queues[repo]
 	at := slices.IndexFunc(queue, func(e wsm.MergeQueueEntry) bool { return e.Workspace == id })
 	if at < 0 {

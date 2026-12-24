@@ -46,9 +46,8 @@ func LoginSocketFor(stateDir string) string {
 // ensureLoginService starts the Login service of the daemons over d's state
 // root the first time one starts, running vendorBin (the fake claude) as its
 // login child, and answers its socket. The service ends with the test that
-// started it. noFake leaves the vendor binary unnamed, so the service runs the
-// default `claude` and the vendor guard refuses it.
-func ensureLoginService(t testing.TB, d *Daemon, vendorBin string, noFake bool) string {
+// started it.
+func ensureLoginService(t testing.TB, d *Daemon, vendorBin string) string {
 	t.Helper()
 	if v, started := loginServices.Load(d.StateDir); started {
 		return v.(string)
@@ -70,11 +69,8 @@ func ensureLoginService(t testing.TB, d *Daemon, vendorBin string, noFake bool) 
 	// without unlinking the path the child serves on.
 	listener.SetUnlinkOnClose(false)
 	_ = listener.Close()
-	args := []string{"--socket", socket, "--state-dir", d.StateDir, "--listen-fd", "3"}
-	if !noFake {
-		args = append(args, "--vendor-bin", vendorBin)
-	}
-	cmd := exec.Command(LoginServiceBinary(t), args...)
+	cmd := exec.Command(LoginServiceBinary(t), "--socket", socket, "--state-dir", d.StateDir, "--listen-fd", "3",
+		"--vendor-bin", vendorBin)
 	cmd.ExtraFiles = []*os.File{file}
 	// Its build report goes to the daemons' lock directory, never the
 	// owner's $ZETTEL_HOME/run.

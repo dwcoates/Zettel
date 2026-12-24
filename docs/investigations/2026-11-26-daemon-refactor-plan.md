@@ -85,7 +85,7 @@ Production code reads environment variables that exist only to hold a timing win
 - `internal/workspace/watcherhold.go`, `EnvTestHoldFirstWatcherStart`. Confirmed.
 - `cmd/zettel/main.go`, `envFeedTailRetention` and `envFooterMomentaryDwell`. Confirmed.
 - `internal/rollout/api.go`, `EnvTestAdoptAwaitsParticipants`. Confirmed.
-- `cmd/zettel/graph.go`, `MergeTerminalPauseEnv`. Confirmed, and `integration/merge_shutdown_test.go` writes the variable's name by hand.
+- Done: `cmd/zettel/graph.go`, `MergeTerminalPauseEnv`. Removed on 2026-12-23 with the shutdown test that set it, which `cmd/zettel/run_test.go`'s teardown order tests replaced.
 - Not confirmed: that a unit test in `internal/promptqueue/submit_test.go` already pins the watcher-start window.
 
 Refactor: each window becomes an injected hook or clock on the module's own constructor, and the environment variable is removed.
@@ -123,7 +123,7 @@ Moves down: every test that asserts one of these decisions becomes a unit test o
 ### 4.5 Every merge test pays for a workspace creation
 
 - `internal/merge/orchestrator.go`, `layoutFor`, refuses a workspace that has no creation job. Confirmed.
-- `integration/merge_test.go`, `durableQueueOrder`, stops the daemon and runs SQL on `merge_queue` to read the queue's order. Confirmed.
+- Done: `integration/merge_test.go`, `durableQueueOrder`, stopped the daemon and ran SQL on `merge_queue` to read the queue's order. Removed on 2026-12-23 with its last user.
 - `integration/prompt_test.go`, `promptMergeFixture`, is the only way to take a merge lease. Exists, cost not measured.
 
 Refactor: the merge module takes the layout as an input to its own surface, and its surface answers the queue's durable order and grants a lease.

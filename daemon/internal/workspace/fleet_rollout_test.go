@@ -2187,11 +2187,16 @@ func TestAResumesSessionFactsAreRecordedBeforeTheWatchOpens(t *testing.T) {
 func TestAwaitFreeMovesToTheNextWatcherWhenItsWatcherCloses(t *testing.T) {
 	// Arrange
 	f := newFleetFixture(t)
-	first := &fakeWatcher{free: make(chan error, 1)}
+	first := &fakeWatcher{free: make(chan error, 1), stood: make(chan struct{}, 1)}
 	next := &fakeWatcher{free: make(chan error, 1)}
 	f.fleet.remember("ws-1", &live{client: f.client, watcher: first})
 	answered := make(chan error, 1)
 	go func() { answered <- f.fleet.AwaitFree(context.Background(), "ws-1") }()
+	select {
+	case <-first.stood:
+	case err := <-answered:
+		t.Fatalf("AwaitFree = %v before it stood on the first watcher", err)
+	}
 
 	// Act
 	f.fleet.remember("ws-1", &live{client: f.client, watcher: next})

@@ -1083,16 +1083,6 @@ func TestAnswerPermissionForwardsTheCorrectDecision(t *testing.T) {
 // ---------------------------------------------------------------------------
 
 // ---------------------------------------------------------------------------
-// The displaced user turn: captured durably at lease acquisition, resubmitted
-// exactly once at lease release. merge_test.go's own
-// TestADisplacedUserTurnIsResubmittedExactlyOnceAcrossADaemonBounce covers the
-// OTHER half -- the crash-window case that survives a daemon bounce -- and
-// stays skipped there as unexpressible without a harness hook (see its own
-// doc comment). This is the ordinary, no-crash half: a ready-and-waiting
-// resubmission the moment the merge that displaced the turn tears down.
-// ---------------------------------------------------------------------------
-
-// ---------------------------------------------------------------------------
 // prompt_test.go helpers
 // ---------------------------------------------------------------------------
 

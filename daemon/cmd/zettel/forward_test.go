@@ -585,6 +585,65 @@ func TestVerbsForwarderStatus(t *testing.T) {
 	}
 }
 
+// finishingVerbs is a workspace.Verbs whose only live methods are the standing
+// finishes' judgments: each records what it was asked and answers err.
+type finishingVerbs struct {
+	workspace.Verbs
+	judged []string
+	err    error
+}
+
+func (v *finishingVerbs) ReconsiderFinishRequest(_ context.Context, ws ids.WorkspaceID) error {
+	v.judged = append(v.judged, string(ws))
+	return v.err
+}
+
+func (v *finishingVerbs) ReconsiderFinishRequests(context.Context) error {
+	v.judged = append(v.judged, "every")
+	return v.err
+}
+
+func TestVerbsForwarderJudgesStandingFinishes(t *testing.T) {
+	one := func(f *verbsForwarder) error { return f.reconsiderFinishRequest(context.Background(), "ws-1") }
+	every := func(f *verbsForwarder) error { return f.reconsiderFinishRequests(context.Background()) }
+	tests := []struct {
+		name       string
+		judge      func(f *verbsForwarder) error
+		bind       bool
+		err        error
+		wantJudged []string
+		wantErrMsg string
+	}{
+		{name: "one request the bound verbs judge", judge: one, bind: true, wantJudged: []string{"ws-1"}},
+		{name: "one request whose judgment fails", judge: one, bind: true, err: errors.New("registry unreadable"), wantJudged: []string{"ws-1"}, wantErrMsg: "registry unreadable"},
+		{name: "one request before the verbs are bound", judge: one, wantErrMsg: "zettel: a standing finish request was judged before the workspace verbs existed"},
+		{name: "every request the bound verbs judge", judge: every, bind: true, wantJudged: []string{"every"}},
+		{name: "every request whose judgment fails", judge: every, bind: true, err: errors.New("registry unreadable"), wantJudged: []string{"every"}, wantErrMsg: "registry unreadable"},
+		{name: "every request before the verbs are bound", judge: every, wantErrMsg: "zettel: every standing finish request was judged before the workspace verbs existed"},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			// Arrange.
+			f := &verbsForwarder{}
+			target := &finishingVerbs{err: tc.err}
+			if tc.bind {
+				f.Bind(target)
+			}
+
+			// Act.
+			err := tc.judge(f)
+
+			// Assert.
+			if !slices.Equal(target.judged, tc.wantJudged) {
+				t.Fatalf("judged %v, want %v", target.judged, tc.wantJudged)
+			}
+			if (err == nil) != (tc.wantErrMsg == "") || (err != nil && err.Error() != tc.wantErrMsg) {
+				t.Fatalf("judgment = %v, want %q", err, tc.wantErrMsg)
+			}
+		})
+	}
+}
+
 // boundReports answers a reports forwarder bound to the landing reports over
 // a fresh in-memory state client.
 func boundReports(t *testing.T) (*reportsForwarder, wsm.DB, *dlog.TestSurfaces) {

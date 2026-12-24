@@ -267,16 +267,29 @@ func TestOpenInEditorIsNotReplayedToALateHostStream(t *testing.T) {
 }
 
 func TestOpenInEditorOpensAWorkspaceFileThroughTheVerb(t *testing.T) {
-	// Arrange.
-	h := newHarness(t)
+	line := uint32(42)
+	tests := []struct {
+		name string
+		line *uint32
+		want string
+	}{
+		{name: "a file alone", want: "file:lisp/core.el"},
+		{name: "a file at a line", line: &line, want: "file:lisp/core.el:42"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange.
+			h := newHarness(t)
 
-	// Act.
-	_, err := h.Client.OpenInEditor(context.Background(), connect.NewRequest(&zettelv1.OpenInEditorRequest{Workspace: ref(),
-		Target: &zettelv1.OpenInEditorRequest_WorkspaceFile{WorkspaceFile: &zettelv1.OpenInEditorWorkspaceFile{Path: "lisp/core.el"}}}))
+			// Act.
+			_, err := h.Client.OpenInEditor(context.Background(), connect.NewRequest(&zettelv1.OpenInEditorRequest{Workspace: ref(),
+				Target: &zettelv1.OpenInEditorRequest_WorkspaceFile{WorkspaceFile: &zettelv1.OpenInEditorWorkspaceFile{Path: "lisp/core.el", Line: tt.line}}}))
 
-	// Assert.
-	if err != nil || len(h.Verbs.editorOpens) != 1 || h.Verbs.editorOpens[0] != "file:lisp/core.el" {
-		t.Fatalf("OpenInEditor = %v, opens %v, want the workspace file relayed", err, h.Verbs.editorOpens)
+			// Assert.
+			if err != nil || len(h.Verbs.editorOpens) != 1 || h.Verbs.editorOpens[0] != tt.want {
+				t.Fatalf("OpenInEditor = %v, opens %v, want %q relayed", err, h.Verbs.editorOpens, tt.want)
+			}
+		})
 	}
 }
 

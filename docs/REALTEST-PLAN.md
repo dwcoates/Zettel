@@ -331,10 +331,6 @@ The guard used to REFUSE that spawn instead, which is what made realtests 4, 5
 and 7 impossible to run: creating or forking a workspace brings a session up,
 and the refusal cascaded to "the shim did not come up".
 
-`ZETTEL_FAKE_SHIMS=1` remains a separate daemon test hook — it turns fake
-shims on WITHOUT the guard, so a suite can exercise a real vendor call site
-against a live session — and it is not needed here.
-
 Realtest 8 needs nothing extra either: nothing in it submits a prompt, and its
 reopen's bring-up spawns a fake shim for the same reason.
 

@@ -499,6 +499,25 @@ func TestCreateSubmitsTheInitialPromptWithTheCreationOrigin(t *testing.T) {
 	}
 }
 
+// TestCreateAnswersTheSpawnRefusalUnchanged pins that a create whose shim dies
+// while starting answers the bring-up's own typed refusal, so the RPC names
+// its spawn_failed arm and the death's account.
+func TestCreateAnswersTheSpawnRefusalUnchanged(t *testing.T) {
+	// Arrange.
+	f := newFixture(t)
+	refusal := &Refusal{Arm: ArmSpawnFailed, Reason: "shimclient: shim died during bring-up: pid=7 code=7"}
+	f.fleet.startErr = refusal
+
+	// Act.
+	_, err := f.verbs.Create(context.Background(), standardSpec(t, f))
+
+	// Assert.
+	var got *Refusal
+	if !errors.As(err, &got) || got.Arm != ArmSpawnFailed || got.Reason != refusal.Reason {
+		t.Fatalf("Create() = %v, want the bring-up's refusal %v", err, refusal)
+	}
+}
+
 func TestCreateSubmitsTheInitialPromptOnlyAfterTheSessionIsUp(t *testing.T) {
 	// Arrange: the session refuses to come up.
 	f := newFixture(t)

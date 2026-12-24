@@ -940,7 +940,8 @@ type Deps struct {
 	// TOP of its terminal — the terminal work already registered with the
 	// shutdown drain, and not one durable stamp written yet. It is what lets a
 	// suite land a deliberate stop exactly in the window the drain covers.
-	// Nil in production, where a terminal runs straight through.
+	// Only this package's tests set it: the program leaves it nil, and a
+	// terminal runs straight through.
 	PauseInTerminal AdmissionPause
 	// Rollout is the deploy, told of a landing ONLY after lease release and
 	// terminal publication.

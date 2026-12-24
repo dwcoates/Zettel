@@ -567,7 +567,7 @@ func TestAMergeThatStepsAsideAndLetsGoLateIsStillTakenBack(t *testing.T) {
 var offFront = logLike{level: "error", op: "daemon.merge.chain", text: "does not stand at the front of its queue"}
 
 // TestAStepAsideWaitsForTheChainDecisionThatReadItsLine covers the 2026-10-31
-// interleaving of TestTwoMergesOfARepositoryAlternateTheTestTurnAndTheirGatesNeverOverlap:
+// interleaving of two merges of one repository whose head failed its gate:
 // the chain read its line with the failing head still admitted first, the
 // head's step aside then took it out of line, and the chain checked that read
 // against a chain that no longer held the head. The step aside's write waits
@@ -968,6 +968,9 @@ func TestAMergeReturningFromAConflictStepAsideNeverEvictsTheRunningMerge(t *test
 	// Act
 	err := c.h.o.returnRemediated(context.Background(), theWorkspace, c.h.repoKey())
 	order := c.lineOrder(t)
+	c.h.db.mu.Lock()
+	behind := c.h.db.returnedBehind
+	c.h.db.mu.Unlock()
 	close(release)
 
 	// Assert
@@ -976,6 +979,9 @@ func TestAMergeReturningFromAConflictStepAsideNeverEvictsTheRunningMerge(t *test
 	}
 	if want := []ids.WorkspaceID{"ws-b", theWorkspace, "ws-c"}; !slices.Equal(order, want) {
 		t.Fatalf("line = %v, want %v: back at the first waiting place, behind the merge running", order, want)
+	}
+	if want := []ids.WorkspaceID{"ws-b"}; !slices.Equal(behind, want) {
+		t.Fatalf("the return named %v as worked on, want %v: the store never puts a return ahead of one", behind, want)
 	}
 	if err := receiveWithin(t, done, "ws-b's admission ending"); err != nil {
 		t.Fatalf("ws-b's admission ended on: %v", err)

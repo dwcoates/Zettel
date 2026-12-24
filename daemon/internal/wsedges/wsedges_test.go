@@ -49,6 +49,98 @@ func (r *recorder) PullRequestOwned(ws ids.WorkspaceID, pr wsm.PullRequestKey) {
 
 var pr = wsm.PullRequestKey{Owner: "acme", Repo: "definitions", Number: 7}
 
+// everyObserver is the program's full set of observers, each one R.
+func everyObserver(r Observer) Observers {
+	return Observers{DerivedNotices: r, FollowNotices: r, IntakeRetirements: r, StandingFinishes: r,
+		Purger: r, BypassTurnEnds: r, TurnLatches: r, Gathers: r}
+}
+
+// hubOf is a hub telling R alone.
+func hubOf(r Observer) *Hub { return &Hub{observers: []Observer{r}} }
+
+// reporting is INNER as the client that tells R alone the edges its writes make.
+func reporting(inner wsm.DB, r Observer, log dlog.Logger) wsm.DB {
+	return reportingDB{DB: inner, hub: hubOf(r), log: log}
+}
+
+func TestNewConnectsEveryObserverToTheClientsWrites(t *testing.T) {
+	// Arrange: every field its own observer.
+	recorders := make([]*recorder, 8)
+	for i := range recorders {
+		recorders[i] = &recorder{}
+	}
+	inner := &closesDB{ws: wsm.Workspace{ID: ws}}
+	_, db, err := New(inner, Observers{DerivedNotices: recorders[0], FollowNotices: recorders[1], IntakeRetirements: recorders[2],
+		StandingFinishes: recorders[3], Purger: recorders[4], BypassTurnEnds: recorders[5], TurnLatches: recorders[6],
+		Gathers: recorders[7]}, dlog.NewTestLogger())
+	if err != nil {
+		t.Fatalf("New: %v", err)
+	}
+
+	// Act
+	if err := db.MarkFinished(context.Background(), ws, wsm.Finish{Outcome: wsm.OutcomeDelivered}); err != nil {
+		t.Fatalf("MarkFinished: %v", err)
+	}
+
+	// Assert
+	for i, r := range recorders {
+		if !slices.Equal(r.got, []string{"finished:ws-1:delivered"}) {
+			t.Errorf("observer %d told %v, want the finish once", i, r.got)
+		}
+	}
+}
+
+func TestNewAnswersAHubTellingEveryObserver(t *testing.T) {
+	// Arrange
+	r := &recorder{}
+	hub, _, err := New(&closesDB{}, everyObserver(r), dlog.NewTestLogger())
+	if err != nil {
+		t.Fatalf("New: %v", err)
+	}
+
+	// Act
+	hub.TurnEnded(ws)
+
+	// Assert
+	if len(r.got) != 8 {
+		t.Fatalf("told %v, want the edge once through each of the 8 observers", r.got)
+	}
+}
+
+func TestNewRefusesAMissingObserverByName(t *testing.T) {
+	tests := []struct {
+		name string
+		drop func(o *Observers)
+	}{
+		{name: "derived notices", drop: func(o *Observers) { o.DerivedNotices = nil }},
+		{name: "follow notices", drop: func(o *Observers) { o.FollowNotices = nil }},
+		{name: "intake retirements", drop: func(o *Observers) { o.IntakeRetirements = nil }},
+		{name: "standing finishes", drop: func(o *Observers) { o.StandingFinishes = nil }},
+		{name: "purger", drop: func(o *Observers) { o.Purger = nil }},
+		{name: "bypass turn ends", drop: func(o *Observers) { o.BypassTurnEnds = nil }},
+		{name: "turn latches", drop: func(o *Observers) { o.TurnLatches = nil }},
+		{name: "gathers", drop: func(o *Observers) { o.Gathers = nil }},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange
+			observers := everyObserver(&recorder{})
+			tt.drop(&observers)
+
+			// Act
+			hub, db, err := New(&closesDB{}, observers, dlog.NewTestLogger())
+
+			// Assert
+			if want := "wsedges: no " + tt.name + " observer"; err == nil || err.Error() != want {
+				t.Fatalf("New = %v, want %q", err, want)
+			}
+			if hub != nil || db != nil {
+				t.Fatalf("New answered a hub %v and a client %v beside its refusal", hub, db)
+			}
+		})
+	}
+}
+
 func TestTheHubTellsEveryObserverEveryEdge(t *testing.T) {
 	tests := []struct {
 		name string
@@ -75,7 +167,7 @@ func TestTheHubTellsEveryObserverEveryEdge(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			// Arrange
 			a, b := &recorder{}, &recorder{}
-			h := New(a, b)
+			h := &Hub{observers: []Observer{a, b}}
 
 			// Act
 			tt.edge(h)
@@ -98,7 +190,7 @@ func TestOnlyALandedOrUnlandedLeavingQueueChangeIsAnEdge(t *testing.T) {
 			r := &recorder{}
 
 			// Act
-			New(r).QueueChanged(merge.QueueChange{Kind: kind, Subject: merge.QueueMember{Workspace: ws}})
+			hubOf(r).QueueChanged(merge.QueueChange{Kind: kind, Subject: merge.QueueMember{Workspace: ws}})
 
 			// Assert
 			if len(r.got) != 0 {
@@ -126,7 +218,7 @@ func TestAMergeLeavingTheQueueUnlandedIsItsSubjectsEviction(t *testing.T) {
 			tt.change.Subject = merge.QueueMember{Workspace: ws}
 
 			// Act
-			New(r).QueueChanged(tt.change)
+			hubOf(r).QueueChanged(tt.change)
 
 			// Assert
 			if !slices.Equal(r.got, []string{tt.want}) {
@@ -157,7 +249,7 @@ func (d *closesDB) MarkFinished(context.Context, wsm.WorkspaceID, wsm.Finish) er
 	return nil
 }
 
-func TestReportingEdgesTellsTheFinishOfAnOpenWorkspace(t *testing.T) {
+func TestTheReportingClientTellsTheFinishOfAnOpenWorkspace(t *testing.T) {
 	tests := []struct {
 		name    string
 		ws      wsm.Workspace
@@ -174,7 +266,7 @@ func TestReportingEdgesTellsTheFinishOfAnOpenWorkspace(t *testing.T) {
 			// Arrange
 			r := &recorder{}
 			inner := &closesDB{ws: tt.ws}
-			db := ReportingEdges(inner, New(r), dlog.NewTestLogger())
+			db := reporting(inner, r, dlog.NewTestLogger())
 
 			// Act
 			err := db.MarkFinished(context.Background(), ws, wsm.Finish{By: wsm.FinishByUser, Outcome: tt.outcome})
@@ -190,7 +282,7 @@ func TestReportingEdgesTellsTheFinishOfAnOpenWorkspace(t *testing.T) {
 	}
 }
 
-func TestReportingEdgesCloseFails(t *testing.T) {
+func TestTheReportingClientCloseFails(t *testing.T) {
 	tests := []struct {
 		name    string
 		inner   *closesDB
@@ -206,7 +298,7 @@ func TestReportingEdgesCloseFails(t *testing.T) {
 			// Arrange
 			r := &recorder{}
 			log := dlog.NewTestLogger()
-			db := ReportingEdges(tt.inner, New(r), log)
+			db := reporting(tt.inner, r, log)
 
 			// Act
 			err := db.MarkFinished(context.Background(), ws, wsm.Finish{By: wsm.FinishByUser, Outcome: wsm.OutcomeAbandoned})
@@ -253,7 +345,7 @@ func (d *linksDB) SetWorkspaceLink(_ context.Context, _ wsm.WorkspaceID, set wsm
 	return []wsm.WorkspaceLink{{URL: set.URL, Label: set.Label}}, nil
 }
 
-func TestReportingEdgesTellsAPullRequestTakenAsTheWorkspacesOwn(t *testing.T) {
+func TestTheReportingClientTellsAPullRequestTakenAsTheWorkspacesOwn(t *testing.T) {
 	const url = "https://github.com/acme/definitions/pull/7"
 	owned := wsm.LinkSet{URL: url, Label: "the definitions change", Owned: true, PullRequest: &pr}
 	tests := []struct {
@@ -276,7 +368,7 @@ func TestReportingEdgesTellsAPullRequestTakenAsTheWorkspacesOwn(t *testing.T) {
 			// Arrange
 			r := &recorder{}
 			inner := &linksDB{owner: tt.owner}
-			db := ReportingEdges(inner, New(r), dlog.NewTestLogger())
+			db := reporting(inner, r, dlog.NewTestLogger())
 
 			// Act
 			links, err := db.SetWorkspaceLink(context.Background(), ws, tt.set)
@@ -292,7 +384,7 @@ func TestReportingEdgesTellsAPullRequestTakenAsTheWorkspacesOwn(t *testing.T) {
 	}
 }
 
-func TestReportingEdgesTellsNothingOfALinkThatFailsToStore(t *testing.T) {
+func TestTheReportingClientTellsNothingOfALinkThatFailsToStore(t *testing.T) {
 	cause := errors.New("disk gone")
 	tests := []struct {
 		name  string
@@ -305,7 +397,7 @@ func TestReportingEdgesTellsNothingOfALinkThatFailsToStore(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			// Arrange
 			r := &recorder{}
-			db := ReportingEdges(tt.inner, New(r), dlog.NewTestLogger())
+			db := reporting(tt.inner, r, dlog.NewTestLogger())
 			set := wsm.LinkSet{URL: "https://github.com/acme/definitions/pull/7", Label: "the definitions change", Owned: true, PullRequest: &pr}
 
 			// Act
@@ -341,7 +433,7 @@ func (d *parentsDB) RestoreParent(context.Context, wsm.ParentChange) (bool, erro
 	return d.stale, d.err
 }
 
-func TestReportingEdgesTellsEveryRetarget(t *testing.T) {
+func TestTheReportingClientTellsEveryRetarget(t *testing.T) {
 	tests := []struct {
 		name  string
 		inner *parentsDB
@@ -373,7 +465,7 @@ func TestReportingEdgesTellsEveryRetarget(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			// Arrange
 			r := &recorder{}
-			db := ReportingEdges(tt.inner, New(r), dlog.NewTestLogger())
+			db := reporting(tt.inner, r, dlog.NewTestLogger())
 
 			// Act
 			err := tt.act(db)
@@ -386,7 +478,7 @@ func TestReportingEdgesTellsEveryRetarget(t *testing.T) {
 	}
 }
 
-func TestReportingEdgesTellsNothingOfARetargetThatFailed(t *testing.T) {
+func TestTheReportingClientTellsNothingOfARetargetThatFailed(t *testing.T) {
 	tests := []struct {
 		name string
 		act  func(db wsm.DB) error
@@ -405,7 +497,7 @@ func TestReportingEdgesTellsNothingOfARetargetThatFailed(t *testing.T) {
 			// Arrange
 			r := &recorder{}
 			cause := errors.New("disk gone")
-			db := ReportingEdges(&parentsDB{err: cause}, New(r), dlog.NewTestLogger())
+			db := reporting(&parentsDB{err: cause}, r, dlog.NewTestLogger())
 
 			// Act
 			err := tt.act(db)

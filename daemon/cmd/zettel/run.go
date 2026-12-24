@@ -815,14 +815,7 @@ func run(ctx context.Context, opts options, h hooks) error {
 	// it runs FIRST of every teardown: no loop is still running when the merge
 	// drain, the watchers or the state client are torn down.
 	var loops runningLoops
-	for _, loop := range built.Background {
-		loops.Go(loop.Name, func() { loop.run(serving, log) })
-	}
-	// THE MERGE QUEUE NOTICES start with the loops, for the same reason, but
-	// on their own lifetime, which ends after the merge drain (above).
-	if built.Notices != nil {
-		built.Notices.Start()
-	}
+	startLoops(serving, &loops, built, log)
 	// THE BRING-UP IS THE ONE BOOT STEP THAT DOES NOT GATE READINESS, and it
 	// starts here: after the bindings and the opening views, because it starts
 	// SESSIONS and a session that pushed into a surface that did not exist
@@ -1761,6 +1754,18 @@ func standDownDisabled(ctx context.Context, log dlog.Logger, standDown func(cont
 		log.Info("daemon.boot.disabled", "the daemon's exit cut the disabled workspaces' stand-down short; the next boot's completes it", dlog.Context{"cause": err.Error()})
 	default:
 		log.Error("daemon.boot.disabled", "a disabled workspace's adopted session was not stood down", dlog.Context{"cause": err.Error()})
+	}
+}
+
+// startLoops starts every loop BUILT owns: its background loops on SERVING,
+// joined through LOOPS, and its merge queue notices, which start with them but
+// run on their own lifetime, ended after the merge drain (noticeLifetime).
+func startLoops(serving context.Context, loops *runningLoops, built *graph, log dlog.Logger) {
+	for _, loop := range built.Background {
+		loops.Go(loop.Name, func() { loop.run(serving, log) })
+	}
+	if built.Notices != nil {
+		built.Notices.Start()
 	}
 }
 

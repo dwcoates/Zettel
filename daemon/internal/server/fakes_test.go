@@ -657,8 +657,9 @@ type fakeVerbs struct {
 	moves   [][2]ids.WorkspaceID
 	moveErr error
 
-	// editorOpens records every relayed open, a workspace file's path or a
-	// daemon file's; openInEditorErr is what OpenInEditor answers.
+	// editorOpens records every relayed open, a workspace file's path (and its
+	// line, when one was asked) or a daemon file's; openInEditorErr is what
+	// OpenInEditor answers.
 	editorOpens     []string
 	openInEditorErr error
 	// feedLinkUnresolved and feedLinkErr are what OpenFeedLink answers.
@@ -1957,8 +1958,12 @@ type filedCall struct {
 	filing wsm.Filing
 }
 
-func (v *fakeVerbs) OpenInEditor(_ context.Context, _ ids.WorkspaceID, path string, _ *uint32) error {
-	v.editorOpens = append(v.editorOpens, "file:"+path)
+func (v *fakeVerbs) OpenInEditor(_ context.Context, _ ids.WorkspaceID, path string, line *uint32) error {
+	open := "file:" + path
+	if line != nil {
+		open += fmt.Sprintf(":%d", *line)
+	}
+	v.editorOpens = append(v.editorOpens, open)
 	return v.openInEditorErr
 }
 

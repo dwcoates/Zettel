@@ -138,6 +138,12 @@ func servingHooks(sequence boot.Sequence) *testHooks {
 // runIn runs the spine against a state root, returning its error.
 func runIn(t *testing.T, root string, adjust ...func(*options)) error {
 	t.Helper()
+	return runHooksIn(t, root, newTestHooks().hooks, adjust...)
+}
+
+// runHooksIn is runIn with the test's own hooks.
+func runHooksIn(t *testing.T, root string, h hooks, adjust ...func(*options)) error {
+	t.Helper()
 	t.Setenv("ZETTEL_FORBID_VENDOR_CALLS", "1")
 	t.Setenv(wsm.EnvTestUnsyncedWrites, "1")
 	t.Setenv(dlog.LevelEnvironment, "info")
@@ -145,7 +151,7 @@ func runIn(t *testing.T, root string, adjust ...func(*options)) error {
 	for _, a := range adjust {
 		a(&opts)
 	}
-	return run(context.Background(), opts, newTestHooks().hooks)
+	return run(context.Background(), opts, h)
 }
 
 // testHolder serves a shared loopback listener, named "daemon", on a control
@@ -1295,6 +1301,37 @@ func TestPrimeOpeningViewsThatFailFailTheBootAtError(t *testing.T) {
 	}
 }
 
+// TestTheServingLoopsStartWithTheirNotices pins that what the graph runs is
+// started at serving: each background loop, and the notices beside them.
+func TestTheServingLoopsStartWithTheirNotices(t *testing.T) {
+	// Arrange
+	built := &graph{
+		Background: []backgroundLoop{{Name: "purge", Run: func(ctx context.Context) error {
+			<-ctx.Done()
+			return ctx.Err()
+		}}},
+		Notices: newNoticeLifetime(func(ctx context.Context) { <-ctx.Done() }),
+	}
+	serving, stop := context.WithCancel(context.Background())
+	var loops runningLoops
+	t.Cleanup(func() {
+		stop()
+		loops.wg.Wait()
+		built.Notices.Stop()
+	})
+
+	// Act
+	startLoops(serving, &loops, built, dlog.NewTestLogger())
+
+	// Assert
+	if got := loops.outstanding(); !slices.Equal(got, []string{"purge"}) {
+		t.Errorf("running loops = %v, want the graph's one", got)
+	}
+	if !built.Notices.started {
+		t.Error("the notices were not started")
+	}
+}
+
 // --- the exit joins the background loops ----------------------------------
 //
 // A loop's iteration reads and writes the state client off its own goroutine.
@@ -1815,13 +1852,6 @@ func runLogRecord(t *testing.T, root, operation, level string) map[string]any {
 // graph owes the merge queue lead a check of (deployCheckHook.deathReaped).
 func runCapturingDeaths(t *testing.T, root string, adjust ...func(*options)) []predecessorDeath {
 	t.Helper()
-	t.Setenv("ZETTEL_FORBID_VENDOR_CALLS", "1")
-	t.Setenv(wsm.EnvTestUnsyncedWrites, "1")
-	t.Setenv(dlog.LevelEnvironment, "info")
-	opts := options{stateDir: root, holder: testHolder(t)}
-	for _, a := range adjust {
-		a(&opts)
-	}
 	th := newTestHooks()
 	var died []predecessorDeath
 	reached := false
@@ -1829,7 +1859,7 @@ func runCapturingDeaths(t *testing.T, root string, adjust ...func(*options)) []p
 		died, reached = p.Died, true
 		return nil, errServed
 	}
-	_ = run(context.Background(), opts, th.hooks)
+	_ = runHooksIn(t, root, th.hooks, adjust...)
 	if !reached {
 		t.Fatal("the spine never reached its graph")
 	}
@@ -2547,6 +2577,62 @@ func TestTheLastMetricsPushPrecedesTheStateClose(t *testing.T) {
 	}
 	if strings.Contains(string(raw), "database is closed") {
 		t.Fatalf("the last push read a closed state client:\n%s", raw)
+	}
+}
+
+// TestTheMergeDrainFindsTheStateClientOpen pins the exit's order: the merge
+// drain, inside which a merge that reached its terminal still makes its last
+// writes, runs before the state client closes.
+func TestTheMergeDrainFindsTheStateClientOpen(t *testing.T) {
+	// Arrange: a graph whose drain makes a merge's kind of write.
+	th := newTestHooks()
+	drained := false
+	var writeErr error
+	th.hooks.Graph = func(_ context.Context, p process) (*graph, error) {
+		return &graph{DrainMerges: func(ctx context.Context) {
+			drained = true
+			writeErr = p.DB.SetDeployHold(ctx, "/repo", true, time.Unix(1, 0))
+		}}, nil
+	}
+
+	// Act
+	_ = runHooksIn(t, shortRoot(t), th.hooks)
+
+	// Assert
+	if !drained {
+		t.Fatal("the exit never drained the merges")
+	}
+	if writeErr != nil {
+		t.Fatalf("a write inside the merge drain = %v, want the state client still open", writeErr)
+	}
+}
+
+// TestTheNoticesOutliveTheMergeDrain pins that a landing reported inside the
+// merge drain is still told: the notifiers stop only after the drain.
+func TestTheNoticesOutliveTheMergeDrain(t *testing.T) {
+	// Arrange
+	th := newTestHooks()
+	var stopped atomic.Bool
+	drained, stoppedAtTheDrain := false, false
+	th.hooks.Graph = func(context.Context, process) (*graph, error) {
+		return &graph{
+			Notices: newNoticeLifetime(func(ctx context.Context) {
+				<-ctx.Done()
+				stopped.Store(true)
+			}),
+			DrainMerges: func(context.Context) { drained, stoppedAtTheDrain = true, stopped.Load() },
+		}, nil
+	}
+
+	// Act
+	_ = runHooksIn(t, shortRoot(t), th.hooks)
+
+	// Assert
+	if !drained || stoppedAtTheDrain {
+		t.Fatalf("drained = %v with the notices stopped = %v, want a drain the notices outlive", drained, stoppedAtTheDrain)
+	}
+	if !stopped.Load() {
+		t.Fatal("the exit never stopped the notices")
 	}
 }
 

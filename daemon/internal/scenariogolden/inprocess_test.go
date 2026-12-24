@@ -26,6 +26,7 @@ import (
 	"zettel/daemon/internal/sessionwatcher"
 	"zettel/daemon/internal/sessionwatcher/watchtest"
 	"zettel/daemon/internal/vocab"
+	"zettel/daemon/internal/wsm"
 	"zettel/logging/clock"
 )
 
@@ -176,6 +177,9 @@ func newInProcess(t *testing.T) *inProcess {
 		Painter:        painter,
 		StripSentinels: prompts.SentinelStripper(log),
 		ResolveImage:   resolveImage,
+		TurnAddresses: func(context.Context, ids.WorkspaceID, []ids.TurnID) (map[ids.TurnID]*wsm.OutputAddress, error) {
+			return nil, nil
+		},
 	})
 	if err != nil {
 		t.Fatalf("build the feed resolver: %v", err)

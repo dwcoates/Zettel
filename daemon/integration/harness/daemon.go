@@ -121,7 +121,7 @@ const HandoverChainTimeout = 3 * DefaultTimeout
 // `with-cpu-load.sh 24` its max was 2.82s; under 48 chunks plus
 // `with-cpu-load.sh 32` (load average ~170 on 16 cores) the passing max was
 // 4.22s, and 16 first-iteration runs of
-// TestATargetThatMovedBeforeCommittingStartsTheMergeOver were cut by the 5s
+// a merge that started over on a moved target were cut by the 5s
 // DefaultTimeout while still advancing: every step logged, no gap between
 // records over 1.54s, the target fast-forwarded at +3.9-4.95s, the terminal
 // row due a few git calls later. That is a bound shorter than the healthy
@@ -423,24 +423,6 @@ type Opts struct {
 	DefaultSettings string
 	// MultiRepoAccountEmail is written into the multi-repo config root.
 	MultiRepoAccountEmail string
-	// NoFake starts the daemon WITHOUT `--fake` and without
-	// ZETTEL_CLAUDE_BIN, so every vendor call site (the classifier's
-	// headless run, the login pty) reaches its real implementation and is
-	// refused by the vendor guard. It is the only way to exercise the
-	// guard's refusal sites; the fake shim is unaffected, since `--node`
-	// still names it.
-	NoFake bool
-	// WithoutFakeShimsHook withholds ZETTEL_FAKE_SHIMS from a NoFake
-	// daemon, leaving the VENDOR GUARD as the only thing that can make a shim
-	// spawn fake.
-	//
-	// It exists for exactly one subject: the rule that the guard IMPLIES fake
-	// shims. A daemon started this way asks its supervisor for a real-vendor
-	// shim, and the run proves the supervisor forces the fake instead of
-	// refusing the spawn -- which is what once made a workspace impossible to
-	// create under the guard. Meaningless without NoFake, since a `--fake`
-	// daemon asks for a fake shim on its own.
-	WithoutFakeShimsHook bool
 	// ExpectEarlyExit stops the harness from failing when the daemon exits on
 	// its own, for the tests whose subject is a refusal to boot.
 	ExpectEarlyExit bool
@@ -868,7 +850,7 @@ func StartDaemon(t testing.TB, opts Opts) *Daemon {
 		Resources:  ResourcesServiceBinary(t),
 	})
 	fakeClaude := NewFakeClaude(t, fakeBin)
-	d.LoginSocket = ensureLoginService(t, d, fakeClaude, opts.NoFake)
+	d.LoginSocket = ensureLoginService(t, d, fakeClaude)
 	// The scripted `git` goes first on the daemon's PATH, so every git fact the
 	// daemon reads comes out of this test's fixture file and the real binary is
 	// never reached.
@@ -935,9 +917,7 @@ func StartDaemon(t testing.TB, opts Opts) *Daemon {
 		"--default-config-dir", d.DefaultConfigDir,
 		"--multi-repo-config-dir", d.MultiRepoConfigDir,
 		"--holder", d.Holder.Control,
-	}
-	if !opts.NoFake {
-		args = append(args, "--fake")
+		"--fake",
 	}
 	if opts.Joining != "" {
 		args = append(args, "--joining", opts.Joining)
@@ -1020,19 +1000,8 @@ func StartDaemon(t testing.TB, opts Opts) *Daemon {
 	env = append(env, TemporaryRegistrationEnv(t)...)
 	// THE VENDOR BINARY IS THE GUARD'S OTHER HALF. Left unset, the login pty
 	// falls back to the default `claude` and the guard refuses it; naming the
-	// fake claude is what makes the ordinary tests spawn something harmless.
-	// NoFake therefore withholds it deliberately.
-	if !opts.NoFake {
-		env = append(env, "ZETTEL_CLAUDE_BIN="+fakeClaude)
-	} else if !opts.WithoutFakeShimsHook {
-		// The SHIMS stay fake even with the whole stack's fake mode off:
-		// --node names the fake shim, but the daemon cannot know that. The
-		// vendor guard would force the fake by itself; the hook is stated
-		// anyway so the ordinary NoFake test does not depend on that rule
-		// while exercising something else. WithoutFakeShimsHook withholds it
-		// for the one test whose subject IS that rule.
-		env = append(env, "ZETTEL_FAKE_SHIMS=1")
-	}
+	// fake claude is what makes the tests spawn something harmless.
+	env = append(env, "ZETTEL_CLAUDE_BIN="+fakeClaude)
 	// COVERAGE, WHEN THE RUN ASKED FOR IT. GOCOVERDIR is this daemon's own
 	// counter directory; NODE_V8_COVERAGE is inherited by every shim the
 	// daemon spawns (shimclient.spawnEnv copies the daemon's environment
@@ -2249,18 +2218,6 @@ func (d *Daemon) SocketPath(ws *workspacev1.WorkspaceRef) string {
 func (d *Daemon) WriteShimProfile(dir string, profile any) {
 	d.t.Helper()
 	writeJSON(d.t, filepath.Join(d.ProfileDir, profileFileName(dir)), profile)
-}
-
-// WriteDefaultShimProfile scripts EVERY fake shim this daemon spawns, whatever
-// workspace it serves (fakeshim's `default.json` fallback).
-//
-// It exists for the workspace whose dir the test does not know in advance: a
-// CREATE mints the dir, so there is no key to write a per-workspace profile
-// under until the verb whose behavior is under test has already run. A
-// per-workspace profile still wins over this one.
-func (d *Daemon) WriteDefaultShimProfile(profile any) {
-	d.t.Helper()
-	writeJSON(d.t, filepath.Join(d.ProfileDir, "default.json"), profile)
 }
 
 // ExpectFileUnchanged asserts a file still holds exactly `want` once the

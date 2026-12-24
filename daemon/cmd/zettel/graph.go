@@ -451,7 +451,7 @@ func buildGraph(ctx context.Context, p process) (*graph, error) {
 	//
 	// EVERY CLOSE AND EVERY NEWLY OWNED PULL REQUEST IS AN EDGE: the state
 	// client every component below holds is the one whose MarkFinished and
-	// SetWorkspaceLink tell the edges (wsedges.ReportingEdges), so no path can
+	// SetWorkspaceLink tell the edges (wsedges.New), so no path can
 	// close a workspace, or store an owned pull request, untold. Each observer only appends;
 	// its loop runs on the notice lifetime, handed the prompt handler built
 	// below.
@@ -511,8 +511,20 @@ func buildGraph(ctx context.Context, p process) (*graph, error) {
 		Clock:   clock.System{},
 		Log:     p.Surfaces,
 	})
-	edges := wsedges.New(derivedNotices, followNotices, intakeRetirements, standingFinishes, purger, bypassTurnEnds, turnEnds, gathers.Edges())
-	p.DB = wsedges.ReportingEdges(p.DB, edges, log)
+	edges, reportingDB, err := wsedges.New(p.DB, wsedges.Observers{
+		DerivedNotices:    derivedNotices,
+		FollowNotices:     followNotices,
+		IntakeRetirements: intakeRetirements,
+		StandingFinishes:  standingFinishes,
+		Purger:            purger,
+		BypassTurnEnds:    bypassTurnEnds,
+		TurnLatches:       turnEnds,
+		Gathers:           gathers.Edges(),
+	}, log)
+	if err != nil {
+		return nil, fmt.Errorf("zettel: connect the lifecycle edges: %w", err)
+	}
+	p.DB = reportingDB
 
 	judge, err := buildJudge(p.Contracts, guard, headlessClient, paths.PromptsDir, log)
 	if err != nil {
@@ -779,7 +791,7 @@ func buildGraph(ctx context.Context, p process) (*graph, error) {
 		// only while the Slack features are on (buildSlack).
 		gnsRenewer, slackChannels, err = buildSlack(ctx, slackParams{
 			On:      p.Opts.features,
-			Mocked:  p.Contracts.Fake() || p.Contracts.ForbidVendorCalls() || fakeShims(),
+			Mocked:  p.Contracts.Fake() || p.Contracts.ForbidVendorCalls(),
 			Browser: browser, Scripts: scripts, Home: home,
 			WorkEmail: func(ctx context.Context) (string, error) {
 				work, err := accounts.Read(ctx, p.Opts.multiRepoConfigDir)
@@ -1068,7 +1080,7 @@ func buildGraph(ctx context.Context, p process) (*graph, error) {
 		// vendor it hears nothing, so a suite's daemon never reacts to the
 		// host's real network.
 		openNetworkEvents := netwatch.OpenSystem
-		if p.Contracts.Fake() || fakeShims() {
+		if p.Contracts.Fake() {
 			openNetworkEvents = netwatch.Silent
 		}
 		networkWatch, err = netwatch.New(openNetworkEvents, log)
@@ -1162,7 +1174,7 @@ func buildGraph(ctx context.Context, p process) (*graph, error) {
 			MainJS:       paths.ShimMain,
 			ShimBundle:   shimBundle,
 			LockDir:      paths.RunDir,
-			Fake:         p.Contracts.Fake() || fakeShims(),
+			Fake:         p.Contracts.Fake(),
 			ForbidVendor: p.Contracts.ForbidVendorCalls(),
 			StartBound:   startBound,
 			StartWatcher: startWatcher,
@@ -1773,7 +1785,6 @@ func buildGraph(ctx context.Context, p process) (*graph, error) {
 		RestoreModel:       verbsRef.restoreModel,
 		ApplyModel:         verbsRef.applyModel,
 		PauseAfterCapture:  capturePause(p.Surfaces.Global()),
-		PauseInTerminal:    terminalPause(ctx, p.Surfaces.Global()),
 		TurnInFlight:       turnInFlight(fleet),
 		Rollout:            deployer,
 		Standing:           mergeStanding{Controller: rolloutController, ownership: ownership},
@@ -2088,8 +2099,7 @@ func buildGraph(ctx context.Context, p process) (*graph, error) {
 
 	// THE ROUTING BRIEF'S UPDATER rewrites the brief the classifier reads
 	// and commits it in the checkout that holds it, one update at a time.
-	classifierPrompt, err := classifierupdate.New(headlessClient, git, classifierupdate.OnDisk{},
-		paths.PromptsDir, log)
+	classifierPrompt, err := buildClassifierPrompt(headlessClient, git, paths, log)
 	if err != nil {
 		return nil, fmt.Errorf("zettel: build the classifier prompt updater: %w", err)
 	}
@@ -2186,11 +2196,23 @@ func buildGraph(ctx context.Context, p process) (*graph, error) {
 			return chessBoards.Run(ctx, feedResolver.RefreshChessBoards)
 		})},
 	}
-	log.Debug(graphOperation, "the component graph is built", dlog.Context{
-		"joining": p.Opts.joining != "",
+	// THE NOTIFIERS' LOOPS end on a lifetime of their own (noticeLifetime).
+	notices, err := newNotifierLifetime(notifierLoops{
+		QueueNotices:      func(ctx context.Context) { queueNotices.Run(ctx, routed) },
+		DerivedNotices:    func(ctx context.Context) { derivedNotices.Run(ctx, routed) },
+		ConfigMonitor:     func(ctx context.Context) { configMonitor.Run(ctx, routed) },
+		FollowNotices:     func(ctx context.Context) { followNotices.Run(ctx, routed) },
+		Gathers:           func(ctx context.Context) { gathers.Run(ctx, routed) },
+		MainSync:          func(ctx context.Context) { mainSync.Run(ctx, routed) },
+		IntakeRetirements: intakeRetirements.Run,
+		StandingFinishes:  standingFinishes.Run,
+		BypassTurnEnds:    bypassTurnEnds.Run,
 	})
+	if err != nil {
+		return nil, fmt.Errorf("zettel: build the notifiers' loops: %w", err)
+	}
 
-	return &graph{
+	built := &graph{
 		Server: server.Deps{
 			AccountRootFor: accounts.ConfigDirFor,
 			DeployConfig:   deployConfig,
@@ -2390,24 +2412,27 @@ func buildGraph(ctx context.Context, p process) (*graph, error) {
 		DrainStarts:       fleet.DrainStarts,
 		DrainLandings:     deployer.DrainLandings,
 		DrainMerges:       mergeOrchestrator.Drain,
-		Notices: newNoticeLifetime(func(ctx context.Context) {
-			runNotifiers(ctx,
-				func(ctx context.Context) { queueNotices.Run(ctx, routed) },
-				func(ctx context.Context) { derivedNotices.Run(ctx, routed) },
-				func(ctx context.Context) { configMonitor.Run(ctx, routed) },
-				func(ctx context.Context) { followNotices.Run(ctx, routed) },
-				func(ctx context.Context) { gathers.Run(ctx, routed) },
-				func(ctx context.Context) { mainSync.Run(ctx, routed) },
-				intakeRetirements.Run,
-				standingFinishes.Run,
-				bypassTurnEnds.Run)
-		}),
+		Notices:           notices,
 		StopShims:         stopEveryShim(fleet, supervisor, rootLossShimStopBound),
 		AwaitCreates:      awaitCreatesAtExit(creates, holdoutWarnEvery, clock.System{}.After, log),
 		StandDownDisabled: verbs.StandDownDisabled,
 		SettleBoot:        settleThenCheck(freshBootSettle(p.Opts.joining != "", rolloutController), deployCheck, standingFinishes),
 		StateAlone:        freshBootAlone(p.Opts.joining != "", rolloutController),
-	}, nil
+	}
+	_, compacts := enqueueCompactions.Load()
+	_, tellsMerges := mergeMover.Load()
+	if err := requireConnections(
+		connection{"the merge drain at its exit", built.DrainMerges != nil},
+		connection{"the merge queue its cold gates tell", coldGates != nil},
+		connection{"the prompt handler its enqueue compactions ask", compacts},
+		connection{"the merge queue its lease edges tell", tellsMerges},
+	); err != nil {
+		return nil, err
+	}
+	log.Debug(graphOperation, "the component graph is built", dlog.Context{
+		"joining": p.Opts.joining != "",
+	})
+	return built, nil
 }
 
 // envMultiRepoRoot selects the multi-repo account root for a workspace under
@@ -2628,23 +2653,6 @@ func turnInFlight(fleet *workspace.Fleet) func(ids.WorkspaceID) (ids.TurnID, boo
 	}
 }
 
-// FakeShimsEnv forces every shim spawn into the shim's offline scripted SDK
-// WITHOUT putting the whole stack in fake mode. It is a TEST HOOK, and the one
-// seam that lets a suite exercise a REAL vendor call site — the classifier's
-// headless run — against a live session: whole-stack fake mode makes the
-// classifier scripted too, and turning it off makes the shim spawn a vendor
-// call the guard refuses before any session exists.
-//
-// It can only turn fake ON. Nothing about it can make a production spawn less
-// fake than the contract already says it is.
-const FakeShimsEnv = "ZETTEL_FAKE_SHIMS"
-
-// fakeShims reports whether the shim-only fake hook is set.
-func fakeShims() bool {
-	value := os.Getenv(FakeShimsEnv)
-	return value != "" && value != "0" && !strings.EqualFold(value, "false")
-}
-
 // buildJudge builds the interjection classifier: the scripted one under the
 // whole stack's fake mode, the vendor-backed one otherwise. The vendor guard
 // refuses the real one when vendor calls are forbidden, which is why it is
@@ -2654,6 +2662,12 @@ func buildJudge(contracts envc.Contracts, guard envc.VendorGuard, runner headles
 		return classifier.NewFake(), nil
 	}
 	return classifier.New(guard, runner, promptsDir, log, clock.System{})
+}
+
+// buildClassifierPrompt builds the routing brief's updater over the prompts
+// directory the classifier reads its brief from.
+func buildClassifierPrompt(runner headless.Runner, git classifierupdate.Git, paths paths, log dlog.Logger) (*classifierupdate.Updater, error) {
+	return classifierupdate.New(runner, git, classifierupdate.OnDisk{}, paths.PromptsDir, log)
 }
 
 // buildImperativeJudge builds the judge of whether a prompt to a workspace
@@ -2709,40 +2723,6 @@ func capturePause(log dlog.Logger) merge.AdmissionPause {
 		}
 		log.Info(op, "holding the merge run after the displaced capture", fields)
 		<-ctx.Done()
-	}
-}
-
-// MergeTerminalPauseEnv names the rendezvous file the TEST-ONLY terminal pause
-// writes and then holds a merge run on, inside its terminal and before its
-// first durable stamp. It is what lets a suite stop the daemon exactly in the
-// window the shutdown drain covers. UNSET IN PRODUCTION: with no rendezvous
-// named, the orchestrator gets a nil pause and the code below is never
-// reached.
-const MergeTerminalPauseEnv = "ZETTEL_MERGE_PAUSE_IN_TERMINAL"
-
-// terminalPause builds the test-only terminal pause, or nil when the knob
-// names no rendezvous. It holds on the SERVING lifetime rather than on the
-// run's own context — the run's context is the pump's, which nothing cancels —
-// so the held terminal resumes the instant the daemon starts its orderly exit,
-// which is the whole point: the stamps then race the store's close, and the
-// drain is what decides the outcome. A rendezvous file that cannot be written
-// is an ERROR and the run is NOT held, because a pause whose signal never
-// reached the test would hang the suite with nothing said about why.
-func terminalPause(serving context.Context, log dlog.Logger) merge.AdmissionPause {
-	const op = "daemon.merge.terminal_pause"
-	path := os.Getenv(MergeTerminalPauseEnv)
-	if path == "" {
-		return nil
-	}
-	return func(_ context.Context, ws ids.WorkspaceID) {
-		fields := dlog.Context{dlog.KeyWorkspaceID: string(ws), "rendezvous": path}
-		if err := os.WriteFile(path, []byte(string(ws)), 0o644); err != nil {
-			log.Error(op, "the merge terminal rendezvous file could not be written; the run is not held",
-				dlog.Context{dlog.KeyWorkspaceID: string(ws), "rendezvous": path, "error": err.Error()})
-			return
-		}
-		log.Info(op, "holding the merge run inside its terminal", fields)
-		<-serving.Done()
 	}
 }
 

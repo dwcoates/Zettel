@@ -84,11 +84,6 @@ the vendor (`ZETTEL_FORBID_VENDOR_CALLS=1` in every process).
 - LAUNCHER FAILURE: the fake browser and every other recorder executable take
   `SetExitCode(n)`, so `OpenExternal`'s `launch_failed` arm is driven by a
   launcher that really exits non-zero rather than by a stub.
-- VENDOR-GUARD REFUSAL SITES: `Opts.NoFake` starts the daemon WITHOUT `--fake`
-  and withholds `ZETTEL_CLAUDE_BIN`, so the classifier's headless run and
-  the login pty reach their real implementations and `envc.VendorGuard` refuses
-  them naming the site. It is the only way to exercise a guarded site; the fake
-  shim is unaffected, since `--node` still names it.
 - FLUSH-ON-ACCEPT: `Stream.AwaitHeaders` reads Connect's response headers,
   which arrive only when the server FLUSHES them. Nothing else on the wire
   separates a stream that is open with no view yet from one that never
@@ -289,38 +284,20 @@ the vendor (`ZETTEL_FORBID_VENDOR_CALLS=1` in every process).
   `disconnected.severed` and the roster to `severed`; the daemon redials
   forever with backoff; the fake exiting flips to `dead` and stops redials
 
-### merge_test.go (fake git; each fixture repository commits a `.zettel/lifecycle.yaml`, hooks alone by default and Zettel's own through `Repo.DeploysAsZettel`)
-- FinishWorkspace on a workspace without layout facts is refused pre-state
-- enqueue: queue tab row on the merge bubble's sub-feed, footer
-  `merging.queued{position,depth}`, roster `merge_queued`; a second
-  workspace in the same repo queues behind; pause/resume/evict via
-  UpdateMergeQueue
-- Interrupt while queued and idle answers `merge_queue_offered` and raises
-  `FeedMerge.queue_offer` on the pinned head; AnswerMergeQueueOffer
-  {evict} evicts, {prioritize} runs it next, {cancel} keeps it and clears
-  the question
-- Zettel's deploy config: a pre-deploy prompt hook's tab (when configured) runs the session
-  under the lease with origin MERGE_BEFORE_ACTION and its rows parented to
-  the tab (output address); merge tab narrates the no-ff commit; a
-  conflicting branch opens a conflict section on its commit's subtab of the
-  rebasing tab, the agent is prompted once
-  with the brief from prompts/ (assert the placeholders were spliced),
-  then parked: host composer `merge_parked`, footer `merging.parked`, a
-  SubmitPrompt while parked lands in that commit's subtab (not refused, not a
-  session turn)
-- tests tab runs `bin/test-all.sh --suites …` (a fake test-all.sh in the
-  repo records its args and exits per a control file): pass → settled; fail
-  → a fixing sub-subtab under the failed run's subtab with the brief, then
-  parked on escalation; no re-run on flake
-- a post-deploy hook failure fails the deploy and keeps the landing
-- landed: FeedMergeSuccess{commit}, footer `merging.merged`, roster `merged`,
-  recently_merged, worktree removed only after the terminal push; the
-  merge ledger holds the tab intervals; a landing on main runs the deploy
-  hook, whose script asks for the rollout (assert via the fake deploy build)
-- a hooks-only config runs only its hooks, and never rolls out
-- a merge in flight across a daemon restart is resumed or loudly failed
-  (never a stuck lease)
-- missing brief file fails the step loudly
+### merge_test.go, merge_shutdown_test.go (fake git; each fixture repository commits a `.zettel/lifecycle.yaml`, hooks alone by default and Zettel's own through `Repo.DeploysAsZettel`)
+- one real merge lands through the running daemon and every surface shows it:
+  FeedMergeSuccess{commit}, footer `merging.merged`, the roster's
+  recently_merged, no desktop banner, the deploy hook's rollout (the fake
+  deploy build), and the worktree removed after the terminal push
+- on its way it runs a pre-deploy prompt hook's tab: the session's turn starts
+  under the lease with origin MERGE_BEFORE_ACTION, its rows are parented to the
+  tab (output address) and never on the root feed, and the tab settles
+- a merge running in one live daemon crosses a handover and lands in the
+  successor, under its lease and with its gate's run still going
+- everything else a merge does (the queue and its verbs, conflicts, the test
+  gate and its fixing turns, displaced turns, holds, versions, recovery after a
+  restart) is `internal/merge`'s unit suite's, and the order of the daemon's
+  exit is `cmd/zettel`'s
 
 ### drain_rollout_test.go
 - UpdateShutdownSchedule{schedule{at, reason}} pushes drain_scheduled on
@@ -362,18 +339,10 @@ the vendor (`ZETTEL_FORBID_VENDOR_CALLS=1` in every process).
 
 ### create_test.go
 - CreateWorkspace standard: slug derived from the initial prompt, branch
-  and worktree created off the default branch, layout facts recorded,
-  registration only after materialization, initial prompt submitted with
-  origin WORKSPACE_CREATED; base_ref honored; a bad base_ref refused; name
-  supplied wins; a parent makes the child nest under it and its merge
-  target the parent's worktree; fork ports the parent's transcript (the
-  fake transcript file appears under the child's config root project dir)
-  and StartSession(resume) is sent
-- one-shot: prompt decorated from the repository's policy (assert the
-  preamble, the commission and the completion directive); no finish action is
-  recorded and none is taken on completion
-- merge_actions recorded and read back by a later merge
-- ungated permission mode without allow_ungated refused
+  and worktree created off the default branch, and the initial prompt submitted
+  to a fresh session of a real shim process with origin WORKSPACE_CREATED;
+  every refusal, form and option of a create is `internal/workspace`'s and
+  `internal/server`'s unit suites'
 
 ### host_notifications_test.go
 - a completed turn raises the completed banner over the model's summary; on
@@ -408,8 +377,7 @@ audit's charge can be reconciled against the files.
 - HOLD ARMS: `uninterruptible_turn` (a /clear's turn open) reaches the tray
   with NO classifying push and refuses release; a revival-time entry carries
   `session_starting` and refuses release; `AnswerMergeQueueOffer` with nothing
-  standing answers `no_offer_standing`; `UpdateMergeQueue{evict}` retires a
-  standing merge-queue question.
+  standing answers `no_offer_standing`.
 - ACCOUNT ROUTING: the topbar email and `HostVendorClaude.config_dir` are each
   asserted for a workspace inside the multi-repo root and one outside it; a
   fork created outside the root does not inherit its parent's account.
@@ -460,10 +428,6 @@ audit's charge can be reconciled against the files.
   account root share one pty and one banner; one inside `MULTI_REPO_ROOT` and
   one outside get two. `CloseLogin` with nothing open succeeds, and a vendor
   binary that cannot be spawned answers `spawn_failed`.
-- THE VENDOR GUARD'S TWO REFUSAL SITES are exercised under `Opts.NoFake`: a
-  prompt needing classification is HELD with `hold_for_turn_end` (never the
-  producer-less `classification_error`) and an ERROR under
-  `daemon.promptqueue.classify`; `OpenLogin` is refused naming "login".
 - SELF-RELOAD NEEDS BOTH HALVES: a sibling worktree of the self repository runs
   the Emacs method but triggers no deploy, and a one-shot's merge on any
   other repository triggers none either.
@@ -480,11 +444,6 @@ audit's charge can be reconciled against the files.
   disjunction: `submitting`, `clearing`, `compacting`, `interrupted`,
   `degraded`, `vendor_blocked` and `merge_failed`, each driven from its own
   real cause.
-- THE DISPLACED TURN'S NON-BOUNCE HALF is expressed by count: the displaced
-  turn is captured at lease acquisition and resubmitted EXACTLY ONCE at release
-  (`StartTurn` reaches exactly two, never three), with the resubmission's
-  origin `PROMPT_ORIGIN_MERGE_DISPLACED_TURN_RESUME`. Only the crash-window
-  half stays skipped.
 - HANDOVER ARMS: `participant_not_expected` for a client that was not open at
   the announcement, and `no_transfer_announced` for an `AdoptWebWorkspace` on a
   plain boot, logged at INFO.

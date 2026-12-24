@@ -179,8 +179,7 @@ if opts.ShimMain != "" {
 // ZETTEL_STORE_SOCKET env line are built (both already read d.StoreSocket).
 ```
 
-Nothing else changes: `--fake` still gets passed by default (`opts.NoFake`
-false, unchanged), `ZETTEL_CLAUDE_BIN` still points at the fake `claude`
+Nothing else changes: `--fake` still gets passed, `ZETTEL_CLAUDE_BIN` still points at the fake `claude`
 (the e2e suite never exercises the login pty or the classifier — those stay
 out of scope, see B), the scripted fake `git` STAYS on `PATH` exactly as in
 `daemon/integration` (ruling 4 REVERSED: this suite mocks every external
@@ -597,20 +596,13 @@ because a real external tool executes is a SPEC ERROR, not a tradeoff.
 
 ### Harness helpers landed by overhaul/integration (a091a9b98)
 
-`overhaul/integration` added two helpers to `daemon/integration/harness`.
-They are merged into this branch; writers must know which one applies here.
+`overhaul/integration` added a helper to `daemon/integration/harness`.
 
 - **`(*Daemon) DisplacedTurnCount() int`** (`wsmdb.go`) — USABLE AS-IS. It
   reads the daemon's own database (`SELECT count(*) FROM turns WHERE
   displaced = 1`) through `WithDB`, so it is independent of git entirely. The
   merge-queue area (§C, displaced turns) SHOULD use it rather than
   re-deriving the count.
-- **`(*Repo) SetDirty(worktreeDir string, dirty bool)`** (`repo.go`) —
-  USABLE, and the CORRECT way to make a worktree dirty here. It mutates the
-  scripted `fakegit.State`, which is precisely what this suite runs against
-  now that the real-git ruling is reversed. (An earlier revision of this
-  document marked it NOT USABLE; that applied only under the withdrawn
-  real-git ruling.)
 
 ### Two harness invariants, self-checked before any test runs
 

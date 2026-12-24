@@ -345,7 +345,7 @@ func TestTheHarnessKillsAStoppedGroupThroughOneHelper(t *testing.T) {
 }
 
 // TestNoTurnCountWaitCountsTheTurnEndedOperation pins that a wait for N turns
-// counts their durable closes (AwaitTurnsClosed): one turn's close writes
+// never counts the operation that ends them: one turn's close writes
 // several OpTurnEnded records, so a count of the operation is met before the
 // N-th turn has left the watcher.
 func TestNoTurnCountWaitCountsTheTurnEndedOperation(t *testing.T) {
@@ -371,7 +371,7 @@ func TestNoTurnCountWaitCountsTheTurnEndedOperation(t *testing.T) {
 
 	// Assert
 	if len(found) != 0 {
-		t.Fatalf("integration tests count harness.OpTurnEnded records instead of AwaitTurnsClosed: %v", found)
+		t.Fatalf("integration tests count harness.OpTurnEnded records, which one turn writes several of; wait for each turn by its id: %v", found)
 	}
 }
 

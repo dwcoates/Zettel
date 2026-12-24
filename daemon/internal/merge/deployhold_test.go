@@ -231,17 +231,13 @@ func TestTheBootRecordsEachRegisteredRepositorysInheritedHold(t *testing.T) {
 	// Arrange
 	h := newHarness(t)
 	h.heldWith(2)
-	registered, err := h.o.registeredQueues(context.Background(), "daemon.merge.recover")
-	if err != nil {
-		t.Fatal(err)
-	}
 
 	// Act
-	err = h.o.recordInheritedHolds(context.Background(), registered)
+	err := h.o.Recover(context.Background())
 
 	// Assert
 	record, ok := dlog.FindRecord(h.logs.Records(), dlog.RecordQuery{Level: dlog.LevelInfo, Operation: "daemon.merge.recover", Message: "a repository's deploy stage is held: its deploys land, and skip their deploy hook until it is released"})
-	if err != nil || !ok || record.Context["repository"] != h.repoRoot || record.Context["skipped"] != 2 {
-		t.Fatalf("recordInheritedHolds = %v, records %+v; want the held repository recorded with its skips", err, h.logs.Records())
+	if err != nil || !ok || record.Context["repository"] != h.repoRoot || record.Context["skipped"] != 2 || record.Context["held_since"] != time.Unix(1, 0) {
+		t.Fatalf("Recover = %v, records %+v; want the held repository recorded with its start and its skips", err, h.logs.Records())
 	}
 }

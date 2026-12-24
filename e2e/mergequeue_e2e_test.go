@@ -8,7 +8,7 @@
 //
 // GIT IS THE SCRIPTED FAKE the daemon harness already installs (project-lead
 // reversal, 2026-09-02): World never sets Opts.SkipFakeGit, so
-// harness.NewRepo/harness.Register/(*Repo).ScriptConflict/(*Repo).SetDirty
+// harness.NewRepo/harness.Register/(*Repo).ScriptConflict
 // are exactly the primitives daemon/integration/merge_test.go itself uses.
 // The two-parent --no-ff commit, the landed range, a conflicted index and
 // MERGE_HEAD, revert, worktree prune, porcelain markers, GIT_DIR precedence
@@ -62,9 +62,8 @@ import (
 )
 
 // ---------------------------------------------------------------------------
-// Shared fixtures and helpers. Mirrors daemon/integration/merge_test.go's
-// own mergeRepositoryRef/mergeCreateChild/mergeBranchOf, adapted to World
-// (real store/sidecar/real shim) instead of harness.Daemon's fake shim: a
+// Shared fixtures and helpers, on World (real store/sidecar/real shim)
+// instead of harness.Daemon's fake shim: a
 // child's turns run the real shim's default scenario rather than a
 // hand-pushed ShimControl frame.
 // ---------------------------------------------------------------------------
@@ -260,13 +259,10 @@ func (fw *mqFeedWatch) AwaitRow(what string, pred func(*frontendv1.FeedRow) bool
 //
 // A LANDED merge tears its workspace down (releasing the lease by closing
 // the workspace), which cannot be the shape this test drives: there would be
-// no session left to resubmit onto. daemon/integration/merge_test.go's own
-// working test for this exact sentence
-// (TestADisplacedUserTurnIsResubmittedExactlyOnceAcrossADaemonBounce) never
-// lets its merge land either — it crashes the daemon inside the window
-// between the capture and everything that would close it, which is BEFORE the
-// merge's first progress record, so the restart has no step to resume it at:
-// it runs again from the queue, and it is the boot-time recovery sweep
+// no session left to resubmit onto. So this step crashes the daemon inside the
+// window between the capture and everything that would close it, which is BEFORE
+// the merge's first progress record, so the restart has no step to resume it
+// at: it runs again from the queue, and it is the boot-time recovery sweep
 // (internal/merge/recover.go's recoverDisplaced) that performs the resubmit.
 //
 // THE CRASH LANDS IN A HELD WINDOW, NEVER A RACED ONE. zettel's own
@@ -385,9 +381,7 @@ func testDisplacedTurnCapturedEndedThenResubmittedExactlyOnce(t *testing.T) {
 	d2Opts.ExpectWarnings = append(d2Opts.ExpectWarnings, mqExpectedBounceWarnings...)
 	d2 := harness.StartDaemon(t, d2Opts)
 	// Re-point World at the new process: every w.Client()/w.WatchFeed/... call
-	// from here on reaches d2, exactly as
-	// daemon/integration/merge_test.go's own displacedTurnAcrossABounce
-	// rebinds its fixture's `d` field after the bounce.
+	// from here on reaches d2.
 	w.Daemon = d2
 	d2.AwaitRunLogOperation("daemon.merge.recover")
 	// Assert: the boot sweep resubmitted the displaced turn EXACTLY ONCE,

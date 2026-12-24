@@ -573,13 +573,6 @@ func (s *ShimControl) PushAgentFrameAt(agent, pointer string, f *conversationv1.
 	s.PushAgentFrameStamped(agent, EntryStamp{Pointer: pointer}, f)
 }
 
-// PushAgentFrameIn delivers one agent frame STAMPED with the turn it was
-// produced within, as the real shim stamps every row of an open turn.
-func (s *ShimControl) PushAgentFrameIn(agent, turn string, f *conversationv1.AgentFrame) {
-	s.t.Helper()
-	s.PushAgentFrameStamped(agent, EntryStamp{Turn: turn}, f)
-}
-
 // PushAgentFramePlaced delivers one agent frame whose entry sits at AT_MS in
 // its conversation (HistoryEntryAt.recorded_place), as the real shim states a
 // place for every entry it serves. An empty agent addresses the frame's own

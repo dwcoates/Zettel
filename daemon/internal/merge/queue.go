@@ -1870,8 +1870,8 @@ func (o *orchestrator) isDraining() bool {
 // IT IS WHAT MAKES "draining" AN EXCLUSION RATHER THAN A HINT. The pump used
 // to READ the flag and then go on to read the store, so a drain that began in
 // between closed the state client under the pump's next read (measured:
-// `daemon.wsm.merge_queue: refused the read ... sql: database is closed` in
-// TestStoppingTheDaemonInsideAMergesTerminalStampsTheLandingWithNoFailedWrites).
+// `daemon.wsm.merge_queue: refused the read ... sql: database is closed` in a
+// daemon stopped inside a merge's terminal).
 // The step is registered under the same lock the drain sets the flag under,
 // and the drain waits for every registered step before it returns.
 func (o *orchestrator) enterAdmission() bool {

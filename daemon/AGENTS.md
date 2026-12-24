@@ -280,23 +280,17 @@ mechanics (`integration/shareddaemon_test.go`).
   `newInGroup(t, group)` or `newRegisteredInGroup(t, group)`, one daemon per
   `daemonGroup`, its cases running one at a time. The groups are
   `groupAccountUsage` (a rate-limit event moves the one account's usage,
-  and a refusal blocks it), `groupBackloggedKeepalives`
-  (SendBackloggedKeepalives asks every backlogged shim of the daemon),
-  `groupLoginTerminal` (one login terminal per account root),
+  and a refusal blocks it), `groupLoginTerminal` (one login terminal per account root),
   `groupSignInRequest` (a turn ending on a failure a sign-in cures asks
   every strip of the one login to sign in) and
   `groupDerived` (a case creating a child or a fork, whose notice reaches its
-  source after the case: `newDerivingDaemon`, `newDerivingOpened`). A new
+  source after the case: `newDerivingOpened`). A new
   precondition is a new `daemonGroup`
   constant, never a daemon for one case.
 - **A fresh daemon (`newOpened`, `newRegistered`, `harness.StartDaemon`) is
   only for a case whose subject is the daemon's own lifecycle**: startup,
   restart, handover, crash, shutdown, or a boot-time option or environment
-  (`harness.Opts` other than the default). Its fixture line says so. The one
-  other reason is a create that fails in a way the daemon reports to the
-  repository's main worktree (`newReportedCreateDaemon`): the report reopens
-  that workspace after the case is answered, which a slice's retirement
-  would race.
+  (`harness.Opts` other than the default). Its fixture line says so.
 - **A case reads the run log through its own records**
   (`Daemon.AwaitOwnRunLogRecord`, `Daemon.OwnRunLog`): a view owns a record
   naming a workspace it registered, by `workspace_dir` or, for a central
@@ -719,7 +713,6 @@ ending row, live and on replay.
 | `ZETTEL_EXIT_PROFILE_DIR` | test only | a directory the daemon profiles its WHOLE LIFE into: a CPU profile starts at boot and is written as `daemon-<pid>.cpu.pprof` when the daemon stops (`zettel/logging/profiling`, `Arm`; `daemon.profiling.exit_started` and `exit_stopped`). Every shim it spawns inherits it and writes `shim-<pid>.cpuprofile`. A daemon started with it arms no profiling session. A profiling test run sets it on every daemon a test starts (`integration/harness/profile.go`); see "Profiler labels" |
 | `MULTI_REPO_ROOT` | contract | a workspace whose main repo is under it uses the multi-repo account root |
 | `ZETTEL_TEMPORARY_REGISTRATION_TEST_ROOT` | test only | the ONE directory beneath which a test-run daemon may register directories inside a temporary root, which the registry otherwise refuses (owner ruling 2026-10-06, `internal/tempdirs`: `os.TempDir()`, `/tmp`, `/var/tmp`, `/var/folders`, canonicalized). It must lie strictly beneath a temporary root and not be one. It is honored ONLY with `ZETTEL_FORBID_VENDOR_CALLS` set; set without it, it is a BOOT REFUSAL. The integration harness names its run root and moves the daemon's `TMPDIR` to `<run root>/daemon-tmp`; unit-test binaries that open a real registry run through `tempdirstest.Main`. A test-run daemon that refuses a temporary folder with NO test root records ERROR `daemon.refusal.temporary_seam_missing`, so a launcher that forgot the seam fails its warning sweep instead of passing silently |
-| `ZETTEL_FAKE_SHIMS` | test only | forces every shim spawn into the shim's offline scripted SDK WITHOUT putting the whole stack in fake mode, so a suite can exercise a REAL vendor call site (the classifier's headless run) against a live session. It can only turn fake ON. It is NOT needed merely to get fake shims under the vendor guard -- the guard implies them |
 | `ZETTEL_TEST_TIMER_CENSUS_OUT` | test only | the file `clock.System` counts every timer that runs out into (`zettel/logging/clock/census`): the test runner names one per Go unit, and every daemon, store and sidecar the unit starts inherits it. Unset, nothing is counted; a file that cannot be opened ends the process as it starts |
 | `ZETTEL_TEST_HOLD_FIRST_WATCHER_START` | test only | an absolute unix socket path: the daemon dials it before starting its FIRST session watcher, after the bring-up marked the session started, and holds that start until the test closes the connection (`internal/workspace/watcherhold.go`). It pins open the window a prompt was once refused `no_session` in; the integration harness serves it as `harness.HoldFirstWatcherStart`. It is honored ONLY with `ZETTEL_FORBID_VENDOR_CALLS` set; set without it, or relative, it is a BOOT REFUSAL. An unreachable hold, or one that ends in anything but the test's close, fails that watcher start at ERROR `daemon.workspace.watcher_hold` |
 | `ZETTEL_HIBERNATE_IDLE_CUTOFF_MS` | test only | compresses the idle cutoff (the name predates the one park and is kept so an existing setting still holds) |
@@ -1661,8 +1654,9 @@ Owner rulings, 2026-09-30 (`internal/merge`; the contract is
   earlier read (the queue's redraw, a restate) is not drawn after it and the
   feed never sees a settled head re-pinned (`daemon.feed.pin_refused`). Every
   publication's DEBUG `daemon.merge.head` record names the caller that drew
-  it (`cause`). `integration/merge_placement_test.go`
-  pins the invariant; design record
+  it (`cause`). `TestPublishHeadPinsALiveHeadAndSettlesAResolvedOne`
+  (`internal/merge`) and `TestSettlingAPinnedRowPlacesItAfterTheNewestPlacedRow`
+  (`internal/resolve/feed`) pin the invariant; design record
   `docs/protobuf-design/merge-bubble-tail.md` (repository root).
 - **A QUEUE'S REDRAW IS NOBODY'S STEP** (`redraw.go`). A queue change asks
   `redrawQueue`, which runs one redraw per repository at a time on its own
@@ -1885,8 +1879,7 @@ Owner rulings, 2026-09-30 (`internal/merge`; the contract is
 - The integration fake: a branch with no commits is already on its target, so
   a test that exercises a merge's steps commits work first
   (`harness.CommitWork`); a rebase conflict is scripted per commit
-  (`harness.ScriptRebaseConflict`), sends the rebase to the worktree, and stands
-  until `harness.ResolveConflicts`.
+  (`harness.ScriptRebaseConflict`) and sends the rebase to the worktree.
 
 ## A queue holds two slots: the head and fixing tests
 

@@ -101,10 +101,6 @@ const (
 	// a rate-limit event: every workspace spends as the daemon's one
 	// account, whose allowances (and a refusal's block) are the account's.
 	groupAccountUsage daemonGroup = "the account's usage"
-	// groupBackloggedKeepalives is the daemon whose backlogged workspaces a case
-	// keeps alive: SendBackloggedKeepalives asks every backlogged shim of the
-	// daemon, so one case's send reaches every other's.
-	groupBackloggedKeepalives daemonGroup = "the backlogged workspaces' keep-alives"
 	// groupLoginTerminal is the daemon whose login terminal a case opens:
 	// there is one per account root, and every case's workspace signs in as
 	// the same default account.
@@ -118,7 +114,7 @@ const (
 	groupSignInRequest daemonGroup = "the account's sign-in request"
 	// groupDerived is the daemon a case creates a child or a fork on: the
 	// derived workspace's notice reaches its source after the case is
-	// answered (newDerivingDaemon).
+	// answered (newDerivingOpened).
 	groupDerived daemonGroup = "workspaces derived from another"
 )
 
@@ -175,13 +171,6 @@ func groupOwner(t *testing.T, group daemonGroup) *harness.Daemon {
 // workspace's notice to its source is held while the source revives and is
 // delivered after the case is answered, so these cases run one at a time,
 // and no case's notice meets another's retirement.
-
-// newDerivingDaemon is t's view of groupDerived, for a case that registers
-// its slice itself and creates a child or a fork from it.
-func newDerivingDaemon(t *testing.T) *harness.Daemon {
-	t.Helper()
-	return viewInGroup(t, groupDerived)
-}
 
 // newDerivingOpened is newInGroup on groupDerived, for a case whose opened
 // workspace creates a child or a fork.
