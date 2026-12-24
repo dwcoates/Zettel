@@ -249,7 +249,6 @@ func (o *orchestrator) coldGateRaised(ctx context.Context, ws ids.WorkspaceID) b
 		// pending resume is no run, and it is marked where it stands.
 		if (running && !background) || away || (pending && entry.State != wsm.MergeQueued) {
 			taken = true
-			waiting = true
 			return nil
 		}
 		if entry.State != wsm.MergeQueued {
@@ -275,7 +274,7 @@ func (o *orchestrator) coldGateRaised(ctx context.Context, ws ids.WorkspaceID) b
 			log.Error(opColdGate, "could not put the merge of a workspace whose session parked at its cold gate back at its place in line", withField(fields, "error", err.Error()))
 			return false
 		}
-		return waiting
+		return o.staysInLine(ctx, repo, ws)
 	}
 	if !marked {
 		log.Debug(opColdGate, "the merge is left as it stands at its workspace's cold gate", withField(withField(fields, "state", state.String()), "gated", gated))
@@ -287,6 +286,28 @@ func (o *orchestrator) coldGateRaised(ctx context.Context, ws ids.WorkspaceID) b
 	}
 	o.kick(repo)
 	return waiting
+}
+
+// staysInLine reports whether WS's merge keeps its place once its cold gate's
+// raise ended its run: AN EVICTION THAT ARRIVED MEANWHILE takes it off its
+// queue, now or at its take-back (dequeue), and the gate of a merge that is
+// gone is not the queue's to answer. An answer compacts the workspace's
+// conversation.
+func (o *orchestrator) staysInLine(ctx context.Context, repo wsm.RepoKey, ws ids.WorkspaceID) bool {
+	fields := dlog.Context{"workspace": string(ws), "repo": string(repo)}
+	still, err := o.stillQueued(ctx, repo, ws)
+	if err != nil {
+		o.log(ctx, ws).Error(opColdGate, "could not read whether the merge of a workspace at its cold gate is still on its queue; its gate is left standing", withField(fields, "error", err.Error()))
+		return false
+	}
+	o.mu.Lock()
+	leaving := o.abandonsAtTakeBack[ws]
+	o.mu.Unlock()
+	if still && (leaving == "" || leaving.requeues()) {
+		return true
+	}
+	o.log(ctx, ws).Debug(opColdGate, "the merge leaves its queue on an abandonment that met its cold gate; the queue does not answer the gate", withField(withField(fields, "queued", still), "cause", string(leaving)))
+	return false
 }
 
 // compactQueuedColdGate answers the cold gate standing on WS, whose merge

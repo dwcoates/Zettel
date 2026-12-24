@@ -2987,6 +2987,7 @@ func TestEndedAbandoned(t *testing.T) {
 		{"an abandonment not yet torn down", CauseColdGate, "", false},
 		{"an abandonment that reached a concluded run", CauseUserDrop, HeadExitLanded, false},
 		{"a run torn down on its abandonment", CauseColdGate, string(CauseColdGate), true},
+		{"a run its cold gate ended, then an eviction", CauseUserDrop, string(CauseColdGate), true},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

@@ -1451,11 +1451,13 @@ func (r *run) abandonedFor() AbandonCause {
 
 // endedAbandoned reports whether the run's teardown ended it on the
 // abandoned terminal of the abandonment recorded on it (abandonTerminal), as
-// against a run an abandonment reached only after it concluded.
+// against a run an abandonment reached only after it concluded. A run its
+// cold gate ended counts even once an abandonment that ends the merge took
+// the gate's place on it (dequeue, gives).
 func (r *run) endedAbandoned() bool {
 	r.o.mu.Lock()
 	defer r.o.mu.Unlock()
-	return r.abandonedBy != "" && r.endExit == string(r.abandonedBy)
+	return r.abandonedBy != "" && (r.endExit == string(r.abandonedBy) || AbandonCause(r.endExit).requeues())
 }
 
 // endedRequeued reports whether the run's teardown ended it on an abandonment

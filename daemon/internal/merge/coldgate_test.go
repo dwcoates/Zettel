@@ -339,6 +339,66 @@ func TestAMergeTakenBackButNotResumedGoesBackToItsPlaceAtItsColdGate(t *testing.
 	}
 }
 
+// The queue answers the gate of a merge that keeps its place, never of one an
+// abandonment takes off its queue as the gate ends its run.
+func TestAColdGateThatEndsARunIsTheQueuesToAnswerOnlyWhileTheMergeStaysInLine(t *testing.T) {
+	left := logLike{level: "debug", op: opColdGate, text: "the merge leaves its queue on an abandonment that met its cold gate; the queue does not answer the gate",
+		context: map[string]string{"workspace": string(theWorkspace)}}
+	tests := []struct {
+		name string
+		// meanwhile happens as the raise ends the run.
+		meanwhile  func(t *testing.T, h *harness)
+		want       bool
+		wantRecord *logLike
+	}{
+		{name: "a merge still on its queue", meanwhile: func(*testing.T, *harness) {}, want: true},
+		{name: "a merge to be put back in line at its take-back", want: true, meanwhile: func(_ *testing.T, h *harness) {
+			h.o.mu.Lock()
+			defer h.o.mu.Unlock()
+			h.o.abandonsAtTakeBack[theWorkspace] = CauseColdGate
+		}},
+		{name: "a merge evicted at its take-back", wantRecord: &left, meanwhile: func(_ *testing.T, h *harness) {
+			h.o.mu.Lock()
+			defer h.o.mu.Unlock()
+			h.o.abandonsAtTakeBack[theWorkspace] = CauseUserDrop
+		}},
+		{name: "a merge evicted already", wantRecord: &left, meanwhile: func(t *testing.T, h *harness) {
+			if err := h.db.RemoveMergeQueueEntry(context.Background(), h.repoKey(), theWorkspace, string(CauseUserDrop)); err != nil {
+				t.Errorf("RemoveMergeQueueEntry: %v", err)
+			}
+		}},
+		{name: "a queue that cannot be read", meanwhile: func(_ *testing.T, h *harness) {
+			h.db.mu.Lock()
+			defer h.db.mu.Unlock()
+			h.db.queueReadErr = errors.New("disk gone")
+		}, wantRecord: &logLike{level: "error", op: opColdGate, text: "could not read whether the merge of a workspace at its cold gate is still on its queue; its gate is left standing",
+			context: map[string]string{"workspace": string(theWorkspace), "error": "disk gone"}}},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			// Arrange
+			h := newHarness(t)
+			enqueue(t, h)
+			r := liveRun(t, h, theWorkspace)
+			r.cancel = func(error) {
+				tc.meanwhile(t, h)
+				close(r.finished)
+			}
+
+			// Act
+			got := h.o.coldGateRaised(context.Background(), theWorkspace)
+
+			// Assert
+			if got != tc.want {
+				t.Fatalf("coldGateRaised = %v, want %v", got, tc.want)
+			}
+			if tc.wantRecord != nil && !loggedLike(h, *tc.wantRecord) {
+				t.Fatalf("no record %q: %v", tc.wantRecord.text, h.logs.Records())
+			}
+		})
+	}
+}
+
 // pausedWithMerge is a harness whose merge a pause holds until its take-back
 // (AdoptWorkspace). ADMITTED is whether the merge was being worked on, as
 // against waiting in line.

@@ -1772,7 +1772,12 @@ func TestADequeueDecidesAgainstASuspensionUnderOneLock(t *testing.T) {
 		abandoned, recorded AbandonCause
 		// backInLine ends the run on its cold gate, its merge waiting in line
 		// again, as the abandonment reaches it.
-		backInLine    bool
+		backInLine bool
+		// cause is the abandonment, CauseUserDrop when unset.
+		cause AbandonCause
+		// returning is a merge whose repair is over and whose return is still
+		// settling (returnRemediated).
+		returning     bool
 		wantErr       bool
 		wantAbandoned AbandonCause
 		wantRecorded  AbandonCause
@@ -1786,6 +1791,8 @@ func TestADequeueDecidesAgainstASuspensionUnderOneLock(t *testing.T) {
 			wantAbandoned: CauseUserDrop, wantRecord: "abandoning a running merge"},
 		{name: "a merge its cold gate put back in line first is dropped there", run: true, abandoned: CauseColdGate, backInLine: true,
 			wantAbandoned: CauseUserDrop, wantRecord: "abandoning a running merge"},
+		{name: "a run whose return from its repair still settles is ended by its cold gate", run: true, returning: true, cause: CauseColdGate,
+			wantAbandoned: CauseColdGate, wantRecord: "abandoning a running merge"},
 		{name: "a run a pause took is ended at its take-back", run: true, suspended: &suspendPause, away: &suspendPause,
 			wantRecorded: CauseUserDrop, wantRecord: "a suspension took the merge first; the abandonment ends it at its take-back"},
 		{name: "a merge whose run let go to a pause is ended at its take-back", away: &suspendPause,
@@ -1839,10 +1846,17 @@ func TestADequeueDecidesAgainstASuspensionUnderOneLock(t *testing.T) {
 			if tc.recorded != "" {
 				h.o.abandonsAtTakeBack[theWorkspace] = tc.recorded
 			}
+			if tc.returning {
+				h.o.remediating[theWorkspace] = &remediation{repo: h.repoKey()}
+			}
 			h.o.mu.Unlock()
+			cause := CauseUserDrop
+			if tc.cause != "" {
+				cause = tc.cause
+			}
 
 			// Act.
-			err := h.o.dequeue(context.Background(), theWorkspace, CauseUserDrop)
+			err := h.o.dequeue(context.Background(), theWorkspace, cause)
 
 			// Assert.
 			if (err != nil) != tc.wantErr {
@@ -1854,7 +1868,11 @@ func TestADequeueDecidesAgainstASuspensionUnderOneLock(t *testing.T) {
 			if r != nil {
 				abandoned = r.abandonedBy
 			}
+			delete(h.o.remediating, theWorkspace)
 			h.o.mu.Unlock()
+			if tc.backInLine && !r.endedAbandoned() {
+				t.Fatal("a run its cold gate ended reads as failed once an eviction took the gate's place, which stops the queue's pump")
+			}
 			if _, inLine := h.entryOf(theWorkspace); inLine {
 				t.Fatal("the merge its cold gate put back in line is still on its queue")
 			}
