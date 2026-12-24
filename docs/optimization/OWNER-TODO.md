@@ -159,7 +159,8 @@ updated for a while.
 - What they are:
   - `~/.cache/zettel`, 11.0 GB: the home Zettel used before the move of
     2026-12-23. One thing still runs from it: the program Chrome starts for the
-    Claude extension, out of its `node-store` (0.9 GB).
+    Claude extension, out of its `node-store` (0.9 GB). Chrome's settings already
+    name the new home, so restarting Chrome ends that.
   - `archive/doom-repository`, 8.2 GB, under Zettel's home: the old repository's
     metrics, test records and settings, kept as the program's baseline.
   - `archive/doom-tests-2026-12-23`, 1.6 GB, beside it: the test records copied a
@@ -170,10 +171,9 @@ updated for a while.
   and at most 20.8.
 - Options:
   - Recommended: delete nothing yet. When the program ends, delete both archive
-    folders. Delete `~/.cache/zettel` once Chrome's Claude extension starts from
-    Zettel's present home and has been restarted.
-  - Delete `archive/doom-tests-2026-12-23` now, and lose those reuse records. They
-    are no part of the baseline's figures.
+    folders. Delete `~/.cache/zettel` after a restart of Chrome, once a check of
+    open files finds nothing in it.
+  - Delete `archive/doom-tests-2026-12-23` now, and lose those reuse records.
   - Keep all three until the program ends.
 - Waits on the answer: only the deletion. No agent deletes any of it unasked.
 - Goes ahead without it: all other work on logs and disk space.
