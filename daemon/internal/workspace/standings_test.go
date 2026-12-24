@@ -240,7 +240,7 @@ func TestTakeBackOneShotClearsTheMarkAndRecordsWhatClearedIt(t *testing.T) {
 			f := markedOneShot(t)
 
 			// Act
-			err := f.verbs.TakeBackOneShot(context.Background(), "w1", by)
+			err := f.verbs.TakeBackOneShot(context.Background(), "w1", by, "send-1")
 
 			// Assert
 			if err != nil || f.db.jobs["w1"].OneShot {
@@ -261,7 +261,7 @@ func TestTakeBackOneShotRepublishesTheRoster(t *testing.T) {
 	before := len(f.sidebar.registries)
 
 	// Act
-	err := f.verbs.TakeBackOneShot(context.Background(), "w1", TakenBackByUserPrompt)
+	err := f.verbs.TakeBackOneShot(context.Background(), "w1", TakenBackByUserPrompt, "send-1")
 
 	// Assert
 	if err != nil || len(f.sidebar.registries) == before {
@@ -275,7 +275,7 @@ func TestTakeBackOneShotLeavesAnUnmarkedWorkspaceAlone(t *testing.T) {
 	f.db.setOneShotErr = errors.New("no write was expected")
 
 	// Act
-	err := f.verbs.TakeBackOneShot(context.Background(), "w1", TakenBackByUserPrompt)
+	err := f.verbs.TakeBackOneShot(context.Background(), "w1", TakenBackByUserPrompt, "send-1")
 
 	// Assert
 	if err != nil {
@@ -294,7 +294,7 @@ func TestTakeBackOneShotLeavesAClosedWorkspacesMark(t *testing.T) {
 	f.db.workspaces["w1"] = ws
 
 	// Act
-	err := f.verbs.TakeBackOneShot(context.Background(), "w1", TakenBackByUserPrompt)
+	err := f.verbs.TakeBackOneShot(context.Background(), "w1", TakenBackByUserPrompt, "send-1")
 
 	// Assert
 	if err != nil || !f.db.jobs["w1"].OneShot {
@@ -308,7 +308,7 @@ func TestTakeBackOneShotFailsHardWhenTheMarkCannotBeCleared(t *testing.T) {
 	f.db.setOneShotErr = errors.New("db gone")
 
 	// Act
-	err := f.verbs.TakeBackOneShot(context.Background(), "w1", TakenBackByReopen)
+	err := f.verbs.TakeBackOneShot(context.Background(), "w1", TakenBackByReopen, "")
 
 	// Assert
 	if _, refused := AsRefusal(err); err == nil || refused {
@@ -430,10 +430,10 @@ func TestLeavingTheOneShotStateAsksNoPlacement(t *testing.T) {
 			return err
 		}},
 		{name: "the user's prompt takes it back", leave: func(f *fixture) error {
-			return f.verbs.TakeBackOneShot(context.Background(), "w1", TakenBackByUserPrompt)
+			return f.verbs.TakeBackOneShot(context.Background(), "w1", TakenBackByUserPrompt, "send-1")
 		}},
 		{name: "a reopen takes it back", leave: func(f *fixture) error {
-			return f.verbs.TakeBackOneShot(context.Background(), "w1", TakenBackByReopen)
+			return f.verbs.TakeBackOneShot(context.Background(), "w1", TakenBackByReopen, "")
 		}},
 	}
 	for _, tt := range tests {
@@ -464,7 +464,7 @@ func TestTakeBackOneShotKeepsTheMarkForThePromptAfterAStop(t *testing.T) {
 	}
 
 	// Act
-	err := f.verbs.TakeBackOneShot(context.Background(), "w1", TakenBackByUserPrompt)
+	err := f.verbs.TakeBackOneShot(context.Background(), "w1", TakenBackByUserPrompt, "send-1")
 
 	// Assert
 	if err != nil || !f.db.jobs["w1"].OneShot {
@@ -479,16 +479,36 @@ func TestTakeBackOneShotTakesBackOnTheSecondPromptAfterAStop(t *testing.T) {
 	if _, err := f.verbs.Interrupt(context.Background(), "w1", InterruptTarget{Turn: true}, false); err != nil {
 		t.Fatalf("Interrupt: %v", err)
 	}
-	if err := f.verbs.TakeBackOneShot(context.Background(), "w1", TakenBackByUserPrompt); err != nil {
+	if err := f.verbs.TakeBackOneShot(context.Background(), "w1", TakenBackByUserPrompt, "send-1"); err != nil {
 		t.Fatalf("first TakeBackOneShot: %v", err)
 	}
 
 	// Act
-	err := f.verbs.TakeBackOneShot(context.Background(), "w1", TakenBackByUserPrompt)
+	err := f.verbs.TakeBackOneShot(context.Background(), "w1", TakenBackByUserPrompt, "send-2")
 
 	// Assert
 	if err != nil || f.db.jobs["w1"].OneShot {
 		t.Fatalf("TakeBackOneShot = %v, one-shot %v; want the mark cleared", err, f.db.jobs["w1"].OneShot)
+	}
+}
+
+func TestTakeBackOneShotKeepsTheMarkForAnotherTryOfThePromptAfterAStop(t *testing.T) {
+	// Arrange
+	f := markedOneShot(t)
+	runningTurn(f, 0)
+	if _, err := f.verbs.Interrupt(context.Background(), "w1", InterruptTarget{Turn: true}, false); err != nil {
+		t.Fatalf("Interrupt: %v", err)
+	}
+	if err := f.verbs.TakeBackOneShot(context.Background(), "w1", TakenBackByUserPrompt, "send-1"); err != nil {
+		t.Fatalf("first TakeBackOneShot: %v", err)
+	}
+
+	// Act
+	err := f.verbs.TakeBackOneShot(context.Background(), "w1", TakenBackByUserPrompt, "send-1")
+
+	// Assert
+	if err != nil || !f.db.jobs["w1"].OneShot {
+		t.Fatalf("TakeBackOneShot = %v, one-shot %v; want the mark kept for the same send", err, f.db.jobs["w1"].OneShot)
 	}
 }
 
@@ -501,7 +521,7 @@ func TestTakeBackOneShotByReopenIgnoresAStop(t *testing.T) {
 	}
 
 	// Act
-	err := f.verbs.TakeBackOneShot(context.Background(), "w1", TakenBackByReopen)
+	err := f.verbs.TakeBackOneShot(context.Background(), "w1", TakenBackByReopen, "")
 
 	// Assert
 	if err != nil || f.db.jobs["w1"].OneShot {

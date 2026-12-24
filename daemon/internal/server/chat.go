@@ -23,7 +23,6 @@ import (
 	"zettel/daemon/internal/prompthandler"
 	"zettel/daemon/internal/promptstage"
 	"zettel/daemon/internal/publish"
-	"zettel/daemon/internal/replyquote"
 	"zettel/daemon/internal/resolve/feed"
 	"zettel/daemon/internal/workspace"
 	"zettel/daemon/internal/wsm"
@@ -42,6 +41,11 @@ type Chat interface {
 	Open(ctx context.Context, thread ids.WorkspaceID) error
 	// Ask decides where the thread's next question is asked from.
 	Ask(ctx context.Context, thread ids.WorkspaceID) (*learnv1.NodeParent, error)
+	// AskFrom decides where a question sent earlier is asked from: the answer
+	// of NODE about QUOTE, or the end of the shown path for an empty NODE.
+	AskFrom(ctx context.Context, thread ids.WorkspaceID, node chat.NodeID, quote *learnv1.NodeQuote) (*learnv1.NodeParent, error)
+	// NextAsk is the topic of where the thread's next question is asked from.
+	NextAsk(thread ids.WorkspaceID) *publish.Topic[*learnv1.NodeParent]
 	// Asked is told a question asked from ASKED was submitted.
 	Asked(ctx context.Context, thread ids.WorkspaceID, asked *learnv1.NodeParent) error
 	// SwitchSibling shows a shown node's previous or next sibling.
@@ -321,12 +325,7 @@ func (s *server) submitThreadQuestion(
 		}
 		return nil, fail(subject.Log, rpc, err)
 	}
-	said := req.GetSaid()
-	if words := parent.GetNode().GetQuote().GetText(); words != "" {
-		said = replyquote.Highlighted(said, words)
-	}
-	outcome, err := s.deps.Prompts.SubmitThreadQuestion(prompthandler.WithStages(ctx, stages), subject.Record.ID, said,
-		req.GetIdempotencyKey(), req.GetOrigin(), &wsm.ThreadAsk{Parent: parent})
+	outcome, err := s.askThread(prompthandler.WithStages(ctx, stages), subject, req.GetSaid(), req.GetIdempotencyKey(), req.GetOrigin(), parent)
 	if err != nil {
 		if refused, ok := s.asRefusal(err); ok {
 			return answer(resp, s.refuse(subject.Log, rpc, resp, submitRefusal(modelActRefused(err, bubbleRefused(askRefused(refused))))))
@@ -336,12 +335,7 @@ func (s *server) submitThreadQuestion(
 	cerr := s.encodeSubmitOutcome(subject.Log, resp, outcome)
 	if cerr == nil && resp.GetError() == nil {
 		s.pushPromptEcho(subject.Log, subject.Record.ID, req, outcome)
-		// THE VIEW IS READ AGAIN for the question now in flight. The chat
-		// service logged a failure where it happened; the question itself is
-		// submitted either way, and the next edge reads the view again.
-		if err := s.deps.Chat.Asked(ctx, subject.Record.ID, parent); err != nil && !errors.Is(err, context.Canceled) {
-			subject.Log.Debug(rpc, "the thread's view was not read again after the submission", dlog.Context{"cause": err.Error()})
-		}
+		s.threadAsked(ctx, subject, parent)
 		stages.Answered()
 	}
 	return answer(resp, cerr)

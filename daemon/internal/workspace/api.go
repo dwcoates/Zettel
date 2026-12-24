@@ -583,8 +583,11 @@ type Verbs interface {
 	// workspace follows (standings.go).
 	SetOneShot(ctx context.Context, ws ids.WorkspaceID, asker *ids.WorkspaceID, oneShot bool) (string, error)
 	// TakeBackOneShot clears a marked workspace's one-shot mark because the
-	// user took it back, as BY says (standings.go).
-	TakeBackOneShot(ctx context.Context, ws ids.WorkspaceID, by OneShotTakeBack) error
+	// user took it back, as BY says (standings.go). SEND is the idempotency key
+	// of the prompt that took it back, empty for a reopen: every try of one
+	// send is one step in, so a prompt tried again does no more than it did
+	// the first time.
+	TakeBackOneShot(ctx context.Context, ws ids.WorkspaceID, by OneShotTakeBack, send string) error
 	// SetCorrespondence marks a workspace awaiting another, or clears the mark
 	// with nil, as the asker (nil for the user) asks (standings.go).
 	SetCorrespondence(ctx context.Context, ws ids.WorkspaceID, asker *ids.WorkspaceID, awaited *ids.WorkspaceID) error
@@ -981,6 +984,9 @@ type Verbs interface {
 	// own checkout is in, and answers the recipient (intake.go). KEY is the
 	// send's idempotency key: every try of one send reaches one workspace.
 	AskAboutCard(ctx context.Context, card wsm.IntakeCard, key, question string, send CardQuestionSend) (CardQuestionAnswer, error)
+	// CardQuestionBegun reports whether AskAboutCard began to hand over the
+	// question ASKER sent under KEY.
+	CardQuestionBegun(ctx context.Context, asker ids.WorkspaceID, key string) (bool, error)
 	// Notify raises one host notification: it raises the workspace's desktop
 	// banner (the daemon's own, decided on Emacs's focus) and sets the roster's
 	// attention marker, which SelectWorkspace and AsksSettled clear. It is the

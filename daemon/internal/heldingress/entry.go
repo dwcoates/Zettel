@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"path/filepath"
+	"strings"
 	"time"
 
 	"google.golang.org/protobuf/encoding/protojson"
@@ -30,17 +31,28 @@ const FormatVersion = 1
 //	  "origin": "PROMPT_ORIGIN_USER_SENT",
 //	  "said": { ...the SubmitPromptRequest.said UserSaid, in protojson... },
 //	  "queued_at": "2026-09-28T12:00:00.000000000Z",
-//	  "delivery": "SUBMIT_PROMPT_DELIVERY_DEFERRED"
+//	  "delivery": "SUBMIT_PROMPT_DELIVERY_DEFERRED",
+//	  "reference": { ...a HostWorkspaceNextPromptReference, in protojson... }
 //	}
 //
 // `delivery` is OPTIONAL and mirrors SubmitPromptRequest.delivery: absent is
 // the ordinary delivery, and a present one names the zettel.v1
 // SubmitPromptDelivery value the attempt asked for.
 //
+// `reference` is OPTIONAL too: what the prompt referred to when it was sent
+// (zettel.v1.HostWorkspaceNextPromptReference), absent when it referred to
+// nothing.
+//
 // One file holds one prompt, so a file is removed exactly when its one prompt
-// was accepted. Files are ingested in NAME order, and a producer names them
-// `held_<UTC timestamp>_<...>.json` by when each prompt was sent, so name
-// order is the order they were sent in.
+// was accepted. A producer names it `<prefix><UTC timestamp>_<...>.json`, and
+// files are ingested in the order of what follows the prefix. The timestamp is
+// when the prompt was sent, so that is the order they were sent in.
+//
+// AN ENTRY WITH A REFERENCE HAS A PREFIX OF ITS OWN (referencePrefix). A daemon
+// older than references takes only `held_*.json`: it would quarantine an entry
+// with a field it does not know, or deliver it without what it referred to. It
+// never sees one so named, and the entry waits for a daemon that reads it. The
+// name and the field are therefore held to agree.
 type Entry struct {
 	// Version is FormatVersion.
 	Version int `json:"version"`
@@ -60,6 +72,26 @@ type Entry struct {
 	// Delivery is the SubmitPromptDelivery value NAME, as protojson spells
 	// it, empty for the ordinary delivery.
 	Delivery string `json:"delivery,omitempty"`
+	// Reference is what the prompt referred to when it was sent, a
+	// HostWorkspaceNextPromptReference in protojson; absent when nothing.
+	Reference json.RawMessage `json:"reference,omitempty"`
+}
+
+// The prefixes of an entry's file name: entryPrefix without a reference, and
+// referencePrefix with one.
+const (
+	entryPrefix     = "held_"
+	referencePrefix = "held-ref_"
+)
+
+// entryOrder is what entries are ingested in the order of: the file name past
+// its prefix, which begins with the instant the entry was written.
+func entryOrder(path string) string {
+	name := filepath.Base(path)
+	if rest, ok := strings.CutPrefix(name, referencePrefix); ok {
+		return rest
+	}
+	return strings.TrimPrefix(name, entryPrefix)
 }
 
 // decoded is an entry with its wire fields decoded.
@@ -69,12 +101,14 @@ type decoded struct {
 	said     *conversationv1.UserSaid
 	delivery wsm.Delivery
 	queuedAt time.Time
+	// reference is nil when the entry names none.
+	reference *zettelv1.HostWorkspaceNextPromptReference
 }
 
-// parse decodes one entry file, refusing anything the ingress could only act
+// parse decodes DATA, the entry file named NAME, refusing anything the ingress could only act
 // on by guessing. Unknown fields are refused too: a field this reader does
 // not know is a producer writing a format it does not read.
-func parse(data []byte) (decoded, error) {
+func parse(name string, data []byte) (decoded, error) {
 	var entry Entry
 	decoder := json.NewDecoder(bytes.NewReader(data))
 	decoder.DisallowUnknownFields()
@@ -113,7 +147,45 @@ func parse(data []byte) (decoded, error) {
 	if err != nil {
 		return decoded{}, fmt.Errorf("queued_at %q is not an RFC 3339 instant: %w", entry.QueuedAt, err)
 	}
-	return decoded{Entry: entry, origin: conversationv1.PromptOrigin(value), said: said, delivery: delivery, queuedAt: queuedAt}, nil
+	reference, err := referenceOf(name, entry.Reference)
+	if err != nil {
+		return decoded{}, err
+	}
+	return decoded{Entry: entry, origin: conversationv1.PromptOrigin(value), said: said, delivery: delivery, queuedAt: queuedAt, reference: reference}, nil
+}
+
+// referenceOf reads the reference RAW of the entry file named NAME, nil when it
+// has none. One that names nothing findable is malformed, never read as none:
+// the prompt would be delivered without what it referred to.
+func referenceOf(name string, raw json.RawMessage) (*zettelv1.HostWorkspaceNextPromptReference, error) {
+	named := strings.HasPrefix(name, referencePrefix)
+	switch {
+	case len(raw) == 0 && named:
+		return nil, fmt.Errorf("the file name %q says the entry has a reference, and it has none", name)
+	case len(raw) == 0:
+		return nil, nil
+	case !named:
+		return nil, fmt.Errorf("the entry has a reference, which only a file named %s* may have", referencePrefix)
+	}
+	reference := &zettelv1.HostWorkspaceNextPromptReference{}
+	if err := protojson.Unmarshal(raw, reference); err != nil {
+		return nil, fmt.Errorf("decode reference: %w", err)
+	}
+	complete := false
+	switch ref := reference.GetReference().(type) {
+	case *zettelv1.HostWorkspaceNextPromptReference_Question:
+		complete = ref.Question.GetRow().GetValue() != ""
+	case *zettelv1.HostWorkspaceNextPromptReference_ResponseWords:
+		complete = ref.ResponseWords.GetRow().GetValue() != "" && ref.ResponseWords.GetWords() != ""
+	case *zettelv1.HostWorkspaceNextPromptReference_Reply:
+		complete = ref.Reply.GetRow().GetValue() != ""
+	case *zettelv1.HostWorkspaceNextPromptReference_ChatNode:
+		complete = ref.ChatNode.GetNode().GetId() != ""
+	}
+	if !complete {
+		return nil, fmt.Errorf("reference %s does not name what the prompt referred to", raw)
+	}
+	return reference, nil
 }
 
 // deliveryOf reads an entry's delivery by its value NAME through the one

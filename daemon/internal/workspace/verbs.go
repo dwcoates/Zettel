@@ -110,8 +110,9 @@ type verbs struct {
 	// threadOpens counts the boot's thread opens still running
 	// (OpenThreads).
 	threadOpens sync.WaitGroup
-	// stopped holds the workspaces whose turn the user stopped and whom no
-	// user prompt has followed yet (standings.go TakeBackOneShot).
+	// stopped holds, as a userStop, the workspaces whose turn the user stopped
+	// and whom at most one user prompt has followed (standings.go
+	// TakeBackOneShot).
 	stopped sync.Map
 	// dirGates serialize, per workspace, every step that finds its directory
 	// gone and brings it back: an Open, and the missing-directory settle

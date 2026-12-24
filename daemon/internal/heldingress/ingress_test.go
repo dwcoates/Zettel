@@ -17,7 +17,6 @@ import (
 
 	"zettel/daemon/internal/bounce"
 	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/feedid"
 	"zettel/daemon/internal/hostshortage"
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/kernelevent"
@@ -49,7 +48,7 @@ func TestNewRefusesAMissingCollaborator(t *testing.T) {
 	}{
 		{name: "no directory", mutate: func(d *Deps) { d.Dir = "" }},
 		{name: "no workspace lookup", mutate: func(d *Deps) { d.WorkspaceByDir = nil }},
-		{name: "no prompt handler", mutate: func(d *Deps) { d.Prompts = nil }},
+		{name: "no prompt submission", mutate: func(d *Deps) { d.Prompts = nil }},
 		{name: "no held section", mutate: func(d *Deps) { d.Pending = nil }},
 		{name: "no host publisher", mutate: func(d *Deps) { d.PublishHost = nil }},
 		{name: "no log surfaces", mutate: func(d *Deps) { d.Log = nil }},
@@ -503,24 +502,24 @@ type runWorld struct {
 // ackFleet is the fleet change's ack Run calls.
 func (r *runWorld) ackFleet() { r.fleetAcks <- struct{}{} }
 
-// runHandler is a Submit safe to call from Run's goroutine while the test
+// runHandler is a submission safe to call from Run's goroutine while the test
 // reads: it refuses while refusals stand, then accepts.
 type runHandler struct {
-	prompthandler.Handler
 	w *runWorld
 }
 
-func (h runHandler) Submit(_ context.Context, _ ids.WorkspaceID, _ *conversationv1.UserSaid, key string, _ conversationv1.PromptOrigin, _ *ids.WorkspaceID, _ wsm.Delivery, _ *feedid.Ref) (prompthandler.Outcome, error) {
-	h.w.ackedAtSubmit.Store(int32(len(h.w.fleetAcks)))
+func (h runHandler) SubmitHeld(_ context.Context, p Prompt) (Answer, error) {
+	key := p.Key
 	running := h.w.running.Load()
+	h.w.ackedAtSubmit.Store(int32(len(h.w.fleetAcks)))
 	h.w.calls <- key
 	if running != nil {
-		return prompthandler.Outcome{}, running
+		return Answer{}, running
 	}
 	if h.w.refusals.Add(-1) >= 0 {
-		return prompthandler.Outcome{}, promptqueue.ErrMerging
+		return Answer{}, promptqueue.ErrMerging
 	}
-	return prompthandler.Outcome{Turn: ids.TurnID("turn-" + key)}, nil
+	return Answer{Outcome: prompthandler.Outcome{Turn: ids.TurnID("turn-" + key)}}, nil
 }
 
 func newRunWorld(t *testing.T, dir string) *runWorld {
@@ -1027,6 +1026,9 @@ func TestARefusedEntryIsStatedPendingWithWhatItWaitsOn(t *testing.T) {
 		{name: "a merge", refusal: promptqueue.ErrMerging, wantWait: holds.IngressWait{Kind: holds.IngressMerge}},
 		{name: "a cold gate", refusal: promptqueue.ErrColdGate, wantWait: holds.IngressWait{Kind: holds.IngressColdGate}},
 		{name: "a move away", refusal: bounce.ErrMovedAway, wantWait: holds.IngressWait{Kind: holds.IngressMovedAway}},
+		{name: "a conversation not readable yet", refusal: fmt.Errorf("%w: no source", ErrReferenceUnread), wantWait: holds.IngressWait{Kind: holds.IngressAwaitingIntake, Detail: "the conversation it refers to cannot be read yet"}},
+		{name: "a chat's first answer", refusal: fmt.Errorf("%w: still going", ErrAwaitingFirstAnswer), wantWait: holds.IngressWait{Kind: holds.IngressAwaitingIntake, Detail: "waits for the chat's first answer"}},
+		{name: "a question its workspace did not take", refusal: &NotTakenError{Reason: "merging"}, wantWait: holds.IngressWait{Kind: holds.IngressRefused, Detail: "the workspace answering this card's questions did not take it yet, and the daemon keeps trying"}},
 		{name: "a fault", refusal: errors.New("boom"), wantWait: holds.IngressWait{Kind: holds.IngressRefused, Detail: "the daemon could not queue this prompt and keeps trying"}},
 	}
 	for _, tc := range tests {
@@ -1225,5 +1227,200 @@ func TestRunTakesAnEntryOnceItsFirstTryEnds(t *testing.T) {
 	// Assert
 	if got != "ws-one" {
 		t.Fatalf("published = %q, want ws-one once its entry was taken", got)
+	}
+}
+
+const lostDetail = "The message this replied to is gone."
+
+// loseReference makes the submission of KEY answer that its reference is gone.
+func (w *world) loseReference(key string) {
+	w.handler.refuse[key] = &LostReferenceError{Detail: lostDetail, Cause: errors.New("no such row")}
+}
+
+func TestSweepSubmitsAnEntryWithWhatItReferredToInWrittenOrder(t *testing.T) {
+	// Arrange: an entry with a reference between two without one.
+	w := newWorld(t)
+	w.write("held_20260928T120003_c.json", "/work/one", "k-3", "third")
+	w.writeReply("held-ref_20260928T120002_b.json", "/work/one", "k-2", "second", "r-1")
+	w.write("held_20260928T120001_a.json", "/work/one", "k-1", "first")
+
+	// Act
+	w.sweep(w.ingress())
+
+	// Assert
+	if got, want := w.keys(), []string{"k-1", "k-2", "k-3"}; !reflect.DeepEqual(got, want) {
+		t.Fatalf("submitted = %v, want %v", got, want)
+	}
+	for i, want := range []string{"", "r-1", ""} {
+		if got := w.handler.calls[i].Reference; got != want {
+			t.Fatalf("submission %d replies to %q, want %q", i+1, got, want)
+		}
+	}
+	if got := w.entries(); len(got) != 0 {
+		t.Fatalf("entries left = %v, want none", got)
+	}
+}
+
+func TestAnOlderDaemonsGlobNeverMatchesAnEntryWithAReference(t *testing.T) {
+	// Act
+	matched, err := filepath.Match("held_*.json", "held-ref_20260928T120001_a.json")
+
+	// Assert
+	if err != nil || matched {
+		t.Fatalf("Match = (%v, %v), want no match: an older daemon would quarantine the entry", matched, err)
+	}
+}
+
+func TestAnEntryThatLostItsReferenceIsDrawnRefusedAndHoldsNothingUp(t *testing.T) {
+	// Arrange
+	w := newWorld(t)
+	w.loseReference("k-1")
+	w.writeReply("held-ref_20260928T120001_a.json", "/work/one", "k-1", "first", "r-1")
+	w.write("held_20260928T120002_b.json", "/work/one", "k-2", "second")
+	in := w.ingress()
+
+	// Act: two sweeps, so a repeat is seen too.
+	w.sweep(in)
+	w.sweep(in)
+
+	// Assert
+	if got, want := w.keys(), []string{"k-1", "k-2"}; !reflect.DeepEqual(got, want) {
+		t.Fatalf("submitted = %v, want %v: the lost one is not tried again", got, want)
+	}
+	got, _ := w.pending.lastSet("ws-one")
+	want := holds.IngressWait{Kind: holds.IngressRefused, Detail: lostDetail}
+	if len(got) != 1 || got[0].Key != "k-1" || got[0].Wait != want {
+		t.Fatalf("stated entries = %v, want k-1 alone, refused as %q", keysAndWaits(got), lostDetail)
+	}
+	if got := w.records("warn", opLost); len(got) != 1 {
+		t.Fatalf("WARN %s records = %d, want one", opLost, len(got))
+	}
+	if got := len(w.entries()); got != 1 {
+		t.Fatalf("%d entries left, want the lost one's file kept", got)
+	}
+}
+
+func TestAnEntryThatLostItsReferenceKeepsItsCardBehindAWaitingOne(t *testing.T) {
+	// Arrange: the reference is found to be gone, then an earlier entry waits.
+	w := newWorld(t)
+	w.loseReference("k-2")
+	w.writeReply("held-ref_20260928T120002_b.json", "/work/one", "k-2", "second", "r-1")
+	in := w.ingress()
+	w.sweep(in)
+	w.handler.refuse["k-1"] = promptqueue.ErrMerging
+	w.write("held_20260928T120001_a.json", "/work/one", "k-1", "first")
+
+	// Act
+	w.sweep(in)
+
+	// Assert
+	got, _ := w.pending.lastSet("ws-one")
+	if len(got) != 2 || got[1].Wait.Detail != lostDetail {
+		t.Fatalf("stated entries = %v, want the lost one still saying why", keysAndWaits(got))
+	}
+}
+
+func TestALostEntryIsMovedAsideOnceThePersonPromptsAgain(t *testing.T) {
+	tests := []struct {
+		name string
+		// again is what happens after the first sweep found the reference gone.
+		again     func(w *world, in Ingress)
+		wantAside bool
+	}{
+		{name: "a direct prompt to the workspace", wantAside: true, again: func(w *world, in Ingress) {
+			in.PersonPrompted("ws-one")
+		}},
+		{name: "a direct prompt to another workspace", again: func(w *world, in Ingress) {
+			in.PersonPrompted("ws-two")
+		}},
+		{name: "a later held prompt", wantAside: true, again: func(w *world, in Ingress) {
+			w.writeEntry("held_20260928T120700_b.json", "again", Entry{ProjectDir: "/work/one", IdempotencyKey: "k-2", QueuedAt: "2026-09-28T12:07:00Z"})
+		}},
+		{name: "a held prompt written before its card was drawn", again: func(w *world, in Ingress) {
+			w.writeEntry("held_20260928T120400_b.json", "earlier", Entry{ProjectDir: "/work/one", IdempotencyKey: "k-2", QueuedAt: "2026-09-28T12:04:00Z"})
+		}},
+		{name: "a later held prompt of no person", again: func(w *world, in Ingress) {
+			w.writeEntry("held_20260928T120700_b.json", "again", Entry{ProjectDir: "/work/one", IdempotencyKey: "k-2", QueuedAt: "2026-09-28T12:07:00Z", Origin: "PROMPT_ORIGIN_MERGE_QUEUE"})
+		}},
+		{name: "nothing", again: func(*world, Ingress) {}},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			// Arrange
+			w := newWorld(t)
+			w.loseReference("k-1")
+			path := w.writeReply("held-ref_20260928T120001_a.json", "/work/one", "k-1", "first", "r-1")
+			in := w.ingress()
+			w.sweep(in)
+			w.now = w.now.Add(5 * time.Minute)
+			tc.again(w, in)
+			w.published = nil
+
+			// Act
+			w.sweep(in)
+
+			// Assert
+			aside := filepath.Join(w.dir, "quarantine", filepath.Base(path))
+			if _, err := os.Stat(aside); (err == nil) != tc.wantAside {
+				t.Fatalf("stat %s = %v, want moved aside %v", aside, err, tc.wantAside)
+			}
+			got, _ := w.pending.lastSet("ws-one")
+			if (len(got) == 0) != tc.wantAside {
+				t.Fatalf("stated entries = %v, want the card gone %v", keysAndWaits(got), tc.wantAside)
+			}
+			if got := len(w.records("info", opQuarantine)); (got == 1) != tc.wantAside {
+				t.Fatalf("INFO %s records = %d, want one only when moved aside", opQuarantine, got)
+			}
+			if tc.wantAside && !reflect.DeepEqual(w.published[len(w.published)-1:], []ids.WorkspaceID{"ws-one"}) {
+				t.Fatalf("published = %v, want the host re-pushed for the page's count", w.published)
+			}
+		})
+	}
+}
+
+func TestALostEntryThatCannotBeMovedAsideKeepsItsCard(t *testing.T) {
+	// Arrange: a plain file where the quarantine directory belongs.
+	w := newWorld(t)
+	if err := os.WriteFile(filepath.Join(w.dir, "quarantine"), nil, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	w.loseReference("k-1")
+	w.writeReply("held-ref_20260928T120001_a.json", "/work/one", "k-1", "first", "r-1")
+	in := w.ingress()
+	w.sweep(in)
+	w.now = w.now.Add(time.Minute)
+	in.PersonPrompted("ws-one")
+
+	// Act
+	w.sweep(in)
+
+	// Assert
+	if got := len(w.records("error", opQuarantine)); got != 1 {
+		t.Fatalf("ERROR %s records = %d, want one", opQuarantine, got)
+	}
+	if got, _ := w.pending.lastSet("ws-one"); len(got) != 1 {
+		t.Fatalf("stated entries = %v, want the lost one kept", keysAndWaits(got))
+	}
+}
+
+func TestAPromptOfThePersonsWakesRunOnlyForALostEntry(t *testing.T) {
+	// Arrange
+	w := newWorld(t)
+	w.loseReference("k-1")
+	w.writeReply("held-ref_20260928T120001_a.json", "/work/one", "k-1", "first", "r-1")
+	in := w.ingress().(*ingress)
+	w.sweep(in)
+	w.now = w.now.Add(time.Minute)
+
+	// Act
+	in.PersonPrompted("ws-two")
+	other := len(in.wakes)
+	in.PersonPrompted("ws-one")
+	in.PersonPrompted("ws-one")
+	own := len(in.wakes)
+
+	// Assert
+	if other != 0 || own != 1 {
+		t.Fatalf("wakes = %d for another workspace, %d for the entry's; want 0 and 1", other, own)
 	}
 }

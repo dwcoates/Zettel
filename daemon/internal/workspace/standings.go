@@ -118,10 +118,13 @@ func (v *verbs) SetOneShot(ctx context.Context, ws ids.WorkspaceID, asker *ids.W
 //
 // THE PROMPT THAT FOLLOWS THE USER'S OWN STOP OF A TURN TAKES NOTHING BACK: the
 // user interrupting and prompting again is steering the unattended work, not
-// stepping in to finish it. That prompt consumes the stop, so the next user
-// prompt takes the one-shot back as usual. A reopen is not a prompt and
-// neither consumes nor honors a stop.
-func (v *verbs) TakeBackOneShot(ctx context.Context, ws ids.WorkspaceID, by OneShotTakeBack) error {
+// stepping in to finish it. The next user prompt takes the one-shot back as
+// usual. A reopen is not a prompt and neither consumes nor honors a stop.
+//
+// THE PROMPT IS ITS SEND KEY, so another try of the prompt that followed the
+// stop is still that prompt, and takes nothing back either. The stop is held in
+// memory: a daemon that did not see it takes the one-shot back.
+func (v *verbs) TakeBackOneShot(ctx context.Context, ws ids.WorkspaceID, by OneShotTakeBack, send string) error {
 	record, log, err := v.owned(ctx, "TakeBackOneShot", ws)
 	if err != nil {
 		return err
@@ -129,11 +132,9 @@ func (v *verbs) TakeBackOneShot(ctx context.Context, ws ids.WorkspaceID, by OneS
 	if !record.OneShot || record.Finished {
 		return nil
 	}
-	if by == TakenBackByUserPrompt {
-		if _, stopped := v.stopped.LoadAndDelete(ws); stopped {
-			log.Info(opTakeBackOneShot, "the prompt followed the user's own stop of a turn; the one-shot is kept", nil)
-			return nil
-		}
+	if by == TakenBackByUserPrompt && v.followsStop(ws, send) {
+		log.Info(opTakeBackOneShot, "the prompt followed the user's own stop of a turn; the one-shot is kept", dlog.Context{"idempotency_key": send})
+		return nil
 	}
 	_, err = v.SetOneShot(ctx, ws, nil, false)
 	if err != nil {
@@ -143,6 +144,37 @@ func (v *verbs) TakeBackOneShot(ctx context.Context, ws ids.WorkspaceID, by OneS
 	}
 	log.Info(opTakeBackOneShot, "the user took the one-shot back; its mark is cleared", dlog.Context{"cleared_by": string(by)})
 	return nil
+}
+
+// userStop is the user's own stop of a workspace's turn.
+type userStop struct {
+	// followedBy is the send key of the first user prompt after it, empty
+	// while none has followed.
+	followedBy string
+}
+
+// followsStop reports whether SEND is the first user prompt after the user's
+// own stop of WS's turn, or another try of it. Any other prompt ends the stop.
+func (v *verbs) followsStop(ws ids.WorkspaceID, send string) bool {
+	for {
+		held, ok := v.stopped.Load(ws)
+		if !ok {
+			return false
+		}
+		stop := held.(userStop)
+		switch stop.followedBy {
+		case send:
+			return true
+		case "":
+			if v.stopped.CompareAndSwap(ws, held, userStop{followedBy: send}) {
+				return true
+			}
+		default:
+			if v.stopped.CompareAndDelete(ws, held) {
+				return false
+			}
+		}
+	}
 }
 
 // SetCorrespondence marks WS awaiting correspondence from AWAITED, or clears

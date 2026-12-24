@@ -917,3 +917,56 @@ func TestARequestedCreateHandsItsFirstPromptOverUnderAClaim(t *testing.T) {
 		t.Fatalf("the create recorded %+v, want no turn before the queue has it", f.db.putTurns)
 	}
 }
+
+func TestCardQuestionBegunSaysWhetherTheSendWasBeingHandedOver(t *testing.T) {
+	tests := []struct {
+		name    string
+		service string
+		request string
+		want    bool
+	}{
+		{name: "to an intake", service: wsm.ServiceCardIntake, request: cardQuestionRequest("w1", "k1"), want: true},
+		{name: "to an addressee", service: wsm.ServiceCardQuestion, request: cardQuestionRequest("w1", "k1"), want: true},
+		{name: "another send's record", service: wsm.ServiceCardIntake, request: cardQuestionRequest("w1", "k2")},
+		{name: "another workspace's record", service: wsm.ServiceCardIntake, request: cardQuestionRequest("w2", "k1")},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange
+			f, _ := questionFixture(t)
+			if err := f.db.PutServiceRequest(context.Background(), tt.service, tt.request, "w9"); err != nil {
+				t.Fatalf("arrange PutServiceRequest: %v", err)
+			}
+
+			// Act
+			got, err := f.verbs.CardQuestionBegun(context.Background(), "w1", "k1")
+
+			// Assert
+			if err != nil || got != tt.want {
+				t.Fatalf("CardQuestionBegun = (%v, %v), want %v", got, err, tt.want)
+			}
+		})
+	}
+}
+
+func TestCardQuestionBegunWhoseRecordCannotBeReadFailsAndIsLogged(t *testing.T) {
+	for _, service := range []string{wsm.ServiceCardIntake, wsm.ServiceCardQuestion} {
+		t.Run(service, func(t *testing.T) {
+			// Arrange
+			f, _ := questionFixture(t)
+			broken := errors.New("the store is gone")
+			f.db.serviceRequestErr = map[string]error{service: broken}
+
+			// Act
+			_, err := f.verbs.CardQuestionBegun(context.Background(), "w1", "k1")
+
+			// Assert
+			if !errors.Is(err, broken) {
+				t.Fatalf("CardQuestionBegun = %v, want the read's failure", err)
+			}
+			if _, ok := dlog.FindRecord(f.log.logger.Records(), dlog.RecordQuery{Level: dlog.LevelError, Operation: opIntake}); !ok {
+				t.Fatalf("records = %+v, want the failure at error", f.log.logger.Records())
+			}
+		})
+	}
+}

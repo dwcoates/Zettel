@@ -1,0 +1,328 @@
+package server
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"sync"
+
+	conversationv1 "zettel/proto/conversation/v1"
+	frontendv1 "zettel/proto/frontend/v1"
+	learnv1 "zettel/proto/learn/v1"
+	zettelv1 "zettel/proto/zettel/v1"
+
+	"zettel/daemon/internal/bounce"
+	"zettel/daemon/internal/chat"
+	"zettel/daemon/internal/dlog"
+	"zettel/daemon/internal/heldingress"
+	"zettel/daemon/internal/ids"
+	"zettel/daemon/internal/inflight"
+	"zettel/daemon/internal/prompthandler"
+	"zettel/daemon/internal/promptorigin"
+	"zettel/daemon/internal/replyquote"
+	"zettel/daemon/internal/resolve/feed"
+	"zettel/daemon/internal/revision"
+	"zettel/daemon/internal/workspace"
+	"zettel/daemon/internal/wsm"
+)
+
+const opSubmitHeld = "daemon.server.submit_held"
+
+// What a held prompt's card says when its reference can no longer be found.
+const (
+	lostReply       = "The message this replied to is no longer in the conversation. Send it again without the reply."
+	lostWords       = "The response this highlighted can no longer be changed. Send it again without the highlight."
+	lostCard        = "The card this asked about is no longer in the conversation. Send it again without the question about it."
+	lostChatAnswer  = "The answer this asked about is no longer in the chat. Send it again."
+	lostUnnamedCard = "This asked about a card, and which one was not kept with it. Ask it about the card again."
+)
+
+// SubmitHeld submits a prompt the daemon did not take when it was sent
+// (heldingress.Submitter): SubmitPrompt's body for a prompt of this editor's,
+// with the reference the prompt was held with in place of what stands now.
+//
+// THE EARLIER TRY IS ASKED FOR FIRST. A prompt already accepted is a duplicate
+// whatever has become of its reference since, and one whose first try still
+// runs is that try's.
+//
+// WHAT STANDS NOW IS LEFT ALONE. The question, the highlight and the selection
+// belong to the prompt the person sends next. The one this prompt was sent with
+// ends as a direct send ends it, when it still stands.
+func (s *server) SubmitHeld(ctx context.Context, p heldingress.Prompt) (heldingress.Answer, error) {
+	var none heldingress.Answer
+	ctx = prompthandler.WithRedrive(ctx)
+	subject, refused, err := s.resolveRef(ctx, opSubmitHeld, p.Workspace.Ref())
+	switch {
+	case err != nil:
+		return none, err
+	case refused != nil && (refused.Arm == workspace.ArmTransferringAway || refused.Arm == workspace.ArmNotYetAdopted):
+		return none, fmt.Errorf("%w: %s", bounce.ErrMovedAway, refused.Reason)
+	case refused != nil:
+		return none, fmt.Errorf("server: the held prompt's workspace was refused (%s): %s", refused.Arm, refused.Reason)
+	}
+	ws := subject.Record.ID
+	if err := s.deps.Prompts.EarlierTry(ctx, ws, p.Key); err != nil {
+		return none, err
+	}
+	if subject.Record.IsThread() {
+		return s.submitHeldThreadQuestion(ctx, subject, p)
+	}
+	switch ref := p.Reference.GetReference().(type) {
+	case *zettelv1.HostWorkspaceNextPromptReference_Question:
+		return s.submitHeldQuestion(ctx, subject, p, ref.Question.GetRow())
+	case *zettelv1.HostWorkspaceNextPromptReference_ResponseWords:
+		return s.submitHeldRevision(ctx, subject, p, responseHighlight{row: ref.ResponseWords.GetRow(), words: ref.ResponseWords.GetWords()})
+	case *zettelv1.HostWorkspaceNextPromptReference_Reply:
+		return s.submitHeldReply(ctx, subject, p, ref.Reply.GetRow())
+	case *zettelv1.HostWorkspaceNextPromptReference_ChatNode:
+		return none, fmt.Errorf("server: a held prompt to %s, which is no chat thread, names a chat's answer", ws)
+	}
+	// AN ENTRY WRITTEN BEFORE ENTRIES NAMED THEIR REFERENCE may still have been
+	// a question: its first try recorded that it was being handed over
+	// (workspace.Verbs.AskAboutCard). It is never delivered to the asker as an
+	// ordinary prompt.
+	asked, err := s.deps.Verbs.CardQuestionBegun(ctx, ws, p.Key)
+	if err != nil {
+		return none, err
+	}
+	if asked {
+		return none, &heldingress.LostReferenceError{Detail: lostUnnamedCard, Cause: errors.New("the first try began to hand over a question, and the entry does not name its card")}
+	}
+	return s.submitHeldSaid(ctx, subject, p, p.Said)
+}
+
+// submitHeldSaid submits SAID, P's words with what they refer to, to SUBJECT
+// itself.
+func (s *server) submitHeldSaid(ctx context.Context, subject resolved, p heldingress.Prompt, said *conversationv1.UserSaid) (heldingress.Answer, error) {
+	if promptorigin.UserSent(p.Origin) {
+		if err := s.personStepsIn(ctx, subject.Record.ID, p.Key); err != nil {
+			return heldingress.Answer{}, err
+		}
+	}
+	outcome, err := s.deps.Prompts.Submit(ctx, subject.Record.ID, said, p.Key, p.Origin, nil, p.Delivery, nil)
+	return heldingress.Answer{Outcome: outcome}, err
+}
+
+// personStepsIn records that the person's prompt, sent under KEY, takes WS up
+// again. IT TAKES A ONE-SHOT BACK, before the prompt reaches the agent, so it
+// no longer finishes unattended, and WITHDRAWS A STANDING FINISH, so the
+// workspace is never finished under them. Another try of the same send does no
+// more than the first did.
+func (s *server) personStepsIn(ctx context.Context, ws ids.WorkspaceID, key string) error {
+	if err := s.deps.Verbs.TakeBackOneShot(ctx, ws, workspace.TakenBackByUserPrompt, key); err != nil {
+		return err
+	}
+	_, err := s.deps.Verbs.WithdrawFinishRequest(ctx, ws, workspace.WithdrawnByUserPrompt)
+	return err
+}
+
+// submitHeldReply submits P quoting the bubble ROW.
+func (s *server) submitHeldReply(ctx context.Context, subject resolved, p heldingress.Prompt, row *frontendv1.FeedId) (heldingress.Answer, error) {
+	ws := subject.Record.ID
+	quoted, err := heldText(ctx, s, ws, row, lostReply, func() (feed.RowText, bool) { return s.deps.Feed.BubbleText(ws, row) })
+	if err != nil {
+		return heldingress.Answer{}, err
+	}
+	said, err := s.quoteBubble(ctx, ws, p.Said, quoted, row)
+	if err != nil {
+		return heldingress.Answer{}, err
+	}
+	answer, err := s.submitHeldSaid(ctx, subject, p, said)
+	if err != nil {
+		return answer, err
+	}
+	s.endSelection(subject.Log, ws, row, returnToTail(), "held_prompt_sent")
+	return answer, nil
+}
+
+// submitHeldRevision asks for the revision P's highlighted words name.
+func (s *server) submitHeldRevision(ctx context.Context, subject resolved, p heldingress.Prompt, held responseHighlight) (heldingress.Answer, error) {
+	ws := subject.Record.ID
+	if _, err := heldText(ctx, s, ws, held.row, lostWords, func() (feed.RevisableResponse, bool) {
+		return s.deps.Feed.RevisableFinalResponse(ws, held.row)
+	}); err != nil {
+		return heldingress.Answer{}, err
+	}
+	err := s.handRevision(ctx, subject, held, p.Key, p.Said)
+	if errors.Is(err, revision.ErrNotRevisable) {
+		return heldingress.Answer{}, &heldingress.LostReferenceError{Detail: lostWords, Cause: err}
+	}
+	if err != nil {
+		return heldingress.Answer{}, err
+	}
+	s.takeResponseHighlightIf(ws, func(now responseHighlight) bool {
+		return now.row.GetValue() == held.row.GetValue() && now.words == held.words
+	})
+	return heldingress.Answer{Revised: true}, nil
+}
+
+// submitHeldQuestion submits P, the question about the card ROW: to SUBJECT
+// itself when it answers its own questions, and otherwise to the workspace
+// answering the card's.
+//
+// HANDING IT TO ANOTHER WORKSPACE RUNS ON ITS OWN, since it may create that
+// workspace, which takes minutes, and the caller goes through every
+// workspace's entries one after another. The caller is told the submission is
+// running and looks again when it ends: at an accepted key, or at the failure
+// kept for it.
+func (s *server) submitHeldQuestion(ctx context.Context, subject resolved, p heldingress.Prompt, row *frontendv1.FeedId) (heldingress.Answer, error) {
+	var none heldingress.Answer
+	ws := subject.Record.ID
+	card, err := heldText(ctx, s, ws, row, lostCard, func() (feed.CardText, bool) { return s.deps.Feed.CardText(ws, row) })
+	if err != nil {
+		return none, err
+	}
+	direct, err := s.questionStaysHere(ctx, subject)
+	if err != nil {
+		return none, err
+	}
+	taken := func() {
+		if s.questions.takeOnly(ws, row) {
+			s.questionTaken(subject.Log, ws)
+		}
+	}
+	if direct {
+		answer, err := s.submitHeldSaid(ctx, subject, p, s.ownQuestionSaid(subject, row, card, p.Said))
+		if err == nil {
+			taken()
+		}
+		return answer, err
+	}
+	life, cancel := s.backgroundContext(ctx)
+	return none, s.heldQuestions.hand(ws, p.Key, func() error {
+		defer cancel()
+		handed, err := s.handQuestion(life, subject, row, card, p.Key, p.Said)
+		switch {
+		case errors.Is(err, prompthandler.ErrDuplicateSubmission):
+			return nil
+		case err != nil:
+			return err
+		case handed.Refused != nil:
+			return &heldingress.NotTakenError{Reason: handed.Refused.String()}
+		}
+		taken()
+		return nil
+	}, cancel)
+}
+
+// submitHeldThreadQuestion submits P, a chat thread's question, asked of the
+// answer it was sent about.
+func (s *server) submitHeldThreadQuestion(ctx context.Context, subject resolved, p heldingress.Prompt) (heldingress.Answer, error) {
+	var none heldingress.Answer
+	asked := p.Reference.GetChatNode()
+	if ref := p.Reference.GetReference(); ref != nil && asked == nil && p.Reference.GetNone() == nil {
+		return none, fmt.Errorf("server: a held question of the chat thread %s names a workspace feed's row", subject.Record.ID)
+	}
+	from, err := s.deps.Chat.AskFrom(ctx, subject.Record.ID, chat.NodeID(asked.GetNode().GetId()), asked.GetQuote())
+	if errors.Is(err, chat.ErrUnknownNode) {
+		return none, &heldingress.LostReferenceError{Detail: lostChatAnswer, Cause: err}
+	}
+	if errors.Is(err, chat.ErrAwaitingFirstAnswer) {
+		return none, fmt.Errorf("%w: %w", heldingress.ErrAwaitingFirstAnswer, err)
+	}
+	if err != nil {
+		return none, err
+	}
+	outcome, err := s.askThread(ctx, subject, p.Said, p.Key, p.Origin, from)
+	if err != nil {
+		return none, err
+	}
+	s.threadAsked(ctx, subject, from)
+	return heldingress.Answer{Outcome: outcome}, nil
+}
+
+// askThread submits SAID as SUBJECT's question asked FROM an answer or the
+// thread's start, quoting the words it is about.
+func (s *server) askThread(ctx context.Context, subject resolved, said *conversationv1.UserSaid, key string, origin conversationv1.PromptOrigin, from *learnv1.NodeParent) (prompthandler.Outcome, error) {
+	if words := from.GetNode().GetQuote().GetText(); words != "" {
+		said = replyquote.Highlighted(said, words)
+	}
+	return s.deps.Prompts.SubmitThreadQuestion(ctx, subject.Record.ID, said, key, origin, &wsm.ThreadAsk{Parent: from})
+}
+
+// heldText reads the text of ROW, which a held prompt refers to, loading the
+// conversation back to it when the feed does not hold it. A row the
+// conversation does not hold is a lost reference, told to the person as DETAIL.
+// A conversation that cannot be read is heldingress.ErrReferenceUnread, never a
+// lost reference.
+func heldText[T any](ctx context.Context, s *server, ws ids.WorkspaceID, row *frontendv1.FeedId, detail string, read func() (T, bool)) (T, error) {
+	if text, ok := read(); ok {
+		return text, nil
+	}
+	var none T
+	err := s.deps.Feed.FindRow(ctx, ws, row)
+	switch {
+	case errors.Is(err, feed.ErrTargetNotFound):
+		return none, &heldingress.LostReferenceError{Detail: detail, Cause: err}
+	case err != nil:
+		return none, fmt.Errorf("%w: %w", heldingress.ErrReferenceUnread, err)
+	}
+	text, ok := read()
+	if !ok {
+		return none, &heldingress.LostReferenceError{Detail: detail, Cause: fmt.Errorf("the row %q is in the conversation and no longer reads as what the prompt referred to", row.GetValue())}
+	}
+	return text, nil
+}
+
+// heldQuestions are the hand-offs of held questions this daemon runs.
+type heldQuestions struct {
+	mu sync.Mutex
+	// running holds the channel that closes when a hand-off ends.
+	running map[heldQuestion]chan struct{}
+	// failed keeps why a hand-off ended without its question being taken,
+	// until the next look at it. So a failure is told once, and the question
+	// is handed over again only at a change after that.
+	failed map[heldQuestion]error
+}
+
+// heldQuestion names one held question: the asker and the send's key.
+type heldQuestion struct {
+	ws  ids.WorkspaceID
+	key string
+}
+
+func newHeldQuestions() *heldQuestions {
+	return &heldQuestions{running: map[heldQuestion]chan struct{}{}, failed: map[heldQuestion]error{}}
+}
+
+// hand starts HANDOVER for the question WS's person sent under KEY and answers
+// that it runs (prompthandler.InFlightError). It starts nothing, and calls
+// UNUSED, when one already runs or when the last one's failure is still to be
+// told.
+func (q *heldQuestions) hand(ws ids.WorkspaceID, key string, handover func() error, unused func()) error {
+	k := heldQuestion{ws: ws, key: key}
+	q.mu.Lock()
+	defer q.mu.Unlock()
+	if err, ok := q.failed[k]; ok {
+		delete(q.failed, k)
+		unused()
+		return err
+	}
+	if done, ok := q.running[k]; ok {
+		unused()
+		return &prompthandler.InFlightError{Done: done}
+	}
+	done := make(chan struct{})
+	q.running[k] = done
+	inflight.ForWorkspace(string(ws)).Go(func() {
+		err := handover()
+		q.mu.Lock()
+		delete(q.running, k)
+		if err != nil {
+			q.failed[k] = err
+		}
+		q.mu.Unlock()
+		close(done)
+	})
+	return &prompthandler.InFlightError{Done: done}
+}
+
+// threadAsked tells the chat service a question asked FROM was submitted, which
+// ends the highlight it quoted and reads the thread's view again for the
+// question now in flight. The chat service logged a failure where it happened;
+// the question is submitted either way, and the next edge reads the view again.
+func (s *server) threadAsked(ctx context.Context, subject resolved, from *learnv1.NodeParent) {
+	if err := s.deps.Chat.Asked(ctx, subject.Record.ID, from); err != nil && !errors.Is(err, context.Canceled) {
+		subject.Log.Debug("SubmitPrompt", "the thread's view was not read again after the submission", dlog.Context{"cause": err.Error()})
+	}
+}

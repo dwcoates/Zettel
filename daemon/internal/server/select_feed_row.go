@@ -682,11 +682,13 @@ func (s *server) setNoSelection(ws ids.WorkspaceID, none *frontendv1.FeedSelecti
 // order is the order the changes were made: no client can be handed an older
 // selection after a newer one.
 func (s *server) setSelection(ws ids.WorkspaceID, state *selectionState) {
-	if _, _, held := selectedRow(state.selection); held {
+	row, _, held := selectedRow(state.selection)
+	if held {
 		s.selections[ws] = state
 	} else {
 		delete(s.selections, ws)
 	}
+	s.nextPrompts.change(ws, func(p *nextPromptParts) { p.selection = row })
 	s.selectionTopic(ws).Publish(state)
 	// What the composer's entries answer reads the selection
 	// (composer_entries.go).

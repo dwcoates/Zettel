@@ -177,6 +177,27 @@ func (v *verbs) AskAboutCard(ctx context.Context, card wsm.IntakeCard, key, ques
 	return CardQuestionAnswer{Recipient: created}, nil
 }
 
+// CardQuestionBegun implements Verbs: whether a try of the question ASKER sent
+// under KEY recorded the workspace it was handed to, which AskAboutCard does
+// before it hands anything over. A send with such a record is a question, and
+// is never delivered to its asker as an ordinary prompt.
+func (v *verbs) CardQuestionBegun(ctx context.Context, asker ids.WorkspaceID, key string) (bool, error) {
+	request := cardQuestionRequest(asker, key)
+	for _, service := range []string{wsm.ServiceCardIntake, wsm.ServiceCardQuestion} {
+		_, found, err := v.deps.DB.ServiceRequestWorkspace(ctx, service, request)
+		if err != nil {
+			v.deps.Log.Global().Error(opIntake, "could not read whether a held prompt was a question already being handed over", dlog.WithCause(dlog.Context{
+				"workspace": string(asker), "idempotency_key": key, "service": service,
+			}, err))
+			return false, fmt.Errorf("read whether the prompt of %s sent under %q was a question: %w", asker, key, err)
+		}
+		if found {
+			return true, nil
+		}
+	}
+	return false, nil
+}
+
 // cardQuestionRequest names, in service_requests, the question ASKER sent
 // under KEY: a key is unique only in the workspace it was sent in.
 func cardQuestionRequest(asker ids.WorkspaceID, key string) string {

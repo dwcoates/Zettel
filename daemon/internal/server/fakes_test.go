@@ -673,6 +673,10 @@ type fakeVerbs struct {
 
 	// createSpecs records every Create spec, in order.
 	createSpecs []workspace.CreateSpec
+	// questionsBegun is the keys CardQuestionBegun answers of, and
+	// questionBegunErr its failure.
+	questionsBegun   map[string]bool
+	questionBegunErr error
 	// intakeQuestions records every AskAboutCard question, in order;
 	// questionIntake is the intake workspace it answers, questionIntakeErr
 	// its failure, and cardAddressee the workspace already addressing the
@@ -1426,6 +1430,8 @@ type fakeWithdrawal struct {
 type fakeTakeBack struct {
 	ws ids.WorkspaceID
 	by workspace.OneShotTakeBack
+	// send is the idempotency key of the prompt that took it back.
+	send string
 	// submitsBefore is how many prompts had been handed on when it was asked
 	// for, -1 when the test wired no prompts.
 	submitsBefore int
@@ -1487,8 +1493,8 @@ func (f *fakeVerbs) SetOneShot(_ context.Context, ws ids.WorkspaceID, asker *ids
 	return "", f.api.oneShotErr
 }
 
-func (f *fakeVerbs) TakeBackOneShot(_ context.Context, ws ids.WorkspaceID, by workspace.OneShotTakeBack) error {
-	f.api.takeBacks = append(f.api.takeBacks, fakeTakeBack{ws: ws, by: by, submitsBefore: f.promptsHandedOn()})
+func (f *fakeVerbs) TakeBackOneShot(_ context.Context, ws ids.WorkspaceID, by workspace.OneShotTakeBack, send string) error {
+	f.api.takeBacks = append(f.api.takeBacks, fakeTakeBack{ws: ws, by: by, send: send, submitsBefore: f.promptsHandedOn()})
 	return f.api.takeBackErr
 }
 
@@ -1557,6 +1563,8 @@ type fakePrompts struct {
 	lastWorkspace ids.WorkspaceID
 	// submits counts the submissions.
 	submits int
+	// earlierTry is what EarlierTry answers of every key.
+	earlierTry error
 	// laps are the stages every submission's timer is lapped through, as the
 	// handler and its queue do.
 	laps []promptstage.Stage
@@ -1573,6 +1581,14 @@ type fakePrompts struct {
 type handOffKey struct {
 	ws  ids.WorkspaceID
 	key string
+}
+
+// EarlierTry answers earlierTry, and a duplicate for a key already handed off.
+func (f *fakePrompts) EarlierTry(_ context.Context, ws ids.WorkspaceID, key string) error {
+	if f.handOffs[handOffKey{ws, key}] {
+		return prompthandler.ErrDuplicateSubmission
+	}
+	return f.earlierTry
 }
 
 // HandOff runs SEND unless its key was already taken, and records it taken.
@@ -1638,8 +1654,8 @@ func (f *fakePrompts) SubmitThreadQuestion(ctx context.Context, ws ids.Workspace
 
 func (f *fakePrompts) Submit(ctx context.Context, ws ids.WorkspaceID, said *conversationv1.UserSaid, key string, origin conversationv1.PromptOrigin, sentBy *ids.WorkspaceID, delivery wsm.Delivery, _ *feedid.Ref) (prompthandler.Outcome, error) {
 	f.lastWorkspace = ws
-	f.lastSaid = said
 	f.lastKey = key
+	f.lastSaid = said
 	f.lastSentBy = sentBy
 	f.lastDelivery = delivery
 	f.lastOrigin = origin
@@ -2628,6 +2644,10 @@ type fakeFeed struct {
 	targets map[string]string
 	// cards is each card a question may name, keyed by row id (CardText).
 	cards map[string]feed.CardText
+	// findRow answers FindRow, which stands for loading older pages; nil finds
+	// no row. findRows records the rows it was asked for.
+	findRow  func(row string) error
+	findRows []string
 	// revisable is each final response a highlight may name, keyed by row id.
 	revisable     map[string]feed.RevisableResponse
 	targetReplies []string
@@ -2894,6 +2914,15 @@ func (f *fakeFeed) selectableText(id *frontendv1.FeedId) (feed.RowText, bool) {
 		return feed.RowText{Markdown: "text of " + id.GetValue(), Prompt: prompt}, true
 	}
 	return feed.RowText{}, false
+}
+
+// FindRow records the row and answers findRow.
+func (f *fakeFeed) FindRow(_ context.Context, _ ids.WorkspaceID, row *frontendv1.FeedId) error {
+	f.findRows = append(f.findRows, row.GetValue())
+	if f.findRow == nil {
+		return feed.ErrTargetNotFound
+	}
+	return f.findRow(row.GetValue())
 }
 
 // CardText answers the seeded card.
@@ -3251,6 +3280,7 @@ type harness struct {
 	Creates      *creategate.Gate
 	Retarget     *fakeRetarget
 	Prompts      *fakePrompts
+	HeldPrompts  *fakeHeldPrompts
 	// Stages is what every SubmitPrompt recorded of its stages.
 	Stages   *fakeStages
 	Chat     *fakeChat
@@ -3457,6 +3487,7 @@ func newHarness(t *testing.T, opts ...option) *harness {
 		ForkPoints:   &fakeForkPoints{},
 		ForkTurnEnds: turnlatch.New(),
 		Prompts:      &fakePrompts{},
+		HeldPrompts:  &fakeHeldPrompts{},
 		Stages:       &fakeStages{},
 		Turns:        &fakeTurns{},
 		Queue:        &fakeQueue{},
@@ -3535,6 +3566,7 @@ func newHarness(t *testing.T, opts ...option) *harness {
 		SubagentMakers:    h.Makers,
 		DB:                h.DB,
 		Prompts:           h.Prompts,
+		HeldPrompts:       h.HeldPrompts,
 		Queue:             h.Queue,
 		HeldRollback:      h.Queue,
 		Verbs:             h.Verbs,
@@ -3780,10 +3812,10 @@ func receiveWebEvent(
 }
 
 // hostStandingState reports whether R is standing state every host
-// subscription is sent first (the host state, the mention targets), never the
+// subscription is sent first (the host state, the mention targets, what the next prompt refers to), never the
 // event a test waits for.
 func hostStandingState(r *zettelv1.WatchHostWorkspaceResponse) bool {
-	return r.GetHost() != nil || r.GetMentionTargets() != nil
+	return r.GetHost() != nil || r.GetMentionTargets() != nil || r.GetNextPromptReference() != nil
 }
 
 // markHostStream pushes the event a test raises to mark where a host stream's
@@ -4626,6 +4658,31 @@ func (f *fakeMemory) Workspace(ids.WorkspaceID) *frontendv1.SidebarWorkspaceMemo
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	return f.workspace
+}
+
+// CardQuestionBegun answers whether the test began to hand KEY's question over.
+func (f *fakeVerbs) CardQuestionBegun(_ context.Context, _ ids.WorkspaceID, key string) (bool, error) {
+	return f.questionsBegun[key], f.questionBegunErr
+}
+
+// fakeHeldPrompts is the held-prompt ingress: it records every workspace it
+// was told the person prompted.
+type fakeHeldPrompts struct {
+	mu       sync.Mutex
+	prompted []ids.WorkspaceID
+}
+
+func (f *fakeHeldPrompts) PersonPrompted(ws ids.WorkspaceID) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.prompted = append(f.prompted, ws)
+}
+
+// told answers every workspace it was told of.
+func (f *fakeHeldPrompts) told() []ids.WorkspaceID {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return append([]ids.WorkspaceID(nil), f.prompted...)
 }
 
 // fakeIntakeQuestion is one AskAboutCard call.

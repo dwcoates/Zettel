@@ -170,7 +170,7 @@ func (v *verbs) open(ctx context.Context, ws ids.WorkspaceID, progress OpenProgr
 	// closed workspace's standing is not asked about.
 	if record.Finished {
 		timed.Enter(workspacesteps.Reopening)
-		if err := v.TakeBackOneShot(ctx, ws, TakenBackByReopen); err != nil {
+		if err := v.TakeBackOneShot(ctx, ws, TakenBackByReopen, ""); err != nil {
 			return fmt.Errorf("open %q: %w", ws, err)
 		}
 	}

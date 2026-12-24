@@ -36,6 +36,7 @@ import (
 	"zettel/daemon/internal/feedid"
 	"zettel/daemon/internal/ghrefs"
 	"zettel/daemon/internal/health"
+	"zettel/daemon/internal/heldingress"
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/imageorigin"
 	"zettel/daemon/internal/inflight"
@@ -97,6 +98,9 @@ type Deps struct {
 
 	// Prompts is SubmitPrompt's body.
 	Prompts prompthandler.Handler
+	// HeldPrompts is told each prompt of the person's the daemon accepted
+	// (heldingress.Ingress).
+	HeldPrompts HeldPrompts
 	// Queue backs UpdateHeldPrompt's three arms.
 	Queue promptqueue.Queue
 	// HeldRollback backs a turn stop's take-back of a held prompt nothing
@@ -425,6 +429,10 @@ type Server interface {
 	// answered on its op through it.
 	CreateProgress(opID string) workspace.CreateProgress
 
+	// Submitter submits the prompts the held-prompt ingress finds
+	// (held_prompt.go).
+	heldingress.Submitter
+
 	// Close ends every open stream.
 	Close() error
 }
@@ -657,6 +665,12 @@ type server struct {
 	// responseQuestionTopics is one FeedResponseQuestion push topic per
 	// workspace, carried on its root feed's watch.
 	responseQuestionTopics map[ids.WorkspaceID]*publish.Topic[*frontendv1.FeedResponseQuestion]
+	// nextPrompts is what each workspace's next prompt refers to, as the
+	// three above leave it (next_prompt.go).
+	nextPrompts *nextPrompts
+	// heldQuestions are the questions held prompts asked, being handed over
+	// (held_prompt.go).
+	heldQuestions *heldQuestions
 	// fanOut bounds how many unrelated workspaces an agent prompts
 	// (fanout.go).
 	fanOut *fanOut
@@ -738,6 +752,8 @@ func New(deps Deps) (Server, error) {
 		return nil, missing("the prompt stages' recorder")
 	case deps.Prompts == nil:
 		return nil, missing("a prompt handler")
+	case deps.HeldPrompts == nil:
+		return nil, missing("the held-prompt ingress")
 	case deps.Queue == nil:
 		return nil, missing("a prompt queue")
 	case deps.Verbs == nil:
@@ -890,6 +906,7 @@ func New(deps Deps) (Server, error) {
 	}
 
 	life, cancel := context.WithCancel(context.Background())
+	next := newNextPrompts()
 	handedOff, handOff := context.WithCancel(context.Background())
 	s := &server{
 		handedOff:               handedOff,
@@ -929,9 +946,11 @@ func New(deps Deps) (Server, error) {
 		selectionTopics:         make(map[ids.WorkspaceID]*publish.Topic[*selectionState]),
 		imageOverlayTopics:      make(map[ids.WorkspaceID]*publish.Topic[*frontendv1.FeedImageOverlay]),
 		composerReports:         make(map[ids.WorkspaceID]composerReport),
-		highlights:              responseHighlights{held: map[ids.WorkspaceID]responseHighlight{}},
+		highlights:              responseHighlights{held: map[ids.WorkspaceID]responseHighlight{}, next: next},
 		responseHighlightTopics: make(map[ids.WorkspaceID]*publish.Topic[*frontendv1.FeedResponseHighlight]),
-		questions:               responseQuestions{held: map[ids.WorkspaceID]*frontendv1.FeedId{}},
+		questions:               responseQuestions{held: map[ids.WorkspaceID]*frontendv1.FeedId{}, next: next},
+		nextPrompts:             next,
+		heldQuestions:           newHeldQuestions(),
 		responseQuestionTopics:  make(map[ids.WorkspaceID]*publish.Topic[*frontendv1.FeedResponseQuestion]),
 		fanOut:                  newFanOut(),
 		composerUnanswered:      make(map[ids.WorkspaceID][]string),

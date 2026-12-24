@@ -10,6 +10,7 @@ import (
 
 	"zettel/logging/logsite"
 	frontendv1 "zettel/proto/frontend/v1"
+	learnv1 "zettel/proto/learn/v1"
 	zettelv1 "zettel/proto/zettel/v1"
 	"zettel/protohelpers/rosterwalk"
 
@@ -487,7 +488,7 @@ func (s *server) WatchHostWorkspace(
 	// subscription its opening `host` push — including the first one, before
 	// any session edge has ever fired.
 	s.PublishHostWorkspace(ctx, subject.Record.ID)
-	if err := s.serveHost(ctx, rpc, subject.Log, subject.Record.ID, out); err != nil {
+	if err := s.serveHost(ctx, rpc, subject.Log, subject.Record.ID, subject.Record.IsThread(), out); err != nil {
 		return err
 	}
 	endStandingStream(s, rpc, subject.Log, out, &zettelv1.WatchHostWorkspaceResponse{
@@ -497,7 +498,8 @@ func (s *server) WatchHostWorkspace(
 }
 
 // serveHost serves the host stream's sources onto one wire: the `host` state,
-// the `selection` state, the `mentions` state, the `mention_targets` state,
+// the `selection` state, the `next_prompt_reference` state, the `mentions` state, the
+// `mention_targets` state,
 // the `transferred` notice and the three event arms.
 // They are separate sources (see host.go) and this is the one place they are
 // merged, in publication order per source.
@@ -506,6 +508,7 @@ func (s *server) serveHost(
 	rpc string,
 	log dlog.Logger,
 	ws ids.WorkspaceID,
+	thread bool,
 	out streamSink[zettelv1.WatchHostWorkspaceResponse],
 ) error {
 	subscriptionClosed := logsite.Msg("the standing stream's subscription closed")
@@ -521,6 +524,19 @@ func (s *server) serveHost(
 	// Emacs and the webapp see one sequence of selections. The topic replays
 	// the selection in force, so a late subscriber is handed it first.
 	selections, ackSelection := s.selectionTopic(ws).SubscribeStream(streamCtx)
+	// WHAT THE NEXT PROMPT REFERS TO is state too, resolved by the daemon's own
+	// order (next_prompt.go). A chat thread's is the chat service's to say, and
+	// arrives once the thread is loaded.
+	var (
+		references   <-chan *zettelv1.HostWorkspaceNextPromptReference
+		askedFrom    <-chan *learnv1.NodeParent
+		ackReference func()
+	)
+	if thread {
+		askedFrom, ackReference = s.deps.Chat.NextAsk(ws).SubscribeStream(streamCtx)
+	} else {
+		references, ackReference = s.nextPrompts.subscribe(streamCtx, ws)
+	}
 	// THE COMPOSER MENTIONS are state too: the topic holds the workspace's
 	// record in force, so every fresh subscription -- a reconnect, a restart
 	// on either side -- hydrates Emacs with it first.
@@ -595,6 +611,18 @@ func (s *server) serveHost(
 			push, ack = &zettelv1.WatchHostWorkspaceResponse{
 				Push: &zettelv1.WatchHostWorkspaceResponse_Selection{Selection: hostSelectionOf(sel)},
 			}, ackSelection
+		case reference, ok := <-references:
+			if !ok {
+				log.Log(dlog.LevelDebug, rpc, subscriptionClosed, nil)
+				return nil
+			}
+			push, ack = nextPromptPush(reference), ackReference
+		case from, ok := <-askedFrom:
+			if !ok {
+				log.Log(dlog.LevelDebug, rpc, subscriptionClosed, nil)
+				return nil
+			}
+			push, ack = nextPromptPush(chatReference(from)), ackReference
 		case record, ok := <-mentions:
 			if !ok {
 				log.Log(dlog.LevelDebug, rpc, subscriptionClosed, nil)

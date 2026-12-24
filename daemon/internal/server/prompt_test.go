@@ -945,9 +945,9 @@ func TestSubmitPromptTakesAOneShotBack(t *testing.T) {
 		want   []fakeTakeBack
 	}{
 		{name: "a prompt the user typed in the editor", origin: conversationv1.PromptOrigin_PROMPT_ORIGIN_USER_SENT,
-			want: []fakeTakeBack{{ws: testWorkspaceID, by: workspace.TakenBackByUserPrompt}}},
+			want: []fakeTakeBack{{ws: testWorkspaceID, by: workspace.TakenBackByUserPrompt, send: "k1"}}},
 		{name: "a prompt the user typed in the webapp", origin: conversationv1.PromptOrigin_PROMPT_ORIGIN_WEBAPP_USER_SENT,
-			want: []fakeTakeBack{{ws: testWorkspaceID, by: workspace.TakenBackByUserPrompt}}},
+			want: []fakeTakeBack{{ws: testWorkspaceID, by: workspace.TakenBackByUserPrompt, send: "k1"}}},
 		{name: "a prompt another workspace's agent sent", origin: conversationv1.PromptOrigin_PROMPT_ORIGIN_AGENT_SENT, sentBy: sender},
 		{name: "a prompt the daemon submitted", origin: conversationv1.PromptOrigin_PROMPT_ORIGIN_MERGE_HANDBACK},
 	}
@@ -1126,6 +1126,43 @@ func TestSubmitPromptRecordsItsStagesOnceItIsAnswered(t *testing.T) {
 			}
 			if got := h.Stages.observed(); !slices.Equal(got, tt.want) {
 				t.Fatalf("stages = %v, want %v", got, tt.want)
+			}
+		})
+	}
+}
+
+func TestSubmitPromptTellsTheIngressOfThePersonsAcceptedPromptsAlone(t *testing.T) {
+	sender := &workspacev1.WorkspaceRef{Id: string(senderWorkspaceID), Dir: "/tmp/sender"}
+	tests := []struct {
+		name   string
+		origin conversationv1.PromptOrigin
+		sentBy *workspacev1.WorkspaceRef
+		err    error
+		want   []ids.WorkspaceID
+	}{
+		{name: "a prompt the person sent", origin: conversationv1.PromptOrigin_PROMPT_ORIGIN_USER_SENT, want: []ids.WorkspaceID{testWorkspaceID}},
+		{name: "one that was refused", origin: conversationv1.PromptOrigin_PROMPT_ORIGIN_USER_SENT, err: promptqueue.ErrMerging},
+		{name: "one that failed", origin: conversationv1.PromptOrigin_PROMPT_ORIGIN_USER_SENT, err: errors.New("boom")},
+		{name: "a prompt another workspace's agent sent", origin: conversationv1.PromptOrigin_PROMPT_ORIGIN_AGENT_SENT, sentBy: sender},
+		{name: "a prompt the daemon submitted", origin: conversationv1.PromptOrigin_PROMPT_ORIGIN_MERGE_HANDBACK},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange
+			h := newHarness(t)
+			registerSender(h)
+			h.Prompts.outcome = prompthandler.Outcome{Turn: "turn-1", Disposition: promptqueue.Disposition{Delivered: true}}
+			h.Prompts.err = tt.err
+			req := submitRequest()
+			req.Origin, req.SentBy = tt.origin, tt.sentBy
+
+			// Act: a refusal or a failure is this test's input, so its error is
+			// read by no one here.
+			_, _ = h.Client.SubmitPrompt(context.Background(), connect.NewRequest(req))
+
+			// Assert
+			if got := h.HeldPrompts.told(); !reflect.DeepEqual(got, tt.want) {
+				t.Fatalf("the ingress was told of %v, want %v", got, tt.want)
 			}
 		})
 	}

@@ -49,6 +49,18 @@ const defaultCardQuestionBound = 4 * time.Minute
 type responseQuestions struct {
 	mu   sync.Mutex
 	held map[ids.WorkspaceID]*frontendv1.FeedId
+	// next is told every change, under mu.
+	next *nextPrompts
+}
+
+// set holds ROW as WS's question, none for nil. The caller holds q.mu.
+func (q *responseQuestions) set(ws ids.WorkspaceID, row *frontendv1.FeedId) {
+	if row == nil {
+		delete(q.held, ws)
+	} else {
+		q.held[ws] = row
+	}
+	q.next.change(ws, func(p *nextPromptParts) { p.question = row })
 }
 
 // questionToggle is which transition a toggle made.
@@ -71,13 +83,13 @@ func (q *responseQuestions) toggle(ws ids.WorkspaceID, row *frontendv1.FeedId) q
 	held, ok := q.held[ws]
 	switch {
 	case ok && held.GetValue() == row.GetValue():
-		delete(q.held, ws)
+		q.set(ws, nil)
 		return questionWithdrawn
 	case ok:
-		q.held[ws] = row
+		q.set(ws, row)
 		return questionMoved
 	default:
-		q.held[ws] = row
+		q.set(ws, row)
 		return questionAsked
 	}
 }
@@ -87,8 +99,22 @@ func (q *responseQuestions) take(ws ids.WorkspaceID) (*frontendv1.FeedId, bool) 
 	q.mu.Lock()
 	defer q.mu.Unlock()
 	held, ok := q.held[ws]
-	delete(q.held, ws)
+	if ok {
+		q.set(ws, nil)
+	}
 	return held, ok
+}
+
+// takeOnly ends WS's question if it is about ROW, reporting whether it was.
+func (q *responseQuestions) takeOnly(ws ids.WorkspaceID, row *frontendv1.FeedId) bool {
+	q.mu.Lock()
+	defer q.mu.Unlock()
+	held, ok := q.held[ws]
+	if !ok || held.GetValue() != row.GetValue() {
+		return false
+	}
+	q.set(ws, nil)
+	return true
 }
 
 // AskAboutResponse toggles the workspace's question about one card.
@@ -230,8 +256,7 @@ func (s *server) submitQuestion(
 ) (*connect.Response[zettelv1.SubmitPromptResponse], error) {
 	const rpc = "SubmitPrompt"
 	ws := subject.Record.ID
-	s.publishQuestion(ws, nil)
-	s.questionChanged(subject.Log, ws, hostQuestionTaken)
+	s.questionTaken(subject.Log, ws)
 	card, ok := s.deps.Feed.CardText(ws, row)
 	if !ok {
 		// THE ASKED CARD IS GONE (a rollback took it): the prompt is
@@ -243,12 +268,33 @@ func (s *server) submitQuestion(
 			NotFound: true,
 		}))))
 	}
-	question := questionPrompt(card, s.saidText(subject.Log, "said", req.GetSaid()))
+	handed, err := s.handQuestion(ctx, subject, row, card, req.GetIdempotencyKey(), req.GetSaid())
+	if err != nil {
+		return s.handOffFailed(subject, resp, err)
+	}
+	if handed.Refused != nil {
+		// THE ADDRESSEE'S REFUSAL IS THE ASKER'S: the question was for it, so
+		// the composer keeps the text exactly as that refusal says.
+		resp.Result = &zettelv1.SubmitPromptResponse_Error{Error: handed.Refused}
+		return connect.NewResponse(resp), nil
+	}
+	resp.Result = &zettelv1.SubmitPromptResponse_Success{Success: &zettelv1.SubmitPromptSuccess{
+		Outcome: &zettelv1.SubmitPromptSuccess_QuestionSent{QuestionSent: &zettelv1.SubmitPromptQuestionSent{Row: row, Recipient: handed.Recipient.Name}},
+	}}
+	return connect.NewResponse(resp), nil
+}
+
+// handQuestion hands the question SUBJECT's person asked about ROW, which reads
+// as CARD, in the words SAID, to the workspace answering that card's questions,
+// under the send's KEY.
+func (s *server) handQuestion(ctx context.Context, subject resolved, row *frontendv1.FeedId, card feed.CardText, key string, said *conversationv1.UserSaid) (workspace.CardQuestionAnswer, error) {
+	ws := subject.Record.ID
+	question := questionPrompt(card, s.saidText(subject.Log, "said", said))
 	var handed workspace.CardQuestionAnswer
 	// THE KEY IS THE ASKER'S CLAIM for the whole hand-off, as an ordinary
 	// prompt's is for its delivery, so another try of this send waits for this
 	// one and is then a duplicate, never a prompt to the asker.
-	err := s.deps.Prompts.HandOff(ctx, ws, req.GetIdempotencyKey(), func() (bool, error) {
+	err := s.deps.Prompts.HandOff(ctx, ws, key, func() (bool, error) {
 		// THE HAND-OFF OUTLIVES THE CALL AND ENDS WITH THE DAEMON. The editor
 		// hangs up after 10s, which used to cancel a slow create and undo it.
 		// A stand-down waits for a create (creategate), and one that ends the
@@ -260,7 +306,7 @@ func (s *server) submitQuestion(
 		defer cancel()
 		life, cancel = context.WithTimeout(life, s.cardQuestionBound)
 		defer cancel()
-		answer, err := s.deps.Verbs.AskAboutCard(life, wsm.IntakeCard{Asker: ws, Row: row.GetValue()}, req.GetIdempotencyKey(), question, s.cardQuestionSend(subject, req, question))
+		answer, err := s.deps.Verbs.AskAboutCard(life, wsm.IntakeCard{Asker: ws, Row: row.GetValue()}, key, question, s.cardQuestionSend(subject, key, question))
 		if err != nil && errors.Is(life.Err(), context.DeadlineExceeded) {
 			subject.Log.Error(opResponseQuestion, "handing the question over ran past its bound; it was stopped", dlog.WithCause(dlog.Context{
 				"row": row.GetValue(), "bound_ms": s.cardQuestionBound.Milliseconds(),
@@ -269,23 +315,13 @@ func (s *server) submitQuestion(
 		handed = answer
 		return err == nil && answer.Refused == nil, err
 	})
-	if err != nil {
-		return s.handOffFailed(subject, resp, err)
-	}
-	recipient := handed.Recipient
-	if handed.Refused != nil {
-		// THE ADDRESSEE'S REFUSAL IS THE ASKER'S: the question was for it, so
-		// the composer keeps the text exactly as that refusal says.
-		resp.Result = &zettelv1.SubmitPromptResponse_Error{Error: handed.Refused}
-		return connect.NewResponse(resp), nil
+	if err != nil || handed.Refused != nil {
+		return handed, err
 	}
 	subject.Log.Info(opResponseQuestion, "the prompt asks about a card; handed it to the workspace addressing the card", dlog.Context{
-		"row": row.GetValue(), "card": card.Arm, "recipient": string(recipient.ID), "recipient_name": recipient.Name,
+		"row": row.GetValue(), "card": card.Arm, "recipient": string(handed.Recipient.ID), "recipient_name": handed.Recipient.Name,
 	})
-	resp.Result = &zettelv1.SubmitPromptResponse_Success{Success: &zettelv1.SubmitPromptSuccess{
-		Outcome: &zettelv1.SubmitPromptSuccess_QuestionSent{QuestionSent: &zettelv1.SubmitPromptQuestionSent{Row: row, Recipient: recipient.Name}},
-	}}
-	return connect.NewResponse(resp), nil
+	return handed, nil
 }
 
 // questionStaysHere reports whether a question asked in SUBJECT is answered
@@ -317,8 +353,7 @@ func (s *server) questionStaysHere(ctx context.Context, subject resolved) (bool,
 // submitQuestion refuses it.
 func (s *server) directQuestionSaid(subject resolved, req *zettelv1.SubmitPromptRequest, row *frontendv1.FeedId) (*conversationv1.UserSaid, *refusal) {
 	ws := subject.Record.ID
-	s.publishQuestion(ws, nil)
-	s.questionChanged(subject.Log, ws, hostQuestionTaken)
+	s.questionTaken(subject.Log, ws)
 	card, ok := s.deps.Feed.CardText(ws, row)
 	if !ok {
 		r := submitRefusal(s.fill(refusal{
@@ -328,10 +363,23 @@ func (s *server) directQuestionSaid(subject resolved, req *zettelv1.SubmitPrompt
 		}))
 		return nil, &r
 	}
+	return s.ownQuestionSaid(subject, row, card, req.GetSaid()), nil
+}
+
+// ownQuestionSaid is the question SAID about ROW, which reads as CARD, as it is
+// delivered to SUBJECT itself.
+func (s *server) ownQuestionSaid(subject resolved, row *frontendv1.FeedId, card feed.CardText, said *conversationv1.UserSaid) *conversationv1.UserSaid {
 	subject.Log.Info(opResponseQuestion, "the prompt asks about a card of a workspace that answers its own questions; it is delivered to that workspace", dlog.Context{
 		"row": row.GetValue(), "card": card.Arm,
 	})
-	return feed.SaidText(questionPrompt(card, s.saidText(subject.Log, "said", req.GetSaid()))), nil
+	return feed.SaidText(questionPrompt(card, s.saidText(subject.Log, "said", said)))
+}
+
+// questionTaken tells WS's page and its composer that a sent prompt took the
+// question that stood.
+func (s *server) questionTaken(log dlog.Logger, ws ids.WorkspaceID) {
+	s.publishQuestion(ws, nil)
+	s.questionChanged(log, ws, hostQuestionTaken)
 }
 
 // handOffFailed answers SubmitPrompt for a hand-off that ended in ERR: the
@@ -347,15 +395,15 @@ func (s *server) handOffFailed(subject resolved, resp *zettelv1.SubmitPromptResp
 	return nil, fail(subject.Log, rpc, err)
 }
 
-// cardQuestionSend sends QUESTION, asked in REQ, to the workspace already
+// cardQuestionSend sends QUESTION, asked under KEY, to the workspace already
 // addressing its card, as an agent-sent prompt from the asker SUBJECT,
 // through submitAgentSent, so the recipient meets exactly the refusals
 // `workspace prompt` meets and both feeds draw the send. The person pressed
 // `?`, so the send is the user's (as_user), and its key is derived from the
 // asker's, so a resent submission is not delivered twice.
-func (s *server) cardQuestionSend(subject resolved, req *zettelv1.SubmitPromptRequest, question string) workspace.CardQuestionSend {
+func (s *server) cardQuestionSend(subject resolved, key, question string) workspace.CardQuestionSend {
 	return func(ctx context.Context, to wsm.Workspace) (*zettelv1.SubmitPromptError, error) {
-		resp, err := s.submitAgentSent(ctx, agentSentPrompt(to, subject.Record.Ref(), feed.SaidText(question), workspace.CardQuestionKey(req.GetIdempotencyKey()), true))
+		resp, err := s.submitAgentSent(ctx, agentSentPrompt(to, subject.Record.Ref(), feed.SaidText(question), workspace.CardQuestionKey(key), true))
 		if err != nil {
 			return nil, err
 		}

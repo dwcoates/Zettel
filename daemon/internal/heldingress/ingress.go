@@ -6,7 +6,10 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
+	"strings"
 	"sync"
+	"time"
 
 	"zettel/daemon/internal/bounce"
 	"zettel/daemon/internal/dlog"
@@ -16,6 +19,7 @@ import (
 	"zettel/daemon/internal/intakegate"
 	"zettel/daemon/internal/kernelevent"
 	"zettel/daemon/internal/prompthandler"
+	"zettel/daemon/internal/promptorigin"
 	"zettel/daemon/internal/promptqueue"
 	"zettel/daemon/internal/recordlock"
 	"zettel/daemon/internal/resolve/holds"
@@ -31,6 +35,7 @@ const (
 	opDedupe     = "daemon.heldingress.dedupe"
 	opDefer      = "daemon.heldingress.defer"
 	opQuarantine = "daemon.heldingress.quarantine"
+	opLost       = "daemon.heldingress.lost_reference"
 	opRemove     = "daemon.heldingress.remove"
 	opGate       = "daemon.heldingress.gate"
 	opLock       = "daemon.heldingress.lock"
@@ -60,14 +65,30 @@ const (
 	kindLookupFailed = "lookup_failed"
 	kindMerging      = "merging"
 	// kindDisabled is a disabled workspace, which takes the entry once enabled.
-	kindDisabled  = "workspace_disabled"
-	kindColdGate  = "cold_gate"
-	kindNoSession = "no_session"
-	kindMovedAway = "moved_away"
-	kindNotServed = "not_served"
-	kindFirstTry  = "first_try_running"
-	kindFault     = "fault"
+	kindDisabled    = "workspace_disabled"
+	kindColdGate    = "cold_gate"
+	kindNoSession   = "no_session"
+	kindMovedAway   = "moved_away"
+	kindNotServed   = "not_served"
+	kindFirstTry    = "first_try_running"
+	kindUnread      = "reference_unread"
+	kindFirstAnswer = "awaiting_first_answer"
+	kindNotTaken    = "question_not_taken"
+	kindFault       = "fault"
 )
+
+// lostEntry is an entry whose reference can no longer be found. It is never
+// submitted again: its card says so until the person has prompted the
+// workspace once more, and it is then moved aside.
+type lostEntry struct {
+	ws ids.WorkspaceID
+	// at is when the reference was found to be gone.
+	at time.Time
+	// wait is what its card says.
+	wait holds.IngressWait
+	// passed reports that a prompt the person sent WS after AT was accepted.
+	passed bool
+}
 
 // ingress is the held-prompt ingress.
 type ingress struct {
@@ -86,15 +107,25 @@ type ingress struct {
 	// stated to the held section, so a sweep that finds none of a workspace's
 	// entries left states the empty list once.
 	stated map[ids.WorkspaceID]bool
+	// wakes holds one token once something this process itself knows of lets a
+	// sweep do more, however often since the last sweep: a first try an entry
+	// waits on has ended (awaitFirstTry), or the person prompted a workspace
+	// with a lost entry (PersonPrompted).
+	wakes chan struct{}
+
+	// lostMu guards lost apart from mu, so an accepted prompt never waits for
+	// a sweep.
+	lostMu sync.Mutex
+	// lost is keyed by file path and forgotten when the file is gone. A
+	// restart looks for every reference again, and finds the same.
+	lost map[string]*lostEntry
+
 	// clock times the waits between sweeps a host shortage refused.
 	clock clock.Clock
 	// hold and readFile are recordlock.HoldIn and os.ReadFile, a test's to
 	// refuse.
 	hold     func(path string) (*recordlock.Record, bool, error)
 	readFile func(path string) ([]byte, error)
-	// firstTries holds one token once a first try an entry waits on has ended
-	// (awaitFirstTry), however many ended since the last sweep.
-	firstTries chan struct{}
 }
 
 func removeFile(path string) error { return os.Remove(path) }
@@ -109,7 +140,8 @@ func removeFile(path string) error { return os.Remove(path) }
 //   - this daemon starting or stopping to take the intake (IntakeChanged);
 //   - a change of the fleet while an entry waits (FleetChanges), which is
 //     what clears every condition a refused entry waits on;
-//   - the end of a first try an entry waits on (awaitFirstTry).
+//   - the end of a first try an entry waits on (awaitFirstTry), or a prompt
+//     of the person's to a workspace with a lost entry (PersonPrompted).
 //
 // EVERY REGISTRATION IS TAKEN BEFORE THE SWEEP IT FOLLOWS, so a change that
 // lands during a sweep is already pending and wakes the next one at once.
@@ -126,7 +158,7 @@ func (i *ingress) Run(ctx context.Context) error {
 	fleet, ackFleet := i.deps.FleetChanges(ctx)
 	// sweptFleet ends the count of the fleet change that woke the last sweep.
 	sweptFleet := func() {}
-	log.Info(opRun, "watching the held-prompt ingress", dlog.Context{"glob": Glob})
+	log.Info(opRun, "watching the held-prompt ingress", dlog.Context{"glob": Glob, "reference_glob": ReferenceGlob})
 	retry := hostshortage.NewRetry(i.clock, log, opRun, "a sweep of the held-prompt ingress")
 	for {
 		intake := i.deps.IntakeChanged()
@@ -170,7 +202,7 @@ const (
 	wokeByDir    = "directory"
 	wokeByIntake = "intake"
 	wokeByFleet  = "fleet"
-	wokeByTry    = "first_try"
+	wokeByItself = "ingress"
 )
 
 // awaitWake waits for the next change that can let an entry in, answering
@@ -187,8 +219,8 @@ func (i *ingress) awaitWake(ctx context.Context, dir <-chan error, intake, fleet
 			return wokeByDir, err
 		case <-intake:
 			return wokeByIntake, nil
-		case <-i.firstTries:
-			return wokeByTry, nil
+		case <-i.wakes:
+			return wokeByItself, nil
 		case _, ok := <-fleet:
 			if !ok {
 				return "", nil
@@ -215,13 +247,62 @@ func (i *ingress) awaitFirstTry(ctx context.Context, path string, done <-chan st
 	inflight.Standing(func() {
 		select {
 		case <-done:
-			select {
-			case i.firstTries <- struct{}{}:
-			default:
-			}
+			i.wake()
 		case <-ctx.Done():
 		}
 	})
+}
+
+// wake has Run sweep again.
+func (i *ingress) wake() {
+	select {
+	case i.wakes <- struct{}{}:
+	default:
+	}
+}
+
+// PersonPrompted implements Ingress.
+func (i *ingress) PersonPrompted(ws ids.WorkspaceID) {
+	if i.passLost(ws, i.deps.Now()) {
+		i.wake()
+	}
+}
+
+// passLost records that the person sent WS, at AT, a prompt that was accepted,
+// answering whether an entry that lost its reference before then is to be moved
+// aside for it.
+func (i *ingress) passLost(ws ids.WorkspaceID, at time.Time) bool {
+	i.lostMu.Lock()
+	defer i.lostMu.Unlock()
+	passed := false
+	for _, entry := range i.lost {
+		if entry.ws == ws && entry.at.Before(at) {
+			entry.passed, passed = true, true
+		}
+	}
+	return passed
+}
+
+// lostAt answers the entry at PATH when its reference was found to be gone.
+func (i *ingress) lostAt(path string) (lostEntry, bool) {
+	i.lostMu.Lock()
+	defer i.lostMu.Unlock()
+	entry, ok := i.lost[path]
+	if !ok {
+		return lostEntry{}, false
+	}
+	return *entry, true
+}
+
+// forgetLost forgets every lost entry KEEP refuses.
+func (i *ingress) forgetLost(keep func(path string) bool) {
+	i.lostMu.Lock()
+	defer i.lostMu.Unlock()
+	for path := range i.lost {
+		if !keep(path) {
+			delete(i.lost, path)
+		}
+	}
 }
 
 // waiting reports whether an entry the queue refused is still on disk.
@@ -246,7 +327,8 @@ func (i *ingress) waiting() bool {
 //
 // ORDER IS KEPT PER WORKSPACE: once one workspace's entry is left for a later
 // sweep, every later entry for that workspace is left too, so a prompt is
-// never delivered ahead of one its writer wrote before it.
+// never delivered ahead of one its writer wrote before it. An entry whose
+// reference is gone is not left for a later sweep, and holds nothing up.
 func (i *ingress) Sweep(ctx context.Context) error {
 	i.mu.Lock()
 	defer i.mu.Unlock()
@@ -297,11 +379,16 @@ func (i *ingress) Sweep(ctx context.Context) error {
 			delete(i.retries, path)
 		}
 	}
+	i.forgetLost(func(path string) bool { return present[path] })
+	i.setAsidePassed(sw)
 	i.statePending(sw.pending)
+	for _, ws := range sw.movedAside {
+		i.deps.PublishHost(ws)
+	}
 	return sw.refused
 }
 
-// entryPaths lists the ingress's entries in name order. It reads the directory
+// entryPaths lists the ingress's entries in the order they were sent (entryOrder). It reads the directory
 // itself, because filepath.Glob answers a directory it could not read as empty.
 func (i *ingress) entryPaths() ([]string, error) {
 	files, err := os.ReadDir(i.deps.Dir)
@@ -314,15 +401,42 @@ func (i *ingress) entryPaths() ([]string, error) {
 	}
 	var paths []string
 	for _, f := range files {
-		matched, err := filepath.Match(Glob, f.Name())
-		if err != nil {
-			return nil, fmt.Errorf("match %q: %w", Glob, err)
-		}
-		if matched {
-			paths = append(paths, filepath.Join(i.deps.Dir, f.Name()))
+		for _, glob := range []string{Glob, ReferenceGlob} {
+			matched, err := filepath.Match(glob, f.Name())
+			if err != nil {
+				return nil, fmt.Errorf("match %q: %w", glob, err)
+			}
+			if matched {
+				paths = append(paths, filepath.Join(i.deps.Dir, f.Name()))
+			}
 		}
 	}
+	slices.SortFunc(paths, func(a, b string) int { return strings.Compare(entryOrder(a), entryOrder(b)) })
 	return paths, nil
+}
+
+// setAsidePassed moves aside every entry this sweep met whose reference is gone
+// and whose person has prompted its workspace since, a prompt this very sweep
+// submitted included. Its card goes with the pending entries SW then states.
+func (i *ingress) setAsidePassed(sw *sweep) {
+	for _, met := range sw.lost {
+		lost, ok := i.lostAt(met.path)
+		if !ok || !lost.passed {
+			continue
+		}
+		if !i.moveAside(met.log, met.path, "its reference is gone and the person has prompted the workspace since") {
+			continue
+		}
+		i.forgetLost(func(path string) bool { return path != met.path })
+		sw.pending[lost.ws] = slices.DeleteFunc(sw.pending[lost.ws], func(e holds.IngressEntry) bool { return e.Key == met.key })
+		if len(sw.pending[lost.ws]) == 0 {
+			delete(sw.pending, lost.ws)
+		}
+		met.log.Info(opQuarantine, "moved aside a held prompt that lost its reference, now that the person has prompted the workspace again", dlog.Context{
+			"quarantine": i.deps.QuarantineDir,
+		})
+		sw.movedAside = append(sw.movedAside, lost.ws)
+	}
 }
 
 // sweep is one sweep's working state.
@@ -339,6 +453,17 @@ type sweep struct {
 	// refused is a host shortage that left an entry of this sweep waiting,
 	// which Run takes the sweep again for.
 	refused error
+	// lost are the entries this sweep met whose reference is gone.
+	lost []lostMet
+	// movedAside are the workspaces an entry was moved aside of, whose clients
+	// re-count the directory on the host push that follows.
+	movedAside []ids.WorkspaceID
+}
+
+// lostMet is one entry a sweep met whose reference is gone.
+type lostMet struct {
+	path, key string
+	log       dlog.Logger
 }
 
 // noteShortage keeps ERR as the sweep's refusal when it is a host shortage.
@@ -411,7 +536,7 @@ func (i *ingress) ingest(ctx context.Context, path string, sw *sweep) error {
 		log.Error(opIngest, "could not read a held-prompt entry; it stays for the next sweep", dlog.Context{"cause": err.Error()})
 		return nil
 	}
-	entry, err := parse(data)
+	entry, err := parse(filepath.Base(path), data)
 	if err != nil {
 		i.quarantine(log, path, err)
 		return nil
@@ -419,6 +544,18 @@ func (i *ingress) ingest(ctx context.Context, path string, sw *sweep) error {
 	dir := entry.ProjectDir
 	log = log.With(dlog.Context{"project_dir": dir, "idempotency_key": entry.IdempotencyKey})
 	record, lookupErr := i.workspaceOf(ctx, sw, dir)
+	wlog := log
+	if lookupErr == nil {
+		wlog = i.deps.Log.WorkspaceOrCentral(record.Dir).With(dlog.Context{
+			dlog.KeyWorkspaceID: string(record.ID), "path": path, "idempotency_key": entry.IdempotencyKey,
+		})
+		// AN ENTRY WHOSE REFERENCE IS GONE WAITS BEHIND NONE and is not
+		// submitted again.
+		if lost, ok := i.lostAt(path); ok && i.deps.ServesWorkspace(record.ID) {
+			i.leaveLost(sw, record.ID, path, entry, lost, wlog)
+			return nil
+		}
+	}
 	if sw.waiting[dir] {
 		log.Debug(opDefer, "an earlier entry for this workspace is still waiting, so this one waits behind it", nil)
 		if lookupErr == nil {
@@ -436,9 +573,6 @@ func (i *ingress) ingest(ctx context.Context, path string, sw *sweep) error {
 		i.deferEntry(log, level, path, kind, logsite.Msg("no workspace is registered at the entry's directory"), lookupErr)
 		return nil
 	}
-	wlog := i.deps.Log.WorkspaceOrCentral(record.Dir).With(dlog.Context{
-		dlog.KeyWorkspaceID: string(record.ID), "path": path, "idempotency_key": entry.IdempotencyKey,
-	})
 	// ONLY THE DAEMON THAT SERVES THE WORKSPACE SUBMITS ITS ENTRY: the
 	// submission goes past the server's not_yet_adopted refusal, and a
 	// successor takes the intake while a workspace busy on its outgoing
@@ -454,8 +588,23 @@ func (i *ingress) ingest(ctx context.Context, path string, sw *sweep) error {
 	// The submission RE-DRIVES the attempt the client gave up on, so an
 	// already-accepted key is the expected answer, not an anomaly.
 	submitCtx, cancel := clock.System{}.WithTimeout(ctx, i.deps.SubmitBound)
-	outcome, err := i.deps.Prompts.Submit(prompthandler.WithRedrive(submitCtx), record.ID, entry.said, entry.IdempotencyKey, entry.origin, nil, entry.delivery, nil)
+	answer, err := i.deps.Prompts.SubmitHeld(submitCtx, Prompt{
+		Workspace: record, Key: entry.IdempotencyKey, Said: entry.said, Origin: entry.origin, Delivery: entry.delivery, Reference: entry.reference,
+	})
 	cancel()
+	var gone *LostReferenceError
+	if errors.As(err, &gone) {
+		wlog.Warn(opLost, "what a held prompt referred to can no longer be found, so the prompt is not delivered; its card says so", dlog.Context{
+			"cause": gone.Cause.Error(), "reference": entry.reference.String(), "queued_at": entry.QueuedAt,
+		})
+		lost := lostEntry{ws: record.ID, at: i.deps.Now(), wait: holds.IngressWait{Kind: holds.IngressRefused, Detail: gone.Detail}}
+		i.lostMu.Lock()
+		i.lost[path] = &lost
+		i.lostMu.Unlock()
+		delete(i.retries, path)
+		i.leaveLost(sw, record.ID, path, entry, lost, wlog)
+		return nil
+	}
 	// THE ANSWER IS RECORDED ONCE THE ENTRY IS GONE (announce, below): a
 	// reader that waits on the record finds the ingress already without it.
 	var announce func()
@@ -482,10 +631,12 @@ func (i *ingress) ingest(ctx context.Context, path string, sw *sweep) error {
 	default:
 		announce = func() {
 			wlog.Info(opIngest, "ingested a held prompt into the queue", dlog.Context{
-				"turn":        string(outcome.Turn),
-				"recognition": int(outcome.Recognition),
-				"delivered":   outcome.Disposition.Delivered,
-				"held":        outcome.Disposition.Parked(),
+				"turn":        string(answer.Outcome.Turn),
+				"recognition": int(answer.Outcome.Recognition),
+				"delivered":   answer.Outcome.Disposition.Delivered,
+				"held":        answer.Outcome.Disposition.Parked(),
+				"revised":     answer.Revised,
+				"reference":   entry.reference.String(),
 				"origin":      entry.origin.String(),
 				"delivery":    entry.delivery.String(),
 				"queued_at":   entry.QueuedAt,
@@ -493,6 +644,12 @@ func (i *ingress) ingest(ctx context.Context, path string, sw *sweep) error {
 		}
 	}
 	delete(i.retries, path)
+	if promptorigin.UserSent(entry.origin) {
+		// A held prompt of the person's is one they sent when it was queued:
+		// one sent before an earlier one's reference was found to be gone says
+		// nothing about their having seen that.
+		i.passLost(record.ID, entry.queuedAt)
+	}
 	// The queue answered the entry, so the held section stops drawing it now
 	// rather than at the end of the sweep.
 	i.deps.Pending.DropIngress(record.ID, entry.IdempotencyKey)
@@ -505,6 +662,13 @@ func (i *ingress) ingest(ctx context.Context, path string, sw *sweep) error {
 	announce()
 	i.deps.PublishHost(record.ID)
 	return nil
+}
+
+// leaveLost leaves the entry at PATH, whose reference is gone as LOST says,
+// drawn on its card and holding no later entry up.
+func (i *ingress) leaveLost(sw *sweep, ws ids.WorkspaceID, path string, entry decoded, lost lostEntry, log dlog.Logger) {
+	leavePending(sw, ws, entry, lost.wait)
+	sw.lost = append(sw.lost, lostMet{path: path, key: entry.IdempotencyKey, log: log})
 }
 
 // waitOf is what an entry the queue refused under KIND waits on, as its card
@@ -523,6 +687,12 @@ func waitOf(kind string) holds.IngressWait {
 		return holds.IngressWait{Kind: holds.IngressMovedAway}
 	case kindFirstTry:
 		return holds.IngressWait{Kind: holds.IngressAwaitingIntake, Detail: "its first send is still being handled"}
+	case kindUnread:
+		return holds.IngressWait{Kind: holds.IngressAwaitingIntake, Detail: "the conversation it refers to cannot be read yet"}
+	case kindFirstAnswer:
+		return holds.IngressWait{Kind: holds.IngressAwaitingIntake, Detail: "waits for the chat's first answer"}
+	case kindNotTaken:
+		return holds.IngressWait{Kind: holds.IngressRefused, Detail: "the workspace answering this card's questions did not take it yet, and the daemon keeps trying"}
 	case kindFault:
 		return holds.IngressWait{Kind: holds.IngressRefused, Detail: "the daemon could not queue this prompt and keeps trying"}
 	}
@@ -532,14 +702,22 @@ func waitOf(kind string) holds.IngressWait {
 
 // refusalKind names the ANSWER about a standing condition — a merge in
 // flight, a cold gate, no session, the workspace's move sealed toward another
-// daemon, the entry's own first try still running — or kindFault for anything
-// that is not one. Each standing condition clears on its own, so the entry
+// daemon, the entry's own first try still running, a conversation not readable
+// yet, a chat's first answer, a workspace that did not take a question — or
+// kindFault for anything that is not one. Each standing condition clears on its own, so the entry
 // simply waits it out.
 func refusalKind(err error) string {
 	var running *prompthandler.InFlightError
+	var notTaken *NotTakenError
 	switch {
 	case errors.As(err, &running):
 		return kindFirstTry
+	case errors.Is(err, ErrReferenceUnread):
+		return kindUnread
+	case errors.Is(err, ErrAwaitingFirstAnswer):
+		return kindFirstAnswer
+	case errors.As(err, &notTaken):
+		return kindNotTaken
 	case errors.Is(err, promptqueue.ErrMerging):
 		return kindMerging
 	case errors.Is(err, promptqueue.ErrWorkspaceDisabled):
@@ -581,25 +759,33 @@ func (i *ingress) deferEntry(log dlog.Logger, level, path, kind string, message 
 }
 
 // quarantine moves a malformed entry aside, where a person can still read what
-// was written. It is the ONE way an entry leaves the ingress without its
-// prompt reaching the queue, so it is a WARNING naming why.
+// was written. Its prompt never reaches the queue, so it is a WARNING naming
+// why.
 //
 // THE WARNING IS WRITTEN ONLY ONCE THE ENTRY HAS MOVED. It states a completed
 // quarantine, so a reader who sees it finds the file under quarantine/; a move
 // that fails is an ERROR instead, with the malformation named beside it.
 func (i *ingress) quarantine(log dlog.Logger, path string, cause error) {
-	fields := dlog.Context{"cause": cause.Error()}
+	if i.moveAside(log, path, cause.Error()) {
+		log.Warn(opQuarantine, "quarantined a malformed held-prompt entry", dlog.Context{"cause": cause.Error()})
+	}
+}
+
+// moveAside renames the entry at PATH, which will never be submitted because
+// of BECAUSE, into the quarantine directory, answering whether it moved. A
+// failure is recorded here, and the entry stays for the next sweep.
+func (i *ingress) moveAside(log dlog.Logger, path, because string) bool {
 	if err := os.MkdirAll(i.deps.QuarantineDir, 0o755); err != nil {
-		log.Error(opQuarantine, "could not create the quarantine directory for a malformed held-prompt entry; it stays for the next sweep",
-			dlog.Context{"cause": cause.Error(), "error": err.Error()})
-		return
+		log.Error(opQuarantine, "could not create the quarantine directory for a held-prompt entry; it stays for the next sweep",
+			dlog.Context{"cause": because, "error": err.Error()})
+		return false
 	}
 	if err := os.Rename(path, filepath.Join(i.deps.QuarantineDir, filepath.Base(path))); err != nil {
-		log.Error(opQuarantine, "could not quarantine a malformed held-prompt entry; it stays for the next sweep",
-			dlog.Context{"cause": cause.Error(), "error": err.Error()})
-		return
+		log.Error(opQuarantine, "could not quarantine a held-prompt entry; it stays for the next sweep",
+			dlog.Context{"cause": because, "error": err.Error()})
+		return false
 	}
-	log.Warn(opQuarantine, "quarantined a malformed held-prompt entry", fields)
+	return true
 }
 
 // Compile-time proof that ingress is an Ingress.

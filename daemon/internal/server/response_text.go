@@ -9,6 +9,7 @@ import (
 
 	"connectrpc.com/connect"
 
+	conversationv1 "zettel/proto/conversation/v1"
 	frontendv1 "zettel/proto/frontend/v1"
 	zettelv1 "zettel/proto/zettel/v1"
 
@@ -48,6 +49,18 @@ type responseHighlight struct {
 type responseHighlights struct {
 	mu   sync.Mutex
 	held map[ids.WorkspaceID]responseHighlight
+	// next is told every change, under mu.
+	next *nextPrompts
+}
+
+// set holds HIGHLIGHT as WS's, none for nil. The caller holds h.mu.
+func (h *responseHighlights) set(ws ids.WorkspaceID, highlight *responseHighlight) {
+	if highlight == nil {
+		delete(h.held, ws)
+	} else {
+		h.held[ws] = *highlight
+	}
+	h.next.change(ws, func(p *nextPromptParts) { p.highlight = highlight })
 }
 
 // responseHighlightTopic answers a workspace's response-highlight topic
@@ -77,12 +90,11 @@ func (s *server) setResponseHighlight(ws ids.WorkspaceID, highlight *responseHig
 	topic := s.responseHighlightTopic(ws)
 	s.highlights.mu.Lock()
 	defer s.highlights.mu.Unlock()
+	s.highlights.set(ws, highlight)
 	if highlight == nil {
-		delete(s.highlights.held, ws)
 		topic.Publish(feedHighlightNone())
 		return
 	}
-	s.highlights.held[ws] = *highlight
 	topic.Publish(&frontendv1.FeedResponseHighlight{State: &frontendv1.FeedResponseHighlight_Held{
 		Held: feedHighlightWords(*highlight),
 	}})
@@ -93,14 +105,20 @@ func (s *server) setResponseHighlight(ws ids.WorkspaceID, highlight *responseHig
 // (a refused revision included), so the page drops the paint of words no
 // longer held.
 func (s *server) takeResponseHighlight(ws ids.WorkspaceID) (responseHighlight, bool) {
+	return s.takeResponseHighlightIf(ws, func(responseHighlight) bool { return true })
+}
+
+// takeResponseHighlightIf is takeResponseHighlight for a highlight WANTED
+// answers; any other stays held.
+func (s *server) takeResponseHighlightIf(ws ids.WorkspaceID, wanted func(responseHighlight) bool) (responseHighlight, bool) {
 	topic := s.responseHighlightTopic(ws)
 	s.highlights.mu.Lock()
 	defer s.highlights.mu.Unlock()
 	held, ok := s.highlights.held[ws]
-	if !ok {
+	if !ok || !wanted(held) {
 		return responseHighlight{}, false
 	}
-	delete(s.highlights.held, ws)
+	s.highlights.set(ws, nil)
 	topic.Publish(&frontendv1.FeedResponseHighlight{State: &frontendv1.FeedResponseHighlight_Taken{
 		Taken: feedHighlightWords(held),
 	}})
@@ -196,10 +214,6 @@ func validateSelectResponseTextRequest(req *zettelv1.SelectResponseTextRequest) 
 // submitRevision is SubmitPrompt's body for a prompt sent while words of a
 // final response were highlighted: the response is revised to answer it, and
 // no turn is minted.
-//
-// THE KEY IS CLAIMED FOR THE REVISION as for any submission, so another try of
-// this send is a duplicate, never a prompt to the workspace beside the
-// revision it already asked for.
 func (s *server) submitRevision(
 	ctx context.Context,
 	subject resolved,
@@ -208,10 +222,7 @@ func (s *server) submitRevision(
 	held responseHighlight,
 ) (*connect.Response[zettelv1.SubmitPromptResponse], error) {
 	const rpc = "SubmitPrompt"
-	err := s.deps.Prompts.HandOff(ctx, subject.Record.ID, req.GetIdempotencyKey(), func() (bool, error) {
-		err := s.deps.Revisions.Revise(subject.Record.ID, revision.Ask{Row: held.row, Words: held.words, Said: req.GetSaid()})
-		return err == nil, err
-	})
+	err := s.handRevision(ctx, subject, held, req.GetIdempotencyKey(), req.GetSaid())
 	switch {
 	case errors.Is(err, revision.ErrNotRevisable):
 		// THE HIGHLIGHTED RESPONSE IS GONE (a rollback took it, a reload
@@ -225,9 +236,27 @@ func (s *server) submitRevision(
 	case err != nil:
 		return s.handOffFailed(subject, resp, err)
 	}
-	subject.Log.Info(rpc, "the prompt revises the highlighted final response; no turn was minted", dlog.Context{"row": held.row.GetValue()})
 	resp.Result = &zettelv1.SubmitPromptResponse_Success{Success: &zettelv1.SubmitPromptSuccess{
 		Outcome: &zettelv1.SubmitPromptSuccess_ResponseRevising{ResponseRevising: &zettelv1.SubmitPromptResponseRevising{Row: held.row}},
 	}}
 	return connect.NewResponse(resp), nil
+}
+
+// handRevision asks for the revision of the response HELD highlights words of,
+// as SAID answers them, under the send's KEY. revision.ErrNotRevisable is a
+// response that is gone.
+//
+// THE KEY IS CLAIMED FOR THE REVISION as for any submission, so another try of
+// this send is a duplicate, never a prompt to the workspace beside the
+// revision it already asked for.
+func (s *server) handRevision(ctx context.Context, subject resolved, held responseHighlight, key string, said *conversationv1.UserSaid) error {
+	err := s.deps.Prompts.HandOff(ctx, subject.Record.ID, key, func() (bool, error) {
+		err := s.deps.Revisions.Revise(subject.Record.ID, revision.Ask{Row: held.row, Words: held.words, Said: said})
+		return err == nil, err
+	})
+	if err != nil {
+		return err
+	}
+	subject.Log.Info("SubmitPrompt", "the prompt revises the highlighted final response; no turn was minted", dlog.Context{"row": held.row.GetValue()})
+	return nil
 }

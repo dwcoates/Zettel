@@ -11,7 +11,6 @@ import (
 	conversationv1 "zettel/proto/conversation/v1"
 
 	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/feedid"
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/prompthandler"
 	"zettel/daemon/internal/promptqueue"
@@ -19,28 +18,28 @@ import (
 	"zettel/daemon/internal/wsm"
 )
 
-// submission is one recorded Submit call.
+// submission is one recorded SubmitHeld call.
 type submission struct {
 	WS       ids.WorkspaceID
 	Key      string
 	Text     string
 	Origin   conversationv1.PromptOrigin
 	Delivery wsm.Delivery
+	// Reference is the row the prompt replies to, "" for none.
+	Reference string
 }
 
-// fakeHandler is the prompt handler. Its accepted set stands for the durable
+// fakeHandler is the submission the server gives the ingress. Its accepted set stands for the durable
 // idempotency claim: a key it already accepted answers ErrDuplicateSubmission,
 // exactly as the real handler does, and the set may be shared by two
 // "processes" to stand for the state that outlives a restart.
 type fakeHandler struct {
-	prompthandler.Handler
-
 	calls      []submission
 	accepted   map[string]bool
 	deliveries map[string]int
-	// refuse answers a Submit of the key with the error, without accepting it.
+	// refuse answers a submission of the key with the error, without accepting it.
 	refuse map[string]error
-	// hang makes a Submit of the key answer only when its context ends.
+	// hang makes a submission of the key answer only when its context ends.
 	hang map[string]bool
 }
 
@@ -48,22 +47,27 @@ func newFakeHandler() *fakeHandler {
 	return &fakeHandler{accepted: map[string]bool{}, deliveries: map[string]int{}, refuse: map[string]error{}, hang: map[string]bool{}}
 }
 
-func (h *fakeHandler) Submit(ctx context.Context, ws ids.WorkspaceID, said *conversationv1.UserSaid, key string, origin conversationv1.PromptOrigin, _ *ids.WorkspaceID, delivery wsm.Delivery, _ *feedid.Ref) (prompthandler.Outcome, error) {
-	h.calls = append(h.calls, submission{WS: ws, Key: key, Text: said.GetContent().GetBlocks()[0].GetText().GetText(), Origin: origin, Delivery: delivery})
+func (h *fakeHandler) SubmitHeld(ctx context.Context, p Prompt) (Answer, error) {
+	key := p.Key
+	call := submission{WS: p.Workspace.ID, Key: key, Text: p.Said.GetContent().GetBlocks()[0].GetText().GetText(), Origin: p.Origin, Delivery: p.Delivery}
+	if p.Reference != nil {
+		call.Reference = p.Reference.GetReply().GetRow().GetValue()
+	}
+	h.calls = append(h.calls, call)
 	if h.hang[key] {
 		<-ctx.Done()
-		return prompthandler.Outcome{}, ctx.Err()
+		return Answer{}, ctx.Err()
 	}
 	if err, ok := h.refuse[key]; ok {
-		return prompthandler.Outcome{}, err
+		return Answer{}, err
 	}
 	if h.accepted[key] {
-		return prompthandler.Outcome{}, prompthandler.ErrDuplicateSubmission
+		return Answer{}, prompthandler.ErrDuplicateSubmission
 	}
 	h.accepted[key] = true
 	h.deliveries[key]++
 	held := wsm.HoldReconnect
-	return prompthandler.Outcome{Turn: ids.TurnID("turn-" + key), Disposition: promptqueue.Disposition{Held: &held}}, nil
+	return Answer{Outcome: prompthandler.Outcome{Turn: ids.TurnID("turn-" + key), Disposition: promptqueue.Disposition{Held: &held}}}, nil
 }
 
 // delivered counts the submissions of key the handler accepted, which is how
@@ -125,6 +129,8 @@ type world struct {
 	serves bool
 	// unserved names the workspaces this daemon does not serve yet.
 	unserved map[ids.WorkspaceID]bool
+	// now is the ingress's clock.
+	now time.Time
 }
 
 func newWorld(t *testing.T) *world {
@@ -140,6 +146,7 @@ func newWorld(t *testing.T) *world {
 			"/work/two": {ID: "ws-two", Dir: "/work/two"},
 		},
 		serves: true,
+		now:    time.Date(2026, 9, 28, 12, 5, 0, 0, time.UTC),
 	}
 }
 
@@ -165,6 +172,7 @@ func (w *world) ingress() Ingress {
 		IntakeChanged: func() <-chan struct{} { return nil },
 		FleetChanges:  func(context.Context) (<-chan struct{}, func()) { return nil, func() {} },
 		SubmitBound:   w.submitBound,
+		Now:           func() time.Time { return w.now },
 	})
 	if err != nil {
 		w.t.Fatalf("New = %v", err)
@@ -193,16 +201,35 @@ func (w *world) write(name, dir, key, text string) string {
 // writeDelivered is write with the entry's delivery named ("" for none).
 func (w *world) writeDelivered(name, dir, key, text, delivery string) string {
 	w.t.Helper()
+	return w.writeEntry(name, text, Entry{ProjectDir: dir, IdempotencyKey: key, Delivery: delivery})
+}
+
+// writeReply is write of a prompt that replies to ROW.
+func (w *world) writeReply(name, dir, key, text, row string) string {
+	w.t.Helper()
+	return w.writeEntry(name, text, Entry{
+		ProjectDir: dir, IdempotencyKey: key, Reference: json.RawMessage(`{"reply":{"row":{"value":"` + row + `"}}}`),
+	})
+}
+
+// writeEntry writes ENTRY saying TEXT, with the fields it leaves empty that
+// every entry has filled in.
+func (w *world) writeEntry(name, text string, entry Entry) string {
+	w.t.Helper()
 	said, err := json.Marshal(map[string]any{
 		"content": map[string]any{"blocks": []any{map[string]any{"text": map[string]any{"text": text}}}},
 	})
 	if err != nil {
 		w.t.Fatal(err)
 	}
-	body, err := json.Marshal(Entry{
-		Version: FormatVersion, ProjectDir: dir, IdempotencyKey: key,
-		Origin: "PROMPT_ORIGIN_USER_SENT", Said: said, QueuedAt: "2026-09-28T11:59:00Z", Delivery: delivery,
-	})
+	entry.Version, entry.Said = FormatVersion, said
+	if entry.Origin == "" {
+		entry.Origin = "PROMPT_ORIGIN_USER_SENT"
+	}
+	if entry.QueuedAt == "" {
+		entry.QueuedAt = "2026-09-28T11:59:00Z"
+	}
+	body, err := json.Marshal(entry)
 	if err != nil {
 		w.t.Fatal(err)
 	}
@@ -226,11 +253,15 @@ func (w *world) writeRaw(name, body string) string {
 // entries lists the entry files still in the ingress.
 func (w *world) entries() []string {
 	w.t.Helper()
-	matches, err := filepath.Glob(filepath.Join(w.dir, Glob))
-	if err != nil {
-		w.t.Fatal(err)
+	var out []string
+	for _, glob := range []string{Glob, ReferenceGlob} {
+		matches, err := filepath.Glob(filepath.Join(w.dir, glob))
+		if err != nil {
+			w.t.Fatal(err)
+		}
+		out = append(out, matches...)
 	}
-	return matches
+	return out
 }
 
 // sweep runs one sweep and fails the test on an error.

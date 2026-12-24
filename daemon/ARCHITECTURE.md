@@ -1083,10 +1083,11 @@ A client whose `SubmitPrompt` the daemon did not answer — no daemon, a stuck
 one, a handover refusal — never holds the prompt in its own memory. It writes
 ONE file per prompt into `$ZETTEL_STATE_DIR/held-prompts/`, under a
 dot-prefixed temporary name renamed into place, named
-`held_<UTC %Y%m%dT%H%M%S.%N>_<md5hex(dir)[:8]>_<idempotency key>.json` whose
-instant is when the prompt was sent, so name order is the order the prompts were
-sent in and a client can count a workspace's waiting prompts from the names
-alone:
+`<prefix><UTC %Y%m%dT%H%M%S.%N>_<md5hex(dir)[:8]>_<idempotency key>.json` whose
+instant is when the prompt was sent, so the order of what follows the prefix is
+the order the prompts were sent in, and a client can count a workspace's waiting
+prompts from the names alone. The prefix is `held_`, or `held-ref_` for a prompt
+that referred to something when it was sent:
 
 ```json
 {
@@ -1096,7 +1097,8 @@ alone:
   "origin": "PROMPT_ORIGIN_USER_SENT",
   "said": { "content": { "blocks": [ { "text": { "text": "..." } } ] } },
   "queued_at": "2026-09-28T12:00:00.000000000Z",
-  "delivery": "SUBMIT_PROMPT_DELIVERY_DEFERRED"
+  "delivery": "SUBMIT_PROMPT_DELIVERY_DEFERRED",
+  "reference": { "reply": { "row": { "value": "..." } } }
 }
 ```
 
@@ -1109,33 +1111,61 @@ fields, another version, a relative directory, a missing key, an unspecified
 origin, a delivery this reader does not honor or a `queued_at` that is not an
 RFC 3339 instant make the file malformed.
 
+`reference` is what the prompt referred to WHEN IT WAS SENT, a
+`zettel.v1.HostWorkspaceNextPromptReference` in protojson: the card asked about,
+the highlighted words, the bubble replied to, or a chat thread's answer. The
+daemon pushes that message to the client as state (`next_prompt_reference` on
+`WatchHostWorkspace`, resolved in `internal/server/next_prompt.go` by the order
+`SubmitPrompt` uses), and the client echoes the last one it was sent. An entry
+without one refers to nothing, and what is selected by the time it is taken
+belongs to the next prompt.
+
+THE PREFIX KEEPS AN OLDER DAEMON AWAY from an entry with a reference: a daemon
+that predates references takes only `held_*.json`, would quarantine an entry with
+a field it does not know, and never sees `held-ref_*.json`, which waits for the
+daemon that replaces it. The name and the field must agree. A daemon that
+predates a NEW ARM of the message has no such guard, so an added arm needs its
+own way past an older daemon.
+
 The daemon sweeps the directory at start and at every change that can let an
 entry in -- an entry written or removed, which the kernel reports on its watch
 of the directory; this daemon starting or stopping to take the intake
 (`rollout.Controller.IntakeChanged`); a change of the fleet while an entry
-waits (the sidebar roster's topic) -- never on a timer, in name order, and
-hands each entry to `prompthandler.Handler.Submit` — the rpc's own body — under
-the entry's key. So the queue holds, classifies and delivers it by its ordinary
-rules and it appears in the held tray like any held prompt. An entry leaves the
-directory in exactly two ways:
+waits (the sidebar roster's topic); the end of a first try an entry waits on --
+never on a timer, in the order written, and hands each entry to the server's
+`SubmitHeld` (`internal/server/held_prompt.go`), the body the rpc shares, under
+the entry's key and with its reference. So a held prompt does what a direct one
+does: a question goes to the workspace answering the card's, highlighted words
+are revised, a reply quotes its bubble, and a person's prompt takes a one-shot
+back; and the queue holds, classifies and delivers it by its ordinary rules.
+`SubmitHeld` asks how an earlier try stands (`prompthandler.Handler.EarlierTry`)
+before it looks for anything, so a prompt already accepted is a duplicate
+whatever became of its reference. An entry leaves the directory in exactly
+three ways:
 
 - its prompt was ACCEPTED (INFO `daemon.heldingress.ingest`) or the key was
   already accepted, by this daemon or an earlier one (INFO
   `daemon.heldingress.dedupe`) — the file is removed only after that answer,
   and the workspace's host state is then re-pushed so a client re-counting the
   directory reads the removal;
-- it is malformed: moved to `quarantine/` at WARN.
+- it is malformed: moved to `quarantine/` at WARN;
+- ITS REFERENCE IS GONE: the conversation no longer holds the row it names (WARN
+  `daemon.heldingress.lost_reference`). It is never delivered without it. It is
+  not submitted again, holds no later entry up, and its card says why until the
+  daemon accepts the person's next prompt to that workspace, when it is moved to
+  `quarantine/` at INFO. A conversation that cannot be read yet says nothing
+  about the reference, so such an entry waits like any refused one.
 
 A crash before the removal leaves the file; the next sweep resubmits it under
 the same key and the durable claim answers it as a duplicate, so a crash
 mid-ingest neither loses nor duplicates. A refusal (a merge in flight, a cold
 gate, no session, a move sealed toward another daemon, an unregistered
 directory, a fault) leaves the entry and every later entry for the same
-workspace, so order is kept; it is retried after a delay doubling from the
-interval to 10s, recorded once PER KIND at its level (INFO for the queue's
+workspace, so order is kept; it is retried at the next change, recorded once PER
+KIND at its level (INFO for the queue's
 answers, WARN for an unregistered directory, ERROR for a fault) and at DEBUG on
 each retry of a kind already stated. The submission carries
-`prompthandler.WithRedrive`, so the queue records its own side of a standing
+`prompthandler.WithHeldRedrive`, so the queue records its own side of a standing
 refusal at DEBUG: the ingress's record is the one that says it.
 
 AN UNACCEPTED ENTRY IS DRAWN IN THE ROOT FEED'S HELD SECTION
