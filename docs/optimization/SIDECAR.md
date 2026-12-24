@@ -186,8 +186,11 @@ What the design left open:
 - A path that is not there yet is reported by its directory, so it needs no look
   while the kernel reports that. Without this a workspace whose lock file nobody has
   made would have kept the look running for good.
-- `<state>/shim` missing altogether, on a machine where no shim has run, still needs
-  the look: the state root is written too often to be watched for it.
+- `<state>/shim` or the lock directory missing altogether, on a machine where no shim
+  has run, still needs the look: nothing above them is watched.
+- A watched file that was deleted used to be tried once a second for as long as its
+  session lived. It is forgotten after the second try now, unless an open run waits
+  on it.
 - The sidecar makes the backfill requests' directory, so there is one to watch.
 - A drained conversation is retired at the end of a rescan too. The look used to do
   it, and between two rescans there may be none.
