@@ -1152,16 +1152,12 @@ func (f *Fleet) killSessionUnforced(ctx context.Context, ws ids.WorkspaceID) err
 // own act, recorded on its own. It stays WARN for a kill outside a stand-down
 // this daemon ordered -- a DETACHED client arms nothing, because that process
 // belongs to the successor daemon and this one is ending nothing of its.
+//
+// THE WORKSPACE IS READ WITHOUT THE ASK'S END: an ask that hung has used up the
+// context it ran on, and that is the very ask this records.
 func (f *Fleet) logKillDidNotAnswer(ctx context.Context, ws ids.WorkspaceID, force, ordered bool, cause error) {
 	killUnanswered := logsite.Msg("the session kill did not answer; stopping the process anyway")
-	record, err := f.deps.DB.Workspace(ctx, ws)
-	if err != nil {
-		return
-	}
-	log, err := f.deps.Log.Workspace(record.Dir)
-	if err != nil {
-		return
-	}
+	log := f.logFor(context.WithoutCancel(ctx), ws)
 	evidence := dlog.Context{"workspace": string(ws), "force": force, "cause": cause.Error()}
 	if ordered {
 		log.Log(dlog.LevelInfo, opBringUp, killUnanswered, evidence)

@@ -1514,14 +1514,27 @@ func TestKillSessionSkipsTheDirectiveWhenNoSessionWasStarted(t *testing.T) {
 	}
 }
 
+// endedReadsDB refuses a workspace read whose context has ended, as the store
+// does.
+type endedReadsDB struct{ *fakeDB }
+
+func (d endedReadsDB) Workspace(ctx context.Context, id ids.WorkspaceID) (wsm.Workspace, error) {
+	if err := ctx.Err(); err != nil {
+		return wsm.Workspace{}, err
+	}
+	return d.fakeDB.Workspace(ctx, id)
+}
+
 // TestABoundedStandDownLeavesTheKillItsRoom: an ask that hangs ends early enough
 // for the kill to see the process go inside the caller's bound, so a stopped shim
-// is never reported as one still running.
+// is never reported as one still running. The unanswered ask is recorded in the
+// workspace's own log, though the ask's context has ended by then.
 func TestABoundedStandDownLeavesTheKillItsRoom(t *testing.T) {
 	// Arrange: the ask's own share of the bound is the ten milliseconds.
 	f := newFleetFixture(t)
 	ws := f.workspace("w1")
 	f.client.killSessionHangs = true
+	f.fleet.deps.DB = endedReadsDB{fakeDB: f.db}
 	f.fleet.remember(ws.ID, &live{client: f.client, sessionStarted: true})
 	bounded, end := context.WithTimeout(context.Background(), shimclient.GracefulKillBound+10*time.Millisecond)
 	defer end()
@@ -1539,6 +1552,13 @@ func TestABoundedStandDownLeavesTheKillItsRoom(t *testing.T) {
 	if _, held := f.fleet.Client(ws.ID); held {
 		t.Fatal("the fleet still holds the shim it stood down")
 	}
+	for _, record := range f.log.logger.Records() {
+		if record.Message == "the session kill did not answer; stopping the process anyway" &&
+			record.Level == "info" && record.Context["dir"] == ws.Dir {
+			return
+		}
+	}
+	t.Fatalf("records = %+v, want the unanswered kill in the workspace's own log", f.log.logger.Records())
 }
 
 // TestKillSessionArmsTheStandDownLatchBeforeTheAsk covers the ORDER the
