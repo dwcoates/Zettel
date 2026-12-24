@@ -5,6 +5,8 @@ import (
 	"path/filepath"
 	"slices"
 	"testing"
+
+	"zettel/daemon/internal/dlog"
 )
 
 func TestPowerPrefsPathsNamesTheDirAndEachPowerFile(t *testing.T) {
@@ -28,7 +30,7 @@ func TestPowerPrefsPathsNamesTheDirAndEachPowerFile(t *testing.T) {
 
 func TestAFakeHostsPowerChangesNeverFire(t *testing.T) {
 	// Arrange.
-	changes, stop := Config{FakeLid: "open"}.PowerChanges()(t.Context())
+	changes, stop := Config{FakeLid: "open"}.PowerChanges(dlog.NewTestLogger())(t.Context())
 	defer stop()
 
 	// Act, Assert: nothing is ready, and nothing ever will be.

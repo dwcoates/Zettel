@@ -44,7 +44,7 @@ import (
 // write makes, each signaled by noteCommit.
 func (s *store) Changes(ctx context.Context) (<-chan error, func()) {
 	if s.keeper == nil {
-		return kernelevent.Follow(ctx, CommitPaths(s.path)...)
+		return kernelevent.Follow(ctx, s.log, CommitPaths(s.path)...)
 	}
 	return s.followMemoryCommits(ctx)
 }

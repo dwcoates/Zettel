@@ -7,6 +7,7 @@ import (
 	"slices"
 	"testing"
 
+	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/kernelevent"
 )
 
@@ -25,7 +26,7 @@ func awaitChange(t testing.TB, wait context.Context, check func() bool, paths fu
 	t.Helper()
 	for {
 		followed := paths()
-		changes, stop := kernelevent.Follow(wait, followed...)
+		changes, stop := kernelevent.Follow(wait, dlog.NewTestLogger(), followed...)
 		if !slices.Equal(paths(), followed) {
 			// WHAT TO FOLLOW CHANGED WHILE THE WATCH WAS TAKEN, so the watch
 			// may have missed the change that moved it: a sink's link renamed

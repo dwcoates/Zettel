@@ -479,7 +479,7 @@ func New(deps Deps) (Sequence, error) {
 		deps: deps, probe: probe, socketProbe: socketProbe, now: now, adoptBound: adoptBound,
 		starting: startingshim.Waiter{
 			Alive: deps.ShimAlive, Probe: socketProbe, Clock: deps.Clock,
-			Changes: deps.ShimSocketChanges, Exit: deps.ShimExit,
+			Changes: deps.ShimSocketChanges, Exit: deps.ShimExit, Log: deps.Log.Global(),
 		},
 	}, nil
 }

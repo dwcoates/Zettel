@@ -214,7 +214,7 @@ func TestFollowRootPathsRefusesEveryLockFile(t *testing.T) {
 			// Act
 			func() {
 				defer func() { recovered = recover() }()
-				followRootPaths(addrPath, instance, paths...)
+				followRootPaths(dlog.NewTestLogger(), addrPath, instance, paths...)
 			}()
 
 			// Assert
@@ -236,7 +236,7 @@ func TestFollowRootPathsAcceptsTheRootWatchsOwnPaths(t *testing.T) {
 	addrPath := "/state/root/daemon.addr"
 
 	// Act
-	src := followRootPaths(addrPath, "inst", rootWatchPaths("/state/root", addrPath)...)
+	src := followRootPaths(dlog.NewTestLogger(), addrPath, "inst", rootWatchPaths("/state/root", addrPath)...)
 
 	// Assert
 	if src == nil {
@@ -279,7 +279,7 @@ func TestTheRootWatchReportsTheBootLockRemovedOrReplaced(t *testing.T) {
 			}
 			ctx, cancel := context.WithTimeout(context.Background(), rootChangeBound)
 			defer cancel()
-			changes, stop := followRootPaths(addrPath, "inst", rootWatchPaths(root, addrPath)...)(ctx)
+			changes, stop := followRootPaths(dlog.NewTestLogger(), addrPath, "inst", rootWatchPaths(root, addrPath)...)(ctx)
 			defer stop()
 
 			// Act
@@ -339,7 +339,7 @@ func TestARootWatchLeavesTheBootClaimHeld(t *testing.T) {
 			verified <- struct{}{}
 			return err
 		},
-		changes:   followRootPaths(addrPath, "inst", rootWatchPaths(root, addrPath)...),
+		changes:   followRootPaths(dlog.NewTestLogger(), addrPath, "inst", rootWatchPaths(root, addrPath)...),
 		log:       dlog.NewTestLogger(),
 		standDown: func(cause error) { t.Errorf("stood down: %v", cause) },
 	}

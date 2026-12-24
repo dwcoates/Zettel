@@ -9,6 +9,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/kernelevent"
 	"zettel/logging"
 )
@@ -188,7 +189,7 @@ func (d *Daemon) watchRecords(t testing.TB, parent context.Context) context.Cont
 		read := map[string]int{}
 		for {
 			targets, _ := filepath.Glob(filepath.Join(logs, "zettel-*-daemon-*.log"))
-			changes, stopFollowing := kernelevent.Follow(watched, append([]string{filepath.Dir(logs), logs, d.RunLogPath(), logging.WarningsPath(d.RunLogPath())}, targets...)...)
+			changes, stopFollowing := kernelevent.Follow(watched, dlog.NewTestLogger(), append([]string{filepath.Dir(logs), logs, d.RunLogPath(), logging.WarningsPath(d.RunLogPath())}, targets...)...)
 			cause, err := d.recordFault(read)
 			if err != nil {
 				cause = fmt.Errorf("harness: read the daemon's logs for faults: %w", err)

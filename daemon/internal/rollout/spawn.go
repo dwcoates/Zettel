@@ -14,6 +14,7 @@ import (
 
 	"zettel/daemon/internal/atomicfile"
 	"zettel/daemon/internal/childproc"
+	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/inflight"
 	"zettel/daemon/internal/kernelevent"
 )
@@ -124,6 +125,9 @@ type ProcessSpawner struct {
 	// from the env file Emacs named. Its failure fails the spawn, so no
 	// successor starts on settings the user already changed.
 	Environ func() ([]string, error)
+	// Log records a watch for the report that a host shortage refused
+	// (kernelevent.Follow). REQUIRED.
+	Log dlog.Logger
 }
 
 // The production spawner's stop windows.
@@ -136,7 +140,7 @@ const (
 
 // NewProcessSpawner builds the production spawner, whose spawned daemons
 // start on environ's answer.
-func NewProcessSpawner(exe, stateDir string, argv []string, environ func() ([]string, error)) *ProcessSpawner {
+func NewProcessSpawner(exe, stateDir string, argv []string, environ func() ([]string, error), log dlog.Logger) *ProcessSpawner {
 	return &ProcessSpawner{
 		Exe:       exe,
 		StateDir:  stateDir,
@@ -146,6 +150,7 @@ func NewProcessSpawner(exe, stateDir string, argv []string, environ func() ([]st
 		ReapBound: DefaultSuccessorReapBound,
 		Probe:     DaemonHealthProbe,
 		Environ:   environ,
+		Log:       log,
 	}
 }
 
@@ -226,7 +231,7 @@ func (s *ProcessSpawner) Spawn(ctx context.Context, incumbentAddress string) (Su
 	// change is the report renamed into place (atomicfile.Replace). The
 	// watch is taken before the first read, so a report written in between
 	// is seen.
-	reports, stopWatching := kernelevent.Follow(ctx, s.StateDir, JoiningAddrPath(s.StateDir))
+	reports, stopWatching := kernelevent.Follow(ctx, s.Log, s.StateDir, JoiningAddrPath(s.StateDir))
 	defer stopWatching()
 	// reaped is set once the successor has exited. A REAPED successor has
 	// written everything it ever will, so the read that follows is the final

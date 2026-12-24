@@ -5,8 +5,16 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"strings"
+
+	"zettel/daemon/internal/clock"
+	"zettel/daemon/internal/dlog"
+	"zettel/daemon/internal/hostshortage"
 	"zettel/daemon/internal/inflight"
 )
+
+// opFollow is the operation a follow's own records carry.
+const opFollow = "daemon.kernelevent.follow"
 
 // ErrNothingToWatch is Follow's error once none of its paths exists.
 var ErrNothingToWatch = errors.New("kernelevent: none of the followed paths exists")
@@ -39,27 +47,53 @@ var ErrLinkReplaced = errors.New("kernelevent: the symlink was replaced while it
 // reader that checks its condition after Follow returns and again after
 // every receive sees every change.
 //
+// A HOST SHORT OF OPEN FILES DOES NOT END THE FOLLOW. Each re-watch opens its
+// paths again, so one ENFILE used to end the follow, and with it its reader,
+// for good (2026-12-23 21:36:00, the selection follower). A watch a shortage
+// refused (hostshortage.Is), the first one included, is recorded on LOG at
+// ERROR and taken again until it stands, and is then reported as a change, so
+// the reader checks for whatever it missed meanwhile. Every other failure is
+// the error above.
+//
 // The stop returns only once the watch has ended.
-func Follow(ctx context.Context, paths ...string) (<-chan error, func()) {
+func Follow(ctx context.Context, log dlog.Logger, paths ...string) (<-chan error, func()) {
+	return follow(ctx, clock.System{}, log, watchExisting, paths)
+}
+
+// follow is Follow on CLK, taking every watch through WATCH.
+func follow(ctx context.Context, clk clock.Clock, log dlog.Logger, watch func([]string) (*Watch, error), paths []string) (<-chan error, func()) {
+	if log == nil {
+		panic(fmt.Sprintf("kernelevent: invariant violated: the follow of %v was given no logger to record a shortage on", paths))
+	}
 	ctx, cancel := context.WithCancel(ctx)
 	out := make(chan error, 1)
 	done := make(chan struct{})
-	w, err := watchExisting(paths)
-	if err != nil {
+	w, err := watch(paths)
+	if err != nil && !hostshortage.Is(err) {
 		out <- err
 		close(done)
 		return out, cancel
 	}
 	inflight.Standing(func() {
 		defer close(done)
+		retry := hostshortage.NewRetry(clk, log, opFollow, "the watch on "+strings.Join(paths, ", "))
 		for {
-			err := w.Wait(ctx)
-			w.Close()
-			if ctx.Err() != nil {
-				return
-			}
+			// A first watch the shortage refused has nothing to wait on yet.
 			if err == nil {
-				w, err = watchExisting(paths)
+				err = w.Wait(ctx)
+				w.Close()
+				if ctx.Err() != nil {
+					return
+				}
+				if err == nil {
+					w, err = watch(paths)
+				}
+			}
+			for hostshortage.Is(err) {
+				if retry.Wait(ctx, err) != nil {
+					return
+				}
+				w, err = watch(paths)
 			}
 			if err != nil {
 				select {
@@ -68,6 +102,7 @@ func Follow(ctx context.Context, paths ...string) (<-chan error, func()) {
 				}
 				return
 			}
+			retry.Recovered()
 			select {
 			case out <- nil:
 			default:
@@ -118,8 +153,8 @@ func skipped(err error) bool {
 type Source func(ctx context.Context) (<-chan error, func())
 
 // FollowPaths is Follow as a Source.
-func FollowPaths(paths ...string) Source {
-	return func(ctx context.Context) (<-chan error, func()) { return Follow(ctx, paths...) }
+func FollowPaths(log dlog.Logger, paths ...string) Source {
+	return func(ctx context.Context) (<-chan error, func()) { return Follow(ctx, log, paths...) }
 }
 
 // Merge reports every change any of SOURCES reports, on Follow's terms: nil

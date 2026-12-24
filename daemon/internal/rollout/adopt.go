@@ -17,6 +17,7 @@ import (
 	"zettel/daemon/internal/deployprogress"
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/health"
+	"zettel/daemon/internal/hostshortage"
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/inflight"
 	"zettel/daemon/internal/kernelevent"
@@ -116,7 +117,7 @@ func (c *controller) Join(ctx context.Context) error {
 // root's change is the intent directory being made.
 func (c *controller) handoverChanges(ctx context.Context) (<-chan error, func()) {
 	intent := filepath.Dir(c.deps.IntentManifest)
-	return kernelevent.Merge(ctx, kernelevent.FollowPaths(filepath.Dir(intent), intent, c.carryDir()), c.deps.DB.Changes)
+	return kernelevent.Merge(ctx, kernelevent.FollowPaths(c.log, filepath.Dir(intent), intent, c.carryDir()), c.deps.DB.Changes)
 }
 
 // awaitManifest waits for the intent manifest until it lands or the daemon
@@ -124,13 +125,23 @@ func (c *controller) handoverChanges(ctx context.Context) (<-chan error, func())
 func (c *controller) awaitManifest(ctx context.Context) {
 	changes, stop := c.handoverChanges(ctx)
 	defer stop()
+	retry := hostshortage.NewRetry(c.deps.Clock, c.log, opJoin, "the intent manifest's read")
 	for {
 		found, err := c.joinFromManifest(ctx)
+		// ONLY THE READ IS TRIED AGAIN: a join that failed past it has armed
+		// and recorded part of what the manifest names.
+		if errors.Is(err, errManifestUnread) && hostshortage.Is(err) {
+			if retry.Wait(ctx, err) != nil {
+				return
+			}
+			continue
+		}
 		if err != nil {
 			c.log.Error(opJoin, "the intent manifest could not be joined from",
 				dlog.WithCause(dlog.Context{"path": c.deps.IntentManifest}, err))
 			return
 		}
+		retry.Recovered()
 		if found {
 			return
 		}
@@ -147,14 +158,18 @@ func (c *controller) awaitManifest(ctx context.Context) {
 	}
 }
 
+// errManifestUnread marks a join that failed at the manifest's read, before it
+// changed anything.
+var errManifestUnread = errors.New("rollout: the intent manifest could not be read")
+
 // joinFromManifest arms the rendezvous from the intent manifest and adopts
 // every headless workspace. It reports whether a manifest was there to read.
 func (c *controller) joinFromManifest(ctx context.Context) (bool, error) {
-	m, found, err := ReadManifest(c.deps.IntentManifest)
+	m, found, err := c.readManifest(c.deps.IntentManifest)
 	if err != nil {
 		c.log.Error(opJoin, "could not read the intent manifest",
 			dlog.WithCause(dlog.Context{"path": c.deps.IntentManifest}, err))
-		return false, err
+		return false, fmt.Errorf("%w: %w", errManifestUnread, err)
 	}
 	if !found {
 		return false, nil

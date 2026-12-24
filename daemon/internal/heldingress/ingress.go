@@ -99,7 +99,7 @@ func (i *ingress) Run(ctx context.Context) error {
 	log := i.deps.Log.Global().With(dlog.Context{"dir": i.deps.Dir})
 	// The directory's parent is followed too: its change is the directory
 	// being made, which is never done here (see Sweep).
-	changes, stop := kernelevent.Follow(ctx, filepath.Dir(i.deps.Dir), i.deps.Dir)
+	changes, stop := kernelevent.Follow(ctx, log, filepath.Dir(i.deps.Dir), i.deps.Dir)
 	defer stop()
 	fleet, ackFleet := i.deps.FleetChanges(ctx)
 	// sweptFleet ends the count of the fleet change that woke the last sweep.

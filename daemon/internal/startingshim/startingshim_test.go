@@ -11,6 +11,7 @@ import (
 	"testing"
 	"time"
 
+	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/shimsocket"
 )
@@ -210,7 +211,7 @@ func TestAwaitSeesARealSocketLinkedIntoItsDirectory(t *testing.T) {
 	t.Cleanup(func() { _ = os.RemoveAll(dir) })
 	base := filepath.Join(dir, "ws.sock")
 	pid := ids.ProcessIdentity{PID: os.Getpid()}
-	w := Waiter{Alive: running, Probe: shimsocket.Probe, Clock: newBoundClock()}
+	w := Waiter{Alive: running, Probe: shimsocket.Probe, Clock: newBoundClock(), Log: dlog.NewTestLogger()}
 	type answer struct {
 		path    string
 		outcome Outcome

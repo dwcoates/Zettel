@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"path/filepath"
 
+	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/kernelevent"
 )
 
@@ -31,10 +32,10 @@ const powerPrefsPattern = "com.apple.PowerManagement*.plist"
 // PowerChanges is the Source of the power settings changing: on macOS the
 // preference directory (an atomic rewrite is an entry change) and every
 // power-management file in it (a rewrite in place); on Linux logind's
-// inhibitors changing (logindPowerChanges). A fake host (EnvLid set) has no real power
+// inhibitors changing (logindPowerChanges). LOG records a watch a host shortage refused. A fake host (EnvLid set) has no real power
 // settings to hear, so its source never fires: its mode changes only through
 // Update, which publishes at once.
-func (c Config) PowerChanges() kernelevent.Source {
+func (c Config) PowerChanges(log dlog.Logger) kernelevent.Source {
 	switch {
 	case c.FakeLid != "":
 		return quietSource
@@ -42,7 +43,7 @@ func (c Config) PowerChanges() kernelevent.Source {
 		return logindPowerChanges
 	}
 	return func(ctx context.Context) (<-chan error, func()) {
-		return kernelevent.Follow(ctx, powerPrefsPaths(PowerPrefsDir)...)
+		return kernelevent.Follow(ctx, log, powerPrefsPaths(PowerPrefsDir)...)
 	}
 }
 

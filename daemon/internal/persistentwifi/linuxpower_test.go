@@ -5,6 +5,8 @@ import (
 	"testing"
 
 	"github.com/godbus/dbus/v5"
+
+	"zettel/daemon/internal/dlog"
 )
 
 func propsSignal(path dbus.ObjectPath, iface string, changed map[string]dbus.Variant, invalidated []string) *dbus.Signal {
@@ -82,7 +84,7 @@ func TestNotifyChangeCoalescesAChangeNotYetTaken(t *testing.T) {
 func TestPowerChangesHearsLogindOnLinux(t *testing.T) {
 	// Act
 	cfg := Config{Platform: "linux"}
-	src := cfg.PowerChanges()
+	src := cfg.PowerChanges(dlog.NewTestLogger())
 
 	// Assert
 	if src == nil || cfg.PowerChangesSource() == PowerPrefsDir {

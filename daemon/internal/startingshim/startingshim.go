@@ -29,6 +29,7 @@ import (
 	"time"
 
 	"zettel/daemon/internal/clock"
+	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/kernelevent"
 	"zettel/daemon/internal/shimsocket"
@@ -144,6 +145,9 @@ type Waiter struct {
 	Clock Clock
 	// Changes follows the socket's directory; nil means kernelevent.Follow.
 	Changes func(ctx context.Context, dir string) (<-chan error, func())
+	// Log records a watch a host shortage refused; required when Changes is
+	// nil (kernelevent.Follow).
+	Log dlog.Logger
 	// Exit waits for the recorded process's exit; nil means
 	// kernelevent.WaitExit.
 	Exit func(ctx context.Context, pid int) error
@@ -187,7 +191,9 @@ func (w Waiter) Await(ctx context.Context, recorded *ids.ProcessIdentity, base s
 	}
 	follow := w.Changes
 	if follow == nil {
-		follow = func(ctx context.Context, dir string) (<-chan error, func()) { return kernelevent.Follow(ctx, dir) }
+		follow = func(ctx context.Context, dir string) (<-chan error, func()) {
+			return kernelevent.Follow(ctx, w.Log, dir)
+		}
 	}
 	exit := w.Exit
 	if exit == nil {

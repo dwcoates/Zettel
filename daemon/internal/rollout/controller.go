@@ -49,6 +49,8 @@ const (
 type controller struct {
 	deps Deps
 	log  dlog.Logger
+	// readManifest is ReadManifest, a test's to script for the join's read.
+	readManifest func(path string) (Manifest, bool, error)
 	// serving answers every adoption waiting on its serving release.
 	serving *servingWatch
 	// order admits a handover's adoptions by rank (adoptorder.go).

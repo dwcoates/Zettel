@@ -826,7 +826,7 @@ func run(ctx context.Context, opts options, h hooks) error {
 	loops.Go("state_root_watch", func() {
 		_ = rootWatch{
 			verify:  claim.Verify,
-			changes: followRootPaths(layout.DaemonAddr(), string(instance), rootWatchPaths(layout.Dir(), layout.DaemonAddr())...),
+			changes: followRootPaths(log, layout.DaemonAddr(), string(instance), rootWatchPaths(layout.Dir(), layout.DaemonAddr())...),
 			log:     log,
 			standDown: func(cause error) {
 				ended.record(standDownStateRootLost, cause)

@@ -4,10 +4,12 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"os"
 	"slices"
 	"strings"
 	"sync"
 	"sync/atomic"
+	"syscall"
 	"testing"
 	"time"
 
@@ -18,6 +20,7 @@ import (
 	"zettel/daemon/internal/daemonaddr"
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/health"
+	"zettel/daemon/internal/hostshortage"
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/resolve/ladder"
 	"zettel/daemon/internal/rostermirror"
@@ -3861,4 +3864,40 @@ func TestACallAfterADeferredTransferIsAnsweredByWhoServes(t *testing.T) {
 // released.
 func refusedByTest(t *testing.T, h *harness, _ *failingServingDB, ws ids.WorkspaceID) {
 	refusedBySuccessor(t, h, ws)
+}
+
+// A shortage at the manifest's read costs the joining daemon a backoff, never
+// its wait for the manifest.
+func TestAwaitManifestOutlivesAShortageAtTheManifestsRead(t *testing.T) {
+	// Arrange: the read is refused once, then answers no manifest.
+	h := newHarness(t)
+	reads := make(chan struct{}, 8)
+	refused := false
+	h.c.readManifest = func(path string) (Manifest, bool, error) {
+		defer func() { reads <- struct{}{} }()
+		if !refused {
+			refused = true
+			return Manifest{}, false, &os.PathError{Op: "open", Path: path, Err: syscall.ENFILE}
+		}
+		return ReadManifest(path)
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	done := make(chan struct{})
+	go func() { defer close(done); h.c.awaitManifest(ctx) }()
+
+	// Act
+	<-reads
+	h.clock.awaitArmed(t, hostshortage.Backoff(1))
+	h.clock.Fire(hostshortage.Backoff(1))
+	<-reads
+
+	// Assert: the wait still stands after the second read, and ends with its context.
+	select {
+	case <-done:
+		t.Fatal("the wait for the manifest ended on a shortage")
+	default:
+	}
+	cancel()
+	<-done
 }
