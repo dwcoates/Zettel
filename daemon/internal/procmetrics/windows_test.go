@@ -67,16 +67,16 @@ func TestAClosedWindowRecordsTheMeanAndPeakOfItsGroup(t *testing.T) {
 	// 100, 300 and 200 at the three reads.
 	h, ws, clk := newWindowsHarness(t)
 	closeWindow := ws.OpenWindow(restarttiming.DaemonBoot, "sessions_up", time.Minute, restarttiming.Watched{Process: ProcessDaemon})
-	ws.Sample()
+	ws.Sample(context.Background())
 	clk.Set(windowEpoch.Add(time.Second))
 	h.reader.setUsage(testSelf, Usage{CPUSeconds: 11, ResidentBytes: 300})
-	ws.Sample()
+	ws.Sample(context.Background())
 	clk.Set(windowEpoch.Add(2 * time.Second))
 	h.reader.setUsage(testSelf, Usage{CPUSeconds: 14, ResidentBytes: 200})
 
 	// Act
 	closeWindow()
-	open := ws.Sample()
+	open := ws.Sample(context.Background())
 
 	// Assert
 	if open {
@@ -96,12 +96,12 @@ func TestAWindowOnOneWorkspacesShimLeavesAnotherWorkspacesShimOut(t *testing.T) 
 	h.reader.argv[31] = []string{"node", "main.js", "--listen", "/state/sock/ws2.sock"}
 	h.reader.mu.Unlock()
 	closeWindow := ws.OpenWindow(restarttiming.SessionStart, "total", time.Minute, restarttiming.Watched{Process: ProcessShim, Workspace: "ws1"})
-	ws.Sample()
+	ws.Sample(context.Background())
 	clk.Set(windowEpoch.Add(time.Second))
 
 	// Act
 	closeWindow()
-	ws.Sample()
+	ws.Sample(context.Background())
 
 	// Assert: only ws1's shim, resident 50 at both reads.
 	mustObserved(t, h, WindowResidentName, 50, "restart", "session_start", "phase", "total", "process", ProcessShim, "stat", statMax)
@@ -111,11 +111,11 @@ func TestAWindowPastItsBoundIsDroppedUnrecorded(t *testing.T) {
 	// Arrange
 	h, ws, clk := newWindowsHarness(t)
 	ws.OpenWindow(restarttiming.DaemonBoot, "sessions_up", time.Second, restarttiming.Watched{Process: ProcessDaemon})
-	ws.Sample()
+	ws.Sample(context.Background())
 	clk.Set(windowEpoch.Add(2 * time.Second))
 
 	// Act
-	open := ws.Sample()
+	open := ws.Sample(context.Background())
 
 	// Assert
 	if open {
@@ -135,7 +135,7 @@ func TestWithNoWindowOpenNothingIsRead(t *testing.T) {
 	h.reader.onUsage = map[int]func(*fakeReader){testSelf: func(*fakeReader) { t.Error("a process was read with no window open") }}
 
 	// Act
-	open := ws.Sample()
+	open := ws.Sample(context.Background())
 
 	// Assert
 	if open {
@@ -148,20 +148,20 @@ func TestAWindowAfterAnIdleSpellStartsFromABaseline(t *testing.T) {
 	// at 3610s, a second window opens.
 	h, ws, clk := newWindowsHarness(t)
 	first := ws.OpenWindow(restarttiming.ServiceRestart, "store", time.Minute, restarttiming.Watched{Process: ProcessDaemon})
-	ws.Sample()
+	ws.Sample(context.Background())
 	first()
-	ws.Sample()
-	ws.Sample()
+	ws.Sample(context.Background())
+	ws.Sample(context.Background())
 	clk.Set(windowEpoch.Add(time.Hour))
 	h.reader.setUsage(testSelf, Usage{CPUSeconds: 3610, ResidentBytes: 100})
 	second := ws.OpenWindow(restarttiming.DaemonBoot, "sessions_up", time.Minute, restarttiming.Watched{Process: ProcessDaemon})
-	ws.Sample()
+	ws.Sample(context.Background())
 	clk.Set(windowEpoch.Add(time.Hour + time.Second))
 	h.reader.setUsage(testSelf, Usage{CPUSeconds: 3610.5, ResidentBytes: 100})
 
 	// Act
 	second()
-	ws.Sample()
+	ws.Sample(context.Background())
 
 	// Assert: half a core inside the window, never the hour's average.
 	mustObserved(t, h, WindowCPUName, 0.5, windowLabels(ProcessDaemon, statMax)...)
@@ -171,13 +171,13 @@ func TestAFailedUsageReadInAWindowIsRecordedAtError(t *testing.T) {
 	// Arrange
 	h, ws, _ := newWindowsHarness(t)
 	ws.OpenWindow(restarttiming.DaemonBoot, "sessions_up", time.Minute, restarttiming.Watched{Process: ProcessDaemon})
-	ws.Sample()
+	ws.Sample(context.Background())
 	h.reader.mu.Lock()
 	h.reader.usageErr[testSelf] = errors.New("proc_pid_rusage: operation not permitted")
 	h.reader.mu.Unlock()
 
 	// Act
-	ws.Sample()
+	ws.Sample(context.Background())
 
 	// Assert
 	failed, ok := dlog.FindRecord(h.log.Records(), dlog.RecordQuery{Level: "error", Operation: Operation, Message: "a process metrics read failed; what it measures is omitted until it succeeds"})
@@ -214,13 +214,13 @@ func TestAClosedWindowIsLabelledByThePowerWhenItCloses(t *testing.T) {
 	power := powerlabelstest.AC()
 	ws.power = power
 	closeWindow := ws.OpenWindow(restarttiming.DaemonBoot, "sessions_up", time.Minute, restarttiming.Watched{Process: ProcessDaemon})
-	ws.Sample()
+	ws.Sample(context.Background())
 	clk.Set(windowEpoch.Add(time.Second))
 	power.Labels = powerlabels.Labels{Source: "battery", Mode: powerlabels.ModeLow}
 
 	// Act
 	closeWindow()
-	ws.Sample()
+	ws.Sample(context.Background())
 
 	// Assert
 	labels := []string{"restart", "daemon_boot", "phase", "sessions_up", "process", ProcessDaemon, "stat", statMax, "power_source", "battery", "power_mode", "low"}

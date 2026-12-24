@@ -101,8 +101,15 @@ var errUnadvertised = errors.New("no daemon is advertised")
 var _ procmetrics.DaemonPeer = (*HostPeer)(nil)
 
 // Processes answers the daemon's processes, zero when it did not answer.
-func (h *HostPeer) Processes() procmetrics.HostProcesses {
-	resp, err := h.ask()
+//
+// AN ASK CTX ENDED SAYS NOTHING OF THE DAEMON, so it is no change of how the
+// daemon answers: the service was told to stop, and no longer wants to know.
+func (h *HostPeer) Processes(ctx context.Context) procmetrics.HostProcesses {
+	resp, err := h.ask(ctx)
+	if err != nil && ctx.Err() != nil {
+		h.Log.Debug(opHost, "the ask for the daemon's processes was given up with its caller", dlog.Context{"cause": err.Error()})
+		return procmetrics.HostProcesses{}
+	}
 	h.note(err)
 	if err != nil {
 		return procmetrics.HostProcesses{}
@@ -117,8 +124,8 @@ func (h *HostPeer) Processes() procmetrics.HostProcesses {
 	return out
 }
 
-// ask reads the advertisement and makes the bounded call.
-func (h *HostPeer) ask() (*rmv1.HostProcessesResponse, error) {
+// ask reads the advertisement and makes the bounded call, which ends with ctx.
+func (h *HostPeer) ask(ctx context.Context) (*rmv1.HostProcessesResponse, error) {
 	ad, err := daemonaddr.ReadAdvertisement(h.AddrPath)
 	if errors.Is(err, fs.ErrNotExist) {
 		return nil, fmt.Errorf("%w: %s does not exist", errUnadvertised, h.AddrPath)
@@ -129,7 +136,7 @@ func (h *HostPeer) ask() (*rmv1.HostProcessesResponse, error) {
 	if ad.Address == "" {
 		return nil, fmt.Errorf("%w: %s names no address", errUnadvertised, h.AddrPath)
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), HostBound)
+	ctx, cancel := context.WithTimeout(ctx, HostBound)
 	defer cancel()
 	resp, err := h.Call(ctx, ad.Address)
 	if err != nil {

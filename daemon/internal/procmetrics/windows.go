@@ -160,7 +160,7 @@ func (ws *Windows) poke() {
 func (ws *Windows) Run(ctx context.Context) error {
 	for {
 		var tick <-chan time.Time
-		if ws.Sample() {
+		if ws.Sample(ctx) {
 			tick = ws.clk.After(WindowSampleEvery)
 		}
 		select {
@@ -178,7 +178,7 @@ func (ws *Windows) Run(ctx context.Context) error {
 // window open it reads nothing, and forgets its last reads, so the next
 // window's first read is a baseline rather than a span reaching back to the
 // last window.
-func (ws *Windows) Sample() bool {
+func (ws *Windows) Sample(ctx context.Context) bool {
 	ws.mu.Lock()
 	if len(ws.open) == 0 {
 		ws.prev, ws.reads, ws.active = map[int]cpuRead{}, 0, false
@@ -192,7 +192,7 @@ func (ws *Windows) Sample() bool {
 	ws.mu.Unlock()
 
 	if classify {
-		ws.c.sample()
+		ws.c.sample(ctx)
 	}
 	ws.c.mu.Lock()
 	seen := make(map[int]pidState, len(ws.c.seen))
