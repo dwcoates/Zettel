@@ -150,7 +150,7 @@ func (r *resolver) logSignInAnswer(s *wsState, addr feedid.Feed, id string, row 
 
 // restoreSignedIn loads the workspace's answered turns when a process first
 // builds its feed state, before any row is drawn.
-func (r *resolver) restoreSignedIn(s *wsState, primed *primedWorkspace) {
+func (r *resolver) restoreSignedIn(s *wsState, primed *primedBirth) {
 	if r.deps.SignedIn == nil {
 		return
 	}

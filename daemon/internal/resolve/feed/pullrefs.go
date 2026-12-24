@@ -87,8 +87,8 @@ func (r *resolver) knownPulls(ws ids.WorkspaceID) *pullrefs.Known {
 	if r.deps.PullReferences != nil {
 		// THE READ WAS MADE BY PRIME, off the lock (prime.go); it is timed
 		// there.
-		primed := r.primedFor(ws)
-		loaded, err, readMs := primed.pulls, primed.pullsErr, primed.pullsRead.Milliseconds()
+		primed := r.primedFor(ws).takePulls(ws)
+		loaded, err, readMs := primed.refs, primed.err, primed.read.Milliseconds()
 		switch {
 		case err != nil:
 			r.logger(ws).Error(opPullReferencesRestore,

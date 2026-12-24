@@ -501,7 +501,7 @@ func (r *resolver) rolledBackRow(s *wsState, f *feedState, row *frontendv1.FeedR
 
 // restoreRolledBack loads the workspace's rolled-back turns when a process
 // first builds its feed state, before any row is drawn.
-func (r *resolver) restoreRolledBack(s *wsState, primed *primedWorkspace) {
+func (r *resolver) restoreRolledBack(s *wsState, primed *primedBirth) {
 	if r.deps.RolledBack == nil {
 		return
 	}

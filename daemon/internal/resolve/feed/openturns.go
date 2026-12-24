@@ -33,7 +33,7 @@ func HandTurn(r Resolver, t wsm.Turn) {
 // open. A FAILED READ IS RECORDED at ERROR, NEVER SWALLOWED, and installs
 // nothing: such a turn draws on the root feed, and an agent-sent prompt of it
 // is headed by a workspace the daemon cannot name (promptHeader).
-func (r *resolver) restoreOpenTurns(s *wsState, primed *primedWorkspace) {
+func (r *resolver) restoreOpenTurns(s *wsState, primed *primedBirth) {
 	if primed.openTurnsErr != nil {
 		r.logger(s.id).Error("daemon.feed.open_turns_unreadable",
 			"the workspace's open turns could not be read; a turn an earlier daemon opened draws on the root feed, and its agent-sent prompt is headed by a workspace the daemon cannot name",

@@ -30,17 +30,15 @@ import (
 type primedWorkspace struct {
 	// once loads the facts read only once per process; a prime that finds
 	// another goroutine reading them waits for it.
-	once       sync.Once
-	durable    []wsm.DurableFeedRow
-	durableErr error
-	turnSets   map[string]primedTurnSet
-	pulls      []pullrefs.Ref
-	pullsErr   error
-	pullsRead  time.Duration
-	// openTurns are the workspace's turns open when it was primed, as the
-	// prompt queue recorded them; openTurnsErr is that read's failure.
-	openTurns    []wsm.Turn
-	openTurnsErr error
+	once sync.Once
+	// birth is what the workspace's feed state is born from, and pulls what
+	// its known pull requests are. EACH IS READ ONCE AND TAKEN BY ITS ONE
+	// READER (takeBirth, takePulls): kept, the durable rows' encoded bytes
+	// stood beside the rows drawn from them for the life of the process, 40
+	// of 347 MB measured in a serving daemon (2026-12-24). The once writes
+	// them; r.mu guards every use after it.
+	birth *primedBirth
+	pulls *primedPulls
 
 	// mu guards the logger, which is resolved again by every prime until it
 	// resolves for good (a cancelled registry read is retried).
@@ -49,13 +47,57 @@ type primedWorkspace struct {
 	logCached bool
 }
 
+// primedBirth is the facts a workspace's feed state is restored from as it is
+// born (state).
+type primedBirth struct {
+	durable    []wsm.DurableFeedRow
+	durableErr error
+	turnSets   map[string]primedTurnSet
+	// openTurns are the workspace's turns open when it was primed, as the
+	// prompt queue recorded them; openTurnsErr is that read's failure.
+	openTurns    []wsm.Turn
+	openTurnsErr error
+}
+
+// primedPulls is the pull requests the workspace's text named, as prime read
+// them, and how long the read took.
+type primedPulls struct {
+	refs []pullrefs.Ref
+	err  error
+	read time.Duration
+}
+
+// takeBirth hands the facts WS's state is born from to that birth, and keeps
+// none of them. A SECOND TAKER PANICS: an emptied entry would read as a
+// workspace that has no durable rows, no answered turns and no open turns,
+// and prime never reads them again. Called with r.mu held.
+func (p *primedWorkspace) takeBirth(ws ids.WorkspaceID) *primedBirth {
+	return takeOnce(&p.birth, ws, "the facts its feed state is born from")
+}
+
+// takePulls is takeBirth for the facts WS's known pull requests start from.
+func (p *primedWorkspace) takePulls(ws ids.WorkspaceID) *primedPulls {
+	return takeOnce(&p.pulls, ws, "the pull requests its text named")
+}
+
+// takeOnce empties FACTS, a field of WS's primed entry, and answers what it
+// held. Taken already, it panics naming WHAT.
+func takeOnce[T any](facts **T, ws ids.WorkspaceID, what string) *T {
+	taken := *facts
+	if taken == nil {
+		panic(fmt.Sprintf("feed: workspace %s was asked again for %s; prime reads them once and their one reader took them (prime.go)", ws, what))
+	}
+	*facts = nil
+	return taken
+}
+
 // primedTurnSet is one answered turn set as prime read it.
 type primedTurnSet struct {
 	turns []ids.TurnID
 	err   error
 }
 
-// The answered turn sets' names in primedWorkspace.turnSets.
+// The answered turn sets' names in primedBirth.turnSets.
 const (
 	turnSetRolledBack  = "rolled_back"
 	turnSetSignedIn    = "signed_in"
@@ -104,10 +146,11 @@ func (r *resolver) primedFor(ws ids.WorkspaceID) *primedWorkspace {
 // readPrimed reads WS's once-per-process facts into ENTRY.
 func (r *resolver) readPrimed(ws ids.WorkspaceID, entry *primedWorkspace) {
 	ctx := context.Background()
+	birth, pulls := &primedBirth{turnSets: map[string]primedTurnSet{}}, &primedPulls{}
+	entry.birth, entry.pulls = birth, pulls
 	if r.deps.DurableRows != nil {
-		entry.durable, entry.durableErr = r.deps.DurableRows.DurableFeedRows(ctx, ws)
+		birth.durable, birth.durableErr = r.deps.DurableRows.DurableFeedRows(ctx, ws)
 	}
-	entry.turnSets = map[string]primedTurnSet{}
 	for name, store := range map[string]func(context.Context, ids.WorkspaceID) ([]ids.TurnID, error){
 		turnSetRolledBack:  r.turnSetLoad(turnSetRolledBack),
 		turnSetSignedIn:    r.turnSetLoad(turnSetSignedIn),
@@ -117,13 +160,13 @@ func (r *resolver) readPrimed(ws ids.WorkspaceID, entry *primedWorkspace) {
 			continue
 		}
 		turns, err := store(ctx, ws)
-		entry.turnSets[name] = primedTurnSet{turns: turns, err: err}
+		birth.turnSets[name] = primedTurnSet{turns: turns, err: err}
 	}
 	if r.deps.OpenTurns != nil {
-		entry.openTurns, entry.openTurnsErr = r.deps.OpenTurns(ctx, ws)
+		birth.openTurns, birth.openTurnsErr = r.deps.OpenTurns(ctx, ws)
 		// THE SENDERS THE OPEN TURNS RECORDED ARE NAMED NOW, off the mutex
 		// (names.go), since their prompts may be drawn under it.
-		for _, t := range entry.openTurns {
+		for _, t := range birth.openTurns {
 			if t.SentBy != nil {
 				r.readNames(*t.SentBy)
 			}
@@ -131,8 +174,8 @@ func (r *resolver) readPrimed(ws ids.WorkspaceID, entry *primedWorkspace) {
 	}
 	if r.deps.PullReferences != nil {
 		asked := r.deps.Now()
-		entry.pulls, entry.pullsErr = r.deps.PullReferences.PullReferences(ctx, ws)
-		entry.pullsRead = r.deps.Now().Sub(asked)
+		pulls.refs, pulls.err = r.deps.PullReferences.PullReferences(ctx, ws)
+		pulls.read = r.deps.Now().Sub(asked)
 	}
 }
 

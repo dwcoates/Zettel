@@ -150,7 +150,7 @@ func (r *resolver) answerLateUnreachable(s *wsState, row *frontendv1.FeedRow) {
 
 // restoreReconnected loads the workspace's reconnection-answered turns when a
 // process first builds its feed state, before any row is drawn.
-func (r *resolver) restoreReconnected(s *wsState, primed *primedWorkspace) {
+func (r *resolver) restoreReconnected(s *wsState, primed *primedBirth) {
 	if r.deps.Reconnected == nil {
 		return
 	}

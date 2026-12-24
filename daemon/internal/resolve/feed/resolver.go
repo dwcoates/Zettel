@@ -821,15 +821,15 @@ func (r *resolver) state(ws ids.WorkspaceID) *wsState {
 		return s
 	}
 	// THE RESTORES INSTALL WHAT PRIME READ (prime.go): nothing is read here,
-	// under the mutex.
-	entry := r.primedFor(ws)
+	// under the mutex, and the entry keeps none of it.
+	birth := r.primedFor(ws).takeBirth(ws)
 	s = newWSState(ws, r.deps.Now())
 	r.workspaces[ws] = s
-	r.restoreDurable(s, entry)
-	r.restoreRolledBack(s, entry)
-	r.restoreSignedIn(s, entry)
-	r.restoreReconnected(s, entry)
-	r.restoreOpenTurns(s, entry)
+	r.restoreDurable(s, birth)
+	r.restoreRolledBack(s, birth)
+	r.restoreSignedIn(s, birth)
+	r.restoreReconnected(s, birth)
+	r.restoreOpenTurns(s, birth)
 	return s
 }
 

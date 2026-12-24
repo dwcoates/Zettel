@@ -113,7 +113,7 @@ func (r *recordedRow) holds(next *recordedRow) bool {
 //
 // A ROW THAT CANNOT BE READ BACK IS AN ERROR and is drawn nowhere; the others
 // are still drawn.
-func (r *resolver) restoreDurable(s *wsState, primed *primedWorkspace) {
+func (r *resolver) restoreDurable(s *wsState, primed *primedBirth) {
 	if r.deps.DurableRows == nil {
 		return
 	}
