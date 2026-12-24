@@ -1062,6 +1062,7 @@ describe("realInferenceOptions: the headless inference call", () => {
     ["pre-allows no tools", "allowedTools", []],
     ["carries no agent system prompt", "systemPrompt", ""],
     ["persists no session", "persistSession", false],
+    ["asks for the stream events, which state what the call wrote", "includePartialMessages", true],
     ["loads none of the user's settings", "settingSources", []],
     ["starts no MCP server", "mcpServers", {}],
     ["refuses every MCP server it was not handed", "strictMcpConfig", true],

@@ -510,6 +510,9 @@ export function realInferenceOptions(spec: RealInferenceSpec): Options {
     allowedTools: [],
     systemPrompt: "",
     persistSession: false,
+    // THE STREAM EVENTS STATE WHAT THE CALL WROTE: the assistant message's own
+    // usage is the one the response opened with (engine/vendor-spend.ts).
+    includePartialMessages: true,
     settingSources: [],
     mcpServers: {},
     strictMcpConfig: true,

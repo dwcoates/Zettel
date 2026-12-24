@@ -9,10 +9,16 @@ import (
 )
 
 // EVERY RUN IS READ AS THE CLI'S EVENT STREAM (`--output-format stream-json
-// --verbose`): one JSON object per line, the vendor's every assistant message
-// with its own usage, and the result envelope last. The stream is the one
-// shape that states each vendor call's usage, which the spend series count
-// (vendorcall), and its result envelope is the answer a run returns.
+// --verbose --include-partial-messages`): one JSON object per line, the
+// vendor's every assistant message with its own usage, and the result envelope
+// last. The stream is the one shape that states each vendor call's usage, which
+// the spend series count (vendorcall), and its result envelope is the answer a
+// run returns.
+//
+// AN ASSISTANT MESSAGE NEVER STATES THE CALL'S OUTPUT: its usage is the one the
+// response opened with, a handful of tokens however long the answer became. The
+// final count is on the `message_delta` that ends the response, which the CLI
+// writes only when it is asked for partial messages.
 
 // streamFormat is the one output format every run asks the CLI for.
 const streamFormat = "stream-json"
@@ -29,6 +35,17 @@ type streamLine struct {
 		Model string       `json:"model"`
 		Usage *streamUsage `json:"usage"`
 	} `json:"message"`
+	// Event is the vendor API's own stream event, on a `stream_event` line.
+	Event *struct {
+		Type    string `json:"type"`
+		Message struct {
+			ID string `json:"id"`
+		} `json:"message"`
+		Usage *streamUsage `json:"usage"`
+	} `json:"event"`
+	// Parent is the call whose subagent the line belongs to, "" for the run's
+	// own loop.
+	Parent  string `json:"parent_tool_use_id"`
 	Result  string `json:"result"`
 	IsError bool   `json:"is_error"`
 	Subtype string `json:"subtype"`
@@ -65,24 +82,34 @@ type stream struct {
 	result *envelope
 	calls  []vendorcall.Call
 	byID   map[string]int
+	// answering is the message id each loop's response has, by streamLine.Parent.
+	answering map[string]string
+	// ended holds the message ids whose final output was stated.
+	ended map[string]bool
 	// told is how many of calls were already handed to the spend sink.
 	told int
 	// err is why the stream broke, nil while it reads.
 	err error
-	// said is everything written, kept for a failure's account.
+	// said is everything written but the partial messages, which only repeat
+	// what the whole ones say, kept for a failure's account.
 	said strings.Builder
 }
 
 // read takes one line.
 func (s *stream) read(line string) {
-	s.said.WriteString(line + "\n")
 	s.lines++
-	line = strings.TrimSpace(line)
-	if line == "" || s.err != nil {
+	var l streamLine
+	// SAID AS IT RETURNS, once the line is known for what it is.
+	defer func() {
+		if l.Type != "stream_event" {
+			s.said.WriteString(line + "\n")
+		}
+	}()
+	text := strings.TrimSpace(line)
+	if text == "" || s.err != nil {
 		return
 	}
-	var l streamLine
-	if err := json.Unmarshal([]byte(line), &l); err != nil {
+	if err := json.Unmarshal([]byte(text), &l); err != nil {
 		s.err = fmt.Errorf("stream line %d did not parse: %w", s.lines, err)
 		s.begun = true
 		return
@@ -107,8 +134,43 @@ func (s *stream) read(line string) {
 		}
 		s.byID[l.Message.ID] = len(s.calls)
 		s.calls = append(s.calls, c)
+	case "stream_event":
+		s.readEvent(l)
 	}
 }
+
+// readEvent takes one of the vendor's own stream events: a `message_start`
+// names the response its loop answers with, and the `message_delta` that ends
+// it states what it wrote.
+func (s *stream) readEvent(l streamLine) {
+	if l.Event == nil {
+		return
+	}
+	switch l.Event.Type {
+	case "message_start":
+		if s.answering == nil {
+			s.answering = map[string]string{}
+		}
+		s.answering[l.Parent] = l.Event.Message.ID
+	case "message_delta":
+		id := s.answering[l.Parent]
+		i, counted := s.byID[id]
+		if !counted || l.Event.Usage == nil {
+			return
+		}
+		// ITS INPUT IS NOT READ: it carries no tier split, so an hour's write
+		// would be counted again at the five-minute tier.
+		s.calls[i].Tokens.Output = max(s.calls[i].Tokens.Output, l.Event.Usage.OutputTokens)
+		if s.ended == nil {
+			s.ended = map[string]bool{}
+		}
+		s.ended[id] = true
+	}
+}
+
+// unended answers how many calls never stated their final output, which are
+// counted at the output their response opened with.
+func (s *stream) unended() int { return len(s.calls) - len(s.ended) }
 
 // untold answers the calls the spend sink has not been handed, and counts
 // them as handed: each call is answered once, however often it is asked.

@@ -2579,6 +2579,8 @@ export function createEngine(deps: EngineDeps): SessionEngine {
       ledger.noteCompaction();
       return;
     }
+    ledger.noteStreamEvent(message);
+    measurements.subagentOutput.note(message, () => transcriptPath(deps.env.configDir, deps.env.cwd, requireIdentity().vendorSessionId));
     if (message.type !== "assistant") return;
     const spawning = spawningCallOfMessage(message);
     const turnCause = attribution.keepalive ? conversationv1.VendorCallCause.KEEPALIVE : spendCauseOf(running);

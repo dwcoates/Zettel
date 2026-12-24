@@ -355,25 +355,25 @@ func TestRunComposesTheExactArgv(t *testing.T) {
 			name: "a run with a model",
 			req:  Request{Kind: KindInference, Site: "workspace_naming", Model: ModelHaiku, Prompt: "q", Timeout: time.Minute},
 			out:  okStream,
-			want: "-p --output-format stream-json --verbose --model " + ModelHaiku + " --tools  --system-prompt  " + wantPinned,
+			want: "-p --output-format stream-json --verbose --include-partial-messages --model " + ModelHaiku + " --tools  --system-prompt  " + wantPinned,
 		},
 		{
 			name: "a run with no model omits the model flag",
 			req:  Request{Kind: KindInference, Site: "classifier", Prompt: "q", Timeout: time.Minute},
 			out:  okStream,
-			want: "-p --output-format stream-json --verbose --tools  --system-prompt  " + wantPinned,
+			want: "-p --output-format stream-json --verbose --include-partial-messages --tools  --system-prompt  " + wantPinned,
 		},
 		{
 			name: "a run with tools makes exactly those available and approved",
 			req:  Request{Kind: KindToolCalls, Site: "news_digest_ipo", Model: ModelSonnet, Prompt: "q", Tools: []string{"WebSearch", "WebFetch"}, Timeout: time.Minute},
 			out:  okStream,
-			want: "-p --output-format stream-json --verbose --model " + ModelSonnet + " --tools WebSearch,WebFetch --allowedTools WebSearch,WebFetch " + wantPinned,
+			want: "-p --output-format stream-json --verbose --include-partial-messages --model " + ModelSonnet + " --tools WebSearch,WebFetch --allowedTools WebSearch,WebFetch " + wantPinned,
 		},
 		{
 			name: "an inference run has no tools and an empty system prompt",
 			req:  Request{Kind: KindInference, Site: "turn_summary", Model: ModelHaiku, Prompt: "q", Timeout: time.Minute},
 			out:  okStream,
-			want: "-p --output-format stream-json --verbose --model " + ModelHaiku + " --tools  --system-prompt  " + wantPinned,
+			want: "-p --output-format stream-json --verbose --include-partial-messages --model " + ModelHaiku + " --tools  --system-prompt  " + wantPinned,
 		},
 	}
 	for _, tt := range tests {

@@ -138,7 +138,7 @@ func composeArgs(req Request, input inputFormat) []string {
 	if input == inputStreamJSON {
 		args = append(args, "--input-format", streamFormat)
 	}
-	args = append(args, "--output-format", streamFormat, "--verbose")
+	args = append(args, "--output-format", streamFormat, "--verbose", "--include-partial-messages")
 	if req.Model != "" {
 		args = append(args, "--model", req.Model)
 	}

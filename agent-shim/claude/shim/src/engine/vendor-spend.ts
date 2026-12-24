@@ -5,12 +5,20 @@
  * `vendor_spend`, skills/zettel-metrics/CATALOG.md `zettel_vendor_*`).
  *
  * ONE CALL IS ONE MESSAGE ID. The SDK streams one API response as several
- * assistant messages, each restating the response's usage, the output count
- * growing as it streams. A call is tagged once, when its id is first seen (its
- * input counters are whole from the first message), and every later message
- * of it adds only what its counters grew by, so no response is counted twice
- * and none is missed. A message the CLI wrote itself (`<synthetic>`) is no
- * vendor call and is not counted.
+ * assistant messages, each restating the response's usage. A call is tagged
+ * once, when its id is first seen (its input counters are whole from the first
+ * message), and whatever restates it later adds only what its counters grew
+ * by, so no response is counted twice and none is missed. A message the CLI
+ * wrote itself (`<synthetic>`) is no vendor call and is not counted.
+ *
+ * AN ASSISTANT MESSAGE NEVER STATES THE OUTPUT. Its usage is the one the
+ * response opened with, a handful of tokens however long the response became
+ * (testdata/captures: 592 stated by the messages of calls that wrote 58,486).
+ * The final count is stated once, where the response ends:
+ *   - on the stream, by its `message_delta` ({@link VendorSpendLedger.noteStreamEvent}),
+ *     for the main loop and for every side query;
+ *   - for a subagent, whose stream events the SDK does not forward, only by the
+ *     vendor's transcript of it (engine/subagent-output.ts).
  *
  * THE TAGS ARE STATED, NEVER GUESSED. A call's cause is the cause of the turn
  * it belongs to, as the turn was opened (its PromptOrigin's spend cause, the
@@ -133,6 +141,11 @@ function countersOf(usage: NormalizedApiUsage): Counters {
   };
 }
 
+/** Whether VALUE is a count of tokens as the vendor states one. */
+export function isTokenCount(value: unknown): value is number {
+  return typeof value === "number" && Number.isSafeInteger(value) && value >= 0;
+}
+
 const COUNTER_KEYS = ["uncached", "cacheRead", "write5m", "write1h", "output"] as const;
 
 /** What tags one kind of call. */
@@ -208,6 +221,8 @@ export class VendorSpendLedger {
   private turnCauses = new Map<string, conversationv1.VendorCallCause>();
   private retryTurns = new Set<string>();
   private spawns = new Map<string, { readonly subagentType: string; readonly cause: conversationv1.VendorCallCause }>();
+  /** The message id each stream is answering now, by the call that spawned its agent ("" for the query's own loop). */
+  private streaming = new Map<string, string>();
   private coldGatePaid = false;
   private sideQueries = 0;
   private changes = 0;
@@ -410,6 +425,44 @@ export class VendorSpendLedger {
     }
   }
 
+  /**
+   * Take the final output of a call off one of the vendor's stream events: a
+   * `message_start` names the response its stream answers, and the
+   * `message_delta` that ends it states what it wrote. Any other message
+   * states no output.
+   */
+  noteStreamEvent(message: { readonly type?: unknown; readonly event?: unknown; readonly parent_tool_use_id?: unknown }): void {
+    if (message.type !== "stream_event") return;
+    const event = message.event as { type?: unknown; message?: { id?: unknown }; usage?: { output_tokens?: unknown } } | undefined;
+    const stream = typeof message.parent_tool_use_id === "string" ? message.parent_tool_use_id : "";
+    if (event?.type === "message_start") {
+      if (typeof event.message?.id === "string") this.streaming.set(stream, event.message.id);
+      return;
+    }
+    if (event?.type !== "message_delta" || event.usage === undefined) return;
+    const messageId = this.streaming.get(stream);
+    const output = event.usage.output_tokens;
+    if (messageId === undefined || !isTokenCount(output)) {
+      LOGGER.error(
+        { message_id: messageId ?? "", stream, output_tokens: String(output), cause: messageId === undefined ? "no message_start named its response" : "its output is no token count" },
+        "a response's final output could not be read; its call keeps the output it opened with",
+      );
+      return;
+    }
+    this.settleOutput(messageId, output);
+  }
+
+  /**
+   * MESSAGEID's response ended having written OUTPUT tokens. A call this ledger
+   * never counted, or has forgotten, takes nothing. Whether the call was known.
+   */
+  settleOutput(messageId: string, output: number): boolean {
+    const seen = this.counted.get(messageId);
+    if (seen === undefined) return false;
+    if (this.grow(seen, { ...seen.counters, output })) this.changes += 1;
+    return true;
+  }
+
   /** Add what a call's counters grew by since they were last counted; whether any grew. */
   private grow(seen: Counted, counters: Counters): boolean {
     let grew = false;
@@ -463,11 +516,11 @@ export class VendorSpendLedger {
 
   /** The state a detaching shim hands over (engine/carry.ts). */
   carry() {
-    return { entries: this.entries, counted: this.counted, chains: this.chains, compacted: this.compacted, turnCauses: this.turnCauses, retryTurns: this.retryTurns, spawns: this.spawns, coldGatePaid: this.coldGatePaid, sideQueries: this.sideQueries, changes: this.changes };
+    return { entries: this.entries, counted: this.counted, chains: this.chains, compacted: this.compacted, turnCauses: this.turnCauses, retryTurns: this.retryTurns, spawns: this.spawns, streaming: this.streaming, coldGatePaid: this.coldGatePaid, sideQueries: this.sideQueries, changes: this.changes };
   }
 
   /** Take over the state {@link carry} answered in the shim before this one. */
   adopt(carried: ReturnType<VendorSpendLedger["carry"]>): void {
-    ({ entries: this.entries, counted: this.counted, chains: this.chains, compacted: this.compacted, turnCauses: this.turnCauses, retryTurns: this.retryTurns, spawns: this.spawns, coldGatePaid: this.coldGatePaid, sideQueries: this.sideQueries, changes: this.changes } = carried);
+    ({ entries: this.entries, counted: this.counted, chains: this.chains, compacted: this.compacted, turnCauses: this.turnCauses, retryTurns: this.retryTurns, spawns: this.spawns, streaming: this.streaming, coldGatePaid: this.coldGatePaid, sideQueries: this.sideQueries, changes: this.changes } = carried);
   }
 }

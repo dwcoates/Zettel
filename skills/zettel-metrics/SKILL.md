@@ -87,6 +87,7 @@ Answers performance questions about Zettel from stored history: what a latency o
     - Subagent spend: `--spend W agent` (`main`, `subagent`, `side_query`, `headless`), and by subagent type: `--spend W subagent_type 'agent="subagent"'`.
     - Cold rewrites by reason and by cause: `--spend W cold_reason 'cache_outcome="cold_rewrite"'` and `--spend W cause 'cache_outcome="cold_rewrite"'`; every cache outcome at once (`warm`, `partial`, `cold_rewrite`, `uncached_no_write`, the last a context sent uncached with nothing written): `--spend W cache_outcome`.
     - Spend by context bucket: `--spend W context` (a bucket is labeled by its upper bound in tokens, `+Inf` above 1M). Calls over 300k: `--query 'sum(increase_pure(zettel_vendor_call_context_tokens_count[W])) - sum(increase_pure(zettel_vendor_call_context_tokens_bucket{le="300000"}[W]))'`.
+    - A window that reaches back past the output correction reads too low: `<skill_base_dir>/CATALOG.md`'s `zettel_vendor_tokens_total` row names the change. NEVER compare weighted spend, or `output`, across it.
     - A window that predates the spend series reads as no series: say "not measured before the spend metrics landed", never "nothing was spent".
   - *NOTE*: a version reads `0.129.0` for a landing and `0.129.0+<commit>` for a build between landings; `git log` between two versions names the changes to read.
 

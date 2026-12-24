@@ -631,10 +631,12 @@ absent stays visible in the log."
 tools.  The answer is read off the CLI's event stream
 \(`--output-format stream-json'), the one shape that states each vendor
 call's usage, which is reported to the daemon's spend metrics
-\(`zettel-workspace--prompt-summary-report-spend')."
+\(`zettel-workspace--prompt-summary-report-spend').  The partial messages
+state what each call wrote: a whole message's own usage is the one its
+response opened with."
   (list zettel-workspace-prompt-summary-program
         "-p"
-        "--output-format" "stream-json" "--verbose"
+        "--output-format" "stream-json" "--verbose" "--include-partial-messages"
         "--model" zettel-workspace-prompt-summary-model))
 
 (defconst zettel-workspace--prompt-summary-failure-message-cap 400
@@ -657,7 +659,8 @@ Return a plist:
   :result   the result envelope's text, nil when the stream carried none
             (a run that failed before it, or output that is no stream);
   :calls    every vendor call the stream states, in order, each once (one
-            per message id, its last restatement), as plists for
+            per message id, its last restatement, its output the one the
+            `message_delta' that ends its response states), as plists for
             `zettel-workspace-wire-encode-reported-vendor-call';
   :lines    how many lines were stream lines;
   :failure  nil, or the failure the vendor reported, as a plist of
@@ -669,7 +672,8 @@ that message (its text the vendor's, its `error' the error class), then
 an error envelope (2026-12-03: `terminal_reason' \"api_error\").
 A line that is no JSON object is no stream line and is skipped: a failed
 run prints its complaint in plain text."
-  (let ((result nil) (envelope nil) (synthetic nil) (lines 0) (calls nil) (ids nil))
+  (let ((result nil) (envelope nil) (synthetic nil) (lines 0) (calls nil) (ids nil)
+        (answering nil) (outputs nil))
     (dolist (line (split-string (or output "") "\n" t "[ \t\r]+"))
       (let ((json (condition-case nil
                       (json-parse-string line :object-type 'plist :null-object nil :false-object nil)
@@ -680,6 +684,15 @@ run prints its complaint in plain text."
             ("result"
              (setq envelope json)
              (setq result (plist-get json :result)))
+            ("stream_event"
+             (let ((event (plist-get json :event)))
+               (pcase (plist-get event :type)
+                 ("message_start"
+                  (setq answering (plist-get (plist-get event :message) :id)))
+                 ("message_delta"
+                  (let ((output (plist-get (plist-get event :usage) :output_tokens)))
+                    (when (and answering (natnump output))
+                      (push (cons answering output) outputs)))))))
             ("assistant"
              (let* ((message (plist-get json :message))
                     (id (plist-get message :id))
@@ -696,7 +709,13 @@ run prints its complaint in plain text."
                        (push (cons id call) ids)
                        (push id calls)))))))))))
     (list :result result
-          :calls (mapcar (lambda (id) (cdr (assoc id ids))) (nreverse calls))
+          :calls (mapcar (lambda (id)
+                           (let ((call (cdr (assoc id ids)))
+                                 (output (cdr (assoc id outputs))))
+                             (when output
+                               (plist-put (plist-get call :tokens) :output output))
+                             call))
+                         (nreverse calls))
           :lines lines
           :failure (zettel-workspace--prompt-summary-stream-failure envelope synthetic))))
 

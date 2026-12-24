@@ -155,9 +155,16 @@ func (p *process) read(line string) {
 // once: at the answer, and at the end for a run that gave none, since a run
 // that failed after its calls still spent them.
 func (p *process) tellSpend() {
-	if calls := p.out.untold(); len(calls) > 0 {
-		p.c.spend(effectiveConfigDir(p.configDir), calls)
+	calls := p.out.untold()
+	if len(calls) == 0 {
+		return
 	}
+	if unended := p.out.unended(); unended > 0 {
+		p.c.log.Debug(opProcess, "vendor calls never stated their final output; they are counted at the output their response opened with", dlog.Context{
+			"site": p.site, "calls": len(p.out.calls), "unended": unended,
+		})
+	}
+	p.c.spend(effectiveConfigDir(p.configDir), calls)
 }
 
 // collect takes the process's end: exited is why it failed, nil for a clean

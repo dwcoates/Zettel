@@ -7977,6 +7977,65 @@ describe("WatchSession", () => {
     ]);
   });
 
+  it("counts what the main loop's call wrote off its stream and a subagent's off its transcript", async () => {
+    // Arrange
+    const h = harness();
+    const opening = await started(h);
+    const vendorSessionId = opening.result.case === "success" ? opening.result.value.session?.vendorSessionId : undefined;
+    if (vendorSessionId === undefined) throw new Error("the session started without a vendor session id");
+    await h.engine.startTurn(
+      create(shimv1.StartTurnRequestSchema, {
+        turn: create(conversationv1.TurnIdSchema, { value: "turn-output" }),
+        said: textSaid("go"),
+        origin: conversationv1.PromptOrigin.USER_SENT,
+      }),
+    );
+    const subagents = path.join(projectDir(h.configDir, h.cwd), vendorSessionId, "subagents");
+    mkdirSync(subagents, { recursive: true });
+    writeFileSync(
+      path.join(subagents, "agent-task-sub.jsonl"),
+      `${JSON.stringify({ type: "assistant", message: { id: "msg_sub", stop_reason: "end_turn", usage: { output_tokens: 700 } } })}\n`,
+    );
+    const usage = { input_tokens: 3, output_tokens: 1, cache_read_input_tokens: 100, cache_creation_input_tokens: 0 };
+    let sent = 0;
+    const vendorSays = (message: Record<string, unknown>): Promise<unknown> => {
+      sent += 1;
+      return h.engine.onSdkMessage(
+        answering(h, {
+          uuid: `00000000-0000-4000-8000-0000000001${String(sent).padStart(2, "0")}`,
+          timestamp: new Date(1_000_000).toISOString(),
+          session_id: vendorSessionId,
+          ...message,
+        } as never),
+      );
+    };
+    const mark = logSinkMark();
+    // Act
+    await vendorSays({ type: "stream_event", parent_tool_use_id: null, event: { type: "message_start", message: { id: "msg_main", role: "assistant", model: "claude-opus-5-5", content: [], usage } } });
+    await vendorSays({
+      type: "assistant",
+      parent_tool_use_id: null,
+      message: {
+        id: "msg_main",
+        role: "assistant",
+        model: "claude-opus-5-5",
+        content: [{ type: "tool_use", id: "toolu_spawn", name: "Agent", input: { subagent_type: "Explore", description: "look", prompt: "look" } }],
+        usage,
+      },
+    });
+    await vendorSays({ type: "stream_event", parent_tool_use_id: null, event: { type: "message_delta", delta: { stop_reason: "tool_use" }, usage: { output_tokens: 90 } } });
+    await vendorSays({ type: "system", subtype: "task_started", task_id: "task-sub", task_type: "local_agent", tool_use_id: "toolu_spawn", description: "look", prompt: "look", subagent_type: "Explore" });
+    await vendorSays({ type: "assistant", parent_tool_use_id: "toolu_spawn", message: { id: "msg_sub", role: "assistant", model: "claude-haiku-5-5", content: [], usage } });
+    await vendorSays({ type: "system", subtype: "task_progress", task_id: "task-sub", tool_use_id: "toolu_spawn", description: "look", usage: { total_tokens: 1, tool_uses: 0, duration_ms: 1 } });
+    await untilLogged(mark, (records) => records.some((record) => record.message === "read what a subagent's calls wrote"));
+    const spend = await statedSpend(h);
+    // Assert
+    expect(spend.map((e) => [e.agent, e.tokens?.output])).toEqual([
+      [conversationv1.VendorCallAgent.MAIN, 90n],
+      [conversationv1.VendorCallAgent.SUBAGENT, 700n],
+    ]);
+  });
+
   it("re-announces on EVERY new watch, not only the first", async () => {
     const h = harness();
     await started(h);
