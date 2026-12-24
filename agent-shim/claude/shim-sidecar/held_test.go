@@ -5,6 +5,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"syscall"
 	"testing"
 	"time"
 
@@ -724,4 +725,113 @@ func TestATranscriptMatchedToItsProjectFolderStatesNoFallback(t *testing.T) {
 		t.Fatalf("attribution = (%q, %v), want the cwd that encodes to the project folder", got.WorkspaceDir, ok)
 	}
 	h.requireNone(t, "resolve-transcript-workspace", "info")
+}
+
+// heldSummaries is every newly-held count stated at INFO so far.
+func (h *harness) heldSummaries(t *testing.T) []logRecord {
+	t.Helper()
+	return h.opsAt(t, "hold-spool-summary", "info")
+}
+
+// spoolsHeldByTheProbe begins a cycle over a tasks directory holding one claimed
+// spool, which is what makes the change probe ask that directory, then lets one
+// poll tick each find a new unclaimed spool in it.
+func spoolsHeldByTheProbe(t *testing.T, h *harness, tasks ...string) {
+	t.Helper()
+	h.spoolFile(t, "b0", "claimed\n")
+	h.sc.TaskSpawned("b0", "call-0", "", "", false, "/workspace", "workspace-id", "session-1", noLaunch)
+	if err := h.sc.beginCycle(); err != nil {
+		t.Fatalf("beginCycle: %v", err)
+	}
+	for _, task := range tasks {
+		h.spoolFile(t, task, "hello\n")
+		h.tick()
+	}
+	if held := len(h.sc.held.firstSeen); held != len(tasks) {
+		t.Fatalf("the ticks held %d spool(s), want %d, so this arrangement proves nothing", held, len(tasks))
+	}
+}
+
+func TestPollTicksThatHoldSpoolsStateNoCount(t *testing.T) {
+	// Arrange.
+	h := newHarness(t, &fakeStore{})
+
+	// Act.
+	spoolsHeldByTheProbe(t, h, "b1", "b2", "b3")
+
+	// Assert.
+	if got := h.heldSummaries(t); len(got) != 0 {
+		t.Fatalf("poll ticks stated %d count(s) of held spools, want none before the rescan: %v", len(got), got)
+	}
+}
+
+func TestARescanStatesTheSpoolsHeldSinceTheLastOne(t *testing.T) {
+	// Arrange: three ticks each held a spool, and one has been claimed since.
+	h := newHarness(t, &fakeStore{})
+	spoolsHeldByTheProbe(t, h, "b1", "b2", "b3")
+	h.sc.TaskSpawned("b1", "call-1", "", "", false, "/workspace", "workspace-id", "session-1", noLaunch)
+
+	// Act.
+	h.sc.rescan()
+
+	// Assert.
+	record := h.requireOnce(t, "hold-spool-summary", "info")
+	if got := ctxInt(t, record, "repeat_count"); got != 3 {
+		t.Fatalf("the rescan counted %d newly held spool(s), want 3", got)
+	}
+	if !strings.Contains(record.Message, "2 of them still unclaimed") {
+		t.Fatalf("the count = %q, want it to say 2 are still unclaimed", record.Message)
+	}
+}
+
+func TestAnOrderlyShutdownStatesTheUnstatedCount(t *testing.T) {
+	// Arrange: two spools were held since the last rescan.
+	h := newHarness(t, &fakeStore{})
+	spoolsHeldByTheProbe(t, h, "b1", "b2")
+	stop := make(chan os.Signal, 1)
+	stop <- syscall.SIGTERM
+
+	// Act.
+	if err := h.sc.runUntilStopped(stop); err != nil {
+		t.Fatalf("runUntilStopped: %v", err)
+	}
+
+	// Assert.
+	record := h.requireOnce(t, "hold-spool-summary", "info")
+	if got := ctxInt(t, record, "repeat_count"); got != 2 {
+		t.Fatalf("the shutdown counted %d newly held spool(s), want 2", got)
+	}
+}
+
+func TestEachNewlyHeldSpoolIsStatedAtDebug(t *testing.T) {
+	// Arrange.
+	h := newHarness(t, &fakeStore{})
+	spool := h.spoolFile(t, "b1", "hello\n")
+
+	// Act.
+	if err := h.sc.beginCycle(); err != nil {
+		t.Fatalf("beginCycle: %v", err)
+	}
+
+	// Assert.
+	record := h.requireOnce(t, "hold-spool", "debug")
+	if got := ctxString(t, record, "path"); got != spool {
+		t.Fatalf("the hold names %s, want %s", got, spool)
+	}
+	h.requireNone(t, "hold-spool", "info")
+}
+
+func TestARescanWithNoNewlyHeldSpoolStatesNoCount(t *testing.T) {
+	// Arrange: the one spool was held and counted by the first rescan.
+	h := newHarness(t, &fakeStore{})
+	h.spoolFile(t, "b1", "hello\n")
+	if err := h.sc.beginCycle(); err != nil {
+		t.Fatalf("beginCycle: %v", err)
+	}
+
+	// Act.
+	h.sc.rescan()
+
+	// Assert: the first rescan's record alone.
+	h.requireOnce(t, "hold-spool-summary", "")
 }

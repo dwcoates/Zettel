@@ -198,6 +198,9 @@ func (s *sidecar) refreshActive(now time.Time) {
 // the refresh — the scan right after offers every discovered file anyway.
 func (s *sidecar) refreshActiveAfterRescanRefresh(now time.Time) {
 	s.requireCursors("refreshActive")
+	// ONLY A RESCAN REACHES HERE, so the pass now running states the newly held
+	// spools when it ends (held.go).
+	s.held.summaryDue = true
 	s.applyActive(now, false)
 }
 

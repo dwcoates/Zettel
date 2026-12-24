@@ -84,7 +84,14 @@ func (s *sidecar) isBacklog(itemMs int64) bool {
 // different book — not a fault the owner must act on, so a strict harvest must
 // not trip on them. The newly-arising per-item conditions these summarize away
 // keep their own WARN level.
+//
+// Both discovery passes end here, and only the full rescan's end also states
+// the newly held spools (summaryDue).
 func (s *sidecar) flushCatchupSummaries(nowMs int64) {
+	if s.held.summaryDue {
+		s.held.summaryDue = false
+		s.held.stateNewlyHeld()
+	}
 	if s.catchupWorkspaces.count > 0 {
 		age := time.Duration(nowMs-s.catchupWorkspaces.oldestMs) * time.Millisecond
 		s.log.With(logging.Context{
@@ -141,12 +148,24 @@ const (
 // A DECISION IS A CONDITION, NOT AN EVENT. Every rescan re-resolves every
 // unwatched spool, so each map below is what keeps a decision to one record per
 // path rather than one per pass.
+//
+// A FIRST HOLD IS COUNTED, NOT ANNOUNCED. Nearly every one is the ordinary start
+// of a background task, claimed moments later, so the path is stated at debug
+// and the claim and the lapse name it at INFO. The count is stated by the FULL
+// RESCAN alone, one INFO `hold-spool-summary` at most per rescan interval,
+// because a task's spool nearly always appears by itself: of 15,548 first holds
+// from 2026-12-20 23:47 to 2026-12-24 02:18, 7,723 were the only one in their
+// second, so a count per poll tick would write about two records for every
+// three spools.
 type heldSpools struct {
 	firstSeen map[string]time.Time // by resolved path
 	lapsed    map[string]bool      // paths whose hold window lapse was stated
 	skipped   map[string]bool      // paths whose never-read decision was stated
-	window    time.Duration
-	log       *logging.Bound
+	newlyHeld map[string]bool      // paths first held since stateNewlyHeld last ran
+	// summaryDue says a full rescan is running, whose end states newlyHeld.
+	summaryDue bool
+	window     time.Duration
+	log        *logging.Bound
 }
 
 func newHeldSpools(window time.Duration, log *logging.Bound) *heldSpools {
@@ -159,6 +178,7 @@ func newHeldSpools(window time.Duration, log *logging.Bound) *heldSpools {
 		firstSeen: map[string]time.Time{},
 		lapsed:    map[string]bool{},
 		skipped:   map[string]bool{},
+		newlyHeld: map[string]bool{},
 		window:    window,
 		log:       log,
 	}
@@ -170,8 +190,9 @@ func (h *heldSpools) hold(path string, now time.Time) (lapsedNow bool) {
 	first, seen := h.firstSeen[path]
 	if !seen {
 		h.firstSeen[path] = now
+		h.newlyHeld[path] = true
 		h.log.With(logging.Context{Operation: "hold-spool", Path: path}).
-			Log("spool held: no spawning call has claimed it yet, so it is re-checked every rescan and not read", nil)
+			LogVerbose("spool held: no spawning call has claimed it yet, so it is re-checked every rescan and not read", nil)
 		return false
 	}
 	if now.Sub(first) < h.window || h.lapsed[path] {
@@ -181,6 +202,33 @@ func (h *heldSpools) hold(path string, now time.Time) (lapsedNow bool) {
 	}
 	h.lapsed[path] = true
 	return true
+}
+
+// stateNewlyHeld states how many spools were first held since it last ran and
+// how many of those are still unclaimed, and nothing when none was.
+//
+// IT IS ITS OWN OPERATION because the startup catch-up levels `hold-spool`
+// (catchupOperations): the boot walk's count is stated at INFO here.
+func (h *heldSpools) stateNewlyHeld() {
+	if len(h.newlyHeld) == 0 {
+		return
+	}
+	unclaimed := 0
+	for path := range h.newlyHeld {
+		if _, held := h.firstSeen[path]; held {
+			unclaimed++
+		}
+	}
+	h.log.With(logging.Context{Operation: "hold-spool-summary", Repeat: logging.Repeat(len(h.newlyHeld))}).
+		Log("{newly_held} spool(s) newly held since the last summary, {unclaimed} of them still unclaimed; an unclaimed spool is re-checked every rescan and not read", logging.Values{"newly_held": len(h.newlyHeld), "unclaimed": unclaimed})
+	h.newlyHeld = map[string]bool{}
+}
+
+// runUntilStopped is Run, and states at an orderly end the newly held spools no
+// rescan has stated yet, so the last interval's count is not lost.
+func (s *sidecar) runUntilStopped(stop <-chan os.Signal) error {
+	defer s.held.stateNewlyHeld()
+	return s.Run(stop)
 }
 
 // release stops holding a spool whose owner arrived.

@@ -573,7 +573,7 @@ func runWithLogger(options Options, logf *logging.Bound, stop <-chan os.Signal) 
 	// break the one join this record exists to make.
 	logf.With(logging.Context{Operation: "start"}).Log(
 		"sidecar starting config_roots={config_roots} spool_root={spool_root} state_dir={state_dir} lock_dir={lock_dir} poll_interval={poll_interval} rescan_interval={rescan_interval} lost_windows={tracker_windows}", logging.Values{"config_roots": sc.disc.ConfigRoots(), "spool_root": sc.disc.SpoolRoot(), "state_dir": options.StateDir, "lock_dir": options.LockDir, "poll_interval": options.PollInterval.String(), "rescan_interval": options.RescanInterval.String(), "tracker_windows": fmt.Sprintf("%+v", sc.tracker.Windows())})
-	if err := sc.Run(stop); err != nil {
+	if err := sc.runUntilStopped(stop); err != nil {
 		logf.With(logging.Context{Operation: "run", Level: "error"}).Log("sidecar stopped with error: {cause}", logging.Values{"cause": err.Error()})
 		return err
 	}

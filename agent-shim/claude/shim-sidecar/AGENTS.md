@@ -660,6 +660,15 @@ NOTHING (ERROR record): guessing between two claims is how one run's output
 lands in another run's card.
 
 - An unclaimed spool is HELD: discovered, re-checked every rescan, not read.
+  Each first hold is stated at DEBUG (`hold-spool`, with the path). THE FULL
+  RESCAN ALONE COUNTS THEM: its end states one INFO `hold-spool-summary` with how
+  many spools were first held since the last one (`repeat_count`) and how many of
+  those are still unclaimed, and nothing when none was. An orderly shutdown
+  states a count no rescan has. A poll tick states none, because a background
+  task's spool nearly always appears by itself: of 15,548 first holds from
+  2026-12-20 23:47 to 2026-12-24 02:18, 7,723 were alone in their second. It is
+  its own operation so the startup catch-up, which levels `hold-spool`, leaves
+  the boot walk's count at INFO.
 - AN AGED UNOWNED SPOOL IS STILL NOT READ. Past the hold window
   (`UnownedSpoolWindow`, replaceable with `--unowned-spool-window`) its lapse is
   stated ONCE (`hold-expired`, INFO, `reason=spool_unclaimed`) and it stays
