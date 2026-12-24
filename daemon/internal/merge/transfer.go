@@ -533,7 +533,9 @@ func (o *orchestrator) adoptWorkspace(ctx context.Context, ws ids.WorkspaceID) e
 	// A MERGE THAT CLOSES THE WORKSPACE WAITED FOR IT TOO (awayOf), so its
 	// queue is offered again, whether the workspace came to run on here or
 	// finished meanwhile, and whether or not the workspace's own merges could be
-	// taken: nothing else would look at that merge again.
+	// taken: nothing else would look at that merge again. The one it cannot
+	// help is this daemon's own take-back of a transfer failing on those merges:
+	// the transfer's mark stands until a later take-back, and awayOf reads it.
 	defer func() {
 		for repo, entries := range queues {
 			if slices.ContainsFunc(entries, func(entry wsm.MergeQueueEntry) bool {
