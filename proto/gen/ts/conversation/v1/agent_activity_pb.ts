@@ -3512,7 +3512,8 @@ export type AgentResponseUpdate = Message<"conversation.v1.AgentResponseUpdate">
   /**
    * SET ON ONE FRAGMENT OF A PROMPT'S TURN: the first response text the vendor
    * sent for it. The value is when the producer received that text, in the
-   * host's wall-clock Unix milliseconds, before any of its own work on it.
+   * host's wall-clock Unix milliseconds, read once it knows which prompt the
+   * text answers and before it converts or records it.
    * ABSENT on every other fragment, on a subagent's, on a turn no prompt of the
    * producer's started, and on a keep-alive's.
    *

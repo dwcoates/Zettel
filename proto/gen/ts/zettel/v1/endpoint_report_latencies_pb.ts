@@ -1185,7 +1185,8 @@ export enum ReportedLatencyKind {
 
   /**
    * A prompt's echo, from the person's send command beginning to its row drawn
-   * on the page. A prompt the queue held is HELD_PROMPT_ECHO instead. Measured by the webapp from the submit instant the daemon hands it
+   * on the page. A prompt the queue held is HELD_PROMPT_ECHO instead. Measured
+   * by the webapp from the submit instant the daemon hands it
    * (WatchWebWorkspaceResponse.prompt_echo), on the host's wall clock.
    *
    * @generated from enum value: REPORTED_LATENCY_KIND_PROMPT_ECHO = 4;

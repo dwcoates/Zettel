@@ -42,7 +42,8 @@ enum ReportedLatencyKind {
   // Measured by the webapp alone.
   REPORTED_LATENCY_KIND_PAGE_BOOT = 3;
   // A prompt's echo, from the person's send command beginning to its row drawn
-  // on the page. A prompt the queue held is HELD_PROMPT_ECHO instead. Measured by the webapp from the submit instant the daemon hands it
+  // on the page. A prompt the queue held is HELD_PROMPT_ECHO instead. Measured
+  // by the webapp from the submit instant the daemon hands it
   // (WatchWebWorkspaceResponse.prompt_echo), on the host's wall clock.
   REPORTED_LATENCY_KIND_PROMPT_ECHO = 4;
   // A stall of the page's main thread while the page was shown: how late the

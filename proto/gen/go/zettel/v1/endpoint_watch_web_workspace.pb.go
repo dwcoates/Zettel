@@ -246,9 +246,10 @@ type WatchWebWorkspaceResponse_PromptEcho struct {
 	// A PROMPT'S ECHO TO TIME: a SubmitPrompt that carried its submit instant
 	// (`submitted_at_unix_ms`) was accepted and its prompt row drawn at once
 	// (delivered, or folded into the running turn; a held prompt draws in the
-	// held section instead, `held_prompt_echo`). The page times the echo from that instant to its
-	// first draw of the user-prompt row stamped with the turn, whichever of
-	// the push and the row arrives first, and reports it as PROMPT_ECHO.
+	// held section instead, `held_prompt_echo`). The page times the echo from
+	// that instant to its first draw of the user-prompt row stamped with the
+	// turn, whichever of the push and the row arrives first, and reports it as
+	// PROMPT_ECHO.
 	//
 	// AN EVENT, NEVER REPLAYED: a page that attaches later did not see the
 	// echo happen, so it times nothing.

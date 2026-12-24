@@ -61,7 +61,8 @@ const (
 	// Measured by the webapp alone.
 	ReportedLatencyKind_REPORTED_LATENCY_KIND_PAGE_BOOT ReportedLatencyKind = 3
 	// A prompt's echo, from the person's send command beginning to its row drawn
-	// on the page. A prompt the queue held is HELD_PROMPT_ECHO instead. Measured by the webapp from the submit instant the daemon hands it
+	// on the page. A prompt the queue held is HELD_PROMPT_ECHO instead. Measured
+	// by the webapp from the submit instant the daemon hands it
 	// (WatchWebWorkspaceResponse.prompt_echo), on the host's wall clock.
 	ReportedLatencyKind_REPORTED_LATENCY_KIND_PROMPT_ECHO ReportedLatencyKind = 4
 	// A stall of the page's main thread while the page was shown: how late the

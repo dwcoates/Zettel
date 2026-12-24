@@ -109,7 +109,7 @@
       "name": "first_text_drawn",
       "description": "first response text's way through Zettel (shim to page)",
       "start": "the shim receives the first response text of a prompt's turn from the vendor",
-      "end": "the webapp draws the row push carrying that text, on a page being seen",
+      "end": "the webapp draws the row push carrying that text, on a page seen since the text was received",
       "measured_by": "webapp",
       "threshold_ms": 50,
       "reason": "Zettel's own share of prompt_first_output; the vendor's wait is over and every millisecond here is ours",

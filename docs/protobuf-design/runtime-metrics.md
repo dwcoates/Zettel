@@ -105,7 +105,7 @@ owner's delegation.
   - `vendor_traffic`: bytes sent to and received from the vendor API since
     `counted_since_unix_ms`, the instant this shim process started counting.
   - `latencies`: one cumulative histogram per shim-measured kind
-    (`first_output`, prompt forwarded to the first response text), each with
+    (`first_output`, prompt forwarded to the vendor's first reply frame), each with
     its bucket upper bounds stated, its cumulative bucket counts, its count
     and its sum, all since the same instant.
 - Why cumulative: see the second principle. A delta frame lost on a
