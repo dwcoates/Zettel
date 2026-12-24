@@ -2,10 +2,12 @@ package server
 
 import (
 	"context"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"slices"
 	"testing"
+	"time"
 
 	"zettel/daemon/internal/dlog"
 )
@@ -257,6 +259,89 @@ func TestWhatFollowsAnAnswerRunsOnceItIsWritten(t *testing.T) {
 				t.Fatalf("order = %v, want %v", order, tt.want)
 			}
 		})
+	}
+}
+
+// answerReadBound bounds a client on the loopback reading a two-byte answer
+// to its end after the flush: over 600 of them a median near 50µs and 9.2ms at
+// worst, measured on 2026-12-23 at a load of about 40. The bound is left at a
+// quarter second, as streamReleaseBound is, for a goroutine waiting its turn
+// on a host the merge gate loads.
+const answerReadBound = 250 * time.Millisecond
+
+// TestWhatFollowsAnAnswerWaitsForTheWholeAnswerToBeSent pins the wire's half:
+// a client has read the answer to its end before what follows it is over.
+func TestWhatFollowsAnAnswerWaitsForTheWholeAnswerToBeSent(t *testing.T) {
+	// Arrange: what follows the answer waits for the client to have read it.
+	read := make(chan struct{})
+	readFirst := make(chan bool, 1)
+	srv := httptest.NewServer(withAcceptWriter(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		runAfterAnswer(r.Context(), func() {
+			select {
+			case <-read:
+				readFirst <- true
+			case <-time.After(answerReadBound):
+				readFirst <- false
+			}
+		})
+		_, _ = w.Write([]byte("{}"))
+	}), &streamFrames{}))
+	defer srv.Close()
+
+	// Act.
+	resp, err := http.Post(srv.URL, "application/json", nil)
+	if err != nil {
+		t.Fatalf("POST: %v", err)
+	}
+	defer resp.Body.Close()
+	body, err := io.ReadAll(resp.Body)
+	close(read)
+
+	// Assert.
+	if err != nil || string(body) != "{}" {
+		t.Fatalf("the answer = %q (%v), want {}", body, err)
+	}
+	if !<-readFirst {
+		t.Fatalf("the client had not read the whole answer %v into what follows it", answerReadBound)
+	}
+}
+
+// TestAnAnswerNothingFollowsStatesNoLength pins that only an answer with work
+// behind it is given a length here.
+func TestAnAnswerNothingFollowsStatesNoLength(t *testing.T) {
+	// Arrange.
+	recorder := httptest.NewRecorder()
+	mux := withAcceptWriter(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		_, _ = w.Write([]byte("{}"))
+	}), &streamFrames{})
+
+	// Act.
+	mux.ServeHTTP(recorder, httptest.NewRequest(http.MethodPost, "/", nil))
+
+	// Assert.
+	if got := recorder.Header().Get("Content-Length"); got != "" || recorder.Flushed {
+		t.Fatalf("Content-Length = %q, flushed = %v, want neither", got, recorder.Flushed)
+	}
+}
+
+// TestAFailedAnswerKeepsItsStatus pins that a refusal with work behind it
+// reaches the client as the refusal.
+func TestAFailedAnswerKeepsItsStatus(t *testing.T) {
+	// Arrange.
+	recorder := httptest.NewRecorder()
+	ran := false
+	mux := withAcceptWriter(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		runAfterAnswer(r.Context(), func() { ran = true })
+		w.WriteHeader(http.StatusNotFound)
+		_, _ = w.Write([]byte("{}"))
+	}), &streamFrames{})
+
+	// Act.
+	mux.ServeHTTP(recorder, httptest.NewRequest(http.MethodPost, "/", nil))
+
+	// Assert.
+	if recorder.Code != http.StatusNotFound || !ran {
+		t.Fatalf("status = %d, ran = %v, want 404 and true", recorder.Code, ran)
 	}
 }
 

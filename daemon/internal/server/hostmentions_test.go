@@ -206,7 +206,8 @@ func TestASelectIsUnansweredUntilItsAnswerIsWritten(t *testing.T) {
 }
 
 // TestTheHostStreamSendsAHeldSetAfterTheSelectIsAnswered pins the stream end
-// to end: the set a select's render makes due arrives once it is answered.
+// to end: the set a select's render makes due arrives once it is answered, and
+// not while the select is served, though the stream goes on.
 func TestTheHostStreamSendsAHeldSetAfterTheSelectIsAnswered(t *testing.T) {
 	// Arrange.
 	h := newHarness(t)
@@ -216,7 +217,21 @@ func TestTheHostStreamSendsAHeldSetAfterTheSelectIsAnswered(t *testing.T) {
 	h.Sidebar.topic.Publish(namesPush("other", "a"))
 	stream := dialHostStream(t, h, ctx)
 	receiveHostMentionTargets(t, stream)
-	h.Verbs.selecting = func(ids.WorkspaceID) { h.Sidebar.topic.Publish(namesPush(viewer, "a", "b")) }
+	early := false
+	h.Verbs.selecting = func(ws ids.WorkspaceID) {
+		h.Sidebar.topic.Publish(namesPush(viewer, "a", "b"))
+		// Each click the stream carries gives it a turn to take the roster.
+		for range 5 {
+			h.Server.(*server).hostEventStream(ws).Emit(&zettelv1.WatchHostWorkspaceResponse{
+				Push: &zettelv1.WatchHostWorkspaceResponse_FinalResponseClicked{
+					FinalResponseClicked: &zettelv1.HostWorkspaceFinalResponseClicked{},
+				},
+			})
+			for stream.Receive() && stream.Msg().GetFinalResponseClicked() == nil {
+				early = early || stream.Msg().GetMentionTargets() != nil
+			}
+		}
+	}
 
 	// Act.
 	_, err := h.Client.SelectWorkspace(ctx, connect.NewRequest(&zettelv1.SelectWorkspaceRequest{Workspace: ref()}))
@@ -224,6 +239,9 @@ func TestTheHostStreamSendsAHeldSetAfterTheSelectIsAnswered(t *testing.T) {
 	// Assert.
 	if err != nil {
 		t.Fatalf("SelectWorkspace: %v", err)
+	}
+	if early {
+		t.Fatal("the set was sent while the select was still served")
 	}
 	if got := targetNames(receiveHostMentionTargets(t, stream)); !slices.Equal(got, []string{"a=id-a", "b=id-b"}) {
 		t.Fatalf("the set after the select = %v", got)
