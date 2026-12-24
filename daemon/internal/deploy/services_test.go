@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"maps"
 	"net"
 	"os"
 	"path/filepath"
@@ -1170,6 +1171,34 @@ func TestEnsureCurrentLeavesFreshServicesAlone(t *testing.T) {
 	// Assert
 	if err != nil || len(h.acts()) != 0 {
 		t.Fatalf("EnsureCurrent = %v, acts %v; want nothing touched", err, h.acts())
+	}
+}
+
+// TestEnsureCurrentAsksTheServiceManagerOncePerService pins the boot's cost: a
+// look is a `launchctl` or `systemctl` process, so a boot pays one a service.
+func TestEnsureCurrentAsksTheServiceManagerOncePerService(t *testing.T) {
+	// Arrange: every service runs the installed build.
+	h := newRestarter(t)
+	h.running(t, StoreLabel, buildreport.ServiceStore, 10, "new store", "new store")
+	h.running(t, SidecarLabel, buildreport.ServiceSidecar, 20, "new sidecar", "new sidecar")
+	want := map[string]int{"status " + StoreLabel: 1, "status " + SidecarLabel: 1}
+	for i, s := range Standalones {
+		h.running(t, s.Label, s.Service, 30+i, "new "+s.Service, "new "+s.Service)
+		want["status "+s.Label] = 1
+	}
+
+	// Act
+	err := h.r.EnsureCurrent(context.Background())
+
+	// Assert
+	got := map[string]int{}
+	for _, call := range h.services.Calls() {
+		if strings.HasPrefix(call, "status") {
+			got[call]++
+		}
+	}
+	if err != nil || !maps.Equal(got, want) {
+		t.Fatalf("EnsureCurrent = %v, looks %v; want %v", err, got, want)
 	}
 }
 
