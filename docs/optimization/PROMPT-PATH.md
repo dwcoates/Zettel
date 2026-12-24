@@ -1,0 +1,65 @@
+# The prompt path: what sending a prompt costs, and the ranked list
+
+Team `perf-prompt-path`, area 9. Read on 2026-12-23 from the metrics store
+(14 days unless stated), the logs that remain, and the state database, without a
+profile session.
+
+## What was found
+
+- **The echo is already fast for most workspaces, and slow for repository
+  leads.** Over 14 days 255 of 414 echoes took 50 ms or less, and 132 took more
+  than 100 ms. Two workspaces account for 123 of those 132. The one still open is
+  a repository's lead, where 82 of 86 were slow. The other is gone, so its kind is
+  not known.
+  - A user's prompt to a lead pauses its production checks before the prompt is
+    drawn (`merge.PauseProductionForUser`). That starts one `git rev-parse` for
+    every registered repository, plus one: nine processes, one after another.
+  - It does so even when the checks are already paused, and then records the
+    refused write at ERROR.
+  - That the nine processes are the whole delay is inferred from the code and the
+    counts. The stage timing below confirms it or not.
+- **Every turn start holds the state database's one connection for about 260 ms.**
+  `OpenFaults` scans 81,565 rows to find one open fault. It does not delay its own
+  prompt's echo, but any prompt sent in that window waits behind it. The daemon's
+  step after the shim takes a turn is 16 ms at p50, 131 ms at p90 and 335 ms at
+  worst over 159 turns. `perf-daemon-state` has this.
+- **A prompt sent while a turn runs waits for a model's verdict on where it goes.**
+  The classifier starts a vendor process for each one. Timed once by hand: 2.81 s
+  to the answer from a cold start and 3.19 s to the process's exit, which is what
+  the daemon waits for; 0.75 s from a process already started. The only verdict
+  left in the logs took 1.16 s.
+- **The shim takes a turn in 14 ms at p50 and 56 ms at p90** after the row is
+  drawn, 742 ms at worst (192 turns). It writes the prompt durably and then reads
+  a page back from the store.
+- **The sidecar is hardly on this path.** Answer text streams from the shim. 270
+  of about 37,000 feed rows were placed within 5 ms of a sidecar pickup.
+- **Typing costs one call per edit.** 102,000 `ReportComposerEntries` calls in 7
+  days, 0.7 ms each in the daemon. The page also logs a record at INFO for each
+  one, whether or not anything changed, and re-marks every drawn row.
+- **The echo's clock starts late and misses held prompts.** It starts 3 to 14 ms
+  after the send command begins (30 sends), and a prompt held behind a running
+  turn is not timed at all.
+
+## The list, ranked
+
+1. A lead's prompt starts no process and writes nothing when already paused.
+2. The classifier answers from a process started while the person types, and its
+   answer is used when it arrives, not when the process exits.
+3. Open faults are found without reading closed ones (`perf-daemon-state`).
+4. Timing for every stage of a prompt, held prompts included, and for the first
+   output's way from the shim to the page.
+5. The shim's start of a turn, once the stages say which step is slow.
+6. An edit that changes no entry costs the page and the daemon next to nothing.
+7. A one-shot's mark is taken back after the prompt is drawn (27 ms, one sample).
+8. A prompt to a parked session: agree the boundary with `perf-workspace-open`.
+
+## Goals
+
+| What | From | Goal |
+| --- | --- | --- |
+| Prompt echo, p95, from the send command, leads included | 0.22 s | 0.03 s |
+| Held prompt drawn in the tray, p95 | not measured; 9 to 34 ms in 4 of 5, 215 ms in one | 0.03 s |
+| Classifier verdict, p50 | 1.16 s in the one record, 3.2 s by hand | 0.8 s |
+| Row drawn to the shim holding the turn, p90 | 56 ms | 20 ms |
+| `SubmitPrompt`, p95 | 0.41 s (7 days) | 0.05 s |
+| First output, shim to drawn, p95 | not measured | 0.05 s |
