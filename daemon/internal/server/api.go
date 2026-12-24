@@ -47,6 +47,7 @@ import (
 	"zettel/daemon/internal/pageheld"
 	"zettel/daemon/internal/prompthandler"
 	"zettel/daemon/internal/promptqueue"
+	"zettel/daemon/internal/promptstage"
 	"zettel/daemon/internal/publish"
 	"zettel/daemon/internal/resolve/feed"
 	"zettel/daemon/internal/resolve/footer"
@@ -70,6 +71,9 @@ type Deps struct {
 	// (briefprompt.Meter, notice type agent_sent), beside the daemon's own
 	// notices. REQUIRED.
 	Notices briefprompt.Meter
+	// PromptStages takes the time of each stage of a SubmitPrompt
+	// (promptstage). REQUIRED.
+	PromptStages promptstage.Recorder
 	// TestBarrier serves the test barrier (AwaitIdle): set only for a daemon
 	// a test harness started (ZETTEL_TEST_BARRIER=1), which every other
 	// daemon refuses.
@@ -669,6 +673,8 @@ func New(deps Deps) (Server, error) {
 	switch {
 	case deps.DB == nil:
 		return nil, missing("a state client")
+	case deps.PromptStages == nil:
+		return nil, missing("the prompt stages' recorder")
 	case deps.Prompts == nil:
 		return nil, missing("a prompt handler")
 	case deps.Queue == nil:

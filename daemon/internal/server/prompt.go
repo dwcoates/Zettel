@@ -19,6 +19,7 @@ import (
 	"zettel/daemon/internal/promptorigin"
 	"zettel/daemon/internal/promptqueue"
 	"zettel/daemon/internal/promptroute"
+	"zettel/daemon/internal/promptstage"
 	"zettel/daemon/internal/refusalarm"
 	"zettel/daemon/internal/resolve/feed"
 	"zettel/daemon/internal/workspace"
@@ -33,6 +34,8 @@ func (s *server) SubmitPrompt(
 	req *connect.Request[zettelv1.SubmitPromptRequest],
 ) (*connect.Response[zettelv1.SubmitPromptResponse], error) {
 	const rpc = "SubmitPrompt"
+	// THE STAGES ARE TIMED FROM HERE, the handler's entry (promptstage).
+	stages := promptstage.Start(s.deps.PromptStages, s.now)
 	if err := validateSubmitPromptRequest(req.Msg); err != nil {
 		return nil, err
 	}
@@ -57,7 +60,7 @@ func (s *server) SubmitPrompt(
 		if req.Msg.GetSentBy() != nil {
 			return nil, invalid("sent_by", "a chat thread's questions are the user's, never an agent's")
 		}
-		return s.submitThreadQuestion(ctx, subject, req.Msg, resp)
+		return s.submitThreadQuestion(ctx, subject, req.Msg, resp, stages)
 	}
 	sentBy, senderRecord, senderRefused, err := s.submitSender(ctx, subject, req.Msg.GetSentBy())
 	if err != nil {
@@ -226,7 +229,7 @@ func (s *server) SubmitPrompt(
 	if forward := req.Msg.GetSlackForward(); forward != nil {
 		said = withSlackForward(said, forward.GetThreadUrl(), subject.Record.Name)
 	}
-	outcome, err := s.deps.Prompts.Submit(ctx, subject.Record.ID, said,
+	outcome, err := s.deps.Prompts.Submit(prompthandler.WithStages(ctx, stages), subject.Record.ID, said,
 		req.Msg.GetIdempotencyKey(), req.Msg.GetOrigin(), sentBy, delivery, target)
 	if err != nil {
 		if refused, ok := s.asRefusal(err); ok {
@@ -261,6 +264,9 @@ func (s *server) SubmitPrompt(
 	// chosen for, so it leaves the selection standing.
 	if sentWithSelection && cerr == nil && resp.GetError() == nil && outcome.Recognition != prompthandler.RecognizedAskAnswer {
 		s.endSelection(subject.Log, subject.Record.ID, sentWith, returnToTail(), "prompt_sent")
+	}
+	if cerr == nil && resp.GetError() == nil {
+		stages.Answered()
 	}
 	return answer(resp, cerr)
 }

@@ -20,6 +20,8 @@ import (
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/inflight"
+	"zettel/daemon/internal/prompthandler"
+	"zettel/daemon/internal/promptstage"
 	"zettel/daemon/internal/publish"
 	"zettel/daemon/internal/replyquote"
 	"zettel/daemon/internal/resolve/feed"
@@ -308,6 +310,7 @@ func (s *server) submitThreadQuestion(
 	subject resolved,
 	req *zettelv1.SubmitPromptRequest,
 	resp *zettelv1.SubmitPromptResponse,
+	stages *promptstage.Timer,
 ) (*connect.Response[zettelv1.SubmitPromptResponse], error) {
 	const rpc = "SubmitPrompt"
 	parent, err := s.deps.Chat.Ask(ctx, subject.Record.ID)
@@ -322,7 +325,7 @@ func (s *server) submitThreadQuestion(
 	if words := parent.GetNode().GetQuote().GetText(); words != "" {
 		said = replyquote.Highlighted(said, words)
 	}
-	outcome, err := s.deps.Prompts.SubmitThreadQuestion(ctx, subject.Record.ID, said,
+	outcome, err := s.deps.Prompts.SubmitThreadQuestion(prompthandler.WithStages(ctx, stages), subject.Record.ID, said,
 		req.GetIdempotencyKey(), req.GetOrigin(), &wsm.ThreadAsk{Parent: parent})
 	if err != nil {
 		if refused, ok := s.asRefusal(err); ok {
@@ -338,6 +341,7 @@ func (s *server) submitThreadQuestion(
 		if err := s.deps.Chat.Asked(ctx, subject.Record.ID, parent); err != nil && !errors.Is(err, context.Canceled) {
 			subject.Log.Debug(rpc, "the thread's view was not read again after the submission", dlog.Context{"cause": err.Error()})
 		}
+		stages.Answered()
 	}
 	return answer(resp, cerr)
 }

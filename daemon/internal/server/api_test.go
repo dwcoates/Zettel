@@ -724,3 +724,19 @@ func TestNewRefusesAMissingSupersededPageTracker(t *testing.T) {
 		t.Fatalf("New = %v, want the refusal naming the superseded-page tracker", err)
 	}
 }
+
+// TestNewRefusesAMissingPromptStagesRecorder pins that every SubmitPrompt has
+// somewhere to record its stages.
+func TestNewRefusesAMissingPromptStagesRecorder(t *testing.T) {
+	// Arrange.
+	h := newHarness(t)
+	deps := h.withoutDep(func(d *Deps) { d.PromptStages = nil })
+
+	// Act.
+	_, err := New(deps)
+
+	// Assert.
+	if err == nil || !strings.Contains(err.Error(), "the prompt stages' recorder") {
+		t.Fatalf("New = %v, want the refusal naming the prompt stages' recorder", err)
+	}
+}

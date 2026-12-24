@@ -165,7 +165,7 @@ func (q *queue) joinLocked(ctx context.Context, d *delivery, sub Submission, run
 	// 2026-10-11). The call's settle takes the join again (redrive).
 	if q.deferToCall(d, log, "join") {
 		q.mu.Lock()
-		d.state.deferredJoins = append(d.state.deferredJoins, deferredJoin{sub: sub, running: running, cause: cause})
+		d.state.deferredJoins = append(d.state.deferredJoins, deferredJoin{sub: sub.untimed(), running: running, cause: cause})
 		q.mu.Unlock()
 		return joinDeferred
 	}

@@ -14,6 +14,7 @@ import (
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/inflight"
+	"zettel/daemon/internal/promptstage"
 	"zettel/daemon/internal/resolve/footer"
 	"zettel/daemon/internal/wsm"
 )
@@ -26,6 +27,7 @@ import (
 // and empty when a lease is. lease is the daemon-side condition, nil when none
 // applies.
 func (q *queue) hold(ctx context.Context, sub Submission, running ids.TurnID, lease *leaseHold, log dlog.Logger) (Disposition, error) {
+	sub.Stages.Lap(promptstage.Decide)
 	held := wsm.HeldPrompt{
 		Workspace: sub.WS,
 		Turn:      sub.Turn,
@@ -87,9 +89,13 @@ func (q *queue) hold(ctx context.Context, sub Submission, running ids.TurnID, le
 		// on the path a press of "Send now" takes, under this very lock.
 		q.noteSentNowStanding(sub.WS)
 	}
+	if lease != nil && lease.forSession {
+		q.noteSessionWait(sub.WS, sub.Turn, held.QueuedAt)
+	}
 	if err := q.pushTray(ctx, sub.WS, log); err != nil {
 		return Disposition{}, err
 	}
+	sub.Stages.Lap(promptstage.DrawTray)
 	log.Info(opHold, "the prompt is held", dlog.Context{
 		"lease_hold": lease != nil, "running_turn": string(running), "sent_now": held.SentNow != nil,
 	})
@@ -115,7 +121,7 @@ func (q *queue) hold(ctx context.Context, sub Submission, running ids.TurnID, le
 	// THE VERDICT IS ASYNCHRONOUS. The tray's `classifying` arm exists exactly
 	// so the submission is answered now and the judge's round trip does not sit
 	// inside the rpc.
-	q.startJudge(ctx, sub, running, ahead, aheadHeld, log)
+	q.startJudge(ctx, sub.untimed(), running, ahead, aheadHeld, log)
 	return disposition, nil
 }
 
@@ -447,13 +453,7 @@ func (q *queue) verdictFor(ctx context.Context, sub Submission, running ids.Turn
 	// delivers when the turn ends. It is not retried: the retry would sit
 	// between the prompt and its verdict, and the safe verdict loses nothing
 	// but an interjection.
-	// THE JUDGE'S LATENCY IS RECORDED on both outcomes, so its timeout
-	// (classifier.RunTimeout) is set from measured healthy latency rather than
-	// a guess (2026-10-22: a 15s timeout killed one classification in twelve,
-	// and no record said how long the others took).
-	judgeStarted := q.deps.Now()
-	verdict, err := q.deps.Judge.Judge(ctx, runningText, saidText(sub.Said))
-	judgeMS := q.deps.Now().Sub(judgeStarted).Milliseconds()
+	verdict, judgeMS, err := q.askJudge(ctx, runningText, sub)
 	if err != nil {
 		q.logJudgeFailure(ctx, running, err, judgeMS, log)
 		return wsm.Classification{
@@ -466,6 +466,25 @@ func (q *queue) verdictFor(ctx context.Context, sub Submission, running ids.Turn
 		"route": verdict.Route.String(), "reason": verdict.Reason, "judge_ms": judgeMS,
 	})
 	return wsm.Classification{Arm: routeArm(verdict.Route), Reason: verdict.Reason, At: q.deps.Now()}, verdict.Route
+}
+
+// askJudge asks the classifier about SUB against the text AHEAD of it, and
+// answers how long it took. It is the one call of the judge.
+//
+// ITS LATENCY IS ANSWERED ON BOTH OUTCOMES, so its timeout
+// (classifier.RunTimeout) is set from measured healthy latency rather than a
+// guess (2026-10-22: a 15s timeout killed one classification in twelve, and no
+// record said how long the others took). ONLY A VERDICT IS MEASURED as the
+// classify stage: a judge that failed took its timeout, which says nothing of
+// how long a verdict takes.
+func (q *queue) askJudge(ctx context.Context, ahead string, sub Submission) (classifier.Verdict, int64, error) {
+	started := q.deps.Now()
+	verdict, err := q.deps.Judge.Judge(ctx, ahead, saidText(sub.Said))
+	took := q.deps.Now().Sub(started)
+	if err == nil {
+		q.deps.Stages.ObservePromptStage(promptstage.Classify, took)
+	}
+	return verdict, took.Milliseconds(), err
 }
 
 // logJudgeFailure records a classifier that failed, at the level its cause

@@ -169,7 +169,7 @@ func (q *queue) submit(ctx context.Context, sub Submission) (Disposition, error)
 			kind := wsm.HoldReconnect
 			log.Log(dlog.LevelInfo, opSubmit, heldUntilServing,
 				dlog.Context{"hold": kind.String(), "why": why})
-			return q.hold(ctx, sub, "", &leaseHold{kind: kind}, log)
+			return q.hold(ctx, sub, "", &leaseHold{kind: kind, forSession: true}, log)
 		}
 	}
 
@@ -300,6 +300,11 @@ func (q *queue) refuseMerging(ctx context.Context, lease wsm.Lease, sub Submissi
 type leaseHold struct {
 	kind       wsm.HoldKind
 	scheduleID string
+	// forSession reports that the prompt waits for its session to come up,
+	// which nobody has to act for: a wait at a standing cold gate is the
+	// user's time and one the vendor blocks is the vendor's. The hold is then
+	// timed to the session's coming up (noteSessionWait).
+	forSession bool
 }
 
 // holdForLease names the hold kind a holding lease projects, and the drain
@@ -491,7 +496,7 @@ func (q *queue) holdForRevival(ctx context.Context, sub Submission, log dlog.Log
 // here, so the two cannot drift. A settings revival takes no turn: a pick is
 // no turn, and the roster must not read `submitting` for it.
 func (q *queue) holdAndRevive(ctx context.Context, sub Submission, cause revivalCause, act footer.SessionAct, log dlog.Logger) (Disposition, error) {
-	disposition, err := q.hold(ctx, sub, "", &leaseHold{kind: wsm.HoldReconnect}, log)
+	disposition, err := q.hold(ctx, sub, "", &leaseHold{kind: wsm.HoldReconnect, forSession: sub.Act == nil}, log)
 	if err != nil {
 		return Disposition{}, err
 	}
@@ -925,6 +930,9 @@ func (q *queue) releaseReconnectHoldsLocked(ctx context.Context, d *delivery, lo
 	if block, blocked := q.vendorBlocked(ws); blocked {
 		log.Info(opSubmit, "the vendor still does not serve the session; the after-reconnect holds stay standing",
 			dlog.Context{"vendor_block": block})
+		// THE SESSION IS UP, so what stands waits for the vendor from here on,
+		// which is no part of the time a session takes to come up.
+		q.takeSessionWaits(ws)
 		q.reportResume(ws, ResumeNotNow, "the vendor does not serve the session")
 		return
 	}
@@ -952,6 +960,9 @@ func (q *queue) releaseReconnectHoldsLocked(ctx context.Context, d *delivery, lo
 		// the gate in that same step (gatepass.go). Left on the session wait,
 		// the gate's answer found nothing to settle (2026-11-25).
 		if atGate {
+			// WHAT WAITED FOR THE SESSION WAITS FOR THE USER'S ANSWER NOW, which
+			// is no part of the time a session takes to come up.
+			q.takeSessionWaits(ws)
 			q.driveArrivalsLocked(ctx, d, arrivalGateRaised, log)
 		}
 		return
@@ -1000,6 +1011,7 @@ func (q *queue) releaseReconnectHoldsLocked(ctx context.Context, d *delivery, lo
 		}
 		released = append(released, h)
 	}
+	q.observeSessionWaits(q.takeSessionWaits(ws), released)
 	_, running := q.runningTurn(ws)
 	if len(released) == 0 && len(unjudged) == 0 {
 		log.Debug(opSubmit, "the session's coming up released no reconnect hold", dlog.Context{"holds": len(standing)})

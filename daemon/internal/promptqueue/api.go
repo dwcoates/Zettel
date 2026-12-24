@@ -22,6 +22,7 @@ import (
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/lockwatch"
 	"zettel/daemon/internal/netstate"
+	"zettel/daemon/internal/promptstage"
 	"zettel/daemon/internal/resolve/feed"
 	"zettel/daemon/internal/resolve/footer"
 	"zettel/daemon/internal/resolve/holds"
@@ -242,6 +243,11 @@ type Submission struct {
 	// never folded: one turn is one question.
 	Ask *wsm.ThreadAsk
 
+	// Stages times the submission's way to its answer, nil for every one no
+	// SubmitPrompt waits on. It belongs to the goroutine Submit runs on, so
+	// whatever keeps the submission past Submit keeps it untimed (untimed).
+	Stages *promptstage.Timer
+
 	// interjected reports a held prompt delivered because its verdict
 	// interrupted the running turn: its StartTurn carries the interruption
 	// note. Set by the delivery of a hold, never by a caller.
@@ -254,6 +260,14 @@ type Submission struct {
 	// wait (arrival.go), whose wait its delivery ends. Set by the drive of a
 	// wait, never by a caller.
 	fromWait bool
+}
+
+// untimed answers SUB as whoever keeps it past Submit takes it: the judge, or
+// the ledgers a shim call's settle reads. Its stages belong to the caller of
+// Submit, whose answer they measure.
+func (sub Submission) untimed() Submission {
+	sub.Stages = nil
+	return sub
 }
 
 // claims answers the standing holds a call delivering SUB claims: its own
@@ -591,6 +605,10 @@ type Deps struct {
 	// Submissions counts every submission Submit took, delivered or held, by
 	// its origin; a refused one is not counted. REQUIRED.
 	Submissions SubmissionTelemetry
+	// Stages takes the prompt stages no submission's answer waits on: each
+	// classifier verdict's time, and each held prompt's wait for its session to
+	// come up. REQUIRED.
+	Stages promptstage.Recorder
 	// Merges says which turn asked for a merge, so that turn's end raises no
 	// banner: the merge queue's own banners announce it. REQUIRED.
 	Merges MergeRequests

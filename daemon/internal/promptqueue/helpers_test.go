@@ -20,6 +20,7 @@ import (
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/netstate"
 	"zettel/daemon/internal/promptorigin"
+	"zettel/daemon/internal/promptstage"
 	"zettel/daemon/internal/pullrefs"
 	"zettel/daemon/internal/resolve/feed"
 	"zettel/daemon/internal/resolve/footer"
@@ -1870,6 +1871,31 @@ func (f *fakeSubmissions) counted() []conversationv1.PromptOrigin {
 	return append([]conversationv1.PromptOrigin(nil), f.origins...)
 }
 
+// observedStage is one prompt stage measured.
+type observedStage struct {
+	stage promptstage.Stage
+	took  time.Duration
+}
+
+// fakeStages records every prompt stage observed (Deps.Stages).
+type fakeStages struct {
+	mu  sync.Mutex
+	got []observedStage
+}
+
+func (f *fakeStages) ObservePromptStage(stage promptstage.Stage, took time.Duration) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.got = append(f.got, observedStage{stage, took})
+}
+
+// observed answers every stage observed so far, in order.
+func (f *fakeStages) observed() []observedStage {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return append([]observedStage(nil), f.got...)
+}
+
 // noteRecorder records the drain refusals reported to the controller.
 type noteRecorder struct {
 	mu    sync.Mutex
@@ -1919,9 +1945,11 @@ type harness struct {
 	drain   *noteRecorder
 	// submissions is what Submit counted.
 	submissions *fakeSubmissions
-	banners     *fakeTurnBanners
-	commits     *fakeRecounter
-	clocks      *fakeCacheClocks
+	// stages is what the queue, and a submission timed onto it, measured.
+	stages  *fakeStages
+	banners *fakeTurnBanners
+	commits *fakeRecounter
+	clocks  *fakeCacheClocks
 	// reviveCauses are the start causes the revivals stated.
 	reviveCauses []shimlife.StartCause
 	// settingsStarts are the instants SettingsStarted was told of.
@@ -1991,6 +2019,7 @@ func newHarness(t *testing.T) *harness {
 		network:     &fakeNetwork{},
 		drain:       &noteRecorder{},
 		submissions: &fakeSubmissions{},
+		stages:      &fakeStages{},
 		banners:     &fakeTurnBanners{},
 		commits:     &fakeRecounter{},
 		clocks:      &fakeCacheClocks{},
@@ -2018,6 +2047,7 @@ func newHarness(t *testing.T) *harness {
 		Leases:      h.leases,
 		Merges:      h.leases,
 		Submissions: h.submissions,
+		Stages:      h.stages,
 		Holds:       h.holds,
 		Client:      func(ids.WorkspaceID) (Sender, bool) { return h.sender, !h.noSession && !h.clientReaped },
 		Revive: func(ctx context.Context, _ ids.WorkspaceID) error {
@@ -2124,6 +2154,14 @@ func submission(turn ids.TurnID, text string) Submission {
 		Said:   userSaid(text),
 		Origin: conversationv1.PromptOrigin_PROMPT_ORIGIN_USER_SENT,
 	}
+}
+
+// timedSubmission is submission's prompt with a stage timer recording to the
+// harness, started now, as a SubmitPrompt hands it over.
+func (h *harness) timedSubmission(turn ids.TurnID, text string) Submission {
+	sub := submission(turn, text)
+	sub.Stages = promptstage.Start(h.stages, h.q.deps.Now)
+	return sub
 }
 
 // theSender is the workspace agentSubmission's prompts are sent by.

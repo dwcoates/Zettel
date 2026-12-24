@@ -3,10 +3,12 @@ package promptqueue
 import (
 	"context"
 	"fmt"
+	"time"
 
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/inflight"
+	"zettel/daemon/internal/promptstage"
 	"zettel/daemon/internal/wsm"
 )
 
@@ -56,6 +58,41 @@ func (q *queue) sessionWait(ws ids.WorkspaceID) (atGate bool, why string, waitin
 		return false, "the session has no watcher", true
 	}
 	return false, "", false
+}
+
+// noteSessionWait records that TURN's prompt was held at AT for a session that
+// does not serve, so the session coming up times the wait.
+func (q *queue) noteSessionWait(ws ids.WorkspaceID, turn ids.TurnID, at time.Time) {
+	q.mu.Lock()
+	defer q.mu.Unlock()
+	state := q.stateLocked(ws)
+	if state.sessionWaits == nil {
+		state.sessionWaits = map[ids.TurnID]time.Time{}
+	}
+	state.sessionWaits[turn] = at
+}
+
+// takeSessionWaits answers and clears every wait noted on WS. The session's
+// edge settles them all at once, so a prompt dropped while it waited leaves
+// nothing behind past the next one.
+func (q *queue) takeSessionWaits(ws ids.WorkspaceID) map[ids.TurnID]time.Time {
+	q.mu.Lock()
+	defer q.mu.Unlock()
+	state := q.stateLocked(ws)
+	waits := state.sessionWaits
+	state.sessionWaits = nil
+	return waits
+}
+
+// observeSessionWaits measures the wait of each RELEASED prompt WAITS holds. A
+// released prompt it does not hold waited for something else as well (a cold
+// gate, a vendor block, a daemon restart), so its wait is not a session's.
+func (q *queue) observeSessionWaits(waits map[ids.TurnID]time.Time, released []wsm.HeldPrompt) {
+	for _, h := range released {
+		if at, ok := waits[h.Turn]; ok {
+			q.deps.Stages.ObservePromptStage(promptstage.SessionWait, q.deps.Now().Sub(at))
+		}
+	}
 }
 
 // holdForSession stamps KIND on every standing entry that waits on the session:

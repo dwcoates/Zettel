@@ -91,7 +91,7 @@ func behindActNeverClassified(log dlog.Logger, held ids.TurnID, ahead wsm.HeldPr
 // judgeQueued asks the classifier about SUB against the queued prompt AHEAD,
 // then settles the verdict. Asynchronous, like every judgement.
 func (q *queue) judgeQueued(ctx context.Context, sub Submission, ahead wsm.HeldPrompt, epoch uint64, log dlog.Logger) {
-	verdict, err := q.deps.Judge.Judge(ctx, saidText(ahead.Said), saidText(sub.Said))
+	verdict, _, err := q.askJudge(ctx, saidText(ahead.Said), sub)
 	if q.exitCutVerdict(ctx, sub, log) {
 		return
 	}

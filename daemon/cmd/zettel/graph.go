@@ -1399,6 +1399,7 @@ func buildGraph(ctx context.Context, p process) (*graph, error) {
 		Merges:          mergeMover,
 		// Every submission the queue takes lands in the metrics surface.
 		Submissions:    p.Metrics,
+		Stages:         p.Metrics,
 		RestartSlots:   startSlots,
 		TurnBanners:    turnBanners,
 		Commits:        commitRecounter,
@@ -2285,6 +2286,7 @@ func buildGraph(ctx context.Context, p process) (*graph, error) {
 			DeployConfig:   deployConfig,
 			LogSites:       logSites,
 			Notices:        p.Metrics,
+			PromptStages:   p.Metrics,
 			// THE TEST BARRIER IS SERVED ONLY TO A HARNESS'S DAEMON: the harness
 			// sets the environment, and no real client can come to rely on it.
 			TestBarrier: os.Getenv(testBarrierEnv) == "1",

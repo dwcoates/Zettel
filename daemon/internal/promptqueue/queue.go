@@ -86,6 +86,11 @@ type wsState struct {
 	// call's settle takes each again against the turn it was judged to join
 	// (redrive). Guarded by q.mu.
 	deferredJoins []deferredJoin
+	// sessionWaits is when each prompt held because its session does not serve
+	// was held, by its turn: the session coming up times each one it releases
+	// (takeSessionWaits). In memory alone, so a wait a daemon restart spans is
+	// not timed. Guarded by q.mu.
+	sessionWaits map[ids.TurnID]time.Time
 
 	// reviving reports that a BACKGROUND revival goroutine is already running,
 	// so a second submission joins it rather than spawning a second one.
@@ -295,6 +300,8 @@ func newQueue(deps Deps) (*queue, error) {
 		return nil, fmt.Errorf("the prompt queue needs the roster resolver")
 	case deps.Submissions == nil:
 		return nil, fmt.Errorf("the prompt queue needs the submissions' telemetry")
+	case deps.Stages == nil:
+		return nil, fmt.Errorf("the prompt queue needs the prompt stages' recorder")
 	case deps.Finishes == nil:
 		return nil, fmt.Errorf("the prompt queue needs the standing finishes")
 	case deps.Leases == nil:
