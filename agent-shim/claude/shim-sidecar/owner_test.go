@@ -1047,6 +1047,31 @@ func TestARefusedStopIsAppliedAgainAtTheSpoolsEnd(t *testing.T) {
 	}
 }
 
+// TestARefusedStopLeavesItsRunsNotificationPending: a run a person stopped is
+// notified too, and the refusal of the first terminal drops the spool the second
+// would be read from.
+func TestARefusedStopLeavesItsRunsNotificationPending(t *testing.T) {
+	// Arrange.
+	store := &fakeStore{}
+	h, _ := watchedShellRun(t, store, "b1both", "toolu_both_run", "partial work\n")
+	h.sc.stopped["b1both"] = 1700
+	h.sc.ShellConcluded("b1both", "killed", 1700)
+	store.writeFail = "disk full"
+
+	// Act.
+	h.readAll()
+
+	// Assert: neither fact is lost.
+	h.requireOnce(t, "cancel-terminal", "error")
+	h.requireNone(t, "notified-terminal", "error")
+	if _, pending := h.sc.stopped["b1both"]; !pending {
+		t.Fatal("the stop was forgotten against a refused write")
+	}
+	if _, pending := h.sc.notified["b1both"]; !pending {
+		t.Fatal("the notification was forgotten with its spool unread")
+	}
+}
+
 // TestABatchWhoseConversionLostTheStoreIsNotWritten: a transcript record that ends
 // another run writes that run's terminal while the batch is still being read.
 func TestABatchWhoseConversionLostTheStoreIsNotWritten(t *testing.T) {

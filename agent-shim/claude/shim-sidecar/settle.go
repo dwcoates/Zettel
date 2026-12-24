@@ -111,8 +111,9 @@ func (s *sidecar) askSettlements(runs []string) (map[string]int64, error) {
 }
 
 // resolvePendingTracking asks the store, in one read, whether each run awaiting
-// its settlement already ended, and either settles it (SettledByRecord) or
-// starts its LOST clock (Observe).
+// its settlement already ended, and either settles it (SettledByRecord, or
+// settleRun for one tracked since before an outage) or starts its LOST clock
+// (Observe).
 //
 // A STORE THAT CANNOT ANSWER LEAVES EVERY ONE OF THEM UNTRACKED, stated once at
 // ERROR, and the next ordinary pass asks again. Guessing "not settled" is the
@@ -148,7 +149,17 @@ func (s *sidecar) resolvePendingTracking(now time.Time) {
 	for _, path := range paths {
 		work := s.trackPending[path]
 		delete(s.trackPending, path)
-		if ms, settled := endedAt[work.RunActivityID]; settled {
+		ms, settled := endedAt[work.RunActivityID]
+		switch {
+		case settled && s.tracker.Open(path):
+			// It was tracked before an outage, and ended on record during it: by
+			// the shim's terminal, or by one of this process's own whose answer
+			// was lost.
+			s.settleRun(path)
+			s.log.With(logging.Context{Operation: "run-settled", Path: path, TaskID: work.TaskID, ActivityID: work.RunActivityID}).
+				Log("the record holds this tracked run as ended since production was last live (ended_at_ms={ms}); it can no longer be concluded LOST", logging.Values{"ms": ms})
+			continue
+		case settled:
 			s.tracker.SettledByRecord(work, ms)
 			continue
 		}

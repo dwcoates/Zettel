@@ -569,6 +569,10 @@ func (s *sidecar) applyNotified(taskID, path string) {
 		return
 	}
 	bound := s.log.With(logging.Context{Operation: "notified-terminal", TaskID: taskID, Path: path})
+	if s.watchers[path] == nil {
+		bound.LogVerbose("the store refused the terminal of this run's stop, and its spool went with the cycle; the notification is applied when the spool is read again", nil)
+		return
+	}
 	if !s.tracking(path) {
 		// The spool's terminator (or a stop, or a LOST conclusion) already
 		// ended the run: that is its one terminal, and the notification's

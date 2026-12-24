@@ -122,6 +122,32 @@ func TestARunTheStoreCannotAnswerForIsNotTrackedAndIsAskedAgain(t *testing.T) {
 	}
 }
 
+func TestATrackedRunThatEndedOnRecordDuringAnOutageIsSettled(t *testing.T) {
+	// Arrange: a run is tracked when the store goes away, and its shim ends it.
+	store := &fakeStore{}
+	h := newHarness(t, store)
+	spool := h.spoolFile(t, "b1meanwhile", "work\n")
+	h.sc.TaskSpawned("b1meanwhile", "toolu_meanwhile", "", spool, false, "/workspace", "workspace-id", "session-1", noLaunch)
+	beginOrFail(t, h)
+	if !h.sc.tracker.Open(spool) {
+		t.Fatal("the run is not tracked")
+	}
+	h.sc.suspend("test", nil)
+	store.settled = map[string]int64{"toolu_meanwhile": 42}
+
+	// Act.
+	beginOrFail(t, h)
+
+	// Assert.
+	if h.sc.tracking(spool) || !h.sc.tracker.Settled(spool) {
+		t.Fatalf("tracking=%t settled=%t, want the run settled and untracked", h.sc.tracking(spool), h.sc.tracker.Settled(spool))
+	}
+	rec := h.requireOnce(t, "run-settled", "info")
+	if got := ctxString(t, rec, "activity_id"); got != "toolu_meanwhile" {
+		t.Fatalf("activity_id = %q, want toolu_meanwhile", got)
+	}
+}
+
 func TestARunSettledInThisProcessIsNotQueuedAgain(t *testing.T) {
 	// Arrange.
 	h := newHarness(t, &fakeStore{})
