@@ -347,8 +347,9 @@ to every harness, fake and fixture a test uses, in every language.
   file the test polls for.
 - A fake whose call a test awaits signals the call (a channel, a resolved
   deferred), so the test never polls a recorder.
-- Time itself is the subject only through a fake clock: Go's injected
-  `clock`/`now`, vitest fake timers, ERT's stubbed `current-time`. A
+- Time itself is the subject only through a fake clock: Go's
+  `clocktest.Fake` (`zettel/logging/clock/clocktest`: `Advance` moves it,
+  `AwaitArmed` waits until the code under test has armed the wait), vitest fake timers, ERT's stubbed `current-time`. A
   `setTimeout(r, 0)` flush is a sleep too when the work it waits for is not
   one macrotask; await that work's own promise.
 - A negative assertion ("X never happens") is not a window of time: order it
@@ -710,6 +711,7 @@ coverage impact (always none).
 
 - Wall and CPU: `/usr/bin/time -p <command>` (user+sys is CPU), before and after, same host load.
 - Where a suite's CPU goes in the merge gates, with no run of your own: each unit's CPU by program (the test binary, the daemon, fakeshim, covdata...) and the daemon harness's phases (each daemon's boot until it serves, shared or fresh, and the test binary's setup and teardown) are pushed with every gate, `zettel_test_unit_program_cpu_seconds` and `zettel_test_unit_phase_cpu_seconds` (`/zettel-metrics` CATALOG.md). A daemon's serving is its program's CPU less its boots.
+- Which timers and timeouts a Go suite's passing tests sit through, by the function that armed each, in the test binary and every process it starts: `zettel_test_unit_timer_seconds` and `zettel_test_unit_timer_fires`, pushed with every gate. The ranking recipe is in `/zettel-metrics` CATALOG.md ("The timer census").
 - Bytes written: sample each process's `proc_pid_rusage` `ri_diskio_byteswritten` (per process; short-lived processes and root processes are invisible to it), and the SSD's cumulative counter (`ioreg -c IOBlockStorageDriver -r -l`, "Bytes (Write)") with a quiet baseline before and after. Other sessions' runs contaminate the system counter: say so.
 - Flakes: repeat with `zettel test run ... -runs N` (for a flaky test,
   repeat just that test) and report pass counts; add load only with

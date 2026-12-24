@@ -13,6 +13,14 @@ to decide for itself does not.
 - `go/` — module `zettel/logging`, imported by `daemon/`,
   `agent-shim/shim-store/` and `agent-shim/claude/shim-sidecar/` through a
   `replace` directive, exactly as `zettel/wire` is.
+  - `go/clock` is every Go system's one view of time for code that waits.
+    Production code calls no wait of `time` or `context` itself
+    (`daemon/reposcans`' `TestOnlyTheClockWaitsOnTime`): it takes the clock it
+    was handed, or `clock.System{}`. A wait that some other event may end is a
+    `NewTimer` that is stopped, never an `After`. A test drives `clock.Source`
+    with `clocktest.Fake`.
+  - `go/clock/census` writes down which waits ran out in a test run's
+    processes; the test runner is its one reader.
 - `ts/` — plain sources compiled by both `agent-shim/claude/shim/` and
   `webapp/` through a relative import. There is deliberately no package of its
   own: the two consumers already span `zettel/` in their build programs,

@@ -47,31 +47,42 @@ The unit waits, all with the same cause (a real timer the test cannot move):
 
 ## The one way to wait: `zettel/logging/clock`
 
-`daemon/internal/clock` already has the right idea, but only 37 daemon files use
-it, it cannot express a stoppable timer, a ticker or a timeout context, and no
-other Go module can import it. About 94 production sites still call `time`
-directly and about 120 call `context.WithTimeout`. At least 20 test files write
-their own fake clock.
+LANDED 2026-12-23 (step 1 below). Before it, `daemon/internal/clock` had the
+right idea, but it could not express a stoppable timer, a ticker or a timeout
+context, and no other Go module could import it. At least 20 test files still
+write their own fake clock.
 
 1. **One package, shared.** It moves to `agent-shim/logging/go/clock`, the module
    every Go system already depends on. `clock.Source` is the whole view of time:
    `Now`, `NewTimer`, `NewTicker`, `AfterFunc`, `After`, `WithTimeout`,
-   `WithDeadline`. The narrow `Clock` and `Scheduler` stay, and code takes the
+   `WithDeadline`, and the two context calls' `Cause` forms, which production
+   uses. There is no `Sleep`: a sleep is `<-After(d)`. The narrow `Clock` and `Scheduler` stay, and code takes the
    narrowest one it needs. `clock.System` is production.
 2. **One fake.** `clocktest.Fake` implements all of `Source`. It moves only when
    the test calls `Advance`. `AwaitArmed(d)` blocks until the code under test has
    armed a wait of that length, so a test never advances too early. That wait is
-   an event, with a failure bound that names what was armed.
+   an event, with a failure bound that names what was armed. A context the fake
+   made answers no deadline of its own from `Deadline()`, only its parent's: the
+   callers that read it hand it to a socket or a header, where an instant of the
+   fake's would act on the real clock.
 3. **No direct use of `time` for waiting in production code.** A rule test
    refuses `time.Sleep`, `After`, `NewTimer`, `NewTicker`, `AfterFunc`, `Tick`,
    `context.WithTimeout` and `WithDeadline` outside the package, in every Go
-   system. A new wait is therefore always one a test can be given control of.
+   system (`daemon/reposcans`, `TestOnlyTheClockWaitsOnTime`). A new wait is
+   therefore always one a test can be given control of. One production file is
+   excused: `bin/logs-reader.go` is built as a single file outside every module,
+   so it can import nothing of the repository.
 4. **The timer census.** In a test run `clock.System` writes down each timer that
    FIRED and each timeout that EXPIRED: what kind, how long, and the function
    that armed it. A wait that ended on its event writes nothing. The runner
    pushes the counts and seconds per unit with the gate's other metrics. That
    says exactly which waits passing tests sit through, in the test binary and in
-   every daemon, store and sidecar it starts, with no extra run.
+   every daemon, store and sidecar it starts, with no extra run. The series are
+   `zettel_test_unit_timer_fires` and `zettel_test_unit_timer_seconds`, and the
+   ranking recipe is in the `/zettel-metrics` catalog. It counts the waits
+   PRODUCTION code armed: a harness's own polls take their tickers from `time`
+   and are not in it. An `After` counts whether or not anyone still waited,
+   since nobody can stop one, so its rows are an upper bound.
 
 How a wait found by the census is removed, best first:
 
@@ -109,7 +120,7 @@ decided on the census's evidence.
 ## The order
 
 1. The foundation, alone: the shared package, the fake, every production site
-   moved onto it, the rule, the census.
+   moved onto it, the rule, the census. LANDED 2026-12-23.
 2. Together, once it lands:
    - the unit waits in the table above
    - every hand-written fake clock replaced by `clocktest.Fake`
