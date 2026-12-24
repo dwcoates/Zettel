@@ -24,6 +24,9 @@
 ;; while its piece waited is found under its new name, and one closed meanwhile
 ;; is found under none, which the piece is told.  So no teardown has pieces to
 ;; take back, and no piece can act on a workspace that is gone.
+;;
+;; A RELOAD KEEPS THE QUEUE: loading core.el cancels every registered timer,
+;; the armed turn with them, so loading this file arms it again.
 
 ;;; Code:
 
@@ -34,6 +37,7 @@
 (require 'cl-lib)
 
 (declare-function zettel-workspace--now "core" ())
+(declare-function zettel-workspace--with-deferred-quit "zettel-workspace-core")
 (declare-function zettel-workspace--register-timer "core" (key timer))
 (declare-function zettel-workspace--ws-by-ref-id "workspace" (id))
 (declare-function zettel-workspace--ws-current-name "workspace" ())
@@ -99,15 +103,16 @@ The workspace the user has asked for, else the one the frame shows."
                    (and ws (zettel-workspace--ws-get ws :ref))))
              :id))
 
-(defun zettel-workspace-pieces--take ()
-  "Take the next piece off the queue and return it.
+(defun zettel-workspace-pieces--oldest-of (id)
+  "Return the oldest piece waiting for the workspace whose ref id is ID, or nil."
+  (and id (cl-find-if (lambda (piece) (equal (plist-get piece :id) id))
+                      zettel-workspace-pieces--waiting)))
+
+(defun zettel-workspace-pieces--next ()
+  "Return the piece whose turn is next, or nil when none waits.
 The oldest one of the workspace that goes first, else the oldest of all."
-  (let* ((id (zettel-workspace-pieces--first-id))
-         (piece (or (and id (cl-find-if (lambda (piece) (equal (plist-get piece :id) id))
-                                        zettel-workspace-pieces--waiting))
-                    (car zettel-workspace-pieces--waiting))))
-    (setq zettel-workspace-pieces--waiting (delq piece zettel-workspace-pieces--waiting))
-    piece))
+  (or (zettel-workspace-pieces--oldest-of (zettel-workspace-pieces--first-id))
+      (car zettel-workspace-pieces--waiting)))
 
 (defun zettel-workspace-pieces--run (piece)
   "Run PIECE, already off the queue, and record what it cost.
@@ -130,15 +135,24 @@ other workspaces and are still owed."
                           :key key :ws (or ws "gone") :id id
                           :error (error-message-string err))))))
 
+(defun zettel-workspace-pieces--take-and-run (find)
+  "Run the piece FIND answers, off the queue; non-nil unless it answered none.
+A `C-g' WAITS FOR THE PIECE TO END.  A switch runs pieces inside a command
+\(`zettel-workspace-pieces-finish'), where a quit between the queue and the
+piece\='s end would lose it: off the queue, nothing runs it again."
+  (zettel-workspace--with-deferred-quit "a workspace's piece"
+    (when-let ((piece (funcall find)))
+      (setq zettel-workspace-pieces--waiting (delq piece zettel-workspace-pieces--waiting))
+      (zettel-workspace-pieces--run piece)
+      t)))
+
 (defun zettel-workspace-pieces--run-turn ()
   "Run waiting pieces for one turn, then arm the next when any still wait.
 The next turn is armed on every way out, so no exit strands the queue."
   (let ((until (+ (zettel-workspace--now) zettel-workspace-pieces-turn-seconds)))
     (unwind-protect
-        (while (and zettel-workspace-pieces--waiting
-                    (progn
-                      (zettel-workspace-pieces--run (zettel-workspace-pieces--take))
-                      (< (zettel-workspace--now) until))))
+        (while (and (zettel-workspace-pieces--take-and-run #'zettel-workspace-pieces--next)
+                    (< (zettel-workspace--now) until)))
       (when zettel-workspace-pieces--waiting
         (funcall zettel-workspace-pieces-arm-function)))))
 
@@ -147,12 +161,13 @@ The next turn is armed on every way out, so no exit strands the queue."
 Called by the switch that shows WS, before it is shown.  A WS owed
 nothing, or no workspace of the roster's, costs one look at the queue."
   (when zettel-workspace-pieces--waiting
-    (let ((id (plist-get (zettel-workspace--ws-get ws :ref) :id))
-          (piece nil))
-      (while (setq piece (and id (cl-find-if (lambda (piece) (equal (plist-get piece :id) id))
-                                             zettel-workspace-pieces--waiting)))
-        (setq zettel-workspace-pieces--waiting (delq piece zettel-workspace-pieces--waiting))
-        (zettel-workspace-pieces--run piece)))))
+    (let ((id (plist-get (zettel-workspace--ws-get ws :ref) :id)))
+      (while (zettel-workspace-pieces--take-and-run
+              (lambda () (zettel-workspace-pieces--oldest-of id)))))))
+
+;; Pieces that wait as this file loads lost their turn to core.el's load.
+(when zettel-workspace-pieces--waiting
+  (funcall zettel-workspace-pieces-arm-function))
 
 (provide 'pieces)
 ;;; pieces.el ends here
