@@ -790,4 +790,8 @@ type DurableRows interface {
 	// DurableFeedRowRank answers the plane and order key one durable row is
 	// recorded at, found false for a row never recorded.
 	DurableFeedRowRank(ctx context.Context, id ids.WorkspaceID, rowID string) (plane int, key string, found bool, err error)
+	// ServingClaim answers the number of this daemon's unbroken claim on the
+	// workspace, zero for none. It is read from memory, so it is asked under
+	// the feed's lock.
+	ServingClaim(id ids.WorkspaceID) uint64
 }

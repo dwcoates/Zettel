@@ -38,7 +38,8 @@ const opDurable = "daemon.feed.durable"
 // resolver's that is known to have landed says so (recordedRow), so a row
 // whose write failed, is still queued, or is held by a read-only handle is
 // written by its next draw. So is one drawn while another daemon's rows are
-// read (TakeDurableRows), since that daemon may have written the row since. A
+// read (TakeDurableRows), and one written under an earlier claim on the
+// workspace: a daemon that held it in between may have written the row since. A
 // publication that SETTLES a pinned row always writes: it moves the row's key.
 func (r *resolver) recordDurable(s *wsState, feed feedid.Feed, id, settledFrom string) bool {
 	if r.deps.DurableRows == nil {
@@ -54,7 +55,7 @@ func (r *resolver) recordDurable(s *wsState, feed feedid.Feed, id, settledFrom s
 		log.Error(opDurable, "a durable row could not be encoded; a new daemon will not draw it", fields)
 		return true
 	}
-	next := &recordedRow{digest: sha256.Sum256(encoded), rank: rank}
+	next := &recordedRow{digest: sha256.Sum256(encoded), rank: rank, claim: r.deps.DurableRows.ServingClaim(s.id)}
 	if settledFrom == "" && s.taking == nil && s.recorded[id].holds(next) {
 		return false
 	}
@@ -85,6 +86,9 @@ type recordedRow struct {
 	// digest is the SHA-256 of the encoded row, which stands for its bytes.
 	digest [sha256.Size]byte
 	rank   rowRank
+	// claim is this daemon's claim on the workspace as the write was queued
+	// (DurableRows.ServingClaim), zero for a row read from the store.
+	claim uint64
 	// restored marks a row this daemon drew from the record and has not
 	// published itself since.
 	restored bool
@@ -93,10 +97,10 @@ type recordedRow struct {
 	landed atomic.Bool
 }
 
-// holds reports whether R landed in the record and is NEXT, byte for byte and
-// at the same order key. A nil R is a row never written.
+// holds reports whether R landed in the record and is NEXT, byte for byte, at
+// the same order key and under the same claim. A nil R is a row never written.
 func (r *recordedRow) holds(next *recordedRow) bool {
-	return r != nil && r.landed.Load() && r.digest == next.digest && r.rank == next.rank
+	return r != nil && r.landed.Load() && r.digest == next.digest && r.rank == next.rank && r.claim == next.claim
 }
 
 // restoreDurable draws a workspace's recorded durable rows again, each on its

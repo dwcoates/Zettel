@@ -122,6 +122,9 @@ func (d guardedDurableRows) DurableFeedRowRank(ctx context.Context, id ids.Works
 	return d.inner.DurableFeedRowRank(ctx, id, rowID)
 }
 
+// ServingClaim is answered from memory, so it may be asked under the lock.
+func (d guardedDurableRows) ServingClaim(id ids.WorkspaceID) uint64 { return d.inner.ServingClaim(id) }
+
 type guardedTurnSet struct {
 	g      storeGuard
 	what   string

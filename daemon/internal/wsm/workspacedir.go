@@ -33,9 +33,19 @@ import (
 // serving it claimed. Its fields change only while the change holds the
 // database's connection.
 type dirBook struct {
-	mu     sync.RWMutex
-	served map[WorkspaceID]bool
+	mu sync.RWMutex
+	// served is each workspace this handle serves, by the number of the claim
+	// it serves it under; claims is the last number given.
+	served map[WorkspaceID]uint64
+	claims uint64
 	dirs   map[WorkspaceID]string
+}
+
+// claim answers the number of the claim ID is served under, zero for none.
+func (b *dirBook) claim(id WorkspaceID) uint64 {
+	b.mu.RLock()
+	defer b.mu.RUnlock()
+	return b.served[id]
 }
 
 // kept answers ID's directory when it is kept.
@@ -50,7 +60,7 @@ func (b *dirBook) kept(id WorkspaceID) (string, bool) {
 func (b *dirBook) keep(id WorkspaceID, dir string) {
 	b.mu.Lock()
 	defer b.mu.Unlock()
-	if !b.served[id] {
+	if b.served[id] == 0 {
 		return
 	}
 	if b.dirs == nil {
@@ -75,9 +85,14 @@ func (b *dirBook) apply(notes *dirNotes, committed bool) {
 	for id, serves := range notes.serving {
 		if serves && committed {
 			if b.served == nil {
-				b.served = map[WorkspaceID]bool{}
+				b.served = map[WorkspaceID]uint64{}
 			}
-			b.served[id] = true
+			// A CLAIM ON A WORKSPACE ALREADY SERVED IS THE SAME CLAIM: nobody
+			// else served it in between.
+			if b.served[id] == 0 {
+				b.claims++
+				b.served[id] = b.claims
+			}
 			continue
 		}
 		delete(b.served, id)
@@ -166,3 +181,10 @@ func (s *store) WorkspaceDir(ctx context.Context, id WorkspaceID) (string, error
 	}
 	return dir, nil
 }
+
+// ServingClaim answers the number of this handle's unbroken claim on a
+// workspace's serving, zero while it holds none. It is read from memory and is
+// a different number each time the claim is taken after it was given up, so a
+// caller that remembers what it wrote for a workspace learns that another
+// daemon may have written since.
+func (s *store) ServingClaim(id WorkspaceID) uint64 { return s.dirs.claim(id) }

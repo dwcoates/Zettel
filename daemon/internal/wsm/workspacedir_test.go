@@ -234,7 +234,7 @@ func TestAReopenedWorkspaceIsServed(t *testing.T) {
 	}
 
 	// Assert
-	if !s.dirs.served[ws.ID] {
+	if s.ServingClaim(ws.ID) == 0 {
 		t.Fatal("a reopened workspace is not served")
 	}
 }
@@ -294,13 +294,13 @@ func TestAReadOnlyHandleKeepsNoDirectory(t *testing.T) {
 
 func TestAWriteThatDidNotCommitClaimsNothingAndStillDrops(t *testing.T) {
 	// Arrange
-	book := dirBook{served: map[WorkspaceID]bool{"moved": true, "released": true}, dirs: map[WorkspaceID]string{"moved": "/a", "released": "/b"}}
+	book := dirBook{served: map[WorkspaceID]uint64{"moved": 1, "released": 2}, dirs: map[WorkspaceID]string{"moved": "/a", "released": "/b"}}
 
 	// Act
 	book.apply(&dirNotes{moved: true, serving: map[WorkspaceID]bool{"claimed": true, "released": false}}, false)
 
 	// Assert
-	if book.served["claimed"] || book.served["released"] || !book.served["moved"] {
+	if book.claim("claimed") != 0 || book.claim("released") != 0 || book.claim("moved") != 1 {
 		t.Fatalf("served = %v, want only the workspace the write did not name", book.served)
 	}
 	if len(book.dirs) != 0 {
@@ -319,4 +319,49 @@ func TestAStatementThatCanMoveADirectoryOutsideAWritePanics(t *testing.T) {
 
 	// Act
 	noteDirsMoved(context.Background())
+}
+
+func TestServingClaimNamesAnUnbrokenClaim(t *testing.T) {
+	ctx := context.Background()
+	tests := []struct {
+		name    string
+		between func(t *testing.T, s *store, ws WorkspaceID, by InstanceID)
+		// want judges the claim after BETWEEN against the one before it.
+		want func(before, after uint64) bool
+	}{
+		{name: "claimed again while served", want: func(before, after uint64) bool { return after == before }, between: func(t *testing.T, s *store, ws WorkspaceID, by InstanceID) {
+			if err := s.ClaimServing(ctx, ws, by); err != nil {
+				t.Fatalf("ClaimServing: %v", err)
+			}
+		}},
+		{name: "released", want: func(_, after uint64) bool { return after == 0 }, between: func(t *testing.T, s *store, ws WorkspaceID, by InstanceID) {
+			if err := s.ReleaseServing(ctx, ws, by); err != nil {
+				t.Fatalf("ReleaseServing: %v", err)
+			}
+		}},
+		{name: "released and taken back", want: func(before, after uint64) bool { return after != 0 && after != before }, between: func(t *testing.T, s *store, ws WorkspaceID, by InstanceID) {
+			if err := s.ReleaseServing(ctx, ws, by); err != nil {
+				t.Fatalf("ReleaseServing: %v", err)
+			}
+			if claimed, _, err := s.ClaimUnownedServing(ctx, ws, by); err != nil || !claimed {
+				t.Fatalf("ClaimUnownedServing = %v, %v; want the claim taken back", claimed, err)
+			}
+		}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange
+			s, _ := testStore(t)
+			ws, by := servedWorkspace(t, s)
+			before := s.ServingClaim(ws.ID)
+
+			// Act
+			tt.between(t, s, ws.ID, by)
+
+			// Assert
+			if after := s.ServingClaim(ws.ID); before == 0 || !tt.want(before, after) {
+				t.Fatalf("the claim went from %d to %d", before, after)
+			}
+		})
+	}
 }

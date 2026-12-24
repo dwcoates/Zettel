@@ -34,6 +34,14 @@ type fakeDurableRows struct {
 	holds bool
 	// puts counts the puts asked for, refused and held ones included.
 	puts int
+	// claim is the claim every workspace is served under.
+	claim uint64
+}
+
+func (f *fakeDurableRows) ServingClaim(ids.WorkspaceID) uint64 {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.claim
 }
 
 func newFakeDurableRows() *fakeDurableRows {
@@ -373,6 +381,11 @@ func TestADurableRowIsWrittenOnlyWhenTheRecordDoesNotHoldItAsDrawn(t *testing.T)
 				f.putErr = nil
 			},
 			redraw: "running", want: true,
+		},
+		{
+			name:    "a row written under an earlier claim on the workspace is written again",
+			between: func(_ *resolver, f *fakeDurableRows) { f.claim++ },
+			redraw:  "running", want: true,
 		},
 		{
 			name:    "a row a reset forgot is written again",

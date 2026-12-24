@@ -72,6 +72,10 @@ type DB interface {
 	// known for a workspace this handle serves (workspacedir.go): what a
 	// record's routing asks.
 	WorkspaceDir(ctx context.Context, id WorkspaceID) (string, error)
+	// ServingClaim answers the number of this handle's unbroken claim on a
+	// workspace's serving, zero while it holds none, from memory
+	// (workspacedir.go).
+	ServingClaim(id WorkspaceID) uint64
 	// WorkspaceName answers a workspace's display name, a forgotten one's
 	// included: the name its record carried when it was deleted
 	// (forgottennames.go).
