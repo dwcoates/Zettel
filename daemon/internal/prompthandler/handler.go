@@ -195,13 +195,8 @@ func (h *handler) submit(ctx context.Context, ws ids.WorkspaceID, said *conversa
 		"recognition": recognitionName(got.kind), "command": got.literal,
 	})
 
-	switch got.kind {
-	case RecognizedPanel:
-		return h.answerPanel(ctx, ws, got, log)
-	case RecognizedRefused:
-		return h.refuse(ws, got, log), nil
-	case RecognizedAct:
-		return h.act(ctx, ws, got, idempotencyKey, origin, log)
+	if got.kind != RecognizedNone {
+		return h.command(ctx, ws, got, idempotencyKey, origin, log)
 	}
 
 	// A PROMPT THE USER GAVE THE WORKSPACE, held or sent, is stamped before the
@@ -785,6 +780,39 @@ func productionPausedNote(promptsDir string, since time.Time) (string, error) {
 	return prompts.Wrap(note + "\n\n"), nil
 }
 
+// command answers a recognized command under its send's claim, as every other
+// submission is: a send tried again waits for the first try and is then a
+// duplicate, so no command is acted on twice for one send. A model change sent
+// again after a newer one would otherwise undo the newer one.
+func (h *handler) command(ctx context.Context, ws ids.WorkspaceID, got recognized, idempotencyKey string, origin conversationv1.PromptOrigin, log dlog.Logger) (Outcome, error) {
+	c, err := h.mintTurn(ctx, ws, idempotencyKey, log)
+	if err != nil {
+		return Outcome{}, err
+	}
+	defer c.done()
+	var outcome Outcome
+	switch got.kind {
+	case RecognizedPanel:
+		outcome, err = h.answerPanel(ctx, ws, got, log)
+	case RecognizedRefused:
+		outcome = h.refuse(ws, got, log)
+	case RecognizedAct:
+		outcome, err = h.act(ctx, ws, got, c.turn, origin, log)
+	default:
+		panic(fmt.Sprintf("prompthandler: recognition %s is no command", recognitionName(got.kind)))
+	}
+	if err != nil {
+		return Outcome{}, err
+	}
+	if err := h.accept(ctx, ws, c, log); err != nil {
+		return Outcome{}, err
+	}
+	if got.kind == RecognizedAct {
+		h.movedOn(ctx, ws)
+	}
+	return outcome, nil
+}
+
 // answerPanel resolves a recognized panel and MIRRORS it into the root feed as
 // a non-durable row, so the answer is both returned and drawn.
 func (h *handler) answerPanel(ctx context.Context, ws ids.WorkspaceID, got recognized, log dlog.Logger) (Outcome, error) {
@@ -814,27 +842,16 @@ func (h *handler) refuse(ws ids.WorkspaceID, got recognized, log dlog.Logger) Ou
 }
 
 // act sends a session-acting command down the queue's ONE delivery path. The
-// two context cuts run as turns, so they mint one and the answer carries it; a
-// model change does not.
-func (h *handler) act(ctx context.Context, ws ids.WorkspaceID, got recognized, idempotencyKey string, origin conversationv1.PromptOrigin, log dlog.Logger) (Outcome, error) {
+// two context cuts run as TURN, the claim's, and the answer carries it; a model
+// change runs as no turn.
+func (h *handler) act(ctx context.Context, ws ids.WorkspaceID, got recognized, turn ids.TurnID, origin conversationv1.PromptOrigin, log dlog.Logger) (Outcome, error) {
 	act := promptqueue.Act{Kind: ActCommands[got.spec.Command], Value: got.arg, Origin: origin}
-	var c claim
 	if act.Kind != promptqueue.ActSetModel {
-		minted, err := h.mintTurn(ctx, ws, idempotencyKey, log)
-		if err != nil {
-			return Outcome{}, err
-		}
-		c = minted
-		defer c.done()
-		act.Turn = c.turn
+		act.Turn = turn
 	}
 	if err := h.deps.Queue.SubmitSessionAct(ctx, ws, act); err != nil {
 		return Outcome{}, err
 	}
-	if err := h.accept(ctx, ws, c, log); err != nil {
-		return Outcome{}, err
-	}
-	h.movedOn(ctx, ws)
 	log.Info(opSubmit, "a session-acting command went down the one delivery path",
 		dlog.Context{"command": got.literal, "act": act.Kind, "turn": string(act.Turn)})
 	return Outcome{Recognition: RecognizedAct, Turn: act.Turn, Act: act}, nil

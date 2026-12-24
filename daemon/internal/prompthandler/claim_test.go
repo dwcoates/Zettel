@@ -105,9 +105,8 @@ func TestInflightAcquireGivesUpWithItsCaller(t *testing.T) {
 	}
 }
 
-// TestClaimDoneWithoutAKeyIsANoOp pins that a claim that took no key -- a
-// keyless submission, or a model change that mints nothing -- releases
-// nothing.
+// TestClaimDoneWithoutAKeyIsANoOp pins that a claim that took no key, a
+// keyless submission's, releases nothing.
 func TestClaimDoneWithoutAKeyIsANoOp(t *testing.T) {
 	// Arrange
 	c := claim{turn: "turn-1"}

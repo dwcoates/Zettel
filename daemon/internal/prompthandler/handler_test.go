@@ -864,24 +864,93 @@ func TestSubmitDeliversARetryOfASubmissionTheQueueNeverAccepted(t *testing.T) {
 	}
 }
 
-// TestSubmitRefusesARetryOfAnAcceptedContextCut pins the act path's duplicate:
-// a context cut the queue accepted refuses its retry.
-func TestSubmitRefusesARetryOfAnAcceptedContextCut(t *testing.T) {
-	// Arrange
-	h := newHarness(t)
-	if _, err := h.submit("/clear"); err != nil {
-		t.Fatalf("Submit: %v", err)
-	}
+// TestSubmitAnswersACommandOnceForOneSend pins that every recognized command is
+// claimed as a prompt is: a retry of a send that was answered is a duplicate and
+// acts on nothing, so a model change sent again never undoes a newer one.
+func TestSubmitAnswersACommandOnceForOneSend(t *testing.T) {
+	for _, text := range []string{"/clear", "/model opus", "/status", "/model"} {
+		t.Run(text, func(t *testing.T) {
+			// Arrange
+			h := newHarness(t)
+			if _, err := h.submit(text); err != nil {
+				t.Fatalf("arrange Submit: %v", err)
+			}
+			acts, panels, refusals := len(h.queue.sessionActs()), len(h.feed.mirroredPanels()), len(h.feed.mirroredRefusals())
 
-	// Act
-	_, err := h.submit("/clear")
+			// Act
+			_, err := h.submit(text)
 
-	// Assert
-	if !errors.Is(err, ErrDuplicateSubmission) {
-		t.Fatalf("err = %v, want ErrDuplicateSubmission", err)
+			// Assert
+			if !errors.Is(err, ErrDuplicateSubmission) {
+				t.Fatalf("err = %v, want ErrDuplicateSubmission", err)
+			}
+			if got := acts + panels + refusals; got != 1 {
+				t.Fatalf("the first try acted %d times, want once", got)
+			}
+			if len(h.queue.sessionActs()) != acts || len(h.feed.mirroredPanels()) != panels || len(h.feed.mirroredRefusals()) != refusals {
+				t.Fatal("the retry acted again")
+			}
+		})
 	}
-	if n := h.deliveries(); n != 1 {
-		t.Fatalf("%d deliveries, want exactly one", n)
+}
+
+// TestSubmitLeavesAFailedCommandsKeyClaimedAndUnaccepted pins what a later try
+// reads of a command that failed: it was tried, and it is still to be answered.
+func TestSubmitLeavesAFailedCommandsKeyClaimedAndUnaccepted(t *testing.T) {
+	tests := []struct {
+		text string
+		fail func(h *harness)
+	}{
+		{text: "/model opus", fail: func(h *harness) { h.queue.actErr = errors.New("the workspace has no session") }},
+		{text: "/status", fail: func(h *harness) { h.panelErr = errPanel }},
+	}
+	for _, tc := range tests {
+		t.Run(tc.text, func(t *testing.T) {
+			// Arrange
+			h := newHarness(t)
+			tc.fail(h)
+
+			// Act
+			_, err := h.submit(tc.text)
+
+			// Assert
+			if err == nil {
+				t.Fatal("Submit succeeded")
+			}
+			if claim := h.db.claimOn("key-1"); claim.turn != firstTurn || claim.accepted {
+				t.Fatalf("claim = %+v, want it standing and unaccepted", claim)
+			}
+		})
+	}
+}
+
+// TestSubmitSurfacesACommandsClaimFailure pins that a command whose key cannot
+// be claimed, or recorded accepted, is a failure, and that an unclaimed one is
+// never acted on.
+func TestSubmitSurfacesACommandsClaimFailure(t *testing.T) {
+	broken := errors.New("the store is gone")
+	tests := []struct {
+		name     string
+		fail     func(h *harness)
+		wantActs int
+	}{
+		{name: "the claim", fail: func(h *harness) { h.db.claimErr = broken }},
+		{name: "the acceptance", fail: func(h *harness) { h.db.acceptErr = broken }, wantActs: 1},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			// Arrange
+			h := newHarness(t)
+			tc.fail(h)
+
+			// Act
+			_, err := h.submit("/model opus")
+
+			// Assert
+			if !errors.Is(err, broken) || len(h.queue.sessionActs()) != tc.wantActs {
+				t.Fatalf("Submit = %v with %d acts, want the failure and %d", err, len(h.queue.sessionActs()), tc.wantActs)
+			}
+		})
 	}
 }
 

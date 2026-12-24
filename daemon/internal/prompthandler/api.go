@@ -208,6 +208,10 @@ type Submitter interface {
 	// field) and is carried to the queue, which stores it on any hold. feed,
 	// when set, addresses a subagent bubble's composer; recognition is
 	// unchanged either way.
+	//
+	// Every submission holds its idempotency key while it runs and records it
+	// accepted once it is done, a recognized command included, so another try
+	// of one send waits for the first and is then ErrDuplicateSubmission.
 	Submit(ctx context.Context, ws ids.WorkspaceID, said *conversationv1.UserSaid, idempotencyKey string, origin conversationv1.PromptOrigin, sentBy *ids.WorkspaceID, delivery wsm.Delivery, target *feedid.Ref) (Outcome, error)
 }
 
