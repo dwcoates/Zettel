@@ -395,6 +395,10 @@ func (d *DB) writeTransaction(ctx context.Context, base logging.Fields, class Wr
 	}
 	now := d.now()
 
+	var landed landedProgress
+	if named != nil {
+		landed = landedProgress{}
+	}
 	frameBytes := 0
 	for i, r := range routes {
 		if class == WriteBulk && i > 0 && d.bulkFull(i, frameBytes, began) {
@@ -402,7 +406,7 @@ func (d *DB) writeTransaction(ctx context.Context, base logging.Fields, class Wr
 		}
 		consumed = i + 1
 		frameBytes += len(r.frame)
-		if err := d.applyEntry(ctx, tx, base, r, named != nil, cursor, &nextSeq, now, &result); err != nil {
+		if err := d.applyEntry(ctx, tx, base, r, landed, cursor, &nextSeq, now, &result); err != nil {
 			return WriteResult{}, 0, err
 		}
 		if class == WriteBulk && d.bulkEntryApplied != nil {
@@ -478,7 +482,8 @@ func (d *DB) bulkFull(applied, frameBytes int, began time.Time) bool {
 //
 // WHAT IT PUTS IN THE LEDGER is what the entry row will not be able to answer:
 //
-//   - the write it DISPLACES from the row (rememberDisplaced, displaced.go);
+//   - the write it DISPLACES from the row (rememberDisplaced, displaced.go),
+//     and progress of its own batch it overtakes (rememberOvertaken);
 //   - its own id, when the batch is not NUMBERED, because that id is all the
 //     store will know a resend by;
 //   - its own id, on the FILE plane whatever the batch, because only the batch
@@ -487,7 +492,10 @@ func (d *DB) bulkFull(applied, frameBytes int, began time.Time) bool {
 //   - its own id, when it lands after its unit's conclusion and the conclusion
 //     is written again over it: the row then names the conclusion's write, so
 //     nothing else would remember that this one was applied.
-func (d *DB) applyEntry(ctx context.Context, tx *sql.Tx, base logging.Fields, r routed, numbered bool, cursor *storev1.CursorState,
+//
+// LANDED is the numbered batch's progress so far, and nil when nobody numbered
+// the batch.
+func (d *DB) applyEntry(ctx context.Context, tx *sql.Tx, base logging.Fields, r routed, landed landedProgress, cursor *storev1.CursorState,
 	nextSeq *uint64, now int64, result *WriteResult) error {
 	fields := base
 	fields.WriteID = r.writeID
@@ -626,14 +634,19 @@ func (d *DB) applyEntry(ctx context.Context, tx *sql.Tx, base logging.Fields, r 
 		if err := d.rememberDisplaced(ctx, tx, r.upsertKey, verdict.stored); err != nil {
 			return d.refuse(fields, err)
 		}
+		if err := d.rememberOvertaken(ctx, tx, landed, r, now); err != nil {
+			return d.refuse(fields, err)
+		}
 	}
 	if err := d.landRow(ctx, tx, fields, r, nextSeq, now, result, retiredFrom, true); err != nil {
 		return err
 	}
-	if !numbered || r.plane == planeFile || reassert != nil {
+	if landed == nil || r.plane == planeFile || reassert != nil {
 		if err := d.recordApplied(ctx, tx, r, cursor, *nextSeq, now); err != nil {
 			return d.refuse(fields, err)
 		}
+	} else {
+		landed.note(r, *nextSeq)
 	}
 	// THE CONCLUSION IS SAID AGAIN AFTER THE LATE WRITE (settledguard.go), so
 	// every reader sees the unit's lifecycle in order and the row ends on it.

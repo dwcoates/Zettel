@@ -26,6 +26,11 @@ import (
 // Every progress write's id comes from the uuid of the one vendor message it
 // was read from, so only a resend can carry it again, and a resend is absorbed
 // by its batch's number.
+//
+// ONE RESEND IS NOT, and rememberOvertaken is for it. The store build before
+// this one does not know batch numbers, and a failed deploy hands it this
+// database. A batch resent to it is judged write by write, so progress that
+// the same batch then replaced would land again over the newer write.
 
 // rememberDisplacedSQL records a displaced write. The id may be there already,
 // from a batch nobody numbered, and that row stands.
@@ -52,9 +57,59 @@ func (d *DB) rememberDisplaced(ctx context.Context, tx *sql.Tx, upsertKey string
 	if progress {
 		return nil
 	}
-	if _, err := tx.ExecContext(ctx, rememberDisplacedSQL, stored.writeID, upsertKey, stored.writeSeq, stored.lastWrittenAtMs); err != nil {
-		return storagef(err, "keeping write_id %q, displaced from row %q, in the write ledger", stored.writeID, upsertKey)
+	return d.keepDisplaced(ctx, tx, upsertKey, stored.writeID, stored.writeSeq, stored.lastWrittenAtMs)
+}
+
+// keepDisplaced puts one displaced stream-plane write in the ledger.
+func (d *DB) keepDisplaced(ctx context.Context, tx *sql.Tx, upsertKey, writeID string, writeSeq uint64, writtenAtMs int64) error {
+	if _, err := tx.ExecContext(ctx, rememberDisplacedSQL, writeID, upsertKey, writeSeq, writtenAtMs); err != nil {
+		return storagef(err, "keeping write_id %q, displaced from row %q, in the write ledger", writeID, upsertKey)
 	}
+	return nil
+}
+
+// landedProgress is the progress one numbered batch has landed so far, by the
+// row it landed in and in the order it landed.
+type landedProgress map[string][]progressWritten
+
+type progressWritten struct {
+	writeID  string
+	writeSeq uint64
+}
+
+// note adds R, which has just landed at WRITESEQ, when it is progress of the
+// stream plane. The file plane's is in the ledger already.
+func (p landedProgress) note(r routed, writeSeq uint64) {
+	if r.plane == planeStream && r.kind == kindPageLine && activityIsProgress(pageLineActivity(r.pageLine)) {
+		p[r.upsertKey] = append(p[r.upsertKey], progressWritten{writeID: r.writeID, writeSeq: writeSeq})
+	}
+}
+
+// rememberOvertaken keeps the ids of the progress this batch landed in R's row,
+// when R is about to take that row and is neither progress nor settled.
+//
+// EVERY ONE OF THEM, not only the last: with two pieces of progress before R,
+// the first landing again would take the row from R just as the second would.
+//
+// THE OTHER TWO CASES NEED NOTHING. Progress landing again is followed by the
+// same batch's newer progress landing again, and progress landing over a
+// settled unit has the conclusion said again after it (concludedAfter).
+func (d *DB) rememberOvertaken(ctx context.Context, tx *sql.Tx, landed landedProgress, r routed, now int64) error {
+	overtaken := landed[r.upsertKey]
+	if len(overtaken) == 0 {
+		return nil
+	}
+	if r.kind == kindPageLine {
+		if activity := pageLineActivity(r.pageLine); activityIsProgress(activity) || activityIsSettled(activity) {
+			return nil
+		}
+	}
+	for _, write := range overtaken {
+		if err := d.keepDisplaced(ctx, tx, r.upsertKey, write.writeID, write.writeSeq, now); err != nil {
+			return err
+		}
+	}
+	delete(landed, r.upsertKey)
 	return nil
 }
 

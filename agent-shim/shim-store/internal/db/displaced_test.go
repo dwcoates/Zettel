@@ -123,6 +123,79 @@ func TestADisplacedWriteIsRememberedUnlessItIsProgress(t *testing.T) {
 	}
 }
 
+// TestProgressItsOwnBatchOvertakesIsRemembered: the build before this one judges
+// a resent batch write by write, so progress that would take the row back from
+// a newer write of the batch must be in the ledger.
+func TestProgressItsOwnBatchOvertakesIsRemembered(t *testing.T) {
+	otherRow := pageEntry("s-other", "activity:unit-2", "agent-1", frameItem(activityFrame("agent-1", "unit-2", bashOutput())))
+	tests := []struct {
+		name   string
+		writes []*storev1.StoreEntry
+		want   []string
+	}{
+		{"by output", sameBatch(unitEntry("s-1", bashBeat()), unitEntry("s-2", bashOutput())), []string{"s-1"}},
+		{"by output, after more progress", sameBatch(unitEntry("s-1", bashBeat()), unitEntry("s-2", bashBeat()), unitEntry("s-3", bashOutput())), []string{"s-1", "s-2"}},
+		{"by output, with more progress after", sameBatch(unitEntry("s-1", bashBeat()), unitEntry("s-2", bashOutput()), unitEntry("s-3", bashBeat())), []string{"s-1", "s-2"}},
+		{"by progress alone", sameBatch(unitEntry("s-1", bashBeat()), unitEntry("s-2", bashBeat())), nil},
+		{"by the conclusion", sameBatch(unitEntry("s-1", bashBeat()), unitEntry("s-2", bashSuccess())), nil},
+		{"by another row's output", sameBatch(unitEntry("s-1", bashBeat()), otherRow), nil},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			// Arrange
+			d, _ := newStore(t)
+
+			// Act
+			writeNumbered(t, d, "writer-1", 1, tc.writes...)
+
+			// Assert
+			if rows := scalar[int](t, d, `SELECT COUNT(*) FROM write_ledger`); rows != len(tc.want) {
+				t.Fatalf("ledger rows = %d, want %d", rows, len(tc.want))
+			}
+			for _, id := range tc.want {
+				if !ledgerHas(t, d, id) {
+					t.Fatalf("overtaken progress %q was forgotten", id)
+				}
+			}
+		})
+	}
+}
+
+// TestProgressOfAnEarlierBatchIsNotRemembered: its batch was answered before
+// the next was sent, so nothing sends it again.
+func TestProgressOfAnEarlierBatchIsNotRemembered(t *testing.T) {
+	// Arrange
+	d, _ := newStore(t)
+	writeNumbered(t, d, "writer-1", 1, unitEntry("s-1", bashBeat()))
+
+	// Act
+	writeNumbered(t, d, "writer-1", 2, unitEntry("s-2", bashOutput()))
+
+	// Assert
+	if ledgerHas(t, d, "s-1") {
+		t.Fatal("progress of an answered batch is in the ledger")
+	}
+}
+
+func TestOvertakenProgressThatCannotBeKeptFailsTheBatch(t *testing.T) {
+	// Arrange
+	d, _ := newStore(t)
+	if _, err := d.sql.Exec(`CREATE TRIGGER refuse_ledger BEFORE INSERT ON write_ledger BEGIN SELECT RAISE(ABORT, 'refused'); END`); err != nil {
+		t.Fatalf("creating the trigger: %v", err)
+	}
+
+	// Act
+	_, err := d.WriteNumberedBatch(ctx(), "test-producer", writerNamed("writer-1", 1), batch(unitEntry("s-1", bashBeat()), unitEntry("s-2", bashOutput())), nil)
+
+	// Assert
+	if !errors.Is(err, ErrStorage) {
+		t.Fatalf("error = %v, want a storage failure", err)
+	}
+	if rows := scalar[int](t, d, `SELECT COUNT(*) FROM entry`); rows != 0 || highestBatch(t, d, "writer-1") != 0 {
+		t.Fatalf("entry rows = %d and the writer is at %d, want nothing kept", rows, highestBatch(t, d, "writer-1"))
+	}
+}
+
 // TestARestartedShimsRemintedWriteIsAbsorbed: a new writer counts from 1, so
 // its batch's number says nothing about a write its predecessor made.
 func TestARestartedShimsRemintedWriteIsAbsorbed(t *testing.T) {

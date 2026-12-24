@@ -345,6 +345,11 @@ because only that commits as one transaction one number can stand for.
   landed, UNLESS IT WAS PROGRESS. A restarted shim is a new writer and can mint
   the same id again (`lost:<run>`, a gate, a question, a prompt, a shell's start),
   so a forgotten one would be applied over the newer write.
+- **WHEN ITS OWN BATCH OVERTAKES IT** (`rememberOvertaken`), for progress whose row
+  a later write of the same batch takes, when that write is neither progress nor
+  settled. This is for a rollback: the store build before batch numbers judges a
+  resent batch write by write, and would land forgotten progress over the newer
+  write. Every piece of the batch's progress in that row is kept.
 - **WHEN IT LANDS AFTER ITS UNIT'S CONCLUSION**, progress or not: the store writes
   the conclusion again (`concludedAfter`), so the row names the conclusion.
 

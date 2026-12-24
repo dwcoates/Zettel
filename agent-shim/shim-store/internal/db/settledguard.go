@@ -36,7 +36,7 @@ func (d *DB) concludedAfter(fields logging.Fields, r routed, prior *storedRow) (
 	incoming := pageLineActivity(r.pageLine)
 	// A CONSEQUENCE FOLLOWS THE TERMINAL BY DESIGN (an edit's IDE
 	// diagnostics), so it is the unit's next word, never a reopening.
-	if incoming == nil || activityIsTerminal(incoming) || activityIsConsequence(incoming) {
+	if incoming == nil || activityIsSettled(incoming) {
 		return nil, nil
 	}
 	stored := &storev1.StoreEntry{}
@@ -45,7 +45,7 @@ func (d *DB) concludedAfter(fields logging.Fields, r routed, prior *storedRow) (
 	}
 	line := stored.GetAgentUpdate().GetServeableFrame()
 	settled := pageLineActivity(line)
-	if settled == nil || !(activityIsTerminal(settled) || activityIsConsequence(settled)) {
+	if settled == nil || !activityIsSettled(settled) {
 		return nil, nil
 	}
 	stored.Turn = r.entry.GetTurn()

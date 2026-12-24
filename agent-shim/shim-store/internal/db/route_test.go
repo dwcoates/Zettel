@@ -383,6 +383,31 @@ func TestActivityIsTerminalIsFalseForAnItemWithNoArm(t *testing.T) {
 
 // ---- progress detection ----
 
+func TestActivityIsSettled(t *testing.T) {
+	tests := []struct {
+		name     string
+		activity *conversationv1.AgentActivity
+		want     bool
+	}{
+		{"a conclusion", activityOf(bashSuccess()), true},
+		{"a consequence after it", activityOf(&conversationv1.AgentWrite{Result: &conversationv1.AgentWrite_Diagnostics{Diagnostics: &conversationv1.AgentDiagnosticsReport{}}}), true},
+		{"a start", activityOf(bashStart()), false},
+		{"progress", activityOf(bashBeat()), false},
+		{"output", activityOf(bashOutput()), false},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			// Act
+			got := activityIsSettled(tc.activity)
+
+			// Assert
+			if got != tc.want {
+				t.Fatalf("activityIsSettled = %t, want %t", got, tc.want)
+			}
+		})
+	}
+}
+
 func TestActivityIsProgress(t *testing.T) {
 	tests := []struct {
 		name     string

@@ -221,6 +221,125 @@ func TestANumberOutlivesTheStoreThatCommittedIt(t *testing.T) {
 	}
 }
 
+// asTheBuildBefore makes this process the store build that does not know the
+// writer table, for the rest of the test.
+func asTheBuildBefore(t *testing.T) {
+	t.Helper()
+	inPlace, schema := inPlaceTables, schemaTables
+	t.Cleanup(func() { inPlaceTables, schemaTables = inPlace, schema })
+	inPlaceTables, schemaTables = inPlace[:0:0], nil
+	for _, table := range inPlace {
+		if table.name != batchWriterTable {
+			inPlaceTables = append(inPlaceTables, table)
+		}
+	}
+	for _, table := range schema {
+		if table != batchWriterTable {
+			schemaTables = append(schemaTables, table)
+		}
+	}
+}
+
+// rolledBack writes BATCHES as this build, each numbered, then hands the
+// database to the build before.
+func rolledBack(t *testing.T, batches ...[]*storev1.StoreEntry) (*DB, *sink) {
+	t.Helper()
+	path := filepath.Join(t.TempDir(), "store.db")
+	opts := Options{Now: func() int64 { return testNow }, unsynced: true}
+	_, log := newSink(t)
+	this, err := OpenWithOptions(path, log, opts)
+	if err != nil {
+		t.Fatalf("OpenWithOptions: %v", err)
+	}
+	for i, entries := range batches {
+		writeNumbered(t, this, "writer-1", uint64(i+1), entries...)
+	}
+	if err := this.Close(); err != nil {
+		t.Fatalf("closing this build's store: %v", err)
+	}
+	asTheBuildBefore(t)
+	s, reopenLog := newSink(t)
+	before, err := OpenWithOptions(path, reopenLog, opts)
+	if err != nil {
+		t.Fatalf("opening under the build before: %v", err)
+	}
+	t.Cleanup(func() { before.Close() }) //nolint:errcheck // best-effort test teardown
+	return before, s
+}
+
+// TestTheBuildBeforeKeepsThisBuildsDatabase is a failed deploy of this build.
+func TestTheBuildBeforeKeepsThisBuildsDatabase(t *testing.T) {
+	// Act
+	before, s := rolledBack(t, sameBatch(unitWrite("s-1", "said")))
+
+	// Assert
+	s.assertLogged(t, "info", "unknown_tables=[batch_writer]")
+	if got := scalar[string](t, before, `SELECT write_id FROM entry WHERE upsert_key = ?`, settledKey); got != "s-1" {
+		t.Fatalf("the row names %q, want s-1", got)
+	}
+}
+
+// TestTheBuildBeforeAbsorbsWhatThisBuildLanded: that build does not know batch
+// numbers, so a batch resent to it, or a write minted again, is judged alone.
+func TestTheBuildBeforeAbsorbsWhatThisBuildLanded(t *testing.T) {
+	tests := []struct {
+		name    string
+		batches [][]*storev1.StoreEntry
+		resent  []*storev1.StoreEntry
+	}{
+		{"a displaced write and the one the row names",
+			[][]*storev1.StoreEntry{sameBatch(unitWrite("s-1", "")), sameBatch(unitWrite("s-2", "said"))},
+			sameBatch(unitWrite("s-1", ""), unitWrite("s-2", "said"))},
+		{"progress its own batch overtook",
+			[][]*storev1.StoreEntry{sameBatch(unitEntry("s-1", bashBeat()), unitEntry("s-2", bashOutput()))},
+			sameBatch(unitEntry("s-1", bashBeat()), unitEntry("s-2", bashOutput()))},
+		{"two pieces of progress their own batch overtook",
+			[][]*storev1.StoreEntry{sameBatch(unitEntry("s-1", bashBeat()), unitEntry("s-2", bashBeat()), unitEntry("s-3", bashOutput()))},
+			sameBatch(unitEntry("s-1", bashBeat()), unitEntry("s-2", bashBeat()), unitEntry("s-3", bashOutput()))},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			// Arrange
+			before, _ := rolledBack(t, tc.batches...)
+			seq := highestWriteSeq(t, before)
+
+			// Act
+			again := writeOK(t, before, tc.resent...)
+
+			// Assert
+			if again.Absorbed != len(tc.resent) || highestWriteSeq(t, before) != seq {
+				t.Fatalf("resend = %+v at write_seq %d, want all absorbed at %d", again, highestWriteSeq(t, before), seq)
+			}
+		})
+	}
+}
+
+// TestTheBuildBeforeEndsOnABatchsLastWord: progress this build forgot lands
+// again under the build before, and the row still ends where the batch left it.
+func TestTheBuildBeforeEndsOnABatchsLastWord(t *testing.T) {
+	tests := []struct {
+		name   string
+		writes []*storev1.StoreEntry
+	}{
+		{"progress", sameBatch(unitEntry("s-1", bashBeat()), unitEntry("s-2", bashBeat()))},
+		{"the conclusion", sameBatch(unitEntry("s-1", bashBeat()), unitEntry("s-2", bashSuccess()))},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			// Arrange
+			before, _ := rolledBack(t, tc.writes)
+
+			// Act
+			writeOK(t, before, tc.writes...)
+
+			// Assert
+			if got := scalar[string](t, before, `SELECT write_id FROM entry WHERE upsert_key = ?`, settledKey); got != "s-2" {
+				t.Fatalf("the row names %q, want the batch's last write", got)
+			}
+		})
+	}
+}
+
 func TestAGapUpwardIsApplied(t *testing.T) {
 	// Arrange
 	d, _ := newStore(t)

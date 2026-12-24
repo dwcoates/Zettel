@@ -100,6 +100,11 @@ applied once is never applied again, even after a newer write replaced it.
   of any tool (the vendor's per-call beat). Every one of those ids comes from the
   vendor message's own uuid, so no restarted shim mints it again. A shell run's
   output (`AgentBash.tail`) is not progress.
+  - One case is kept: progress that a write of the SAME batch replaces, when that
+    write is neither progress nor the unit's end. All of the batch's progress in
+    that row is kept, not only the last. The store build before this one does not
+    know numbers, so after a rollback it judges a resent batch write by write, and
+    forgotten progress would take the row back from the newer write.
 - **Every other replaced stream write is kept**, because a restarted shim can mint
   its id again. These were about 0.1% of the newest 300,000 stream rows.
 - **A batch without a number is recorded as today**, each write as it lands. That is
