@@ -34,25 +34,27 @@ type rusageInfo struct {
 // processTreeStall is the stall of this process's tree: root and every
 // descendant, read through proc_info(2).
 func processTreeStall(root int) (Stall, error) {
-	tree, err := newProcessTree(root)
+	forks, err := kernelevent.NewSpawns()
 	if err != nil {
+		return nil, fmt.Errorf("follow the forks of process %d's tree: %w", root, err)
+	}
+	tree, err := newProcessTree(root, forks)
+	if err != nil {
+		forks.Close()
 		return nil, err
 	}
 	return tree.read, nil
 }
 
-// newProcessTree answers ROOT's tree, read from the kernel.
-func newProcessTree(root int) (*processTree, error) {
+// newProcessTree answers ROOT's tree, read from the kernel, whose forks and
+// exits FORKS reports.
+func newProcessTree(root int, forks *kernelevent.Spawns) (*processTree, error) {
 	freq, err := unix.SysctlUint64("hw.tbfrequency")
 	if err != nil {
 		return nil, fmt.Errorf("read the mach timebase frequency (hw.tbfrequency): %w", err)
 	}
 	if freq == 0 {
 		return nil, errors.New("the mach timebase frequency (hw.tbfrequency) is zero")
-	}
-	forks, err := kernelevent.NewSpawns()
-	if err != nil {
-		return nil, fmt.Errorf("follow the forks of process %d's tree: %w", root, err)
 	}
 	return &processTree{
 		root:     root,

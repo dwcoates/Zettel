@@ -7,6 +7,8 @@ import (
 	"testing"
 	"time"
 	"unsafe"
+
+	"zettel/daemon/internal/kernelevent"
 )
 
 func TestRusageInfoIsTheKernelsV4Layout(t *testing.T) {
@@ -120,7 +122,12 @@ func TestProcessTreeStallReadsThisProcessTree(t *testing.T) {
 // kernel's own report of the fork, however it was started.
 func TestProcessTreeStallFindsAProcessStartedSince(t *testing.T) {
 	// Arrange
-	tree, err := newProcessTree(os.Getpid())
+	forks, err := kernelevent.NewSpawns()
+	if err != nil {
+		t.Fatalf("NewSpawns: %v", err)
+	}
+	defer forks.Close()
+	tree, err := newProcessTree(os.Getpid(), forks)
 	if err != nil {
 		t.Fatalf("newProcessTree: %v", err)
 	}
