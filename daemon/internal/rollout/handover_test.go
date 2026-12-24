@@ -2521,6 +2521,77 @@ func TestAFinishedWorkspacesHoldThatWillNotReleaseDoesNotKeepTheHandover(t *test
 	}
 }
 
+// TestAHandoverThatCannotFinishReleasesAFinishedWorkspacesLeftHold: the process
+// the hold was left to end with lives on.
+func TestAHandoverThatCannotFinishReleasesAFinishedWorkspacesLeftHold(t *testing.T) {
+	tests := []struct {
+		name string
+		// fail makes OTHER, the workspace that did not finish, stay here.
+		fail func(h *harness, other ids.WorkspaceID)
+		// expires is whether OTHER stays here because its adoption expired.
+		expires bool
+		want    string
+	}{
+		{
+			name: "for a workspace whose transfer failed uncleanly",
+			fail: func(h *harness, other ids.WorkspaceID) {
+				h.fleet.handOverErr[other] = errFake
+				h.merges.adoptErr = errFake
+			},
+			want: "workspaces that did not transfer are still served here",
+		},
+		{
+			name:    "for a workspace taken back uncleanly",
+			fail:    func(h *harness, other ids.WorkspaceID) { setAdoptErr(h.fleet, other, errFake) },
+			expires: true,
+			want:    "were reclaimed and are served here again",
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange: the hold of the workspace that finishes will not release
+			// until both transfers have run.
+			h, failRelease, _ := newFailingHarness(t)
+			ended, _ := h.linkedWorkspace(t)
+			other, _ := h.workspace(t)
+			h.merges.suspended = func(ws ids.WorkspaceID) {
+				if ws == ended {
+					markLanded(t, h.db, ws)
+				}
+			}
+			tt.fail(h, other)
+			failRelease.Store(true)
+			var ran atomic.Int32
+			h.registry.beforeDone = func(ids.WorkspaceID, bounce.Request) {
+				if ran.Add(1) == 2 {
+					failRelease.Store(false)
+				}
+			}
+
+			// Act
+			if _, err := h.c.HandOver(context.Background(), unforcedAsk); err != nil {
+				t.Fatalf("HandOver: %v", err)
+			}
+			if tt.expires {
+				h.clock.awaitArmed(t, adoptionWindow)
+				h.clock.Fire(adoptionWindow)
+			}
+			h.c.handoverDone.Wait()
+
+			// Assert
+			if !loggedError(h.log, opHandover, tt.want) {
+				t.Fatalf("records = %+v, want the unfinished handover at ERROR", h.log.Records())
+			}
+			if !loggedError(h.log, opTransfer, "could not release the transfer's hold") {
+				t.Fatalf("records = %+v, want the transfer's own failed release at ERROR", h.log.Records())
+			}
+			if _, held, err := h.db.Lease(context.Background(), ended); err != nil || held {
+				t.Fatalf("Lease = (held %v, %v), want the left hold released", held, err)
+			}
+		})
+	}
+}
+
 // TestATransferThatCannotReadItsWorkspaceAgainIsTakenBackAndOfferedAgain: not
 // knowing whether the workspace finished, the transfer hands nothing over.
 func TestATransferThatCannotReadItsWorkspaceAgainIsTakenBackAndOfferedAgain(t *testing.T) {

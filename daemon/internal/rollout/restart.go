@@ -227,17 +227,14 @@ func (c *controller) abandonRestart(ctx context.Context, plan *handoverPlan, cau
 	// no daemon, but a hold its transfer could not release, the drain and the
 	// merges' mark it left go all the same: reopened here, it would refuse
 	// every prompt and every merge.
+	if err := c.releaseLeftHolds(ctx, plan); err != nil {
+		failures = append(failures, err)
+	}
 	for _, f := range finished {
-		wsFields := dlog.Merge(fields, dlog.Context{"workspace": string(f.ws), "lease": string(f.lease)})
-		if f.lease != "" {
-			if err := c.releaseHold(context.WithoutCancel(ctx), f.ws, f.lease, wsFields); err != nil {
-				failures = append(failures, err)
-			}
-		}
 		c.deps.Bounces.EndKeptDrain(f.ws)
 		if err := c.deps.Merges.AdoptWorkspace(context.WithoutCancel(ctx), f.ws); err != nil {
 			c.log.Error(opTransfer, "the merges of a workspace that finished during the abandoned restart could not be taken back",
-				dlog.WithCause(wsFields, err))
+				dlog.WithCause(dlog.Merge(fields, dlog.Context{"workspace": string(f.ws)}), err))
 			failures = append(failures, fmt.Errorf("rollout: abandoned restart: take the merges of %q back: %w", f.ws, err))
 		}
 	}

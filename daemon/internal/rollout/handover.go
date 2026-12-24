@@ -717,6 +717,12 @@ func (c *controller) followHandover(ctx context.Context, plan *handoverPlan, out
 		c.finishRestart(ctx, plan, failed)
 		return
 	}
+	if plan.reclaimed.Load() > 0 || failed > 0 {
+		// THIS PROCESS LIVES ON, so a finished workspace's hold that was left to
+		// end with it is released now. A failure is recorded where it happens
+		// (releaseHold), and nothing here waits on it.
+		_ = c.releaseLeftHolds(ctx, plan)
+	}
 	if reclaimed := plan.reclaimed.Load(); reclaimed > 0 {
 		// THE RECLAIMED ARE SERVED HERE AGAIN, so exiting would abandon them
 		// exactly as a failed transfer would.
@@ -972,8 +978,8 @@ func (c *controller) transfer(ctx context.Context, ws wsm.Workspace, plan *hando
 // when the workspace was already finished at the quiesce. A release that
 // fails is recorded by releaseHold and does not fail the transfer: the hold
 // then ends with this process, and a handover kept from its exit would only
-// make it last longer. The plan keeps such a hold, because an abandoned restart
-// keeps the process alive and must release it (abandonRestart).
+// make it last longer. The plan keeps such a hold, because a rollout that cannot
+// finish keeps the process alive and must release it (releaseLeftHolds).
 func (c *controller) endFinished(ctx context.Context, ws wsm.Workspace, plan *handoverPlan, successor string, lease ids.LeaseID, fields dlog.Context) error {
 	handoff, carried, err := c.deps.Bounces.SealMove(ctx, ws.ID)
 	if err != nil {
@@ -1011,6 +1017,27 @@ func (c *controller) endFinished(ctx context.Context, ws wsm.Workspace, plan *ha
 	}
 	c.log.Info(opTransfer, "the workspace finished before its transfer could hand it over; nothing is handed over", fields)
 	return nil
+}
+
+// releaseLeftHolds releases every hold a finished workspace's transfer took and
+// could not release, for a rollout that cannot finish: the process those holds
+// were left to end with lives on. Its answer joins the releases that failed
+// again.
+func (c *controller) releaseLeftHolds(ctx context.Context, plan *handoverPlan) error {
+	plan.mu.Lock()
+	finished := slices.Clone(plan.finished)
+	plan.mu.Unlock()
+	var failures []error
+	for _, f := range finished {
+		if f.lease == "" {
+			continue
+		}
+		fields := dlog.Merge(plan.fields, dlog.Context{"workspace": string(f.ws), "lease": string(f.lease)})
+		if err := c.releaseHold(context.WithoutCancel(ctx), f.ws, f.lease, fields); err != nil {
+			failures = append(failures, err)
+		}
+	}
+	return errors.Join(failures...)
 }
 
 // takeBack is a failed transfer's reclaim: the workspace never reached the
