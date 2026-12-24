@@ -108,8 +108,7 @@ copy of the live WAL.
 9. **Delete a purged workspace's conversations**, as a step of the daemon's purge.
    The purge is already owed until every step is done, so a store that is down
    delays it and loses nothing.
-10. **Compress large frames.** Over half of the frames' bytes are in the 7% of rows
-    over 4 KB.
+10. **Compress large frames.** The last section has the design.
 
 ## Goals
 
@@ -403,3 +402,40 @@ gather thinking text as it does a response's, and `response.go` and `thinking.go
 the daemon's feed resolver (`perf-webapp-feed`), with the footer's `chips.go`. Each
 team reviews its part. The proto comments that say a start is empty on purpose and a
 lost fragment is not recovered change with it.
+
+## Design: large frames are stored compressed
+
+Measured on 9,000 rows picked at random, with deflate at its middle level:
+
+| Frames of at least | Share of rows | Saved, of all frame bytes |
+| --- | --- | --- |
+| 256 B | 96% | 58% |
+| 1 KB | 43% | 54% |
+| 4 KB | 16% | 42% |
+
+A frame of 1 KB or more is compressed. That leaves about 0.55 GB of the frames'
+1.2 GB, and brings the rewritten file from about 1.7 GB to about 1.05 GB.
+
+- **What a stored frame is says so itself.** A compressed frame starts with a zero
+  byte, then its plain length, then the compressed bytes. No protobuf message
+  starts with a zero byte, since field number 0 does not exist, so a stored frame
+  can never be read as the other kind. There is no new column.
+- **One function reads a stored frame and one writes it.** Every
+  `proto.Unmarshal` of an `entry.frame` goes through the reader, and a source check
+  refuses another. A frame that does not decompress to its stated length is the
+  same loud failure a damaged frame is today.
+- **The reader lands and deploys first.** A build that cannot read a compressed
+  frame would fail every page holding one, and a deploy can be rolled back by one
+  build. The writer lands after the build with the reader is the one a rollback
+  returns to.
+- **New rows are compressed as they are written**, outside the write slot, since the
+  frame is built before the slot is taken. A row that is replaced within seconds is
+  not worth it; once fragments are no longer stored there are few of those.
+- **Old rows are compressed by the file rewrite**, which already copies every row,
+  so the live file never pays for a separate pass.
+- **Opening a feed must not get slower.** A page reads fewer overflow pages and
+  spends time decompressing. The reader is timed on pages of real shape before the
+  writer lands, by `zettel_store_rpc_seconds` for the page call. If the page call's
+  median rises, the threshold goes up or a faster code is used.
+- Anything else that opens the database and reads frames, such as the debug skill's
+  queries, learns the same form in the writer's change.
