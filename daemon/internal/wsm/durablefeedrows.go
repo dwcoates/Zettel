@@ -5,7 +5,6 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
-	"strings"
 
 	frontendv1 "zettel/proto/frontend/v1"
 
@@ -272,7 +271,7 @@ func (s *store) MatchDurableFeedRows(ctx context.Context, scope []WorkspaceID, m
 	err := s.read(ctx, "daemon.wsm.match_durable_feed_rows", fields, func(ctx context.Context) error {
 		query, args := `SELECT workspace_id, row_id FROM durable_feed_rows`, []any{}
 		if len(scope) > 0 {
-			query += ` WHERE workspace_id IN (?` + strings.Repeat(`, ?`, len(scope)-1) + `)`
+			query += ` WHERE workspace_id IN (` + placeholders(len(scope)) + `)`
 			for _, ws := range scope {
 				args = append(args, ws)
 			}

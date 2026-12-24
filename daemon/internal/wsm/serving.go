@@ -6,7 +6,6 @@ import (
 	"errors"
 	"fmt"
 	"slices"
-	"strings"
 
 	"zettel/daemon/internal/dlog"
 	"zettel/logging/logsite"
@@ -146,7 +145,7 @@ func (s *store) servingOf(ctx context.Context, op string, fields dlog.Context, i
 			args[i] = id
 		}
 		rows, err := s.q(ctx).QueryContext(ctx,
-			`SELECT id, serving_instance FROM workspaces WHERE id IN (?`+strings.Repeat(",?", len(ids)-1)+`)`, args...)
+			`SELECT id, serving_instance FROM workspaces WHERE id IN (`+placeholders(len(ids))+`)`, args...)
 		if err != nil {
 			return err
 		}

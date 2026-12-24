@@ -127,7 +127,7 @@ func (s *store) WorkspaceHeadsAt(ctx context.Context, dirs []string) ([]Workspac
 	for i, dir := range dirs {
 		args[i] = dir
 	}
-	marks := strings.TrimSuffix(strings.Repeat("?, ", len(dirs)), ", ")
+	marks := placeholders(len(dirs))
 	return s.workspaceHeads(ctx, "daemon.wsm.workspace_heads_at", dlog.Context{"dirs": dirs},
 		`SELECT `+workspaceHeadColumns+` FROM workspaces WHERE dir IN (`+marks+`) ORDER BY created_at, id`, args...)
 }
