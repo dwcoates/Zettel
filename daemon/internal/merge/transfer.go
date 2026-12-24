@@ -46,11 +46,15 @@ var errHandedOver = errors.New("merge: the workspace is handed over to the succe
 // It is bounded: the git in flight within MergeGitStopBound, the run's letting
 // go within TerminalDrainBound. A run that does not let go is an error -- the
 // transfer must not hand a session over to a successor while this daemon still
-// drives it -- and the caller takes the workspace back.
+// drives it -- and the caller takes the workspace back. A merge queue lead's
+// direct finish is cut and waited out the same way (finishrun.go).
 func (o *orchestrator) SuspendForTransfer(ctx context.Context, ws ids.WorkspaceID) error {
 	unlock := o.lockMove(ws)
 	defer unlock()
-	return o.suspendFor(ctx, ws, suspendTransfer)
+	if err := o.suspendFor(ctx, ws, suspendTransfer); err != nil {
+		return err
+	}
+	return o.awaitFinishLetGo(ws, suspendTransfer)
 }
 
 // errAlreadyHandedOn is what suspendFor answers a suspension this daemon
@@ -286,6 +290,7 @@ func (o *orchestrator) suspendFor(ctx context.Context, ws ids.WorkspaceID, why s
 		return errAlreadyHandedOn
 	}
 	o.takenAway[ws] = why
+	o.handFinishOnLocked(ws, why)
 	wait := o.requested[ws]
 	delete(o.requested, ws)
 	// A MERGE REMEDIATING OUT OF LINE MOVES WITH THE WORKSPACE: the wait on

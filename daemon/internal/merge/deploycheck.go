@@ -516,6 +516,7 @@ func (o *orchestrator) Check(ctx context.Context) {
 	notRun := logsite.Msg(deployCheckNotRun)
 	if !o.deps.Standing.ServesQueue() {
 		o.deps.Log.Global().Info(opDeployCheck, "this daemon does not serve the queues; their checks are run by the daemon that does", nil)
+		o.takeUpHandedBack(ctx)
 		return
 	}
 	// THE PASS RUNS INSIDE THE MEDIATION'S LIFETIME (deployChecklife.go), so
