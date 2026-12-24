@@ -444,7 +444,7 @@ export class VendorErrorRetry {
     // ANOTHER TURN'S END says nothing about a standing chain: the retry it is
     // waiting to deliver, or the one it delivered, is still its own. Once the
     // vendor answered another turn, any turn's end is the chain's to read.
-    if (chain !== undefined && !(chain.awaiting === undefined ? chain.answered : chain.awaiting === turnId)) return "another_turn";
+    if (chain !== undefined && !this.isChainsTurn(chain, turnId)) return "another_turn";
     const failure: Failure = {
       turnId,
       retryable: isRetryableApiFailure(frame),
@@ -649,6 +649,11 @@ export class VendorErrorRetry {
     if (!chain.delivering) this.setTimer(chain, VENDOR_ERROR_RETRY_BUSY_MS);
   }
 
+  /** Whether TURN_ID's end is CHAIN's to read: its running retry's, or, once the vendor answered another turn, any turn's. */
+  private isChainsTurn(chain: Chain, turnId: string | undefined): boolean {
+    return chain.awaiting === undefined ? chain.answered : chain.awaiting === turnId;
+  }
+
   /**
    * The shim itself concluded TURN_ID as stopped, since the vendor never
    * answered the stop: no terminal reaches {@link turnEnded}. The chain's own
@@ -656,7 +661,7 @@ export class VendorErrorRetry {
    */
   turnStopped(turnId: string): void {
     const chain = this.chain;
-    if (chain === undefined || !(chain.awaiting === undefined ? chain.answered : chain.awaiting === turnId)) return;
+    if (chain === undefined || !this.isChainsTurn(chain, turnId)) return;
     this.end(chain, LOGGER.message("the shim concluded the chain's stopped turn itself; the retry chain ends"), { turn_id: turnId });
   }
 
