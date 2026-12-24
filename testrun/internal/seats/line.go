@@ -185,18 +185,31 @@ func awaitTicket(f *os.File) error {
 	return f.Close()
 }
 
+// LeaveError is a line a taker could not leave cleanly. A taker that was cut
+// joins it to ErrCut, so a caller that takes a cut for no failure must still
+// tell this one.
+type LeaveError struct{ Err error }
+
+func (e *LeaveError) Error() string { return "leave the line: " + e.Err.Error() }
+
+func (e *LeaveError) Unwrap() error { return e.Err }
+
 // leave gives the ticket up. Its lock is let go whatever else fails, so a taker
-// that cannot take the turnstile still holds up nobody.
+// that cannot take the turnstile still holds up nobody. A failure is a
+// *LeaveError.
 func (t *ticket) leave() error {
 	turnstile, err := t.pool.lock(t.pool.turnstilePath(), syscall.LOCK_EX)
 	if err != nil {
-		return errors.Join(err, t.f.Close())
+		return &LeaveError{Err: errors.Join(err, t.f.Close())}
 	}
 	err = t.drop()
 	if closeErr := turnstile.Close(); closeErr != nil {
 		err = errors.Join(err, fmt.Errorf("let the %s seats' turnstile go: %w", t.pool.What, closeErr))
 	}
-	return err
+	if err != nil {
+		return &LeaveError{Err: err}
+	}
+	return nil
 }
 
 // drop removes the ticket's file and lets its lock go. The caller holds the

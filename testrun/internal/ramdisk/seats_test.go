@@ -3,6 +3,8 @@ package ramdisk
 import (
 	"errors"
 	"fmt"
+	"os"
+	"path/filepath"
 	"strings"
 	"sync"
 	"testing"
@@ -519,6 +521,41 @@ func TestASeatWaitTheRunCutAttachesNothing(t *testing.T) {
 	}
 	if !log.has("INFO RAM disk seat: the run was cut after waiting") {
 		t.Fatalf("log = %q, want the cut wait said", log.lines)
+	}
+}
+
+func TestACutWaitThatCannotLeaveItsLineLogsAnError(t *testing.T) {
+	// Arrange: the run is cut as it states its wait, and its ticket is gone.
+	h := &fakeHost{}
+	m := newManager(t, h)
+	m.Memory = func() (Memory, error) { return Memory{TotalBytes: 16 * gib, AvailableBytes: 15 * gib}, nil }
+	other := heldBy(t, m, seats.Holder{Pid: 777, Workspace: "fix-footer", Rank: 19, Size: 4096})
+	defer other.Release()
+	cut := make(chan struct{})
+	m.Cut = cut
+	m.Waiting = func(SeatWait) {
+		tickets, err := filepath.Glob(filepath.Join(seatPool(m.Registry).Dir, "*.ticket-*"))
+		if err != nil || len(tickets) == 0 {
+			t.Errorf("tickets = %v, %v; want the run's own", tickets, err)
+		}
+		for _, ticket := range tickets {
+			if err := os.Remove(ticket); err != nil {
+				t.Error(err)
+			}
+		}
+		close(cut)
+	}
+	log := m.Log.(*fakeLog)
+
+	// Act
+	_, err := m.Acquire(4096)
+
+	// Assert
+	if !errors.Is(err, seats.ErrCut) {
+		t.Fatalf("Acquire = %v; want the cut", err)
+	}
+	if !log.has("ERROR RAM disk seat: the cut run could not give up its place cleanly: leave the line: ") {
+		t.Fatalf("log = %q, want the failed leave as an error", log.lines)
 	}
 }
 
