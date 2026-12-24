@@ -135,6 +135,8 @@ func (f *fakeService) askedSessions() []Session {
 // boardsFixture is a Boards over a fakeService served on a unix socket.
 type boardsFixture struct {
 	boards *Boards
+	// socket is where svc is served.
+	socket string
 	svc    *fakeService
 	log    *dlog.TestLogger
 	// closeIdles counts how often the client closed its idle connections.
@@ -169,7 +171,7 @@ func newBoardsFixture(t *testing.T) *boardsFixture {
 		defer stop()
 		_ = srv.Shutdown(ctx)
 	})
-	return &boardsFixture{boards: b, svc: svc, log: log, closeIdles: closeIdles}
+	return &boardsFixture{boards: b, socket: socket, svc: svc, log: log, closeIdles: closeIdles}
 }
 
 // errString is a one-line error for a refused fake call.

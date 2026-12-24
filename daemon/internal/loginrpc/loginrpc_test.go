@@ -5,14 +5,17 @@ import (
 	"errors"
 	"path/filepath"
 	"sync"
+	"syscall"
 	"testing"
 	"time"
 
 	"connectrpc.com/connect"
 
 	loginv1 "zettel/proto/login/v1"
+	"zettel/proto/login/v1/loginv1connect"
 
 	"zettel/daemon/internal/dlog"
+	"zettel/daemon/internal/h2cclient/h2cclienttest"
 	"zettel/daemon/internal/heldlistenertest"
 	"zettel/daemon/internal/loginpty"
 	"zettel/daemon/internal/tempdirs/tempdirstest"
@@ -517,5 +520,35 @@ func TestReconcileTellsEndingsBeforeOpeningsAndOnlyTheDifference(t *testing.T) {
 				t.Fatalf("known roots = %v, want the standing %v", open, tt.standing)
 			}
 		})
+	}
+}
+
+func TestFollowFlowsOutlivesAShortageAtItsDial(t *testing.T) {
+	// Arrange: the host has no descriptor for the first dial.
+	flows := NewFlows()
+	flows.LoginOpened("/roots/a")
+	socket, _, _ := served(t, &fakeManager{}, flows, dlog.NewTestLogger())
+	httpClient, closeIdle := h2cclienttest.RefusedDials(socket, 1, syscall.ENFILE)
+	log := dlog.NewTestLogger()
+	client, err := NewClient(loginv1connect.NewLoginClient(httpClient, "http://login.uds"), closeIdle, log)
+	if err != nil {
+		t.Fatalf("NewClient() = %v", err)
+	}
+	observer := newRecorder()
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	done := make(chan error, 1)
+
+	// Act
+	go func() { done <- client.FollowFlows(ctx, observer) }()
+	observer.await(t, "opened /roots/a")
+	cancel()
+
+	// Assert
+	if err := <-done; err != nil {
+		t.Fatalf("FollowFlows() = %v, want it to outlive the shortage", err)
+	}
+	if got := dlog.FilterRecords(log.Records(), dlog.RecordQuery{Level: dlog.LevelError, Operation: opClientWatchFlows}); len(got) != 1 {
+		t.Fatalf("ERROR records = %+v, want the one refusal", got)
 	}
 }

@@ -7,14 +7,17 @@ import (
 	"net/http/httptest"
 	"path/filepath"
 	"strings"
+	"syscall"
 	"testing"
 	"time"
 
 	"connectrpc.com/connect"
 
 	chessboardv1 "zettel/proto/chessboard/v1"
+	"zettel/proto/chessboard/v1/chessboardv1connect"
 
 	"zettel/daemon/internal/dlog"
+	"zettel/daemon/internal/h2cclient/h2cclienttest"
 	"zettel/daemon/internal/tempdirs/tempdirstest"
 	"zettel/daemon/internal/unconfigured"
 )
@@ -485,5 +488,36 @@ func TestTheBundleRouteAnswersWhatTheServiceRefusesAndWhatItCannotReach(t *testi
 			}
 			t.Fatalf("no %s %s record in %+v", tt.level, opBundle, f.log.Records())
 		})
+	}
+}
+
+func TestRunOutlivesAShortageAtItsDial(t *testing.T) {
+	// Arrange: the host has no descriptor for the watch's first dial.
+	f := newBoardsFixture(t)
+	opened := make(chan struct{})
+	f.svc.watch = func(ctx context.Context, send func(*chessboardv1.WatchChangesResponse) error) error {
+		_ = send(&chessboardv1.WatchChangesResponse{Event: &chessboardv1.WatchChangesResponse_Opened{Opened: &chessboardv1.WatchChangesOpened{}}})
+		close(opened)
+		<-ctx.Done()
+		return nil
+	}
+	httpClient, closeIdle := h2cclienttest.RefusedDials(f.socket, 1, syscall.ENFILE)
+	f.boards.deps.RPC, f.boards.deps.CloseIdle = chessboardv1connect.NewChessBoardClient(httpClient, "http://chessboard.uds"), closeIdle
+
+	// Act
+	stop := runBoards(t, f, func([]Session) {})
+	select {
+	case <-opened:
+	case <-time.After(testWait):
+		t.Fatal("the watch was never opened after the shortage")
+	}
+	err := stop()
+
+	// Assert
+	if err != nil {
+		t.Fatalf("Run() = %v, want it to outlive the shortage", err)
+	}
+	if got := dlog.FilterRecords(f.log.Records(), dlog.RecordQuery{Level: dlog.LevelError, Operation: opWatch}); len(got) != 1 {
+		t.Fatalf("ERROR records = %+v, want the one refusal", got)
 	}
 }

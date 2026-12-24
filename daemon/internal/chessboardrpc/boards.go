@@ -15,8 +15,10 @@ import (
 	"zettel/proto/chessboard/v1/chessboardv1connect"
 	frontendv1 "zettel/proto/frontend/v1"
 
+	"zettel/daemon/internal/clock"
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/h2cclient"
+	"zettel/daemon/internal/hostshortage"
 	"zettel/daemon/internal/inflight"
 	"zettel/daemon/internal/unconfigured"
 )
@@ -290,7 +292,8 @@ func (b *Boards) Changed(ctx context.Context) ([]Session, error) {
 // so the component that runs it stops with no board still asking. See Boards
 // for what ends a watch and what reopens it. A watch that ends before the
 // service opened it ends Run with an error, since reopening it at once would
-// only spin.
+// only spin, unless the host had no descriptor to dial with: that says nothing
+// of the service, and the dial is tried again (hostshortage).
 func (b *Boards) Run(ctx context.Context, apply func([]Session)) error {
 	ctx, cancel := context.WithCancel(ctx)
 	applied := make(chan struct{})
@@ -306,13 +309,21 @@ func (b *Boards) Run(ctx context.Context, apply func([]Session)) error {
 		}
 	})
 	defer func() { cancel(); <-applied; b.Wait() }()
+	retry := hostshortage.NewRetry(clock.System{}, b.deps.Log, opWatch, "the chess board service's change watch")
 	for {
-		opened, answered, err := b.follow(ctx)
+		opened, answered, err := b.follow(ctx, retry.Recovered)
 		if ctx.Err() != nil {
 			return nil
 		}
 		// The next connection is a fresh one, never the one that ended.
 		b.deps.CloseIdle()
+		if !opened && !answered && hostshortage.Is(err) {
+			b.markUnreachable(fmt.Errorf("%w: %s", errNoWatchOpen, errString(err)))
+			if retry.Wait(ctx, err) != nil {
+				return nil
+			}
+			continue
+		}
 		if !opened && !answered {
 			b.deps.Log.Error(opWatch, "the chess board service's change watch ended before it opened; it is not reopened", dlog.Context{"cause": errString(err)})
 			b.markUnreachable(fmt.Errorf("%w: %s", errNoWatchOpen, errString(err)))
@@ -328,8 +339,9 @@ func (b *Boards) Run(ctx context.Context, apply func([]Session)) error {
 
 // follow runs one watch connection and answers whether the service opened it,
 // whether the service answered at all (it refused the watch with Unavailable,
-// as a draining service does), and the error that ended it.
-func (b *Boards) follow(ctx context.Context) (opened, answered bool, err error) {
+// as a draining service does), and the error that ended it. ONOPENED
+// is called when the service opens it.
+func (b *Boards) follow(ctx context.Context, onOpened func()) (opened, answered bool, err error) {
 	stream, err := b.deps.RPC.WatchChanges(ctx, connect.NewRequest(&chessboardv1.WatchChangesRequest{}))
 	if err != nil {
 		return false, false, err
@@ -339,6 +351,7 @@ func (b *Boards) follow(ctx context.Context) (opened, answered bool, err error) 
 		switch event := stream.Msg().GetEvent().(type) {
 		case *chessboardv1.WatchChangesResponse_Opened:
 			opened = true
+			onOpened()
 			b.askAll()
 		case *chessboardv1.WatchChangesResponse_Changed:
 			s := sessionOfBoard(event.Changed.GetBoardSession())
