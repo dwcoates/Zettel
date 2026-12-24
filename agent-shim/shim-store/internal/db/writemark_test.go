@@ -7,6 +7,7 @@ import (
 	"strings"
 	"testing"
 
+	conversationv1 "zettel/proto/conversation/v1"
 	storev1 "zettel/proto/store/v1"
 )
 
@@ -57,9 +58,15 @@ func resumed(t *testing.T, d *DB, book string, mark *storev1.StoreWriteMark) []L
 }
 
 // promptLine writes a file-plane prompt, the kind of row a re-read may retire.
+// It says WRITEID, because the store takes a second write of KEY for an update
+// only when its content differs.
 func promptLine(t *testing.T, d *DB, writeID, key string) string {
 	t.Helper()
-	result := healBatch(t, d, 100, 1, []*storev1.StoreEntry{filePageEntry(writeID, key, "agent-1", promptItem("agent-1"), 1)})
+	item := promptItem("agent-1")
+	item.GetAgentPrompt().Said = &conversationv1.UserSaid{Content: &conversationv1.UserContent{Blocks: []*conversationv1.UserContentBlock{{
+		Block: &conversationv1.UserContentBlock_Text{Text: &conversationv1.TextBlock{Text: writeID}},
+	}}}}
+	result := healBatch(t, d, 100, 1, []*storev1.StoreEntry{filePageEntry(writeID, key, "agent-1", item, 1)})
 	return result.Lines[0].Line.GetAt().GetValue()
 }
 
