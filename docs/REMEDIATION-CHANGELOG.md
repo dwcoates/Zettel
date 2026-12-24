@@ -1854,3 +1854,4 @@ commit and docs/REALTEST-JUDGEMENT-CALLS.md hold that.
 - 2026-12-24 deploy-mediator (landed in queue bypass mode): A picked effort level is kept when its workspace moves to a new daemon while the change is waiting on a turn
 - 2026-12-24 deploy-mediator (landed in queue bypass mode): A sidebar waiting to reload onto a new version no longer reports a lost connection when the daemon restarts as planned
 - 2026-12-24 deploy-mediator (landed in queue bypass mode): Picking an effort level while the agent is working answers at once, takes effect when the turn ends, and survives a daemon restart
+- 2026-12-24 deploy-mediator (landed in queue bypass mode): The merge queue redraws once for many changes at a time, an approved deploy can close the race findings it fixed, work of an agent that wakes again keeps its owner and its place in the feed after a daemon restart, and the Resource Manager stops at once while a daemon does not answer it.
