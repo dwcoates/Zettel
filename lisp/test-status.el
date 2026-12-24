@@ -4055,6 +4055,57 @@ between the arming and the 0 ms step cannot restart the blink."
       ;; Assert
       (should-not (zettel-workspace-status-attention-visible-p "alpha")))))
 
+(ert-deftest zettel-workspace-test-status-a-push-with-no-marker-scans-and-cancels-nothing ()
+  "No marker on a row and none standing: no registry scan, no cancelled blink."
+  ;; Arrange
+  (zettel-workspace-test--with-clean-state
+    (let ((zettel-workspace-status--marker-on (make-hash-table :test 'equal))
+          (touched nil))
+      (zettel-workspace-test-status--syncing-attention nil
+        (cl-letf (((symbol-function 'zettel-workspace--ws-ref-id-table)
+                   (lambda () (push 'scan touched) (make-hash-table :test 'equal)))
+                  ((symbol-function 'zettel-workspace--cancel-timer-key)
+                   (lambda (_key) (push 'cancel touched))))
+          ;; Act
+          (zettel-workspace-status-sync-attention 'roster)))
+      ;; Assert
+      (should-not touched))))
+
+(ert-deftest zettel-workspace-test-status-a-push-in-a-blinks-off-step-does-not-re-blink ()
+  "A marker that stands undrawn for one step of its blink has not arrived again."
+  ;; Arrange
+  (zettel-workspace-test--with-clean-state
+    (let ((zettel-workspace-status--marker-on (make-hash-table :test 'equal))
+          (blinked nil))
+      (puthash "alpha" nil zettel-workspace-status--marker-on)
+      (zettel-workspace-test-status--syncing-attention t
+        (cl-letf (((symbol-function 'zettel-workspace-status-blink-tab)
+                   (lambda (ws) (push ws blinked))))
+          ;; Act
+          (zettel-workspace-status-sync-attention 'roster)))
+      ;; Assert
+      (should-not blinked))))
+
+(ert-deftest zettel-workspace-test-status-a-marker-departed-in-an-off-step-is-forgotten ()
+  "A marker retracted while undrawn leaves no key, cancels its blink and
+redraws nothing."
+  ;; Arrange
+  (zettel-workspace-test--with-clean-state
+    (let ((zettel-workspace-status--marker-on (make-hash-table :test 'equal))
+          (cancelled 0)
+          (redraws 0))
+      (puthash "alpha" nil zettel-workspace-status--marker-on)
+      (zettel-workspace-test-status--syncing-attention nil
+        (cl-letf (((symbol-function 'zettel-workspace--cancel-timer-key)
+                   (lambda (_key) (cl-incf cancelled)))
+                  ((symbol-function 'zettel-workspace--force-tab-bar-redraw)
+                   (lambda (&rest _) (cl-incf redraws))))
+          ;; Act
+          (zettel-workspace-status-sync-attention 'roster)))
+      ;; Assert
+      (should (equal (list (hash-table-count zettel-workspace-status--marker-on) cancelled redraws)
+                     (list 0 (length zettel-workspace-status-blink-schedule) 0))))))
+
 ;;;; ---- The paint -------------------------------------------------------
 
 (ert-deftest zettel-workspace-test-status-display-state-is-the-arm-with-panels-open ()
