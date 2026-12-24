@@ -1153,6 +1153,21 @@ var writeBatchStatements = []struct {
 		args:      []any{"corpus-file-0", 2, nil},
 	},
 	{
+		name:      "the unchanged keep-alive lines carried to the new offset",
+		statement: carryCursorKeepaliveSQL,
+		args:      []any{100, "corpus-file-0", "corpus-file-0"},
+	},
+	{
+		name:      "a new set of keep-alive lines",
+		statement: upsertCursorKeepaliveSQL,
+		args:      []any{"corpus-file-0", []byte{0}},
+	},
+	{
+		name:      "the offset a new set of keep-alive lines is complete to",
+		statement: upsertCursorKeepaliveThroughSQL,
+		args:      []any{"corpus-file-0", 100},
+	},
+	{
 		name:      "the restamp of an unchanged row",
 		statement: `UPDATE entry SET write_id = ?, frame = ? WHERE position = ?`,
 		args:      []any{"w", []byte{0}, 1},

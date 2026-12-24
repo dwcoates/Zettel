@@ -1116,6 +1116,21 @@ CREATE INDEX IF NOT EXISTS entry_place_book_order ON entry_place(book_agent_id, 
 	// ITS BACKFILL DECODES THE STORED FRAMES, as peer_delivery's does, so an
 	// ask a shim left open before the table existed is answered too.
 	{askLineTable, askLineDDL, "", backfillAskLines},
+	// WHERE EACH FILE'S KEEP-ALIVE LINES BEGIN, AND THE OFFSET THAT SET IS
+	// COMPLETE TO (cursorkeepalive.go; store.v1 CursorKeepalive). One row each
+	// per cursor whose advances state the set. The advance's own transaction
+	// writes both, and both go with the cursor's row.
+	//
+	// WHY IN PLACE AND NOT A VERSION BUMP: as for entry_place. A database that
+	// predates them holds no set, so every cursor is served without one and its
+	// reader reads the whole prefix once.
+	//
+	// ACROSS A ROLLBACK the build before leaves both alone and moves the cursor
+	// without them. The offset the set is complete to then differs from the
+	// cursor's, and that difference is what keeps the stale set from being
+	// served when this build returns.
+	{cursorKeepaliveTable, cursorKeepaliveDDL, "", nil},
+	{cursorKeepaliveThroughTable, cursorKeepaliveThroughDDL, "", nil},
 }
 
 // indexMigrationError is a failure to build a missing lineage index or
@@ -1134,7 +1149,7 @@ func (e *indexMigrationError) Unwrap() error { return e.err }
 // binary that crashed between DROP and CREATE — is nuked rather than trusted.
 // A database that lacks one of these is that shape. One that holds a table
 // besides them is not (compareTables).
-var schemaTables = []string{"agent", "ask_line", "cursor", "cursor_conversion", "detached_work", "entry", "entry_place", "peer_delivery", "residue_shapes", "schema_meta", "shell_run_claim", "turn_line", "turn_prompt", "vendor_task", "workflow", "write_ledger"}
+var schemaTables = []string{"agent", "ask_line", "cursor", "cursor_conversion", "cursor_keepalive", "cursor_keepalive_through", "detached_work", "entry", "entry_place", "peer_delivery", "residue_shapes", "schema_meta", "shell_run_claim", "turn_line", "turn_prompt", "vendor_task", "workflow", "write_ledger"}
 
 // compareTables sets a database's tables against the ones this build knows.
 //

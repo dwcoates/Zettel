@@ -245,6 +245,20 @@ overwrites their real `shim-store.build.json`.
   reads as version 0. It is an IN-PLACE table (`inPlaceTables`), built on a
   matching database the way the lineage indexes are, never by a version bump.
 
+- `cursor_keepalive` (`file_id` PK, `lines`) and `cursor_keepalive_through`
+  (`file_id` PK, `through`): where the keep-alive lines of a cursor's file begin
+  (`store.v1.CursorKeepalive`), and the offset that set is complete to
+  (`internal/db/cursorkeepalive.go`, both in-place tables). A restarted sidecar
+  reads those lines alone instead of everything before its position.
+  - **THE SET IS SERVED ONLY WHILE `through` EQUALS THE CURSOR'S OFFSET.** An
+    advance that states `lines` puts it there. One that states `unchanged` moves
+    it there only from the offset the cursor had before, so an incomplete set is
+    never declared complete. One that states neither leaves it behind, as does a
+    store build that does not know the tables, and the cursor is then served
+    with `keepalive` UNSET.
+  - The lines sit apart from `through` so an ordinary advance never rewrites
+    them. Foreign keys remove both rows with the cursor's.
+
 `agent`/`workflow`/`detached_work` are UNPACKED to columns because the store
 filters and joins on them; `entry`'s frame stays a BLOB because activity
 vocabulary is content, and unpacking it would drag every `conversation.v1`
@@ -1151,7 +1165,7 @@ arms are derived from, and each one is logged once with `refusal_site`.
 
 `producer_empty`, `batch_missing`, `batch_empty`, `entry_plane_unset`,
 `entry_write_id_empty`, `entry_upsert_key_empty`, `entry_arm_unset`,
-`cursor_file_id_empty`, `agent_id_empty`, `pointer_empty`,
+`cursor_file_id_empty`, `cursor_keepalive_invalid`, `agent_id_empty`, `pointer_empty`,
 `token_empty`, `unknown_watch_token`, `watch_token_previous_life`, `file_id_empty`, `run_empty`,
 `unknown_bash_run`, `store_refused_request`, `upsert_changes_identity`,
 `keepalive_retired`, `bash_tail_over_cap`,

@@ -20,18 +20,19 @@ import (
 // below is one field that must be there and is not, or one identity the store
 // does not recognize.
 const (
-	SiteProducerEmpty       = storewrite.SiteProducerEmpty
-	SiteBatchMissing        = storewrite.SiteBatchMissing
-	SiteBatchEmpty          = storewrite.SiteBatchEmpty
-	SiteEntryPlaneUnset     = storewrite.SiteEntryPlaneUnset
-	SiteEntryWriteIDEmpty   = storewrite.SiteEntryWriteIDEmpty
-	SiteEntryUpsertKeyEmpty = storewrite.SiteEntryUpsertKeyEmpty
-	SiteEntryArmUnset       = storewrite.SiteEntryArmUnset
-	SiteCursorFileIDEmpty   = storewrite.SiteCursorFileIDEmpty
-	SiteAgentIDEmpty        = "agent_id_empty"
-	SitePointerEmpty        = "pointer_empty"
-	SiteTokenEmpty          = "token_empty"
-	SiteUnknownWatchToken   = "unknown_watch_token"
+	SiteProducerEmpty          = storewrite.SiteProducerEmpty
+	SiteBatchMissing           = storewrite.SiteBatchMissing
+	SiteBatchEmpty             = storewrite.SiteBatchEmpty
+	SiteEntryPlaneUnset        = storewrite.SiteEntryPlaneUnset
+	SiteEntryWriteIDEmpty      = storewrite.SiteEntryWriteIDEmpty
+	SiteEntryUpsertKeyEmpty    = storewrite.SiteEntryUpsertKeyEmpty
+	SiteEntryArmUnset          = storewrite.SiteEntryArmUnset
+	SiteCursorFileIDEmpty      = storewrite.SiteCursorFileIDEmpty
+	SiteCursorKeepaliveInvalid = storewrite.SiteCursorKeepaliveInvalid
+	SiteAgentIDEmpty           = "agent_id_empty"
+	SitePointerEmpty           = "pointer_empty"
+	SiteTokenEmpty             = "token_empty"
+	SiteUnknownWatchToken      = "unknown_watch_token"
 	// SiteWatchTokenPreviousLife is a watch token minted by a previous life of
 	// the store, which has since restarted: a designed case, recorded at INFO.
 	SiteWatchTokenPreviousLife = "watch_token_previous_life"
