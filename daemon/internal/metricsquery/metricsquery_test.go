@@ -2,11 +2,14 @@ package metricsquery
 
 import (
 	"context"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"strings"
 	"testing"
 	"time"
+
+	"zettel/logging/clock/clocktest"
 )
 
 const okAnswer = `{"status":"success","data":{"resultType":"vector","result":[` +
@@ -103,21 +106,24 @@ func TestQueryFailsLoudlyWhenTheStoreIsDown(t *testing.T) {
 }
 
 func TestQueryIsBoundedByTheTimeout(t *testing.T) {
-	// Arrange
+	// Arrange: a store that never answers, whose query's bound passes once
+	// the query reached it.
+	fake := clocktest.NewFake(t, time.Unix(0, 0))
 	release := make(chan struct{})
-	store := httptest.NewServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) { <-release }))
+	store := httptest.NewServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) {
+		fake.Advance(QueryTimeout)
+		<-release
+	}))
 	defer store.Close()
 	defer close(release)
-	started := time.Now()
+	c := New(store.URL)
+	c.clock = fake
 
 	// Act
-	_, err := New(store.URL).Query(context.Background(), "up")
+	_, err := c.Query(context.Background(), "up")
 
 	// Assert
-	if err == nil {
-		t.Fatal("a store that never answers must fail the query")
-	}
-	if took := time.Since(started); took > 3*QueryTimeout {
-		t.Fatalf("the query waited %s; want it bounded by %s", took, QueryTimeout)
+	if !errors.Is(err, context.DeadlineExceeded) || !strings.Contains(err.Error(), `query "up" within 350ms`) {
+		t.Fatalf("Query of a store that never answers = %v, want it ended by its 350ms bound", err)
 	}
 }

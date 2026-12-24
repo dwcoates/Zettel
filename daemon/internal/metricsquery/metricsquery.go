@@ -39,17 +39,19 @@ type Reader interface {
 type Client struct {
 	base string
 	http *http.Client
+	// clock is what bounds a query; a test drives it.
+	clock clock.Source
 }
 
 // New is a Client of the store at BASE, its URL without a trailing path.
 func New(base string) *Client {
-	return &Client{base: base, http: &http.Client{}}
+	return &Client{base: base, http: &http.Client{}, clock: clock.System{}}
 }
 
 // Query evaluates PROMQL now, bounded by QueryTimeout. An answer that is not
 // a successful vector is an error: it says what the store answered.
 func (c *Client) Query(ctx context.Context, promql string) ([]Sample, error) {
-	ctx, cancel := clock.System{}.WithTimeout(ctx, QueryTimeout)
+	ctx, cancel := c.clock.WithTimeout(ctx, QueryTimeout)
 	defer cancel()
 	target := c.base + "/api/v1/query?" + url.Values{"query": {promql}}.Encode()
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, target, nil)
