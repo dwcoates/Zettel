@@ -331,7 +331,7 @@ func (o *orchestrator) suspendFor(ctx context.Context, ws ids.WorkspaceID, why s
 	}
 	fields["lease"] = string(r.lease.ID)
 	if abandoned {
-		return o.awaitOwnEnd(log, op, ws, withField(fields, "cause", string(r.abandonedFor())), r.finished, ownEnd{
+		return o.awaitOwnEnd(log, op, ws, withField(fields, "cause", string(r.abandonedFor())), r.finished, o.terminalDrainBound(), ownEnd{
 			refusal: "merge: the abandoned merge of %s did not end within %s",
 			late:    logsite.Msg("an abandoned merge did not end before the suspension's bound; the suspension is refused"),
 			ended:   logsite.Msg("the merge was abandoned before the suspension took it; nothing is left to suspend"),
@@ -340,7 +340,7 @@ func (o *orchestrator) suspendFor(ctx context.Context, ws ids.WorkspaceID, why s
 	if terminal {
 		// A RUN IN ITS TERMINAL FINISHES HERE: its teardown is short and
 		// local, and what it releases is the merge's end, not a step to move.
-		return o.awaitOwnEnd(log, op, ws, fields, mark.done, ownEnd{
+		return o.awaitOwnEnd(log, op, ws, fields, mark.done, o.terminalDrainBound(), ownEnd{
 			refusal: "merge: the merge of %s did not finish its terminal within %s",
 			late:    logsite.Msg("a merge in its terminal did not finish before the transfer's bound; the transfer is refused"),
 			ended:   logsite.Msg("a merge finished its terminal before its workspace moved"),
@@ -433,12 +433,11 @@ type ownEnd struct {
 	late, ended logsite.Message
 }
 
-// awaitOwnEnd waits, within the terminal drain's bound, for a run a
-// suspension leaves to end by itself -- one in its terminal, or abandoned --
-// and forgets what this daemon remembers of its merges once it has. A run
+// awaitOwnEnd waits, within BOUND, for a run a suspension leaves to end by
+// itself -- one in its terminal, or abandoned, or a merge queue lead's finish
+// (awaitFinishLetGo) -- and forgets what this daemon remembers of its merges once it has. A run
 // still going at the bound refuses the suspension, recorded at ERROR.
-func (o *orchestrator) awaitOwnEnd(log dlog.Logger, op string, ws ids.WorkspaceID, fields dlog.Context, done <-chan struct{}, says ownEnd) error {
-	bound := o.terminalDrainBound()
+func (o *orchestrator) awaitOwnEnd(log dlog.Logger, op string, ws ids.WorkspaceID, fields dlog.Context, done <-chan struct{}, bound time.Duration, says ownEnd) error {
 	select {
 	case <-done:
 	case <-time.After(bound):

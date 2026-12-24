@@ -598,7 +598,7 @@ func TestAwaitOwnEnd(t *testing.T) {
 			}
 
 			// Act.
-			err := h.o.awaitOwnEnd(h.logs.Global(), "daemon.merge.pause", theWorkspace, dlog.Context{"workspace": string(theWorkspace)}, done, says)
+			err := h.o.awaitOwnEnd(h.logs.Global(), "daemon.merge.pause", theWorkspace, dlog.Context{"workspace": string(theWorkspace)}, done, h.o.terminalDrainBound(), says)
 
 			// Assert.
 			if (err != nil) != tc.wantErr {
