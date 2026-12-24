@@ -191,7 +191,9 @@ type Counter struct {
 	// GOMAXPROCS=Procs: go build's -p and compile workers, a test binary,
 	// the systems an integration test starts. One measurement then holds a
 	// few cores, not the host.
-	Procs     int
+	Procs int
+	// Seats hands each process its core seats; nil holds none.
+	Seats     *Seats
 	Processes int
 	CPU       time.Duration
 	// mu guards Processes and CPU: a measurement may run several at once.
@@ -219,10 +221,21 @@ func (c *Counter) RunWide(ctx context.Context, cmd Cmd, procs int) (Result, erro
 	// Last, so it wins over any GOMAXPROCS the command or the measurement's
 	// own environment carries.
 	cmd.Env = append(slices.Clone(cmd.Env), "GOMAXPROCS="+strconv.Itoa(procs))
+	return c.count(ctx, cmd, func() (Result, error) { return c.Seats.seated(ctx, c.Exec, cmd, procs) })
+}
+
+// Ask runs a process that only reads how the host is. It holds no core seat:
+// it uses next to no CPU, and what it answers may be what a wait is for.
+func (c *Counter) Ask(ctx context.Context, cmd Cmd) (Result, error) {
+	return c.count(ctx, cmd, func() (Result, error) { return c.Exec(ctx, cmd) })
+}
+
+// count runs cmd by run, counting it and its CPU.
+func (c *Counter) count(ctx context.Context, cmd Cmd, run func() (Result, error)) (Result, error) {
 	if ctx.Err() != nil {
 		return Result{}, fmt.Errorf("%s: interrupted: %w", c.Name, context.Cause(ctx))
 	}
-	res, err := c.Exec(ctx, cmd)
+	res, err := run()
 	c.mu.Lock()
 	c.Processes++
 	c.CPU += res.CPU

@@ -53,7 +53,8 @@ func (c *still) After(d time.Duration) <-chan time.Time {
 
 type noLog struct{}
 
-func (noLog) Infof(string, ...any) {}
+func (noLog) Infof(string, ...any)  {}
+func (noLog) Errorf(string, ...any) {}
 
 // watch answers a Watch whose host's load is each of loads in turn, and how
 // often it was read.

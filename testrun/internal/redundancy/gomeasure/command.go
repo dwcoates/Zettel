@@ -114,6 +114,8 @@ func ParseArgs(argv []string, stderr io.Writer) (Args, error) {
 		return Args{}, fmt.Errorf("-out is required")
 	case a.Procs < 1:
 		return Args{}, fmt.Errorf("-procs must be at least 1, got %d", a.Procs)
+	case a.Procs > proc.WideProcs:
+		return Args{}, fmt.Errorf("-procs must be at most %d, the cores one process may hold seats for, got %d", proc.WideProcs, a.Procs)
 	case a.Jobs < 1:
 		return Args{}, fmt.Errorf("-jobs must be at least 1, got %d", a.Jobs)
 	case named != 1:
@@ -175,8 +177,8 @@ func fencedMeasure(ctx context.Context, cfg Config, exec proc.Exec, log *run.Log
 }
 
 // Command is `testrun redundancy go`: measure each package and write its
-// matrix.json and report.md under -out.
-func Command(ctx context.Context, log *run.Log, argv []string, exec proc.Exec) int {
+// matrix.json and report.md under -out, each process holding its core seats.
+func Command(ctx context.Context, log *run.Log, argv []string, exec proc.Exec, seats *proc.Seats) int {
 	if code := redundancy.RefusedAtNormalPriority(log); code != 0 {
 		return code
 	}
@@ -191,7 +193,7 @@ func Command(ctx context.Context, log *run.Log, argv []string, exec proc.Exec) i
 		return 1
 	}
 	defer remove()
-	a.Scratch = scratch
+	a.Scratch, a.Seats = scratch, seats
 	done, err := fencedMeasure(ctx, a.Config, exec, log)
 	for _, x := range done {
 		log.Infof("redundancy: %s", x.Summary())

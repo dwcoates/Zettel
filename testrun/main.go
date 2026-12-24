@@ -35,9 +35,6 @@ import (
 
 	testrunv1 "zettel/proto/testrun/v1"
 
-	"zettel/logging/hostcpu"
-	"zettel/logging/hostpower"
-	"zettel/logging/testgovernor"
 	"zettel/logging/zettelhome"
 
 	"zettel/testrun/internal/cli"
@@ -506,30 +503,9 @@ func runIn(ctx context.Context, log *run.Log, args cli.Args, self, histPath, roo
 		}
 	}()
 	if plan.Governed {
-		zettel, err := zettelhome.Resolve()
-		if err != nil {
-			return aborted("find the CPU governor's switch: %v", err)
+		if err := govern(background, host.Pool, ticker.C, log); err != nil {
+			return aborted("%v", err)
 		}
-		// The tests' own CPU: every process carrying the mark this run, and
-		// every other, sets on its units (cores.TestsCPU).
-		marked, err := proctable.NewMarked(cores.NestedEnv)
-		if err != nil {
-			return aborted("read the tests' own CPU for the CPU governor: %v", err)
-		}
-		testsCPU := &cores.TestsCPU{Scan: marked.Scan}
-		// Each unit's own CPU, by the tag the runner sets on every unit
-		// (cores.UnitEnv), so the governor counts a just-started unit once.
-		unitMarked, err := proctable.NewMarked(cores.UnitEnv)
-		if err != nil {
-			return aborted("read each unit's own CPU for the CPU governor: %v", err)
-		}
-		unitsCPU := &cores.TestsCPU{Scan: unitMarked.Scan}
-		// The host's power, which sets the governor's limits (cores.Limits).
-		power := &hostpower.Host{}
-		readPower := func() (cores.HostPower, error) {
-			return cores.ReadHostPower(power, power.EnergyMode, power.LidClosedAwake)
-		}
-		background.Go("the CPU governor", (&cores.Governor{Pool: host.Pool, NumCPU: runtime.NumCPU(), Read: hostcpu.Read, Tests: testsCPU.Read, Units: unitsCPU.ReadByMark, Power: readPower, Off: testgovernor.For(zettel).Off, Now: time.Now, Ticks: ticker.C, Log: log}).Run)
 	}
 	// EACH TEST'S CPU (cputime): measured only for a run that pushes its
 	// times, since every read scans the user's processes.
@@ -691,11 +667,11 @@ func redundancyCmd(log *run.Log, argv []string) int {
 	case "go":
 		ctx, stop := proc.Interrupted(context.Background())
 		defer stop()
-		return gomeasure.Command(ctx, log, argv[1:], proc.OSExec)
+		return measured(ctx, log, func(seats *proc.Seats) int { return gomeasure.Command(ctx, log, argv[1:], proc.OSExec, seats) })
 	case "vitest":
 		ctx, stop := proc.Interrupted(context.Background())
 		defer stop()
-		return vitestmeasure.Command(ctx, log, argv[1:], proc.OSExec)
+		return measured(ctx, log, func(seats *proc.Seats) int { return vitestmeasure.Command(ctx, log, argv[1:], proc.OSExec, seats) })
 	case "report":
 		return redundancy.ReportCommand(log, argv[1:], os.Stdout)
 	case "prune":
