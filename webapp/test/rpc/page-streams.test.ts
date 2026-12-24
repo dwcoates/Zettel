@@ -1719,6 +1719,48 @@ describe("a planned ending of the page's stream", () => {
     footer.cancel();
     ctx.quiesce();
   });
+
+  /** The attach frame of a daemon serving another webapp build. */
+  function attachedToAnotherBuild(): WatchPageResponse {
+    return create(WatchPageResponseSchema, {
+      frame: { case: "attached", value: create(PageAttachedSchema, { webappBuild: "another-build" }) },
+    });
+  }
+
+  const waiting: { name: string; frames: WatchPageResponse[] }[] = [
+    { name: "a reload", frames: [attachedToAnotherBuild()] },
+    { name: "the first attach", frames: [] },
+  ];
+
+  it.each(waiting)("ends a subscription waiting on $name as planned, and makes it on the next attachment", async ({ frames }) => {
+    // Arrange: the subscription waits, for the page holds no attachment.
+    const h = captureLogRecords();
+    const { client, daemon } = fakeDaemon();
+    const sink = new RecordingSink();
+    const ctx = contextFor(client, sink);
+    await settle();
+    for (const frame of frames) daemon.send(frame);
+    await settle();
+    const footer = holdFooter(ctx);
+    await settle();
+
+    // Act: the daemon stands down as planned, and the next one attaches the page.
+    daemon.send(pageEnding());
+    daemon.endPageStream();
+    await settle();
+    daemon.send(attached(2n));
+    await settle();
+
+    // Assert: it ended once, was made on the next attachment alone, and
+    // nothing was filed or recorded as an error.
+    expect(footer.ends()).toBe(1);
+    expect(daemon.subscribes.map((req) => req.attachment?.sequence)).toEqual([2n]);
+    expect(sink.reported).toEqual([]);
+    const records = await forwardedRecords(h);
+    expect(records.filter((r) => r.level.case === "error").map((r) => r.operation)).toEqual([]);
+    footer.cancel();
+    ctx.quiesce();
+  });
 });
 
 describe("a page nobody sees", () => {

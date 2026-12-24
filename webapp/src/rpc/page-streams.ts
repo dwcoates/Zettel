@@ -61,7 +61,10 @@
  * stream is ended with a `PlannedReopen`, which reopens it under the next
  * attachment filing nothing; a bare close would read as a stream that
  * stopped on its own, which files `daemon_unreachable` at ERROR for every
- * subscription on every handover.
+ * subscription on every handover. A subscription still WAITING on the
+ * attachment ends the same way: a page attached to a daemon of another webapp
+ * build waits there until its reload, and the sidebar filed three failures
+ * when such a daemon stood down first (2026-12-24 03:07:51).
  *
  * A PAGE NOBODY SEES ATTACHES AGAIN AND ASKS FOR NOTHING ELSE. Once the
  * page's stream has ended, a page that is not seen (page-seen.ts) is DORMANT:
@@ -603,13 +606,15 @@ export function startPageStreams(ctx: PageStreamContext, page: string, options: 
    * The page's stream ended: every subscription on it ends with it, and the
    * next `watch()` waits on the NEXT generation's attachment rather than on a
    * promise that has already settled. PLANNED is a stream the daemon ended
-   * with its `ending`: each subscription then reopens as planned.
+   * with its `ending`: each subscription then reopens as planned, whether it
+   * was open or still waiting on the attachment.
    */
   function detach(planned: boolean): void {
     attachedNow = false;
-    attachment.reject(new PageDetached(page));
+    const plannedEnd = planned ? new PlannedReopen("the page's daemon ended its stream as planned") : undefined;
+    attachment.reject(plannedEnd ?? new PageDetached(page));
     for (const [, queue] of subscriptions) {
-      if (planned) queue.fail(new PlannedReopen("the page's daemon ended its stream as planned"));
+      if (plannedEnd !== undefined) queue.fail(plannedEnd);
       else queue.close();
     }
     subscriptions.clear();
