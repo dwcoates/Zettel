@@ -684,21 +684,43 @@ func terminalFixture(item any) *conversationv1.AgentActivity {
 // through agent_update.serveable_frame.agent_item — so a caller had to guess
 // the top of the path the store had already computed for it.
 func TestClassifyBlamesAFullEnvelopePath(t *testing.T) {
-	// Arrange
-	entry := pageEntry("w", "u", "agent-1", frameItem(&conversationv1.AgentFrame{
+	frameWithNoAgent := frameItem(&conversationv1.AgentFrame{
 		Result: &conversationv1.AgentFrame_Update{Update: proseUpdate("act-1")},
-	}))
-
-	// Act
-	_, err := classify(entry, 0)
-
-	// Assert
-	if err == nil {
-		t.Fatal("classify accepted a frame with no agent id")
+	})
+	tests := []struct {
+		name  string
+		entry *storev1.StoreEntry
+		want  string
+	}{
+		{
+			name:  "an agent update that decides no pageability",
+			entry: agentUpdateEntry("w", "u", &storev1.StoreAgentUpdate{}),
+			want:  "entries[0].agent_update",
+		},
+		{
+			name:  "a page line that names no book",
+			entry: pageEntry("w", "u", "", frameWithNoAgent),
+			want:  "entries[0].agent_update.serveable_frame.page_agent_id",
+		},
+		{
+			name:  "a frame with no agent id",
+			entry: pageEntry("w", "u", "agent-1", frameWithNoAgent),
+			want:  "entries[0].agent_update.serveable_frame.agent_item.agent_frame.agent_id",
+		},
 	}
-	const want = "entries[0].agent_update.serveable_frame.agent_item.agent_frame.agent_id"
-	if got := RefusalField(err); got != want {
-		t.Fatalf("the refusal blames field %q, want the full envelope path %q", got, want)
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			// Act
+			_, err := classify(tc.entry, 0)
+
+			// Assert
+			if err == nil {
+				t.Fatal("classify accepted the entry")
+			}
+			if got := RefusalField(err); got != tc.want {
+				t.Fatalf("the refusal blames field %q, want the full envelope path %q", got, tc.want)
+			}
+		})
 	}
 }
 

@@ -151,9 +151,7 @@ func (s *Server) rpcLogger(procedure string, header http.Header) *logging.Logger
 //
 // THE STORAGE LAYER'S RECORDS NEED IT TOO. Its logger is built once at boot and
 // belongs to the process, so without this a db record could never say which call
-// it belonged to — and "no statement ran for this request" would be
-// unassertable, which is exactly the hole that made the suite's
-// no-database-touch check vacuous.
+// it belonged to.
 func correlated(ctx context.Context, header http.Header) context.Context {
 	return logging.ContextWithRequestID(ctx, header.Get(RequestIDHeader))
 }
