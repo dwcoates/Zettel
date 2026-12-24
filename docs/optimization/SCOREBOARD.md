@@ -256,3 +256,4 @@ Goals, for gates with the governor off:
   seat-seconds over the open seats.
 - Time in which no unit runs: from 60 to 80s in a full main gate to 15s or less.
 - The planner's predicted time within 15% of the measured one.
+| 4 Waits, `test-waits` | No Go unit test waits 0.15 s or more (51 do); no one-shot timer of 10 ms or more fires in a passing test without a declared reason; no polls of our own processes in Go test code (37 tickers). Integration and e2e wall goals follow the first timer census. The design is `WAITS.md` | | |
