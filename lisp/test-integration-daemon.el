@@ -108,10 +108,11 @@ holds it for the lifetime of its process and the kernel frees it when
 that process ends, so the fake\='s own process liveness is the answer."
   (declare (indent 1) (debug (symbolp body)))
   `(cl-letf (((symbol-function 'zettel-workspace--frontend-probe-boot-claim)
-              (lambda (_binary _state-dir)
-                (if (process-live-p (zettel-workspace-itest-daemon-process ,daemon))
-                    zettel-workspace-daemon--claim-held-status
-                  zettel-workspace-daemon--claim-free-status))))
+              (lambda (_binary _state-dir on-exit)
+                (funcall on-exit
+                         (if (process-live-p (zettel-workspace-itest-daemon-process ,daemon))
+                             zettel-workspace-daemon--claim-held-status
+                           zettel-workspace-daemon--claim-free-status)))))
      ,@body))
 
 (defun zettel-workspace-itest-daemon--take-departure-tick ()
