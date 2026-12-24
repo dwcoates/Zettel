@@ -12,6 +12,7 @@ import (
 	kinds "zettel/daemon/internal/detachedkindtest"
 	"zettel/daemon/internal/feedid"
 	"zettel/daemon/internal/ids"
+	"zettel/daemon/internal/storereader"
 	"zettel/daemon/internal/wsm"
 )
 
@@ -342,17 +343,19 @@ func TestFindRowTellsAShellThatIsGoneFromOneItCouldNotLookFor(t *testing.T) {
 		// failFrom is the first read that fails, 0 for none. The main agent's
 		// five entries are read in three pages.
 		failFrom int
+		failWith error
 		want     error
 	}{
 		{name: "every agent's pages were read", want: ErrTargetNotFound},
 		{name: "a subagent's pages could not be", failFrom: 4, want: ErrHistoryUnavailable},
+		{name: "the store holds nothing for a subagent", failFrom: 4, failWith: &storereader.Refusal{Arm: storereader.ArmUnknownAgent}, want: ErrTargetNotFound},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
 			// Arrange
 			h := newHarness(t)
 			store, _ := nestedShell(h)
-			store.failFrom = tc.failFrom
+			store.failFrom, store.failWith = tc.failFrom, tc.failWith
 
 			// Act
 			err := h.resolver.FindRow(context.Background(), testWorkspace, absent)

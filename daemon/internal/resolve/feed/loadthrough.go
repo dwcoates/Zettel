@@ -12,6 +12,7 @@ import (
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/feedid"
 	"zettel/daemon/internal/ids"
+	"zettel/daemon/internal/storereader"
 )
 
 // ErrTargetNotFound is a LoadThrough whose walk reached the conversation's
@@ -75,7 +76,8 @@ func (r *resolver) FindRow(ctx context.Context, ws ids.WorkspaceID, row *fronten
 	}
 	// AN AGENT'S BOOK NAMES THE AGENTS IT STARTED, so the agents are read again
 	// after each one, until every agent known has been walked. One book that
-	// could not be read leaves the row untold rather than gone.
+	// could not be read leaves the row untold rather than gone. An agent the
+	// store holds nothing for has no page to draw the row, now or later.
 	unread, walked := error(nil), map[string]bool{}
 	for {
 		switch {
@@ -88,7 +90,9 @@ func (r *resolver) FindRow(ctx context.Context, ws ids.WorkspaceID, row *fronten
 		if !more {
 			break
 		}
-		err = walk(book)
+		if err = walk(book); storereader.IsUnknownAgent(err) {
+			err = ErrTargetNotFound
+		}
 	}
 	if unread != nil {
 		return unread
