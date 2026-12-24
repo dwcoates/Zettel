@@ -243,6 +243,7 @@ on the expected use of units that had just started, while the tests used 6.8 of
 the 11.2 cores allowed. For 51s of those 57 a unit had ended within the last 3s,
 so its use was still in the governor's 3-second average. An ended unit's use now
 leaves the count at the next read, once no process of the unit is left. Unit tested only: the governor stays off, so no run has
+leaves the count at once. Unit tested only: the governor stays off, so no run has
 measured it. Two other suspicions about the governor cost nothing in that journal and
 are left as they are: a decision takes 0.6ms at the median and every start wakes the
 next one, so 1,162 admitting decisions stood for 4s in all, and no unit was ever
