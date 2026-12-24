@@ -38,9 +38,17 @@ import (
 // While one still exits, a sibling no read saw may pay its debt, which
 // understates the count until the exiting one is reaped.
 //
-// Accepted: a process whose parent died without waiting for it is reaped by
-// launchd, so the debt it leaves an older ancestor is paid by that ancestor's
-// next children instead, and the count is short by it.
+// It rests on two properties of the scan: a parent's CPU is read before its
+// child's, so no scan holds a child beside a parent that already reaped it,
+// and a marked process is in every scan from its first until it exits.
+//
+// Accepted, because the kernel says nothing of either:
+//   - a process whose parent died without waiting for it is reaped by launchd,
+//     so the debt it leaves an older ancestor is paid by that ancestor's next
+//     children instead, and the count is short by it;
+//   - a process reaped by an UNMARKED one (started with a cleared environment)
+//     leaves no debt, so a marked ancestor that reaps the unmarked one in turn
+//     counts it a second time.
 //
 // The very first read only takes the baseline.
 //

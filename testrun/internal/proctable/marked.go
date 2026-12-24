@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"path/filepath"
+	"slices"
 	"strings"
 	"syscall"
 	"time"
@@ -73,7 +74,11 @@ type Marked struct {
 	marks map[int]mark
 }
 
-// Scan answers every marked process alive now, and its CPU.
+// Scan answers every marked process alive now, and its CPU, the oldest first.
+//
+// THE CPU IS READ OLDEST FIRST, so a parent's always before its child's. A
+// child reaped while the scan runs is then never answered beside a parent that
+// already holds its use: read the other way round, both were counted.
 func (m *Marked) Scan() ([]Usage, error) {
 	if m.marks == nil {
 		m.marks = map[int]mark{}
@@ -83,7 +88,7 @@ func (m *Marked) Scan() ([]Usage, error) {
 		return nil, fmt.Errorf("list the processes: %w", err)
 	}
 	alive := make(map[int]bool, len(pids))
-	var out []Usage
+	var found []Usage
 	for _, pid := range pids {
 		if pid <= 0 {
 			continue
@@ -100,22 +105,28 @@ func (m *Marked) Scan() ([]Usage, error) {
 			continue
 		}
 		alive[pid] = true
-		found, err := m.marked(pid, rec)
+		mark, err := m.marked(pid, rec)
 		if err != nil {
 			return nil, err
 		}
-		if !found.marked {
+		if !mark.marked {
 			continue
 		}
-		own, children, err := m.k.rusage(pid)
+		found = append(found, Usage{Pid: pid, Ppid: rec.Ppid, Start: rec.Start, Mark: mark.value, Program: mark.program})
+	}
+	slices.SortStableFunc(found, func(a, b Usage) int { return a.Start.Compare(b.Start) })
+	var out []Usage
+	for _, p := range found {
+		own, children, err := m.k.rusage(p.Pid)
 		if errors.Is(err, syscall.ESRCH) {
-			delete(alive, pid)
+			delete(alive, p.Pid)
 			continue
 		}
 		if err != nil {
-			return nil, fmt.Errorf("read pid %d's CPU: %w", pid, err)
+			return nil, fmt.Errorf("read pid %d's CPU: %w", p.Pid, err)
 		}
-		out = append(out, Usage{Pid: pid, Ppid: rec.Ppid, Start: rec.Start, Mark: found.value, Program: found.program, Own: own, Children: children})
+		p.Own, p.Children = own, children
+		out = append(out, p)
 	}
 	for pid := range m.marks {
 		if !alive[pid] {
