@@ -11,10 +11,10 @@ import (
 	loginv1 "zettel/proto/login/v1"
 	"zettel/proto/login/v1/loginv1connect"
 
-	"zettel/daemon/internal/clock"
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/h2cclient"
 	"zettel/daemon/internal/hostshortage"
+	"zettel/logging/clock"
 )
 
 // Operations the client's records carry.

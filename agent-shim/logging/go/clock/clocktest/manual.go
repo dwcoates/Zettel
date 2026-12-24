@@ -4,7 +4,7 @@ import (
 	"sync"
 	"time"
 
-	"zettel/daemon/internal/clock"
+	"zettel/logging/clock"
 )
 
 // Manual is the one hand-driven clock.Scheduler for tests: it never moves on
@@ -42,7 +42,7 @@ func (c *Manual) Now() time.Time {
 }
 
 // AfterFunc records the callback rather than running it.
-func (c *Manual) AfterFunc(d time.Duration, f func()) clock.Timer {
+func (c *Manual) AfterFunc(d time.Duration, f func()) clock.Callback {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	t := &manualTimer{at: c.now.Add(d), f: f}

@@ -8,10 +8,10 @@ import (
 	"crypto/rand"
 	"errors"
 	"sync"
-	"time"
 
 	"connectrpc.com/connect"
 
+	"zettel/logging/clock"
 	conversationv1 "zettel/proto/conversation/v1"
 	zettelv1 "zettel/proto/zettel/v1"
 
@@ -161,7 +161,7 @@ func (s *server) standHeld(ctx context.Context, log dlog.Logger, parent ids.Work
 	if bound <= 0 {
 		bound = workspace.DefaultForkHoldBound
 	}
-	timer := time.NewTimer(bound)
+	timer := clock.System{}.NewTimer(bound)
 	defer timer.Stop()
 	fields := dlog.Context{"parent": string(parent), "bound": bound.String()}
 	select {

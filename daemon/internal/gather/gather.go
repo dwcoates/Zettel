@@ -45,7 +45,6 @@ import (
 	zettelv1 "zettel/proto/zettel/v1"
 
 	"zettel/daemon/internal/briefprompt"
-	"zettel/daemon/internal/clock"
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/inflight"
@@ -53,6 +52,7 @@ import (
 	"zettel/daemon/internal/noticeloop"
 	"zettel/daemon/internal/prompthandler"
 	"zettel/daemon/internal/wsm"
+	"zettel/logging/clock"
 )
 
 // op is the operation every record of this package carries.

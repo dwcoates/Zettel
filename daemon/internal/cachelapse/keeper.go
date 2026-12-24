@@ -79,7 +79,6 @@ import (
 	zettelv1 "zettel/proto/zettel/v1"
 
 	"zettel/daemon/internal/bringup"
-	"zettel/daemon/internal/clock"
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/drain"
 	"zettel/daemon/internal/hostshortage"
@@ -89,6 +88,7 @@ import (
 	"zettel/daemon/internal/sessionwhy"
 	"zettel/daemon/internal/shimclient"
 	"zettel/daemon/internal/wsm"
+	"zettel/logging/clock"
 )
 
 // The operations this package records under.

@@ -7,10 +7,10 @@ import (
 	"os"
 	"strings"
 
-	"zettel/daemon/internal/clock"
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/hostshortage"
 	"zettel/daemon/internal/inflight"
+	"zettel/logging/clock"
 )
 
 // opFollow is the operation a follow's own records carry.

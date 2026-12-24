@@ -11,13 +11,13 @@ import (
 	"testing"
 	"time"
 
-	"zettel/daemon/internal/clock/clocktest"
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/restarttiming"
 	"zettel/daemon/internal/restarttiming/restarttimingtest"
 	"zettel/daemon/internal/shimclient"
 	"zettel/daemon/internal/wsm"
+	"zettel/logging/clock/clocktest"
 )
 
 const testOp = "daemon.test.bring_up"

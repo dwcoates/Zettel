@@ -7,6 +7,7 @@ import (
 	"slices"
 	"time"
 
+	"zettel/logging/clock"
 	conversationv1 "zettel/proto/conversation/v1"
 	shimv1 "zettel/proto/shim/v1"
 
@@ -441,7 +442,7 @@ func (f *Fleet) HoldForkPoint(ctx context.Context, log dlog.Logger, parent ids.W
 // between, so its bring-up or adoption can finish. A shim still unconnected at
 // the bound refuses the fork.
 func (f *Fleet) onceConnected(ctx context.Context, log dlog.Logger, parent ids.WorkspaceID, ask func() error) error {
-	bound := time.NewTimer(f.forkConnectBound)
+	bound := clock.System{}.NewTimer(f.forkConnectBound)
 	defer bound.Stop()
 	for waited, expired := false, false; ; {
 		// TAKEN BEFORE THE LOOK, so a connection made after it is not missed.

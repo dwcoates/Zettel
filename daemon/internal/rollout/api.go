@@ -33,7 +33,6 @@ import (
 
 	"zettel/daemon/internal/bounce"
 	"zettel/daemon/internal/bringup"
-	"zettel/daemon/internal/clock"
 	"zettel/daemon/internal/creategate"
 	"zettel/daemon/internal/deployprogress"
 	"zettel/daemon/internal/dlog"
@@ -47,6 +46,7 @@ import (
 	"zettel/daemon/internal/sessionwatcher"
 	"zettel/daemon/internal/shimclient"
 	"zettel/daemon/internal/wsm"
+	"zettel/logging/clock"
 )
 
 // RelaunchReason names why the bounce engine was invoked. The engine is one
@@ -990,7 +990,7 @@ type Resumed struct {
 	Cold *conversationv1.SessionCold
 }
 
-// Clock is the controller's view of time; see internal/clock.
+// Clock is the controller's view of time; see zettel/logging/clock.
 type Clock = clock.Clock
 
 // SystemClock is the production Clock.

@@ -27,7 +27,6 @@ import (
 	"zettel/daemon/internal/children"
 	"zettel/daemon/internal/classifier"
 	"zettel/daemon/internal/classifierupdate"
-	"zettel/daemon/internal/clock"
 	"zettel/daemon/internal/commandcatalog"
 	"zettel/daemon/internal/composermentions"
 	"zettel/daemon/internal/composerselections"
@@ -89,6 +88,7 @@ import (
 	"zettel/daemon/internal/wifirpc"
 	"zettel/daemon/internal/wifitranslate"
 	"zettel/daemon/internal/zettelsession"
+	"zettel/logging/clock"
 
 	"zettel/daemon/internal/learnclient"
 	"zettel/daemon/internal/prompthandler"

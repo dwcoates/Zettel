@@ -14,7 +14,6 @@ import (
 
 	watcherv1 "zettel/proto/watcher/v1"
 
-	"zettel/daemon/internal/clock/clocktest"
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ghclient"
 	"zettel/daemon/internal/ghrefs"
@@ -24,6 +23,7 @@ import (
 	"zettel/daemon/internal/watcherstore"
 	"zettel/daemon/internal/watcherstore/watcherstoretest"
 	"zettel/daemon/internal/wsm"
+	"zettel/logging/clock/clocktest"
 )
 
 // GITHUB IS NEVER CALLED: fakeGH answers each path from a script, and the

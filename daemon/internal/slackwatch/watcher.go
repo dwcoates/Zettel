@@ -29,7 +29,6 @@ import (
 	"sync"
 	"time"
 
-	"zettel/daemon/internal/clock"
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/gnsclient"
 	"zettel/daemon/internal/hotspotpace"
@@ -37,6 +36,7 @@ import (
 	"zettel/daemon/internal/inflight"
 	"zettel/daemon/internal/watcherhost"
 	"zettel/daemon/internal/watcherstore"
+	"zettel/logging/clock"
 )
 
 // The operations this package records under.

@@ -18,12 +18,12 @@ import (
 	"context"
 	"errors"
 
-	"zettel/daemon/internal/clock"
 	"zettel/daemon/internal/ctxend"
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/hostshortage"
 	"zettel/daemon/internal/kernelevent"
 	"zettel/daemon/internal/wsm"
+	"zettel/logging/clock"
 	"zettel/logging/logsite"
 )
 

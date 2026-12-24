@@ -4,11 +4,11 @@ import (
 	"sync"
 	"time"
 
-	"zettel/daemon/internal/clock"
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/headless"
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/inflight"
+	"zettel/logging/clock"
 )
 
 // opReady files the records of the classifier process kept ready.
@@ -60,7 +60,7 @@ type waiting struct {
 	turn ids.TurnID
 	// edited is when that was.
 	edited time.Time
-	idle   clock.Timer
+	idle   clock.Callback
 }
 
 // start makes a process ready behind ws's running turn, or keeps the one that

@@ -8,7 +8,7 @@ import (
 	"sync"
 	"testing"
 	"time"
-	"zettel/daemon/internal/clock/clocktest"
+	"zettel/logging/clock/clocktest"
 
 	"google.golang.org/protobuf/reflect/protoreflect"
 

@@ -16,7 +16,6 @@ import (
 
 	"zettel/daemon/integration/fakeshim/shimfacts"
 	"zettel/daemon/integration/fakestore"
-	"zettel/daemon/internal/clock"
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/feedid"
 	"zettel/daemon/internal/ids"
@@ -27,6 +26,7 @@ import (
 	"zettel/daemon/internal/sessionwatcher"
 	"zettel/daemon/internal/sessionwatcher/watchtest"
 	"zettel/daemon/internal/vocab"
+	"zettel/logging/clock"
 )
 
 // goldensDir is the scenario goldens, from this package's directory.

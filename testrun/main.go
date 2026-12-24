@@ -30,6 +30,7 @@ import (
 	"syscall"
 	"time"
 
+	"zettel/logging/clock"
 	testrunv1 "zettel/proto/testrun/v1"
 
 	"zettel/logging/fdcap"
@@ -194,7 +195,7 @@ func runnerCmd(argv []string) int {
 	// THE HOST'S FILE TABLE IS WATCHED FOR THE WHOLE RUN, from before its RAM
 	// disk to past its release: a run that failed while it was full exits as
 	// a host fault, never as failed tests (hostfiles).
-	ticks := time.NewTicker(hostfiles.Every)
+	ticks := clock.System{}.NewTicker(hostfiles.Every)
 	defer ticks.Stop()
 	files := hostfiles.New(log)
 	stop := files.Start(ticks.C)

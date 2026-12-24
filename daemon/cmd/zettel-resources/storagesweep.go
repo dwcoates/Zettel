@@ -12,10 +12,10 @@ import (
 
 	"golang.org/x/sys/unix"
 
-	"zettel/daemon/internal/clock"
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/stateroot"
 	"zettel/daemon/internal/storagesweep"
+	"zettel/logging/clock"
 	"zettel/logging/zettelhome"
 )
 

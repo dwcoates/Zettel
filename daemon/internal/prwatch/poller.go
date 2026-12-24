@@ -11,7 +11,6 @@ import (
 	"zettel/logging/logsite"
 	watcherv1 "zettel/proto/watcher/v1"
 
-	"zettel/daemon/internal/clock"
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ghclient"
 	"zettel/daemon/internal/hotspotpace"
@@ -19,6 +18,7 @@ import (
 	"zettel/daemon/internal/untoldnotice"
 	"zettel/daemon/internal/watcherhost"
 	"zettel/daemon/internal/watcherstore"
+	"zettel/logging/clock"
 )
 
 // The operations this package records under.

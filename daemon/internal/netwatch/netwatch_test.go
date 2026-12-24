@@ -8,8 +8,8 @@ import (
 	"testing"
 	"time"
 
-	"zettel/daemon/internal/clock/clocktest"
 	"zettel/daemon/internal/dlog"
+	"zettel/logging/clock/clocktest"
 )
 
 // fakeSource answers the changes and errors a test feeds it, one per Next.

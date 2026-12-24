@@ -24,9 +24,9 @@ import (
 	"sync"
 
 	"zettel/daemon/internal/changesignal"
-	"zettel/daemon/internal/clock"
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/hostshortage"
+	"zettel/logging/clock"
 )
 
 const opWatch = "daemon.netwatch"

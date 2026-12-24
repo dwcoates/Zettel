@@ -8,11 +8,11 @@ import (
 	"testing"
 	"time"
 
-	"zettel/daemon/internal/clock/clocktest"
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/envc"
 	"zettel/daemon/internal/headless"
 	"zettel/daemon/internal/prompts"
+	"zettel/logging/clock/clocktest"
 )
 
 func TestVendorJudgeTakesTheFastPathWithoutAskingTheGuard(t *testing.T) {

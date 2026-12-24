@@ -8,10 +8,10 @@ import (
 	"testing"
 	"time"
 
-	"zettel/daemon/internal/clock/clocktest"
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/health"
 	"zettel/daemon/internal/ids"
+	"zettel/logging/clock/clocktest"
 )
 
 // scriptedProbe answers each Probe with the next of its answers, and counts.

@@ -13,7 +13,6 @@ import (
 
 	"zettel/daemon/internal/bounce"
 	"zettel/daemon/internal/briefprompt/briefprompttest"
-	"zettel/daemon/internal/clock/clocktest"
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/feedid"
 	"zettel/daemon/internal/gitclient"
@@ -24,6 +23,7 @@ import (
 	"zettel/daemon/internal/repodivergence"
 	"zettel/daemon/internal/workspace"
 	"zettel/daemon/internal/wsm"
+	"zettel/logging/clock/clocktest"
 )
 
 // GIT IS NEVER CALLED: fakeGit answers from a script and records each

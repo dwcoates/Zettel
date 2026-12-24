@@ -11,7 +11,7 @@ import (
 
 	"zettel/daemon/internal/appfreeze"
 	"zettel/daemon/internal/childproc"
-	"zettel/daemon/internal/clock"
+	"zettel/logging/clock"
 )
 
 // The install skill's two verbs. They are run by hand from a shell

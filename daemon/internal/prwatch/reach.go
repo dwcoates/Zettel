@@ -8,9 +8,9 @@ import (
 	"time"
 
 	"zettel/daemon/internal/backoff"
-	"zettel/daemon/internal/clock"
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ghclient"
+	"zettel/logging/clock"
 )
 
 // opReach is the operation the watcher's back-off is recorded under.

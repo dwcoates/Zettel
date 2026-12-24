@@ -40,6 +40,7 @@ import (
 	"zettel/daemon/internal/protoarm"
 	"zettel/daemon/internal/rollout"
 	"zettel/daemon/internal/wsm"
+	"zettel/logging/clock"
 )
 
 const op = "daemon.promptroute"
@@ -226,7 +227,7 @@ func (r *Router) forward(ctx context.Context, address string, ws ids.WorkspaceID
 	})
 	req.Header().Set(daemonpeers.ForwardedHeader, "1")
 	req.Header().Set(DaemonPromptHeader, "1")
-	ctx, cancel := context.WithTimeout(ctx, r.deps.ForwardBound)
+	ctx, cancel := clock.System{}.WithTimeout(ctx, r.deps.ForwardBound)
 	defer cancel()
 	client := connect.NewClient[zettelv1.SubmitPromptRequest, zettelv1.SubmitPromptResponse](
 		r.deps.Client, "http://"+address+zettelv1connect.ZettelSubmitPromptProcedure)

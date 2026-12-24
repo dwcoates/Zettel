@@ -40,7 +40,6 @@ import (
 	"zettel/logging/buildreport"
 	"zettel/logging/metrics"
 
-	"zettel/daemon/internal/clock"
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/envc"
 	"zettel/daemon/internal/headless"
@@ -50,6 +49,7 @@ import (
 	"zettel/daemon/internal/servicemain"
 	"zettel/daemon/internal/stateroot"
 	"zettel/daemon/internal/vendorcall"
+	"zettel/logging/clock"
 	"zettel/logging/zettelhome"
 )
 

@@ -34,6 +34,7 @@ import (
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/proccpu"
 	"zettel/logging/childgroup"
+	"zettel/logging/clock"
 )
 
 const (
@@ -94,7 +95,7 @@ var checkoutWatcher = hostWatcher()
 func hostWatcher() watcher {
 	return watcher{
 		ticks: func() (<-chan time.Time, func()) {
-			t := time.NewTicker(checkoutSampleEvery)
+			t := clock.System{}.NewTicker(checkoutSampleEvery)
 			return t.C, t.Stop
 		},
 		now: time.Now,
@@ -308,7 +309,7 @@ func resolvedPath(path string) string {
 // whether or not the caller's context still stands: a cancelled add leaves the
 // most behind.
 func (c *client) discardFailedAdd(ctx context.Context, operation string, before added, cause error) error {
-	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), cleanupBound)
+	ctx, cancel := clock.System{}.WithTimeout(context.WithoutCancel(ctx), cleanupBound)
 	defer cancel()
 	log := c.forWorktree(before.worktreeDir)
 	fields := dlog.Context{

@@ -5,9 +5,9 @@ import (
 	"errors"
 	"testing"
 	"time"
-	"zettel/daemon/internal/clock/clocktest"
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/vendorcall"
+	"zettel/logging/clock/clocktest"
 
 	"zettel/daemon/internal/envc"
 	"zettel/daemon/internal/headless"

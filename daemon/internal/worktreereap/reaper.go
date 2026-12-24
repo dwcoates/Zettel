@@ -38,12 +38,12 @@ import (
 	"path/filepath"
 	"time"
 
-	"zettel/daemon/internal/clock"
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/gitclient"
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/sweepguard"
 	"zettel/daemon/internal/wsrecord"
+	"zettel/logging/clock"
 	"zettel/logging/logsite"
 )
 

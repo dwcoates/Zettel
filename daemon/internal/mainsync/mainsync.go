@@ -61,7 +61,6 @@ import (
 
 	"zettel/daemon/internal/bounce"
 	"zettel/daemon/internal/briefprompt"
-	"zettel/daemon/internal/clock"
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/gitclient"
 	"zettel/daemon/internal/ids"
@@ -73,6 +72,7 @@ import (
 	"zettel/daemon/internal/repodivergence"
 	"zettel/daemon/internal/workspace"
 	"zettel/daemon/internal/wsm"
+	"zettel/logging/clock"
 	"zettel/logging/logsite"
 )
 

@@ -6,8 +6,8 @@ import (
 	"testing"
 	"time"
 
-	"zettel/daemon/internal/clock"
-	"zettel/daemon/internal/clock/clocktest"
+	"zettel/logging/clock"
+	"zettel/logging/clock/clocktest"
 )
 
 // repeatKey keys the value a test hands Repeat through its context.

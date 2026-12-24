@@ -28,14 +28,14 @@ import (
 	"path/filepath"
 	"time"
 
-	"zettel/daemon/internal/clock"
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/kernelevent"
 	"zettel/daemon/internal/shimsocket"
+	"zettel/logging/clock"
 )
 
-// Clock is this package's view of time; see internal/clock.
+// Clock is this package's view of time; see zettel/logging/clock.
 type Clock = clock.Clock
 
 // SystemClock is the production Clock.

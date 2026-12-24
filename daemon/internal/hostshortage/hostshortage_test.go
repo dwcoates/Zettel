@@ -10,8 +10,8 @@ import (
 	"testing"
 	"time"
 
-	"zettel/daemon/internal/clock/clocktest"
 	"zettel/daemon/internal/dlog"
+	"zettel/logging/clock/clocktest"
 )
 
 func TestIs(t *testing.T) {

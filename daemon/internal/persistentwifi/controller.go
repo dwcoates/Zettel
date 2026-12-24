@@ -13,11 +13,11 @@ import (
 
 	"google.golang.org/protobuf/proto"
 
-	"zettel/daemon/internal/clock"
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/kernelevent"
 	"zettel/daemon/internal/protoarm"
 	"zettel/daemon/internal/publish"
+	"zettel/logging/clock"
 )
 
 // Operations every record of this package carries.

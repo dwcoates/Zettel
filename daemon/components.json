@@ -270,8 +270,6 @@
         "internal/backoff",
         "internal/changesignal",
         "internal/childproc",
-        "internal/clock",
-        "internal/clock/clocktest",
         "internal/ctxend",
         "internal/dirpath",
         "internal/dlog",

@@ -15,7 +15,6 @@ import (
 	conversationv1 "zettel/proto/conversation/v1"
 	shimv1 "zettel/proto/shim/v1"
 
-	"zettel/daemon/internal/clock/clocktest"
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/drain"
 	"zettel/daemon/internal/hostshortage"
@@ -26,6 +25,7 @@ import (
 	"zettel/daemon/internal/netstate"
 	"zettel/daemon/internal/sessionwhy"
 	"zettel/daemon/internal/wsm"
+	"zettel/logging/clock/clocktest"
 )
 
 const theWorkspace ids.WorkspaceID = "ws-backlogged"

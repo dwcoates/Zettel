@@ -1,0 +1,539 @@
+package clocktest
+
+import (
+	"container/heap"
+	"context"
+	"fmt"
+	"slices"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+
+	"zettel/logging/clock"
+	"zettel/logging/clock/census"
+)
+
+// Fake is a whole clock.Source that a test drives. It stands still until the
+// test calls Advance, so a wait ends only because the test said so, and a test
+// of a 30-minute window takes no time.
+//
+// THE TEST SEES A WAIT BEFORE IT MOVES TIME PAST IT. The code under test often
+// waits on a goroutine of its own, so a test that advanced at once could move
+// the clock before the wait was there to end. AwaitArmed blocks until it is.
+//
+// Channels hold what clock.System's hold: a timer or ticker keeps at most one
+// value, and none of an earlier wait is received after Stop or Reset. A wait
+// of no length is over as it is armed, except a callback, which always runs in
+// an Advance.
+type Fake struct {
+	t testing.TB
+
+	mu sync.Mutex
+	// changed is told whenever a wait is armed.
+	changed *sync.Cond
+	now     time.Time
+	waits   waitHeap
+	armed   int
+	// armBound is AwaitArmed's bound: armBound but in its own tests.
+	armBound time.Duration
+}
+
+var _ clock.Source = (*Fake)(nil)
+
+// NewFake is a clock standing at now, whose AwaitArmed fails t.
+func NewFake(t testing.TB, now time.Time) *Fake {
+	f := &Fake{t: t, now: now, armBound: armBound}
+	f.changed = sync.NewCond(&f.mu)
+	return f
+}
+
+// wait is one armed wait: what happens at an instant.
+type wait struct {
+	kind census.Kind
+	// site is the function that armed it, for AwaitArmed's failure.
+	site string
+	d    time.Duration
+	at   time.Time
+	// every is a ticker's period, zero for every other wait.
+	every time.Duration
+	// order breaks the tie of two waits due at one instant: first armed,
+	// first fired.
+	order int
+	// c is the channel of a timer or a ticker, which is sent on under the
+	// clock's lock, so a Stop never races a value in. Every other wait has
+	// run instead, called without the lock, so a callback may use the clock.
+	c   channel
+	run func()
+	// place is the wait's index in the heap, or -1 when it is not armed.
+	place int
+}
+
+// waitHeap is the armed waits, the first due on top.
+type waitHeap []*wait
+
+func (h waitHeap) Len() int { return len(h) }
+func (h waitHeap) Less(i, j int) bool {
+	if !h[i].at.Equal(h[j].at) {
+		return h[i].at.Before(h[j].at)
+	}
+	return h[i].order < h[j].order
+}
+func (h waitHeap) Swap(i, j int) {
+	h[i], h[j] = h[j], h[i]
+	h[i].place, h[j].place = i, j
+}
+func (h *waitHeap) Push(x any) {
+	w := x.(*wait)
+	w.place = len(*h)
+	*h = append(*h, w)
+}
+func (h *waitHeap) Pop() any {
+	old := *h
+	w := old[len(old)-1]
+	old[len(old)-1] = nil
+	*h = old[:len(old)-1]
+	w.place = -1
+	return w
+}
+
+// arm starts w, to end d from now; the caller holds mu.
+func (f *Fake) arm(w *wait, d time.Duration) {
+	f.armed++
+	w.site, w.d, w.at, w.order = census.Caller(), d, f.now.Add(d), f.armed
+	heap.Push(&f.waits, w)
+	f.changed.Broadcast()
+}
+
+// disarm takes w off the clock, reporting whether it was armed; the caller
+// holds mu.
+func (f *Fake) disarm(w *wait) bool {
+	if w.place < 0 {
+		return false
+	}
+	heap.Remove(&f.waits, w.place)
+	return true
+}
+
+// Now is the instant the clock stands at.
+func (f *Fake) Now() time.Time {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.now
+}
+
+// Advance moves the clock on by d, ending every wait that falls due on the
+// way: one instant at a time, in the order they fall due, with Now standing at
+// each one's own instant as it ends. A wait that a callback arms on the way
+// ends in the same Advance when it falls due inside it.
+//
+// Callbacks (AfterFunc) run on the caller's goroutine, so they are done when
+// Advance returns. A goroutine woken by a channel or a context is only made
+// ready: a test that needs what it does next waits for that, with AwaitArmed
+// when it is the goroutine's next wait.
+//
+// A ticker of a period shorter than d falls due more than once, and a receiver
+// that takes none of it meanwhile finds one tick, as it would find a real one.
+func (f *Fake) Advance(d time.Duration) {
+	if d < 0 {
+		panic(fmt.Sprintf("clocktest: a clock never runs backwards, asked to advance %s", d))
+	}
+	f.mu.Lock()
+	target := f.now.Add(d)
+	for len(f.waits) > 0 && !f.waits[0].at.After(target) {
+		w := heap.Pop(&f.waits).(*wait)
+		if w.at.After(f.now) {
+			f.now = w.at
+		}
+		if w.every > 0 {
+			w.at = w.at.Add(w.every)
+			heap.Push(&f.waits, w)
+		}
+		if w.c != nil {
+			w.c.send(f.now)
+			continue
+		}
+		f.mu.Unlock()
+		w.run()
+		f.mu.Lock()
+	}
+	if target.After(f.now) {
+		f.now = target
+	}
+	f.mu.Unlock()
+}
+
+// armBound is how long AwaitArmed waits for the code under test to reach its
+// wait. Reaching it is a part of a test, and 999 of 1,000 of the daemon's unit
+// tests end whole within 0.62 s in the merge gates (zettel_test_seconds, the
+// three days to 2026-12-23); this is three times that.
+const armBound = 2 * time.Second
+
+// AwaitArmed blocks until a wait of length d is armed and not stopped, and
+// answers at once when one already is. It is an event, never a poll. A wait
+// that is not armed within armBound fails the test, naming every wait that is.
+// It is called on the test's own goroutine, as every call that may fail a test
+// is.
+func (f *Fake) AwaitArmed(d time.Duration) {
+	f.t.Helper()
+	if waits, ok := f.awaitArmed(d, f.armBound); !ok {
+		f.t.Fatalf("clocktest: no wait of %s was armed within %s; armed: %s", d, f.armBound, waits)
+	}
+}
+
+// awaitArmed is AwaitArmed with its bound, answering what is armed when the
+// bound passed first.
+func (f *Fake) awaitArmed(d, bound time.Duration) (string, bool) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	late := false
+	// The bound is real time: it is the one thing here the test does not
+	// drive, since it is what ends a test whose code never arms the wait.
+	timer := time.AfterFunc(bound, func() {
+		f.mu.Lock()
+		defer f.mu.Unlock()
+		late = true
+		f.changed.Broadcast()
+	})
+	defer timer.Stop()
+	for !slices.ContainsFunc(f.waits, func(w *wait) bool { return w.d == d }) {
+		if late {
+			return f.describe(), false
+		}
+		f.changed.Wait()
+	}
+	return "", true
+}
+
+// Armed is the length of every armed wait, in the order they fall due.
+func (f *Fake) Armed() []time.Duration {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	var out []time.Duration
+	for _, w := range f.inOrder() {
+		out = append(out, w.d)
+	}
+	return out
+}
+
+// inOrder is the armed waits in the order they fall due; the caller holds mu.
+func (f *Fake) inOrder() []*wait {
+	return slices.SortedFunc(slices.Values(f.waits), func(a, b *wait) int {
+		if c := a.at.Compare(b.at); c != 0 {
+			return c
+		}
+		return a.order - b.order
+	})
+}
+
+// describe names every armed wait; the caller holds mu.
+func (f *Fake) describe() string {
+	if len(f.waits) == 0 {
+		return "nothing"
+	}
+	var out []string
+	for _, w := range f.inOrder() {
+		out = append(out, fmt.Sprintf("%s of %s, due in %s, by %s", w.kind, w.d, w.at.Sub(f.now), w.site))
+	}
+	return strings.Join(out, "; ")
+}
+
+// channel is the one-value channel a timer or a ticker sends on.
+type channel chan time.Time
+
+// send leaves at for the receiver, unless a value already waits there.
+func (c channel) send(at time.Time) {
+	select {
+	case c <- at:
+	default:
+	}
+}
+
+// drain takes back a value nobody received, reporting whether there was one.
+func (c channel) drain() bool {
+	select {
+	case <-c:
+		return true
+	default:
+		return false
+	}
+}
+
+// After is a channel that receives once the clock has moved d.
+func (f *Fake) After(d time.Duration) <-chan time.Time {
+	return f.newTimer(census.After, d).C
+}
+
+// NewTimer is a timer that fires once the clock has moved d.
+func (f *Fake) NewTimer(d time.Duration) clock.Timer { return f.newTimer(census.Timer, d) }
+
+func (f *Fake) newTimer(kind census.Kind, d time.Duration) clock.Timer {
+	c := make(channel, 1)
+	t := &fakeTimer{f: f, c: c, w: &wait{kind: kind, c: c, place: -1}}
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	t.start(d)
+	return clock.TimerOf(c, t)
+}
+
+// fakeTimer is one timer of a Fake.
+type fakeTimer struct {
+	f *Fake
+	c channel
+	w *wait
+}
+
+// start arms the timer, or fires it when d has already passed; the caller
+// holds the clock's lock.
+func (t *fakeTimer) start(d time.Duration) {
+	if d <= 0 {
+		t.c.send(t.f.now)
+		return
+	}
+	t.f.arm(t.w, d)
+}
+
+// end stops the timer, reporting whether it was still going: armed, or fired
+// with nobody having received it. The caller holds the clock's lock.
+func (t *fakeTimer) end() bool {
+	armed := t.f.disarm(t.w)
+	return t.c.drain() || armed
+}
+
+func (t *fakeTimer) Stop() bool {
+	t.f.mu.Lock()
+	defer t.f.mu.Unlock()
+	return t.end()
+}
+
+func (t *fakeTimer) Reset(d time.Duration) bool {
+	t.f.mu.Lock()
+	defer t.f.mu.Unlock()
+	active := t.end()
+	t.start(d)
+	return active
+}
+
+// NewTicker is a ticker that ticks each time the clock moves d.
+func (f *Fake) NewTicker(d time.Duration) clock.Ticker {
+	c := make(channel, 1)
+	t := &fakeTicker{f: f, c: c, w: &wait{kind: census.Ticker, c: c, place: -1}}
+	t.Reset(d)
+	return clock.TickerOf(c, t)
+}
+
+// fakeTicker is one ticker of a Fake.
+type fakeTicker struct {
+	f *Fake
+	c channel
+	w *wait
+}
+
+func (t *fakeTicker) Stop() {
+	t.f.mu.Lock()
+	defer t.f.mu.Unlock()
+	t.f.disarm(t.w)
+	t.c.drain()
+}
+
+func (t *fakeTicker) Reset(d time.Duration) {
+	if d <= 0 {
+		// As time.NewTicker and Ticker.Reset do.
+		panic(fmt.Sprintf("clocktest: a ticker's period is positive, got %s", d))
+	}
+	t.f.mu.Lock()
+	defer t.f.mu.Unlock()
+	t.f.disarm(t.w)
+	t.c.drain()
+	t.w.every = d
+	t.f.arm(t.w, d)
+}
+
+// AfterFunc runs fn, on the goroutine that calls Advance, once the clock has
+// moved d. One already due runs in the next Advance, of any length, so fn
+// never runs under a lock its scheduler holds.
+func (f *Fake) AfterFunc(d time.Duration, fn func()) clock.Callback {
+	w := &wait{kind: census.AfterFunc, run: fn, place: -1}
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.arm(w, max(d, 0))
+	return callback{f: f, w: w}
+}
+
+// callback is one scheduled function of a Fake.
+type callback struct {
+	f *Fake
+	w *wait
+}
+
+func (c callback) Stop() bool {
+	c.f.mu.Lock()
+	defer c.f.mu.Unlock()
+	return c.f.disarm(c.w)
+}
+
+// WithTimeout is a context that ends once the clock has moved d.
+func (f *Fake) WithTimeout(parent context.Context, d time.Duration) (context.Context, context.CancelFunc) {
+	return f.withTimeout(parent, census.Timeout, d, nil)
+}
+
+// WithTimeoutCause is WithTimeout with the cause of the timeout.
+func (f *Fake) WithTimeoutCause(parent context.Context, d time.Duration, cause error) (context.Context, context.CancelFunc) {
+	return f.withTimeout(parent, census.Timeout, d, cause)
+}
+
+// WithDeadline is a context that ends once the clock stands at at.
+func (f *Fake) WithDeadline(parent context.Context, at time.Time) (context.Context, context.CancelFunc) {
+	return f.withTimeout(parent, census.Deadline, at.Sub(f.Now()), nil)
+}
+
+// WithDeadlineCause is WithDeadline with the cause of the passed deadline.
+func (f *Fake) WithDeadlineCause(parent context.Context, at time.Time, cause error) (context.Context, context.CancelFunc) {
+	return f.withTimeout(parent, census.Deadline, at.Sub(f.Now()), cause)
+}
+
+func (f *Fake) withTimeout(parent context.Context, kind census.Kind, d time.Duration, cause error) (context.Context, context.CancelFunc) {
+	if cause == nil {
+		cause = context.DeadlineExceeded
+	}
+	inner, end := context.WithCancelCause(parent)
+	c := &fakeContext{f: f, parent: parent, inner: inner, end: end, done: make(chan struct{}), after: map[int]func(){}}
+	c.w = &wait{kind: kind, run: func() { c.finish(context.DeadlineExceeded, cause) }, place: -1}
+	switch {
+	case c.followParent():
+	case d <= 0:
+		c.finish(context.DeadlineExceeded, cause)
+	default:
+		f.mu.Lock()
+		f.arm(c.w, d)
+		f.mu.Unlock()
+		c.follow(context.AfterFunc(parent, func() { c.followParent() }))
+	}
+	return c, func() { c.finish(context.Canceled, nil) }
+}
+
+// fakeContext is a context whose deadline is on a Fake.
+//
+// The standard library offers no way to end one of its contexts with
+// DeadlineExceeded but a real timer, so this is a context of its own. inner is
+// a real one, ended together with it, and answers Value: that is where
+// context.Cause finds the cause. done is its own, which keeps the library from
+// hanging this context's children straight onto inner, where they would end
+// Canceled; it hangs them on AfterFunc instead, and they take their error from
+// Err.
+//
+// A PARENT'S END IS SEEN AT ONCE by whoever asks this context (Err and Done
+// look at the parent first). What hangs from it, its children and the
+// functions registered on it, is told a moment later, on a goroutine of the
+// library's.
+type fakeContext struct {
+	f      *Fake
+	parent context.Context
+	inner  context.Context
+	end    context.CancelCauseFunc
+	w      *wait
+	done   chan struct{}
+
+	mu  sync.Mutex
+	err error
+	// unfollow stops watching the parent.
+	unfollow func() bool
+	after    map[int]func()
+	next     int
+}
+
+var _ context.Context = (*fakeContext)(nil)
+
+// Deadline answers the PARENT'S deadline, and never the fake's own. What reads
+// a deadline turns it into real time: a dialer sets it on the socket, an http
+// transport on a timer, connect sends what is left of it as a header the
+// server waits by. An instant of a clock that stands still would end them at
+// once, or never. Without it they wait for the context itself to end, which is
+// the test's to say.
+func (c *fakeContext) Deadline() (time.Time, bool) { return c.parent.Deadline() }
+
+func (c *fakeContext) Done() <-chan struct{} {
+	c.followParent()
+	return c.done
+}
+
+func (c *fakeContext) Err() error {
+	c.followParent()
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.err
+}
+
+func (c *fakeContext) Value(key any) any { return c.inner.Value(key) }
+
+func (c *fakeContext) String() string { return fmt.Sprintf("%v.clocktest(%s)", c.parent, c.w.kind) }
+
+// AfterFunc runs fn once the context has ended, and the function it answers
+// takes fn back. The library asks for it by this name (context.AfterFunc's
+// documentation) to end a context's children.
+func (c *fakeContext) AfterFunc(fn func()) (stop func() bool) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.err != nil {
+		go fn()
+		return func() bool { return false }
+	}
+	id := c.next
+	c.next++
+	c.after[id] = fn
+	return func() bool {
+		c.mu.Lock()
+		defer c.mu.Unlock()
+		_, waiting := c.after[id]
+		delete(c.after, id)
+		return waiting
+	}
+}
+
+// followParent ends the context when its parent has ended, reporting whether
+// the parent has.
+func (c *fakeContext) followParent() bool {
+	err := c.parent.Err()
+	if err == nil {
+		return false
+	}
+	c.finish(err, context.Cause(c.parent))
+	return true
+}
+
+// follow keeps what stops watching the parent, or calls it when the context
+// ended meanwhile.
+func (c *fakeContext) follow(unfollow func() bool) {
+	c.mu.Lock()
+	c.unfollow = unfollow
+	ended := c.err != nil
+	c.mu.Unlock()
+	if ended {
+		unfollow()
+	}
+}
+
+// finish ends the context once, with err as its error and cause as its cause.
+func (c *fakeContext) finish(err, cause error) {
+	c.mu.Lock()
+	if c.err != nil {
+		c.mu.Unlock()
+		return
+	}
+	c.err = err
+	// inner first: whoever sees done closed may ask for the cause.
+	c.end(cause)
+	close(c.done)
+	unfollow, after := c.unfollow, c.after
+	c.after = nil
+	c.mu.Unlock()
+	if unfollow != nil {
+		unfollow()
+	}
+	c.f.mu.Lock()
+	c.f.disarm(c.w)
+	c.f.mu.Unlock()
+	for _, fn := range after {
+		fn()
+	}
+}

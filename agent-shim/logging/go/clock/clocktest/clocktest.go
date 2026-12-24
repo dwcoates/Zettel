@@ -1,13 +1,17 @@
-// Package clocktest is the one scripted clock.Clock for tests: Now is set by
-// hand, and every After is announced on Asked and answers only when the test
-// sends on Fire, so a test drives every wait without sleeping.
+// Package clocktest is the clocks a test drives by hand, so no test waits for
+// time.
+//
+// FAKE IS THE ONE TO TAKE: it is a whole clock.Source, and moves only when the
+// test advances it. Scripted (a clock.Clock whose every After the test answers
+// itself) and Manual (a clock.Scheduler) are the two before it, which stand
+// until their tests are moved onto Fake.
 package clocktest
 
 import (
 	"sync"
 	"time"
 
-	"zettel/daemon/internal/clock"
+	"zettel/logging/clock"
 )
 
 // Scripted is a clock.Clock the test drives.

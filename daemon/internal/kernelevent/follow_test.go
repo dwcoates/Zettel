@@ -10,9 +10,9 @@ import (
 	"testing"
 	"time"
 
-	"zettel/daemon/internal/clock/clocktest"
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/hostshortage"
+	"zettel/logging/clock/clocktest"
 )
 
 func TestFollowReportsAChange(t *testing.T) {
