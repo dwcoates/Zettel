@@ -1343,6 +1343,7 @@ The top bar's phone chip, on the left after the account and just left of the wif
   - Its running turn is stopped, and no session runs for it.
   - Its feed says it is disabled, and your text stays in the composer when you send to it.
   - It stays disabled across restarts.
+  - Its merge keeps its place in the merge queue and is skipped until you enable it.
 - **`zettel workspace enable WS...` turns it back on.** Prompts that were waiting are then delivered.
 
 ## The backlog
