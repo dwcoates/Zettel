@@ -588,6 +588,133 @@ carrying the edit count."
     ;; Assert
     (should (equal (mapcar (lambda (r) (plist-get r :edits)) sent) '(2 0)))))
 
+(defmacro zettel-workspace-test-prompt-entries--typing (&rest body)
+  "Run BODY in a reporting composer whose standing entries are reported.
+Binds `now', the clock an edit reads, and `pointer', where the pointer
+stands, both places BODY sets; the function `edit' makes one edit, runs
+the command's report and answers it, with success unless given another
+REPLY."
+  (declare (indent 0))
+  `(zettel-workspace-test-prompt-entries--reporting
+     (let ((now 100.0) (pointer '(5 . 5)))
+       (cl-letf (((symbol-function 'float-time) (lambda (&optional _time) now))
+                 ((symbol-function 'mouse-absolute-pixel-position) (lambda () pointer)))
+         (cl-flet ((edit (&optional reply)
+                     (let ((before (length sent)))
+                       (zettel-workspace-prompt-entries--on-change 2 3 0)
+                       (zettel-workspace-prompt-entries--report)
+                       (when (> (length sent) before)
+                         (funcall answer (or reply '(:arm :success :value nil)))))))
+           (goto-char 2)
+           (zettel-workspace-prompt-entries--report)
+           (funcall answer '(:arm :success :value nil))
+           ,@body)))))
+
+(ert-deftest zettel-workspace-test-prompt-entries-typing-within-a-second-is-reported-by-its-first-key ()
+  "Keys typed on under a still pointer send nothing more for a second."
+  (zettel-workspace-test-prompt-entries--typing
+    ;; Act
+    (edit)
+    (setq now 100.5) (edit)
+    (setq now 100.9) (edit)
+    ;; Assert
+    (should (equal (mapcar (lambda (r) (plist-get r :edits)) sent) '(1 0)))))
+
+(ert-deftest zettel-workspace-test-prompt-entries-a-run-longer-than-a-second-is-reported-again ()
+  "Typing that never pauses is still reported a second after its last report."
+  (zettel-workspace-test-prompt-entries--typing
+    ;; Act
+    (dolist (at '(100.0 100.4 100.8 101.2 101.6))
+      (setq now at)
+      (edit))
+    ;; Assert: the first edit and the fourth, each with every edit counted.
+    (should (equal (mapcar (lambda (r) (plist-get r :edits)) sent) '(4 1 0)))))
+
+(ert-deftest zettel-workspace-test-prompt-entries-a-refused-report-is-made-good-within-the-run ()
+  "A report refused mid-run is not asked again at once, but by the next news."
+  (zettel-workspace-test-prompt-entries--typing
+    ;; Arrange
+    (edit '(:arm :error :value (:cause (:arm :not-yet-adopted :value nil))))
+    ;; Act: the next command, and a key within the second, send nothing.
+    (zettel-workspace-prompt-entries--report)
+    (setq now 100.6) (edit)
+    (should (equal (mapcar (lambda (r) (plist-get r :edits)) sent) '(1 0)))
+    (setq now 101.1) (edit)
+    ;; Assert
+    (should (equal (mapcar (lambda (r) (plist-get r :edits)) sent) '(3 1 0)))))
+
+(ert-deftest zettel-workspace-test-prompt-entries-typing-on-after-the-clock-went-back-is-reported ()
+  "A clock set back does not silence the composer until it catches up."
+  (zettel-workspace-test-prompt-entries--typing
+    ;; Arrange
+    (edit)
+    ;; Act
+    (setq now 40.0) (edit)
+    ;; Assert
+    (should (equal (mapcar (lambda (r) (plist-get r :edits)) sent) '(2 1 0)))))
+
+(ert-deftest zettel-workspace-test-prompt-entries-typing-on-after-a-pause-is-reported ()
+  "The first key after a pause is reported, with every edit counted."
+  (zettel-workspace-test-prompt-entries--typing
+    ;; Arrange
+    (edit)
+    (setq now 100.5) (edit)
+    ;; Act
+    (setq now 101.5) (edit)
+    ;; Assert
+    (should (equal (mapcar (lambda (r) (plist-get r :edits)) sent) '(3 1 0)))))
+
+(ert-deftest zettel-workspace-test-prompt-entries-typing-on-after-the-pointer-moved-is-reported ()
+  "A key typed after the pointer moved is reported, though typing never paused."
+  (zettel-workspace-test-prompt-entries--typing
+    ;; Arrange
+    (edit)
+    ;; Act
+    (setq now 100.2 pointer '(9 . 5)) (edit)
+    ;; Assert
+    (should (equal (mapcar (lambda (r) (plist-get r :edits)) sent) '(2 1 0)))))
+
+(ert-deftest zettel-workspace-test-prompt-entries-a-new-label-is-reported-mid-run ()
+  "A key that changes the entries is reported though typing never paused."
+  (let ((zettel-workspace-test-prompt-entries--headings (list (car zettel-workspace-test-prompt-entries--headings))))
+    (zettel-workspace-test-prompt-entries--typing
+      ;; Arrange
+      (edit)
+      (setq zettel-workspace-test-prompt-entries--headings
+            '(("heading" 1 10 ("label" 1 4)) ("heading" 21 30 ("label" 21 24))))
+      ;; Act
+      (setq now 100.2) (edit)
+      ;; Assert
+      (should (equal (mapcar (lambda (r) (plist-get r :labels)) sent)
+                     '(("1.1" "2.1") ("1.1") ("1.1")))))))
+
+(ert-deftest zettel-workspace-test-prompt-entries-an-edit-owed-while-a-report-is-in-flight-is-sent-after ()
+  "An edit that is news, made while a report is unanswered, is reported once it
+is answered."
+  (zettel-workspace-test-prompt-entries--reporting
+    ;; Arrange
+    (goto-char 2)
+    (zettel-workspace-prompt-entries--report)
+    (zettel-workspace-prompt-entries--on-change 2 3 0)
+    (zettel-workspace-prompt-entries--report)
+    (should (= (length sent) 1))
+    ;; Act
+    (funcall answer '(:arm :success :value nil))
+    ;; Assert
+    (should (equal (mapcar (lambda (r) (plist-get r :edits)) sent) '(1 0)))))
+
+(ert-deftest zettel-workspace-test-prompt-entries-an-edit-nothing-could-carry-stays-owed ()
+  "An edit whose report found no daemon is reported by the next command."
+  (zettel-workspace-test-prompt-entries--typing
+    ;; Arrange
+    (cl-letf (((symbol-function 'zettel-workspace-host-conn-or-primary) (lambda (_ws) nil)))
+      (edit))
+    (should (= (length sent) 1))
+    ;; Act
+    (zettel-workspace-prompt-entries--report)
+    ;; Assert
+    (should (equal (plist-get (car sent) :edits) 1))))
+
 (ert-deftest zettel-workspace-test-prompt-entries-report-now-reports-outside-a-command ()
   "Report-now sends the entries a restore inserted, with no command run."
   (zettel-workspace-test-prompt-entries--reporting

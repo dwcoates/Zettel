@@ -198,6 +198,47 @@ a query compiled for the one before it.")
 Reported with the entries, so the webapp and the daemon can tell the
 person typed.")
 
+;; AN EDIT IS REPORTED WHEN IT CAN BE NEWS, NEVER EVERY EDIT.  The webapp reads
+;; the count for one thing: typing takes down the box under the pointer, which
+;; then stays down until the pointer moves (branch-hover.ts).  So an edit is
+;; news once the pointer has moved, and once a second besides: a report the
+;; daemon refused, or a page or a daemon replaced in the middle of a run of
+;; typing, is made good by the run's next key that is news.  THE SECOND IS
+;; COUNTED FROM THE LAST EDIT THAT WAS NEWS, never from the last edit, or
+;; steady typing would put its next report off for as long as it went on.
+;; Reporting every key cost the editor about 35 KB and a call a key
+;; (2026-12-24), and the daemon and the page a push of the feed's highlight
+;; each.
+
+(defconst zettel-workspace-prompt-entries--news-interval 1.0
+  "Seconds after an edit that was news when the next edit is news again.")
+
+(defvar-local zettel-workspace-prompt-entries--news-at nil
+  "When the last edit that was news was made, as a float time, or nil.")
+
+(defvar-local zettel-workspace-prompt-entries--edit-pointer nil
+  "Where the pointer stood at the last edit that was news.")
+
+(defvar-local zettel-workspace-prompt-entries--edit-owed nil
+  "Non-nil when an edit that is news has not been reported yet.")
+
+(defun zettel-workspace-prompt-entries--note-edit ()
+  "Count an edit of the current composer, and owe its report when it is news.
+It is news when `zettel-workspace-prompt-entries--news-interval' has passed, or
+the pointer has moved, since the last edit that was.  A clock set back by
+more than the interval makes it news too, or none would be until the clock
+caught up."
+  (cl-incf zettel-workspace-prompt-entries--edits)
+  (let ((now (float-time))
+        (pointer (mouse-absolute-pixel-position)))
+    (when (or (null zettel-workspace-prompt-entries--news-at)
+              (>= (abs (- now zettel-workspace-prompt-entries--news-at))
+                  zettel-workspace-prompt-entries--news-interval)
+              (not (equal pointer zettel-workspace-prompt-entries--edit-pointer)))
+      (setq zettel-workspace-prompt-entries--edit-owed t
+            zettel-workspace-prompt-entries--news-at now
+            zettel-workspace-prompt-entries--edit-pointer pointer))))
+
 (defun zettel-workspace-prompt-entries--ws ()
   "The workspace the current composer is, or nil when no live one owns it.
 Asked each time, never captured at enable: a captured name goes stale when
@@ -236,9 +277,9 @@ The composer's `after-change-functions' entry; unlogged, as it runs per
 keystroke.  The whole parse is read: an edit that opens or closes a fence
 can make or unmake every later entry.  The parse is incremental, so that
 read took 0.02 ms of a 10,000-character composer and 0.15 ms of a
-100,000-character one (2026-12-24).  Counts the edit, which the next report
-carries."
-  (cl-incf zettel-workspace-prompt-entries--edits)
+100,000-character one (2026-12-24).  Counts the edit
+\(`zettel-workspace-prompt-entries--note-edit')."
+  (zettel-workspace-prompt-entries--note-edit)
   (zettel-workspace-prompt-entries-mark))
 
 (defvar-local zettel-workspace-prompt-entries--read nil
@@ -361,7 +402,8 @@ A `zettel-workspace-host-update-functions' entry."
 ;;
 ;; THE DAEMON IS TOLD WHAT THE COMPOSER HOLDS, after every command that moves
 ;; it: the label of every entry, and the one point is on
-;; (ReportComposerEntries).  It answers with state: the node that entry
+;; (ReportComposerEntries), and that the person typed
+;; (`zettel-workspace-prompt-entries--note-edit').  It answers with state: the node that entry
 ;; answers, highlighted in the feed, and the labels that answer nothing,
 ;; marked here.  ONE REPORT IS IN FLIGHT AT A TIME, the latest one owed once
 ;; it is answered (`zettel-workspace-serial-send'): two reports racing could land
@@ -370,15 +412,25 @@ A `zettel-workspace-host-update-functions' entry."
 (defvar-local zettel-workspace-prompt-entries--reported nil
   "The (LABELS AT EDITS) last sent from this composer, or nil.")
 
+(defun zettel-workspace-prompt-entries--reported-p (state)
+  "Return non-nil when a report of STATE, (LABELS AT EDITS), would say nothing new.
+Its labels and entry at point are the last ones sent, and no edit is owed."
+  (let ((reported zettel-workspace-prompt-entries--reported))
+    (and reported
+         (not zettel-workspace-prompt-entries--edit-owed)
+         (equal (nth 0 state) (nth 0 reported))
+         (equal (nth 1 state) (nth 1 reported)))))
+
 (defun zettel-workspace-prompt-entries--report ()
   "Report the composer's entries to the daemon when they moved since last sent.
 The composer's `post-command-hook' entry.  While a report is in flight the
 new one is owed, and sent once that one is answered."
-  (when (and zettel-workspace-prompt-entries--parser (zettel-workspace-prompt-entries--ws))
+  (when zettel-workspace-prompt-entries--parser
     (let* ((entries (zettel-workspace-prompt-entries--entries))
            (state (list (mapcar #'car entries) (zettel-workspace-prompt-entries--entry-at-point entries)
                         zettel-workspace-prompt-entries--edits)))
-      (unless (equal state zettel-workspace-prompt-entries--reported)
+      (when (and (not (zettel-workspace-prompt-entries--reported-p state))
+                 (zettel-workspace-prompt-entries--ws))
         (let ((buf (current-buffer)))
           (zettel-workspace-serial-send
            zettel-workspace-prompt-entries--serial
@@ -405,7 +457,8 @@ marked reported, so the next command tries again."
         (progn
           (zettel-workspace--log ws "elisp.prompt-entries.report-skipped ws={ws} ref={ref} conn={conn}" :ws ws :ref (and ref t) :conn (and conn t))
           (funcall done))
-      (setq zettel-workspace-prompt-entries--reported state)
+      (setq zettel-workspace-prompt-entries--reported state
+            zettel-workspace-prompt-entries--edit-owed nil)
       (zettel-workspace--log ws "elisp.prompt-entries.report ws={ws} labels={labels} at={at}" :ws ws :labels (prin1-to-string (car state)) :at (prin1-to-string (cadr state)))
       (zettel-workspace-rpc-report-composer-entries
        conn (list :workspace ref :labels (car state)
