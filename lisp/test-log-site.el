@@ -228,7 +228,7 @@
                    (zettel-workspace-log-measuring (format "%d" n))))
     (ert-info ((format "%S" value))
       (zettel-workspace-test-log-site--expanding
-        (should-error (macroexpand `(zettel-workspace--info nil "took {ms}" :ms ,value)))))))
+        (should-error (macroexpand (list 'zettel-workspace--info nil "took {ms}" :ms value)))))))
 
 (ert-deftest zettel-workspace-test-log-site-refuses-a-measure-in-the-operation ()
   "A field its record's operation is spelled from says what happened."

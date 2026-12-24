@@ -448,6 +448,10 @@ The window still obeys the vocabulary's bound; a test that moves time binds
 ;; locally and redirect `zettel-workspace-log-file-name' to a temp path.
 (when (and noninteractive (boundp 'zettel-workspace-log-to-file))
   (setq zettel-workspace-log-to-file nil
+        ;; A record is written each time it is logged, so a test that turns the
+        ;; file on reads every record it caused, whatever another test logged
+        ;; in the last minute.  test-log-repeats.el opens it again.
+        zettel-workspace-log-repeats--closed t
         zettel-workspace-log-file-level 'debug
         ;; The harness's debug is a fixed setting: no test's level ends
         ;; because the suite ran long.

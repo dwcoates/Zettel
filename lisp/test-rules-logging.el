@@ -90,7 +90,12 @@ Each result is `(RELATIVE-FILE OWNER FORM)'."
       ;; The first pair is the once-per-workspace central-fallback record: a
       ;; workspace that cannot host a durable sink is announced from inside
       ;; the emitter precisely so the one builder and the one writer stay one.
-      '(("core.el" zettel-workspace--log-append write-region)
+      '(("core.el" zettel-workspace--log-append-line write-region)
+        ;; The count of a repeated record comes due long after its emitter
+        ;; returned, so it has a writer of its own, through the same builder.
+        ("core.el" zettel-workspace--write-log-count zettel-workspace--log-record)
+        ("core.el" zettel-workspace--write-log-count zettel-workspace--do-log-to-file)
+        ("core.el" zettel-workspace--write-log-count zettel-workspace--do-log-to-file)
         ("core.el" zettel-workspace--emit-log-record zettel-workspace--do-log-to-file)
         ("core.el" zettel-workspace--emit-log-record zettel-workspace--log-record)
         ("core.el" zettel-workspace--emit-log-record zettel-workspace--log-record)
@@ -228,6 +233,9 @@ Each result is `(RELATIVE-FILE OWNER FORM)'."
     ("core.el" zettel-workspace--do-log-to-file
      "[zettel] LOG SINK FAILURE path=%s error=%S"
      "the failed sink cannot persist its own emergency")
+    ("core.el" zettel-workspace--write-log-count
+     "[zettel] LOG SINK FAILURE path=%s error=%S unwritten=%s"
+     "the failed sink cannot persist its own emergency, nor the count it refused")
     ("core.el" zettel-workspace--emit-message "%s"
      "the canonical presentation boundary intentionally owns all log echoes")
     ("core.el" zettel-workspace-toggle-debug "[zettel] debug logging: %s"

@@ -18,6 +18,7 @@
 (require 'log-site)
 (require 'deferred-quit)
 (require 'home)
+(require 'log-repeats)
 
 ;; Special variables owned by other sources in this module, declared here
 ;; so the byte-compiler binds and reads them dynamically rather than
@@ -1532,9 +1533,11 @@ same clean slate as a fresh one.")
   "Remember that this editor ordered WS's departure.
 Called where the departure is ORDERED and again where it is CARRIED OUT:
 the destructive verb's answer can be preceded by records the daemon's own
-worktree removal has already made unroutable."
+worktree removal has already made unroutable.  What WS's log is owed for
+repeated records is written while the log is still WS's."
   (when (stringp ws)
-    (puthash ws t zettel-workspace--departed-log-workspaces)))
+    (puthash ws t zettel-workspace--departed-log-workspaces)
+    (zettel-workspace-log-repeats-flush-workspace ws)))
 
 (defun zettel-workspace--log-forget-workspace-departure (ws)
   "Forget an order to depart that WS did not obey.
@@ -1864,13 +1867,14 @@ an invalid bound request id signal here just as they do while building."
     (zettel-workspace--workspace-log-session-ids ws))
   (zettel-workspace--log-context-request-id-checked))
 
-(defun zettel-workspace--log-add-workspace-identity (record ws)
+(defun zettel-workspace--log-add-workspace-identity (record ws &optional said)
   "Add WS identity and its known session identifiers to JSON RECORD.
 A nil WS adds nothing.  The session identifiers come from
-`zettel-workspace--workspace-log-session-ids'."
-  (when ws
-    (let ((identity (zettel-workspace--workspace-log-identity ws))
-          (context (gethash "context" record)))
+`zettel-workspace--workspace-log-session-ids'.  SAID, what the record says as
+a key (log-repeats.el), holds both already, and answers for WS."
+  (when-let* ((identity (cond (said (zettel-workspace-log-repeats-key-identity said))
+                              (ws (zettel-workspace--workspace-log-identity ws)))))
+    (let ((context (gethash "context" record)))
       (puthash "workspace_dir" (plist-get identity :project-dir) record)
       ;; The daemon mints `workspace_id' and the roster push delivers it.  A
       ;; record written before that push OMITS the field rather than stamping
@@ -1883,7 +1887,9 @@ A nil WS adds nothing.  The session identifiers come from
       (when (hash-table-p context)
         (puthash "workspace_dir_hash" (plist-get identity :workspace-dir-hash)
                  context))
-      (pcase-dolist (`(,field . ,value) (zettel-workspace--workspace-log-session-ids ws))
+      (pcase-dolist (`(,field . ,value)
+                     (if said (zettel-workspace-log-repeats-key-sessions said)
+                       (zettel-workspace--workspace-log-session-ids ws)))
         (puthash field value record))))
   record)
 
@@ -1917,7 +1923,7 @@ is never rendered, so this keeps the check on every call at any level."
   nil)
 
 (defun zettel-workspace--log-record (ws level verbosity site values
-                                  &optional pseudo-ws tag unroutable-ws)
+                                  &optional pseudo-ws tag unroutable-ws said count)
   "Serialize WS / LEVEL / VERBOSITY / SITE / VALUES as one JSONL record.
 SITE is the log call's site (log-site.el) and VALUES its named values, in
 SITE's name order.  The record's `message' is SITE's template rendered from
@@ -1938,7 +1944,12 @@ record to which is NOT a registered sink and not a pseudo perspective — an
 invariant violation the routing-error record beside this one reports.  The
 record still lands globally rather than being dropped, and the name is
 preserved as `unroutable_workspace' for the same reason `pseudo_workspace'
-is: the line must still say which workspace it is about."
+is: the line must still say which workspace it is about.
+
+SAID, when non-nil, is what the record says as a key (log-repeats.el), whose
+identity, session ids and request id are the record's, asked for once.  COUNT,
+when non-nil, makes it the count of a repeated record: its tally is added to
+the context."
   (let* ((site-p (zettel-workspace-log-site-p site))
          (message (zettel-workspace--log-site-message site values tag))
          (context (if site-p (zettel-workspace-log-site-context site values)
@@ -1956,14 +1967,23 @@ is: the line must still say which workspace it is about."
                   (cons "site" (if site-p (zettel-workspace-log-site-key-of site) ""))
                   (cons "template" (zettel-workspace--log-site-template-of site))
                   (cons "context" context))))
-    (zettel-workspace--log-add-workspace-identity record ws)
-    (when-let ((request-id (zettel-workspace--log-context-request-id-checked)))
+    (when count
+      (puthash "repeats" (plist-get count :repeats) context)
+      (puthash "first_repeat" (zettel-workspace--log-count-timestamp count :first) context)
+      (puthash "last_repeat" (zettel-workspace--log-count-timestamp count :last) context))
+    (zettel-workspace--log-add-workspace-identity record ws said)
+    (when-let ((request-id (if said (zettel-workspace-log-repeats-key-request-id said)
+                             (zettel-workspace--log-context-request-id-checked))))
       (puthash "request_id" request-id record))
     (when pseudo-ws
       (puthash "pseudo_workspace" pseudo-ws record))
     (when unroutable-ws
       (puthash "unroutable_workspace" unroutable-ws record))
     (zettel-workspace--log-record-bounded record)))
+
+(defun zettel-workspace--log-count-timestamp (count which)
+  "Return COUNT's time WHICH, `:first' or `:last', as a record spells it."
+  (zettel-workspace--log-rfc3339-timestamp (cons (plist-get count which) 1000000)))
 
 ;; A RECORD IS BOUNDED AT ITS WRITER.  One error recorded a whole undecodable
 ;; roster push, 1.4MB (2026-10-30), and the log reader once dropped a whole
@@ -1981,6 +2001,9 @@ ERROR, and its full size recorded as `context.oversize_bytes'."
 
 (defconst zettel-workspace--log-oversize-excerpt-chars 2048
   "Characters of an oversized record's message and of each named value kept.")
+
+(defvar zettel-workspace--log-record-cut nil
+  "Non-nil once the record being emitted was cut, and so raised to ERROR.")
 
 (defun zettel-workspace--log-excerpt (text &optional chars)
   "Answer TEXT cut to CHARS characters, marked with how many were left out.
@@ -2005,6 +2028,7 @@ signals."
     (if (<= bytes zettel-workspace-log-record-max-bytes)
         line
       (let ((context (gethash "context" record)))
+        (setq zettel-workspace--log-record-cut t)
         (puthash "level" "error" record)
         (puthash "message" (zettel-workspace--log-excerpt (gethash "message" record)) record)
         (maphash (lambda (name value)
@@ -2616,6 +2640,8 @@ A nil SIZE is a file that is not there.  Return non-nil when it rotated."
   (when (and size
              (> size 0)
              (> (+ size bytes) zettel-workspace-log-size-cap-bytes))
+    ;; What PATH is owed for repeated records belongs with their firsts.
+    (zettel-workspace-log-repeats-flush-path path)
     (zettel-workspace--log-rotate-generations path)
     t))
 
@@ -2744,6 +2770,14 @@ directory, target or link is made on the way."
         (zettel-workspace--log-warnings-target log-path ws)
       log-path)))
 
+(defun zettel-workspace--log-append-line (path bytes)
+  "Append BYTES, an encoded record and its newline, to the log file PATH.
+The one write of a log file.  It neither rotates nor proves PATH."
+  (let ((create-lockfiles nil)
+        (coding-system-for-write 'no-conversion))
+    (with-file-modes #o600
+      (write-region bytes nil path t 'silent))))
+
 (defun zettel-workspace--log-append (path line &optional size)
   "Append LINE to the log at PATH, rotating it first when LINE crosses the cap.
 SIZE is the size of the file already taken up, when the caller has just looked;
@@ -2760,10 +2794,10 @@ log, and a lock would have one of them ask its user about the other."
                          (file-attribute-size attrs))))
          (new (or (zettel-workspace--log-rotate-before-write path (length bytes) standing)
                   (null standing)))
+         ;; The new file is checked under what it was written under.
          (create-lockfiles nil)
          (coding-system-for-write 'no-conversion))
-    (with-file-modes #o600
-      (write-region bytes nil path t 'silent))
+    (zettel-workspace--log-append-line path bytes)
     (when new
       (zettel-workspace--secure-log-file-mode path))
     (when (or new (null size))
@@ -2771,9 +2805,10 @@ log, and a lock would have one of them ask its user about the other."
 
 (defun zettel-workspace--do-log-to-file (text level &optional ws)
   "Append TEXT, a record at LEVEL, as a line to its logfile.
-Does nothing unless `zettel-workspace-log-to-file' is non-nil.  A warn or error
-record goes ONLY to the log's warnings file
-\(`zettel-workspace--log-warnings-level-p'), every other only to the log.
+Returns the path.  Does nothing, and returns nil, unless
+`zettel-workspace-log-to-file' is non-nil.  A warn or error record goes
+ONLY to the log's warnings file \(`zettel-workspace--log-warnings-level-p'),
+every other only to the log.
 Sink failures, including rotation failures, emit the emergency diagnostic and
 signal an error; persistence must never silently degrade."
   (when zettel-workspace-log-to-file
@@ -2781,12 +2816,60 @@ signal an error; persistence must never silently degrade."
            (taken-up (zettel-workspace--log-path-taken-up ws warnings))
            (path (or (car taken-up) (zettel-workspace--log-path-proven ws warnings))))
       (condition-case err
-          (zettel-workspace--log-append path (concat text "\n") (cdr taken-up))
+          (progn (zettel-workspace--log-append path (concat text "\n") (cdr taken-up))
+                 path)
         (error
          ;; Sink failure cannot enter its own failed sink.  This emergency
          ;; message is therefore the sole permitted alternate output channel.
          (message "[zettel] LOG SINK FAILURE path=%s error=%S" path err)
          (error "Zettel log sink failure for %s: %S" path err))))))
+
+(defun zettel-workspace--log-sink-gone-p (ws err)
+  "Whether ERR, met while writing to WS's own log, says WS owns none any more.
+Its directory went after the record was routed, or its tree is going now
+\(`zettel-workspace--log-tree-departing-p')."
+  (or (zettel-workspace--log-tree-departing-p ws err)
+      (not (let ((zettel-workspace--log-dir-confirmed nil))
+             (zettel-workspace--ws-log-routable-p ws)))))
+
+(defun zettel-workspace--write-log-count (count)
+  "Write COUNT, what a repeated record's log is owed (log-repeats.el).
+It goes to the file its record was written to, as long as that stands,
+without rolling it: the next record does.  When that file is gone it goes to
+the log its workspace has now, and with none to the central log, naming the
+workspace as every record that lands there for one does.  Nothing is written
+while `zettel-workspace-log-to-file' is off, as nothing else is.
+
+A count comes due with nobody waiting for it, so one that cannot be written is
+said where a failed log file always is, with the whole record, which is then
+nowhere else."
+  (when zettel-workspace-log-to-file
+    (let* ((said (plist-get count :key))
+           (path (plist-get count :path))
+           (ws (plist-get count :ws))
+           (origin (zettel-workspace-log-repeats-key-origin said))
+           (line nil))
+      (cl-flet ((build (unroutable)
+                  (setq line (zettel-workspace--log-record
+                              nil "info" (zettel-workspace-log-repeats-key-verbosity said)
+                              (zettel-workspace-log-repeats-key-site said) (plist-get count :values)
+                              (car origin) nil unroutable said count))))
+        (condition-case err
+            (if (progn (build (cdr origin)) (file-regular-p path))
+                (zettel-workspace--log-append-line
+                 path (encode-coding-string (concat line "\n") 'utf-8 t))
+              (unless (and ws
+                           (zettel-workspace--ws-log-routable-p ws)
+                           (condition-case gone
+                               (zettel-workspace--do-log-to-file line "info" ws)
+                             (error (unless (zettel-workspace--log-sink-gone-p ws gone)
+                                      (signal (car gone) (cdr gone))))))
+                (zettel-workspace--do-log-to-file (build (or ws (cdr origin))) "info" nil)))
+          (error
+           (message "[zettel] LOG SINK FAILURE path=%s error=%S unwritten=%s" path err line)
+           (signal 'zettel-workspace-log-repeats-unwritten (list path err))))))))
+
+(setq zettel-workspace-log-repeats-write-function #'zettel-workspace--write-log-count)
 
 (defun zettel-workspace--build-log-text (ws message)
   "Build the displayed log line for WS from the record's rendered MESSAGE.
@@ -2986,7 +3069,14 @@ routed in full, because routing it is error-handling coverage: a missing
 attribution still records its `log-routing-error' and a sinkless workspace
 still announces its central fallback.  Its identity invariants are still
 checked (`zettel-workspace--log-check-identity'); only the JSON record, the
-formatted message and the display text are not built."
+formatted message and the display text are not built.
+
+A RECORD THAT REPEATS ONE OF THE LAST MINUTE IS COUNTED, NOT WRITTEN
+\(log-repeats.el, logging-contract.md \"Repeated records\").  Routing, its
+error records and the identity checks run for it as for every call, and what
+it shows a person it shows each time; only its JSON record is not built, unless
+a live buffer shows it, and its file is not touched.  Returns non-nil for it,
+as for a record written."
   (when (and (not fatal)
              (not message-mode)
              (zettel-workspace-log-site-p site)
@@ -3079,6 +3169,9 @@ formatted message and the display text are not built."
                ;; A record nobody will read is routed and its identity checked,
                ;; but never built: see the docstring.
                (build (or to-file to-buffer message-mode fatal))
+               (zettel-workspace--log-record-cut nil)
+               (sink nil) (said nil) (now nil)
+               (repeated nil)
                (record nil))
           ;; THE DIRECTORY CAN GO BETWEEN ROUTING AND WRITING.  A worktree a
           ;; merge or a plain `rm' removes is removed by another process, so a
@@ -3089,7 +3182,7 @@ formatted message and the display text are not built."
           ;; So does a path of the workspace's own tree going missing while its
           ;; root still stands: a removal deletes the root LAST, so for the
           ;; whole of it the root is routable and its `.claude' is not
-          ;; (`zettel-workspace--log-tree-departing-p').  Any other failure while the
+          ;; (`zettel-workspace--log-sink-gone-p').  Any other failure while the
           ;; workspace is still routable is not that fact and is signalled
           ;; unchanged.
           (condition-case err
@@ -3097,15 +3190,32 @@ formatted message and the display text are not built."
                   (progn
                     (zettel-workspace--log-check-identity sink-ws)
                     (zettel-workspace--log-check-values site values))
-		(setq record (zettel-workspace--log-record sink-ws level verbosity site values
-                                                     pseudo-ws tag unroutable-ws))
-		(when to-file
-                  (zettel-workspace--do-log-to-file record level sink-ws)))
+                (when (zettel-workspace-log-site-p site)
+                  (zettel-workspace-log-site-check-measures site values)
+                  (setq values (zettel-workspace-log-site-render-values site values))
+                  (when (and to-file (not fatal)
+                             (zettel-workspace-log-repeats-foldable-p level site))
+                    (let ((identity (and sink-ws (zettel-workspace--workspace-log-identity sink-ws))))
+                      (setq sink (if sink-ws (plist-get identity :project-dir)
+                                   zettel-workspace-log-file-name)
+                            now (funcall zettel-workspace-log-repeats-clock)
+                            said (zettel-workspace-log-repeats-key
+                                  site values verbosity
+                                  (zettel-workspace--log-context-request-id-checked)
+                                  identity
+                                  (and sink-ws (zettel-workspace--workspace-log-session-ids sink-ws))
+                                  (and (or pseudo-ws unroutable-ws) (cons pseudo-ws unroutable-ws)))
+                            repeated (zettel-workspace-log-repeats-repeat-p sink said values now)))))
+                (when (or to-buffer (not repeated))
+		  (setq record (zettel-workspace--log-record sink-ws level verbosity site values
+                                                       pseudo-ws tag unroutable-ws said)))
+		(when (and to-file (not repeated))
+                  (let ((path (zettel-workspace--do-log-to-file record level sink-ws)))
+                    ;; A cut record is an error's, whatever its call's level.
+                    (when (and said path (not zettel-workspace--log-record-cut))
+                      (zettel-workspace-log-repeats-hold sink path sink-ws said now)))))
             (error
-             (unless (and sink-ws
-                          (or (zettel-workspace--log-tree-departing-p sink-ws err)
-                              (not (let ((zettel-workspace--log-dir-confirmed nil))
-                                     (zettel-workspace--ws-log-routable-p sink-ws)))))
+             (unless (and sink-ws (zettel-workspace--log-sink-gone-p sink-ws err))
                (signal (car err) (cdr err)))
              (announce-central-fallback sink-ws (error-message-string err))
              (if (not build)
@@ -3132,7 +3242,7 @@ formatted message and the display text are not built."
                   (concat "zettel: " (zettel-workspace--log-site-message site values)) t))))
             (when fatal
               (error "%s" text))
-            record))))))
+            (or record repeated)))))))
 
 ;;;; ---- Echo-area (modeline) severity gate ----
 ;;

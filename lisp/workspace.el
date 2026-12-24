@@ -67,6 +67,7 @@
 (declare-function zettel-workspace--git-string-quiet "core")
 (declare-function zettel-workspace--now "core" ())
 (declare-function zettel-workspace-pieces-finish "pieces" (ws))
+(declare-function zettel-workspace-log-repeats-flush-workspace "log-repeats" (ws))
 (declare-function zettel-workspace--kill-cause-str "core")
 (declare-function zettel-workspace--pseudo-workspace-name-p "core")
 (declare-function zettel-workspace-roster-selection-recency-order "roster" (names))
@@ -231,7 +232,10 @@ future workspace reusing WS establish a fresh runtime-owned target."
       (dolist (key stale)
         (zettel-workspace--log-forget-file
          (plist-get (gethash key zettel-workspace--workspace-log-targets) :target))
-        (remhash key zettel-workspace--workspace-log-targets)))))
+        (remhash key zettel-workspace--workspace-log-targets)))
+    ;; What the log is owed for repeated records goes to it while it is WS's,
+    ;; that line's own first repeats included.
+    (zettel-workspace-log-repeats-flush-workspace ws)))
 
 (defun zettel-workspace--ws-get (ws key)
   "Get KEY from workspace WS's plist."

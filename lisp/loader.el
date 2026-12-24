@@ -339,6 +339,8 @@ returning the SHA string (or the sentinel \"unknown\" when undetermined)."
 (zettel-home-name-server)
 ;; core.el and every module with a section no quit may cut short use its macro.
 (zettel-workspace--load-module "deferred-quit")
+;; core.el's log writer asks it whether a record repeats one it wrote.
+(zettel-workspace--load-module "log-repeats")
 (zettel-workspace--load-module "core")
 (zettel-workspace--load-module "keys")
 ;; WHY: stall-culprit.el times every timer, command and daemon connection
