@@ -59,6 +59,8 @@ type fakeDB struct {
 	// landingTargetAsked every workspace it was asked about.
 	landingTargetErr   error
 	landingTargetAsked []ids.WorkspaceID
+	// closeRacesErr fails recording that a deploy fixed race findings.
+	closeRacesErr error
 	// resumeMarkErr fails recording that an undecided intake is resumed.
 	resumeMarkErr error
 	// turnWorkspaces names the workspace each listed turn belongs to, as the
@@ -495,6 +497,13 @@ func (f *fakeDB) CheckRaceFindings(ctx context.Context, repo wsm.RepoKey, refs [
 
 func (f *fakeDB) TakeOnRaceFindings(ctx context.Context, repo wsm.RepoKey, refs []wsm.RaceFindingRef, at time.Time) error {
 	return f.checks.TakeOnRaceFindings(ctx, repo, refs, at)
+}
+
+func (f *fakeDB) CloseRaceFindings(ctx context.Context, repo wsm.RepoKey, refs []wsm.RaceFindingRef, at time.Time) error {
+	if f.closeRacesErr != nil {
+		return f.closeRacesErr
+	}
+	return f.checks.CloseRaceFindings(ctx, repo, refs, at)
 }
 
 func (f *fakeDB) FixRaceFindings(ctx context.Context, repo wsm.RepoKey, at time.Time) (int, error) {

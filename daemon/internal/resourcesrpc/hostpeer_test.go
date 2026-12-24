@@ -50,7 +50,7 @@ func TestHostPeerAnswersTheDaemonsProcesses(t *testing.T) {
 			h := &HostPeer{AddrPath: advertised(t, "127.0.0.1:4000\npid=10\n"), Call: scripted(tc.resp, nil, &asked), Log: dlog.NewTestLogger()}
 
 			// Act
-			got := h.Processes()
+			got := h.Processes(context.Background())
 
 			// Assert
 			if !reflect.DeepEqual(got, tc.want) || len(asked) != 1 || asked[0] != "127.0.0.1:4000" {
@@ -83,7 +83,7 @@ func TestHostPeerAnswersNoDaemonWhenItCannotAsk(t *testing.T) {
 			h := &HostPeer{AddrPath: path, Call: scripted(&rmv1.HostProcessesResponse{DaemonPid: 10}, tc.err, &asked), Log: log}
 
 			// Act
-			got := h.Processes()
+			got := h.Processes(context.Background())
 
 			// Assert
 			if !reflect.DeepEqual(got, procmetrics.HostProcesses{}) {
@@ -94,6 +94,32 @@ func TestHostPeerAnswersNoDaemonWhenItCannotAsk(t *testing.T) {
 				t.Fatalf("records = %+v, want the one %s record with its path and cause", log.Records(), tc.level)
 			}
 		})
+	}
+}
+
+// An ask its caller gave up ends at once, not at HostBound, and is no fault of
+// the daemon's.
+func TestHostPeerAnAskGivenUpEndsAtOnceAndSaysNothingOfTheDaemon(t *testing.T) {
+	// Arrange: a daemon that never answers, and a caller stopped as it asks.
+	ctx, stop := context.WithCancel(context.Background())
+	defer stop()
+	log := dlog.NewTestLogger()
+	h := &HostPeer{AddrPath: advertised(t, "127.0.0.1:4000\n"), Log: log,
+		Call: func(ctx context.Context, _ string) (*rmv1.HostProcessesResponse, error) {
+			stop()
+			<-ctx.Done()
+			return nil, ctx.Err()
+		}}
+
+	// Act
+	got := h.Processes(ctx)
+
+	// Assert
+	if !reflect.DeepEqual(got, procmetrics.HostProcesses{}) || h.standing != hostUnasked {
+		t.Fatalf("Processes = %+v with the daemon's standing %v, want none and the standing unchanged", got, h.standing)
+	}
+	if recs := log.Records(); len(recs) != 1 || recs[0].Level != dlog.LevelDebug {
+		t.Fatalf("records = %+v, want the one debug record of the ask given up", recs)
 	}
 }
 
@@ -113,11 +139,11 @@ func TestHostPeerRecordsOnlyEachChange(t *testing.T) {
 	h := &HostPeer{AddrPath: advertised(t, "127.0.0.1:1\n"), Call: call, Log: log}
 
 	// Act
-	h.Processes()
-	h.Processes()
+	h.Processes(context.Background())
+	h.Processes(context.Background())
 	*err = nil
-	h.Processes()
-	h.Processes()
+	h.Processes(context.Background())
+	h.Processes(context.Background())
 
 	// Assert
 	if n := len(log.Records()); n != 2 || len(asked) != 4 {

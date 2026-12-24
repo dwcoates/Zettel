@@ -987,8 +987,9 @@ export type DeployProblem = Message<"zettel.v1.DeployProblem"> & {
    * and not the branch's doing; the daemon hands every open one to the
    * merge queue lead's next check. A dispatch naming one takes it on: the
    * brief of every later check lists it as at work instead of open, until
-   * the fix's deploy marks it fixed. EMPTY for a problem the deploy's logs
-   * show, which is every problem but a race. A dispatch naming a finding
+   * the fix's deploy marks it fixed. An approval naming one closes it: the
+   * approved deploy carried its fix. EMPTY for a problem the deploy's logs
+   * show, which is every problem but a race. A decision naming a finding
    * the repository does not hold is refused with
    * UpdateMergeQueueError.unknown_race_finding.
    *

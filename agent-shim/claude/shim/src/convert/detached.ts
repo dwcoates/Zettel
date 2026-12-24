@@ -880,9 +880,14 @@ export interface TaskKindRegistry {
    * which, for a backgrounded launch, is long before the `task_notification`
    * that upserts the announcement with its output path. Without this the
    * closing upsert could not restate the owner the opening one stated.
+   *
+   * AN AGENT WOKEN AGAIN IS ANNOUNCED AGAIN under the same task, and no call is
+   * open when its own background work is what woke it. Its settle forgot the
+   * task's facts, so {@link ownerOf} then reads the owner off the spawning call,
+   * which is kept past the settle ({@link callOf}).
    */
   rememberOwner(taskId: string, owner: conversationv1.AgentId): void;
-  /** The owner remembered for a task, or `undefined` if the fold never saw its call. */
+  /** The owner remembered for a task, its settle or no, or `undefined` if the fold never saw its call. */
   ownerOf(taskId: string): conversationv1.AgentId | undefined;
   /**
    * Remember the SPAWNING CALL itself: what it was asked and when it started.
@@ -1123,7 +1128,7 @@ export function createTaskKindRegistry(): TaskKindRegistry {
       facts.set(taskId, { ...facts.get(taskId), owner });
     },
     ownerOf(taskId) {
-      return facts.get(taskId)?.owner;
+      return facts.get(taskId)?.owner ?? spawnCalls.get(taskId)?.agentId;
     },
     rememberCall(taskId, call) {
       keep(spawnCalls, taskId, call, "its spawning call, so a resume's terminal cannot restate the spawn's start");

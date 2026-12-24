@@ -107,7 +107,7 @@ func (s *Sampler) Run(ctx context.Context) {
 // Sample records one sample: every web content process's footprint, the
 // largest first, in one record. A read that fails is recorded at ERROR and
 // the sample is skipped; a process that exits while it is read is left out.
-func (s *Sampler) Sample(context.Context) {
+func (s *Sampler) Sample(ctx context.Context) {
 	procs, err := s.list()
 	if err != nil {
 		s.deps.Log.Error(op, "could not list the web content processes", dlog.Context{"cause": err.Error()})
@@ -115,6 +115,9 @@ func (s *Sampler) Sample(context.Context) {
 	}
 	read := procs[:0]
 	for _, p := range procs {
+		if ctx.Err() != nil {
+			return
+		}
 		u, err := s.deps.Reader.Usage(p.PID)
 		if errors.Is(err, procmetrics.ErrGone) {
 			continue
@@ -129,7 +132,10 @@ func (s *Sampler) Sample(context.Context) {
 		read = append(read, p)
 	}
 	procs = read
-	pages := s.deps.Peer.Processes().Pages
+	pages := s.deps.Peer.Processes(ctx).Pages
+	if ctx.Err() != nil {
+		return
+	}
 	for i := range procs {
 		procs[i].Workspace = pages[procs[i].PID]
 	}

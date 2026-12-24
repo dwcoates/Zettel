@@ -67,7 +67,18 @@ func webContent(pid int, age time.Duration) procmetrics.Identity {
 // fakePeer answers the daemon's page view processes.
 type fakePeer map[int]string
 
-func (f fakePeer) Processes() procmetrics.HostProcesses { return procmetrics.HostProcesses{Pages: f} }
+func (f fakePeer) Processes(context.Context) procmetrics.HostProcesses {
+	return procmetrics.HostProcesses{Pages: f}
+}
+
+// silentPeer is a daemon that does not answer: the caller stops while it asks.
+type silentPeer struct{ stop func() }
+
+func (p silentPeer) Processes(ctx context.Context) procmetrics.HostProcesses {
+	p.stop()
+	<-ctx.Done()
+	return procmetrics.HostProcesses{}
+}
 
 func newSampler(t *testing.T, r *fakeReader) (*Sampler, *dlog.TestLogger) {
 	t.Helper()
@@ -297,6 +308,36 @@ func TestLatestAnswersNothingBeforeTheFirstSample(t *testing.T) {
 	// Assert
 	if ok {
 		t.Fatal("Latest answered a reading before any sample")
+	}
+}
+
+func TestSampleEndsWithItsContext(t *testing.T) {
+	reader := &fakeReader{
+		ids:   map[int]procmetrics.Identity{1: webContent(1, time.Minute)},
+		usage: map[int]procmetrics.Usage{1: {FootprintBytes: 1 << 20}},
+	}
+	tests := []struct {
+		name string
+		peer func(stop func()) procmetrics.DaemonPeer
+	}{
+		{name: "before the footprints are read", peer: func(stop func()) procmetrics.DaemonPeer { stop(); return fakePeer{} }},
+		{name: "in the ask of a daemon that does not answer", peer: func(stop func()) procmetrics.DaemonPeer { return silentPeer{stop: stop} }},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange
+			ctx, stop := context.WithCancel(context.Background())
+			defer stop()
+			s, log := newSamplerWith(t, reader, tt.peer(stop))
+
+			// Act
+			s.Sample(ctx)
+
+			// Assert
+			if got, ok := s.Latest(); ok || len(log.Records()) != 0 {
+				t.Fatalf("Latest = (%+v, %v) with records %+v, want no reading and no record of a sample given up", got, ok, log.Records())
+			}
+		})
 	}
 }
 

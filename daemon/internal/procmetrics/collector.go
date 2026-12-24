@@ -55,9 +55,10 @@ type HostProcesses struct {
 }
 
 // DaemonPeer answers the daemon's HostProcesses. An unreachable daemon is answered
-// as zero processes; the implementation records why.
+// as zero processes; the implementation records why. The end of ctx ends the
+// ask, answered as zero processes and recorded nowhere: nobody wants the answer.
 type DaemonPeer interface {
-	Processes() HostProcesses
+	Processes(ctx context.Context) HostProcesses
 }
 
 // pidState is what the last sample read for one process.
@@ -120,8 +121,9 @@ type Collector struct {
 	// sampling serializes whole process reads, the scrape's and the
 	// daemon's own (Run): two reads folding into the counters out of order
 	// would count the growth between them twice. Latest takes only mu, so a
-	// popup never waits on a read.
-	sampling sync.Mutex
+	// popup never waits on a read. It is held by its one slot, so a loop told
+	// to stop leaves the wait for another's read (sample).
+	sampling chan struct{}
 
 	mu     sync.Mutex
 	primed bool
@@ -160,6 +162,7 @@ func New(deps Deps) (*Collector, error) {
 	desc := func(name, help string, l []string) *prometheus.Desc { return prometheus.NewDesc(name, help, l, nil) }
 	return &Collector{
 		deps:            deps,
+		sampling:        make(chan struct{}, 1),
 		seen:            map[int]pidState{},
 		totals:          map[Group]*totals{},
 		hostBase:        map[string]float64{},
@@ -248,11 +251,12 @@ const SampleEvery = time.Minute
 // is down or before a successor's target is scraped. One sample is a kernel
 // read of the host's process table, the same read every scrape makes.
 func (c *Collector) Run(ctx context.Context, clk clock.Clock) error {
-	return clock.Repeat(ctx, clk, 0, SampleEvery, func(context.Context) { c.sample() })
+	return clock.Repeat(ctx, clk, 0, SampleEvery, func(ctx context.Context) { c.sample(ctx) })
 }
 
 func (c *Collector) collectProcesses(ch chan<- prometheus.Metric) {
-	sums, snapshot, ok := c.sample()
+	// A scrape has no context of its own (prometheus.Collector).
+	sums, snapshot, ok := c.sample(context.Background())
 	if !ok {
 		return
 	}
@@ -284,9 +288,18 @@ func (c *Collector) collectProcesses(ch chan<- prometheus.Metric) {
 // sample reads every Zettel process once, folds the read into the
 // counters and the latest snapshot, and answers each group's gauges and a
 // copy of its counters; false when the host's processes could not be listed.
-func (c *Collector) sample() (map[Group]gauges, map[Group]totals, bool) {
-	c.sampling.Lock()
-	defer c.sampling.Unlock()
+//
+// THE END OF CTX ENDS THE SAMPLE, wherever it is, with nothing folded in: a
+// service told to stop is never held by another's read, by a daemon that does
+// not answer (its bound is a whole boot) or by the rest of the process table
+// (2026-12-24, a merge gate: the loop ran past its stop bound).
+func (c *Collector) sample(ctx context.Context) (map[Group]gauges, map[Group]totals, bool) {
+	select {
+	case c.sampling <- struct{}{}:
+		defer func() { <-c.sampling }()
+	case <-ctx.Done():
+		return nil, nil, false
+	}
 	pids, err := c.deps.Reader.PIDs()
 	if !c.note("list", err) {
 		c.mu.Lock()
@@ -298,6 +311,9 @@ func (c *Collector) sample() (map[Group]gauges, map[Group]totals, bool) {
 	listed := make(map[int]int64, len(pids))
 	var identityErr error
 	for _, pid := range pids {
+		if ctx.Err() != nil {
+			return nil, nil, false
+		}
 		id, err := c.deps.Reader.Identity(pid)
 		switch {
 		case err == nil:
@@ -309,7 +325,10 @@ func (c *Collector) sample() (map[Group]gauges, map[Group]totals, bool) {
 		}
 	}
 	c.note("identity", identityErr)
-	host := c.deps.Peer.Processes()
+	host := c.deps.Peer.Processes(ctx)
+	if ctx.Err() != nil {
+		return nil, nil, false
+	}
 	classified := classify(c.deps.Reader.Platform(), ids, c.deps.Self, host.Daemon, host.Emacs, c.deps.SockDir, c.deps.HolderDir, c.deps.Reader.Args)
 	c.note("argv", errors.Join(classified.errs...))
 	c.noteUnknownWebKit(classified.unknownWebKit)
@@ -317,6 +336,9 @@ func (c *Collector) sample() (map[Group]gauges, map[Group]totals, bool) {
 	live := map[int]pidState{}
 	var usageErr error
 	for pid, group := range classified.groups {
+		if ctx.Err() != nil {
+			return nil, nil, false
+		}
 		u, err := c.deps.Reader.Usage(pid)
 		switch {
 		case err == nil:

@@ -175,9 +175,18 @@ func newHarness(t *testing.T, reader *fakeReader) *harness {
 }
 
 // fakeHost is the daemon's answer of its own pid and the standing Emacs.
-type fakeHost struct{ processes HostProcesses }
+type fakeHost struct {
+	processes HostProcesses
+	// asked runs as the daemon is asked, before it answers.
+	asked func(ctx context.Context)
+}
 
-func (f *fakeHost) Processes() HostProcesses { return f.processes }
+func (f *fakeHost) Processes(ctx context.Context) HostProcesses {
+	if f.asked != nil {
+		f.asked(ctx)
+	}
+	return f.processes
+}
 
 // scrape gathers once and answers value lookups by name and label pairs.
 func (h *harness) scrape(t *testing.T) func(name string, labels ...string) (float64, bool) {
@@ -863,6 +872,55 @@ func TestRunsFailedListingLeavesAFailedSnapshotAndIsRecorded(t *testing.T) {
 	}
 	if err := r.stop(); !errors.Is(err, context.Canceled) {
 		t.Fatalf("Run = %v, want context.Canceled once stopped", err)
+	}
+}
+
+// A sample ends with its context wherever it is, with nothing folded in: the
+// snapshot stays the one before it, and nothing is recorded as a failure.
+func TestASampleEndsWithItsContext(t *testing.T) {
+	tests := []struct {
+		name string
+		// arrange places the end of the context.
+		arrange func(h *harness, reader *fakeReader, stop func())
+	}{
+		{name: "behind another's sample", arrange: func(h *harness, _ *fakeReader, stop func()) {
+			h.collector.sampling <- struct{}{}
+			stop()
+		}},
+		{name: "in the ask of a daemon that does not answer", arrange: func(h *harness, _ *fakeReader, stop func()) {
+			h.host.asked = func(ctx context.Context) { stop(); <-ctx.Done() }
+		}},
+		{name: "among the usage reads", arrange: func(_ *harness, reader *fakeReader, stop func()) {
+			reader.onUsage = map[int]func(*fakeReader){}
+			for pid := range reader.ids {
+				reader.onUsage[pid] = func(*fakeReader) { stop() }
+			}
+		}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange
+			reader := newWorld()
+			reader.setUsage(testSelf, Usage{FootprintBytes: 900})
+			h := newHarness(t, reader)
+			h.collector.sample(context.Background())
+			reader.setUsage(testSelf, Usage{FootprintBytes: 1200})
+			ctx, stop := context.WithCancel(context.Background())
+			defer stop()
+			tt.arrange(h, reader, stop)
+
+			// Act
+			_, _, ok := h.collector.sample(ctx)
+
+			// Assert
+			snap, _ := h.collector.Latest()
+			if got := snap.Footprints[Group{Process: ProcessDaemon}]; ok || got != 900 {
+				t.Fatalf("sample ok = %v with the daemon at %d, want none and the 900 of the sample before", ok, got)
+			}
+			if errs := errorRecords(h.log); len(errs) != 0 {
+				t.Fatalf("error records = %+v, want none for a sample given up", errs)
+			}
+		})
 	}
 }
 

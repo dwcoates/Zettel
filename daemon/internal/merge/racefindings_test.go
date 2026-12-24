@@ -523,6 +523,47 @@ func TestADispatchNamingARaceFindingTakesItOn(t *testing.T) {
 	}
 }
 
+func TestAnApprovalNamingARaceFindingClosesIt(t *testing.T) {
+	refused := errors.New("the store is gone")
+	tests := []struct {
+		name     string
+		closeErr error
+		wantOpen bool
+		level    string
+		message  string
+	}{
+		{name: "the deploy fixed it", level: "info", message: "closed the race findings the approved deploy fixed"},
+		{name: "it could not be closed", closeErr: refused, wantOpen: true, level: "error",
+			message: "the race findings the deploy fixed could not be closed; the approval is not recorded and the queue stays held"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange
+			h := checked(t)
+			owe(t, h)
+			withLead(t, h)
+			foundRace(t, h)
+			h.db.closeRacesErr = tt.closeErr
+
+			// Act
+			err := decideTold(h, Decision{Kind: DeployCheckApprove, Summary: "this deploy fixed it",
+				Problems: []DeployProblem{{Statement: "TestRacy raced", Evidence: []string{"lost the race"}, RaceFindings: []wsm.RaceFindingRef{racyRef}}}})
+
+			// Assert
+			findings, readErr := h.db.RaceFindings(context.Background(), deployCheckKey(h))
+			if !errors.Is(err, tt.closeErr) || readErr != nil || len(findings) != 1 || findings[0].Open() != tt.wantOpen || (findings[0].FixedAt == nil) != tt.wantOpen {
+				t.Fatalf("approve = %v, findings (%+v, %v); want open %v", err, findings, readErr, tt.wantOpen)
+			}
+			if held := owedCheck(t, h) != nil; held != tt.wantOpen {
+				t.Fatalf("the check stands: %v, want %v", held, tt.wantOpen)
+			}
+			if got := h.recordsFor(tt.level, opRaceFinding, tt.message); len(got) != 1 || got[0].Context["race_findings"] != racyRef.String() {
+				t.Fatalf("records %+v, want one naming the finding", got)
+			}
+		})
+	}
+}
+
 func TestADecisionNamingAnUnknownRaceFindingIsRefused(t *testing.T) {
 	// Arrange
 	h := checked(t)
@@ -591,7 +632,7 @@ func TestRenderRaceFindings(t *testing.T) {
 		{name: "none", want: []string{"None:"}},
 		{name: "an open race names its merges, failure and artifacts",
 			findings: []wsm.RaceFinding{{Ref: racyRef, LastSeen: at, Recurrences: 2, Merges: []string{"a", "b"}, Failure: "lost", Artifacts: "/x"}},
-			want:     []string{"Open, each yours to dispatch:", "- suite `daemon`, test `TestRacy`: failed in 2 merge gate(s), last at 2026-11-25T12:00:00Z, in a, b", "Artifacts: `/x`.", "  > lost"}},
+			want:     []string{"Open, each yours to dispatch, or to close on an approval when this deploy fixed it:", "- suite `daemon`, test `TestRacy`: failed in 2 merge gate(s), last at 2026-11-25T12:00:00Z, in a, b", "Artifacts: `/x`.", "  > lost"}},
 		{name: "a test name holding a slash renders apart from its suite",
 			findings: []wsm.RaceFinding{{Ref: wsm.RaceFindingRef{Suite: "daemon", Test: "integration.TestFoo/case"}, LastSeen: at, Recurrences: 1, Failure: "lost"}},
 			want:     []string{"- suite `daemon`, test `integration.TestFoo/case`: failed in 1 merge gate(s)"}, wantNot: []string{"daemon/integration"}},
