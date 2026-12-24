@@ -1727,7 +1727,7 @@ func TestAnOpenSinkRollsWithoutItsLinkOnceDetached(t *testing.T) {
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		t.Fatalf("mkdir: %v", err)
 	}
-	sk, err := openSinkSized(t.TempDir(), dir, mintedTestID(dir), "daemon", "", true, 8, 2)
+	sk, err := openSinkSized(t.TempDir(), dir, mintedTestID(dir), "daemon", "", true, 8, 2, noRollFails(t))
 	if err != nil {
 		t.Fatalf("openSinkSized: %v", err)
 	}

@@ -116,13 +116,14 @@ type RotatingPair struct {
 }
 
 // OpenRotatingPair opens the log at PATH and its warnings file
-// (WarningsPath), each rotated as OpenRotating rotates it.
-func OpenRotatingPair(path string, capBytes int64, backups int) (*RotatingPair, error) {
-	log, err := OpenRotating(path, capBytes, backups)
+// (WarningsPath), each rotated as OpenRotating rotates it, REPORT told of the
+// rolls of either that fail.
+func OpenRotatingPair(path string, capBytes int64, backups int, report func(RollFailure)) (*RotatingPair, error) {
+	log, err := OpenRotating(path, capBytes, backups, report)
 	if err != nil {
 		return nil, err
 	}
-	warnings, err := OpenRotating(WarningsPath(path), capBytes, backups)
+	warnings, err := OpenRotating(WarningsPath(path), capBytes, backups, report)
 	if err != nil {
 		return nil, errors.Join(err, log.Close())
 	}
@@ -134,7 +135,8 @@ func (p *RotatingPair) Write(record []byte) (int, error) {
 	return SplitSink{Log: p.Log, Warnings: p.Warnings}.Write(record)
 }
 
-// Close closes both files.
+// Close closes both files, the warnings last: a failed roll of either is an
+// error record, and closing the log waits for its own to be written.
 func (p *RotatingPair) Close() error {
 	return errors.Join(p.Log.Close(), p.Warnings.Close())
 }

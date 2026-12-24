@@ -889,3 +889,35 @@ func TestLocateFailedRecordsAGlobalErrorNamingTheDirAndTheCause(t *testing.T) {
 		t.Fatalf("the locate failure record carries no path or rpc key: %s", raw)
 	}
 }
+
+func TestARollThatFailsIsRecordedAndTheSidecarGoesOnLogging(t *testing.T) {
+	// Arrange: a log at its cap, and a directory where its replacement goes.
+	base := t.TempDir()
+	logPath := filepath.Join(base, "sidecar.log")
+	if err := os.WriteFile(logPath, nil, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Truncate(logPath, sharedlogging.DefaultCapBytes); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Mkdir(sharedlogging.ReplacementPath(logPath), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	logf, closeLog, err := openLoggerTo(&bytes.Buffer{}, filepath.Join(base, "store.sock"), base, logPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	// Act: a record the sink refused would panic.
+	logf.With(logging.Context{Operation: "test-info"}).Log("said", nil)
+	closeLog()
+
+	// Assert
+	rec := requireOnceIn(t, readDurable(t, sharedlogging.WarningsPath(logPath)), "sidecar.log.roll_failed", "error")
+	if ctxString(t, rec, "log") != logPath || ctxString(t, rec, "step") != sharedlogging.StepOpen || ctxString(t, rec, "cause") == "" {
+		t.Errorf("record %+v, want the log, the step and the cause", rec)
+	}
+	if info, err := os.Stat(logPath); err != nil || info.Size() <= sharedlogging.DefaultCapBytes {
+		t.Errorf("stat = %v, %v; want the record in the file the log was on", info, err)
+	}
+}

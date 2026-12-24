@@ -1730,7 +1730,7 @@ func TestAFileLetGoOfHoldsItsCounts(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			// Arrange.
 			path := filepath.Join(t.TempDir(), "sidecar.log")
-			file, err := sharedlogging.OpenRotating(path, 0, 0)
+			file, err := sharedlogging.OpenRotating(path, 0, 0, func(f sharedlogging.RollFailure) { t.Error(&f) })
 			if err != nil {
 				t.Fatal(err)
 			}

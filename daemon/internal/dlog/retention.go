@@ -132,12 +132,12 @@ func (s *surfaces) retainOnce(now time.Time) {
 	s.retainSinks(now, &pass)
 
 	for _, file := range []*logging.RotatingFile{s.runLog.file, s.runLog.warnings} {
-		if result, err := file.Expire(now); err != nil {
-			s.retentionFailed(&pass, logsite.Msg("the run log could not be aged"), Context{"log": file.Path(), "cause": err.Error()})
-		} else {
-			pass.runLogRolled = pass.runLogRolled || result.RolledCurrent
-			pass.noteRemoved(result.Removed)
+		result, err := file.Expire(now)
+		if err != nil {
+			s.retentionFailed(&pass, logsite.Msg("the run log could not be aged"), expiryFailure(err, Context{"log": file.Path()}))
 		}
+		pass.runLogRolled = pass.runLogRolled || result.RolledCurrent
+		pass.noteRemoved(result.Removed)
 	}
 
 	s.mu.Lock()
@@ -229,9 +229,9 @@ func (s *surfaces) retainSinks(now time.Time, pass *retentionPass) {
 			s.reportSinkFailure(e.ws, e.name, err)
 			continue
 		}
-		s.WorkspaceOrCentral(e.ws.dir).Error("daemon.dlog.retention_failed", "a workspace log sink could not be aged", Context{
-			"sink": e.name + ".log", "target": e.sk.target, "cause": err.Error(),
-		})
+		s.WorkspaceOrCentral(e.ws.dir).Error("daemon.dlog.retention_failed", "a workspace log sink could not be aged", expiryFailure(err, Context{
+			"sink": e.name + ".log", "target": e.sk.target,
+		}))
 	}
 }
 

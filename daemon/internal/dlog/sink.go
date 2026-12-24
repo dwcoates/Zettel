@@ -47,9 +47,10 @@ func isShimSink(name string) bool {
 // workspace.
 var linkDirRel = filepath.Join(".claude", "emacs")
 
-// ErrPoisoned reports that a sink stopped accepting records because its cap
-// maintenance or a write failed. It is workspace-attributed and never
-// silently downgraded into a global write.
+// ErrPoisoned reports that a sink stopped accepting records because a write
+// failed, its target could not be measured, or its canonical link names
+// something else. A roll that fails is none of these (rollfailure.go). It is
+// workspace-attributed and never silently downgraded into a global write.
 var ErrPoisoned = errors.New("log sink poisoned")
 
 // ErrSinkClosed reports a write reaching a sink whose descriptor has already
@@ -103,9 +104,12 @@ type sink struct {
 	cap           int64
 	size          int64
 	rotatePending bool
-	hardCeiling   bool
-	hardReported  bool
-	poison        error
+	// hardAt is the size at which the hard ceiling holds: hardCap(cap), or
+	// further on after a process roll that failed.
+	hardAt       int64
+	hardCeiling  bool
+	hardReported bool
+	poison       error
 	// closed says the descriptor has been released. It is separate from
 	// poison because a released handle is not a failure; see ErrSinkClosed.
 	closed bool
@@ -134,14 +138,17 @@ type sink struct {
 // A DETACHED directory (`linked` false) gets no canonical link at all: nothing
 // is created inside it, no standing link is read out of it, and the target is
 // the one this runtime remembers or a freshly minted one. See Surfaces.DetachDir.
-func openSink(logsDir, workspaceDir, workspaceID, name, target string, linked bool) (*sink, error) {
-	return openSinkSized(logsDir, workspaceDir, workspaceID, name, target, linked, CapBytes, logging.DefaultBackups)
+//
+// REPORT is told of every roll a record needed that did not finish
+// (logging.OpenRotating). It is called with no lock of the sink held.
+func openSink(logsDir, workspaceDir, workspaceID, name, target string, linked bool, report func(logging.RollFailure)) (*sink, error) {
+	return openSinkSized(logsDir, workspaceDir, workspaceID, name, target, linked, CapBytes, logging.DefaultBackups, report)
 }
 
 // openSinkSized is the test seam for the generation cap. Production always
 // supplies the contract's 64 MiB cap and shared generation count through
 // openSink.
-func openSinkSized(logsDir, workspaceDir, workspaceID, name, target string, linked bool, capBytes int64, backups int) (*sink, error) {
+func openSinkSized(logsDir, workspaceDir, workspaceID, name, target string, linked bool, capBytes int64, backups int, report func(logging.RollFailure)) (*sink, error) {
 	linkDir := filepath.Join(workspaceDir, linkDirRel)
 	if linked {
 		if err := os.MkdirAll(linkDir, 0o755); err != nil {
@@ -164,7 +171,7 @@ func openSinkSized(logsDir, workspaceDir, workspaceID, name, target string, link
 		target = minted
 		mintedTarget = true
 	}
-	file, err := logging.OpenRotating(target, capBytes, backups)
+	file, err := logging.OpenRotating(target, capBytes, backups, report)
 	if err != nil {
 		return nil, fmt.Errorf("open log target %q for append: %w", target, err)
 	}
@@ -181,6 +188,7 @@ func openSinkSized(logsDir, workspaceDir, workspaceID, name, target string, link
 		mintedTarget: mintedTarget,
 		file:         file,
 		cap:          capBytes,
+		hardAt:       hardCap(capBytes),
 		size:         info.Size(),
 	}
 	if !linked {
@@ -306,7 +314,8 @@ func replaceLink(link, target string) error {
 }
 
 // write appends one already-rendered JSONL line. Daemon-owned sinks rotate
-// synchronously before a record would cross the cap. The shim's inherited
+// synchronously before a record would cross the cap; a rotation that fails is
+// reported, and the record goes to the file the sink is on. The shim's inherited
 // descriptor cannot be swapped beneath it, so daemon-managed shim writes mark
 // the target at the soft cap and are refused at the hard ceiling until the
 // next shim roll installs a fresh descriptor.
@@ -346,12 +355,12 @@ func (s *sink) writeLocked(line []byte) error {
 	if isShimSink(s.name) {
 		return s.writeShimLocked(line)
 	}
-	rolled := s.size > 0 && s.size+int64(len(line)) > s.cap
-	if rolled {
+	if s.file.RollsBefore(len(line)) {
 		if err := s.verifyLinkLocked("size rotation"); err != nil {
 			return err
 		}
 	}
+	held := s.file.File()
 	n, err := s.file.Write(line)
 	if err != nil {
 		s.poisonLocked(fmt.Errorf("append to log target %q: %w", s.target, err))
@@ -361,13 +370,9 @@ func (s *sink) writeLocked(line []byte) error {
 		s.poisonLocked(fmt.Errorf("append to log target %q: wrote %d of %d bytes", s.target, n, len(line)))
 		return s.poison
 	}
-	if rolled {
-		s.size = int64(n)
-		if err := s.repointAfterRollLocked(); err != nil {
-			return err
-		}
-	} else {
-		s.size += int64(n)
+	s.size = s.file.Size()
+	if s.file.File() != held {
+		return s.repointAfterRollLocked()
 	}
 	return nil
 }
@@ -376,10 +381,10 @@ func (s *sink) writeLocked(line []byte) error {
 // shim records arrive through the inherited descriptor instead, but keeping
 // this path bounded makes the sink's contract complete for every caller.
 func (s *sink) writeShimLocked(line []byte) error {
-	if s.hardCeiling || s.size+int64(len(line)) > hardCap(s.cap) {
+	if s.hardCeiling || s.size+int64(len(line)) > s.hardAt {
 		s.rotatePending = true
 		s.hardCeiling = true
-		return fmt.Errorf("shim log target %q reached its hard ceiling of %d bytes", s.target, hardCap(s.cap))
+		return fmt.Errorf("shim log target %q reached its hard ceiling of %d bytes", s.target, s.hardAt)
 	}
 	n, err := s.file.File().Write(line)
 	s.size += int64(n)
@@ -425,7 +430,7 @@ func (s *sink) scan() (scanResult, error) {
 		s.rotatePending = true
 		result.marked = true
 	}
-	if s.size >= hardCap(s.cap) {
+	if s.size >= s.hardAt {
 		s.hardCeiling = true
 		if !s.hardReported {
 			s.hardReported = true
@@ -453,9 +458,9 @@ type sinkExpiry struct {
 // re-pointed after -- or, for the shim, marked to roll at the next process
 // boundary; then every generation past it is removed.
 //
-// A failed roll poisons the sink exactly as a failed cap roll does. A failed
-// generation removal does not: the sink still holds a sound current file, and
-// the failure is returned for the caller to record.
+// Neither a failed roll nor a failed generation removal poisons the sink: it
+// still holds a sound current file. The failure is returned for the caller to
+// record, and the next pass tries again.
 func (s *sink) expire(now time.Time) (sinkExpiry, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -472,6 +477,7 @@ func (s *sink) expire(now time.Time) (sinkExpiry, error) {
 		return sinkExpiry{}, s.poison
 	}
 	var out sinkExpiry
+	var rolling error
 	if expired {
 		if isShimSink(s.name) {
 			if !s.rotatePending {
@@ -482,23 +488,40 @@ func (s *sink) expire(now time.Time) (sinkExpiry, error) {
 			if err := s.verifyLinkLocked("age rotation"); err != nil {
 				return sinkExpiry{}, err
 			}
-			if err := s.file.Roll(); err != nil {
-				s.poisonLocked(fmt.Errorf("roll the expired log target %q: %w", s.target, err))
+			rolled, err := s.rollLocked("roll the expired log target")
+			if s.poison != nil {
 				return sinkExpiry{}, s.poison
 			}
-			if err := s.repointAfterRollLocked(); err != nil {
-				return sinkExpiry{}, err
-			}
-			s.size = 0
-			out.rolled = true
+			out.rolled, rolling = rolled, err
 		}
 	}
 	removed, err := s.file.ExpireGenerations(now)
 	out.removed = removed
 	if err != nil {
-		return out, fmt.Errorf("expire the generations of log target %q: %w", s.target, err)
+		err = fmt.Errorf("expire the generations of log target %q: %w", s.target, err)
 	}
-	return out, nil
+	return out, errors.Join(rolling, err)
+}
+
+// rollLocked rolls the target now and refreshes its link, and answers whether a
+// fresh file has the target's path. A roll that did not finish leaves the sink
+// in service and is answered as a *logging.RollFailure. Any other failure is a
+// file that refused a record, which poisons.
+func (s *sink) rollLocked(doing string) (bool, error) {
+	err := s.file.Roll()
+	failure, unfinished := logging.AsRollFailure(err)
+	if err != nil && !unfinished {
+		s.poisonLocked(fmt.Errorf("%s %q: %w", doing, s.target, err))
+		return false, s.poison
+	}
+	s.size = s.file.Size()
+	if unfinished && !failure.Rolled {
+		return false, err
+	}
+	if err := s.repointAfterRollLocked(); err != nil {
+		return false, err
+	}
+	return true, err
 }
 
 // retryHardReport lets the next cap scan retry the canonical error record and
@@ -520,6 +543,12 @@ type scanResult struct {
 // rotateShim rolls a marked shim target at the process boundary where a fresh
 // fd 3 is being requested. The retiring shim's duplicated descriptor stays on
 // generation .1 while the replacement inherits the fresh current descriptor.
+//
+// A roll that did not finish is answered as a *logging.RollFailure, and the
+// replacement shim inherits the file the sink is on. The target stays marked for
+// the next process boundary, and the hard ceiling moves on by the distance every
+// failed roll waits, so the sink takes records again and does not force one
+// process roll after another while the shortage lasts.
 func (s *sink) rotateShim() (bool, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -535,39 +564,42 @@ func (s *sink) rotateShim() (bool, error) {
 	if err := s.verifyLinkLocked("shim process roll"); err != nil {
 		return false, err
 	}
-	if err := s.file.Roll(); err != nil {
-		s.poisonLocked(fmt.Errorf("roll shim log target %q at process replacement: %w", s.target, err))
+	rolled, err := s.rollLocked("roll at process replacement the shim log target")
+	if s.poison != nil {
 		return false, s.poison
 	}
-	if err := s.repointAfterRollLocked(); err != nil {
-		return false, err
+	s.rotatePending = !rolled
+	s.hardAt = hardCap(s.cap)
+	if !rolled {
+		s.hardAt = max(s.hardAt, s.size+logging.RollRetryDistance(s.cap))
 	}
-	s.size = 0
-	s.rotatePending = false
 	s.hardCeiling = false
 	s.hardReported = false
-	return true, nil
+	return rolled, err
 }
 
 // repointAfterRollLocked atomically refreshes the canonical link after the
 // current path has acquired a fresh inode. The target spelling is stable for
 // one runtime, but replacing the link makes the generation switch itself an
-// atomic workspace-directory operation rather than trusting an old link.
+// atomic workspace-directory operation rather than trusting an old link, and
+// keeps the link as young as the target (bin/logs-reader.go linkAgedOut).
+//
+// The link names the target whether or not it could be refreshed, so a refresh
+// that fails (it needs a descriptor and room for a link) is reported as the
+// failed end of the roll, and the sink stays in service.
 func (s *sink) repointAfterRollLocked() error {
 	if err := s.verifyLinkLocked("canonical re-point"); err != nil {
 		return err
 	}
 	if err := os.Chmod(s.target, 0o600); err != nil {
-		s.poisonLocked(fmt.Errorf("set fresh log target %q permissions after rotation: %w", s.target, err))
-		return s.poison
+		s.file.ReportRolled("set_permissions", fmt.Errorf("set fresh log target %q permissions after rotation: %w", s.target, err))
 	}
 	if s.link == "" {
 		// A detached directory's sink has no link to re-point.
 		return nil
 	}
 	if err := replaceLink(s.link, s.target); err != nil {
-		s.poisonLocked(fmt.Errorf("re-point canonical link after rotating %q: %w", s.target, err))
-		return s.poison
+		s.file.ReportRolled("refresh_link", fmt.Errorf("re-point canonical link after rotating %q: %w", s.target, err))
 	}
 	return nil
 }
@@ -640,14 +672,21 @@ func (s *sink) borrowFile() (*os.File, error) {
 // A CLOSE DOES NOT POISON. The sink is marked closed, which is a statement
 // about the handle and not about the file: the surfaces remember the target,
 // and the workspace's next record re-opens it and appends. A poison outlives
-// the runtime by design and is reserved for what ErrPoisoned documents -- a
-// failed cap maintenance or a failed write -- so a close that set it turned
-// every later record of an evicted workspace into a reported failure.
+// the runtime by design and is reserved for what ErrPoisoned documents, so a
+// close that set it turned every later record of an evicted workspace into a reported failure.
+//
+// It waits first for every failed roll of the file to be reported, holding no
+// lock, since the report may be a record of this very sink.
 func (s *sink) close() error {
 	s.mu.Lock()
+	file := s.file
+	s.mu.Unlock()
+	if file == nil {
+		return nil
+	}
+	file.LockUnreported(&s.mu)
 	defer s.mu.Unlock()
 	if s.file == nil {
-		s.closed = true
 		return nil
 	}
 	if s.fold != nil {

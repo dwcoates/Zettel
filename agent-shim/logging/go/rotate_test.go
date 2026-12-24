@@ -177,7 +177,7 @@ func TestRotatingFileRefusesWritesOnceClosed(t *testing.T) {
 // this type exists to make unreachable, so a negative one is not clamped.
 func TestOpenRotatingRefusesANegativeCap(t *testing.T) {
 	// Arrange / Act.
-	_, err := OpenRotating(filepath.Join(t.TempDir(), "svc.log"), -1, 5)
+	_, err := OpenRotating(filepath.Join(t.TempDir(), "svc.log"), -1, 5, noRollFails(t))
 
 	// Assert.
 	if err == nil {
@@ -187,7 +187,7 @@ func TestOpenRotatingRefusesANegativeCap(t *testing.T) {
 
 func openForTest(t *testing.T, path string, capBytes int64, backups int) *RotatingFile {
 	t.Helper()
-	w, err := OpenRotating(path, capBytes, backups)
+	w, err := OpenRotating(path, capBytes, backups, noRollFails(t))
 	if err != nil {
 		t.Fatalf("opening the rotating log: %v", err)
 	}

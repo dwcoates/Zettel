@@ -538,7 +538,7 @@ func TestAFileLetGoOfHoldsItsCounts(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			// Arrange
 			path := filepath.Join(t.TempDir(), "learn.log")
-			file, err := sharedlogging.OpenRotating(path, 0, 0)
+			file, err := sharedlogging.OpenRotating(path, 0, 0, func(f sharedlogging.RollFailure) { t.Error(&f) })
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -598,3 +598,45 @@ type heldRefuser struct {
 func (h *heldRefuser) BeforeRelease(write func(io.Writer) error) { h.release = write }
 
 func (h *heldRefuser) WriteHeld(record func() []byte) (int, error) { return h.Write(record()) }
+
+func TestARollThatFailsIsRecordedAndTheLogGoesOn(t *testing.T) {
+	// Arrange: a log at its cap, and a directory where its replacement goes.
+	logPath := filepath.Join(t.TempDir(), "tests.log")
+	if err := os.WriteFile(logPath, nil, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Truncate(logPath, sharedlogging.DefaultCapBytes); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Mkdir(sharedlogging.ReplacementPath(logPath), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	var terminal bytes.Buffer
+	log, closeFile, err := Open("tests", logPath, &terminal, func(string) string { return "" }, fixedClock)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	// Act
+	log.Info("tests.test", "said", nil)
+	closed := closeFile()
+
+	// Assert
+	if closed != nil || terminal.Len() != 0 {
+		t.Fatalf("close = %v, terminal = %q; want no record refused", closed, terminal.String())
+	}
+	raw, err := os.ReadFile(sharedlogging.WarningsPath(logPath))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var rec record
+	if err := json.Unmarshal(raw, &rec); err != nil {
+		t.Fatalf("the warnings file holds %q, want one record: %v", raw, err)
+	}
+	if rec.Level != "error" || rec.Operation != "tests.log.roll_failed" || rec.Context["log"] != logPath || rec.Context["step"] != sharedlogging.StepOpen || rec.Context["cause"] == nil {
+		t.Errorf("record = %+v, want the failed roll", rec)
+	}
+	if info, err := os.Stat(logPath); err != nil || info.Size() <= sharedlogging.DefaultCapBytes {
+		t.Errorf("stat = %v, %v; want the record in the file the log was on", info, err)
+	}
+}

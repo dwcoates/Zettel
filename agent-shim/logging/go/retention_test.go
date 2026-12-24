@@ -93,7 +93,7 @@ func TestRenameIfPresentAnswersAnAbsentSourceAsNothingToMove(t *testing.T) {
 	dir := t.TempDir()
 
 	// Act.
-	err := renameIfPresent(filepath.Join(dir, "gone.log.2"), filepath.Join(dir, "gone.log.3"))
+	err := systemDisk.renameIfPresent(filepath.Join(dir, "gone.log.2"), filepath.Join(dir, "gone.log.3"))
 
 	// Assert.
 	if err != nil {

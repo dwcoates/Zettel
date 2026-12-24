@@ -229,11 +229,12 @@ func openSurfacesWindow(runLogPath string, window *logging.Window, terminal inte
 	if window == nil {
 		panic("dlog: nil level window")
 	}
-	rl, err := openRunLog(runLogPath, RunLogBackups)
+	var s *surfaces
+	rl, err := openRunLog(runLogPath, RunLogBackups, func(f logging.RollFailure) { s.reportRunLogRollFailure(f) })
 	if err != nil {
 		return nil, fmt.Errorf("open the daemon run log (boot fatal): %w", err)
 	}
-	s := &surfaces{
+	s = &surfaces{
 		runLog:      rl,
 		logsDir:     filepath.Dir(runLogPath),
 		mirror:      newMirror(terminal, mirrorDepth, errorsOnly),
@@ -490,8 +491,12 @@ func (s *surfaces) ShimSink(dir string) (Borrowed, error) {
 		}
 		ws = resolved
 		rolled, err := sk.rotateShim()
-		if err != nil {
+		failure, unfinished := logging.AsRollFailure(err)
+		if err != nil && !unfinished {
 			return nil, err
+		}
+		if unfinished {
+			s.reportRollFailure(ws, name, failure)
 		}
 		if rolled {
 			log, err := s.Workspace(ws.dir)
@@ -928,7 +933,9 @@ func (s *surfaces) openPairLocked(ws *workspaceSinks, name string) (*sink, error
 func (s *surfaces) openOneLocked(ws *workspaceSinks, name, target string) (*sink, error) {
 	key := ws.id + "/" + name
 	remembered := s.targets[key] != ""
-	sk, err := openSink(s.logsDir, ws.dir, ws.id, name, target, !ws.detached)
+	sk, err := openSink(s.logsDir, ws.dir, ws.id, name, target, !ws.detached, func(f logging.RollFailure) {
+		s.reportRollFailure(ws, name, f)
+	})
 	if err != nil {
 		return nil, fmt.Errorf("open %s.log for workspace %s: %w", name, ws.id, err)
 	}
@@ -1157,13 +1164,40 @@ func (s *surfaces) reportSinkFailure(ws *workspaceSinks, name string, cause erro
 	}
 }
 
-// closeWorkspace closes every sink of one workspace.
+// daemonErrorSink answers the sink an ERROR record of the daemon's about ws
+// lands in: the one ws holds, or, when it holds none, the one its directory
+// resolves to.
+func (s *surfaces) daemonErrorSink(ws *workspaceSinks) (*sink, error) {
+	name := sinkFor("daemon", LevelError)
+	s.mu.Lock()
+	held := ws.sinks[name]
+	s.mu.Unlock()
+	if held != nil {
+		return held, nil
+	}
+	_, opened, err := s.resolve(ws.dir, name)
+	return opened, err
+}
+
+// closeWorkspace closes every sink of one workspace. The one the daemon's
+// errors about the workspace go to is last, because closing another waits for
+// its failed rolls to be recorded there. The surfaces' mutex must not be held,
+// since recording one takes it.
 func closeWorkspace(ws *workspaceSinks) error {
+	errorSink := sinkFor("daemon", LevelError)
 	var firstErr error
-	for _, sk := range ws.sinks {
+	closeSink := func(sk *sink) {
 		if err := sk.close(); err != nil && firstErr == nil {
 			firstErr = err
 		}
+	}
+	for name, sk := range ws.sinks {
+		if name != errorSink {
+			closeSink(sk)
+		}
+	}
+	if sk, ok := ws.sinks[errorSink]; ok {
+		closeSink(sk)
 	}
 	return firstErr
 }

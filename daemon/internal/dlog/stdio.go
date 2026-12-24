@@ -122,7 +122,7 @@ func adoptStdio(logsDir string, std *os.File, fds []int, dup func(oldfd, newfd i
 		return nil, source, err
 	}
 	path := filepath.Join(logsDir, StdioLogName)
-	file, err := logging.OpenRotating(path, CapBytes, logging.DefaultBackups)
+	file, err := logging.OpenRotating(path, CapBytes, logging.DefaultBackups, neverWrittenStdio)
 	if err != nil {
 		return nil, source, fmt.Errorf("open the stdio log %q: %w", path, err)
 	}
@@ -296,7 +296,7 @@ func (l *stdioLog) rejoin() (bool, error) {
 			return false, nil
 		}
 	}
-	file, err := logging.OpenRotating(l.path, CapBytes, logging.DefaultBackups)
+	file, err := logging.OpenRotating(l.path, CapBytes, logging.DefaultBackups, neverWrittenStdio)
 	if err != nil {
 		return false, fmt.Errorf("rejoin the stdio log %q: %w", l.path, err)
 	}

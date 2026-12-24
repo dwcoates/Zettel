@@ -564,7 +564,7 @@ func (p pinned) open(string) lineFile { return p.sk }
 func smallSink(t *testing.T, s *surfaces, capBytes int64) *sink {
 	t.Helper()
 	dir, id := newWorkspace(t)
-	sk, err := openSinkSized(s.logsDir, dir, id, "daemon", "", true, capBytes, 2)
+	sk, err := openSinkSized(s.logsDir, dir, id, "daemon", "", true, capBytes, 2, noRollFails(t))
 	if err != nil {
 		t.Fatal(err)
 	}

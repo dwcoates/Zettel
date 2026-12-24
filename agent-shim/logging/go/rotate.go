@@ -19,8 +19,13 @@ package logging
 // writes from one nobody does (PruneDirectory): it is attached to the open file
 // description, so a child that inherits the descriptor (the shim's fd 3) holds
 // it too, and the kernel drops it with the last holder. A roll never leaves the
-// family unlocked: the current file is renamed into slot 1 while still open and
-// locked, and the retiring descriptor is closed only after the fresh one is.
+// family unlocked: the replacement is locked before anything is renamed, the
+// current file is renamed into slot 1 while still open and locked, and its
+// descriptor is closed only once the replacement has the path.
+//
+// A ROLL THAT CANNOT FINISH COSTS NOTHING (roll.go). The writer goes on
+// appending to the file it holds, past the cap if it must, and tries again
+// later.
 
 import (
 	"errors"
@@ -56,9 +61,17 @@ type RotatingFile struct {
 	backups   int
 	retention time.Duration
 
+	// disk is what a roll does to the file system, and reports tells the owner
+	// of the rolls that failed.
+	disk    rollDisk
+	reports *rollReports
+
 	mu   sync.Mutex
 	f    *os.File
 	size int64
+	// limit is the size a write may not carry the file past without a roll
+	// being tried: the cap, or further on after a roll that failed.
+	limit int64
 	// release writes what the file's writer still holds back, before the
 	// current generation is let go of (BeforeRelease).
 	release func(io.Writer) error
@@ -78,9 +91,18 @@ func (r *RotatingFile) File() *os.File {
 // a negative one is a programming error and is refused rather than clamped,
 // because "no cap" is precisely the state this type exists to make
 // unreachable.
-func OpenRotating(path string, capBytes int64, backups int) (*RotatingFile, error) {
+//
+// REPORT is told of every roll a write needed that did not finish, because the
+// write itself succeeds: the owner records it in its own log. It is never
+// called before the first write, so it may use a logger built on this file, and
+// it runs on a goroutine of its own holding no lock of any RotatingFile, so it
+// may write to this file. Close waits for it (LockUnreported).
+func OpenRotating(path string, capBytes int64, backups int, report func(RollFailure)) (*RotatingFile, error) {
 	if path == "" {
 		return nil, fmt.Errorf("rotating log path is empty")
+	}
+	if report == nil {
+		return nil, fmt.Errorf("rotating log %q: nothing is told of a roll that fails", path)
 	}
 	if capBytes < 0 {
 		return nil, fmt.Errorf("rotating log %q: cap %d bytes is negative", path, capBytes)
@@ -110,7 +132,11 @@ func OpenRotating(path string, capBytes int64, backups int) (*RotatingFile, erro
 		}
 		return nil, statErr
 	}
-	return &RotatingFile{path: path, cap: capBytes, backups: backups, retention: DefaultRetention, f: f, size: info.Size()}, nil
+	return &RotatingFile{
+		path: path, cap: capBytes, backups: backups, retention: DefaultRetention,
+		disk: systemDisk, reports: newRollReports(report),
+		f: f, size: info.Size(), limit: capBytes,
+	}, nil
 }
 
 // appendFlags open a rotating log's current file: created when absent, every
@@ -188,10 +214,30 @@ func closeAfter(f *os.File, cause error) error {
 // Path answers the current generation's path.
 func (r *RotatingFile) Path() string { return r.path }
 
+// Size answers how many bytes the current generation held when this writer last
+// wrote to it or measured it.
+func (r *RotatingFile) Size() int64 {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return r.size
+}
+
+// RollsBefore answers whether a write of n bytes would first try to roll.
+func (r *RotatingFile) RollsBefore(n int) bool {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return r.rollsBeforeLocked(n)
+}
+
+func (r *RotatingFile) rollsBeforeLocked(n int) bool {
+	return r.size > 0 && r.size+int64(n) > r.limit
+}
+
 // Write appends p, rolling FIRST when p would carry the file past the cap, so
 // a record is never split across two generations. A record larger than the cap
 // still lands whole in a file of its own rather than being refused: losing the
-// record would be worse than exceeding the cap once.
+// record would be worse than exceeding the cap once. For the same reason a roll
+// that fails is reported (OpenRotating) and p is appended to the file held.
 func (r *RotatingFile) Write(p []byte) (int, error) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
@@ -202,9 +248,13 @@ func (r *RotatingFile) writeLocked(p []byte) (int, error) {
 	if r.f == nil {
 		return 0, fmt.Errorf("rotating log %q is closed", r.path)
 	}
-	if r.size > 0 && r.size+int64(len(p)) > r.cap {
+	if r.rollsBeforeLocked(len(p)) {
 		if err := r.rollLocked(); err != nil {
-			return 0, err
+			failure, ok := AsRollFailure(err)
+			if !ok {
+				return 0, err
+			}
+			r.reports.add(failure)
 		}
 	}
 	return r.appendLocked(p)
@@ -217,56 +267,14 @@ func (r *RotatingFile) appendLocked(p []byte) (int, error) {
 	return n, err
 }
 
-// Roll explicitly closes the current generation, shifts the retained
-// generations, and opens a fresh descriptor. Size-triggered writers do not
-// need it; descriptor-inheriting writers use it only at process replacement,
-// so the retired child keeps its duplicated descriptor on the renamed inode
-// while the replacement child inherits the fresh one.
-func (r *RotatingFile) Roll() error {
-	r.mu.Lock()
-	defer r.mu.Unlock()
-	if r.f == nil {
-		return fmt.Errorf("rotating log %q is closed", r.path)
-	}
-	return r.rollLocked()
-}
-
-// rollLocked shifts the retained generations down one slot, moving the
-// current file into slot 1 WHILE IT IS STILL OPEN AND LOCKED, opens and locks a
-// fresh current file, and only then closes the retiring descriptor: at every
-// instant some file of the family carries this writer's lock. A failed roll
-// leaves the writer closed, so every later write is refused rather than lost.
-// Caller holds mu.
-//
-// What the writer still holds back is written to the retiring file first
-// (BeforeRelease), past the cap if it must be. A file that refuses it is not
-// rolled: it stays current, and what it refused is its writer's to report.
-func (r *RotatingFile) rollLocked() error {
-	if err := r.releaseLocked(); err != nil {
-		return err
-	}
-	retiring := r.f
-	r.f = nil
-	if err := rotateGenerations(r.path, r.backups); err != nil {
-		return closeAfter(retiring, err)
-	}
-	f, err := openLocked(r.path, appendFlags)
-	if err != nil {
-		return closeAfter(retiring, fmt.Errorf("reopen rotating log after the roll: %w", err))
-	}
-	r.f = f
-	r.size = 0
-	if err := retiring.Close(); err != nil {
-		return fmt.Errorf("close the retired generation of rotating log %q: %w", r.path, err)
-	}
-	return nil
-}
-
 // Close writes what the writer still holds back (BeforeRelease) and releases
 // the descriptor, which it does even when the file refuses the last of it. A
 // closed writer refuses further writes rather than silently dropping them.
+//
+// It first waits until every failed roll has been reported, since the report may
+// be a record of this very file. A caller must hold no lock the report takes.
 func (r *RotatingFile) Close() error {
-	r.mu.Lock()
+	r.LockUnreported(&r.mu)
 	defer r.mu.Unlock()
 	if r.f == nil {
 		return nil
@@ -280,43 +288,12 @@ func (r *RotatingFile) Close() error {
 	return released
 }
 
-// rotateGenerations shifts the retained backups down one slot and moves the
-// current file into slot 1. The oldest slot is discarded. A missing file at
-// any slot is not an error: the first roll on a fresh path has none.
-func rotateGenerations(path string, backups int) error {
-	if backups < 1 {
-		return removeIfPresent(path)
-	}
-	if err := removeIfPresent(generationPath(path, backups)); err != nil {
-		return err
-	}
-	for i := backups - 1; i >= 1; i-- {
-		if err := renameIfPresent(generationPath(path, i), generationPath(path, i+1)); err != nil {
-			return err
-		}
-	}
-	return renameIfPresent(path, generationPath(path, 1))
-}
-
 // generationPath names the i-th retained generation.
 func generationPath(path string, i int) string { return path + "." + strconv.Itoa(i) }
 
 func removeIfPresent(path string) error {
 	if err := os.Remove(path); err != nil && !os.IsNotExist(err) {
 		return fmt.Errorf("remove rotating log generation %q: %w", path, err)
-	}
-	return nil
-}
-
-// renameIfPresent moves from onto to. An absent from is the rename's own
-// answer rather than a separate stat's, so a generation a pruner removed an
-// instant earlier is absent and not a failure.
-func renameIfPresent(from, to string) error {
-	if err := os.Rename(from, to); err != nil {
-		if errors.Is(err, fs.ErrNotExist) {
-			return nil
-		}
-		return fmt.Errorf("roll rotating log %q to %q: %w", from, to, err)
 	}
 	return nil
 }

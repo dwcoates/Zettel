@@ -25,14 +25,16 @@ type runLog struct {
 	fold *repeats.Folder
 }
 
-func openRunLog(path string, backups int) (*runLog, error) {
-	return openRunLogSized(path, CapBytes, backups)
+// REPORT is told of every roll of either file that a record needed and that did
+// not finish (logging.OpenRotating).
+func openRunLog(path string, backups int, report func(logging.RollFailure)) (*runLog, error) {
+	return openRunLogSized(path, CapBytes, backups, report)
 }
 
 // openRunLogSized is the test seam for the cap. Production always supplies
 // the contract's 64 MiB value through openRunLog.
-func openRunLogSized(path string, capBytes int64, backups int) (*runLog, error) {
-	pair, err := logging.OpenRotatingPair(path, capBytes, backups)
+func openRunLogSized(path string, capBytes int64, backups int, report func(logging.RollFailure)) (*runLog, error) {
+	pair, err := logging.OpenRotatingPair(path, capBytes, backups, report)
 	if err != nil {
 		return nil, fmt.Errorf("open the daemon run log: %w", err)
 	}

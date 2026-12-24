@@ -446,12 +446,15 @@ func openLoggerTo(terminal io.Writer, storeSocket, stateDir, logPath string) (*l
 	}
 	// WARN AND ERROR RECORDS GO TO THEIR OWN FILE (zettel/logging
 	// warnings.go), each file rotated and aged on its own.
-	file, err := sharedlogging.OpenRotatingPair(logPath, sharedlogging.DefaultCapBytes, sharedlogging.DefaultBackups)
+	var logf *logging.Bound
+	file, err := sharedlogging.OpenRotatingPair(logPath, sharedlogging.DefaultCapBytes, sharedlogging.DefaultBackups, func(f sharedlogging.RollFailure) {
+		reportRollFailure(logf, f)
+	})
 	if err != nil {
 		return nil, nil, bootstrapError{fmt.Errorf("opening log %q: %w", logPath, err)}
 	}
 	forwarder := daemonclient.New(stateDir)
-	logf := logging.NewForwardingDurableOnlyWindow(terminal, file, sharedlogging.NewWindow(selection, time.Now), forwarder).
+	logf = logging.NewForwardingDurableOnlyWindow(terminal, file, sharedlogging.NewWindow(selection, time.Now), forwarder).
 		With(logging.Context{Component: "sidecar", StoreSocket: storeSocket})
 	logf.NoteLevelSelection(selection)
 	forwarder.SetRefReplacedObserver(refReplacedObserver(logf))
@@ -485,6 +488,13 @@ func reportLogExpiry(logf *logging.Bound, logPath string) func(sharedlogging.Exp
 		logf.With(logging.Context{Operation: "sidecar.log.retention", Path: logPath}).
 			Log("aged the sidecar's log by the {default_retention} retention: rolled_current={rolled_current} removed={removed_length} {removed}", logging.Values{"default_retention": sharedlogging.DefaultRetention.String(), "rolled_current": result.RolledCurrent, "removed_length": len(result.Removed), "removed": result.Removed})
 	}
+}
+
+// reportRollFailure records a roll of the sidecar's own log that did not
+// finish. The record that met it was written, to the file the log was already on.
+func reportRollFailure(logf *logging.Bound, f sharedlogging.RollFailure) {
+	logf.With(logging.Context{Operation: "sidecar.log.roll_failed", Level: "error", Path: f.Path}).
+		Log("a roll of the sidecar's log {log} failed at {step} (rolled: {rolled}), so {size_bytes} bytes are in a file capped at {cap_bytes}: {cause}", f.Fields())
 }
 
 // refReplacedObserver states, ONCE PER REPLACEMENT, that the daemon roster

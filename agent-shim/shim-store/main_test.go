@@ -629,3 +629,44 @@ func TestOpenLoggerWritesAWarningOnlyToTheWarningsFile(t *testing.T) {
 		t.Fatalf("warnings = %q, want the warning alone", warnings)
 	}
 }
+
+func TestARollThatFailsIsRecordedAndTheStoreGoesOnLogging(t *testing.T) {
+	// Arrange: a log at its cap, and a directory where its replacement goes.
+	t.Setenv("ZETTEL_LOG_LEVEL", "")
+	root := t.TempDir()
+	logPath := filepath.Join(root, "shim-store.log")
+	if err := os.WriteFile(logPath, nil, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Truncate(logPath, sharedlogging.DefaultCapBytes); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Mkdir(sharedlogging.ReplacementPath(logPath), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	log, closeLog, err := openLogger(filepath.Join(root, "store.sock"), filepath.Join(root, "events.db"), logPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	// Act: a record the sink refused would panic.
+	log.Log(logging.Fields{Operation: "store.test"}, "said", nil)
+	closeLog()
+
+	// Assert
+	raw, err := os.ReadFile(sharedlogging.WarningsPath(logPath))
+	if err != nil {
+		t.Fatal(err)
+	}
+	records := rawStoreRecords(t, bytes.NewBuffer(raw))
+	if len(records) != 1 || records[0]["operation"] != "store.log.roll_failed" || records[0]["level"] != "error" {
+		t.Fatalf("records = %v, want the one failed roll", records)
+	}
+	ctx, _ := records[0]["context"].(map[string]any)
+	if ctx["log"] != logPath || ctx["step"] != sharedlogging.StepOpen || ctx["cap_bytes"] != float64(sharedlogging.DefaultCapBytes) || ctx["size_bytes"] == nil || ctx["error"] == nil {
+		t.Errorf("context = %v, want the log, step, size, cap and cause", ctx)
+	}
+	if info, err := os.Stat(logPath); err != nil || info.Size() <= sharedlogging.DefaultCapBytes {
+		t.Errorf("stat = %v, %v; want the record in the file the log was on", info, err)
+	}
+}

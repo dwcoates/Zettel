@@ -37,6 +37,8 @@ func TestIsDaemonLogFamily(t *testing.T) {
 		{"zettel-0054899b8c24410e-daemon-1.log.1", false},
 		{"emacs.central.log", false},
 		{"daemon.run.log.1", false},
+		{logging.ReplacementPath("daemon.run.log"), false},
+		{logging.ReplacementPath("zettel-0054899b8c24410e-daemon-1.log"), false},
 		{"merge-diag.txt", false},
 	}
 	for _, tc := range cases {

@@ -249,13 +249,22 @@ func Open(runtime, path string, terminal io.Writer, getenv func(string) string, 
 		return nil, nil, err
 	}
 	// WARN AND ERROR RECORDS GO TO THEIR OWN FILE (warnings.go).
-	file, err := sharedlogging.OpenRotatingPair(path, sharedlogging.DefaultCapBytes, sharedlogging.DefaultBackups)
+	var log *Logger
+	file, err := sharedlogging.OpenRotatingPair(path, sharedlogging.DefaultCapBytes, sharedlogging.DefaultBackups, func(f sharedlogging.RollFailure) {
+		log.rollFailed(f)
+	})
 	if err != nil {
 		return nil, nil, err
 	}
-	log := New(runtime, file, terminal, sharedlogging.NewWindow(selection, clock), clock)
+	log = New(runtime, file, terminal, sharedlogging.NewWindow(selection, clock), clock)
 	if message, ok := selection.Note(); ok {
 		log.Log("info", runtime+".logging.level-window", message, Context(selection.Context()))
 	}
 	return log, file.Close, nil
+}
+
+// rollFailed records a roll of the service's own log that did not finish.
+func (l *Logger) rollFailed(f sharedlogging.RollFailure) {
+	l.Error(l.runtime+".log.roll_failed",
+		"a roll of the log {log} failed at {step} (rolled: {rolled}), so {size_bytes} bytes are in a file capped at {cap_bytes}: {cause}", f.Fields())
 }

@@ -19,7 +19,7 @@ func TestOpenRunLogAppendsAcrossRestart(t *testing.T) {
 	}
 
 	// Act.
-	run, err := openRunLog(path, RunLogBackups)
+	run, err := openRunLog(path, RunLogBackups, noRollFails(t))
 	if err != nil {
 		t.Fatalf("openRunLog: %v", err)
 	}
@@ -48,7 +48,7 @@ func TestOpenRunLogOnAFreshStateRootIsNotAnError(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "logs", "daemon.run.log")
 
 	// Act.
-	run, err := openRunLog(path, RunLogBackups)
+	run, err := openRunLog(path, RunLogBackups, noRollFails(t))
 
 	// Assert.
 	if err != nil {
@@ -63,7 +63,7 @@ func TestOpenRunLogOnAFreshStateRootIsNotAnError(t *testing.T) {
 func TestRunLogRotatesOnlyAtTheSizeCap(t *testing.T) {
 	// Arrange.
 	path := filepath.Join(t.TempDir(), "daemon.run.log")
-	run, err := openRunLogSized(path, 10, 2)
+	run, err := openRunLogSized(path, 10, 2, noRollFails(t))
 	if err != nil {
 		t.Fatalf("openRunLogSized: %v", err)
 	}
@@ -90,7 +90,7 @@ func TestRunLogRetainsExactlyNGenerations(t *testing.T) {
 	// Arrange.
 	dir := t.TempDir()
 	path := filepath.Join(dir, "daemon.run.log")
-	run, err := openRunLogSized(path, 4, 2)
+	run, err := openRunLogSized(path, 4, 2, noRollFails(t))
 	if err != nil {
 		t.Fatalf("openRunLogSized: %v", err)
 	}
@@ -117,7 +117,7 @@ func TestRunLogRetainsExactlyNGenerations(t *testing.T) {
 func TestRunLogRefusesRecordsOnceClosed(t *testing.T) {
 	// Arrange.
 	path := filepath.Join(t.TempDir(), "daemon.run.log")
-	run, err := openRunLog(path, RunLogBackups)
+	run, err := openRunLog(path, RunLogBackups, noRollFails(t))
 	if err != nil {
 		t.Fatalf("openRunLog: %v", err)
 	}
@@ -152,7 +152,7 @@ func TestRunLogWritesEachLevelToItsOwnFile(t *testing.T) {
 		t.Run(tt.level, func(t *testing.T) {
 			// Arrange.
 			path := filepath.Join(t.TempDir(), "logs", "daemon.run.log")
-			run, err := openRunLog(path, RunLogBackups)
+			run, err := openRunLog(path, RunLogBackups, noRollFails(t))
 			if err != nil {
 				t.Fatalf("openRunLog: %v", err)
 			}
