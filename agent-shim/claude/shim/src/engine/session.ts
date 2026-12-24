@@ -249,7 +249,7 @@ import {
   type RewindObligation,
 } from "./keepalive.js";
 import { UpdateGaps } from "./update-gaps.js";
-import { ResponseWait } from "./response-wait.js";
+import { answersMainAgent, ResponseWait } from "./response-wait.js";
 import { SendLedger, type AbsorbedTurn, type Send, type SendVerdict, type VendorTurn } from "./sends.js";
 import { PEER_ADMISSION_BUDGET_MS, PeerAdmissions, commandLifecycleOf, peerContent, peerDeclarationOf, type PeerDeclaration } from "./peer-send.js";
 import {
@@ -1107,7 +1107,7 @@ export function createEngine(deps: EngineDeps): SessionEngine {
    * session.
    */
   const vendorErrorRetry = new VendorErrorRetry({
-    deliver: (prompt) => deliverShimPrompt(prompt, VENDOR_ERROR_RETRY_SOURCE),
+    deliver: (prompt, stillOwed) => deliverShimPrompt(prompt, VENDOR_ERROR_RETRY_SOURCE, stillOwed),
     // THE SCHEDULE RIDES THE SESSION STREAM as a replayed level
     // (engine/pushes.ts), so the footer counts down to the next retry.
     state: (stated) => {
@@ -1521,6 +1521,8 @@ export function createEngine(deps: EngineDeps): SessionEngine {
         readonly clientUuid: string;
         /** The peer declaration the send carried, which a re-delivery carries too. */
         readonly peer: PeerDeclaration | undefined;
+        /** Set when the prompt was never sent after all, so a refusal re-delivers nothing. */
+        readonly withdrawn?: true;
       }
     | undefined;
   /**
@@ -2990,6 +2992,10 @@ export function createEngine(deps: EngineDeps): SessionEngine {
       if (!attribution.keepalive) {
         const served = servedOpenTurn();
         if (served !== undefined) responseWait.heard(served.id.value, message);
+        // BEFORE THE MESSAGE'S REACH IS READ (noteNetworkReach): that fires a
+        // retry waiting for the network, which would only find this turn
+        // running.
+        if (answersMainAgent(message)) vendorErrorRetry.answered(served?.id.value ?? "");
       }
       // AFTER the adoption: the adopting message's own instant is the new
       // turn's, so it must not lift the bound its prompt is placed at.
@@ -3425,6 +3431,8 @@ export function createEngine(deps: EngineDeps): SessionEngine {
       );
     }
     sends.foreign(replay.uuid);
+    // SOMEONE ELSE'S PROMPT TAKES THE SESSION, as a StartTurn's does.
+    vendorErrorRetry.promptSubmitted(replay.uuid);
     const prompt: RemotePrompt = { uuid: replay.uuid, said: replay.said, message };
     const running = sends.current();
     const into = running.kind === "send" || running.kind === "vendor" ? turnFor(false, running) : undefined;
@@ -4549,6 +4557,7 @@ export function createEngine(deps: EngineDeps): SessionEngine {
       ]);
     }
     stopConcluded.add(held.turn.value);
+    vendorErrorRetry.turnStopped(held.turn.value);
     failedCompactionError = undefined;
     retireStopCommand(why);
     return held.turn;
@@ -5358,7 +5367,15 @@ export function createEngine(deps: EngineDeps): SessionEngine {
     peer?: PeerDeclaration,
   ): Promise<void> {
     const owed = rewind.obligation();
-    if (owed === undefined) return;
+    if (owed === undefined) {
+      // THE NEXT PROMPT ON A REWOUND QUERY whose own prompt was withdrawn is the
+      // one a refusal of that rewind would cost, so the watch carries it.
+      if (rewindWatch?.withdrawn === true) {
+        const { anchorUuid, anchorTurnId } = rewindWatch;
+        rewindWatch = { anchorUuid, anchorTurnId, said, keepalive, clientUuid, peer };
+      }
+      return;
+    }
     const current = identity;
     if (current === undefined) return;
     // INFO, WITH THE ANCHOR'S PROVENANCE. This is the one step that can lose a
@@ -5564,6 +5581,11 @@ export function createEngine(deps: EngineDeps): SessionEngine {
     return recoverFromRewindRefusal(words);
   }
 
+  /** The prompt the watched rewind was performed for, sent under CLIENT_UUID, is not sent after all. */
+  function withdrawRewoundPrompt(clientUuid: string): void {
+    if (rewindWatch?.clientUuid === clientUuid) rewindWatch = { ...rewindWatch, withdrawn: true };
+  }
+
   /**
    * The vendor refused the anchor after the prompt was already queued.
    *
@@ -5580,6 +5602,13 @@ export function createEngine(deps: EngineDeps): SessionEngine {
     rewindWatch = undefined;
     if (!(await abandonRewind({ resumeSessionAt: watch.anchorUuid, anchorTurnId: watch.anchorTurnId }, current, words))) {
       return false;
+    }
+    if (watch.withdrawn === true) {
+      LOGGER.info(
+        { resume_session_at: watch.anchorUuid, anchor_turn_id: watch.anchorTurnId },
+        "the refused rewind's prompt was withdrawn before it was sent; nothing is re-delivered",
+      );
+      return true;
     }
     const queue = prompts;
     if (queue === undefined) {
@@ -8581,7 +8610,7 @@ export function createEngine(deps: EngineDeps): SessionEngine {
    * THE KEEP-ALIVE ROLLBACK IS OWED FIRST, as it is before any real prompt:
    * the prompt must not build on keep-alive context.
    */
-  async function deliverShimPrompt(text: string, source: ShimPromptSource): Promise<ShimPromptDelivery> {
+  async function deliverShimPrompt(text: string, source: ShimPromptSource, stillWanted: () => boolean = () => true): Promise<ShimPromptDelivery> {
     if (standingDown) return { kind: "unavailable", detail: "the session is standing down" };
     if (identity === undefined || query === undefined || prompts === undefined) {
       return { kind: "unavailable", detail: "no vendor query is accepting prompts" };
@@ -8594,7 +8623,16 @@ export function createEngine(deps: EngineDeps): SessionEngine {
     // THE ROLLBACK AWAITED. A `StartTurn` that arrived meanwhile owns the next
     // turn; the prompt waits for the next beat rather than riding into it.
     const busyAfter = mainAgentBusy();
-    if (busyAfter !== undefined) return { kind: "busy", detail: busyAfter };
+    if (busyAfter !== undefined) {
+      withdrawRewoundPrompt(uuid);
+      return { kind: "busy", detail: busyAfter };
+    }
+    // A PROMPT WITHDRAWN MEANWHILE (its chain ended: the user stopped the
+    // turn) is never sent.
+    if (!stillWanted()) {
+      withdrawRewoundPrompt(uuid);
+      return { kind: "unavailable", detail: "the prompt was withdrawn while its delivery waited" };
+    }
     const queue = prompts;
     if (queue === undefined) {
       return { kind: "unavailable", detail: "the keep-alive rollback left no vendor query accepting prompts" };
@@ -8627,6 +8665,9 @@ export function createEngine(deps: EngineDeps): SessionEngine {
     if (adopted !== undefined) return `the vendor-started turn ${adopted.id.value} is running`;
     if (turns.startInFlight()) return "a StartTurn is being processed";
     if (rollingBack) return "a rollback is in progress";
+    // A STOPPED TURN LEAVES ITS SLOT BEFORE ITS STOP RESULT ARRIVES, and that
+    // result decides whether a retry is still owed.
+    if (stopCommand !== undefined) return `the stop of turn ${stopCommand.turn.value} waits for its result`;
     return undefined;
   }
 

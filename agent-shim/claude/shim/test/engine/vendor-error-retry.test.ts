@@ -96,7 +96,9 @@ interface Harness {
   readonly states: (StatedRetry | undefined)[];
   /** The last statement standing when each prompt was delivered. */
   readonly statedAtDelivery: (StatedRetry | undefined)[];
-  delivery: ShimPromptDelivery | Error;
+  delivery: ShimPromptDelivery | Promise<ShimPromptDelivery> | Error;
+  /** Whether the latest delivery's prompt is still owed, as the deliverer asks it. */
+  stillOwed: () => boolean;
   reading: readonly RateLimitReading[];
   readings: number;
   /** Every standing the chain told, in order: true as one opens, false as it ends. */
@@ -122,13 +124,15 @@ function harness(): Harness {
     states,
     statedAtDelivery,
     delivery: { kind: "delivered", turnId: "retry-1" },
+    stillOwed: () => false,
     reading: usage({}),
     readings: 0,
     faultStanding: false,
     stoodFaults: [],
     retry: new VendorErrorRetry({
-      deliver: (prompt) => {
+      deliver: (prompt, stillOwed) => {
         prompts.push(prompt);
+        h.stillOwed = stillOwed;
         statedAtDelivery.push(states.at(-1));
         const answer = h.delivery;
         return answer instanceof Error ? Promise.reject(answer) : Promise.resolve(answer);
@@ -882,6 +886,303 @@ describe("ending a chain", () => {
 
     // Assert
     expect(h.retry.standing()).toBe(false);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// Another turn the vendor answers while the retry waits
+// ---------------------------------------------------------------------------
+
+describe("another turn the vendor answers", () => {
+  const INTERRUPTED = frame({
+    case: "success",
+    value: create(conversationv1.AgentSuccessSchema, {
+      outcome: { case: "interrupted", value: create(conversationv1.AgentInterruptedSchema, {}) },
+    }),
+  });
+
+  const TWO_DAYS = 2 * 24 * 60 * MINUTE;
+
+  /** A chain waiting two days for the weekly window's reset, whose main agent the vendor then answers in another turn. */
+  async function answeredAfterWeeklyLimit(): Promise<Harness> {
+    const h = harness();
+    h.reading = usage({ seven_day: { utilization: 100, resetsAtMs: START + TWO_DAYS } });
+    await failedTurnEnds(h, "turn-1", BLOCKING_LIMIT);
+    h.retry.answered("vendor-turn");
+    return h;
+  }
+
+  it("withdraws the stated schedule and keeps the chain", async () => {
+    // Arrange and act
+    const h = await answeredAfterWeeklyLimit();
+
+    // Assert
+    expect({ standing: h.retry.standing(), stated: h.states.at(-1), delay: h.scheduler.pendingTimeout()?.delayMs }).toEqual({
+      standing: true,
+      stated: undefined,
+      delay: VENDOR_ERROR_RETRY_BUSY_MS,
+    });
+  });
+
+  it("records the withdrawal once however often the vendor answers", async () => {
+    // Arrange
+    const before = logSinkMark();
+    const h = await answeredAfterWeeklyLimit();
+
+    // Act
+    h.retry.answered("vendor-turn");
+
+    // Assert
+    const records = recordsSaying(
+      logRecordsSince(before),
+      "the vendor answered the main agent in another turn; the schedule is withdrawn and the retry waits for the main agent to be free",
+    );
+    expect(records.map((record) => record.context["turn_id"])).toEqual(["vendor-turn"]);
+  });
+
+  it("states nothing while it asks a busy main agent and then delivers", async () => {
+    // Arrange
+    const h = await answeredAfterWeeklyLimit();
+    const stated = h.states.length;
+    h.delivery = { kind: "busy", detail: "the vendor-started turn is running" };
+    await fire(h);
+
+    // Act
+    h.retry.turnEnded("vendor-turn", COMPLETED);
+    h.delivery = { kind: "delivered", turnId: "retry-1" };
+    await fire(h);
+
+    // Assert
+    expect({ stated: h.states.length - stated, prompts: h.prompts.length, scheduled: h.retry.scheduled() }).toEqual({
+      stated: 0,
+      prompts: 2,
+      scheduled: false,
+    });
+  });
+
+  it("ends the chain when the retry made after the answer completes", async () => {
+    // Arrange
+    const h = await answeredAfterWeeklyLimit();
+    await fire(h);
+
+    // Act
+    await failedTurnEnds(h, "retry-1", COMPLETED);
+
+    // Assert
+    expect(h.retry.standing()).toBe(false);
+  });
+
+  it("waits for the reset again when the turn ends in the usage limit", async () => {
+    // Arrange
+    const h = await answeredAfterWeeklyLimit();
+
+    // Act
+    const promise = h.retry.turnEnded("vendor-turn", BLOCKING_LIMIT);
+
+    // Assert
+    expect({ promise, delay: h.scheduler.pendingTimeout()?.delayMs, stated: h.states.at(-1) }).toEqual({
+      promise: { attempt: 1 },
+      delay: TWO_DAYS,
+      stated: { attempt: 1, atMs: START + TWO_DAYS, status: "blockingLimit" },
+    });
+  });
+
+  it("starts a fresh vendor-error window at a failure after the answer", async () => {
+    // Arrange: the answered turn runs past the first failure's window.
+    const h = harness();
+    await failedTurnEnds(h, "turn-1");
+    h.retry.answered("vendor-turn");
+    h.clock.now = START + VENDOR_ERROR_RETRY_WINDOW_MS;
+
+    // Act
+    await failedTurnEnds(h, "vendor-turn");
+
+    // Assert
+    expect(h.scheduler.pendingTimeout()?.delayMs).toBe(VENDOR_ERROR_RETRY_INTERVAL_MS);
+  });
+
+  // A stop result that names no turn is how the vendor answers a stop of a
+  // turn it started itself.
+  it.each([
+    { name: "is interrupted, its end naming no turn", turnId: undefined, terminal: INTERRUPTED },
+    { name: "fails on a refusal nothing retries", turnId: "vendor-turn", terminal: INVALID_REQUEST },
+  ])("ends the chain when the turn $name", async ({ turnId, terminal }) => {
+    // Arrange
+    const h = await answeredAfterWeeklyLimit();
+
+    // Act
+    await failedTurnEnds(h, turnId, terminal);
+
+    // Assert
+    expect(h.retry.standing()).toBe(false);
+  });
+
+  it("takes a retry waiting for the network off the latch", async () => {
+    // Arrange
+    const h = harness();
+    await failedTurnEnds(h, "turn-1", UNREACHABLE);
+    h.retry.answered("vendor-turn");
+
+    // Act
+    h.retry.networkFaultResolved();
+    await settle();
+
+    // Assert
+    expect({ latched: h.retry.awaitingNetwork(), prompts: h.prompts }).toEqual({ latched: false, prompts: [] });
+  });
+
+  it("waits on the latch instead of retrying into a network fault", async () => {
+    // Arrange
+    const h = await answeredAfterWeeklyLimit();
+    h.faultStanding = true;
+
+    // Act
+    await fire(h);
+
+    // Assert
+    expect({ prompts: h.prompts, latched: h.retry.awaitingNetwork(), stated: h.states.at(-1) }).toEqual({
+      prompts: [],
+      latched: true,
+      stated: { awaitingNetwork: true, attempt: 1, status: "blockingLimit" },
+    });
+  });
+
+  it("states nothing once the latch fires while the main agent is busy", async () => {
+    // Arrange
+    const h = await answeredAfterWeeklyLimit();
+    h.faultStanding = true;
+    await fire(h);
+    h.faultStanding = false;
+    h.delivery = { kind: "busy", detail: "the vendor-started turn is running" };
+
+    // Act
+    h.retry.networkFaultResolved();
+    await settle();
+
+    // Assert
+    expect({ stated: h.states.at(-1), delay: h.scheduler.pendingTimeout()?.delayMs }).toEqual({
+      stated: undefined,
+      delay: VENDOR_ERROR_RETRY_BUSY_MS,
+    });
+  });
+
+  it("does not touch the retry that is running as a turn", async () => {
+    // Arrange
+    const h = harness();
+    await failedTurnEnds(h, "turn-1");
+    await fire(h);
+
+    // Act
+    h.retry.answered("retry-1");
+
+    // Assert
+    expect({ standing: h.retry.standing(), scheduled: h.retry.scheduled() }).toEqual({ standing: true, scheduled: false });
+  });
+
+  it("states nothing when no chain stands", () => {
+    // Arrange
+    const h = harness();
+
+    // Act
+    h.retry.answered("turn-1");
+
+    // Assert
+    expect(h.states).toEqual([]);
+  });
+
+  describe("while a retry's delivery is awaited", () => {
+    /** A retry whose delivery is awaited until RELEASE, with another turn answered meanwhile. */
+    async function delivering(): Promise<{ h: Harness; release: (delivery: ShimPromptDelivery) => Promise<void> }> {
+      const h = harness();
+      await failedTurnEnds(h, "turn-1");
+      let answer: (delivery: ShimPromptDelivery) => void = () => undefined;
+      h.delivery = new Promise<ShimPromptDelivery>((resolve) => {
+        answer = resolve;
+      });
+      await fire(h);
+      h.retry.answered("vendor-turn");
+      return {
+        h,
+        release: async (delivery) => {
+          answer(delivery);
+          await settle();
+        },
+      };
+    }
+
+    const BUSY: ShimPromptDelivery = { kind: "busy", detail: "the vendor-started turn is running" };
+
+    it("asks again unstated once a busy delivery returns", async () => {
+      // Arrange
+      const { h, release } = await delivering();
+      const during = h.retry.scheduled();
+
+      // Act
+      await release(BUSY);
+
+      // Assert
+      expect({ during, delay: h.scheduler.pendingTimeout()?.delayMs, stated: h.states.at(-1) }).toEqual({
+        during: false,
+        delay: VENDOR_ERROR_RETRY_BUSY_MS,
+        stated: undefined,
+      });
+    });
+
+    it("keeps the schedule the turn's own failure set when the delivery returns busy", async () => {
+      // Arrange
+      const { h, release } = await delivering();
+      await failedTurnEnds(h, "vendor-turn");
+
+      // Act
+      await release(BUSY);
+
+      // Assert
+      expect(h.scheduler.pendingTimeout()?.delayMs).toBe(VENDOR_ERROR_RETRY_INTERVAL_MS);
+    });
+
+    it("drops the schedule the turn's own failure set when the delivery lands", async () => {
+      // Arrange
+      const { h, release } = await delivering();
+      await failedTurnEnds(h, "vendor-turn");
+
+      // Act
+      await release({ kind: "delivered", turnId: "retry-1" });
+
+      // Assert
+      expect({ standing: h.retry.standing(), scheduled: h.retry.scheduled() }).toEqual({ standing: true, scheduled: false });
+    });
+
+    it("no longer owes the prompt once the turn is interrupted", async () => {
+      // Arrange
+      const { h } = await delivering();
+      const before = h.stillOwed();
+
+      // Act
+      await failedTurnEnds(h, "vendor-turn", INTERRUPTED);
+
+      // Assert
+      expect([before, h.stillOwed()]).toEqual([true, false]);
+    });
+  });
+});
+
+describe("a stopped turn the shim concludes itself", () => {
+  it.each([
+    { name: "its own retry", answered: false, turnId: "retry-1", stands: false },
+    { name: "a turn the vendor answered", answered: true, turnId: "vendor-turn", stands: false },
+    { name: "another turn while the retry runs", answered: false, turnId: "turn-2", stands: true },
+  ])("leaves the chain standing: $stands for $name", async ({ answered, turnId, stands }) => {
+    // Arrange
+    const h = harness();
+    await failedTurnEnds(h, "turn-1");
+    if (answered) h.retry.answered("vendor-turn");
+    else await fire(h);
+
+    // Act
+    h.retry.turnStopped(turnId);
+
+    // Assert
+    expect(h.retry.standing()).toBe(stands);
   });
 });
 
