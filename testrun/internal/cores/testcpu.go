@@ -1,6 +1,11 @@
 package cores
 
-import "zettel/testrun/internal/proctable"
+import (
+	"cmp"
+	"slices"
+
+	"zettel/testrun/internal/proctable"
+)
 
 // THE TESTS' OWN CPU (owner ruling, 2026-11-13: the cap is the tests' share,
 // so the rest of the host's load must not eat it). Every process a test
@@ -19,17 +24,24 @@ import "zettel/testrun/internal/proctable"
 //   - a process new since the last read adds all it has used, its reaped
 //     children's included, so a child that lived and was reaped entirely
 //     between two reads is counted in its parent;
-//   - a process seen at the last read and gone now was reaped, and the kernel
-//     folded its whole use into its parent's children: when that parent is a
-//     marked process still alive, what the gone process had already been
-//     counted for is taken off again, so its parent counts it once;
+//   - a process seen before and gone now was reaped once its marked parent's
+//     children's CPU grew by its use, which the kernel folds in at the wait:
+//     what the gone process had already been counted for is then taken off
+//     again, so its parent counts it once;
+//   - a process gone from the scan whose living parent's children did not grow
+//     by it is still exiting (a large one tears its memory down for longer
+//     than a read, and answers no environment while it does), so what it was
+//     counted for stands until a later read sees it reaped;
 //   - a process whose parent is not marked (a unit's own leader, which the
 //     runner reaps) or is gone loses only its use since the last read.
 //
-// The very first read only takes the baseline. A total can therefore dip for
-// a read (a child gone from the scan before its parent reaped it), never by
-// more than that child's use, and the next read makes it up; the governor
-// averages rates over AverageTicks reads.
+// The very first read only takes the baseline. No read falls by more than
+// reapSlack a gone process.
+//
+// Taking a gone process off before its parent held it lost it whenever the
+// unit ended before the next read: the merge package's test binary, its only
+// program, read as minus 152 CPU-seconds of its wrapper and 255 no read saw
+// over a day's gates (2026-12-24).
 type TestsCPU struct {
 	// Scan answers every marked process alive now (proctable.Marked.Scan).
 	Scan func() ([]proctable.Usage, error)
@@ -37,7 +49,15 @@ type TestsCPU struct {
 	primed bool
 	total  float64
 	seen   map[procKey]seenProc
+	// exiting are the processes a scan no longer holds whose living parent
+	// has not reaped them, as they were last counted.
+	exiting map[procKey]seenProc
 }
+
+// reapSlack is how far below a process's last counted use, in CPU seconds, its
+// parent's children may have grown and still have reaped it: the kernel keeps
+// the two in different units.
+const reapSlack = 0.001
 
 // procKey is one process: its pid and its start, which tell it from a later
 // process given the same pid.
@@ -52,6 +72,8 @@ type seenProc struct {
 	mark    string
 	program string
 	total   float64
+	// children is the part of total its reaped children used.
+	children float64
 }
 
 // Read answers the CPU seconds every marked process has used since the first
@@ -98,11 +120,8 @@ type MarkGrowth struct {
 	// read sees it. What a read never saw of a process (all of one that
 	// lived and was reaped between two reads, and the last of one reaped
 	// since the last read) is counted under the program of the living parent
-	// that reaped it, whose children's CPU the kernel folded it into; the
-	// part of a reaped process earlier reads already counted under its own
-	// program is taken off that parent's program, so a read can hold a
-	// program below zero for that reason alone, never by more than the
-	// reaped process's last counted use.
+	// that reaped it, whose children's CPU the kernel folded it into, less
+	// the part earlier reads already counted under the process's own program.
 	Programs map[string]float64
 }
 
@@ -115,6 +134,9 @@ func (a *TestsCPU) ReadGrowthByMark() (map[string]MarkGrowth, error) {
 	}
 	now := make(map[procKey]seenProc, len(procs))
 	byPid := make(map[int]procKey, len(procs))
+	// reaped is how much each process's children grew since the last read, less
+	// the gone processes already taken off it.
+	reaped := make(map[procKey]float64, len(procs))
 	growth := map[string]MarkGrowth{}
 	add := func(mark, program string, cpu float64, started int) {
 		g := growth[mark]
@@ -129,22 +151,54 @@ func (a *TestsCPU) ReadGrowthByMark() (map[string]MarkGrowth, error) {
 	for _, p := range procs {
 		k := procKey{pid: p.Pid, start: p.Start.UnixNano()}
 		total := p.Own + p.Children
-		if prev, ok := a.seen[k]; ok {
+		prev, ok := a.seen[k]
+		if !ok {
+			// One scan missed it: it goes on from what it was counted for.
+			prev, ok = a.exiting[k]
+		}
+		if ok {
 			add(p.Mark, p.Program, total-prev.total, 0)
+			reaped[k] = p.Children - prev.children
 		} else if a.primed {
 			add(p.Mark, p.Program, total, 1)
+			reaped[k] = p.Children
 		}
-		now[k] = seenProc{ppid: p.Ppid, mark: p.Mark, program: p.Program, total: total}
+		now[k] = seenProc{ppid: p.Ppid, mark: p.Mark, program: p.Program, total: total, children: p.Children}
 		byPid[p.Pid] = k
 	}
-	for k, gone := range a.seen {
-		if _, alive := now[k]; alive {
-			continue
+	exiting := map[procKey]seenProc{}
+	for _, k := range a.goneSince(now) {
+		gone, wasExiting := a.exiting[k]
+		if !wasExiting {
+			gone = a.seen[k]
 		}
-		if parent, parentAlive := byPid[gone.ppid]; parentAlive {
+		parent, parentAlive := byPid[gone.ppid]
+		switch {
+		case !parentAlive:
+		case gone.total > reaped[parent]+reapSlack:
+			exiting[k] = gone
+		default:
 			add(gone.mark, now[parent].program, -gone.total, 0)
+			reaped[parent] -= gone.total
 		}
 	}
-	a.seen, a.primed = now, true
+	a.seen, a.exiting, a.primed = now, exiting, true
 	return growth, nil
+}
+
+// goneSince answers every process counted before that NOW does not hold and no
+// read has seen reaped, the oldest first.
+func (a *TestsCPU) goneSince(now map[procKey]seenProc) []procKey {
+	var gone []procKey
+	for _, from := range []map[procKey]seenProc{a.exiting, a.seen} {
+		for k := range from {
+			if _, alive := now[k]; !alive {
+				gone = append(gone, k)
+			}
+		}
+	}
+	slices.SortFunc(gone, func(x, y procKey) int {
+		return cmp.Or(cmp.Compare(x.start, y.start), cmp.Compare(x.pid, y.pid))
+	})
+	return gone
 }

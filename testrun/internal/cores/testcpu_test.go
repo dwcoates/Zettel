@@ -48,6 +48,64 @@ func TestTestsCPUCountsEveryCPUSecondOnce(t *testing.T) {
 			want: 2.5,
 		},
 		{
+			name: "a child gone from the scan before its parent reaped it stays counted",
+			scans: [][]proctable.Usage{
+				{proc(10, 1, 1, 0)},
+				{proc(10, 1, 1, 0), proc(11, 10, 2, 0)},
+				{proc(10, 1, 1, 0)},
+			},
+			want: 2,
+		},
+		{
+			name: "a child reaped reads after it left the scan is counted once",
+			scans: [][]proctable.Usage{
+				{proc(10, 1, 1, 0)},
+				{proc(10, 1, 1, 0), proc(11, 10, 2, 0)},
+				{proc(10, 1, 1, 0)},
+				{proc(10, 1, 1, 0)},
+				{proc(10, 1, 1, 2.5)},
+			},
+			want: 2.5,
+		},
+		{
+			name: "a child whose parent ended without a read seeing it reaped is counted once",
+			scans: [][]proctable.Usage{
+				{proc(10, 1, 1, 0)},
+				{proc(10, 1, 1, 0), proc(11, 10, 2, 0)},
+				{proc(10, 1, 1, 0)},
+				{},
+			},
+			want: 2,
+		},
+		{
+			name: "a process one scan missed goes on from what it was counted for",
+			scans: [][]proctable.Usage{
+				{proc(10, 1, 1, 0)},
+				{proc(10, 1, 1, 0), proc(11, 10, 2, 0)},
+				{proc(10, 1, 1, 0)},
+				{proc(10, 1, 1, 0), proc(11, 10, 2.5, 0)},
+			},
+			want: 2.5,
+		},
+		{
+			name: "one reaped child does not stand for its sibling still exiting",
+			scans: [][]proctable.Usage{
+				{proc(10, 1, 1, 0)},
+				{proc(10, 1, 1, 0), proc(11, 10, 2, 0), proc(12, 10, 3, 0)},
+				{proc(10, 1, 1, 2)},
+			},
+			want: 5,
+		},
+		{
+			name: "a reaped child whose use the kernel rounded down is counted once",
+			scans: [][]proctable.Usage{
+				{proc(10, 1, 1, 0)},
+				{proc(10, 1, 1, 0), proc(11, 10, 2, 0)},
+				{proc(10, 1, 1, 1.9999999999)},
+			},
+			want: 2,
+		},
+		{
 			name: "a child that lived and was reaped between two reads is counted in its parent",
 			scans: [][]proctable.Usage{
 				{proc(10, 1, 1, 0)},
@@ -306,6 +364,15 @@ func TestTestsCPUReadGrowthByMarkSplitsEachMarksCPUByProgram(t *testing.T) {
 			// The second read: git 1. The third: the daemon reaped git's 3.5,
 			// of which 3 was already counted.
 			want: map[string]float64{"zettel": 0.5},
+		},
+		{
+			name: "a child still exiting takes nothing off its parent's program",
+			scans: [][]proctable.Usage{
+				{program(marked("a", 11, 1, 1, 0), "testrun")},
+				{program(marked("a", 11, 1, 1, 0), "testrun"), program(marked("a", 12, 11, 20, 0), "_.test")},
+				{program(marked("a", 11, 1, 1, 0), "testrun")},
+			},
+			want: map[string]float64{"testrun": 0},
 		},
 	}
 	for _, tc := range cases {
