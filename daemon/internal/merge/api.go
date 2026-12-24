@@ -484,7 +484,8 @@ type Orchestrator interface {
 	SuspendForRestart(ctx context.Context, ws ids.WorkspaceID) error
 	// ResumeAfterRestart takes the workspace's merges back from their durable
 	// rows once the restart's bounce has finished, whatever its outcome: a
-	// merge that was waiting waits again on the fresh session.
+	// merge that was waiting waits again on the fresh session. A workspace a
+	// transfer took meanwhile stays the transfer's.
 	ResumeAfterRestart(ctx context.Context, ws ids.WorkspaceID) error
 }
 

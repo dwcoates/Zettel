@@ -725,3 +725,46 @@ func TestAStoppedFixHandedOnIsSettledByTheNextDaemon(t *testing.T) {
 		t.Fatalf("finish %+v, want it left fixing", f)
 	}
 }
+
+func TestARestartNeverTakesBackAWorkspaceItsTransferTook(t *testing.T) {
+	ctx := context.Background()
+	tests := []struct {
+		name string
+		// suspend has the lead's restart and its transfer meet.
+		suspend func(t *testing.T, h *harness)
+	}{
+		{name: "a restart asked for after the transfer", suspend: func(t *testing.T, h *harness) {
+			if err := h.o.SuspendForTransfer(ctx, "ws-fixer"); err != nil {
+				t.Fatalf("SuspendForTransfer: %v", err)
+			}
+			if err := h.o.SuspendForRestart(ctx, "ws-fixer"); !errors.Is(err, errAlreadyHandedOn) {
+				t.Fatalf("SuspendForRestart = %v, want it told the workspace is handed on", err)
+			}
+		}},
+		{name: "a restart under way when the transfer came", suspend: func(t *testing.T, h *harness) {
+			if err := h.o.SuspendForRestart(ctx, "ws-fixer"); err != nil {
+				t.Fatalf("SuspendForRestart: %v", err)
+			}
+			if err := h.o.SuspendForTransfer(ctx, "ws-fixer"); err != nil {
+				t.Fatalf("SuspendForTransfer: %v", err)
+			}
+		}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange
+			h := finishing(t)
+			landedFinish(t, h)
+			tt.suspend(t, h)
+
+			// Act
+			err := h.o.ResumeAfterRestart(ctx, "ws-fixer")
+
+			// Assert: the finish stays handed on, a pass of this daemon included.
+			h.o.Check(ctx)
+			if err != nil || rolloutsFired(h) != 0 {
+				t.Fatalf("ResumeAfterRestart = %v, rollouts %d; want the finish left handed on", err, rolloutsFired(h))
+			}
+		})
+	}
+}

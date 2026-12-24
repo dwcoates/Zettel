@@ -87,11 +87,18 @@ func (o *orchestrator) SuspendForRestart(ctx context.Context, ws ids.WorkspaceID
 }
 
 // ResumeAfterRestart takes the workspace's merges back after a restart's
-// bounce, exactly as a successor adopts them (AdoptWorkspace).
+// bounce, exactly as a successor adopts them (AdoptWorkspace), unless a
+// transfer handed the workspace on meanwhile.
 func (o *orchestrator) ResumeAfterRestart(ctx context.Context, ws ids.WorkspaceID) error {
 	o.deps.Log.Global().Info("daemon.merge.restart", "the restart's bounce finished; the workspace's merges are taken back from their durable rows",
 		dlog.Context{"workspace": string(ws)})
-	return o.AdoptWorkspace(ctx, ws)
+	// A TRANSFER THAT TOOK THE WORKSPACE SINCE KEEPS IT: only the transfer's
+	// own end says whose it is.
+	took, err := o.takeBackOwn(ctx, ws, suspendRestart)
+	if took {
+		o.checkAdopted(ctx, ws)
+	}
+	return err
 }
 
 // suspension names why a merge is brought to a stopping point, and every
