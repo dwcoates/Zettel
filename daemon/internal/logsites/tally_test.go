@@ -21,6 +21,11 @@ var (
 	siteB = logsite.Key("daemon", "pkg.B", "failed {what}")
 )
 
+// withContext is a line of siteA at t0 with CONTEXT.
+func withContext(context string) string {
+	return `{"timestamp":"2026-11-21T10:00:00Z","runtime":"daemon","level":"info","message":"m","site":"` + siteA + `","template":"t","context":` + context + `}`
+}
+
 func TestDecodeReadsTheRecordsTheTallyCounts(t *testing.T) {
 	big := `{"timestamp":"2026-11-21T10:00:00Z","runtime":"daemon","level":"info","message":"m","site":"` + siteA +
 		`","template":"t","context":{"x":"` + strings.Repeat("y", SampleContextBytes) + `"}}`
@@ -31,19 +36,35 @@ func TestDecodeReadsTheRecordsTheTallyCounts(t *testing.T) {
 		wantRec record
 	}{
 		{name: "a keyed record", line: keyed(t0, "warn", "pkg.A", "said {what}", "said x"), wantOK: true,
-			wantRec: record{at: t0, site: siteA, template: "said {what}", runtime: "daemon", level: "warn", operation: "daemon.test", message: "said x", context: `{"what":"x"}`}},
-		{name: "a record that names no site", line: unkeyed(t0), wantOK: true, wantRec: record{at: t0, level: "info"}},
+			wantRec: record{written: t0, at: t0, records: 1, site: siteA, template: "said {what}", runtime: "daemon", level: "warn", operation: "daemon.test", message: "said x", context: `{"what":"x"}`}},
+		{name: "a record that names no site", line: unkeyed(t0), wantOK: true, wantRec: record{written: t0, at: t0, records: 1, level: "info"}},
 		{name: "a keyed record with no context samples an empty one", wantOK: true,
 			line:    `{"timestamp":"2026-11-21T10:00:00Z","runtime":"daemon","level":"info","message":"m","site":"` + siteA + `","template":"t","context":null}`,
-			wantRec: record{at: t0, site: siteA, template: "t", runtime: "daemon", level: "info", message: "m", context: "{}"}},
+			wantRec: record{written: t0, at: t0, records: 1, site: siteA, template: "t", runtime: "daemon", level: "info", message: "m", context: "{}"}},
 		{name: "a context past its bound samples its size", line: big, wantOK: true,
-			wantRec: record{at: t0, site: siteA, template: "t", runtime: "daemon", level: "info", message: "m", context: `{"sample_context_bytes":8200}`}},
+			wantRec: record{written: t0, at: t0, records: 1, site: siteA, template: "t", runtime: "daemon", level: "info", message: "m", context: `{"sample_context_bytes":8200}`}},
 		{name: "a line that is no JSON", line: "not json\n"},
 		{name: "a timestamp that does not parse", line: `{"timestamp":"yesterday","runtime":"daemon","level":"info"}`},
 		{name: "a level the contract does not have", line: `{"timestamp":"2026-11-21T10:00:00Z","runtime":"daemon","level":"fatal"}`},
 		{name: "no runtime", line: `{"timestamp":"2026-11-21T10:00:00Z","level":"info"}`},
 		{name: "a site that is no key", line: `{"timestamp":"2026-11-21T10:00:00Z","runtime":"daemon","level":"info","site":"XYZ","template":"t"}`},
-		{name: "a site with no template", line: `{"timestamp":"2026-11-21T10:00:00Z","runtime":"daemon","level":"info","site":"` + siteA + `"}`},
+		{name: "a record with no template says its message is its template", wantOK: true,
+			line:    `{"timestamp":"2026-11-21T10:00:00Z","runtime":"daemon","level":"info","message":"m","site":"` + siteA + `"}`,
+			wantRec: record{written: t0, at: t0, records: 1, site: siteA, template: "m", runtime: "daemon", level: "info", message: "m", context: "{}"}},
+		{name: "a site with no template and no message", line: `{"timestamp":"2026-11-21T10:00:00Z","runtime":"daemon","level":"info","site":"` + siteA + `"}`},
+		{name: "a count stands for its repeats, at the last of them", wantOK: true,
+			line: withContext(`{"repeats":4,"first_repeat":"2026-11-21T09:59:10Z","last_repeat":"2026-11-21T09:59:50Z"}`),
+			wantRec: record{written: t0, at: t0.Add(-10 * time.Second), records: 4, site: siteA, template: "t", runtime: "daemon", level: "info", message: "m",
+				context: `{"repeats":4,"first_repeat":"2026-11-21T09:59:10Z","last_repeat":"2026-11-21T09:59:50Z"}`}},
+		{name: "a call's own field of a count's name makes no count", wantOK: true, line: withContext(`{"repeats":4}`),
+			wantRec: record{written: t0, at: t0, records: 1, site: siteA, template: "t", runtime: "daemon", level: "info", message: "m", context: `{"repeats":4}`}},
+		{name: "a value that holds a count's name makes no count", wantOK: true, line: withContext(`{"x":{"repeats":4}}`),
+			wantRec: record{written: t0, at: t0, records: 1, site: siteA, template: "t", runtime: "daemon", level: "info", message: "m", context: `{"x":{"repeats":4}}`}},
+		{name: "a count of no records", line: withContext(`{"repeats":0,"first_repeat":"2026-11-21T09:59:10Z","last_repeat":"2026-11-21T09:59:50Z"}`)},
+		{name: "a count that is no number", line: withContext(`{"repeats":"four","first_repeat":"2026-11-21T09:59:10Z","last_repeat":"2026-11-21T09:59:50Z"}`)},
+		{name: "a count whose last repeat is no instant", line: withContext(`{"repeats":4,"first_repeat":"2026-11-21T09:59:10Z","last_repeat":"yesterday"}`)},
+		{name: "a count whose last repeat is null", line: withContext(`{"repeats":4,"first_repeat":"2026-11-21T09:59:10Z","last_repeat":null}`)},
+		{name: "a context that is no object but names repeats", line: withContext(`["repeats"]`)},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -163,6 +184,49 @@ func TestAPassTalliesEveryKeyedRecordAndCountsTheRest(t *testing.T) {
 	}
 	if !recorded(f.log, dlog.LevelInfo, "tallied the log sites of every sink") {
 		t.Errorf("records = %+v, want the pass recorded at INFO", f.log.Records())
+	}
+}
+
+func TestAPassCreditsACountsRepeatsAtTheLastOfThem(t *testing.T) {
+	// Arrange: a window that began before the mark and the hour's turn, and
+	// whose count was written past both.
+	f := newFixture(t)
+	f.now = t0.Add(2 * time.Hour)
+	mark := t0.Add(59*time.Minute + 40*time.Second)
+	if _, err := f.store.RecordLogSiteMark(context.Background(), func() time.Time { return mark }); err != nil {
+		t.Fatalf("RecordLogSiteMark: %v", err)
+	}
+	first, last := t0.Add(59*time.Minute+30*time.Second), t0.Add(59*time.Minute+50*time.Second)
+	f.write(t, "daemon.run.log",
+		keyed(first, "info", "pkg.A", "said {what}", "said x")+
+			countOf(first.Add(time.Minute), 7, first.Add(time.Second), last))
+
+	// Act
+	report := f.pass(t)
+
+	// Assert
+	if report.Records != 8 || report.Malformed != 0 {
+		t.Errorf("report = %+v, want 8 records and none malformed", report)
+	}
+	rows := f.rows(t)
+	if len(rows) != 2 || rows[0].Count != 1 || !rows[0].Bucket.Equal(t0) ||
+		rows[1].Count != 7 || !rows[1].Bucket.Equal(mark) || !rows[1].LastSeen.Equal(last) {
+		t.Fatalf("rows = %+v, want the record before the mark and its 7 repeats after it", rows)
+	}
+}
+
+func TestAPassLeavesACountWrittenAfterItsSnapshot(t *testing.T) {
+	// Arrange: repeats before the snapshot, counted after it.
+	f := newFixture(t)
+	now := f.now
+	f.write(t, "daemon.run.log", countOf(now.Add(time.Second), 7, now.Add(-time.Minute), now.Add(-time.Second)))
+
+	// Act
+	report := f.pass(t)
+
+	// Assert
+	if report.Records != 0 || report.Bytes != 0 {
+		t.Errorf("report = %+v, want the count left for the next pass", report)
 	}
 }
 

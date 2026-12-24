@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"zettel/logging/logsite"
+	"zettel/logging/repeats"
 
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/wsm"
@@ -116,6 +117,24 @@ func keyed(at time.Time, level, function, template, message string) string {
 		"timestamp": at.Format(time.RFC3339Nano), "runtime": "daemon", "level": level, "verbosity": "normal",
 		"operation": "daemon.test", "message": message, "site": logsite.Key("daemon", function, template),
 		"template": template, "context": map[string]any{"what": "x"},
+	}
+	raw, err := json.Marshal(rec)
+	if err != nil {
+		panic(err)
+	}
+	return string(raw) + "\n"
+}
+
+// countOf is the count record of COUNT more of pkg.A's records, written at AT,
+// the first of them at FIRST and the last at LAST.
+func countOf(at time.Time, count int64, first, last time.Time) string {
+	var rec map[string]any
+	if err := json.Unmarshal([]byte(keyed(at, "info", "pkg.A", "said {what}", "said x")), &rec); err != nil {
+		panic(err)
+	}
+	rec["context"] = map[string]any{
+		"what": "x", repeats.FieldRepeats: count,
+		repeats.FieldFirstRepeat: first.Format(time.RFC3339Nano), repeats.FieldLastRepeat: last.Format(time.RFC3339Nano),
 	}
 	raw, err := json.Marshal(rec)
 	if err != nil {
