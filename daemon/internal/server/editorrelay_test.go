@@ -3,6 +3,7 @@ package server
 import (
 	"context"
 	"errors"
+	"fmt"
 	"net"
 	"net/http"
 	"net/http/httptest"
@@ -17,7 +18,6 @@ import (
 	workspacev1 "zettel/proto/workspace/v1"
 	zettelv1 "zettel/proto/zettel/v1"
 
-	"zettel/daemon/internal/daemonpeers"
 	"zettel/daemon/internal/desktopnotify"
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
@@ -194,6 +194,7 @@ func TestADaemonThatNeverStandsTheEditorHoldsNoHandover(t *testing.T) {
 		{name: "one that drops the relay", peer: func(t *testing.T) string {
 			return brokenDaemon(t, func(http.ResponseWriter) { panic(http.ErrAbortHandler) })
 		}, message: relayBroke},
+		{name: "one of a build with no relay", peer: olderBuild, message: predatesTheRelay},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -220,23 +221,41 @@ const editorNotStoodYet = "another daemon has not stood the editor within the bo
 
 // hangingRelay gives H an Emacs whose relay to TARGET never settles.
 func hangingRelay(h *harness, target string) {
-	h.Peers.set(target)
-	w := emacsWatcher(h.Server.(*server))
-	w.relaying = map[string]*editorRelay{target: {target: target, settled: make(chan struct{})}}
+	emacsRelayedTo(h, &editorRelay{target: target, settled: make(chan struct{})})
 }
 
-func TestADaemonThatStandsNoEditorWithinTheBoundIsRecorded(t *testing.T) {
-	// Arrange
+// emacsRelayedTo gives H an Emacs whose relays are RELAYS, each to a daemon
+// that runs.
+func emacsRelayedTo(h *harness, relays ...*editorRelay) {
+	w := emacsWatcher(h.Server.(*server))
+	w.relaying = map[string]*editorRelay{}
+	targets := make([]string, 0, len(relays))
+	for _, relay := range relays {
+		w.relaying[relay.target] = relay
+		targets = append(targets, relay.target)
+	}
+	h.Peers.set(targets...)
+}
+
+func TestOnlyADaemonThatStandsNoEditorWithinTheBoundIsRecorded(t *testing.T) {
+	// Arrange: daemons that settled, read after the one that hangs ran the
+	// bound out. Eight of them, since a select picks a ready case at random.
 	h, log := liveDaemon(t, "daemon-holder")
-	hangingRelay(h, "h:1")
+	relays := []*editorRelay{{target: "hangs:1", settled: make(chan struct{})}}
+	for i := range 8 {
+		relay := &editorRelay{target: fmt.Sprintf("stands:%d", i), settled: make(chan struct{})}
+		relay.settle()
+		relays = append(relays, relay)
+	}
+	emacsRelayedTo(h, relays...)
 
 	// Act
 	h.Server.(*server).RelayEditors()
 
 	// Assert
-	record, late := dlog.FindRecord(log.Records(), dlog.RecordQuery{Level: "error", Operation: opEditorRelay, Message: editorNotStoodYet})
-	if !late || record.Context["target"] != "h:1" || record.Context["bound"] != daemonpeers.CallBound.String() {
-		t.Fatalf("records = %+v, want one ERROR naming the daemon and the bound", log.Records())
+	errs := dlog.FilterRecords(log.Records(), dlog.RecordQuery{Level: "error"})
+	if len(errs) != 1 || errs[0].Message != editorNotStoodYet || errs[0].Context["target"] != "hangs:1" || errs[0].Context["bound"] != editorStandBound.String() {
+		t.Fatalf("errors = %+v, want one, naming the daemon that stood no editor and the bound", errs)
 	}
 }
 
@@ -503,6 +522,55 @@ func TestANewerDaemonsStreamTakesTheEditorOver(t *testing.T) {
 	if !relay.Receive() || relay.Msg().GetMutationProgress().GetOpId() != "after" {
 		t.Fatalf("the newer stream was told %v (%v), want the event after it and nothing before", relay.Msg(), relay.Err())
 	}
+}
+
+func TestASupersededStreamIsLetGoOnlyOnceTheEditorsFactsStandOnTheNewerOne(t *testing.T) {
+	// Arrange: the fact attached last is the measured Emacs.
+	h, _ := liveDaemon(t, "daemon-here", "daemon-elder")
+	relayedStream(t, h, relayRequest("daemon-elder"))
+	s := h.Server.(*server)
+	older := onlyWatcher(t, s)
+	letGo := false
+	h.Emacs.attaching = func() {
+		select {
+		case <-older.moved:
+			letGo = true
+		default:
+		}
+	}
+	w := newEditorWatcher(testStreamContext(t), func() {}, testEditorInstance(), &zettelv1.EditorProcess{Pid: 77}, editorHolder{instance: "daemon-here", elders: []string{"daemon-elder"}})
+	s.addDaemonWatcher(w)
+
+	// Act
+	release, stands := s.attachEditor(w, false)
+
+	// Assert
+	if !stands {
+		t.Fatal("the newer stream gave way, want it standing")
+	}
+	defer release()
+	if letGo {
+		t.Error("the older stream was let go before the newer one held the editor's facts")
+	}
+	select {
+	case <-older.moved:
+	default:
+		t.Error("the older stream was never let go")
+	}
+}
+
+// onlyWatcher is the one stream standing on S.
+func onlyWatcher(t *testing.T, s *server) *daemonWatcher {
+	t.Helper()
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if len(s.daemonWatchers) != 1 {
+		t.Fatalf("%d streams stand, want one", len(s.daemonWatchers))
+	}
+	for w := range s.daemonWatchers {
+		return w
+	}
+	return nil
 }
 
 func TestAnOlderDaemonsRelayGivesWayToTheNewerStreamStanding(t *testing.T) {
@@ -945,6 +1013,34 @@ func TestADaemonThatNoLongerRunsBreaksNoRelay(t *testing.T) {
 	}
 }
 
+// predatesTheRelay is the record of a daemon whose build has no relay.
+const predatesTheRelay = "a daemon of an older build has no relay to stand the editor by; it goes on without one"
+
+// olderBuild is the address of a daemon whose build has none of the relay's
+// endpoints: its mux answers each as any path it does not know.
+func olderBuild(t *testing.T) string {
+	t.Helper()
+	return brokenDaemon(t, func(w http.ResponseWriter) { w.WriteHeader(http.StatusNotFound) })
+}
+
+func TestADaemonOfABuildWithNoRelayBreaksNone(t *testing.T) {
+	// Arrange
+	holder, log := liveDaemon(t, "daemon-holder")
+	older := olderBuild(t)
+	holder.Peers.set(older)
+
+	// Act
+	dialEmacsDaemon(t, holder, testStreamContext(t), emacsDaemonRequest)
+
+	// Assert
+	if record := awaitRelayRecord(t, log, predatesTheRelay); record.Level != "info" || record.Context["target"] != older {
+		t.Fatalf("record = %+v, want an INFO naming the daemon", record)
+	}
+	if errs := dlog.FilterRecords(log.Records(), dlog.RecordQuery{Level: "error"}); len(errs) != 0 {
+		t.Fatalf("errors = %+v, want none for a build that knows no relay", errs)
+	}
+}
+
 // goneAddress is an address no daemon listens on.
 func goneAddress(t *testing.T) string {
 	t.Helper()
@@ -1051,6 +1147,7 @@ func TestADaemonThatCannotTakeTheFocusLeavesTheReportStanding(t *testing.T) {
 		{name: "one that fails", peer: func(t *testing.T) string {
 			return brokenDaemon(t, func(w http.ResponseWriter) { w.WriteHeader(http.StatusInternalServerError) })
 		}, level: "error", message: "another daemon was not told what Emacs reported; it goes on with what it had"},
+		{name: "one of a build with no relay", peer: olderBuild, level: "info", message: "a daemon of an older build has no call to be told what Emacs reported by"},
 		{name: "one the editor does not stand on yet", peer: func(t *testing.T) string {
 			peer, _ := liveDaemon(t, "daemon-peer")
 			return hostOf(t, peer)
