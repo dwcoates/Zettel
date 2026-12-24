@@ -161,10 +161,10 @@ type wsState struct {
 	// bringingUp reports a bring-up of this workspace's session under way
 	// (SetBringingUp). It is what holds the row's availability at `pending`.
 	bringingUp bool
-	// carried is the incumbent's arm a JOINING daemon keeps drawing for a row
+	// carried is the incumbent's arms a JOINING daemon keeps drawing for a row
 	// the mirror let go of, until the row's own facts are settled (carry.go);
-	// empty when nothing is carried.
-	carried string
+	// its Status is empty when nothing is carried.
+	carried ladder.RowArms
 	// settleAsked reports that the row's facts are established (SettleFacts,
 	// or the end of a start this daemon ran): the carried arm is let go once
 	// no bring-up of the row stands either.
@@ -598,10 +598,10 @@ type rosterState struct {
 	version *semver.Version
 	// versionReleasedAt is when that release's tag was made.
 	versionReleasedAt time.Time
-	// incumbentArms are the incumbent's own status arms for the workspaces
+	// incumbentArms are the arms the incumbent's own rows draw for the workspaces
 	// a joining daemon has not adopted yet (SetIncumbentArms), replaced
 	// WHOLE; nil outside a handover's joining window.
-	incumbentArms map[ids.WorkspaceID]string
+	incumbentArms map[ids.WorkspaceID]ladder.RowArms
 	// recency is the connected Emacs's recency reach (AttachRecencyReach,
 	// ReportRecencyReach), scoped to its WatchDaemon stream.
 	recency streamslot.Slot[RecencyReach]

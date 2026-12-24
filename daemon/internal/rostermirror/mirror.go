@@ -1,6 +1,6 @@
 // Package rostermirror is a JOINING daemon's look at its incumbent's roster:
-// for every workspace the successor has not adopted yet, the status arm the
-// incumbent's own roster draws.
+// for every workspace the successor has not adopted yet, the arms the
+// incumbent's own roster draws (ladder.RowArms).
 //
 // WHY IT EXISTS. During a handover Emacs takes its whole roster stream from
 // the successor (lisp/roster.el, `zettel-workspace-roster-on-link-handover`), but
@@ -90,7 +90,7 @@ type Deps struct {
 	NotYetAdopted func(ws ids.WorkspaceID) bool
 	// Sink is handed, WHOLE, every mirrored arm by workspace after every
 	// change, and nil once the mirror ends (sidebar.Resolver.SetIncumbentArms).
-	Sink func(arms map[ids.WorkspaceID]string)
+	Sink func(arms map[ids.WorkspaceID]ladder.RowArms)
 	// NextPublication tells its callback, once, the revision of the next
 	// roster this daemon publishes (sidebar.Resolver.NotifyNextPublication):
 	// the mirror marks with it the first roster published after the
@@ -109,7 +109,7 @@ type Mirror struct {
 	mu sync.Mutex
 	// arms are the last incumbent roster's decodable status arms, by
 	// workspace, nil before the first roster and after the end.
-	arms map[ids.WorkspaceID]string
+	arms map[ids.WorkspaceID]ladder.RowArms
 	// undecodable are the rows of the last roster whose status this build
 	// cannot read, so each is logged when it becomes so, not on every push.
 	undecodable map[ids.WorkspaceID]bool
@@ -303,7 +303,7 @@ func (m *Mirror) withdraw(ended string) {
 // error and ends the mirror: the incumbent's stream is not reopened, since its
 // rows are only drawn while a handover runs.
 func (m *Mirror) take(push *frontendv1.RosterPush, fields dlog.Context) error {
-	arms := map[ids.WorkspaceID]string{}
+	arms := map[ids.WorkspaceID]ladder.RowArms{}
 	undecodable := map[ids.WorkspaceID]bool{}
 	var fresh []dlog.Context
 	m.mu.Lock()
@@ -319,17 +319,17 @@ func (m *Mirror) take(push *frontendv1.RosterPush, fields dlog.Context) error {
 	m.held = held
 	for _, row := range rosterwalk.AllRows(m.held) {
 		ws := ids.WorkspaceID(row.GetWorkspace().GetWorkspace().GetId())
-		arm, problem := statusOf(row)
+		rowArms, problem := armsOf(row)
 		if problem != "" {
 			undecodable[ws] = true
 			if !m.undecodable[ws] {
 				fresh = append(fresh, dlog.Merge(fields, dlog.Context{
-					"workspace_id": string(ws), "arm": arm, "problem": problem,
+					"workspace_id": string(ws), "arm": rowArms.Status, "session": rowArms.Session, "problem": problem,
 				}))
 			}
 			continue
 		}
-		arms[ws] = arm
+		arms[ws] = rowArms
 	}
 	m.arms, m.undecodable = arms, undecodable
 	m.mu.Unlock()
@@ -342,17 +342,32 @@ func (m *Mirror) take(push *frontendv1.RosterPush, fields dlog.Context) error {
 	return nil
 }
 
-// statusOf answers ROW's status arm, or the reason it cannot be mirrored.
-func statusOf(row *frontendv1.RosterRow) (string, string) {
+// armsOf answers the arms ROW draws, its status and the session status an
+// active queue member names, or the reason they cannot be mirrored.
+func armsOf(row *frontendv1.RosterRow) (ladder.RowArms, string) {
 	name, ok := protoarm.Name(row.ProtoReflect(), "status")
 	if !ok {
-		return "", "no status arm this build decodes is set"
+		return ladder.RowArms{}, "no status arm this build decodes is set"
 	}
-	arm := string(name)
-	if _, ok := ladder.RosterArmClaim(arm); !ok {
-		return arm, "the arm projects onto no claim this build places"
+	arms := ladder.RowArms{Status: string(name)}
+	if _, ok := ladder.RosterArmClaim(arms.Status); !ok {
+		return arms, "the arm projects onto no claim this build places"
 	}
-	return arm, ""
+	session := row.GetQueue().GetActive().GetSession()
+	if session == nil {
+		return arms, ""
+	}
+	arms.Session = session.GetArm()
+	claim, ok := ladder.RosterArmClaim(arms.Session)
+	if !ok {
+		return arms, "the session's arm beneath its merge projects onto no claim this build places"
+	}
+	switch claim {
+	case ladder.Merging, ladder.MergeFailed, ladder.Merged:
+		return arms, "the session's arm beneath its merge is a merge's own"
+	default:
+		return arms, ""
+	}
 }
 
 // publish hands the sink every mirrored arm of a workspace not yet adopted,
@@ -363,13 +378,13 @@ func (m *Mirror) publish() {
 	m.mu.Lock()
 	arms := m.arms
 	m.mu.Unlock()
-	var out map[ids.WorkspaceID]string
+	var out map[ids.WorkspaceID]ladder.RowArms
 	for ws, arm := range arms {
 		if !m.deps.NotYetAdopted(ws) {
 			continue
 		}
 		if out == nil {
-			out = map[ids.WorkspaceID]string{}
+			out = map[ids.WorkspaceID]ladder.RowArms{}
 		}
 		out[ws] = arm
 	}

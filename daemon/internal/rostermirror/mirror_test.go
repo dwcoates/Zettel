@@ -19,6 +19,7 @@ import (
 
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
+	"zettel/daemon/internal/resolve/ladder"
 	"zettel/daemon/internal/rostermirror/rostermirrortest"
 )
 
@@ -34,7 +35,7 @@ type fixture struct {
 	log     *dlog.TestLogger
 	dialed  chan *rostermirrortest.Stream
 	dialErr error
-	sunk    chan map[ids.WorkspaceID]string
+	sunk    chan map[ids.WorkspaceID]ladder.RowArms
 	ran     chan struct{}
 
 	mu      sync.Mutex
@@ -52,7 +53,7 @@ func newFixture(t *testing.T) *fixture {
 	f := &fixture{
 		log:     dlog.NewTestLogger(),
 		dialed:  make(chan *rostermirrortest.Stream, 1),
-		sunk:    make(chan map[ids.WorkspaceID]string, 64),
+		sunk:    make(chan map[ids.WorkspaceID]ladder.RowArms, 64),
 		ran:     make(chan struct{}),
 		adopted: map[ids.WorkspaceID]bool{},
 	}
@@ -76,7 +77,7 @@ func newFixture(t *testing.T) *fixture {
 			defer f.mu.Unlock()
 			return !f.adopted[ws]
 		},
-		Sink: func(arms map[ids.WorkspaceID]string) {
+		Sink: func(arms map[ids.WorkspaceID]ladder.RowArms) {
 			f.mu.Lock()
 			f.events = append(f.events, "sink")
 			f.mu.Unlock()
@@ -115,7 +116,7 @@ func (f *fixture) run(t *testing.T, ctx context.Context) *rostermirrortest.Strea
 }
 
 // awaitSunk answers the next map handed to the sink.
-func (f *fixture) awaitSunk(t *testing.T) map[ids.WorkspaceID]string {
+func (f *fixture) awaitSunk(t *testing.T) map[ids.WorkspaceID]ladder.RowArms {
 	t.Helper()
 	select {
 	case arms := <-f.sunk:
@@ -172,6 +173,16 @@ func row(ws string, status func(*frontendv1.RosterRow)) *frontendv1.RosterFinish
 
 func thinking(r *frontendv1.RosterRow) {
 	r.Status = &frontendv1.RosterRow_Thinking{Thinking: &frontendv1.RosterRowStatusThinking{}}
+}
+
+// merging draws an active queue member whose session stands on SESSION beneath
+// its merge.
+func merging(session string) func(*frontendv1.RosterRow) {
+	return func(r *frontendv1.RosterRow) {
+		r.Status = &frontendv1.RosterRow_Merging{Merging: &frontendv1.RosterRowStatusMerging{}}
+		r.Queue = &frontendv1.RosterRowQueue{Standing: &frontendv1.RosterRowQueue_Active{Active: &frontendv1.RosterRowQueueActive{
+			Session: &frontendv1.RosterRowQueueSessionStatus{Arm: session}}}}
+	}
 }
 
 func done(r *frontendv1.RosterRow) {
@@ -255,7 +266,7 @@ func TestNewRefusesAMissingDependency(t *testing.T) {
 			Log: dlog.NewTestLogger(), Incumbent: "127.0.0.1:1",
 			Dial:            func(context.Context, string) (Stream, error) { return nil, nil },
 			NotYetAdopted:   func(ids.WorkspaceID) bool { return true },
-			Sink:            func(map[ids.WorkspaceID]string) {},
+			Sink:            func(map[ids.WorkspaceID]ladder.RowArms) {},
 			NextPublication: func(func(uint64)) {},
 		}
 	}
@@ -292,18 +303,23 @@ func TestARosterPushMirrorsTheRowsNotYetAdopted(t *testing.T) {
 		name    string
 		adopted []ids.WorkspaceID
 		rows    []*frontendv1.RosterFinishedRow
-		want    map[ids.WorkspaceID]string
+		want    map[ids.WorkspaceID]ladder.RowArms
 	}{
 		{
 			name: "a row not yet adopted draws the incumbent's arm",
 			rows: []*frontendv1.RosterFinishedRow{row("ws-a", thinking)},
-			want: map[ids.WorkspaceID]string{"ws-a": "thinking"},
+			want: map[ids.WorkspaceID]ladder.RowArms{"ws-a": {Status: "thinking"}},
+		},
+		{
+			name: "an active queue member's row brings its session's arm beneath its merge",
+			rows: []*frontendv1.RosterFinishedRow{row("ws-a", merging("done"))},
+			want: map[ids.WorkspaceID]ladder.RowArms{"ws-a": {Status: "merging", Session: "done"}},
 		},
 		{
 			name:    "a row already adopted is this daemon's own",
 			adopted: []ids.WorkspaceID{"ws-a"},
 			rows:    []*frontendv1.RosterFinishedRow{row("ws-a", thinking), row("ws-b", done)},
-			want:    map[ids.WorkspaceID]string{"ws-b": "done"},
+			want:    map[ids.WorkspaceID]ladder.RowArms{"ws-b": {Status: "done"}},
 		},
 		{
 			name:    "a roster of adopted rows mirrors nothing",
@@ -339,7 +355,7 @@ func TestAPartialPushKeepsTheStreamsItLeavesOut(t *testing.T) {
 		name  string
 		first *frontendv1.RosterPush
 		next  *frontendv1.RosterPush
-		want  map[ids.WorkspaceID]string
+		want  map[ids.WorkspaceID]ladder.RowArms
 	}{
 		{
 			name: "the first push mirrors the open, backlogged and closed rows",
@@ -347,7 +363,7 @@ func TestAPartialPushKeepsTheStreamsItLeavesOut(t *testing.T) {
 				Workspaces: workspacesStream([]*frontendv1.RosterFinishedRow{row("ws-o", thinking)}, []*frontendv1.RosterFinishedRow{row("ws-h", done)}),
 				Finished:   &frontendv1.RosterFinishedRows{Rows: []*frontendv1.RosterFinishedRow{row("ws-c", done)}},
 			},
-			want: map[ids.WorkspaceID]string{"ws-o": "thinking", "ws-h": "done", "ws-c": "done"},
+			want: map[ids.WorkspaceID]ladder.RowArms{"ws-o": {Status: "thinking"}, "ws-h": {Status: "done"}, "ws-c": {Status: "done"}},
 		},
 		{
 			name: "a push of the workspaces stream alone keeps the closed rows",
@@ -356,7 +372,7 @@ func TestAPartialPushKeepsTheStreamsItLeavesOut(t *testing.T) {
 				Finished:   &frontendv1.RosterFinishedRows{Rows: []*frontendv1.RosterFinishedRow{row("ws-c", done)}},
 			},
 			next: &frontendv1.RosterPush{Workspaces: workspacesStream([]*frontendv1.RosterFinishedRow{row("ws-o", done)}, nil)},
-			want: map[ids.WorkspaceID]string{"ws-o": "done", "ws-c": "done"},
+			want: map[ids.WorkspaceID]ladder.RowArms{"ws-o": {Status: "done"}, "ws-c": {Status: "done"}},
 		},
 		{
 			name: "a push of the closed stream alone keeps the open rows",
@@ -365,7 +381,7 @@ func TestAPartialPushKeepsTheStreamsItLeavesOut(t *testing.T) {
 				Finished:   &frontendv1.RosterFinishedRows{Rows: []*frontendv1.RosterFinishedRow{row("ws-c", done)}},
 			},
 			next: &frontendv1.RosterPush{Finished: &frontendv1.RosterFinishedRows{}},
-			want: map[ids.WorkspaceID]string{"ws-o": "thinking"},
+			want: map[ids.WorkspaceID]ladder.RowArms{"ws-o": {Status: "thinking"}},
 		},
 		{
 			name: "a push of the other streams alone changes nothing",
@@ -373,7 +389,7 @@ func TestAPartialPushKeepsTheStreamsItLeavesOut(t *testing.T) {
 				Workspaces: workspacesStream([]*frontendv1.RosterFinishedRow{row("ws-o", thinking)}, nil),
 			},
 			next: &frontendv1.RosterPush{RecentlyMerged: &frontendv1.RosterMergedSection{}},
-			want: map[ids.WorkspaceID]string{"ws-o": "thinking"},
+			want: map[ids.WorkspaceID]ladder.RowArms{"ws-o": {Status: "thinking"}},
 		},
 	}
 	for _, tc := range cases {
@@ -417,7 +433,7 @@ func TestARowFollowsTheIncumbentThenIsItsOwnOnceAdopted(t *testing.T) {
 	adopted := f.awaitSunk(t)
 
 	// Assert
-	if first["ws-a"] != "done" || followed["ws-a"] != "thinking" {
+	if first["ws-a"].Status != "done" || followed["ws-a"].Status != "thinking" {
 		t.Fatalf("mirrored %v then %v, want done then thinking", first, followed)
 	}
 	if adopted != nil {
@@ -640,8 +656,8 @@ func TestARowWhoseStatusThisBuildCannotReadKeepsItsOwnState(t *testing.T) {
 	second := f.awaitSunk(t)
 
 	// Assert
-	want := map[ids.WorkspaceID]string{"ws-b": "thinking"}
-	if !maps.Equal(first, want) || second["ws-b"] != "done" || len(second) != 1 {
+	want := map[ids.WorkspaceID]ladder.RowArms{"ws-b": {Status: "thinking"}}
+	if !maps.Equal(first, want) || second["ws-b"].Status != "done" || len(second) != 1 {
 		t.Fatalf("mirrored %v then %v, want ws-a left out of both", first, second)
 	}
 	errs := dlog.FilterRecords(f.log.Records(), dlog.RecordQuery{Level: "error", Operation: Op,
@@ -654,15 +670,20 @@ func TestARowWhoseStatusThisBuildCannotReadKeepsItsOwnState(t *testing.T) {
 	}
 }
 
-func TestStatusOfNamesTheArmOrWhyItCannotBeMirrored(t *testing.T) {
+func TestArmsOfNamesTheArmsOrWhyTheyCannotBeMirrored(t *testing.T) {
 	cases := []struct {
 		name        string
 		status      func(*frontendv1.RosterRow)
-		wantArm     string
+		wantArms    ladder.RowArms
 		wantProblem bool
 	}{
-		{"a placed arm", thinking, "thinking", false},
-		{"no arm set", nil, "", true},
+		{"a placed arm", thinking, ladder.RowArms{Status: "thinking"}, false},
+		{"no arm set", nil, ladder.RowArms{}, true},
+		{"a session's arm beneath its merge", merging("done"), ladder.RowArms{Status: "merging", Session: "done"}, false},
+		{"a session's arm this build does not place", merging("unheard_of"), ladder.RowArms{Status: "merging", Session: "unheard_of"}, true},
+		{"a running merge's arm named as the session's", merging("merging"), ladder.RowArms{Status: "merging", Session: "merging"}, true},
+		{"a failed merge's arm named as the session's", merging("merge_failed"), ladder.RowArms{Status: "merging", Session: "merge_failed"}, true},
+		{"a landed merge's arm named as the session's", merging("merged"), ladder.RowArms{Status: "merging", Session: "merged"}, true},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -670,11 +691,11 @@ func TestStatusOfNamesTheArmOrWhyItCannotBeMirrored(t *testing.T) {
 			r := row("ws", tc.status).GetRow()
 
 			// Act
-			arm, problem := statusOf(r)
+			arms, problem := armsOf(r)
 
 			// Assert
-			if arm != tc.wantArm || (problem != "") != tc.wantProblem {
-				t.Fatalf("statusOf = %q, %q; want %q, problem %v", arm, problem, tc.wantArm, tc.wantProblem)
+			if arms != tc.wantArms || (problem != "") != tc.wantProblem {
+				t.Fatalf("armsOf = %+v, %q; want %+v, problem %v", arms, problem, tc.wantArms, tc.wantProblem)
 			}
 		})
 	}

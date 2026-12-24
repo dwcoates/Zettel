@@ -12,6 +12,7 @@ import (
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/resolve/footer"
+	"zettel/daemon/internal/resolve/ladder"
 	"zettel/daemon/internal/resolve/sidebar"
 	"zettel/daemon/internal/shimclient"
 	"zettel/daemon/internal/wsm"
@@ -184,6 +185,48 @@ func TestAnActiveMembersSessionArmIsNeverAMerge(t *testing.T) {
 	row := openRowOf(t, latest(t, r), "w-testing").GetRow()
 	if status, session := statusName(row), row.GetQueue().GetActive().GetSession().GetArm(); status != "merging" || session == "merging" || session == "merge_queued" || session == "" {
 		t.Fatalf("status = %q, session = %q; want the row merging and its session on an arm of its own", status, session)
+	}
+}
+
+// A handover's row keeps the incumbent's arms until its facts are settled,
+// while this daemon's footer holds no merge for it, so the merge's own arm
+// must never be named as the session's (the 2026-12-23 19:27:28 handover).
+func TestAHeldActiveMembersSessionArmIsTheIncumbents(t *testing.T) {
+	tests := []struct {
+		name string
+		held ladder.RowArms
+		// letGo drops the mirror, so the row draws the carried arms.
+		letGo bool
+		want  string
+	}{
+		{name: "a mirrored row names the incumbent's session arm", held: ladder.RowArms{Status: "merging", Session: "done"}, want: "done"},
+		{name: "a carried row names the incumbent's session arm", held: ladder.RowArms{Status: "merging", Session: "done"}, letGo: true, want: "done"},
+		{name: "a mirrored row whose incumbent named none names none", held: ladder.RowArms{Status: "merging"}, want: ""},
+		{name: "a carried row whose incumbent named none names none", held: ladder.RowArms{Status: "merge_queued"}, letGo: true, want: ""},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange
+			r, _ := newResolver(t)
+			r.SetRegistry(newQueueFixture().reg)
+			r.SetIncumbentArms(map[ids.WorkspaceID]ladder.RowArms{"w-testing": tt.held})
+			if tt.letGo {
+				r.SetIncumbentArms(nil)
+			}
+
+			// Act: the queue's line arrives before the row's merge is taken back.
+			r.SetMergeQueue(theRepo, sidebar.MergeQueue{Line: []sidebar.QueueEntry{{Workspace: "w-testing", Admitted: true}}})
+
+			// Assert
+			row := openRowOf(t, latest(t, r), "w-testing").GetRow()
+			active := row.GetQueue().GetActive()
+			if active == nil || statusName(row) != tt.held.Status {
+				t.Fatalf("status = %q over standing %v, want %q over an active one", statusName(row), row.GetQueue(), tt.held.Status)
+			}
+			if got := active.GetSession().GetArm(); got != tt.want {
+				t.Fatalf("session arm = %q, want %q", got, tt.want)
+			}
+		})
 	}
 }
 

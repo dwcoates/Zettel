@@ -18,6 +18,7 @@ import (
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/resolve/footer"
+	"zettel/daemon/internal/resolve/ladder"
 	"zettel/daemon/internal/resolve/sidebar"
 	"zettel/daemon/internal/semver"
 	"zettel/daemon/internal/shimclient"
@@ -913,9 +914,9 @@ func TestSetIncumbentArms(t *testing.T) {
 		{
 			name: "the caller's later writes to the map reach no render",
 			act: func(t *testing.T, r sidebar.Resolver) *frontendv1.RosterPush {
-				arms := map[ids.WorkspaceID]string{theWS: "thinking"}
+				arms := map[ids.WorkspaceID]ladder.RowArms{theWS: {Status: "thinking"}}
 				r.SetIncumbentArms(arms)
-				arms[theWS] = "done"
+				arms[theWS] = ladder.RowArms{Status: "done"}
 				r.FooterStatusChanged(theWS)
 				return latestPush(t, r)
 			},

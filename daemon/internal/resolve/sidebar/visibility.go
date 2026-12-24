@@ -134,7 +134,8 @@ func (r *resolver) resolveArms(rc rowContext) (arms, judged map[ids.WorkspaceID]
 				})
 		}
 		s.restoreViewed(rec)
-		if arm, source, held := r.heldArm(rec.ID, s); held {
+		if incumbent, source, held := r.heldArms(rec.ID, s); held {
+			arm := incumbent.Status
 			// A ROW THIS JOINING DAEMON HAS NOT ADOPTED YET, OR WHOSE FACTS ARE
 			// NOT SETTLED, DRAWS THE INCUMBENT'S ARM (carry.go), for its
 			// visibility as for its status. The incumbent's arm is its own
@@ -182,8 +183,8 @@ func (r *resolver) visibilityInputs(spaces []openNode, rc rowContext, arms map[i
 		// gate is the footer's own fact, not the editor's streams, so asking it
 		// cannot start the open and teardown loop `unread` guards.
 		unviewed := s.unread() && arm != coldGateArm
-		if held, _, isHeld := r.heldArm(id, s); isHeld {
-			unviewed = s.heldUnviewed(held)
+		if held, _, isHeld := r.heldArms(id, s); isHeld {
+			unviewed = s.heldUnviewed(held.Status)
 		}
 		return wsm.VisibilityInput{
 			ID:           id,

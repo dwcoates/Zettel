@@ -158,13 +158,25 @@ func (q queueSpace) rowOf(ws wsm.Workspace) *frontendv1.RosterRowQueue {
 // stands on beneath its merge (frontend.v1.RosterRowQueueSessionStatus),
 // which its mark draws. A workspace the footer holds no merge for has no
 // status beneath one: its own arm ARM is its session's.
+//
+// A ROW HELD ON THE INCUMBENT'S ARMS (heldArms) names the session status the
+// incumbent's row named, never ARM: ARM is then the incumbent's arm of a merge
+// this daemon's footer has not taken back, and a merge's arm named as a
+// session's made the sidebar refuse the whole roster (2026-12-23 19:27:28
+// handover). An incumbent's row that named none leaves the field unset, which
+// draws the row from its status alone.
 func (r *resolver) queueRowOf(rec wsm.Workspace, s *wsState, session *wsm.Session, arm string, rc rowContext, log dlog.Logger) *frontendv1.RosterRowQueue {
 	row := rc.queue.rowOf(rec)
 	if row.GetActive() == nil {
 		return row
 	}
 	sessionArm := arm
-	if beneath := r.footer.SessionStatus(rec.ID); beneath != nil {
+	if held, _, isHeld := r.heldArms(rec.ID, s); isHeld {
+		if held.Session == "" {
+			return row
+		}
+		sessionArm = held.Session
+	} else if beneath := r.footer.SessionStatus(rec.ID); beneath != nil {
 		sessionArm = statusArm(s, rec, session, beneath, r.now(), log)
 	}
 	out := proto.Clone(row).(*frontendv1.RosterRowQueue)
