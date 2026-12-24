@@ -1171,6 +1171,11 @@ harness grants any level a test asks for the full window.
   ref read from `WatchWorkspaceRoster`. The daemon address is re-read from
   `<state-dir>/daemon.addr` for every record so handover changes the destination
   without a sidecar restart.
+- A DAEMON IS PROBED ONLY UNTIL IT IS FIRST SEEN ACCEPTING, by a probe or by a
+  delivered forward. `Client.Ready` dials without sending a request, which costs
+  the daemon an accept and a `daemon.server.conn_requestless` record, so it
+  never dials for each record. A daemon is its address AND its pid: a successor
+  at the same address is probed for itself.
 - A DIRECTORY'S WORKSPACE REF IS ONLY EVER USED WHILE THE ROSTER STILL HOLDS IT.
   Nothing pushes a roster change into `internal/daemonclient`, and the roster
   moves under it: a workspace is forgotten and the SAME directory is registered

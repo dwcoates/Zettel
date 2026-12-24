@@ -110,12 +110,21 @@ type Client struct {
 	// locateFailed is told every LocateWorkspace call that failed, so the
 	// canonical logger records it before the record falls back unattributed.
 	locateFailed func(dir, address string, err error)
-	// seenServing is the set of addresses this Client has ever seen ACCEPTING —
-	// a successful Ready probe or a successful Forward — keyed by the bare
-	// "host:port" the address names. daemon.addr publishes an address before
-	// its listener answers, so an address absent from this set is presumed
-	// BOOTING regardless of its advertised pid's liveness; see classifyForward.
-	seenServing map[string]struct{}
+	// seenServing is the set of daemons this Client has ever seen ACCEPTING —
+	// a successful Ready probe or a successful Forward. daemon.addr publishes
+	// an address before its listener answers, so a daemon absent from this set
+	// is presumed BOOTING regardless of its advertised pid's liveness; see
+	// classifyForward. Ready dials only a daemon absent from it.
+	seenServing map[advertisedDaemon]struct{}
+}
+
+// advertisedDaemon is one daemon as daemon.addr names it. THE PID IS PART OF
+// THE IDENTITY because a successor may serve at its predecessor's address: an
+// address alone would let the predecessor vouch for a successor that is still
+// booting. pid is 0 for an advertisement that names none.
+type advertisedDaemon struct {
+	address string
+	pid     int
 }
 
 // New constructs the forwarding boundary for one resolved Zettel state
@@ -146,6 +155,13 @@ func New(stateDir string) *Client {
 // honest signal that it is answering. The probed address is returned even when
 // it is not yet live, so the logger can key its records on the destination it
 // would have used.
+//
+// A DAEMON IS PROBED ONLY UNTIL IT IS FIRST SEEN ACCEPTING. The logger asks
+// before every record, and each probe costs the daemon an accept, a goroutine
+// and a `daemon.server.conn_requestless` record: on 2026-12-24 that was 10 to
+// 25 connections a second that carried nothing. Booting ends once, so its
+// answer is kept; a daemon that stops answering afterwards is found by the
+// Forward that needs it, and classifyForward says what the failure means.
 func (c *Client) Ready() (string, bool) {
 	address := c.addrPath
 	raw, err := os.ReadFile(c.addrPath)
@@ -153,40 +169,43 @@ func (c *Client) Ready() (string, bool) {
 		return address, false
 	}
 	// daemon.addr's first line is the bare address; an optional "pid=<n>" line
-	// may follow it (see daemonaddr.ReadAdvertisement). Readiness needs only the
-	// address, so it takes the first line and ignores the rest.
-	address = addressLine(string(raw))
+	// may follow it (see daemonaddr.ReadAdvertisement).
+	address, pid, _ := parseAdvertisement(string(raw))
 	if err := validateAddress(address); err != nil {
 		return address, false
+	}
+	daemon := advertisedDaemon{address: address, pid: pid}
+	if c.hasSeenServing(daemon) {
+		return address, true
 	}
 	conn, err := net.DialTimeout("tcp", address, readinessTimeout)
 	if err != nil {
 		return address, false
 	}
 	_ = conn.Close()
-	c.markServing(address)
+	c.markServing(daemon)
 	return address, true
 }
 
-// markServing records that address has now been seen accepting at least
-// once, for classifyForward's per-address boot tolerance.
-func (c *Client) markServing(address string) {
-	if address == "" {
+// markServing records that daemon has now been seen accepting at least once,
+// for Ready and for classifyForward's per-daemon boot tolerance.
+func (c *Client) markServing(daemon advertisedDaemon) {
+	if daemon.address == "" {
 		return
 	}
 	c.mu.Lock()
 	if c.seenServing == nil {
-		c.seenServing = map[string]struct{}{}
+		c.seenServing = map[advertisedDaemon]struct{}{}
 	}
-	c.seenServing[address] = struct{}{}
+	c.seenServing[daemon] = struct{}{}
 	c.mu.Unlock()
 }
 
-// hasSeenServing reports whether address has ever been seen accepting.
-func (c *Client) hasSeenServing(address string) bool {
+// hasSeenServing reports whether daemon has ever been seen accepting.
+func (c *Client) hasSeenServing(daemon advertisedDaemon) bool {
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	_, ok := c.seenServing[address]
+	_, ok := c.seenServing[daemon]
 	return ok
 }
 
@@ -243,7 +262,7 @@ func (c *Client) Forward(record logging.ForwardRecord) (string, error) {
 	}
 	departed, err := c.deliver(ctx, client, address, workspace, requestRecord)
 	if err == nil {
-		c.markServing(address)
+		c.markServing(advertisedDaemon{address: usedAddress, pid: usedPID})
 		return address, nil
 	}
 	c.expireWorkspace(dir)
@@ -269,7 +288,7 @@ func (c *Client) Forward(record logging.ForwardRecord) (string, error) {
 		c.expireWorkspace(dir)
 		return address, c.classifyForward(err, usedAddress, usedPID, usedPIDKnown)
 	}
-	c.markServing(address)
+	c.markServing(advertisedDaemon{address: usedAddress, pid: usedPID})
 	return address, nil
 }
 
@@ -319,7 +338,7 @@ func (c *Client) deliver(
 // provably gone: its advertised pid has died, or daemon.addr no longer names
 // the same address (a replacement daemon published, or the file itself
 // vanished) since the attempt began. Failing that, it marks the failure with
-// logging.ErrForwardTargetBooting when the address this attempt dialed has
+// logging.ErrForwardTargetBooting when the daemon this attempt dialed has
 // never once been seen accepting (Ready or a prior successful Forward): a
 // daemon publishes its address and pid before its listener answers, so an
 // alive-but-unreachable pid at a never-served address is presumed BOOTING,
@@ -346,7 +365,7 @@ func (c *Client) classifyForward(err error, usedAddress string, usedPID int, use
 	if notThere {
 		return fmt.Errorf("%w: %w", err, logging.ErrForwardTargetNotThere)
 	}
-	if !c.hasSeenServing(usedAddress) {
+	if !c.hasSeenServing(advertisedDaemon{address: usedAddress, pid: usedPID}) {
 		return fmt.Errorf("%w: %w", err, logging.ErrForwardTargetBooting)
 	}
 	return err

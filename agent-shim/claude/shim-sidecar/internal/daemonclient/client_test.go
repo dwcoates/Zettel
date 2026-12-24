@@ -28,6 +28,8 @@ type clientLogServer struct {
 	workspace      *workspacev1.WorkspaceRef
 	request        *zettelv1.ClientLogRequest
 	rosterRequests int
+	// stop closes the listener and every connection.
+	stop func()
 }
 
 func serveClientLog(t *testing.T, response *zettelv1.ClientLogResponse) (*Client, *clientLogServer) {
@@ -62,6 +64,7 @@ func serveClientLog(t *testing.T, response *zettelv1.ClientLogResponse) (*Client
 	}
 	server := &http.Server{Handler: mux}
 	go func() { _ = server.Serve(listener) }()
+	recorder.stop = func() { _ = server.Close() }
 	t.Cleanup(func() {
 		_ = server.Shutdown(context.Background())
 	})
@@ -481,6 +484,113 @@ func TestReadyReportsALivePublishedDaemon(t *testing.T) {
 	}
 }
 
+// acceptCounter publishes a listener that counts what it accepts, and answers a
+// client of its state root, that root, the listener's address and a function
+// that closes the listener and answers how many connections it accepted.
+func acceptCounter(t *testing.T) (client *Client, stateDir, address string, accepted func() int) {
+	t.Helper()
+	listener, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatalf("listen for the counted daemon: %v", err)
+	}
+	count := make(chan int, 1)
+	go func() {
+		n := 0
+		for {
+			conn, err := listener.Accept()
+			if err != nil {
+				count <- n
+				return
+			}
+			n++
+			_ = conn.Close()
+		}
+	}()
+	var once sync.Once
+	total := 0
+	accepted = func() int {
+		once.Do(func() {
+			// A LAST CONNECTION IS DIALED AND SEEN CLOSED before the listener
+			// is, so every earlier one, queued ahead of it, has been counted.
+			last, err := net.Dial("tcp", listener.Addr().String())
+			if err != nil {
+				t.Fatalf("dial the counted daemon: %v", err)
+			}
+			_, _ = last.Read(make([]byte, 1))
+			_ = last.Close()
+			_ = listener.Close()
+			total = <-count - 1
+		})
+		return total
+	}
+	t.Cleanup(func() { _ = listener.Close() })
+	stateDir = t.TempDir()
+	address = listener.Addr().String()
+	writeAdvertisement(t, stateDir, address, os.Getpid())
+	return New(stateDir), stateDir, address, accepted
+}
+
+func TestReadyDialsADaemonOnlyUntilItIsSeenAccepting(t *testing.T) {
+	// Arrange.
+	client, _, _, accepted := acceptCounter(t)
+
+	// Act: the logger asks before every record it forwards.
+	for range 3 {
+		if _, ready := client.Ready(); !ready {
+			t.Fatal("Ready = false for a listening daemon")
+		}
+	}
+
+	// Assert.
+	if got := accepted(); got != 1 {
+		t.Fatalf("three readiness checks dialed the daemon %d time(s), want once", got)
+	}
+}
+
+func TestReadyProbesASuccessorAtTheSameAddress(t *testing.T) {
+	// Arrange: the daemon at this address was seen accepting, then another
+	// process advertises the same address.
+	client, stateDir, address, accepted := acceptCounter(t)
+	if _, ready := client.Ready(); !ready {
+		t.Fatal("Ready = false for a listening daemon")
+	}
+	writeAdvertisement(t, stateDir, address, os.Getpid()+1)
+
+	// Act.
+	_, ready := client.Ready()
+
+	// Assert.
+	if !ready {
+		t.Fatal("Ready = false for a listening successor")
+	}
+	if got := accepted(); got != 2 {
+		t.Fatalf("the two daemons were dialed %d time(s) in all, want once each", got)
+	}
+}
+
+func TestReadyDoesNotDialADaemonAForwardReached(t *testing.T) {
+	// Arrange: a forward was delivered, then the listener's port is closed, so
+	// any dial now would fail.
+	client, server := serveClientLog(t, &zettelv1.ClientLogResponse{
+		Result: &zettelv1.ClientLogResponse_Success{Success: &zettelv1.ClientLogSuccess{}},
+	})
+	if _, err := client.Forward(logging.ForwardRecord{
+		Timestamp: "2026-12-24T00:00:00.000000-05:00", Level: "info", Operation: "poll",
+		Message: "polling", WorkspaceDir: server.workspace.GetDir(),
+	}); err != nil {
+		t.Fatalf("Forward returned %v", err)
+	}
+	server.stop()
+
+	// Act.
+	_, ready := client.Ready()
+
+	// Assert.
+	if !ready {
+		t.Fatal("Ready dialed a daemon a forward had already reached")
+	}
+}
+
 func TestReadyReportsNotYetServingWhenTheAddressIsUnpublished(t *testing.T) {
 	// Arrange: a state root with no daemon.addr yet.
 	stateDir := t.TempDir()
@@ -630,7 +740,7 @@ func TestClassifyForwardKeepsAnAliveUnreachableTargetAsARealFailure(t *testing.T
 	pid := os.Getpid()
 	writeAdvertisement(t, stateDir, "127.0.0.1:9999", pid)
 	client := New(stateDir)
-	client.markServing("127.0.0.1:9999")
+	client.markServing(advertisedDaemon{address: "127.0.0.1:9999", pid: pid})
 	dialErr := dialUnavailable()
 
 	// Act.
@@ -663,7 +773,7 @@ func TestClassifyForwardMarksANeverServedAddressAsBooting(t *testing.T) {
 	client := New(stateDir)
 	// A different address was seen serving earlier; it must not vouch for the
 	// one this attempt dialed.
-	client.markServing("127.0.0.1:8888")
+	client.markServing(advertisedDaemon{address: "127.0.0.1:8888", pid: pid})
 
 	// Act.
 	err := client.classifyForward(dialUnavailable(), "127.0.0.1:9999", pid, true)
@@ -674,6 +784,25 @@ func TestClassifyForwardMarksANeverServedAddressAsBooting(t *testing.T) {
 	}
 	if errors.Is(err, logging.ErrForwardTargetNotThere) {
 		t.Fatalf("classifyForward against a never-served, live-pid address = %v, want it left OUT of the gone sentinel", err)
+	}
+}
+
+// A successor that took over its predecessor's address and is still booting is
+// not vouched for by the predecessor.
+func TestClassifyForwardMarksABootingSuccessorAtAServedAddressAsBooting(t *testing.T) {
+	// Arrange: the address was served by another pid.
+	stateDir := t.TempDir()
+	pid := os.Getpid()
+	writeAdvertisement(t, stateDir, "127.0.0.1:9999", pid)
+	client := New(stateDir)
+	client.markServing(advertisedDaemon{address: "127.0.0.1:9999", pid: pid + 1})
+
+	// Act.
+	err := client.classifyForward(dialUnavailable(), "127.0.0.1:9999", pid, true)
+
+	// Assert.
+	if !errors.Is(err, logging.ErrForwardTargetBooting) {
+		t.Fatalf("classifyForward against a booting successor = %v, want ErrForwardTargetBooting", err)
 	}
 }
 
@@ -864,7 +993,9 @@ type rosterDaemon struct {
 	// for; every other id succeeds.
 	unknown        map[string]struct{}
 	rosterRequests int
-	requests       []*zettelv1.ClientLogRequest
+	// stop closes the listener and every connection.
+	stop     func()
+	requests []*zettelv1.ClientLogRequest
 	// located is what LocateWorkspace answers for each directory (none for a
 	// directory it does not name); locateErr, when set, fails every call
 	// instead. locates counts the calls.
