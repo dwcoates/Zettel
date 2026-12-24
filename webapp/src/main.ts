@@ -31,6 +31,7 @@
  * path if it did not, which is the documented exception to "no direct
  * console".
  */
+import { releaseRemovedChildren } from "./removed-children.js";
 import { readWebappBuild } from "./webapp-build.js";
 import { logBootTiming } from "./boot-timing.js";
 import { installGateDock, setGateDockAdmitted, setGateDockSlot } from "./feed/gate-dock.js";
@@ -612,6 +613,10 @@ function reportBootFailure(err: unknown, failures: LocalFailures | null): void {
 // THE SIDEBAR PAGE, `?sidebar=1` (src/host/sidebar-page.ts), is reached the
 // same way: the rail in Emacs's second web view.
 // Each installs its logger before that import (src/host/boot.ts).
+//
+// EVERY ONE OF THE THREE FREES WHAT IT REDRAWS OVER, which must be in place
+// before anything draws (src/removed-children.ts).
+releaseRemovedChildren(window);
 const started = isHostAddress(window.location.search)
   ? bootWebhostDocument(
       "host",

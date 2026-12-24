@@ -356,6 +356,19 @@ hand any more:
   `:scope`. `test/dom.test.ts` fails on any source that calls
   `querySelectorAll`. `querySelector`, `getElementsByClassName` and
   `getElementsByTagName` do not leave such an answer and stay allowed.
+- **EVERY DOCUMENT FREES WHAT IT REDRAWS OVER** (src/removed-children.ts;
+  measured 2026-12-24 on WebKit 21623.1.14, macOS 26.2). An element in the
+  document that is emptied by `replaceChildren`, or by a write to
+  `textContent`, `innerHTML` or `innerText`, keeps every child it dropped for
+  the page's whole life, with their listeners and what those close over.
+  `main.ts` calls `releaseRemovedChildren` before any document draws, which
+  makes those four remove the children one at a time first, and those are
+  freed. So all four stay allowed, in our code and in a library's. A new
+  document of this bundle, or a harness that measures memory without
+  `main.ts`, calls it too. The WebKit the webkit suite drives (18.0) has no
+  such leak, so no suite can show it: `node test/retention/removed-children.mjs`
+  asks the installed WebKit, and says when the module can go. Run it after a
+  macOS update.
 - **STATELESS RENDERER.** No phase-to-word tables, no state-to-color mapping
   beyond a CSS class per arm, no counting rows to label chips, no token
   arithmetic, no ANSI parsing, no per-tool knowledge. Whole-view pushes replace

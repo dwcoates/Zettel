@@ -43,6 +43,7 @@ import { resolve } from "node:path";
 import { pageFocusLeft } from "../src/focus-left.js";
 import { resetLoggingForTests } from "../src/log.js";
 import { tearDownPage } from "../src/page-teardown.js";
+import { restoreDomWritesAfterFile } from "./dom-writes.js";
 import { shellHTML } from "./shell-html.js";
 import { resetAppModules } from "./fresh-modules.js";
 import { trackPageListeners, type ListenerTrack } from "./listener-track.js";
@@ -167,6 +168,8 @@ function captureTheReRaise(): void {
 await Promise.all(
   bootImports().map((specifier) => import(/* @vite-ignore */ fileURLToPath(new URL(specifier, import.meta.url)))),
 );
+
+restoreDomWritesAfterFile();
 
 describe("the boot's warm set", () => {
   it("is every value import of the entry point", () => {

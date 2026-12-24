@@ -38,6 +38,7 @@ import { create } from "@bufbuild/protobuf";
 import { ClientLogResponseSchema } from "../../proto/gen/ts/zettel/v1/endpoint_client_log_pb";
 import type { SubmitPromptCommandPanel } from "../../proto/gen/ts/zettel/v1/endpoint_submit_prompt_pb";
 import type { PageClient } from "../src/rpc/transport.js";
+import { restoreDomWritesAfterFile } from "./dom-writes.js";
 import { captureLogRecords, forwardedRecords } from "./log-capture.js";
 import { dispatchPageTransition } from "./page-transition.js";
 import type { PageStart } from "../src/page-start.js";
@@ -428,6 +429,9 @@ async function teardownPage(): Promise<void> {
     addressPage("");
   }
 }
+
+// Ahead of every hook that boots, so what it records is the environment's own.
+restoreDomWritesAfterFile();
 
 /**
  * THE FILE'S COLD BOOT IS PAID ONCE, IN A `beforeAll`, UNDER ITS OWN BOUND.
