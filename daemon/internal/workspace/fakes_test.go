@@ -403,12 +403,14 @@ type fakeDB struct {
 	// each error fails its own call.
 	serviceRequests   map[[2]string]ids.WorkspaceID
 	serviceRequestErr map[string]error
-	putRequestErr     error
-	keyClaims         map[claimKey]*claimed
-	keyClaimErr       error
-	keyAcceptErr      error
-	keyAcceptedErr    error
-	turnErr           error
+	// onServiceRequestRead, when set, runs as a request's record is read.
+	onServiceRequestRead func()
+	putRequestErr        error
+	keyClaims            map[claimKey]*claimed
+	keyClaimErr          error
+	keyAcceptErr         error
+	keyAcceptedErr       error
+	turnErr              error
 	// refusePlacementErr is the registry's answer to RefusePlacement, and
 	// placementChecks records every placement it was asked about.
 	refusePlacementErr error
@@ -1531,6 +1533,9 @@ type claimed struct {
 // ServiceRequestWorkspace answers the workspace recorded for the request;
 // serviceRequestErr fails the reads of one service.
 func (d *fakeDB) ServiceRequestWorkspace(_ context.Context, service, request string) (ids.WorkspaceID, bool, error) {
+	if d.onServiceRequestRead != nil {
+		d.onServiceRequestRead()
+	}
 	if err := d.serviceRequestErr[service]; err != nil {
 		return "", false, err
 	}

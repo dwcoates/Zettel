@@ -37,7 +37,6 @@ type HostVerbs interface {
 type HostDB interface {
 	Workspace(ctx context.Context, id wsm.WorkspaceID) (wsm.Workspace, error)
 	ListRepositories(ctx context.Context) ([]wsm.Repository, error)
-	ServiceRequestWorkspace(ctx context.Context, service, request string) (wsm.WorkspaceID, bool, error)
 	ClaimServiceRequest(ctx context.Context, service, request string, ws wsm.WorkspaceID) (bool, error)
 }
 
@@ -236,7 +235,8 @@ func (h *Host) ReportPullRequestEnded(ctx context.Context, req *connect.Request[
 }
 
 // CreateIntake creates a fired reaction's intake workspace, once per request
-// id: the id is stored in the insert's transaction.
+// id: the verbs answer a repeated request with the intake the first one made,
+// once that has its brief.
 func (h *Host) CreateIntake(ctx context.Context, req *connect.Request[watcherv1.CreateIntakeRequest]) (*connect.Response[watcherv1.CreateIntakeResponse], error) {
 	const rpc = "CreateIntake"
 	key, err := requestID(req.Msg.GetRequest())
@@ -247,15 +247,6 @@ func (h *Host) CreateIntake(ctx context.Context, req *connect.Request[watcherv1.
 		return nil, connect.NewError(connect.CodeInvalidArgument, errors.New("name: an intake names itself and its brief"))
 	}
 	fields := dlog.Context{"request": key, "name": req.Msg.GetName(), "repository": req.Msg.GetRepository().GetId()}
-	made := func(ws wsm.WorkspaceID) *connect.Response[watcherv1.CreateIntakeResponse] {
-		return connect.NewResponse(&watcherv1.CreateIntakeResponse{Result: &watcherv1.CreateIntakeResponse_Success{Success: &watcherv1.CreateIntakeSuccess{Workspace: &watcherv1.Workspace{Id: string(ws)}}}})
-	}
-	if ws, found, err := h.deps.DB.ServiceRequestWorkspace(ctx, wsm.ServiceWatcher, key); err != nil {
-		return nil, h.fail(rpc, fields, err)
-	} else if found {
-		h.deps.Log.Info(opHost, "the intake was already made for this request; it is answered again", dlog.Merge(fields, dlog.Context{dlog.KeyWorkspaceID: string(ws)}))
-		return made(ws), nil
-	}
 	repositories, err := h.deps.DB.ListRepositories(ctx)
 	if err != nil {
 		return nil, h.fail(rpc, fields, err)
@@ -271,8 +262,8 @@ func (h *Host) CreateIntake(ctx context.Context, req *connect.Request[watcherv1.
 	if err != nil {
 		return nil, h.fail(rpc, fields, err)
 	}
-	h.deps.Log.Info(opHost, "made a fired reaction's intake", dlog.Merge(fields, dlog.Context{dlog.KeyWorkspaceID: string(record.ID)}))
-	return made(record.ID), nil
+	h.deps.Log.Info(opHost, "a fired reaction's intake stands and has its brief", dlog.Merge(fields, dlog.Context{dlog.KeyWorkspaceID: string(record.ID)}))
+	return connect.NewResponse(&watcherv1.CreateIntakeResponse{Result: &watcherv1.CreateIntakeResponse_Success{Success: &watcherv1.CreateIntakeSuccess{Workspace: &watcherv1.Workspace{Id: string(record.ID)}}}}), nil
 }
 
 // ReportLinksChanged republishes the links of every workspace named.

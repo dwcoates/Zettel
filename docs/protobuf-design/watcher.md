@@ -162,7 +162,8 @@ resolved inputs and each response mirroring the public response:
 - `CreateIntake`: a fired reaction's intake workspace (repository id, name,
   brief name, values). The daemon records the request id in the workspace's
   insert transaction (`service_requests`), so a repeated request answers the
-  workspace it already made.
+  workspace it already made, once that workspace has its brief: a brief the
+  first try never handed over is handed over first.
 - `ReportPullRequestEnded`: a followed pull request merged or closed. The
   daemon republishes the workspace's links and, for a merge, tells it when
   every pull request it owns has merged (`TellOwnedPullRequestsMerged`), under

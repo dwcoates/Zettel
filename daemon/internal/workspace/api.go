@@ -976,7 +976,9 @@ type Verbs interface {
 	OpenFeedLink(ctx context.Context, ws ids.WorkspaceID, href string, report bool) (*UnresolvedLink, error)
 	// CreateIntake creates an ephemeral intake workspace: backlogged, with a
 	// fresh context, handed one brief, and retired by the daemon when a turn
-	// of it ends (intake.go).
+	// of it ends (intake.go). A spec whose Request already has an intake
+	// answers that one, finishing its hand-over first if an earlier try did
+	// not.
 	CreateIntake(ctx context.Context, spec IntakeSpec) (wsm.Workspace, error)
 	// AskAboutCard hands QUESTION, a `?` question about CARD from its asker,
 	// to the workspace already addressing the card's questions, through SEND,

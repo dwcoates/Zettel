@@ -134,6 +134,10 @@ type verbs struct {
 	// workspace and that intake's retirement one after the other (intake.go
 	// AskAboutCard, retireIntake).
 	intakeHandoffs sync.Mutex
+	// intakeRequests make the tries of one request for an intake workspace run
+	// one after the other, so a try never judges an intake another is still
+	// making (intake.go intakeMadeFor). Taken before intakeHandoffs.
+	intakeRequests keyedmutex.Set[wsm.ServiceRequest]
 }
 
 // load resolves one workspace's durable record and its own logger. A REGISTERED

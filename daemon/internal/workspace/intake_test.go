@@ -918,6 +918,133 @@ func TestARequestedCreateHandsItsFirstPromptOverUnderAClaim(t *testing.T) {
 	}
 }
 
+// reactionRequest is the Watcher's request every arranged reaction's intake is
+// made for, and reactionPromptKey its first prompt's key.
+var (
+	reactionRequest   = wsm.ServiceRequest{Service: wsm.ServiceWatcher, ID: "slack-intake-1"}
+	reactionPromptKey = initialPromptKey(reactionRequest)
+)
+
+// reactionSpec is the intake a fired reaction asks for in REPO.
+func reactionSpec(repo string) IntakeSpec {
+	spec := intakeSpec(repo, "an-intake")
+	spec.Request = &reactionRequest
+	return spec
+}
+
+func TestCreateIntakeOfARequestMadeAgainFinishesWhatTheFirstTryBegan(t *testing.T) {
+	tests := []struct {
+		name string
+		// died is where the first try's process died.
+		died func(f *fixture, intake ids.WorkspaceID)
+		// wantSame is whether the first try's intake is the one answered.
+		wantSame    bool
+		wantPrompts int
+	}{
+		{name: "nowhere", died: func(*fixture, ids.WorkspaceID) {}, wantSame: true, wantPrompts: 1},
+		{name: "between the insert and the brief's claim", died: func(f *fixture, intake ids.WorkspaceID) {
+			delete(f.db.keyClaims, claimKey{intake, reactionPromptKey})
+		}, wantPrompts: 2},
+		{name: "between the queue and the acceptance's record", died: func(f *fixture, intake ids.WorkspaceID) {
+			claim := f.db.keyClaims[claimKey{intake, reactionPromptKey}]
+			claim.accepted = false
+			f.db.putTurns = append(f.db.putTurns, wsm.Turn{ID: claim.turn, Workspace: intake, Text: "the brief"})
+		}, wantSame: true, wantPrompts: 2},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange
+			f, repo := intakeFixture(t)
+			first, err := f.verbs.CreateIntake(context.Background(), reactionSpec(repo))
+			if err != nil {
+				t.Fatalf("arrange CreateIntake: %v", err)
+			}
+			tt.died(f, first.ID)
+
+			// Act
+			again, err := f.verbs.CreateIntake(context.Background(), reactionSpec(repo))
+
+			// Assert
+			if err != nil {
+				t.Fatalf("CreateIntake: %v", err)
+			}
+			if (again.ID == first.ID) != tt.wantSame || len(f.queue.submissions) != tt.wantPrompts {
+				t.Fatalf("answered %s after %s with %d prompts, want the same one %v and %d prompts", again.ID, first.ID, len(f.queue.submissions), tt.wantSame, tt.wantPrompts)
+			}
+			if !f.db.keyClaims[claimKey{again.ID, reactionPromptKey}].accepted {
+				t.Fatal("the intake answered was never recorded to have its brief")
+			}
+			if forgotten := len(f.db.forgotten) == 1; forgotten == tt.wantSame {
+				t.Fatalf("forgotten = %v, want the first intake undone only when another was made", f.db.forgotten)
+			}
+		})
+	}
+}
+
+func TestCreateIntakeOfARequestThatCannotBeReadMakesNothing(t *testing.T) {
+	// Arrange
+	f, repo := intakeFixture(t)
+	f.db.serviceRequestErr = map[string]error{wsm.ServiceWatcher: errFake}
+
+	// Act
+	_, err := f.verbs.CreateIntake(context.Background(), reactionSpec(repo))
+
+	// Assert
+	if !errors.Is(err, errFake) || len(f.git.created) != 0 {
+		t.Fatalf("CreateIntake = %v with %d creates, want the read's failure and nothing made", err, len(f.git.created))
+	}
+	if len(operationRecords(f, dlog.LevelError, opIntake)) != 1 {
+		t.Fatalf("want one ERROR %s record, got %+v", opIntake, f.log.logger.Records())
+	}
+}
+
+func TestATryOfARequestWaitsForTheOneStillMakingItsIntake(t *testing.T) {
+	tests := []struct {
+		name    string
+		request wsm.ServiceRequest
+		try     func(f *fixture, home string) error
+	}{
+		{name: "a fired reaction", request: reactionRequest, try: func(f *fixture, home string) error {
+			_, err := f.verbs.CreateIntake(context.Background(), reactionSpec(home))
+			return err
+		}},
+		{name: "a card's question", request: intakeRequest, try: func(f *fixture, _ string) error {
+			_, err := f.verbs.AskAboutCard(context.Background(), questionCard, "k1", "why", (&cardSend{}).send)
+			return err
+		}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange: every read of a record notes whether the request was free.
+			f, home := questionFixture(t)
+			f.briefs[intakeBrief] = prompts.Prompt{Name: intakeBrief, Body: "{{who}} {{what}}", Placeholders: []string{"who", "what"}}
+			lock := f.mutable(t).intakeRequests.For(tt.request)
+			reads, free := 0, 0
+			f.db.onServiceRequestRead = func() {
+				reads++
+				if lock.TryLock() {
+					free++
+					lock.Unlock()
+				}
+			}
+
+			// Act
+			err := tt.try(f, home)
+
+			// Assert
+			if err != nil {
+				t.Fatalf("the try failed: %v", err)
+			}
+			if reads == 0 || free != 0 {
+				t.Fatalf("%d of %d reads found the request free, so an intake still being made could be undone", free, reads)
+			}
+			if !lock.TryLock() {
+				t.Fatal("the request stayed held after its try")
+			}
+		})
+	}
+}
+
 func TestCardQuestionBegunSaysWhetherTheSendWasBeingHandedOver(t *testing.T) {
 	tests := []struct {
 		name    string
