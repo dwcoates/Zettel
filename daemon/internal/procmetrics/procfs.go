@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+	"time"
 
 	"zettel/logging/procstat"
 )
@@ -153,6 +154,33 @@ func (p procfs) OpenFDs(pid int) (int, error) {
 		return 0, fmt.Errorf("procmetrics: list the descriptors of pid %d: %w", pid, err)
 	}
 	return len(fds), nil
+}
+
+// AwakeAge answers how long ago the process started, by the host's uptime,
+// which no setting of the wall clock moves. Linux stamps a process's start on
+// the uptime, and the uptime runs on through a suspend, so a suspend IS
+// counted here: Linux does not say how much of a process's age the host slept.
+// The second answer is the wall-clock instant the uptime was read at.
+func (p procfs) AwakeAge(pid int) (time.Duration, time.Time, error) {
+	line, err := p.tree.Stat(pid)
+	if err != nil {
+		return 0, time.Time{}, goneAs(err)
+	}
+	ticks, err := line.Uint(procstat.FieldStarttime)
+	if err != nil {
+		return 0, time.Time{}, goneAs(err)
+	}
+	data, err := os.ReadFile(filepath.Join(p.tree.Root(), "uptime"))
+	readAt := time.Now()
+	if err != nil {
+		return 0, time.Time{}, fmt.Errorf("procmetrics: read the host's uptime: %w", err)
+	}
+	first, _, _ := strings.Cut(strings.TrimSpace(string(data)), " ")
+	uptime, err := strconv.ParseFloat(first, 64)
+	if err != nil {
+		return 0, time.Time{}, fmt.Errorf("procmetrics: uptime %q: %w", data, err)
+	}
+	return time.Duration((uptime - float64(ticks)/procstat.UserHZ) * float64(time.Second)), readAt, nil
 }
 
 // Args reads cmdline.

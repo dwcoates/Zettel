@@ -108,6 +108,31 @@ func TestCountFDs(t *testing.T) {
 	}
 }
 
+func TestKernelReadsHowLongTheHostWasAwakeSinceThisProcessStarted(t *testing.T) {
+	// Arrange
+	id, err := Kernel{}.Identity(os.Getpid())
+	if err != nil {
+		t.Fatalf("Identity(self): %v", err)
+	}
+	start := time.UnixMicro(id.StartUnixMicros)
+	before := time.Now()
+
+	// Act
+	awake, readAt, err := Kernel{}.AwakeAge(os.Getpid())
+
+	// Assert: this process is no younger than it was before the read, and no
+	// older than after it, but for the moment between the kernel's two stamps of
+	// its start.
+	after := time.Now()
+	const stamps = 5 * time.Millisecond
+	if err != nil || awake < before.Sub(start)-stamps || awake > after.Sub(start)+stamps {
+		t.Fatalf("AwakeAge(self) = (%v, %v), want between %v and %v", awake, err, before.Sub(start), after.Sub(start))
+	}
+	if readAt.Before(before) || readAt.After(after) {
+		t.Fatalf("read at %v, want an instant of the call", readAt)
+	}
+}
+
 func TestKernelListsThisProcess(t *testing.T) {
 	// Act
 	pids, err := Kernel{}.PIDs()
@@ -211,10 +236,11 @@ func TestKernelAnswersGoneForAProcessThatDoesNotExist(t *testing.T) {
 	_, usageErr := Kernel{}.Usage(absent)
 	_, fdsErr := Kernel{}.OpenFDs(absent)
 	_, argsErr := Kernel{}.Args(absent)
+	_, _, ageErr := Kernel{}.AwakeAge(absent)
 
 	// Assert
-	if !errors.Is(identityErr, ErrGone) || !errors.Is(usageErr, ErrGone) || !errors.Is(fdsErr, ErrGone) || !errors.Is(argsErr, ErrGone) {
-		t.Fatalf("Identity = %v, Usage = %v, OpenFDs = %v, Args = %v, want ErrGone from all four", identityErr, usageErr, fdsErr, argsErr)
+	if !errors.Is(identityErr, ErrGone) || !errors.Is(usageErr, ErrGone) || !errors.Is(fdsErr, ErrGone) || !errors.Is(argsErr, ErrGone) || !errors.Is(ageErr, ErrGone) {
+		t.Fatalf("Identity = %v, Usage = %v, OpenFDs = %v, Args = %v, AwakeAge = %v, want ErrGone from all five", identityErr, usageErr, fdsErr, argsErr, ageErr)
 	}
 }
 

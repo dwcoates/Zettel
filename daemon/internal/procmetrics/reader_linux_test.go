@@ -18,6 +18,7 @@ func TestKernelReadsThisProcessOnLinux(t *testing.T) {
 	fds, fdsErr := Kernel{}.OpenFDs(os.Getpid())
 	args, argsErr := Kernel{}.Args(os.Getpid())
 	pids, pidsErr := Kernel{}.PIDs()
+	age, _, ageErr := Kernel{}.AwakeAge(os.Getpid())
 
 	// Assert
 	if idErr != nil || id.PPID != os.Getppid() || id.Name == "" || id.StartUnixMicros == 0 {
@@ -31,6 +32,9 @@ func TestKernelReadsThisProcessOnLinux(t *testing.T) {
 	}
 	if argsErr != nil || !slices.Equal(args, os.Args) {
 		t.Fatalf("Args(self) = (%q, %v), want %q", args, argsErr, os.Args)
+	}
+	if ageErr != nil || age < 0 {
+		t.Fatalf("AwakeAge(self) = (%v, %v)", age, ageErr)
 	}
 	if pidsErr != nil || !slices.Contains(pids, os.Getpid()) {
 		t.Fatalf("PIDs = (%d pids, %v), want this process among them", len(pids), pidsErr)
