@@ -209,15 +209,19 @@ future workspace reusing WS establish a fresh runtime-owned target."
   ;; must not be abortable by a diagnostic sink.  A WS with nothing to match
   ;; simply removes nothing, which is the correct outcome, not a swallowed
   ;; failure.
+  ;;
+  ;; AN ENTRY'S DIRECTORY IS CANONICAL ALREADY
+  ;; (`zettel-workspace--workspace-log-identity'), so only WS's own is resolved.
+  ;; Resolving every entry's walked each path component of every open
+  ;; workspace's directory, half of a teardown's CPU with 90 of them open
+  ;; (batch Emacs, 2026-12-24).
   (let* ((dir (zettel-workspace--ws-get ws :project-dir))
          (canonical (and (stringp dir) (zettel-workspace--path-canonical dir)))
          (stale nil))
     (when canonical
       (maphash (lambda (key entry)
-                 (let ((owned (plist-get entry :project-dir)))
-                   (when (and (stringp owned)
-                              (equal canonical (zettel-workspace--path-canonical owned)))
-                     (push key stale))))
+                 (when (equal canonical (plist-get entry :project-dir))
+                   (push key stale)))
                zettel-workspace--workspace-log-targets))
     (when stale
       ;; Emit before forgetting so this lifecycle record remains in the

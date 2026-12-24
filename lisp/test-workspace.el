@@ -3864,6 +3864,47 @@ resolving an identity that would raise."
             (should (= 0 (hash-table-count zettel-workspace--workspace-log-targets))))
         (delete-directory project t)))))
 
+(ert-deftest zettel-workspace-test-ws-forget-log-target-matches-a-linked-directory ()
+  "A workspace registered through a symlink still forgets its directory's target."
+  ;; Arrange
+  (zettel-workspace-test--with-clean-state
+    (let* ((root (make-temp-file "zettel-workspace-forget-linked-" t))
+           (real (expand-file-name "real" root))
+           (link (expand-file-name "link" root))
+           (zettel-workspace--workspace-log-targets (make-hash-table :test #'equal)))
+      (unwind-protect
+          (progn
+            (make-directory real)
+            (make-symbolic-link real link)
+            (zettel-workspace--ws-put "linked" :project-dir link)
+            (zettel-workspace--workspace-emacs-log-target "linked")
+            (cl-letf (((symbol-function 'zettel-workspace--emit-log) #'ignore))
+              ;; Act
+              (zettel-workspace--ws-forget-emacs-log-target "linked" "probe"))
+            ;; Assert
+            (should (= 0 (hash-table-count zettel-workspace--workspace-log-targets))))
+        (delete-directory root t)))))
+
+(ert-deftest zettel-workspace-test-ws-forget-log-target-resolves-one-directory ()
+  "However many workspaces are open, only the closed one's path is resolved."
+  ;; Arrange
+  (zettel-workspace-test--with-clean-state
+    (let ((zettel-workspace--workspace-log-targets (make-hash-table :test #'equal))
+          (resolved nil))
+      (dotimes (i 5)
+        (puthash (format "key-%d" i) (list :target "/t" :project-dir (format "/w/%d" i))
+                 zettel-workspace--workspace-log-targets))
+      (zettel-workspace--ws-put "closing" :project-dir "/w/3")
+      (cl-letf (((symbol-function 'zettel-workspace--emit-log) #'ignore)
+                ((symbol-function 'zettel-workspace--path-canonical)
+                 (lambda (path) (push path resolved) path)))
+        ;; Act
+        (zettel-workspace--ws-forget-emacs-log-target "closing" "probe"))
+      ;; Assert
+      (should (equal resolved '("/w/3")))
+      (should-not (gethash "key-3" zettel-workspace--workspace-log-targets))
+      (should (= 4 (hash-table-count zettel-workspace--workspace-log-targets))))))
+
 ;;;; ---- R-LOGFORGET: the teardown forgets its sink LAST ----
 ;;
 ;; `zettel-workspace--ws-del' used to forget WS's owned log target FIRST, then go
