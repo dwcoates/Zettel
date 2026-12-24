@@ -212,9 +212,14 @@ describe("mergeTabPanel", () => {
     expect([panel.update(tabOf(next)), host.querySelector(".merge-run") === drawn]).toEqual([true, true]);
   });
 
-  it("offers nothing on a run's reselect: a run has one view", () => {
+  it("changes nothing on a run's reselect: a run has one view", () => {
     const run = tabRow("t-run", { kind: "testsRun", state: "settled", outcome: "failed", parent: "t-tests" });
-    expect(mergeTabPanel(tabOf(run), new FakeSubfeed([run]), rc()).reselect).toBeUndefined();
+    const panel = mergeTabPanel(tabOf(run), new FakeSubfeed([run]), rc());
+    const host = document.createElement("div");
+    host.append(...panel.nodes);
+    const before = host.innerHTML;
+    panel.reselect?.(document.createElement("button"));
+    expect(host.innerHTML).toBe(before);
   });
 
   it("draws a child tab a later push adds to a parent's strip", () => {

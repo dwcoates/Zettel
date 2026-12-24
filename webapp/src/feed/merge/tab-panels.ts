@@ -304,6 +304,9 @@ function runPanel(tab: MergeTab, rc: RowContext): TabPanel {
     opened(): void {
       openAtNewest(host);
     },
+    reselect(): void {
+      stored.retry();
+    },
   };
 }
 

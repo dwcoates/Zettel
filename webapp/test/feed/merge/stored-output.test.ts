@@ -259,3 +259,70 @@ describe("a run's stored output that could not be read", () => {
     expect(kind?.case === "controlPlaneFailed" ? kind.value.what : kind?.case).toBe(READ_RUN_OUTPUT_REQUEST);
   });
 });
+
+describe("a click on the run's own tab", () => {
+  const settled = () => runTab("settled", [{ ...FAILED_UNIT, ...STORED }]);
+  const good = () => answer({ unit: [{ text: "FAIL a", paintClass: "" }] });
+  const unreachable = (): never => {
+    throw new ConnectError("connection refused", Code.Unavailable);
+  };
+  const click = (d: ReturnType<typeof drawRun>): void => d.panel.reselect?.(document.createElement("button"));
+  const notes = (d: ReturnType<typeof drawRun>): number => d.bubble.querySelectorAll(".merge-output-unread").length;
+
+  it("asks again after a failed read, draws the output and takes the note down", async () => {
+    // Arrange
+    let reads = 0;
+    const d = drawRun(settled(), { readMergeTestsRunOutput: () => (++reads === 1 ? unreachable() : good()) });
+    await d.settled();
+    const before = notes(d);
+    // Act
+    click(d);
+    await d.settled();
+    // Assert
+    expect([before, reads, d.outputs(), notes(d)]).toEqual([1, 2, ["FAIL a"], 0]);
+  });
+
+  it("says so once when the read fails again", async () => {
+    // Arrange
+    const d = drawRun(settled(), { readMergeTestsRunOutput: unreachable });
+    await d.settled();
+    // Act
+    click(d);
+    await d.settled();
+    // Assert
+    expect([d.h.calls.readMergeTestsRunOutput.length, notes(d), d.outputs()]).toEqual([2, 1, []]);
+  });
+
+  it("asks nothing once the output is drawn", async () => {
+    // Arrange
+    const d = drawRun(settled(), { readMergeTestsRunOutput: good });
+    await d.settled();
+    // Act
+    click(d);
+    await d.settled();
+    // Assert
+    expect([d.h.calls.readMergeTestsRunOutput.length, d.outputs()]).toEqual([1, ["FAIL a"]]);
+  });
+
+  it("asks nothing while a read is on its way", async () => {
+    // Arrange
+    const d = drawRun(settled(), { readMergeTestsRunOutput: () => new Promise<ReadMergeTestsRunOutputResponse>(() => {}) });
+    await d.settled();
+    // Act
+    click(d);
+    await d.settled();
+    // Assert
+    expect(d.h.calls.readMergeTestsRunOutput.length).toBe(1);
+  });
+
+  it("is the only thing that asks again: a push after a failed read does not", async () => {
+    // Arrange
+    const d = drawRun(settled(), { readMergeTestsRunOutput: unreachable });
+    await d.settled();
+    // Act
+    d.panel.update(settled());
+    await d.settled();
+    // Assert
+    expect([d.h.calls.readMergeTestsRunOutput.length, notes(d)]).toEqual([1, 1]);
+  });
+});

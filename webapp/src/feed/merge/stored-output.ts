@@ -16,7 +16,9 @@
  *
  * NEVER AN EMPTY BOX. No box is drawn before the output is here, and output that
  * could not be read says so under the suites, beside the warning chip and the
- * log record the shared call files (`controlCall`).
+ * log record the shared call files (`controlCall`). A click on the tab, shown
+ * as it is, asks again (`retry`); a push never does, or a run whose output is
+ * truly missing would file a chip per push.
  */
 import { create } from "@bufbuild/protobuf";
 import {
@@ -58,30 +60,46 @@ export interface StoredOutput {
    * the reader opened the tab on this output or a push brought it.
    */
   offer(output: FeedMergeTestsRunOutput, cause: "opened" | "pushed"): void;
+  /** Ask again when the last read failed; nothing otherwise. */
+  retry(): void;
 }
 
 /** The stored output of the run at ROW, drawn in HOST, its panel's one node. */
 export function createStoredOutput(host: HTMLElement, row: FeedId, ctx: AppContext): StoredOutput {
-  // A run settles once, so one ask answers for the panel's life.
+  // A run settles once, so one ask answers for the panel's life, unless it
+  // failed: `unread` is then the note saying so, and what a retry asks for.
   let asked = false;
+  let unread: { readonly note: HTMLElement; readonly marked: readonly string[] } | null = null;
+  const ask = async (marked: readonly string[], cause: "opened" | "pushed"): Promise<void> => {
+    if (await fill(host, row, marked, cause, ctx)) return;
+    unread = { note: unreadNote(), marked };
+    suitesOf(host).after(unread.note);
+  };
   return {
     offer(output, cause) {
       const marked = output.suites.filter((suite) => suite.outputStored !== undefined).map((suite) => suite.name);
       if (asked || marked.length === 0) return;
       asked = true;
-      void fill(host, row, marked, cause, ctx);
+      void ask(marked, cause);
+    },
+    retry() {
+      if (unread === null) return;
+      const { note, marked } = unread;
+      unread = null;
+      note.remove();
+      void ask(marked, "opened");
     },
   };
 }
 
-/** Ask for the run's output and draw it in HOST, or say there that it could not be read. */
+/** Ask for the run's output and draw it in HOST, answering whether it was drawn. */
 async function fill(
   host: HTMLElement,
   row: FeedId,
   marked: readonly string[],
   cause: "opened" | "pushed",
   ctx: AppContext,
-): Promise<void> {
+): Promise<boolean> {
   let drawn = false;
   await guardMalformed(
     ctx,
@@ -99,7 +117,7 @@ async function fill(
       });
     })(),
   );
-  if (!drawn) suitesOf(host).after(unreadNote());
+  return drawn;
 }
 
 /** The line under the suites saying their output could not be read. */
