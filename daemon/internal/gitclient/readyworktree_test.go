@@ -343,6 +343,36 @@ func TestWorktreeRegisteredWithAPathThatCannotBeComparedIsAnError(t *testing.T) 
 	}
 }
 
+func TestReadyWorktreeUntouchedCountsEveryFileGitDidNotCheckOut(t *testing.T) {
+	for _, tc := range []struct {
+		name   string
+		status gitFixture
+		want   bool
+		err    bool
+	}{
+		{"nothing", ok(""), true, false},
+		{"a changed file", ok(" M README.md\n"), false, false},
+		{"an added file", ok("?? notes.txt\n"), false, false},
+		{"an ignored file", ok("!! node_modules/\n"), false, false},
+		{"git's refusal", fails(128, "fatal: no\n"), false, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			// Arrange
+			git, _ := newTestClient(t)
+			fake := newFakeGit(t, tc.status)
+
+			// Act
+			got, err := git.ReadyWorktreeUntouched(context.Background(), "/repo")
+
+			// Assert
+			if (err != nil) != tc.err || got != tc.want {
+				t.Fatalf("ReadyWorktreeUntouched = %v, %v; want %v, an error %v", got, err, tc.want, tc.err)
+			}
+			fake.assertSubject(0, "--no-optional-locks", "status", "--porcelain", "--untracked-files=normal", "--ignored")
+		})
+	}
+}
+
 func TestOnBranchComparesHeadsOwnRef(t *testing.T) {
 	for _, tc := range []struct {
 		name string

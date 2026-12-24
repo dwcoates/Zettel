@@ -281,8 +281,9 @@ type WorkspaceWorktrees interface {
 	// WorktreeRegistered reports whether git holds a worktree at dir, its
 	// directory standing or gone.
 	WorktreeRegistered(ctx context.Context, repoDir, dir string) (bool, error)
-	// IsClean reports whether the working tree and index are clean.
-	IsClean(ctx context.Context, dir string) (bool, error)
+	// ReadyWorktreeUntouched reports whether the ready worktree at dir holds
+	// what git checked out and nothing else, files git ignores counted.
+	ReadyWorktreeUntouched(ctx context.Context, dir string) (bool, error)
 	// OnBranch reports whether the worktree at dir is on branch.
 	OnBranch(ctx context.Context, dir, branch string) (bool, error)
 	// DeleteBranch deletes the branch, merged or not. One already gone is no

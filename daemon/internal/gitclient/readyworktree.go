@@ -329,6 +329,14 @@ func (c *client) SwitchToBranch(ctx context.Context, dir, branch string) error {
 	return err
 }
 
+// ReadyWorktreeUntouched reports whether the ready worktree at DIR holds what
+// git checked out and nothing else. IT COUNTS THE FILES GIT IGNORES, as IsClean
+// does not: a build's or an install's output is somebody's too, and a worktree
+// `worktree add` makes has none.
+func (c *client) ReadyWorktreeUntouched(ctx context.Context, dir string) (bool, error) {
+	return c.statusEmpty(ctx, "daemon.gitclient.ready_worktree_untouched", dir, "--ignored")
+}
+
 // WorktreeRegistered reports whether git holds a worktree at DIR, whether or not
 // its directory stands, or the directory that one is in. Git and the daemon may
 // spell one path differently, so the directories the two are in are compared by

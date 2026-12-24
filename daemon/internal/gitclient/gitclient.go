@@ -1119,7 +1119,7 @@ func (c *client) IsClean(ctx context.Context, dir string) (bool, error) {
 // IsClean narrowed to one path: an untracked path counts as unclean, because
 // committing it would commit content nobody has reviewed as a change.
 func (c *client) PathClean(ctx context.Context, dir, path string) (bool, error) {
-	return c.statusEmpty(ctx, "daemon.gitclient.path_clean", dir, path)
+	return c.statusEmpty(ctx, "daemon.gitclient.path_clean", dir, "--", path)
 }
 
 // CommitPath records PATH alone as a commit. `--only` is the whole point: git
@@ -1147,11 +1147,8 @@ func (c *client) CommitPath(ctx context.Context, dir, path, message string) (str
 // untracked content as unclean. It asks for the untracked files by flag, since a
 // user's `status.showUntrackedFiles=no` would otherwise hide them and a tree
 // with somebody's new files would read as clean.
-func (c *client) statusEmpty(ctx context.Context, operation, dir string, pathspec ...string) (bool, error) {
-	args := []string{"--no-optional-locks", "status", "--porcelain", "--untracked-files=normal"}
-	if len(pathspec) > 0 {
-		args = append(append(args, "--"), pathspec...)
-	}
+func (c *client) statusEmpty(ctx context.Context, operation, dir string, more ...string) (bool, error) {
+	args := append([]string{"--no-optional-locks", "status", "--porcelain", "--untracked-files=normal"}, more...)
 	out, err := c.run(ctx, operation, dir, args...)
 	if err != nil {
 		return false, err

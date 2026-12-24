@@ -24,13 +24,13 @@
 // has no `<id>.ready` to be claimed by. A holder that dies leaves its state
 // file unlocked, which is what tells a dead work's leavings from live work.
 //
-// A TAKE CHECKS WHAT IT IS GIVEN. The tree must be clean, and it must be what
-// `worktree add` would make now: a repository with a post-checkout hook,
-// submodules, a sparse checkout, per-worktree config or worktrees linked by
-// relative paths is not eligible, and a
-// tree checked out under other line-ending or filter settings is dropped. With
-// no ready tree, or an ineligible repository, the worktree is made the ordinary
-// way, which is a normal outcome and is recorded as one.
+// A TAKE CHECKS WHAT IT IS GIVEN. The tree must hold what git checked out and
+// nothing else, ignored files included, and it must be what `worktree add`
+// would make now: a repository with a post-checkout hook, submodules, a sparse
+// checkout, per-worktree config or worktrees linked by relative paths is not
+// eligible, and a tree checked out under other line-ending or filter settings is
+// dropped. With no ready tree, or an ineligible repository, the worktree is made
+// the ordinary way, which is a normal outcome and is recorded as one.
 //
 // FILLING is the state root's last daemon's alone (Deps.Begin, as
 // internal/owedworktrees), one tree at a time, on an edge and never on a timer:

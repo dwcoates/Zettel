@@ -354,6 +354,28 @@ func TestATakeOntoABranchThatExistsNeverDeletesIt(t *testing.T) {
 	}
 }
 
+func TestAFailedRestoreNeverDeletesTheWorkspacesBranch(t *testing.T) {
+	for _, step := range []string{"switch", "move", "hand-over"} {
+		t.Run(step, func(t *testing.T) {
+			// Arrange: the branch stood before the take, with the user's work.
+			h := filled(t)
+			h.git.branches["fix"] = true
+			h.git.fail[step] = errors.New("git exploded")
+
+			// Act
+			_, err := h.p.Restore(context.Background(), h.repo, h.dir("fix"), "fix")
+
+			// Assert
+			if err == nil || !h.git.branches["fix"] || h.git.made("delete-branch") != 0 {
+				t.Fatalf("Restore = %v, branches %v; want the failure and the branch kept", err, h.git.branches)
+			}
+			if left := h.leftovers(); exists(t, h.dir("fix")) || len(left) != 0 {
+				t.Fatalf("left: dir %v, ready directory %v; want the take's own tree gone", exists(t, h.dir("fix")), left)
+			}
+		})
+	}
+}
+
 func TestAFailedTakeNeverRemovesSomebodyElsesDirectory(t *testing.T) {
 	// Arrange: another workspace's worktree, with work in it, comes to stand at
 	// the same directory while the tree is switched, so the move refuses it.

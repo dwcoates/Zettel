@@ -316,11 +316,11 @@ func (p *Pool) judgeFitness(ctx context.Context, t *tree) <-chan fitness {
 			answer <- fitness{err: fmt.Errorf("readyworktrees: read %s: %w", t.dir(), err)}
 			return
 		}
-		clean, err := p.deps.Git.IsClean(ctx, t.dir())
+		untouched, err := p.deps.Git.ReadyWorktreeUntouched(ctx, t.dir())
 		switch {
 		case err != nil:
 			answer <- fitness{err: err}
-		case !clean:
+		case !untouched:
 			answer <- fitness{unfit: "somebody changed or added files in it"}
 		default:
 			answer <- fitness{}

@@ -28,7 +28,7 @@ type fakeGit struct {
 	calls []string
 	// facts is what CheckoutFacts answers for any ref.
 	facts gitclient.CheckoutFacts
-	// fail fails a method by name; dirty are the ids IsClean refuses.
+	// fail fails a method by name; dirty are the ids somebody wrote in.
 	fail  map[string]error
 	dirty map[string]bool
 	// during runs inside a method by name, after it is recorded.
@@ -129,7 +129,13 @@ func (g *fakeGit) SwitchToNewBranch(ctx context.Context, dir, branch, baseRef st
 }
 
 func (g *fakeGit) SwitchToBranch(ctx context.Context, dir, branch string) error {
-	return g.call(ctx, "switch", dir, branch)
+	if err := g.call(ctx, "switch", dir, branch); err != nil {
+		return err
+	}
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	g.on[filepath.Base(dir)] = branch
+	return nil
 }
 
 func (g *fakeGit) MoveReadyWorktree(ctx context.Context, repoDir, from, to string) error {
@@ -183,7 +189,7 @@ func (g *fakeGit) RemoveReadyWorktree(ctx context.Context, repoDir, dir string) 
 	return os.RemoveAll(dir)
 }
 
-func (g *fakeGit) IsClean(ctx context.Context, dir string) (bool, error) {
+func (g *fakeGit) ReadyWorktreeUntouched(ctx context.Context, dir string) (bool, error) {
 	if err := g.call(ctx, "clean", dir); err != nil {
 		return false, err
 	}
