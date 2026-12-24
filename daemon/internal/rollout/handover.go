@@ -33,8 +33,7 @@ type handoverPlan struct {
 	successor  string
 	workspaces []wsm.Workspace
 	// untransferable is what is stood down here before the exit instead of
-	// moving (served), and whatever finished while its transfer waited
-	// (endFinished), which mu guards.
+	// moving (served).
 	untransferable []wsm.Workspace
 	snapshot       map[ids.WorkspaceID]Participants
 	// folded marks each workspace that was not visible when the handover was
@@ -49,7 +48,7 @@ type handoverPlan struct {
 	restart bool
 	// slot is the rollout slot a restart claimed, released if it abandons.
 	slot *handoverSlot
-	// mu guards moved, finished, reoffers and untransferable.
+	// mu guards moved, finished and reoffers.
 	mu sync.Mutex
 	// moved is what each of a restart's stand-downs took, so an abandoned
 	// restart takes every one of them back.
@@ -937,6 +936,22 @@ func (c *controller) transfer(ctx context.Context, ws wsm.Workspace, plan *hando
 // finished without sealing as a broken carry, and the replacements the move
 // took with it are its to answer: nothing is left to replace.
 //
+// A SHIM STILL LIVE HERE IS STOOD DOWN BEFORE THE ROW IS RELEASED. A finish
+// that stops the session itself records the finish first, and a landing's forced
+// stop can fail. The successor claims a free row and dials whatever shim holds
+// the workspace's lock, so a shim still held here would be held by both daemons
+// for as long as another workspace keeps this one up, and stopped by this one's
+// exit under the successor. While a take-back has the row, the successor cannot
+// dial the shim before the stand-down is done. On a first offer the finish itself
+// freed the row, so the successor may have dialed it already: the stand-down then
+// ends the double hold here, not at the exit.
+//
+// A STAND-DOWN THAT FAILS DOES NOT FAIL THE TRANSFER. The fleet lets go of a
+// session before it stops the shim, so this daemon holds nothing of it any more
+// and its exit stops nothing: another offer, or another try before the exit,
+// would find no shim to stand down. The process may live on with the workspace's
+// lock, and the successor, finding the lock held, dials it as its only holder.
+//
 // THE SERVING ROW IS RELEASED HERE TOO. The finish released it, but a transfer
 // offered again comes after a take-back, which claimed the row for this daemon.
 //
@@ -945,9 +960,6 @@ func (c *controller) transfer(ctx context.Context, ws wsm.Workspace, plan *hando
 // fails is recorded by releaseHold and does not fail the transfer: the hold
 // then ends with this process, and a handover kept from its exit would only
 // make it last longer.
-//
-// A SHIM STILL LIVE IS STOOD DOWN with the untransferable ones, before the
-// exit: the finish that stops it itself has had until then to do so.
 func (c *controller) endFinished(ctx context.Context, ws wsm.Workspace, plan *handoverPlan, successor string, lease ids.LeaseID, fields dlog.Context) error {
 	handoff, carried, err := c.deps.Bounces.SealMove(ctx, ws.ID)
 	if err != nil {
@@ -956,6 +968,13 @@ func (c *controller) endFinished(ctx context.Context, ws wsm.Workspace, plan *ha
 			c.takeBack(ctx, ws.ID, lease, false, nil, fields))
 	}
 	move := &sealedMove{handoff: handoff, carried: carried}
+	switch live, err := c.standDownLive(ctx, ws.ID); {
+	case err != nil:
+		c.log.Error(opTransfer, "the finished workspace's shim would not stand down; this daemon holds it no more, and it may live on with the workspace lock",
+			dlog.WithCause(fields, err))
+	case live:
+		c.log.Info(opTransfer, "stood down the shim the finished workspace still had here", fields)
+	}
 	if _, err := c.releaseServing(ctx, ws.ID, fields); err != nil {
 		return failedTransfer(fmt.Errorf("rollout: transfer %q: release the finished workspace's serving: %w", ws.ID, err),
 			c.takeBack(ctx, ws.ID, lease, false, move, fields))
@@ -965,7 +984,6 @@ func (c *controller) endFinished(ctx context.Context, ws wsm.Workspace, plan *ha
 		c.log.Debug(opTransfer, "the finished workspace's hold is left to end with this daemon", fields)
 	}
 	plan.mu.Lock()
-	plan.untransferable = append(plan.untransferable, ws)
 	plan.finished = append(plan.finished, ws.ID)
 	plan.mu.Unlock()
 	// WHAT IS ASKED OF THE WORKSPACE FROM HERE GOES TO THE SUCCESSOR, as for
