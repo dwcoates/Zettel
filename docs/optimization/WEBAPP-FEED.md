@@ -68,3 +68,10 @@ Dropped on the measurement: speeding up the strict check and the deep compares.
 - Feed drawing on unshown pages: a twentieth of today's.
 - One push of a long response: under 4 ms, whatever its length.
 - No stall of 0.1 s or more without a named cause.
+
+## Times left out of every reading
+
+- 2026-12-23, about 20:35 to 21:20: the machine was overloaded, so no timing taken then counts.
+- 2026-12-23, from about 21:35 until the unfinished daemon handover ends: every metric of
+  Emacs and of the web pages (process count, open files, memory) reads 0. Zero there means not
+  measured, never saved.
