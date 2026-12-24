@@ -1307,11 +1307,13 @@ func TestAQueueIsRedrawnOnlyThroughRedrawQueue(t *testing.T) {
 }
 
 // THE MERGE'S VIEW IS DRAWN THROUGH ONE PATH (owner ruling, 2026-11-16): a
-// tab row is written only by upsertTab, which only drawTab (each step's tab as
-// publishTab draws it under the bubble's hold, and republishBubbles again when
-// the hold moves) and drawBubbleIn (settling what still ran in the bubble a merge
-// leaves for its batch's, or its batch's for its own) call; a roster stage is built only by rosterStages, from
-// the view; and a step's hold is set only by publish, from the bubble's.
+// tab row is written only by upsertTab, which only drawTab and drawBubbleIn
+// (settling what still ran in the bubble a merge leaves for its batch's, or its
+// batch's for its own) call; drawTab is asked only by publishTab (each step's
+// tab, drawn under the bubble's hold) and moveHold (the redraw when the hold
+// moves); a roster stage is built only by rosterStages, from the view; and a
+// step's hold is set only where facts are installed (install, and a redraw's
+// standInLine), from the bubble's.
 // A site that drew any of them its own way would be a second source.
 func TestTheMergesViewIsDrawnThroughOnePath(t *testing.T) {
 	sourcescan.InPackage(t, internalMergeDir)
@@ -1321,12 +1323,14 @@ func TestTheMergesViewIsDrawnThroughOnePath(t *testing.T) {
 	}{
 		{needle: "tabRow(ws, lease, key, tab)", want: []string{"tabs.go:upsertTab"}},
 		{needle: "o.upsertTab(", want: []string{"batchbubble.go:drawBubbleIn", "tabs.go:drawTab"}},
-		{needle: "o.drawTab(", want: []string{"bubbleview.go:republishBubbles", "tabs.go:publishTab", "tabs.go:drawTab"}},
+		{needle: "o.drawTab(", want: []string{"bubbleview.go:moveHold", "tabs.go:publishTab", "tabs.go:drawTab"}},
 		{needle: "renderTab(", want: []string{"tabs.go:drawTab"}},
 		{needle: "RosterRowDetailMergeStage{", want: []string{"rosterstages.go:rosterStages"}},
 		{needle: "RosterRowDetailMergeStage_Held{", want: []string{"rosterstages.go:rosterStages"}},
 		{needle: "FeedMergeTabHeld{", want: []string{"bubbleview.go:renderTab"}},
 		{needle: "facts.Held =", want: []string{"orchestrator.go:install", "redraw.go:standInLine"}},
+		{needle: "o.bubbleTabs.forget(", want: []string{"bubbleview.go:forgetBubble", "livebubbles.go:endOffQueue", "transfer.go:forgetMoved"}},
+		{needle: "o.bubbleTabs.moved(", want: []string{"bubbleview.go:moveHold"}},
 		{needle: "o.facts[ws] =", want: []string{"orchestrator.go:install"}},
 		{needle: "viewOf(", want: []string{"rosterstages.go:stagesOf"}},
 		{needle: "o.heldByQueue(", want: []string{"bubbleview.go:republishBubbles", "rosterqueue.go:rosterLine"}},

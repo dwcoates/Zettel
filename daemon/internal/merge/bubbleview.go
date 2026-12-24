@@ -201,6 +201,13 @@ func (o *orchestrator) heldByQueue(queueHeld bool, entry wsm.MergeQueueEntry) bo
 // held rounds each merge's own. publishRosterQueue runs it after every ledger
 // write and every change of the queue's hold, so it is the ONE republish of
 // the bubbles' hold.
+//
+// A BUBBLE'S HOLD MOVES AND ITS TABS ARE DRAWN IN ONE STEP under the head
+// book's lock, which every end of a bubble takes to forget it
+// (forgetBubble, endOffQueue, forgetMoved): a tab copied out before the end
+// and drawn after it would stand live in an ended bubble for good. CTX's end
+// is read under that lock and before the hold moves, so a cut redraw writes no
+// further tab and the next one still finds the hold to draw.
 func (o *orchestrator) republishBubbles(ctx context.Context, entries []wsm.MergeQueueEntry, queueHeld bool, heldRounds map[wsm.LeaseID]int64) {
 	for _, entry := range entries {
 		lease, ok := o.leaseOf(entry.Workspace)
@@ -208,12 +215,8 @@ func (o *orchestrator) republishBubbles(ctx context.Context, entries []wsm.Merge
 			continue
 		}
 		hold := holdOf(lease, o.heldByQueue(queueHeld, entry), heldRounds)
-		changed, tabs := o.bubbleTabs.moved(entry.Workspace, lease, hold)
-		if !changed {
+		if !o.moveHold(ctx, entry.Workspace, lease, hold) {
 			continue
-		}
-		for _, t := range tabs {
-			o.drawTab(entry.Workspace, lease, t, hold, drawnAs(t, hold))
 		}
 		// THE FOOTER'S STEP IS DRAWN FROM THE SAME HOLD: its facts are
 		// installed again as they stand, under it (install). The merge itself
@@ -222,4 +225,27 @@ func (o *orchestrator) republishBubbles(ctx context.Context, entries []wsm.Merge
 			return standing, stands && (standing.State == StateMerging || standing.State == StateQueued)
 		}, false)
 	}
+}
+
+// moveHold draws the bubble of LEASE, in WS, under HOLD, and answers whether
+// its hold moved: false too once CTX ended.
+func (o *orchestrator) moveHold(ctx context.Context, ws ids.WorkspaceID, lease ids.LeaseID, hold bubbleHold) bool {
+	o.heads.mu.Lock()
+	defer o.heads.mu.Unlock()
+	if ctx.Err() != nil {
+		return false
+	}
+	changed, tabs := o.bubbleTabs.moved(ws, lease, hold)
+	for _, t := range tabs {
+		o.drawTab(ws, lease, t, hold, drawnAs(t, hold))
+	}
+	return changed
+}
+
+// forgetBubble drops the tabs kept of LEASE's bubble, whose merge ended, so no
+// move of its hold draws them again (moveHold).
+func (o *orchestrator) forgetBubble(lease ids.LeaseID) {
+	o.heads.mu.Lock()
+	defer o.heads.mu.Unlock()
+	o.bubbleTabs.forget(lease)
 }

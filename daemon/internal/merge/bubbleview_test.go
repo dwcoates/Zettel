@@ -288,3 +288,65 @@ func TestATabOfABubbleForgottenMeanwhileIsNotDrawnAgain(t *testing.T) {
 		t.Fatalf("tab rows = %v, want the one drawing", rows)
 	}
 }
+
+// A BUBBLE'S HOLD MOVES AND ITS TABS ARE DRAWN IN ONE STEP under the lock every
+// end of a bubble takes, so no copied tab is drawn into an ended bubble.
+func TestAHoldsRedrawIsDrawnUnderTheHeadBooksLock(t *testing.T) {
+	// Arrange
+	h, lease, key := aLiveTab(t)
+	h.o.publishTab(theWorkspace, lease, key, committingTab(tabState{startedMS: 10}, "s"))
+	drew, unlocked := false, false
+	onNextUpsert(h, func() {
+		drew = true
+		if h.o.heads.mu.TryLock() {
+			unlocked = true
+			h.o.heads.mu.Unlock()
+		}
+	})
+
+	// Act
+	moved := h.o.moveHold(context.Background(), theWorkspace, lease, bubbleHold{held: true})
+
+	// Assert
+	if !moved || !drew || unlocked {
+		t.Fatalf("moved %v, drew %v, unlocked %v; want the tab drawn on hold under the lock", moved, drew, unlocked)
+	}
+}
+
+func TestACutRedrawMovesNoHoldAndLeavesItToTheNext(t *testing.T) {
+	// Arrange
+	h, lease, key := aLiveTab(t)
+	h.o.publishTab(theWorkspace, lease, key, committingTab(tabState{startedMS: 10}, "s"))
+	hold := bubbleHold{held: true, heldMS: 50}
+	cut, cancel := context.WithCancel(context.Background())
+	cancel()
+
+	// Act
+	movedCut := h.o.moveHold(cut, theWorkspace, lease, hold)
+	rowsCut := len(tabRowsOf(h, lease))
+	movedNext := h.o.moveHold(context.Background(), theWorkspace, lease, hold)
+
+	// Assert
+	if movedCut || rowsCut != 1 {
+		t.Fatalf("the cut redraw moved the hold: %v, with %d tab rows; want it left with the one drawing", movedCut, rowsCut)
+	}
+	rows := tabRowsOf(h, lease)
+	if !movedNext || len(rows) != 2 || stateArm(rows[1]) != "on_hold" {
+		t.Fatalf("moved %v, tab rows = %v; want the next redraw to draw the tab on hold", movedNext, rows)
+	}
+}
+
+func TestAnEndedMergesTabsAreNotDrawnByALaterHold(t *testing.T) {
+	// Arrange
+	h, lease, key := aLiveTab(t)
+	h.o.publishTab(theWorkspace, lease, key, committingTab(tabState{startedMS: 10}, "s"))
+	h.o.forgetBubble(lease)
+
+	// Act
+	h.o.moveHold(context.Background(), theWorkspace, lease, bubbleHold{held: true})
+
+	// Assert
+	if rows := tabRowsOf(h, lease); len(rows) != 1 {
+		t.Fatalf("tab rows = %v, want the one drawing from before the end", rows)
+	}
+}

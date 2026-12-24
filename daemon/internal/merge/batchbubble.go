@@ -210,7 +210,17 @@ func batchBegun(batch wsm.QueueBatch, entries []wsm.MergeQueueEntry) bool {
 
 // drawBubbleIn has WS's merge under LEASE draw in BATCH from here on, nil for its own
 // bubble, settling what still runs where it drew before.
+//
+// THE MOVE AND THE SETTLING ARE ONE STEP under the head book's lock, as a move of the
+// bubble's hold is (moveHold), so no hold's redraw draws a tab it copied from the one
+// bubble into the other. CTX's end is read under that lock and before the move, so a
+// cut redraw writes no tab and the next one still finds the merge to move.
 func (o *orchestrator) drawBubbleIn(ctx context.Context, repo wsm.RepoKey, ws ids.WorkspaceID, lease ids.LeaseID, batch *batchBubble) {
+	o.heads.mu.Lock()
+	defer o.heads.mu.Unlock()
+	if ctx.Err() != nil {
+		return
+	}
 	from, left := o.bubbleTabs.drawIn(ws, lease, batch)
 	settled := 0
 	for _, t := range left {

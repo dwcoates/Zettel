@@ -208,7 +208,7 @@ func (r *run) failedTerminal(ctx context.Context, summary string, area footer.Me
 func (o *orchestrator) ended(ctx context.Context, ws ids.WorkspaceID, out Ending) {
 	// THE BUBBLE'S HOLD IS NO LONGER REDRAWN: its merge is out of the queue.
 	if lease, ok := o.leaseOf(ws); ok {
-		o.bubbleTabs.forget(lease)
+		o.forgetBubble(lease)
 	}
 	o.log(ctx, ws).Debug("daemon.merge.ended", "a merge left the queue for good; handing it back and raising its resolved banner", dlog.Context{
 		dlog.KeyWorkspaceID: string(ws), "outcome": out.Kind.String()})
@@ -766,12 +766,13 @@ func (r *run) cleanupLanded(ctx context.Context, log dlog.Logger) {
 //
 // THE BOUND IS A LARGE MULTIPLE OF THE WORK IT COVERS. Everything it waits for
 // is local: two SQLite writes (merged_at, closed), the roster republish, the
-// lease release, the queue entry's removal and the synchronous republishes
-// they trigger — tens of milliseconds on a healthy machine, and a worktree
-// removal on top of that for a landing. Two seconds is that with more than an
-// order of magnitude of headroom, and it is deliberately the same order as
-// shutdownGrace so the whole orderly exit stays a predictable few seconds
-// rather than an unbounded wait on work a boot recovery can redo anyway.
+// lease release and the queue entry's removal — tens of milliseconds on a
+// healthy machine, and a worktree removal on top of that for a landing — then
+// the redraws under way, which the drain cuts (stopRedraws), so each is one row
+// and one read at most. Two seconds is deliberately the same order as
+// shutdownGrace, so the whole orderly exit stays a predictable few seconds
+// rather than an unbounded wait on work the next boot does anyway: it redraws
+// every queue (Recover).
 const TerminalDrainBound = landingbound.TerminalDrain
 
 // terminal is one run's registered terminal work: the stamps and the teardown

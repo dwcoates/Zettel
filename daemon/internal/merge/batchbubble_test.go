@@ -254,6 +254,59 @@ func TestAMergeThatLeavesTheQueueHasItsOwnBubbleAgain(t *testing.T) {
 	}
 }
 
+func TestAMergeMovesAndSettlesWhatItLeavesUnderTheHeadBooksLock(t *testing.T) {
+	// Arrange: beta draws a live conflict in its batch's bubble.
+	b, release := repairing(t)
+	lease, ok := b.h.o.leaseOf("ws-beta")
+	if !ok {
+		t.Fatal("beta holds no ledger identity")
+	}
+	drew, unlocked := false, false
+	onNextUpsert(b.h, func() {
+		drew = true
+		if b.h.o.heads.mu.TryLock() {
+			unlocked = true
+			b.h.o.heads.mu.Unlock()
+		}
+	})
+
+	// Act
+	b.h.o.drawBubbleIn(context.Background(), scopedKey(b.h), "ws-beta", lease, nil)
+
+	// Assert
+	if !drew || unlocked {
+		t.Errorf("drew %v, unlocked %v; want what it left settled under the lock", drew, unlocked)
+	}
+	if err := release(); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestACutRedrawMovesNoMergeAndLeavesItToTheNext(t *testing.T) {
+	// Arrange
+	b, release := repairing(t)
+	lease, ok := b.h.o.leaseOf("ws-beta")
+	if !ok {
+		t.Fatal("beta holds no ledger identity")
+	}
+	cut, cancel := context.WithCancel(context.Background())
+	cancel()
+
+	// Act
+	b.h.o.drawBubbleIn(cut, scopedKey(b.h), "ws-beta", lease, nil)
+	afterCut := b.h.o.tabHome("ws-beta", lease, resolutionKey(1, 0)).WS
+	b.h.o.drawBubbleIn(context.Background(), scopedKey(b.h), "ws-beta", lease, nil)
+	afterNext := b.h.o.tabHome("ws-beta", lease, resolutionKey(1, 0)).WS
+
+	// Assert
+	if afterCut != mediatorOne || afterNext != "ws-beta" {
+		t.Errorf("beta draws at %s after the cut redraw and at %s after the next, want its batch's bubble and then its own", afterCut, afterNext)
+	}
+	if err := release(); err != nil {
+		t.Fatal(err)
+	}
+}
+
 func TestAMergeThatMovesSettlesWhatItLeaves(t *testing.T) {
 	// Arrange: beta draws a live conflict in its batch's bubble.
 	b, release := repairing(t)

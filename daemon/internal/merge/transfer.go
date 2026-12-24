@@ -559,7 +559,7 @@ func (o *orchestrator) awaitEnd(ctx context.Context, log dlog.Logger, op string,
 // forgetMoved drops what this daemon remembers of a workspace's merges in
 // memory: the successor owns them from here, through their durable rows. It
 // takes the head book's lock first, as every drawing of a redraw does
-// (drawInLine), so once it returns no redraw draws them here.
+// (drawInLine, moveHold), so once it returns no redraw draws them here.
 func (o *orchestrator) forgetMoved(ws ids.WorkspaceID) {
 	o.heads.mu.Lock()
 	defer o.heads.mu.Unlock()
