@@ -137,6 +137,16 @@ func receiveWithin[T any](t *testing.T, ch <-chan T, what string) T {
 	}
 }
 
+// isClosed reports whether DONE, which nothing is ever sent on, is closed.
+func isClosed(done <-chan struct{}) bool {
+	select {
+	case <-done:
+		return true
+	default:
+		return false
+	}
+}
+
 // receiveUntil receives from CH until a value MATCH accepts, failing the test
 // when WHAT has not happened within waitBound of the first receive.
 func receiveUntil[T any](t *testing.T, ch <-chan T, what string, match func(T) bool) {
