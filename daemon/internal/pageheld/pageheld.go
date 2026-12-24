@@ -47,9 +47,9 @@
 // WHILE ANOTHER DAEMON OF THIS STATE ROOT RUNS, NOTHING IS COMPARED EITHER
 // (WithOtherDaemons). A handover moves the two parties at different times: every
 // page view's stream moves to the successor when the transfer pass ends
-// (server.EndPageStreams), while Emacs keeps its host streams, and so its
-// reports, on the outgoing daemon until that daemon exits, which a busy
-// workspace can put off without bound. Between the two each daemon holds one
+// (server.EndPageStreams), while the report of a workspace still busy on the
+// outgoing daemon stands there until that workspace moves, which its work can
+// put off without bound. Between the two each daemon holds one
 // party only (2026-12-23 11:35:33 and 11:36:15, and again 12:05:12 and
 // 12:05:13: cause=emacs_only on the outgoing daemon and cause=view_only on its
 // successor, for the same pages). The count still follows the views, so each

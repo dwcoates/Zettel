@@ -3,8 +3,9 @@
 ;;; Commentary:
 
 ;; ONE PROCESS, ONE LINK.  Emacs is the daemon's singular client
-;; multiplexer: it holds exactly one `WatchDaemon' stream, and every
-;; per-workspace stream rides the same connection.  This file owns that
+;; multiplexer: it holds one `WatchDaemon' stream, and every per-workspace
+;; stream rides the same connection.  A second stands only while a handover
+;; moves the first.  This file owns that
 ;; connection's whole life — opening it, watching it die, reconnecting,
 ;; and carrying the blue-green handover — and NOTHING else.  It never
 ;; issues Register, Select or any workspace verb; host.el, roster.el and
@@ -24,13 +25,22 @@
 ;; ATTACHES — a second connection with its own `WatchDaemon', while the
 ;; old one is KEPT, because each workspace keeps being served by whichever
 ;; daemon still owns it.  host.el then adopts each workspace as the old
-;; daemon releases it.  When the old daemon finally drops its own stream,
+;; daemon releases it.  When the old daemon drops its own stream,
 ;; the successor is PROMOTED silently: no down hooks and no up hooks fire,
 ;; because nothing was lost — every workspace was already adopted.  The
 ;; old stream's end and the successor's acceptance ride two processes, so
 ;; Emacs may read them in either order; an end read FIRST waits for the
 ;; acceptance, which then runs the handover hooks and promotes at once.
 ;; Either order is the same handover, never a link that went down.
+;;
+;; EVERY DAEMON SERVES ONE SHARED ADDRESS, so the announced address is the
+;; primary's own, and until the outgoing daemon yields it a dial still
+;; reaches that daemon.  Its `successor_accepting' says the yield happened:
+;; only then is the successor dialed, with the old link standing.  The
+;; successor stands Emacs on the old daemon from then on, and the old daemon
+;; ends this Emacs's first stream, which promotes; it may serve busy
+;; workspaces long after.  Design:
+;; docs/investigations/2026-12-23-editor-across-a-handover.md.
 ;;
 ;; `shutdown_announced' WITHOUT an address is a PLAIN BOUNCE: no successor
 ;; exists, so there is nothing to attach to and the only correct behavior
@@ -815,7 +825,9 @@ link as much as `zettel-workspace-link-connect' is."
   "Make the successor the primary, silently.
 No down hooks and no up hooks run: every workspace was adopted onto the
 successor as it was transferred, so nothing has to be rebuilt and firing
-the reconnect hooks would re-register a fleet that is already registered."
+the reconnect hooks would re-register a fleet that is already registered.
+A workspace the old daemon still serves is re-attached by the promote hooks
+through the new link, which forwards to it."
   (let ((old zettel-workspace-link--primary))
     (setq zettel-workspace-link--primary zettel-workspace-link--successor
           zettel-workspace-link--primary-stream zettel-workspace-link--successor-stream
