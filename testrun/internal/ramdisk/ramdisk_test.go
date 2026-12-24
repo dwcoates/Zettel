@@ -220,7 +220,7 @@ func newManager(t *testing.T, h *fakeHost) Manager {
 		LockBound: 10 * time.Second,
 		LockTick:  time.After,
 		Memory:    func() (Memory, error) { return Memory{TotalBytes: 64 << 30, AvailableBytes: 64 << 30}, nil },
-		Recheck:   func() <-chan time.Time { return nil },
+		Clock:     clocktest.NewFake(t, time.Time{}),
 		Rank:      19,
 	}
 }

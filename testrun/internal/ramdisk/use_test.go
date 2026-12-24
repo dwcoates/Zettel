@@ -8,6 +8,7 @@ import (
 	"testing"
 	"time"
 
+	"zettel/logging/clock/clocktest"
 	"zettel/testrun/internal/seats"
 )
 
@@ -172,7 +173,8 @@ func seatedVolume(t *testing.T, answers ...func() (uint64, error)) (*Volume, *fa
 		Me:      seats.Holder{Pid: 4242, Workspace: "holder", Size: 4096},
 		Check:   func([]seats.Holder, *seats.Holder) (seats.Why, error) { return seats.Granted, nil },
 		Waiting: func(w seats.Wait) error { t.Fatalf("the holder waited: %+v", w); return nil },
-		Recheck: func() <-chan time.Time { return nil },
+		Recheck: MemoryRecheck,
+		Clock:   clocktest.NewFake(t, time.Time{}),
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -197,7 +199,8 @@ func heldUse(t *testing.T, p seats.Pool) int {
 			return seats.Granted, nil
 		},
 		Waiting: func(w seats.Wait) error { t.Fatalf("the next taker waited: %+v", w); return nil },
-		Recheck: func() <-chan time.Time { return nil },
+		Recheck: MemoryRecheck,
+		Clock:   clocktest.NewFake(t, time.Time{}),
 	})
 	if err != nil {
 		t.Fatal(err)

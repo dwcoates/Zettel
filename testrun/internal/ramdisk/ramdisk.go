@@ -355,9 +355,9 @@ type Manager struct {
 	// Memory reads the host's memory: its total sizes the memory seats'
 	// ceiling, and what is available admits a seat (seats.go).
 	Memory func() (Memory, error)
-	// Recheck answers a channel that fires when a run waiting for a seat
-	// asks again (MemoryRecheck).
-	Recheck func() <-chan time.Time
+	// Clock is what a run waiting for a seat waits on to ask again
+	// (MemoryRecheck).
+	Clock clock.Source
 	// Waiting is told of the run's wait for a seat when it begins and each time
 	// what it waits for changes; nil tells nobody.
 	Waiting func(SeatWait)
@@ -409,7 +409,7 @@ func Default(log Logger) Manager {
 		Reap:  reap.OSReap(log),
 		Probe: RunBounded, Procs: proctable.List, Watch: RunWatched, Alive: ProcessAlive, Mounted: IsMountPoint, Log: log, Now: time.Now,
 		LockBound: LockBound, LockTick: clock.System{}.After, Memory: HostMemory, Used: MountUsed,
-		Recheck: func() <-chan time.Time { return clock.System{}.After(MemoryRecheck) }, Rank: NoRank,
+		Clock: clock.System{}, Rank: NoRank,
 		WatchExit: WatchProcessExit,
 	}
 }

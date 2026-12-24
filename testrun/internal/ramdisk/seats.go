@@ -247,7 +247,8 @@ func (m Manager) seat(sizeMiB int) (*seats.Seat, error) {
 			}
 			return nil
 		},
-		Recheck: m.Recheck,
+		Recheck: MemoryRecheck,
+		Clock:   m.Clock,
 		Cut:     m.Cut,
 	})
 	if errors.Is(err, seats.ErrCut) {

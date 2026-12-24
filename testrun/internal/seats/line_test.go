@@ -9,6 +9,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"zettel/logging/clock/clocktest"
 )
 
 // inLine takes the next ticket of me's rank, as another run would.
@@ -55,7 +57,8 @@ func queueUp(t *testing.T, p Pool, pid int) queued {
 		Me:      Holder{Pid: pid, Rank: 19},
 		Check:   func([]Holder, *Holder) (Why, error) { return Granted, nil },
 		Waiting: func(w Wait) error { waits <- w; return nil },
-		Recheck: func() <-chan time.Time { return nil },
+		Recheck: recheckEvery,
+		Clock:   clocktest.NewFake(t, time.Time{}),
 		Cut:     q.cut,
 	})
 	select {

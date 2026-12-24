@@ -12,6 +12,7 @@ import (
 	"testing"
 	"time"
 
+	"zettel/logging/clock/clocktest"
 	"zettel/logging/hostpower"
 	"zettel/testrun/internal/sched"
 	"zettel/testrun/internal/seats"
@@ -139,19 +140,25 @@ func budgetOf(cores float64) *setup { return &setup{force: InForce{Budget: cores
 // still and with a recheck the test fires.
 type budgetRun struct {
 	Host
-	log     *recLog
-	recheck chan time.Time
+	log   *recLog
+	clock *clocktest.Fake
 }
 
 var budgetEpoch = time.Date(2026, 12, 25, 9, 0, 0, 0, time.UTC)
 
-func newBudgetRun(dir string, pid int, s *setup) budgetRun {
+func newBudgetRun(t *testing.T, dir string, pid int, s *setup) budgetRun {
 	log := &recLog{waits: make(chan struct{}, 8)}
 	h := NewHost(Plan{Seats: 11, Dir: dir, Shared: true}, 16, 19, pid, s.read, log)
-	recheck := make(chan time.Time)
+	c := clocktest.NewFake(t, budgetEpoch)
 	h.Now = func() time.Time { return budgetEpoch }
-	h.after = func(time.Duration) <-chan time.Time { return recheck }
-	return budgetRun{Host: h, log: log, recheck: recheck}
+	h.clock = c
+	return budgetRun{Host: h, log: log, clock: c}
+}
+
+// tick fires the recheck the run's ask waits on, once it stands in it.
+func (r budgetRun) tick() {
+	r.clock.AwaitArmed(Tick)
+	r.clock.Advance(Tick)
 }
 
 // asked is the answer of one ask.
@@ -202,7 +209,7 @@ func (r budgetRun) started(t *testing.T, id string, cores, est float64) func() {
 
 func TestNextOfTheBudgetStatesTheUnitItTook(t *testing.T) {
 	// Arrange
-	r := newBudgetRun(t.TempDir(), 4242, budgetOf(12))
+	r := newBudgetRun(t, t.TempDir(), 4242, budgetOf(12))
 
 	// Act
 	got := <-r.askFor(t, sched.Unit{ID: "u1", Cores: 1.4, Est: 30, Slots: 2})
@@ -236,7 +243,8 @@ func budgetHolders(t *testing.T, h Host) []seats.Holder {
 		Me:      seats.Holder{Pid: 1},
 		Check:   func(held []seats.Holder, _ *seats.Holder) (seats.Why, error) { out = held; return seats.Refused, stop },
 		Waiting: func(seats.Wait) error { return stop },
-		Recheck: func() <-chan time.Time { return nil },
+		Recheck: Tick,
+		Clock:   clocktest.NewFake(t, budgetEpoch),
 	})
 	if !errors.Is(err, stop) {
 		t.Fatal(err)
@@ -247,8 +255,8 @@ func budgetHolders(t *testing.T, h Host) []seats.Holder {
 func TestAUnitWaitsForCoresGivenBack(t *testing.T) {
 	// Arrange: another run holds all but one core.
 	dir, s := t.TempDir(), budgetOf(12)
-	giveBack := newBudgetRun(dir, 1, s).started(t, "theirs", 11, 30)
-	r := newBudgetRun(dir, 2, s)
+	giveBack := newBudgetRun(t, dir, 1, s).started(t, "theirs", 11, 30)
+	r := newBudgetRun(t, dir, 2, s)
 	got := r.askFor(t, sched.Unit{ID: "u", Cores: 2, Est: 5})
 	<-r.log.waits
 
@@ -339,12 +347,13 @@ func TestADeadRunsCoresAreFree(t *testing.T) {
 	// Arrange: a run died holding the whole budget: the kernel let its seat
 	// go, and its record stayed on the ledger.
 	dir, s := t.TempDir(), budgetOf(12)
-	dead := newBudgetRun(dir, 1, s)
+	dead := newBudgetRun(t, dir, 1, s)
 	seat, err := dead.budget.Admit(seats.Admission{
 		Me:      seats.Holder{Pid: 1, Rank: 19, Size: 12 * perCore},
 		Check:   func([]seats.Holder, *seats.Holder) (seats.Why, error) { return seats.Granted, nil },
 		Waiting: func(w seats.Wait) error { return fmt.Errorf("waited: %+v", w) },
-		Recheck: func() <-chan time.Time { return nil },
+		Recheck: Tick,
+		Clock:   clocktest.NewFake(t, budgetEpoch),
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -355,7 +364,7 @@ func TestADeadRunsCoresAreFree(t *testing.T) {
 	if err := seat.Release(); err != nil {
 		t.Fatal(err)
 	}
-	r := newBudgetRun(dir, 2, s)
+	r := newBudgetRun(t, dir, 2, s)
 
 	// Act
 	got := <-r.askFor(t, sched.Unit{ID: "u", Cores: 12, Est: 1})
@@ -370,14 +379,14 @@ func TestADeadRunsCoresAreFree(t *testing.T) {
 func TestAChangeOfSetupChangesTheBudgetForTheNextUnit(t *testing.T) {
 	// Arrange: the lid is open and six cores run.
 	s := budgetOf(6)
-	r := newBudgetRun(t.TempDir(), 1, s)
+	r := newBudgetRun(t, t.TempDir(), 1, s)
 	defer r.started(t, "running", 6, 30)()
 	got := r.askFor(t, sched.Unit{ID: "u", Cores: 4, Est: 5})
 	<-r.log.waits
 
 	// Act: the lid closes on AC power, and the wait's recheck comes.
 	s.set(InForce{Budget: 12, Why: "the lid closed"}, nil)
-	r.recheck <- time.Time{}
+	r.tick()
 	answer := <-got
 
 	// Assert
@@ -393,7 +402,7 @@ func TestAChangeOfSetupChangesTheBudgetForTheNextUnit(t *testing.T) {
 func TestABudgetThatShrankUnderWhatRunsStartsNothingUntilItFits(t *testing.T) {
 	// Arrange: twelve cores run when the lid opens.
 	s := budgetOf(12)
-	r := newBudgetRun(t.TempDir(), 1, s)
+	r := newBudgetRun(t, t.TempDir(), 1, s)
 	first, second := r.started(t, "first", 8, 30), r.started(t, "second", 4, 30)
 	defer second()
 	s.set(InForce{Budget: 6, Why: "the lid open"}, nil)
@@ -416,7 +425,7 @@ func TestABudgetThatShrankUnderWhatRunsStartsNothingUntilItFits(t *testing.T) {
 
 func TestAUnitWiderThanTheBudgetRunsAlone(t *testing.T) {
 	// Arrange: another unit runs, so the wide one waits.
-	r := newBudgetRun(t.TempDir(), 1, budgetOf(6))
+	r := newBudgetRun(t, t.TempDir(), 1, budgetOf(6))
 	giveBack := r.started(t, "small", 0.25, 30)
 	got := r.askFor(t, sched.Unit{ID: "wide", Cores: 9, Est: 5})
 	<-r.log.waits
@@ -435,7 +444,7 @@ func TestAUnitWiderThanTheBudgetRunsAlone(t *testing.T) {
 func TestASetupThatCannotBeReadStartsNothingAndIsSaidOnce(t *testing.T) {
 	// Arrange
 	s := budgetOf(12)
-	r := newBudgetRun(t.TempDir(), 1, s)
+	r := newBudgetRun(t, t.TempDir(), 1, s)
 	defer r.started(t, "earlier", 1, 30)()
 	s.set(InForce{}, errors.New("read the machine's setup: answered EIO"))
 	reads := make(chan struct{}, 8)
@@ -450,10 +459,10 @@ func TestASetupThatCannotBeReadStartsNothingAndIsSaidOnce(t *testing.T) {
 		// The ask's own read, before it stands in line, and its first check's.
 		<-reads
 	}
-	r.recheck <- time.Time{}
+	r.tick()
 	<-reads
 	s.set(InForce{Budget: 12, Why: "a test"}, nil)
-	r.recheck <- time.Time{}
+	r.tick()
 	answer := <-got
 
 	// Assert
@@ -475,7 +484,7 @@ func TestASetupThatCannotBeReadStartsNothingAndIsSaidOnce(t *testing.T) {
 func TestALedgerThatCannotBeReadStartsNothingUntilItCan(t *testing.T) {
 	// Arrange: a record of a unit that never ended does not read.
 	dir := t.TempDir()
-	r := newBudgetRun(dir, 1, budgetOf(12))
+	r := newBudgetRun(t, dir, 1, budgetOf(12))
 	path, err := r.ledger.post(UnitRecord{Unit: "theirs", Rank: 19, Width: 1, Cores: 1})
 	if err != nil {
 		t.Fatal(err)
@@ -490,7 +499,7 @@ func TestALedgerThatCannotBeReadStartsNothingUntilItCan(t *testing.T) {
 	if err := os.Remove(path); err != nil {
 		t.Fatal(err)
 	}
-	r.recheck <- time.Time{}
+	r.tick()
 	answer := <-got
 
 	// Assert
@@ -504,7 +513,7 @@ func TestAUnitThatHoldsCoreSeatsCountsAgainstTheBudget(t *testing.T) {
 	// Arrange: a unit started on core seats, before the governor was turned
 	// off, uses eleven cores; another only waits for its seats.
 	dir := t.TempDir()
-	r := newBudgetRun(dir, 1, budgetOf(12))
+	r := newBudgetRun(t, dir, 1, budgetOf(12))
 	path, err := r.ledger.post(UnitRecord{Unit: "seated", Rank: 19, Width: 2, Cores: 11, Started: budgetEpoch})
 	if err != nil {
 		t.Fatal(err)
@@ -519,7 +528,7 @@ func TestAUnitThatHoldsCoreSeatsCountsAgainstTheBudget(t *testing.T) {
 	if err := os.Remove(path); err != nil {
 		t.Fatal(err)
 	}
-	r.recheck <- time.Time{}
+	r.tick()
 	answer := <-got
 
 	// Assert
@@ -532,14 +541,14 @@ func TestAUnitThatHoldsCoreSeatsCountsAgainstTheBudget(t *testing.T) {
 func TestAnAskOfTheBudgetMovesToTheSeatsOnceTheGovernorIsOn(t *testing.T) {
 	// Arrange
 	s := budgetOf(4)
-	r := newBudgetRun(t.TempDir(), 1, s)
+	r := newBudgetRun(t, t.TempDir(), 1, s)
 	defer r.started(t, "running", 4, 30)()
 	got := r.askFor(t, sched.Unit{ID: "u", Cores: 2, Est: 5, Slots: 2})
 	<-r.log.waits
 
 	// Act
 	s.set(InForce{Governed: true}, nil)
-	r.recheck <- time.Time{}
+	r.tick()
 	answer := <-got
 
 	// Assert
@@ -563,7 +572,7 @@ func TestAnAskOfTheBudgetMovesToTheSeatsOnceTheGovernorIsOn(t *testing.T) {
 
 func TestNextAnswersThatNoUnitFitsTheRunsOwnSeats(t *testing.T) {
 	// Arrange
-	r := newBudgetRun(t.TempDir(), 1, &setup{force: InForce{Governed: true}})
+	r := newBudgetRun(t, t.TempDir(), 1, &setup{force: InForce{Governed: true}})
 
 	// Act
 	got := <-r.ask(Ask{
@@ -586,7 +595,7 @@ func TestNextAnswersThatNoUnitFitsTheRunsOwnSeats(t *testing.T) {
 
 func TestAnAskIsWeighedAgainOnceTheRunsUnitsChanged(t *testing.T) {
 	// Arrange: the one ready unit does not fit.
-	r := newBudgetRun(t.TempDir(), 1, budgetOf(4))
+	r := newBudgetRun(t, t.TempDir(), 1, budgetOf(4))
 	defer r.started(t, "running", 3, 30)()
 	var mu sync.Mutex
 	ready := sched.Unit{ID: "wide", Cores: 4}
@@ -616,7 +625,7 @@ func TestAnAskIsWeighedAgainOnceTheRunsUnitsChanged(t *testing.T) {
 func TestACutRunTakesNoCores(t *testing.T) {
 	// Arrange
 	cut := make(chan struct{})
-	r := newBudgetRun(t.TempDir(), 1, budgetOf(4))
+	r := newBudgetRun(t, t.TempDir(), 1, budgetOf(4))
 	r.Cut = cut
 	defer r.started(t, "running", 4, 30)()
 	got := r.askFor(t, sched.Unit{ID: "u", Cores: 1, Est: 5})
@@ -638,7 +647,7 @@ func TestACutRunTakesNoCores(t *testing.T) {
 func TestAUnitWhoseStartCannotBeStatedGivesItsCoresBack(t *testing.T) {
 	// Arrange: the ledger's directory is a file.
 	dir := t.TempDir()
-	r := newBudgetRun(dir, 1, budgetOf(4))
+	r := newBudgetRun(t, dir, 1, budgetOf(4))
 	r.ledger.dir = dir + "/budget-0.lock/none"
 
 	// Act
@@ -655,7 +664,7 @@ func TestAUnitWhoseStartCannotBeStatedGivesItsCoresBack(t *testing.T) {
 
 func TestHoldTakesCoresOfTheBudgetForAUnitOfNoKnownEnd(t *testing.T) {
 	// Arrange
-	r := newBudgetRun(t.TempDir(), 1, budgetOf(12))
+	r := newBudgetRun(t, t.TempDir(), 1, budgetOf(12))
 
 	// Act
 	release, err := r.Hold("listing", 1, 1.1)
@@ -710,8 +719,8 @@ func TestNoRunTakesTheCoresAnotherRunsUnitWaitsFor(t *testing.T) {
 	// Arrange: a unit of six cores runs, so the first run's unit of ten has its
 	// cores reserved, and its short one starts meanwhile.
 	dir, s := t.TempDir(), budgetOf(12)
-	giveBack := newBudgetRun(dir, 1, s).started(t, "running", 6, 30)
-	first, second := newBudgetRun(dir, 2, s), newBudgetRun(dir, 3, s)
+	giveBack := newBudgetRun(t, dir, 1, s).started(t, "running", 6, 30)
+	first, second := newBudgetRun(t, dir, 2, s), newBudgetRun(t, dir, 3, s)
 	units := queueOf(t, sched.Unit{ID: "wide", Cores: 10, Est: 50}, sched.Unit{ID: "short", Cores: 2, Est: 5})
 	short := first.next(t, units)
 
@@ -742,7 +751,7 @@ func TestNoRunTakesTheCoresAnotherRunsUnitWaitsFor(t *testing.T) {
 func TestARunWhoseUnitTookItsTurnLetsAnotherAsk(t *testing.T) {
 	// Arrange: the first run has more to ask for, and nothing reserved.
 	dir, s := t.TempDir(), budgetOf(12)
-	first, second := newBudgetRun(dir, 1, s), newBudgetRun(dir, 2, s)
+	first, second := newBudgetRun(t, dir, 1, s), newBudgetRun(t, dir, 2, s)
 	units := queueOf(t, sched.Unit{ID: "a", Cores: 2, Est: 50}, sched.Unit{ID: "b", Cores: 2, Est: 5})
 	a := first.next(t, units)
 
@@ -761,7 +770,7 @@ func TestARunWhoseUnitTookItsTurnLetsAnotherAsk(t *testing.T) {
 func TestAWorseRankWaitsWhileABetterRunHasUnitsToAskFor(t *testing.T) {
 	// Arrange: the gate's first unit runs, and it has another to ask for.
 	dir, s := t.TempDir(), budgetOf(12)
-	gate, worse := newBudgetRun(dir, 1, s), newBudgetRun(dir, 2, s)
+	gate, worse := newBudgetRun(t, dir, 1, s), newBudgetRun(t, dir, 2, s)
 	gate.Rank = 10
 	units := queueOf(t, sched.Unit{ID: "a", Cores: 2, Est: 50}, sched.Unit{ID: "b", Cores: 2, Est: 5})
 	a := gate.next(t, units)
@@ -802,12 +811,12 @@ func TestAUnitThatGotItsSeatsAfterTheGovernorWentOffAsksTheBudget(t *testing.T) 
 			// Arrange: every core seat is held while the governor is on, so the
 			// unit, which has gone to the seats, waits.
 			dir, s := t.TempDir(), &setup{force: InForce{Governed: true}}
-			seated := newBudgetRun(dir, 1, s)
+			seated := newBudgetRun(t, dir, 1, s)
 			giveBack, err := seated.Hold("seated", 11, 11)
 			if err != nil {
 				t.Fatal(err)
 			}
-			r := newBudgetRun(dir, 2, s)
+			r := newBudgetRun(t, dir, 2, s)
 			got := r.askFor(t, sched.Unit{ID: "u", Cores: 3, Est: 5, Slots: 2}, sched.Unit{ID: "longer", Cores: 1, Est: 4})
 			<-r.log.waits
 
@@ -834,9 +843,12 @@ func TestAUnitThatGotItsSeatsAfterTheGovernorWentOffAsksTheBudget(t *testing.T) 
 			if err := os.Remove(path); err != nil {
 				t.Fatal(err)
 			}
+			// Every recheck the ask waits on from here ends as it is asked
+			// for, and the one it may stand in already ends now.
+			r.clock.ElapseWhen(clocktest.WaitsOf(Tick))
+			r.clock.Advance(Tick)
 			for answered := false; !answered; {
 				select {
-				case r.recheck <- time.Time{}:
 				case <-r.log.waits:
 				case answer := <-got:
 					answered = true
@@ -861,7 +873,7 @@ func TestAUnitThatGotItsSeatsAfterTheGovernorWentOffAsksTheBudget(t *testing.T) 
 func TestALineThatCannotBeLeftIsSaidAsTheGovernorTurnsOn(t *testing.T) {
 	// Arrange: an ask waits on the budget, and its ticket's file goes.
 	dir, s := t.TempDir(), budgetOf(4)
-	r := newBudgetRun(dir, 1, s)
+	r := newBudgetRun(t, dir, 1, s)
 	defer r.started(t, "running", 4, 30)()
 	got := r.askFor(t, sched.Unit{ID: "u", Cores: 2, Est: 5})
 	<-r.log.waits
@@ -875,7 +887,7 @@ func TestALineThatCannotBeLeftIsSaidAsTheGovernorTurnsOn(t *testing.T) {
 
 	// Act
 	s.set(InForce{Governed: true}, nil)
-	r.recheck <- time.Time{}
+	r.tick()
 	answer := <-got
 
 	// Assert
@@ -901,8 +913,8 @@ func TestARunsPlanningAndItsUnitsShareOneLine(t *testing.T) {
 			// Arrange: another run holds all but one core, a unit of this one
 			// waits for two at the head of the line, and a listing behind it.
 			dir, s := t.TempDir(), budgetOf(12)
-			giveBack := newBudgetRun(dir, 1, s).started(t, "theirs", 11, 30)
-			r := newBudgetRun(dir, 2, s)
+			giveBack := newBudgetRun(t, dir, 1, s).started(t, "theirs", 11, 30)
+			r := newBudgetRun(t, dir, 2, s)
 			unit := r.askFor(t, sched.Unit{ID: "u", Cores: 2, Est: 5})
 			<-r.log.waits
 			stop := make(chan struct{})

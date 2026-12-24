@@ -10,6 +10,7 @@ import (
 	"testing"
 	"time"
 
+	"zettel/logging/clock/clocktest"
 	"zettel/testrun/internal/seats"
 	"zettel/testrun/seatwait"
 )
@@ -182,7 +183,8 @@ func TestAnAttachedDiskLetsTheNextRunOfItsRankAsk(t *testing.T) {
 				Me:      seats.Holder{Pid: 777, Rank: 19, Size: 16},
 				Check:   func([]seats.Holder, *seats.Holder) (seats.Why, error) { return seats.Granted, nil },
 				Waiting: func(w seats.Wait) error { waitedInLine = w.Why == seats.InLine; return stop },
-				Recheck: func() <-chan time.Time { return nil },
+				Recheck: MemoryRecheck,
+				Clock:   clocktest.NewFake(t, time.Time{}),
 			})
 			if !errors.Is(err, stop) {
 				t.Errorf("a run asking during the attach = %v; want it to wait", err)
@@ -286,7 +288,8 @@ func heldBy(t *testing.T, m Manager, h seats.Holder) *seats.Seat {
 		Me:      h,
 		Check:   func([]seats.Holder, *seats.Holder) (seats.Why, error) { return seats.Granted, nil },
 		Waiting: func(w seats.Wait) error { return fmt.Errorf("the other run waited: %+v", w) },
-		Recheck: func() <-chan time.Time { return nil },
+		Recheck: MemoryRecheck,
+		Clock:   clocktest.NewFake(t, time.Time{}),
 	})
 	if err != nil {
 		t.Fatalf("hold a seat for %+v: %v", h, err)
@@ -337,8 +340,8 @@ func TestSeatWaitsStatesItsWaitAndTakesTheSeat(t *testing.T) {
 				reads++
 				return Memory{TotalBytes: tc.total * gib, AvailableBytes: gb * gib}, nil
 			}
-			recheck := make(chan time.Time, 1)
-			m.Recheck = func() <-chan time.Time { return recheck }
+			clk := clocktest.NewFake(t, time.Time{})
+			m.Clock = clk
 			holder := heldBy(t, m, other)
 			defer holder.Release()
 			done := make(chan seated, 1)
@@ -354,7 +357,8 @@ func TestSeatWaitsStatesItsWaitAndTakesTheSeat(t *testing.T) {
 					t.Fatal(err)
 				}
 			} else {
-				recheck <- time.Time{}
+				clk.AwaitArmed(MemoryRecheck)
+				clk.Advance(MemoryRecheck)
 			}
 			got := <-done
 			took := <-log.each
@@ -432,10 +436,7 @@ func TestSeatStatesAWaitOnceWhileNothingChanges(t *testing.T) {
 		reads++
 		return Memory{TotalBytes: 48 * gib, AvailableBytes: gb * gib}, nil
 	}
-	recheck := make(chan time.Time, 2)
-	recheck <- time.Time{}
-	recheck <- time.Time{}
-	m.Recheck = func() <-chan time.Time { return recheck }
+	m.Clock = clocktest.NewElapsing(t, time.Time{})
 	told := 0
 	m.Waiting = func(SeatWait) { told++ }
 
@@ -476,9 +477,7 @@ func TestSeatSaysNoSeatWasTakenWhenAWaitFails(t *testing.T) {
 		}
 		return Memory{TotalBytes: 48 * gib, AvailableBytes: 12 * gib}, nil
 	}
-	recheck := make(chan time.Time, 1)
-	recheck <- time.Time{}
-	m.Recheck = func() <-chan time.Time { return recheck }
+	m.Clock = clocktest.NewElapsing(t, time.Time{})
 
 	// Act
 	s, err := m.seat(4096)

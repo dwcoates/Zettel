@@ -275,7 +275,8 @@ func (h Host) nextOfBudget(a Ask, asked time.Time, place *seats.Place) (Grant, e
 		},
 		// The setup, and what a run of an earlier testrun holds, change with
 		// no seat let go.
-		Recheck: func() <-chan time.Time { return h.after(Tick) },
+		Recheck: Tick,
+		Clock:   h.clock,
 		Wake:    a.Changed,
 		Cut:     h.Cut,
 	})
