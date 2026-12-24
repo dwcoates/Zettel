@@ -2,17 +2,19 @@ package dlog
 
 import (
 	"os"
+	"slices"
 	"strings"
 
 	"zettel/logging/logsite"
+	"zettel/logging/repeats"
 )
 
 // destination is one durable sink a logger writes to: a workspace sink or the
-// run log. Both are authoritative and synchronous. LEVEL is the record's, and
-// picks the file it lands in: a warn or error record goes only to the
-// warnings file (sinkFor).
+// run log. Both are authoritative and synchronous. open answers the file a
+// record at LEVEL lands in: a warn or error record goes only to the warnings
+// file (sinkFor). It is asked once for each record.
 type destination interface {
-	write(level string, line []byte) error
+	open(level string) lineFile
 }
 
 // logger is the Logger implementation. It holds the destination its records
@@ -26,6 +28,8 @@ type logger struct {
 	dest    destination
 	runtime string
 	base    Context
+	// measuring names the context fields that only measure (Measuring).
+	measuring []string
 }
 
 // Debug implements Logger.
@@ -55,7 +59,16 @@ func (l *logger) Log(level, operation string, message logsite.Message, ctx Conte
 
 // With implements Logger.
 func (l *logger) With(ctx Context) Logger {
-	return &logger{s: l.s, dest: l.dest, runtime: l.runtime, base: merge(l.base, ctx)}
+	derived := *l
+	derived.base = merge(l.base, ctx)
+	return &derived
+}
+
+// Measuring implements Logger.
+func (l *logger) Measuring(names ...string) Logger {
+	derived := *l
+	derived.measuring = append(slices.Clone(l.measuring), names...)
+	return &derived
 }
 
 // logAt implements Logger.
@@ -64,23 +77,31 @@ func (l *logger) logAt(level, operation, template, function string, ctx Context)
 }
 
 // emit renders one record of the call written as TEMPLATE in FUNCTION and
-// delivers it.
+// delivers it, unless it repeats one written a moment ago (folding.go).
 func (l *logger) emit(level, operation, template, function string, ctx Context) {
 	if !l.s.admits(level) {
 		return
 	}
 	merged := stamp(l.base, ctx)
-	rec := newKeyedRecord(l.s.now(), l.runtime, level, operation, template, function, merged, l.s.pid)
-	l.deliver(rec)
+	message := logsite.MustRender(operation, template, merged)
+	id, rest := identify(l.runtime, level, operation, template, function, merged, l.s.pid)
+	at := l.s.now()
+	file := l.dest.open(level)
+	ticket, admitted := admit(file, id, at, rest, l.measuring)
+	if !admitted {
+		return
+	}
+	l.deliver(file, ticket, newRecord(id, at, message, rest))
 	l.s.count(l.runtime, level, operation)
 }
 
 // deliver writes the record durably first and mirrors it second. The durable
 // write never waits on the mirror.
-func (l *logger) deliver(rec record) {
+func (l *logger) deliver(file lineFile, ticket repeats.Ticket, rec record) {
 	line := rec.marshal()
-	if err := l.dest.write(rec.Level, line); err != nil {
+	if err := file.write(line); err != nil {
 		l.s.emergency(l.runtime, err, line)
+		refused(file, ticket)
 	}
 	if status := l.s.mirror.enqueue(rec.Level, line); !status.ok() {
 		l.reportMirror(status)
@@ -103,7 +124,7 @@ func (l *logger) reportMirror(status mirrorStatus) {
 		logsite.Msg("the terminal mirror dropped records or failed to write; durable records are unaffected"),
 		merge(l.base, ctx), l.s.pid)
 	line := rec.marshal()
-	if err := l.dest.write(rec.Level, line); err != nil {
+	if err := l.dest.open(rec.Level).write(line); err != nil {
 		l.s.emergency(l.runtime, err, line)
 	}
 }

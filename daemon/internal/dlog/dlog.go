@@ -58,6 +58,13 @@ type Logger interface {
 	// addition to the per-record ones. It is how a workspace-bound component
 	// carries its workspace and session identity.
 	With(ctx Context) Logger
+	// Measuring returns a Logger whose records' context fields NAMES only
+	// measure. A record that says again what one written less than a minute
+	// ago said is counted, not written (logging-contract.md "Repeated
+	// records"); one that differs in nothing but these fields repeats it too,
+	// and the count says the least and greatest value each took. A field
+	// named here holds a number; any other value panics.
+	Measuring(names ...string) Logger
 	// logAt records the call written as TEMPLATE in FUNCTION (a normalized
 	// function name) at LEVEL. It is how a wrapper in this package replays a
 	// record it held back, still keyed by the call that wrote it; being

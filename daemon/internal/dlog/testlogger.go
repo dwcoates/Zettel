@@ -7,9 +7,11 @@ import (
 	"encoding/hex"
 	"fmt"
 	"path/filepath"
+	"slices"
 	"sync"
 
 	"zettel/logging/logsite"
+	"zettel/logging/repeats"
 )
 
 // Record is one captured record, for tests that assert the canonical log line
@@ -120,6 +122,11 @@ func (l *TestLogger) With(ctx Context) Logger {
 	return &derivedTestLogger{parent: l, base: merge(l.base, ctx)}
 }
 
+// Measuring implements Logger. Every record is captured, none counted.
+func (l *TestLogger) Measuring(names ...string) Logger {
+	return &derivedTestLogger{parent: l, base: l.base, measuring: names}
+}
+
 // Records returns a copy of everything captured so far.
 func (l *TestLogger) Records() []Record {
 	l.mu.Lock()
@@ -198,8 +205,9 @@ func (l *TestLogger) AwaitCount(ctx context.Context, q RecordQuery, n int) ([]Re
 
 // derivedTestLogger is a TestLogger view with extra base context.
 type derivedTestLogger struct {
-	parent *TestLogger
-	base   Context
+	parent    *TestLogger
+	base      Context
+	measuring []string
 	// standIn marks a base whose workspace_id TestSurfaces made up for want
 	// of a lookup. The real surfaces would have bound the id the caller
 	// names, so a call's id replaces the made-up one instead of being kept
@@ -231,18 +239,25 @@ func (l *derivedTestLogger) logAt(level, operation, template, function string, c
 	l.emit(level, operation, template, function, ctx)
 }
 
-// emit captures the record in the parent.
+// emit captures the record in the parent. A field declared as measuring that
+// holds no number panics here as it does in the real logger.
 func (l *derivedTestLogger) emit(level, operation, template, function string, ctx Context) {
 	base := l.base
 	if l.standIn && stringify(ctx[KeyWorkspaceID]) != "" {
 		base = without(base, KeyWorkspaceID)
 	}
-	l.parent.append(level, operation, template, function, stamp(base, ctx))
+	merged := stamp(base, ctx)
+	repeats.RequireNumbers(merged, l.measuring)
+	l.parent.append(level, operation, template, function, merged)
 }
 
 func (l *derivedTestLogger) With(ctx Context) Logger {
 	// An id a With names is the caller's own, so it ends the stand-in.
-	return &derivedTestLogger{parent: l.parent, base: merge(l.base, ctx), standIn: l.standIn && stringify(ctx[KeyWorkspaceID]) == ""}
+	return &derivedTestLogger{parent: l.parent, base: merge(l.base, ctx), measuring: l.measuring, standIn: l.standIn && stringify(ctx[KeyWorkspaceID]) == ""}
+}
+
+func (l *derivedTestLogger) Measuring(names ...string) Logger {
+	return &derivedTestLogger{parent: l.parent, base: l.base, measuring: append(slices.Clone(l.measuring), names...), standIn: l.standIn}
 }
 
 // merge builds a new Context from base overlaid with extra.

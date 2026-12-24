@@ -2833,6 +2833,15 @@ a failure. A NEW sink of a workspace is never opened once its directory is
 gone, because the open's `MkdirAll` would resurrect the deleted worktree as a
 bare `.claude/emacs` tree; sinks already open keep writing to their targets.
 
+A DEBUG OR INFO RECORD THAT REPEATS ONE OF THE LAST MINUTE IS COUNTED, NOT
+WRITTEN (`dlog/folding.go`, `../logging-contract.md` "Repeated records"), in the
+run log and in every per-workspace log the daemon writes, the webapp's and the
+sidecar's included. `shim.log` is the shim's own and is never folded here. A
+call that means a field only as a measurement says so with
+`Logger.Measuring(name...)`; the default is that every field must match. A test
+that waits for the second of two equal records waits for a record that is never
+written: await something that differs, or the count.
+
 THE WORKSPACE ID ON A RECORD AND IN A SINK NAME IS THE DAEMON-MINTED
 `ids.WorkspaceID` (16 hex characters, `wsm.IDLength`) -- the same id the shim,
 the webapp and the store state, so a reader grouping by `workspace_id` sees

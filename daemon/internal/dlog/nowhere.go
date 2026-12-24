@@ -17,3 +17,4 @@ func (nowhere) Error(string, template, Context)               {}
 func (nowhere) Log(string, string, logsite.Message, Context)  {}
 func (nowhere) logAt(string, string, string, string, Context) {}
 func (n nowhere) With(Context) Logger                         { return n }
+func (n nowhere) Measuring(...string) Logger                  { return n }

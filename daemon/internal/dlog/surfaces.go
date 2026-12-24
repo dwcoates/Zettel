@@ -10,12 +10,13 @@ import (
 	"sync"
 	"sync/atomic"
 	"time"
-	"zettel/logging/logsite"
 
 	"zettel/daemon/internal/dirpath"
 	"zettel/daemon/internal/inflight"
 	"zettel/logging"
 	"zettel/logging/clock"
+	"zettel/logging/logsite"
+	"zettel/logging/repeats"
 
 	"golang.org/x/sys/unix"
 )
@@ -47,6 +48,8 @@ type surfaces struct {
 	window *logging.Window
 	pid    int
 	now    func() time.Time
+	// afterFunc ends the window of a record's repeats (folding.go).
+	afterFunc repeats.AfterFunc
 
 	mu sync.Mutex
 	// lookup resolves a workspace directory to its daemon-minted
@@ -237,6 +240,7 @@ func openSurfacesWindow(runLogPath string, window *logging.Window, terminal inte
 		window:      window,
 		pid:         os.Getpid(),
 		now:         time.Now,
+		afterFunc:   repeats.SystemAfterFunc,
 		workspaces:  make(map[string]*workspaceSinks),
 		targets:     make(map[string]string),
 		detached:    make(map[string]struct{}),
@@ -249,6 +253,7 @@ func openSurfacesWindow(runLogPath string, window *logging.Window, terminal inte
 		scanDone:    make(chan struct{}),
 		shimRolls:   make(chan ShimRollRequest, 128),
 	}
+	rl.foldRepeats(s)
 	inflight.Standing(func() { s.scanLoop() })
 	return s, nil
 }
@@ -288,7 +293,11 @@ var errSurfacesClosed = errors.New("log surfaces are closed")
 // own typed answer, so a closed sink costs the record, never the answer.
 type droppedSink struct{ s *surfaces }
 
-func (d droppedSink) write(_ string, line []byte) error {
+func (d droppedSink) open(string) lineFile { return d }
+
+func (droppedSink) folder() *repeats.Folder { return nil }
+
+func (d droppedSink) write(line []byte) error {
 	d.s.dropWarnOnce.Do(func() {
 		fmt.Fprintf(os.Stderr,
 			"Zettel daemon: LOG SURFACES CLOSED: workspace records arriving after Close are dropped\nfirst dropped record: %s",
@@ -316,7 +325,7 @@ type workspaceDest struct {
 	name string
 }
 
-// write resolves the sink and appends. The two ways resolution can fail are
+// open resolves the sink. The two ways resolution can fail are
 // both ordinary and neither is an error record:
 //
 //   - the surfaces are CLOSED, and the record is dropped with the one stderr
@@ -325,23 +334,17 @@ type workspaceDest struct {
 //     worktree -- which is exactly the condition WorkspaceOrCentral names: the
 //     record lands in the central sink and the condition is reported once per
 //     directory at DEBUG.
-func (d workspaceDest) write(level string, line []byte) error {
+func (d workspaceDest) open(level string) lineFile {
 	_, sk, err := d.s.resolve(d.dir, sinkFor(d.name, level))
 	if err == nil {
-		return sk.write(line)
+		return sk
 	}
 	if errors.Is(err, errSurfacesClosed) {
-		return droppedSink{s: d.s}.write(level, line)
+		return droppedSink{s: d.s}
 	}
 	d.s.noteCentralFallback(d.dir, err)
-	return d.s.runLog.write(level, line)
+	return d.s.runLog.open(level)
 }
-
-// sinkDest is a destination that is one already-resolved sink: the record's
-// level picked it (sinkFor) before it was resolved.
-type sinkDest struct{ sk *sink }
-
-func (d sinkDest) write(_ string, line []byte) error { return d.sk.write(line) }
 
 // Workspace resolves the logger whose durable sink is the canonical
 // <dir>/.claude/emacs/daemon.log. It fails rather than falling back to the
@@ -541,7 +544,7 @@ func (s *surfaces) ClientLog(dir string, rec ClientRecord) error {
 	ws, sk, err := s.resolve(dir, sinkFor(prepared.sink, rec.Level))
 	switch {
 	case err == nil:
-		dest, who = sinkDest{sk: sk}, workspaceIdentity{dir: ws.dir, id: ws.id, dirHash: ws.dirHash}
+		dest, who = sk, workspaceIdentity{dir: ws.dir, id: ws.id, dirHash: ws.dirHash}
 	case errors.Is(err, ErrWorkspaceDirGone):
 		gone, gerr := s.goneWorkspace(dir)
 		if gerr != nil {
@@ -608,7 +611,8 @@ func (s *surfaces) prepareClient(rec ClientRecord) (preparedClient, bool, error)
 }
 
 // writeClient writes a prepared record to DEST with FIELDS merged over the
-// client's own context, and mirrors it to the terminal.
+// client's own context, and mirrors it to the terminal, unless it repeats one
+// of the same client's written a moment ago (folding.go).
 func (s *surfaces) writeClient(dest destination, p preparedClient, fields Context) error {
 	ctx := merge(p.rec.Context, fields)
 	if p.stamped {
@@ -622,14 +626,23 @@ func (s *surfaces) writeClient(dest destination, p preparedClient, fields Contex
 	if p.rec.Verbose {
 		verbosity = VerbosityVerbose
 	}
-	out := newRecordWithVerbosity(p.at, p.runtime, p.rec.Level, verbosity, p.rec.Operation, p.rec.Message, ctx, 0)
-	out.Site, out.Template = p.rec.Site, p.rec.Template
-	line := out.marshal()
-	if err := dest.write(p.rec.Level, line); err != nil {
+	id := repeats.Identity{
+		Runtime: p.runtime, Level: p.rec.Level, Verbosity: verbosity, Operation: p.rec.Operation,
+		Site: p.rec.Site, Template: p.rec.Template, Message: p.rec.Message,
+	}
+	rest := promote(ctx, &id)
+	file := dest.open(p.rec.Level)
+	ticket, admitted := admit(file, id, p.at, rest, nil)
+	if !admitted {
+		return nil
+	}
+	line := newRecord(id, p.at, p.rec.Message, rest).marshal()
+	if err := file.write(line); err != nil {
+		refused(file, ticket)
 		return err
 	}
 	s.count(p.runtime, p.rec.Level, p.rec.Operation)
-	s.mirror.enqueue(out.Level, line)
+	s.mirror.enqueue(p.rec.Level, line)
 	return nil
 }
 
@@ -921,6 +934,9 @@ func (s *surfaces) openOneLocked(ws *workspaceSinks, name, target string) (*sink
 	sk, err := openSink(s.logsDir, ws.dir, ws.id, name, target, !ws.detached)
 	if err != nil {
 		return nil, fmt.Errorf("open %s.log for workspace %s: %w", name, ws.id, err)
+	}
+	if _, twin := strings.CutSuffix(name, logging.WarningsSink("")); !twin && !isShimSink(name) {
+		sk.foldRepeats(s)
 	}
 	s.targets[key] = sk.target
 	ws.sinks[name] = sk

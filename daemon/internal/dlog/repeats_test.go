@@ -155,3 +155,26 @@ func TestARowThatWasNotDrawnLogsItsDecisionsWhenItComesBack(t *testing.T) {
 		t.Fatalf("row records = %d, want 3: w1 left the roster and came back", got)
 	}
 }
+
+func TestRepeatFilterKeepsWhatItsLoggerMeasures(t *testing.T) {
+	// Arrange.
+	base := NewTestLogger()
+	filter := NewRepeatFilter(base, map[string]string{})
+	measuring := filter.Measuring("n")
+
+	// Act: the held record goes out with the render's others.
+	measuring.Debug("daemon.pkg.verb", "said", Context{KeyWorkspaceID: "w1", "n": 1})
+	held := len(base.Records())
+	_, drawn := filter.Flush()
+
+	// Assert.
+	if held != 0 || drawn != 1 || len(base.Records()) != 1 {
+		t.Errorf("held back %d, drew %d groups, wrote %d; want 0, 1 and 1", held, drawn, len(base.Records()))
+	}
+	defer func() {
+		if recover() == nil {
+			t.Error("the declared field was not checked")
+		}
+	}()
+	measuring.Info("daemon.pkg.verb", "said", Context{"n": "x"})
+}

@@ -381,3 +381,29 @@ func TestAMadeUpWorkspaceIDGivesWayToTheOneACallNames(t *testing.T) {
 		})
 	}
 }
+
+func TestTestLoggerPanicsOnAMeasuringFieldThatIsNoNumber(t *testing.T) {
+	tests := []struct {
+		name   string
+		value  any
+		panics bool
+	}{
+		{name: "a number", value: 1},
+		{name: "a string", value: "127.0.0.1:1", panics: true},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange.
+			l := NewTestLogger()
+			defer func() {
+				// Assert.
+				if panicked := recover() != nil; panicked != tt.panics || panicked == (len(l.Records()) == 1) {
+					t.Errorf("panicked = %v with %d records, want %v", panicked, len(l.Records()), tt.panics)
+				}
+			}()
+
+			// Act.
+			l.Measuring("n").Measuring("m").With(Context{"peer": "p"}).Info("daemon.pkg.verb", "said", Context{"n": tt.value})
+		})
+	}
+}

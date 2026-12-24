@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"zettel/logging"
+	"zettel/logging/repeats"
 )
 
 // CapBytes is the per-workspace durable sink cap from logging-contract.md.
@@ -92,6 +93,10 @@ type sink struct {
 	// how a pre-existing directory-hash-named target keeps its history
 	// instead of being orphaned by the rename to the minted scheme.
 	mintedTarget bool
+
+	// fold counts this file's repeated records (foldRepeats); nil for a file
+	// whose every record is written.
+	fold *repeats.Folder
 
 	mu            sync.Mutex
 	file          *logging.RotatingFile
@@ -308,6 +313,34 @@ func replaceLink(link, target string) error {
 func (s *sink) write(line []byte) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	return s.writeLocked(line)
+}
+
+// folder implements lineFile.
+func (s *sink) folder() *repeats.Folder { return s.fold }
+
+// open implements destination for a sink its caller already resolved by the
+// record's level (sinkFor).
+func (s *sink) open(string) lineFile { return s }
+
+// foldRepeats has this sink count its repeated records from here on, their
+// counts written as OWNER's records are.
+func (s *sink) foldRepeats(owner *surfaces) {
+	s.fold = owner.newFolder(func(take func() (repeats.Count, bool)) (*repeats.Count, []byte, error) {
+		s.mu.Lock()
+		defer s.mu.Unlock()
+		c, ok := take()
+		if !ok {
+			return nil, nil, nil
+		}
+		line := owner.countLine(c)
+		return &c, line, s.writeLocked(line)
+	})
+	// Every roll and close of the file is made under s.mu.
+	owner.flushOnRelease(s.file, s.fold, func() error { return s.poison })
+}
+
+func (s *sink) writeLocked(line []byte) error {
 	if s.poison != nil {
 		return s.poison
 	}

@@ -210,3 +210,19 @@ func (b *syncBuffer) String() string {
 	defer b.mu.Unlock()
 	return string(b.buf)
 }
+
+func TestAnOfferLeavesWhatTheMirrorOwesToTheNextRecord(t *testing.T) {
+	// Arrange: a mirror whose terminal takes nothing, its queue full.
+	m := &mirror{q: make(chan []byte, 1)}
+	m.offer(LevelInfo, []byte("queued"))
+
+	// Act.
+	m.offer(LevelInfo, []byte("dropped"))
+	m.errorsOnly = true
+	m.offer(LevelInfo, []byte("never mirrored"))
+
+	// Assert.
+	if status := m.take(); status.Dropped != 1 {
+		t.Errorf("dropped = %d, want the one line it could not queue", status.Dropped)
+	}
+}

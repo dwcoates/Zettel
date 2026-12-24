@@ -4,9 +4,10 @@ import (
 	"encoding/json"
 	"fmt"
 	"time"
-	"zettel/logging/logsite"
 
 	"zettel/logging"
+	"zettel/logging/logsite"
+	"zettel/logging/repeats"
 )
 
 // The runtime names the logging contract allows. The daemon writes its own
@@ -76,16 +77,6 @@ const ClientSourceWebhost = "webhost"
 // can mistake it for `workspace_id`.
 const KeyWorkspaceDirHash = "workspace_dir_hash"
 
-// reservedKeys is the promotion order, which is also the order the fields
-// appear in a record.
-var reservedKeys = []string{
-	KeyWorkspaceDir,
-	KeyWorkspaceID,
-	KeyZettelSessionID,
-	KeyClaudeSessionID,
-	KeyRequestID,
-}
-
 // record is one JSONL line. The field order is the struct order, which is the
 // order logging-contract.md lists them; a reader diffing two records from two
 // runtimes sees the same shape in the same order.
@@ -129,35 +120,39 @@ func verbosityFor(level string) string {
 	return VerbosityNormal
 }
 
-// promote splits a context into the reserved identity fields and the context
-// object that remains. A reserved key holding a non-string value is rendered
-// with fmt.Sprint rather than dropped, so the field stays typed as the
-// contract requires and the value is never lost.
-func promote(ctx Context) (Context, map[string]string) {
-	ids := make(map[string]string, len(reservedKeys))
-	var rest Context
+// promote splits a context into the reserved identity fields, which it sets on
+// ID, and the context object that remains: always an object, never null. A
+// reserved key holding a non-string value is rendered with fmt.Sprint rather
+// than dropped, so the field stays typed as the contract requires and the value
+// is never lost.
+func promote(ctx Context, id *repeats.Identity) Context {
+	rest := make(Context, len(ctx))
 	for k, v := range ctx {
-		if isReserved(k) {
-			if s := stringify(v); s != "" {
-				ids[k] = s
-			}
+		if field := reservedField(id, k); field != nil {
+			*field = stringify(v)
 			continue
-		}
-		if rest == nil {
-			rest = make(Context, len(ctx))
 		}
 		rest[k] = v
 	}
-	return rest, ids
+	return rest
 }
 
-func isReserved(key string) bool {
-	for _, k := range reservedKeys {
-		if k == key {
-			return true
-		}
+// reservedField is the field of ID the reserved context key KEY is promoted
+// to; nil for an ordinary key.
+func reservedField(id *repeats.Identity, key string) *string {
+	switch key {
+	case KeyWorkspaceDir:
+		return &id.WorkspaceDir
+	case KeyWorkspaceID:
+		return &id.WorkspaceID
+	case KeyZettelSessionID:
+		return &id.ZettelSessionID
+	case KeyClaudeSessionID:
+		return &id.ClaudeSessionID
+	case KeyRequestID:
+		return &id.RequestID
 	}
-	return false
+	return nil
 }
 
 func stringify(v any) string {
@@ -170,49 +165,44 @@ func stringify(v any) string {
 	return fmt.Sprint(v)
 }
 
-// newKeyedRecord builds the record of the log call written as TEMPLATE in
-// FUNCTION: its message rendered from the merged context CTX (mustRender),
-// and its site keyed and its template stamped.
-func newKeyedRecord(at time.Time, runtime, level, operation, template, function string, ctx Context, pid int) record {
-	rec := newRecord(at, runtime, level, operation, logsite.MustRender(operation, template, ctx), ctx, pid)
-	rec.Site, rec.Template = logsite.Key(runtime, function, template), template
-	return rec
+// identify names the record of the log call written as TEMPLATE in FUNCTION,
+// and answers it with the context that is left once CTX's identity fields are
+// promoted into it.
+func identify(runtime, level, operation, template, function string, ctx Context, pid int) (repeats.Identity, Context) {
+	id := repeats.Identity{
+		Runtime: runtime, Level: level, Verbosity: verbosityFor(level), Operation: operation,
+		Site: logsite.Key(runtime, function, template), Template: template, PID: pid,
+	}
+	rest := promote(ctx, &id)
+	return id, rest
 }
 
 // newSiteRecord builds the record of MESSAGE, a template this package writes
 // for a record it builds by hand (its sinks' own failures), keyed by the
 // function that made it.
 func newSiteRecord(at time.Time, runtime, level, operation string, message logsite.Message, ctx Context, pid int) record {
-	return newKeyedRecord(at, runtime, level, operation, message.Template(), message.Forwarded(), ctx, pid)
+	id, rest := identify(runtime, level, operation, message.Template(), message.Forwarded(), ctx, pid)
+	return newRecord(id, at, logsite.MustRender(operation, message.Template(), ctx), rest)
 }
 
-// newRecord builds a record from an already-merged context.
-func newRecord(at time.Time, runtime, level, operation, message string, ctx Context, pid int) record {
-	return newRecordWithVerbosity(at, runtime, level, verbosityFor(level), operation, message, ctx, pid)
-}
-
-// newRecordWithVerbosity builds a record whose verbosity was stated by the
-// producer instead of inferred from the daemon's own level convention.
-func newRecordWithVerbosity(at time.Time, runtime, level, verbosity, operation, message string, ctx Context, pid int) record {
-	rest, ids := promote(ctx)
-	if rest == nil {
-		// context is a required field and must be an object, never null.
-		rest = Context{}
-	}
+// newRecord builds the record ID names, said at AT.
+func newRecord(id repeats.Identity, at time.Time, message string, ctx Context) record {
 	return record{
 		Timestamp:       logging.Timestamp(at),
-		Runtime:         runtime,
-		Level:           level,
-		Verbosity:       verbosity,
-		Operation:       operation,
+		Runtime:         id.Runtime,
+		Level:           id.Level,
+		Verbosity:       id.Verbosity,
+		Operation:       id.Operation,
 		Message:         message,
-		Context:         rest,
-		PID:             pid,
-		WorkspaceDir:    ids[KeyWorkspaceDir],
-		WorkspaceID:     ids[KeyWorkspaceID],
-		ZettelSessionID: ids[KeyZettelSessionID],
-		ClaudeSessionID: ids[KeyClaudeSessionID],
-		RequestID:       ids[KeyRequestID],
+		Site:            id.Site,
+		Template:        id.Template,
+		Context:         ctx,
+		PID:             id.PID,
+		WorkspaceDir:    id.WorkspaceDir,
+		WorkspaceID:     id.WorkspaceID,
+		ZettelSessionID: id.ZettelSessionID,
+		ClaudeSessionID: id.ClaudeSessionID,
+		RequestID:       id.RequestID,
 	}
 }
 
