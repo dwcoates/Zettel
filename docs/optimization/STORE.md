@@ -209,8 +209,9 @@ the block's row serves it:
   block each gain an optional text: everything up to now. A reader that gets a start
   sets its text to that, so a start can be served again at any time. This replaces
   the special rule for the daemon that an earlier version of this design needed.
-- **A fragment says where it begins**, as the length of the text before it. The store
-  adds it to the text it holds and hands it to the watchers.
+- **A fragment says where it begins**: the length of the block's text before it, in
+  UTF-8 bytes, a unit the proto states because the shim counts UTF-16 on its own. The
+  store adds it to the text it holds and hands it to the watchers.
 - **Short blocks never touch the disk between their start and their end.** Of 403
   blocks, half were open under 2.7 s and nine in ten under 7.1 s. The store writes
   the text of a block into its row, as such a start, once it has been open 10 s and
@@ -235,8 +236,9 @@ the block's row serves it:
   serves the replay, each open block's start with its text, and the live lines. A
   copied start is dropped if the replay holds a newer write of the same row, so a
   block that closed meanwhile is never opened again.
-- **A closed block stays closed.** A fragment for a block whose row is closed is
-  neither added nor delivered.
+- **A closed block stays closed**, whichever plane closed it. A fragment, the 10 s
+  write and the shim's start with all its text each look at the row first, the two
+  writes in their own transaction, and do nothing to a closed one.
 - **A resend delivers once.** The batch's number answers, kept in memory for a batch
   that commits nothing. After a store crash the position catches it.
 - **Memory is bounded.** A block's text leaves memory when it closes, or once it is in
@@ -250,8 +252,36 @@ the block's row serves it:
   the "still running" beats, 4% of the stream writes: the feed's tool rows read the
   last beat's time (`toolcall.go`, `sendmessage.go`).
 
+### In the daemon
+
+From `perf-webapp-feed`'s review. A block can now start more than once, and its start
+can carry text:
+
+- **A fragment is placed, not appended.** One that begins at the end of the text is
+  added; one already covered is dropped. A gap is a broken guarantee: it is logged at
+  ERROR and the book is opened again, which brings a start with the whole text. A
+  fragment without a position, from an old shim, is appended as today.
+- **A start for a settled block draws nothing**, as a late fragment does today.
+- **One block under two ids** (`settledWholeContaining`, `reconcileDivergentProse`): a
+  start with text asks too. The checks go on matching the end of the whole. A late
+  reader now holds a block's text from its beginning, exactly as a reader who was
+  there all along, whose text matches once it is complete. So no rule for a matching
+  beginning is added: one word at the start of a block could match another block of
+  the turn, and the wrong bubble would go.
+- **The learned speed** counts from the length of the text at the first fragment after
+  a start with text. A start that only repeats what is held does not reset it.
+- **The reveal.** A start's text drawn into an empty block carries no pace, so the page
+  draws it whole. When the block already held a part of it, the pace is sent as usual.
+- **Thinking** draws nothing for an empty start, so a withheld block never flashes a
+  card, and draws when the start has text.
+- **The footer** (`chips.go`, `applyResponse`) takes only an empty start as the
+  beginning of the wait for the first token.
+- **The stall watch** does not take a start served again as a sign of life.
+
 Every row of the table and every rule above gets a test.
 
 Files outside this team: `convert/stream-events.ts` (`perf-shim`), which must also
 gather thinking text as it does a response's, and `response.go` and `thinking.go` in
-the daemon's feed resolver (`perf-webapp-feed`). Each team reviews its part.
+the daemon's feed resolver (`perf-webapp-feed`), with the footer's `chips.go`. Each
+team reviews its part. The proto comments that say a start is empty on purpose and a
+lost fragment is not recovered change with it.
