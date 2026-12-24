@@ -29,7 +29,7 @@ const opRemoteLifecycle = "daemon.workspace.remote_lifecycle"
 // payInPlaceOfGate answers a cold refusal of the remote-control workspace WS
 // by starting again with the pay remediation, the one a cold gate's pay answer
 // sends.
-func (f *Fleet) payInPlaceOfGate(ctx context.Context, log dlog.Logger, ws ids.WorkspaceID, client shimclient.Client, src source, session wsm.Session, configDir string, cold *conversationv1.SessionCold) (*conversationv1.SessionStarted, error) {
+func (f *Fleet) payInPlaceOfGate(ctx context.Context, log dlog.Logger, ws ids.WorkspaceID, client shimclient.Client, src source, session wsm.Session, configDir string, attempt *attemptTiming, cold *conversationv1.SessionCold) (*conversationv1.SessionStarted, error) {
 	fields := dlog.Context{"vendor_session_id": src.VendorSessionID, "context_tokens": cold.GetContextTokens()}
 	if src.ColdRemediation != nil {
 		// A RESUME THAT ALREADY CARRIES A REMEDIATION WAS REFUSED COLD DESPITE
@@ -41,5 +41,5 @@ func (f *Fleet) payInPlaceOfGate(ctx context.Context, log dlog.Logger, ws ids.Wo
 	}
 	log.Info(opRemoteLifecycle, "the shim refused the remote-control workspace's resume cold; it has no gate, so the resume pays the cold read", fields)
 	src.ColdRemediation = payRemediation()
-	return f.askToStartSession(ctx, log, ws, client, src, session, configDir)
+	return f.askToStartSession(ctx, log, ws, client, src, session, configDir, attempt)
 }

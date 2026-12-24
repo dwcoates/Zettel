@@ -96,7 +96,10 @@ type fakeClient struct {
 	// `carried` with fakeCarriedSummary), summarizeErr fails the call, and a
 	// non-nil summarizeHold holds it until the hold closes or the call's
 	// context ends.
+	//
+	// onSummarize, when set, runs as each one is asked.
 	summaries         []*shimv1.SummarizeConversationRequest
+	onSummarize       func()
 	summarizeResponse *shimv1.SummarizeConversationResponse
 	summarizeErr      error
 	summarizeHold     chan struct{}
@@ -242,6 +245,9 @@ const fakeCarriedSummary = "the fake's summary of the carried conversation"
 
 func (c *fakeClient) SummarizeConversation(ctx context.Context, req *shimv1.SummarizeConversationRequest) (*shimv1.SummarizeConversationResponse, error) {
 	c.summaries = append(c.summaries, req)
+	if c.onSummarize != nil {
+		c.onSummarize()
+	}
 	if c.summarizeHold != nil {
 		select {
 		case <-c.summarizeHold:
@@ -4857,6 +4863,45 @@ func TestStartTimesEachStepOfTheSessionsStart(t *testing.T) {
 			},
 			want: []string{"shim/resume/ok", "slot_wait/resume/ok", "vendor/resume/ok"},
 		},
+		{
+			name: "a start that compacts first",
+			arrange: func(f *fleetFixture, ws wsm.Workspace) {
+				f.db.sessions[ws.ID] = wsm.Session{Workspace: ws.ID, VendorSessionID: "vendor-1"}
+				f.db.owedWork = map[ids.WorkspaceID]wsm.OwedStartWork{ws.ID: {SummaryOf: "queue-1"}}
+			},
+			want: []string{"shim/resume/ok", "slot_wait/resume/ok", "compaction/resume/ok", "vendor/resume/ok", "watch/resume/ok", "total/compacted/ok"},
+		},
+		{
+			name: "a start whose compaction failed asks for no vendor start",
+			arrange: func(f *fleetFixture, ws wsm.Workspace) {
+				f.db.sessions[ws.ID] = wsm.Session{Workspace: ws.ID, VendorSessionID: "vendor-1"}
+				f.db.owedWork = map[ids.WorkspaceID]wsm.OwedStartWork{ws.ID: {SummaryOf: "queue-1"}}
+				f.client.summarizeResponse = summarizerRefusal(rejectedVendorStart(), "the summarizer is missing")
+			},
+			wantErr: true,
+			want:    []string{"shim/resume/ok", "slot_wait/resume/ok", "compaction/resume/failed", "total/compacted/failed"},
+		},
+		{
+			name: "a start that failed before it asked anything of the vendor",
+			arrange: func(f *fleetFixture, ws wsm.Workspace) {
+				f.db.sessions[ws.ID] = wsm.Session{Workspace: ws.ID, VendorSessionID: "vendor-1"}
+				f.db.owedWorkErr = errors.New("database is locked")
+			},
+			wantErr: true,
+			want:    []string{"shim/resume/ok", "slot_wait/resume/ok", "total/resume/failed"},
+		},
+		{
+			name: "every attempt of a compacting start is timed on its own",
+			arrange: func(f *fleetFixture, ws wsm.Workspace) {
+				f.db.sessions[ws.ID] = wsm.Session{Workspace: ws.ID, VendorSessionID: "vendor-1"}
+				f.db.owedWork = map[ids.WorkspaceID]wsm.OwedStartWork{ws.ID: {SummaryOf: "queue-1"}}
+				f.client.responses = []*shimv1.StartSessionResponse{vendorRefusal(retryableVendorStart(), "no answer")}
+			},
+			want: []string{"shim/resume/ok",
+				"slot_wait/resume/ok", "compaction/resume/ok", "vendor/resume/failed",
+				"slot_wait/resume/ok", "compaction/resume/ok", "vendor/resume/ok",
+				"watch/resume/ok", "total/compacted/ok"},
+		},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -4926,6 +4971,86 @@ func TestWithRecordTakesTheRecordsName(t *testing.T) {
 	// Assert.
 	if got.WorkspaceName != "parser-fix" || got.VendorSessionID != "vendor-1" {
 		t.Fatalf("withRecord = %+v, want the record's name and the source otherwise as it was", got)
+	}
+}
+
+// TestACompactingStartsVendorPhaseLeavesItsCompactionOut pins what each phase
+// of a compacting start measures, on a clock where a summary takes 20s and a
+// StartSession 2s: the summaries' seconds are the compaction's alone, once per
+// attempt, and the total holds both.
+func TestACompactingStartsVendorPhaseLeavesItsCompactionOut(t *testing.T) {
+	tests := []struct {
+		name    string
+		arrange func(f *fleetFixture, ws ids.WorkspaceID)
+		wantErr bool
+		want    []string
+	}{
+		{name: "one summary and one start", arrange: func(*fleetFixture, ids.WorkspaceID) {},
+			want: []string{"compaction=20/ok", "vendor=2/ok", "total=22/ok"}},
+		{name: "a cold refusal paid within the attempt, its summary asked again",
+			arrange: func(f *fleetFixture, ws ids.WorkspaceID) {
+				inRemoteControl(f, ws)
+				f.client.responses = []*shimv1.StartSessionResponse{coldResponse()}
+			},
+			want: []string{"compaction=40/ok", "vendor=4/ok", "total=44/ok"}},
+		{name: "the summary asked again fails, and the start already sent still counts", wantErr: true,
+			arrange: func(f *fleetFixture, ws ids.WorkspaceID) {
+				inRemoteControl(f, ws)
+				f.client.responses = []*shimv1.StartSessionResponse{coldResponse()}
+				slow := f.client.onStart
+				f.client.onStart = func() {
+					slow()
+					f.client.summarizeResponse = summarizerRefusal(rejectedVendorStart(), "the summarizer is missing")
+				}
+			},
+			want: []string{"compaction=40/failed", "vendor=2/ok", "total=42/failed"}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange.
+			f := newFleetFixture(t)
+			ws := owing(f, wsm.OwedStartWork{SummaryOf: "queue-1"})
+			f.client.onSummarize = func() { f.now = f.now.Add(20 * time.Second) }
+			f.client.onStart = func() { f.now = f.now.Add(2 * time.Second) }
+			tt.arrange(f, ws)
+
+			// Act.
+			err := f.fleet.Start(context.Background(), ws)
+
+			// Assert.
+			if (err != nil) != tt.wantErr {
+				t.Fatalf("Start = %v, want an error %v", err, tt.wantErr)
+			}
+			var got []string
+			for _, o := range f.restarts.Of(restarttiming.SessionStart) {
+				if slices.Contains([]string{"compaction", "vendor", "total"}, o.Phase()) {
+					got = append(got, fmt.Sprintf("%s=%v/%s", o.Phase(), o.Seconds(), o.Outcome()))
+				}
+			}
+			if !slices.Equal(got, tt.want) {
+				t.Fatalf("phases = %v, want %v", got, tt.want)
+			}
+		})
+	}
+}
+
+func TestResumeColdTimesTheGatesCompactionApartFromItsVendorStart(t *testing.T) {
+	// Arrange.
+	f := newFleetFixture(t)
+	ws := f.workspace("w1")
+	parkedGate(t, f, ws)
+	before := len(f.restarts.Of(restarttiming.SessionStart))
+
+	// Act.
+	if err := f.fleet.ResumeCold(context.Background(), ws.ID, ColdResume{VendorSessionID: "vendor-1",
+		Remediation: &conversationv1.SessionColdRemediation{Remediation: &conversationv1.SessionColdRemediation_Compact{Compact: wantSummarizer}}}); err != nil {
+		t.Fatalf("ResumeCold: %v", err)
+	}
+
+	// Assert.
+	got := sessionSteps(&f.restarts)[before:]
+	if fmt.Sprint(got) != fmt.Sprint([]string{"slot_wait/cold_answer/ok", "compaction/cold_answer/ok", "vendor/cold_answer/ok"}) {
+		t.Fatalf("steps = %v, want the compaction apart from the vendor start", got)
 	}
 }
 

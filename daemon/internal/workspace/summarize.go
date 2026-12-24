@@ -18,6 +18,13 @@ import (
 // is filed under.
 const opSummarize = "daemon.workspace.summarize_before_start"
 
+// asksForSummary reports whether REQ's start needs a summary first: its
+// remediation's compaction, or the one CARRIED owes. It is exactly when
+// summarizeBeforeStart asks the shim for one.
+func asksForSummary(req *shimv1.StartSessionRequest, carried *wsm.OwedStartWork) bool {
+	return req.GetResume().GetColdRemediation().GetCompact() != nil || (carried != nil && carried.SummaryOf != "")
+}
+
 // summarizeBeforeStart asks CLIENT for every summary REQ's start needs, BEFORE
 // the start, each under its own bound (DefaultSummarizeBound): the cold gate's
 // compaction of the resumed conversation when the resume's remediation is

@@ -3,6 +3,7 @@ package workspace
 import (
 	"errors"
 	"fmt"
+	"slices"
 	"testing"
 	"time"
 
@@ -10,6 +11,7 @@ import (
 	"zettel/daemon/internal/restarttiming"
 	"zettel/daemon/internal/restarttiming/restarttimingtest"
 	"zettel/daemon/internal/shimclient"
+	shimv1 "zettel/proto/shim/v1"
 )
 
 // sessionSteps flattens REC's session-start observations to
@@ -84,5 +86,129 @@ func TestSessionTimingAsRenamesTheKindOnly(t *testing.T) {
 	// Assert.
 	if adopted.kind != restarttiming.SessionAdopted || adopted.ws != "w1" || timing.kind != restarttiming.SessionResume {
 		t.Fatalf("as = %+v from %+v, want only the copy's kind changed", adopted, timing)
+	}
+}
+
+func TestAnAttemptIsOneObservationOfEachPhaseItRan(t *testing.T) {
+	type ask struct {
+		took     time.Duration
+		response *shimv1.StartSessionResponse
+		err      error
+	}
+	failed := errors.New("the vendor refused")
+	tests := []struct {
+		name string
+		// The attempt makes its summaries and its StartSessions in turn, with
+		// time of the daemon's own around each.
+		summaries, starts []ask
+		want              []string
+	}{
+		{name: "a start alone", starts: []ask{{took: 3 * time.Second}}, want: []string{"vendor=3/ok"}},
+		{name: "a summary and a start", summaries: []ask{{took: 20 * time.Second}}, starts: []ask{{took: 3 * time.Second}},
+			want: []string{"compaction=20/ok", "vendor=3/ok"}},
+		{name: "a start asked again, its summary again",
+			summaries: []ask{{took: 20 * time.Second}, {took: 5 * time.Second}}, starts: []ask{{took: time.Second}, {took: 3 * time.Second}},
+			want: []string{"compaction=25/ok", "vendor=4/ok"}},
+		{name: "a start that failed after its summary", summaries: []ask{{took: 20 * time.Second}}, starts: []ask{{took: 3 * time.Second, err: failed}},
+			want: []string{"compaction=20/ok", "vendor=3/failed"}},
+		{name: "a summary that failed after a start was answered cold",
+			summaries: []ask{{took: 20 * time.Second}, {took: 5 * time.Second, err: failed}}, starts: []ask{{took: 3 * time.Second, response: coldResponse()}},
+			want: []string{"compaction=25/failed", "vendor=3/ok"}},
+		{name: "a summary that failed before any start", summaries: []ask{{took: 20 * time.Second, err: failed}}, want: []string{"compaction=20/failed"}},
+		{name: "one that failed before asking anything"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange.
+			var rec restarttimingtest.Recorder
+			at := fixedNow
+			timing := sessionTiming{recorder: &rec, now: func() time.Time { return at }, ws: "w1", kind: restarttiming.SessionResume, compacted: new(bool)}
+			attempt := timing.attempt()
+
+			// Act.
+			for i := range max(len(tt.summaries), len(tt.starts)) {
+				at = at.Add(time.Minute)
+				if i < len(tt.summaries) {
+					from := at
+					at = at.Add(tt.summaries[i].took)
+					attempt.summarized(from, tt.summaries[i].err)
+				}
+				at = at.Add(time.Minute)
+				if i < len(tt.starts) {
+					from := at
+					at = at.Add(tt.starts[i].took)
+					attempt.answered(from, tt.starts[i].response, tt.starts[i].err)
+				}
+				at = at.Add(time.Minute)
+			}
+			attempt.record()
+
+			// Assert.
+			var got []string
+			for _, o := range rec.Of(restarttiming.SessionStart) {
+				got = append(got, fmt.Sprintf("%s=%v/%s", o.Phase(), o.Seconds(), o.Outcome()))
+			}
+			if !slices.Equal(got, tt.want) {
+				t.Fatalf("phases = %v, want %v", got, tt.want)
+			}
+		})
+	}
+}
+
+func TestStartSessionFailure(t *testing.T) {
+	gone := errors.New("the shim went away")
+	tests := []struct {
+		name     string
+		response *shimv1.StartSessionResponse
+		err      error
+		want     string
+	}{
+		{name: "a session started", response: startedResponse("vendor-1")},
+		{name: "a resume refused cold", response: coldResponse()},
+		{name: "a start refused", response: vendorRefusal(rejectedVendorStart(), "invalid api key"), want: "the shim refused the start: invalid api key"},
+		{name: "a call that failed", err: gone, want: "the shim went away"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Act.
+			got := startSessionFailure(tt.response, tt.err)
+
+			// Assert.
+			said := ""
+			if got != nil {
+				said = got.Error()
+			}
+			if said != tt.want {
+				t.Fatalf("startSessionFailure = %q, want %q", said, tt.want)
+			}
+		})
+	}
+}
+
+func TestAStartsTotalNamesWhetherItCompacted(t *testing.T) {
+	tests := []struct {
+		name string
+		act  func(a *attemptTiming)
+		want string
+	}{
+		{"one that did not", func(*attemptTiming) {}, "total/resume/ok"},
+		{"one that did", func(a *attemptTiming) { a.summarized(fixedNow, nil) }, "total/compacted/ok"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange: the attempt's timing is a copy of the start's.
+			var rec restarttimingtest.Recorder
+			timing := sessionTiming{recorder: &rec, now: func() time.Time { return fixedNow }, ws: "w1", kind: restarttiming.SessionResume, compacted: new(bool)}
+			tt.act(timing.as(restarttiming.SessionResume).attempt())
+
+			// Act.
+			timing.total(fixedNow, nil)
+
+			// Assert.
+			got := sessionSteps(&rec)
+			if len(got) == 0 || got[len(got)-1] != tt.want {
+				t.Fatalf("steps = %v, want the last %s", got, tt.want)
+			}
+		})
 	}
 }
