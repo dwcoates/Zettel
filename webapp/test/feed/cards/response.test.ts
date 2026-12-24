@@ -49,6 +49,7 @@ import {
 import { BUBBLE_BOX_CLASS, BUBBLE_SCROLL_CLASS } from "../../../src/feed/bubble-scroll.js";
 import { captureLogRecords, forwardedRecord } from "../../log-capture.js";
 import { fakePageSeen } from "../../page-seen-fake.js";
+import { ResponseDraws } from "../../../src/feed/response-draws.js";
 import type { PageSeen } from "../../../src/page-seen.js";
 import { plainProse, servedProse, treeProse } from "../../prose.js";
 import { boundCopyText } from "../../../src/copy-control.js";
@@ -1262,6 +1263,35 @@ describe("the record of the drawn response", () => {
     // Assert
     const record = await forwardedRecord(capture, "feed.draw-response");
     expect(record.context).toMatchObject({ characters: 10 });
+  });
+
+  it.each([
+    ["the first draw of an arriving row", "update", undefined, 1],
+    ["the settled draw of a held row", "success", "held", 1],
+    ["a held row still arriving, which is no draw to count", "update", "held", 0],
+  ] as const)("counts for the page being placed %s", (_name, arm, previous, counted) => {
+    // Arrange
+    const pageDraws = new ResponseDraws();
+    // Act
+    drawFeedResponse(
+      response({ result: { case: arm, value: { prose: { prose: plainProse("0123456789") } } } }),
+      { ...rowContext(previous === undefined ? undefined : document.createElement("div")), pageDraws },
+    );
+    // Assert
+    expect([pageDraws.count, pageDraws.context().response_characters]).toEqual([counted, counted * 10]);
+  });
+
+  it("records a draw the page counts at debug", async () => {
+    // Arrange
+    const capture = captureLogRecords("debug");
+    // Act
+    drawFeedResponse(
+      response({ result: { case: "success", value: { prose: { prose: plainProse("x") } } } }),
+      { ...rowContext(), pageDraws: new ResponseDraws() },
+    );
+    // Assert
+    const record = await forwardedRecord(capture, "feed.draw-response");
+    expect(record.level.case).toBe("debug");
   });
 
   it("records nothing for a row whose arm this build cannot read, since it drew none", async () => {

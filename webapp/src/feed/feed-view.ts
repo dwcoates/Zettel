@@ -133,6 +133,7 @@ import { childrenMatching, queryAll } from "../dom.js";
 import { entryLines, flashEntryOncePainted } from "./entries.js";
 import { FEED_BODY_CLASS, FEED_ROW_ATTRIBUTE, feedRowId } from "./row-id.js";
 import { applyRevealedNode } from "./revealed-node.js";
+import { ResponseDraws } from "./response-draws.js";
 
 const log = createLogger("webapp.feed.feed-view");
 
@@ -371,6 +372,9 @@ export function createFeedController(
   // is disabled the moment one is asked for and a second sighting in the same
   // moment cannot queue a second page.
   let olderPending = 0;
+  // THE RESPONSES DRAWN FOR THE PAGE BEING PLACED (response-draws.ts), set
+  // only while its rows are drawn (`countPageDraws`).
+  let pageDraws: ResponseDraws | undefined;
 
   opts.host.setAttribute(
     "data-feed",
@@ -431,6 +435,7 @@ export function createFeedController(
     revealRow: opts.revealRow,
     previous,
     findRowElement,
+    pageDraws,
   });
 
   const subfeed: SubfeedView = {
@@ -591,7 +596,7 @@ export function createFeedController(
         // than linger for a row that will never be drawn.
         if (placement === "replace")
           retainRows(carriedFolds, new Set(states.keys()));
-        announce();
+        logPageDrawn(countPageDraws(announce));
         if (placement === "replace") placeAfterReplace();
         else keepPlaceAbovePrepend(above);
         return;
@@ -755,25 +760,27 @@ export function createFeedController(
       : [...states].filter(([id, state]) => !standing.has(id) && state.key >= spanStart).map(([id]) => id);
     for (const removed of result.value.removed) remove(removed.value);
     for (const id of left) remove(id);
-    for (let i = 0; i < incoming.length; i += 1) {
-      const row = incoming[i];
-      const id = requireMessage(row.id, "FeedRow.id").value;
-      const held = states.get(id);
-      // A SUCCESSOR MAY PLACE A ROW AT ANOTHER KEY than the daemon that drew
-      // it: the resume re-places it there, where every later push of this
-      // daemon will be ordered, rather than recording a broken invariant.
-      if (held !== undefined && held.key !== keys[i] && !settlesPinned(held, row, keys[i])) {
-        log.info("feed row {id} resumed at another order key; it is placed again there", {
-          operation: "feed.resume-row-rekeyed",
-          context: { feed: feedName(), row: id, placed_key: held.key, resumed_key: keys[i] },
-        }, { id });
-        remove(id);
+    const draws = countPageDraws(() => {
+      for (let i = 0; i < incoming.length; i += 1) {
+        const row = incoming[i];
+        const id = requireMessage(row.id, "FeedRow.id").value;
+        const held = states.get(id);
+        // A SUCCESSOR MAY PLACE A ROW AT ANOTHER KEY than the daemon that drew
+        // it: the resume re-places it there, where every later push of this
+        // daemon will be ordered, rather than recording a broken invariant.
+        if (held !== undefined && held.key !== keys[i] && !settlesPinned(held, row, keys[i])) {
+          log.info("feed row {id} resumed at another order key; it is placed again there", {
+            operation: "feed.resume-row-rekeyed",
+            context: { feed: feedName(), row: id, placed_key: held.key, resumed_key: keys[i] },
+          }, { id });
+          remove(id);
+        }
+        upsert(row);
       }
-      upsert(row);
-    }
+    });
     log.info("resumed a {rows}-row page against the rows held", {
       operation: "feed.page-resumed",
-      context: { feed: feedName(), standing: standing.size, left: left.length },
+      context: { feed: feedName(), standing: standing.size, left: left.length, ...draws.context() },
     }, { rows: incoming.length });
     if (left.length > 0 || result.value.removed.length > 0) announce();
   }
@@ -907,6 +914,37 @@ export function createFeedController(
       context: { feed: feedName(), row: id, key, position: index },
     }, { id, index });
     insertAt(row, id, key, index, "page");
+  }
+
+  /**
+   * Run DRAW, which draws a page's rows, and answer the responses it drew. A
+   * draw that throws has what it did draw recorded on its way out.
+   */
+  function countPageDraws(draw: () => void): ResponseDraws {
+    const draws = new ResponseDraws();
+    pageDraws = draws;
+    try {
+      draw();
+    } catch (err) {
+      logPageDrawn(draws);
+      throw err;
+    } finally {
+      pageDraws = undefined;
+    }
+    return draws;
+  }
+
+  /**
+   * One INFO record of the responses a placed page drew, when it drew any. It
+   * is not on `feed.page-placed`, which is written before the rows are drawn:
+   * bin/profile-report.go measures the drawing from that instant.
+   */
+  function logPageDrawn(draws: ResponseDraws): void {
+    if (draws.count === 0) return;
+    log.info("a placed page drew its responses", {
+      operation: "feed.page-drawn",
+      context: { feed: feedName(), ...draws.context() },
+    });
   }
 
   /** One INFO record per page placed: how many rows, and the keys they span. */

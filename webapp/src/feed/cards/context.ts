@@ -17,6 +17,7 @@
  */
 import type { FeedId, FeedRow } from "../../../../proto/gen/ts/frontend/v1/feed_pb";
 import type { AppContext } from "../../rpc/context.js";
+import type { ResponseDraws } from "../response-draws.js";
 
 /**
  * How a row first entered its feed: a live PUSH on the feed's tail, or a PAGE
@@ -50,6 +51,12 @@ export interface RowContext {
    * whose scroll box the reader is inside keeps its position across a push.
    */
   previous?: HTMLElement;
+  /**
+   * Where a response's draw is counted while a page of the feed is being
+   * placed (response-draws.ts); absent for every other draw, which keeps its
+   * own record.
+   */
+  readonly pageDraws?: ResponseDraws;
   /**
    * Find another row's element ON THIS FEED. Provided by the controller that
    * owns the rows; a renderer with nothing to look up simply never calls it.
