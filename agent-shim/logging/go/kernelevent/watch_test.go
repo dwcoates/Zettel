@@ -7,6 +7,9 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+	"time"
+
+	"golang.org/x/sys/unix"
 )
 
 func TestWatchReportsAChange(t *testing.T) {
@@ -158,6 +161,70 @@ func TestWatchTellsAPlainWriteFromAChangeOfNames(t *testing.T) {
 			}
 			if names != tc.want {
 				t.Fatalf("Wait reported a change of names: %v, want %v", names, tc.want)
+			}
+		})
+	}
+}
+
+// flocked opens the file at PATH for writing and takes its flock.
+func flocked(t *testing.T, path string) *os.File {
+	t.Helper()
+	f, err := os.OpenFile(path, os.O_RDWR, 0)
+	if err != nil {
+		t.Fatalf("open %s: %v", path, err)
+	}
+	t.Cleanup(func() { _ = f.Close() })
+	takeFlock(t, f)
+	return f
+}
+
+// takeFlock takes F's flock.
+func takeFlock(t *testing.T, f *os.File) {
+	t.Helper()
+	if err := unix.Flock(int(f.Fd()), unix.LOCK_EX|unix.LOCK_NB); err != nil {
+		t.Fatalf("take the flock of %s: %v", f.Name(), err)
+	}
+}
+
+// A LOCK'S TWO EDGES REACH A WATCHER OF THE FILE on both platforms: it is let go
+// as its holder closes the file or dies, and a holder that takes it says so by
+// setting the file's times.
+func TestWatchReportsTheEdgesOfAFilesLock(t *testing.T) {
+	cases := []struct {
+		name   string
+		change func(t *testing.T, holder *os.File)
+		// names is whether the report may be of a change of names.
+		names bool
+	}{
+		{name: "its holder closes the file", change: func(t *testing.T, holder *os.File) {
+			if err := holder.Close(); err != nil {
+				t.Fatalf("close the holder: %v", err)
+			}
+		}},
+		{name: "its holder sets the file's times", names: true, change: func(t *testing.T, holder *os.File) {
+			now := unix.NsecToTimeval(time.Now().UnixNano())
+			if err := unix.Futimes(int(holder.Fd()), []unix.Timeval{now, now}); err != nil {
+				t.Fatalf("set the times: %v", err)
+			}
+		}},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			// Arrange
+			file := filepath.Join(t.TempDir(), "held.lock")
+			writeFile(t, file, "")
+			holder := flocked(t, file)
+			w := newWatch(t, file)
+			ctx, cancel := context.WithTimeout(context.Background(), waitBound)
+			defer cancel()
+
+			// Act
+			tc.change(t, holder)
+			events, err := w.Wait(ctx)
+
+			// Assert
+			if err != nil || len(events) != 1 || events[0].Names != tc.names {
+				t.Fatalf("Wait = %v, %v, want one report with Names %v", events, err, tc.names)
 			}
 		})
 	}

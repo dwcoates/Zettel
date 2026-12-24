@@ -17,6 +17,8 @@ func TestEventsOfNamesWhatEachRecordReports(t *testing.T) {
 		ended bool
 	}{
 		{name: "a plain write moves no name", rec: inotifyRecord{wd: file, mask: unix.IN_MODIFY}, want: map[int32]bool{file: false}},
+		{name: "a file opened for writing closed, which ends its lock", rec: inotifyRecord{wd: file, mask: unix.IN_CLOSE_WRITE}, want: map[int32]bool{file: false}},
+		{name: "a file whose times were set", rec: inotifyRecord{wd: file, mask: unix.IN_ATTRIB}, want: map[int32]bool{file: true}},
 		{name: "a file renamed", rec: inotifyRecord{wd: file, mask: unix.IN_MOVE_SELF}, want: map[int32]bool{file: true}},
 		{name: "an entry made in a directory", rec: inotifyRecord{wd: dir, mask: unix.IN_CREATE}, want: map[int32]bool{dir: true}},
 		{name: "reports dropped may be of anything", rec: inotifyRecord{wd: -1, mask: unix.IN_Q_OVERFLOW}, want: map[int32]bool{file: true, dir: true}},

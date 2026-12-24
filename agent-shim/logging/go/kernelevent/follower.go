@@ -28,10 +28,10 @@ var ErrLinkReplaced = errors.New("kernelevent: the symlink was replaced while it
 type Event struct {
 	// Reg is the registration the change is under.
 	Reg *Registration
-	// Names is true for every change but a plain write to a file: an entry
-	// made, removed or renamed in a directory, and a file removed, renamed,
-	// linked or given other attributes. Only such a change can make a path
-	// name something else than it did.
+	// Names is true for every change but a plain write to a file or its lock
+	// let go: an entry made, removed or renamed in a directory, and a file
+	// removed, renamed, linked or given other attributes. Only such a change
+	// can make a path name something else than it did.
 	Names bool
 }
 
@@ -41,8 +41,9 @@ type Change struct {
 	// followed: a file written, a directory whose entries changed, and a path
 	// made, removed or replaced.
 	Paths []string
-	// Names is true when any of it was more than a plain write to a file, so
-	// what a path names, or which paths exist, may have changed.
+	// Names is true when any of it was more than a plain write to a file or
+	// its lock let go, so what a path names, or which paths exist, may have
+	// changed.
 	Names bool
 }
 

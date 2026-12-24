@@ -13,8 +13,8 @@ import (
 
 // Watch reports changes under the paths added to it: an entry made, removed
 // or renamed in a directory (never a write to a file inside it), and a file
-// written, grown, changed, removed or renamed. It is a kqueue holding one
-// EVFILT_VNODE registration per Add.
+// written, grown, changed, removed or renamed, or whose flock(2) was let go. It
+// is a kqueue holding one EVFILT_VNODE registration per Add.
 //
 // A WATCHED FILE IS AN INODE, NOT A NAME. A file removed and made again under
 // the same name is a new inode the old registration never sees; Refresh finds
@@ -48,11 +48,16 @@ type Registration struct {
 	paused bool
 }
 
-// vnodeChanges is every vnode change a Watch reports, and plainWrites those
-// of a file that leave every name as it was.
+// vnodeChanges is every vnode change a Watch reports, and namesKept those of
+// a file that leave every name as it was.
+//
+// NOTE_FUNLOCK IS A flock(2) LET GO, however its holder let it go: by unlocking,
+// by closing the file or by dying. The kernel posts it once the lock is free
+// (XNU, VNOP_ADVLOCK), so a lock asked about on the report answers as it is. A
+// lock TAKEN raises nothing.
 const (
-	vnodeChanges = unix.NOTE_WRITE | unix.NOTE_EXTEND | unix.NOTE_ATTRIB | unix.NOTE_DELETE | unix.NOTE_RENAME | unix.NOTE_REVOKE | unix.NOTE_LINK
-	plainWrites  = unix.NOTE_WRITE | unix.NOTE_EXTEND
+	vnodeChanges = unix.NOTE_WRITE | unix.NOTE_EXTEND | unix.NOTE_ATTRIB | unix.NOTE_DELETE | unix.NOTE_RENAME | unix.NOTE_REVOKE | unix.NOTE_LINK | unix.NOTE_FUNLOCK
+	namesKept    = unix.NOTE_WRITE | unix.NOTE_EXTEND | unix.NOTE_FUNLOCK
 )
 
 // NewWatch answers a Watch with nothing added to it.
@@ -267,7 +272,7 @@ func (w *Watch) eventsOf(reports []report) ([]Event, error) {
 		if r.Fflags&unix.NOTE_REVOKE != 0 {
 			reg.revoked = true
 		}
-		events = append(events, Event{Reg: reg, Names: reg.dir || r.Fflags&^plainWrites != 0})
+		events = append(events, Event{Reg: reg, Names: reg.dir || r.Fflags&^namesKept != 0})
 	}
 	return events, nil
 }
