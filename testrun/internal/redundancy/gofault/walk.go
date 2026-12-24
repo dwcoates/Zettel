@@ -64,7 +64,7 @@ func (w *walker) addRange(start, end token.Pos, ops []string, render func(sub fu
 	pos := w.fset.Position(start)
 	first := len(w.p.faults)
 	for _, op := range ops {
-		w.p.faults = append(w.p.faults, Fault{File: w.f.path, Line: pos.Line, Col: pos.Column, Func: w.fn, Op: op})
+		w.p.faults = append(w.p.faults, Fault{File: w.f.path, Line: pos.Line, Col: pos.Column, Func: w.fn, Op: op, Kind: kindOf(op)})
 	}
 	w.f.sites = append(w.f.sites, &site{start: w.off(start), end: w.off(end), first: first, n: len(ops), render: render})
 }

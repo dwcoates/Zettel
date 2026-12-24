@@ -323,6 +323,41 @@ func TestDeal(t *testing.T) {
 	}
 }
 
+// A FAULT INSIDE WHAT ANOTHER REMOVES never shares its group: it would go
+// untried, and the group's clean run clear it.
+func TestDealPartsNestedFaults(t *testing.T) {
+	// Arrange: a removed statement of three lines, a value on each, and one of
+	// them inside a call; then a statement of its own.
+	x := &Matrix{}
+	for _, r := range [][3]int{{1, 0, 90}, {1, 5, 20}, {2, 30, 60}, {2, 35, 40}, {3, 70, 80}, {4, 100, 110}} {
+		x.Faults = append(x.Faults, FaultResult{Fault: redundancy.Fault{File: "a.ts", Line: r[0], Col: r[1], Start: r[1], End: r[2]}})
+	}
+
+	for _, more := range []int{0, 1} {
+		// Act
+		groups := deal(x, []int{0, 1, 2, 3, 4, 5}, more)
+
+		// Assert
+		if len(groups) != 3+more {
+			t.Errorf("%d more: dealt to %d groups, where three faults nest: %v", more, len(groups), groups)
+		}
+		n := 0
+		for _, g := range groups {
+			for a, i := range g {
+				n++
+				for _, j := range g[a+1:] {
+					if x.Faults[i].Overlaps(x.Faults[j].Fault) {
+						t.Errorf("%d more: faults %d and %d overlap in one group", more, i, j)
+					}
+				}
+			}
+		}
+		if n != len(x.Faults) {
+			t.Errorf("%d more: %d of %d faults dealt", more, n, len(x.Faults))
+		}
+	}
+}
+
 // THE ORDER IS THE SAME EVERY TIME, or a resumed measurement would ask for
 // other processes than the ones recorded.
 func TestSortByCostOrdersEqualsByIndex(t *testing.T) {

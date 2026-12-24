@@ -14,6 +14,24 @@ type Fault struct {
 	Func string
 	// Op says what changes, e.g. "< -> <=".
 	Op string
+	// Kind groups the operators by what they break. A measurement checks how
+	// well the rest stand in for each kind.
+	Kind string `json:",omitempty"`
+	// Start and End are the range of File it replaces, in bytes. Both are 0
+	// where the adapter's faults overlap only at one position.
+	Start, End int `json:",omitempty"`
+}
+
+// Overlaps says f and g cannot both take effect: one replaces what holds the
+// other.
+func (f Fault) Overlaps(g Fault) bool {
+	switch {
+	case f.File != g.File:
+		return false
+	case f.End == 0 || g.End == 0:
+		return f.Line == g.Line && f.Col == g.Col
+	}
+	return f.Start == g.Start || f.Start < g.End && g.Start < f.End
 }
 
 // Key is the fault's identity independent of its numbering.

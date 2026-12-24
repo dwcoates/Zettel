@@ -407,6 +407,7 @@ func (m *measurer) pack(ctx context.Context, s Suite) (_ *measure.Matrix, err er
 	start, cpu := time.Now(), m.used()
 	p := &pack{suite: s, dir: filepath.Join(m.cfg.Module, s.Package), Pack: &measure.Pack{Name: m.importPath(s), Tags: s.Tags, Programs: len(s.Programs) > 0}}
 	p.Runner = runner{m, p}
+	p.Checks = []measure.Check{{Name: "everything the retired tool could not break", Held: func(f redundancy.Fault) bool { return !gofault.Retired(f.Op) }}}
 	inputs, err := m.inputs(p)
 	if err != nil {
 		return nil, err

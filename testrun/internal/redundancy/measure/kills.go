@@ -290,33 +290,40 @@ func (m *Measurer) Kills(ctx context.Context, p *Pack, x *Matrix) error {
 		})
 }
 
-// deal splits faults into groups no two of which share a site: a site
-// applies one fault at a time, so a second would go untried. more adds
-// groups, so that another dealing parts what this one put together.
+// deal splits faults into groups no two of which overlap: of two that do, one
+// would go untried, and the clean run clear it all the same. more adds groups,
+// so that another dealing parts what this one put together.
 func deal(x *Matrix, faults []int, more int) [][]int {
 	if len(faults) == 0 {
 		return nil
-	}
-	type site struct {
-		file      string
-		line, col int
 	}
 	faults = slices.SortedFunc(slices.Values(faults), func(a, b int) int {
 		f, g := x.Faults[a], x.Faults[b]
 		return cmp.Or(cmp.Compare(f.File, g.File), cmp.Compare(f.Line, g.Line), cmp.Compare(f.Col, g.Col), cmp.Compare(a, b))
 	})
-	at := map[site]int{}
 	n := (len(faults) + groupSize - 1) / groupSize
-	for _, i := range faults {
-		f := x.Faults[i]
-		s := site{f.File, f.Line, f.Col}
-		at[s]++
-		n = max(n, at[s])
+	for dealt(x, faults, n) == nil {
+		n++
 	}
-	out := make([][]int, min(n+more, len(faults)))
-	// A site's faults follow each other, so they land in different groups.
+	return dealt(x, faults, min(n+more, len(faults)))
+}
+
+// dealt deals faults, in the order they stand in the source, to n groups in
+// turn, each to the next one that holds nothing it overlaps. It is nil where n
+// is too few: as many as overlap at one place are enough.
+func dealt(x *Matrix, faults []int, n int) [][]int {
+	out := make([][]int, n)
 	for k, i := range faults {
-		out[k%len(out)] = append(out[k%len(out)], i)
+		g := 0
+		for ; g < n; g++ {
+			if !slices.ContainsFunc(out[(k+g)%n], func(j int) bool { return x.Faults[i].Overlaps(x.Faults[j].Fault) }) {
+				break
+			}
+		}
+		if g == n {
+			return nil
+		}
+		out[(k+g)%n] = append(out[(k+g)%n], i)
 	}
 	return out
 }

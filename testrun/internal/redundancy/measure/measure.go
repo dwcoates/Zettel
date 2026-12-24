@@ -76,6 +76,16 @@ type Pack struct {
 	Started Candidate
 	Journal *Journal
 	Runner  Runner
+	// Checks are hold-outs its report makes beside one of each kind of fault
+	// and one of whole functions.
+	Checks []Check
+}
+
+// Check chooses tests without the faults Held says, to count how many of
+// them the choice then misses.
+type Check struct {
+	Name string
+	Held func(redundancy.Fault) bool
 }
 
 // Ending is how a process some faults ran in ended, as far as a verdict goes
