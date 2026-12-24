@@ -322,6 +322,10 @@ type Orchestrator interface {
 	// ColdGateRetired is told WS's recorded cold gate was retired (a session
 	// came up): its merge resumes at its place in line.
 	ColdGateRetired(ws ids.WorkspaceID)
+	// DisabledChanged is told WS was disabled or enabled, already recorded: a
+	// disabled workspace's merge keeps its place in line, skipped until it is
+	// enabled (disabled.go). It returns at once.
+	DisabledChanged(ws ids.WorkspaceID, disabled bool)
 	// OnBacklogged is told WS was backlogged: a merge standing at its cold gate
 	// leaves its queue (CauseBackloggedAtColdGate). It returns at once.
 	OnBacklogged(ws ids.WorkspaceID)

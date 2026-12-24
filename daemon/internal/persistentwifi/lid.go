@@ -143,3 +143,24 @@ func (f fixedLid) Watch(ctx context.Context, heard func(Lid)) error {
 func parseLidLine(line string) (Lid, error) {
 	return parseState(line, "lid", LidOpen, LidClosed, LidNone)
 }
+
+// clamshellProperty is the root power domain's property that says the lid is
+// closed.
+const clamshellProperty = "AppleClamshellState"
+
+// hearLid reads the lid from PROPERTY (hostpower.RootDomainBool) and hands it
+// to heard; a machine with no such property has no lid.
+func hearLid(property func(name string) (value, present bool, err error), heard func(Lid)) error {
+	closed, present, err := property(clamshellProperty)
+	switch {
+	case err != nil:
+		return fmt.Errorf("read the lid: %w", err)
+	case !present:
+		heard(LidNone)
+	case closed:
+		heard(LidClosed)
+	default:
+		heard(LidOpen)
+	}
+	return nil
+}

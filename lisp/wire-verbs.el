@@ -3071,6 +3071,11 @@ for another question to be asked of; nothing was submitted."
   "Decode SubmitPromptError's `thread_awaiting_first_answer' reason arm from JSON."
   (zettel-workspace-wire-decode-submit-prompt-thread-awaiting-first-answer json))
 
+(defun zettel-workspace-wire-decode-submit-prompt-error-workspace-disabled (json)
+  "Decode SubmitPromptError's `workspace_disabled' reason arm from JSON.
+Empty: the workspace is disabled and accepts no prompt until it is enabled."
+  (zettel-workspace-wire-verbs--decode-empty "SubmitPromptWorkspaceDisabled" json))
+
 (defun zettel-workspace-wire-decode-submit-prompt-error-duplicate-submission (json)
   "Decode SubmitPromptError's `duplicate_submission' reason arm from JSON."
   (zettel-workspace-wire-decode-submit-prompt-duplicate-submission json))
@@ -3123,7 +3128,7 @@ arm this codec does not know is refused as an unknown field.
 not decoded: they refuse only an agent\='s prompt, and every prompt the
 editor sends is the user\='s."
   (let ((message "SubmitPromptError"))
-    (zettel-workspace-wire-verbs--check-keys message json '(merging unknownWorkspace workspaceRefMismatch transferringAway notYetAdopted feedNotInWorkspace feedUndecodable noSession duplicateSubmission bubbleRefused coldGate modelNotInCatalog modelRefused askNotStanding askSessionEnded threadAwaitingFirstAnswer updateResponseRefused))
+    (zettel-workspace-wire-verbs--check-keys message json '(merging unknownWorkspace workspaceRefMismatch transferringAway notYetAdopted feedNotInWorkspace feedUndecodable noSession duplicateSubmission bubbleRefused coldGate modelNotInCatalog modelRefused askNotStanding askSessionEnded threadAwaitingFirstAnswer updateResponseRefused workspaceDisabled))
     (list :reason
           (zettel-workspace-wire-verbs--decode-oneof
            message "reason" json
@@ -3145,7 +3150,9 @@ editor sends is the user\='s."
          (list 'threadAwaitingFirstAnswer :thread-awaiting-first-answer
                #'zettel-workspace-wire-decode-submit-prompt-error-thread-awaiting-first-answer)
          (list 'updateResponseRefused :update-response-refused
-               #'zettel-workspace-wire-decode-submit-prompt-error-update-response-refused))))))
+               #'zettel-workspace-wire-decode-submit-prompt-error-update-response-refused)
+         (list 'workspaceDisabled :workspace-disabled
+               #'zettel-workspace-wire-decode-submit-prompt-error-workspace-disabled))))))
 
 (defun zettel-workspace-wire-decode-submit-prompt-response-success (json)
   "Decode SubmitPromptResponse's `success' arm from JSON."
@@ -6767,7 +6774,7 @@ CAUSE a conversation.v1.VendorCallCause spelling such as
 
 (defconst zettel-workspace-wire-workspace-status-keys
   '(workspace name branch mergeTarget backlogged standing oneShot awaiting repository
-    links relationship owner createdBy children longSummary shortSummary turnActivity
+    links relationship owner createdBy children longSummary shortSummary turnActivity disabled
     finishRequest)
   "The JSON names of every WorkspaceStatus field workspace_status.proto declares.
 A test pins this list to the proto, so a field the daemon adds is accepted.")

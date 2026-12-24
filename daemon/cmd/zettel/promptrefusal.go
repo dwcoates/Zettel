@@ -33,6 +33,8 @@ func describePromptRefusal(ws string, e *zettelv1.SubmitPromptError) (string, er
 		return fmt.Sprintf("the prompt named a feed that is not %s's", ws), nil
 	case *zettelv1.SubmitPromptError_FeedUndecodable:
 		return "the prompt named a feed the daemon cannot read", nil
+	case *zettelv1.SubmitPromptError_WorkspaceDisabled:
+		return fmt.Sprintf("%s is disabled and accepts no prompts; `zettel workspace enable` turns it back on", ws), nil
 	case *zettelv1.SubmitPromptError_NoSession:
 		if detail := r.NoSession.GetDetail(); detail != "" {
 			return fmt.Sprintf("%s has no live session to deliver to (%s)", ws, detail), nil

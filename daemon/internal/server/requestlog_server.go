@@ -464,6 +464,13 @@ func (s *requestLoggingServer) SetWorkspaceBacklogged(
 	return serveUnary(s, ctx, "SetWorkspaceBacklogged", req, s.server.SetWorkspaceBacklogged)
 }
 
+func (s *requestLoggingServer) SetWorkspaceDisabled(
+	ctx context.Context,
+	req *connect.Request[zettelv1.SetWorkspaceDisabledRequest],
+) (*connect.Response[zettelv1.SetWorkspaceDisabledResponse], error) {
+	return serveUnary(s, ctx, "SetWorkspaceDisabled", req, s.server.SetWorkspaceDisabled)
+}
+
 func (s *requestLoggingServer) MoveWorkspace(
 	ctx context.Context,
 	req *connect.Request[zettelv1.MoveWorkspaceRequest],

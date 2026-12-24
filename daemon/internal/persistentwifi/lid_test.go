@@ -520,3 +520,37 @@ func TestTheStandingWithoutTheQuietStateIsPublishedBeforeTheDisplayWakesAndTheAp
 		t.Fatalf("at the thaw the standing last published had quiet %v, want the quiet state already lifted", atThaw.quiet)
 	}
 }
+
+func TestHearLidHandsOnWhatTheRootDomainSays(t *testing.T) {
+	unread := errors.New("IOPMrootDomain was not found")
+	cases := []struct {
+		name            string
+		closed, present bool
+		err             error
+		want            []Lid
+	}{
+		{name: "a closed lid", closed: true, present: true, want: []Lid{LidClosed}},
+		{name: "an open lid", present: true, want: []Lid{LidOpen}},
+		{name: "a machine with no lid", want: []Lid{LidNone}},
+		{name: "a lid that cannot be read is heard by nobody", err: unread},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			// Arrange
+			var heard []Lid
+			var asked string
+			property := func(name string) (bool, bool, error) {
+				asked = name
+				return tc.closed, tc.present, tc.err
+			}
+
+			// Act
+			err := hearLid(property, func(l Lid) { heard = append(heard, l) })
+
+			// Assert
+			if !errors.Is(err, tc.err) || !slices.Equal(heard, tc.want) || asked != clamshellProperty {
+				t.Fatalf("hearLid = %v, heard %v after asking %q; want %v, %v", err, heard, asked, tc.err, tc.want)
+			}
+		})
+	}
+}

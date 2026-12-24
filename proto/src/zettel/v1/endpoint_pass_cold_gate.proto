@@ -53,6 +53,9 @@ message PassColdGateError {
     PassColdGateNoColdGate no_cold_gate = 5;
     // The gate offered no Haiku compaction of all the context.
     PassColdGateUnservedRemediation unserved_remediation = 6;
+    // The workspace is DISABLED (SetWorkspaceDisabled): it runs no session, so
+    // its gate stands until the workspace is enabled.
+    PassColdGateWorkspaceDisabled workspace_disabled = 7;
   }
 }
 message PassColdGateUnknownWorkspace {}
@@ -70,4 +73,6 @@ message PassColdGateNotYetAdopted {
   optional string address = 1;
 }
 message PassColdGateNoColdGate {}
+// The disabled-workspace refusal. DELIBERATELY EMPTY: the arm is the fact.
+message PassColdGateWorkspaceDisabled {}
 message PassColdGateUnservedRemediation {}

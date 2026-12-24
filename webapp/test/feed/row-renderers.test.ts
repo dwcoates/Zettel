@@ -37,6 +37,7 @@ const REGISTRY_KEYS: readonly (keyof RowRenderers)[] = [
   "childHead",
   "commandPanel",
   "commandRefused",
+  "workspaceDisabled",
   "mergeBody",
 ];
 

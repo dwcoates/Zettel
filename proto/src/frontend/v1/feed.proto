@@ -367,6 +367,12 @@ message FeedRow {
     // and placed there for the child's whole life. A door to the child, never
     // a mirror of it: see FeedChild.
     FeedChild child = 27;
+    // THE WORKSPACE IS DISABLED (zettel.v1.SetWorkspaceDisabled): it accepts
+    // no prompt and runs no session until it is enabled. One row, on the
+    // workspace's ROOT feed only, drawn while the workspace is disabled and
+    // retired (the `removed` arm) when it is enabled. Synthesized by the
+    // daemon from the workspace's record, so a new daemon draws it again.
+    FeedWorkspaceDisabled workspace_disabled = 28;
   }
   // PRESENT WHEN THE READER CAN SELECT THIS ROW'S BUBBLE: click it to select
   // (and so expand) it, reply to it, and search its text from the composer.
@@ -692,6 +698,19 @@ message FeedCommandRefusedReason {
 // The offer marker. Empty: presence is the fact; the button's label is the
 // client's.
 message FeedCommandAddSupportOffer {}
+
+// The notice a disabled workspace's root feed carries (FeedRow
+// .workspace_disabled). It offers no control: the workspace is enabled with
+// the `zettel` command.
+message FeedWorkspaceDisabled {
+  // The sentence that says so. REQUIRED.
+  FeedWorkspaceDisabledNotice notice = 1;
+}
+// The notice's text element.
+message FeedWorkspaceDisabledNotice {
+  // The daemon's composed sentence, drawn verbatim.
+  string text = 1;
+}
 
 // The containing row's identity, for presentation nesting.
 // The selectable affordance of a FeedRow. DELIBERATELY EMPTY: its presence is

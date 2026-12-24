@@ -185,6 +185,9 @@ type DB interface {
 	// SetPriority sets or clears a workspace's priority; setting one moves the
 	// workspace to second-to-last within that priority.
 	SetPriority(ctx context.Context, id WorkspaceID, p *Priority) error
+	// SetDisabled records a workspace disabled as of AT, or enabled
+	// (disabled.go).
+	SetDisabled(ctx context.Context, id WorkspaceID, disabled bool, at time.Time) error
 	// SetBacklogged records whether a workspace sits in the roster's backlog;
 	// an unknown workspace is ErrNotFound.
 	SetBacklogged(ctx context.Context, id WorkspaceID, backlogged bool, at time.Time) error
@@ -397,6 +400,11 @@ type DB interface {
 	// daemon holds one handle for its whole life, so on an incumbent's boot
 	// each of them is an orphan whose owning process is gone.
 	ForeignLeases(ctx context.Context) ([]Lease, error)
+	// ReleaseStrandedHold releases a restart hold another daemon left on a
+	// workspace daemon serves (or, with unserved, one no daemon serves),
+	// answering whether it did. Whose hold it is and who serves the workspace
+	// are decided in the transaction that releases it.
+	ReleaseStrandedHold(ctx context.Context, hold LeaseID, daemon InstanceID, unserved bool) (bool, error)
 	// HandOffLease leaves a lease this handle took for the process a handover
 	// gives it to: Close no longer releases it.
 	HandOffLease(id LeaseID)
@@ -796,11 +804,11 @@ type DB interface {
 	// passed, putting it behind every merge the caller names as being worked
 	// on when it stands ahead of one, answering whether the mark changed.
 	ClearMergeColdGated(ctx context.Context, repo RepoKey, id WorkspaceID, workedOn []WorkspaceID) (bool, error)
-	// RequeueColdGatedMerge puts an admitted merge whose workspace parked at
+	// RequeueAdmittedMerge puts an admitted merge whose workspace parked at
 	// its cold gate back in line at its own place, waiting and marked, under
 	// a new ledger identity; a merge lease it still holds goes in the same
 	// transaction, with that lease's progress record.
-	RequeueColdGatedMerge(ctx context.Context, repo RepoKey, id WorkspaceID, lease, ledger LeaseID) error
+	RequeueAdmittedMerge(ctx context.Context, repo RepoKey, id WorkspaceID, lease, ledger LeaseID, coldGated bool) error
 	// RemoveMergeQueueEntry takes one entry off its queue with the cause it
 	// left for, through the one transition (leaveQueueInTx): a landing ends
 	// its request, any other cause keeps it off the queue.
@@ -1474,4 +1482,8 @@ type DB interface {
 	// than daemon and answers the rows it cleared. Only a daemon that runs
 	// alone on the host calls it: every other instance a row names is gone.
 	ReleaseOthersServing(ctx context.Context, daemon InstanceID) ([]ServingRelease, error)
+	// ReleaseEndedServing clears every serving row naming ended, a daemon
+	// instance that no longer runs, and answers the rows it cleared. The rows
+	// of every other instance stand.
+	ReleaseEndedServing(ctx context.Context, ended InstanceID) ([]ServingRelease, error)
 }

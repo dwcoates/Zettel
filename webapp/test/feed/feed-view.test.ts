@@ -3156,6 +3156,7 @@ describe("createFeedController: every row arm reaches its own drawing", () => {
       { case: "commandRefused", value: {} },
       ".stub-commandRefused",
     ],
+    ["workspaceDisabled", { case: "workspaceDisabled", value: {} }, ".stub-workspaceDisabled"],
   ];
 
   it.each(ARMS)("draws the %s arm", (name, arm, mark) => {

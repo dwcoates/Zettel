@@ -1079,6 +1079,18 @@ func validateSetWorkspaceBackloggedRequest(req *zettelv1.SetWorkspaceBackloggedR
 	return nil
 }
 
+// validateSetWorkspaceDisabledRequest is SetWorkspaceDisabledRequest's base
+// function: a workspace and the state asked for are both required.
+func validateSetWorkspaceDisabledRequest(req *zettelv1.SetWorkspaceDisabledRequest) *connect.Error {
+	if err := validateWorkspaceRef("workspace", req.GetWorkspace()); err != nil {
+		return err
+	}
+	if req.GetState() == nil {
+		return invalid("state", "a state arm is required")
+	}
+	return nil
+}
+
 // validateSetWorkspaceParentRequest is SetWorkspaceParentRequest's base
 // function: a workspace and the new target are both required, and a child_of
 // target names its parent.

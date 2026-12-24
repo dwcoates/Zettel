@@ -1391,6 +1391,9 @@ export const commandRefusedRow = (
     overrides,
   );
 
+export const workspaceDisabledRow = (text: string, overrides?: Partial<RowInit>): FeedRow =>
+  feedRow({ case: "workspaceDisabled", value: { notice: { text } } }, overrides);
+
 // ---- FeedMerge and FeedMergeTab -------------------------------------------
 
 export const MERGE_TAB_KINDS = [

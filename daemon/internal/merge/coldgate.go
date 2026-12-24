@@ -21,7 +21,7 @@ import (
 //     marked (wsm.SetMergeColdGated), and every admission decision reads the
 //     line through admissible, so merges behind it overtake it. A merge
 //     being worked on when the gate rises is taken off its run and put back
-//     at its own place, marked, under a new bubble (wsm.RequeueColdGatedMerge):
+//     at its own place, marked, under a new bubble (wsm.RequeueAdmittedMerge):
 //     it runs again from its start once it heads the queue again.
 //   - THE QUEUE ANSWERS THE GATE ITSELF (owner ruling, 2026-11-21). A gate
 //     stands on a queued merge's workspace whether it was raised live or
@@ -82,6 +82,10 @@ const (
 	// edgeStoodAfterFailedAnswer is the gate standing again because an
 	// answer to it failed: kept as a raise is, never answered by the queue.
 	edgeStoodAfterFailedAnswer
+	// edgeDisabled and edgeEnabled are the workspace disabled and enabled
+	// (disabled.go), ordered with its gate's edges.
+	edgeDisabled
+	edgeEnabled
 )
 
 // coldGateEdge is one edge of a workspace's cold gate, as the queue applies it.
@@ -162,6 +166,10 @@ func (o *orchestrator) applyColdGateEdge(ctx context.Context, edge coldGateEdge)
 		o.coldGateRetired(ctx, edge.ws)
 	case edgeBacklogged:
 		o.backloggedAtColdGate(ctx, edge.ws)
+	case edgeDisabled:
+		o.workspaceDisabled(ctx, edge.ws)
+	case edgeEnabled:
+		o.workspaceEnabled(ctx, edge.ws)
 	default:
 		panic(fmt.Sprintf("merge: cold gate edge kind %d names no edge", int(edge.kind)))
 	}
@@ -171,7 +179,8 @@ func (o *orchestrator) applyColdGateEdge(ctx context.Context, edge coldGateEdge)
 // requested is in nobody's line, a merge remediating out of line waits on its
 // repairing turn and is taken back at the head when it returns, and a merge
 // admitted with no run here is driven by another daemon: each is left as it
-// stands. A merge whose run is taken (running, suspended for its take-back,
+// stands. A merge a suspension handed on is its next owner's to keep in line
+// (errMergeHandedOn). A merge whose run is taken (running, suspended for its take-back,
 // or taken back to resume) is put back in line at its own place
 // (CauseColdGate). It answers whether the merge stands in line at the gate,
 // which is the merge whose gate the queue answers (compactQueuedColdGate).
@@ -221,7 +230,16 @@ func (o *orchestrator) coldGateRaised(ctx context.Context, ws ids.WorkspaceID) b
 		return false
 	}
 	if taken {
-		if err := o.dequeue(ctx, ws, CauseColdGate); err != nil {
+		err := o.dequeue(ctx, ws, CauseColdGate)
+		if errors.Is(err, errMergeHandedOn) {
+			// THE RAISE REACHES EVERY DAEMON WATCHING THE WORKSPACE'S SHIM,
+			// and a handover leaves several up: the one that owns the merge
+			// keeps it at its place, and answers its gate (2026-12-23: two
+			// daemons that had handed a merge on recorded this at ERROR).
+			log.Info(opColdGate, "the session parked at its cold gate after its merge was handed on; the daemon that owns the merge keeps it at its place", withField(fields, "cause", err.Error()))
+			return false
+		}
+		if err != nil {
 			log.Error(opColdGate, "could not put the merge of a workspace whose session parked at its cold gate back at its place in line", withField(fields, "error", err.Error()))
 			return false
 		}
@@ -305,6 +323,10 @@ func (o *orchestrator) leaveFailedColdGateStanding(ctx context.Context, ws ids.W
 func (o *orchestrator) answerQueuedColdGate(ctx context.Context, ws ids.WorkspaceID, fresh bool) {
 	log := o.log(ctx, ws)
 	fields := o.coldGateFields(ctx, ws)
+	if o.mergeDisabled(ctx, ws) {
+		log.Info(opColdGate, "the workspace is disabled; its cold gate is answered once it is enabled, and the merge waits at its place", fields)
+		return
+	}
 	o.coldMu.Lock()
 	if _, answering := o.coldAnswering[ws]; answering {
 		o.coldMu.Unlock()
@@ -387,6 +409,8 @@ func (o *orchestrator) settleColdAnswer(ctx context.Context, ws ids.WorkspaceID,
 		log.Info(opColdGate, "the cold gate of a queued merge's workspace was not answered: no gate stood, or the answer's re-open was abandoned; the merge stays at its place", fields)
 	case waited:
 		log.Error(opColdGate, "the cold gate of a merge's workspace could not be answered by a compaction; the merge turn waiting on the answer fails the merge, and the gate stands for the user", withField(fields, "error", err.Error()))
+	case o.mergeDisabled(ctx, ws):
+		log.Info(opColdGate, "the workspace was disabled while its cold gate was being answered; the merge waits at its place until it is enabled", withField(fields, "cause", err.Error()))
 	default:
 		log.Error(opColdGate, "the cold gate of a queued merge's workspace could not be answered by a compaction; the merge leaves its queue as failed, and the gate stands for the user", withField(fields, "error", err.Error()))
 		if err := o.dequeue(context.WithoutCancel(ctx), ws, CauseColdGateAnswerFailed); err != nil {

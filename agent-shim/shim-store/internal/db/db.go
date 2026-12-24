@@ -29,6 +29,7 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"io"
 	"net/url"
 	"os"
 	"path/filepath"
@@ -37,18 +38,20 @@ import (
 	"sync/atomic"
 	"time"
 
-	_ "modernc.org/sqlite"
+	"modernc.org/sqlite"
+	sqlite3 "modernc.org/sqlite/lib"
 	"zettel/logging/logsite"
 	"zettel/shim-store/internal/logging"
 )
 
-// SchemaVersion is the shape this binary creates. A database stamped at any
-// other value is DROPPED and recreated.
+// SchemaVersion is the shape this binary creates. A database stamped at a lower
+// value is deleted and recreated, and one stamped at a higher value is set aside
+// for the build that wrote it (OpenWithOptions).
 //
 // IT IS NOT A MIGRATION LINEAGE. There is no ALTER anywhere in this package
 // and there never will be: the store is nuked, never migrated, so the version
 // answers exactly one question — "did this binary create what is on disk?" —
-// and the only remedy for "no" is to recreate it.
+// and for "no" this binary starts a new database.
 //
 // AN INDEX IS NOT A SHAPE CHANGE, SO ADDING ONE NEVER BUMPS THIS. Bumping it
 // would nuke the owner's database to add a lookup structure SQLite can build
@@ -260,8 +263,8 @@ type Options struct {
 }
 
 // Open opens (creating if absent) the store database at path with WAL enabled
-// and brings it to SchemaVersion, dropping whatever is there if it does not
-// already match.
+// and brings it to SchemaVersion, or fails. What becomes of a database that
+// does not match is said where the first attempt fails.
 //
 // The slow-query threshold is resolved from the environment here. A malformed
 // value aborts the open rather than running the shipped default underneath an
@@ -414,9 +417,31 @@ func OpenWithOptions(path string, log *logging.Logger, opts Options) (*DB, error
 	}
 
 	dsns := poolDSNs{write: writeDSN, read: readDSN, checkpoint: checkpointDSN}
-	d, err := openAt(dsns, path, log, opts, clock)
+	d, err := openFirst(dsns, path, log, opts, clock)
 	if err == nil {
 		return finishOpen(d, log, path, opts)
+	}
+	// DAMAGE IS BELIEVED ONLY ONCE THE FILES CAN BE READ AND SQLITE SAYS IT AGAIN.
+	// A read the drive failed inside a statement (EIO) reaches the caller as
+	// SQLITE_CORRUPT, the code of a damaged file, so the first word alone would move
+	// a whole database out of its place for one failed read.
+	if unreadableDatabase(err) && isRegularFile(path) {
+		// The socket is absent while a large file is read, and the second try may
+		// fail for another reason, so the first one's word is recorded here.
+		log.Log(logging.Fields{Operation: "store.db.open", DatabasePath: path},
+			"SQLite calls the database damaged, so its files are read to the end and it is opened once more: {cause}", logging.Values{"cause": err.Error()})
+		if readErr := readThrough(path); readErr != nil {
+			failed := errors.Join(err, readErr)
+			log.Log(logging.Fields{Operation: "store.db.open", DatabasePath: path, Level: "error", ErrorCause: failed.Error()},
+				"the database could not be opened, and its files are left as they are, because reading them fails: {cause}", logging.Values{"cause": failed.Error()})
+			return nil, failed
+		}
+		said := err
+		if d, err = openFirst(dsns, path, log, opts, clock); err == nil {
+			log.Log(logging.Fields{Operation: "store.db.open", DatabasePath: path, Level: "error", ErrorCause: said.Error()},
+				"the database was called damaged once and opened at the second try, so a read of it failed in passing: {cause}", logging.Values{"cause": said.Error()})
+			return finishOpen(d, log, path, opts)
+		}
 	}
 
 	// A FAILED IN-PLACE INDEX BUILD NEVER REACHES THE NUKE. The database it
@@ -429,82 +454,63 @@ func OpenWithOptions(path string, log *logging.Logger, opts Options) (*DB, error
 		return nil, err
 	}
 
-	// THE FILE IS IN THE WAY, SO IT GOES. A --db path this binary cannot even
-	// read as a database is the SAME situation as a schema this binary did not
-	// create, and the store answers BOTH the same way: it REMOVES the file and
-	// its WAL siblings and creates a fresh one. The store holds a cache of what
-	// the vendor and the shim already know how to produce again, so a file worth
-	// nothing costs an unlink to be rid of. Refusing to boot instead would wedge
-	// the service permanently on a truncated file or a half-written copy — an
-	// outage that needs a human with a shell, in exchange for preserving bytes
-	// nobody can read.
+	// ONLY WHAT THIS BINARY CANNOT SERVE LEAVES ITS PLACE, and that is SQLite
+	// saying that the file is damaged or no database, or a schema this binary did
+	// not create. Every other failure (a full disk, a lock another process holds, a
+	// read the drive failed) says nothing about the file. So the open fails, and
+	// what is on disk stays.
 	//
-	// AN UNLINK, NEVER A DROP. Emptying a foreign schema with DROP TABLE walks
-	// every page of whatever was in it: a real deploy met an 11.5 GB events.db
-	// stamped at a superseded version, and the DROP ran for minutes with the
-	// socket absent while the deploy gave up waiting for it and left the rest of
-	// the stack un-bounced. Removing the file is O(1) however large the thing
-	// being discarded is, which is the whole point of a store that is nuked
-	// rather than migrated.
-	//
-	// ONLY ONCE, AND ONLY FOR THAT. A second failure after a clean recreate is a
-	// real problem — an unwritable directory, a full disk — and is returned.
-	//
-	// AND ONLY FOR A REGULAR FILE. Unlinking whatever happens to sit at an
-	// operator-supplied path is how a service deletes somebody's data: a
-	// directory at --db is a misconfiguration to report, not a database to
-	// replace, and removing it would silently destroy whatever it contained.
-	// The mode is proved before anything is removed, exactly as the listener
-	// proves a socket's mode before reclaiming it.
+	// THE RECORDS CANNOT BE PRODUCED AGAIN. The sidecar reads the vendor's
+	// transcripts again, but no producer has the stream-plane rows any more, nor a
+	// conversation whose transcript the vendor has purged.
+	var mismatch *schemaMismatchError
+	mismatched := errors.As(err, &mismatch)
+	if !mismatched && !unreadableDatabase(err) {
+		log.Log(logging.Fields{Operation: "store.db.open", DatabasePath: path, Level: "error", ErrorCause: err.Error()},
+			"the database could not be opened, and its files are left as they are, because nothing says that they are damaged: {cause}", logging.Values{"cause": err.Error()})
+		return nil, err
+	}
+	// AND ONLY A REGULAR FILE. Moving whatever happens to sit at an
+	// operator-supplied path is how a service loses somebody's data: a symlink or a
+	// device at --db is a misconfiguration to report, not a database to replace.
 	if !isRegularFile(path) {
 		log.Log(logging.Fields{Operation: "store.db.open", DatabasePath: path, Level: "error", ErrorCause: err.Error()},
 			"the database path cannot be opened and is not a regular file, so it will not be replaced: {cause}", logging.Values{"cause": err.Error()})
 		return nil, err
 	}
-	// WHAT LEVEL A NUKE IS RECORDED AT DEPENDS ON WHOSE DATABASE IT WAS.
-	//
-	// A stamp BELOW SchemaVersion is a version this binary superseded, and
-	// meeting one is the ordinary outcome of a deploy that bumped the schema:
-	// the store is a cache with no retention during development (owner ruling
-	// 2026-09-13), so recreating it is the documented convention working, not a
-	// defect. It is recorded at INFO, naming both versions, because the fact
-	// that the database was replaced is worth having and the fact that it
-	// HAPPENED is not a fault. Held at warn, every schema bump put a warning in
-	// the owner's log for doing exactly what it is supposed to do (found
-	// version=5, want version=6, 2026-09-13 16:03:25).
-	//
-	// ANYTHING ELSE IS AN ERROR, and still nuked. A stamp AT OR ABOVE this
-	// binary's is a database this binary cannot have created — a newer store
-	// was here, or the same version carries a shape this one did not write —
-	// and a file this binary cannot read at all is damaged. Neither is a
-	// convention; both discard data that nothing planned to discard.
-	var mismatch *schemaMismatchError
-	switch {
-	case errors.As(err, &mismatch) && supersededVersion(mismatch.version):
+	// NEVER A DROP. Emptying a schema with DROP TABLE walks every page of whatever
+	// was in it: a real deploy met an 11.5 GB events.db stamped at a superseded
+	// version, and the DROP ran for minutes with the socket absent while the deploy
+	// gave up waiting for it and left the rest of the stack un-bounced. Removing or
+	// renaming the file is O(1) however large it is.
+	if mismatched && supersededVersion(mismatch.version) {
+		// A SUPERSEDED VERSION IS DELETED, at INFO. A stamp BELOW SchemaVersion is
+		// the ordinary outcome of a deploy that bumped the schema, and there is no
+		// retention during development (owner ruling 2026-09-13), so this is the
+		// documented convention working. Held at warn, every schema bump put a
+		// warning in the owner's log for doing exactly what it is supposed to do
+		// (found version=5, want version=6, 2026-09-13 16:03:25).
 		log.Log(logging.Fields{Operation: "store.db.schema", DatabasePath: path, Table: "schema_meta"},
 			"the on-disk schema is a superseded version (found version={found_version} tables={found_tables}, want version={want_version} tables={want_tables}) — removing the database file and its WAL siblings and recreating; the store is nuked, never migrated",
 			logging.Values{"found_version": mismatch.version, "found_tables": mismatch.tables, "want_version": SchemaVersion, "want_tables": schemaTables})
-	case errors.As(err, &mismatch):
-		log.Log(logging.Fields{Operation: "store.db.schema", DatabasePath: path, Table: "schema_meta", Level: "error"},
-			"on-disk schema was not created by this binary and is not a version it superseded (found version={found_version} tables={found_tables}, want version={want_version} tables={want_tables}) — removing the database file and its WAL siblings and recreating; the store is nuked, never migrated",
-			logging.Values{"found_version": mismatch.version, "found_tables": mismatch.tables, "want_version": SchemaVersion, "want_tables": schemaTables})
-	default:
-		log.Log(logging.Fields{Operation: "store.db.schema", DatabasePath: path, Table: "schema_meta", Level: "error", ErrorCause: err.Error()},
-			"the database file cannot be read by this binary ({cause}) — removing it and its WAL siblings and recreating; the store is nuked, never migrated", logging.Values{"cause": err.Error()})
+		if removeErr := removeDatabaseFiles(path); removeErr != nil {
+			log.Log(logging.Fields{Operation: "store.db.open", DatabasePath: path, Level: "error", ErrorCause: removeErr.Error()},
+				"removing the superseded database failed: {cause}", logging.Values{"cause": removeErr.Error()})
+			return nil, removeErr
+		}
+	} else if err := setAsideDatabase(log, path, clock(), err, asideFilesFor(opts)); err != nil {
+		return nil, err
 	}
-	if removeErr := removeDatabaseFiles(path); removeErr != nil {
-		log.Log(logging.Fields{Operation: "store.db.open", DatabasePath: path, Level: "error", ErrorCause: removeErr.Error()},
-			"removing the superseded database failed: {cause}", logging.Values{"cause": removeErr.Error()})
-		return nil, removeErr
-	}
+	// ONLY ONCE. A second failure, over a path with nothing at it, is a real
+	// problem — an unwritable directory, a full disk — and is returned.
 	d, err = reopenAfterNuke(dsns, path, log, opts, clock)
 	if err != nil {
 		// THE RECREATE IS THE LAST RESORT, so its failure is stated here rather
 		// than left to whatever the caller does with the error: at this point
-		// the superseded file has already been unlinked and there is no
+		// the file that was here has already gone from its place and there is no
 		// database at all.
 		log.Log(logging.Fields{Operation: "store.db.schema", DatabasePath: path, Table: "schema_meta", Level: "error", ErrorCause: err.Error()},
-			"the database could not be recreated at version={version} after the superseded file was removed: {cause}", logging.Values{"version": SchemaVersion, "cause": err.Error()})
+			"the database could not be recreated at version={version} after the file before it was removed or set aside: {cause}", logging.Values{"version": SchemaVersion, "cause": err.Error()})
 		return nil, err
 	}
 	return finishOpen(d, log, path, opts)
@@ -539,11 +545,54 @@ func syncFirstWhenUnsynced(opts Options, pragmas []string) []string {
 
 // reopenAfterNuke is openAt, reached through a variable so a test can construct
 // the one failure the filesystem will not hold still for: a recreate that fails
-// AFTER the superseded file has already been unlinked. Every path that could
+// AFTER the file before it has already left its place. Every path that could
 // make the real open fail (a read-only directory, a full disk) also makes the
 // unlink fail, which is a different branch, so the record on this one would
 // otherwise be untested.
 var reopenAfterNuke = openAt
+
+// openFirst is openAt too, for Open's first attempt: a test cannot have a disk
+// fill up or a drive fail, nor wait out the bound on another process's lock.
+var openFirst = openAt
+
+// sqliteCode is the primary result code of the SQLite error in err, and false
+// when there is none.
+func sqliteCode(err error) (int, bool) {
+	var failed *sqlite.Error
+	if !errors.As(err, &failed) {
+		return 0, false
+	}
+	return failed.Code() & 0xff, true
+}
+
+// unreadableDatabase reports whether err is SQLite saying that the file is no
+// database, or a damaged one.
+func unreadableDatabase(err error) bool {
+	code, _ := sqliteCode(err)
+	return code == sqlite3.SQLITE_NOTADB || code == sqlite3.SQLITE_CORRUPT
+}
+
+// readThrough reads the database at path and its log to their ends, past SQLite,
+// whose code does not tell a read that failed from one that found damage. It is
+// called with no connection open: closing a file drops this process's locks on it.
+func readThrough(path string) error {
+	buffer := make([]byte, 1<<20)
+	for _, suffix := range []string{"", "-wal"} {
+		file, err := os.Open(path + suffix)
+		if suffix != "" && errors.Is(err, os.ErrNotExist) {
+			continue
+		}
+		if err != nil {
+			return storagef(err, "reading the database's files")
+		}
+		// The two wrappers hide the shortcuts that would ignore the buffer.
+		_, err = io.CopyBuffer(struct{ io.Writer }{io.Discard}, struct{ io.Reader }{file}, buffer)
+		if err := errors.Join(err, file.Close()); err != nil {
+			return storagef(err, "reading %q", path+suffix)
+		}
+	}
+	return nil
+}
 
 // finishOpen records the ready state. It is the one exit both the first attempt
 // and the post-nuke attempt take.
@@ -651,7 +700,7 @@ func openPool(dsn string, maxOpen int, what string) (*sql.DB, error) {
 
 // isRegularFile reports whether the path is an ordinary file this store may
 // replace. A directory, a device, a symlink to either — anything that is not a
-// plain file — is somebody else's, and is never removed.
+// plain file — is somebody else's, and is never moved or removed.
 func isRegularFile(path string) bool {
 	info, err := os.Lstat(path)
 	return err == nil && info.Mode().IsRegular()
@@ -948,6 +997,16 @@ var lineageIndexes = []struct{ name, ddl string }{
 // as Go instead (`backfillRows`): SQL cannot open a frame, so the rows are
 // read and decoded in the same transaction as the create. It runs exactly when
 // a SQL backfill would.
+//
+// A BUILD THAT DOES NOT KNOW A TABLE KEEPS THE DATABASE, and leaves the table
+// alone. A failed deploy puts the previous build back onto a database the new
+// one has already added its table to, and recreating the database there would
+// lose every stream-plane row. So two things must hold of every table added
+// here, and adding one is the moment to check them:
+//   - the build before it must read and write the other tables correctly
+//     without it, whatever the new build had already stored in them;
+//   - its own reader must survive rows written while an older build ran. The
+//     table is on disk by then, so its backfill does not run a second time.
 var inPlaceTables = []struct {
 	name, ddl, backfill string
 	backfillRows        func(context.Context, *sql.Tx) error
@@ -1069,26 +1128,42 @@ func (e *indexMigrationError) Unwrap() error { return e.err }
 // compared against what is on disk so a database carrying the RIGHT version
 // stamp on the WRONG shape — a half-applied create, a hand-edited file, a
 // binary that crashed between DROP and CREATE — is nuked rather than trusted.
+// A database that lacks one of these is that shape. One that holds a table
+// besides them is not (compareTables).
 var schemaTables = []string{"agent", "ask_line", "cursor", "cursor_conversion", "detached_work", "entry", "entry_place", "peer_delivery", "residue_shapes", "schema_meta", "shell_run_claim", "turn_line", "turn_prompt", "vendor_task", "workflow", "write_ledger"}
 
-// shapeTables is a table set with the in-place tables taken out: the part of a
-// database's shape that must match EXACTLY, because the in-place tables are the
-// ones a database this binary created may still lack.
-func shapeTables(tables []string) []string {
-	out := make([]string, 0, len(tables))
-	for _, table := range tables {
-		inPlace := false
-		for _, t := range inPlaceTables {
-			if t.name == table {
-				inPlace = true
-				break
-			}
-		}
-		if !inPlace {
-			out = append(out, table)
+// compareTables sets a database's tables against the ones this build knows.
+//
+// MISSING are the tables this build cannot serve without and the database does
+// not hold; one of them makes the file a shape this build did not create. An
+// in-place table is never among them, because a database this build created may
+// still lack one, and ensureInPlaceTables adds it.
+//
+// UNKNOWN are the tables this build has never heard of. They do not make the
+// file foreign: under this build's own SchemaVersion they can only be in-place
+// tables a LATER build added, which a rollback leaves behind.
+func compareTables(onDisk []string) (missing, unknown []string) {
+	for _, table := range schemaTables {
+		if !contains(onDisk, table) && !isInPlaceTable(table) {
+			missing = append(missing, table)
 		}
 	}
-	return out
+	for _, table := range onDisk {
+		if !contains(schemaTables, table) {
+			unknown = append(unknown, table)
+		}
+	}
+	return missing, unknown
+}
+
+// isInPlaceTable reports whether NAME is one of inPlaceTables.
+func isInPlaceTable(name string) bool {
+	for _, table := range inPlaceTables {
+		if table.name == name {
+			return true
+		}
+	}
+	return false
 }
 
 // supersededVersion reports whether an on-disk stamp names a schema THIS
@@ -1101,7 +1176,7 @@ func supersededVersion(onDisk int) bool { return onDisk > 0 && onDisk < SchemaVe
 // schemaMismatchError is an on-disk shape this binary did not create. It is
 // NOT a storage failure and nothing outside Open ever sees it: it is the signal
 // that carries what was found up to the one layer that owns the file, so that
-// layer can discard the file itself.
+// layer can take the file out of the way.
 //
 // IT DOES NOT WRAP ErrStorage. Nothing is wrong with the database; it is simply
 // somebody else's, and classing it as a storage fault would put a routine
@@ -1119,25 +1194,33 @@ func (e *schemaMismatchError) Error() string {
 // ensureSchema brings the database to SchemaVersion, or reports that the file
 // underneath it has to go.
 //
-// THERE IS NO MIGRATION AND THERE IS NO BACKFILL. The store holds a cache of
-// what the vendor and the shim already know how to produce again, so a shape
-// this binary did not create is worth exactly nothing. Writing an ALTER here
-// would be the first half of a compatibility surface the whole design exists to
-// not have.
+// THERE IS NO MIGRATION AND THERE IS NO BACKFILL. That is a decision for the time
+// of development (owner ruling 2026-09-13), and not because the rows are worth
+// nothing: the stream-plane rows, and every conversation whose transcript the
+// vendor has purged, exist nowhere else. Writing an ALTER here would be the first
+// half of a compatibility surface the whole design exists to not have.
 //
 // AND THERE IS NO DROP EITHER. This function does not empty a foreign database
 // in place: DROP TABLE walks every page of whatever it discards, which on a
 // large events.db is minutes of boot with no socket. It returns a
-// schemaMismatchError and Open unlinks the file, which costs the same whatever
-// the file weighs.
+// schemaMismatchError and Open unlinks or renames the file, which costs the same
+// whatever the file weighs.
 func (d *DB) ensureSchema(ctx context.Context, path string) error {
 	current, tables, err := d.inspectSchema(ctx)
 	if err != nil {
-		d.log.Log(logging.Fields{Operation: "store.db.schema", DatabasePath: path, Table: "schema_meta", Level: "error", ErrorCause: err.Error()},
-			"reading the on-disk schema failed: {cause}", logging.Values{"cause": err.Error()})
+		// Open records it, with what it makes of it.
 		return err
 	}
-	if current == SchemaVersion && slicesEqual(shapeTables(tables), shapeTables(schemaTables)) {
+	missing, unknown := compareTables(tables)
+	if current == SchemaVersion && len(missing) == 0 {
+		if len(unknown) != 0 {
+			// A LATER BUILD WAS HERE, and a failed deploy put this one back. Its
+			// tables stand beside the rows this build reads and change none of
+			// them, so they are named and left alone (inPlaceTables).
+			d.log.Log(logging.Fields{Operation: "store.db.schema", DatabasePath: path, Table: "sqlite_master"},
+				"the database holds tables this build does not know, and they are left alone unknown_tables={unknown_tables} version={version}",
+				logging.Values{"unknown_tables": unknown, "version": current})
+		}
 		d.log.LogVerbose(logging.Fields{Operation: "store.db.schema", DatabasePath: path, Table: "schema_meta"},
 			"schema already current version={version}", logging.Values{"version": current})
 		if err := d.ensureInPlaceTables(ctx, path, tables); err != nil {
@@ -1149,16 +1232,15 @@ func (d *DB) ensureSchema(ctx context.Context, path string) error {
 	// launch on a new machine, every test process, and every reopen after Open
 	// removed a superseded file — arrives here with no tables at all, and
 	// warning about it would bury the one case that genuinely deserves the
-	// weight: a shape this binary did not create being DISCARDED with whatever
-	// was in it. Open emits that warning, because Open is what discards it.
+	// weight: a shape this binary did not create leaving its place with whatever
+	// was in it. Open records that, because Open is what moves it.
 	if len(tables) != 0 {
 		return &schemaMismatchError{version: current, tables: tables}
 	}
 	d.log.Log(logging.Fields{Operation: "store.db.schema", DatabasePath: path, Table: "schema_meta"},
 		"no schema on disk; creating it at version={version} tables={tables}", logging.Values{"version": SchemaVersion, "tables": schemaTables})
 	if err := d.createSchema(ctx); err != nil {
-		d.log.Log(logging.Fields{Operation: "store.db.schema", DatabasePath: path, Table: "schema_meta", Level: "error", ErrorCause: err.Error()},
-			"creating the schema failed: {cause}", logging.Values{"cause": err.Error()})
+		// Open records this one too.
 		return err
 	}
 	d.log.Log(logging.Fields{Operation: "store.db.schema", DatabasePath: path, Table: "schema_meta"},
@@ -1194,19 +1276,27 @@ func (d *DB) inspectSchema(ctx context.Context) (int, []string, error) {
 	if !contains(tables, "schema_meta") {
 		return 0, tables, nil
 	}
-	var version int
-	switch err := d.sql.QueryRowContext(ctx, `SELECT version FROM schema_meta LIMIT 1`).Scan(&version); {
-	case err == nil:
-		return version, tables, nil
-	case errors.Is(err, sql.ErrNoRows):
-		// The table exists and claims nothing. Unstamped is not current.
-		return 0, tables, nil
-	default:
-		// A `schema_meta` whose shape this binary cannot even read is exactly
-		// the case the nuke exists for, so it is reported as version 0 rather
-		// than failing the open.
+	var stamped any
+	err = d.sql.QueryRowContext(ctx, `SELECT version FROM schema_meta LIMIT 1`).Scan(&stamped)
+	// The table exists and claims nothing. Unstamped is not current.
+	if errors.Is(err, sql.ErrNoRows) {
 		return 0, tables, nil
 	}
+	// A `schema_meta` without a version this binary can read is a shape it did not
+	// create, so it is reported as version 0. SQLite answers a missing column with
+	// its general error, and a read that failed for any other reason says nothing
+	// about the shape.
+	if code, _ := sqliteCode(err); code == sqlite3.SQLITE_ERROR {
+		return 0, tables, nil
+	}
+	if err != nil {
+		return 0, nil, storagef(err, "reading the schema's version")
+	}
+	version, whole := stamped.(int64)
+	if !whole {
+		return 0, tables, nil
+	}
+	return int(version), tables, nil
 }
 
 // createSchema applies schemaDDL to an EMPTY database, stamping the version in
@@ -1403,18 +1493,6 @@ func contains(haystack []string, needle string) bool {
 		}
 	}
 	return false
-}
-
-func slicesEqual(a, b []string) bool {
-	if len(a) != len(b) {
-		return false
-	}
-	for i := range a {
-		if a[i] != b[i] {
-			return false
-		}
-	}
-	return true
 }
 
 // queryError records one database failure exactly once, at its owning layer,

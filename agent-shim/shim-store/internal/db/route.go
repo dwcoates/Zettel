@@ -833,6 +833,34 @@ func activityIsConsequence(activity *conversationv1.AgentActivity) bool {
 	return activityArmIn(activity, consequenceArmNames)
 }
 
+// progressArmNames is the arm every tool kind relays the vendor's per-call beat
+// on (conversation.v1 AgentToolCallProgress).
+var progressArmNames = map[string]bool{
+	"progress": true,
+}
+
+// activityIsProgress reports whether an activity is a report of work still
+// going: the `update` arm of a response, a thinking block or a subagent, or the
+// `progress` arm of any tool.
+//
+// THE `update` ARMS ARE NAMED BY KIND, never read by name as the others here
+// are. What this answers is whether the write's id is one vendor message's own
+// uuid, which no restarted shim mints again (displaced.go), and that is a fact
+// about these producers, not about the word: a new unit with an `update` arm is
+// not progress until its id is known to come from a message of its own.
+func activityIsProgress(activity *conversationv1.AgentActivity) bool {
+	var update bool
+	switch item := activity.GetItem().(type) {
+	case *conversationv1.AgentActivity_Response:
+		_, update = item.Response.GetResult().(*conversationv1.AgentResponse_Update)
+	case *conversationv1.AgentActivity_Thinking:
+		_, update = item.Thinking.GetResult().(*conversationv1.AgentThinking_Update)
+	case *conversationv1.AgentActivity_Subagent:
+		_, update = item.Subagent.GetResult().(*conversationv1.AgentSubagent_Update)
+	}
+	return update || activityArmIn(activity, progressArmNames)
+}
+
 // activityArmIn reports whether an activity's item has an arm set whose name
 // is in NAMES, in whatever vocabulary that item kind uses.
 func activityArmIn(activity *conversationv1.AgentActivity, names map[string]bool) bool {

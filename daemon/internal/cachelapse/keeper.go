@@ -561,6 +561,12 @@ func (k *Keeper) VisibilityChanged(ws ids.WorkspaceID) {
 	k.enqueue(edge{ws: ws, why: "the workspace was backlogged, shown, selected or deselected"})
 }
 
+// DisabledChanged is WS disabled or enabled, already recorded: its cadence is
+// reconciled. It never blocks.
+func (k *Keeper) DisabledChanged(ws ids.WorkspaceID) {
+	k.enqueue(edge{ws: ws, why: "the workspace was disabled or enabled"})
+}
+
 // ClosureChanged is a close or a reopen of WS, already recorded: its cadence
 // is reconciled. It never blocks.
 func (k *Keeper) ClosureChanged(ws ids.WorkspaceID) {

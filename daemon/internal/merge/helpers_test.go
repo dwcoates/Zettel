@@ -2331,10 +2331,10 @@ func (f *fakeDB) ClearMergeColdGated(_ context.Context, repo wsm.RepoKey, id ids
 	return true, nil
 }
 
-// RequeueColdGatedMerge puts an admitted entry back where it stands, waiting
+// RequeueAdmittedMerge puts an admitted entry back where it stands, waiting
 // and marked under LEDGER, with LEASE and its progress when one is named, as
 // the durable queue does.
-func (f *fakeDB) RequeueColdGatedMerge(_ context.Context, repo wsm.RepoKey, id ids.WorkspaceID, lease, ledger wsm.LeaseID) error {
+func (f *fakeDB) RequeueAdmittedMerge(_ context.Context, repo wsm.RepoKey, id ids.WorkspaceID, lease, ledger wsm.LeaseID, coldGated bool) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	if f.coldGateErr != nil {
@@ -2362,7 +2362,7 @@ func (f *fakeDB) RequeueColdGatedMerge(_ context.Context, repo wsm.RepoKey, id i
 		}
 	}
 	f.queues[repo][at].State = wsm.MergeQueued
-	f.queues[repo][at].ColdGated = true
+	f.queues[repo][at].ColdGated = coldGated
 	f.queues[repo][at].Ledger = ledger
 	return nil
 }
@@ -3632,6 +3632,7 @@ func (q *fakeQueue) Editing(ids.WorkspaceID) (promptqueue.Edit, bool) {
 func (q *fakeQueue) Fold(context.Context, ids.WorkspaceID, ids.TurnID, ids.TurnID) error {
 	return nil
 }
+func (q *fakeQueue) DriveWaiting(context.Context, ids.WorkspaceID) error      { return nil }
 func (q *fakeQueue) ReviveForSettings(context.Context, ids.WorkspaceID) error { return nil }
 
 func (q *fakeQueue) SubmitSessionAct(context.Context, ids.WorkspaceID, promptqueue.Act) error {

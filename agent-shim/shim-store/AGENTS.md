@@ -207,11 +207,17 @@ overwrites their real `shim-store.build.json`.
 - `write_ledger` — one row per write APPLIED AND STILL RE-READABLE (`write_id`
   PK, `upsert_key`, `write_seq`, `applied_at_ms`, `source_file_id`,
   `source_offset`), written in the same transaction as the row it applied and
-  swept once it falls past the retention window below. **ABSORPTION ASKS THIS TABLE, NEVER `entry.write_id`.** `entry` holds
-  only the LATEST write applied to a row, so probing it answered "is this the
-  write that currently owns the row?" — and a producer replaying w1 after w2
-  settled the same `upsert_key` read as never-seen, overwrote the newer content
-  and bumped `write_seq`, re-delivering the regression to every live watcher.
+  swept once it falls past the retention window below. **ABSORPTION ASKS THIS
+  TABLE AND `entry.write_id` TOGETHER** (`absorbedSQL`). `entry` holds only the
+  LATEST write applied to a row, so probing it alone answered "is this the write
+  that currently owns the row?" — and a producer replaying w1 after w2 settled
+  the same `upsert_key` read as never-seen, overwrote the newer content and
+  bumped `write_seq`, re-delivering the regression to every live watcher. The
+  entry is asked, for stream-plane rows, because a LATER build may leave a write
+  out of the ledger while its row names it, and a rollback hands this build that
+  database. A write that takes a row therefore records the id it displaces if
+  the ledger lacks it, unless it was progress (`rememberDisplaced`,
+  `internal/db/displaced.go`).
 - `detached_work` — **THE JOIN AND NOTHING ELSE**: `work_id`, `kind`,
   `origin_unit`, `owner_agent`, `announced_at_ms`, `ended_at_ms`, `terminal`.
   The announcement itself is a page line and is the one durable copy of what was
@@ -395,8 +401,9 @@ only rows past its mark), takes the bulk write slot per batch, bumps no
 
 ### The store is NUKED, never migrated
 
-`db.Open` checks `schema_meta.version`; any mismatch, or any pre-existing table
-set that differs, REMOVES THE DATABASE FILE and creates a fresh one. There is no
+`db.Open` checks `schema_meta.version`; at any mismatch, or a pre-existing table
+set that differs, the file leaves its place and a fresh one is created. A
+SUPERSEDED version is deleted. Everything else is SET ASIDE, below. There is no
 `ALTER`, ever, and no migration code. Writing migration code, or preserving a
 stored shape on durable-compatibility grounds, is forbidden.
 
@@ -407,20 +414,34 @@ socket listening, and the deploy of the day gave up waiting for `store.sock` and
 left the sidecar and the runtime un-bounced. Unlinking costs the same whatever the
 file weighs, so `ensureSchema` never drops: it returns a `schemaMismatchError`
 naming what it found, and `Open` — the layer that owns the file — closes the
-handle, removes the file with its siblings, and reopens onto an empty one. The
-mismatch is recorded ONCE, from `Open`, naming the found version and table set
-and saying the file was removed.
+handle, removes or renames the file with its siblings, and reopens onto an empty
+one. The mismatch is recorded ONCE, from `Open`, naming the found version and table
+set and what became of the file.
 
 **WHOSE DATABASE IT WAS DECIDES THE LEVEL.** A stamp BELOW `SchemaVersion` is a
 version this binary superseded, and meeting one is what an ordinary deploy that
 bumped the schema does; with no retention during development (owner ruling
-2026-09-13), recreating it is the convention working, so it is INFO naming both
-versions. Everything else is ERROR and still nuked: a stamp at or above this
+2026-09-13), deleting it is the convention working, so it is INFO naming both
+versions. Everything else is ERROR and set aside: a stamp at or above this
 binary's is a database it cannot have created (a newer store was here, or the
 same version carries a shape this one did not write), a database with no
-`schema_meta` at all is somebody else's file, and a file this binary cannot read
-is damaged. A recreate that fails after the superseded file has been unlinked is
-ERROR too — there is no database at all at that point.
+`schema_meta` at all is somebody else's file, and one SQLite calls damaged may
+still hold most of its rows. A recreate that fails after the file has left its
+place is ERROR too — there is no database at all at that point.
+
+**SET ASIDE MEANS RENAMED, AND NOTHING DELETES IT BY ITSELF** (`setaside.go`). The
+file, its `-wal`, `-shm` and `-journal` become `events.db.set-aside-<UTC time>` and
+that name's own, so SQLite still opens them as one database. A name in use is never
+taken. The ERROR names the new path and its size, and a person deletes the files
+once they are done with them. `bin/store-reset.sh` leaves them.
+
+- **PUTTING ONE BACK** helps only after its repair, or under the build that wrote it;
+  otherwise the next start sets it aside again. Stop the sidecar and the store, move
+  the new `events.db` away WITH its `-wal`, `-shm` and `-journal`, and only then give
+  the old files their names. A log left there would be replayed into the old database.
+- **ITS LOG IS OFTEN IN THE FILE ALREADY**: the attempt to open the database ends with
+  SQLite's own close, which copies the log into the file. Of a log that is damaged
+  too, only the frames before the damage are copied, and the rest goes with the log.
 
 ### An index is built in place, never by a version bump
 
@@ -458,19 +479,33 @@ rebuilt or rewritten, and a database carrying every index is left untouched.
   another: one row per (vendor task id, run), written from
   `store.v1.EntryBatch.shell_run_claims` and answered by
   `GetShellRunClaims`, whose `owner` names the book holding the run's own
-  `activity:` row and is unset while no producer has written it. The shape check compares the table set with the
-  in-place tables taken out (`shapeTables`), because a database this binary
-  created may still lack them.
+  `activity:` row and is unset while no producer has written it. The shape check
+  (`compareTables`) never counts an in-place table as missing, because a
+  database this binary created may still lack one.
+- **A TABLE THIS BUILD DOES NOT KNOW IS LEFT ALONE, AND THE DATABASE IS KEPT.** A
+  failed deploy puts the previous store build back onto a database the new one
+  has already added its in-place tables to. That build used to read them as a
+  foreign shape and delete the file, with every stream-plane row in it. At its
+  own `SchemaVersion` it now names the unknown tables once, at INFO, and opens. A
+  database MISSING a table it needs is still nuked.
+- **EVERY IN-PLACE TABLE MUST THEREFORE SURVIVE A ROLLBACK.** Before adding one,
+  check both:
+  - the build now deployed reads and writes every other table correctly
+    without it, whatever the new build has already left out of them or put in
+    them. Where it does not, the older build is taught first, and the table lands
+    only once that build has DEPLOYED;
+  - the table's reader is right about rows an older build wrote after the table
+    was made. The table is on disk by then, so its backfill never runs for them.
 - **ADDING ONE.** Append to `lineageIndexes` (or a sibling list applied the same
   way) with a comment naming the statement it serves; do not edit `schemaDDL`
   for it and do not bump the version.
 
 ### Throwing the database away on purpose: `bin/store-reset.sh`
 
-THE STORE NEEDS NO RETENTION DURING DEVELOPMENT (owner ruling 2026-09-13), and
-everything in `events.db` is re-derivable — the sidecar re-reads the vendor's
-transcripts from offset zero once its `cursor` rows are gone, and the shim
-re-observes the live stream. So a store that has grown past what its host wants
+THE STORE NEEDS NO RETENTION DURING DEVELOPMENT (owner ruling 2026-09-13). A reset
+LOSES RECORDS: the sidecar re-reads the vendor's transcripts from offset zero once
+its `cursor` rows are gone, but the stream-plane rows and every conversation whose
+transcript the vendor has purged are gone for good. Still, a store that has grown past what its host wants
 to carry is THROWN AWAY, never pruned: `../../bin/store-reset.sh` stops the
 sidecar and the store, removes `events.db` with its `-wal`/`-shm` siblings, then
 starts the store, waits for `store.sock`, and starts the sidecar.
@@ -497,16 +532,29 @@ starts the store, waits for `store.sock`, and starts the sidecar.
   through `ZETTEL_LAUNCHCTL` and a fixture `XDG_CACHE_HOME`, so no test run
   can ever reach the live launchd or the live database.
 
-**A `--db` FILE THAT IS NOT A DATABASE IS IN THE WAY, SO IT GOES** — the same
-answer, because the store holds a cache of what the vendor and the shim already
-know how to produce again, and refusing to boot would wedge the service on bytes
-nobody can read. It is removed with its `-wal`/`-shm` siblings (a stale WAL
-beside a fresh database is how a "recreated" store comes up carrying fragments of
-the one it replaced) and recreated, with an ERROR naming the cause. Two guards:
-the nuke happens ONCE (a second failure is a real problem — an unwritable
-directory, a full disk — and is returned), and only for a REGULAR FILE. A
-directory at `--db` is reported, never replaced: unlinking whatever sits at an
-operator-supplied path is how a service deletes somebody's data.
+**ONLY SQLITE'S WORD MAKES A `--db` FILE UNREADABLE.** "Not a database" and
+"malformed" (`unreadableDatabase`) set the file aside with its siblings, because
+refusing to boot would wedge the service on them. EVERY OTHER FAILURE TO OPEN — a
+full disk, a lock another process holds, a read the drive failed, a cause nobody
+thought of — says nothing about the file, so the start fails with one ERROR and
+moves nothing. Until 2026-12-24 any of them deleted the database.
+
+**AND ITS WORD IS TAKEN TWICE.** A read the drive failed inside a statement arrives as
+"malformed" too. So before a file is moved for damage, the store reads it and its log
+to the end itself (`readThrough`) and opens it once more. A failed read fails the
+start, and a database that opens is served, with one ERROR.
+
+- **THE RECORDS CANNOT BE PRODUCED AGAIN.** The sidecar re-reads the vendor's
+  transcripts, but nobody has the stream-plane rows, or a conversation whose
+  transcript the vendor has purged.
+- **A START THAT FAILS IS TRIED AGAIN BY LAUNCHD** every 10 seconds
+  (`ThrottleInterval` with `KeepAlive`). Each try records its cause once at ERROR,
+  and the exit once more. The store adds no wait of its own.
+- A new database is tried ONCE. A second failure is a real problem — an unwritable
+  directory, a full disk — and is returned.
+- Only a REGULAR FILE leaves its place. A directory at `--db` is reported, never
+  replaced: moving whatever sits at an operator-supplied path is how a service
+  loses somebody's data.
 
 ### THE STORE IS THE SINGLE WRITER, AND IT SERIALIZES ITS WRITES ITSELF
 

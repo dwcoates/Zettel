@@ -2779,6 +2779,22 @@ unknown arm."
       (should-not (zettel-workspace-test-input--rung-has-p
                    zettel-workspace-test-input--error "elisp.input.unknown-error-arm")))))
 
+(ert-deftest zettel-workspace-input-workspace-disabled-keeps-the-text-and-says-so ()
+  "A disabled workspace's refusal keeps the text, queues nothing, and is
+recorded at INFO."
+  (zettel-workspace-test-input--with
+    (setq zettel-workspace-test-input--answer
+          '(:response (:arm :error :value (:reason (:arm :workspace-disabled :value nil)))))
+    (zettel-workspace-test-input--type "and then?")
+    (zettel-workspace-test-input--capturing-rungs
+      (zettel-workspace--send :user-sent)
+      (should (equal (zettel-workspace-test-input--composer-text) "and then?"))
+      (should-not zettel-workspace-test-input--queued)
+      (should (equal (zettel-workspace-test-input--notice)
+                     zettel-workspace--input-workspace-disabled-flash))
+      (should (zettel-workspace-test-input--rung-has-p
+               zettel-workspace-test-input--info "elisp.input.refused-workspace-disabled")))))
+
 (ert-deftest zettel-workspace-input-say-refusal-flashes-and-echoes-the-sentence ()
   "The helper flashes the sentence in the composer and echoes it alone."
   (zettel-workspace-test-input--with

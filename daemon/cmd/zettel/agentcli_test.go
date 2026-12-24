@@ -173,6 +173,10 @@ func (c *cliClient) SetWorkspaceBacklogged(_ context.Context, req *connect.Reque
 	return connect.NewResponse(&zettelv1.SetWorkspaceBackloggedResponse{}), c.record(req.Msg)
 }
 
+func (c *cliClient) SetWorkspaceDisabled(_ context.Context, req *connect.Request[zettelv1.SetWorkspaceDisabledRequest]) (*connect.Response[zettelv1.SetWorkspaceDisabledResponse], error) {
+	return connect.NewResponse(&zettelv1.SetWorkspaceDisabledResponse{}), c.record(req.Msg)
+}
+
 func (c *cliClient) SetWorkspaceParent(_ context.Context, req *connect.Request[zettelv1.SetWorkspaceParentRequest]) (*connect.Response[zettelv1.SetWorkspaceParentResponse], error) {
 	if c.retargeted != nil {
 		return connect.NewResponse(c.retargeted), c.record(req.Msg)
@@ -5382,6 +5386,29 @@ func TestQueueContextRefusesAnUnclearChange(t *testing.T) {
 			// Assert
 			if code == exitSuccess || len(f.client.requests) != 0 {
 				t.Fatalf("exit %d, sent %d; want a usage failure and nothing sent", code, len(f.client.requests))
+			}
+		})
+	}
+}
+
+func TestDisableAndEnableAskEveryNamedWorkspace(t *testing.T) {
+	for verb, disable := range map[string]bool{"disable": true, "enable": false} {
+		t.Run(verb, func(t *testing.T) {
+			// Arrange
+			f := newCLIFixture()
+
+			// Act
+			code := f.run(workspaceNoun, verb, "peer", "peer")
+
+			// Assert
+			if code != exitSuccess || len(f.client.requests) != 2 {
+				t.Fatalf("exit %d, requests %v; want each named workspace asked", code, f.client.requests)
+			}
+			for _, sent := range f.client.requests {
+				req, ok := sent.(*zettelv1.SetWorkspaceDisabledRequest)
+				if !ok || req.GetWorkspace().GetId() != "ws-peer" || (req.GetDisable() != nil) != disable || (req.GetEnable() != nil) == disable {
+					t.Fatalf("request = %v, want %s of ws-peer", sent, verb)
+				}
 			}
 		})
 	}

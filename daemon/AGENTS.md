@@ -1987,6 +1987,31 @@ refused every prompt (`elisp.input.gate-refused gate=:restarting`) for hours.
   `wsm.ClaimUnownedServing` (claim only if unowned or already ours), and only
   the side whose claim stood dials the shim -- the successor now claims BEFORE
   it dials, and drains the handover hold on every path past a won claim.
+- **A row naming an ended daemon is released at that daemon's end**, by the
+  newest daemon, whatever other older daemons still run
+  (`rollout.takeOverEnded`, on the life lock's end; `takeOverEarlierEnded` at
+  the takeover, for a daemon already ended then). `wsm.ReleaseEndedServing`
+  clears only the rows still naming that instance. An adoption waiting on the
+  row goes on; any other workspace has its running shim adopted and its
+  stranded handover hold released (`releaseStrandedHolds`). A daemon handing
+  over does none of this, nor the last daemon's duties, whose
+  `ReleaseOthersServing` would clear its successor's rows (`admitClaims`).
+  Why (2026-12-23): a daemon ended holding four rows while a third ran, so
+  daemon-decomposition was reachable through no daemon and perf-switching held
+  every prompt.
+- **A restart hold follows the serving row, and every way a workspace becomes
+  this daemon's looks for one left on it** (`rollout/strandedholds.go`): an
+  adoption whose carry names none, the takeover (whatever older daemons run), a
+  registration, a shim newly attached here, a daemon's end or its letting a
+  workspace go, and a relaunch refused by one. `wsm.ReleaseStrandedHold`
+  decides in one transaction: only a restart hold this handle did not take, on
+  a workspace whose row names this daemon. One on a workspace nobody serves is
+  released only by the last daemon or the one taking over from the named ended
+  daemon. One a running adoption, or the carry of one still to run, will drain
+  is left to it. A new path that claims serving makes the same look. Why
+  (2026-12-24): two workspaces' rows reached the newest daemon without their
+  holds, and while a third daemon ran every prompt was held for a restart
+  nobody ran.
 - **An adoption is finished when the hold is drained, not when the row is
   claimed.** The successor claims serving, then dials the shim, then drains
   the transfer's quiesce hold; the incumbent's adoption window

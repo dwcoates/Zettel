@@ -152,6 +152,13 @@ var corpusWorkspaceRows = []corpusStep{
 		}
 		return db.SetBacklogged(ctx, ws.ID, true, time.Now())
 	}},
+	{"a disabled workspace", func(ctx context.Context, db DB, c *corpus) error {
+		ws, err := c.register(ctx, db, "rows-disabled", RegisterFacts{})
+		if err != nil {
+			return err
+		}
+		return db.SetDisabled(ctx, ws.ID, true, time.Now())
+	}},
 	{"a hidden family", func(ctx context.Context, db DB, c *corpus) error {
 		root, err := c.register(ctx, db, "rows-hidden", RegisterFacts{})
 		if err != nil {

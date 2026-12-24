@@ -870,9 +870,7 @@ func (c *controller) adopt(ctx context.Context, ws ids.WorkspaceID, source strin
 		if claimEnded {
 			return
 		}
-		c.mu.Lock()
-		c.endClaimedLocked()
-		c.unlock()
+		c.endClaimed()
 	}()
 	// A REFUSED MID-WORK ADOPTION IS THE INCUMBENT'S TO TAKE BACK, and its
 	// take-back retires the marker. Until then the released row is the one
@@ -1043,8 +1041,8 @@ func (c *controller) adopt(ctx context.Context, ws ids.WorkspaceID, source strin
 	}
 	// THE DRAIN RELEASES THE HOLD THE INCUMBENT CARRIED, by its identity: a
 	// relaunch this daemon began meanwhile holds a lease of the same holder,
-	// which is that relaunch's to release. With no carry the incumbent sealed
-	// no move, so its quiesce took no hold this adoption drains.
+	// which is that relaunch's to release. With no carry, or one naming no
+	// hold, what an earlier daemon left standing is released (drainAdopted).
 	var hold *ids.LeaseID
 	if carried {
 		hold = carry.Hold
@@ -1052,7 +1050,7 @@ func (c *controller) adopt(ctx context.Context, ws ids.WorkspaceID, source strin
 		none := ids.LeaseID("")
 		hold = &none
 	}
-	if err := c.deps.DrainIntake(ctx, ws, hold); err != nil {
+	if err := c.drainAdopted(ctx, ws, hold, fields); err != nil {
 		c.log.Error(opAdopt, "could not drain the held intake", dlog.WithCause(fields, err))
 		return errors.Join(dialErr, carryErr, c.consumeCarry(ws, carried),
 			fmt.Errorf("rollout: adopt %q: drain the held intake: %w", ws, err))
@@ -1551,7 +1549,10 @@ func (c *controller) becomeIncumbent(fields dlog.Context) {
 	} else {
 		c.log.Info(opAdopt, "older daemons still serve workspaces busy on them; this daemon takes over now, and does what only the last daemon may once they have ended",
 			dlog.Merge(fields, dlog.Context{"elders": elders}))
-		c.followElderServed(fields)
+		c.followElders(elders, fields)
+		if promoted {
+			c.takeOverEarlierEnded(elders, fields)
+		}
 	}
 	c.bounceStaleAdopted(fields)
 	// THE QUEUES ARE READ AGAIN NOW THAT ONE DAEMON WRITES THEM. While both
@@ -1582,7 +1583,7 @@ func (c *controller) becomeIncumbent(fields dlog.Context) {
 	// before it delivers anything queued. So a report reaches its requester on
 	// the build that carries the landing it reports.
 	c.deps.Reports.DeployEnded(c.lifetime(context.Background()), true, nil)
-	c.settleTakeover(fields)
+	c.settleTakeover(promoted, len(elders) == 0, fields)
 	if len(elders) > 0 {
 		inflight.Standing(func() { c.afterElders(elders, promoted, fields) })
 	}
@@ -1642,6 +1643,10 @@ func (c *controller) lastDaemonsDuties(promoted bool, wg *sync.WaitGroup, fields
 	c.recoverOrphans(fields)
 }
 
+// opReleaseGone is the operation the release of what daemons that no longer
+// run left is recorded under.
+const opReleaseGone = "daemon.rollout.release_gone_serving"
+
 // releaseGoneServing clears every serving row naming a daemon other than
 // this one, now that this is the last daemon running: every other instance a
 // row names has ended and serves nothing. The cold boot makes the same
@@ -1655,18 +1660,17 @@ func (c *controller) lastDaemonsDuties(promoted bool, wg *sync.WaitGroup, fields
 // the row no daemon could otherwise release. A release that fails is
 // recorded and the takeover goes on: the rows stand as they were.
 func (c *controller) releaseGoneServing(fields dlog.Context) {
-	const op = "daemon.rollout.release_gone_serving"
 	fields = dlog.Merge(fields, dlog.Context{"instance": string(c.deps.Instance)})
 	released, err := c.deps.DB.ReleaseOthersServing(c.lifetime(context.Background()), c.deps.Instance)
 	if err != nil {
-		c.log.Error(op, "could not release the serving rows naming daemons that no longer run; the takeover goes on", dlog.WithCause(fields, err))
+		c.log.Error(opReleaseGone, "could not release the serving rows naming daemons that no longer run; the takeover goes on", dlog.WithCause(fields, err))
 		return
 	}
 	if len(released) == 0 {
-		c.log.Debug(op, "no serving row names a daemon that no longer runs", fields)
+		c.log.Debug(opReleaseGone, "no serving row names a daemon that no longer runs", fields)
 		return
 	}
-	c.log.Info(op, "the takeover released the serving rows naming daemons that no longer run",
+	c.log.Info(opReleaseGone, "the takeover released the serving rows naming daemons that no longer run",
 		dlog.Merge(fields, wsm.ReleasedServingContext(released)))
 }
 
@@ -1698,8 +1702,18 @@ func (c *controller) afterElders(elders []string, promoted bool, fields dlog.Con
 	}
 	c.log.Info(opAdopt, "every older daemon has ended; this daemon now does what only the last daemon may",
 		dlog.Merge(fields, dlog.Context{"elders": elders}))
+	// EACH ENDED DAEMON'S OWN LEAVINGS ARE TAKEN OVER FIRST (takeOverEnded).
+	c.elderEnds.Wait()
+	// AND ONLY WHILE THIS IS THE NEWEST DAEMON: the duties release every
+	// serving row naming another, which while this one hands over are its
+	// successor's.
+	if err := c.admitClaims(logsite.Msg("this daemon is handing over itself, so what only the last daemon may do is the newest daemon's"), fields); err != nil {
+		c.log.Debug(opAdopt, "the daemon's lifetime ended before it was the last daemon", dlog.WithCause(fields, err))
+		return
+	}
 	var stragglers sync.WaitGroup
 	c.lastDaemonsDuties(promoted, &stragglers, fields)
+	c.endClaimed()
 	// THE STRAGGLERS JUST MARKED OWNED ARE TOLD TO THE MERGE QUEUE, as the
 	// takeover tells it of the rest (becomeIncumbent): one whose adoption
 	// fails never reaches its own AdoptWorkspace.
@@ -1710,6 +1724,18 @@ func (c *controller) afterElders(elders []string, promoted bool, fields dlog.Con
 	c.eldersRunning = false
 	c.unlock()
 	c.closeEldersGone()
+	if !promoted {
+		return
+	}
+	// ADMITTED AGAIN, because a handover of this daemon's own may have begun
+	// since: its successor may be moving a workspace on, whose row then names
+	// nobody and whose hold is that move's.
+	if err := c.admitClaims(logsite.Msg("this daemon is handing over itself, so the holds left on workspaces nobody serves are the newest daemon's to release"), fields); err != nil {
+		c.log.Debug(opReleaseGone, "the daemon's lifetime ended before it released the holds left on workspaces nobody serves", dlog.WithCause(fields, err))
+		return
+	}
+	defer c.endClaimed()
+	c.releaseStrandedHolds(lifetime, holdsOf{unserved: true}, fields)
 }
 
 // eldersGoneSignalLocked answers the channel that closes once no older
@@ -1763,14 +1789,20 @@ func (c *controller) enterJoiningLocked() {
 // in flight has ended, a failed one's merges handed (adoptStragglers watches
 // each on stragglerAdoptions). Every Add to those counts was
 // made above, on this goroutine, before the join below starts, so the join
-// cannot race an Add.
-func (c *controller) settleTakeover(fields dlog.Context) {
+// cannot race an Add. PROMOTED says this daemon writes, so the restart holds
+// other daemons left on what it serves are let go before the latch closes,
+// whatever older daemons run (releaseStrandedHolds); LAST says none does, so
+// those on a workspace nobody serves are too.
+func (c *controller) settleTakeover(promoted, last bool, fields dlog.Context) {
 	c.mu.Lock()
 	latch := c.settled
 	c.unlock()
 	inflight.Go(func() {
 		c.stragglerAdoptions.Wait()
 		c.bringUps.Wait()
+		if promoted {
+			c.releaseStrandedHolds(c.lifetime(context.Background()), holdsOf{unserved: last}, fields)
+		}
 		c.log.Info(opAdopt, "the takeover settled: every adoption and session bring-up it started has finished", fields)
 		close(latch)
 		c.deps.ServingSettled(c.lifetime(context.Background()))

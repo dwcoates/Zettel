@@ -491,22 +491,27 @@ memory; under it the merge queue's overlapping runs, 13 slots each on a
   and with the lid also closed under persistent wifi mode (sleep disabled)
   `cores.ClosedLidLimits`, 70% and 90% (owner ruling, 2026-11-21): the governor
   reads the host's power, energy mode and lid (`zettel/logging/hostpower`)
-  at every read, so unplugging, lid open or closed, returns the base limits for the next unit
-  admitted. `cores.Governor` reads every second the host's busy cores
+  in process at every read, never by running `pmset` or `ioreg` (on a busy
+  host starting one outlasted the read's bound and held every unit back,
+  2026-12-24), so unplugging, lid open or closed, returns the base limits for
+  the next unit admitted. `cores.Governor` reads every second the host's busy cores
   (`zettel/logging/hostcpu`) and the tests' own cores: every process
   carrying `cores.NestedEnv`, which each run sets on its units and every
   descendant inherits, counted own CPU plus reaped children's
   (`proctable.Marked`, `cores.TestsCPU`). The rest of the host is the
   difference. Both are the AVERAGE of the last three reads
-  (`cores.AverageTicks`), never the busiest read.
+  (`cores.AverageTicks`), never the busiest read. A read taken before the
+  host's counters moved (`hostcpu.ErrStill`) is ordinary: the last load
+  stands until the next read.
   - THE USER MAY TURN THE GOVERNOR OFF for the whole host (owner ruling,
     2026-12-22): `zettel test governor off -as-user`, back `on` the same way,
     and `status` reads it. The switch is a file in `$ZETTEL_HOME`
     (`zettel/logging/testgovernor`) only the daemon writes, and the governor
     reads it at every read. Off, no unit waits for the CPU (`cores.OffLimits`)
     and every run on the host shares the seats one ungoverned run holds
-    (`cores.OffSeats`). An agent never turns it on or off unasked, and the
-    daemon refuses a workspace that tries.
+    (`cores.OffSeats`). No limit then depends on the power, so it is not read,
+    and a failed CPU read holds nothing back. An agent never turns it on or
+    off unasked, and the daemon refuses a workspace that tries.
   - A UNIT IS COSTED BY ITS OWN HISTORY: the cores its passing runs used
     (CPU over wall time, from the runner's per-unit accounting), kept per unit
     (per group for chunks) in the timing history (`plan.CoresKey`); a unit
@@ -529,8 +534,8 @@ memory; under it the merge queue's overlapping runs, 13 slots each on a
   - It admits and never pauses: a running unit runs to its end. It holds back
     what it does not admit through the seats' own locks: it holds the
     turnstile and withholds free seats, and lets the turnstile and the
-    admitted unit's width go. A governor that cannot read the host, the tests
-    or the ledger admits nothing. One run governs at a time
+    admitted unit's width go. A governor that is on and cannot read the host,
+    the tests or the ledger admits nothing. One run governs at a time
     (`seats.Pool.Exclusive`, the pool's governor role) and the next takes over
     when it exits. A held-back unit says so in the run log (`core seats: unit
     ... is waiting for CPU`) and on the run's events (`waiting_for_cpu`,
@@ -2834,10 +2839,11 @@ target does not compile from never makes its stamp stale.
 ### Resetting the record store
 
 `bin/store-reset.sh` throws `events.db` away and brings the store and the
-sidecar back up. The store holds nothing that is not re-derivable, and during
-development it needs no retention (owner ruling 2026-09-13), so this is the
-answer to a database that has outgrown its machine — not pruning, and not a
-migration.
+sidecar back up. During development the store needs no retention (owner ruling
+2026-09-13), so this is the answer to a database that has outgrown its machine —
+not pruning, and not a migration. It loses records: the vendor's transcripts are read
+again, but the live stream's rows and any conversation whose transcript the vendor
+has purged are gone for good.
 
 ```sh
 ZETTEL_STORE_RESET=1 bin/store-reset.sh
@@ -4187,14 +4193,16 @@ what the vendor is emitting that this system does not model.
 
 ## The shim-store database is nuked, not migrated
 
-`shim-store`'s SQLite database is DISPOSABLE and is to be regarded as EMPTY. A
-schema change deletes the file and recreates it; there are no migrations and no
-backfills, and existing rows go away with the database.
+For a SCHEMA CHANGE, `shim-store`'s SQLite database is DISPOSABLE and is to be
+regarded as EMPTY. The change deletes the file and recreates it; there are no
+migrations and no backfills, and existing rows go away with the database. NOTHING
+ELSE DELETES IT: a database that is damaged, foreign or of a newer build is set
+aside, and any other failure to open it moves nothing (`agent-shim/shim-store/AGENTS.md`).
 
 THIS IS A DEVELOPMENT-STAGE POSTURE, not a permanent property of the store.
-Nobody currently cares what is in that database, so migrating it is complexity
-bought for nothing. That stops being true the moment its contents matter to
-someone, and this section is what has to change first when that happens — it is
+The owner needs no retention across a schema change yet (ruling 2026-09-13), so
+migrating the database is complexity bought for nothing. That stops being true the
+moment its contents must outlive one, and this section is what has to change first when that happens — it is
 not licence to treat stored data as expendable forever. This is the same posture
 the frozen durable shapes above take from the other end — `state.v1` replay is
 protected by never changing those messages, not by migrating what was written

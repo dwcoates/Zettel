@@ -86,6 +86,9 @@ message WorkspaceStatus {
   // set, the daemon finishes the workspace as soon as nothing blocks the
   // finish, unless it is withdrawn first.
   optional WorkspaceStatusFinishRequest finish_request = 17;
+  // Whether the workspace is DISABLED (SetWorkspaceDisabled): it accepts no
+  // prompt and runs no session, whatever `standing` says of it.
+  bool disabled = 20;
 }
 
 // A standing finish request: who asked, when, how the work ended, and what it

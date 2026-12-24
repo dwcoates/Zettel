@@ -284,6 +284,9 @@ type graph struct {
 	// ends any stream, so a create is never cut off by the exit and its
 	// outcome still reaches the stream its client watches (creategate).
 	AwaitCreates func()
+	// StandDownDisabled ends every session the boot adopted for a disabled
+	// workspace (workspace.Verbs.StandDownDisabled).
+	StandDownDisabled func(ctx context.Context) error
 	// SettleBoot ends a FRESH boot once its bring-up has run: every live shim
 	// is judged against the installed build, and every owed landing report is
 	// paid. A joining successor has none; its takeover does the same.
@@ -1355,6 +1358,10 @@ func buildGraph(ctx context.Context, p process) (*graph, error) {
 	// final answer, and a pull-request comment.
 	bannerSummaries := desktopnotify.Summarizer{
 		Headless: headlessClient, ConfigDirs: configDirs, PromptsDir: paths.PromptsDir, Log: log,
+		Disabled: func(ctx context.Context, ws ids.WorkspaceID) (bool, error) {
+			record, err := p.DB.Workspace(ctx, ws)
+			return record.Disabled(), err
+		},
 	}
 	turnBanners := desktopnotify.NewTurnBanners(desktopnotify.TurnDeps{
 		Endings:   feedResolver,
@@ -2484,9 +2491,10 @@ func buildGraph(ctx context.Context, p process) (*graph, error) {
 				standingFinishes.Run,
 				bypassTurnEnds.Run)
 		}),
-		StopShims:    stopEveryShim(fleet, supervisor, rootLossShimStopBound),
-		AwaitCreates: awaitCreatesAtExit(creates, holdoutWarnEvery, time.After, log),
-		SettleBoot:   settleThenCheck(freshBootSettle(p.Opts.joining != "", rolloutController), deployCheck, standingFinishes),
+		StopShims:         stopEveryShim(fleet, supervisor, rootLossShimStopBound),
+		AwaitCreates:      awaitCreatesAtExit(creates, holdoutWarnEvery, time.After, log),
+		StandDownDisabled: verbs.StandDownDisabled,
+		SettleBoot:        settleThenCheck(freshBootSettle(p.Opts.joining != "", rolloutController), deployCheck, standingFinishes),
 	}, nil
 }
 

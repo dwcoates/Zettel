@@ -42,7 +42,9 @@ import (
 // The governor reads the switch at every read too, and while it is off holds
 // nothing back for the CPU (OffLimits): every waiting unit starts as soon as
 // it holds its seats, and the governor lets the tests have OffSeats of them,
-// what an ungoverned run holds.
+// what an ungoverned run holds. No limit then depends on the host's power, so
+// it is not read, and a CPU read that fails holds nothing back: the CPU is
+// still read, for the admission journal alone.
 //
 // IT TELLS THE TESTS' CPU FROM THE REST OF THE HOST'S. Every read measures
 // the host's busy cores (hostcpu) and the cores every test process used
@@ -105,8 +107,8 @@ import (
 // accounts for (a run of an earlier testrun, or a unit in the instant between
 // taking its seats and stating it) count DefaultCoresPerSlot each for
 // RampWindow; a waiter seen on a rank's lane with no record is costed as the
-// widest unit at DefaultCoresPerSlot a slot; and a governor that cannot read
-// the host, the tests or the ledger hands out nothing.
+// widest unit at DefaultCoresPerSlot a slot; and a governor that is on and
+// cannot read the host, the tests or the ledger hands out nothing.
 
 // Limits are the tests' target and the host's ceiling, each a percent of the
 // host's cores.
@@ -574,7 +576,14 @@ func (g *Governor) Run(ctx context.Context) {
 func (g *Governor) step(s *governing, cause string) {
 	began := g.Now()
 	g.readSwitch(s)
-	g.readPower(s)
+	if s.haveSwitch && s.off {
+		// No limit depends on the power while the governor is off, and the
+		// power it read is stale by the time it is turned back on.
+		s.havePower = false
+		g.recovered(s, "power")
+	} else {
+		g.readPower(s)
+	}
 	g.read(s)
 	g.decide(s, true, cause, began)
 }
@@ -631,26 +640,37 @@ func (g *Governor) readPower(s *governing) {
 }
 
 // read takes one read of the host's and the tests' CPU. A failed read
-// forgets the last one, so the next load is measured over two good reads.
+// forgets the last one, so the next load is measured over two good reads. A
+// read taken before the host's counters moved is left aside whole: the last
+// load stands, and the next read is measured from the last one that moved.
 func (g *Governor) read(s *governing) {
 	host, err := g.Read()
 	if err != nil {
 		s.havePrev = false
-		g.failed(s, "read", "cannot read the host's CPU load, so no test unit starts until it can", err)
+		g.unread(s, "read", "cannot read the host's CPU load", err)
 		return
 	}
 	g.recovered(s, "read")
+	var busy float64
+	var busyErr error
+	if s.havePrev {
+		busy, busyErr = host.Busy(s.prevHost)
+		if errors.Is(busyErr, hostcpu.ErrStill) {
+			g.Log.Infof("CPU governor: the host's CPU counters have not moved since the last read, so the last load stands until the next one")
+			return
+		}
+	}
 	tests, err := g.Tests()
 	if err != nil {
 		s.havePrev = false
-		g.failed(s, "tests", "cannot read the tests' own CPU, so no test unit starts until it can", err)
+		g.unread(s, "tests", "cannot read the tests' own CPU", err)
 		return
 	}
 	g.recovered(s, "tests")
 	units, err := g.Units()
 	if err != nil {
 		s.havePrev = false
-		g.failed(s, "units", "cannot read each unit's own CPU, so no test unit starts until it can", err)
+		g.unread(s, "units", "cannot read each unit's own CPU", err)
 		return
 	}
 	g.recovered(s, "units")
@@ -659,10 +679,9 @@ func (g *Governor) read(s *governing) {
 	if !had {
 		return
 	}
-	busy, err := host.Busy(prevHost)
-	if err != nil {
+	if busyErr != nil {
 		s.havePrev = false
-		g.failed(s, "busy", "cannot tell how busy the host was, so no test unit starts until it can", err)
+		g.unread(s, "busy", "cannot tell how busy the host was", busyErr)
 		return
 	}
 	g.recovered(s, "busy")
@@ -672,6 +691,17 @@ func (g *Governor) read(s *governing) {
 	s.host = lastN(append(s.host, busy*float64(g.NumCPU)), AverageTicks)
 	s.tests = lastN(append(s.tests, (tests-prevTests)/seconds), AverageTicks)
 	s.units = unitRates(s.units, units, seconds)
+}
+
+// unread says a failed CPU read and what it costs: a governor that is on
+// starts no unit until it can read, and one that is off uses the read for
+// nothing but its journal.
+func (g *Governor) unread(s *governing, what, cannot string, err error) {
+	consequence := ", so no test unit starts until it can"
+	if s.haveSwitch && s.off {
+		consequence = "; it is turned off, so no unit waits for the read and only its journal misses the load"
+	}
+	g.failed(s, what, cannot+consequence, err)
 }
 
 // unitRates is PREV, each tag's measured cores at its last reads, with this

@@ -1903,6 +1903,30 @@ func (s *server) SetWorkspaceBacklogged(
 	return connect.NewResponse(resp), nil
 }
 
+// SetWorkspaceDisabled disables a workspace, or enables it. A disable is
+// answered once the session the workspace ran has ended.
+func (s *server) SetWorkspaceDisabled(
+	ctx context.Context,
+	req *connect.Request[zettelv1.SetWorkspaceDisabledRequest],
+) (*connect.Response[zettelv1.SetWorkspaceDisabledResponse], error) {
+	const rpc = "SetWorkspaceDisabled"
+	if err := validateSetWorkspaceDisabledRequest(req.Msg); err != nil {
+		return nil, err
+	}
+	resp := &zettelv1.SetWorkspaceDisabledResponse{}
+	subject, cerr, done := s.subjectFor(ctx, rpc, req.Msg.GetWorkspace(), resp)
+	if done {
+		return answer(resp, cerr)
+	}
+	if err := s.deps.Verbs.SetDisabled(ctx, subject.Record.ID, req.Msg.GetDisable() != nil); err != nil {
+		return answer(resp, s.answerRefusal(subject.Log, rpc, resp, err, nil))
+	}
+	resp.Result = &zettelv1.SetWorkspaceDisabledResponse_Success{
+		Success: &zettelv1.SetWorkspaceDisabledSuccess{},
+	}
+	return connect.NewResponse(resp), nil
+}
+
 // SetWorkspaceParent retargets a workspace -- its parent, where its merge
 // lands, or both -- and queues the notice in its session in the same
 // operation (internal/retarget). The new nesting arrives on the roster

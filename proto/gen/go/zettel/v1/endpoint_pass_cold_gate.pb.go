@@ -222,6 +222,7 @@ type PassColdGateError struct {
 	//	*PassColdGateError_NotYetAdopted
 	//	*PassColdGateError_NoColdGate
 	//	*PassColdGateError_UnservedRemediation
+	//	*PassColdGateError_WorkspaceDisabled
 	Cause         isPassColdGateError_Cause `protobuf_oneof:"cause"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
@@ -318,6 +319,15 @@ func (x *PassColdGateError) GetUnservedRemediation() *PassColdGateUnservedRemedi
 	return nil
 }
 
+func (x *PassColdGateError) GetWorkspaceDisabled() *PassColdGateWorkspaceDisabled {
+	if x != nil {
+		if x, ok := x.Cause.(*PassColdGateError_WorkspaceDisabled); ok {
+			return x.WorkspaceDisabled
+		}
+	}
+	return nil
+}
+
 type isPassColdGateError_Cause interface {
 	isPassColdGateError_Cause()
 }
@@ -352,6 +362,12 @@ type PassColdGateError_UnservedRemediation struct {
 	UnservedRemediation *PassColdGateUnservedRemediation `protobuf:"bytes,6,opt,name=unserved_remediation,json=unservedRemediation,proto3,oneof"`
 }
 
+type PassColdGateError_WorkspaceDisabled struct {
+	// The workspace is DISABLED (SetWorkspaceDisabled): it runs no session, so
+	// its gate stands until the workspace is enabled.
+	WorkspaceDisabled *PassColdGateWorkspaceDisabled `protobuf:"bytes,7,opt,name=workspace_disabled,json=workspaceDisabled,proto3,oneof"`
+}
+
 func (*PassColdGateError_UnknownWorkspace) isPassColdGateError_Cause() {}
 
 func (*PassColdGateError_WorkspaceRefMismatch) isPassColdGateError_Cause() {}
@@ -363,6 +379,8 @@ func (*PassColdGateError_NotYetAdopted) isPassColdGateError_Cause() {}
 func (*PassColdGateError_NoColdGate) isPassColdGateError_Cause() {}
 
 func (*PassColdGateError_UnservedRemediation) isPassColdGateError_Cause() {}
+
+func (*PassColdGateError_WorkspaceDisabled) isPassColdGateError_Cause() {}
 
 type PassColdGateUnknownWorkspace struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
@@ -572,6 +590,43 @@ func (*PassColdGateNoColdGate) Descriptor() ([]byte, []int) {
 	return file_zettel_v1_endpoint_pass_cold_gate_proto_rawDescGZIP(), []int{8}
 }
 
+// The disabled-workspace refusal. DELIBERATELY EMPTY: the arm is the fact.
+type PassColdGateWorkspaceDisabled struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *PassColdGateWorkspaceDisabled) Reset() {
+	*x = PassColdGateWorkspaceDisabled{}
+	mi := &file_zettel_v1_endpoint_pass_cold_gate_proto_msgTypes[9]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *PassColdGateWorkspaceDisabled) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*PassColdGateWorkspaceDisabled) ProtoMessage() {}
+
+func (x *PassColdGateWorkspaceDisabled) ProtoReflect() protoreflect.Message {
+	mi := &file_zettel_v1_endpoint_pass_cold_gate_proto_msgTypes[9]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use PassColdGateWorkspaceDisabled.ProtoReflect.Descriptor instead.
+func (*PassColdGateWorkspaceDisabled) Descriptor() ([]byte, []int) {
+	return file_zettel_v1_endpoint_pass_cold_gate_proto_rawDescGZIP(), []int{9}
+}
+
 type PassColdGateUnservedRemediation struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	unknownFields protoimpl.UnknownFields
@@ -580,7 +635,7 @@ type PassColdGateUnservedRemediation struct {
 
 func (x *PassColdGateUnservedRemediation) Reset() {
 	*x = PassColdGateUnservedRemediation{}
-	mi := &file_zettel_v1_endpoint_pass_cold_gate_proto_msgTypes[9]
+	mi := &file_zettel_v1_endpoint_pass_cold_gate_proto_msgTypes[10]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -592,7 +647,7 @@ func (x *PassColdGateUnservedRemediation) String() string {
 func (*PassColdGateUnservedRemediation) ProtoMessage() {}
 
 func (x *PassColdGateUnservedRemediation) ProtoReflect() protoreflect.Message {
-	mi := &file_zettel_v1_endpoint_pass_cold_gate_proto_msgTypes[9]
+	mi := &file_zettel_v1_endpoint_pass_cold_gate_proto_msgTypes[10]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -605,7 +660,7 @@ func (x *PassColdGateUnservedRemediation) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PassColdGateUnservedRemediation.ProtoReflect.Descriptor instead.
 func (*PassColdGateUnservedRemediation) Descriptor() ([]byte, []int) {
-	return file_zettel_v1_endpoint_pass_cold_gate_proto_rawDescGZIP(), []int{9}
+	return file_zettel_v1_endpoint_pass_cold_gate_proto_rawDescGZIP(), []int{10}
 }
 
 var File_zettel_v1_endpoint_pass_cold_gate_proto protoreflect.FileDescriptor
@@ -620,7 +675,7 @@ const file_zettel_v1_endpoint_pass_cold_gate_proto_rawDesc = "" +
 	"\asuccess\x18\x01 \x01(\v2\x1e.zettel.v1.PassColdGateSuccessH\x00R\asuccess\x124\n" +
 	"\x05error\x18\x02 \x01(\v2\x1c.zettel.v1.PassColdGateErrorH\x00R\x05errorB\b\n" +
 	"\x06result\"\x15\n" +
-	"\x13PassColdGateSuccess\"\xa9\x04\n" +
+	"\x13PassColdGateSuccess\"\x84\x05\n" +
 	"\x11PassColdGateError\x12V\n" +
 	"\x11unknown_workspace\x18\x01 \x01(\v2'.zettel.v1.PassColdGateUnknownWorkspaceH\x00R\x10unknownWorkspace\x12c\n" +
 	"\x16workspace_ref_mismatch\x18\x02 \x01(\v2+.zettel.v1.PassColdGateWorkspaceRefMismatchH\x00R\x14workspaceRefMismatch\x12V\n" +
@@ -628,7 +683,8 @@ const file_zettel_v1_endpoint_pass_cold_gate_proto_rawDesc = "" +
 	"\x0fnot_yet_adopted\x18\x04 \x01(\v2$.zettel.v1.PassColdGateNotYetAdoptedH\x00R\rnotYetAdopted\x12E\n" +
 	"\fno_cold_gate\x18\x05 \x01(\v2!.zettel.v1.PassColdGateNoColdGateH\x00R\n" +
 	"noColdGate\x12_\n" +
-	"\x14unserved_remediation\x18\x06 \x01(\v2*.zettel.v1.PassColdGateUnservedRemediationH\x00R\x13unservedRemediationB\a\n" +
+	"\x14unserved_remediation\x18\x06 \x01(\v2*.zettel.v1.PassColdGateUnservedRemediationH\x00R\x13unservedRemediation\x12Y\n" +
+	"\x12workspace_disabled\x18\a \x01(\v2(.zettel.v1.PassColdGateWorkspaceDisabledH\x00R\x11workspaceDisabledB\a\n" +
 	"\x05cause\"\x1e\n" +
 	"\x1cPassColdGateUnknownWorkspace\"E\n" +
 	" PassColdGateWorkspaceRefMismatch\x12!\n" +
@@ -639,7 +695,8 @@ const file_zettel_v1_endpoint_pass_cold_gate_proto_rawDesc = "" +
 	"\aaddress\x18\x01 \x01(\tH\x00R\aaddress\x88\x01\x01B\n" +
 	"\n" +
 	"\b_address\"\x18\n" +
-	"\x16PassColdGateNoColdGate\"!\n" +
+	"\x16PassColdGateNoColdGate\"\x1f\n" +
+	"\x1dPassColdGateWorkspaceDisabled\"!\n" +
 	"\x1fPassColdGateUnservedRemediationB!Z\x1fzettel/proto/zettel/v1;zettelv1b\x06proto3"
 
 var (
@@ -654,7 +711,7 @@ func file_zettel_v1_endpoint_pass_cold_gate_proto_rawDescGZIP() []byte {
 	return file_zettel_v1_endpoint_pass_cold_gate_proto_rawDescData
 }
 
-var file_zettel_v1_endpoint_pass_cold_gate_proto_msgTypes = make([]protoimpl.MessageInfo, 10)
+var file_zettel_v1_endpoint_pass_cold_gate_proto_msgTypes = make([]protoimpl.MessageInfo, 11)
 var file_zettel_v1_endpoint_pass_cold_gate_proto_goTypes = []any{
 	(*PassColdGateRequest)(nil),              // 0: zettel.v1.PassColdGateRequest
 	(*PassColdGateResponse)(nil),             // 1: zettel.v1.PassColdGateResponse
@@ -665,13 +722,14 @@ var file_zettel_v1_endpoint_pass_cold_gate_proto_goTypes = []any{
 	(*PassColdGateTransferringAway)(nil),     // 6: zettel.v1.PassColdGateTransferringAway
 	(*PassColdGateNotYetAdopted)(nil),        // 7: zettel.v1.PassColdGateNotYetAdopted
 	(*PassColdGateNoColdGate)(nil),           // 8: zettel.v1.PassColdGateNoColdGate
-	(*PassColdGateUnservedRemediation)(nil),  // 9: zettel.v1.PassColdGateUnservedRemediation
-	(*v1.WorkspaceRef)(nil),                  // 10: workspace.v1.WorkspaceRef
-	(*WorkspaceRequesterWorkspace)(nil),      // 11: zettel.v1.WorkspaceRequesterWorkspace
+	(*PassColdGateWorkspaceDisabled)(nil),    // 9: zettel.v1.PassColdGateWorkspaceDisabled
+	(*PassColdGateUnservedRemediation)(nil),  // 10: zettel.v1.PassColdGateUnservedRemediation
+	(*v1.WorkspaceRef)(nil),                  // 11: workspace.v1.WorkspaceRef
+	(*WorkspaceRequesterWorkspace)(nil),      // 12: zettel.v1.WorkspaceRequesterWorkspace
 }
 var file_zettel_v1_endpoint_pass_cold_gate_proto_depIdxs = []int32{
-	10, // 0: zettel.v1.PassColdGateRequest.workspace:type_name -> workspace.v1.WorkspaceRef
-	11, // 1: zettel.v1.PassColdGateRequest.requester:type_name -> zettel.v1.WorkspaceRequesterWorkspace
+	11, // 0: zettel.v1.PassColdGateRequest.workspace:type_name -> workspace.v1.WorkspaceRef
+	12, // 1: zettel.v1.PassColdGateRequest.requester:type_name -> zettel.v1.WorkspaceRequesterWorkspace
 	2,  // 2: zettel.v1.PassColdGateResponse.success:type_name -> zettel.v1.PassColdGateSuccess
 	3,  // 3: zettel.v1.PassColdGateResponse.error:type_name -> zettel.v1.PassColdGateError
 	4,  // 4: zettel.v1.PassColdGateError.unknown_workspace:type_name -> zettel.v1.PassColdGateUnknownWorkspace
@@ -679,12 +737,13 @@ var file_zettel_v1_endpoint_pass_cold_gate_proto_depIdxs = []int32{
 	6,  // 6: zettel.v1.PassColdGateError.transferring_away:type_name -> zettel.v1.PassColdGateTransferringAway
 	7,  // 7: zettel.v1.PassColdGateError.not_yet_adopted:type_name -> zettel.v1.PassColdGateNotYetAdopted
 	8,  // 8: zettel.v1.PassColdGateError.no_cold_gate:type_name -> zettel.v1.PassColdGateNoColdGate
-	9,  // 9: zettel.v1.PassColdGateError.unserved_remediation:type_name -> zettel.v1.PassColdGateUnservedRemediation
-	10, // [10:10] is the sub-list for method output_type
-	10, // [10:10] is the sub-list for method input_type
-	10, // [10:10] is the sub-list for extension type_name
-	10, // [10:10] is the sub-list for extension extendee
-	0,  // [0:10] is the sub-list for field type_name
+	10, // 9: zettel.v1.PassColdGateError.unserved_remediation:type_name -> zettel.v1.PassColdGateUnservedRemediation
+	9,  // 10: zettel.v1.PassColdGateError.workspace_disabled:type_name -> zettel.v1.PassColdGateWorkspaceDisabled
+	11, // [11:11] is the sub-list for method output_type
+	11, // [11:11] is the sub-list for method input_type
+	11, // [11:11] is the sub-list for extension type_name
+	11, // [11:11] is the sub-list for extension extendee
+	0,  // [0:11] is the sub-list for field type_name
 }
 
 func init() { file_zettel_v1_endpoint_pass_cold_gate_proto_init() }
@@ -704,6 +763,7 @@ func file_zettel_v1_endpoint_pass_cold_gate_proto_init() {
 		(*PassColdGateError_NotYetAdopted)(nil),
 		(*PassColdGateError_NoColdGate)(nil),
 		(*PassColdGateError_UnservedRemediation)(nil),
+		(*PassColdGateError_WorkspaceDisabled)(nil),
 	}
 	file_zettel_v1_endpoint_pass_cold_gate_proto_msgTypes[7].OneofWrappers = []any{}
 	type x struct{}
@@ -712,7 +772,7 @@ func file_zettel_v1_endpoint_pass_cold_gate_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_zettel_v1_endpoint_pass_cold_gate_proto_rawDesc), len(file_zettel_v1_endpoint_pass_cold_gate_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   10,
+			NumMessages:   11,
 			NumExtensions: 0,
 			NumServices:   0,
 		},

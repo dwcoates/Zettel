@@ -743,6 +743,7 @@ async function callFromGate<Res extends GateResponse>(
 const OWN_CAUSES = {
   noColdGate: () => "no cold gate is standing for this workspace",
   unservedRemediation: () => "the gate never offered that remediation",
+  workspaceDisabled: () => "this workspace is disabled; the gate stands until it is enabled",
   noSession: () => "the workspace has no session to answer",
   // THE RE-OPEN THE CLICK ASKED FOR FAILED, and the daemon says why. Before
   // this arm existed the whole branch arrived as a Connect internal and the

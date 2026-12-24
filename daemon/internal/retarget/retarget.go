@@ -25,6 +25,7 @@ import (
 	"zettel/daemon/internal/promptqueue"
 	"zettel/daemon/internal/resolve/feed"
 	"zettel/daemon/internal/wsm"
+	"zettel/logging/logsite"
 )
 
 // op is the operation every record of this package carries.
@@ -115,7 +116,7 @@ func (s *Service) Retarget(ctx context.Context, ws ids.WorkspaceID, retarget wsm
 		if errors.As(err, &coldGate) {
 			log.Info(op, "the session is parked at its cold gate, so the notice cannot be queued; undoing the retarget", dlog.Context{"cause": err.Error()})
 		} else {
-			log.Error(op, "could not queue the retarget's notice; undoing the retarget", dlog.Context{"cause": err.Error()})
+			log.Log(prompthandler.FailureLevel(err), op, logsite.Msg("could not queue the retarget's notice; undoing the retarget"), dlog.Context{"cause": err.Error()})
 		}
 		if undoErr := s.deps.Verbs.RestoreParent(ctx, change); undoErr != nil {
 			return errors.Join(fmt.Errorf("retarget %s: notify: %w", ws, err), fmt.Errorf("retarget %s: undo: %w", ws, undoErr))

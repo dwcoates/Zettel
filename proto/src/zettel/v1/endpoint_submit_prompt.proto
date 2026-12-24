@@ -377,6 +377,10 @@ message SubmitPromptError {
     // (SUBMIT_PROMPT_DELIVERY_UPDATE_RESPONSE) and its entries name no one
     // revisable response. Nothing was sent or revised.
     SubmitPromptUpdateResponseRefused update_response_refused = 21;
+    // The workspace is DISABLED (SetWorkspaceDisabled): it accepts no prompt
+    // from anyone until it is enabled. Nothing was submitted or queued; the
+    // composer keeps the text.
+    SubmitPromptWorkspaceDisabled workspace_disabled = 22;
   }
 }
 // The fan-out refusal.
@@ -400,6 +404,8 @@ message SubmitPromptSlashCommandFromAgent {
 }
 // The awaiting-first-answer refusal. Empty: the arm is the whole fact.
 message SubmitPromptThreadAwaitingFirstAnswer {}
+// The disabled-workspace refusal. Empty: the arm is the whole fact.
+message SubmitPromptWorkspaceDisabled {}
 // The settled-ask refusal. Empty: the arm is the whole fact.
 message SubmitPromptAskNotStanding {}
 

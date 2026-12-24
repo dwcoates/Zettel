@@ -164,6 +164,9 @@ func waitingLines(f merge.SummaryFacts) []string {
 		if e.ColdGated {
 			marks = append(marks, "parked at a cold gate")
 		}
+		if e.Disabled {
+			marks = append(marks, "its workspace is disabled")
+		}
 		if len(marks) > 0 {
 			line += " (" + strings.Join(marks, ", ") + ")"
 		}

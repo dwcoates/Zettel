@@ -127,6 +127,9 @@ type invocation struct {
 	// never started. A merge is a chain of dozens of git calls, so this is
 	// what tells a slow call from a slow chain of ordinary ones.
 	duration time.Duration
+	// stop is how long a cancelled git took to end once its context did: what
+	// a service's stop bound has to cover (servicemain.LoopsGrace).
+	stop time.Duration
 }
 
 // fail shapes the invocation as the leaf's evidence-carrying error.
@@ -216,6 +219,8 @@ func (c *client) invokeVia(ctx context.Context, exe, dir string, extra []string,
 		return in, in.fail()
 	}
 
+	sinceEnd, unwatch := childproc.NoteEnd(ctx)
+	defer unwatch()
 	started := time.Now()
 	err = cmd.Start()
 	if err == nil {
@@ -244,6 +249,7 @@ func (c *client) invokeVia(ctx context.Context, exe, dir string, extra []string,
 		// false failure in the log for every git still in flight. The
 		// cancellation is the fact; there is no exit status to carry.
 		in.exitCode = -1
+		in.stop = sinceEnd()
 		return in, in.cancelled(ctx.Err())
 	case errors.As(err, new(*exec.ExitError)):
 		if sig, killed := terminatingSignal(cmd.ProcessState); killed {
@@ -413,6 +419,7 @@ func (c *client) runRawVia(ctx context.Context, operation, exe, dir string, extr
 			if in.pid != 0 {
 				fields["pid"] = in.pid
 			}
+			fields["stop_ms"] = in.stop.Milliseconds()
 			c.log.Global().Info(operation, "git was cancelled before it finished", fields)
 			return in, err
 		}

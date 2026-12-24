@@ -172,6 +172,12 @@ func (t linkTitling) writes(titles map[int]string) ([]wsm.LinkAdd, []wsm.LinkRet
 // once, at ERROR.
 func (v *verbs) titleLinks(ctx context.Context, log dlog.Logger, record wsm.Workspace, response string, held []wsm.WorkspaceLink, fresh []string) ([]wsm.LinkAdd, []wsm.LinkRetitle, error) {
 	fields := dlog.Context{"urls": fresh, "held": len(held)}
+	// THE CALL BILLS THE WORKSPACE, and a disabled one spends nothing. RECORD
+	// was read for this response, so it carries the disable.
+	if record.Disabled() {
+		log.Info(opLinkTitles, "the workspace is disabled, so the links its response named are not titled", fields)
+		return nil, nil, nil
+	}
 	if v.deps.Headless == nil {
 		log.Error(opLinkTitles, "this daemon has no headless vendor runner, so the links a response named cannot be titled", fields)
 		return nil, nil, fmt.Errorf("title the response links of %q: no headless vendor runner", record.ID)

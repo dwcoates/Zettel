@@ -1,0 +1,98 @@
+// endpoint_set_workspace_disabled.proto — SetWorkspaceDisabled: disable a
+// workspace, or enable it again.
+//
+// A DISABLED WORKSPACE SPENDS NO TOKENS. The daemon accepts no prompt for it
+// from anyone (the user, an agent, or the daemon's own automation: a
+// compaction, a keep-alive, a merge's or a deploy's notice), starts no session
+// for it, and answers no cold gate of it. Disabling ENDS the session it runs,
+// a turn under way and detached work included. Its worktree, its conversation
+// and the prompts already held for it are kept.
+//
+// ENABLING starts nothing by itself: the workspace accepts prompts again, and
+// prompts still held for it are delivered.
+//
+// THE FEED SAYS SO: a disabled workspace's root feed carries one
+// frontend.v1.FeedWorkspaceDisabled row until it is enabled.
+//
+// DURABLE: the daemon records it on the workspace, so a disabled workspace
+// stays disabled across a daemon restart.
+
+syntax = "proto3";
+
+package zettel.v1;
+
+import "workspace/v1/workspace.proto";
+
+option go_package = "zettel/proto/zettel/v1;zettelv1";
+
+message SetWorkspaceDisabledRequest {
+  // The workspace to disable or enable.
+  workspace.v1.WorkspaceRef workspace = 1;
+  // THE ARM IS THE STATE ASKED FOR. Unset is a malformed request (Connect
+  // InvalidArgument). Asking for the state a workspace already holds is NOT
+  // refused: the caller has what it asked for.
+  oneof state {
+    // Accept no prompt and run no session from now on.
+    SetWorkspaceDisabledDisable disable = 2;
+    // Accept prompts again.
+    SetWorkspaceDisabledEnable enable = 3;
+  }
+}
+
+// Disable the workspace. DELIBERATELY EMPTY: the arm is the request.
+message SetWorkspaceDisabledDisable {}
+
+// Enable the workspace. DELIBERATELY EMPTY: the arm is the request.
+message SetWorkspaceDisabledEnable {}
+
+// THE ARM IS THE OUTCOME.
+message SetWorkspaceDisabledResponse {
+  oneof result {
+    SetWorkspaceDisabledSuccess success = 1;
+    SetWorkspaceDisabledError error = 2;
+  }
+}
+
+// Recorded. For a disable, the session the workspace ran has ended too.
+message SetWorkspaceDisabledSuccess {}
+
+// The daemon's refusals. Validation failures (an unset field or arm, a blank
+// id) are Connect InvalidArgument, never an arm.
+message SetWorkspaceDisabledError {
+  oneof cause {
+    // The workspace id is not in the daemon's registry.
+    SetWorkspaceDisabledUnknownWorkspace unknown_workspace = 1;
+    // The echoed dir disagrees with the registry's dir for this id.
+    SetWorkspaceDisabledWorkspaceRefMismatch workspace_ref_mismatch = 2;
+    // This daemon released the workspace to a successor; dial `address`.
+    SetWorkspaceDisabledTransferringAway transferring_away = 3;
+    // A joining daemon has not finished adopting this workspace yet.
+    SetWorkspaceDisabledNotYetAdopted not_yet_adopted = 4;
+  }
+}
+
+// The workspace id is not in the daemon's registry. DELIBERATELY EMPTY.
+message SetWorkspaceDisabledUnknownWorkspace {}
+
+// The echoed dir disagrees with the registry's dir for this id.
+message SetWorkspaceDisabledWorkspaceRefMismatch {
+  // The dir the registry holds for this id.
+  string registry_dir = 1;
+}
+
+// This daemon released the workspace to a successor.
+message SetWorkspaceDisabledTransferringAway {
+  // The successor's `127.0.0.1:<port>`, so a lagging client dials it.
+  string address = 1;
+}
+
+// A joining daemon has not finished adopting this workspace yet.
+message SetWorkspaceDisabledNotYetAdopted {
+  // The `127.0.0.1:<port>` of the daemon that serves this workspace until the
+  // joining daemon adopts it: the handover's incumbent. A client views and
+  // acts on the workspace there in the meantime, and the incumbent's later
+  // `transferred` push re-homes it. UNSET when no live daemon serves the
+  // workspace (a takeover after the incumbent died), in which case the client
+  // waits for the adoption.
+  optional string address = 1;
+}

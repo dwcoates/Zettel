@@ -763,11 +763,10 @@ test_backs_up_before_refusing_the_takeover() {
         fail "$name" "no workspace-state backup was taken before the refusal"
         return
     fi
-    # THE STORE IS NOT COPIED. It is a cache that needs no retention during
-    # development (owner ruling 2026-09-13), and its per-run clones cost
-    # gigabytes for a file every byte of which is re-derivable.
+    # THE STORE IS NOT COPIED. It needs no retention during development (owner
+    # ruling 2026-09-13), and its per-run clones cost gigabytes.
     if ls "$SCRATCH/home/Zettel Home/store/events.db.realtest-bak-"* >/dev/null 2>&1; then
-        fail "$name" "the store was copied aside; it is a cache and needs no backup"
+        fail "$name" "the store was copied aside; it needs no backup"
         return
     fi
     pass "$name"

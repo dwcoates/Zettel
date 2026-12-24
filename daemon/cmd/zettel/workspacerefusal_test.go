@@ -224,7 +224,13 @@ var workspaceSettingRefusals = func() []describedRefusal {
 	activity := &zettelv1.SetWorkspaceActivityError{}
 	links := &zettelv1.ChangeWorkspaceLinksError{}
 	find := &zettelv1.FindWorkspacesError{}
+	disabled := &zettelv1.SetWorkspaceDisabledError{}
 	return []describedRefusal{
+		{name: "disabled", empty: disabled, oneof: "cause",
+			cases: sharedWorkspaceCases(disabled, "ask again", theFourWorkspaceArms...),
+			describe: func(e proto.Message) (string, error) {
+				return describeDisabledRefusal("ws", e.(*zettelv1.SetWorkspaceDisabledError))
+			}},
 		{name: "backlogged", empty: backlogged, oneof: "cause",
 			cases: append(append(sharedWorkspaceCases(backlogged, "set it again", theFourWorkspaceArms...),
 				openChildrenCase(backlogged, "hide it again"), repositoryLeadCase(backlogged, "backlogged")),

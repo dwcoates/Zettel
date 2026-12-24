@@ -81,6 +81,9 @@ type Workspace struct {
 	// it had before it joined, which its family (the parent's footer, its
 	// notices, the close rule) goes on reading; only where it is drawn moves.
 	QueueJoined bool
+	// DisabledAt is when the workspace was disabled, nil while it is enabled
+	// (disabled.go).
+	DisabledAt *time.Time
 	// ContextFrom is the workspace whose conversation was forked into this
 	// one at its creation, nil for a fresh context or a registered workspace.
 	ContextFrom *WorkspaceID
@@ -1674,6 +1677,10 @@ type MergeQueueEntry struct {
 	// (mergecoldgate.go): the entry keeps its place in line and is skipped,
 	// never admitted, until the gate is passed.
 	ColdGated bool
+	// Disabled reports that the entry's workspace is disabled, read from the
+	// workspace's own record: the entry keeps its place in line and is skipped,
+	// never admitted, until the workspace is enabled (merge/disabled.go).
+	Disabled bool
 	// Clock is how long the merge has been active, or has waited
 	// (MergeClock): stamped in the same store write that changed its slot or
 	// state, so a restart or a handover reads the same clock.

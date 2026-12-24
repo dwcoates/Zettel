@@ -170,5 +170,5 @@ func failedUnlessStoodDown(ctx context.Context, log dlog.Logger, during string, 
 		log.With(stood).Info(op, "the daemon stood down mid-{during}", dlog.Context{"during": during})
 		return
 	}
-	log.Log(dlog.LevelError, op, message, dlog.WithCause(fields, err))
+	log.Log(prompthandler.FailureLevel(err), op, message, dlog.WithCause(fields, err))
 }

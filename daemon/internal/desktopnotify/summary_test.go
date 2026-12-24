@@ -64,7 +64,8 @@ const validBrief = "<!-- used by: x; placeholders: {{answer}} -->\nSummarize:\n{
 func newSummarizer(t *testing.T, h *fakeHeadless, dirs fakeConfigDirs, prompts string) (Summarizer, *dlog.TestLogger) {
 	t.Helper()
 	log := dlog.NewTestLogger()
-	return Summarizer{Headless: h, ConfigDirs: dirs, PromptsDir: prompts, Log: log}, log
+	return Summarizer{Headless: h, ConfigDirs: dirs, PromptsDir: prompts, Log: log,
+		Disabled: func(context.Context, ids.WorkspaceID) (bool, error) { return false, nil }}, log
 }
 
 func TestSummarizeAsksHaikuAsPlainInferenceUnderTheWorkspacesAccount(t *testing.T) {
@@ -85,6 +86,34 @@ func TestSummarizeAsksHaikuAsPlainInferenceUnderTheWorkspacesAccount(t *testing.
 	}
 	if !strings.Contains(h.req.Prompt, "a long answer") {
 		t.Fatalf("prompt %q does not carry the answer", h.req.Prompt)
+	}
+}
+
+func TestSummarizeMakesNoCallForAWorkspaceDisabledOrUnread(t *testing.T) {
+	tests := []struct {
+		name     string
+		disabled bool
+		err      error
+		want     string
+	}{
+		{name: "disabled", disabled: true, want: "Summary unavailable: the workspace is disabled"},
+		{name: "unread", err: errors.New("disk I/O error"), want: "Summary unavailable: the workspace could not be read"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange
+			h := &fakeHeadless{text: "never asked"}
+			s, _ := newSummarizer(t, h, fakeConfigDirs{dir: "/acct", ok: true}, briefDir(t, validBrief))
+			s.Disabled = func(context.Context, ids.WorkspaceID) (bool, error) { return tt.disabled, tt.err }
+
+			// Act
+			got := s.Summarize(context.Background(), "ws1", "an answer")
+
+			// Assert
+			if got != tt.want || h.req != nil {
+				t.Fatalf("summary = %q, request %+v; want %q and no call", got, h.req, tt.want)
+			}
+		})
 	}
 }
 

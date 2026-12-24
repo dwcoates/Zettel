@@ -9,6 +9,7 @@ import (
 	"syscall"
 
 	"zettel/testrun/internal/cores"
+	"zettel/testrun/internal/run"
 )
 
 // SandboxExec is the seatbelt launcher every keyed unit starts under.
@@ -62,8 +63,13 @@ var droppedGoEnvNames = map[string]bool{
 // no input the key reads, so a GOFLAGS written there would change a build
 // without changing its key. Off, a Go setting reaches a unit only as an
 // inherited variable, which the key holds.
+//
+// run.BashCompatName: the runner sets it for every unit, and a confined one
+// would lose it to the scrub, so its bash could again stand for ever writing a
+// here-document.
 var canonicalEnv = map[string]string{
-	"GOENV": "off",
+	"GOENV":            "off",
+	run.BashCompatName: run.BashCompatLevel,
 }
 
 // runScopedEnvNames are the inherited variables a keyed unit keeps whose

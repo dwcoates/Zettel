@@ -194,6 +194,10 @@ type controller struct {
 	// running until the last of them ended: what this daemon has not adopted
 	// is theirs meanwhile (IncumbentAddress).
 	eldersRunning bool
+	// elderEnds counts the older daemons followed to their ends (followElders):
+	// what each still served is taken over before the last daemon's duties run,
+	// so the two never adopt one shim at once.
+	elderEnds sync.WaitGroup
 	// elderServed names, for each workspace an older daemon still served at
 	// this daemon's takeover that no manifest handed here, the daemon serving
 	// it (elders.go). Guarded by mu.

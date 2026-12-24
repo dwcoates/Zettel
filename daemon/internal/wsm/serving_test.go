@@ -494,3 +494,58 @@ func TestReleasedServingContext(t *testing.T) {
 		})
 	}
 }
+
+// TestReleaseEndedServing pins the release made at one daemon's end beside
+// others still running: only the rows naming the ended one are cleared.
+func TestReleaseEndedServing(t *testing.T) {
+	// Arrange
+	ctx := context.Background()
+	s, _ := testStore(t)
+	ended, running := NewInstanceID(), NewInstanceID()
+	left := testWorkspaceNamed(t, s, "left")
+	taken := testWorkspaceNamed(t, s, "taken")
+	unserved := testWorkspaceNamed(t, s, "unserved")
+	if err := s.ClaimServing(ctx, left.ID, ended); err != nil {
+		t.Fatalf("ClaimServing(left): %v", err)
+	}
+	// A running daemon claimed this one between the end and the release.
+	for _, daemon := range []InstanceID{ended, running} {
+		if err := s.ClaimServing(ctx, taken.ID, daemon); err != nil {
+			t.Fatalf("ClaimServing(taken): %v", err)
+		}
+	}
+
+	// Act
+	released, err := s.ReleaseEndedServing(ctx, ended)
+	if err != nil {
+		t.Fatalf("ReleaseEndedServing: %v", err)
+	}
+	owners, err := s.ServingOf(ctx, []WorkspaceID{left.ID, taken.ID, unserved.ID})
+	if err != nil {
+		t.Fatalf("ServingOf: %v", err)
+	}
+
+	// Assert
+	if !slices.Equal(released, []ServingRelease{{Workspace: left.ID, Instance: ended}}) {
+		t.Fatalf("released = %+v, want only %s from %s", released, left.ID, ended)
+	}
+	if owners[left.ID] != nil || owners[unserved.ID] != nil {
+		t.Fatalf("owners = %v, want the ended daemon's row and the unserved one naming nobody", owners)
+	}
+	if owners[taken.ID] == nil || *owners[taken.ID] != running {
+		t.Fatalf("serving = %v, want the running daemon's row kept", owners[taken.ID])
+	}
+}
+
+func TestReleaseEndedServingRefusesNoInstance(t *testing.T) {
+	// Arrange
+	s, log := testStore(t)
+
+	// Act
+	_, err := s.ReleaseEndedServing(context.Background(), "")
+
+	// Assert
+	if !errors.Is(err, errEmptyInstance) || !loggedOperation(log, "daemon.wsm.release_ended_serving", "error") {
+		t.Fatalf("ReleaseEndedServing = %v, records %v; want errEmptyInstance, recorded at error", err, log.Records())
+	}
+}

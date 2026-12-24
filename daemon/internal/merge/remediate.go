@@ -398,6 +398,11 @@ func (o *orchestrator) armRepairs(ctx context.Context, repo wsm.RepoKey) {
 		if entry.Slot != wsm.MergeSlotFixingTests && entry.Slot != wsm.MergeSlotResolvingConflicts {
 			continue
 		}
+		// A DISABLED WORKSPACE REPAIRS NOTHING: its merge stays out of line, and
+		// the repair starts once it is enabled (workspaceEnabled).
+		if entry.Disabled {
+			continue
+		}
 		rem, ok := o.remediating[entry.Workspace]
 		if !ok || rem.repo != repo || rem.armed {
 			continue
@@ -470,6 +475,8 @@ func (o *orchestrator) waitThenReturn(ctx context.Context, ws ids.WorkspaceID, r
 		case standdown.CutShort(ctx, err):
 			log.Info(opRemediate, "the wait on the repairing turn was withdrawn", fields)
 			return
+		case err != nil && o.mergeDisabled(ctx, ws):
+			log.Info(opRemediate, "the workspace was disabled under its repairing turn; the merge returns to the line, skipped until it is enabled", withField(fields, "cause", err.Error()))
 		case err != nil:
 			log.Error(opRemediate, "could not deliver or follow the repairing turn; the merge returns to the line and takes its turn up again when it heads the queue",
 				withField(fields, "error", err.Error()))

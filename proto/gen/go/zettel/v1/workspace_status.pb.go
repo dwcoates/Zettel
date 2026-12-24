@@ -99,6 +99,9 @@ type WorkspaceStatus struct {
 	// set, the daemon finishes the workspace as soon as nothing blocks the
 	// finish, unless it is withdrawn first.
 	FinishRequest *WorkspaceStatusFinishRequest `protobuf:"bytes,17,opt,name=finish_request,json=finishRequest,proto3,oneof" json:"finish_request,omitempty"`
+	// Whether the workspace is DISABLED (SetWorkspaceDisabled): it accepts no
+	// prompt and runs no session, whatever `standing` says of it.
+	Disabled      bool `protobuf:"varint,20,opt,name=disabled,proto3" json:"disabled,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -257,6 +260,13 @@ func (x *WorkspaceStatus) GetFinishRequest() *WorkspaceStatusFinishRequest {
 		return x.FinishRequest
 	}
 	return nil
+}
+
+func (x *WorkspaceStatus) GetDisabled() bool {
+	if x != nil {
+		return x.Disabled
+	}
+	return false
 }
 
 // A standing finish request: who asked, when, how the work ended, and what it
@@ -1710,7 +1720,7 @@ var File_zettel_v1_workspace_status_proto protoreflect.FileDescriptor
 
 const file_zettel_v1_workspace_status_proto_rawDesc = "" +
 	"\n" +
-	" zettel/v1/workspace_status.proto\x12\tzettel.v1\x1a zettel/v1/workspace_finish.proto\x1a\x1fzettel/v1/workspace_links.proto\x1a\x16frontend/v1/feed.proto\x1a\x1cworkspace/v1/workspace.proto\"\xbc\b\n" +
+	" zettel/v1/workspace_status.proto\x12\tzettel.v1\x1a zettel/v1/workspace_finish.proto\x1a\x1fzettel/v1/workspace_links.proto\x1a\x16frontend/v1/feed.proto\x1a\x1cworkspace/v1/workspace.proto\"\xd8\b\n" +
 	"\x0fWorkspaceStatus\x128\n" +
 	"\tworkspace\x18\x01 \x01(\v2\x1a.workspace.v1.WorkspaceRefR\tworkspace\x12\x12\n" +
 	"\x04name\x18\x02 \x01(\tR\x04name\x12\x16\n" +
@@ -1734,7 +1744,8 @@ const file_zettel_v1_workspace_status_proto_rawDesc = "" +
 	"\flong_summary\x18\x12 \x01(\tH\x03R\vlongSummary\x88\x01\x01\x12(\n" +
 	"\rshort_summary\x18\x10 \x01(\tH\x04R\fshortSummary\x88\x01\x01\x12(\n" +
 	"\rturn_activity\x18\x13 \x01(\tH\x05R\fturnActivity\x88\x01\x01\x12S\n" +
-	"\x0efinish_request\x18\x11 \x01(\v2'.zettel.v1.WorkspaceStatusFinishRequestH\x06R\rfinishRequest\x88\x01\x01B\v\n" +
+	"\x0efinish_request\x18\x11 \x01(\v2'.zettel.v1.WorkspaceStatusFinishRequestH\x06R\rfinishRequest\x88\x01\x01\x12\x1a\n" +
+	"\bdisabled\x18\x14 \x01(\bR\bdisabledB\v\n" +
 	"\t_awaitingB\b\n" +
 	"\x06_ownerB\r\n" +
 	"\v_created_byB\x0f\n" +

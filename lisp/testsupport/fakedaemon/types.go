@@ -27,6 +27,7 @@ var unaryResponseTypes = map[string]func() proto.Message{
 	"RestartWorkspace":           func() proto.Message { return &v1.RestartWorkspaceResponse{} },
 	"SetWorkspacePriority":       func() proto.Message { return &v1.SetWorkspacePriorityResponse{} },
 	"SetWorkspaceBacklogged":     func() proto.Message { return &v1.SetWorkspaceBackloggedResponse{} },
+	"SetWorkspaceDisabled":       func() proto.Message { return &v1.SetWorkspaceDisabledResponse{} },
 	"SetWorkspaceParent":         func() proto.Message { return &v1.SetWorkspaceParentResponse{} },
 	"SwapWorkspaces":             func() proto.Message { return &v1.SwapWorkspacesResponse{} },
 	"MoveWorkspace":              func() proto.Message { return &v1.MoveWorkspaceResponse{} },

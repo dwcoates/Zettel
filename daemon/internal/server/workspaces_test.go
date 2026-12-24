@@ -826,6 +826,62 @@ func showArm() *zettelv1.SetWorkspaceBackloggedRequest_Show {
 
 // TestSetWorkspaceBackloggedHandsThePlaceToTheVerb pins each visibility arm
 // reaching the verb with the id the registry resolved.
+func TestSetWorkspaceDisabledHandsTheStateToTheVerb(t *testing.T) {
+	tests := []struct {
+		name string
+		req  *zettelv1.SetWorkspaceDisabledRequest
+		want bool
+	}{
+		{"disable", &zettelv1.SetWorkspaceDisabledRequest{Workspace: ref(), State: &zettelv1.SetWorkspaceDisabledRequest_Disable{Disable: &zettelv1.SetWorkspaceDisabledDisable{}}}, true},
+		{"enable", &zettelv1.SetWorkspaceDisabledRequest{Workspace: ref(), State: &zettelv1.SetWorkspaceDisabledRequest_Enable{Enable: &zettelv1.SetWorkspaceDisabledEnable{}}}, false},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange
+			h := newHarness(t)
+
+			// Act
+			resp, err := h.Client.SetWorkspaceDisabled(context.Background(), connect.NewRequest(tt.req))
+
+			// Assert
+			if err != nil || resp.Msg.GetSuccess() == nil {
+				t.Fatalf("SetWorkspaceDisabled = %v, %v; want success", resp, err)
+			}
+			if want := (disabledSet{ws: testWorkspaceID, disabled: tt.want}); len(h.Verbs.disabledSets) != 1 || h.Verbs.disabledSets[0] != want {
+				t.Fatalf("disabled sets = %+v, want %+v", h.Verbs.disabledSets, want)
+			}
+		})
+	}
+}
+
+func TestSetWorkspaceDisabledRefusesARequestWithNoState(t *testing.T) {
+	// Arrange
+	h := newHarness(t)
+
+	// Act
+	_, err := h.Client.SetWorkspaceDisabled(context.Background(), connect.NewRequest(&zettelv1.SetWorkspaceDisabledRequest{Workspace: ref()}))
+
+	// Assert
+	if connect.CodeOf(err) != connect.CodeInvalidArgument || len(h.Verbs.disabledSets) != 0 {
+		t.Fatalf("err = %v, sets = %+v; want an invalid argument and no verb", err, h.Verbs.disabledSets)
+	}
+}
+
+func TestSetWorkspaceDisabledMapsTheVerbsRefusal(t *testing.T) {
+	// Arrange
+	h := newHarness(t)
+	h.Verbs.setDisabledErr = &workspace.Refusal{Arm: workspace.ArmNotYetAdopted, Reason: "still adopting"}
+
+	// Act
+	resp, err := h.Client.SetWorkspaceDisabled(context.Background(), connect.NewRequest(&zettelv1.SetWorkspaceDisabledRequest{
+		Workspace: ref(), State: &zettelv1.SetWorkspaceDisabledRequest_Disable{Disable: &zettelv1.SetWorkspaceDisabledDisable{}}}))
+
+	// Assert
+	if err != nil || resp.Msg.GetError().GetNotYetAdopted() == nil {
+		t.Fatalf("SetWorkspaceDisabled = %v, %v; want not_yet_adopted", resp, err)
+	}
+}
+
 func TestSetWorkspaceBackloggedHandsThePlaceToTheVerb(t *testing.T) {
 	tests := []struct {
 		name string

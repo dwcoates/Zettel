@@ -998,6 +998,16 @@ describe("submitPromptRefusal: a chat thread's first answer", () => {
   });
 });
 
+describe("submitPromptRefusal: a disabled workspace", () => {
+  it("says the workspace accepts no prompts, the text kept", () => {
+    // Act
+    const said = submitPromptRefusal({ case: "workspaceDisabled", value: {} } as never);
+
+    // Assert
+    expect(said).toBe("this workspace is disabled and accepts no prompts — your text is kept");
+  });
+});
+
 describe("submitPromptRefusal: an ask whose session ended", () => {
   it("says the question's session ended and nothing was sent, never that it was answered", () => {
     // Act

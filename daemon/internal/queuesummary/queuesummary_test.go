@@ -172,6 +172,7 @@ func TestRenderWaitingMergesInOrderWithTheirMarks(t *testing.T) {
 		entry("follow-up", func(e *merge.SummaryEntry) { e.WaitsOnName = "hotfix" }),
 		entry("sleepy", func(e *merge.SummaryEntry) { e.ColdGated = true; e.Member.Front = true; e.WaitsOnName = "hotfix" }),
 		entry("plain", nil),
+		entry("switched-off", func(e *merge.SummaryEntry) { e.Disabled = true }),
 	}
 
 	// Act
@@ -179,11 +180,12 @@ func TestRenderWaitingMergesInOrderWithTheirMarks(t *testing.T) {
 
 	// Assert
 	for _, want := range []string{
-		"Waiting: 4 merges",
+		"Waiting: 5 merges",
 		"1. hotfix (front-placed)",
 		"2. follow-up (waiting behind hotfix)",
 		"3. sleepy (front-placed, waiting behind hotfix, parked at a cold gate)",
 		"4. plain",
+		"5. switched-off (its workspace is disabled)",
 	} {
 		has(t, got, want)
 	}

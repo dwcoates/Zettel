@@ -845,6 +845,27 @@ func TestRunArmsEveryWorkspacesBeatAtTheStart(t *testing.T) {
 	<-h.shim.beaten
 }
 
+func TestScheduleArmsNoBeatForADisabledWorkspace(t *testing.T) {
+	for name, queued := range map[string][]ids.WorkspaceID{"in view": nil, "with a merge queued": {theWorkspace}} {
+		t.Run(name, func(t *testing.T) {
+			// Arrange
+			disabled := visible()
+			at := now.Add(-time.Minute)
+			disabled.DisabledAt = &at
+			h := newHarness(t, beatable(disabled, 10*time.Minute))
+			h.db.queued = queued
+
+			// Act
+			h.keeper.schedule(context.Background(), theWorkspace, "test")
+
+			// Assert
+			if beat, armed := h.keeper.beats[theWorkspace]; armed {
+				t.Fatalf("beat = %v, want none for a disabled workspace", beat)
+			}
+		})
+	}
+}
+
 func TestScheduleBeatsAWorkspaceWithAMergeQueued(t *testing.T) {
 	spentClose := closed()
 	spentClose.Finish = &wsm.Finish{At: now.Add(-time.Hour)}

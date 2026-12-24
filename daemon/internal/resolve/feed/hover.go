@@ -56,6 +56,7 @@ const (
 	hoverPeerMessage    = "Agent message"
 	hoverSubagentBadge  = "Subagent reported back"
 	hoverMergeBadge     = "Merge reported back"
+	hoverDisabled       = "Workspace disabled"
 )
 
 // stampHover states ROW's hover stamp from the row itself and, for a prompt,
@@ -135,6 +136,8 @@ func unclockedHoverOf(row *frontendv1.FeedRow) *frontendv1.FeedHoverStamp {
 		return hoverStamp(hoverSubagentBadge, 0, 0)
 	case row.GetMergeHandback() != nil:
 		return hoverStamp(hoverMergeBadge, 0, 0)
+	case row.GetWorkspaceDisabled() != nil:
+		return hoverStamp(hoverDisabled, 0, 0)
 	case row.GetActivity() != nil:
 		return unclockedActivityHover(row.GetActivity())
 	}

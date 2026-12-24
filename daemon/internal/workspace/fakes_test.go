@@ -64,6 +64,7 @@ var errFake = errors.New("workspace test: arranged failure")
 // keeps each test's arrangement to exactly the calls it cares about; a call
 // outside that set nil-panics, which is the loud failure the test wants.
 type fakeDB struct {
+	setDisabledErr error
 	wsm.DB
 	// selections are the recorded topbar controls WorkspaceSelections answers;
 	// selectionsErr fails the read. Set before the fleet runs, never after.
@@ -1643,6 +1644,23 @@ func (d *fakeDB) RestoreParent(_ context.Context, change wsm.ParentChange) (bool
 	return d.restoreStale, d.restoreErr
 }
 
+// SetDisabled records the disable on the workspace's record, as WSM does.
+func (d *fakeDB) SetDisabled(_ context.Context, id ids.WorkspaceID, disabled bool, at time.Time) error {
+	if d.setDisabledErr != nil {
+		return d.setDisabledErr
+	}
+	ws, ok := d.workspaces[id]
+	if !ok {
+		return wsm.ErrNotFound
+	}
+	ws.DisabledAt = nil
+	if disabled {
+		ws.DisabledAt = &at
+	}
+	d.workspaces[id] = ws
+	return nil
+}
+
 // SetBacklogged records the backlogged flag and its instant on the workspace's
 // record, as WSM does, so the republished registry carries them.
 func (d *fakeDB) SetBacklogged(_ context.Context, id ids.WorkspaceID, backlogged bool, at time.Time) error {
@@ -2834,6 +2852,9 @@ func (a *fakeAccounts) MoveTranscript(_ context.Context, path, toConfigDir, work
 
 // fakeQueue is a promptqueue.Queue that records what it was handed.
 type fakeQueue struct {
+	// driven are the workspaces DriveWaiting was asked for.
+	driven   []ids.WorkspaceID
+	driveErr error
 	promptqueue.Queue
 
 	// settingsRevivals is every ReviveForSettings asked; reviveErr its answer.
@@ -3027,6 +3048,8 @@ type fakeMerge struct {
 	// queued reports the workspace's sync merge is queued, so OnInterrupt
 	// raises the merge-queue question.
 	queued bool
+	// disabled is what DisabledChanged last told of each workspace.
+	disabled map[ids.WorkspaceID]bool
 	// backlogged are the workspaces OnBacklogged was told of, in order.
 	backlogged []ids.WorkspaceID
 	// linksChanged records every WorkspaceLinksChanged.
@@ -3142,6 +3165,14 @@ func (m *fakeMerge) Facts(ws ids.WorkspaceID) (footer.MergeFacts, bool) {
 func (m *fakeMerge) OnInterrupt(_ context.Context, ws ids.WorkspaceID) bool {
 	m.interrupted = append(m.interrupted, ws)
 	return m.queued
+}
+
+// DisabledChanged records the workspace disabled or enabled.
+func (m *fakeMerge) DisabledChanged(ws ids.WorkspaceID, disabled bool) {
+	if m.disabled == nil {
+		m.disabled = map[ids.WorkspaceID]bool{}
+	}
+	m.disabled[ws] = disabled
 }
 
 // OnBacklogged records the backlogged workspace.
@@ -4417,6 +4448,8 @@ type fakeOwnership struct {
 	standing Standing
 	err      error
 	created  []ids.WorkspaceID
+	// servingClaimed is every registration's claim told, in order.
+	servingClaimed []ids.WorkspaceID
 	// awaitAdopted, when set, answers AwaitAdopted; unset, the wait answers
 	// the fixed standing at once.
 	awaitAdopted func(ws ids.WorkspaceID) (Standing, error)
@@ -4434,6 +4467,10 @@ func (o *fakeOwnership) AwaitAdopted(_ context.Context, ws ids.WorkspaceID) (Sta
 }
 
 func (o *fakeOwnership) Created(ws ids.WorkspaceID) { o.created = append(o.created, ws) }
+
+func (o *fakeOwnership) ServingClaimed(_ context.Context, ws ids.WorkspaceID) {
+	o.servingClaimed = append(o.servingClaimed, ws)
+}
 
 // fakeCards is the served-card store the answer verbs echo against.
 type fakeCards struct {
@@ -4792,6 +4829,9 @@ type fixture struct {
 	// visibilityEdges is every workspace whose hide or show the cache keeper
 	// was told of.
 	visibilityEdges []ids.WorkspaceID
+	// disabledEdges is every workspace whose disable or enable the cache
+	// keeper was told of.
+	disabledEdges []ids.WorkspaceID
 	// switchedEdges is every ConversationSwitched the keeper was told, in order.
 	switchedEdges []ids.WorkspaceID
 	// coldMarks is every workspace whose answered cold gate the cache keeper
@@ -4963,6 +5003,7 @@ func newFixture(t *testing.T) *fixture {
 			f.standDowns = append(f.standDowns, ws)
 		}),
 		CacheLapses: &fakeCacheLapses{
+			disabled:   func(ws ids.WorkspaceID) { f.disabledEdges = append(f.disabledEdges, ws) },
 			visibility: func(ws ids.WorkspaceID) { f.visibilityEdges = append(f.visibilityEdges, ws) },
 			switched:   func(ws ids.WorkspaceID) { f.switchedEdges = append(f.switchedEdges, ws) },
 			remote:     func(ws ids.WorkspaceID) { f.remoteEdges = append(f.remoteEdges, ws) },
@@ -5645,6 +5686,7 @@ func (s *fakeSummaries) OwedNote(_ context.Context, ws ids.WorkspaceID) (string,
 
 // fakeCacheLapses adapts two functions to CacheLapses.
 type fakeCacheLapses struct {
+	disabled   func(ids.WorkspaceID)
 	visibility func(ws ids.WorkspaceID)
 	answered   func(ws ids.WorkspaceID) error
 	switched   func(ws ids.WorkspaceID)
@@ -5652,6 +5694,8 @@ type fakeCacheLapses struct {
 }
 
 func (f *fakeCacheLapses) RemoteControlChanged(ws ids.WorkspaceID) { f.remote(ws) }
+
+func (f *fakeCacheLapses) DisabledChanged(ws ids.WorkspaceID) { f.disabled(ws) }
 
 func (f *fakeCacheLapses) VisibilityChanged(ws ids.WorkspaceID) { f.visibility(ws) }
 
@@ -6065,6 +6109,12 @@ func (f *fakeGateAnswers) CountColdGateAnswer(ws ids.WorkspaceID, choice, outcom
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.answers = append(f.answers, string(ws)+" "+choice+" "+outcome)
+}
+
+// DriveWaiting records the ask.
+func (q *fakeQueue) DriveWaiting(_ context.Context, ws ids.WorkspaceID) error {
+	q.driven = append(q.driven, ws)
+	return q.driveErr
 }
 
 // ReviveForSettings records the ask and answers reviveErr.

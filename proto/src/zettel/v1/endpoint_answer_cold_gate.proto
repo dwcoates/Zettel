@@ -95,6 +95,9 @@ message AnswerColdGateError {
     // (docs/FOOTER-TOPOLOGY-AUDIT.md section 4). It is a REFUSAL, not a
     // transport failure, so it is an arm.
     AnswerColdGateReopenFailed reopen_failed = 8;
+    // The workspace is DISABLED (SetWorkspaceDisabled): it runs no session, so
+    // its gate stands until the workspace is enabled.
+    AnswerColdGateWorkspaceDisabled workspace_disabled = 9;
   }
 }
 message AnswerColdGateUnknownWorkspace {}
@@ -116,6 +119,8 @@ message AnswerColdGateNotYetAdopted {
   optional string address = 1;
 }
 message AnswerColdGateNoColdGate {}
+// The disabled-workspace refusal. DELIBERATELY EMPTY: the arm is the fact.
+message AnswerColdGateWorkspaceDisabled {}
 message AnswerColdGateUnservedRemediation {}
 message AnswerColdGateNoSession {}
 // The re-open failed.

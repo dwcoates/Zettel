@@ -523,6 +523,8 @@ export function submitPromptRefusal(reason: SubmitPromptReason): string {
         : `the response was not updated (${reason.value.detail}) — your text is kept`;
     case "threadAwaitingFirstAnswer":
       return "the thread's first answer is still coming — send this once it lands; your text is kept";
+    case "workspaceDisabled":
+      return "this workspace is disabled and accepts no prompts — your text is kept";
     default: {
       const other: { case: string } = reason;
       return unreachableArm("SubmitPromptError.reason", other.case);

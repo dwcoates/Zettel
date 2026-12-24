@@ -2,7 +2,10 @@ package persistentwifi
 
 import (
 	"context"
+	"errors"
 	"fmt"
+
+	"zettel/logging/hostpower"
 )
 
 // EnvPowerSource replaces the operating system's power source with a fake
@@ -124,4 +127,28 @@ func powerSourceOf(battery bool) PowerSource {
 		return PowerBattery
 	}
 	return PowerAC
+}
+
+// errPowerSourceUnread is a power source the operating system's change could
+// not be read for.
+var errPowerSourceUnread = errors.New("read the power source")
+
+// powerSubscription is one watch of the operating system's power source: what
+// it reads, who hears it, and why its last read failed.
+type powerSubscription struct {
+	source hostpower.PowerSource
+	heard  func(PowerSource)
+	err    error
+}
+
+// read reads the source and hands it to heard, or keeps why it could not and
+// answers false.
+func (s *powerSubscription) read() bool {
+	power, err := s.source.Power()
+	if err != nil {
+		s.err = fmt.Errorf("%w: %w", errPowerSourceUnread, err)
+		return false
+	}
+	s.heard(powerSourceOf(power == hostpower.PowerBattery))
+	return true
 }

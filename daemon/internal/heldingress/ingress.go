@@ -55,11 +55,13 @@ const (
 	kindUnregistered = "unregistered"
 	kindLookupFailed = "lookup_failed"
 	kindMerging      = "merging"
-	kindColdGate     = "cold_gate"
-	kindNoSession    = "no_session"
-	kindMovedAway    = "moved_away"
-	kindNotServed    = "not_served"
-	kindFault        = "fault"
+	// kindDisabled is a disabled workspace, which takes the entry once enabled.
+	kindDisabled  = "workspace_disabled"
+	kindColdGate  = "cold_gate"
+	kindNoSession = "no_session"
+	kindMovedAway = "moved_away"
+	kindNotServed = "not_served"
+	kindFault     = "fault"
 )
 
 // ingress is the held-prompt ingress.
@@ -472,6 +474,8 @@ func waitOf(kind string) holds.IngressWait {
 	switch kind {
 	case kindNoSession:
 		return holds.IngressWait{Kind: holds.IngressNoSession}
+	case kindDisabled:
+		return holds.IngressWait{Kind: holds.IngressRefused, Detail: "the workspace is disabled; this prompt waits until it is enabled"}
 	case kindMerging:
 		return holds.IngressWait{Kind: holds.IngressMerge}
 	case kindColdGate:
@@ -493,6 +497,8 @@ func refusalKind(err error) string {
 	switch {
 	case errors.Is(err, promptqueue.ErrMerging):
 		return kindMerging
+	case errors.Is(err, promptqueue.ErrWorkspaceDisabled):
+		return kindDisabled
 	case errors.Is(err, promptqueue.ErrColdGate):
 		return kindColdGate
 	case errors.Is(err, promptqueue.ErrNoSession):

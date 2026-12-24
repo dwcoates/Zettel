@@ -264,12 +264,13 @@ type slotRow struct {
 	aside     MergeAside
 	slot      MergeSlot
 	coldGated bool
+	disabled  bool
 }
 
 // mergeSlotsOf answers the slot each of ROWS (one queue, in sequence order)
 // holds: the first entry in line is the head and every other one in line
-// waits, except that a queued entry standing at its cold gate waits at its
-// place and never heads (mergecoldgate.go); the first remediating entry fixing tests holds that slot and every
+// waits, except that a queued entry standing at its cold gate, or whose
+// workspace is disabled, waits at its place and never heads (Skipped); the first remediating entry fixing tests holds that slot and every
 // later one awaits it, in sequence order; every entry resolving conflicts
 // holds the resolving-conflicts slot; a requested one holds none. It is the ONE definition of a slot, so the store's stamp, the
 // roster's line and the grant of a released repair slot can never disagree.
@@ -294,14 +295,16 @@ func mergeSlotsOf(rows []slotRow) ([]MergeSlot, error) {
 			if err != nil {
 				return nil, fmt.Errorf("%w (workspace %s)", err, row.workspace)
 			}
-			if awaits != MergeSlotNone && held[holds] {
+			// A DISABLED WORKSPACE HOLDS NO EXCLUSIVE SLOT: it can repair
+			// nothing, and the merges behind it would wait on it for nothing.
+			if awaits != MergeSlotNone && (held[holds] || row.disabled) {
 				out[i] = awaits
 				continue
 			}
 			held[holds] = true
 			out[i] = holds
 		case MergeQueued, MergeAdmitted:
-			if headed || (row.state == MergeQueued && row.coldGated) {
+			if headed || (row.state == MergeQueued && (row.coldGated || row.disabled)) {
 				out[i] = MergeSlotWaiting
 				continue
 			}
@@ -320,7 +323,7 @@ func mergeSlotsOf(rows []slotRow) ([]MergeSlot, error) {
 func SlotsOf(entries []MergeQueueEntry) ([]MergeSlot, error) {
 	rows := make([]slotRow, len(entries))
 	for i, entry := range entries {
-		rows[i] = slotRow{workspace: entry.Workspace, state: entry.State, aside: entry.Aside, slot: entry.Slot, coldGated: entry.ColdGated}
+		rows[i] = slotRow{workspace: entry.Workspace, state: entry.State, aside: entry.Aside, slot: entry.Slot, coldGated: entry.ColdGated, disabled: entry.Disabled}
 	}
 	return mergeSlotsOf(rows)
 }
@@ -340,7 +343,7 @@ func SlotsOf(entries []MergeQueueEntry) ([]MergeSlot, error) {
 // Cleared first, the index meets only the stamps the derivation answers, so
 // a refusal from it is a true second holder.
 func restampMergeSlots(ctx context.Context, tx *sql.Tx, key RepoKey, at time.Time) error {
-	rows, err := tx.QueryContext(ctx, `SELECT workspace_id, state, aside, slot, cold_gated, clock_phase, clock_since, clock_waited, clock_held FROM merge_queue WHERE repo_key = ? ORDER BY seq`, key)
+	rows, err := tx.QueryContext(ctx, `SELECT workspace_id, state, aside, slot, cold_gated, `+mergeWorkspaceDisabled+`, clock_phase, clock_since, clock_waited, clock_held FROM merge_queue WHERE repo_key = ? ORDER BY seq`, key)
 	if err != nil {
 		return err
 	}
@@ -359,7 +362,7 @@ func restampMergeSlots(ctx context.Context, tx *sql.Tx, key RepoKey, at time.Tim
 			waited int64
 			clock  MergeClock
 		)
-		if err := rows.Scan(&row.workspace, &state, &aside, &slot, &row.coldGated, &phase, &since, &waited, &clock.Held); err != nil {
+		if err := rows.Scan(&row.workspace, &state, &aside, &slot, &row.coldGated, &row.disabled, &phase, &since, &waited, &clock.Held); err != nil {
 			rows.Close()
 			return err
 		}

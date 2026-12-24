@@ -261,7 +261,7 @@ func TestClearMergeColdGatedRefusesAWorkspaceNotInTheQueue(t *testing.T) {
 	}
 }
 
-func TestRequeueColdGatedMergeTakesTheLeaseAndTheProgressAndKeepsThePlace(t *testing.T) {
+func TestRequeueAdmittedMergeTakesTheLeaseAndTheProgressAndKeepsThePlace(t *testing.T) {
 	// Arrange
 	s, _ := testStore(t)
 	ctx := context.Background()
@@ -273,11 +273,11 @@ func TestRequeueColdGatedMergeTakesTheLeaseAndTheProgressAndKeepsThePlace(t *tes
 	ledger := NewLeaseID()
 
 	// Act
-	err := s.RequeueColdGatedMerge(ctx, repo, ws.ID, lease.ID, ledger)
+	err := s.RequeueAdmittedMerge(ctx, repo, ws.ID, lease.ID, ledger, true)
 
 	// Assert
 	if err != nil {
-		t.Fatalf("RequeueColdGatedMerge: %v", err)
+		t.Fatalf("RequeueAdmittedMerge: %v", err)
 	}
 	if got := queueOrder(t, s, repo); !slices.Equal(got, []WorkspaceID{ws.ID, behind.ID}) {
 		t.Fatalf("queue = %v, want the merge back at its own place", got)
@@ -296,7 +296,7 @@ func TestRequeueColdGatedMergeTakesTheLeaseAndTheProgressAndKeepsThePlace(t *tes
 	}
 }
 
-func TestRequeueColdGatedMergeWithNoLeaseRequeuesTheEntryAlone(t *testing.T) {
+func TestRequeueAdmittedMergeWithNoLeaseRequeuesTheEntryAlone(t *testing.T) {
 	// Arrange: the run's teardown already released its lease.
 	s, _ := testStore(t)
 	ctx := context.Background()
@@ -307,36 +307,36 @@ func TestRequeueColdGatedMergeWithNoLeaseRequeuesTheEntryAlone(t *testing.T) {
 	}
 
 	// Act
-	err := s.RequeueColdGatedMerge(ctx, repo, first, "", NewLeaseID())
+	err := s.RequeueAdmittedMerge(ctx, repo, first, "", NewLeaseID(), true)
 
 	// Assert
 	if err != nil {
-		t.Fatalf("RequeueColdGatedMerge: %v", err)
+		t.Fatalf("RequeueAdmittedMerge: %v", err)
 	}
 	if entry := entryOfQueue(t, s, repo, first); entry.State != MergeQueued || !entry.ColdGated {
 		t.Fatalf("entry = %s, cold gated %v; want waiting and marked", entry.State, entry.ColdGated)
 	}
 }
 
-func TestRequeueColdGatedMergeRefusesAWaitingMergeAndChangesNothing(t *testing.T) {
+func TestRequeueAdmittedMergeRefusesAWaitingMergeAndChangesNothing(t *testing.T) {
 	// Arrange
 	s, _ := testStore(t)
 	repo := RepoKey(t.TempDir())
 	first, _, _ := threeInLine(t, s, repo)
 
 	// Act
-	err := s.RequeueColdGatedMerge(context.Background(), repo, first, "", NewLeaseID())
+	err := s.RequeueAdmittedMerge(context.Background(), repo, first, "", NewLeaseID(), true)
 
 	// Assert
 	if !errors.Is(err, ErrNotFound) {
-		t.Fatalf("RequeueColdGatedMerge = %v, want the refusal", err)
+		t.Fatalf("RequeueAdmittedMerge = %v, want the refusal", err)
 	}
 	if entryOfQueue(t, s, repo, first).ColdGated {
 		t.Fatalf("the refused requeue marked the merge")
 	}
 }
 
-func TestRequeueColdGatedMergeRefusesALeaseThatIsNotTheWorkspacesAndKeepsTheEntryAdmitted(t *testing.T) {
+func TestRequeueAdmittedMergeRefusesALeaseThatIsNotTheWorkspacesAndKeepsTheEntryAdmitted(t *testing.T) {
 	// Arrange
 	s, _ := testStore(t)
 	ctx := context.Background()
@@ -345,11 +345,11 @@ func TestRequeueColdGatedMergeRefusesALeaseThatIsNotTheWorkspacesAndKeepsTheEntr
 	lease := admittedWithLease(t, s, repo, ws.ID)
 
 	// Act
-	err := s.RequeueColdGatedMerge(ctx, repo, ws.ID, NewLeaseID(), NewLeaseID())
+	err := s.RequeueAdmittedMerge(ctx, repo, ws.ID, NewLeaseID(), NewLeaseID(), true)
 
 	// Assert
 	if err == nil {
-		t.Fatalf("RequeueColdGatedMerge with a stranger's lease succeeded, want a refusal")
+		t.Fatalf("RequeueAdmittedMerge with a stranger's lease succeeded, want a refusal")
 	}
 	if entry := entryOfQueue(t, s, repo, ws.ID); entry.State != MergeAdmitted || entry.ColdGated {
 		t.Fatalf("entry = %s, cold gated %v; want the refusal to leave it admitted and unmarked", entry.State, entry.ColdGated)
@@ -359,7 +359,7 @@ func TestRequeueColdGatedMergeRefusesALeaseThatIsNotTheWorkspacesAndKeepsTheEntr
 	}
 }
 
-func TestRequeueColdGatedMergeRefusesAMissingLedgerAndLogsIt(t *testing.T) {
+func TestRequeueAdmittedMergeRefusesAMissingLedgerAndLogsIt(t *testing.T) {
 	// Arrange
 	s, log := testStore(t)
 	ctx := context.Background()
@@ -370,11 +370,11 @@ func TestRequeueColdGatedMergeRefusesAMissingLedgerAndLogsIt(t *testing.T) {
 	}
 
 	// Act
-	err := s.RequeueColdGatedMerge(ctx, repo, first, "", "")
+	err := s.RequeueAdmittedMerge(ctx, repo, first, "", "", true)
 
 	// Assert
 	if err == nil {
-		t.Fatalf("RequeueColdGatedMerge with no ledger succeeded, want a refusal")
+		t.Fatalf("RequeueAdmittedMerge with no ledger succeeded, want a refusal")
 	}
 	if entry := entryOfQueue(t, s, repo, first); entry.State != MergeAdmitted {
 		t.Fatalf("entry = %s, want the refusal to leave it admitted", entry.State)

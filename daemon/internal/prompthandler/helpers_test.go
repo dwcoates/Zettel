@@ -34,6 +34,8 @@ const theWorkspace ids.WorkspaceID = "ws-1"
 // fakeDB is the slice of wsm the handler uses, in memory. It embeds wsm.DB so
 // anything else panics loudly rather than answering a zero value.
 type fakeDB struct {
+	// disabledAt disables the workspace.
+	disabledAt *time.Time
 	wsm.DB
 
 	mu sync.Mutex
@@ -219,7 +221,7 @@ func (d *fakeDB) Workspace(_ context.Context, id ids.WorkspaceID) (wsm.Workspace
 	if d.workspaceErr != nil {
 		return wsm.Workspace{}, d.workspaceErr
 	}
-	return wsm.Workspace{ID: id, Dir: "/tmp/ws-1"}, nil
+	return wsm.Workspace{ID: id, Dir: "/tmp/ws-1", DisabledAt: d.disabledAt}, nil
 }
 
 // ClaimIdempotencyKey models wsm's three standings: minted, accepted, and

@@ -201,6 +201,8 @@ var cliNouns = map[string]map[string]cliCommand{
 		"finished":               {usage: "finished WS [-outcome landed|delivered|abandoned] [-placement back|front|behind=MERGE] [-version-part minor|patch -changelog-line TEXT] [-profile-gate] [-as-user] | finished WS -cancel [-as-user]", run: workspaceFinished},
 		"open":                   {usage: "open WS", run: workspaceOpen},
 		"kill":                   {usage: "kill WS", run: workspaceKill},
+		"disable":                {usage: "disable WS...", run: workspaceDisable},
+		"enable":                 {usage: "enable WS...", run: workspaceEnable},
 		"select":                 {usage: "select WS", run: workspaceSelect},
 		"restart":                {usage: "restart WS [-when-idle]", run: workspaceRestart},
 		"park":                   {usage: "park WS|-all", run: workspacePark},
@@ -1767,6 +1769,54 @@ func workspaceKill(c *cliCall, args []string) int {
 	}, func(ws string, msg *zettelv1.KillWorkspaceResponse) (string, error) {
 		return describeKillRefusal(ws, msg.GetError())
 	})
+}
+
+// workspaceDisable disables each named workspace: it accepts no prompt from
+// anyone and runs no session until it is enabled.
+func workspaceDisable(c *cliCall, args []string) int {
+	return setDisabled(c, args, func(req *zettelv1.SetWorkspaceDisabledRequest) {
+		req.State = &zettelv1.SetWorkspaceDisabledRequest_Disable{Disable: &zettelv1.SetWorkspaceDisabledDisable{}}
+	})
+}
+
+// workspaceEnable enables each named workspace.
+func workspaceEnable(c *cliCall, args []string) int {
+	return setDisabled(c, args, func(req *zettelv1.SetWorkspaceDisabledRequest) {
+		req.State = &zettelv1.SetWorkspaceDisabledRequest_Enable{Enable: &zettelv1.SetWorkspaceDisabledEnable{}}
+	})
+}
+
+// setDisabled asks STATE of every workspace ARGS name, in order. Every name is
+// resolved before anything is asked, so a mistyped one changes nothing. One
+// that is refused is said and the rest are still asked; the command answers
+// the first failure's exit.
+func setDisabled(c *cliCall, args []string, state func(*zettelv1.SetWorkspaceDisabledRequest)) int {
+	fs, stateDir := c.flags()
+	first, ref, rest, ok := c.namedWorkspaceArg(fs, stateDir, args)
+	if !ok {
+		return exitFailure
+	}
+	names, refs := append([]string{first}, rest...), []*workspacev1.WorkspaceRef{ref}
+	for _, name := range rest {
+		ref, ok := c.named(name)
+		if !ok {
+			return exitFailure
+		}
+		refs = append(refs, ref)
+	}
+	exit := exitSuccess
+	for i, ref := range refs {
+		req := &zettelv1.SetWorkspaceDisabledRequest{Workspace: ref}
+		state(req)
+		resp, err := c.client.SetWorkspaceDisabled(c.ctx, connect.NewRequest(req))
+		code := answerDescribed(c, resp, err, func(msg *zettelv1.SetWorkspaceDisabledResponse) (string, error) {
+			return describeDisabledRefusal(names[i], msg.GetError())
+		})
+		if exit == exitSuccess {
+			exit = code
+		}
+	}
+	return exit
 }
 
 // workspaceSelect makes WS the workspace the editor and the webapp show.

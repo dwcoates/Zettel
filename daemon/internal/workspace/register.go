@@ -380,6 +380,10 @@ func (v *verbs) admit(ctx context.Context, log dlog.Logger, record wsm.Workspace
 			})
 			return fmt.Errorf("claim serving: %w", err)
 		}
+		// THE HOLD FOLLOWS THE ROW: one left by the daemon that served it before
+		// would hold every prompt, and a registration starts no session that
+		// would find it.
+		v.deps.Ownership.ServingClaimed(ctx, record.ID)
 	}
 
 	return nil
@@ -636,6 +640,7 @@ func (v *verbs) bringUpViews(ctx context.Context, log dlog.Logger, record wsm.Wo
 	if err := v.publishNaming(ctx, log, record, standings); err != nil {
 		return fmt.Errorf("publish the naming of %q: %w", record.ID, err)
 	}
+	v.restoreDisabled(record)
 	return nil
 }
 

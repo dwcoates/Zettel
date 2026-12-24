@@ -22,9 +22,13 @@ func persistentwifiLidHeard(handle C.uintptr_t, closed C.int) {
 }
 
 // persistentwifiPowerSourceHeard is the power source's IOKit callback, as
-// persistentwifiLidHeard is the lid's.
+// persistentwifiLidHeard is the lid's. It answers 0 when the changed source
+// could not be read.
 //
 //export persistentwifiPowerSourceHeard
-func persistentwifiPowerSourceHeard(handle C.uintptr_t, battery C.int) {
-	cgo.Handle(handle).Value().(func(PowerSource))(powerSourceOf(battery != 0))
+func persistentwifiPowerSourceHeard(handle C.uintptr_t) C.int {
+	if !cgo.Handle(handle).Value().(*powerSubscription).read() {
+		return 0
+	}
+	return 1
 }

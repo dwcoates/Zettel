@@ -515,6 +515,8 @@ func (f *fakeOwnership) AwaitAdopted(context.Context, ids.WorkspaceID) (workspac
 
 func (f *fakeOwnership) Created(ids.WorkspaceID) {}
 
+func (f *fakeOwnership) ServingClaimed(context.Context, ids.WorkspaceID) {}
+
 // retargetCall is one Retarget the operation received.
 type retargetCall struct {
 	ws     ids.WorkspaceID
@@ -669,6 +671,8 @@ type fakeVerbs struct {
 	// backloggedSets records every SetWorkspaceBacklogged the verb received;
 	// setBackloggedErr is what it answers.
 	backloggedSets   []backloggedSet
+	disabledSets     []disabledSet
+	setDisabledErr   error
 	setBackloggedErr error
 	// linkChanges records every links verb received, as "<verb> <args>";
 	// linksErr is what each answers, and a success answers links.
@@ -1125,9 +1129,20 @@ func (f *fakeVerbs) Select(ctx context.Context, ws ids.WorkspaceID, sw workspace
 }
 
 // backloggedSet is one SetBacklogged the verb received.
+// disabledSet is one SetWorkspaceDisabled as the verb received it.
+type disabledSet struct {
+	ws       ids.WorkspaceID
+	disabled bool
+}
+
 type backloggedSet struct {
 	ws         ids.WorkspaceID
 	backlogged bool
+}
+
+func (f *fakeVerbs) SetDisabled(_ context.Context, ws ids.WorkspaceID, disabled bool) error {
+	f.disabledSets = append(f.disabledSets, disabledSet{ws: ws, disabled: disabled})
+	return f.setDisabledErr
 }
 
 func (f *fakeVerbs) SetBacklogged(_ context.Context, ws ids.WorkspaceID, backlogged bool) error {

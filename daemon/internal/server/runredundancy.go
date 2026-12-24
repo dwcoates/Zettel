@@ -12,9 +12,11 @@ import (
 
 	zettelv1 "zettel/proto/zettel/v1"
 
+	"zettel/daemon/internal/ctxend"
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/merge"
 	"zettel/daemon/internal/scriptrunner"
+	"zettel/daemon/internal/standdown"
 )
 
 // runredundancy.go — RunRedundancy: a `testrun redundancy` measurement, run
@@ -65,7 +67,9 @@ func (s *server) RunRedundancy(
 	argv := append(merge.TestCommandFor(dir, script, w.name), "--redundancy", request)
 	log.Info(opRunRedundancy, "running a workspace's measurement", dlog.Context{"dir": dir, "argv": strings.Join(argv, " ")})
 
-	runCtx, cancel := context.WithCancel(ctx)
+	// THE DAEMON'S EXIT STOPS THE MEASUREMENT AND SAYS SO, as it does a test
+	// run (RunTests), so an exit is never read as the caller leaving.
+	runCtx, cancel := ctxend.WithLife(ctx, s.life)
 	defer cancel()
 	// THE LINES ARRIVE FROM THE RUNNER'S READERS; one send at a time, and a
 	// caller gone stops the measurement.
@@ -88,12 +92,34 @@ func (s *server) RunRedundancy(
 	if sendErr != nil {
 		return sendErr
 	}
-	if err != nil {
+	switch {
+	case standdown.CutShort(ctx, err):
+		// THE CALLER LEFT (its command was stopped, or its session ended),
+		// which cancels the measurement and kills its script: stopped as
+		// asked, no failure of the runner's (2026-12-23: seven measurements
+		// whose agents stopped their background command were ERRORs).
+		log.Info(opRunRedundancy, "a measurement's caller went away, so the measurement was stopped", dlog.Context{"dir": dir, "cause": err.Error()})
+		return ctx.Err()
+	case standdown.CutShort(s.life, err):
+		return s.answerMeasurementCutByExit(log, stream, dir)
+	case err != nil:
 		log.Error(opRunRedundancy, "a measurement could not be run", dlog.Context{"dir": dir, "cause": err.Error()})
 		return sendRedundancyRunnerFailed(stream, fmt.Sprintf("run %s: %v", strings.Join(argv, " "), err))
 	}
 	log.Info(opRunRedundancy, "a workspace's measurement ended", dlog.Context{"dir": dir, "exit_code": result.ExitCode, "wall_seconds": result.Wall.Seconds()})
 	return stream.Send(&zettelv1.RunRedundancyResponse{Frame: &zettelv1.RunRedundancyResponse_Ended{Ended: &zettelv1.RunRedundancyEnded{ExitCode: int32(result.ExitCode)}}})
+}
+
+// answerMeasurementCutByExit ends the stream of a measurement this daemon's
+// exit stopped: handed to the successor that serves its workspace next, or the
+// runner's failure when none does.
+func (s *server) answerMeasurementCutByExit(log dlog.Logger, stream *connect.ServerStream[zettelv1.RunRedundancyResponse], dir string) error {
+	if successor := s.deps.SuccessorAddress(); successor != "" {
+		log.Info(opRunRedundancy, "this daemon is exiting for a handover; it stopped a measurement and names its successor", dlog.Context{"dir": dir, "successor": successor})
+		return sendRedundancyError(stream, &zettelv1.RunRedundancyError{Cause: &zettelv1.RunRedundancyError_TransferringAway{TransferringAway: &zettelv1.RunRedundancyTransferringAway{Address: s.successorForClients()}}})
+	}
+	log.Info(opRunRedundancy, "this daemon is stopping; it stopped a measurement before its end", dlog.Context{"dir": dir})
+	return sendRedundancyRunnerFailed(stream, "the daemon stopped before the measurement ended, and no successor serves; run it again once the daemon is back")
 }
 
 func sendRedundancyError(stream *connect.ServerStream[zettelv1.RunRedundancyResponse], e *zettelv1.RunRedundancyError) error {

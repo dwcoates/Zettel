@@ -811,6 +811,11 @@ func run(ctx context.Context, opts options, h hooks) error {
 	// session start in flight on the same bound they get rather than closing
 	// the state client under it.
 	loops.Go("bring_up", func() {
+		// A SESSION ADOPTED FOR A DISABLED WORKSPACE IS ENDED FIRST. Its
+		// failure is recorded there; the other workspaces are still brought up.
+		if err := built.StandDownDisabled(serving); err != nil {
+			log.Error("daemon.boot.disabled", "a disabled workspace's adopted session was not stood down", dlog.Context{"cause": err.Error()})
+		}
 		sequence.BringUp(serving, report.PendingBringUp)
 		bootTimer.Reached(restarttiming.BootSessionsUp)
 		closeBootWindow()

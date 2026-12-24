@@ -100,6 +100,9 @@ const (
 	// (frontend.v1.FeedChild), keyed by the child (internal/children). Its
 	// FeedId resolves (via DecodeFeed) to the child's own root feed.
 	KindChild RowKind = "child"
+	// KindWorkspaceDisabled is a disabled workspace's notice
+	// (frontend.v1.FeedWorkspaceDisabled), keyed by the workspace.
+	KindWorkspaceDisabled RowKind = "workspace_disabled"
 )
 
 // AllRowKinds is every row kind, in declaration order. Decode accepts exactly
@@ -123,6 +126,7 @@ var AllRowKinds = []RowKind{
 	KindFixGate,
 	KindHotReload,
 	KindChild,
+	KindWorkspaceDisabled,
 }
 
 func knownKind(k RowKind) bool {

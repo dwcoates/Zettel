@@ -922,7 +922,7 @@ func (c *controller) reclaim(ctx context.Context, ws ids.WorkspaceID, lease ids.
 	ctx = context.WithoutCancel(ctx)
 	claimed, holder, err := c.deps.DB.ClaimUnownedServing(ctx, ws, c.deps.Instance)
 	if err != nil {
-		c.log.Error(opTransfer, "could not take the workspace back: its serving ownership could not be claimed; a hold it handed off stays until the successor drains it or a later boot releases it",
+		c.log.Error(opTransfer, "could not take the workspace back: its serving ownership could not be claimed; a hold it handed off stays until a successor or a later boot releases it",
 			dlog.WithCause(fields, err))
 		return false, fmt.Errorf("rollout: reclaim %q: claim serving: %w", ws, err)
 	}
