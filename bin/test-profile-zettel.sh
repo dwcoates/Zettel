@@ -243,17 +243,17 @@ cat >"$R/logs.jsonl" <<'EOF'
 {"timestamp":"2026-10-12T12:00:01.200-04:00","runtime":"daemon","operation":"daemon.workspace.bring_up","message":"the session is up","workspace_id":"A"}
 {"timestamp":"2026-10-12T12:00:02.000-04:00","runtime":"webapp","operation":"main.boot","message":"the webapp booted","workspace_id":"A","context":{"connection_id":"c1"}}
 {"timestamp":"2026-10-12T12:00:02.450-04:00","runtime":"webapp","operation":"feed.page-placed","message":"placed","workspace_id":"A","context":{"connection_id":"c1"}}
-{"timestamp":"2026-10-12T12:00:10.000-04:00","runtime":"emacs","operation":"x","message":"elisp.host.editor-switch ws=b origin=slot count=1","workspace_id":"B"}
-{"timestamp":"2026-10-12T12:00:10.080-04:00","runtime":"emacs","operation":"x","message":"elisp.panels.webview-on-switch: ws=b command=nil from-window=nil window=w windows=1 size=1x1 xwidgets=1 view=first selected=nil","workspace_id":"B"}
+{"timestamp":"2026-10-12T12:00:10.000-04:00","runtime":"emacs","operation":"x","message":"elisp.host.editor-switch ws=b origin=slot count=1 started-ms=1791820810000","workspace_id":"B"}
+{"timestamp":"2026-10-12T12:00:10.080-04:00","runtime":"emacs","operation":"x","message":"elisp.panels.webview-on-switch: ws=b started-ms=1791820810000 command=nil from-window=nil window=w windows=1 size=1x1 xwidgets=1 view=first selected=nil","workspace_id":"B"}
 {"timestamp":"2026-10-12T12:00:11.300-04:00","runtime":"webapp","operation":"feed.page-placed","message":"placed","workspace_id":"B","context":{"connection_id":"c2"}}
-{"timestamp":"2026-10-12T12:00:20.000-04:00","runtime":"emacs","operation":"x","message":"elisp.host.editor-switch ws=a origin=cycle count=2","workspace_id":"A"}
+{"timestamp":"2026-10-12T12:00:20.000-04:00","runtime":"emacs","operation":"x","message":"elisp.host.editor-switch ws=a origin=cycle count=2 started-ms=1791820820000","workspace_id":"A"}
 {"timestamp":"2026-10-12T12:00:20.025-04:00","runtime":"emacs","operation":"x","message":"elisp.panels.switch-activation-won ws=a generation=2 waited-ms=25","workspace_id":"A"}
-{"timestamp":"2026-10-12T12:00:20.035-04:00","runtime":"emacs","operation":"x","message":"elisp.webhost.show ws=a id=s1","workspace_id":"A"}
-{"timestamp":"2026-10-12T12:00:20.040-04:00","runtime":"emacs","operation":"x","message":"elisp.panels.webview-on-switch: ws=a command=nil from-window=nil window=w windows=1 size=1x1 xwidgets=1 view=same selected=nil","workspace_id":"A"}
+{"timestamp":"2026-10-12T12:00:20.035-04:00","runtime":"emacs","operation":"x","message":"elisp.webhost.show ws=a id=s1 switch-started-ms=1791820820000","workspace_id":"A"}
+{"timestamp":"2026-10-12T12:00:20.040-04:00","runtime":"emacs","operation":"x","message":"elisp.panels.webview-on-switch: ws=a started-ms=1791820820000 command=nil from-window=nil window=w windows=1 size=1x1 xwidgets=1 view=same selected=nil","workspace_id":"A"}
 {"timestamp":"2026-10-12T12:00:20.070-04:00","runtime":"webapp","operation":"page.switched-to","message":"switched","workspace_id":"A","context":{"connection_id":"c1"}}
 {"timestamp":"2026-10-12T12:00:20.130-04:00","runtime":"webapp","operation":"page.shown-frame","message":"frame","workspace_id":"A","context":{"connection_id":"c1"}}
-{"timestamp":"2026-10-12T12:00:25.000-04:00","runtime":"emacs","operation":"x","message":"elisp.host.editor-switch ws=a origin=cycle count=3","workspace_id":"A"}
-{"timestamp":"2026-10-12T12:00:25.040-04:00","runtime":"emacs","operation":"x","message":"elisp.panels.webview-on-switch: ws=a command=nil from-window=nil window=w windows=1 size=1x1 xwidgets=1 view=same selected=nil","workspace_id":"A"}
+{"timestamp":"2026-10-12T12:00:25.000-04:00","runtime":"emacs","operation":"x","message":"elisp.host.editor-switch ws=a origin=cycle count=3 started-ms=1791820825000","workspace_id":"A"}
+{"timestamp":"2026-10-12T12:00:25.040-04:00","runtime":"emacs","operation":"x","message":"elisp.panels.webview-on-switch: ws=a started-ms=1791820825000 command=nil from-window=nil window=w windows=1 size=1x1 xwidgets=1 view=same selected=nil","workspace_id":"A"}
 {"timestamp":"2026-10-12T12:00:30.000-04:00","runtime":"emacs","operation":"x","message":"elisp.input.submit ws=a origin=nil key=k blocks=1 selection=nil delivery=nil","workspace_id":"A"}
 {"timestamp":"2026-10-12T12:00:30.250-04:00","runtime":"webapp","operation":"feed.draw-user-prompt","message":"drew","workspace_id":"A","context":{"connection_id":"c1"}}
 EOF
@@ -320,32 +320,37 @@ if grep -q '1 switches left out: an edge of theirs is missing from the logs.' <<
 else
     fail "a repeat switch missing an edge is left out of the phases, and counted" "$report"
 fi
+if grep -q '1 of 3 switches are in no row above' <<<"$report"; then
+    pass "a switch with no measured end is counted beside the latencies"
+else
+    fail "a switch with no measured end is counted beside the latencies" "$report"
+fi
 cat >"$R/tour-logs.jsonl" <<'EOF'
-{"timestamp":"2026-10-12T12:01:00.000-04:00","runtime":"emacs","operation":"x","message":"profiling.switch-tour-started label=fast count=2 interval=0.25","workspace_id":""}
-{"timestamp":"2026-10-12T12:01:00.010-04:00","runtime":"emacs","operation":"x","message":"profiling.switch-tour-key label=fast key=next remaining=1","workspace_id":""}
-{"timestamp":"2026-10-12T12:01:00.020-04:00","runtime":"emacs","operation":"x","message":"elisp.host.editor-switch ws=b origin=cycle count=4","workspace_id":"B"}
+{"timestamp":"2026-10-12T12:01:00.000-04:00","runtime":"emacs","operation":"x","message":"profiling.switch-tour-started label=fast started-ms=1791820860000 count=2 interval=0.25","workspace_id":""}
+{"timestamp":"2026-10-12T12:01:00.010-04:00","runtime":"emacs","operation":"x","message":"profiling.switch-tour-key label=fast started-ms=1791820860000 key=next remaining=1","workspace_id":""}
+{"timestamp":"2026-10-12T12:01:00.020-04:00","runtime":"emacs","operation":"x","message":"elisp.host.editor-switch ws=b origin=cycle count=4 started-ms=1791820860020","workspace_id":"B"}
 {"timestamp":"2026-10-12T12:01:00.100-04:00","runtime":"emacs","operation":"x","message":"elisp.panels.switch-activation-superseded ws=b generation=4 newest=5","workspace_id":"B"}
-{"timestamp":"2026-10-12T12:01:00.260-04:00","runtime":"emacs","operation":"x","message":"profiling.switch-tour-key label=fast key=next remaining=0","workspace_id":""}
-{"timestamp":"2026-10-12T12:01:00.270-04:00","runtime":"emacs","operation":"x","message":"elisp.host.editor-switch ws=a origin=cycle count=5","workspace_id":"A"}
+{"timestamp":"2026-10-12T12:01:00.260-04:00","runtime":"emacs","operation":"x","message":"profiling.switch-tour-key label=fast started-ms=1791820860000 key=next remaining=0","workspace_id":""}
+{"timestamp":"2026-10-12T12:01:00.270-04:00","runtime":"emacs","operation":"x","message":"elisp.host.editor-switch ws=a origin=cycle count=5 started-ms=1791820860270","workspace_id":"A"}
 {"timestamp":"2026-10-12T12:01:00.300-04:00","runtime":"emacs","operation":"x","message":"elisp.panels.switch-activation-won ws=a generation=5 waited-ms=30","workspace_id":"A"}
-{"timestamp":"2026-10-12T12:01:00.310-04:00","runtime":"emacs","operation":"x","message":"elisp.webhost.show ws=a id=s2","workspace_id":"A"}
-{"timestamp":"2026-10-12T12:01:00.320-04:00","runtime":"emacs","operation":"x","message":"elisp.panels.webview-on-switch: ws=a command=nil from-window=nil window=w windows=1 size=1x1 xwidgets=1 view=same selected=nil","workspace_id":"A"}
+{"timestamp":"2026-10-12T12:01:00.310-04:00","runtime":"emacs","operation":"x","message":"elisp.webhost.show ws=a id=s2 switch-started-ms=1791820860270","workspace_id":"A"}
+{"timestamp":"2026-10-12T12:01:00.320-04:00","runtime":"emacs","operation":"x","message":"elisp.panels.webview-on-switch: ws=a started-ms=1791820860270 command=nil from-window=nil window=w windows=1 size=1x1 xwidgets=1 view=same selected=nil","workspace_id":"A"}
 {"timestamp":"2026-10-12T12:01:00.330-04:00","runtime":"webapp","operation":"webhost.stall","message":"stalled","workspace_id":"","context":{"blocked_ms":120}}
 {"timestamp":"2026-10-12T12:01:00.335-04:00","runtime":"webapp","operation":"page.stall","message":"stalled","workspace_id":"A","context":{"blocked_ms":60}}
 {"timestamp":"2026-10-12T12:01:00.340-04:00","runtime":"webapp","operation":"sidebar.roster-draw","message":"drew","workspace_id":"","context":{"draw_ms":6}}
 {"timestamp":"2026-10-12T12:01:00.350-04:00","runtime":"webapp","operation":"page.switched-to","message":"switched","workspace_id":"A","context":{"connection_id":"c1"}}
 {"timestamp":"2026-10-12T12:01:00.400-04:00","runtime":"webapp","operation":"page.shown-frame","message":"frame","workspace_id":"A","context":{"connection_id":"c1"}}
-{"timestamp":"2026-10-12T12:01:00.500-04:00","runtime":"emacs","operation":"x","message":"profiling.switch-tour-done label=fast switches=2","workspace_id":""}
+{"timestamp":"2026-10-12T12:01:00.500-04:00","runtime":"emacs","operation":"x","message":"profiling.switch-tour-done label=fast started-ms=1791820860000 switches=2","workspace_id":""}
 {"timestamp":"2026-10-12T12:01:09.000-04:00","runtime":"webapp","operation":"webhost.stall","message":"stalled","workspace_id":"","context":{"blocked_ms":900}}
-{"timestamp":"2026-10-12T12:01:10.000-04:00","runtime":"emacs","operation":"x","message":"profiling.switch-tour-started label=slow count=8 interval=1.5","workspace_id":""}
+{"timestamp":"2026-10-12T12:01:10.000-04:00","runtime":"emacs","operation":"x","message":"profiling.switch-tour-started label=slow started-ms=1791820870000 count=8 interval=1.5","workspace_id":""}
 EOF
 cat >"$R/overlap-logs.jsonl" <<'EOF'
-{"timestamp":"2026-10-12T12:02:00.000-04:00","runtime":"emacs","operation":"x","message":"profiling.switch-tour-started label=slow count=1 interval=1.5","workspace_id":""}
-{"timestamp":"2026-10-12T12:02:00.010-04:00","runtime":"emacs","operation":"x","message":"elisp.host.editor-switch ws=b origin=cycle count=1","workspace_id":"B"}
-{"timestamp":"2026-10-12T12:02:01.500-04:00","runtime":"emacs","operation":"x","message":"profiling.switch-tour-done label=slow switches=1","workspace_id":""}
-{"timestamp":"2026-10-12T12:02:01.800-04:00","runtime":"emacs","operation":"x","message":"profiling.switch-tour-started label=fast count=1 interval=0.25","workspace_id":""}
-{"timestamp":"2026-10-12T12:02:01.810-04:00","runtime":"emacs","operation":"x","message":"elisp.host.editor-switch ws=a origin=cycle count=2","workspace_id":"A"}
-{"timestamp":"2026-10-12T12:02:02.100-04:00","runtime":"emacs","operation":"x","message":"profiling.switch-tour-done label=fast switches=1","workspace_id":""}
+{"timestamp":"2026-10-12T12:02:00.000-04:00","runtime":"emacs","operation":"x","message":"profiling.switch-tour-started label=slow started-ms=1791820920000 count=1 interval=1.5","workspace_id":""}
+{"timestamp":"2026-10-12T12:02:00.010-04:00","runtime":"emacs","operation":"x","message":"elisp.host.editor-switch ws=b origin=cycle count=1 started-ms=1791820920010","workspace_id":"B"}
+{"timestamp":"2026-10-12T12:02:01.500-04:00","runtime":"emacs","operation":"x","message":"profiling.switch-tour-done label=slow started-ms=1791820920000 switches=1","workspace_id":""}
+{"timestamp":"2026-10-12T12:02:01.800-04:00","runtime":"emacs","operation":"x","message":"profiling.switch-tour-started label=fast started-ms=1791820921800 count=1 interval=0.25","workspace_id":""}
+{"timestamp":"2026-10-12T12:02:01.810-04:00","runtime":"emacs","operation":"x","message":"elisp.host.editor-switch ws=a origin=cycle count=2 started-ms=1791820921810","workspace_id":"A"}
+{"timestamp":"2026-10-12T12:02:02.100-04:00","runtime":"emacs","operation":"x","message":"profiling.switch-tour-done label=fast started-ms=1791820921800 switches=1","workspace_id":""}
 EOF
 tour_report="$("$HELPER" --latencies "$THIS_DIR/../proto/vocab/latencies.json" --session "$R/sess" --logs "$R/tour-logs.jsonl" --startup 2026-10-12T15:59:59Z)"
 fast="$(sed -n '/^## Switch tour fast/,/^## Switch tour slow/p' <<<"$tour_report")"
@@ -374,6 +379,11 @@ if grep -q '| Emacs, from the key to the webhost told to show the page (its redi
     pass "a switch tour's section splits its own switches into phases"
 else
     fail "a switch tour's section splits its own switches into phases" "$tour_report"
+fi
+if grep -q '^1 switches are in neither table: .* 1 switch passes were superseded' <<<"$fast"; then
+    pass "a switch tour's section says how many of its switches showed nothing"
+else
+    fail "a switch tour's section says how many of its switches showed nothing" "$tour_report"
 fi
 overlap_report="$("$HELPER" --latencies "$THIS_DIR/../proto/vocab/latencies.json" --session "$R/sess" --logs "$R/overlap-logs.jsonl" --startup 2026-10-12T15:59:59Z)"
 overlap_slow="$(sed -n '/^## Switch tour slow/,/^## Switch tour fast/p' <<<"$overlap_report")"

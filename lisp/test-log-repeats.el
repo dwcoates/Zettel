@@ -1193,6 +1193,125 @@ In an interactive Emacs it registers the exit, after every other hook."
   "A batch Emacs, this one, has no exit hook of the module's."
   (should-not (memq #'zettel-workspace-log-repeats-close kill-emacs-hook)))
 
+;;;; ---- The records a report pairs ----
+
+;; bin/profile-report.go pairs a switch with what it led to, by records Emacs
+;; writes in full.  Each function here is the production one that writes them,
+;; with what it does to the frame and to the web views stubbed.
+
+(defun zettel-workspace-test-log-repeats--switch (ws round)
+  "Make the user's switch to WS, the ROUND-th, as far as its records go."
+  (setq zettel-workspace--webhost-shown nil
+        zettel-workspace--switch-activation-generation (* 2 round))
+  (zettel-workspace-host--count-editor-switch ws 'cycle)
+  (zettel-workspace-webhost-show ws)
+  (zettel-workspace--run-switch-activation ws (1- (* 2 round)))
+  (zettel-workspace--run-switch-activation ws (* 2 round)))
+
+(defun zettel-workspace-test-log-repeats--tour ()
+  "Run a whole switch tour of one key each way."
+  (let ((steps nil) (unread-command-events nil))
+    (cl-letf (((symbol-function 'run-at-time)
+               (lambda (_seconds _repeat function &rest args) (push (cons function args) steps) nil)))
+      (zettel-workspace-profiling-switch-tour 1 1 "same")
+      (while steps
+        (let ((step (pop steps))) (apply (car step) (cdr step)))))))
+
+(defun zettel-workspace-test-log-repeats--open-and-submit (ws dir round)
+  "Open WS's tab in DIR and send it a prompt, for the ROUND-th time."
+  (zettel-workspace-roster--birth-tab
+   (list :name ws :id "w1" :ref (list :id "w1" :dir dir)) (list :section :open :revision round))
+  (zettel-workspace--input-submit ws '(:content (:blocks nil)) nil "again"))
+
+(defun zettel-workspace-test-log-repeats--act (ws dir round)
+  "Do for WS in DIR, for the ROUND-th time, everything whose records are paired."
+  (cl-letf (((symbol-function 'zettel-workspace--now-unix-ms) #'zettel-workspace-test-log-repeats--ms)
+            ((symbol-function 'run-with-idle-timer)
+             (lambda (_seconds _repeat function &rest args) (apply function args)))
+            ;; The web view.
+            ((symbol-function 'zettel-workspace--webhost-id) (lambda (_ws) "w1"))
+            ((symbol-function 'zettel-workspace--webhost-point-slot) #'ignore)
+            ((symbol-function 'zettel-workspace-page-unload-note-shown) #'ignore)
+            ((symbol-function 'zettel-workspace--webhost-hand-over-deferred) #'ignore)
+            ((symbol-function 'zettel-workspace-webhost-xwidget) #'ignore)
+            ((symbol-function 'zettel-workspace-sidebar-view-mark-shown) #'ignore)
+            ;; The frame.
+            ((symbol-function 'zettel-workspace--on-workspace-switch)
+             #'zettel-workspace--ensure-own-panels-on-persp-switch)
+            ((symbol-function 'zettel-workspace--stale-panel-windows) #'ignore)
+            ((symbol-function 'zettel-workspace--panels-visible-p) #'always)
+            ((symbol-function 'zettel-workspace--panels-note-restore-outcome) #'ignore)
+            ((symbol-function 'zettel-workspace-window--panel-buffer) (lambda (&rest _) (current-buffer)))
+            ((symbol-function 'zettel-workspace-frontend--view-presence)
+             (lambda (&rest _) (list :windows 1 :width 1 :height 1 :xwidgets 1 :view 'same)))
+            ;; The tab's birth, and the send.
+            ((symbol-function 'zettel-workspace--ws-create) #'ignore)
+            ((symbol-function 'zettel-workspace-host-take-ref) #'ignore)
+            ((symbol-function 'zettel-workspace-roster--subscribe-host) #'ignore)
+            ((symbol-function 'zettel-workspace--panels-open-on-arrival) #'ignore)
+            ((symbol-function 'zettel-workspace-host-ref) (lambda (_ws) '(:id "w1")))
+            ((symbol-function 'zettel-workspace-host-conn-or-primary) (lambda (_ws) 'conn))
+            ((symbol-function 'zettel-workspace-host-selection) #'ignore)
+            ((symbol-function 'zettel-workspace--input-dismiss-overlays) #'ignore)
+            ((symbol-function 'zettel-workspace-rpc-submit-prompt) #'ignore))
+    (zettel-workspace-test-log-repeats--switch ws round)
+    (zettel-workspace-test-log-repeats--tour)
+    (zettel-workspace-test-log-repeats--open-and-submit ws dir round)))
+
+(ert-deftest zettel-workspace-test-log-repeats-every-record-a-report-pairs-is-in-full-each-time ()
+  "Two switches, two tours, two opens and two prompts of one workspace, a moment
+apart, leave every record the profile report pairs in full, each naming its own
+event by the field the contract gives it."
+  (zettel-workspace-test-log-repeats--with-writer
+    ;; Arrange
+    (let ((ws (zettel-workspace-test-log-repeats--workspace "alpha" dir))
+          (project (expand-file-name "alpha" dir))
+          (zettel-workspace--webhost-switch-started nil)
+          (zettel-workspace--webhost-last-switch nil)
+          (zettel-workspace--webhost-shown nil)
+          (zettel-workspace--webhost-views (make-hash-table :test #'equal))
+          (zettel-workspace-host--editor-switches 0)
+          (zettel-workspace--switch-activation-generation 0)
+          (zettel-workspace--switch-activation-timer nil)
+          (zettel-workspace--switch-activation-scheduled-at nil)
+          (zettel-workspace--switch-trigger nil)
+          (zettel-workspace-profiling--tour nil)
+          (rounds nil))
+      ;; Act
+      (dolist (round '(1 2))
+        (zettel-workspace-test-log-repeats--set-ms (* 1000 round))
+        (let ((before (length zettel-workspace-test-log-repeats--wrote)))
+          (zettel-workspace-test-log-repeats--act ws project round)
+          (push (nthcdr before (zettel-workspace-test-log-repeats--records)) rounds)))
+      (zettel-workspace-test-log-repeats--advance-to 120000)
+      ;; Assert: counting was open all along, and folded what both rounds said.
+      (should (cl-some #'zettel-workspace-test-log-repeats--repeats (zettel-workspace-test-log-repeats--records)))
+      (pcase-dolist (`(,first . ,field)
+                     (alist-get 'paired_emacs_records (zettel-workspace-test-log-repeats--vocab)))
+        (ert-info ((symbol-name first))
+          (cl-flet ((its (records)
+                      (cl-remove-if-not
+                       (lambda (record)
+                         (string-match-p (format "\\`%s:? " (regexp-quote (symbol-name first)))
+                                         (gethash "message" record)))
+                       records)))
+            (pcase-let ((`(,second-round ,first-round) (mapcar #'its rounds)))
+              (should first-round)
+              (should (= (length first-round) (length second-round)))
+              ;; Not one of them was counted.
+              (should-not (cl-some #'zettel-workspace-test-log-repeats--repeats
+                                   (its (zettel-workspace-test-log-repeats--records))))
+              (cl-flet ((named (records)
+                          (delete-dups
+                           (mapcar (lambda (record)
+                                     (let ((message (gethash "message" record)))
+                                       (and (string-match (format " %s=\\([^ ]+\\)" (regexp-quote field)) message)
+                                            (match-string 1 message))))
+                                   records))))
+                (should (named first-round))
+                (should-not (member nil (named first-round)))
+                (should-not (cl-intersection (named first-round) (named second-round) :test #'equal))))))))))
+
 (provide 'test-log-repeats)
 
 ;;; test-log-repeats.el ends here
