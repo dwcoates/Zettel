@@ -752,3 +752,40 @@ func TestAMergeWhoseRepositoryIsUnregisteredIsRecordedAndDrawnAsItWas(t *testing
 		t.Fatal("a merge that could not be judged is hidden, want it drawn as it was")
 	}
 }
+
+func TestTheDrainCutsTheOffQueueJudgementInFlight(t *testing.T) {
+	// Arrange: a judgement reading what only its context's end answers.
+	h := newHarness(t)
+	h.o.async = true
+	h.db.offQueueUntilCut, h.db.offQueueEntered = true, make(chan struct{}, 1)
+	h.o.kickOffQueueLanded()
+	<-h.db.offQueueEntered
+
+	// Act
+	h.o.Drain(context.Background())
+
+	// Assert
+	h.o.live.Wait()
+	if n := len(dlog.FilterRecords(h.logs.Records(), dlog.RecordQuery{Level: dlog.LevelError})); n != 0 {
+		t.Fatalf("records = %+v, want no error for a judgement the exit cut", h.logs.Records())
+	}
+	if _, ok := dlog.FindRecord(h.logs.Records(), dlog.RecordQuery{Level: dlog.LevelInfo, Operation: "daemon.merge.off_queue_landed",
+		Message: "the judgement of the merges off their queues was cut short; the next one makes it afresh"}); !ok {
+		t.Fatalf("records = %+v, want the cut judgement recorded", h.logs.Records())
+	}
+}
+
+func TestACutJudgementKeepsWhatIsDrawn(t *testing.T) {
+	// Arrange: a merge whose branch is gone would be hidden by a judgement.
+	h, _ := offQueueLandedHarness(t, landedScript{branchGone: true})
+	ctx, cut := context.WithCancel(context.Background())
+	cut()
+
+	// Act
+	changed := h.o.judgeOffQueue(ctx)
+
+	// Assert
+	if changed {
+		t.Fatal("judgeOffQueue = changed on a cut context, want nothing judged")
+	}
+}

@@ -39,6 +39,8 @@ type offQueueLanded struct {
 	stopped bool
 	// idle is closed when the judgement running ends; nil while none runs.
 	idle chan struct{}
+	// cut cancels the judgement running, for the daemon's exit.
+	cut context.CancelFunc
 }
 
 // landedFact is one merge's judgement and the two heads it was made at.
@@ -89,12 +91,15 @@ func (o *orchestrator) kickOffQueueLanded() {
 	o.offQueueLanded.running = true
 	idle := make(chan struct{})
 	o.offQueueLanded.idle = idle
+	ctx, cut := context.WithCancel(context.Background())
+	o.offQueueLanded.cut = cut
 	o.offQueueLanded.mu.Unlock()
 	o.live.Add(1)
 	inflight.Standing(func() {
 		defer o.live.Done()
+		defer cut()
 		for {
-			o.refreshOffQueueLanded(context.Background())
+			o.refreshOffQueueLanded(ctx)
 			o.offQueueLanded.mu.Lock()
 			if !o.offQueueLanded.again || o.offQueueLanded.stopped {
 				o.offQueueLanded.running, o.offQueueLanded.again = false, false
@@ -110,9 +115,12 @@ func (o *orchestrator) kickOffQueueLanded() {
 }
 
 // stopOffQueueLanded stops the judgements for the daemon's exit: none starts
-// after it, and the one running is answered as the channel it closes when it
-// ends (nil when none runs), which the drain waits on before the state client
-// closes under it.
+// after it, and the one running is CUT and answered as the channel it closes
+// when it ends (nil when none runs), which the drain waits on before the state
+// client closes under it. A judgement writes nothing and the next boot makes
+// it afresh, so an exit never waits for one to be reached: uncut, its git
+// calls over every merge off its queue outlived the drain's whole bound on a
+// loaded host (2026-12-23, a merge gate).
 func (o *orchestrator) stopOffQueueLanded() <-chan struct{} {
 	o.offQueueLanded.mu.Lock()
 	defer o.offQueueLanded.mu.Unlock()
@@ -121,6 +129,7 @@ func (o *orchestrator) stopOffQueueLanded() <-chan struct{} {
 	if o.offQueueLanded.idle == nil {
 		return nil
 	}
+	o.offQueueLanded.cut()
 	return o.offQueueLanded.idle
 }
 
@@ -142,11 +151,17 @@ var errOffQueueEnded = errors.New("merge: the workspace of a merge off its queue
 func (o *orchestrator) judgeOffQueue(ctx context.Context) bool {
 	const op = "daemon.merge.off_queue_landed"
 	records, err := o.deps.DB.OffQueueMerges(ctx)
+	if o.judgementCut(ctx, op) {
+		return false
+	}
 	if err != nil {
 		o.deps.Log.Global().Error(op, "could not read the merges off their queues to judge whether their work landed", dlog.WithCause(nil, err))
 		return false
 	}
 	repositories, err := o.deps.DB.ListRepositories(ctx)
+	if o.judgementCut(ctx, op) {
+		return false
+	}
 	if err != nil {
 		o.deps.Log.Global().Error(op, "could not read the registered repositories whose main checkouts judge the merges off their queues", dlog.WithCause(nil, err))
 		return false
@@ -160,6 +175,9 @@ func (o *orchestrator) judgeOffQueue(ctx context.Context) bool {
 	for _, record := range records {
 		standing[record.Workspace] = true
 		fact, err := o.judgeOne(ctx, record, mains)
+		if o.judgementCut(ctx, op) {
+			return false
+		}
 		if errors.Is(err, errOffQueueEnded) {
 			// ITS WORKSPACE ENDED SINCE THE RECORDS WERE READ, and the record
 			// went with it: nothing is left to judge, or to draw.
@@ -194,6 +212,17 @@ func (o *orchestrator) judgeOffQueue(ctx context.Context) bool {
 	}
 	o.offQueueLanded.mu.Unlock()
 	return changed
+}
+
+// judgementCut reports whether the judgement's context has ended, the daemon's
+// exit or its asker having cut it, and records it. What a cut judgement read
+// last says nothing about any merge, so no failure is drawn from it.
+func (o *orchestrator) judgementCut(ctx context.Context, op string) bool {
+	if ctx.Err() == nil {
+		return false
+	}
+	o.deps.Log.Global().Info(op, "the judgement of the merges off their queues was cut short; the next one makes it afresh", dlog.Context{"cause": context.Cause(ctx).Error()})
+	return true
 }
 
 // judgeOne judges RECORD: hidden when its branch is gone, its head is master's
