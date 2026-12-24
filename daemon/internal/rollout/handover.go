@@ -843,14 +843,32 @@ func (c *controller) transfer(ctx context.Context, ws wsm.Workspace, plan *hando
 		// handed over like that, so its hold is taken now, as any open
 		// workspace's is. Its merges stay suspended, and its dispatch drained by
 		// the transfer's own bounce, so nothing began in between.
-		lease, err = c.deps.Quiesce(ctx, ws.ID)
+		//
+		// REOPENED ON THE SUCCESSOR, it is the successor's already (its finish had
+		// freed the serving row), and nothing would ever drain a hold taken here.
+		owner, err := c.deps.DB.Serving(ctx, ws.ID)
 		if err != nil {
-			c.log.Error(opTransfer, "could not quiesce the reopened workspace's intake; taking the workspace back", dlog.WithCause(fields, err))
-			return failedTransfer(fmt.Errorf("rollout: transfer %q: quiesce the reopened workspace: %w", ws.ID, err),
+			c.log.Error(opTransfer, "could not read which daemon serves the reopened workspace; taking the workspace back", dlog.WithCause(fields, err))
+			return failedTransfer(fmt.Errorf("rollout: transfer %q: read the reopened workspace's serving: %w", ws.ID, err),
 				c.takeBack(ctx, ws.ID, "", false, nil, fields))
 		}
-		fields["lease"] = string(lease)
-		c.log.Info(opTransfer, "the workspace was reopened while its transfer went on without a hold; its intake is held now", fields)
+		if owner != nil && *owner != c.deps.Instance {
+			c.log.Info(opTransfer, "the workspace was reopened on the successor while its transfer went on without a hold; no hold is taken",
+				dlog.Merge(fields, dlog.Context{"owner": string(*owner)}))
+		} else {
+			lease, err = c.deps.Quiesce(ctx, ws.ID)
+			if errors.Is(err, wsm.ErrFinished) {
+				// FINISHED ONCE MORE since it was read.
+				return c.endFinished(ctx, record, plan, successor, "", fields)
+			}
+			if err != nil {
+				c.log.Error(opTransfer, "could not quiesce the reopened workspace's intake; taking the workspace back", dlog.WithCause(fields, err))
+				return failedTransfer(fmt.Errorf("rollout: transfer %q: quiesce the reopened workspace: %w", ws.ID, err),
+					c.takeBack(ctx, ws.ID, "", false, nil, fields))
+			}
+			fields["lease"] = string(lease)
+			c.log.Info(opTransfer, "the workspace was reopened while its transfer went on without a hold; its intake is held now", fields)
+		}
 	}
 
 	// SEAL, THEN CARRY, BEFORE THE RELEASE. The queue's memory of the work

@@ -2082,13 +2082,10 @@ func TestAWorkspaceThatFinishesDuringItsTransferIsNotHandedOver(t *testing.T) {
 	}
 }
 
-// reopenedInItsTransfer is a harness and its one workspace, which finishes
-// before its transfer holds it and is reopened while the transfer waits for its
-// merge. REOPENED, when set, runs right after.
-func reopenedInItsTransfer(t *testing.T, reopened func(*harness)) (*harness, ids.WorkspaceID) {
+// reopenWhileSuspended reopens the workspace, once, while its transfer waits for
+// its merge. REOPENED, when set, runs right after.
+func reopenWhileSuspended(t *testing.T, h *harness, reopened func(*harness, ids.WorkspaceID)) {
 	t.Helper()
-	h := newHarness(t, finishBeforeTheHold(t))
-	ws, _ := h.linkedWorkspace(t)
 	var once sync.Once
 	h.merges.suspended = func(ws ids.WorkspaceID) {
 		once.Do(func() {
@@ -2096,10 +2093,20 @@ func reopenedInItsTransfer(t *testing.T, reopened func(*harness)) (*harness, ids
 				t.Errorf("Reopen: %v", err)
 			}
 			if reopened != nil {
-				reopened(h)
+				reopened(h, ws)
 			}
 		})
 	}
+}
+
+// reopenedInItsTransfer is a harness and its one workspace, which finishes
+// before its transfer holds it and is reopened while the transfer waits for its
+// merge (reopenWhileSuspended).
+func reopenedInItsTransfer(t *testing.T, reopened func(*harness, ids.WorkspaceID)) (*harness, ids.WorkspaceID) {
+	t.Helper()
+	h := newHarness(t, finishBeforeTheHold(t))
+	ws, _ := h.linkedWorkspace(t)
+	reopenWhileSuspended(t, h, reopened)
 	return h, ws
 }
 
@@ -2129,33 +2136,131 @@ func TestAWorkspaceReopenedDuringItsTransferIsHandedOverHeld(t *testing.T) {
 	}
 }
 
-// TestAWorkspaceReopenedDuringItsTransferThatCannotBeHeldIsTakenBack: it is
-// never handed over with its intake open, and is offered again.
-func TestAWorkspaceReopenedDuringItsTransferThatCannotBeHeldIsTakenBack(t *testing.T) {
+// TestAWorkspaceReopenedOnTheSuccessorTakesNoHoldHere: nothing would drain a
+// hold this daemon took on a workspace the successor already serves.
+func TestAWorkspaceReopenedOnTheSuccessorTakesNoHoldHere(t *testing.T) {
 	// Arrange
-	h, ws := reopenedInItsTransfer(t, func(h *harness) {
-		h.mu.Lock()
-		defer h.mu.Unlock()
-		h.quiesceErr = errFake
+	successor := ids.InstanceID("daemon-successor")
+	h, ws := reopenedInItsTransfer(t, func(h *harness, ws ids.WorkspaceID) {
+		if err := h.db.ClaimServing(context.Background(), ws, successor); err != nil {
+			t.Errorf("ClaimServing: %v", err)
+		}
 	})
 	shim := h.fleet.live[ws]
 
-	// Act
+	// Act: the successor owns the workspace, so no adoption window is armed.
 	if _, err := h.c.HandOver(context.Background(), unforcedAsk); err != nil {
 		t.Fatalf("HandOver: %v", err)
 	}
-	// The take-back is done once the next offer waits out its pacing delay.
-	h.clock.awaitArmed(t, adoptionWindow)
+	awaitExit(t, h)
 
 	// Assert
+	if _, held, err := h.db.Lease(context.Background(), ws); err != nil || held {
+		t.Fatalf("Lease = (held %v, %v), want no hold on the successor's workspace", held, err)
+	}
+	if owner, err := h.db.Serving(context.Background(), ws); err != nil || owner == nil || *owner != successor {
+		t.Fatalf("serving owner = %v (%v), want the successor", owner, err)
+	}
+	if !shim.Detached() || len(shim.ForceKills()) != 0 {
+		t.Fatalf("detached = %v, force kills = %d, want its shim left running for the successor", shim.Detached(), len(shim.ForceKills()))
+	}
+}
+
+// TestAWorkspaceFinishedAgainDuringItsTransferIsNotHandedOver: it finishes,
+// reopens, and finishes once more just before its hold, which is no failure.
+func TestAWorkspaceFinishedAgainDuringItsTransferIsNotHandedOver(t *testing.T) {
+	// Arrange: the harness's Quiesce finishes the workspace before both holds.
+	h := newHarness(t, func(d *Deps) {
+		db, quiesce := d.DB, d.Quiesce
+		d.Quiesce = func(ctx context.Context, ws ids.WorkspaceID) (ids.LeaseID, error) {
+			markLanded(t, db, ws)
+			return quiesce(ctx, ws)
+		}
+	})
+	ws, _ := h.linkedWorkspace(t)
+	shim := h.fleet.live[ws]
+	reopenWhileSuspended(t, h, nil)
+
+	// Act
+	if err := runHandover(t, h, 0); err != nil {
+		t.Fatalf("Handover: %v", err)
+	}
+
+	// Assert
+	if quiesced := h.Quiesced(); len(quiesced) != 2 {
+		t.Fatalf("quiesced = %v, want the hold asked for twice", quiesced)
+	}
 	if shim.Detached() {
-		t.Fatal("a workspace whose intake was not held had its shim handed over")
+		t.Fatal("the finished workspace's shim was handed over")
 	}
-	if standing := h.c.Standing(ws); standing != StandingOwned {
-		t.Fatalf("Standing = %v, want owned until the next offer", standing)
+	if failed := levelRecords(records(h.log, opTransfer), dlog.LevelError); len(failed) != 0 {
+		t.Fatalf("ERROR records = %+v, want none: a finish is no failure", failed)
 	}
-	if !loggedError(h.log, opTransfer, "could not quiesce the reopened workspace's intake") {
-		t.Fatalf("records = %+v, want the refused hold at ERROR", h.log.Records())
+}
+
+// servingFailingDB refuses the next Serving read once fail is set.
+type servingFailingDB struct {
+	wsm.DB
+	fail *atomic.Bool
+}
+
+func (d servingFailingDB) Serving(ctx context.Context, ws wsm.WorkspaceID) (*wsm.InstanceID, error) {
+	if d.fail.CompareAndSwap(true, false) {
+		return nil, errFake
+	}
+	return d.DB.Serving(ctx, ws)
+}
+
+// TestAWorkspaceReopenedDuringItsTransferThatCannotBeHeldIsTakenBack: it is
+// never handed over with its intake open, and is offered again.
+func TestAWorkspaceReopenedDuringItsTransferThatCannotBeHeldIsTakenBack(t *testing.T) {
+	tests := []struct {
+		name string
+		fail func(h *harness, serving *atomic.Bool)
+		want string
+	}{
+		{
+			name: "its hold is refused",
+			fail: func(h *harness, _ *atomic.Bool) {
+				h.mu.Lock()
+				defer h.mu.Unlock()
+				h.quiesceErr = errFake
+			},
+			want: "could not quiesce the reopened workspace's intake",
+		},
+		{
+			name: "which daemon serves it cannot be read",
+			fail: func(_ *harness, serving *atomic.Bool) { serving.Store(true) },
+			want: "could not read which daemon serves the reopened workspace",
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange
+			serving := &atomic.Bool{}
+			h := newHarness(t, func(d *Deps) { d.DB = servingFailingDB{DB: d.DB, fail: serving} }, finishBeforeTheHold(t))
+			ws, _ := h.linkedWorkspace(t)
+			shim := h.fleet.live[ws]
+			reopenWhileSuspended(t, h, func(h *harness, _ ids.WorkspaceID) { tt.fail(h, serving) })
+
+			// Act
+			if _, err := h.c.HandOver(context.Background(), unforcedAsk); err != nil {
+				t.Fatalf("HandOver: %v", err)
+			}
+			// The take-back is done once the next offer waits out its pacing delay.
+			h.clock.awaitArmed(t, adoptionWindow)
+
+			// Assert
+			if shim.Detached() {
+				t.Fatal("a workspace whose intake was not held had its shim handed over")
+			}
+			if standing := h.c.Standing(ws); standing != StandingOwned {
+				t.Fatalf("Standing = %v, want owned until the next offer", standing)
+			}
+			if !loggedError(h.log, opTransfer, tt.want) {
+				t.Fatalf("records = %+v, want %q at ERROR", h.log.Records(), tt.want)
+			}
+		})
 	}
 }
 
