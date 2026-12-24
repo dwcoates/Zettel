@@ -4,13 +4,13 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"io/fs"
 	"os"
 	"slices"
 	"strings"
 	"syscall"
 
 	storev1 "zettel/proto/store/v1"
+	"zettel/shim-claude-sidecar/internal/disk"
 	"zettel/shim-claude-sidecar/internal/logging"
 	"zettel/shim-claude-sidecar/internal/readmeter"
 )
@@ -481,7 +481,7 @@ func Rekey(fileID, path string) (current string, ok bool, err error) {
 	}
 	current, err = Identity(path)
 	if err != nil {
-		if errors.Is(err, fs.ErrNotExist) {
+		if disk.Gone(err) {
 			return "", false, nil
 		}
 		return "", false, err

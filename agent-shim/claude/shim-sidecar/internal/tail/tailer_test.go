@@ -820,6 +820,13 @@ func TestRekey(t *testing.T) {
 			wantOK: false,
 		},
 		{
+			name: "a path beneath a file is not re-keyed",
+			stored: func(t *testing.T, path string) (string, string) {
+				return "4294967295:" + inodeOfPath(t, path), filepath.Join(path, "t.jsonl")
+			},
+			wantOK: false,
+		},
+		{
 			name: "an identity naming no inode is not re-keyed",
 			stored: func(t *testing.T, path string) (string, string) {
 				return "nameless", path
