@@ -248,6 +248,7 @@ var schemaDDL = strings.Join([]string{
 	sidebarTextScaleDDL,
 	queueContextDDL,
 	disabledDDL,
+	openFaultsIndexDDL,
 	mergeTestsRunOutputsDDL,
 }, "")
 

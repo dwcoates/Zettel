@@ -1524,6 +1524,9 @@ CREATE TABLE sidebar_text_scale (
   scale REAL NOT NULL
 );
 
+-- index faults_open
+CREATE INDEX faults_open ON faults(opened_at, id) WHERE resolved_at IS NULL;
+
 -- table merge_tests_run_outputs
 CREATE TABLE merge_tests_run_outputs (
   workspace_id TEXT NOT NULL REFERENCES workspaces(id) ON DELETE CASCADE,
