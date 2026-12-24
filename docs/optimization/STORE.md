@@ -110,11 +110,13 @@ copy of the live WAL.
    delays it and loses nothing.
 10. **Compress large frames.** The last section has the design.
 11. **Answer without gzip.** Every client reaches the store over a local socket, yet
-    every answer was compressed.
+    the answers to its producers and to the daemon were compressed.
     - Before, on the live store (one approved profile, 2026-12-24): 24% of all it had
       ever allocated, 18 of its 61 MB of live heap, and 4.4% of its CPU time.
-    - After: none of it is gzip, by construction. The store's footprint and CPU are
-      to be read from the metrics store once this is deployed.
+    - After: no answer of either service is gzip, by construction. The metrics
+      listener still compresses for a scraper that asks, and the numbers above may
+      hold a share of that. The store's footprint and CPU are to be read from the
+      metrics store once this is deployed.
 
 ## Goals
 
