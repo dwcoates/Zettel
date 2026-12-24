@@ -290,6 +290,7 @@ Each entry says what was decided, why, and what it departs from.
   acknowledges it (`docs/protobuf-design/runtime-metrics.md`, entry 9).
 - Not timed: an elisp reload, which is no new startup, so the milestones
   survive it.
+- Its base, its milestones and its buckets are call 19's since 2026-12-24.
 
 
 ## 18. Every phase of a deploy is timed, and what no phase covers is a phase of its own
@@ -359,3 +360,40 @@ Each entry says what was decided, why, and what it departs from.
   are about the daemon's own work.
 - Not built: the user's key to the opened tab, which only Emacs sees. It was
   handed to the workspace that holds those files.
+
+## 20. A start of the app is timed from its opening to its first page painted
+
+- Asked (2026-12-24): one metric from the moment the app is opened to the
+  moment the person can work, with a phase for each part.
+- The base is the kernel's start of the Emacs process, not `before-init-time`,
+  which comes after the app's starter program, the start script and Emacs's own
+  launch. The kernel is asked a second after the startup ends: asking took up
+  to 35ms the first time, and the startup must not pay for being measured. When
+  the kernel does not say, nothing is reported and the record is an ERROR.
+- Four phases were added to `editor_start` rather than a metric of its own:
+  `emacs_started`, `configured`, `zettel_loaded` and `first_page`. The four that
+  stood keep their names, so their history stays under them with a step at the
+  change of base.
+- `first_page` is timed by the page. Emacs asks the page once it is drawn and
+  shown, and the page answers with the wall clock of the second animation frame
+  after, the rule a switch is timed by. It can be early by one redisplay of
+  Emacs, which puts the page's view in the window. A page the person left first
+  is not timed, since what they waited for was another page. Nor is one held
+  back at a cold gate, or one whose frames came more than 2s after the ask
+  (2.6 times the 760ms a switch takes at the 99th percentile): a window behind
+  another app's has no frames, so its paint is when the person came back. That
+  also leaves out a start whose Emacs froze for 2s right there, which its stall
+  records show.
+- A start whose clock did not hold is dropped whole, not corrected. On
+  2026-12-20 a start was recorded as 50,160s: the Mac had booted with its clock
+  about 14 hours slow, and the clock was set forward while Emacs loaded its
+  configuration. No sleep was logged, and the daemon was not running yet, so
+  the sleeps it watches for (`hoststall`) could not have said so. The kernel
+  can, afterwards: it stamps a process's start on the wall clock and on the
+  clock that stops in sleep and that nothing sets, and the two ages differ by
+  what was slept or set. Which milestones it fell before is not known, so
+  nothing can be subtracted.
+- The daemon checks, not Emacs, because Emacs Lisp cannot read that clock.
+- A start reported after a later sleep (the daemon was down for it) is dropped
+  too, though its milestones may be right. That is rare, and one start lost is
+  better than one wrong.
