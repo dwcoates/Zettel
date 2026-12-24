@@ -39,9 +39,10 @@ import (
 	"zettel/daemon/internal/userenv"
 )
 
-// CheckBound is how long the recorded build check may take. The check reads
-// file times under a few source directories.
-const CheckBound = 2 * time.Second
+// CheckBound is how long the recorded build check may take: three times its
+// slowest of eight runs on 2026-12-24, 1.36s under a load of 129. It takes
+// 0.12s of processor time.
+const CheckBound = 4 * time.Second
 
 // opStart records what became of one early start.
 const opStart = "daemon.earlystart"

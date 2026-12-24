@@ -101,31 +101,33 @@ process table over the service's life. Load on the machine was high.
 
 ## Item 2: starting the daemon when the app opens
 
-Designed 2026-12-24, not built.
+Built 2026-12-24.
 
-- **What a launch needs is known only after the configuration has loaded**: the daemon's
-  arguments and the variables Emacs states come from Lisp settings a person may change.
-- So Emacs keeps the last launch as a record under Zettel's home: the program, its
-  arguments and the few variables Emacs states itself. It writes the record whenever it
-  links to a daemon and what it would launch differs from the record. The login
-  environment is not copied into it, because the `env` file already holds that.
-- `bin/zettel-emacs` reads the record as the app opens. When no live process stands behind
-  `daemon.addr`, it starts that daemon, detached as Emacs does it, and goes on to Emacs
-  without waiting.
-- **Two daemons cannot come of it.** A daemon takes the kernel's lock on `daemon.lock`
-  before it serves, and one that loses it to a serving daemon exits at once. Emacs must
-  learn one thing: a claim held while no address is out is a daemon on its way, to wait
-  for and not to start beside.
-- **A record older than the settings is no new case.** A daemon outlives its Emacs, so a
-  changed setting already meets a daemon started with the old one, and is treated the same.
-- A failed early start is recorded, and Emacs's own start then does what it does today,
-  with its own report. A program older than its source is started, as a daemon already
-  running would be, and the next deploy replaces it.
+- **Emacs records how it starts its daemon**, in `daemon-launch.json` of the state
+  directory, at every link: the command, the variables it states itself, and the check
+  that says no build is owed. No value of the person's environment is in it.
+- **`bin/zettel-emacs` starts one process beside Emacs and names it to Emacs.** That
+  process is the daemon's own program. It stands aside when a daemon runs, when nothing
+  is recorded or when a build is owed, and otherwise becomes the recorded daemon under
+  the same process number (`daemon/internal/earlystart`).
+- **Emacs waits for that process**, and decides again when it ends without serving. So a
+  start the early daemon cannot make is the start of before.
+- **Two daemons cannot come of it.** The kernel's lock on `daemon.lock` lets one serve. A
+  daemon Emacs starts that loses the lock is no failure now: Emacs waits for the winner.
+- **A needless build is gone.** Emacs compared sources with each program's own time. A
+  deploy leaves a program that did not change as it is, so `shim-lock` and
+  `vendor-holder` looked older than a test helper for good, and every start without a
+  daemon ran the whole build script to find nothing to do. The script now compares with
+  the stamp every build and deploy writes (`--looks-fresh`), and Emacs's own copy of the
+  source lists, one folder of which no longer existed, is deleted.
+- **The check costs** 0.10 to 0.12 s of processor time. Eight runs took 0.71 to 1.36 s
+  under a load of 129, beside Emacs and not in its way.
 - **Not chosen: having launchd run the daemon.** Deploys replace a daemon by a second one
   beside it, which launchd's one process per label does not fit, and the daemon would run
   before anyone opens the app.
-- Files: `bin/zettel-emacs` and `lisp/daemon.el`, the second agreed with `perf-emacs`; the
-  daemon's own start time stays with `perf-merge-and-tools`.
+- Before: over 3 starts without a daemon, Emacs linked 2.1 to 2.7 s after its own start
+  ended, where 0.5 to 1.1 s is usual with a daemon running. After: to be read from the
+  next such starts (`zettel_restart_seconds{restart="editor_start"}`, `spawned`).
 
 ## Item 1: measuring the whole start
 

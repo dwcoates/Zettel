@@ -44,6 +44,8 @@ daemon/
     envc/          the four env contracts (-fake, ZETTEL_FORBID_VENDOR_CALLS,
                    ZETTEL_STATE_DIR, ZETTEL_OWNED) + vendor guard Check(site)
     stateroot/     $ZETTEL_STATE_DIR resolution + layout (paths below)
+    earlystart/    becoming the daemon Emacs last recorded, beside the Emacs that is
+                   still loading (`zettel -start-as-recorded`)
     pprofsurface/  opt-in local-only profiling listener
     daemonaddr/    the loopback listener claim + daemon.addr write/remove (atomic)
     vocab/         readers + assertions for proto/vocab/render-colors.json and paint-classes.json
@@ -173,6 +175,9 @@ lease) and at the shim client.
 - `daemon.addr` — `127.0.0.1:<port>\n`, written atomically after the
   listener is bound, removed on orderly exit. A joining daemon writes it only
   once it owns every workspace.
+- `daemon-launch.json` — how Emacs last started, or would have started, its
+  daemon, written by Emacs at every link. The next one starts from it as the
+  app opens (`internal/earlystart`).
 - `wsm.db` — the fresh WSM database (old `state.db` is abandoned in place).
   The daemon makes it whole, so the file never appears before its tables do.
 - `logs/daemon.run.log` (+ rotated backups) — the restart-scoped run log.

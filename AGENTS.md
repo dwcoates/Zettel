@@ -2900,6 +2900,11 @@ plain Emacs, with only the packages Zettel uses.
   in that order.
 - `bin/zettel-emacs` starts the person's own init directory instead when
   `config/init-directory` under the home names one.
+- Given no arguments, `bin/zettel-emacs` also starts the daemon beside Emacs, so
+  the two boot at once: `zettel -start-as-recorded`
+  (`daemon/internal/earlystart`), which becomes the daemon Emacs last recorded
+  in `daemon-launch.json` or stands aside. Emacs waits for that process
+  (`ZETTEL_EARLY_DAEMON_PID`) before it would start a daemon itself.
 - `packages.json` is the one list of packages. Each has its git repository and
   a full commit hash. A package is added only when `lisp/` or `init.el` uses it
   or another package loads it.
@@ -4784,7 +4789,9 @@ daemon/bin/zettel deploy -force   # ENDS RUNNING TURNS
 
 `bin/build-frontend.sh` (no `--out`) is still how Emacs's cold start builds a
 daemon before any daemon exists, and how a developer builds in place; it
-deploys nothing.
+deploys nothing. `bin/build-frontend.sh --looks-fresh` says, from file times
+alone, whether such a build is worth starting; Emacs and the early start both
+ask it.
 
 **The store-then-sidecar ordering is mandatory, and the daemon holds it.**
 Restarting both at once makes the sidecar's cursor recovery fail against a
