@@ -1,0 +1,92 @@
+# The merge queue outside its tests, the daemon's git, and its start
+
+Team lead: `perf-merge-and-tools`, under `production-performance`. Files:
+`daemon/internal/{merge,gitclient,boot}`.
+
+## Goals
+
+- Halve the time a landing spends outside its tests.
+- `GetMergeQueueStatus` under 0.02 s at the median and under 0.05 s at p95.
+- Work done per queue change does not grow with the square of the line.
+- No git process started twice for the same answer, shown by a metric.
+
+## Baseline
+
+Metrics store, the 2 days before 2026-12-24 01:20, 27 landings. The CPU governor
+was off, and load averaged 40 to 80.
+
+| Step | Total s | Times | p50 s | p90 s |
+| --- | --- | --- | --- | --- |
+| testing | 10,542 | 37 | 263 | 564 |
+| rebasing | 1,086 | 59 | 4.3 | 31 |
+| deploying | 911 | 27 | 16 | 99 |
+| conflict_resolution | 806 | 19 | 18 | 138 |
+| committing | 465 | 27 | 4.4 | 13 |
+| awaiting_free | 230 | 34 | 0.7 | 8.3 |
+
+Daemon log, 26 landings from 2026-12-23 11:17 to 2026-12-24 01:13. "Short line"
+is midday with few merges waiting, "long line" the last landings, with about 70:
+
+| Stretch | Runs alone | Short line, s | Long line, s |
+| --- | --- | --- | --- |
+| admitted to worktree free | yes | 0 to 0.1 | 1 to 2.9 |
+| free to gate started | yes | 0.4 to 0.8 | 3.6 to 48 |
+| last suite finished to "passed" | yes | 0.2 to 3.7 | the same |
+| handover check, daemon changes only | yes | 6.0 to 6.6 | 6.8 to 9.9 |
+| to the merge commit | yes | 1.5 to 3.8 | 4.5 to 11 |
+| tag to "landed" | yes | 1.0 to 1.4 | 6.2 to 7.7 |
+| landed to teardown | yes | 0.5 to 2 | 1.6 to 4.4 |
+| commit to the next admission, deploy included | yes | 6 to 85 | 126 and 155 in two of the latest |
+
+Requests over the day before 2026-12-24 01:25:
+
+| Request | Calls | Total s | p50 s | p95 s |
+| --- | --- | --- | --- | --- |
+| `GetMergeQueueStatus` | 1,574 | 183 | 0.043 | 0.435 |
+| `GetMergeQueueSummary` | 234 | 73 | 0.22 | 0.95 |
+| `UpdateMergeQueue` | not read | 292 | 0.41 | 10 |
+
+Daemon start over the same 2 days: a cold daemon serves after 2.05 s on average
+(5 boots), a successor after 3.65 s on average, 1.83 s p50, 8.0 s p90 (30 boots).
+
+## The ranked list
+
+1. **The queue is redrawn on the merge's own path.** Every queue change and every
+   step change redraws every merge in line before the merge goes on.
+   - Shown by the log: about 2 s for 69 merges when quiet, 20 ms each.
+   - Just after a handover it took 1.0 to 1.5 s for each merge. The resumed head
+     stood still for about 90 s (01:14:27 to 01:15:56). Why each merge costs that
+     much more then is not known: the feed's one lock, shared with every
+     workspace's replay, and the one database connection are the candidates.
+   - From the code: each merge costs four single reads and at least two single
+     write transactions. A row that did not change is written again all the
+     same. Each merge's row holds the whole line: 13 KB each with 70 waiting,
+     so about 0.9 MB is written for each redraw.
+   - Plan: one redraw at a time per repository, off the merge's path, with
+     requests that arrive meanwhile folded into one; batched reads; unchanged
+     rows neither drawn nor written.
+2. **The landing's last steps run one after another.** The handover check starts
+   only after the suites pass, and the merge commit checks out a whole scratch
+   worktree (about 9,700 files) although its tree is already known.
+   - Plan: the check runs beside the suites and its verdict is read after them.
+     The merge commit is made from the gated tree with no checkout.
+3. **A rebase starts several git processes for each commit.** 10 commits took
+   23 s, and 14 to 15 took 13 to 24 s. A handover aborts one that is running.
+   - Plan: replay in the object database, then one checkout. The real rebase
+     starts only at a commit that conflicts.
+4. **Every git child is invisible.** Each logs at DEBUG only, so how many run an
+   hour, and which repeat, cannot be answered. Plan: a count and a duration by
+   operation first, then remove the repeats.
+5. **The status read starts a `git rev-parse` for each of the 8 registered
+   repositories.** `lead-prompt-pause` answers these with no process. Measure
+   again once it is deployed, then take what is left: reads for each merge, and
+   git for merges off the queue.
+6. **The daemon's start.** A successor's p90 is four times its median. The phases
+   are not yet broken down.
+
+## Not this team's, passed on
+
+- Two test rounds were thrown away by a restart, 2,816 s of tests. For the test
+  areas.
+- Build, handover and check after a landing: 17.6 s on average, 43 s p90. For
+  `deploy-optimization` and `deploy-mediator`.
