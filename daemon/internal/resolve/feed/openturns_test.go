@@ -97,3 +97,50 @@ func TestUnreadableOpenTurnsAreAnErrorAndTheirPromptIsHeadedUnnamed(t *testing.T
 		t.Fatalf("address = %q, want the unnamed stand-in", got)
 	}
 }
+
+// handedTurns is a Resolver that records what HandTurn hands it.
+type handedTurns struct {
+	Resolver
+
+	addressedIn, sentIn ids.WorkspaceID
+	addressed, sent     ids.TurnID
+	addr                *wsm.OutputAddress
+	sender              *ids.WorkspaceID
+}
+
+func (h *handedTurns) AddressTurn(ws ids.WorkspaceID, turn ids.TurnID, addr *wsm.OutputAddress) {
+	h.addressedIn, h.addressed, h.addr = ws, turn, addr
+}
+
+func (h *handedTurns) SenderTurn(ws ids.WorkspaceID, turn ids.TurnID, sender *ids.WorkspaceID) {
+	h.sentIn, h.sent, h.sender = ws, turn, sender
+}
+
+func TestHandTurnHandsTheTurnsAddressAndSender(t *testing.T) {
+	sender := senderWorkspace
+	tests := []struct {
+		name string
+		turn wsm.Turn
+	}{
+		{name: "both", turn: wsm.Turn{ID: "t1", Workspace: testWorkspace, Address: &wsm.OutputAddress{}, SentBy: &sender}},
+		{name: "neither", turn: wsm.Turn{ID: "t1", Workspace: testWorkspace}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange
+			got := &handedTurns{}
+
+			// Act
+			HandTurn(got, tt.turn)
+
+			// Assert
+			want := handedTurns{
+				addressedIn: testWorkspace, sentIn: testWorkspace, addressed: "t1", sent: "t1",
+				addr: tt.turn.Address, sender: tt.turn.SentBy,
+			}
+			if *got != want {
+				t.Fatalf("HandTurn handed %+v, want %+v", *got, want)
+			}
+		})
+	}
+}

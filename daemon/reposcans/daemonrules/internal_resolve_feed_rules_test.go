@@ -540,3 +540,33 @@ func TestOnlyInterruptedArmBuildsTheInterruptedOutcome(t *testing.T) {
 		t.Fatalf("interrupted outcome built in %v, want only turnended.go:interruptedArm", builders)
 	}
 }
+
+// TestEveryTurnReachesTheFeedThroughHandTurn holds every package outside the
+// feed to feed.HandTurn, which hands a turn's address and sender together.
+func TestEveryTurnReachesTheFeedThroughHandTurn(t *testing.T) {
+	// Arrange
+	var direct []string
+	handed := 0
+
+	// Act
+	sourcescan.EachDaemonSource(t, sourcescan.DaemonRoot(t), []string{internalResolveFeedDir}, func(fset *token.FileSet, file *ast.File) {
+		ast.Inspect(file, func(n ast.Node) bool {
+			if sourcescan.IsSelector(n, "feed", "HandTurn") {
+				handed++
+			}
+			call, ok := n.(*ast.CallExpr)
+			if !ok {
+				return true
+			}
+			if sel, ok := call.Fun.(*ast.SelectorExpr); ok && (sel.Sel.Name == "AddressTurn" || sel.Sel.Name == "SenderTurn") {
+				direct = append(direct, fset.Position(call.Pos()).String())
+			}
+			return true
+		})
+	})
+
+	// Assert: the prompt queue's record and the fleet's attach.
+	if len(direct) != 0 || handed != 2 {
+		t.Fatalf("direct AddressTurn or SenderTurn calls = %v and HandTurn uses = %d, want none and 2", direct, handed)
+	}
+}

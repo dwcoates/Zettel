@@ -251,8 +251,7 @@ func (q *queue) recordTurn(ctx context.Context, t wsm.Turn, log dlog.Logger) err
 	if err := q.deps.DB.PutTurn(ctx, t); err != nil {
 		return err
 	}
-	q.deps.Feed.AddressTurn(t.Workspace, t.ID, t.Address)
-	q.deps.Feed.SenderTurn(t.Workspace, t.ID, t.SentBy)
+	feed.HandTurn(q.deps.Feed, t)
 	return nil
 }
 

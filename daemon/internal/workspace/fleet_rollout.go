@@ -13,6 +13,7 @@ import (
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/drain"
 	"zettel/daemon/internal/ids"
+	"zettel/daemon/internal/resolve/feed"
 	"zettel/daemon/internal/restarttiming"
 	"zettel/daemon/internal/rollout"
 	"zettel/daemon/internal/sessionlock"
@@ -667,8 +668,7 @@ func (f *Fleet) takeOpenTurns(ctx context.Context, ws ids.WorkspaceID) ([]sessio
 	}
 	turns := make([]sessionwatcher.OpenTurn, 0, len(open))
 	for _, t := range open {
-		f.deps.Feed.AddressTurn(ws, t.ID, t.Address)
-		f.deps.Feed.SenderTurn(ws, t.ID, t.SentBy)
+		feed.HandTurn(f.deps.Feed, t)
 		turns = append(turns, sessionwatcher.OpenTurn{ID: t.ID, StartedAt: t.StartedAt})
 	}
 	return turns, nil
