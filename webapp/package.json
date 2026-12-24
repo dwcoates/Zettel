@@ -18,7 +18,7 @@
     "prelint": "npm run ensure-deps",
     "lint": "eslint .",
     "pretypecheck": "npm run ensure-deps",
-    "typecheck": "tsc -p tsconfig.json --noEmit false --declaration --emitDeclarationOnly --outDir .typecheck-cache/declarations --incremental --tsBuildInfoFile .typecheck-cache/tsbuildinfo",
+    "typecheck": "node node_modules/typescript-native/bin/tsc -p tsconfig.json --rootDir .. --noEmit false --declaration --emitDeclarationOnly --outDir .typecheck-cache/declarations --incremental --tsBuildInfoFile .typecheck-cache/tsbuildinfo",
     "knip": "knip --no-progress",
     "pretest:integration": "../bin/background.sh npm run ensure-deps",
     "test:integration": "../bin/background.sh vitest run -c vitest.integration.config.ts",
@@ -43,6 +43,7 @@
     "playwright-core": "1.48.2",
     "typescript": "^5.6.0",
     "typescript-eslint": "8.69.0",
+    "typescript-native": "npm:typescript@7.1.2",
     "undici": "^7.28.0",
     "vite": "^7.3.8",
     "vitest": "^5.1.1"

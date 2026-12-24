@@ -2,16 +2,21 @@
 // seeding each worktree's incremental state from the host's newest passing
 // typecheck of the same package (`testrun typecheck`).
 //
+// THE COMPILER IS TYPESCRIPT 7, THE NATIVE ONE, for the typecheck alone.
+// Each package installs it as CompilerPackage beside its "typescript" 5,
+// which eslint, knip, stryker and our own source scans load as a library: 7
+// answers no such API. Measured 2026-12-23, both compilers over the same
+// tree at GOMAXPROCS=2, CPU-seconds with no state and then with nothing
+// changed: the webapp 23.6 and 4.0 under 5, 3.8 and 0.9 under 7; the shim
+// 13.0 and 3.1 under 5, 2.7 and 0.7 under 7. Neither package gained or lost
+// an error.
+//
 // INCREMENTAL, WITH DECLARATIONS. Each package's `npm run typecheck` is
 // `tsc --incremental` emitting declarations only, its state under CacheDir.
-// Measured 2026-11-20 (webapp, one run each, warm): a full `tsc --noEmit`
-// costs 19-20 CPU-seconds; incremental after a body edit to a file with one
-// importer 5.7, to a file sixteen files import 5.0, and after an exported-API
-// edit to the module 221 files import 21.7. Without declaration emit, a body
-// edit to that sixteen-importer file cost 26.1, MORE than the full check:
-// under --noEmit tsc keys a file's signature on its text, so every edit
-// rechecks everything that imports it, transitively. The shim: full 16.3-16.9,
-// a body edit 3.9, an exported-API edit to its most imported module 14.2.
+// Declaration emit makes a file's signature its declarations: under --noEmit
+// TypeScript 5 keyed it on the file's text, so a body edit to a file sixteen
+// files import cost more than the full check (26.1 CPU-seconds against 19-20,
+// 2026-11-20).
 //
 // SEEDED HOST-WIDE. A gate typechecks in its workspace's worktree, which may
 // never have typechecked before. tsc records every path relative to its
@@ -21,9 +26,15 @@
 // becomes the seed (Publish). tsc compares every source file by the hash of
 // its text, so a seed from another checkout makes the typecheck cheaper,
 // never different.
+//
+// ONE SEED PER COMPILER VERSION. tsc discards a state another version wrote
+// and checks everything, so branches on two versions sharing one seed would
+// each spoil it for the other. A seed's name therefore carries the version
+// of the compiler the package has installed.
 package typecheck
 
 import (
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io/fs"
@@ -43,6 +54,10 @@ const CacheDir = ".typecheck-cache"
 // BuildInfoFile is tsc's incremental state under CacheDir
 // (--tsBuildInfoFile).
 const BuildInfoFile = "tsbuildinfo"
+
+// CompilerPackage is the npm name each package installs its typecheck's
+// compiler under.
+const CompilerPackage = "typescript-native"
 
 // SeedsEnv overrides DefaultSeedDir, for tests.
 const SeedsEnv = "ZETTEL_TYPECHECK_SEEDS"
@@ -66,12 +81,35 @@ func DefaultSeedDir() (string, error) {
 
 var seedName = regexp.MustCompile(`^[A-Za-z0-9_-]+$`)
 
-// SeedPath is the seed of the package its suite names name, under seedDir.
-func SeedPath(seedDir, name string) (string, error) {
+// CompilerVersion is the version of the compiler package pkgDir has
+// installed.
+func CompilerVersion(pkgDir string) (string, error) {
+	path := filepath.Join(pkgDir, "node_modules", CompilerPackage, "package.json")
+	data, err := os.ReadFile(path)
+	if err != nil {
+		return "", fmt.Errorf("typecheck: read the installed compiler's version: %w", err)
+	}
+	var manifest struct {
+		Version string `json:"version"`
+	}
+	if err := json.Unmarshal(data, &manifest); err != nil {
+		return "", fmt.Errorf("typecheck: read the installed compiler's version from %s: %w", path, err)
+	}
+	if !versionName.MatchString(manifest.Version) {
+		return "", fmt.Errorf("typecheck: %s names version %q, which no seed can be kept under", path, manifest.Version)
+	}
+	return manifest.Version, nil
+}
+
+var versionName = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9.+-]*$`)
+
+// SeedPath is the seed, under seedDir, of the package its suite names name,
+// as the compiler at version wrote it.
+func SeedPath(seedDir, name, version string) (string, error) {
 	if !seedName.MatchString(name) {
 		return "", fmt.Errorf("typecheck: %q is no suite name a seed can be kept under", name)
 	}
-	return filepath.Join(seedDir, name+".tsbuildinfo"), nil
+	return filepath.Join(seedDir, name+"-"+version+".tsbuildinfo"), nil
 }
 
 // Seed copies seed to the package's own state when the package has none and
@@ -127,7 +165,11 @@ type Logger interface {
 // A failed typecheck publishes nothing, so the seed is always a passing
 // typecheck's.
 func Run(pkgDir, name string, seedDir string, run func() error, log Logger) error {
-	seed, err := SeedPath(seedDir, name)
+	version, err := CompilerVersion(pkgDir)
+	if err != nil {
+		return err
+	}
+	seed, err := SeedPath(seedDir, name, version)
 	if err != nil {
 		return err
 	}

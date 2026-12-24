@@ -307,9 +307,8 @@ func vitestChecks(l Layout, s roster.Suite, dir string) []run.Spec {
 	// The typecheck is incremental, seeded from the host's newest passing
 	// typecheck of the package (internal/typecheck).
 	typecheck := spec(s.Name+":typecheck", s.Name, dir, []string{l.Self, "typecheck", "-name", s.Name, "--", "npm", "run", "typecheck"})
-	// tsc cannot be pinned to one core: its compiler thread and node's GC and
-	// worker threads measured 1.5-1.75 cores on average across four full
-	// runs (webapp and shim alike), so the unit holds the two slots it uses.
+	// The native compiler checks in parallel on as many cores as GOMAXPROCS
+	// says, which PinnedEnv holds to these two slots.
 	typecheck.Slots = TypecheckSlots
 	// knip is the package's unused-export gate: an export, file or dependency
 	// nothing uses fails the suite instead of accumulating (its knip.json).
