@@ -1,11 +1,16 @@
 package profile
 
 import (
+	"bufio"
+	"context"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"slices"
 	"strings"
+	"syscall"
 	"testing"
+	"time"
 
 	"zettel/testrun/internal/run"
 	"zettel/testrun/internal/sched"
@@ -63,21 +68,21 @@ func TestApply(t *testing.T) {
 			spec:     unit("w/feed#1", run.NodeProfiler),
 			getenv:   noEnv,
 			wantArgv: []string{"prog", "-x"},
-			wantEnv:  []string{testenv.ProfileDir + "=@D@/w_feed_1", `NODE_OPTIONS=--cpu-prof --cpu-prof-dir="@D@/w_feed_1"`},
+			wantEnv:  []string{testenv.ProfileDir + "=@D@/w_feed_1", `NODE_OPTIONS=--cpu-prof --cpu-prof-dir="@D@/w_feed_1" --import=` + exitOnTerm},
 		},
 		{
 			name:     "a node unit keeps the runner's NODE_OPTIONS",
 			spec:     unit("w", run.NodeProfiler),
 			getenv:   func(k string) string { return map[string]string{"NODE_OPTIONS": "--max-old-space-size=99"}[k] },
 			wantArgv: []string{"prog", "-x"},
-			wantEnv:  []string{testenv.ProfileDir + "=@D@/w", `NODE_OPTIONS=--max-old-space-size=99 --cpu-prof --cpu-prof-dir="@D@/w"`},
+			wantEnv:  []string{testenv.ProfileDir + "=@D@/w", `NODE_OPTIONS=--max-old-space-size=99 --cpu-prof --cpu-prof-dir="@D@/w" --import=` + exitOnTerm},
 		},
 		{
 			name:     "a node unit's own NODE_OPTIONS wins over the runner's",
 			spec:     unit("w", run.NodeProfiler, "NODE_OPTIONS=--own"),
 			getenv:   func(k string) string { return map[string]string{"NODE_OPTIONS": "--runner"}[k] },
 			wantArgv: []string{"prog", "-x"},
-			wantEnv:  []string{"NODE_OPTIONS=--own", testenv.ProfileDir + "=@D@/w", `NODE_OPTIONS=--own --cpu-prof --cpu-prof-dir="@D@/w"`},
+			wantEnv:  []string{"NODE_OPTIONS=--own", testenv.ProfileDir + "=@D@/w", `NODE_OPTIONS=--own --cpu-prof --cpu-prof-dir="@D@/w" --import=` + exitOnTerm},
 		},
 		{
 			name:     "any other unit is only told its directory",
@@ -119,6 +124,71 @@ func TestApply(t *testing.T) {
 			unitDir := filepath.Join(dir, testenv.ProfileName(tt.spec.ID))
 			if info, err := os.Stat(unitDir); err != nil || !info.IsDir() {
 				t.Errorf("the unit's directory %s was not created: %v", unitDir, err)
+			}
+		})
+	}
+}
+
+// profiledNodeBound bounds a node process that starts, is terminated and writes
+// its profile. Measured 0.13s to 0.92s over 8 runs at a load average of 45 on
+// 16 cores (2026-12-23), so this is 2.7 times the slowest.
+const profiledNodeBound = 2500 * time.Millisecond
+
+func TestApplyProfilesATerminatedVitestProcess(t *testing.T) {
+	tests := []struct {
+		name string
+		// program is the node program started, under the test's directory.
+		program      string
+		wantStatus   string
+		wantProfiles int
+	}{
+		{name: "vitest's worker exits and writes its profile", program: "node_modules/vitest/dist/workers/forks.mjs", wantStatus: "exit status 143", wantProfiles: 1},
+		{name: "a process a test starts still ends by the signal", program: "src/main.mjs", wantStatus: "signal: terminated"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange: a node process that says it is up and then only waits,
+			// as a vitest worker does once its tests are done.
+			dir := t.TempDir()
+			program := filepath.Join(dir, tt.program)
+			if err := os.MkdirAll(filepath.Dir(program), 0o755); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.WriteFile(program, []byte(`console.log("up"); setInterval(() => {}, 1e6)`), 0o644); err != nil {
+				t.Fatal(err)
+			}
+			specs, err := Apply([]run.Spec{unit("w", run.NodeProfiler)}, dir, func(string) string { return "" })
+			if err != nil {
+				t.Fatal(err)
+			}
+			ctx, cancel := context.WithTimeout(context.Background(), profiledNodeBound)
+			defer cancel()
+			cmd := exec.CommandContext(ctx, "node", program)
+			cmd.Env = append(os.Environ(), specs[0].Env...)
+			stdout, err := cmd.StdoutPipe()
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err := cmd.Start(); err != nil {
+				t.Fatal(err)
+			}
+			if line, err := bufio.NewReader(stdout).ReadString('\n'); err != nil {
+				t.Fatalf("the node process said %q, never that it was up: %v", line, err)
+			}
+
+			// Act.
+			if err := cmd.Process.Signal(syscall.SIGTERM); err != nil {
+				t.Fatal(err)
+			}
+			waitErr := cmd.Wait()
+
+			// Assert.
+			if waitErr == nil || waitErr.Error() != tt.wantStatus {
+				t.Fatalf("the terminated process ended with %v, want %s", waitErr, tt.wantStatus)
+			}
+			profiles, err := filepath.Glob(filepath.Join(dir, "w", "*.cpuprofile"))
+			if err != nil || len(profiles) != tt.wantProfiles {
+				t.Fatalf("profiles = %q, %v; want %d", profiles, err, tt.wantProfiles)
 			}
 		})
 	}
