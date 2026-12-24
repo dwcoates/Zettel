@@ -67,7 +67,8 @@
 ;; roster key "subscribed" on it rather than on a spawn or a first frame.
 ;;
 ;; EVERY socket in this file is opened through the single boundary wrapper
-;; `zettel-workspace-connect--open-socket', registered in
+;; `zettel-workspace-connect--open-socket', which never waits for the
+;; connection and writes the request when it opens, registered in
 ;; `zettel-workspace--external-boundary-functions' (core.el) so batch tests are
 ;; guarded against reaching a real listener.  The request bytes it is
 ;; handed are built by the pure `zettel-workspace-connect--request-bytes'.
@@ -226,10 +227,11 @@ ADDRESS is the daemon a refused stream names
 (defun zettel-workspace-connect--undelivered-failure (method address proc event)
   "Return the `:transport' failure of METHOD at ADDRESS that got no HTTP answer.
 PROC is the socket's process and EVENT its sentinel event.  A nil PROC is
-a dial that never connected: the kernel refused it, so NO DAEMON LISTENS
-at ADDRESS, and the failure says so with `:unreached t'
+a dial the kernel refused, so NO DAEMON LISTENS at ADDRESS, and the
+failure says so with `:unreached t'
 \=(`zettel-workspace-connect-failure-unreached-p').  A socket that connected and
-then ended unanswered carries no such mark: a daemon was there.  THE ONE
+then ended unanswered carries no such mark, since a daemon was there, nor
+does one that did not connect in time, since a daemon may be.  THE ONE
 SPELLING for both the unary and the streaming sentinel."
   (let ((detail (zettel-workspace-connect--failure
                  :transport
@@ -687,72 +689,6 @@ exchange\='s own."
                        :name (prin1-to-string name) :error (prin1-to-string message))
     message))
 
-(defun zettel-workspace-connect--open-socket (name host port request filter sentinel log-scope)
-  "Open a socket to HOST:PORT as process NAME and send REQUEST on it.
-FILTER receives raw response bytes and SENTINEL every status change.
-Returns the process, or nil when the connect never happened at all.
-
-This IS the one external-boundary wrapper of connect.el: every Connect
-exchange, unary or streaming, dials here and nowhere else.  Registered in
-`zettel-workspace--external-boundary-functions' (core.el) so the batch
-harness's guard fails any test that reaches a real listener.
-
-THE CONNECT IS BLOCKING, AND THAT IS THE POINT.  The peer is the daemon's
-own loopback listener: connecting to it costs a fraction of a
-millisecond, and it either lands or is refused on the spot -- there is no
-network in between to stall on.  What a non-blocking connect costs
-instead is not latency but RE-ENTRANCY, and that is a correctness
-problem, not a tuning one.  A `:nowait' dial has to wait for the
-connection somewhere before it can write, and every way of waiting --
-`accept-process-output', or the 20ms retry Emacs itself does when the
-write gets EAGAIN -- runs the event loop.  These dials happen INSIDE
-PROCESS FILTERS: daemon-link attaches a successor from the `WatchDaemon'
-filter.  Running the event loop from inside a filter cost the handover
-its `transferred' pushes outright -- the outgoing daemon pushed them, the
-sockets were open, and Emacs never delivered a byte of them, so no
-workspace was ever adopted and the successor was never promoted.
-
-THE REQUEST IS WRITTEN IN CALLER ORDER, before this returns, so two
-exchanges started one after the other reach the daemon in that order --
-which is what a prompt queue replaying its held prompts oldest first
-depends on.
-
-A connect the kernel refuses, and a write that cannot be issued, are NOT
-swallowed: each is logged at ERROR here and handed to SENTINEL as the
-death it is.
-
-THEY ARE HANDED OVER ASYNCHRONOUSLY, THOUGH, and deliberately.  A caller
-told its exchange had already failed before this function returned would
-be answered before the stream it is opening exists to be closed, and out
-of the middle of its own constructor.  A death is delivered on the next
-turn of the event loop instead, exactly where every other death arrives
-from."
-  (let ((process nil)
-        (refusal nil))
-    (condition-case err
-        (setq process
-              (make-network-process ;; ALLOW-EXTERNAL-BOUNDARY
-               :name name
-               :host host
-               :service port
-               :coding 'binary
-               :noquery t
-               :filter filter
-               :sentinel #'ignore))
-      (error
-       (setq refusal (zettel-workspace-connect--record-dial-failed log-scope name host port err))))
-    (when process
-      (condition-case err
-          (process-send-string process request)
-        (error
-         (setq refusal (zettel-workspace-connect--record-send-failed log-scope name err))
-         (zettel-workspace-connect--close-socket process))))
-    (if (process-live-p process)
-        (set-process-sentinel process sentinel)
-      (let ((event (or refusal (format "%s" (and process (process-status process))))))
-        (run-at-time 0 nil (lambda () (funcall sentinel process event)))))
-    process))
-
 (defun zettel-workspace-connect--detach-sentinel (process)
   "Detach PROCESS's sentinel so a teardown cannot re-deliver into it.
 
@@ -771,6 +707,268 @@ nothing left to hear from its process."
   (when (processp process)
     (set-process-sentinel process #'ignore)))
 
+(defconst zettel-workspace-connect--dial-timeout-seconds 2.5
+  "Seconds a dial may take to connect before it is failed.
+Nothing is held while a dial waits, so this bounds only how long an
+exchange learns nothing.  Measured 2026-12-23 on loopback at a host load
+near 32: 1,500 dials to a listener that accepts took 0.3ms at the median
+and 11ms at worst, but one that met a full listen queue, drained after
+0.5s, connected 0.58s after it was made, because the kernel tries again
+about once a second.  Such a dial is healthy and must connect, so the
+bound is two and a half times that second.  A listener that never drains
+makes the kernel itself give up only after about 7.5s.")
+
+(defconst zettel-workspace-connect--dial-timeout-step 0.5
+  "The seconds one wait of a dial's bound counts
+\(`zettel-workspace-connect--dial-waited').")
+
+(defconst zettel-workspace-connect--dial-late-seconds 0.05
+  "How late a wait of a dial's bound may end and still count.
+A later one spans time the editor's loop did not run, in which it could
+not have seen the connection open.")
+
+(cl-defstruct (zettel-workspace-connect--dial
+               (:constructor zettel-workspace-connect--dial-create)
+               (:copier nil))
+  "One exchange whose request is not written yet.
+NAME, HOST, PORT, REQUEST, SENTINEL and LOG-SCOPE are
+`zettel-workspace-connect--open-socket's own, and STARTED is when it was
+dialed.  PROCESS is its socket, TIMER the wait of its bound that runs now,
+if any.  OPENED-P is non-nil once it connected, and WRITING-P while its
+request is being written."
+  (name nil) (host nil) (port nil) (request nil) (sentinel nil)
+  (log-scope nil) (started nil) (process nil) (timer nil)
+  (opened-p nil) (writing-p nil))
+
+(defvar zettel-workspace-connect--dials nil
+  "The dials whose request is not written yet, by the address they dial.
+An alist of `(HOST . PORT)' to its `zettel-workspace-connect--dial's, oldest
+first, which is the order their requests are written in.")
+
+(defun zettel-workspace-connect--dial-address (dial)
+  "Answer the key of `zettel-workspace-connect--dials' DIAL waits under."
+  (cons (zettel-workspace-connect--dial-host dial)
+        (zettel-workspace-connect--dial-port dial)))
+
+(defun zettel-workspace-connect--dial-forget (dial)
+  "Take DIAL, whose request was written or never will be, out of its order.
+Its bound ends with it."
+  (let ((address (zettel-workspace-connect--dial-address dial)))
+    (when (zettel-workspace-connect--dial-timer dial)
+      (cancel-timer (zettel-workspace-connect--dial-timer dial))
+      (setf (zettel-workspace-connect--dial-timer dial) nil))
+    (setf (alist-get address zettel-workspace-connect--dials nil t #'equal)
+          (delq dial (alist-get address zettel-workspace-connect--dials nil nil #'equal)))))
+
+(defun zettel-workspace-connect--open-socket (name host port request filter sentinel log-scope)
+  "Dial HOST:PORT as process NAME and send REQUEST once it connects.
+FILTER receives raw response bytes and SENTINEL the end of the exchange.
+Returns the process, still connecting, or nil when the dial failed on the
+spot.  This never waits: the connection opens, and the request is written,
+on a later turn of the event loop.
+
+This IS the one external-boundary wrapper of connect.el: every Connect
+exchange, unary or streaming, dials here and nowhere else.  Registered in
+`zettel-workspace--external-boundary-functions' (core.el) so the batch
+harness's guard fails any test that reaches a real listener.
+
+NOTHING HERE CAN HOLD THE EDITOR.  A connect that blocks is over in a
+fraction of a millisecond while the daemon accepts, but when the daemon
+has stopped accepting its listen queue fills, and the kernel then neither
+connects nor refuses: it holds the caller for about 7.5s.  On 2026-12-23
+that froze the editor for ten minutes, one dial after another, in pieces
+of up to 47s.
+
+NOTHING HERE RUNS THE EVENT LOOP EITHER.  These dials happen INSIDE
+PROCESS FILTERS: daemon-link attaches a successor from the `WatchDaemon'
+filter.  Waiting there for the connection, or writing to a socket that is
+still connecting (Emacs then waits in the loop itself), once cost the
+handover its `transferred' pushes outright: the outgoing daemon pushed
+them and Emacs never delivered a byte of them.  So the request is written
+from the socket's own `open' event, which Emacs reports when it is back
+in its loop (`zettel-workspace-connect--dial-changed').  THE COST is that a
+request leaves when the command, timer or filter that made it returns,
+not inside it: 4ms later at the median for a workspace switch, 37ms at
+the 95th percentile.
+
+REQUESTS ARE WRITTEN IN CALLER ORDER, which is what a prompt queue
+replaying its held prompts oldest first depends on.  Connections open in
+any order, so each address keeps its dials in the order they were made
+\(`zettel-workspace-connect--dials'), and one is written only once every
+earlier one was written or failed.
+
+A DIAL THAT DOES NOT CONNECT IS NEVER SWALLOWED: one the kernel refuses,
+one not connected within `zettel-workspace-connect--dial-timeout-seconds',
+and a write that cannot be issued are each logged at ERROR once and handed
+to SENTINEL as the death they are, always on a later turn of the loop.  A
+caller told its exchange had failed before this returned would be answered
+out of the middle of its own constructor, before the stream it is opening
+exists to be closed.  SENTINEL is handed no process for a dial the kernel
+refused, since nothing listens there, and the process otherwise.
+
+WAITING DIALS CANNOT PILE UP WITHOUT END while a daemon accepts nothing:
+each holds one descriptor for at most its bound, so at most the dials of
+the last `zettel-workspace-connect--dial-timeout-seconds' stand, and none of
+them stalls the editor into making more."
+  (let* ((dial (zettel-workspace-connect--dial-create
+                :name name :host host :port port :request request
+                :sentinel sentinel :log-scope log-scope
+                :started (zettel-workspace--now)))
+         (process (zettel-workspace-connect--dial-start dial filter)))
+    (when process
+      (setf (zettel-workspace-connect--dial-process dial) process)
+      (setf (alist-get (cons host port) zettel-workspace-connect--dials nil nil #'equal)
+            (append (alist-get (cons host port) zettel-workspace-connect--dials nil nil #'equal)
+                    (list dial)))
+      (zettel-workspace-connect--dial-wait
+       dial zettel-workspace-connect--dial-timeout-seconds))
+    process))
+
+(defun zettel-workspace-connect--dial-start (dial filter)
+  "Start DIAL connecting, its bytes going to FILTER, and answer its process.
+Answers nil when it failed on the spot, which is then recorded and handed
+over on the next turn of the loop.  Most kernels report a refusal later,
+through the sentinel; one that refuses at once has Emacs return a process
+that already failed AND RUN NO SENTINEL, so that is read here."
+  (let* ((refusal nil)
+         (process
+          (condition-case err
+              (make-network-process ;; ALLOW-EXTERNAL-BOUNDARY
+               :name (zettel-workspace-connect--dial-name dial)
+               :host (zettel-workspace-connect--dial-host dial)
+               :service (zettel-workspace-connect--dial-port dial)
+               :nowait t
+               :coding 'binary
+               :noquery t
+               :filter filter
+               :sentinel (zettel-workspace-stall-culprit-wrap
+                          'process-sentinel (zettel-workspace-connect--dial-name dial)
+                          (lambda (process event)
+                            (zettel-workspace-connect--dial-changed dial process event))))
+            (error (setq refusal err) nil))))
+    (when (and process (eq (process-status process) 'failed))
+      (setq refusal (process-exit-status process))
+      (zettel-workspace-connect--detach-sentinel process)
+      (delete-process process)
+      (setq process nil))
+    (when refusal
+      (run-at-time 0 nil (zettel-workspace-connect--dial-sentinel dial) nil
+                   (zettel-workspace-connect--dial-refused dial refusal)))
+    process))
+
+(defun zettel-workspace-connect--dial-refused (dial err)
+  "Record that DIAL ended with ERR before it connected; answer ERR\='s message."
+  (zettel-workspace-connect--record-dial-failed
+   (zettel-workspace-connect--dial-log-scope dial)
+   (zettel-workspace-connect--dial-name dial)
+   (zettel-workspace-connect--dial-host dial)
+   (zettel-workspace-connect--dial-port dial)
+   err))
+
+(defun zettel-workspace-connect--dial-changed (dial process event)
+  "Act on DIAL\='s PROCESS reporting EVENT before its request was written.
+A connection that opened is written as soon as its turn comes.  One that
+ended lets the dials behind it go on, and its exchange is handed the end:
+with no process when the kernel refused it, with PROCESS when it was
+closed by its own exchange or ended after it had opened.  While the
+request is being written the writer reads the outcome itself
+\(`zettel-workspace-connect--dial-write')."
+  (cond
+   ((zettel-workspace-connect--dial-writing-p dial))
+   ((process-live-p process)
+    (setf (zettel-workspace-connect--dial-opened-p dial) t)
+    (zettel-workspace-connect--dials-write (zettel-workspace-connect--dial-address dial)))
+   ((and (not (zettel-workspace-connect--dial-opened-p dial))
+         (eq (process-status process) 'failed))
+    (zettel-workspace-connect--dial-end
+     dial nil (zettel-workspace-connect--dial-refused
+               dial (list 'file-error "make client process failed" (string-trim event)))))
+   (t (zettel-workspace-connect--dial-end dial process event))))
+
+(defun zettel-workspace-connect--dial-end (dial process event)
+  "End DIAL unwritten, and hand its exchange PROCESS and EVENT.
+The dials it was in front of go on first, so what its exchange does about
+the end cannot delay them."
+  (zettel-workspace-connect--detach-sentinel (zettel-workspace-connect--dial-process dial))
+  (zettel-workspace-connect--dial-forget dial)
+  (zettel-workspace-connect--dials-write (zettel-workspace-connect--dial-address dial))
+  (funcall (zettel-workspace-connect--dial-sentinel dial) process event))
+
+(defun zettel-workspace-connect--dials-write (address)
+  "Write the request of every dial to ADDRESS whose turn has come, in order.
+A dial that has not connected yet, or whose request is being written,
+stops it: whatever ends that dial calls this again."
+  (let (dial)
+    (while (and (setq dial (car (alist-get address zettel-workspace-connect--dials nil nil #'equal)))
+                (zettel-workspace-connect--dial-opened-p dial)
+                (not (zettel-workspace-connect--dial-writing-p dial)))
+      (zettel-workspace-connect--dial-write dial))))
+
+(defun zettel-workspace-connect--dial-write (dial)
+  "Write DIAL\='s request and make its socket its exchange\='s own.
+A request larger than the socket takes at once has Emacs run its loop
+inside the write, so DIAL keeps its place in the order until the whole
+request is out.  An exchange whose socket did not live through the write
+is handed the end on the next turn of the loop."
+  (let ((process (zettel-workspace-connect--dial-process dial))
+        (sentinel (zettel-workspace-connect--dial-sentinel dial))
+        (log-scope (zettel-workspace-connect--dial-log-scope dial))
+        (name (zettel-workspace-connect--dial-name dial))
+        (refusal nil))
+    (zettel-workspace--log log-scope "elisp.connect.dial-opened name={name} waited-ms={waited_ms}"
+                     :name (prin1-to-string name)
+                     :waited_ms (round (* 1000 (- (zettel-workspace--now)
+                                                  (zettel-workspace-connect--dial-started dial)))))
+    (setf (zettel-workspace-connect--dial-writing-p dial) t)
+    (condition-case err
+        (process-send-string process (zettel-workspace-connect--dial-request dial))
+      (error
+       (setq refusal (zettel-workspace-connect--record-send-failed log-scope name err))
+       (zettel-workspace-connect--close-socket process)))
+    (zettel-workspace-connect--dial-forget dial)
+    (if (process-live-p process)
+        (set-process-sentinel process sentinel)
+      (zettel-workspace-connect--detach-sentinel process)
+      (run-at-time 0 nil sentinel process
+                   (or refusal (format "%s" (process-status process)))))))
+
+(defun zettel-workspace-connect--dial-wait (dial left)
+  "Arm the next wait of DIAL\='s bound, of which LEFT seconds remain."
+  (let ((wait (min left zettel-workspace-connect--dial-timeout-step)))
+    (setf (zettel-workspace-connect--dial-timer dial)
+          (run-at-time wait nil #'zettel-workspace-connect--dial-waited
+                       dial left wait (+ (zettel-workspace--now) wait)))))
+
+(defun zettel-workspace-connect--dial-waited (dial left wait due)
+  "Count the WAIT that DIAL\='s bound was due to end at DUE, of LEFT seconds.
+A wait that ended late counts nothing: the loop was held, or the host
+slept, and Emacs runs the timer before it looks at the socket, which may
+have connected meanwhile.  So a held editor never fails a dial the kernel
+has already connected.  A dial that connected has no bound left: what it
+waits for now is the dials in front of it, each with a bound of its own."
+  (setf (zettel-workspace-connect--dial-timer dial) nil)
+  (when (and (not (zettel-workspace-connect--dial-opened-p dial))
+             (process-live-p (zettel-workspace-connect--dial-process dial)))
+    (let ((left (if (> (- (zettel-workspace--now) due) zettel-workspace-connect--dial-late-seconds)
+                    left
+                  (- left wait))))
+      (if (> left 0)
+          (zettel-workspace-connect--dial-wait dial left)
+        (zettel-workspace-connect--dial-expire dial)))))
+
+(defun zettel-workspace-connect--dial-expire (dial)
+  "Fail DIAL, which did not connect in time, recording it once.
+Its exchange is handed the process: a daemon that does not accept may
+still be there, so this is no `zettel-workspace-connect-failure-unreached-p'
+and a caller that retries goes on doing so."
+  (let ((process (zettel-workspace-connect--dial-process dial))
+        (message (zettel-workspace-connect--dial-refused
+                  dial (list 'file-error "make client process failed"
+                             (format "no connection within %ss"
+                                     zettel-workspace-connect--dial-timeout-seconds)))))
+    (zettel-workspace-connect--detach-sentinel process)
+    (delete-process process)
+    (zettel-workspace-connect--dial-end dial process message)))
 
 ;;;; ---- Connection ----
 
@@ -971,9 +1169,7 @@ the call is idempotent.  Returns the socket process."
                      (settle :failure
                              (zettel-workspace-connect--connect-error-detail status (body)))))))))
              log-scope))
-      ;; A REFUSED CONNECT CAN ANSWER BEFORE THE DIAL RETURNS -- the kernel
-      ;; refuses on the spot and the sentinel runs from inside the write.  An
-      ;; exchange already settled must not arm a timer nothing will cancel.
+      ;; An exchange already settled must not arm a timer nothing will cancel.
       (when (eq timeout :none)
         (zettel-workspace--log log-scope "elisp.connect.unary-untimed method={method} address={address}"
                          :method (prin1-to-string method) :address (prin1-to-string address)))
@@ -1375,9 +1571,8 @@ nothing.  Returns the stream object."
                   :method method :conn conn :on-push on-push :on-close on-close
                   :on-open on-open :log-scope log-scope)))
     (zettel-workspace--info log-scope "elisp.connect.stream-open method={method} address={address}" :method (prin1-to-string method) :address (prin1-to-string address))
-    ;; REGISTERED BEFORE IT IS DIALED.  A refused connect answers from inside
-    ;; the dial, so a stream registered afterwards would be pushed onto the
-    ;; connection by a call whose own close had already taken it off.
+    ;; REGISTERED BEFORE IT IS DIALED, so no close of the stream, whenever it
+    ;; comes, can run before the connection holds the stream it takes off.
     (push stream (zettel-workspace-connect-connection-streams conn))
     (setf (zettel-workspace-connect-stream-process stream)
           (zettel-workspace-connect--open-socket

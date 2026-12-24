@@ -27,6 +27,8 @@
 (declare-function zettel-workspace-connect-unary "connect")
 (declare-function zettel-workspace-connect-stream "connect")
 (declare-function zettel-workspace-connect-stream-cancel "connect")
+(declare-function zettel-workspace-connect-failure-unreached-p "connect")
+(defvar zettel-workspace-connect--dial-timeout-seconds)
 
 (defconst zettel-workspace-itest-connect--watch-daemon-body
   (json-serialize '((emacs . ((elispBuild . "itest-elisp-build")
@@ -792,6 +794,142 @@ assertion does not cover it."
                               "Accept-Encoding" "Content-Encoding"))
               (should (null (zettel-workspace-itest--call-header
                              daemon "WatchDaemon" header)))))
+        (zettel-workspace-connect-close conn)))))
+
+;;;; ---- A daemon that does not accept ----
+
+(defmacro zettel-workspace-itest-connect--with-full-listener (address &rest body)
+  "Run BODY with ADDRESS bound to a loopback listener that accepts nothing.
+Its queue is full before BODY runs, so the kernel neither connects nor
+refuses a dial to it: what a daemon out of descriptors looks like.  The
+fillers are dialed first and are more than the queue holds, so every place
+in it is theirs however long the kernel takes to say so."
+  (declare (indent 1) (debug (symbolp body)))
+  (let ((server (gensym "server")) (fillers (gensym "fillers")))
+    `(let* ((,server (make-network-process
+                      :name "zettel-workspace-itest-full" :server 1 :host "127.0.0.1"
+                      :service t :family 'ipv4 :noquery t))
+            (,address (format "127.0.0.1:%d" (process-contact ,server :service)))
+            (,fillers nil))
+       (unwind-protect
+           (progn
+             (stop-process ,server)
+             (dotimes (_ 16)
+               (push (make-network-process
+                      :name "zettel-workspace-itest-filler" :host "127.0.0.1"
+                      :service (process-contact ,server :service)
+                      :nowait t :noquery t :sentinel #'ignore)
+                     ,fillers))
+             ,@body)
+         (mapc #'delete-process ,fillers)
+         (delete-process ,server)))))
+
+(ert-deftest zettel-workspace-itest-connect-a-daemon-that-accepts-nothing-holds-no-caller ()
+  "A dial to a daemon that accepts nothing is still connecting when it returns.
+On 2026-12-23 each such dial held the editor for 7.5s, ten minutes in all."
+  ;; Arrange.
+  (zettel-workspace-itest--with-fake-daemon daemon
+    (zettel-workspace-itest-connect--with-full-listener address
+      (let ((conn (zettel-workspace-connect-open address)))
+        ;; Act.
+        (let ((process (zettel-workspace-connect-unary conn "DaemonHealth" "{}")))
+          ;; Assert.
+          (should (eq (process-status process) 'connect)))))))
+
+(ert-deftest zettel-workspace-itest-connect-a-daemon-that-accepts-nothing-fails-the-call-once ()
+  "A dial that is never accepted ends as one failure and one ERROR record."
+  ;; Arrange.
+  (zettel-workspace-itest--with-fake-daemon daemon
+    (zettel-workspace-itest-connect--with-full-listener address
+      (let ((zettel-workspace-connect--dial-timeout-seconds 0.1)
+            (failures nil))
+        ;; Act.
+        (zettel-workspace-connect-unary
+         (zettel-workspace-connect-open address) "DaemonHealth" "{}"
+         :timeout :none :on-failure (lambda (detail) (push detail failures)))
+        (zettel-workspace-itest--wait-until (lambda () failures) nil "the dial's failure")
+        ;; Assert.
+        (should (= 1 (length failures)))
+        (should (eq (plist-get (car failures) :kind) :transport))
+        (should (= 1 (length (zettel-workspace-itest--log-entries
+                              daemon "elisp.connect.dial-failed" "error"))))))))
+
+(ert-deftest zettel-workspace-itest-connect-a-daemon-that-accepts-nothing-fails-a-sync-call-in-its-own-time ()
+  "A blocking call is bounded by its own timeout while its dial still waits."
+  ;; Arrange.
+  (zettel-workspace-itest--with-fake-daemon daemon
+    (zettel-workspace-itest-connect--with-full-listener address
+      ;; Act.
+      (let ((detail (condition-case err
+                        (progn (zettel-workspace-connect-unary-sync
+                                (zettel-workspace-connect-open address) "DaemonHealth" "{}" 0.1)
+                               nil)
+                      (zettel-workspace-connect-error (cadr err)))))
+        ;; Assert.
+        (should (eq (plist-get detail :kind) :timeout))))))
+
+(ert-deftest zettel-workspace-itest-connect-a-stream-cancelled-while-it-dials-is-cancelled ()
+  "Cancelling a stream before its connection opened is still the graceful close."
+  ;; Arrange.
+  (zettel-workspace-itest--with-fake-daemon daemon
+    (zettel-workspace-itest-connect--with-full-listener address
+      (let* ((outcomes nil)
+             (stream (zettel-workspace-itest-connect--watch-daemon
+                      (zettel-workspace-connect-open address)
+                      (lambda (outcome) (push outcome outcomes)))))
+        ;; Act.
+        (zettel-workspace-connect-stream-cancel stream)
+        ;; Assert.
+        (should (equal outcomes '((:cancelled))))
+        (should-not (zettel-workspace-itest--logged-p daemon "elisp.connect.dial-failed"))))))
+
+(ert-deftest zettel-workspace-itest-connect-a-refused-dial-is-unreached-on-a-later-turn ()
+  "A refusal is no answer from inside the dial, and says nothing listens."
+  ;; Arrange: a port that was a listener's a moment ago.
+  (zettel-workspace-itest--with-fake-daemon daemon
+    (let* ((server (make-network-process :name "zettel-workspace-itest-gone" :server t
+                                         :host "127.0.0.1" :service t :family 'ipv4 :noquery t))
+           (address (format "127.0.0.1:%d" (process-contact server :service)))
+           (failures nil))
+      (delete-process server)
+      ;; Act.
+      (zettel-workspace-connect-unary
+       (zettel-workspace-connect-open address) "DaemonHealth" "{}"
+       :on-failure (lambda (detail) (push detail failures)))
+      (let ((before failures))
+        (zettel-workspace-itest--wait-until (lambda () failures) nil "the refusal")
+        ;; Assert.
+        (should-not before)
+        (should (= 1 (length failures)))
+        (should (zettel-workspace-connect-failure-unreached-p (car failures)))))))
+
+(ert-deftest zettel-workspace-itest-connect-a-dial-from-a-push-handler-loses-no-push ()
+  "A dial made inside a stream's filter runs no other push there and drops none.
+A handover's successor is dialed from the `WatchDaemon' filter; a dial that
+waited there ran the event loop inside it, and pushes were lost."
+  ;; Arrange.
+  (zettel-workspace-itest--with-fake-daemon daemon
+    (let* ((conn (zettel-workspace-connect-open (zettel-workspace-itest-daemon-address daemon)))
+           (depth 0) (deepest 0) (pushes 0) (answers 0))
+      (unwind-protect
+          (progn
+            (zettel-workspace-connect-stream
+             conn "WatchDaemon" zettel-workspace-itest-connect--watch-daemon-body
+             (lambda (_push)
+               (setq depth (1+ depth) deepest (max deepest depth) pushes (1+ pushes))
+               (zettel-workspace-connect-unary
+                conn "RegisterWorkspace" (json-serialize '((dir . "/tmp/itest-ws")))
+                :on-response (lambda (_answer) (setq answers (1+ answers))))
+               (setq depth (1- depth)))
+             #'ignore)
+            (zettel-workspace-itest--await-subscriber daemon "daemon")
+            ;; Act.
+            (dotimes (_ 3)
+              (zettel-workspace-itest--push daemon "daemon" '((drainCancelled . ()))))
+            (zettel-workspace-itest--wait-until
+             (lambda () (and (= pushes 3) (= answers 3))) nil "every push and every answer")
+            ;; Assert.
+            (should (= deepest 1)))
         (zettel-workspace-connect-close conn)))))
 
 (provide 'test-integration-connect)

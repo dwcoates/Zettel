@@ -1155,6 +1155,10 @@ signals."
                 ;; The pieces still waiting for a turn (pieces.el) are
                 ;; process-wide: one scenario's must not run in the next.
                 (zettel-workspace-pieces--waiting nil)
+                ;; A dial one scenario reaped before it connected holds its
+                ;; place in its address's order (connect.el), and the fake
+                ;; daemon's address is every scenario's.
+                (zettel-workspace-connect--dials nil)
                 (zettel-workspace-push-cost--tally nil)
                 (zettel-workspace-open-tabs--startup 'done)
                 (zettel-workspace-open-tabs--startup-selected nil)

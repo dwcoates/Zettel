@@ -17,7 +17,10 @@
 ;; sentinel so a test can drive the exchange byte by byte and
 ;; deterministically, with no sleeps and no scheduler dependence.
 ;;
-;; The real loopback round trip belongs to the integration suite, not here.
+;; The dial itself is tested over a fake `make-network-process'
+;; (`zettel-workspace-test-connect--with-dials'), whose sockets open, fail and
+;; time out when a test says so.  The real loopback round trip belongs to the
+;; integration suite, not here.
 
 ;;; Code:
 
@@ -2533,6 +2536,455 @@ carries the call's whole argument plist, the filter closure included.")
   "No connection stands at any address."
   ;; Act / Assert
   (should-not (zettel-workspace-connect-connection-at-p nil "127.0.0.1:9001")))
+
+;;;; ---- Dialing: the connection opens on a later turn ----
+
+(defvar zettel-workspace-test-connect--sockets nil
+  "Every socket the fake dial made, oldest first.
+Each is a plist `(:process :args)', ARGS the `make-network-process' plist.")
+
+(defvar zettel-workspace-test-connect--written nil
+  "Every request written to a fake socket, oldest first.")
+
+(defvar zettel-workspace-test-connect--ends nil
+  "Every end handed to a dial's exchange, oldest first: `(NAME PROCESS EVENT)'.")
+
+(defvar zettel-workspace-test-connect--armed nil
+  "Timers armed while a fake dial stands, oldest first: `(ID DELAY FN . ARGS)'.")
+
+(defvar zettel-workspace-test-connect--make-socket nil
+  "What answers the next fake `make-network-process', or nil for a pipe.
+Called with its plist.")
+
+(defvar zettel-workspace-test-connect--write nil
+  "What a write does before it is recorded, or nil: called with the request.")
+
+(defun zettel-workspace-test-connect--make-socket (&rest args)
+  "Stand in for `make-network-process' with ARGS: a pipe that dials nothing.
+A pipe that stands is live, as a socket still connecting is."
+  (let ((process (if zettel-workspace-test-connect--make-socket
+                     (funcall zettel-workspace-test-connect--make-socket args)
+                   (make-pipe-process :name (plist-get args :name) :noquery t
+                                      :sentinel (plist-get args :sentinel)))))
+    (setq zettel-workspace-test-connect--sockets
+          (append zettel-workspace-test-connect--sockets
+                  (list (list :process process :args args))))
+    process))
+
+(defmacro zettel-workspace-test-connect--with-dials (&rest body)
+  "Run BODY with the real dial over fake sockets, writes and timers.
+Nothing happens until a test says so: a socket opens through
+`zettel-workspace-test-connect--open' and a timer runs through
+`zettel-workspace-test-connect--run-armed'."
+  (declare (indent 0))
+  `(zettel-workspace-test-connect--with-transport
+     (zettel-workspace-test--with-clock 1000.0
+       (let ((zettel-workspace-connect--dials nil)
+             (zettel-workspace-test-connect--sockets nil)
+             (zettel-workspace-test-connect--written nil)
+             (zettel-workspace-test-connect--ends nil)
+             (zettel-workspace-test-connect--armed nil)
+             (zettel-workspace-test-connect--make-socket nil)
+             (zettel-workspace-test-connect--write nil))
+         (unwind-protect
+             (cl-letf (((symbol-function 'make-network-process)
+                        #'zettel-workspace-test-connect--make-socket)
+                       ((symbol-function 'process-send-string)
+                        (lambda (_process request)
+                          (when zettel-workspace-test-connect--write
+                            (funcall zettel-workspace-test-connect--write request))
+                          (setq zettel-workspace-test-connect--written
+                                (append zettel-workspace-test-connect--written (list request)))))
+                       ((symbol-function 'run-at-time)
+                        (lambda (delay _repeat fn &rest args)
+                          (let ((timer (cl-list* (gensym) delay fn args)))
+                            (setq zettel-workspace-test-connect--armed
+                                  (append zettel-workspace-test-connect--armed (list timer)))
+                            timer)))
+                       ((symbol-function 'cancel-timer)
+                        (lambda (timer)
+                          (setq zettel-workspace-test-connect--armed
+                                (delq timer zettel-workspace-test-connect--armed)))))
+               ,@body)
+           (dolist (socket zettel-workspace-test-connect--sockets)
+             (let ((process (plist-get socket :process)))
+               (when (process-live-p process)
+                 (set-process-sentinel process #'ignore)
+                 (delete-process process)))))))))
+
+(defun zettel-workspace-test-connect--dial (name &optional port)
+  "Dial PORT (4000 by default) as NAME, whose request is NAME too.
+Answers what the real `zettel-workspace-connect--open-socket' does."
+  (funcall (alist-get 'zettel-workspace-connect--open-socket
+                      zettel-workspace-test--external-original-functions)
+           name "127.0.0.1" (or port 4000) name #'ignore
+           (lambda (process event)
+             (setq zettel-workspace-test-connect--ends
+                   (append zettel-workspace-test-connect--ends (list (list name process event)))))
+           "ws"))
+
+(defun zettel-workspace-test-connect--open (process)
+  "Report PROCESS connected, as Emacs does from its loop."
+  (funcall (process-sentinel process) process "open\n"))
+
+(defun zettel-workspace-test-connect--refuse (process)
+  "Report the kernel refusing PROCESS's connection, as Emacs does from its loop."
+  (let ((sentinel (process-sentinel process))
+        (status (symbol-function 'process-status)))
+    (set-process-sentinel process #'ignore)
+    (delete-process process)
+    (cl-letf (((symbol-function 'process-status)
+               (lambda (p) (if (eq p process) 'failed (funcall status p)))))
+      (funcall sentinel process "failed with code 61\n"))))
+
+(defun zettel-workspace-test-connect--run-armed (&optional late)
+  "Run the oldest armed timer LATE seconds after it fell due; answer its delay."
+  (pcase-let ((`(,_ ,delay ,fn . ,args) (pop zettel-workspace-test-connect--armed)))
+    (setq zettel-workspace-test--clock (+ zettel-workspace-test--clock delay (or late 0)))
+    (apply fn args)
+    delay))
+
+(defun zettel-workspace-test-connect--dial-waits ()
+  "Answer how many waits a whole bound of a dial counts."
+  (ceiling zettel-workspace-connect--dial-timeout-seconds
+           zettel-workspace-connect--dial-timeout-step))
+
+(ert-deftest zettel-workspace-test-connect-dial-waits-for-nothing ()
+  "A dial asks for a connection it does not wait for and answers its process."
+  (zettel-workspace-test-connect--with-dials
+    ;; Act
+    (let ((process (zettel-workspace-test-connect--dial "a")))
+      ;; Assert
+      (should (process-live-p process))
+      (should (plist-get (plist-get (car zettel-workspace-test-connect--sockets) :args) :nowait)))))
+
+(ert-deftest zettel-workspace-test-connect-dial-writes-nothing-before-it-opens ()
+  "Writing to a socket still connecting would run the event loop, so nothing is."
+  (zettel-workspace-test-connect--with-dials
+    ;; Act
+    (zettel-workspace-test-connect--dial "a")
+    ;; Assert
+    (should-not zettel-workspace-test-connect--written)))
+
+(ert-deftest zettel-workspace-test-connect-dial-writes-its-request-when-it-opens ()
+  "The request goes out from the socket's own open event."
+  (zettel-workspace-test-connect--with-dials
+    ;; Arrange
+    (let ((process (zettel-workspace-test-connect--dial "a")))
+      ;; Act
+      (zettel-workspace-test-connect--open process)
+      ;; Assert
+      (should (equal zettel-workspace-test-connect--written '("a"))))))
+
+(ert-deftest zettel-workspace-test-connect-dial-written-leaves-nothing-standing ()
+  "A written dial holds no place in the order and no bound."
+  (zettel-workspace-test-connect--with-dials
+    ;; Arrange
+    (let ((process (zettel-workspace-test-connect--dial "a")))
+      ;; Act
+      (zettel-workspace-test-connect--open process)
+      ;; Assert
+      (should-not zettel-workspace-connect--dials)
+      (should-not zettel-workspace-test-connect--armed))))
+
+(ert-deftest zettel-workspace-test-connect-dial-written-ends-through-its-exchange ()
+  "Once its request is out, the socket's end is the exchange's own to hear."
+  (zettel-workspace-test-connect--with-dials
+    ;; Arrange
+    (let ((process (zettel-workspace-test-connect--dial "a")))
+      (zettel-workspace-test-connect--open process)
+      ;; Act
+      (funcall (process-sentinel process) process "connection broken by remote peer\n")
+      ;; Assert
+      (should (equal zettel-workspace-test-connect--ends
+                     (list (list "a" process "connection broken by remote peer\n")))))))
+
+(ert-deftest zettel-workspace-test-connect-dial-opened-early-waits-for-the-one-before-it ()
+  "A request is not written while an earlier dial to its address still connects."
+  (zettel-workspace-test-connect--with-dials
+    ;; Arrange
+    (zettel-workspace-test-connect--dial "a")
+    (let ((second (zettel-workspace-test-connect--dial "b")))
+      ;; Act
+      (zettel-workspace-test-connect--open second)
+      ;; Assert
+      (should-not zettel-workspace-test-connect--written))))
+
+(ert-deftest zettel-workspace-test-connect-dials-are-written-in-caller-order ()
+  "Dials that open in any order are written in the order they were made."
+  (zettel-workspace-test-connect--with-dials
+    ;; Arrange
+    (let ((processes (mapcar #'zettel-workspace-test-connect--dial '("a" "b" "c"))))
+      ;; Act
+      (mapc #'zettel-workspace-test-connect--open (reverse processes))
+      ;; Assert
+      (should (equal zettel-workspace-test-connect--written '("a" "b" "c"))))))
+
+(ert-deftest zettel-workspace-test-connect-dial-to-another-address-is-not-held ()
+  "One daemon that does not accept holds nothing meant for another."
+  (zettel-workspace-test-connect--with-dials
+    ;; Arrange
+    (zettel-workspace-test-connect--dial "a" 4000)
+    (let ((other (zettel-workspace-test-connect--dial "b" 4001)))
+      ;; Act
+      (zettel-workspace-test-connect--open other)
+      ;; Assert
+      (should (equal zettel-workspace-test-connect--written '("b"))))))
+
+(ert-deftest zettel-workspace-test-connect-dial-refused-lets-the-next-go ()
+  "A dial that failed holds its place no longer."
+  (zettel-workspace-test-connect--with-dials
+    ;; Arrange
+    (let ((first (zettel-workspace-test-connect--dial "a"))
+          (second (zettel-workspace-test-connect--dial "b")))
+      (zettel-workspace-test-connect--open second)
+      ;; Act
+      (zettel-workspace-test-connect--refuse first)
+      ;; Assert
+      (should (equal zettel-workspace-test-connect--written '("b"))))))
+
+(ert-deftest zettel-workspace-test-connect-dial-refused-hands-over-no-process ()
+  "A refused dial's exchange is told no socket ever stood."
+  (zettel-workspace-test-connect--with-dials
+    ;; Act
+    (zettel-workspace-test-connect--refuse (zettel-workspace-test-connect--dial "a"))
+    ;; Assert
+    (should (equal zettel-workspace-test-connect--ends
+                   '(("a" nil "make client process failed: failed with code 61"))))))
+
+(ert-deftest zettel-workspace-test-connect-dial-refused-is-recorded-once ()
+  "A refused dial is one ERROR record naming its address."
+  (zettel-workspace-test-connect--with-dials
+    ;; Act
+    (zettel-workspace-test-connect--refuse (zettel-workspace-test-connect--dial "a"))
+    ;; Assert
+    (should (= 1 (length (zettel-workspace-test-connect--logs-matching
+                          'error "dial-failed name=\"a\" host=\"127.0.0.1\" port=4000 .*code 61"))))))
+
+(ert-deftest zettel-workspace-test-connect-dial-that-signals-is-handed-over-later ()
+  "A dial Emacs refuses to make answers nil, and its exchange hears on a later turn."
+  (zettel-workspace-test-connect--with-dials
+    ;; Arrange
+    (setq zettel-workspace-test-connect--make-socket
+          (lambda (_args) (signal 'file-error (list "make client process failed" "Too many open files"))))
+    ;; Act
+    (let ((process (zettel-workspace-test-connect--dial "a"))
+          (before zettel-workspace-test-connect--ends))
+      (zettel-workspace-test-connect--run-armed)
+      ;; Assert
+      (should-not process)
+      (should-not before)
+      (should (equal zettel-workspace-test-connect--ends
+                     '(("a" nil "make client process failed: Too many open files")))))))
+
+(ert-deftest zettel-workspace-test-connect-dial-that-signals-is-recorded-once ()
+  "A dial Emacs refuses to make is one ERROR record and holds no place."
+  (zettel-workspace-test-connect--with-dials
+    ;; Arrange
+    (setq zettel-workspace-test-connect--make-socket
+          (lambda (_args) (signal 'file-error (list "make client process failed" "Too many open files"))))
+    ;; Act
+    (zettel-workspace-test-connect--dial "a")
+    (zettel-workspace-test-connect--run-armed)
+    ;; Assert
+    (should (= 1 (length (zettel-workspace-test-connect--logs-matching 'error "dial-failed .*Too many open files"))))
+    (should-not zettel-workspace-connect--dials)))
+
+(ert-deftest zettel-workspace-test-connect-dial-failed-on-the-spot-is-read-at-once ()
+  "A kernel that refuses at once runs no sentinel, so the dead process is read."
+  (zettel-workspace-test-connect--with-dials
+    ;; Arrange: Emacs answers a process that has already failed.
+    (let* ((dead (make-pipe-process :name "dead" :noquery t :sentinel #'ignore))
+           (status (symbol-function 'process-status)))
+      (delete-process dead)
+      (setq zettel-workspace-test-connect--make-socket (lambda (_args) dead))
+      (cl-letf (((symbol-function 'process-status)
+                 (lambda (p) (if (eq p dead) 'failed (funcall status p))))
+                ((symbol-function 'process-exit-status)
+                 (lambda (_p) (list 'file-error "make client process failed" "Connection refused"))))
+        ;; Act
+        (should-not (zettel-workspace-test-connect--dial "a"))
+        (zettel-workspace-test-connect--run-armed))
+      ;; Assert
+      (should (equal zettel-workspace-test-connect--ends
+                     '(("a" nil "make client process failed: Connection refused")))))))
+
+(ert-deftest zettel-workspace-test-connect-dial-that-never-opens-ends-at-its-bound ()
+  "A dial nobody accepts ends once its bound is counted, not before."
+  (zettel-workspace-test-connect--with-dials
+    ;; Arrange
+    (let ((process (zettel-workspace-test-connect--dial "a")))
+      ;; Act
+      (dotimes (_ (1- (zettel-workspace-test-connect--dial-waits)))
+        (zettel-workspace-test-connect--run-armed))
+      (let ((before zettel-workspace-test-connect--ends))
+        (zettel-workspace-test-connect--run-armed)
+        ;; Assert
+        (should-not before)
+        (should-not (process-live-p process))
+        (should (equal zettel-workspace-test-connect--ends
+                       (list (list "a" process
+                                   "make client process failed: no connection within 2.5s"))))))))
+
+(ert-deftest zettel-workspace-test-connect-dial-that-never-opens-is-recorded-once ()
+  "A dial out of time is one ERROR record, and nothing of it stands."
+  (zettel-workspace-test-connect--with-dials
+    ;; Arrange
+    (zettel-workspace-test-connect--dial "a")
+    ;; Act
+    (dotimes (_ (zettel-workspace-test-connect--dial-waits))
+      (zettel-workspace-test-connect--run-armed))
+    ;; Assert
+    (should (= 1 (length (zettel-workspace-test-connect--logs-matching 'error "dial-failed .*no connection within"))))
+    (should-not zettel-workspace-connect--dials)
+    (should-not zettel-workspace-test-connect--armed)))
+
+(ert-deftest zettel-workspace-test-connect-dial-out-of-time-lets-the-next-go ()
+  "The dials behind one that never opened are written when its bound ends."
+  (zettel-workspace-test-connect--with-dials
+    ;; Arrange
+    (zettel-workspace-test-connect--dial "a")
+    (zettel-workspace-test-connect--open (zettel-workspace-test-connect--dial "b"))
+    ;; Act
+    (while zettel-workspace-test-connect--armed
+      (zettel-workspace-test-connect--run-armed))
+    ;; Assert
+    (should (equal zettel-workspace-test-connect--written '("b")))))
+
+(ert-deftest zettel-workspace-test-connect-dial-bound-counts-no-late-wait ()
+  "A wait that ended late spans time the loop was held, and counts nothing."
+  (zettel-workspace-test-connect--with-dials
+    ;; Arrange
+    (let ((process (zettel-workspace-test-connect--dial "a")))
+      ;; Act
+      (dotimes (_ (* 3 (zettel-workspace-test-connect--dial-waits)))
+        (zettel-workspace-test-connect--run-armed 40.0))
+      ;; Assert
+      (should (process-live-p process))
+      (should-not zettel-workspace-test-connect--ends))))
+
+(ert-deftest zettel-workspace-test-connect-dial-opened-has-no-bound-of-its-own ()
+  "A connected dial that waits its turn is never failed for the wait."
+  (zettel-workspace-test-connect--with-dials
+    ;; Arrange
+    (let* ((process (zettel-workspace-test-connect--dial "a"))
+           (dial (cadar zettel-workspace-connect--dials)))
+      (setf (zettel-workspace-connect--dial-opened-p dial) t)
+      (setq zettel-workspace-test-connect--armed nil)
+      ;; Act
+      (zettel-workspace-connect--dial-waited dial 0.5 0.5 zettel-workspace-test--clock)
+      ;; Assert
+      (should (process-live-p process))
+      (should-not zettel-workspace-test-connect--armed))))
+
+(ert-deftest zettel-workspace-test-connect-dial-closed-while-connecting-ends-its-exchange ()
+  "An exchange that closes its socket before it opened is told so, with no ERROR."
+  (zettel-workspace-test-connect--with-dials
+    ;; Arrange
+    (let ((process (zettel-workspace-test-connect--dial "a")))
+      ;; Act
+      (delete-process process)
+      ;; Assert
+      (should (equal (mapcar (lambda (end) (seq-take end 2)) zettel-workspace-test-connect--ends)
+                     (list (list "a" process))))
+      (should-not (zettel-workspace-test-connect--logs-matching 'error "."))
+      (should-not zettel-workspace-test-connect--armed))))
+
+(ert-deftest zettel-workspace-test-connect-dial-dropped-while-it-waits-its-turn-was-reached ()
+  "A socket that opened and ended before its turn is no refused dial."
+  (zettel-workspace-test-connect--with-dials
+    ;; Arrange
+    (zettel-workspace-test-connect--dial "a")
+    (let ((second (zettel-workspace-test-connect--dial "b")))
+      (zettel-workspace-test-connect--open second)
+      ;; Act
+      (zettel-workspace-test-connect--refuse second)
+      ;; Assert
+      (should (equal zettel-workspace-test-connect--ends
+                     (list (list "b" second "failed with code 61\n"))))
+      (should-not (zettel-workspace-test-connect--logs-matching 'error "dial-failed")))))
+
+(ert-deftest zettel-workspace-test-connect-dial-write-that-signals-is-recorded-and-handed-over ()
+  "A request that cannot be written closes the socket and ends the exchange later."
+  (zettel-workspace-test-connect--with-dials
+    ;; Arrange
+    (let ((process (zettel-workspace-test-connect--dial "a")))
+      (setq zettel-workspace-test-connect--write (lambda (_request) (error "Broken pipe")))
+      ;; Act
+      (zettel-workspace-test-connect--open process)
+      (let ((before zettel-workspace-test-connect--ends))
+        (zettel-workspace-test-connect--run-armed)
+        ;; Assert
+        (should-not before)
+        (should-not (process-live-p process))
+        (should (equal zettel-workspace-test-connect--ends (list (list "a" process "Broken pipe"))))
+        (should (= 1 (length (zettel-workspace-test-connect--logs-matching
+                              'error "request-send-failed name=\"a\" .*Broken pipe"))))))))
+
+(ert-deftest zettel-workspace-test-connect-dial-write-that-signals-lets-the-next-go ()
+  "A request that could not be written holds up no later one."
+  (zettel-workspace-test-connect--with-dials
+    ;; Arrange
+    (let ((first (zettel-workspace-test-connect--dial "a"))
+          (second (zettel-workspace-test-connect--dial "b")))
+      (setq zettel-workspace-test-connect--write
+            (lambda (request) (when (equal request "a") (error "Broken pipe"))))
+      (zettel-workspace-test-connect--open second)
+      ;; Act
+      (zettel-workspace-test-connect--open first)
+      ;; Assert
+      (should (equal zettel-workspace-test-connect--written '("b"))))))
+
+(ert-deftest zettel-workspace-test-connect-dial-closed-during-its-write-is-handed-over-once ()
+  "A socket that ends while its request is written ends its exchange once, later."
+  (zettel-workspace-test-connect--with-dials
+    ;; Arrange
+    (let ((process (zettel-workspace-test-connect--dial "a")))
+      (setq zettel-workspace-test-connect--write (lambda (_request) (delete-process process)))
+      ;; Act
+      (zettel-workspace-test-connect--open process)
+      (let ((before zettel-workspace-test-connect--ends))
+        (zettel-workspace-test-connect--run-armed)
+        ;; Assert
+        (should-not before)
+        (should (equal (mapcar (lambda (end) (seq-take end 2)) zettel-workspace-test-connect--ends)
+                       (list (list "a" process))))))))
+
+(ert-deftest zettel-workspace-test-connect-dial-opening-during-a-write-waits-for-it ()
+  "A long write runs the event loop, and no later request overtakes it there."
+  (zettel-workspace-test-connect--with-dials
+    ;; Arrange
+    (let* ((first (zettel-workspace-test-connect--dial "a"))
+           (second (zettel-workspace-test-connect--dial "b")))
+      (setq zettel-workspace-test-connect--write
+            (lambda (request)
+              (when (equal request "a") (zettel-workspace-test-connect--open second))))
+      ;; Act
+      (zettel-workspace-test-connect--open first)
+      ;; Assert
+      (should (equal zettel-workspace-test-connect--written '("a" "b"))))))
+
+(ert-deftest zettel-workspace-test-connect-dial-opened-records-what-it-waited ()
+  "Each connection records how long it took to open and be written."
+  (zettel-workspace-test-connect--with-dials
+    ;; Arrange
+    (let ((process (zettel-workspace-test-connect--dial "a")))
+      (setq zettel-workspace-test--clock (+ zettel-workspace-test--clock 0.25))
+      ;; Act
+      (zettel-workspace-test-connect--open process)
+      ;; Assert
+      (should (zettel-workspace-test-connect--logs-matching
+               'debug "elisp\\.connect\\.dial-opened name=\"a\" waited-ms=250")))))
+
+(ert-deftest zettel-workspace-test-connect-unary-dial-out-of-time-is-not-unreached ()
+  "A daemon that did not accept in time may still be there, so a retry goes on."
+  ;; Arrange
+  (let ((process (make-pipe-process :name "late" :noquery t :sentinel #'ignore)))
+    (delete-process process)
+    ;; Act / Assert
+    (should-not (zettel-workspace-connect-failure-unreached-p
+                 (zettel-workspace-connect--undelivered-failure
+                  "AdoptHostWorkspace" "127.0.0.1:4000" process "no connection within 2.5s")))))
 
 (provide 'test-connect)
 

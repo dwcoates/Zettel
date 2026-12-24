@@ -1259,16 +1259,18 @@ what the suite costs to run.
   3.1/3.1s -> 2.1/2.2s, machine 3.8/3.9s -> 3.0/3.1s, verbs 3.8/4.3s ->
   2.8/2.8s, connect 1.5/1.5s -> 0.90/0.90s.
 
-  ITS CONNECT BLOCKS, AND THAT IS NOT A TUNING CHOICE. The peer is a
-  loopback listener that answers in a fraction of a millisecond or refuses
-  on the spot. A `:nowait` dial would have to wait for the connection
-  before it could write, and every way of waiting -- an explicit
-  `accept-process-output`, or the 20ms retry Emacs performs on the write's
-  own EAGAIN -- runs the event loop. These dials happen INSIDE PROCESS
-  FILTERS (daemon-link attaches a successor from the `WatchDaemon` filter),
-  and running the event loop from inside a filter cost the e2e handover its
-  `transferred` pushes outright: sockets open, daemon pushing, Emacs
-  delivering nothing, no workspace adopted, no promotion.
+  ITS CONNECT NEVER WAITS, AND ITS REQUEST LEAVES ON A LATER TURN. A
+  blocking connect to a daemon that has stopped accepting holds the editor
+  about 7.5s a dial, which froze it for ten minutes on 2026-12-23. Waiting
+  for a `:nowait` connect is no better: every way of waiting (an explicit
+  `accept-process-output`, or Emacs's own retry when a write meets a socket
+  still connecting) runs the event loop, and these dials happen INSIDE
+  PROCESS FILTERS (daemon-link attaches a successor from the `WatchDaemon`
+  filter), where that once cost the e2e handover its `transferred` pushes
+  outright. So the dial returns at once and the request is written from the
+  socket's `open` event, in the order the calls were made. A scenario that
+  asserts what the daemon received therefore waits for it, since nothing has
+  been sent when the call returns.
 
   THE RESPONSE DECODING IS SHARED, NOT COPIED. `zettel-workspace-connect--reader` —
   status line, then a body under a `Content-Length`, `Transfer-Encoding:

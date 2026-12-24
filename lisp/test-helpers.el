@@ -967,6 +967,8 @@ re-routes their frontend resolution instead."
          ;; it is queued, so a test reads what a push came to; a test of the
          ;; turns themselves stages its own arm function.
          (zettel-workspace-pieces--waiting nil)
+         ;; The dials whose request is not written yet (connect.el).
+         (zettel-workspace-connect--dials nil)
          ;; What the minute's pushes cost, by kind (push-cost.el).
          (zettel-workspace-push-cost--tally nil)
          (zettel-workspace-pieces-arm-function #'zettel-workspace-pieces--run-turn)
