@@ -44,13 +44,23 @@ message SetEffortError {
     SetEffortTransferringAway transferring_away = 3;
     // A joining daemon has not finished adopting this workspace yet.
     SetEffortNotYetAdopted not_yet_adopted = 4;
-    // The workspace has no session to set an effort on.
+    // The workspace has no session to set an effort on, and none could be
+    // started for it. A workspace whose session has merely not started yet is
+    // not refused: the level is kept and its session starts at it.
     SetEffortNoSession no_session = 5;
-    // The session's model does not accept this level (or takes no effort
-    // level at all).
+    // The session's model is KNOWN not to accept this level (or to take no
+    // effort level at all). A model whose levels are not known answers
+    // `capabilities_unknown` instead.
     SetEffortNotSupported not_supported = 6;
     // The vendor refused the change.
     SetEffortVendorRefused vendor_refused = 7;
+    // Which levels the workspace's model accepts is not known, so the level
+    // cannot be checked: no session on the workspace's login has stated it.
+    // Nothing was changed; the same request succeeds once a session has.
+    SetEffortCapabilitiesUnknown capabilities_unknown = 8;
+    // The session is parked at its cold gate, which is answered before any
+    // setting of the session is changed. Nothing was changed.
+    SetEffortColdGate cold_gate = 9;
   }
 }
 message SetEffortUnknownWorkspace {}
@@ -77,3 +87,10 @@ message SetEffortVendorRefused {
   // The vendor's own account of the refusal.
   string detail = 1;
 }
+message SetEffortCapabilitiesUnknown {
+  // The model whose levels are not known. UNSET when no model is recorded for
+  // the workspace either.
+  optional string model = 1;
+}
+// Parked at the cold gate. DELIBERATELY EMPTY: the gate's own card states it.
+message SetEffortColdGate {}

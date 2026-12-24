@@ -22,7 +22,8 @@ import (
 	reflect "reflect"
 	sync "sync"
 	unsafe "unsafe"
-	v11 "zettel/proto/frontend/v1"
+	v11 "zettel/proto/conversation/v1"
+	v12 "zettel/proto/frontend/v1"
 	v1 "zettel/proto/workspace/v1"
 )
 
@@ -101,7 +102,18 @@ type WorkspaceStatus struct {
 	FinishRequest *WorkspaceStatusFinishRequest `protobuf:"bytes,17,opt,name=finish_request,json=finishRequest,proto3,oneof" json:"finish_request,omitempty"`
 	// Whether the workspace is DISABLED (SetWorkspaceDisabled): it accepts no
 	// prompt and runs no session, whatever `standing` says of it.
-	Disabled      bool `protobuf:"varint,20,opt,name=disabled,proto3" json:"disabled,omitempty"`
+	Disabled bool `protobuf:"varint,20,opt,name=disabled,proto3" json:"disabled,omitempty"`
+	// The model the workspace is set to run under: the one a create or a model
+	// change named, as it was named (an alias stays an alias), else the one its
+	// session started under, else, before its first session, its login's default.
+	// UNSET only for a workspace whose session recorded none.
+	Model *v11.AgentModel `protobuf:"bytes,21,opt,name=model,proto3,oneof" json:"model,omitempty"`
+	// The reasoning effort in force, or, while no session runs, the one the
+	// next session starts at. A create's `effort` and SetEffort are both read
+	// back here, before the first turn as after it. UNSET when the model takes
+	// no effort level, or when no level is known to be in force. Never
+	// UNSPECIFIED.
+	Effort        *v11.AgentEffortLevel `protobuf:"varint,22,opt,name=effort,proto3,enum=conversation.v1.AgentEffortLevel,oneof" json:"effort,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -267,6 +279,20 @@ func (x *WorkspaceStatus) GetDisabled() bool {
 		return x.Disabled
 	}
 	return false
+}
+
+func (x *WorkspaceStatus) GetModel() *v11.AgentModel {
+	if x != nil {
+		return x.Model
+	}
+	return nil
+}
+
+func (x *WorkspaceStatus) GetEffort() v11.AgentEffortLevel {
+	if x != nil && x.Effort != nil {
+		return *x.Effort
+	}
+	return v11.AgentEffortLevel(0)
 }
 
 // A standing finish request: who asked, when, how the work ended, and what it
@@ -1589,7 +1615,7 @@ type WorkspaceStatusActivityColdGate struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// The gate, as AnswerColdGate names it (AnswerColdGateRequest.gate),
 	// echoed back unchanged.
-	Gate          *v11.FeedId `protobuf:"bytes,1,opt,name=gate,proto3" json:"gate,omitempty"`
+	Gate          *v12.FeedId `protobuf:"bytes,1,opt,name=gate,proto3" json:"gate,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -1624,7 +1650,7 @@ func (*WorkspaceStatusActivityColdGate) Descriptor() ([]byte, []int) {
 	return file_zettel_v1_workspace_status_proto_rawDescGZIP(), []int{23}
 }
 
-func (x *WorkspaceStatusActivityColdGate) GetGate() *v11.FeedId {
+func (x *WorkspaceStatusActivityColdGate) GetGate() *v12.FeedId {
 	if x != nil {
 		return x.Gate
 	}
@@ -1720,7 +1746,7 @@ var File_zettel_v1_workspace_status_proto protoreflect.FileDescriptor
 
 const file_zettel_v1_workspace_status_proto_rawDesc = "" +
 	"\n" +
-	" zettel/v1/workspace_status.proto\x12\tzettel.v1\x1a zettel/v1/workspace_finish.proto\x1a\x1fzettel/v1/workspace_links.proto\x1a\x16frontend/v1/feed.proto\x1a\x1cworkspace/v1/workspace.proto\"\xd8\b\n" +
+	" zettel/v1/workspace_status.proto\x12\tzettel.v1\x1a zettel/v1/workspace_finish.proto\x1a\x1fzettel/v1/workspace_links.proto\x1a\x19conversation/v1/api.proto\x1a\x16frontend/v1/feed.proto\x1a\x1cworkspace/v1/workspace.proto\"\xe5\t\n" +
 	"\x0fWorkspaceStatus\x128\n" +
 	"\tworkspace\x18\x01 \x01(\v2\x1a.workspace.v1.WorkspaceRefR\tworkspace\x12\x12\n" +
 	"\x04name\x18\x02 \x01(\tR\x04name\x12\x16\n" +
@@ -1745,14 +1771,18 @@ const file_zettel_v1_workspace_status_proto_rawDesc = "" +
 	"\rshort_summary\x18\x10 \x01(\tH\x04R\fshortSummary\x88\x01\x01\x12(\n" +
 	"\rturn_activity\x18\x13 \x01(\tH\x05R\fturnActivity\x88\x01\x01\x12S\n" +
 	"\x0efinish_request\x18\x11 \x01(\v2'.zettel.v1.WorkspaceStatusFinishRequestH\x06R\rfinishRequest\x88\x01\x01\x12\x1a\n" +
-	"\bdisabled\x18\x14 \x01(\bR\bdisabledB\v\n" +
+	"\bdisabled\x18\x14 \x01(\bR\bdisabled\x126\n" +
+	"\x05model\x18\x15 \x01(\v2\x1b.conversation.v1.AgentModelH\aR\x05model\x88\x01\x01\x12>\n" +
+	"\x06effort\x18\x16 \x01(\x0e2!.conversation.v1.AgentEffortLevelH\bR\x06effort\x88\x01\x01B\v\n" +
 	"\t_awaitingB\b\n" +
 	"\x06_ownerB\r\n" +
 	"\v_created_byB\x0f\n" +
 	"\r_long_summaryB\x10\n" +
 	"\x0e_short_summaryB\x10\n" +
 	"\x0e_turn_activityB\x11\n" +
-	"\x0f_finish_requestJ\x04\b\n" +
+	"\x0f_finish_requestB\b\n" +
+	"\x06_modelB\t\n" +
+	"\a_effortJ\x04\b\n" +
 	"\x10\vR\x0eprincipal_link\"\xc9\x03\n" +
 	"\x1cWorkspaceStatusFinishRequest\x12&\n" +
 	"\x0frequested_at_ms\x18\x01 \x01(\x03R\rrequestedAtMs\x12C\n" +
@@ -1862,8 +1892,10 @@ var file_zettel_v1_workspace_status_proto_goTypes = []any{
 	(*v1.WorkspaceRef)(nil),                             // 26: workspace.v1.WorkspaceRef
 	(*v1.RepositoryRef)(nil),                            // 27: workspace.v1.RepositoryRef
 	(*WorkspaceLinks)(nil),                              // 28: zettel.v1.WorkspaceLinks
-	(*WorkspaceFinishWaits)(nil),                        // 29: zettel.v1.WorkspaceFinishWaits
-	(*v11.FeedId)(nil),                                  // 30: frontend.v1.FeedId
+	(*v11.AgentModel)(nil),                              // 29: conversation.v1.AgentModel
+	(v11.AgentEffortLevel)(0),                           // 30: conversation.v1.AgentEffortLevel
+	(*WorkspaceFinishWaits)(nil),                        // 31: zettel.v1.WorkspaceFinishWaits
+	(*v12.FeedId)(nil),                                  // 32: frontend.v1.FeedId
 }
 var file_zettel_v1_workspace_status_proto_depIdxs = []int32{
 	26, // 0: zettel.v1.WorkspaceStatus.workspace:type_name -> workspace.v1.WorkspaceRef
@@ -1877,36 +1909,38 @@ var file_zettel_v1_workspace_status_proto_depIdxs = []int32{
 	26, // 8: zettel.v1.WorkspaceStatus.created_by:type_name -> workspace.v1.WorkspaceRef
 	26, // 9: zettel.v1.WorkspaceStatus.children:type_name -> workspace.v1.WorkspaceRef
 	1,  // 10: zettel.v1.WorkspaceStatus.finish_request:type_name -> zettel.v1.WorkspaceStatusFinishRequest
-	2,  // 11: zettel.v1.WorkspaceStatusFinishRequest.user:type_name -> zettel.v1.WorkspaceStatusFinishRequestByUser
-	3,  // 12: zettel.v1.WorkspaceStatusFinishRequest.agent:type_name -> zettel.v1.WorkspaceStatusFinishRequestByAgent
-	29, // 13: zettel.v1.WorkspaceStatusFinishRequest.waits:type_name -> zettel.v1.WorkspaceFinishWaits
-	4,  // 14: zettel.v1.WorkspaceStatusFinishRequest.delivered:type_name -> zettel.v1.WorkspaceStatusFinishRequestDelivered
-	5,  // 15: zettel.v1.WorkspaceStatusFinishRequest.abandoned:type_name -> zettel.v1.WorkspaceStatusFinishRequestAbandoned
-	7,  // 16: zettel.v1.WorkspaceStatusRelationship.child:type_name -> zettel.v1.WorkspaceStatusRelationshipChild
-	8,  // 17: zettel.v1.WorkspaceStatusRelationship.peer:type_name -> zettel.v1.WorkspaceStatusRelationshipPeer
-	26, // 18: zettel.v1.WorkspaceStatusRelationshipChild.parent:type_name -> workspace.v1.WorkspaceRef
-	26, // 19: zettel.v1.WorkspaceStatusOwner.workspace:type_name -> workspace.v1.WorkspaceRef
-	11, // 20: zettel.v1.WorkspaceStatusMergeTarget.primary:type_name -> zettel.v1.WorkspaceStatusMergeTargetPrimary
-	12, // 21: zettel.v1.WorkspaceStatusMergeTarget.workspace:type_name -> zettel.v1.WorkspaceStatusMergeTargetWorkspace
-	26, // 22: zettel.v1.WorkspaceStatusMergeTargetWorkspace.workspace:type_name -> workspace.v1.WorkspaceRef
-	14, // 23: zettel.v1.WorkspaceStatusStanding.open:type_name -> zettel.v1.WorkspaceStatusOpen
-	15, // 24: zettel.v1.WorkspaceStatusStanding.finished:type_name -> zettel.v1.WorkspaceStatusFinished
-	16, // 25: zettel.v1.WorkspaceStatusOpen.activity:type_name -> zettel.v1.WorkspaceStatusActivity
-	17, // 26: zettel.v1.WorkspaceStatusActivity.starting:type_name -> zettel.v1.WorkspaceStatusActivityStarting
-	18, // 27: zettel.v1.WorkspaceStatusActivity.idle:type_name -> zettel.v1.WorkspaceStatusActivityIdle
-	19, // 28: zettel.v1.WorkspaceStatusActivity.turn_running:type_name -> zettel.v1.WorkspaceStatusActivityTurnRunning
-	20, // 29: zettel.v1.WorkspaceStatusActivity.needs_input:type_name -> zettel.v1.WorkspaceStatusActivityNeedsInput
-	25, // 30: zettel.v1.WorkspaceStatusActivity.merging:type_name -> zettel.v1.WorkspaceStatusActivityMerging
-	23, // 31: zettel.v1.WorkspaceStatusActivity.cold_gate:type_name -> zettel.v1.WorkspaceStatusActivityColdGate
-	24, // 32: zettel.v1.WorkspaceStatusActivity.fault:type_name -> zettel.v1.WorkspaceStatusActivityFault
-	21, // 33: zettel.v1.WorkspaceStatusActivityNeedsInput.question:type_name -> zettel.v1.WorkspaceStatusActivityNeedsInputQuestion
-	22, // 34: zettel.v1.WorkspaceStatusActivityNeedsInput.permission:type_name -> zettel.v1.WorkspaceStatusActivityNeedsInputPermission
-	30, // 35: zettel.v1.WorkspaceStatusActivityColdGate.gate:type_name -> frontend.v1.FeedId
-	36, // [36:36] is the sub-list for method output_type
-	36, // [36:36] is the sub-list for method input_type
-	36, // [36:36] is the sub-list for extension type_name
-	36, // [36:36] is the sub-list for extension extendee
-	0,  // [0:36] is the sub-list for field type_name
+	29, // 11: zettel.v1.WorkspaceStatus.model:type_name -> conversation.v1.AgentModel
+	30, // 12: zettel.v1.WorkspaceStatus.effort:type_name -> conversation.v1.AgentEffortLevel
+	2,  // 13: zettel.v1.WorkspaceStatusFinishRequest.user:type_name -> zettel.v1.WorkspaceStatusFinishRequestByUser
+	3,  // 14: zettel.v1.WorkspaceStatusFinishRequest.agent:type_name -> zettel.v1.WorkspaceStatusFinishRequestByAgent
+	31, // 15: zettel.v1.WorkspaceStatusFinishRequest.waits:type_name -> zettel.v1.WorkspaceFinishWaits
+	4,  // 16: zettel.v1.WorkspaceStatusFinishRequest.delivered:type_name -> zettel.v1.WorkspaceStatusFinishRequestDelivered
+	5,  // 17: zettel.v1.WorkspaceStatusFinishRequest.abandoned:type_name -> zettel.v1.WorkspaceStatusFinishRequestAbandoned
+	7,  // 18: zettel.v1.WorkspaceStatusRelationship.child:type_name -> zettel.v1.WorkspaceStatusRelationshipChild
+	8,  // 19: zettel.v1.WorkspaceStatusRelationship.peer:type_name -> zettel.v1.WorkspaceStatusRelationshipPeer
+	26, // 20: zettel.v1.WorkspaceStatusRelationshipChild.parent:type_name -> workspace.v1.WorkspaceRef
+	26, // 21: zettel.v1.WorkspaceStatusOwner.workspace:type_name -> workspace.v1.WorkspaceRef
+	11, // 22: zettel.v1.WorkspaceStatusMergeTarget.primary:type_name -> zettel.v1.WorkspaceStatusMergeTargetPrimary
+	12, // 23: zettel.v1.WorkspaceStatusMergeTarget.workspace:type_name -> zettel.v1.WorkspaceStatusMergeTargetWorkspace
+	26, // 24: zettel.v1.WorkspaceStatusMergeTargetWorkspace.workspace:type_name -> workspace.v1.WorkspaceRef
+	14, // 25: zettel.v1.WorkspaceStatusStanding.open:type_name -> zettel.v1.WorkspaceStatusOpen
+	15, // 26: zettel.v1.WorkspaceStatusStanding.finished:type_name -> zettel.v1.WorkspaceStatusFinished
+	16, // 27: zettel.v1.WorkspaceStatusOpen.activity:type_name -> zettel.v1.WorkspaceStatusActivity
+	17, // 28: zettel.v1.WorkspaceStatusActivity.starting:type_name -> zettel.v1.WorkspaceStatusActivityStarting
+	18, // 29: zettel.v1.WorkspaceStatusActivity.idle:type_name -> zettel.v1.WorkspaceStatusActivityIdle
+	19, // 30: zettel.v1.WorkspaceStatusActivity.turn_running:type_name -> zettel.v1.WorkspaceStatusActivityTurnRunning
+	20, // 31: zettel.v1.WorkspaceStatusActivity.needs_input:type_name -> zettel.v1.WorkspaceStatusActivityNeedsInput
+	25, // 32: zettel.v1.WorkspaceStatusActivity.merging:type_name -> zettel.v1.WorkspaceStatusActivityMerging
+	23, // 33: zettel.v1.WorkspaceStatusActivity.cold_gate:type_name -> zettel.v1.WorkspaceStatusActivityColdGate
+	24, // 34: zettel.v1.WorkspaceStatusActivity.fault:type_name -> zettel.v1.WorkspaceStatusActivityFault
+	21, // 35: zettel.v1.WorkspaceStatusActivityNeedsInput.question:type_name -> zettel.v1.WorkspaceStatusActivityNeedsInputQuestion
+	22, // 36: zettel.v1.WorkspaceStatusActivityNeedsInput.permission:type_name -> zettel.v1.WorkspaceStatusActivityNeedsInputPermission
+	32, // 37: zettel.v1.WorkspaceStatusActivityColdGate.gate:type_name -> frontend.v1.FeedId
+	38, // [38:38] is the sub-list for method output_type
+	38, // [38:38] is the sub-list for method input_type
+	38, // [38:38] is the sub-list for extension type_name
+	38, // [38:38] is the sub-list for extension extendee
+	0,  // [0:38] is the sub-list for field type_name
 }
 
 func init() { file_zettel_v1_workspace_status_proto_init() }
