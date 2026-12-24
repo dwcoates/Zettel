@@ -13,7 +13,7 @@ import (
 
 // ADMITTED SEATS: a pool whose seats are granted only while a check of the
 // host, beyond the count of seats, admits one more (the RAM disk seats, whose
-// check is the host's available memory). Admit is Take with three additions:
+// check is the host's available memory). Admit is Take with four additions:
 //
 //   - THE CHECK AND THE TAKE ARE ONE STEP. A taker reads who holds seats,
 //     runs the admission check and takes its seat all while holding the
@@ -24,6 +24,13 @@ import (
 //     seats' records only under the turnstile, so a record read is always the
 //     current holder's; a record of a holder that died sits only in a seat the
 //     kernel already freed, which no reader reads.
+//   - ONE TAKER OF A RANK ASKS AT A TIME. Seats may cost the host different
+//     sizes (Holder.Size), so a taker of a small one could be admitted, again
+//     and again, past a waiting taker of a large one until the large one never
+//     ran. So a taker first takes its rank's line, exclusive, and holds it until
+//     it has let the next one ask (Seat.LetNext): nobody of its rank is admitted
+//     past it, whatever it needs. Which of the takers behind it holds the line
+//     next is the kernel's choice, not the order they came in.
 //   - RANK ORDER, as TakeN keeps it: a taker holds its rank's lane, shared,
 //     while it waits, and a taker finding a better rank's lane held waits for
 //     it to empty before it even checks admission.
@@ -32,9 +39,10 @@ import (
 // holds its seat's watch lock (<Prefix>-<i>.watch), exclusive, for as long as
 // it holds the seat; a refused or full-pool taker blocks, one goroutine per
 // held seat, on a shared lock of that watch, which the kernel grants the
-// moment the holder lets the seat go or dies. A refused taker also wakes on
+// moment the holder lets the seat go or dies. It also wakes on
 // Admission.Recheck, since what the check reads (the host's memory) changes
-// with no seat let go. Neither is a poll of the seats.
+// with no seat let go, and a seat let go and retaken by a smaller holder before
+// the taker's shared lock was granted leaves room with every watch still held.
 
 // Holder is the record a seat's holder writes into the seat.
 type Holder struct {
@@ -59,9 +67,14 @@ type Holder struct {
 type Why int
 
 const (
+	// Granted: the admission check admits the taker; it does not wait.
+	Granted Why = iota
 	// Outranked: a taker of a better rank waits.
-	Outranked Why = iota + 1
-	// Full: every seat is held.
+	Outranked
+	// InLine: an earlier taker of the same rank has not been seated yet.
+	InLine
+	// Full: every seat is held, or the admission check answered that the held
+	// ones leave no room for this one.
 	Full
 	// Refused: a seat is free, but the admission check refused it.
 	Refused
@@ -82,14 +95,15 @@ type Admission struct {
 	// Me is the taker's record, written into the seat it takes.
 	Me Holder
 	// Check decides, under the turnstile, whether the taker may take a free
-	// seat while held hold theirs. It is asked only while a seat is free and
-	// no better rank waits.
-	Check func(held []Holder) (bool, error)
+	// seat while held hold theirs: Granted, Full when the held seats leave no
+	// room for it, or Refused when the host itself does not. It is asked only
+	// while a seat is free and no better rank waits.
+	Check func(held []Holder) (Why, error)
 	// Waiting is told each time the taker begins to wait, why, and who holds
 	// the seats; an error it answers ends the wait, and Admit answers it.
 	Waiting func(Wait) error
-	// Recheck answers a channel that fires when a refused taker should check
-	// again with no seat let go.
+	// Recheck answers a channel that fires when a taker waiting for room or
+	// for the host should check again with no seat let go.
 	Recheck func() <-chan time.Time
 	// Cut closes once the taker's run is cut: its wait ends with ErrCut and
 	// it takes no seat. A nil Cut never closes.
@@ -103,8 +117,10 @@ type Seat struct {
 	// Held is every OTHER seat's holder when this one was taken.
 	Held        []Holder
 	lock, watch *os.File
-	pool        Pool
-	pid         int
+	// line is the taker's rank's line, held until LetNext.
+	line *os.File
+	pool Pool
+	pid  int
 }
 
 // A HOLDER PUBLISHES WHAT IT HAS ALREADY TAKEN (2026-11-23). An admission
@@ -154,6 +170,21 @@ func (p Pool) readUsed(i, pid int) (int, error) {
 	return used, nil
 }
 
+// LetNext lets the next taker of the seat's rank ask for its own. The holder
+// calls it once it has done what must not overlap another holder's start; a
+// Release calls it for a holder that never got that far.
+func (s *Seat) LetNext() error {
+	if s.line == nil {
+		return nil
+	}
+	line := s.line
+	s.line = nil
+	if err := line.Close(); err != nil {
+		return fmt.Errorf("let the line for the %s seats go: %w", s.pool.What, err)
+	}
+	return nil
+}
+
 // Release lets the seat go: its used file first, then its lock, so a taker
 // woken by the watch finds the seat free, then its watch.
 func (s *Seat) Release() error {
@@ -167,7 +198,7 @@ func (s *Seat) Release() error {
 	if err := s.watch.Close(); err != nil {
 		errs = append(errs, fmt.Errorf("close the seat's watch %s: %w", s.watch.Name(), err))
 	}
-	return errors.Join(errs...)
+	return errors.Join(append(errs, s.LetNext())...)
 }
 
 // watchPath is seat i's watch lock.
@@ -175,8 +206,65 @@ func (p Pool) watchPath(i int) string {
 	return filepath.Join(p.Dir, fmt.Sprintf("%s-%d.watch", p.Prefix, i))
 }
 
-// Admit takes one of the pool's seats once a.Check admits it and no better
-// rank waits, waiting, unbounded, until then.
+// linePath is the lock the one taker of rank that may ask holds.
+func (p Pool) linePath(rank int) string {
+	return filepath.Join(p.Dir, fmt.Sprintf("%s.line-%d", p.Prefix, rank))
+}
+
+// joinLine takes the taker's rank's line, stating the wait for it first when
+// another taker holds it. Cut while it waits, it takes nothing: the line is let
+// go the moment it arrives.
+func (p Pool) joinLine(a Admission) (*os.File, error) {
+	path := p.linePath(a.Me.Rank)
+	line, err := p.lock(path, syscall.LOCK_EX|syscall.LOCK_NB)
+	if !errors.Is(err, syscall.EWOULDBLOCK) {
+		return line, err
+	}
+	wait, err := p.heldNow(InLine)
+	if err != nil {
+		return nil, err
+	}
+	if err := a.Waiting(wait); err != nil {
+		return nil, err
+	}
+	arrived := make(chan *os.File, 1)
+	err = untilCut(a.Cut, p, func() error {
+		f, err := p.lock(path, syscall.LOCK_EX)
+		if err != nil {
+			return err
+		}
+		arrived <- f
+		return nil
+	})
+	if errors.Is(err, ErrCut) {
+		go func() { (<-arrived).Close() }()
+	}
+	if err != nil {
+		return nil, err
+	}
+	return <-arrived, nil
+}
+
+// heldNow surveys the pool for a wait of WHY.
+func (p Pool) heldNow(why Why) (Wait, error) {
+	turnstile, err := p.lock(p.turnstilePath(), syscall.LOCK_EX)
+	if err != nil {
+		return Wait{}, err
+	}
+	free, held, err := p.survey()
+	if free != nil {
+		err = errors.Join(err, free.f.Close())
+	}
+	if err := errors.Join(err, turnstile.Close()); err != nil {
+		return Wait{}, err
+	}
+	others, at := holders(held)
+	return Wait{Why: why, Held: others, at: at}, nil
+}
+
+// Admit takes one of the pool's seats once a.Check admits it, no better rank
+// waits, and every earlier taker of its rank has let it ask, waiting,
+// unbounded, until then. The caller lets the next one ask (Seat.LetNext).
 func (p Pool) Admit(a Admission) (*Seat, error) {
 	if p.N < 1 {
 		return nil, fmt.Errorf("the %s seat pool %s has %d seats; it needs at least one", p.What, p.Dir, p.N)
@@ -197,6 +285,25 @@ func (p Pool) Admit(a Admission) (*Seat, error) {
 	// Closing the lane's file drops the taker's share of it: the deferred
 	// close is the one release, on every path.
 	defer lane.Close()
+	line, err := p.joinLine(a)
+	if err != nil {
+		return nil, err
+	}
+	// The line's file names who holds it, for a person reading a line that
+	// does not move.
+	if err := writeHolder(line, a.Me); err != nil {
+		return nil, errors.Join(err, line.Close())
+	}
+	seat, err := p.admitNext(a)
+	if err != nil {
+		return nil, errors.Join(err, line.Close())
+	}
+	seat.line = line
+	return seat, nil
+}
+
+// admitNext takes a seat for the one taker of its rank that may ask.
+func (p Pool) admitNext(a Admission) (*Seat, error) {
 	w := &watcher{p: p, watching: map[int]bool{}, woke: make(chan woken, p.N)}
 	for {
 		seat, wait, above, err := p.tryAdmit(a)
@@ -216,11 +323,10 @@ func (p Pool) Admit(a Admission) (*Seat, error) {
 				if err := p.awaitLaneEmpty(above); err != nil {
 					return err
 				}
-			case Full:
-				if err := w.untilLetGo(wait.at, nil); err != nil {
-					return err
-				}
-			case Refused:
+			case Full, Refused:
+				// A FULL TAKER RECHECKS TOO. A seat let go may be retaken by a
+				// smaller holder before this taker's hold of its watch is
+				// granted: there is room then, and the watch still blocks.
 				if err := w.untilLetGo(wait.at, a.Recheck()); err != nil {
 					return err
 				}
@@ -262,9 +368,13 @@ func (p Pool) tryAdmit(a Admission) (*Seat, Wait, int, error) {
 	if free == nil {
 		return nil, Wait{Why: Full, Held: others, at: at}, 0, let(nil)
 	}
-	admitted, err := a.Check(others)
-	if err != nil || !admitted {
-		return nil, Wait{Why: Refused, Held: others, at: at}, 0, let(err)
+	why, err := a.Check(others)
+	if err == nil && (why != Granted && why != Full && why != Refused || why == Full && len(others) == 0) {
+		// Nothing would ever end such a wait.
+		err = fmt.Errorf("the %s seats' admission check answered %d with %d seats held: a check answers Granted or Refused, or Full while a seat is held", p.What, why, len(others))
+	}
+	if err != nil || why != Granted {
+		return nil, Wait{Why: why, Held: others, at: at}, 0, let(err)
 	}
 	// The watch is held before the turnstile goes, so every taker that sees
 	// this seat held finds its watch held too. A waiter's shared hold of it is

@@ -170,7 +170,7 @@ func seatedVolume(t *testing.T, answers ...func() (uint64, error)) (*Volume, *fa
 	p := seats.Pool{Dir: t.TempDir(), Prefix: "ram", N: 2, What: "RAM disk"}
 	s, err := p.Admit(seats.Admission{
 		Me:      seats.Holder{Pid: 4242, Workspace: "holder", Size: 4096},
-		Check:   func([]seats.Holder) (bool, error) { return true, nil },
+		Check:   func([]seats.Holder) (seats.Why, error) { return seats.Granted, nil },
 		Waiting: func(w seats.Wait) error { t.Fatalf("the holder waited: %+v", w); return nil },
 		Recheck: func() <-chan time.Time { return nil },
 	})
@@ -178,6 +178,9 @@ func seatedVolume(t *testing.T, answers ...func() (uint64, error)) (*Volume, *fa
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { s.Release() })
+	if err := s.LetNext(); err != nil {
+		t.Fatal(err)
+	}
 	v.seat = s
 	return v, log, p
 }
@@ -189,9 +192,9 @@ func heldUse(t *testing.T, p seats.Pool) int {
 	used := -1
 	s, err := p.Admit(seats.Admission{
 		Me: seats.Holder{Pid: 5353, Workspace: "next", Size: 4096},
-		Check: func(held []seats.Holder) (bool, error) {
+		Check: func(held []seats.Holder) (seats.Why, error) {
 			used = held[0].Used
-			return true, nil
+			return seats.Granted, nil
 		},
 		Waiting: func(w seats.Wait) error { t.Fatalf("the next taker waited: %+v", w); return nil },
 		Recheck: func() <-chan time.Time { return nil },
@@ -285,12 +288,21 @@ func TestStopUseCountsTheFailedPublishesAtError(t *testing.T) {
 	}
 }
 
-func TestDefaultSizeIsTwiceTheMeasuredWorstPeak(t *testing.T) {
-	// Arrange: the worst full-run peak measured 2026-12-01 (3863 MiB).
-	const worstPeakMiB = 3863
-
-	// Act / Assert
-	if DefaultSizeMiB < 2*worstPeakMiB || DefaultSizeMiB > 3*worstPeakMiB {
-		t.Fatalf("DefaultSizeMiB = %d, want two to three times the measured %d MiB peak", DefaultSizeMiB, worstPeakMiB)
+func TestEachDiskSizeIsTwoToThreeTimesTheWorstPeakOfItsRuns(t *testing.T) {
+	// Arrange: the worst peaks measured 2026-12-23.
+	cases := []struct {
+		name            string
+		size, worstPeak int
+	}{
+		{name: "a full run's disk", size: DefaultSizeMiB, worstPeak: 4640},
+		{name: "the disk of a run of a few targets", size: SmallSizeMiB, worstPeak: 1163},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			// Act / Assert
+			if tc.size < 2*tc.worstPeak || tc.size > 3*tc.worstPeak {
+				t.Fatalf("the disk is %d MiB, want two to three times the measured %d MiB peak", tc.size, tc.worstPeak)
+			}
+		})
 	}
 }

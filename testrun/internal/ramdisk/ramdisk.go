@@ -73,20 +73,31 @@ const EnvShortBase = "ZETTEL_TEST_SHORT_BASE"
 // EnvSizeMiB overrides the volume's size in MiB.
 const EnvSizeMiB = "ZETTEL_TEST_RAMDISK_MIB"
 
-// DefaultSizeMiB is the volume's size. A RAM disk's memory is taken as blocks
+// DefaultSizeMiB is a full run's volume's size. A RAM disk's memory is taken as blocks
 // are first written and is never handed back before the detach, so the size
 // is also the most memory a run can hold, and since APFS writes changed data
 // to fresh blocks a busy disk tends toward its whole size. It is sized to
 // the repository's bounds rule, two to three times the measured healthy worst
-// case: a full run's peak use was 3863 MiB (2026-12-01, the merge gate's own
-// "RAM disk use" line, use.go, in the resource-manager-service merge), the
-// worst of the night's full runs (3019 to 3863 MiB), and 8 GiB is 2.1 times
-// it. At 4 GiB (sized from a 2511 MiB peak measured 2026-10-23) that run
-// filled the disk and failed every suite with "no space left on device".
+// case: the worst peak use of the merge gates' last 150 runs was 4640 MiB
+// (2026-12-23, their own "RAM disk use" lines, use.go; 3863 on 2026-12-01),
+// and 9.5 GiB is 2.1 times it. At 4 GiB (sized from a 2511 MiB peak measured
+// 2026-10-23) the run of 2026-12-01 filled its disk and failed every suite with
+// "no space left on device".
 // Memory is wired only as blocks are written, and a seat counts an
 // unfilled disk as what it can still take (seats.go), so the larger size
 // holds no more memory than the runs use.
-const DefaultSizeMiB = 8192
+const DefaultSizeMiB = 9728
+
+// SmallSizeMiB is the disk of a run of a few named tests, or of the rule
+// suites alone (cli.DiskSizeMiB chooses). By the same rule: what fills such a
+// run's disk is the Go test binaries it builds, so the class is bounded by the
+// packages it names, and the worst peak of a run of at most 8 was 1,163 MiB
+// (2026-12-23, one with both the daemon's integration suite and an e2e package;
+// 1,612 for one of 21 packages, which takes the full size). The merge gates'
+// last 100 rule-suite runs peaked at 735 MiB. 2.5 GiB is 2.2 times the worst.
+// At the full size every such run reserved all of a full disk's share of the disks' ceiling, so two
+// runs filled it and the rest waited (seats.go).
+const SmallSizeMiB = 2560
 
 // UnitIOTier is the disk I/O tier every unit of a RAM-disk run runs at.
 //
@@ -312,8 +323,8 @@ type Manager struct {
 	// Memory reads the host's memory: its total sizes the memory seats'
 	// ceiling, and what is available admits a seat (seats.go).
 	Memory func() (Memory, error)
-	// Recheck answers a channel that fires when a run refused a seat for
-	// memory reads the memory again (MemoryRecheck).
+	// Recheck answers a channel that fires when a run waiting for a seat
+	// asks again (MemoryRecheck).
 	Recheck func() <-chan time.Time
 	// Rank is the run's rank for a seat (cores.Rank: zero is the best). A
 	// Manager that never seats leaves it at NoRank, and a seat taken at NoRank
@@ -384,12 +395,13 @@ func (m Manager) listImages() (string, error) {
 	return m.Probe(InfoBound, "hdiutil", "info")
 }
 
-// SizeFromEnv answers EnvSizeMiB, or DefaultSizeMiB when it is unset. A value
-// that is not a positive integer is an error, never a silent default.
-func SizeFromEnv(getenv func(string) string) (int, error) {
+// SizeFromEnv answers EnvSizeMiB, or chosenMiB, the size chosen for the run,
+// when it is unset. A value that is not a positive integer is an error, never a
+// silent default.
+func SizeFromEnv(getenv func(string) string, chosenMiB int) (int, error) {
 	raw := getenv(EnvSizeMiB)
 	if raw == "" {
-		return DefaultSizeMiB, nil
+		return chosenMiB, nil
 	}
 	n, err := strconv.Atoi(raw)
 	if err != nil || n <= 0 {
@@ -437,6 +449,11 @@ func (m Manager) Acquire(sizeMiB int) (_ *Volume, err error) {
 		}()
 	}
 	if err != nil {
+		return v, err
+	}
+	// THE NEXT RUN OF THIS RANK ASKS FROM HERE: the registry lock is let go,
+	// so its own attach never waits behind this one.
+	if err := seat.LetNext(); err != nil {
 		return v, err
 	}
 	attached := m.Now()

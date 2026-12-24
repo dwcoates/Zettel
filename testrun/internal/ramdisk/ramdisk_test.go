@@ -806,7 +806,7 @@ func TestSizeFromEnv(t *testing.T) {
 		want    int
 		wantErr bool
 	}{
-		{name: "unset is the default", raw: "", want: DefaultSizeMiB},
+		{name: "unset is the size chosen for the run", raw: "", want: SmallSizeMiB},
 		{name: "a positive size is honored", raw: "512", want: 512},
 		{name: "zero is refused", raw: "0", wantErr: true},
 		{name: "a non-number is refused", raw: "lots", wantErr: true},
@@ -817,7 +817,7 @@ func TestSizeFromEnv(t *testing.T) {
 			getenv := func(string) string { return tc.raw }
 
 			// Act
-			got, err := SizeFromEnv(getenv)
+			got, err := SizeFromEnv(getenv, SmallSizeMiB)
 
 			// Assert
 			if (err != nil) != tc.wantErr || got != tc.want {
@@ -1055,7 +1055,7 @@ func TestAcquireLogsItsEdgesWithTimings(t *testing.T) {
 	t.Cleanup(func() { v.Release() })
 	want := []string{
 		"INFO RAM disk acquire: begin at 2026-10-12T00:00:01.000Z, 16 MiB",
-		"INFO RAM disk seat: took seat 0 of 1706; holders=[pid 4242]; available=65536MiB wired=16MiB ceiling=27306MiB floor=10240MiB rank=19",
+		"INFO RAM disk seat: took seat 0 of 32; holders=[pid 4242]; available=65536MiB wired=16MiB ceiling=27306MiB floor=10240MiB rank=19",
 		"INFO RAM disk acquire: /dev/disk9 mounted at " + h.mount + " in 3s (attach 1s, format 1s, mount 1s)",
 	}
 	if strings.Join(log.lines, "\n") != strings.Join(want, "\n") {
