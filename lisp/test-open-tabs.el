@@ -1213,6 +1213,23 @@ Every daemon is reached at one shared address, so \"a\" stands there too."
                    (list (list zettel-workspace-open-tabs--waiting-ask-seconds nil
                                #'zettel-workspace-open-tabs--ask-owed))))))
 
+(ert-deftest zettel-workspace-test-open-tabs-a-reload-arms-the-ask-of-a-waiting-tab-again ()
+  "A load after every timer was cancelled arms the ask again for a waiting tab."
+  (zettel-workspace-test-open-tabs--with-self-named-refusal
+    ;; Arrange
+    (setq zettel-workspace-test-open-tabs--timers nil)
+    ;; Act
+    (zettel-workspace-open-tabs--rearm-waiting-ask)
+    ;; Assert
+    (should (= (length zettel-workspace-test-open-tabs--timers) 1))))
+
+(ert-deftest zettel-workspace-test-open-tabs-a-load-with-nothing-waiting-arms-no-ask ()
+  "A load arms nothing when no tab waits."
+  (zettel-workspace-test-open-tabs--with
+    (zettel-workspace-test-open-tabs--with-timers
+      (zettel-workspace-open-tabs--rearm-waiting-ask)
+      (should-not zettel-workspace-test-open-tabs--timers))))
+
 (ert-deftest zettel-workspace-test-open-tabs-a-later-ask-already-armed-is-not-put-off ()
   "A second refusal leaves the armed ask to run when it was going to."
   (zettel-workspace-test-open-tabs--with-self-named-refusal

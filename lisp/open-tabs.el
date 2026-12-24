@@ -620,6 +620,15 @@ One armed before stands, so refusals that keep coming never put it off."
      (run-with-timer zettel-workspace-open-tabs--waiting-ask-seconds nil
                      #'zettel-workspace-open-tabs--ask-owed))))
 
+(defun zettel-workspace-open-tabs--rearm-waiting-ask ()
+  "Arm the ask of the `waiting' rows when a row waits.
+Run as this file loads: a reload can cancel every timer, and the rows that
+wait outlive it."
+  (when (memq 'waiting (hash-table-values zettel-workspace-open-tabs--state))
+    (zettel-workspace-open-tabs--arm-waiting-ask)))
+
+(zettel-workspace-open-tabs--rearm-waiting-ask)
+
 (defun zettel-workspace-open-tabs--serving-address (refused)
   "Return the daemon address REFUSED\='s `not_yet_adopted' names, or nil."
   (zettel-workspace-host-serving-address (plist-get (plist-get refused :value) :cause)))
