@@ -120,6 +120,22 @@ What the second wave needs from the first:
   `webapp/src/metaprompt-tree.ts`.
 - `perf-merge-and-tools`: `ready-made-worktrees` edits worktree creation, moves and
   switches in `daemon/internal/gitclient`, with `owedworktrees` and `worktreereap`.
+  `lead-prompt-pause` edits `daemon/internal/merge` (`queue`, `standingchecks`,
+  `deploycheck`, `production`, `productionpause`) and `gitclient/gitclient.go`.
+- `perf-daemon-views`: `emacs-stream-at-handover`, `prompt-stage-timing` and
+  `classifier-ready-process` edit much of `daemon/internal/server`, and
+  `prompt-stage-timing` edits `daemon/internal/runtimemetrics`. `test-builds` lands
+  one client type for every forwarded call in `server/forward.go`
+  (`land-forward-client`). A request field that names a workspace must be routed or
+  declared, or `TestEveryWorkspaceACallNamesHasARule` fails.
+- `perf-webapp-memory`: `prompt-stage-timing` edits `prompt-echo`, `first-text`,
+  `main`, `lifecycle/lifecycle` and `held/section` in `webapp/src`.
+
+Not to be used as a baseline, for any team: Emacs and web page numbers from 21:38 on
+2026-12-23 until the editor's link has moved to a new daemon (zero means not
+measured), and Emacs and daemon numbers from 23:08 to 23:39 that night (a request
+loop). Processor time from before `perf-cpu-attribution` cannot be compared with
+later figures.
 
 ## The goals
 
