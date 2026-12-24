@@ -134,8 +134,9 @@ decided on the census's evidence.
 2. Together, once it lands:
    - the unit waits in the table above. DONE 2026-12-23
    - every hand-written fake clock replaced by `clocktest.Fake`
-   - the sidecar's one-second poll, which delays every answer the user reads:
-     `WAITS-SIDECAR.md`
+   - the sidecar's one-second poll, which delayed every answer the user reads: the
+     kernel says which files changed (`WAITS-SIDECAR.md`). Median pickup before,
+     0.52 s. After: measured on the live sidecar once deployed
 3. What the tests that stay still wait on, once their movers have landed: the
    polls in the harnesses they use, and what the census ranks first. Only tests in
    `tier-moves/STAY.tsv` are touched: 32 of 275 daemon integration tests, 8 e2e

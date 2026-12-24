@@ -726,24 +726,15 @@ assert that the nested row's apply latency does not degrade while the parent
 feed is applying response frames — i.e. the same p50/p95 with and without a
 streaming parent. Webapp layer, N=20 each arm, budget PROVISIONAL 30/80 ms.
 
-### 19. Detached spool output → bubble update; TaskOutput poll — BUILD, inherent-floor
+### 19. Detached spool output → bubble update; TaskOutput poll — BUILD
 
-**Owner ruling 2 applies: the 50 ms spool poll is an ACCEPTED INHERENT FLOOR.**
-The budget stands at 60/150 ms and the poll is not a defect candidate. What
-follows is the grounding the budget rests on, recorded so the number stays
-legible — not an argument against the ruling.
+**Owner ruling 2 set the budget over a poll that is gone.** It accepted a 50 ms
+spool poll as an inherent floor under the 60/150 ms budget. Since 2026-12-24 the
+kernel tells the sidecar which file changed (`agent-shim/claude/shim-sidecar/loop.go`),
+so no interval stands under this row. The budget stands until a measurement sets a
+new one.
 
-The 50 ms figure is the cadence this suite runs the sidecar at:
-`e2e/kit/stack/world.go:810-811` passes `--poll-interval 50ms --rescan-interval
-200ms`. The sidecar's compiled-in defaults are different
-(`shim-sidecar/main.go:70-71`: `DefaultPollInterval = time.Second`,
-`DefaultRescanInterval = 30 * time.Second`, and nothing in launchd overrides
-them), and `shim-sidecar/cycle.go:83 recoverTick = 50ms` is a third, unrelated
-store-recovery cadence. Three different 50 ms-adjacent numbers sit near this
-row, so the assertion's doc comment must name **which** one it was measured
-under: `--poll-interval`, from `kit/stack/world.go:810`.
-
-**The poll actually on this path is the sidecar's alone for a shell.** The
+**No poll is on this path for a shell.** The
 shim no longer re-asks the store for a detached shell run's rows (2026-09-27):
 it writes the run's start ahead of the announcement and makes it durable
 before opening `WatchBashRun`, so the open is answered at once and every later
@@ -753,8 +744,7 @@ for the SHELL case alone; it no longer does, since a vouched open
 (`store.v1.OpenAgentSessionRequest.vouched`) stands the agent's tail on the
 same fan-out, so an agent row can now share this budget.
 
-Go layer, N=20, budget PROVISIONAL 60/150 ms for the detached-shell case, at
-`--poll-interval 50ms` — inherent-floor, per ruling 2.
+Go layer, N=20, budget PROVISIONAL 60/150 ms for the detached-shell case.
 
 ### 20. Feed replay on open, 500 rows → full page — RESTATE
 
@@ -987,9 +977,8 @@ and they are cheap, deterministic, and immune to machine load.
 | daemon | `daemon/internal/shimclient/transport.go:45` | `defaultBackoff` | 100 ms ×2 → 5 s (daemon→shim redial) |
 | daemon | `daemon/internal/drain/controller.go:44` | `DefaultSweepEvery` | 5 min (idle sweep) |
 | daemon | `daemon/internal/server/api.go:504` | `announcementFlush` | 2 s |
-| sidecar | `shim-sidecar/main.go:70` | `DefaultPollInterval` | **1 s compiled-in default** (launchd ships it unchanged); `e2e/kit/stack/world.go:810` overrides to 50 ms — the **accepted inherent floor** per ruling 2 |
+| sidecar | `shim-sidecar/loop.go` | `lookInterval` | 1 s — what raises no kernel event (locks, refused paths); a watched file's change is reported, never polled for |
 | sidecar | `shim-sidecar/main.go:71` | `DefaultRescanInterval` | **30 s compiled-in default**; `e2e/kit/stack/world.go:811` overrides to 200 ms |
-| sidecar | `shim-sidecar/cycle.go:83` | `recoverTick` | 50 ms — store-recovery heartbeat, reads no files |
 | webapp | `webapp/src/clock.ts` | `DEFAULT_TICK_MS` | 1000 ms — ONE shared page ticker; `sidebar/row.ts:19`, `lifecycle/lifecycle.ts:37`, `feed/ticking.ts:7`, `rpc/context.ts:36` all declare the invariant that components subscribe to it and never call `setInterval` |
 | webapp | `webapp/src/rpc/streams.ts:210` | reconnect backoff | 250 ms → 5000 ms |
 | webapp | `webapp/src/lifecycle/lifecycle.ts:568` | adopt retry | 250 ms → 5000 ms, 60 s budget |
@@ -1020,11 +1009,8 @@ and they are cheap, deterministic, and immune to machine load.
    with `zettel-workspace--required-timer-keys` pinning the required set. Assert the
    live set equals the declared set — an unregistered repeating timer is
    exactly the idle-CPU defect row 23 was aimed at.
-5. **The sidecar cadence a perf budget was measured under is stated.** Assert
-   the running sidecar's `--poll-interval` matches what row 19's doc comment
-   claims, so the budget can never drift away from its premise. Per ruling 2
-   this asserts the floor is PRESENT and unchanged — it is never framed as a
-   cost to remove.
+5. **No sidecar cadence stands under a perf budget.** A watched file is read when
+   the kernel reports it, so row 19's budget names no interval.
 6. **No `time.Sleep` on any measured path.** `time.Sleep` appears zero times
    in non-test `daemon/internal/**` today, and the command-file ingress is a
    deliberate poll rather than fsnotify (`commandfile/ingress.go:46-51`).
