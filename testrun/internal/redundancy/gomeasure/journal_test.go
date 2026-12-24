@@ -72,7 +72,7 @@ func TestAMeasurementCutAnywhereGoesOn(t *testing.T) {
 
 func TestMeasureGoesOnFromItsJournal(t *testing.T) {
 	// Arrange: measurements of one package that break after so many runs, each
-	// of a CPU second.
+	// of a CPU hour.
 	module := writeModule(t, shop)
 	price := filepath.Join(module, "price", "price_test.go")
 	run := func(t *testing.T, out string, after int) (x *Matrix, said string, traces, runs int, err error) {
@@ -271,6 +271,34 @@ func TestTwoMeasurementsNeverShareAJournal(t *testing.T) {
 	// Assert
 	if during == nil || !strings.Contains(during.Error(), "another measurement is writing the journal "+filepath.Join(dir, journalName)) {
 		t.Fatalf("a second one opens it: %v", during)
+	}
+}
+
+func TestAJournalRemovedAsItIsOpenedIsNotWritten(t *testing.T) {
+	// Arrange
+	path := filepath.Join(t.TempDir(), journalName)
+	create := func() *os.File {
+		f, err := os.Create(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { f.Close() }) //nolint:errcheck // nothing is written to it
+		return f
+	}
+	f := create()
+
+	// Act
+	there := stillNamed(f, path)
+	if err := os.Remove(path); err != nil {
+		t.Fatal(err)
+	}
+	gone := stillNamed(f, path)
+	create()
+	replaced := stillNamed(f, path)
+
+	// Assert
+	if there != nil || gone == nil || replaced == nil || !strings.Contains(gone.Error(), "another measurement is writing") {
+		t.Fatalf("in place: %v, removed: %v, replaced: %v", there, gone, replaced)
 	}
 }
 

@@ -325,6 +325,23 @@ func TestDeal(t *testing.T) {
 	}
 }
 
+// THE ORDER IS THE SAME EVERY TIME, or a resumed measurement would ask for
+// other processes than the ones recorded.
+func TestSortByCostOrdersEqualsByIndex(t *testing.T) {
+	// Arrange
+	_, p, _ := bench(t, &binary{}, 1, time.Millisecond, "TestA", "TestB", "TestC", "TestD")
+	p.tests[3].cost = 0
+	tests := []int{2, 3, 1, 0}
+
+	// Act
+	sortByCost(p, tests)
+
+	// Assert
+	if !slices.Equal(tests, []int{3, 0, 1, 2}) {
+		t.Fatalf("sorted %v", tests)
+	}
+}
+
 func TestTake(t *testing.T) {
 	// Arrange
 	_, p, _ := bench(t, &binary{}, 1, 300*time.Millisecond, "TestA", "TestB", "TestC")
