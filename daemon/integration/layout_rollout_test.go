@@ -94,6 +94,7 @@ func TestALayoutChangeRestartsTheDaemonAndItsReplacementServes(t *testing.T) {
 		t.Fatalf("read daemon.addr: %v", err)
 	}
 	incumbent := harness.AddrAdvertisement(string(before))
+	watchesBefore := f.shim.Count(harness.RPCWatchSession)
 
 	// Act
 	drainTriggerDeploy(t, d, selfRepo, harness.DeployStaleDaemonNewLayout)
@@ -114,8 +115,10 @@ func TestALayoutChangeRestartsTheDaemonAndItsReplacementServes(t *testing.T) {
 	if err != nil || health.Msg == nil {
 		t.Fatalf("DaemonHealth on the replacement = (%v, %v), want it serving", health, err)
 	}
-	// Assert: the replacement adopted the running shim rather than starting
-	// another session, and no hold outlived the incumbent.
+	// Assert: the replacement found the workspace in the state the incumbent
+	// left and adopted its running shim: it watches the session there, and
+	// started no other on it. No hold outlived the incumbent.
+	f.shim.AwaitCount(harness.RPCWatchSession, watchesBefore+1)
 	if got := f.shim.Count(harness.RPCStartSession); got != 1 {
 		t.Fatalf("StartSession was called %d times across the restart, want the original 1", got)
 	}
