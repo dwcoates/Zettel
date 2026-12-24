@@ -524,12 +524,12 @@ func (m *measurer) pack(ctx context.Context, s Suite) (_ *Matrix, err error) {
 		}
 	}
 	m.log.Infof("redundancy: %s: %d tests, built in %s", s.Package, len(p.tests), time.Since(start).Round(time.Millisecond))
-	if p.journal, err = openJournal(outDir(m.cfg.Out, p.importPath, p.Tags, len(p.Programs) > 0), inputs); err != nil {
+	if p.journal, err = openJournal(outDir(m.cfg.Out, p.importPath, p.Tags, len(p.Programs) > 0), journalHead(inputs, m.cfg.Procs)); err != nil {
 		return nil, err
 	}
 	defer func() { err = errors.Join(err, p.journal.close()) }()
-	if held := p.journal.held(); held > 0 {
-		m.log.Infof("redundancy: %s: going on where a measurement stopped, %d processes in", s.Package, held)
+	if p.journal.resumed {
+		m.log.Infof("redundancy: %s: going on where a measurement stopped, %d processes in", s.Package, p.journal.held())
 	}
 	if err := m.traceOnce(ctx, p); err != nil {
 		return nil, err
@@ -551,10 +551,11 @@ func (m *measurer) pack(ctx context.Context, s Suite) (_ *Matrix, err error) {
 		m.note(x)
 	}
 	x.Wall, x.CPU = time.Since(start), m.used()-cpu+p.journal.cpu
+	x.Resumed = p.journal.resumed
 	if err := x.write(m.cfg.Out); err != nil {
 		return x, err
 	}
-	return x, p.journal.drop()
+	return x, p.journal.finish()
 }
 
 // traceOnce traces p's tests unless a measurement this one goes on from did:
@@ -708,21 +709,18 @@ func (m *measurer) runTests(ctx context.Context, p *pack, names []string, timeou
 
 // runFaulted is runTests with the faults active, answered by the journal
 // where it holds that run.
-func (m *measurer) runFaulted(ctx context.Context, p *pack, ids []int, names []string, timeout time.Duration) (proc.Result, reading, error) {
+func (m *measurer) runFaulted(ctx context.Context, p *pack, ids []int, names []string, timeout time.Duration) (ending, error) {
 	env := gofault.EnvMutant + "=" + joinIDs(ids)
-	name := processName(testArgs(gotest.TopPattern(names), timeout), []string{env})
-	res, ran, err := p.journal.answer(name)
-	if err != nil {
-		return res, reading{}, err
-	}
-	if ran {
-		return res, readOutput(res.Lines), nil
+	name := processName(testArgs(gotest.TopPattern(names), timeout), env)
+	if e, ran, err := p.journal.answer(name); ran || err != nil {
+		return e, err
 	}
 	res, rd, err := m.runTests(ctx, p, names, timeout, env)
 	if err != nil {
-		return res, rd, err
+		return ending{}, err
 	}
-	return res, rd, p.journal.record(name, res)
+	e := endingOf(names, res, rd)
+	return e, p.journal.record(name, e)
 }
 
 // testArgs are a test process's arguments, as go test gives them: an exit in

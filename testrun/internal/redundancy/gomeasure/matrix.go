@@ -96,10 +96,11 @@ type Matrix struct {
 	// Residue, of a suite that spawns programs, is what it reaches that no
 	// unit test measured in the same run catches, per test.
 	Residue []Residue `json:",omitempty"`
-	// Wall is the last stretch's, for one that went on where another stopped;
-	// CPU is the whole of its faults'.
-	Wall time.Duration
-	CPU  time.Duration
+	Wall    time.Duration
+	CPU     time.Duration
+	// Resumed says it went on where another stopped: Wall is then the last
+	// stretch's alone, and CPU leaves out the earlier ones' builds and traces.
+	Resumed bool `json:",omitempty"`
 	// standIns are, for each removed test and each caught fault that changes
 	// something in its run, the kept test seen to catch it, or that no test
 	// caught it twice: removed.tsv.
@@ -422,7 +423,15 @@ func (x *Matrix) Summary() string {
 			lines += t.Lines
 		}
 	}
-	return fmt.Sprintf("%s: %d of %d tests removable, %d lines, measured in %s for %s of CPU", x.Package, gone, len(x.Tests), lines, x.Wall.Round(time.Second), x.CPU.Round(time.Second))
+	return fmt.Sprintf("%s: %d of %d tests removable, %d lines, %s", x.Package, gone, len(x.Tests), lines, x.took())
+}
+
+// took is what the measurement cost.
+func (x *Matrix) took() string {
+	if x.Resumed {
+		return fmt.Sprintf("measured for %s of CPU in several stretches, the last of %s", x.CPU.Round(time.Second), x.Wall.Round(time.Second))
+	}
+	return fmt.Sprintf("measured in %s for %s of CPU", x.Wall.Round(time.Second), x.CPU.Round(time.Second))
 }
 
 func (x *Matrix) report(w io.Writer) {
@@ -476,7 +485,7 @@ func (x *Matrix) report(w io.Writer) {
 	fmt.Fprintf(w, "- Faults of the packages it uses that their own kept tests miss: %d, caught here: %d\n", used, usedCaught)
 	fmt.Fprintf(w, "- Faults some test never ran under: %d; caught only where the fence refused the run something: %d\n", unrun, weak)
 	fmt.Fprintf(w, "- Faults cleared only beside others, one of which may have hidden them: %d\n", grouped)
-	fmt.Fprintf(w, "- Cost: %s, %s CPU\n\n", x.Wall.Round(time.Second), x.CPU.Round(time.Second))
+	fmt.Fprintf(w, "- Cost: %s\n\n", x.took())
 	fmt.Fprint(w, "## What the measure misses\n\nTests chosen without one kind of fault, and how many caught faults of that kind the choice loses.\n\n| Kind | Caught | Lost |\n|---|---|---|\n")
 	for _, h := range x.Checks {
 		fmt.Fprintf(w, "| %s | %d | %d |\n", h.Kind, h.Caught, h.Missed)

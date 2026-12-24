@@ -9,8 +9,6 @@ import (
 	"strings"
 	"sync"
 	"time"
-
-	"zettel/testrun/internal/redundancy/proc"
 )
 
 // How much of the tests' own time a fault gets before it waits for the group
@@ -94,35 +92,35 @@ func (m *measurer) try(ctx context.Context, p *pack, ids, tests []int, patience 
 			names[i] = p.tests[t].name
 			cost += p.tests[t].cost
 		}
-		res, rd, err := m.runFaulted(ctx, p, ids, names, patience*(3*cost+startSlack))
+		e, err := m.runFaulted(ctx, p, ids, names, patience*(3*cost+startSlack))
 		if err != nil {
 			return v, err
 		}
-		v.refused = v.refused || refused(res)
+		v.refused = v.refused || e.Refused
 		asked := left
 		left = nil
 		var passes []int // those of this process that passed
 		fell := false    // one of this process failed
 		for _, t := range asked {
-			switch rd.outcomes[p.tests[t].name] {
-			case 0:
-				left = append(left, t)
-			case passed:
-				passes = append(passes, t)
-			case failed:
+			name := p.tests[t].name
+			switch {
+			case e.Failed[name] != nil:
 				fell = true
-				v.killers[t] = rd.failedLeaves(p.tests[t].name)
+				v.killers[t] = e.Failed[name]
+			case slices.Contains(e.Left, name):
+				left = append(left, t)
+			case !slices.Contains(e.Skipped, name):
+				passes = append(passes, t)
 			}
 		}
-		stalled := res.TimedOut || len(rd.timedOut) > 0
 		if len(left) == 0 {
-			if res.Exit == 0 && !stalled || fell {
+			if e.Exit == 0 && !e.Stalled || fell {
 				break
 			}
 			// Every test passed and the process failed or never ended: a
 			// check after the last test, or a panic or a wait outside them.
 			if len(asked) == 1 {
-				if stalled {
+				if e.Stalled {
 					v.hung = append(v.hung, asked[0])
 				} else {
 					v.killers[asked[0]] = []string{names[0]}
@@ -132,11 +130,11 @@ func (m *measurer) try(ctx context.Context, p *pack, ids, tests []int, patience 
 			err := apart(asked[:len(asked)/2], asked[len(asked)/2:])
 			return v, err
 		}
-		if res.Exit == 0 && !stalled {
+		if e.Exit == 0 && !e.Stalled {
 			// Tests that never ran, and go test calls it a pass. Where none
 			// began, one fault alone survives them all; anywhere else it hid
 			// what they do.
-			if i := slices.IndexFunc(left, func(t int) bool { return p.tests[t].name == top(rd.current) }); i >= 0 {
+			if i := slices.IndexFunc(left, func(t int) bool { return p.tests[t].name == top(e.Current) }); i >= 0 {
 				v.unrun = append(v.unrun, left[i])
 				left = slices.Delete(left, i, i+1)
 				continue
@@ -152,7 +150,7 @@ func (m *measurer) try(ctx context.Context, p *pack, ids, tests []int, patience 
 			switch {
 			case i < 0:
 				return
-			case stalled:
+			case e.Stalled:
 				v.hung = append(v.hung, left[i])
 			default:
 				v.killers[left[i]] = []string{name}
@@ -161,16 +159,16 @@ func (m *measurer) try(ctx context.Context, p *pack, ids, tests []int, patience 
 			blamed = true
 		}
 		switch {
-		case len(rd.timedOut) > 0:
-			for _, n := range rd.timedOut {
+		case len(e.TimedOut) > 0:
+			for _, n := range e.TimedOut {
 				blame(n)
 			}
-		case rd.current != "":
-			blame(rd.current)
+		case e.Current != "":
+			blame(e.Current)
 		default:
 			// The process ended before any test: each of them ends so.
 			for _, t := range left {
-				if stalled {
+				if e.Stalled {
 					v.hung = append(v.hung, t)
 				} else {
 					v.killers[t] = []string{p.tests[t].name}
@@ -187,15 +185,6 @@ func (m *measurer) try(ctx context.Context, p *pack, ids, tests []int, patience 
 	}
 	v.unrun = append(v.unrun, left...)
 	return v, nil
-}
-
-// refused says the fence refused the run something. A fault that blanks a
-// path fails so whatever its test checks, where outside the fence the write
-// would land beside the test and pass.
-func refused(res proc.Result) bool {
-	return slices.ContainsFunc(res.Lines, func(l proc.Line) bool {
-		return strings.Contains(strings.ToLower(l.Text), "operation not permitted")
-	})
 }
 
 // take splits off the tests whose measured time fits budget, and least of
