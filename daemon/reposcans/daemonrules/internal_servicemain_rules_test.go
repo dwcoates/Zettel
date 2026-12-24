@@ -46,6 +46,38 @@ func TestEveryServiceCommandListensReportsAndRecordsThroughServicemain(t *testin
 	}
 }
 
+// ownLoopsGrace are the service commands whose loops' stop has a bound of its
+// own, each with why.
+var ownLoopsGrace = map[string]string{
+	"zettel-watcher": "a gns stream in flight ends only with its window",
+}
+
+// TestEveryServiceCommandStopsWithinTheSharedBounds pins every service
+// command's stop to the shared bounds (internal/servicemain, bounds.go), which
+// are sized from the steps of a stop on a loaded host: a command with a bound
+// of its own fires on the host's stalls once that bound is smaller than one.
+func TestEveryServiceCommandStopsWithinTheSharedBounds(t *testing.T) {
+	cmds, err := serviceCommands(sourcescan.DaemonRoot(t))
+	if err != nil || len(cmds) == 0 {
+		t.Fatalf("serviceCommands = %v, %v; want every service command under cmd", cmds, err)
+	}
+	for _, cmd := range cmds {
+		t.Run(cmd, func(t *testing.T) {
+			// Act
+			drain := sourcescan.Count(t, "cmd/"+cmd, "ShutdownGrace: servicemain.ShutdownGrace")
+			loops := sourcescan.Count(t, "cmd/"+cmd, "LoopsGrace: servicemain.LoopsGrace")
+
+			// Assert
+			if drain == 0 {
+				t.Errorf("%s does not drain within servicemain.ShutdownGrace", cmd)
+			}
+			if _, own := ownLoopsGrace[cmd]; own == (loops > 0) {
+				t.Errorf("%s: loops within servicemain.LoopsGrace = %v, listed with a bound of its own = %v", cmd, loops > 0, own)
+			}
+		})
+	}
+}
+
 // serviceServers are the auxiliary services' servers. A new one joins this
 // list in the change that adds it.
 var serviceServers = []string{"internal/wifirpc", "internal/watcherrpc", "internal/loginrpc", "internal/chessboard", "internal/newsdigestrpc", "internal/resourcesrpc"}

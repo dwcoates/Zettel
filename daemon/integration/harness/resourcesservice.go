@@ -27,8 +27,7 @@ import (
 
 // resourcesServiceStopBound bounds the service's exit on SIGTERM. Its stop
 // is the persistent-wifi service's (servicemain.ShutdownGrace, then
-// servicemain.ChildStopGrace for loops that run child processes), so it takes
-// that service's bound.
+// servicemain.LoopsGrace), so it takes that service's bound.
 const resourcesServiceStopBound = wifiServiceStopBound
 
 // resourcesServices is the socket of the service of each state root this

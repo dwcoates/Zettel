@@ -46,7 +46,7 @@ func TestAStopWithAToolInFlightEndsCleanly(t *testing.T) {
 	err = service.Serve(servicemain.Run{
 		Server: stoppingServer{down: make(chan struct{})}, Signals: signals,
 		Loops:         []servicemain.Loop{{Name: "probe", Run: probe}},
-		ShutdownGrace: servicemain.ShutdownGrace, LoopsGrace: servicemain.ChildStopGrace,
+		ShutdownGrace: servicemain.ShutdownGrace, LoopsGrace: servicemain.LoopsGrace,
 	}, log)
 
 	// Assert.
