@@ -173,8 +173,8 @@ func (p *Pool) Acquire(ctx context.Context, ws ids.WorkspaceID) (Release, error)
 
 // StepAside gives up the slot ws holds, without ending the hold: the holder is
 // about to wait on something that needs no processor. It answers whether ws
-// occupied a slot. The holder steps back before it starts a vendor process
-// again (StepBack, or its next Acquire).
+// occupied a slot. The holder steps back before its next summary or its own
+// session starts (StepBack, or its next Acquire).
 func (p *Pool) StepAside(ws ids.WorkspaceID) bool {
 	p.mu.Lock()
 	stepped := 0

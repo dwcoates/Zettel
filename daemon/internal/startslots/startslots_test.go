@@ -488,21 +488,27 @@ func TestHoldersSteppingBackAreServedInTheOrderTheyAsked(t *testing.T) {
 	releaseFirst, _ := p.TryAcquire("first")
 	p.TryAcquire("second")
 	p.Notify("c", func(Release) {})
-	gotA, gotB := make(chan error, 1), make(chan error, 1)
-	go func() { gotA <- p.StepBack(context.Background(), "a") }()
+	served := make(chan ids.WorkspaceID, 2)
+	stepBack := func(ws ids.WorkspaceID) {
+		if err := p.StepBack(context.Background(), ws); err != nil {
+			t.Errorf("StepBack of %s = %v, want nil", ws, err)
+		}
+		served <- ws
+	}
+	go stepBack("a")
 	<-lined
-	go func() { gotB <- p.StepBack(context.Background(), "b") }()
+	go stepBack("b")
 	<-lined
 
 	// Act.
 	releaseFirst()
 
 	// Assert.
-	if err := <-gotA; err != nil || !p.Holds("a") || p.Holds("b") || p.Waiting() != 2 {
-		t.Fatalf("StepBack = %v, a holds %v, b holds %v with %d waiting; want a served, b and c in line", err, p.Holds("a"), p.Holds("b"), p.Waiting())
+	if first := <-served; first != "a" || p.Holds("b") || p.Waiting() != 2 {
+		t.Fatalf("%s was served first, b holds %v with %d waiting; want a served, b and c in line", first, p.Holds("b"), p.Waiting())
 	}
 	p.StepAside("a")
-	if err := <-gotB; err != nil || !p.Holds("b") || p.Waiting() != 1 {
-		t.Fatalf("StepBack = %v, b holds %v with %d waiting; want b served before c", err, p.Holds("b"), p.Waiting())
+	if second := <-served; second != "b" || p.Waiting() != 1 {
+		t.Fatalf("%s was served second with %d waiting; want b served before c", second, p.Waiting())
 	}
 }
