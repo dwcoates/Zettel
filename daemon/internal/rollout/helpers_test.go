@@ -1282,24 +1282,6 @@ func (r *fakeRegistry) Pending(ws ids.WorkspaceID) bool {
 	return ok
 }
 
-// awaitArmedCount blocks until n waits of exactly d stand armed at once, one an
-// earlier AwaitAsked passed over among them.
-func awaitArmedCount(t *testing.T, clk *clocktest.Fake, d time.Duration, n int) {
-	t.Helper()
-	for {
-		standing := 0
-		for _, armed := range clk.Armed() {
-			if armed == d {
-				standing++
-			}
-		}
-		if standing >= n {
-			return
-		}
-		clk.NextAsked()
-	}
-}
-
 // harness is one controller under test with every fake reachable.
 type harness struct {
 	// drainAside and drainBack count the scheduled drain's standing aside and

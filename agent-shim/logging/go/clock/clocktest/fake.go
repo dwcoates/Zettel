@@ -46,8 +46,8 @@ type Fake struct {
 	elapses func(time.Duration) bool
 	// stopped is every callback Stop took off the clock, in order (RunStopped).
 	stopped []func()
-	// armBound is the bound of AwaitArmed, NextAsked and AwaitAsked: armBound
-	// but in their own tests.
+	// armBound is the bound of every call that awaits a wait: armBound but in
+	// their own tests.
 	armBound time.Duration
 }
 
@@ -256,17 +256,36 @@ const armBound = 2 * time.Second
 // is.
 func (f *Fake) AwaitArmed(d time.Duration) {
 	f.t.Helper()
-	if waits, ok := f.awaitArmed(d, f.armBound); !ok {
-		f.t.Fatalf("clocktest: no wait of %s was armed within %s; armed: %s", d, f.armBound, waits)
+	f.AwaitArmedCount(d, 1)
+}
+
+// AwaitArmedCount is AwaitArmed for n waits of length d that stand at once.
+func (f *Fake) AwaitArmedCount(d time.Duration, n int) {
+	f.t.Helper()
+	if waits, ok := f.awaitArmed(d, n, f.armBound); !ok {
+		what := fmt.Sprintf("no wait of %s was", d)
+		if n != 1 {
+			what = fmt.Sprintf("fewer than %d waits of %s were", n, d)
+		}
+		f.t.Fatalf("clocktest: %s armed within %s; armed: %s", what, f.armBound, waits)
 	}
 }
 
-// awaitArmed is AwaitArmed with its bound, answering what is armed when the
+// awaitArmed is AwaitArmedCount with its bound, answering what is armed when the
 // bound passed first.
-func (f *Fake) awaitArmed(d, bound time.Duration) (string, bool) {
+func (f *Fake) awaitArmed(d time.Duration, n int, bound time.Duration) (string, bool) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	if !f.await(bound, func() bool { return slices.ContainsFunc(f.waits, func(w *wait) bool { return w.d == d }) }) {
+	standing := func() bool {
+		armed := 0
+		for _, w := range f.waits {
+			if w.d == d {
+				armed++
+			}
+		}
+		return armed >= n
+	}
+	if !f.await(bound, standing) {
 		return f.describe(), false
 	}
 	return "", true

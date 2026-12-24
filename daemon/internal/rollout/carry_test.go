@@ -1369,7 +1369,7 @@ func TestAForcedHandoverFallsBackToAnUnforcedTransferAtFreeness(t *testing.T) {
 func awaitOnlyTheFreenessHoldoutArmed(t *testing.T, h *harness) {
 	t.Helper()
 	awaitRecord(t, h, opTransfer, transferFinishedMessage)
-	awaitArmedCount(t, h.clock, holdoutCadence, 2)
+	h.clock.AwaitArmedCount(holdoutCadence, 2)
 }
 
 func TestARefusedWorkspaceIsNamedOnTheHoldoutCadenceWhileItWaitsForFreeness(t *testing.T) {
@@ -1386,7 +1386,7 @@ func TestARefusedWorkspaceIsNamedOnTheHoldoutCadenceWhileItWaitsForFreeness(t *t
 	h.clock.Advance(holdoutCadence)
 	// The advance ended every standing arm, so one standing again is the
 	// wait's re-arm, which follows its warning.
-	awaitArmedCount(t, h.clock, holdoutCadence, 1)
+	h.clock.AwaitArmed(holdoutCadence)
 
 	// Assert
 	warns := levelRecords(records(h.log, opHandover), "warn")
@@ -1413,7 +1413,7 @@ func TestARefusedWorkspaceIsNeverInterruptedWhileItWaitsForFreeness(t *testing.T
 	h.clock.Advance(holdoutCadence)
 	// The advance ended every standing arm, so one standing again is the
 	// wait's re-arm, which follows its warning.
-	awaitArmedCount(t, h.clock, holdoutCadence, 1)
+	h.clock.AwaitArmed(holdoutCadence)
 
 	// Assert
 	h.fleet.mu.Lock()

@@ -382,7 +382,7 @@ func TestFakeAwaitArmedNamesWhatIsArmedWhenItsBoundPasses(t *testing.T) {
 			tt.arm(c)
 
 			// Act.
-			got, ok := c.awaitArmed(time.Second, time.Millisecond)
+			got, ok := c.awaitArmed(time.Second, 1, time.Millisecond)
 
 			// Assert.
 			if ok {
@@ -420,6 +420,39 @@ func TestFakeAwaitArmedFailsItsTest(t *testing.T) {
 	// Assert.
 	if got := <-tb.said; !strings.Contains(got, "no wait of 1s was armed within 1ms; armed: nothing") {
 		t.Fatalf("said %q, want the wait and what is armed", got)
+	}
+}
+
+func TestFakeAwaitArmedCountAwaitsWaitsStandingTogether(t *testing.T) {
+	// Arrange: one of the length stands, one was stopped, and one is of another.
+	c := NewFake(t, epoch)
+	c.After(time.Second)
+	c.NewTimer(time.Second).Stop()
+	c.After(time.Minute)
+
+	// Act: only a second standing wait ends this call.
+	go c.After(time.Second)
+	c.AwaitArmedCount(time.Second, 2)
+
+	// Assert.
+	if got, want := c.Armed(), []time.Duration{time.Second, time.Second, time.Minute}; !reflect.DeepEqual(got, want) {
+		t.Fatalf("armed %v, want %v", got, want)
+	}
+}
+
+func TestFakeAwaitArmedCountFailsItsTestNamingTheCount(t *testing.T) {
+	// Arrange.
+	tb := fatals{TB: t, said: make(chan string, 1)}
+	c := NewFake(tb, epoch)
+	c.armBound = time.Millisecond
+	c.After(time.Second)
+
+	// Act.
+	c.AwaitArmedCount(time.Second, 2)
+
+	// Assert.
+	if got := <-tb.said; !strings.Contains(got, "fewer than 2 waits of 1s were armed within 1ms; armed: ") {
+		t.Fatalf("said %q, want the count, the wait and what is armed", got)
 	}
 }
 
