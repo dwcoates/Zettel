@@ -14,13 +14,14 @@ import (
 	"zettel/daemon/internal/ctxend"
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
+	"zettel/daemon/internal/promptroute"
 	"zettel/daemon/internal/workspace"
 	zettelv1 "zettel/proto/zettel/v1"
 )
 
 // ForwardedHeader marks a call one daemon forwarded to the daemon serving its
 // workspace. A daemon never forwards a call that carries it again.
-const ForwardedHeader = "Zettel-Forwarded"
+const ForwardedHeader = promptroute.ForwardedHeader
 
 // RelayedPageHeader names the page a relayed subscription pushes to
 // (relayWatch): the daemon holding the page's stream sets it on the dedicated

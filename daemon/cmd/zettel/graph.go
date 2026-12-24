@@ -92,6 +92,7 @@ import (
 	"zettel/daemon/internal/learnclient"
 	"zettel/daemon/internal/prompthandler"
 	"zettel/daemon/internal/promptqueue"
+	"zettel/daemon/internal/promptroute"
 	"zettel/daemon/internal/prompts"
 	"zettel/daemon/internal/publish"
 	"zettel/daemon/internal/pullrefs"
@@ -1437,7 +1438,6 @@ func buildGraph(ctx context.Context, p process) (*graph, error) {
 	if err != nil {
 		return nil, fmt.Errorf("zettel: build the prompt queue: %w", err)
 	}
-	holdsRef.bind(queue)
 	lifecycle.queue = queue
 	vendorServes.bind(queue)
 	deliveries.bind(queue)
@@ -1663,6 +1663,9 @@ func buildGraph(ctx context.Context, p process) (*graph, error) {
 		return nil, fmt.Errorf("zettel: build the rollout controller: %w", err)
 	}
 	rolloutRef.bind(rolloutController)
+	// ONLY THE DAEMON THAT SERVES A SUBSCRIBER RETIRES ITS WAITING NOTICE.
+	servedHolds := promptroute.NewHolds(queue, rolloutController, log)
+	holdsRef.bind(servedHolds)
 	lastDaemon = func() <-chan struct{} {
 		if p.Opts.joining == "" {
 			return noElders
@@ -1798,7 +1801,7 @@ func buildGraph(ctx context.Context, p process) (*graph, error) {
 	queueNotices := mergenotice.New(mergenotice.Deps{
 		Notices:       p.Metrics,
 		Subscriptions: p.DB,
-		Holds:         queue,
+		Holds:         servedHolds,
 		Untold:        p.DB,
 		Briefs:        merge.BriefsFrom(paths.PromptsDir),
 		MintKey:       prompthandler.MintKey,
@@ -2017,14 +2020,30 @@ func buildGraph(ctx context.Context, p process) (*graph, error) {
 	if err != nil {
 		return nil, fmt.Errorf("zettel: build the prompt handler: %w", err)
 	}
+	// WHAT THE DAEMON SUBMITS ON ITS OWN BEHALF GOES TO THE DAEMON THAT SERVES
+	// THE WORKSPACE (internal/promptroute). The enqueue compaction does not:
+	// the merge it readies moves with its workspace, and the daemon that
+	// adopts the workspace compacts it.
+	routed, err := promptroute.New(promptroute.Deps{
+		Local:   handler,
+		Serving: rolloutController,
+		ServingElsewhere: func(ctx context.Context, ws ids.WorkspaceID) (string, bool, error) {
+			return servingElsewhere(ctx, p.DB, p.Layout.DaemonAddr(), p.Instance, ws)
+		},
+		Client: h2cclient.Client(),
+		Log:    log,
+	})
+	if err != nil {
+		return nil, fmt.Errorf("zettel: build the prompt router: %w", err)
+	}
 	enqueueCompactions.bind(handler)
 	// THE WATCHER'S HOST SERVICE: what the Watcher tells a workspace is
 	// submitted here, under its request id, and what it reports the daemon
 	// draws (watcherpass.Host).
 	watcherHost, err := watcherpass.NewHost(watcherpass.HostDeps{
 		DB:          p.DB,
-		Prompts:     handler,
-		Holds:       queue,
+		Prompts:     routed,
+		Holds:       servedHolds,
 		Notices:     p.Metrics,
 		Verbs:       watcherHostVerbs{verbs: verbsRef},
 		Deployments: mergeOrchestrator,
@@ -2037,7 +2056,7 @@ func buildGraph(ctx context.Context, p process) (*graph, error) {
 	}
 	reportsRef.bind(landingreports.New(landingreports.Deps{
 		DB:      p.DB,
-		Prompts: handler,
+		Prompts: routed,
 		Briefs:  merge.BriefsFrom(paths.PromptsDir),
 		MintKey: prompthandler.MintKey,
 		Log:     p.Surfaces,
@@ -2048,7 +2067,7 @@ func buildGraph(ctx context.Context, p process) (*graph, error) {
 	// operation.
 	retargeter := retarget.New(retarget.Deps{
 		Verbs:   verbs,
-		Prompts: handler,
+		Prompts: routed,
 		Family:  derivedNotices,
 		Briefs:  merge.BriefsFrom(paths.PromptsDir),
 		Log:     p.Surfaces,
@@ -2455,12 +2474,12 @@ func buildGraph(ctx context.Context, p process) (*graph, error) {
 		DrainMerges:       mergeOrchestrator.Drain,
 		Notices: newNoticeLifetime(func(ctx context.Context) {
 			runNotifiers(ctx,
-				func(ctx context.Context) { queueNotices.Run(ctx, handler) },
-				func(ctx context.Context) { derivedNotices.Run(ctx, handler) },
-				func(ctx context.Context) { configMonitor.Run(ctx, handler) },
-				func(ctx context.Context) { followNotices.Run(ctx, handler) },
-				func(ctx context.Context) { gathers.Run(ctx, handler) },
-				func(ctx context.Context) { mainSync.Run(ctx, handler) },
+				func(ctx context.Context) { queueNotices.Run(ctx, routed) },
+				func(ctx context.Context) { derivedNotices.Run(ctx, routed) },
+				func(ctx context.Context) { configMonitor.Run(ctx, routed) },
+				func(ctx context.Context) { followNotices.Run(ctx, routed) },
+				func(ctx context.Context) { gathers.Run(ctx, routed) },
+				func(ctx context.Context) { mainSync.Run(ctx, routed) },
 				intakeRetirements.Run,
 				standingFinishes.Run,
 				bypassTurnEnds.Run)
