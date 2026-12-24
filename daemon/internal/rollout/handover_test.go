@@ -3153,6 +3153,110 @@ func TestATakeBackCycleEndsInASurrenderAfterItsLastOffer(t *testing.T) {
 	}
 }
 
+// TestASurrenderStopsTheMergeFirst: a merge drives the session a surrender
+// stands down, and the successor resumes the merge as it adopts the workspace.
+func TestASurrenderStopsTheMergeFirst(t *testing.T) {
+	const wouldNotLetGo = "the merge of the workspace to surrender would not let go; the workspace stays served here"
+	const notReadAgain = "the workspace to surrender could not be read again once its merge had let go; it stays served here"
+	const rowKept = "the surrendered workspace's serving row could not be released; it stays served here"
+	const nothingToHandOver = "the workspace finished before it was surrendered; the successor takes its finished record up"
+	tests := []struct {
+		name string
+		// arrange sets up what the suspension or a later step meets.
+		arrange func(t *testing.T, h *harness, fail *atomic.Bool)
+		// wrap, when set, is the store a step fails in once fail is set.
+		wrap func(wsm.DB, *atomic.Bool) wsm.DB
+		// kept is whether the workspace stays this daemon's, its merges taken
+		// back; stoodDown whether its session was; fault whether its adoption
+		// is recorded as failed.
+		kept, stoodDown, fault bool
+		level, message         string
+	}{
+		{name: "it is handed over without a session", stoodDown: true, fault: true, level: dlog.LevelError,
+			message: "the successor did not adopt the workspace in every offer; standing its session down and handing it over without one"},
+		{name: "its merge would not let go", kept: true, level: dlog.LevelError, message: wouldNotLetGo,
+			arrange: func(_ *testing.T, h *harness, _ *atomic.Bool) { h.merges.suspendErr = errFake }},
+		{name: "it cannot be read again", kept: true, level: dlog.LevelError, message: notReadAgain,
+			wrap: func(db wsm.DB, fail *atomic.Bool) wsm.DB {
+				return failingDB{DB: db, failRelease: &atomic.Bool{}, failRead: fail}
+			},
+			arrange: func(_ *testing.T, h *harness, fail *atomic.Bool) {
+				h.merges.suspended = func(ids.WorkspaceID) { fail.Store(true) }
+			}},
+		{name: "its row cannot be released", kept: true, stoodDown: true, fault: true, level: dlog.LevelError, message: rowKept,
+			wrap:    func(db wsm.DB, fail *atomic.Bool) wsm.DB { return releaseFailingDB{DB: db, fail: fail} },
+			arrange: func(_ *testing.T, _ *harness, fail *atomic.Bool) { fail.Store(true) }},
+		{name: "the landing waited out finished it", stoodDown: true, level: dlog.LevelInfo, message: nothingToHandOver,
+			arrange: func(t *testing.T, h *harness, _ *atomic.Bool) {
+				h.merges.suspended = func(ws ids.WorkspaceID) { finishAsALandingDoes(t, h, ws) }
+			}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange
+			fail := &atomic.Bool{}
+			h := newHarness(t, func(d *Deps) {
+				if tt.wrap != nil {
+					d.DB = tt.wrap(d.DB, fail)
+				}
+			})
+			ws, dir := h.linkedWorkspace(t)
+			if tt.arrange != nil {
+				tt.arrange(t, h, fail)
+			}
+			suspended := h.merges.suspended
+			h.merges.suspended = func(ws ids.WorkspaceID) {
+				if _, stoodDown := h.fleet.InertAdoptionsAndStandDowns(); len(stoodDown) != 0 {
+					t.Errorf("stood down %v before the merge let go", stoodDown)
+				}
+				if suspended != nil {
+					suspended(ws)
+				}
+			}
+
+			// Act
+			kept := h.c.surrender(context.Background(), wsm.Workspace{ID: ws, Dir: dir}, &handoverPlan{successor: "127.0.0.1:7788"}, maxReoffers, dlog.Context{"workspace": string(ws)})
+
+			// Assert
+			if kept != tt.kept {
+				t.Fatalf("surrender = %v, want kept %v", kept, tt.kept)
+			}
+			want := []string{"suspend " + string(ws)}
+			if tt.kept {
+				want = append(want, "adopt "+string(ws))
+			}
+			if got := h.merges.called(); !slices.Equal(got, want) {
+				t.Fatalf("the merges were told %v, want %v", got, want)
+			}
+			if _, stoodDown := h.fleet.InertAdoptionsAndStandDowns(); (len(stoodDown) == 1) != tt.stoodDown {
+				t.Fatalf("stood down %v, want stood down %v", stoodDown, tt.stoodDown)
+			}
+			faults, err := h.db.OpenFaults(context.Background(), wsm.FaultScope{Workspace: &ws, Kind: FaultAdoptionExpired})
+			if err != nil || (len(faults) == 1) != tt.fault {
+				t.Fatalf("OpenFaults = (%+v, %v), want one %v", faults, err, tt.fault)
+			}
+			if _, ok := dlog.FindRecord(h.log.Records(), dlog.RecordQuery{Level: tt.level, Operation: opHandover, Message: tt.message}); !ok {
+				t.Fatalf("records = %+v, want %s %q", h.log.Records(), tt.level, tt.message)
+			}
+		})
+	}
+}
+
+func TestASurrenderKeptWithoutItsMergesSaysSo(t *testing.T) {
+	// Arrange
+	h := newHarness(t)
+	ws, dir := h.linkedWorkspace(t)
+	h.merges.suspendErr, h.merges.adoptErr = errFake, errFake
+
+	// Act
+	kept := h.c.surrender(context.Background(), wsm.Workspace{ID: ws, Dir: dir}, &handoverPlan{successor: "127.0.0.1:7788"}, maxReoffers, dlog.Context{"workspace": string(ws)})
+
+	// Assert
+	if !kept || !loggedError(h.log, opTransfer, "the taken-back workspace's merges could not be taken back") {
+		t.Fatalf("surrender = %v, records %+v; want the workspace kept and its merges' failure recorded", kept, h.log.Records())
+	}
+}
+
 // openAdoptionFault is the one writer of the workspace's adoption fault, for
 // an expired window and for a surrendered take-back cycle alike.
 func TestOpenAdoptionFaultRecordsTheWorkspacesFault(t *testing.T) {
