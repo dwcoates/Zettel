@@ -33,25 +33,47 @@ var ErrTargetNotFound = errors.New("feed: the walk reached the conversation's st
 // source is up to read the next one from, and EMIT's own error when the page
 // could not be handed over. Pages already handed over stay loaded either way.
 func (r *resolver) LoadThrough(ctx context.Context, ws ids.WorkspaceID, oldestHeld *string, target *frontendv1.FeedId, emit func(*frontendv1.FeedPage) error) (*frontendv1.FeedId, error) {
+	return r.walkThrough(ctx, ws, feedid.Feed{Root: true}, oldestHeld, target, emit)
+}
+
+// FindRow loads the feed ROW is on, newest page first, until the resolver holds
+// ROW, for a caller that needs its text and drew no page. It fails exactly as
+// LoadThrough does: ErrTargetNotFound says the conversation holds no such row
+// (a row that does not decode, or is another workspace's, included), and
+// ErrHistoryUnavailable that it could not be told, because a page could not be
+// read or no source is up to read one from.
+func (r *resolver) FindRow(ctx context.Context, ws ids.WorkspaceID, row *frontendv1.FeedId) error {
+	ref, err := r.deps.Decode(row)
+	if err != nil {
+		return fmt.Errorf("%w: %q does not decode: %w", ErrTargetNotFound, row.GetValue(), err)
+	}
+	if ref.WS != ws {
+		return fmt.Errorf("%w: %q is a row of workspace %q, not %q", ErrTargetNotFound, row.GetValue(), ref.WS, ws)
+	}
+	_, err = r.walkThrough(ctx, ws, ref.Feed, nil, row, func(*frontendv1.FeedPage) error { return nil })
+	return err
+}
+
+// walkThrough is LoadThrough's walk of the feed ADDR.
+func (r *resolver) walkThrough(ctx context.Context, ws ids.WorkspaceID, addr feedid.Feed, oldestHeld *string, target *frontendv1.FeedId, emit func(*frontendv1.FeedPage) error) (*frontendv1.FeedId, error) {
 	r.prime(ws)
 	mu := r.loadMu(ws)
 	mu.Lock()
 	defer mu.Unlock()
-	root := feedid.Feed{Root: true}
 	w := &walk{oldest: oldestHeld, top: oldestHeld == nil}
 
 	step := pageStep{}
 	pages := 0
 	for {
 		r.mu.Lock()
-		if r.targetServed(ws, root, w, target) {
+		if r.targetServed(ws, addr, w, target) {
 			r.mu.Unlock()
 			r.lockedLogger(ws).Info("daemon.feed.load_through_reached",
 				"a walk to a target row reached it; every page between was handed to the reader",
 				dlog.Context{"target": target.GetValue(), "pages": pages})
 			return target, nil
 		}
-		page, _, plan, err := r.stepPage(ws, root, w, &step)
+		page, _, plan, err := r.stepPage(ws, addr, w, &step)
 		r.mu.Unlock()
 		if err != nil {
 			return nil, err

@@ -7,6 +7,8 @@ import (
 	"testing"
 
 	frontendv1 "zettel/proto/frontend/v1"
+
+	"zettel/daemon/internal/ids"
 )
 
 // loadThrough walks reader-1 from above its oldest held row (from the newest
@@ -230,5 +232,75 @@ func TestLoadThroughWithNoSourceIsHistoryUnavailableNotNotFound(t *testing.T) {
 	// Assert: no shim to read from says nothing about where the target is.
 	if !errors.Is(err, ErrHistoryUnavailable) || !errors.Is(err, ErrNoHistorySource) {
 		t.Fatalf("LoadThrough err = %v, want ErrHistoryUnavailable wrapping ErrNoHistorySource", err)
+	}
+}
+
+func TestFindRowLoadsOlderPagesUntilTheRowsTextReads(t *testing.T) {
+	// Arrange: only the newest page is loaded, or none is.
+	tests := []struct {
+		name   string
+		opened bool
+	}{
+		{name: "from below the page a reader drew", opened: true},
+		{name: "in a feed no reader drew"},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			h := newHarness(t)
+			h.mainBook(2, promptsBook(7))
+			if tc.opened {
+				h.openPage(rootFeed(), "reader-1")
+			}
+			row := &frontendv1.FeedId{Value: h.promptRowID("turn-1")}
+
+			// Act.
+			err := h.resolver.FindRow(context.Background(), testWorkspace, row)
+
+			// Assert.
+			if err != nil {
+				t.Fatalf("FindRow: %v", err)
+			}
+			if _, ok := h.resolver.BubbleText(testWorkspace, row); !ok {
+				t.Fatal("the row's text does not read once the row was found")
+			}
+		})
+	}
+}
+
+func TestFindRowTellsARowThatIsGoneFromOneItCouldNotLookFor(t *testing.T) {
+	tests := []struct {
+		name    string
+		arrange func(h *harness)
+		ws      ids.WorkspaceID
+		row     func(h *harness) string
+		want    error
+	}{
+		{name: "a row the conversation never had", ws: testWorkspace, want: ErrTargetNotFound,
+			row: func(h *harness) string { return h.promptRowID("turn-absent") }},
+		{name: "a row that does not decode", ws: testWorkspace, want: ErrTargetNotFound,
+			row: func(*harness) string { return "not a row" }},
+		{name: "another workspace's row", ws: "ws-other", want: ErrTargetNotFound,
+			row: func(h *harness) string { return h.promptRowID("turn-1") }},
+		{name: "no source to read from", ws: testWorkspace, want: ErrHistoryUnavailable, arrange: func(h *harness) {
+			h.mainBook(2, promptsBook(4)).noSource = true
+		}, row: func(h *harness) string { return h.promptRowID("turn-0") }},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			// Arrange.
+			h := newHarness(t)
+			h.mainBook(2, promptsBook(4))
+			if tc.arrange != nil {
+				tc.arrange(h)
+			}
+
+			// Act.
+			err := h.resolver.FindRow(context.Background(), tc.ws, &frontendv1.FeedId{Value: tc.row(h)})
+
+			// Assert.
+			if !errors.Is(err, tc.want) {
+				t.Fatalf("FindRow = %v, want %v", err, tc.want)
+			}
+		})
 	}
 }
