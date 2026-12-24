@@ -81,6 +81,7 @@
                   (conn ref on-push on-close &optional on-open))
 
 (declare-function zettel-workspace-link-primary "daemon-link" ())
+(declare-function zettel-workspace-link-handing-over-p "daemon-link" ())
 (declare-function zettel-workspace-link-live "daemon-link" ())
 (declare-function zettel-workspace-link-promotions "daemon-link" ())
 (declare-function zettel-workspace-link-successor "daemon-link" ())
@@ -2327,14 +2328,19 @@ Clears the walk and the detached mark and runs
   (zettel-workspace-host--reselect-after-reattach ws))
 
 (defun zettel-workspace-host--retiring-conn-p (conn)
-  "Return non-nil when CONN is the link\='s primary and no successor stands on it.
+  "Return non-nil when CONN is the primary and a promotion is about to close it.
 Every daemon of a handover serves one shared address, so an adopt goes out
-on the primary link, the OUTGOING daemon\='s connection, which the
-successor\='s promotion closes (`zettel-workspace-link--promote-successor').  A
-workspace recorded on it is recorded on a connection that is about to die."
+on the primary link.  Until the link is handed over that is the OUTGOING
+daemon\='s connection, which the successor\='s promotion closes
+\(`zettel-workspace-link--promote-successor'), and a workspace recorded on it
+is recorded on a connection that is about to die.  After the promotion the
+primary is the connection that stays, though the outgoing daemon still
+hands over the workspaces it kept: an adopt then moves the stream at once,
+since no promotion comes to move it."
   (and conn
        (eq conn (zettel-workspace-link-primary))
-       (not (eq conn (zettel-workspace-link-successor)))))
+       (not (eq conn (zettel-workspace-link-successor)))
+       (zettel-workspace-link-handing-over-p)))
 
 (defun zettel-workspace-host--adopt-settled (ws new ref trigger)
   "Settle WS\='s adopt onto NEW, which answered with REF, at TRIGGER.
