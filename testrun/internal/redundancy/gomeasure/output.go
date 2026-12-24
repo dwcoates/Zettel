@@ -102,13 +102,13 @@ func refused(res proc.Result) bool {
 	})
 }
 
-// failedLeaves are the failed tests under one top-level test that no failed
+// failedLeaves are the failed tests under one test or row that no failed
 // subtest explains: a failing subtest fails its parents, which are not
 // credited beside it.
 func (r reading) failedLeaves(name string) []string {
 	var out []string
 	for n, o := range r.outcomes {
-		if o != failed || top(n) != name {
+		if o != failed || n != name && !strings.HasPrefix(n, name+"/") {
 			continue
 		}
 		leaf := true

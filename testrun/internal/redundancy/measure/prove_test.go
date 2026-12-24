@@ -2,6 +2,7 @@ package measure
 
 import (
 	"context"
+	"reflect"
 	"slices"
 	"strings"
 	"testing"
@@ -15,18 +16,19 @@ import (
 // killers, which ends at its first, never named it.
 func TestChooseProvesEveryCaughtFault(t *testing.T) {
 	cases := []struct {
-		name  string
-		does  map[string]behavior // under fault 1, which the search said TestA catches
-		hung  bool                // it said TestA hangs
+		name string
+		// does is under fault 1, which the search said TestA catches.
+		does  map[string]behavior
+		hung  bool // it said TestA hangs
 		kept  string
 		proof Proof
 	}{
-		{"the kept test passes alone", map[string]behavior{"TestB": fails}, false, "TestA TestB", Proof{Test: 1}},
-		{"the kept test only stalls", map[string]behavior{"TestA": hangs, "TestB": fails}, false, "TestA TestB", Proof{Test: 1}},
-		{"the kept test only met the fence", map[string]behavior{"TestA": refusals, "TestB": fails}, false, "TestA TestB", Proof{Test: 1}},
-		{"meeting the fence is all any test does", map[string]behavior{"TestA": refusals}, false, "TestA", Proof{Test: 0, Weak: true}},
+		{"the kept test passes alone", map[string]behavior{"TestB": fails}, false, "TestA TestB", Proof{Test: 1, Leaves: []string{"TestB"}}},
+		{"the kept test only stalls", map[string]behavior{"TestA": hangs, "TestB": fails}, false, "TestA TestB", Proof{Test: 1, Leaves: []string{"TestB"}}},
+		{"the kept test only met the fence", map[string]behavior{"TestA": refusals, "TestB": fails}, false, "TestA TestB", Proof{Test: 1, Leaves: []string{"TestB"}}},
+		{"meeting the fence is all any test does", map[string]behavior{"TestA": refusals}, false, "TestA", Proof{Test: 0, Weak: true, Leaves: []string{"TestA"}}},
 		{"a hang repeats", map[string]behavior{"TestA": hangs}, true, "TestA", Proof{Test: 0, Hang: true}},
-		{"a hang that does not repeat gives way to a failure", map[string]behavior{"TestB": fails}, true, "TestA TestB", Proof{Test: 1, Hang: true}},
+		{"a hang that does not repeat gives way to a failure", map[string]behavior{"TestB": fails}, true, "TestA TestB", Proof{Test: 1, Hang: true, Leaves: []string{"TestB"}}},
 		{"a hang stands before what only met the fence", map[string]behavior{"TestA": refusals, "TestB": hangs}, false, "TestA TestB", Proof{Test: 1, Hang: true}},
 		{"a hang stands where the one failure was chance", map[string]behavior{"TestB": hangs}, false, "TestA TestB", Proof{Test: 1, Hang: true}},
 	}
@@ -45,7 +47,7 @@ func TestChooseProvesEveryCaughtFault(t *testing.T) {
 			chosen(t, b, x, m, p)
 
 			// Assert
-			if f := x.Faults[0]; x.kept() != tc.kept || f.Proof == nil || *f.Proof != tc.proof || f.Unrepeated {
+			if f := x.Faults[0]; x.kept() != tc.kept || f.Proof == nil || !reflect.DeepEqual(*f.Proof, tc.proof) || f.Unrepeated {
 				t.Fatalf("keeps %q, fault %+v proved by %+v", x.kept(), f, f.Proof)
 			}
 			if back := x.Tests[1].PutBack; (back != "") != (tc.kept == "TestA TestB") || back != "" && back != x.Faults[0].Key() {

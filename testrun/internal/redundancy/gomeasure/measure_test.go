@@ -6,6 +6,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"reflect"
 	"slices"
 	"strings"
 	"testing"
@@ -44,8 +45,19 @@ func Round(n int) int { return n / 5 * 5 }
 import "testing"
 
 func TestOf(t *testing.T) {
-	if Of(10) != 100 || Of(11) != 99 || Of(20) != 180 {
-		t.Fatal("wrong")
+	for _, tc := range []struct {
+		name    string
+		n, want int
+	}{
+		{"dear", 11, 99},
+		{"cheap", 10, 100},
+		{"dearer", 20, 180},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := Of(tc.n); got != tc.want {
+				t.Fatal(got)
+			}
+		})
 	}
 }
 
@@ -123,6 +135,10 @@ func TestMeasure(t *testing.T) {
 	for _, r := range xs["price"].Tests {
 		if r.Name == "TestSkips" {
 			skipped = r
+		}
+		// The two dear rows break alike: one of them speaks for both.
+		if want := (measure.RowResult{Total: 3, Gone: []string{"TestOf/dearer"}, Lines: 1}); r.Name == "TestOf" && (r.Rows == nil || !reflect.DeepEqual(*r.Rows, want)) {
+			t.Errorf("TestOf's rows: %+v, want %+v", r.Rows, want)
 		}
 	}
 	if !strings.Contains(skipped.Pinned, "skips here") {

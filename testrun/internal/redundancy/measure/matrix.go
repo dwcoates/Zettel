@@ -60,6 +60,9 @@ type Proof struct {
 	// Weak says the fence refused that run something, which may be all the
 	// test noticed, and that no test catches the fault otherwise.
 	Weak bool `json:",omitempty"`
+	// Leaves are the subtests that failed, itself where it holds none, and
+	// none for a hang.
+	Leaves []string `json:",omitempty"`
 }
 
 // TestResult is one test and what became of it.
@@ -77,6 +80,8 @@ type TestResult struct {
 	Instead []string `json:",omitempty"`
 	// PutBack is the fault that brought a removed test back.
 	PutBack string `json:",omitempty"`
+	// Rows are a kept table's, nil for a test that is none.
+	Rows *RowResult `json:",omitempty"`
 }
 
 // Matrix is one package's measurement.
@@ -203,10 +208,14 @@ func (x *Matrix) needs(p *Pack, use func(redundancy.Fault) bool) [][]int {
 	return out
 }
 
-// Choose picks the kept tests, then proves the choice (prove.go).
+// Choose picks the kept tests, proves the choice (prove.go), then picks the
+// rows they need (rows.go).
 func (m *Measurer) Choose(ctx context.Context, p *Pack, x *Matrix) error {
 	c := newChoice(m, p, x, redundancy.Cover(x.weights(), x.needs(p, func(redundancy.Fault) bool { return true })))
 	if err := c.proveAll(ctx); err != nil {
+		return err
+	}
+	if err := c.narrow(ctx); err != nil {
 		return err
 	}
 	x.settle(p, c.keep)
@@ -409,7 +418,8 @@ func (x *Matrix) Summary() string {
 			lines += t.Lines
 		}
 	}
-	return fmt.Sprintf("%s: %d of %d tests removable, %d lines, %s", x.Package, gone, len(x.Tests), lines, x.took())
+	rows, rowLines := x.rowsGone()
+	return fmt.Sprintf("%s: %d of %d tests removable, %d lines, and %d rows of kept tests, %d lines, %s", x.Package, gone, len(x.Tests), lines, rows, rowLines, x.took())
 }
 
 // took is what the measurement cost.
@@ -482,6 +492,7 @@ func (x *Matrix) report(w io.Writer) {
 			fmt.Fprintf(w, "| `%s` | %s:%d | %d | %d | %s |\n", t.Name, t.File, t.Line, t.Lines, t.Faults, strings.Join(t.Instead, ", "))
 		}
 	}
+	x.reportRows(w)
 	fmt.Fprint(w, "\n## Pinned and put back\n\n")
 	for _, t := range x.Tests {
 		if t.Pinned != "" {
@@ -494,6 +505,38 @@ func (x *Matrix) report(w io.Writer) {
 	fmt.Fprintf(w, "\n## Caught once and never again: %d\n\n", len(unrepeated))
 	for _, k := range unrepeated {
 		fmt.Fprintf(w, "- `%s`\n", k)
+	}
+}
+
+// rowsGone counts the rows kept tests can do without, and their lines.
+func (x *Matrix) rowsGone() (rows, lines int) {
+	for _, t := range x.Tests {
+		if t.Rows != nil {
+			rows += len(t.Rows.Gone)
+			lines += t.Rows.Lines
+		}
+	}
+	return rows, lines
+}
+
+func (x *Matrix) reportRows(w io.Writer) {
+	rows, lines := x.rowsGone()
+	fmt.Fprintf(w, "\n## Removable rows of kept tests: %d, of %d lines\n\nLines are counted for rows that have some of their own.\n\n| Test | At | Removable | Lines | Rows |\n|---|---|---|---|---|\n", rows, lines)
+	for _, t := range x.Tests {
+		if t.Rows == nil || len(t.Rows.Gone) == 0 {
+			continue
+		}
+		var names []string
+		for _, r := range t.Rows.Gone {
+			names = append(names, "`"+strings.TrimPrefix(r, t.Name+"/")+"`")
+		}
+		fmt.Fprintf(w, "| `%s` | %s:%d | %d of %d | %d | %s |\n", t.Name, t.File, t.Line, len(t.Rows.Gone), t.Rows.Total, t.Rows.Lines, strings.Join(names, ", "))
+	}
+	fmt.Fprint(w, "\n### Tables kept whole\n\n")
+	for _, t := range x.Tests {
+		if t.Rows != nil && t.Rows.Whole != "" {
+			fmt.Fprintf(w, "- `%s`: %s\n", t.Name, t.Rows.Whole)
+		}
 	}
 }
 

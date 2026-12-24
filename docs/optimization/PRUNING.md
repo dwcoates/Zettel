@@ -85,21 +85,24 @@ so far keeps 129 tables with 593 rows, and 287 of those rows would catch every
 fault their table stands for. Cutting the rest saves about 1,900 lines, 12% of
 the package's tests, beyond the tests that go whole.
 
-The step follows the proof (`prove.go`), for each kept test with more than one
-subtest:
+The step follows the proof (`testrun/internal/redundancy/measure/rows.go`), for
+each kept test with more than one subtest:
 
 1. Its faults are those the proof gave to it. Each fault has one prover, so
    what one table must catch never depends on another table's rows.
-2. The proving run already says which rows failed under each fault. A greedy
-   cover picks the rows, by lines.
-3. The table runs with only those rows, once in the trace and once under each
-   of its faults, alone. A fault not caught again, or a line reached no more,
-   brings back a row that did it. If none does so alone, the table stays whole.
-4. The report names the rows that may go. The reader judges them as they judge
+2. Each row runs alone in the trace. A row that does not pass without the
+   others keeps the table whole.
+3. The proving run already said which rows failed under each fault. A greedy
+   cover picks the rows, by lines, so that each fault keeps one, and so does
+   each line no other kept test reaches.
+4. The table runs with only those rows, once in the trace and once under each
+   of its faults, alone. If it does not do all the whole table did, it stays
+   whole.
+5. The report names the rows that may go. The reader judges them as they judge
    a test: a row stands for an input, and an input no fault models stays.
 
 Rows that are not subtests cannot be told apart, so their table stays whole. So
-does one whose subtests share a name, or whose rows build on each other.
+does one whose subtests share a name, or whose names hold a slash.
 
 ### A cheaper search
 
