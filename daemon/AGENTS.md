@@ -1727,7 +1727,11 @@ Owner rulings, 2026-09-30 (`internal/merge`; the contract is
   alone every merge whose workspace an adoption of the join still hands here
   (`rollout.controller.adoptionHandsMerges`): those adoptions finish after
   the takeover, and a merge resumed before its session arrived found no
-  session to await its repairing turn on (2026-11-26).
+  session to await its repairing turn on (2026-11-26). It leaves alone, too,
+  every merge of a workspace a daemon older than the predecessor still serves
+  (`elderServed`), which is reviewed again once that daemon lets the workspace
+  go without moving it here: taken up at the takeover, such a merge was run by
+  a daemon that could not bring its session up (2026-12-23).
   A daemon admits nothing behind a merge admitted elsewhere,
   and nothing of a workspace it handed away. Holding the handover until the
   merge ended was rejected: a handover never waits on work, and a merge's
