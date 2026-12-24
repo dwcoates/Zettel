@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"os"
 	"path/filepath"
 	"strings"
 	"time"
@@ -222,47 +221,17 @@ func (o *orchestrator) checkHandover(ctx context.Context, log dlog.Logger, key, 
 	return check.await(ctx)
 }
 
-// handoverWorkPattern names the work directories of KEY's handover checks,
-// beside their logs, its last star what os.MkdirTemp fills in.
-func handoverWorkPattern(stateDir, key string) string {
-	return filepath.Join(LogsDir(stateDir), key+"-handover-*.d")
-}
-
-// sweepHandoverWork removes, recording through LOG, every work directory a
-// check of KEY left when its daemon died in it. KEY has no check going on. One
-// that will not go is recorded and left: no later check uses it.
-func (o *orchestrator) sweepHandoverWork(log dlog.Logger, key string) {
-	pattern := handoverWorkPattern(o.deps.StateDir, key)
-	left, err := filepath.Glob(pattern)
-	if err != nil {
-		log.Error(opHandoverCheck, "could not list the work directories of dead handover checks", dlog.Context{"key": key, "pattern": pattern, "error": err.Error()})
-		return
-	}
-	for _, work := range left {
-		if err := os.RemoveAll(work); err != nil {
-			log.Error(opHandoverCheck, "could not remove the work directory of a dead handover check", dlog.Context{"key": key, "work_dir": work, "error": err.Error()})
-			continue
-		}
-		log.Info(opHandoverCheck, "removed the work directory of a dead handover check", dlog.Context{"key": key, "work_dir": work})
-	}
-}
-
-// runHandoverCheck runs a check of KEY with its output at PATH. ITS WORK
-// DIRECTORY IS ITS OWN, made new and removed once the check ends: a build of a
-// daemon that was killed in a check may still be writing into that check's.
+// runHandoverCheck runs a check of KEY with its output at PATH, in a work
+// directory of its own (handoverwork.go) that it removes once the check ends.
 func (o *orchestrator) runHandoverCheck(ctx context.Context, log dlog.Logger, key, dir, tip, path string) (v handovercheck.Verdict, err error) {
 	o.sweepHandoverWork(log, key)
-	if err := os.MkdirAll(LogsDir(o.deps.StateDir), 0o755); err != nil {
-		return v, fmt.Errorf("make the directory of its work directory: %w", err)
-	}
-	parent, name := filepath.Split(handoverWorkPattern(o.deps.StateDir, key))
-	work, err := os.MkdirTemp(parent, name)
+	work, err := newHandoverWork(o.deps.StateDir, key)
 	if err != nil {
-		return v, fmt.Errorf("make its work directory: %w", err)
+		return v, err
 	}
 	defer func() {
-		if left := os.RemoveAll(work); left != nil {
-			err = errors.Join(err, &leftoverError{dir: work, err: left})
+		if left := work.remove(); left != nil {
+			err = errors.Join(err, &leftoverError{dir: work.dir, err: left})
 		}
 	}()
 	out, err := createLog(path)
@@ -271,7 +240,7 @@ func (o *orchestrator) runHandoverCheck(ctx context.Context, log dlog.Logger, ke
 	}
 	defer func() { err = errors.Join(err, out.Close()) }()
 	return o.deps.HandoverCheck(ctx, handovercheck.Request{
-		Repo: dir, Tip: tip, WorkDir: work, Log: out,
+		Repo: dir, Tip: tip, WorkDir: work.dir, Log: out,
 	})
 }
 

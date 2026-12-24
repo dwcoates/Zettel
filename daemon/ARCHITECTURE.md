@@ -514,7 +514,7 @@ the deploying workspace's own session, and a failed one fails the deploy. The
 local merge is ATTEMPTS, where one attempt is: the branch rebased onto the target's
 tip in its own worktree → conflicts (the merging workspace's session resolves each)
 → tests (the branch's own `bin/test-all.sh --suites <selected>`, with the handover
-check beside them, `handovergate.go`,
+check beside them, `handovergate.go` and `handoverwork.go`,
 the suites the tested tree selects from the branch's changed paths
 (`bin/test-all.sh --select`, `testrun/gatesuites`): only
 the changed systems' own suites, a shared region's consumers plus `e2e`,
