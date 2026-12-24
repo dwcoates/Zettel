@@ -388,6 +388,30 @@ func TestARecordFileThatCannotBeRead(t *testing.T) {
 	}
 }
 
+// TestARecordFileWhoseDirectoryIsAFileNowIsAbsent: its workspace was replaced
+// between the listing and the read, so what was read from it before is gone too.
+func TestARecordFileWhoseDirectoryIsAFileNowIsAbsent(t *testing.T) {
+	// Arrange: the link was read before, and its workspace is due a read.
+	stateDir := twoWorkspaces(t)
+	idx, disk, logs := watched(t, stateDir)
+	idx.Refresh()
+	writeVendorLink(t, stateDir, wsKey, "44444444-4444-4444-8444-444444444444", original)
+	disk.RefuseRead[filepath.Join(keyDir(stateDir, wsKey), "vendor-id", rotated+".json")] = syscall.ENOTDIR
+
+	// Act.
+	idx.RefreshKeepingMisses()
+
+	// Assert.
+	if got := idx.Lookup(rotated); got.Source != SourceUnrecorded {
+		t.Fatalf("the absent link still answers %+v, want unrecorded", got)
+	}
+	for _, rec := range parseLogLines(t, *logs) {
+		if rec.Level == "warn" || rec.Level == "error" {
+			t.Errorf("an absent record produced %q at %q: %s", rec.Operation, rec.Level, rec.Message)
+		}
+	}
+}
+
 // TestUnread pins what has to be looked at again though nothing will say that it
 // changed, and that a record which is only of no use is not among it.
 func TestUnread(t *testing.T) {

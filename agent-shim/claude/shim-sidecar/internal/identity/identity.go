@@ -35,7 +35,6 @@ package identity
 
 import (
 	"encoding/json"
-	"os"
 	"path/filepath"
 	"time"
 
@@ -420,7 +419,7 @@ func (i *Index) firstDefect(path string) bool {
 func (i *Index) readJSON(path string, into any) recordState {
 	raw, err := i.files.ReadFile(path)
 	if err != nil {
-		if os.IsNotExist(err) {
+		if disk.Gone(err) {
 			return recordAbsent
 		}
 		if i.firstDefect(path) {
