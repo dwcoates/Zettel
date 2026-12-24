@@ -464,6 +464,92 @@ describe("a push of targets", () => {
     expect(counts).toEqual([0, 0]);
   });
 
+  /** Every piece holding `beta` measures no width while this stands, so a tree holding it cannot be drawn. */
+  function betaUnmeasurable(): { mockRestore: () => void } {
+    // eslint-disable-next-line @typescript-eslint/unbound-method -- called bound below
+    const measured = Element.prototype.getBoundingClientRect;
+    return vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(function (this: Element) {
+      return (this.textContent ?? "").includes("beta") ? new DOMRect() : measured.call(this);
+    });
+  }
+
+  it("draws every other scope when one cannot be drawn, and that one with the next targets, the same ones", () => {
+    // ARRANGE
+    applyMentionTargets(targets("beta"), () => []);
+    const live = ["1 🌳 Root\n└── 1.1 See `beta` here", "see beta"].map((text) => drawnSlot(text).slot);
+    const broken = betaUnmeasurable();
+    // ACT
+    expect(() => applyMentionTargets(targets(), () => live)).toThrow("measured no width");
+    broken.mockRestore();
+    const after = live.map(mentions);
+    applyMentionTargets(targets(), () => live);
+    // ASSERT
+    expect([after, live.map(mentions)]).toEqual([[["beta=ws-beta"], []], [[], []]]);
+  });
+
+  it("owes nothing once every scope is drawn", () => {
+    // ARRANGE
+    applyMentionTargets(targets("beta"), () => [drawnSlot("see beta").slot]);
+    const live = vi.fn(() => []);
+    // ACT
+    applyMentionTargets(targets("beta"), live);
+    // ASSERT
+    expect(live).not.toHaveBeenCalled();
+  });
+
+  it("names every scope that could not be drawn in the one error it throws", () => {
+    // ARRANGE
+    const live = [1, 2].map(() => drawnSlot("1 🌳 Root\n└── 1.1 See `beta` here").slot);
+    const broken = betaUnmeasurable();
+    // ACT + ASSERT
+    expect(() => applyMentionTargets(targets("beta"), () => live)).toThrow(/^2 mention scopes could not be drawn: .*measured no width.*; .*measured no width/);
+    broken.mockRestore();
+  });
+
+  it("links a tree drawn after a push that found its bubble hidden", () => {
+    // ARRANGE
+    const { slot, body } = drawnSlot("1 🌳 Root\n└── 1.1 See `beta` here");
+    const column = body.closest(".bubble")?.parentElement as HTMLElement;
+    column.hidden = true;
+    applyMentionTargets(targets("beta"), () => [slot]);
+    // ACT
+    column.hidden = false;
+    document.body.append(column);
+    // ASSERT
+    expect(mentions(slot)).toEqual(["beta=ws-beta"]);
+  });
+
+  /** Draw a refused click's answer inside the first mention of SCOPE. */
+  function refuseClick(scope: Element): void {
+    const refusal = document.createElement("div");
+    refusal.className = "refusal workspace-mention-refusal";
+    refusal.textContent = "that workspace could not be selected";
+    scope.querySelector(`.${WORKSPACE_MENTION_CLASS}`)?.append(refusal);
+  }
+
+  it("finds a changed name a refusal drawn at a mention stands in the middle of", () => {
+    // ARRANGE
+    applyMentionTargets(targets("alpha"), () => []);
+    const { slot } = drawnSlot("see alpha/beta");
+    refuseClick(slot);
+    // ACT
+    applyMentionTargets(targets("alpha", "alpha/beta"), () => [slot]);
+    // ASSERT
+    expect([mentions(slot), slot.textContent?.trim()]).toEqual([["alpha/beta=ws-alpha/beta"], "see alpha/beta"]);
+  });
+
+  it("leaves no refusal behind in a scope no slot draws", () => {
+    // ARRANGE
+    applyMentionTargets(targets("alpha"), () => []);
+    const scope = promptText("see alpha");
+    linkWorkspaceMentionsInText(scope);
+    refuseClick(scope);
+    // ACT
+    applyMentionTargets(targets(), () => [scope]);
+    // ASSERT
+    expect(scope.textContent).toBe("see alpha");
+  });
+
   it("links a name the type-out has not reached yet, and keeps it hidden", () => {
     // ARRANGE
     const { slot, body } = drawnSlot("one two alpha");
@@ -733,14 +819,17 @@ describe("watchWorkspaceMentions", () => {
   });
 
   /** An embedded page the host does not show, its targets pushed by hand and its timers run by hand. */
-  function unshownPage(root: Element) {
+  function unshownPage(root: Element, live: () => Element[] = () => [root]) {
     const presence = createPresence(document, true);
     const due: Array<{ fn: () => void; ms: number }> = [];
     const pushes: WorkspaceMentionTargets[] = [];
     let wake = (): void => undefined;
+    const opens = recorded<WatchWorkspaceMentionsRequest>();
+    const failures = new RecordingSink();
     const ctx = scriptedAppContext(
       {
-        watchWorkspaceMentions: async function* () {
+        watchWorkspaceMentions: async function* (req) {
+          opens.record(req);
           for (;;) {
             const next = pushes.shift();
             if (next === undefined) await new Promise<void>((resolve) => (wake = resolve));
@@ -748,10 +837,10 @@ describe("watchWorkspaceMentions", () => {
           }
         },
       },
-      { workspace: WORKSPACE, failures: new RecordingSink() },
+      { workspace: WORKSPACE, failures },
     );
     const held = recorded<number>();
-    const stream = watchWorkspaceMentions(ctx, () => [root], {
+    const stream = watchWorkspaceMentions(ctx, live, {
       presence,
       timers: {
         setTimeout: (fn, ms) => {
@@ -763,9 +852,12 @@ describe("watchWorkspaceMentions", () => {
       },
     });
     return {
+      ctx,
       presence,
       stream,
       due,
+      opens,
+      failures,
       held,
       push: (next: WorkspaceMentionTargets) => {
         pushes.push(next);
@@ -794,13 +886,98 @@ describe("watchWorkspaceMentions", () => {
   it("drops the targets it holds when its stream is cancelled", async () => {
     // ARRANGE
     const root = tree("alpha and beta");
-    const page = unshownPage(root);
+    const page = await holdingPage(root);
+    // ACT
+    page.stream.cancel();
+    page.presence.setShown(true);
+    // ASSERT
+    expect(mentions(root)).toEqual(["alpha=ws-alpha"]);
+    page.presence.dispose();
+  });
+
+  /** An unshown page whose ROOT draws `alpha`, holding a push that serves `beta` alone. */
+  async function holdingPage(root: Element, live?: () => Element[]) {
+    const page = unshownPage(root, live);
     page.push(targets("alpha"));
     await awaitDom(root, "the first targets drawn at once", () => (mentions(root).length > 0 ? true : null));
     page.push(targets("beta"));
     await page.held.reached(1);
+    return page;
+  }
+
+  it("draws what it holds once the wait is over, the page still unshown", async () => {
+    // ARRANGE
+    const root = tree("alpha and beta");
+    const page = await holdingPage(root);
     // ACT
+    page.due.splice(0)[0].fn();
+    // ASSERT
+    expect(mentions(root)).toEqual(["beta=ws-beta"]);
     page.stream.cancel();
+    page.presence.dispose();
+  });
+
+  it("links a text drawn meanwhile with the targets the page has, and again when shown", async () => {
+    // ARRANGE
+    const root = tree("alpha and beta");
+    const page = await holdingPage(root);
+    // ACT
+    linkWorkspaceMentionsInText(root);
+    const meanwhile = mentions(root);
+    page.presence.setShown(true);
+    // ASSERT
+    expect([meanwhile, mentions(root)]).toEqual([["alpha=ws-alpha"], ["beta=ws-beta"]]);
+    page.stream.cancel();
+    page.presence.dispose();
+  });
+
+  it("refuses a malformed push when it arrives, and holds only the next", async () => {
+    // ARRANGE
+    const root = tree("alpha and beta");
+    const page = unshownPage(root);
+    page.push(targets("alpha"));
+    await awaitDom(root, "the first targets drawn at once", () => (mentions(root).length > 0 ? true : null));
+    // ACT
+    page.push(targets("a", "a"));
+    page.push(targets("beta"));
+    await page.held.reached(1);
+    // ASSERT
+    expect([page.failures.reported, page.held.calls.length]).toEqual([["frameUndecodable"], 1]);
+    page.stream.cancel();
+    page.presence.dispose();
+  });
+
+  it("files held targets it could not draw, and draws the ones the reopened stream pushes", async () => {
+    // ARRANGE
+    const capture = captureLogRecords();
+    const root = tree("alpha and beta");
+    let broken = false;
+    const page = await holdingPage(root, () => {
+      if (broken) throw new Error("no scope can be read");
+      return [root];
+    });
+    broken = true;
+    // ACT
+    page.presence.setShown(true);
+    await page.opens.reached(2);
+    broken = false;
+    page.push(targets("beta"));
+    await awaitDom(root, "the reopened stream's targets drawn", () => (mentions(root)[0] === "beta=ws-beta" ? true : null));
+    // ASSERT
+    const record = await forwardedRecord(capture, "feed.workspace-mentions.held-undrawable");
+    expect(record.level.case).toBe("error");
+    expect(record.context).toMatchObject({ rpc: "WatchWorkspaceMentions", cause: "Error: no scope can be read" });
+    expect(page.failures.reported).toEqual(["frameUndrawable"]);
+    page.stream.cancel();
+    page.presence.dispose();
+  });
+
+  it("drops the targets it holds when the page goes quiet", async () => {
+    // ARRANGE
+    const root = tree("alpha and beta");
+    const page = await holdingPage(root);
+    // ACT
+    page.ctx.quiesce();
     page.presence.setShown(true);
     // ASSERT
     expect(mentions(root)).toEqual(["alpha=ws-alpha"]);

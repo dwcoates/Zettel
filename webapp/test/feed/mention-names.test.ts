@@ -87,6 +87,7 @@ describe("nameTest", () => {
     { name: "a name broken between its characters", names: ["alpha-beta"], pieces: ["see", "alph", "a-b", "eta now"], want: true },
     { name: "a longer name over a drawn shorter one's end", names: ["ABC/foo"], pieces: ["see ", "ABC", "/foo"], want: true },
     { name: "a name of one character, which a tree measures alone", names: ["a"], pieces: ["cat"], want: true },
+    { name: "a name of one character spelled as two", names: ["e\u0301"], pieces: ["cafe\u0301s"], want: true },
     { name: "a name of no letters", names: ["--"], pieces: ["a -- b"], want: true },
   ];
   for (const tc of cases) {

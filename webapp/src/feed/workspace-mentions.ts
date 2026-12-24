@@ -63,6 +63,9 @@ import {
 } from "../../../proto/gen/ts/zettel/v1/endpoint_watch_workspace_mentions_pb";
 import type { WorkspaceMentionTarget, WorkspaceMentionTargets } from "../../../proto/gen/ts/frontend/v1/workspace_mention_pb";
 import { WorkspaceRefSchema, type WorkspaceRef } from "../../../proto/gen/ts/workspace/v1/workspace_pb";
+import { childrenMatching } from "../dom.js";
+import { errorCause } from "../error-cause.js";
+import { frameUndrawable } from "../failure/sink.js";
 import { createLogger } from "../log.js";
 import { claimsClick } from "../link.js";
 import { newestWhileUnshown } from "../newest-while-unshown.js";
@@ -75,7 +78,7 @@ import { requireCase, requireMessage, unreachableArm } from "../rpc/strict.js";
 import { watchStream, type StreamHandle } from "../rpc/streams.js";
 import { TREE_LABEL_CLASS, TREE_LABEL_PAD_CLASS, TREE_RAILS_CLASS } from "../metaprompt-tree.js";
 import { isMarkdownSlot, isRevealingSlot, markdownSlot, measureSlotPiecesMarked, repaintSlot, type SlotMark } from "../bubble/body.js";
-import { fullTextOf, wholeTextOf } from "../bubble/text-reveal.js";
+import { wholeTextOf } from "../bubble/text-reveal.js";
 import type { ParsedProse } from "../../../proto/gen/ts/frontend/v1/prose_pb";
 import { nameScanner, nameTest, type NameScanner, type NameTest } from "./mention-names.js";
 import { jumpForStanding, type JumpSite } from "./merge/jump.js";
@@ -123,6 +126,13 @@ const NO_TARGETS: Targets = { byName: new Map(), byId: new Map(), scan: nameScan
 
 /** This page's targets: none until the first push. */
 let current: Targets = NO_TARGETS;
+
+/**
+ * The names whose change a scope may not draw yet, because drawing it threw:
+ * the next targets change them again, whatever they serve, so a scope is never
+ * left drawing a link its targets lost.
+ */
+let owed: readonly string[] = [];
 
 /**
  * The served TARGETS, read to the page's lookup. A target with no name, no
@@ -184,7 +194,10 @@ function mentionsIn(scope: Element): Element[] {
 /** Take every mention in SCOPE back to the text it wrapped. */
 function unlinkScope(scope: Element): void {
   const mentions = mentionsIn(scope);
-  for (const mention of mentions) mention.replaceWith(...mention.childNodes);
+  for (const mention of mentions) {
+    for (const refusal of childrenMatching(mention, `.${MENTION_JUMP.refusalClass}`)) refusal.remove();
+    mention.replaceWith(...mention.childNodes);
+  }
   // The text a plain-text mention split is joined back into one node.
   if (mentions.length > 0) scope.normalize();
 }
@@ -269,22 +282,26 @@ export function mentionScopesIn(root: Element): Element[] {
   return [...root.getElementsByClassName(MENTION_TEXT_CLASS)];
 }
 
+/** What holds no mention of a scope's own: a code block, and a refusal a click drew in one. */
+const NOT_SCOPE_TEXT = `pre, .${MENTION_JUMP.refusalClass}`;
+
 /**
  * Whether HOLDS finds a name in SCOPE, whose text is read whole however little
  * of it a type-out has revealed. A code block is never searched for a mention,
- * and neither are a tree's rails and labels. It reads no layout.
+ * neither are a tree's rails and labels, and a refusal drawn at a mention is
+ * no text of the scope's. It reads no layout.
  */
 function scopeHolds(scope: Element, holds: NameTest): boolean {
-  return holds({
-    whole: () => (isRevealingSlot(scope) ? fullTextOf(scope) : (scope.textContent ?? "")),
-    pieces: () =>
-      textsIn(scope)
-        .filter((text) => {
-          const parent = text.parentElement;
-          return parent === null || (parent.closest("pre") === null && !drawsStructure(parent));
-        })
-        .map(wholeTextOf),
-  });
+  const pieces = (): string[] =>
+    textsIn(scope)
+      .filter((text) => {
+        const parent = text.parentElement;
+        return parent === null || (parent.closest(NOT_SCOPE_TEXT) === null && !drawsStructure(parent));
+      })
+      .map(wholeTextOf);
+  // The engine's own read of the text says the same wherever nothing is cut or added.
+  const asDrawn = !isRevealingSlot(scope) && scope.getElementsByClassName(MENTION_JUMP.refusalClass).length === 0;
+  return holds({ whole: () => (asDrawn ? (scope.textContent ?? "") : pieces().join("")), pieces });
 }
 
 /** Draw SCOPE's mentions again with TARGETS, the page's; answers how many it draws. */
@@ -299,9 +316,14 @@ function drawAgain(scope: Element, targets: Targets): number {
 
 /**
  * Take a push's TARGETS as the page's, and draw again every scope of LIVE, the
- * mention scopes already drawn (`mentionScopesIn`), that a changed name may occur in. What must be
- * drawn is settled over the whole page before any of it is, and by its text
- * alone, so no scope's layout is thrown away to look at the next.
+ * mention scopes already drawn (`mentionScopesIn`), that a changed name may
+ * occur in. What must be drawn is settled over the whole page before any of it
+ * is, and by its text alone, so no scope's layout is thrown away to look at
+ * the next.
+ *
+ * A SCOPE THAT CANNOT BE DRAWN keeps no other from being drawn. Its error is
+ * thrown once the rest are, and the names stay `owed`, so the stream's next
+ * targets, the very same ones after a reopen, draw it again.
  */
 export function applyMentionTargets(targets: WorkspaceMentionTargets, live: () => Iterable<Element>): void {
   takeTargets(readMentionTargets(targets), live);
@@ -309,13 +331,26 @@ export function applyMentionTargets(targets: WorkspaceMentionTargets, live: () =
 
 /** `applyMentionTargets`, with the targets read. */
 function takeTargets(next: Targets, live: () => Iterable<Element>): void {
-  const changed = changedNames(current, next);
+  const changed = [...new Set([...changedNames(current, next), ...owed])];
   current = next;
+  owed = changed;
   const scopes = changed.length === 0 ? [] : [...live()];
   const holds = nameTest(changed);
   const redrawn = scopes.filter((scope) => scopeHolds(scope, holds));
   let linked = 0;
-  for (const scope of redrawn) linked += drawAgain(scope, next);
+  const failures: unknown[] = [];
+  for (const scope of redrawn) {
+    try {
+      linked += drawAgain(scope, next);
+    } catch (error) {
+      failures.push(error);
+    }
+  }
+  if (failures.length === 1) throw failures[0];
+  if (failures.length > 1) {
+    throw new AggregateError(failures, `${failures.length} mention scopes could not be drawn: ${failures.map(errorCause).join("; ")}`);
+  }
+  owed = [];
   log.debug("the page's workspace mention targets changed; the drawn mention scopes they change were drawn again", {
     operation: "feed.workspace-mentions.applied",
     context: { targets: next.byName.size, changed: changed.length, scopes: scopes.length, redrawn: redrawn.length, linked },
@@ -325,6 +360,7 @@ function takeTargets(next: Targets, live: () => Iterable<Element>): void {
 /** Forget the page's targets (a test's teardown). */
 export function resetMentionTargets(): void {
   current = NO_TARGETS;
+  owed = [];
 }
 
 /**
@@ -367,6 +403,9 @@ export function installWorkspaceMentionClicks(ctx: AppContext, root: HTMLElement
  */
 export const UNSHOWN_TARGETS_HOLD_MS = 1_000;
 
+/** The stream's rpc, as its records and its cards name it. */
+const STREAM_NAME = "WatchWorkspaceMentions";
+
 /** What a page's mention targets wait on while the host does not show it. */
 export interface MentionTargetsEnv {
   readonly presence: Pick<Presence, "shown" | "onChange">;
@@ -377,15 +416,34 @@ export interface MentionTargetsEnv {
  * Watch this page's mention targets, drawing again the scopes of LIVE a push
  * changes. The page's own workspace is the viewer the daemon leaves out.
  * Targets are read when they arrive, so a malformed push is refused at once.
+ *
+ * Held targets the page could not draw are filed as the stream files a push it
+ * could not (rpc/streams.ts), and the stream is reopened, so its next push is
+ * drawn inside the stream, whose backoff paces every try after.
  */
 export function watchWorkspaceMentions(
   ctx: AppContext,
   live: () => Iterable<Element>,
   env: MentionTargetsEnv = { presence: pagePresence(), timers: WINDOW_TIMERS },
 ): StreamHandle {
-  const held = newestWhileUnshown<Targets>({ ...env, holdMs: UNSHOWN_TARGETS_HOLD_MS, take: (targets) => takeTargets(targets, live) });
+  const held = newestWhileUnshown<Targets>({
+    ...env,
+    holdMs: UNSHOWN_TARGETS_HOLD_MS,
+    take: (targets) => takeTargets(targets, live),
+    failed: (error) => {
+      const cause = errorCause(error);
+      log.error("the workspace mention targets this page held could not be drawn; drawing the stream afresh", {
+        operation: "feed.workspace-mentions.held-undrawable",
+        context: { rpc: STREAM_NAME, cause, stack: error instanceof Error ? (error.stack ?? "") : "" },
+      });
+      ctx.failures.report(frameUndrawable(STREAM_NAME, cause));
+      stream.reopen();
+    },
+  });
+  // A page gone quiet has no more targets to take, held ones included.
+  const unfollowQuiesce = ctx.onQuiesced(() => held.dispose());
   const stream = watchStream<WatchWorkspaceMentionsResponse>(ctx, {
-    name: "WatchWorkspaceMentions",
+    name: STREAM_NAME,
     schema: WatchWorkspaceMentionsResponseSchema,
     open: (_client, signal) => ctx.streams.watch("workspaceMentions", { viewer: ctx.workspace }, signal),
     plannedEnding: (res) => res.push.case === "ending",
@@ -408,6 +466,7 @@ export function watchWorkspaceMentions(
     reopen: () => stream.reopen(),
     cancel: () => {
       stream.cancel();
+      unfollowQuiesce();
       held.dispose();
     },
   };

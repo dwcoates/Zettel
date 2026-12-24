@@ -724,9 +724,10 @@ function sourceOf(slot: Element): ParsedProse {
 }
 
 /**
- * Paint SLOT again, in the bubble body that draws it: what a mark that
- * changes widths needs when its own inputs move (a push of mention targets),
- * so the slot's trees are fitted again with the mark's new output. A slot
+ * Paint SLOT again, in the bubble body that draws it: what a slot needs when
+ * its marks' own inputs move and its source does not (a push of mention
+ * targets). Its text is marked afresh, and its trees are fitted again to what
+ * the marks now draw. A slot
  * outside any body is the invariant broken: only a body paints a slot.
  */
 export function repaintSlot(slot: HTMLElement): void {

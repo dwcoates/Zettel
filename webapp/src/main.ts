@@ -451,7 +451,8 @@ export async function boot(): Promise<void> {
       // A WORKSPACE'S NAME IN A RESPONSE'S TREE SWITCHES TO IT
       // (feed/workspace-mentions.ts): the daemon serves the names, a push
       // draws again the bubbles whose links it changes, and a click selects.
-      watchWorkspaceMentions(ctx, () => mentionScopesIn(shell.feedScroll));
+      const mentions = watchWorkspaceMentions(ctx, () => mentionScopesIn(shell.feedScroll));
+      stopAtPageTeardown(() => mentions.cancel());
       installWorkspaceMentionClicks(ctx, shell.feedScroll);
     }
 

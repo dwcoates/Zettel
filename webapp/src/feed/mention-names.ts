@@ -12,6 +12,7 @@
  *     over every scope of the page on a push, and may answer yes wrongly but
  *     never no.
  */
+import { GRAPHEMES } from "../metaprompt-tree.js";
 import { escapeRegExp } from "../regexp.js";
 
 /** A character a workspace name is made of: a plain-text mention has none on either side. */
@@ -118,7 +119,7 @@ export function nameTest(names: Iterable<string>): NameTest {
     const spread = characters.map(escapeRegExp).join(String.raw`\s*`);
     return {
       letters: squeezed(name),
-      whole: new RegExp(characters.length === 1 ? spread : `(?<!${NAME_CHAR})${spread}(?!${NAME_CHAR})`, "u"),
+      whole: new RegExp([...GRAPHEMES.segment(name)].length === 1 ? spread : `(?<!${NAME_CHAR})${spread}(?!${NAME_CHAR})`, "u"),
     };
   });
   return (scope) => {

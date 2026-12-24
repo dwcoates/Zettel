@@ -12,6 +12,11 @@
  *
  * THE FIRST VALUE IS TAKEN AT ONCE, shown or not: until a page has one, it
  * draws everything without it and would have to draw it all again.
+ *
+ * A TAKE THAT THROWS is its caller's to report when the caller is `offer`. A
+ * held value is taken by a timer or a show, which have nobody to throw to, so
+ * its error goes to `failed`, and the next value offered is taken at once, as
+ * a first one is: a page that failed to draw does not wait to try again.
  */
 import type { Presence } from "./presence.js";
 import type { Timers } from "./timers.js";
@@ -23,6 +28,8 @@ export interface NewestWhileUnshownSpec<T> {
   /** How long an unshown page holds a value before it takes the newest. */
   readonly holdMs: number;
   readonly take: (value: T) => void;
+  /** A held value's take threw ERROR. */
+  readonly failed: (error: unknown) => void;
 }
 
 /** The values of one page. */
@@ -35,7 +42,7 @@ export interface NewestWhileUnshown<T> {
 
 /** The page's values over SPEC. */
 export function newestWhileUnshown<T>(spec: NewestWhileUnshownSpec<T>): NewestWhileUnshown<T> {
-  const { presence, timers, holdMs, take } = spec;
+  const { presence, timers, holdMs, take, failed } = spec;
   let taken = false;
   let held: { newest: T; readonly timer: number } | null = null;
 
@@ -47,7 +54,12 @@ export function newestWhileUnshown<T>(spec: NewestWhileUnshownSpec<T>): NewestWh
     if (held === null) return;
     const { newest } = held;
     drop();
-    take(newest);
+    try {
+      take(newest);
+    } catch (error) {
+      taken = false;
+      failed(error);
+    }
   };
   const unfollow = presence.onChange(() => {
     if (presence.shown()) takeHeld();

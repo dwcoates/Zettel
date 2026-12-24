@@ -5,6 +5,9 @@ import type { Presence, PresenceCause } from "../src/presence.js";
 
 const HOLD_MS = 700;
 
+/** The value whose take throws. */
+const UNDRAWABLE = "undrawable";
+
 /** A page shown as SHOWN says, its timers run by hand, and what it took. */
 function page(shown: boolean) {
   const listeners = createListeners<[boolean, PresenceCause]>();
@@ -15,6 +18,7 @@ function page(shown: boolean) {
   const pending = new Map<number, { fn: () => void; ms: number }>();
   let next = 0;
   const taken: string[] = [];
+  const failures: unknown[] = [];
   const values = newestWhileUnshown<string>({
     presence,
     timers: {
@@ -22,11 +26,16 @@ function page(shown: boolean) {
       clearTimeout: (handle) => void pending.delete(handle),
     },
     holdMs: HOLD_MS,
-    take: (value) => taken.push(value),
+    take: (value) => {
+      if (value === UNDRAWABLE) throw new Error("undrawable");
+      taken.push(value);
+    },
+    failed: (error) => failures.push(error),
   });
   return {
     values,
     taken,
+    failures,
     waits: () => [...pending.values()].map(({ ms }) => ms),
     /** Run the pending timers. */
     elapse: () => {
@@ -88,6 +97,33 @@ describe("newestWhileUnshown", () => {
     for (const value of ["a", "b"]) p.values.offer(value);
     p.set(false);
     expect([p.taken, p.waits()]).toEqual([["a"], [HOLD_MS]]);
+  });
+
+  it("throws to whoever offered a value that could not be taken at once", () => {
+    const p = page(true);
+    expect(() => p.values.offer(UNDRAWABLE)).toThrow("undrawable");
+    expect(p.failures).toEqual([]);
+  });
+
+  const heldEnds: Array<{ name: string; end: (p: ReturnType<typeof page>) => void }> = [
+    { name: "the wait's end", end: (p) => p.elapse() },
+    { name: "the show", end: (p) => p.set(true) },
+  ];
+  for (const tc of heldEnds) {
+    it(`hands on, and never throws, the error of a held value taken at ${tc.name}`, () => {
+      const p = page(false);
+      for (const value of ["a", UNDRAWABLE]) p.values.offer(value);
+      tc.end(p);
+      expect([p.failures, p.waits()]).toEqual([[new Error("undrawable")], []]);
+    });
+  }
+
+  it("takes the value after a held one that failed at once, still unshown", () => {
+    const p = page(false);
+    for (const value of ["a", UNDRAWABLE]) p.values.offer(value);
+    p.elapse();
+    p.values.offer("b");
+    expect([p.taken, p.waits()]).toEqual([["a", "b"], []]);
   });
 
   it("drops what it holds, and hears no more shows, once disposed", () => {

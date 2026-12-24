@@ -711,7 +711,8 @@ function wordCharacters(word: string, stack: readonly string[]): WordCharacter[]
   return chars;
 }
 
-const GRAPHEMES = new Intl.Segmenter(undefined, { granularity: "grapheme" });
+/** Splits text into the characters a reader sees, the units a tree breaks a word between. */
+export const GRAPHEMES = new Intl.Segmenter(undefined, { granularity: "grapheme" });
 
 /** A piece of body text as it is drawn, and so as it is measured: its wide characters boxed. */
 function pieceHtml(raw: string): string {
