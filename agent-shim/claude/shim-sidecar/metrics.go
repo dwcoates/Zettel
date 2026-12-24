@@ -1,8 +1,11 @@
 package main
 
 import (
+	"fmt"
+
 	"zettel/logging/logsite"
 	"zettel/logging/metrics"
+	"zettel/shim-claude-sidecar/internal/discover"
 	"zettel/shim-claude-sidecar/internal/logging"
 	"zettel/shim-claude-sidecar/internal/readmeter"
 )
@@ -13,6 +16,21 @@ import (
 // a boot error.
 func openMetricsSurface(root string, logf *logging.Bound) (*metrics.Server, error) {
 	return metrics.OpenService(metrics.ProgramSidecar, root, metricsRecord(logf), readmeter.Collector())
+}
+
+// registerDiscoveryMetrics serves what discovery records about its scans on an
+// open surface. The off surface (nil) serves nothing.
+func registerDiscoveryMetrics(surface *metrics.Server, disc *discover.Discoverer, logf *logging.Bound) error {
+	if surface == nil {
+		return nil
+	}
+	for _, collector := range disc.Collectors() {
+		if err := surface.Registry().Register(collector); err != nil {
+			logf.With(logging.Context{Operation: "metrics", Level: "error"}).Log("could not register discovery's scan metrics: {cause}", logging.Values{"cause": err.Error()})
+			return fmt.Errorf("register discovery's scan metrics: %w", err)
+		}
+	}
+	return nil
 }
 
 // closeMetricsSurface stops an open surface, recording a failure to stop.

@@ -213,38 +213,6 @@ func (d *Discoverer) stateProbeFailure(dir string, err error) {
 		"the change probe could not read this directory, so a file created under it is found only by the next full rescan rather than on the next poll: {cause}", logging.Values{"cause": err.Error()})
 }
 
-// registerProjectsRoot seeds the candidate set with one config root's projects
-// directory AND every project directory under it.
-//
-// THE ROOT ITSELF IS A CANDIDATE because a workspace that has never run before
-// gets a project directory that does not exist yet, and the realtest that
-// produced this whole file was exactly that case: a FRESH workspace's first
-// turn. The root's mtime moves when the vendor creates that directory, the
-// probe enumerates it on the spot, and the transcript written into it a moment
-// later moves the new directory's own mtime.
-//
-// ITS CHILDREN ARE REGISTERED EAGERLY, by one ReadDir per root per scan, rather
-// than waiting for a match to name them. A project directory that holds no
-// discoverable file today — the vendor created it and has not written the
-// transcript yet — has no match to be registered from, and it is the single
-// most likely directory in the tree to gain one.
-func (d *Discoverer) registerProjectsRoot(root string) {
-	projects := filepath.Join(root, "projects")
-	d.registerDir(projects)
-	entries, err := os.ReadDir(projects)
-	if err != nil {
-		// A config root with no projects directory yet is ordinary (a second
-		// account that has never been used), and any other failure is stated by
-		// the probe itself the moment it stats the root.
-		return
-	}
-	for _, entry := range entries {
-		if entry.IsDir() {
-			d.registerDir(filepath.Join(projects, entry.Name()))
-		}
-	}
-}
-
 // registerAncestors registers the directory a discovered file lives in and
 // every directory between it and boundary, EXCLUSIVE of boundary itself.
 func (d *Discoverer) registerAncestors(dir, boundary string) {

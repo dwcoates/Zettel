@@ -1,6 +1,7 @@
 package discover
 
 import (
+	"os"
 	"path/filepath"
 	"testing"
 )
@@ -24,7 +25,11 @@ func readMetaFixture(t *testing.T, body string) (Meta, error) {
 	t.Helper()
 	path := filepath.Join(t.TempDir(), "agent-abc.meta.json")
 	writeRaw(t, path, []byte(body))
-	return ReadMeta(path)
+	raw, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatalf("reading %s: %v", path, err)
+	}
+	return parseMeta(path, raw)
 }
 
 func TestReadMetaShapes(t *testing.T) {

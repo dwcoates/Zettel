@@ -1019,27 +1019,27 @@ func TestScanNeverLooksBelowTheSpoolRootsOtherEntries(t *testing.T) {
 	}
 }
 
-func TestSpoolPatternsChooseOneSpellingPerRoot(t *testing.T) {
+func TestTheSpoolRootsNamesChooseItsOneSpelling(t *testing.T) {
 	tests := []struct {
-		name       string
-		root       string
-		hasUIDDirs bool
-		want       []string
+		name  string
+		root  string
+		names []string
+		want  *level
 	}{
-		{name: "a parent holding uid dirs", root: "/scratch/spool", hasUIDDirs: true, want: []string{"/scratch/spool/claude-*/*/*/tasks/*.output"}},
-		{name: "the uid dir itself, named claude-<uid>", root: "/tmp/claude-501", want: []string{"/tmp/claude-501/*/*/tasks/*.output"}},
-		{name: "the uid dir itself, under any name", root: "/scratch/001", want: []string{"/scratch/001/*/*/tasks/*.output"}},
-		{name: "the system temp dir before any uid dir exists", root: "/tmp", want: []string{"/tmp/claude-*/*/*/tasks/*.output"}},
-		{name: "the system temp dir by its real path", root: "/private/tmp", want: []string{"/private/tmp/claude-*/*/*/tasks/*.output"}},
+		{name: "a parent holding uid dirs", root: "/scratch/spool", names: []string{"artr-1", "claude-501"}, want: uidParentLevel},
+		{name: "the uid dir itself, named claude-<uid>", root: "/tmp/claude-501", names: []string{"-Users-me"}, want: uidLevel},
+		{name: "the uid dir itself, under any name", root: "/scratch/001", names: []string{"-Users-me"}, want: uidLevel},
+		{name: "the system temp dir before any uid dir exists", root: "/tmp", names: []string{"artr-1"}, want: uidParentLevel},
+		{name: "the system temp dir by its real path", root: "/private/tmp", want: uidParentLevel},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			// Act
-			got := spoolPatternsFor(tt.root, tt.hasUIDDirs)
+			got := spoolRootLevel(tt.root, tt.names)
 
 			// Assert
-			if fmt.Sprint(got) != fmt.Sprint(tt.want) {
-				t.Fatalf("spoolPatternsFor(%q, %t) = %v, want %v", tt.root, tt.hasUIDDirs, got, tt.want)
+			if got != tt.want {
+				t.Fatalf("spoolRootLevel(%q, %v) chose the other spelling", tt.root, tt.names)
 			}
 		})
 	}
