@@ -3,6 +3,7 @@
 package integration
 
 import (
+	"regexp"
 	"testing"
 
 	conversationv1 "zettel/proto/conversation/v1"
@@ -15,6 +16,11 @@ import (
 
 	"connectrpc.com/connect"
 )
+
+// mintedSlug is the name the fake vendor answers a naming call with. Another
+// case of the shared daemon may hold that name when this one is minted, and
+// the daemon then numbers it.
+var mintedSlug = regexp.MustCompile("^" + regexp.QuoteMeta(harness.FakeClaudeMintedName) + `(-[0-9]+)?$`)
 
 // ---- Standard create ----
 
@@ -52,13 +58,17 @@ func TestCreateWorkspaceStandardDerivesTheSlugCreatesTheBranchAndSubmitsTheIniti
 		t.Fatalf("the repository's branches = %v, want a new branch cut off %q for the workspace", repo.Branches(), harness.DefaultBranch)
 	}
 
-	// Assert: a slug was derived.
+	// Assert: the slug is the one the headless naming call answered, and the
+	// branch carries it.
 	host := d.WatchHost(ws)
-	naming := harness.AwaitView(t, d.Ctx(), host, "a derived slug", func(r *zettelv1.WatchHostWorkspaceResponse) bool {
+	slug := harness.AwaitView(t, d.Ctx(), host, "a derived slug", func(r *zettelv1.WatchHostWorkspaceResponse) bool {
 		return r.GetHost().GetNaming().GetSlug() != ""
-	}).GetHost().GetNaming()
-	if naming.GetSlug() == "" {
-		t.Fatalf("the new workspace's naming.slug = %q, want a slug derived from the initial prompt", naming.GetSlug())
+	}).GetHost().GetNaming().GetSlug()
+	if !mintedSlug.MatchString(slug) {
+		t.Fatalf("the new workspace's naming.slug = %q, want the name the vendor answered, %q", slug, harness.FakeClaudeMintedName)
+	}
+	if !repo.HasBranch(slug) {
+		t.Fatalf("the repository's branches = %v, want the slug's own, %q", repo.Branches(), slug)
 	}
 
 	// Assert: the initial prompt was submitted, WORKSPACE_CREATED-attributed.
