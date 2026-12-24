@@ -119,14 +119,18 @@ func TestAReplayedFragmentKeepsNoFirstTextInstant(t *testing.T) {
 }
 
 func TestAnUnpublishedFirstTextIsForgotten(t *testing.T) {
-	// Arrange.
+	// Arrange: a fragment that adds nothing to its row carries an instant, and
+	// the unchanged row is not published.
 	h := newHarness(t)
+	h.prose("Hello", 0)
+	pubs := openTail(t, h)
+	h.prose("", firstTextAt)
 
 	// Act.
-	h.prose("Hello", firstTextAt)
+	h.prose(", world", 0)
 
 	// Assert.
-	if s := h.resolver.workspaces[testWorkspace]; s != nil && s.firstText != nil {
-		t.Fatalf("firstText = %+v, want nothing kept past the fragment", s.firstText)
+	if grown := <-pubs; grown.Row == nil || grown.FirstTextReceivedAtMs != 0 {
+		t.Fatalf("publication = %+v, want the grown row with no instant of a fragment before it", grown)
 	}
 }
