@@ -209,6 +209,46 @@ func TestPathSetWatchesAFileReplacedWhileItWasBeingRegistered(t *testing.T) {
 	}
 }
 
+func TestPathSetReportsEveryPathOfOneFile(t *testing.T) {
+	// Arrange: two names of one file, which inotify gives one registration.
+	path := aFile(t, t.TempDir())
+	other := path + ".link"
+	if err := os.Link(path, other); err != nil {
+		t.Fatalf("link: %v", err)
+	}
+	s := newPathSet(t, path, other)
+
+	// Act: a write, and another once one name is watched no more.
+	appendFile(t, path, "more")
+	first := map[string]error{}
+	for len(first) < 2 {
+		awaitReady(t, s)
+		changed, err := s.Take()
+		if err != nil {
+			t.Fatalf("Take: %v", err)
+		}
+		for name, refusal := range changed {
+			first[name] = refusal
+		}
+	}
+	s.Remove(path)
+	appendFile(t, path, "yet more")
+	second := takeReported(t, s, other)
+
+	// Assert
+	for name, refusal := range first {
+		if refusal != nil {
+			t.Errorf("%s was reported with %v, want its growth", name, refusal)
+		}
+	}
+	if err := second[other]; err != nil {
+		t.Errorf("the name left was reported with %v, want its growth", err)
+	}
+	if _, reported := second[path]; reported {
+		t.Error("a removed name was reported")
+	}
+}
+
 func TestPathSetAnswersARefusalAndTakesThePathAgain(t *testing.T) {
 	// Arrange: the host refuses the first look-up alone.
 	path := aFile(t, t.TempDir())

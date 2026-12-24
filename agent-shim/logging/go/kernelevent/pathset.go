@@ -194,6 +194,11 @@ func (s *PathSet) watch(path string) error {
 		}
 		s.w.Drop(reg)
 		reg, err = again, lookErr
+		if err == nil && reg == held {
+			// PATH is back at the file it had, which now carries this look's
+			// hold beside its own.
+			s.w.Drop(held)
+		}
 	}
 	if err != nil {
 		s.drop(path)
