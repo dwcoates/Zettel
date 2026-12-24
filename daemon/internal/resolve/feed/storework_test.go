@@ -6,6 +6,7 @@ import (
 	"slices"
 	"sync"
 	"testing"
+	"time"
 )
 
 func TestQueuedStoreWorkRunsOffTheLockOnceItIsReleased(t *testing.T) {
@@ -48,6 +49,61 @@ func TestQueuedStoreWorkRunsInTheOrderTheHoldsReleased(t *testing.T) {
 	if want := []string{"first/a", "first/b", "second/a", "second/b"}; !slices.Equal(order, want) {
 		t.Fatalf("order = %v, want %v", order, want)
 	}
+}
+
+// TestAHoldsWorkIsNotPassedByTheNextHoldsWork pins that a hold's work has its
+// place in the queue before the mutex is free: a long hold writes its record
+// after it released the mutex and before it runs its work, and the next hold
+// may release in between.
+func TestAHoldsWorkIsNotPassedByTheNextHoldsWork(t *testing.T) {
+	// Arrange: the first hold runs past its budget, and the record of it is
+	// where the second hold comes and goes.
+	m, clock, _ := newHeldMutex()
+	var order []string
+	step := func(name string) storeStep {
+		return func(storeHold) { order = append(order, name) }
+	}
+	released, secondDrains, secondHeld := false, false, false
+	m.report.now = func() time.Time {
+		if released && !m.Held() && !secondHeld {
+			secondHeld = true
+			m.Lock()
+			m.pending = append(m.pending, step("second"))
+			_, secondDrains = m.release()
+		}
+		return clock.now()
+	}
+	m.Lock()
+	m.pending = append(m.pending, step("first"))
+	clock.at = clock.at.Add(lockHoldBudget)
+	released = true
+
+	// Act.
+	m.Unlock()
+
+	// Assert.
+	if !secondHeld || secondDrains {
+		t.Fatalf("second hold taken = %v, told to drain = %v, want it taken and left to the first hold's drain", secondHeld, secondDrains)
+	}
+	if want := []string{"first", "second"}; !slices.Equal(order, want) {
+		t.Fatalf("order = %v, want %v", order, want)
+	}
+}
+
+func TestASettlesWorkWithNoDrainRunningPanics(t *testing.T) {
+	// Arrange.
+	m, _, _ := newHeldMutex()
+	m.Lock()
+	m.pending = append(m.pending, func(storeHold) {})
+	defer func() {
+		// Assert.
+		if recover() == nil {
+			t.Fatal("a settle released with no drain running did not panic")
+		}
+	}()
+
+	// Act.
+	m.unlockInDrain()
 }
 
 // TestAReleaseWaitsForItsBatchWhileAnotherGoroutineDrains pins that a caller

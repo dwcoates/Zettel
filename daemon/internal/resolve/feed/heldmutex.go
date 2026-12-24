@@ -69,9 +69,13 @@ func (m *heldMutex) Lock() {
 // the store work the hold queued, in release order, before it returns
 // (storework.go).
 func (m *heldMutex) Unlock() {
-	batch := m.release()
-	if batch != nil {
-		m.queue.submit(m.owner, batch)
+	batch, drains := m.release()
+	switch {
+	case batch == nil:
+	case drains:
+		m.queue.drain(m.owner)
+	default:
+		<-batch.done
 	}
 }
 
@@ -79,32 +83,34 @@ func (m *heldMutex) Unlock() {
 // it queued joins the drain already running, which runs it next, instead of
 // being waited on by the drainer itself.
 func (m *heldMutex) unlockInDrain() {
-	if batch := m.release(); batch != nil {
-		m.queue.enqueue(batch)
+	if _, drains := m.release(); drains {
+		panic("feed: a settle's store work was queued with no drain running it")
 	}
 }
 
 // release ends the hold and answers the store work it queued as a batch, nil
-// when it queued none. The rows it placed are recorded while the mutex is
-// still held, so two holds' placements are written in the order they were made.
-func (m *heldMutex) release() *storeBatch {
+// when it queued none, and whether the caller must drain the queue. Both are
+// settled while the mutex is still held: the rows the hold placed are recorded,
+// so two holds' placements are written in the order they were made, and its
+// batch takes its place in the queue, so the next hold's work can never pass it.
+func (m *heldMutex) release() (batch *storeBatch, drains bool) {
 	if placed := m.placed; len(placed) > 0 {
 		m.placed = nil
 		m.owner.recordPlaced(placed)
 	}
 	held := m.report.now().Sub(m.taken)
 	by := m.by[0]
-	var batch *storeBatch
 	if len(m.pending) > 0 {
 		batch = &storeBatch{steps: m.pending, done: make(chan struct{})}
 		m.pending = nil
+		drains = m.queue.place(batch)
 	}
 	m.held.Store(false)
 	m.Mutex.Unlock()
 	if held >= lockHoldBudget {
 		m.report.held(held, by)
 	}
-	return batch
+	return batch, drains
 }
 
 // Held reports whether the mutex is held right now, by anyone. THE RESOLVER

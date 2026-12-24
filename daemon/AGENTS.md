@@ -1307,9 +1307,9 @@ shell head's and Monitor call's tool-call card's FeedId the moment it first
 draws it, and again when it changes (`feed.Deps.EntryPlaced`, wired in
 `internal/turnpath` to `footer.OnEntryPlaced`). A subagent of a subagent lives on its
 parent's sub-feed, and only the feed knows that; the footer draws no row for
-it (see "The footer draws only the MAIN AGENT's live work"). The call runs under the feed's
-lock and takes the footer's, which is the same feed-then-footer order the fault
-path already takes. The footer never calls back into the feed. Each row's
+it (see "The footer draws only the MAIN AGENT's live work"). The call runs once
+the feed's lock is released, in the order the entries were placed and before the
+call that placed them returns. Each row's
 resolution change is recorded as `daemon.footer.jump_resolution`.
 
 A MONITOR's entry is its call's ordinary tool-call card (owner ruling,

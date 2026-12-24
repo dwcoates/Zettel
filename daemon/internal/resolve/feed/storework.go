@@ -60,8 +60,9 @@ func (r *resolver) afterUnlock(step storeStep) {
 }
 
 // storeQueue is the steps released holds queued, in release order, and
-// whether a goroutine is draining them. Its own mutex guards it, never the
-// resolver's.
+// whether a goroutine is draining them. Its own mutex guards it: it is taken
+// under the resolver's to place a batch, and the resolver's is never taken
+// under it.
 type storeQueue struct {
 	mu       sync.Mutex
 	batches  []*storeBatch
@@ -75,31 +76,17 @@ type storeBatch struct {
 	done  chan struct{}
 }
 
-// submit hands BATCH to the queue and returns once it has run: draining the
-// queue on this goroutine when no other goroutine is, else waiting for the
-// drainer to run it.
-func (q *storeQueue) submit(r *resolver, batch *storeBatch) {
-	q.mu.Lock()
-	q.batches = append(q.batches, batch)
-	if q.draining {
-		q.mu.Unlock()
-		<-batch.done
-		return
-	}
-	q.draining = true
-	q.mu.Unlock()
-	q.drain(r)
-}
-
-// enqueue hands BATCH to the queue a drain on this goroutine is already
-// running, which runs it after every batch before it.
-func (q *storeQueue) enqueue(batch *storeBatch) {
+// place puts BATCH at the end of the queue and answers whether the caller must
+// drain it: true when no goroutine is, which makes the caller the drainer. It
+// is called with the resolver's mutex held, so batches stand in the order the
+// holds released.
+func (q *storeQueue) place(batch *storeBatch) (drains bool) {
 	q.mu.Lock()
 	defer q.mu.Unlock()
-	if !q.draining {
-		panic("feed: a settle's store work was queued with no drain running it")
-	}
 	q.batches = append(q.batches, batch)
+	drains = !q.draining
+	q.draining = true
+	return drains
 }
 
 // drain runs every batch on the queue, in order, until it is empty. Exactly
