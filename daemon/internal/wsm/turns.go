@@ -377,6 +377,16 @@ func (s *store) HasTurns(ctx context.Context, id WorkspaceID) (bool, error) {
 	return has, nil
 }
 
+// HasTurnOfOrigin reports whether ID has ever recorded a turn of ORIGIN.
+func (s *store) HasTurnOfOrigin(ctx context.Context, id WorkspaceID, origin string) (bool, error) {
+	var has bool
+	err := s.read(ctx, "daemon.wsm.has_turn_of_origin", dlog.Context{"workspace": string(id), "origin": origin}, func(ctx context.Context) error {
+		return s.q(ctx).QueryRowContext(ctx,
+			`SELECT EXISTS (SELECT 1 FROM turns WHERE workspace_id = ? AND origin = ?)`, id, origin).Scan(&has)
+	})
+	return has, err
+}
+
 // openTurns loads the turns with no terminal, all-or-nothing.
 func openTurns(ctx context.Context, q sqlrows.Querier, id WorkspaceID) ([]Turn, error) {
 	return sqlrows.ListRows(ctx, q, `SELECT `+turnColumns+` FROM turns WHERE workspace_id = ? AND closed_at IS NULL ORDER BY started_at, id`, scanTurn, id)

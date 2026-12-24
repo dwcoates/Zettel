@@ -405,14 +405,17 @@ type fakeDB struct {
 	serviceRequestErr map[string]error
 	// onServiceRequestRead, when set, runs as a request's record is read.
 	onServiceRequestRead func()
-	putRequestErr        error
-	keyClaims            map[claimKey]*claimed
-	keyClaimErr          error
-	keyAcceptErr         error
-	keyAcceptedErr       error
-	keyClaimedErr        error
-	requestOfErr         error
-	turnErr              error
+	// afterCardAddressees, when set, runs as CardAddressees answers, so a test
+	// changes what the next read finds.
+	afterCardAddressees func()
+	putRequestErr       error
+	keyClaims           map[claimKey]*claimed
+	keyClaimErr         error
+	keyAcceptErr        error
+	keyAcceptedErr      error
+	keyClaimedErr       error
+	requestOfErr        error
+	turnErr             error
 	// refusePlacementErr is the registry's answer to RefusePlacement, and
 	// placementChecks records every placement it was asked about.
 	refusePlacementErr error
@@ -1523,6 +1526,9 @@ func (d *fakeDB) CardAddressees(context.Context, wsm.IntakeCard) (wsm.CardAddres
 	if out.OpenIntake != nil && slices.Contains(d.forgotten, *out.OpenIntake) {
 		out.OpenIntake = nil
 	}
+	if d.afterCardAddressees != nil {
+		d.afterCardAddressees()
+	}
 	return out, d.cardAddresseesErr
 }
 
@@ -2208,6 +2214,27 @@ func (d *fakeDB) HasTurns(_ context.Context, id ids.WorkspaceID) (bool, error) {
 		}
 	}
 	return false, nil
+}
+
+// HasTurnOfOrigin answers off the same recorded turns as HasTurns, and fails
+// with it.
+func (d *fakeDB) HasTurnOfOrigin(_ context.Context, id ids.WorkspaceID, origin string) (bool, error) {
+	if d.hasTurnsErr != nil {
+		return false, d.hasTurnsErr
+	}
+	return slices.ContainsFunc(d.putTurns, func(t wsm.Turn) bool { return t.Workspace == id && t.Origin == origin }), nil
+}
+
+// ClaimServiceRequest records WS for the request unless one is recorded already.
+func (d *fakeDB) ClaimServiceRequest(_ context.Context, service, request string, ws ids.WorkspaceID) (bool, error) {
+	if d.putRequestErr != nil {
+		return false, d.putRequestErr
+	}
+	if _, ok := d.serviceRequests[[2]string{service, request}]; ok {
+		return false, nil
+	}
+	d.recordRequest(service, request, ws)
+	return true, nil
 }
 
 // RecentConversationPrompts answers the scripted rows, truncated to the most

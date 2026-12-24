@@ -5,7 +5,6 @@ import (
 	"errors"
 	"fmt"
 	"sync"
-	"time"
 
 	"connectrpc.com/connect"
 
@@ -15,6 +14,7 @@ import (
 
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
+	"zettel/daemon/internal/inflight"
 	"zettel/daemon/internal/prompthandler"
 	"zettel/daemon/internal/publish"
 	"zettel/daemon/internal/replyquote"
@@ -24,15 +24,6 @@ import (
 )
 
 const opResponseQuestion = "daemon.server.response_question"
-
-// defaultCardQuestionBound bounds handing one card's question over, whose long
-// case is creating an intake workspace. MEASURED from the daemon's records of 113
-// creates, 2026-12-21 to 2026-12-24, from the worktree step's start to the
-// created workspace: median 10.7s, p90 45.6s, slowest healthy 99.1s, on a host
-// busy with other workspaces' work. Four minutes is 2.4 times the slowest. A
-// second question about one card waits out the first's create inside its own
-// bound and then only sends, so its slowest healthy case is the same create's.
-const defaultCardQuestionBound = 4 * time.Minute
 
 // A QUESTION ABOUT A CARD of the feed (a final response's first, every card's
 // since 2026-11-09). The daemon is the only holder of each workspace's question (endpoint_ask_about_response.proto): the webapp's
@@ -270,7 +261,7 @@ func (s *server) submitQuestion(
 			NotFound: true,
 		}))))
 	}
-	handed, err := s.handQuestion(ctx, subject, row, card, req.GetIdempotencyKey(), req.GetSaid())
+	handed, err := s.handQuestionDetached(ctx, subject, row, card, req.GetIdempotencyKey(), req.GetSaid())
 	if err != nil {
 		return s.handOffFailed(subject, resp, err)
 	}
@@ -286,45 +277,56 @@ func (s *server) submitQuestion(
 	return connect.NewResponse(resp), nil
 }
 
+// handQuestionDetached is handQuestion for a caller that may hang up: the
+// hand-off runs on its own, and the caller is answered when it ends or when the
+// caller leaves, whichever is first.
+//
+// THE HAND-OFF OUTLIVES THE CALL AND ENDS WITH THE DAEMON. The editor hangs up
+// after 10s, which used to cancel a slow create and undo it. A stand-down that
+// ends the daemon ends the hand-off. An asker moved to another daemon meanwhile
+// is covered by what the hand-off records (workspace.Verbs.AskAboutCard), never
+// by this wait: the intake's insert is refused a second time for one request, so
+// of two daemons trying one send only one makes a workspace. The caller is not
+// kept once it has left, so a request nobody waits for never holds up the
+// daemon's exit.
+func (s *server) handQuestionDetached(ctx context.Context, subject resolved, row *frontendv1.FeedId, card feed.CardText, key string, said *conversationv1.UserSaid) (workspace.CardQuestionAnswer, error) {
+	var (
+		handed workspace.CardQuestionAnswer
+		err    error
+	)
+	life, cancel := s.backgroundContext(ctx)
+	ended := make(chan struct{})
+	inflight.ForWorkspace(string(subject.Record.ID)).Go(func() {
+		defer close(ended)
+		defer cancel()
+		handed, err = s.handQuestion(life, subject, row, card, key, said)
+	})
+	select {
+	case <-ended:
+		return handed, err
+	case <-ctx.Done():
+		return workspace.CardQuestionAnswer{}, fmt.Errorf("the caller left while the question of %s was handed over: %w", subject.Record.ID, ctx.Err())
+	}
+}
+
 // handQuestion hands the question SUBJECT's person asked about ROW, which reads
 // as CARD, in the words SAID, to the workspace answering that card's questions,
-// under the send's KEY.
+// under the send's KEY. CTX is the daemon's own (backgroundContext), never a
+// request's.
 func (s *server) handQuestion(ctx context.Context, subject resolved, row *frontendv1.FeedId, card feed.CardText, key string, said *conversationv1.UserSaid) (workspace.CardQuestionAnswer, error) {
 	ws := subject.Record.ID
 	question := questionPrompt(card, s.saidText(subject.Log, "said", said))
+	// THE PROMPT IS RECORDED A QUESTION BEFORE ITS KEY IS CLAIMED, so no later
+	// try of it is taken for a prompt that was submitted to the asker.
+	if err := s.deps.Verbs.BeginCardQuestion(ctx, ws, key); err != nil {
+		return workspace.CardQuestionAnswer{}, err
+	}
 	var handed workspace.CardQuestionAnswer
 	// THE KEY IS THE ASKER'S CLAIM for the whole hand-off, as an ordinary
 	// prompt's is for its delivery, so another try of this send waits for this
 	// one and is then a duplicate, never a prompt to the asker.
 	err := s.deps.Prompts.HandOff(ctx, ws, key, func() (bool, error) {
-		// THE HAND-OFF OUTLIVES THE CALL AND ENDS WITH THE DAEMON. The editor
-		// hangs up after 10s, which used to cancel a slow create and undo it.
-		// A stand-down that ends the daemon ends this context. An asker moved to
-		// another daemon meanwhile is covered by what AskAboutCard records, never
-		// by this wait: the intake's insert is refused a second time for one
-		// request, so of two daemons trying one send only one makes a workspace.
-		life, cancel := s.backgroundContext(ctx)
-		defer cancel()
-		// IT HOLDS THE CREATE GATE THROUGHOUT, so a daemon standing down waits for
-		// all of it, the undo of a half-made intake and the send to an addressee
-		// as much as a create. The bound starts once the gate lets it in: how
-		// long a stand-down lasts is no part of what it measures.
-		life, release, err := s.deps.Creates.Hold(life)
-		if err != nil {
-			subject.Log.Info(opResponseQuestion, "the daemon stood down before the question was handed over; nothing was begun", dlog.Context{
-				"row": row.GetValue(), "cause": err.Error(),
-			})
-			return false, err
-		}
-		defer release()
-		life, cancel = context.WithTimeout(life, s.cardQuestionBound)
-		defer cancel()
-		answer, err := s.deps.Verbs.AskAboutCard(life, wsm.IntakeCard{Asker: ws, Row: row.GetValue()}, key, question, s.cardQuestionSend(subject, key, question))
-		if err != nil && errors.Is(life.Err(), context.DeadlineExceeded) {
-			subject.Log.Error(opResponseQuestion, "handing the question over ran past its bound; it was stopped", dlog.WithCause(dlog.Context{
-				"row": row.GetValue(), "bound_ms": s.cardQuestionBound.Milliseconds(),
-			}, err))
-		}
+		answer, err := s.deps.Verbs.AskAboutCard(ctx, wsm.IntakeCard{Asker: ws, Row: row.GetValue()}, key, question, s.cardQuestionSend(subject, key, question))
 		handed = answer
 		return err == nil && answer.Refused == nil, err
 	})

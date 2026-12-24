@@ -328,6 +328,35 @@ func TestHasTurnsIsTrueForAClosedTurn(t *testing.T) {
 	}
 }
 
+func TestHasTurnOfOriginReadsOnlyThatOriginsTurnsOfTheWorkspace(t *testing.T) {
+	// Arrange
+	s, _ := testStore(t)
+	made, prompted := testWorkspace(t, s), testWorkspaceNamed(t, s, "prompted")
+	for ws, origin := range map[WorkspaceID]string{made.ID: "created", prompted.ID: "emacs"} {
+		if err := s.PutTurn(context.Background(), Turn{ID: NewTurnID(), Workspace: ws, Origin: origin, StartedAt: instant}); err != nil {
+			t.Fatalf("PutTurn: %v", err)
+		}
+	}
+	for _, tc := range []struct {
+		name string
+		ws   WorkspaceID
+		want bool
+	}{
+		{name: "a workspace with a turn of the origin", ws: made.ID, want: true},
+		{name: "a workspace with another origin's turn", ws: prompted.ID},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			// Act
+			got, err := s.HasTurnOfOrigin(context.Background(), tc.ws, "created")
+
+			// Assert
+			if err != nil || got != tc.want {
+				t.Fatalf("HasTurnOfOrigin = (%v, %v), want %v", got, err, tc.want)
+			}
+		})
+	}
+}
+
 func TestHasTurnsIsScopedPerWorkspace(t *testing.T) {
 	// Arrange: another workspace's turn is not this workspace's engagement.
 	s, _ := testStore(t)

@@ -33,7 +33,7 @@ import (
 //   - THE WATCHER'S CREATES (`service_requests`), each request id stored in
 //     the transaction that inserts its workspace, so a repeated request
 //     answers the workspace the first one made. A feed card's question is
-//     recorded there too (ServiceCardIntake, ServiceCardQuestion), so one
+//     recorded there too (ServiceCardIntake and the two beside it), so one
 //     send of it reaches one workspace however often it is tried.
 //
 // THE DAEMON READS THE WATCHER'S FILE through a read-only attach of each
@@ -93,6 +93,10 @@ const (
 	// ServiceCardQuestion names the workspace already addressing the card
 	// that a question was sent to.
 	ServiceCardQuestion = "card-question"
+	// ServiceCardQuestionBegun marks a prompt as a question whose hand-off was
+	// begun, recorded for the asker before anything of it is done
+	// (workspace.Verbs.BeginCardQuestion).
+	ServiceCardQuestionBegun = "card-question-begun"
 )
 
 // WithWatcherFile names the Watcher service's state file, which every

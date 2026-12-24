@@ -5,7 +5,6 @@ import (
 	"errors"
 	"strings"
 	"testing"
-	"time"
 
 	"connectrpc.com/connect"
 
@@ -16,7 +15,6 @@ import (
 
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
-	"zettel/daemon/internal/prompthandler"
 	"zettel/daemon/internal/replyquote"
 	"zettel/daemon/internal/resolve/feed"
 	"zettel/daemon/internal/workspace"
@@ -638,111 +636,94 @@ func TestARefusedQuestionLeavesItsKeyFree(t *testing.T) {
 	}
 }
 
-func TestAQuestionsHandOffOutlivesItsCaller(t *testing.T) {
-	// Arrange: the caller has hung up.
+func TestAQuestionsHandOffOutlivesItsCallerWhichIsNotKept(t *testing.T) {
+	// Arrange: the hand-off is under way until the test lets it end.
 	h := newHarness(t)
 	withAskable(h)
 	withQuestionIntake(h)
+	begun, let, ended := make(chan struct{}), make(chan struct{}), make(chan error, 1)
+	h.Verbs.duringIntakeQuestion = func(ctx context.Context) error {
+		close(begun)
+		<-let
+		ended <- ctx.Err()
+		return nil
+	}
 	ask(t, h, "row-1")
 	ctx, hangUp := context.WithCancel(context.Background())
+	answered := make(chan error, 1)
+	go func() {
+		_, err := h.Server.(*server).SubmitPrompt(ctx, connect.NewRequest(submitRequest()))
+		answered <- err
+	}()
+	<-begun
+
+	// Act: the caller hangs up while the hand-off runs.
 	hangUp()
-
-	// Act
-	resp, err := h.Server.(*server).SubmitPrompt(ctx, connect.NewRequest(submitRequest()))
-
-	// Assert
-	if err != nil || resp.Msg.GetSuccess().GetQuestionSent() == nil {
-		t.Fatalf("SubmitPrompt = %v, %v; want the question handed over", resp, err)
-	}
-	if h.Verbs.intakeQuestionCtxErr != nil || !h.Verbs.intakeQuestionBounded {
-		t.Fatalf("the hand-off's context: %v, bounded %v; want it live and bounded", h.Verbs.intakeQuestionCtxErr, h.Verbs.intakeQuestionBounded)
-	}
-}
-
-func TestAQuestionsHandOffIsStopped(t *testing.T) {
-	const overran = "handing the question over ran past its bound; it was stopped"
-	tests := []struct {
-		name       string
-		arrange    func(s *server)
-		wantRecord bool
-	}{
-		{name: "past its bound, with a record", arrange: func(s *server) { s.cardQuestionBound = time.Nanosecond }, wantRecord: true},
-		{name: "with the daemon", arrange: func(s *server) { s.cancel() }},
-	}
-	for _, tc := range tests {
-		t.Run(tc.name, func(t *testing.T) {
-			// Arrange
-			h := newHarness(t)
-			withAskable(h)
-			log := dlog.NewTestLogger()
-			h.Surfaces.workspace = log
-			h.Verbs.intakeQuestionHangs = true
-			ask(t, h, "row-1")
-			tc.arrange(h.Server.(*server))
-
-			// Act
-			_, err := h.Server.(*server).SubmitPrompt(context.Background(), connect.NewRequest(submitRequest()))
-
-			// Assert
-			if err == nil {
-				t.Fatal("SubmitPrompt succeeded")
-			}
-			if _, ok := dlog.FindRecord(log.Records(), dlog.RecordQuery{Level: dlog.LevelError, Operation: opResponseQuestion, Message: overran}); ok != tc.wantRecord {
-				t.Fatalf("the overrun recorded %v, want %v; records = %+v", ok, tc.wantRecord, log.Records())
-			}
-		})
-	}
-}
-
-func TestAQuestionsHandOffWaitsForTheCreateGateOutsideItsBound(t *testing.T) {
-	// Arrange: a stand-down has shut the gate, and the bound is over as soon as
-	// it starts.
-	h := newHarness(t)
-	withAskable(h)
-	withQuestionIntake(h)
-	h.Verbs.creates = h.Creates
-	h.Server.(*server).cardQuestionBound = time.Nanosecond
-	h.Creates.Close("")
-
-	// Act: the stand-down is abandoned.
-	_, err := h.Server.SubmitHeld(context.Background(), heldPrompt(h, heldQuestionAbout("row-1")))
-	h.Creates.Reopen()
+	err := <-answered
+	close(let)
 
 	// Assert
-	var running *prompthandler.InFlightError
-	if !errors.As(err, &running) {
-		t.Fatalf("SubmitHeld = %v, want the hand-off running", err)
+	if connect.CodeOf(err) != connect.CodeCanceled {
+		t.Fatalf("SubmitPrompt = %v, want the caller let go as canceled", err)
 	}
-	<-running.Done
-	if len(h.Verbs.intakeQuestions) != 1 {
-		t.Fatalf("questions = %+v, want one handed over once the gate reopened", h.Verbs.intakeQuestions)
-	}
-	if !h.Verbs.intakeQuestionGated {
-		t.Fatal("the hand-off held no ticket of the create gate")
-	}
-	if got := h.Creates.InFlight(); got != 0 {
-		t.Fatalf("%d tickets held after the hand-off, want none", got)
+	if err := <-ended; err != nil {
+		t.Fatalf("the hand-off's context ended with its caller: %v", err)
 	}
 }
 
-func TestAQuestionsHandOffNeverBeginsInADaemonThatStoodDown(t *testing.T) {
+func TestAQuestionsHandOffEndsWithTheDaemon(t *testing.T) {
 	// Arrange
 	h := newHarness(t)
 	withAskable(h)
-	log := dlog.NewTestLogger()
-	h.Surfaces.workspace = log
+	h.Verbs.duringIntakeQuestion = func(ctx context.Context) error {
+		h.Server.(*server).cancel()
+		<-ctx.Done()
+		return ctx.Err()
+	}
 	ask(t, h, "row-1")
-	h.Creates.Close("")
-	h.Server.(*server).cancel()
 
 	// Act
 	_, err := h.Server.(*server).SubmitPrompt(context.Background(), connect.NewRequest(submitRequest()))
 
 	// Assert
-	if err == nil || len(h.Verbs.intakeQuestions) != 0 {
-		t.Fatalf("SubmitPrompt = %v with questions %+v, want a failure and none handed over", err, h.Verbs.intakeQuestions)
+	if err == nil || len(h.Prompts.handOffs) != 0 {
+		t.Fatalf("SubmitPrompt = %v with keys taken %v, want a failure and the key free", err, h.Prompts.handOffs)
 	}
-	if _, ok := dlog.FindRecord(log.Records(), dlog.RecordQuery{Level: dlog.LevelInfo, Operation: opResponseQuestion, Message: "the daemon stood down before the question was handed over; nothing was begun"}); !ok {
-		t.Fatalf("want an INFO %s record, got %+v", opResponseQuestion, log.Records())
+}
+
+func TestAPromptIsRecordedAQuestionBeforeItIsHandedOver(t *testing.T) {
+	// Arrange
+	h := newHarness(t)
+	withAskable(h)
+	withQuestionIntake(h)
+	recorded := false
+	h.Verbs.duringIntakeQuestion = func(context.Context) error {
+		recorded = h.Verbs.questionsBegun["k1"]
+		return nil
+	}
+	ask(t, h, "row-1")
+
+	// Act
+	_, err := h.Client.SubmitPrompt(context.Background(), connect.NewRequest(submitRequest()))
+
+	// Assert
+	if err != nil || !recorded {
+		t.Fatalf("SubmitPrompt = %v with the question recorded %v, want it recorded as the hand-off began", err, recorded)
+	}
+}
+
+func TestAPromptThatCannotBeRecordedAQuestionIsNotHandedOver(t *testing.T) {
+	// Arrange
+	h := newHarness(t)
+	withAskable(h)
+	h.Verbs.beginQuestionErr = errors.New("the store is gone")
+	ask(t, h, "row-1")
+
+	// Act
+	_, err := h.Server.(*server).SubmitPrompt(context.Background(), connect.NewRequest(submitRequest()))
+
+	// Assert
+	if !errors.Is(err, h.Verbs.beginQuestionErr) || len(h.Verbs.intakeQuestions) != 0 || len(h.Prompts.handOffs) != 0 {
+		t.Fatalf("SubmitPrompt = %v with questions %+v and keys %v, want the failure and nothing begun", err, h.Verbs.intakeQuestions, h.Prompts.handOffs)
 	}
 }

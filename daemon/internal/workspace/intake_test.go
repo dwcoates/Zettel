@@ -8,6 +8,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	conversationv1 "zettel/proto/conversation/v1"
 	zettelv1 "zettel/proto/zettel/v1"
@@ -671,7 +672,10 @@ func TestAskAboutCardTriedAgainFindsTheIntakeThatHasItsQuestion(t *testing.T) {
 		}, wantPrompts: 2},
 		{name: "a daemon from before first prompts were claimed made it", since: func(_ *testing.T, f *fixture, intake ids.WorkspaceID) {
 			delete(f.db.keyClaims, claimKey{intake, intakePromptKey})
-			f.db.putTurns = append(f.db.putTurns, wsm.Turn{ID: "turn-old", Workspace: intake, Text: "why"})
+			f.db.putTurns = append(f.db.putTurns, wsm.Turn{
+				ID: "turn-old", Workspace: intake, Text: "why",
+				Origin: conversationv1.PromptOrigin_PROMPT_ORIGIN_WORKSPACE_CREATED.String(),
+			})
 		}, wantPrompts: 1},
 		{name: "the acceptance was never recorded and the intake has finished", since: func(t *testing.T, f *fixture, intake ids.WorkspaceID) {
 			recordFirstTurn(t, f, intake)
@@ -717,6 +721,13 @@ func TestAskAboutCardTriedAgainReplacesAnIntakeNeverHandedItsQuestion(t *testing
 	}{
 		{name: "the first try died before the prompt's claim", since: func(f *fixture, intake ids.WorkspaceID) {
 			delete(f.db.keyClaims, claimKey{intake, intakePromptKey})
+		}},
+		{name: "the first try died before the prompt's claim, and somebody else prompted the intake since", since: func(f *fixture, intake ids.WorkspaceID) {
+			delete(f.db.keyClaims, claimKey{intake, intakePromptKey})
+			f.db.putTurns = append(f.db.putTurns, wsm.Turn{
+				ID: "turn-other", Workspace: intake, Text: "what are you doing",
+				Origin: conversationv1.PromptOrigin_PROMPT_ORIGIN_USER_SENT.String(),
+			})
 		}},
 		{name: "the first try died between the claim and the queue", since: func(f *fixture, intake ids.WorkspaceID) {
 			f.db.keyClaims[claimKey{intake, intakePromptKey}].accepted = false
@@ -795,6 +806,183 @@ func TestAskAboutCardSettlesTheOpenIntakeBeforeItHandsItAnotherQuestion(t *testi
 				t.Fatal("the second question was handed to an intake whose own question is not certain")
 			}
 		})
+	}
+}
+
+func TestAskAboutCardNeverHandsAQuestionToAnIntakeItDidNotSettle(t *testing.T) {
+	// Arrange: the workspace doing the card's work closes right after the intake
+	// was left unsettled for it, and the intake was never handed its question.
+	f, _ := questionFixture(t)
+	first := askOnce(t, f)
+	f.db.keyClaims[claimKey{first.ID, intakePromptKey}].accepted = false
+	work := addressee(t, f, "w-work", "card-work")
+	f.db.cardAddressees = wsm.CardAddressees{Work: &work.ID, OpenIntake: &first.ID}
+	f.db.afterCardAddressees = func() { f.db.cardAddressees.Work = nil }
+	sent := &cardSend{}
+
+	// Act
+	answer, err := f.verbs.AskAboutCard(context.Background(), questionCard, "k2", "and why not", sent.send)
+
+	// Assert
+	if err != nil {
+		t.Fatalf("AskAboutCard: %v", err)
+	}
+	if len(sent.to) != 0 || !slices.Contains(f.db.forgotten, first.ID) || answer.Recipient.ID == first.ID {
+		t.Fatalf("answered %s, sent to %+v, undone %v; want the unsettled intake %s undone and another made", answer.Recipient.ID, sent.to, f.db.forgotten, first.ID)
+	}
+	if _, ok := dlog.FindRecord(f.log.logger.Records(), dlog.RecordQuery{Level: dlog.LevelInfo, Operation: opIntake, Message: "the workspace doing the card's work closed as the question was handed over; its open intake is settled first"}); !ok {
+		t.Fatalf("want the late close recorded, got %+v", f.log.logger.Records())
+	}
+}
+
+func TestAskAboutCardSendsToAnAddresseeWhileTheCreateGateIsShut(t *testing.T) {
+	// Arrange
+	f, _ := questionFixture(t)
+	work := addressee(t, f, "w-work", "card-work")
+	f.db.cardAddressees = wsm.CardAddressees{Work: &work.ID}
+	f.creates.Close("")
+	sent := &cardSend{}
+
+	// Act: the gate never opens again.
+	answer, err := f.verbs.AskAboutCard(context.Background(), questionCard, "k1", "why", sent.send)
+
+	// Assert
+	if err != nil || answer.Recipient.ID != work.ID || len(sent.to) != 1 {
+		t.Fatalf("AskAboutCard = (%+v, %v), sent to %+v; want it sent to %s", answer, err, sent.to, work.ID)
+	}
+}
+
+// gateWait is the record of a question that waits for the create gate.
+var gateWait = dlog.RecordQuery{Level: dlog.LevelInfo, Operation: opIntake, Message: "handing the card's question over makes or undoes a workspace, and the daemon is standing down; it waits until creates are admitted again"}
+
+func TestAskAboutCardStartsOverOnceTheCreateGateLetsItIn(t *testing.T) {
+	tests := []struct {
+		name string
+		// meanwhile is what became true while the question waited.
+		meanwhile   func(f *fixture, work ids.WorkspaceID)
+		wantCreated int
+		wantSent    int
+	}{
+		{name: "and makes the intake", meanwhile: func(*fixture, ids.WorkspaceID) {}, wantCreated: 1},
+		{name: "and sends to a workspace that took the card up meanwhile", meanwhile: func(f *fixture, work ids.WorkspaceID) {
+			f.db.cardAddressees = wsm.CardAddressees{Work: &work}
+		}, wantSent: 1},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange: the first pass finds the gate shut and nobody addressing the
+			// card; the stand-down is abandoned as it learns that.
+			f, _ := questionFixture(t)
+			work := addressee(t, f, "w-work", "card-work")
+			f.creates.Close("")
+			looks := 0
+			f.db.afterCardAddressees = func() {
+				// The pass reads them to settle the intake, then to hand over.
+				if looks++; looks == 2 {
+					f.creates.Reopen()
+					tt.meanwhile(f, work.ID)
+				}
+			}
+			sent := &cardSend{}
+
+			// Act
+			_, err := f.verbs.AskAboutCard(context.Background(), questionCard, "k1", "why", sent.send)
+
+			// Assert
+			if err != nil || len(f.git.created) != tt.wantCreated || len(sent.to) != tt.wantSent {
+				t.Fatalf("AskAboutCard = %v with %d creates and %d sends, want %d and %d", err, len(f.git.created), len(sent.to), tt.wantCreated, tt.wantSent)
+			}
+			if _, ok := dlog.FindRecord(f.log.logger.Records(), gateWait); !ok {
+				t.Fatalf("want the wait recorded, got %+v", f.log.logger.Records())
+			}
+			if got := f.creates.InFlight(); got != 0 {
+				t.Fatalf("%d tickets held after the hand-off, want none", got)
+			}
+		})
+	}
+}
+
+func TestAskAboutCardMakesAndUndoesNothingInADaemonThatStoodDown(t *testing.T) {
+	tests := []struct {
+		name    string
+		arrange func(t *testing.T, f *fixture)
+	}{
+		{name: "with no workspace addressing the card", arrange: func(*testing.T, *fixture) {}},
+		{name: "with an intake never handed its question", arrange: func(t *testing.T, f *fixture) {
+			delete(f.db.keyClaims, claimKey{askOnce(t, f).ID, intakePromptKey})
+		}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange
+			f, _ := questionFixture(t)
+			tt.arrange(t, f)
+			created := len(f.git.created)
+			f.creates.Close("")
+			ctx, end := context.WithCancel(context.Background())
+			end()
+
+			// Act
+			_, err := f.verbs.AskAboutCard(ctx, questionCard, "k1", "why", (&cardSend{}).send)
+
+			// Assert
+			if !errors.Is(err, context.Canceled) || len(f.git.created) != created || len(f.db.forgotten) != 0 {
+				t.Fatalf("AskAboutCard = %v with %d creates more and %v undone, want nothing begun", err, len(f.git.created)-created, f.db.forgotten)
+			}
+			if _, ok := dlog.FindRecord(f.log.logger.Records(), gateWait); !ok {
+				t.Fatalf("want the wait recorded, got %+v", f.log.logger.Records())
+			}
+			if !f.mutable(t).intakeCards.For(questionCard).TryLock() {
+				t.Fatal("the card stayed held after its try")
+			}
+		})
+	}
+}
+
+func TestAskAboutCardIsStopped(t *testing.T) {
+	tests := []struct {
+		name       string
+		arrange    func(v *verbs, end func())
+		wantRecord bool
+	}{
+		{name: "past its bound, with a record", arrange: func(v *verbs, _ func()) { v.cardQuestionBound = time.Nanosecond }, wantRecord: true},
+		{name: "with the daemon", arrange: func(_ *verbs, end func()) { end() }},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange: the send answers only once its context ends.
+			f, _ := questionFixture(t)
+			work := addressee(t, f, "w-work", "card-work")
+			f.db.cardAddressees = wsm.CardAddressees{Work: &work.ID}
+			ctx, end := context.WithCancel(context.Background())
+			defer end()
+			tt.arrange(f.mutable(t), end)
+			send := func(ctx context.Context, _ wsm.Workspace) (*zettelv1.SubmitPromptError, error) {
+				<-ctx.Done()
+				return nil, ctx.Err()
+			}
+
+			// Act
+			_, err := f.verbs.AskAboutCard(ctx, questionCard, "k1", "why", send)
+
+			// Assert
+			if err == nil {
+				t.Fatal("AskAboutCard succeeded")
+			}
+			if _, ok := dlog.FindRecord(f.log.logger.Records(), dlog.RecordQuery{Level: dlog.LevelError, Operation: opIntake, Message: "handing the card's question over ran past its bound; it was stopped"}); ok != tt.wantRecord {
+				t.Fatalf("the overrun recorded %v, want %v; records = %+v", ok, tt.wantRecord, f.log.logger.Records())
+			}
+		})
+	}
+}
+
+func TestTheCardQuestionBoundDefaultsToTheMeasuredWindow(t *testing.T) {
+	// Arrange / Act
+	f := newFixture(t)
+
+	// Assert
+	if got := f.verbs.(*verbs).cardQuestionBound; got != DefaultCardQuestionBound {
+		t.Fatalf("cardQuestionBound = %v, want DefaultCardQuestionBound %v", got, DefaultCardQuestionBound)
 	}
 }
 
@@ -916,7 +1104,7 @@ func TestAskAboutCardStopsWhereItCannotTellWhoHasTheQuestion(t *testing.T) {
 		{name: "whether the intake's first prompt was claimed cannot be read", arrange: afterIntake(func(_ *testing.T, f *fixture, _ ids.WorkspaceID) {
 			f.db.keyClaimedErr = errFake
 		}), operation: opIntake},
-		{name: "whether an unclaimed intake has taken a turn cannot be read", arrange: afterIntake(func(_ *testing.T, f *fixture, intake ids.WorkspaceID) {
+		{name: "whether an unclaimed intake has its creating turn cannot be read", arrange: afterIntake(func(_ *testing.T, f *fixture, intake ids.WorkspaceID) {
 			delete(f.db.keyClaims, claimKey{intake, intakePromptKey})
 			f.db.hasTurnsErr = errFake
 		}), operation: opIntake},
@@ -1135,28 +1323,29 @@ func TestATryOfARequestWaitsForTheOneStillMakingItsIntake(t *testing.T) {
 	}
 }
 
-func TestCardQuestionBegunSaysWhetherTheSendWasBeingHandedOver(t *testing.T) {
+func TestCardQuestionBegunSaysWhetherTheSendWasRecordedAQuestion(t *testing.T) {
 	tests := []struct {
-		name    string
-		service string
-		request string
-		want    bool
+		name  string
+		asker ids.WorkspaceID
+		key   string
+		want  bool
 	}{
-		{name: "to an intake", service: wsm.ServiceCardIntake, request: cardQuestionRequest("w1", "k1"), want: true},
-		{name: "to an addressee", service: wsm.ServiceCardQuestion, request: cardQuestionRequest("w1", "k1"), want: true},
-		{name: "another send's record", service: wsm.ServiceCardIntake, request: cardQuestionRequest("w1", "k2")},
-		{name: "another workspace's record", service: wsm.ServiceCardIntake, request: cardQuestionRequest("w2", "k1")},
+		{name: "the send recorded", asker: "w1", key: "k1", want: true},
+		{name: "another send", asker: "w1", key: "k2"},
+		{name: "another workspace's send", asker: "w2", key: "k1"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			// Arrange
+			// Arrange: a second record of one send changes nothing.
 			f, _ := questionFixture(t)
-			if err := f.db.PutServiceRequest(context.Background(), tt.service, tt.request, "w9"); err != nil {
-				t.Fatalf("arrange PutServiceRequest: %v", err)
+			for range 2 {
+				if err := f.verbs.BeginCardQuestion(context.Background(), "w1", "k1"); err != nil {
+					t.Fatalf("arrange BeginCardQuestion: %v", err)
+				}
 			}
 
 			// Act
-			got, err := f.verbs.CardQuestionBegun(context.Background(), "w1", "k1")
+			got, err := f.verbs.CardQuestionBegun(context.Background(), tt.asker, tt.key)
 
 			// Assert
 			if err != nil || got != tt.want {
@@ -1166,23 +1355,35 @@ func TestCardQuestionBegunSaysWhetherTheSendWasBeingHandedOver(t *testing.T) {
 	}
 }
 
-func TestCardQuestionBegunWhoseRecordCannotBeReadFailsAndIsLogged(t *testing.T) {
-	for _, service := range []string{wsm.ServiceCardIntake, wsm.ServiceCardQuestion} {
-		t.Run(service, func(t *testing.T) {
+func TestAQuestionsRecordThatFailsIsAnsweredAndLogged(t *testing.T) {
+	tests := []struct {
+		name string
+		try  func(f *fixture) error
+	}{
+		{name: "as it is written", try: func(f *fixture) error {
+			f.db.putRequestErr = errFake
+			return f.verbs.BeginCardQuestion(context.Background(), "w1", "k1")
+		}},
+		{name: "as it is read", try: func(f *fixture) error {
+			f.db.serviceRequestErr = map[string]error{wsm.ServiceCardQuestionBegun: errFake}
+			_, err := f.verbs.CardQuestionBegun(context.Background(), "w1", "k1")
+			return err
+		}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
 			// Arrange
 			f, _ := questionFixture(t)
-			broken := errors.New("the store is gone")
-			f.db.serviceRequestErr = map[string]error{service: broken}
 
 			// Act
-			_, err := f.verbs.CardQuestionBegun(context.Background(), "w1", "k1")
+			err := tt.try(f)
 
 			// Assert
-			if !errors.Is(err, broken) {
-				t.Fatalf("CardQuestionBegun = %v, want the read's failure", err)
+			if !errors.Is(err, errFake) {
+				t.Fatalf("the try = %v, want the record's failure", err)
 			}
-			if _, ok := dlog.FindRecord(f.log.logger.Records(), dlog.RecordQuery{Level: dlog.LevelError, Operation: opIntake}); !ok {
-				t.Fatalf("records = %+v, want the failure at error", f.log.logger.Records())
+			if len(operationRecords(f, dlog.LevelError, opIntake)) != 1 {
+				t.Fatalf("want one ERROR %s record, got %+v", opIntake, f.log.logger.Records())
 			}
 		})
 	}

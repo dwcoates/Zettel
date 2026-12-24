@@ -282,6 +282,24 @@ func TestAHeldQuestionInAWorkspaceThatAnswersItsOwnIsDeliveredToIt(t *testing.T)
 	}
 }
 
+func TestAHeldQuestionAlreadyBeingHandedOverIsNeverDeliveredToItsAsker(t *testing.T) {
+	// Arrange: the asker came to answer its own questions after the first try
+	// began to hand this one over.
+	h := newHarness(t)
+	withAskable(h)
+	withQuestionIntake(h)
+	h.DB.bypass = map[ids.WorkspaceID]wsm.QueueBypass{testWorkspaceID: {Holds: true}}
+	h.Verbs.questionsBegun = map[string]bool{"k1": true}
+
+	// Act
+	_, err := submitHeld(h, heldPrompt(h, heldQuestionAbout("row-1")))
+
+	// Assert
+	if !errors.Is(err, prompthandler.ErrDuplicateSubmission) || len(h.Verbs.intakeQuestions) != 1 || h.Prompts.submits != 0 {
+		t.Fatalf("SubmitHeld = %v with questions %+v and %d submissions, want the hand-off carried on and nothing sent to the asker", err, h.Verbs.intakeQuestions, h.Prompts.submits)
+	}
+}
+
 func TestAHeldPromptsReferenceIsLookedForInOlderPages(t *testing.T) {
 	// Arrange: the feed holds the row only once older pages are loaded.
 	h := newHarness(t)
@@ -482,8 +500,8 @@ func TestAnEarlierTryThatCannotBeReadIsRecordedAndStepsInNowhere(t *testing.T) {
 	if !errors.Is(err, h.DB.claimedErr) || h.Prompts.submits != 0 || len(h.Verbs.api.takeBacks) != 0 {
 		t.Fatalf("SubmitHeld = %v with %d submissions and take-backs %v, want the read's failure and nothing done", err, h.Prompts.submits, h.Verbs.api.takeBacks)
 	}
-	if _, ok := dlog.FindRecord(log.Records(), dlog.RecordQuery{Level: dlog.LevelError, Operation: opSubmitHeld}); !ok {
-		t.Fatalf("want an ERROR %s record, got %+v", opSubmitHeld, log.Records())
+	if _, ok := dlog.FindRecord(log.Records(), dlog.RecordQuery{Level: dlog.LevelError, Operation: opStepIn}); !ok {
+		t.Fatalf("want an ERROR %s record, got %+v", opStepIn, log.Records())
 	}
 }
 
@@ -501,6 +519,11 @@ func TestAHeldPromptThatCannotBeSubmittedAnswersWhy(t *testing.T) {
 		{name: "an earlier try that cannot be read", arrange: func(h *harness) { h.DB.claimedErr = broken }, want: broken},
 		{name: "a question's record that cannot be read", arrange: func(h *harness) { h.Verbs.questionBegunErr = broken }, want: broken},
 		{name: "a workspace that moved away", arrange: func(h *harness) { h.Ownership.standing = workspace.StandingTransferringAway }, want: bounce.ErrMovedAway},
+		{name: "a question's record that cannot be read in a workspace that answers its own", reference: heldQuestionAbout("row-1"), want: broken, arrange: func(h *harness) {
+			withAskable(h)
+			h.DB.bypass = map[ids.WorkspaceID]wsm.QueueBypass{testWorkspaceID: {Holds: true}}
+			h.Verbs.questionBegunErr = broken
+		}},
 		{name: "a bypass standing that cannot be read", reference: heldQuestionAbout("row-1"), want: broken, arrange: func(h *harness) {
 			withAskable(h)
 			h.DB.bypassErr = broken

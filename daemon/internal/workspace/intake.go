@@ -7,10 +7,12 @@ import (
 	"io/fs"
 	"os"
 	"strconv"
+	"time"
 
 	conversationv1 "zettel/proto/conversation/v1"
 	zettelv1 "zettel/proto/zettel/v1"
 
+	"zettel/daemon/internal/creategate"
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/lifecycleconfig"
@@ -166,33 +168,112 @@ type CardQuestionAnswer struct {
 // is settled before a question is handed to it (settleOpenIntake). So a
 // question never reaches an intake that a retry of the question it was made for
 // would undo.
+//
+// ONLY MAKING OR UNDOING A WORKSPACE WAITS FOR THE CREATE GATE. The gate can
+// stay shut for a whole handover, and a question for a workspace already
+// addressing the card has no reason to wait one out. So the question is handed
+// over under a ticket when the gate is open, and without one when it is shut. A
+// try without a ticket that comes to need one stops there, gives the card up,
+// waits for the gate and starts from the beginning, since anything it read may
+// have changed meanwhile.
 func (v *verbs) AskAboutCard(ctx context.Context, card wsm.IntakeCard, key, question string, send CardQuestionSend) (CardQuestionAnswer, error) {
 	record, log, err := v.owned(ctx, "SubmitPrompt", card.Asker)
 	if err != nil {
 		return CardQuestionAnswer{}, err
 	}
 	log = log.With(dlog.Context{"row": card.Row, "idempotency_key": key})
-	request := cardQuestionRequest(card.Asker, key)
-	intake := wsm.ServiceRequest{Service: wsm.ServiceCardIntake, ID: request}
-	defer v.intakeCards.Lock(card)()
+	q := cardQuestion{card: card, key: key, request: cardQuestionRequest(card.Asker, key), askerName: record.Name, text: question, send: send}
+	ticket, release, shut := v.deps.Creates.Admit(ctx)
+	if shut != nil {
+		answer, err := v.tryCardQuestion(ctx, log, q)
+		if !errors.Is(err, errNeedsCreateGate) {
+			return answer, err
+		}
+		log.Info(opIntake, "handing the card's question over makes or undoes a workspace, and the daemon is standing down; it waits until creates are admitted again", dlog.WithCause(nil, shut))
+		ticket, release, err = v.holdCreateGate(ctx, v.deps.CheckoutRoot)
+		if err != nil {
+			return CardQuestionAnswer{}, fmt.Errorf("ask about a card of %s: %w", card.Asker, err)
+		}
+	}
+	defer release()
+	return v.tryCardQuestion(ticket, log, q)
+}
+
+// cardQuestion is one question about a card, on its way to its recipient.
+type cardQuestion struct {
+	card wsm.IntakeCard
+	// key is the send's idempotency key, and request the question's name in
+	// service_requests (cardQuestionRequest).
+	key, request string
+	askerName    string
+	text         string
+	send         CardQuestionSend
+}
+
+// errNeedsCreateGate is a step that makes or undoes a workspace, reached by a
+// try that holds no create-gate ticket. Nothing of the step was begun.
+var errNeedsCreateGate = errors.New("workspace: the question's hand-off needs a create-gate ticket")
+
+// DefaultCardQuestionBound bounds one try at handing a card's question over,
+// whose long case is creating an intake workspace. MEASURED from the daemon's
+// records of 113 creates, 2026-12-21 to 2026-12-24, from the worktree step's
+// start to the created workspace: median 10.7s, p90 45.6s, slowest healthy
+// 99.1s, on a host busy with other workspaces' work. Four minutes is 2.4 times
+// the slowest. A second question about one card waits out the first's create
+// inside its own bound and then only sends, so its slowest healthy case is the
+// same create's. Waiting for the create gate is no part of a try, so no part of
+// what this bounds: how long a stand-down lasts says nothing about the hand-off.
+const DefaultCardQuestionBound = 4 * time.Minute
+
+// tryCardQuestion is handCardQuestion under its bound, whose overrun is
+// recorded here.
+func (v *verbs) tryCardQuestion(ctx context.Context, log dlog.Logger, q cardQuestion) (CardQuestionAnswer, error) {
+	bounded, cancel := context.WithTimeout(ctx, v.cardQuestionBound)
+	defer cancel()
+	answer, err := v.handCardQuestion(bounded, log, q)
+	if err != nil && ctx.Err() == nil && errors.Is(bounded.Err(), context.DeadlineExceeded) {
+		log.Error(opIntake, "handing the card's question over ran past its bound; it was stopped", dlog.WithCause(dlog.Context{
+			"bound_ms": v.cardQuestionBound.Milliseconds(),
+		}, err))
+	}
+	return answer, err
+}
+
+// handCardQuestion hands Q over once (AskAboutCard), answering
+// errNeedsCreateGate when that takes a ticket CTX does not hold.
+func (v *verbs) handCardQuestion(ctx context.Context, log dlog.Logger, q cardQuestion) (CardQuestionAnswer, error) {
+	intake := wsm.ServiceRequest{Service: wsm.ServiceCardIntake, ID: q.request}
+	defer v.intakeCards.Lock(q.card)()
 	made, found, err := v.intakeMadeFor(ctx, log, intake)
 	if err != nil {
-		return CardQuestionAnswer{}, fmt.Errorf("ask about a card of %s: %w", card.Asker, err)
+		return CardQuestionAnswer{}, fmt.Errorf("ask about a card of %s: %w", q.card.Asker, err)
 	}
 	if found {
 		return CardQuestionAnswer{Recipient: made}, nil
 	}
-	if err := v.settleOpenIntake(ctx, log, card); err != nil {
-		return CardQuestionAnswer{}, fmt.Errorf("ask about a card of %s: %w", card.Asker, err)
+	for {
+		settled, err := v.settleOpenIntake(ctx, log, q.card)
+		if err != nil {
+			return CardQuestionAnswer{}, fmt.Errorf("ask about a card of %s: %w", q.card.Asker, err)
+		}
+		answer, end, err := v.handToAddressee(ctx, log, q, settled)
+		if err != nil {
+			return CardQuestionAnswer{}, err
+		}
+		if end == handedToAddressee {
+			return answer, nil
+		}
+		if end == noAddressee {
+			break
+		}
 	}
-	answer, handed, err := v.handToAddressee(ctx, log, card, key, request, send)
-	if err != nil || handed {
-		return answer, err
+	if !creategate.Held(ctx) {
+		return CardQuestionAnswer{}, errNeedsCreateGate
 	}
 	home, err := v.deps.Git.MainWorktree(ctx, v.deps.CheckoutRoot)
 	if err != nil {
 		log.Error(opIntake, "git could not name the main worktree of Zettel's own checkout, where a question's intake workspace is cut", dlog.WithCause(dlog.Context{"checkout": v.deps.CheckoutRoot}, err))
-		return CardQuestionAnswer{}, fmt.Errorf("ask about a card of %s: %w", card.Asker, err)
+		return CardQuestionAnswer{}, fmt.Errorf("ask about a card of %s: %w", q.card.Asker, err)
 	}
 	created, err := v.createIntake(ctx, IntakeSpec{
 		RepoDir: home,
@@ -202,10 +283,10 @@ func (v *verbs) AskAboutCard(ctx context.Context, card wsm.IntakeCard, key, ques
 		Model: DefaultLaunchModel,
 		Brief: BriefQuestionIntake,
 		Values: map[string]string{
-			"asker":    record.Name,
-			"question": question,
+			"asker":    q.askerName,
+			"question": q.text,
 		},
-		Card:    &card,
+		Card:    &q.card,
 		Request: &intake,
 	})
 	if err != nil {
@@ -214,25 +295,32 @@ func (v *verbs) AskAboutCard(ctx context.Context, card wsm.IntakeCard, key, ques
 	return CardQuestionAnswer{Recipient: created}, nil
 }
 
-// CardQuestionBegun implements Verbs: whether a try of the question ASKER sent
-// under KEY recorded the workspace it was handed to, which AskAboutCard does
-// before it hands anything over. A send with such a record is a question, and
-// is never delivered to its asker as an ordinary prompt.
-func (v *verbs) CardQuestionBegun(ctx context.Context, asker ids.WorkspaceID, key string) (bool, error) {
-	request := cardQuestionRequest(asker, key)
-	for _, service := range []string{wsm.ServiceCardIntake, wsm.ServiceCardQuestion} {
-		_, found, err := v.deps.DB.ServiceRequestWorkspace(ctx, service, request)
-		if err != nil {
-			v.deps.Log.Global().Error(opIntake, "could not read whether a held prompt was a question already being handed over", dlog.WithCause(dlog.Context{
-				"workspace": string(asker), "idempotency_key": key, "service": service,
-			}, err))
-			return false, fmt.Errorf("read whether the prompt of %s sent under %q was a question: %w", asker, key, err)
-		}
-		if found {
-			return true, nil
-		}
+// BeginCardQuestion implements Verbs: it records that the prompt ASKER sent
+// under KEY is a question being handed over. The caller records it BEFORE it
+// claims the key, so a claimed key of a prompt with no such record was one
+// submitted to ASKER itself. Recording it again changes nothing.
+func (v *verbs) BeginCardQuestion(ctx context.Context, asker ids.WorkspaceID, key string) error {
+	if _, err := v.deps.DB.ClaimServiceRequest(ctx, wsm.ServiceCardQuestionBegun, cardQuestionRequest(asker, key), asker); err != nil {
+		v.deps.Log.Global().Error(opIntake, "could not record that a prompt is a question being handed over; it was not handed over", dlog.WithCause(dlog.Context{
+			"workspace": string(asker), "idempotency_key": key,
+		}, err))
+		return fmt.Errorf("record that the prompt of %s sent under %q is a question: %w", asker, key, err)
 	}
-	return false, nil
+	return nil
+}
+
+// CardQuestionBegun implements Verbs: whether the prompt ASKER sent under KEY
+// is a question whose hand-off was begun (BeginCardQuestion). Such a prompt is
+// never delivered to its asker, whatever became of the hand-off.
+func (v *verbs) CardQuestionBegun(ctx context.Context, asker ids.WorkspaceID, key string) (bool, error) {
+	_, begun, err := v.deps.DB.ServiceRequestWorkspace(ctx, wsm.ServiceCardQuestionBegun, cardQuestionRequest(asker, key))
+	if err != nil {
+		v.deps.Log.Global().Error(opIntake, "could not read whether a held prompt was a question already being handed over", dlog.WithCause(dlog.Context{
+			"workspace": string(asker), "idempotency_key": key,
+		}, err))
+		return false, fmt.Errorf("read whether the prompt of %s sent under %q was a question: %w", asker, key, err)
+	}
+	return begun, nil
 }
 
 // cardQuestionRequest names, in service_requests, the question ASKER sent
@@ -301,30 +389,35 @@ func (v *verbs) cardAddressees(ctx context.Context, log dlog.Logger, card wsm.In
 // settleOpenIntake makes certain that the open intake CARD's next question would
 // be handed to has the question it was made for, undoing one that was never
 // handed it (intakeMadeFor), until the intake left is certain or none is left.
-// The caller holds intakeCards for CARD, so no new one appears meanwhile. A card
-// whose work a workspace is already doing hands no question to its intake.
-func (v *verbs) settleOpenIntake(ctx context.Context, log dlog.Logger, card wsm.IntakeCard) error {
+// It answers the certain one, the only intake the question may be handed to, and
+// nil when there is none. The caller holds intakeCards for CARD, so no new one
+// appears meanwhile. A card whose work a workspace is already doing hands no
+// question to its intake, so its intake is left as it is and none is answered.
+func (v *verbs) settleOpenIntake(ctx context.Context, log dlog.Logger, card wsm.IntakeCard) (*ids.WorkspaceID, error) {
 	for {
 		addressees, err := v.cardAddressees(ctx, log, card)
 		if err != nil {
-			return err
+			return nil, err
 		}
 		open := addressees.OpenIntake
 		if addressees.Work != nil || open == nil {
-			return nil
+			return nil, nil
 		}
 		req, found, err := v.deps.DB.ServiceRequestOf(ctx, wsm.ServiceCardIntake, *open)
 		if err != nil {
 			log.Error(opIntake, "could not read which question the card's open intake workspace was made for", dlog.WithCause(dlog.Context{"intake": string(*open)}, err))
-			return fmt.Errorf("read what its intake %s was made for: %w", *open, err)
+			return nil, fmt.Errorf("read what its intake %s was made for: %w", *open, err)
 		}
 		if !found {
 			// AN INTAKE FROM BEFORE QUESTIONS WERE RECORDED: no retry can undo it.
-			return nil
+			return open, nil
 		}
 		_, standing, err := v.intakeMadeFor(ctx, log, req)
-		if err != nil || standing {
-			return err
+		if err != nil {
+			return nil, err
+		}
+		if standing {
+			return open, nil
 		}
 	}
 }
@@ -341,14 +434,16 @@ func (v *verbs) settleOpenIntake(ctx context.Context, log dlog.Logger, card wsm.
 //   - accepted: the intake has the prompt, and so has one that has finished;
 //   - claimed with its turn recorded: the queue was delivering it, so it is
 //     submitted again under the same turn, which the shim starts once;
-//   - never claimed, with a turn recorded: a daemon from before the claims made
-//     it, which recorded the first prompt's turn as it submitted it, so the
-//     intake has the prompt;
+//   - never claimed, with a create's turn recorded: a daemon from before the
+//     claims made it, which recorded the first prompt's turn as it submitted it,
+//     so the intake has the prompt;
 //   - never offered to the queue: the create is undone as any failed create
 //     is, and the caller makes the intake again. The undo takes the request's
 //     row with it, so two intakes never stand for one request. An intake
 //     already finished here is an undo that stopped part way, never one that
-//     took its prompt, so its purge is what is left to do.
+//     took its prompt, so its purge is what is left to do. Either needs a
+//     create-gate ticket, and a caller without one is answered
+//     errNeedsCreateGate with nothing undone.
 func (v *verbs) intakeMadeFor(ctx context.Context, log dlog.Logger, req wsm.ServiceRequest) (wsm.Workspace, bool, error) {
 	none := wsm.Workspace{}
 	log = log.With(dlog.Context{"service": req.Service, "request": req.ID})
@@ -402,6 +497,9 @@ func (v *verbs) intakeMadeFor(ctx context.Context, log dlog.Logger, req wsm.Serv
 			return none, false, fmt.Errorf("read the first turn of the request's intake %s: %w", made, err)
 		}
 	}
+	if !creategate.Held(ctx) {
+		return none, false, errNeedsCreateGate
+	}
 	undo := v.undoCreation
 	if record.Finished {
 		undo = v.purge
@@ -414,8 +512,10 @@ func (v *verbs) intakeMadeFor(ctx context.Context, log dlog.Logger, req wsm.Serv
 	return none, false, nil
 }
 
-// promptedUnclaimed reports whether the intake MADE has taken a turn while KEY,
-// its first prompt's, was never claimed.
+// promptedUnclaimed reports whether the intake MADE was handed its first prompt
+// by a daemon from before first prompts were claimed: KEY, the prompt's, was
+// never claimed, and the turn such a daemon's create recorded for it stands. Any
+// other turn is somebody else's prompt, which says nothing about the first.
 func (v *verbs) promptedUnclaimed(ctx context.Context, log dlog.Logger, made ids.WorkspaceID, key string) (bool, error) {
 	fields := dlog.Context{"intake": string(made)}
 	claimed, err := v.deps.DB.SubmissionClaimed(ctx, made, key)
@@ -426,12 +526,12 @@ func (v *verbs) promptedUnclaimed(ctx context.Context, log dlog.Logger, made ids
 	if claimed {
 		return false, nil
 	}
-	turned, err := v.deps.DB.HasTurns(ctx, made)
+	prompted, err := v.deps.DB.HasTurnOfOrigin(ctx, made, conversationv1.PromptOrigin_PROMPT_ORIGIN_WORKSPACE_CREATED.String())
 	if err != nil {
-		log.Error(opIntake, "could not read whether the request's intake workspace has taken a turn", dlog.WithCause(fields, err))
-		return false, fmt.Errorf("read whether the request's intake %s has taken a turn: %w", made, err)
+		log.Error(opIntake, "could not read whether the request's intake workspace was handed its first prompt as it was created", dlog.WithCause(fields, err))
+		return false, fmt.Errorf("read whether the request's intake %s has its creating turn: %w", made, err)
 	}
-	return turned, nil
+	return prompted, nil
 }
 
 // sentAddressee answers the workspace an earlier try of the question REQUEST
@@ -468,20 +568,34 @@ func (v *verbs) sentAddressee(ctx context.Context, log dlog.Logger, key, request
 	return &sent, false, nil
 }
 
-// handToAddressee sends CARD's question through SEND to the workspace an
-// earlier try of it was sent to (sentAddressee), else to the one already
-// addressing the card, answering false when there is neither. It holds
-// intakeHandoffs throughout (AskAboutCard).
-func (v *verbs) handToAddressee(ctx context.Context, log dlog.Logger, card wsm.IntakeCard, key, request string, send CardQuestionSend) (CardQuestionAnswer, bool, error) {
+// handToAddresseeEnd is how handToAddressee ended without a failure.
+type handToAddresseeEnd int
+
+const (
+	// noAddressee: no workspace addresses the card's questions.
+	noAddressee handToAddresseeEnd = iota
+	// handedToAddressee: the question is with its addressee, or was refused by it.
+	handedToAddressee
+	// unsettledIntake: the addressee is an open intake that was not settled,
+	// because the card's work closed after settleOpenIntake looked.
+	unsettledIntake
+)
+
+// handToAddressee sends Q to the workspace an earlier try of it was sent to
+// (sentAddressee), else to the one already addressing the card, whose open
+// intake is one only as SETTLED (settleOpenIntake). It holds intakeHandoffs
+// throughout (AskAboutCard).
+func (v *verbs) handToAddressee(ctx context.Context, log dlog.Logger, q cardQuestion, settled *ids.WorkspaceID) (CardQuestionAnswer, handToAddresseeEnd, error) {
+	card := q.card
 	v.intakeHandoffs.Lock()
 	defer v.intakeHandoffs.Unlock()
-	sent, accepted, err := v.sentAddressee(ctx, log, key, request)
+	sent, accepted, err := v.sentAddressee(ctx, log, q.key, q.request)
 	if err != nil {
-		return CardQuestionAnswer{}, false, fmt.Errorf("ask about a card of %s: %w", card.Asker, err)
+		return CardQuestionAnswer{}, noAddressee, fmt.Errorf("ask about a card of %s: %w", card.Asker, err)
 	}
 	addressees, err := v.cardAddressees(ctx, log, card)
 	if err != nil {
-		return CardQuestionAnswer{}, false, fmt.Errorf("ask about a card of %s: %w", card.Asker, err)
+		return CardQuestionAnswer{}, noAddressee, fmt.Errorf("ask about a card of %s: %w", card.Asker, err)
 	}
 	to, by := sent, "earlier_try"
 	if to == nil {
@@ -489,29 +603,33 @@ func (v *verbs) handToAddressee(ctx context.Context, log dlog.Logger, card wsm.I
 	}
 	if to == nil {
 		to, by = addressees.OpenIntake, "intake"
+		if to != nil && (settled == nil || *settled != *to) {
+			log.Info(opIntake, "the workspace doing the card's work closed as the question was handed over; its open intake is settled first", dlog.Context{"intake": string(*to)})
+			return CardQuestionAnswer{}, unsettledIntake, nil
+		}
 	}
 	if to == nil {
 		log.Debug(opIntake, "no workspace addresses the card's questions yet; an intake workspace is created for this one", nil)
-		return CardQuestionAnswer{}, false, nil
+		return CardQuestionAnswer{}, noAddressee, nil
 	}
 	recipient, err := v.deps.DB.Workspace(ctx, *to)
 	if err != nil {
 		log.Error(opIntake, "could not read the workspace already addressing the card's questions", dlog.WithCause(dlog.Context{"recipient": string(*to), "addressee": by}, err))
-		return CardQuestionAnswer{}, false, fmt.Errorf("ask about a card of %s: read %s: %w", card.Asker, *to, err)
+		return CardQuestionAnswer{}, noAddressee, fmt.Errorf("ask about a card of %s: read %s: %w", card.Asker, *to, err)
 	}
 	fields := dlog.Context{"recipient": string(recipient.ID), "recipient_name": recipient.Name, "addressee": by}
 	if accepted {
 		log.Info(opIntake, "the workspace an earlier try of the question was sent to has accepted it; it is not sent again", fields)
-		return CardQuestionAnswer{Recipient: recipient}, true, nil
+		return CardQuestionAnswer{Recipient: recipient}, handedToAddressee, nil
 	}
-	if err := v.deps.DB.PutServiceRequest(ctx, wsm.ServiceCardQuestion, request, recipient.ID); err != nil {
+	if err := v.deps.DB.PutServiceRequest(ctx, wsm.ServiceCardQuestion, q.request, recipient.ID); err != nil {
 		log.Error(opIntake, "could not record which workspace the card's question is sent to; it was not sent", dlog.WithCause(fields, err))
-		return CardQuestionAnswer{}, false, fmt.Errorf("ask about a card of %s: record its addressee %q: %w", card.Asker, recipient.Name, err)
+		return CardQuestionAnswer{}, noAddressee, fmt.Errorf("ask about a card of %s: record its addressee %q: %w", card.Asker, recipient.Name, err)
 	}
-	refused, err := send(ctx, recipient)
+	refused, err := q.send(ctx, recipient)
 	if err != nil {
 		log.Error(opIntake, "could not send the card's question to the workspace already addressing it", dlog.WithCause(fields, err))
-		return CardQuestionAnswer{}, false, fmt.Errorf("ask about a card of %s: send to %q: %w", card.Asker, recipient.Name, err)
+		return CardQuestionAnswer{}, noAddressee, fmt.Errorf("ask about a card of %s: send to %q: %w", card.Asker, recipient.Name, err)
 	}
 	if refused != nil {
 		fields["refusal"] = fmt.Sprintf("%T", refused.GetReason())
@@ -519,7 +637,7 @@ func (v *verbs) handToAddressee(ctx context.Context, log dlog.Logger, card wsm.I
 	} else {
 		log.Info(opIntake, "sent the card's question to the workspace already addressing it, creating no intake", fields)
 	}
-	return CardQuestionAnswer{Recipient: recipient, Refused: refused}, true, nil
+	return CardQuestionAnswer{Recipient: recipient, Refused: refused}, handedToAddressee, nil
 }
 
 // retireIntake retires the intake workspace WS at the end of a turn of it:

@@ -690,16 +690,11 @@ type fakeVerbs struct {
 	questionIntake    wsm.Workspace
 	questionIntakeErr error
 	cardAddressee     *wsm.Workspace
-	// intakeQuestionCtxErr and intakeQuestionBounded are the last question's
-	// context as the verb began: its error, and whether it had a deadline.
-	intakeQuestionCtxErr  error
-	intakeQuestionBounded bool
-	// creates, when set, is the create gate, and intakeQuestionGated whether a
-	// ticket of it was held as the last question's verb began.
-	creates             *creategate.Gate
-	intakeQuestionGated bool
-	// intakeQuestionHangs has a question answer only once its context ends.
-	intakeQuestionHangs bool
+	// duringIntakeQuestion runs inside every AskAboutCard, under the context it
+	// was given, and fails it with what it answers.
+	duringIntakeQuestion func(ctx context.Context) error
+	// beginQuestionErr fails BeginCardQuestion.
+	beginQuestionErr error
 	// intakeSpecs records every CreateIntake spec, in order.
 	intakeSpecs []workspace.IntakeSpec
 	// createJoined, when set, makes EnterCreate answer a ticket that joined
@@ -4677,6 +4672,19 @@ func (f *fakeVerbs) CardQuestionBegun(_ context.Context, _ ids.WorkspaceID, key 
 	return f.questionsBegun[key], f.questionBegunErr
 }
 
+// BeginCardQuestion records KEY's question begun, which CardQuestionBegun then
+// answers.
+func (f *fakeVerbs) BeginCardQuestion(_ context.Context, _ ids.WorkspaceID, key string) error {
+	if f.beginQuestionErr != nil {
+		return f.beginQuestionErr
+	}
+	if f.questionsBegun == nil {
+		f.questionsBegun = map[string]bool{}
+	}
+	f.questionsBegun[key] = true
+	return nil
+}
+
 // fakeHeldPrompts is the held-prompt ingress: it records every workspace it
 // was told the person prompted.
 type fakeHeldPrompts struct {
@@ -4710,12 +4718,10 @@ type fakeIntakeQuestion struct {
 // questionIntake otherwise.
 func (f *fakeVerbs) AskAboutCard(ctx context.Context, card wsm.IntakeCard, key, question string, send workspace.CardQuestionSend) (workspace.CardQuestionAnswer, error) {
 	f.intakeQuestions = append(f.intakeQuestions, fakeIntakeQuestion{asker: card.Asker, row: card.Row, key: key, question: question})
-	f.intakeQuestionCtxErr = ctx.Err()
-	_, f.intakeQuestionBounded = ctx.Deadline()
-	f.intakeQuestionGated = f.creates != nil && f.creates.InFlight() == 1
-	if f.intakeQuestionHangs {
-		<-ctx.Done()
-		return workspace.CardQuestionAnswer{}, ctx.Err()
+	if f.duringIntakeQuestion != nil {
+		if err := f.duringIntakeQuestion(ctx); err != nil {
+			return workspace.CardQuestionAnswer{}, err
+		}
 	}
 	if f.cardAddressee != nil {
 		refused, err := send(ctx, *f.cardAddressee)

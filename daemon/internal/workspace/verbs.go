@@ -73,6 +73,9 @@ type verbs struct {
 	restartStopBound time.Duration
 	// worktreeBound bounds a create's worktree step; see DefaultWorktreeBound.
 	worktreeBound time.Duration
+	// cardQuestionBound bounds one try at handing a card's question over; see
+	// DefaultCardQuestionBound.
+	cardQuestionBound time.Duration
 
 	// selection serializes Select's selection section — the store's write
 	// through the roster push — and EVERY WHOLE REGISTRY INSTALL

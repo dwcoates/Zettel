@@ -986,8 +986,11 @@ type Verbs interface {
 	// own checkout is in, and answers the recipient (intake.go). KEY is the
 	// send's idempotency key: every try of one send reaches one workspace.
 	AskAboutCard(ctx context.Context, card wsm.IntakeCard, key, question string, send CardQuestionSend) (CardQuestionAnswer, error)
-	// CardQuestionBegun reports whether AskAboutCard began to hand over the
-	// question ASKER sent under KEY.
+	// BeginCardQuestion records that the prompt ASKER sent under KEY is a
+	// question about a card, before its key is claimed for the hand-off.
+	BeginCardQuestion(ctx context.Context, asker ids.WorkspaceID, key string) error
+	// CardQuestionBegun reports whether BeginCardQuestion recorded the prompt
+	// ASKER sent under KEY.
 	CardQuestionBegun(ctx context.Context, asker ids.WorkspaceID, key string) (bool, error)
 	// Notify raises one host notification: it raises the workspace's desktop
 	// banner (the daemon's own, decided on Emacs's focus) and sets the roster's
@@ -1215,6 +1218,10 @@ type Deps struct {
 	// DefaultWorktreeBound, where the sizing is stated; it is a field so the
 	// overrun is exercised without waiting the real bound out.
 	WorktreeBound time.Duration
+	// CardQuestionBound bounds one try at handing a card's question over. Zero
+	// means DefaultCardQuestionBound, where the sizing is stated; it is a field
+	// so the overrun is exercised without waiting the real bound out.
+	CardQuestionBound time.Duration
 	// Network decides whether a naming call failed because the network is
 	// down, and answers the latch a held create resumes on (netstate).
 	// Required.
@@ -1721,11 +1728,16 @@ func New(deps Deps) (Verbs, error) {
 	if worktreeBound <= 0 {
 		worktreeBound = DefaultWorktreeBound
 	}
+	cardQuestionBound := deps.CardQuestionBound
+	if cardQuestionBound <= 0 {
+		cardQuestionBound = DefaultCardQuestionBound
+	}
 	if deps.Timers == nil {
 		deps.Timers = clock.System{}
 	}
 	return &verbs{deps: deps, load: load, splice: splice, now: now, mintSelection: wsm.NewSelectionID, restartStopBound: stopBound, worktreeBound: worktreeBound,
-		naming: newNamingStandby(deps.Headless, deps.Timers, deps.Log.Global())}, nil
+		cardQuestionBound: cardQuestionBound,
+		naming:            newNamingStandby(deps.Headless, deps.Timers, deps.Log.Global())}, nil
 }
 
 // ThreadGraphs is where the learn chat threads' graphs live (the chat

@@ -231,3 +231,17 @@ func TestAwaitIdle(t *testing.T) {
 		})
 	}
 }
+
+func TestHeldSaysWhetherTheContextCarriesATicket(t *testing.T) {
+	// Arrange
+	g := New()
+
+	// Act
+	ticket, release, err := g.Admit(context.Background())
+	defer release()
+
+	// Assert
+	if err != nil || !Held(ticket) || Held(context.Background()) {
+		t.Fatalf("Admit = %v, Held = %v with a ticket and %v without; want true and false", err, Held(ticket), Held(context.Background()))
+	}
+}

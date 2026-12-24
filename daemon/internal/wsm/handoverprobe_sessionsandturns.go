@@ -671,6 +671,10 @@ var readSessionsAndTurns = []readStep{
 		_, err := db.HasTurns(ctx, ws.ID)
 		return err
 	})},
+	{"HasTurnOfOrigin", eachWorkspace(func(ctx context.Context, db DB, ws Workspace) error {
+		_, err := db.HasTurnOfOrigin(ctx, ws.ID, "PROMPT_ORIGIN_WORKSPACE_CREATED")
+		return err
+	})},
 	{"OpenTurns", eachWorkspace(func(ctx context.Context, db DB, ws Workspace) error {
 		_, err := db.OpenTurns(ctx, ws.ID)
 		return err

@@ -26,7 +26,10 @@ import (
 	"zettel/daemon/internal/wsm"
 )
 
-const opSubmitHeld = "daemon.server.submit_held"
+const (
+	opSubmitHeld = "daemon.server.submit_held"
+	opStepIn     = "daemon.server.step_in"
+)
 
 // What a held prompt's card says when its reference can no longer be found.
 const (
@@ -73,8 +76,8 @@ func (s *server) SubmitHeld(ctx context.Context, p heldingress.Prompt) (heldingr
 	// AN ENTRY THAT NAMES NO QUESTION MAY STILL HAVE BEEN ONE: an entry written
 	// before entries named their reference says nothing, and the editor's word
 	// for what stood can be older than the daemon's. The first try recorded that
-	// it was being handed over (workspace.Verbs.AskAboutCard), and such a prompt
-	// is never delivered to the asker, whatever its entry says it refers to.
+	// it was a question (workspace.Verbs.BeginCardQuestion), and such a prompt is
+	// never delivered to the asker, whatever its entry says it refers to.
 	asked, err := s.deps.Verbs.CardQuestionBegun(ctx, ws, p.Key)
 	if err != nil {
 		return none, err
@@ -110,14 +113,18 @@ func (s *server) submitHeldSaid(ctx context.Context, subject resolved, p helding
 // no longer finishes unattended, and WITHDRAWS A STANDING FINISH, so the
 // workspace is never finished under them.
 //
-// ONE SEND STEPS IN ONCE. A send tried before has its key claimed, which its
-// first try does right after stepping in, so a later try changes nothing: a
-// finish or a one-shot the person asked for since is newer than the prompt.
+// ONE SEND STEPS IN ONCE. Every prompt submitted to SUBJECT claims its key right
+// after stepping in, a command the daemon answers included
+// (prompthandler.Handler.Submit), and a question handed to another workspace,
+// which claims its key without stepping in, never comes back here
+// (workspace.Verbs.BeginCardQuestion). So a send whose key is claimed has
+// stepped in, and a later try changes nothing: a finish or a one-shot the person
+// asked for since is newer than the prompt.
 func (s *server) personStepsIn(ctx context.Context, subject resolved, key string) error {
 	ws := subject.Record.ID
 	tried, err := s.deps.DB.SubmissionClaimed(ctx, ws, key)
 	if err != nil {
-		subject.Log.Error(opSubmitHeld, "could not read whether the person's prompt was tried before; it was not submitted", dlog.WithCause(dlog.Context{"idempotency_key": key}, err))
+		subject.Log.Error(opStepIn, "could not read whether the person's prompt was tried before; it was not submitted", dlog.WithCause(dlog.Context{"idempotency_key": key}, err))
 		return fmt.Errorf("read whether the prompt sent to %s under %q was tried before: %w", ws, key, err)
 	}
 	if tried {
@@ -172,7 +179,9 @@ func (s *server) submitHeldRevision(ctx context.Context, subject resolved, p hel
 
 // submitHeldQuestion submits P, the question about the card ROW: to SUBJECT
 // itself when it answers its own questions, and otherwise to the workspace
-// answering the card's.
+// answering the card's. A question whose first try began to hand it over goes on
+// that way, even in a workspace that has come to answer its own since: the first
+// try may have delivered it.
 //
 // HANDING IT TO ANOTHER WORKSPACE RUNS ON ITS OWN, since it may create that
 // workspace, which takes minutes, and the caller goes through every
@@ -189,6 +198,13 @@ func (s *server) submitHeldQuestion(ctx context.Context, subject resolved, p hel
 	direct, err := s.questionStaysHere(ctx, subject)
 	if err != nil {
 		return none, err
+	}
+	if direct {
+		begun, err := s.deps.Verbs.CardQuestionBegun(ctx, ws, p.Key)
+		if err != nil {
+			return none, err
+		}
+		direct = !begun
 	}
 	taken := func() {
 		if s.questions.takeOnly(ws, row) {

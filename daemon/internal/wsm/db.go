@@ -526,6 +526,9 @@ type DB interface {
 	// it to tell a conversation that was never engaged from one that was, and
 	// a listing would make that answer cost the whole table.
 	HasTurns(ctx context.Context, id WorkspaceID) (bool, error)
+	// HasTurnOfOrigin reports whether a workspace has ever recorded a turn of
+	// one origin, named as Turn.Origin holds it.
+	HasTurnOfOrigin(ctx context.Context, id WorkspaceID, origin string) (bool, error)
 	// RecentConversationPrompts answers the most recent `limit` prompts of a
 	// workspace's conversation, oldest first: its own turns and, when those
 	// fall short, the turns it inherited through its fork lineage.
