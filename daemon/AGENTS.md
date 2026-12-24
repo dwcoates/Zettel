@@ -3031,8 +3031,9 @@ A create with no supplied name is named by ONE headless Haiku call
 second under it, and the first of the two that keeps the rule is taken
 (`pickName`), so a name one word too long costs no second call; the record of
 the answer names the one passed over and why. An answer with neither is
-rejected, and its shorter well-shaped name is handed back to the model ONCE to rewrite (brief `prompts/workspace-name-shorten.md`), not asked
-the naming question again; a call that did not answer at all is asked the
+rejected, and its second name, or its first when the second has not the slug's
+shape, is handed back to the model ONCE to rewrite (brief
+`prompts/workspace-name-shorten.md`), not asked the naming question again; a call that did not answer at all is asked the
 question again. Once that retry is spent, the last answer with the slug's
 shape (`ValidateSlugShape`) is taken even over the word or length limits
 (owner ruling, 2026-10-14). Only when no attempt produced a well-shaped

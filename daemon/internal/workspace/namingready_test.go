@@ -244,27 +244,43 @@ func TestTheCreatePromptIsNoPartOfACreatesKey(t *testing.T) {
 
 // TestAPromptOpenedDuringAnotherCreateGetsItsOwnProcess pins that a create
 // holds its process from its start: a second prompt opened before the first
-// create reaches its naming call starts one, and both creates ask their own.
+// create reaches its naming call starts one, and the first asks its own.
 func TestAPromptOpenedDuringAnotherCreateGetsItsOwnProcess(t *testing.T) {
 	// Arrange.
 	f := newFixture(t)
-	v := f.verbs.(*verbs)
 	spec := standardSpec(t, f)
 	openPrompt(t, f, spec, "p1")
-	dir, err := normalizeDir(spec.RepoDir)
-	if err != nil {
-		t.Fatalf("normalizeDir: %v", err)
-	}
+	spec.CreatePrompt = "p1"
+	spec.Progress = &promptOpener{open: func() { openPrompt(t, f, spec, "p2") }}
 
 	// Act.
-	first := v.takeNaming("p1", dir)
-	openPrompt(t, f, spec, "p2")
-	second := v.takeNaming("p2", dir)
+	_, err := f.verbs.Create(context.Background(), spec)
 
 	// Assert.
-	if first == nil || second == nil || first.process == second.process {
-		t.Fatalf("took %+v and %+v, want a process each", first, second)
+	if err != nil {
+		t.Fatalf("Create: %v", err)
 	}
+	if len(f.headless.prepared) != 2 || len(f.headless.calls) != 0 {
+		t.Fatalf("started %d processes and ran %d calls, want one process a prompt and no call", len(f.headless.prepared), len(f.headless.calls))
+	}
+	first, second := f.headless.prepared[0], f.headless.prepared[1]
+	if len(first.asked) != 1 || len(second.asked) != 0 || second.discarded {
+		t.Fatalf("first asked %q, second asked %q and discarded %v; want the first's question and the second still waiting", first.asked, second.asked, second.discarded)
+	}
+}
+
+// promptOpener is a create's reporter that calls open as the create comes to
+// its naming call.
+type promptOpener struct {
+	recordingProgress
+	open func()
+}
+
+func (p *promptOpener) Stage(stage CreateStage) {
+	if stage == CreateStageDerivingName {
+		p.open()
+	}
+	p.recordingProgress.Stage(stage)
 }
 
 // TestACreateThatJoinsAnotherLeavesNoNamingProcess pins that the process of a

@@ -3133,6 +3133,24 @@ func TestCreateWorkspaceRefusesABlankCreatePrompt(t *testing.T) {
 	}
 }
 
+func TestAMalformedCreateEndsItsPromptsProcess(t *testing.T) {
+	// Arrange.
+	h := newHarness(t)
+
+	// Act: a create naming no repository.
+	_, err := h.Client.CreateWorkspace(context.Background(), connect.NewRequest(validCreate(func(r *zettelv1.CreateWorkspaceRequest) {
+		r.Repository, r.CreatePrompt = nil, &zettelv1.CreatePromptRef{Id: "p1"}
+	})))
+
+	// Assert.
+	if connect.CodeOf(err) != connect.CodeInvalidArgument {
+		t.Fatalf("CreateWorkspace = %v, want InvalidArgument", err)
+	}
+	if !slices.Equal(h.Verbs.namingReports, []string{"close p1"}) {
+		t.Fatalf("naming reports = %q, want the prompt's process ended", h.Verbs.namingReports)
+	}
+}
+
 // ---- ListCreationModels ----------------------------------------------------
 
 // modelOption is a served catalog option naming NAME.

@@ -128,10 +128,6 @@ func (s *server) CreateWorkspace(
 	req *connect.Request[zettelv1.CreateWorkspaceRequest],
 ) (*connect.Response[zettelv1.CreateWorkspaceResponse], error) {
 	const rpc = "CreateWorkspace"
-	if err := validateCreateWorkspaceRequest(req.Msg); err != nil {
-		return nil, err
-	}
-	resp := &zettelv1.CreateWorkspaceResponse{}
 	// A CREATE REFUSED BEFORE IT IS ENTERED asks for no name, so the process
 	// started for its prompt is ended here; one entered ends its own.
 	entered := false
@@ -140,6 +136,10 @@ func (s *server) CreateWorkspace(
 			s.deps.Verbs.UnreadyNaming(prompt)
 		}
 	}()
+	if err := validateCreateWorkspaceRequest(req.Msg); err != nil {
+		return nil, err
+	}
+	resp := &zettelv1.CreateWorkspaceResponse{}
 	repository, cerr, done := s.resolveRepository(ctx, rpc, resp, req.Msg.GetRepository())
 	if done {
 		return answer(resp, cerr)
