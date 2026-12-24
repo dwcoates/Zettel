@@ -270,7 +270,9 @@ func widen(ranges []span, fields map[string]any, measuring []string) []span {
 }
 
 // numberOf answers the number V is. A measuring field that holds none is a
-// defect of the call that declared it: it has no least and no greatest.
+// defect of the call that declared it: it has no least and no greatest. A
+// uint64 above the greatest int64 is answered as the float64 nearest it, which
+// is near enough for a range: the count's message still says it as it was given.
 func numberOf(name string, v any) any {
 	switch n := reflect.ValueOf(v); n.Kind() {
 	case reflect.Int, reflect.Int8, reflect.Int16, reflect.Int32, reflect.Int64:
