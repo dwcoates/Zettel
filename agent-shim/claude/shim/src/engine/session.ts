@@ -5332,13 +5332,7 @@ export function createEngine(deps: EngineDeps): SessionEngine {
     deps.fold.endQuery(`the vendor query died: ${detail}`);
     query = undefined;
     endVendorProcessWork(`the vendor query died: ${detail}`);
-    // A TURN WHOSE PROMPT WAS NEVER SENT IS OWED NO TERMINAL: its StartTurn is
-    // refused, and the daemon delivers the prompt again under the same turn id,
-    // where a terminal stored now would already have ended it.
-    if (unsentTurn !== undefined) {
-      LOGGER.info({ turn_id: unsentTurn.id.value, cause: detail }, "the vendor query died before the turn's prompt was sent; the turn gets no terminal");
-      releaseTurn(unsentTurn);
-    }
+    releaseUnsentTurn(`the vendor query died: ${detail}`);
     // THE STREAM OWNER GETS ITS OWN TERMINAL. `query_died` is a SESSION fact,
     // and a consumer watching the agent -- which is the consumer actually
     // waiting on the turn -- would otherwise see the stream simply stop
@@ -5356,6 +5350,21 @@ export function createEngine(deps: EngineDeps): SessionEngine {
     // it lost, so this fault is meant to stand for the session's life -- and it
     // holds its own component so a probe that still answers cannot clear it.
     pushes.fault(sessionFault({ kind: "vendorQueryFailed" }, VENDOR_QUERY_COMPONENT, detail));
+  }
+
+  /**
+   * Let go of the turn whose prompt still waits to be sent, because WHY ends
+   * the session's turns: called before the terminals of a query's death and of
+   * a teardown alike.
+   *
+   * A TURN WHOSE PROMPT WAS NEVER SENT IS OWED NO TERMINAL: its StartTurn is
+   * refused, and the daemon delivers the prompt again under the same turn id,
+   * where a terminal stored now would already have ended it.
+   */
+  function releaseUnsentTurn(why: string): void {
+    if (unsentTurn === undefined) return;
+    LOGGER.info({ turn_id: unsentTurn.id.value, cause: why }, "the session let go of a turn whose prompt was never sent; the turn gets no terminal");
+    releaseTurn(unsentTurn);
   }
 
   // -- submission -----------------------------------------------------------
@@ -10182,9 +10191,11 @@ export function createEngine(deps: EngineDeps): SessionEngine {
    * turn left owed, so a second call writes nothing.
    *
    * BEFORE `open` IS CLEARED: the terminal names the turn, and a teardown that
-   * forgot the turn first would have nothing to write it for.
+   * forgot the turn first would have nothing to write it for. The one turn it
+   * owes none is the one whose prompt was never sent ({@link releaseUnsentTurn}).
    */
   function endTurnsForTeardown(reason: string): void {
+    releaseUnsentTurn(`the session is being torn down: ${reason}`);
     writeHostShutdownTerminal(reason);
     setOpen(undefined);
   }

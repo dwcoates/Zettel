@@ -6573,7 +6573,7 @@ describe("a refused keep-alive rewind whose plain resume fails too", () => {
 
     // Assert
     const record = logRecordsSince(before).find(
-      (entry) => entry.message === "the vendor query died before the turn's prompt was sent; the turn gets no terminal",
+      (entry) => entry.message === "the session let go of a turn whose prompt was never sent; the turn gets no terminal",
     );
     expect([record?.level, record?.context["turn_id"]]).toEqual(["info", "turn-1"]);
   });
@@ -23019,6 +23019,52 @@ describe("a real prompt that arrives while the vendor query is being replaced", 
         records.filter((record) => record.level === "error").map((record) => record.message),
       ]).toEqual(["info", []]);
     });
+  });
+});
+
+describe("a stand-down under the rewind a real prompt waits for", () => {
+  /** Turn-1's StartTurn in its own rewind when the session is killed, then the rewind's query opens: its answer, and the log's mark before the kill. */
+  async function killedUnderRewind(): Promise<{ h: Harness; answered: string | undefined; before: number }> {
+    const held = heldReplacement();
+    const h = harness({ createQueryWaits: held.waits });
+    await started(h);
+    await realTurn(h, "turn-0", [assistantMessage("a1")]);
+    await keepaliveTurn(h, []);
+    const starting = startDuring(h, "turn-1");
+    await settledUntil(() => h.queries.length === 2);
+    const before = logSinkMark();
+    await h.engine.killSession(create(shimv1.KillSessionRequestSchema, { force: true }));
+    held.release();
+    const response = await starting;
+    return { h, before, answered: response.result.case === "failure" ? response.result.value.kind.case : response.result.case };
+  }
+
+  it("refuses the prompt query_dead", async () => {
+    // Act
+    const { answered } = await killedUnderRewind();
+
+    // Assert
+    expect(answered).toBe("queryDead");
+  });
+
+  it("writes no terminal for the turn whose prompt was never sent", async () => {
+    // Act
+    const { h } = await killedUnderRewind();
+
+    // Assert
+    const ended = h.persistence.buffered.filter((entry) => entry.source.discriminator === "agent_frame.success.interrupted.host_shutdown");
+    expect(ended.map((entry) => entry.turn?.value)).toEqual([]);
+  });
+
+  it("records the unsent turn it lets go", async () => {
+    // Act
+    const { before } = await killedUnderRewind();
+
+    // Assert
+    const record = logRecordsSince(before).find(
+      (entry) => entry.message === "the session let go of a turn whose prompt was never sent; the turn gets no terminal",
+    );
+    expect([record?.level, record?.context["turn_id"]]).toEqual(["info", "turn-1"]);
   });
 });
 
