@@ -16,11 +16,11 @@ func TestTheStandingIsHeardNeverRepeated(t *testing.T) {
 	sourcescan.InPackage(t, internalPersistentwifiDir)
 	// Act.
 	repeats := sourcescan.Count(t, internalPersistentwifiDir, "clock.Repeat(")
-	waits := sourcescan.Count(t, internalPersistentwifiDir, "Clock.After(") + sourcescan.Count(t, internalPersistentwifiDir, "clock.After(")
+	waits := len(sourcescan.SitesMatching(t, internalPersistentwifiDir, clockWait))
 
 	// Assert.
 	if repeats != 0 || waits != 1 {
-		t.Fatalf("clock.Repeat( appears %d times and a clock .After( wait %d times; want no Repeat and only the failover retry's wait", repeats, waits)
+		t.Fatalf("clock.Repeat( appears %d times and a wait on a clock %d times; want no Repeat and only the failover retry's wait", repeats, waits)
 	}
 }
 

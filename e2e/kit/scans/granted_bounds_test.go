@@ -57,7 +57,7 @@ func TestNoE2EWaitIsBoundOnWallTime(t *testing.T) {
 		}
 		lines := strings.Split(string(b), "\n")
 		for i, line := range lines {
-			if !strings.Contains(line, "context.WithTimeout(") && !strings.Contains(line, "context.WithDeadline(") {
+			if !strings.Contains(line, "context.WithTimeout(") && !strings.Contains(line, "context.WithDeadline(") && !strings.Contains(line, "clock.System{}") {
 				continue
 			}
 			if wallClockDeclared(lines, i) {
