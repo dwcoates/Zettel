@@ -19,25 +19,21 @@ import (
 // A MEASUREMENT CUT ANYWHERE GOES ON WHERE IT STOPPED: together the two run
 // what one that was never cut runs, and choose what it chooses.
 func TestAMeasurementCutAnywhereGoesOn(t *testing.T) {
-	// Arrange: fault 1 has two catchers, 2 one that catches it once and never
-	// again, 3 a crash, 4 nothing.
+	// Arrange: fault 1 has two catchers that cost the same, 2 one that catches
+	// it once and never again, 3 a crash, 4 nothing.
 	measured := func(dir string, cut int) (runs []string, kept string, err error) {
 		b := &binary{
 			does:  map[string]map[string]behavior{"1": {"TestA": fails, "TestB": fails}, "2": {"TestB": fails}, "3": {"TestC": crashes}},
 			lasts: map[string]int{"2 TestB": 1},
 		}
-		m, p, x := bench(t, b, 4, 0, "TestA", "TestB", "TestC")
-		for i, c := range p.tests {
-			c.cost = time.Duration(i+1) * time.Millisecond
-		}
-		if p.journal, err = openJournal(dir, "inputs"); err != nil {
+		m, p, x := bench(t, b, 4, time.Millisecond, "TestA", "TestB", "TestC")
+		p.tests[2].cost = 2 * time.Millisecond
+		if p.journal, err = openJournal(dir, "head"); err != nil {
 			t.Fatal(err)
 		}
 		if cut < 0 {
 			// What the first saw of a test that fails once is over for the second.
-			for name := range b.lasts {
-				b.lasts[name] = 0
-			}
+			b.lasts["2 TestB"] = 0
 		}
 		exec := m.tests.Exec
 		m.tests.Exec = func(ctx context.Context, c proc.Cmd) (proc.Result, error) {
@@ -75,13 +71,12 @@ func TestAMeasurementCutAnywhereGoesOn(t *testing.T) {
 }
 
 func TestMeasureGoesOnFromItsJournal(t *testing.T) {
-	// Arrange: a package whose measurement breaks after its traces.
-	module, out := writeModule(t, shop), t.TempDir()
-	journal := filepath.Join(outDir(out, "shop/price", "", false), journalName)
-	runs, traces := 0, 0
-	breaking := func(after int) proc.Exec {
-		runs, traces = 0, 0
-		return func(ctx context.Context, c proc.Cmd) (proc.Result, error) {
+	// Arrange: measurements of one package that break after so many runs, each
+	// of a CPU second.
+	module := writeModule(t, shop)
+	price := filepath.Join(module, "price", "price_test.go")
+	run := func(t *testing.T, out string, after int) (x *Matrix, said string, traces, runs int, err error) {
+		xs, said, err := measureWith(t, module, out, proc.OSExec, func(ctx context.Context, c proc.Cmd) (proc.Result, error) {
 			if runs++; runs > after {
 				return proc.Result{}, errors.New("cut")
 			}
@@ -90,62 +85,98 @@ func TestMeasureGoesOnFromItsJournal(t *testing.T) {
 					traces++
 				}
 			}
-			return proc.OSExec(ctx, c)
+			res, err := proc.OSExec(ctx, c)
+			res.CPU = time.Hour
+			return res, err
+		}, func(c *Config) { c.Jobs = 1 }, Suite{Package: "./price"})
+		return xs["price"], said, traces, runs, err
+	}
+	journal := func(out string) string { return filepath.Join(outDir(out, "shop/price", "", false), journalName) }
+
+	t.Run("of the same inputs", func(t *testing.T) {
+		// Arrange: four traces, then five faulted runs.
+		out := t.TempDir()
+		_, _, _, _, stopped := run(t, out, 9)
+		_, left := os.Stat(journal(out))
+
+		// Act
+		x, said, traces, runs, err := run(t, out, 1<<20)
+
+		// Assert
+		if stopped == nil || left != nil {
+			t.Fatalf("the first ended with %v, its journal: %v", stopped, left)
 		}
-	}
-	alone := func(c *Config) { c.Jobs = 1 }
+		if err != nil || traces != 0 || !strings.Contains(said, "going on where a measurement stopped, 5 processes in") {
+			t.Fatalf("the second (%v) traced %d times:\n%s", err, traces, said)
+		}
+		if got := x.kept(); got != "TestOf TestSkips" {
+			t.Errorf("it keeps %q", got)
+		}
+		if hours := int(x.CPU / time.Hour); !x.Resumed || hours != runs+5 {
+			t.Errorf("resumed: %t, for %d hours of CPU in %d runs and 5 recorded", x.Resumed, hours, runs)
+		}
+		if !strings.Contains(x.Summary(), "in several stretches, the last of") {
+			t.Errorf("it says %q", x.Summary())
+		}
+		if _, err := os.Stat(journal(out)); !errors.Is(err, os.ErrNotExist) {
+			t.Errorf("the journal of a whole measurement: %v", err)
+		}
+	})
 
-	// Act
-	_, _, stopped := measureWith(t, module, out, proc.OSExec, breaking(9), alone, Suite{Package: "./price"})
-	_, left := os.Stat(journal)
-	xs, said, err := measureWith(t, module, out, proc.OSExec, breaking(1<<20), alone, Suite{Package: "./price"})
+	t.Run("not of a changed test", func(t *testing.T) {
+		// Arrange
+		out := t.TempDir()
+		_, _, _, _, stopped := run(t, out, 9)
+		if err := os.WriteFile(price, []byte(shop["price/price_test.go"]+"\n// changed\n"), 0o644); err != nil {
+			t.Fatal(err)
+		}
 
-	// Assert
-	if stopped == nil || left != nil {
-		t.Fatalf("the first ended with %v, its journal: %v", stopped, left)
-	}
-	if err != nil || traces != 0 || !strings.Contains(said, "going on where a measurement stopped, 5 processes in") {
-		t.Fatalf("the second (%v) traced %d times:\n%s", err, traces, said)
-	}
-	if got := xs["price"].kept(); got != "TestOf TestSkips" {
-		t.Errorf("it keeps %q", got)
-	}
-	if _, err := os.Stat(journal); !errors.Is(err, os.ErrNotExist) {
-		t.Errorf("the journal of a whole measurement: %v", err)
-	}
+		// Act
+		x, said, traces, _, err := run(t, out, 1<<20)
+
+		// Assert
+		if stopped == nil || err != nil || traces != 4 || x.Resumed || strings.Contains(said, "going on where") {
+			t.Fatalf("after %v, the second (%v) traced %d times:\n%s", stopped, err, traces, said)
+		}
+	})
 }
 
-// opened is the journal in dir, closed when the test ends.
-func opened(t *testing.T, dir, inputs string) *journal {
+// opened is the journal in dir.
+func opened(t *testing.T, dir, head string) *journal {
 	t.Helper()
-	j, err := openJournal(dir, inputs)
+	j, err := openJournal(dir, head)
 	if err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(func() { j.close() }) //nolint:errcheck // a test may have closed it
 	return j
+}
+
+func closed(t *testing.T, j *journal) {
+	t.Helper()
+	if err := j.close(); err != nil {
+		t.Fatal(err)
+	}
 }
 
 func TestTheJournalAnswersEachProcessOnce(t *testing.T) {
 	// Arrange
 	dir := t.TempDir()
-	first := opened(t, dir, "inputs")
-	runs := []proc.Result{
-		{Lines: []proc.Line{{At: time.Second, Text: "one\ttwo"}}, Exit: 1, CPU: 2 * time.Second},
-		{TimedOut: true, Exit: -1, CPU: time.Second},
+	first := opened(t, dir, "head")
+	runs := []ending{
+		{Failed: map[string][]string{"TestA": {"TestA/one"}}, Left: []string{"TestB"}, Skipped: []string{"TestC"}, Current: "TestB", Exit: 1, Refused: true, CPU: 2 * time.Second},
+		{TimedOut: []string{"TestA"}, Stalled: true, Exit: -1, CPU: time.Second},
 	}
-	for _, r := range runs {
-		if err := first.record("a", r); err != nil {
+	for _, e := range runs {
+		if err := first.record("a", e); err != nil {
 			t.Fatal(err)
 		}
 	}
-	if err := first.record("a", proc.Result{Exit: -1}); err != nil {
-		t.Fatal(err)
-	}
 	_, own, _ := first.answer("a")
+	closed(t, first)
 
 	// Act
-	j := opened(t, dir, "inputs")
+	j := opened(t, dir, "head")
+	defer closed(t, j)
 	held := j.held()
 	one, _, err1 := j.answer("a")
 	two, _, err2 := j.answer("a")
@@ -156,28 +187,90 @@ func TestTheJournalAnswersEachProcessOnce(t *testing.T) {
 	if err := errors.Join(err1, err2, err3, err4); err != nil {
 		t.Fatal(err)
 	}
-	if held != 2 || own || more || other {
+	if held != 2 || !j.resumed || own || more || other {
 		t.Errorf("it holds %d; the first is answered by its own runs: %t, a third time: %t, for another process: %t", held, own, more, other)
 	}
-	if !reflect.DeepEqual([]proc.Result{one, two}, runs) || j.cpu != 3*time.Second {
+	if !reflect.DeepEqual([]ending{one, two}, runs) || j.cpu != 3*time.Second {
 		t.Errorf("answers %+v and %+v for %s", one, two, j.cpu)
 	}
 }
 
-func TestTheJournalOfOtherInputsIsNotTakenUp(t *testing.T) {
+// WHAT ENDS A MEASUREMENT MAY END ITS PROCESSES FIRST, which would read as
+// caught faults. One a signal ended is kept once another ends otherwise, in
+// its own place: a later pass must never answer for it.
+func TestAProcessASignalEndedIsKeptOnceAnotherEndsOtherwise(t *testing.T) {
 	// Arrange
 	dir := t.TempDir()
-	if err := opened(t, dir, "before").record("a", proc.Result{}); err != nil {
-		t.Fatal(err)
+	j := opened(t, dir, "head")
+	for _, step := range []struct {
+		name string
+		exit int
+	}{{"a", -1}, {"b", 0}, {"a", 0}, {"c", -1}} {
+		if err := j.record(step.name, ending{Exit: step.exit}); err != nil {
+			t.Fatal(err)
+		}
 	}
+	closed(t, j)
 
 	// Act
-	held := opened(t, dir, "now").held()
+	j = opened(t, dir, "head")
+	defer closed(t, j)
+	first, _, err := j.answer("a")
+	second, _, again := j.answer("a")
+	_, last, never := j.answer("c")
+
+	// Assert
+	if err := errors.Join(err, again, never); err != nil {
+		t.Fatal(err)
+	}
+	if first.Exit != -1 || second.Exit != 0 || last {
+		t.Fatalf("answers exit %d, then %d; the last one is kept: %t", first.Exit, second.Exit, last)
+	}
+}
+
+func TestAJournalOfAnotherHeadIsNotTakenUp(t *testing.T) {
+	// Arrange
+	dir := t.TempDir()
+	j := opened(t, dir, "before")
+	if err := j.record("a", ending{}); err != nil {
+		t.Fatal(err)
+	}
+	closed(t, j)
+
+	// Act
+	j = opened(t, dir, "now")
+	defer closed(t, j)
 
 	// Assert
 	b, err := os.ReadFile(filepath.Join(dir, journalName))
-	if err != nil || held != 0 || string(b) != "now\n" {
-		t.Fatalf("it holds %d, and the file %q (%v)", held, b, err)
+	if err != nil || j.held() != 0 || j.resumed || string(b) != "now\n" {
+		t.Fatalf("it holds %d, and the file %q (%v)", j.held(), b, err)
+	}
+}
+
+func TestTheHeadNamesWhatTheProcessesRanUnder(t *testing.T) {
+	if a, b, c := journalHead("i", 2), journalHead("i", 1), journalHead("j", 2); a == b || a == c {
+		t.Errorf("heads %q, %q and %q", a, b, c)
+	}
+	if got := journalHead("", 2); got != "" {
+		t.Errorf("with inputs that cannot be listed it is %q", got)
+	}
+}
+
+func TestTwoMeasurementsNeverShareAJournal(t *testing.T) {
+	// Arrange
+	dir := t.TempDir()
+	first := opened(t, dir, "head")
+
+	// Act
+	_, during := openJournal(dir, "other")
+	closed(t, first)
+	after := opened(t, dir, "head")
+	defer closed(t, after)
+
+	// Assert
+	if during == nil || !strings.Contains(during.Error(), "another measurement is writing the journal "+filepath.Join(dir, journalName)) {
+		t.Fatalf("a second one opens it: %v", during)
 	}
 }
 
@@ -187,7 +280,7 @@ func TestAMeasurementOfNoListedInputsKeepsNoJournal(t *testing.T) {
 
 	// Act
 	j, err := openJournal(dir, "")
-	err = errors.Join(err, j.record("a", proc.Result{}), j.drop(), j.close())
+	err = errors.Join(err, j.record("a", ending{}), j.recordTraces(&pack{}), j.finish(), j.close())
 
 	// Assert
 	if _, none := os.Stat(dir); err != nil || !errors.Is(none, os.ErrNotExist) {
@@ -209,12 +302,12 @@ func TestADamagedJournal(t *testing.T) {
 			// Arrange
 			dir := t.TempDir()
 			path := filepath.Join(dir, journalName)
-			if err := os.WriteFile(path, []byte("inputs\n"+tc.records), 0o644); err != nil {
+			if err := os.WriteFile(path, []byte("head\n"+tc.records), 0o644); err != nil {
 				t.Fatal(err)
 			}
 
 			// Act
-			j, err := openJournal(dir, "inputs")
+			j, err := openJournal(dir, "head")
 
 			// Assert
 			if tc.open != "" {
@@ -223,14 +316,17 @@ func TestADamagedJournal(t *testing.T) {
 				}
 				return
 			}
-			if err != nil || j.held() != tc.held {
-				t.Fatalf("open: %v, holding %d", err, j.held())
+			if err != nil {
+				t.Fatal(err)
 			}
-			defer j.close() //nolint:errcheck // nothing was written
+			defer closed(t, j)
+			if j.held() != tc.held {
+				t.Errorf("it holds %d", j.held())
+			}
 			if _, _, err := j.answer("a"); err == nil || !strings.Contains(err.Error(), tc.answer) || !strings.Contains(err.Error(), path) {
 				t.Errorf("answer: %v", err)
 			}
-			if b, err := os.ReadFile(path); err != nil || string(b) != "inputs\na AAAA\n" {
+			if b, err := os.ReadFile(path); err != nil || string(b) != "head\na AAAA\n" {
 				t.Errorf("the file is left as %q (%v)", b, err)
 			}
 		})
@@ -260,19 +356,22 @@ func TestTheJournalKeepsTraces(t *testing.T) {
 		}
 		return p
 	}
-	j := opened(t, dir, "inputs")
+	j := opened(t, dir, "head")
 	if done, err := j.answerTraces(bare("TestA", "TestB")); done || err != nil {
 		t.Fatalf("an empty journal answers %t (%v)", done, err)
 	}
 	if err := j.recordTraces(traced()); err != nil {
 		t.Fatal(err)
 	}
+	closed(t, j)
+	j = opened(t, dir, "head")
+	defer closed(t, j)
 
 	// Act
 	p := bare("TestA", "TestB")
-	done, err := opened(t, dir, "inputs").answerTraces(p)
-	_, fewer := opened(t, dir, "inputs").answerTraces(bare("TestA"))
-	_, others := opened(t, dir, "inputs").answerTraces(bare("TestA", "TestC"))
+	done, err := j.answerTraces(p)
+	_, fewer := j.answerTraces(bare("TestA"))
+	_, others := j.answerTraces(bare("TestA", "TestC"))
 
 	// Assert
 	if !done || err != nil || !reflect.DeepEqual(p, traced()) {
@@ -289,10 +388,8 @@ func TestTheJournalKeepsTraces(t *testing.T) {
 func TestAJournalThatCannotBeWrittenEndsTheMeasurement(t *testing.T) {
 	// Arrange
 	m, p, _ := bench(t, &binary{}, 1, 0, "TestA")
-	p.journal = opened(t, t.TempDir(), "inputs")
-	if err := p.journal.close(); err != nil {
-		t.Fatal(err)
-	}
+	p.journal = opened(t, t.TempDir(), "head")
+	closed(t, p.journal)
 
 	// Act
 	_, err := m.try(context.Background(), p, []int{1}, []int{0}, 1)

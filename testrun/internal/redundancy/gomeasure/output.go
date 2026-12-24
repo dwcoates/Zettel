@@ -2,6 +2,7 @@ package gomeasure
 
 import (
 	"regexp"
+	"slices"
 	"strings"
 	"time"
 
@@ -69,6 +70,51 @@ func readOutput(lines []proc.Line) reading {
 		}
 	}
 	return r
+}
+
+// ending is how a process some faults ran in ended, as far as a verdict goes
+// by it. A test asked for that is neither Failed, Left nor Skipped passed.
+type ending struct {
+	// Failed are the top-level tests that failed, each with its failing leaves.
+	Failed map[string][]string
+	// Left are those asked for that nothing said the end of.
+	Left, Skipped []string
+	// TimedOut and Current are reading's.
+	TimedOut []string
+	Current  string
+	Exit     int
+	// Stalled says a timeout ended it, its own or ours, and Refused that the
+	// fence refused it something.
+	Stalled, Refused bool
+	CPU              time.Duration
+}
+
+func endingOf(asked []string, res proc.Result, rd reading) ending {
+	e := ending{TimedOut: rd.timedOut, Current: rd.current, Exit: res.Exit,
+		Stalled: res.TimedOut || len(rd.timedOut) > 0, Refused: refused(res), CPU: res.CPU}
+	for _, name := range asked {
+		switch rd.outcomes[name] {
+		case 0:
+			e.Left = append(e.Left, name)
+		case skipped:
+			e.Skipped = append(e.Skipped, name)
+		case failed:
+			if e.Failed == nil {
+				e.Failed = map[string][]string{}
+			}
+			e.Failed[name] = rd.failedLeaves(name)
+		}
+	}
+	return e
+}
+
+// refused says the fence refused the run something. A fault that blanks a
+// path fails so whatever its test checks, where outside the fence the write
+// would land beside the test and pass.
+func refused(res proc.Result) bool {
+	return slices.ContainsFunc(res.Lines, func(l proc.Line) bool {
+		return strings.Contains(strings.ToLower(l.Text), "operation not permitted")
+	})
 }
 
 // failedLeaves are the failed tests under one top-level test that no failed

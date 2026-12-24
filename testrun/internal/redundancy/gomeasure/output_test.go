@@ -58,3 +58,32 @@ goroutine 1 [running]:
 		t.Fatalf("timed out: %q", r.timedOut)
 	}
 }
+
+func TestEndingOf(t *testing.T) {
+	// Arrange
+	res := proc.Result{Exit: 1, CPU: time.Second, Lines: output(`
+=== RUN   TestA
+=== RUN   TestA/one
+--- FAIL: TestA (0.00s)
+    --- FAIL: TestA/one (0.00s)
+--- PASS: TestB (0.00s)
+--- SKIP: TestC (0.00s)
+open /x: Operation not permitted
+=== RUN   TestD`)}
+	asked := []string{"TestA", "TestB", "TestC", "TestD", "TestE"}
+
+	// Act
+	got := endingOf(asked, res, readOutput(res.Lines))
+	killed := endingOf(nil, proc.Result{TimedOut: true}, reading{})
+	panicked := endingOf(nil, proc.Result{}, reading{timedOut: []string{"TestA"}})
+
+	// Assert
+	want := ending{Failed: map[string][]string{"TestA": {"TestA/one"}}, Left: []string{"TestD", "TestE"}, Skipped: []string{"TestC"},
+		Current: "TestD", Exit: 1, Refused: true, CPU: time.Second}
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("ending %+v, want %+v", got, want)
+	}
+	if !killed.Stalled || !panicked.Stalled || got.Stalled {
+		t.Errorf("stalled: ended by our timeout %t, by its own %t, by neither %t", killed.Stalled, panicked.Stalled, got.Stalled)
+	}
+}
