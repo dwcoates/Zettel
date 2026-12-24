@@ -1262,6 +1262,17 @@ message AgentResponseUpdate {
   // The markdown added since the previous frame. May begin or end mid-word,
   // mid-line or mid-construct: a fragment has no structure of its own.
   string new_markdown = 1;
+  // SET ON ONE FRAGMENT OF A PROMPT'S TURN: the first response text the vendor
+  // sent for it. The value is when the producer received that text, in the
+  // host's wall-clock Unix milliseconds, before any of its own work on it.
+  // ABSENT on every other fragment, on a subagent's, on a turn no prompt of the
+  // producer's started, and on a keep-alive's.
+  //
+  // It is not the entry's place: a place is stated once per block, when the
+  // block opened, which is before its text arrived. Metrics only: it changes
+  // nothing about the prose, and a consumer that ignores it draws the same
+  // bubble.
+  optional int64 first_text_received_at_unix_ms = 2;
 }
 
 // The block finished; the bubble stops building.

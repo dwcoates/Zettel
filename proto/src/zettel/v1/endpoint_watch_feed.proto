@@ -40,7 +40,8 @@ message WatchFeedRequest {
 // held-section change (`held`), an image-overlay push (`image_overlay`), a
 // composer-entry push (`composer_entry`), a response-question push
 // (`response_question`), or a response-highlight push (`response_highlight`),
-// never more than one. The selection push is the daemon's per-workspace
+// never more than one; a row upsert may carry `first_text` beside it, which is
+// said of that row. The selection push is the daemon's per-workspace
 // reply-to-a-past-response state (reply-to-a-past-response mode), pushed on
 // the ROOT feed's watch so the webapp recolors the selected final-response
 // bubble, center-scrolls it, and suppresses tail-follow while a selection is
@@ -84,6 +85,25 @@ message WatchFeedResponse {
   // watch only, and the current state is sent the moment a root watch is
   // accepted, so a page whose daemon restarted learns it holds nothing.
   optional frontend.v1.FeedResponseHighlight response_highlight = 8;
+  // THE ROW IS THE FIRST TEXT OF A PROMPT'S ANSWER, and when that text reached
+  // Zettel. The one field that never travels alone: set only on a `row` frame,
+  // the frame that first draws the text, so the page that draws the row
+  // measures the text's way through Zettel (ReportedLatencyKind
+  // FIRST_TEXT_DRAWN) without pairing two pushes. Unset on every other frame.
+  //
+  // PART OF THE FRAME, NEVER OF THE ROW: a row is state, drawn again from a
+  // page, a re-open or a resumed watch, and none of those is the text
+  // arriving. It is sent live once and kept nowhere. Metrics only: nothing
+  // drawn reads it.
+  optional WatchFeedFirstText first_text = 9;
+}
+
+// The first text of a prompt's answer, as the frame that first draws it says.
+message WatchFeedFirstText {
+  // When the shim received the text from the vendor, in the host's wall-clock
+  // Unix milliseconds, verbatim from
+  // conversation.v1.AgentResponseUpdate.first_text_received_at_unix_ms.
+  int64 received_at_unix_ms = 1;
 }
 
 // One change of the root feed's held section: the section as it now stands,

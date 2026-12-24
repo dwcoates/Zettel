@@ -41,8 +41,8 @@ enum ReportedLatencyKind {
   // A page's boot, from the page starting to its feed first painted.
   // Measured by the webapp alone.
   REPORTED_LATENCY_KIND_PAGE_BOOT = 3;
-  // A prompt's echo, from the person submitting it to its row drawn on the
-  // page. Measured by the webapp from the submit instant the daemon hands it
+  // A prompt's echo, from the person's send command beginning to its row drawn
+  // on the page. A prompt the queue held is HELD_PROMPT_ECHO instead. Measured by the webapp from the submit instant the daemon hands it
   // (WatchWebWorkspaceResponse.prompt_echo), on the host's wall clock.
   REPORTED_LATENCY_KIND_PROMPT_ECHO = 4;
   // A stall of the page's main thread while the page was shown: how late the
@@ -78,6 +78,17 @@ enum ReportedLatencyKind {
   // nobody was waiting on it. It spans at least as much as RELOAD_BLANK for
   // the same deploy, since it starts no later than the page's reload.
   REPORTED_LATENCY_KIND_VIEWED_DOWNTIME = 8;
+  // A held prompt's echo, from the person's send command beginning to its card
+  // first drawn in the page's held section. Measured by the webapp from the
+  // submit instant the daemon hands it
+  // (WatchWebWorkspaceResponse.held_prompt_echo), on the host's wall clock.
+  REPORTED_LATENCY_KIND_HELD_PROMPT_ECHO = 9;
+  // The first output's way through Zettel, from the shim receiving the first
+  // text of a prompt's answer to the page drawing the bubble that carries it.
+  // Measured by the webapp from the instant that rides the bubble's own frame
+  // (WatchFeedResponse.first_text), on the host's wall clock. A page not shown
+  // when it draws, and a page drawing history, report nothing.
+  REPORTED_LATENCY_KIND_FIRST_TEXT_DRAWN = 10;
 }
 
 // One finished interaction.

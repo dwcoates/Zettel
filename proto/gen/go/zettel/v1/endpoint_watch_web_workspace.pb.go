@@ -113,6 +113,7 @@ type WatchWebWorkspaceResponse struct {
 	//	*WatchWebWorkspaceResponse_SessionIdentity
 	//	*WatchWebWorkspaceResponse_RevealRow
 	//	*WatchWebWorkspaceResponse_PromptEcho
+	//	*WatchWebWorkspaceResponse_HeldPromptEcho
 	Push          isWatchWebWorkspaceResponse_Push `protobuf_oneof:"push"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
@@ -191,6 +192,15 @@ func (x *WatchWebWorkspaceResponse) GetPromptEcho() *WebWorkspacePromptEcho {
 	return nil
 }
 
+func (x *WatchWebWorkspaceResponse) GetHeldPromptEcho() *WebWorkspaceHeldPromptEcho {
+	if x != nil {
+		if x, ok := x.Push.(*WatchWebWorkspaceResponse_HeldPromptEcho); ok {
+			return x.HeldPromptEcho
+		}
+	}
+	return nil
+}
+
 type isWatchWebWorkspaceResponse_Push interface {
 	isWatchWebWorkspaceResponse_Push()
 }
@@ -235,14 +245,26 @@ type WatchWebWorkspaceResponse_RevealRow struct {
 type WatchWebWorkspaceResponse_PromptEcho struct {
 	// A PROMPT'S ECHO TO TIME: a SubmitPrompt that carried its submit instant
 	// (`submitted_at_unix_ms`) was accepted and its prompt row drawn at once
-	// (delivered, or folded into the running turn; a held prompt draws later
-	// and is not timed). The page times the echo from that instant to its
+	// (delivered, or folded into the running turn; a held prompt draws in the
+	// held section instead, `held_prompt_echo`). The page times the echo from that instant to its
 	// first draw of the user-prompt row stamped with the turn, whichever of
 	// the push and the row arrives first, and reports it as PROMPT_ECHO.
 	//
 	// AN EVENT, NEVER REPLAYED: a page that attaches later did not see the
 	// echo happen, so it times nothing.
 	PromptEcho *WebWorkspacePromptEcho `protobuf:"bytes,4,opt,name=prompt_echo,json=promptEcho,proto3,oneof"`
+}
+
+type WatchWebWorkspaceResponse_HeldPromptEcho struct {
+	// A HELD PROMPT'S ECHO TO TIME: a SubmitPrompt that carried its submit
+	// instant was accepted and HELD, so its first draw is its card in the held
+	// section and not its row. The page times it from that instant to its
+	// first draw of the card, whichever of the push and the card arrives
+	// first, and reports it as HELD_PROMPT_ECHO. The row it settles as later
+	// is not timed: the wait before it is the hold.
+	//
+	// AN EVENT, NEVER REPLAYED, for the reason `prompt_echo` is not.
+	HeldPromptEcho *WebWorkspaceHeldPromptEcho `protobuf:"bytes,5,opt,name=held_prompt_echo,json=heldPromptEcho,proto3,oneof"`
 }
 
 func (*WatchWebWorkspaceResponse_Transferred) isWatchWebWorkspaceResponse_Push() {}
@@ -252,6 +274,8 @@ func (*WatchWebWorkspaceResponse_SessionIdentity) isWatchWebWorkspaceResponse_Pu
 func (*WatchWebWorkspaceResponse_RevealRow) isWatchWebWorkspaceResponse_Push() {}
 
 func (*WatchWebWorkspaceResponse_PromptEcho) isWatchWebWorkspaceResponse_Push() {}
+
+func (*WatchWebWorkspaceResponse_HeldPromptEcho) isWatchWebWorkspaceResponse_Push() {}
 
 // The row a selection asked this workspace's page to reveal.
 type WebWorkspaceRevealRow struct {
@@ -354,6 +378,61 @@ func (x *WebWorkspacePromptEcho) GetSubmittedAtUnixMs() int64 {
 	return 0
 }
 
+// A submitted prompt the queue held at submit, and when it was submitted.
+type WebWorkspaceHeldPromptEcho struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// The turn the prompt minted: the turn its card in the held section names.
+	Turn *v12.TurnId `protobuf:"bytes,1,opt,name=turn,proto3" json:"turn,omitempty"`
+	// The submit instant, verbatim from SubmitPromptRequest.submitted_at_unix_ms.
+	SubmittedAtUnixMs int64 `protobuf:"varint,2,opt,name=submitted_at_unix_ms,json=submittedAtUnixMs,proto3" json:"submitted_at_unix_ms,omitempty"`
+	unknownFields     protoimpl.UnknownFields
+	sizeCache         protoimpl.SizeCache
+}
+
+func (x *WebWorkspaceHeldPromptEcho) Reset() {
+	*x = WebWorkspaceHeldPromptEcho{}
+	mi := &file_zettel_v1_endpoint_watch_web_workspace_proto_msgTypes[4]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *WebWorkspaceHeldPromptEcho) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*WebWorkspaceHeldPromptEcho) ProtoMessage() {}
+
+func (x *WebWorkspaceHeldPromptEcho) ProtoReflect() protoreflect.Message {
+	mi := &file_zettel_v1_endpoint_watch_web_workspace_proto_msgTypes[4]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use WebWorkspaceHeldPromptEcho.ProtoReflect.Descriptor instead.
+func (*WebWorkspaceHeldPromptEcho) Descriptor() ([]byte, []int) {
+	return file_zettel_v1_endpoint_watch_web_workspace_proto_rawDescGZIP(), []int{4}
+}
+
+func (x *WebWorkspaceHeldPromptEcho) GetTurn() *v12.TurnId {
+	if x != nil {
+		return x.Turn
+	}
+	return nil
+}
+
+func (x *WebWorkspaceHeldPromptEcho) GetSubmittedAtUnixMs() int64 {
+	if x != nil {
+		return x.SubmittedAtUnixMs
+	}
+	return 0
+}
+
 // THE PAGE MOVES ITSELF (owner ruling, 2026-11-22): a handover never reloads,
 // loads or drops a page. Every daemon serves one shared address, and the
 // daemon a page's calls reach forwards each workspace call and relays each
@@ -372,7 +451,7 @@ type WebWorkspaceTransferred struct {
 
 func (x *WebWorkspaceTransferred) Reset() {
 	*x = WebWorkspaceTransferred{}
-	mi := &file_zettel_v1_endpoint_watch_web_workspace_proto_msgTypes[4]
+	mi := &file_zettel_v1_endpoint_watch_web_workspace_proto_msgTypes[5]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -384,7 +463,7 @@ func (x *WebWorkspaceTransferred) String() string {
 func (*WebWorkspaceTransferred) ProtoMessage() {}
 
 func (x *WebWorkspaceTransferred) ProtoReflect() protoreflect.Message {
-	mi := &file_zettel_v1_endpoint_watch_web_workspace_proto_msgTypes[4]
+	mi := &file_zettel_v1_endpoint_watch_web_workspace_proto_msgTypes[5]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -397,7 +476,7 @@ func (x *WebWorkspaceTransferred) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use WebWorkspaceTransferred.ProtoReflect.Descriptor instead.
 func (*WebWorkspaceTransferred) Descriptor() ([]byte, []int) {
-	return file_zettel_v1_endpoint_watch_web_workspace_proto_rawDescGZIP(), []int{4}
+	return file_zettel_v1_endpoint_watch_web_workspace_proto_rawDescGZIP(), []int{5}
 }
 
 func (x *WebWorkspaceTransferred) GetAddress() string {
@@ -426,7 +505,7 @@ type WebWorkspaceSessionIdentity struct {
 
 func (x *WebWorkspaceSessionIdentity) Reset() {
 	*x = WebWorkspaceSessionIdentity{}
-	mi := &file_zettel_v1_endpoint_watch_web_workspace_proto_msgTypes[5]
+	mi := &file_zettel_v1_endpoint_watch_web_workspace_proto_msgTypes[6]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -438,7 +517,7 @@ func (x *WebWorkspaceSessionIdentity) String() string {
 func (*WebWorkspaceSessionIdentity) ProtoMessage() {}
 
 func (x *WebWorkspaceSessionIdentity) ProtoReflect() protoreflect.Message {
-	mi := &file_zettel_v1_endpoint_watch_web_workspace_proto_msgTypes[5]
+	mi := &file_zettel_v1_endpoint_watch_web_workspace_proto_msgTypes[6]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -451,7 +530,7 @@ func (x *WebWorkspaceSessionIdentity) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use WebWorkspaceSessionIdentity.ProtoReflect.Descriptor instead.
 func (*WebWorkspaceSessionIdentity) Descriptor() ([]byte, []int) {
-	return file_zettel_v1_endpoint_watch_web_workspace_proto_rawDescGZIP(), []int{5}
+	return file_zettel_v1_endpoint_watch_web_workspace_proto_rawDescGZIP(), []int{6}
 }
 
 func (x *WebWorkspaceSessionIdentity) GetZettelSessionId() string {
@@ -475,18 +554,22 @@ const file_zettel_v1_endpoint_watch_web_workspace_proto_rawDesc = "" +
 	",zettel/v1/endpoint_watch_web_workspace.proto\x12\tzettel.v1\x1a\x1aconversation/v1/turn.proto\x1a\x16frontend/v1/feed.proto\x1a\x1cworkspace/v1/workspace.proto\"w\n" +
 	"\x18WatchWebWorkspaceRequest\x128\n" +
 	"\tworkspace\x18\x01 \x01(\v2\x1a.workspace.v1.WorkspaceRefR\tworkspace\x12!\n" +
-	"\fwebapp_build\x18\x02 \x01(\tR\vwebappBuild\"\xc9\x02\n" +
+	"\fwebapp_build\x18\x02 \x01(\tR\vwebappBuild\"\x9c\x03\n" +
 	"\x19WatchWebWorkspaceResponse\x12F\n" +
 	"\vtransferred\x18\x01 \x01(\v2\".zettel.v1.WebWorkspaceTransferredH\x00R\vtransferred\x12S\n" +
 	"\x10session_identity\x18\x02 \x01(\v2&.zettel.v1.WebWorkspaceSessionIdentityH\x00R\x0fsessionIdentity\x12A\n" +
 	"\n" +
 	"reveal_row\x18\x03 \x01(\v2 .zettel.v1.WebWorkspaceRevealRowH\x00R\trevealRow\x12D\n" +
 	"\vprompt_echo\x18\x04 \x01(\v2!.zettel.v1.WebWorkspacePromptEchoH\x00R\n" +
-	"promptEchoB\x06\n" +
+	"promptEcho\x12Q\n" +
+	"\x10held_prompt_echo\x18\x05 \x01(\v2%.zettel.v1.WebWorkspaceHeldPromptEchoH\x00R\x0eheldPromptEchoB\x06\n" +
 	"\x04push\">\n" +
 	"\x15WebWorkspaceRevealRow\x12%\n" +
 	"\x03row\x18\x01 \x01(\v2\x13.frontend.v1.FeedIdR\x03row\"v\n" +
 	"\x16WebWorkspacePromptEcho\x12+\n" +
+	"\x04turn\x18\x01 \x01(\v2\x17.conversation.v1.TurnIdR\x04turn\x12/\n" +
+	"\x14submitted_at_unix_ms\x18\x02 \x01(\x03R\x11submittedAtUnixMs\"z\n" +
+	"\x1aWebWorkspaceHeldPromptEcho\x12+\n" +
 	"\x04turn\x18\x01 \x01(\v2\x17.conversation.v1.TurnIdR\x04turn\x12/\n" +
 	"\x14submitted_at_unix_ms\x18\x02 \x01(\x03R\x11submittedAtUnixMs\"3\n" +
 	"\x17WebWorkspaceTransferred\x12\x18\n" +
@@ -507,31 +590,34 @@ func file_zettel_v1_endpoint_watch_web_workspace_proto_rawDescGZIP() []byte {
 	return file_zettel_v1_endpoint_watch_web_workspace_proto_rawDescData
 }
 
-var file_zettel_v1_endpoint_watch_web_workspace_proto_msgTypes = make([]protoimpl.MessageInfo, 6)
+var file_zettel_v1_endpoint_watch_web_workspace_proto_msgTypes = make([]protoimpl.MessageInfo, 7)
 var file_zettel_v1_endpoint_watch_web_workspace_proto_goTypes = []any{
 	(*WatchWebWorkspaceRequest)(nil),    // 0: zettel.v1.WatchWebWorkspaceRequest
 	(*WatchWebWorkspaceResponse)(nil),   // 1: zettel.v1.WatchWebWorkspaceResponse
 	(*WebWorkspaceRevealRow)(nil),       // 2: zettel.v1.WebWorkspaceRevealRow
 	(*WebWorkspacePromptEcho)(nil),      // 3: zettel.v1.WebWorkspacePromptEcho
-	(*WebWorkspaceTransferred)(nil),     // 4: zettel.v1.WebWorkspaceTransferred
-	(*WebWorkspaceSessionIdentity)(nil), // 5: zettel.v1.WebWorkspaceSessionIdentity
-	(*v1.WorkspaceRef)(nil),             // 6: workspace.v1.WorkspaceRef
-	(*v11.FeedId)(nil),                  // 7: frontend.v1.FeedId
-	(*v12.TurnId)(nil),                  // 8: conversation.v1.TurnId
+	(*WebWorkspaceHeldPromptEcho)(nil),  // 4: zettel.v1.WebWorkspaceHeldPromptEcho
+	(*WebWorkspaceTransferred)(nil),     // 5: zettel.v1.WebWorkspaceTransferred
+	(*WebWorkspaceSessionIdentity)(nil), // 6: zettel.v1.WebWorkspaceSessionIdentity
+	(*v1.WorkspaceRef)(nil),             // 7: workspace.v1.WorkspaceRef
+	(*v11.FeedId)(nil),                  // 8: frontend.v1.FeedId
+	(*v12.TurnId)(nil),                  // 9: conversation.v1.TurnId
 }
 var file_zettel_v1_endpoint_watch_web_workspace_proto_depIdxs = []int32{
-	6, // 0: zettel.v1.WatchWebWorkspaceRequest.workspace:type_name -> workspace.v1.WorkspaceRef
-	4, // 1: zettel.v1.WatchWebWorkspaceResponse.transferred:type_name -> zettel.v1.WebWorkspaceTransferred
-	5, // 2: zettel.v1.WatchWebWorkspaceResponse.session_identity:type_name -> zettel.v1.WebWorkspaceSessionIdentity
+	7, // 0: zettel.v1.WatchWebWorkspaceRequest.workspace:type_name -> workspace.v1.WorkspaceRef
+	5, // 1: zettel.v1.WatchWebWorkspaceResponse.transferred:type_name -> zettel.v1.WebWorkspaceTransferred
+	6, // 2: zettel.v1.WatchWebWorkspaceResponse.session_identity:type_name -> zettel.v1.WebWorkspaceSessionIdentity
 	2, // 3: zettel.v1.WatchWebWorkspaceResponse.reveal_row:type_name -> zettel.v1.WebWorkspaceRevealRow
 	3, // 4: zettel.v1.WatchWebWorkspaceResponse.prompt_echo:type_name -> zettel.v1.WebWorkspacePromptEcho
-	7, // 5: zettel.v1.WebWorkspaceRevealRow.row:type_name -> frontend.v1.FeedId
-	8, // 6: zettel.v1.WebWorkspacePromptEcho.turn:type_name -> conversation.v1.TurnId
-	7, // [7:7] is the sub-list for method output_type
-	7, // [7:7] is the sub-list for method input_type
-	7, // [7:7] is the sub-list for extension type_name
-	7, // [7:7] is the sub-list for extension extendee
-	0, // [0:7] is the sub-list for field type_name
+	4, // 5: zettel.v1.WatchWebWorkspaceResponse.held_prompt_echo:type_name -> zettel.v1.WebWorkspaceHeldPromptEcho
+	8, // 6: zettel.v1.WebWorkspaceRevealRow.row:type_name -> frontend.v1.FeedId
+	9, // 7: zettel.v1.WebWorkspacePromptEcho.turn:type_name -> conversation.v1.TurnId
+	9, // 8: zettel.v1.WebWorkspaceHeldPromptEcho.turn:type_name -> conversation.v1.TurnId
+	9, // [9:9] is the sub-list for method output_type
+	9, // [9:9] is the sub-list for method input_type
+	9, // [9:9] is the sub-list for extension type_name
+	9, // [9:9] is the sub-list for extension extendee
+	0, // [0:9] is the sub-list for field type_name
 }
 
 func init() { file_zettel_v1_endpoint_watch_web_workspace_proto_init() }
@@ -544,6 +630,7 @@ func file_zettel_v1_endpoint_watch_web_workspace_proto_init() {
 		(*WatchWebWorkspaceResponse_SessionIdentity)(nil),
 		(*WatchWebWorkspaceResponse_RevealRow)(nil),
 		(*WatchWebWorkspaceResponse_PromptEcho)(nil),
+		(*WatchWebWorkspaceResponse_HeldPromptEcho)(nil),
 	}
 	type x struct{}
 	out := protoimpl.TypeBuilder{
@@ -551,7 +638,7 @@ func file_zettel_v1_endpoint_watch_web_workspace_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_zettel_v1_endpoint_watch_web_workspace_proto_rawDesc), len(file_zettel_v1_endpoint_watch_web_workspace_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   6,
+			NumMessages:   7,
 			NumExtensions: 0,
 			NumServices:   0,
 		},

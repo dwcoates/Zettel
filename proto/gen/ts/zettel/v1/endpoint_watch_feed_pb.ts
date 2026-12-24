@@ -33,7 +33,7 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file zettel/v1/endpoint_watch_feed.proto.
  */
 export const file_zettel_v1_endpoint_watch_feed: GenFile = /*@__PURE__*/
-  fileDesc("CiN6ZXR0ZWwvdjEvZW5kcG9pbnRfd2F0Y2hfZmVlZC5wcm90bxIJemV0dGVsLnYxIjwKEFdhdGNoRmVlZFJlcXVlc3QSKAoFd2F0Y2gYASABKAsyGS56ZXR0ZWwudjEuRmVlZFdhdGNoVG9rZW4i1AQKEVdhdGNoRmVlZFJlc3BvbnNlEiEKA3JvdxgBIAEoCzIULmZyb250ZW5kLnYxLkZlZWRSb3cSMgoJc2VsZWN0aW9uGAIgASgLMhouZnJvbnRlbmQudjEuRmVlZFNlbGVjdGlvbkgAiAEBEjgKD2ZlZWRfdGV4dF9zY2FsZRgDIAEoCzIaLmZyb250ZW5kLnYxLkZlZWRUZXh0U2NhbGVIAYgBARIxCgRoZWxkGAQgASgLMh4uemV0dGVsLnYxLldhdGNoRmVlZEhlbGRDaGFuZ2VIAogBARI5Cg1pbWFnZV9vdmVybGF5GAUgASgLMh0uZnJvbnRlbmQudjEuRmVlZEltYWdlT3ZlcmxheUgDiAEBEjsKDmNvbXBvc2VyX2VudHJ5GAYgASgLMh4uZnJvbnRlbmQudjEuRmVlZENvbXBvc2VyRW50cnlIBIgBARJBChFyZXNwb25zZV9xdWVzdGlvbhgHIAEoCzIhLmZyb250ZW5kLnYxLkZlZWRSZXNwb25zZVF1ZXN0aW9uSAWIAQESQwoScmVzcG9uc2VfaGlnaGxpZ2h0GAggASgLMiIuZnJvbnRlbmQudjEuRmVlZFJlc3BvbnNlSGlnaGxpZ2h0SAaIAQFCDAoKX3NlbGVjdGlvbkISChBfZmVlZF90ZXh0X3NjYWxlQgcKBV9oZWxkQhAKDl9pbWFnZV9vdmVybGF5QhEKD19jb21wb3Nlcl9lbnRyeUIUChJfcmVzcG9uc2VfcXVlc3Rpb25CFQoTX3Jlc3BvbnNlX2hpZ2hsaWdodCKLAQoTV2F0Y2hGZWVkSGVsZENoYW5nZRIjCgRoZWxkGAEgASgLMhUuZnJvbnRlbmQudjEuRmVlZEhlbGQSIgoEcm93cxgCIAMoCzIULmZyb250ZW5kLnYxLkZlZWRSb3cSKwoFZm9sZHMYAyADKAsyHC56ZXR0ZWwudjEuV2F0Y2hGZWVkSGVsZEZvbGQiWwoRV2F0Y2hGZWVkSGVsZEZvbGQSIwoGZm9sZGVkGAEgASgLMhMuZnJvbnRlbmQudjEuRmVlZElkEiEKBGludG8YAiABKAsyEy5mcm9udGVuZC52MS5GZWVkSWRCIVofemV0dGVsL3Byb3RvL3pldHRlbC92MTt6ZXR0ZWx2MWIGcHJvdG8z", [file_frontend_v1_feed, file_frontend_v1_feed_held, file_frontend_v1_feed_image_overlay, file_zettel_v1_feed_token]);
+  fileDesc("CiN6ZXR0ZWwvdjEvZW5kcG9pbnRfd2F0Y2hfZmVlZC5wcm90bxIJemV0dGVsLnYxIjwKEFdhdGNoRmVlZFJlcXVlc3QSKAoFd2F0Y2gYASABKAsyGS56ZXR0ZWwudjEuRmVlZFdhdGNoVG9rZW4imwUKEVdhdGNoRmVlZFJlc3BvbnNlEiEKA3JvdxgBIAEoCzIULmZyb250ZW5kLnYxLkZlZWRSb3cSMgoJc2VsZWN0aW9uGAIgASgLMhouZnJvbnRlbmQudjEuRmVlZFNlbGVjdGlvbkgAiAEBEjgKD2ZlZWRfdGV4dF9zY2FsZRgDIAEoCzIaLmZyb250ZW5kLnYxLkZlZWRUZXh0U2NhbGVIAYgBARIxCgRoZWxkGAQgASgLMh4uemV0dGVsLnYxLldhdGNoRmVlZEhlbGRDaGFuZ2VIAogBARI5Cg1pbWFnZV9vdmVybGF5GAUgASgLMh0uZnJvbnRlbmQudjEuRmVlZEltYWdlT3ZlcmxheUgDiAEBEjsKDmNvbXBvc2VyX2VudHJ5GAYgASgLMh4uZnJvbnRlbmQudjEuRmVlZENvbXBvc2VyRW50cnlIBIgBARJBChFyZXNwb25zZV9xdWVzdGlvbhgHIAEoCzIhLmZyb250ZW5kLnYxLkZlZWRSZXNwb25zZVF1ZXN0aW9uSAWIAQESQwoScmVzcG9uc2VfaGlnaGxpZ2h0GAggASgLMiIuZnJvbnRlbmQudjEuRmVlZFJlc3BvbnNlSGlnaGxpZ2h0SAaIAQESNgoKZmlyc3RfdGV4dBgJIAEoCzIdLnpldHRlbC52MS5XYXRjaEZlZWRGaXJzdFRleHRIB4gBAUIMCgpfc2VsZWN0aW9uQhIKEF9mZWVkX3RleHRfc2NhbGVCBwoFX2hlbGRCEAoOX2ltYWdlX292ZXJsYXlCEQoPX2NvbXBvc2VyX2VudHJ5QhQKEl9yZXNwb25zZV9xdWVzdGlvbkIVChNfcmVzcG9uc2VfaGlnaGxpZ2h0Qg0KC19maXJzdF90ZXh0IjEKEldhdGNoRmVlZEZpcnN0VGV4dBIbChNyZWNlaXZlZF9hdF91bml4X21zGAEgASgDIosBChNXYXRjaEZlZWRIZWxkQ2hhbmdlEiMKBGhlbGQYASABKAsyFS5mcm9udGVuZC52MS5GZWVkSGVsZBIiCgRyb3dzGAIgAygLMhQuZnJvbnRlbmQudjEuRmVlZFJvdxIrCgVmb2xkcxgDIAMoCzIcLnpldHRlbC52MS5XYXRjaEZlZWRIZWxkRm9sZCJbChFXYXRjaEZlZWRIZWxkRm9sZBIjCgZmb2xkZWQYASABKAsyEy5mcm9udGVuZC52MS5GZWVkSWQSIQoEaW50bxgCIAEoCzITLmZyb250ZW5kLnYxLkZlZWRJZEIhWh96ZXR0ZWwvcHJvdG8vemV0dGVsL3YxO3pldHRlbHYxYgZwcm90bzM", [file_frontend_v1_feed, file_frontend_v1_feed_held, file_frontend_v1_feed_image_overlay, file_zettel_v1_feed_token]);
 
 /**
  * Opens the tail of the ONE feed the token names.
@@ -67,7 +67,8 @@ export const WatchFeedRequestSchema: GenMessage<WatchFeedRequest> = /*@__PURE__*
  * held-section change (`held`), an image-overlay push (`image_overlay`), a
  * composer-entry push (`composer_entry`), a response-question push
  * (`response_question`), or a response-highlight push (`response_highlight`),
- * never more than one. The selection push is the daemon's per-workspace
+ * never more than one; a row upsert may carry `first_text` beside it, which is
+ * said of that row. The selection push is the daemon's per-workspace
  * reply-to-a-past-response state (reply-to-a-past-response mode), pushed on
  * the ROOT feed's watch so the webapp recolors the selected final-response
  * bubble, center-scrolls it, and suppresses tail-follow while a selection is
@@ -153,6 +154,22 @@ export type WatchFeedResponse = Message<"zettel.v1.WatchFeedResponse"> & {
    * @generated from field: optional frontend.v1.FeedResponseHighlight response_highlight = 8;
    */
   responseHighlight?: FeedResponseHighlight | undefined;
+
+  /**
+   * THE ROW IS THE FIRST TEXT OF A PROMPT'S ANSWER, and when that text reached
+   * Zettel. The one field that never travels alone: set only on a `row` frame,
+   * the frame that first draws the text, so the page that draws the row
+   * measures the text's way through Zettel (ReportedLatencyKind
+   * FIRST_TEXT_DRAWN) without pairing two pushes. Unset on every other frame.
+   *
+   * PART OF THE FRAME, NEVER OF THE ROW: a row is state, drawn again from a
+   * page, a re-open or a resumed watch, and none of those is the text
+   * arriving. It is sent live once and kept nowhere. Metrics only: nothing
+   * drawn reads it.
+   *
+   * @generated from field: optional zettel.v1.WatchFeedFirstText first_text = 9;
+   */
+  firstText?: WatchFeedFirstText | undefined;
 };
 
 /**
@@ -161,6 +178,29 @@ export type WatchFeedResponse = Message<"zettel.v1.WatchFeedResponse"> & {
  */
 export const WatchFeedResponseSchema: GenMessage<WatchFeedResponse> = /*@__PURE__*/
   messageDesc(file_zettel_v1_endpoint_watch_feed, 1);
+
+/**
+ * The first text of a prompt's answer, as the frame that first draws it says.
+ *
+ * @generated from message zettel.v1.WatchFeedFirstText
+ */
+export type WatchFeedFirstText = Message<"zettel.v1.WatchFeedFirstText"> & {
+  /**
+   * When the shim received the text from the vendor, in the host's wall-clock
+   * Unix milliseconds, verbatim from
+   * conversation.v1.AgentResponseUpdate.first_text_received_at_unix_ms.
+   *
+   * @generated from field: int64 received_at_unix_ms = 1;
+   */
+  receivedAtUnixMs: bigint;
+};
+
+/**
+ * Describes the message zettel.v1.WatchFeedFirstText.
+ * Use `create(WatchFeedFirstTextSchema)` to create a new message.
+ */
+export const WatchFeedFirstTextSchema: GenMessage<WatchFeedFirstText> = /*@__PURE__*/
+  messageDesc(file_zettel_v1_endpoint_watch_feed, 2);
 
 /**
  * One change of the root feed's held section: the section as it now stands,
@@ -216,7 +256,7 @@ export type WatchFeedHeldChange = Message<"zettel.v1.WatchFeedHeldChange"> & {
  * Use `create(WatchFeedHeldChangeSchema)` to create a new message.
  */
 export const WatchFeedHeldChangeSchema: GenMessage<WatchFeedHeldChange> = /*@__PURE__*/
-  messageDesc(file_zettel_v1_endpoint_watch_feed, 2);
+  messageDesc(file_zettel_v1_endpoint_watch_feed, 3);
 
 /**
  * One held prompt folded into the held entry directly ahead of it.
@@ -247,5 +287,5 @@ export type WatchFeedHeldFold = Message<"zettel.v1.WatchFeedHeldFold"> & {
  * Use `create(WatchFeedHeldFoldSchema)` to create a new message.
  */
 export const WatchFeedHeldFoldSchema: GenMessage<WatchFeedHeldFold> = /*@__PURE__*/
-  messageDesc(file_zettel_v1_endpoint_watch_feed, 3);
+  messageDesc(file_zettel_v1_endpoint_watch_feed, 4);
 
