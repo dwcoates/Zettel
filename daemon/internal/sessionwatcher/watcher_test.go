@@ -5096,7 +5096,7 @@ func TestAnAgentStreamCutByAStoreOutageReopensFromItsLastPointer(t *testing.T) {
 	// Arrange.
 	h := newHarness(t, Session{Started: sessionStarted("")})
 	h.quiet()
-	h.route(h.main, pageFrame(cutEntryAt("ptr-last", compactedCut())))
+	h.main.Send(t, pageFrame(cutEntryAt("ptr-last", compactedCut())))
 	h.main.Fail(storeOutageMidRun())
 	h.clock.awaitArmed(t)
 
