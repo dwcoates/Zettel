@@ -2467,6 +2467,32 @@ describe("the turn loop", () => {
     expect(h.fold.contexts.at(-1)?.turnId?.value).toBe("turn-1");
   });
 
+  it("tells the fold when the prompt's first response text was received, on that fragment alone", async () => {
+    // Arrange
+    let now = 1_000_100;
+    const h = harness({ clock: () => now });
+    await started(h);
+    await realPrompt(h, "turn-1");
+    const text = (uuid: string): SdkMessage =>
+      ({
+        type: "stream_event",
+        uuid,
+        session_id: "vendor-1",
+        parent_tool_use_id: null,
+        event: { type: "content_block_delta", index: 0, delta: { type: "text_delta", text: "Hello" } },
+      }) as unknown as SdkMessage;
+    const folded = h.fold.contexts.length;
+
+    // Act
+    now = 1_002_000;
+    await h.engine.onSdkMessage(answering(h, text("first-text")));
+    now = 1_003_000;
+    await h.engine.onSdkMessage(text("second-text"));
+
+    // Assert
+    expect(h.fold.contexts.slice(folded).map((context) => context.firstTextReceivedAtMs)).toEqual([1_002_000, undefined]);
+  });
+
   it("CLOSES the turn on the fold's turnEnded", async () => {
     const h = harness();
     await started(h);

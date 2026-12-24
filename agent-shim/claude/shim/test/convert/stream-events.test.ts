@@ -1318,3 +1318,35 @@ describe("freshBlockState", () => {
     expect(met).toEqual(freshBlockState(SUB_ID));
   });
 });
+
+describe("the instant the first response text was received", () => {
+  /** The update a text delta folds to, received at `receivedAt`. */
+  function updateOf(receivedAt: number | undefined): conversationv1.AgentResponseUpdate | undefined {
+    const fold = createFold();
+    fold.onSdkMessage(streamEvent({ type: "message_start", message: { id: MESSAGE_ID, usage: USAGE } }, "u-start"), foldContext());
+    fold.onSdkMessage(streamEvent({ type: "content_block_start", index: 0, content_block: { type: "text" } }, "u-b0"), foldContext());
+    const { entries } = fold.onSdkMessage(
+      streamEvent({ type: "content_block_delta", index: 0, delta: { type: "text_delta", text: "Hello" } }, "u-d0"),
+      { ...foldContext(), ...(receivedAt === undefined ? {} : { firstTextReceivedAtMs: receivedAt }) },
+    );
+    const item = activityOf(entries[0])?.item;
+    const result = item?.case === "response" ? item.value.result : undefined;
+    return result?.case === "update" ? result.value : undefined;
+  }
+
+  it("rides the fragment the engine found it in", () => {
+    // Act
+    const update = updateOf(1_700_000_000_123);
+
+    // Assert
+    expect([update?.newMarkdown, update?.firstTextReceivedAtUnixMs]).toEqual(["Hello", 1_700_000_000_123n]);
+  });
+
+  it("is unset on every other fragment", () => {
+    // Act
+    const update = updateOf(undefined);
+
+    // Assert
+    expect([update?.newMarkdown, update?.firstTextReceivedAtUnixMs]).toEqual(["Hello", undefined]);
+  });
+});

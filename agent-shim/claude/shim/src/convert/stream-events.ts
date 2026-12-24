@@ -623,6 +623,9 @@ export function convertStreamEvent(
                   // daemon's, and the terminal carries the whole regardless.
                   value: create(conversationv1.AgentResponseUpdateSchema, {
                     newMarkdown: delta.text,
+                    ...(context.firstTextReceivedAtMs === undefined
+                      ? {}
+                      : { firstTextReceivedAtUnixMs: BigInt(context.firstTextReceivedAtMs) }),
                   }),
                 },
               }),
