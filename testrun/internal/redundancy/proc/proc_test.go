@@ -2,9 +2,14 @@ package proc
 
 import (
 	"context"
+	"io"
 	"path/filepath"
+	"strconv"
 	"strings"
+	"sync"
+	"syscall"
 	"testing"
+	"testing/iotest"
 	"time"
 )
 
@@ -67,6 +72,57 @@ func TestOSExecEndsTheWholeGroupAtItsTimeout(t *testing.T) {
 	if returned >= 30*time.Second {
 		t.Fatalf("OSExec returned after %v: the grandchild held the pipe to its end", returned)
 	}
+}
+
+// WHAT LEFT THE PROCESS'S GROUP MAY HOLD ITS OUTPUT OPEN FOREVER, and the
+// read ends all the same, saying so.
+func TestOSExecEndsThoughAStrayHoldsItsOutput(t *testing.T) {
+	// Arrange: the child is in a session of its own before its parent ends.
+	const script = `pipe(R, W); if (fork) { close W; <R>; exit 3 } close R; setsid; $| = 1; print "$$\n"; close W; sleep 60`
+
+	// Act
+	res, err := OSExec(context.Background(), Cmd{Path: "/usr/bin/perl", Args: []string{"-MPOSIX", "-e", script}, Timeout: 30 * time.Second})
+
+	// Assert
+	pid, perr := strconv.Atoi(strings.TrimSpace(res.Text()))
+	if perr != nil {
+		t.Fatalf("no stray: %q (%v)", res.Text(), err)
+	}
+	if kerr := syscall.Kill(pid, syscall.SIGKILL); kerr != nil {
+		t.Errorf("the stray did not outlive its parent: %v", kerr)
+	}
+	if err != nil || res.Exit != 3 || res.TimedOut || !res.Strays {
+		t.Fatalf("%+v (%v)", res, err)
+	}
+}
+
+func TestReadLinesKeepsNoMoreThanItsLimit(t *testing.T) {
+	cases := []struct {
+		name  string
+		limit int64
+		want  string
+	}{
+		{"under it, everything", 100, "ab\ncd\nef\n"},
+		{"exactly it", 9, "ab\ncd\nef\n"},
+		{"past it, how much is gone", 4, "ab\nc\nproc: 5 more bytes of output are not kept\n"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			// Act
+			got := readLines(strings.NewReader("ab\ncd\nef\n"), time.Now(), tc.limit)
+
+			// Assert
+			if text := (Result{Lines: got.lines}).Text(); got.err != nil || text != tc.want {
+				t.Fatalf("read %q (%v), want %q", text, got.err, tc.want)
+			}
+		})
+	}
+	t.Run("a read that fails is said", func(t *testing.T) {
+		got := readLines(iotest.ErrReader(io.ErrClosedPipe), time.Now(), 10)
+		if got.err != io.ErrClosedPipe {
+			t.Fatalf("read ended with %v", got.err)
+		}
+	})
 }
 
 func TestOSExecRefusesAnUnboundedCommand(t *testing.T) {
@@ -182,5 +238,43 @@ func TestCounterRefusesNoCap(t *testing.T) {
 	// Assert
 	if err == nil || !strings.Contains(err.Error(), "x: the process cap must be at least 1, got 0") || ran {
 		t.Fatalf("err = %v, ran %t", err, ran)
+	}
+}
+
+func TestACounterCountsProcessesRunSideBySide(t *testing.T) {
+	// Arrange
+	const n = 50
+	c := &Counter{Name: "x", Procs: 2, Exec: func(context.Context, Cmd) (Result, error) { return Result{CPU: time.Second}, nil }}
+	var wg sync.WaitGroup
+
+	// Act
+	for range n {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			if _, err := c.Run(context.Background(), Cmd{Path: "p"}); err != nil {
+				t.Error(err)
+			}
+		}()
+	}
+	wg.Wait()
+
+	// Assert
+	if c.Used() != n*time.Second || c.Processes != n {
+		t.Fatalf("%d processes, %s", c.Processes, c.Used())
+	}
+}
+
+func TestRunWideGivesOneProcessItsOwnWidth(t *testing.T) {
+	// Arrange
+	var env []string
+	c := &Counter{Name: "x", Procs: 2, Exec: func(_ context.Context, cmd Cmd) (Result, error) { env = cmd.Env; return Result{}, nil }}
+
+	// Act
+	_, err := c.RunWide(context.Background(), Cmd{Path: "p", Env: []string{"GOMAXPROCS=1"}}, 8)
+
+	// Assert
+	if err != nil || env[len(env)-1] != "GOMAXPROCS=8" {
+		t.Fatalf("env %q (%v)", env, err)
 	}
 }
