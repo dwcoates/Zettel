@@ -195,7 +195,7 @@ func TestTheDaemonExitsAfterTheInFlightTurnEndsDuringADrainAndNeverInterruptsThe
 
 	// Assert: the drain found the running turn, and waits for it.
 	f.d.AwaitLogRecord(f.d.RunLogPath(), "the drain waiting for the running turn's workspace", func(r harness.LogRecord) bool {
-		return r.Operation == opDrainFire && r.Context["workspace"] == f.ws.GetId() &&
+		return r.Operation == opDrainFire && r.WorkspaceID == f.ws.GetId() &&
 			r.Message == "waiting for a workspace to fall free; nothing is interrupted"
 	})
 
@@ -339,14 +339,7 @@ func TestHandoverTransfersAFreeWorkspaceThroughTheAdoptionRendezvous(t *testing.
 	// THE INCUMBENT HAS JUDGED ITS OWN SHIMS before the newer bundle is
 	// installed: a judgement landing after the install reads them as old, and
 	// the incumbent replaces them before the successor can adopt them.
-	awaitRunLogWithin(t, d, "the incumbent's boot sweep of its shims' builds", func(r harness.LogRecord) bool {
-		return r.PID == d.PID() && r.Operation == opStaleness && r.Context["why"] == "fresh_boot"
-	})
-	for _, f := range []*fixture{free, busy} {
-		awaitRunLogWithin(t, d, "the incumbent's judgement of a shim it started", func(r harness.LogRecord) bool {
-			return r.PID == d.PID() && r.Operation == opStaleness && r.Message == "the shim runs the installed build" && r.WorkspaceID == f.ws.GetId()
-		})
-	}
+	awaitShimsJudged(t, d, free, busy)
 
 	// Act: land a commit on the daemon's own checkout, which fires the
 	// self-merge rollout.
@@ -676,6 +669,22 @@ func TestHandoverTransfersAFreeWorkspaceThroughTheAdoptionRendezvous(t *testing.
 // opStaleness is the operation a daemon's judgements of its shims' builds are
 // recorded under (internal/rollout).
 const opStaleness = "daemon.rollout.staleness"
+
+// awaitShimsJudged waits until D has made every judgement of its shims' builds
+// that it makes unasked: its boot's sweep, and the one of each shim of FS as
+// that shim first reports. A newer bundle installed later is then judged only
+// when something asks.
+func awaitShimsJudged(t *testing.T, d *harness.Daemon, fs ...*fixture) {
+	t.Helper()
+	awaitRunLogWithin(t, d, "the daemon's boot sweep of its shims' builds", func(r harness.LogRecord) bool {
+		return r.PID == d.PID() && r.Operation == opStaleness && r.Context["why"] == "fresh_boot"
+	})
+	for _, f := range fs {
+		awaitRunLogWithin(t, d, "the daemon's judgement of a shim it started", func(r harness.LogRecord) bool {
+			return r.PID == d.PID() && r.Operation == opStaleness && r.Message == "the shim runs the installed build" && r.WorkspaceID == f.ws.GetId()
+		})
+	}
+}
 
 // awaitReplacementShim waits until the successor of D has judged F's adopted
 // shim old and stood it down by an order that forces nothing, and a newer one

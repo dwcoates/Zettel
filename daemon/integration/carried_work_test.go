@@ -43,6 +43,9 @@ func busyOnAnOldBuild(t *testing.T) *fixture {
 	if got := f.submit("second", "k-carried-2-"+f.ws.GetId(), conversationv1.PromptOrigin_PROMPT_ORIGIN_WEBAPP_USER_SENT); got.GetSuccess() == nil {
 		t.Fatalf("SubmitPrompt(second) = %v, want it held for the turn's end", got)
 	}
+	// THE DAEMON'S OWN JUDGEMENTS ARE BEHIND IT, or its boot's sweep, landing
+	// after the install, replaces the shim before the test asks for anything.
+	awaitShimsJudged(t, d, f)
 	if err := os.WriteFile(shimMain, []byte("// a newer shim build\n"), 0o644); err != nil {
 		t.Fatalf("install the newer shim bundle: %v", err)
 	}
