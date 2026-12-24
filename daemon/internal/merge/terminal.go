@@ -998,7 +998,7 @@ func (o *orchestrator) drainRuns(ctx context.Context, log dlog.Logger, op string
 	// THE OFF-QUEUE JUDGEMENT IN FLIGHT FINISHES TOO, and none starts after
 	// this: it reads the state client, which closes once the drain returns
 	// (2026-11-13: a judgement kicked during an exit read a closed database).
-	if judged := o.stopOffQueueLanded(); judged != nil {
+	for _, judged := range o.stopOffQueueLanded() {
 		if !drainStep(ctx, log, op, expired.C, judged,
 			logsite.Msg("the judgement of the merges off their queues outlived the drain's bound; the state client closes under it"),
 			logsite.Msg("the drain was cancelled while the merges off their queues were being judged; the state client closes under it"),

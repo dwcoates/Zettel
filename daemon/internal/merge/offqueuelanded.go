@@ -34,16 +34,9 @@ import (
 type offQueueLanded struct {
 	mu    sync.Mutex
 	facts map[ids.WorkspaceID]landedFact
-	// running and again coalesce kicks: one judgement runs at a time, and a
-	// kick during it runs one more after it.
-	running, again bool
-	// stopped is set by the daemon's exit (stopOffQueueLanded): no judgement
-	// starts after it, so none reads the state client once it closes.
-	stopped bool
-	// idle is closed when the judgement running ends; nil while none runs.
-	idle chan struct{}
-	// cut cancels the judgement running, for the daemon's exit.
-	cut context.CancelFunc
+	// kicks runs the judgements: one at a time, and a kick during one runs one
+	// more after it.
+	kicks coalescer[struct{}]
 }
 
 // landedFact is one merge's judgement and the two heads it was made at.
@@ -81,59 +74,33 @@ func (o *orchestrator) kickOffQueueLanded() {
 	if !o.async {
 		return
 	}
-	o.offQueueLanded.mu.Lock()
-	switch {
-	case o.offQueueLanded.stopped:
-		o.offQueueLanded.mu.Unlock()
-		return
-	case o.offQueueLanded.running:
-		o.offQueueLanded.again = true
-		o.offQueueLanded.mu.Unlock()
-		return
-	}
-	o.offQueueLanded.running = true
-	idle := make(chan struct{})
-	o.offQueueLanded.idle = idle
-	ctx, cut := context.WithCancel(context.Background())
-	o.offQueueLanded.cut = cut
-	o.offQueueLanded.mu.Unlock()
+	o.offQueueLanded.kicks.request(struct{}{}, o.goStanding, func(ctx context.Context) bool {
+		o.refreshOffQueueLanded(ctx)
+		return false
+	})
+}
+
+// goStanding runs WORK on a goroutine of the orchestrator's own accounting
+// (live), as standing work no test's idle barrier waits on.
+func (o *orchestrator) goStanding(work func()) {
 	o.live.Add(1)
 	inflight.Standing(func() {
 		defer o.live.Done()
-		defer cut()
-		for {
-			o.refreshOffQueueLanded(ctx)
-			o.offQueueLanded.mu.Lock()
-			if !o.offQueueLanded.again || o.offQueueLanded.stopped {
-				o.offQueueLanded.running, o.offQueueLanded.again = false, false
-				o.offQueueLanded.idle = nil
-				o.offQueueLanded.mu.Unlock()
-				close(idle)
-				return
-			}
-			o.offQueueLanded.again = false
-			o.offQueueLanded.mu.Unlock()
-		}
+		work()
 	})
 }
 
 // stopOffQueueLanded stops the judgements for the daemon's exit: none starts
 // after it, and the one running is CUT and answered as the channel it closes
-// when it ends (nil when none runs), which the drain waits on before the state
-// client closes under it. A judgement writes nothing and the next boot makes
-// it afresh, so an exit never waits for one to be reached: uncut, its git
+// when it ends (none when none runs), which the drain waits on before the
+// state client closes under it. A judgement writes nothing and the next boot
+// makes it afresh, so an exit never waits for one to be reached: uncut, its git
 // calls over every merge off its queue outlived the drain's whole bound on a
 // loaded host (2026-12-23, a merge gate).
-func (o *orchestrator) stopOffQueueLanded() <-chan struct{} {
-	o.offQueueLanded.mu.Lock()
-	defer o.offQueueLanded.mu.Unlock()
-	o.offQueueLanded.stopped = true
-	o.offQueueLanded.again = false
-	if o.offQueueLanded.idle == nil {
-		return nil
-	}
-	o.offQueueLanded.cut()
-	return o.offQueueLanded.idle
+func (o *orchestrator) stopOffQueueLanded() []<-chan struct{} {
+	idle := o.offQueueLanded.kicks.refuse()
+	o.offQueueLanded.kicks.cut()
+	return idle
 }
 
 // refreshOffQueueLanded judges every merge off its queue and republishes the
