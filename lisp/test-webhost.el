@@ -2813,6 +2813,206 @@ instant."
       ;; Assert
       (should-not (plist-member (car (zettel-workspace-test-wh--posts "beta")) :switchStartedAtMs)))))
 
+(defmacro zettel-workspace-test-wh--with-first-page (&rest body)
+  "Run BODY in a host with pages \"alpha\" and \"beta\", the startup's reaches in
+`reached' and the info and error records in `infos' and `errors'."
+  (declare (indent 0))
+  `(zettel-workspace-test-wh--with-host
+     (let ((zettel-workspace--webhost-first-page nil)
+           (reached nil) (infos nil) (errors nil))
+       (cl-letf (((symbol-function 'zettel-workspace-startup-reach)
+                  (lambda (milestone &optional at) (push (cons milestone at) reached)))
+                 ((symbol-function 'zettel-workspace--emit-info)
+                  (zettel-workspace-test--record-into infos))
+                 ((symbol-function 'zettel-workspace--emit-error)
+                  (zettel-workspace-test--record-into errors)))
+         (zettel-workspace-webhost-ensure-page "alpha" 'shown)
+         (zettel-workspace-webhost-ensure-page "beta" 'slot)
+         (zettel-workspace-test-wh--hello "alpha")
+         (zettel-workspace-test-wh--hello "beta")
+         ,@body))))
+
+(defun zettel-workspace-test-wh--remove-page (ws)
+  "Remove WS's page, and what its stand-in xwidget held.
+A stand-in is named by its buffer, so WS's next page would be the same one."
+  (let ((xw (zettel-workspace-test-wh--view-xw ws)))
+    (zettel-workspace-webhost-remove ws)
+    (setq zettel-workspace-test-wh--xw-props
+          (assq-delete-all xw zettel-workspace-test-wh--xw-props))))
+
+(defun zettel-workspace-test-wh--paint-asks (ws)
+  "How many times WS's page was asked when it is painted."
+  (cl-count "paintAwaited" (zettel-workspace-test-wh--kinds ws) :test #'equal))
+
+(ert-deftest zettel-workspace-test-wh-the-startups-page-is-asked-for-its-paint-once-drawn-and-shown ()
+  "The page the startup lands on is asked once, whichever of its show and its
+drawing comes last."
+  (dolist (order '((show drawn) (drawn show)))
+    (ert-info ((prin1-to-string order))
+      (zettel-workspace-test-wh--with-first-page
+        (zettel-workspace-webhost-await-first-page "alpha")
+        (dolist (step order)
+          (should (= (zettel-workspace-test-wh--paint-asks "alpha") 0))
+          ;; Act
+          (pcase step
+            ('show (zettel-workspace-webhost-show "alpha"))
+            ('drawn (zettel-workspace-test-wh--message "alpha" "drawn" :what "page"))))
+        ;; Assert
+        (should (= (zettel-workspace-test-wh--paint-asks "alpha") 1))
+        ;; Nor is it asked again when it draws again, reloaded.
+        (zettel-workspace-test-wh--hello "alpha")
+        (zettel-workspace-test-wh--message "alpha" "drawn" :what "page")
+        (should (= (zettel-workspace-test-wh--paint-asks "alpha") 1))))))
+
+(ert-deftest zettel-workspace-test-wh-a-startup-page-already-shown-and-drawn-is-asked-at-once ()
+  "A landing on the page already on screen asks it as the landing is noted."
+  (zettel-workspace-test-wh--with-first-page
+    ;; Arrange
+    (zettel-workspace-webhost-show "alpha")
+    (zettel-workspace-test-wh--message "alpha" "drawn" :what "page")
+    ;; Act
+    (zettel-workspace-webhost-await-first-page "alpha")
+    ;; Assert
+    (should (= (zettel-workspace-test-wh--paint-asks "alpha") 1))))
+
+(ert-deftest zettel-workspace-test-wh-a-startup-left-for-another-page-asks-neither ()
+  "Once the person went to another page first, no page is asked, theirs or the
+startup's when they come back to it."
+  (zettel-workspace-test-wh--with-first-page
+    ;; Arrange
+    (zettel-workspace-webhost-await-first-page "alpha")
+    (zettel-workspace-test-wh--message "alpha" "drawn" :what "page")
+    (zettel-workspace-test-wh--message "beta" "drawn" :what "page")
+    ;; Act
+    (zettel-workspace-webhost-show "beta")
+    (zettel-workspace-webhost-show "alpha")
+    ;; Assert
+    (should (= (zettel-workspace-test-wh--paint-asks "alpha") 0))
+    (should (= (zettel-workspace-test-wh--paint-asks "beta") 0))
+    (should (member "elisp.webhost.no-first-page id=id-alpha cause=left: the startup has no first page"
+                    infos))))
+
+(ert-deftest zettel-workspace-test-wh-a-persons-own-switch-to-the-startups-page-does-not-ask-it ()
+  "When the startup's own landing failed, the person's later switch to its page is
+no landing, so the page is not asked."
+  (zettel-workspace-test-wh--with-first-page
+    ;; Arrange
+    (zettel-workspace-webhost-await-first-page "alpha")
+    (zettel-workspace-test-wh--message "alpha" "drawn" :what "page")
+    ;; Act
+    (zettel-workspace-webhost-note-switch "alpha")
+    (zettel-workspace-webhost-show "alpha")
+    ;; Assert
+    (should (= (zettel-workspace-test-wh--paint-asks "alpha") 0))
+    (should (member "elisp.webhost.no-first-page id=id-alpha cause=left: the startup has no first page"
+                    infos))))
+
+(ert-deftest zettel-workspace-test-wh-a-startup-page-that-refused-its-conversation-is-not-asked ()
+  "A page showing a refusal draws no conversation: it is not asked, and the record
+says the startup has no first page."
+  (zettel-workspace-test-wh--with-first-page
+    ;; Arrange
+    (zettel-workspace-webhost-await-first-page "alpha")
+    (zettel-workspace-webhost-show "alpha")
+    ;; Act
+    (zettel-workspace-test-wh--message "alpha" "drawn" :what "refused")
+    (zettel-workspace-test-wh--message "alpha" "drawn" :what "page")
+    ;; Assert
+    (should (= (zettel-workspace-test-wh--paint-asks "alpha") 0))
+    (should (member "elisp.webhost.no-first-page id=id-alpha cause=refused: the startup has no first page"
+                    infos))))
+
+(ert-deftest zettel-workspace-test-wh-a-startup-page-held-back-is-not-asked-once-it-loads ()
+  "A landing at a cold gate shows no page, so the page the person's own answer
+loads later is not the startup's first."
+  (zettel-workspace-test-wh--with-first-page
+    ;; Arrange
+    (zettel-workspace-test-wh--remove-page "alpha")
+    (zettel-workspace-webhost-await-first-page "alpha")
+    ;; Act
+    (zettel-workspace-webhost-show "alpha")
+    (zettel-workspace-webhost-ensure-page "alpha" 'load-requested)
+    (zettel-workspace-test-wh--hello "alpha")
+    (zettel-workspace-test-wh--message "alpha" "drawn" :what "page")
+    ;; Assert
+    (should (= (zettel-workspace-test-wh--paint-asks "alpha") 0))
+    (should (member "elisp.webhost.no-first-page id=id-alpha cause=held-back: the startup has no first page"
+                    infos))))
+
+(ert-deftest zettel-workspace-test-wh-a-startup-page-removed-is-not-asked-once-it-returns ()
+  "A page dropped before it was asked, on screen or not, is not the startup's when
+it is shown again."
+  (dolist (shown '(t nil))
+    (ert-info ((prin1-to-string shown))
+      (zettel-workspace-test-wh--with-first-page
+        ;; Arrange
+        (zettel-workspace-webhost-await-first-page "alpha")
+        (when shown (zettel-workspace-webhost-show "alpha"))
+        ;; Act
+        (zettel-workspace-test-wh--remove-page "alpha")
+        (zettel-workspace-webhost-ensure-page "alpha" 'shown)
+        (zettel-workspace-webhost-show "alpha")
+        (zettel-workspace-test-wh--hello "alpha")
+        (zettel-workspace-test-wh--message "alpha" "drawn" :what "page")
+        ;; Assert
+        (should (= (zettel-workspace-test-wh--paint-asks "alpha") 0))
+        (should (member "elisp.webhost.no-first-page id=id-alpha cause=removed: the startup has no first page"
+                        infos))))))
+
+(ert-deftest zettel-workspace-test-wh-a-startup-page-shown-at-its-bound-is-asked-once-it-draws ()
+  "A page shown before it drew, its bound past, is asked when it draws."
+  (zettel-workspace-test-wh--with-first-page
+    ;; Arrange
+    (zettel-workspace-webhost-await-first-page "alpha")
+    (zettel-workspace-webhost-show "alpha")
+    (zettel-workspace--webhost-set-ready (gethash "id-alpha" zettel-workspace--webhost-views))
+    (should (= (zettel-workspace-test-wh--paint-asks "alpha") 0))
+    ;; Act
+    (zettel-workspace-test-wh--message "alpha" "drawn" :what "page")
+    ;; Assert
+    (should (= (zettel-workspace-test-wh--paint-asks "alpha") 1))))
+
+(ert-deftest zettel-workspace-test-wh-a-startup-pages-replacement-is-asked-in-its-place ()
+  "A startup's page replaced before it drew is not asked: its replacement is, once
+it has drawn and taken the page's place."
+  (zettel-workspace-test-wh--with-first-page
+    ;; Arrange
+    (zettel-workspace-webhost-await-first-page "alpha")
+    (zettel-workspace-webhost-show "alpha")
+    (zettel-workspace--webhost-set-ready (zettel-workspace-test-wh--view "alpha"))
+    (cl-letf (((symbol-function 'zettel-workspace-frontend-webview-url) (lambda (_ws) "http://ws-alpha.localhost:2/")))
+      (zettel-workspace-webhost-reload-page "alpha"))
+    (let ((old (zettel-workspace-test-wh--view-xw "alpha"))
+          (fresh (zettel-workspace-test-wh--xw
+                  (zettel-workspace-webhost-view-buffer (gethash "id-alpha" zettel-workspace--webhost-incoming)))))
+      ;; Act
+      (zettel-workspace-test-wh--message-from fresh "drawn" '(:what "page"))
+      ;; Assert
+      (should (= (zettel-workspace-test-wh--paint-asks "alpha") 1))
+      (should-not (cl-find "paintAwaited" (zettel-workspace-test-wh--posts-to old)
+                           :key (lambda (m) (plist-get m :kind)) :test #'equal)))))
+
+(ert-deftest zettel-workspace-test-wh-a-painted-page-reaches-the-startups-first-page-at-its-instant ()
+  "The page's answer reaches the milestone at the instant the page gives."
+  (zettel-workspace-test-wh--with-first-page
+    ;; Act
+    (zettel-workspace-test-wh--message "alpha" "painted" :atMs 1700000000123)
+    ;; Assert
+    (should (equal reached '((:first-page . (1700000000123 . 1000)))))
+    (should-not errors)))
+
+(ert-deftest zettel-workspace-test-wh-a-painted-page-with-no-instant-is-an-error ()
+  "An answer that is no instant reaches nothing and is recorded at ERROR."
+  (dolist (at '(nil 0 1.5 "now"))
+    (ert-info ((prin1-to-string at))
+      (zettel-workspace-test-wh--with-first-page
+        ;; Act
+        (zettel-workspace-test-wh--message "alpha" "painted" :atMs at)
+        ;; Assert
+        (should-not reached)
+        (should (= (length errors) 1))
+        (should (string-prefix-p "elisp.webhost.page-painted id=id-alpha at-ms=" (car errors)))))))
+
 (ert-deftest zettel-workspace-test-wh-a-show-tells-the-chrome-view ()
   "A switch tells the chrome view which workspace is shown."
   (zettel-workspace-test-wh--with-host
