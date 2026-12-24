@@ -18,7 +18,7 @@ through `storeread.v1` alone. That is held by construction, never by care:
   `server.ReadServer`, whose mux mounts `StoreRead` alone: a producer's verb
   sent there finds no such procedure
   (`TestTheReadOnlySocketServesNoProducerVerb`,
-  `integration/readonly_test.go`).
+  `internal/server/read_test.go`).
 - `ReadServer` holds `db.ReadOnly`, whose method set is pinned to the three
   page reads (`TestReadOnlyExposesOnlyPageReads`) and which reads on the
   `query_only` read pool, so SQLite itself refuses a write.

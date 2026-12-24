@@ -996,11 +996,13 @@ func TestOpenLeavesAMatchingDatabaseUntouched(t *testing.T) {
 	)
 	seeded.AgentLocators = []*storev1.AgentLocator{{VendorTaskId: "task-1", Agent: &conversationv1.AgentId{Value: "agent-2"}}}
 	seeded.CursorAdvance = &storev1.CursorState{FileId: "12:34", Path: "/t/a.jsonl", Offset: 42, Carry: []byte("half a li"), Conversion: currentConversion()}
-	if _, err := first.WriteBatch(ctx(), "producer", WriteInteractive, seeded, nil); err != nil {
+	seeded.ShellRunClaims = []*storev1.ShellRunClaim{runClaim("task-2", "act-live")}
+	shapes := []*storev1.ShapeObservation{observation("h1", "hook", "{a:string}", "{}", 1000)}
+	if _, err := first.WriteBatch(ctx(), "producer", WriteInteractive, seeded, shapes); err != nil {
 		t.Fatalf("seeding the database: %v", err)
 	}
 	before := storedRows(t, first)
-	for _, table := range []string{"agent", "cursor", "cursor_conversion", "detached_work", "entry", "entry_place", "turn_prompt", "vendor_task", "write_ledger"} {
+	for _, table := range []string{"agent", "cursor", "cursor_conversion", "detached_work", "entry", "entry_place", "residue_shapes", "shell_run_claim", "turn_prompt", "vendor_task", "write_ledger"} {
 		if len(before[table]) == 0 {
 			t.Fatalf("the seeding left %q empty, so nothing here would notice it being emptied", table)
 		}
