@@ -34,7 +34,7 @@
 ;; opened that the user waited, not the length of a step.  The app's starter
 ;; program and the start script each become the next (exec), so the kernel's
 ;; start of this process is the opening of the app; Emacs's own first instant
-;; (`before-init-time') comes some half a second later.
+;; (`before-init-time') comes later.
 ;;
 ;;   :emacs-started  Emacs's own clock started (`before-init-time')
 ;;   :configured     Zettel's load began: the configuration before it is done

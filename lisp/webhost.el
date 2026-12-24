@@ -1154,9 +1154,12 @@ it and the daemon change before it are forgotten once handed."
 ;; shown much later is never taken for the startup's.
 
 (defun zettel-workspace-webhost-await-first-page (ws)
-  "Have WS's page, which the startup lands on, say when it is first painted."
+  "Have WS's page, which the startup lands on, say when it is first painted.
+Called before the switch that shows it: a page on screen by then is there by
+the person's own switch, and was painted at an instant nobody asked for."
   (setq zettel-workspace--webhost-first-page (zettel-workspace--webhost-id ws))
-  (zettel-workspace--webhost-ask-first-paint))
+  (when (equal zettel-workspace--webhost-first-page zettel-workspace--webhost-shown)
+    (zettel-workspace--webhost-no-first-page 'left)))
 
 (defun zettel-workspace--webhost-ask-first-paint ()
   "Ask the startup's first page when it is painted, once it is drawn and shown.

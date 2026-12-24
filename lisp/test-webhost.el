@@ -2864,16 +2864,20 @@ drawing comes last."
         (zettel-workspace-test-wh--message "alpha" "drawn" :what "page")
         (should (= (zettel-workspace-test-wh--paint-asks "alpha") 1))))))
 
-(ert-deftest zettel-workspace-test-wh-a-startup-page-already-shown-and-drawn-is-asked-at-once ()
-  "A landing on the page already on screen asks it as the landing is noted."
+(ert-deftest zettel-workspace-test-wh-a-startup-page-the-person-already-shows-is-not-asked ()
+  "A startup that lands on the page already on screen is late to it: the person
+switched there before, so the page is not asked."
   (zettel-workspace-test-wh--with-first-page
     ;; Arrange
     (zettel-workspace-webhost-show "alpha")
     (zettel-workspace-test-wh--message "alpha" "drawn" :what "page")
     ;; Act
     (zettel-workspace-webhost-await-first-page "alpha")
+    (zettel-workspace-webhost-show "alpha")
     ;; Assert
-    (should (= (zettel-workspace-test-wh--paint-asks "alpha") 1))))
+    (should (= (zettel-workspace-test-wh--paint-asks "alpha") 0))
+    (should (member "elisp.webhost.no-first-page id=id-alpha cause=left: the startup has no first page"
+                    infos))))
 
 (ert-deftest zettel-workspace-test-wh-a-startup-left-for-another-page-asks-neither ()
   "Once the person went to another page first, no page is asked, theirs or the
