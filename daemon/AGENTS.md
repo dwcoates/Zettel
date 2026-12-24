@@ -286,7 +286,10 @@ mechanics (`integration/shareddaemon_test.go`).
 - **A fresh daemon (`newOpened`, `newRegistered`, `harness.StartDaemon`) is
   only for a case whose subject is the daemon's own lifecycle**: startup,
   restart, handover, crash, shutdown, or a boot-time option or environment
-  (`harness.Opts` other than the default). Its fixture line says so.
+  (`harness.Opts` other than the default). Its fixture line says so, and
+  `freshDaemonTests` (`reposcans/daemonrules/integration_freshdaemon_rules_test.go`)
+  names the test with its reason: a test that starts a daemon and is not on
+  that list fails the rule, and so does a listed one that starts none.
 - **A case reads the run log through its own records**
   (`Daemon.AwaitOwnRunLogRecord`, `Daemon.OwnRunLog`): a view owns a record
   naming a workspace it registered, by `workspace_dir` or, for a central
