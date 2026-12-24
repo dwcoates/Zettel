@@ -1850,3 +1850,5 @@ commit and docs/REALTEST-JUDGEMENT-CALLS.md hold that.
 - 2026-12-23 deploy-mediator (landed in queue bypass mode): Workspaces and merge requests are no longer stranded when a deploy lands while older daemons still run.
 - 2026-12-23 deploy-mediator (landed in queue bypass mode): Workspaces and merge requests are no longer stranded when a deploy lands while older daemons still run, tabs of workspaces an older daemon serves open instead of being asked for without end, and a landing is no longer slowed by running tests or able to leave git locks behind when cut.
 - 2026-12-24 deploy-mediator (landed in queue bypass mode): A workspace an older daemon still serves keeps its session when Emacs registers it again, and an agent's prompt keeps its sender through a deploy
+- 2026-12-24 deploy-mediator (landed in queue bypass mode): A merge placed behind another stays in line when the merge ahead leaves the queue and is requeued
+- 2026-12-24 deploy-mediator (landed in queue bypass mode): A picked effort level is kept when its workspace moves to a new daemon while the change is waiting on a turn

@@ -10,6 +10,7 @@ import (
 	conversationv1 "zettel/proto/conversation/v1"
 	shimv1 "zettel/proto/shim/v1"
 
+	"zettel/daemon/internal/bounce"
 	"zettel/daemon/internal/claudesettings"
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/effortlevel"
@@ -122,6 +123,18 @@ func (f *Fleet) SetEffort(ctx context.Context, log dlog.Logger, ws ids.Workspace
 		})
 		return fmt.Errorf("set effort on %q: %w", ws, err)
 	}
+	if errors.Is(err, shimclient.ErrDetached) {
+		// A SWITCH THE HANDOVER CUT IS NO REFUSAL: only this daemon's wait on
+		// it ended. The shim, the successor's now, keeps a switch asked
+		// mid-turn and applies it when the turn ends; the pick is on
+		// record already (verbs.SetEffort, setLeadEffort), and the caller is
+		// answered that the workspace moved (2026-12-24 05:40:58Z,
+		// effort-survives-daemon-handover: recorded at ERROR, the pick lost).
+		log.Info(opSetEffort, "the workspace moved to another daemon with the effort switch still waiting in its shim; the pick is kept", dlog.Context{
+			"effort": level.String(), "cause": err.Error(),
+		})
+		return fmt.Errorf("set effort on %q: %w: %w", ws, bounce.ErrMovedAway, err)
+	}
 	if standdown.CutShort(ctx, err) {
 		// A SWITCH ITS OWN CALLER ABANDONED IS NO REFUSAL: the shim answered
 		// nothing (the daemon's exit, a cancelled request).
@@ -141,11 +154,9 @@ func (f *Fleet) SetEffort(ctx context.Context, log dlog.Logger, ws ids.Workspace
 		})
 		return err
 	}
-	if errors.Is(err, shimclient.ErrDetached) || refusalArm(err) == ArmShimEffortNotLanded {
-		// NOBODY REFUSED THE LEVEL: the shim went to a successor daemon while
-		// it held the switch, or a later switch or a stand-down took its place
-		// before the turn ended. The recorded pick stands (2026-12-24
-		// 05:40:58Z: a handover's cut was recorded here at ERROR).
+	if refusalArm(err) == ArmShimEffortNotLanded {
+		// NOBODY REFUSED THE LEVEL: a later switch or a stand-down took its
+		// place before the turn ended. The recorded pick stands.
 		log.Info(opSetEffort, "the effort switch did not land on this shim; nothing refused it and the recorded pick stands", dlog.Context{
 			"effort": level.String(), "cause": err.Error(),
 		})
@@ -216,6 +227,8 @@ func (f *Fleet) SwitchEffort(log dlog.Logger, ws ids.WorkspaceID, level conversa
 			log.Info(opSetEffort, "the effort switch landed", dlog.Context{"effort": level.String()})
 		case switchFoundNoSession(err) || ctx.Err() != nil:
 			log.Info(opSetEffort, "the effort switch found no session to take it; the pick stands for the session's next start", dlog.Context{"effort": level.String()})
+		case errors.Is(err, bounce.ErrMovedAway):
+			// SetEffort recorded the move and kept the pick.
 		default:
 			// SetEffort recorded the refusal at ERROR, its one ownership point.
 		}

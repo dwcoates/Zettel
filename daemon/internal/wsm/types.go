@@ -1691,7 +1691,8 @@ type MergeQueueEntry struct {
 	// WaitsOnLeft is the cause WaitsOn's merge left the queue for, written in
 	// the transaction that removed it (settleWaitsOn): "" while it still
 	// stands, MergeLeftLanded once it landed, and any other cause when it
-	// left without landing.
+	// left without landing. A requeue of WaitsOn's merge takes such a cause
+	// back (resumeWaitsOn): that merge stands in the queue again.
 	WaitsOnLeft string
 	// Resolved is the rebase the merge's own conflict repair worked on, left
 	// standing in its worktree for the merge to continue
@@ -1702,6 +1703,11 @@ type MergeQueueEntry struct {
 // MergeLeftLanded is the removal cause of a merge that landed, the one cause
 // that releases the merges placed behind it rather than failing them.
 const MergeLeftLanded = "merged"
+
+// MergeLeftAheadDidNotLand is the removal cause of a merge whose merge ahead
+// left the queue without landing. The store removes an entry for it only while
+// the entry still records that (AheadFailed), else ErrMergeAheadReturned.
+const MergeLeftAheadDidNotLand = "ahead_did_not_land"
 
 // MergeLeftWorkspaceClosed is the removal cause of a merge whose workspace was
 // closed (killed, nuked) under it: the close is the merge's explicit end, so

@@ -302,7 +302,8 @@ type RequeuePlacement struct {
 // REPO's queue as itself, REQUESTED (the caller puts it in line with
 // QueueMerge), at PLACE, in ONE transaction: the record is deleted and the
 // request row written in its place (insertRequest), so the request stands in
-// exactly one place at every instant. MODEL, when set, is recorded as the session's
+// exactly one place at every instant. The merges placed behind it that still
+// stand wait on it again, in the same write (resumeWaitsOn). MODEL, when set, is recorded as the session's
 // model in the same transaction (SetSessionModel's write), so the session's
 // next start resumes on it; a workspace with no session row refuses it. A
 // workspace with no record is ErrNotFound;
@@ -315,7 +316,10 @@ func (s *store) RequeueOffQueueMerge(ctx context.Context, repo RepoKey, id Works
 		return MergeSource{}, err
 	}
 	fields := dlog.Context{"repo": string(key), "workspace": string(id), "front": place.Front, "behind": string(place.Behind), "model": model}
-	var source MergeSource
+	var (
+		source  MergeSource
+		resumed int64
+	)
 	err = s.writeQueue(ctx, op, fields, key, func(ctx context.Context, tx *sql.Tx) error {
 		if err := refuseQueued(ctx, tx, key, id); err != nil {
 			return err
@@ -340,6 +344,9 @@ func (s *store) RequeueOffQueueMerge(ctx context.Context, repo RepoKey, id Works
 		if err := insertRequest(ctx, tx, key, id, source, rec.RequestedAt); err != nil {
 			return err
 		}
+		if resumed, err = resumeWaitsOn(ctx, tx, key, id); err != nil {
+			return err
+		}
 		if _, err := tx.ExecContext(ctx, `DELETE FROM off_queue_merges WHERE workspace_id = ?`, id); err != nil {
 			return err
 		}
@@ -351,7 +358,7 @@ func (s *store) RequeueOffQueueMerge(ctx context.Context, repo RepoKey, id Works
 	if err != nil {
 		return MergeSource{}, err
 	}
-	s.log.Info(op, "put a request that stood off its queue back on it, as itself", fields)
+	s.log.Info(op, "put a request that stood off its queue back on it, as itself", dlog.Merge(fields, dlog.Context{"waits_resumed": resumed}))
 	return source, nil
 }
 

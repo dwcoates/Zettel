@@ -9,6 +9,11 @@ import (
 // It is never softened into a zero value: an unknown id is a refusal.
 var ErrNotFound = errors.New("wsm: not found")
 
+// ErrMergeAheadReturned refuses to take a merge off its queue for its merge
+// ahead not landing (MergeLeftAheadDidNotLand) when its entry records no such
+// departure: the merge ahead was requeued, and the entry waits on it again.
+var ErrMergeAheadReturned = errors.New("wsm: the merge ahead stands in the queue again")
+
 // ErrFinished refuses an acquisition on a workspace that is finished. A
 // finished workspace never serves again, so nothing may occupy it: a lease a
 // relaunch or a stand-down took on one would start a session for a

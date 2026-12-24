@@ -1157,6 +1157,11 @@ func (s *store) RemoveMergeQueueEntry(ctx context.Context, repo RepoKey, id Work
 // through the one transition (leaveQueueInTx), answering how many waits it
 // settled and whether its request stands off the queue.
 func removeMergeQueueEntryInTx(ctx context.Context, tx *sql.Tx, key RepoKey, id WorkspaceID, cause string, now time.Time) (int64, bool, error) {
+	if cause == MergeLeftAheadDidNotLand {
+		if err := refuseAheadReturned(ctx, tx, key, id); err != nil {
+			return 0, false, err
+		}
+	}
 	settled, kept, err := leaveQueueInTx(ctx, tx, key, id, cause, now, "")
 	if err != nil {
 		return 0, false, err
@@ -1189,6 +1194,51 @@ func settleWaitsOn(ctx context.Context, tx *sql.Tx, key RepoKey, id WorkspaceID,
 		return 0, fmt.Errorf("wsm: the merge of workspace %s in repo %q left its queue with no cause to settle the merges behind it by", id, key)
 	}
 	res, err := tx.ExecContext(ctx, `UPDATE merge_queue SET waits_on_left = ? WHERE repo_key = ? AND waits_on = ? AND waits_on_left IS NULL`, cause, key, id)
+	if err != nil {
+		return 0, err
+	}
+	return res.RowsAffected()
+}
+
+// refuseAheadReturned refuses, with ErrMergeAheadReturned, the removal of ID's
+// entry for a merge ahead that did not land when the entry records none
+// (MergeQueueEntry.AheadFailed), read in the transaction that would remove it:
+// a requeue of the merge ahead that committed first keeps the entry in line.
+// An entry that is gone is the removal's own refusal.
+func refuseAheadReturned(ctx context.Context, tx *sql.Tx, key RepoKey, id WorkspaceID) error {
+	var left sql.NullString
+	err := tx.QueryRowContext(ctx, `SELECT waits_on_left FROM merge_queue WHERE repo_key = ? AND workspace_id = ?`, key, id).Scan(&left)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	if !(MergeQueueEntry{WaitsOnLeft: left.String}).AheadFailed() {
+		return fmt.Errorf("wsm: the merge of workspace %s in repo %q: %w", id, key, ErrMergeAheadReturned)
+	}
+	return nil
+}
+
+// resumeWaitsOn takes back, in the transaction that requeues ID's merge as
+// itself, the departure settleWaitsOn recorded on every entry of KEY's queue
+// placed behind it, and answers how many wait on it again: the merge ahead
+// stands in the queue, so they are held behind it, never failed for a
+// departure that is over.
+//
+// AN ENTRY THE REQUEUED MERGE ITSELF WAITS FOR stays failed, through any
+// number of standing waits: held behind each other, neither would ever run.
+func resumeWaitsOn(ctx context.Context, tx *sql.Tx, key RepoKey, id WorkspaceID) (int64, error) {
+	res, err := tx.ExecContext(ctx, `
+WITH RECURSIVE ahead(id) AS (
+  SELECT waits_on FROM merge_queue WHERE repo_key = ?1 AND workspace_id = ?2 AND waits_on IS NOT NULL
+  UNION
+  SELECT q.waits_on FROM merge_queue q JOIN ahead a ON q.workspace_id = a.id
+   WHERE q.repo_key = ?1 AND q.waits_on IS NOT NULL AND q.waits_on_left IS NULL
+)
+UPDATE merge_queue SET waits_on_left = NULL
+ WHERE repo_key = ?1 AND waits_on = ?2 AND waits_on_left IS NOT NULL AND waits_on_left <> ?3
+   AND workspace_id NOT IN (SELECT id FROM ahead)`, key, id, MergeLeftLanded)
 	if err != nil {
 		return 0, err
 	}

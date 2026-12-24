@@ -700,6 +700,12 @@ func (s *store) writeTx(ctx context.Context, op string, fields dlog.Context, fn 
 			s.log.Debug(op, "the write named no such record", withError(fields, err))
 			return err
 		}
+		// A MERGE AHEAD REQUEUED BEFORE THE ENTRY BEHIND IT WAS FAILED is the
+		// queue's own arbitration: the entry stays, and the caller records it.
+		if errors.Is(err, ErrMergeAheadReturned) {
+			s.log.Debug(op, "the merge ahead stands in the queue again; the entry behind it is kept", withError(fields, err))
+			return err
+		}
 		// A LEASE ALREADY HELD IS THE ARBITRATION ANSWERING, not the store
 		// failing: the typed refusal names the standing holder, and every
 		// caller (the drain, the queue, the merge) decides what it means and
