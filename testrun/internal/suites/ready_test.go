@@ -1,6 +1,7 @@
 package suites
 
 import (
+	"errors"
 	"os"
 	"path/filepath"
 	"slices"
@@ -37,11 +38,11 @@ func TestReadyEnsuresEachPackageOnceAndMakesTheCaches(t *testing.T) {
 	repo := readyRepo(t, `mkdir "$0.$(basename "$1")"`)
 
 	// Act
-	err := Ready(repo, readyRoster)
+	err := errors.Join(Ready(repo, readyRoster), MakeCaches(repo, readyRoster))
 
 	// Assert
 	if err != nil {
-		t.Fatalf("Ready() = %v; a package ensured twice fails its second mkdir", err)
+		t.Fatalf("making the checkout ready = %v; a package ensured twice fails its second mkdir", err)
 	}
 	for _, dir := range []string{"bin/ensure-deps.sh.webapp", "bin/ensure-deps.sh.grammar", "webapp/.vite-cache"} {
 		if info, err := os.Stat(filepath.Join(repo, dir)); err != nil || !info.IsDir() {
@@ -55,37 +56,50 @@ func TestReadyEnsuresEachPackageOnceAndMakesTheCaches(t *testing.T) {
 	}
 }
 
-func TestReadyLeavesACacheThatStands(t *testing.T) {
+func TestMakeCachesLeavesACacheThatStands(t *testing.T) {
 	// Arrange
 	repo := readyRepo(t, "exit 0")
 	write(t, filepath.Join(repo, "webapp", ".vite-cache", "module"), "kept", 0o644)
 
 	// Act
-	err := Ready(repo, readyRoster)
+	err := MakeCaches(repo, readyRoster)
 
 	// Assert
 	body, readErr := os.ReadFile(filepath.Join(repo, "webapp", ".vite-cache", "module"))
 	if err != nil || readErr != nil || string(body) != "kept" {
-		t.Fatalf("Ready() = %v, and the cache holds %q (%v)", err, body, readErr)
+		t.Fatalf("MakeCaches() = %v, and the cache holds %q (%v)", err, body, readErr)
 	}
 }
 
-func TestReadyAnswersEverythingItCouldNotMake(t *testing.T) {
-	// Arrange: an install that fails, and a package that takes no directory.
+func TestReadyAnswersAnInstallThatFails(t *testing.T) {
+	// Arrange
 	repo := readyRepo(t, "echo registry down >&2; exit 1")
+
+	// Act
+	err := Ready(repo, readyRoster[:1])
+
+	// Assert
+	for _, want := range []string{"ensure the npm deps of " + filepath.Join(repo, "webapp"), "registry down"} {
+		if err == nil || !strings.Contains(err.Error(), want) {
+			t.Errorf("Ready() = %v, want it to say %q", err, want)
+		}
+	}
+}
+
+func TestMakeCachesAnswersACacheItCannotMake(t *testing.T) {
+	// Arrange: a package that takes no directory.
+	repo := readyRepo(t, "exit 0")
 	if err := os.Chmod(filepath.Join(repo, "webapp"), 0o555); err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { os.Chmod(filepath.Join(repo, "webapp"), 0o755) })
 
 	// Act
-	err := Ready(repo, readyRoster[:1])
+	err := MakeCaches(repo, readyRoster[:1])
 
 	// Assert
-	for _, want := range []string{"ensure the npm deps of " + filepath.Join(repo, "webapp"), "registry down", "make the cache directory"} {
-		if err == nil || !strings.Contains(err.Error(), want) {
-			t.Errorf("Ready() = %v, want it to say %q", err, want)
-		}
+	if want := "make the cache directory " + filepath.Join(repo, "webapp", ".vite-cache"); err == nil || !strings.Contains(err.Error(), want) {
+		t.Fatalf("MakeCaches() = %v, want it to say %q", err, want)
 	}
 }
 

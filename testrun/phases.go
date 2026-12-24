@@ -24,6 +24,9 @@ func readyPhases(args cli.Args, log *run.Log) (*cli.Phases, error) {
 	if err := suites.Ready(args.Module, selected); err != nil {
 		log.Infof("the checkout could not be made ready for planning beside running units; planning meets the cause again, where it fails its own suite: %v", err)
 	}
+	if err := suites.MakeCaches(args.Module, selected); err != nil {
+		return nil, fmt.Errorf("make the checkout ready for two phases: %w", err)
+	}
 	now := func() (treestate.State, error) {
 		files, err := reuse.ExecRepoFiles(args.Module)
 		if err != nil {

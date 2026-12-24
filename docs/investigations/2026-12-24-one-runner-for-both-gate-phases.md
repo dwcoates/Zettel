@@ -61,7 +61,7 @@ last main unit does not change here.
 | Host fault (exit 75) and broken gate (126, 127) | Before any unit, in either start | Before any unit. The second start's chance to fail so is gone |
 | RAM disk and its place in line | The rule start takes a small disk, the main start waits in line again for a full one | One full disk, waited for once, before the rule units (the runner sizes it by its arguments, and only a run of rule suites alone gets the small one). On a host short of memory the rule units wait for the full size, where they waited for the small one |
 | Git state net (`.claude/safe-test-run.sh`) | Around each start | Around the one. A rule unit that moved a ref fails the gate at its end, not before the main phase. The rule units are source scans and run no git that writes |
-| Texts that describe the gate: AGENTS.md, the `zettel-tests` skill, `gate` in the `zettel-metrics` catalog | "The rule suites' run", "the rest's run" | Changed in the same change to say phases of one run |
+| Texts that describe the gate: AGENTS.md, the scoreboard, `gate` in the `zettel-metrics` catalog | "The rule suites' run", "the rest's run" | Changed in the same change to say phases of one run |
 | Remediation's gate (`fixgate.go`, `remediationfinish.go`) | One unphased run | Unchanged |
 
 ## How the runner works
@@ -149,6 +149,7 @@ runner makes these ready before it takes the first state:
   when it asks again.
 - The packages' cache directories (`.vite-cache/`, `.typecheck-cache/`), which a
   fresh worktree lacks and whose first use would change the package's directory.
+  One that cannot be made aborts the run, since planning never makes one.
 
 Two things are not in the state:
 

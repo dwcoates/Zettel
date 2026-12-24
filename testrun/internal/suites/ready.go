@@ -13,12 +13,11 @@ import (
 	"zettel/testrun/roster"
 )
 
-// Ready makes what planning SELECTED would otherwise write into the checkout at
-// REPO: every npm package's dependencies, as its lockfile names them, and the
-// cache directories the suites declare as generated, which a fresh worktree
-// lacks. A run that plans some suites beside the units of others calls it before
-// either, so no unit reads a package half installed and no directory of the
-// checkout changes for a cache's sake.
+// Ready makes the dependencies of every npm package planning SELECTED reads in
+// the checkout at REPO, as its lockfile names them, which planning would
+// otherwise write there. A run that plans some suites beside the units of others
+// calls it and MakeCaches before either, so no unit reads a package half
+// installed and no directory of the checkout changes for a cache's sake.
 //
 // A package whose dependencies cannot be made ready is an error here and again
 // when its suite is planned, where it fails that suite alone; so a caller that
@@ -35,6 +34,14 @@ func Ready(repo string, selected []roster.Suite) error {
 		}()
 	}
 	wg.Wait()
+	return errors.Join(errs...)
+}
+
+// MakeCaches makes the cache directories SELECTED declares as generated, which a
+// fresh worktree of REPO lacks. Planning never makes one, so nothing meets a
+// failure here again: the caller answers for it.
+func MakeCaches(repo string, selected []roster.Suite) error {
+	var errs []error
 	for _, dir := range cacheDirs(selected) {
 		errs = append(errs, makeCacheDir(filepath.Join(repo, dir)))
 	}
