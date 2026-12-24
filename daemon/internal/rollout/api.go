@@ -817,7 +817,8 @@ func (p Participants) Count() int {
 //
 // It answers the lease it TOOK, empty when another holder's lease already held
 // the intake: a transfer that fails, or whose adoption window expires, releases
-// exactly that lease and never another holder's.
+// exactly that lease and never another holder's. A finished workspace is
+// answered by an error wrapping wsm.ErrFinished, with nothing held.
 type QuiesceFunc func(ctx context.Context, ws ids.WorkspaceID) (ids.LeaseID, error)
 
 // LeaseChangedFunc re-evaluates one workspace's standing holds against its new

@@ -327,23 +327,31 @@ func TestACompletedRestartTellsTheCarriedReplacementItWasHandedAcross(t *testing
 }
 
 // TestARestartStandsDownAWorkspaceThatFinishesDuringItsTransfer: a restart
-// names no successor, so the workspace is not said to have moved to one.
+// names no successor, so the workspace is not said to have moved to one, and the
+// restart goes on to its exit.
 func TestARestartStandsDownAWorkspaceThatFinishesDuringItsTransfer(t *testing.T) {
-	// Arrange
-	h := newHarness(t)
-	ws, _ := h.linkedWorkspace(t)
-	shim := h.fleet.live[ws]
-	finishWhileSuspended(t, h)
+	for _, moment := range finishMoments {
+		t.Run(moment.name, func(t *testing.T) {
+			// Arrange
+			h := moment.make(t)
+			ws, _ := h.linkedWorkspace(t)
+			shim := h.fleet.live[ws]
 
-	// Act
-	runRestart(t, h)
+			// Act
+			runRestart(t, h)
 
-	// Assert
-	if shim.Detached() || len(shim.ForceKills()) != 1 {
-		t.Fatalf("detached = %v, force kills = %d, want the finished workspace's shim stood down here", shim.Detached(), len(shim.ForceKills()))
-	}
-	if standing := h.c.Standing(ws); standing != StandingOwned {
-		t.Fatalf("Standing = %v, want owned: a restart has no successor", standing)
+			// Assert
+			if n := h.spawner.Replacements(); n != 1 {
+				t.Fatalf("replacements = %d, want one: the restart is not abandoned; records = %+v", n, h.log.Records())
+			}
+			awaitExit(t, h)
+			if shim.Detached() || len(shim.ForceKills()) != 1 {
+				t.Fatalf("detached = %v, force kills = %d, want the finished workspace's shim stood down here", shim.Detached(), len(shim.ForceKills()))
+			}
+			if standing := h.c.Standing(ws); standing != StandingOwned {
+				t.Fatalf("Standing = %v, want owned: a restart has no successor", standing)
+			}
+		})
 	}
 }
 

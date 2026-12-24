@@ -1948,82 +1948,160 @@ func TestATransferWhoseMergeWillNotSuspendIsTakenBack(t *testing.T) {
 	}
 }
 
+// markLanded finishes WS as its landing does, which frees its serving row too.
+func markLanded(t *testing.T, db wsm.DB, ws ids.WorkspaceID) {
+	t.Helper()
+	if err := db.MarkFinished(context.Background(), ws, wsm.Finish{At: instant, By: wsm.FinishByAgent, Outcome: wsm.OutcomeLanded}); err != nil {
+		t.Errorf("MarkFinished: %v", err)
+	}
+}
+
 // finishWhileSuspended makes WS finish while its transfer waits for its merge,
-// as a landing past its point of no return does.
+// as a landing past its point of no return does. It finishes once: a transfer
+// offered again finds it finished already.
 func finishWhileSuspended(t *testing.T, h *harness) {
 	t.Helper()
+	var once sync.Once
 	h.merges.suspended = func(ws ids.WorkspaceID) {
-		if err := h.db.MarkFinished(context.Background(), ws, wsm.Finish{At: instant, By: wsm.FinishByAgent, Outcome: wsm.OutcomeLanded}); err != nil {
-			t.Errorf("MarkFinished: %v", err)
-		}
+		once.Do(func() { markLanded(t, h.db, ws) })
 	}
 }
 
-// finishWhileSuspendedAndReclaimed is finishWhileSuspended with the serving row
-// naming this daemon again, as the take-back of an earlier offer leaves it.
-func finishWhileSuspendedAndReclaimed(t *testing.T, h *harness) {
+// finishBeforeTheHold makes the workspace finish after the handover listed it
+// and before its transfer holds its intake, which the store then refuses.
+func finishBeforeTheHold(t *testing.T) func(*Deps) {
 	t.Helper()
-	finishWhileSuspended(t, h)
-	finish := h.merges.suspended
-	h.merges.suspended = func(ws ids.WorkspaceID) {
-		finish(ws)
-		if err := h.db.ClaimServing(context.Background(), ws, selfInstance); err != nil {
-			t.Errorf("ClaimServing: %v", err)
+	return func(d *Deps) {
+		var once sync.Once
+		db, quiesce := d.DB, d.Quiesce
+		d.Quiesce = func(ctx context.Context, ws ids.WorkspaceID) (ids.LeaseID, error) {
+			once.Do(func() { markLanded(t, db, ws) })
+			return quiesce(ctx, ws)
 		}
 	}
 }
 
-// TestAWorkspaceThatFinishesDuringItsTransferIsNotHandedOver covers the
-// landing a suspension waits out: the workspace it finished is never handed
-// over, and the handover goes on to its exit without waiting for an adoption.
+// finishMoments are the two moments a workspace the handover listed can finish
+// before its transfer hands it over.
+var finishMoments = []struct {
+	name string
+	make func(*testing.T) *harness
+}{
+	{name: "before its intake is held", make: func(t *testing.T) *harness { return newHarness(t, finishBeforeTheHold(t)) }},
+	{name: "while its transfer waits for its merge", make: func(t *testing.T) *harness {
+		h := newHarness(t)
+		finishWhileSuspended(t, h)
+		return h
+	}},
+}
+
+// setSealErr sets what sealing a queue answers from now on.
+func setSealErr(h *harness, err error) {
+	h.registry.mu.Lock()
+	defer h.registry.mu.Unlock()
+	h.registry.sealErr = err
+}
+
+// TestAWorkspaceThatFinishesDuringItsTransferIsNotHandedOver covers a workspace
+// that finishes after the handover listed it: it is never handed over, and the
+// handover goes on to its exit without a failure and without waiting for an
+// adoption.
 func TestAWorkspaceThatFinishesDuringItsTransferIsNotHandedOver(t *testing.T) {
-	tests := []struct {
+	sessions := []struct {
 		name      string
 		live      bool
 		wantKills int
 	}{
-		{name: "whose session the finish stopped", live: false, wantKills: 0},
-		{name: "whose session still runs, which is stood down", live: true, wantKills: 1},
+		{name: "its session stopped by the finish", live: false, wantKills: 0},
+		{name: "its session still running, which is stood down", live: true, wantKills: 1},
 	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			// Arrange
-			h := newHarness(t)
-			ws, _ := h.linkedWorkspace(t)
-			shim := h.fleet.live[ws]
-			if !tt.live {
-				delete(h.fleet.live, ws)
-			}
-			finishWhileSuspended(t, h)
-
-			// Act: no adoption window is armed, so none is awaited.
-			if err := runHandover(t, h, 0); err != nil {
-				t.Fatalf("Handover: %v", err)
-			}
-
-			// Assert
-			if shim.Detached() {
-				t.Fatal("the finished workspace's shim was handed over")
-			}
-			if got := len(shim.ForceKills()); got != tt.wantKills {
-				t.Fatalf("force kills = %d, want %d", got, tt.wantKills)
-			}
-			for _, call := range h.pusher.Calls() {
-				if call.WS == ws && call.Kind == "transferred" {
-					t.Fatalf("pushes = %+v, want no transfer notice for a finished workspace", h.pusher.Calls())
+	for _, moment := range finishMoments {
+		for _, tt := range sessions {
+			t.Run(moment.name+", "+tt.name, func(t *testing.T) {
+				// Arrange
+				h := moment.make(t)
+				ws, _ := h.linkedWorkspace(t)
+				shim := h.fleet.live[ws]
+				if !tt.live {
+					delete(h.fleet.live, ws)
 				}
-			}
-			if _, held, err := h.db.Lease(context.Background(), ws); err != nil || held {
-				t.Fatalf("Lease = (held %v, %v), want the transfer's hold released", held, err)
-			}
-			if standing := h.c.Standing(ws); standing != StandingTransferringAway {
-				t.Fatalf("Standing = %v, want transferring_away: the successor answers for it", standing)
-			}
-			if _, ok := dlog.FindRecord(h.log.Records(), dlog.RecordQuery{Level: dlog.LevelInfo, Operation: opTransfer,
-				Message: "the workspace finished while its transfer waited for its merge; nothing is handed over"}); !ok {
-				t.Fatalf("records = %+v, want the ended transfer at INFO", h.log.Records())
+
+				// Act: no adoption window is armed, so none is awaited.
+				if err := runHandover(t, h, 0); err != nil {
+					t.Fatalf("Handover: %v", err)
+				}
+
+				// Assert
+				if shim.Detached() {
+					t.Fatal("the finished workspace's shim was handed over")
+				}
+				if got := len(shim.ForceKills()); got != tt.wantKills {
+					t.Fatalf("force kills = %d, want %d", got, tt.wantKills)
+				}
+				for _, call := range h.pusher.Calls() {
+					if call.WS == ws && call.Kind == "transferred" {
+						t.Fatalf("pushes = %+v, want no transfer notice for a finished workspace", h.pusher.Calls())
+					}
+				}
+				if _, held, err := h.db.Lease(context.Background(), ws); err != nil || held {
+					t.Fatalf("Lease = (held %v, %v), want no hold left", held, err)
+				}
+				if standing := h.c.Standing(ws); standing != StandingTransferringAway {
+					t.Fatalf("Standing = %v, want transferring_away: the successor answers for it", standing)
+				}
+				if _, ok := dlog.FindRecord(h.log.Records(), dlog.RecordQuery{Level: dlog.LevelInfo, Operation: opTransfer,
+					Message: "the workspace finished before its transfer could hand it over; nothing is handed over"}); !ok {
+					t.Fatalf("records = %+v, want the ended transfer at INFO", h.log.Records())
+				}
+				if failed := levelRecords(h.log.Records(), dlog.LevelError); len(failed) != 0 {
+					t.Fatalf("ERROR records = %+v, want none: a workspace that finished is no failure", failed)
+				}
+			})
+		}
+	}
+}
+
+// TestAWorkspaceReopenedWithoutAHoldIsOfferedAgain: a transfer that went on
+// without a hold because the workspace was finished never hands over one that is
+// open again, since nothing holds its intake. The next offer takes the hold.
+func TestAWorkspaceReopenedWithoutAHoldIsOfferedAgain(t *testing.T) {
+	// Arrange
+	h := newHarness(t, finishBeforeTheHold(t))
+	ws, _ := h.linkedWorkspace(t)
+	shim := h.fleet.live[ws]
+	var once sync.Once
+	h.merges.suspended = func(ws ids.WorkspaceID) {
+		once.Do(func() {
+			if err := h.db.Reopen(context.Background(), ws, selfInstance); err != nil {
+				t.Errorf("Reopen: %v", err)
 			}
 		})
+	}
+
+	// Act: the first offer.
+	if _, err := h.c.HandOver(context.Background(), unforcedAsk); err != nil {
+		t.Fatalf("HandOver: %v", err)
+	}
+	// The take-back is done once the next offer waits out its pacing delay.
+	h.clock.awaitArmed(t, adoptionWindow)
+
+	// Assert
+	if shim.Detached() {
+		t.Fatal("a workspace whose intake was not held had its shim handed over")
+	}
+	if standing := h.c.Standing(ws); standing != StandingOwned {
+		t.Fatalf("Standing = %v, want owned until the next offer", standing)
+	}
+
+	// Act: the next offer.
+	reofferOnce(t, h)
+
+	// Assert
+	if !shim.Detached() {
+		t.Fatal("the next offer did not hand the reopened workspace over")
+	}
+	if _, held, err := h.db.Lease(context.Background(), ws); err != nil || !held {
+		t.Fatalf("Lease = (held %v, %v), want the next offer's hold", held, err)
 	}
 }
 
@@ -2054,44 +2132,69 @@ func TestAFinishedWorkspacesTransferAnswersTheReplacementsItCarried(t *testing.T
 	}
 }
 
-// TestAFinishedWorkspacesTransferFreesARowATakeBackClaimed: the transfer
-// offered again after a take-back finds its own daemon in the row, and the
-// successor would wait on it.
+// TestAFinishedWorkspacesTransferFreesARowATakeBackClaimed: the take-back of an
+// offer that found the workspace finished claims its row for this daemon, and
+// the successor would wait on it. The next offer, which the store refuses a
+// hold, frees the row.
 func TestAFinishedWorkspacesTransferFreesARowATakeBackClaimed(t *testing.T) {
-	// Arrange
+	// Arrange: the first offer is taken back.
 	h := newHarness(t)
 	ws, _ := h.linkedWorkspace(t)
-	finishWhileSuspendedAndReclaimed(t, h)
-
-	// Act
-	if err := runHandover(t, h, 0); err != nil {
-		t.Fatalf("Handover: %v", err)
+	finishWhileSuspended(t, h)
+	setSealErr(h, errFake)
+	if _, err := h.c.HandOver(context.Background(), unforcedAsk); err != nil {
+		t.Fatalf("HandOver: %v", err)
 	}
+	h.clock.awaitArmed(t, adoptionWindow)
+	if owner, err := h.db.Serving(context.Background(), ws); err != nil || owner == nil || *owner != selfInstance {
+		t.Fatalf("serving owner = %v (%v), want this daemon after the take-back", owner, err)
+	}
+	setSealErr(h, nil)
+
+	// Act: the next offer.
+	h.clock.Fire(adoptionWindow)
+	awaitExit(t, h)
 
 	// Assert
 	if owner, err := h.db.Serving(context.Background(), ws); err != nil || owner != nil {
 		t.Fatalf("serving owner = %v (%v), want none", owner, err)
 	}
+	if _, ok := dlog.FindRecord(h.log.Records(), dlog.RecordQuery{Level: dlog.LevelInfo, Operation: opTransfer,
+		Message: "the workspace is finished, so its intake is not held; its transfer goes on without a hold"}); !ok {
+		t.Fatalf("records = %+v, want the next offer going on without a hold at INFO", h.log.Records())
+	}
 }
 
 // TestAFinishedWorkspacesTransferThatCannotEndIsTakenBack covers the two steps
-// that must succeed for the successor to take the workspace up.
+// that must succeed for the successor to take the workspace up. Each offer that
+// fails one is taken back, and the first that fails none ends the transfer: no
+// fault is opened and the workspace is not surrendered.
 func TestAFinishedWorkspacesTransferThatCannotEndIsTakenBack(t *testing.T) {
-	tests := []struct {
-		name string
-		fail func(*harness, *atomic.Bool)
+	type failure struct {
+		set  func(h *harness, release *atomic.Bool, failing bool)
 		want string
+	}
+	seal := failure{
+		set: func(h *harness, _ *atomic.Bool, failing bool) {
+			if failing {
+				setSealErr(h, errFake)
+			} else {
+				setSealErr(h, nil)
+			}
+		},
+		want: "could not seal the queue of a finished workspace",
+	}
+	// Only a row a take-back claimed is left to release: the finish freed it.
+	row := failure{
+		set:  func(_ *harness, release *atomic.Bool, failing bool) { release.Store(failing) },
+		want: "could not release serving ownership",
+	}
+	tests := []struct {
+		name   string
+		offers []failure
 	}{
-		{
-			name: "its queue will not seal",
-			fail: func(h *harness, _ *atomic.Bool) { h.registry.sealErr = errFake },
-			want: "could not seal the queue of a workspace that finished during its transfer",
-		},
-		{
-			name: "its serving row will not release",
-			fail: func(_ *harness, release *atomic.Bool) { release.Store(true) },
-			want: "could not release serving ownership",
-		},
+		{name: "its queue will not seal", offers: []failure{seal}},
+		{name: "its queue will not seal, then its serving row will not release", offers: []failure{seal, row}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -2099,26 +2202,52 @@ func TestAFinishedWorkspacesTransferThatCannotEndIsTakenBack(t *testing.T) {
 			release := &atomic.Bool{}
 			h := newHarness(t, func(d *Deps) { d.DB = releaseFailingDB{DB: d.DB, fail: release} })
 			ws, _ := h.linkedWorkspace(t)
-			finishWhileSuspendedAndReclaimed(t, h)
-			tt.fail(h, release)
+			finishWhileSuspended(t, h)
 
-			// Act
-			if _, err := h.c.HandOver(context.Background(), unforcedAsk); err != nil {
-				t.Fatalf("HandOver: %v", err)
+			// Act: each failing offer, up to the delay before the next one.
+			pacing := adoptionWindow
+			for i, offer := range tt.offers {
+				offer.set(h, release, true)
+				if i == 0 {
+					if _, err := h.c.HandOver(context.Background(), unforcedAsk); err != nil {
+						t.Fatalf("HandOver: %v", err)
+					}
+				} else {
+					h.clock.Fire(pacing)
+					pacing *= 2
+				}
+				h.clock.awaitArmed(t, pacing)
+				offer.set(h, release, false)
+
+				// Assert: taken back.
+				if _, held, err := h.db.Lease(context.Background(), ws); err != nil || held {
+					t.Fatalf("offer %d: Lease = (held %v, %v), want no hold left", i+1, held, err)
+				}
+				if standing := h.c.Standing(ws); standing != StandingOwned {
+					t.Fatalf("offer %d: Standing = %v, want owned until the next offer", i+1, standing)
+				}
+				if !loggedError(h.log, opTransfer, offer.want) {
+					t.Fatalf("offer %d: records = %+v, want %q at ERROR", i+1, h.log.Records(), offer.want)
+				}
 			}
-			h.registry.wait()
-			// The take-back is done once its re-offer waits out its pacing delay.
-			h.clock.awaitArmed(t, adoptionWindow)
+
+			// Act: the offer that fails nothing.
+			h.clock.Fire(pacing)
+			awaitExit(t, h)
 
 			// Assert
-			if _, held, err := h.db.Lease(context.Background(), ws); err != nil || held {
-				t.Fatalf("Lease = (held %v, %v), want the transfer's hold released", held, err)
+			if owner, err := h.db.Serving(context.Background(), ws); err != nil || owner != nil {
+				t.Fatalf("serving owner = %v (%v), want none", owner, err)
 			}
-			if standing := h.c.Standing(ws); standing != StandingOwned {
-				t.Fatalf("Standing = %v, want owned until the next offer", standing)
+			if standing := h.c.Standing(ws); standing != StandingTransferringAway {
+				t.Fatalf("Standing = %v, want transferring_away: the successor answers for it", standing)
 			}
-			if !loggedError(h.log, opTransfer, tt.want) {
-				t.Fatalf("records = %+v, want %q at ERROR", h.log.Records(), tt.want)
+			faults, err := h.db.OpenFaults(context.Background(), wsm.FaultScope{Workspace: &ws, Kind: FaultAdoptionExpired})
+			if err != nil || len(faults) != 0 {
+				t.Fatalf("OpenFaults = (%+v, %v), want none", faults, err)
+			}
+			if loggedError(h.log, opHandover, "the successor did not adopt the workspace in every offer") {
+				t.Fatalf("records = %+v, want no surrender", h.log.Records())
 			}
 		})
 	}

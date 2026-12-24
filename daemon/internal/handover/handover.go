@@ -75,6 +75,10 @@ func NewIntake(db wsm.DB, queue promptqueue.Queue, log dlog.Logger) (*Intake, er
 // IT ANSWERS THE LEASE IT TOOK, empty when another holder's lease already
 // held the intake: the caller owns exactly what it took, and a transfer that
 // fails or is reclaimed releases THAT lease and never another holder's.
+//
+// A FINISHED WORKSPACE IS REFUSED, with an error wrapping wsm.ErrFinished and
+// nothing held. It is an answer the caller acts on, never a failed acquire: the
+// store holds nothing of a workspace that serves no more.
 func (i *Intake) Quiesce(ctx context.Context, ws ids.WorkspaceID) (wsm.LeaseID, error) {
 	fields := dlog.Context{"workspace": string(ws)}
 	lease, err := i.db.AcquireLease(ctx, ws, QuiesceHolder, wsm.PolicyHold)
@@ -86,6 +90,10 @@ func (i *Intake) Quiesce(ctx context.Context, ws ids.WorkspaceID) (wsm.LeaseID, 
 		i.log.Debug(opQuiesce, "a lease already holds this workspace's intake", fields)
 		i.queue.OnLeaseChanged(ws)
 		return "", nil
+	}
+	if errors.Is(err, wsm.ErrFinished) {
+		i.log.Info(opQuiesce, "the workspace is finished, so its intake takes no handover hold", fields)
+		return "", fmt.Errorf("handover: quiesce %q: %w", ws, err)
 	}
 	if err != nil {
 		i.log.Error(opQuiesce, "could not take the handover hold", dlog.WithCause(fields, err))
