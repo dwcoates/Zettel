@@ -188,7 +188,8 @@ and nothing waiting is called."
 
 (defvar-local zettel-workspace-prompt-entries--edits 0
   "How many text edits this composer has had, only ever rising.
-Reported with the entries, so the webapp can tell the person typed.")
+Reported with the entries, so the webapp and the daemon can tell the
+person typed.")
 
 (defun zettel-workspace-prompt-entries--ws ()
   "The workspace the current composer is, or nil when no live one owns it.
