@@ -14192,7 +14192,7 @@ export type FeedMergeTestSuite = Message<"frontend.v1.FeedMergeTestSuite"> & {
    * can until the last older daemon of a handover ends, and still read: a
    * feed keeps a row it loaded or published in that time, and the rows stored
    * so are moved over in the background once it is past. A run whose output
-   * could not be stored apart is written so too. A reader draws it as the
+   * could not be stored apart is published so too. A reader draws it as the
    * suite's output. NO SUITE CARRIES BOTH this and `output_stored`.
    *
    * @generated from field: repeated frontend.v1.FeedMergeTestSpan output = 5;
