@@ -1215,6 +1215,10 @@ func TestAGateRaisedDuringAnAbandonedAnswerAndGoneSinceIsNotAnsweredAgain(t *tes
 	standAtColdGate(h, theWorkspace)
 	h.compactGateAbandoned = true
 	h.duringCompactGate = func(ws ids.WorkspaceID) {
+		// ONE RAISE, so a second answer would settle and fail the count below.
+		h.mu.Lock()
+		h.duringCompactGate = nil
+		h.mu.Unlock()
 		h.o.ColdGateRaised(ws)
 		h.mu.Lock()
 		delete(h.coldGated, ws)
