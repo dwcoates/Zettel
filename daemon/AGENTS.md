@@ -2892,8 +2892,11 @@ a path. The cap scanner therefore marks it at 64 MiB; `ShimSink` rotates the
 marked target when the next replacement shim is prelaunched. At 110% the
 daemon records one workspace error and sends a `ShimRollRequest` to the
 freeness-aware `rollout.Controller`, which forces that process roll at the next
-turn boundary. Reaching either threshold is not sink poison; failures while
-checking or rotating are.
+turn boundary. Reaching either threshold is not sink poison, and neither is a
+roll that fails: the sink goes on with the file it holds and records
+`daemon.dlog.roll_failed` (`dlog/rollfailure.go`, `../logging-contract.md`
+"Persistence layout"). A record the file refuses is poison, and so is a canonical
+link that no longer names the target.
 
 `logging_bypass_test.go` is the bypass lint. It fails any direct `fmt.Print*`,
 `log.Print*`, or `os.Stderr.Write*` call in production code outside the

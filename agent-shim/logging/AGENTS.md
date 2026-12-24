@@ -61,6 +61,12 @@ and are held to it when they do. Only info records fold. A Go writer hands its r
 under the same lock its file rolls and closes under. It renders a record before
 handing it over, so a template that cannot render fails its own call.
 
+A roll of a log that fails leaves its writer in service (`go/roll.go`,
+`../../logging-contract.md` "Persistence layout"). Every opener of a
+`RotatingFile` hands it the report that records one. The report runs on a
+goroutine of its own and `Close` waits for it, so never close a log while holding
+a lock the report's record needs (`RotatingFile.LockUnreported`).
+
 Changing the representation means changing the fixture and all three corners
 together. Changing one corner alone fails that corner's test rather than
 producing a log nobody can interleave.

@@ -72,8 +72,32 @@ writes are refused beyond it, the daemon records exactly one
 to force a roll at the next free turn boundary. The old shim is never given a
 path and its open descriptor is never renamed and reopened underneath it.
 
-A cap-maintenance failure is a workspace-attributed JSON error and poisons the
-affected sink. Reaching a cap is ordinary rotation state, not poison.
+A ROLL THAT FAILS COSTS NO RECORD, NO HISTORY AND NO WRITER, in every Go
+runtime (`agent-shim/logging/go/roll.go`). The record that needed the roll is
+appended to the file the writer holds, past the cap. No generation is dropped
+until a roll has finished, so however many attempts fail, every generation is
+still there. Another roll is tried after a further sixteenth of the cap has been
+written, and at the next expiry. Each failed attempt is one ERROR record of the
+log's owner, with the path, the size, the cap, the step that failed and the
+cause: `daemon.dlog.roll_failed` (in the workspace's own `daemon.log` family for a
+workspace sink), `store.log.roll_failed`, `sidecar.log.roll_failed`,
+`<runtime>.log.roll_failed`; at an expiry, the owner's own `retention_failed`
+record. The same holds of the canonical link: it names the target's path, so a
+refresh that fails after a roll is recorded and nothing more. When a shim's log
+cannot roll at a process replacement, the new shim inherits the file as it is,
+and the hard ceiling moves up by the same sixteenth.
+
+A roll opens and locks its fresh file before it renames anything, as
+`<log>.next`. That name is no log: no reader, retention rule or tally takes it for
+one, and one left by a process that died in the middle of a roll is used by the
+next. Between a roll that failed and the one that makes it good, the oldest
+generation may be in slot N+1.
+
+A FAILED APPEND IS DIFFERENT. A file that refuses a record stops the store and
+the sidecar, and poisons a daemon sink. A canonical link that no longer names its
+target, and a target whose size cannot be read, poison a daemon sink too. The
+poisoning is a workspace-attributed JSON error. Reaching a cap is ordinary
+rotation state, not poison.
 
 Every global durable sink follows the same 64 MiB, five-generation rotation
 rule. Long-lived services append on open and rotate only at the byte cap, so a
@@ -189,8 +213,9 @@ that has proved no writer is left, renames or removes it:
   Go writer holds a SHARED `flock` on its current file for as long as it has
   it open (a child that inherits the descriptor, such as the shim's fd 3,
   holds it too), and the pruner removes a family only under the EXCLUSIVE
-  lock, so a held family is never touched. A roll renames the current file
-  while it is still open and locked, so a family is never unlocked mid-roll,
+  lock, so a held family is never touched. A roll locks the fresh file before it
+  renames the current one, which is still open and locked, so a family is never
+  unlocked mid-roll whether or not the roll finishes,
   and an opener that loses a race with the pruner re-opens the path.
 - Emacs ages its own files (`emacs.central.log`, `zettel-<id>-emacs-*`,
   the temporary-root `zettel-emacs-*` targets) with a bounded sweep, once
