@@ -10,6 +10,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 )
 
 // shortSock keeps a socket path inside the platform's sun_path limit, which
@@ -128,6 +129,18 @@ func TestServedIsOpenUntilTheSurfaceAnswersARequest(t *testing.T) {
 	}
 }
 
+// receive answers what CH carries, failing the test when nothing comes.
+func receive[T any](t *testing.T, ch <-chan T, what string) T {
+	t.Helper()
+	select {
+	case v := <-ch:
+		return v
+	case <-time.After(2 * time.Second):
+		t.Fatalf("%s never happened", what)
+		panic("unreachable")
+	}
+}
+
 func TestServedClosesOnceTheSurfaceAnsweredARequest(t *testing.T) {
 	// Arrange. This is the signal a failed boot waits on before exiting.
 	surface, err := Open("127.0.0.1:0")
@@ -144,7 +157,7 @@ func TestServedClosesOnceTheSurfaceAnsweredARequest(t *testing.T) {
 	closeOrFail(t, response.Body)
 
 	// Assert.
-	<-surface.Served()
+	receive(t, surface.Served(), "Served() closing")
 }
 
 func TestAWaitOnServedNeverCutsTheResponseItWaitedFor(t *testing.T) {
@@ -173,47 +186,55 @@ func TestAWaitOnServedNeverCutsTheResponseItWaitedFor(t *testing.T) {
 	if err != nil || !strings.Contains(string(body), "</html>") {
 		t.Fatalf("the answer = %d bytes, %v; want the whole page", len(body), err)
 	}
-	if err := <-closed; err != nil {
+	if err := receive(t, closed, "the server's close"); err != nil {
 		t.Fatalf("close the server: %v", err)
 	}
 }
 
-func TestAFinishedHandlerIsNotYetServed(t *testing.T) {
-	// Arrange. A connection whose handler returned, its response unwritten.
-	surface, err := Open("127.0.0.1:0")
-	if err != nil {
-		t.Fatalf("Open = %v, want a bound surface", err)
-	}
-	serve(t, surface)
-	conn, other := net.Pipe()
-	defer closeOrFail(t, conn)
-	defer closeOrFail(t, other)
-	surface.answering.Store(net.Conn(conn), nil)
-
-	steps := []struct {
-		name   string
-		conn   net.Conn
-		state  http.ConnState
-		served bool
+func TestAnAnsweredRequestIsServedOnceItsConnectionIsDoneWithIt(t *testing.T) {
+	tests := []struct {
+		name string
+		// own is whether the connection that changes state is the answered one.
+		own   bool
+		state http.ConnState
+		want  bool
 	}{
-		{name: "its connection still answers", conn: conn, state: http.StateActive},
-		{name: "another connection ends", conn: other, state: http.StateClosed},
-		{name: "its connection is done with it", conn: conn, state: http.StateIdle, served: true},
+		{name: "it still answers", own: true, state: http.StateActive},
+		{name: "another connection ends", state: http.StateClosed},
+		{name: "it is kept for another request", own: true, state: http.StateIdle, want: true},
+		{name: "it is closed after the answer", own: true, state: http.StateClosed, want: true},
 	}
-	for _, step := range steps {
-		// Act.
-		surface.recordServed(step.conn, step.state)
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			// Arrange. A connection whose handler returned.
+			surface, err := Open("127.0.0.1:0")
+			if err != nil {
+				t.Fatalf("Open = %v, want a bound surface", err)
+			}
+			serve(t, surface)
+			answered, other := net.Pipe()
+			defer closeOrFail(t, answered)
+			defer closeOrFail(t, other)
+			surface.answering.Store(answered, nil)
+			conn := other
+			if tc.own {
+				conn = answered
+			}
 
-		// Assert.
-		served := false
-		select {
-		case <-surface.Served():
-			served = true
-		default:
-		}
-		if served != step.served {
-			t.Fatalf("%s: served = %t, want %t", step.name, served, step.served)
-		}
+			// Act.
+			surface.recordServed(conn, tc.state)
+
+			// Assert.
+			served := false
+			select {
+			case <-surface.Served():
+				served = true
+			default:
+			}
+			if served != tc.want {
+				t.Fatalf("served = %t, want %t", served, tc.want)
+			}
+		})
 	}
 }
 

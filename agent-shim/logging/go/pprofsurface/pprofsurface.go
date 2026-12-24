@@ -141,9 +141,9 @@ func (s *Surface) recordServed(c net.Conn, state http.ConnState) {
 	}
 }
 
-// Served is closed once the surface has answered a request, its whole response
-// written. An unopened
-// surface never serves anything, so it reports a channel that never closes.
+// Served is closed once a connection is done with a response the surface
+// answered it. An unopened surface never serves anything, so it reports a
+// channel that never closes.
 func (s *Surface) Served() <-chan struct{} {
 	if s == nil {
 		return nil
