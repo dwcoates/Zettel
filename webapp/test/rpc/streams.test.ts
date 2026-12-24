@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { create } from "@bufbuild/protobuf";
+import { create, toBinary } from "@bufbuild/protobuf";
 import { Code, ConnectError, createRouterTransport } from "@connectrpc/connect";
 import { Zettel } from "../../../proto/gen/ts/zettel/v1/service_pb";
 import {
@@ -29,6 +29,11 @@ import { watchStream, type StreamEnd } from "../../src/rpc/streams.js";
 import { registerWorkspaceMoved } from "../../src/rpc/moved.js";
 import { createDaemonOrigin, type DaemonOrigin } from "../../src/rpc/daemon-origin.js";
 import { beginPage, endPage } from "../../src/page-teardown.js";
+import { createDaemonTransport } from "../../src/rpc/transport.js";
+import { installRenderProbe } from "../../src/render-probe.js";
+import { pageWork } from "../../src/work-ledger.js";
+import { nextTask } from "../next-task.js";
+import { watchNotedWork } from "../noted-work.js";
 
 const WORKSPACE = create(WorkspaceRefSchema, { id: "ws-1", dir: "/w" });
 const UNKNOWN = [{ no: 999, wireType: 0, data: new Uint8Array([1]) }];
@@ -1532,6 +1537,61 @@ describe("noteStreamCost: every frame's handling is timed", () => {
     // Assert
     expect(costs.map(([stream]) => stream)).toEqual(["WatchFooter", "WatchFooter"]);
     expect(costs.every(([, ms]) => ms >= 0)).toBe(true);
+  });
+});
+
+describe("the page's work ledger", () => {
+  it("notes each frame under the stream's name", async () => {
+    // Arrange
+    const { client } = scriptedClient([[push(), push()], new ConnectError("gone", Code.Unavailable)]);
+    const watch = watchNotedWork();
+    try {
+      // Act
+      const handle = open(contextFor(client, new RecordingSink()), () => {});
+      await settle();
+      handle.cancel();
+    } finally {
+      watch.stop();
+    }
+
+    // Assert
+    expect(watch.noted).toEqual(["stream:WatchFooter", "stream:WatchFooter"]);
+  });
+
+  it("charges the decoding of a frame that came with another to the stream", async () => {
+    // Arrange: one network read holding two frames, through the page's own transport.
+    const message = toBinary(WatchFooterResponseSchema, push());
+    const envelope = new Uint8Array(5 + message.length);
+    new DataView(envelope.buffer).setUint32(1, message.length);
+    envelope.set(message, 5);
+    const body = new ReadableStream<Uint8Array>({
+      start: (controller) => controller.enqueue(new Uint8Array([...envelope, ...envelope])),
+    });
+    const transport = createDaemonTransport("http://daemon.test", {
+      fetch: () => Promise.resolve(new Response(body, { headers: { "content-type": "application/connect+proto" } })),
+    });
+    const stopProbe = installRenderProbe(pageWork, {
+      frame: () => {},
+      messages: () => ({ post: () => {}, close: () => {} }),
+    });
+    const standing: (string | null)[] = [];
+    try {
+      // Act
+      let bothDrawn = (): void => {};
+      const drawn = new Promise<void>((resolve) => (bothDrawn = resolve));
+      const handle = open(contextFor(createZettelClient(transport), new RecordingSink()), () => {
+        standing.push(pageWork.standing());
+        if (standing.length === 2) bothDrawn();
+      });
+      await drawn;
+      handle.cancel();
+      await nextTask();
+    } finally {
+      stopProbe();
+    }
+
+    // Assert: still the first frame's, all the way to the second.
+    expect(standing[1]).toBe("stream");
   });
 });
 

@@ -9,7 +9,7 @@
  */
 import { createLogger } from "../log.js";
 import type { Presence } from "../presence.js";
-import { nextFrame } from "../frame.js";
+import { pageFrame } from "../frame.js";
 
 const log = createLogger("webapp.host.shown-edge");
 
@@ -24,7 +24,7 @@ export interface ShownEdgeTiming {
 /** The page's own clock and frames. */
 const PAGE_TIMING: ShownEdgeTiming = {
   now: () => performance.now(),
-  frame: nextFrame,
+  frame: pageFrame("shown-edge"),
 };
 
 /**

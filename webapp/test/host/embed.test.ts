@@ -16,6 +16,7 @@ import { captureLogRecords, type LogCapture } from "../log-capture.js";
 import { createWebhostPresses, type WebhostPressSource } from "../../src/webhost-pressed.js";
 import { createSidebarOffset, type SidebarOffsetSource } from "../../src/host/sidebar-offset.js";
 import { responseHighlightWords } from "../../src/feed/response-highlight.js";
+import { notedWork } from "../noted-work.js";
 
 let pageWin: Window;
 let pageDoc: Document;
@@ -243,6 +244,14 @@ describe("presence", () => {
 
     // Assert
     expect([answer.op, answer.outcome, answer.kind]).toEqual(["post", "applied", "presence"]);
+  });
+
+  it("notes each message as the editor's call of its kind", () => {
+    // Act
+    const noted = notedWork(() => fromHost({ channel: HOST_CHANNEL, kind: "presence", shown: true }));
+
+    // Assert
+    expect(noted[0]).toBe("editor:presence");
   });
 
   it("answers Emacs a message it cannot read as unreadable, with a note", () => {

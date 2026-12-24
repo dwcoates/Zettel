@@ -1,15 +1,16 @@
 // @vitest-environment jsdom
 /** The one timer seam (src/timers.ts). */
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { createKeyedTimers, WINDOW_TIMERS } from "../src/timers.js";
+import { createKeyedTimers, pageInterval, pageTimers } from "../src/timers.js";
+import { notedWork } from "./noted-work.js";
 
-describe("WINDOW_TIMERS", () => {
+describe("pageTimers", () => {
   afterEach(() => vi.useRealTimers());
 
   it("runs a scheduled function once its time comes", () => {
     vi.useFakeTimers();
     const fn = vi.fn();
-    WINDOW_TIMERS.setTimeout(fn, 50);
+    pageTimers("a test's").setTimeout(fn, 50);
     vi.advanceTimersByTime(50);
     expect(fn).toHaveBeenCalledTimes(1);
   });
@@ -17,8 +18,46 @@ describe("WINDOW_TIMERS", () => {
   it("runs nothing it was told to clear", () => {
     vi.useFakeTimers();
     const fn = vi.fn();
-    WINDOW_TIMERS.clearTimeout(WINDOW_TIMERS.setTimeout(fn, 50));
+    const timers = pageTimers("a test's");
+    timers.clearTimeout(timers.setTimeout(fn, 50));
     vi.advanceTimersByTime(50);
+    expect(fn).not.toHaveBeenCalled();
+  });
+});
+
+describe("pageTimers' and pageInterval's callbacks", () => {
+  afterEach(() => vi.useRealTimers());
+
+  it("are noted under the one-shot timer's name", () => {
+    // ARRANGE
+    vi.useFakeTimers();
+    pageTimers("a test's").setTimeout(() => undefined, 50);
+    // ACT
+    const noted = notedWork(() => vi.advanceTimersByTime(50));
+    // ASSERT
+    expect(noted).toEqual(["timer:a test's"]);
+  });
+
+  it("are noted under the repeating timer's name, each run", () => {
+    // ARRANGE
+    vi.useFakeTimers();
+    const stop = pageInterval("a test's")(() => undefined, 50);
+    // ACT
+    const noted = notedWork(() => vi.advanceTimersByTime(100));
+    stop();
+    // ASSERT
+    expect(noted).toEqual(["timer:a test's", "timer:a test's"]);
+  });
+
+  it("stop with the repeating timer", () => {
+    // ARRANGE
+    vi.useFakeTimers();
+    const fn = vi.fn();
+    const stop = pageInterval("a test's")(fn, 50);
+    // ACT
+    stop();
+    vi.advanceTimersByTime(100);
+    // ASSERT
     expect(fn).not.toHaveBeenCalled();
   });
 });
@@ -29,7 +68,7 @@ describe("createKeyedTimers", () => {
   it("runs a started timer's function once its time comes", () => {
     // ARRANGE
     vi.useFakeTimers();
-    const timers = createKeyedTimers<string>();
+    const timers = createKeyedTimers<string>(pageTimers("a test's"));
     const fn = vi.fn();
     // ACT
     timers.start("a", 50, fn);
@@ -41,7 +80,7 @@ describe("createKeyedTimers", () => {
   it("replaces the timer a key already had pending", () => {
     // ARRANGE
     vi.useFakeTimers();
-    const timers = createKeyedTimers<string>();
+    const timers = createKeyedTimers<string>(pageTimers("a test's"));
     const first = vi.fn();
     const second = vi.fn();
     timers.start("a", 50, first);
@@ -55,7 +94,7 @@ describe("createKeyedTimers", () => {
   it("keeps each key's timer apart", () => {
     // ARRANGE
     vi.useFakeTimers();
-    const timers = createKeyedTimers<string>();
+    const timers = createKeyedTimers<string>(pageTimers("a test's"));
     const a = vi.fn();
     const b = vi.fn();
     timers.start("a", 50, a);
@@ -70,7 +109,7 @@ describe("createKeyedTimers", () => {
   it("runs nothing for a key cancelled before its time", () => {
     // ARRANGE
     vi.useFakeTimers();
-    const timers = createKeyedTimers<string>();
+    const timers = createKeyedTimers<string>(pageTimers("a test's"));
     const fn = vi.fn();
     timers.start("a", 50, fn);
     // ACT
@@ -82,7 +121,7 @@ describe("createKeyedTimers", () => {
 
   it("ignores a cancel for a key with nothing pending", () => {
     // ARRANGE
-    const timers = createKeyedTimers<string>();
+    const timers = createKeyedTimers<string>(pageTimers("a test's"));
     // ACT
     timers.cancel("a");
     // ASSERT
@@ -92,7 +131,7 @@ describe("createKeyedTimers", () => {
   it("cancels every pending timer at once", () => {
     // ARRANGE
     vi.useFakeTimers();
-    const timers = createKeyedTimers<string>();
+    const timers = createKeyedTimers<string>(pageTimers("a test's"));
     const fn = vi.fn();
     timers.start("a", 50, fn);
     timers.start("b", 50, fn);
@@ -106,7 +145,7 @@ describe("createKeyedTimers", () => {
   it("forgets a timer before its function runs", () => {
     // ARRANGE
     vi.useFakeTimers();
-    const timers = createKeyedTimers<string>();
+    const timers = createKeyedTimers<string>(pageTimers("a test's"));
     let pendingInside: boolean | undefined;
     timers.start("a", 50, () => {
       pendingInside = timers.pending("a");

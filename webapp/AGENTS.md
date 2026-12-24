@@ -21,6 +21,8 @@ src/rpc/                  the contract layer, imported by every component
   page-address | workspace-ref   ?workspace=<id>&dir=<dir>&log_level=<level>[&composer=1]
 src/format.ts             the ONE client-side token formatter
 src/clock.ts src/duration.ts   the shared ticker and its formatters
+src/work-ledger.ts        what the main thread ran, by cause (see "The seams")
+src/frame.ts src/timers.ts src/every.ts   the named frame and timer seams
 src/vocab.ts              typed accessors over proto/vocab/*.json
 src/log.ts                the canonical logging API
 src/link.ts               renderExternalLink / renderEditorLink / renderMergeTestLogLink
@@ -124,6 +126,23 @@ user is the mention targets (src/feed/workspace-mentions.ts).
   reports through. It records each failure at ERROR with its arm's evidence,
   and relays the ones about the page's link to the footer as cards; no surface
   lists them (the topbar draws no warnings).
+- **The work ledger (src/work-ledger.ts).** Every piece of main-thread work the
+  page starts is noted with its cause, so a stall says what held the page. The
+  seams note it, and take the NAME the stall's record shows:
+  - an animation frame through `pageFrame(name)` or `viewFrame(view, name)`;
+  - a timer through `pageTimers(name)`, `pageInterval(name)` or `pageAfter(name)`;
+  - an observer's callback wrapped in `asWork("observer", name, fn)`;
+  - a stream's frames, a unary answer and the editor's calls by their own
+    layers (`rpc/streams.ts`, `rpc/unary.ts`, `host/answers.ts`), and the page's
+    boot by its phases (`page-start.ts`).
+
+  A raw `requestAnimationFrame`, `setTimeout`, `setInterval` or observer callback
+  fails `rules/frame.rules.test.ts` or `rules/work-ledger.rules.test.ts`.
+  `render-probe.ts` adds the engine's own rendering after work that may have
+  drawn, once the work's own microtasks are over.
+  The readers are `page.stall` (page-stall-probe.ts), `webhost.stall`
+  (host/load-census.ts) and the `page_stall` metric's culprit
+  (page-stall-culprit.ts).
 - **The ticker.** One `Ticker` on the context; every clock subscribes to it.
 
 ## DOM hooks
@@ -1100,6 +1119,8 @@ and its commit (or the open item). Test-performance lessons also go into the
 `/zettel-tests` skill; runtime profiling and the perf-sensitive list live in
 `/zettel-profile`.
 
+- A page stall named no work: 335 stalls of three days, 151s of a shown page answering nothing, and every record said only how long. Each `page.stall` record now carries the work ledger's account of the blocked window (src/work-ledger.ts, "The seams"), and the `page_stall` metric its culprit. Noting one piece costs about 55ns and allocates nothing (headless WebKit, 300,000 pieces, 2026-12-23; WebKit's clock read is 27ns of it, twice); following a stream frame's microtasks makes it about 130ns, and one burst of frames about 4us more. In the WebKit scenario (test/webkit/stall-cause.webkit.test.ts) a 342ms stream stall and an 852ms layout stall are accounted for whole. Unattributed still means: decoding the first message of a network read, the browser's own input handlers, the rendering after one (or after a timer's tick of a millisecond or less) that no observer of the page saw, and what the engine does outside style, layout and paint.
+- WebKit lays out what a stream or a timer changed in a task of its own BEFORE the animation frame, not in the frame's rendering: 134ms of a 15,000-row layout passed between the change and the frame's callbacks, and a measure that began at the frame's callback saw almost none of it (2026-12-23). The style is one task and the layout the next, and a posted message can arrive between the two (18ms of style charged, 121ms of layout missed), so `src/render-probe.ts` ends a rendering at the second of two messages, one posted on the other's arrival.
 - A hidden page rebuilt the rail on every roster push; it now holds only the newest roster and draws it once on show (55a22a48e). jsdom, 139-row roster: 23 queued pushes 2,513ms -> ~600ms, 153 pushes 13,365ms -> ~880ms; per push ~83ms -> ~2ms.
 - Each live page costs about 89MB in its WebKit process: 32 processes held 2.85GB RSS and used 28.5% CPU in one snapshot (2026-10-12). Footer, topbar and feed streams are not coalesced for hidden pages yet.
 - First show of a hidden page: switch -> painted p50 679ms, p90 1,477ms, max 2,619ms, mostly the push backlog replayed before the page shows (first-switch investigation).

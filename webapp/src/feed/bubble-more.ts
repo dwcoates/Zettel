@@ -41,6 +41,7 @@ import { createLogger } from "../log.js";
 import { applyCollapsedWidth, clearCollapsedWidth, collapsedWidthOf } from "./collapsed-width.js";
 import { applyEllipsisTrim, clearEllipsisTrim } from "./ellipsis-trim.js";
 import { onDiscard } from "./ticking.js";
+import { asWork } from "../work-ledger.js";
 
 const log = createLogger("webapp.feed.bubble-more");
 
@@ -300,7 +301,7 @@ export function installHasMore(
   // A page with an observer has a view; naming both narrows both.
   const view = scroll.ownerDocument?.defaultView;
   if (Observer === null || view === null || view === undefined) return;
-  const observer = new Observer(() => refresh(scroll));
+  const observer = new Observer(asWork("observer", "bubble-more-resize", () => refresh(scroll)));
   observer.observe(scroll);
   // THE BODY IS FOLLOWED, NOT CAPTURED: a redraw that keeps the box a reader
   // is scrolled inside hands it a new body (keep-scroll.ts), and the observer
@@ -332,7 +333,7 @@ export function installHasMore(
     const clamp = kindOf(scroll)?.clamp(scroll) ?? null;
     if (clamp !== null && records.some((record) => clamp.contains(record.target))) refresh(scroll);
   };
-  const children = pageMutationObserver(scroll.ownerDocument, mutated);
+  const children = pageMutationObserver(scroll.ownerDocument, asWork("observer", "bubble-more-text", mutated));
   children.observe(scroll, { childList: true, subtree: true, characterData: true });
   onDiscard(scroll, () => {
     observer.disconnect();

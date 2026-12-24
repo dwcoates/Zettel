@@ -34,7 +34,7 @@ import type { AppContext, DaemonContext } from "../rpc/context.js";
 import type { WorkspaceRef } from "../../../proto/gen/ts/workspace/v1/workspace_pb";
 import { requireMessage } from "../rpc/strict.js";
 import { watchStream } from "../rpc/streams.js";
-import { WINDOW_TIMERS, type Timers } from "../timers.js";
+import { pageTimers, type Timers } from "../timers.js";
 import { AttentionRegistry } from "./attention.js";
 import { createDropdowns } from "./dropdowns.js";
 import { createRowMenus } from "./row-menu.js";
@@ -55,7 +55,7 @@ import { createArrangeHold } from "./arrange.js";
 import { createSidebarView } from "./view.js";
 import type { RailContext } from "./context.js";
 import { disposeWorkspaceRoster, drawWorkspaceRosterCounted, rosterDrawChanged } from "./roster.js";
-import { nextFrame, oncePerFrame } from "../frame.js";
+import { pageFrame, oncePerFrame } from "../frame.js";
 import { guardMalformedNow } from "../rpc/guard.js";
 import { paintCurrent, placeOpenRowDetails } from "./row.js";
 import { drawnIdOf, drawnSelectables } from "./row-slots.js";
@@ -328,7 +328,7 @@ function mountSidebarIn(
   let chatShown = false;
   const chatSearch = createChatSearch({
     ctx,
-    timers: deps.timers ?? WINDOW_TIMERS,
+    timers: deps.timers ?? pageTimers("chat-search"),
     root: () => body,
     applied: () => bandFit.refit(),
   });
@@ -468,7 +468,7 @@ function mountSidebarIn(
   // last was ever seen. A push now replaces the streams waiting, every
   // snapshot of it already applied (roster-streams.ts), and the frame draws
   // whichever is newest, redrawing only the streams it changed (roster.ts).
-  const frame = deps.frame ?? nextFrame;
+  const frame = deps.frame ?? pageFrame("sidebar");
   // A ROSTER DRAW'S TIMING WAITS ON THE RAIL'S OWN FRAME, so its record is
   // written at the frame the draw itself is drawn in: a test that drains its
   // frames writes it there, never at a real animation frame after it ended.

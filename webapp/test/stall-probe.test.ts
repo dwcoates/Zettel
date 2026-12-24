@@ -2,11 +2,12 @@
 // The main-thread stall probe every web document runs. See src/stall-probe.ts.
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
-import { STALL_PROBE_MS, STALL_THRESHOLD_MS, installStallProbe } from "../src/stall-probe.js";
+import { STALL_PROBE_MS, STALL_THRESHOLD_MS, installStallProbe, type StallWindow } from "../src/stall-probe.js";
 
 let clock: number;
 let beat: ((sentAt: number) => void) | null;
 let stalls: number[];
+let windows: StallWindow[];
 let stop: (() => void) | null;
 
 /** Hold the main thread for MS: the clock moves. */
@@ -37,7 +38,10 @@ function install(): void {
         };
       },
     },
-    (late) => stalls.push(late),
+    (late, window) => {
+      stalls.push(late);
+      windows.push(window);
+    },
   );
 }
 
@@ -45,6 +49,7 @@ beforeEach(() => {
   clock = 0;
   beat = null;
   stalls = [];
+  windows = [];
   stop = null;
   setVisibility("visible");
 });
@@ -64,6 +69,19 @@ describe("the stall probe", () => {
 
     // Assert
     expect(stalls).toEqual([STALL_THRESHOLD_MS]);
+  });
+
+  it("says when the block began and ended, on its own clock", () => {
+    // Arrange
+    clock = 1_000;
+    install();
+
+    // Act
+    block(STALL_THRESHOLD_MS);
+    deliverBeat(1_000);
+
+    // Assert
+    expect(windows).toEqual([{ from: 1_000, until: 1_000 + STALL_THRESHOLD_MS }]);
   });
 
   it("reports nothing for a beat just under the threshold", () => {

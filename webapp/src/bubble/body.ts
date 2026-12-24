@@ -46,8 +46,9 @@ import {
   onFeedTextScaleApplied,
   onFeedTextScaleLiveFrame,
 } from "../feed/feed-text-scale.js";
-import { oncePerFrame } from "../frame.js";
+import { oncePerFrame, viewFrame } from "../frame.js";
 import { perDocument } from "../per-document.js";
+import { asWork } from "../work-ledger.js";
 
 const log = createLogger("webapp.bubble.body");
 
@@ -1183,9 +1184,9 @@ const pageViewObserver = perDocument(
   (): IntersectionObserver => {
     const Observer = pageIntersectionObserver();
     if (Observer === null) invariant("the page has no IntersectionObserver to see which trees are in view", {});
-    return new Observer((entries) => {
+    return new Observer(asWork("observer", "bubble-in-view", (entries: IntersectionObserverEntry[]) => {
       for (const entry of entries) viewWatches.get(entry.target)?.(entry.isIntersecting);
-    });
+    }));
   },
   (observer) => observer.disconnect(),
 );
@@ -1221,11 +1222,11 @@ export function observeContainingBlock(body: HTMLElement, rewrap: (containing: H
   }
   const containing = containingBlockOf(requireBubble(body));
   const atFrame = (fn: () => void): void => {
-    const raf = view.requestAnimationFrame?.bind(view);
-    if (raf !== undefined) raf(() => fn());
+    const frame = viewFrame(view, "bubble-rewrap");
+    if (frame !== undefined) frame(fn);
     else fn();
   };
-  const observer = new Observer(oncePerFrame(atFrame, () => rewrap(containing)));
+  const observer = new Observer(asWork("observer", "bubble-rewrap", oncePerFrame(atFrame, () => rewrap(containing))));
   observer.observe(containing);
   return observer;
 }

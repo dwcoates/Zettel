@@ -20,7 +20,7 @@
  */
 import { createLogger } from "./log.js";
 import { pagePresence, type Presence } from "./presence.js";
-import { nextFrame } from "./frame.js";
+import { pageFrame } from "./frame.js";
 import { pageSize } from "./page-size.js";
 import { viewportOf } from "./placement.js";
 
@@ -50,7 +50,7 @@ function pagePresenceEnv(): PagePresenceEnv {
     doc: document,
     win: window,
     now: () => performance.now(),
-    frame: nextFrame,
+    frame: pageFrame("page-presence"),
     presence: pagePresence(),
   };
 }

@@ -19,6 +19,7 @@
  */
 import { createListeners } from "./listeners.js";
 import type { Quiet } from "./quiet.js";
+import { pageInterval } from "./timers.js";
 
 export interface Ticker {
   /** Call FN with the current instant, once per interval. Returns its unsubscriber. */
@@ -40,7 +41,8 @@ export const DEFAULT_TICK_MS = 1000;
  */
 export function createTicker(intervalMs: number = DEFAULT_TICK_MS, quiet?: Quiet): Ticker {
   const subscribers = createListeners<[number]>();
-  let handle: ReturnType<typeof setInterval> | null = null;
+  const interval = pageInterval("ticker");
+  let stopInterval: (() => void) | null = null;
 
   const step = (): void => {
     const nowMs = Date.now();
@@ -48,13 +50,12 @@ export function createTicker(intervalMs: number = DEFAULT_TICK_MS, quiet?: Quiet
     subscribers.notify(nowMs);
   };
   const stop = (): void => {
-    if (handle === null) return;
-    clearInterval(handle);
-    handle = null;
+    stopInterval?.();
+    stopInterval = null;
   };
   const start = (): void => {
     if (quiet?.quiet() === true || subscribers.size === 0) return;
-    handle ??= setInterval(step, intervalMs);
+    stopInterval ??= interval(step, intervalMs);
   };
   quiet?.onChange((standing) => {
     if (standing) {

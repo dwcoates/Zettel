@@ -23,7 +23,7 @@
  */
 import { createLogger } from "../log.js";
 import { pagePresence } from "../presence.js";
-import { nextFrame } from "../frame.js";
+import { pageFrame } from "../frame.js";
 
 const log = createLogger("webapp.feed.conversation-drawn");
 
@@ -45,7 +45,7 @@ export interface ConversationDrawnEnv {
 export function conversationDrawnEnv(): ConversationDrawnEnv {
   return {
     doc: document,
-    frame: nextFrame,
+    frame: pageFrame("conversation-drawn"),
     seen: () => pagePresence().seen(),
   };
 }

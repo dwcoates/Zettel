@@ -62,6 +62,7 @@ import { createLogger } from "../log.js";
 import { scrollKept } from "../scroll.js";
 import { DEPLOYS_GROUP_CLASS } from "./deploys-fold.js";
 import { OPEN_SECTION_CLASS, BACKLOG_SECTION_CLASS, MERGED_SECTION_CLASS } from "./section-classes.js";
+import { asWork } from "../work-ledger.js";
 
 const log = createLogger("webapp.sidebar.band-fit");
 
@@ -523,10 +524,10 @@ export function installBandFit(scroller: HTMLElement, { onResized = () => undefi
   const fitNow = (): void => fitAllBands(scroller);
   // A RESIZE IS TOLD ONCE THE SECTIONS ARE FITTED TO IT, so what reads them
   // (the selection's follow) reads the heights the fit gave them.
-  const observer = new ResizeObserver(() => {
+  const observer = new ResizeObserver(asWork("observer", "band-fit", () => {
     fitNow();
     onResized();
-  });
+  }));
   observer.observe(scroller);
   // A scroll does not bubble, so the rail captures every section's scroll to
   // repaint whether rows still lie below its edge.

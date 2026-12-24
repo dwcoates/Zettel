@@ -95,6 +95,7 @@ import type { RestartLine, RestartStanding } from "../footer/restart-line.js";
 import { watchStream } from "../rpc/streams.js";
 import { callUnary } from "../rpc/unary.js";
 import { readWebappBuild } from "../webapp-build.js";
+import { pageAfter } from "../every.js";
 
 const log = createLogger("webapp.lifecycle.lifecycle");
 
@@ -646,7 +647,7 @@ async function adopt(
       operation: "lifecycle.adopt-retry",
       context: { arm, backoff_ms: waitMs },
     }, { wait_ms: waitMs });
-    await new Promise<void>((resolve) => setTimeout(resolve, waitMs));
+    await new Promise<void>((resolve) => pageAfter("adopt-retry")(resolve, waitMs));
     waitMs = Math.min(waitMs * 2, maxMs);
   };
 

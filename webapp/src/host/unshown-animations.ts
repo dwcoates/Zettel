@@ -57,7 +57,8 @@ import { createLogger } from "../log.js";
 import type { Presence } from "../presence.js";
 import { pageMutationObserver, queryAll } from "../dom.js";
 import { animatedParts, nth, writeDelays } from "../animation-delays.js";
-import { nextFrame } from "../frame.js";
+import { pageFrame } from "../frame.js";
+import { asWork } from "../work-ledger.js";
 
 const log = createLogger("webapp.host.unshown-animations");
 
@@ -102,9 +103,12 @@ export function liveUnshownAnimationsEnv(doc: Document, presence: Presence): Uns
     // A layout read resolves every element's style; a computed-style read
     // of one element resolves only its own (WebKit, 2026-11-18).
     flush: () => void doc.documentElement.offsetWidth,
-    frame: nextFrame,
+    frame: pageFrame("unshown-animations"),
     observe: (fn) => {
-      const observer = pageMutationObserver(doc, (records) => fn(insertedElements(records)));
+      const observer = pageMutationObserver(
+        doc,
+        asWork("observer", "unshown-animations", (records: MutationRecord[]) => fn(insertedElements(records))),
+      );
       observer.observe(doc.documentElement, { subtree: true, childList: true });
       return () => observer.disconnect();
     },

@@ -9,7 +9,7 @@
  * paint only (a transform), so the scroll position never leaves its bounds.
  */
 import { createLogger } from "../log.js";
-import { WINDOW_TIMERS, type Timers } from "../timers.js";
+import { pageTimers, type Timers } from "../timers.js";
 
 const log = createLogger("webapp.chat.overscroll");
 
@@ -37,7 +37,7 @@ export function rubberBand(pushed: number, height: number): number {
  * Pull CONTENT when a wheel pushes SCROLL past the end it can reach. Answers
  * the listener's teardown.
  */
-export function installChatOverscroll(scroll: HTMLElement, content: HTMLElement, timers: Timers = WINDOW_TIMERS): () => void {
+export function installChatOverscroll(scroll: HTMLElement, content: HTMLElement, timers: Timers = pageTimers("chat-overscroll")): () => void {
   let pushed = 0;
   let release = 0;
   const draw = (): void => {

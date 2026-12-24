@@ -31,7 +31,7 @@
  * reopens one.
  */
 import { createLogger } from "../log.js";
-import { createKeyedTimers } from "../timers.js";
+import { pageTimers, createKeyedTimers } from "../timers.js";
 import type { Dropdowns } from "./dropdowns.js";
 import { paintRowDetail } from "./row.js";
 import type { DrawnRow, HoverPart, RowHover } from "./context.js";
@@ -100,8 +100,8 @@ interface Pointer {
 export function createRowHover(dropdowns: Dropdowns, openDetails: Set<string>, mirror: PopupMirror | null = null): RowHover {
   let copies = new Map<string, DrawnRow[]>();
   const pointers = new Map<string, Pointer>();
-  const closeTimers = createKeyedTimers<string>();
-  const openTimers = createKeyedTimers<string>();
+  const closeTimers = createKeyedTimers<string>(pageTimers("row-hover-close"));
+  const openTimers = createKeyedTimers<string>(pageTimers("row-hover-open"));
   /** Set by `dismiss`, cleared by `resume`: no panel opens while it stands. */
   let suspended = false;
 

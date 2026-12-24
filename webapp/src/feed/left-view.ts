@@ -36,6 +36,7 @@
  * (null).
  */
 import { pageIntersectionObserver } from "../dom.js";
+import { asWork } from "../work-ledger.js";
 
 /** What a watcher hears about the one element it watches. */
 export interface LeftViewHandlers {
@@ -69,7 +70,7 @@ export function createLeftViewWatch(box: HTMLElement): LeftViewWatch | null {
   if (Ctor === null) return null;
   const watched = new Map<Element, Watched>();
   const observer = new Ctor(
-    (entries) => {
+    asWork("observer", "left-view", (entries: IntersectionObserverEntry[]) => {
       for (const entry of entries) {
         const state = watched.get(entry.target);
         if (state === undefined) continue;
@@ -86,7 +87,7 @@ export function createLeftViewWatch(box: HTMLElement): LeftViewWatch | null {
         state.reported = true;
         state.handlers.onLeft();
       }
-    },
+    }),
     { root: box, threshold: 0 },
   );
   return {

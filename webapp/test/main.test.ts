@@ -39,6 +39,7 @@ import { ClientLogResponseSchema } from "../../proto/gen/ts/zettel/v1/endpoint_c
 import type { SubmitPromptCommandPanel } from "../../proto/gen/ts/zettel/v1/endpoint_submit_prompt_pb";
 import type { PageClient } from "../src/rpc/transport.js";
 import { dispatchPageTransition } from "./page-transition.js";
+import type { PageStart } from "../src/page-start.js";
 
 /** One `ClientLog` call the installed logger forwarded. */
 type ClientLogCall = { record: { message: string; context?: Record<string, unknown> } };
@@ -91,7 +92,7 @@ interface BootRecord {
   /** The element `drawCommandPanel` hands back. */
   drawnPanel: HTMLElement | null;
   /** The page's own process's stall probe: its install, and the stop it answered. */
-  stallProbe: { install: Mock<(doc: Document) => void>; stop: Mock };
+  stallProbe: { install: Mock<(doc: Document, start: Pick<PageStart, "under">) => void>; stop: Mock };
   /** Each component's mount, recorded. */
   mounts: {
     sidebar: Mock;
@@ -125,7 +126,7 @@ function freshRecord(): BootRecord {
     feedDeps: null,
     bootedContext: null,
     drawnPanel: null,
-    stallProbe: { install: vi.fn<(doc: Document) => void>(), stop: vi.fn() },
+    stallProbe: { install: vi.fn<(doc: Document, start: Pick<PageStart, "under">) => void>(), stop: vi.fn() },
     mounts: {
       sidebar: vi.fn(),
       topbar: vi.fn(),
@@ -357,8 +358,8 @@ async function runBoot(rec: BootRecord): Promise<void> {
   // THE STALL PROBE, RECORDED: its heartbeat is a Worker, which jsdom lacks.
   // Its own suite (test/page-stall-probe.test.ts) runs the real one.
   vi.doMock("../src/page-stall-probe.js", () => ({
-    installPageStallProbe: (doc: Document) => {
-      rec.stallProbe.install(doc);
+    installPageStallProbe: (doc: Document, start: Pick<PageStart, "under">) => {
+      rec.stallProbe.install(doc, start);
       return rec.stallProbe.stop;
     },
   }));
@@ -544,6 +545,33 @@ describe("the boot", { timeout: BOOT_TIMEOUT_MS }, () => {
 
     // Assert
     expect([installedBefore, page.stallProbe.stop.mock.calls.length]).toEqual([[document], 1]);
+  });
+
+  test("notes its own work by phase in the page's ledger", async () => {
+    // Act
+    await bootMain();
+
+    // Assert: read out of the boot's own module graph.
+    const { pageWork } = await import("../src/work-ledger.js");
+    const phases = pageWork
+      .attribute(0, performance.now())
+      .causes.filter((cause) => cause.source === "boot")
+      .map((cause) => cause.name);
+    expect(phases.sort()).toEqual(["context", "mount", "runtime"]);
+  });
+
+  test("tells the stall probe its start is over once the conversation is drawn", async () => {
+    // Arrange
+    await bootMain();
+    const start = page.stallProbe.install.mock.calls[0][1];
+    const beforeDrawn = start.under(performance.now());
+
+    // Act: the mark's observer is told in the next microtasks.
+    document.documentElement.setAttribute("data-conversation-drawn", "page");
+    await Promise.resolve();
+
+    // Assert
+    expect([beforeDrawn, start.under(performance.now())]).toEqual([true, false]);
   });
 
   test("takes its page-stall sampler down when the page is torn down", async () => {

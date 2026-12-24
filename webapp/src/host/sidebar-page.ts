@@ -29,7 +29,7 @@ import { isDaemonOrigin } from "../rpc/daemon-origin.js";
 import { mountWebhostSidebar } from "../sidebar/sidebar.js";
 import { createSidebarNotices, type SidebarNotices } from "../sidebar/notices.js";
 import { installColorValues } from "../vocab.js";
-import { createCallAnswers, runQueuedCalls } from "./answers.js";
+import { asEditorCalls, createCallAnswers, runQueuedCalls } from "./answers.js";
 import { overlayDismissal } from "../overlay/dismiss.js";
 import { createPopupMirror, type PagePopupMessage, type PopupTransport, type SidebarPopupMessage } from "./sidebar-popups.js";
 import { sidebarPopupRelay } from "./sidebar-popup-relay.js";
@@ -164,7 +164,7 @@ export function startSidebarPage(doc: Document, win: Window, deps: StartSidebarP
 
   const { note, answer } = createCallAnswers(NOTE_LIMIT);
 
-  const page: SidebarPage = {
+  const page: SidebarPage = asEditorCalls({
     markShown(id) {
       if (typeof id !== "string" || id === "") {
         note("warn", `markShown was handed ${JSON.stringify(id)}, which is no workspace id`);
@@ -222,7 +222,7 @@ export function startSidebarPage(doc: Document, win: Window, deps: StartSidebarP
       pageQuiet(doc).set(value);
       return answer("setQuiet", null, value ? "quiet" : "unquiet");
     },
-  };
+  });
   win.zettelSidebar = page;
   const pending = win.__zettelSidebarPending;
   delete win.__zettelSidebarPending;

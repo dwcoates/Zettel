@@ -23,6 +23,7 @@ import { createLogger } from "./log.js";
 import type { AppContext } from "./rpc/context.js";
 import { callUnary } from "./rpc/unary.js";
 import { pageMutationObserver } from "./dom.js";
+import { asWork } from "./work-ledger.js";
 
 const log = createLogger("webapp.page-drawn-report");
 
@@ -89,9 +90,9 @@ export function installPageDrawnReport(ctx: AppContext, doc: Document): PageDraw
     reportedThisAttach = false;
     if (drawn(doc)) void report("attached");
   });
-  const watch = pageMutationObserver(doc, () => {
+  const watch = pageMutationObserver(doc, asWork("observer", "page-drawn-report", () => {
     if (drawn(doc)) void report("drawn");
-  });
+  }));
   watch.observe(doc.documentElement, { attributes: true, attributeFilter: [CONVERSATION_DRAWN_ATTRIBUTE] });
 
   return {

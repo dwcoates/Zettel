@@ -11,6 +11,7 @@
  */
 import { createLogger } from "../log.js";
 import { errorCause } from "../error-cause.js";
+import { asWork } from "../work-ledger.js";
 
 const log = createLogger("webapp.host.answers");
 
@@ -46,6 +47,18 @@ export function createCallAnswers(limit: number): CallAnswers {
       return JSON.stringify({ op, id, outcome, ...extra, notes: taken });
     },
   };
+}
+
+/**
+ * PAGE as Emacs calls it: each of its methods noted in the document's work
+ * ledger as the editor's call of that name (work-ledger.ts).
+ */
+export function asEditorCalls<P extends object>(page: P): P {
+  const calls = Object.entries(page).map(([name, method]: [string, unknown]) => [
+    name,
+    typeof method === "function" ? asWork("editor", name, method.bind(page) as (...args: unknown[]) => unknown) : method,
+  ]);
+  return Object.fromEntries(calls) as P;
 }
 
 /**

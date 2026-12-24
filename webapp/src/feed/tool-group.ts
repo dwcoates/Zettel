@@ -58,6 +58,7 @@ import { createKeyedStore } from "./keyed-store.js";
 import { isMalformedView } from "../rpc/malformed.js";
 import type { FeedRow, FeedToolCardClock } from "../../../proto/gen/ts/frontend/v1/feed_pb";
 import { feedRowId, feedRowOf } from "./row-id.js";
+import { asWork } from "../work-ledger.js";
 
 const log = createLogger("webapp.feed.tool-group");
 
@@ -332,9 +333,9 @@ function createToolGroup(kind: string, ticker: Ticker): ToolGroup {
   // THE TABLINE'S HEIGHT IS MEASURED, NOT ASSUMED: the tabs wrap onto more rows
   // as the run grows, and the member card's top padding must follow so the
   // tabline never covers the card's head.
-  const tablineSize = new ResizeObserver(() => {
+  const tablineSize = new ResizeObserver(asWork("observer", "tool-group-tabline", () => {
     group.style.setProperty(TABLINE_HEIGHT_PROPERTY, `${String(tabline.offsetHeight)}px`);
-  });
+  }));
   tablineSize.observe(tabline);
 
   activators.set(group, (id) => {

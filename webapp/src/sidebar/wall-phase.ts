@@ -42,7 +42,7 @@
  */
 import { createLogger } from "../log.js";
 import { createPresence, pagePresence, type Presence } from "../presence.js";
-import { nextFrame } from "../frame.js";
+import { pageFrame } from "../frame.js";
 import { queryAll } from "../dom.js";
 import {
   animatedParts,
@@ -216,7 +216,7 @@ export function installWallPhase(host: Element, env: WallPhaseEnv = {}): WallPha
   const animations = env.animations ?? PAGE_ANIMATIONS;
   const now = env.now ?? ((): number => Date.now());
   const doc = env.doc ?? document;
-  const frame = env.frame ?? nextFrame;
+  const frame = env.frame ?? pageFrame("wall-phase");
   const owned = env.presence === undefined && doc !== document ? createPresence(doc, false) : null;
   const presence = env.presence ?? owned ?? pagePresence();
 

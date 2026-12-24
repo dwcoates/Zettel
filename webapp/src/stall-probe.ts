@@ -36,11 +36,17 @@ export interface StallProbeEnv {
   readonly heartbeat: Heartbeat;
 }
 
+/** When the main thread was blocked, on the probe's own clock. */
+export interface StallWindow {
+  readonly from: number;
+  readonly until: number;
+}
+
 /**
  * Probe ENV's document for stalls, telling ONSTALL each one's blocked
- * milliseconds; answers the stop.
+ * milliseconds and when they were; answers the stop.
  */
-export function installStallProbe(env: StallProbeEnv, onStall: (blockedMs: number) => void): () => void {
+export function installStallProbe(env: StallProbeEnv, onStall: (blockedMs: number, window: StallWindow) => void): () => void {
   const { now } = env;
   // A HIDDEN STRETCH VOIDS THE PROBE that spans it: the timer was throttled,
   // not blocked.
@@ -62,7 +68,7 @@ export function installStallProbe(env: StallProbeEnv, onStall: (blockedMs: numbe
     const voided = hiddenSinceProbe || env.doc.visibilityState !== "visible";
     hiddenSinceProbe = false;
     if (voided || !oldestOfBlock || late < STALL_THRESHOLD_MS) return;
-    onStall(late);
+    onStall(late, { from: sentAt, until: deliveredAt });
   });
   return () => {
     stopProbe();

@@ -25,6 +25,7 @@
 import { createLogger } from "./log.js";
 import { overlayDismissal } from "./overlay/dismiss.js";
 import { queryAll } from "./dom.js";
+import { pageAfter } from "./every.js";
 
 const log = createLogger("webapp.tooltip");
 
@@ -57,16 +58,16 @@ export interface Tooltips {
 /** Watch HOST for pointer rests on its armed elements, and show their tooltips. */
 export function mountTooltips(host: HTMLElement): Tooltips {
   let hovered: string | null = null;
-  let timer: ReturnType<typeof setTimeout> | null = null;
+  const after = pageAfter("tooltip");
+  let cancelShow: (() => void) | null = null;
   let tip: HTMLElement | null = null;
 
   const anchorOf = (key: string): HTMLElement | undefined =>
     queryAll<HTMLElement>(host, `[${TOOLTIP_KEY_ATTR}]`).find((el) => el.getAttribute(TOOLTIP_KEY_ATTR) === key);
 
   const cancel = (): void => {
-    if (timer === null) return;
-    clearTimeout(timer);
-    timer = null;
+    cancelShow?.();
+    cancelShow = null;
   };
 
   const hide = (): void => {
@@ -83,7 +84,7 @@ export function mountTooltips(host: HTMLElement): Tooltips {
   };
 
   const show = (key: string): void => {
-    timer = null;
+    cancelShow = null;
     const anchor = anchorOf(key);
     // The armed element went away under a resting pointer (its chip lapsed):
     // there is nothing left to explain.
@@ -109,7 +110,7 @@ export function mountTooltips(host: HTMLElement): Tooltips {
     if (key === hovered) return;
     hide();
     hovered = key;
-    if (key !== null) timer = setTimeout(() => show(key), TOOLTIP_DELAY_MS);
+    if (key !== null) cancelShow = after(() => show(key), TOOLTIP_DELAY_MS);
   };
 
   const onLeave = (): void => {

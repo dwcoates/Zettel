@@ -43,6 +43,7 @@ import { spanIntersection, type VerticalSpan } from "../scroll.js";
 import type { HoverStamp } from "./hover-stamp.js";
 import { feedRowOf } from "./row-id.js";
 import { stopTicking, tickWhileShown } from "./ticking.js";
+import { asWork } from "../work-ledger.js";
 
 /** The class of the margin stamp's element. */
 export const MARGIN_STAMP_CLASS = "feed-margin-stamp";
@@ -136,7 +137,7 @@ export function mountMarginStamp(box: HTMLElement, slot: HTMLElement, ticker: Ti
     el.style.top = `${center - slotTop}px`;
     el.setAttribute(MARGIN_STAMP_SHOWN, "");
   };
-  const observer = new Observer(place);
+  const observer = new Observer(asWork("observer", "margin-stamp", place));
   observer.observe(box);
   box.addEventListener("scroll", place, { passive: true });
   const hide = (): void => {

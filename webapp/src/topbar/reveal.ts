@@ -37,6 +37,7 @@ import { createLogger } from "../log.js";
 import { boxedOverlay, closeWhileOpen, overlayDismissal } from "../overlay/dismiss.js";
 import { clampReveal, type Rect } from "./clamp.js";
 import { viewportOf } from "../placement.js";
+import { pageAfter } from "../every.js";
 
 const log = createLogger("webapp.topbar.reveal");
 
@@ -116,7 +117,8 @@ export function mountRevealLayer(
   // The one hover waiting out its delay. It is the layer's rather than the
   // box's, so a push that replaces the box mid-wait still leaves one timer
   // that the new box's leave cancels.
-  let pendingHover: { name: string; timer: ReturnType<typeof setTimeout> } | null = null;
+  const hoverAfter = pageAfter("hover-reveal");
+  let pendingHover: { name: string; cancel: () => void } | null = null;
 
   const cancelHover = (why: string): void => {
     if (pendingHover === null) return;
@@ -124,7 +126,7 @@ export function mountRevealLayer(
       operation: "topbar.reveal-hover-cancel",
       context: { reveal: pendingHover.name, why },
     }, { name: pendingHover.name });
-    clearTimeout(pendingHover.timer);
+    pendingHover.cancel();
     pendingHover = null;
   };
 
@@ -264,7 +266,7 @@ export function mountRevealLayer(
       entries.set(name, { anchorName, body, hoverBox: box });
       box.addEventListener("pointerenter", () => {
         if (openName !== null || pendingHover !== null) return;
-        const timer = setTimeout(() => {
+        const cancel = hoverAfter(() => {
           pendingHover = null;
           log.debug("opening the {name} reveal after the pointer rested on its box", {
             operation: "topbar.reveal-open",
@@ -272,7 +274,7 @@ export function mountRevealLayer(
           }, { name });
           render(name);
         }, HOVER_REVEAL_DELAY_MS);
-        pendingHover = { name, timer };
+        pendingHover = { name, cancel };
       });
       box.addEventListener("pointerleave", (event) => {
         const panel = layer.querySelector(`[data-reveal="${name}"]`);

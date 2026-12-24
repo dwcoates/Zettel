@@ -7,7 +7,7 @@ import {
   AttentionRegistry,
   blinkState,
 } from "../../src/sidebar/attention.js";
-import { WINDOW_TIMERS } from "../../src/timers.js";
+import { pageTimers } from "../../src/timers.js";
 import { fakeTimers } from "./harness.js";
 
 /** One element standing in for a row drawn by a pass. */
@@ -225,7 +225,7 @@ describe("the page's own timers, which production always uses", () => {
 
   it("advances the cadence a phase at a time on the page's clock", () => {
     vi.useFakeTimers();
-    const registry = new AttentionRegistry(WINDOW_TIMERS);
+    const registry = new AttentionRegistry(pageTimers("attention"));
     const el = element();
     registry.mark("ws-1", el);
     vi.advanceTimersByTime(ATTENTION_PHASE_MS);
@@ -234,7 +234,7 @@ describe("the page's own timers, which production always uses", () => {
 
   it("cancels the page's pending phase when the registry is disposed", () => {
     vi.useFakeTimers();
-    const registry = new AttentionRegistry(WINDOW_TIMERS);
+    const registry = new AttentionRegistry(pageTimers("attention"));
     const el = element();
     registry.mark("ws-1", el);
     registry.dispose();

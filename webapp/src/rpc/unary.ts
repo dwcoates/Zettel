@@ -40,6 +40,7 @@ import { MalformedView } from "./malformed.js";
 import { assertNoUnknownFields, requireCase } from "./strict.js";
 import type { ZettelClient } from "./client.js";
 import { abandonedAtPageEnd, pageEnded } from "../page-teardown.js";
+import { pageWork } from "../work-ledger.js";
 
 const log = createLogger("webapp.rpc.unary");
 
@@ -137,10 +138,15 @@ export async function callUnary<Res extends Message>(
     if (ctx.isQuiesced()) throw refusedQuiesced(name);
   }
   log.debug("calling {name}", { operation: "rpc.unary-call", context: { rpc: name } }, { name });
+  // THE ANSWER'S WORK is this call's from here through the caller's own
+  // handling of it, which runs in the same microtasks (work-ledger.ts).
+  const work = pageWork.causeOf("unary", name);
   let response: Res;
   try {
     response = await fn(ctx.client, { signal: opts?.signal });
+    pageWork.standForContinuations(work);
   } catch (err) {
+    pageWork.standForContinuations(work);
     // THE PAGE ENDED with the call in flight (page-teardown.ts): there is no
     // page left to answer, so nothing awaiting the call runs.
     if (pageEnded()) return abandonedAtPageEnd();

@@ -16,7 +16,7 @@
 import { writeClipboardText } from "./copy.js";
 import { createLogger } from "./log.js";
 import { unreachableArm } from "./rpc/strict.js";
-import { createKeyedTimers } from "./timers.js";
+import { pageTimers, createKeyedTimers } from "./timers.js";
 
 const log = createLogger("webapp.copy-control");
 
@@ -117,7 +117,7 @@ export function installCopyControls(
   resolvers: CopyResolvers,
   write: (text: string) => boolean = (text) => writeClipboardText(doc, text),
 ): () => void {
-  const timers = createKeyedTimers<Element>();
+  const timers = createKeyedTimers<Element>(pageTimers("copied-mark"));
   const onClick = (event: MouseEvent): void => {
     if (!(event.target instanceof Element)) return;
     const control = event.target.closest(`.${COPY_CONTROL_CLASS}`);

@@ -81,6 +81,7 @@ import { scrollKept } from "../scroll.js";
 import type { Rect } from "../topbar/clamp.js";
 import { placeBeside, viewportOf } from "../placement.js";
 import { detailsEntry, placeDetailsPanel, wireDetailsEntry } from "../sidebar/detail-more.js";
+import { asWork } from "../work-ledger.js";
 
 const log = createLogger("webapp.host.sidebar-popups");
 
@@ -492,7 +493,7 @@ export interface PopupMirrorEnv {
 
 function observeSubtree(el: Element, fn: () => void): () => void {
   // THE PAGE'S OWN OBSERVER (dom.ts), disconnected as the page hides.
-  const observer = pageMutationObserver(el.ownerDocument, fn);
+  const observer = pageMutationObserver(el.ownerDocument, asWork("observer", "sidebar-popup", fn));
   observer.observe(el, { subtree: true, childList: true, characterData: true, attributes: true });
   return () => observer.disconnect();
 }

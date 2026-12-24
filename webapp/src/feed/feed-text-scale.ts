@@ -13,7 +13,7 @@
 import { createLogger } from "../log.js";
 import { perDocument } from "../per-document.js";
 import { pagePresence } from "../presence.js";
-import { nextFrame } from "../frame.js";
+import { pageFrame } from "../frame.js";
 import {
   applyTextScalePush,
   createTextScale,
@@ -58,7 +58,7 @@ export function createFeedTextScale(env: FeedTextScaleEnv): FeedTextScale {
 /** The page's own scale: one per document, made on first use. */
 export const pageFeedTextScale = perDocument(
   (doc): FeedTextScale =>
-    createFeedTextScale({ doc, presence: pagePresence(), now: () => performance.now(), frame: nextFrame }),
+    createFeedTextScale({ doc, presence: pagePresence(), now: () => performance.now(), frame: pageFrame("feed-text-scale") }),
 );
 
 /** Take SCALE, pushed by one of the page's feed watches. */

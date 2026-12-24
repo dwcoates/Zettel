@@ -79,7 +79,6 @@ import { LevelWindow, selectLevel } from "../../agent-shim/logging/ts/level-wind
 import { installPagePresenceLog } from "./page-presence.js";
 import { installPageCensus } from "./page-census.js";
 import { installPageStallProbe } from "./page-stall-probe.js";
-import { pageAfter } from "./every.js";
 import { endPageAtPagehide, stopAtPageTeardown } from "./page-teardown.js";
 import { connectToHost } from "./host/embed.js";
 import { installTextAffordances, startPageRuntime } from "./document-runtime.js";
@@ -97,6 +96,9 @@ import { pageSwitchLatencyEnv, watchPageBoot, watchSwitchLatency } from "./switc
 import { watchReloadBlank } from "./reload-blank.js";
 import { watchViewedDowntime } from "./viewed-downtime.js";
 import { watchPageStall } from "./page-stall.js";
+import { createPageStart } from "./page-start.js";
+import { installRenderProbe } from "./render-probe.js";
+import { pageInterval } from "./timers.js";
 import { createPromptEcho, installPromptEcho } from "./prompt-echo.js";
 import { createPageSeen } from "./page-seen.js";
 import { createAppContext, type AppContext } from "./rpc/context.js";
@@ -120,6 +122,11 @@ export async function boot(): Promise<void> {
   // reopening on backoff against a daemon the page has already given up on,
   // forever, behind a `boot_failed` warning. See the catch.
   let opened: AppContext | null = null;
+  // WHAT THE BOOT IS DOING, for a stall's record to name (page-start.ts), and
+  // the page's rendering timed from its first draw on (render-probe.ts).
+  const start = createPageStart();
+  stopAtPageTeardown(installRenderProbe());
+  start.enter("runtime");
   try {
     // The status colors' values come from the shared vocabulary, never from
     // styles.css, so they go in before anything is drawn.
@@ -175,6 +182,7 @@ export async function boot(): Promise<void> {
     // missing its own `#topbar` is still the console path, but it is at least
     // LOGGED rather than thrown past the reporter.
     const shell = shellElements(document);
+    start.enter("context");
 
     // Joined before anything draws, so Emacs's first word (shown or not)
     // reaches the page before the rail decides what it can skip.
@@ -206,8 +214,8 @@ export async function boot(): Promise<void> {
     // THE PAGE STATES ITS OWN SIZE (page-census.ts) AND ITS OWN PROCESS'S
     // STALLS (page-stall-probe.ts): each page is a web view of its own, in a web
     // content process of its own.
-    stopAtPageTeardown(installPageCensus(document, pageAfter));
-    stopAtPageTeardown(installPageStallProbe(document));
+    stopAtPageTeardown(installPageCensus(document));
+    stopAtPageTeardown(installPageStallProbe(document, start));
 
     // THE TOPBAR IS MOUNTED HERE, BEFORE ANY STREAM; the stream itself waits
     // for `watch`, after adoption.
@@ -237,10 +245,7 @@ export async function boot(): Promise<void> {
       page: connectionId,
       costs: createStreamCostMeter({
         now: () => performance.now(),
-        every: (fn, ms) => {
-          const timer = window.setInterval(fn, ms);
-          return () => window.clearInterval(timer);
-        },
+        every: pageInterval("stream-cost"),
         nodes: () => regionNodes(document),
         presence: () => ({ shown: pagePresence().shown() }),
       }),
@@ -259,7 +264,10 @@ export async function boot(): Promise<void> {
     // EACH WATCHER LIVES AS LONG AS THE PAGE, so each stop is the page's
     // (page-teardown.ts): a page-stall sampler left running after a boot test
     // kept firing into later files (2026-10-24, a merge gate's run).
-    stopAtPageTeardown(watchPageBoot(bootedAtMs, latencyEnv, (kind, seconds) => latencies.record(kind, seconds)));
+    stopAtPageTeardown(watchPageBoot(bootedAtMs, latencyEnv, (kind, seconds) => {
+      start.finish();
+      latencies.record(kind, seconds);
+    }));
     if (pagePresence().embedded) {
       stopAtPageTeardown(watchSwitchLatency(pagePresence(), latencyEnv, (kind, seconds) => latencies.record(kind, seconds)));
       stopAtPageTeardown(watchReloadBlank(pagePresence(), latencyEnv, (kind, seconds) => latencies.record(kind, seconds)));
@@ -270,10 +278,7 @@ export async function boot(): Promise<void> {
       pagePresence(),
       {
         now: () => performance.now(),
-        every: (fn, ms) => {
-          const timer = window.setInterval(fn, ms);
-          return () => window.clearInterval(timer);
-        },
+        every: pageInterval("page-stall"),
       },
       (kind, seconds) => latencies.record(kind, seconds),
     ));
@@ -298,7 +303,9 @@ export async function boot(): Promise<void> {
     // as `boot_failed` — the page has no workspace to show and says so.
     // A DEFERRED TRANSFER BOOTS ON: the incumbent kept this workspace and
     // serves it, and no handover reloads a page.
+    start.leave();
     const adopted = await adoptAtBoot(ctx);
+    start.enter("mount");
 
     // THE LIFECYCLE COMES NEXT, BEFORE ANY VIEW. `transferring_away` is the
     // `transferred` push arriving as an ANSWER, and it can come back at the
@@ -469,6 +476,8 @@ export async function boot(): Promise<void> {
     opened?.quiesce();
     reportBootFailure(err, failures);
     throw err;
+  } finally {
+    start.leave();
   }
 }
 
