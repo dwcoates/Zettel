@@ -1574,6 +1574,49 @@ func TestAnInstallHandsTheWatcherTheTurnsOpenAtAttach(t *testing.T) {
 	}
 }
 
+// TestAnInstallHandsTheFeedEachOpenTurnBeforeTheWatches covers a turn another
+// daemon opened after this daemon's feed read the workspace's open turns: the
+// attach hands the feed its address and sender before a watch can bring a row
+// of it.
+func TestAnInstallHandsTheFeedEachOpenTurnBeforeTheWatches(t *testing.T) {
+	sender := ids.WorkspaceID("w-sender")
+	address := &wsm.OutputAddress{}
+	tests := []struct {
+		name string
+		turn wsm.Turn
+	}{
+		{name: "a turn another workspace's agent sent", turn: wsm.Turn{ID: "turn-1", SentBy: &sender}},
+		{name: "a turn drawn at an address of its own", turn: wsm.Turn{ID: "turn-1", Address: address}},
+		{name: "a turn with neither", turn: wsm.Turn{ID: "turn-1"}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange.
+			f := newFleetFixture(t)
+			ws := f.workspace("w1")
+			f.db.sessions[ws.ID] = wsm.Session{Workspace: ws.ID, VendorSessionID: "vendor-1"}
+			tt.turn.Workspace = ws.ID
+			f.db.openTurns = []wsm.Turn{tt.turn}
+
+			// Act.
+			if err := f.fleet.Install(context.Background(), ws.ID, f.client); err != nil {
+				t.Fatalf("Install: %v", err)
+			}
+
+			// Assert.
+			if want := []fakeAddressedTurn{{ws: ws.ID, turn: "turn-1", addr: tt.turn.Address}}; !slices.Equal(f.feed.addressed, want) {
+				t.Fatalf("addresses handed to the feed = %v, want %v", f.feed.addressed, want)
+			}
+			if want := []fakeSentTurn{{ws: ws.ID, turn: "turn-1", sender: tt.turn.SentBy}}; !slices.Equal(f.feed.sent, want) {
+				t.Fatalf("senders handed to the feed = %v, want %v", f.feed.sent, want)
+			}
+			if want := []int{1}; !slices.Equal(f.sentAtWatch, want) {
+				t.Fatalf("senders the feed held at each watcher start = %v, want %v", f.sentAtWatch, want)
+			}
+		})
+	}
+}
+
 // TestAnInstallWhoseOpenTurnsCannotBeReadHoldsNothing covers the read's
 // failure: it happens before the map write, so the fleet is left as it was
 // and the caller still owns the client it passed.
@@ -1592,6 +1635,9 @@ func TestAnInstallWhoseOpenTurnsCannotBeReadHoldsNothing(t *testing.T) {
 	}
 	if _, held := f.fleet.Client(ws.ID); held {
 		t.Fatal("the fleet holds the client of an install whose open turns could not be read")
+	}
+	if len(f.feed.addressed) != 0 || len(f.feed.sent) != 0 {
+		t.Fatalf("the feed was handed %v and %v, want nothing of a failed read", f.feed.addressed, f.feed.sent)
 	}
 }
 

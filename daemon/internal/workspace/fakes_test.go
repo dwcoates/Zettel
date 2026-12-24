@@ -3347,6 +3347,33 @@ type fakeFeed struct {
 	// pullUnowned is the account root each workspace's references lack a
 	// GitHub owner for (SetPullTargetUnowned).
 	pullUnowned map[ids.WorkspaceID]string
+	// addressed and sent are every AddressTurn and SenderTurn, in order.
+	addressed []fakeAddressedTurn
+	sent      []fakeSentTurn
+}
+
+// fakeAddressedTurn is one AddressTurn call.
+type fakeAddressedTurn struct {
+	ws   ids.WorkspaceID
+	turn ids.TurnID
+	addr *sessionwatcher.OutputAddress
+}
+
+// fakeSentTurn is one SenderTurn call.
+type fakeSentTurn struct {
+	ws     ids.WorkspaceID
+	turn   ids.TurnID
+	sender *ids.WorkspaceID
+}
+
+// AddressTurn records the address the feed was handed for a turn.
+func (f *fakeFeed) AddressTurn(ws ids.WorkspaceID, turn ids.TurnID, addr *sessionwatcher.OutputAddress) {
+	f.addressed = append(f.addressed, fakeAddressedTurn{ws: ws, turn: turn, addr: addr})
+}
+
+// SenderTurn records the sender the feed was handed for a turn.
+func (f *fakeFeed) SenderTurn(ws ids.WorkspaceID, turn ids.TurnID, sender *ids.WorkspaceID) {
+	f.sent = append(f.sent, fakeSentTurn{ws: ws, turn: turn, sender: sender})
 }
 
 // RecentCodeSpans answers no spans.
@@ -3833,6 +3860,10 @@ func (b *fakeBanners) Raise(ws ids.WorkspaceID, kind, text string) {
 
 // fakeSessions is a Sessions fleet.
 type fakeSessions struct {
+	// elders names the older live daemon serving each workspace, and elderErr
+	// answers every ServedByElder.
+	elders   map[ids.WorkspaceID]ids.InstanceID
+	elderErr error
 	// autoCompactionSwitches is every SwitchAutoCompaction asked, in order.
 	autoCompactionSwitches []autoCompactionCall
 	// fences is every FenceStarts and its release, in order; onFence runs as
@@ -4076,6 +4107,10 @@ func (s *fakeSessions) FenceStarts(_ context.Context, ws ids.WorkspaceID) (func(
 		}
 		s.fences = append(s.fences, "release "+string(ws))
 	}, nil
+}
+
+func (s *fakeSessions) ServedByElder(_ context.Context, ws ids.WorkspaceID) (ids.InstanceID, error) {
+	return s.elders[ws], s.elderErr
 }
 
 func (s *fakeSessions) ProbeForkPoint(_ context.Context, _ dlog.Logger, parent ids.WorkspaceID) error {

@@ -2,6 +2,7 @@ package feed
 
 import (
 	"zettel/daemon/internal/dlog"
+	"zettel/daemon/internal/wsm"
 )
 
 // A TURN AN EARLIER DAEMON OPENED IS DRAWN FROM ITS RECORD. The prompt queue
@@ -13,8 +14,20 @@ import (
 // running turn writes its row only at the fold. So prime reads the
 // workspace's open turns (Deps.OpenTurns) and the state takes each one's
 // address and sender from them, into the very tables the live draw consults.
-// A turn's address and sender never change, so a turn this process recorded
-// too is taken twice from one fact.
+// Prime reads once per workspace, so it misses a turn another daemon opens
+// after it, while that daemon still serves the workspace: the fleet hands those
+// over as it attaches to the workspace's shim (workspace.Fleet.takeOpenTurns).
+// A turn's address and sender never change, so a turn taken more than once is
+// taken from one fact.
+
+// HandTurn hands R what a turn's record says of its drawing: the address it
+// draws at and the workspace whose agent sent it. It is the ONE way a turn's
+// record reaches the feed from outside, so a caller cannot hand one fact and
+// forget the other.
+func HandTurn(r Resolver, t wsm.Turn) {
+	r.AddressTurn(t.Workspace, t.ID, t.Address)
+	r.SenderTurn(t.Workspace, t.ID, t.SentBy)
+}
 
 // restoreOpenTurns installs the address and sender of every turn prime found
 // open. A FAILED READ IS RECORDED at ERROR, NEVER SWALLOWED, and installs
