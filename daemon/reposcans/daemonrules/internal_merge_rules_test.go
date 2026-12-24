@@ -1,6 +1,7 @@
 package daemonrules
 
 import (
+	"bytes"
 	"fmt"
 	"go/ast"
 	"go/token"
@@ -927,16 +928,19 @@ func TestEveryAbandonedSentenceIsReadThroughAbandonedSentence(t *testing.T) {
 }
 
 // Every step the drain waits out under its one bound goes through drainStep,
-// so a step added by hand cannot drift from the others' recording. A bound
-// waited out by hand is judged here by the function it stands in, once per
-// wait: a new one anywhere in the package fails, one added to a function
-// already listed included.
+// so a step added by hand cannot drift from the others' recording. Two lists
+// hold that for the whole package, each naming a function once per place in
+// it: where a wait is armed, and where a timer's channel is used other than as
+// drainStep's bound. A new wait is a new entry in the first, whatever it is
+// received from, and a second wait on a timer already armed is one in the
+// second, so each fails here until it is judged.
 func TestEveryDrainStepGoesThroughDrainStep(t *testing.T) {
 	sourcescan.InPackage(t, internalMergeDir)
 	// Act
-	steps := sourcescan.Sites(t, internalMergeDir, "drainStep(ctx, log, op, expired.C,")
-	var byHand []string
+	steps := sourcescan.Sites(t, internalMergeDir, drainStepCall)
+	var armed, byHand []string
 	for _, file := range sourcescan.Production(t, internalMergeDir) {
+		armed = append(armed, placesOf(t, file, armsAWait)...)
 		byHand = append(byHand, boundsWaitedByHand(t, file)...)
 	}
 
@@ -944,68 +948,103 @@ func TestEveryDrainStepGoesThroughDrainStep(t *testing.T) {
 	if len(steps) != 5 {
 		t.Fatalf("drainStep is called at %v, want the off-queue judgement, the deploy check, the admissions, the suspended runs and the queue redraws", steps)
 	}
-	want := []string{
+	waits := []string{
 		// The drain's terminal waits: a bound that runs out records every
 		// merge left undrained, not the one step.
 		"terminal.go:Drain",
-		// The git stop: each command in flight is recorded with how long it
-		// was waited for, under a bound of its own.
+		// The git stop, of a drain and of a suspension alike: it has a bound
+		// of its own, and measures the git command it waits for.
 		"terminal.go:awaitStoppingPoints",
 		// No drain: a restart of the test service waits for every gate to let
 		// go of its run, and is refused when one does not.
 		"testservicehold.go:TakeTestRunsOff",
-		// No drain: a suspension waits for the run it cut to let go, and is
-		// refused when the run does not.
+		// No drain: a suspension waits for the run it stopped to let go, and
+		// is refused when the run does not.
 		"transfer.go:awaitLetGo",
 		// No drain: a suspension waits for a run to end by itself, and is
 		// refused when the run does not.
 		"transfer.go:awaitOwnEnd",
 	}
-	if !slices.Equal(byHand, want) {
-		t.Fatalf("a bound is waited out by hand at %v, want %v (the drain's terminal waits, the git stop, the test service's gates, a cut run letting go and a run ending by itself): a step of the drain goes through drainStep, and any other wait is judged and listed here", byHand, want)
+	if !slices.Equal(byHand, waits) {
+		t.Fatalf("a bound is waited out by hand at %v, want %v (the drain's terminal waits, the git stop, the test service's gates, a stopped run letting go and a run ending by itself): a step of the drain goes through drainStep, and any other wait is judged and listed here", byHand, waits)
+	}
+	// The two more hold nobody up: a queue's drain asked again after a delay,
+	// and the seam that delay is armed through.
+	if want := append([]string{"drained.go:retryDrain", "orchestrator.go:newOrchestrator"}, waits...); !slices.Equal(armed, want) {
+		t.Fatalf("a wait is armed at %v, want %v (a drain asked again, its seam, and the five waited by hand): a step of the drain goes through drainStep under the bound Drain already holds, and any other wait is judged and listed here", armed, want)
 	}
 }
 
-// boundWait is a receive that ends once a time has passed: from a timer's or a
-// ticker's channel, or from a clock's After.
-var boundWait = regexp.MustCompile(`<-\s*(?:[\w.]+\.C\b|[\w.{}()]+\.After\()`)
+// drainStepCall is how the drain hands drainStep its bound.
+const drainStepCall = "drainStep(ctx, log, op, expired.C,"
 
-// boundsWaitedByHand answers where FILE waits a bound out itself (boundWait):
-// one "file.go:function" per wait, in order, then "file.go:" for each wait
-// that stands in no declared function.
+var (
+	// armsAWait is a use of the shared clock, or of the orchestrator's seam
+	// over it. No production code may wait on time any other way
+	// (reposcans.TestOnlyTheClockWaitsOnTime).
+	armsAWait = regexp.MustCompile(`\bclock\.[A-Z]|\.afterFunc\(`)
+	// timerChannel is a timer's or a ticker's channel.
+	timerChannel = regexp.MustCompile(`\.C\b`)
+)
+
+// boundsWaitedByHand answers where FILE uses a timer's channel (placesOf)
+// other than as the bound it hands drainStep.
 func boundsWaitedByHand(t *testing.T, file sourcescan.File) []string {
+	t.Helper()
+	file.Source = bytes.ReplaceAll(file.Source, []byte(drainStepCall), []byte("drainStep(ctx, log, op, nil,"))
+	return placesOf(t, file, timerChannel)
+}
+
+// placesOf answers where RE matches in FILE: one "file.go:function" per
+// match, in order, then "file.go:" for each match in no declared function.
+func placesOf(t *testing.T, file sourcescan.File, re *regexp.Regexp) []string {
 	t.Helper()
 	var out []string
 	eachFunction(t, file, func(name, body string) {
-		for range boundWait.FindAllString(body, -1) {
+		for range re.FindAllString(body, -1) {
 			out = append(out, name)
 		}
 	})
-	for range len(boundWait.FindAll(file.Source, -1)) - len(out) {
+	for range len(re.FindAll(file.Source, -1)) - len(out) {
 		out = append(out, baseName(file)+":")
 	}
 	return out
 }
 
-func TestBoundsWaitedByHandNamesEachWaitOnce(t *testing.T) {
+func TestTheDrainRuleSeesEveryWait(t *testing.T) {
+	const drain, pause, outside = "terminal.go:Drain", "terminal.go:pause", "terminal.go:"
 	tests := []struct {
-		name, body string
-		want       []string
+		name, body    string
+		armed, byHand []string
 	}{
-		{name: "a step through drainStep is no wait by hand",
+		{name: "a step through drainStep arms nothing and is no wait by hand",
 			body: "func Drain() {\n\tdrainStep(ctx, log, op, expired.C, checked)\n}"},
-		{name: "a drain step waited by hand beside the drain's own wait",
-			body: "func Drain() {\n\tselect {\n\tcase <-checked:\n\tcase <-expired.C:\n\t}\n\tselect {\n\tcase <-mark:\n\tcase <-expired.C:\n\t}\n}",
-			want: []string{"terminal.go:Drain", "terminal.go:Drain"}},
-		{name: "a wait in another function, on a timer of another name",
-			body: "func (o *orchestrator) awaitNew() {\n\tselect {\n\tcase <-done:\n\tcase <-o.late.C:\n\t}\n}",
-			want: []string{"terminal.go:awaitNew"}},
-		{name: "a clock's After",
-			body: "func pause() {\n\t<-clock.System{}.After(bound)\n}",
-			want: []string{"terminal.go:pause"}},
-		{name: "a wait outside every declared function",
-			body: "var pause = func() {\n\t<-expired.C\n}",
-			want: []string{"terminal.go:"}},
+		{name: "a drain step waited by hand on the drain's own timer",
+			body:   "func Drain() {\n\texpired := clock.System{}.NewTimer(bound)\n\tselect {\n\tcase <-checked:\n\tcase <-expired.C:\n\t}\n\tselect {\n\tcase <-mark:\n\tcase <-expired.C:\n\t}\n}",
+			armed:  []string{drain},
+			byHand: []string{drain, drain}},
+		{name: "a step bounded by a context",
+			body:  "func Drain() {\n\tbounded, cancel := clock.System{}.WithTimeout(ctx, bound)\n\tdefer cancel()\n\t<-bounded.Done()\n}",
+			armed: []string{drain}},
+		{name: "an After held in a variable",
+			body:  "func pause() {\n\tlate := clock.System{}.After(bound)\n\t<-late\n}",
+			armed: []string{pause}},
+		{name: "a timer armed where it is received from",
+			body:   "func pause() {\n\t<-clock.System{}.NewTimer(bound).C\n}",
+			armed:  []string{pause},
+			byHand: []string{pause}},
+		{name: "a ticker ranged over",
+			body:   "func pause() {\n\tfor range ticks.C {\n\t}\n}",
+			byHand: []string{pause}},
+		{name: "a timer's channel handed to another helper",
+			body:   "func pause() {\n\tawaitSliced(done, expired.C)\n}",
+			byHand: []string{pause}},
+		{name: "a callback armed through the seam",
+			body:  "func pause() {\n\to.afterFunc(bound, func() { close(late) })\n}",
+			armed: []string{pause}},
+		{name: "waits outside every declared function come after those inside one",
+			body:   "var early = func() {\n\t<-expired.C\n}\n\nfunc pause() {\n\t<-expired.C\n}",
+			byHand: []string{pause, outside}},
 		{name: "a comparison of two times",
 			body: "func late() bool {\n\treturn at.After(until)\n}"},
 	}
@@ -1015,11 +1054,11 @@ func TestBoundsWaitedByHandNamesEachWaitOnce(t *testing.T) {
 			file := sourcescan.File{Name: "merge/terminal.go", Source: []byte("package merge\n\n" + tt.body + "\n")}
 
 			// Act
-			got := boundsWaitedByHand(t, file)
+			armed, byHand := placesOf(t, file, armsAWait), boundsWaitedByHand(t, file)
 
 			// Assert
-			if !slices.Equal(got, tt.want) {
-				t.Fatalf("boundsWaitedByHand = %q, want %q", got, tt.want)
+			if !slices.Equal(armed, tt.armed) || !slices.Equal(byHand, tt.byHand) {
+				t.Fatalf("armed at %q and waited by hand at %q, want %q and %q", armed, byHand, tt.armed, tt.byHand)
 			}
 		})
 	}
