@@ -93,16 +93,16 @@ A page that moves to another daemon moves both with it (lisp/webhost.el
 copy cannot be stale on a switch, and it was 91% of every page's elements and
 drawn in every page (docs/investigations/2026-10-13-page-cost-by-component.md).
 
-## A hidden page restyles in its turn
+## A hidden page takes a page-wide change late
 
-Every workspace page shares the webhost's one main thread, so a change every
-page takes at once (the feed text zoom) restyled every page in the same frame,
-and the page on screen waited behind the hidden ones: one zoom nudge blocked
-the thread 135ms then 416ms with about 25 pages open (2026-10-27). A page-wide
-change a page lands goes through `pageRestyleTurns` (src/host/restyle-turn.ts):
-the shown page lands it at once, a hidden page asks the webhost for a turn,
-and the webhost grants one page a turn at a time, a frame apart. The feed text
-scale (src/text-scale.ts, the feed's and the sidebar's zooms) is the first user.
+Every open page hears a change all of them take (the feed text zoom, the
+workspace mention targets), and nearly none of them is on screen. The page the
+host shows takes it at once. A page the host does not show keeps only the
+newest value and takes it when it is shown, in the same task, so its first
+frame already draws it. The text scales (src/text-scale.ts) wait for the show
+alone; a value that costs the show anything also lands a moment after it
+arrives, through `newestWhileUnshown` (src/newest-while-unshown.ts), whose first
+user is the mention targets (src/feed/workspace-mentions.ts).
 
 ## The seams
 
@@ -1108,3 +1108,5 @@ and its commit (or the open item). Test-performance lessons also go into the
 - The system WebKit never frees a CSS animation that script has asked for: a `getAnimations()` call gives each animation a JS wrapper, and on the installed WebKit (21623.1.14.11.9, macOS 26.2) a cancelled CSS animation's wrapper is never collected, so the `CSSAnimation`, its keyframes and the detached element it animated stay alive for the document's life. Measured 2026-11-18: the sidebar's web process held 14,237 retained `CSSAnimation`s and gained about 45 a minute; the pages' process about 2,850, while the pages' censuses counted 0 to 20 running. WebKit fixed it upstream on 2026-07-15 (commit 02706b24eb, 317227@main, https://bugs.webkit.org/show_bug.cgi?id=318856), but Emacs's web view runs the system WebKit, which only a macOS update replaces. So production code calls `getAnimations()` nowhere: it reads and moves a CSS animation through `src/animation-delays.ts`, by its computed style and its `animation-delay` (a pseudo-element's through a custom property on its element), and `test/animation-delays.test.ts` fails any source that calls it. When a macOS release ships 317227@main, check `heap <WebContent pid> | grep CSSAnimation` stays flat, and only then may a `getAnimations()` call come back.
 - The test suite paid every module's transform once per vitest process: vitest 2 kept no transform across processes, so each of a run's batches re-transformed the graph every other batch had. On vitest 5 with its module cache in `.vite-cache/vitest-modules` (`vite-cache.ts`), the suite's units summed 176.3 CPU-s against 269.3 on vitest 2 (2026-11-20, `/zettel-tests` pitfall 21).
 - A file's first paint assertion paid jsdom's cold parse of `src/styles.css` (about 490KB) and its first cascade over it: 168ms and 35ms, against 23-26ms and 3-6ms warm (jsdom 29.1.1, quiet host, 2026-12-07). Every install re-parses (jsdom parses a `<style>` again on each attach and ignores a sheet's `disabled`), so only the first parse is cold. Under a loaded host `test/sidebar/folded-strike.test.ts`'s first case took 1628ms, past the unit suite's 850ms bound. `test/stylesheet.ts` now parses and cascades once at its top level (`coldParseRules`), which vitest runs while it collects the file, outside every case's and hook's bound. Profiled run: that first case went from 233ms to 36ms (d6d8b5198b).
+- A push of workspace mention targets re-linked every drawn text and repainted every slot holding a tree, each with a forced layout, whatever had changed: 41ms a push and 1.6s at most over 728 pushes in three days, on every open page at once (2026-12-23). A push now compares names, reads the scopes' text without layout, and redraws only a scope a changed name occurs in (`applyMentionTargets`, src/feed/workspace-mentions.ts). WebKit, a feed of 220 responses (55 trees, 300K characters) against 170 names: a workspace created or renamed 769-834ms -> 3-6ms, a standing alone 776ms -> 0ms, a name lost from 9 responses 780ms -> 8ms. The first targets to reach a feed already drawn still redraw every response that names a workspace (752ms -> 742ms).
+- One alternation of every workspace name, with a lookbehind, ran over every text of every paint: 8-9ms of a 17ms paint of 50K characters. Reading each word once and looking it up (`nameScanner`, src/feed/mention-names.ts) answers the same matches for under 1ms (same measurement, 2026-12-23). A lookup by word beats an alternation of names whenever the list grows with use.
