@@ -170,8 +170,8 @@ What removal can save sets the order:
   case count.
 - The integration cases cost more each: 21 files, about 2,100 cases, and the two
   largest take 15 s alone. A run of theirs drives the real modules in the test's
-  own process, so a fault in `src/` reaches them. The measurement refuses the
-  integration config today, as section 4 says of the shim's.
+  own process, so a fault in `src/` reaches them. They are measured with
+  `-config vitest.integration.config.ts`.
 
 | Order | Tests judged together | Seconds | Faults in | Why it looks redundant |
 | --- | --- | --- | --- | --- |
@@ -183,6 +183,27 @@ What removal can save sets the order:
 | 6 | `test/status-mark` (249), with `test/footer/expanded` (297) and `test/sidebar/row` | 0.5 and 0.5 | `src/status-mark.ts`, `src/footer/expanded.ts`, `src/feed/child.ts`, `src/sidebar/row.ts` | Two tables of 78 cases take 90% of the file: each compares a child's mark with its sidebar row's, for every status. |
 | 7 | `test/footer/strip` (587) | ~0.6 | `src/footer/strip.ts` | 362 cases draw each step as the status, 64% of the time. |
 | 8 | `test/held/held-prompt` (284) | ~0.7 | `src/held/held-prompt.ts` | 8 cases of the folded prompt take 29% of it. |
+
+Rows 1 and 2 are done (2026-12-25). The rebuilt measurement had not landed, so
+faults were put in by hand, and the old and new files ran under each.
+
+- `refusals`: about 295 acts became 79. Each control is refused with one shared arm
+  and one of its own, which proves its wiring, and the arms that move the page are
+  drawn at six controls. The words of every arm are the unit tables', now checked
+  against the schema. Two arms (`notAChild`, `notSiblings`) had no unit case and
+  have one.
+  - The proof: with every arm's words broken, each of the 123 arms the old file
+    caught by name fails a unit case. With each control cut off from its own
+    words, every control the old file caught fails in the new one.
+  - Old and new side by side in one run at load 15: 7.3 to 4.2 CPU-s, 6.7 to 3.5 s.
+- `feed-kinds` stays as it was. Its read-only cases were made to share one page that
+  draws each different row once, with the cases that act on a row in a second file.
+  The same faults failed the same cases in both (338 rows drawn empty, 333 drawn
+  with what a case forbids), and every row drew alike alone and together, but it
+  saved nothing: 5.2 CPU-s in one file, 5.8 in two (the same run). A pushed row costs
+  about 3 ms since `settle` stopped reading the markup. Drawing 153 rows in one hook
+  also took 862 ms, and once over 3 s on a host with no core to spare. Do not
+  build it again.
 
 Not worth a measurement:
 
@@ -422,6 +443,37 @@ The list:
    and the document, its link to Emacs, mounted topbar layers and a changed window
    size outlived their files. The boot's teardown now ends its own, and each file
    starts from a page torn down.
+
+Measured and left alone: `test/lint.test.ts`, with `lint-reach`, uses 40.2 CPU-s in
+25.3 s, on 1.6 cores where its unit holds one (2026-12-24, load about 19). It runs
+again only when the lint's own scripts or settings change, which 3 of the last 316
+landings on master did.
+
+**Where the next two pieces start (2026-12-25).**
+
+- The stylesheet's rule file, `webapp/rules/styles.rules.test.ts`: 7,511 lines, 656
+  `it` calls in 122 `describe` blocks over `src/styles.css` (10,736 lines).
+  - It cost 5.2 CPU-s a gate when each case parsed the sheet (2026-12-23).
+    `rules/stylesheet-text.ts` parses each text once a process since, and all 191
+    rule files together took 13.9 CPU-s in one process (one run at load 40). So time
+    the file alone before cutting it: most of its cost may be gone.
+  - `keyframesOf`, `mediaBlocksOf` and `selectorOf` there still read the whole
+    text on each call. Only `rulesOf` keeps its answer.
+  - A stylesheet edit reruns the whole file, since reuse is per file. Splitting it
+    saves nothing on such an edit; only fewer or cheaper cases do.
+  - 50 other files under `webapp/rules/` and `webapp/test/` name `styles.css`. Look
+    there for a second case of the same rule.
+- The CSS fault measurement: nothing makes a fault in CSS yet. `zettel test redundancy
+  vitest` breaks TypeScript only (Stryker, `testrun/internal/redundancy/vitestmeasure`).
+  - `test/css-text.ts` already splits a sheet into rules with their selectors and
+    declarations. A fault is one of them changed: a declaration dropped, a value
+    altered, a selector or a whole rule removed, a media query's condition flipped.
+  - The rule files read the sheet through `?raw` imports and `readFileSync`, so a
+    fault has to reach both. The WebKit files read it from disk
+    (`test/webkit/stylesheets.ts`).
+  - A case that lists every selector (`user-select: none` is forbidden on all) is
+    caught only by an ADDED declaration, so faults that add one are needed, or every
+    such case looks redundant.
 
 Measured and set aside: a gate transforms modules another worktree already
 transformed, because vitest keys its module cache by the worktree's path.
