@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"reflect"
 	"slices"
 	"strconv"
 	"strings"
@@ -1148,6 +1149,140 @@ func TestAGitWhoseOutputCannotBeCapturedIsAFailureAndNeverRuns(t *testing.T) {
 	}
 	if calls := fake.calls(); len(calls) != 0 {
 		t.Fatalf("git ran %d times, want never: %v", len(calls), subjects(calls))
+	}
+}
+
+func TestAGitIsHandedItsInputAndAnswersItsOutputUntrimmed(t *testing.T) {
+	// Arrange: a real child, so the input crosses the process boundary.
+	git, _ := newTestClient(t)
+	const input = "one\ntwo\x00three\n"
+	fake := newFakeGitProcess(t, gitFixture{Match: []string{"cat-file"}, Input: input, Stdout: "answered\n\n"})
+
+	// Act.
+	out, err := git.(*client).runWithInput(context.Background(), "daemon.gitclient.test", "/repo", nil, input, "cat-file", "--batch")
+
+	// Assert.
+	if err != nil || out != "answered\n\n" {
+		t.Fatalf("runWithInput = (%q, %v), want git's output as it wrote it", out, err)
+	}
+	if got := fake.only().Input; got != input {
+		t.Fatalf("git read %q, want %q", got, input)
+	}
+}
+
+func TestAGitWithNoInputReadsNothing(t *testing.T) {
+	// Arrange.
+	git, _ := newTestClient(t)
+	fake := newFakeGitProcess(t, ok("feature\n"))
+
+	// Act.
+	if _, err := git.CurrentBranch(context.Background(), "/repo"); err != nil {
+		t.Fatalf("CurrentBranch: %v", err)
+	}
+
+	// Assert: it read to the end of an input that holds nothing.
+	if got := fake.only().Input; got != "" {
+		t.Fatalf("git read %q, want nothing", got)
+	}
+}
+
+func TestAGitWithInputThatExitsNonzeroIsAFailure(t *testing.T) {
+	// Arrange.
+	git, surfaces := newTestClient(t)
+	newFakeGit(t, fails(128, "fatal: bad input\n", "cat-file"))
+
+	// Act.
+	out, err := git.(*client).runWithInput(context.Background(), "daemon.gitclient.test", "/repo", nil, "x\n", "cat-file")
+
+	// Assert.
+	var failure *Error
+	if out != "" || !errors.As(err, &failure) || failure.ExitCode != 128 {
+		t.Fatalf("runWithInput = (%q, %v), want git's failure alone", out, err)
+	}
+	if _, logged := recordFor(surfaces.records(), "error", "daemon.gitclient.test"); !logged {
+		t.Fatalf("records = %+v, want the failure at ERROR", surfaces.records())
+	}
+}
+
+func TestAGitWhoseInputCannotBeGivenIsAFailureAndNeverRuns(t *testing.T) {
+	// Arrange: no file for git's input can be made.
+	git, surfaces := newTestClient(t)
+	fake := newFakeGitProcess(t, ok(""))
+	t.Setenv("TMPDIR", filepath.Join(t.TempDir(), "absent"))
+
+	// Act.
+	_, err := git.(*client).runWithInput(context.Background(), "daemon.gitclient.test", "/repo", nil, "x\n", "cat-file", "--batch")
+
+	// Assert: a failure naming the cause, recorded once, and git never ran.
+	var failure *Error
+	if !errors.As(err, &failure) || !strings.Contains(failure.Stderr, "make the child's stdin file") {
+		t.Fatalf("runWithInput error = %v (%T), want a *gitclient.Error naming the stdin file", err, err)
+	}
+	record, found := recordFor(surfaces.records(), "error", "daemon.gitclient.test")
+	if !found || !strings.Contains(fmt.Sprint(record.Context["stderr"]), "make the child's stdin file") {
+		t.Fatalf("no error record naming the stdin file in %+v", surfaces.records())
+	}
+	if calls := fake.calls(); len(calls) != 0 {
+		t.Fatalf("git ran %d times, want never: %v", len(calls), subjects(calls))
+	}
+}
+
+// TestEveryGitProcessIsCountedOnceByOperationAndOutcome holds the count to
+// every way a child can end: no end goes uncounted, and each is counted as
+// what the caller was told of it.
+func TestEveryGitProcessIsCountedOnceByOperationAndOutcome(t *testing.T) {
+	tests := []struct {
+		name string
+		end  childEnd
+		// cancel ends the context while the child runs.
+		cancel bool
+		want   ProcessOutcome
+	}{
+		{name: "an exit of zero", end: childEnd{pid: 7}, want: ProcessOK},
+		{name: "an exit of zero whose context ended later", end: childEnd{pid: 7}, cancel: true, want: ProcessOK},
+		{name: "another exit", end: childEnd{pid: 7, exitCode: 1}, want: ProcessNonzero},
+		{name: "a kill by the ended context", end: childEnd{pid: 7, signal: syscall.SIGKILL}, cancel: true, want: ProcessCancelled},
+		{name: "a context that ended before the start", end: childEnd{err: context.Canceled}, cancel: true, want: ProcessCancelled},
+		{name: "a kill by somebody else", end: childEnd{pid: 7, signal: syscall.SIGTERM}, want: ProcessSignaled},
+		{name: "a git that is not there", end: childEnd{err: errors.New("no such file")}, want: ProcessNotStarted},
+		{name: "files that could not be made", end: childEnd{unread: errors.New("no space")}, want: ProcessNotStarted},
+		{name: "output that could not be read back", end: childEnd{pid: 7, unread: errors.New("the output is gone")}, want: ProcessUnread},
+		{name: "a wait that failed", end: childEnd{pid: 7, err: errors.New("no child")}, want: ProcessUnread},
+	}
+	covered := map[ProcessOutcome]bool{}
+	for _, tt := range tests {
+		covered[tt.want] = true
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange.
+			git, surfaces := newTestClient(t)
+			ctx, cancel := context.WithCancel(context.Background())
+			defer cancel()
+			git.(*client).runChild = func(context.Context, childSpec) childEnd {
+				if tt.cancel {
+					cancel()
+				}
+				end := tt.end
+				end.duration = 3 * time.Second
+				return end
+			}
+
+			// Act.
+			_, err := git.CurrentBranch(ctx, "/repo")
+
+			// Assert.
+			want := []countedProcess{{operation: "daemon.gitclient.current_branch", outcome: tt.want, ran: 3 * time.Second}}
+			if !reflect.DeepEqual(surfaces.processes, want) {
+				t.Fatalf("counted %+v, want %+v", surfaces.processes, want)
+			}
+			if (err == nil) != (tt.want == ProcessOK) || IsCancelled(err) != (tt.want == ProcessCancelled) {
+				t.Fatalf("CurrentBranch error = %v, which is not the outcome counted, %s", err, tt.want)
+			}
+		})
+	}
+	for _, outcome := range ProcessOutcomes {
+		if !covered[outcome] {
+			t.Errorf("no case ends in the outcome %q", outcome)
+		}
 	}
 }
 

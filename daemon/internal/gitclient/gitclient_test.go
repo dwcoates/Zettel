@@ -25,11 +25,21 @@ func commitLine(sha, subject, author, at string) string {
 
 func TestNewRefusesAbsentLogSurfaces(t *testing.T) {
 	// Arrange, Act.
-	git, err := New(nil)
+	git, err := New(nil, newTestSurfaces())
 
 	// Assert.
 	if err == nil {
 		t.Fatalf("New(nil) = %v, want a refusal: a client that cannot log is not usable", git)
+	}
+}
+
+func TestNewRefusesAnAbsentMeter(t *testing.T) {
+	// Arrange, Act.
+	git, err := New(newTestSurfaces(), nil)
+
+	// Assert.
+	if err == nil {
+		t.Fatalf("New = %v, want a refusal: a client nobody counts is not usable", git)
 	}
 }
 

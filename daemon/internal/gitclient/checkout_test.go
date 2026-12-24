@@ -458,3 +458,22 @@ func TestTheWatchedAddIsBuiltAsEveryGitIs(t *testing.T) {
 		t.Fatalf("add = %+v (%v), want -C /repo in the scrubbed environment", call, err)
 	}
 }
+
+func TestTheWatchedAddIsCountedAsEveryGitIs(t *testing.T) {
+	// Arrange
+	git, surfaces := newTestClient(t)
+	fake := newAddGit(t, ok("", "worktree", "add"))
+
+	// Act
+	err := git.CreateWorktree(context.Background(), "/repo", "feature", "master", filepath.Join(t.TempDir(), "wt"))
+
+	// Assert: every git ran is counted once, the add, which runs last, included.
+	counted, calls := surfaces.processes, fake.calls()
+	if err != nil || len(calls) == 0 || len(counted) != len(calls) {
+		t.Fatalf("counted %+v for the calls %v (%v), want one each", counted, subjects(calls), err)
+	}
+	last := counted[len(counted)-1]
+	if !hasPrefix(calls[len(calls)-1].subject(), []string{"worktree", "add"}) || last.operation != "daemon.gitclient.create_worktree" || last.outcome != ProcessOK {
+		t.Fatalf("the last call, %v, is counted as %+v, want the add as %q", calls[len(calls)-1].subject(), last, ProcessOK)
+	}
+}

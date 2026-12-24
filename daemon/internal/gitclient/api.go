@@ -381,12 +381,15 @@ func StoppedBy(ctx context.Context, err error) bool {
 	return ctx.Err() != nil || IsCancelled(err)
 }
 
-// New builds the git client. It holds no state beyond its log surfaces and the
-// installed git's version: every method's truth is the repository on disk,
-// read fresh each time.
-func New(log dlog.Surfaces) (Git, error) {
+// New builds the git client, which counts every git process it starts through
+// METER. It holds no state beyond the two and the installed git's version:
+// every method's truth is the repository on disk, read fresh each time.
+func New(log dlog.Surfaces, meter Meter) (Git, error) {
 	if log == nil {
 		return nil, errors.New("gitclient: log surfaces are required")
 	}
-	return &client{log: log, runChild: runRealChild}, nil
+	if meter == nil {
+		return nil, errors.New("gitclient: a meter for the git processes is required")
+	}
+	return &client{log: log, meter: meter, runChild: runRealChild}, nil
 }

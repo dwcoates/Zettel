@@ -51,6 +51,7 @@ import (
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/durationknob"
 	"zettel/daemon/internal/gitclient"
+	"zettel/daemon/internal/gitmetrics"
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/powerlabels"
 	"zettel/daemon/internal/procmetrics"
@@ -192,7 +193,8 @@ func build(o options, surfaces dlog.Surfaces, log dlog.Logger) (built, error) {
 	if err != nil {
 		return built{}, fmt.Errorf("zettel-resources: build the web footprint sampler: %w", err)
 	}
-	git, err := gitclient.New(surfaces)
+	gitProcesses := gitmetrics.New()
+	git, err := gitclient.New(surfaces, gitProcesses)
 	if err != nil {
 		return built{}, fmt.Errorf("zettel-resources: build the git leaf: %w", err)
 	}
@@ -210,7 +212,7 @@ func build(o options, surfaces dlog.Surfaces, log dlog.Logger) (built, error) {
 	})
 	return built{
 		server:     server,
-		collectors: append([]prometheus.Collector{collector}, windows.Collectors()...),
+		collectors: append([]prometheus.Collector{collector, gitProcesses}, windows.Collectors()...),
 		loops: []servicemain.Loop{
 			// THE MEMORY POPUPS' SAMPLE: at once, then every minute, so the
 			// figures are measured from just after startup whether or not the

@@ -40,7 +40,7 @@ const commitFormat = "%H" + fieldSep + "%s" + fieldSep + "%an" + fieldSep + "%aI
 // method's whole state is the repository on disk.
 type client struct {
 	log dlog.Surfaces
-	// meter counts every git process this client starts (invokeVia).
+	// meter counts every git process this client starts (invokeSpec).
 	meter Meter
 	// installed is the installed git's version, once a replay asked for it.
 	installed installedGit

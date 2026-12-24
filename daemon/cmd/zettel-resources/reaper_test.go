@@ -8,6 +8,7 @@ import (
 
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/gitclient"
+	"zettel/daemon/internal/gitmetrics"
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/worktreereap"
 	"zettel/daemon/internal/wsrecord"
@@ -24,7 +25,7 @@ func (noRegistry) ListWorkspaces(context.Context) ([]wsrecord.Workspace, error) 
 func buildTestReaper(t *testing.T) (*worktreereap.Reaper, *dlog.TestLogger, error) {
 	t.Helper()
 	log := dlog.NewTestLogger()
-	git, err := gitclient.New(dlog.NewTestSurfaces())
+	git, err := gitclient.New(dlog.NewTestSurfaces(), gitmetrics.New())
 	if err != nil {
 		t.Fatalf("gitclient.New: %v", err)
 	}

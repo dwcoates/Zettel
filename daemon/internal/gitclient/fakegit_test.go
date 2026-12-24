@@ -28,6 +28,7 @@ package gitclient
 
 import (
 	"context"
+	"crypto/sha1"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -42,6 +43,7 @@ import (
 	"sync"
 	"syscall"
 	"testing"
+	"time"
 
 	"zettel/daemon/internal/dlog"
 )
@@ -72,6 +74,8 @@ type gitCall struct {
 	Args []string `json:"args"`
 	// Env is the child's complete environment, as the scrub left it.
 	Env []string `json:"env"`
+	// Input is everything the child read on its standard input.
+	Input string `json:"input"`
 	// Pid is the fake's own process id. The script execs this binary, so it
 	// is the pid the client spawned. An in-process fake's is made up.
 	Pid int `json:"pid"`
@@ -102,7 +106,11 @@ type gitFixture struct {
 	// Dir, when set, restricts the fixture to calls whose `-C` directory is
 	// exactly this. It is what lets one script answer two directories
 	// differently — the repository-identity comparisons need that.
-	Dir    string `json:"dir"`
+	Dir string `json:"dir"`
+	// Input, when set, restricts the fixture to calls that read exactly this
+	// on standard input. It tells apart the calls of one command that takes
+	// what it works on there, such as the batches of a replay's merges.
+	Input  string `json:"input"`
 	Stdout string `json:"stdout"`
 	Stderr string `json:"stderr"`
 	Exit   int    `json:"exit"`
@@ -150,6 +158,9 @@ type gitFixture struct {
 	// process behind that holds git's output open after git is gone
 	// (2026-10-23: a `ps` stuck in the kernel).
 	HolderFifo string `json:"holder_fifo"`
+	// StoreCommits makes the fixture answer `hash-object --stdin-paths` as git
+	// does: the id of the commit in each file named on standard input.
+	StoreCommits bool `json:"store_commits"`
 }
 
 // ok is a fixture that succeeds with that stdout.
@@ -308,8 +319,9 @@ func (f *fakeGit) runChild(ctx context.Context, spec childSpec) childEnd {
 		Args: slices.Clone(spec.args),
 		// exec's own reading of the environment: of a variable bound twice,
 		// the child receives the last binding alone.
-		Env: (&exec.Cmd{Env: spec.env}).Environ(),
-		Pid: pid,
+		Env:   (&exec.Cmd{Env: spec.env}).Environ(),
+		Input: spec.input,
+		Pid:   pid,
 	})
 	f.mu.Unlock()
 
@@ -317,7 +329,7 @@ func (f *fakeGit) runChild(ctx context.Context, spec childSpec) childEnd {
 	if spec.watch != nil {
 		finished = spec.watch(pid, func() (int64, error) { return 0, nil })
 	}
-	answer := answerGit(f.fixtures, spec.args)
+	answer := answerGit(f.fixtures, spec.args, spec.input)
 	finished()
 	return childEnd{stdout: answer.stdout, stderr: answer.stderr, exitCode: answer.exit, pid: pid}
 }
@@ -501,8 +513,9 @@ func fakeFault(err error) gitAnswer {
 }
 
 // answerGit is the fake git itself, whichever harness runs it: it finds the
-// fixture for the argument vector, carries out its effects and answers.
-func answerGit(fixtures []gitFixture, args []string) gitAnswer {
+// fixture for the argument vector and the standard input, carries out its
+// effects and answers.
+func answerGit(fixtures []gitFixture, args []string, input string) gitAnswer {
 	call := gitCall{Args: args}
 	for _, fixture := range fixtures {
 		if fixture.Dir != "" && fixture.Dir != call.dashCDir() {
@@ -516,6 +529,9 @@ func answerGit(fixtures []gitFixture, args []string) gitAnswer {
 				continue
 			}
 		}
+		if fixture.Input != "" && fixture.Input != input {
+			continue
+		}
 		if fixture.processOnly() != "" {
 			if err := fixture.actAsProcess(); err != nil {
 				return fakeFault(err)
@@ -524,9 +540,35 @@ func answerGit(fixtures []gitFixture, args []string) gitAnswer {
 		if err := fixture.actOnDisk(); err != nil {
 			return fakeFault(err)
 		}
+		if fixture.StoreCommits {
+			ids, err := storedIDs(input)
+			if err != nil {
+				return fakeFault(err)
+			}
+			return gitAnswer{stdout: ids}
+		}
 		return gitAnswer{stdout: fixture.Stdout, stderr: fixture.Stderr, exit: fixture.Exit}
 	}
 	return gitAnswer{stderr: fmt.Sprintf("fake git: no fixture matches %v\n", call.subject()), exit: 127}
+}
+
+// storedIDs answers the SHA-1 id, one a line, of the commit each file named in
+// PATHS holds.
+func storedIDs(paths string) (string, error) {
+	var ids strings.Builder
+	for path := range strings.Lines(paths) {
+		body, err := os.ReadFile(strings.TrimSuffix(path, "\n"))
+		if err != nil {
+			return "", fmt.Errorf("reading an object to store: %w", err)
+		}
+		ids.WriteString(storedID(string(body)) + "\n")
+	}
+	return ids.String(), nil
+}
+
+// storedID is the SHA-1 id git gives a commit whose stored bytes are BODY.
+func storedID(body string) string {
+	return fmt.Sprintf("%x", sha1.Sum(fmt.Appendf(nil, "commit %d\x00%s", len(body), body)))
 }
 
 // actOnDisk carries out what the fixture does to the filesystem before it
@@ -623,24 +665,26 @@ func fakeGitMain() {
 	stateDir, args := os.Getenv(fakeGitStateDir), os.Args[1:]
 
 	var answer gitAnswer
-	if fixtures, err := receiveCall(stateDir, args); err != nil {
+	if input, err := io.ReadAll(os.Stdin); err != nil {
+		answer = fakeFault(fmt.Errorf("reading standard input: %w", err))
+	} else if fixtures, err := receiveCall(stateDir, args, string(input)); err != nil {
 		answer = fakeFault(err)
 	} else {
-		answer = answerGit(fixtures, args)
+		answer = answerGit(fixtures, args, string(input))
 	}
 	io.WriteString(os.Stdout, answer.stdout)
 	io.WriteString(os.Stderr, answer.stderr)
 	os.Exit(answer.exit)
 }
 
-// receiveCall appends this process's invocation to the call log in STATEDIR and
-// answers the fixtures scripted there.
-func receiveCall(stateDir string, args []string) ([]gitFixture, error) {
+// receiveCall appends this process's invocation, which read INPUT on its
+// standard input, to the call log in STATEDIR and answers the fixtures scripted there.
+func receiveCall(stateDir string, args []string, input string) ([]gitFixture, error) {
 	cwd, err := os.Getwd()
 	if err != nil {
 		return nil, fmt.Errorf("reading the working directory: %w", err)
 	}
-	record, err := json.Marshal(gitCall{Cwd: cwd, Args: args, Env: os.Environ(), Pid: os.Getpid()})
+	record, err := json.Marshal(gitCall{Cwd: cwd, Args: args, Env: os.Environ(), Input: input, Pid: os.Getpid()})
 	if err != nil {
 		return nil, fmt.Errorf("encoding the call: %w", err)
 	}
@@ -682,6 +726,20 @@ type testSurfaces struct {
 	// attachFailure, when set, is what AttachDir answers in dirFailure's
 	// place, so a detach can succeed and the re-attach after it fail.
 	attachFailure error
+	// processes are the git processes counted, in order: the double is the
+	// client's Meter too.
+	processes []countedProcess
+}
+
+// countedProcess is one ObserveGitProcess.
+type countedProcess struct {
+	operation string
+	outcome   ProcessOutcome
+	ran       time.Duration
+}
+
+func (s *testSurfaces) ObserveGitProcess(operation string, outcome ProcessOutcome, ran time.Duration) {
+	s.processes = append(s.processes, countedProcess{operation, outcome, ran})
 }
 
 func newTestSurfaces() *testSurfaces { return &testSurfaces{global: dlog.NewTestLogger()} }
@@ -750,7 +808,7 @@ func newTestClient(t *testing.T) (Git, *testSurfaces) {
 	t.Setenv("ZETTEL_FORBID_VENDOR_CALLS", "1")
 
 	surfaces := newTestSurfaces()
-	git, err := New(surfaces)
+	git, err := New(surfaces, surfaces)
 	if err != nil {
 		t.Fatalf("New: %v", err)
 	}
@@ -868,7 +926,7 @@ func TestBothFakesReceiveTheSameCall(t *testing.T) {
 	received := func(harness func(*testing.T, ...gitFixture) *fakeGit) (gitCall, invocation) {
 		git, _ := newTestClient(t)
 		fake := harness(t, gitFixture{Match: []string{"merge"}, Stdout: "out\n", Stderr: "err\n", Exit: 3})
-		in, err := git.(*client).invoke(context.Background(), "/repo", extra, "merge", "", "a b")
+		in, err := git.(*client).invokeVia(context.Background(), "test.operation", gitBinary, "/repo", extra, "read me\n", "merge", "", "a b")
 		if err != nil {
 			t.Fatalf("invoke: %v", err)
 		}

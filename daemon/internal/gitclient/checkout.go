@@ -204,7 +204,7 @@ func (c *client) checkOut(ctx context.Context, operation, dir string, args ...st
 		}()
 		return func() { close(stop); <-done }
 	}
-	in, err := c.invokeSpec(ctx, spec, dir, args)
+	in, err := c.invokeSpec(ctx, operation, spec, dir, args)
 	var stalled *Stalled
 	if err != nil && errors.As(context.Cause(ctx), &stalled) {
 		fields := in.logContext()
