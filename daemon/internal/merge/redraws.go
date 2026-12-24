@@ -4,6 +4,7 @@ import (
 	"context"
 	"sync"
 
+	"zettel/daemon/internal/standdown"
 	"zettel/daemon/internal/wsm"
 )
 
@@ -103,7 +104,7 @@ func (s *sharedRedraws) run(ctx context.Context, repo wsm.RepoKey, mine *redraw,
 		close(mine.done)
 	}()
 	mine.err = draw(ctx)
-	mine.cut = mine.err != nil && ctx.Err() != nil
+	mine.cut = standdown.CutShort(ctx, mine.err)
 	return mine.err
 }
 
