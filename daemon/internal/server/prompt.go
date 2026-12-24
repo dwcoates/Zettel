@@ -244,9 +244,9 @@ func (s *server) SubmitPrompt(
 		}
 	}
 	// A SEND THE PERSON MADE IS TIMED TO ITS ECHO by the page (webecho.go),
-	// once its row is drawn.
-	if echo, ok := promptEchoOf(req.Msg, outcome); ok && cerr == nil && resp.GetError() == nil {
-		s.pushPromptEcho(subject.Log, subject.Record.ID, echo)
+	// once its row, or its held card, is drawn.
+	if cerr == nil && resp.GetError() == nil {
+		s.pushPromptEcho(subject.Log, subject.Record.ID, req.Msg, outcome)
 	}
 	if cerr == nil {
 		s.drawSent(sent, sentFateOf(outcome.Disposition))
