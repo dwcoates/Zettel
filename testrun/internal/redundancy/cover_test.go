@@ -96,4 +96,9 @@ func TestIndexSet(t *testing.T) {
 	if s.Len() != 4 || !s.Has(0) || !s.Has(63) || !s.Has(64) || !s.Has(129) || s.Has(1) || s.Has(128) {
 		t.Fatalf("the set holds %d and reads %v", s.Len(), s)
 	}
+	some := NewIndexSet(130)
+	some.Add(129)
+	if !some.Within(s) || s.Within(some) || !some.Within(some) {
+		t.Fatalf("%v within %v: %t, the other way %t", some, s, some.Within(s), s.Within(some))
+	}
 }

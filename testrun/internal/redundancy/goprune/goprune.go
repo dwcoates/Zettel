@@ -9,6 +9,7 @@ package goprune
 
 import (
 	"bytes"
+	"errors"
 	"fmt"
 	"go/ast"
 	"go/format"
@@ -169,6 +170,9 @@ func Prune(dir string, tests []string) (*Result, error) {
 	spare(true)
 	spare(false)
 	after := live(nodes, shipped, gone, idle)
+	if err := named(nodes, after, gone); err != nil {
+		return nil, fmt.Errorf("goprune: %w", err)
+	}
 	r := &Result{Files: map[string][]byte{}}
 	cut := map[*source][]*node{}
 	for _, n := range nodes {
@@ -195,6 +199,31 @@ func Prune(dir string, tests []string) (*Result, error) {
 	}
 	return r, nil
 }
+
+// named refuses a gone test that a string of the remaining code names: it may
+// be a process some other test starts by that name, and a test binary asked
+// for a test it does not hold passes.
+func named(nodes []*node, stays map[*node]bool, gone map[string]bool) error {
+	var errs []error
+	for _, n := range nodes {
+		if !stays[n] {
+			continue
+		}
+		ast.Inspect(n.code, func(x ast.Node) bool {
+			if lit, ok := x.(*ast.BasicLit); ok && lit.Kind == token.STRING {
+				for _, w := range word.FindAllString(lit.Value, -1) {
+					if gone[w] {
+						errs = append(errs, fmt.Errorf("%s names %s in a string, so it cannot go alone", n.label(), w))
+					}
+				}
+			}
+			return true
+		})
+	}
+	return errors.Join(errs...)
+}
+
+var word = regexp.MustCompile(`\w+`)
 
 // declared are the nodes of one test file.
 func declared(s *source) []*node {

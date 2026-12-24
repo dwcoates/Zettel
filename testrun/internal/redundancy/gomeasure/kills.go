@@ -37,7 +37,8 @@ type verdict struct {
 	// hung are the tests a timeout found running. Load can cause one, so it
 	// stands for a kill only where no test failed outright.
 	hung []int
-	// unrun are the tests no attempt reached.
+	// unrun are the tests nothing is known of: no attempt reached them, or
+	// they passed and the process failed all the same, but not for any alone.
 	unrun []int
 	// refused says the fence refused one of the runs something.
 	refused bool
@@ -67,13 +68,20 @@ func joinIDs(ids []int) string {
 func (m *measurer) try(ctx context.Context, p *pack, ids, tests []int, patience time.Duration) (verdict, error) {
 	v := verdict{killers: map[int][]string{}}
 	left := slices.Clone(tests)
-	apart := func(tests []int) error {
-		for _, t := range tests {
-			one, err := m.try(ctx, p, ids, []int{t}, patience)
+	// apart tries groups, whose tests all passed in a process that failed,
+	// each in a process of its own. Where none fails, some fail it together.
+	apart := func(groups ...[]int) error {
+		found := false
+		for _, g := range groups {
+			one, err := m.try(ctx, p, ids, g, patience)
 			if err != nil {
 				return err
 			}
+			found = found || !one.clean()
 			v.merge(one)
+		}
+		if !found {
+			v.unrun = append(v.unrun, slices.Concat(groups...)...)
 		}
 		return nil
 	}
@@ -122,7 +130,7 @@ func (m *measurer) try(ctx context.Context, p *pack, ids, tests []int, patience 
 				}
 				break
 			}
-			err := apart(asked)
+			err := apart(asked[:len(asked)/2], asked[len(asked)/2:])
 			return v, err
 		}
 		if res.Exit == 0 && !stalled {
@@ -171,7 +179,7 @@ func (m *measurer) try(ctx context.Context, p *pack, ids, tests []int, patience 
 			}
 			left, blamed = nil, true
 		}
-		if !blamed && !fell {
+		if !blamed && !fell && len(passes) > 0 {
 			// It ended the process after its own end, and the rest run again.
 			if err := apart(passes); err != nil {
 				return v, err

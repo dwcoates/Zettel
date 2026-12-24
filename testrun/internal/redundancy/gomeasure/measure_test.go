@@ -26,6 +26,11 @@ var shop = map[string]string{
 	"main.go": "package main\n\nimport \"shop/cart\"\n\nfunc main() { println(cart.Total(1, 2)) }\n",
 	"price/price.go": `package price
 
+import "errors"
+
+// ErrNone is set as every process starts, whatever its test.
+var ErrNone = errors.New("no price")
+
 func Of(n int) int {
 	if n > 10 {
 		return n * 9
@@ -199,17 +204,25 @@ func TestDeclaredIsWhatTheRosterSaysAPackageReads(t *testing.T) {
 	suites := []roster.Suite{
 		{Kind: roster.GoModule, Path: "shop", Reuse: &roster.Reuse{Inputs: []string{"all/"}, Units: map[string][]string{"cart": {"prompts/"}, "cart[slow]": {"slow.txt"}}}},
 		{Kind: roster.GoModule, Path: "other", Reuse: &roster.Reuse{Inputs: []string{"others/"}}},
-		{Kind: roster.GoModule, Path: "shop"},
+		{Kind: roster.GoModule, Path: "scans", Reuse: &roster.Reuse{Never: map[string]string{"walk": "it reads the checkout"}}},
+		{Kind: roster.GoModule, Path: "bare"},
 		{Kind: roster.Script, Path: "shop", Reuse: &roster.Reuse{Inputs: []string{"scripts/"}}},
 	}
 	cfg := Config{Root: "/r", Module: "/r/shop"}
 
 	// Act
-	plain, tagged := declared(suites, cfg, Suite{Package: "./cart"}), declared(suites, cfg, Suite{Package: "./cart", Tags: "slow"})
+	plain, listed := declared(suites, cfg, Suite{Package: "./cart"})
+	tagged, _ := declared(suites, cfg, Suite{Package: "./cart", Tags: "slow"})
+	_, walk := declared(suites, Config{Root: "/r", Module: "/r/scans"}, Suite{Package: "./walk"})
+	_, other := declared(suites, Config{Root: "/r", Module: "/r/scans"}, Suite{Package: "./other"})
+	_, bare := declared(suites, Config{Root: "/r", Module: "/r/bare"}, Suite{Package: "./cart"})
 
 	// Assert
 	if !slices.Equal(plain, []string{"/r/all/", "/r/prompts/"}) || !slices.Equal(tagged, []string{"/r/all/", "/r/slow.txt"}) {
 		t.Fatalf("declared %q, and tagged %q", plain, tagged)
+	}
+	if !listed || walk || !other || bare {
+		t.Fatalf("what they read is listed: %t; of a package never reused %t, beside it %t, of a suite saying nothing %t", listed, walk, other, bare)
 	}
 }
 
@@ -244,6 +257,9 @@ func TestWhatThePackageIsDeclaredToReadIsAnInput(t *testing.T) {
 func TestHashInputReadsWhatThePathNames(t *testing.T) {
 	// Arrange
 	dir := writeModule(t, map[string]string{"d/a": "1", "d/e/b": "1"})
+	if err := os.Symlink("../gone", filepath.Join(dir, "d", "e", "to")); err != nil {
+		t.Fatal(err)
+	}
 	hash := func(path string) string {
 		var out bytes.Buffer
 		if err := hashInput(&out, filepath.Join(dir, "d")+path); err != nil {
@@ -251,7 +267,7 @@ func TestHashInputReadsWhatThePathNames(t *testing.T) {
 		}
 		return strings.ReplaceAll(out.String(), dir+"/", "")
 	}
-	for path, want := range map[string]string{"/": "d/a 1\n1d/e/b 1\n1", "": "d a\nd e\n", "/a": "d/a 1\n1"} {
+	for path, want := range map[string]string{"/": "d/a 1\n1d/e/b 1\n1d/e/to -> ../gone\n", "": "d a\nd e\n", "/a": "d/a 1\n1"} {
 		// Act
 		got := hash(path)
 
@@ -262,6 +278,46 @@ func TestHashInputReadsWhatThePathNames(t *testing.T) {
 	}
 	if err := hashInput(&bytes.Buffer{}, filepath.Join(dir, "gone")); err == nil {
 		t.Error("an input that is not there went unsaid")
+	}
+}
+
+// THE DATA OF THE PACKAGES A TEST IS BUILT FROM IS AN INPUT, of a package its
+// tests alone use too, and not that of the others.
+func TestTheDataOfThePackagesItUsesIsAnInput(t *testing.T) {
+	// Arrange
+	t.Setenv("GOWORK", "off")
+	module := writeModule(t, map[string]string{
+		"go.mod": "module shop\n\ngo 1.24\n", "a/a.go": "package a\n", "a/a_test.go": "package a\n\nimport _ \"shop/b\"\n",
+		"b/b.go": "package b\n", "b/rules.txt": "1", "b/testdata/x/y": "1", "b/more/z": "1", "c/c.go": "package c\n", "c/rules.txt": "1",
+	})
+	inputs := func() string {
+		log, said := quietLog()
+		m := newMeasurer(Config{Module: module, Mutate: []string{"./..."}, Scratch: t.TempDir(), Go: "go", MaxLoad: 1e9, QuietWait: time.Minute, Procs: 1, Jobs: 1}, proc.OSExec, proc.OSExec, log)
+		if err := m.buildSchema(context.Background()); err != nil {
+			t.Fatalf("%v\n%s", err, said)
+		}
+		got, err := m.inputs(&pack{Suite: Suite{Package: "./a"}, importPath: "shop/a", dir: filepath.Join(module, "a")})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return got
+	}
+	was := inputs()
+	for _, step := range []struct {
+		file    string
+		matters bool
+	}{{"b/rules.txt", true}, {"b/testdata/x/y", true}, {"b/more/z", false}, {"c/rules.txt", false}} {
+		// Act
+		if err := os.WriteFile(filepath.Join(module, step.file), []byte("2"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		now := inputs()
+
+		// Assert
+		if (now != was) != step.matters {
+			t.Errorf("a changed %s changes the inputs: %t, want %t", step.file, now != was, step.matters)
+		}
+		was = now
 	}
 }
 
@@ -291,9 +347,13 @@ func TestMeasureKeepsATestThatFailsWithNoFault(t *testing.T) {
 
 // tracer answers each traced run of the bench's one test: what it changed,
 // and whether it passed.
+// The first is of the process with no test in it.
 func tracer(t *testing.T, faults int, runs ...func(trace []byte) string) proc.Exec {
 	next := 0
 	return func(_ context.Context, c proc.Cmd) (proc.Result, error) {
+		if (next == 0) != slices.Contains(c.Args, noTest) {
+			t.Errorf("run %d is %q", next, c.Args)
+		}
 		b := make([]byte, 2*(faults+1))
 		line := runs[next](b)
 		next++
@@ -315,6 +375,7 @@ func tracer(t *testing.T, faults int, runs ...func(trace []byte) string) proc.Ex
 func TestTrace(t *testing.T) {
 	changes := func(b []byte) string { b[1], b[3+1] = 1, 1; return "--- PASS: TestA (0.00s)" }
 	reaches := func(b []byte) string { b[1] = 1; return "--- PASS: TestA (0.00s)" }
+	starts := func(b []byte) string { return "PASS" }
 	breaks := func(b []byte) string { return "--- FAIL: TestA (0.00s)" }
 	cases := []struct {
 		name     string
@@ -322,9 +383,10 @@ func TestTrace(t *testing.T) {
 		pinned   string
 		measured bool
 	}{
-		{"what any run changed counts", []func([]byte) string{reaches, changes}, "", true},
-		{"no fault to speak for it keeps it", []func([]byte) string{reaches, reaches}, "no fault changes anything", true},
-		{"failing once with no fault, it is asked about none", []func([]byte) string{changes, breaks}, "does not pass", false},
+		{"what any run changed counts", []func([]byte) string{starts, reaches, changes}, "", true},
+		{"no fault to speak for it keeps it", []func([]byte) string{starts, reaches, reaches}, "no fault changes anything", true},
+		{"what every process changes speaks for no test", []func([]byte) string{changes, changes, changes}, "no fault changes anything", true},
+		{"failing once with no fault, it is asked about none", []func([]byte) string{starts, changes, breaks}, "does not pass", false},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -341,6 +403,20 @@ func TestTrace(t *testing.T) {
 				t.Fatalf("trace (%v): %+v", err, c)
 			}
 		})
+	}
+}
+
+func TestAProcessThatFailsWithNoTestInItEndsTheMeasurement(t *testing.T) {
+	// Arrange
+	m, p, _ := bench(t, &binary{}, 1, 0, "TestA")
+	m.tests.Exec = tracer(t, 1, func([]byte) string { return "FAIL" })
+
+	// Act
+	err := m.trace(context.Background(), p)
+
+	// Assert
+	if err == nil || !strings.Contains(err.Error(), "the test binary with no test to run failed (exit 1") {
+		t.Fatalf("trace: %v", err)
 	}
 }
 

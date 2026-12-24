@@ -82,7 +82,10 @@ type TestResult struct {
 // Matrix is one package's measurement.
 type Matrix struct {
 	Package string
-	// Inputs names everything the measurement depends on (measurer.inputs).
+	// Tags are the build tags its tests were compiled under.
+	Tags string `json:",omitempty"`
+	// Inputs names everything the measurement depends on (measurer.inputs),
+	// and is empty where they cannot be listed.
 	Inputs string
 	Tests  []TestResult
 	// Faults are the package's own, and those of the packages it uses that
@@ -96,8 +99,8 @@ type Matrix struct {
 	Wall    time.Duration
 	CPU     time.Duration
 	// standIns are, for each removed test and each caught fault that changes
-	// something in its run, the kept test seen to catch it, and each fault it
-	// was seen to catch once that no test caught again: removed.tsv.
+	// something in its run, the kept test seen to catch it, or that no test
+	// caught it twice: removed.tsv.
 	standIns []string
 }
 
@@ -112,7 +115,7 @@ type Residue struct {
 // newMatrix is p's measurement before any fault has run. open says a fault
 // of another package is still uncaught.
 func newMatrix(p *pack, s *gofault.Schema, open func(gofault.Fault) bool) *Matrix {
-	x := &Matrix{Package: p.importPath}
+	x := &Matrix{Package: p.importPath, Tags: p.Tags}
 	for _, f := range s.Faults {
 		changes := func(c *candidate) bool { return c.changed != nil && c.changed.Has(f.ID-1) }
 		if f.Pkg == p.importPath || len(p.Programs) == 0 && open(f) && slices.ContainsFunc(p.tests, changes) {
@@ -125,13 +128,13 @@ func newMatrix(p *pack, s *gofault.Schema, open func(gofault.Fault) bool) *Matri
 	return x
 }
 
-func (x *Matrix) residue(p *pack, s *gofault.Schema, caught map[int]bool) {
+func (x *Matrix) residue(p *pack, s *gofault.Schema, caught map[int]string) {
 	for _, c := range p.tests {
 		r := Residue{Test: c.name}
 		if c.changed != nil {
 			r.Changed = c.changed.Len()
 			for _, f := range s.Faults {
-				if c.changed.Has(f.ID-1) && !caught[f.ID] {
+				if c.changed.Has(f.ID-1) && caught[f.ID] == "" {
 					r.Faults = append(r.Faults, f.Key())
 				}
 			}
@@ -226,8 +229,9 @@ func (x *Matrix) settle(p *pack, keep []bool) {
 			x.standIns = append(x.standIns, fmt.Sprintf("%s\t%s\t%s\t%s", x.Tests[t].Name, f.Key(), f.Func, by))
 		}
 		if f.Proof == nil {
-			for _, t := range f.catchers() {
-				if !keep[t] {
+			// Any test it changes may be the one that caught it.
+			for t := range changedBy(p, f.ID) {
+				if f.Unrepeated && !keep[t] {
 					row(t, neverTwice)
 				}
 			}
@@ -337,8 +341,11 @@ func foldOf(f gofault.Fault) int {
 
 // outDir is where a package's files are written. A tagged pass of a package
 // is a measurement of its own.
-func outDir(dir, importPath string, residue bool) string {
+func outDir(dir, importPath, tags string, residue bool) string {
 	name := strings.ReplaceAll(importPath, "/", "_")
+	if tags != "" {
+		name += "+" + tags
+	}
 	if residue {
 		name += "+programs"
 	}
@@ -346,9 +353,12 @@ func outDir(dir, importPath string, residue bool) string {
 }
 
 // readMatrix is p's measurement already in dir, nil when there is none of
-// the same inputs.
+// the same inputs, or no telling.
 func readMatrix(dir string, p *pack, inputs string) (*Matrix, error) {
-	b, err := os.ReadFile(filepath.Join(outDir(dir, p.importPath, len(p.Programs) > 0), "matrix.json"))
+	if inputs == "" {
+		return nil, nil
+	}
+	b, err := os.ReadFile(filepath.Join(outDir(dir, p.importPath, p.Tags, len(p.Programs) > 0), "matrix.json"))
 	if errors.Is(err, os.ErrNotExist) {
 		return nil, nil
 	}
@@ -366,7 +376,7 @@ func readMatrix(dir string, p *pack, inputs string) (*Matrix, error) {
 }
 
 func (x *Matrix) write(dir string) error {
-	dir = outDir(dir, x.Package, len(x.Residue) > 0)
+	dir = outDir(dir, x.Package, x.Tags, len(x.Residue) > 0)
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		return fmt.Errorf("gomeasure: %w", err)
 	}

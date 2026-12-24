@@ -103,6 +103,16 @@ func (s IndexSet) Add(i int) { s[i/64] |= 1 << (uint(i) % 64) }
 // Has says i is in the set.
 func (s IndexSet) Has(i int) bool { return s[i/64]&(1<<(uint(i)%64)) != 0 }
 
+// Within says every member of s is in o too, a set of as many.
+func (s IndexSet) Within(o IndexSet) bool {
+	for i, w := range s {
+		if w&^o[i] != 0 {
+			return false
+		}
+	}
+	return true
+}
+
 // Len counts the set.
 func (s IndexSet) Len() int {
 	n := 0
