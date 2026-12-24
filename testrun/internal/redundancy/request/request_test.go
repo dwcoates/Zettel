@@ -42,25 +42,22 @@ func TestArgv(t *testing.T) {
 		{name: "a package with only what is required", req: goReq(&testrunv1.RedundancyGo{ModuleDir: "m/daemon", Subject: pkg("./internal/x")}),
 			want: []string{"go", "-out", "/out", "-module", "/r/m/daemon", "-pkg", "./internal/x"}},
 		{name: "a package with every field", req: goReq(&testrunv1.RedundancyGo{
-			Measurement: &testrunv1.RedundancyMeasurement{OutDir: "/out", Universe: testrunv1.RedundancyUniverse_REDUNDANCY_UNIVERSE_STRICT,
-				MaxCoverageDrop: proto.Float64(0.5), Baseline: "m/testrun/coverage-baseline.json", Pins: []string{"TestA", "TestB"},
-				OverheadUs: proto.Int64(250), KeepScratch: true, MaxLoad: proto.Float64(6), QuietWaitMs: proto.Int64(1500), Procs: proto.Int32(2)},
+			Measurement: &testrunv1.RedundancyMeasurement{OutDir: "/out", Pins: []string{"TestA", "TestB"},
+				KeepScratch: true, MaxLoad: proto.Float64(6), QuietWaitMs: proto.Int64(1500), Procs: proto.Int32(2)},
 			ModuleDir: "m/daemon",
 			Subject: &testrunv1.RedundancyGo_Package{Package: &testrunv1.RedundancyGoPackage{Package: "./internal/x",
 				TestFiles: []string{"a_test.go", "b_test.go"}, Tags: "integration", Programs: []string{"git", "fakeshim"}}},
-			Mutate: []string{"./internal/x", "./internal/y"}, Runs: proto.Int32(5), PinCalls: &testrunv1.RedundancyGoPinCalls{Calls: []string{"FindRecord"}},
-			Estimate: true, HangBoundMs: proto.Int64(11000)}),
-			want: []string{"go", "-out", "/out", "-universe", "strict", "-max-coverage-drop", "0.5", "-baseline", "/r/m/testrun/coverage-baseline.json",
-				"-pin", "TestA,TestB", "-overhead", "250µs", "-keep-scratch", "-max-load", "6", "-quiet-wait", "1.5s", "-procs", "2",
+			Mutate: []string{"./internal/x", "./internal/y"}, Runs: proto.Int32(5), Jobs: proto.Int32(4)}),
+			want: []string{"go", "-out", "/out", "-pin", "TestA,TestB", "-keep-scratch", "-max-load", "6", "-quiet-wait", "1.5s", "-procs", "2",
 				"-module", "/r/m/daemon", "-pkg", "./internal/x", "-tests", "a_test.go,b_test.go", "-tags", "integration", "-programs", "git,fakeshim",
-				"-mutate", "./internal/x,./internal/y", "-runs", "5", "-pin-calls", "FindRecord", "-estimate", "-hang-bound", "11s"}},
+				"-mutate", "./internal/x,./internal/y", "-runs", "5", "-jobs", "4"}},
 		{name: "roster suites with the suite's own module", req: goReq(&testrunv1.RedundancyGo{Subject: &testrunv1.RedundancyGo_RosterSuites{RosterSuites: &testrunv1.RedundancyGoRosterSuites{Names: []string{"daemon"}}}}),
 			want: []string{"go", "-out", "/out", "-roster-suite", "daemon"}},
-		{name: "an empty pin-call list turns the default off", req: goReq(&testrunv1.RedundancyGo{ModuleDir: "m", Subject: pkg("."), PinCalls: &testrunv1.RedundancyGoPinCalls{}}),
-			want: []string{"go", "-out", "/out", "-module", "/r/m", "-pkg", ".", "-pin-calls", ""}},
 		{name: "a vitest measurement", req: &testrunv1.RedundancyRequest{Command: &testrunv1.RedundancyRequest_Vitest{Vitest: &testrunv1.RedundancyVitest{
-			Measurement: measurement(), PackageDir: "m/webapp", Mutate: []string{"src/**/*.ts", "!src/fake/**"}, System: "webapp", Config: "vitest.config.ts", Runs: proto.Int32(2)}}},
-			want: []string{"vitest", "-out", "/out", "-package", "/r/m/webapp", "-mutate", "src/**/*.ts,!src/fake/**", "-system", "webapp", "-config", "vitest.config.ts", "-runs", "2"}},
+			Measurement: &testrunv1.RedundancyMeasurement{OutDir: "/out", Universe: testrunv1.RedundancyUniverse_REDUNDANCY_UNIVERSE_STRICT,
+				MaxCoverageDrop: proto.Float64(0.5), Baseline: "m/testrun/coverage-baseline.json", OverheadUs: proto.Int64(250)},
+			PackageDir: "m/webapp", Mutate: []string{"src/**/*.ts", "!src/fake/**"}, System: "webapp", Config: "vitest.config.ts", Runs: proto.Int32(2)}}},
+			want: []string{"vitest", "-out", "/out", "-universe", "strict", "-max-coverage-drop", "0.5", "-baseline", "/r/m/testrun/coverage-baseline.json", "-overhead", "250µs", "-package", "/r/m/webapp", "-mutate", "src/**/*.ts,!src/fake/**", "-system", "webapp", "-config", "vitest.config.ts", "-runs", "2"}},
 		{name: "a report", req: &testrunv1.RedundancyRequest{Command: &testrunv1.RedundancyRequest_Report{Report: &testrunv1.RedundancyReport{
 			MeasurementFile: "/out/measurement.json", Universe: testrunv1.RedundancyUniverse_REDUNDANCY_UNIVERSE_KILLS_ONLY, OverheadUs: proto.Int64(100),
 			MaxCoverageDrop: proto.Float64(1), Baseline: "m/b.json"}}},
@@ -86,7 +83,7 @@ func TestArgvWritesTheFilesItsFlagsName(t *testing.T) {
 		Measurement: &testrunv1.RedundancyMeasurement{OutDir: "/out", DeleteCases: []string{"TestA", "TestB/x"}},
 		ModuleDir:   "m/daemon",
 		Subject: &testrunv1.RedundancyGo_Suites{Suites: &testrunv1.RedundancyGoSuiteList{Suites: []*testrunv1.RedundancyGoSuite{
-			{Package: "./internal/x", Tags: "integration", TestFiles: []string{"a_test.go"}, Programs: []string{"git"}, Kept: true, Module: "e2e"}}}},
+			{Package: "./internal/x", Tags: "integration", TestFiles: []string{"a_test.go"}, Programs: []string{"git"}}}}},
 	})
 
 	// Act
@@ -101,7 +98,7 @@ func TestArgvWritesTheFilesItsFlagsName(t *testing.T) {
 		t.Fatalf("deletion set %q (%v), argv %q", deleted, err, argv)
 	}
 	suites, err := os.ReadFile(filepath.Join(dir, "suites.json"))
-	if err != nil || !strings.Contains(string(suites), `"Package":"./internal/x"`) || !strings.Contains(string(suites), `"Kept":true`) || !strings.Contains(string(suites), `"Module":"e2e"`) {
+	if err != nil || !strings.Contains(string(suites), `"Package":"./internal/x"`) || !strings.Contains(string(suites), `"Programs":["git"]`) {
 		t.Fatalf("suite list %s (%v)", suites, err)
 	}
 }
@@ -114,8 +111,8 @@ func TestTheAdaptersParseWhatArgvWrites(t *testing.T) {
 		req   *testrunv1.RedundancyRequest
 		parse func(argv []string) error
 	}{
-		{name: "go", req: goReq(&testrunv1.RedundancyGo{ModuleDir: "m/daemon", Subject: pkg("./internal/x"), Runs: proto.Int32(2), HangBoundMs: proto.Int64(5000),
-			Measurement: &testrunv1.RedundancyMeasurement{OutDir: "/out", OverheadUs: proto.Int64(100), QuietWaitMs: proto.Int64(10), Procs: proto.Int32(1)}}),
+		{name: "go", req: goReq(&testrunv1.RedundancyGo{ModuleDir: "m/daemon", Subject: pkg("./internal/x"), Runs: proto.Int32(2), Jobs: proto.Int32(3),
+			Measurement: &testrunv1.RedundancyMeasurement{OutDir: "/out", QuietWaitMs: proto.Int64(10), Procs: proto.Int32(1)}}),
 			parse: func(argv []string) error { _, err := gomeasure.ParseArgs(argv, io.Discard); return err }},
 		{name: "vitest", req: &testrunv1.RedundancyRequest{Command: &testrunv1.RedundancyRequest_Vitest{Vitest: &testrunv1.RedundancyVitest{
 			Measurement: measurement(), PackageDir: "m/webapp", Mutate: []string{"src/a.ts"}, Runs: proto.Int32(1)}}},

@@ -69,25 +69,17 @@ type Measurement struct {
 }
 
 // Verification is a deletion set checked against the kept rest, mutant by
-// mutant (gomeasure verify.go).
+// mutant (VerifyMatrix).
 type Verification struct {
-	// Estimate says the check stopped after the unit tier.
-	Estimate bool `json:",omitempty"`
 	// Deleted is the set checked; Proven the part of it that stays deleted,
 	// proven to lose no kill; PutBack what went back, each with the mutant
 	// only it caught.
 	Deleted []string
 	Proven  []string  `json:",omitempty"`
 	PutBack []PutBack `json:",omitempty"`
-	// Reached counts the mutants a deleted case reaches; SettledByUnit those
-	// a kept unit case kills; Residual the rest (R).
-	Reached, SettledByUnit, Residual int
-	// SurvivedDeleted counts the residual mutants no deleted case kills;
-	// SettledByTier those a kept integration or e2e case kills.
-	SurvivedDeleted, SettledByTier int
-	// ResidualCostLow and ResidualCostHigh bound what settling R costs: one
-	// cheapest deleted case per mutant, against every reaching case.
-	ResidualCostLow, ResidualCostHigh time.Duration
+	// Reached counts the mutants a deleted case reaches: CaughtByKept those
+	// a kept case kills too, SurvivedDeleted those no deleted case kills.
+	Reached, CaughtByKept, SurvivedDeleted int
 }
 
 // PutBack is one deleted case put back, and the mutant only it caught.
@@ -375,17 +367,7 @@ func reportVerification(w io.Writer, m *Measurement, o Options) error {
 	fmt.Fprintf(&b, "# Deletion-set verification: %s\n\n", m.Subject)
 	fmt.Fprintf(&b, "- Adapter: %s; mutated: %s\n", m.Adapter, strings.Join(m.Scope, ", "))
 	fmt.Fprintf(&b, "- Deleted: %d cases; mutants they reach: %d\n", len(v.Deleted), v.Reached)
-	fmt.Fprintf(&b, "- Settled by a kept unit case: %d; residual (R): %d\n", v.SettledByUnit, v.Residual)
-	fmt.Fprintf(&b, "- Settling R costs between %s and %s of case runtime\n", round(v.ResidualCostLow), round(v.ResidualCostHigh))
-	if v.Estimate {
-		b.WriteString("- ESTIMATE ONLY: stopped after the unit tier; nothing is proven yet.\n")
-		_, err := io.WriteString(w, b.String())
-		if err != nil {
-			return fmt.Errorf("redundancy: write the report: %w", err)
-		}
-		return nil
-	}
-	fmt.Fprintf(&b, "- Of R: no deleted case kills %d; a kept integration or e2e case kills %d; %d are caught only by a deleted case\n", v.SurvivedDeleted, v.SettledByTier, len(v.PutBack))
+	fmt.Fprintf(&b, "- Of those: no deleted case kills %d; a kept case kills %d; %d are caught only by a deleted case\n", v.SurvivedDeleted, v.CaughtByKept, len(v.PutBack))
 	backSet := map[string]bool{}
 	for _, p := range v.PutBack {
 		backSet[p.Case] = true

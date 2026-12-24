@@ -84,14 +84,8 @@ func goArgv(g *testrunv1.RedundancyGo, repo, dir string) ([]string, error) {
 	if g.Runs != nil {
 		argv = append(argv, "-runs", strconv.Itoa(int(g.GetRuns())))
 	}
-	if g.GetPinCalls() != nil {
-		argv = append(argv, "-pin-calls", strings.Join(g.GetPinCalls().GetCalls(), ","))
-	}
-	if g.GetEstimate() {
-		argv = append(argv, "-estimate")
-	}
-	if g.HangBoundMs != nil {
-		argv = append(argv, "-hang-bound", ms(g.GetHangBoundMs()))
+	if g.Jobs != nil {
+		argv = append(argv, "-jobs", strconv.Itoa(int(g.GetJobs())))
 	}
 	return argv, nil
 }
@@ -197,7 +191,7 @@ func writeSuites(suites []*testrunv1.RedundancyGoSuite, dir string) (string, err
 	out := make([]gomeasure.Suite, 0, len(suites))
 	for _, s := range suites {
 		out = append(out, gomeasure.Suite{Package: s.GetPackage(), Tags: s.GetTags(), Tests: s.GetTestFiles(),
-			Programs: s.GetPrograms(), Kept: s.GetKept(), Module: s.GetModule()})
+			Programs: s.GetPrograms()})
 	}
 	data, err := json.Marshal(out)
 	if err != nil {

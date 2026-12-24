@@ -7,9 +7,8 @@ import (
 )
 
 // VerifyMatrix proves a deletion set against a WHOLE kill matrix (an adapter
-// that answers every killer of every mutant, as Stryker does), with the same
-// verdicts the Go adapter reaches mutant by mutant: a mutant only deleted
-// cases kill is a loss, and the cheapest deleted killer goes back and is kept
+// that answers every killer of every mutant, as Stryker does): a mutant only
+// deleted cases kill is a loss, and the cheapest deleted killer goes back and is kept
 // from then on; a pinned case in the set goes back first. deleted names case
 // IDs, or prefixes standing for every case they begin (a test file, a
 // describe block) when followed by a separator the adapter uses (sep).
@@ -83,7 +82,7 @@ func VerifyMatrix(m *Measurement, deleted []string, sep string) (*Verification, 
 		v.Reached++
 		switch {
 		case keptKills:
-			v.SettledByTier++
+			v.CaughtByKept++
 		case len(dKill) == 0:
 			v.SurvivedDeleted++
 		default:
