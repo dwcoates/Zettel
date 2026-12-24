@@ -411,9 +411,9 @@ export function fillSuiteOutputs(
   }
 }
 
-/** Take every output box out of SUITES, a run's suites as `drawTestSuites` drew them. */
-export function clearSuiteOutputs(suites: HTMLElement): void {
-  for (const el of suitesByName(suites).values()) placeSuiteOutput(el, []);
+/** Take the output boxes of the suites named MARKED out of SUITES, a run's suites as `drawTestSuites` drew them. */
+export function clearSuiteOutputs(suites: HTMLElement, marked: readonly string[]): void {
+  for (const [name, el] of suitesByName(suites)) if (marked.includes(name)) placeSuiteOutput(el, []);
 }
 
 /**

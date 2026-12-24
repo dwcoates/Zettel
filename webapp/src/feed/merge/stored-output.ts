@@ -14,7 +14,9 @@
  * moved) takes its settled run live again, and the output it settles with next
  * replaces the last. So a read answers for one settling, told apart by when the
  * run ended and which suites have output. The next settling asks again, and an
- * answer still on its way for an earlier one is dropped.
+ * answer still on its way for an earlier one is dropped. A read that FAILS once
+ * the run has moved on is still logged and still files its chip, since the call
+ * failed all the same; only the panel says nothing of it.
  *
  * THE FILL IS PART OF THE OPENING: a tab opens at its newest page, so output
  * that arrives a moment later is brought to its newest page too, unless the
@@ -96,6 +98,8 @@ export function createStoredOutput(host: HTMLElement, row: FeedId, ctx: AppConte
 
   const begin = (settling: string, marked: readonly string[], opening: boolean): void => {
     letGo();
+    // An earlier settling's boxes come down now, not when this read answers.
+    clearSuiteOutputs(suitesOf(host), marked);
     const read: Read = { settling, marked, opening, note: null };
     current = read;
     void run(read);
@@ -133,10 +137,8 @@ export function createStoredOutput(host: HTMLElement, row: FeedId, ctx: AppConte
       return;
     }
     if (drawn) return;
-    const suites = suitesOf(host);
-    clearSuiteOutputs(suites);
     read.note = unreadNote();
-    suites.after(read.note);
+    suitesOf(host).after(read.note);
   };
 
   return {

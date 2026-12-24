@@ -199,6 +199,19 @@ describe("a run that settles more than once", () => {
     expect(d.outputs()).toEqual(["FAIL second"]);
   });
 
+  it("draws no earlier output while the next settling's is on its way", async () => {
+    // Arrange
+    const read = onItsWay();
+    const d = drawRun(first(), inOrder(() => said("FAIL first"), read.answer));
+    await d.settled();
+    const before = d.outputs();
+    // Act
+    d.panel.update(second());
+    await d.settled();
+    // Assert
+    expect([before, d.outputs()]).toEqual([["FAIL first"], []]);
+  });
+
   it("asks again when the suites that have output changed", async () => {
     // Arrange
     const d = drawRun(
@@ -242,7 +255,7 @@ describe("a run that settles more than once", () => {
 
   it("logs the answer it dropped, with the run's row", async () => {
     // Arrange
-    const capture = captureLogRecords();
+    const capture = captureLogRecords("debug");
     const read = onItsWay();
     const d = drawRun(first(), inOrder(read.answer));
     await d.settled();
