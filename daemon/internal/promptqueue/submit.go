@@ -289,6 +289,13 @@ func (q *queue) holdUnderLease(ctx context.Context, lease wsm.Lease, sub Submiss
 	return disposition, err
 }
 
+// takesShimAway reports whether HOLDER's lease covers the shim being stood
+// down or replaced, so nothing may be sent to it: a park, a relaunch or a
+// drain. A merge's lease is not one: the merge drives the session itself.
+func takesShimAway(holder wsm.LeaseHolder) bool {
+	return holder == wsm.HolderHibernate || holder == wsm.HolderRestart || holder == wsm.HolderDrain
+}
+
 // refuseMerging is the refusal a refusing lease gives SUB: the one refusal
 // both the held path (applyLeasePolicy) and the arrival path (arrival.go)
 // answer with.

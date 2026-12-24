@@ -1151,3 +1151,139 @@ func TestASessionActTheShimsStandDownCutIsHeldForTheNextSession(t *testing.T) {
 		})
 	}
 }
+
+// A LEASE THAT TAKES THE SHIM AWAY HOLDS A SESSION ACT as it holds a prompt:
+// sent under a park it reached a hibernated shim and was refused (2026-12-24).
+func TestALeaseThatTakesTheShimAwayHoldsASessionAct(t *testing.T) {
+	compact := Act{Kind: ActCompact, Turn: "cut-1", Origin: conversationv1.PromptOrigin_PROMPT_ORIGIN_MERGE_ENQUEUE_COMPACTION}
+	model := Act{Kind: ActSetModel, Value: "sonnet"}
+	mode := Act{Kind: ActSetPermissionMode, Value: "plan"}
+	tests := []struct {
+		name   string
+		holder wsm.LeaseHolder
+		act    Act
+		want   wsm.HoldKind
+	}{
+		{name: "a compaction under a park", holder: wsm.HolderHibernate, act: compact, want: wsm.HoldReconnect},
+		{name: "a model change under a park", holder: wsm.HolderHibernate, act: model, want: wsm.HoldReconnect},
+		{name: "a permission mode under a park", holder: wsm.HolderHibernate, act: mode, want: wsm.HoldReconnect},
+		{name: "a compaction under a relaunch", holder: wsm.HolderRestart, act: compact, want: wsm.HoldBuildRefresh},
+		{name: "a compaction under a drain", holder: wsm.HolderDrain, act: compact, want: wsm.HoldShutdown},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange
+			h := newHarness(t)
+			h.db.schedule = &wsm.DrainSchedule{}
+			h.lease(tt.holder, wsm.PolicyHold)
+
+			// Act
+			err := h.q.SubmitSessionAct(context.Background(), theWorkspace, tt.act)
+
+			// Assert
+			if err != nil {
+				t.Fatalf("SubmitSessionAct: %v", err)
+			}
+			if started, models := h.sender.started(), h.sender.modelsSet(); len(started) != 0 || len(models) != 0 {
+				t.Fatalf("started = %v, models = %v, want nothing sent to the shim", started, models)
+			}
+			standing, err := h.db.HeldPrompts(context.Background(), theWorkspace)
+			if err != nil {
+				t.Fatalf("HeldPrompts: %v", err)
+			}
+			if len(standing) != 1 || standing[0].Hold == nil || *standing[0].Hold != tt.want {
+				t.Fatalf("held = %+v, want the act standing under %s", standing, tt.want)
+			}
+		})
+	}
+}
+
+// A MERGE DRIVES THE SESSION UNDER ITS OWN LEASE, so its lease holds none of
+// its acts.
+func TestAMergeLeaseSendsItsCompactionToTheShim(t *testing.T) {
+	// Arrange
+	h := newHarness(t)
+	h.lease(wsm.HolderMerge, wsm.PolicyHold)
+
+	// Act
+	err := h.q.SubmitSessionAct(context.Background(), theWorkspace,
+		Act{Kind: ActCompact, Turn: "cut-1", Origin: conversationv1.PromptOrigin_PROMPT_ORIGIN_MERGE_ENQUEUE_COMPACTION})
+
+	// Assert
+	if err != nil {
+		t.Fatalf("SubmitSessionAct: %v", err)
+	}
+	if started := h.sender.started(); len(started) != 1 || started[0] != "cut-1" {
+		t.Fatalf("started = %v, want the compaction", started)
+	}
+}
+
+// A COMPACTION HELD ACROSS A PARK runs once the park releases its lease.
+func TestACompactionHeldUnderAParkIsDeliveredWhenTheLeaseIsReleased(t *testing.T) {
+	// Arrange
+	h := newHarness(t)
+	h.lease(wsm.HolderHibernate, wsm.PolicyHold)
+	if err := h.q.SubmitSessionAct(context.Background(), theWorkspace, Act{Kind: ActCompact, Turn: "cut-1"}); err != nil {
+		t.Fatalf("SubmitSessionAct: %v", err)
+	}
+	h.clearLease()
+
+	// Act
+	h.q.OnLeaseChanged(theWorkspace)
+
+	// Assert
+	if started := h.sender.started(); len(started) != 1 || started[0] != "cut-1" {
+		t.Fatalf("started = %v, want the held compaction", started)
+	}
+}
+
+// AN UNREADABLE LEASE refuses the act: nothing is sent and nothing is held.
+func TestASessionActWhoseLeaseCannotBeReadIsRefused(t *testing.T) {
+	// Arrange
+	h := newHarness(t)
+	h.db.leaseErr = errors.New("disk on fire")
+
+	// Act
+	err := h.q.SubmitSessionAct(context.Background(), theWorkspace, Act{Kind: ActCompact, Turn: "cut-1"})
+
+	// Assert
+	if !errors.Is(err, h.db.leaseErr) {
+		t.Fatalf("err = %v, want the lease read's failure", err)
+	}
+	if started := h.sender.started(); len(started) != 0 {
+		t.Fatalf("started = %v, want nothing sent", started)
+	}
+	if !logged(h.log.Records(), "error", opAct, "could not read the occupancy lease") {
+		t.Fatalf("records = %+v, want the failure at error", h.log.Records())
+	}
+}
+
+// A PROMPT AND A SESSION ACT WAIT OUT A LEASE UNDER THE SAME HOLD: both go
+// through the one holdUnderLease.
+func TestAPromptAndASessionActWaitOutALeaseUnderTheSameHold(t *testing.T) {
+	// Arrange
+	h := newHarness(t)
+	h.lease(wsm.HolderHibernate, wsm.PolicyHold)
+
+	// Act
+	if _, err := h.q.Submit(context.Background(), submission("turn-1", "hello")); err != nil {
+		t.Fatalf("Submit: %v", err)
+	}
+	if err := h.q.SubmitSessionAct(context.Background(), theWorkspace, Act{Kind: ActCompact, Turn: "cut-1"}); err != nil {
+		t.Fatalf("SubmitSessionAct: %v", err)
+	}
+
+	// Assert
+	standing, err := h.db.HeldPrompts(context.Background(), theWorkspace)
+	if err != nil {
+		t.Fatalf("HeldPrompts: %v", err)
+	}
+	if len(standing) != 2 {
+		t.Fatalf("held = %+v, want both held", standing)
+	}
+	for _, held := range standing {
+		if held.Hold == nil || *held.Hold != wsm.HoldReconnect {
+			t.Fatalf("held = %+v, want the reconnect hold", held)
+		}
+	}
+}
