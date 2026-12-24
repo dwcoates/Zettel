@@ -32,21 +32,24 @@ and Emacs is told each event once.**
   and what that daemon has for Emacs crosses back to the holder.
 - The successor is relayed the editor before the handover is announced, so it
   knows Emacs before the first workspace moves. `RelayEditors` waits until each
-  daemon has stood the editor or never will, for at most
-  `daemonpeers.CallBound` (210ms). Past the bound it records an ERROR and the
-  handover goes on; the relay stays open and stands the editor when that daemon
-  answers.
+  daemon has stood the editor or never will, for at most `editorStandBound`
+  (five times `daemonpeers.CallBound`, 1.05s). Past the bound it records an
+  ERROR and the handover goes on; the relay stays open and stands the editor
+  when that daemon answers.
 - A daemon that says it has no editor (`no_editor`, `no_emacs_stream`) is stood
   it again, unless a relay to it is already opening.
-- What waits for a slow Emacs is queued without a limit, so nothing is dropped.
+- What waits for a slow Emacs is queued without a limit, so none of it is
+  dropped while its stream stands. What is still queued when a stream breaks is
+  lost with it.
 - At the yield the outgoing daemon pushes `successor_accepting`
   (`MoveEditorsToSuccessor`). Emacs dials the shared address with its first
   stream still standing. The successor accepts it, becomes the holder, and
   relays the editor back to the outgoing daemon, which ends the first stream.
 
-From the announcement on, no step leaves a live daemon without the editor: the
-relay stands before the yield, and each later step adds a stream before it ends
-one.
+From the announcement on, no step of the handover takes the editor from a live
+daemon: the relay stands before the yield, and each later step adds a stream
+before it ends one. A daemon that did not stand the editor within the bound has
+none until it answers (Limits).
 
 ### Two streams of one Emacs on one daemon
 
@@ -103,12 +106,37 @@ planned promotion leaves the streams of workspaces the outgoing daemon still
 serves where they stand (`zettel-workspace-link-keep-streams`,
 `zettel-workspace-connect-split`), and nothing is registered again. When such a
 workspace is handed over, its adopt is answered on the primary, so its stream
-moves at once (`zettel-workspace-link-handing-over-p`).
+moves at once, unless the primary is itself handing over by then: the move then
+waits for that promotion (`zettel-workspace-link-handing-over-p`).
+
+- **A stream opened on the old connection after the yield** already stands on
+  the successor, since the address is the successor's. The promotion moves it
+  onto the successor's own connection and does not keep it as the outgoing
+  daemon's (`zettel-workspace-host--rehome-streams`).
+- **The link goes down because the successor is gone, and the outgoing daemon
+  still serves.** Its workspaces' streams are kept
+  (`zettel-workspace-link-down-still-served`).
+- **A workspace is handed over while no link is up.** Its adopt is owed, and the
+  next link sends it (`zettel-workspace-host--adopt-on-primary`).
+- **Every other promotion or loss** keeps no stream. A broken stream does not
+  prove its daemon is gone, but nothing says that daemon still serves, so each
+  workspace is registered again and the accepting daemon forwards it to
+  whichever daemon serves it.
 
 A workspace whose stream did not survive the promotion, and every workspace of
 an Emacs that starts after the yield, is registered through the shared address.
 The successor admits a workspace a live elder serves without claiming it, and
-forwards its stream and calls there.
+forwards its stream and calls there. A serving row whose daemon no longer runs
+names nobody to forward to: the accepting daemon answers the call itself,
+`not_yet_adopted` until it adopts the workspace.
+
+### A call that names a workspace another daemon serves
+
+A call goes to the daemon serving the workspace it acts on
+(`servedWorkspaceID`). A workspace a call only names is read from the registry,
+which every daemon shares, and is never refused for being served elsewhere. The
+rule and the test that holds every request to it are in `daemon/AGENTS.md`,
+"A handover transfers only to a successor proven serving".
 
 ## Rejected
 
@@ -126,8 +154,15 @@ forwards its stream and calls there.
 
 - The first deploy onto this build hands over from a daemon that knows neither
   call, so Emacs moves as it did before, at that daemon's exit. An Emacs that
-  connects to the successor while that older build still runs makes the
-  successor record the refused relay at ERROR.
+  connects to the successor while that older build still runs stands on the
+  successor alone; the successor records at INFO that the older build has no
+  relay.
+- A daemon that has not stood the editor within the bound has no editor until it
+  answers, and the handover does not wait for it.
 - A relay that ends unplanned is an ERROR (`daemon.server.relay_editor`). That
   daemon has no editor until the next focus or reach Emacs reports, or Emacs's
   next stream, opens the relay again.
+- An evaluation queued for an Emacs that is stopped, not gone, runs when that
+  Emacs resumes, though its asker has given up by then.
+- A kept workspace is not walked by a link coming up, so its page and stream
+  stay as they were until its daemon hands it over or ends.
