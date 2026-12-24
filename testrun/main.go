@@ -875,6 +875,10 @@ func planCmd(log *run.Log, argv []string) int {
 		log.Errorf("%v", err)
 		return 2
 	}
+	if len(args.First) > 0 {
+		log.Errorf("testrun plan prints one plan, and a run with --first makes one for each of its phases: name each phase's suites with --suites alone")
+		return 2
+	}
 	// A plan resolves tools as the run it describes does.
 	if err := reuse.UseCanonicalPath(args.Module); err != nil {
 		log.Errorf("%v", err)
