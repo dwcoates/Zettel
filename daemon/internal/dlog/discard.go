@@ -75,9 +75,12 @@ func (s *surfaces) DiscardWorkspace(dir, id string, judgeOnly bool) (DiscardRepo
 	if id == "" {
 		return DiscardReport{}, errors.New("discard a workspace's logs: no workspace id was given")
 	}
-	errs, err := s.releaseWorkspace(id)
+	released, errs, err := s.releaseWorkspace(id)
 	if err != nil {
 		return DiscardReport{}, err
+	}
+	for _, ws := range released {
+		s.recordSinkRolls(ws)
 	}
 	// THE BOUND TALLY RUNS BEFORE THE DISCARD REMOVES ANYTHING
 	// (BindBeforePrune), after this process's own sinks of it closed, so
@@ -132,20 +135,21 @@ func (s *surfaces) DiscardWorkspace(dir, id string, judgeOnly bool) (DiscardRepo
 }
 
 // releaseWorkspace closes every sink this daemon holds open for the workspace
-// with the minted id ID and forgets its targets, answering the sinks that
-// could not be released.
-func (s *surfaces) releaseWorkspace(id string) ([]error, error) {
+// with the minted id ID and forgets its targets. It answers the entries it let go
+// of, whose rolls the caller records (recordSinkRolls), and the sinks that could
+// not be released.
+func (s *surfaces) releaseWorkspace(id string) (released []*workspaceSinks, errs []error, err error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if s.closed {
-		return nil, errSurfacesClosed
+		return nil, nil, errSurfacesClosed
 	}
-	var errs []error
 	for key, ws := range s.workspaces {
 		if ws.id != id {
 			continue
 		}
 		delete(s.workspaces, key)
+		released = append(released, ws)
 		if err := closeWorkspace(ws); err != nil {
 			errs = append(errs, fmt.Errorf("discard workspace %s's logs: release its open sinks: %w", id, err))
 		}
@@ -153,5 +157,5 @@ func (s *surfaces) releaseWorkspace(id string) ([]error, error) {
 	for _, name := range pairedSinkNames() {
 		delete(s.targets, id+"/"+name)
 	}
-	return errs, nil
+	return released, errs, nil
 }

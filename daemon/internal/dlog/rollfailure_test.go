@@ -5,6 +5,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -54,6 +55,10 @@ func (w sinkWriter) Write(p []byte) (int, error) {
 
 func rollFailed(log string, capBytes int64) rolltest.Record {
 	return rolltest.Record{Operation: "daemon.dlog.roll_failed", Level: LevelError, Log: log, Cap: capBytes}
+}
+
+func joined(log string) rolltest.Record {
+	return rolltest.Record{Operation: "daemon.dlog.roll_elsewhere", Level: LevelInfo, Log: log, Cap: rolltest.Cap, Joined: true}
 }
 
 func TestASinkWhoseRollFailsTakesEveryRecordAndRollsLater(t *testing.T) {
@@ -127,7 +132,7 @@ func TestASinkWhoseLinkCannotBeRefreshedStaysInService(t *testing.T) {
 	}
 }
 
-func TestAClosedSinksReportIsItsClosesError(t *testing.T) {
+func TestAClosedSinkStillAnswersWhatItsFileKeptOfItsRolls(t *testing.T) {
 	// Arrange: a failed roll nobody recorded.
 	dir, id := newWorkspace(t)
 	sk, err := openSinkSized(t.TempDir(), dir, id, "daemon", "", true, 8, 2)
@@ -141,13 +146,14 @@ func TestAClosedSinksReportIsItsClosesError(t *testing.T) {
 
 	// Act
 	closed := sk.close()
+	reports, again := sk.takeRolls(), sk.takeRolls()
 
 	// Assert
-	if report, ok := logging.AsRollReport(closed); !ok || report.Step != logging.StepOpen {
-		t.Errorf("close = %v, want the failed roll", closed)
+	if closed != nil {
+		t.Errorf("close = %v, want a failed roll to be no failure of it", closed)
 	}
-	if left := sk.takeRolls(); left != nil {
-		t.Errorf("still kept: %v", left)
+	if len(reports) != 1 || reports[0].Step != logging.StepOpen || again != nil {
+		t.Errorf("reports = %v, then %v; want the failed roll once", reports, again)
 	}
 }
 
@@ -219,10 +225,12 @@ func TestAFailedRollIsRecordedInItsWorkspacesOwnLog(t *testing.T) {
 		name string
 		sink string
 		// before runs before the sink is brought to its cap.
-		before func(log Logger)
+		before func(sk *sink, log Logger, now time.Time)
 		act    func(s *surfaces, log Logger, dir string, advance func(time.Duration)) error
-		// written is how many of its records the sink's file holds afterwards.
-		written int
+		// written is how many records of operation, op when it is empty, the sink's
+		// file holds afterwards.
+		written   int
+		operation string
 	}{
 		{name: "a record", sink: "daemon", written: 1, act: func(_ *surfaces, log Logger, _ string, _ func(time.Duration)) error {
 			log.Info(op, "said", nil)
@@ -237,10 +245,36 @@ func TestAFailedRollIsRecordedInItsWorkspacesOwnLog(t *testing.T) {
 			return s.ClientLog(dir, clientSaid(RuntimeWebapp, nil))
 		}},
 		{name: "a count, as its window ends", sink: "daemon", written: 2,
-			before: func(log Logger) { log.Info(op, "said", nil); log.Info(op, "said", nil) },
+			before: func(_ *sink, log Logger, _ time.Time) { sayTwice(log) },
 			act: func(_ *surfaces, _ Logger, _ string, advance func(time.Duration)) error {
 				advance(repeats.Window)
 				return nil
+			}},
+		// Every other place in the table is taken with nothing written for it, so
+		// the new record's place is the open count's.
+		{name: "a count, for want of room in the table", sink: "daemon", written: 2,
+			before: func(sk *sink, log Logger, now time.Time) {
+				sayTwice(log)
+				for i := range repeats.TableSize - 1 {
+					sk.fold.Admit(repeats.Identity{Level: LevelInfo, Operation: "other." + strconv.Itoa(i)}, now, nil, nil)
+				}
+			},
+			act: func(_ *surfaces, log Logger, _ string, _ func(time.Duration)) error {
+				log.Info("daemon.dlog.new", "said", nil)
+				return nil
+			}},
+		{name: "the news of the terminal mirror", sink: logging.WarningsSink("daemon"), written: 1, operation: "daemon.dlog.terminal_mirror_degraded",
+			act: func(_ *surfaces, log Logger, _ string, _ func(time.Duration)) error {
+				log.(*logger).reportMirror(mirrorStatus{Dropped: 1})
+				return nil
+			}},
+		{name: "another sink's failure", sink: logging.WarningsSink("daemon"), written: 1, operation: "daemon.dlog.sink_poisoned",
+			act: func(s *surfaces, _ Logger, dir string, _ func(time.Duration)) error {
+				ws, _, err := s.resolve(dir, "webapp")
+				if err == nil {
+					s.reportSinkFailure(ws, "webapp", errors.New("no room"))
+				}
+				return err
 			}},
 	}
 	for _, tt := range tests {
@@ -254,7 +288,7 @@ func TestAFailedRollIsRecordedInItsWorkspacesOwnLog(t *testing.T) {
 			}
 			sk := atCap(t, s, dir, tt.sink)
 			if tt.before != nil {
-				tt.before(log)
+				tt.before(sk, log, clock.Now())
 			}
 			fill(t, sk)
 			rolltest.Block(t, sk.target)
@@ -266,7 +300,11 @@ func TestAFailedRollIsRecordedInItsWorkspacesOwnLog(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			if got := ofOperation(readFileRecords(t, sk.target), op); len(got) != tt.written {
+			operation := tt.operation
+			if operation == "" {
+				operation = op
+			}
+			if got := ofOperation(readFileRecords(t, sk.target), operation); len(got) != tt.written {
 				t.Errorf("the file the sink was on holds %v, want %d records", got, tt.written)
 			}
 			rec := rolltest.Require(t, workspaceRecords(t, dir, "daemon"), rollFailed(sk.target, rolltest.Cap))
@@ -274,6 +312,12 @@ func TestAFailedRollIsRecordedInItsWorkspacesOwnLog(t *testing.T) {
 				t.Errorf("record %v, want it to name the workspace and the sink", rec)
 			}
 		})
+	}
+}
+
+func sayTwice(log Logger) {
+	for range 2 {
+		log.Info(op, "said", nil)
 	}
 }
 
@@ -322,10 +366,18 @@ func TestARollLeftToAnotherProcessIsNoError(t *testing.T) {
 	}
 }
 
-// TestARollOfAWorkspaceJustLetGoOfIsRecordedInTheRunLog lets go of a workspace
-// between a failed roll and its record.
+// TestARollOfAWorkspaceJustLetGoOfIsRecordedInTheRunLog has a workspace let go of
+// after a sink's roll and before anybody records it.
 func TestARollOfAWorkspaceJustLetGoOfIsRecordedInTheRunLog(t *testing.T) {
-	tests := []struct {
+	stops := []struct {
+		name string
+		stop func(t *testing.T, path string)
+		want rolltest.Record
+	}{
+		{"a failure", func(t *testing.T, path string) { rolltest.Block(t, path) }, rollFailed("", rolltest.Cap)},
+		{"a join", func(t *testing.T, path string) { rolltest.RolledByAnother(t, path) }, joined("")},
+	}
+	ways := []struct {
 		name  string
 		letGo func(s *surfaces, dir string) error
 	}{
@@ -334,37 +386,184 @@ func TestARollOfAWorkspaceJustLetGoOfIsRecordedInTheRunLog(t *testing.T) {
 			_, err := s.DiscardWorkspace(dir, mintedTestID(dir), false)
 			return err
 		}},
+		{"attached again", func(s *surfaces, dir string) error { return errors.Join(s.DetachDir(dir), s.AttachDir(dir)) }},
+		{"closed with the surfaces", func(s *surfaces, _ string) error { return s.Close() }},
+	}
+	for _, stop := range stops {
+		for _, way := range ways {
+			t.Run(stop.name+", "+way.name, func(t *testing.T) {
+				// Arrange
+				s, runLog := testSurfaces(t)
+				dir := sinkKey(t, t.TempDir())
+				sk := atCap(t, s, dir, "webapp")
+				fill(t, sk)
+				stop.stop(t, sk.target)
+				if err := sk.write([]byte("{}\n")); err != nil {
+					t.Fatal(err)
+				}
+
+				// Act
+				err := way.letGo(s, dir)
+
+				// Assert
+				if err != nil {
+					t.Errorf("letting go = %v, want the roll recorded and no error", err)
+				}
+				want := stop.want
+				want.Log = sk.target
+				rec := rolltest.Require(t, readRecords(t, runLog), want)
+				if rec["workspace_id"] != mintedTestID(dir) || contextOf(rec)["sink"] != "webapp.log" {
+					t.Errorf("record %v, want it to name the workspace and the sink", rec)
+				}
+				if open := openedWorkspaces(s); open != 0 {
+					t.Errorf("%d workspaces are open, want none opened for the record", open)
+				}
+			})
+		}
+	}
+}
+
+func TestSurfacesCloseRecordsTheRunLogsOwnRoll(t *testing.T) {
+	// Arrange: a report of the run log's that nobody has recorded.
+	s, runLog := testSurfaces(t)
+	s.runLog.file.KeepOwnStep(logging.StepDropOldest, errors.New("no room"))
+
+	// Act
+	err := s.Close()
+
+	// Assert
+	failed := ofOperation(readRecords(t, runLog), "daemon.dlog.roll_failed")
+	if err != nil || len(failed) != 1 || contextOf(failed[0])["step"] != logging.StepDropOldest {
+		t.Errorf("Close = %v with roll_failed records %v, want the one and no error", err, failed)
+	}
+}
+
+// TestEveryFailureOfACloseIsAnswered has the descriptors of two sinks gone.
+func TestEveryFailureOfACloseIsAnswered(t *testing.T) {
+	tests := []struct {
+		name  string
+		close func(s *surfaces, dir string) error
+	}{
+		{"of a workspace", func(s *surfaces, dir string) error { return s.Evict(dir) }},
+		{"of the surfaces", func(s *surfaces, _ string) error { return s.Close() }},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			// Arrange
-			s, runLog := testSurfaces(t)
+			s, _ := testSurfaces(t)
 			dir := sinkKey(t, t.TempDir())
-			if _, err := s.Workspace(dir); err != nil {
-				t.Fatal(err)
+			var targets []string
+			for _, name := range []string{"daemon", "webapp"} {
+				_, sk, err := s.resolve(dir, name)
+				if err != nil {
+					t.Fatal(err)
+				}
+				if err := sk.file.File().Close(); err != nil {
+					t.Fatal(err)
+				}
+				targets = append(targets, sk.target)
 			}
-			_, sk, err := s.resolve(dir, "daemon")
-			if err != nil {
-				t.Fatal(err)
-			}
-			log := s.rollLogger(sk)
-			if err := tt.letGo(s, dir); err != nil {
-				t.Fatal(err)
-			}
-			before := openedWorkspaces(s)
 
 			// Act
-			log.Error(op, "said", nil)
+			err := tt.close(s, dir)
 
 			// Assert
-			records := ofOperation(readRecords(t, runLog), op)
-			if len(records) != 1 || records[0]["workspace_id"] != mintedTestID(dir) || contextOf(records[0])["sink"] != "daemon.log" {
-				t.Errorf("run log records = %v, want the one, naming the workspace and the sink", records)
-			}
-			if before != 0 || openedWorkspaces(s) != 0 {
-				t.Errorf("%d workspaces open before the record and %d after, want none", before, openedWorkspaces(s))
+			for _, target := range targets {
+				if err == nil || !strings.Contains(err.Error(), target) {
+					t.Errorf("err = %v, want the failed close of %s in it", err, target)
+				}
 			}
 		})
+	}
+}
+
+func TestAWorkspaceSinkJoinsTheFileAnotherProcessPutInPlace(t *testing.T) {
+	// Arrange
+	s, _ := testSurfaces(t)
+	dir := sinkKey(t, t.TempDir())
+	log, err := s.Workspace(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	sk := atCap(t, s, dir, "daemon")
+	fill(t, sk)
+	rolltest.RolledByAnother(t, sk.target)
+
+	// Act
+	log.Info(op, "said", nil)
+
+	// Assert
+	records := workspaceRecords(t, dir, "daemon")
+	rolltest.Require(t, records, joined(sk.target))
+	rolltest.RequireJoined(t, sk.file, 0o600)
+	if len(ofOperation(records, op)) != 1 || hasOperation(records, "daemon.dlog.roll_failed") {
+		t.Errorf("records = %v, want the record in the joined file and no failure", records)
+	}
+}
+
+func TestAShimLogThatJoinsIsNotSaidToBeRotated(t *testing.T) {
+	// Arrange: a shim log at its cap, and so marked, that another process rolled.
+	s, _ := testSurfaces(t)
+	dir := sinkKey(t, t.TempDir())
+	sk := atCap(t, s, dir, "shim")
+	fill(t, sk)
+	marked := sk.rotatePending
+	rolltest.RolledByAnother(t, sk.target)
+
+	// Act
+	lent, err := s.ShimSink(dir)
+
+	// Assert
+	if err != nil || lent.File() != sk.file.File() {
+		t.Fatalf("ShimSink = %v, %v; want the joined file lent", lent, err)
+	}
+	if _, err := sk.file.Write([]byte("{}\n")); err != nil {
+		t.Fatal(err)
+	}
+	rolltest.RequireJoined(t, sk.file, 0o600)
+	records := workspaceRecords(t, dir, "daemon")
+	rolltest.Require(t, records, joined(sk.target))
+	if hasOperation(records, "daemon.dlog.shim_rotated") {
+		t.Error("the other process's roll is said to be this one's")
+	}
+	if !marked || sk.rotatePending {
+		t.Errorf("marked %v before and %v after, want the mark gone with the old file", marked, sk.rotatePending)
+	}
+}
+
+func TestARetentionPassThatJoinsRolledNothing(t *testing.T) {
+	// Arrange: an expired workspace log and an expired run log, both rolled by
+	// another process.
+	s, runLog := testSurfaces(t)
+	dir := sinkKey(t, t.TempDir())
+	if _, err := s.Workspace(dir); err != nil {
+		t.Fatal(err)
+	}
+	sk := atCap(t, s, dir, "webapp")
+	fill(t, sk)
+	now := time.Now()
+	for _, path := range []string{sk.target, runLog} {
+		age(t, path, now.Add(-logging.DefaultRetention-time.Hour))
+		rolltest.RolledByAnother(t, path)
+	}
+
+	// Act
+	s.retainOnce(now)
+
+	// Assert
+	rolltest.Require(t, workspaceRecords(t, dir, "daemon"), joined(sk.target))
+	run := readRecords(t, runLog)
+	if elsewhere := ofOperation(run, "daemon.dlog.roll_elsewhere"); len(elsewhere) != 1 || contextOf(elsewhere[0])["log"] != runLog {
+		t.Errorf("the run log's roll_elsewhere records = %v, want its own alone", elsewhere)
+	}
+	pass := ofOperation(run, "daemon.dlog.retention_pass")
+	if len(pass) != 1 {
+		t.Fatalf("retention_pass records = %v, want one", pass)
+	}
+	for name, want := range map[string]any{"failures": 0.0, "sinks_rolled": 0.0, "run_log_rolled": false} {
+		if got := contextOf(pass[0])[name]; got != want {
+			t.Errorf("the pass says %s = %v, want %v", name, got, want)
+		}
 	}
 }
 
@@ -509,40 +708,5 @@ func TestAShimStartsOnTheHeldFileWhenItsProcessRollFails(t *testing.T) {
 	}
 	if shim.rotatePending || shim.hardAt != HardCapBytes {
 		t.Errorf("rotatePending %v, hardAt %d; want the sink back to normal", shim.rotatePending, shim.hardAt)
-	}
-}
-
-func TestRollNow(t *testing.T) {
-	tests := []struct {
-		name    string
-		arrange func(t *testing.T, file *logging.RotatingFile)
-		rolled  bool
-		kept    int
-		refused bool
-	}{
-		{"a roll", func(*testing.T, *logging.RotatingFile) {}, true, 0, false},
-		{"one that fails", func(t *testing.T, file *logging.RotatingFile) { rolltest.Block(t, file.Path()) }, false, 1, false},
-		{"one whose file refuses what is held back", func(_ *testing.T, file *logging.RotatingFile) {
-			file.BeforeRelease(func(io.Writer) error { return errors.New("disk full") })
-		}, false, 0, true},
-	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			// Arrange
-			file, err := logging.OpenRotating(filepath.Join(t.TempDir(), "svc.log"), 8, 2)
-			if err != nil {
-				t.Fatal(err)
-			}
-			t.Cleanup(func() { _ = file.Close() })
-			tt.arrange(t, file)
-
-			// Act
-			rolled, err := rollNow(file)
-
-			// Assert
-			if kept := file.TakeRollReports(); rolled != tt.rolled || (err != nil) != tt.refused || len(kept) != tt.kept {
-				t.Errorf("rollNow = %v, %v with %v kept; want %v, an error %v and %d", rolled, err, kept, tt.rolled, tt.refused, tt.kept)
-			}
-		})
 	}
 }

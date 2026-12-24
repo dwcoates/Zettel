@@ -707,7 +707,7 @@ func (s *surfaces) Evict(dir string) error {
 	if !ok {
 		return nil
 	}
-	return closeWorkspace(ws)
+	return s.letGo(ws)
 }
 
 // DetachDir tells the surfaces that the daemon is about to REMOVE a workspace
@@ -775,7 +775,7 @@ func (s *surfaces) AttachDir(dir string) error {
 		"a worktree was created at a detached workspace directory; its sinks link into it again",
 		Context{KeyWorkspaceDir: clean, "dropped_entry": stale != nil})
 	if stale != nil {
-		return closeWorkspace(stale)
+		return s.letGo(stale)
 	}
 	return nil
 }
@@ -798,25 +798,23 @@ func (s *surfaces) Close() error {
 	s.stopOnce.Do(func() { close(s.stop) })
 	<-s.scanDone
 
-	var firstErr error
+	// WHAT A FILE KEPT OF ITS ROLLS IS RECORDED BEFORE THE RUN LOG CLOSES: it is
+	// where the records of a workspace let go of land, and its own.
+	var errs []error
 	for _, ws := range workspaces {
-		if err := closeWorkspace(ws); err != nil && firstErr == nil {
-			firstErr = err
-		}
+		errs = append(errs, s.letGo(ws))
 	}
-	if err := s.runLog.close(); err != nil && firstErr == nil {
-		firstErr = err
-	}
+	s.recordRolls(runLogRecords{s.runLog})
+	s.recordRolls(runLogWarnings{s.runLog})
+	errs = append(errs, s.runLog.close())
 	s.mu.Lock()
 	stdio := s.stdio
 	s.mu.Unlock()
 	if stdio != nil {
-		if err := stdio.close(); err != nil && firstErr == nil {
-			firstErr = err
-		}
+		errs = append(errs, stdio.close())
 	}
 	s.mirror.close()
-	return firstErr
+	return errors.Join(errs...)
 }
 
 // resolve finds (or opens) one named sink of one workspace.
@@ -1162,15 +1160,14 @@ func (s *surfaces) reportSinkFailure(ws *workspaceSinks, name string, cause erro
 	}
 }
 
-// closeWorkspace closes every sink of one workspace.
+// closeWorkspace closes every sink of one workspace, and answers every one that
+// failed to. What the sinks kept of their rolls is the caller's to record.
 func closeWorkspace(ws *workspaceSinks) error {
-	var firstErr error
+	var errs []error
 	for _, sk := range ws.sinks {
-		if err := sk.close(); err != nil && firstErr == nil {
-			firstErr = err
-		}
+		errs = append(errs, sk.close())
 	}
-	return firstErr
+	return errors.Join(errs...)
 }
 
 // sinkKeyLocked answers the sink key of one spelling of a workspace

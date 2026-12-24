@@ -116,6 +116,8 @@ type sink struct {
 	// closed says the descriptor has been released. It is separate from
 	// poison because a released handle is not a failure; see ErrSinkClosed.
 	closed bool
+	// closedRolls is what the file still kept of its rolls when it closed.
+	closedRolls []logging.RollReport
 }
 
 // openSink resolves this runtime's target for one workspace sink, opens it
@@ -332,14 +334,16 @@ func (s *sink) write(line []byte) error {
 // folder implements lineFile.
 func (s *sink) folder() *repeats.Folder { return s.fold }
 
-// takeRolls implements lineFile. A closed sink's close answered its own.
+// takeRolls implements lineFile. A closed sink still answers what its file kept.
 func (s *sink) takeRolls() []logging.RollReport {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if s.file == nil {
-		return nil
+	if s.file != nil {
+		return s.file.TakeRollReports()
 	}
-	return s.file.TakeRollReports()
+	kept := s.closedRolls
+	s.closedRolls = nil
+	return kept
 }
 
 // foldRepeats has this sink count its repeated records from here on, their
@@ -502,11 +506,11 @@ func (s *sink) expire(now time.Time) (sinkExpiry, error) {
 			if err := s.verifyLinkLocked("age rotation"); err != nil {
 				return sinkExpiry{}, err
 			}
-			rolled, err := s.rollLocked("roll the expired log target")
+			outcome, err := s.rollLocked("roll the expired log target")
 			if err != nil {
 				return sinkExpiry{}, err
 			}
-			out.rolled = rolled
+			out.rolled = outcome == logging.RollMade
 		}
 	}
 	removed, err := s.file.ExpireGenerations(now)
@@ -517,20 +521,20 @@ func (s *sink) expire(now time.Time) (sinkExpiry, error) {
 	return out, nil
 }
 
-// rollLocked rolls the target now and refreshes its link, and answers whether the
-// sink is on another file. A roll that did not finish leaves the sink in service.
-// The error is the sink's poison.
-func (s *sink) rollLocked(doing string) (bool, error) {
-	rolled, err := rollNow(s.file)
+// rollLocked rolls the target now, refreshes its link when the sink is on another
+// file, and answers which. A roll that did not finish leaves the sink in service,
+// and its report is kept (takeRolls). The error is the sink's poison.
+func (s *sink) rollLocked(doing string) (logging.RollOutcome, error) {
+	outcome, err := s.file.TryRoll()
 	if err != nil {
 		s.poisonLocked(fmt.Errorf("%s %q: %w", doing, s.target, err))
-		return false, s.poison
+		return outcome, s.poison
 	}
 	s.size = s.file.Size()
-	if !rolled {
-		return false, nil
+	if outcome == logging.RollStayed {
+		return outcome, nil
 	}
-	return true, s.repointAfterRollLocked()
+	return outcome, s.repointAfterRollLocked()
 }
 
 // retryHardReport lets the next cap scan retry the canonical error record and
@@ -552,8 +556,9 @@ type scanResult struct {
 }
 
 // rotateShim rolls a marked shim target at the process boundary where a fresh
-// fd 3 is being requested. The retiring shim's duplicated descriptor stays on
-// generation .1 while the replacement inherits the fresh current descriptor.
+// fd 3 is being requested, and answers whether this process rolled it. The
+// retiring shim's duplicated descriptor stays on generation .1 while the
+// replacement inherits the fresh current descriptor.
 //
 // After a roll that did not finish, the replacement shim inherits the file the
 // sink is on. The target stays marked for the next process boundary, and the hard
@@ -575,18 +580,19 @@ func (s *sink) rotateShim() (bool, error) {
 	if err := s.verifyLinkLocked("shim process roll"); err != nil {
 		return false, err
 	}
-	rolled, err := s.rollLocked("roll at process replacement the shim log target")
+	outcome, err := s.rollLocked("roll at process replacement the shim log target")
 	if err != nil {
 		return false, err
 	}
-	s.rotatePending = !rolled
+	stayed := outcome == logging.RollStayed
+	s.rotatePending = stayed
 	s.hardAt = hardCap(s.cap)
-	if !rolled {
+	if stayed {
 		s.hardAt = max(s.hardAt, s.size+logging.RollRetryDistance(s.cap))
 	}
 	s.hardCeiling = false
 	s.hardReported = false
-	return rolled, nil
+	return outcome == logging.RollMade, nil
 }
 
 // repointAfterRollLocked atomically refreshes the canonical link after the
@@ -695,6 +701,9 @@ func (s *sink) close() error {
 		// behind them for a file that will not be there to take it.
 		s.fold.Close()
 	}
+	// A roll that failed is no failure of this close. Its report is recorded as
+	// an open sink's is, by whoever wrote last or let the sink go (takeRolls).
+	s.closedRolls = s.file.TakeRollReports()
 	err := s.file.Close()
 	s.file = nil
 	s.closed = true

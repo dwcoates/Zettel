@@ -2,8 +2,8 @@ package dlog
 
 // rollfailure.go -- WHAT A ROLL THAT DID NOT GO AS A ROLL DOES LEAVES TO RECORD.
 // The file it stopped on goes on taking records (zettel/logging roll.go) and
-// keeps a report. Whoever wrote to a file or aged it takes its reports, holding
-// no lock, and records them on its own goroutine.
+// keeps a report. Whoever wrote to a file, aged it or closed it takes its reports,
+// holding no lock, and records them on its own goroutine.
 
 import (
 	"zettel/logging"
@@ -44,6 +44,21 @@ func (s *surfaces) recordRolls(log rollKeeper) int {
 	return failures
 }
 
+// letGo closes the sinks of ws, which is out of the surfaces' map, and records
+// what they kept of their rolls. The caller holds none of the package's locks.
+func (s *surfaces) letGo(ws *workspaceSinks) error {
+	err := closeWorkspace(ws)
+	s.recordSinkRolls(ws)
+	return err
+}
+
+// recordSinkRolls is recordRolls for every sink of ws.
+func (s *surfaces) recordSinkRolls(ws *workspaceSinks) {
+	for _, sk := range ws.sinks {
+		s.recordRolls(sk)
+	}
+}
+
 // rollLogger answers the logger of the records of log's rolls.
 func (s *surfaces) rollLogger(log rollKeeper) Logger {
 	sk, ok := log.(*sink)
@@ -72,18 +87,4 @@ func (d openDaemonLog) open(level string) lineFile {
 		}
 	}
 	return d.s.runLog.open(level)
-}
-
-// rollNow rolls file whatever its size, for an owner that decides when, and
-// answers whether the owner is on another file now. A roll that did not finish is
-// kept for recordRolls. An error is a file that refused what was held back from
-// it.
-func rollNow(file *logging.RotatingFile) (rolled bool, err error) {
-	held := file.File()
-	err = file.Roll()
-	if report, unfinished := logging.AsRollReport(err); unfinished {
-		file.Keep(report)
-		err = nil
-	}
-	return file.File() != held, err
 }

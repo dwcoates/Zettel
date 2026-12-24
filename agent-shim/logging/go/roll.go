@@ -145,13 +145,6 @@ const (
 	RollJoined
 )
 
-// Keep keeps a report for TakeRollReports: one an explicit Roll answered.
-func (r *RotatingFile) Keep(report RollReport) {
-	r.mu.Lock()
-	defer r.mu.Unlock()
-	r.kept = append(r.kept, report)
-}
-
 // KeepOwnStep keeps the report that the owner's own part of a roll that did take
 // place failed at step.
 func (r *RotatingFile) KeepOwnStep(step string, cause error) {
