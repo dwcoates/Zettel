@@ -184,7 +184,7 @@ make_stubs() {
     local bindir="$1"
     mkdir -p "$bindir"
     cat > "$bindir/pgrep" <<'EOF'
-#!/usr/bin/env bash
+#!/bin/bash
 # pgrep -f PATTERN — a hit only for the substring the test declared running.
 pattern="${2:-}"
 case "$pattern" in
@@ -193,7 +193,7 @@ esac
 exit 1
 EOF
     cat > "$bindir/ps" <<'EOF'
-#!/usr/bin/env bash
+#!/bin/bash
 # ps -o etime= -p PID
 echo "${FAKE_PROC_ETIME:-10:00}"
 EOF
@@ -221,22 +221,49 @@ run_required_report() { # ROOT SYSTEM -> stdout on $OUT, exit status in $RC
     OUT="$root/out.json"
 }
 
-# jq_get FILE PYTHON-EXPR — read the report with `d` bound to the parsed
-# document. Also the JSON-validity assertion: a malformed document makes every
-# query in the suite fail loudly rather than silently comparing empty strings.
-jq_get() {
-    python3 -c '
+# report_says EXPR WANT [EXPR WANT]... — return 0 when each python EXPR over the
+# report in $OUT (`d` the parsed document, `sysmap` its systems by name) prints
+# exactly WANT; otherwise name on stderr every one that does not. One read of the
+# document answers for all of them. Also the JSON-validity assertion: a malformed
+# document makes every case that reads it fail loudly rather than silently
+# comparing empty strings.
+report_says() {
+    python3 -I -S -c '
 import json, sys
-d = json.load(open(sys.argv[1]))
+path, *pairs = sys.argv[1:]
+if not pairs or len(pairs) % 2:
+    sys.exit("report_says: wants pairs of an expression and its answer")
+d = json.load(open(path))
 sysmap = {s["name"]: s for s in d["systems"]}
-print(eval(sys.argv[2]))
-' "$1" "$2"
+names = {"d": d, "sysmap": sysmap}
+wrong = 0
+for expr, want in zip(pairs[::2], pairs[1::2]):
+    got = str(eval(expr, names))
+    if got != want:
+        print(f"report_says: {expr} is {got}, want {want}", file=sys.stderr)
+        wrong = 1
+sys.exit(wrong)
+' "$OUT" "$@"
 }
 
+# PRISTINE — the one fixture every case starts from a copy of. Its bytes name no
+# path of their own (the fake git's files and the stubs are all relative to where
+# they stand), so a copy is a repository like any other.
+#
+# Built here, where `set -e` holds, and not by the first case to ask: bash drops
+# it inside $(...), so a step that failed there would leave half a fixture for
+# every later case.
+PRISTINE="$FAKE_GIT_BIN/pristine"
+make_repo "$PRISTINE"
+make_stubs "$PRISTINE/stubs"
+
+# new_root — print the directory of a fresh fixture. macOS clones the files
+# (cp -c) instead of writing them again.
 new_root() {
-    local root; root="$(mktemp -d "${TMPDIR:-/tmp}/tmp.XXXXXXXXXX")"
-    make_repo "$root"
-    make_stubs "$root/stubs"
+    local root copy=(cp -R)
+    root="$(mktemp -d "${TMPDIR:-/tmp}/tmp.XXXXXXXXXX")"
+    [ "$(uname)" != Darwin ] || copy=(cp -cR)
+    "${copy[@]}" "$PRISTINE/." "$root"
     printf '%s' "$root"
 }
 
@@ -271,12 +298,34 @@ t_missing_stamp_is_unknown() {
     local root; root="$(new_root)"
     run_report "$root"
     if [ "$RC" -eq 0 ] \
-       && [ "$(jq_get "$OUT" 'sysmap["daemon"]["deployed_sha"]')" = "None" ] \
-       && [ "$(jq_get "$OUT" 'sysmap["daemon"]["ready"]')" = "False" ] \
-       && [ "$(jq_get "$OUT" '"built-sha" in sysmap["daemon"]["error"]')" = "True" ]; then
+       && report_says 'sysmap["daemon"]["deployed_sha"]' "None" \
+                      'sysmap["daemon"]["ready"]' "False" \
+                      '"built-sha" in sysmap["daemon"]["error"]' "True"; then
         pass "a missing .built-sha stamp reports null and never guesses repo HEAD"
     else
         fail "a missing .built-sha stamp reports null and never guesses repo HEAD" \
+             "rc=$RC out: $(cat "$OUT") err: $(cat "$root/err.txt")"
+    fi
+    rm -rf "$root"
+}
+
+# --- 1a. a path that JSON must escape ----------------------------------------
+# The missing stamp's path is part of the error, and a home may hold any
+# character but NUL.
+t_an_error_naming_a_quoted_path_is_valid_json() {
+    local root home; root="$(new_root)"
+    home="$root/home/a \"b\" \\c"$'\t'"d"
+    set +e
+    HOME="$root/home" ZETTEL_HOME="$home" PATH="$root/stubs:$PATH" \
+        bash "$root/bin/readiness-report.sh" >"$root/out.json" 2>"$root/err.txt"
+    RC=$?
+    set -e
+    OUT="$root/out.json"
+    if [ "$RC" -eq 0 ] \
+       && report_says 'sysmap["learn"]["error"].split(";")[0]' "no .built-sha stamp at $home/bin/.learn.built-sha"; then
+        pass "an error naming a path with quotes, a backslash and a tab is valid JSON holding that path"
+    else
+        fail "an error naming a path with quotes, a backslash and a tab is valid JSON holding that path" \
              "rc=$RC out: $(cat "$OUT") err: $(cat "$root/err.txt")"
     fi
     rm -rf "$root"
@@ -289,9 +338,9 @@ t_current_stamp_is_ready() {
           "$(git_c "$root" log -1 --format=%H -- webapp proto)"
     stamp_tree "$root" webapp
     run_report "$root"
-    if [ "$(jq_get "$OUT" 'sysmap["webapp"]["commits_behind"]')" = "0" ] \
-       && [ "$(jq_get "$OUT" 'sysmap["webapp"]["minutes_behind"]')" = "0" ] \
-       && [ "$(jq_get "$OUT" 'sysmap["webapp"]["ready"]')" = "True" ]; then
+    if report_says 'sysmap["webapp"]["commits_behind"]' "0" \
+                   'sysmap["webapp"]["minutes_behind"]' "0" \
+                   'sysmap["webapp"]["ready"]' "True"; then
         pass "a stamp at the system's newest commit reports zero distance and ready"
     else
         fail "a stamp at the system's newest commit reports zero distance and ready" \
@@ -309,8 +358,8 @@ t_commits_behind_counts_only_own_system() {
     touch_system "$root" webapp "webapp change two"
     touch_system "$root" daemon "unrelated daemon change"
     run_report "$root"
-    if [ "$(jq_get "$OUT" 'sysmap["webapp"]["commits_behind"]')" = "2" ] \
-       && [ "$(jq_get "$OUT" 'sysmap["webapp"]["ready"]')" = "False" ]; then
+    if report_says 'sysmap["webapp"]["commits_behind"]' "2" \
+                   'sysmap["webapp"]["ready"]' "False"; then
         pass "commits_behind counts only commits touching the system's own pathspec"
     else
         fail "commits_behind counts only commits touching the system's own pathspec" \
@@ -328,7 +377,7 @@ t_minutes_behind_is_timestamp_delta() {
     run_report "$root"
     # The webapp seed is the 6th of 7 seeds and the seeds are an hour apart, so
     # the new commit (an hour past the 7th) sits exactly 2 hours after it.
-    if [ "$(jq_get "$OUT" 'sysmap["webapp"]["minutes_behind"]')" = "120" ]; then
+    if report_says 'sysmap["webapp"]["minutes_behind"]' "120"; then
         pass "minutes_behind is the commit-timestamp delta between deployed and source"
     else
         fail "minutes_behind is the commit-timestamp delta between deployed and source" \
@@ -344,8 +393,8 @@ t_dirty_stamp_flagged_and_still_measured() {
     stamp "$root/webapp/dist/.built-sha" "$behind-dirty"
     touch_system "$root" webapp "webapp change"
     run_report "$root"
-    if [ "$(jq_get "$OUT" 'sysmap["webapp"]["deployed_dirty"]')" = "True" ] \
-       && [ "$(jq_get "$OUT" 'sysmap["webapp"]["commits_behind"]')" = "1" ]; then
+    if report_says 'sysmap["webapp"]["deployed_dirty"]' "True" \
+                   'sysmap["webapp"]["commits_behind"]' "1"; then
         pass "a dirty stamp is flagged and still measured against its own sha"
     else
         fail "a dirty stamp is flagged and still measured against its own sha" \
@@ -362,9 +411,9 @@ t_unknown_deployed_revision_errors_per_system() {
     stamp "$root/webapp/dist/.built-sha" "0123456789012345678901234567890123456789"
     run_report "$root"
     if [ "$RC" -eq 0 ] \
-       && [ "$(jq_get "$OUT" 'sysmap["webapp"]["commits_behind"]')" = "None" ] \
-       && [ "$(jq_get "$OUT" '"not present in this checkout" in sysmap["webapp"]["error"]')" = "True" ] \
-       && [ "$(jq_get "$OUT" 'len(d["systems"])')" = "$systems" ]; then
+       && report_says 'sysmap["webapp"]["commits_behind"]' "None" \
+                      '"not present in this checkout" in sysmap["webapp"]["error"]' "True" \
+                      'len(d["systems"])' "$systems"; then
         pass "a stamp naming an unknown revision errors that system only, exit stays 0"
     else
         fail "a stamp naming an unknown revision errors that system only, exit stays 0" \
@@ -384,12 +433,26 @@ t_proto_commit_stales_the_systems_that_compile_from_it() {
     # build reads none of it (the shim-lock speaks no wire, the launcher reads
     # only proto/gen/swift, the shim and the webapp import none of it here), so
     # a proto regeneration genuinely cannot stale them.
-    if [ "$(jq_get "$OUT" "sorted(s['name'] for s in d['systems'] if s['source_sha'] == '$want')")" \
-         = "['daemon', 'learn', 'shim-claude-sidecar', 'shim-store', 'zettel-chessboard', 'zettel-login', 'zettel-newsdigest', 'zettel-resources', 'zettel-watcher', 'zettel-wifi']" ]; then
+    if report_says "sorted(s['name'] for s in d['systems'] if s['source_sha'] == '$want')" "['daemon', 'learn', 'shim-claude-sidecar', 'shim-store', 'zettel-chessboard', 'zettel-login', 'zettel-newsdigest', 'zettel-resources', 'zettel-watcher', 'zettel-wifi']"; then
         pass "a proto commit becomes the source revision of exactly the systems that compile from it"
     else
         fail "a proto commit becomes the source revision of exactly the systems that compile from it" \
              "want=$want out: $(cat "$OUT")"
+    fi
+    rm -rf "$root"
+}
+
+# --- 7'. go is asked once for a module's commands ---------------------------
+t_go_is_asked_once_for_the_commands_of_one_module() {
+    local root asked; root="$(new_root)"
+    FAKE_GO_LOG="$root/go.log" run_report "$root"
+    asked="$(grep -c 'cmd/zettel' "$root/go.log" || true)"
+    if [ "$RC" -eq 0 ] && [ "$asked" -eq 1 ] &&
+           grep -qxF 'list -deps ./cmd/zettel ./cmd/zettel-wifi ./cmd/zettel-watcher ./cmd/zettel-login ./cmd/zettel-chessboard ./cmd/zettel-newsdigest ./cmd/zettel-resources' "$root/go.log"; then
+        pass "go is asked once for the seven systems that are commands of the daemon's module"
+    else
+        fail "go is asked once for the seven systems that are commands of the daemon's module" \
+             "rc=$RC asked: $(cat "$root/go.log") err: $(cat "$root/err.txt")"
     fi
     rm -rf "$root"
 }
@@ -411,8 +474,8 @@ t_runner_roster_commit_stales_only_the_daemon() {
     git_c "$root" commit -qm "roster change"
     local roster; roster="$(head_sha "$root")"
     run_report "$root"
-    if [ "$(jq_get "$OUT" 'sysmap["daemon"]["source_sha"]')" = "$roster" ] \
-       && [ "$(jq_get "$OUT" "any(s['source_sha'] == '$roster' for s in d['systems'] if s['name'] not in ('daemon', 'zettel-wifi', 'zettel-watcher', 'zettel-login', 'zettel-chessboard', 'zettel-newsdigest', 'zettel-resources'))")" = "False" ]; then
+    if report_says 'sysmap["daemon"]["source_sha"]' "$roster" \
+                   "any(s['source_sha'] == '$roster' for s in d['systems'] if s['name'] not in ('daemon', 'zettel-wifi', 'zettel-watcher', 'zettel-login', 'zettel-chessboard', 'zettel-newsdigest', 'zettel-resources'))" "False"; then
         pass "a roster commit is the daemon's source revision and no other system's"
     else
         fail "a roster commit is the daemon's source revision and no other system's" \
@@ -436,7 +499,7 @@ t_proto_review_artifact_commit_stales_nothing() {
     run_report "$root"
     local draft; draft="$(head_sha "$root")"
     if [ "$draft" != "$before" ] \
-       && [ "$(jq_get "$OUT" "any(s['source_sha'] == '$draft' for s in d['systems'])")" = "False" ]; then
+       && report_says "any(s['source_sha'] == '$draft' for s in d['systems'])" "False"; then
         pass "a draft/sketch-only commit advances no system's source revision"
     else
         fail "a draft/sketch-only commit advances no system's source revision" \
@@ -457,9 +520,9 @@ t_daemon_binary_newer_than_process_is_stale() {
     RC=$?
     set -e
     OUT="$root/out.json"
-    if [ "$(jq_get "$OUT" 'sysmap["daemon"]["running"]["pid"]')" = "999" ] \
-       && [ "$(jq_get "$OUT" 'sysmap["daemon"]["running"]["stale_binary"]')" = "True" ] \
-       && [ "$(jq_get "$OUT" 'sysmap["daemon"]["ready"]')" = "False" ]; then
+    if report_says 'sysmap["daemon"]["running"]["pid"]' "999" \
+                   'sysmap["daemon"]["running"]["stale_binary"]' "True" \
+                   'sysmap["daemon"]["ready"]' "False"; then
         pass "a daemon process older than its binary is stale, and not ready"
     else
         fail "a daemon process older than its binary is stale, and not ready" \
@@ -482,12 +545,75 @@ t_daemon_started_after_binary_is_fresh() {
     RC=$?
     set -e
     OUT="$root/out.json"
-    if [ "$(jq_get "$OUT" 'sysmap["daemon"]["running"]["stale_binary"]')" = "False" ] \
-       && [ "$(jq_get "$OUT" 'sysmap["daemon"]["ready"]')" = "True" ]; then
+    if report_says 'sysmap["daemon"]["running"]["stale_binary"]' "False" \
+                   'sysmap["daemon"]["ready"]' "True"; then
         pass "a daemon process started after its binary was written is not stale"
     else
         fail "a daemon process started after its binary was written is not stale" \
              "rc=$RC out: $(cat "$OUT") err: $(cat "$root/err.txt")"
+    fi
+    rm -rf "$root"
+}
+
+# --- 9b. an elapsed time that is no time ends the report --------------------
+# The gate must not pass, and no document may read as a whole one, however ps
+# answers: an arithmetic error on it once left the loop over the systems and
+# passed the gate on an empty report.
+unreadable_etime_fails() { # NAME ETIME ARG...
+    local name="$1" etime="$2" root rc=0; shift 2
+    root="$(new_root)"
+    HOME="$root/home" ZETTEL_HOME="$root/home/Zettel Home" PATH="$root/stubs:$PATH" \
+        FAKE_PROC_MATCH="zettel" FAKE_PROC_PID=1002 FAKE_PROC_ETIME="$etime" \
+        bash "$root/bin/readiness-report.sh" "$@" >"$root/out.json" 2>"$root/err.txt" || rc=$?
+    if [ "$rc" -eq 1 ] \
+       && grep -qF "ps gives pid 1002 an elapsed time of \"$etime\"" "$root/err.txt" \
+       && ! python3 -c 'import json, sys; json.load(open(sys.argv[1]))' "$root/out.json" 2>/dev/null; then
+        pass "$name"
+    else
+        fail "$name" "rc=$rc out: $(cat "$root/out.json") err: $(cat "$root/err.txt")"
+    fi
+    rm -rf "$root"
+}
+t_an_unreadable_elapsed_time_fails_the_gate() {
+    unreadable_etime_fails "a negative elapsed time fails the gate" "00:-3" --require-ready daemon
+}
+t_an_unreadable_elapsed_time_ends_the_report() {
+    unreadable_etime_fails "an elapsed time with no number ends the report" "-"
+}
+
+# --- 9c. neither is a commit time or a file time that is no number ----------
+# stub_program_answer ROOT PROGRAM MATCH ANSWER — PROGRAM prints ANSWER when its
+# arguments hold MATCH, and is itself for every other call.
+stub_program_answer() {
+    local real; real="$(command -v "$2")"
+    printf '#!/bin/bash\ncase "$*" in *%q*) printf "%%s\\n" %q; exit 0 ;; esac\nexec %q "$@"\n' \
+        "$3" "$4" "$real" > "$1/stubs/$2"
+    chmod +x "$1/stubs/$2"
+}
+t_an_unreadable_commit_time_ends_the_report() {
+    local root; root="$(new_root)"
+    stamp "$root/daemon/bin/.built-sha" "$(head_sha "$root")"
+    touch_system "$root" daemon "daemon change"
+    stub_program_answer "$root" git "show -s --format=%ct" "1700000000 1700000001"
+    run_report "$root"
+    if [ "$RC" -eq 1 ] \
+       && grep -qF 'is "1700000000 1700000001", which is not a number' "$root/err.txt"; then
+        pass "a commit time that is no number ends the report"
+    else
+        fail "a commit time that is no number ends the report" "rc=$RC err: $(cat "$root/err.txt")"
+    fi
+    rm -rf "$root"
+}
+t_an_unreadable_binary_time_ends_the_report() {
+    local root; root="$(new_root)"
+    echo binary > "$root/daemon/bin/zettel"
+    stub_program_answer "$root" stat "daemon/bin/zettel" ""
+    FAKE_PROC_MATCH="zettel" run_report "$root"
+    if [ "$RC" -eq 1 ] \
+       && grep -qF 'daemon/bin/zettel is "", which is not a number' "$root/err.txt"; then
+        pass "a binary's modification time that is no number ends the report"
+    else
+        fail "a binary's modification time that is no number ends the report" "rc=$RC err: $(cat "$root/err.txt")"
     fi
     rm -rf "$root"
 }
@@ -517,8 +643,8 @@ t_service_fingerprint_mismatch_is_stale() {
     RC=$?
     set -e
     OUT="$root/out.json"
-    if [ "$(jq_get "$OUT" 'sysmap["shim-store"]["running"]["stale_binary"]')" = "True" ] \
-       && [ "$(jq_get "$OUT" 'sysmap["shim-store"]["ready"]')" = "False" ]; then
+    if report_says 'sysmap["shim-store"]["running"]["stale_binary"]' "True" \
+                   'sysmap["shim-store"]["ready"]' "False"; then
         pass "a service whose build report names another binary than the installed one is stale"
     else
         fail "a service whose build report names another binary than the installed one is stale" \
@@ -539,8 +665,8 @@ t_launcher_is_reported_on_macos_from_its_stamps() {
     stamp "$cache/.Zettel.app.built-sha" "$(head_sha "$root")"
     stamp_tree "$root" launcher
     run_report "$root"
-    if [ "$(jq_get "$OUT" 'sysmap["launcher"]["ready"]')" = "True" ] \
-       && [ "$(jq_get "$OUT" 'sysmap["launcher"]["deployed_sha"]')" = "$(head_sha "$root")" ]; then
+    if report_says 'sysmap["launcher"]["ready"]' "True" \
+                   'sysmap["launcher"]["deployed_sha"]' "$(head_sha "$root")"; then
         pass "the launcher is reported from its .Zettel.app stamps"
     else
         fail "the launcher is reported from its .Zettel.app stamps" "rc=$RC out: $(cat "$OUT") err: $(cat "$root/err.txt")"
@@ -564,8 +690,8 @@ t_service_fingerprint_match_is_fresh() {
     RC=$?
     set -e
     OUT="$root/out.json"
-    if [ "$(jq_get "$OUT" 'sysmap["shim-store"]["running"]["stale_binary"]')" = "False" ] \
-       && [ "$(jq_get "$OUT" 'sysmap["shim-store"]["ready"]')" = "True" ]; then
+    if report_says 'sysmap["shim-store"]["running"]["stale_binary"]' "False" \
+                   'sysmap["shim-store"]["ready"]' "True"; then
         pass "a live service whose build report is the installed binary's hash is not stale"
     else
         fail "a live service whose build report is the installed binary's hash is not stale" \
@@ -578,8 +704,8 @@ t_service_fingerprint_match_is_fresh() {
 t_processless_systems_report_null_running() {
     local root; root="$(new_root)"
     run_report "$root"
-    if [ "$(jq_get "$OUT" 'sysmap["shim"]["running"]')" = "None" ] \
-       && [ "$(jq_get "$OUT" 'sysmap["webapp"]["running"]')" = "None" ]; then
+    if report_says 'sysmap["shim"]["running"]' "None" \
+                   'sysmap["webapp"]["running"]' "None"; then
         pass "shim and webapp report a null running process rather than a fabricated one"
     else
         fail "shim and webapp report a null running process rather than a fabricated one" \
@@ -592,7 +718,7 @@ t_processless_systems_report_null_running() {
 t_elisp_is_not_reported() {
     local root; root="$(new_root)"
     run_report "$root"
-    if [ "$(jq_get "$OUT" '"elisp" in sysmap')" = "False" ]; then
+    if report_says '"elisp" in sysmap' "False"; then
         pass "elisp is deliberately absent from the systems list"
     else
         fail "elisp is deliberately absent from the systems list" "out: $(cat "$OUT")"
@@ -649,9 +775,9 @@ t_required_ready_gate_passes_with_revisions() {
     stamp_tree "$root" webapp
     run_required_report "$root" webapp
     if [ "$RC" -eq 0 ] \
-       && [ "$(jq_get "$OUT" 'd["gate"]["ready"]')" = "True" ] \
-       && [ "$(jq_get "$OUT" 'd["gate"]["deployed_sha"]')" = "$sha" ] \
-       && [ "$(jq_get "$OUT" 'd["gate"]["source_sha"]')" = "$sha" ]; then
+       && report_says 'd["gate"]["ready"]' "True" \
+                      'd["gate"]["deployed_sha"]' "$sha" \
+                      'd["gate"]["source_sha"]' "$sha"; then
         pass "a current required system passes with both revisions in the structured gate"
     else
         fail "a current required system passes with both revisions in the structured gate" \
@@ -670,10 +796,10 @@ t_required_ready_gate_fails_with_revisions_on_drift() {
     source="$(head_sha "$root")"
     run_required_report "$root" webapp
     if [ "$RC" -eq 3 ] \
-       && [ "$(jq_get "$OUT" 'd["gate"]["ready"]')" = "False" ] \
-       && [ "$(jq_get "$OUT" 'd["gate"]["deployed_sha"]')" = "$deployed" ] \
-       && [ "$(jq_get "$OUT" 'd["gate"]["source_sha"]')" = "$source" ] \
-       && [ "$(jq_get "$OUT" '"built from source revision" in d["gate"]["error"]')" = "True" ]; then
+       && report_says 'd["gate"]["ready"]' "False" \
+                      'd["gate"]["deployed_sha"]' "$deployed" \
+                      'd["gate"]["source_sha"]' "$source" \
+                      '"built from source revision" in d["gate"]["error"]' "True"; then
         pass "a drifting required system exits nonzero with both revisions in valid JSON"
     else
         fail "a drifting required system exits nonzero with both revisions in valid JSON" \
@@ -699,9 +825,9 @@ t_source_tree_drift_is_not_ready() {
     stamp_tree "$root" webapp
     touch_system "$root" webapp "webapp source moved on"
     run_report "$root"
-    if [ "$(jq_get "$OUT" 'sysmap["webapp"]["source_tree_stale"]')" = "True" ] \
-       && [ "$(jq_get "$OUT" 'sysmap["webapp"]["ready"]')" = "False" ] \
-       && [ "$(jq_get "$OUT" '"built from source revision" in sysmap["webapp"]["error"]')" = "True" ]; then
+    if report_says 'sysmap["webapp"]["source_tree_stale"]' "True" \
+                   'sysmap["webapp"]["ready"]' "False" \
+                   '"built from source revision" in sysmap["webapp"]["error"]' "True"; then
         pass "a source set that moved past the artifact's stamp is not ready"
     else
         fail "a source set that moved past the artifact's stamp is not ready" \
@@ -726,9 +852,9 @@ t_reverted_change_is_ready_though_commits_behind() {
     stamp "$root/webapp/dist/.built-sha" "$deployed"
     stamp_tree "$root" webapp
     run_report "$root"
-    if [ "$(jq_get "$OUT" 'sysmap["webapp"]["commits_behind"]')" = "2" ] \
-       && [ "$(jq_get "$OUT" 'sysmap["webapp"]["source_tree_stale"]')" = "False" ] \
-       && [ "$(jq_get "$OUT" 'sysmap["webapp"]["ready"]')" = "True" ]; then
+    if report_says 'sysmap["webapp"]["commits_behind"]' "2" \
+                   'sysmap["webapp"]["source_tree_stale"]' "False" \
+                   'sysmap["webapp"]["ready"]' "True"; then
         pass "a change and its revert are reported as distance but do not fail readiness"
     else
         fail "a change and its revert are reported as distance but do not fail readiness" \
@@ -746,8 +872,8 @@ t_dirty_tree_is_flagged_but_still_ready() {
     stamp_tree "$root" webapp
     echo "uncommitted" >> "$root/webapp/src/main.ts"
     run_report "$root"
-    if [ "$(jq_get "$OUT" 'sysmap["webapp"]["source_dirty"]')" = "True" ] \
-       && [ "$(jq_get "$OUT" 'sysmap["webapp"]["ready"]')" = "True" ]; then
+    if report_says 'sysmap["webapp"]["source_dirty"]' "True" \
+                   'sysmap["webapp"]["ready"]' "True"; then
         pass "an uncommitted edit is flagged as dirty without failing readiness"
     else
         fail "an uncommitted edit is flagged as dirty without failing readiness" \
@@ -762,9 +888,9 @@ t_missing_source_tree_stamp_is_not_ready() {
     local root; root="$(new_root)"
     stamp "$root/webapp/dist/.built-sha" "$(head_sha "$root")"
     run_report "$root"
-    if [ "$(jq_get "$OUT" 'sysmap["webapp"]["built_tree"]')" = "None" ] \
-       && [ "$(jq_get "$OUT" 'sysmap["webapp"]["ready"]')" = "False" ] \
-       && [ "$(jq_get "$OUT" '"source-tree" in sysmap["webapp"]["error"]')" = "True" ]; then
+    if report_says 'sysmap["webapp"]["built_tree"]' "None" \
+                   'sysmap["webapp"]["ready"]' "False" \
+                   '"source-tree" in sysmap["webapp"]["error"]' "True"; then
         pass "a built-sha with no .source-tree beside it is not ready"
     else
         fail "a built-sha with no .source-tree beside it is not ready" \
@@ -892,6 +1018,7 @@ t_bounce_unparseable_report_is_stale_and_warns() {
 
 readiness_group_build_distance() {
     t_missing_stamp_is_unknown
+    t_an_error_naming_a_quoted_path_is_valid_json
     t_current_stamp_is_ready
     t_commits_behind_counts_only_own_system
     t_minutes_behind_is_timestamp_delta
@@ -900,6 +1027,7 @@ readiness_group_build_distance() {
 }
 
 readiness_group_inputs() {
+    t_go_is_asked_once_for_the_commands_of_one_module
     t_proto_commit_stales_the_systems_that_compile_from_it
     t_runner_roster_commit_stales_only_the_daemon
     t_proto_review_artifact_commit_stales_nothing
@@ -908,6 +1036,10 @@ readiness_group_inputs() {
 readiness_group_processes() {
     t_daemon_binary_newer_than_process_is_stale
     t_daemon_started_after_binary_is_fresh
+    t_an_unreadable_elapsed_time_fails_the_gate
+    t_an_unreadable_elapsed_time_ends_the_report
+    t_an_unreadable_commit_time_ends_the_report
+    t_an_unreadable_binary_time_ends_the_report
     t_service_fingerprint_mismatch_is_stale
     t_service_fingerprint_match_is_fresh
     t_launcher_is_reported_on_macos_from_its_stamps

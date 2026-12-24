@@ -423,6 +423,105 @@ test_the_resource_manager_id_is_its_own_closure_and_not_the_daemons() {
         "$root" zettel-resources daemon/cmd/zettel-resources/main.go
 }
 
+# --- several commands of one module, listed together
+
+DAEMON_MODULE_SYSTEMS=(daemon zettel-wifi zettel-watcher zettel-login zettel-chessboard zettel-newsdigest zettel-resources)
+
+# source_sets ROOT REL NAME... — each system's source set, its files sorted.
+source_sets() {
+    local root="$1" rel="$2" name
+    shift 2
+    for name in "$@"; do
+        printf '== %s\n' "$name"
+        deploy_stamp_system_files "$name" "$root" "$rel" | sort || echo "no source set"
+    done
+}
+
+# forbid_go — from here on a call of go fails, and go_was_asked says there was one.
+forbid_go() { rm -f "$TMP/go-asked"; go() { : > "$TMP/go-asked"; return 1; }; }
+go_was_asked() { [ -e "$TMP/go-asked" ]; }
+
+test_go_commands_listed_together_have_the_sets_they_have_alone() {
+    local root rel alone together bad=""
+    for rel in "" module; do
+        root="$(mktemp -d "$TMP/together.XXXXXX")"
+        go_fixture "$root${rel:+/$rel}"
+        alone="$(source_sets "$root" "$rel" "${DAEMON_MODULE_SYSTEMS[@]}")"
+        together="$(deploy_stamp_list_go_together "$root" "$rel" shim webapp "${DAEMON_MODULE_SYSTEMS[@]}" shim-store
+            forbid_go
+            source_sets "$root" "$rel" "${DAEMON_MODULE_SYSTEMS[@]}")"
+        { [ "$(grep -c '^==' <<<"$alone")" -eq 7 ] && [ "$(grep -c 'internal/wifi/wifi.go' <<<"$alone")" -eq 1 ] && [ "$together" = "$alone" ] && ! go_was_asked; } ||
+            bad="$bad [module at '$rel': alone $alone together $together]"
+    done
+    if [ -z "$bad" ]; then
+        pass "go: commands listed together each have the source set they have alone, and go is not asked again"
+    else
+        fail "go: commands listed together each have the source set they have alone, and go is not asked again" "$bad"
+    fi
+}
+
+# Listed in the workspace, the joint listing would count every module as a main
+# one and give each command the go.sum of the modules it imports.
+test_go_commands_listed_together_in_a_workspace_have_the_sets_they_have_alone() {
+    local root alone together
+    root="$(new_go_fixture)"
+    write "$root" proto/gen/go/go.sum ''
+    write "$root" daemon/go.mod 'module zettel/daemon
+
+go 1.24.0
+
+require zettel/proto v0.0.0
+
+replace zettel/proto => ../proto/gen/go'
+    write "$root" daemon/internal/loginpty/loginpty.go 'package loginpty
+
+import "zettel/proto/a"
+
+var L = a.A'
+    alone="$(source_sets "$root" "" daemon zettel-login)"
+    write "$root" go.work 'go 1.24.0
+
+use (
+	./daemon
+	./proto/gen/go
+)'
+    together="$(unset GOWORK; export GOFLAGS=''
+        deploy_stamp_list_go_together "$root" "" daemon zettel-login
+        forbid_go
+        source_sets "$root" "" daemon zettel-login)"
+    if [ "$together" = "$alone" ] && ! go_was_asked && grep -q '^proto/gen/go/a/a.go$' <<<"$together"; then
+        pass "go: a workspace around the module changes no set of the commands listed together"
+    else
+        fail "go: a workspace around the module changes no set of the commands listed together" "alone: $alone" "together: $together"
+    fi
+}
+
+test_a_broken_command_costs_no_other_command_its_source_set() {
+    local root alone together
+    root="$(new_go_fixture)"
+    printf 'package main\n\nimport "zettel/does/not/exist"\n\nfunc main() { exist.X() }\n' > "$root/daemon/cmd/zettel-login/main.go"
+    alone="$(source_sets "$root" "" daemon zettel-login zettel-wifi 2>/dev/null)"
+    together="$(deploy_stamp_list_go_together "$root" "" daemon zettel-login zettel-wifi
+        source_sets "$root" "" daemon zettel-login zettel-wifi 2>/dev/null)"
+    if [ "$together" = "$alone" ] && grep -q 'internal/wifi/wifi.go' <<<"$together" && grep -q '^no source set$' <<<"$together"; then
+        pass "go: a command that cannot be listed leaves the others of its module their own sets"
+    else
+        fail "go: a command that cannot be listed leaves the others of its module their own sets" "alone: $alone" "together: $together"
+    fi
+}
+
+test_only_systems_that_share_a_module_are_listed_together() {
+    local root got
+    root="$(new_go_fixture)"
+    got="$(forbid_go; deploy_stamp_list_go_together "$root" "" daemon shim-store learn shim webapp launcher no-such-system
+        printf '%s' "${#DEPLOY_STAMP_GO_SETS[@]}")"
+    if [ "$got" = 0 ] && ! go_was_asked; then
+        pass "go: a system alone in its module is left to its own listing"
+    else
+        fail "go: a system alone in its module is left to its own listing" "got: $got"
+    fi
+}
+
 test_go_target_whose_files_cannot_be_listed_has_no_source_set() {
     local root; root="$(new_go_fixture)"
     printf 'package main\n\nimport "zettel/does/not/exist"\n\nfunc main() { exist.X() }\n' > "$root/learn/main.go"
@@ -651,14 +750,77 @@ test_deploy_stamp_hash_is_the_first_40_hex_of_the_sha256() {
 }
 
 test_deploy_stamp_hash_is_the_one_stamp_digest() {
-    # Every id a stamp records is hashed by deploy_stamp_hash: no script that
-    # writes or computes one spells the digest out for itself.
+    # Every digest a stamp or a report is compared by comes from load_sha256: no
+    # other line of these scripts starts a sha256 program or cuts a digest short.
     local hits
-    hits="$(grep -n 'cut -c1-40' "$THIS_DIR/lib-deploy-stamp.sh" "$THIS_DIR/build-frontend.sh" | grep -v '^[^:]*lib-deploy-stamp.sh:[0-9]*:    { shasum -a 256 2>/dev/null || sha256sum; } | cut -c1-40$' || true)"
+    hits="$(awk '
+        FNR == 1 { inside = 0 }
+        /^load_(sha256|stamp_hash)\(\) \{/ { inside = 1 }
+        /^\}/ { inside = 0 }
+        /^[ \t]*#/ || /^DEPLOY_STAMP_SYSTEM_SHA256SUM=/ { next }
+        !inside && /shasum|sha256sum|cut -c1-40|:0:40\}/ { print FILENAME ":" FNR ": " $0 }
+    ' "$THIS_DIR/lib-deploy-stamp.sh" "$THIS_DIR/build-frontend.sh" "$THIS_DIR/readiness-report.sh")"
     if [ -z "$hits" ]; then
-        pass "hash: the stamp ids of lib-deploy-stamp.sh and build-frontend.sh are all hashed by deploy_stamp_hash"
+        pass "hash: the stamp ids of the build and the readiness report are all hashed by the one digest"
     else
-        fail "hash: the stamp ids of lib-deploy-stamp.sh and build-frontend.sh are all hashed by deploy_stamp_hash" "hand-rolled digests: $hits"
+        fail "hash: the stamp ids of the build and the readiness report are all hashed by the one digest" "hand-rolled digests: $hits"
+    fi
+}
+
+test_the_digest_is_the_same_without_the_systems_own_program() {
+    local with without
+    with="$(printf 'abc' | deploy_stamp_hash)"
+    without="$(DEPLOY_STAMP_SYSTEM_SHA256SUM="$TMP/none"; printf 'abc' | deploy_stamp_hash)"
+    if [ -n "$with" ] && [ "$with" = "$without" ]; then
+        pass "hash: a machine without /sbin/sha256sum computes the same digest"
+    else
+        fail "hash: a machine without /sbin/sha256sum computes the same digest" "with: $with" "without: $without"
+    fi
+}
+
+test_a_digest_program_that_fails_leaves_no_id() {
+    local rc=0 got
+    printf '#!/bin/sh\nexit 3\n' > "$TMP/failing-sum"; chmod +x "$TMP/failing-sum"
+    got="$(DEPLOY_STAMP_SYSTEM_SHA256SUM="$TMP/failing-sum"; printf 'abc' | deploy_stamp_hash)" || rc=$?
+    if [ "$rc" -ne 0 ] && [ -z "$got" ]; then
+        pass "hash: a digest program that fails is a failure, never an empty id"
+    else
+        fail "hash: a digest program that fails is a failure, never an empty id" "rc=$rc got=$got"
+    fi
+}
+
+test_load_stamp_keeps_nothing_of_the_stamp_before() {
+    local bad=""
+    printf 'abc-dirty\nmore\n' > "$TMP/stamp"; : > "$TMP/empty-stamp"
+    { load_stamp "$TMP/stamp" && [ "$DEPLOY_STAMP_VALUE" = abc-dirty ]; } || bad="$bad first-line"
+    { ! load_stamp "$TMP/empty-stamp" && [ -z "$DEPLOY_STAMP_VALUE" ]; } || bad="$bad empty"
+    load_stamp "$TMP/stamp"
+    { ! load_stamp "$TMP/no-such-stamp" && [ -z "$DEPLOY_STAMP_VALUE" ]; } || bad="$bad missing"
+    if [ -z "$bad" ]; then
+        pass "stamp: a stamp's value is its first line, and a missing or empty one leaves none behind"
+    else
+        fail "stamp: a stamp's value is its first line, and a missing or empty one leaves none behind" "wrong:$bad"
+    fi
+}
+
+test_two_ids_share_a_base_but_for_the_dirty_marker() {
+    if source_trees_share_base abc abc-dirty && source_trees_share_base abc-dirty abc && ! source_trees_share_base abc abd-dirty; then
+        pass "stamp: two ids share a base exactly when they differ in the dirty marker alone"
+    else
+        fail "stamp: two ids share a base exactly when they differ in the dirty marker alone"
+    fi
+}
+
+test_a_split_piece_is_never_read_as_a_glob() {
+    local bad=""
+    deploy_stamp_split $'\n' $'/*\n\na b\n[x]'
+    [ "${#DEPLOY_STAMP_SPLIT[@]}|${DEPLOY_STAMP_SPLIT[*]}" = '3|/* a b [x]' ] || bad="$bad pieces(${DEPLOY_STAMP_SPLIT[*]})"
+    case "$-" in *f*) bad="$bad globbing-left-off" ;; esac
+    (set -f; deploy_stamp_split $'\n' a; case "$-" in *f*) ;; *) exit 1 ;; esac) || bad="$bad globbing-turned-on"
+    if [ -z "$bad" ]; then
+        pass "split: pieces are taken as written, and globbing is left as it was"
+    else
+        fail "split: pieces are taken as written, and globbing is left as it was" "$bad"
     fi
 }
 

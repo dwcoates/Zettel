@@ -138,9 +138,9 @@ backend "$w/checkout/agent-shim/claude/shim/dist/main.js" obeys; shim="$PID"
 backend "$w/cache/zettel/bin/shim-lock" obeys; lock="$PID"
 run "$w"; status=$?
 [ "$status" -eq 0 ] && pass "a bounce exits 0" || fail "a bounce exited $status: $(cat "$w/out")"
-asked_to_leave "$w/checkout/daemon/bin/zettel" "$daemon" && pass "the daemon is stopped by its SIGTERM" || fail "the daemon survived"
-asked_to_leave "$w/checkout/agent-shim/claude/shim/dist/main.js" "$shim" && pass "the shims are stopped by their SIGTERM" || fail "a shim survived"
-asked_to_leave "$w/cache/zettel/bin/shim-lock" "$lock" && pass "the shim locks are stopped by their SIGTERM" || fail "a shim lock survived"
+asked_to_leave "$w/checkout/daemon/bin/zettel" "$daemon" && pass "the daemon is stopped by its SIGTERM" || fail "the daemon got no SIGTERM or outlived it: $(cat "$w/out")"
+asked_to_leave "$w/checkout/agent-shim/claude/shim/dist/main.js" "$shim" && pass "the shims are stopped by their SIGTERM" || fail "a shim got no SIGTERM or outlived it: $(cat "$w/out")"
+asked_to_leave "$w/cache/zettel/bin/shim-lock" "$lock" && pass "the shim locks are stopped by their SIGTERM" || fail "a shim lock got no SIGTERM or outlived it: $(cat "$w/out")"
 grep -q "killing" "$w/out" && fail "a backend that leaves within the grace was killed: $(cat "$w/out")" ||
     pass "nothing that leaves within the grace is killed"
 
