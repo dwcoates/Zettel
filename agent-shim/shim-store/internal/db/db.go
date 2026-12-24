@@ -997,6 +997,16 @@ var lineageIndexes = []struct{ name, ddl string }{
 // as Go instead (`backfillRows`): SQL cannot open a frame, so the rows are
 // read and decoded in the same transaction as the create. It runs exactly when
 // a SQL backfill would.
+//
+// A BUILD THAT DOES NOT KNOW A TABLE KEEPS THE DATABASE, and leaves the table
+// alone. A failed deploy puts the previous build back onto a database the new
+// one has already added its table to, and recreating the database there would
+// lose every stream-plane row. So two things must hold of every table added
+// here, and adding one is the moment to check them:
+//   - the build before it must read and write the other tables correctly
+//     without it, whatever the new build had already stored in them;
+//   - its own reader must survive rows written while an older build ran. The
+//     table is on disk by then, so its backfill does not run a second time.
 var inPlaceTables = []struct {
 	name, ddl, backfill string
 	backfillRows        func(context.Context, *sql.Tx) error
@@ -1118,26 +1128,42 @@ func (e *indexMigrationError) Unwrap() error { return e.err }
 // compared against what is on disk so a database carrying the RIGHT version
 // stamp on the WRONG shape — a half-applied create, a hand-edited file, a
 // binary that crashed between DROP and CREATE — is nuked rather than trusted.
+// A database that lacks one of these is that shape. One that holds a table
+// besides them is not (compareTables).
 var schemaTables = []string{"agent", "ask_line", "cursor", "cursor_conversion", "detached_work", "entry", "entry_place", "peer_delivery", "residue_shapes", "schema_meta", "shell_run_claim", "turn_line", "turn_prompt", "vendor_task", "workflow", "write_ledger"}
 
-// shapeTables is a table set with the in-place tables taken out: the part of a
-// database's shape that must match EXACTLY, because the in-place tables are the
-// ones a database this binary created may still lack.
-func shapeTables(tables []string) []string {
-	out := make([]string, 0, len(tables))
-	for _, table := range tables {
-		inPlace := false
-		for _, t := range inPlaceTables {
-			if t.name == table {
-				inPlace = true
-				break
-			}
-		}
-		if !inPlace {
-			out = append(out, table)
+// compareTables sets a database's tables against the ones this build knows.
+//
+// MISSING are the tables this build cannot serve without and the database does
+// not hold; one of them makes the file a shape this build did not create. An
+// in-place table is never among them, because a database this build created may
+// still lack one, and ensureInPlaceTables adds it.
+//
+// UNKNOWN are the tables this build has never heard of. They do not make the
+// file foreign: under this build's own SchemaVersion they can only be in-place
+// tables a LATER build added, which a rollback leaves behind.
+func compareTables(onDisk []string) (missing, unknown []string) {
+	for _, table := range schemaTables {
+		if !contains(onDisk, table) && !isInPlaceTable(table) {
+			missing = append(missing, table)
 		}
 	}
-	return out
+	for _, table := range onDisk {
+		if !contains(schemaTables, table) {
+			unknown = append(unknown, table)
+		}
+	}
+	return missing, unknown
+}
+
+// isInPlaceTable reports whether NAME is one of inPlaceTables.
+func isInPlaceTable(name string) bool {
+	for _, table := range inPlaceTables {
+		if table.name == name {
+			return true
+		}
+	}
+	return false
 }
 
 // supersededVersion reports whether an on-disk stamp names a schema THIS
@@ -1185,7 +1211,16 @@ func (d *DB) ensureSchema(ctx context.Context, path string) error {
 		// Open records it, with what it makes of it.
 		return err
 	}
-	if current == SchemaVersion && slicesEqual(shapeTables(tables), shapeTables(schemaTables)) {
+	missing, unknown := compareTables(tables)
+	if current == SchemaVersion && len(missing) == 0 {
+		if len(unknown) != 0 {
+			// A LATER BUILD WAS HERE, and a failed deploy put this one back. Its
+			// tables stand beside the rows this build reads and change none of
+			// them, so they are named and left alone (inPlaceTables).
+			d.log.Log(logging.Fields{Operation: "store.db.schema", DatabasePath: path, Table: "sqlite_master"},
+				"the database holds tables this build does not know, and they are left alone unknown_tables={unknown_tables} version={version}",
+				logging.Values{"unknown_tables": unknown, "version": current})
+		}
 		d.log.LogVerbose(logging.Fields{Operation: "store.db.schema", DatabasePath: path, Table: "schema_meta"},
 			"schema already current version={version}", logging.Values{"version": current})
 		if err := d.ensureInPlaceTables(ctx, path, tables); err != nil {
@@ -1458,18 +1493,6 @@ func contains(haystack []string, needle string) bool {
 		}
 	}
 	return false
-}
-
-func slicesEqual(a, b []string) bool {
-	if len(a) != len(b) {
-		return false
-	}
-	for i := range a {
-		if a[i] != b[i] {
-			return false
-		}
-	}
-	return true
 }
 
 // queryError records one database failure exactly once, at its owning layer,

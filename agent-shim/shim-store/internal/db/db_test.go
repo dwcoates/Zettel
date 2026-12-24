@@ -255,6 +255,8 @@ func activityFrame(agentID, activityID string, item any) *conversationv1.AgentFr
 		activity.Item = &conversationv1.AgentActivity_Bash{Bash: typed}
 	case *conversationv1.AgentResponse:
 		activity.Item = &conversationv1.AgentActivity_Response{Response: typed}
+	case *conversationv1.AgentThinking:
+		activity.Item = &conversationv1.AgentActivity_Thinking{Thinking: typed}
 	case *conversationv1.AgentHook:
 		activity.Item = &conversationv1.AgentActivity_Hook{Hook: typed}
 	case *conversationv1.AgentWrite:
@@ -797,6 +799,107 @@ func TestOpenStartsAnewBesideADatabaseWhoseTableSetDiffers(t *testing.T) {
 		t.Fatalf("tables = %v, want %v", tables, schemaTables)
 	}
 	s.assertLogged(t, "error", "it is set aside as ")
+}
+
+// TestOpenKeepsADatabaseHoldingATableItDoesNotKnow is a failed deploy's
+// rollback: a later build added a table in place, and this one is put back onto
+// the database.
+func TestOpenKeepsADatabaseHoldingATableItDoesNotKnow(t *testing.T) {
+	// Arrange
+	path := filepath.Join(t.TempDir(), "store.db")
+	_, log := newSink(t)
+	first, err := OpenWithOptions(path, log, Options{unsynced: true, Now: func() int64 { return testNow }})
+	if err != nil {
+		t.Fatalf("first open: %v", err)
+	}
+	writeOK(t, first, pageEntry("w1", "u1", "agent-1", frameItem(activityFrame("agent-1", "act-1", prose()))))
+	if _, err := first.sql.Exec(`CREATE TABLE added_later (id INTEGER); INSERT INTO added_later VALUES (7)`); err != nil {
+		t.Fatalf("adding a later build's table: %v", err)
+	}
+	first.Close() //nolint:errcheck // reopened below
+	before := fileIdentity(t, path)
+
+	// Act
+	s, reopenLog := newSink(t)
+	second, err := OpenWithOptions(path, reopenLog, Options{unsynced: true})
+	if err != nil {
+		t.Fatalf("reopen: %v", err)
+	}
+	defer second.Close() //nolint:errcheck // test teardown
+
+	// Assert
+	if after := fileIdentity(t, path); after != before {
+		t.Fatalf("file identity = %v, want %v: the database was recreated", after, before)
+	}
+	if rows, later := scalar[int](t, second, `SELECT COUNT(*) FROM entry`), scalar[int](t, second, `SELECT id FROM added_later`); rows != 1 || later != 7 {
+		t.Fatalf("entry rows = %d and the later table holds %d, want 1 and 7", rows, later)
+	}
+	s.assertLogged(t, "info", "unknown_tables=[added_later]")
+	if loud := append(recordsAtLevel(t, s, "warn"), recordsAtLevel(t, s, "error")...); len(loud) != 0 {
+		t.Fatalf("keeping the database logged %v, want nothing above info", loud)
+	}
+}
+
+func TestOpenNukesADatabaseMissingATableThoughItHoldsAnUnknownOne(t *testing.T) {
+	// Arrange
+	path := filepath.Join(t.TempDir(), "store.db")
+	_, log := newSink(t)
+	first, err := OpenWithOptions(path, log, Options{unsynced: true})
+	if err != nil {
+		t.Fatalf("first open: %v", err)
+	}
+	if _, err := first.sql.Exec(`DROP TABLE detached_work; CREATE TABLE added_later (id INTEGER)`); err != nil {
+		t.Fatalf("reshaping: %v", err)
+	}
+	first.Close() //nolint:errcheck // reopened below
+	before := fileIdentity(t, path)
+
+	// Act
+	s, reopenLog := newSink(t)
+	second, err := OpenWithOptions(path, reopenLog, Options{unsynced: true})
+	if err != nil {
+		t.Fatalf("reopen: %v", err)
+	}
+	defer second.Close() //nolint:errcheck // test teardown
+
+	// Assert
+	if after := fileIdentity(t, path); after == before {
+		t.Fatal("a database missing a table was kept")
+	}
+	s.assertLogged(t, "error", "it is set aside as ")
+}
+
+func TestCompareTables(t *testing.T) {
+	without := func(name string) []string {
+		var out []string
+		for _, table := range schemaTables {
+			if table != name {
+				out = append(out, table)
+			}
+		}
+		return out
+	}
+	tests := []struct {
+		name             string
+		onDisk           []string
+		missing, unknown []string
+	}{
+		{"every table", schemaTables, nil, nil},
+		{"an in-place table not added yet", without("cursor_conversion"), nil, nil},
+		{"a table this build cannot serve without", without("entry"), []string{"entry"}, nil},
+		{"a table this build does not know", append(without(""), "added_later"), nil, []string{"added_later"}},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			// Act
+			missing, unknown := compareTables(tc.onDisk)
+
+			// Assert
+			if !slicesEqual(missing, tc.missing) || !slicesEqual(unknown, tc.unknown) {
+				t.Fatalf("compareTables = missing %v, unknown %v; want %v and %v", missing, unknown, tc.missing, tc.unknown)
+			}
+		})
+	}
 }
 
 func TestOpenLeavesAMatchingDatabaseUntouched(t *testing.T) {
@@ -2401,4 +2504,16 @@ func TestEveryHandleClosesThroughClosePool(t *testing.T) {
 			t.Fatalf("db.go calls %s directly; only closePool may close a handle", direct)
 		}
 	}
+}
+
+func slicesEqual(a, b []string) bool {
+	if len(a) != len(b) {
+		return false
+	}
+	for i := range a {
+		if a[i] != b[i] {
+			return false
+		}
+	}
+	return true
 }

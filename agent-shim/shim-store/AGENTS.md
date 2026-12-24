@@ -207,11 +207,17 @@ overwrites their real `shim-store.build.json`.
 - `write_ledger` — one row per write APPLIED AND STILL RE-READABLE (`write_id`
   PK, `upsert_key`, `write_seq`, `applied_at_ms`, `source_file_id`,
   `source_offset`), written in the same transaction as the row it applied and
-  swept once it falls past the retention window below. **ABSORPTION ASKS THIS TABLE, NEVER `entry.write_id`.** `entry` holds
-  only the LATEST write applied to a row, so probing it answered "is this the
-  write that currently owns the row?" — and a producer replaying w1 after w2
-  settled the same `upsert_key` read as never-seen, overwrote the newer content
-  and bumped `write_seq`, re-delivering the regression to every live watcher.
+  swept once it falls past the retention window below. **ABSORPTION ASKS THIS
+  TABLE AND `entry.write_id` TOGETHER** (`absorbedSQL`). `entry` holds only the
+  LATEST write applied to a row, so probing it alone answered "is this the write
+  that currently owns the row?" — and a producer replaying w1 after w2 settled
+  the same `upsert_key` read as never-seen, overwrote the newer content and
+  bumped `write_seq`, re-delivering the regression to every live watcher. The
+  entry is asked, for stream-plane rows, because a LATER build may leave a write
+  out of the ledger while its row names it, and a rollback hands this build that
+  database. A write that takes a row therefore records the id it displaces if
+  the ledger lacks it, unless it was progress (`rememberDisplaced`,
+  `internal/db/displaced.go`).
 - `detached_work` — **THE JOIN AND NOTHING ELSE**: `work_id`, `kind`,
   `origin_unit`, `owner_agent`, `announced_at_ms`, `ended_at_ms`, `terminal`.
   The announcement itself is a page line and is the one durable copy of what was
@@ -473,9 +479,23 @@ rebuilt or rewritten, and a database carrying every index is left untouched.
   another: one row per (vendor task id, run), written from
   `store.v1.EntryBatch.shell_run_claims` and answered by
   `GetShellRunClaims`, whose `owner` names the book holding the run's own
-  `activity:` row and is unset while no producer has written it. The shape check compares the table set with the
-  in-place tables taken out (`shapeTables`), because a database this binary
-  created may still lack them.
+  `activity:` row and is unset while no producer has written it. The shape check
+  (`compareTables`) never counts an in-place table as missing, because a
+  database this binary created may still lack one.
+- **A TABLE THIS BUILD DOES NOT KNOW IS LEFT ALONE, AND THE DATABASE IS KEPT.** A
+  failed deploy puts the previous store build back onto a database the new one
+  has already added its in-place tables to. That build used to read them as a
+  foreign shape and delete the file, with every stream-plane row in it. At its
+  own `SchemaVersion` it now names the unknown tables once, at INFO, and opens. A
+  database MISSING a table it needs is still nuked.
+- **EVERY IN-PLACE TABLE MUST THEREFORE SURVIVE A ROLLBACK.** Before adding one,
+  check both:
+  - the build now deployed reads and writes every other table correctly
+    without it, whatever the new build has already left out of them or put in
+    them. Where it does not, the older build is taught first, and the table lands
+    only once that build has DEPLOYED;
+  - the table's reader is right about rows an older build wrote after the table
+    was made. The table is on disk by then, so its backfill never runs for them.
 - **ADDING ONE.** Append to `lineageIndexes` (or a sibling list applied the same
   way) with a comment naming the statement it serves; do not edit `schemaDDL`
   for it and do not bump the version.
