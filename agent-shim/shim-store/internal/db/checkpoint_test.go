@@ -718,9 +718,8 @@ func holdReadSnapshot(t *testing.T, d *DB) func() {
 	return end
 }
 
-// pinnedStore is a store whose WAL holds frames a reader's snapshot pins: the
-// WAL was folded, a reader took its snapshot, and one more write followed.
-func pinnedStore(t *testing.T, clock *fakeClock) (*DB, *sink, func()) {
+// newClockedFileStore is newFileStore on the caller's monotonic clock.
+func newClockedFileStore(t *testing.T, clock *fakeClock) (*DB, *sink) {
 	t.Helper()
 	s, log := newSink(t)
 	d, err := OpenWithOptions(filepath.Join(t.TempDir(), "store.db"), log, Options{Now: func() int64 { return testNow }, Clock: clock.Now, unsynced: true})
@@ -728,6 +727,14 @@ func pinnedStore(t *testing.T, clock *fakeClock) (*DB, *sink, func()) {
 		t.Fatalf("OpenWithOptions: %v", err)
 	}
 	t.Cleanup(func() { d.Close() }) //nolint:errcheck // best-effort test teardown
+	return d, s
+}
+
+// pinnedStore is a store whose WAL holds frames a reader's snapshot pins: the
+// WAL was folded, a reader took its snapshot, and one more write followed.
+func pinnedStore(t *testing.T, clock *fakeClock) (*DB, *sink, func()) {
+	t.Helper()
+	d, s := newClockedFileStore(t, clock)
 	writeOne(t, d, "a")
 	if _, err := d.Checkpoint(ctx(), TriggerIdle); err != nil {
 		t.Fatalf("Checkpoint: %v", err)

@@ -52,7 +52,7 @@ func (s *Server) WatchBashRun(ctx context.Context, req *connect.Request[storev1.
 
 	replay, err := s.store.BashRun(correlated(ctx, req.Header()), runID)
 	if err != nil {
-		ref := storeFailure(log, "store.rpc.watch-bash-run", err, logging.Fields{})
+		ref := storeFailure(ctx, log, "store.rpc.watch-bash-run", err, logging.Fields{})
 		return connect.NewError(connect.CodeInternal, ref)
 	}
 	if len(replay.Rows) == 0 {

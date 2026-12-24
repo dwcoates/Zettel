@@ -393,6 +393,7 @@ func (d *DB) writeTransaction(ctx context.Context, base logging.Fields, class Wr
 	if err := tx.Commit(); err != nil {
 		return WriteResult{}, 0, d.refuse(base, storagef(err, "commit write transaction"))
 	}
+	d.metrics.countRows(result)
 	if d.transactionCommitted != nil {
 		d.transactionCommitted(class)
 	}

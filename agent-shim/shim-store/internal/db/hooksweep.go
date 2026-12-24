@@ -168,7 +168,7 @@ func (d *DB) readHookCandidates(ctx context.Context, base logging.Fields, after 
 // dropHookLines turns one batch of hook page lines into hook_dropped rows, in
 // one bulk transaction through the shared write slot.
 func (d *DB) dropHookLines(ctx context.Context, base logging.Fields, hooks []hookRow) (int64, error) {
-	tx, release, err := d.beginWrite(ctx, WriteBulk)
+	tx, release, err := d.beginTimedBulkWrite(ctx, StatementHookSweep, base, int64(len(hooks)))
 	if err != nil {
 		if isContextError(err) {
 			return 0, d.refuse(base, err)

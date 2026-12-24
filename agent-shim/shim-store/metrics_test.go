@@ -16,6 +16,10 @@ import (
 	"time"
 
 	"zettel/logging/metrics"
+	"zettel/shim-store/internal/db"
+	"zettel/shim-store/internal/metricstest"
+	"zettel/shim-store/internal/server"
+	"zettel/shim-store/internal/testclose"
 
 	"github.com/prometheus/client_golang/prometheus"
 )
@@ -144,19 +148,17 @@ func (f *fakeEnds) PeerMessageEnds(ctx context.Context) (map[string]int64, error
 // gatherPeerMessages scrapes the collector once and answers its series by end.
 func gatherPeerMessages(t *testing.T, c prometheus.Collector) map[string]float64 {
 	t.Helper()
-	reg := prometheus.NewPedanticRegistry()
-	reg.MustRegister(c)
-	families, err := reg.Gather()
-	if err != nil {
-		t.Fatalf("Gather: %v", err)
-	}
+	return servedByLabel(t, c, peerMessagesName+`{end=`)
+}
+
+// servedByLabel scrapes the collector once and answers the gauges whose key
+// starts with prefix, by the label value that ends the key.
+func servedByLabel(t *testing.T, c prometheus.Collector, prefix string) map[string]float64 {
+	t.Helper()
 	got := map[string]float64{}
-	for _, family := range families {
-		if family.GetName() != peerMessagesName {
-			continue
-		}
-		for _, m := range family.GetMetric() {
-			got[m.GetLabel()[0].GetValue()] = m.GetGauge().GetValue()
+	for key, sample := range metricstest.Gather(t, c) {
+		if rest, ok := strings.CutPrefix(key, prefix); ok {
+			got[strings.Trim(rest, `"}`)] = sample.Value
 		}
 	}
 	return got
@@ -374,5 +376,151 @@ func TestThePeerMessageCountBoundFitsTheScrape(t *testing.T) {
 	// Assert
 	if bound > limit {
 		t.Fatalf("peerMessagesTimeout %v exceeds a tenth of the %v scrape_timeout", bound, scraperTimeout)
+	}
+}
+
+// ---- zettel_db_pages ----
+
+// fakePages answers each PageCounts call from its script in turn. A nil answer
+// waits for the call's deadline and fails with it.
+type fakePages struct{ answers []*pagesAnswer }
+
+type pagesAnswer struct {
+	counts db.PageCounts
+	err    error
+}
+
+func (f *fakePages) PageCounts(ctx context.Context) (db.PageCounts, error) {
+	answer := f.answers[0]
+	f.answers = f.answers[1:]
+	if answer == nil {
+		<-ctx.Done()
+		return db.PageCounts{}, ctx.Err()
+	}
+	return answer.counts, answer.err
+}
+
+func TestTheDatabasesPagesAreServedByStateWhileTheyCanBeRead(t *testing.T) {
+	const failed, recovered = "reading the database's page counts failed", "the database's page counts answer again"
+	served := &pagesAnswer{counts: db.PageCounts{Free: 3, Used: 40}}
+	broken := &pagesAnswer{err: errors.New("disk I/O error")}
+	pages := map[string]float64{"free": 3, "used": 40}
+	none := map[string]float64{}
+	tests := []struct {
+		name    string
+		timeout time.Duration
+		answers []*pagesAnswer
+		// want is what each scrape serves, one per answer.
+		want []map[string]float64
+		// records is what each record says, in order.
+		records []string
+	}{
+		{name: "read", timeout: dbPagesTimeout, answers: []*pagesAnswer{served}, want: []map[string]float64{pages}},
+		{name: "a storage failure omits the series", timeout: dbPagesTimeout, answers: []*pagesAnswer{broken}, want: []map[string]float64{none}, records: []string{"error " + failed}},
+		{name: "a read past its bound", timeout: time.Millisecond, answers: []*pagesAnswer{nil}, want: []map[string]float64{none}, records: []string{"error " + failed}},
+		{name: "one record per cause", timeout: dbPagesTimeout, answers: []*pagesAnswer{broken, broken}, want: []map[string]float64{none, none}, records: []string{"error " + failed}},
+		{name: "a recovery is recorded, and the next failure again", timeout: dbPagesTimeout, answers: []*pagesAnswer{broken, served, broken},
+			want: []map[string]float64{none, pages, none}, records: []string{"error " + failed, "info " + recovered, "error " + failed}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange
+			log, durable := storePprofLogger()
+			c := newDBPages(&fakePages{answers: tt.answers}, log, tt.timeout)
+
+			// Act
+			var got []map[string]float64
+			for range tt.want {
+				got = append(got, servedByLabel(t, c, dbPagesName+`{db="events",state=`))
+			}
+
+			// Assert
+			if !reflect.DeepEqual(got, tt.want) {
+				t.Fatalf("served = %v, want %v", got, tt.want)
+			}
+			records := decodeStoreRecords(t, durable)
+			if len(records) != len(tt.records) {
+				t.Fatalf("records = %+v, want %v", records, tt.records)
+			}
+			for i, r := range records {
+				if said := r.Level + " " + r.Message; r.Operation != "store.metrics.db-pages" || !strings.HasPrefix(said, tt.records[i]) {
+					t.Fatalf("record %d = %+v, want %q", i, r, tt.records[i])
+				}
+			}
+		})
+	}
+}
+
+func TestAPageCountFailureNamesItsCauseAndBound(t *testing.T) {
+	// Arrange
+	log, durable := storePprofLogger()
+	c := newDBPages(&fakePages{answers: []*pagesAnswer{nil}}, log, time.Millisecond)
+
+	// Act
+	servedByLabel(t, c, dbPagesName)
+
+	// Assert
+	records := decodeStoreRecords(t, durable)
+	if len(records) != 1 || !strings.Contains(records[0].Message, "timeout_ms=1 cause="+context.DeadlineExceeded.Error()) {
+		t.Fatalf("records = %+v, want the bound and the cause", records)
+	}
+}
+
+// ---- the store's own series on its surface ----
+
+func TestTheStoresOwnSeriesAreRegistered(t *testing.T) {
+	log, durable := storePprofLogger()
+	database, err := db.Open(filepath.Join(t.TempDir(), "events.db"), log)
+	if err != nil {
+		t.Fatalf("db.Open: %v", err)
+	}
+	t.Cleanup(func() { testclose.OrFail(t, database) })
+	srv, readSrv := server.New(database, log, 0), server.NewRead(database.ReadOnly(), log)
+	registrations := []struct {
+		name     string
+		register func(*metrics.Server) error
+		// serves is a series a scrape holds before any request; empty when none is.
+		serves string
+		// refusal is what a second registration's record names.
+		refusal string
+	}{
+		{
+			name:     "the database's",
+			register: func(s *metrics.Server) error { return registerDatabaseMetrics(s, database, log) },
+			serves:   `zettel_db_pages{db="events",state="free"}`, refusal: "could not register the database's series",
+		},
+		{
+			name:     "both faces' requests",
+			register: func(s *metrics.Server) error { return registerRequestMetrics(s, srv, readSrv, log) },
+			refusal:  "could not register the producers' face's request series",
+		},
+	}
+	for _, tt := range registrations {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange
+			surface, err := openMetricsSurface(t.TempDir(), filepath.Join(t.TempDir(), "events.db"), log)
+			if err != nil {
+				t.Fatalf("openMetricsSurface: %v", err)
+			}
+			t.Cleanup(func() { closeMetricsSurface(surface, log) })
+
+			// Act
+			off, first, second := tt.register(nil), tt.register(surface), tt.register(surface)
+
+			// Assert
+			if off != nil || first != nil || second == nil {
+				t.Fatalf("off = %v, first = %v, second = %v, want only the second registration refused", off, first, second)
+			}
+			if _, served := metricstest.Gather(t, surface.Registry())[tt.serves]; tt.serves != "" && !served {
+				t.Fatalf("the surface serves no %s", tt.serves)
+			}
+			var recorded bool
+			for _, r := range decodeStoreRecords(t, durable) {
+				recorded = recorded || r.Operation == "store.metrics" && r.Level == "error" && strings.Contains(r.Message, tt.refusal)
+			}
+			if !recorded {
+				t.Fatalf("records = %+v, want the refusal recorded at error as %q", decodeStoreRecords(t, durable), tt.refusal)
+			}
+		})
 	}
 }

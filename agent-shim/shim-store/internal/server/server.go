@@ -16,6 +16,7 @@ import (
 	"zettel/shim-store/internal/logging"
 
 	"connectrpc.com/connect"
+	"github.com/prometheus/client_golang/prometheus"
 	"golang.org/x/net/http2"
 	"golang.org/x/net/http2/h2c"
 )
@@ -63,6 +64,9 @@ type Server struct {
 
 	// commits wakes every AwaitAgentByVendorTask after each committed write.
 	commits *commitSignal
+
+	// rpcs times every request (metrics.go).
+	rpcs *rpcMetrics
 }
 
 var _ storev1connect.ShimStoreHandler = (*Server)(nil)
@@ -84,6 +88,7 @@ func New(store Store, log *logging.Logger, watchBuffer int) *Server {
 		bashFan: newFanout(watchBuffer, bashRowKey),
 		done:    make(chan struct{}),
 		commits: newCommitSignal(),
+		rpcs:    newRPCMetrics(storev1.File_store_v1_service_proto.Services().ByName("ShimStore")),
 	}
 	s.http = &http.Server{Handler: s.handler(), ReadHeaderTimeout: 10 * time.Second}
 	log.Log(logging.Fields{Operation: "store.server.new"}, "store.v1.ShimStore ready watch_buffer={watch_buffer}", logging.Values{"watch_buffer": s.fan.buffer})
@@ -92,12 +97,15 @@ func New(store Store, log *logging.Logger, watchBuffer int) *Server {
 
 func (s *Server) handler() http.Handler {
 	mux := http.NewServeMux()
-	path, connectHandler := storev1connect.NewShimStoreHandler(s)
+	path, connectHandler := storev1connect.NewShimStoreHandler(s, connect.WithInterceptors(s.rpcs))
 	// The flusher middleware is INSIDE the mux so the writer it captures is
 	// the one Connect writes the stream through.
 	mux.Handle(path, s.withResponseFlusher(connectHandler))
 	return h2c.NewHandler(mux, &http2.Server{})
 }
+
+// Metrics is the collector of the producers' face's request series.
+func (s *Server) Metrics() prometheus.Collector { return s.rpcs }
 
 // Handler exposes the routed handler so an in-process test can mount it on an
 // httptest server instead of a socket.
@@ -210,7 +218,14 @@ func storeRefusal(err error) *refusal {
 // A DATABASE FAILURE IS THE OTHER WAY AROUND: internal/db already recorded it at
 // `error` with the statement that failed, so this layer adds only a verbose
 // trace tying the rpc to it.
-func storeFailure(log *logging.Logger, operation string, err error, fields logging.Fields) *refusal {
+//
+// A STATEMENT ITS CALLER CUT SHORT IS NOT A DATABASE FAILURE, though the caller
+// is answered the storage arm. The cause is told apart here, the last place that
+// holds it, by the test internal/db records it by, for the request's series.
+func storeFailure(ctx context.Context, log *logging.Logger, operation string, err error, fields logging.Fields) *refusal {
+	if errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
+		timerOf(ctx).abandoned = true
+	}
 	ref := storeRefusal(err)
 	if ref.class == classInvalid || ref.class == classStalePointer || ref.class == classUnknownAgent {
 		logRefusal(log, operation, ref, fields)
@@ -272,7 +287,7 @@ func (s *Server) WriteBatch(ctx context.Context, req *connect.Request[storev1.Wr
 		s.publish(log, msg.GetProducer(), result.Lines)
 		s.publishBashRows(log, msg.GetProducer(), result.BashRows)
 		s.commits.fire()
-		ref := storeFailure(log, "store.rpc.write-batch", err, logging.Fields{Producer: msg.GetProducer()})
+		ref := storeFailure(ctx, log, "store.rpc.write-batch", err, logging.Fields{Producer: msg.GetProducer()})
 		return writeBatchFailure(ref), nil
 	}
 
@@ -430,7 +445,7 @@ func (s *Server) OpenAgentSession(ctx context.Context, req *connect.Request[stor
 
 	opened, err := s.store.OpenPage(correlated(ctx, req.Header()), agentID, openingOf(msg))
 	if err != nil {
-		ref := storeFailure(log, "store.rpc.open-agent-session", err, logging.Fields{AgentID: agentID})
+		ref := storeFailure(ctx, log, "store.rpc.open-agent-session", err, logging.Fields{AgentID: agentID})
 		return openFailure(ref), nil
 	}
 	if opened.Page == nil {
@@ -560,7 +575,7 @@ func (s *Server) WatchAgentSession(ctx context.Context, req *connect.Request[sto
 
 	replay, err := s.store.LinesSince(correlated(ctx, req.Header()), entry.agentID, entry.pinSeq)
 	if err != nil {
-		ref := storeFailure(log, "store.rpc.watch-agent-session", err, logging.Fields{WriteSeq: entry.pinSeq})
+		ref := storeFailure(ctx, log, "store.rpc.watch-agent-session", err, logging.Fields{WriteSeq: entry.pinSeq})
 		return connect.NewError(connect.CodeInternal, ref)
 	}
 	through := entry.pinSeq
@@ -673,7 +688,7 @@ func (s *Server) ReadAgentPage(ctx context.Context, req *connect.Request[storev1
 		page, err = s.store.ReadPage(correlated(ctx, req.Header()), agentID, msg.GetAfter())
 	}
 	if err != nil {
-		ref := storeFailure(log, "store.rpc.read-agent-page", err, logging.Fields{AgentID: agentID, Position: msg.GetAfter().GetValue()})
+		ref := storeFailure(ctx, log, "store.rpc.read-agent-page", err, logging.Fields{AgentID: agentID, Position: msg.GetAfter().GetValue()})
 		return readPageFailure(ref), nil
 	}
 	if page == nil {
@@ -741,7 +756,7 @@ func (s *Server) GetLiveWork(ctx context.Context, req *connect.Request[storev1.G
 
 	live, err := s.store.LiveWork(correlated(ctx, req.Header()), session)
 	if err != nil {
-		ref := storeFailure(log, "store.rpc.get-live-work", err, logging.Fields{AgentID: session})
+		ref := storeFailure(ctx, log, "store.rpc.get-live-work", err, logging.Fields{AgentID: session})
 		return liveWorkFailure(ref), nil
 	}
 	if live == nil {
@@ -793,7 +808,7 @@ func (s *Server) GetAgentByVendorTask(ctx context.Context, req *connect.Request[
 
 	rec, err := s.recordedAgentAndCommission(correlated(ctx, req.Header()), session, task)
 	if err != nil {
-		ref := storeFailure(log, "store.rpc.get-agent-by-vendor-task", err, fields)
+		ref := storeFailure(ctx, log, "store.rpc.get-agent-by-vendor-task", err, fields)
 		return agentByVendorTaskFailure(ref), nil
 	}
 	if !rec.found {
@@ -848,7 +863,7 @@ func (s *Server) GetPeerDelivery(ctx context.Context, req *connect.Request[store
 
 	sender, recipient, err := s.store.PeerDelivery(correlated(ctx, req.Header()), delivery)
 	if err != nil {
-		ref := storeFailure(log, "store.rpc.get-peer-delivery", err, fields)
+		ref := storeFailure(ctx, log, "store.rpc.get-peer-delivery", err, fields)
 		return peerDeliveryFailure(ref), nil
 	}
 	log.LogVerbose(logging.Fields{Operation: "store.rpc.get-peer-delivery"}, "answering delivery {delivery_id}: sender \"{sender}\", recipient \"{recipient}\"", logging.Values{"delivery_id": delivery, "sender": sender, "recipient": recipient})
@@ -905,7 +920,7 @@ func (s *Server) GetDetachedWork(ctx context.Context, req *connect.Request[store
 
 	work, found, err := s.store.DetachedWorkByUnit(correlated(ctx, req.Header()), unit)
 	if err != nil {
-		ref := storeFailure(log, "store.rpc.get-detached-work", err, fields)
+		ref := storeFailure(ctx, log, "store.rpc.get-detached-work", err, fields)
 		return detachedWorkFailure(ref), nil
 	}
 	if !found {
@@ -953,7 +968,7 @@ func (s *Server) GetRunSettlements(ctx context.Context, req *connect.Request[sto
 
 	settled, err := s.store.RunSettlements(correlated(ctx, req.Header()), req.Msg.GetRunIds())
 	if err != nil {
-		ref := storeFailure(log, "store.rpc.get-run-settlements", err, logging.Fields{})
+		ref := storeFailure(ctx, log, "store.rpc.get-run-settlements", err, logging.Fields{})
 		return runSettlementsFailure(ref), nil
 	}
 	success := &storev1.GetRunSettlementsSuccess{Settled: make([]*storev1.RunSettlement, 0, len(settled))}
@@ -998,7 +1013,7 @@ func (s *Server) GetLiveShellRunsAnnouncedBefore(ctx context.Context, req *conne
 
 	runs, err := s.store.LiveShellRunsAnnouncedBefore(correlated(ctx, req.Header()), req.Msg.GetAnnouncedBeforeMs())
 	if err != nil {
-		ref := storeFailure(log, "store.rpc.get-live-shell-runs", err, logging.Fields{})
+		ref := storeFailure(ctx, log, "store.rpc.get-live-shell-runs", err, logging.Fields{})
 		return liveShellRunsFailure(ref), nil
 	}
 	success := &storev1.GetLiveShellRunsAnnouncedBeforeSuccess{Runs: make([]*storev1.GetLiveShellRunsAnnouncedBeforeRun, 0, len(runs))}
@@ -1050,7 +1065,7 @@ func (s *Server) GetShellRunClaims(ctx context.Context, req *connect.Request[sto
 
 	claims, err := s.store.ShellRunClaims(correlated(ctx, req.Header()), req.Msg.GetVendorTaskIds())
 	if err != nil {
-		ref := storeFailure(log, "store.rpc.get-shell-run-claims", err, logging.Fields{})
+		ref := storeFailure(ctx, log, "store.rpc.get-shell-run-claims", err, logging.Fields{})
 		return shellRunClaimsFailure(ref), nil
 	}
 	success := &storev1.GetShellRunClaimsSuccess{Claims: make([]*storev1.ShellRunClaimed, 0, len(claims))}
@@ -1108,7 +1123,7 @@ func (s *Server) ListResidueShapes(ctx context.Context, req *connect.Request[sto
 
 	shapes, err := s.store.ResidueShapes(correlated(ctx, req.Header()), msg.Kind, msg.GetLimit(), msg.GetIncludeExample())
 	if err != nil {
-		ref := storeFailure(log, "store.rpc.list-residue-shapes", err, logging.Fields{})
+		ref := storeFailure(ctx, log, "store.rpc.list-residue-shapes", err, logging.Fields{})
 		return residueShapesFailure(ref), nil
 	}
 	// An empty answer is the fresh-catalog answer, not a failure: a store that
@@ -1148,7 +1163,7 @@ func (s *Server) GetSidecarCursors(ctx context.Context, req *connect.Request[sto
 
 	cursors, err := s.store.Cursors(correlated(ctx, req.Header()), msg.FileId)
 	if err != nil {
-		ref := storeFailure(log, "store.rpc.get-sidecar-cursors", err, logging.Fields{FileID: msg.GetFileId()})
+		ref := storeFailure(ctx, log, "store.rpc.get-sidecar-cursors", err, logging.Fields{FileID: msg.GetFileId()})
 		return cursorsFailure(ref), nil
 	}
 	// An empty answer is the fresh-store answer, not a failure: every tailed

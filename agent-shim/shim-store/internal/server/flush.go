@@ -63,5 +63,6 @@ func (s *Server) openStream(ctx context.Context, log *logging.Logger, operation 
 	}
 	flusher.Flush()
 	log.LogVerbose(logging.Fields{Operation: operation}, "response headers flushed; the stream is open", nil)
+	replayServed(ctx)
 	return nil
 }

@@ -245,13 +245,36 @@ func (d *DB) observeWAL() {
 		d.recordWALProbeFailure(err)
 		return
 	}
-	d.walMu.Lock()
-	d.wal.last, d.wal.lastErr, d.wal.seen = index, nil, true
-	d.walMu.Unlock()
+	// Only a writer's release writes the last reading, and this is one, so it
+	// is read here without the lock.
+	if d.wal.seen {
+		d.metrics.walFrames.Add(float64(framesAppended(d.wal.last, index)))
+	}
+	d.keepWALReading(index)
 	select {
 	case d.wal.kick <- struct{}{}:
 	default:
 	}
+}
+
+// keepWALReading makes INDEX the latest reading of the log.
+func (d *DB) keepWALReading(index walIndex) {
+	d.walMu.Lock()
+	defer d.walMu.Unlock()
+	d.wal.last, d.wal.lastErr, d.wal.seen = index, nil, true
+}
+
+// beginWALCount takes the reading the first release's frames are counted from,
+// so a log left by an earlier run is not counted as this one's. It runs as the
+// open finishes, before any writer exists. A failure is recorded like any other
+// failed reading, and the count then begins at the first release that can read.
+func (d *DB) beginWALCount() {
+	index, err := d.readWAL()
+	if err != nil {
+		d.recordWALProbeFailure(err)
+		return
+	}
+	d.keepWALReading(index)
 }
 
 // recordWALProbeFailure is the one record a failed WAL-index read gets. The
@@ -308,6 +331,8 @@ func (d *DB) Checkpoint(ctx context.Context, trigger CheckpointTrigger) (result 
 	base := logging.Fields{Operation: CheckpointOperation, DatabasePath: d.path, WriteClass: WriteBulk.String()}
 
 	started := d.mono()
+	var lockWait time.Duration
+	defer func() { d.metrics.observeCheckpoint(result, err, d.mono().Sub(started)-lockWait) }()
 	before, lockWait, err := d.readWALUnderWriter(ctx)
 	if err != nil {
 		return result, d.refuse(base, walReadingFailure(err, "reading the WAL-index for the %s-triggered checkpoint", trigger))

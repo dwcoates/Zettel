@@ -257,6 +257,25 @@ func (d *DB) beginWrite(ctx context.Context, class WriteClass) (*sql.Tx, func(),
 	return tx, release, nil
 }
 
+// beginTimedBulkWrite is beginWrite for the store's own bulk upkeep whose
+// caller keeps no timing of its own: it times the transaction as STATEMENT,
+// touching ROWS rows, from the queue to its release, or to its failed begin.
+func (d *DB) beginTimedBulkWrite(ctx context.Context, statement string, fields logging.Fields, rows int64) (*sql.Tx, func(), error) {
+	fields.WriteClass = WriteBulk.String()
+	started := d.mono()
+	tx, release, err := d.beginWrite(ctx, WriteBulk)
+	fields.LockWait = d.mono().Sub(started)
+	timed := func() { d.traceWriteTiming(statement, fields, started, rows, 1) }
+	if err != nil {
+		timed()
+		return nil, nil, err
+	}
+	return tx, func() {
+		release()
+		timed()
+	}, nil
+}
+
 // endTx is the one way a transaction opened by beginWrite or beginRead ends
 // when its caller is done with it: every such caller defers it.
 //

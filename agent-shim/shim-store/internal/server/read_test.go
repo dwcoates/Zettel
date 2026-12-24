@@ -45,6 +45,7 @@ func (f *fakeReadStore) PageThrough(_ context.Context, agentID string, throughAt
 }
 
 type readHarness struct {
+	server *ReadServer
 	client storereadv1connect.StoreReadClient
 	// producer is the producers' client aimed at the read-only socket's handler.
 	producer storev1connect.ShimStoreClient
@@ -67,6 +68,7 @@ func newReadHarness(t *testing.T, store ReadStore) *readHarness {
 		}
 	})
 	return &readHarness{
+		server:   srv,
 		client:   storereadv1connect.NewStoreReadClient(ts.Client(), ts.URL),
 		producer: storev1connect.NewShimStoreClient(ts.Client(), ts.URL),
 		logs:     sink,
