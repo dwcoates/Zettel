@@ -62,8 +62,12 @@ func group[T any](o blockOrder, parent wsm.Workspace, kids []T, repoOf func(T) i
 
 // flatten answers OWN then every block's members, in drawn order: the order a
 // reader that does not draw blocks (the tab walk, an agent's arrangement)
-// takes the children in.
+// takes the children in. A family with no block is answered as OWN itself, so
+// a caller reads the answer and never writes it.
 func flatten[T any](own []T, blocks []repoGroup[T]) []T {
+	if len(blocks) == 0 {
+		return own
+	}
 	out := append([]T(nil), own...)
 	for _, b := range blocks {
 		out = append(out, b.members...)
