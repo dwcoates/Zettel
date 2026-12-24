@@ -98,9 +98,11 @@ type recordedRow struct {
 }
 
 // holds reports whether R landed in the record and is NEXT, byte for byte, at
-// the same order key and under the same claim. A nil R is a row never written.
+// the same order key and under the same claim. A nil R is a row never written,
+// and a workspace this daemon does not serve (claim zero) may have been written
+// by the one that does.
 func (r *recordedRow) holds(next *recordedRow) bool {
-	return r != nil && r.landed.Load() && r.digest == next.digest && r.rank == next.rank && r.claim == next.claim
+	return r != nil && r.landed.Load() && next.claim != 0 && r.digest == next.digest && r.rank == next.rank && r.claim == next.claim
 }
 
 // restoreDurable draws a workspace's recorded durable rows again, each on its

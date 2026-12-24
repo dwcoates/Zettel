@@ -21,6 +21,13 @@ func moveBehind(t *testing.T, s *store, ws WorkspaceID) {
 	corrupt(t, s, `UPDATE workspaces SET dir = ? WHERE id = ?`, dirBehind, ws)
 }
 
+// servedBehind makes BY the workspace's serving instance as another daemon's
+// write does, without this handle's write path. An empty BY is none.
+func servedBehind(t *testing.T, s *store, ws WorkspaceID, by InstanceID) {
+	t.Helper()
+	corrupt(t, s, `UPDATE workspaces SET serving_instance = NULLIF(?, '') WHERE id = ?`, string(by), ws)
+}
+
 // servedWorkspace is a linked workspace this handle serves, its directory
 // already asked for once.
 func servedWorkspace(t *testing.T, s *store) (Workspace, InstanceID) {
@@ -297,7 +304,7 @@ func TestAWriteThatDidNotCommitClaimsNothingAndStillDrops(t *testing.T) {
 	book := dirBook{served: map[WorkspaceID]uint64{"moved": 1, "released": 2}, dirs: map[WorkspaceID]string{"moved": "/a", "released": "/b"}}
 
 	// Act
-	book.apply(&dirNotes{moved: true, serving: map[WorkspaceID]bool{"claimed": true, "released": false}}, false)
+	book.apply(&dirNotes{moved: true, serving: map[WorkspaceID]servingNote{"claimed": servingTaken, "released": servingGivenUp}}, false)
 
 	// Assert
 	if book.claim("claimed") != 0 || book.claim("released") != 0 || book.claim("moved") != 1 {
@@ -334,6 +341,18 @@ func TestServingClaimNamesAnUnbrokenClaim(t *testing.T) {
 				t.Fatalf("ClaimServing: %v", err)
 			}
 		}},
+		{name: "claimed back from another daemon", want: func(before, after uint64) bool { return after != 0 && after != before }, between: func(t *testing.T, s *store, ws WorkspaceID, by InstanceID) {
+			servedBehind(t, s, ws, NewInstanceID())
+			if err := s.ClaimServing(ctx, ws, by); err != nil {
+				t.Fatalf("ClaimServing: %v", err)
+			}
+		}},
+		{name: "claimed back after another daemon released it", want: func(before, after uint64) bool { return after != 0 && after != before }, between: func(t *testing.T, s *store, ws WorkspaceID, by InstanceID) {
+			servedBehind(t, s, ws, "")
+			if claimed, _, err := s.ClaimUnownedServing(ctx, ws, by); err != nil || !claimed {
+				t.Fatalf("ClaimUnownedServing = %v, %v; want the claim taken back", claimed, err)
+			}
+		}},
 		{name: "released", want: func(_, after uint64) bool { return after == 0 }, between: func(t *testing.T, s *store, ws WorkspaceID, by InstanceID) {
 			if err := s.ReleaseServing(ctx, ws, by); err != nil {
 				t.Fatalf("ReleaseServing: %v", err)
@@ -363,5 +382,24 @@ func TestServingClaimNamesAnUnbrokenClaim(t *testing.T) {
 				t.Fatalf("the claim went from %d to %d", before, after)
 			}
 		})
+	}
+}
+
+func TestADirectoryIsReadAgainOnceItsWorkspaceIsClaimedBackFromAnotherDaemon(t *testing.T) {
+	// Arrange: another daemon served the workspace and moved it.
+	s, _ := testStore(t)
+	ws, by := servedWorkspace(t, s)
+	servedBehind(t, s, ws.ID, NewInstanceID())
+	moveBehind(t, s, ws.ID)
+	if err := s.ClaimServing(context.Background(), ws.ID, by); err != nil {
+		t.Fatalf("ClaimServing: %v", err)
+	}
+
+	// Act
+	dir, err := s.WorkspaceDir(context.Background(), ws.ID)
+
+	// Assert
+	if err != nil || dir != dirBehind {
+		t.Fatalf("WorkspaceDir = %q, %v; want %q as the other daemon left it", dir, err, dirBehind)
 	}
 }

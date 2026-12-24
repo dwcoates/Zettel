@@ -34,7 +34,7 @@ type fakeDurableRows struct {
 	holds bool
 	// puts counts the puts asked for, refused and held ones included.
 	puts int
-	// claim is the claim every workspace is served under.
+	// claim is the claim every workspace is served under, zero for none.
 	claim uint64
 }
 
@@ -45,7 +45,7 @@ func (f *fakeDurableRows) ServingClaim(ids.WorkspaceID) uint64 {
 }
 
 func newFakeDurableRows() *fakeDurableRows {
-	return &fakeDurableRows{rows: map[ids.WorkspaceID]map[string]wsm.DurableFeedRow{}}
+	return &fakeDurableRows{claim: 1, rows: map[ids.WorkspaceID]map[string]wsm.DurableFeedRow{}}
 }
 
 func (f *fakeDurableRows) PutDurableFeedRow(_ context.Context, row wsm.DurableFeedRow) (bool, error) {
@@ -386,6 +386,11 @@ func TestADurableRowIsWrittenOnlyWhenTheRecordDoesNotHoldItAsDrawn(t *testing.T)
 			name:    "a row written under an earlier claim on the workspace is written again",
 			between: func(_ *resolver, f *fakeDurableRows) { f.claim++ },
 			redraw:  "running", want: true,
+		},
+		{
+			name:     "a row of a workspace this daemon does not serve is always written",
+			firstPut: func(f *fakeDurableRows) { f.claim = 0 },
+			redraw:   "running", want: true,
 		},
 		{
 			name:    "a row a reset forgot is written again",

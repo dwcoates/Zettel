@@ -43,7 +43,11 @@ func (s *store) ClaimServing(ctx context.Context, id WorkspaceID, daemon Instanc
 		if err := scanWorkspaceRow(ctx, tx, id, "serving_instance", &previous); err != nil {
 			return err
 		}
-		return updateWorkspaceColumns(ctx, tx, id, workspaceColumn{name: servingColumn, value: string(daemon)})
+		if err := updateWorkspaceColumns(ctx, tx, id, workspaceColumn{name: servingColumn, value: string(daemon)}); err != nil {
+			return err
+		}
+		noteServingClaimedFrom(ctx, id, previous, daemon)
+		return nil
 	})
 	if err != nil {
 		return err
@@ -97,6 +101,7 @@ func (s *store) ClaimUnownedServing(ctx context.Context, id WorkspaceID, daemon 
 		if err := updateWorkspaceColumns(ctx, tx, id, workspaceColumn{name: servingColumn, value: string(daemon)}); err != nil {
 			return err
 		}
+		noteServingClaimedFrom(ctx, id, instance, daemon)
 		claimed = true
 		return nil
 	})
