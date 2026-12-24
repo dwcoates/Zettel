@@ -901,7 +901,10 @@ On 2026-12-23 each such dial held the editor for 7.5s, ten minutes in all."
         ;; Assert.
         (should-not before)
         (should (= 1 (length failures)))
-        (should (zettel-workspace-connect-failure-unreached-p (car failures)))))))
+        (should (zettel-workspace-connect-failure-unreached-p (car failures)))
+        (should-not (seq-find (lambda (p) (string-prefix-p "zettel-workspace-connect-DaemonHealth"
+                                                           (process-name p)))
+                              (process-list)))))))
 
 (ert-deftest zettel-workspace-itest-connect-a-dial-from-a-push-handler-loses-no-push ()
   "A dial made inside a stream's filter runs no other push there and drops none.

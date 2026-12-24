@@ -557,10 +557,22 @@ how many calls of METHOD DAEMON has recorded by then, this one included
       (error "zettel-workspace-itest: the %s call ended before it was severed" method))
     (delete-process exchange)))
 
+(defun zettel-workspace-itest--await-written (daemon)
+  "Block until every request production has made of DAEMON has been written.
+A call returns before its request leaves (connect.el, `--open-socket'), so a
+read of what DAEMON received would otherwise overtake one just made, and an
+assertion that nothing was sent would pass with a call on its way."
+  (let ((address (zettel-workspace-connect--split-address
+                  (zettel-workspace-itest-daemon-address daemon))))
+    (zettel-workspace-itest--wait-until
+     (lambda () (null (assoc address zettel-workspace-connect--dials))) nil
+     "every request made so far to be written")))
+
 (defun zettel-workspace-itest--calls (daemon &optional method)
   "Return DAEMON's recorded requests in order, optionally only METHOD's.
-Each entry is an alist with `method' and `body' (the request's protojson,
+Every request made before this is written first.  Each entry is an alist with `method' and `body' (the request's protojson,
 already parsed) — so an assertion reads the wire as the fake saw it."
+  (zettel-workspace-itest--await-written daemon)
   (let ((calls (zettel-workspace-itest--control-ok daemon "/_fake/calls")))
     (if method
         (seq-filter (lambda (call) (equal (alist-get 'method call) method)) calls)
@@ -583,7 +595,9 @@ contract requires for `force\=', `self_certified\=' and
 
 (defun zettel-workspace-itest--subscribers (daemon &optional stream workspace-id)
   "Return DAEMON's open stream subscribers, optionally filtered.
-STREAM filters by stream name and WORKSPACE-ID by workspace."
+STREAM filters by stream name and WORKSPACE-ID by workspace.  Every
+subscription made before this is written first."
+  (zettel-workspace-itest--await-written daemon)
   (let ((subs (zettel-workspace-itest--control-ok daemon "/_fake/subscribers")))
     (seq-filter
      (lambda (sub)
