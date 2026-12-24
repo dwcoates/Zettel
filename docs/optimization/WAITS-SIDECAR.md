@@ -96,8 +96,8 @@ The rescan holds the loop while it enumerates, whatever the kernel reports. It t
 0.5 to 0.8 s of CPU and 3 to 5 s of wall on 2026-12-24, and not the 820 ms measured
 on a quiet host. Two things bound that:
 
-- `sidecar-cheap-rescan` makes the enumeration list only the directories that
-  changed (`SIDECAR.md`).
+- `sidecar-cheap-rescan` made the enumeration list only the directories that
+  changed: 13 to 26 ms of wall when nothing did (`SIDECAR.md`).
 - Between the rescan's steps the loop reads what the kernel reported meanwhile
   (`readReported`): before its targets are offered, and after every 256 of them.
 
