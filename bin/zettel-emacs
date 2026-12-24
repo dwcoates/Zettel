@@ -33,8 +33,33 @@ refuse() {
   exit 1
 }
 
+# start_daemon_beside ARGUMENT-COUNT: start the resident daemon while Emacs
+# loads, and name its process to Emacs in ZETTEL_EARLY_DAEMON_PID, which waits
+# for that daemon instead of starting one. The daemon's own program decides
+# whether to start (daemon/internal/earlystart): it stands aside when one runs
+# already, when Emacs has recorded none, or when a build is owed first.
+#
+# NONE IS STARTED FOR AN EMACS GIVEN ARGUMENTS, which may ask for one with no
+# window, and such an Emacs has no daemon.
+#
+# IT OUTLIVES THIS PROCESS AND ANSWERS TO NO TERMINAL. It gets a process group
+# of its own (set -m), so neither a C-c in the terminal this was typed in nor
+# macOS clearing up after the app reaches it. The subshell that starts it ends
+# at once, so it is no child of Emacs, which would never collect it.
+start_daemon_beside() {
+  local daemon="$MODULE/daemon/bin/zettel"
+  [ "$1" -eq 0 ] && [ -x "$daemon" ] || return 0
+  ZETTEL_EARLY_DAEMON_PID="$(
+    set -m
+    "$daemon" -start-as-recorded </dev/null >/dev/null 2>&1 &
+    printf '%s' "$!"
+  )"
+  export ZETTEL_EARLY_DAEMON_PID
+}
+
 ZETTEL_HOME="$(zettel_home)"
 export ZETTEL_HOME
+unset ZETTEL_EARLY_DAEMON_PID
 EMACS="$(zettel_emacs_program)" || refuse "there is no Emacs to run ($EMACS); run $MODULE/bin/requirements.sh install"
 
 OWN="$ZETTEL_HOME/config/init-directory"
@@ -46,6 +71,7 @@ if [ -e "$OWN" ]; then
   case "$dir" in "~/"*) dir="$HOME/${dir#"~/"}" ;; esac
   case "$dir" in /*) ;; *) refuse "$OWN names $dir, which is not an absolute path" ;; esac
   [ -d "$dir" ] || refuse "$OWN names $dir, which is no directory"
+  start_daemon_beside "$#"
   exec "$EMACS" --init-directory "$dir" "$@"
 fi
 
@@ -53,4 +79,5 @@ STATE="$(zettel_state_dir)"
 [ -d "$ZETTEL_HOME/emacs/packages" ] || refuse "Emacs's packages are not installed in $ZETTEL_HOME/emacs/packages; run $MODULE/bin/requirements.sh install"
 [ -f "$STATE/env" ] || refuse "your shell's environment is not written to $STATE/env; run $MODULE/bin/zettel-emacs-refresh"
 
+start_daemon_beside "$#"
 exec "$EMACS" --init-directory "$MODULE/emacs" "$@"
