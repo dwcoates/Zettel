@@ -135,9 +135,9 @@ Left alone, and why:
 - **What can still hold the editor**: the calls that wait for an answer by
   contract. Each is bounded by its own timeout, 10 s unless it names another.
   On the input path: finding the entry next to one in the composer's list
-  (`prompt-entries.el`), naming and creating a workspace (`verbs.el`) and rolling back (`input.el`). Off it: the
-  transcript list (`conversations.el`), the doctor (`doctor.el`) and the merged list
-  (`roster.el`).
+  (`prompt-entries.el`), naming and creating a workspace (`verbs.el`) and rolling
+  back (`input.el`). Off it: the transcript list (`conversations.el`), the doctor
+  (`doctor.el`) and the merged list (`roster.el`).
 
 ## Goals
 
