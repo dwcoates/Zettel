@@ -16,6 +16,7 @@ import (
 
 	"connectrpc.com/connect"
 	"google.golang.org/protobuf/proto"
+	"zettel/logging/clock/clocktest"
 	frontendv1 "zettel/proto/frontend/v1"
 	workspacev1 "zettel/proto/workspace/v1"
 	zettelv1 "zettel/proto/zettel/v1"
@@ -127,7 +128,7 @@ func TestForwardCachesTheRosterRefForTheSameDaemonAndWorkspace(t *testing.T) {
 	// The cache is only consulted INSIDE the freshness bound, so the bound is
 	// injected rather than raced: a machine slow enough to spend a second
 	// between two loopback calls would otherwise read the roster twice.
-	onFakeClock(client, newFakeClock())
+	onFakeClock(client, clocktest.NewFake(t, rosterEpoch))
 	record := logging.ForwardRecord{
 		Level: "info", Operation: "sidecar.tail.read", Message: "read",
 		WorkspaceDir: server.workspace.GetDir(), WorkspaceID: "deadbeef",
@@ -958,28 +959,9 @@ func TestProcessAliveReportsTheOwnProcessAliveAndAReapedChildDead(t *testing.T) 
 // unattributed. The cases below are the four edges of the invariant that
 // closed it.
 
-// fakeClock is the injected time source every freshness assertion below is
-// decided by, so a bound is STATED rather than waited out.
-type fakeClock struct {
-	mu sync.Mutex
-	at time.Time
-}
-
-func newFakeClock() *fakeClock {
-	return &fakeClock{at: time.Date(2026, 9, 14, 0, 12, 0, 0, time.UTC)}
-}
-
-func (c *fakeClock) Now() time.Time {
-	c.mu.Lock()
-	defer c.mu.Unlock()
-	return c.at
-}
-
-func (c *fakeClock) Advance(d time.Duration) {
-	c.mu.Lock()
-	defer c.mu.Unlock()
-	c.at = c.at.Add(d)
-}
+// rosterEpoch is where the clock of every freshness assertion below starts, so
+// a bound is STATED rather than waited out.
+var rosterEpoch = time.Date(2026, 9, 14, 0, 12, 0, 0, time.UTC)
 
 // rosterDaemon is a fake daemon whose roster CONTENTS and ClientLog verdict
 // both change between calls, which is the whole shape a re-registration takes:
@@ -1137,7 +1119,7 @@ func forwardFor(dir string) logging.ForwardRecord {
 
 // onFakeClock points a Client at an injected clock and states the freshness
 // bound the case is exercising, so no test waits out a real one.
-func onFakeClock(client *Client, clock *fakeClock) {
+func onFakeClock(client *Client, clock *clocktest.Fake) {
 	client.now = clock.Now
 	client.freshness = time.Second
 }
@@ -1150,7 +1132,7 @@ func TestForwardAttributesTheNewRefAfterTheSameDirIsRegisteredAgain(t *testing.T
 	daemon := startRosterDaemon(t, stateDir)
 	dir := tempWorkspaceDir(t)
 	daemon.setRoster(&workspacev1.WorkspaceRef{Id: "af24557b1ddd4b9c", Dir: dir})
-	clock := newFakeClock()
+	clock := clocktest.NewFake(t, rosterEpoch)
 	client := New(stateDir)
 	onFakeClock(client, clock)
 	var replacements [][3]string
@@ -1188,7 +1170,7 @@ func TestForwardRetriesOnceWithAFreshRefWhenTheCachedOneIsRefused(t *testing.T) 
 	daemon := startRosterDaemon(t, stateDir)
 	dir := tempWorkspaceDir(t)
 	daemon.setRoster(&workspacev1.WorkspaceRef{Id: "af24557b1ddd4b9c", Dir: dir})
-	clock := newFakeClock()
+	clock := clocktest.NewFake(t, rosterEpoch)
 	client := New(stateDir)
 	onFakeClock(client, clock)
 	if _, err := client.Forward(forwardFor(dir)); err != nil {
@@ -1220,7 +1202,7 @@ func TestForwardStaysUnresolvableWhenTheFreshRosterLacksTheDir(t *testing.T) {
 	daemon := startRosterDaemon(t, stateDir)
 	dir := tempWorkspaceDir(t)
 	daemon.setRoster(&workspacev1.WorkspaceRef{Id: "af24557b1ddd4b9c", Dir: dir})
-	clock := newFakeClock()
+	clock := clocktest.NewFake(t, rosterEpoch)
 	client := New(stateDir)
 	onFakeClock(client, clock)
 	if _, err := client.Forward(forwardFor(dir)); err != nil {
@@ -1246,7 +1228,7 @@ func TestForwardDropsEveryCachedRefWhenTheDaemonAddressChanges(t *testing.T) {
 	first := startRosterDaemon(t, stateDir)
 	dir := tempWorkspaceDir(t)
 	first.setRoster(&workspacev1.WorkspaceRef{Id: "first-daemon-id", Dir: dir})
-	clock := newFakeClock()
+	clock := clocktest.NewFake(t, rosterEpoch)
 	client := New(stateDir)
 	onFakeClock(client, clock)
 	if _, err := client.Forward(forwardFor(dir)); err != nil {
@@ -1278,7 +1260,7 @@ func TestForwardKeepsOneCachedRefPerDirectory(t *testing.T) {
 		&workspacev1.WorkspaceRef{Id: "workspace-one", Dir: one},
 		&workspacev1.WorkspaceRef{Id: "workspace-two", Dir: two},
 	)
-	clock := newFakeClock()
+	clock := clocktest.NewFake(t, rosterEpoch)
 	client := New(stateDir)
 	onFakeClock(client, clock)
 
@@ -1304,7 +1286,7 @@ func TestForwardRereadsTheRosterForARefOlderThanTheFreshnessBound(t *testing.T) 
 	daemon := startRosterDaemon(t, stateDir)
 	dir := tempWorkspaceDir(t)
 	daemon.setRoster(&workspacev1.WorkspaceRef{Id: "af24557b1ddd4b9c", Dir: dir})
-	clock := newFakeClock()
+	clock := clocktest.NewFake(t, rosterEpoch)
 	client := New(stateDir)
 	onFakeClock(client, clock)
 	if _, err := client.Forward(forwardFor(dir)); err != nil {
@@ -1331,7 +1313,7 @@ func TestForwardStatesNoReplacementWhenARereadConfirmsTheSameRef(t *testing.T) {
 	daemon := startRosterDaemon(t, stateDir)
 	dir := tempWorkspaceDir(t)
 	daemon.setRoster(&workspacev1.WorkspaceRef{Id: "af24557b1ddd4b9c", Dir: dir})
-	clock := newFakeClock()
+	clock := clocktest.NewFake(t, rosterEpoch)
 	client := New(stateDir)
 	onFakeClock(client, clock)
 	replacements := 0

@@ -15,6 +15,7 @@ import (
 	"time"
 
 	sharedlogging "zettel/logging"
+	"zettel/logging/clock/clocktest"
 	"zettel/logging/logsite"
 	"zettel/logging/repeats"
 	"zettel/logging/repeats/repeatstest"
@@ -1235,20 +1236,14 @@ func TestCloseWithinDrainsAHealthyQueueSilently(t *testing.T) {
 	}
 }
 
-// windowClock is a settable clock: a level window's end is reached by moving
-// it, never by sleeping.
-type windowClock struct{ at time.Time }
-
-func (c *windowClock) now() time.Time { return c.at }
-
-func debugWindowLogger(t *testing.T, clock *windowClock) (*Logger, *bytes.Buffer) {
+func debugWindowLogger(t *testing.T, clock *clocktest.Fake) (*Logger, *bytes.Buffer) {
 	t.Helper()
-	sel, err := sharedlogging.SelectLevel("debug", "1000300", clock.at)
+	sel, err := sharedlogging.SelectLevel("debug", "1000300", clock.Now())
 	if err != nil {
 		t.Fatal(err)
 	}
 	file := &bytes.Buffer{}
-	return newDurableOnly(io.Discard, file, sharedlogging.NewWindow(sel, clock.now)), file
+	return newDurableOnly(io.Discard, file, sharedlogging.NewWindow(sel, clock.Now)), file
 }
 
 func windowRecords(t *testing.T, body string) []record {
@@ -1269,7 +1264,7 @@ func windowRecords(t *testing.T, body string) []record {
 
 func TestLevelWindowAdmitsDebugBeforeItEnds(t *testing.T) {
 	// Arrange.
-	clock := &windowClock{at: time.Unix(1000000, 0)}
+	clock := clocktest.NewFake(t, time.Unix(1000000, 0))
 	l, file := debugWindowLogger(t, clock)
 
 	// Act.
@@ -1284,9 +1279,9 @@ func TestLevelWindowAdmitsDebugBeforeItEnds(t *testing.T) {
 
 func TestLevelWindowRecordsItsEndAtInfo(t *testing.T) {
 	// Arrange.
-	clock := &windowClock{at: time.Unix(1000000, 0)}
+	clock := clocktest.NewFake(t, time.Unix(1000000, 0))
 	l, file := debugWindowLogger(t, clock)
-	clock.at = time.Unix(1000300, 0)
+	clock.Advance(300 * time.Second)
 
 	// Act.
 	l.With(Context{Operation: "tail"}).LogVerbose("after", nil)
