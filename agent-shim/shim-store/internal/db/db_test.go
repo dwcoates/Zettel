@@ -1939,6 +1939,35 @@ func TestOpenRemovesTheWalSiblingsOfAnUnreadableDatabase(t *testing.T) {
 	s.assertLogged(t, "error", "cannot be read by this binary")
 }
 
+// TestRemoveDatabaseFilesTakesTheWalSiblingsToo is about the removal alone:
+// over a whole open SQLite clears a stale WAL beside an empty database itself,
+// so what the store removed cannot be told from the outside.
+func TestRemoveDatabaseFilesTakesTheWalSiblingsToo(t *testing.T) {
+	// Arrange
+	dir := t.TempDir()
+	path := filepath.Join(dir, "store.db")
+	for _, name := range []string{path, path + "-wal", path + "-shm"} {
+		if err := os.WriteFile(name, []byte("stale"), 0o600); err != nil {
+			t.Fatalf("stage %q: %v", name, err)
+		}
+	}
+
+	// Act
+	err := removeDatabaseFiles(path)
+
+	// Assert
+	if err != nil {
+		t.Fatalf("removeDatabaseFiles: %v", err)
+	}
+	left, err := os.ReadDir(dir)
+	if err != nil {
+		t.Fatalf("reading the directory: %v", err)
+	}
+	if len(left) != 0 {
+		t.Fatalf("left behind = %v, want the database and both its siblings removed", left)
+	}
+}
+
 func TestOpenStillFailsWhenTheRecreateItselfCannotSucceed(t *testing.T) {
 	// Arrange: the nuke happens ONCE. A second failure after a clean recreate is
 	// a real problem — an unwritable directory, a full disk — and is returned

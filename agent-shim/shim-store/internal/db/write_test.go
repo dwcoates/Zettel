@@ -167,10 +167,10 @@ func TestWriteBatchReAnnouncementUpsertsTheJoinRowRatherThanDuplicatingIt(t *tes
 	writeOK(t, d, second)
 
 	// Assert
-	if got := scalar[int](t, d, `SELECT COUNT(*) FROM detached_work WHERE work_id = 'work-1'`); got != 1 {
+	if got := scalar[int](t, d, `SELECT COUNT(*) FROM detached_work`); got != 1 {
 		t.Fatalf("detached_work rows = %d, want 1", got)
 	}
-	if got := scalar[int](t, d, `SELECT COUNT(*) FROM entry WHERE upsert_key = 'detached:work-1'`); got != 1 {
+	if got := scalar[int](t, d, `SELECT COUNT(*) FROM entry`); got != 1 {
 		t.Fatalf("entry rows = %d, want 1 — the announcement supersedes its own row", got)
 	}
 }
