@@ -5,6 +5,7 @@ import (
 	"path/filepath"
 	"testing"
 
+	conversationv1 "zettel/proto/conversation/v1"
 	storev1 "zettel/proto/store/v1"
 )
 
@@ -296,6 +297,9 @@ func TestTheBuildBeforeAbsorbsWhatThisBuildLanded(t *testing.T) {
 		{"two pieces of progress their own batch overtook",
 			[][]*storev1.StoreEntry{sameBatch(unitEntry("s-1", bashBeat()), unitEntry("s-2", bashBeat()), unitEntry("s-3", bashOutput()))},
 			sameBatch(unitEntry("s-1", bashBeat()), unitEntry("s-2", bashBeat()), unitEntry("s-3", bashOutput()))},
+		{"progress on both sides of the write that overtook it",
+			[][]*storev1.StoreEntry{sameBatch(unitEntry("s-1", bashBeat()), unitEntry("s-2", bashOutput()), unitEntry("s-3", bashBeat()))},
+			sameBatch(unitEntry("s-1", bashBeat()), unitEntry("s-2", bashOutput()), unitEntry("s-3", bashBeat()))},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
@@ -314,15 +318,22 @@ func TestTheBuildBeforeAbsorbsWhatThisBuildLanded(t *testing.T) {
 	}
 }
 
+func writeBeat() *conversationv1.AgentWrite {
+	return &conversationv1.AgentWrite{Result: &conversationv1.AgentWrite_Progress{Progress: &conversationv1.AgentToolCallProgress{LastProgressAtMs: 1}}}
+}
+
 // TestTheBuildBeforeEndsOnABatchsLastWord: progress this build forgot lands
 // again under the build before, and the row still ends where the batch left it.
 func TestTheBuildBeforeEndsOnABatchsLastWord(t *testing.T) {
+	diagnostics := &conversationv1.AgentWrite{Result: &conversationv1.AgentWrite_Diagnostics{Diagnostics: &conversationv1.AgentDiagnosticsReport{}}}
 	tests := []struct {
 		name   string
 		writes []*storev1.StoreEntry
 	}{
 		{"progress", sameBatch(unitEntry("s-1", bashBeat()), unitEntry("s-2", bashBeat()))},
 		{"the conclusion", sameBatch(unitEntry("s-1", bashBeat()), unitEntry("s-2", bashSuccess()))},
+		{"the conclusion, with progress after it", sameBatch(unitEntry("s-1", bashBeat()), unitEntry("s-2", bashSuccess()), unitEntry("s-3", bashBeat()))},
+		{"a consequence", sameBatch(unitEntry("s-1", writeBeat()), unitEntry("s-2", diagnostics))},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
@@ -334,7 +345,7 @@ func TestTheBuildBeforeEndsOnABatchsLastWord(t *testing.T) {
 
 			// Assert
 			if got := scalar[string](t, before, `SELECT write_id FROM entry WHERE upsert_key = ?`, settledKey); got != "s-2" {
-				t.Fatalf("the row names %q, want the batch's last write", got)
+				t.Fatalf("the row names %q, want s-2, where the batch left it", got)
 			}
 		})
 	}

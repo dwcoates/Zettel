@@ -136,6 +136,8 @@ func TestProgressItsOwnBatchOvertakesIsRemembered(t *testing.T) {
 		{"by output", sameBatch(unitEntry("s-1", bashBeat()), unitEntry("s-2", bashOutput())), []string{"s-1"}},
 		{"by output, after more progress", sameBatch(unitEntry("s-1", bashBeat()), unitEntry("s-2", bashBeat()), unitEntry("s-3", bashOutput())), []string{"s-1", "s-2"}},
 		{"by output, with more progress after", sameBatch(unitEntry("s-1", bashBeat()), unitEntry("s-2", bashOutput()), unitEntry("s-3", bashBeat())), []string{"s-1", "s-2"}},
+		{"by the file plane's progress", sameBatch(unitEntry("s-1", bashBeat()), onFilePlane(unitEntry("f-2", bashBeat()))), []string{"s-1", "f-2"}},
+		{"by a line with no activity", sameBatch(unitEntry("s-1", bashBeat()), pageEntry("s-2", settledKey, "agent-1", promptItem("agent-1"))), []string{"s-1"}},
 		{"by progress alone", sameBatch(unitEntry("s-1", bashBeat()), unitEntry("s-2", bashBeat())), nil},
 		{"by the conclusion", sameBatch(unitEntry("s-1", bashBeat()), unitEntry("s-2", bashSuccess())), nil},
 		{"by another row's output", sameBatch(unitEntry("s-1", bashBeat()), otherRow), nil},
@@ -155,6 +157,11 @@ func TestProgressItsOwnBatchOvertakesIsRemembered(t *testing.T) {
 			for _, id := range tc.want {
 				if !ledgerHas(t, d, id) {
 					t.Fatalf("overtaken progress %q was forgotten", id)
+				}
+			}
+			for i, write := range tc.writes {
+				if got := scalar[int](t, d, `SELECT COUNT(*) FROM write_ledger WHERE write_id = ? AND write_seq <> ?`, write.GetWriteId(), i+1); got != 0 {
+					t.Fatalf("%q is recorded under another write's ordinal", write.GetWriteId())
 				}
 			}
 		})

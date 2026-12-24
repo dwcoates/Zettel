@@ -86,13 +86,15 @@ func (p landedProgress) note(r routed, writeSeq uint64) {
 }
 
 // rememberOvertaken keeps the ids of the progress this batch landed in R's row,
-// when R is about to take that row and is neither progress nor settled.
+// when R is about to take that row and is neither stream-plane progress nor
+// settled.
 //
 // EVERY ONE OF THEM, not only the last: with two pieces of progress before R,
 // the first landing again would take the row from R just as the second would.
 //
 // THE OTHER TWO CASES NEED NOTHING. Progress landing again is followed by the
-// same batch's newer progress landing again, and progress landing over a
+// same batch's newer progress landing again, which holds only while neither is in
+// the ledger, so progress of the file plane is not exempt. Progress landing over a
 // settled unit has the conclusion said again after it (concludedAfter).
 func (d *DB) rememberOvertaken(ctx context.Context, tx *sql.Tx, landed landedProgress, r routed, now int64) error {
 	overtaken := landed[r.upsertKey]
@@ -100,7 +102,7 @@ func (d *DB) rememberOvertaken(ctx context.Context, tx *sql.Tx, landed landedPro
 		return nil
 	}
 	if r.kind == kindPageLine {
-		if activity := pageLineActivity(r.pageLine); activityIsProgress(activity) || activityIsSettled(activity) {
+		if activity := pageLineActivity(r.pageLine); activityIsSettled(activity) || (r.plane == planeStream && activityIsProgress(activity)) {
 			return nil
 		}
 	}
