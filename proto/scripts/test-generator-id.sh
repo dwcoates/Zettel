@@ -9,8 +9,8 @@
 # change to it changes the identity, and that a missing one fails the script
 # naming it.
 #
-# It also drives the Makefile's rule for the one generator it builds itself, the
-# swift plugin.
+# It also drives how the Makefile comes by the one generator that is no tool of
+# the host's or of npm's, the swift plugin.
 #
 # EVERY ROW RUNS. Failures are collected and reported together.
 
@@ -171,55 +171,47 @@ else
     not_ok "make generator-id without GENERATOR_ID_OUT is refused" "exit $status; make: $make_out"
 fi
 
-# THE SWIFT PLUGIN FOLLOWS ITS PINS' CONTENT. The real Makefile rule, with a
-# stub swift that logs each build and writes a plugin naming the pins it read.
-# The pins' own time is set to the past throughout, so a rule that compared
-# times would keep a plugin the pins no longer describe.
-mkdir -p "$root/launcher"
-cat >"$root/bin/swift" <<'EOF'
+# THE SWIFT PLUGIN IS THE HOST'S ONE COPY. The real Makefile asks
+# ../bin/swift-store.sh for it, a stub here (bin/test-swift-store.sh covers the
+# real one), and hands generator-id.sh the very file it answers.
+mkdir -p "$root/module/bin"
+cp -R "$root/proto" "$root/module/proto"
+cat >"$root/module/bin/swift-store.sh" <<'EOS'
 #!/usr/bin/env bash
-echo build >>"$SWIFT_LOG"
-[ -z "${SWIFT_FAILS:-}" ] || exit 1
-mkdir -p .build/release
-cat ../launcher/Package.resolved >.build/release/protoc-gen-swift
-[ -z "${SWIFT_PINS_MOVE:-}" ] || echo moved >../launcher/Package.resolved
-EOF
-chmod +x "$root/bin/swift"
-pin() {
-    printf 'package\n' >"$root/launcher/Package.swift"
-    printf '%s\n' "$1" >"$root/launcher/Package.resolved"
-    touch -t 200001010000 "$root/launcher/Package.swift" "$root/launcher/Package.resolved"
-}
-# plugin_row NAME WANT_STATUS WANT_BUILDS WANT_PLUGIN: one make of the plugin,
-# its status (0 or "fails"), the builds it ran, and the plugin it answered
-# ("none" when it answered none).
-plugin_row() {
-    : >"$root/swift.log"
-    local builds plugin made=none
-    plugin="$(PATH="$root/bin:$PATH" SWIFT_LOG="$root/swift.log" make -s -C "$root/proto" swift-plugin 2>"$root/make.err")"
+echo "$* flags=${SWIFT_BUILD_FLAGS:-}" >>"$STORE_LOG"
+[ -z "${STORE_FAILS:-}" ] || { echo "the store is broken" >&2; exit 1; }
+echo "$STORE_PLUGIN"
+EOS
+chmod +x "$root/module/bin/swift-store.sh"
+# module_make ARG...: make in the fixture module, its output in $out, its
+# status in $status, and what the store was asked in $asked.
+module_make() {
+    : >"$root/store.log"
+    out="$(PATH="$root/bin:$PATH" STORE_LOG="$root/store.log" STORE_PLUGIN="$root/protoc-gen-swift" make -s -C "$root/module/proto" "$@" 2>&1)"
     status=$?
-    if [ "$status" -eq 0 ]; then made="$(cat "$root/proto/$plugin")"; else status=fails; fi
-    builds="$(grep -c build "$root/swift.log")"
-    if [ "$status" = "$2" ] && [ "$builds" -eq "$3" ] && [ "$made" = "$4" ]; then
-        ok "$1"
-    else
-        not_ok "$1" "status $status, $builds builds, plugin '$made'; make: $plugin $(cat "$root/make.err")"
-    fi
+    asked="$(cat "$root/store.log")"
 }
-pin v1
-plugin_row "the swift plugin is built where there is none" 0 1 v1
-plugin_row "a built swift plugin whose pins stand is not built again" 0 0 v1
-pin v2
-plugin_row "changed pins older than the plugin build it again" 0 1 v2
-pin v1
-plugin_row "pins put back answer the plugin built from them" 0 0 v1
-pin v3
-SWIFT_FAILS=1 plugin_row "a swift build that fails fails the target" fails 1 none
-SWIFT_PINS_MOVE=1 plugin_row "pins that change while the plugin builds fail the target" fails 1 none
-pin v3
-plugin_row "a plugin whose build failed is built again" 0 1 v3
-mv "$root/launcher/Package.resolved" "$root/launcher/Package.resolved.aside"
-plugin_row "a missing pin fails the target and builds nothing" fails 0 none
+# holds DESC CONDITION...: ok when the test CONDITION holds.
+holds() {
+    local desc="$1"
+    shift
+    if test "$@"; then ok "$desc"; else not_ok "$desc" "wanted: $*
+exit $status; the store was asked: $asked; make: $out"; fi
+}
+
+module_make swift-plugin SWIFT_BUILD_FLAGS=--disable-sandbox
+holds "make swift-plugin answers the store's copy, passing on the build's flags" \
+    "$status $out $asked" = "0 $root/protoc-gen-swift plugin flags=--disable-sandbox"
+module_make generator-id GENERATOR_ID_OUT="$out_file"
+holds "make generator-id names the store's copy" "$status $(cat "$out_file")" = "0 $want"
+module_make swift-plugin PROTOC_GEN_SWIFT=/another/plugin
+holds "PROTOC_GEN_SWIFT stands in for the store's copy, which is never asked" "$status $out $asked" = "0 /another/plugin "
+STORE_FAILS=1 module_make swift-plugin
+holds "a store that fails fails the target" "$status" -ne 0
+rm -f "$out_file"
+STORE_FAILS=1 module_make generator-id GENERATOR_ID_OUT="$out_file"
+holds "a store that fails fails generator-id" "$status" -ne 0
+holds "a generator-id that failed for its plugin writes no identity" ! -s "$out_file"
 
 if [ "$failures" -ne 0 ]; then
     printf '\ntest-generator-id: %d row(s) failed\n' "$failures" >&2

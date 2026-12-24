@@ -809,13 +809,12 @@ func TestCheckRefusesTwoSuitesWritingOneBuildDirectory(t *testing.T) {
 	}
 }
 
-// TestTheProtoSuiteBuildsItsSwiftPluginOutsideTheLaunchersBuildDirectory pins
-// the two Swift builds apart: proto's check-generated built protoc-gen-swift
-// in launcher/.build while the launcher suite built there, and SwiftPM failed
-// it on the locked build.db (2026-11-24). The Makefile's scratch path must be
-// the build directory the proto suite declares, which Check keeps apart from
-// the launcher suite's.
-func TestTheProtoSuiteBuildsItsSwiftPluginOutsideTheLaunchersBuildDirectory(t *testing.T) {
+// TestSwiftProtobufIsBuiltInTheHostsStoreAlone pins the Swift builds apart: a
+// build of protoc-gen-swift in launcher/.build while the launcher suite built
+// there failed on SwiftPM's locked build.db (2026-11-24). The plugin is built
+// by bin/swift-store.sh, in scratch no other build uses, so the proto suite
+// builds nothing with SwiftPM and declares no build directory.
+func TestSwiftProtobufIsBuiltInTheHostsStoreAlone(t *testing.T) {
 	// Arrange
 	module := testdir.RepoRoot(t)
 	proto, okProto := Lookup("proto")
@@ -823,35 +822,32 @@ func TestTheProtoSuiteBuildsItsSwiftPluginOutsideTheLaunchersBuildDirectory(t *t
 	if !okProto || !okLauncher {
 		t.Fatal("the roster holds no proto or no launcher suite")
 	}
-	makefile, err := os.ReadFile(filepath.Join(module, "proto", "Makefile"))
-	if err != nil {
-		t.Fatal(err)
+	read := func(rel string) string {
+		body, err := os.ReadFile(filepath.Join(module, filepath.FromSlash(rel)))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return string(body)
 	}
 
 	// Act
-	var scratch string
-	var recipe bool
-	for _, line := range strings.Split(string(makefile), "\n") {
-		if v, ok := strings.CutPrefix(line, "SWIFT_BUILD := "); ok {
-			scratch = "proto/" + strings.TrimSpace(v) + "/"
-		}
-		if strings.HasPrefix(line, "\tswift build ") {
-			recipe = strings.Contains(line, "--scratch-path $(SWIFT_BUILD) ") && strings.Contains(line, "--product protoc-gen-swift")
-		}
-	}
+	makefile, store := read("proto/Makefile"), read("bin/swift-store.sh")
 
 	// Assert
-	if !recipe {
-		t.Fatal("proto/Makefile builds protoc-gen-swift without --scratch-path $(SWIFT_BUILD)")
+	if strings.Contains(makefile, "swift build ") {
+		t.Error("proto/Makefile runs swift build itself; bin/swift-store.sh builds the one plugin")
 	}
-	if !slices.Equal(proto.Builds, []string{scratch}) {
-		t.Fatalf("proto suite Builds = %v, want the Makefile's scratch path %s", proto.Builds, scratch)
+	if !strings.Contains(makefile, "../bin/swift-store.sh plugin") {
+		t.Error("proto/Makefile does not ask bin/swift-store.sh for its plugin")
+	}
+	if !strings.Contains(store, `--scratch-path "$SCRATCH/build" -c release --product protoc-gen-swift`) {
+		t.Error("bin/swift-store.sh builds outside a scratch directory of its own")
+	}
+	if len(proto.Builds) != 0 {
+		t.Errorf("proto suite Builds = %v, want none", proto.Builds)
 	}
 	if !slices.Equal(launcher.Builds, []string{"launcher/.build/"}) {
-		t.Fatalf("launcher suite Builds = %v, want SwiftPM's default launcher/.build/", launcher.Builds)
-	}
-	if err := Check([]Suite{proto, launcher}); err != nil {
-		t.Fatal(err)
+		t.Errorf("launcher suite Builds = %v, want SwiftPM's default launcher/.build/", launcher.Builds)
 	}
 }
 

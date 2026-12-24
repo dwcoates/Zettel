@@ -134,6 +134,10 @@ var viteServerSuites = append(append([]string(nil), scriptHarnessSuites...),
 // lispSuites is what a change to lisp/ selects.
 var lispSuites = []string{"ert", "ert-rules", byteCompile, compiledModules, repoScans, manifestsHarness}
 
+// protoScriptSuites is what a script of bin/ that proto's checks run selects:
+// bin/'s own, and proto.
+var protoScriptSuites = append(append([]string(nil), scriptHarnessSuites...), testrunSuite, shellcheck, repoScans, "proto")
+
 // suiteRules is the mapping, most specific first: the FIRST rule that matches a
 // path decides it. Each entry answers "a change here can break what?".
 var suiteRules = []suiteRule{
@@ -154,8 +158,12 @@ var suiteRules = []suiteRule{
 	// the webapp's and the shim's suites and builds read it, and what runs them.
 	{Kind: matchExact, Path: "bin/vite-server.mjs", Suites: viteServerSuites},
 	{Kind: matchExact, Path: "bin/vite-server.d.mts", Suites: viteServerSuites},
-	// The priority helper is the one script of bin/ proto's checks run through.
-	{Kind: matchExact, Path: "bin/background.sh", Suites: append(append([]string(nil), scriptHarnessSuites...), testrunSuite, shellcheck, repoScans, "proto")},
+	// PROTO'S CHECKS RUN FOUR SCRIPTS OF bin/: the priority helper, and the
+	// store that holds the host's protoc-gen-swift, with the two it sources.
+	{Kind: matchExact, Path: "bin/background.sh", Suites: protoScriptSuites},
+	{Kind: matchExact, Path: "bin/swift-store.sh", Suites: protoScriptSuites},
+	{Kind: matchExact, Path: "bin/lib-home.sh", Suites: protoScriptSuites},
+	{Kind: matchExact, Path: "bin/lib-bounded.sh", Suites: protoScriptSuites},
 	// Every harness of bin/'s scripts, the commands' too: which of them a
 	// script really reaches is its key's to say, and the rest reuse their
 	// passes. testrun's roster-coverage test reads every test script, and

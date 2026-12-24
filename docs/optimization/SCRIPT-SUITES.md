@@ -137,7 +137,8 @@ Ranked, as of 2026-12-24. Wall and CPU are of one gate unit unless said otherwis
    a check of one program 111 to about 45 CPU-ms; one real skill link's check 3.4 to
    0.6 CPU-s, because every one of 165 linked worktrees was resolved in a subshell of
    its own for each link (two runs of each in turn, on a loaded machine).
-3. **The launcher's Swift suite** (50 to 56 CPU-s): `swift-build-reuse` has it.
+3. **The launcher's Swift suite** (50 to 56 CPU-s): `swift-build-reuse` has it
+   ("The Swift suites" below).
 4. **No tool shows redundancy for shell.** `shell-fault-injection` is building one.
    No case goes, and no harness is rewritten, before it can check the result.
 5. **`readiness-harness`** (43 to 64 s of wall, 30 to 33 CPU-s). Fixed (figures
@@ -182,6 +183,82 @@ minutes before it), so later gates must confirm it.
 The first two also ran at 04:24 that day, split but without these changes: 97.5 and
 50.1 CPU-s. `deploy-stamp-lib-harness` gained cases and its difference is within the
 range, so nothing is claimed for it.
+
+#### The Swift suites: `swift-build-reuse`
+
+##### What changed
+
+- `protoc-gen-swift` is compiled once for the host, by `bin/swift-store.sh`, and
+  every worktree and deploy uses that copy. Its header says how it is keyed,
+  published and removed. One confined run each on 2026-12-24: the `proto` suite
+  took 49.1 CPU-s where the store had no copy and 9.7 where it had one. The build
+  alone took 42.1 CPU-s and 58.7 s of wall. A changed pin, toolchain, SDK or
+  `bin/swift-store.sh` costs the host one build.
+- That brings two harnesses, each run only when its inputs change:
+  `swift-store-harness` (11.4 and 12.9 CPU-s in two runs) and
+  `bounded-lib-harness` (1.2 s of wall in one).
+- Both suites' keys name what they read, the macOS SDK included. A change to the
+  launcher's prose or installer files no longer runs its cases.
+- Open: the launcher still compiles the library in a new worktree. Its choices are
+  a prebuilt library, `swiftc` without SwiftPM, or a cloned build directory, and
+  choosing needs measurements.
+
+##### Why they cost what they do
+
+Proven from the merge gates' own logs of 2026-12-22 to 2026-12-24. One gate's log
+(`74bb1c1375f34f48-tests-1.log`) shows both suites fetching and compiling
+`swift-protobuf` from nothing: the plugin's release build took 33.8 s, and the
+launcher's debug build compiled 95 of the library's files before its own.
+
+| Suite | Runs in 3 days | Mean CPU-s | In a new worktree | Where it was built before |
+| --- | --- | --- | --- | --- |
+| launcher | 13 | 45 | 53 to 58 | 15 to 24 |
+| proto | 28 | 20 | 45 to 50 | 9 to 11 |
+| wifi-helper | 13 | 6 | 6 | 6 |
+
+- The launcher's 206 cases take 0.2 s of wall together. The rest of its run is
+  compiling, linking and SwiftPM's own work.
+- Its inputs change seldom: `launcher/Sources` in 8 of the 310 merges since
+  2026-12-09, `launcher/Tests` in 9, `proto/vocab` in 7, `proto/gen/swift` in 2.
+  Most of its 13 runs were therefore for something else, likely the bindings it does
+  not use, which `reuse-key-names` stops.
+- `proto/src` changed in 52 of those 310 merges, so the plugin is the larger gain
+  that remains: about 37 CPU-s each time a new worktree regenerates.
+
+##### Not worth doing
+
+- **Sharing the launcher's release build with deploys.** The deploy's launcher step
+  took 47.7 s over 45 deploys, 1.1 s each, because it is skipped unless its sources
+  changed and its build directory is kept.
+- **Keeping the launcher's compiled tests across worktrees.** A run whose inputs did
+  not change is already not run at all. Kept tests would serve only a run whose
+  sources are unchanged and whose key moved for a file that is not compiled, such
+  as `launcher/AGENTS.md` or an unread file of `proto/vocab`. Naming the suite's
+  inputs exactly stops those runs altogether.
+- **A tool that injects faults into Swift.** It would save nothing: all 206 cases
+  together run in 0.2 s, and one fault costs a compile and a link of the launcher
+  and its tests. It would need a mutator over SwiftSyntax (conditions turned
+  around, statements dropped, literals changed), one rebuild for each fault or one
+  build holding every fault behind a switch, and each case's coverage from
+  `llvm-cov` to choose which cases to run.
+
+##### Launcher cases that seem to repeat others
+
+By reading alone. None is deleted, since no fault was injected to show that the
+other case catches all it does. Together they take a few milliseconds.
+
+| Case | Seems covered by | Why |
+| --- | --- | --- |
+| `ScanWindowsTests.testAWindowThereForEveryReadShowsItsNotifications` | `testANotificationOnScreenIsFoundWithItsActions` | The same window and the same answer. It differs only in proving the tearing fake itself |
+| `DismissActionTests.testCloseDismissesANotification`, `testClearAllDismissesAStackOfferingNoClose`, `testNeitherOfferedDismissesNothing` | The closer's cases for Close, Clear All and neither | Those run the same choice through its one caller and check the action taken |
+| `IsIdleOnScreenTests.testTheOnScreenWindowHoldingABareGroupIsIdle` | `ScanWindowsTests.testAWindowOnScreenHoldingNoNotificationIsIdleWithItsLayout` | The same window, one call higher |
+| `LayoutOutlineTests.testAnElementWhoseRoleReadFailedCarriesTheError` | `ScanWindowsTests.testAWindowWhoseRoleCannotBeReadIsUnreadableWithItsError` | The same element and the same text |
+| `NotificationCloserTests.testEachRecordNamesTheNotificationsApp` | `testAZettelNotificationIsClosedAfterItsTime` | Only in part: the two read the app from different records |
+| `ClicksTests.testARefusedClickIsAnError` | `testAClickTheDaemonHandedOnIsReportedToItsSuccessorOnce` | Only in part: the same record, reached by another refusal |
+| `ClicksTests.testAClickWithNoDaemonAdvertisedSelectsNothing` | `testAWithdrawnAdvertisementLeavesAClickNowhereToGo` | Only in part: never advertised and withdrawn end in one state |
+| `FramingTests.testAMessageRoundTripsThroughTheDelimitedForm` | `testALengthPastOneByteIsAVarint`, `BannerServerTests` | Both make the same round trip with a longer message, or over a socket |
+| `LogSiteTests.testATemplateWithoutPlaceholdersRendersAsItIs` | `testAnExtraValueStaysAFieldWithoutChangingTheText` | The same template rendered through the logger |
+| `LogSiteTests.testATemplateRendersItsNamedValues` | `testARecordCarriesItsSiteAndTemplate` | Only in part: that one has a single text value, this one a number too |
 
 ### 3. `webapp-suite`: webapp unit and integration (1,843 CPU-s)
 
@@ -654,7 +731,7 @@ Proven:
    2026-12-23, when the machine was overloaded. The later ones are in my section
    above, item 2.
 
-Likely, to be proven by whoever takes the piece:
+Likely, to be proven by whoever takes the piece (4 is proven: "The Swift suites"):
 
 4. The Swift suites compile `swift-protobuf` in each new worktree. `launcher` cost
    14 CPU-s at least and 96 at most, `proto` 8 and 76. No worktree but the main one

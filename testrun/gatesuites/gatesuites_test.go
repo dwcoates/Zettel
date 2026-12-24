@@ -211,7 +211,7 @@ func TestEveryInputOfAHarnessSelectsIt(t *testing.T) {
 	imported := map[string][]string{"personal-values-harness": {
 		"agent-shim/claude/shim/scripts/capture/anonymize.mjs", "agent-shim/claude/shim/scripts/capture/capture.mjs", "agent-shim/logging/ts/home.ts",
 	}}
-	for _, name := range []string{"requirements-manifests-harness", "requirements-harness", "personal-values-harness", "home-lib-harness", "background-harness", "proto"} {
+	for _, name := range []string{"requirements-manifests-harness", "requirements-harness", "personal-values-harness", "home-lib-harness", "background-harness", "proto", "launcher"} {
 		suite, ok := roster.Lookup(name)
 		if !ok || suite.Reuse == nil {
 			t.Errorf("%s declares no inputs", name)
@@ -384,8 +384,7 @@ func TestSelectMapsTheProseFixtureToItsWriterAndReader(t *testing.T) {
 
 // TestSelectABinScriptSelectsEveryHarness covers bin/: a change there
 // can break any of the harnesses that test the module's scripts, and the
-// repo-scans suite reads the Go sources there. proto's checks run through the
-// priority helper alone.
+// repo-scans suite reads the Go sources there. proto's checks run four of them.
 func TestSelectABinScriptSelectsEveryHarness(t *testing.T) {
 	tests := []struct {
 		path string
@@ -393,6 +392,9 @@ func TestSelectABinScriptSelectsEveryHarness(t *testing.T) {
 	}{
 		{path: "bin/lib-stat.sh"},
 		{path: "bin/background.sh", also: []string{"proto"}},
+		{path: "bin/swift-store.sh", also: []string{"proto"}},
+		{path: "bin/lib-home.sh", also: []string{"proto"}},
+		{path: "bin/lib-bounded.sh", also: []string{"proto"}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.path, func(t *testing.T) {

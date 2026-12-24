@@ -209,7 +209,9 @@ and Accessibility (`launcher/requirements.json`: `service-launcher`,
 section of `zettel.v1`, `launcher.v1` and their imports only (`SWIFT_PROTOS`
 in `proto/Makefile`), with the `protoc-gen-swift` built from this package's own
 pinned `swift-protobuf`, so the generator and the runtime library are one
-version by construction. A file the launcher comes to import is added to
+version by construction. The host keeps one built copy of it
+(`bin/swift-store.sh`), keyed on both package files, the Swift version and the
+SDK, so no worktree compiles it again. A file the launcher comes to import is added to
 `SWIFT_PROTOS`.
 
 ## Logging
