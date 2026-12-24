@@ -96,6 +96,11 @@ so the page URL), INFO `elisp.host.reattached ... trigger=`, and
   with the old one standing, and the old daemon ends its stream once Emacs
   stands on the new one. Until one is accepted
   `zettel-workspace-link--successor-tick` watches over the dial.
+- That promotion keeps the stream of every workspace the outgoing daemon still
+  serves on the old connection (`zettel-workspace-host--keep-streams`,
+  `zettel-workspace-link-keep-streams`): the stream moves at the workspace's
+  own adopt, and the connection closes with the last of them. No other
+  promotion keeps one, since the old daemon is then gone.
 - An adopt during that window leaves the stream for the promotion to move
   (`:stream-due`); after it, with the outgoing daemon still handing over what
   was busy, the stream moves at once (`zettel-workspace-link-handing-over-p`).

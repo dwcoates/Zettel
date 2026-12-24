@@ -182,7 +182,7 @@ Process groups (`process`): `daemon`, `daemon_tools`, `store`, `sidecar`, `persi
 `shim` and `shim_tools` (by `workspace`), `emacs`, `webkit_webcontent`,
 `webkit_networking`, `webkit_gpu`.
 
-`emacs` and the `webkit_*` groups have NO gauge series while nothing of them is measured: no Emacs stands on the daemon, or it has no web page (since 2026-12-23; they read 0 before, so a 0 stored earlier means "not known", never "absent"). `absent(zettel_process_count{process="emacs"})` finds it. Their counters stay, since a counter is what the group used so far. Every other group reads 0 when it has no process. The advertised daemon answers for Emacs and for the pages every live daemon was told of, so a handover leaves no gap.
+`emacs` and the `webkit_*` groups have NO gauge series while nothing of them is measured: no Emacs stands on the daemon, or it has no web page (since 2026-12-23; they read 0 before, so a 0 stored earlier means "not known", never "absent"). `absent(zettel_process_count{process="emacs"})` finds it. Their counters stay, since a counter is what the group used so far. Every other group reads 0 when it has no process. The advertised daemon answers for Emacs and for the pages every live daemon was told of, so a handover leaves no gap; a daemon that does not answer it within 210ms leaves its own pages out of that sample, recorded at ERROR.
 
 Power labels of the deployment series:
 

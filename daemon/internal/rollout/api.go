@@ -786,7 +786,9 @@ type WorkspacePusher interface {
 	// the successor.
 	EndPageStreams()
 	// RelayEditors stands every Emacs linked to this daemon on the other live
-	// daemons it does not stand on yet, the handover's successor among them.
+	// daemons it does not stand on yet, the handover's successor among them,
+	// and returns once each stands it or never will, bounded by
+	// daemonpeers.CallBound.
 	RelayEditors()
 	// MoveEditorsToSuccessor tells every Emacs linked to this daemon that the
 	// successor accepts on the shared address now: each dials it keeping its

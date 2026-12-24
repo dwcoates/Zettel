@@ -2319,10 +2319,6 @@ func (f *Fleet) heldHostSessionID(ws ids.WorkspaceID, fallback string) string {
 	return fallback
 }
 
-// bringUpClient probes the workspace lock and either ADOPTS the surviving shim
-// that holds it or SPAWNS a new one. A probe that could not tell is never read
-// as free: spawning a second shim onto one conversation is the failure the lock
-// exists to prevent.
 // ServedByElder answers the older daemon still serving WS, empty when none
 // does: its serving row names another instance whose life lock is held.
 func (f *Fleet) ServedByElder(ctx context.Context, ws ids.WorkspaceID) (ids.InstanceID, error) {
@@ -2343,6 +2339,10 @@ func (f *Fleet) ServedByElder(ctx context.Context, ws ids.WorkspaceID) (ids.Inst
 	return *owner, nil
 }
 
+// bringUpClient probes the workspace lock and either ADOPTS the surviving shim
+// that holds it or SPAWNS a new one. A probe that could not tell is never read
+// as free: spawning a second shim onto one conversation is the failure the lock
+// exists to prevent.
 func (f *Fleet) bringUpClient(ctx context.Context, log dlog.Logger, ws ids.WorkspaceID, dir, udsPath, configDir, hostSessionID string, src source) (shimclient.Client, bringUpPath, error) {
 	// A DEPARTING DAEMON BRINGS NOTHING UP, and it says so BEFORE it probes or
 	// spawns. The supervisor already refuses the spawn -- that is the latch's
