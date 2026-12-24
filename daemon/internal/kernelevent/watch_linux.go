@@ -11,13 +11,22 @@ import (
 
 // Watch reports changes under the paths added to it: an entry made, removed
 // or renamed in a directory, and a file written, changed, removed or renamed.
-// It is an inotify instance holding one watch per path.
+// It is an inotify instance holding one watch per file or directory.
 //
 // A WATCHED FILE IS AN INODE, NOT A NAME. A file removed and made again under
-// the same name is a new inode the old watch never sees; a caller that waits
-// for a name to appear watches its directory.
+// the same name is a new inode the old watch never sees; Refresh finds what a
+// path names now.
 type Watch struct {
-	fd int
+	fd   int
+	regs map[int32]*Registration
+}
+
+// Registration is one file or directory a Watch reports. THE KERNEL KEEPS ONE
+// WATCH PER INODE, so every path that names one file shares its Registration.
+type Registration struct {
+	wd   int32
+	dir  bool
+	adds int
 }
 
 // A directory's watch reports its ENTRIES only, as a kqueue vnode watch on a
@@ -26,6 +35,8 @@ type Watch struct {
 const (
 	dirChanges  = unix.IN_CREATE | unix.IN_DELETE | unix.IN_MOVED_FROM | unix.IN_MOVED_TO | unix.IN_DELETE_SELF | unix.IN_MOVE_SELF
 	fileChanges = unix.IN_MODIFY | unix.IN_ATTRIB | unix.IN_CLOSE_WRITE | unix.IN_DELETE_SELF | unix.IN_MOVE_SELF
+	// plainWrites are a file's changes that leave every name as it was.
+	plainWrites = unix.IN_MODIFY | unix.IN_CLOSE_WRITE
 )
 
 // NewWatch answers a Watch with nothing added to it.
@@ -34,46 +45,116 @@ func NewWatch() (*Watch, error) {
 	if err != nil {
 		return nil, fmt.Errorf("inotify_init1: %w", err)
 	}
-	return &Watch{fd: fd}, nil
+	return &Watch{fd: fd, regs: map[int32]*Registration{}}, nil
 }
 
-// Add watches PATH. A path that does not exist is refused with an error
-// wrapping fs.ErrNotExist.
-func (w *Watch) Add(path string) error {
+// Add watches what PATH names now. A path that does not exist is refused with
+// an error wrapping fs.ErrNotExist.
+func (w *Watch) Add(path string) (*Registration, error) {
 	info, err := os.Stat(path)
 	if err != nil {
-		return &os.PathError{Op: "watch", Path: path, Err: err}
+		return nil, &os.PathError{Op: "watch", Path: path, Err: err}
 	}
 	mask := uint32(fileChanges)
 	if info.IsDir() {
 		mask = dirChanges
 	}
-	if _, err := unix.InotifyAddWatch(w.fd, path, mask); err != nil {
-		return &os.PathError{Op: "watch", Path: path, Err: err}
+	wd, err := unix.InotifyAddWatch(w.fd, path, mask)
+	if err != nil {
+		return nil, &os.PathError{Op: "watch", Path: path, Err: err}
 	}
-	return nil
+	reg, held := w.regs[int32(wd)]
+	if !held {
+		reg = &Registration{wd: int32(wd)}
+		w.regs[reg.wd] = reg
+	}
+	reg.dir = info.IsDir()
+	reg.adds++
+	return reg, nil
+}
+
+// Refresh answers the registration of what PATH names now: HELD itself while
+// PATH still names HELD's file, and another (on Add's errors) once it does
+// not. HELD may be nil, and is never dropped.
+//
+// THE KERNEL ITSELF SAYS WHETHER THE FILE IS THE SAME: a watch added on an
+// inode already watched answers the standing watch's descriptor, and a
+// descriptor is never given twice, so an inode number used again is no
+// disguise.
+func (w *Watch) Refresh(path string, held *Registration) (*Registration, error) {
+	reg, err := w.Add(path)
+	if err == nil && reg == held {
+		reg.adds--
+	}
+	return reg, err
+}
+
+// Drop ends one Add's hold on a registration, and the watch with the last.
+func (w *Watch) Drop(reg *Registration) {
+	reg.adds--
+	if reg.adds > 0 || w.regs[reg.wd] != reg {
+		return
+	}
+	delete(w.regs, reg.wd)
+	_, _ = unix.InotifyRmWatch(w.fd, uint32(reg.wd))
 }
 
 // Wait blocks until a change has been reported since the last Wait, or ctx
-// ends, then takes every change already pending so the next Wait waits for a
-// new one.
-func (w *Watch) Wait(ctx context.Context) error {
-	if err := awaitReadable(ctx, w.fd); err != nil {
-		return err
-	}
+// ends, and answers every change already pending, so the next Wait waits for
+// a new one.
+func (w *Watch) Wait(ctx context.Context) ([]Event, error) {
 	buf := make([]byte, 64*1024)
-	for {
-		_, err := unix.Read(w.fd, buf)
-		if errors.Is(err, unix.EAGAIN) {
-			return nil
+	var events []Event
+	for len(events) == 0 {
+		if err := awaitReadable(ctx, w.fd); err != nil {
+			return nil, err
 		}
-		if errors.Is(err, unix.EINTR) {
+		for {
+			n, err := unix.Read(w.fd, buf)
+			if errors.Is(err, unix.EAGAIN) {
+				break
+			}
+			if errors.Is(err, unix.EINTR) {
+				continue
+			}
+			if err != nil {
+				return nil, fmt.Errorf("take the pending changes: %w", err)
+			}
+			records, err := parseInotify(buf[:n])
+			if err != nil {
+				return nil, err
+			}
+			events = append(events, w.eventsOf(records)...)
+		}
+	}
+	return events, nil
+}
+
+// eventsOf is what RECORDS report of this watch's registrations.
+func (w *Watch) eventsOf(records []inotifyRecord) []Event {
+	var events []Event
+	for _, r := range records {
+		if r.mask&unix.IN_Q_OVERFLOW != 0 {
+			// THE KERNEL DROPPED REPORTS, of which it does not say, so every
+			// registration may have changed in any way.
+			for _, reg := range w.regs {
+				events = append(events, Event{Reg: reg, Names: true})
+			}
 			continue
 		}
-		if err != nil {
-			return fmt.Errorf("take the pending changes: %w", err)
+		reg, held := w.regs[r.wd]
+		if !held {
+			// Reported before its Drop, or the kernel's last word on a watch
+			// (IN_IGNORED) after it.
+			continue
 		}
+		if r.mask&unix.IN_IGNORED != 0 {
+			// The inode is gone and the kernel ended its watch.
+			delete(w.regs, r.wd)
+		}
+		events = append(events, Event{Reg: reg, Names: reg.dir || r.mask&^plainWrites != 0})
 	}
+	return events
 }
 
 // Close releases the instance and every watch on it.

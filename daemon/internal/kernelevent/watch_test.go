@@ -48,11 +48,11 @@ func TestWatchReportsAChange(t *testing.T) {
 
 			// Act
 			tc.change(t, dir)
-			err := w.Wait(ctx)
+			events, err := w.Wait(ctx)
 
 			// Assert
-			if err != nil {
-				t.Fatalf("Wait = %v, want the change reported", err)
+			if err != nil || len(events) == 0 {
+				t.Fatalf("Wait = %v, %v, want the change reported", events, err)
 			}
 		})
 	}
@@ -69,7 +69,7 @@ func TestWatchOnADirectoryIgnoresWritesToAFileInside(t *testing.T) {
 
 	// Act: a write to the file changes no entry of the directory.
 	appendFile(t, inside, "more")
-	err := w.Wait(quiet)
+	_, err := w.Wait(quiet)
 
 	// Assert
 	if !errors.Is(err, context.Canceled) {
@@ -85,7 +85,7 @@ func TestWatchWaitTakesEveryPendingChange(t *testing.T) {
 	writeFile(t, filepath.Join(dir, "b"), "x")
 	ctx, cancel := context.WithTimeout(context.Background(), waitBound)
 	defer cancel()
-	if err := w.Wait(ctx); err != nil {
+	if _, err := w.Wait(ctx); err != nil {
 		t.Fatalf("first Wait: %v", err)
 	}
 	quiet, stop := context.WithCancel(context.Background())
@@ -93,7 +93,7 @@ func TestWatchWaitTakesEveryPendingChange(t *testing.T) {
 
 	// Act: nothing changed since, so a wait on an ended context has nothing
 	// pending to answer.
-	err := w.Wait(quiet)
+	_, err := w.Wait(quiet)
 
 	// Assert
 	if !errors.Is(err, context.Canceled) {
@@ -110,11 +110,105 @@ func TestWatchAddRefusesAMissingPath(t *testing.T) {
 	defer w.Close()
 
 	// Act
-	err = w.Add(filepath.Join(t.TempDir(), "missing"))
+	_, err = w.Add(filepath.Join(t.TempDir(), "missing"))
 
 	// Assert
 	if !errors.Is(err, fs.ErrNotExist) {
 		t.Fatalf("Add = %v, want fs.ErrNotExist", err)
+	}
+}
+
+func TestWatchTellsAPlainWriteFromAChangeOfNames(t *testing.T) {
+	cases := []struct {
+		name    string
+		watched func(dir, file string) string
+		change  func(t *testing.T, dir, file string)
+		want    bool
+	}{
+		{name: "a file that grows is a plain write", watched: func(_, file string) string { return file },
+			change: func(t *testing.T, _, file string) { appendFile(t, file, "more") }},
+		{name: "a file removed", watched: func(_, file string) string { return file },
+			change: func(t *testing.T, _, file string) { removeFile(t, file) }, want: true},
+		{name: "a file renamed", watched: func(_, file string) string { return file },
+			change: func(t *testing.T, _, file string) { rename(t, file, file+".1") }, want: true},
+		{name: "a directory's entry made", watched: func(dir, _ string) string { return dir },
+			change: func(t *testing.T, dir, _ string) { writeFile(t, filepath.Join(dir, "g"), "x") }, want: true},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			// Arrange
+			dir := t.TempDir()
+			file := filepath.Join(dir, "f")
+			writeFile(t, file, "x")
+			w := newWatch(t, tc.watched(dir, file))
+			ctx, cancel := context.WithTimeout(context.Background(), waitBound)
+			defer cancel()
+
+			// Act
+			tc.change(t, dir, file)
+			events, err := w.Wait(ctx)
+
+			// Assert
+			if err != nil {
+				t.Fatalf("Wait = %v", err)
+			}
+			names := false
+			for _, ev := range events {
+				names = names || ev.Names
+			}
+			if names != tc.want {
+				t.Fatalf("Wait reported a change of names: %v, want %v", names, tc.want)
+			}
+		})
+	}
+}
+
+func TestWatchRefreshKeepsARegistrationWhileItsPathNamesTheSameFile(t *testing.T) {
+	cases := []struct {
+		name     string
+		change   func(t *testing.T, file string)
+		wantSame bool
+		wantErr  error
+	}{
+		{name: "an unchanged path", change: func(*testing.T, string) {}, wantSame: true},
+		{name: "a file that grew", change: func(t *testing.T, file string) { appendFile(t, file, "more") }, wantSame: true},
+		{name: "a file made again under the same name", change: func(t *testing.T, file string) {
+			removeFile(t, file)
+			writeFile(t, file, "x")
+		}},
+		{name: "a file renamed over", change: func(t *testing.T, file string) {
+			writeFile(t, file+".new", "x")
+			rename(t, file+".new", file)
+		}},
+		{name: "a file removed", change: removeFile, wantErr: fs.ErrNotExist},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			// Arrange
+			file := filepath.Join(t.TempDir(), "f")
+			writeFile(t, file, "x")
+			w, err := NewWatch()
+			if err != nil {
+				t.Fatalf("NewWatch: %v", err)
+			}
+			defer w.Close()
+			held, err := w.Add(file)
+			if err != nil {
+				t.Fatalf("Add: %v", err)
+			}
+			tc.change(t, file)
+
+			// Act
+			got, err := w.Refresh(file, held)
+
+			// Assert
+			if !errors.Is(err, tc.wantErr) {
+				t.Fatalf("Refresh = %v, want %v", err, tc.wantErr)
+			}
+			if tc.wantErr == nil && (got == held) != tc.wantSame {
+				t.Fatalf("Refresh kept the registration: %v, want %v", got == held, tc.wantSame)
+			}
+		})
 	}
 }
 
@@ -125,7 +219,7 @@ func newWatch(t *testing.T, path string) *Watch {
 		t.Fatalf("NewWatch: %v", err)
 	}
 	t.Cleanup(w.Close)
-	if err := w.Add(path); err != nil {
+	if _, err := w.Add(path); err != nil {
 		t.Fatalf("Add(%s): %v", path, err)
 	}
 	return w
@@ -154,5 +248,12 @@ func removeFile(t *testing.T, path string) {
 	t.Helper()
 	if err := os.Remove(path); err != nil {
 		t.Fatalf("remove %s: %v", path, err)
+	}
+}
+
+func rename(t *testing.T, from, to string) {
+	t.Helper()
+	if err := os.Rename(from, to); err != nil {
+		t.Fatalf("rename %s: %v", from, err)
 	}
 }

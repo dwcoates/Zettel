@@ -18,11 +18,17 @@ func NewSpawns() (*Spawns, error) { return nil, ErrSpawnsUnsupported }
 // FollowForks is never reached on Linux.
 func (s *Spawns) FollowForks(int) (bool, error) { return false, ErrSpawnsUnsupported }
 
+// FollowChildren is never reached on Linux.
+func (s *Spawns) FollowChildren(int) (bool, error) { return false, ErrSpawnsUnsupported }
+
 // FollowExec is never reached on Linux.
 func (s *Spawns) FollowExec(int) (bool, error) { return false, ErrSpawnsUnsupported }
 
 // Wait is never reached on Linux.
 func (s *Spawns) Wait(context.Context) error { return ErrSpawnsUnsupported }
+
+// Take is never reached on Linux.
+func (s *Spawns) Take() ([]int, error) { return nil, ErrSpawnsUnsupported }
 
 // Close is never reached on Linux.
 func (s *Spawns) Close() {}
