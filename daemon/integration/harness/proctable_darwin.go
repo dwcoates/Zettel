@@ -151,6 +151,10 @@ func readProcArgs2(pid int) ([]byte, error) { return unix.SysctlRaw("kern.procar
 // read is retried on the kernel's state every freezePoll until it decodes or
 // the process has exited, within freezeBound; a process still unreadable
 // after that is an error.
+//
+// IT IS A POLL THOUGH THE EXEC HAS AN EVENT (NOTE_EXEC). A process that another
+// harness stops before its exec ends reports neither an exec nor an exit, so
+// the state would be read on a timer all the same (below).
 func procArgs(pid int, read func(int) ([]byte, error), state func(int) (processState, error)) (string, bool, error) {
 	deadline := time.NewTimer(freezeBound)
 	defer deadline.Stop()

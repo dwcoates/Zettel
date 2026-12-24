@@ -1773,6 +1773,9 @@ func awaitGroupEnd(pgid int, held []int, reportAfter time.Duration, list func(in
 			exited[m.Pid] = true
 		}
 		if unseen == len(waiting) {
+			// No event is left to wait for: each of these exits was over
+			// before it could be watched, and the kernel reports nothing when
+			// it drops an exited process from its listing.
 			runtime.Gosched()
 		}
 	}

@@ -8,7 +8,9 @@ import (
 )
 
 // Tick is how often the beat reads its clock: how late past its bound a
-// run-out is noticed, and how often a darwin process tree is read.
+// run-out is noticed, and how often a darwin process tree is read. The clock is
+// a reading of the kernel's CPU accounting, which raises no event as it grows,
+// so a bound kept on it can only be read again.
 const Tick = 10 * time.Millisecond
 
 // beat reads one source's clock on every tick, for every bound open on it.
