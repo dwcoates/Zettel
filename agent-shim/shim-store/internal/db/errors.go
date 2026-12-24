@@ -5,6 +5,9 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+
+	"modernc.org/sqlite"
+	sqlite3 "modernc.org/sqlite/lib"
 )
 
 // The store's refusal classes. Each is errors.Is-able and each wraps a
@@ -213,8 +216,35 @@ var errAmbiguousLocator = errors.New("one vendor task locator is paired with mor
 
 // isContextError reports the caller's own cancellation or deadline, which is
 // nobody's fault and never a storage failure.
+//
+// THE DRIVER'S "INTERRUPTED" IS THE SAME THING. Nothing in this package
+// interrupts a statement: only the driver does, when the statement's own
+// context ends. It usually answers the context's error itself, but a context
+// that ends just as a statement returns reaches the caller as SQLITE_INTERRUPT
+// (from BEGIN, from COMMIT, or from the next step of an open read), and a
+// caller that hung up at that instant was recorded as a failing database.
 func isContextError(err error) bool {
-	return errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded)
+	return errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) || isInterrupted(err)
+}
+
+// resultCoder is what the driver's error answers its SQLite result code by.
+type resultCoder interface{ Code() int }
+
+var _ resultCoder = (*sqlite.Error)(nil)
+
+// isInterrupted reports a statement SQLite ended because it was interrupted.
+// The low byte is the primary code; the rest only refines it.
+func isInterrupted(err error) bool {
+	var coded resultCoder
+	return errors.As(err, &coded) && coded.Code()&0xff == sqlite3.SQLITE_INTERRUPT
+}
+
+// rollbackFailure is a rollback's own error as a storage failure, whatever
+// ended it. The driver's error is kept as text only: a rollback runs under no
+// caller's context, so one that was interrupted is no caller hanging up, and
+// must not read as one (isContextError).
+func rollbackFailure(err error) error {
+	return fmt.Errorf("%w: ending the transaction: %s", ErrStorage, err.Error())
 }
 
 // isNoRows reports the driver's empty-result signal.

@@ -1,9 +1,13 @@
 package db
 
 import (
+	"context"
 	"errors"
+	"fmt"
 	"strings"
 	"testing"
+
+	sqlite3 "modernc.org/sqlite/lib"
 
 	storev1 "zettel/proto/store/v1"
 	"zettel/shim-store/internal/logging"
@@ -200,6 +204,7 @@ func TestQueryErrorLogsAndReturnsTheDriverFailure(t *testing.T) {
 	if !errors.Is(got, cause) {
 		t.Fatalf("queryError returned %v, want it to wrap %v", got, cause)
 	}
+	s.expectError("database statement failed: disk I/O error")
 	records := s.records(t)
 	if len(records) == 0 {
 		t.Fatal("no records logged")
@@ -246,4 +251,67 @@ func assertRefusedField(t *testing.T, err error, field string) {
 	if got := RefusalField(err); got != field {
 		t.Fatalf("refused field = %q (error: %v), want %q", got, err, field)
 	}
+}
+
+// driverError is a driver's error of one SQLite result code: the driver's own
+// (sqlite.Error) can be built only by the driver.
+type driverError int
+
+func (e driverError) Error() string { return fmt.Sprintf("sqlite result %d", int(e)) }
+func (e driverError) Code() int     { return int(e) }
+
+func TestIsContextError(t *testing.T) {
+	tests := []struct {
+		name string
+		err  error
+		want bool
+	}{
+		{name: "a cancellation", err: context.Canceled, want: true},
+		{name: "a deadline inside a storage failure", err: storagef(context.DeadlineExceeded, "reading"), want: true},
+		{name: "an interrupted statement", err: driverError(sqlite3.SQLITE_INTERRUPT), want: true},
+		{name: "an interrupted statement inside a storage failure", err: storagef(driverError(sqlite3.SQLITE_INTERRUPT), "reading"), want: true},
+		{name: "a failing disk", err: storagef(driverError(sqlite3.SQLITE_IOERR), "reading")},
+		{name: "an error of no driver", err: errors.New("interrupted")},
+		{name: "an interrupted rollback", err: rollbackFailure(driverError(sqlite3.SQLITE_INTERRUPT))},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Act
+			got := isContextError(tt.err)
+
+			// Assert
+			if got != tt.want {
+				t.Fatalf("isContextError(%v) = %v, want %v", tt.err, got, tt.want)
+			}
+		})
+	}
+}
+
+func TestTheDriversOwnErrorIsReadByItsCode(t *testing.T) {
+	// Arrange: a failure of the real driver that no caller's context caused.
+	d, _ := newStore(t)
+
+	// Act
+	_, err := d.sql.ExecContext(ctx(), `SELECT nothing FROM nowhere`)
+
+	// Assert
+	var coded resultCoder
+	if !errors.As(err, &coded) || coded.Code() != sqlite3.SQLITE_ERROR || isContextError(err) {
+		t.Fatalf("the driver's error = %v, want its code read as SQLITE_ERROR and no context error", err)
+	}
+}
+
+func TestAnInterruptedReadIsRecordedAsAbandoned(t *testing.T) {
+	// Arrange
+	d, s := newStore(t)
+	interrupted := storagef(driverError(sqlite3.SQLITE_INTERRUPT), "iterating a page")
+
+	// Act
+	got := d.refuse(logging.Fields{Operation: "store.db.open-page"}, interrupted)
+
+	// Assert: the error is the caller's still, and no error record is written.
+	if !errors.Is(got, ErrStorage) {
+		t.Fatalf("refuse = %v, want the error it was given", got)
+	}
+	s.assertLoggedAt(t, "store.db.open-page", "info", "abandoned: the caller's context ended")
 }

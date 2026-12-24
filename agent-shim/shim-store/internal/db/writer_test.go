@@ -3,6 +3,7 @@ package db
 import (
 	"context"
 	"database/sql"
+	"database/sql/driver"
 	"errors"
 	"fmt"
 	"os"
@@ -11,6 +12,8 @@ import (
 	"sync"
 	"testing"
 	"time"
+
+	sqlite3 "modernc.org/sqlite/lib"
 
 	"zettel/shim-store/internal/logging"
 )
@@ -658,6 +661,42 @@ func TestEndTxFailedRollbackRecordNamesTheCause(t *testing.T) {
 		}
 	}
 	t.Fatalf("no record carries the SQLite cause; log was:\n%s", s.file.String())
+}
+
+// interruptedRollback is a driver whose every rollback answers that it was
+// interrupted, which the real one cannot be made to do at a chosen moment.
+type interruptedRollback struct{}
+
+func (c interruptedRollback) Connect(context.Context) (driver.Conn, error) { return c, nil }
+func (c interruptedRollback) Driver() driver.Driver                        { return nil }
+func (c interruptedRollback) Prepare(string) (driver.Stmt, error) {
+	return nil, errors.New("no statement is expected")
+}
+func (c interruptedRollback) Close() error              { return nil }
+func (c interruptedRollback) Begin() (driver.Tx, error) { return c, nil }
+func (c interruptedRollback) Commit() error             { return nil }
+func (c interruptedRollback) Rollback() error           { return driverError(sqlite3.SQLITE_INTERRUPT) }
+
+func TestEndTxRecordsAnInterruptedRollbackAtError(t *testing.T) {
+	// Arrange: an interrupted statement reads as its caller hanging up, but a
+	// rollback has no caller and its connection still holds the snapshot.
+	d, s := newStore(t)
+	pool := sql.OpenDB(interruptedRollback{})
+	t.Cleanup(func() {
+		if err := pool.Close(); err != nil {
+			t.Errorf("closing the pool: %v", err)
+		}
+	})
+	tx, err := pool.Begin()
+	if err != nil {
+		t.Fatalf("Begin: %v", err)
+	}
+
+	// Act
+	d.endTx(tx, logging.Fields{Operation: "store.db.open-page"})
+
+	// Assert
+	s.assertLoggedAt(t, "store.db.open-page", "error", "ending the transaction")
 }
 
 // Every transaction this package opens is ended through endTx, so no site can
