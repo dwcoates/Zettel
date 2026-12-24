@@ -1967,3 +1967,125 @@ func TestSubmitToADisabledWorkspaceIsRefusedBeforeAnythingIsRecognized(t *testin
 		})
 	}
 }
+
+func TestHandOffRecordsItsKeyOnlyWhenTheSendWasTaken(t *testing.T) {
+	refused := errors.New("the addressee's daemon is shutting down")
+	tests := []struct {
+		name    string
+		taken   bool
+		sendErr error
+		// wantSends is how many times two tries of one key ran the send.
+		wantSends int
+		wantAgain error
+	}{
+		{name: "a taken send is a duplicate from then on", taken: true, wantSends: 1, wantAgain: ErrDuplicateSubmission},
+		{name: "a refused send runs again", wantSends: 2},
+		{name: "a failed send runs again", sendErr: refused, wantSends: 2, wantAgain: refused},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			// Arrange
+			h := newHarness(t)
+			sends := 0
+			send := func() (bool, error) { sends++; return tc.taken, tc.sendErr }
+			if err := h.h.HandOff(context.Background(), theWorkspace, "key-1", send); !errors.Is(err, tc.sendErr) {
+				t.Fatalf("the first HandOff = %v, want %v", err, tc.sendErr)
+			}
+
+			// Act
+			err := h.h.HandOff(context.Background(), theWorkspace, "key-1", send)
+
+			// Assert
+			if !errors.Is(err, tc.wantAgain) {
+				t.Fatalf("the second HandOff = %v, want %v", err, tc.wantAgain)
+			}
+			if sends != tc.wantSends {
+				t.Fatalf("the send ran %d times, want %d", sends, tc.wantSends)
+			}
+			if n := h.deliveries(); n != 0 {
+				t.Fatalf("%d prompts reached the queue, want none", n)
+			}
+		})
+	}
+}
+
+func TestASubmissionOfAHandedOffKeyIsADuplicate(t *testing.T) {
+	// Arrange
+	h := newHarness(t)
+	if err := h.h.HandOff(context.Background(), theWorkspace, "key-1", func() (bool, error) { return true, nil }); err != nil {
+		t.Fatalf("arrange HandOff: %v", err)
+	}
+
+	// Act: the held copy of the same send, re-driven.
+	_, err := h.h.Submit(WithRedrive(context.Background()), theWorkspace, userSaid("hello"), "key-1",
+		conversationv1.PromptOrigin_PROMPT_ORIGIN_USER_SENT, nil, wsm.DeliveryOrdinary, nil)
+
+	// Assert
+	if !errors.Is(err, ErrDuplicateSubmission) {
+		t.Fatalf("Submit = %v, want ErrDuplicateSubmission", err)
+	}
+	if n := h.deliveries(); n != 0 {
+		t.Fatalf("%d deliveries, want none beside the hand-off", n)
+	}
+}
+
+func TestARedriveOfARunningHandOffIsToldAtOnce(t *testing.T) {
+	// Arrange: the hand-off runs until gate closes.
+	h := newHarness(t)
+	entered, gate := make(chan struct{}), make(chan struct{})
+	first := make(chan error, 1)
+	go func() {
+		first <- h.h.HandOff(context.Background(), theWorkspace, "key-1", func() (bool, error) {
+			close(entered)
+			<-gate
+			return true, nil
+		})
+	}()
+	<-entered
+
+	// Act
+	_, err := h.h.Submit(WithRedrive(context.Background()), theWorkspace, userSaid("hello"), "key-1",
+		conversationv1.PromptOrigin_PROMPT_ORIGIN_USER_SENT, nil, wsm.DeliveryOrdinary, nil)
+
+	// Assert
+	close(gate)
+	if firstErr := <-first; firstErr != nil {
+		t.Fatalf("the hand-off: %v", firstErr)
+	}
+	var running *InFlightError
+	if !errors.As(err, &running) {
+		t.Fatalf("Submit = %v, want an InFlightError", err)
+	}
+	<-running.Done
+}
+
+func TestHandOffSurfacesItsFailures(t *testing.T) {
+	failed := errors.New("disk I/O error")
+	tests := []struct {
+		name      string
+		arrange   func(h *harness)
+		wantSends int
+	}{
+		{name: "the workspace cannot be resolved", arrange: func(h *harness) { h.db.workspaceErr = failed }},
+		{name: "the acceptance cannot be recorded", arrange: func(h *harness) { h.db.acceptErr = failed }, wantSends: 1},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			// Arrange
+			h := newHarness(t)
+			tc.arrange(h)
+			sends := 0
+
+			// Act
+			err := h.h.HandOff(context.Background(), theWorkspace, "key-1", func() (bool, error) { sends++; return true, nil })
+
+			// Assert
+			if !errors.Is(err, failed) || sends != tc.wantSends {
+				t.Fatalf("HandOff = %v after %d sends, want %v after %d", err, sends, failed, tc.wantSends)
+			}
+			if !loggedAt(h, opSubmit, "error") {
+				t.Fatal("the failure was not recorded at error")
+			}
+		})
+	}
+}

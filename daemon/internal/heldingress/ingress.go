@@ -12,6 +12,7 @@ import (
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/hostshortage"
 	"zettel/daemon/internal/ids"
+	"zettel/daemon/internal/inflight"
 	"zettel/daemon/internal/intakegate"
 	"zettel/daemon/internal/kernelevent"
 	"zettel/daemon/internal/prompthandler"
@@ -46,6 +47,9 @@ type retry struct {
 	// wait is what the entry's last refusal says it waits on, drawn on its
 	// held-section card until the next attempt answers otherwise.
 	wait holds.IngressWait
+	// firstTry is the running first try a sweep is already woken by the end
+	// of (awaitFirstTry); nil when the entry waits on none.
+	firstTry <-chan struct{}
 }
 
 // The kinds of deferral an entry can meet. Each is recorded at its own level
@@ -61,6 +65,7 @@ const (
 	kindNoSession = "no_session"
 	kindMovedAway = "moved_away"
 	kindNotServed = "not_served"
+	kindFirstTry  = "first_try_running"
 	kindFault     = "fault"
 )
 
@@ -87,6 +92,9 @@ type ingress struct {
 	// refuse.
 	hold     func(path string) (*recordlock.Record, bool, error)
 	readFile func(path string) ([]byte, error)
+	// firstTries holds one token once a first try an entry waits on has ended
+	// (awaitFirstTry), however many ended since the last sweep.
+	firstTries chan struct{}
 }
 
 func removeFile(path string) error { return os.Remove(path) }
@@ -95,12 +103,13 @@ func removeFile(path string) error { return os.Remove(path) }
 // while no daemon was serving is ingested as soon as this one starts, then at
 // every change that can let an entry in.
 //
-// NO SWEEP WAITS ON A TIMER. Three changes wake one:
+// NO SWEEP WAITS ON A TIMER. Four changes wake one:
 //   - an entry written into (or removed from) the directory, or the directory
 //     made, seen on a kernel watch of the directory and its parent;
 //   - this daemon starting or stopping to take the intake (IntakeChanged);
 //   - a change of the fleet while an entry waits (FleetChanges), which is
-//     what clears every condition a refused entry waits on.
+//     what clears every condition a refused entry waits on;
+//   - the end of a first try an entry waits on (awaitFirstTry).
 //
 // EVERY REGISTRATION IS TAKEN BEFORE THE SWEEP IT FOLLOWS, so a change that
 // lands during a sweep is already pending and wakes the next one at once.
@@ -161,6 +170,7 @@ const (
 	wokeByDir    = "directory"
 	wokeByIntake = "intake"
 	wokeByFleet  = "fleet"
+	wokeByTry    = "first_try"
 )
 
 // awaitWake waits for the next change that can let an entry in, answering
@@ -177,6 +187,8 @@ func (i *ingress) awaitWake(ctx context.Context, dir <-chan error, intake, fleet
 			return wokeByDir, err
 		case <-intake:
 			return wokeByIntake, nil
+		case <-i.firstTries:
+			return wokeByTry, nil
 		case _, ok := <-fleet:
 			if !ok {
 				return "", nil
@@ -187,6 +199,29 @@ func (i *ingress) awaitWake(ctx context.Context, dir <-chan error, intake, fleet
 			ackFleet()
 		}
 	}
+}
+
+// awaitFirstTry wakes a sweep once DONE closes: the end of the first try of
+// PATH's entry, which this process is still working on. The entry is left
+// meanwhile, so one workspace's slow send never holds the others' entries up.
+// Sweeps before the end wait on it once. The wait ends with CTX.
+func (i *ingress) awaitFirstTry(ctx context.Context, path string, done <-chan struct{}) {
+	standing := i.retries[path]
+	if standing.firstTry == done {
+		return
+	}
+	standing.firstTry = done
+	i.retries[path] = standing
+	inflight.Standing(func() {
+		select {
+		case <-done:
+			select {
+			case i.firstTries <- struct{}{}:
+			default:
+			}
+		case <-ctx.Done():
+		}
+	})
 }
 
 // waiting reports whether an entry the queue refused is still on disk.
@@ -432,6 +467,10 @@ func (i *ingress) ingest(ctx context.Context, path string, sw *sweep) error {
 	case err != nil:
 		sw.waiting[dir] = true
 		sw.noteShortage(err)
+		var running *prompthandler.InFlightError
+		if errors.As(err, &running) {
+			i.awaitFirstTry(ctx, path, running.Done)
+		}
 		kind := refusalKind(err)
 		level := dlog.LevelError
 		if kind != kindFault {
@@ -482,6 +521,8 @@ func waitOf(kind string) holds.IngressWait {
 		return holds.IngressWait{Kind: holds.IngressColdGate}
 	case kindMovedAway, kindNotServed:
 		return holds.IngressWait{Kind: holds.IngressMovedAway}
+	case kindFirstTry:
+		return holds.IngressWait{Kind: holds.IngressAwaitingIntake, Detail: "its first send is still being handled"}
 	case kindFault:
 		return holds.IngressWait{Kind: holds.IngressRefused, Detail: "the daemon could not queue this prompt and keeps trying"}
 	}
@@ -489,12 +530,16 @@ func waitOf(kind string) holds.IngressWait {
 	return holds.IngressWait{Kind: holds.IngressAwaitingIntake}
 }
 
-// refusalKind names the queue's ANSWER about a standing condition — a merge
-// in flight, a cold gate, no session, the workspace's move sealed toward
-// another daemon — or kindFault for anything that is not one. Each standing
-// condition clears on its own, so the entry simply waits it out.
+// refusalKind names the ANSWER about a standing condition — a merge in
+// flight, a cold gate, no session, the workspace's move sealed toward another
+// daemon, the entry's own first try still running — or kindFault for anything
+// that is not one. Each standing condition clears on its own, so the entry
+// simply waits it out.
 func refusalKind(err error) string {
+	var running *prompthandler.InFlightError
 	switch {
+	case errors.As(err, &running):
+		return kindFirstTry
 	case errors.Is(err, promptqueue.ErrMerging):
 		return kindMerging
 	case errors.Is(err, promptqueue.ErrWorkspaceDisabled):

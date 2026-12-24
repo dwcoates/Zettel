@@ -69,6 +69,20 @@ func (d *DuplicateSubmission) Error() string { return ErrDuplicateSubmission.Err
 
 func (d *DuplicateSubmission) Unwrap() error { return ErrDuplicateSubmission }
 
+// InFlightError answers a RE-DRIVE (WithRedrive) of a key whose earlier
+// submission is still running in this process. A re-driver goes through many
+// workspaces' entries one after another, so it is told at once and looks again
+// when Done closes, rather than wait here in front of all the others. Every
+// other submission waits for the running one instead.
+type InFlightError struct {
+	// Done closes when the running submission has ended.
+	Done <-chan struct{}
+}
+
+func (e *InFlightError) Error() string {
+	return "prompthandler: the idempotency key's earlier submission is still running"
+}
+
 // WithRedrive marks ctx's submission as a re-drive of an attempt its caller
 // already made under the same idempotency key -- the held-prompt ingress's
 // resubmission of a prompt a client could not hand to a live daemon. For such
@@ -200,6 +214,14 @@ type Handler interface {
 	// the question whole. A recognized command, panel or act is handled as
 	// Submit handles it and carries no ask: it is not a question.
 	SubmitThreadQuestion(ctx context.Context, ws ids.WorkspaceID, said *conversationv1.UserSaid, idempotencyKey string, origin conversationv1.PromptOrigin, ask *wsm.ThreadAsk) (Outcome, error)
+	// HandOff runs SEND, a submission to WS under IDEMPOTENCYKEY that starts
+	// no turn there: a question handed to another workspace, or a revision of
+	// a response. It holds the key exactly as Submit does and records it
+	// accepted once SEND answers that it was TAKEN, so a retry, by whatever
+	// path, answers ErrDuplicateSubmission. A send that was refused or failed
+	// leaves the key unaccepted, and its retry runs SEND again. SEND must
+	// itself be safe to run again after a process that died in it.
+	HandOff(ctx context.Context, ws ids.WorkspaceID, idempotencyKey string, send func() (taken bool, err error)) error
 	// Recognize reports what the daemon makes of a submission's text without
 	// acting on it. It is exported so the recognition table has one home and
 	// one test surface.

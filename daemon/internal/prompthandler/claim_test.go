@@ -115,3 +115,29 @@ func TestClaimDoneWithoutAKeyIsANoOp(t *testing.T) {
 	// Act / Assert: a nil release must not panic.
 	c.done()
 }
+
+// TestInflightTryAcquireNeverWaits pins that a key in flight is answered at
+// once with the channel its holder's release closes.
+func TestInflightTryAcquireNeverWaits(t *testing.T) {
+	// Arrange
+	f := newInflight()
+	first, running := f.tryAcquire(theWorkspace, "key-1")
+	if first == nil || running != nil {
+		t.Fatal("a free key was not taken")
+	}
+
+	// Act
+	second, running := f.tryAcquire(theWorkspace, "key-1")
+
+	// Assert
+	if second != nil || running == nil {
+		t.Fatal("a held key was taken, or its holder's end was not answered")
+	}
+	first()
+	<-running
+	third, running := f.tryAcquire(theWorkspace, "key-1")
+	if third == nil || running != nil {
+		t.Fatal("the released key was not taken")
+	}
+	third()
+}

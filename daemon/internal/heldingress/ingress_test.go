@@ -484,7 +484,9 @@ type runWorld struct {
 	// refusals is how many submissions of any key are refused before the
 	// next is accepted.
 	refusals atomic.Int32
-	serves   atomic.Bool
+	// running, while set, answers every submission that its first try runs.
+	running atomic.Pointer[prompthandler.InFlightError]
+	serves  atomic.Bool
 	// intake is closed and replaced to say the serving answer changed.
 	intakeMu sync.Mutex
 	intake   chan struct{}
@@ -510,7 +512,11 @@ type runHandler struct {
 
 func (h runHandler) Submit(_ context.Context, _ ids.WorkspaceID, _ *conversationv1.UserSaid, key string, _ conversationv1.PromptOrigin, _ *ids.WorkspaceID, _ wsm.Delivery, _ *feedid.Ref) (prompthandler.Outcome, error) {
 	h.w.ackedAtSubmit.Store(int32(len(h.w.fleetAcks)))
+	running := h.w.running.Load()
 	h.w.calls <- key
+	if running != nil {
+		return prompthandler.Outcome{}, running
+	}
 	if h.w.refusals.Add(-1) >= 0 {
 		return prompthandler.Outcome{}, promptqueue.ErrMerging
 	}
@@ -1172,5 +1178,52 @@ func TestAnEntryOfAnUnregisteredDirectoryIsNeverStated(t *testing.T) {
 	// Assert
 	if len(w.pending.calls) != 0 {
 		t.Fatalf("held-section calls = %+v, want none: no workspace has a feed to draw it on", w.pending.calls)
+	}
+}
+
+func TestAnEntryWhoseFirstTryStillRunsHoldsUpNoOtherWorkspace(t *testing.T) {
+	// Arrange
+	w := newWorld(t)
+	w.handler.refuse["k-1"] = &prompthandler.InFlightError{Done: make(chan struct{})}
+	w.write("held_20260928T120001_a.json", "/work/one", "k-1", "first")
+	w.write("held_20260928T120002_b.json", "/work/two", "k-2", "second")
+	in := w.ingress()
+
+	// Act: two sweeps, so a repeat is seen too.
+	w.sweep(in)
+	w.sweep(in)
+
+	// Assert
+	if got := w.handler.delivered("k-2"); got != 1 {
+		t.Fatalf("the other workspace's deliveries = %d, want 1", got)
+	}
+	if got := len(w.entries()); got != 1 {
+		t.Fatalf("%d entries left, want the running one's alone", got)
+	}
+	if got := len(w.records("info", opDefer)); got != 1 {
+		t.Fatalf("INFO %s records = %d, want one", opDefer, got)
+	}
+	if got := len(w.records("error", opDefer)) + len(w.records("warn", opDefer)); got != 0 {
+		t.Fatalf("%d faults recorded for a first try still running, want none", got)
+	}
+}
+
+func TestRunTakesAnEntryOnceItsFirstTryEnds(t *testing.T) {
+	// Arrange
+	r := newRunWorld(t, t.TempDir())
+	done := make(chan struct{})
+	r.running.Store(&prompthandler.InFlightError{Done: done})
+	r.writeIn(t, "held_20260928T120001_a.json")
+	r.run(t)
+	<-r.calls // told the first try still runs
+
+	// Act: the first try ends, and nothing else changes.
+	r.running.Store(nil)
+	close(done)
+	got := <-r.published
+
+	// Assert
+	if got != "ws-one" {
+		t.Fatalf("published = %q, want ws-one once its entry was taken", got)
 	}
 }

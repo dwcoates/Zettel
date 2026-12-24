@@ -167,9 +167,10 @@ func New(deps Deps) (Ingress, error) {
 		deps.Remove = removeFile
 	}
 	return &ingress{
-		deps:    deps,
-		retries: map[string]retry{},
-		clock:   clock.System{}, hold: recordlock.HoldIn, readFile: os.ReadFile,
+		deps:       deps,
+		retries:    map[string]retry{},
+		firstTries: make(chan struct{}, 1),
+		clock:      clock.System{}, hold: recordlock.HoldIn, readFile: os.ReadFile,
 		gate: intakegate.New(deps.Serves, deps.Log.Global().With(dlog.Context{"dir": deps.Dir}), opGate),
 	}, nil
 }

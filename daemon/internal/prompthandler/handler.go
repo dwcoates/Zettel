@@ -296,6 +296,33 @@ func (h *handler) submit(ctx context.Context, ws ids.WorkspaceID, said *conversa
 	return Outcome{Recognition: RecognizedNone, Turn: turn, Disposition: disposition}, nil
 }
 
+// HandOff implements Handler.
+func (h *handler) HandOff(ctx context.Context, ws ids.WorkspaceID, idempotencyKey string, send func() (bool, error)) error {
+	log, err := h.logger(ctx, ws)
+	if err != nil {
+		return err
+	}
+	log = log.With(dlog.Context{"idempotency_key": idempotencyKey})
+	c, err := h.mintTurn(ctx, ws, idempotencyKey, log)
+	if err != nil {
+		return err
+	}
+	defer c.done()
+	taken, err := send()
+	if err != nil {
+		return err
+	}
+	if !taken {
+		log.Debug(opSubmit, "the hand-off was refused; its idempotency key stays unaccepted", nil)
+		return nil
+	}
+	if err := h.accept(ctx, ws, c, log); err != nil {
+		return err
+	}
+	log.Info(opSubmit, "the submission was handed off; no turn was minted in this workspace", nil)
+	return nil
+}
+
 // carriesWorkspaceNote reports whether a prompt may carry a note the daemon
 // owes the workspace's agent. Only a prompt that carries a directive does —
 // the user's own, or another workspace's agent's — and only one to the main
@@ -804,6 +831,14 @@ func (h *handler) mintTurn(ctx context.Context, ws ids.WorkspaceID, idempotencyK
 		log.Debug(opSubmit, "the submission carried no idempotency key", dlog.Context{"turn": string(turn)})
 		return claim{turn: turn}, nil
 	}
+	if isRedrive(ctx) {
+		release, running := h.keys.tryAcquire(ws, idempotencyKey)
+		if running != nil {
+			log.Debug(opSubmit, "the re-driven submission's first try is still running; the re-driver looks again when it ends", nil)
+			return claim{}, &InFlightError{Done: running}
+		}
+		return h.claimKey(ctx, ws, idempotencyKey, turn, release, log)
+	}
 	release, waited, err := h.keys.acquire(ctx, ws, idempotencyKey)
 	if err != nil {
 		log.Info(opSubmit, "the caller gave up waiting on the key's in-flight submission; nothing was claimed",
@@ -813,6 +848,12 @@ func (h *handler) mintTurn(ctx context.Context, ws ids.WorkspaceID, idempotencyK
 	if waited {
 		log.Debug(opSubmit, "waited for the key's in-flight submission to finish before claiming", nil)
 	}
+	return h.claimKey(ctx, ws, idempotencyKey, turn, release, log)
+}
+
+// claimKey claims the key mintTurn took in this process, durably, for TURN,
+// and gives the key up through RELEASE when it answers no claim.
+func (h *handler) claimKey(ctx context.Context, ws ids.WorkspaceID, idempotencyKey string, turn ids.TurnID, release func(), log dlog.Logger) (claim, error) {
 	got, err := h.deps.DB.ClaimIdempotencyKey(ctx, ws, idempotencyKey, turn)
 	if err != nil {
 		release()
