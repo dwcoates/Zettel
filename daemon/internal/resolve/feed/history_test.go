@@ -1273,7 +1273,10 @@ func TestARunningTurnIsPutBackOnlyWhileItStillRuns(t *testing.T) {
 		restated bool
 		// pageEnded is the page's own turn having ended before or on it.
 		pageEnded bool
-		want      string
+		// pageCleared is the page having drawn that ending too, which leaves
+		// no turn in flight.
+		pageCleared bool
+		want        string
 	}{
 		{name: "it still runs", running: "turn-live", want: "turn-live"},
 		{name: "the page ended it", running: "turn-live", ended: true, want: "turn-page"},
@@ -1284,6 +1287,8 @@ func TestARunningTurnIsPutBackOnlyWhileItStillRuns(t *testing.T) {
 		{name: "the page ended it, and its own turn too", running: "turn-live", ended: true, pageEnded: true},
 		{name: "a watch's catch-up brought an ended turn's prompt", newer: true, pageEnded: true},
 		{name: "a watch's catch-up brought an ended turn's prompt while one runs", running: "turn-live", newer: true, pageEnded: true, want: "turn-live"},
+		{name: "a watch's catch-up brought an ended turn whole while one runs", running: "turn-live", newer: true, pageEnded: true, pageCleared: true, want: "turn-live"},
+		{name: "a watch's catch-up ended the running turn", running: "turn-live", ended: true, newer: true, pageCleared: true},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -1305,6 +1310,9 @@ func TestARunningTurnIsPutBackOnlyWhileItStillRuns(t *testing.T) {
 			}
 			if tc.pageEnded {
 				s.endedTurns[page] = true
+			}
+			if tc.pageCleared {
+				s.turnInFlight, s.turnStamp = nil, nil
 			}
 			putBack()
 

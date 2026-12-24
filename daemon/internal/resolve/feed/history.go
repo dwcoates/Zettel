@@ -57,10 +57,13 @@ func (r *resolver) OnEntryRestated(ws ids.WorkspaceID, agent *conversationv1.Age
 func (s *wsState) keepRunningTurn(older, restated bool) func() {
 	running, stamp := s.turnInFlight, s.turnStamp
 	return func() {
+		// THE REPLAY CAN HAVE CLEARED THE TURN TOO: a page that holds an earlier
+		// turn whole draws its prompt and then its ending.
+		cleared := s.turnInFlight == nil
 		runs := running != nil && !s.endedTurns[*running]
 		drewEnded := s.turnInFlight != nil && s.endedTurns[*s.turnInFlight]
 		switch {
-		case runs && (older || drewEnded), running == nil && (restated || drewEnded):
+		case runs && (older || drewEnded || cleared), running == nil && (restated || drewEnded):
 			// WITH NONE RUNNING THE STAMP IS A QUERY DEATH'S, which still stands
 			// for the rows the death owes.
 			s.turnInFlight, s.turnStamp = running, stamp
