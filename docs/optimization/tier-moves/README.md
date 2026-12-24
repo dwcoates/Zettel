@@ -13,7 +13,7 @@ Which Go integration and e2e tests stay, and where the rest go. Led by
 
 | Suite | Tests | Stay | State |
 | --- | --- | --- | --- |
-| daemon/integration | 275 | 32 | Moved: all five groups. Two more are in the tree and wait (item 2 below). |
+| daemon/integration | 275 | 32 | Moved. |
 | e2e steps | 59 | 6 | Moved. The kept steps are listed in `STAY.tsv`; its perf measurements, outside the gate, stay too. |
 | store | 188 | 10 | Moved. |
 | sidecar | 134 | 4 | Published. |
@@ -25,14 +25,11 @@ it, share its setup or tune its waits.
 ## Once the first two joint landings are on master
 
 1. The sidecar movers, from `audit-store-sidecar.tsv`.
-2. The tests that wait for `internal/turnpath`: the vendor block hold
-   (`TestAPromptDuringAUsageLimit...`) and the roster's bring-up walk
-   (`TestRosterBringUpWalkIsMonotoneFromAColdSubmit`).
-3. The order of the daemon's shutdown as one list with a test, agreed with
+2. The order of the daemon's shutdown as one list with a test, agreed with
    `daemon-decomposition`.
-4. The three variables of `daemon/internal/cachelapse` that no harness sets any
+3. The three variables of `daemon/internal/cachelapse` that no harness sets any
    more, `ZETTEL_TEST_KEEPALIVE_INTERVAL`, `ZETTEL_TEST_KEEPALIVE_RUN_CAP` and
    `ZETTEL_TEST_SMALL_CONTEXT_TOKENS`,
    and `ZETTEL_HOLDOUT_WARN_EVERY` of `daemon/cmd/zettel/graph.go`, which no
    harness sets either. Removing one removes its refusal of a malformed value.
-5. The CPU of the tests that stay, measured in the gates, and the scoreboard.
+4. The CPU of the tests that stay, measured in the gates, and the scoreboard.

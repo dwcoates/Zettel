@@ -926,6 +926,9 @@ type fleetFixture struct {
 	sessionsUp []ids.WorkspaceID
 	// bringUps records every BringUps edge, in order.
 	bringUps []bringUpEdge
+	// edgesAtUp is how many BringUps edges had been told when each session was
+	// told to be up, in sessionsUp's order.
+	edgesAtUp []int
 	// bundle is the installed shim bundle every spawn holds.
 	bundle     *fakeBundle
 	fleet      *Fleet
@@ -1146,7 +1149,10 @@ func newFleetFixtureBoundedAt(t *testing.T, adoptBound time.Duration) *fleetFixt
 		Steps: func(ws ids.WorkspaceID, step opentabs.Step) {
 			f.steps = append(f.steps, step)
 		},
-		SessionsUp: func(ws ids.WorkspaceID) { f.sessionsUp = append(f.sessionsUp, ws) },
+		SessionsUp: func(ws ids.WorkspaceID) {
+			f.sessionsUp = append(f.sessionsUp, ws)
+			f.edgesAtUp = append(f.edgesAtUp, len(f.bringUps))
+		},
 		ChatSystemPrompt: func() (string, error) {
 			return f.chatPrompt, f.chatPromptErr
 		},
@@ -4382,6 +4388,25 @@ func TestStartRaisesTheBringUpForItsOwnDuration(t *testing.T) {
 	want := []bringUpEdge{{ws.ID, true}, {ws.ID, false}}
 	if fmt.Sprint(f.bringUps) != fmt.Sprint(want) {
 		t.Fatalf("BringUps edges = %v, want %v", f.bringUps, want)
+	}
+}
+
+// TestTheSessionIsUpBeforeItsBringUpEnds pins the order of a start's two
+// reports: a bring-up that ended first would draw the row for a workspace
+// whose session is not up yet.
+func TestTheSessionIsUpBeforeItsBringUpEnds(t *testing.T) {
+	// Arrange
+	f := newFleetFixture(t)
+	ws := f.workspace("w1")
+
+	// Act
+	if err := f.fleet.Start(context.Background(), ws.ID); err != nil {
+		t.Fatalf("Start: %v", err)
+	}
+
+	// Assert
+	if !slices.Equal(f.sessionsUp, []ids.WorkspaceID{ws.ID}) || !slices.Equal(f.edgesAtUp, []int{1}) {
+		t.Fatalf("sessions up = %v after %v bring-up edges, want %s once, after the raise alone", f.sessionsUp, f.edgesAtUp, ws.ID)
 	}
 }
 

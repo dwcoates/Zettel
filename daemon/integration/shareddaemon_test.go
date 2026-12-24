@@ -48,8 +48,7 @@ func (s *sharedDaemon) owner(t *testing.T, what string) *harness.Daemon {
 var theCanonicalDaemon sharedDaemon
 
 // canonicalOwner answers the suite's canonical daemon. A case never uses the
-// owner itself: it takes a view (canonicalView, newCanonical,
-// newCanonicalRegistered).
+// owner itself: it takes a view (canonicalView, newCanonical).
 func canonicalOwner(t *testing.T) *harness.Daemon {
 	t.Helper()
 	return theCanonicalDaemon.owner(t, "the canonical daemon")
@@ -81,16 +80,6 @@ func newCanonicalMain(t *testing.T) *fixture {
 	return f
 }
 
-// newCanonicalRegistered is newRegistered on the canonical daemon: a fresh
-// repository's worktree registered as t's own, with no session opened.
-func newCanonicalRegistered(t *testing.T) *fixture {
-	t.Helper()
-	d := canonicalView(t)
-	repo := harness.NewRepo(t)
-	ws := harness.Register(t, d, worktreeOf(t, repo, "ws"))
-	return &fixture{d: d, repo: repo, ws: ws, t: t}
-}
-
 // A daemon group is the daemon of one process-wide precondition: every case
 // that changes it shares the group's daemon, one at a time, and never the
 // canonical daemon, whose other cases' contracts the change would move.
@@ -120,8 +109,9 @@ func newInGroup(t *testing.T, group daemonGroup) *fixture {
 	return newOpenedOn(t, groupOwner(t, group))
 }
 
-// newRegisteredInGroup is newCanonicalRegistered on GROUP's daemon, holding
-// the group's toggle as newInGroup does.
+// newRegisteredInGroup is a fresh repository's worktree registered as t's own on
+// GROUP's daemon, with no session opened, holding the group's toggle as
+// newInGroup does.
 func newRegisteredInGroup(t *testing.T, group daemonGroup) *fixture {
 	t.Helper()
 	d := viewInGroup(t, group)

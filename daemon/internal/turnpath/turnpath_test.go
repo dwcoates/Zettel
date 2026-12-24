@@ -102,23 +102,58 @@ func served() *conversationv1.SessionUpdate {
 }
 
 // TestAPromptHeldBehindAVendorBlockIsDeliveredWhenTheVendorServes proves the
-// footer tells the queue the vendor serves again (footer.WithVendorServes).
+// footer tells the queue the vendor serves again (footer.WithVendorServes),
+// and that the queue reads the block off the footer: a prompt sent while the
+// vendor refuses the session waits unclassified for the reconnect and is never
+// sent (owner ruling, 2026-10-06).
 func TestAPromptHeldBehindAVendorBlockIsDeliveredWhenTheVendorServes(t *testing.T) {
 	// Arrange
 	d := turnpathtest.New(t)
 	ws := d.OpenWorkspace("feature")
 	ws.ServeUpdate(blocked())
+	ws.Expect("once the vendor refuses", turnpathtest.Shown{Footer: "vendor_fault.usage_limit", Row: "vendor_blocked"})
+
+	// Act, Assert: the prompt waits, and the shim is asked for nothing.
 	turn := ws.Submit("held")
-	if got := ws.Shown().Held; !slices.Equal(got, []string{"held (daemon_held, reconnect)"}) || ws.Running() != "" {
-		t.Fatalf("while the vendor refuses, the tray holds %q and the shim runs %q; want the prompt held for the reconnect and no turn", got, ws.Running())
+	ws.Expect("with the prompt held", turnpathtest.Shown{
+		Held: []string{"held (daemon_held, reconnect)"}, Footer: "vendor_fault.usage_limit", Row: "vendor_blocked",
+	})
+	if got := d.Told.Count("Shim.StartTurn", ws.ID); got != 0 {
+		t.Fatalf("the shim was asked for %d turn(s) while the vendor refuses, want none", got)
 	}
 
-	// Act
+	// Act, Assert: the vendor's next verdict sends that same prompt.
 	ws.ServeUpdate(served())
+	ws.Expect("once the vendor serves", turnpathtest.Shown{
+		Feed: []string{"prompt: held"}, Footer: "working.thinking", Row: "thinking",
+	})
+	if got := d.Told.Of("Shim.StartTurn", ws.ID); !slices.Equal(got, []any{turn}) {
+		t.Fatalf("the shim was asked for the turns %v once the vendor serves, want the held %q alone", got, turn)
+	}
+}
+
+// TestAColdWorkspacesFirstPromptWalksItsRowStraightToThinking pins every arm
+// the roster publishes while a workspace's first prompt brings its session up:
+// none, init, thinking. Never `ready`, which the row read between the session's
+// start and the held prompt's release while the queue told the views of the
+// turn only at the release, and never a step back, which the row took when the
+// watcher published the client's replayed first dial (its own test is
+// sessionwatcher.TestABringUpLinkReplayNeverWalksTheLinkBackToDialing).
+func TestAColdWorkspacesFirstPromptWalksItsRowStraightToThinking(t *testing.T) {
+	// Arrange
+	d := turnpathtest.New(t)
+	ws := d.RegisterWorkspace("feature")
+	var turn ids.TurnID
+
+	// Act
+	walk := ws.RowWalk(func() { turn = ws.Submit("bring the session up") })
 
 	// Assert
-	if got := ws.Shown().Held; len(got) != 0 || ws.Running() != turn {
-		t.Fatalf("once the vendor serves, the tray holds %q and the shim runs %q; want an empty tray and turn %q", got, ws.Running(), turn)
+	if want := []string{"none", "init", "thinking"}; !slices.Equal(walk, want) {
+		t.Fatalf("the bring-up published the row as %v, want %v", walk, want)
+	}
+	if got := ws.Running(); got != turn {
+		t.Fatalf("the shim runs turn %q once the session is up, want the prompt's, %q", got, turn)
 	}
 }
 
