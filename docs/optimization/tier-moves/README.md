@@ -1,0 +1,17 @@
+# Tier moves: where it stands
+
+Which Go integration and e2e tests stay, and where the rest go. Led by
+`test-tier-moves`.
+
+- `STAY.tsv`: the tests that stay, with the component each proves. Work on these.
+- `audit-<group>.tsv`: every audited test, its verdict and why.
+- `RULES.md`: how a test is judged. `MOVER-BRIEF.md`: how a group is moved.
+
+| Suite | Tests | Stay | State |
+| --- | --- | --- | --- |
+| daemon/integration | 275 | 32 | Published: all five groups. Five movers at work. |
+| e2e steps | about 60 | | Audit running. |
+| store and sidecar | 321 | | Audit running. |
+
+In a published suite, a test that is not in `STAY.tsv` is leaving: do not convert
+it, share its setup or tune its waits.
