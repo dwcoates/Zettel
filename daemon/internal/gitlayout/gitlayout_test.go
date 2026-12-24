@@ -333,3 +333,51 @@ func TestCheckOwnedAnswersAPathWhoseOwnerCannotBeRead(t *testing.T) {
 		t.Fatalf("checkOwned = %v, want the failed read", err)
 	}
 }
+
+func TestGitDirAnswersTheWorktreesOwnGitDir(t *testing.T) {
+	tests := []struct {
+		name    string
+		arrange func(t *testing.T) (dir, want string)
+	}{
+		{name: "a main worktree", arrange: func(t *testing.T) (string, string) {
+			main, _, _ := wholeRepo(t)
+			return main, main + "/.git"
+		}},
+		{name: "a linked worktree", arrange: func(t *testing.T) (string, string) {
+			_, linked, admin := wholeRepo(t)
+			return linked, admin
+		}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange
+			dir, own := tt.arrange(t)
+			want, err := filepath.EvalSymlinks(own)
+			if err != nil {
+				t.Fatal(err)
+			}
+
+			// Act
+			got, err := GitDir(dir)
+
+			// Assert
+			if err != nil || got != want {
+				t.Fatalf("GitDir = %q, %v; want %q", got, err, want)
+			}
+		})
+	}
+}
+
+func TestGitDirLeavesToGitWhatTheLayoutDoesNotSettle(t *testing.T) {
+	// Arrange
+	main, _, _ := wholeRepo(t)
+	write(t, main+"/sub/file", "")
+
+	// Act
+	got, err := GitDir(main + "/sub")
+
+	// Assert
+	if got != "" || err == nil || !strings.Contains(err.Error(), "is no worktree's top") {
+		t.Fatalf("GitDir = %q, %v; want why only git settles it", got, err)
+	}
+}

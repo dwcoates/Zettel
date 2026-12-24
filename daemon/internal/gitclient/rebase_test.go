@@ -3,6 +3,7 @@ package gitclient
 import (
 	"context"
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -497,6 +498,119 @@ func TestRebaseInProgressResolvesARelativeGitPathAgainstTheWorktree(t *testing.T
 	// Assert.
 	if err != nil || !got {
 		t.Fatalf("RebaseInProgress = (%v, %v), want (true, nil)", got, err)
+	}
+}
+
+func TestRebaseInProgressOfAWorktreesTopStartsNoGit(t *testing.T) {
+	for _, standing := range []bool{false, true} {
+		t.Run(fmt.Sprintf("standing %v", standing), func(t *testing.T) {
+			// Arrange.
+			git, _ := newTestClient(t)
+			dir := repositoryDir(t)
+			if standing {
+				if err := os.Mkdir(filepath.Join(dir, ".git", "rebase-merge"), 0o755); err != nil {
+					t.Fatal(err)
+				}
+			}
+			fake := newFakeGit(t)
+
+			// Act.
+			got, err := git.RebaseInProgress(context.Background(), dir)
+
+			// Assert.
+			if err != nil || got != standing {
+				t.Fatalf("RebaseInProgress = (%v, %v), want (%v, nil)", got, err, standing)
+			}
+			if calls := fake.calls(); len(calls) != 0 {
+				t.Fatalf("git was started: %v", subjects(calls))
+			}
+		})
+	}
+}
+
+func TestRebaseInProgressReadsALinkedWorktreesOwnRebase(t *testing.T) {
+	// Arrange: the rebase stands in the linked worktree, not in the main one.
+	git, _ := newTestClient(t)
+	main := repositoryDir(t)
+	linked := existingDir(t, "linked")
+	admin := filepath.Join(main, ".git", "worktrees", "linked")
+	if err := os.MkdirAll(filepath.Join(admin, "rebase-merge"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	for path, body := range map[string]string{
+		filepath.Join(linked, ".git"):     "gitdir: " + admin + "\n",
+		filepath.Join(admin, "HEAD"):      "ref: refs/heads/linked\n",
+		filepath.Join(admin, "commondir"): "../..\n",
+	} {
+		if err := os.WriteFile(path, []byte(body), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	newFakeGit(t)
+
+	// Act.
+	inLinked, linkedErr := git.RebaseInProgress(context.Background(), linked)
+	inMain, mainErr := git.RebaseInProgress(context.Background(), main)
+
+	// Assert.
+	if linkedErr != nil || mainErr != nil || !inLinked || inMain {
+		t.Fatalf("standing in the linked worktree = (%v, %v), in the main one = (%v, %v); want true and false", inLinked, linkedErr, inMain, mainErr)
+	}
+}
+
+func TestRebaseInProgressAsksGitWhatTheLayoutDoesNotSettle(t *testing.T) {
+	// Arrange: a directory that is no worktree's top.
+	git, surfaces := newTestClient(t)
+	dir := existingDir(t, "plain")
+	fake := newFakeGit(t, rebaseDirFixture(t, true))
+
+	// Act.
+	got, err := git.RebaseInProgress(context.Background(), dir)
+
+	// Assert.
+	if err != nil || !got {
+		t.Fatalf("RebaseInProgress = (%v, %v), want (true, nil)", got, err)
+	}
+	fake.assertSubject(0, "rev-parse", "--git-path", "rebase-merge")
+	record, logged := dlog.FindRecord(surfaces.records(), dlog.RecordQuery{Level: dlog.LevelDebug, Operation: "daemon.gitclient.rebase_in_progress",
+		Message: "the directory's own .git does not settle its git dir; git is asked"})
+	if cause, _ := record.Context["cause"].(string); !logged || record.Context["dir"] != dir || cause == "" {
+		t.Fatalf("record = %+v (logged %v), want why git was asked", record, logged)
+	}
+}
+
+func TestRebaseInProgressUnderAnEndedContextIsCancelled(t *testing.T) {
+	// Arrange: a repository the layout would settle.
+	git, _ := newTestClient(t)
+	dir := repositoryDir(t)
+	newFakeGit(t)
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+
+	// Act.
+	got, err := git.RebaseInProgress(ctx, dir)
+
+	// Assert.
+	if got || !IsCancelled(err) {
+		t.Fatalf("RebaseInProgress = (%v, %v), want the cancellation", got, err)
+	}
+}
+
+func TestRebaseInProgressFailurePropagatesTheGitEvidence(t *testing.T) {
+	// Arrange.
+	git, surfaces := newTestClient(t)
+	newFakeGit(t, fails(128, "fatal: not a git repository\n", "rev-parse"))
+
+	// Act.
+	got, err := git.RebaseInProgress(context.Background(), existingDir(t, "plain"))
+
+	// Assert.
+	var failure *Error
+	if got || !errors.As(err, &failure) || failure.ExitCode != 128 {
+		t.Fatalf("RebaseInProgress = (%v, %v), want git's failure", got, err)
+	}
+	if _, logged := recordFor(surfaces.records(), "error", "daemon.gitclient.rebase_in_progress"); !logged {
+		t.Fatal("git's failure must be logged at ERROR")
 	}
 }
 

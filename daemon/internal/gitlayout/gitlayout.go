@@ -63,40 +63,60 @@ func LinkedWorktreeOf(dir, repoDir string) error {
 // leaves the answer standing here, and fails the next git command run in the
 // repository.
 func CommonDir(dir string) (string, error) {
+	_, common, err := gitDirs(dir)
+	return common, err
+}
+
+// GitDir answers the git directory of the worktree whose TOP is at DIR, the
+// one that holds its own HEAD, index and rebase state: what `git -C DIR
+// rev-parse --absolute-git-dir` leads to. A main worktree's is the
+// repository's; a linked worktree's is its administrative directory. It
+// answers and refuses by the same checks as CommonDir, and an error means the
+// same: only git settles the question.
+func GitDir(dir string) (string, error) {
+	gitDir, _, err := gitDirs(dir)
+	return gitDir, err
+}
+
+// gitDirs answers the git directory of the worktree whose top is at DIR, and
+// the common directory of its repository, both canonicalized.
+func gitDirs(dir string) (own, common string, err error) {
 	// A path is read as the kernel reads it, never cleaned: cleaning `a/..`
 	// away names another directory when `a` is a symlink.
 	if !filepath.IsAbs(dir) || filepath.Clean(dir) != dir {
-		return "", fmt.Errorf("%q is no clean absolute path", dir)
+		return "", "", fmt.Errorf("%q is no clean absolute path", dir)
 	}
 	dotGit := dir + "/.git"
 	info, err := os.Stat(dotGit)
 	if err != nil {
-		return "", fmt.Errorf("%s is no worktree's top: %w", dir, err)
+		return "", "", fmt.Errorf("%s is no worktree's top: %w", dir, err)
 	}
 	gitDir := dotGit
 	if !info.IsDir() {
 		if gitDir, err = gitDirNamedBy(dir, dotGit); err != nil {
-			return "", err
+			return "", "", err
 		}
 	}
 	named, err := commonDirOf(gitDir)
 	if err != nil {
-		return "", err
+		return "", "", err
 	}
-	common, err := filepath.EvalSymlinks(named)
-	if err != nil {
-		return "", fmt.Errorf("the common dir %s cannot be canonicalized: %w", named, err)
+	if common, err = filepath.EvalSymlinks(named); err != nil {
+		return "", "", fmt.Errorf("the common dir %s cannot be canonicalized: %w", named, err)
 	}
 	if err := checkGitDir(gitDir, common); err != nil {
-		return "", err
+		return "", "", err
 	}
 	if err := checkOwned(dir, dotGit, gitDir); err != nil {
-		return "", err
+		return "", "", err
 	}
 	if err := checkFormat(common); err != nil {
-		return "", err
+		return "", "", err
 	}
-	return filepath.Clean(common), nil
+	if own, err = filepath.EvalSymlinks(gitDir); err != nil {
+		return "", "", fmt.Errorf("the git dir %s cannot be canonicalized: %w", gitDir, err)
+	}
+	return filepath.Clean(own), filepath.Clean(common), nil
 }
 
 // gitDirNamedBy answers the git directory the `.git` file FILE of the worktree

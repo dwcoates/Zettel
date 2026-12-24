@@ -9,6 +9,7 @@ import (
 	"strings"
 
 	"zettel/daemon/internal/dlog"
+	"zettel/daemon/internal/gitlayout"
 	"zettel/daemon/internal/shellword"
 )
 
@@ -289,15 +290,17 @@ func (c *client) stopEvidence(ctx context.Context, dir string, fields dlog.Conte
 
 // RebaseInProgress reports whether an interactive rebase stands in dir's
 // checkout: git's own rebase-merge directory for that worktree exists.
+//
+// A WORKTREE'S TOP IS ANSWERED FROM ITS LAYOUT, with no process
+// (gitlayout.GitDir): a rebase replayed commit by commit asks this after every
+// commit. Every directory whose own `.git` does not settle the question is
+// git's to answer, and so is every refusal and an ended context, exactly as
+// CommonDir's are.
 func (c *client) RebaseInProgress(ctx context.Context, dir string) (bool, error) {
 	const operation = "daemon.gitclient.rebase_in_progress"
-	out, err := c.run(ctx, operation, dir, "rev-parse", "--git-path", "rebase-merge")
+	path, err := c.rebaseStateDir(ctx, operation, dir)
 	if err != nil {
 		return false, err
-	}
-	path := strings.TrimSpace(out)
-	if !filepath.IsAbs(path) {
-		path = filepath.Join(dir, path)
 	}
 	present, err := pathPresent(path)
 	if err != nil {
@@ -305,6 +308,37 @@ func (c *client) RebaseInProgress(ctx context.Context, dir string) (bool, error)
 		return false, err
 	}
 	return present, nil
+}
+
+// rebaseStateDir answers where git keeps the state of a rebase standing in
+// dir's checkout, whether or not one stands.
+func (c *client) rebaseStateDir(ctx context.Context, operation, dir string) (string, error) {
+	const stateDir = "rebase-merge"
+	if ctx.Err() == nil {
+		gitDir, unsettled := gitlayout.GitDir(dir)
+		if unsettled == nil {
+			return filepath.Join(gitDir, stateDir), nil
+		}
+		c.log.Global().Debug(operation, "the directory's own .git does not settle its git dir; git is asked", dlog.Context{
+			"dir":   dir,
+			"cause": unsettled.Error(),
+		})
+	}
+	return c.gitPath(ctx, operation, dir, stateDir)
+}
+
+// gitPath answers where git keeps NAME for dir's checkout, as an absolute path
+// (`rev-parse --git-path`, which may answer one relative to dir).
+func (c *client) gitPath(ctx context.Context, operation, dir, name string) (string, error) {
+	out, err := c.run(ctx, operation, dir, "rev-parse", "--git-path", name)
+	if err != nil {
+		return "", err
+	}
+	path := strings.TrimSpace(out)
+	if !filepath.IsAbs(path) {
+		path = filepath.Join(dir, path)
+	}
+	return path, nil
 }
 
 // AddWorktree checks an EXISTING branch out at worktreeDir. It is the merge
