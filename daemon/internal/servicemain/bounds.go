@@ -2,47 +2,58 @@ package servicemain
 
 import "time"
 
-// THE BOUNDS BELOW BOUND THE SAME STEPS IN EVERY SERVICE, measured first in the
-// persistent-wifi service. They were sized first at five times an idle-host
-// measurement, and that was too tight under the gate's load: a stop of the
-// controller's loops ran past 2ms in a merge gate at 90% host load
-// (2026-11-26), where the same stop took at worst 0.19ms over 12 services
-// under the test runner's CPU governor. Until the loaded stops are measured
-// they are 100ms: 5x of a 20ms stop, a stall the gate's load makes plausible
-// and a stuck loop does not. Every service's stop records its own times
-// (`drain_us`, `loops_us` on its "stop steps ended" record), so the bounds are
-// re-sized from real stops under load.
+// THE BOUNDS BELOW BOUND THE SAME STEPS IN EVERY SERVICE. A stop's bounds are
+// counted in the STEPS of the stop, each at the worst one step took on a
+// loaded host (StepWorst): every step ends on its own event, so a healthy stop
+// waits for none of them, and only a stop that is stuck reaches its bound.
+//
+// A BOUND ON A WHOLE STOP THAT IS SMALLER THAN ONE OF ITS STEPS JUDGES THE
+// HOST. The loops were bounded at 100ms and then at 300ms, sized from an idle
+// host and then from one child's worst time, and both fired in merge gates on
+// services that were ending: 18 times on 2026-12-23 and 2026-12-24, for loops
+// that run a child and for loops that run none.
+//
+// Every service's stop records its own times (`drain_us`, `loops_us` on its
+// "stop steps ended" record), so the bounds are re-sized from real stops.
 
-// ShutdownGrace bounds the orderly drain of in-flight requests: a standing
-// watch is one and ends with the drain, and the daemon opens it again; a sweep
-// in flight is cut by its context. Idle worst 0.33ms over 50 drains on
-// 2026-11-26 (see above for the loaded bound).
-const ShutdownGrace = 100 * time.Millisecond
+// StepWorst is the longest one step of a service's stop took under a merge
+// gate's load: 351ms between two records the persistent-wifi service wrote
+// one after the other as it stopped (2026-12-23 20:44:24; 288ms, 193ms and
+// 180ms in three more of the 18 stops above). It is the host that holds the
+// step, in a write or before a CPU, and no step of a stop is spared it.
+const StepWorst = 351 * time.Millisecond
+
+// drainSteps are the steps of a drain, one after the other: the handler in
+// flight ends with its request's context, and writes its record.
+const drainSteps = 2
+
+// loopSteps are the steps of the longest loop's end, one after the other: its
+// child in flight is killed, the child is reaped, what the child wrote is
+// read back, the call's record is written, the loop's own record is written,
+// and the loop's end is recorded (Serve).
+const loopSteps = 6
+
+// ShutdownGrace bounds the orderly drain of in-flight requests, in the
+// service's own running time (WaitFor): a standing watch is one and ends with
+// the drain, and the daemon opens it again; a sweep in flight is cut by its
+// context. It is about twice drainSteps steps at StepWorst. Idle worst 0.33ms
+// over 50 drains on 2026-11-26.
+const ShutdownGrace = 1500 * time.Millisecond
 
 // ProbeTimeout bounds the dial that decides whether an existing socket has a
 // live service behind it, when the service binds its own socket. Idle worst
-// 24us over 300 dials on 2026-11-26 (see above for the loaded bound).
+// 24us over 300 dials on 2026-11-26; under a gate's load a stall of tens of
+// milliseconds is plausible, so 100ms is five times a 20ms stall.
 const ProbeTimeout = 100 * time.Millisecond
 
-// StopGrace bounds a service's loops ending once it is told to stop, for loops
-// that run no child process, in the service's own running time (WaitFor). Idle
-// worst 0.25ms over 200 stops over the persistent-wifi loop's fakes and 0.19ms
-// over 12 real services on 2026-11-26 (see above for the loaded bound).
-const StopGrace = 100 * time.Millisecond
-
-// ChildWorst is the longest one child process of a service's loop took under a
-// merge gate's load: 119ms over 29 git calls (median 9ms, p90 36ms) in an
-// integration run of TestTheReaperRemovesALandedIdleWorktreeAndKeepsTheRest on
-// 2026-11-30, the run where StopGrace fired for the resources service.
-const ChildWorst = 119 * time.Millisecond
-
-// ChildStopGrace bounds the stop of loops that run child processes, in the
-// service's own running time (WaitFor). Such a loop ends at its next step once
-// its context is cancelled, but a child in flight ends only once it is killed
-// and reaped, which under load takes as long as the child does: so the bound
-// is about 2.5 times ChildWorst. The resources service's reaper runs git, and
-// the persistent-wifi service reads the network with the host's own tools.
-const ChildStopGrace = 300 * time.Millisecond
+// LoopsGrace bounds a service's loops ending once it is told to stop, in the
+// service's own running time (WaitFor), whether they run child processes or
+// not. It is about 2.5 times loopSteps steps at StepWorst. With ShutdownGrace
+// it stays well inside the 20s after which the service manager kills a service
+// that has not stopped (SERVICE_STOP_SECONDS, bin/requirements.sh), so a loop
+// that is stuck is named in the service's own record first. Idle worst 0.25ms
+// over 200 stops on 2026-11-26.
+const LoopsGrace = 5 * time.Second
 
 // ReadHeaderTimeout bounds a client's request headers on a service's unix
 // socket. The headers arrive inside a fresh connection's first exchange (worst

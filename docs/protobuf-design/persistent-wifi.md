@@ -533,13 +533,14 @@ quiet state, not the switch.
   - EVERY TIMEOUT IS FIVE TIMES ITS MEASURED EXPECTED TIME (owner ruling,
     2026-11-26). The first-standing bound (2.1s) is five times the live
     daemon's worst standing read, 412ms over 205 reads, which a connection
-    made while the service starts waits on. The service's drain, loop stop and
-    probe dial and the server's header read were sized first at five times an
-    idle-host measurement (drain 0.33ms, loop stop 0.25ms, dial 24us, header
-    1.31ms) and fired in a merge gate at 90% host load (a loop stop past 2ms),
-    so each is 100ms until the loaded stops are measured: the service records
-    each stop's own times (`drain_us`, `loops_us`), and the bounds are
-    re-sized from them.
+    made while the service starts waits on. The service's probe dial and the
+    server's header read are 100ms (dial 24us, header 1.31ms on an idle host).
+  - THE STOP'S BOUNDS ARE COUNTED IN ITS STEPS, each at the longest one step
+    took in a merge gate (351ms, 2026-12-23): the drain's is 1.5s and the
+    loops' is 5s, for every service (`daemon/internal/servicemain/bounds.go`).
+    Earlier bounds of 100ms and 300ms were smaller than one stalled step and
+    fired on services that were ending. Each stop records its own times
+    (`drain_us`, `loops_us`), and the bounds are re-sized from them.
   - The daemon's deploy still stops the Wi-Fi helper's waiting asks
     (`persistentwifi.StopAsks`) with the tools it resolves itself
     (`persistentwifi.ToolsFromEnv`); the helper app is still launched per job

@@ -31,8 +31,7 @@ import (
 // there is no readiness to wait for.
 
 // newsDigestServiceStopBound bounds the service's exit on SIGTERM: its orderly
-// drain (cmd/zettel-newsdigest's shutdownGrace, 100ms) and the process's
-// own exit, at the persistent-wifi service's bound for the same stop
+// drain and its loops' end (servicemain's bounds) and the process's own exit, at the persistent-wifi service's bound for the same stop
 // (wifiServiceStopBound).
 const newsDigestServiceStopBound = wifiServiceStopBound
 

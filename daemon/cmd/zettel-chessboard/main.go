@@ -158,7 +158,7 @@ func run(o options) (err error) {
 			boards.Wait()
 			return nil
 		}},
-	}, ShutdownGrace: servicemain.ShutdownGrace, LoopsGrace: servicemain.StopGrace}, log)
+	}, ShutdownGrace: servicemain.ShutdownGrace, LoopsGrace: servicemain.LoopsGrace}, log)
 }
 
 // listen answers the listener the service serves on (servicemain.Service.Listen).

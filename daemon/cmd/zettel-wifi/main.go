@@ -208,7 +208,7 @@ func run(o options) (err error) {
 		{Name: "persistent_wifi_lid", Run: controller.WatchLid},
 		{Name: "persistent_wifi_power_source", Run: controller.WatchPowerSource},
 		{Name: "network_watch", Run: network.Run},
-	}, ShutdownGrace: servicemain.ShutdownGrace, LoopsGrace: servicemain.ChildStopGrace}, log)
+	}, ShutdownGrace: servicemain.ShutdownGrace, LoopsGrace: servicemain.LoopsGrace}, log)
 }
 
 // service names this command to the auxiliary services' shared steps.

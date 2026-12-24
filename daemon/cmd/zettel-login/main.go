@@ -130,7 +130,7 @@ func run(o options) (err error) {
 	}
 	srv := loginrpc.NewServer(manager, flows, log)
 	err = service.Serve(servicemain.Run{Server: srv, Listener: ln, Signals: sigc,
-		ShutdownGrace: servicemain.ShutdownGrace, LoopsGrace: servicemain.StopGrace}, log)
+		ShutdownGrace: servicemain.ShutdownGrace, LoopsGrace: servicemain.LoopsGrace}, log)
 	// A login pty is never worth surviving the process that owns it.
 	// Closing a login kills its child and returns, so the close waits on nothing.
 	manager.CloseAll(context.Background())

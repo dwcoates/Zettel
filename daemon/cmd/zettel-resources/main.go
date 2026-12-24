@@ -155,7 +155,7 @@ func run(o options) (err error) {
 
 	log.Info(op, "the Resource Manager is serving", dlog.Context{"state_dir": o.layout.Dir()})
 	return resourcesService.Serve(servicemain.Run{Server: built.server, Listener: ln, Signals: sigc, Loops: built.loops,
-		ShutdownGrace: servicemain.ShutdownGrace, LoopsGrace: servicemain.ChildStopGrace}, log)
+		ShutdownGrace: servicemain.ShutdownGrace, LoopsGrace: servicemain.LoopsGrace}, log)
 }
 
 // built is everything the service runs.

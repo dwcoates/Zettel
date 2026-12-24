@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"maps"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -82,6 +83,28 @@ func (h *harness) open() {
 		h.t.Fatalf("Open: %v", err)
 	}
 	h.reg = reg
+	h.t.Cleanup(func() { h.endRuns(reg) })
+}
+
+// endRuns kills every run REG still holds live and waits until each end is
+// recorded. It runs before the root is removed: a run's end is written after
+// its command exits, whoever still watches it, so a test that left a run going
+// had its root removed under that write (2026-12-24, "directory not empty").
+func (h *harness) endRuns(reg *Registry) {
+	h.t.Helper()
+	reg.mu.Lock()
+	left := slices.Collect(maps.Keys(reg.live))
+	reg.mu.Unlock()
+	ctx, cancel := context.WithTimeout(context.Background(), waitBound)
+	defer cancel()
+	for _, id := range left {
+		if err := reg.Stop(id); err != nil {
+			h.t.Errorf("run %s, left by the test, could not be stopped: %v", id, err)
+		}
+		if err := reg.Watch(ctx, id, 0, func(Event) error { return nil }); err != nil {
+			h.t.Errorf("run %s, left by the test, recorded no end: %v", id, err)
+		}
+	}
 }
 
 // fifo makes a named pipe a run blocks on until the test writes it.
@@ -105,6 +128,32 @@ func release(t *testing.T, path string) {
 		t.Fatalf("write the gate: %v", err)
 	}
 	_ = f.Close()
+}
+
+func TestAHarnessLeavesNoRunWritingIntoItsRoot(t *testing.T) {
+	// Arrange
+	recorded := false
+
+	// Act: a test leaves a run waiting on a gate nobody opens.
+	t.Run("a test that leaves a run going", func(t *testing.T) {
+		var h *harness
+		var id string
+		// CLEANUPS RUN LAST FIRST: taken after the first directory and before
+		// the harness, this one runs once the harness has ended its runs and
+		// before the directories go.
+		_ = t.TempDir()
+		t.Cleanup(func() {
+			_, err := os.Stat(h.reg.endPath(id))
+			recorded = err == nil
+		})
+		h = newHarness(t)
+		id = h.start("read x < " + fifo(t))
+	})
+
+	// Assert
+	if !recorded {
+		t.Fatal("the run's end was not recorded before its root was removed")
+	}
 }
 
 func (h *harness) start(script string) string {
