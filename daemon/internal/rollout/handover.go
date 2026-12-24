@@ -791,8 +791,12 @@ func (c *controller) transfer(ctx context.Context, ws wsm.Workspace, plan *hando
 	}
 	fields["lease"] = string(lease)
 	c.log.Debug(opTransfer, "quiesced the workspace's intake", fields)
-	_, hadShim := c.deps.Shims.Client(ws.ID)
 
+	// A TAKE-BACK BEFORE THE DETACH RE-ATTACHES NOTHING. The shim is still held
+	// here while it lives, and one gone by then was stopped by the landing that
+	// was waited out: dialing it failed, which made the take-back unclean, and
+	// an unclean one is never offered again and keeps this daemon from exiting.
+	//
 	// THE MERGE STOPS BEFORE ITS SESSION MOVES. A merge drives this
 	// workspace's own session, so it is suspended at a stopping point here,
 	// while the shim is still this daemon's, and the adopting daemon resumes
@@ -800,7 +804,7 @@ func (c *controller) transfer(ctx context.Context, ws wsm.Workspace, plan *hando
 	if err := c.deps.Merges.SuspendForTransfer(ctx, ws.ID); err != nil {
 		c.log.Error(opTransfer, "could not suspend the workspace's merge for its transfer; taking the workspace back", dlog.WithCause(fields, err))
 		return failedTransfer(fmt.Errorf("rollout: transfer %q: suspend the merge: %w", ws.ID, err),
-			c.takeBack(ctx, ws.ID, lease, hadShim, nil, fields))
+			c.takeBack(ctx, ws.ID, lease, false, nil, fields))
 	}
 
 	// THE WORKSPACE IS READ AGAIN AFTER THE WAIT. Its merge may have been past
@@ -811,10 +815,10 @@ func (c *controller) transfer(ctx context.Context, ws wsm.Workspace, plan *hando
 	if err != nil {
 		c.log.Error(opTransfer, "could not read the workspace again once its merge had let go; taking the workspace back", dlog.WithCause(fields, err))
 		return failedTransfer(fmt.Errorf("rollout: transfer %q: read the workspace again: %w", ws.ID, err),
-			c.takeBack(ctx, ws.ID, lease, hadShim, nil, fields))
+			c.takeBack(ctx, ws.ID, lease, false, nil, fields))
 	}
 	if record.Finished {
-		return c.endFinished(ctx, record, plan, successor, lease, hadShim, fields)
+		return c.endFinished(ctx, record, plan, successor, lease, fields)
 	}
 
 	// SEAL, THEN CARRY, BEFORE THE RELEASE. The queue's memory of the work
@@ -826,7 +830,7 @@ func (c *controller) transfer(ctx context.Context, ws wsm.Workspace, plan *hando
 	// once this process has exited.
 	move, err := c.seal(ctx, ws.ID, lease, fields)
 	if err != nil {
-		return failedTransfer(err, c.takeBack(ctx, ws.ID, lease, hadShim, nil, fields))
+		return failedTransfer(err, c.takeBack(ctx, ws.ID, lease, false, nil, fields))
 	}
 
 	// THE HOLD GOES WITH THE CARRY that names it. The successor's drain
@@ -837,6 +841,9 @@ func (c *controller) transfer(ctx context.Context, ws wsm.Workspace, plan *hando
 	if !plan.restart && lease != "" {
 		c.deps.DB.HandOffLease(lease)
 	}
+
+	// From the detach on, a take-back re-attaches the shim held here now.
+	_, hadShim := c.deps.Shims.Client(ws.ID)
 
 	// DETACH, NEVER KILL. The shim keeps running and KEEPS its kernel lock
 	// through the whole handover; the lock is the shim's, and the successor
@@ -921,17 +928,17 @@ func (c *controller) transfer(ctx context.Context, ws wsm.Workspace, plan *hando
 //
 // A SHIM STILL LIVE IS STOOD DOWN with the untransferable ones, before the
 // exit: the finish that stops it itself has had until then to do so.
-func (c *controller) endFinished(ctx context.Context, ws wsm.Workspace, plan *handoverPlan, successor string, lease ids.LeaseID, hadShim bool, fields dlog.Context) error {
+func (c *controller) endFinished(ctx context.Context, ws wsm.Workspace, plan *handoverPlan, successor string, lease ids.LeaseID, fields dlog.Context) error {
 	handoff, carried, err := c.deps.Bounces.SealMove(ctx, ws.ID)
 	if err != nil {
 		c.log.Error(opTransfer, "could not seal the queue of a workspace that finished during its transfer; taking the workspace back", dlog.WithCause(fields, err))
 		return failedTransfer(fmt.Errorf("rollout: transfer %q: seal the finished workspace: %w", ws.ID, err),
-			c.takeBack(ctx, ws.ID, lease, hadShim, nil, fields))
+			c.takeBack(ctx, ws.ID, lease, false, nil, fields))
 	}
 	move := &sealedMove{handoff: handoff, carried: carried}
 	if _, err := c.releaseServing(ctx, ws.ID, fields); err != nil {
 		return failedTransfer(fmt.Errorf("rollout: transfer %q: release the finished workspace's serving: %w", ws.ID, err),
-			c.takeBack(ctx, ws.ID, lease, hadShim, move, fields))
+			c.takeBack(ctx, ws.ID, lease, false, move, fields))
 	}
 	tellCarried(move, bounce.ErrUnregistered)
 	if c.releaseHold(context.WithoutCancel(ctx), ws.ID, lease, fields) != nil {

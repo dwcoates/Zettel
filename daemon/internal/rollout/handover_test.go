@@ -2085,6 +2085,54 @@ func TestAFinishedWorkspacesTransferThatCannotEndIsTakenBack(t *testing.T) {
 	}
 }
 
+// TestATakeBackBeforeTheDetachReattachesNothing: the landing a transfer waited
+// out stopped the session, so there is nothing to dial. A dial that failed made
+// the take-back unclean, and the workspace was never offered again.
+func TestATakeBackBeforeTheDetachReattachesNothing(t *testing.T) {
+	tests := []struct {
+		name string
+		fail func(*testing.T, *harness)
+	}{
+		{name: "its merge will not suspend", fail: func(_ *testing.T, h *harness) { h.merges.suspendErr = errFake }},
+		{name: "its queue will not seal", fail: func(_ *testing.T, h *harness) { h.registry.sealErr = errFake }},
+		{name: "it finished and its queue will not seal", fail: func(t *testing.T, h *harness) {
+			finishWhileSuspended(t, h)
+			h.registry.sealErr = errFake
+		}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange: the session is gone once the suspension returns.
+			h := newHarness(t)
+			ws, _ := h.linkedWorkspace(t)
+			tt.fail(t, h)
+			finish := h.merges.suspended
+			h.merges.suspended = func(ws ids.WorkspaceID) {
+				if finish != nil {
+					finish(ws)
+				}
+				h.fleet.mu.Lock()
+				defer h.fleet.mu.Unlock()
+				delete(h.fleet.live, ws)
+			}
+			h.fleet.adoptErr[ws] = errFake
+
+			// Act
+			if _, err := h.c.HandOver(context.Background(), unforcedAsk); err != nil {
+				t.Fatalf("HandOver: %v", err)
+			}
+			h.registry.wait()
+
+			// Assert: the next offer waits out its pacing delay, which only a
+			// clean take-back is given.
+			h.clock.awaitArmed(t, adoptionWindow)
+			if loggedError(h.log, opTransfer, "running shim could not be re-attached") {
+				t.Fatalf("records = %+v, want no dial of a session that is gone", h.log.Records())
+			}
+		})
+	}
+}
+
 // failingDB refuses ReleaseLease while failRelease is set, and the next
 // Workspace read once failRead is.
 type failingDB struct {
