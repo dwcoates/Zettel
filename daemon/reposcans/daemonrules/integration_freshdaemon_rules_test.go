@@ -36,6 +36,7 @@ var freshDaemonTests = map[string]string{
 	"TestALandedMergeIsSeenByEveryObserver":                                             "its landing deploys, and a daemon runs one deploy at a time",
 	"TestARefreshedNewsDigestStandsInEveryWebview":                                      "the digest's sources and its scripted vendor are boot options",
 	"TestATestsDaemonIsProfiledAndCountedUnderItsTest":                                  "its subject is what the harness wires where a test starts a daemon",
+	"TestAProfilingRunKeepsTheProfileOfADaemonItKills":                                  "it kills its daemon",
 	"TestCrashBootAdoptsARunningShimWithoutASecondSpawn":                                "its daemon is killed and booted again",
 	"TestADaemonStandsDownWhenWhatItOwnsOnDiskVanishes":                                 "it removes its daemon's state root",
 	"TestTheReaperRemovesALandedIdleWorktreeAndKeepsTheRest":                            "the reaper's schedule is a boot option, and its sweeps cover every repository",
