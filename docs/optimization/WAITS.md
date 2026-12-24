@@ -30,20 +30,27 @@ passing merge gate runs of the three days to 2026-12-23. Top-level tests only. A
   total). The CPU of a reaped process is taken off its parent's read, by design
   in `testrun/internal/cores/testcpu.go`. Such a value counts as zero here.
 
-The unit waits, all with the same cause (a real timer the test cannot move):
+The unit waits, all with the same cause (a real timer the test could not move),
+and what they became in step 2 below. "After" is each test's wall time in one
+targeted run on 2026-12-23. 46.9 s of waiting became about 0.35 s: 0.2 s in the
+one test on the real CPU profile, and 10 ms in each of 15 hanging commands.
 
-| Test | Seconds | What it sits through |
-| --- | --- | --- |
-| `internal/server` `TestAnEvaluationNeedsNoHostStream` | 10.0 | leaves its evaluation unanswered, so its teardown waits out the 10 s deadline |
-| `internal/persistentwifi`, three tests of the supersede window | 18.0 | `addressBound`, a real 6 s context, for an address the script never gives |
-| store `TestRunWithLoggerOpensThePprofSurfaceBeforeTheDatabase` | 5.0 | `pprofBootFailureGrace` |
-| `profiling`, 18 tests | 4.0 | the runtime's 200 ms inside `StopCPUProfile`, paid once per real profile |
-| `internal/merge` `TestAStepAsideTakesTheEntryOutOfLineBeforeItCutsTheRun` | 2.0 | `TerminalDrainBound`, against a hook its cleanup releases too late |
-| `internal/shimclient` `TestGracefulKillEscalatesInsideTheCallersStandBound` | 1.3 | `DefaultKillGrace` |
-| `sockethold`, `sockethold/activate` | 2.0 | probe, take and systemd confirmation bounds |
-| `internal/owedworktrees` | 1.0 | git's bound |
-| `internal/persistentwifi`, two stop bounds | 1.0 | `pkillHelperBound` and its sibling |
-| `testrun`, commands that hang on purpose | 2.6 | their 100 to 300 ms bounds |
+| Test | Before, s | After, s | What it sat through | What ends it now |
+| --- | --- | --- | --- | --- |
+| `internal/server` `TestAnEvaluationNeedsNoHostStream` | 10.0 | under 0.02 | its unanswered evaluation's 10 s deadline, in the teardown | the test ends the evaluation. Production had the same wait: the daemon's exit held its 2 s grace for an evaluation nobody answered, and now ends it (`EndEvaluations`) |
+| `internal/persistentwifi`, three tests of the supersede window | 18.0 | under 0.02 each | `addressBound`, a real 6 s context, for an address the script never gave | the scripted hotspot gives the address |
+| store `TestRunWithLoggerOpensThePprofSurfaceBeforeTheDatabase` | 5.0 | under 0.02 | `pprofBootFailureGrace` | the fake clock, and a second test ends the hold by a request |
+| `profiling`, 18 tests | 4.0 | 0.22 | the runtime's 200 ms inside `StopCPUProfile`, paid once per real profile | a fake profile. One test keeps the real one and its 0.2 s: `TestTheRuntimesProfileIsReadable` |
+| `internal/merge` `TestAStepAsideTakesTheEntryOutOfLineBeforeItCutsTheRun` | 2.0 | 0.31 | `TerminalDrainBound`, against a hook its cleanup released too late | the cleanup releases the hook first. What is left is work: the unit used 0.335 s of CPU in 0.341 s |
+| `internal/shimclient` `TestGracefulKillEscalatesInsideTheCallersStandBound` | 1.3 | under 0.02 | `DefaultKillGrace` | the fake clock. The signals, the kill and its 250 ms stay real |
+| `sockethold`, `sockethold/activate` | 2.0 | 0.06, both packages | probe, take and systemd confirmation bounds | the fake clock |
+| `internal/owedworktrees` | 1.0 | 0.04, the package | git's bound | the fake clock |
+| `internal/persistentwifi`, two stop bounds | 1.0 | under 0.02 each | `pkillHelperBound` and its sibling | the fake clock |
+| `testrun`, commands that hang on purpose | 2.6 | 0.09 at most | their 100 to 300 ms bounds | the fake clock, moved once the real command says it runs. A caller that takes no clock is bounded at 10 ms (`commandtest.Short`) |
+
+The same step took the bounds of `internal/metricsquery`, `internal/handovercheck`,
+`internal/scriptrunner`, `internal/rollout` and the sidecar's `shutdownSettle` off
+real time.
 
 ## The one way to wait: `zettel/logging/clock`
 
@@ -125,7 +132,7 @@ decided on the census's evidence.
 1. The foundation, alone: the shared package, the fake, every production site
    moved onto it, the rule, the census. LANDED 2026-12-23.
 2. Together, once it lands:
-   - the unit waits in the table above
+   - the unit waits in the table above. DONE 2026-12-23
    - every hand-written fake clock replaced by `clocktest.Fake`
    - the sidecar: 97 of its 134 integration tests wait on polls. Production polls
      each transcript once a second, a delay the user sees too, so the fix is
