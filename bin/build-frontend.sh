@@ -739,15 +739,23 @@ protected_keys() {
 }
 
 # gc_collect NAME PATH — remove PATH, or under --dry-run say it would be, adding
-# it to the caller's freed_kb and removed (gc_store's).
+# it to the caller's freed_kb and removed (gc_store's). A PATH that cannot be
+# removed is said and left, and the sweep goes on: a sweep that stopped here
+# would fail the build it follows and leave its lock behind.
 gc_collect() {
     local name="$1" path="$2" size
-    size="$(entry_size_kb "$path")"
+    if ! size="$(entry_size_kb "$path")"; then
+        echo "[build-frontend] gc: could not measure all of $path" >&2
+    fi
+    size="${size:-0}"
     if [ "$DRY_RUN" -eq 1 ]; then
         echo "[build-frontend] gc: WOULD collect $name ($(human_kb "$size"))"
     else
         echo "[build-frontend] gc: collecting $name ($(human_kb "$size"))"
-        rm -rf "$path"
+        if ! rm -rf "$path"; then
+            echo "[build-frontend] gc: could not remove $path" >&2
+            return 0
+        fi
     fi
     freed_kb=$((freed_kb + size))
     removed=$((removed + 1))

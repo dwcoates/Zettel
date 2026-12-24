@@ -786,6 +786,29 @@ t_gc_respects_grace_window() {
     rm -rf "$root"
 }
 
+# A removal that fails is said, and the sweep it is part of still ends well.
+t_gc_goes_on_past_a_tree_it_cannot_remove() {
+    local root rc=0; root="$(mktemp -d "${TMPDIR:-/tmp}/tmp.XXXXXXXXXX")"
+    local store="$root/store" key stuck
+    make_tree "$root"; make_stubs "$root/stubs"; make_fresh_artifacts "$root"
+    key="webapp-$(store_key_of "$root/webapp/package.json")"
+    seed_repaired_entry "$store" "$key"
+    seed_entry "$store" "webapp-zzzzzzzzzzzzzzzz"; age_entries "$store"
+    stuck="$store/$key/.trees/old/node_modules"
+    touch "$stuck/file"; chmod a-w "$stuck"
+
+    WORKTREE_ROOTS="$root" run_script "$root" gc >"$root/gc.log" 2>&1 || rc=$?
+
+    chmod u+w "$stuck"
+    if [ "$rc" -eq 0 ] && grep -q "gc: could not remove $store/$key/.trees/old" "$root/gc.log" &&
+           [ ! -d "$store/webapp-zzzzzzzzzzzzzzzz" ] && [ ! -e "$store/.gc.lock" ] && grep -q "in 1 removal$" "$root/gc.log"; then
+        pass "gc: a tree that cannot be removed is said, the sweep goes on, and its lock is released"
+    else
+        fail "gc: a tree that cannot be removed is said and the sweep goes on" "rc=$rc $(cat "$root/gc.log")"
+    fi
+    rm -rf "$root"
+}
+
 # seed_repaired_entry STORE NAME — an entry a repair has swapped: its link names
 # the tree `live`, and it keeps a tree retired long ago and one retired now.
 seed_repaired_entry() {
@@ -2913,6 +2936,7 @@ build_group_store_gc() {
     t_gc_respects_grace_window
     t_gc_removes_only_old_retired_trees
     t_gc_dry_run_keeps_retired_trees
+    t_gc_goes_on_past_a_tree_it_cannot_remove
     t_gc_runs_after_minting_an_entry
     t_gc_not_run_when_nothing_minted
 }
