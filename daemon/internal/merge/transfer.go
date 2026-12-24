@@ -57,7 +57,7 @@ func (o *orchestrator) SuspendForTransfer(ctx context.Context, ws ids.WorkspaceI
 	}
 	// ANOTHER MERGE'S LANDING MAY BE CLOSING THE WORKSPACE: it leaves only
 	// once that landing's teardown is over (claimClosing).
-	return o.awaitClosingLandings(ws, suspendTransfer.op)
+	return o.awaitClosingLandings(ctx, ws, suspendTransfer.op)
 }
 
 // errAlreadyHandedOn is what suspendFor answers a suspension this daemon
@@ -338,7 +338,7 @@ func (o *orchestrator) suspendFor(ctx context.Context, ws ids.WorkspaceID, why s
 	}
 	fields["lease"] = string(r.lease.ID)
 	if abandoned {
-		return o.awaitOwnEnd(log, op, ws, withField(fields, "cause", string(r.abandonedFor())), r.finished, ownEnd{
+		return o.awaitOwnEnd(ctx, log, op, ws, withField(fields, "cause", string(r.abandonedFor())), r.finished, ownEnd{
 			refusal: "merge: the abandoned merge of %s did not end within %s",
 			late:    logsite.Msg("an abandoned merge did not end before the suspension's bound; the suspension is refused"),
 			ended:   logsite.Msg("the merge was abandoned before the suspension took it; nothing is left to suspend"),
@@ -347,7 +347,7 @@ func (o *orchestrator) suspendFor(ctx context.Context, ws ids.WorkspaceID, why s
 	if terminal {
 		// A RUN IN ITS TERMINAL FINISHES HERE: its teardown is short and
 		// local, and what it releases is the merge's end, not a step to move.
-		return o.awaitOwnEnd(log, op, ws, fields, mark.done, ownEnd{
+		return o.awaitOwnEnd(ctx, log, op, ws, fields, mark.done, ownEnd{
 			refusal: "merge: the merge of %s did not finish its terminal within %s",
 			late:    logsite.Msg("a merge in its terminal did not finish before the transfer's bound; the transfer is refused"),
 			ended:   logsite.Msg("a merge finished its terminal before its workspace moved"),
@@ -443,8 +443,8 @@ type ownEnd struct {
 // awaitOwnEnd waits for a run a suspension leaves to end by itself -- one in
 // its terminal, or abandoned -- as awaitEnd does, and forgets what this daemon
 // remembers of its merges once it has.
-func (o *orchestrator) awaitOwnEnd(log dlog.Logger, op string, ws ids.WorkspaceID, fields dlog.Context, done <-chan struct{}, says ownEnd) error {
-	if err := o.awaitEnd(log, op, ws, fields, done, says); err != nil {
+func (o *orchestrator) awaitOwnEnd(ctx context.Context, log dlog.Logger, op string, ws ids.WorkspaceID, fields dlog.Context, done <-chan struct{}, says ownEnd) error {
+	if err := o.awaitEnd(ctx, log, op, ws, fields, done, says); err != nil {
 		return err
 	}
 	o.forgetMoved(ws)
@@ -465,8 +465,10 @@ func (o *orchestrator) ownEndBound() time.Duration {
 
 // awaitEnd waits, within ownEndBound, for DONE, the end of a run WS's
 // suspension waits for. A run still going at the bound refuses the
-// suspension, recorded at ERROR.
-func (o *orchestrator) awaitEnd(log dlog.Logger, op string, ws ids.WorkspaceID, fields dlog.Context, done <-chan struct{}, says ownEnd) error {
+// suspension, recorded at ERROR. A suspension whose caller is gone, as a
+// transfer's is once the daemon exits, waits no longer: the exit gives its
+// background work far less than this bound.
+func (o *orchestrator) awaitEnd(ctx context.Context, log dlog.Logger, op string, ws ids.WorkspaceID, fields dlog.Context, done <-chan struct{}, says ownEnd) error {
 	bound := o.ownEndBound()
 	select {
 	case <-done:
@@ -474,6 +476,8 @@ func (o *orchestrator) awaitEnd(log dlog.Logger, op string, ws ids.WorkspaceID, 
 		err := fmt.Errorf(says.refusal, ws, bound)
 		log.Log(dlog.LevelError, op, says.late, withField(fields, "error", err.Error()))
 		return err
+	case <-ctx.Done():
+		return ctx.Err()
 	}
 	log.Log(dlog.LevelInfo, op, says.ended, fields)
 	return nil

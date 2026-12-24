@@ -1,6 +1,7 @@
 package merge
 
 import (
+	"context"
 	"fmt"
 
 	"zettel/daemon/internal/dlog"
@@ -113,12 +114,12 @@ func (r *run) claimClosing(log dlog.Logger, ws ids.WorkspaceID) bool {
 	return false
 }
 
-// awaitClosingLandings waits, within the terminal drain's bound, for every
+// awaitClosingLandings waits, within ownEndBound each, for every
 // landing that claimed WS to close (claimClosing) to end its terminal, WS's
 // transfer having marked it taken. A landing that outlives the bound refuses
 // the transfer, recorded at ERROR, so WS never leaves while its worktree is
 // being removed.
-func (o *orchestrator) awaitClosingLandings(ws ids.WorkspaceID, op string) error {
+func (o *orchestrator) awaitClosingLandings(ctx context.Context, ws ids.WorkspaceID, op string) error {
 	o.mu.Lock()
 	var closing []*terminal
 	for _, mark := range o.terminals {
@@ -129,7 +130,7 @@ func (o *orchestrator) awaitClosingLandings(ws ids.WorkspaceID, op string) error
 	o.mu.Unlock()
 	for _, mark := range closing {
 		fields := dlog.Context{"workspace": string(ws), "closed_by": string(mark.ws), "lease": string(mark.lease)}
-		if err := o.awaitEnd(o.deps.Log.Global(), op, ws, fields, mark.done, ownEnd{
+		if err := o.awaitEnd(ctx, o.deps.Log.Global(), op, ws, fields, mark.done, ownEnd{
 			refusal: "merge: the landing that closes %s did not finish its terminal within %s",
 			late:    logsite.Msg("a landing that closes the workspace did not finish before the transfer's bound; the transfer is refused"),
 			ended:   logsite.Msg("a landing that closes the workspace finished before the workspace moved"),

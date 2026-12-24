@@ -520,12 +520,32 @@ func TestAwaitEndWaitsPastTheDrainBoundForALandingToEnd(t *testing.T) {
 	go close(done)
 
 	// Act
-	err := h.o.awaitEnd(h.logs.Global(), suspendTransfer.op, theWorkspace, dlog.Context{}, done, ownEnd{
+	err := h.o.awaitEnd(context.Background(), h.logs.Global(), suspendTransfer.op, theWorkspace, dlog.Context{}, done, ownEnd{
 		refusal: "merge: %s outlived %s", late: logsite.Msg("the landing outlived the bound"), ended: logsite.Msg("the landing ended")})
 
 	// Assert
 	if err != nil {
 		t.Fatalf("awaitEnd = %v, want the landing's end waited for", err)
+	}
+}
+
+func TestASuspensionWaitsNoLongerForAnEndOnceItsCallerIsGone(t *testing.T) {
+	// Arrange: the abandoned run never ends, and the bound is far off.
+	h := newHarness(t)
+	h.o.drainBound, h.o.gitBound = time.Hour, time.Hour
+	r := liveRun(t, h, theWorkspace)
+	h.o.mu.Lock()
+	r.abandonedBy = CauseUserDrop
+	h.o.mu.Unlock()
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+
+	// Act
+	err := h.o.suspendFor(ctx, theWorkspace, suspendTransfer)
+
+	// Assert
+	if !errors.Is(err, context.Canceled) {
+		t.Fatalf("suspendFor = %v, want the wait ended with its caller", err)
 	}
 }
 
@@ -630,7 +650,7 @@ func TestAwaitOwnEnd(t *testing.T) {
 			}
 
 			// Act.
-			err := h.o.awaitOwnEnd(h.logs.Global(), "daemon.merge.pause", theWorkspace, dlog.Context{"workspace": string(theWorkspace)}, done, says)
+			err := h.o.awaitOwnEnd(context.Background(), h.logs.Global(), "daemon.merge.pause", theWorkspace, dlog.Context{"workspace": string(theWorkspace)}, done, says)
 
 			// Assert.
 			if (err != nil) != tc.wantErr {

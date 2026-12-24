@@ -330,7 +330,9 @@ func TestTheChainStopsQuietlyAtAMergeWaitingAheadOfItsHead(t *testing.T) {
 					t.Fatal(err)
 				}
 				_, _, passed := nextInLine(entries, h.o.awayOf)
-				h.o.notePassedOver(h.repoKey(), passed)
+				// A merge the chain's own read never reaches.
+				behind := passedOver{entry: queuedEntry("ws-behind"), passWhy: passWhy{reason: passServedElsewhere, away: away{ws: "ws-behind", daemon: olderDaemon}}}
+				h.o.notePassedOver(h.repoKey(), append(passed, behind))
 			}
 			h.o.extendOnce(context.Background(), h.repoKey())
 			h.standing.serve(closedByLanding, tt.arrives)
@@ -341,9 +343,13 @@ func TestTheChainStopsQuietlyAtAMergeWaitingAheadOfItsHead(t *testing.T) {
 			// Assert
 			h.o.mu.Lock()
 			members := len(h.o.chains[h.repoKey()])
+			_, remembered := h.o.passedOverOf[h.repoKey()]["ws-behind"]
 			h.o.mu.Unlock()
 			if started || members != 1 {
 				t.Fatalf("extendOnce = %v with a chain of %d, want nothing started past ws-away", started, members)
+			}
+			if remembered != tt.admitted {
+				t.Fatalf("the merge the admission passed over behind the chain's stop is remembered = %v, want %v", remembered, tt.admitted)
 			}
 			if loggedLike(h, logLike{level: "error", op: "daemon.merge.chain"}) {
 				t.Fatalf("a merge passed over was recorded as a defect of the chain: %+v", h.logs.Records())
@@ -427,6 +433,29 @@ func TestATransferIsRefusedWhileALandingClosesItsWorkspace(t *testing.T) {
 	}
 }
 
+func TestATransferWaitsNoLongerForALandingOnceTheDaemonExits(t *testing.T) {
+	// Arrange: a landing is removing the workspace, and the bound is far off.
+	h := newHarness(t)
+	h.registerOther(otherWorkspace, "ws-two", "other-branch")
+	h.o.drainBound, h.o.gitBound = time.Hour, time.Hour
+	r, _ := causedRun(t, h)
+	r.enterTerminal(terminalOwedLanded)
+	defer r.leaveTerminal()
+	if !r.claimClosing(h.logs.Global(), otherWorkspace) {
+		t.Fatal("the landing could not claim a workspace served here")
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+
+	// Act
+	err := h.o.SuspendForTransfer(ctx, otherWorkspace)
+
+	// Assert
+	if !errors.Is(err, context.Canceled) {
+		t.Fatalf("SuspendForTransfer = %v, want the wait ended with the transfer's context", err)
+	}
+}
+
 func TestATransferGoesOnOnceTheLandingThatClosesItsWorkspaceEnded(t *testing.T) {
 	tests := []struct {
 		name    string
@@ -447,7 +476,7 @@ func TestATransferGoesOnOnceTheLandingThatClosesItsWorkspaceEnded(t *testing.T) 
 			h.o.mu.Unlock()
 
 			// Act
-			err := h.o.awaitClosingLandings(otherWorkspace, suspendTransfer.op)
+			err := h.o.awaitClosingLandings(context.Background(), otherWorkspace, suspendTransfer.op)
 
 			// Assert
 			if err != nil {
