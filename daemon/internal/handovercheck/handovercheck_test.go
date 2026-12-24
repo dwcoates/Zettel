@@ -17,6 +17,7 @@ import (
 	"time"
 
 	"zettel/daemon/internal/childproc"
+	"zettel/logging/clock/clocktest"
 )
 
 // The test binary stands in for every program the check runs (git, go and
@@ -26,6 +27,8 @@ import (
 const (
 	helperEnv   = "HANDOVERCHECK_HELPER"
 	scenarioEnv = "HANDOVERCHECK_SCENARIO"
+	// hanging is what a build that never ends says once it runs.
+	hanging = "the build hangs"
 )
 
 // TestMain acts out a program when run as one, and runs the tests
@@ -105,6 +108,7 @@ func actOut(scenario string, args []string) int {
 			// until the check's bound kills it.
 			never := make(chan os.Signal, 1)
 			signal.Notify(never, syscall.SIGUSR1)
+			fmt.Fprintln(os.Stderr, hanging)
 			<-never
 		}
 		os.WriteFile(out, nil, 0o755)
@@ -257,17 +261,30 @@ func TestCheckErrorsTheBranchCannotRepair(t *testing.T) {
 	}
 }
 
+// writes is a writer that hands each write to a function.
+type writes func(p []byte)
+
+func (w writes) Write(p []byte) (int, error) { w(p); return len(p), nil }
+
 // TestACheckPastItsBoundFails is a check whose build never ends: the bound,
 // the subject here, cuts it and the check fails naming it.
 func TestACheckPastItsBoundFails(t *testing.T) {
-	// Arrange
+	// Arrange: the bound passes once the hung build says it runs.
 	req, _ := request(t)
+	fake := clocktest.NewFake(t, time.Unix(0, 0))
+	c := New(helperCommander("hang"), Bound)
+	c.clock = fake
+	req.Log = writes(func(p []byte) {
+		if bytes.Contains(p, []byte(hanging)) {
+			fake.Advance(Bound)
+		}
+	})
 
 	// Act
-	_, err := New(helperCommander("hang"), 200*time.Millisecond).Check(context.Background(), req)
+	_, err := c.Check(context.Background(), req)
 
 	// Assert
-	if err == nil || !strings.Contains(err.Error(), "ran past its 200ms bound") {
+	if err == nil || !strings.Contains(err.Error(), "ran past its 1m0s bound") {
 		t.Fatalf("Check of a hung build = %v, want the bound named", err)
 	}
 }
