@@ -2,6 +2,7 @@ package reuse
 
 import (
 	"context"
+	"encoding/json"
 	"os"
 	"path/filepath"
 	"strings"
@@ -468,5 +469,41 @@ func TestACorruptRecordedVersionFailsNamingItsFile(t *testing.T) {
 	// Assert
 	if err == nil || !strings.Contains(err.Error(), file+" is not a recorded version") || asked != 0 {
 		t.Fatalf("toolFact err = %v after %d asks", err, asked)
+	}
+}
+
+func TestAVersionRecordedFromAnotherEnvironmentIsAskedAgain(t *testing.T) {
+	// Arrange: the record of a runner that asked in the environment that
+	// started it, whose identity did not say how the tool was asked.
+	dir, cache, asked := toolsDir(t), freshCache(t), 0
+	found, err := findTool(dir, "node")
+	if err != nil {
+		t.Fatal(err)
+	}
+	identity, _, err := cache.identity(nodeTool, found)
+	if err != nil {
+		t.Fatal(err)
+	}
+	before, ok := strings.CutPrefix(identity, askedInUnitEnv+"\n")
+	if !ok {
+		t.Fatalf("identity %q does not say how the tool was asked", identity)
+	}
+	data, err := json.Marshal(versionRecord{Identity: before, Printed: "v1 by the locale"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(cache.dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(cache.dir, "node.json"), data, 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	// Act
+	got, err := toolFact(dir, nodeTool, counted(&asked), cache)
+
+	// Assert
+	if err != nil || asked != 1 || strings.Contains(got, "by the locale") {
+		t.Fatalf("toolFact = %q, %v after %d asks; want a fresh answer", got, err, asked)
 	}
 }

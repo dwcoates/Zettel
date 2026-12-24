@@ -296,6 +296,11 @@ func (c versionCache) version(t hostTool, found foundTool, run toolRunner) (stri
 	return printed, nil
 }
 
+// askedInUnitEnv opens every identity: the version was asked in a unit's
+// environment (execTool). A version recorded before that was may hold what the
+// locale of its run chose, so it is asked again.
+const askedInUnitEnv = "asked in a unit's environment"
+
 // identity describes the files that decide what found prints, and how it was
 // asked. It is not stable, so nothing is recorded under it, for a stub told to
 // run a named toolchain (TOOLCHAINS), whose files are not located here.
@@ -304,7 +309,7 @@ func (c versionCache) identity(t hostTool, found foundTool) (string, bool, error
 	if err != nil {
 		return "", false, err
 	}
-	parts := []string{found.run, strings.Join(t.version, " "), self}
+	parts := []string{askedInUnitEnv, found.run, strings.Join(t.version, " "), self}
 	if c.stubs.bin == "" || filepath.Dir(found.run) != c.stubs.bin {
 		return strings.Join(parts, "\n"), true, nil
 	}
