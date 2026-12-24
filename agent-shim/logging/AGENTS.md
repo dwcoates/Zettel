@@ -23,6 +23,10 @@ to decide for itself does not.
     `TestNoOtherPackageWritesItsOwnClock`).
   - `go/clock/census` writes down which waits ran out in a test run's
     processes; the test runner is its one reader.
+  - `go/kernelevent/awaittest` is every Go system's one wait, in its tests, on
+    what another process writes: it follows the files and never re-reads on a
+    timer. A test waiting on a socket or a commit follows the log of the
+    service that records it (`awaittest.Log`).
 - `ts/` — plain sources compiled by both `agent-shim/claude/shim/` and
   `webapp/` through a relative import. There is deliberately no package of its
   own: the two consumers already span `zettel/` in their build programs,
