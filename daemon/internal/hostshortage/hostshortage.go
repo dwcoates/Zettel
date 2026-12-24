@@ -60,6 +60,10 @@ type Retry struct {
 	what string
 	// failures is how many refusals have come in a row.
 	failures int
+	// refused is whether the last refusal's recovery is not yet recorded.
+	refused bool
+	// resumed is when the last wait ended.
+	resumed time.Time
 }
 
 // NewRetry answers a Retry whose records are OPERATION's and name WHAT, a noun
@@ -71,8 +75,16 @@ func NewRetry(clk clock.Clock, log dlog.Logger, operation, what string) *Retry {
 // Wait records the refusal ERR at ERROR, then waits before the next try. It
 // answers ctx's error when ctx ends first, and nil when it is time to try
 // again.
+//
+// THE WAITS START OVER ONLY AFTER A TRY THAT STOOD LONGER THAN THE CEILING. One
+// that succeeds and is refused again at once (a watch that opens, whose first
+// read is refused) is the same shortage, and its waits go on growing.
 func (r *Retry) Wait(ctx context.Context, err error) error {
+	if r.clock.Now().Sub(r.resumed) > BackoffCeiling {
+		r.failures = 0
+	}
 	r.failures++
+	r.refused = true
 	wait := Backoff(r.failures)
 	r.log.Error(r.operation, "the host is short of open files or socket memory, which refused {what}; it is tried again", dlog.Context{
 		"what": r.what, "cause": err.Error(), "failures": r.failures, "backoff_ms": wait.Milliseconds(),
@@ -81,16 +93,34 @@ func (r *Retry) Wait(ctx context.Context, err error) error {
 	case <-ctx.Done():
 		return ctx.Err()
 	case <-r.clock.After(wait):
+		r.resumed = r.clock.Now()
 		return nil
 	}
 }
 
-// Recovered says a try succeeded. After a refusal it records the recovery and
-// starts the next shortage's waits over; otherwise it does nothing.
+// Do runs TRY until it succeeds or fails for a reason that is no shortage, and
+// answers its last error. When ctx ends during a wait it answers the refusal
+// that began the wait.
+func Do(ctx context.Context, clk clock.Clock, log dlog.Logger, operation, what string, try func() error) error {
+	r := NewRetry(clk, log, operation, what)
+	for {
+		err := try()
+		if err == nil {
+			r.Recovered()
+			return nil
+		}
+		if !Is(err) || r.Wait(ctx, err) != nil {
+			return err
+		}
+	}
+}
+
+// Recovered says a try succeeded. After a refusal it records the recovery;
+// otherwise it does nothing.
 func (r *Retry) Recovered() {
-	if r.failures == 0 {
+	if !r.refused {
 		return
 	}
 	r.log.Info(r.operation, "the host's shortage no longer refuses {what}", dlog.Context{"what": r.what, "failures": r.failures})
-	r.failures = 0
+	r.refused = false
 }

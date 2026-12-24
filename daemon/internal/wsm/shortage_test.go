@@ -21,7 +21,7 @@ func TestRefusedByShortage(t *testing.T) {
 	}{
 		{name: "the kernel's errno", err: fmt.Errorf("read: %w", syscall.ENFILE), want: true},
 		{name: "SQLite could not open a file", err: fmt.Errorf("read: %w", codedError(14)), want: true},
-		{name: "an extended code of the same", err: codedError(14 | 2<<8), want: true},
+		{name: "an extended code naming a lasting cause", err: codedError(14 | 2<<8)},
 		{name: "a corrupt database", err: codedError(11)},
 		{name: "a failure of another kind", err: errors.New("no such table")},
 	}

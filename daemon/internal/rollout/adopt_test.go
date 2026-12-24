@@ -3901,3 +3901,82 @@ func TestAwaitManifestOutlivesAShortageAtTheManifestsRead(t *testing.T) {
 	cancel()
 	<-done
 }
+
+// refusedOnce answers a call that a shortage refuses the first time.
+func refusedOnce(then func(context.Context) error) func(context.Context) error {
+	var refused atomic.Bool
+	return func(ctx context.Context) error {
+		if refused.CompareAndSwap(false, true) {
+			return syscall.ENFILE
+		}
+		return then(ctx)
+	}
+}
+
+// A shortage on the way to the takeover costs it a backoff: ended there, the
+// joining daemon served with no daemon.addr naming it.
+func TestTheTakeoverOutlivesAShortage(t *testing.T) {
+	tests := []struct {
+		name   string
+		refuse func(*Deps)
+	}{
+		{name: "at the boot claim's wait", refuse: func(d *Deps) { d.AwaitBootClaim = refusedOnce(d.AwaitBootClaim) }},
+		{name: "at the write of daemon.addr", refuse: func(d *Deps) { d.WriteDaemonAddr = refusedOnce(d.WriteDaemonAddr) }},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange: the incumbent has exited.
+			h := newHarness(t, tt.refuse)
+			close(h.claimFree)
+			ctx, cancel := context.WithCancel(context.Background())
+			defer cancel()
+			done := make(chan struct{})
+
+			// Act
+			go func() { defer close(done); h.c.awaitIncumbentExit(ctx) }()
+			h.clock.awaitArmed(t, hostshortage.Backoff(1))
+			h.clock.Fire(hostshortage.Backoff(1))
+			<-done
+
+			// Assert
+			h.mu.Lock()
+			defer h.mu.Unlock()
+			if h.addrWrites != 1 {
+				t.Fatalf("daemon.addr writes = %d, want the one after the shortage", h.addrWrites)
+			}
+		})
+	}
+}
+
+func TestJoinOutlivesAShortageAtTheManifestsFirstRead(t *testing.T) {
+	// Arrange: a manifest naming a headless workspace, its first read refused.
+	adopted := make(chan ids.WorkspaceID, 4)
+	h := harnessSignallingAdoptions(t, adopted)
+	ws, _ := h.workspace(t)
+	writeHeadlessManifest(t, h, ws)
+	var refused atomic.Bool
+	h.c.readManifest = func(path string) (Manifest, bool, error) {
+		if refused.CompareAndSwap(false, true) {
+			return Manifest{}, false, &os.PathError{Op: "open", Path: path, Err: syscall.ENFILE}
+		}
+		return ReadManifest(path)
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	t.Cleanup(cancel)
+
+	// Act
+	err := h.c.Join(ctx)
+
+	// Assert
+	if err != nil {
+		t.Fatalf("Join = %v, want it to outlive the shortage", err)
+	}
+	select {
+	case got := <-adopted:
+		if got != ws {
+			t.Fatalf("adopted %q, want the headless workspace %q", got, ws)
+		}
+	case <-time.After(10 * time.Second):
+		t.Fatal("the headless workspace was never adopted")
+	}
+}

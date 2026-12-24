@@ -6,11 +6,12 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
-	"sort"
 	"sync"
 
 	"zettel/daemon/internal/bounce"
+	"zettel/daemon/internal/clock"
 	"zettel/daemon/internal/dlog"
+	"zettel/daemon/internal/hostshortage"
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/intakegate"
 	"zettel/daemon/internal/kernelevent"
@@ -78,6 +79,12 @@ type ingress struct {
 	// stated to the held section, so a sweep that finds none of a workspace's
 	// entries left states the empty list once.
 	stated map[ids.WorkspaceID]bool
+	// clock times the waits between sweeps a host shortage refused.
+	clock clock.Clock
+	// hold and readFile are recordlock.HoldIn and os.ReadFile, a test's to
+	// refuse.
+	hold     func(path string) (*recordlock.Record, bool, error)
+	readFile func(path string) ([]byte, error)
 }
 
 func removeFile(path string) error { return os.Remove(path) }
@@ -95,6 +102,10 @@ func removeFile(path string) error { return os.Remove(path) }
 //
 // EVERY REGISTRATION IS TAKEN BEFORE THE SWEEP IT FOLLOWS, so a change that
 // lands during a sweep is already pending and wakes the next one at once.
+//
+// A SWEEP A HOST SHORTAGE CUT IS TAKEN AGAIN on the shortage's backoff
+// (wsm.RefusedByShortage): no change need follow it, so waiting for one left
+// its entries on disk with nothing to let them in.
 func (i *ingress) Run(ctx context.Context) error {
 	log := i.deps.Log.Global().With(dlog.Context{"dir": i.deps.Dir})
 	// The directory's parent is followed too: its change is the directory
@@ -105,9 +116,21 @@ func (i *ingress) Run(ctx context.Context) error {
 	// sweptFleet ends the count of the fleet change that woke the last sweep.
 	sweptFleet := func() {}
 	log.Info(opRun, "watching the held-prompt ingress", dlog.Context{"glob": Glob})
+	retry := hostshortage.NewRetry(i.clock, log, opRun, "a sweep of the held-prompt ingress")
 	for {
 		intake := i.deps.IntakeChanged()
-		if err := i.Sweep(ctx); err != nil && ctx.Err() == nil {
+		err := i.Sweep(ctx)
+		if ctx.Err() == nil && wsm.RefusedByShortage(err) {
+			if err := retry.Wait(ctx, err); err != nil {
+				log.Info(opRun, "stopped watching the held-prompt ingress during a host shortage", nil)
+				return err
+			}
+			continue
+		}
+		if err == nil {
+			retry.Recovered()
+		}
+		if err != nil && ctx.Err() == nil {
 			// A sweep that fails removes nothing, so the next change meets
 			// the same entries.
 			log.Error(opRun, "a sweep of the held-prompt ingress failed", dlog.Context{"cause": err.Error()})
@@ -197,7 +220,7 @@ func (i *ingress) Sweep(ctx context.Context) error {
 	// recreating it would put back a state root that was deleted under this
 	// daemon (its own root watch would then read the recreation as another
 	// directory). No directory is no entry, so there is nothing to sweep.
-	lock, held, err := recordlock.HoldIn(i.deps.LockPath)
+	lock, held, err := i.hold(i.deps.LockPath)
 	if errors.Is(err, os.ErrNotExist) {
 		i.deps.Log.Global().Debug(opLock, "the ingress directory does not exist; nothing has been written to sweep", dlog.Context{"dir": i.deps.Dir})
 		return nil
@@ -214,11 +237,10 @@ func (i *ingress) Sweep(ctx context.Context) error {
 			i.deps.Log.Global().Error(opLock, "could not release the sweep lock", dlog.Context{"lock": i.deps.LockPath, "cause": err.Error()})
 		}
 	}()
-	matches, err := filepath.Glob(filepath.Join(i.deps.Dir, Glob))
+	matches, err := i.entryPaths()
 	if err != nil {
-		return fmt.Errorf("glob %q: %w", Glob, err)
+		return err
 	}
-	sort.Strings(matches)
 	present := make(map[string]bool, len(matches))
 	sw := &sweep{waiting: map[string]bool{}, lookups: map[string]lookup{}, pending: map[ids.WorkspaceID][]holds.IngressEntry{}}
 	for _, path := range matches {
@@ -226,7 +248,11 @@ func (i *ingress) Sweep(ctx context.Context) error {
 			return err
 		}
 		present[path] = true
-		i.ingest(ctx, path, sw)
+		// AN ENTRY A SHORTAGE KEPT UNREAD ENDS THE SWEEP: which workspace it
+		// is for is unknown, so a later entry could be delivered ahead of it.
+		if err := i.ingest(ctx, path, sw); err != nil {
+			return err
+		}
 	}
 	for path := range i.retries {
 		if !present[path] {
@@ -234,7 +260,31 @@ func (i *ingress) Sweep(ctx context.Context) error {
 		}
 	}
 	i.statePending(sw.pending)
-	return nil
+	return sw.refused
+}
+
+// entryPaths lists the ingress's entries in name order. It reads the directory
+// itself, because filepath.Glob answers a directory it could not read as empty.
+func (i *ingress) entryPaths() ([]string, error) {
+	files, err := os.ReadDir(i.deps.Dir)
+	if errors.Is(err, os.ErrNotExist) {
+		// Removed since the lock was taken: no directory is no entry.
+		return nil, nil
+	}
+	if err != nil {
+		return nil, fmt.Errorf("list the held-prompt entries: %w", err)
+	}
+	var paths []string
+	for _, f := range files {
+		matched, err := filepath.Match(Glob, f.Name())
+		if err != nil {
+			return nil, fmt.Errorf("match %q: %w", Glob, err)
+		}
+		if matched {
+			paths = append(paths, filepath.Join(i.deps.Dir, f.Name()))
+		}
+	}
+	return paths, nil
 }
 
 // sweep is one sweep's working state.
@@ -248,6 +298,16 @@ type sweep struct {
 	// pending are the entries this sweep left unaccepted, by workspace, in
 	// name order.
 	pending map[ids.WorkspaceID][]holds.IngressEntry
+	// refused is a host shortage that left an entry of this sweep waiting,
+	// which Run takes the sweep again for.
+	refused error
+}
+
+// noteShortage keeps ERR as the sweep's refusal when it is a host shortage.
+func (sw *sweep) noteShortage(err error) {
+	if wsm.RefusedByShortage(err) {
+		sw.refused = err
+	}
 }
 
 // lookup is one project directory's workspace lookup.
@@ -298,23 +358,25 @@ var behindEarlier = holds.IngressWait{Kind: holds.IngressAwaitingIntake, Detail:
 
 // ingest handles one entry file. An entry of a registered workspace that the
 // queue does not accept in this sweep is left in SW's pending entries.
-func (i *ingress) ingest(ctx context.Context, path string, sw *sweep) {
+func (i *ingress) ingest(ctx context.Context, path string, sw *sweep) error {
 	log := i.deps.Log.Global().With(dlog.Context{"path": path})
-	data, err := os.ReadFile(path)
+	data, err := i.readFile(path)
 	switch {
 	case errors.Is(err, os.ErrNotExist):
 		// Another daemon on this state root (a handover's successor) took
 		// it between the glob and the read.
 		log.Debug(opIngest, "the entry was gone before it was read", nil)
-		return
+		return nil
+	case hostshortage.Is(err):
+		return fmt.Errorf("read the held-prompt entry %q: %w", path, err)
 	case err != nil:
 		log.Error(opIngest, "could not read a held-prompt entry; it stays for the next sweep", dlog.Context{"cause": err.Error()})
-		return
+		return nil
 	}
 	entry, err := parse(data)
 	if err != nil {
 		i.quarantine(log, path, err)
-		return
+		return nil
 	}
 	dir := entry.ProjectDir
 	log = log.With(dlog.Context{"project_dir": dir, "idempotency_key": entry.IdempotencyKey})
@@ -324,16 +386,17 @@ func (i *ingress) ingest(ctx context.Context, path string, sw *sweep) {
 		if lookupErr == nil {
 			leavePending(sw, record.ID, entry, behindEarlier)
 		}
-		return
+		return nil
 	}
 	if lookupErr != nil {
 		sw.waiting[dir] = true
+		sw.noteShortage(lookupErr)
 		level, kind := dlog.LevelError, kindLookupFailed
 		if errors.Is(lookupErr, wsm.ErrNotFound) {
 			level, kind = dlog.LevelWarn, kindUnregistered
 		}
 		i.deferEntry(log, level, path, kind, logsite.Msg("no workspace is registered at the entry's directory"), lookupErr)
-		return
+		return nil
 	}
 	wlog := i.deps.Log.WorkspaceOrCentral(record.Dir).With(dlog.Context{
 		"workspace": string(record.ID), "path": path, "idempotency_key": entry.IdempotencyKey,
@@ -347,7 +410,7 @@ func (i *ingress) ingest(ctx context.Context, path string, sw *sweep) {
 		i.deferEntry(wlog, dlog.LevelInfo, path, kindNotServed, logsite.Msg("this daemon does not serve the entry's workspace yet; it waits for the workspace's adoption"),
 			fmt.Errorf("heldingress: workspace %s is not served by this daemon", record.ID))
 		leavePending(sw, record.ID, entry, i.retries[path].wait)
-		return
+		return nil
 	}
 
 	// The submission RE-DRIVES the attempt the client gave up on, so an
@@ -365,6 +428,7 @@ func (i *ingress) ingest(ctx context.Context, path string, sw *sweep) {
 		}
 	case err != nil:
 		sw.waiting[dir] = true
+		sw.noteShortage(err)
 		kind := refusalKind(err)
 		level := dlog.LevelError
 		if kind != kindFault {
@@ -372,7 +436,7 @@ func (i *ingress) ingest(ctx context.Context, path string, sw *sweep) {
 		}
 		i.deferEntry(wlog, level, path, kind, logsite.Msg("the queue did not accept the held prompt; it stays for a later sweep"), err)
 		leavePending(sw, record.ID, entry, i.retries[path].wait)
-		return
+		return nil
 	default:
 		announce = func() {
 			wlog.Info(opIngest, "ingested a held prompt into the queue", dlog.Context{
@@ -398,6 +462,7 @@ func (i *ingress) ingest(ctx context.Context, path string, sw *sweep) {
 	}
 	announce()
 	i.deps.PublishHost(record.ID)
+	return nil
 }
 
 // waitOf is what an entry the queue refused under KIND waits on, as its card

@@ -110,11 +110,11 @@ func TestWaitEndsWithItsContext(t *testing.T) {
 	}
 }
 
-func TestRecoveredRecordsTheRecoveryOnceAndStartsTheWaitsOver(t *testing.T) {
+func TestRecoveredRecordsTheRecoveryOnce(t *testing.T) {
 	// Arrange
 	clk, log := clocktest.New(time.Now()), dlog.NewTestLogger()
 	r := NewRetry(clk, log, "daemon.test", "the watch")
-	r.failures = 5
+	r.refused = true
 
 	// Act
 	r.Recovered()
@@ -124,7 +124,80 @@ func TestRecoveredRecordsTheRecoveryOnceAndStartsTheWaitsOver(t *testing.T) {
 	if got := dlog.FilterRecords(log.Records(), dlog.RecordQuery{Level: "info", Operation: "daemon.test"}); len(got) != 1 {
 		t.Fatalf("recovery records = %+v, want exactly one", got)
 	}
-	if r.failures != 0 {
-		t.Fatalf("failures = %d after the recovery, want 0", r.failures)
+}
+
+func TestWaitStartsOverOnlyAfterATryThatStood(t *testing.T) {
+	tests := []struct {
+		name  string
+		stood time.Duration
+		want  time.Duration
+	}{
+		{name: "a try refused again at once is the same shortage", want: Backoff(2)},
+		{name: "one that stood past the ceiling is a new shortage", stood: BackoffCeiling + time.Millisecond, want: Backoff(1)},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange: one refusal, its wait, and a try that stood.
+			start := time.Now()
+			clk := clocktest.New(start)
+			r := NewRetry(clk, dlog.NewTestLogger(), "daemon.test", "the watch")
+			done := make(chan error, 1)
+			go func() { done <- r.Wait(context.Background(), syscall.ENFILE) }()
+			<-clk.Asked
+			clk.Fire <- time.Time{}
+			<-done
+			r.Recovered()
+			clk.Set(start.Add(tt.stood))
+
+			// Act
+			go func() { done <- r.Wait(context.Background(), syscall.ENFILE) }()
+			got := <-clk.Asked
+			clk.Fire <- time.Time{}
+			<-done
+
+			// Assert
+			if got != tt.want {
+				t.Fatalf("waited %v, want %v", got, tt.want)
+			}
+		})
+	}
+}
+
+func TestDoTriesAgainOnlyThroughAShortage(t *testing.T) {
+	permanent := errors.New("permission denied")
+	tests := []struct {
+		name    string
+		answers []error
+		want    error
+	}{
+		{name: "a success is tried once", answers: []error{nil}},
+		{name: "a shortage is tried again", answers: []error{syscall.EMFILE, nil}},
+		{name: "any other failure is answered at once", answers: []error{permanent}, want: permanent},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange
+			clk := clocktest.New(time.Now())
+			tries := 0
+			done := make(chan error, 1)
+
+			// Act
+			go func() {
+				done <- Do(context.Background(), clk, dlog.NewTestLogger(), "daemon.test", "the open", func() error {
+					tries++
+					return tt.answers[tries-1]
+				})
+			}()
+			for range tt.answers[1:] {
+				<-clk.Asked
+				clk.Fire <- time.Time{}
+			}
+			err := <-done
+
+			// Assert
+			if !errors.Is(err, tt.want) || tries != len(tt.answers) {
+				t.Fatalf("Do = %v after %d tries, want %v after %d", err, tries, tt.want, len(tt.answers))
+			}
+		})
 	}
 }

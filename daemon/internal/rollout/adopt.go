@@ -84,6 +84,13 @@ func (c *controller) Join(ctx context.Context) error {
 	// ahead of this read, and adopt it off this call.
 	carries, stopCarries := c.handoverChanges(lifetime)
 	found, err := c.joinFromManifest(ctx)
+	if hostshortage.Is(err) {
+		// NOT FOUND YET, as far as this read can tell: awaitManifest, below,
+		// reads it again.
+		c.log.Error(opJoin, "the host is short of open files, which refused the intent manifest's first read; the wait for it reads it again",
+			dlog.WithCause(dlog.Context{"path": c.deps.IntentManifest}, err))
+		err = nil
+	}
 	if err != nil {
 		stopCarries()
 		return err
@@ -128,9 +135,7 @@ func (c *controller) awaitManifest(ctx context.Context) {
 	retry := hostshortage.NewRetry(c.deps.Clock, c.log, opJoin, "the intent manifest's read")
 	for {
 		found, err := c.joinFromManifest(ctx)
-		// ONLY THE READ IS TRIED AGAIN: a join that failed past it has armed
-		// and recorded part of what the manifest names.
-		if errors.Is(err, errManifestUnread) && hostshortage.Is(err) {
+		if hostshortage.Is(err) {
 			if retry.Wait(ctx, err) != nil {
 				return
 			}
@@ -158,18 +163,18 @@ func (c *controller) awaitManifest(ctx context.Context) {
 	}
 }
 
-// errManifestUnread marks a join that failed at the manifest's read, before it
-// changed anything.
-var errManifestUnread = errors.New("rollout: the intent manifest could not be read")
-
 // joinFromManifest arms the rendezvous from the intent manifest and adopts
-// every headless workspace. It reports whether a manifest was there to read.
+// every headless workspace. It reports whether a manifest was there to read. Its
+// one failure is that read, before anything is changed; one a host shortage
+// refused is the caller's to record and try again.
 func (c *controller) joinFromManifest(ctx context.Context) (bool, error) {
 	m, found, err := c.readManifest(c.deps.IntentManifest)
 	if err != nil {
-		c.log.Error(opJoin, "could not read the intent manifest",
-			dlog.WithCause(dlog.Context{"path": c.deps.IntentManifest}, err))
-		return false, fmt.Errorf("%w: %w", errManifestUnread, err)
+		if !hostshortage.Is(err) {
+			c.log.Error(opJoin, "could not read the intent manifest",
+				dlog.WithCause(dlog.Context{"path": c.deps.IntentManifest}, err))
+		}
+		return false, fmt.Errorf("rollout: read the intent manifest: %w", err)
 	}
 	if !found {
 		return false, nil
@@ -178,10 +183,7 @@ func (c *controller) joinFromManifest(ctx context.Context) (bool, error) {
 	c.recordDeployTakeover(m)
 	// A JOINING SUCCESSOR ADOPTED NOTHING AT BOOT — the manifest is present
 	// here by construction, so the no-manifest accounting cannot apply.
-	_, _, landed, err := c.reconcile(ctx, Survivors{})
-	if err != nil {
-		return false, err
-	}
+	_, landed := c.reconcile(ctx, Survivors{}, m)
 
 	armed := c.armSessions(m.Daemon, m.WrittenAt, m.Sessions)
 	// RETIRED ONLY ONCE IT IS ARMED FROM, so a participant's own re-read
@@ -2104,7 +2106,7 @@ func (c *controller) judgeLiveShims(fields dlog.Context) (map[ids.WorkspaceID][]
 func (c *controller) retryAdvertise(ctx context.Context, fields dlog.Context) {
 	claimed := make(chan error, 1)
 	// inflight: joined: the function that starts it waits for it.
-	go func() { claimed <- c.deps.AwaitBootClaim(ctx) }()
+	go func() { claimed <- c.awaitBootClaim(ctx) }()
 	select {
 	case err := <-claimed:
 		c.takeOverOnClaim(ctx, err, fields)
@@ -2134,13 +2136,22 @@ func (c *controller) awaitIncumbentExit(ctx context.Context) {
 	if c.deps.WriteDaemonAddr == nil {
 		return
 	}
-	c.takeOverOnClaim(ctx, c.deps.AwaitBootClaim(ctx), nil)
+	c.takeOverOnClaim(ctx, c.awaitBootClaim(ctx), nil)
+}
+
+// awaitBootClaim is Deps.AwaitBootClaim, begun again when a host shortage
+// refused the lock file's open: ended there, it left daemon.addr unwritten.
+func (c *controller) awaitBootClaim(ctx context.Context) error {
+	return hostshortage.Do(ctx, c.deps.Clock, c.log, opAdopt, "the wait for the boot claim", func() error {
+		return c.deps.AwaitBootClaim(ctx)
+	})
 }
 
 // takeOverOnClaim is what follows the boot-claim wait: with the claim held,
 // daemon.addr is written and this daemon takes over. A wait the daemon's
 // lifetime ended is said at DEBUG; any other failure, and a write that fails
-// under the held claim, is an ERROR and nothing is retried.
+// under the held claim, is an ERROR and is not retried. A host shortage is
+// neither: it is retried where it is met (awaitBootClaim, writeDaemonAddrOnce).
 func (c *controller) takeOverOnClaim(ctx context.Context, awaited error, fields dlog.Context) {
 	if awaited != nil {
 		if ctx.Err() != nil {
@@ -2186,7 +2197,9 @@ func (c *controller) writeDaemonAddrOnce(ctx context.Context, fields dlog.Contex
 		c.log.Debug(opAdopt, "daemon.addr is already written; nothing is written again", fields)
 		return false, nil
 	}
-	if err := c.deps.WriteDaemonAddr(ctx); err != nil {
+	if err := hostshortage.Do(ctx, c.deps.Clock, c.log, opAdopt, "the write of daemon.addr", func() error {
+		return c.deps.WriteDaemonAddr(ctx)
+	}); err != nil {
 		return false, err
 	}
 	c.addrWritten = true

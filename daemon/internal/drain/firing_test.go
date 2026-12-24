@@ -355,6 +355,9 @@ func TestAScheduleAShortageRefusedStillFires(t *testing.T) {
 			if wait != hostshortage.Backoff(1) {
 				t.Fatalf("waited %v, want the shortage's backoff", wait)
 			}
+			if got := dlog.FilterRecords(h.log.Records(), dlog.RecordQuery{Level: dlog.LevelError}); len(got) != 1 {
+				t.Fatalf("ERROR records = %+v, want the one refusal", got)
+			}
 		})
 	}
 }

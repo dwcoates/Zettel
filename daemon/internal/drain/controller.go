@@ -499,6 +499,10 @@ func (c *controller) fire(f *firing, s wsm.DrainSchedule) error {
 	}
 	workspaces, err := c.deps.DB.ListWorkspaces(ctx)
 	if err != nil {
+		if ctx.Err() == nil && wsm.RefusedByShortage(err) {
+			// Run records it and fires again.
+			return fmt.Errorf("drain: fire: %w", err)
+		}
 		c.log.Error(opFire, "could not list the workspaces to drain", dlog.WithCause(fields, err))
 		return fmt.Errorf("drain: fire: %w", err)
 	}
