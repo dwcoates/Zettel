@@ -20,6 +20,7 @@ import (
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/inflight"
+	"zettel/daemon/internal/promptroute"
 	"zettel/daemon/internal/wsm"
 )
 
@@ -484,7 +485,7 @@ func (s *server) relayFocus(caller context.Context, address string, focused bool
 	req.Header().Set(ForwardedHeader, "1")
 	resp, err := client.CallUnary(ctx, req)
 	switch {
-	case targetGone(err):
+	case promptroute.TargetGone(err):
 		s.log.Info(opEditorFocus, "a daemon to tell the focus to no longer runs", fields)
 		return desktopnotify.Claim{}
 	case caller.Err() != nil:

@@ -31,6 +31,7 @@ import (
 	"zettel/proto/zettel/v1/zettelv1connect"
 
 	"zettel/daemon/internal/bounce"
+	"zettel/daemon/internal/daemonpeers"
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/feedid"
 	"zettel/daemon/internal/ids"
@@ -41,10 +42,6 @@ import (
 )
 
 const op = "daemon.promptroute"
-
-// ForwardedHeader marks a call one daemon forwarded to the daemon serving its
-// workspace. A daemon never forwards a call that carries it again.
-const ForwardedHeader = "Zettel-Forwarded"
 
 // DaemonPromptHeader marks a forwarded SubmitPrompt as another daemon's OWN
 // prompt. It is nobody's composer send, so the serving daemon takes no
@@ -227,7 +224,7 @@ func (r *Router) forward(ctx context.Context, address string, ws ids.WorkspaceID
 	req := connect.NewRequest(&zettelv1.SubmitPromptRequest{
 		Workspace: &workspacev1.WorkspaceRef{Id: string(ws)}, Said: said, IdempotencyKey: key, Origin: origin, Delivery: wire,
 	})
-	req.Header().Set(ForwardedHeader, "1")
+	req.Header().Set(daemonpeers.ForwardedHeader, "1")
 	req.Header().Set(DaemonPromptHeader, "1")
 	ctx, cancel := context.WithTimeout(ctx, r.deps.ForwardBound)
 	defer cancel()
