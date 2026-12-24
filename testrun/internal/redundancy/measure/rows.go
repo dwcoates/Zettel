@@ -2,6 +2,7 @@ package measure
 
 import (
 	"context"
+	"fmt"
 	"slices"
 	"strings"
 	"sync"
@@ -16,12 +17,22 @@ import (
 type Tables interface {
 	Runner
 	// TraceRows runs the named rows of the test, or all of it where none is
-	// named, with no fault active, and names the rows it has. It has none
-	// where they cannot be told apart.
+	// named, with no fault active, and names the rows that ran.
 	TraceRows(ctx context.Context, test string, rows []string) (Traced, []string, error)
-	// RowLines are the lines each of the test's rows takes, of those that
-	// have lines of their own.
-	RowLines(test *Candidate, rows []string) (map[string]int, error)
+	// Rows says how the test holds those rows.
+	Rows(test *Candidate, rows []string) (Rows, error)
+}
+
+// Rows is how a test holds its rows. A row left out of a run is still in the
+// test's source, so whatever the test does for it outside the row itself runs
+// all the same, and only the source can say that it does nothing.
+type Rows struct {
+	// Whole says why no row may be judged, "" for no reason.
+	Whole string
+	// Lines are the lines each row takes, and Stays the rows the test runs
+	// something for even where they are left out.
+	Lines map[string]int
+	Stays map[string]bool
 }
 
 // RowResult is what became of a kept test's rows.
@@ -38,8 +49,8 @@ type RowResult struct {
 type table struct {
 	test int
 	rows []string
-	// lines and reached are each row's own.
-	lines   map[string]int
+	held Rows
+	// reached is each row's own.
 	reached []redundancy.IndexSet
 	// faults (by index into the matrix's) are those it is the proof of.
 	faults []int
@@ -59,6 +70,7 @@ func (c *choice) narrow(ctx context.Context) error {
 	if !ok {
 		return nil
 	}
+	c.x.Narrowed = true
 	var tests []int
 	for t := range c.keep {
 		if c.keep[t] && c.x.Tests[t].Pinned == "" {
@@ -83,7 +95,7 @@ func (c *choice) narrow(ctx context.Context) error {
 			for _, row := range t.rows {
 				if !slices.Contains(t.kept, row) {
 					r.Gone = append(r.Gone, row)
-					r.Lines += t.lines[row]
+					r.Lines += t.held.Lines[row]
 				}
 			}
 		}
@@ -105,15 +117,24 @@ func (c *choice) table(ctx context.Context, a Tables, i int) (*table, error) {
 			t.faults = append(t.faults, n)
 			continue
 		}
-		// It is kept for a fault nobody saw it catch alone.
-		if f.Key() == c.x.Tests[i].PutBack || f.Unrepeated && slices.Contains(f.catchers(), i) {
-			t.whole = "it is kept for a fault it was not seen to catch alone"
+		// Nothing caught the fault for sure, and it may be what this test does.
+		if f.Proof == nil && (slices.Contains(f.catchers(), i) || slices.Contains(f.Unrun, i)) {
+			t.whole = onSuspicion
 		}
+	}
+	if c.suspects[i] {
+		t.whole = onSuspicion
 	}
 	if traced.Unmeasured != "" {
 		t.whole = traced.Unmeasured
 	}
 	if t.whole != "" {
+		return t, nil
+	}
+	if t.held, err = a.Rows(test, rows); err != nil {
+		return nil, err
+	}
+	if t.whole = t.held.Whole; t.whole != "" {
 		return t, nil
 	}
 	for _, row := range rows {
@@ -122,14 +143,17 @@ func (c *choice) table(ctx context.Context, a Tables, i int) (*table, error) {
 			return nil, err
 		}
 		if traced.Unmeasured != "" {
-			t.whole = "a row of it does not pass without the others: " + row
+			t.whole = fmt.Sprintf("its row %s says nothing alone: %s", row, traced.Unmeasured)
 			return t, nil
 		}
 		t.reached = append(t.reached, traced.Reached)
 	}
-	t.lines, err = a.RowLines(test, rows)
-	return t, err
+	return t, nil
 }
+
+// onSuspicion is why a test kept for a fault nobody saw it catch alone keeps
+// its rows: nothing says which of them it was.
+const onSuspicion = "it is kept for a fault it was not seen to catch alone"
 
 // pickRows picks each table's rows: one that failed under each of its faults,
 // and one that reaches each fault no other kept test, as narrowed so far, does.
@@ -156,9 +180,14 @@ func (c *choice) pickRows(all []*table) {
 		every := make([]int, len(t.rows))
 		weights := make([]redundancy.CoverTest, len(t.rows))
 		for i, row := range t.rows {
-			every[i], weights[i] = i, redundancy.CoverTest{Weight: float64(max(1, t.lines[row]))}
+			every[i], weights[i] = i, redundancy.CoverTest{Weight: float64(max(1, t.held.Lines[row]))}
 		}
 		needs := [][]int{every}
+		for i, row := range t.rows {
+			if t.held.Stays[row] {
+				needs = append(needs, []int{i})
+			}
+		}
 		for _, f := range t.faults {
 			if rows := t.failing(c.x.Faults[f].Proof.Leaves); len(rows) > 0 {
 				needs = append(needs, rows)
@@ -264,15 +293,29 @@ func (c *choice) proveRows(ctx context.Context, a Tables, all []*table) error {
 }
 
 // rowsCatch says t's kept rows alone catch f as the whole test was proved to.
+// One such catch may be load's where no row was seen to fail before, and a
+// test that failed to repeat others must repeat it as often as its proof did.
 func (c *choice) rowsCatch(ctx context.Context, t *table, f *FaultResult) (bool, error) {
 	patience := time.Duration(1)
 	if f.Proof.Hang {
 		patience = hangPatience
 	}
-	e, err := c.m.runFaulted(ctx, c.p, []int{f.ID}, t.kept, patience*(3*c.p.Tests[t.test].Cost+StartSlack))
-	if err != nil {
-		return false, err
+	times := 1
+	if len(t.failing(f.Proof.Leaves)) == 0 {
+		times++
 	}
-	fails := len(e.Failed) > 0 || e.Exit != 0 && !e.Stalled
-	return (fails || f.Proof.Hang && e.Stalled) && (f.Proof.Weak || !e.Refused), nil
+	if c.slips[t.test] >= maxSlips {
+		times += repeats
+	}
+	for range times {
+		e, err := c.m.runFaulted(ctx, c.p, []int{f.ID}, t.kept, patience*(3*c.p.Tests[t.test].Cost+StartSlack))
+		if err != nil {
+			return false, err
+		}
+		fails := len(e.Failed) > 0 || e.Exit != 0 && !e.Stalled
+		if !(fails || f.Proof.Hang && e.Stalled) || e.Refused && !f.Proof.Weak {
+			return false, nil
+		}
+	}
+	return true, nil
 }

@@ -3,7 +3,6 @@ package gomeasure
 import (
 	"context"
 	"errors"
-	"maps"
 	"os"
 	"path/filepath"
 	"slices"
@@ -54,9 +53,7 @@ func TestTheRowsOfATest(t *testing.T) {
 	}{
 		{"none", []string{"TestA"}, nil},
 		{"its direct subtests, and no other test's", []string{"TestA", "TestA/b", "TestA/a", "TestA/a/deep", "TestAB/c"}, []string{"TestA/a", "TestA/b"}},
-		{"two of one name", []string{"TestA", "TestA/a", "TestA/a#01"}, nil},
-		{"one of no name", []string{"TestA", "TestA/a", "TestA/#00"}, nil},
-		{"one whose name holds a slash", []string{"TestA", "TestA/a", "TestA/b/c"}, nil},
+		{"one whose name holds a slash", []string{"TestA", "TestA/a", "TestA/b/c"}, []string{"TestA/a", "TestA/b"}},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -165,19 +162,46 @@ func TestARunOfRowsNamesTheRowsThatFailed(t *testing.T) {
 	}
 }
 
-func TestRowLines(t *testing.T) {
-	const head = "package p\n\nimport \"testing\"\n\nfunc TestOther(t *testing.T) { _ = []string{\n\t\"a\",\n} }\n\nfunc TestA(t *testing.T) {\n"
+func TestRowsIn(t *testing.T) {
+	const head = "package p\n\nimport (\n\"errors\"\n\"fmt\"\n\"testing\"\n\"time\"\nmine \"strings\"\n)\n\nfunc TestOther(t *testing.T) { t.Run(\"a\", nil) }\n\nfunc TestA(t *testing.T) {\n"
+	const loop = "\nfor _, tc := range cases {\ntc := tc\nt.Run(tc.name, func(t *testing.T) { check(tc) })\n}"
+	table := func(rows string) string { return "cases := []row{\n" + rows + "\n}" + loop }
+	const names, both = "its rows' names", "something besides its loop"
 	cases := []struct {
 		name, body string
-		want       map[string]int
+		lines      map[string]int // of a and of b_c
+		stays      []string
+		whole      string
 	}{
-		{"fields in order", "_ = []row{\n{\"a\", 1},\n{\"b c\",\n2},\n}", map[string]int{"TestA/a": 1, "TestA/b_c": 2}},
-		{"fields by name", "_ = []row{\n{\nname: \"a\",\nn: 1,\n},\n}", map[string]int{"TestA/a": 4}},
-		{"braces that touch share no line", "_ = []row{{\nname: \"a\",\n}, {\nname: \"b c\",\n}}", map[string]int{"TestA/a": 2, "TestA/b_c": 3}},
-		{"the keys of a map", "_ = map[string]int{\n\"a\": 1,\n\"b c\": f(\n1),\n}", map[string]int{"TestA/a": 1, "TestA/b_c": 2}},
-		{"plain strings", "_ = []string{\"a\", \"b c\"}", map[string]int{"TestA/a": 1, "TestA/b_c": 1}},
-		{"a row's own table is part of it", "_ = []row{\n{name: \"a\", of: []string{\n\"a\", \"b c\",\n}},\n{name: \"b c\"},\n}", map[string]int{"TestA/a": 3, "TestA/b_c": 1}},
-		{"a name made on the way has no lines", "_ = []row{{n: 1}}", map[string]int{}},
+		{name: "fields in order", body: table("{\"a\", 1},\n{\"b c\",\n2},"), lines: map[string]int{"a": 1, "b_c": 2}},
+		{name: "fields by name", body: table("{\nname: \"a\",\nn: 1,\n},\n{name: \"b c\"},"), lines: map[string]int{"a": 4, "b_c": 1}},
+		{name: "braces that touch share no line", body: "cases := []row{{\nname: \"a\",\n}, {\nname: \"b c\",\n}}" + loop, lines: map[string]int{"a": 2, "b_c": 3}},
+		{name: "the keys of a map", body: "for name, n := range map[string]int{\n\"a\": 1,\n\"b c\": 2,\n} {\nt.Run(name, func(t *testing.T) { check(n) })\n}", lines: map[string]int{"a": 1, "b_c": 1}},
+		{name: "plain strings", body: "for _, s := range []string{\"a\", \"b c\"} {\nt.Run(s, func(t *testing.T) { check(s) })\n}", lines: map[string]int{"a": 1, "b_c": 1}},
+		{name: "a declared table", body: "var cases = []row{{name: \"a\"}, {name: \"b c\"}}" + loop, lines: map[string]int{"a": 1, "b_c": 1}},
+		{name: "a row's own table is part of it", body: table("{name: \"a\", of: []string{\n\"a\", \"b c\",\n}},\n{name: \"b c\"},"), lines: map[string]int{"a": 3, "b_c": 1}},
+		{name: "subtests written out", body: "check(0)\nt.Run(\"a\", func(t *testing.T) {\ncheck(1)\n})\nt.Run(\"b c\", func(t *testing.T) { check(2) })", lines: map[string]int{"a": 3, "b_c": 1}},
+		{name: "a table and one written out", body: "for _, s := range []string{\"a\"} {\nt.Run(s, func(t *testing.T) { check(s) })\n}\nt.Run(\"b c\", check)", lines: map[string]int{"a": 1, "b_c": 1}},
+
+		{name: "a row made by a call stays", body: table("{\"a\", of(1)},\n{\"b c\", 2},"), lines: map[string]int{"a": 1, "b_c": 1}, stays: []string{"a"}},
+		{name: "one a renamed import makes does too", body: table("{\"a\", mine.Repeat(\"x\", 2)},\n{\"b c\", 2},"), lines: map[string]int{"a": 1, "b_c": 1}, stays: []string{"a"}},
+		{name: "and one whose value formats itself", body: table("{\"a\", fmt.Sprint(v)},\n{\"b c\", fmt.Sprint(2)},"), lines: map[string]int{"a": 1, "b_c": 1}, stays: []string{"a"}},
+		{name: "and one that asks an error", body: table("{\"a\", errors.Is(e, f)},\n{\"b c\", errors.New(\"x\")},"), lines: map[string]int{"a": 1, "b_c": 1}, stays: []string{"a"}},
+		{name: "and one that calls a function it holds", body: table("{\"a\", func() int { return of(1) }()},\n{\"b c\", 2},"), lines: map[string]int{"a": 1, "b_c": 1}, stays: []string{"a"}},
+		{name: "what runs none of the module's code is no call", body: table("{\"a\", time.Unix(1, 0).UTC(), []byte(\"x\")},\n{\"b c\", len(\"x\"), func() { of(1) }},"), lines: map[string]int{"a": 1, "b_c": 1}},
+
+		{name: "a loop that runs something for every row", body: "cases := []row{{name: \"a\"}, {name: \"b c\"}}\nfor _, tc := range cases {\ngot := of(tc.n)\nt.Run(tc.name, func(t *testing.T) { check(got) })\n}", whole: "its loop runs something"},
+		{name: "a loop that names its rows by a call", body: "cases := []row{{name: \"a\"}, {name: \"b c\"}}\nfor _, tc := range cases {\nt.Run(tc.String(), func(t *testing.T) { check(tc) })\n}", whole: "its loop runs something"},
+		{name: "another's Run in the loop", body: "cases := []row{{name: \"a\"}, {name: \"b c\"}}\nfor _, tc := range cases {\nx.Run(tc.name, tc.n)\nt.Run(tc.name, func(t *testing.T) { check(tc) })\n}", whole: "its loop runs something"},
+		{name: "a table used before its loop", body: "cases := []row{{name: \"a\"}, {name: \"b c\"}}\nseed(cases)" + loop, whole: both},
+		{name: "a table of the package's", body: "for _, tc := range shared {\nt.Run(tc.name, func(t *testing.T) { check(tc) })\n}", whole: both},
+		{name: "a table a call makes", body: "for _, tc := range make2() {\nt.Run(tc.name, func(t *testing.T) { check(tc) })\n}", whole: both},
+		{name: "a counting loop", body: "for i := 0; i < 2; i++ {\nt.Run(name(i), func(t *testing.T) { check(i) })\n}", whole: "a loop over no table"},
+		{name: "a function a call makes", body: "t.Run(\"a\", checks(1))\nt.Run(\"b c\", checks(2))", whole: "made by a call"},
+		{name: "a name twice", body: table("{\"a\", 1},\n{\"b c\", 2},\n{\"a\", 3},"), whole: names},
+		{name: "a name made on the way", body: table("{n: 1},\n{n: 2},"), whole: names},
+		{name: "a row that did not run", body: table("{\"a\", 1},\n{\"b c\", 2},\n{\"d\", 3},"), whole: names},
+		{name: "a row run elsewhere", body: "for _, s := range []string{\"a\"} {\nt.Run(s, func(t *testing.T) { check(s) })\n}\nmore(t)", whole: "no table in its body holds its row TestA/b_c"},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -188,26 +212,39 @@ func TestRowLines(t *testing.T) {
 			}
 
 			// Act
-			got, err := rowLines(path, &measure.Candidate{Name: "TestA"}, []string{"TestA/a", "TestA/b_c"})
+			got, err := rowsIn(path, "TestA", []string{"TestA/a", "TestA/b_c"})
 
 			// Assert
-			if err != nil || !maps.Equal(got, tc.want) {
-				t.Errorf("lines %v (%v), want %v", got, err, tc.want)
+			if err != nil || !strings.HasPrefix(got.Whole, tc.whole) && !strings.HasSuffix(got.Whole, tc.whole) || (got.Whole == "") != (tc.whole == "") {
+				t.Fatalf("rows %+v (%v), want them whole for %q", got, err, tc.whole)
+			}
+			if tc.whole != "" {
+				return
+			}
+			for name, want := range tc.lines {
+				if row := "TestA/" + name; got.Lines[row] != want || got.Stays[row] != slices.Contains(tc.stays, name) {
+					t.Errorf("%s takes %d lines, staying %t; want %d and %t", row, got.Lines[row], got.Stays[row], want, slices.Contains(tc.stays, name))
+				}
 			}
 		})
 	}
 }
 
-func TestRowLinesOfAFileThatCannotBeReadIsAnError(t *testing.T) {
+func TestRowsOfASourceThatDoesNotHoldTheTestAreAnError(t *testing.T) {
 	// Arrange
 	m, p := traceable(t, 0)
 	p.dir = t.TempDir()
+	if err := os.WriteFile(filepath.Join(p.dir, "a_test.go"), []byte("package p\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
 
-	// Act
-	_, err := adapter{m, p}.RowLines(&measure.Candidate{Name: "TestA", File: "gone_test.go"}, nil)
+	for file, want := range map[string]string{"gone_test.go": "gone_test.go", "a_test.go": "holds no TestA"} {
+		// Act
+		_, err := adapter{m, p}.Rows(&measure.Candidate{Name: "TestA", File: file}, nil)
 
-	// Assert
-	if err == nil || !strings.Contains(err.Error(), "gone_test.go") {
-		t.Fatalf("lines: %v", err)
+		// Assert
+		if err == nil || !strings.Contains(err.Error(), want) {
+			t.Errorf("rows of %s: %v, want %q", file, err, want)
+		}
 	}
 }

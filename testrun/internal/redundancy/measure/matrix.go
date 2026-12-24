@@ -98,6 +98,8 @@ type Matrix struct {
 	Faults []FaultResult
 	// Checks are how well one kind of fault stands in for another.
 	Checks []HoldOut `json:",omitempty"`
+	// Narrowed says the kept tests' rows were measured.
+	Narrowed bool `json:",omitempty"`
 	// Residue, of a suite that spawns programs, is what it reaches that no
 	// unit test measured in the same run catches, per test.
 	Residue []Residue `json:",omitempty"`
@@ -418,8 +420,12 @@ func (x *Matrix) Summary() string {
 			lines += t.Lines
 		}
 	}
-	rows, rowLines := x.rowsGone()
-	return fmt.Sprintf("%s: %d of %d tests removable, %d lines, and %d rows of kept tests, %d lines, %s", x.Package, gone, len(x.Tests), lines, rows, rowLines, x.took())
+	narrowed := ""
+	if x.Narrowed {
+		rows, lines := x.rowsGone()
+		narrowed = fmt.Sprintf(" and %d rows of kept tests, %d lines,", rows, lines)
+	}
+	return fmt.Sprintf("%s: %d of %d tests removable, %d lines,%s %s", x.Package, gone, len(x.Tests), lines, narrowed, x.took())
 }
 
 // took is what the measurement cost.
@@ -520,8 +526,11 @@ func (x *Matrix) rowsGone() (rows, lines int) {
 }
 
 func (x *Matrix) reportRows(w io.Writer) {
+	if !x.Narrowed {
+		return
+	}
 	rows, lines := x.rowsGone()
-	fmt.Fprintf(w, "\n## Removable rows of kept tests: %d, of %d lines\n\nLines are counted for rows that have some of their own.\n\n| Test | At | Removable | Lines | Rows |\n|---|---|---|---|---|\n", rows, lines)
+	fmt.Fprintf(w, "\n## Removable rows of kept tests: %d, of %d lines\n\n| Test | At | Removable | Lines | Rows |\n|---|---|---|---|---|\n", rows, lines)
 	for _, t := range x.Tests {
 		if t.Rows == nil || len(t.Rows.Gone) == 0 {
 			continue

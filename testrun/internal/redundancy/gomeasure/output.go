@@ -122,6 +122,7 @@ func (r reading) failedLeaves(name string) []string {
 			out = append(out, n)
 		}
 	}
+	slices.Sort(out)
 	return out
 }
 
