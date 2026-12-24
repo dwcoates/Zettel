@@ -83,3 +83,7 @@ e2e step, with a header row:
 - Names pinned by `e2e/SPEC.md`, `e2e/SCENARIO-MATRIX.md` or a scan are updated
   in the same change.
 - A helper that no test uses any more goes with the tests.
+
+A sidecar replacement drives a read directly (`pollOnce`, `pollAll`, or the tailer
+and converter). It never starts `Run` and never depends on `PollInterval` or a
+ticker, because `test-waits` is replacing the poll loop with file events.
