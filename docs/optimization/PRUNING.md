@@ -107,5 +107,6 @@ The search for what catches a fault took most of `sidebar`'s 3h07m of CPU. A
 fault first runs alone against its cheapest tests, 400ms of them, then alone
 against 2s more, then in groups of 32. The second lone run took 1h30m and caught
 770 of 6,186 faults (12%), so most of it only showed that nothing fails.
-Groups of 8 in its place would make the search about 1.5 times cheaper. What is
-kept does not change with it: the proof runs every caught fault alone again.
+Groups of 8 in its place would make the search about 1.5 times cheaper. It may find
+other killers first and so propose another set, as sound as this one: the proof
+still runs every caught fault alone.
