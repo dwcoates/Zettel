@@ -27,7 +27,7 @@ const busyMillis = 5000
 var ErrNoDatabase = errors.New("wsrecord: the daemon's database does not exist")
 
 // The named columns read, and only these. Each matches the wsm column of the
-// same name (wsm/schema.go, wsm/workspaces.go's workspaceColumns).
+// same name (wsm/freshschema.sql, wsm/workspaces.go's workspaceColumns).
 //
 // EVERY ROW IS READ, A SPACE'S LEAD INCLUDED. A lead is a normal workspace
 // with a worktree of its own (wsm's spaces.go), cut at its default branch and

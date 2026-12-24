@@ -20,7 +20,7 @@ A fresh state database, one targeted probe of 20 creations each:
 
 | Way of creating it | CPU each |
 | --- | --- |
-| Today: 279 `ALTER TABLE` steps replayed, each re-parsing the schema | 293 ms |
+| Before item 1: 216 layout steps replayed, whose 279 `ALTER TABLE` statements each re-parse the schema | 293 ms |
 | The same `sqlite_master`, created from its final statements | 8 ms |
 | Opening an existing file | 1.7 ms |
 
@@ -41,7 +41,8 @@ samples). The rows overlap.
 
 ## The list
 
-1. **Create a fresh state database from its final statements.** Cheaper for every
+1. **Create a fresh state database from its final statements.** Landed
+   2026-12-23 (`SCOREBOARD.md`). Cheaper for every
    boot, every unit test that opens a database, e2e and a user's first start.
 2. **Make the harness cheap.** Followed paths keep their registrations, the fault
    latch reads only what changed, one process-tree reading serves every open

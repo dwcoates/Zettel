@@ -38,7 +38,7 @@ CREATE TABLE durable_feed_rows (
 // daemon restart. It is a SINGLETON like drain_schedule: the CHECK (id = 1)
 // makes "one preference" structural rather than conventional. Kept apart from
 // the rest of the schema for the reason forkLineageDDL is: TWO paths write it
-// — a fresh file gets it as part of schemaDDL, a layout-9 file gets it from the
+// — a fresh file gets it as part of schemaDDL's replay, a layout-9 file gets it from the
 // 9 -> 10 migration — so one text keeps a migrated file and a created one from
 // drifting into two shapes. An absent row reads as the default scale (1.0).
 const feedTextScaleDDL = `
@@ -67,7 +67,7 @@ CREATE TABLE merge_rollout_hold (
 // ANY MORE: a fork reads its inherited past from its parent's book
 // (forkLineageDDL). It stays in the layout until a breaking step drops it,
 // which by the migration contract (migrate.go) follows once no running build
-// reads it. Two paths write it: a fresh file as part of schemaDDL, and a
+// reads it. Two paths write it: a fresh file as part of schemaDDL's replay, and a
 // layout-3 file from the 3 -> 4 migration.
 const portedPromptsDDL = `
 CREATE TABLE ported_prompts (
