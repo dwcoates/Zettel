@@ -683,7 +683,7 @@ func addDeclaredImports(d Deps, set *confine.InputSet, imports []string) error {
 // files spawn that bundle, and each member's set is its digest, which decides
 // its reuse and the merge queue's race findings, so a change to the code
 // under test must change it even where the member's own imports never reach.
-// The typecheck and knip are each one unit over the package's tree and every
+// The typecheck, knip and lint are each one unit over the package's tree and every
 // file's graph; the integration bundle's build is infra.
 
 // vitestManifests are the package files every vitest unit reads when present.
@@ -714,7 +714,7 @@ func deriveVitest(k unitKeyer, u suites.Units, env *confine.InputSet) ([]Unit, [
 	var checks []string
 	for _, a := range u.Atomic {
 		switch a.ID {
-		case s.Name + ":typecheck", s.Name + ":knip":
+		case s.Name + ":typecheck", s.Name + ":knip", s.Name + ":lint":
 			check := strings.TrimPrefix(a.ID, s.Name+":")
 			checks = append(checks, check)
 			b.own(check, a.ID)
@@ -723,7 +723,7 @@ func deriveVitest(k unitKeyer, u suites.Units, env *confine.InputSet) ([]Unit, [
 		case s.Name + ":coverage":
 			b.own("coverage", a.ID).Never = "a coverage report is rebuilt by every coverage run, which reuses nothing"
 		default:
-			return nil, nil, fmt.Errorf("reuse: %s's unit %s is no file's, typecheck's, knip's or build's", s.Name, a.ID)
+			return nil, nil, fmt.Errorf("reuse: %s's unit %s is no file's, typecheck's, knip's, lint's or build's", s.Name, a.ID)
 		}
 	}
 	graph := NewImportGraph(d.Repo)
@@ -807,7 +807,7 @@ func deriveVitest(k unitKeyer, u suites.Units, env *confine.InputSet) ([]Unit, [
 		if b.units[check].Never != "" {
 			continue
 		}
-		// tsc and knip each read the package's whole tree and every file it
+		// tsc, knip and eslint each read the package's whole tree and every file it
 		// imports.
 		set, err := declaredSet(d, s, check)
 		if err != nil {

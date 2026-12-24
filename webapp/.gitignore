@@ -3,3 +3,4 @@ dist/
 coverage/
 .vite-cache/
 .typecheck-cache/
+.lint-cache/

@@ -1848,6 +1848,24 @@ func TestVitestSuiteWithItsOwnConfig(t *testing.T) {
 	}
 }
 
+func TestTheSuiteThatOwnsThePackagesLintRunsItSeeded(t *testing.T) {
+	// Arrange
+	own := roster.Suite{Name: "webapp-rules", Kind: roster.Vitest, Path: "webapp", VitestConfig: "vitest.rules.config.ts", VitestDir: "rules/", Lint: true}
+
+	// Act
+	checks := vitestChecks(Layout{Self: "/testrun"}, own, "/webapp")
+
+	// Assert: the lint alone, never the ordinary suite's typecheck or knip.
+	if len(checks) != 1 {
+		t.Fatalf("the suite runs %d checks, want its lint alone", len(checks))
+	}
+	got := []any{checks[0].ID, strings.Join(checks[0].Argv, " "), checks[0].Dir, checks[0].Slots}
+	want := []any{"webapp-rules:lint", "/testrun lint -name webapp-rules -- npm run lint", "/webapp", LintSlots}
+	if !slices.Equal(got, want) {
+		t.Fatalf("the lint unit = %v, want %v", got, want)
+	}
+}
+
 func TestVitestOrdinarySuiteRunsUnderNoConfigFlag(t *testing.T) {
 	// Arrange
 	dir := t.TempDir()

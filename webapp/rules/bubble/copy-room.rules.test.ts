@@ -2,17 +2,13 @@
  * EVERY BUBBLE COPY CONTROL LEAVES ITS ROOM (src/bubble/copy-room.ts): a rule
  * over the sources that draw one.
  */
-import { readFileSync } from "node:fs";
-import path from "node:path";
-import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
-import { filesUnder } from "../files-under.js";
+import { srcDir, textUnder } from "../files-under.js";
 
 describe("every bubble copy control's draw", () => {
   /** Every source file under src/, by its path from src/. */
   function sources(): { file: string; code: string }[] {
-    const src = path.join(path.dirname(fileURLToPath(import.meta.url)), "../../src");
-    return filesUnder(src).map((file) => ({ file: path.relative(src, file), code: readFileSync(file, "utf8") }));
+    return [...textUnder(srcDir)].map(([file, code]) => ({ file, code }));
   }
 
   it("leaves its room through reserveCopyRoom, wherever a copy control goes in a bubble's corner", () => {

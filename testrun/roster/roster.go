@@ -132,6 +132,11 @@ type Suite struct {
 	// none (Check).
 	VitestConfig string
 	VitestDir    string
+	// Lint makes the package's lint (`npm run lint`) a unit of this Vitest
+	// suite with its own config, `<suite>:lint`: a rule over the package's
+	// sources, so it belongs to the package's rule suite. Any other suite
+	// declares none (Check).
+	Lint bool
 	// IntegrationBuild is the command (run in Path) that builds what the
 	// integration files spawn, run once before any of them. Empty means none.
 	IntegrationBuild []string
@@ -227,7 +232,8 @@ type Suite struct {
 // "[tags]" after a tagged pass's: "integration[integration]"), a vitest test
 // file or an ERT test file (named by its path relative to Suite.Path), an
 // elisp source an ElispCompile suite compiles (named by its path relative to
-// the module root), a suite-wide check ("vet", "vet[perf]", "typecheck", "knip"), or, for a script or e2e
+// the module root), a suite-wide check ("vet", "vet[perf]", "typecheck",
+// "knip", "lint"), or, for a script or e2e
 // suite, the whole suite (named "").
 //
 // Paths are spelled as Suite.Path is: relative to the module root, or to the
@@ -240,7 +246,9 @@ type Reuse struct {
 	// Generated are subtrees the suite's own run builds or installs before it
 	// reads them (a bundle the integration build writes, an npm install). They
 	// are readable and never hashed, so each one must be produced by the run
-	// itself from hashed inputs, never left over from an earlier one.
+	// itself from hashed inputs, never left over from an earlier one. The one
+	// kind that is left over is an incremental check's state
+	// (testrun/internal/typecheck), which tells every input by its hash.
 	Generated []string
 	// Units are what one unit reads beyond Inputs and its derived graph, by
 	// unit name: the prompts, the vocabulary, the goldens, a tree a source
@@ -487,8 +495,9 @@ var Suites = []Suite{
 			// daemon's and the webapp's trees, and the module's root.
 			"gofunc":                            {"e2e/"},
 			"internal/redundancy/vitestmeasure": {"webapp"},
-			// Its test reads every typechecked package's script and ignores.
-			"internal/typecheck": {"webapp/package.json", "webapp/.gitignore", "agent-shim/claude/shim/package.json", "agent-shim/claude/shim/.gitignore"},
+			// Its tests read every typechecked package's script and ignores,
+			// and the lint's script and config.
+			"internal/typecheck": {"webapp/package.json", "webapp/.gitignore", "webapp/bin/lint.mjs", "webapp/eslint.config.js", "agent-shim/claude/shim/package.json", "agent-shim/claude/shim/.gitignore"},
 		},
 		Never: map[string]string{
 			"internal/confine":          "its tests apply seatbelt profiles themselves, and the kernel refuses a sandbox inside another",
@@ -645,14 +654,17 @@ var Suites = []Suite{
 	// a source-reading test anywhere else. They run under their own config
 	// over rules/ alone, and read the package's sources, tests, rules and page
 	// shell as data.
-	{Name: "webapp-rules", Kind: Vitest, Path: "webapp", VitestConfig: "vitest.rules.config.ts", VitestDir: "rules/", Rules: true,
+	{Name: "webapp-rules", Kind: Vitest, Path: "webapp", VitestConfig: "vitest.rules.config.ts", VitestDir: "rules/", Rules: true, Lint: true,
+		// One batch: every file reads what the suite declares below, so any webapp
+		// edit reruns them all and cutting them by area saves no rerun.
+		Batch: &Batching{Max: 400, Min: 400},
 		Reuse: &Reuse{Inputs: []string{
 			"webapp/src/", "webapp/test/", "webapp/rules/", "webapp/index.html", "webapp/app-layers.ts",
 			// The vocabulary and the glyph pictures the rules and the tests they
 			// scan read as data, and the scripts its npm hooks run.
 			"proto/vocab/", "images/",
 			"bin/ensure-deps.sh", "bin/lib-node-store.sh", "bin/lib-home.sh", "bin/background.sh", "bin/require-background.mjs",
-			// The eslint run (rules/eslint.rules.test.ts) lints the whole
+			// The lint (webapp-rules:lint, webapp/bin/lint.mjs) covers the whole
 			// package under its flat config and typed program: the config,
 			// the tsconfig, the package files, the root-level scripts and
 			// configs it lints, and the generated protobuf code and shared
@@ -662,20 +674,21 @@ var Suites = []Suite{
 			"webapp/vitest.config.ts", "webapp/vitest.integration.config.ts", "webapp/vitest.rules.config.ts",
 			"webapp/vitest.webapp-layer.config.ts", "webapp/vitest.webkit.config.ts",
 			"proto/gen/ts/", "proto/ts/", "agent-shim/logging/ts/",
-		}, Generated: []string{"webapp/node_modules/", "webapp/.vite-cache/", "webapp/dist/"}}},
+		}, Generated: []string{"webapp/node_modules/", "webapp/.vite-cache/", "webapp/dist/", "webapp/.lint-cache/"}}},
 	// THE WEBAPP'S REAL-WEBKIT TESTS: what jsdom cannot lay out, run in the
 	// Playwright WebKit build the webapp's pinned playwright-core launches (the
-	// playwright-webkit requirement). A file that drives the real modules
-	// bundles a page module with vite and names it, as it names each
-	// stylesheet, by `new URL("./x-page.ts", import.meta.url)`, which its import
-	// graph follows (ImportGraph): so a file reads its page and what the page
-	// bundles, and most read a stylesheet alone. Until 2026-12-24 each declared
-	// the whole of webapp/src/ and webapp/test/, and all 44 reran on any change
-	// to either: 25 CPU-s a landing, against about 15 for what they read.
+	// playwright-webkit requirement). A file names the page module it bundles,
+	// the stylesheets it lays out over and the pictures it reads through
+	// `new URL(..., import.meta.url)`, so its import graph holds everything it
+	// draws (ImportGraph), and an edit to a source it does not draw reruns
+	// nothing. Until 2026-12-24 each declared the whole of webapp/src/ and
+	// webapp/test/, and all 44 reran on any change to either. Its files are one
+	// batch: each process launches a WebKit and bundles the pages its files
+	// share, and reuse is per file whatever the batch.
 	{Name: "webapp-webkit", Kind: Vitest, Path: "webapp", VitestConfig: "vitest.webkit.config.ts", VitestDir: "test/webkit/",
+		Batch: &Batching{Max: 200, Min: 200},
 		Reuse: &Reuse{Inputs: []string{
-			"proto/vocab/", "images/",
-			"bin/ensure-deps.sh", "bin/lib-node-store.sh", "bin/lib-home.sh", "bin/background.sh", "bin/require-background.mjs",
+			"bin/ensure-deps.sh", "bin/lib-node-store.sh", "bin/lib-home.sh", "bin/background.sh", "bin/require-background.mjs", "bin/vite-server.mjs",
 		}, Generated: []string{"webapp/node_modules/", "webapp/.vite-cache/", "webapp/dist/"}}},
 	// The shim's integration files spawn its bundle, its lock helper and its
 	// vendor holder (dist/main.js, dist/shim-lock, dist/vendor-holder):
@@ -1232,6 +1245,9 @@ func checkHostFacts(s Suite) []error {
 // without it), a directory not "/"-ended or outside Path, and one beside an
 // integration config, which runs only beside the package's ordinary config.
 func checkVitestConfig(s Suite) []error {
+	if s.Lint && s.VitestConfig == "" {
+		return []error{fmt.Errorf("roster: %s declares Lint, but only a vitest suite with its own config runs the package's lint", s.Name)}
+	}
 	if s.VitestConfig == "" && s.VitestDir == "" {
 		return nil
 	}

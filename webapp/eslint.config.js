@@ -2,6 +2,9 @@ import js from "@eslint/js";
 import globals from "globals";
 import tseslint from "typescript-eslint";
 
+/** The files the type-aware rules cover: exactly what tsconfig.json compiles. */
+export const TYPED_FILES = ["src/**/*.ts", "src/**/*.tsx", "test/**/*.ts", "test/**/*.tsx", "rules/**/*.ts"];
+
 /**
  * The webapp's linter. Type-aware ON PURPOSE: this package's whole job is to
  * switch over protobuf oneofs and fire RPCs, and the two defect classes that
@@ -18,7 +21,7 @@ export default tseslint.config(
     // What git ignores here: build output, caches, and the install lock
     // (bin/lib-node-store.sh), which an installer that was killed leaves
     // behind. A confined rule run may not list the caches or the lock.
-    ignores: ["dist/**", "coverage/**", "node_modules/**", ".typecheck-cache/**", ".vite-cache/**", ".node_modules.lock/**"],
+    ignores: ["dist/**", "coverage/**", "node_modules/**", ".typecheck-cache/**", ".lint-cache/**", ".vite-cache/**", ".node_modules.lock/**"],
   },
 
   // A stale `eslint-disable` is a claim about the code that is no longer true,
@@ -30,7 +33,7 @@ export default tseslint.config(
   // ---- the type-aware program: src/, test/ and rules/, exactly what
   // tsconfig.json compiles ----------------------------------------------
   {
-    files: ["src/**/*.ts", "src/**/*.tsx", "test/**/*.ts", "test/**/*.tsx", "rules/**/*.ts"],
+    files: TYPED_FILES,
     extends: [tseslint.configs.recommendedTypeChecked],
     languageOptions: {
       parserOptions: {
@@ -214,7 +217,9 @@ export default tseslint.config(
     // nothing to say about them.
     files: ["*.ts", "*.mjs"],
     extends: [tseslint.configs.recommended],
-    languageOptions: { globals: globals.node },
+    // The root is named, never guessed: the parser refuses to guess once two
+    // packages have loaded this config in one process, as the lint's tests do.
+    languageOptions: { globals: globals.node, parserOptions: { tsconfigRootDir: import.meta.dirname } },
   },
 
   // ---- the developer tooling in bin/ ----------------------------------

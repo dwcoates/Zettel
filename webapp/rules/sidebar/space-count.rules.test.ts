@@ -1,14 +1,14 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { filesUnder, srcDir } from "../files-under.js";
+import { srcDir, textUnder } from "../files-under.js";
 
 const sidebarDir = join(srcDir, "sidebar");
 
 // EVERY SPACE HEADER DRAWS ITS COUNT THROUGH THE ONE DRAWER: a header that
 // hand-rolled its own count, or reused the fold's "(N)", fails here.
 describe("the space headers' count", () => {
-  const sources = filesUnder(sidebarDir).map((f) => [f.slice(sidebarDir.length + 1), readFileSync(f, "utf8")] as const);
+  const sources = [...textUnder(sidebarDir)];
 
   it.each(["space-header.ts", "queue-space.ts"])("is drawn by drawSpaceCount in %s", (file) => {
     const source = sources.find(([f]) => f === file)?.[1] ?? "";

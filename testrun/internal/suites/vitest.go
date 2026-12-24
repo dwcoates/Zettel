@@ -308,10 +308,22 @@ func vitestUnitsForBatches(l Layout, s roster.Suite, dir string, batches []FileB
 	return Units{Atomic: atomic, Splits: splits}, nil
 }
 
-// vitestChecks are a vitest package's suite-wide checks: its typecheck and
-// its knip. A suite with its own config (roster.Suite.VitestConfig) runs
-// neither, since they check the whole package and are its ordinary suite's.
+// LintSlots is a package lint's width: eslint and the compiler it reads types
+// from run on one thread, beside node's GC and compiler threads, as tsc does.
+const LintSlots = 2
+
+// vitestChecks are a vitest suite's suite-wide checks. A package's ordinary
+// suite runs its typecheck and its knip. A suite with its own config
+// (roster.Suite.VitestConfig) runs neither, since they check the whole package,
+// and runs the package's lint when it owns it (roster.Suite.Lint).
 func vitestChecks(l Layout, s roster.Suite, dir string) []run.Spec {
+	if s.Lint {
+		// The lint skips what no change since its last pass can reach, seeded
+		// from the host's newest passing lint (internal/typecheck).
+		lint := spec(s.Name+":lint", s.Name, dir, []string{l.Self, "lint", "-name", s.Name, "--", "npm", "run", "lint"})
+		lint.Slots = LintSlots
+		return []run.Spec{lint}
+	}
 	if s.VitestConfig != "" {
 		return nil
 	}

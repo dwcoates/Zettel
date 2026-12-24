@@ -8,7 +8,7 @@
 import { describe, expect, it } from "vitest";
 import { readFileSync } from "node:fs";
 import { join, relative } from "node:path";
-import { codeUnder, filesUnder } from "./files-under.js";
+import { codeUnder, filesUnder, textUnder } from "./files-under.js";
 
 describe("scrollbarWidthPx", () => {
   it("is the one formula: every scrollbar measurement calls it, and none rolls its own", () => {
@@ -27,7 +27,7 @@ describe("computedPx", () => {
   it("is the one parse of a computed px length in the webapp", () => {
     // Arrange
     const src = join(process.cwd(), "src");
-    const code = new Map(filesUnder(src).map((path) => [relative(src, path), readFileSync(path, "utf8")]));
+    const code = textUnder(src);
     // Act
     const callers = [...code].filter(([, text]) => /\bcomputedPx\(/.test(text)).map(([p]) => p).sort();
     const rolled = [...code].filter(([, text]) => /px\$\//.test(text)).map(([p]) => p);

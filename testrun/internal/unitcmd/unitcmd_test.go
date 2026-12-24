@@ -15,6 +15,7 @@ func TestPackage(t *testing.T) {
 		{"vet-module", "zettel/testrun/internal/govet"},
 		{"vet-check", "zettel/testrun/internal/govet"},
 		{"typecheck", "zettel/testrun/internal/typecheck"},
+		{"lint", "zettel/testrun/internal/typecheck"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.command, func(t *testing.T) {

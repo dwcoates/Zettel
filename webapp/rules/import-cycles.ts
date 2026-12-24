@@ -35,6 +35,22 @@ export function sourceImportGraph(root: string): ImportingModule[] {
   }));
 }
 
+/**
+ * The ids under ROOT of ENTRIES (ids themselves) and every module they reach
+ * through static imports, however far, sorted. It parses no other module.
+ */
+export function modulesReached(root: string, entries: readonly string[]): string[] {
+  const reached = new Set(entries);
+  for (const id of reached) {
+    const file = join(root, id);
+    for (const specifier of staticSpecifiers(file)) {
+      const next = resolveModule(root, file, specifier);
+      if (next !== undefined) reached.add(next);
+    }
+  }
+  return [...reached].sort();
+}
+
 /** The module specifiers FILE's top-level import and export-from declarations name. */
 function staticSpecifiers(file: string): string[] {
   const source = ts.createSourceFile(file, readFileSync(file, "utf8"), ts.ScriptTarget.Latest, false);

@@ -114,6 +114,11 @@ describe("sourceReads", () => {
       want: [{ kind: "module glob", text: 'import.meta.glob("../src/**/*.ts", { eager: true })' }],
     },
     {
+      name: "a module glob whose type argument holds parentheses",
+      text: 'const loads = import.meta.glob<() => Promise<unknown>>("../src/**/*.ts");',
+      want: [{ kind: "module glob", text: 'import.meta.glob("../src/**/*.ts")' }],
+    },
+    {
       name: "a raw import of a stylesheet",
       text: 'import css from "../../src/styles.css?raw";',
       want: [{ kind: "raw import", text: "../../src/styles.css?raw" }],

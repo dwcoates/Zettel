@@ -65,7 +65,7 @@ export function sourceReads(text: string): SourceRead[] {
       reads.push({ kind: "reader call", text: `${call[1]}(${argument})` });
     }
   }
-  for (const glob of text.matchAll(/\bimport\.meta\.glob\s*(?:<[^()]*>\s*)?\(/g)) {
+  for (const glob of text.matchAll(/\bimport\.meta\.glob\s*(?:<[^;]*?>\s*)?\(/g)) {
     reads.push({ kind: "module glob", text: `import.meta.glob(${balanced(text, (glob.index ?? 0) + glob[0].length - 1)})` });
   }
   for (const raw of text.matchAll(RAW_IMPORT)) reads.push({ kind: "raw import", text: raw[1] });
