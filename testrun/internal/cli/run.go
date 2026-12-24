@@ -135,8 +135,13 @@ func asked(a Args, req *testrunv1.TestRunRequest, selected []roster.Suite) strin
 }
 
 // Abort ends a run that stops before Run reads what it was asked, as aborted
-// does.
-func Abort(log *run.Log, ev *events.Emitter, a Args, format string, args ...any) int {
+// does. A run already cut (ctx) states nothing: what stopped it is the cut,
+// which the log says, and this failure is only what the cut broke.
+func Abort(ctx context.Context, log *run.Log, ev *events.Emitter, a Args, format string, args ...any) int {
+	if ctx.Err() != nil {
+		log.Errorf(format, args...)
+		return 1
+	}
 	return aborted(log, ev, asked(a, nil, nil), format, args...)
 }
 

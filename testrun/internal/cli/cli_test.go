@@ -1837,7 +1837,7 @@ func TestAbortStatesWhyARunStoppedBeforeItReadItsRequest(t *testing.T) {
 			log := &run.Log{Out: io.Discard, Err: &errs}
 
 			// Act
-			code := Abort(log, events.New(&stream, log), tc.args, "make %s: %v", "the root", errors.New("no space"))
+			code := Abort(context.Background(), log, events.New(&stream, log), tc.args, "make %s: %v", "the root", errors.New("no space"))
 
 			// Assert
 			evs := eventsOf(t, &stream)
@@ -1851,6 +1851,22 @@ func TestAbortStatesWhyARunStoppedBeforeItReadItsRequest(t *testing.T) {
 				t.Fatalf("errors = %q, want the cause logged", errs.String())
 			}
 		})
+	}
+}
+
+func TestAbortOfACutRunIsOnlyLogged(t *testing.T) {
+	// Arrange
+	var stream, errs bytes.Buffer
+	log := &run.Log{Out: io.Discard, Err: &errs}
+	ctx, cut := context.WithCancel(context.Background())
+	cut()
+
+	// Act
+	code := Abort(ctx, log, events.New(&stream, log), Args{}, "make %s: %v", "the root", errors.New("no such directory"))
+
+	// Assert
+	if code != 1 || stream.Len() != 0 || !strings.Contains(errs.String(), "make the root: no such directory") {
+		t.Fatalf("exit = %d, %d bytes stated, errors = %q; want 1, nothing stated and the failure logged", code, stream.Len(), errs.String())
 	}
 }
 

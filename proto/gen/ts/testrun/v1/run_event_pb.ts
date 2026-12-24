@@ -99,8 +99,8 @@ export type TestRunEvent = Message<"testrun.v1.TestRunEvent"> & {
   } | {
     /**
      * The run stopped before it planned, on the runner's own failure: the
-     * run's last event. Only a runner that was stopped, or that could not write
-     * its events, exits before planning without it.
+     * run's last event. Only a runner that was stopped, or that could not read
+     * its arguments or write its events, exits before planning without it.
      *
      * @generated from field: testrun.v1.TestRunAborted aborted = 7;
      */

@@ -196,29 +196,6 @@ func runnerCmd(argv []string) int {
 		log.Errorf("%v", err)
 		return 1
 	}
-	// Before anything is started: the run's PATH is the runner's own.
-	if err := reuse.UseCanonicalPath(args.Module); err != nil {
-		log.Errorf("%v", err)
-		return 1
-	}
-	self, err := os.Executable()
-	if err != nil {
-		log.Errorf("resolve the testrun binary: %v", err)
-		return 1
-	}
-	runner, err := life.StartRunner(reap.OSTable{}, reap.OSReap(log), life.WardenCommand{Name: self, Args: []string{"warden"}}, log)
-	if err != nil {
-		log.Errorf("%v", err)
-		return 1
-	}
-	gone, err := life.Lifeline()
-	if err != nil {
-		log.Errorf("%v", err)
-		return 1
-	}
-	ctx, cancel := context.WithCancel(context.Background())
-	defer cancel()
-	runner.CancelOnLifeline(gone, cancel)
 	// THE EVENTS OPEN FIRST, so whatever stops the run before it plans is stated
 	// on them, and so is a wait for a RAM disk: the run plans nothing until then.
 	emitter := events.New(io.Discard, log)
@@ -226,20 +203,40 @@ func runnerCmd(argv []string) int {
 		stream, err := eventsStream(args.EventsFD)
 		if err != nil {
 			log.Errorf("%v", err)
-			return runner.Finish(1, gone, func() error { return nil })
+			return 1
 		}
 		defer stream.Close()
 		emitter = events.New(stream, log)
 	}
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	aborted := func(format string, a ...any) int { return cli.Abort(ctx, log, emitter, args, format, a...) }
+	// Before anything is started: the run's PATH is the runner's own.
+	if err := reuse.UseCanonicalPath(args.Module); err != nil {
+		return aborted("%v", err)
+	}
+	self, err := os.Executable()
+	if err != nil {
+		return aborted("resolve the testrun binary: %v", err)
+	}
+	runner, err := life.StartRunner(reap.OSTable{}, reap.OSReap(log), life.WardenCommand{Name: self, Args: []string{"warden"}}, log)
+	if err != nil {
+		return aborted("%v", err)
+	}
+	gone, err := life.Lifeline()
+	if err != nil {
+		return aborted("%v", err)
+	}
+	runner.CancelOnLifeline(gone, cancel)
 	module, err := filepath.Abs(args.Module)
 	if err != nil {
-		return runner.Finish(cli.Abort(log, emitter, args, "resolve the module root %s: %v", args.Module, err), gone, func() error { return nil })
+		return runner.Finish(aborted("resolve the module root %s: %v", args.Module, err), gone, func() error { return nil })
 	}
 	// THE RUN'S RANK orders both of the host's shares it waits for: its RAM
 	// disk's memory seat and its units' core seats (cores.Rank).
 	rank, err := cores.Rank(os.Getenv)
 	if err != nil {
-		return runner.Finish(cli.Abort(log, emitter, args, "rank the run for the host's memory and cores: %v", err), gone, func() error { return nil })
+		return runner.Finish(aborted("rank the run for the host's memory and cores: %v", err), gone, func() error { return nil })
 	}
 	size, err := cli.DiskSizeMiB(args)
 	if err != nil {
@@ -258,7 +255,7 @@ func runnerCmd(argv []string) int {
 	}
 	histPath, err := history.DefaultPath(cli.RunConditions(prefix))
 	if err != nil {
-		return runner.Finish(cli.Abort(log, emitter, args, "%v", err), gone, release)
+		return runner.Finish(aborted("%v", err), gone, release)
 	}
 	code := runRooted(ctx, log, args, self, histPath, parent, prefix, runner, emitter, rank)
 	return runner.Finish(code, gone, release)
@@ -287,7 +284,7 @@ func wardenCmd(argv []string) int {
 // runRooted runs in a fresh temp root under parent and removes it after,
 // once every process of the run is reaped.
 func runRooted(ctx context.Context, log *run.Log, args cli.Args, self, histPath, parent string, prefix []string, runner *life.Runner, emitter *events.Emitter, rank int) int {
-	aborted := func(format string, a ...any) int { return cli.Abort(log, emitter, args, format, a...) }
+	aborted := func(format string, a ...any) int { return cli.Abort(ctx, log, emitter, args, format, a...) }
 	// THE RUN LIVES IN ITS OWN TEMP ROOT, and so does each unit under it
 	// (run.OSExec). TMPDIR moves to the root, so even planning's
 	// `go list`/`vitest list` write nothing in the user's temp directory.
@@ -425,7 +422,7 @@ func investigate(log *run.Log, m ramdisk.Manager, module string, trouble *ramdis
 
 func runIn(ctx context.Context, log *run.Log, args cli.Args, self, histPath, root string, prefix []string, emitter *events.Emitter, rank int) (code int) {
 	// aborted ends the run before it plans, saying why on its events.
-	aborted := func(format string, a ...any) int { return cli.Abort(log, emitter, args, format, a...) }
+	aborted := func(format string, a ...any) int { return cli.Abort(ctx, log, emitter, args, format, a...) }
 	// THE PUSH'S TARGET LEAVES THE ENVIRONMENT before any unit starts, so a
 	// test that runs testrun again never pushes into the owner's store.
 	metricsTarget, err := testtimes.TakeTarget()

@@ -229,8 +229,8 @@ type TestRunEvent_CpuWaitEnded struct {
 
 type TestRunEvent_Aborted struct {
 	// The run stopped before it planned, on the runner's own failure: the
-	// run's last event. Only a runner that was stopped, or that could not write
-	// its events, exits before planning without it.
+	// run's last event. Only a runner that was stopped, or that could not read
+	// its arguments or write its events, exits before planning without it.
 	Aborted *TestRunAborted `protobuf:"bytes,7,opt,name=aborted,proto3,oneof"`
 }
 

@@ -247,6 +247,32 @@ func TestARunThatCannotBeSetUpStatesItsAbort(t *testing.T) {
 	}
 }
 
+func TestARunThatFailsBeforeItsRunnerStartsStatesItsAbort(t *testing.T) {
+	// Arrange: a module with no requirements manifest, and the events on a pipe
+	// whose write end the runner takes over and closes.
+	r, w, err := os.Pipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer r.Close()
+	fd, err := syscall.Dup(int(w.Fd()))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := w.Close(); err != nil {
+		t.Fatal(err)
+	}
+
+	// Act
+	code := runnerCmd([]string{"--module", t.TempDir(), "--events-fd", strconv.Itoa(fd)})
+
+	// Assert
+	ev, err := events.Read(bufio.NewReader(r))
+	if code != 1 || err != nil || ev.GetAborted().GetDetail() == "" {
+		t.Fatalf("exit = %d, event = %v, %v; want 1 and an aborted with its cause", code, ev, err)
+	}
+}
+
 // TestRunningAndPlanningSetTheRunnersPathFirst pins that both commands put the
 // process on the runner's own PATH before they start anything: a module with
 // no requirements manifest, which names that PATH's Emacs, is refused.
