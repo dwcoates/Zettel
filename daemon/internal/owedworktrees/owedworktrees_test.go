@@ -12,6 +12,7 @@ import (
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/wsm"
+	"zettel/logging/clock/clocktest"
 )
 
 // fakeDB holds the leads and records each settle.
@@ -120,7 +121,13 @@ type harness struct {
 	db   *fakeDB
 	git  *fakeGit
 	logs *dlog.TestSurfaces
+	// clock is the service's clock, which stands until a test moves it.
+	clock *clocktest.Fake
 }
+
+// bound is the bound the harness gives a git step and a start's wait: the
+// clock is the test's, so its length costs nothing.
+const bound = time.Minute
 
 func newHarness(t *testing.T, answer func(ctx context.Context) error) *harness {
 	t.Helper()
@@ -132,13 +139,15 @@ func newHarness(t *testing.T, answer func(ctx context.Context) error) *harness {
 			repos:   []wsm.Repository{{ID: "repo-1", Dir: "/src/repo"}},
 			settled: map[ids.WorkspaceID]string{},
 		},
-		git:  &fakeGit{calls: make(chan string, 4), nukes: make(chan string, 4), answer: answer},
-		logs: dlog.NewTestSurfaces(),
+		git:   &fakeGit{calls: make(chan string, 4), nukes: make(chan string, 4), answer: answer},
+		logs:  dlog.NewTestSurfaces(),
+		clock: clocktest.NewFake(t, time.Unix(100, 0)),
 	}
-	s, err := New(Deps{DB: h.db, Git: h.git, Begin: func() <-chan struct{} { return begun }, Bound: time.Second, Log: h.logs})
+	s, err := New(Deps{DB: h.db, Git: h.git, Begin: func() <-chan struct{} { return begun }, Bound: bound, Log: h.logs})
 	if err != nil {
 		t.Fatalf("New: %v", err)
 	}
+	s.clock = h.clock
 	h.s = s
 	return h
 }
@@ -204,16 +213,19 @@ func TestMakeAllMakesEachOwedWorktreeAndSettlesIt(t *testing.T) {
 
 func TestMakeAllRecordsAWorktreeThatCouldNotBeMade(t *testing.T) {
 	tests := []struct {
-		name        string
-		answer      func(ctx context.Context) error
+		name   string
+		answer func(ctx context.Context) error
+		// hangs is a git step that ends only at its bound, which passes while
+		// the step runs.
+		hangs       bool
 		repos       []wsm.Repository
 		wantFailure string
 		wantBound   bool
 	}{
 		{name: "git refuses", answer: func(context.Context) error { return errors.New("a branch named space-sidebar-wslead already exists") },
 			wantFailure: "already exists"},
-		{name: "git runs past its bound", answer: func(ctx context.Context) error { <-ctx.Done(); return ctx.Err() },
-			wantFailure: "git ran past", wantBound: true},
+		{name: "git runs past its bound", hangs: true,
+			wantFailure: "git ran past 1m0s", wantBound: true},
 		{name: "its repository is not registered", answer: succeed, repos: []wsm.Repository{},
 			wantFailure: "is not registered"},
 	}
@@ -223,6 +235,13 @@ func TestMakeAllRecordsAWorktreeThatCouldNotBeMade(t *testing.T) {
 			h := newHarness(t, tt.answer)
 			if tt.repos != nil {
 				h.db.repos = tt.repos
+			}
+			if tt.hangs {
+				h.git.answer = func(ctx context.Context) error {
+					h.clock.Advance(bound)
+					<-ctx.Done()
+					return ctx.Err()
+				}
 			}
 			latch := h.s.latch(lead)
 
@@ -510,7 +529,7 @@ func TestAwait(t *testing.T) {
 			ws.WorktreeOwedFailure = "refused"
 			h.db.rows[lead] = ws
 		}, wantErr: ErrFailed},
-		{name: "a wait past its bound answers ErrWaitOverran", arrange: func(h *harness) { h.s.deps.Bound = time.Millisecond },
+		{name: "a wait past its bound answers ErrWaitOverran", settle: func(h *harness) { h.clock.AwaitArmed(bound); h.clock.Advance(bound) },
 			wantErr: ErrWaitOverran},
 	}
 	for _, tt := range tests {
