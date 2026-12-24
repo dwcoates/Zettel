@@ -154,6 +154,51 @@ Ranked, as of 2026-12-24. Wall and CPU are of one gate unit unless said otherwis
   work itself, following `test-waits`.
 - `zettel test redundancy vitest` exists. `test-pruning` is validating it.
 
+**What the fault measurement should judge first (2026-12-24).** No case goes
+until that measurement, rebuilt by `shim-suite`, shows that the cases left catch
+every fault it caught. This list only says where to look, in order.
+
+What removal can save sets the order:
+
+- All 14,591 unit cases take about 26 s of wall inside tests in a full run, 1.8 ms
+  a case. 87 files (4,187 cases) were timed again after an overloaded run of the
+  whole suite, and took 9.2 s against 102.2 s in it. The files not timed again are
+  scaled by that 11.2. They are marked `~`.
+- So removing a third of the unit cases saves at most about 9 s in a run that
+  reuses nothing, and less in a gate, which runs only the files a change reaches.
+  Starting processes and loading modules, which costs more, does not shrink with a
+  case count.
+- The integration cases cost more each: 21 files, about 2,100 cases, and the two
+  largest take 15 s alone. A run of theirs drives the real modules in the test's
+  own process, so a fault in `src/` reaches them. The measurement refuses the
+  integration config today, as section 4 says of the shim's.
+
+| Order | Tests judged together | Seconds | Faults in | Why it looks redundant |
+| --- | --- | --- | --- | --- |
+| 1 | `test/integration/refusals` (358 cases), with `test/sidebar/verbs` (277), `test/link` (149), `test/composer/composer` (122) and `test/feed/asks/{cold-gate,permission,question}` (289) | 7.7, then ~0.3, ~0.2, 0.3 and 0.8 | `src/rpc/refusal.ts`, `src/rpc/refuse.ts`, `src/link.ts`, `src/sidebar/verbs.ts`, `src/composer/composer.ts`, `src/feed/asks/` | One case per refusal arm, through the whole app, where a unit table words the same arms. 107 pairs of cases have near-equal names between `composer` and `link`, 78 between `cold-gate` and `permission`. Needs the integration config. |
+| 2 | `test/integration/feed-kinds` (460), with the files of `test/feed/cards/` and `test/feed/rows/` (1,287) | 7.7, then ~2.4 | `src/feed/cards/`, `src/feed/rows/`, `src/feed/renderers.ts` | One feed row of each kind, drawn by the drawers the unit files test. Needs the integration config. |
+| 3 | `test/sidebar/{roster,sidebar,row,subsections,band-fit}` (952) | ~6.0 | `src/sidebar/` | A roster case draws whole rows and a sidebar case a whole roster. `band-fit` spends 69% of its time in 26 cases of one function. |
+| 4 | `test/feed/{feed,feed-view,bubble}` (722) | 3.1 | `src/feed/feed.ts`, `src/feed/feed-view.ts`, `src/feed/bubble.ts`, `src/scroll.ts` | The feed mounts the view the second file tests alone. Both `feed` and `bubble` re-open a tail, with near-equal case names. |
+| 5 | `test/feed/cards/response` (222) | 1.0 | `src/feed/cards/response.ts`, `src/bubble/` | 15 cases of the one-line cap take 38% of it. |
+| 6 | `test/status-mark` (249), with `test/footer/expanded` (297) and `test/sidebar/row` | 0.5 and 0.5 | `src/status-mark.ts`, `src/footer/expanded.ts`, `src/feed/child.ts`, `src/sidebar/row.ts` | Two tables of 78 cases take 90% of the file: each compares a child's mark with its sidebar row's, for every status. |
+| 7 | `test/footer/strip` (587) | ~0.6 | `src/footer/strip.ts` | 362 cases draw each step as the status, 64% of the time. |
+| 8 | `test/held/held-prompt` (284) | ~0.7 | `src/held/held-prompt.ts` | 8 cases of the folded prompt take 29% of it. |
+
+Not worth a measurement:
+
+- `test/main.test.ts` was the costliest unit file. Its modules are kept between
+  boots now, and its 51 cases take 1.6 s in all, 32.8 s before.
+- Every unit file not named here takes about 0.5 s or less.
+
+Two things for whoever runs it:
+
+- A table with one case for each arm of a contract holds that every arm is drawn.
+  A fault in code all arms share makes the rest of the table look redundant, so
+  each arm's own words must be among the faults, or the table is pinned.
+- Start with row 4 to see what a measurement costs: its three files were timed, and
+  need no integration config. If it uses more CPU than the cases it removes would
+  save in a month of gates, rows 5 to 8 are not worth measuring at all.
+
 ### 4. `shim-suite`: shim unit and integration (1,795 CPU-s)
 
 - The integration units are 718 CPU-s of it, about 48 a run for the largest.
