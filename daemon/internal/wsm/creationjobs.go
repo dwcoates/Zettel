@@ -3,7 +3,6 @@ package wsm
 import (
 	"context"
 	"database/sql"
-	"errors"
 	"fmt"
 
 	"zettel/daemon/internal/dlog"
@@ -82,49 +81,76 @@ func (s *store) DeleteCreationJob(ctx context.Context, id WorkspaceID) error {
 	})
 }
 
+// creationJobColumns is every column a CreationJob is read from, in
+// scanCreationJob's order.
+const creationJobColumns = `workspace_id, source_branch, source_dir, target_dir, layout_origin, pre_deploy_hooks, post_deploy_hooks,
+	base_ref, materialized, one_shot, initial_prompt, consented_ungated_mode, created_at, finish_placement`
+
+// scanCreationJob reads one CreationJob from a row of creationJobColumns: THE
+// ONE DECODING every read of a job shares. A row that will not decode is the
+// *DecodeError naming it.
+func scanCreationJob(row interface{ Scan(...any) error }) (CreationJob, error) {
+	var (
+		job           CreationJob
+		before, after string
+		created       int64
+	)
+	err := row.Scan(&job.Workspace, &job.Layout.SourceBranch, &job.Layout.SourceDir, &job.Layout.TargetDir, &job.Layout.Origin,
+		&before, &after, &job.BaseRef, &job.Materialized, &job.OneShot, &job.InitialPrompt, &job.ConsentedUngatedMode, &created, &job.FinishPlacement)
+	if err != nil {
+		return CreationJob{}, err
+	}
+	id := string(job.Workspace)
+	if job.Hooks.PreDeploy, err = decodeHooks("creation_jobs", id, "pre_deploy_hooks", before); err != nil {
+		return CreationJob{}, err
+	}
+	if job.Hooks.PostDeploy, err = decodeHooks("creation_jobs", id, "post_deploy_hooks", after); err != nil {
+		return CreationJob{}, err
+	}
+	job.CreatedAt = sqlrows.FromNanos(created)
+	if !job.FinishPlacement.valid() {
+		return CreationJob{}, &DecodeError{Table: "creation_jobs", Row: id, Field: "finish_placement", Err: fmt.Errorf("unknown placement %q", job.FinishPlacement)}
+	}
+	return job, nil
+}
+
 // CreationJob loads one workspace's creation job; the bool reports existence.
 // Merge REFUSES rather than guessing when it is absent, so absence is reported
 // and never filled in with a default geometry.
 func (s *store) CreationJob(ctx context.Context, id WorkspaceID) (CreationJob, bool, error) {
-	var (
-		job   CreationJob
-		found bool
-	)
-	err := s.read(ctx, "daemon.wsm.creation_job", dlog.Context{dlog.KeyWorkspaceID: string(id)}, func(ctx context.Context) error {
-		var (
-			before, after string
-			created       int64
-		)
-		row := s.q(ctx).QueryRowContext(ctx,
-			`SELECT workspace_id, source_branch, source_dir, target_dir, layout_origin, pre_deploy_hooks, post_deploy_hooks,
-			        base_ref, materialized, one_shot, initial_prompt, consented_ungated_mode, created_at, finish_placement
-			 FROM creation_jobs WHERE workspace_id = ?`, id)
-		err := row.Scan(&job.Workspace, &job.Layout.SourceBranch, &job.Layout.SourceDir, &job.Layout.TargetDir, &job.Layout.Origin,
-			&before, &after, &job.BaseRef, &job.Materialized, &job.OneShot, &job.InitialPrompt, &job.ConsentedUngatedMode, &created, &job.FinishPlacement)
-		if errors.Is(err, sql.ErrNoRows) {
-			job, found = CreationJob{}, false
-			return nil
-		}
-		if err != nil {
-			return err
-		}
-		if job.Hooks.PreDeploy, err = decodeHooks("creation_jobs", string(id), "pre_deploy_hooks", before); err != nil {
-			return err
-		}
-		if job.Hooks.PostDeploy, err = decodeHooks("creation_jobs", string(id), "post_deploy_hooks", after); err != nil {
-			return err
-		}
-		job.CreatedAt = sqlrows.FromNanos(created)
-		if !job.FinishPlacement.valid() {
-			return &DecodeError{Table: "creation_jobs", Row: string(id), Field: "finish_placement", Err: fmt.Errorf("unknown placement %q", job.FinishPlacement)}
-		}
-		found = true
-		return nil
-	})
+	jobs, err := s.creationJobs(ctx, "daemon.wsm.creation_job", dlog.Context{dlog.KeyWorkspaceID: string(id)}, []WorkspaceID{id})
 	if err != nil {
 		return CreationJob{}, false, err
 	}
+	job, found := jobs[id]
 	return job, found, nil
+}
+
+// CreationJobsOf loads the creation jobs of IDS, by workspace, in ONE read,
+// all-or-nothing: a row that will not decode refuses the read, as it refuses
+// CreationJob. A workspace with no job is absent, reported and never filled in.
+func (s *store) CreationJobsOf(ctx context.Context, ids []WorkspaceID) (map[WorkspaceID]CreationJob, error) {
+	return s.creationJobs(ctx, "daemon.wsm.creation_jobs_of", dlog.Context{"workspaces": len(ids)}, ids)
+}
+
+// creationJobs is CreationJob and CreationJobsOf's one read.
+func (s *store) creationJobs(ctx context.Context, op string, fields dlog.Context, ids []WorkspaceID) (map[WorkspaceID]CreationJob, error) {
+	out := make(map[WorkspaceID]CreationJob, len(ids))
+	if len(ids) == 0 {
+		return out, nil
+	}
+	err := s.read(ctx, op, fields, func(ctx context.Context) error {
+		list, args := inList(ids)
+		jobs, err := sqlrows.ListRows(ctx, s.q(ctx), `SELECT `+creationJobColumns+` FROM creation_jobs WHERE workspace_id IN `+list, scanCreationJob, args...)
+		for _, job := range jobs {
+			out[job.Workspace] = job
+		}
+		return err
+	})
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
 }
 
 // finishPlacementsDDL is the layout-202 addition: where each one-shot's

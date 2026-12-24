@@ -79,6 +79,9 @@ type DB interface {
 	// WorkspaceHead loads one workspace's head by id: its own columns alone,
 	// which a request is resolved by (WorkspaceHead).
 	WorkspaceHead(ctx context.Context, id WorkspaceID) (WorkspaceHead, error)
+	// WorkspaceHeadsOf loads the heads of several workspaces in one read, by
+	// id; one the record does not hold is absent.
+	WorkspaceHeadsOf(ctx context.Context, ids []WorkspaceID) (map[WorkspaceID]WorkspaceHead, error)
 	// WorkspaceHeadsAt loads the heads of the workspaces whose worktree is
 	// one of dirs, in registry order: one index probe per dir.
 	WorkspaceHeadsAt(ctx context.Context, dirs []string) ([]WorkspaceHead, error)
@@ -324,6 +327,9 @@ type DB interface {
 	// CreationJob loads one workspace's creation job; the bool reports
 	// existence. Merge refuses rather than guessing when it is absent.
 	CreationJob(ctx context.Context, id WorkspaceID) (CreationJob, bool, error)
+	// CreationJobsOf loads several workspaces' creation jobs in one read, by
+	// workspace; one with no job is absent.
+	CreationJobsOf(ctx context.Context, ids []WorkspaceID) (map[WorkspaceID]CreationJob, error)
 
 	// PutSession records a workspace's session binding and spawn identity.
 	PutSession(ctx context.Context, s Session) error
@@ -1273,6 +1279,9 @@ type DB interface {
 	// WorkspaceLinks answers every link a workspace holds, most recently set
 	// first (workspacelinks.go).
 	WorkspaceLinks(ctx context.Context, id WorkspaceID) ([]WorkspaceLink, error)
+	// WorkspaceLinksOf answers WorkspaceLinks for several workspaces in one
+	// read, by workspace; one that holds none is absent.
+	WorkspaceLinksOf(ctx context.Context, ids []WorkspaceID) (map[WorkspaceID][]WorkspaceLink, error)
 	// SetWorkspaceLink stores a link under its label and ownership, or
 	// relabels a stored one, keeping an owned pull request's subscription in
 	// step, and answers every link the workspace then holds.

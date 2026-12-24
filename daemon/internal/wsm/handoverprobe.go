@@ -78,6 +78,15 @@ type probeScope struct {
 	queues     map[RepoKey][]MergeQueueEntry
 }
 
+// workspaceIDs is the id of every workspace the probe read.
+func (s *probeScope) workspaceIDs() []WorkspaceID {
+	ids := make([]WorkspaceID, 0, len(s.workspaces))
+	for _, ws := range s.workspaces {
+		ids = append(ids, ws.ID)
+	}
+	return ids
+}
+
 // readStep is one read a boot or a handover makes. Its name says which, so a
 // failure names the read the file refused.
 type readStep struct {
@@ -315,6 +324,10 @@ var readBase = []readStep{
 		_, err := db.WorkspaceHead(ctx, ws.ID)
 		return err
 	})},
+	{"WorkspaceHeadsOf", func(ctx context.Context, db DB, s *probeScope) error {
+		_, err := db.WorkspaceHeadsOf(ctx, s.workspaceIDs())
+		return err
+	}},
 	{"WorkspaceByDir", eachWorkspace(func(ctx context.Context, db DB, ws Workspace) error {
 		_, err := db.WorkspaceByDir(ctx, ws.Dir)
 		return err

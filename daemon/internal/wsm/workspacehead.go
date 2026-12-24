@@ -108,6 +108,27 @@ func (s *store) WorkspaceHead(ctx context.Context, id WorkspaceID) (WorkspaceHea
 	return out, err
 }
 
+// WorkspaceHeadsOf loads the heads of IDS, by id, in ONE read: what a drawing
+// of many workspaces asks, where a read per workspace queued every other
+// operation of the daemon behind each. A workspace the record does not hold is
+// absent from the answer, and each caller judges its own.
+func (s *store) WorkspaceHeadsOf(ctx context.Context, ids []WorkspaceID) (map[WorkspaceID]WorkspaceHead, error) {
+	out := make(map[WorkspaceID]WorkspaceHead, len(ids))
+	if len(ids) == 0 {
+		return out, nil
+	}
+	list, args := inList(ids)
+	heads, err := s.workspaceHeads(ctx, "daemon.wsm.workspace_heads_of", dlog.Context{"workspaces": len(ids)},
+		`SELECT `+workspaceHeadColumns+` FROM workspaces WHERE id IN `+list, args...)
+	if err != nil {
+		return nil, err
+	}
+	for _, head := range heads {
+		out[head.ID] = head
+	}
+	return out, nil
+}
+
 // WorkspaceHeadsAt loads the heads of the workspaces whose worktree is one of
 // DIRS, compared as given, in registry order (created_at, id). No dirs is no
 // heads, with nothing read.

@@ -7,6 +7,7 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"reflect"
 	"strings"
 	"testing"
 )
@@ -320,5 +321,70 @@ func TestACreationJobFixesAOneShotsFinishPlacement(t *testing.T) {
 				t.Fatalf("the workspace's finish placement = %q, want %q", read.FinishPlacement, want)
 			}
 		})
+	}
+}
+
+func TestCreationJobsOfAnswersEachJobTheRecordHolds(t *testing.T) {
+	// Arrange
+	s, _ := testStore(t)
+	want := map[WorkspaceID]CreationJob{}
+	for _, id := range []WorkspaceID{"one", "two", "left out"} {
+		if err := s.PutCreationJob(context.Background(), CreationJob{Workspace: id, Layout: MergeLayout{SourceBranch: string(id), TargetDir: "/repo"}, CreatedAt: instant}); err != nil {
+			t.Fatalf("PutCreationJob: %v", err)
+		}
+		job, _, err := s.CreationJob(context.Background(), id)
+		if err != nil {
+			t.Fatalf("CreationJob: %v", err)
+		}
+		if id != "left out" {
+			want[id] = job
+		}
+	}
+
+	// Act
+	got, err := s.CreationJobsOf(context.Background(), []WorkspaceID{"two", "absent", "one"})
+
+	// Assert
+	if err != nil || !reflect.DeepEqual(got, want) {
+		t.Fatalf("CreationJobsOf = %+v, %v; want %+v", got, err, want)
+	}
+}
+
+func TestCreationJobsOfFailsWholeOnOneCorruptJob(t *testing.T) {
+	// Arrange
+	s, log := testStore(t)
+	for _, id := range []WorkspaceID{"sound", "corrupt"} {
+		if err := s.PutCreationJob(context.Background(), CreationJob{Workspace: id, CreatedAt: instant}); err != nil {
+			t.Fatalf("PutCreationJob: %v", err)
+		}
+	}
+	corrupt(t, s, `UPDATE creation_jobs SET finish_placement = 'sideways' WHERE workspace_id = 'corrupt'`)
+
+	// Act
+	got, err := s.CreationJobsOf(context.Background(), []WorkspaceID{"sound", "corrupt"})
+
+	// Assert
+	var refusal *DecodeError
+	if !errors.As(err, &refusal) || refusal.Row != "corrupt" || refusal.Field != "finish_placement" || got != nil {
+		t.Fatalf("CreationJobsOf = %+v, %v; want no job and a *DecodeError naming the corrupt row's finish_placement", got, err)
+	}
+	if !loggedOperation(log, "daemon.wsm.creation_jobs_of", "error") {
+		t.Fatalf("the decode failure was not logged at error: %v", log.Records())
+	}
+}
+
+func TestCreationJobsOfNoWorkspacesReadsNothing(t *testing.T) {
+	// Arrange: a closed handle, so any read is an error.
+	s, _ := testStore(t)
+	if err := s.Close(); err != nil {
+		t.Fatalf("Close: %v", err)
+	}
+
+	// Act
+	got, err := s.CreationJobsOf(context.Background(), nil)
+
+	// Assert
+	if err != nil || len(got) != 0 {
+		t.Fatalf("CreationJobsOf(none) = %+v, %v; want nothing read", got, err)
 	}
 }
