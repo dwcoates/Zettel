@@ -289,6 +289,75 @@ func Run(ctx context.Context, d Deps, a Args) int {
 		log.Infof("reuse is off for this run, every unit runs and none is recorded: %v", sandboxErr)
 	}
 
+	j := job{
+		d: d, a: a, ev: ev, req: req, layout: layout, resolved: resolved, mode: mode, sandboxErr: sandboxErr,
+		planning: planning, startBranch: startBranch, startCommit: startCommit,
+	}
+	p, err := j.plan(ctx, log, selected, hist)
+	if err != nil {
+		return j.unplannable(ctx, selected, err)
+	}
+	return j.alone(ctx, selected, p)
+}
+
+// job is a run whose arguments are settled: what planning, running and
+// settling its suites read.
+type job struct {
+	d Deps
+	a Args
+	// ev is d.Events, or an emitter that reports nowhere.
+	ev *events.Emitter
+	// req is the selection file's request, nil for a run its arguments select.
+	req        *testrunv1.TestRunRequest
+	layout     suites.Layout
+	resolved   selection.Resolved
+	mode       reuse.Mode
+	sandboxErr error
+	// planning is when the run began to plan.
+	planning                 time.Time
+	startBranch, startCommit string
+}
+
+// planned is what planning a set of suites found and made.
+type planned struct {
+	// hist is the timing history the plan was made from.
+	hist *history.Store
+	// verdicts are the reuse decisions of every suite that could be built.
+	verdicts []reuse.SuiteVerdict
+	// unbuilt are the suites that could not be planned, failed, and unplanned
+	// says each failure for a person.
+	unbuilt   []run.SuiteResult
+	unplanned []string
+	// placed says no file is read by no suite; unplaced names those that are,
+	// and placementErr is why that could not be told.
+	placed       bool
+	unplaced     []string
+	placementErr error
+	plan         plan.Planned
+}
+
+// refusedError is a selection the run cannot run: its caller's to correct,
+// where any other failure to plan is the runner's own.
+type refusedError struct{ error }
+
+// errPlanningCut is a planning that began no further step, since its context
+// had ended.
+var errPlanningCut = errors.New("its suites are not planned further")
+
+// abort ends a run of SELECTED that stops before it runs a unit (stopped).
+func (j job) abort(ctx context.Context, selected []roster.Suite, format string, args ...any) int {
+	return stopped(ctx, j.d.Log, j.ev, asked(j.a, j.req, selected), format, args...)
+}
+
+// plan builds SELECTED into units, decides which of them an earlier run's pass
+// covers, checks that every file is placed, and lays the rest out on the
+// capacity the run is planned on by HIST. It says what it finds through LOG.
+//
+// A CUT RUN BEGINS NO STEP OF A SUITE'S PLANNING: not every step waits for a
+// core seat, which is what else would refuse it. Once CTX has ended, plan
+// answers errPlanningCut.
+func (j job) plan(ctx context.Context, log *run.Log, selected []roster.Suite, hist *history.Store) (planned, error) {
+	d := j.d
 	// Building units can mean `go list`, `vitest list` and npm installs, and
 	// deciding them hashes their inputs, so the suites build side by side and
 	// then decide side by side. NO SUITE IS DECIDED WHILE ANOTHER BUILDS: a
@@ -298,43 +367,39 @@ func Run(ctx context.Context, d Deps, a Args) int {
 	narrowErrs := make([]error, len(selected))
 	decided := make([]reuse.SuiteVerdict, len(selected))
 	decideErrs := make([]error, len(selected))
-	// A CUT RUN BEGINS NO STEP OF A SUITE'S PLANNING: not every step waits for
-	// a core seat, which is what else would refuse it. Asked before any suite's
-	// own error, which the cut may have caused: those are told beside the cut,
-	// never as what ended the run.
-	cut := func() (int, bool) {
+	// Asked before any suite's own error, which the cut may have caused: those
+	// are told beside the cut, never as what ended the run.
+	cut := func() bool {
 		if ctx.Err() == nil {
-			return 0, false
+			return false
 		}
 		if err := errors.Join(slices.Concat(buildErrs, narrowErrs, decideErrs)...); err != nil {
 			log.Infof("what the suites' planning answered when the run was stopped: %v", err)
 		}
-		return abort("its suites are not planned further"), true
+		return true
 	}
 	buildStart := d.Clock.Now()
 	reuse.SideBySide(len(selected), len(selected), func(i int) {
 		if ctx.Err() != nil {
 			return
 		}
-		built[i], buildErrs[i] = d.Build(layout, selected[i])
+		built[i], buildErrs[i] = d.Build(j.layout, selected[i])
 		// NARROWED BEFORE IT IS CONFINED: confinement wraps each chunk's
 		// command, and a chunk narrowed after it would escape the wrap.
-		if buildErrs[i] == nil && a.Selection != "" {
-			built[i], narrowErrs[i] = resolved.Narrow(selected[i], built[i])
+		if buildErrs[i] == nil && j.a.Selection != "" {
+			built[i], narrowErrs[i] = j.resolved.Narrow(selected[i], built[i])
 		}
 	})
-	if code, ended := cut(); ended {
-		return code
+	if cut() {
+		return planned{}, errPlanningCut
 	}
 	log.Infof("built the units of %d suites in %.1fs", len(selected), d.Clock.Now().Sub(buildStart).Seconds())
 	if err := errors.Join(narrowErrs...); err != nil {
-		log.Errorf("the selection cannot be run: %v", err)
-		ev.Refused(err.Error())
-		return 1
+		return planned{}, refusedError{err}
 	}
 	decideStart := d.Clock.Now()
 	if err := d.Reuse.StartDeciding(); err != nil {
-		return abort("starting to decide which units an earlier run's pass covers failed: %v", err)
+		return planned{}, fmt.Errorf("starting to decide which units an earlier run's pass covers failed: %w", err)
 	}
 	reuse.SideBySide(len(selected), len(selected), func(i int) {
 		if buildErrs[i] != nil || ctx.Err() != nil {
@@ -342,7 +407,7 @@ func Run(ctx context.Context, d Deps, a Args) int {
 		}
 		// Reuse after the narrowing (a targeted run reuses nothing) and
 		// before confinement, which wraps each unit in its own profile.
-		decided[i], decideErrs[i] = d.Reuse.Decide(selected[i], built[i], mode, sandboxErr)
+		decided[i], decideErrs[i] = d.Reuse.Decide(selected[i], built[i], j.mode, j.sandboxErr)
 		if reuse.FailsItsSuiteAlone(decideErrs[i]) {
 			buildErrs[i], decideErrs[i] = decideErrs[i], nil
 			return
@@ -352,12 +417,12 @@ func Run(ctx context.Context, d Deps, a Args) int {
 		}
 		built[i] = d.Reuse.Confine(decided[i], reuse.SkipReused(decided[i], built[i]))
 	})
-	if code, ended := cut(); ended {
-		return code
+	if cut() {
+		return planned{}, errPlanningCut
 	}
 	log.Infof("decided the units of %d suites in %.1fs", len(selected), d.Clock.Now().Sub(decideStart).Seconds())
 	if err := errors.Join(decideErrs...); err != nil {
-		return abort("deciding which units an earlier run's pass covers failed: %v", err)
+		return planned{}, fmt.Errorf("deciding which units an earlier run's pass covers failed: %w", err)
 	}
 	// A suite every unit of which is reused does not run at all; one that
 	// could not be built has no verdict, and fails below.
@@ -388,56 +453,54 @@ func Run(ctx context.Context, d Deps, a Args) int {
 	// A SUITE WHOSE INPUTS CANNOT BE DERIVED leaves the check unmade, which
 	// fails the run once its units ended, as an unplaced file does: the suite
 	// may be one this run did not select, and the rest are still judged.
-	var unplaced []string
-	var placementErr error
-	if !a.Targeted {
-		unplaced, err = d.Reuse.Unplaced(verdicts)
+	out := planned{hist: hist, verdicts: verdicts}
+	if !j.a.Targeted {
+		var err error
+		out.unplaced, err = d.Reuse.Unplaced(verdicts)
 		if reuse.FailsItsSuiteAlone(err) {
-			placementErr = err
+			out.placementErr = err
 			log.Errorf("placement: which files no suite reads could not be told: %v", err)
 		} else if err != nil {
-			return abort("the placement check could not run: %v", err)
+			return planned{}, fmt.Errorf("the placement check could not run: %w", err)
 		}
 	}
-	placed := reuse.ReportPlacement(log, unplaced)
-	var planned []suites.Units
-	var unbuilt []run.SuiteResult
-	var unplanned []string
+	out.placed = reuse.ReportPlacement(log, out.unplaced)
+	var units []suites.Units
 	for i, s := range selected {
 		if buildErrs[i] != nil {
 			now := d.Clock.Now()
 			log.Infof("%s: starting", s.Name)
 			failure := fmt.Sprintf("%s could not be planned: %v", s.Name, buildErrs[i])
 			log.Errorf("%s", failure)
-			unplanned = append(unplanned, failure)
+			out.unplanned = append(out.unplanned, failure)
 			log.Errorf("%s failed after 0.000s with exit code 1", s.Name)
-			unbuilt = append(unbuilt, run.SuiteResult{Name: s.Name, Outcome: run.Failed, Exit: 1, Start: now, End: now})
+			out.unbuilt = append(out.unbuilt, run.SuiteResult{Name: s.Name, Outcome: run.Failed, Exit: 1, Start: now, End: now})
 			continue
 		}
-		planned = append(planned, built[i])
+		units = append(units, built[i])
 	}
-	programs, err := programUnits(layout, selected, built, buildErrs)
+	programs, err := programUnits(j.layout, selected, built, buildErrs)
 	if err != nil {
-		return abort("planning the run's shared programs failed: %v", err)
+		return planned{}, fmt.Errorf("planning the run's shared programs failed: %w", err)
 	}
 	if len(programs.Atomic) > 0 {
-		planned = append(planned, programs)
+		units = append(units, programs)
 	}
-	if a.Coverage {
-		baseline, ok, err := baselineUnit(layout, d, a.Selected, planned)
+	if j.a.Coverage {
+		baseline, ok, err := baselineUnit(j.layout, d, j.a.Selected, units)
 		if err != nil {
-			return abort("planning the coverage baseline failed: %v", err)
+			return planned{}, fmt.Errorf("planning the coverage baseline failed: %w", err)
 		}
 		if ok {
-			planned = append(planned, baseline)
+			units = append(units, baseline)
 		} else {
 			log.Infof("coverage: no run log to keep a baseline beside (testrun started directly); the all-tier baseline is not merged")
 		}
 	}
 
-	p, err := plan.Build(hist, planned, d.Plan, a.Remeasure)
+	p, err := plan.Build(hist, units, d.Plan, j.a.Remeasure)
 	if err != nil {
-		return abort("planning the run failed: %v", err)
+		return planned{}, fmt.Errorf("planning the run failed: %w", err)
 	}
 	var chunkNote []string
 	for group, n := range p.Chunks {
@@ -446,47 +509,49 @@ func Run(ctx context.Context, d Deps, a Args) int {
 	sort.Strings(chunkNote)
 	log.Infof("plan: %d units on %s, predicted %.1fs; chunks: %s",
 		len(p.Specs), d.Plan, p.Makespan, strings.Join(chunkNote, " "))
+	out.plan = p
+	return out, nil
+}
 
-	// A PROFILING RUN'S UNITS ARE INSTRUMENTED BEFORE IT STATES ITS PLAN, so
-	// a run that cannot profile aborts as one that never planned. A plan-only
-	// run runs nothing, so it makes no profiles directory.
-	var profileDir string
-	if a.Profile && !a.PlanOnly {
-		if profileDir, err = profile.Dir(d.RunLog); err != nil {
-			return abort("the run cannot profile: %v", err)
-		}
-		if p.Specs, err = profile.Apply(p.Specs, profileDir, os.Getenv); err != nil {
-			return abort("the run cannot profile: %v", err)
-		}
-		log.Infof("profile: every unit's profiles land in %s, one directory per unit", profileDir)
+// unplannable ends a run whose SELECTED suites could not be planned: refused
+// when what it was asked to run is at fault, else aborted.
+func (j job) unplannable(ctx context.Context, selected []roster.Suite, err error) int {
+	var refused refusedError
+	if errors.As(err, &refused) {
+		j.d.Log.Errorf("the selection cannot be run: %v", err)
+		j.ev.Refused(err.Error())
+		return 1
+	}
+	return j.abort(ctx, selected, "%v", err)
+}
+
+// alone runs P, the run's one plan, and settles it.
+func (j job) alone(ctx context.Context, selected []roster.Suite, p planned) int {
+	d, a, ev, log := j.d, j.a, j.ev, j.d.Log
+	profileDir, err := j.profile(&p.plan)
+	if err != nil {
+		return j.abort(ctx, selected, "the run cannot profile: %v", err)
 	}
 	// The last step a cut can stop before a plan-only run answers its plan.
-	if code, ended := cut(); ended {
-		return code
+	if ctx.Err() != nil {
+		return j.abort(ctx, selected, "%v", errPlanningCut)
 	}
-	ev.Planned(p.Specs, d.RunLog)
+	ev.Planned(p.plan.Specs, d.RunLog)
 	if a.PlanOnly {
 		// A PLAN-ONLY RUN ENDS AT ITS PLAN (testrun.v1.TestRunRequest.plan_only):
 		// no unit runs, so nothing is reused, recorded or timed, and a suite
 		// that could not be planned fails it as it fails a real run.
-		log.Infof("plan only: %d units planned, none run", len(p.Specs))
-		if len(unbuilt) > 0 {
-			ev.Ended(nil, unplanned, nil, "")
+		log.Infof("plan only: %d units planned, none run", len(p.plan.Specs))
+		if len(p.unbuilt) > 0 {
+			ev.Ended(nil, p.unplanned, nil, "")
 			return 1
 		}
-		ev.PlannedOnly(len(p.Specs))
+		ev.PlannedOnly(len(p.plan.Specs))
 		return 0
 	}
-	runner := &run.Runner{Slots: d.Slots, Plan: d.Plan, Cores: d.Cores, Exec: d.Exec, Clock: d.Clock, At: d.At, GoCache: d.GoCache, Log: log, Ended: ev.UnitEnded, CPU: d.CPU, Used: d.Used, Pid: d.Pid}
-	start := d.Clock.Now()
-	results, suiteResults, runErr := runner.Run(ctx, p.Specs)
-	end := d.Clock.Now()
+	ran, runErr := j.runUnits(ctx, p, ev.UnitEnded)
 	if runErr != nil {
-		interrupted := fmt.Sprintf("the run was interrupted: %v", runErr)
-		log.Errorf("%s", interrupted)
-		// The units it never ran are failures of the run, so it ended failed.
-		ev.Ended(results, append(unplanned, interrupted), nil, profileDir)
-		return 130
+		return j.interrupted(ran.results, p.unplanned, runErr, profileDir)
 	}
 	// THE RUN'S END IS STATED ONLY ONCE IT IS DECIDED. Every check after the
 	// units (the history, the metrics store, the reuse record, the placement
@@ -494,26 +559,73 @@ func Run(ctx context.Context, d Deps, a Args) int {
 	// exits 1 must never have said it passed: on 2026-11-14 every merge gate
 	// failed its placement check while `zettel test run -every-suite`
 	// reported ended passed.
-	code, runFailure := settleRun(ctx, d, a, settleInputs{
-		results: results, suiteResults: inRosterOrder(append(unbuilt, suiteResults...)),
-		verdicts: verdicts, mode: mode, hist: hist,
-		times:  runTimes{planning: planning, start: start, end: end, predicted: p.Makespan, verdicts: verdicts},
-		placed: placed, unplaced: unplaced, placementErr: placementErr,
-		repo: layout.Repo, startBranch: startBranch, startCommit: startCommit,
-	})
-	var runFailures []string
-	if runFailure != "" {
-		runFailures = []string{runFailure}
+	code, runFailure := settleRun(ctx, d, a, ran)
+	return j.ended(ran.results, p.unplanned, code, runFailure, profileDir)
+}
+
+// ended states the end of a run whose checks answered CODE and FAILURE, the
+// run's own ("" for none), and answers CODE.
+func (j job) ended(results []run.Result, unplanned []string, code int, failure, profileDir string) int {
+	var failures []string
+	if failure != "" {
+		failures = append(failures, failure)
 	}
 	// A FAILED RUN ON A HOST THAT COULD NOT OPEN FILES SAYS SO IN ITS END, so
 	// no reader takes its failed units for the tree's.
-	if d.HostFault != nil && code != 0 {
-		if cause, ok := d.HostFault(); ok {
-			runFailures = append(runFailures, cause)
+	if j.d.HostFault != nil && code != 0 {
+		if cause, ok := j.d.HostFault(); ok {
+			failures = append(failures, cause)
 		}
 	}
-	ev.Ended(results, unplanned, runFailures, profileDir)
+	j.ev.Ended(results, unplanned, failures, profileDir)
 	return code
+}
+
+// interrupted ends a run cut by ERR after RESULTS. The units it never ran are
+// failures of the run, so it ended failed.
+func (j job) interrupted(results []run.Result, unplanned []string, err error, profileDir string) int {
+	detail := fmt.Sprintf("the run was interrupted: %v", err)
+	j.d.Log.Errorf("%s", detail)
+	j.ev.Ended(results, append(unplanned, detail), nil, profileDir)
+	return 130
+}
+
+// profile makes every unit of P, a profiling run's, write its profiles into the
+// run's profiles directory, which it answers; "" for any other run.
+//
+// A PROFILING RUN'S UNITS ARE INSTRUMENTED BEFORE IT STATES ITS PLAN, so a run
+// that cannot profile aborts as one that never planned. A plan-only run runs
+// nothing, so it makes no profiles directory.
+func (j job) profile(p *plan.Planned) (string, error) {
+	if !j.a.Profile || j.a.PlanOnly {
+		return "", nil
+	}
+	dir, err := profile.Dir(j.d.RunLog)
+	if err != nil {
+		return "", err
+	}
+	if p.Specs, err = profile.Apply(p.Specs, dir, os.Getenv); err != nil {
+		return "", err
+	}
+	j.d.Log.Infof("profile: every unit's profiles land in %s, one directory per unit", dir)
+	return dir, nil
+}
+
+// runUnits runs P's units, telling ENDED each one's end, and answers what
+// settling them reads.
+func (j job) runUnits(ctx context.Context, p planned, ended func(run.Result, []byte)) (settleInputs, error) {
+	d := j.d
+	runner := &run.Runner{Slots: d.Slots, Plan: d.Plan, Cores: d.Cores, Exec: d.Exec, Clock: d.Clock, At: d.At, GoCache: d.GoCache, Log: d.Log, Ended: ended, CPU: d.CPU, Used: d.Used, Pid: d.Pid}
+	start := d.Clock.Now()
+	results, suiteResults, err := runner.Run(ctx, p.plan.Specs)
+	end := d.Clock.Now()
+	return settleInputs{
+		results: results, suiteResults: inRosterOrder(append(p.unbuilt, suiteResults...)),
+		verdicts: p.verdicts, mode: j.mode, hist: p.hist,
+		times:  runTimes{planning: j.planning, start: start, end: end, predicted: p.plan.Makespan, verdicts: p.verdicts},
+		placed: p.placed, unplaced: p.unplaced, placementErr: p.placementErr,
+		repo: j.layout.Repo, startBranch: j.startBranch, startCommit: j.startCommit,
+	}, err
 }
 
 // settleInputs are what a run's checks after its units read.
@@ -544,30 +656,10 @@ func settleRun(ctx context.Context, d Deps, a Args, in settleInputs) (int, strin
 		log.Errorf("%s", detail)
 		return 1, detail
 	}
-	// The metrics go last, so they hold how long the recording took, and go
-	// whatever failed before them.
-	var failures []error
-	if err := in.hist.Record(plan.Measurements(in.results)); err != nil {
-		failures = append(failures, fmt.Errorf("recording this run's timings in the host history failed: %w", err))
+	if err := recordRun(ctx, d, in); err != nil {
+		return fail("%v", err)
 	}
-	if err := d.Reuse.Record(in.mode, in.verdicts, in.results); err != nil {
-		failures = append(failures, fmt.Errorf("recording this run's passes failed: %w", err))
-	}
-	var err error
-	if in.times.uses, err = coreUses(d, in.times.planning, in.times.start, in.times.end, d.Clock.Now()); err != nil {
-		failures = append(failures, err)
-	}
-	if err := pushTimes(ctx, d, in.results, in.suiteResults, in.times); err != nil {
-		failures = append(failures, fmt.Errorf("recording this run's test times in the metrics store failed: %w", err))
-	}
-	if len(failures) > 0 {
-		return fail("%v", errors.Join(failures...))
-	}
-	reuse.Summarize(log, in.verdicts)
-
-	printUnitSummary(log, in.results, d.Plan, in.times.start, in.times.end, in.times.predicted)
 	passed, failed := partition(in.suiteResults)
-	printSuiteSummaries(log, passed, failed)
 	if len(failed) > 0 {
 		return 1, ""
 	}
@@ -593,6 +685,36 @@ func settleRun(ctx context.Context, d Deps, a Args, in settleInputs) (int, strin
 	}
 	printClosing(log, a)
 	return 0, ""
+}
+
+// recordRun records a run whose units have ended (its timings, its passes, its
+// use of the cores and its test times) and prints its summary.
+func recordRun(ctx context.Context, d Deps, in settleInputs) error {
+	// The metrics go last, so they hold how long the recording took, and go
+	// whatever failed before them.
+	var failures []error
+	if err := in.hist.Record(plan.Measurements(in.results)); err != nil {
+		failures = append(failures, fmt.Errorf("recording this run's timings in the host history failed: %w", err))
+	}
+	if err := d.Reuse.Record(in.mode, in.verdicts, in.results); err != nil {
+		failures = append(failures, fmt.Errorf("recording this run's passes failed: %w", err))
+	}
+	var err error
+	if in.times.uses, err = coreUses(d, in.times.planning, in.times.start, in.times.end, d.Clock.Now()); err != nil {
+		failures = append(failures, err)
+	}
+	if err := pushTimes(ctx, d, in.results, in.suiteResults, in.times); err != nil {
+		failures = append(failures, fmt.Errorf("recording this run's test times in the metrics store failed: %w", err))
+	}
+	if len(failures) > 0 {
+		return errors.Join(failures...)
+	}
+	reuse.Summarize(d.Log, in.verdicts)
+
+	printUnitSummary(d.Log, in.results, d.Plan, in.times.start, in.times.end, in.times.predicted)
+	passed, failed := partition(in.suiteResults)
+	printSuiteSummaries(d.Log, passed, failed)
+	return nil
 }
 
 // inRosterOrder sorts verdicts the way the roster lists their suites, so
