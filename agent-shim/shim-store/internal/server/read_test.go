@@ -186,11 +186,13 @@ func TestReadHistoryPageAnswersAFailedReadInItsArm(t *testing.T) {
 		name    string
 		store   *fakeReadStore
 		wantArm string
+		// recorded: this layer owns the failure, so it records it at error.
+		recorded bool
 	}{
 		{name: "an unknown agent", store: &fakeReadStore{err: fmt.Errorf("no book: %w", ErrUnknownAgent)}, wantArm: "unknown_agent"},
 		{name: "a stale pointer", store: &fakeReadStore{err: fmt.Errorf("moved: %w", ErrStalePointer)}, wantArm: "stale_pointer"},
 		{name: "a database failure", store: &fakeReadStore{err: errors.New("disk I/O error")}, wantArm: "storage_failure"},
-		{name: "a page that cannot be drawn", store: &fakeReadStore{opening: &storev1.AgentSessionPage{}}, wantArm: "storage_failure"},
+		{name: "a page that cannot be drawn", store: &fakeReadStore{opening: &storev1.AgentSessionPage{}}, wantArm: "storage_failure", recorded: true},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -217,6 +219,9 @@ func TestReadHistoryPageAnswersAFailedReadInItsArm(t *testing.T) {
 			}
 			if got != tt.wantArm {
 				t.Fatalf("failure = %v, want the %s arm", failure, tt.wantArm)
+			}
+			if _, ok := findRecord(t, h.logs, opReadHistoryPage, "error"); ok != tt.recorded {
+				t.Fatalf("an error record written = %v, want %v; logs = %s", ok, tt.recorded, h.logs.String())
 			}
 		})
 	}

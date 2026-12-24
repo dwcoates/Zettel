@@ -157,6 +157,10 @@ func run(socketPath, readSocketPath, holderPath, dbPath, logPath, pprofAddr, met
 	return runWithLogger(socketPath, readSocketPath, holderPath, dbPath, pprofAddr, metricsRoot, watchBuffer, clock.System{}, log)
 }
 
+// bindListeners is storeListeners, reached through a variable so a test can
+// deliver a signal at the instant the sockets are bound.
+var bindListeners = storeListeners
+
 // runWithLogger owns errors that reach the process orchestration after logging
 // is available. db.Open and server.Listen retain their lower-layer ownership.
 // CLK counts the hold of a failed boot's profiling surface and the drain's grace.
@@ -281,7 +285,7 @@ func runWithLogger(socketPath, readSocketPath, holderPath, dbPath, pprofAddr, me
 	// whatever it sends, which is how the daemon's relationship with the store
 	// stays read-only.
 	readLog := log.With(logging.Fields{Component: "read-server"})
-	ln, readLn, err := storeListeners(holderPath, socketPath, readSocketPath, log, readLog)
+	ln, readLn, err := bindListeners(holderPath, socketPath, readSocketPath, log, readLog)
 	if err != nil {
 		return err
 	}

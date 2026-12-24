@@ -429,20 +429,29 @@ func (s *storeProcess) await(cond func() bool) (string, error) {
 	return outcome.Stalled, nil
 }
 
-// awaitFirstAccept blocks until the store's socket first accepts, and no
-// longer: whatever the boot still has to do is not waited for.
-func (s *storeProcess) awaitFirstAccept() {
+// signalOnFirstAccept delivers one signal to the store the moment its socket
+// first accepts: whatever the boot still has to do is not waited for, and
+// neither is this harness's own reading of the store's CPU time.
+func (s *storeProcess) signalOnFirstAccept(sig syscall.Signal) {
 	s.t.Helper()
+	sent := false
 	stalled, err := s.await(func() bool {
 		conn, err := net.Dial("unix", s.socket)
 		if err != nil {
 			return false
 		}
+		s.signal(sig)
+		sent = true
 		if err := conn.Close(); err != nil {
 			s.t.Fatalf("closing the accept probe: %v", err)
 		}
 		return true
 	})
+	if sent {
+		// A store that has already left has no CPU time to read, and how it
+		// left is the caller's to judge.
+		return
+	}
 	if err != nil || stalled != "" {
 		s.t.Fatalf("the store never accepted on %q: %v %s\nstderr:\n%s", s.socket, err, stalled, s.stderrText())
 	}
@@ -542,10 +551,11 @@ func (s *storeProcess) awaitRefusedBoot() error {
 	if err == nil {
 		s.t.Fatalf("the store whose boot must fail did not exit: %s\nstderr:\n%s", outcome.Stalled, s.stderrText())
 	}
-	if !errors.Is(err, storeprocess.ErrExited) {
-		// A process that has just gone has no CPU time to read, and its exit
-		// is what this waits for.
-		s.t.Logf("the store's CPU time could not be read, so only its exit is left to wait for: %v", err)
+	// A process that has just gone has no CPU time to read, and its exit is
+	// what this waits for. The kernel says which it is: a reading that failed
+	// on a live store fails the test as itself.
+	if !errors.Is(err, storeprocess.ErrExited) && !errors.Is(s.cmd.Process.Signal(syscall.Signal(0)), os.ErrProcessDone) {
+		s.t.Fatalf("waiting for the store whose boot must fail: %v\nstderr:\n%s", err, s.stderrText())
 	}
 	return s.awaitExit()
 }

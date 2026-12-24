@@ -49,6 +49,9 @@ func TestMain(m *testing.M) {
 type sink struct {
 	file   bytes.Buffer
 	stderr bytes.Buffer
+	// forgotten is what forget dropped from file: no assertion of the test
+	// reads it again, and its error records still have to be expected.
+	forgotten bytes.Buffer
 	// expectedErrors is a part of the message of every error record the test
 	// provokes on purpose.
 	expectedErrors []string
@@ -60,13 +63,21 @@ func (s *sink) expectError(substring string) {
 	s.expectedErrors = append(s.expectedErrors, substring)
 }
 
+// forget drops everything recorded so far, so a test asserts only what its own
+// act wrote.
+func (s *sink) forget() {
+	s.forgotten.Write(s.file.Bytes())
+	s.file.Reset()
+}
+
 // assertNoUnexpectedError fails the test for every error record it did not
 // expect: a store that succeeds and still records an error is lying in one of
 // the two.
 func (s *sink) assertNoUnexpectedError(t *testing.T) {
 	t.Helper()
-	for _, message := range recordsAtLevel(t, s, "error") {
-		if !slices.ContainsFunc(s.expectedErrors, func(part string) bool { return strings.Contains(message, part) }) {
+	for _, record := range append(decodeRecords(t, s.forgotten.String()), s.records(t)...) {
+		message, _ := record["message"].(string)
+		if record["level"] == "error" && !slices.ContainsFunc(s.expectedErrors, func(part string) bool { return strings.Contains(message, part) }) {
 			t.Errorf("an error record nothing expected: %s", message)
 		}
 	}
@@ -74,8 +85,14 @@ func (s *sink) assertNoUnexpectedError(t *testing.T) {
 
 func (s *sink) records(t *testing.T) []map[string]any {
 	t.Helper()
+	return decodeRecords(t, s.file.String())
+}
+
+// decodeRecords decodes the canonical JSONL a logger wrote.
+func decodeRecords(t *testing.T, log string) []map[string]any {
+	t.Helper()
 	var out []map[string]any
-	for _, line := range strings.Split(strings.TrimSpace(s.file.String()), "\n") {
+	for _, line := range strings.Split(strings.TrimSpace(log), "\n") {
 		if line == "" {
 			continue
 		}
@@ -1369,7 +1386,7 @@ func TestOpenNeverNukesADatabaseWhoseLineageIndexBuildFailed(t *testing.T) {
 	// an index is an optimization — its failure must not discard the record.
 	path := squattedIndexDatabase(t)
 	before := fileIdentity(t, path)
-	_, log := newSink(t)
+	s, log := newSink(t)
 
 	// Act
 	d, err := OpenWithOptions(path, log, Options{unsynced: true})
@@ -1382,6 +1399,7 @@ func TestOpenNeverNukesADatabaseWhoseLineageIndexBuildFailed(t *testing.T) {
 	if after := fileIdentity(t, path); after != before {
 		t.Fatalf("file identity = %v, want the database's own file %v left in place", after, before)
 	}
+	s.assertLogged(t, "error", "building the missing lineage indexes in place failed")
 }
 
 func TestOpenRefusesAMalformedSlowQueryThreshold(t *testing.T) {
@@ -1872,7 +1890,7 @@ func TestOpenRefusesADirectoryAtTheDatabasePathAndLeavesItIntact(t *testing.T) {
 	if err := os.WriteFile(witness, []byte("do not delete me"), 0o600); err != nil {
 		t.Fatalf("stage the directory's contents: %v", err)
 	}
-	_, log := newSink(t)
+	s, log := newSink(t)
 
 	// Act
 	d, err := OpenWithOptions(path, log, Options{unsynced: true})
@@ -1888,6 +1906,7 @@ func TestOpenRefusesADirectoryAtTheDatabasePathAndLeavesItIntact(t *testing.T) {
 	if _, statErr := os.Stat(witness); statErr != nil {
 		t.Fatalf("the directory's contents were removed: %v", statErr)
 	}
+	s.assertLogged(t, "error", "is not a regular file, so it will not be replaced")
 }
 
 func TestOpenRemovesTheWalSiblingsOfAnUnreadableDatabase(t *testing.T) {

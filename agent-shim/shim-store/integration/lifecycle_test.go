@@ -79,14 +79,15 @@ func TestSigtermEndsAnOpenWatchCleanly(t *testing.T) {
 // socket file survives and the successor meets a corpse. The handler is
 // installed before anything is bound (runWithLogger), which makes "the socket
 // accepts" imply "signals are answered". The signal goes on the first accepted
-// dial, never on the serve record: the boot goes on between the two.
+// dial, never on the serve record: the boot goes on between the two. The order
+// itself is proved by TestASignalAsTheSocketsAreBoundIsAnswered (main_test.go);
+// this is the same promise kept by the real process.
 func TestSigtermTheInstantTheSocketAcceptsIsStillAnOrderlyExit(t *testing.T) {
 	// Arrange
 	store := startStore(t, storeOptions{noWait: true})
-	store.awaitFirstAccept()
 
 	// Act.
-	store.signal(syscall.SIGTERM)
+	store.signalOnFirstAccept(syscall.SIGTERM)
 
 	// Assert.
 	if err := store.awaitExit(); err != nil {

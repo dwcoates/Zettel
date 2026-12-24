@@ -232,7 +232,7 @@ func seedDetachedMarkerRow(t *testing.T, d *DB, workID, originUnit string) {
 
 func TestABashTerminalNeverRelabelsASubagentsRow(t *testing.T) {
 	// Arrange: a detached subagent, announced as such under its spawn handle.
-	d, _ := newStore(t)
+	d, s := newStore(t)
 	writeOK(t, d, pageEntry("w1", "detached:work-1", "agent-1",
 		frameItem(detachedFrame("agent-1", createdWork("work-1", subagentWork("agent-2"))))))
 
@@ -243,11 +243,12 @@ func TestABashTerminalNeverRelabelsASubagentsRow(t *testing.T) {
 	if got := scalar[string](t, d, `SELECT kind FROM detached_work WHERE work_id = 'work-1'`); got != detachedKindSubagent {
 		t.Fatalf("kind = %q, want the announced %q to stand", got, detachedKindSubagent)
 	}
+	s.assertLogged(t, "error", "the recorded kind stands")
 }
 
 func TestABashTerminalOnASubagentsRowStillClosesIt(t *testing.T) {
 	// Arrange
-	d, _ := newStore(t)
+	d, s := newStore(t)
 	writeOK(t, d, pageEntry("w1", "detached:work-1", "agent-1",
 		frameItem(detachedFrame("agent-1", createdWork("work-1", subagentWork("agent-2"))))))
 
@@ -258,6 +259,7 @@ func TestABashTerminalOnASubagentsRowStillClosesIt(t *testing.T) {
 	if got := scalar[int](t, d, `SELECT COUNT(*) FROM detached_work WHERE ended_at_ms IS NULL`); got != 0 {
 		t.Fatalf("open detached rows = %d, want 0", got)
 	}
+	s.assertLogged(t, "error", "the recorded kind stands")
 }
 
 func TestAKindConflictIsRecordedAtError(t *testing.T) {

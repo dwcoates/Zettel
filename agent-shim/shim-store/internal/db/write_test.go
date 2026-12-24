@@ -2104,7 +2104,7 @@ func TestAnUnownedLineWithANewKeyIsUnplacedAndRecordedAtError(t *testing.T) {
 
 func TestAnUnownedLineUnderANeverServedRowIsUnplaced(t *testing.T) {
 	// Arrange: a residue row holds the key, and residue has no book.
-	d, _ := newStore(t)
+	d, s := newStore(t)
 	writeOK(t, d, unservedEntry("residue", nestedKey, &storev1.StoreUnservedItem{UnservedItem: &storev1.StoreUnservedItem_Unparsed{
 		Unparsed: &storev1.StoreUnparsed{Source: "transcript.jsonl", Raw: "{\"broken\":"},
 	}}))
@@ -2116,11 +2116,13 @@ func TestAnUnownedLineUnderANeverServedRowIsUnplaced(t *testing.T) {
 	if len(result.Unplaced) != 1 || !strings.Contains(result.Unplaced[0].Detail, "never served") {
 		t.Fatalf("unplaced = %+v, want the entry unplaced because the row has no book", result.Unplaced)
 	}
+	s.assertLogged(t, "error", "entry not stored: it is owner_unknown")
+	s.assertContext(t, "error", result.Unplaced[0].Detail)
 }
 
 func TestAnUnplacedEntryDoesNotKeepTheBatchsOtherEntriesOut(t *testing.T) {
 	// Arrange
-	d, _ := newStore(t)
+	d, s := newStore(t)
 
 	// Act
 	result := writeOK(t, d,
@@ -2131,4 +2133,5 @@ func TestAnUnplacedEntryDoesNotKeepTheBatchsOtherEntriesOut(t *testing.T) {
 	if result.Written != 1 || len(result.Unplaced) != 1 {
 		t.Fatalf("result = %+v, want the booked entry written beside the unplaced one", result)
 	}
+	s.assertLogged(t, "error", "entry not stored: it is owner_unknown")
 }

@@ -10,8 +10,11 @@ import (
 	"net"
 	"net/http"
 	"os"
+	"os/signal"
 	"path/filepath"
 	"strings"
+	"sync"
+	"syscall"
 	"testing"
 	"time"
 
@@ -321,6 +324,97 @@ func TestRunWithLoggerClosesTheMetricsSurfaceBeforeTheDatabase(t *testing.T) {
 	}
 	if hasOperation(records, "store.metrics.peer-messages") {
 		t.Fatalf("records = %+v, want the surface's last push to count the messages before the database closed", records)
+	}
+}
+
+// servingLog is a log sink that says when a store writing to it first records
+// that it serves.
+type servingLog struct {
+	mu      sync.Mutex
+	buf     bytes.Buffer
+	once    sync.Once
+	serving chan struct{}
+}
+
+func (l *servingLog) Write(p []byte) (int, error) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	if bytes.Contains(p, []byte(`"operation":"store.serve"`)) {
+		l.once.Do(func() { close(l.serving) })
+	}
+	return l.buf.Write(p)
+}
+
+// storeRunHangGuard bounds a store run inside the test that never ends. The
+// run is a boot and a drain, measured at 0.62s at most under a gate's load
+// with the race detector on (integration's shutdownTimeout), and a gate has
+// stretched a process's wall clock about ninefold (its storeHangGuard, whose
+// value this is).
+const storeRunHangGuard = 12 * time.Second
+
+// TestASignalAsTheSocketsAreBoundIsAnswered: a caller that reaches the socket
+// may signal the store at once, so SIGTERM is handled before there is a socket
+// to reach. The signal is sent just before the sockets are bound, where a
+// handler installed after them would never see it.
+func TestASignalAsTheSocketsAreBoundIsAnswered(t *testing.T) {
+	// Arrange. This process's own hold on both signals: an unhandled one would
+	// end the test binary, and receiving one says it has been delivered.
+	delivered := make(chan os.Signal, 2)
+	signal.Notify(delivered, syscall.SIGTERM, syscall.SIGINT)
+	defer signal.Stop(delivered)
+	send := func(sig syscall.Signal) error {
+		if err := syscall.Kill(os.Getpid(), sig); err != nil {
+			return err
+		}
+		<-delivered
+		return nil
+	}
+	bind := bindListeners
+	t.Cleanup(func() { bindListeners = bind })
+	bindListeners = func(holder, socket, readSocket string, log, readLog *logging.Logger) (net.Listener, net.Listener, error) {
+		if err := send(syscall.SIGTERM); err != nil {
+			return nil, nil, err
+		}
+		return bind(holder, socket, readSocket, log, readLog)
+	}
+	sink := &servingLog{serving: make(chan struct{})}
+	log := logging.New(sink, &bytes.Buffer{}, true)
+	socket, readSocket, database := shortSocketPath(t), shortSocketPath(t), filepath.Join(t.TempDir(), "events.db")
+	ended := make(chan error, 1)
+
+	// Act.
+	go func() { ended <- runWithLogger(socket, readSocket, "", database, "", "", 0, clocktest.NewFake(t, time.Unix(0, 0)), log) }()
+
+	// Assert. A store that missed the signal serves on, so one that serves is
+	// sent SIGINT: what ended it is then read from its own record.
+	guard := time.NewTimer(storeRunHangGuard)
+	defer guard.Stop()
+	var err error
+	select {
+	case err = <-ended:
+	case <-sink.serving:
+		if sendErr := send(syscall.SIGINT); sendErr != nil {
+			t.Fatalf("sending SIGINT: %v", sendErr)
+		}
+		select {
+		case err = <-ended:
+		case <-guard.C:
+			t.Fatalf("the store served on for %s through both signals", storeRunHangGuard)
+		}
+	case <-guard.C:
+		t.Fatalf("the store neither served nor ended within %s", storeRunHangGuard)
+	}
+	if err != nil {
+		t.Fatalf("runWithLogger = %v, want an orderly end", err)
+	}
+	var stops []string
+	for _, rec := range storeRecords(t, &sink.buf) {
+		if rec.Operation == "store.shutdown" {
+			stops = append(stops, rec.Message)
+		}
+	}
+	if len(stops) != 1 || !strings.Contains(stops[0], "signal=terminated") {
+		t.Fatalf("shutdown records = %q, want one naming the SIGTERM sent as the sockets were bound", stops)
 	}
 }
 

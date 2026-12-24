@@ -49,6 +49,9 @@ func TestMain(m *testing.M) {
 type syncBuffer struct {
 	mu  sync.Mutex
 	buf bytes.Buffer
+	// forgotten is what Reset dropped from buf: no assertion of the test reads
+	// it again, and its error records still have to be expected.
+	forgotten bytes.Buffer
 	// expectedErrors are the operations whose error records the test provokes
 	// on purpose.
 	expectedErrors []string
@@ -69,7 +72,10 @@ func (b *syncBuffer) expectError(operation string) {
 func (b *syncBuffer) failOnUnexpectedErrors(t *testing.T) {
 	t.Helper()
 	t.Cleanup(func() {
-		for _, rec := range records(t, b) {
+		b.mu.Lock()
+		log := b.forgotten.String() + b.buf.String()
+		b.mu.Unlock()
+		for _, rec := range decodeRecords(t, log) {
 			if rec.Level == "error" && !slices.Contains(b.expectedErrors, rec.Operation) {
 				t.Errorf("an error record nothing expected: %+v", rec)
 			}
@@ -82,6 +88,7 @@ func (b *syncBuffer) failOnUnexpectedErrors(t *testing.T) {
 func (b *syncBuffer) Reset() {
 	b.mu.Lock()
 	defer b.mu.Unlock()
+	b.forgotten.Write(b.buf.Bytes())
 	b.buf.Reset()
 }
 
@@ -107,8 +114,14 @@ type logRecord struct {
 
 func records(t *testing.T, sink *syncBuffer) []logRecord {
 	t.Helper()
+	return decodeRecords(t, sink.String())
+}
+
+// decodeRecords decodes the canonical JSONL a logger wrote.
+func decodeRecords(t *testing.T, log string) []logRecord {
+	t.Helper()
 	var out []logRecord
-	for _, line := range strings.Split(strings.TrimSpace(sink.String()), "\n") {
+	for _, line := range strings.Split(strings.TrimSpace(log), "\n") {
 		if line == "" {
 			continue
 		}
@@ -4243,6 +4256,7 @@ func TestAStorageLayersRefusalKeepsItsSiteAndFieldAndLeavesOneRecord(t *testing.
 		t.Run(tc.name, func(t *testing.T) {
 			// Arrange.
 			dbLogs := &syncBuffer{}
+			dbLogs.failOnUnexpectedErrors(t)
 			store, err := db.Open(filepath.Join(t.TempDir(), "store.db"), logging.New(dbLogs, io.Discard, true))
 			if err != nil {
 				t.Fatalf("db.Open: %v", err)

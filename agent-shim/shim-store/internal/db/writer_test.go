@@ -581,7 +581,7 @@ func TestEndTxAfterACommitWritesNoRecord(t *testing.T) {
 	if err := tx.Commit(); err != nil {
 		t.Fatalf("Commit: %v", err)
 	}
-	s.file.Reset()
+	s.forget()
 
 	// Act
 	d.endTx(tx, logging.Fields{Operation: "store.db.test"})
@@ -599,7 +599,7 @@ func TestEndTxOfAnOpenReadWritesNoRecord(t *testing.T) {
 	if err != nil {
 		t.Fatalf("beginRead: %v", err)
 	}
-	s.file.Reset()
+	s.forget()
 
 	// Act
 	d.endTx(tx, logging.Fields{Operation: "store.db.test"})
@@ -633,7 +633,7 @@ func TestEndTxRecordsAFailedRollbackAtError(t *testing.T) {
 	// Arrange
 	d, s := newStore(t)
 	tx := failedRollbackTx(t, d)
-	s.file.Reset()
+	s.forget()
 
 	// Act
 	d.endTx(tx, logging.Fields{Operation: "store.db.open-page", Table: "entry", BookAgentID: "book-1"})
@@ -648,12 +648,13 @@ func TestEndTxFailedRollbackRecordNamesTheCause(t *testing.T) {
 	// Arrange
 	d, s := newStore(t)
 	tx := failedRollbackTx(t, d)
-	s.file.Reset()
+	s.forget()
 
 	// Act
 	d.endTx(tx, logging.Fields{Operation: "store.db.open-page"})
 
 	// Assert
+	s.assertLogged(t, "error", "ending the transaction")
 	for _, record := range s.records(t) {
 		context, _ := record["context"].(map[string]any)
 		if cause, _ := context["error"].(string); strings.Contains(cause, "no transaction is active") {
