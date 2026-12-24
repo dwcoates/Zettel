@@ -2873,6 +2873,53 @@ describe("WatchAgent", () => {
     expect(frames).toEqual([{ arm: "retired", at: "p-7" }]);
   });
 
+  it("relays a restated line on its own arm, and the mark each frame states", async () => {
+    // A consumer older than marks states none, so it is never sent the arm and
+    // skips the field.
+    // Arrange.
+    const mark = (value: string) => create(conversationv1.HistoryWriteMarkSchema, { value });
+    const line = (value: string) =>
+      create(conversationv1.HistoryEntryAtSchema, {
+        at: create(conversationv1.HistoryPointerSchema, { value }),
+      });
+    const h = await harness();
+    h.persistence.pageMark = mark("m-1");
+    h.persistence.tail = [
+      { case: "restated", value: line("p-1") },
+      { case: "entry", value: line("p-2"), writtenThrough: mark("m-3") },
+    ];
+    const frames: string[] = [];
+
+    // Act.
+    for await (const response of h.turns.watchAgent(
+      create(shimv1.WatchAgentRequestSchema, {}),
+    )) {
+      frames.push(`${String(response.frame.case)} ${String(response.writtenThrough?.value)}`);
+    }
+
+    // Assert.
+    expect(frames).toEqual(["page m-1", "restated undefined", "entry m-3"]);
+  });
+
+  it("opens by the pointer and the mark a consumer states together", async () => {
+    // Arrange.
+    const h = await harness();
+    const knownThrough = create(conversationv1.HistoryPointerSchema, { value: "p-4" });
+    const updatedSince = create(conversationv1.HistoryWriteMarkSchema, { value: "m-2" });
+
+    // Act.
+    for await (const _ of h.turns.watchAgent(
+      create(shimv1.WatchAgentRequestSchema, {
+        opening: { case: "knownThrough", value: knownThrough },
+        updatedSince,
+      }),
+    ))
+      break;
+
+    // Assert.
+    expect(h.persistence.openings).toEqual([{ case: "knownThrough", value: knownThrough, updatedSince }]);
+  });
+
   it("closes the stream at the transport when the target names no agent", async () => {
     const h = await harness();
     h.persistence.openError = new PersistenceError("unknown_agent", "no such book");

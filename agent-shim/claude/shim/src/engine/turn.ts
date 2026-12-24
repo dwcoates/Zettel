@@ -1708,7 +1708,7 @@ export class TurnEngine {
       // one this shim never saw, and its rows are still coming.
       opened = await this.session.persistence.openAgentPage(
         target,
-        openingOf(request.opening),
+        openingOf(request.opening, request.updatedSince),
         () => request.expected || this.session.knowsAgent(target),
       );
     } catch (err) {
@@ -1756,6 +1756,7 @@ export class TurnEngine {
     let concluded = false;
     const watched: AgentPageSession = {
       page: opened.page,
+      writtenThrough: opened.writtenThrough,
       foundNothing: opened.foundNothing,
       tail: opened.tail,
       concludeThrough: (through) => {
@@ -1803,23 +1804,20 @@ export class TurnEngine {
       if (departed) return;
       yield create(shimv1.WatchAgentResponseSchema, {
         frame: { case: "page", value: opened.page },
+        writtenThrough: opened.writtenThrough,
       });
       for await (const frame of opened.tail) {
         answered();
         // A frame the tail handed over after the consumer left is owed to
         // nobody: writing it is exactly the write onto a destroyed stream.
         if (departed) break;
-        // The tail's arms ARE the response's `entry` and `retired` arms: a
-        // retirement reaches the daemon as the entry it last drew, converted
-        // exactly as a served line, so it can remove it.
-        switch (frame.case) {
-          case "entry":
-            yield create(shimv1.WatchAgentResponseSchema, { frame: { case: "entry", value: frame.value } });
-            break;
-          case "retired":
-            yield create(shimv1.WatchAgentResponseSchema, { frame: { case: "retired", value: frame.value } });
-            break;
-        }
+        // The tail's arms ARE the response's own: a retirement reaches the
+        // daemon as the entry it last drew, converted exactly as a served line,
+        // so it can remove it, and a restated line stays marked as history.
+        yield create(shimv1.WatchAgentResponseSchema, {
+          frame: { case: frame.case, value: frame.value },
+          writtenThrough: frame.writtenThrough,
+        });
       }
       ending = departed ? "consumer" : concluded ? "concluded" : "unasked";
     } catch (error) {

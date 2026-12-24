@@ -843,8 +843,31 @@ cut tail by it (`reopenCutTail`). The design and its refusals are
   why, when no mark is held, when the store states none in answer (it is older
   than marks and read the opening as a repaint), or when it refuses the mark. A
   store that cannot answer is retried by the mark.
-- The mark is the reader's own: no caller states one, and the daemon's re-opens
-  still state `known_through`.
+- A tail tells its consumer the mark each frame came through
+  (`AgentTailFrame.writtenThrough`, `AgentPageSession.writtenThrough`), and
+  `engine/turn.ts` states them on `WatchAgentResponse.written_through`. The
+  daemon keeps the last one beside its pointer.
+
+### A daemon that opens again states both
+
+A daemon whose own watch was cut (a replaced shim, a handover, a pause) opens by
+`known_through` with `updated_since` beside it: the mark that watch had come
+through (`AgentOpening.updatedSince`, `openSince`).
+
+- The page is the catch-up's. The tail then begins with what the book already
+  held and that was written, updated or retired since the mark, as `restated`
+  and `retired` frames: history the daemon missed, which it draws by a page's
+  rules, never news.
+- A restated line moves no high-water mark, and a line the page carried is
+  withheld unless it changed.
+- A TAIL CUT WHILE IT RESTATES IS OPENED AS IT WAS FIRST, by the pointer and the
+  same mark. Resumed by the mark alone, what is still owed would arrive as news,
+  and a past turn's terminal could end the turn now running. For the same reason
+  a line below the first page's floor, when that page stopped short of the
+  pointer, is left to the watch.
+- The store echoes the mark it heeds. Any other answer, and a refused mark, is a
+  catch-up from the pointer alone, with an INFO record of what may be missed. A
+  daemon older than marks states none and is never sent a `restated` frame.
 
 ## A retired line is relayed, never dropped
 

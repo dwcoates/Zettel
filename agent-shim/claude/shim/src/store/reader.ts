@@ -92,10 +92,29 @@ export function toStorePointer(
   return create(storev1.StoreItemPointerSchema, { value: pointer.value });
 }
 
+/** The store's write mark as the history mark the daemon echoes, absent as it stands. */
+function toHistoryMark(
+  mark: storev1.StoreWriteMark | undefined,
+): conversationv1.HistoryWriteMark | undefined {
+  if (mark === undefined) return undefined;
+  if (mark.value === "")
+    throw new UnreadableAnswerError("the store stated an empty write mark");
+  return create(conversationv1.HistoryWriteMarkSchema, { value: mark.value });
+}
+
+/** The history write mark back as the store's own, for a request. */
+function toStoreMark(
+  mark: conversationv1.HistoryWriteMark,
+): storev1.StoreWriteMark {
+  return create(storev1.StoreWriteMarkSchema, { value: mark.value });
+}
+
 /**
  * What this reader asks the store to open a book on: a caller's own opening, or
- * the write mark one of its cut watches is RESUMED by. The mark is no caller's
- * to state: it never leaves this reader, whose tail is what it was sent to.
+ * the write mark one of its cut watches is RESUMED by. That arm is this
+ * reader's alone, because it brings what was missed as news: right for a tail
+ * whose consumer never left, and wrong for a caller whose own watch was cut,
+ * which states its mark beside its pointer ({@link AgentOpening}).
  */
 type StoreOpening =
   | AgentOpening
@@ -247,6 +266,19 @@ function canonicalValue(_key: string, value: unknown): unknown {
   return Object.fromEntries(
     Object.entries(value).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)),
   );
+}
+
+/** Whether LINE sits at or below FLOOR in the conversation; never, when either is unplaced. */
+function atOrBelow(
+  line: storev1.StoreLineAt,
+  floor: storev1.StoreLineAt,
+): boolean {
+  const place = line.place.value;
+  const lowest = floor.place.value;
+  if (place === undefined || lowest === undefined) return false;
+  return place.atMs === lowest.atMs
+    ? place.ordinal <= lowest.ordinal
+    : place.atMs < lowest.atMs;
 }
 
 /** The page's completeness arm, in the history vocabulary. */
@@ -503,15 +535,17 @@ function tailEndOf(error: unknown): TailEnd | undefined {
 /** The open of AGENT's book, as the store is asked for it. */
 export function toOpenRequest(
   agent: conversationv1.AgentId,
-  opening: AgentOpening,
+  opening: StoreOpening,
   pageOnly: boolean,
   vouched: boolean,
+  updatedSince?: storev1.StoreWriteMark,
 ): storev1.OpenAgentSessionRequest {
   return create(storev1.OpenAgentSessionRequestSchema, {
     agent,
     opening: toStoreOpening(opening),
     pageOnly,
     vouched,
+    updatedSince,
   });
 }
 
@@ -720,16 +754,22 @@ export function createReader(options: ReaderOptions): Reader {
    * and a tail that carries the first row whichever plane writes it) rather
    * than refusing it `unknown_agent`. The store is the one party that sees
    * every write, so it is the one that says when the first row lands.
+   *
+   * `updatedSince` is the write mark stated beside a `knownThrough` whose watch
+   * is to begin with what changed since ({@link openSince}).
    */
   const openSession = async (
     agent: conversationv1.AgentId,
     opening: StoreOpening,
     pageOnly: boolean,
     vouched: boolean,
+    updatedSince?: storev1.StoreWriteMark,
   ): Promise<storev1.OpenAgentSessionSuccess> => {
     let response: storev1.OpenAgentSessionResponse;
     try {
-      response = await client.openAgentSession(toOpenRequest(agent, opening, pageOnly, vouched));
+      response = await client.openAgentSession(
+        toOpenRequest(agent, opening, pageOnly, vouched, updatedSince),
+      );
     } catch (error) {
       // A STORE RESTART IS THE ORDINARY SHAPE OF THIS FAILURE, NOT A FAULT.
       // Every caller here replays the open on {@link onReadRetrySchedule},
@@ -802,6 +842,68 @@ export function createReader(options: ReaderOptions): Reader {
   };
 
   /**
+   * Whether ERROR is the store's own word on what it was asked, as against a
+   * store that could not answer, which is asked again.
+   */
+  const isRefusal = (error: unknown): boolean =>
+    error instanceof PersistenceError && !isRetryableRead(error);
+
+  /**
+   * One book, opened from a caller's pointer with the write mark its last watch
+   * came through: the page is what was first written since the pointer, and the
+   * watch begins by RESTATING what was written or updated since the mark.
+   *
+   * `restates` says whether the store does that. It answers the stated mark
+   * itself when it does, and anything else is a store that read the request as
+   * a plain catch-up. THE POINTER ALONE IS THEN WHAT IS LEFT, there and when
+   * the store refuses the mark, and the record says what may be missed.
+   */
+  const openSince = async (
+    agent: conversationv1.AgentId,
+    knownThrough: conversationv1.HistoryPointer,
+    updatedSince: storev1.StoreWriteMark,
+    vouched: boolean,
+  ): Promise<{
+    readonly opened: storev1.OpenAgentSessionSuccess;
+    readonly restates: boolean;
+  }> => {
+    const opening = { case: "knownThrough", value: knownThrough } as const;
+    const missable = { agent: agent.value, known_through: knownThrough.value };
+    try {
+      const opened = await openSession(
+        agent,
+        opening,
+        false,
+        vouched,
+        updatedSince,
+      );
+      if (opened.writtenThrough?.value === updatedSince.value)
+        return { opened, restates: true };
+      // info: a deploy put an older store beside this shim, which every watch
+      // opened again then meets once.
+      LOGGER.info(
+        missable,
+        "the store does not restate what changed since a write mark, so a book is caught up from the caller's pointer alone; an older line updated or retired meanwhile may be missed",
+      );
+      return { opened, restates: false };
+    } catch (error) {
+      // WHICHEVER REFUSAL IT IS, the pointer's own open meets it too when it
+      // was not about the mark.
+      if (!isRefusal(error)) throw error;
+      // info: the store judged the mark against a database that changed since
+      // it was minted, and recorded why itself.
+      LOGGER.info(
+        { ...missable, detail: String(error) },
+        "the store cannot restate what changed since the caller's write mark, so a book is caught up from the caller's pointer alone; an older line updated or retired meanwhile may be missed",
+      );
+      return {
+        opened: await openSession(agent, opening, false, vouched),
+        restates: false,
+      };
+    }
+  };
+
+  /**
    * A cut tail's book, opened again: by the write mark its watch had come to
    * when it holds one, otherwise from the last pointer it served.
    *
@@ -831,14 +933,23 @@ export function createReader(options: ReaderOptions): Reader {
     writtenThrough: storev1.StoreWriteMark | undefined,
     servedThrough: conversationv1.HistoryPointer | undefined,
     vouched: boolean,
+    restating: boolean,
   ): Promise<{
     readonly opened: storev1.OpenAgentSessionSuccess;
     readonly byMark: boolean;
+    readonly restates: boolean;
   }> => {
     const missable = {
       agent: agent.value,
       served_through: servedThrough?.value,
     };
+    // A TAIL CUT WHILE IT RESTATES is opened as it was the first time. It holds
+    // both: it was opened from a pointer, and its mark has not moved since.
+    if (restating && writtenThrough !== undefined && servedThrough !== undefined)
+      return {
+        ...(await openSince(agent, servedThrough, writtenThrough, vouched)),
+        byMark: false,
+      };
     if (writtenThrough !== undefined) {
       try {
         const opened = await openSession(
@@ -848,7 +959,7 @@ export function createReader(options: ReaderOptions): Reader {
           vouched,
         );
         if (opened.writtenThrough !== undefined)
-          return { opened, byMark: true };
+          return { opened, byMark: true, restates: false };
         // info: a deploy that put an older store back, which every live tail
         // meets once.
         LOGGER.info(
@@ -859,8 +970,7 @@ export function createReader(options: ReaderOptions): Reader {
         // ONLY AN ANSWER LEADS TO THE POINTER, whichever refusal it is: the
         // pointer's own open meets it too when it was not about the mark. A
         // store that could not answer is asked again.
-        if (!(error instanceof PersistenceError) || isRetryableRead(error))
-          throw error;
+        if (!isRefusal(error)) throw error;
         // info: the store judged the mark against a database that changed
         // under this tail, and recorded why itself.
         LOGGER.info(
@@ -881,7 +991,7 @@ export function createReader(options: ReaderOptions): Reader {
       false,
       vouched,
     );
-    return { opened, byMark: false };
+    return { opened, byMark: false, restates: false };
   };
 
   /**
@@ -893,7 +1003,18 @@ export function createReader(options: ReaderOptions): Reader {
     opening: AgentOpening,
     vouched: boolean,
   ): Promise<BookSession> => {
-    const opened = await openSession(agent, opening, false, vouched);
+    const { opened, restates } =
+      opening.case === "knownThrough" && opening.updatedSince !== undefined
+        ? await openSince(
+            agent,
+            opening.value,
+            toStoreMark(opening.updatedSince),
+            vouched,
+          )
+        : {
+            opened: await openSession(agent, opening, false, vouched),
+            restates: false,
+          };
     if (opened.page === undefined || opened.watch === undefined) {
       throw new UnreadableAnswerError(
         "the store opened a reading session with no page or no watch token",
@@ -933,6 +1054,7 @@ export function createReader(options: ReaderOptions): Reader {
         known_through: openedOn.mark,
         newest: openedOn.newest,
         entries: page.entries.length,
+        restates,
       },
       "opened an agent's book and pinned its tail",
     );
@@ -983,6 +1105,16 @@ export function createReader(options: ReaderOptions): Reader {
      */
     let writtenThrough: storev1.StoreWriteMark | undefined =
       opened.writtenThrough;
+    /**
+     * The oldest line of an opening page that did not reach the caller's
+     * pointer, for a book whose watch restates what the page left out. What lies
+     * at or below it is the watch's to restate, never a re-open's page's to
+     * serve as news.
+     */
+    const pageFloor =
+      restates && opened.page.boundary.case === "more"
+        ? opened.page.lines.at(-1)
+        : undefined;
     let stopped = false;
     /**
      * The pointer the tail concludes on, once the teardown set one.
@@ -994,8 +1126,16 @@ export function createReader(options: ReaderOptions): Reader {
     let concludeAt: conversationv1.HistoryPointer | undefined;
     let concluding = false;
     /**
-     * The resumed watch's first word on what was written while no watch stood,
-     * until it has said all of it; absent otherwise.
+     * The watch's first word on what was written while no watch stood, until it
+     * has said all of it; absent otherwise. It is said to a tail resumed by its
+     * mark, and to a caller that opened with its own.
+     *
+     * WHAT IT SAYS DIFFERS, and `restates` tells them apart. A tail resumed by
+     * its mark kept its consumer, which is told of each line as news. A caller
+     * that opened with its mark had its own watch cut, and is told which lines
+     * the book already held. So a watch cut while it restates is opened again
+     * as it was opened first, by the pointer and that same mark: resumed by the
+     * mark alone, the lines still owed would arrive as news.
      *
      * THE STORE SENDS A LINE AT MOST ONCE HERE, and one of them may be a line
      * the consumer holds word for word: a watch cut part of the way through
@@ -1017,9 +1157,20 @@ export function createReader(options: ReaderOptions): Reader {
           begun: boolean;
           readonly seen: Set<string>;
           readonly newest: conversationv1.HistoryPointer | undefined;
+          readonly restates: boolean;
           withheld: number;
         }
-      | undefined;
+      // THE BOOK'S NEWEST LINE IS ALREADY COUNTED (above): on the page, or at or
+      // before the caller's pointer.
+      | undefined = restates
+      ? {
+          begun: false,
+          seen: new Set(),
+          newest: undefined,
+          restates: true,
+          withheld: 0,
+        }
+      : undefined;
     /** Whether the consumer has been handed everything the conclusion named. */
     const settled = (): boolean =>
       concluding &&
@@ -1090,6 +1241,14 @@ export function createReader(options: ReaderOptions): Reader {
                   holds = lineFingerprint(push.frame.value);
                   break;
                 }
+                case "restated": {
+                  frame = {
+                    case: "restated",
+                    value: toHistoryEntryAt(push.frame.value),
+                  };
+                  holds = lineFingerprint(push.frame.value);
+                  break;
+                }
                 case "retired": {
                   const entry = toHistoryEntryAt(push.frame.value);
                   // A RETIREMENT IS SERVED, for the conclusion's purposes. The
@@ -1118,6 +1277,10 @@ export function createReader(options: ReaderOptions): Reader {
                     "the store pushed a watch frame with no arm set",
                   );
               }
+              frame = {
+                ...frame,
+                writtenThrough: toHistoryMark(push.writtenThrough),
+              };
               // The retired pointer is as valid a high-water mark as a served
               // one: the store keeps the position in the book, so a re-open
               // from it is bounded exactly as from any other line.
@@ -1135,7 +1298,13 @@ export function createReader(options: ReaderOptions): Reader {
               if (held) {
                 if (resuming !== undefined) resuming.withheld += 1;
               } else {
-                servedThrough = frame.value.at;
+                // WHAT IS RESTATED MOVES NO HIGH-WATER MARK. It lies among
+                // lines this tail never served, and a re-open from it would
+                // bring those as news.
+                const missed =
+                  frame.case === "restated" ||
+                  (frame.case === "retired" && resuming?.restates === true);
+                if (!missed) servedThrough = frame.value.at;
                 yield frame;
                 barrenEnds = 0;
               }
@@ -1273,15 +1442,19 @@ export function createReader(options: ReaderOptions): Reader {
               "no write mark is held for a cut tail, so it is re-opened from its last served pointer; an older line updated or retired meanwhile may be missed",
             );
           }
-          const { opened: reopened, byMark } = await onReadRetrySchedule(
-            "reopenAgentTail",
-            agent,
-            () => reopenCutTail(agent, resumeBy, from, vouched),
+          const wasRestating = resuming?.restates === true;
+          const {
+            opened: reopened,
+            byMark,
+            restates: restating,
+          } = await onReadRetrySchedule("reopenAgentTail", agent, () =>
+            reopenCutTail(agent, resumeBy, from, vouched, wasRestating),
           );
           LOGGER.debug(
             {
               agent: agent.value,
               by_mark: byMark,
+              restates: restating,
               served_through: from?.value,
             },
             "re-opened the book of a cut tail",
@@ -1315,6 +1488,9 @@ export function createReader(options: ReaderOptions): Reader {
           }[] = [];
           let replayed = 0;
           for (const line of [...caughtUp].reverse()) {
+            // THE WATCH RESTATES IT: the opening page stopped short of it.
+            if (restating && pageFloor !== undefined && atOrBelow(line, pageFloor))
+              continue;
             const entry = toHistoryEntryAt(line);
             const fingerprint = lineFingerprint(line);
             if (
@@ -1344,17 +1520,17 @@ export function createReader(options: ReaderOptions): Reader {
             reopened.newest === undefined
               ? undefined
               : toHistoryPointer(reopened.newest);
-          if (byMark) {
-            resuming = {
-              begun: resuming?.begun ?? false,
-              seen: new Set(),
-              newest: newestNow,
-              withheld: 0,
-            };
-          } else {
-            resuming = undefined;
-            holdsNewest(served, newestNow);
-          }
+          resuming =
+            byMark || restating
+              ? {
+                  begun: resuming?.begun ?? false,
+                  seen: new Set(),
+                  newest: newestNow,
+                  restates: restating,
+                  withheld: 0,
+                }
+              : undefined;
+          if (!byMark) holdsNewest(served, newestNow);
           if (endIfSettled()) return;
           // THE NEW MARK COUNTS ONLY NOW, with everything it covers served.
           writtenThrough = reopened.writtenThrough;
@@ -1367,6 +1543,7 @@ export function createReader(options: ReaderOptions): Reader {
 
     return {
       page,
+      writtenThrough: toHistoryMark(opened.writtenThrough),
       foundNothing: newest === undefined,
       tail,
       servedThrough: () => servedThrough?.value,
@@ -1506,6 +1683,9 @@ export function createReader(options: ReaderOptions): Reader {
           value: create(conversationv1.HistoryFloorSchema, {}),
         },
       }),
+      // THE STORE WAS NOT ASKED, so there is no mark yet: the last row owed
+      // below states the real book's.
+      writtenThrough: undefined,
       foundNothing: true,
       servedThrough: () => lastServed,
       // THE REAL SESSION'S OPENING, once there is one: until then the book is
@@ -1564,12 +1744,18 @@ export function createReader(options: ReaderOptions): Reader {
             session.close();
             throw error;
           }
-          for (const entry of [...owed].reverse()) {
+          for (const [i, entry] of [...owed].reverse().entries()) {
             if (entry.at !== undefined) {
               served.add(entry.at.value);
               lastServed = entry.at.value;
             }
-            yield { case: "entry", value: entry };
+            // THE REAL PAGE'S MARK, on the last of them: it covers them all.
+            const last = i === owed.length - 1;
+            yield {
+              case: "entry",
+              value: entry,
+              ...(last ? { writtenThrough: session.writtenThrough } : {}),
+            };
             // THE CONCLUSION IS HONORED BY WHOEVER SERVED THE ROW. These
             // entries never pass through the inner session's tail, so only
             // this loop can know the named pointer has been handed over.

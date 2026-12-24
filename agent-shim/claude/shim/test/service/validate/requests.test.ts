@@ -732,6 +732,20 @@ describe("validateWatchAgentRequest", () => {
     expect(codeOf(() => validate.validateWatchAgentRequest(request))).toBe(Code.InvalidArgument);
   });
 
+  it.each([
+    { name: "accepts a mark, which is the store's own shape", value: "{opaque}", want: undefined },
+    { name: "refuses a mark that is present but empty", value: "", want: Code.InvalidArgument },
+  ])("$name", ({ value, want }) => {
+    // Arrange.
+    const request = create(shimv1.WatchAgentRequestSchema, {
+      opening: { case: "knownThrough", value: create(conversationv1.HistoryPointerSchema, { value: "p" }) },
+      updatedSince: create(conversationv1.HistoryWriteMarkSchema, { value }),
+    });
+
+    // Act, Assert.
+    expect(codeOf(() => validate.validateWatchAgentRequest(request))).toBe(want);
+  });
+
   it("accepts a tail_only opening, which carries nothing to check", () => {
     // Arrange.
     const request = create(shimv1.WatchAgentRequestSchema, {
