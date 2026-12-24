@@ -2141,6 +2141,13 @@ func (s *sidecar) rpcContext() (context.Context, context.CancelFunc) {
 			return
 		case <-parent.Done():
 		}
+		select {
+		case <-done:
+			// The call answered before the signal and only this goroutine is
+			// late: it has nothing to settle.
+			return
+		default:
+		}
 		settle := s.timers.NewTimer(shutdownSettle)
 		defer settle.Stop()
 		select {
