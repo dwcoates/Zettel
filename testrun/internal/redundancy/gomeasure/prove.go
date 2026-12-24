@@ -271,31 +271,48 @@ func (c *choice) prove(ctx context.Context, f *FaultResult) error {
 		}
 		weak = cmp.Or(weak, found)
 	}
-	if weak == nil {
-		// Nothing seen to catch it does so again, so what was blamed may be
-		// another test's doing.
-		kept, gone := c.split(c.trusted(f.ID, slices.Sorted(maps.Keys(hidden))))
-		found, err := c.ask(ctx, f, append(kept, gone...), true, nil)
-		if err != nil {
-			return err
-		}
+	// Nothing seen to catch it does so again for sure, so what was blamed may
+	// be another test's doing.
+	found, err := c.askHidden(ctx, f, hidden, weak != nil)
+	if err != nil {
+		return err
+	}
+	if weak = cmp.Or(weak, found); found != nil && !found.Weak {
 		weak = found
 	}
 	if weak != nil {
 		take(weak)
 		return nil
 	}
-	// It was caught once, so a test that did stays, trusted or not.
+	// It was caught once, so a test that did stays, trusted or not, and so
+	// does each that may fail it only together with others.
 	f.Unrepeated = true
 	if kept, gone := c.split(f.catchers()); len(kept) == 0 {
 		c.putBack(gone[0], f)
 	}
+	for t := range hidden {
+		c.putBack(t, f)
+	}
 	return nil
+}
+
+// askHidden asks each hidden test alone. Where a weak proof stands already,
+// it does so only if they fail together.
+func (c *choice) askHidden(ctx context.Context, f *FaultResult, hidden map[int]bool, weak bool) (*Proof, error) {
+	kept, gone := c.split(c.trusted(f.ID, slices.Sorted(maps.Keys(hidden))))
+	tests := append(kept, gone...)
+	if weak && len(tests) > 0 {
+		v, err := c.m.try(ctx, c.p, []int{f.ID}, tests, 1)
+		if err != nil || v.clean() {
+			return nil, err
+		}
+	}
+	return c.ask(ctx, f, tests, true, func(int) bool { return false })
 }
 
 // search looks for f's proof among the tests seen to catch it; stalls says a
 // hang is one too. A process some test fails or ends says nothing sure of the
-// others in it: those it adds to hidden.
+// others in it: those it adds to hidden, with those no process let answer.
 func (c *choice) search(ctx context.Context, f *FaultResult, stalls bool, hidden map[int]bool) (*Proof, error) {
 	known := c.trusted(f.ID, f.catchers())
 	var others []int
@@ -320,13 +337,13 @@ func (c *choice) search(ctx context.Context, f *FaultResult, stalls bool, hidden
 			}
 			caught = func(t int) bool { return v.killers[t] != nil || stalls && slices.Contains(v.hung, t) }
 			tests = slices.DeleteFunc(slices.Clone(tests), func(t int) bool {
-				if caught(t) || slices.Contains(v.unrun, t) {
+				if caught(t) {
 					return false
 				}
 				if !v.clean() {
 					hidden[t] = true
 				}
-				return true
+				return !slices.Contains(v.unrun, t)
 			})
 		}
 		found, err := c.ask(ctx, f, tests, stalls, caught)
@@ -340,11 +357,16 @@ func (c *choice) search(ctx context.Context, f *FaultResult, stalls bool, hidden
 
 // ask runs each test alone until one proves f, answering a weak proof where
 // no other is. One that caught says has caught f before and does not now has
-// slipped.
+// slipped; one that has not must catch it twice, or load could prove a fault.
 func (c *choice) ask(ctx context.Context, f *FaultResult, tests []int, stalls bool, caught func(t int) bool) (*Proof, error) {
 	var weak *Proof
 	for _, t := range tests {
 		catches, refused, err := c.m.alone(ctx, c.p, f.ID, t, stalls)
+		seen := caught(t)
+		if catches && !seen && err == nil {
+			seen = true
+			catches, refused, err = c.m.alone(ctx, c.p, f.ID, t, stalls)
+		}
 		switch {
 		case err != nil:
 			return nil, err
@@ -352,7 +374,7 @@ func (c *choice) ask(ctx context.Context, f *FaultResult, tests []int, stalls bo
 			return &Proof{Test: t, Hang: stalls}, nil
 		case catches:
 			weak = cmp.Or(weak, &Proof{Test: t, Hang: stalls, Weak: true})
-		case caught != nil && caught(t):
+		case seen:
 			c.slip(t)
 		}
 	}
