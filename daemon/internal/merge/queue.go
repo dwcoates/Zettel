@@ -851,6 +851,11 @@ func (o *orchestrator) reorderFailed(log dlog.Logger, r reordering, fields dlog.
 	return err
 }
 
+// errMergeHandedOn is what dequeue answers for a merge a suspension handed to
+// another daemon or the next boot (suspension.handedOn): that owner ends or
+// requeues it, and this daemon does nothing more with it.
+var errMergeHandedOn = errors.New("whoever it was handed on to owns it from here, and abandons it there")
+
 // dequeue takes one workspace's merge out, whatever it is doing. A merge still
 // WAITING (or only requested) leaves its queue; a merge that is RUNNING is
 // ABANDONED through the one release path. Before this a dequeue only ever dropped the queue
@@ -866,7 +871,7 @@ func (o *orchestrator) reorderFailed(log dlog.Logger, r reordering, fields dlog.
 // the abandonment is left for its take-back (AdoptWorkspace), which drops the
 // merge instead of resuming it -- unless the suspension hands the merge to
 // another daemon or the next boot, which owns it from then on, so the
-// abandonment is refused.
+// abandonment is refused with errMergeHandedOn.
 func (o *orchestrator) dequeue(ctx context.Context, ws ids.WorkspaceID, cause AbandonCause) error {
 	const op = "daemon.merge.abandon"
 	o.mu.Lock()
@@ -886,7 +891,7 @@ func (o *orchestrator) dequeue(ctx context.Context, ws ids.WorkspaceID, cause Ab
 		}
 		if !why.takenBack() {
 			o.mu.Unlock()
-			err := fmt.Errorf("merge: the merge of %s was taken by %s, which owns it from here; it is abandoned there", ws, why.by)
+			err := fmt.Errorf("merge: the merge of %s was taken by %s: %w", ws, why.by, errMergeHandedOn)
 			o.log(ctx, ws).Info(op, "refused to abandon a merge a suspension handed on; it is abandoned where it went", dlog.Context{
 				"workspace": string(ws), "cause": string(cause), "by": why.by, "error": err.Error()})
 			return err
