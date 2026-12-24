@@ -390,6 +390,10 @@ returning the SHA string (or the sentinel \"unknown\" when undetermined)."
 ;; daemon's metrics; startup.el, stall.el and elisp-build.el queue into it.
 (zettel-workspace--load-module "latency-report")
 (zettel-workspace--load-module "open-latency")
+
+;; create-prompt-report.el tells the daemon a create prompt opened or closed;
+;; verbs.el, loaded later, opens every create prompt through it.
+(zettel-workspace--load-module "create-prompt-report")
 ;; stale-sink.el asks the daemon whether a registered workspace whose
 ;; directory is gone is still open, and warns only then.
 (zettel-workspace--load-module "stale-sink")

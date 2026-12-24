@@ -128,6 +128,7 @@
 (declare-function zettel-workspace-rpc-interrupt "zettel-workspace-rpc" (conn request &rest keys))
 (declare-function zettel-workspace-rpc-create-workspace "zettel-workspace-rpc" (conn request &rest keys))
 (declare-function zettel-workspace-rpc-validate-workspace-name-sync "zettel-workspace-rpc" (conn request &optional timeout))
+(declare-function zettel-workspace-create-prompt-report-with "create-prompt-report" (repository create))
 (declare-function zettel-workspace-rpc-list-creation-models-sync "zettel-workspace-rpc" (conn request &optional timeout))
 (declare-function zettel-workspace-mutation-progress-new-op-id "mutation-progress" ())
 (declare-function zettel-workspace-mutation-progress-register "mutation-progress" (op-id &rest callbacks))
@@ -1433,7 +1434,7 @@ state."
                                              &key initial-prompt name
                                              prompt context
                                              owner fork-of model priority
-                                             allow-ungated conn resent)
+                                             allow-ungated create-prompt conn resent)
   "Create a workspace in REPOSITORY under FORM.
 FORM is the creation form's BARE ARM KEYWORD -- `:standard' or
 `:one-shot' -- and that arm's own fields ride as keyword arguments beside
@@ -1462,6 +1463,9 @@ copies; without it the context is fresh.  The editor makes a child only
 as a fork of its owner, which lands itself and so carries no owner
 notice.  MODEL, PRIORITY (a bare level keyword) and ALLOW-UNGATED are the
 remaining creation facts and are omitted when nil.
+CREATE-PROMPT is the id of the create prompt this create ends, whose
+naming call the daemon made ready
+\(`zettel-workspace-create-prompt-report-with\=').
 
 A DAEMON HANDING OVER CREATES NOTHING NEW (creategate): it refuses with
 `transferring_away' naming its successor, and the same create is sent
@@ -1510,6 +1514,7 @@ and the new workspace's tab arrives through the roster push."
            :model model
            :priority (zettel-workspace-verbs--level-arm priority)
            :allow-ungated allow-ungated
+           :create-prompt create-prompt
            :op-id op-id)
      :op "create"
      :on-accepted
@@ -3119,6 +3124,18 @@ A blank PROMPT stays as it is, so a blank initial prompt still sends none."
         prompt
       (concat preamble prompt))))
 
+(defun zettel-workspace-verbs--read-initial-prompt (command repository)
+  "Read the prompt COMMAND opens a new workspace of REPOSITORY with.
+The question names the repository.  A blank answer is nil: the workspace
+starts with no prompt."
+  (let ((prompt (zettel-workspace-verbs--read-for
+                 command 'prompt
+                 (lambda () (zettel-workspace-verbs--read-prompt
+                             (format "Initial prompt (%s): "
+                                     (zettel-workspace-verbs--repository-name repository))
+                             nil t)))))
+    (unless (string-empty-p (string-trim prompt)) prompt)))
+
 (defun zettel-workspace-verbs--create-standard (command repository-fn pick-model)
   "Create a standard TOP-LEVEL workspace for COMMAND from a prompt.
 The repository is what REPOSITORY-FN answers, the model is asked for next
@@ -3141,20 +3158,19 @@ recorded before the abandonment propagates."
   (let* ((repository (zettel-workspace-verbs--read-for command 'repository repository-fn))
          (model (and pick-model
                      (zettel-workspace-verbs--read-for
-                      command 'model (lambda () (zettel-workspace-verbs--read-model repository)))))
-         (prompt (zettel-workspace-verbs--read-for
-                  command 'prompt
-                  (lambda () (zettel-workspace-verbs--read-prompt
-                                  (format "Initial prompt (%s): "
-                                          (zettel-workspace-verbs--repository-name repository))
-                                  nil t)))))
-    (zettel-workspace--info zettel-workspace-verbs--create-log-scope
-                      "elisp.verbs.create-standard command={command} model={model}" :command command :model (prin1-to-string model))
-    (zettel-workspace-verb-create
-     repository :standard
-     :initial-prompt (unless (string-empty-p (string-trim prompt))
-                       (zettel-workspace-verbs--with-learn-chat-preamble prompt))
-     :model model)))
+                      command 'model (lambda () (zettel-workspace-verbs--read-model repository))))))
+    (zettel-workspace-create-prompt-report-with
+     repository
+     (lambda (create-prompt)
+       (let ((prompt (zettel-workspace-verbs--read-initial-prompt command repository)))
+         (zettel-workspace--info zettel-workspace-verbs--create-log-scope
+                           "elisp.verbs.create-standard command={command} model={model}" :command command :model (prin1-to-string model))
+         (zettel-workspace-verb-create
+          repository :standard
+          :initial-prompt (and prompt (zettel-workspace-verbs--with-learn-chat-preamble prompt))
+          :create-prompt (and prompt create-prompt)
+          :model model)
+         prompt)))))
 
 (defun zettel-workspace-create-workspace ()
   "Create a workspace in Zettel\='s repository from a prompt (`SPC TAB n\=').
@@ -3255,26 +3271,27 @@ recorded before the abandonment propagates."
                  (zettel-workspace-verbs--read-for
                   command 'name
                   (lambda () (zettel-workspace-verbs--read-name repository "a named fork IS its name")))))
-         (prompt (unless static
-                   (zettel-workspace-verbs--read-for
-                    command 'prompt
-                    (lambda () (zettel-workspace-verbs--read-prompt
-                                    (format "Initial prompt (%s): "
-                                            (zettel-workspace-verbs--repository-name repository))
-                                    nil t)))))
-         (source (zettel-workspace-verbs--ref (zettel-workspace-verbs--target-ws nil "Fork workspace: "))))
-    (zettel-workspace--info zettel-workspace-verbs--create-log-scope "elisp.verbs.create-fork mode={mode} into-primary={into_primary}"
-                      :mode mode :into_primary (and into-primary t))
-    (apply #'zettel-workspace-verb-create
-           repository :standard
-           (append
-            (if into-primary
-                (list :fork-of source)
-              (list :owner source :fork-of source))
-            (if static
-                (list :name name)
-              (list :initial-prompt
-                    (unless (string-empty-p (string-trim prompt)) prompt)))))))
+         (create (lambda (&rest opening)
+                   (let ((source (zettel-workspace-verbs--ref (zettel-workspace-verbs--target-ws nil "Fork workspace: "))))
+                     (zettel-workspace--info zettel-workspace-verbs--create-log-scope "elisp.verbs.create-fork mode={mode} into-primary={into_primary}"
+                                       :mode mode :into_primary (and into-primary t))
+                     (apply #'zettel-workspace-verb-create
+                            repository :standard
+                            (append
+                             (if into-primary
+                                 (list :fork-of source)
+                               (list :owner source :fork-of source))
+                             opening))))))
+    (if static
+        (funcall create :name name)
+      (zettel-workspace-create-prompt-report-with
+       repository
+       ;; A FORK SENT BLANK IS NAMED TOO, from the conversation it continues.
+       (lambda (create-prompt)
+         (funcall create
+                  :initial-prompt (zettel-workspace-verbs--read-initial-prompt command repository)
+                  :create-prompt create-prompt)
+         t)))))
 
 (defun zettel-workspace-fork-workspace-into-primary ()
   "Fork the current conversation into a TOP-LEVEL workspace (`SPC TAB f\=').
@@ -3628,26 +3645,31 @@ repository says so before the commission is typed."
                       (lambda ()
                         (let ((zettel-workspace-verbs--model-default
                                zettel-workspace-verbs--oneshot-default-model))
-                          (zettel-workspace-verbs--read-model repository))))))
-         (prompt (zettel-workspace-verbs--read-for
-                  command 'prompt
-                  (lambda ()
-                    (zettel-workspace-verbs--read-required-prompt
-                     (if about
-                         (format "One-shot fix for %s (%s): " about repository-name)
-                       (format "One-shot (%s): " repository-name))
-                     "a one-shot IS its prompt"
-                     (zettel-workspace-verbs--oneshot-history-file)
-                     t))))
-         (context (and about (zettel-workspace-verbs--ref about))))
-    (zettel-workspace--info zettel-workspace-verbs--create-log-scope
-                      "elisp.verbs.create-one-shot mode=dynamic model={model} context={context}"
-                      :model (prin1-to-string model) :context (prin1-to-string about))
-    (zettel-workspace-verb-create
-     repository :one-shot
-     :prompt (zettel-workspace-verbs--with-learn-chat-preamble prompt)
-     :context context
-     :model model)))
+                          (zettel-workspace-verbs--read-model repository)))))))
+    (zettel-workspace-create-prompt-report-with
+     repository
+     (lambda (create-prompt)
+       (let ((prompt (zettel-workspace-verbs--read-for
+                      command 'prompt
+                      (lambda ()
+                        (zettel-workspace-verbs--read-required-prompt
+                         (if about
+                             (format "One-shot fix for %s (%s): " about repository-name)
+                           (format "One-shot (%s): " repository-name))
+                         "a one-shot IS its prompt"
+                         (zettel-workspace-verbs--oneshot-history-file)
+                         t))))
+             (context (and about (zettel-workspace-verbs--ref about))))
+         (zettel-workspace--info zettel-workspace-verbs--create-log-scope
+                           "elisp.verbs.create-one-shot mode=dynamic model={model} context={context}"
+                           :model (prin1-to-string model) :context (prin1-to-string about))
+         (zettel-workspace-verb-create
+          repository :one-shot
+          :prompt (zettel-workspace-verbs--with-learn-chat-preamble prompt)
+          :context context
+          :create-prompt create-prompt
+          :model model)
+         t)))))
 
 ;;;; ---- A fixed repository on the roster ---------------------------------
 

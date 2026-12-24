@@ -106,6 +106,9 @@ would abort the very branch a test is asserting."
     ("ValidateWorkspaceName" zettel-workspace-rpc-validate-workspace-name
      zettel-workspace-wire-encode-validate-workspace-name-request
      zettel-workspace-wire-decode-validate-workspace-name-response)
+    ("ReportCreatePrompt" zettel-workspace-rpc-report-create-prompt
+     zettel-workspace-wire-encode-report-create-prompt-request
+     zettel-workspace-wire-decode-report-create-prompt-response)
     ("ListCreationModels" zettel-workspace-rpc-list-creation-models
      zettel-workspace-wire-encode-list-creation-models-request
      zettel-workspace-wire-decode-list-creation-models-response)

@@ -252,6 +252,8 @@ answers a bare success, which is what almost every verb's success is."
                  (zettel-workspace-test-verbs--stub :interrupt))
                 ((symbol-function 'zettel-workspace-rpc-create-workspace)
                  (zettel-workspace-test-verbs--stub :create))
+                ((symbol-function 'zettel-workspace-rpc-report-create-prompt)
+                 (zettel-workspace-test-verbs--stub :report-create-prompt))
                 ((symbol-function 'zettel-workspace-rpc-register-repository)
                  (zettel-workspace-test-verbs--stub :register-repository))
                 ((symbol-function 'zettel-workspace-rpc-forget-repository)
@@ -4428,6 +4430,70 @@ project landed on."
             :switched zettel-workspace-test-verbs--tab-switched
             :requested zettel-workspace-test-verbs--switch-requests
             :pending zettel-workspace-verbs--pending-landing))))
+
+(defun zettel-workspace-test-verbs--prompt-reports ()
+  "Return the create prompt reports sent, oldest first, as (ID . ARM)."
+  (cl-loop for (op . request) in (reverse zettel-workspace-test-verbs--sent)
+           when (eq op :report-create-prompt)
+           collect (cons (plist-get request :prompt) (plist-get (plist-get request :event) :arm))))
+
+(ert-deftest zettel-workspace-verbs-a-prompted-create-names-the-prompt-it-opened ()
+  "Every create that reads a prompt reports it open and names it in the create."
+  (dolist (command '(zettel-workspace-create-workspace
+                     zettel-workspace-fork-workspace
+                     zettel-workspace-fork-workspace-into-primary
+                     zettel-workspace-create-oneshot))
+    (zettel-workspace-test-verbs--with (zettel-workspace-test-verbs--created)
+      (zettel-workspace-test-verbs--with-create-commands
+        ;; Act.
+        (funcall command)
+        ;; Assert.
+        (let ((id (plist-get (zettel-workspace-test-verbs--request :create) :create-prompt)))
+          (should id)
+          (should (equal (zettel-workspace-test-verbs--prompt-reports) (list (cons id :opened)))))))))
+
+(ert-deftest zettel-workspace-verbs-a-named-fork-reports-no-prompt ()
+  "A named fork needs no naming call, so it reports and names no prompt."
+  (zettel-workspace-test-verbs--with (zettel-workspace-test-verbs--created)
+    (zettel-workspace-test-verbs--with-create-commands
+      ;; Act.
+      (zettel-workspace-fork-workspace-static)
+      ;; Assert.
+      (should-not (zettel-workspace-test-verbs--prompt-reports))
+      (should-not (plist-get (zettel-workspace-test-verbs--request :create) :create-prompt)))))
+
+(ert-deftest zettel-workspace-verbs-a-blank-create-closes-its-prompt ()
+  "A plain create sent blank has nothing to name: its prompt is closed."
+  (zettel-workspace-test-verbs--with (zettel-workspace-test-verbs--created)
+    (zettel-workspace-test-verbs--with-create-commands
+      (cl-letf (((symbol-function 'zettel-workspace-verbs--read-prompt) (lambda (&rest _) "  ")))
+        ;; Act.
+        (zettel-workspace-create-workspace))
+      ;; Assert.
+      (should (equal (mapcar #'cdr (zettel-workspace-test-verbs--prompt-reports)) '(:opened :closed)))
+      (should-not (plist-get (zettel-workspace-test-verbs--request :create) :create-prompt)))))
+
+(ert-deftest zettel-workspace-verbs-a-blank-fork-keeps-its-prompt ()
+  "A fork sent blank is named from its conversation, so its create names the prompt."
+  (zettel-workspace-test-verbs--with (zettel-workspace-test-verbs--created)
+    (zettel-workspace-test-verbs--with-create-commands
+      (cl-letf (((symbol-function 'zettel-workspace-verbs--read-prompt) (lambda (&rest _) "")))
+        ;; Act.
+        (zettel-workspace-fork-workspace))
+      ;; Assert.
+      (should (equal (mapcar #'cdr (zettel-workspace-test-verbs--prompt-reports)) '(:opened)))
+      (should (plist-get (zettel-workspace-test-verbs--request :create) :create-prompt)))))
+
+(ert-deftest zettel-workspace-verbs-an-abandoned-create-closes-its-prompt ()
+  "Quitting the prompt sends no create, reports it closed, and still quits."
+  (zettel-workspace-test-verbs--with nil
+    (zettel-workspace-test-verbs--with-create-commands
+      (cl-letf (((symbol-function 'zettel-workspace-verbs--read-prompt) (lambda (&rest _) (signal 'quit nil))))
+        ;; Act.
+        (should (eq 'quit (condition-case nil (zettel-workspace-create-workspace) (quit 'quit)))))
+      ;; Assert.
+      (should-not (zettel-workspace-test-verbs--request :create))
+      (should (equal (mapcar #'cdr (zettel-workspace-test-verbs--prompt-reports)) '(:opened :closed))))))
 
 (ert-deftest zettel-workspace-verbs-dynamic-create-stands-still ()
   "`SPC TAB n' leaves the user where they are once its tab arrives."

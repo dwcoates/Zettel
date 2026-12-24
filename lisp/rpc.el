@@ -519,6 +519,14 @@ answer.")
 A read: the success\='s verdict is `legal\=' or the create\='s own
 `invalid_name\=' shape, so the rule lives in the daemon alone.")
 
+(zettel-workspace-rpc--defverb zettel-workspace-rpc-report-create-prompt
+  "ReportCreatePrompt"
+  zettel-workspace-wire-encode-report-create-prompt-request
+  zettel-workspace-wire-decode-report-create-prompt-response
+  "Tell the daemon a create prompt opened, or closed with nothing to name.
+The daemon starts the naming call\='s process while the user types.  A hint:
+the create is named either way.")
+
 (zettel-workspace-rpc--defverb zettel-workspace-rpc-list-creation-models
   "ListCreationModels"
   zettel-workspace-wire-encode-list-creation-models-request

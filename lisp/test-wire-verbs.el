@@ -129,7 +129,8 @@ names its requester and outcome as well, so the request tests read
     ("zettel/v1/endpoint_session_health.pb.go" "SessionHealthResponse")
     ("zettel/v1/endpoint_register_repository.pb.go" "RegisterRepositoryResponse")
     ("zettel/v1/endpoint_forget_repository.pb.go" "ForgetRepositoryResponse")
-    ("zettel/v1/endpoint_list_creation_models.pb.go" "ListCreationModelsResponse"))
+    ("zettel/v1/endpoint_list_creation_models.pb.go" "ListCreationModelsResponse")
+    ("zettel/v1/endpoint_report_create_prompt.pb.go" "ReportCreatePromptResponse"))
   "Every response whose result oneof this codec decodes, with its binding.")
 
 
@@ -728,6 +729,58 @@ asked to stand."
         (should (equal (zettel-workspace-wire-decode-workspace-transcript-last-model '((name . "opus")))
                        '(:name "stub")))
         (should (equal seen '((name . "opus"))))))))
+
+;;;; ---- ReportCreatePrompt -----------------------------------------------
+
+(ert-deftest zettel-workspace-test-wire-verbs-report-create-prompt-opened ()
+  "An opening carries the prompt's id and the repository of its create."
+  (zettel-workspace-test-wire-verbs--with-common
+    (should (equal (zettel-workspace-wire-encode-report-create-prompt-request
+                    '(:prompt "p-1" :event (:arm :opened :value (:id "repo-1" :dir "/r"))))
+                   '((prompt . ((id . "p-1")))
+                     (opened . ((repository . ((id . "repo-1") (dir . "/r"))))))))))
+
+(ert-deftest zettel-workspace-test-wire-verbs-report-create-prompt-closed ()
+  "A closing carries the prompt's id and an empty arm."
+  (zettel-workspace-test-wire-verbs--with-common
+    (should (equal (zettel-workspace-wire-encode-report-create-prompt-request '(:prompt "p-1" :event (:arm :closed)))
+                   '((prompt . ((id . "p-1"))) (closed))))))
+
+(ert-deftest zettel-workspace-test-wire-verbs-report-create-prompt-incomplete ()
+  "A report with no prompt, no event or no repository errors before send."
+  (zettel-workspace-test-wire-verbs--with-common
+    (dolist (request '((:event (:arm :closed))
+                       (:prompt "" :event (:arm :closed))
+                       (:prompt "p-1")
+                       (:prompt "p-1" :event (:arm :opened))))
+      (should-error (zettel-workspace-wire-encode-report-create-prompt-request request)
+                    :type 'zettel-workspace-wire-error))))
+
+(ert-deftest zettel-workspace-test-wire-verbs-report-create-prompt-taken ()
+  "The success arm decodes empty."
+  (zettel-workspace-test-wire-verbs--with-common
+    (should (equal (zettel-workspace-wire-decode-report-create-prompt-response
+                    (zettel-workspace-test-wire-verbs--parse "{\"success\":{}}"))
+                   '(:arm :success :value nil)))))
+
+(ert-deftest zettel-workspace-test-wire-verbs-report-create-prompt-unknown-repository ()
+  "The error arm decodes its one cause."
+  (zettel-workspace-test-wire-verbs--with-common
+    (should (equal (zettel-workspace-wire-decode-report-create-prompt-response
+                    (zettel-workspace-test-wire-verbs--parse "{\"error\":{\"unknownRepository\":{}}}"))
+                   '(:arm :error :value (:cause (:arm :unknown-repository :value nil)))))))
+
+(ert-deftest zettel-workspace-test-wire-verbs-create-carries-its-create-prompt ()
+  "A create from a reported prompt names it, and any other has no such field."
+  (zettel-workspace-test-wire-verbs--with-common
+    (let ((request '(:repository (:id "repo-1" :dir "/r")
+                     :form (:arm :standard :value (:relationship (:arm :peer)))
+                     :requester (:arm :user) :context-origin (:arm :fresh))))
+      (should (equal (alist-get 'createPrompt
+                                (zettel-workspace-wire-encode-create-workspace-request
+                                 (append request '(:create-prompt "p-1"))))
+                     '((id . "p-1"))))
+      (should-not (assq 'createPrompt (zettel-workspace-wire-encode-create-workspace-request request))))))
 
 ;;;; ---- ListCreationModels ----------------------------------------------
 
