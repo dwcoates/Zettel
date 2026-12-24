@@ -6,13 +6,15 @@ import (
 	"time"
 )
 
-// clock is a manual clock the monitor reads.
-type clock struct{ at time.Time }
+// manualClock is a manual clock the monitor reads.
+type manualClock struct{ at time.Time }
 
-func (c *clock) now() time.Time { return c.at }
+func (c *manualClock) now() time.Time { return c.at }
 
 // to moves the clock to MS milliseconds past its start.
-func (c *clock) to(start time.Time, ms int) { c.at = start.Add(time.Duration(ms) * time.Millisecond) }
+func (c *manualClock) to(start time.Time, ms int) {
+	c.at = start.Add(time.Duration(ms) * time.Millisecond)
+}
 
 const period = 250 * time.Millisecond
 
@@ -72,7 +74,7 @@ func TestSinceMeasuresTheStallInItsWindow(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			// Arrange
 			start := time.Unix(1000, 0)
-			c := &clock{at: start}
+			c := &manualClock{at: start}
 			m := New(period, c.now)
 			var mark Mark
 			for _, s := range tt.steps {
@@ -100,7 +102,7 @@ func TestSinceMeasuresTheStallInItsWindow(t *testing.T) {
 func TestFollowObservesEachTickUntilItsContextEnds(t *testing.T) {
 	// Arrange
 	start := time.Unix(1000, 0)
-	c := &clock{at: start}
+	c := &manualClock{at: start}
 	m := New(period, c.now)
 	mark := m.Mark()
 	ticks := make(chan time.Time)

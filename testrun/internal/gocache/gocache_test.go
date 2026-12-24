@@ -19,19 +19,19 @@ import (
 // now is when every guard test reads the clock first.
 var now = time.Date(2026, 11, 10, 10, 51, 0, 0, time.UTC)
 
-// clock reads now until a trim moves it on.
-type clock struct {
+// manualClock reads now until a trim moves it on.
+type manualClock struct {
 	mu sync.Mutex
 	t  time.Time
 }
 
-func (c *clock) Now() time.Time {
+func (c *manualClock) Now() time.Time {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	return c.t
 }
 
-func (c *clock) advance(d time.Duration) {
+func (c *manualClock) advance(d time.Duration) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	c.t = c.t.Add(d)
@@ -44,7 +44,7 @@ const trimTook = 19 * time.Second
 // cmd/go does: its start time, once the walk completes.
 type fixture struct {
 	g      *Guard
-	clk    *clock
+	clk    *manualClock
 	trims  *int
 	out    *bytes.Buffer
 	errOut *bytes.Buffer
@@ -56,7 +56,7 @@ func newFixture(t *testing.T, record *string) fixture {
 	if record != nil {
 		writeRecord(t, dir, *record)
 	}
-	clk := &clock{t: now}
+	clk := &manualClock{t: now}
 	trims := new(int)
 	out, errOut := &bytes.Buffer{}, &bytes.Buffer{}
 	g := &Guard{
@@ -326,7 +326,7 @@ func TestDir(t *testing.T) {
 // cmdGoTrim is a fake trim that declines as cmd/go does: it walks the cache
 // and writes a fresh record only when the record is missing, unreadable, a
 // day old or an hour ahead.
-func cmdGoTrim(clk *clock, trims *int) func(context.Context, string) error {
+func cmdGoTrim(clk *manualClock, trims *int) func(context.Context, string) error {
 	return func(_ context.Context, d string) error {
 		path := filepath.Join(d, TrimFile)
 		if data, err := os.ReadFile(path); err == nil {
