@@ -39,10 +39,12 @@ import (
 // kept in wsm and handed back on the next shim's request, so claude.ai lists
 // one session for the workspace rather than one per shim.
 //
-// ONE GATE PER WORKSPACE. Every read of the mode that a send acts on, and the
-// send, happen under the workspace's remote-control gate, so a change racing a
-// bring-up cannot leave the shim in the mode before it: whichever sends last
-// read the mode the other wrote.
+// ONE GATE PER WORKSPACE. Every read of the mode that a SetSessionRemoteControl
+// acts on, and the send, happen under the workspace's remote-control gate, so
+// two changes cannot leave the shim in the older one. A StartSession is composed
+// outside the gate: it states when it read the mode
+// (remote_control_read_at_ms), and the shim orders a change it was asked against
+// that instant.
 
 const (
 	opRemoteControl = "daemon.workspace.remote_control"
@@ -53,8 +55,8 @@ const (
 // connecting its bridge to claude.ai. No measurement of a healthy connect
 // exists yet (the bridge is new), so it is sized at half of
 // DefaultStartSessionBound, the window for the vendor work a start covers. The
-// shim bounds its own vendor call at the same window and records its took_ms,
-// so the bound is re-sized from those records. An overrun is the refusal path:
+// shim reports its own vendor call overdue at the same window and records its
+// took_ms, so the bound is re-sized from those records. An overrun is the refusal path:
 // logged at ERROR.
 const RemoteControlBound = 30 * time.Second
 
@@ -252,7 +254,7 @@ type BridgeKeeper struct {
 
 // OnRemoteControlBridged records BRIDGE for WS.
 func (k BridgeKeeper) OnRemoteControlBridged(ws ids.WorkspaceID, bridge string) {
-	log := k.Log.Global().With(dlog.Context{"workspace": string(ws)})
+	log := k.Log.Global().With(dlog.Context{dlog.KeyWorkspaceID: string(ws)})
 	if keepBridgeSession(context.Background(), log, k.DB, ws, bridge) {
 		log.Debug(opRemoteControl, "kept the bridge session the shim announced", dlog.Context{"bridge_session_id": bridge})
 	}

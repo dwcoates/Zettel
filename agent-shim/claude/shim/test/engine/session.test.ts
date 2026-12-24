@@ -24823,15 +24823,14 @@ describe("handing the session to another shim", () => {
       expect([reloads(first), reloads(next)]).toEqual(want);
     });
 
-    it("announces the bridge the child still has on, for the daemon that watches this shim", async () => {
+    it("tells a watcher of this shim the bridge the child still has on", async () => {
       const first = await holding();
       await first.engine.setSessionRemoteControl(create(shimv1.SetSessionRemoteControlRequestSchema, { enabled: true, name: "parser-fix" }));
       const next = successorOf(first);
 
-      const announced = await announcedBridges(next, async () => {
-        await next.engine.startSession(attachRequest(await letGoOf(first)));
-        await drainTurns();
-      });
+      await next.engine.startSession(attachRequest(await letGoOf(first)));
+      await drainTurns();
+      const announced = await announcedBridges(next, async () => undefined);
 
       expect(announced).toEqual(["bridge-1"]);
     });
@@ -25052,6 +25051,33 @@ describe("stating that a summary's vendor process is up", () => {
 async function announcedBridges(h: Harness, act: () => Promise<void>): Promise<string[]> {
   return pushedUpdates(h, (update) => (update.case === "remoteControlBridged" ? update.value.bridgeSessionId : undefined), act);
 }
+
+describe("a Remote Control change asked while the vendor process is being replaced", () => {
+  it("waits for the replacement and is put on it, never on the process being closed", async () => {
+    // Arrange: a rewind owed by a keep-alive replaces the process at the next prompt.
+    const h = harness();
+    await started(h);
+    await realTurn(h, "turn-0", [assistantMessage("real-uuid")]);
+    await keepaliveTurn(h, []);
+    const first = h.queries[0]?.query;
+    if (first === undefined) throw new Error("the session opened no query");
+    const close = first.close.bind(first);
+    let asking: Promise<shimv1.SetSessionRemoteControlResponse> | undefined;
+    vi.spyOn(first, "close").mockImplementation(() => {
+      asking ??= h.engine.setSessionRemoteControl(
+        create(shimv1.SetSessionRemoteControlRequestSchema, { enabled: true, name: "parser-fix" }),
+      );
+      close();
+    });
+
+    // Act
+    await realPrompt(h, "turn-1");
+    await asking;
+
+    // Assert
+    expect([first.remoteControlCalls.length, h.queries.at(-1)?.query.remoteControlCalls.length]).toEqual([0, 1]);
+  });
+});
 
 describe("the Remote Control a StartSession states", () => {
   const RECONNECT = "Couldn't reconnect to your Remote Control session.";

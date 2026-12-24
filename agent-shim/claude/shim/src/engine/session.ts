@@ -110,7 +110,6 @@ import type {
   ModelInfoLike,
   SlashCommandLike,
 } from "../sdk/types.js";
-import { withinBound } from "./bound.js";
 import { askOutranksStart } from "./outranks.js";
 import { RemoteControl, type RemoteControlRequest } from "./remote-control.js";
 import { classifyReplay, isReplay, OwnSends } from "./replays.js";
@@ -6701,6 +6700,35 @@ export function createEngine(deps: EngineDeps): SessionEngine {
         sessionFault({ kind: "vendorQueryFailed" }, MODEL_CATALOG_COMPONENT, `supportedModels failed: ${detail}`),
       );
     }
+  }
+
+  /**
+   * A control round-trip with a bound, and the BOUND NAMED when it is reached.
+   *
+   * A request that never answers is indistinguishable from a wedged child, and
+   * a reader who is only told "the start failed" cannot tell either from a slow
+   * one — so the refusal says which call and how long it was given.
+   */
+  function withinBound<T>(work: Promise<T>, boundMs: number, call: string): Promise<T> {
+    if (boundMs <= 0) return work;
+    return new Promise<T>((resolve, reject) => {
+      const handle = setTimeout(() => {
+        reject(new BoundExceededError(call, boundMs));
+      }, boundMs);
+      if (typeof (handle as { unref?: () => void }).unref === "function") {
+        (handle as { unref: () => void }).unref();
+      }
+      work.then(
+        (value) => {
+          clearTimeout(handle);
+          resolve(value);
+        },
+        (err: unknown) => {
+          clearTimeout(handle);
+          reject(err instanceof Error ? err : new Error(String(err)));
+        },
+      );
+    });
   }
 
   /** Disarm the pending start: whichever settler won, the losers go. */

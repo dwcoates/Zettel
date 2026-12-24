@@ -36,8 +36,11 @@
  * EVERY BRIDGE IN FORCE IS ANNOUNCED (`bridged`), and its end withdrawn: the
  * daemon keeps the claude.ai session it names.
  *
- * EVERY VENDOR CALL IS BOUNDED ({@link REMOTE_CONTROL_BOUND_MS}), so one the
- * vendor never answers cannot hold the calls behind it.
+ * A VENDOR CALL OVERDUE IS LOUD, NEVER ABANDONED. The vendor offers no cancel,
+ * so a call given up at its bound could still take, leaving a bridge the shim
+ * calls off. One past {@link REMOTE_CONTROL_BOUND_MS} is recorded at ERROR and
+ * still awaited: its answer is what the vendor did, and the calls behind it
+ * keep their order.
  *
  * ONE CALL AT A TIME. Every call to the vendor runs behind the one before it,
  * so an ON and an OFF sent close together reach the vendor in the order they
@@ -47,14 +50,13 @@
  */
 import { bindLog } from "../log.js";
 import type { QueryLike, RemoteControlAnswerLike } from "../sdk/types.js";
-import { withinBound } from "./bound.js";
 
 const LOGGER = bindLog("shim.engine.remote-control", { component: "shim-engine-remote-control", operation: "shim.engine.remote-control" });
 
 /**
- * The bound on one vendor call. It covers the vendor connecting its bridge to
+ * How long one vendor call may take before it is reported overdue. It covers the vendor connecting its bridge to
  * claude.ai, for which no measurement of a healthy connect exists yet: every
- * answer records its took_ms, so the bound is re-sized from those records. The
+ * answer records its took_ms, so the window is re-sized from those records. The
  * daemon's own bound on the rpc is the same window (workspace.RemoteControlBound).
  */
 export const REMOTE_CONTROL_BOUND_MS = 30_000;
@@ -88,6 +90,8 @@ export function bridgeSessionIdOf(answer: RemoteControlAnswerLike | undefined): 
 export class RemoteControl {
   /** The bridge in force: its name and the latest bridge session id. Absent when off. */
   private held: { readonly name: string; readonly bridgeSessionId: string } | undefined;
+  /** The vendor process that took the bridge in force. */
+  private on: QueryLike | undefined;
   /** The bridge a start stated that the vendor has not taken yet. */
   private stated: { readonly name: string; readonly reattach?: string } | undefined;
   /** The last call to the vendor, which the next one runs behind. Never rejects. */
@@ -110,6 +114,7 @@ export class RemoteControl {
   /** Record the bridge a session not yet up is to have; the vendor is asked nothing. */
   state(request: RemoteControlRequest): void {
     this.held = undefined;
+    this.on = undefined;
     this.stated = request.enabled
       ? {
           name: request.name,
@@ -150,7 +155,9 @@ export class RemoteControl {
   /**
    * A new vendor process came up: put the held bridge in force on it,
    * re-binding the latest bridge session, or the stated one the vendor has not
-   * taken yet. Answers absence when the bridge is
+   * taken yet. A query that already took the bridge in force is asked nothing
+   * again (a change can reach it before its put-back does). Answers absence
+   * when the bridge is
    * off (nothing is asked of the vendor), and when `live()` says the query was
    * let go before its turn came.
    */
@@ -158,6 +165,7 @@ export class RemoteControl {
     return this.serially(async () => {
       const owed = this.held === undefined ? this.stated : { name: this.held.name, reattach: this.held.bridgeSessionId };
       if (owed === undefined) return undefined;
+      if (this.held !== undefined && this.on === query) return { kind: "on", bridgeSessionId: this.held.bridgeSessionId };
       if (!live()) {
         LOGGER.debug({ why }, "the query a bridge was owed to was let go first; the next query is owed it instead");
         return undefined;
@@ -175,13 +183,12 @@ export class RemoteControl {
     let answer: RemoteControlAnswerLike;
     const askedMs = this.nowMs();
     try {
-      answer = await withinBound(
+      answer = await this.reportingOverdue(
         query.enableRemoteControl(true, name, {
           keepSessionOnExit: true,
           ...(reattach === undefined ? {} : { reattachSessionId: reattach }),
         }),
-        REMOTE_CONTROL_BOUND_MS,
-        "enableRemoteControl",
+        true,
       );
     } catch (err) {
       const detail = err instanceof Error ? err.message : String(err);
@@ -201,6 +208,7 @@ export class RemoteControl {
       return { kind: "refused", detail };
     }
     this.held = { name, bridgeSessionId };
+    this.on = query;
     this.stated = undefined;
     this.bridged(bridgeSessionId);
     LOGGER.info(
@@ -221,7 +229,7 @@ export class RemoteControl {
 
   private async turnOff(query: QueryLike): Promise<RemoteControlOutcome> {
     try {
-      await withinBound(query.enableRemoteControl(false), REMOTE_CONTROL_BOUND_MS, "enableRemoteControl");
+      await this.reportingOverdue(query.enableRemoteControl(false), false);
     } catch (err) {
       const detail = err instanceof Error ? err.message : String(err);
       LOGGER.info(
@@ -232,6 +240,7 @@ export class RemoteControl {
     }
     const was = this.held;
     this.held = undefined;
+    this.on = undefined;
     this.stated = undefined;
     this.bridged(undefined);
     LOGGER.info(
@@ -239,6 +248,22 @@ export class RemoteControl {
       "Remote Control is off: claude.ai can no longer reach this session",
     );
     return { kind: "off" };
+  }
+
+  /** `call`'s own answer, with one ERROR record if it outlasts its bound. */
+  private async reportingOverdue<T>(call: Promise<T>, enabled: boolean): Promise<T> {
+    const overdue = setTimeout(() => {
+      LOGGER.error(
+        { enabled, bound_ms: REMOTE_CONTROL_BOUND_MS },
+        "the vendor has not answered a Remote Control change within its bound; the changes behind it wait for its answer",
+      );
+    }, REMOTE_CONTROL_BOUND_MS);
+    overdue.unref?.();
+    try {
+      return await call;
+    } finally {
+      clearTimeout(overdue);
+    }
   }
 
   /** Run `call` behind every call made before it; a call's failure never blocks the next. */
@@ -256,7 +281,8 @@ export class RemoteControl {
   /** Take over the state {@link carry} answered in the shim before this one. */
   adopt(carried: ReturnType<RemoteControl["carry"]>): void {
     ({ held: this.held, stated: this.stated } = carried);
-    // THIS SHIM ANNOUNCES IT TOO: its stream has stated nothing yet.
+    // The level carried with the pushes is not sent again; this states it when
+    // the shim before this one never announced it.
     if (this.held !== undefined) this.bridged(this.held.bridgeSessionId);
   }
 }

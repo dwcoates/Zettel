@@ -383,27 +383,64 @@ describe("RemoteControl announcements", () => {
   });
 });
 
-describe("the bound on a vendor bridge call", () => {
+describe("a vendor bridge call past its bound", () => {
+  /** A query whose next bridge call is answered only when `answer` is called. */
+  function slowQuery(): { query: ScriptedQuery; answer: () => void } {
+    const query = new ScriptedQuery();
+    let answer: () => void = () => undefined;
+    query.enableRemoteControl = () =>
+      new Promise((resolve) => {
+        answer = () => resolve({ bridge_session_id: "bridge-slow" });
+      });
+    return { query, answer: () => answer() };
+  }
+
   it.each([
-    { name: "an on", request: ON },
-    { name: "an off", request: OFF },
-  ])("refuses $name the vendor never answers, and lets the next call through", async ({ request }) => {
+    { name: "an on", request: ON, kind: "on" },
+    { name: "an off", request: OFF, kind: "off" },
+  ])("records $name once at ERROR and still takes its late answer, in order", async ({ request, kind }) => {
     // Arrange
     vi.useFakeTimers();
+    const written = vi.spyOn(process.stderr, "write").mockImplementation(() => true);
     try {
       const control = new RemoteControl();
-      const hung = new ScriptedQuery();
-      hung.enableRemoteControl = () => new Promise(() => undefined);
-      const first = control.set(hung, request);
-      const second = control.set(new ScriptedQuery(), ON);
+      const slow = slowQuery();
+      const next = new ScriptedQuery();
+      const first = control.set(slow.query, request);
+      const second = control.set(next, ON);
+      await vi.advanceTimersByTimeAsync(REMOTE_CONTROL_BOUND_MS * 2);
+      const overdue = written.mock.calls.filter(([chunk]) => String(chunk).includes("within its bound")).length;
+      const askedWhileWaiting = next.remoteControlCalls.length;
 
       // Act
-      await vi.advanceTimersByTimeAsync(REMOTE_CONTROL_BOUND_MS);
+      slow.answer();
 
       // Assert
-      expect([(await first).kind, (await second).kind]).toEqual(["refused", "on"]);
+      expect({ overdue, askedWhileWaiting, first: (await first).kind, second: (await second).kind }).toEqual({
+        overdue: 1,
+        askedWhileWaiting: 0,
+        first: kind,
+        second: "on",
+      });
     } finally {
+      written.mockRestore();
       vi.useRealTimers();
     }
+  });
+});
+
+describe("a put-back behind a change that reached the query first", () => {
+  it("asks the query nothing again and answers the bridge in force", async () => {
+    // Arrange
+    const control = new RemoteControl();
+    const query = new ScriptedQuery();
+    control.state(ON);
+    await control.set(query, ON);
+
+    // Act
+    const outcome = await control.reapply(query, "the session started", () => true);
+
+    // Assert
+    expect([query.remoteControlCalls.length, outcome]).toEqual([1, { kind: "on", bridgeSessionId: "bridge-1" }]);
   });
 });
