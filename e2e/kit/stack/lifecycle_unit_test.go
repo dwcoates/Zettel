@@ -54,6 +54,24 @@ func TestALifecycleStepThatNamesItsOwnStateRootIsRefused(t *testing.T) {
 	}
 }
 
+func TestAStoreThatBindsItsOwnSocketsIsNotRestarted(t *testing.T) {
+	// Arrange
+	store := &Store{exit: runningProcess()}
+	w := &World{Store: store}
+	r := harness.NewRecordingTB(t, "TestUser")
+
+	// Act
+	harness.Within(func() { w.RestartStore(r) })
+
+	// Assert
+	if !strings.Contains(r.Failures(), "RestartStore on a store that binds its own sockets") {
+		t.Fatalf("failures = %q, want the restart refused", r.Failures())
+	}
+	if store.exit.asked.Load() {
+		t.Fatal("the store was asked to stop, want it left running")
+	}
+}
+
 func TestAStepsLifecycleFamilyIsItsScenario(t *testing.T) {
 	tests := map[string]string{
 		"TestLanding/ADeployOverARunningTurn": "TestLanding",
