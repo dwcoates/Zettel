@@ -79,8 +79,21 @@ type StartSessionRequest struct {
 	// at it instead; one asked for before is older, and `effort` stands. Zero
 	// beside `attach`.
 	EffortReadAtMs int64 `protobuf:"varint,9,opt,name=effort_read_at_ms,json=effortReadAtMs,proto3" json:"effort_read_at_ms,omitempty"`
-	unknownFields  protoimpl.UnknownFields
-	sizeCache      protoimpl.SizeCache
+	// THE WORKSPACE'S REMOTE CONTROL, SET WHEN ITS MODE IS ON
+	// (endpoint_set_session_remote_control.proto). The shim holds it and puts the
+	// bridge up once the session is up, under `workspace_name`, then states the
+	// bridge's claude.ai session on the session stream
+	// (conversation.v1.SessionUpdate.remote_control_bridged). Stated here, in the
+	// start itself, so a daemon that hands the workspace over while the start is
+	// under way leaves nothing to put back.
+	//
+	// UNSET when the mode is off: a new shim has no bridge. Unset beside
+	// `attach`, whose running session holds its bridge already. A
+	// SetSessionRemoteControl this shim was asked before it consumed this
+	// request outranks it.
+	RemoteControl *StartSessionRemoteControl `protobuf:"bytes,10,opt,name=remote_control,json=remoteControl,proto3" json:"remote_control,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
 }
 
 func (x *StartSessionRequest) Reset() {
@@ -175,6 +188,13 @@ func (x *StartSessionRequest) GetEffortReadAtMs() int64 {
 	return 0
 }
 
+func (x *StartSessionRequest) GetRemoteControl() *StartSessionRemoteControl {
+	if x != nil {
+		return x.RemoteControl
+	}
+	return nil
+}
+
 type isStartSessionRequest_Source interface {
 	isStartSessionRequest_Source()
 }
@@ -203,6 +223,53 @@ func (*StartSessionRequest_Resume) isStartSessionRequest_Source() {}
 
 func (*StartSessionRequest_Attach) isStartSessionRequest_Source() {}
 
+// The bridge a started session is owed.
+type StartSessionRemoteControl struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// The bridge session a previous shim of this workspace answered, to re-bind
+	// rather than create.
+	ReattachBridgeSessionId *string `protobuf:"bytes,1,opt,name=reattach_bridge_session_id,json=reattachBridgeSessionId,proto3,oneof" json:"reattach_bridge_session_id,omitempty"`
+	unknownFields           protoimpl.UnknownFields
+	sizeCache               protoimpl.SizeCache
+}
+
+func (x *StartSessionRemoteControl) Reset() {
+	*x = StartSessionRemoteControl{}
+	mi := &file_shim_v1_endpoint_start_session_proto_msgTypes[1]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *StartSessionRemoteControl) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*StartSessionRemoteControl) ProtoMessage() {}
+
+func (x *StartSessionRemoteControl) ProtoReflect() protoreflect.Message {
+	mi := &file_shim_v1_endpoint_start_session_proto_msgTypes[1]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use StartSessionRemoteControl.ProtoReflect.Descriptor instead.
+func (*StartSessionRemoteControl) Descriptor() ([]byte, []int) {
+	return file_shim_v1_endpoint_start_session_proto_rawDescGZIP(), []int{1}
+}
+
+func (x *StartSessionRemoteControl) GetReattachBridgeSessionId() string {
+	if x != nil && x.ReattachBridgeSessionId != nil {
+		return *x.ReattachBridgeSessionId
+	}
+	return ""
+}
+
 // What kind of session the shim drives. The set arm IS the kind.
 type SessionProfile struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
@@ -219,7 +286,7 @@ type SessionProfile struct {
 
 func (x *SessionProfile) Reset() {
 	*x = SessionProfile{}
-	mi := &file_shim_v1_endpoint_start_session_proto_msgTypes[1]
+	mi := &file_shim_v1_endpoint_start_session_proto_msgTypes[2]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -231,7 +298,7 @@ func (x *SessionProfile) String() string {
 func (*SessionProfile) ProtoMessage() {}
 
 func (x *SessionProfile) ProtoReflect() protoreflect.Message {
-	mi := &file_shim_v1_endpoint_start_session_proto_msgTypes[1]
+	mi := &file_shim_v1_endpoint_start_session_proto_msgTypes[2]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -244,7 +311,7 @@ func (x *SessionProfile) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SessionProfile.ProtoReflect.Descriptor instead.
 func (*SessionProfile) Descriptor() ([]byte, []int) {
-	return file_shim_v1_endpoint_start_session_proto_rawDescGZIP(), []int{1}
+	return file_shim_v1_endpoint_start_session_proto_rawDescGZIP(), []int{2}
 }
 
 func (x *SessionProfile) GetKind() isSessionProfile_Kind {
@@ -333,7 +400,7 @@ type SessionProfileAgent struct {
 
 func (x *SessionProfileAgent) Reset() {
 	*x = SessionProfileAgent{}
-	mi := &file_shim_v1_endpoint_start_session_proto_msgTypes[2]
+	mi := &file_shim_v1_endpoint_start_session_proto_msgTypes[3]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -345,7 +412,7 @@ func (x *SessionProfileAgent) String() string {
 func (*SessionProfileAgent) ProtoMessage() {}
 
 func (x *SessionProfileAgent) ProtoReflect() protoreflect.Message {
-	mi := &file_shim_v1_endpoint_start_session_proto_msgTypes[2]
+	mi := &file_shim_v1_endpoint_start_session_proto_msgTypes[3]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -358,7 +425,7 @@ func (x *SessionProfileAgent) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SessionProfileAgent.ProtoReflect.Descriptor instead.
 func (*SessionProfileAgent) Descriptor() ([]byte, []int) {
-	return file_shim_v1_endpoint_start_session_proto_rawDescGZIP(), []int{2}
+	return file_shim_v1_endpoint_start_session_proto_rawDescGZIP(), []int{3}
 }
 
 func (x *SessionProfileAgent) GetStanding() *SessionProfileAgentStanding {
@@ -405,7 +472,7 @@ type SessionProfileAgentAutoCompaction struct {
 
 func (x *SessionProfileAgentAutoCompaction) Reset() {
 	*x = SessionProfileAgentAutoCompaction{}
-	mi := &file_shim_v1_endpoint_start_session_proto_msgTypes[3]
+	mi := &file_shim_v1_endpoint_start_session_proto_msgTypes[4]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -417,7 +484,7 @@ func (x *SessionProfileAgentAutoCompaction) String() string {
 func (*SessionProfileAgentAutoCompaction) ProtoMessage() {}
 
 func (x *SessionProfileAgentAutoCompaction) ProtoReflect() protoreflect.Message {
-	mi := &file_shim_v1_endpoint_start_session_proto_msgTypes[3]
+	mi := &file_shim_v1_endpoint_start_session_proto_msgTypes[4]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -430,7 +497,7 @@ func (x *SessionProfileAgentAutoCompaction) ProtoReflect() protoreflect.Message 
 
 // Deprecated: Use SessionProfileAgentAutoCompaction.ProtoReflect.Descriptor instead.
 func (*SessionProfileAgentAutoCompaction) Descriptor() ([]byte, []int) {
-	return file_shim_v1_endpoint_start_session_proto_rawDescGZIP(), []int{3}
+	return file_shim_v1_endpoint_start_session_proto_rawDescGZIP(), []int{4}
 }
 
 func (x *SessionProfileAgentAutoCompaction) GetSetting() isSessionProfileAgentAutoCompaction_Setting {
@@ -484,7 +551,7 @@ type SessionProfileAgentAutoCompactionOn struct {
 
 func (x *SessionProfileAgentAutoCompactionOn) Reset() {
 	*x = SessionProfileAgentAutoCompactionOn{}
-	mi := &file_shim_v1_endpoint_start_session_proto_msgTypes[4]
+	mi := &file_shim_v1_endpoint_start_session_proto_msgTypes[5]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -496,7 +563,7 @@ func (x *SessionProfileAgentAutoCompactionOn) String() string {
 func (*SessionProfileAgentAutoCompactionOn) ProtoMessage() {}
 
 func (x *SessionProfileAgentAutoCompactionOn) ProtoReflect() protoreflect.Message {
-	mi := &file_shim_v1_endpoint_start_session_proto_msgTypes[4]
+	mi := &file_shim_v1_endpoint_start_session_proto_msgTypes[5]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -509,7 +576,7 @@ func (x *SessionProfileAgentAutoCompactionOn) ProtoReflect() protoreflect.Messag
 
 // Deprecated: Use SessionProfileAgentAutoCompactionOn.ProtoReflect.Descriptor instead.
 func (*SessionProfileAgentAutoCompactionOn) Descriptor() ([]byte, []int) {
-	return file_shim_v1_endpoint_start_session_proto_rawDescGZIP(), []int{4}
+	return file_shim_v1_endpoint_start_session_proto_rawDescGZIP(), []int{5}
 }
 
 // The vendor never compacts the conversation on its own; only an explicit
@@ -522,7 +589,7 @@ type SessionProfileAgentAutoCompactionOff struct {
 
 func (x *SessionProfileAgentAutoCompactionOff) Reset() {
 	*x = SessionProfileAgentAutoCompactionOff{}
-	mi := &file_shim_v1_endpoint_start_session_proto_msgTypes[5]
+	mi := &file_shim_v1_endpoint_start_session_proto_msgTypes[6]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -534,7 +601,7 @@ func (x *SessionProfileAgentAutoCompactionOff) String() string {
 func (*SessionProfileAgentAutoCompactionOff) ProtoMessage() {}
 
 func (x *SessionProfileAgentAutoCompactionOff) ProtoReflect() protoreflect.Message {
-	mi := &file_shim_v1_endpoint_start_session_proto_msgTypes[5]
+	mi := &file_shim_v1_endpoint_start_session_proto_msgTypes[6]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -547,7 +614,7 @@ func (x *SessionProfileAgentAutoCompactionOff) ProtoReflect() protoreflect.Messa
 
 // Deprecated: Use SessionProfileAgentAutoCompactionOff.ProtoReflect.Descriptor instead.
 func (*SessionProfileAgentAutoCompactionOff) Descriptor() ([]byte, []int) {
-	return file_shim_v1_endpoint_start_session_proto_rawDescGZIP(), []int{5}
+	return file_shim_v1_endpoint_start_session_proto_rawDescGZIP(), []int{6}
 }
 
 // Zettel's own tools an agent session offers, beside the vendor's coding
@@ -567,7 +634,7 @@ type SessionProfileAgentTools struct {
 
 func (x *SessionProfileAgentTools) Reset() {
 	*x = SessionProfileAgentTools{}
-	mi := &file_shim_v1_endpoint_start_session_proto_msgTypes[6]
+	mi := &file_shim_v1_endpoint_start_session_proto_msgTypes[7]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -579,7 +646,7 @@ func (x *SessionProfileAgentTools) String() string {
 func (*SessionProfileAgentTools) ProtoMessage() {}
 
 func (x *SessionProfileAgentTools) ProtoReflect() protoreflect.Message {
-	mi := &file_shim_v1_endpoint_start_session_proto_msgTypes[6]
+	mi := &file_shim_v1_endpoint_start_session_proto_msgTypes[7]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -592,7 +659,7 @@ func (x *SessionProfileAgentTools) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SessionProfileAgentTools.ProtoReflect.Descriptor instead.
 func (*SessionProfileAgentTools) Descriptor() ([]byte, []int) {
-	return file_shim_v1_endpoint_start_session_proto_rawDescGZIP(), []int{6}
+	return file_shim_v1_endpoint_start_session_proto_rawDescGZIP(), []int{7}
 }
 
 func (x *SessionProfileAgentTools) GetChessBoard() *SessionProfileAgentToolsChessBoard {
@@ -613,7 +680,7 @@ type SessionProfileAgentToolsChessBoard struct {
 
 func (x *SessionProfileAgentToolsChessBoard) Reset() {
 	*x = SessionProfileAgentToolsChessBoard{}
-	mi := &file_shim_v1_endpoint_start_session_proto_msgTypes[7]
+	mi := &file_shim_v1_endpoint_start_session_proto_msgTypes[8]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -625,7 +692,7 @@ func (x *SessionProfileAgentToolsChessBoard) String() string {
 func (*SessionProfileAgentToolsChessBoard) ProtoMessage() {}
 
 func (x *SessionProfileAgentToolsChessBoard) ProtoReflect() protoreflect.Message {
-	mi := &file_shim_v1_endpoint_start_session_proto_msgTypes[7]
+	mi := &file_shim_v1_endpoint_start_session_proto_msgTypes[8]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -638,7 +705,7 @@ func (x *SessionProfileAgentToolsChessBoard) ProtoReflect() protoreflect.Message
 
 // Deprecated: Use SessionProfileAgentToolsChessBoard.ProtoReflect.Descriptor instead.
 func (*SessionProfileAgentToolsChessBoard) Descriptor() ([]byte, []int) {
-	return file_shim_v1_endpoint_start_session_proto_rawDescGZIP(), []int{7}
+	return file_shim_v1_endpoint_start_session_proto_rawDescGZIP(), []int{8}
 }
 
 // How the agent's workspace lands its changes. The set arm IS the landing.
@@ -658,7 +725,7 @@ type SessionProfileAgentLanding struct {
 
 func (x *SessionProfileAgentLanding) Reset() {
 	*x = SessionProfileAgentLanding{}
-	mi := &file_shim_v1_endpoint_start_session_proto_msgTypes[8]
+	mi := &file_shim_v1_endpoint_start_session_proto_msgTypes[9]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -670,7 +737,7 @@ func (x *SessionProfileAgentLanding) String() string {
 func (*SessionProfileAgentLanding) ProtoMessage() {}
 
 func (x *SessionProfileAgentLanding) ProtoReflect() protoreflect.Message {
-	mi := &file_shim_v1_endpoint_start_session_proto_msgTypes[8]
+	mi := &file_shim_v1_endpoint_start_session_proto_msgTypes[9]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -683,7 +750,7 @@ func (x *SessionProfileAgentLanding) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SessionProfileAgentLanding.ProtoReflect.Descriptor instead.
 func (*SessionProfileAgentLanding) Descriptor() ([]byte, []int) {
-	return file_shim_v1_endpoint_start_session_proto_rawDescGZIP(), []int{8}
+	return file_shim_v1_endpoint_start_session_proto_rawDescGZIP(), []int{9}
 }
 
 func (x *SessionProfileAgentLanding) GetLanding() isSessionProfileAgentLanding_Landing {
@@ -752,7 +819,7 @@ type SessionProfileAgentLandingThroughQueue struct {
 
 func (x *SessionProfileAgentLandingThroughQueue) Reset() {
 	*x = SessionProfileAgentLandingThroughQueue{}
-	mi := &file_shim_v1_endpoint_start_session_proto_msgTypes[9]
+	mi := &file_shim_v1_endpoint_start_session_proto_msgTypes[10]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -764,7 +831,7 @@ func (x *SessionProfileAgentLandingThroughQueue) String() string {
 func (*SessionProfileAgentLandingThroughQueue) ProtoMessage() {}
 
 func (x *SessionProfileAgentLandingThroughQueue) ProtoReflect() protoreflect.Message {
-	mi := &file_shim_v1_endpoint_start_session_proto_msgTypes[9]
+	mi := &file_shim_v1_endpoint_start_session_proto_msgTypes[10]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -777,7 +844,7 @@ func (x *SessionProfileAgentLandingThroughQueue) ProtoReflect() protoreflect.Mes
 
 // Deprecated: Use SessionProfileAgentLandingThroughQueue.ProtoReflect.Descriptor instead.
 func (*SessionProfileAgentLandingThroughQueue) Descriptor() ([]byte, []int) {
-	return file_shim_v1_endpoint_start_session_proto_rawDescGZIP(), []int{9}
+	return file_shim_v1_endpoint_start_session_proto_rawDescGZIP(), []int{10}
 }
 
 // The bypass landing: the workspace holds its repository's queue bypass mode,
@@ -792,7 +859,7 @@ type SessionProfileAgentLandingBypassingQueue struct {
 
 func (x *SessionProfileAgentLandingBypassingQueue) Reset() {
 	*x = SessionProfileAgentLandingBypassingQueue{}
-	mi := &file_shim_v1_endpoint_start_session_proto_msgTypes[10]
+	mi := &file_shim_v1_endpoint_start_session_proto_msgTypes[11]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -804,7 +871,7 @@ func (x *SessionProfileAgentLandingBypassingQueue) String() string {
 func (*SessionProfileAgentLandingBypassingQueue) ProtoMessage() {}
 
 func (x *SessionProfileAgentLandingBypassingQueue) ProtoReflect() protoreflect.Message {
-	mi := &file_shim_v1_endpoint_start_session_proto_msgTypes[10]
+	mi := &file_shim_v1_endpoint_start_session_proto_msgTypes[11]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -817,7 +884,7 @@ func (x *SessionProfileAgentLandingBypassingQueue) ProtoReflect() protoreflect.M
 
 // Deprecated: Use SessionProfileAgentLandingBypassingQueue.ProtoReflect.Descriptor instead.
 func (*SessionProfileAgentLandingBypassingQueue) Descriptor() ([]byte, []int) {
-	return file_shim_v1_endpoint_start_session_proto_rawDescGZIP(), []int{10}
+	return file_shim_v1_endpoint_start_session_proto_rawDescGZIP(), []int{11}
 }
 
 // A LEAD's landing: the workspace leads a space (its standing's `lead` arm
@@ -835,7 +902,7 @@ type SessionProfileAgentLandingLead struct {
 
 func (x *SessionProfileAgentLandingLead) Reset() {
 	*x = SessionProfileAgentLandingLead{}
-	mi := &file_shim_v1_endpoint_start_session_proto_msgTypes[11]
+	mi := &file_shim_v1_endpoint_start_session_proto_msgTypes[12]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -847,7 +914,7 @@ func (x *SessionProfileAgentLandingLead) String() string {
 func (*SessionProfileAgentLandingLead) ProtoMessage() {}
 
 func (x *SessionProfileAgentLandingLead) ProtoReflect() protoreflect.Message {
-	mi := &file_shim_v1_endpoint_start_session_proto_msgTypes[11]
+	mi := &file_shim_v1_endpoint_start_session_proto_msgTypes[12]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -860,7 +927,7 @@ func (x *SessionProfileAgentLandingLead) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SessionProfileAgentLandingLead.ProtoReflect.Descriptor instead.
 func (*SessionProfileAgentLandingLead) Descriptor() ([]byte, []int) {
-	return file_shim_v1_endpoint_start_session_proto_rawDescGZIP(), []int{11}
+	return file_shim_v1_endpoint_start_session_proto_rawDescGZIP(), []int{12}
 }
 
 // How the agent's workspace stands within its repository. The set arm IS the
@@ -880,7 +947,7 @@ type SessionProfileAgentStanding struct {
 
 func (x *SessionProfileAgentStanding) Reset() {
 	*x = SessionProfileAgentStanding{}
-	mi := &file_shim_v1_endpoint_start_session_proto_msgTypes[12]
+	mi := &file_shim_v1_endpoint_start_session_proto_msgTypes[13]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -892,7 +959,7 @@ func (x *SessionProfileAgentStanding) String() string {
 func (*SessionProfileAgentStanding) ProtoMessage() {}
 
 func (x *SessionProfileAgentStanding) ProtoReflect() protoreflect.Message {
-	mi := &file_shim_v1_endpoint_start_session_proto_msgTypes[12]
+	mi := &file_shim_v1_endpoint_start_session_proto_msgTypes[13]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -905,7 +972,7 @@ func (x *SessionProfileAgentStanding) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SessionProfileAgentStanding.ProtoReflect.Descriptor instead.
 func (*SessionProfileAgentStanding) Descriptor() ([]byte, []int) {
-	return file_shim_v1_endpoint_start_session_proto_rawDescGZIP(), []int{12}
+	return file_shim_v1_endpoint_start_session_proto_rawDescGZIP(), []int{13}
 }
 
 func (x *SessionProfileAgentStanding) GetKind() isSessionProfileAgentStanding_Kind {
@@ -971,7 +1038,7 @@ type SessionProfileAgentLead struct {
 
 func (x *SessionProfileAgentLead) Reset() {
 	*x = SessionProfileAgentLead{}
-	mi := &file_shim_v1_endpoint_start_session_proto_msgTypes[13]
+	mi := &file_shim_v1_endpoint_start_session_proto_msgTypes[14]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -983,7 +1050,7 @@ func (x *SessionProfileAgentLead) String() string {
 func (*SessionProfileAgentLead) ProtoMessage() {}
 
 func (x *SessionProfileAgentLead) ProtoReflect() protoreflect.Message {
-	mi := &file_shim_v1_endpoint_start_session_proto_msgTypes[13]
+	mi := &file_shim_v1_endpoint_start_session_proto_msgTypes[14]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -996,7 +1063,7 @@ func (x *SessionProfileAgentLead) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SessionProfileAgentLead.ProtoReflect.Descriptor instead.
 func (*SessionProfileAgentLead) Descriptor() ([]byte, []int) {
-	return file_shim_v1_endpoint_start_session_proto_rawDescGZIP(), []int{13}
+	return file_shim_v1_endpoint_start_session_proto_rawDescGZIP(), []int{14}
 }
 
 func (x *SessionProfileAgentLead) GetSpace() isSessionProfileAgentLead_Space {
@@ -1082,7 +1149,7 @@ type SessionProfileAgentLeadRepository struct {
 
 func (x *SessionProfileAgentLeadRepository) Reset() {
 	*x = SessionProfileAgentLeadRepository{}
-	mi := &file_shim_v1_endpoint_start_session_proto_msgTypes[14]
+	mi := &file_shim_v1_endpoint_start_session_proto_msgTypes[15]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1094,7 +1161,7 @@ func (x *SessionProfileAgentLeadRepository) String() string {
 func (*SessionProfileAgentLeadRepository) ProtoMessage() {}
 
 func (x *SessionProfileAgentLeadRepository) ProtoReflect() protoreflect.Message {
-	mi := &file_shim_v1_endpoint_start_session_proto_msgTypes[14]
+	mi := &file_shim_v1_endpoint_start_session_proto_msgTypes[15]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1107,7 +1174,7 @@ func (x *SessionProfileAgentLeadRepository) ProtoReflect() protoreflect.Message 
 
 // Deprecated: Use SessionProfileAgentLeadRepository.ProtoReflect.Descriptor instead.
 func (*SessionProfileAgentLeadRepository) Descriptor() ([]byte, []int) {
-	return file_shim_v1_endpoint_start_session_proto_rawDescGZIP(), []int{14}
+	return file_shim_v1_endpoint_start_session_proto_rawDescGZIP(), []int{15}
 }
 
 // The repository's merge queue: it checks each deploy
@@ -1121,7 +1188,7 @@ type SessionProfileAgentLeadMergeQueue struct {
 
 func (x *SessionProfileAgentLeadMergeQueue) Reset() {
 	*x = SessionProfileAgentLeadMergeQueue{}
-	mi := &file_shim_v1_endpoint_start_session_proto_msgTypes[15]
+	mi := &file_shim_v1_endpoint_start_session_proto_msgTypes[16]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1133,7 +1200,7 @@ func (x *SessionProfileAgentLeadMergeQueue) String() string {
 func (*SessionProfileAgentLeadMergeQueue) ProtoMessage() {}
 
 func (x *SessionProfileAgentLeadMergeQueue) ProtoReflect() protoreflect.Message {
-	mi := &file_shim_v1_endpoint_start_session_proto_msgTypes[15]
+	mi := &file_shim_v1_endpoint_start_session_proto_msgTypes[16]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1146,7 +1213,7 @@ func (x *SessionProfileAgentLeadMergeQueue) ProtoReflect() protoreflect.Message 
 
 // Deprecated: Use SessionProfileAgentLeadMergeQueue.ProtoReflect.Descriptor instead.
 func (*SessionProfileAgentLeadMergeQueue) Descriptor() ([]byte, []int) {
-	return file_shim_v1_endpoint_start_session_proto_rawDescGZIP(), []int{15}
+	return file_shim_v1_endpoint_start_session_proto_rawDescGZIP(), []int{16}
 }
 
 // A subsection of the repository. DELIBERATELY EMPTY: the arm is the fact.
@@ -1158,7 +1225,7 @@ type SessionProfileAgentLeadSubsection struct {
 
 func (x *SessionProfileAgentLeadSubsection) Reset() {
 	*x = SessionProfileAgentLeadSubsection{}
-	mi := &file_shim_v1_endpoint_start_session_proto_msgTypes[16]
+	mi := &file_shim_v1_endpoint_start_session_proto_msgTypes[17]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1170,7 +1237,7 @@ func (x *SessionProfileAgentLeadSubsection) String() string {
 func (*SessionProfileAgentLeadSubsection) ProtoMessage() {}
 
 func (x *SessionProfileAgentLeadSubsection) ProtoReflect() protoreflect.Message {
-	mi := &file_shim_v1_endpoint_start_session_proto_msgTypes[16]
+	mi := &file_shim_v1_endpoint_start_session_proto_msgTypes[17]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1183,7 +1250,7 @@ func (x *SessionProfileAgentLeadSubsection) ProtoReflect() protoreflect.Message 
 
 // Deprecated: Use SessionProfileAgentLeadSubsection.ProtoReflect.Descriptor instead.
 func (*SessionProfileAgentLeadSubsection) Descriptor() ([]byte, []int) {
-	return file_shim_v1_endpoint_start_session_proto_rawDescGZIP(), []int{16}
+	return file_shim_v1_endpoint_start_session_proto_rawDescGZIP(), []int{17}
 }
 
 // The repository's one-shots space. DELIBERATELY EMPTY: the arm is the fact.
@@ -1195,7 +1262,7 @@ type SessionProfileAgentLeadOneShots struct {
 
 func (x *SessionProfileAgentLeadOneShots) Reset() {
 	*x = SessionProfileAgentLeadOneShots{}
-	mi := &file_shim_v1_endpoint_start_session_proto_msgTypes[17]
+	mi := &file_shim_v1_endpoint_start_session_proto_msgTypes[18]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1207,7 +1274,7 @@ func (x *SessionProfileAgentLeadOneShots) String() string {
 func (*SessionProfileAgentLeadOneShots) ProtoMessage() {}
 
 func (x *SessionProfileAgentLeadOneShots) ProtoReflect() protoreflect.Message {
-	mi := &file_shim_v1_endpoint_start_session_proto_msgTypes[17]
+	mi := &file_shim_v1_endpoint_start_session_proto_msgTypes[18]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1220,7 +1287,7 @@ func (x *SessionProfileAgentLeadOneShots) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SessionProfileAgentLeadOneShots.ProtoReflect.Descriptor instead.
 func (*SessionProfileAgentLeadOneShots) Descriptor() ([]byte, []int) {
-	return file_shim_v1_endpoint_start_session_proto_rawDescGZIP(), []int{17}
+	return file_shim_v1_endpoint_start_session_proto_rawDescGZIP(), []int{18}
 }
 
 // The workspace is a linked worktree of its repository: a workspace created
@@ -1234,7 +1301,7 @@ type SessionProfileAgentLinkedWorkspace struct {
 
 func (x *SessionProfileAgentLinkedWorkspace) Reset() {
 	*x = SessionProfileAgentLinkedWorkspace{}
-	mi := &file_shim_v1_endpoint_start_session_proto_msgTypes[18]
+	mi := &file_shim_v1_endpoint_start_session_proto_msgTypes[19]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1246,7 +1313,7 @@ func (x *SessionProfileAgentLinkedWorkspace) String() string {
 func (*SessionProfileAgentLinkedWorkspace) ProtoMessage() {}
 
 func (x *SessionProfileAgentLinkedWorkspace) ProtoReflect() protoreflect.Message {
-	mi := &file_shim_v1_endpoint_start_session_proto_msgTypes[18]
+	mi := &file_shim_v1_endpoint_start_session_proto_msgTypes[19]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1259,7 +1326,7 @@ func (x *SessionProfileAgentLinkedWorkspace) ProtoReflect() protoreflect.Message
 
 // Deprecated: Use SessionProfileAgentLinkedWorkspace.ProtoReflect.Descriptor instead.
 func (*SessionProfileAgentLinkedWorkspace) Descriptor() ([]byte, []int) {
-	return file_shim_v1_endpoint_start_session_proto_rawDescGZIP(), []int{18}
+	return file_shim_v1_endpoint_start_session_proto_rawDescGZIP(), []int{19}
 }
 
 // A chat session, answering questions in a learn thread: no filesystem
@@ -1277,7 +1344,7 @@ type SessionProfileChat struct {
 
 func (x *SessionProfileChat) Reset() {
 	*x = SessionProfileChat{}
-	mi := &file_shim_v1_endpoint_start_session_proto_msgTypes[19]
+	mi := &file_shim_v1_endpoint_start_session_proto_msgTypes[20]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1289,7 +1356,7 @@ func (x *SessionProfileChat) String() string {
 func (*SessionProfileChat) ProtoMessage() {}
 
 func (x *SessionProfileChat) ProtoReflect() protoreflect.Message {
-	mi := &file_shim_v1_endpoint_start_session_proto_msgTypes[19]
+	mi := &file_shim_v1_endpoint_start_session_proto_msgTypes[20]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1302,7 +1369,7 @@ func (x *SessionProfileChat) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SessionProfileChat.ProtoReflect.Descriptor instead.
 func (*SessionProfileChat) Descriptor() ([]byte, []int) {
-	return file_shim_v1_endpoint_start_session_proto_rawDescGZIP(), []int{19}
+	return file_shim_v1_endpoint_start_session_proto_rawDescGZIP(), []int{20}
 }
 
 func (x *SessionProfileChat) GetSystemPrompt() *SessionProfileChatSystemPrompt {
@@ -1323,7 +1390,7 @@ type SessionProfileChatSystemPrompt struct {
 
 func (x *SessionProfileChatSystemPrompt) Reset() {
 	*x = SessionProfileChatSystemPrompt{}
-	mi := &file_shim_v1_endpoint_start_session_proto_msgTypes[20]
+	mi := &file_shim_v1_endpoint_start_session_proto_msgTypes[21]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1335,7 +1402,7 @@ func (x *SessionProfileChatSystemPrompt) String() string {
 func (*SessionProfileChatSystemPrompt) ProtoMessage() {}
 
 func (x *SessionProfileChatSystemPrompt) ProtoReflect() protoreflect.Message {
-	mi := &file_shim_v1_endpoint_start_session_proto_msgTypes[20]
+	mi := &file_shim_v1_endpoint_start_session_proto_msgTypes[21]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1348,7 +1415,7 @@ func (x *SessionProfileChatSystemPrompt) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SessionProfileChatSystemPrompt.ProtoReflect.Descriptor instead.
 func (*SessionProfileChatSystemPrompt) Descriptor() ([]byte, []int) {
-	return file_shim_v1_endpoint_start_session_proto_rawDescGZIP(), []int{20}
+	return file_shim_v1_endpoint_start_session_proto_rawDescGZIP(), []int{21}
 }
 
 func (x *SessionProfileChatSystemPrompt) GetText() string {
@@ -1375,7 +1442,7 @@ type StartSessionFresh struct {
 
 func (x *StartSessionFresh) Reset() {
 	*x = StartSessionFresh{}
-	mi := &file_shim_v1_endpoint_start_session_proto_msgTypes[21]
+	mi := &file_shim_v1_endpoint_start_session_proto_msgTypes[22]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1387,7 +1454,7 @@ func (x *StartSessionFresh) String() string {
 func (*StartSessionFresh) ProtoMessage() {}
 
 func (x *StartSessionFresh) ProtoReflect() protoreflect.Message {
-	mi := &file_shim_v1_endpoint_start_session_proto_msgTypes[21]
+	mi := &file_shim_v1_endpoint_start_session_proto_msgTypes[22]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1400,7 +1467,7 @@ func (x *StartSessionFresh) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use StartSessionFresh.ProtoReflect.Descriptor instead.
 func (*StartSessionFresh) Descriptor() ([]byte, []int) {
-	return file_shim_v1_endpoint_start_session_proto_rawDescGZIP(), []int{21}
+	return file_shim_v1_endpoint_start_session_proto_rawDescGZIP(), []int{22}
 }
 
 func (x *StartSessionFresh) GetModel() *v1.AgentModel {
@@ -1517,7 +1584,7 @@ type StartSessionResume struct {
 
 func (x *StartSessionResume) Reset() {
 	*x = StartSessionResume{}
-	mi := &file_shim_v1_endpoint_start_session_proto_msgTypes[22]
+	mi := &file_shim_v1_endpoint_start_session_proto_msgTypes[23]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1529,7 +1596,7 @@ func (x *StartSessionResume) String() string {
 func (*StartSessionResume) ProtoMessage() {}
 
 func (x *StartSessionResume) ProtoReflect() protoreflect.Message {
-	mi := &file_shim_v1_endpoint_start_session_proto_msgTypes[22]
+	mi := &file_shim_v1_endpoint_start_session_proto_msgTypes[23]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1542,7 +1609,7 @@ func (x *StartSessionResume) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use StartSessionResume.ProtoReflect.Descriptor instead.
 func (*StartSessionResume) Descriptor() ([]byte, []int) {
-	return file_shim_v1_endpoint_start_session_proto_rawDescGZIP(), []int{22}
+	return file_shim_v1_endpoint_start_session_proto_rawDescGZIP(), []int{23}
 }
 
 func (x *StartSessionResume) GetVendorSessionId() string {
@@ -1614,7 +1681,7 @@ type StartSessionAttach struct {
 
 func (x *StartSessionAttach) Reset() {
 	*x = StartSessionAttach{}
-	mi := &file_shim_v1_endpoint_start_session_proto_msgTypes[23]
+	mi := &file_shim_v1_endpoint_start_session_proto_msgTypes[24]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1626,7 +1693,7 @@ func (x *StartSessionAttach) String() string {
 func (*StartSessionAttach) ProtoMessage() {}
 
 func (x *StartSessionAttach) ProtoReflect() protoreflect.Message {
-	mi := &file_shim_v1_endpoint_start_session_proto_msgTypes[23]
+	mi := &file_shim_v1_endpoint_start_session_proto_msgTypes[24]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1639,7 +1706,7 @@ func (x *StartSessionAttach) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use StartSessionAttach.ProtoReflect.Descriptor instead.
 func (*StartSessionAttach) Descriptor() ([]byte, []int) {
-	return file_shim_v1_endpoint_start_session_proto_rawDescGZIP(), []int{23}
+	return file_shim_v1_endpoint_start_session_proto_rawDescGZIP(), []int{24}
 }
 
 func (x *StartSessionAttach) GetDetached() *DetachedSession {
@@ -1659,7 +1726,7 @@ type StartSessionRebind struct {
 
 func (x *StartSessionRebind) Reset() {
 	*x = StartSessionRebind{}
-	mi := &file_shim_v1_endpoint_start_session_proto_msgTypes[24]
+	mi := &file_shim_v1_endpoint_start_session_proto_msgTypes[25]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1671,7 +1738,7 @@ func (x *StartSessionRebind) String() string {
 func (*StartSessionRebind) ProtoMessage() {}
 
 func (x *StartSessionRebind) ProtoReflect() protoreflect.Message {
-	mi := &file_shim_v1_endpoint_start_session_proto_msgTypes[24]
+	mi := &file_shim_v1_endpoint_start_session_proto_msgTypes[25]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1684,7 +1751,7 @@ func (x *StartSessionRebind) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use StartSessionRebind.ProtoReflect.Descriptor instead.
 func (*StartSessionRebind) Descriptor() ([]byte, []int) {
-	return file_shim_v1_endpoint_start_session_proto_rawDescGZIP(), []int{24}
+	return file_shim_v1_endpoint_start_session_proto_rawDescGZIP(), []int{25}
 }
 
 // THE ARM IS THE OUTCOME.
@@ -1713,7 +1780,7 @@ type StartSessionResponse struct {
 
 func (x *StartSessionResponse) Reset() {
 	*x = StartSessionResponse{}
-	mi := &file_shim_v1_endpoint_start_session_proto_msgTypes[25]
+	mi := &file_shim_v1_endpoint_start_session_proto_msgTypes[26]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1725,7 +1792,7 @@ func (x *StartSessionResponse) String() string {
 func (*StartSessionResponse) ProtoMessage() {}
 
 func (x *StartSessionResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_shim_v1_endpoint_start_session_proto_msgTypes[25]
+	mi := &file_shim_v1_endpoint_start_session_proto_msgTypes[26]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1738,7 +1805,7 @@ func (x *StartSessionResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use StartSessionResponse.ProtoReflect.Descriptor instead.
 func (*StartSessionResponse) Descriptor() ([]byte, []int) {
-	return file_shim_v1_endpoint_start_session_proto_rawDescGZIP(), []int{25}
+	return file_shim_v1_endpoint_start_session_proto_rawDescGZIP(), []int{26}
 }
 
 func (x *StartSessionResponse) GetResult() isStartSessionResponse_Result {
@@ -1807,7 +1874,7 @@ type StartSessionSuccess struct {
 
 func (x *StartSessionSuccess) Reset() {
 	*x = StartSessionSuccess{}
-	mi := &file_shim_v1_endpoint_start_session_proto_msgTypes[26]
+	mi := &file_shim_v1_endpoint_start_session_proto_msgTypes[27]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1819,7 +1886,7 @@ func (x *StartSessionSuccess) String() string {
 func (*StartSessionSuccess) ProtoMessage() {}
 
 func (x *StartSessionSuccess) ProtoReflect() protoreflect.Message {
-	mi := &file_shim_v1_endpoint_start_session_proto_msgTypes[26]
+	mi := &file_shim_v1_endpoint_start_session_proto_msgTypes[27]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1832,7 +1899,7 @@ func (x *StartSessionSuccess) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use StartSessionSuccess.ProtoReflect.Descriptor instead.
 func (*StartSessionSuccess) Descriptor() ([]byte, []int) {
-	return file_shim_v1_endpoint_start_session_proto_rawDescGZIP(), []int{26}
+	return file_shim_v1_endpoint_start_session_proto_rawDescGZIP(), []int{27}
 }
 
 func (x *StartSessionSuccess) GetSession() *v1.SessionStarted {
@@ -1863,7 +1930,7 @@ type StartSessionFailure struct {
 
 func (x *StartSessionFailure) Reset() {
 	*x = StartSessionFailure{}
-	mi := &file_shim_v1_endpoint_start_session_proto_msgTypes[27]
+	mi := &file_shim_v1_endpoint_start_session_proto_msgTypes[28]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1875,7 +1942,7 @@ func (x *StartSessionFailure) String() string {
 func (*StartSessionFailure) ProtoMessage() {}
 
 func (x *StartSessionFailure) ProtoReflect() protoreflect.Message {
-	mi := &file_shim_v1_endpoint_start_session_proto_msgTypes[27]
+	mi := &file_shim_v1_endpoint_start_session_proto_msgTypes[28]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1888,7 +1955,7 @@ func (x *StartSessionFailure) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use StartSessionFailure.ProtoReflect.Descriptor instead.
 func (*StartSessionFailure) Descriptor() ([]byte, []int) {
-	return file_shim_v1_endpoint_start_session_proto_rawDescGZIP(), []int{27}
+	return file_shim_v1_endpoint_start_session_proto_rawDescGZIP(), []int{28}
 }
 
 func (x *StartSessionFailure) GetCause() isStartSessionFailure_Cause {
@@ -2070,7 +2137,7 @@ type StartSessionVendorStartFailed struct {
 
 func (x *StartSessionVendorStartFailed) Reset() {
 	*x = StartSessionVendorStartFailed{}
-	mi := &file_shim_v1_endpoint_start_session_proto_msgTypes[28]
+	mi := &file_shim_v1_endpoint_start_session_proto_msgTypes[29]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2082,7 +2149,7 @@ func (x *StartSessionVendorStartFailed) String() string {
 func (*StartSessionVendorStartFailed) ProtoMessage() {}
 
 func (x *StartSessionVendorStartFailed) ProtoReflect() protoreflect.Message {
-	mi := &file_shim_v1_endpoint_start_session_proto_msgTypes[28]
+	mi := &file_shim_v1_endpoint_start_session_proto_msgTypes[29]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2095,7 +2162,7 @@ func (x *StartSessionVendorStartFailed) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use StartSessionVendorStartFailed.ProtoReflect.Descriptor instead.
 func (*StartSessionVendorStartFailed) Descriptor() ([]byte, []int) {
-	return file_shim_v1_endpoint_start_session_proto_rawDescGZIP(), []int{28}
+	return file_shim_v1_endpoint_start_session_proto_rawDescGZIP(), []int{29}
 }
 
 func (x *StartSessionVendorStartFailed) GetRetry() isStartSessionVendorStartFailed_Retry {
@@ -2161,7 +2228,7 @@ type StartSessionVendorStartRetryable struct {
 
 func (x *StartSessionVendorStartRetryable) Reset() {
 	*x = StartSessionVendorStartRetryable{}
-	mi := &file_shim_v1_endpoint_start_session_proto_msgTypes[29]
+	mi := &file_shim_v1_endpoint_start_session_proto_msgTypes[30]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2173,7 +2240,7 @@ func (x *StartSessionVendorStartRetryable) String() string {
 func (*StartSessionVendorStartRetryable) ProtoMessage() {}
 
 func (x *StartSessionVendorStartRetryable) ProtoReflect() protoreflect.Message {
-	mi := &file_shim_v1_endpoint_start_session_proto_msgTypes[29]
+	mi := &file_shim_v1_endpoint_start_session_proto_msgTypes[30]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2186,7 +2253,7 @@ func (x *StartSessionVendorStartRetryable) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use StartSessionVendorStartRetryable.ProtoReflect.Descriptor instead.
 func (*StartSessionVendorStartRetryable) Descriptor() ([]byte, []int) {
-	return file_shim_v1_endpoint_start_session_proto_rawDescGZIP(), []int{29}
+	return file_shim_v1_endpoint_start_session_proto_rawDescGZIP(), []int{30}
 }
 
 func (x *StartSessionVendorStartRetryable) GetCause() isStartSessionVendorStartRetryable_Cause {
@@ -2244,7 +2311,7 @@ type StartSessionVendorStartNetwork struct {
 
 func (x *StartSessionVendorStartNetwork) Reset() {
 	*x = StartSessionVendorStartNetwork{}
-	mi := &file_shim_v1_endpoint_start_session_proto_msgTypes[30]
+	mi := &file_shim_v1_endpoint_start_session_proto_msgTypes[31]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2256,7 +2323,7 @@ func (x *StartSessionVendorStartNetwork) String() string {
 func (*StartSessionVendorStartNetwork) ProtoMessage() {}
 
 func (x *StartSessionVendorStartNetwork) ProtoReflect() protoreflect.Message {
-	mi := &file_shim_v1_endpoint_start_session_proto_msgTypes[30]
+	mi := &file_shim_v1_endpoint_start_session_proto_msgTypes[31]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2269,7 +2336,7 @@ func (x *StartSessionVendorStartNetwork) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use StartSessionVendorStartNetwork.ProtoReflect.Descriptor instead.
 func (*StartSessionVendorStartNetwork) Descriptor() ([]byte, []int) {
-	return file_shim_v1_endpoint_start_session_proto_rawDescGZIP(), []int{30}
+	return file_shim_v1_endpoint_start_session_proto_rawDescGZIP(), []int{31}
 }
 
 // The vendor failed transiently.
@@ -2281,7 +2348,7 @@ type StartSessionVendorStartVendor struct {
 
 func (x *StartSessionVendorStartVendor) Reset() {
 	*x = StartSessionVendorStartVendor{}
-	mi := &file_shim_v1_endpoint_start_session_proto_msgTypes[31]
+	mi := &file_shim_v1_endpoint_start_session_proto_msgTypes[32]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2293,7 +2360,7 @@ func (x *StartSessionVendorStartVendor) String() string {
 func (*StartSessionVendorStartVendor) ProtoMessage() {}
 
 func (x *StartSessionVendorStartVendor) ProtoReflect() protoreflect.Message {
-	mi := &file_shim_v1_endpoint_start_session_proto_msgTypes[31]
+	mi := &file_shim_v1_endpoint_start_session_proto_msgTypes[32]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2306,7 +2373,7 @@ func (x *StartSessionVendorStartVendor) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use StartSessionVendorStartVendor.ProtoReflect.Descriptor instead.
 func (*StartSessionVendorStartVendor) Descriptor() ([]byte, []int) {
-	return file_shim_v1_endpoint_start_session_proto_rawDescGZIP(), []int{31}
+	return file_shim_v1_endpoint_start_session_proto_rawDescGZIP(), []int{32}
 }
 
 // The vendor refused the start for a reason that will not pass on its own: a
@@ -2332,7 +2399,7 @@ type StartSessionVendorStartRejected struct {
 
 func (x *StartSessionVendorStartRejected) Reset() {
 	*x = StartSessionVendorStartRejected{}
-	mi := &file_shim_v1_endpoint_start_session_proto_msgTypes[32]
+	mi := &file_shim_v1_endpoint_start_session_proto_msgTypes[33]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2344,7 +2411,7 @@ func (x *StartSessionVendorStartRejected) String() string {
 func (*StartSessionVendorStartRejected) ProtoMessage() {}
 
 func (x *StartSessionVendorStartRejected) ProtoReflect() protoreflect.Message {
-	mi := &file_shim_v1_endpoint_start_session_proto_msgTypes[32]
+	mi := &file_shim_v1_endpoint_start_session_proto_msgTypes[33]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2357,7 +2424,7 @@ func (x *StartSessionVendorStartRejected) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use StartSessionVendorStartRejected.ProtoReflect.Descriptor instead.
 func (*StartSessionVendorStartRejected) Descriptor() ([]byte, []int) {
-	return file_shim_v1_endpoint_start_session_proto_rawDescGZIP(), []int{32}
+	return file_shim_v1_endpoint_start_session_proto_rawDescGZIP(), []int{33}
 }
 
 func (x *StartSessionVendorStartRejected) GetApiFailure() *v1.ApiRequestFailed {
@@ -2375,7 +2442,7 @@ type StartSessionUnknownSession struct {
 
 func (x *StartSessionUnknownSession) Reset() {
 	*x = StartSessionUnknownSession{}
-	mi := &file_shim_v1_endpoint_start_session_proto_msgTypes[33]
+	mi := &file_shim_v1_endpoint_start_session_proto_msgTypes[34]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2387,7 +2454,7 @@ func (x *StartSessionUnknownSession) String() string {
 func (*StartSessionUnknownSession) ProtoMessage() {}
 
 func (x *StartSessionUnknownSession) ProtoReflect() protoreflect.Message {
-	mi := &file_shim_v1_endpoint_start_session_proto_msgTypes[33]
+	mi := &file_shim_v1_endpoint_start_session_proto_msgTypes[34]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2400,7 +2467,7 @@ func (x *StartSessionUnknownSession) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use StartSessionUnknownSession.ProtoReflect.Descriptor instead.
 func (*StartSessionUnknownSession) Descriptor() ([]byte, []int) {
-	return file_shim_v1_endpoint_start_session_proto_rawDescGZIP(), []int{33}
+	return file_shim_v1_endpoint_start_session_proto_rawDescGZIP(), []int{34}
 }
 
 type StartSessionAlreadyStarted struct {
@@ -2411,7 +2478,7 @@ type StartSessionAlreadyStarted struct {
 
 func (x *StartSessionAlreadyStarted) Reset() {
 	*x = StartSessionAlreadyStarted{}
-	mi := &file_shim_v1_endpoint_start_session_proto_msgTypes[34]
+	mi := &file_shim_v1_endpoint_start_session_proto_msgTypes[35]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2423,7 +2490,7 @@ func (x *StartSessionAlreadyStarted) String() string {
 func (*StartSessionAlreadyStarted) ProtoMessage() {}
 
 func (x *StartSessionAlreadyStarted) ProtoReflect() protoreflect.Message {
-	mi := &file_shim_v1_endpoint_start_session_proto_msgTypes[34]
+	mi := &file_shim_v1_endpoint_start_session_proto_msgTypes[35]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2436,7 +2503,7 @@ func (x *StartSessionAlreadyStarted) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use StartSessionAlreadyStarted.ProtoReflect.Descriptor instead.
 func (*StartSessionAlreadyStarted) Descriptor() ([]byte, []int) {
-	return file_shim_v1_endpoint_start_session_proto_rawDescGZIP(), []int{34}
+	return file_shim_v1_endpoint_start_session_proto_rawDescGZIP(), []int{35}
 }
 
 type StartSessionConversationOwned struct {
@@ -2447,7 +2514,7 @@ type StartSessionConversationOwned struct {
 
 func (x *StartSessionConversationOwned) Reset() {
 	*x = StartSessionConversationOwned{}
-	mi := &file_shim_v1_endpoint_start_session_proto_msgTypes[35]
+	mi := &file_shim_v1_endpoint_start_session_proto_msgTypes[36]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2459,7 +2526,7 @@ func (x *StartSessionConversationOwned) String() string {
 func (*StartSessionConversationOwned) ProtoMessage() {}
 
 func (x *StartSessionConversationOwned) ProtoReflect() protoreflect.Message {
-	mi := &file_shim_v1_endpoint_start_session_proto_msgTypes[35]
+	mi := &file_shim_v1_endpoint_start_session_proto_msgTypes[36]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2472,7 +2539,7 @@ func (x *StartSessionConversationOwned) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use StartSessionConversationOwned.ProtoReflect.Descriptor instead.
 func (*StartSessionConversationOwned) Descriptor() ([]byte, []int) {
-	return file_shim_v1_endpoint_start_session_proto_rawDescGZIP(), []int{35}
+	return file_shim_v1_endpoint_start_session_proto_rawDescGZIP(), []int{36}
 }
 
 // The running session could not be taken over; `detail` says why.
@@ -2484,7 +2551,7 @@ type StartSessionAttachFailed struct {
 
 func (x *StartSessionAttachFailed) Reset() {
 	*x = StartSessionAttachFailed{}
-	mi := &file_shim_v1_endpoint_start_session_proto_msgTypes[36]
+	mi := &file_shim_v1_endpoint_start_session_proto_msgTypes[37]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2496,7 +2563,7 @@ func (x *StartSessionAttachFailed) String() string {
 func (*StartSessionAttachFailed) ProtoMessage() {}
 
 func (x *StartSessionAttachFailed) ProtoReflect() protoreflect.Message {
-	mi := &file_shim_v1_endpoint_start_session_proto_msgTypes[36]
+	mi := &file_shim_v1_endpoint_start_session_proto_msgTypes[37]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2509,7 +2576,7 @@ func (x *StartSessionAttachFailed) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use StartSessionAttachFailed.ProtoReflect.Descriptor instead.
 func (*StartSessionAttachFailed) Descriptor() ([]byte, []int) {
-	return file_shim_v1_endpoint_start_session_proto_rawDescGZIP(), []int{36}
+	return file_shim_v1_endpoint_start_session_proto_rawDescGZIP(), []int{37}
 }
 
 type StartSessionLockHolderUnavailable struct {
@@ -2522,7 +2589,7 @@ type StartSessionLockHolderUnavailable struct {
 
 func (x *StartSessionLockHolderUnavailable) Reset() {
 	*x = StartSessionLockHolderUnavailable{}
-	mi := &file_shim_v1_endpoint_start_session_proto_msgTypes[37]
+	mi := &file_shim_v1_endpoint_start_session_proto_msgTypes[38]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2534,7 +2601,7 @@ func (x *StartSessionLockHolderUnavailable) String() string {
 func (*StartSessionLockHolderUnavailable) ProtoMessage() {}
 
 func (x *StartSessionLockHolderUnavailable) ProtoReflect() protoreflect.Message {
-	mi := &file_shim_v1_endpoint_start_session_proto_msgTypes[37]
+	mi := &file_shim_v1_endpoint_start_session_proto_msgTypes[38]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2547,7 +2614,7 @@ func (x *StartSessionLockHolderUnavailable) ProtoReflect() protoreflect.Message 
 
 // Deprecated: Use StartSessionLockHolderUnavailable.ProtoReflect.Descriptor instead.
 func (*StartSessionLockHolderUnavailable) Descriptor() ([]byte, []int) {
-	return file_shim_v1_endpoint_start_session_proto_rawDescGZIP(), []int{37}
+	return file_shim_v1_endpoint_start_session_proto_rawDescGZIP(), []int{38}
 }
 
 func (x *StartSessionLockHolderUnavailable) GetFailure() *v1.LockHolderFailure {
@@ -2561,7 +2628,7 @@ var File_shim_v1_endpoint_start_session_proto protoreflect.FileDescriptor
 
 const file_shim_v1_endpoint_start_session_proto_rawDesc = "" +
 	"\n" +
-	"$shim/v1/endpoint_start_session.proto\x12\ashim.v1\x1a$conversation/v1/agent_activity.proto\x1a\x19conversation/v1/api.proto\x1a conversation/v1/permission.proto\x1a\x1dconversation/v1/session.proto\x1a\x1aconversation/v1/turn.proto\x1a\x1eshim/v1/detached_session.proto\"\xa7\x03\n" +
+	"$shim/v1/endpoint_start_session.proto\x12\ashim.v1\x1a$conversation/v1/agent_activity.proto\x1a\x19conversation/v1/api.proto\x1a conversation/v1/permission.proto\x1a\x1dconversation/v1/session.proto\x1a\x1aconversation/v1/turn.proto\x1a\x1eshim/v1/detached_session.proto\"\xf2\x03\n" +
 	"\x13StartSessionRequest\x122\n" +
 	"\x05fresh\x18\x01 \x01(\v2\x1a.shim.v1.StartSessionFreshH\x00R\x05fresh\x125\n" +
 	"\x06resume\x18\x02 \x01(\v2\x1b.shim.v1.StartSessionResumeH\x00R\x06resume\x125\n" +
@@ -2569,9 +2636,14 @@ const file_shim_v1_endpoint_start_session_proto_rawDesc = "" +
 	"\x0eworkspace_name\x18\x04 \x01(\tR\rworkspaceName\x121\n" +
 	"\aprofile\x18\x05 \x01(\v2\x17.shim.v1.SessionProfileR\aprofile\x12>\n" +
 	"\x06effort\x18\b \x01(\x0e2!.conversation.v1.AgentEffortLevelH\x01R\x06effort\x88\x01\x01\x12)\n" +
-	"\x11effort_read_at_ms\x18\t \x01(\x03R\x0eeffortReadAtMsB\b\n" +
+	"\x11effort_read_at_ms\x18\t \x01(\x03R\x0eeffortReadAtMs\x12I\n" +
+	"\x0eremote_control\x18\n" +
+	" \x01(\v2\".shim.v1.StartSessionRemoteControlR\rremoteControlB\b\n" +
 	"\x06sourceB\t\n" +
-	"\a_effortJ\x04\b\x03\x10\x04R\x0ehold_keepalive\"\x81\x01\n" +
+	"\a_effortJ\x04\b\x03\x10\x04R\x0ehold_keepalive\"|\n" +
+	"\x19StartSessionRemoteControl\x12@\n" +
+	"\x1areattach_bridge_session_id\x18\x01 \x01(\tH\x00R\x17reattachBridgeSessionId\x88\x01\x01B\x1d\n" +
+	"\x1b_reattach_bridge_session_id\"\x81\x01\n" +
 	"\x0eSessionProfile\x124\n" +
 	"\x05agent\x18\x01 \x01(\v2\x1c.shim.v1.SessionProfileAgentH\x00R\x05agent\x121\n" +
 	"\x04chat\x18\x02 \x01(\v2\x1b.shim.v1.SessionProfileChatH\x00R\x04chatB\x06\n" +
@@ -2695,114 +2767,116 @@ func file_shim_v1_endpoint_start_session_proto_rawDescGZIP() []byte {
 	return file_shim_v1_endpoint_start_session_proto_rawDescData
 }
 
-var file_shim_v1_endpoint_start_session_proto_msgTypes = make([]protoimpl.MessageInfo, 38)
+var file_shim_v1_endpoint_start_session_proto_msgTypes = make([]protoimpl.MessageInfo, 39)
 var file_shim_v1_endpoint_start_session_proto_goTypes = []any{
 	(*StartSessionRequest)(nil),                      // 0: shim.v1.StartSessionRequest
-	(*SessionProfile)(nil),                           // 1: shim.v1.SessionProfile
-	(*SessionProfileAgent)(nil),                      // 2: shim.v1.SessionProfileAgent
-	(*SessionProfileAgentAutoCompaction)(nil),        // 3: shim.v1.SessionProfileAgentAutoCompaction
-	(*SessionProfileAgentAutoCompactionOn)(nil),      // 4: shim.v1.SessionProfileAgentAutoCompactionOn
-	(*SessionProfileAgentAutoCompactionOff)(nil),     // 5: shim.v1.SessionProfileAgentAutoCompactionOff
-	(*SessionProfileAgentTools)(nil),                 // 6: shim.v1.SessionProfileAgentTools
-	(*SessionProfileAgentToolsChessBoard)(nil),       // 7: shim.v1.SessionProfileAgentToolsChessBoard
-	(*SessionProfileAgentLanding)(nil),               // 8: shim.v1.SessionProfileAgentLanding
-	(*SessionProfileAgentLandingThroughQueue)(nil),   // 9: shim.v1.SessionProfileAgentLandingThroughQueue
-	(*SessionProfileAgentLandingBypassingQueue)(nil), // 10: shim.v1.SessionProfileAgentLandingBypassingQueue
-	(*SessionProfileAgentLandingLead)(nil),           // 11: shim.v1.SessionProfileAgentLandingLead
-	(*SessionProfileAgentStanding)(nil),              // 12: shim.v1.SessionProfileAgentStanding
-	(*SessionProfileAgentLead)(nil),                  // 13: shim.v1.SessionProfileAgentLead
-	(*SessionProfileAgentLeadRepository)(nil),        // 14: shim.v1.SessionProfileAgentLeadRepository
-	(*SessionProfileAgentLeadMergeQueue)(nil),        // 15: shim.v1.SessionProfileAgentLeadMergeQueue
-	(*SessionProfileAgentLeadSubsection)(nil),        // 16: shim.v1.SessionProfileAgentLeadSubsection
-	(*SessionProfileAgentLeadOneShots)(nil),          // 17: shim.v1.SessionProfileAgentLeadOneShots
-	(*SessionProfileAgentLinkedWorkspace)(nil),       // 18: shim.v1.SessionProfileAgentLinkedWorkspace
-	(*SessionProfileChat)(nil),                       // 19: shim.v1.SessionProfileChat
-	(*SessionProfileChatSystemPrompt)(nil),           // 20: shim.v1.SessionProfileChatSystemPrompt
-	(*StartSessionFresh)(nil),                        // 21: shim.v1.StartSessionFresh
-	(*StartSessionResume)(nil),                       // 22: shim.v1.StartSessionResume
-	(*StartSessionAttach)(nil),                       // 23: shim.v1.StartSessionAttach
-	(*StartSessionRebind)(nil),                       // 24: shim.v1.StartSessionRebind
-	(*StartSessionResponse)(nil),                     // 25: shim.v1.StartSessionResponse
-	(*StartSessionSuccess)(nil),                      // 26: shim.v1.StartSessionSuccess
-	(*StartSessionFailure)(nil),                      // 27: shim.v1.StartSessionFailure
-	(*StartSessionVendorStartFailed)(nil),            // 28: shim.v1.StartSessionVendorStartFailed
-	(*StartSessionVendorStartRetryable)(nil),         // 29: shim.v1.StartSessionVendorStartRetryable
-	(*StartSessionVendorStartNetwork)(nil),           // 30: shim.v1.StartSessionVendorStartNetwork
-	(*StartSessionVendorStartVendor)(nil),            // 31: shim.v1.StartSessionVendorStartVendor
-	(*StartSessionVendorStartRejected)(nil),          // 32: shim.v1.StartSessionVendorStartRejected
-	(*StartSessionUnknownSession)(nil),               // 33: shim.v1.StartSessionUnknownSession
-	(*StartSessionAlreadyStarted)(nil),               // 34: shim.v1.StartSessionAlreadyStarted
-	(*StartSessionConversationOwned)(nil),            // 35: shim.v1.StartSessionConversationOwned
-	(*StartSessionAttachFailed)(nil),                 // 36: shim.v1.StartSessionAttachFailed
-	(*StartSessionLockHolderUnavailable)(nil),        // 37: shim.v1.StartSessionLockHolderUnavailable
-	(v1.AgentEffortLevel)(0),                         // 38: conversation.v1.AgentEffortLevel
-	(*v1.AgentModel)(nil),                            // 39: conversation.v1.AgentModel
-	(*v1.AgentPermissionMode)(nil),                   // 40: conversation.v1.AgentPermissionMode
-	(*v1.SessionColdRemediation)(nil),                // 41: conversation.v1.SessionColdRemediation
-	(*v1.TurnId)(nil),                                // 42: conversation.v1.TurnId
-	(*v1.AgentId)(nil),                               // 43: conversation.v1.AgentId
-	(*DetachedSession)(nil),                          // 44: shim.v1.DetachedSession
-	(*v1.SessionStarted)(nil),                        // 45: conversation.v1.SessionStarted
-	(*v1.SessionCold)(nil),                           // 46: conversation.v1.SessionCold
-	(*v1.ApiRequestFailed)(nil),                      // 47: conversation.v1.ApiRequestFailed
-	(*v1.LockHolderFailure)(nil),                     // 48: conversation.v1.LockHolderFailure
+	(*StartSessionRemoteControl)(nil),                // 1: shim.v1.StartSessionRemoteControl
+	(*SessionProfile)(nil),                           // 2: shim.v1.SessionProfile
+	(*SessionProfileAgent)(nil),                      // 3: shim.v1.SessionProfileAgent
+	(*SessionProfileAgentAutoCompaction)(nil),        // 4: shim.v1.SessionProfileAgentAutoCompaction
+	(*SessionProfileAgentAutoCompactionOn)(nil),      // 5: shim.v1.SessionProfileAgentAutoCompactionOn
+	(*SessionProfileAgentAutoCompactionOff)(nil),     // 6: shim.v1.SessionProfileAgentAutoCompactionOff
+	(*SessionProfileAgentTools)(nil),                 // 7: shim.v1.SessionProfileAgentTools
+	(*SessionProfileAgentToolsChessBoard)(nil),       // 8: shim.v1.SessionProfileAgentToolsChessBoard
+	(*SessionProfileAgentLanding)(nil),               // 9: shim.v1.SessionProfileAgentLanding
+	(*SessionProfileAgentLandingThroughQueue)(nil),   // 10: shim.v1.SessionProfileAgentLandingThroughQueue
+	(*SessionProfileAgentLandingBypassingQueue)(nil), // 11: shim.v1.SessionProfileAgentLandingBypassingQueue
+	(*SessionProfileAgentLandingLead)(nil),           // 12: shim.v1.SessionProfileAgentLandingLead
+	(*SessionProfileAgentStanding)(nil),              // 13: shim.v1.SessionProfileAgentStanding
+	(*SessionProfileAgentLead)(nil),                  // 14: shim.v1.SessionProfileAgentLead
+	(*SessionProfileAgentLeadRepository)(nil),        // 15: shim.v1.SessionProfileAgentLeadRepository
+	(*SessionProfileAgentLeadMergeQueue)(nil),        // 16: shim.v1.SessionProfileAgentLeadMergeQueue
+	(*SessionProfileAgentLeadSubsection)(nil),        // 17: shim.v1.SessionProfileAgentLeadSubsection
+	(*SessionProfileAgentLeadOneShots)(nil),          // 18: shim.v1.SessionProfileAgentLeadOneShots
+	(*SessionProfileAgentLinkedWorkspace)(nil),       // 19: shim.v1.SessionProfileAgentLinkedWorkspace
+	(*SessionProfileChat)(nil),                       // 20: shim.v1.SessionProfileChat
+	(*SessionProfileChatSystemPrompt)(nil),           // 21: shim.v1.SessionProfileChatSystemPrompt
+	(*StartSessionFresh)(nil),                        // 22: shim.v1.StartSessionFresh
+	(*StartSessionResume)(nil),                       // 23: shim.v1.StartSessionResume
+	(*StartSessionAttach)(nil),                       // 24: shim.v1.StartSessionAttach
+	(*StartSessionRebind)(nil),                       // 25: shim.v1.StartSessionRebind
+	(*StartSessionResponse)(nil),                     // 26: shim.v1.StartSessionResponse
+	(*StartSessionSuccess)(nil),                      // 27: shim.v1.StartSessionSuccess
+	(*StartSessionFailure)(nil),                      // 28: shim.v1.StartSessionFailure
+	(*StartSessionVendorStartFailed)(nil),            // 29: shim.v1.StartSessionVendorStartFailed
+	(*StartSessionVendorStartRetryable)(nil),         // 30: shim.v1.StartSessionVendorStartRetryable
+	(*StartSessionVendorStartNetwork)(nil),           // 31: shim.v1.StartSessionVendorStartNetwork
+	(*StartSessionVendorStartVendor)(nil),            // 32: shim.v1.StartSessionVendorStartVendor
+	(*StartSessionVendorStartRejected)(nil),          // 33: shim.v1.StartSessionVendorStartRejected
+	(*StartSessionUnknownSession)(nil),               // 34: shim.v1.StartSessionUnknownSession
+	(*StartSessionAlreadyStarted)(nil),               // 35: shim.v1.StartSessionAlreadyStarted
+	(*StartSessionConversationOwned)(nil),            // 36: shim.v1.StartSessionConversationOwned
+	(*StartSessionAttachFailed)(nil),                 // 37: shim.v1.StartSessionAttachFailed
+	(*StartSessionLockHolderUnavailable)(nil),        // 38: shim.v1.StartSessionLockHolderUnavailable
+	(v1.AgentEffortLevel)(0),                         // 39: conversation.v1.AgentEffortLevel
+	(*v1.AgentModel)(nil),                            // 40: conversation.v1.AgentModel
+	(*v1.AgentPermissionMode)(nil),                   // 41: conversation.v1.AgentPermissionMode
+	(*v1.SessionColdRemediation)(nil),                // 42: conversation.v1.SessionColdRemediation
+	(*v1.TurnId)(nil),                                // 43: conversation.v1.TurnId
+	(*v1.AgentId)(nil),                               // 44: conversation.v1.AgentId
+	(*DetachedSession)(nil),                          // 45: shim.v1.DetachedSession
+	(*v1.SessionStarted)(nil),                        // 46: conversation.v1.SessionStarted
+	(*v1.SessionCold)(nil),                           // 47: conversation.v1.SessionCold
+	(*v1.ApiRequestFailed)(nil),                      // 48: conversation.v1.ApiRequestFailed
+	(*v1.LockHolderFailure)(nil),                     // 49: conversation.v1.LockHolderFailure
 }
 var file_shim_v1_endpoint_start_session_proto_depIdxs = []int32{
-	21, // 0: shim.v1.StartSessionRequest.fresh:type_name -> shim.v1.StartSessionFresh
-	22, // 1: shim.v1.StartSessionRequest.resume:type_name -> shim.v1.StartSessionResume
-	23, // 2: shim.v1.StartSessionRequest.attach:type_name -> shim.v1.StartSessionAttach
-	1,  // 3: shim.v1.StartSessionRequest.profile:type_name -> shim.v1.SessionProfile
-	38, // 4: shim.v1.StartSessionRequest.effort:type_name -> conversation.v1.AgentEffortLevel
-	2,  // 5: shim.v1.SessionProfile.agent:type_name -> shim.v1.SessionProfileAgent
-	19, // 6: shim.v1.SessionProfile.chat:type_name -> shim.v1.SessionProfileChat
-	12, // 7: shim.v1.SessionProfileAgent.standing:type_name -> shim.v1.SessionProfileAgentStanding
-	8,  // 8: shim.v1.SessionProfileAgent.landing:type_name -> shim.v1.SessionProfileAgentLanding
-	6,  // 9: shim.v1.SessionProfileAgent.tools:type_name -> shim.v1.SessionProfileAgentTools
-	3,  // 10: shim.v1.SessionProfileAgent.auto_compaction:type_name -> shim.v1.SessionProfileAgentAutoCompaction
-	4,  // 11: shim.v1.SessionProfileAgentAutoCompaction.on:type_name -> shim.v1.SessionProfileAgentAutoCompactionOn
-	5,  // 12: shim.v1.SessionProfileAgentAutoCompaction.off:type_name -> shim.v1.SessionProfileAgentAutoCompactionOff
-	7,  // 13: shim.v1.SessionProfileAgentTools.chess_board:type_name -> shim.v1.SessionProfileAgentToolsChessBoard
-	9,  // 14: shim.v1.SessionProfileAgentLanding.through_queue:type_name -> shim.v1.SessionProfileAgentLandingThroughQueue
-	10, // 15: shim.v1.SessionProfileAgentLanding.bypassing_queue:type_name -> shim.v1.SessionProfileAgentLandingBypassingQueue
-	11, // 16: shim.v1.SessionProfileAgentLanding.lead:type_name -> shim.v1.SessionProfileAgentLandingLead
-	18, // 17: shim.v1.SessionProfileAgentStanding.linked_workspace:type_name -> shim.v1.SessionProfileAgentLinkedWorkspace
-	13, // 18: shim.v1.SessionProfileAgentStanding.lead:type_name -> shim.v1.SessionProfileAgentLead
-	14, // 19: shim.v1.SessionProfileAgentLead.repository:type_name -> shim.v1.SessionProfileAgentLeadRepository
-	15, // 20: shim.v1.SessionProfileAgentLead.merge_queue:type_name -> shim.v1.SessionProfileAgentLeadMergeQueue
-	16, // 21: shim.v1.SessionProfileAgentLead.subsection:type_name -> shim.v1.SessionProfileAgentLeadSubsection
-	17, // 22: shim.v1.SessionProfileAgentLead.one_shots:type_name -> shim.v1.SessionProfileAgentLeadOneShots
-	20, // 23: shim.v1.SessionProfileChat.system_prompt:type_name -> shim.v1.SessionProfileChatSystemPrompt
-	39, // 24: shim.v1.StartSessionFresh.model:type_name -> conversation.v1.AgentModel
-	40, // 25: shim.v1.StartSessionFresh.permission_mode:type_name -> conversation.v1.AgentPermissionMode
-	41, // 26: shim.v1.StartSessionResume.cold_remediation:type_name -> conversation.v1.SessionColdRemediation
-	24, // 27: shim.v1.StartSessionResume.rebind:type_name -> shim.v1.StartSessionRebind
-	42, // 28: shim.v1.StartSessionResume.rolled_back_turns:type_name -> conversation.v1.TurnId
-	39, // 29: shim.v1.StartSessionResume.model:type_name -> conversation.v1.AgentModel
-	43, // 30: shim.v1.StartSessionResume.inherited_books:type_name -> conversation.v1.AgentId
-	40, // 31: shim.v1.StartSessionResume.permission_mode:type_name -> conversation.v1.AgentPermissionMode
-	44, // 32: shim.v1.StartSessionAttach.detached:type_name -> shim.v1.DetachedSession
-	26, // 33: shim.v1.StartSessionResponse.success:type_name -> shim.v1.StartSessionSuccess
-	27, // 34: shim.v1.StartSessionResponse.failure:type_name -> shim.v1.StartSessionFailure
-	43, // 35: shim.v1.StartSessionResponse.book:type_name -> conversation.v1.AgentId
-	45, // 36: shim.v1.StartSessionSuccess.session:type_name -> conversation.v1.SessionStarted
-	46, // 37: shim.v1.StartSessionFailure.cold:type_name -> conversation.v1.SessionCold
-	28, // 38: shim.v1.StartSessionFailure.vendor_start_failed:type_name -> shim.v1.StartSessionVendorStartFailed
-	33, // 39: shim.v1.StartSessionFailure.unknown_session:type_name -> shim.v1.StartSessionUnknownSession
-	34, // 40: shim.v1.StartSessionFailure.already_started:type_name -> shim.v1.StartSessionAlreadyStarted
-	35, // 41: shim.v1.StartSessionFailure.conversation_owned:type_name -> shim.v1.StartSessionConversationOwned
-	37, // 42: shim.v1.StartSessionFailure.lock_holder_unavailable:type_name -> shim.v1.StartSessionLockHolderUnavailable
-	36, // 43: shim.v1.StartSessionFailure.attach_failed:type_name -> shim.v1.StartSessionAttachFailed
-	29, // 44: shim.v1.StartSessionVendorStartFailed.retryable:type_name -> shim.v1.StartSessionVendorStartRetryable
-	32, // 45: shim.v1.StartSessionVendorStartFailed.rejected:type_name -> shim.v1.StartSessionVendorStartRejected
-	30, // 46: shim.v1.StartSessionVendorStartRetryable.network:type_name -> shim.v1.StartSessionVendorStartNetwork
-	31, // 47: shim.v1.StartSessionVendorStartRetryable.vendor:type_name -> shim.v1.StartSessionVendorStartVendor
-	47, // 48: shim.v1.StartSessionVendorStartRejected.api_failure:type_name -> conversation.v1.ApiRequestFailed
-	48, // 49: shim.v1.StartSessionLockHolderUnavailable.failure:type_name -> conversation.v1.LockHolderFailure
-	50, // [50:50] is the sub-list for method output_type
-	50, // [50:50] is the sub-list for method input_type
-	50, // [50:50] is the sub-list for extension type_name
-	50, // [50:50] is the sub-list for extension extendee
-	0,  // [0:50] is the sub-list for field type_name
+	22, // 0: shim.v1.StartSessionRequest.fresh:type_name -> shim.v1.StartSessionFresh
+	23, // 1: shim.v1.StartSessionRequest.resume:type_name -> shim.v1.StartSessionResume
+	24, // 2: shim.v1.StartSessionRequest.attach:type_name -> shim.v1.StartSessionAttach
+	2,  // 3: shim.v1.StartSessionRequest.profile:type_name -> shim.v1.SessionProfile
+	39, // 4: shim.v1.StartSessionRequest.effort:type_name -> conversation.v1.AgentEffortLevel
+	1,  // 5: shim.v1.StartSessionRequest.remote_control:type_name -> shim.v1.StartSessionRemoteControl
+	3,  // 6: shim.v1.SessionProfile.agent:type_name -> shim.v1.SessionProfileAgent
+	20, // 7: shim.v1.SessionProfile.chat:type_name -> shim.v1.SessionProfileChat
+	13, // 8: shim.v1.SessionProfileAgent.standing:type_name -> shim.v1.SessionProfileAgentStanding
+	9,  // 9: shim.v1.SessionProfileAgent.landing:type_name -> shim.v1.SessionProfileAgentLanding
+	7,  // 10: shim.v1.SessionProfileAgent.tools:type_name -> shim.v1.SessionProfileAgentTools
+	4,  // 11: shim.v1.SessionProfileAgent.auto_compaction:type_name -> shim.v1.SessionProfileAgentAutoCompaction
+	5,  // 12: shim.v1.SessionProfileAgentAutoCompaction.on:type_name -> shim.v1.SessionProfileAgentAutoCompactionOn
+	6,  // 13: shim.v1.SessionProfileAgentAutoCompaction.off:type_name -> shim.v1.SessionProfileAgentAutoCompactionOff
+	8,  // 14: shim.v1.SessionProfileAgentTools.chess_board:type_name -> shim.v1.SessionProfileAgentToolsChessBoard
+	10, // 15: shim.v1.SessionProfileAgentLanding.through_queue:type_name -> shim.v1.SessionProfileAgentLandingThroughQueue
+	11, // 16: shim.v1.SessionProfileAgentLanding.bypassing_queue:type_name -> shim.v1.SessionProfileAgentLandingBypassingQueue
+	12, // 17: shim.v1.SessionProfileAgentLanding.lead:type_name -> shim.v1.SessionProfileAgentLandingLead
+	19, // 18: shim.v1.SessionProfileAgentStanding.linked_workspace:type_name -> shim.v1.SessionProfileAgentLinkedWorkspace
+	14, // 19: shim.v1.SessionProfileAgentStanding.lead:type_name -> shim.v1.SessionProfileAgentLead
+	15, // 20: shim.v1.SessionProfileAgentLead.repository:type_name -> shim.v1.SessionProfileAgentLeadRepository
+	16, // 21: shim.v1.SessionProfileAgentLead.merge_queue:type_name -> shim.v1.SessionProfileAgentLeadMergeQueue
+	17, // 22: shim.v1.SessionProfileAgentLead.subsection:type_name -> shim.v1.SessionProfileAgentLeadSubsection
+	18, // 23: shim.v1.SessionProfileAgentLead.one_shots:type_name -> shim.v1.SessionProfileAgentLeadOneShots
+	21, // 24: shim.v1.SessionProfileChat.system_prompt:type_name -> shim.v1.SessionProfileChatSystemPrompt
+	40, // 25: shim.v1.StartSessionFresh.model:type_name -> conversation.v1.AgentModel
+	41, // 26: shim.v1.StartSessionFresh.permission_mode:type_name -> conversation.v1.AgentPermissionMode
+	42, // 27: shim.v1.StartSessionResume.cold_remediation:type_name -> conversation.v1.SessionColdRemediation
+	25, // 28: shim.v1.StartSessionResume.rebind:type_name -> shim.v1.StartSessionRebind
+	43, // 29: shim.v1.StartSessionResume.rolled_back_turns:type_name -> conversation.v1.TurnId
+	40, // 30: shim.v1.StartSessionResume.model:type_name -> conversation.v1.AgentModel
+	44, // 31: shim.v1.StartSessionResume.inherited_books:type_name -> conversation.v1.AgentId
+	41, // 32: shim.v1.StartSessionResume.permission_mode:type_name -> conversation.v1.AgentPermissionMode
+	45, // 33: shim.v1.StartSessionAttach.detached:type_name -> shim.v1.DetachedSession
+	27, // 34: shim.v1.StartSessionResponse.success:type_name -> shim.v1.StartSessionSuccess
+	28, // 35: shim.v1.StartSessionResponse.failure:type_name -> shim.v1.StartSessionFailure
+	44, // 36: shim.v1.StartSessionResponse.book:type_name -> conversation.v1.AgentId
+	46, // 37: shim.v1.StartSessionSuccess.session:type_name -> conversation.v1.SessionStarted
+	47, // 38: shim.v1.StartSessionFailure.cold:type_name -> conversation.v1.SessionCold
+	29, // 39: shim.v1.StartSessionFailure.vendor_start_failed:type_name -> shim.v1.StartSessionVendorStartFailed
+	34, // 40: shim.v1.StartSessionFailure.unknown_session:type_name -> shim.v1.StartSessionUnknownSession
+	35, // 41: shim.v1.StartSessionFailure.already_started:type_name -> shim.v1.StartSessionAlreadyStarted
+	36, // 42: shim.v1.StartSessionFailure.conversation_owned:type_name -> shim.v1.StartSessionConversationOwned
+	38, // 43: shim.v1.StartSessionFailure.lock_holder_unavailable:type_name -> shim.v1.StartSessionLockHolderUnavailable
+	37, // 44: shim.v1.StartSessionFailure.attach_failed:type_name -> shim.v1.StartSessionAttachFailed
+	30, // 45: shim.v1.StartSessionVendorStartFailed.retryable:type_name -> shim.v1.StartSessionVendorStartRetryable
+	33, // 46: shim.v1.StartSessionVendorStartFailed.rejected:type_name -> shim.v1.StartSessionVendorStartRejected
+	31, // 47: shim.v1.StartSessionVendorStartRetryable.network:type_name -> shim.v1.StartSessionVendorStartNetwork
+	32, // 48: shim.v1.StartSessionVendorStartRetryable.vendor:type_name -> shim.v1.StartSessionVendorStartVendor
+	48, // 49: shim.v1.StartSessionVendorStartRejected.api_failure:type_name -> conversation.v1.ApiRequestFailed
+	49, // 50: shim.v1.StartSessionLockHolderUnavailable.failure:type_name -> conversation.v1.LockHolderFailure
+	51, // [51:51] is the sub-list for method output_type
+	51, // [51:51] is the sub-list for method input_type
+	51, // [51:51] is the sub-list for extension type_name
+	51, // [51:51] is the sub-list for extension extendee
+	0,  // [0:51] is the sub-list for field type_name
 }
 
 func init() { file_shim_v1_endpoint_start_session_proto_init() }
@@ -2816,38 +2890,39 @@ func file_shim_v1_endpoint_start_session_proto_init() {
 		(*StartSessionRequest_Resume)(nil),
 		(*StartSessionRequest_Attach)(nil),
 	}
-	file_shim_v1_endpoint_start_session_proto_msgTypes[1].OneofWrappers = []any{
+	file_shim_v1_endpoint_start_session_proto_msgTypes[1].OneofWrappers = []any{}
+	file_shim_v1_endpoint_start_session_proto_msgTypes[2].OneofWrappers = []any{
 		(*SessionProfile_Agent)(nil),
 		(*SessionProfile_Chat)(nil),
 	}
-	file_shim_v1_endpoint_start_session_proto_msgTypes[2].OneofWrappers = []any{}
-	file_shim_v1_endpoint_start_session_proto_msgTypes[3].OneofWrappers = []any{
+	file_shim_v1_endpoint_start_session_proto_msgTypes[3].OneofWrappers = []any{}
+	file_shim_v1_endpoint_start_session_proto_msgTypes[4].OneofWrappers = []any{
 		(*SessionProfileAgentAutoCompaction_On)(nil),
 		(*SessionProfileAgentAutoCompaction_Off)(nil),
 	}
-	file_shim_v1_endpoint_start_session_proto_msgTypes[6].OneofWrappers = []any{}
-	file_shim_v1_endpoint_start_session_proto_msgTypes[8].OneofWrappers = []any{
+	file_shim_v1_endpoint_start_session_proto_msgTypes[7].OneofWrappers = []any{}
+	file_shim_v1_endpoint_start_session_proto_msgTypes[9].OneofWrappers = []any{
 		(*SessionProfileAgentLanding_ThroughQueue)(nil),
 		(*SessionProfileAgentLanding_BypassingQueue)(nil),
 		(*SessionProfileAgentLanding_Lead)(nil),
 	}
-	file_shim_v1_endpoint_start_session_proto_msgTypes[12].OneofWrappers = []any{
+	file_shim_v1_endpoint_start_session_proto_msgTypes[13].OneofWrappers = []any{
 		(*SessionProfileAgentStanding_LinkedWorkspace)(nil),
 		(*SessionProfileAgentStanding_Lead)(nil),
 	}
-	file_shim_v1_endpoint_start_session_proto_msgTypes[13].OneofWrappers = []any{
+	file_shim_v1_endpoint_start_session_proto_msgTypes[14].OneofWrappers = []any{
 		(*SessionProfileAgentLead_Repository)(nil),
 		(*SessionProfileAgentLead_MergeQueue)(nil),
 		(*SessionProfileAgentLead_Subsection)(nil),
 		(*SessionProfileAgentLead_OneShots)(nil),
 	}
-	file_shim_v1_endpoint_start_session_proto_msgTypes[21].OneofWrappers = []any{}
 	file_shim_v1_endpoint_start_session_proto_msgTypes[22].OneofWrappers = []any{}
-	file_shim_v1_endpoint_start_session_proto_msgTypes[25].OneofWrappers = []any{
+	file_shim_v1_endpoint_start_session_proto_msgTypes[23].OneofWrappers = []any{}
+	file_shim_v1_endpoint_start_session_proto_msgTypes[26].OneofWrappers = []any{
 		(*StartSessionResponse_Success)(nil),
 		(*StartSessionResponse_Failure)(nil),
 	}
-	file_shim_v1_endpoint_start_session_proto_msgTypes[27].OneofWrappers = []any{
+	file_shim_v1_endpoint_start_session_proto_msgTypes[28].OneofWrappers = []any{
 		(*StartSessionFailure_Cold)(nil),
 		(*StartSessionFailure_VendorStartFailed)(nil),
 		(*StartSessionFailure_UnknownSession)(nil),
@@ -2856,22 +2931,22 @@ func file_shim_v1_endpoint_start_session_proto_init() {
 		(*StartSessionFailure_LockHolderUnavailable)(nil),
 		(*StartSessionFailure_AttachFailed)(nil),
 	}
-	file_shim_v1_endpoint_start_session_proto_msgTypes[28].OneofWrappers = []any{
+	file_shim_v1_endpoint_start_session_proto_msgTypes[29].OneofWrappers = []any{
 		(*StartSessionVendorStartFailed_Retryable)(nil),
 		(*StartSessionVendorStartFailed_Rejected)(nil),
 	}
-	file_shim_v1_endpoint_start_session_proto_msgTypes[29].OneofWrappers = []any{
+	file_shim_v1_endpoint_start_session_proto_msgTypes[30].OneofWrappers = []any{
 		(*StartSessionVendorStartRetryable_Network)(nil),
 		(*StartSessionVendorStartRetryable_Vendor)(nil),
 	}
-	file_shim_v1_endpoint_start_session_proto_msgTypes[32].OneofWrappers = []any{}
+	file_shim_v1_endpoint_start_session_proto_msgTypes[33].OneofWrappers = []any{}
 	type x struct{}
 	out := protoimpl.TypeBuilder{
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_shim_v1_endpoint_start_session_proto_rawDesc), len(file_shim_v1_endpoint_start_session_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   38,
+			NumMessages:   39,
 			NumExtensions: 0,
 			NumServices:   0,
 		},

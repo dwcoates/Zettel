@@ -1060,8 +1060,9 @@ func buildGraph(ctx context.Context, p process) (*graph, error) {
 		// left every queue runs nothing, and its session is stood down.
 		p.DB = cachelapse.ObserveMergeQueues(p.DB, cacheKeeper)
 		return turnpath.Observers{
-			Summaries:   summaries,
-			CacheKeeper: cacheKeeper,
+			Summaries:     summaries,
+			CacheKeeper:   cacheKeeper,
+			RemoteControl: workspace.BridgeKeeper{DB: p.DB, Log: p.Surfaces},
 			// AN OPEN WAITS FOR THE CUT TURN ITS BRING-UP RESUMES (opentabs).
 			Resumptions: func(ws ids.WorkspaceID, report promptqueue.ResumeReport) {
 				opens.Resumption(ws, opentabs.Resume{Kind: resumeKind(report.Kind), Text: report.Text})

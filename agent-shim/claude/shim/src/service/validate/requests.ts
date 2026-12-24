@@ -141,6 +141,11 @@ export function validateStartSessionRequest(request: shimv1.StartSessionRequest)
     if (request.effort !== undefined) {
       validateAgentEffortLevel(request.effort, "start_session.effort");
     }
+    if (request.remoteControl?.reattachBridgeSessionId === "") {
+      throw invalidArgument(
+        "start_session.remote_control.reattach_bridge_session_id is set but empty; omit it to create a new bridge session",
+      );
+    }
     switch (request.source.case) {
       case "fresh": {
         const fresh = request.source.value;

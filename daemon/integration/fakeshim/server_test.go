@@ -862,3 +862,34 @@ func TestAScriptedRemoteControlRefusalIsAnswered(t *testing.T) {
 		t.Fatalf("SetSessionRemoteControl = (%v, %v), want the scripted vendor refusal", resp.Msg, err)
 	}
 }
+
+func TestTheFakeHoldsTheBridgeItWasLastToldOf(t *testing.T) {
+	reattach := "bridge-earlier"
+	on := &shimv1.SetSessionRemoteControlRequest{Enabled: true, Name: "main (doom)", ReattachBridgeSessionId: &reattach}
+	tests := []struct {
+		name string
+		asks []*shimv1.SetSessionRemoteControlRequest
+		want string
+	}{
+		{"an on holds the bridge", []*shimv1.SetSessionRemoteControlRequest{on}, reattach},
+		{"an off holds none", []*shimv1.SetSessionRemoteControlRequest{on, {}}, ""},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange
+			srv := newServer(NewRecorder(), Profile{}, nil)
+
+			// Act
+			for _, ask := range tt.asks {
+				if _, err := srv.SetSessionRemoteControl(context.Background(), connect.NewRequest(ask)); err != nil {
+					t.Fatalf("SetSessionRemoteControl: %v", err)
+				}
+			}
+
+			// Assert
+			if got := srv.heldBridge(); got != tt.want {
+				t.Fatalf("held bridge = %q, want %q", got, tt.want)
+			}
+		})
+	}
+}

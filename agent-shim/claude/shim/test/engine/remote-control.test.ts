@@ -6,8 +6,8 @@
  * latest bridge session id), that only what the vendor accepted is held, and
  * that calls reach the vendor in the order they were made.
  */
-import { describe, expect, it } from "vitest";
-import { bridgeSessionIdOf, RemoteControl } from "../../src/engine/remote-control.js";
+import { describe, expect, it, vi } from "vitest";
+import { bridgeSessionIdOf, REMOTE_CONTROL_BOUND_MS, RemoteControl } from "../../src/engine/remote-control.js";
 import { ScriptedQuery } from "./fakes.js";
 
 const ON = { enabled: true, name: "parser-fix" } as const;
@@ -273,5 +273,137 @@ describe("RemoteControl.reapply", () => {
 
     // Assert
     expect([await reapplied, next.remoteControlCalls]).toEqual([undefined, []]);
+  });
+});
+
+describe("a bridge stated before any vendor process", () => {
+  const STATED = { ...ON, reattachBridgeSessionId: "session_prev" };
+
+  it.each([
+    { name: "an on", request: STATED, owed: true },
+    { name: "an off", request: OFF, owed: false },
+  ])("is owed to the next process for $name, and nothing is held", ({ request, owed }) => {
+    // Arrange
+    const control = new RemoteControl();
+
+    // Act
+    control.state(request);
+
+    // Assert
+    expect([control.owed, control.enabled]).toEqual([owed, false]);
+  });
+
+  it("is put up by the next reapply, re-binding the stated session", async () => {
+    // Arrange
+    const control = new RemoteControl();
+    control.state(STATED);
+    const query = new ScriptedQuery();
+
+    // Act
+    await control.reapply(query, "test", () => true);
+
+    // Assert
+    expect([query.remoteControlCalls[0]?.options?.reattachSessionId, control.enabled]).toEqual(["session_prev", true]);
+  });
+
+  it("stays owed after a refusal, until it is given up", async () => {
+    // Arrange
+    const control = new RemoteControl();
+    control.state(STATED);
+    const query = new ScriptedQuery();
+    query.enableRemoteControlRejects = new Error("disabled by policy");
+    await control.reapply(query, "test", () => true);
+    const after = control.owed;
+
+    // Act
+    control.abandonStated();
+
+    // Assert
+    expect([after, control.owed]).toEqual([true, false]);
+  });
+
+  it("travels to the shim that takes over", () => {
+    // Arrange
+    const control = new RemoteControl();
+    control.state(STATED);
+    const next = new RemoteControl();
+
+    // Act
+    next.adopt(control.carry());
+
+    // Assert
+    expect(next.owed).toBe(true);
+  });
+});
+
+describe("RemoteControl announcements", () => {
+  /** A bridge state that records every announcement. */
+  function announcing(): { control: RemoteControl; heard: (string | undefined)[] } {
+    const heard: (string | undefined)[] = [];
+    return { control: new RemoteControl((id) => heard.push(id)), heard };
+  }
+
+  it("announces a bridge the vendor accepted, and its end", async () => {
+    // Arrange
+    const { control, heard } = announcing();
+    const query = new ScriptedQuery();
+
+    // Act
+    await control.set(query, ON);
+    await control.set(query, OFF);
+
+    // Assert
+    expect(heard).toEqual(["bridge-1", undefined]);
+  });
+
+  it("announces nothing for a bridge the vendor refused", async () => {
+    // Arrange
+    const { control, heard } = announcing();
+    const query = new ScriptedQuery();
+    query.enableRemoteControlRejects = new Error("disabled by policy");
+
+    // Act
+    await control.set(query, ON);
+
+    // Assert
+    expect(heard).toEqual([]);
+  });
+
+  it("announces the bridge it takes over", async () => {
+    // Arrange
+    const first = new RemoteControl();
+    await first.set(new ScriptedQuery(), ON);
+    const { control, heard } = announcing();
+
+    // Act
+    control.adopt(first.carry());
+
+    // Assert
+    expect(heard).toEqual(["bridge-1"]);
+  });
+});
+
+describe("the bound on a vendor bridge call", () => {
+  it.each([
+    { name: "an on", request: ON },
+    { name: "an off", request: OFF },
+  ])("refuses $name the vendor never answers, and lets the next call through", async ({ request }) => {
+    // Arrange
+    vi.useFakeTimers();
+    try {
+      const control = new RemoteControl();
+      const hung = new ScriptedQuery();
+      hung.enableRemoteControl = () => new Promise(() => undefined);
+      const first = control.set(hung, request);
+      const second = control.set(new ScriptedQuery(), ON);
+
+      // Act
+      await vi.advanceTimersByTimeAsync(REMOTE_CONTROL_BOUND_MS);
+
+      // Assert
+      expect([(await first).kind, (await second).kind]).toEqual(["refused", "on"]);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

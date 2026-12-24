@@ -4,17 +4,14 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"slices"
 	"strings"
 	"testing"
-	"time"
 
 	"google.golang.org/protobuf/proto"
 
 	shimv1 "zettel/proto/shim/v1"
 
 	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/netstate"
 	"zettel/daemon/internal/shimclient"
 	"zettel/daemon/internal/wsm"
 )
@@ -334,267 +331,159 @@ func TestABridgeSessionThatCannotBeKeptIsNoFailedBridge(t *testing.T) {
 	}
 }
 
-// ---- reapplyRemoteControl: every bring-up ----
+// ---- startingRemoteControl: every start states the mode ----
 
-func TestANewShimIsPutInRemoteControlWhenTheModeIsOn(t *testing.T) {
-	// Arrange.
-	f := newFleetFixture(t)
-	ws := f.workspace("w1")
-	f.db.setRemote(ws.ID, wsm.RemoteControl{On: true, BridgeSessionID: "bridge-kept"})
-
-	// Act.
-	if err := f.fleet.Start(context.Background(), ws.ID); err != nil {
-		t.Fatalf("Start: %v", err)
+// lastStartedRemote answers the remote control the last StartSession stated.
+func lastStartedRemote(t *testing.T, f *fleetFixture) *shimv1.StartSessionRemoteControl {
+	t.Helper()
+	if len(f.client.requests) == 0 {
+		t.Fatal("no StartSession was asked")
 	}
-
-	// Assert.
-	if len(f.client.remoteControls) != 1 || !f.client.remoteControls[0].GetEnabled() ||
-		f.client.remoteControls[0].GetReattachBridgeSessionId() != "bridge-kept" {
-		t.Fatalf("SetSessionRemoteControl asks = %v, want one on re-binding the kept bridge", f.client.remoteControls)
-	}
-	records := dlog.FilterRecords(f.log.logger.Records(), dlog.RecordQuery{Level: "info", Operation: opRemoteControl,
-		Message: "put the new shim in remote control"})
-	if len(records) != 1 {
-		t.Fatalf("records = %+v, want the put-back recorded once", records)
-	}
-	if _, ok := records[0].Context["took_ms"].(int64); !ok {
-		t.Errorf("put-back record = %v, want its took_ms", records[0].Context)
-	}
+	return f.client.requests[len(f.client.requests)-1].GetRemoteControl()
 }
 
-func TestARemoteControlPutBackOutlivesItsCallersCancel(t *testing.T) {
-	// Arrange: the bring-up's caller is gone by the time the put-back runs
-	// (2026-11-17 13:43, store-peer-messages-timeout).
-	f, ws := startedFleet(t)
-	f.db.setRemote(ws.ID, wsm.RemoteControl{On: true})
-	f.client.remoteControls = nil
-	var seen error
-	probe := &cancelProbe{fakeClient: f.client, seen: &seen}
-	ctx, cancel := context.WithCancel(context.Background())
-	cancel()
-
-	// Act.
-	f.fleet.reapplyRemoteControl(ctx, f.log.logger, ws.ID, probe)
-
-	// Assert.
-	f.db.remoteMu.Lock()
-	reads := slices.Clone(f.db.remoteReadCtxErr)
-	f.db.remoteMu.Unlock()
-	if len(reads) == 0 || reads[len(reads)-1] != nil {
-		t.Fatalf("mode reads saw %v, want the last one uncut by the caller", reads)
-	}
-	if seen != nil || len(f.client.remoteControls) != 1 {
-		t.Fatalf("the shim call saw %v with asks %v, want one uncut put-back", seen, f.client.remoteControls)
-	}
-	if records := recordsAt(f.log, opRemoteControl, "error"); len(records) != 0 {
-		t.Errorf("error records = %v, want none", records)
-	}
-}
-
-func TestANewShimIsAskedNothingWhenTheModeIsOff(t *testing.T) {
-	// Arrange.
-	f := newFleetFixture(t)
-	ws := f.workspace("w1")
-
-	// Act.
-	if err := f.fleet.Start(context.Background(), ws.ID); err != nil {
-		t.Fatalf("Start: %v", err)
-	}
-
-	// Assert.
-	if len(f.client.remoteControls) != 0 {
-		t.Fatalf("SetSessionRemoteControl asks = %v, want none with the mode off", f.client.remoteControls)
-	}
-}
-
-func TestANewShimIsPutInRemoteControlAfterTheSessionIsUp(t *testing.T) {
-	// Arrange: a held prompt is never kept waiting on the bridge.
-	f := newFleetFixture(t)
-	ws := f.workspace("w1")
-	f.db.setRemote(ws.ID, wsm.RemoteControl{On: true})
-	upFirst := false
-	f.client.remoteControlErr = nil
-	f.client.onRemoteControl = func() { upFirst = len(f.sessionsUp) == 1 }
-
-	// Act.
-	if err := f.fleet.Start(context.Background(), ws.ID); err != nil {
-		t.Fatalf("Start: %v", err)
-	}
-
-	// Assert.
-	if !upFirst {
-		t.Fatal("the bridge was asked for before the session was called up")
-	}
-}
-
-func TestAFailedRemoteControlPutBackIsLogged(t *testing.T) {
-	// Arrange.
-	f := newFleetFixture(t)
-	ws := f.workspace("w1")
-	f.db.setRemote(ws.ID, wsm.RemoteControl{On: true})
-	f.client.remoteControlResponse = vendorRefusedRemoteControl()
-
-	// Act.
-	err := f.fleet.Start(context.Background(), ws.ID)
-
-	// Assert: the session still comes up; the failure is loud, not fatal.
-	if err != nil {
-		t.Fatalf("Start: %v, want the session up", err)
-	}
-	records := recordsAt(f.log, opRemoteControl, "error")
-	if len(records) != 1 {
-		t.Fatalf("error records = %v, want one", records)
-	}
-	if _, ok := records[0]["took_ms"].(int64); !ok || records[0]["bound_ms"] != RemoteControlBound.Milliseconds() {
-		t.Errorf("error record = %v, want took_ms and bound_ms %d", records[0], RemoteControlBound.Milliseconds())
-	}
-}
-
-func TestABridgeTheNetworkRefusedIsOwedUntilTheNetworkIsRestored(t *testing.T) {
-	// Arrange: the vendor refuses the new shim's bridge while the network is
-	// down (2026-11-17 13:39:16, eval-cache-torch-human).
-	f := newFleetFixture(t)
-	ws := f.workspace("w1")
-	f.db.setRemote(ws.ID, wsm.RemoteControl{On: true})
-	f.network.down(netstate.EvidenceFaultOpen)
-	f.client.remoteControlResponse = vendorRefusedRemoteControl()
-	asked := make(chan struct{}, 2)
-	calls := 0
-	f.client.onRemoteControl = func() {
-		// THE PUT-BACK AFTER THE RESTORATION IS ANSWERED: the vendor reaches
-		// claude.ai again.
-		if calls++; calls == 2 {
-			f.client.remoteControlResponse = nil
-		}
-		asked <- struct{}{}
-	}
-
-	// Act.
-	if err := f.fleet.Start(context.Background(), ws.ID); err != nil {
-		t.Fatalf("Start: %v", err)
-	}
-	<-asked
-	f.network.restore()
-	select {
-	case <-asked:
-	case <-time.After(time.Minute):
-		t.Fatal("the bridge was not asked again once the network was restored")
-	}
-	if !f.fleet.DrainStarts(time.Minute) {
-		t.Fatal("the owed put-back did not leave")
-	}
-
-	// Assert.
-	t.Run("the refusal is recorded at INFO and marked transient", func(t *testing.T) {
-		records := dlog.FilterRecords(f.log.logger.Records(), dlog.RecordQuery{Level: "info", Operation: opRemoteControl,
-			Message: "the vendor could not bridge the new shim while the network is down; it is asked again once the network is restored"})
-		if len(records) != 1 || records[0].Context[dlog.TransientKey] != true || records[0].Context["evidence"] != string(netstate.EvidenceFaultOpen) {
-			t.Fatalf("records = %+v, want one transient INFO naming its evidence", records)
-		}
-	})
-	t.Run("nothing is recorded at ERROR or stated on the strip", func(t *testing.T) {
-		if records := recordsAt(f.log, opRemoteControl, "error"); len(records) != 0 {
-			t.Fatalf("errors %v; want none for a refusal the network caused", records)
-		}
-	})
-	t.Run("the restoration puts the bridge in force", func(t *testing.T) {
-		if len(f.client.remoteControls) != 2 || !f.client.remoteControls[1].GetEnabled() {
-			t.Fatalf("asks = %v, want the refused one and its put-back", f.client.remoteControls)
-		}
-		if records := dlog.FilterRecords(f.log.logger.Records(), dlog.RecordQuery{Level: "info", Operation: opRemoteControl,
-			Message: "put the new shim in remote control"}); len(records) != 1 {
-			t.Fatalf("records = %+v, want the put-back recorded once", records)
-		}
-	})
-}
-
-func TestABridgeTheNetworkRefusedIsNotAskedAgainOnceTheDaemonStandsDown(t *testing.T) {
-	// Arrange.
-	f := newFleetFixture(t)
-	ws := f.workspace("w1")
-	f.db.setRemote(ws.ID, wsm.RemoteControl{On: true})
-	f.network.down(netstate.EvidenceCLIWords)
-	f.client.remoteControlResponse = vendorRefusedRemoteControl()
-	if err := f.fleet.Start(context.Background(), ws.ID); err != nil {
-		t.Fatalf("Start: %v", err)
-	}
-
-	// Act.
-	left := f.fleet.DrainStarts(time.Minute)
-
-	// Assert.
-	if !left || len(f.client.remoteControls) != 1 {
-		t.Fatalf("left %v after asks %v, want the owed put-back gone with the daemon and nothing asked again", left, f.client.remoteControls)
-	}
-}
-
-func TestABridgeRefusalThatWasNotTheNetworksIsAnError(t *testing.T) {
-	// Arrange: the network is up, so the refusal is the vendor's own.
-	f := newFleetFixture(t)
-	ws := f.workspace("w1")
-	f.db.setRemote(ws.ID, wsm.RemoteControl{On: true})
-	f.client.remoteControlResponse = vendorRefusedRemoteControl()
-
-	// Act.
-	if err := f.fleet.Start(context.Background(), ws.ID); err != nil {
-		t.Fatalf("Start: %v", err)
-	}
-
-	// Assert.
-	if len(f.network.classified) != 1 || !strings.Contains(f.network.classified[0], "remote control is disabled by policy") {
-		t.Fatalf("classified %v, want the refusal's own words asked once", f.network.classified)
-	}
-	if records := recordsAt(f.log, opRemoteControl, "error"); len(records) != 1 {
-		t.Fatalf("error records = %v, want the refusal at ERROR", records)
-	}
-}
-
-func TestAShimGoneBeforeItsBridgeIsAskedIsNoFailure(t *testing.T) {
+func TestAStartStatesRemoteControlAsTheModeStands(t *testing.T) {
 	tests := []struct {
-		name string
-		err  error
+		name         string
+		mode         wsm.RemoteControl
+		want         bool
+		wantReattach string
 	}{
-		{"it died", fmt.Errorf("%w: unavailable", shimclient.ErrShimDied)},
-		{"this daemon stood it down", shimclient.ErrStandDownOrdered},
+		{"off states nothing", wsm.RemoteControl{}, false, ""},
+		{"off with a kept bridge states nothing", wsm.RemoteControl{BridgeSessionID: "bridge-kept", Recorded: true}, false, ""},
+		{"on with no bridge yet", wsm.RemoteControl{On: true}, true, ""},
+		{"on re-binds the kept bridge", wsm.RemoteControl{On: true, BridgeSessionID: "bridge-kept"}, true, "bridge-kept"},
+		{"a lifted queue bypass holder", lifted, true, ""},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			// Arrange.
 			f := newFleetFixture(t)
 			ws := f.workspace("w1")
-			f.db.setRemote(ws.ID, wsm.RemoteControl{On: true})
-			f.client.remoteControlErr = tt.err
+			f.db.setRemote(ws.ID, tt.mode)
 
 			// Act.
 			if err := f.fleet.Start(context.Background(), ws.ID); err != nil {
 				t.Fatalf("Start: %v", err)
 			}
 
-			// Assert: the death is recorded where it is observed, once.
-			if records := recordsAt(f.log, opRemoteControl, "error"); len(records) != 0 {
-				t.Fatalf("errors %v; want none for a shim that went", records)
+			// Assert: the start carries it, and nothing is owed after.
+			stated := lastStartedRemote(t, f)
+			if (stated != nil) != tt.want || stated.GetReattachBridgeSessionId() != tt.wantReattach {
+				t.Fatalf("StartSession.remote_control = %v, want set %v re-binding %q", stated, tt.want, tt.wantReattach)
+			}
+			if len(f.client.remoteControls) != 0 {
+				t.Fatalf("SetSessionRemoteControl asks = %v, want none after the start", f.client.remoteControls)
 			}
 		})
 	}
 }
 
-func TestAShimWhoseSessionEndedBeforeItsBridgeIsAskedIsNoFailure(t *testing.T) {
+// A START CUT BY A HANDOVER (2026-12-24 03:47:27Z, perf-switching) gets no
+// answer, and the daemon that adopts the shim sends it nothing.
+func TestAStartCutByAHandoverStillTellsTheShimRemoteControl(t *testing.T) {
 	// Arrange.
 	f := newFleetFixture(t)
 	ws := f.workspace("w1")
 	f.db.setRemote(ws.ID, wsm.RemoteControl{On: true})
-	f.client.remoteControlResponse = remoteControlFailure(&shimv1.SetSessionRemoteControlFailure{
-		Cause: &shimv1.SetSessionRemoteControlFailure_NoSession{NoSession: &shimv1.SetSessionRemoteControlNoSession{}},
-	})
+	f.client.startErr = fmt.Errorf("%w: unavailable: unexpected EOF", shimclient.ErrDetached)
 
 	// Act.
-	if err := f.fleet.Start(context.Background(), ws.ID); err != nil {
-		t.Fatalf("Start: %v", err)
+	err := f.fleet.Start(context.Background(), ws.ID)
+
+	// Assert.
+	if !errors.Is(err, shimclient.ErrDetached) {
+		t.Fatalf("Start = %v, want the handover's cut", err)
+	}
+	if lastStartedRemote(t, f) == nil {
+		t.Fatal("the shim was never told the workspace is in remote control")
+	}
+}
+
+func TestARelaunchStatesRemoteControlInItsStart(t *testing.T) {
+	// Arrange.
+	f := newFleetFixture(t)
+	ws := f.workspace("w1")
+	f.db.sessions[ws.ID] = wsm.Session{Workspace: ws.ID, VendorSessionID: "vendor-1"}
+	f.db.setRemote(ws.ID, wsm.RemoteControl{On: true, BridgeSessionID: "bridge-kept"})
+
+	// Act.
+	if _, err := f.fleet.Resume(context.Background(), ws.ID, f.client); err != nil {
+		t.Fatalf("Resume: %v", err)
 	}
 
-	// Assert: the session's end is recorded where it is observed, once.
-	if records := recordsAt(f.log, opRemoteControl, "error"); len(records) != 0 {
-		t.Fatalf("errors %v; want none for a session that ended", records)
+	// Assert.
+	if got := lastStartedRemote(t, f).GetReattachBridgeSessionId(); got != "bridge-kept" {
+		t.Fatalf("relaunch StartSession re-binds %q, want bridge-kept", got)
+	}
+}
+
+func TestAColdGatesAnswerStatesRemoteControlInItsStart(t *testing.T) {
+	// Arrange: the mode turned on while the workspace stood at its gate.
+	f := newFleetFixture(t)
+	ws := f.workspace("w1")
+	parkedGate(t, f, ws)
+	f.db.setRemote(ws.ID, wsm.RemoteControl{On: true})
+
+	// Act.
+	if err := f.fleet.ResumeCold(context.Background(), ws.ID,
+		ColdResume{VendorSessionID: "vendor-1", Remediation: payRemediation()}); err != nil {
+		t.Fatalf("ResumeCold: %v", err)
+	}
+
+	// Assert.
+	if lastStartedRemote(t, f) == nil {
+		t.Fatal("the gate answer's StartSession states no remote control")
+	}
+}
+
+func TestAnUnreadableModeAtAStartIsLoudAndStatesNoBridge(t *testing.T) {
+	// Arrange.
+	f := newFleetFixture(t)
+	ws := f.workspace("w1")
+	f.db.remoteErr = errors.New("database is locked")
+
+	// Act.
+	stated := f.fleet.startingRemoteControl(context.Background(), f.log.logger, ws.ID)
+
+	// Assert.
+	if stated != nil {
+		t.Fatalf("remote control = %v, want none", stated)
+	}
+	if records := recordsAt(f.log, opRemoteControl, "error"); len(records) != 1 || records[0]["cause"] != "database is locked" {
+		t.Errorf("error records = %v, want one carrying the cause", records)
+	}
+}
+
+// ---- BridgeKeeper: the bridge a shim announces ----
+
+func TestBridgeKeeperKeepsTheAnnouncedBridge(t *testing.T) {
+	// Arrange.
+	f := newFleetFixture(t)
+	ws := f.workspace("w1")
+
+	// Act.
+	BridgeKeeper{DB: f.db, Log: f.log}.OnRemoteControlBridged(ws.ID, "bridge-announced")
+
+	// Assert.
+	standing, err := f.db.RemoteControl(context.Background(), ws.ID)
+	if err != nil || standing.BridgeSessionID != "bridge-announced" {
+		t.Fatalf("standing = (%+v, %v), want the announced bridge kept", standing, err)
+	}
+}
+
+func TestBridgeKeeperLogsABridgeItCannotKeep(t *testing.T) {
+	// Arrange.
+	f := newFleetFixture(t)
+	ws := f.workspace("w1")
+	f.db.bridgeErr = errors.New("disk full")
+
+	// Act.
+	BridgeKeeper{DB: f.db, Log: f.log}.OnRemoteControlBridged(ws.ID, "bridge-announced")
+
+	// Assert.
+	if records := recordsAt(f.log, opRemoteControl, "error"); len(records) != 1 || records[0]["cause"] != "disk full" {
+		t.Errorf("error records = %v, want one carrying the cause", records)
 	}
 }
 
@@ -629,24 +518,6 @@ func TestAnUnreadableModeAtABringUpRefusesTheStart(t *testing.T) {
 	}
 	if len(f.client.requests) != 0 {
 		t.Fatalf("starts = %d, want none while the lifecycle is undecided", len(f.client.requests))
-	}
-}
-
-func TestARelaunchedShimIsPutInRemoteControl(t *testing.T) {
-	// Arrange.
-	f := newFleetFixture(t)
-	ws := f.workspace("w1")
-	f.db.sessions[ws.ID] = wsm.Session{Workspace: ws.ID, VendorSessionID: "vendor-1"}
-	f.db.setRemote(ws.ID, wsm.RemoteControl{On: true})
-
-	// Act.
-	if _, err := f.fleet.Resume(context.Background(), ws.ID, f.client); err != nil {
-		t.Fatalf("Resume: %v", err)
-	}
-
-	// Assert.
-	if len(f.client.remoteControls) != 1 || !f.client.remoteControls[0].GetEnabled() {
-		t.Fatalf("SetSessionRemoteControl asks = %v, want one on", f.client.remoteControls)
 	}
 }
 
@@ -1007,23 +878,6 @@ func TestEveryModeChangeSharesTheInForceTail(t *testing.T) {
 	}
 }
 
-func TestARestartedShimOfAHolderIsPutInRemoteControl(t *testing.T) {
-	// Arrange.
-	f := newFleetFixture(t)
-	ws := f.workspace("w1")
-	f.db.setRemote(ws.ID, lifted)
-
-	// Act.
-	if err := f.fleet.Start(context.Background(), ws.ID); err != nil {
-		t.Fatalf("Start: %v", err)
-	}
-
-	// Assert.
-	if len(f.client.remoteControls) != 1 || !f.client.remoteControls[0].GetEnabled() {
-		t.Fatalf("SetSessionRemoteControl asks = %v, want one on for the lifted holder", f.client.remoteControls)
-	}
-}
-
 func TestARegisteredHolderStatesItsLiftOnTheNaming(t *testing.T) {
 	// Arrange.
 	f := newFixture(t)
@@ -1063,41 +917,4 @@ func TestHoldRemoteControlHoldsTheGateEveryChangeTakes(t *testing.T) {
 		t.Fatal("the gate stayed held once the stand-down released it")
 	}
 	gate.Unlock()
-}
-
-// exitProbe is a shim whose bridge call answers only when its context ends,
-// the daemon beginning its exit as the call is asked.
-type exitProbe struct {
-	*fakeClient
-	exit func()
-}
-
-func (p *exitProbe) SetSessionRemoteControl(ctx context.Context, _ *shimv1.SetSessionRemoteControlRequest) (*shimv1.SetSessionRemoteControlResponse, error) {
-	p.exit()
-	<-ctx.Done()
-	return nil, ctx.Err()
-}
-
-func TestTheDaemonsExitEndsARemoteControlPutBack(t *testing.T) {
-	// Arrange.
-	f, ws := startedFleet(t)
-	f.db.setRemote(ws.ID, wsm.RemoteControl{On: true})
-	var drained bool
-	probe := &exitProbe{fakeClient: f.client, exit: func() { drained = f.fleet.DrainStarts(time.Second) }}
-
-	// Act.
-	f.fleet.reapplyRemoteControl(context.Background(), f.log.logger, ws.ID, probe)
-
-	// Assert.
-	if !drained {
-		t.Fatal("DrainStarts = false, want the exit begun with no detached start in flight")
-	}
-	if records := recordsAt(f.log, opRemoteControl, "error"); len(records) != 0 {
-		t.Errorf("error records = %v, want none", records)
-	}
-	records := dlog.FilterRecords(f.log.logger.Records(), dlog.RecordQuery{Level: "info", Operation: opRemoteControl,
-		Message: "the daemon left before the new shim's bridge answered; the next bring-up puts it in force"})
-	if len(records) != 1 || records[0].Context["cause"] != context.Canceled.Error() {
-		t.Errorf("records = %+v, want the cut put-back stated once with its cause", records)
-	}
 }

@@ -66,3 +66,4 @@ func (nop) OnSessionDiagnostics(ids.WorkspaceID, *conversationv1.SessionDiagnost
 func (nop) OnCommandCatalog(ids.WorkspaceID, *conversationv1.SessionCommandCatalog)             {}
 func (nop) OnCacheLapse(ids.WorkspaceID, *conversationv1.SessionCacheLapse)                     {}
 func (nop) OnKeepaliveFailed(ids.WorkspaceID, *conversationv1.SessionKeepaliveFailed)           {}
+func (nop) OnRemoteControlBridged(ids.WorkspaceID, string)                                      {}

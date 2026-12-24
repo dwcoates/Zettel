@@ -633,6 +633,10 @@ type Sinks struct {
 	// (cachelapse.Keeper): every projected lapse a held shim states. REQUIRED:
 	// it is not a view, and the projection has no other reader.
 	CacheLapse CacheLapseSink
+	// RemoteControl keeps the bridge session a shim announces, which the
+	// workspace's next shim re-binds (workspace.BridgeKeeper). REQUIRED: it is
+	// not a view, and the announcement has no other reader.
+	RemoteControl RemoteControlSink
 	// Summary is the workspace summary's keeper, told of every /clear.
 	// OPTIONAL: nil leaves the summary standing across a clear, which is what
 	// every test that does not exercise it leaves it. Production always wires
@@ -689,6 +693,12 @@ type CacheLapseSink interface {
 	// OnKeepaliveFailed is a keep-alive whose turn ended in a failure: the
 	// answer its request gave when it re-anchored nothing.
 	OnKeepaliveFailed(ws ids.WorkspaceID, failed *conversationv1.SessionKeepaliveFailed)
+}
+
+// RemoteControlSink is told each Remote Control bridge a shim announces.
+type RemoteControlSink interface {
+	// OnRemoteControlBridged is the bridge in force, by its claude.ai session.
+	OnRemoteControlBridged(ws ids.WorkspaceID, bridgeSessionID string)
 }
 
 // MergeSink is the merge queue, seen from the watcher: every permission and

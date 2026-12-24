@@ -24823,6 +24823,19 @@ describe("handing the session to another shim", () => {
       expect([reloads(first), reloads(next)]).toEqual(want);
     });
 
+    it("announces the bridge the child still has on, for the daemon that watches this shim", async () => {
+      const first = await holding();
+      await first.engine.setSessionRemoteControl(create(shimv1.SetSessionRemoteControlRequestSchema, { enabled: true, name: "parser-fix" }));
+      const next = successorOf(first);
+
+      const announced = await announcedBridges(next, async () => {
+        await next.engine.startSession(attachRequest(await letGoOf(first)));
+        await drainTurns();
+      });
+
+      expect(announced).toEqual(["bridge-1"]);
+    });
+
     it("can itself be let go", async () => {
       const first = await holding();
       const next = successorOf(first);
@@ -25032,5 +25045,181 @@ describe("stating that a summary's vendor process is up", () => {
 
     // Assert
     expect(stated).toEqual([]);
+  });
+});
+
+/** Every Remote Control bridge the session stream announced while `act` ran. */
+async function announcedBridges(h: Harness, act: () => Promise<void>): Promise<string[]> {
+  return pushedUpdates(h, (update) => (update.case === "remoteControlBridged" ? update.value.bridgeSessionId : undefined), act);
+}
+
+describe("the Remote Control a StartSession states", () => {
+  const RECONNECT = "Couldn't reconnect to your Remote Control session.";
+
+  /** A fresh start stating the workspace's Remote Control on. */
+  function bridgedRequest(reattachBridgeSessionId?: string): shimv1.StartSessionRequest {
+    const request = freshRequest();
+    request.remoteControl = create(shimv1.StartSessionRemoteControlSchema, {
+      ...(reattachBridgeSessionId === undefined ? {} : { reattachBridgeSessionId }),
+    });
+    return request;
+  }
+
+  /** Start H's session with `request` and let the bridge's put-back settle. */
+  async function startedWith(h: Harness, request: shimv1.StartSessionRequest): Promise<void> {
+    const pending = h.engine.startSession(request);
+    const first = await untilQuery(h, 0);
+    first.query.emit(initMessage({ sessionId: freshSessionId(first.spec) }));
+    expect((await pending).result.case).toBe("success");
+    await drainTurns();
+  }
+
+  const calls = (h: Harness, index = 0): unknown => h.queries[index]?.query.remoteControlCalls;
+
+  const faultComponents = (h: Harness): string[] => {
+    const update = h.engine.pushes.diagnostics().update;
+    return update.case === "diagnostics" && update.value.health.case === "unhealthy"
+      ? update.value.health.value.faults.map((fault) => fault.component)
+      : [];
+  };
+
+  it.each([
+    { name: "creating a bridge session", reattach: undefined, options: { keepSessionOnExit: true } },
+    {
+      name: "re-binding the kept bridge session",
+      reattach: "session_prev",
+      options: { keepSessionOnExit: true, reattachSessionId: "session_prev" },
+    },
+  ])("puts the bridge up once the session is up, $name", async ({ reattach, options }) => {
+    // Arrange
+    const h = harness();
+
+    // Act
+    await startedWith(h, bridgedRequest(reattach));
+
+    // Assert
+    expect(calls(h)).toEqual([{ enabled: true, name: "parser-fix", options }]);
+  });
+
+  it("announces the bridge's claude.ai session on the session stream", async () => {
+    // Arrange
+    const h = harness();
+
+    // Act
+    const announced = await announcedBridges(h, () => startedWith(h, bridgedRequest()));
+
+    // Assert
+    expect(announced).toEqual(["bridge-1"]);
+  });
+
+  it("asks the vendor nothing when the start states no Remote Control", async () => {
+    // Arrange
+    const h = harness();
+
+    // Act
+    await startedWith(h, freshRequest());
+
+    // Assert
+    expect(calls(h)).toEqual([]);
+  });
+
+  it.each([
+    {
+      name: "an on asked before the start outranks a start that states none",
+      asked: remoteControlRequest(),
+      request: freshRequest,
+      want: [{ enabled: true, name: "parser-fix", options: { keepSessionOnExit: true } }],
+    },
+    {
+      name: "an off asked before the start outranks a start that states on",
+      asked: remoteControlRequest({ enabled: false, name: "" }),
+      request: bridgedRequest,
+      want: [],
+    },
+  ])("$name", async ({ asked, request, want }) => {
+    // Arrange
+    const h = harness();
+    await h.engine.setSessionRemoteControl(asked);
+
+    // Act
+    await startedWith(h, request());
+
+    // Assert
+    expect(calls(h)).toEqual(want);
+  });
+
+  it("puts an on asked while the start is under way on the session it starts", async () => {
+    // Arrange
+    const h = harness();
+    const pending = h.engine.startSession(freshRequest());
+    const first = await untilQuery(h, 0);
+
+    // Act
+    await h.engine.setSessionRemoteControl(remoteControlRequest());
+    first.query.emit(initMessage({ sessionId: freshSessionId(first.spec) }));
+    await pending;
+    await drainTurns();
+
+    // Assert
+    expect(calls(h)).toEqual([{ enabled: true, name: "parser-fix", options: { keepSessionOnExit: true } }]);
+  });
+
+  describe("a bridge the vendor refuses", () => {
+    const refusing = (): Harness =>
+      harness({
+        onQueryCreated: (query) => {
+          query.enableRemoteControlRejects = new Error("Remote Control is disabled by policy");
+        },
+      });
+
+    it("states the vendor-remote-control fault and still starts the session", async () => {
+      // Arrange
+      const h = refusing();
+
+      // Act
+      await startedWith(h, bridgedRequest());
+
+      // Assert
+      expect(faultComponents(h)).toContain("vendor-remote-control");
+    });
+
+    it("records the refusal at ERROR with the vendor's words", async () => {
+      // Arrange
+      const h = refusing();
+      const mark = logSinkMark();
+
+      // Act
+      await startedWith(h, bridgedRequest());
+
+      // Assert
+      const record = logRecordsSince(mark).find((entry) => entry.message.includes("could not be put back on the new vendor process"));
+      expect([record?.level, record?.context?.cause]).toEqual(["error", "Remote Control is disabled by policy"]);
+    });
+  });
+
+  it("owes a bridge the network refused, and asks again once the network is restored", async () => {
+    // Arrange
+    const h = harness({
+      onQueryCreated: (query) => {
+        query.enableRemoteControlRejects = new Error(RECONNECT);
+      },
+    });
+    h.probe.reachable = false;
+    await startedWith(h, bridgedRequest("session_prev"));
+    await settledUntil(() => faultComponents(h).includes("network"));
+    const query = h.queries[0]?.query;
+    if (query !== undefined) query.enableRemoteControlRejects = undefined;
+
+    // Act
+    h.probe.reachable = true;
+    h.networkScheduler.fire(0);
+    await settledUntil(() => (query?.remoteControlCalls.length ?? 0) > 1);
+    await drainTurns();
+
+    // Assert
+    expect([
+      query?.remoteControlCalls.map((call) => call.options?.reattachSessionId),
+      faultComponents(h).includes("vendor-remote-control"),
+    ]).toEqual([["session_prev", "session_prev"], false]);
   });
 });

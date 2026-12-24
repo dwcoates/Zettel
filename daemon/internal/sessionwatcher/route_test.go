@@ -4513,3 +4513,35 @@ func TestSpawnCreatedAgent(t *testing.T) {
 		})
 	}
 }
+
+// TestRouteRemoteControlBridgedHandsTheBridgeToItsKeeper covers that a bridge
+// a shim announces reaches its keeper, and one naming no session does not.
+func TestRouteRemoteControlBridgedHandsTheBridgeToItsKeeper(t *testing.T) {
+	tests := []struct {
+		name   string
+		bridge string
+		kept   bool
+	}{
+		{"an announced bridge", "bridge-1", true},
+		{"a bridge with no session", "", false},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange.
+			h := newHarness(t, Session{Started: sessionStarted("")})
+			h.quiet()
+			update := &conversationv1.SessionUpdate{Update: &conversationv1.SessionUpdate_RemoteControlBridged{
+				RemoteControlBridged: &conversationv1.SessionRemoteControlBridged{BridgeSessionId: tt.bridge},
+			}}
+
+			// Act.
+			got := h.routeNow(func(w *watcher) { w.routeSessionUpdateLocked(update) })
+
+			// Assert.
+			e, kept := find(got, "remotecontrol.OnRemoteControlBridged")
+			if kept != tt.kept || e.detail != tt.bridge {
+				t.Fatalf("the keeper was handed (%q, %v), want (%q, %v)", e.detail, kept, tt.bridge, tt.kept)
+			}
+		})
+	}
+}

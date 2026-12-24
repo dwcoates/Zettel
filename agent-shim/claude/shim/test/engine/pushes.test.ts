@@ -996,3 +996,48 @@ describe("withdrawing a standing fact", () => {
     expect(() => pushes.withdraw("compacting")).toThrow(/not a replayed arm/);
   });
 });
+
+describe("the Remote Control bridge in force", () => {
+  const bridged = (bridgeSessionId: string): conversationv1.SessionUpdate =>
+    create(conversationv1.SessionUpdateSchema, {
+      update: {
+        case: "remoteControlBridged",
+        value: create(conversationv1.SessionRemoteControlBridgedSchema, { bridgeSessionId }),
+      },
+    });
+
+  it("is replayed to a consumer that opens later", async () => {
+    // Arrange
+    const pushes = new SessionPushes(() => 0, "sha");
+    pushes.push(bridged("bridge-1"));
+
+    // Act
+    const stream = pushes.subscribe()[Symbol.asyncIterator]();
+    const seen: (string | undefined)[] = [];
+    pushes.standDown();
+    for (let step = await stream.next(); step.done !== true; step = await stream.next()) {
+      seen.push(step.value.update.case);
+    }
+
+    // Assert
+    expect(seen).toContain("remoteControlBridged");
+  });
+
+  it("is not replayed once withdrawn", async () => {
+    // Arrange
+    const pushes = new SessionPushes(() => 0, "sha");
+    pushes.push(bridged("bridge-1"));
+    pushes.withdraw("remoteControlBridged");
+
+    // Act
+    const stream = pushes.subscribe()[Symbol.asyncIterator]();
+    const seen: (string | undefined)[] = [];
+    pushes.standDown();
+    for (let step = await stream.next(); step.done !== true; step = await stream.next()) {
+      seen.push(step.value.update.case);
+    }
+
+    // Assert
+    expect(seen).not.toContain("remoteControlBridged");
+  });
+});

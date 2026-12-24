@@ -1982,11 +1982,6 @@ func (f *Fleet) sessionUp(
 	// changed, and nothing the server can see says so.
 	f.publishHost(ws)
 	f.deps.SessionsUp(ws)
-	// A NEW SHIM STARTS WITH NO BRIDGE, while the workspace's mode may be on:
-	// put it in remote control. AFTER the session is called up, so a held
-	// prompt is never kept waiting on claude.ai's bridge; an ADOPTED shim
-	// never comes through here, and kept its bridge (remotecontrol.go).
-	f.reapplyRemoteControl(ctx, log, ws, client)
 	return nil
 }
 
@@ -3077,8 +3072,8 @@ const summarizeExpected = 95 * time.Second
 
 // startSessionRequest is the StartSession that brings SRC up: the source as
 // recorded (a fresh start's model and permission mode, or a resume's model,
-// permission mode, rolled-back turns and rebind), the session's profile, and
-// the effort picked for the workspace. It is the one
+// permission mode, rolled-back turns and rebind), the session's profile, the
+// effort picked for the workspace, and its remote control when that is on. It is the one
 // builder of a StartSession, so a start, a gate's answer and a remote-control
 // workspace's compaction resume exactly the same conversation.
 func (f *Fleet) startSessionRequest(ctx context.Context, log dlog.Logger, ws ids.WorkspaceID, src source, session wsm.Session, configDir string) (*shimv1.StartSessionRequest, error) {
@@ -3154,6 +3149,7 @@ func (f *Fleet) startSessionRequest(ctx context.Context, log dlog.Logger, ws ids
 		return nil, err
 	}
 	req.Effort, req.EffortReadAtMs = effort, readAt.UnixMilli()
+	req.RemoteControl = f.startingRemoteControl(ctx, log, ws)
 	return req, nil
 }
 

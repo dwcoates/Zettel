@@ -706,9 +706,10 @@ states the recorded one, `Fleet.startSessionRequest`),
 `workspace_remote_control` (layout 95): unset is on for a repository's main
 worktree and off otherwise. Recorded first, then put in force on the live shim
 through SetSessionRemoteControl, or a shim started for an on with none; every
-bring-up (`Fleet.sessionUp`, and `Fleet.Resume` for a relaunch) puts an on back
-in force re-binding the kept claude.ai bridge session, and an adopted shim is
-sent nothing. While the mode is on, `drain.CycleDown`/`VisitDown` stand nothing
+StartSession states an on with the kept claude.ai bridge session
+(`Fleet.startSessionRequest`), the shim holds it and announces the bridge in
+force (`remote_control_bridged`, kept by `BridgeKeeper`), and an adopted shim
+is sent nothing. While the mode is on, `drain.CycleDown`/`VisitDown` stand nothing
 down; the idle sweep still parks it. See `internal/workspace/remotecontrol.go`),
 `Interrupt` (turn → KillTurn{force:confirm} with the confirm_required
 challenge when detached agents are live; detached → decode FeedId →

@@ -86,8 +86,6 @@ type fakeClient struct {
 	remoteControls        []*shimv1.SetSessionRemoteControlRequest
 	remoteControlResponse *shimv1.SetSessionRemoteControlResponse
 	remoteControlErr      error
-	// onRemoteControl, when set, runs as each SetSessionRemoteControl is asked.
-	onRemoteControl func()
 	// detached counts Detach calls: the link let go, the process left running.
 	detached int
 
@@ -460,9 +458,6 @@ func (c *fakeClient) SetSessionAutoCompaction(_ context.Context, req *shimv1.Set
 
 func (c *fakeClient) SetSessionRemoteControl(_ context.Context, req *shimv1.SetSessionRemoteControlRequest) (*shimv1.SetSessionRemoteControlResponse, error) {
 	c.remoteControls = append(c.remoteControls, req)
-	if c.onRemoteControl != nil {
-		c.onRemoteControl()
-	}
 	if c.remoteControlErr != nil || c.remoteControlResponse != nil {
 		return c.remoteControlResponse, c.remoteControlErr
 	}

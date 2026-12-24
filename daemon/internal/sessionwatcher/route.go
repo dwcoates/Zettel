@@ -211,6 +211,19 @@ func (w *watcher) routeSessionUpdateArmLocked(update *conversationv1.SessionUpda
 		})
 		w.sinks.CacheLapse.OnKeepaliveFailed(w.ws, u.KeepaliveFailed)
 
+	case *conversationv1.SessionUpdate_RemoteControlBridged:
+		// THE BRIDGE SESSION IS THE DAEMON'S TO KEEP, and no view's: the next
+		// shim re-binds it.
+		bridge := u.RemoteControlBridged.GetBridgeSessionId()
+		if bridge == "" {
+			w.log.Error("daemon.sessionwatcher.session_update", "the shim announced a Remote Control bridge with no session; nothing is kept", dlog.Context{
+				"invariant_violation": "SessionRemoteControlBridged.bridge_session_id is always set",
+			})
+			return
+		}
+		w.log.Debug("daemon.sessionwatcher.session_update", "session fact routed to the bridge keeper", dlog.Context{"arm": sessionArm(update), "bridge_session_id": bridge})
+		w.sinks.RemoteControl.OnRemoteControlBridged(w.ws, bridge)
+
 	case *conversationv1.SessionUpdate_QueryDied:
 		w.log.Debug("daemon.sessionwatcher.routing_decision", "selected a session routing branch: case *conversationv1.SessionUpdate_QueryDied", dlog.Context{"function": "routeSessionUpdateLocked", "branch": "case *conversationv1.SessionUpdate_QueryDied"})
 		w.routeQueryDiedLocked(update)
@@ -414,6 +427,8 @@ func sessionArm(update *conversationv1.SessionUpdate) string {
 		return "response_wait"
 	case *conversationv1.SessionUpdate_SummarizerRunning:
 		return "summarizer_running"
+	case *conversationv1.SessionUpdate_RemoteControlBridged:
+		return "remote_control_bridged"
 	default:
 		return "unset"
 	}

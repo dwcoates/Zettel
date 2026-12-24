@@ -208,6 +208,11 @@ export class SessionPushes {
   // the daemon counts toward freeness: a daemon that attaches while the vendor
   // is busy must not read the session as free until it hears idle.
   //
+  // `remoteControlBridged` is the Remote Control bridge in force, a LEVEL: a
+  // start puts it up with no rpc answer to carry its claude.ai session, so a
+  // daemon that attaches afterwards (a handover's successor) learns the
+  // session to re-bind from its own stream. Withdrawn once the bridge is off.
+  //
   // `responseWait` is whether the turn's request to the vendor has been
   // answered, a LEVEL: a daemon that attaches while a request waits must draw
   // the wait rather than the model thinking.
@@ -225,6 +230,7 @@ export class SessionPushes {
     "skillsChanged",
     "vendorActivity",
     "responseWait",
+    "remoteControlBridged",
   ];
 
   /**
