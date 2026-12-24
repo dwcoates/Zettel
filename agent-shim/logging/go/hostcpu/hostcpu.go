@@ -7,7 +7,15 @@
 // of the host that was busy between two reads, which Busy answers.
 package hostcpu
 
-import "fmt"
+import (
+	"errors"
+	"fmt"
+)
+
+// ErrStill is two reads between which no counter moved: they were taken within
+// one of the kernel's ticks, which answers nothing about the host and is no
+// failure to read it.
+var ErrStill = errors.New("hostcpu: no CPU counter moved between two reads")
 
 // Times is the time, in seconds summed over every processor, the host has
 // spent in each state since boot.
@@ -25,14 +33,22 @@ func (t Times) Total() float64 { return t.User + t.System + t.Idle + t.Nice }
 func (t Times) busy() float64 { return t.User + t.System + t.Nice }
 
 // Busy answers the share of the host, from 0 to 1, that was busy between
-// prev and t. Counters that did not move forward between the two reads
-// cannot answer, and are refused: they mean the reads were taken out of order
+// prev and t. Counters that all stand where prev left them answer ErrStill.
+// Counters that ran backwards are refused: the reads were taken out of order
 // or the counters were reset, never that the host was idle.
+//
+// The whole is the busy time and the idle time added AFTER each is
+// differenced, so a host with no idle time at all reads exactly 1: differencing
+// the two totals instead rounded the busy time one bit above the whole, and a
+// saturated host's good read was refused (2026-12-24).
 func (t Times) Busy(prev Times) (float64, error) {
-	total := t.Total() - prev.Total()
 	busy := t.busy() - prev.busy()
-	if total <= 0 || busy < 0 || busy > total {
-		return 0, fmt.Errorf("hostcpu: the CPU counters did not move forward between two reads (busy %.2fs of %.2fs)", busy, total)
+	idle := t.Idle - prev.Idle
+	switch {
+	case busy < 0 || idle < 0:
+		return 0, fmt.Errorf("hostcpu: the CPU counters ran backwards between two reads (busy %.2fs, idle %.2fs)", busy, idle)
+	case busy == 0 && idle == 0:
+		return 0, ErrStill
 	}
-	return busy / total, nil
+	return busy / (busy + idle), nil
 }

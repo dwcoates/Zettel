@@ -65,3 +65,18 @@ func TestEveryAttemptStartsAndEndsAtOneSite(t *testing.T) {
 		t.Fatalf("the attempt cancel is set at %d sites and cleared at %d; want only startAttemptLocked's and endAttempt's", starts, ends)
 	}
 }
+
+// TestThePowerFactsAreReadThroughHostpower pins the package's reads of the lid
+// and the power source to hostpower: a hand-rolled IOKit read beside it fails
+// here.
+func TestThePowerFactsAreReadThroughHostpower(t *testing.T) {
+	sourcescan.InPackage(t, internalPersistentwifiDir)
+	// Act.
+	lid := sourcescan.Count(t, internalPersistentwifiDir, "IORegistryEntryCreateCFProperty")
+	source := sourcescan.Count(t, internalPersistentwifiDir, "IOPSGetProvidingPowerSourceType")
+
+	// Assert.
+	if lid != 0 || source != 0 {
+		t.Fatalf("the package reads IOKit itself (%d registry reads, %d power source reads); want hostpower's", lid, source)
+	}
+}

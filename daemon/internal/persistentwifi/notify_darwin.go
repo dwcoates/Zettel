@@ -13,7 +13,7 @@ package persistentwifi
 #include <IOKit/ps/IOPowerSources.h>
 
 extern void persistentwifiLidHeard(uintptr_t handle, int closed);
-extern void persistentwifiPowerSourceHeard(uintptr_t handle, int battery);
+extern int persistentwifiPowerSourceHeard(uintptr_t handle);
 
 // THE RUN LOOP every heard fact's subscription runs on (watchOnRunLoop): the
 // loop of the thread that opened it, and a stop source that ends it. It is C
@@ -76,10 +76,9 @@ static void lid_interest(void *refcon, io_service_t service, natural_t type, voi
 	persistentwifiLidHeard(w->handle, (((uintptr_t)arg) & kClamshellStateBit) ? 1 : 0);
 }
 
-// lid_open subscribes, THEN reads the state into *state (0 open, 1 closed, 2
-// no lid). Answers 0, or the failing step: -1 no root domain, -2 no
+// lid_open subscribes. Answers 0, or the failing step: -1 no root domain, -2 no
 // notification port, or IOKit's own positive code.
-static int lid_open(lid_watch *w, uintptr_t handle, int *state) {
+static int lid_open(lid_watch *w, uintptr_t handle) {
 	w->handle = handle;
 	w->root = IOServiceGetMatchingService(kIOMainPortDefault, IOServiceMatching("IOPMrootDomain"));
 	if (w->root == IO_OBJECT_NULL) {
@@ -96,13 +95,6 @@ static int lid_open(lid_watch *w, uintptr_t handle, int *state) {
 		IONotificationPortDestroy(w->port);
 		IOObjectRelease(w->root);
 		return (int)kr;
-	}
-	CFTypeRef v = IORegistryEntryCreateCFProperty(w->root, CFSTR(kAppleClamshellStateKey), kCFAllocatorDefault, 0);
-	if (v == NULL) {
-		*state = 2;
-	} else {
-		*state = (CFGetTypeID(v) == CFBooleanGetTypeID() && CFBooleanGetValue((CFBooleanRef)v)) ? 1 : 0;
-		CFRelease(v);
 	}
 	return 0;
 }
@@ -125,52 +117,26 @@ typedef struct {
 	int failed;
 } ps_watch;
 
-// ps_read answers the power source providing power: 0 AC, 1 a battery or a
-// UPS, -1 when IOKit names none.
-static int ps_read(void) {
-	CFTypeRef snapshot = IOPSCopyPowerSourcesInfo();
-	if (snapshot == NULL) {
-		return -1;
-	}
-	CFStringRef type = IOPSGetProvidingPowerSourceType(snapshot);
-	int state = -1;
-	if (type != NULL) {
-		state = CFStringCompare(type, CFSTR(kIOPMACPowerKey), 0) == kCFCompareEqualTo ? 0 : 1;
-	}
-	CFRelease(snapshot);
-	return state;
-}
-
-// ps_changed takes a change. A change that cannot be read stops the watch's
-// run loop with failed set, so the watch ends with its cause rather than
-// hearing nothing.
+// ps_changed takes a change. A change Go cannot read stops the watch's run
+// loop with failed set, so the watch ends with its cause rather than hearing
+// nothing.
 static void ps_changed(void *context) {
 	ps_watch *w = context;
-	int state = ps_read();
-	if (state < 0) {
+	if (!persistentwifiPowerSourceHeard(w->handle)) {
 		w->failed = 1;
 		CFRunLoopStop(CFRunLoopGetCurrent());
-		return;
 	}
-	persistentwifiPowerSourceHeard(w->handle, state);
 }
 
-// ps_open subscribes, THEN reads the power source into *battery (1 battery,
-// 0 AC). Answers 0, -1 when the notification could not be made, or -2 when
-// the power source could not be read.
-static int ps_open(ps_watch *w, uintptr_t handle, int *battery) {
+// ps_open subscribes. Answers 0, or -1 when the notification could not be
+// made.
+static int ps_open(ps_watch *w, uintptr_t handle) {
 	w->handle = handle;
 	w->source = IOPSCreateLimitedPowerNotification(ps_changed, w);
 	if (w->source == NULL) {
 		return -1;
 	}
 	CFRunLoopAddSource(CFRunLoopGetCurrent(), w->source, kCFRunLoopDefaultMode);
-	*battery = ps_read();
-	if (*battery < 0) {
-		CFRunLoopSourceInvalidate(w->source);
-		CFRelease(w->source);
-		return -2;
-	}
 	return 0;
 }
 
@@ -189,6 +155,8 @@ import (
 	"runtime/cgo"
 	"sync"
 	"unsafe"
+
+	"zettel/logging/hostpower"
 )
 
 // watchOnRunLoop runs one IOKit subscription on a run loop of its own locked
@@ -249,17 +217,12 @@ func (systemLid) Watch(ctx context.Context, heard func(Lid)) error {
 	w := (*C.lid_watch)(C.calloc(1, C.size_t(unsafe.Sizeof(C.lid_watch{}))))
 	defer C.free(unsafe.Pointer(w))
 	return watchOnRunLoop(ctx, "the lid", func() (func(), error) {
-		var state C.int
-		if rc := C.lid_open(w, C.uintptr_t(handle), &state); rc != 0 {
+		if rc := C.lid_open(w, C.uintptr_t(handle)); rc != 0 {
 			return nil, fmt.Errorf("subscribe to the lid's IOKit notifications: %s", lidOpenFailure(int(rc)))
 		}
-		switch state {
-		case 0:
-			heard(LidOpen)
-		case 1:
-			heard(LidClosed)
-		default:
-			heard(LidNone)
+		if err := hearLid(hostpower.RootDomainBool, heard); err != nil {
+			C.lid_close(w)
+			return nil, err
 		}
 		return func() { C.lid_close(w) }, nil
 	})
@@ -278,34 +241,30 @@ func lidOpenFailure(rc int) string {
 
 // SystemPowerSource is the operating system's power source: IOKit's
 // limited-power notification (IOPSCreateLimitedPowerNotification), read by
-// IOPSDrawingUnlimitedPower, heard on a run loop of its own thread
-// (watchOnRunLoop).
+// hostpower, heard on a run loop of its own thread (watchOnRunLoop).
 func SystemPowerSource() PowerSourceWatcher { return systemPowerSource{} }
 
 type systemPowerSource struct{}
 
 func (systemPowerSource) Watch(ctx context.Context, heard func(PowerSource)) error {
-	handle := cgo.NewHandle(heard)
+	sub := &powerSubscription{source: &hostpower.Host{}, heard: heard}
+	handle := cgo.NewHandle(sub)
 	defer handle.Delete()
 	w := (*C.ps_watch)(C.calloc(1, C.size_t(unsafe.Sizeof(C.ps_watch{}))))
 	defer C.free(unsafe.Pointer(w))
 	err := watchOnRunLoop(ctx, "the power source", func() (func(), error) {
-		var battery C.int
-		switch C.ps_open(w, C.uintptr_t(handle), &battery) {
-		case 0:
-		case -1:
+		if C.ps_open(w, C.uintptr_t(handle)) != 0 {
 			return nil, errors.New("subscribe to the power source's IOKit notifications: IOPSCreateLimitedPowerNotification answered nothing")
-		default:
-			return nil, errPowerSourceUnread
 		}
-		heard(powerSourceOf(battery != 0))
+		// Read AFTER subscribing, so no change falls between the two.
+		if !sub.read() {
+			C.ps_close(w)
+			return nil, sub.err
+		}
 		return func() { C.ps_close(w) }, nil
 	})
 	if err != nil && w.failed != 0 {
-		return errPowerSourceUnread
+		return sub.err
 	}
 	return err
 }
-
-// errPowerSourceUnread is a power source IOKit named none for.
-var errPowerSourceUnread = errors.New("read the power source: IOPSGetProvidingPowerSourceType named no power source")

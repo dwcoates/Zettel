@@ -74,6 +74,7 @@ import {
   turnEndedErroredRow,
   turnEndedInterruptedRow,
   userPromptRow,
+  workspaceDisabledRow,
   worktreeRemovedRow,
 } from "../integration/fixtures.js";
 
@@ -165,6 +166,7 @@ export function everyRow(): FeedRow[] {
     commandRefusedRow({ reason: `a long reason ${RUN}` }),
     earlierStepsRow(),
     childRow(),
+    workspaceDisabledRow("This workspace is disabled"),
   ];
   return rows.map((row, i) => {
     const id = `contained-${i.toString().padStart(3, "0")}`;
