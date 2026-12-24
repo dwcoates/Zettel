@@ -82,13 +82,11 @@ func serviceClosureViolations(root string, list closureLister) ([]string, error)
 }
 
 // goListDeps lists a command's closure with the Go toolchain, in the daemon
-// module root.
+// module root. The bound is the listing's measured time (45ms warm,
+// 2026-11-27) with generous headroom for a cold build cache.
 func goListDeps(root string) closureLister {
 	return func(dir string) ([]string, error) {
-		// One `go list -deps` is bounded at three times 0.25s, what the whole of
-		// TestNoServiceImportsACoreProtoPackage took over every command in a merge
-		// gate (read 2026-12-23), so it bounds any one listing of them.
-		ctx, cancel := context.WithTimeout(context.Background(), 750*time.Millisecond)
+		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 		defer cancel()
 		cmd := exec.CommandContext(ctx, "go", "list", "-deps", "-f", "{{.ImportPath}}", dir)
 		cmd.Dir = root
