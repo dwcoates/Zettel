@@ -444,31 +444,6 @@ func TestQueueOfferCarriesItsSentence(t *testing.T) {
 	}
 }
 
-// TestBranchLineReadsAsTheMerge covers the head's branch line as text: the
-// source, an arrow and the target, or the source alone when the target could
-// not be read.
-func TestBranchLineReadsAsTheMerge(t *testing.T) {
-	tests := []struct {
-		name string
-		line branchLine
-		want string
-	}{
-		{name: "a read line", line: branchLineOf("ABC/fix-flaky", "master"), want: "ABC/fix-flaky → master"},
-		{name: "an unread line", line: unreadLine(theWorkspace), want: string(theWorkspace)},
-	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			// Act
-			got := tt.line.text()
-
-			// Assert
-			if got != tt.want {
-				t.Fatalf("text = %q, want %q", got, tt.want)
-			}
-		})
-	}
-}
-
 // TestBranchLineViewCarriesTheTargetsPullRequest covers the drawn line: the
 // source and target are elements of their own, and only the target carries
 // the pull request it opens.

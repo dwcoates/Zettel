@@ -484,16 +484,6 @@ func unreadLine(ws ids.WorkspaceID) branchLine {
 	return branchLine{source: string(ws)}
 }
 
-// text is the line as one string, the way the queued banner names it: the
-// source, an arrow, then the target ("fix-flaky → master"), or the source
-// alone for a line with no target.
-func (l branchLine) text() string {
-	if l.target == "" {
-		return l.source
-	}
-	return l.source + " → " + l.target
-}
-
 // view draws the line, its target opening PULLREQUEST when that is not empty.
 // A pull request on a line with no target is a defect: the pull request is the
 // target's.
