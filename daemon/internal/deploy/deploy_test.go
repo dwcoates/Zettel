@@ -149,20 +149,40 @@ func TestADeployReadsTheHashesRememberedOfInstalledBinaries(t *testing.T) {
 }
 
 func TestADeployMovesAnUnchangedArtifactsStampsToTheFreshSource(t *testing.T) {
-	// Arrange: the store is already the fresh build, stamped from older source.
-	h := newHarness(t)
-	writeFile(t, h.live.CacheBinPath(buildreport.ServiceStore), theFresh.store)
-	stamp := filepath.Join(h.live.CacheBin, ".shim-store.source-tree")
-	writeFile(t, stamp, "tree-the-older-source")
-
-	// Act
-	if _, err := h.d.Deploy(context.Background(), false); err != nil {
-		t.Fatalf("Deploy: %v", err)
+	tests := []struct {
+		name string
+		// arrange installs the fresh artifact and answers its stamp's path.
+		arrange func(t *testing.T, live Live) string
+		want    string
+	}{
+		{name: "the store, whose stamp stands beside it", want: "tree-" + theFresh.store,
+			arrange: func(t *testing.T, live Live) string {
+				writeFile(t, live.CacheBinPath(buildreport.ServiceStore), theFresh.store)
+				return filepath.Join(live.CacheBin, ".shim-store.source-tree")
+			}},
+		{name: "the webapp, whose stamp stands inside it", want: "tree-" + theFresh.webappEntry,
+			arrange: func(t *testing.T, live Live) string {
+				writeFile(t, filepath.Join(live.WebappDist(), "index.html"), `<script type="module" src="/assets/index-`+theFresh.webappEntry+`.js"></script>`)
+				return filepath.Join(live.WebappDist(), ".source-tree")
+			}},
 	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			// Arrange: the artifact is the fresh build, stamped from older source.
+			h := newHarness(t)
+			stamp := tc.arrange(t, h.live)
+			writeFile(t, stamp, "tree-the-older-source")
 
-	// Assert
-	if got := readFile(t, stamp); got != "tree-"+theFresh.store {
-		t.Fatalf("store source stamp = %q, want the fresh source's %q", got, "tree-"+theFresh.store)
+			// Act
+			if _, err := h.d.Deploy(context.Background(), false); err != nil {
+				t.Fatalf("Deploy: %v", err)
+			}
+
+			// Assert
+			if got := readFile(t, stamp); got != tc.want {
+				t.Fatalf("source stamp = %q, want the fresh source's %q", got, tc.want)
+			}
+		})
 	}
 }
 

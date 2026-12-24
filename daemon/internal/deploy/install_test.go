@@ -4,6 +4,7 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+	"time"
 
 	"zettel/daemon/internal/dlog"
 )
@@ -185,5 +186,51 @@ func TestAFailedInstallLeavesNoStampBesideTheUnchangedArtifact(t *testing.T) {
 	}
 	if _, err := os.Stat(filepath.Join(live, ".source-tree")); !os.IsNotExist(err) {
 		t.Fatalf("stat the stamp = %v, want none: a reuse must build rather than trust a stamp an interrupted install left", err)
+	}
+}
+
+func TestACopiedStampKeepsTheTimeItsBuildBegan(t *testing.T) {
+	began := time.Date(2026, 12, 24, 1, 0, 0, 0, time.UTC)
+	tests := []struct {
+		name string
+		file string
+		copy func(in installer, src, dst string) error
+		kept bool
+	}{
+		{name: "a stamp installed beside its artifact", file: ".shim-lock.source-tree", kept: true,
+			copy: func(in installer, src, dst string) error { return in.stamps(map[string]string{src: dst}) }},
+		{name: "a stamp inside an installed tree", file: ".source-tree", kept: true,
+			copy: func(in installer, src, dst string) error { return in.dir(filepath.Dir(src), filepath.Dir(dst)) }},
+		{name: "a stamp of the revision", file: ".built-sha", kept: true,
+			copy: func(_ installer, src, dst string) error { return copyFile(src, dst, 0o644) }},
+		{name: "an artifact", file: "zettel",
+			copy: func(_ installer, src, dst string) error { return copyFile(src, dst, 0o755) }},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			// Arrange
+			root := t.TempDir()
+			src, dst := filepath.Join(root, "staged", tc.file), filepath.Join(root, "live", tc.file)
+			writeFile(t, src, "staged")
+			writeFile(t, dst, "old")
+			if err := os.Chtimes(src, began, began); err != nil {
+				t.Fatal(err)
+			}
+
+			// Act
+			err := tc.copy(installer{nonce: "n1", log: dlog.NewTestLogger()}, src, dst)
+
+			// Assert
+			if err != nil {
+				t.Fatal(err)
+			}
+			info, err := os.Stat(dst)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if got := info.ModTime().Equal(began); got != tc.kept {
+				t.Fatalf("installed at %v, the build began at %v; want its time kept: %v", info.ModTime(), began, tc.kept)
+			}
+		})
 	}
 }

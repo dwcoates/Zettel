@@ -547,18 +547,20 @@ fi
 # no daemon ran this whole script to find nothing to build.
 #
 # IT MAY CALL A FRESH TARGET STALE, NEVER THE REVERSE for a changed file: it
-# asks about whole modules, tests included, and not only about what the build
-# reads. The build it then leads to decides by content (stamp_is_stale).
+# asks about whole modules and packages, tests included, and not only about what
+# the build reads. The build it then leads to decides by content
+# (stamp_is_stale).
 looks_fresh() {
     local artifact stamp module="" newer dir
-    local -a sources=() match=(-name '*')
+    # Outputs and installs stand inside some source directories.
+    local -a sources=() match=(-name '*') outputs=(-name node_modules -o -name dist)
     case "$1" in
         shim)
             artifact="$SHIM_ARTIFACT" stamp="$SHIM_TREE_STAMP"
-            sources=("$SHIM_DIR/src" "$SHIM_DIR/package.json" "$SHIM_DIR/tsconfig.json" "$SHIM_DIR/build.mjs") ;;
+            sources=("$SHIM_DIR") ;;
         webapp)
             artifact="$WEBAPP_ARTIFACT" stamp="$WEBAPP_TREE_STAMP"
-            sources=("$WEBAPP_DIR/src" "$WEBAPP_DIR/package.json" "$WEBAPP_DIR/tsconfig.json" "$WEBAPP_DIR/vite.config.ts") ;;
+            sources=("$WEBAPP_DIR") ;;
         daemon) artifact="$DAEMON_ARTIFACT" stamp="$DAEMON_TREE_STAMP" module="$DAEMON_DIR" ;;
         store) artifact="$STORE_ARTIFACT" stamp="$STORE_TREE_STAMP" module="$STORE_DIR" ;;
         sidecar) artifact="$SIDECAR_ARTIFACT" stamp="$SIDECAR_TREE_STAMP" module="$SIDECAR_DIR" ;;
@@ -572,15 +574,24 @@ looks_fresh() {
         # The module and every module of this checkout its go.mod compiles in
         # (its `replace` lines). The syntax trees' modules hold C beside Go.
         match=(-name '*.go' -o -name go.mod -o -name go.sum -o -name '*.c' -o -name '*.h')
+        outputs+=(-o -name bin)
         sources=("$module")
         while IFS= read -r dir; do
             sources+=("$module/$dir")
         done < <(sed -n 's/.*=> *\(\.[^ ]*\).*/\1/p' "$module/go.mod")
+        # The daemon's build copies the deploy config beside the binary.
+        if [ "$1" = daemon ] && [ -f "$WORKTREE_ROOT/$DEPLOY_STAMP_LIFECYCLE_CONFIG" ]; then
+            match+=(-o -name "$(basename "$DEPLOY_STAMP_LIFECYCLE_CONFIG")")
+            sources+=("$WORKTREE_ROOT/$DEPLOY_STAMP_LIFECYCLE_CONFIG")
+        fi
+    else
+        # A page or shim bundle takes in the shared TypeScript beside its package.
+        outputs+=(-o -name coverage -o -name .vite-cache -o -name .typecheck-cache)
+        sources+=("$PROTO_DIR/ts" "$PROTO_DIR/gen/ts" "$PROTO_DIR/vocab" "$ROOT/agent-shim/logging/ts" "$THIS_DIR/vite-server.mjs")
     fi
     [ -e "$artifact" ] && [ -s "$stamp" ] || return 1
-    # Outputs stand inside some source directories (node_modules, dist, bin). A
-    # source that is gone fails find, and is a reason to build.
-    newer="$(find "${sources[@]}" \( -name node_modules -o -name dist -o -name bin \) -prune \
+    # A source that is gone fails find, and is a reason to build.
+    newer="$(find "${sources[@]}" \( "${outputs[@]}" \) -prune \
         -o -type f \( "${match[@]}" \) -newer "$stamp" -print -quit 2>/dev/null)" || return 1
     [ -z "$newer" ]
 }
@@ -617,6 +628,10 @@ trap 'rm -rf "$RUN_SCRATCH"' EXIT
 SOURCE_ID_CACHE="$RUN_SCRATCH/source-ids"
 mkdir "$SOURCE_ID_CACHE"
 
+# TARGET_BEGAN — a file dated when the target being built was begun, before any
+# of its sources was read (date_stamp).
+TARGET_BEGAN="$RUN_SCRATCH/target-began"
+
 # system_source_id NAME — echo the source-tree id of the files NAME's build
 # reads, or return 1 when it cannot be determined (no git, no checkout, a
 # source set the build tool cannot list). The source sets are shared with
@@ -627,7 +642,6 @@ system_source_id() {
         cat "$cache"
         return 0
     fi
-    : > "$cache.asked"
     id="$(deploy_stamp_source_id "$1" "$WORKTREE_ROOT" "$REL_ROOT")" || return 1
     printf '%s\n' "$id" > "$cache"
     printf '%s\n' "$id"
@@ -671,21 +685,21 @@ stamp_is_stale() {
 # stale one, which keeps the next run honest: no stamp means stale.
 stamp_source_tree() {
     write_source_tree "$2" "$(system_source_id "$1" || true)"
-    date_stamp "$1" "$2"
+    date_stamp "$2"
 }
 
-# date_stamp NAME STAMP — give a standing stamp the time NAME's source id was
-# asked for, which looks_fresh compares every source file against. A file saved
-# after that instant, during a long build say, is thus newer than the stamp.
+# date_stamp STAMP — give a standing stamp the time its target was begun, which
+# looks_fresh compares every source file against. A file saved after that
+# instant, during a long build say, is thus newer than the stamp.
 date_stamp() {
-    [ ! -e "$2" ] || touch -r "$SOURCE_ID_CACHE/$1.asked" "$2"
+    [ ! -e "$1" ] || touch -r "$TARGET_BEGAN" "$1"
 }
 
 # skip_fresh NAME STAMP — say that NAME's artifact is up to date and leave it.
 # Its stamp is dated again, so looks_fresh stops asking for a build over a
 # source file whose change did not reach this artifact.
 skip_fresh() {
-    date_stamp "$1" "$2"
+    date_stamp "$2"
     echo "[build-frontend] $1: fresh, skipping"
     report_outcome "$1" fresh
 }
@@ -1288,6 +1302,7 @@ build_proto() {
 
 EXPLICIT_GC=0
 for target in "${TARGETS[@]}"; do
+    touch "$TARGET_BEGAN"
     case "$target" in
         deps)   build_deps ;;
         shim)   build_shim ;;

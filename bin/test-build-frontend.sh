@@ -3660,8 +3660,8 @@ t_seal_an_old_entry_that_cannot_be_locked_fails_loudly() {
 looks_fresh_tree() {
     ROOT="$(mktemp -d "${TMPDIR:-/tmp}/tmp.XXXXXXXXXX")"
     make_tree "$ROOT" nogit; make_stubs "$ROOT/stubs"
-    : > "$ROOT/agent-shim/claude/shim/tsconfig.json"; : > "$ROOT/agent-shim/claude/shim/build.mjs"
-    : > "$ROOT/webapp/tsconfig.json"; : > "$ROOT/webapp/vite.config.ts"
+    mkdir -p "$ROOT/proto/ts" "$ROOT/proto/gen/ts" "$ROOT/proto/vocab" "$ROOT/agent-shim/logging/ts" "$ROOT/.zettel"
+    : > "$ROOT/bin/vite-server.mjs"; : > "$ROOT/.zettel/lifecycle.yaml"
     make_fresh_artifacts_files "$ROOT"
     local name
     for name in shim webapp daemon shim-lock vendor-holder; do
@@ -3690,7 +3690,14 @@ t_looks_fresh_answers() {
 nothing changed|0|:
 an artifact older than its sources beside a newer stamp|0|touch -t 200001010000 "$ROOT/home/Zettel Home/bin/shim-lock"
 a page source|1|later "$ROOT/webapp/src/main.ts"
-a shim configuration file|1|later "$ROOT/agent-shim/claude/shim/build.mjs"
+the page itself|1|later "$ROOT/webapp/index.html"
+a shim configuration file|1|later "$ROOT/agent-shim/claude/shim/build-options.mjs"
+the generated messages a bundle takes in|1|later "$ROOT/proto/gen/ts/entry_pb.ts"
+the shared vocabulary a page takes in|1|later "$ROOT/proto/vocab/words.json"
+the server helper the page's configuration imports|1|later "$ROOT/bin/vite-server.mjs"
+the deploy configuration the daemon carries|1|later "$ROOT/.zettel/lifecycle.yaml"
+no deploy configuration|0|rm "$ROOT/.zettel/lifecycle.yaml"
+a page test's coverage and caches|0|later "$ROOT/webapp/coverage/a.json" "$ROOT/webapp/.vite-cache/b" "$ROOT/webapp/node_modules/c"
 a daemon source|1|later "$ROOT/daemon/cmd/zettel/main.go"
 a module the daemon compiles in|1|later "$ROOT/proto/helpers/go/walk.go"
 a module the vendor holder compiles in|1|later "$ROOT/agent-shim/logging/go/timestamp.go"
@@ -3699,7 +3706,7 @@ a program inside the daemon|0|later "$ROOT/daemon/bin/tool.go"
 a service outside the default targets|0|later "$ROOT/agent-shim/shim-store/main.go"
 no artifact|1|rm "$ROOT/daemon/bin/zettel"
 no stamp|1|rm "$ROOT/daemon/bin/.source-tree"
-a source folder that is gone|1|rm -r "$ROOT/webapp/src"
+a source folder that is gone|1|rm -r "$ROOT/proto/gen/ts"
 CASES
     if [ -z "$bad" ]; then pass "looks-fresh: answers by the stamps' times, and builds nothing"; else fail "looks-fresh: answers" "$bad"; fi
 }
@@ -3735,10 +3742,36 @@ t_a_skipped_build_looks_fresh_afterward() {
     rm -rf "$root"
 }
 
+# A source saved while its target builds is not in the artifact for certain, so
+# the finished build must not look fresh. The build tool's stand-in saves one.
+t_a_source_saved_during_a_build_is_worth_another() {
+    local how root rc bad=""
+    for how in forced "with no artifact"; do
+        root="$(mktemp -d "${TMPDIR:-/tmp}/tmp.XXXXXXXXXX")"
+        make_tree "$root"; make_stubs "$root/stubs"; make_fresh_artifacts "$root"
+        mv "$root/stubs/go" "$root/stubs/real-go"
+        # shellcheck disable=SC2016 # the stand-in's own words
+        printf '#!/bin/bash\n[ "$1" != build ] || touch "%s"\nexec "%s" "$@"\n' \
+            "$root/daemon/cmd/zettel/main.go" "$root/stubs/real-go" > "$root/stubs/go"
+        chmod +x "$root/stubs/go"
+        if [ "$how" = forced ]; then
+            run_script "$root" --force daemon >/dev/null 2>"$root/err" || bad="$bad [$how: $(cat "$root/err")]"
+        else
+            rm "$root/daemon/bin/zettel"
+            run_script "$root" daemon >/dev/null 2>"$root/err" || bad="$bad [$how: $(cat "$root/err")]"
+        fi
+        rc=0; run_script "$root" --looks-fresh daemon >/dev/null 2>&1 || rc=$?
+        [ "$rc" -eq 1 ] || bad="$bad [$how: looks fresh, rc=$rc]"
+        rm -rf "$root"
+    done
+    if [ -z "$bad" ]; then pass "looks-fresh: a source saved during a build is worth another"; else fail "looks-fresh: saved during a build" "$bad"; fi
+}
+
 build_group_core() {
     t_looks_fresh_answers
     t_looks_fresh_asks_about_the_named_targets
     t_a_skipped_build_looks_fresh_afterward
+    t_a_source_saved_during_a_build_is_worth_another
     t_all_fresh
     t_one_stale
     t_missing_artifact

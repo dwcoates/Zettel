@@ -1083,8 +1083,8 @@ func (d *Deployer) install(ctx context.Context, s Staged, fresh builds, nonce st
 		writes []string
 		// tree is a directory artifact; bundle is the shim bundle.
 		tree, bundle bool
-		// restamp installs only the stamps beside the artifact; nil for an
-		// artifact whose stamps live inside it (the webapp's tree).
+		// restamp installs only the artifact's stamps; nil for one that has
+		// none (the Wi-Fi helper).
 		restamp func() error
 		// rider is an artifact that rides with its component (shim-lock and
 		// vendor-holder with the shim, the Wi-Fi helper with the daemon): the component's builds
@@ -1109,6 +1109,9 @@ func (d *Deployer) install(ctx context.Context, s Staged, fresh builds, nonce st
 	}
 	shimStamps := stampsBeside(filepath.Dir(s.ShimMain()), filepath.Dir(live.ShimMain()), "")
 	daemonStamps := stampsBeside(filepath.Dir(s.DaemonBin()), filepath.Dir(live.DaemonBin()), "")
+	// The webapp's stamps stand inside its tree, so an install of the tree
+	// brings them.
+	webappStamps := stampsBeside(s.WebappDist(), live.WebappDist(), "")
 	storeInstall, storeWrites, storeRestamp := cacheBin(buildreport.ServiceStore)
 	sidecarInstall, sidecarWrites, sidecarRestamp := cacheBin(buildreport.ServiceSidecar)
 	lockInstall, lockWrites, lockRestamp := cacheBin(sessionlock.HolderBinary)
@@ -1125,7 +1128,8 @@ func (d *Deployer) install(ctx context.Context, s Staged, fresh builds, nonce st
 			restamp: func() error { return in.stamps(shimStamps) }},
 		{component: ComponentWebapp, name: "webapp", fresh: fresh.webapp, installed: func() (string, error) { return buildid.Webapp(live.WebappDist()) }, install: func() error {
 			return in.dir(s.WebappDist(), live.WebappDist())
-		}, writes: []string{live.WebappDist()}, tree: true},
+		}, writes: []string{live.WebappDist()}, tree: true,
+			restamp: func() error { return in.stamps(webappStamps) }},
 		{component: ComponentDaemon, name: "daemon", fresh: fresh.daemon, installed: func() (string, error) { return buildid.Binary(live.DaemonBin()) }, install: func() error {
 			return in.file(s.DaemonBin(), live.DaemonBin(), daemonStamps)
 		}, writes: livePaths(live.DaemonBin(), daemonStamps),

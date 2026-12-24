@@ -7,8 +7,10 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
+	"time"
 
 	"zettel/daemon/internal/dlog"
 )
@@ -198,6 +200,21 @@ func (i installer) dir(staged, live string) error {
 	return nil
 }
 
+// stampSuffixes are what a build stamp's name ends with.
+var stampSuffixes = []string{"built-sha", "source-tree"}
+
+// isStamp reports whether path names a build stamp.
+func isStamp(path string) bool {
+	return slices.ContainsFunc(stampSuffixes, func(suffix string) bool { return strings.HasSuffix(path, "."+suffix) })
+}
+
+// copyFile copies src to dst.
+//
+// A STAMP KEEPS ITS TIME, which is when its build began: `build-frontend.sh
+// --looks-fresh` calls a target fresh while no source file is newer than its
+// stamp. Dated at the copy, a stamp would hide every source saved between the
+// build and its install, and one a rollback puts back would hide the very
+// sources it rolled back from. Any other file takes the time of its copy.
 func copyFile(src, dst string, perm fs.FileMode) error {
 	in, err := os.Open(src)
 	if err != nil {
@@ -216,6 +233,16 @@ func copyFile(src, dst string, perm fs.FileMode) error {
 	}
 	if err := errors.Join(syncErr, closeOut, closeIn); err != nil {
 		return fmt.Errorf("finish %s: %w", dst, err)
+	}
+	if !isStamp(src) {
+		return nil
+	}
+	info, err := os.Stat(src)
+	if err != nil {
+		return fmt.Errorf("read the time of the stamp %s: %w", src, err)
+	}
+	if err := os.Chtimes(dst, time.Time{}, info.ModTime()); err != nil {
+		return fmt.Errorf("date the stamp %s: %w", dst, err)
 	}
 	return nil
 }
@@ -260,7 +287,7 @@ func nonceOf(n int64) string { return strconv.FormatInt(n, 36) }
 // mapped from their staged path to their live one.
 func stampsBeside(stagedDir, liveDir, prefix string) map[string]string {
 	out := map[string]string{}
-	for _, suffix := range []string{"built-sha", "source-tree"} {
+	for _, suffix := range stampSuffixes {
 		name := "." + strings.TrimPrefix(prefix+suffix, ".")
 		out[filepath.Join(stagedDir, name)] = filepath.Join(liveDir, name)
 	}
