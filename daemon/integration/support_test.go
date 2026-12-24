@@ -8,7 +8,6 @@ package integration
 import (
 	"context"
 	"os"
-	"path/filepath"
 	"testing"
 	"zettel/protohelpers/rosterwalk"
 
@@ -126,21 +125,6 @@ func newOpenedWithProfile(t *testing.T, opts harness.Opts, profile harness.ShimP
 	t.Helper()
 	f := newRegistered(t, opts)
 	f.d.WriteShimProfile(f.ws.GetDir(), profile)
-	f.openWatched()
-	return f
-}
-
-// newOpenedWorktree is newOpened for a workspace on a WORKTREE of its
-// repository rather than on the repository root. It exists for the tests whose
-// subject is destructive git — a workspace at the repository root is one whose
-// removal takes the repository with it, which no later git command survives.
-func newOpenedWorktree(t *testing.T, opts harness.Opts, name string) *fixture {
-	t.Helper()
-	d := harness.StartDaemon(t, opts)
-	repo := harness.NewRepo(t)
-	dir := worktreeOf(t, repo, name)
-	ws := harness.Register(t, d, dir)
-	f := &fixture{d: d, repo: repo, ws: ws, t: t}
 	f.openWatched()
 	return f
 }
@@ -476,17 +460,6 @@ func awaitShellHead(t *testing.T, f *fixture, s *harness.Stream[*frontendv1.Feed
 	return awaitRow(t, f, s, what, func(r *frontendv1.FeedRow) bool { return r.GetShellHead() != nil })
 }
 
-// awaitShellSpool answers the spool BODY row on the sub-feed a shell head
-// addresses — the row that carries the output, wherever in that sub-feed's
-// page or tail it turns up.
-func awaitShellSpool(t *testing.T, f *fixture, head *frontendv1.FeedRow, what string, pred func(*frontendv1.FeedShell) bool) *frontendv1.FeedShell {
-	t.Helper()
-	row := f.awaitRowInFeed(head.GetId(), what, func(r *frontendv1.FeedRow) bool {
-		return r.GetDetachedShell() != nil && pred(r.GetDetachedShell().GetShell())
-	})
-	return row.GetDetachedShell().GetShell()
-}
-
 // awaitFooter reads footer pushes until one satisfies the predicate.
 func awaitFooter(t *testing.T, f *fixture, s *harness.Stream[*frontendv1.FooterView], what string, pred func(*frontendv1.FooterView) bool) *frontendv1.FooterView {
 	t.Helper()
@@ -612,22 +585,6 @@ func writeCommit(t *testing.T, repo *harness.Repo, worktree, file, content strin
 	return repo.CommitIn(worktree, file, content)
 }
 
-// setPriority sets or clears a workspace's priority. It takes the FULL ref the
-// daemon minted, because the daemon refuses a ref whose dir disagrees with the
-// registry: rebuilding one from the id alone means guessing the dir.
-//
-// (This helper previously looked the dir up in a package-level cache that
-// NOTHING EVER WROTE TO, so every caller fataled with "no registered directory
-// recorded for workspace". The cache is gone; harness.Register already answers
-// the ref with the dir on it.)
-func setPriority(t *testing.T, d *harness.Daemon, ws *workspacev1.WorkspaceRef, p *zettelv1.WorkspacePriority) {
-	t.Helper()
-	req := &zettelv1.SetWorkspacePriorityRequest{Workspace: ws, Priority: p}
-	if _, err := d.Client().SetWorkspacePriority(d.Ctx(), connect.NewRequest(req)); err != nil {
-		t.Fatalf("SetWorkspacePriority(%s) = error %v, want a success", ws.GetId(), err)
-	}
-}
-
 // reportScrolled reports that the user scrolled ws's feed, as its page does.
 func reportScrolled(t *testing.T, d *harness.Daemon, ws *workspacev1.WorkspaceRef) {
 	t.Helper()
@@ -748,20 +705,6 @@ func bashKind() *conversationv1.DetachedWorkKind {
 	return &conversationv1.DetachedWorkKind{Kind: &conversationv1.DetachedWorkKind_Bash{Bash: &conversationv1.DetachedWorkKindBash{}}}
 }
 
-// resumedSubagent announces a subagent RESUMED BY SENDMESSAGE: detached from
-// the send's own unit, running the agent its original spawn created.
-func resumedSubagent(work, sendUnit, agent string) *conversationv1.AgentDetachedWork {
-	return &conversationv1.AgentDetachedWork{
-		Work:  &conversationv1.DetachedWorkId{Value: work},
-		Owner: &conversationv1.AgentId{Value: mainAgent},
-		Kind:  subagentKind(agent),
-		Origin: &conversationv1.AgentDetachedWork_Detached{Detached: &conversationv1.DetachedWorkDetached{
-			DetachedFromId: &conversationv1.AgentActivityId{Value: sendUnit},
-			Cause:          &conversationv1.DetachedWorkDetached_Requested{Requested: &conversationv1.DetachedCauseRequested{}},
-		}},
-	}
-}
-
 func strPtr(s string) *string { return &s }
 
 // shellCallFrame is the main agent's Bash call that a detached shell's work
@@ -788,26 +731,4 @@ func pushDetachedShell(shim *harness.ShimControl, work, command string) {
 // spaceKey answers the repository a repository's space header names.
 func spaceKey(space *frontendv1.RosterOpenRow) *workspacev1.RepositoryRef {
 	return space.GetSpace().GetRepository().GetKey().GetRepository()
-}
-
-// repositorySpaceOf answers R's space of the repository at DIR (its worktree
-// or its common dir, `<worktree>/.git`), nil when R draws none.
-func repositorySpaceOf(r *frontendv1.RosterPush, dir string) *frontendv1.RosterOpenRow {
-	for _, space := range r.GetWorkspaces().GetRepository().GetSpaces() {
-		switch spaceKey(space).GetDir() {
-		case dir, filepath.Join(dir, ".git"):
-			return space
-		}
-	}
-	return nil
-}
-
-// repositoryLeadOf waits for D's roster to draw the repository at DIR and
-// answers its lead's ref: the workspace a fold of the repository names.
-func repositoryLeadOf(t *testing.T, d *harness.Daemon, dir string) *workspacev1.WorkspaceRef {
-	t.Helper()
-	got := awaitRoster(t, d, d.WatchRoster(), "the repository's space", func(r *frontendv1.RosterPush) bool {
-		return repositorySpaceOf(r, dir) != nil
-	})
-	return repositorySpaceOf(got, dir).GetRow().GetWorkspace().GetWorkspace()
 }

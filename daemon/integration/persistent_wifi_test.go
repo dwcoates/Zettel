@@ -3,7 +3,6 @@
 package integration
 
 import (
-	"path/filepath"
 	"testing"
 
 	"connectrpc.com/connect"
@@ -11,22 +10,7 @@ import (
 	zettelv1 "zettel/proto/zettel/v1"
 
 	"zettel/daemon/integration/harness"
-	"zettel/daemon/internal/persistentwifi"
 )
-
-// recordedEnergyMode answers the energy mode d's quiet state recorded, empty
-// when none is kept.
-func recordedEnergyMode(t *testing.T, d *harness.Daemon) string {
-	t.Helper()
-	rec, ok, err := persistentwifi.EnergyFileStore{Path: filepath.Join(d.StateDir, "persistent-wifi", persistentwifi.EnergyRecordFile)}.Load()
-	if err != nil {
-		t.Fatalf("read the recorded energy mode: %v", err)
-	}
-	if !ok {
-		return ""
-	}
-	return rec.Mode
-}
 
 // awaitPowerSource waits for d to have heard its power source as source
 // ("ac" or "battery"), so a lid or mode change after it is decided on it.
@@ -37,19 +21,15 @@ func awaitPowerSource(d *harness.Daemon, source string) {
 	})
 }
 
-// awaitEnergyRecord waits for d's energy step to record msg with trigger.
-func awaitEnergyRecord(d *harness.Daemon, msg, trigger string) {
-	d.AwaitLogRecord(d.WifiRunLogPath(), msg+" on "+trigger, func(r harness.LogRecord) bool {
-		return r.Operation == "daemon.persistentwifi.energy" && r.Message == msg && r.Context["trigger"] == trigger
-	})
-}
-
 // ==========================================================================
 // Persistent wifi mode. The daemon reads the machine's standing before it
 // serves, pushes it on every Emacs WatchDaemon stream, and changes it through
 // UpdatePersistentWifiMode — all against the harness's fake host tools.
 // ==========================================================================
 
+// TestAnEmacsStreamIsToldTheStandingAndAToggleTurnsItOver also closes the lid
+// on the mode it turned on: the quiet state is the service's, and the stream
+// and the daemon's held-page count both hear it over the service's socket.
 func TestAnEmacsStreamIsToldTheStandingAndAToggleTurnsItOver(t *testing.T) {
 	t.Parallel()
 	// Arrange.
@@ -101,65 +81,20 @@ func TestAnEmacsStreamIsToldTheStandingAndAToggleTurnsItOver(t *testing.T) {
 	harness.AwaitView(t, toggledCtx, stream, "the toggled standing", func(r *zettelv1.WatchDaemonResponse) bool {
 		return r.GetPersistentWifi().GetOn() != nil
 	})
-}
 
-func TestUnderAClosedLidLowPowerModeFollowsThePowerSource(t *testing.T) {
-	t.Parallel()
-	// Arrange: the mode on, the machine on AC power.
-	d := harness.StartDaemon(t, harness.Opts{})
-	stream := d.WatchEmacsDaemonStream(harness.UnfocusedEditor())
-	awaitPowerSource(d, "ac")
-	onCtx, cancelOn := d.WaitCtx()
-	defer cancelOn()
-	if _, err := d.Client().UpdatePersistentWifiMode(onCtx, connect.NewRequest(&zettelv1.UpdatePersistentWifiModeRequest{
-		Action: &zettelv1.UpdatePersistentWifiModeRequest_On{On: &zettelv1.UpdatePersistentWifiModeOn{}},
-	})); err != nil {
-		t.Fatalf("UpdatePersistentWifiMode(on) error = %v", err)
-	}
+	// Act: the lid closes on the mode that stands.
+	d.Lid.Close()
 
-	t.Run("a lid closed on AC power quiets the machine and holds High Power Mode, recording the user's mode", func(t *testing.T) {
-		// Act
-		d.Lid.Close()
-
-		// Assert
-		closedCtx, cancelClosed := d.WaitCtx()
-		defer cancelClosed()
-		harness.AwaitView(t, closedCtx, stream, "the closed lid quieted the machine", func(r *zettelv1.WatchDaemonResponse) bool {
-			s := r.GetPersistentWifi()
-			return s.GetLidClosed() != nil && s.GetQuiet().GetDisplayAsleep() != nil
-		})
-		if got, kept := harness.FakeEnergyModeIn(t, d.HostToolsDir), recordedEnergyMode(t, d); got != "2" || kept != harness.FakeEnergyMode {
-			t.Fatalf("energy mode = %s, recorded %q, want High Power Mode held with the user's %s recorded", got, kept, harness.FakeEnergyMode)
-		}
+	// Assert: the service's quiet state reaches the stream and the daemon's own
+	// held-page count.
+	closedCtx, cancelClosed := d.WaitCtx()
+	defer cancelClosed()
+	harness.AwaitView(t, closedCtx, stream, "the closed lid quieted the machine", func(r *zettelv1.WatchDaemonResponse) bool {
+		s := r.GetPersistentWifi()
+		return s.GetLidClosed() != nil && s.GetQuiet().GetDisplayAsleep() != nil
 	})
-
-	t.Run("a lid closed stops the held-page count's comparison", func(t *testing.T) {
-		// Assert: the held-page table heard the same quiet state.
-		d.AwaitLogRecord(d.RunLogPath(), "the held-page table heard the quiet state", func(r harness.LogRecord) bool {
-			return r.Operation == "daemon.pageheld.views" &&
-				r.Message == "the lid-closed quiet state began; the count follows Emacs's report and nothing is compared"
-		})
-	})
-
-	t.Run("losing AC power under the closed lid sets Low Power Mode", func(t *testing.T) {
-		// Act
-		d.PowerSource.Unplug()
-
-		// Assert
-		awaitEnergyRecord(d, "the lid-closed quiet state put the machine in Low Power Mode", "power_source_battery")
-		if got, kept := harness.FakeEnergyModeIn(t, d.HostToolsDir), recordedEnergyMode(t, d); got != "1" || kept != harness.FakeEnergyMode {
-			t.Fatalf("energy mode = %s, recorded %q, want Low Power Mode with the user's %s recorded", got, kept, harness.FakeEnergyMode)
-		}
-	})
-
-	t.Run("regaining AC power under the closed lid raises High Power Mode and keeps the record", func(t *testing.T) {
-		// Act
-		d.PowerSource.PlugIn()
-
-		// Assert
-		awaitEnergyRecord(d, "the lid-closed quiet state put the machine in High Power Mode", "power_source_ac")
-		if got, kept := harness.FakeEnergyModeIn(t, d.HostToolsDir), recordedEnergyMode(t, d); got != "2" || kept != harness.FakeEnergyMode {
-			t.Fatalf("energy mode = %s, recorded %q, want High Power Mode raised with the user's %s still recorded", got, kept, harness.FakeEnergyMode)
-		}
+	d.AwaitLogRecord(d.RunLogPath(), "the held-page table heard the quiet state", func(r harness.LogRecord) bool {
+		return r.Operation == "daemon.pageheld.views" &&
+			r.Message == "the lid-closed quiet state began; the count follows Emacs's report and nothing is compared"
 	})
 }

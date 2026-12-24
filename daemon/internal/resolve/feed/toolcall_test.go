@@ -441,33 +441,51 @@ func TestTheDiffLineConstructorsSetTheirArmAndText(t *testing.T) {
 }
 
 func TestDiagnosticsAmendTheSettledCardTheyFollow(t *testing.T) {
-	// Arrange: a settled edit.
-	h := newHarness(t)
-	h.send(activityOf("unit-1", &conversationv1.AgentEdit{
-		Result: &conversationv1.AgentEdit_Success{Success: &conversationv1.AgentEditSuccess{
-			Path:  &conversationv1.ReadPath{Path: "render.ts"},
-			Patch: []*conversationv1.FilePatchHunk{{Lines: []string{"+const x = 1"}}},
+	report := &conversationv1.AgentDiagnosticsReport{Files: []*conversationv1.AgentDiagnosticsFile{{
+		Path: "render.ts",
+		Diagnostics: []*conversationv1.AgentDiagnostic{{
+			Severity:  conversationv1.AgentDiagnosticSeverity_AGENT_DIAGNOSTIC_SEVERITY_ERROR,
+			Message:   "'x' is never used",
+			StartLine: 213,
 		}},
-	}))
+	}}}
+	tests := []struct {
+		name string
+		// settled is the tool's terminal, and diagnostics the report on it.
+		settled, diagnostics any
+	}{
+		{
+			name: "an edit",
+			settled: &conversationv1.AgentEdit{Result: &conversationv1.AgentEdit_Success{Success: &conversationv1.AgentEditSuccess{
+				Path:  &conversationv1.ReadPath{Path: "render.ts"},
+				Patch: []*conversationv1.FilePatchHunk{{Lines: []string{"+const x = 1"}}},
+			}}},
+			diagnostics: &conversationv1.AgentEdit{Result: &conversationv1.AgentEdit_Diagnostics{Diagnostics: report}},
+		},
+		{
+			name: "a write",
+			settled: &conversationv1.AgentWrite{Result: &conversationv1.AgentWrite_Success{Success: &conversationv1.AgentWriteSuccess{
+				Path: &conversationv1.ReadPath{Path: "render.ts"},
+			}}},
+			diagnostics: &conversationv1.AgentWrite{Result: &conversationv1.AgentWrite_Diagnostics{Diagnostics: report}},
+		},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			// Arrange: a settled call.
+			h := newHarness(t)
+			h.send(activityOf("unit-1", tc.settled))
 
-	// Act: the report arrives AFTER the terminal, by adjacency.
-	h.send(activityOf("unit-1", &conversationv1.AgentEdit{
-		Result: &conversationv1.AgentEdit_Diagnostics{Diagnostics: &conversationv1.AgentDiagnosticsReport{
-			Files: []*conversationv1.AgentDiagnosticsFile{{
-				Path: "render.ts",
-				Diagnostics: []*conversationv1.AgentDiagnostic{{
-					Severity:  conversationv1.AgentDiagnosticSeverity_AGENT_DIAGNOSTIC_SEVERITY_ERROR,
-					Message:   "'x' is never used",
-					StartLine: 213,
-				}},
-			}},
-		}},
-	}))
+			// Act: the report arrives AFTER the terminal, by adjacency.
+			h.send(activityOf("unit-1", tc.diagnostics))
 
-	// Assert: one card, amended — the vendor's zero-based line drawn one-based.
-	lines := h.card().GetReturned().GetDiagnostics().GetLines()
-	if len(lines) != 1 || lines[0] != "render.ts:214 · error · 'x' is never used" {
-		t.Fatalf("diagnostics = %v", lines)
+			// Assert: one card, amended — the vendor's zero-based line drawn
+			// one-based.
+			lines := h.card().GetReturned().GetDiagnostics().GetLines()
+			if len(lines) != 1 || lines[0] != "render.ts:214 · error · 'x' is never used" {
+				t.Fatalf("diagnostics = %v", lines)
+			}
+		})
 	}
 }
 

@@ -139,7 +139,7 @@ func TestAnEmacsStandsOnEveryOtherLiveDaemon(t *testing.T) {
 	holderWith(t, peer, emacsOf(focusedEditor(), 77))
 
 	// Assert: its focus, its process and its reach's slot all live there.
-	if !peer.Focus.Focused() {
+	if !peer.Banners.Focus().Focused() {
 		t.Error("the peer reads Emacs as unfocused, want the focus it connected with")
 	}
 	if got := peer.Emacs.all(); !slices.Equal(got, []string{"attach:77"}) {
@@ -175,7 +175,7 @@ func TestASuccessorThatJoinsIsToldOfTheEditorAlreadyHere(t *testing.T) {
 	holder.Server.(*server).RelayEditors()
 
 	// Assert: known as soon as the call answers.
-	if !successor.Focus.Focused() {
+	if !successor.Banners.Focus().Focused() {
 		t.Fatal("the successor does not know the editor once the handover goes on")
 	}
 	if errs := dlog.FilterRecords(log.Records(), dlog.RecordQuery{Level: "error"}); len(errs) != 0 {
@@ -288,7 +288,7 @@ func TestADaemonThatLostTheEditorIsStoodItAgain(t *testing.T) {
 			if _, err := reportFocus(t, h, focusedEditor()); err != nil {
 				t.Fatalf("ReportEditorFocus: %v", err)
 			}
-		}, has: func(peer *harness) bool { return peer.Focus.Focused() }},
+		}, has: func(peer *harness) bool { return peer.Banners.Focus().Focused() }},
 		{name: "a recency reach", report: func(t *testing.T, h *harness) {
 			if _, err := reportRecencyReach(t, h, olderReach("a", 1)); err != nil {
 				t.Fatalf("ReportRecencyReach: %v", err)
@@ -366,7 +366,7 @@ func TestARelayEndsWithTheEmacsStreamItServes(t *testing.T) {
 
 	// Assert
 	<-peer.Emacs.released
-	if peer.Focus.Focused() {
+	if peer.Banners.Focus().Focused() {
 		t.Fatal("the peer still reads the departed Emacs as focused")
 	}
 	awaitRelayRecord(t, log, "the editor's stream ended here, and its relay with it")
@@ -608,7 +608,7 @@ func TestAnOlderDaemonsRelayGivesWayToTheNewerStreamStanding(t *testing.T) {
 			if relay.Receive() {
 				t.Fatalf("the elder's relay went on: %v", relay.Msg())
 			}
-			if !h.Focus.Focused() {
+			if !h.Banners.Focus().Focused() {
 				t.Fatal("the elder's relay took the focus of the stream that stands")
 			}
 		})
@@ -1103,7 +1103,7 @@ func TestAFocusReportMovesTheFocusOnEveryLiveDaemon(t *testing.T) {
 	if err != nil || resp.GetSuccess().GetNothingHeld() == nil {
 		t.Fatalf("ReportEditorFocus = (%v, %v), want success nothing_held", resp, err)
 	}
-	if !peer.Focus.Focused() {
+	if !peer.Banners.Focus().Focused() {
 		t.Fatal("the other daemon still reads Emacs as unfocused")
 	}
 }
@@ -1264,7 +1264,7 @@ func TestAFocusThatMovedWhileTheRelayWasOpeningIsRestated(t *testing.T) {
 				t.Fatalf("Send = %v, want the relay kept", err)
 			}
 			<-relay.settled
-			if got := peer.Focus.Focused(); got != tc.want {
+			if got := peer.Banners.Focus().Focused(); got != tc.want {
 				t.Fatalf("the peer's focus = %v, want %v", got, tc.want)
 			}
 		})

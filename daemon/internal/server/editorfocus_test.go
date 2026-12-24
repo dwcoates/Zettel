@@ -64,7 +64,7 @@ func TestAnEmacsStreamAttachesTheFocusItConnectsWith(t *testing.T) {
 	emacsDaemonStream(t, h, ctx, focusedEditor())
 
 	// Assert
-	if !h.Focus.Focused() {
+	if !h.Banners.focus.Focused() {
 		t.Fatal("the stream's connect-time focus did not stand")
 	}
 }
@@ -83,7 +83,7 @@ func TestReportEditorFocusMovesTheFocus(t *testing.T) {
 	if err != nil || resp.GetSuccess() == nil {
 		t.Fatalf("ReportEditorFocus = (%v, %v), want success", resp, err)
 	}
-	if !h.Focus.Focused() {
+	if !h.Banners.focus.Focused() {
 		t.Fatal("the reported focus did not stand")
 	}
 }
@@ -192,7 +192,7 @@ func TestReportEditorFocusWithNoEmacsStreamIsRefused(t *testing.T) {
 	if resp.GetError().GetNoEmacsStream() == nil {
 		t.Fatalf("response = %v, want the no_emacs_stream arm", resp)
 	}
-	if h.Focus.Focused() {
+	if h.Banners.focus.Focused() {
 		t.Fatal("a refused report changed the focus")
 	}
 }

@@ -215,6 +215,28 @@ func TestSettingAPriorityMovesTheWorkspaceSecondToLastWithinIt(t *testing.T) {
 	}
 }
 
+func TestSettingAPriorityNobodySharesMovesTheWorkspaceSecondToLast(t *testing.T) {
+	// Arrange: b stands last, and nobody has P05.
+	s, _ := testStore(t)
+	repoDir := placeRepo(t)
+	registerIn(t, s, repoDir, "a", nil)
+	b := registerIn(t, s, repoDir, "b", nil)
+	registerIn(t, s, repoDir, "c", nil)
+	before := orderedNames(t, s)
+
+	// Act.
+	if err := s.SetPriority(context.Background(), b.ID, priority(PriorityP05)); err != nil {
+		t.Fatalf("SetPriority: %v", err)
+	}
+
+	// Assert: b sits just before the last of the others.
+	others := slices.DeleteFunc(slices.Clone(before), func(name string) bool { return name == "b" })
+	want := slices.Insert(others, len(others)-1, "b")
+	if got := orderedNames(t, s); !slices.Equal(got, want) || slices.Equal(got, before) {
+		t.Fatalf("place order = %v, want %v, moved from %v", got, want, before)
+	}
+}
+
 func TestClearingAPriorityMovesNothing(t *testing.T) {
 	// Arrange.
 	s, _ := testStore(t)

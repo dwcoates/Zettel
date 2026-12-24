@@ -783,11 +783,12 @@ var Suites = []Suite{
 			// The scans read the e2e package's sources, and the scenario matrix
 			// the mocked vendor's scenarios, their goldens and the webapp
 			// layer's areas it summarizes.
-			// Its retired steps' pins name tests of the daemon's and the shim's
-			// integration tiers, which it checks exist.
+			// Its retired steps' pins, and its matrix cells', name tests of the
+			// daemon's and the shim's integration tiers and of the daemon's feed
+			// resolver, which it checks exist.
 			"scans": {"e2e/", "testdata/scenario-goldens/", "agent-shim/claude/shim/src/fake/",
 				"agent-shim/claude/shim/AGENTS.md", "webapp/test/webapp-layer/",
-				"daemon/integration/", "agent-shim/claude/shim/test/"},
+				"daemon/integration/", "daemon/internal/resolve/feed/", "agent-shim/claude/shim/test/"},
 		}}},
 	{Name: "e2e", Kind: E2E, Path: "e2e", TestParallel: map[string]Parallel{".": {Tests: 8, Slots: 2}}, VetTags: []string{"perf", "realtest"},
 		Programs: map[string][]string{".": {"zettel", "fakeshim", "git", "shim-store", "shim-claude-sidecar", "shim-lock", "learn", "zettel-tests", "zettel-wifi", "zettel-login", "zettel-chessboard", "zettel-newsdigest", "zettel-resources"}},

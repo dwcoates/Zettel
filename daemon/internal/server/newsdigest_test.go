@@ -116,7 +116,7 @@ func TestRefreshNewsDigestAnswersAFailureAsInternal(t *testing.T) {
 func TestAWebviewDaemonStreamIsToldTheNewsDigestStanding(t *testing.T) {
 	// Arrange.
 	h := newHarness(t)
-	ctx, cancel := context.WithCancel(context.Background())
+	ctx, cancel := context.WithTimeout(context.Background(), flushBound)
 	defer cancel()
 	stream := openDaemonStream(t, h, ctx, webviewDaemonRequest)
 
@@ -139,7 +139,7 @@ func TestALateWebviewDaemonStreamIsHandedTheStandingDigest(t *testing.T) {
 	// Arrange.
 	h := newHarness(t)
 	h.NewsDigest.topic.Publish(shownDigest("d1"))
-	ctx, cancel := context.WithCancel(context.Background())
+	ctx, cancel := context.WithTimeout(context.Background(), flushBound)
 	defer cancel()
 
 	// Act.

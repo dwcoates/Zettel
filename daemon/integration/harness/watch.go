@@ -311,17 +311,6 @@ func (d *Daemon) WatchTopbar(ws *workspacev1.WorkspaceRef) *Stream[*frontendv1.T
 		func(r *zettelv1.WatchTopbarResponse) *frontendv1.TopbarView { return r.GetTopbar() })
 }
 
-// OpenTabs opens one OpenTabs stream: the editor naming the workspaces it
-// wants open. Its frames arrive on C, and C closes after the finish.
-func (d *Daemon) OpenTabs(workspaces ...*zettelv1.OpenTabsWorkspace) *Stream[*zettelv1.OpenTabsResponse] {
-	d.t.Helper()
-	return runStream(d.t, d.ctx,
-		func(ctx context.Context) (*connect.ServerStreamForClient[zettelv1.OpenTabsResponse], error) {
-			return d.Client().OpenTabs(ctx, connect.NewRequest(&zettelv1.OpenTabsRequest{Workspaces: workspaces}))
-		},
-		func(r *zettelv1.OpenTabsResponse) *zettelv1.OpenTabsResponse { return r })
-}
-
 // WatchRoster opens the editor-global workspace roster stream.
 func (d *Daemon) WatchRoster() *Stream[*frontendv1.RosterPush] {
 	d.t.Helper()
@@ -543,20 +532,22 @@ func (d *Daemon) WatchFeedOn(client interface {
 	WatchFeed(context.Context, *connect.Request[zettelv1.WatchFeedRequest]) (*connect.ServerStreamForClient[zettelv1.WatchFeedResponse], error)
 }, token *zettelv1.FeedWatchToken) *Stream[*frontendv1.FeedRow] {
 	d.t.Helper()
-	// ROWS ONLY: a row frame's row, and each row a held-section frame moved (an
-	// item settling into the feed, or returning to the section). The response
-	// also carries `selection` and `feed_text_scale` frames, neither of which
-	// is a row; see runStreamSelecting.
 	return runStreamExpanding(d.t, d.ctx, nil,
 		func(ctx context.Context) (*connect.ServerStreamForClient[zettelv1.WatchFeedResponse], error) {
 			return client.WatchFeed(ctx, connect.NewRequest(&zettelv1.WatchFeedRequest{Watch: token}))
 		},
-		func(r *zettelv1.WatchFeedResponse) []*frontendv1.FeedRow {
-			if row := r.GetRow(); row != nil {
-				return []*frontendv1.FeedRow{row}
-			}
-			return r.GetHeld().GetRows()
-		})
+		feedRowsOf)
+}
+
+// feedRowsOf is a feed frame's ROWS ONLY: a row frame's row, and each row a
+// held-section frame moved (an item settling into the feed, or returning to
+// the section). The response also carries `selection` and `feed_text_scale`
+// frames, neither of which is a row; see runStreamSelecting.
+func feedRowsOf(r *zettelv1.WatchFeedResponse) []*frontendv1.FeedRow {
+	if row := r.GetRow(); row != nil {
+		return []*frontendv1.FeedRow{row}
+	}
+	return r.GetHeld().GetRows()
 }
 
 // WatchLogin opens the login pty's terminal stream.
@@ -587,9 +578,4 @@ func EditorInstance() *zettelv1.EditorInstance {
 // UnfocusedEditor is the focus an unfocused Emacs connects with.
 func UnfocusedEditor() *zettelv1.EditorFocus {
 	return &zettelv1.EditorFocus{Focus: &zettelv1.EditorFocus_Unfocused{Unfocused: &zettelv1.EditorFocusUnfocused{}}}
-}
-
-// FocusedEditor is the focus a focused Emacs connects with or reports.
-func FocusedEditor() *zettelv1.EditorFocus {
-	return &zettelv1.EditorFocus{Focus: &zettelv1.EditorFocus_Focused{Focused: &zettelv1.EditorFocusFocused{}}}
 }

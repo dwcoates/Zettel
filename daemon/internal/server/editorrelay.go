@@ -126,9 +126,9 @@ func (s *server) attachEditor(w *daemonWatcher, focused bool) (release func(), s
 	// unfocused.
 	moved := len(superseded) > 0
 	if moved && !w.relayed {
-		focused = s.deps.Focus.Focused()
+		focused = s.deps.Banners.Focus().Focused()
 	}
-	releases := []func(){s.deps.Focus.Attach(focused)}
+	releases := []func(){s.deps.Banners.Focus().Attach(focused)}
 	// EMACS'S RECENCY REACH LIVES AND DIES WITH THIS STREAM too: it stands
 	// empty until Emacs reports it, unless the stream only moved, and the
 	// stream's end clears every row's gutter
@@ -453,7 +453,7 @@ func (s *server) runEditorRelay(w *daemonWatcher, relay *editorRelay) {
 		relay.settle()
 	}()
 	fields := dlog.Context{"stream": w.id, "target": address}
-	focused := s.deps.Focus.Focused()
+	focused := s.deps.Banners.Focus().Focused()
 	req := connect.NewRequest(&zettelv1.RelayEditorRequest{
 		Editor: &zettelv1.EditorInstance{Value: w.editor}, Focus: editorFocus(focused), Process: w.process,
 		Holder: &zettelv1.EditorHolder{Instance: w.holder.instance, Elders: w.holder.elders, Stream: w.seq},
@@ -559,7 +559,7 @@ func editorFocus(focused bool) *zettelv1.EditorFocus {
 func (s *server) restateFocus(ctx context.Context, address string, focused bool) {
 	s.focusMu.Lock()
 	defer s.focusMu.Unlock()
-	if now := s.deps.Focus.Focused(); now != focused {
+	if now := s.deps.Banners.Focus().Focused(); now != focused {
 		s.relayFocus(ctx, address, now)
 	}
 }

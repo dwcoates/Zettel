@@ -993,8 +993,7 @@ func (r *resolver) firstRank(s *wsState, f *feedState, id string, at placement) 
 // is recorded at DEBUG with that sequence and the fields that changed, because
 // a reader's tail later opened against an older pin is handed it, and without
 // this record a row re-delivered across the page/tail seam had no evidence of
-// what re-rendered it (TestWatchFeedTailsExactlyAfterTheOpenedPageWithNoGapOrOverlap,
-// 2026-10-12: a tail pinned after 3 replayed a resp-1 published at 4 that no
+// what re-rendered it (2026-10-12: a tail pinned after 3 replayed a resp-1 published at 4 that no
 // record named).
 func (r *resolver) recordRepublication(s *wsState, f *feedState, id string, rank rowRank, before, after *frontendv1.FeedRow) {
 	seq := f.seq + 1

@@ -212,6 +212,44 @@ func TestTheDecisionUpsertsTheSameRow(t *testing.T) {
 	}
 }
 
+// TestAnAskADyingQuerySettledStaysOneDeniedCardBesideTheTerminal pins the two
+// facts of one turn together: the ask its stand-down answered keeps its row
+// and its verdict, and the death ends the turn on its own arm.
+func TestAnAskADyingQuerySettledStaysOneDeniedCardBesideTheTerminal(t *testing.T) {
+	// Arrange: a turn in flight, its open ask settled by the dying query.
+	h := newHarness(t)
+	h.deliverPrompt("turn-1", "hello")
+	h.ask("ask-1", "unit-1", &conversationv1.AgentPermissionStart{
+		Prompt: &conversationv1.AgentPermissionPrompt{Title: "Claude wants to run ls"},
+	})
+	h.ask("ask-1", "unit-1", &conversationv1.AgentPermissionSuccess{
+		Decision: &conversationv1.AgentPermissionSuccess_Denied{Denied: &conversationv1.AgentPermissionDenied{
+			By: &conversationv1.AgentPermissionDenied_User{User: &conversationv1.AgentPermissionDeniedByUser{}},
+		}},
+	})
+
+	// Act.
+	h.resolver.OnSessionUpdate(testWorkspace, &conversationv1.SessionUpdate{
+		Update: &conversationv1.SessionUpdate_QueryDied{QueryDied: &conversationv1.SessionQueryDied{
+			Cause: &conversationv1.SessionQueryDied_UnexpectedEof{UnexpectedEof: &conversationv1.SessionQueryUnexpectedEof{}},
+		}},
+	})
+
+	// Assert.
+	var cards []*frontendv1.FeedPermission
+	for _, row := range h.rows(rootFeed()) {
+		if card := row.GetPermission(); card != nil {
+			cards = append(cards, card)
+		}
+	}
+	if len(cards) != 1 || cards[0].GetAnswered().GetDeniedByUser() == nil {
+		t.Fatalf("permission cards = %v, want the one ask denied by the user", cards)
+	}
+	if died := h.terminalRow("turn-1").GetErrored().GetQueryDied(); died.GetUnexpectedEof() == nil {
+		t.Fatalf("query_died = %v, want unexpected_eof", died)
+	}
+}
+
 func TestEveryVerdictHasItsOwnTreatment(t *testing.T) {
 	tests := []struct {
 		name     string

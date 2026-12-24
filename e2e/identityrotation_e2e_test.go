@@ -50,8 +50,8 @@
 // fact SessionIdentityRotated currently produces.
 //
 // ContextCleared is observed the documented way every other context-cut test
-// in this repo does (daemon/integration/feed_test.go's
-// TestContextCutClearedDrawsASeparation, mirrored here against the real
+// in this repo does (daemon/internal/resolve/feed/pages_test.go's
+// TestAClearDeliversTheDividerAndTheTurnsAfterIt, mirrored here against the real
 // wire): a FeedRow whose separation carries a non-nil Cleared arm.
 package e2e
 

@@ -1,6 +1,7 @@
 package harness
 
 import (
+	"slices"
 	"testing"
 	"time"
 
@@ -161,8 +162,36 @@ func TestTopbarBootWifiStanding(t *testing.T) {
 	}
 }
 
-func lidOpenStanding() *zettelv1.PersistentWifiState {
-	return &zettelv1.PersistentWifiState{
-		Lid: &zettelv1.PersistentWifiState_LidOpen{LidOpen: &zettelv1.PersistentWifiLidOpen{}},
+// TestAFeedTailsRowsAreItsRowFramesAndItsHeldFramesRows pins what a test
+// reading a feed's tail is handed: the rows alone. A frame about the feed that
+// carries no row hands it nothing, never a nil row.
+func TestAFeedTailsRowsAreItsRowFramesAndItsHeldFramesRows(t *testing.T) {
+	row := func(id string) *frontendv1.FeedRow { return &frontendv1.FeedRow{Id: &frontendv1.FeedId{Value: id}} }
+	tests := []struct {
+		name  string
+		frame *zettelv1.WatchFeedResponse
+		want  []string
+	}{
+		{name: "a row frame is its row", frame: &zettelv1.WatchFeedResponse{Row: row("row-1")}, want: []string{"row-1"}},
+		{name: "a held frame is each row it moved",
+			frame: &zettelv1.WatchFeedResponse{Held: &zettelv1.WatchFeedHeldChange{Rows: []*frontendv1.FeedRow{row("row-1"), row("row-2")}}},
+			want:  []string{"row-1", "row-2"}},
+		{name: "a text scale frame is no row", frame: &zettelv1.WatchFeedResponse{FeedTextScale: &frontendv1.FeedTextScale{}}},
+		{name: "a selection frame is no row", frame: &zettelv1.WatchFeedResponse{Selection: &frontendv1.FeedSelection{}}},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			// Act.
+			rows := feedRowsOf(tc.frame)
+
+			// Assert.
+			var got []string
+			for _, r := range rows {
+				got = append(got, r.GetId().GetValue())
+			}
+			if len(rows) != len(tc.want) || !slices.Equal(got, tc.want) {
+				t.Fatalf("rows = %v, want %v", got, tc.want)
+			}
+		})
 	}
 }

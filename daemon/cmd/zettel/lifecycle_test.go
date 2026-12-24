@@ -82,7 +82,7 @@ func (r *fakeReporter) OpenFaults(_ context.Context, scope wsm.FaultScope) ([]ws
 func newDiagnosticsSink(t *testing.T, reporter health.Reporter) *lifecycleSink {
 	t.Helper()
 	ref := &healthForwarder{}
-	ref.bind(reporter)
+	ref.bind(reporter, feedAttached{feed: &recordingFeed{}})
 	builds := &rolloutForwarder{}
 	builds.bind(&fakeBuildJudge{})
 	return &lifecycleSink{health: ref, builds: builds, log: dlog.NewTestLogger()}
@@ -452,7 +452,7 @@ func TestEveryDiagnosticsPushRecordNamesItsWorkspace(t *testing.T) {
 			log := dlog.NewTestLogger()
 			forwarder := &healthForwarder{}
 			if tc.bound {
-				forwarder.bind(&fakeReporter{})
+				forwarder.bind(&fakeReporter{}, feedAttached{feed: &recordingFeed{}})
 			}
 			builds := &rolloutForwarder{}
 			builds.bind(&fakeBuildJudge{})

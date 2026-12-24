@@ -89,13 +89,6 @@ the vendor (`ZETTEL_FORBID_VENDOR_CALLS=1` in every process).
   the login pty reach their real implementations and `envc.VendorGuard` refuses
   them naming the site. It is the only way to exercise a guarded site; the fake
   shim is unaffected, since `--node` still names it.
-- THE Watch* FAMILY AS ONE TABLE: `harness.WatchKinds()` reduces every view
-  stream to `{Name, PerWorkspace, Open}` with the pushes type-erased to
-  `proto.Message`, so an invariant stated over the WHOLE family (the
-  subscription invariant; flush-on-accept) is one table-driven test rather than
-  seven copies. `WatchFeed` and `WatchLoginTerminal` are deliberately outside
-  it: the first is a tail from a minted token and the second carries pty bytes,
-  so "the first push is the last-published view" is not their contract.
 - FLUSH-ON-ACCEPT: `Stream.AwaitHeaders` reads Connect's response headers,
   which arrive only when the server FLUSHES them. Nothing else on the wire
   separates a stream that is open with no view yet from one that never
@@ -120,40 +113,13 @@ the vendor (`ZETTEL_FORBID_VENDOR_CALLS=1` in every process).
   itself, non-zero, with the loss on stderr and its shim gone first
 
 ### roster_test.go
-- the when-column counts from the last turn END: `created` while the first
-  turn runs, `turn_ended` at its close, and the next turn's start leaves it
-- WatchWorkspaceRoster delivers the latest roster first to a late
-  subscriber, every stream set (subscription invariant), and later frames
-  only the streams that changed
-- two subscribers receive identical sequences
-- registering a workspace produces exactly one roster push with the new row
-  under its repo section with status `none`
-- a workspace with a live session reports `ready` after readiness, `thinking`
-  during a turn, `done` after the turn concludes, `permission` while a
-  permission is open, `idle_async` with detached work live and no turn
-- family rules: a parent with an open child is refused a delivered or
-  abandoned FinishWorkspace and a hide (has_open_children, naming the
-  child), and the family stays open and nested; a parent whose child is
-  finished finishes; a child of a backlogged parent is refused
-  CreateWorkspace (parent_not_open)
-- subsection folds: collapsing a subsection (UpdateSidebarView) draws it
-  collapsed and folds its workspaces' tabs, the rest numbered 1..N
-- registry ordering: a new workspace lands second-to-last on the tab bar;
-  setting a priority moves it second-to-last among the rest; a re-opened
-  workspace keeps its place; SwapWorkspaces exchanges two workspaces'
-  places within one repository and refuses two repositories (other_repository)
-  and a child with a workspace outside its siblings (not_siblings); MoveWorkspace puts one workspace onto a
-  sibling's tab, the tabs between shifting over, and refuses two repositories
-  (other_repository); the roster's tab bar lists open workspaces in
-  that order; clearing a priority removes the badge
-- attention marker set on a notification push, cleared by SelectWorkspace and
-  by the last open ask settling
-- closed workspace draws `closed:true`; nuked workspace leaves the roster
-- a merged workspace leaves the roster's streams for the Recently Merged
-  summary, and its ListMergedWorkspaces page row carries `when.merged`
-- task view: CreateTask/UpdateTask/AssignWorkspaceTask group rows under the
-  task section with the done check; unassign returns the row to the repo
-  grouping; blank title refused with the intended arm
+- one real turn moves a workspace's row through `ready`, `thinking`,
+  `permission`, `done` and `idle_async`, then viewed; the roster states the
+  deployed version, and the detached shell opens its WatchBash
+- a cold submit walks the row none, init, thinking, never `ready` and never a
+  step back
+- everything else of the roster is the unit suites' (`internal/resolve/sidebar`,
+  `internal/wsm`, `internal/workspace`, `internal/server`)
 
 ### session_lifecycle_test.go
 - OpenWorkspace spawns the fake shim with the contracted argv and env
@@ -276,52 +242,11 @@ the vendor (`ZETTEL_FORBID_VENDOR_CALLS=1` in every process).
   multi-pick on single_select is refused
 
 ### feed_test.go
-- OpenFeed(root) answers the newest page + token; WatchFeed with that token
-  tails exactly after the page (no gap, no overlap) while frames arrive
-  between open and watch
-- WatchFeed with an unminted token is refused at the transport
-- GetFeedPage{next} with no walk standing is refused; {first} then {next}
-  walks older pages; the walk is per connection (a second client's walk is
-  independent) and never persisted (restart → next refused)
-- a growing response re-pushes the same FeedId with accumulated prose
-  (`update`), then `success` with the whole text on the terminal frame; a
-  lost fragment self-corrects on the terminal
-- tool cards: read → `code` output with paint spans and `omitted` for a
-  head cut; write/edit → `diff` lines; grep → `lines` with omitted; glob;
-  bash foreground → `text`; a `progress` frame re-pushes `running.last_progress`;
-  a failure → `returned.failed`; a denied permission → `denied`
-- skill card from exactly the two frames (start, success{document}); no
-  later row parents under it unless the resolver chooses
-- plan-mode enter then exit coalesce onto ONE FeedId (`planning` →
-  `planned{prose, edit}`); exit without enter is legal
-- worktree enter/exit draw separation dividers with the token delta unset
-- an AgentUpdate `context_cut` arm (cleared/compacted/compaction_failed)
-  draws the separation row with formatted before/after; compaction_failed
-  draws its own divider (label "compaction failed", the error verbatim,
-  `tokens` UNSET) and also surfaces the error on the turn's terminal
-- the run's own five terminals (max_turns, budget_exhausted,
-  execution_error, structured_output_retry_exhausted, stop_hook_prevented)
-  draw their own FeedTurnEndedErrored arms with composed headlines; the four
-  FailureVendor* ones also resolve the roster PURPLE
-- permission start → `permission.open` row + footer `permission`
-  + host `notification{permission_requested}`; answered → `answered` re-push
-- question start → `question.open`; answers → `answered` with echoed labels
-- a subagent spawn draws a bubble head (label, description, runtime);
-  OpenFeed on the bubble's FeedId serves the sub-feed; frames carrying the
-  created agent id route to that sub-feed; settled → `settled.succeeded`
-  with tokens; a detached subagent gets `detached_subagent` and its own
-  WatchAgent opened EAGERLY (assert the fake saw it before any OpenFeed)
-- detached bash: `detached_shell` head, spool body drawn verbatim from the
-  WatchBash `tail` snapshot, `settled.completed{exit}`; a tail past
-  `AGENT_BASH_TAIL_CAP_BYTES` is refused and logged
-- turn terminal: `turn_ended.concluded{answer}` stamps the answering
-  response; api_request_failed arms respell to the FeedTurnEndedErrored
-  arms (429 with retry_after, 401, refusal, max_tokens, query died);
-  interrupted → `interrupted`
-- hook blocked/failed draw cards; succeeded draws nothing
-- artifact publish draws the purple bubble; list draws nothing
-- findings draw rows in served order
-- unmodeled tool draws NO row and adds one topbar warning per distinct name
+- a board call on a daemon with no checkout reaches the chess board service and
+  draws the board unavailable, naming why
+- what each frame draws, the page and tail seam and the token refusals are the
+  unit suites' (`internal/resolve/feed`, `internal/server`), and each scenario's
+  whole feed is its golden's (`internal/scenariogolden`)
 
 ### image_origin_test.go
 - an attached `ImageBlock{path}` draws as an image block with a src and the
@@ -451,9 +376,9 @@ the vendor (`ZETTEL_FORBID_VENDOR_CALLS=1` in every process).
 - ungated permission mode without allow_ungated refused
 
 ### host_notifications_test.go
-- a `question_asked` host notification carries its `header` and sets the
-  workspace's attention marker; `agent_addressed` carries its text (skipped —
-  no production route, see the settled-behaviors section)
+- a completed turn raises the completed banner over the model's summary; on
+  macOS its click, reported with the banner's own token, reaches the Emacs
+  daemon stream
 
 ### worktree_reaper_test.go
 - the landed-worktree reaper, on a compressed schedule
@@ -472,8 +397,7 @@ the vendor (`ZETTEL_FORBID_VENDOR_CALLS=1` in every process).
   the digest on every webview `WatchDaemon` stream; its marked item is
   carried in "Since last week" with its reason and date; before any session
   starts the header's SDK version is `unknown`; a dismiss in one takes it
-  down in every one; an unknown id is `unknown_digest`; the standing digest
-  survives a restart; a second refresh with nothing new is `nothing_new`.
+  down in every one; an unknown id is `unknown_digest`; a second refresh with nothing new is `nothing_new`.
   Every other edge case is the `internal/newsdigest` unit suite's
 
 ### Coverage the second adversarial audit added
@@ -510,21 +434,9 @@ audit's charge can be reconciled against the files.
 Folded into the suites above rather than listed twice; recorded here so the
 audit's charge can be reconciled against the files.
 
-- THE SUBSCRIPTION INVARIANT AND FLUSH-ON-ACCEPT ARE STATED OVER THE WHOLE
-  FAMILY, in `subscriptions_test.go`, table-driven over `harness.WatchKinds()`:
-  a late subscriber's first push is the last-published view and everything
-  after it arrives in order; the response headers flush at accept before any
-  push. `WatchWebWorkspace` is skipped in the first table, naming why: its only
-  push arm is `transferred`, and by the time one is published
-  `resolveStreamRef` has already flipped the workspace to `transferring_away`,
-  so no reachable window has a late subscriber and a standing view at once.
-- PUSH CADENCE IS ASSERTED NEGATIVELY: an identical `context_usage` re-push
-  produces no topbar push, a repeated hold accept produces no second tray, and
-  a re-composed identical host view produces no host push.
-- PER-WORKSPACE Watch* TRANSPORT-CLOSED REFUSALS are table-driven over Footer,
-  Topbar, DaemonHolds, Host, Web and LoginTerminal, for a bogus id and for a
-  ref whose `dir` disagrees with the registry: the refusal lands before any
-  frame and logs `daemon.refusal.transport_closed` at INFO, never WARN.
+- THE SUBSCRIPTION INVARIANT, FLUSH-ON-ACCEPT, THE NO-CHANGE PROBES AND THE
+  TRANSPORT-CLOSED REFUSALS of the standing streams are `internal/server`'s
+  (`streams_test.go`), over its own h2c listener.
 - STATE-DATABASE CORRUPTION AT BOOT is one test per table: a bumped
   `layout.version`, a corrupt `tasks` row, a corrupt `sessions` row of an
   adopted workspace and a corrupt `creation_jobs` row of an admitted merge.
@@ -656,12 +568,10 @@ a spec edit and never a rationalization in the suite.
     `drain.Controller.Republish` re-announces and re-arms the persisted
     schedule, and the boot's `Prime` step calls it once the push surface is
     bound and before anything is served.
-  - A FEED WATCH TOKEN CAN NOW BE EXPIRED ON PURPOSE. `token_expired`
-    (`feed.ErrTokenExpired`) fires when a token's pinned start falls out of the
-    retained publication log, and `feed.Deps.TailRetention` is now set from
-    `--feed-tail-retention` / `$ZETTEL_FEED_TAIL_RETENTION` in
-    `cmd/zettel/graph.go`. The suite compresses the retention to one row
-    and asserts the refusal.
+  - A FEED WATCH TOKEN EXPIRES when its pinned start falls out of the
+    retained publication log (`feed.ErrTokenExpired`): proved in
+    `internal/resolve/feed` over a one-row retention, and the refusal in
+    `internal/server`.
 
 - A CORRUPT `creation_jobs` ROW REFUSES THE BOOT (remediated).
   `recoverAdmitted` matches `*wsm.DecodeError` and fails the recovery loudly,

@@ -157,7 +157,7 @@ func TestASubagentsOwnRowsLandOnItsSubFeed(t *testing.T) {
 
 	// Assert: on the bubble's feed, never carried on the parent's row.
 	rows := h.rows(feedid.Feed{Agent: created})
-	if last(rows).GetActivity().GetResponse() == nil {
+	if response := last(rows).GetActivity().GetResponse(); !strings.Contains(response.String(), "here is what I found") {
 		t.Fatalf("sub-feed rows = %+v, want the subagent's prose", rows)
 	}
 }
@@ -3762,8 +3762,8 @@ func TestAResumedSubagentsSubFeedIsMintedAtTheAnnouncement(t *testing.T) {
 	// Assert: the head is already drawn, detached, and its sub-feed opens --
 	// so the agent's own first page always has a feed to land on.
 	row := h.bubbleRow("send-1", &conversationv1.AgentId{Value: "spawn-1"})
-	if row.GetDetachedSubagent() == nil {
-		t.Fatalf("row = %T, want the detached wrapper", row.GetRow())
+	if got := row.GetDetachedSubagent().GetSubagent().GetWorkId().GetText(); got != "w-send" {
+		t.Fatalf("row = %+v, want the detached wrapper naming the resumed run's work w-send", row)
 	}
 	h.openPage(feedid.Feed{Agent: &conversationv1.AgentId{Value: "spawn-1"}}, "reader-1")
 }

@@ -112,21 +112,3 @@ func TestARefreshedNewsDigestStandsInEveryWebview(t *testing.T) {
 		t.Fatalf("source row = %v, want the feed read with one new entry", row)
 	}
 }
-
-func TestTheStandingNewsDigestSurvivesARestart(t *testing.T) {
-	t.Parallel()
-	// Arrange.
-	env := newsDigestEnv(t)
-	d1 := newDaemon(t, harness.Opts{DurableState: true, ExtraEnv: env})
-	shown := refreshDigest(t, d1, d1.WatchWebviewDaemonStream())
-	d1.Stop()
-
-	// Act.
-	d2 := harness.StartDaemon(t, harness.Opts{StateDir: d1.StateDir, ExtraEnv: env})
-
-	// Assert.
-	again := awaitShown(t, d2, d2.WatchWebviewDaemonStream())
-	if again.GetId().GetValue() != shown.GetId().GetValue() {
-		t.Fatalf("after the restart the digest %q stands, want %q", again.GetId().GetValue(), shown.GetId().GetValue())
-	}
-}

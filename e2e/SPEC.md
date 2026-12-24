@@ -1053,7 +1053,7 @@ entries below are the original spec.
 
 `filetools_e2e_test.go` is deleted: a Write's diagnostics are proven by the
 shim's `test/integration/scenario-frames.test.ts` and
-`daemon/integration/feed_write_diagnostics_test.go`. The entries below are
+`daemon/internal/resolve/feed`'s `TestDiagnosticsAmendTheSettledCardTheyFollow`. The entries below are
 the original spec.
 
 66. **Edit** — `edit` — Edit-tool round trip, zero support in the old
@@ -1071,9 +1071,10 @@ The original single `misc_e2e_test.go` was 28 tests spanning unrelated
 families; it is split four ways for four writers:
 
 - `hooks_e2e_test.go` — #77-80
-- `questions_e2e_test.go` — #88-92 (deleted 2026-11-12: proven in
-  `daemon/integration/` by `TestRosterAndFooterAgreeOnAnOpenQuestion` and
-  `TestQuestionAnsweredRepushesWithEchoedLabels`)
+- `questions_e2e_test.go` — #88-92 (deleted 2026-11-12: proven by
+  `daemon/integration`'s `TestRosterAndFooterAgreeOnAnOpenQuestion` and
+  `daemon/internal/resolve/feed`'s
+  `TestTheAnsweredCardCarriesTheChoicesInTheBatchsOrder`)
 - `mcpmonitors_e2e_test.go` — #81-84 (deleted 2026-11-12: the MCP tool call
   is proven by the shim's `test/integration/scenario-frames.test.ts`)
 - `remainder_e2e_test.go` — #72-76, #85-87, #93-99

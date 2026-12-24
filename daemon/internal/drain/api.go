@@ -157,8 +157,8 @@ type Deps struct {
 	// setting still holds); New applies that override itself so no wiring can forget to.
 	IdleCutoff time.Duration
 	// FoldDelay is how long a session a collapse folded keeps running before
-	// its stand-down is asked for (the --fold-stand-down-delay flag); zero is
-	// FoldStandDownDelay. Tests compress it.
+	// its stand-down is asked for; zero is FoldStandDownDelay, which the
+	// daemon runs on. Tests compress it.
 	FoldDelay time.Duration
 	// SweepEvery is the idle sweep's cadence under Run.
 	SweepEvery time.Duration

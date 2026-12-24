@@ -2,18 +2,25 @@ package server
 
 import (
 	"context"
+	"crypto/tls"
 	"errors"
 	"fmt"
+	"maps"
+	"net"
+	"net/http"
 	"slices"
+	"sync/atomic"
 	"testing"
 	"time"
 	"zettel/daemon/internal/dlog"
 
 	"connectrpc.com/connect"
+	"golang.org/x/net/http2"
 	"google.golang.org/protobuf/proto"
 
 	"zettel/daemon/internal/loginrpc"
 	"zettel/daemon/internal/publish"
+	"zettel/daemon/internal/resolve/feed"
 
 	frontendv1 "zettel/proto/frontend/v1"
 	workspacev1 "zettel/proto/workspace/v1"
@@ -230,6 +237,136 @@ func TestPageCarriesTwoSubscriptionsAtOnce(t *testing.T) {
 			t.Fatalf("a push was addressed to the unknown subscription %q", push.GetSubscription())
 		}
 		seen[push.GetSubscription()] = true
+	}
+}
+
+// countingDialer is a client transport that records how many connections it
+// opened to the daemon.
+//
+// THE COUNT IS THE WHOLE POINT OF THE MUX, so it is measured rather than
+// argued. A browser holds about six connections per origin and a
+// server-streaming Connect call pins one for its whole life, so what the page
+// must be able to say is not "few streams" but "one connection, whatever I
+// watch". Every dial this transport performs is one connection the daemon
+// accepted from this page.
+type countingDialer struct {
+	dials atomic.Int32
+}
+
+func (c *countingDialer) client() *http.Client {
+	return &http.Client{Transport: &http2.Transport{
+		AllowHTTP: true,
+		DialTLSContext: func(ctx context.Context, network, addr string, _ *tls.Config) (net.Conn, error) {
+			c.dials.Add(1)
+			var dialer net.Dialer
+			return dialer.DialContext(ctx, network, addr)
+		},
+	}}
+}
+
+// TestOnePageHoldsEveryViewOverOneConnection pins the mux over the whole
+// standing surface a webview draws: a page subscribed to ALL SEVEN of the
+// views SubscribePage carries hears from each on the arm its own rpc owns,
+// and it dialed exactly once.
+func TestOnePageHoldsEveryViewOverOneConnection(t *testing.T) {
+	// Arrange: a page client whose dials are counted.
+	h := newHarness(t)
+	h.Feed.page = page()
+	h.Feed.token = &zettelv1.FeedWatchToken{Value: "ft-1", Instance: string(testInstance)}
+	h.Feed.tail = &fakeTail{pubs: make(chan feed.Publication, 1), token: h.Feed.token}
+	h.Login.watchFrames = make(chan loginrpc.Output, 1)
+	dialer := &countingDialer{}
+	h.Client = echoingAttachments{zettelv1connect.NewZettelClient(dialer.client(), h.HTTP.URL), h}
+	ctx, cancel := context.WithTimeout(context.Background(), flushBound)
+	defer cancel()
+	stream := attachPageStream(t, h, ctx, "page-1")
+	if _, err := h.Client.OpenFeed(ctx, connect.NewRequest(&zettelv1.OpenFeedRequest{Workspace: ref()})); err != nil {
+		t.Fatalf("OpenFeed: %v", err)
+	}
+	views := map[string]struct {
+		req *zettelv1.SubscribePageRequest
+		// publish gives the view something to push; nil for a view its own
+		// open pushes.
+		publish func()
+		arm     func(*zettelv1.PageFrame) bool
+	}{
+		"roster": {
+			req: &zettelv1.SubscribePageRequest{Request: &zettelv1.SubscribePageRequest_Roster{
+				Roster: &zettelv1.WatchWorkspaceRosterRequest{}}},
+			publish: func() { h.Sidebar.topic.Publish(wholePush(1)) },
+			arm:     func(p *zettelv1.PageFrame) bool { return p.GetRoster() != nil },
+		},
+		"web": {
+			req: &zettelv1.SubscribePageRequest{Request: &zettelv1.SubscribePageRequest_WebWorkspace{
+				WebWorkspace: &zettelv1.WatchWebWorkspaceRequest{Workspace: ref(), WebappBuild: "webapp-test"}}},
+			arm: func(p *zettelv1.PageFrame) bool { return p.GetWebWorkspace() != nil },
+		},
+		"daemon": {
+			req:     &zettelv1.SubscribePageRequest{Request: &zettelv1.SubscribePageRequest_Daemon{Daemon: webviewDaemonRequest}},
+			publish: func() { h.NewsDigest.topic.Publish(shownDigest("d1")) },
+			arm:     func(p *zettelv1.PageFrame) bool { return p.GetDaemon() != nil },
+		},
+		"topbar": {
+			req: &zettelv1.SubscribePageRequest{Request: &zettelv1.SubscribePageRequest_Topbar{
+				Topbar: &zettelv1.WatchTopbarRequest{Workspace: ref()}}},
+			publish: func() { h.Topbar.topic.Publish(topbarView()) },
+			arm:     func(p *zettelv1.PageFrame) bool { return p.GetTopbar() != nil },
+		},
+		"footer": {
+			req: &zettelv1.SubscribePageRequest{Request: &zettelv1.SubscribePageRequest_Footer{
+				Footer: &zettelv1.WatchFooterRequest{Workspace: ref()}}},
+			publish: func() { h.Footer.topic.Publish(footerView(1)) },
+			arm:     func(p *zettelv1.PageFrame) bool { return p.GetFooter() != nil },
+		},
+		"feed": {
+			req: &zettelv1.SubscribePageRequest{Request: &zettelv1.SubscribePageRequest_Feed{
+				Feed: &zettelv1.WatchFeedRequest{Watch: h.Feed.token}}},
+			publish: func() {
+				h.Feed.tail.pubs <- feed.Publication{Row: &frontendv1.FeedRow{Id: &frontendv1.FeedId{Value: "row-1"}}}
+			},
+			arm: func(p *zettelv1.PageFrame) bool { return p.GetFeed() != nil },
+		},
+		"login": {
+			req: &zettelv1.SubscribePageRequest{Request: &zettelv1.SubscribePageRequest_LoginTerminal{
+				LoginTerminal: &zettelv1.WatchLoginTerminalRequest{Workspace: ref()}}},
+			publish: func() { h.Login.watchFrames <- loginrpc.Output{Bytes: []byte("login")} },
+			arm:     func(p *zettelv1.PageFrame) bool { return p.GetLoginTerminal() != nil },
+		},
+	}
+	for name, view := range views {
+		view.req.Page, view.req.Subscription = "page-1", name
+		subscribePage(t, ctx, h, view.req)
+	}
+
+	// Act.
+	for _, view := range views {
+		if view.publish != nil {
+			view.publish()
+		}
+	}
+
+	// Assert: every subscription is heard from, on its own arm, over the one
+	// connection. The publishers are independent, so no order is asserted.
+	heard := map[string]bool{}
+	for len(heard) < len(views) {
+		if !stream.Receive() {
+			t.Fatalf("the page's stream ended having heard only from %v: %v", slices.Sorted(maps.Keys(heard)), stream.Err())
+		}
+		push := stream.Msg().GetPush()
+		if push == nil {
+			t.Fatalf("the page sent %T while seven subscriptions were live", stream.Msg().GetFrame())
+		}
+		view, known := views[push.GetSubscription()]
+		if !known {
+			t.Fatalf("a push was addressed to the unknown subscription %q", push.GetSubscription())
+		}
+		if !view.arm(push) {
+			t.Fatalf("subscription %q pushed %T, not the arm its rpc owns", push.GetSubscription(), push.GetPayload())
+		}
+		heard[push.GetSubscription()] = true
+	}
+	if got := dialer.dials.Load(); got != 1 {
+		t.Fatalf("the page opened %d connections to hold seven views, want exactly 1", got)
 	}
 }
 

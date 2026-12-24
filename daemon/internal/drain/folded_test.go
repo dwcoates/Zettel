@@ -128,7 +128,7 @@ func TestTheDelayIsFiveMinutes(t *testing.T) {
 }
 
 func TestAConfiguredFoldDelayIsTheWait(t *testing.T) {
-	// Arrange: the --fold-stand-down-delay a test compresses.
+	// Arrange: a compressed delay.
 	f := newFoldedHarness(t, func(d *Deps) { d.FoldDelay = time.Millisecond })
 	ws := f.collapsed(t)
 
@@ -158,6 +158,30 @@ func TestAFoldedWorkspaceIsStoodDownOnceTheDelayIsOver(t *testing.T) {
 	}
 	if _, ok := dlog.FindRecord(f.log.Records(), dlog.RecordQuery{Level: "info", Operation: opFolded, Message: "a folded workspace's delay is over; its stand-down is asked for"}); !ok {
 		t.Fatal("no record of the delay's end")
+	}
+}
+
+func TestAFoldsStandDownHibernatesTheSessionBeforeKillingIt(t *testing.T) {
+	// Arrange.
+	f := newFoldedHarness(t)
+	killedAtHibernate := -1
+	// onHibernate runs under the stand's own lock, so the field is read as is.
+	f.stand.onHibernate = func() { killedAtHibernate = len(f.stand.killed) }
+	ws := f.collapsed(t)
+
+	// Act.
+	f.c.StandDownFolded(ws)
+	f.awaitWait(t)
+	f.settle(0)
+
+	// Assert: the directive reached a session nothing had stopped, and the
+	// graceful stand-down followed it.
+	if killedAtHibernate != 0 {
+		t.Fatalf("kills when the hibernate arrived = %d, want it sent before any (-1 is never sent)", killedAtHibernate)
+	}
+	killed := f.stand.Killed()
+	if len(killed) != 1 || killed[0].WS != ws || killed[0].Force {
+		t.Fatalf("kills = %+v, want one unforced stand-down of %s", killed, ws)
 	}
 }
 

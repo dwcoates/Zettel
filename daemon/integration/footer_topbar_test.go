@@ -225,11 +225,8 @@ func TestWatchWebWorkspaceOpensWithTheOpenedWorkspacesSessionIdentity(t *testing
 	// the `transferred` event and no state of its own. Landing 15 gave it
 	// one: the page binds its log context from `session_identity`, so the
 	// daemon composes the identity before every subscribe and the topic
-	// replays it to each new subscriber. The genuine no-view flush-on-accept
-	// case now lives on WatchDaemon
-	// (TestWatchDaemonFlushesHeadersBeforeAnyFrameWhenNoDrainWasEverScheduled),
-	// and this stream's header flush is covered per kind by
-	// TestFlushOnAcceptAcrossWatchKinds.
+	// replays it to each new subscriber. Every standing stream's header flush
+	// with no view yet is server.TestStandingStreamFlushesHeadersOnAccept's.
 	//
 	// What this asserts instead is the fact only an OPENED workspace can
 	// show, and the one the whole landing exists for: the identity the page

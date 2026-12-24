@@ -619,11 +619,21 @@ func (d deployChecks) Resume(ctx context.Context, ws ids.WorkspaceID) error {
 // healthForwarder carries the session watcher's diagnostics verdict to the
 // health reporter, which is built after the fleet the watchers live in.
 type healthForwarder struct {
-	lateBound[health.Reporter]
+	bound lateBound[health.Reporter]
+}
+
+// bind installs the reporter. THE REPORTER OPENS THE NETWORK FAULTS, which the
+// fault surfaces pass to the feed, so it is bound only with the proof that the
+// feed is attached to them.
+func (f *healthForwarder) bind(reporter health.Reporter, attached feedAttached) {
+	if attached.feed == nil {
+		panic("zettel: the health reporter was bound before the feed was attached to the fault surfaces")
+	}
+	f.bound.bind(reporter)
 }
 
 func (f *healthForwarder) reporter() (health.Reporter, bool) {
-	return f.load()
+	return f.bound.load()
 }
 
 // historyForwarder is the feed resolver's history source, which is the session

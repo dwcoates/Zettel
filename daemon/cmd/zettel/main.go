@@ -19,7 +19,6 @@ import (
 	"os"
 	"os/signal"
 	"slices"
-	"strconv"
 	"strings"
 	"syscall"
 	"time"
@@ -158,20 +157,12 @@ type options struct {
 	// idleCutoff is how long a session may go unengaged before the idle sweep
 	// parks it.
 	idleCutoff time.Duration
-	// foldStandDownDelay is how long a session a collapse folded keeps
-	// running before it is stood down; zero is drain.FoldStandDownDelay.
-	foldStandDownDelay time.Duration
 	// noBrowser states that this daemon has NO external browser configured.
 	// It is the operator's explicit spelling of the condition
 	// OpenExternalError.no_browser_configured describes; without it the graph
 	// only reaches that state on a host where neither
 	// $ZETTEL_BROWSER_CMD nor the pinned default binary exists.
 	noBrowser bool
-	// feedTailRetention is how many published rows one feed retains for a
-	// tail's replay. It is what makes WatchFeed's `token_expired` refusal
-	// reachable at all: below it a re-opened tail's pinned start is still in
-	// the log, above it the token is expired and the client must re-open.
-	feedTailRetention int
 	// familyNotices is whether a child's siblings, and the child itself, are
 	// told of its family when it is created or adopted
 	// (workspacenotice.Deps.FamilyNotices). Off unless
@@ -355,8 +346,6 @@ func newFlagSets(program string, opts *options) (config, boot *flag.FlagSet) {
 	config.StringVar(&opts.multiRepoConfigDir, "multi-repo-config-dir", "", "account config root for workspaces under the multi-repo root")
 	config.StringVar(&opts.defaultConfigDir, "default-config-dir", "", "account config root for every other workspace")
 	config.DurationVar(&opts.idleCutoff, "idle-cutoff", 0, "how long a session may go unengaged before the idle sweep parks it")
-	config.DurationVar(&opts.foldStandDownDelay, "fold-stand-down-delay", 0, "how long a session in a collapsed section keeps running before it is stood down (default 5m)")
-	config.IntVar(&opts.feedTailRetention, "feed-tail-retention", 0, "how many published rows one feed retains for a tail's replay (0 uses the built-in default)")
 	config.DurationVar(&opts.footerMomentaryDwell, "footer-momentary-dwell", 0, "how long a momentary footer status stands before its successor push retires it (0 uses the built-in default)")
 	config.BoolVar(&opts.noBrowser, "no-browser", false, "this daemon has no external browser: OpenExternal answers no_browser_configured")
 
@@ -412,11 +401,6 @@ func parseFlags(program string, args []string) (options, error) {
 		return options{}, err
 	}
 	opts.features = on
-	retention, err := resolveFeedTailRetention(opts.feedTailRetention, os.Getenv(envFeedTailRetention))
-	if err != nil {
-		return options{}, err
-	}
-	opts.feedTailRetention = retention
 	family, err := resolveFamilyNotices(os.Getenv(envSiblingNotices))
 	if err != nil {
 		return options{}, err
@@ -430,9 +414,8 @@ func parseFlags(program string, args []string) (options, error) {
 	return opts, nil
 }
 
-// envFooterMomentaryDwell is the footer dwell's test knob. It BEATS the flag,
-// exactly as the feed tail retention's does: a test that sets it must not also
-// have to know how the daemon was launched.
+// envFooterMomentaryDwell is the footer dwell's test knob. It BEATS the flag:
+// a test that sets it must not also have to know how the daemon was launched.
 const envFooterMomentaryDwell = "ZETTEL_FOOTER_MOMENTARY_DWELL"
 
 // resolveFooterMomentaryDwell applies the dwell's precedence: the environment
@@ -447,33 +430,6 @@ func resolveFooterMomentaryDwell(flagValue time.Duration, envValue string) (time
 	}
 	if flagValue < 0 {
 		return 0, fmt.Errorf("zettel: -footer-momentary-dwell=%s is not a positive duration", flagValue)
-	}
-	return flagValue, nil
-}
-
-// envFeedTailRetention is the feed tail retention's test knob. It BEATS the
-// flag: a test that sets it must not also have to know how the daemon was
-// launched.
-const envFeedTailRetention = "ZETTEL_FEED_TAIL_RETENTION"
-
-// resolveFeedTailRetention applies the retention's precedence: the environment
-// beats the flag, and zero means the resolver's own default.
-//
-// A MALFORMED OR NON-POSITIVE VALUE IS A REFUSAL, never a fall-through: a test
-// knob that silently did nothing would make the suite it was set for lie.
-func resolveFeedTailRetention(flagValue int, envValue string) (int, error) {
-	if envValue != "" {
-		rows, err := strconv.Atoi(envValue)
-		if err != nil {
-			return 0, fmt.Errorf("zettel: %s=%q is not a whole number of rows: %w", envFeedTailRetention, envValue, err)
-		}
-		if rows <= 0 {
-			return 0, fmt.Errorf("zettel: %s=%q is not a positive number of rows", envFeedTailRetention, envValue)
-		}
-		return rows, nil
-	}
-	if flagValue < 0 {
-		return 0, fmt.Errorf("zettel: -feed-tail-retention=%d is not a positive number of rows", flagValue)
 	}
 	return flagValue, nil
 }

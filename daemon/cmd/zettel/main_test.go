@@ -210,7 +210,6 @@ func TestTheFlagSetSpellsEveryBindingName(t *testing.T) {
 		"--idle-cutoff", "45m",
 		"--pprof", "/tmp/pprof.sock",
 		"--metrics-root", "/tmp/metrics",
-		"--feed-tail-retention", "16",
 		"--footer-momentary-dwell", "120ms",
 	}
 
@@ -246,8 +245,6 @@ func TestTheFlagSetSpellsEveryBindingName(t *testing.T) {
 		t.Fatalf("opts.pprof = %q", opts.pprof)
 	case opts.metricsRoot != "/tmp/metrics":
 		t.Fatalf("opts.metricsRoot = %q", opts.metricsRoot)
-	case opts.feedTailRetention != 16:
-		t.Fatalf("opts.feedTailRetention = %d", opts.feedTailRetention)
 	}
 }
 
@@ -416,64 +413,9 @@ func TestTheGraphNamesEveryUnwiredCollaborator(t *testing.T) {
 	}
 }
 
-// TestTheFeedTailRetentionEnvironmentKnobBeatsTheFlag pins the precedence a
-// test relies on: a suite sets the environment and must not also have to know
-// how the daemon under it was launched.
-func TestTheFeedTailRetentionEnvironmentKnobBeatsTheFlag(t *testing.T) {
-	// Arrange, Act.
-	got, err := resolveFeedTailRetention(4096, "3")
-
-	// Assert.
-	if err != nil {
-		t.Fatalf("resolveFeedTailRetention: %v", err)
-	}
-	if got != 3 {
-		t.Fatalf("retention = %d, want the environment's 3", got)
-	}
-}
-
-// TestTheFeedTailRetentionKnobRefusesANonNumber covers the loud failure: a knob
-// that silently did nothing would make the suite it was set for lie.
-func TestTheFeedTailRetentionKnobRefusesANonNumber(t *testing.T) {
-	// Arrange, Act.
-	_, err := resolveFeedTailRetention(0, "lots")
-
-	// Assert.
-	if err == nil {
-		t.Fatal("resolveFeedTailRetention with a non-numeric knob = nil, want a refusal")
-	}
-}
-
-// TestTheFeedTailRetentionKnobRefusesANonPositiveNumber covers the other
-// malformed shape: zero rows retains nothing and is not what any caller means.
-func TestTheFeedTailRetentionKnobRefusesANonPositiveNumber(t *testing.T) {
-	// Arrange, Act.
-	_, err := resolveFeedTailRetention(0, "0")
-
-	// Assert.
-	if err == nil {
-		t.Fatal("resolveFeedTailRetention with a zero knob = nil, want a refusal")
-	}
-}
-
-// TestTheFeedTailRetentionDefaultsToTheResolversOwn covers the ordinary boot:
-// neither the flag nor the knob is set, and zero means the resolver decides.
-func TestTheFeedTailRetentionDefaultsToTheResolversOwn(t *testing.T) {
-	// Arrange, Act.
-	got, err := resolveFeedTailRetention(0, "")
-
-	// Assert.
-	if err != nil {
-		t.Fatalf("resolveFeedTailRetention: %v", err)
-	}
-	if got != 0 {
-		t.Fatalf("retention = %d, want zero so the resolver's own default stands", got)
-	}
-}
-
 // TestTheFooterMomentaryDwellFlagIsParsed covers the flag itself: the dwell is
 // a product window, so a caller that wants a different one states it on the
-// command line exactly as -feed-tail-retention is stated.
+// command line exactly as -idle-cutoff is stated.
 func TestTheFooterMomentaryDwellFlagIsParsed(t *testing.T) {
 	// Arrange, Act.
 	opts, err := parseFlags("zettel", []string{"--footer-momentary-dwell", "120ms"})

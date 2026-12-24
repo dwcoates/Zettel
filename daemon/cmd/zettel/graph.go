@@ -744,7 +744,6 @@ func buildGraph(ctx context.Context, p process) (*graph, error) {
 	// draws no fault for the stood-down link, and the roster, which projects
 	// the footer, keeps the session live.
 	replacing := onBothStatusSurfaces(footerResolver.SetReplacing, sidebarResolver.SetReplacing)
-	faultSurfaces := newFaultSurfaces(footerResolver, sidebarResolver, loudFaults)
 	// THE NETWORK'S STATE HANGS OFF THE SAME DOOR: a shim's network fault
 	// opening and closing is what says the network is down and restored
 	// (netstate), beside the daemon's own evidence.
@@ -754,7 +753,8 @@ func buildGraph(ctx context.Context, p process) (*graph, error) {
 		After: clock.System{}.After,
 		Now:   time.Now,
 	})
-	p.DB = health.ObserveFaults(p.DB, faultSinks{faultSurfaces, network}, p.Surfaces)
+	var faultSurfaces *faultSurfaces
+	p.DB, faultSurfaces = observeFaults(p.DB, footerResolver, sidebarResolver, loudFaults, network, p.Surfaces)
 
 	// THE LOCK STALL WATCHDOG is built before every component whose hot lock
 	// it watches (the feed, the session watchers, the prompt queue), and it
@@ -951,9 +951,6 @@ func buildGraph(ctx context.Context, p process) (*graph, error) {
 		SlackSubdomain: slackChannelSubdomain(slackTeams, log),
 		// A WEB LINK A RESPONSE NAMES becomes a reference link of its workspace.
 		ResponseLinks: verbsRef,
-		// Zero leaves the resolver's own DefaultTailRetention in force; the
-		// flag and its environment knob are what make token_expired reachable.
-		TailRetention: p.Opts.feedTailRetention,
 		// THE FOOTER'S JUMP ROWS NAME THE ENTRY THE FEED DREW, on the feed that
 		// draws it: a subagent of a subagent lands on its parent's sub-feed,
 		// and only the feed knows that. Called under the feed's lock; the
@@ -976,7 +973,7 @@ func buildGraph(ctx context.Context, p process) (*graph, error) {
 	if err != nil {
 		return nil, fmt.Errorf("zettel: build the feed resolver: %w", err)
 	}
-	faultSurfaces.attachFeed(feedResolver)
+	networkFaultsOnFeed := faultSurfaces.attachFeed(feedResolver)
 	childrenRef.bind(children.New(children.Deps{
 		Feed: feedResolver, Footer: footerResolver, Topbar: topbarResolver,
 		Now: time.Now, Log: log,
@@ -1151,7 +1148,7 @@ func buildGraph(ctx context.Context, p process) (*graph, error) {
 	// the restore edge tells the keeper how long the network was down.
 	network.OnRestored(func(outage netstate.Outage) { cacheKeeper.NetworkRestored(outage) })
 	// THE DAEMON POSTS EVERY DESKTOP BANNER. Emacs's focus rides its
-	// WatchDaemon stream (server.Deps.Focus) and decides each one; a click is
+	// WatchDaemon stream (server.Banners.Focus) and decides each one; a click is
 	// relayed to the host stream through the server, bound late. On macOS the
 	// launcher (Zettel.app) posts every banner, handed to it on its own
 	// socket, which outlives this daemon.
@@ -1159,7 +1156,6 @@ func buildGraph(ctx context.Context, p process) (*graph, error) {
 	if err != nil {
 		return nil, fmt.Errorf("zettel: resolve this daemon's own binary: %w", err)
 	}
-	focus := desktopnotify.NewFocus(log)
 	launcher := desktopnotify.NewLauncher(p.Opts.launcherSocket, desktopnotify.LauncherPostBound, log)
 	backend, backendErr := resolveBannerBackend(log, launcher)
 	chime, chimeErr := resolveChime(log)
@@ -1168,7 +1164,7 @@ func buildGraph(ctx context.Context, p process) (*graph, error) {
 	// listening device as the audio output; the controller's standing is bound below.
 	wifiStanding := &wifiStandingForwarder{}
 	notifier := desktopnotify.New(desktopnotify.Deps{
-		Focus: focus, Backend: backend, BackendErr: backendErr,
+		Focus: desktopnotify.NewFocus(log), Backend: backend, BackendErr: backendErr,
 		Chime: chime, ChimeErr: chimeErr, Speech: buildSpeech(wifiStanding, selfExe),
 		Clicks: clicks, Workspaces: bannerWorkspaces{db: p.DB}, Configuration: configMonitor, Log: log,
 	})
@@ -1786,7 +1782,6 @@ func buildGraph(ctx context.Context, p process) (*graph, error) {
 		Why:        sessionWhy,
 		Parks:      p.Metrics,
 		IdleCutoff: p.Opts.idleCutoff,
-		FoldDelay:  p.Opts.foldStandDownDelay,
 		// THE ROSTER'S LIVE VISIBILITY AND FOLDS decide whether a withheld
 		// workspace is still withheld (bringup.Judge).
 		Standing: sidebarResolver.Standing,
@@ -1947,7 +1942,7 @@ func buildGraph(ctx context.Context, p process) (*graph, error) {
 	if err != nil {
 		return nil, fmt.Errorf("zettel: build the health reporter: %w", err)
 	}
-	healthRef.bind(healthReporter)
+	healthRef.bind(healthReporter, networkFaultsOnFeed)
 	// THE LOGIN SERVICE (cmd/zettel-login) owns the vendor's login terminal
 	// per account root. The daemon routes a workspace to its account root and
 	// passes the four login verbs through, and follows the service's flow
@@ -2400,7 +2395,6 @@ func buildGraph(ctx context.Context, p process) (*graph, error) {
 				PromptsDir: paths.PromptsDir, Life: ctx, Log: log,
 			}),
 			LoudFaults:           loudFaults.Topic(),
-			Focus:                focus,
 			Emacs:                p.Metrics,
 			Banners:              notifier,
 			PersistentWifi:       wifi,
@@ -3001,6 +2995,15 @@ func (sinks faultSinks) FaultClosed(ws ids.WorkspaceID, id ids.FaultID) {
 	}
 }
 
+// observeFaults wraps the state client so every fault opened or closed through
+// it reaches both of the graph's sinks, the fault surfaces and the network's
+// state, and answers the surfaces for the feed to be attached to. The surfaces
+// come from here alone, so a graph that left either sink out would not compile.
+func observeFaults(db wsm.DB, f footer.Resolver, s sidebar.Resolver, loud *health.LoudFaults, network health.FaultSink, log dlog.Surfaces) (wsm.DB, *faultSurfaces) {
+	surfaces := newFaultSurfaces(f, s, loud)
+	return health.ObserveFaults(db, faultSinks{surfaces, network}, log), surfaces
+}
+
 func newFaultSurfaces(f footer.Resolver, s sidebar.Resolver, loud *health.LoudFaults) *faultSurfaces {
 	return &faultSurfaces{footer: f, sidebar: s, loud: loud, onLoud: map[ids.FaultID]bool{}, onFeed: map[ids.FaultID]bool{}}
 }
@@ -3012,12 +3015,21 @@ type networkFaultFeed interface {
 	NetworkFaultClosed(ws ids.WorkspaceID, id string)
 }
 
+// feedAttached is the proof that the fault surfaces hold the feed. Only
+// attachFeed makes one that counts, and the health reporter, which opens every
+// network fault, is not bound without it (healthForwarder.bind).
+type feedAttached struct{ feed networkFaultFeed }
+
 // attachFeed hands the surfaces the feed, which is built after the store the
-// surfaces observe.
-func (f *faultSurfaces) attachFeed(feed networkFaultFeed) {
+// surfaces observe. A feed that is nil is a wiring defect.
+func (f *faultSurfaces) attachFeed(feed networkFaultFeed) feedAttached {
+	if feed == nil {
+		panic("zettel: the fault surfaces were attached to no feed")
+	}
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.feed = feed
+	return feedAttached{feed: feed}
 }
 
 // networkFeed answers the attached feed. A network fault reaching the

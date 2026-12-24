@@ -5,12 +5,15 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
 
 	"zettel/daemon/internal/health"
 	"zettel/daemon/internal/sessionlock"
+	"zettel/daemon/internal/sessionwatcher"
+	"zettel/daemon/internal/shimclient"
 	"zettel/daemon/internal/shimsocket"
 	"zettel/daemon/internal/wsm"
 )
@@ -229,6 +232,10 @@ func TestStartRaisesAFaultWhenTheLocksOwnerIsUnreachable(t *testing.T) {
 	if got := faultKinds(f.db.dbFaults); len(got) != 1 || got[0] != health.KindShimStartFailed {
 		t.Fatalf("faults = %v, want exactly one %s", got, health.KindShimStartFailed)
 	}
+	dead := []sessionwatcher.LinkState{shimclient.LinkDead, shimclient.LinkDead, shimclient.LinkDead}
+	if !slices.Equal(f.links.links, dead) {
+		t.Fatalf("OnLink calls = %v, want the footer, topbar and roster each told the link is dead", f.links.links)
+	}
 }
 
 // TestStartRaisesAFaultWhenAnAdoptionFails pins the same announcement for the
@@ -249,6 +256,10 @@ func TestStartRaisesAFaultWhenAnAdoptionFails(t *testing.T) {
 	// Assert.
 	if got := faultKinds(f.db.dbFaults); len(got) != 1 || got[0] != health.KindShimStartFailed {
 		t.Fatalf("faults = %v, want exactly one %s", got, health.KindShimStartFailed)
+	}
+	dead := []sessionwatcher.LinkState{shimclient.LinkDead, shimclient.LinkDead, shimclient.LinkDead}
+	if !slices.Equal(f.links.links, dead) {
+		t.Fatalf("OnLink calls = %v, want the footer, topbar and roster each told the link is dead", f.links.links)
 	}
 }
 

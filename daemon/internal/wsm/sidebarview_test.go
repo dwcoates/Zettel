@@ -2,6 +2,7 @@ package wsm
 
 import (
 	"context"
+	"errors"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -162,34 +163,49 @@ func TestSidebarViewWritesAreReadBack(t *testing.T) {
 }
 
 func TestSidebarViewSurvivesAReopen(t *testing.T) {
-	// Arrange
-	path := filepath.Join(t.TempDir(), "wsm.db")
-	first, err := Open(context.Background(), path, WithUnsyncedWrites())
-	if err != nil {
-		t.Fatalf("Open: %v", err)
+	tests := []struct {
+		name string
+		fold func(context.Context, DB) error
+		want SidebarView
+	}{
+		{name: "the backlog", fold: func(ctx context.Context, s DB) error { return s.SetBacklogFolded(ctx, true) },
+			want: SidebarView{BacklogFolded: true}},
+		{name: "the open section", fold: func(ctx context.Context, s DB) error { return s.SetOpenSectionFolded(ctx, true) },
+			want: SidebarView{OpenFolded: true}},
+		{name: "the recently merged band", fold: func(ctx context.Context, s DB) error { return s.SetMergedSectionFolded(ctx, true) },
+			want: SidebarView{MergedFolded: true}},
+		{name: "the backlog and the open section together", fold: func(ctx context.Context, s DB) error {
+			return errors.Join(s.SetBacklogFolded(ctx, true), s.SetOpenSectionFolded(ctx, true))
+		}, want: SidebarView{BacklogFolded: true, OpenFolded: true}},
 	}
-	if err := first.SetBacklogFolded(context.Background(), true); err != nil {
-		t.Fatalf("SetBacklogFolded: %v", err)
-	}
-	if err := first.SetOpenSectionFolded(context.Background(), true); err != nil {
-		t.Fatalf("SetOpenSectionFolded: %v", err)
-	}
-	if err := first.Close(); err != nil {
-		t.Fatalf("Close: %v", err)
-	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			// Arrange
+			path := filepath.Join(t.TempDir(), "wsm.db")
+			first, err := Open(context.Background(), path, WithUnsyncedWrites())
+			if err != nil {
+				t.Fatalf("Open: %v", err)
+			}
+			if err := tc.fold(context.Background(), first); err != nil {
+				t.Fatalf("fold: %v", err)
+			}
+			if err := first.Close(); err != nil {
+				t.Fatalf("Close: %v", err)
+			}
 
-	// Act
-	second, err := Open(context.Background(), path, WithUnsyncedWrites())
-	if err != nil {
-		t.Fatalf("reopen: %v", err)
-	}
-	defer second.Close()
-	view, err := second.SidebarView(context.Background())
+			// Act
+			second, err := Open(context.Background(), path, WithUnsyncedWrites())
+			if err != nil {
+				t.Fatalf("reopen: %v", err)
+			}
+			defer second.Close()
+			view, err := second.SidebarView(context.Background())
 
-	// Assert
-	want := SidebarView{BacklogFolded: true, OpenFolded: true}
-	if err != nil || view != want {
-		t.Fatalf("view after reopen = %+v, %v; want %+v", view, err, want)
+			// Assert: every section but the folded one is expanded.
+			if err != nil || view != tc.want {
+				t.Fatalf("view after reopen = %+v, %v; want %+v", view, err, tc.want)
+			}
+		})
 	}
 }
 

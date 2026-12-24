@@ -121,6 +121,9 @@ func New(deps Deps) *Notifier {
 	return &Notifier{deps: deps, ctx: ctx, cancel: cancel, held: held{banners: map[ids.WorkspaceID]heldBanner{}}}
 }
 
+// Focus is Emacs's desktop focus, the one every banner is decided on.
+func (n *Notifier) Focus() *Focus { return n.deps.Focus }
+
 // Decision is what Post decided for one banner before composing it.
 type Decision int
 

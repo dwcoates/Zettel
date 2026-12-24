@@ -191,7 +191,8 @@ Status values: queued, running, landed (commit), blocked (reason).
 - ERT `itest-verbs-show-sends-the-show-arm-then-selects` timeout under load.
 - shim "durable log sink poisoned > states the loss on WatchSession" under load.
 - daemon `TestWatchFeedTailsExactlyAfterTheOpenedPageWithNoGapOrOverlap`
-  re-delivered a row under load (possible production feed race).
+  re-delivered a row under load (possible production feed race). The test has
+  since been removed: `internal/resolve/feed` holds the tail's order now.
 - `TestAMergeRunningThroughAHandoverResumesInTheSuccessorAndLands` log-await
   deadline (known open flake).
 
