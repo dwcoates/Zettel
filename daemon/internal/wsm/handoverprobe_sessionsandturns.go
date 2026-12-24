@@ -663,6 +663,10 @@ var readSessionsAndTurns = []readStep{
 		_, err := db.SubmissionAccepted(ctx, ws.ID, "key-held")
 		return err
 	})},
+	{"SubmissionClaimed", eachWorkspace(func(ctx context.Context, db DB, ws Workspace) error {
+		_, err := db.SubmissionClaimed(ctx, ws.ID, "key-held")
+		return err
+	})},
 	{"HasTurns", eachWorkspace(func(ctx context.Context, db DB, ws Workspace) error {
 		_, err := db.HasTurns(ctx, ws.ID)
 		return err

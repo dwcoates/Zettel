@@ -352,6 +352,41 @@ func TestAServiceRequestAnswersTheWorkspaceItMade(t *testing.T) {
 	}
 }
 
+func TestServiceRequestOfAnswersTheRequestAWorkspaceWasMadeFor(t *testing.T) {
+	tests := []struct {
+		name      string
+		service   string
+		wantFound bool
+	}{
+		{name: "the service whose request made it", service: ServiceCardIntake, wantFound: true},
+		{name: "a service that made nothing here", service: ServiceWatcher},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange
+			s, _ := testStore(t)
+			dir := t.TempDir()
+			registerMain(t, s, dir)
+			made := &ServiceRequest{Service: ServiceCardIntake, ID: "w1:k1"}
+			ws, _, err := s.RegisterWorkspace(context.Background(), t.TempDir(), RegisterFacts{Name: "intake", Branch: "feature", ParentBranch: "master", RepoDir: dir, Intake: true, Request: made})
+			if err != nil {
+				t.Fatalf("arrange RegisterWorkspace: %v", err)
+			}
+
+			// Act
+			got, found, err := s.ServiceRequestOf(context.Background(), tt.service, ws.ID)
+
+			// Assert
+			if err != nil || found != tt.wantFound {
+				t.Fatalf("ServiceRequestOf = %+v, %v, %v; want found %v", got, found, err, tt.wantFound)
+			}
+			if found && got != *made {
+				t.Fatalf("ServiceRequestOf = %+v, want %+v", got, *made)
+			}
+		})
+	}
+}
+
 func TestASecondCreateOfOneServiceRequestIsRefused(t *testing.T) {
 	// Arrange
 	s, _ := testStore(t)

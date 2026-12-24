@@ -365,12 +365,9 @@ func (v *verbs) attemptCreate(ctx context.Context, spec CreateSpec) (wsm.Workspa
 // the network is not a failure and is not reported.
 func (v *verbs) attemptHeldCreate(ctx context.Context, spec CreateSpec) (wsm.Workspace, error) {
 	spec.steps.Enter(workspacesteps.Waiting)
-	ctx, release, err := v.deps.Creates.Hold(ctx)
+	ctx, release, err := v.holdCreateGate(ctx, spec.RepoDir)
 	spec.steps.Enter(workspacesteps.Checking)
 	if err != nil {
-		v.deps.Log.Global().Info(opCreate, "the daemon stood down before the create could start; nothing was named or built", dlog.Context{
-			"repo_dir": spec.RepoDir, "cause": err.Error(),
-		})
 		return wsm.Workspace{}, err
 	}
 	defer release()
@@ -380,6 +377,19 @@ func (v *verbs) attemptHeldCreate(ctx context.Context, spec CreateSpec) (wsm.Wor
 		v.reportCreateFailure(ctx, spec, err)
 	}
 	return created, err
+}
+
+// holdCreateGate takes a create-gate ticket for making a workspace in REPODIR,
+// waiting while the gate is shut. It fails only when CTX ends first, which it
+// records. RELEASE gives the ticket back.
+func (v *verbs) holdCreateGate(ctx context.Context, repoDir string) (_ context.Context, release func(), _ error) {
+	ctx, release, err := v.deps.Creates.Hold(ctx)
+	if err != nil {
+		v.deps.Log.Global().Info(opCreate, "the daemon stood down before the create could start; nothing was named or built", dlog.Context{
+			"repo_dir": repoDir, "cause": err.Error(),
+		})
+	}
+	return ctx, release, err
 }
 
 // holdReason is what a held create waits for.

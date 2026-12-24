@@ -410,6 +410,8 @@ type fakeDB struct {
 	keyClaimErr          error
 	keyAcceptErr         error
 	keyAcceptedErr       error
+	keyClaimedErr        error
+	requestOfErr         error
 	turnErr              error
 	// refusePlacementErr is the registry's answer to RefusePlacement, and
 	// placementChecks records every placement it was asked about.
@@ -1514,9 +1516,14 @@ func (d *fakeDB) IsIntake(_ context.Context, id ids.WorkspaceID) (bool, error) {
 	return d.intakes[id], nil
 }
 
-// CardAddressees answers the fake's addressees.
+// CardAddressees answers the fake's addressees, leaving out an intake
+// forgotten since.
 func (d *fakeDB) CardAddressees(context.Context, wsm.IntakeCard) (wsm.CardAddressees, error) {
-	return d.cardAddressees, d.cardAddresseesErr
+	out := d.cardAddressees
+	if out.OpenIntake != nil && slices.Contains(d.forgotten, *out.OpenIntake) {
+		out.OpenIntake = nil
+	}
+	return out, d.cardAddresseesErr
 }
 
 // claimKey is one workspace's idempotency key, and claimed what stands on it.
@@ -1541,6 +1548,19 @@ func (d *fakeDB) ServiceRequestWorkspace(_ context.Context, service, request str
 	}
 	ws, ok := d.serviceRequests[[2]string{service, request}]
 	return ws, ok, nil
+}
+
+// ServiceRequestOf answers a request of SERVICE recorded for WS.
+func (d *fakeDB) ServiceRequestOf(_ context.Context, service string, ws ids.WorkspaceID) (wsm.ServiceRequest, bool, error) {
+	if d.requestOfErr != nil {
+		return wsm.ServiceRequest{}, false, d.requestOfErr
+	}
+	for request, made := range d.serviceRequests {
+		if request[0] == service && made == ws {
+			return wsm.ServiceRequest{Service: service, ID: request[1]}, true, nil
+		}
+	}
+	return wsm.ServiceRequest{Service: service}, false, nil
 }
 
 // PutServiceRequest records WS for the request, in place of any before.
@@ -1594,6 +1614,12 @@ func (d *fakeDB) AcceptIdempotencyKey(_ context.Context, ws ids.WorkspaceID, key
 	}
 	got.accepted = true
 	return nil
+}
+
+// SubmissionClaimed reports whether WS's KEY was ever claimed.
+func (d *fakeDB) SubmissionClaimed(_ context.Context, ws ids.WorkspaceID, key string) (bool, error) {
+	_, ok := d.keyClaims[claimKey{ws, key}]
+	return ok, d.keyClaimedErr
 }
 
 // SubmissionAccepted reports whether WS's KEY was accepted.

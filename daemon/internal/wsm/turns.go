@@ -602,6 +602,18 @@ func (s *store) SubmissionAccepted(ctx context.Context, id WorkspaceID, key stri
 	return accepted, err
 }
 
+// SubmissionClaimed reports whether KEY was ever claimed on ID
+// (ClaimIdempotencyKey), whatever became of the submission it names: accepted,
+// refused, or still to be tried again. It binds nothing.
+func (s *store) SubmissionClaimed(ctx context.Context, id WorkspaceID, key string) (bool, error) {
+	claimed := false
+	err := s.read(ctx, "daemon.wsm.submission_claimed", dlog.Context{"workspace": string(id), "idempotency_key": key}, func(ctx context.Context) error {
+		return s.q(ctx).QueryRowContext(ctx,
+			`SELECT EXISTS (SELECT 1 FROM idempotency_keys WHERE workspace_id = ? AND idempotency_key = ?)`, id, key).Scan(&claimed)
+	})
+	return claimed, err
+}
+
 // CloseOrphans closes every turn without a terminal in ONE transaction and
 // reports what it closed. Held prompts on the workspace are left exactly as
 // they are — holds survive a shutdown — and the owed resumptions are recorded

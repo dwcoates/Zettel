@@ -346,6 +346,22 @@ func (s *store) ServiceRequestWorkspace(ctx context.Context, service, request st
 	return ws, found, err
 }
 
+// ServiceRequestOf answers the newest request of SERVICE that WS is recorded
+// for, false when it is recorded for none.
+func (s *store) ServiceRequestOf(ctx context.Context, service string, ws WorkspaceID) (ServiceRequest, bool, error) {
+	req, found := ServiceRequest{Service: service}, false
+	err := s.read(ctx, "daemon.wsm.service_request_of", dlog.Context{"service": service, "workspace": string(ws)}, func(ctx context.Context) error {
+		err := s.q(ctx).QueryRowContext(ctx, `SELECT request_id FROM service_requests WHERE service = ? AND workspace_id = ?
+			ORDER BY made_at DESC, request_id DESC LIMIT 1`, service, ws).Scan(&req.ID)
+		if errors.Is(err, sql.ErrNoRows) {
+			return nil
+		}
+		found = err == nil
+		return err
+	})
+	return req, found, err
+}
+
 // recordServiceRequestInTx stores REQ as the request that made WS, in the
 // transaction that inserts WS; a request already stored fails the insert, so
 // two copies of one request never both create.

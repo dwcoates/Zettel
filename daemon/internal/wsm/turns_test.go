@@ -1873,6 +1873,40 @@ func loggedAt(log *dlog.TestLogger, operation string) bool {
 	return false
 }
 
+func TestSubmissionClaimedReadsWhetherTheKeyWasEverClaimed(t *testing.T) {
+	tests := []struct {
+		name    string
+		arrange claimArrangement
+		key     string
+		want    bool
+	}{
+		{name: "a key never claimed", arrange: arrangeNothing, key: "key-1"},
+		{name: "a claim the queue never took", arrange: arrangeUnaccepted, key: "key-1", want: true},
+		{name: "an accepted claim", arrange: arrangeAccepted, key: "key-1", want: true},
+		{name: "another key's claim", arrange: arrangeAccepted, key: "key-2"},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			// Arrange
+			s, _ := testStore(t)
+			ws := testWorkspace(t, s)
+			arrangeClaim(t, s, ws.ID, "key-1", NewTurnID(), tc.arrange)
+			claims := scalar[int](t, s, `SELECT count(*) FROM idempotency_keys`)
+
+			// Act
+			got, err := s.SubmissionClaimed(context.Background(), ws.ID, tc.key)
+
+			// Assert
+			if err != nil || got != tc.want {
+				t.Fatalf("SubmissionClaimed = %v, %v; want %v", got, err, tc.want)
+			}
+			if n := scalar[int](t, s, `SELECT count(*) FROM idempotency_keys`); n != claims {
+				t.Fatalf("%d claims after the read, want the %d before it", n, claims)
+			}
+		})
+	}
+}
+
 // TestSubmissionAcceptedReadsWhatTheClaimReads pins that a key reads accepted
 // exactly when claiming it again would answer it accepted, and that the read
 // changes nothing.

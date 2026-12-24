@@ -4,7 +4,9 @@ import (
 	"context"
 	"errors"
 	"os"
+	"slices"
 	"strings"
+	"sync"
 	"testing"
 
 	conversationv1 "zettel/proto/conversation/v1"
@@ -667,6 +669,10 @@ func TestAskAboutCardTriedAgainFindsTheIntakeThatHasItsQuestion(t *testing.T) {
 		{name: "the first try ended before the acceptance was recorded", since: func(t *testing.T, f *fixture, intake ids.WorkspaceID) {
 			recordFirstTurn(t, f, intake)
 		}, wantPrompts: 2},
+		{name: "a daemon from before first prompts were claimed made it", since: func(_ *testing.T, f *fixture, intake ids.WorkspaceID) {
+			delete(f.db.keyClaims, claimKey{intake, intakePromptKey})
+			f.db.putTurns = append(f.db.putTurns, wsm.Turn{ID: "turn-old", Workspace: intake, Text: "why"})
+		}, wantPrompts: 1},
 		{name: "the acceptance was never recorded and the intake has finished", since: func(t *testing.T, f *fixture, intake ids.WorkspaceID) {
 			recordFirstTurn(t, f, intake)
 			finishedIntake(f, intake)
@@ -742,6 +748,51 @@ func TestAskAboutCardTriedAgainReplacesAnIntakeNeverHandedItsQuestion(t *testing
 			}
 			if got := f.db.serviceRequests[[2]string{intakeRequest.Service, intakeRequest.ID}]; got != answer.Recipient.ID {
 				t.Fatalf("the question is recorded for %q, want the second intake %q", got, answer.Recipient.ID)
+			}
+		})
+	}
+}
+
+func TestAskAboutCardSettlesTheOpenIntakeBeforeItHandsItAnotherQuestion(t *testing.T) {
+	tests := []struct {
+		name string
+		// since is how the first question's intake stands as the second is asked.
+		since func(t *testing.T, f *fixture, intake ids.WorkspaceID)
+		// wantSame is whether the second question goes to that intake.
+		wantSame bool
+	}{
+		{name: "it has the question it was made for", since: func(*testing.T, *fixture, ids.WorkspaceID) {}, wantSame: true},
+		{name: "its question is handed to it again", since: func(t *testing.T, f *fixture, intake ids.WorkspaceID) {
+			recordFirstTurn(t, f, intake)
+		}, wantSame: true},
+		{name: "it was never handed its question", since: func(_ *testing.T, f *fixture, intake ids.WorkspaceID) {
+			f.db.keyClaims[claimKey{intake, intakePromptKey}].accepted = false
+		}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange
+			f, _ := questionFixture(t)
+			first := askOnce(t, f)
+			f.db.cardAddressees = wsm.CardAddressees{OpenIntake: &first.ID}
+			tt.since(t, f, first.ID)
+			sent := &cardSend{}
+
+			// Act
+			answer, err := f.verbs.AskAboutCard(context.Background(), questionCard, "k2", "and why not", sent.send)
+
+			// Assert
+			if err != nil {
+				t.Fatalf("AskAboutCard: %v", err)
+			}
+			if same := answer.Recipient.ID == first.ID; same != tt.wantSame || (len(sent.to) == 1) != tt.wantSame {
+				t.Fatalf("answered %s, sent to %+v; want the first intake %s: %v", answer.Recipient.ID, sent.to, first.ID, tt.wantSame)
+			}
+			if undone := slices.Contains(f.db.forgotten, first.ID); undone == tt.wantSame {
+				t.Fatalf("the first intake was undone: %v, want %v", undone, !tt.wantSame)
+			}
+			if tt.wantSame && !f.db.keyClaims[claimKey{first.ID, intakePromptKey}].accepted {
+				t.Fatal("the second question was handed to an intake whose own question is not certain")
 			}
 		})
 	}
@@ -862,6 +913,18 @@ func TestAskAboutCardStopsWhereItCannotTellWhoHasTheQuestion(t *testing.T) {
 			recordFirstTurn(t, f, intake)
 			f.db.keyAcceptErr = errFake
 		}), operation: opCreate},
+		{name: "whether the intake's first prompt was claimed cannot be read", arrange: afterIntake(func(_ *testing.T, f *fixture, _ ids.WorkspaceID) {
+			f.db.keyClaimedErr = errFake
+		}), operation: opIntake},
+		{name: "whether an unclaimed intake has taken a turn cannot be read", arrange: afterIntake(func(_ *testing.T, f *fixture, intake ids.WorkspaceID) {
+			delete(f.db.keyClaims, claimKey{intake, intakePromptKey})
+			f.db.hasTurnsErr = errFake
+		}), operation: opIntake},
+		{name: "what the card's open intake was made for cannot be read", arrange: func(t *testing.T, f *fixture) {
+			intake := addressee(t, f, "w-intake", "question-intake-1")
+			f.db.cardAddressees = wsm.CardAddressees{OpenIntake: &intake.ID}
+			f.db.requestOfErr = errFake
+		}, operation: opIntake},
 		{name: "the intake cannot be undone", arrange: afterIntake(func(_ *testing.T, f *fixture, intake ids.WorkspaceID) {
 			f.db.keyClaims[claimKey{intake, intakePromptKey}].accepted = false
 			f.git.nukeErr = errFake
@@ -981,6 +1044,32 @@ func TestCreateIntakeOfARequestMadeAgainFinishesWhatTheFirstTryBegan(t *testing.
 	}
 }
 
+func TestCreateIntakeOfARequestLooksForItUnderTheCreateGate(t *testing.T) {
+	// Arrange: the daemon has stood down, and the first try left an intake it
+	// never handed its brief.
+	f, repo := intakeFixture(t)
+	first, err := f.verbs.CreateIntake(context.Background(), reactionSpec(repo))
+	if err != nil {
+		t.Fatalf("arrange CreateIntake: %v", err)
+	}
+	delete(f.db.keyClaims, claimKey{first.ID, reactionPromptKey})
+	f.mutable(t).deps.Creates.Close("")
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	recorded := len(operationRecords(f, dlog.LevelInfo, opCreate))
+
+	// Act
+	_, err = f.verbs.CreateIntake(ctx, reactionSpec(repo))
+
+	// Assert
+	if !errors.Is(err, context.Canceled) || len(f.db.forgotten) != 0 || len(f.git.created) != 1 {
+		t.Fatalf("CreateIntake = %v with %v undone and %d creates, want nothing begun in a daemon standing down", err, f.db.forgotten, len(f.git.created))
+	}
+	if len(operationRecords(f, dlog.LevelInfo, opCreate)) != recorded+1 {
+		t.Fatalf("want one INFO %s record of the stand-down, got %+v", opCreate, f.log.logger.Records())
+	}
+}
+
 func TestCreateIntakeOfARequestThatCannotBeReadMakesNothing(t *testing.T) {
 	// Arrange
 	f, repo := intakeFixture(t)
@@ -1000,15 +1089,16 @@ func TestCreateIntakeOfARequestThatCannotBeReadMakesNothing(t *testing.T) {
 
 func TestATryOfARequestWaitsForTheOneStillMakingItsIntake(t *testing.T) {
 	tests := []struct {
-		name    string
-		request wsm.ServiceRequest
-		try     func(f *fixture, home string) error
+		name string
+		// lock is what the tries of the request run under.
+		lock func(v *verbs) *sync.Mutex
+		try  func(f *fixture, home string) error
 	}{
-		{name: "a fired reaction", request: reactionRequest, try: func(f *fixture, home string) error {
+		{name: "a fired reaction", lock: func(v *verbs) *sync.Mutex { return v.intakeRequests.For(reactionRequest) }, try: func(f *fixture, home string) error {
 			_, err := f.verbs.CreateIntake(context.Background(), reactionSpec(home))
 			return err
 		}},
-		{name: "a card's question", request: intakeRequest, try: func(f *fixture, _ string) error {
+		{name: "a card's question", lock: func(v *verbs) *sync.Mutex { return v.intakeCards.For(questionCard) }, try: func(f *fixture, _ string) error {
 			_, err := f.verbs.AskAboutCard(context.Background(), questionCard, "k1", "why", (&cardSend{}).send)
 			return err
 		}},
@@ -1018,7 +1108,7 @@ func TestATryOfARequestWaitsForTheOneStillMakingItsIntake(t *testing.T) {
 			// Arrange: every read of a record notes whether the request was free.
 			f, home := questionFixture(t)
 			f.briefs[intakeBrief] = prompts.Prompt{Name: intakeBrief, Body: "{{who}} {{what}}", Placeholders: []string{"who", "what"}}
-			lock := f.mutable(t).intakeRequests.For(tt.request)
+			lock := tt.lock(f.mutable(t))
 			reads, free := 0, 0
 			f.db.onServiceRequestRead = func() {
 				reads++

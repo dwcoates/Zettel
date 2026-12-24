@@ -642,6 +642,9 @@ type DB interface {
 	// accepted, by its stamp or by the evidence ClaimIdempotencyKey reads. It
 	// binds and stamps nothing.
 	SubmissionAccepted(ctx context.Context, id WorkspaceID, key string) (bool, error)
+	// SubmissionClaimed reports whether a key was ever claimed on a workspace,
+	// whatever became of its submission. It binds nothing.
+	SubmissionClaimed(ctx context.Context, id WorkspaceID, key string) (bool, error)
 
 	// CloseOrphans closes every turn without a terminal in one transaction and
 	// reports what it closed.
@@ -1336,6 +1339,9 @@ type DB interface {
 	// ServiceRequestWorkspace answers the workspace a service's request made
 	// (watcherservice.go), false when it made none.
 	ServiceRequestWorkspace(ctx context.Context, service, request string) (WorkspaceID, bool, error)
+	// ServiceRequestOf answers the newest request of a service a workspace is
+	// recorded for, false when it is recorded for none.
+	ServiceRequestOf(ctx context.Context, service string, ws WorkspaceID) (ServiceRequest, bool, error)
 	// ClaimServiceRequest records a service's request as acted on for a
 	// workspace, answering whether this was its first claim.
 	ClaimServiceRequest(ctx context.Context, service, request string, ws WorkspaceID) (bool, error)
