@@ -277,6 +277,7 @@ func (s *Syncer) Sync(ctx context.Context, prompts prompthandler.Submitter, repo
 	}
 	ffErr := s.fastForward(ctx, main, repo.Dir, m.Fetched)
 	elsewhere, putOff := servedElsewhere(ffErr)
+	var refused *fastForwardError
 	switch {
 	case putOff:
 		s.recordPutOff(repo.ID, elsewhere, fields)
@@ -286,11 +287,27 @@ func (s *Syncer) Sync(ctx context.Context, prompts prompthandler.Submitter, repo
 		s.deps.Log.Debug(opSync, "a turn runs in the main workspace, or may; the sync waits for the next sweep", fields)
 	case ffErr == nil:
 		s.deps.Log.Info(opSync, "fast-forwarded the main checkout to its upstream", fields)
-	default:
-		failure.Cause = causeOf(ffErr, m.Fetched)
+	case errors.As(ffErr, &refused):
+		failure.Cause = causeOf(refused.err, m.Fetched)
 		s.tell(ctx, prompts, main, failure, fields)
+	case ctx.Err() != nil:
+		s.deps.Log.Debug(opSync, "the daemon stopped before the main checkout was fast-forwarded; its next start sweeps again", dlog.WithCause(fields, ffErr))
+	default:
+		// THE CHECKOUT WAS NEVER TOUCHED, so there is nothing in it for an
+		// agent to repair.
+		s.deps.Log.Error(opSync, "could not hold the main workspace's turns, or read whether one runs; its checkout is not synced this sweep", dlog.WithCause(fields, ffErr))
 	}
 }
+
+// fastForwardError is a fast-forward git failed: the one failure of a sync that
+// is the checkout's, and so the main workspace's to repair.
+type fastForwardError struct{ err error }
+
+func (e *fastForwardError) Error() string {
+	return fmt.Sprintf("mainsync: fast-forward the main checkout: %v", e.err)
+}
+
+func (e *fastForwardError) Unwrap() error { return e.err }
 
 // errTurnMayRun defers a sync whose main workspace is in a turn, or may be.
 var errTurnMayRun = errors.New("mainsync: a turn runs in the main workspace, or may")
@@ -330,13 +347,14 @@ func servedElsewhere(err error) (daemon string, putOff bool) {
 // fastForward moves DIR to UPSTREAM while nothing else may: under the main
 // workspace's held turn sequence when it is open. A sync that must wait is
 // answered as errTurnMayRun, errHandingOver or an error servedElsewhere
-// reads; any other error is a fast-forward that failed.
+// reads, and a fast-forward that failed as a fastForwardError; any other error
+// is a hold or a read that failed before the checkout was touched.
 func (s *Syncer) fastForward(ctx context.Context, main wsm.Workspace, dir, upstream string) error {
 	if main.Finished {
 		if err := s.servedHere(main.ID); err != nil {
 			return err
 		}
-		return s.deps.Git.FastForward(ctx, dir, upstream)
+		return s.moveTo(ctx, dir, upstream)
 	}
 	return s.deps.Turns.Exclusively(ctx, main.ID, "main sync", func(ctx context.Context) error {
 		if err := s.servedHere(main.ID); err != nil {
@@ -349,8 +367,17 @@ func (s *Syncer) fastForward(ctx context.Context, main wsm.Workspace, dir, upstr
 		if mayRun {
 			return errTurnMayRun
 		}
-		return s.deps.Git.FastForward(ctx, dir, upstream)
+		return s.moveTo(ctx, dir, upstream)
 	})
+}
+
+// moveTo fast-forwards DIR to UPSTREAM, answering git's failure as a
+// fastForwardError.
+func (s *Syncer) moveTo(ctx context.Context, dir, upstream string) error {
+	if err := s.deps.Git.FastForward(ctx, dir, upstream); err != nil {
+		return &fastForwardError{err: err}
+	}
+	return nil
 }
 
 // servedHere refuses a sync of MAIN unless this daemon still serves, and

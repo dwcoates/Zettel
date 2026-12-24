@@ -378,7 +378,7 @@ func TestAMainWorkspaceUnreadableUnderTheTargetsHoldIsNotSynced(t *testing.T) {
 	}
 }
 
-func TestAFailureToHoldOrReadTheMainWorkspaceIsToldAndNotPutOff(t *testing.T) {
+func TestAFailureToHoldOrReadTheMainWorkspaceIsRecordedAndNotTold(t *testing.T) {
 	tests := []struct {
 		name    string
 		arrange func(r *rig, err error)
@@ -396,13 +396,54 @@ func TestAFailureToHoldOrReadTheMainWorkspaceIsToldAndNotPutOff(t *testing.T) {
 			r.sync(behind(0, 3))
 
 			// Assert
-			if len(r.git.ffs) != 0 || len(r.prompts.got) != 1 || !strings.Contains(r.prompts.got[0], "the store is closed") {
-				t.Fatalf("fast-forwards %v, told %q; want nothing written and the failure told", r.git.ffs, r.prompts.got)
+			if len(r.git.ffs) != 0 || len(r.prompts.got) != 0 || len(r.store.told) != 0 {
+				t.Fatalf("fast-forwards %v, told %q, recorded %v; want none", r.git.ffs, r.prompts.got, r.store.told)
+			}
+			rec, ok := dlog.FindRecord(r.log.Records(), dlog.RecordQuery{Level: "error", Operation: opSync, Message: "could not hold the main workspace's turns, or read whether one runs; its checkout is not synced this sweep"})
+			if !ok || rec.Context["workspace"] != "main-ws" || !strings.Contains(fmt.Sprint(rec.Context["cause"]), "the store is closed") {
+				t.Fatalf("record = %+v, want the failure at ERROR with its workspace and cause", rec)
 			}
 			if got := r.putOffs(); len(got) != 0 {
 				t.Fatalf("put-off records = %q, want none", got)
 			}
 		})
+	}
+}
+
+func TestASyncThatFailedToReadIsMadeOnTheNextSweep(t *testing.T) {
+	// Arrange
+	r := newRig(t)
+	r.mayRunErr = errors.New("the lock is unreadable")
+	r.sync(behind(0, 3))
+	r.mayRunErr = nil
+
+	// Act
+	r.sync(behind(0, 3))
+
+	// Assert
+	if len(r.git.ffs) != 1 || len(r.prompts.got) != 0 {
+		t.Fatalf("fast-forwards %v, told %q; want the one fast-forward", r.git.ffs, r.prompts.got)
+	}
+}
+
+func TestASyncCutByTheDaemonsStopIsNoError(t *testing.T) {
+	// Arrange
+	r := newRig(t)
+	ctx, stop := context.WithCancel(context.Background())
+	r.turns.before = func() { stop(); r.turns.refused = context.Canceled }
+
+	// Act
+	r.s.Sync(ctx, r.prompts, repoID, behind(0, 3))
+
+	// Assert
+	if len(r.git.ffs) != 0 || len(r.prompts.got) != 0 {
+		t.Fatalf("fast-forwards %v, told %q; want neither", r.git.ffs, r.prompts.got)
+	}
+	if rec, ok := dlog.FindRecord(r.log.Records(), dlog.RecordQuery{Level: "error", Operation: opSync}); ok {
+		t.Fatalf("a stop recorded an error: %+v", rec)
+	}
+	if _, ok := dlog.FindRecord(r.log.Records(), dlog.RecordQuery{Level: "debug", Operation: opSync, Message: "the daemon stopped before the main checkout was fast-forwarded; its next start sweeps again"}); !ok {
+		t.Fatalf("no record of the cut sync: %+v", r.log.Records())
 	}
 }
 
