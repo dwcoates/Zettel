@@ -154,6 +154,7 @@ func (r *resolver) replayPage(ws ids.WorkspaceID, agent *conversationv1.AgentId,
 				"entries of turns whose prompts are on pages not yet loaded are withheld until those pages load",
 				dlog.Context{"agent": agent.GetValue(), "feed": load.feedKey, "withheld": len(withheld)})
 		}
+		r.judgePendingAnswers(s)
 	}
 	// The page's last turn, when its terminal is not on the page and its
 	// durable row is closed, ends here, still in the history plane.

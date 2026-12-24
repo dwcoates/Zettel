@@ -1715,7 +1715,8 @@ func linkName(link sessionwatcher.LinkState) string {
 // A FAILED COMPACTION IS NOT SILENCE: nothing was cut and the context is still
 // too large, so the producer's account is recorded at WARN. It raises NO
 // footer line (owner ruling, 2026-10-06): the feed's outcome marker is its
-// whole account.
+// whole account. A compaction with NOTHING TO COMPACT is not one: the context
+// is small already, so it warns of nothing.
 func (r *resolver) OnContextCut(ws ids.WorkspaceID, agent *conversationv1.AgentId, cut *conversationv1.ContextCut) {
 	if cut == nil {
 		return
@@ -1791,6 +1792,8 @@ func contextCutArm(cut *conversationv1.ContextCut) string {
 		return "compacted"
 	case *conversationv1.ContextCut_CompactionFailed:
 		return "compaction_failed"
+	case *conversationv1.ContextCut_NothingToCompact:
+		return "nothing_to_compact"
 	default:
 		return "unset"
 	}

@@ -855,3 +855,85 @@ func TestDeployCheckContextTokensAreTheContextChipsFigure(t *testing.T) {
 		})
 	}
 }
+
+func TestALeadWithNoSessionYetHasItsSpawnFactsRecordedOnItsModel(t *testing.T) {
+	// Arrange: a lead made with its space is a workspace row and no session row.
+	f := newFixture(t)
+	ws := f.workspace("w1", t.TempDir()).ID
+	fable := "fable"
+
+	// Act
+	err := f.verbs.(*verbs).SetLeadAgent(context.Background(), ws, &repoconfigv1.LeadAgent{Model: &fable})
+
+	// Assert
+	if err != nil {
+		t.Fatalf("SetLeadAgent = %v, want a sessionless lead readied", err)
+	}
+	got := f.db.sessions[ws]
+	if got.Workspace != ws || got.Model != fable || got.HostSessionID == "" || got.PermissionMode != DefaultPermissionMode || got.VendorSessionID != "" || got.StartedAt.IsZero() {
+		t.Fatalf("session = %+v, want spawn facts on fable with a host identity and no conversation", got)
+	}
+	if f.topbarPicked != leadEffort {
+		t.Fatalf("picked %v, want the lead's effort picked for its start", f.topbarPicked)
+	}
+}
+
+func TestALeadWithNoSessionYetWhoseModelCannotBeRecordedIsRecorded(t *testing.T) {
+	cases := []struct {
+		name    string
+		arrange func(t *testing.T, f *fixture) wsm.WorkspaceID
+		message string
+	}{
+		{name: "the workspace cannot be read", message: "the sessionless standing lead could not be read to record its model",
+			arrange: func(*testing.T, *fixture) wsm.WorkspaceID { return "w-unknown" }},
+		{name: "the spawn facts cannot be written", message: "the sessionless standing lead's spawn facts could not be recorded",
+			arrange: func(t *testing.T, f *fixture) wsm.WorkspaceID {
+				f.db.putSessionErr = errors.New("disk full")
+				return f.workspace("w1", t.TempDir()).ID
+			}},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			// Arrange
+			f := newFixture(t)
+			ws := tc.arrange(t, f)
+
+			// Act
+			err := f.verbs.(*verbs).SetLeadAgent(context.Background(), ws, nil)
+
+			// Assert
+			if err == nil {
+				t.Fatal("SetLeadAgent answered success for a model it could not record")
+			}
+			record, ok := dlog.FindRecord(f.log.logger.Records(), dlog.RecordQuery{Level: "error", Operation: opDeployChecks, Message: tc.message})
+			if !ok || record.Context["workspace"] != string(ws) || record.Context["model"] != DefaultLaunchModel {
+				t.Fatalf("records = %+v, want %q at ERROR naming the lead and its model", f.log.logger.Records(), tc.message)
+			}
+			if _, written := f.db.sessions[ws]; written || f.topbarPicked == leadEffort {
+				t.Fatalf("session written %v, picked %v; want nothing recorded or picked", written, f.topbarPicked)
+			}
+		})
+	}
+}
+
+// Every session row written ahead of a first start is composed by spawnFacts.
+func TestSpawnFactsDefaultThePermissionModeAndMintAnIdentityPerRow(t *testing.T) {
+	// Arrange
+	f := newFixture(t)
+	record := f.workspace("w1", t.TempDir())
+	v := f.verbs.(*verbs)
+
+	// Act
+	defaulted, asked := v.spawnFacts(record, "", ""), v.spawnFacts(record, "fable", "plan")
+
+	// Assert
+	if defaulted.Model != "" || defaulted.PermissionMode != DefaultPermissionMode || asked.Model != "fable" || asked.PermissionMode != "plan" {
+		t.Fatalf("facts = %+v and %+v, want the default mode with no model, then what was asked", defaulted, asked)
+	}
+	if defaulted.HostSessionID == "" || defaulted.HostSessionID == asked.HostSessionID {
+		t.Fatalf("host identities %q and %q, want one minted per row", defaulted.HostSessionID, asked.HostSessionID)
+	}
+	if defaulted.ConfigDir != v.deps.Accounts.ConfigDirFor(record.Dir) {
+		t.Fatalf("config dir %q, want the one the directory routes to", defaulted.ConfigDir)
+	}
+}

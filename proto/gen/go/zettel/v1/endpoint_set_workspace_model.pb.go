@@ -11,7 +11,9 @@
 // the compaction's turn ending as a latch (never a sleep), and only then (4)
 // sets the model through the same verb SetModel calls. A model not in the
 // catalog is refused before anything is compacted. A compaction that does not
-// complete leaves the model unchanged.
+// complete leaves the model unchanged. A conversation too short to compact
+// (conversation.v1.ContextNothingToCompact) completes its compaction with
+// nothing cut, so its model is set.
 //
 // Success means the model is SET: unlike CompactWorkspace's success
 // (SUBMITTED), this rpc answers once the compaction has finished, which may
@@ -191,7 +193,7 @@ func (*SetWorkspaceModelResponse_Success) isSetWorkspaceModelResponse_Result() {
 
 func (*SetWorkspaceModelResponse_Error) isSetWorkspaceModelResponse_Result() {}
 
-// The workspace was compacted and its model set.
+// The workspace was compacted, or held nothing to compact, and its model set.
 type SetWorkspaceModelSuccess struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	unknownFields protoimpl.UnknownFields

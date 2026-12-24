@@ -96,13 +96,7 @@ func (v *verbs) CreateThread(ctx context.Context, question string) (wsm.Workspac
 
 	// THE SPAWN FACTS, with the host identity minted with the row, exactly as
 	// Create records them (create.go).
-	session := wsm.Session{
-		Workspace:      record.ID,
-		HostSessionID:  wsm.NewHostSessionID(),
-		ConfigDir:      v.deps.Accounts.ConfigDirFor(record.Dir),
-		PermissionMode: mintedPermissionMode(""),
-		StartedAt:      v.now(),
-	}
+	session := v.spawnFacts(record, "", "")
 	if err := v.deps.DB.PutSession(ctx, session); err != nil {
 		log.Error(opCreateThread, "could not record the thread's spawn facts", dlog.Context{"cause": err.Error()})
 		return wsm.Workspace{}, fmt.Errorf("create thread %q: record the spawn facts: %w", name, err)

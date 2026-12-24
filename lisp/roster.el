@@ -1580,8 +1580,9 @@ back to the central sink, with the name kept in the message text."
                "a roster row whose reconcile failed may own no workspace sink"))
          message))
 
-(defun zettel-workspace-roster--purge-foreign-tombstone (name id)
-  "Purge the tombstone under NAME when it is not the workspace ID's.
+(defun zettel-workspace-roster--purge-stale-tombstone (name id existing)
+  "Purge the tombstone under NAME unless it is workspace ID coming back.
+EXISTING is the live tab ID already has, or nil.
 THE DAEMON NAMES WORKSPACES, and it frees a name once its workspace is
 forgotten or purged, so a row the roster names NAME is the one workspace
 holding it.  A tombstone Emacs keeps under NAME for another workspace --
@@ -1589,11 +1590,17 @@ its ref names another id, or none -- is one the daemon no longer knows by
 that name, and kept it refused the rename onto NAME
 \(`zettel-workspace--ws-rename-state') and revived the wrong identity on an open
 \(`zettel-workspace-roster--open-tab'), leaving the tab on its old name while the
-sidebar and the CLI used the new one.  A tombstone of ID itself is the row
-coming back, which the open revives, and is left alone."
+sidebar and the CLI used the new one.
+
+A tombstone of ID itself is the row coming back, which the open revives,
+ONLY WHILE ID HAS NO LIVE TAB.  With EXISTING live under another name it is
+ID's own earlier tab: a display name is suffixed while another repository's
+row shares it and plain otherwise, so a tab closed suffixed and reopened
+plain leaves one.  Kept, it refused the rename back on every roster push
+\(2026-12-23, deploy-mediator onto deploy-mediator·Zettel)."
   (when (zettel-workspace--ws-tombstoned-p name)
     (let ((tombstone-id (plist-get (zettel-workspace--ws-get name :ref) :id)))
-      (unless (equal tombstone-id id)
+      (when (or existing (not (equal tombstone-id id)))
         (zettel-workspace--info name
                           "elisp.roster.tombstone-purged: ws={ws} tombstone-id={tombstone_id} row-id={row_id}"
                           :ws name :tombstone_id tombstone-id :row_id id)
@@ -1621,7 +1628,7 @@ and every other row is still opened and ordered."
     (condition-case err
         (let ((settled
                (progn
-                 (zettel-workspace-roster--purge-foreign-tombstone name id)
+                 (zettel-workspace-roster--purge-stale-tombstone name id existing)
                ;; A ROW WHOSE DIRECTORY CHANGED UNDER ITS ID is a workspace a
               ;; rename moved: its tab, and every buffer working in it,
               ;; follow it before anything else reads its directory.

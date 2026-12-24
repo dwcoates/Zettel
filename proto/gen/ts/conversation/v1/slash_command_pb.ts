@@ -34,7 +34,7 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file conversation/v1/slash_command.proto.
  */
 export const file_conversation_v1_slash_command: GenFile = /*@__PURE__*/
-  fileDesc("CiNjb252ZXJzYXRpb24vdjEvc2xhc2hfY29tbWFuZC5wcm90bxIPY29udmVyc2F0aW9uLnYxIkoKElNlc3Npb25Db21tYW5kU3BlYxIPCgdsaXRlcmFsGAEgASgJEhIKCnRha2VzX2FyZ3MYAiABKAgSDwoHYWxpYXNlcxgDIAMoCSJWChVTZXNzaW9uQ29tbWFuZENhdGFsb2cSPQoIY29tbWFuZHMYASADKAsyKy5jb252ZXJzYXRpb24udjEuU2Vzc2lvbkNvbW1hbmRDYXRhbG9nRW50cnkiuwEKGlNlc3Npb25Db21tYW5kQ2F0YWxvZ0VudHJ5EgwKBG5hbWUYASABKAkSGAoLZGVzY3JpcHRpb24YAiABKAlIAIgBARIaCg1hcmd1bWVudF9oaW50GAMgASgJSAGIAQESDwoHYWxpYXNlcxgEIAMoCRIXCgpza2lsbF9maWxlGAUgASgJSAKIAQFCDgoMX2Rlc2NyaXB0aW9uQhAKDl9hcmd1bWVudF9oaW50Qg0KC19za2lsbF9maWxlIsYBCgpDb250ZXh0Q3V0EjIKB2NsZWFyZWQYASABKAsyHy5jb252ZXJzYXRpb24udjEuQ29udGV4dENsZWFyZWRIABI2Cgljb21wYWN0ZWQYAiABKAsyIS5jb252ZXJzYXRpb24udjEuQ29udGV4dENvbXBhY3RlZEgAEkUKEWNvbXBhY3Rpb25fZmFpbGVkGAMgASgLMiguY29udmVyc2F0aW9uLnYxLkNvbnRleHRDb21wYWN0aW9uRmFpbGVkSABCBQoDY3V0Im8KF0NvbnRleHRDb21wYWN0aW9uRmFpbGVkEg0KBWVycm9yGAEgASgJEjYKCmNvbXBhY3Rpb24YAiABKAsyHS5jb252ZXJzYXRpb24udjEuQ29tcGFjdGlvbklkSACIAQFCDQoLX2NvbXBhY3Rpb24iHQoMQ29tcGFjdGlvbklkEg0KBXZhbHVlGAEgASgJIkAKEUNvbnRleHRUb2tlbkRlbHRhEhUKDXRva2Vuc19iZWZvcmUYASABKAMSFAoMdG9rZW5zX2FmdGVyGAIgASgDIhAKDkNvbnRleHRDbGVhcmVkIvMCChBDb250ZXh0Q29tcGFjdGVkEjQKB3N1bW1hcnkYASABKAsyIy5jb252ZXJzYXRpb24udjEuQWdlbnRSZXNwb25zZVByb3NlEjIKBnRva2VucxgCIAEoCzIiLmNvbnZlcnNhdGlvbi52MS5Db250ZXh0VG9rZW5EZWx0YRJACglyZXF1ZXN0ZWQYAyABKAsyKy5jb252ZXJzYXRpb24udjEuQ29udGV4dENvbXBhY3Rpb25SZXF1ZXN0ZWRIABJACglhdXRvbWF0aWMYBCABKAsyKy5jb252ZXJzYXRpb24udjEuQ29udGV4dENvbXBhY3Rpb25BdXRvbWF0aWNIABITCgtkdXJhdGlvbl9tcxgFIAEoBBI2Cgpjb21wYWN0aW9uGAggASgLMh0uY29udmVyc2F0aW9uLnYxLkNvbXBhY3Rpb25JZEgBiAEBQgkKB3RyaWdnZXJCDQoLX2NvbXBhY3Rpb25KBAgGEAdKBAgHEAgiHAoaQ29udGV4dENvbXBhY3Rpb25SZXF1ZXN0ZWQiHAoaQ29udGV4dENvbXBhY3Rpb25BdXRvbWF0aWMqkgwKDlNlc3Npb25Db21tYW5kEh8KG1NFU1NJT05fQ09NTUFORF9VTlNQRUNJRklFRBAAEjUKFVNFU1NJT05fQ09NTUFORF9DTEVBUhABGhqSph0WCgYvY2xlYXIaBi9yZXNldBoEL25ldxItChdTRVNTSU9OX0NPTU1BTkRfQ09NUEFDVBACGhCSph0MCggvY29tcGFjdBABEikKFVNFU1NJT05fQ09NTUFORF9NT0RFTBADGg6Sph0KCgYvbW9kZWwQARIlChRTRVNTSU9OX0NPTU1BTkRfQ09TVBAEGguSph0HCgUvY29zdBInChVTRVNTSU9OX0NPTU1BTkRfVVNBR0UQBRoMkqYdCAoGL3VzYWdlEikKFlNFU1NJT05fQ09NTUFORF9TVEFUVVMQBhoNkqYdCQoHL3N0YXR1cxIrChdTRVNTSU9OX0NPTU1BTkRfQ09OVEVYVBAHGg6Sph0KCggvY29udGV4dBIpChZTRVNTSU9OX0NPTU1BTkRfQ09ORklHEAgaDZKmHQkKBy9jb25maWcSJQoUU0VTU0lPTl9DT01NQU5EX0hFTFAQCRoLkqYdBwoFL2hlbHASKQoWU0VTU0lPTl9DT01NQU5EX0RPQ1RPUhAKGg2Sph0JCgcvZG9jdG9yEicKFVNFU1NJT05fQ09NTUFORF9MT0dJThALGgySph0ICgYvbG9naW4SKQoWU0VTU0lPTl9DT01NQU5EX0xPR09VVBAMGg2Sph0JCgcvbG9nb3V0EikKFlNFU1NJT05fQ09NTUFORF9NRU1PUlkQDRoNkqYdCQoHL21lbW9yeRIzChtTRVNTSU9OX0NPTU1BTkRfUEVSTUlTU0lPTlMQDhoSkqYdDgoML3Blcm1pc3Npb25zEikKFlNFU1NJT05fQ09NTUFORF9BR0VOVFMQDxoNkqYdCQoHL2FnZW50cxIjChNTRVNTSU9OX0NPTU1BTkRfTUNQEBAaCpKmHQYKBC9tY3ASJwoVU0VTU0lPTl9DT01NQU5EX0hPT0tTEBEaDJKmHQgKBi9ob29rcxI3ChxTRVNTSU9OX0NPTU1BTkRfT1VUUFVUX1NUWUxFEBIaFZKmHREKDS9vdXRwdXQtc3R5bGUQARI3Ch1TRVNTSU9OX0NPTU1BTkRfUkVMRUFTRV9OT1RFUxATGhSSph0QCg4vcmVsZWFzZS1ub3RlcxInChVTRVNTSU9OX0NPTU1BTkRfVE9ET1MQFBoMkqYdCAoGL3RvZG9zEisKFlNFU1NJT05fQ09NTUFORF9FWFBPUlQQFRoPkqYdCwoHL2V4cG9ydBABEi0KF1NFU1NJT05fQ09NTUFORF9BRERfRElSEBYaEJKmHQwKCC9hZGQtZGlyEAESKwoWU0VTU0lPTl9DT01NQU5EX1JFU1VNRRAXGg+Sph0LCgcvcmVzdW1lEAESJQoUU0VTU0lPTl9DT01NQU5EX0VYSVQQGBoLkqYdBwoFL2V4aXQSPQogU0VTU0lPTl9DT01NQU5EX1BSSVZBQ1lfU0VUVElOR1MQGRoXkqYdEwoRL3ByaXZhY3ktc2V0dGluZ3MSMQoaU0VTU0lPTl9DT01NQU5EX1NUQVRVU0xJTkUQGhoRkqYdDQoLL3N0YXR1c2xpbmUSOQoeU0VTU0lPTl9DT01NQU5EX1RFUk1JTkFMX1NFVFVQEBsaFZKmHREKDy90ZXJtaW5hbC1zZXR1cBIjChNTRVNTSU9OX0NPTU1BTkRfVklNEBwaCpKmHQYKBC92aW0SKQoWU0VTU0lPTl9DT01NQU5EX1JFV0lORBAdGg2Sph0JCgcvcmV3aW5kEiMKE1NFU1NJT05fQ09NTUFORF9CVUcQHhoKkqYdBgoEL2J1ZxIrChZTRVNTSU9OX0NPTU1BTkRfRUZGT1JUEB8aD5KmHQsKBy9lZmZvcnQQARIrChZTRVNTSU9OX0NPTU1BTkRfUExVR0lOECAaD5KmHQsKBy9wbHVnaW4QARI1ChxTRVNTSU9OX0NPTU1BTkRfTE9XX1BSSU9SSVRZECEaE5KmHQ8KDS9sb3ctcHJpb3JpdHk6egoUc2Vzc2lvbl9jb21tYW5kX3NwZWMSIS5nb29nbGUucHJvdG9idWYuRW51bVZhbHVlT3B0aW9ucxji1AMgASgLMiMuY29udmVyc2F0aW9uLnYxLlNlc3Npb25Db21tYW5kU3BlY1ISc2Vzc2lvbkNvbW1hbmRTcGVjQi1aK3pldHRlbC9wcm90by9jb252ZXJzYXRpb24vdjE7Y29udmVyc2F0aW9udjFiBnByb3RvMw", [file_conversation_v1_agent_activity, file_google_protobuf_descriptor]);
+  fileDesc("CiNjb252ZXJzYXRpb24vdjEvc2xhc2hfY29tbWFuZC5wcm90bxIPY29udmVyc2F0aW9uLnYxIkoKElNlc3Npb25Db21tYW5kU3BlYxIPCgdsaXRlcmFsGAEgASgJEhIKCnRha2VzX2FyZ3MYAiABKAgSDwoHYWxpYXNlcxgDIAMoCSJWChVTZXNzaW9uQ29tbWFuZENhdGFsb2cSPQoIY29tbWFuZHMYASADKAsyKy5jb252ZXJzYXRpb24udjEuU2Vzc2lvbkNvbW1hbmRDYXRhbG9nRW50cnkiuwEKGlNlc3Npb25Db21tYW5kQ2F0YWxvZ0VudHJ5EgwKBG5hbWUYASABKAkSGAoLZGVzY3JpcHRpb24YAiABKAlIAIgBARIaCg1hcmd1bWVudF9oaW50GAMgASgJSAGIAQESDwoHYWxpYXNlcxgEIAMoCRIXCgpza2lsbF9maWxlGAUgASgJSAKIAQFCDgoMX2Rlc2NyaXB0aW9uQhAKDl9hcmd1bWVudF9oaW50Qg0KC19za2lsbF9maWxlIo4CCgpDb250ZXh0Q3V0EjIKB2NsZWFyZWQYASABKAsyHy5jb252ZXJzYXRpb24udjEuQ29udGV4dENsZWFyZWRIABI2Cgljb21wYWN0ZWQYAiABKAsyIS5jb252ZXJzYXRpb24udjEuQ29udGV4dENvbXBhY3RlZEgAEkUKEWNvbXBhY3Rpb25fZmFpbGVkGAMgASgLMiguY29udmVyc2F0aW9uLnYxLkNvbnRleHRDb21wYWN0aW9uRmFpbGVkSAASRgoSbm90aGluZ190b19jb21wYWN0GAUgASgLMiguY29udmVyc2F0aW9uLnYxLkNvbnRleHROb3RoaW5nVG9Db21wYWN0SABCBQoDY3V0Im8KF0NvbnRleHRDb21wYWN0aW9uRmFpbGVkEg0KBWVycm9yGAEgASgJEjYKCmNvbXBhY3Rpb24YAiABKAsyHS5jb252ZXJzYXRpb24udjEuQ29tcGFjdGlvbklkSACIAQFCDQoLX2NvbXBhY3Rpb24icAoXQ29udGV4dE5vdGhpbmdUb0NvbXBhY3QSDgoGZGV0YWlsGAEgASgJEjYKCmNvbXBhY3Rpb24YAiABKAsyHS5jb252ZXJzYXRpb24udjEuQ29tcGFjdGlvbklkSACIAQFCDQoLX2NvbXBhY3Rpb24iHQoMQ29tcGFjdGlvbklkEg0KBXZhbHVlGAEgASgJIkAKEUNvbnRleHRUb2tlbkRlbHRhEhUKDXRva2Vuc19iZWZvcmUYASABKAMSFAoMdG9rZW5zX2FmdGVyGAIgASgDIhAKDkNvbnRleHRDbGVhcmVkIvMCChBDb250ZXh0Q29tcGFjdGVkEjQKB3N1bW1hcnkYASABKAsyIy5jb252ZXJzYXRpb24udjEuQWdlbnRSZXNwb25zZVByb3NlEjIKBnRva2VucxgCIAEoCzIiLmNvbnZlcnNhdGlvbi52MS5Db250ZXh0VG9rZW5EZWx0YRJACglyZXF1ZXN0ZWQYAyABKAsyKy5jb252ZXJzYXRpb24udjEuQ29udGV4dENvbXBhY3Rpb25SZXF1ZXN0ZWRIABJACglhdXRvbWF0aWMYBCABKAsyKy5jb252ZXJzYXRpb24udjEuQ29udGV4dENvbXBhY3Rpb25BdXRvbWF0aWNIABITCgtkdXJhdGlvbl9tcxgFIAEoBBI2Cgpjb21wYWN0aW9uGAggASgLMh0uY29udmVyc2F0aW9uLnYxLkNvbXBhY3Rpb25JZEgBiAEBQgkKB3RyaWdnZXJCDQoLX2NvbXBhY3Rpb25KBAgGEAdKBAgHEAgiHAoaQ29udGV4dENvbXBhY3Rpb25SZXF1ZXN0ZWQiHAoaQ29udGV4dENvbXBhY3Rpb25BdXRvbWF0aWMqkgwKDlNlc3Npb25Db21tYW5kEh8KG1NFU1NJT05fQ09NTUFORF9VTlNQRUNJRklFRBAAEjUKFVNFU1NJT05fQ09NTUFORF9DTEVBUhABGhqSph0WCgYvY2xlYXIaBi9yZXNldBoEL25ldxItChdTRVNTSU9OX0NPTU1BTkRfQ09NUEFDVBACGhCSph0MCggvY29tcGFjdBABEikKFVNFU1NJT05fQ09NTUFORF9NT0RFTBADGg6Sph0KCgYvbW9kZWwQARIlChRTRVNTSU9OX0NPTU1BTkRfQ09TVBAEGguSph0HCgUvY29zdBInChVTRVNTSU9OX0NPTU1BTkRfVVNBR0UQBRoMkqYdCAoGL3VzYWdlEikKFlNFU1NJT05fQ09NTUFORF9TVEFUVVMQBhoNkqYdCQoHL3N0YXR1cxIrChdTRVNTSU9OX0NPTU1BTkRfQ09OVEVYVBAHGg6Sph0KCggvY29udGV4dBIpChZTRVNTSU9OX0NPTU1BTkRfQ09ORklHEAgaDZKmHQkKBy9jb25maWcSJQoUU0VTU0lPTl9DT01NQU5EX0hFTFAQCRoLkqYdBwoFL2hlbHASKQoWU0VTU0lPTl9DT01NQU5EX0RPQ1RPUhAKGg2Sph0JCgcvZG9jdG9yEicKFVNFU1NJT05fQ09NTUFORF9MT0dJThALGgySph0ICgYvbG9naW4SKQoWU0VTU0lPTl9DT01NQU5EX0xPR09VVBAMGg2Sph0JCgcvbG9nb3V0EikKFlNFU1NJT05fQ09NTUFORF9NRU1PUlkQDRoNkqYdCQoHL21lbW9yeRIzChtTRVNTSU9OX0NPTU1BTkRfUEVSTUlTU0lPTlMQDhoSkqYdDgoML3Blcm1pc3Npb25zEikKFlNFU1NJT05fQ09NTUFORF9BR0VOVFMQDxoNkqYdCQoHL2FnZW50cxIjChNTRVNTSU9OX0NPTU1BTkRfTUNQEBAaCpKmHQYKBC9tY3ASJwoVU0VTU0lPTl9DT01NQU5EX0hPT0tTEBEaDJKmHQgKBi9ob29rcxI3ChxTRVNTSU9OX0NPTU1BTkRfT1VUUFVUX1NUWUxFEBIaFZKmHREKDS9vdXRwdXQtc3R5bGUQARI3Ch1TRVNTSU9OX0NPTU1BTkRfUkVMRUFTRV9OT1RFUxATGhSSph0QCg4vcmVsZWFzZS1ub3RlcxInChVTRVNTSU9OX0NPTU1BTkRfVE9ET1MQFBoMkqYdCAoGL3RvZG9zEisKFlNFU1NJT05fQ09NTUFORF9FWFBPUlQQFRoPkqYdCwoHL2V4cG9ydBABEi0KF1NFU1NJT05fQ09NTUFORF9BRERfRElSEBYaEJKmHQwKCC9hZGQtZGlyEAESKwoWU0VTU0lPTl9DT01NQU5EX1JFU1VNRRAXGg+Sph0LCgcvcmVzdW1lEAESJQoUU0VTU0lPTl9DT01NQU5EX0VYSVQQGBoLkqYdBwoFL2V4aXQSPQogU0VTU0lPTl9DT01NQU5EX1BSSVZBQ1lfU0VUVElOR1MQGRoXkqYdEwoRL3ByaXZhY3ktc2V0dGluZ3MSMQoaU0VTU0lPTl9DT01NQU5EX1NUQVRVU0xJTkUQGhoRkqYdDQoLL3N0YXR1c2xpbmUSOQoeU0VTU0lPTl9DT01NQU5EX1RFUk1JTkFMX1NFVFVQEBsaFZKmHREKDy90ZXJtaW5hbC1zZXR1cBIjChNTRVNTSU9OX0NPTU1BTkRfVklNEBwaCpKmHQYKBC92aW0SKQoWU0VTU0lPTl9DT01NQU5EX1JFV0lORBAdGg2Sph0JCgcvcmV3aW5kEiMKE1NFU1NJT05fQ09NTUFORF9CVUcQHhoKkqYdBgoEL2J1ZxIrChZTRVNTSU9OX0NPTU1BTkRfRUZGT1JUEB8aD5KmHQsKBy9lZmZvcnQQARIrChZTRVNTSU9OX0NPTU1BTkRfUExVR0lOECAaD5KmHQsKBy9wbHVnaW4QARI1ChxTRVNTSU9OX0NPTU1BTkRfTE9XX1BSSU9SSVRZECEaE5KmHQ8KDS9sb3ctcHJpb3JpdHk6egoUc2Vzc2lvbl9jb21tYW5kX3NwZWMSIS5nb29nbGUucHJvdG9idWYuRW51bVZhbHVlT3B0aW9ucxji1AMgASgLMiMuY29udmVyc2F0aW9uLnYxLlNlc3Npb25Db21tYW5kU3BlY1ISc2Vzc2lvbkNvbW1hbmRTcGVjQi1aK3pldHRlbC9wcm90by9jb252ZXJzYXRpb24vdjE7Y29udmVyc2F0aW9udjFiBnByb3RvMw", [file_conversation_v1_agent_activity, file_google_protobuf_descriptor]);
 
 /**
  * Everything about a session command that is a FACT rather than an event: how
@@ -226,12 +226,21 @@ export type ContextCut = Message<"conversation.v1.ContextCut"> & {
      * A compaction was attempted and FAILED, so nothing was cut. The context
      * is as it was — and still too large, which is why this is not silence.
      *
-     * Tag 4 is RETIRED: the server-side context edit is deferred.
-     *
      * @generated from field: conversation.v1.ContextCompactionFailed compaction_failed = 3;
      */
     value: ContextCompactionFailed;
     case: "compactionFailed";
+  } | {
+    /**
+     * Tag 4 is RETIRED: the server-side context edit is deferred.
+     * A compaction was asked for and the conversation was too short to hold
+     * anything to summarize, so nothing was cut and nothing needs cutting.
+     * Not a failure: the turn that asked for it ends completed.
+     *
+     * @generated from field: conversation.v1.ContextNothingToCompact nothing_to_compact = 5;
+     */
+    value: ContextNothingToCompact;
+    case: "nothingToCompact";
   } | { case: undefined; value?: undefined };
 };
 
@@ -273,6 +282,36 @@ export const ContextCompactionFailedSchema: GenMessage<ContextCompactionFailed> 
   messageDesc(file_conversation_v1_slash_command, 4);
 
 /**
+ * A compaction that had nothing to do. The context is unchanged and already
+ * small, unlike ContextCompactionFailed's; a consumer must not draw the
+ * conversation as compacted, nor warn that its context is still too large.
+ *
+ * @generated from message conversation.v1.ContextNothingToCompact
+ */
+export type ContextNothingToCompact = Message<"conversation.v1.ContextNothingToCompact"> & {
+  /**
+   * The producer's account, verbatim.
+   *
+   * @generated from field: string detail = 1;
+   */
+  detail: string;
+
+  /**
+   * Which compaction this ended: as on ContextCompacted.compaction.
+   *
+   * @generated from field: optional conversation.v1.CompactionId compaction = 2;
+   */
+  compaction?: CompactionId | undefined;
+};
+
+/**
+ * Describes the message conversation.v1.ContextNothingToCompact.
+ * Use `create(ContextNothingToCompactSchema)` to create a new message.
+ */
+export const ContextNothingToCompactSchema: GenMessage<ContextNothingToCompact> = /*@__PURE__*/
+  messageDesc(file_conversation_v1_slash_command, 5);
+
+/**
  * One compaction's identity: the vendor's id for the FIRST `compacting` status
  * of that compaction (its later re-sends keep it). Opaque; compared
  * byte-wise. It ties a compaction's start signal to the cut that ends it.
@@ -291,7 +330,7 @@ export type CompactionId = Message<"conversation.v1.CompactionId"> & {
  * Use `create(CompactionIdSchema)` to create a new message.
  */
 export const CompactionIdSchema: GenMessage<CompactionId> = /*@__PURE__*/
-  messageDesc(file_conversation_v1_slash_command, 5);
+  messageDesc(file_conversation_v1_slash_command, 6);
 
 /**
  * What the cut did to the context's size: how many tokens it held before,
@@ -328,7 +367,7 @@ export type ContextTokenDelta = Message<"conversation.v1.ContextTokenDelta"> & {
  * Use `create(ContextTokenDeltaSchema)` to create a new message.
  */
 export const ContextTokenDeltaSchema: GenMessage<ContextTokenDelta> = /*@__PURE__*/
-  messageDesc(file_conversation_v1_slash_command, 6);
+  messageDesc(file_conversation_v1_slash_command, 7);
 
 /**
  * History was discarded with nothing left in its place.
@@ -346,7 +385,7 @@ export type ContextCleared = Message<"conversation.v1.ContextCleared"> & {
  * Use `create(ContextClearedSchema)` to create a new message.
  */
 export const ContextClearedSchema: GenMessage<ContextCleared> = /*@__PURE__*/
-  messageDesc(file_conversation_v1_slash_command, 7);
+  messageDesc(file_conversation_v1_slash_command, 8);
 
 /**
  * History was replaced by a summary of itself.
@@ -427,7 +466,7 @@ export type ContextCompacted = Message<"conversation.v1.ContextCompacted"> & {
  * Use `create(ContextCompactedSchema)` to create a new message.
  */
 export const ContextCompactedSchema: GenMessage<ContextCompacted> = /*@__PURE__*/
-  messageDesc(file_conversation_v1_slash_command, 8);
+  messageDesc(file_conversation_v1_slash_command, 9);
 
 /**
  * The cut was asked for.
@@ -442,7 +481,7 @@ export type ContextCompactionRequested = Message<"conversation.v1.ContextCompact
  * Use `create(ContextCompactionRequestedSchema)` to create a new message.
  */
 export const ContextCompactionRequestedSchema: GenMessage<ContextCompactionRequested> = /*@__PURE__*/
-  messageDesc(file_conversation_v1_slash_command, 9);
+  messageDesc(file_conversation_v1_slash_command, 10);
 
 /**
  * The producer cut on its own because the context was filling.
@@ -457,7 +496,7 @@ export type ContextCompactionAutomatic = Message<"conversation.v1.ContextCompact
  * Use `create(ContextCompactionAutomaticSchema)` to create a new message.
  */
 export const ContextCompactionAutomaticSchema: GenMessage<ContextCompactionAutomatic> = /*@__PURE__*/
-  messageDesc(file_conversation_v1_slash_command, 10);
+  messageDesc(file_conversation_v1_slash_command, 11);
 
 /**
  * A slash command the CLI answers ITSELF, rather than a prompt for the agent.

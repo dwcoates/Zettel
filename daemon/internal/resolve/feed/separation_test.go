@@ -24,6 +24,7 @@ func TestADividerCutsContextExactlyWhenItsCutBounds(t *testing.T) {
 		{name: "compaction failed", cut: &conversationv1.ContextCut{Cut: &conversationv1.ContextCut_CompactionFailed{
 			CompactionFailed: &conversationv1.ContextCompactionFailed{Error: "refused"},
 		}}},
+		{name: "nothing to compact", cut: nothingToCompactCut()},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -279,6 +280,66 @@ func failedCompaction(h *harness, reason string) {
 			CompactionFailed: &conversationv1.ContextCompactionFailed{Error: reason},
 		},
 	})
+}
+
+// nothingToCompactCut is a compaction asked of a conversation too short to
+// summarize.
+func nothingToCompactCut() *conversationv1.ContextCut {
+	return &conversationv1.ContextCut{Cut: &conversationv1.ContextCut_NothingToCompact{
+		NothingToCompact: &conversationv1.ContextNothingToCompact{Detail: "Not enough messages to compact."},
+	}}
+}
+
+func TestACompactionWithNothingToCompactDrawsANeutralMarker(t *testing.T) {
+	// Arrange
+	h := newHarness(t)
+	h.deliverPrompt("turn-1", "/compact")
+
+	// Act
+	h.cut(nothingToCompactCut())
+
+	// Assert
+	separation := h.separationRow().GetSeparation()
+	marker := separation.GetCompactionFailed().GetMarker()
+	if marker.GetNeutral() == nil || marker.GetLabel().GetText() != "nothing to compact" {
+		t.Fatalf("marker = %+v, want a neutral \"nothing to compact\"", marker)
+	}
+	if separation.GetLabel().GetText() != "nothing to compact" || separation.Tokens != nil {
+		t.Fatalf("separation = %+v, want the same label and no tokens", separation)
+	}
+}
+
+func TestACompactionWithNothingToCompactIsRecordedAtInfo(t *testing.T) {
+	// Arrange
+	h := newHarness(t)
+	h.deliverPrompt("turn-1", "/compact")
+
+	// Act
+	h.cut(nothingToCompactCut())
+
+	// Assert
+	if !h.hasRecordWith("info", "daemon.feed.nothing_to_compact", "detail", "Not enough messages to compact.") {
+		t.Fatalf("records = %+v, want the outcome recorded at INFO", h.records())
+	}
+	if h.hasRecord("warn", "daemon.feed.compaction_failed") {
+		t.Fatalf("records = %+v, want no compaction_failed warning", h.records())
+	}
+}
+
+func TestAReplayedCompactionWithNothingToCompactIsRecordedAtDebug(t *testing.T) {
+	// Arrange
+	h := newHarness(t)
+
+	// Act
+	h.replay(historyPage(&conversationv1.HistoryFloor{}, cutEntry(nothingToCompactCut())))
+
+	// Assert
+	if h.separationRow().GetSeparation().GetCompactionFailed().GetMarker().GetNeutral() == nil {
+		t.Fatal("the replayed outcome drew no neutral marker")
+	}
+	if !h.hasRecord("debug", "daemon.feed.nothing_to_compact") || h.hasRecord("info", "daemon.feed.nothing_to_compact") {
+		t.Fatalf("records = %+v, want the replay at DEBUG alone", h.records())
+	}
 }
 
 func TestAFailedCompactionDrawsTheCompactionFailedDivider(t *testing.T) {
