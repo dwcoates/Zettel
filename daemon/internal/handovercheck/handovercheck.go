@@ -110,7 +110,7 @@ type Checker struct {
 	clock clock.Source
 	// killGroup kills a process group whole and waits until it is gone:
 	// killGroup, but in a test of its failure.
-	killGroup func(pid int) error
+	killGroup groupKill
 }
 
 // New answers a checker that runs its commands through COMMAND, each check
@@ -168,10 +168,14 @@ func (e *UnkilledError) Unwrap() error { return e.Err }
 // wait (rollout.DefaultSuccessorReapBound).
 const killedExitBound = 5 * time.Second
 
-// killGroup kills the process group PID leads whole and answers once no live
-// member of it is left, or why one may be.
-func killGroup(pid int) error {
-	return killAndAwait(pid, childgroup.KillGroup, func(pid int) error {
+// groupKill kills the process group PID leads whole, KILLLEADER killing its
+// leader alone, and answers once no live member of it is left, or why one may
+// be.
+type groupKill func(pid int, killLeader func() error) error
+
+// killGroup is production's groupKill.
+func killGroup(pid int, killLeader func() error) error {
+	return killAndAwait(pid, killLeader, childgroup.KillGroup, func(pid int) error {
 		ctx, cancel := context.WithTimeout(context.Background(), killedExitBound)
 		defer cancel()
 		return procgroup.AwaitGone(ctx, pid)
@@ -181,14 +185,22 @@ func killGroup(pid int) error {
 // killAndAwait is killGroup over its kill and its wait. A KILL THAT FAILED IS
 // JUDGED BY WHETHER THE GROUP GOES: childgroup.KillGroup gives up on a group
 // it signalled again and again without waiting between, whose members may all
-// be killed and only waiting for a CPU to exit on.
-func killAndAwait(pid int, kill, awaitGone func(pid int) error) error {
+// be killed and only waiting for a CPU to exit on. THE LEADER IS KILLED BEFORE
+// THE WAIT, as exec's own cancellation does, since a group whose members could
+// not be read was never signalled and the check would wait on it forever.
+func killAndAwait(pid int, killLeader func() error, kill, awaitGone func(pid int) error) error {
 	err := kill(pid)
 	if err == nil || errors.Is(err, os.ErrProcessDone) {
 		return err
 	}
+	leader := killLeader()
+	if errors.Is(leader, os.ErrProcessDone) {
+		// A leader that had ended says nothing of the rest of its group, and
+		// joined below it would read as a group that had.
+		leader = nil
+	}
 	if left := awaitGone(pid); left != nil {
-		return errors.Join(err, left)
+		return errors.Join(err, leader, left)
 	}
 	return nil
 }
@@ -202,9 +214,9 @@ type failedKills struct {
 }
 
 // keeping answers KILL with each of its failures kept.
-func (k *failedKills) keeping(kill func(pid int) error) func(pid int) error {
-	return func(pid int) error {
-		err := kill(pid)
+func (k *failedKills) keeping(kill groupKill) groupKill {
+	return func(pid int, killLeader func() error) error {
+		err := kill(pid, killLeader)
 		if err != nil && !errors.Is(err, os.ErrProcessDone) {
 			k.mu.Lock()
 			defer k.mu.Unlock()
@@ -231,15 +243,7 @@ func (k *failedKills) with(cut error) error {
 func (c *Checker) start(ctx context.Context, dir, name string, args ...string) *exec.Cmd {
 	cmd := c.command(ctx, dir, name, args...)
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
-	cmd.Cancel = func() error {
-		err := c.killGroup(cmd.Process.Pid)
-		if err == nil || errors.Is(err, os.ErrProcessDone) {
-			return err
-		}
-		// A GROUP THAT CANNOT BE READ STILL LOSES ITS LEADER, as exec's own
-		// cancellation does, or the check would wait on it forever.
-		return errors.Join(err, cmd.Process.Kill())
-	}
+	cmd.Cancel = func() error { return c.killGroup(cmd.Process.Pid, cmd.Process.Kill) }
 	return cmd
 }
 

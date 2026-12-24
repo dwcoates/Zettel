@@ -339,7 +339,7 @@ var errUnwanted = errors.New("nobody wants it")
 // says it runs, with KILLGROUP in place of the group kill when given, and
 // cancels it once the build runs. It answers how the check ended and the pipe
 // every process of the build holds open until it is gone.
-func cancelledInItsBuild(t *testing.T, scenario string, killGroup func(int) error) (Verdict, *os.File, error) {
+func cancelledInItsBuild(t *testing.T, scenario string, killGroup groupKill) (Verdict, *os.File, error) {
 	t.Helper()
 	req, _ := request(t)
 	alive, held, err := os.Pipe()
@@ -401,29 +401,37 @@ func TestACancelledCheckEndsWithItsWholeProcessGroup(t *testing.T) {
 }
 
 // TestKillAndAwait covers how a group kill ends: after a kill that failed the
-// group is waited for, and only one still there after that is left unkilled.
+// group's leader is killed and the group waited for, in that order, and only one
+// still there after that is left unkilled.
 func TestKillAndAwait(t *testing.T) {
 	outlived := errors.New("group 7 still had live members after 64 kills")
 	stuck := errors.New("await member 7: deadline exceeded")
 	tests := []struct {
 		name   string
 		kill   error
+		leader error
 		await  error
-		awaits int
+		steps  []string
 		want   []error
 	}{
-		{name: "the group is gone at its kill"},
-		{name: "the group had ended already", kill: os.ErrProcessDone, want: []error{os.ErrProcessDone}},
-		{name: "the group's exits come after its kills", kill: outlived, awaits: 1},
-		{name: "the group never goes", kill: outlived, await: stuck, awaits: 1, want: []error{outlived, stuck}},
+		{name: "the group is gone at its kill", steps: []string{"group"}},
+		{name: "the group had ended already", kill: os.ErrProcessDone, steps: []string{"group"}, want: []error{os.ErrProcessDone}},
+		{name: "the group's exits come after its kills", kill: outlived, steps: []string{"group", "leader", "wait"}},
+		{name: "the group never goes", kill: outlived, await: stuck, steps: []string{"group", "leader", "wait"}, want: []error{outlived, stuck}},
+		{name: "the group never goes though its leader had ended", kill: outlived, leader: os.ErrProcessDone, await: stuck, steps: []string{"group", "leader", "wait"}, want: []error{outlived, stuck}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			// Arrange
-			awaits := 0
+			var steps []string
+			step := func(name string, answer error) error {
+				steps = append(steps, name)
+				return answer
+			}
 
 			// Act
-			got := killAndAwait(7, func(int) error { return tt.kill }, func(int) error { awaits++; return tt.await })
+			got := killAndAwait(7, func() error { return step("leader", tt.leader) },
+				func(int) error { return step("group", tt.kill) }, func(int) error { return step("wait", tt.await) })
 
 			// Assert
 			if (got == nil) != (len(tt.want) == 0) {
@@ -434,8 +442,11 @@ func TestKillAndAwait(t *testing.T) {
 					t.Errorf("killAndAwait = %v, want it to hold %v", got, want)
 				}
 			}
-			if awaits != tt.awaits {
-				t.Errorf("waited %d times, want %d", awaits, tt.awaits)
+			if errors.Is(got, os.ErrProcessDone) != errors.Is(tt.kill, os.ErrProcessDone) {
+				t.Errorf("killAndAwait = %v, which must say the group had ended only when its kill did", got)
+			}
+			if !slices.Equal(steps, tt.steps) {
+				t.Errorf("steps = %v, want %v", steps, tt.steps)
 			}
 		})
 	}
@@ -447,13 +458,16 @@ func TestKillAndAwait(t *testing.T) {
 func TestACheckWhoseGroupCannotBeKilledStillEnds(t *testing.T) {
 	// Arrange
 	refused := errors.New("list the group: operation not permitted")
+	stuck := errors.New("await member 7: operation not permitted")
 
 	// Act
-	v, _, err := cancelledInItsBuild(t, "hang saying so", func(int) error { return refused })
+	v, _, err := cancelledInItsBuild(t, "hang saying so", func(pid int, killLeader func() error) error {
+		return killAndAwait(pid, killLeader, func(int) error { return refused }, func(int) error { return stuck })
+	})
 
 	// Assert
 	var unkilled *UnkilledError
-	if !errors.Is(err, errUnwanted) || !errors.As(err, &unkilled) || !errors.Is(unkilled, refused) || v != (Verdict{}) {
+	if !errors.Is(err, errUnwanted) || !errors.As(err, &unkilled) || !errors.Is(unkilled, refused) || !errors.Is(unkilled, stuck) || v != (Verdict{}) {
 		t.Fatalf("Check = %+v, %v; want the cancellation and the failed kill as an error and no verdict", v, err)
 	}
 }
