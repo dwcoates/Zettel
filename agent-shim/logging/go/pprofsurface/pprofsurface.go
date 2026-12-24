@@ -10,6 +10,7 @@
 package pprofsurface
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"net"
@@ -43,7 +44,10 @@ type Surface struct {
 	// miss the signal — which is what lets a doomed boot hold the surface open
 	// until it has actually been profiled rather than for a hopeful interval.
 	served     chan struct{}
-	serverOnce sync.Once
+	servedOnce sync.Once
+	// answering holds each connection whose request a handler has finished
+	// and whose response may still be on its way to the socket.
+	answering sync.Map
 }
 
 // Open binds the profiling surface described by addr.
@@ -102,19 +106,43 @@ func newSurface(network, address string, listener net.Listener) *Surface {
 	// registers on the default mux as a side effect, and a process that
 	// serves anything else off that mux would publish profiles it never
 	// mounted.
-	s.server = &http.Server{Handler: s.recordServed(Handler()), ReadHeaderTimeout: 10 * time.Second}
+	s.server = &http.Server{
+		Handler:           s.recordAnswering(Handler()),
+		ReadHeaderTimeout: 10 * time.Second,
+		ConnContext:       func(ctx context.Context, c net.Conn) context.Context { return context.WithValue(ctx, connKey{}, c) },
+		ConnState:         s.recordServed,
+	}
 	return s
 }
 
-// recordServed closes the served channel after the first answered request.
-func (s *Surface) recordServed(next http.Handler) http.Handler {
+// connKey is the request context's key for its connection.
+type connKey struct{}
+
+// recordAnswering marks a request's connection once its handler finished.
+func (s *Surface) recordAnswering(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		next.ServeHTTP(w, r)
-		s.serverOnce.Do(func() { close(s.served) })
+		s.answering.Store(r.Context().Value(connKey{}), nil)
 	})
 }
 
-// Served is closed once the surface has answered a request. An unopened
+// recordServed closes the served channel after the first answered request.
+//
+// THE CONNECTION SAYS WHEN, NOT THE HANDLER: net/http writes the end of a
+// response only after its handler returned, and then moves the connection to
+// idle or closes it. A process that exits on Served closes every connection,
+// so a signal at the handler's return cut the very profile it waited for.
+func (s *Surface) recordServed(c net.Conn, state http.ConnState) {
+	if state != http.StateIdle && state != http.StateClosed {
+		return
+	}
+	if _, answered := s.answering.LoadAndDelete(c); answered {
+		s.servedOnce.Do(func() { close(s.served) })
+	}
+}
+
+// Served is closed once the surface has answered a request, its whole response
+// written. An unopened
 // surface never serves anything, so it reports a channel that never closes.
 func (s *Surface) Served() <-chan struct{} {
 	if s == nil {

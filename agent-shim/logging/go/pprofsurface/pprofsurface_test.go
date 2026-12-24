@@ -143,8 +143,78 @@ func TestServedClosesOnceTheSurfaceAnsweredARequest(t *testing.T) {
 	}
 	closeOrFail(t, response.Body)
 
-	// Assert. The response was fully read, so the handler has returned.
+	// Assert.
 	<-surface.Served()
+}
+
+func TestAWaitOnServedNeverCutsTheResponseItWaitedFor(t *testing.T) {
+	// Arrange. The surface closes the moment it says it served, as a process
+	// that exits on that signal does.
+	surface, err := Open("127.0.0.1:0")
+	if err != nil {
+		t.Fatalf("Open = %v, want a bound surface", err)
+	}
+	client := serve(t, surface)
+	closed := make(chan error, 1)
+	go func() {
+		<-surface.Served()
+		closed <- surface.server.Close()
+	}()
+
+	// Act.
+	response, err := client.Get("http://" + surface.Address() + Path)
+	if err != nil {
+		t.Fatalf("GET %s: %v", Path, err)
+	}
+	defer closeOrFail(t, response.Body)
+	body, err := io.ReadAll(response.Body)
+
+	// Assert.
+	if err != nil || !strings.Contains(string(body), "</html>") {
+		t.Fatalf("the answer = %d bytes, %v; want the whole page", len(body), err)
+	}
+	if err := <-closed; err != nil {
+		t.Fatalf("close the server: %v", err)
+	}
+}
+
+func TestAFinishedHandlerIsNotYetServed(t *testing.T) {
+	// Arrange. A connection whose handler returned, its response unwritten.
+	surface, err := Open("127.0.0.1:0")
+	if err != nil {
+		t.Fatalf("Open = %v, want a bound surface", err)
+	}
+	serve(t, surface)
+	conn, other := net.Pipe()
+	defer closeOrFail(t, conn)
+	defer closeOrFail(t, other)
+	surface.answering.Store(net.Conn(conn), nil)
+
+	steps := []struct {
+		name   string
+		conn   net.Conn
+		state  http.ConnState
+		served bool
+	}{
+		{name: "its connection still answers", conn: conn, state: http.StateActive},
+		{name: "another connection ends", conn: other, state: http.StateClosed},
+		{name: "its connection is done with it", conn: conn, state: http.StateIdle, served: true},
+	}
+	for _, step := range steps {
+		// Act.
+		surface.recordServed(step.conn, step.state)
+
+		// Assert.
+		served := false
+		select {
+		case <-surface.Served():
+			served = true
+		default:
+		}
+		if served != step.served {
+			t.Fatalf("%s: served = %t, want %t", step.name, served, step.served)
+		}
+	}
 }
 
 func TestOpenRestrictsAUnixSocketToItsOwner(t *testing.T) {
