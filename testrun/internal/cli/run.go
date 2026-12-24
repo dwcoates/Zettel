@@ -134,6 +134,22 @@ func asked(a Args, req *testrunv1.TestRunRequest, selected []roster.Suite) strin
 	return "the suites its arguments select"
 }
 
+// Abort ends a run that stops before Run reads what it was asked, as aborted
+// does.
+func Abort(log *run.Log, ev *events.Emitter, a Args, format string, args ...any) int {
+	return aborted(log, ev, asked(a, nil, nil), format, args...)
+}
+
+// aborted ends a run that stops before it plans: the failure is logged and
+// stated as the run's last event (testrun.v1.TestRunAborted), so no run leaves
+// its caller without its end. It answers the run's exit status.
+func aborted(log *run.Log, ev *events.Emitter, selection, format string, args ...any) int {
+	detail := fmt.Sprintf(format, args...)
+	log.Errorf("%s", detail)
+	ev.Aborted(selection, detail)
+	return 1
+}
+
 // Run executes `testrun run` and returns the process exit status.
 func Run(ctx context.Context, d Deps, a Args) int {
 	log := d.Log
@@ -143,14 +159,8 @@ func Run(ctx context.Context, d Deps, a Args) int {
 	}
 	var req *testrunv1.TestRunRequest
 	var selected []roster.Suite
-	// abort ends a run that stops before it plans: the failure is logged and
-	// stated as the run's one event (testrun.v1.TestRunAborted), so no run
-	// leaves its caller without its end.
 	abort := func(format string, args ...any) int {
-		detail := fmt.Sprintf(format, args...)
-		log.Errorf("%s", detail)
-		ev.Aborted(asked(a, req, selected), detail)
-		return 1
+		return aborted(log, ev, asked(a, req, selected), format, args...)
 	}
 	// EVERY SUITE DECLARES ITS INPUTS, or why it never can: a roster that
 	// does not is refused before anything runs (roster.Check).
@@ -893,10 +903,7 @@ func prune(d Deps, ev *events.Emitter, req *testrunv1.TestRunRequest, moduleRoot
 		ev.Refused(err.Error())
 		return nil, 1
 	case err != nil:
-		detail := fmt.Sprintf("the rerun could not list the cases the tree holds: %v", err)
-		d.Log.Errorf("%s", detail)
-		ev.Aborted(selection.Describe(req), detail)
-		return nil, 1
+		return nil, aborted(d.Log, ev, selection.Describe(req), "the rerun could not list the cases the tree holds: %v", err)
 	}
 	if len(dropped) > 0 {
 		cases := make([]*testrunv1.TestRunDroppedCase, len(dropped))

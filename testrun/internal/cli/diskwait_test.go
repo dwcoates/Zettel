@@ -68,12 +68,3 @@ func TestDiskWaitStatesTheWaitAndItsEnd(t *testing.T) {
 		})
 	}
 }
-
-func TestDiskWaitNeedsNoReader(t *testing.T) {
-	// Arrange: a run whose caller reads no events.
-	d := &DiskWait{Now: time.Now}
-
-	// Act, Assert: neither panics.
-	d.Waiting(ramdisk.SeatWait{Why: seats.Full})
-	d.Ended(nil)
-}

@@ -18,6 +18,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"maps"
 	"net/http"
 	"os"
@@ -218,30 +219,9 @@ func runnerCmd(argv []string) int {
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 	runner.CancelOnLifeline(gone, cancel)
-	// THE RUN'S ROOT LIVES ON A RAM DISK on macOS (ramdisk), so the SQLite
-	// files and everything else the suites write never reach the SSD the
-	// owner's live store shares; a RAM disk that cannot be made falls back to
-	// the disk, saying so.
-	module, err := filepath.Abs(args.Module)
-	if err != nil {
-		log.Errorf("resolve the module root %s: %v", args.Module, err)
-		return 1
-	}
-	// THE RUN'S RANK orders both of the host's shares it waits for: its RAM
-	// disk's memory seat and its units' core seats (cores.Rank).
-	rank, err := cores.Rank(os.Getenv)
-	if err != nil {
-		log.Errorf("rank the run for the host's memory and cores: %v", err)
-		return runner.Finish(1, gone, func() error { return nil })
-	}
-	size, err := cli.DiskSizeMiB(args)
-	if err != nil {
-		// The run refuses the request itself once it reads it (cli.Run).
-		log.Infof("the run's RAM disk takes its full size, because the size its selection needs could not be told: %v", err)
-	}
-	// THE EVENTS OPEN BEFORE THE RAM DISK IS TAKEN, so a run that waits for one
-	// says so: it plans nothing until then.
-	var emitter *events.Emitter
+	// THE EVENTS OPEN FIRST, so whatever stops the run before it plans is stated
+	// on them, and so is a wait for a RAM disk: the run plans nothing until then.
+	emitter := events.New(io.Discard, log)
 	if args.EventsFD > 0 {
 		stream, err := eventsStream(args.EventsFD)
 		if err != nil {
@@ -251,6 +231,25 @@ func runnerCmd(argv []string) int {
 		defer stream.Close()
 		emitter = events.New(stream, log)
 	}
+	module, err := filepath.Abs(args.Module)
+	if err != nil {
+		return runner.Finish(cli.Abort(log, emitter, args, "resolve the module root %s: %v", args.Module, err), gone, func() error { return nil })
+	}
+	// THE RUN'S RANK orders both of the host's shares it waits for: its RAM
+	// disk's memory seat and its units' core seats (cores.Rank).
+	rank, err := cores.Rank(os.Getenv)
+	if err != nil {
+		return runner.Finish(cli.Abort(log, emitter, args, "rank the run for the host's memory and cores: %v", err), gone, func() error { return nil })
+	}
+	size, err := cli.DiskSizeMiB(args)
+	if err != nil {
+		// The run refuses the request itself once it reads it (cli.Run).
+		log.Infof("the run's RAM disk takes its full size, because the size its selection needs could not be told: %v", err)
+	}
+	// THE RUN'S ROOT LIVES ON A RAM DISK on macOS (ramdisk), so the SQLite
+	// files and everything else the suites write never reach the SSD the
+	// owner's live store shares; a RAM disk that cannot be made falls back to
+	// the disk, saying so.
 	parent, prefix, release := runParent(ctx, cancel, log, module, runner, &cli.DiskWait{Events: emitter, Now: time.Now}, rank, size)
 	if ctx.Err() != nil {
 		// CUT BEFORE IT RAN: nothing is planned or run for a caller that is
@@ -259,8 +258,7 @@ func runnerCmd(argv []string) int {
 	}
 	histPath, err := history.DefaultPath(cli.RunConditions(prefix))
 	if err != nil {
-		log.Errorf("%v", err)
-		return runner.Finish(1, gone, release)
+		return runner.Finish(cli.Abort(log, emitter, args, "%v", err), gone, release)
 	}
 	code := runRooted(ctx, log, args, self, histPath, parent, prefix, runner, emitter, rank)
 	return runner.Finish(code, gone, release)
@@ -289,17 +287,16 @@ func wardenCmd(argv []string) int {
 // runRooted runs in a fresh temp root under parent and removes it after,
 // once every process of the run is reaped.
 func runRooted(ctx context.Context, log *run.Log, args cli.Args, self, histPath, parent string, prefix []string, runner *life.Runner, emitter *events.Emitter, rank int) int {
+	aborted := func(format string, a ...any) int { return cli.Abort(log, emitter, args, format, a...) }
 	// THE RUN LIVES IN ITS OWN TEMP ROOT, and so does each unit under it
 	// (run.OSExec). TMPDIR moves to the root, so even planning's
 	// `go list`/`vitest list` write nothing in the user's temp directory.
 	root, err := os.MkdirTemp(parent, "tr-")
 	if err != nil {
-		log.Errorf("create the run's temp root: %v", err)
-		return 1
+		return aborted("create the run's temp root: %v", err)
 	}
 	if err := runner.Root(root); err != nil {
-		log.Errorf("%v", err)
-		return 1
+		return aborted("%v", err)
 	}
 	code := runIn(ctx, log, args, self, histPath, root, prefix, emitter, rank)
 	// NOTHING OF THE RUN OUTLIVES IT: a unit's leftover (a test daemon, its
@@ -427,28 +424,26 @@ func investigate(log *run.Log, m ramdisk.Manager, module string, trouble *ramdis
 }
 
 func runIn(ctx context.Context, log *run.Log, args cli.Args, self, histPath, root string, prefix []string, emitter *events.Emitter, rank int) (code int) {
+	// aborted ends the run before it plans, saying why on its events.
+	aborted := func(format string, a ...any) int { return cli.Abort(log, emitter, args, format, a...) }
 	// THE PUSH'S TARGET LEAVES THE ENVIRONMENT before any unit starts, so a
 	// test that runs testrun again never pushes into the owner's store.
 	metricsTarget, err := testtimes.TakeTarget()
 	if err != nil {
-		log.Errorf("%v", err)
-		return 1
+		return aborted("%v", err)
 	}
 	if err := os.Setenv("TMPDIR", root); err != nil {
-		log.Errorf("point TMPDIR at the run's temp root %s: %v", root, err)
-		return 1
+		return aborted("point TMPDIR at the run's temp root %s: %v", root, err)
 	}
 	for name, dir := range cli.RunArtifactsEnv(os.Getenv(ramdisk.EnvRunLog), os.Getenv) {
 		if err := os.Setenv(name, dir); err != nil {
-			log.Errorf("point %s at the run's artifacts %s: %v", name, dir, err)
-			return 1
+			return aborted("point %s at the run's artifacts %s: %v", name, dir, err)
 		}
 		log.Infof("a failing test's whole logs are kept under %s (%s)", dir, name)
 	}
 	work, err := os.MkdirTemp(root, "work-")
 	if err != nil {
-		log.Errorf("create the run's scratch directory: %v", err)
-		return 1
+		return aborted("create the run's scratch directory: %v", err)
 	}
 	// THE HOST'S CORE BUDGET (package cores): this run and every other on
 	// the host hold their units' cores from one pool of seats, and the run
@@ -456,25 +451,21 @@ func runIn(ctx context.Context, log *run.Log, args cli.Args, self, histPath, roo
 	// refused before it could wait on its own ancestor's seats, and every
 	// unit this run starts is marked so a run inside it is refused in turn.
 	if err := cores.Check(os.Getenv); err != nil {
-		log.Errorf("%v", err)
-		return 1
+		return aborted("%v", err)
 	}
 	plan, err := cores.PlanFor(os.Getenv, runtime.NumCPU(), cores.DefaultDir, filepath.Join(work, "cores"))
 	if err != nil {
-		log.Errorf("size the run: %v", err)
-		return 1
+		return aborted("size the run: %v", err)
 	}
 	slots := plan.Budget
 	if err := os.Setenv(cores.NestedEnv, strconv.Itoa(os.Getpid())); err != nil {
-		log.Errorf("mark the run's units as holding core seats (%s): %v", cores.NestedEnv, err)
-		return 1
+		return aborted("mark the run's units as holding core seats (%s): %v", cores.NestedEnv, err)
 	}
 	if plan.Governed {
 		log.Infof("core budget: up to %d seats of the host's %d cores, shared by every test run on the host through %s; the CPU governor holds %s; this run ranks %d", slots, runtime.NumCPU(), cores.DefaultDir, cores.LimitsSaid(), rank)
 	} else {
 		if err := os.MkdirAll(plan.Dir, 0o755); err != nil {
-			log.Errorf("create the ungoverned run's own core pool %s: %v", plan.Dir, err)
-			return 1
+			return aborted("create the ungoverned run's own core pool %s: %v", plan.Dir, err)
 		}
 		log.Infof("core budget: the whole host, %d seats for its %d cores at %.0f cores a seat, from this run's own pool %s, with no CPU governor: a queue bypass holder's run (%s); this run ranks %d", slots, runtime.NumCPU(), cores.UngovernedSeatCores, plan.Dir, cores.UngovernedEnv, rank)
 	}
@@ -483,31 +474,26 @@ func runIn(ctx context.Context, log *run.Log, args cli.Args, self, histPath, roo
 	// limits (gocache.Guard).
 	goCacheDir, err := gocache.Dir(os.Environ())
 	if err != nil {
-		log.Errorf("%v", err)
-		return 1
+		return aborted("%v", err)
 	}
 	// THE HOST'S CORE SEATS, taken before planning: the planning's `go list`
 	// holds one as a unit does (reuse.HeldGoList).
 	host := cores.NewHost(plan.Dir, slots, rank, os.Getpid(), log)
 	reuseDeps, err := reuse.HostDeps(args.Module, self, work, &host, log)
 	if err != nil {
-		log.Errorf("%v", err)
-		return 1
+		return aborted("%v", err)
 	}
 	// What git ignores, for the suites whose tests read sources alone.
 	ignoredList := filepath.Join(work, "ignored.json")
 	if err := testenv.WriteIgnored(ignoredList, testenv.IgnoredList{Repo: reuseDeps.Repo, Ignored: reuseDeps.Ignored}); err != nil {
-		log.Errorf("%v", err)
-		return 1
+		return aborted("%v", err)
 	}
 	ctx, stop := signal.NotifyContext(ctx, syscall.SIGINT, syscall.SIGTERM)
 	defer stop()
-	if emitter != nil {
-		host.WaitingForCPU = func(id string, state cores.CPUState) {
-			emitter.WaitingForCPU(id, state.BusyPercent, state.CapPercent)
-		}
-		host.CPUWaitEnded = emitter.CPUWaitEnded
+	host.WaitingForCPU = func(id string, state cores.CPUState) {
+		emitter.WaitingForCPU(id, state.BusyPercent, state.CapPercent)
 	}
+	host.CPUWaitEnded = emitter.CPUWaitEnded
 	// THE CPU GOVERNOR (cores.Governor): every run offers to govern the
 	// host's tests, and the first to hold the role does until it exits.
 	ticker := time.NewTicker(cores.Tick)
@@ -523,23 +509,20 @@ func runIn(ctx context.Context, log *run.Log, args cli.Args, self, histPath, roo
 	if plan.Governed {
 		zettel, err := zettelhome.Resolve()
 		if err != nil {
-			log.Errorf("find the CPU governor's switch: %v", err)
-			return 1
+			return aborted("find the CPU governor's switch: %v", err)
 		}
 		// The tests' own CPU: every process carrying the mark this run, and
 		// every other, sets on its units (cores.TestsCPU).
 		marked, err := proctable.NewMarked(cores.NestedEnv)
 		if err != nil {
-			log.Errorf("read the tests' own CPU for the CPU governor: %v", err)
-			return 1
+			return aborted("read the tests' own CPU for the CPU governor: %v", err)
 		}
 		testsCPU := &cores.TestsCPU{Scan: marked.Scan}
 		// Each unit's own CPU, by the tag the runner sets on every unit
 		// (cores.UnitEnv), so the governor counts a just-started unit once.
 		unitMarked, err := proctable.NewMarked(cores.UnitEnv)
 		if err != nil {
-			log.Errorf("read each unit's own CPU for the CPU governor: %v", err)
-			return 1
+			return aborted("read each unit's own CPU for the CPU governor: %v", err)
 		}
 		unitsCPU := &cores.TestsCPU{Scan: unitMarked.Scan}
 		// The host's power, which sets the governor's limits (cores.Limits).
@@ -556,8 +539,7 @@ func runIn(ctx context.Context, log *run.Log, args cli.Args, self, histPath, roo
 	// unit's time limit is decided by it.
 	meterMarked, err := proctable.NewMarked(cores.UnitEnv)
 	if err != nil {
-		log.Errorf("read the units' CPU for their time limits: %v", err)
-		return 1
+		return aborted("read the units' CPU for their time limits: %v", err)
 	}
 	meterTicks := time.NewTicker(cores.Tick)
 	defer meterTicks.Stop()
@@ -566,8 +548,7 @@ func runIn(ctx context.Context, log *run.Log, args cli.Args, self, histPath, roo
 	if metricsTarget.Enabled() {
 		tagged, err := proctable.NewMarked(cores.UnitEnv)
 		if err != nil {
-			log.Errorf("read the units' CPU for each test's share: %v", err)
-			return 1
+			return aborted("read the units' CPU for each test's share: %v", err)
 		}
 		cpuTicks := time.NewTicker(cputime.Every)
 		defer cpuTicks.Stop()
