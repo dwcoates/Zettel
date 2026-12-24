@@ -2284,7 +2284,10 @@ workspace.
 ## A dead vendor query is restarted by the daemon
 
 Nothing in the shim restarts a vendor query it lost (a crash, an EOF), and
-every StartTurn after it is refused `query_dead`. So the session watcher tells
+every StartTurn after it is refused `query_dead`; a query the shim is only
+replacing is waited for there, never refused. The prompt refused so is held
+under the reconnect hold, its row taken back
+(`promptqueue.ErrShimQueryDead`). So the session watcher tells
 the lifecycle sink `OnQueryDied` (after the turn ends the death closed), and
 the sink asks the bounce registry for a shim replacement
 (`rollout.ReasonQueryDied`, unforced: the death ended every turn and live item,
@@ -2387,7 +2390,7 @@ Design record `docs/protobuf-design/vendor-start-resilience.md`.
   `conversation_owned`) stops at once. The faults are `vendor_start_retrying`
   (replaced per attempt), `vendor_start_rejected` and `vendor_start_failed`.
 - **A PROMPT WAITS FOR THE SESSION.** A submission to a shim with no started
-  session, and a StartTurn the shim refuses `no_session`, are held under the
+  session, and a StartTurn the shim refuses `no_session` or `query_dead`, are held under the
   reconnect hold; every session-up edge (`FleetDeps.SessionsUp`, and the boot
   after it restores the holds) releases them. A failed bring-up drops nothing.
 - **RESTART HAS ONE MODE.** `RestartWorkspace` ends the vendor-start run, force-

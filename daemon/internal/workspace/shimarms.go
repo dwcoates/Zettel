@@ -26,6 +26,10 @@ const (
 	ArmShimNothingRunning = "nothing_running"
 	// ArmShimNoSession is a shim verb against a session that is not up.
 	ArmShimNoSession = "no_session"
+	// ArmShimQueryDead is StartTurnFailure.query_dead: the session's vendor
+	// query is gone for good and the daemon restarts the session for it. The
+	// queue holds the prompt for that (promptqueue.ErrShimQueryDead).
+	ArmShimQueryDead = "query_dead"
 	// ArmShimEffortNotLanded is SetSessionEffortFailure.not_landed: the change
 	// waited for the turn's end and a later one, or a stand-down, came first.
 	// Nobody refused the level.
@@ -146,7 +150,9 @@ func refusedNoSession(err error) bool {
 
 // Is matches promptqueue.ErrShimHasNoSession for a StartTurn the shim refused
 // because it holds no session: the queue holds that prompt under the
-// reconnect hold rather than retiring it. It matches promptqueue.ErrAskOpen
+// reconnect hold rather than retiring it, and promptqueue.ErrShimQueryDead for
+// one refused because its vendor query is dead, held the same way until the
+// daemon has restarted the session. It matches promptqueue.ErrAskOpen
 // for a join the shim refused because an ask blocks the vendor: the queue
 // keeps that prompt held for the running turn's end, and
 // promptqueue.ErrNoTurnToJoin for a join the shim refused because no turn is
@@ -160,6 +166,8 @@ func (r *ShimRefusal) Is(target error) bool {
 	switch target {
 	case promptqueue.ErrShimHasNoSession:
 		return r.Arm == ArmShimNoSession
+	case promptqueue.ErrShimQueryDead:
+		return r.Arm == ArmShimQueryDead
 	case promptqueue.ErrAskOpen:
 		return r.Arm == ArmShimAskOpen
 	case promptqueue.ErrNoTurnToJoin:

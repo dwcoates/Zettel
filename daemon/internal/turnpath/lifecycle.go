@@ -441,7 +441,8 @@ func (s *lifecycleSink) OnConversationAnnouncedFresh(ws ids.WorkspaceID, vendorS
 
 // OnQueryDied restarts a session whose vendor query died. Nothing in the shim
 // restarts a query it lost, so without this every prompt is refused
-// `query_dead` for as long as the shim lives (2026-09-30: a crashed vendor
+// `query_dead`, and held for a session that never comes up, for as long as the
+// shim lives (2026-09-30: a crashed vendor
 // left `puzzle-analysis-visuals` refusing one prompt every 10s for an hour).
 // The shim is REPLACED through the bounce registry, whose relaunch resumes the
 // session -- a cold gate included -- and delivers what was held meanwhile.

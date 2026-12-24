@@ -406,7 +406,7 @@ func startTurnArm(failure *shimv1.StartTurnFailure) string {
 	case failure.GetVendorRefused() != nil:
 		return "vendor_refused"
 	case failure.GetQueryDead() != nil:
-		return "query_dead"
+		return ArmShimQueryDead
 	case failure.GetAskOpen() != nil:
 		return ArmShimAskOpen
 	case failure.GetPromptRecorded() != nil:

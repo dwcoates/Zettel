@@ -914,6 +914,82 @@ func TestADeliveryTheDaemonStoodTheShimDownUnderHoldsThePrompt(t *testing.T) {
 	})
 }
 
+// errShimQueryDead is the sender's refusal of a StartTurn by a shim whose
+// vendor query is gone, as the workspace sender's typed refusal answers it.
+var errShimQueryDead = fmt.Errorf("shim StartTurn refused: query_dead: %w", ErrShimQueryDead)
+
+// A DELIVERY REFUSED FOR A DEAD VENDOR QUERY IS HELD, never lost: the daemon
+// restarts the session for the death, and its coming up delivers the prompt.
+func TestADeliveryRefusedForADeadVendorQueryHoldsThePrompt(t *testing.T) {
+	// Arrange
+	h := newHarness(t)
+	h.sender.startErr = errShimQueryDead
+
+	// Act
+	got, err := h.q.Submit(context.Background(), submission("t1", "hello"))
+
+	// Assert
+	t.Run("the prompt is held under the reconnect hold", func(t *testing.T) {
+		if err != nil || got.Held == nil || *got.Held != wsm.HoldReconnect {
+			t.Fatalf("Submit = (%+v, %v), want the prompt held under the reconnect hold", got, err)
+		}
+	})
+	t.Run("the mirrored row is taken down", func(t *testing.T) {
+		if rows := h.feed.retiredPrompts(); len(rows) != 1 || rows[0] != "t1" {
+			t.Fatalf("retired prompt rows = %v, want t1's mirrored row taken down", rows)
+		}
+	})
+	t.Run("the hold is recorded at info with its cause, and nothing at error", func(t *testing.T) {
+		record, ok := dlog.FindRecord(h.log.Records(), dlog.RecordQuery{
+			Level: "info", Operation: opDeliver,
+			Message: "the session's vendor query is dead; the prompt is held until the restarted session comes up",
+		})
+		if !ok || record.Context["cause"] != errShimQueryDead.Error() {
+			t.Fatalf("records = %+v, want the dead query's hold recorded at info with its cause", h.log.Records())
+		}
+		for _, r := range h.log.Records() {
+			if r.Level == "error" {
+				t.Fatalf("a prompt held for the restarted session was recorded at error: %+v", r)
+			}
+		}
+	})
+}
+
+func TestAQueryDeadRefusalOfAShimBeingStoodDownIsRecordedAsTheStandDown(t *testing.T) {
+	// Arrange
+	h := newHarness(t)
+	h.sender.startErr = fmt.Errorf("%w: %w", ErrShimStoodDown, errShimQueryDead)
+
+	// Act
+	_, _ = h.q.Submit(context.Background(), submission("t1", "hello"))
+
+	// Assert
+	if _, ok := dlog.FindRecord(h.log.Records(), dlog.RecordQuery{
+		Level: "info", Operation: opDeliver,
+		Message: "this daemon stood the shim down under the delivery; the prompt is held until the session comes up again",
+	}); !ok {
+		t.Fatalf("records = %+v, want the hold recorded as the stand-down's", h.log.Records())
+	}
+}
+
+func TestTheRestartedSessionDeliversThePromptADeadVendorQueryRefused(t *testing.T) {
+	// Arrange
+	h := newHarness(t)
+	h.sender.startErr = errShimQueryDead
+	if _, err := h.q.Submit(context.Background(), submission("t1", "hello")); err != nil {
+		t.Fatalf("Submit: %v", err)
+	}
+	h.sender.startErr = nil
+
+	// Act
+	h.q.ReleaseReconnectHolds("ws-1")
+
+	// Assert
+	if got := h.sender.turns; len(got) != 1 || got[0] != "t1" {
+		t.Fatalf("started turns = %v, want t1 delivered to the restarted session", got)
+	}
+}
+
 // errNotWatched is the sender's answer for a StartTurn it would not send
 // because no watch stood to see the turn, as the workspace sender maps it.
 var errNotWatched = fmt.Errorf("%w: no watcher stands for turn \"t1\"", ErrSessionNotWatched)
@@ -1011,7 +1087,7 @@ func TestANoSessionRefusalOfAHeldPromptKeepsItHeld(t *testing.T) {
 func TestAnOrdinaryStartTurnRefusalIsStillSurfaced(t *testing.T) {
 	// Arrange
 	h := newHarness(t)
-	h.sender.startErr = errors.New("shim StartTurn refused: query_dead")
+	h.sender.startErr = errors.New("shim StartTurn refused: vendor_refused")
 
 	// Act
 	_, err := h.q.Submit(context.Background(), submission("t1", "hello"))

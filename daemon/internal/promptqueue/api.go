@@ -93,6 +93,15 @@ var (
 	// prompt was delivered and answered when it was first sent, so the entry is
 	// retired as delivered and its turn closed; nothing is started.
 	ErrPromptRecorded = errors.New("promptqueue: the vendor already recorded the turn's prompt")
+	// ErrShimQueryDead is the SHIM's own refusal of a delivery because its
+	// vendor query is gone for good (StartTurnFailure.query_dead): a query only
+	// being replaced is waited for inside the shim. Nothing in the shim brings
+	// a lost query back, so the daemon restarts the session for the death
+	// (daemon/AGENTS.md, "A dead vendor query is restarted by the daemon"). The
+	// sender's typed refusal answers errors.Is against it, and like a
+	// no_session refusal it is HELD under the reconnect hold, which the
+	// restarted session's coming up releases.
+	ErrShimQueryDead = errors.New("promptqueue: the shim's vendor query is dead")
 	// ErrShimDied is a delivery that failed because the shim DIED under it:
 	// the session read live when the prompt arrived, and the shim was gone
 	// by the time StartTurn reached it. The sender's error answers errors.Is
