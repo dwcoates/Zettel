@@ -69,7 +69,7 @@ import { Code, ConnectError, type ConnectRouter } from "@connectrpc/connect";
 import { connectNodeAdapter } from "@connectrpc/connect-node";
 import { unlinkSync } from "node:fs";
 import http from "node:http";
-import { isLostBashTerminal } from "../../src/convert/detached.js";
+import { isBashTerminal, isLostBashTerminal } from "../../src/convert/detached.js";
 import { conversationv1, storev1 } from "../../src/proto.js";
 import { failWritesAfterHangUp } from "../../src/service/hang-up.js";
 
@@ -296,7 +296,7 @@ export interface FakeStoreOptions {
 function endsBashRun(row: storev1.StoreAgentBash): boolean {
   const frame = row.frame;
   if (frame === undefined) return false;
-  return (frame.result.case === "success" || frame.result.case === "failure") && !isLostBashTerminal(frame);
+  return isBashTerminal(frame) && !isLostBashTerminal(frame);
 }
 
 /** How the fake ends a run's watch its close cut before the run's terminal. */

@@ -24,6 +24,7 @@ import {
   detachableKind,
   detachedWorkKind,
   isAgentTaskType,
+  isBashTerminal,
   isLostBashTerminal,
   taskKindOf,
   TASK_KIND_CAPACITY,
@@ -83,7 +84,7 @@ describe("wentSilent", () => {
   });
 });
 
-describe("isLostBashTerminal", () => {
+describe("a shell run's terminal", () => {
   /** A run's terminal whose outcome is `outcome`. */
   const settled = (outcome: conversationv1.AgentBashSuccess["outcome"]): conversationv1.AgentBash =>
     create(conversationv1.AgentBashSchema, {
@@ -93,24 +94,35 @@ describe("isLostBashTerminal", () => {
     settled({ case: "interrupted", value: create(conversationv1.AgentBashInterruptedSchema, { cause }) });
 
   it.each([
-    { name: "LOST", frame: interrupted({ case: "lost", value: wentSilent() }), want: true },
+    { name: "LOST", frame: interrupted({ case: "lost", value: wentSilent() }), terminal: true, lost: true },
     {
       name: "a person's stop",
       frame: interrupted({ case: "byUser", value: create(conversationv1.AgentBashInterruptedByUserSchema, {}) }),
-      want: false,
+      terminal: true,
+      lost: false,
     },
     {
       name: "a completion",
       frame: settled({ case: "completed", value: create(conversationv1.AgentBashCompletedSchema, {}) }),
-      want: false,
+      terminal: true,
+      lost: false,
+    },
+    {
+      name: "a failure",
+      frame: create(conversationv1.AgentBashSchema, {
+        result: { case: "failure", value: create(conversationv1.AgentBashFailureSchema, {}) },
+      }),
+      terminal: true,
+      lost: false,
     },
     {
       name: "a start",
       frame: create(conversationv1.AgentBashSchema, { result: { case: "start", value: start() } }),
-      want: false,
+      terminal: false,
+      lost: false,
     },
-  ])("answers $want for $name", ({ frame, want }) => {
-    expect(isLostBashTerminal(frame)).toBe(want);
+  ])("is told from the run's other rows, and LOST from its true endings: $name", ({ frame, terminal, lost }) => {
+    expect([isBashTerminal(frame), isLostBashTerminal(frame)]).toEqual([terminal, lost]);
   });
 });
 

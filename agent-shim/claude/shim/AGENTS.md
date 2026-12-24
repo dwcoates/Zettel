@@ -1347,14 +1347,15 @@ forever, and the run's announcement stayed open in the record.
 - **A WATCH STANDS PAST A LOST TERMINAL (2026-12-24).** The store ends a run's
   watch only at a terminal that rests on evidence, since a run's true ending may
   still replace LOST and the daemon drawing it learns that only here. So the
-  teardown ends a watch that served LOST (`BashWatch.servedLost`) with
-  Unavailable, as it ends one whose run has no row, and never waits on either.
+  teardown ends a watch at its run's LOST terminal (`BashWatch.endAtLost`),
+  served already or served next, with Unavailable, as it ends one whose run has
+  no row. A run whose terminal this shim wrote is the exception: the store may
+  still be pushing that terminal over the LOST one, so its watch is waited for.
 - **WHAT IT DOES NOT COVER.** A run whose call this fold never saw open has no
   start to write (the command is unknown); its terminal is still written, with
-  the command unset. Precedence between the planes is last-writer-wins on the
-  terminal key, exactly as `StopBash`'s own terminal already was: a shim
-  terminal landing after a sidecar `EXIT=` row replaces the spool's evidence on
-  that row (the tail row keeps the output).
+  the command unset. Between the planes the store decides (shim-store's
+  `fileTerminalHeld`): a shim terminal never replaces a sidecar one that rests
+  on evidence, and does replace its LOST one.
 
 ## A shell run's detachment is CLAIMED for the sidecar (2026-09-30)
 

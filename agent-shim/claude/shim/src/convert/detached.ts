@@ -2225,6 +2225,14 @@ export function wentSilent(): conversationv1.DetachedLost {
 }
 
 /**
+ * Whether a shell run's frame is a terminal: how the run ended, LOST included.
+ * The same rule as the store's `db.BashRowIsTerminal`.
+ */
+export function isBashTerminal(frame: conversationv1.AgentBash): boolean {
+  return frame.result.case === "success" || frame.result.case === "failure";
+}
+
+/**
  * Whether a shell run's frame is its LOST terminal: "we stopped seeing it",
  * which the run's true ending may still replace.
  */
