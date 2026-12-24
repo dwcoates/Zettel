@@ -11,6 +11,7 @@ import (
 	"strings"
 	"syscall"
 	"testing"
+	"time"
 )
 
 // helperEnv makes the compiled TEST BINARY act as shim-lock: TestMain sees the
@@ -525,6 +526,127 @@ func TestRunFailsWhenTheReadyLineCannotBeWritten(t *testing.T) {
 	}
 	if !strings.Contains(stderr.String(), "ready line could not be written") {
 		t.Fatalf("stderr = %q, want the ready-line diagnostic", stderr.String())
+	}
+}
+
+// longAgo is the time a test gives a lock file, for a claim to move or leave.
+var longAgo = time.Unix(1_700_000_000, 0)
+
+// agedLock makes a lock file last changed longAgo.
+func agedLock(t *testing.T, name string) string {
+	t.Helper()
+	lockPath := filepath.Join(t.TempDir(), name)
+	if err := os.WriteFile(lockPath, nil, 0o600); err != nil {
+		t.Fatalf("creating %s: %v", lockPath, err)
+	}
+	if err := os.Chtimes(lockPath, longAgo, longAgo); err != nil {
+		t.Fatalf("aging %s: %v", lockPath, err)
+	}
+	return lockPath
+}
+
+// changedAt is when a lock file was last changed.
+func changedAt(t *testing.T, lockPath string) time.Time {
+	t.Helper()
+	info, err := os.Stat(lockPath)
+	if err != nil {
+		t.Fatalf("stat %s: %v", lockPath, err)
+	}
+	return info.ModTime()
+}
+
+// refuseFileTimes has the kernel refuse every lock file its times.
+func refuseFileTimes(t *testing.T, why error) {
+	t.Helper()
+	kept := setFileTimes
+	setFileTimes = func(int, []syscall.Timeval) error { return why }
+	t.Cleanup(func() { setFileTimes = kept })
+}
+
+// atReadyLine is a stdout that looks at the lock file as the ready line is
+// written.
+type atReadyLine struct{ look func() }
+
+func (w atReadyLine) Write(line []byte) (int, error) { w.look(); return len(line), nil }
+
+// EACH FORM TELLS THE FILE'S WATCHERS THAT THE LOCK WAS TAKEN, before it tells
+// the shim.
+func TestATakenLockSetsTheFilesTimesBeforeTheReadyLine(t *testing.T) {
+	tests := []struct {
+		name  string
+		claim func(t *testing.T, lockPath string, stdout io.Writer) int
+	}{
+		{name: "on the inherited descriptor", claim: func(t *testing.T, lockPath string, stdout io.Writer) int {
+			return run([]string{inheritedFlag, lockPath}, int(openLock(t, lockPath).Fd()), strings.NewReader(""), stdout, io.Discard)
+		}},
+		{name: "on the file the helper opens itself", claim: func(t *testing.T, lockPath string, stdout io.Writer) int {
+			return run([]string{lockPath}, -1, strings.NewReader(""), stdout, io.Discard)
+		}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange
+			lockPath := agedLock(t, "announced.lock")
+			var atReady time.Time
+			stdout := atReadyLine{look: func() { atReady = changedAt(t, lockPath) }}
+
+			// Act
+			code := tt.claim(t, lockPath, stdout)
+
+			// Assert
+			if code != exitOK {
+				t.Fatalf("exit = %d, want %d", code, exitOK)
+			}
+			if !atReady.After(longAgo) {
+				t.Fatalf("the lock file was last changed at %v when the ready line went out, want the claim's own time", atReady)
+			}
+		})
+	}
+}
+
+func TestARefusedClaimLeavesTheFilesTimesAlone(t *testing.T) {
+	// Arrange: another open file holds the lock.
+	lockPath := agedLock(t, "contended.lock")
+	if err := syscall.Flock(int(openLock(t, lockPath).Fd()), syscall.LOCK_EX|syscall.LOCK_NB); err != nil {
+		t.Fatalf("taking the lock first: %v", err)
+	}
+
+	// Act
+	code := run([]string{inheritedFlag, lockPath}, int(openLock(t, lockPath).Fd()), strings.NewReader(""), io.Discard, io.Discard)
+
+	// Assert
+	if code != exitHeld {
+		t.Fatalf("exit = %d, want %d", code, exitHeld)
+	}
+	if got := changedAt(t, lockPath); !got.Equal(longAgo) {
+		t.Fatalf("a refused claim changed the lock file at %v, want it left alone", got)
+	}
+}
+
+func TestAClaimStandsWhenTheFilesTimesCannotBeSet(t *testing.T) {
+	// Arrange
+	lockPath := agedLock(t, "unannounced.lock")
+	file := openLock(t, lockPath)
+	refuseFileTimes(t, syscall.EPERM)
+	var stdout, stderr strings.Builder
+
+	// Act
+	code := run([]string{inheritedFlag, lockPath}, int(file.Fd()), strings.NewReader(""), &stdout, &stderr)
+
+	// Assert
+	if code != exitOK || stdout.String() != ReadyLine+"\n" {
+		t.Fatalf("exit = %d, stdout = %q, want %d and the ready line", code, stdout.String(), exitOK)
+	}
+	if !probeBusy(t, lockPath) {
+		t.Fatal("the lock is free, want the claim to stand")
+	}
+	if got := strings.Count(stderr.String(), `"shim-lock.announce"`); got != 1 {
+		t.Fatalf("stderr holds %d announce record(s), want one: %s", got, stderr.String())
+	}
+	for _, want := range []string{`"level":"error"`, syscall.EPERM.Error(), lockPath} {
+		if !strings.Contains(stderr.String(), want) {
+			t.Errorf("stderr = %s, want it to state %s", stderr.String(), want)
+		}
 	}
 }
 

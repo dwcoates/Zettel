@@ -33,7 +33,7 @@ speaker.
 | exit 2 | the arguments were neither form |
 | exit 3 | the lock is HELD BY ANOTHER PROCESS (`EWOULDBLOCK`) |
 
-Three rules the protocol rests on, none of them negotiable:
+Four rules the protocol rests on, none of them negotiable:
 
 - **The ready line comes after the flock, never before it.** The shim reads it
   as proof the claim is made; announcing intent would let a session start over
@@ -43,6 +43,12 @@ Three rules the protocol rests on, none of them negotiable:
   `lock_holder_unavailable` naming the exit code.
   Collapsing them would make an unwritable lock directory look like a live
   duplicate.
+- **A claim that succeeded sets the lock file's times, before the ready line; a
+  refused one never touches the file.** The kernel reports a lock let go to
+  whoever watches the file and says nothing of one taken, so this is how the
+  sidecar learns that a session has begun
+  (`agent-shim/claude/shim-sidecar/locks.go`). A failure to set them is one
+  ERROR (`shim-lock.announce`) and the claim stands.
 - **stdout is a protocol channel, not a log sink.** Every diagnostic goes to
   stderr, which the shim drains into its own `shim-session-lock` records.
 
