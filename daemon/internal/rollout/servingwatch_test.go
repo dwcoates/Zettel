@@ -240,7 +240,42 @@ func TestServingWatchHandsTheEndOfTheLifetimeToItsWaiters(t *testing.T) {
 	read := nextRead(t, waiter)
 
 	// Assert
-	if !read.watchFailed || !errors.Is(read.err, context.Canceled) {
-		t.Fatalf("read = %+v, want the ended lifetime as a watch failure", read)
+	if !read.lifetimeEnded || read.watchFailed || !errors.Is(read.err, context.Canceled) {
+		t.Fatalf("read = %+v, want the ended lifetime, not a watch failure", read)
+	}
+}
+
+func TestFailedReadTellsTheLifetimesEndFromAFailure(t *testing.T) {
+	tests := []struct {
+		name        string
+		ended       bool
+		err         error
+		watchFailed bool
+		want        servingRead
+	}{
+		{name: "a watch cut by the ended lifetime", ended: true, err: context.Canceled, watchFailed: true, want: servingRead{err: context.Canceled, lifetimeEnded: true}},
+		{name: "a read cut by the ended lifetime", ended: true, err: context.Canceled, want: servingRead{err: context.Canceled, lifetimeEnded: true}},
+		{name: "a watch that fails as the lifetime ends", ended: true, err: errFake, watchFailed: true, want: servingRead{err: errFake, watchFailed: true}},
+		{name: "a watch that fails in a live daemon", err: errFake, watchFailed: true, want: servingRead{err: errFake, watchFailed: true}},
+		{name: "a cancellation in a live daemon", err: context.Canceled, watchFailed: true, want: servingRead{err: context.Canceled, watchFailed: true}},
+		{name: "a read that fails in a live daemon", err: errFake, want: servingRead{err: errFake}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange
+			ctx, end := context.WithCancel(context.Background())
+			defer end()
+			if tt.ended {
+				end()
+			}
+
+			// Act
+			got := failedRead(ctx, tt.err, tt.watchFailed)
+
+			// Assert
+			if got != tt.want {
+				t.Fatalf("failedRead = %+v, want %+v", got, tt.want)
+			}
+		})
 	}
 }

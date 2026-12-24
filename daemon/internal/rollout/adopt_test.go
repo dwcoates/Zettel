@@ -2083,6 +2083,7 @@ func TestAParticipantIsAnsweredByWhetherTheFailedAttemptIsRetried(t *testing.T) 
 		{name: "an ordinary failure", failed: errFake, wantRetried: true},
 		{name: "a refused mid-work adoption", failed: fmt.Errorf("adopt: %w", ErrMidWorkRefused)},
 		{name: "a workspace the incumbent took back", failed: fmt.Errorf("adopt: %w", ErrReclaimed)},
+		{name: "an adoption the daemon's exit cut short", failed: fmt.Errorf("adopt: %w", errAdoptionCutShort)},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -2115,6 +2116,105 @@ func TestAParticipantIsAnsweredByWhetherTheFailedAttemptIsRetried(t *testing.T) 
 			}
 		})
 	}
+}
+
+// adoptionEndedWithDaemon is the one record of an adoption the daemon's exit
+// cut short.
+const adoptionEndedWithDaemon = "this daemon's lifetime ended before it adopted the workspace; the adoption is not retried here"
+
+// assertCutShortQuietly fails unless WS's adoption ended with the daemon: one
+// INFO record, nothing above it, and a claim released.
+func assertCutShortQuietly(t *testing.T, h *harness, ws ids.WorkspaceID) {
+	t.Helper()
+	ended := dlog.FilterRecords(h.log.Records(), dlog.RecordQuery{Level: dlog.LevelInfo, Operation: opJoin, Message: adoptionEndedWithDaemon})
+	if len(ended) != 1 || ended[0].Context["workspace"] != string(ws) || ended[0].Context["cause"] == nil {
+		t.Fatalf("records of the cut adoption = %+v, want one naming the workspace and the cause", ended)
+	}
+	for _, operation := range []string{opAdopt, opJoin} {
+		for _, level := range []string{dlog.LevelWarn, dlog.LevelError} {
+			if got := levelRecords(records(h.log, operation), level); len(got) != 0 {
+				t.Fatalf("%s records at %s = %+v, want none for a daemon that exits", operation, level, got)
+			}
+		}
+	}
+	h.c.mu.Lock()
+	defer h.c.mu.Unlock()
+	if e := h.c.rendezvous[ws]; e.adoptionClaimed || e.retrying {
+		t.Fatalf("claimed = %v, retrying = %v; want neither", e.adoptionClaimed, e.retrying)
+	}
+}
+
+// waitingAdoption arms a workspace another daemon serves, unclaimed, so the
+// test drives its one adoption itself.
+func waitingAdoption(t *testing.T, h *harness) ids.WorkspaceID {
+	t.Helper()
+	ws := claimedBy(t, h, previousInstance)
+	h.c.armSessions(previousInstance, instant, []ManifestSession{{Workspace: ws}})
+	if !h.c.reclaimArmed(ws) {
+		t.Fatalf("reclaimArmed = false, want the claim")
+	}
+	return ws
+}
+
+const awaitingRelease = "waiting for the incumbent to release serving ownership at freeness"
+
+func TestAnAdoptionStillWaitingWhenTheDaemonExitsIsNoFailure(t *testing.T) {
+	// Arrange
+	h := newHarness(t)
+	ws := waitingAdoption(t, h)
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		h.c.adoptOne(h.c.lifetime(context.Background()), ws)
+	}()
+	awaitRecord(t, h, opAdopt, awaitingRelease)
+
+	// Act
+	h.endLifetime()
+	<-done
+
+	// Assert
+	assertCutShortQuietly(t, h, ws)
+}
+
+func TestARetriedAdoptionStillWaitingWhenTheDaemonExitsIsNoFailure(t *testing.T) {
+	// Arrange
+	h := newHarness(t)
+	ws := waitingAdoption(t, h)
+	h.c.releaseAdoption(ws)
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		h.c.retryAdoption(h.c.lifetime(context.Background()), ws)
+	}()
+	h.clock.awaitArmed(t, adoptRetryInitial)
+	h.clock.Fire(adoptRetryInitial)
+	awaitRecord(t, h, opAdopt, awaitingRelease)
+
+	// Act
+	h.endLifetime()
+	<-done
+
+	// Assert
+	assertCutShortQuietly(t, h, ws)
+}
+
+func TestAnAdoptionWhoseWatchFailsIsAnErrorAndRetried(t *testing.T) {
+	// Arrange
+	h, _ := newServingWatchHarness(t, errFake)
+	ws := waitingAdoption(t, h)
+
+	// Act
+	h.c.adoptOne(h.c.lifetime(context.Background()), ws)
+
+	// Assert
+	if !loggedErrorWith(h.log, opAdopt, "could not watch the state database for the incumbent's release", errFake.Error()) {
+		t.Fatalf("no ERROR names the failed watch: %+v", records(h.log, opAdopt))
+	}
+	if !loggedError(h.log, opJoin, "a workspace could not be adopted; retrying") {
+		t.Fatalf("no ERROR names the retried adoption: %+v", records(h.log, opJoin))
+	}
+	h.clock.awaitArmed(t, adoptRetryInitial)
 }
 
 // TestAClaimAfterAFailedRunBeginsAFreshCompletion pins that claiming a

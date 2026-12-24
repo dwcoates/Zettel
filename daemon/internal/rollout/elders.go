@@ -67,7 +67,8 @@ func (c *controller) takeFromLocked(ws ids.WorkspaceID, owner ids.InstanceID) bo
 // nothing.
 func (c *controller) admitAdoption(ws ids.WorkspaceID, fields dlog.Context) error {
 	if err := c.admitClaims(logsite.Msg("this daemon is handing over itself, so the workspace an older daemon released is the newest daemon's to adopt"), fields); err != nil {
-		return fmt.Errorf("rollout: adopt %q: %w", ws, err)
+		// admitClaims fails only when the daemon's lifetime ends.
+		return fmt.Errorf("rollout: adopt %q: wait out this daemon's own handover: %w: %w", ws, errAdoptionCutShort, err)
 	}
 	return nil
 }
@@ -350,7 +351,7 @@ func (c *controller) awaitElderRelease(ws ids.WorkspaceID, elder ids.InstanceID,
 			switch {
 			case errors.Is(read.err, wsm.ErrNotFound):
 				released = true
-			case read.err != nil && lifetime.Err() != nil:
+			case read.lifetimeEnded:
 				return
 			case read.err != nil:
 				c.log.Error(opAdopt, "could not follow who serves an older daemon's workspace; it is answered as that daemon's until every older daemon ends", dlog.WithCause(fields, read.err))

@@ -287,6 +287,9 @@ func (c *controller) adoptOne(ctx context.Context, ws ids.WorkspaceID) {
 	if err == nil {
 		return
 	}
+	if c.endedWithDaemon(ws, nil, err) {
+		return
+	}
 	// A workspace that will not adopt is that workspace's own failure, not
 	// the join's: the rest still transfer. A MID-WORK REFUSAL IS NO FAILURE
 	// (ErrMidWorkRefused): the successor declined a mid-work adoption it
@@ -382,6 +385,29 @@ func (c *controller) driveAdoption(ctx context.Context, ws ids.WorkspaceID, sour
 	return err
 }
 
+// errAdoptionCutShort ends an adoption whose wait the daemon's own lifetime
+// ended: the daemon exited, at the end of its own handover or on a stop, while
+// another daemon still served the workspace. It is no failure, and an exiting
+// daemon retries nothing. It IS an ErrNotYetAdopted, for a participant that
+// waited on the adoption.
+var errAdoptionCutShort = fmt.Errorf("rollout: the daemon's lifetime ended before it adopted the workspace: %w", ErrNotYetAdopted)
+
+// endedWithDaemon reports whether ERR, one adoption's outcome, is the daemon's
+// lifetime ending under it (errAdoptionCutShort). It then records that, once,
+// at INFO, and releases the claim; the caller does not retry. Read as a
+// failure, every daemon that exited while still waiting recorded an ERROR per
+// workspace and a retry that never came (2026-12-23T22:47, 23:43 and
+// 2026-12-24T00:01).
+func (c *controller) endedWithDaemon(ws ids.WorkspaceID, fields dlog.Context, err error) bool {
+	if !errors.Is(err, errAdoptionCutShort) {
+		return false
+	}
+	c.log.Info(opJoin, "this daemon's lifetime ended before it adopted the workspace; the adoption is not retried here",
+		dlog.WithCause(dlog.Merge(fields, dlog.Context{"workspace": string(ws)}), err))
+	c.releaseAdoption(ws)
+	return true
+}
+
 // The re-adoption backoff. This is a FAILURE path, not a happy one:
 // the first retry is soon enough that an ordinary transient costs a small
 // fraction of the adoption window, and the cap keeps a workspace that will
@@ -417,6 +443,9 @@ func (c *controller) retryAdoption(ctx context.Context, ws ids.WorkspaceID) {
 		}
 		fields := dlog.Context{"workspace": string(ws), "attempt": attempt}
 		if err := c.driveAdoption(ctx, ws, "daemon-retry"); err != nil {
+			if c.endedWithDaemon(ws, fields, err) {
+				return
+			}
 			if errors.Is(err, ErrMidWorkRefused) {
 				c.log.Info(opJoin, "the mid-work adoption was refused again; the incumbent transfers the workspace at freeness, and the adoption is retried",
 					dlog.WithCause(fields, err))
@@ -778,10 +807,11 @@ func (c *controller) stillDeferred(ctx context.Context, ws ids.WorkspaceID, oper
 // retry-with-backoff case.
 //
 // A FAILED ATTEMPT IS THE SAME ANSWER (AttemptFailedError), since the daemon
-// retries it by itself. Two outcomes are not an attempt that is retried where
+// retries it by itself. Three outcomes are not an attempt that is retried where
 // the caller stands, and keep their own answer: a refused mid-work adoption
 // and a workspace the incumbent took back, which the incumbent goes on serving
-// until its next transfer.
+// until its next transfer, and an adoption the daemon's own exit cut short
+// (errAdoptionCutShort), which another daemon makes.
 func (c *controller) awaitRendezvous(ctx context.Context, e *entry, run *adoptionRun, operation string, fields dlog.Context) error {
 	select {
 	case <-run.done:
@@ -789,6 +819,11 @@ func (c *controller) awaitRendezvous(ctx context.Context, e *entry, run *adoptio
 		// replaced e.run and leaves this one as it settled.
 		if run.failed != nil {
 			if errors.Is(run.failed, ErrMidWorkRefused) || errors.Is(run.failed, ErrReclaimed) {
+				return run.failed
+			}
+			if errors.Is(run.failed, errAdoptionCutShort) {
+				c.log.Info(operation, "this daemon's lifetime ended before the adoption this caller waited on; the caller is told to ask again",
+					dlog.WithCause(fields, run.failed))
 				return run.failed
 			}
 			// INFO: the attempt's own record is at ERROR (adoptOne).
@@ -1367,6 +1402,11 @@ func (c *controller) awaitServingRelease(ctx context.Context, ws ids.WorkspaceID
 			c.log.Error(opAdopt, "the adoption lifetime ended before the incumbent released serving ownership", dlog.WithCause(fields, err))
 			return fmt.Errorf("rollout: adopt %q: wait for incumbent serving release: %w", ws, err)
 		case read = <-waiter.reads:
+		}
+		if read.lifetimeEnded {
+			// NOTHING FAILED: the daemon is exiting. Whoever holds the claim
+			// records it once (endedWithDaemon).
+			return fmt.Errorf("rollout: adopt %q: wait for incumbent serving release: %w: %w", ws, errAdoptionCutShort, read.err)
 		}
 		if read.watchFailed {
 			c.log.Error(opAdopt, "could not watch the state database for the incumbent's release", dlog.WithCause(fields, read.err))
