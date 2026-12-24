@@ -222,6 +222,7 @@ What the figures leave out:
 - Disk and energy of a tool that starts and exits between two samples: the kernel hands a parent only its children's CPU.
 - A process whose parent exited before it, once it hangs from the service manager: it is in no group.
 - The last stretch, since its last sample, of a process that no parent of ours reaped: an orphan's, or that of the children of a process killed before it reaped them. When such a child leaves together with its parent, what it was already counted for is also taken off what the nearest ancestor reaped in that sample, so that sample can read low by as much. No figure reads high for it.
+- What a shim, a daemon, a service or a WebKit process used itself after its last sample, when a process of ours reaps it: its parent's record no longer tells it from what its children used, so it counts in its `_tools` group (on Linux, where Emacs reaps its WebKit processes, that makes a `webkit_webcontent_tools{tool="unsampled"}`).
 
 A successor daemon counts as `daemon_tools{tool="other"}` when the daemon it replaces started it, until it answers as the daemon.
 

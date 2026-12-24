@@ -24,7 +24,7 @@ func measureTree(f *fakeReader) measurement {
 		ids[pid] = id
 		groups[pid] = Group{Process: ProcessDaemonTools}
 	}
-	return measure(context.Background(), f, ids, groups)
+	return measure(context.Background(), f, ids, groups, nil, nil)
 }
 
 // reap is parent reaping pid: pid leaves, and its CPU is in parent's time.
@@ -134,13 +134,13 @@ func TestMeasureOfAProcessItCannotRead(t *testing.T) {
 		{name: "still running", err: denied, wantErr: denied},
 		{name: "exiting, and refused", err: denied, during: exited},
 		{name: "exiting, and said to be gone", err: ErrGone},
-		{name: "reaped", err: denied, during: func(f *fakeReader) { delete(f.ids, 4) }, wantGone: true},
-		{name: "replaced under its pid", err: denied, during: replaced, wantGone: true},
 		{
-			name: "its identity unreadable too", err: denied,
+			name: "its identity refused too", err: denied,
 			during:  func(f *fakeReader) { f.identityErr = map[int]error{4: denied} },
 			wantErr: denied,
 		},
+		{name: "reaped", err: denied, during: func(f *fakeReader) { delete(f.ids, 4) }, wantGone: true},
+		{name: "replaced under its pid", err: denied, during: replaced, wantGone: true},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -167,6 +167,7 @@ func TestMeasureLeavesAParentOutWhenItCannotBeReadAgain(t *testing.T) {
 	denied := errors.New("proc_pid_rusage: operation not permitted")
 	f := treeReader()
 	f.onUsage[3] = func(f *fakeReader) {
+		delete(f.onUsage, 3)
 		reap(f, 1, 3)
 		f.usageErr[1] = denied
 	}
@@ -215,10 +216,63 @@ func TestMeasureReadsNothingMoreOnceItsContextEnds(t *testing.T) {
 	}
 
 	// Act
-	measure(ctx, f, ids, groups)
+	measure(ctx, f, ids, groups, nil, nil)
 
 	// Assert
 	if reads != 1 {
 		t.Fatalf("usage reads = %d, want the one the context ended in", reads)
+	}
+}
+
+func TestMeasureReportsAProcessExitingForTwoSamples(t *testing.T) {
+	// Arrange: the last sample found 4 exiting too.
+	f := treeReader()
+	f.usageErr[4] = ErrGone
+	ids := map[int]Identity{4: f.ids[4]}
+
+	// Act
+	m := measure(context.Background(), f, ids, map[int]Group{4: {Process: ProcessDaemonTools}}, nil, map[int]bool{4: true})
+
+	// Assert
+	if !errors.Is(m.err, ErrGone) || m.gone[4] || m.unreadable[4] {
+		t.Fatalf("err %v, gone %v, unreadable %v; want the failure, of a process still here", m.err, m.gone, m.unreadable)
+	}
+}
+
+func TestMeasureTakesARefusedIdentityForAProcessStillHere(t *testing.T) {
+	// Arrange: 3 is reaped, so 2 is asked for again, and refused.
+	f := treeReader()
+	f.onUsage[3] = func(f *fakeReader) {
+		reap(f, 1, 3)
+		f.identityErr = map[int]error{2: errors.New("proc_pidinfo: operation not permitted")}
+	}
+
+	// Act
+	m := measureTree(f)
+
+	// Assert
+	if _, live := m.live[2]; !live || m.total() != 10 || m.err != nil {
+		t.Fatalf("live %v, err %v; want 2 measured and 10 s in all", m.live, m.err)
+	}
+}
+
+func TestMeasureReadsAParentAgainWhenARefusedChildWasReaped(t *testing.T) {
+	// Arrange: 3's identity was refused at the listing, and 1 reaps it once
+	// read itself.
+	f := treeReader()
+	refused := f.ids[3]
+	f.onUsage[2] = func(f *fakeReader) { reap(f, 1, 3) }
+	ids := map[int]Identity{1: f.ids[1], 2: f.ids[2], 4: f.ids[4]}
+	groups := map[int]Group{1: {}, 2: {}, 4: {}}
+
+	// Act
+	m := measure(context.Background(), f, ids, groups, []Identity{refused}, nil)
+
+	// Assert
+	if !m.gone[3] || m.total() != 10 {
+		t.Fatalf("live %v, gone %v; want 3 gone and its time in 1's", m.live, m.gone)
+	}
+	if _, added := ids[3]; added {
+		t.Fatalf("the caller's identities gained the refused one")
 	}
 }

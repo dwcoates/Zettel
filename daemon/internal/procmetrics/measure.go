@@ -3,6 +3,8 @@ package procmetrics
 import (
 	"context"
 	"errors"
+	"fmt"
+	"maps"
 	"slices"
 )
 
@@ -15,11 +17,15 @@ import (
 // read while every child kept beside it was still unreaped (each was found
 // here after it), and after every child that left was gone (a child found
 // gone has its parent read again). What a parent's reaped-children time holds
-// is then exactly the children that left.
+// is then exactly the children that left. It takes a pid not to be reused
+// between a process's identity read and its usage read, milliseconds apart: a
+// successful usage read is not checked against the process that was listed.
 type measurement struct {
 	reader Reader
 	ids    map[int]Identity
 	groups map[int]Group
+	// before are the processes the last sample found unreadable.
+	before map[int]bool
 	// children are the classified processes below each classified one.
 	children map[int][]int
 	visited  map[int]bool
@@ -28,27 +34,37 @@ type measurement struct {
 	live map[int]pidState
 	// gone are the processes that left after the listing.
 	gone map[int]bool
-	// err is a usage read that failed though its process is still running.
+	// unreadable are the processes still here whose usage could not be read
+	// because they were exiting.
+	unreadable map[int]bool
+	// err is a usage read that failed though its process is not exiting.
 	err error
 }
 
 // measure reads the usage of every process in groups; ids are the identities
-// they were classified by, all read before. The end of ctx ends the reads, and
-// what was measured by then is partial: the caller folds none of it in.
-func measure(ctx context.Context, reader Reader, ids map[int]Identity, groups map[int]Group) measurement {
+// they were classified by, all read before. refused are processes whose
+// identity only an earlier sample could read: they are not measured, but one
+// that is reaped has its parent read again. before are the processes
+// the last sample found unreadable. The end of ctx ends the reads, and what
+// was measured by then is partial: the caller folds none of it in.
+func measure(ctx context.Context, reader Reader, ids map[int]Identity, groups map[int]Group, refused []Identity, before map[int]bool) measurement {
 	m := measurement{
-		reader: reader, ids: ids, groups: groups,
+		reader: reader, ids: maps.Clone(ids), groups: groups, before: before,
 		children: map[int][]int{}, visited: make(map[int]bool, len(groups)),
-		live: make(map[int]pidState, len(groups)), gone: map[int]bool{},
+		live: make(map[int]pidState, len(groups)), gone: map[int]bool{}, unreadable: map[int]bool{},
 	}
-	pids := make([]int, 0, len(groups))
+	pids := make([]int, 0, len(groups)+len(refused))
 	for pid := range groups {
 		pids = append(pids, pid)
+	}
+	for _, id := range refused {
+		m.ids[id.PID] = id
+		pids = append(pids, id.PID)
 	}
 	slices.Sort(pids)
 	var tops []int
 	for _, pid := range pids {
-		parent := ids[pid].PPID
+		parent := m.ids[pid].PPID
 		if _, classified := groups[parent]; classified {
 			m.children[parent] = append(m.children[parent], pid)
 		} else {
@@ -95,13 +111,17 @@ func (m *measurement) tree(ctx context.Context, pid int) bool {
 // of a process that left meanwhile is no failure. The kernel need not answer
 // ESRCH for one (a process mid-exit answered EPERM, 2026-10-22), so the
 // process is asked for again: reaped, or replaced by another under its pid, it
-// left; exited, it is read at the next sample; still running, the failure is
-// recorded.
+// left; exiting, it is read at the next sample; still running, or exiting for
+// two samples, the failure is recorded. A process whose identity was refused
+// is in no group, and only whether it left is read.
 func (m *measurement) read(pid int) bool {
 	was := m.ids[pid]
+	if _, classified := m.groups[pid]; !classified {
+		return m.stillHere(pid)
+	}
 	usage, err := m.reader.Usage(pid)
 	if err == nil {
-		m.live[pid] = pidState{group: m.groups[pid], start: was.StartUnixMicros, ppid: was.PPID, usage: usage, exited: was.Exited}
+		m.live[pid] = pidState{group: m.groups[pid], start: was.StartUnixMicros, usage: usage, exited: was.Exited}
 		return true
 	}
 	delete(m.live, pid)
@@ -109,16 +129,17 @@ func (m *measurement) read(pid int) bool {
 	switch {
 	case left(was, now, idErr):
 		return false
-	case idErr == nil && (now.Exited || errors.Is(err, ErrGone)):
+	case idErr == nil && !m.before[pid] && (now.Exited || errors.Is(err, ErrGone)):
+		m.unreadable[pid] = true
 	default:
-		m.err = err
+		m.err = fmt.Errorf("procmetrics: pid %d is still here and its usage cannot be read: %w", pid, err)
 	}
 	return true
 }
 
 // stillHere answers whether pid is still the process that was listed, exited
-// or not. One whose identity cannot be read is taken to be: it answered a
-// moment ago.
+// or not. A read the kernel refuses says that it is: only a process that is
+// there can be refused.
 func (m *measurement) stillHere(pid int) bool {
 	now, err := m.reader.Identity(pid)
 	return !left(m.ids[pid], now, err)

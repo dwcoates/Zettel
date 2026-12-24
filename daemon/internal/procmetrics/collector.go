@@ -65,7 +65,6 @@ type DaemonPeer interface {
 type pidState struct {
 	group Group
 	start int64
-	ppid  int
 	usage Usage
 	// exited is a process that exited and awaits its reap: its CPU is
 	// counted, and it is in no gauge.
@@ -140,7 +139,12 @@ type Collector struct {
 	// predates is every process here at the first sample and still here;
 	// nil before that sample.
 	predates presence
-	totals   map[Group]*totals
+	// last is every process here at the last sample, measured or not.
+	last presence
+	// unreadable is every process the last sample found still here though
+	// the kernel said its usage was gone: one that was exiting.
+	unreadable map[int]bool
+	totals     map[Group]*totals
 	// latest is the last sample's per-group footprints, for the rail's memory
 	// popups (memorypopup), which read it between samples.
 	latest Snapshot
@@ -319,6 +323,9 @@ func (c *Collector) sample(ctx context.Context) (map[Group]gauges, map[Group]tot
 	ids := make(map[int]Identity, len(pids))
 	here := make(presence, len(pids))
 	var identityErr error
+	// refused are the processes whose identity cannot be read now, as an
+	// earlier sample read it: one may have been counted, or its children.
+	var refused []Identity
 	for _, pid := range pids {
 		if ctx.Err() != nil {
 			return nil, nil, false
@@ -327,10 +334,18 @@ func (c *Collector) sample(ctx context.Context) (map[Group]gauges, map[Group]tot
 		switch {
 		case err == nil:
 			ids[pid] = id
-			here[pid] = id.StartUnixMicros
+			here[pid] = being{start: id.StartUnixMicros, ppid: id.PPID}
 		case !errors.Is(err, ErrGone):
 			identityErr = err
-			here[pid] = unknownStart
+			// It is taken for what the last sample found under its pid.
+			was, listed := c.last[pid]
+			if !listed {
+				was = being{start: unknownStart}
+			}
+			here[pid] = was
+			if was.start != unknownStart {
+				refused = append(refused, Identity{PID: pid, PPID: was.ppid, StartUnixMicros: was.start})
+			}
 		}
 	}
 	c.note("identity", identityErr)
@@ -341,7 +356,7 @@ func (c *Collector) sample(ctx context.Context) (map[Group]gauges, map[Group]tot
 	c.note("argv", errors.Join(classified.errs...))
 	c.noteUnknownWebKit(classified.unknownWebKit)
 
-	m := measure(ctx, c.deps.Reader, ids, classified.groups)
+	m := measure(ctx, c.deps.Reader, ids, classified.groups, refused, c.unreadable)
 	if ctx.Err() != nil {
 		return nil, nil, false
 	}
@@ -349,9 +364,10 @@ func (c *Collector) sample(ctx context.Context) (map[Group]gauges, map[Group]tot
 	for pid := range m.gone {
 		delete(here, pid)
 	}
+	c.unreadable = m.unreadable
 
 	c.mu.Lock()
-	sums := c.account(m.live, here, ids)
+	sums := c.account(m.live, here)
 	footprints := make(map[Group]uint64, len(sums))
 	for g, s := range sums {
 		footprints[Group{Process: g.Process, Workspace: g.Workspace}] += s.footprint
@@ -365,19 +381,25 @@ func (c *Collector) sample(ctx context.Context) (map[Group]gauges, map[Group]tot
 	return sums, snapshot, true
 }
 
-// presence is the processes here at one sample, by pid, each with its start.
-type presence map[int]int64
+// being is one process here: when it started and what its parent was.
+type being struct {
+	start int64
+	ppid  int
+}
 
-// unknownStart is a process here whose identity read failed: it was alive,
-// but its start is unknown.
+// presence is the processes here at one sample, by pid.
+type presence map[int]being
+
+// unknownStart is a process here whose identity no sample could read: it is
+// alive, but its start is unknown.
 const unknownStart = -1
 
-// holds answers whether the process pid started at start is here: a pid here
-// with an unknown start counts as the same process, so a failed identity read
-// never takes one for gone, nor counts a lifetime again.
+// holds answers whether the process pid started at start is here. An unknown
+// start, on either side, counts as the same process, so a failed identity
+// read never takes one for gone, nor counts a lifetime again.
 func (p presence) holds(pid int, start int64) bool {
 	at, ok := p[pid]
-	return ok && (at == start || at == unknownStart)
+	return ok && (at.start == start || at.start == unknownStart || start == unknownStart)
 }
 
 // knownGroups answers the group of every process measured before that the
@@ -404,11 +426,11 @@ func (c *Collector) knownGroups(daemon int, ids map[int]Identity) map[int]Group 
 }
 
 // account folds one sample's measured processes into the counters and answers
-// each group's gauges; here is every process still here, and ids the
-// identities read. A group keeps its counters after its last process leaves
-// (its gauges read zero, or are absent: absentWhenGone), so a workspace's shim
-// restarting continues one series. Called with c.mu held.
-func (c *Collector) account(live map[int]pidState, here presence, ids map[int]Identity) map[Group]gauges {
+// each group's gauges; here is every process still here. A group keeps its
+// counters after its last process leaves (its gauges read zero, or are absent:
+// absentWhenGone), so a workspace's shim restarting continues one series.
+// Called with c.mu held.
+func (c *Collector) account(live map[int]pidState, here presence) map[Group]gauges {
 	c.agePredates(here)
 	c.oweLeavers(here)
 	sums := map[Group]gauges{}
@@ -429,8 +451,10 @@ func (c *Collector) account(live map[int]pidState, here presence, ids map[int]Id
 			for group, seconds := range c.owed[pid].settle(reaped, unsampledOf(now.group)) {
 				c.total(group).cpu += seconds
 			}
-			delete(c.owed, pid)
 		}
+		// A baseline holds what was reaped before it, so either way nothing
+		// is owed any more.
+		delete(c.owed, pid)
 		s := sums[now.group]
 		if !now.exited {
 			s.resident += now.usage.ResidentBytes
@@ -441,7 +465,8 @@ func (c *Collector) account(live map[int]pidState, here presence, ids map[int]Id
 		}
 		sums[now.group] = s
 	}
-	c.seen = c.withUnmeasured(live, here, ids)
+	c.seen = c.withUnmeasured(live, here)
+	c.last = here
 	return sums
 }
 
@@ -450,18 +475,17 @@ func (c *Collector) account(live map[int]pidState, here presence, ids map[int]Id
 func (c *Collector) agePredates(here presence) {
 	if c.predates == nil {
 		c.predates = make(presence, len(here))
-		for pid, start := range here {
-			c.predates[pid] = start
+		for pid, b := range here {
+			c.predates[pid] = b
 		}
 		return
 	}
-	for pid, start := range c.predates {
-		at, still := here[pid]
+	for pid, was := range c.predates {
 		switch {
-		case !still, start != unknownStart && !here.holds(pid, start):
+		case !here.holds(pid, was.start):
 			delete(c.predates, pid)
-		case start == unknownStart:
-			c.predates[pid] = at
+		case was.start == unknownStart:
+			c.predates[pid] = here[pid]
 		}
 	}
 }
@@ -479,15 +503,12 @@ func (c *Collector) total(group Group) *totals {
 
 // withUnmeasured answers live and, beside it, every process measured before
 // that is still here but was not measured now. Called with c.mu held.
-func (c *Collector) withUnmeasured(live map[int]pidState, here presence, ids map[int]Identity) map[int]pidState {
+func (c *Collector) withUnmeasured(live map[int]pidState, here presence) map[int]pidState {
 	for pid, prev := range c.seen {
 		if _, measured := live[pid]; measured || !here.holds(pid, prev.start) {
 			continue
 		}
 		prev.unmeasured = true
-		if id, read := ids[pid]; read {
-			prev.ppid = id.PPID
-		}
 		live[pid] = prev
 	}
 	return live
@@ -499,12 +520,14 @@ func (c *Collector) withUnmeasured(live map[int]pidState, here presence, ids map
 //
 // A PARENT THAT LEFT TOO PASSES ITS CHILDREN ON: what was counted for a whole
 // tree that ended between two samples is owed by the nearest ancestor still
-// here. A tree that hung from no process measured is reaped elsewhere, so
-// nothing is owed. Called with c.mu held.
+// here. Who that is comes from the last listing and not from what was
+// measured, so a parent no sample could measure yet still owes. The service
+// manager is owed its orphans, and as it is never measured, that is never
+// settled. Called with c.mu held.
 func (c *Collector) oweLeavers(here presence) {
 	left := func(pid int) bool {
-		was, seen := c.seen[pid]
-		return seen && !here.holds(pid, was.start)
+		was, listed := c.last[pid]
+		return listed && !here.holds(pid, was.start)
 	}
 	owed := make(map[int]ledger, len(c.owed))
 	for pid, l := range c.owed {
@@ -512,23 +535,29 @@ func (c *Collector) oweLeavers(here presence) {
 			owed[pid] = l
 		}
 	}
-	for pid, was := range c.seen {
+	for pid := range c.last {
 		if !left(pid) {
 			continue
 		}
-		parent := was.ppid
+		was, measured := c.seen[pid]
+		if !measured && len(c.owed[pid]) == 0 {
+			continue
+		}
+		parent := c.last[pid].ppid
 		// Every step leads to a process that left; the bound ends a loop of
 		// parents a reused pid can close.
-		for steps := 0; left(parent) && steps < len(c.seen); steps++ {
-			parent = c.seen[parent].ppid
+		for steps := 0; left(parent) && steps < len(c.last); steps++ {
+			parent = c.last[parent].ppid
 		}
-		if _, seen := c.seen[parent]; !seen || left(parent) {
+		if _, still := here[parent]; !still || left(parent) {
 			continue
 		}
 		if owed[parent] == nil {
 			owed[parent] = ledger{}
 		}
-		owed[parent].owe(reapedAs(was.group), was.lifetime())
+		if measured {
+			owed[parent].owe(reapedAs(was.group), was.lifetime())
+		}
 		for group, seconds := range c.owed[pid] {
 			owed[parent].owe(group, seconds)
 		}

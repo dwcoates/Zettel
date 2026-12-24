@@ -3,6 +3,9 @@ package procmetrics
 import (
 	"context"
 	"errors"
+	"math"
+	"math/rand"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -1548,5 +1551,242 @@ func TestParentsThatNameEachOtherOweNobody(t *testing.T) {
 	mustValue(t, get, 3, cpuSeries, "process", ProcessShim, "workspace", "ws7")
 	if len(h.collector.owed) != 0 {
 		t.Fatalf("owed = %v, want nothing", h.collector.owed)
+	}
+}
+
+func TestAChildReapedBeforeItsParentWasFirstMeasuredIsCountedOnce(t *testing.T) {
+	denied := errors.New("proc_pid_rusage: operation not permitted")
+	// Each case starts a new test run (60) that cannot be measured, with a
+	// go (61) counted at 20s that it reaps.
+	start := func(h *harness) {
+		h.reader.usageErr[60] = denied
+		h.reader.addProcess(Identity{PID: 60, PPID: testSelf, Name: "testrun", StartUnixMicros: 60}, Usage{CPUSeconds: 1})
+		h.reader.addProcess(Identity{PID: 61, PPID: 60, Name: "go", StartUnixMicros: 61}, Usage{CPUSeconds: 20})
+	}
+	tests := []struct {
+		name  string
+		after func(h *harness)
+	}{
+		{name: "the parent is then measured", after: func(h *harness) {
+			delete(h.reader.usageErr, 60)
+			h.reader.removeProcess(61)
+			h.reader.setUsage(60, Usage{CPUSeconds: 1, ChildCPUSeconds: 20})
+		}},
+		{name: "the parent is reaped too", after: func(h *harness) {
+			h.reader.removeProcess(61)
+			h.reader.removeProcess(60)
+			h.reader.setUsage(testSelf, Usage{CPUSeconds: 10, ChildCPUSeconds: 21})
+		}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange
+			h := newHarness(t, newWorld())
+			h.scrape(t)
+			start(h)
+			h.scrape(t)
+			tt.after(h)
+
+			// Act
+			get := h.scrape(t)
+
+			// Assert
+			mustValue(t, get, 21, cpuSeries, daemonTools(ToolTests)...)
+			if got := h.total(t, cpuSeries, "process", ProcessDaemonTools); got != 21 {
+				t.Fatalf("the daemon's tools used %v s, want 21", got)
+			}
+		})
+	}
+}
+
+func TestAShimReapedBeforeItsDaemonAnsweredIsCountedOnce(t *testing.T) {
+	// Arrange: a new daemon (600) is listed and has not answered; its shim
+	// is counted at 6s and reaped before it does.
+	h := newHarness(t, newWorld())
+	h.scrape(t)
+	h.host.processes.Daemon = 0
+	h.reader.argv[31] = []string{"node", "main.js", "--listen", "/state/sock/ws2.sock"}
+	h.reader.addProcess(Identity{PID: 600, PPID: 1, Name: "zettel", StartUnixMicros: 600}, Usage{CPUSeconds: 1})
+	h.reader.addProcess(Identity{PID: 31, PPID: 600, Name: "node", StartUnixMicros: 601}, Usage{CPUSeconds: 6})
+	h.scrape(t)
+	h.reader.removeProcess(31)
+	h.reader.setUsage(600, Usage{CPUSeconds: 1, ChildCPUSeconds: 6})
+	h.host.processes.Daemon = 600
+
+	// Act
+	get := h.scrape(t)
+
+	// Assert
+	mustValue(t, get, 6, cpuSeries, "process", ProcessShim, "workspace", "ws2")
+	if got := h.total(t, cpuSeries, "process", ProcessDaemonTools); got != 0 {
+		t.Fatalf("the daemon's tools used %v s, want none", got)
+	}
+}
+
+func TestAParentThatPredatesTheCollectorOwesNothingOnceItHasItsBaseline(t *testing.T) {
+	// Arrange: the daemon answers only after its child (60, 4s) was counted
+	// and reaped, so its baseline holds that child.
+	h := newHarness(t, newWorld())
+	h.host.processes.Daemon = 0
+	h.scrape(t)
+	h.reader.argv[31] = []string{"node", "main.js", "--listen", "/state/sock/ws2.sock"}
+	h.reader.addProcess(Identity{PID: 31, PPID: testSelf, Name: "node", StartUnixMicros: 31}, Usage{CPUSeconds: 6})
+	h.scrape(t)
+	h.reader.removeProcess(31)
+	h.reader.setUsage(testSelf, Usage{CPUSeconds: 10, ChildCPUSeconds: 6})
+	h.host.processes.Daemon = testSelf
+	h.scrape(t)
+	h.reader.setUsage(testSelf, Usage{CPUSeconds: 10, ChildCPUSeconds: 9})
+
+	// Act
+	get := h.scrape(t)
+
+	// Assert
+	mustValue(t, get, 0, cpuSeries, daemonOnly()...)
+	mustValue(t, get, 3, cpuSeries, daemonTools(ToolUnsampled)...)
+}
+
+func TestAChildItsKilledParentNeverReapedIsTakenOffThatSamplesGrowth(t *testing.T) {
+	// Arrange: the documented limit. A killed run (10s) leaves with the go
+	// (50s) it never reaped, while the daemon reaps the run and 25s of
+	// children no scrape saw.
+	h := newHarness(t, newWorld())
+	h.scrape(t)
+	h.reader.addProcess(Identity{PID: 60, PPID: testSelf, Name: "testrun", StartUnixMicros: 60}, Usage{CPUSeconds: 10})
+	h.reader.addProcess(Identity{PID: 61, PPID: 60, Name: "go", StartUnixMicros: 61}, Usage{CPUSeconds: 50})
+	h.scrape(t)
+	h.reader.removeProcess(60)
+	h.reader.removeProcess(61)
+	h.reader.setUsage(testSelf, Usage{CPUSeconds: 10, ChildCPUSeconds: 35})
+	h.scrape(t)
+	h.reader.setUsage(testSelf, Usage{CPUSeconds: 10, ChildCPUSeconds: 38})
+
+	// Act
+	get := h.scrape(t)
+
+	// Assert: the 25s are taken for the go's; the next sample counts whole.
+	mustValue(t, get, 60, cpuSeries, daemonTools(ToolTests)...)
+	mustValue(t, get, 3, cpuSeries, daemonTools(ToolUnsampled)...)
+}
+
+// simKernel is a kernel that moves between any two reads: the daemon's tree
+// forks, works, exits and is reaped, and its CPU is known exactly. No process
+// exits before it reaped its children, so nothing is orphaned.
+type simKernel struct {
+	*fakeReader
+	rand *rand.Rand
+	// moving is whether reads move the kernel; failing whether they fail.
+	moving, failing bool
+	next            int
+	// used is all the CPU the tree used since the start.
+	used float64
+}
+
+func (k *simKernel) move() {
+	if !k.moving {
+		return
+	}
+	k.mu.Lock()
+	defer k.mu.Unlock()
+	pids := make([]int, 0, len(k.ids))
+	for pid := range k.ids {
+		pids = append(pids, pid)
+	}
+	slices.Sort(pids)
+	pid := pids[k.rand.Intn(len(pids))]
+	id := k.ids[pid]
+	parentsAnother := slices.ContainsFunc(pids, func(p int) bool { return k.ids[p].PPID == pid })
+	switch {
+	case id.Exited:
+		reap(k.fakeReader, id.PPID, pid)
+	case k.rand.Intn(3) == 0 && len(pids) < 12:
+		k.next++
+		k.ids[k.next] = Identity{PID: k.next, PPID: pid, Name: []string{"git", "go", "gh", "testrun"}[k.rand.Intn(4)], StartUnixMicros: int64(k.next)}
+		k.usage[k.next] = Usage{}
+	case k.rand.Intn(2) == 0 && !parentsAnother && pid != testSelf:
+		id.Exited = true
+		k.ids[pid] = id
+	default:
+		u, seconds := k.usage[pid], float64(1+k.rand.Intn(9))
+		u.CPUSeconds += seconds
+		k.usage[pid] = u
+		k.used += seconds
+	}
+}
+
+func (k *simKernel) fails() bool { return k.failing && k.rand.Intn(10) == 0 }
+
+func (k *simKernel) Identity(pid int) (Identity, error) {
+	k.move()
+	id, err := k.fakeReader.Identity(pid)
+	if err == nil && k.fails() {
+		// Only a process that is there is refused.
+		return Identity{}, errors.New("proc_pidinfo: operation not permitted")
+	}
+	return id, err
+}
+
+func (k *simKernel) Usage(pid int) (Usage, error) {
+	k.move()
+	if k.fails() {
+		return Usage{}, errors.New("proc_pid_rusage: operation not permitted")
+	}
+	return k.fakeReader.Usage(pid)
+}
+
+func TestEveryScheduleCountsEachSecondOnce(t *testing.T) {
+	for _, tt := range []struct {
+		name            string
+		failing, silent bool
+	}{
+		{name: "every read succeeds"},
+		{name: "reads fail", failing: true},
+		{name: "the daemon answers only at times", silent: true},
+		{name: "reads fail and the daemon answers only at times", failing: true, silent: true},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			for seed := range int64(150) {
+				// Arrange: a baseline taken while nothing moves.
+				k := &simKernel{fakeReader: newWorld(), rand: rand.New(rand.NewSource(seed)), next: 1000}
+				k.ids = map[int]Identity{testSelf: {PID: testSelf, PPID: 1, Name: "zettel", StartUnixMicros: 2}}
+				host := &fakeHost{processes: HostProcesses{Daemon: testSelf}}
+				c, err := New(Deps{
+					Reader: k, Self: testService, Peer: host, SockDir: testSock, HolderDir: testHolders, DiskPath: "/state",
+					OnBattery: func() (bool, error) { return false, nil }, Log: dlog.NewTestLogger(),
+				})
+				if err != nil {
+					t.Fatalf("New: %v", err)
+				}
+				c.sample(context.Background())
+
+				// Act: samples of a moving kernel, then one of a still one.
+				for range 20 {
+					k.moving = true
+					for range k.rand.Intn(20) {
+						k.move()
+					}
+					k.failing = tt.failing
+					if tt.silent && k.rand.Intn(3) == 0 {
+						host.processes.Daemon = 0
+					}
+					c.sample(context.Background())
+					host.processes.Daemon = testSelf
+				}
+				k.moving, k.failing = false, false
+				_, counted, _ := c.sample(context.Background())
+
+				// Assert
+				sum := 0.0
+				for _, group := range counted {
+					sum += group.cpu
+				}
+				if math.Abs(sum-k.used) > 1e-6 {
+					t.Fatalf("seed %d counted %v s of the %v used: %+v", seed, sum, k.used, counted)
+				}
+				if own := k.usage[testSelf].CPUSeconds - 10; math.Abs(counted[Group{Process: ProcessDaemon}].cpu-own) > 1e-6 {
+					t.Fatalf("seed %d counted %v s for the daemon, which used %v", seed, counted[Group{Process: ProcessDaemon}].cpu, own)
+				}
+			}
+		})
 	}
 }
