@@ -866,7 +866,7 @@ func TestOpenNukesADatabaseMissingATableThoughItHoldsAnUnknownOne(t *testing.T) 
 	if after := fileIdentity(t, path); after == before {
 		t.Fatal("a database missing a table was kept")
 	}
-	s.assertLogged(t, "error", "removing the database file and its WAL siblings and recreating")
+	s.assertLogged(t, "error", "it is set aside as ")
 }
 
 func TestCompareTables(t *testing.T) {
