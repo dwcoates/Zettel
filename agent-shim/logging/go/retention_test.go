@@ -672,6 +672,69 @@ func TestAFileThatIsAlsoItsOwnFirstGeneration(t *testing.T) {
 	}
 }
 
+// TestAPathThatChangesBeforeItsLockIsNotRemoved has a pruner's file change its name
+// once the pruner has opened it and before it locks it, so that the lock is free
+// and the file expired, and the path is no longer that file's.
+func TestAPathThatChangesBeforeItsLockIsNotRemoved(t *testing.T) {
+	tests := []struct {
+		name string
+		// base is the expired file pruned, and change what happens to its path.
+		base        string
+		change      func(t *testing.T, path string)
+		wantHeld    []string
+		wantPresent []string
+	}{
+		{"its holder rolls the log and lets go of the file", "a.log", func(t *testing.T, path string) {
+			w := openForTest(t, path, 1<<20, 5)
+			if err := w.Roll(); err != nil {
+				t.Fatal(err)
+			}
+		}, []string{"a.log"}, []string{"a.log", "a.log.1"}},
+		{"the log is removed", "a.log", mustRemove, nil, nil},
+		{"another file takes a generation's place", "a.log.1", func(t *testing.T, path string) {
+			mustRemove(t, path)
+			writeAged(t, path, "young\n", fresh)
+		}, []string{"a.log.1"}, []string{"a.log.1"}},
+		{"a generation is removed", "a.log.1", mustRemove, nil, nil},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange
+			dir := t.TempDir()
+			path := filepath.Join(dir, tt.base)
+			writeAged(t, path, "x\n", expired)
+			rule := agedPast(retentionNow, DefaultRetention)
+			rule.open = func(name string, flag int, perm os.FileMode) (*os.File, error) {
+				f, err := os.OpenFile(name, flag, perm)
+				tt.change(t, path)
+				return f, err
+			}
+
+			// Act
+			report, err := pruneFamilies(dir, func(base string) bool { return base == "a.log" }, rule)
+
+			// Assert
+			if err != nil || len(report.Removed) != 0 {
+				t.Errorf("Removed = %v, %v; want nothing removed", report.Removed, err)
+			}
+			if got := baseNames(report.Held); !reflect.DeepEqual(got, sorted(tt.wantHeld)) {
+				t.Errorf("Held = %v, want %v", got, tt.wantHeld)
+			}
+			entries, err := os.ReadDir(dir)
+			if err != nil {
+				t.Fatal(err)
+			}
+			var present []string
+			for _, e := range entries {
+				present = append(present, e.Name())
+			}
+			if !reflect.DeepEqual(sorted(present), sorted(tt.wantPresent)) {
+				t.Errorf("still present = %v, want %v", present, tt.wantPresent)
+			}
+		})
+	}
+}
+
 func TestRemoveFamiliesRefusesAMissingDirectory(t *testing.T) {
 	// Act.
 	_, err := RemoveFamilies(filepath.Join(t.TempDir(), "absent"), func(string) bool { return true }, false)
@@ -779,7 +842,7 @@ func holdExclusive(t *testing.T, path string) {
 
 func lockOutcomeOf(t *testing.T, path string) lockOutcome {
 	t.Helper()
-	f, outcome, err := lockExclusive(path)
+	f, outcome, err := lockExclusive(os.OpenFile, path)
 	if err != nil {
 		t.Fatalf("lockExclusive(%q): %v", path, err)
 	}
