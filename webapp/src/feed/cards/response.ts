@@ -76,9 +76,6 @@ import type {
   FeedResponse,
   FeedResponseError,
   FeedResponseNotice,
-  FeedResponseProse,
-  FeedResponseRevision,
-  FeedResponseSuccess,
 } from "../../../../proto/gen/ts/frontend/v1/feed_pb";
 import { drawSignInActions } from "../../login/request.js";
 import { createLogger } from "../../log.js";
@@ -103,8 +100,8 @@ import {
   whenSlotPainted,
   type BubbleBody,
 } from "../../bubble/body.js";
-import { requireCase, requireMessage, unreachableArm } from "../../rpc/strict.js";
-import { revealPaceOf, type RevealPace } from "../../reveal-pace.js";
+import { requireCase, requireMessage } from "../../rpc/strict.js";
+import type { RevealPace } from "../../reveal-pace.js";
 import { typeOut } from "../../type-out.js";
 import { shouldShowMore, standsFull } from "../bubble-more.js";
 import type { RowContext } from "./context.js";
@@ -115,6 +112,7 @@ import { linkAnswers } from "../entries.js";
 import { mentionSlot } from "../workspace-mentions.js";
 import { bubbleCopyControl, reserveCopyRoom } from "../../bubble/copy-room.js";
 import { questionControl } from "../response-question.js";
+import { readFeedResponse } from "../response-read.js";
 import { composerEntryStandsIn, markComposerEntry } from "../composer-entry.js";
 import { markRevealedNode, revealedNodeStandsIn } from "../revealed-node.js";
 import { revisedWindow, type RevealWindow } from "../../bubble/text-reveal.js";
@@ -202,27 +200,13 @@ export function drawFeedResponse(u: FeedResponse, rc: RowContext): HTMLElement {
 
   if (result.case === "error") hooks.push("response-cut-short");
 
-  // WHERE A REVISION OF THIS RESPONSE STANDS is read before anything is
-  // drawn too (FeedResponse.revision): pending makes it shimmer, failed says
-  // why under the prose.
-  const revision = readResponseRevision(u.revision, `${path}.revision`);
+  // EVERYTHING THE WIRE CAN REFUSE OF THE BUBBLE ITSELF IS READ BEFORE ANY OF
+  // IT IS DRAWN (response-read.ts): an arm a newer daemon set reaches the
+  // refusal that names it rather than half a bubble. Where a revision of the
+  // response stands (FeedResponse.revision) is read with it: pending makes the
+  // bubble shimmer, failed says why under the prose.
+  const { prose: served, pace, revision } = readFeedResponse(u, path);
   if (revision.pending) hooks.push(RESPONSE_REVISING_CLASS);
-
-  // The arm is read BEFORE anything is drawn, so an arm a newer daemon set
-  // reaches the refusal that names it rather than half a bubble.
-  switch (result.case) {
-    case "update":
-    case "success":
-    case "error":
-      break;
-    default: {
-      // The narrowed value is `never` here, which is the compile-time half of
-      // the guarantee; the run-time half still needs the arm's NAME, and an arm
-      // a NEWER daemon set is exactly the case that reaches this line.
-      const other: { case: string } = result;
-      return unreachableArm(`${path}.result`, other.case);
-    }
-  }
 
   // The prose is ONE markdown slot, painted whole by the one body pipeline.
   // While arriving, only what the previous draw of this row had already shown
@@ -231,25 +215,7 @@ export function drawFeedResponse(u: FeedResponse, rc: RowContext): HTMLElement {
   // THE SETTLED WHOLE TYPES OUT TOO: its unshown text is typed out at the
   // same pace as the rest of the block rather than appearing at once. A draw
   // with no pace (a replay) and the broken arm are drawn whole.
-  let served: ParsedProse;
-  let pace: RevealPace | undefined;
-  switch (result.case) {
-    case "update":
-      served = drawFeedResponseProse(
-        requireMessage(result.value.prose, `${path}.update.prose`),
-        `${path}.update.prose`,
-      );
-      pace = revealPaceOf(result.value.revealPace, `${path}.update.reveal_pace`);
-      break;
-    case "success":
-      served = drawFeedResponseSuccess(result.value, `${path}.success`);
-      pace = revealPaceOf(result.value.revealPace, `${path}.success.reveal_pace`);
-      break;
-    case "error":
-      served = drawFeedResponseError(result.value, `${path}.error`);
-      pace = undefined;
-      break;
-  }
+  recordRead(result.case, served, `${path}.${result.case}`);
   // Read off the previous draw BEFORE the in-place redraw below reuses it.
   const resumed = revealedSoFar(rc.previous);
   // A SETTLED BUBBLE REDRAWN SETTLED (a revision, or the same block restated)
@@ -494,32 +460,14 @@ function recordDraw(
   });
 }
 
-/** The settled state: the whole markdown. */
-export function drawFeedResponseSuccess(u: FeedResponseSuccess, path: string): ParsedProse {
-  log.debug("drawing a settled response", {
-    operation: "feed.cards.response.success",
-    context: { path },
-  });
-  return drawFeedResponseProse(requireMessage(u.prose, `${path}.prose`), `${path}.prose`);
-}
-
-/** The broken state: the partial markdown, kept on screen. */
-export function drawFeedResponseError(u: FeedResponseError, path: string): ParsedProse {
-  log.debug("drawing a response cut short", {
-    operation: "feed.cards.response.error",
-    context: { path },
-  });
-  return drawFeedResponseProse(requireMessage(u.prose, `${path}.prose`), `${path}.prose`);
-}
-
-/** The bubble's markdown element: the source, for the prose renderer. */
-export function drawFeedResponseProse(u: FeedResponseProse, path: string): ParsedProse {
-  const prose = requireMessage(u.prose, `${path}.prose`);
+/** Record what the bubble in state ARM is drawn from: PROSE, at PATH. */
+function recordRead(arm: "update" | "success" | "error", prose: ParsedProse, path: string): void {
+  if (arm === "success") log.debug("drawing a settled response", { operation: "feed.cards.response.success", context: { path } });
+  if (arm === "error") log.debug("drawing a response cut short", { operation: "feed.cards.response.error", context: { path } });
   log.debug("reading a response's prose", {
     operation: "feed.cards.response.prose",
-    context: { path, length: proseCharacters(prose) },
+    context: { path: `${path}.prose`, length: proseCharacters(prose) },
   });
-  return prose;
 }
 
 /**
@@ -618,29 +566,6 @@ export const RESPONSE_REVISING_CLASS = "response-revising";
 
 /** The class of the line saying why a revision failed. */
 export const RESPONSE_REVISION_FAILED_CLASS = "response-revision-failed";
-
-/** Where a revision of a response stands, as the bubble draws it. */
-interface DrawnRevision {
-  readonly pending: boolean;
-  /** Why the last revision failed, in the daemon's words. */
-  readonly failed?: string;
-}
-
-/** Read FeedResponse.revision; an arm a newer daemon set is refused. */
-export function readResponseRevision(u: FeedResponseRevision | undefined, path: string): DrawnRevision {
-  if (u === undefined) return { pending: false };
-  const state = requireCase(u.state, `${path}.state`);
-  switch (state.case) {
-    case "pending":
-      return { pending: true };
-    case "failed":
-      return { pending: false, failed: state.value.text };
-    default: {
-      const other: { case: string } = state;
-      return unreachableArm(`${path}.state`, other.case);
-    }
-  }
-}
 
 /** The line saying why a revision failed, under the prose that stands. */
 function revisionFailedMarker(text: string): HTMLElement {

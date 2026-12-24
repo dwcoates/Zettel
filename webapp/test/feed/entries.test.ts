@@ -12,6 +12,7 @@ import {
   flashEntry,
   flashEntryOncePainted,
   linkAnswers,
+  readAnswers,
 } from "../../src/feed/entries.js";
 import { ENTRY_ATTRIBUTE, ENTRY_CLASS } from "../../src/feed/entry-tree.js";
 import { createBubbleBody, markdownSlot, paintBody } from "../../src/bubble/body.js";
@@ -35,6 +36,33 @@ const labels = (...names: string[]): HTMLElement =>
 
 /** An answer of LABEL by the prompt row PROMPT. */
 const answer = (label: string, prompt: string) => create(FeedResponseAnswerSchema, { label, prompt: { value: prompt } });
+
+describe("readAnswers", () => {
+  it("answers each label's prompts, in the order they were served", () => {
+    // Act
+    const read = readAnswers([answer("1.1", "p1"), answer("2", "p2"), answer("1.1", "p3")]);
+    // Assert
+    expect([...read]).toEqual([
+      ["1.1", ["p1", "p3"]],
+      ["2", ["p2"]],
+    ]);
+  });
+
+  it("answers nothing for no answers", () => {
+    expect(readAnswers([]).size).toBe(0);
+  });
+
+  it("refuses an answer served without its prompt", () => {
+    expect(() => readAnswers([create(FeedResponseAnswerSchema, { label: "1.1" })])).toThrow(MalformedView);
+  });
+
+  it.each([
+    ["an empty", ""],
+    ["a spaced", "p 1"],
+  ])("refuses %s answering prompt row id", (_name, prompt) => {
+    expect(() => readAnswers([answer("1.1", prompt)])).toThrow("is not one token");
+  });
+});
 
 describe("linkAnswers", () => {
   it("links each answered label to its prompt and leaves the others plain", () => {

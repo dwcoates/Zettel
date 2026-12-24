@@ -1028,10 +1028,86 @@ export type TreeRow =
   | { kind: "raw"; text: string }
   | { kind: "code"; code: ProseTreeCode };
 
-/** A tree the daemon served that breaks the guarantees ProseTree documents. */
-function malformedTree(message: string, context: Record<string, unknown>): never {
-  log.error("a served tree is malformed: {message}", { operation: "metaprompt-tree.malformed", context }, { message });
-  throw new Error(`metaprompt tree: ${message}`);
+/** A tree the daemon served that breaks the guarantees ProseTree documents, by WHAT it breaks. */
+class MalformedTree extends Error {
+  constructor(
+    readonly what: string,
+    readonly context: Record<string, unknown>,
+  ) {
+    super(`metaprompt tree: ${what}`);
+  }
+}
+
+/** How a tree's nodes hang together, each named by its index in the tree's nodes. */
+interface TreeShape {
+  /** Each node's parent, or null for a root. */
+  readonly parent: readonly (number | null)[];
+  /** Each node's children, in order. */
+  readonly children: readonly (readonly number[])[];
+}
+
+/**
+ * TREE's shape, or the refusal of a tree that breaks what ProseTree documents,
+ * thrown and not recorded: `layoutTree`, which draws from this, records it,
+ * and the proof that a push draws (bubble/body.ts `proveProse`) only asks.
+ */
+export function readTree(tree: ProseTree): TreeShape {
+  const nodes = tree.nodes;
+  const parent: (number | null)[] = [];
+  const children: number[][] = nodes.map(() => []);
+  nodes.forEach((n, i) => {
+    if (n.id?.index !== i) throw new MalformedTree("a node's id is not its index", { index: i, id: n.id?.index });
+    if (n.label === undefined || n.text === undefined) throw new MalformedTree("a node lacks its label or text", { index: i });
+    switch (n.place.case) {
+      case "root":
+        parent.push(null);
+        return;
+      case "branch": {
+        const of = n.place.value.parent?.index;
+        if (of === undefined || of >= i) throw new MalformedTree("a branch names no earlier parent", { index: i, parent: of });
+        parent.push(of);
+        children[of].push(i);
+        return;
+      }
+      default:
+        throw new MalformedTree("a node has no place", { index: i });
+    }
+  });
+  return { parent, children };
+}
+
+/**
+ * Text a piece of which a page may draw with no width: a character that has
+ * none (a zero-width space, a control), or a mark or joiner with no character
+ * before it to draw on, which it lacks after a space, at the text's start and
+ * after a character markdown may take as markup.
+ */
+const MAY_DRAW_NO_WIDTH_RE =
+  /(?:^|[\s\p{Cc}\p{Cf}*_~`()<>[\]])[\p{M}\u200c\u200d]|(?![\s\p{M}\u200c\u200d])[\p{Cc}\p{Cf}\p{Default_Ignorable_Code_Point}]/u;
+
+/**
+ * Whether every piece of TREE's text is sure to draw some width. A page
+ * refuses a piece that has text and measures none (bubble/body.ts
+ * `probeWidths`), which only the page can say of a given piece, so this errs
+ * toward no.
+ */
+export function drawsWidth(tree: ProseTree): boolean {
+  return tree.nodes.every(({ place, text }) => {
+    const marker = place.case === "root" ? (place.value.marker?.text ?? "") : "";
+    return !MAY_DRAW_NO_WIDTH_RE.test(marker) && !MAY_DRAW_NO_WIDTH_RE.test(text?.markdown ?? "");
+  });
+}
+
+/** TREE's shape (`readTree`), a malformed tree recorded before it is refused. */
+function shapeOf(tree: ProseTree): TreeShape {
+  try {
+    return readTree(tree);
+  } catch (err) {
+    if (err instanceof MalformedTree) {
+      log.error("a served tree is malformed: {message}", { operation: "metaprompt-tree.malformed", context: err.context }, { message: err.what });
+    }
+    throw err;
+  }
 }
 
 /**
@@ -1045,26 +1121,7 @@ function malformedTree(message: string, context: Record<string, unknown>): never
  */
 export function layoutTree(tree: ProseTree, { rootGap = true }: { rootGap?: boolean } = {}): TreeRow[] {
   const nodes = tree.nodes;
-  const parent: (number | null)[] = [];
-  const children: number[][] = nodes.map(() => []);
-  nodes.forEach((n, i) => {
-    if (n.id?.index !== i) malformedTree("a node's id is not its index", { index: i, id: n.id?.index });
-    if (n.label === undefined || n.text === undefined) malformedTree("a node lacks its label or text", { index: i });
-    switch (n.place.case) {
-      case "root":
-        parent.push(null);
-        return;
-      case "branch": {
-        const of = n.place.value.parent?.index;
-        if (of === undefined || of >= i) malformedTree("a branch names no earlier parent", { index: i, parent: of });
-        parent.push(of);
-        children[of].push(i);
-        return;
-      }
-      default:
-        malformedTree("a node has no place", { index: i });
-    }
-  });
+  const { parent, children } = shapeOf(tree);
   const isLast = (i: number): boolean => {
     const of = parent[i];
     if (of === null) return true;

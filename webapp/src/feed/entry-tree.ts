@@ -10,7 +10,7 @@
  * imports the other in a cycle (test/import-cycles.test.ts).
  */
 import { create } from "@bufbuild/protobuf";
-import { ProseTreeNodeSchema, ProseTreeSchema, type ProseEntryTree } from "../../../proto/gen/ts/frontend/v1/prose_pb";
+import { ProseTreeNodeSchema, ProseTreeSchema, type ProseEntryTree, type ProseTree } from "../../../proto/gen/ts/frontend/v1/prose_pb";
 import {
   drawTreeRows,
   type DrawnRow,
@@ -34,21 +34,18 @@ export const ENTRY_LABEL_CLASS = "mp-entry-label";
 /** The class an implied ancestor's line wears: no entry answers it, so it is drawn by its label alone. */
 export const ENTRY_PATH_CLASS = "mp-entry-path";
 
+/** A run of a prompt's entries as the tree it is drawn as, and each node's decoration by its index. */
+export interface ReadEntryTree {
+  readonly tree: ProseTree;
+  readonly decor: readonly (TreeLineDecor | undefined)[];
+}
+
 /**
- * TREE, a run of a prompt's entries, row by row: the tree their labels make,
- * drawn by the one tree renderer within MEASURE (no blank line between its
- * roots), the rows LAYOUTS holds not laid out again. Each entry's lines wear
- * `ENTRY_CLASS` with its label in `ENTRY_ATTRIBUTE` and its label the click
- * target, each implied ancestor's line `ENTRY_PATH_CLASS`. A node with no
- * place, label or kind is refused.
+ * TREE, a run of a prompt's entries, read: what `drawEntryTreeRows` draws, and
+ * what the proof that a push draws reads (bubble/body.ts `proveProse`). A node
+ * with no place, label or kind is refused.
  */
-export function drawEntryTreeRows(
-  tree: ProseEntryTree,
-  inline: InlineMarkup,
-  measure: TreeMeasure,
-  onIssue?: TreeIssue,
-  layouts?: TreeLayouts,
-): DrawnRow[] {
+export function readEntryTree(tree: ProseEntryTree): ReadEntryTree {
   const decor: (TreeLineDecor | undefined)[] = [];
   const nodes = tree.nodes.map((node, i) => {
     const path = `ProseEntryTree.nodes[${i}]`;
@@ -79,6 +76,23 @@ export function drawEntryTreeRows(
           : { case: "branch", value: { parent: requireMessage(place.value.parent, `${path}.branch.parent`) } },
     });
   });
-  const drawn = create(ProseTreeSchema, { nodes });
+  return { tree: create(ProseTreeSchema, { nodes }), decor };
+}
+
+/**
+ * TREE, a run of a prompt's entries, row by row: the tree their labels make,
+ * drawn by the one tree renderer within MEASURE (no blank line between its
+ * roots), the rows LAYOUTS holds not laid out again. Each entry's lines wear
+ * `ENTRY_CLASS` with its label in `ENTRY_ATTRIBUTE` and its label the click
+ * target, each implied ancestor's line `ENTRY_PATH_CLASS`.
+ */
+export function drawEntryTreeRows(
+  tree: ProseEntryTree,
+  inline: InlineMarkup,
+  measure: TreeMeasure,
+  onIssue?: TreeIssue,
+  layouts?: TreeLayouts,
+): DrawnRow[] {
+  const { tree: drawn, decor } = readEntryTree(tree);
   return drawTreeRows(drawn, inline, measure, onIssue, { decorate: (i) => decor[i], rootGap: false }, layouts);
 }

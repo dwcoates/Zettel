@@ -32,9 +32,11 @@ import {
   pieceKey,
   rowsHtml,
   textWidth,
+  drawsWidth,
+  readTree,
 } from "../src/metaprompt-tree.js";
 import { ProseTreeCodeSchema, ProseTreeSchema, type ProseTree } from "../../proto/gen/ts/frontend/v1/prose_pb";
-import { captureLogRecords, forwardedRecord } from "./log-capture.js";
+import { captureLogRecords, forwardedRecord, forwardedRecords } from "./log-capture.js";
 import { inline } from "../src/markdown.js";
 import { treeProse } from "./prose.js";
 import { renderMessage } from "../src/log.js";
@@ -94,6 +96,26 @@ describe("visibleWidth (rendered width)", () => {
 });
 
 // --- Layout: the graph as drawn rows ---
+
+/** Every way a tree breaks what ProseTree documents. */
+const MALFORMED_TREES: readonly { name: string; tree: () => ProseTree }[] = [
+  {
+    name: "a node whose id is not its index",
+    tree: () => create(ProseTreeSchema, { nodes: [{ id: { index: 3 }, place: { case: "root", value: {} }, label: { text: "1" }, text: { markdown: "a" } }] }),
+  },
+  {
+    name: "a node with no label",
+    tree: () => create(ProseTreeSchema, { nodes: [{ id: { index: 0 }, place: { case: "root", value: {} }, text: { markdown: "a" } }] }),
+  },
+  {
+    name: "a branch naming a later parent",
+    tree: () => graph([{ label: "1", text: "a" }, { parent: 1, label: "1.1", text: "b" }]),
+  },
+  {
+    name: "a node with no place",
+    tree: () => create(ProseTreeSchema, { nodes: [{ id: { index: 0 }, label: { text: "1" }, text: { markdown: "a" } }] }),
+  },
+];
 
 describe("layoutTree", () => {
   it("draws a canonical tree, header and all, exactly as it was written", () => {
@@ -160,24 +182,7 @@ describe("layoutTree", () => {
     expect(rows.map((r) => r.kind)).toEqual(["branch", "code"]);
   });
 
-  it.each([
-    {
-      name: "a node whose id is not its index",
-      tree: () => create(ProseTreeSchema, { nodes: [{ id: { index: 3 }, place: { case: "root", value: {} }, label: { text: "1" }, text: { markdown: "a" } }] }),
-    },
-    {
-      name: "a node with no label",
-      tree: () => create(ProseTreeSchema, { nodes: [{ id: { index: 0 }, place: { case: "root", value: {} }, text: { markdown: "a" } }] }),
-    },
-    {
-      name: "a branch naming a later parent",
-      tree: () => graph([{ label: "1", text: "a" }, { parent: 1, label: "1.1", text: "b" }]),
-    },
-    {
-      name: "a node with no place",
-      tree: () => create(ProseTreeSchema, { nodes: [{ id: { index: 0 }, label: { text: "1" }, text: { markdown: "a" } }] }),
-    },
-  ])("refuses $name, recording it through the canonical logger", async ({ tree: malformed }) => {
+  it.each(MALFORMED_TREES)("refuses $name, recording it through the canonical logger", async ({ tree: malformed }) => {
     // Arrange
     const capture = captureLogRecords();
     // Act
@@ -185,6 +190,68 @@ describe("layoutTree", () => {
     // Assert
     const record = await forwardedRecord(capture, "metaprompt-tree.malformed");
     expect(record.level.case).toBe("error");
+  });
+});
+
+describe("readTree", () => {
+  it("answers each node's parent and children, by index", () => {
+    // Arrange
+    const g = graph([
+      { label: "1", text: "a" },
+      { parent: 0, label: "1.1", text: "b" },
+      { parent: 1, label: "1.1.1", text: "c" },
+      { parent: 0, label: "1.2", text: "d" },
+      { label: "2", text: "e" },
+    ]);
+    // Act + Assert
+    expect(readTree(g)).toEqual({ parent: [null, 0, 1, 0, null], children: [[1, 3], [2], [], [], []] });
+  });
+
+  it("answers no node for an empty tree", () => {
+    expect(readTree(graph([]))).toEqual({ parent: [], children: [] });
+  });
+
+  it.each(MALFORMED_TREES)("refuses $name, recording nothing", async ({ tree: malformed }) => {
+    // Arrange
+    const capture = captureLogRecords("debug");
+    // Act
+    expect(() => readTree(malformed())).toThrow(/metaprompt tree/);
+    // Assert
+    expect(await forwardedRecords(capture)).toEqual([]);
+  });
+});
+
+describe("drawsWidth", () => {
+  it.each([
+    ["plain words", "Fixed the thing in module.ts"],
+    ["no text at all", ""],
+    ["only spaces", "  "],
+    ["markup and code", "**bold** `code()` [link](https://example.test)"],
+    ["an accent on its letter", "re\u0301sume\u0301"],
+    ["an emoji of joined parts", "\u{1f468}\u200d\u{1f469}\u200d\u{1f467} here"],
+    ["an emoji with its presentation selector", "done \u270f\ufe0f now"],
+  ])("is sure of a node of %s", (_what, text) => {
+    expect(drawsWidth(graph([{ label: "1", text }]))).toBe(true);
+  });
+
+  it.each([
+    ["a zero-width space", "\u200b"],
+    ["a zero-width space among words", "one \u200b two"],
+    ["a control", "a \u0007 b"],
+    ["a mark at the start", "\u0301a"],
+    ["a mark after a space", "a \u0301"],
+    ["a mark after markup", "**\u0301**"],
+    ["a joiner alone", "\u200d"],
+  ])("is not sure of a node of %s", (_what, text) => {
+    expect(drawsWidth(graph([{ label: "1", text }]))).toBe(false);
+  });
+
+  it("reads a root's marker as well as its text", () => {
+    expect(drawsWidth(graph([{ label: "1", text: "a", marker: "\u200b" }]))).toBe(false);
+  });
+
+  it("reads every node", () => {
+    expect(drawsWidth(graph([{ label: "1", text: "a" }, { parent: 0, label: "1.1", text: "\u200b" }]))).toBe(false);
   });
 });
 

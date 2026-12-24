@@ -132,6 +132,7 @@ import { isOwnTurn } from "../composer/own-turns.js";
 import { childrenMatching, queryAll } from "../dom.js";
 import { entryLines, flashEntryOncePainted } from "./entries.js";
 import { FEED_BODY_CLASS, FEED_ROW_ATTRIBUTE, feedRowId } from "./row-id.js";
+import { orderKeyOf } from "./order-key.js";
 import { applyRevealedNode } from "./revealed-node.js";
 import { ResponseDraws } from "./response-draws.js";
 
@@ -2499,13 +2500,6 @@ export function createFeedController(
 }
 
 /**
- * ROW's place in its feed: the daemon's `FeedRow.order` key, verbatim.
- *
- * REQUIRED on every row a page or a push carries, a removal included; a row
- * without it, or with an empty key, is a malformed view — refused, never
- * defaulted to where it happened to arrive.
- */
-/**
  * THE ONE WAY A ROW LEAVES THE FEED: its bubble's sub-feed is disposed, its
  * clocks stop, and its element leaves the document. Every drop (a removal, the
  * truncation above a separation, a repaint from a fresh page) goes through
@@ -2515,16 +2509,6 @@ export function discardRow(state: { bubble: BubbleLike | null; element: HTMLElem
   state.bubble?.dispose();
   stopTicking(state.element);
   state.element.remove();
-}
-
-export function orderKeyOf(row: FeedRow): string {
-  const key = requireMessage(row.order, "FeedRow.order").key;
-  if (key === "")
-    throw new MalformedView(
-      "FeedRow.order.key",
-      "a feed row's order key is empty",
-    );
-  return key;
 }
 
 /** Whether ROW is a prompt, a person's or an agent's. */
