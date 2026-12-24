@@ -2260,6 +2260,9 @@ func buildGraph(ctx context.Context, p process) (*graph, error) {
 			purger.Run(ctx)
 			return ctx.Err()
 		}},
+		{Name: "fault_retention", Run: func(ctx context.Context) error {
+			return health.RetainFaults(ctx, p.DB, clock.System{}, log)
+		}},
 		// THE DIGEST WATCH DIALS ONLY ONCE THE STANDALONE STEP HAS RETURNED,
 		// for the reason the persistent-wifi standing watch does.
 		{Name: "news_digest_standing", Run: afterGate(standalones, digest.Run)},

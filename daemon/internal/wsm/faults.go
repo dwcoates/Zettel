@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"regexp"
+	"slices"
 	"sort"
 	"time"
 
@@ -256,6 +257,12 @@ func (s *store) Fault(ctx context.Context, id FaultID) (Fault, error) {
 //
 // A match that names no kind or no workspace is refused: it would answer for
 // every fault of a kind, or every kind, and no caller means that.
+//
+// IT SCANS, and has no index of its own. It runs only when a turn's answer did
+// not land (68 times in three months), and a pruned table costs it 0.14 ms,
+// where the unpruned one cost 9.5 ms. An index on (workspace_id, kind) would
+// save 0.1 ms of that and spoil the open faults' reads (openFaultsIndexDDL).
+// Measured 2026-12-23.
 func (s *store) FaultRecorded(ctx context.Context, m FaultMatch) (bool, error) {
 	const op = "daemon.wsm.fault_recorded"
 	fields := dlog.Context{"kind": m.Kind, "workspace": string(m.Workspace)}
@@ -294,3 +301,75 @@ func (s *store) FaultRecorded(ctx context.Context, m FaultMatch) (bool, error) {
 // evidenceKey is the shape of every evidence key a fault is recorded under: a
 // proto field name. Only such a key can be spliced into a JSON path unquoted.
 var evidenceKey = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]*$`)
+
+// faultPruneWindow is how many rows one step of PruneResolvedFaults looks at,
+// so the state database's one connection is never held for the whole table.
+// Measured 2026-12-23 over a copy of the live file, 79,590 rows to drop, the
+// host at load 27: a step's delete took 3 ms at the median and 26 ms at worst,
+// its read 12 ms at worst, and the whole table 0.8 s. A step of 2,000 rows held
+// it for 89 ms at worst, past the 50 ms no one hold may take.
+const faultPruneWindow = 500
+
+// PruneResolvedFaults drops every fault of KINDS resolved before BEFORE, and
+// answers how many went. An open fault is never dropped, however old.
+//
+// THE KINDS ARE THE CALLER'S TO NAME: which kinds nothing reads once they are
+// resolved is the health vocabulary's fact, not this table's. A kind
+// FaultRecorded is asked about must never be among them.
+//
+// THE TABLE IS WALKED IN STEPS of faultPruneWindow rows in rowid order, each
+// its own read and, when it found something, its own transaction, so whatever
+// waits for the connection runs between any two. A walk cut short has dropped
+// what it had reached, and the next one drops the rest.
+func (s *store) PruneResolvedFaults(ctx context.Context, kinds []string, before time.Time) (int64, error) {
+	const op = "daemon.wsm.prune_resolved_faults"
+	fields := dlog.Context{"kinds": kinds, "before": before}
+	if len(kinds) == 0 || before.IsZero() {
+		err := errors.New("wsm: a prune of resolved faults must name its kinds and its instant")
+		s.log.Error(op, "refused to prune resolved faults of no kind or before no instant", withError(fields, err))
+		return 0, err
+	}
+	// A HANDLE THAT DOES NOT WRITE IS REFUSED BEFORE IT WALKS, whether or not
+	// the walk would have found anything to drop.
+	if s.ReadOnly() {
+		s.log.Error(op, "refused to prune resolved faults on a read-only handle", withError(fields, ErrReadOnly))
+		return 0, ErrReadOnly
+	}
+	due := `resolved_at < ? AND kind IN (` + placeholders(len(kinds)) + `)`
+	dueArgs := []any{sqlrows.Nanos(before)}
+	for _, kind := range kinds {
+		dueArgs = append(dueArgs, kind)
+	}
+	var removed, after int64
+	for {
+		var last, found sql.NullInt64
+		err := s.read(ctx, op, fields, func(ctx context.Context) error {
+			return s.q(ctx).QueryRowContext(ctx,
+				`SELECT max(rowid), sum(`+due+`) FROM (SELECT rowid, resolved_at, kind FROM faults WHERE rowid > ? ORDER BY rowid LIMIT ?)`,
+				slices.Concat(dueArgs, []any{after, faultPruneWindow})...).Scan(&last, &found)
+		})
+		if err != nil {
+			return removed, err
+		}
+		if !last.Valid {
+			return removed, nil
+		}
+		if found.Int64 > 0 {
+			var dropped int64
+			err := s.write(ctx, op, fields, func(ctx context.Context, tx *sql.Tx) error {
+				res, err := tx.ExecContext(ctx, `DELETE FROM faults WHERE rowid > ? AND rowid <= ? AND `+due,
+					slices.Concat([]any{after, last.Int64}, dueArgs)...)
+				if err != nil {
+					return err
+				}
+				dropped, err = res.RowsAffected()
+				return err
+			})
+			if err != nil {
+				return removed, err
+			}
+			removed += dropped
+		}
+		after = last.Int64
+	}
+}

@@ -6,6 +6,8 @@ import (
 	"slices"
 	"testing"
 	"time"
+
+	"zettel/daemon/internal/dlog"
 )
 
 func TestOpenFaultMintsAnIdentity(t *testing.T) {
@@ -529,5 +531,220 @@ func TestTheMigrationIndexesTheOpenFaults(t *testing.T) {
 	// Assert
 	if n := scalar[int](t, handle.(*store), `SELECT count(*) FROM sqlite_master WHERE type = 'index' AND name = 'faults_open' AND tbl_name = 'faults'`); n != 1 {
 		t.Fatalf("faults_open indexes = %d, want 1", n)
+	}
+}
+
+// resolvedFault records a fault of KIND resolved at AT.
+func resolvedFault(t *testing.T, s *store, kind string, at time.Time) FaultID {
+	t.Helper()
+	id, err := s.OpenFault(context.Background(), Fault{Kind: kind, OpenedAt: at, ResolvedAt: &at})
+	if err != nil {
+		t.Fatalf("OpenFault: %v", err)
+	}
+	return id
+}
+
+func TestPruneResolvedFaultsDropsOnlyWhatIsDue(t *testing.T) {
+	tests := []struct {
+		name     string
+		kind     string
+		resolved time.Time
+		open     bool
+		wantGone bool
+	}{
+		{name: "a named kind resolved before the instant", kind: "bounce_disposition", resolved: instant.Add(-time.Nanosecond), wantGone: true},
+		{name: "the second named kind resolved before the instant", kind: "bounce_died", resolved: instant.Add(-time.Hour), wantGone: true},
+		{name: "a named kind resolved at the instant", kind: "bounce_disposition", resolved: instant},
+		{name: "a named kind resolved after the instant", kind: "bounce_disposition", resolved: instant.Add(time.Hour)},
+		{name: "a kind not named, however old", kind: "final_answer_unresolved", resolved: instant.Add(-1000 * time.Hour)},
+		{name: "a named kind still open, however old", kind: "bounce_disposition", resolved: instant.Add(-1000 * time.Hour), open: true},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange
+			s, _ := testStore(t)
+			fault := Fault{Kind: tt.kind, OpenedAt: tt.resolved}
+			if !tt.open {
+				fault.ResolvedAt = &tt.resolved
+			}
+			id, err := s.OpenFault(context.Background(), fault)
+			if err != nil {
+				t.Fatalf("OpenFault: %v", err)
+			}
+
+			// Act
+			removed, err := s.PruneResolvedFaults(context.Background(), []string{"bounce_disposition", "bounce_died"}, instant)
+
+			// Assert
+			if err != nil {
+				t.Fatalf("PruneResolvedFaults: %v", err)
+			}
+			_, readErr := s.Fault(context.Background(), id)
+			if gone := errors.Is(readErr, ErrNotFound); gone != tt.wantGone || (removed == 1) != tt.wantGone {
+				t.Fatalf("gone = %v and removed = %d (read %v), want gone %v", gone, removed, readErr, tt.wantGone)
+			}
+		})
+	}
+}
+
+// fillFaultWindow writes one prune window of resolved faults of KIND, long due.
+func fillFaultWindow(t *testing.T, s *store, kind string) {
+	t.Helper()
+	corrupt(t, s, `
+WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < ?)
+INSERT INTO faults (id, kind, detail, evidence, opened_at, resolved_at) SELECT 'filler-' || i, ?, '', '{}', 1, 1 FROM n`, faultPruneWindow, kind)
+}
+
+// TestPruneResolvedFaultsWalksPastItsWindow pins that a walk goes on past its
+// first step, whether or not that step held anything to drop, and answers what
+// every step dropped.
+func TestPruneResolvedFaultsWalksPastItsWindow(t *testing.T) {
+	tests := []struct {
+		name        string
+		firstWindow string
+		wantRemoved int64
+		wantLeft    int
+	}{
+		{name: "a first step with nothing due", firstWindow: "final_answer_unresolved", wantRemoved: 1, wantLeft: faultPruneWindow},
+		{name: "a first step all due", firstWindow: "bounce_disposition", wantRemoved: faultPruneWindow + 1, wantLeft: 0},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange: one whole window, then a due row in the next.
+			s, _ := testStore(t)
+			fillFaultWindow(t, s, tt.firstWindow)
+			due := resolvedFault(t, s, "bounce_disposition", instant.Add(-time.Hour))
+
+			// Act
+			removed, err := s.PruneResolvedFaults(context.Background(), []string{"bounce_disposition"}, instant)
+
+			// Assert
+			if err != nil || removed != tt.wantRemoved {
+				t.Fatalf("PruneResolvedFaults = %d, %v; want %d", removed, err, tt.wantRemoved)
+			}
+			if _, err := s.Fault(context.Background(), due); !errors.Is(err, ErrNotFound) {
+				t.Fatalf("Fault = %v, want the second window's due fault gone", err)
+			}
+			if n := scalar[int](t, s, `SELECT count(*) FROM faults`); n != tt.wantLeft {
+				t.Fatalf("%d faults left, want %d", n, tt.wantLeft)
+			}
+		})
+	}
+}
+
+// TestPruneResolvedFaultsCommitsEachWindowAlone pins that a step holds no more
+// than its window: with the second window's row refused, the first window's are
+// already gone and counted. One statement over the whole table would have
+// dropped none, and held the state database's one connection for all of it.
+func TestPruneResolvedFaultsCommitsEachWindowAlone(t *testing.T) {
+	// Arrange
+	s, _ := testStore(t)
+	fillFaultWindow(t, s, "bounce_disposition")
+	refused := resolvedFault(t, s, "bounce_died", instant.Add(-time.Hour))
+	corrupt(t, s, `CREATE TRIGGER refuse_delete BEFORE DELETE ON faults WHEN OLD.kind = 'bounce_died' BEGIN SELECT RAISE(ABORT, 'refused'); END`)
+
+	// Act
+	removed, err := s.PruneResolvedFaults(context.Background(), []string{"bounce_disposition", "bounce_died"}, instant)
+
+	// Assert
+	if err == nil || removed != faultPruneWindow {
+		t.Fatalf("PruneResolvedFaults = %d, %v; want the first window's %d and the refusal", removed, err, faultPruneWindow)
+	}
+	if _, err := s.Fault(context.Background(), refused); err != nil {
+		t.Fatalf("Fault = %v, want the refused fault kept", err)
+	}
+	if n := scalar[int](t, s, `SELECT count(*) FROM faults`); n != 1 {
+		t.Fatalf("%d faults left, want the refused one alone", n)
+	}
+}
+
+func TestPruneResolvedFaultsRefusesAnIllFormedPrune(t *testing.T) {
+	tests := []struct {
+		name   string
+		kinds  []string
+		before time.Time
+	}{
+		{name: "no kind", before: instant},
+		{name: "no instant", kinds: []string{"bounce_disposition"}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange
+			s, log := testStore(t)
+			resolvedFault(t, s, "bounce_disposition", instant.Add(-time.Hour))
+
+			// Act
+			_, err := s.PruneResolvedFaults(context.Background(), tt.kinds, tt.before)
+
+			// Assert
+			if err == nil {
+				t.Fatal("PruneResolvedFaults accepted an ill-formed prune")
+			}
+			if !loggedOperation(log, "daemon.wsm.prune_resolved_faults", "error") {
+				t.Fatalf("the refusal was not logged at error: %v", log.Records())
+			}
+			if n := scalar[int](t, s, `SELECT count(*) FROM faults`); n != 1 {
+				t.Fatalf("%d faults left, want the one kept", n)
+			}
+		})
+	}
+}
+
+func TestPruneResolvedFaultsIsRefusedOnAReadOnlyHandle(t *testing.T) {
+	// Arrange: nothing is due, so only the handle can be what refuses.
+	log := dlog.NewTestLogger()
+	ro, err := OpenReadOnly(context.Background(), writableStore(t), WithUnsyncedWrites(), WithLogger(log))
+	if err != nil {
+		t.Fatalf("OpenReadOnly: %v", err)
+	}
+	defer ro.Close()
+
+	// Act
+	_, err = ro.PruneResolvedFaults(context.Background(), []string{"bounce_disposition"}, instant)
+
+	// Assert
+	if !errors.Is(err, ErrReadOnly) {
+		t.Fatalf("PruneResolvedFaults = %v, want ErrReadOnly", err)
+	}
+	if !loggedOperation(log, "daemon.wsm.prune_resolved_faults", "error") {
+		t.Fatalf("the refusal was not logged at error: %v", log.Records())
+	}
+}
+
+func TestPruneResolvedFaultsAnswersAReadThatFails(t *testing.T) {
+	// Arrange
+	s, log := testStore(t)
+	corrupt(t, s, `ALTER TABLE faults RENAME TO faults_gone`)
+
+	// Act
+	_, err := s.PruneResolvedFaults(context.Background(), []string{"bounce_disposition"}, instant)
+
+	// Assert
+	if err == nil {
+		t.Fatal("PruneResolvedFaults walked a table that is not there")
+	}
+	if !loggedOperation(log, "daemon.wsm.prune_resolved_faults", "error") {
+		t.Fatalf("the failure was not logged at error: %v", log.Records())
+	}
+}
+
+func TestPruneResolvedFaultsKeepsTheRowsOfAStepThatFails(t *testing.T) {
+	// Arrange
+	s, log := testStore(t)
+	id := resolvedFault(t, s, "bounce_disposition", instant.Add(-time.Hour))
+	corrupt(t, s, `CREATE TRIGGER refuse_delete BEFORE DELETE ON faults BEGIN SELECT RAISE(ABORT, 'refused'); END`)
+
+	// Act
+	removed, err := s.PruneResolvedFaults(context.Background(), []string{"bounce_disposition"}, instant)
+
+	// Assert
+	if err == nil || removed != 0 {
+		t.Fatalf("PruneResolvedFaults = %d, %v; want the refused delete", removed, err)
+	}
+	if _, err := s.Fault(context.Background(), id); err != nil {
+		t.Fatalf("Fault = %v, want the fault kept", err)
+	}
+	if !loggedOperation(log, "daemon.wsm.prune_resolved_faults", "error") {
+		t.Fatalf("the failure was not logged at error: %v", log.Records())
 	}
 }

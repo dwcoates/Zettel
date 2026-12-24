@@ -269,6 +269,7 @@ type DB interface {
   OpenMergeLedger(id WorkspaceID, lease LeaseID) error; RecordTabInterval(lease LeaseID, TabInterval) error; MergeLedger(id WorkspaceID) ([]MergeLedgerEntry, error)
   // faults (open/closed with persisted resolved-at)
   OpenFault(Fault) (FaultID, error); CloseFault(FaultID, at time.Time) error; OpenFaults(scope FaultScope) ([]Fault, error)
+  PruneResolvedFaults(kinds []string, before time.Time) (int64, error)  // short steps; health.RetainFaults names the momentary kinds, daily
   // drain schedule
   PutDrainSchedule(DrainSchedule) error; ClearDrainSchedule() error; DrainSchedule() (*DrainSchedule, error)
   // serving ownership (handover)

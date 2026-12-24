@@ -574,7 +574,22 @@ var corpusSessionsAndTurns = []corpusStep{
 		if err != nil {
 			return err
 		}
-		return db.CloseFault(ctx, closed, now.Add(time.Second))
+		if err := db.CloseFault(ctx, closed, now.Add(time.Second)); err != nil {
+			return err
+		}
+		// A FAULT OF ITS OWN IS PRUNED, so the prune's delete runs as well as
+		// its walk, and the resolved fault above stays for the reads.
+		if _, err := db.OpenFault(ctx, Fault{Kind: "probe_pruned", OpenedAt: now, ResolvedAt: &now}); err != nil {
+			return err
+		}
+		pruned, err := db.PruneResolvedFaults(ctx, []string{"probe_pruned"}, now.Add(time.Second))
+		if err != nil {
+			return err
+		}
+		if pruned != 1 {
+			return fmt.Errorf("the prune of one resolved fault dropped %d", pruned)
+		}
+		return nil
 	}},
 	{"a drain schedule", func(ctx context.Context, db DB, _ *corpus) error {
 		now := time.Now().UTC()

@@ -1,5 +1,7 @@
 package health
 
+import "slices"
+
 // EVERY FAULT KIND DECLARES ITS LIFETIME, HERE, IN ONE TABLE (owner-approved
 // plan docs/investigations/2026-09-27-footer-fault-lifetimes-plan.md).
 //
@@ -216,6 +218,18 @@ func ClosesOn(kind string, edge Edge) bool {
 		}
 	}
 	return false
+}
+
+// MomentaryKinds answers every kind declared momentary, sorted.
+func MomentaryKinds() []string {
+	var kinds []string
+	for kind, lifetime := range faultLifetimes {
+		if lifetime.Momentary {
+			kinds = append(kinds, kind)
+		}
+	}
+	slices.Sort(kinds)
+	return kinds
 }
 
 // Momentary reports whether kind is declared momentary.

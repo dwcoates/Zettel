@@ -1375,6 +1375,10 @@ type DB interface {
 	// open or resolved — the read that keeps a verdict replayed from history
 	// from being raised afresh on every boot.
 	FaultRecorded(ctx context.Context, m FaultMatch) (bool, error)
+	// PruneResolvedFaults drops every fault of kinds resolved before before, in
+	// short steps, and answers how many went. An open fault is never dropped,
+	// and a kind FaultRecorded is asked about is never named.
+	PruneResolvedFaults(ctx context.Context, kinds []string, before time.Time) (int64, error)
 
 	// PutDrainSchedule puts a drain schedule in force, replacing any current
 	// one.
