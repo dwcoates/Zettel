@@ -25,6 +25,8 @@ import type { TurnId } from "../../conversation/v1/turn_pb";
 import { file_conversation_v1_turn } from "../../conversation/v1/turn_pb";
 import type { UserSaid } from "../../conversation/v1/user_pb";
 import { file_conversation_v1_user } from "../../conversation/v1/user_pb";
+import type { NodeId, NodeQuote } from "../../learn/v1/learn_pb";
+import { file_learn_v1_learn } from "../../learn/v1/learn_pb";
 import type { FeedId } from "../../frontend/v1/feed_pb";
 import { file_frontend_v1_feed } from "../../frontend/v1/feed_pb";
 import type { WorkspaceMentionTargets } from "../../frontend/v1/workspace_mention_pb";
@@ -35,7 +37,7 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file zettel/v1/endpoint_watch_host_workspace.proto.
  */
 export const file_zettel_v1_endpoint_watch_host_workspace: GenFile = /*@__PURE__*/
-  fileDesc("Ci16ZXR0ZWwvdjEvZW5kcG9pbnRfd2F0Y2hfaG9zdF93b3Jrc3BhY2UucHJvdG8SCXpldHRlbC52MSKFAQoZV2F0Y2hIb3N0V29ya3NwYWNlUmVxdWVzdBItCgl3b3Jrc3BhY2UYASABKAsyGi53b3Jrc3BhY2UudjEuV29ya3NwYWNlUmVmEi4KBmVkaXRvchgCIAEoCzIZLnpldHRlbC52MS5FZGl0b3JJbnN0YW5jZUgAiAEBQgkKB19lZGl0b3IiuAoKGldhdGNoSG9zdFdvcmtzcGFjZVJlc3BvbnNlEigKBGhvc3QYASABKAsyGC56ZXR0ZWwudjEuSG9zdFdvcmtzcGFjZUgAEjoKC3RyYW5zZmVycmVkGAMgASgLMiMuemV0dGVsLnYxLkhvc3RXb3Jrc3BhY2VUcmFuc2ZlcnJlZEgAEj0KDXJlbG9hZF93ZWJhcHAYBCABKAsyJC56ZXR0ZWwudjEuSG9zdFdvcmtzcGFjZVJlbG9hZFdlYmFwcEgAEjUKDm9wZW5faW5fZWRpdG9yGAUgASgLMhsuemV0dGVsLnYxLkhvc3RPcGVuSW5FZGl0b3JIABIvCgZlbmRpbmcYBiABKAsyHS56ZXR0ZWwudjEuRGFlbW9uU3RyZWFtRW5kaW5nSAASNgoJc2VsZWN0aW9uGAggASgLMiEuemV0dGVsLnYxLkhvc3RXb3Jrc3BhY2VTZWxlY3Rpb25IABI7Cg9vcGVuX2NvbW1pdF9sb2cYCSABKAsyIC56ZXR0ZWwudjEuT3BlbkluRWRpdG9yQ29tbWl0TG9nSAASTgoWZmluYWxfcmVzcG9uc2VfY2xpY2tlZBgLIAEoCzIsLnpldHRlbC52MS5Ib3N0V29ya3NwYWNlRmluYWxSZXNwb25zZUNsaWNrZWRIABI9Cg1jb21wb3NlX2VudHJ5GA4gASgLMiQuemV0dGVsLnYxLkhvc3RXb3Jrc3BhY2VDb21wb3NlRW50cnlIABJMChVjaGF0X3RleHRfaGlnaGxpZ2h0ZWQYDyABKAsyKy56ZXR0ZWwudjEuSG9zdFdvcmtzcGFjZUNoYXRUZXh0SGlnaGxpZ2h0ZWRIABJHChJ0cmFuc2Zlcl93aXRoZHJhd24YECABKAsyKS56ZXR0ZWwudjEuSG9zdFdvcmtzcGFjZVRyYW5zZmVyV2l0aGRyYXduSAASSAoTbG9hZF9wYWdlX3JlcXVlc3RlZBgRIAEoCzIpLnpldHRlbC52MS5Ib3N0V29ya3NwYWNlTG9hZFBhZ2VSZXF1ZXN0ZWRIABJUChlyZXNwb25zZV90ZXh0X2hpZ2hsaWdodGVkGBIgASgLMi8uemV0dGVsLnYxLkhvc3RXb3Jrc3BhY2VSZXNwb25zZVRleHRIaWdobGlnaHRlZEgAEkEKD3J1bl9pbl90ZXJtaW5hbBgTIAEoCzImLnpldHRlbC52MS5PcGVuSW5FZGl0b3JUZXJtaW5hbENvbW1hbmRIABJFChFyZXNwb25zZV9xdWVzdGlvbhgUIAEoCzIoLnpldHRlbC52MS5Ib3N0V29ya3NwYWNlUmVzcG9uc2VRdWVzdGlvbkgAEjQKCG1lbnRpb25zGBUgASgLMiAuemV0dGVsLnYxLkhvc3RXb3Jrc3BhY2VNZW50aW9uc0gAEj8KD21lbnRpb25fdGFyZ2V0cxgWIAEoCzIkLmZyb250ZW5kLnYxLldvcmtzcGFjZU1lbnRpb25UYXJnZXRzSAASQAoTY29tcG9zZXJfc2VsZWN0aW9ucxgYIAEoCzIhLnpldHRlbC52MS5Ib3N0Q29tcG9zZXJTZWxlY3Rpb25zSABCBgoEcHVzaEoECAIQA0oECA0QDkoECAcQCEoECAoQC0oECAwQDUoECBcQGFIMbm90aWZpY2F0aW9uUhRwcm9tcHRfZW50cnlfY2xpY2tlZFIUbm90aWZpY2F0aW9uX2NsaWNrZWRSCGV2YWx1YXRlUhBzZWxlY3RfcmVxdWVzdGVkUg1saW5rX2ZvbGxvd2VkIjwKEEhvc3RPcGVuSW5FZGl0b3ISDAoEcGF0aBgBIAEoCRIRCgRsaW5lGAIgASgNSACIAQFCBwoFX2xpbmUiSAoYSG9zdFdvcmtzcGFjZVRyYW5zZmVycmVkEhwKC3JlbG9hZF9wYWdlGAEgASgIQgIYAUgAiAEBQg4KDF9yZWxvYWRfcGFnZSIgCh5Ib3N0V29ya3NwYWNlVHJhbnNmZXJXaXRoZHJhd24iRwoZSG9zdFdvcmtzcGFjZVJlbG9hZFdlYmFwcBIZCgx3ZWJhcHBfYnVpbGQYASABKAlIAIgBAUIPCg1fd2ViYXBwX2J1aWxkIiMKIUhvc3RXb3Jrc3BhY2VGaW5hbFJlc3BvbnNlQ2xpY2tlZCIiCiBIb3N0V29ya3NwYWNlQ2hhdFRleHRIaWdobGlnaHRlZCImCiRIb3N0V29ya3NwYWNlUmVzcG9uc2VUZXh0SGlnaGxpZ2h0ZWQisQIKHUhvc3RXb3Jrc3BhY2VSZXNwb25zZVF1ZXN0aW9uEj4KBWFza2VkGAEgASgLMi0uemV0dGVsLnYxLkhvc3RXb3Jrc3BhY2VSZXNwb25zZVF1ZXN0aW9uQXNrZWRIABI+CgVtb3ZlZBgCIAEoCzItLnpldHRlbC52MS5Ib3N0V29ya3NwYWNlUmVzcG9uc2VRdWVzdGlvbk1vdmVkSAASRgoJd2l0aGRyYXduGAMgASgLMjEuemV0dGVsLnYxLkhvc3RXb3Jrc3BhY2VSZXNwb25zZVF1ZXN0aW9uV2l0aGRyYXduSAASPgoFdGFrZW4YBCABKAsyLS56ZXR0ZWwudjEuSG9zdFdvcmtzcGFjZVJlc3BvbnNlUXVlc3Rpb25UYWtlbkgAQggKBmNoYW5nZSIkCiJIb3N0V29ya3NwYWNlUmVzcG9uc2VRdWVzdGlvbkFza2VkIiQKIkhvc3RXb3Jrc3BhY2VSZXNwb25zZVF1ZXN0aW9uTW92ZWQiKAomSG9zdFdvcmtzcGFjZVJlc3BvbnNlUXVlc3Rpb25XaXRoZHJhd24iJAoiSG9zdFdvcmtzcGFjZVJlc3BvbnNlUXVlc3Rpb25UYWtlbiIgCh5Ib3N0V29ya3NwYWNlTG9hZFBhZ2VSZXF1ZXN0ZWQiKgoZSG9zdFdvcmtzcGFjZUNvbXBvc2VFbnRyeRINCgVsYWJlbBgBIAEoCSLHAwoNSG9zdFdvcmtzcGFjZRIqCgRub25lGAEgASgLMhouemV0dGVsLnYxLkhvc3RTZXNzaW9uTm9uZUgAEjIKCGV4aXN0aW5nGAIgASgLMh4uemV0dGVsLnYxLkhvc3RTZXNzaW9uRXhpc3RpbmdIABIuCgZuYW1pbmcYAyABKAsyHi56ZXR0ZWwudjEuSG9zdFdvcmtzcGFjZU5hbWluZxI3ChBoZWxkX3Byb21wdF9lZGl0GAQgASgLMh0uemV0dGVsLnYxLkhvc3RIZWxkUHJvbXB0RWRpdBImCgRnYXRlGAUgASgLMhMuemV0dGVsLnYxLkhvc3RHYXRlSAGIAQESJAoDYXNrGAYgASgLMhIuemV0dGVsLnYxLkhvc3RBc2tIAogBARI4ChBjb21wb3Nlcl9lbnRyaWVzGAcgASgLMh4uemV0dGVsLnYxLkhvc3RDb21wb3NlckVudHJpZXMSNgoOaW5pdGlhbF9wcm9tcHQYCCABKAsyGS5jb252ZXJzYXRpb24udjEuVXNlclNhaWRIA4gBAUIJCgdzZXNzaW9uQgcKBV9nYXRlQgYKBF9hc2tCEQoPX2luaXRpYWxfcHJvbXB0IikKE0hvc3RDb21wb3NlckVudHJpZXMSEgoKdW5hbnN3ZXJlZBgBIAMoCSKXAQoHSG9zdEFzaxIgCgNyb3cYASABKAsyEy5mcm9udGVuZC52MS5GZWVkSWQSLgoIcXVlc3Rpb24YAiABKAsyGi56ZXR0ZWwudjEuSG9zdEFza1F1ZXN0aW9uSAASMgoKcGVybWlzc2lvbhgDIAEoCzIcLnpldHRlbC52MS5Ib3N0QXNrUGVybWlzc2lvbkgAQgYKBGtpbmQitQEKD0hvc3RBc2tRdWVzdGlvbhIVCg1xdWVzdGlvbl90ZXh0GAEgASgJEj8KDXNpbmdsZV9zZWxlY3QYAiABKAsyJi56ZXR0ZWwudjEuSG9zdEFza1F1ZXN0aW9uU2luZ2xlU2VsZWN0SAASPQoMbXVsdGlfc2VsZWN0GAMgASgLMiUuemV0dGVsLnYxLkhvc3RBc2tRdWVzdGlvbk11bHRpU2VsZWN0SABCCwoJc2VsZWN0aW9uIlAKG0hvc3RBc2tRdWVzdGlvblNpbmdsZVNlbGVjdBIxCgdvcHRpb25zGAEgAygLMiAuemV0dGVsLnYxLkhvc3RBc2tRdWVzdGlvbk9wdGlvbiJPChpIb3N0QXNrUXVlc3Rpb25NdWx0aVNlbGVjdBIxCgdvcHRpb25zGAEgAygLMiAuemV0dGVsLnYxLkhvc3RBc2tRdWVzdGlvbk9wdGlvbiImChVIb3N0QXNrUXVlc3Rpb25PcHRpb24SDQoFbGFiZWwYASABKAkidAoRSG9zdEFza1Blcm1pc3Npb24SSgoQc3RhbmRpbmdfb2ZmZXJlZBgBIAEoCzIrLnpldHRlbC52MS5Ib3N0QXNrUGVybWlzc2lvblN0YW5kaW5nT2ZmZXJlZEgAiAEBQhMKEV9zdGFuZGluZ19vZmZlcmVkIiIKIEhvc3RBc2tQZXJtaXNzaW9uU3RhbmRpbmdPZmZlcmVkIkQKCEhvc3RHYXRlEjAKCWNvbGRfZ2F0ZRgBIAEoCzIbLnpldHRlbC52MS5Ib3N0R2F0ZUNvbGRHYXRlSABCBgoEa2luZCISChBIb3N0R2F0ZUNvbGRHYXRlInIKEkhvc3RIZWxkUHJvbXB0RWRpdBIlCgR0dXJuGAEgASgLMhcuY29udmVyc2F0aW9uLnYxLlR1cm5JZBInCgRzYWlkGAIgASgLMhkuY29udmVyc2F0aW9uLnYxLlVzZXJTYWlkEgwKBGVkaXQYAyABKAQiEQoPSG9zdFNlc3Npb25Ob25lIqcBChNIb3N0U2Vzc2lvbkV4aXN0aW5nEiQKAmlkGAEgASgLMhguemV0dGVsLnYxLkhvc3RTZXNzaW9uSWQSKgoEbGl2ZRgCIAEoCzIaLnpldHRlbC52MS5Ib3N0U2Vzc2lvbkxpdmVIABIyCgh0ZXJtaW5hbBgDIAEoCzIeLnpldHRlbC52MS5Ib3N0U2Vzc2lvblRlcm1pbmFsSABCCgoIc3RhbmRpbmci1gMKD0hvc3RTZXNzaW9uTGl2ZRIvCgpnZW5lcmF0aW9uGAEgASgLMhsuemV0dGVsLnYxLkhvc3RHZW5lcmF0aW9uSWQSFQoNc2hpbV9hdHRhY2hlZBgCIAEoCBItCgZjbGF1ZGUYAyABKAsyGy56ZXR0ZWwudjEuSG9zdFZlbmRvckNsYXVkZUgAEikKCGJhY2tmaWxsGAQgASgLMhcuemV0dGVsLnYxLkhvc3RCYWNrZmlsbBIrCgRvcGVuGAUgASgLMhsuemV0dGVsLnYxLkhvc3RDb21wb3Nlck9wZW5IARIxCgdtZXJnaW5nGAYgASgLMh4uemV0dGVsLnYxLkhvc3RDb21wb3Nlck1lcmdpbmdIARIzCghkcmFpbmluZxgHIAEoCzIfLnpldHRlbC52MS5Ib3N0Q29tcG9zZXJEcmFpbmluZ0gBEjcKCnJlc3RhcnRpbmcYCCABKAsyIS56ZXR0ZWwudjEuSG9zdENvbXBvc2VyUmVzdGFydGluZ0gBEiQKBmZhdWx0cxgJIAMoCzIULnpldHRlbC52MS5Ib3N0RmF1bHRCDQoLdmVuZG9yX2luZm9CCgoIY29tcG9zZXJKBAgKEAtSDG1lcmdlX3BhcmtlZCIrChNIb3N0U2Vzc2lvblRlcm1pbmFsEhQKDHJlaHlkcmF0YWJsZRgBIAEoCCIeCg1Ib3N0U2Vzc2lvbklkEg0KBXZhbHVlGAEgASgJIiEKEEhvc3RHZW5lcmF0aW9uSWQSDQoFdmFsdWUYASABKAkiOgoQSG9zdFZlbmRvckNsYXVkZRISCgpzZXNzaW9uX2lkGAEgASgJEhIKCmNvbmZpZ19kaXIYAiABKAkiTwoTSG9zdFdvcmtzcGFjZU5hbWluZxIRCgRzbHVnGAEgASgJSACIAQESEgoFdGl0bGUYAiABKAlIAYgBAUIHCgVfc2x1Z0IICgZfdGl0bGUi1QEKDEhvc3RCYWNrZmlsbBIrCgRub25lGAEgASgLMhsuemV0dGVsLnYxLkhvc3RCYWNrZmlsbE5vbmVIABIxCgdwZW5kaW5nGAIgASgLMh4uemV0dGVsLnYxLkhvc3RCYWNrZmlsbFBlbmRpbmdIABIrCgRkb25lGAMgASgLMhsuemV0dGVsLnYxLkhvc3RCYWNrZmlsbERvbmVIABIvCgZmYWlsZWQYBCABKAsyHS56ZXR0ZWwudjEuSG9zdEJhY2tmaWxsRmFpbGVkSABCBwoFc3RhdGUiEgoQSG9zdEJhY2tmaWxsTm9uZSIVChNIb3N0QmFja2ZpbGxQZW5kaW5nIhIKEEhvc3RCYWNrZmlsbERvbmUiJAoSSG9zdEJhY2tmaWxsRmFpbGVkEg4KBmRldGFpbBgBIAEoCSISChBIb3N0Q29tcG9zZXJPcGVuIhUKE0hvc3RDb21wb3Nlck1lcmdpbmciFgoUSG9zdENvbXBvc2VyRHJhaW5pbmciGAoWSG9zdENvbXBvc2VyUmVzdGFydGluZyKnCgoJSG9zdEZhdWx0Eg4KBmRldGFpbBgBIAEoCRIUCgxvcGVuZWRfYXRfbXMYAiABKAMSQwoRc2hpbV9zdGFydF9mYWlsZWQYAyABKAsyJi56ZXR0ZWwudjEuU2Vzc2lvbkZhdWx0U2hpbVN0YXJ0RmFpbGVkSAASNAoJc2hpbV9kaWVkGAQgASgLMh8uemV0dGVsLnYxLlNlc3Npb25GYXVsdFNoaW1EaWVkSAASOgoMbGlua19zZXZlcmVkGAUgASgLMiIuemV0dGVsLnYxLlNlc3Npb25GYXVsdExpbmtTZXZlcmVkSAASPAoNcmVzdW1lX2ZhaWxlZBgGIAEoCzIjLnpldHRlbC52MS5TZXNzaW9uRmF1bHRSZXN1bWVGYWlsZWRIABI4Cgtib3VuY2VfZGllZBgHIAEoCzIhLnpldHRlbC52MS5TZXNzaW9uRmF1bHRCb3VuY2VEaWVkSAASPgoOYm91bmNlX3Vua25vd24YCCABKAsyJC56ZXR0ZWwudjEuU2Vzc2lvbkZhdWx0Qm91bmNlVW5rbm93bkgAEkQKEWNsYXNzaWZpZXJfZmFpbGVkGAkgASgLMicuemV0dGVsLnYxLlNlc3Npb25GYXVsdENsYXNzaWZpZXJGYWlsZWRIABI8Cg1zaGltX3JlcG9ydGVkGAogASgLMiMuemV0dGVsLnYxLlNlc3Npb25GYXVsdFNoaW1SZXBvcnRlZEgAEk4KFmNvbnZlcnNhdGlvbl9hYmFuZG9uZWQYCyABKAsyLC56ZXR0ZWwudjEuU2Vzc2lvbkZhdWx0Q29udmVyc2F0aW9uQWJhbmRvbmVkSAASPgoOc2Vzc2lvbl9hYnNlbnQYDCABKAsyJC56ZXR0ZWwudjEuU2Vzc2lvbkZhdWx0U2Vzc2lvbkFic2VudEgAEkUKEndhdGNoX29wZW5fcmVmdXNlZBgNIAEoCzInLnpldHRlbC52MS5TZXNzaW9uRmF1bHRXYXRjaE9wZW5SZWZ1c2VkSAASTwoXZGFlbW9uX3N0YXRlX3VucmVhZGFibGUYDiABKAsyLC56ZXR0ZWwudjEuU2Vzc2lvbkZhdWx0RGFlbW9uU3RhdGVVbnJlYWRhYmxlSAASTwoXYWRvcHRpb25fd2luZG93X2V4cGlyZWQYDyABKAsyLC56ZXR0ZWwudjEuU2Vzc2lvbkZhdWx0QWRvcHRpb25XaW5kb3dFeHBpcmVkSAASTwoXZmluYWxfYW5zd2VyX3VucmVzb2x2ZWQYECABKAsyLC56ZXR0ZWwudjEuU2Vzc2lvbkZhdWx0RmluYWxBbnN3ZXJVbnJlc29sdmVkSAASSwoVdmVuZG9yX3N0YXJ0X3JldHJ5aW5nGBEgASgLMiouemV0dGVsLnYxLlNlc3Npb25GYXVsdFZlbmRvclN0YXJ0UmV0cnlpbmdIABJLChV2ZW5kb3Jfc3RhcnRfcmVqZWN0ZWQYEiABKAsyKi56ZXR0ZWwudjEuU2Vzc2lvbkZhdWx0VmVuZG9yU3RhcnRSZWplY3RlZEgAEkcKE3ZlbmRvcl9zdGFydF9mYWlsZWQYEyABKAsyKC56ZXR0ZWwudjEuU2Vzc2lvbkZhdWx0VmVuZG9yU3RhcnRGYWlsZWRIABJMChVrZWVwYWxpdmVfdW5kZWxpdmVyZWQYFCABKAsyKy56ZXR0ZWwudjEuU2Vzc2lvbkZhdWx0S2VlcGFsaXZlVW5kZWxpdmVyZWRIAEIGCgRraW5kIpECChZIb3N0V29ya3NwYWNlU2VsZWN0aW9uEjUKBG5vbmUYASABKAsyJS56ZXR0ZWwudjEuSG9zdFdvcmtzcGFjZVNlbGVjdGlvbk5vbmVIABI9CghyZXNwb25zZRgCIAEoCzIpLnpldHRlbC52MS5Ib3N0V29ya3NwYWNlU2VsZWN0aW9uUmVzcG9uc2VIABI5CgZwcm9tcHQYAyABKAsyJy56ZXR0ZWwudjEuSG9zdFdvcmtzcGFjZVNlbGVjdGlvblByb21wdEgAEjkKBmJ1YmJsZRgEIAEoCzInLnpldHRlbC52MS5Ib3N0V29ya3NwYWNlU2VsZWN0aW9uQnViYmxlSABCCwoJc2VsZWN0aW9uIhwKGkhvc3RXb3Jrc3BhY2VTZWxlY3Rpb25Ob25lIjAKHkhvc3RXb3Jrc3BhY2VTZWxlY3Rpb25SZXNwb25zZUoECAEQAlIIbWFya2Rvd24iLgocSG9zdFdvcmtzcGFjZVNlbGVjdGlvblByb21wdEoECAEQAlIIbWFya2Rvd24iLgocSG9zdFdvcmtzcGFjZVNlbGVjdGlvbkJ1YmJsZUoECAEQAlIIbWFya2Rvd24iPQoVSG9zdFdvcmtzcGFjZU1lbnRpb25zEhAKCGNvbW1hbmRzGAEgAygJEhIKCndvcmtzcGFjZXMYAiADKAkiUAoWSG9zdENvbXBvc2VyU2VsZWN0aW9ucxIQCghjb21tYW5kcxgBIAMoCRISCgp3b3Jrc3BhY2VzGAIgAygJEhAKCGNoYW5uZWxzGAMgAygJQiFaH3pldHRlbC9wcm90by96ZXR0ZWwvdjE7emV0dGVsdjFiBnByb3RvMw", [file_workspace_v1_workspace, file_zettel_v1_editor_instance, file_zettel_v1_daemon_stream_ending, file_zettel_v1_endpoint_open_in_editor, file_zettel_v1_endpoint_session_health, file_conversation_v1_turn, file_conversation_v1_user, file_frontend_v1_feed, file_frontend_v1_workspace_mention]);
+  fileDesc("Ci16ZXR0ZWwvdjEvZW5kcG9pbnRfd2F0Y2hfaG9zdF93b3Jrc3BhY2UucHJvdG8SCXpldHRlbC52MSKFAQoZV2F0Y2hIb3N0V29ya3NwYWNlUmVxdWVzdBItCgl3b3Jrc3BhY2UYASABKAsyGi53b3Jrc3BhY2UudjEuV29ya3NwYWNlUmVmEi4KBmVkaXRvchgCIAEoCzIZLnpldHRlbC52MS5FZGl0b3JJbnN0YW5jZUgAiAEBQgkKB19lZGl0b3IihgsKGldhdGNoSG9zdFdvcmtzcGFjZVJlc3BvbnNlEigKBGhvc3QYASABKAsyGC56ZXR0ZWwudjEuSG9zdFdvcmtzcGFjZUgAEjoKC3RyYW5zZmVycmVkGAMgASgLMiMuemV0dGVsLnYxLkhvc3RXb3Jrc3BhY2VUcmFuc2ZlcnJlZEgAEj0KDXJlbG9hZF93ZWJhcHAYBCABKAsyJC56ZXR0ZWwudjEuSG9zdFdvcmtzcGFjZVJlbG9hZFdlYmFwcEgAEjUKDm9wZW5faW5fZWRpdG9yGAUgASgLMhsuemV0dGVsLnYxLkhvc3RPcGVuSW5FZGl0b3JIABIvCgZlbmRpbmcYBiABKAsyHS56ZXR0ZWwudjEuRGFlbW9uU3RyZWFtRW5kaW5nSAASNgoJc2VsZWN0aW9uGAggASgLMiEuemV0dGVsLnYxLkhvc3RXb3Jrc3BhY2VTZWxlY3Rpb25IABI7Cg9vcGVuX2NvbW1pdF9sb2cYCSABKAsyIC56ZXR0ZWwudjEuT3BlbkluRWRpdG9yQ29tbWl0TG9nSAASTgoWZmluYWxfcmVzcG9uc2VfY2xpY2tlZBgLIAEoCzIsLnpldHRlbC52MS5Ib3N0V29ya3NwYWNlRmluYWxSZXNwb25zZUNsaWNrZWRIABI9Cg1jb21wb3NlX2VudHJ5GA4gASgLMiQuemV0dGVsLnYxLkhvc3RXb3Jrc3BhY2VDb21wb3NlRW50cnlIABJMChVjaGF0X3RleHRfaGlnaGxpZ2h0ZWQYDyABKAsyKy56ZXR0ZWwudjEuSG9zdFdvcmtzcGFjZUNoYXRUZXh0SGlnaGxpZ2h0ZWRIABJHChJ0cmFuc2Zlcl93aXRoZHJhd24YECABKAsyKS56ZXR0ZWwudjEuSG9zdFdvcmtzcGFjZVRyYW5zZmVyV2l0aGRyYXduSAASSAoTbG9hZF9wYWdlX3JlcXVlc3RlZBgRIAEoCzIpLnpldHRlbC52MS5Ib3N0V29ya3NwYWNlTG9hZFBhZ2VSZXF1ZXN0ZWRIABJUChlyZXNwb25zZV90ZXh0X2hpZ2hsaWdodGVkGBIgASgLMi8uemV0dGVsLnYxLkhvc3RXb3Jrc3BhY2VSZXNwb25zZVRleHRIaWdobGlnaHRlZEgAEkEKD3J1bl9pbl90ZXJtaW5hbBgTIAEoCzImLnpldHRlbC52MS5PcGVuSW5FZGl0b3JUZXJtaW5hbENvbW1hbmRIABJFChFyZXNwb25zZV9xdWVzdGlvbhgUIAEoCzIoLnpldHRlbC52MS5Ib3N0V29ya3NwYWNlUmVzcG9uc2VRdWVzdGlvbkgAEjQKCG1lbnRpb25zGBUgASgLMiAuemV0dGVsLnYxLkhvc3RXb3Jrc3BhY2VNZW50aW9uc0gAEj8KD21lbnRpb25fdGFyZ2V0cxgWIAEoCzIkLmZyb250ZW5kLnYxLldvcmtzcGFjZU1lbnRpb25UYXJnZXRzSAASQAoTY29tcG9zZXJfc2VsZWN0aW9ucxgYIAEoCzIhLnpldHRlbC52MS5Ib3N0Q29tcG9zZXJTZWxlY3Rpb25zSAASTAoVbmV4dF9wcm9tcHRfcmVmZXJlbmNlGBkgASgLMisuemV0dGVsLnYxLkhvc3RXb3Jrc3BhY2VOZXh0UHJvbXB0UmVmZXJlbmNlSABCBgoEcHVzaEoECAIQA0oECA0QDkoECAcQCEoECAoQC0oECAwQDUoECBcQGFIMbm90aWZpY2F0aW9uUhRwcm9tcHRfZW50cnlfY2xpY2tlZFIUbm90aWZpY2F0aW9uX2NsaWNrZWRSCGV2YWx1YXRlUhBzZWxlY3RfcmVxdWVzdGVkUg1saW5rX2ZvbGxvd2VkIjwKEEhvc3RPcGVuSW5FZGl0b3ISDAoEcGF0aBgBIAEoCRIRCgRsaW5lGAIgASgNSACIAQFCBwoFX2xpbmUiSAoYSG9zdFdvcmtzcGFjZVRyYW5zZmVycmVkEhwKC3JlbG9hZF9wYWdlGAEgASgIQgIYAUgAiAEBQg4KDF9yZWxvYWRfcGFnZSIgCh5Ib3N0V29ya3NwYWNlVHJhbnNmZXJXaXRoZHJhd24iRwoZSG9zdFdvcmtzcGFjZVJlbG9hZFdlYmFwcBIZCgx3ZWJhcHBfYnVpbGQYASABKAlIAIgBAUIPCg1fd2ViYXBwX2J1aWxkIiMKIUhvc3RXb3Jrc3BhY2VGaW5hbFJlc3BvbnNlQ2xpY2tlZCIiCiBIb3N0V29ya3NwYWNlQ2hhdFRleHRIaWdobGlnaHRlZCImCiRIb3N0V29ya3NwYWNlUmVzcG9uc2VUZXh0SGlnaGxpZ2h0ZWQisQIKHUhvc3RXb3Jrc3BhY2VSZXNwb25zZVF1ZXN0aW9uEj4KBWFza2VkGAEgASgLMi0uemV0dGVsLnYxLkhvc3RXb3Jrc3BhY2VSZXNwb25zZVF1ZXN0aW9uQXNrZWRIABI+CgVtb3ZlZBgCIAEoCzItLnpldHRlbC52MS5Ib3N0V29ya3NwYWNlUmVzcG9uc2VRdWVzdGlvbk1vdmVkSAASRgoJd2l0aGRyYXduGAMgASgLMjEuemV0dGVsLnYxLkhvc3RXb3Jrc3BhY2VSZXNwb25zZVF1ZXN0aW9uV2l0aGRyYXduSAASPgoFdGFrZW4YBCABKAsyLS56ZXR0ZWwudjEuSG9zdFdvcmtzcGFjZVJlc3BvbnNlUXVlc3Rpb25UYWtlbkgAQggKBmNoYW5nZSIkCiJIb3N0V29ya3NwYWNlUmVzcG9uc2VRdWVzdGlvbkFza2VkIiQKIkhvc3RXb3Jrc3BhY2VSZXNwb25zZVF1ZXN0aW9uTW92ZWQiKAomSG9zdFdvcmtzcGFjZVJlc3BvbnNlUXVlc3Rpb25XaXRoZHJhd24iJAoiSG9zdFdvcmtzcGFjZVJlc3BvbnNlUXVlc3Rpb25UYWtlbiIgCh5Ib3N0V29ya3NwYWNlTG9hZFBhZ2VSZXF1ZXN0ZWQiKgoZSG9zdFdvcmtzcGFjZUNvbXBvc2VFbnRyeRINCgVsYWJlbBgBIAEoCSLHAwoNSG9zdFdvcmtzcGFjZRIqCgRub25lGAEgASgLMhouemV0dGVsLnYxLkhvc3RTZXNzaW9uTm9uZUgAEjIKCGV4aXN0aW5nGAIgASgLMh4uemV0dGVsLnYxLkhvc3RTZXNzaW9uRXhpc3RpbmdIABIuCgZuYW1pbmcYAyABKAsyHi56ZXR0ZWwudjEuSG9zdFdvcmtzcGFjZU5hbWluZxI3ChBoZWxkX3Byb21wdF9lZGl0GAQgASgLMh0uemV0dGVsLnYxLkhvc3RIZWxkUHJvbXB0RWRpdBImCgRnYXRlGAUgASgLMhMuemV0dGVsLnYxLkhvc3RHYXRlSAGIAQESJAoDYXNrGAYgASgLMhIuemV0dGVsLnYxLkhvc3RBc2tIAogBARI4ChBjb21wb3Nlcl9lbnRyaWVzGAcgASgLMh4uemV0dGVsLnYxLkhvc3RDb21wb3NlckVudHJpZXMSNgoOaW5pdGlhbF9wcm9tcHQYCCABKAsyGS5jb252ZXJzYXRpb24udjEuVXNlclNhaWRIA4gBAUIJCgdzZXNzaW9uQgcKBV9nYXRlQgYKBF9hc2tCEQoPX2luaXRpYWxfcHJvbXB0IikKE0hvc3RDb21wb3NlckVudHJpZXMSEgoKdW5hbnN3ZXJlZBgBIAMoCSKXAQoHSG9zdEFzaxIgCgNyb3cYASABKAsyEy5mcm9udGVuZC52MS5GZWVkSWQSLgoIcXVlc3Rpb24YAiABKAsyGi56ZXR0ZWwudjEuSG9zdEFza1F1ZXN0aW9uSAASMgoKcGVybWlzc2lvbhgDIAEoCzIcLnpldHRlbC52MS5Ib3N0QXNrUGVybWlzc2lvbkgAQgYKBGtpbmQitQEKD0hvc3RBc2tRdWVzdGlvbhIVCg1xdWVzdGlvbl90ZXh0GAEgASgJEj8KDXNpbmdsZV9zZWxlY3QYAiABKAsyJi56ZXR0ZWwudjEuSG9zdEFza1F1ZXN0aW9uU2luZ2xlU2VsZWN0SAASPQoMbXVsdGlfc2VsZWN0GAMgASgLMiUuemV0dGVsLnYxLkhvc3RBc2tRdWVzdGlvbk11bHRpU2VsZWN0SABCCwoJc2VsZWN0aW9uIlAKG0hvc3RBc2tRdWVzdGlvblNpbmdsZVNlbGVjdBIxCgdvcHRpb25zGAEgAygLMiAuemV0dGVsLnYxLkhvc3RBc2tRdWVzdGlvbk9wdGlvbiJPChpIb3N0QXNrUXVlc3Rpb25NdWx0aVNlbGVjdBIxCgdvcHRpb25zGAEgAygLMiAuemV0dGVsLnYxLkhvc3RBc2tRdWVzdGlvbk9wdGlvbiImChVIb3N0QXNrUXVlc3Rpb25PcHRpb24SDQoFbGFiZWwYASABKAkidAoRSG9zdEFza1Blcm1pc3Npb24SSgoQc3RhbmRpbmdfb2ZmZXJlZBgBIAEoCzIrLnpldHRlbC52MS5Ib3N0QXNrUGVybWlzc2lvblN0YW5kaW5nT2ZmZXJlZEgAiAEBQhMKEV9zdGFuZGluZ19vZmZlcmVkIiIKIEhvc3RBc2tQZXJtaXNzaW9uU3RhbmRpbmdPZmZlcmVkIkQKCEhvc3RHYXRlEjAKCWNvbGRfZ2F0ZRgBIAEoCzIbLnpldHRlbC52MS5Ib3N0R2F0ZUNvbGRHYXRlSABCBgoEa2luZCISChBIb3N0R2F0ZUNvbGRHYXRlInIKEkhvc3RIZWxkUHJvbXB0RWRpdBIlCgR0dXJuGAEgASgLMhcuY29udmVyc2F0aW9uLnYxLlR1cm5JZBInCgRzYWlkGAIgASgLMhkuY29udmVyc2F0aW9uLnYxLlVzZXJTYWlkEgwKBGVkaXQYAyABKAQiEQoPSG9zdFNlc3Npb25Ob25lIqcBChNIb3N0U2Vzc2lvbkV4aXN0aW5nEiQKAmlkGAEgASgLMhguemV0dGVsLnYxLkhvc3RTZXNzaW9uSWQSKgoEbGl2ZRgCIAEoCzIaLnpldHRlbC52MS5Ib3N0U2Vzc2lvbkxpdmVIABIyCgh0ZXJtaW5hbBgDIAEoCzIeLnpldHRlbC52MS5Ib3N0U2Vzc2lvblRlcm1pbmFsSABCCgoIc3RhbmRpbmci1gMKD0hvc3RTZXNzaW9uTGl2ZRIvCgpnZW5lcmF0aW9uGAEgASgLMhsuemV0dGVsLnYxLkhvc3RHZW5lcmF0aW9uSWQSFQoNc2hpbV9hdHRhY2hlZBgCIAEoCBItCgZjbGF1ZGUYAyABKAsyGy56ZXR0ZWwudjEuSG9zdFZlbmRvckNsYXVkZUgAEikKCGJhY2tmaWxsGAQgASgLMhcuemV0dGVsLnYxLkhvc3RCYWNrZmlsbBIrCgRvcGVuGAUgASgLMhsuemV0dGVsLnYxLkhvc3RDb21wb3Nlck9wZW5IARIxCgdtZXJnaW5nGAYgASgLMh4uemV0dGVsLnYxLkhvc3RDb21wb3Nlck1lcmdpbmdIARIzCghkcmFpbmluZxgHIAEoCzIfLnpldHRlbC52MS5Ib3N0Q29tcG9zZXJEcmFpbmluZ0gBEjcKCnJlc3RhcnRpbmcYCCABKAsyIS56ZXR0ZWwudjEuSG9zdENvbXBvc2VyUmVzdGFydGluZ0gBEiQKBmZhdWx0cxgJIAMoCzIULnpldHRlbC52MS5Ib3N0RmF1bHRCDQoLdmVuZG9yX2luZm9CCgoIY29tcG9zZXJKBAgKEAtSDG1lcmdlX3BhcmtlZCIrChNIb3N0U2Vzc2lvblRlcm1pbmFsEhQKDHJlaHlkcmF0YWJsZRgBIAEoCCIeCg1Ib3N0U2Vzc2lvbklkEg0KBXZhbHVlGAEgASgJIiEKEEhvc3RHZW5lcmF0aW9uSWQSDQoFdmFsdWUYASABKAkiOgoQSG9zdFZlbmRvckNsYXVkZRISCgpzZXNzaW9uX2lkGAEgASgJEhIKCmNvbmZpZ19kaXIYAiABKAkiTwoTSG9zdFdvcmtzcGFjZU5hbWluZxIRCgRzbHVnGAEgASgJSACIAQESEgoFdGl0bGUYAiABKAlIAYgBAUIHCgVfc2x1Z0IICgZfdGl0bGUi1QEKDEhvc3RCYWNrZmlsbBIrCgRub25lGAEgASgLMhsuemV0dGVsLnYxLkhvc3RCYWNrZmlsbE5vbmVIABIxCgdwZW5kaW5nGAIgASgLMh4uemV0dGVsLnYxLkhvc3RCYWNrZmlsbFBlbmRpbmdIABIrCgRkb25lGAMgASgLMhsuemV0dGVsLnYxLkhvc3RCYWNrZmlsbERvbmVIABIvCgZmYWlsZWQYBCABKAsyHS56ZXR0ZWwudjEuSG9zdEJhY2tmaWxsRmFpbGVkSABCBwoFc3RhdGUiEgoQSG9zdEJhY2tmaWxsTm9uZSIVChNIb3N0QmFja2ZpbGxQZW5kaW5nIhIKEEhvc3RCYWNrZmlsbERvbmUiJAoSSG9zdEJhY2tmaWxsRmFpbGVkEg4KBmRldGFpbBgBIAEoCSISChBIb3N0Q29tcG9zZXJPcGVuIhUKE0hvc3RDb21wb3Nlck1lcmdpbmciFgoUSG9zdENvbXBvc2VyRHJhaW5pbmciGAoWSG9zdENvbXBvc2VyUmVzdGFydGluZyKnCgoJSG9zdEZhdWx0Eg4KBmRldGFpbBgBIAEoCRIUCgxvcGVuZWRfYXRfbXMYAiABKAMSQwoRc2hpbV9zdGFydF9mYWlsZWQYAyABKAsyJi56ZXR0ZWwudjEuU2Vzc2lvbkZhdWx0U2hpbVN0YXJ0RmFpbGVkSAASNAoJc2hpbV9kaWVkGAQgASgLMh8uemV0dGVsLnYxLlNlc3Npb25GYXVsdFNoaW1EaWVkSAASOgoMbGlua19zZXZlcmVkGAUgASgLMiIuemV0dGVsLnYxLlNlc3Npb25GYXVsdExpbmtTZXZlcmVkSAASPAoNcmVzdW1lX2ZhaWxlZBgGIAEoCzIjLnpldHRlbC52MS5TZXNzaW9uRmF1bHRSZXN1bWVGYWlsZWRIABI4Cgtib3VuY2VfZGllZBgHIAEoCzIhLnpldHRlbC52MS5TZXNzaW9uRmF1bHRCb3VuY2VEaWVkSAASPgoOYm91bmNlX3Vua25vd24YCCABKAsyJC56ZXR0ZWwudjEuU2Vzc2lvbkZhdWx0Qm91bmNlVW5rbm93bkgAEkQKEWNsYXNzaWZpZXJfZmFpbGVkGAkgASgLMicuemV0dGVsLnYxLlNlc3Npb25GYXVsdENsYXNzaWZpZXJGYWlsZWRIABI8Cg1zaGltX3JlcG9ydGVkGAogASgLMiMuemV0dGVsLnYxLlNlc3Npb25GYXVsdFNoaW1SZXBvcnRlZEgAEk4KFmNvbnZlcnNhdGlvbl9hYmFuZG9uZWQYCyABKAsyLC56ZXR0ZWwudjEuU2Vzc2lvbkZhdWx0Q29udmVyc2F0aW9uQWJhbmRvbmVkSAASPgoOc2Vzc2lvbl9hYnNlbnQYDCABKAsyJC56ZXR0ZWwudjEuU2Vzc2lvbkZhdWx0U2Vzc2lvbkFic2VudEgAEkUKEndhdGNoX29wZW5fcmVmdXNlZBgNIAEoCzInLnpldHRlbC52MS5TZXNzaW9uRmF1bHRXYXRjaE9wZW5SZWZ1c2VkSAASTwoXZGFlbW9uX3N0YXRlX3VucmVhZGFibGUYDiABKAsyLC56ZXR0ZWwudjEuU2Vzc2lvbkZhdWx0RGFlbW9uU3RhdGVVbnJlYWRhYmxlSAASTwoXYWRvcHRpb25fd2luZG93X2V4cGlyZWQYDyABKAsyLC56ZXR0ZWwudjEuU2Vzc2lvbkZhdWx0QWRvcHRpb25XaW5kb3dFeHBpcmVkSAASTwoXZmluYWxfYW5zd2VyX3VucmVzb2x2ZWQYECABKAsyLC56ZXR0ZWwudjEuU2Vzc2lvbkZhdWx0RmluYWxBbnN3ZXJVbnJlc29sdmVkSAASSwoVdmVuZG9yX3N0YXJ0X3JldHJ5aW5nGBEgASgLMiouemV0dGVsLnYxLlNlc3Npb25GYXVsdFZlbmRvclN0YXJ0UmV0cnlpbmdIABJLChV2ZW5kb3Jfc3RhcnRfcmVqZWN0ZWQYEiABKAsyKi56ZXR0ZWwudjEuU2Vzc2lvbkZhdWx0VmVuZG9yU3RhcnRSZWplY3RlZEgAEkcKE3ZlbmRvcl9zdGFydF9mYWlsZWQYEyABKAsyKC56ZXR0ZWwudjEuU2Vzc2lvbkZhdWx0VmVuZG9yU3RhcnRGYWlsZWRIABJMChVrZWVwYWxpdmVfdW5kZWxpdmVyZWQYFCABKAsyKy56ZXR0ZWwudjEuU2Vzc2lvbkZhdWx0S2VlcGFsaXZlVW5kZWxpdmVyZWRIAEIGCgRraW5kIpoDCiBIb3N0V29ya3NwYWNlTmV4dFByb21wdFJlZmVyZW5jZRI/CgRub25lGAEgASgLMi8uemV0dGVsLnYxLkhvc3RXb3Jrc3BhY2VOZXh0UHJvbXB0UmVmZXJlbmNlTm9uZUgAEkcKCHF1ZXN0aW9uGAIgASgLMjMuemV0dGVsLnYxLkhvc3RXb3Jrc3BhY2VOZXh0UHJvbXB0UmVmZXJlbmNlUXVlc3Rpb25IABJSCg5yZXNwb25zZV93b3JkcxgDIAEoCzI4LnpldHRlbC52MS5Ib3N0V29ya3NwYWNlTmV4dFByb21wdFJlZmVyZW5jZVJlc3BvbnNlV29yZHNIABJBCgVyZXBseRgEIAEoCzIwLnpldHRlbC52MS5Ib3N0V29ya3NwYWNlTmV4dFByb21wdFJlZmVyZW5jZVJlcGx5SAASSAoJY2hhdF9ub2RlGAUgASgLMjMuemV0dGVsLnYxLkhvc3RXb3Jrc3BhY2VOZXh0UHJvbXB0UmVmZXJlbmNlQ2hhdE5vZGVIAEILCglyZWZlcmVuY2UiJgokSG9zdFdvcmtzcGFjZU5leHRQcm9tcHRSZWZlcmVuY2VOb25lIkwKKEhvc3RXb3Jrc3BhY2VOZXh0UHJvbXB0UmVmZXJlbmNlUXVlc3Rpb24SIAoDcm93GAEgASgLMhMuZnJvbnRlbmQudjEuRmVlZElkImAKLUhvc3RXb3Jrc3BhY2VOZXh0UHJvbXB0UmVmZXJlbmNlUmVzcG9uc2VXb3JkcxIgCgNyb3cYASABKAsyEy5mcm9udGVuZC52MS5GZWVkSWQSDQoFd29yZHMYAiABKAkiSQolSG9zdFdvcmtzcGFjZU5leHRQcm9tcHRSZWZlcmVuY2VSZXBseRIgCgNyb3cYASABKAsyEy5mcm9udGVuZC52MS5GZWVkSWQifQooSG9zdFdvcmtzcGFjZU5leHRQcm9tcHRSZWZlcmVuY2VDaGF0Tm9kZRIeCgRub2RlGAEgASgLMhAubGVhcm4udjEuTm9kZUlkEicKBXF1b3RlGAIgASgLMhMubGVhcm4udjEuTm9kZVF1b3RlSACIAQFCCAoGX3F1b3RlIpECChZIb3N0V29ya3NwYWNlU2VsZWN0aW9uEjUKBG5vbmUYASABKAsyJS56ZXR0ZWwudjEuSG9zdFdvcmtzcGFjZVNlbGVjdGlvbk5vbmVIABI9CghyZXNwb25zZRgCIAEoCzIpLnpldHRlbC52MS5Ib3N0V29ya3NwYWNlU2VsZWN0aW9uUmVzcG9uc2VIABI5CgZwcm9tcHQYAyABKAsyJy56ZXR0ZWwudjEuSG9zdFdvcmtzcGFjZVNlbGVjdGlvblByb21wdEgAEjkKBmJ1YmJsZRgEIAEoCzInLnpldHRlbC52MS5Ib3N0V29ya3NwYWNlU2VsZWN0aW9uQnViYmxlSABCCwoJc2VsZWN0aW9uIhwKGkhvc3RXb3Jrc3BhY2VTZWxlY3Rpb25Ob25lIjAKHkhvc3RXb3Jrc3BhY2VTZWxlY3Rpb25SZXNwb25zZUoECAEQAlIIbWFya2Rvd24iLgocSG9zdFdvcmtzcGFjZVNlbGVjdGlvblByb21wdEoECAEQAlIIbWFya2Rvd24iLgocSG9zdFdvcmtzcGFjZVNlbGVjdGlvbkJ1YmJsZUoECAEQAlIIbWFya2Rvd24iPQoVSG9zdFdvcmtzcGFjZU1lbnRpb25zEhAKCGNvbW1hbmRzGAEgAygJEhIKCndvcmtzcGFjZXMYAiADKAkiUAoWSG9zdENvbXBvc2VyU2VsZWN0aW9ucxIQCghjb21tYW5kcxgBIAMoCRISCgp3b3Jrc3BhY2VzGAIgAygJEhAKCGNoYW5uZWxzGAMgAygJQiFaH3pldHRlbC9wcm90by96ZXR0ZWwvdjE7emV0dGVsdjFiBnByb3RvMw", [file_workspace_v1_workspace, file_zettel_v1_editor_instance, file_zettel_v1_daemon_stream_ending, file_zettel_v1_endpoint_open_in_editor, file_zettel_v1_endpoint_session_health, file_conversation_v1_turn, file_conversation_v1_user, file_learn_v1_learn, file_frontend_v1_feed, file_frontend_v1_workspace_mention]);
 
 /**
  * @generated from message zettel.v1.WatchHostWorkspaceRequest
@@ -138,8 +140,9 @@ export type WatchHostWorkspaceResponse = Message<"zettel.v1.WatchHostWorkspaceRe
      * THE FEED'S SELECTION, whole-replaced on every change: Emacs's copy of
      * what the webapp draws as selected, for the composer's escape handling.
      * State, not an event: a late subscriber is sent the selection in force
-     * first. Emacs never acts on its copy beyond that; a sent prompt and a
-     * rollback read the daemon's own selection.
+     * first. Emacs never acts on its copy beyond that; a rollback reads the
+     * daemon's own selection. What the next prompt refers to is
+     * `next_prompt_reference`, never this.
      *
      * @generated from field: zettel.v1.HostWorkspaceSelection selection = 8;
      */
@@ -315,6 +318,21 @@ export type WatchHostWorkspaceResponse = Message<"zettel.v1.WatchHostWorkspaceRe
      */
     value: HostComposerSelections;
     case: "composerSelections";
+  } | {
+    /**
+     * WHAT THE NEXT PROMPT SENT TO THIS WORKSPACE REFERS TO, whole-replaced on
+     * every change: the one fact the daemon would act on if the person sent a
+     * prompt now, already resolved by its own precedence. Emacs takes it when a
+     * prompt is sent and keeps it with that prompt, so a prompt the daemon did
+     * not take is written to the held-prompt ingress with what it referred to
+     * (daemon/ARCHITECTURE.md, "heldingress"). A prompt the daemon does take
+     * reads the daemon's own state and never this. State, not an event: a late
+     * subscriber is sent the reference in force first.
+     *
+     * @generated from field: zettel.v1.HostWorkspaceNextPromptReference next_prompt_reference = 25;
+     */
+    value: HostWorkspaceNextPromptReference;
+    case: "nextPromptReference";
   } | { case: undefined; value?: undefined };
 };
 
@@ -1693,9 +1711,194 @@ export const HostFaultSchema: GenMessage<HostFault> = /*@__PURE__*/
   messageDesc(file_zettel_v1_endpoint_watch_host_workspace, 45);
 
 /**
+ * What the next prompt sent to a workspace refers to. The arms are in the
+ * order the daemon prefers them where more than one could hold: a question
+ * about a card, then words highlighted in a final response, then the selected
+ * bubble. A chat thread has only `none` and `chat_node`.
+ *
+ * AN ECHO: Emacs reads which arm is set and nothing inside it, and hands the
+ * whole message back unchanged in a held prompt's entry.
+ *
+ * @generated from message zettel.v1.HostWorkspaceNextPromptReference
+ */
+export type HostWorkspaceNextPromptReference = Message<"zettel.v1.HostWorkspaceNextPromptReference"> & {
+  /**
+   * Exactly one is set on every push.
+   *
+   * @generated from oneof zettel.v1.HostWorkspaceNextPromptReference.reference
+   */
+  reference: {
+    /**
+     * The next prompt refers to nothing.
+     *
+     * @generated from field: zettel.v1.HostWorkspaceNextPromptReferenceNone none = 1;
+     */
+    value: HostWorkspaceNextPromptReferenceNone;
+    case: "none";
+  } | {
+    /**
+     * The next prompt is the question asked about a card.
+     *
+     * @generated from field: zettel.v1.HostWorkspaceNextPromptReferenceQuestion question = 2;
+     */
+    value: HostWorkspaceNextPromptReferenceQuestion;
+    case: "question";
+  } | {
+    /**
+     * The next prompt revises a final response, in answer to words
+     * highlighted in it.
+     *
+     * @generated from field: zettel.v1.HostWorkspaceNextPromptReferenceResponseWords response_words = 3;
+     */
+    value: HostWorkspaceNextPromptReferenceResponseWords;
+    case: "responseWords";
+  } | {
+    /**
+     * The next prompt replies to the selected bubble, which is quoted into it.
+     *
+     * @generated from field: zettel.v1.HostWorkspaceNextPromptReferenceReply reply = 4;
+     */
+    value: HostWorkspaceNextPromptReferenceReply;
+    case: "reply";
+  } | {
+    /**
+     * The next question of a chat thread is asked of one of its answers.
+     *
+     * @generated from field: zettel.v1.HostWorkspaceNextPromptReferenceChatNode chat_node = 5;
+     */
+    value: HostWorkspaceNextPromptReferenceChatNode;
+    case: "chatNode";
+  } | { case: undefined; value?: undefined };
+};
+
+/**
+ * Describes the message zettel.v1.HostWorkspaceNextPromptReference.
+ * Use `create(HostWorkspaceNextPromptReferenceSchema)` to create a new message.
+ */
+export const HostWorkspaceNextPromptReferenceSchema: GenMessage<HostWorkspaceNextPromptReference> = /*@__PURE__*/
+  messageDesc(file_zettel_v1_endpoint_watch_host_workspace, 46);
+
+/**
+ * The next prompt refers to nothing: no question stands, no words are
+ * highlighted and nothing is selected, or the chat thread holds no answer yet.
+ *
+ * @generated from message zettel.v1.HostWorkspaceNextPromptReferenceNone
+ */
+export type HostWorkspaceNextPromptReferenceNone = Message<"zettel.v1.HostWorkspaceNextPromptReferenceNone"> & {
+};
+
+/**
+ * Describes the message zettel.v1.HostWorkspaceNextPromptReferenceNone.
+ * Use `create(HostWorkspaceNextPromptReferenceNoneSchema)` to create a new message.
+ */
+export const HostWorkspaceNextPromptReferenceNoneSchema: GenMessage<HostWorkspaceNextPromptReferenceNone> = /*@__PURE__*/
+  messageDesc(file_zettel_v1_endpoint_watch_host_workspace, 47);
+
+/**
+ * The next prompt is the question asked about a card (AskAboutResponse).
+ *
+ * @generated from message zettel.v1.HostWorkspaceNextPromptReferenceQuestion
+ */
+export type HostWorkspaceNextPromptReferenceQuestion = Message<"zettel.v1.HostWorkspaceNextPromptReferenceQuestion"> & {
+  /**
+   * The asked card's row, on any of the workspace's feeds.
+   *
+   * @generated from field: frontend.v1.FeedId row = 1;
+   */
+  row?: FeedId | undefined;
+};
+
+/**
+ * Describes the message zettel.v1.HostWorkspaceNextPromptReferenceQuestion.
+ * Use `create(HostWorkspaceNextPromptReferenceQuestionSchema)` to create a new message.
+ */
+export const HostWorkspaceNextPromptReferenceQuestionSchema: GenMessage<HostWorkspaceNextPromptReferenceQuestion> = /*@__PURE__*/
+  messageDesc(file_zettel_v1_endpoint_watch_host_workspace, 48);
+
+/**
+ * The next prompt revises a final response (SelectResponseText).
+ *
+ * @generated from message zettel.v1.HostWorkspaceNextPromptReferenceResponseWords
+ */
+export type HostWorkspaceNextPromptReferenceResponseWords = Message<"zettel.v1.HostWorkspaceNextPromptReferenceResponseWords"> & {
+  /**
+   * The highlighted response's row on the root feed.
+   *
+   * @generated from field: frontend.v1.FeedId row = 1;
+   */
+  row?: FeedId | undefined;
+
+  /**
+   * The highlighted words, never blank.
+   *
+   * @generated from field: string words = 2;
+   */
+  words: string;
+};
+
+/**
+ * Describes the message zettel.v1.HostWorkspaceNextPromptReferenceResponseWords.
+ * Use `create(HostWorkspaceNextPromptReferenceResponseWordsSchema)` to create a new message.
+ */
+export const HostWorkspaceNextPromptReferenceResponseWordsSchema: GenMessage<HostWorkspaceNextPromptReferenceResponseWords> = /*@__PURE__*/
+  messageDesc(file_zettel_v1_endpoint_watch_host_workspace, 49);
+
+/**
+ * The next prompt replies to the feed's selected bubble (SelectFeedRow).
+ *
+ * @generated from message zettel.v1.HostWorkspaceNextPromptReferenceReply
+ */
+export type HostWorkspaceNextPromptReferenceReply = Message<"zettel.v1.HostWorkspaceNextPromptReferenceReply"> & {
+  /**
+   * The selected bubble's row on the root feed.
+   *
+   * @generated from field: frontend.v1.FeedId row = 1;
+   */
+  row?: FeedId | undefined;
+};
+
+/**
+ * Describes the message zettel.v1.HostWorkspaceNextPromptReferenceReply.
+ * Use `create(HostWorkspaceNextPromptReferenceReplySchema)` to create a new message.
+ */
+export const HostWorkspaceNextPromptReferenceReplySchema: GenMessage<HostWorkspaceNextPromptReferenceReply> = /*@__PURE__*/
+  messageDesc(file_zettel_v1_endpoint_watch_host_workspace, 50);
+
+/**
+ * A chat thread's next question is asked of one of its answers.
+ *
+ * @generated from message zettel.v1.HostWorkspaceNextPromptReferenceChatNode
+ */
+export type HostWorkspaceNextPromptReferenceChatNode = Message<"zettel.v1.HostWorkspaceNextPromptReferenceChatNode"> & {
+  /**
+   * The node whose answer is asked about.
+   *
+   * @generated from field: learn.v1.NodeId node = 1;
+   */
+  node?: NodeId | undefined;
+
+  /**
+   * The words highlighted in that answer (SelectChatText). UNSET = none are,
+   * and the node is the end of the path the thread shows.
+   *
+   * @generated from field: optional learn.v1.NodeQuote quote = 2;
+   */
+  quote?: NodeQuote | undefined;
+};
+
+/**
+ * Describes the message zettel.v1.HostWorkspaceNextPromptReferenceChatNode.
+ * Use `create(HostWorkspaceNextPromptReferenceChatNodeSchema)` to create a new message.
+ */
+export const HostWorkspaceNextPromptReferenceChatNodeSchema: GenMessage<HostWorkspaceNextPromptReferenceChatNode> = /*@__PURE__*/
+  messageDesc(file_zettel_v1_endpoint_watch_host_workspace, 51);
+
+/**
  * What the workspace's feed has selected, as Emacs needs it: which kind of
  * row, never the row, because Emacs never names it back. The kind is what the
- * composer's escape-twice clear and its `RET` on a selection act on.
+ * composer's escape-twice clear and its `RET` on a selection act on. It says
+ * nothing of what the next prompt refers to
+ * (HostWorkspaceNextPromptReference).
  *
  * @generated from message zettel.v1.HostWorkspaceSelection
  */
@@ -1715,7 +1918,7 @@ export type HostWorkspaceSelection = Message<"zettel.v1.HostWorkspaceSelection">
     case: "none";
   } | {
     /**
-     * A final response is selected; the next prompt replies to it.
+     * A final response is selected.
      *
      * @generated from field: zettel.v1.HostWorkspaceSelectionResponse response = 2;
      */
@@ -1724,7 +1927,7 @@ export type HostWorkspaceSelection = Message<"zettel.v1.HostWorkspaceSelection">
   } | {
     /**
      * A prompt a rollback can reach is selected; the rollback keys roll back
-     * to just before it, and the next prompt replies to it.
+     * to just before it.
      *
      * @generated from field: zettel.v1.HostWorkspaceSelectionPrompt prompt = 3;
      */
@@ -1732,7 +1935,7 @@ export type HostWorkspaceSelection = Message<"zettel.v1.HostWorkspaceSelection">
     case: "prompt";
   } | {
     /**
-     * Any other bubble is selected; the next prompt replies to it.
+     * Any other bubble is selected.
      *
      * @generated from field: zettel.v1.HostWorkspaceSelectionBubble bubble = 4;
      */
@@ -1746,7 +1949,7 @@ export type HostWorkspaceSelection = Message<"zettel.v1.HostWorkspaceSelection">
  * Use `create(HostWorkspaceSelectionSchema)` to create a new message.
  */
 export const HostWorkspaceSelectionSchema: GenMessage<HostWorkspaceSelection> = /*@__PURE__*/
-  messageDesc(file_zettel_v1_endpoint_watch_host_workspace, 46);
+  messageDesc(file_zettel_v1_endpoint_watch_host_workspace, 52);
 
 /**
  * Nothing is selected.
@@ -1761,7 +1964,7 @@ export type HostWorkspaceSelectionNone = Message<"zettel.v1.HostWorkspaceSelecti
  * Use `create(HostWorkspaceSelectionNoneSchema)` to create a new message.
  */
 export const HostWorkspaceSelectionNoneSchema: GenMessage<HostWorkspaceSelectionNone> = /*@__PURE__*/
-  messageDesc(file_zettel_v1_endpoint_watch_host_workspace, 47);
+  messageDesc(file_zettel_v1_endpoint_watch_host_workspace, 53);
 
 /**
  * A final response is selected.
@@ -1776,7 +1979,7 @@ export type HostWorkspaceSelectionResponse = Message<"zettel.v1.HostWorkspaceSel
  * Use `create(HostWorkspaceSelectionResponseSchema)` to create a new message.
  */
 export const HostWorkspaceSelectionResponseSchema: GenMessage<HostWorkspaceSelectionResponse> = /*@__PURE__*/
-  messageDesc(file_zettel_v1_endpoint_watch_host_workspace, 48);
+  messageDesc(file_zettel_v1_endpoint_watch_host_workspace, 54);
 
 /**
  * A prompt a rollback can reach is selected.
@@ -1791,7 +1994,7 @@ export type HostWorkspaceSelectionPrompt = Message<"zettel.v1.HostWorkspaceSelec
  * Use `create(HostWorkspaceSelectionPromptSchema)` to create a new message.
  */
 export const HostWorkspaceSelectionPromptSchema: GenMessage<HostWorkspaceSelectionPrompt> = /*@__PURE__*/
-  messageDesc(file_zettel_v1_endpoint_watch_host_workspace, 49);
+  messageDesc(file_zettel_v1_endpoint_watch_host_workspace, 55);
 
 /**
  * Any other bubble is selected: an interim or thinking response, an agent
@@ -1807,7 +2010,7 @@ export type HostWorkspaceSelectionBubble = Message<"zettel.v1.HostWorkspaceSelec
  * Use `create(HostWorkspaceSelectionBubbleSchema)` to create a new message.
  */
 export const HostWorkspaceSelectionBubbleSchema: GenMessage<HostWorkspaceSelectionBubble> = /*@__PURE__*/
-  messageDesc(file_zettel_v1_endpoint_watch_host_workspace, 50);
+  messageDesc(file_zettel_v1_endpoint_watch_host_workspace, 56);
 
 /**
  * The commands and workspaces a workspace's own final responses mentioned,
@@ -1843,7 +2046,7 @@ export type HostWorkspaceMentions = Message<"zettel.v1.HostWorkspaceMentions"> &
  * Use `create(HostWorkspaceMentionsSchema)` to create a new message.
  */
 export const HostWorkspaceMentionsSchema: GenMessage<HostWorkspaceMentions> = /*@__PURE__*/
-  messageDesc(file_zettel_v1_endpoint_watch_host_workspace, 51);
+  messageDesc(file_zettel_v1_endpoint_watch_host_workspace, 57);
 
 /**
  * Every candidate the reader took from a composer's completion, by kind, each
@@ -1881,5 +2084,5 @@ export type HostComposerSelections = Message<"zettel.v1.HostComposerSelections">
  * Use `create(HostComposerSelectionsSchema)` to create a new message.
  */
 export const HostComposerSelectionsSchema: GenMessage<HostComposerSelections> = /*@__PURE__*/
-  messageDesc(file_zettel_v1_endpoint_watch_host_workspace, 52);
+  messageDesc(file_zettel_v1_endpoint_watch_host_workspace, 58);
 

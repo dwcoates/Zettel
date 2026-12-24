@@ -21,6 +21,7 @@ import (
 	unsafe "unsafe"
 	v12 "zettel/proto/conversation/v1"
 	v11 "zettel/proto/frontend/v1"
+	v13 "zettel/proto/learn/v1"
 	v1 "zettel/proto/workspace/v1"
 )
 
@@ -113,6 +114,7 @@ type WatchHostWorkspaceResponse struct {
 	//	*WatchHostWorkspaceResponse_Mentions
 	//	*WatchHostWorkspaceResponse_MentionTargets
 	//	*WatchHostWorkspaceResponse_ComposerSelections
+	//	*WatchHostWorkspaceResponse_NextPromptReference
 	Push          isWatchHostWorkspaceResponse_Push `protobuf_oneof:"push"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
@@ -317,6 +319,15 @@ func (x *WatchHostWorkspaceResponse) GetComposerSelections() *HostComposerSelect
 	return nil
 }
 
+func (x *WatchHostWorkspaceResponse) GetNextPromptReference() *HostWorkspaceNextPromptReference {
+	if x != nil {
+		if x, ok := x.Push.(*WatchHostWorkspaceResponse_NextPromptReference); ok {
+			return x.NextPromptReference
+		}
+	}
+	return nil
+}
+
 type isWatchHostWorkspaceResponse_Push interface {
 	isWatchHostWorkspaceResponse_Push()
 }
@@ -367,8 +378,9 @@ type WatchHostWorkspaceResponse_Selection struct {
 	// THE FEED'S SELECTION, whole-replaced on every change: Emacs's copy of
 	// what the webapp draws as selected, for the composer's escape handling.
 	// State, not an event: a late subscriber is sent the selection in force
-	// first. Emacs never acts on its copy beyond that; a sent prompt and a
-	// rollback read the daemon's own selection.
+	// first. Emacs never acts on its copy beyond that; a rollback reads the
+	// daemon's own selection. What the next prompt refers to is
+	// `next_prompt_reference`, never this.
 	Selection *HostWorkspaceSelection `protobuf:"bytes,8,opt,name=selection,proto3,oneof"`
 }
 
@@ -506,6 +518,18 @@ type WatchHostWorkspaceResponse_ComposerSelections struct {
 	ComposerSelections *HostComposerSelections `protobuf:"bytes,24,opt,name=composer_selections,json=composerSelections,proto3,oneof"`
 }
 
+type WatchHostWorkspaceResponse_NextPromptReference struct {
+	// WHAT THE NEXT PROMPT SENT TO THIS WORKSPACE REFERS TO, whole-replaced on
+	// every change: the one fact the daemon would act on if the person sent a
+	// prompt now, already resolved by its own precedence. Emacs takes it when a
+	// prompt is sent and keeps it with that prompt, so a prompt the daemon did
+	// not take is written to the held-prompt ingress with what it referred to
+	// (daemon/ARCHITECTURE.md, "heldingress"). A prompt the daemon does take
+	// reads the daemon's own state and never this. State, not an event: a late
+	// subscriber is sent the reference in force first.
+	NextPromptReference *HostWorkspaceNextPromptReference `protobuf:"bytes,25,opt,name=next_prompt_reference,json=nextPromptReference,proto3,oneof"`
+}
+
 func (*WatchHostWorkspaceResponse_Host) isWatchHostWorkspaceResponse_Push() {}
 
 func (*WatchHostWorkspaceResponse_Transferred) isWatchHostWorkspaceResponse_Push() {}
@@ -541,6 +565,8 @@ func (*WatchHostWorkspaceResponse_Mentions) isWatchHostWorkspaceResponse_Push() 
 func (*WatchHostWorkspaceResponse_MentionTargets) isWatchHostWorkspaceResponse_Push() {}
 
 func (*WatchHostWorkspaceResponse_ComposerSelections) isWatchHostWorkspaceResponse_Push() {}
+
+func (*WatchHostWorkspaceResponse_NextPromptReference) isWatchHostWorkspaceResponse_Push() {}
 
 // The relayed click's target, verbatim from the request.
 type HostOpenInEditor struct {
@@ -3446,9 +3472,398 @@ func (*HostFault_VendorStartFailed) isHostFault_Kind() {}
 
 func (*HostFault_KeepaliveUndelivered) isHostFault_Kind() {}
 
+// What the next prompt sent to a workspace refers to. The arms are in the
+// order the daemon prefers them where more than one could hold: a question
+// about a card, then words highlighted in a final response, then the selected
+// bubble. A chat thread has only `none` and `chat_node`.
+//
+// AN ECHO: Emacs reads which arm is set and nothing inside it, and hands the
+// whole message back unchanged in a held prompt's entry.
+type HostWorkspaceNextPromptReference struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// Exactly one is set on every push.
+	//
+	// Types that are valid to be assigned to Reference:
+	//
+	//	*HostWorkspaceNextPromptReference_None
+	//	*HostWorkspaceNextPromptReference_Question
+	//	*HostWorkspaceNextPromptReference_ResponseWords
+	//	*HostWorkspaceNextPromptReference_Reply
+	//	*HostWorkspaceNextPromptReference_ChatNode
+	Reference     isHostWorkspaceNextPromptReference_Reference `protobuf_oneof:"reference"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *HostWorkspaceNextPromptReference) Reset() {
+	*x = HostWorkspaceNextPromptReference{}
+	mi := &file_zettel_v1_endpoint_watch_host_workspace_proto_msgTypes[46]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *HostWorkspaceNextPromptReference) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*HostWorkspaceNextPromptReference) ProtoMessage() {}
+
+func (x *HostWorkspaceNextPromptReference) ProtoReflect() protoreflect.Message {
+	mi := &file_zettel_v1_endpoint_watch_host_workspace_proto_msgTypes[46]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use HostWorkspaceNextPromptReference.ProtoReflect.Descriptor instead.
+func (*HostWorkspaceNextPromptReference) Descriptor() ([]byte, []int) {
+	return file_zettel_v1_endpoint_watch_host_workspace_proto_rawDescGZIP(), []int{46}
+}
+
+func (x *HostWorkspaceNextPromptReference) GetReference() isHostWorkspaceNextPromptReference_Reference {
+	if x != nil {
+		return x.Reference
+	}
+	return nil
+}
+
+func (x *HostWorkspaceNextPromptReference) GetNone() *HostWorkspaceNextPromptReferenceNone {
+	if x != nil {
+		if x, ok := x.Reference.(*HostWorkspaceNextPromptReference_None); ok {
+			return x.None
+		}
+	}
+	return nil
+}
+
+func (x *HostWorkspaceNextPromptReference) GetQuestion() *HostWorkspaceNextPromptReferenceQuestion {
+	if x != nil {
+		if x, ok := x.Reference.(*HostWorkspaceNextPromptReference_Question); ok {
+			return x.Question
+		}
+	}
+	return nil
+}
+
+func (x *HostWorkspaceNextPromptReference) GetResponseWords() *HostWorkspaceNextPromptReferenceResponseWords {
+	if x != nil {
+		if x, ok := x.Reference.(*HostWorkspaceNextPromptReference_ResponseWords); ok {
+			return x.ResponseWords
+		}
+	}
+	return nil
+}
+
+func (x *HostWorkspaceNextPromptReference) GetReply() *HostWorkspaceNextPromptReferenceReply {
+	if x != nil {
+		if x, ok := x.Reference.(*HostWorkspaceNextPromptReference_Reply); ok {
+			return x.Reply
+		}
+	}
+	return nil
+}
+
+func (x *HostWorkspaceNextPromptReference) GetChatNode() *HostWorkspaceNextPromptReferenceChatNode {
+	if x != nil {
+		if x, ok := x.Reference.(*HostWorkspaceNextPromptReference_ChatNode); ok {
+			return x.ChatNode
+		}
+	}
+	return nil
+}
+
+type isHostWorkspaceNextPromptReference_Reference interface {
+	isHostWorkspaceNextPromptReference_Reference()
+}
+
+type HostWorkspaceNextPromptReference_None struct {
+	// The next prompt refers to nothing.
+	None *HostWorkspaceNextPromptReferenceNone `protobuf:"bytes,1,opt,name=none,proto3,oneof"`
+}
+
+type HostWorkspaceNextPromptReference_Question struct {
+	// The next prompt is the question asked about a card.
+	Question *HostWorkspaceNextPromptReferenceQuestion `protobuf:"bytes,2,opt,name=question,proto3,oneof"`
+}
+
+type HostWorkspaceNextPromptReference_ResponseWords struct {
+	// The next prompt revises a final response, in answer to words
+	// highlighted in it.
+	ResponseWords *HostWorkspaceNextPromptReferenceResponseWords `protobuf:"bytes,3,opt,name=response_words,json=responseWords,proto3,oneof"`
+}
+
+type HostWorkspaceNextPromptReference_Reply struct {
+	// The next prompt replies to the selected bubble, which is quoted into it.
+	Reply *HostWorkspaceNextPromptReferenceReply `protobuf:"bytes,4,opt,name=reply,proto3,oneof"`
+}
+
+type HostWorkspaceNextPromptReference_ChatNode struct {
+	// The next question of a chat thread is asked of one of its answers.
+	ChatNode *HostWorkspaceNextPromptReferenceChatNode `protobuf:"bytes,5,opt,name=chat_node,json=chatNode,proto3,oneof"`
+}
+
+func (*HostWorkspaceNextPromptReference_None) isHostWorkspaceNextPromptReference_Reference() {}
+
+func (*HostWorkspaceNextPromptReference_Question) isHostWorkspaceNextPromptReference_Reference() {}
+
+func (*HostWorkspaceNextPromptReference_ResponseWords) isHostWorkspaceNextPromptReference_Reference() {
+}
+
+func (*HostWorkspaceNextPromptReference_Reply) isHostWorkspaceNextPromptReference_Reference() {}
+
+func (*HostWorkspaceNextPromptReference_ChatNode) isHostWorkspaceNextPromptReference_Reference() {}
+
+// The next prompt refers to nothing: no question stands, no words are
+// highlighted and nothing is selected, or the chat thread holds no answer yet.
+type HostWorkspaceNextPromptReferenceNone struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *HostWorkspaceNextPromptReferenceNone) Reset() {
+	*x = HostWorkspaceNextPromptReferenceNone{}
+	mi := &file_zettel_v1_endpoint_watch_host_workspace_proto_msgTypes[47]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *HostWorkspaceNextPromptReferenceNone) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*HostWorkspaceNextPromptReferenceNone) ProtoMessage() {}
+
+func (x *HostWorkspaceNextPromptReferenceNone) ProtoReflect() protoreflect.Message {
+	mi := &file_zettel_v1_endpoint_watch_host_workspace_proto_msgTypes[47]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use HostWorkspaceNextPromptReferenceNone.ProtoReflect.Descriptor instead.
+func (*HostWorkspaceNextPromptReferenceNone) Descriptor() ([]byte, []int) {
+	return file_zettel_v1_endpoint_watch_host_workspace_proto_rawDescGZIP(), []int{47}
+}
+
+// The next prompt is the question asked about a card (AskAboutResponse).
+type HostWorkspaceNextPromptReferenceQuestion struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// The asked card's row, on any of the workspace's feeds.
+	Row           *v11.FeedId `protobuf:"bytes,1,opt,name=row,proto3" json:"row,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *HostWorkspaceNextPromptReferenceQuestion) Reset() {
+	*x = HostWorkspaceNextPromptReferenceQuestion{}
+	mi := &file_zettel_v1_endpoint_watch_host_workspace_proto_msgTypes[48]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *HostWorkspaceNextPromptReferenceQuestion) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*HostWorkspaceNextPromptReferenceQuestion) ProtoMessage() {}
+
+func (x *HostWorkspaceNextPromptReferenceQuestion) ProtoReflect() protoreflect.Message {
+	mi := &file_zettel_v1_endpoint_watch_host_workspace_proto_msgTypes[48]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use HostWorkspaceNextPromptReferenceQuestion.ProtoReflect.Descriptor instead.
+func (*HostWorkspaceNextPromptReferenceQuestion) Descriptor() ([]byte, []int) {
+	return file_zettel_v1_endpoint_watch_host_workspace_proto_rawDescGZIP(), []int{48}
+}
+
+func (x *HostWorkspaceNextPromptReferenceQuestion) GetRow() *v11.FeedId {
+	if x != nil {
+		return x.Row
+	}
+	return nil
+}
+
+// The next prompt revises a final response (SelectResponseText).
+type HostWorkspaceNextPromptReferenceResponseWords struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// The highlighted response's row on the root feed.
+	Row *v11.FeedId `protobuf:"bytes,1,opt,name=row,proto3" json:"row,omitempty"`
+	// The highlighted words, never blank.
+	Words         string `protobuf:"bytes,2,opt,name=words,proto3" json:"words,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *HostWorkspaceNextPromptReferenceResponseWords) Reset() {
+	*x = HostWorkspaceNextPromptReferenceResponseWords{}
+	mi := &file_zettel_v1_endpoint_watch_host_workspace_proto_msgTypes[49]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *HostWorkspaceNextPromptReferenceResponseWords) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*HostWorkspaceNextPromptReferenceResponseWords) ProtoMessage() {}
+
+func (x *HostWorkspaceNextPromptReferenceResponseWords) ProtoReflect() protoreflect.Message {
+	mi := &file_zettel_v1_endpoint_watch_host_workspace_proto_msgTypes[49]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use HostWorkspaceNextPromptReferenceResponseWords.ProtoReflect.Descriptor instead.
+func (*HostWorkspaceNextPromptReferenceResponseWords) Descriptor() ([]byte, []int) {
+	return file_zettel_v1_endpoint_watch_host_workspace_proto_rawDescGZIP(), []int{49}
+}
+
+func (x *HostWorkspaceNextPromptReferenceResponseWords) GetRow() *v11.FeedId {
+	if x != nil {
+		return x.Row
+	}
+	return nil
+}
+
+func (x *HostWorkspaceNextPromptReferenceResponseWords) GetWords() string {
+	if x != nil {
+		return x.Words
+	}
+	return ""
+}
+
+// The next prompt replies to the feed's selected bubble (SelectFeedRow).
+type HostWorkspaceNextPromptReferenceReply struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// The selected bubble's row on the root feed.
+	Row           *v11.FeedId `protobuf:"bytes,1,opt,name=row,proto3" json:"row,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *HostWorkspaceNextPromptReferenceReply) Reset() {
+	*x = HostWorkspaceNextPromptReferenceReply{}
+	mi := &file_zettel_v1_endpoint_watch_host_workspace_proto_msgTypes[50]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *HostWorkspaceNextPromptReferenceReply) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*HostWorkspaceNextPromptReferenceReply) ProtoMessage() {}
+
+func (x *HostWorkspaceNextPromptReferenceReply) ProtoReflect() protoreflect.Message {
+	mi := &file_zettel_v1_endpoint_watch_host_workspace_proto_msgTypes[50]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use HostWorkspaceNextPromptReferenceReply.ProtoReflect.Descriptor instead.
+func (*HostWorkspaceNextPromptReferenceReply) Descriptor() ([]byte, []int) {
+	return file_zettel_v1_endpoint_watch_host_workspace_proto_rawDescGZIP(), []int{50}
+}
+
+func (x *HostWorkspaceNextPromptReferenceReply) GetRow() *v11.FeedId {
+	if x != nil {
+		return x.Row
+	}
+	return nil
+}
+
+// A chat thread's next question is asked of one of its answers.
+type HostWorkspaceNextPromptReferenceChatNode struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// The node whose answer is asked about.
+	Node *v13.NodeId `protobuf:"bytes,1,opt,name=node,proto3" json:"node,omitempty"`
+	// The words highlighted in that answer (SelectChatText). UNSET = none are,
+	// and the node is the end of the path the thread shows.
+	Quote         *v13.NodeQuote `protobuf:"bytes,2,opt,name=quote,proto3,oneof" json:"quote,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *HostWorkspaceNextPromptReferenceChatNode) Reset() {
+	*x = HostWorkspaceNextPromptReferenceChatNode{}
+	mi := &file_zettel_v1_endpoint_watch_host_workspace_proto_msgTypes[51]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *HostWorkspaceNextPromptReferenceChatNode) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*HostWorkspaceNextPromptReferenceChatNode) ProtoMessage() {}
+
+func (x *HostWorkspaceNextPromptReferenceChatNode) ProtoReflect() protoreflect.Message {
+	mi := &file_zettel_v1_endpoint_watch_host_workspace_proto_msgTypes[51]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use HostWorkspaceNextPromptReferenceChatNode.ProtoReflect.Descriptor instead.
+func (*HostWorkspaceNextPromptReferenceChatNode) Descriptor() ([]byte, []int) {
+	return file_zettel_v1_endpoint_watch_host_workspace_proto_rawDescGZIP(), []int{51}
+}
+
+func (x *HostWorkspaceNextPromptReferenceChatNode) GetNode() *v13.NodeId {
+	if x != nil {
+		return x.Node
+	}
+	return nil
+}
+
+func (x *HostWorkspaceNextPromptReferenceChatNode) GetQuote() *v13.NodeQuote {
+	if x != nil {
+		return x.Quote
+	}
+	return nil
+}
+
 // What the workspace's feed has selected, as Emacs needs it: which kind of
 // row, never the row, because Emacs never names it back. The kind is what the
-// composer's escape-twice clear and its `RET` on a selection act on.
+// composer's escape-twice clear and its `RET` on a selection act on. It says
+// nothing of what the next prompt refers to
+// (HostWorkspaceNextPromptReference).
 type HostWorkspaceSelection struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// Exactly one is set on every push.
@@ -3466,7 +3881,7 @@ type HostWorkspaceSelection struct {
 
 func (x *HostWorkspaceSelection) Reset() {
 	*x = HostWorkspaceSelection{}
-	mi := &file_zettel_v1_endpoint_watch_host_workspace_proto_msgTypes[46]
+	mi := &file_zettel_v1_endpoint_watch_host_workspace_proto_msgTypes[52]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3478,7 +3893,7 @@ func (x *HostWorkspaceSelection) String() string {
 func (*HostWorkspaceSelection) ProtoMessage() {}
 
 func (x *HostWorkspaceSelection) ProtoReflect() protoreflect.Message {
-	mi := &file_zettel_v1_endpoint_watch_host_workspace_proto_msgTypes[46]
+	mi := &file_zettel_v1_endpoint_watch_host_workspace_proto_msgTypes[52]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3491,7 +3906,7 @@ func (x *HostWorkspaceSelection) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use HostWorkspaceSelection.ProtoReflect.Descriptor instead.
 func (*HostWorkspaceSelection) Descriptor() ([]byte, []int) {
-	return file_zettel_v1_endpoint_watch_host_workspace_proto_rawDescGZIP(), []int{46}
+	return file_zettel_v1_endpoint_watch_host_workspace_proto_rawDescGZIP(), []int{52}
 }
 
 func (x *HostWorkspaceSelection) GetSelection() isHostWorkspaceSelection_Selection {
@@ -3547,18 +3962,18 @@ type HostWorkspaceSelection_None struct {
 }
 
 type HostWorkspaceSelection_Response struct {
-	// A final response is selected; the next prompt replies to it.
+	// A final response is selected.
 	Response *HostWorkspaceSelectionResponse `protobuf:"bytes,2,opt,name=response,proto3,oneof"`
 }
 
 type HostWorkspaceSelection_Prompt struct {
 	// A prompt a rollback can reach is selected; the rollback keys roll back
-	// to just before it, and the next prompt replies to it.
+	// to just before it.
 	Prompt *HostWorkspaceSelectionPrompt `protobuf:"bytes,3,opt,name=prompt,proto3,oneof"`
 }
 
 type HostWorkspaceSelection_Bubble struct {
-	// Any other bubble is selected; the next prompt replies to it.
+	// Any other bubble is selected.
 	Bubble *HostWorkspaceSelectionBubble `protobuf:"bytes,4,opt,name=bubble,proto3,oneof"`
 }
 
@@ -3579,7 +3994,7 @@ type HostWorkspaceSelectionNone struct {
 
 func (x *HostWorkspaceSelectionNone) Reset() {
 	*x = HostWorkspaceSelectionNone{}
-	mi := &file_zettel_v1_endpoint_watch_host_workspace_proto_msgTypes[47]
+	mi := &file_zettel_v1_endpoint_watch_host_workspace_proto_msgTypes[53]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3591,7 +4006,7 @@ func (x *HostWorkspaceSelectionNone) String() string {
 func (*HostWorkspaceSelectionNone) ProtoMessage() {}
 
 func (x *HostWorkspaceSelectionNone) ProtoReflect() protoreflect.Message {
-	mi := &file_zettel_v1_endpoint_watch_host_workspace_proto_msgTypes[47]
+	mi := &file_zettel_v1_endpoint_watch_host_workspace_proto_msgTypes[53]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3604,7 +4019,7 @@ func (x *HostWorkspaceSelectionNone) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use HostWorkspaceSelectionNone.ProtoReflect.Descriptor instead.
 func (*HostWorkspaceSelectionNone) Descriptor() ([]byte, []int) {
-	return file_zettel_v1_endpoint_watch_host_workspace_proto_rawDescGZIP(), []int{47}
+	return file_zettel_v1_endpoint_watch_host_workspace_proto_rawDescGZIP(), []int{53}
 }
 
 // A final response is selected.
@@ -3616,7 +4031,7 @@ type HostWorkspaceSelectionResponse struct {
 
 func (x *HostWorkspaceSelectionResponse) Reset() {
 	*x = HostWorkspaceSelectionResponse{}
-	mi := &file_zettel_v1_endpoint_watch_host_workspace_proto_msgTypes[48]
+	mi := &file_zettel_v1_endpoint_watch_host_workspace_proto_msgTypes[54]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3628,7 +4043,7 @@ func (x *HostWorkspaceSelectionResponse) String() string {
 func (*HostWorkspaceSelectionResponse) ProtoMessage() {}
 
 func (x *HostWorkspaceSelectionResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_zettel_v1_endpoint_watch_host_workspace_proto_msgTypes[48]
+	mi := &file_zettel_v1_endpoint_watch_host_workspace_proto_msgTypes[54]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3641,7 +4056,7 @@ func (x *HostWorkspaceSelectionResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use HostWorkspaceSelectionResponse.ProtoReflect.Descriptor instead.
 func (*HostWorkspaceSelectionResponse) Descriptor() ([]byte, []int) {
-	return file_zettel_v1_endpoint_watch_host_workspace_proto_rawDescGZIP(), []int{48}
+	return file_zettel_v1_endpoint_watch_host_workspace_proto_rawDescGZIP(), []int{54}
 }
 
 // A prompt a rollback can reach is selected.
@@ -3653,7 +4068,7 @@ type HostWorkspaceSelectionPrompt struct {
 
 func (x *HostWorkspaceSelectionPrompt) Reset() {
 	*x = HostWorkspaceSelectionPrompt{}
-	mi := &file_zettel_v1_endpoint_watch_host_workspace_proto_msgTypes[49]
+	mi := &file_zettel_v1_endpoint_watch_host_workspace_proto_msgTypes[55]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3665,7 +4080,7 @@ func (x *HostWorkspaceSelectionPrompt) String() string {
 func (*HostWorkspaceSelectionPrompt) ProtoMessage() {}
 
 func (x *HostWorkspaceSelectionPrompt) ProtoReflect() protoreflect.Message {
-	mi := &file_zettel_v1_endpoint_watch_host_workspace_proto_msgTypes[49]
+	mi := &file_zettel_v1_endpoint_watch_host_workspace_proto_msgTypes[55]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3678,7 +4093,7 @@ func (x *HostWorkspaceSelectionPrompt) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use HostWorkspaceSelectionPrompt.ProtoReflect.Descriptor instead.
 func (*HostWorkspaceSelectionPrompt) Descriptor() ([]byte, []int) {
-	return file_zettel_v1_endpoint_watch_host_workspace_proto_rawDescGZIP(), []int{49}
+	return file_zettel_v1_endpoint_watch_host_workspace_proto_rawDescGZIP(), []int{55}
 }
 
 // Any other bubble is selected: an interim or thinking response, an agent
@@ -3691,7 +4106,7 @@ type HostWorkspaceSelectionBubble struct {
 
 func (x *HostWorkspaceSelectionBubble) Reset() {
 	*x = HostWorkspaceSelectionBubble{}
-	mi := &file_zettel_v1_endpoint_watch_host_workspace_proto_msgTypes[50]
+	mi := &file_zettel_v1_endpoint_watch_host_workspace_proto_msgTypes[56]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3703,7 +4118,7 @@ func (x *HostWorkspaceSelectionBubble) String() string {
 func (*HostWorkspaceSelectionBubble) ProtoMessage() {}
 
 func (x *HostWorkspaceSelectionBubble) ProtoReflect() protoreflect.Message {
-	mi := &file_zettel_v1_endpoint_watch_host_workspace_proto_msgTypes[50]
+	mi := &file_zettel_v1_endpoint_watch_host_workspace_proto_msgTypes[56]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3716,7 +4131,7 @@ func (x *HostWorkspaceSelectionBubble) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use HostWorkspaceSelectionBubble.ProtoReflect.Descriptor instead.
 func (*HostWorkspaceSelectionBubble) Descriptor() ([]byte, []int) {
-	return file_zettel_v1_endpoint_watch_host_workspace_proto_rawDescGZIP(), []int{50}
+	return file_zettel_v1_endpoint_watch_host_workspace_proto_rawDescGZIP(), []int{56}
 }
 
 // The commands and workspaces a workspace's own final responses mentioned,
@@ -3740,7 +4155,7 @@ type HostWorkspaceMentions struct {
 
 func (x *HostWorkspaceMentions) Reset() {
 	*x = HostWorkspaceMentions{}
-	mi := &file_zettel_v1_endpoint_watch_host_workspace_proto_msgTypes[51]
+	mi := &file_zettel_v1_endpoint_watch_host_workspace_proto_msgTypes[57]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3752,7 +4167,7 @@ func (x *HostWorkspaceMentions) String() string {
 func (*HostWorkspaceMentions) ProtoMessage() {}
 
 func (x *HostWorkspaceMentions) ProtoReflect() protoreflect.Message {
-	mi := &file_zettel_v1_endpoint_watch_host_workspace_proto_msgTypes[51]
+	mi := &file_zettel_v1_endpoint_watch_host_workspace_proto_msgTypes[57]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3765,7 +4180,7 @@ func (x *HostWorkspaceMentions) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use HostWorkspaceMentions.ProtoReflect.Descriptor instead.
 func (*HostWorkspaceMentions) Descriptor() ([]byte, []int) {
-	return file_zettel_v1_endpoint_watch_host_workspace_proto_rawDescGZIP(), []int{51}
+	return file_zettel_v1_endpoint_watch_host_workspace_proto_rawDescGZIP(), []int{57}
 }
 
 func (x *HostWorkspaceMentions) GetCommands() []string {
@@ -3800,7 +4215,7 @@ type HostComposerSelections struct {
 
 func (x *HostComposerSelections) Reset() {
 	*x = HostComposerSelections{}
-	mi := &file_zettel_v1_endpoint_watch_host_workspace_proto_msgTypes[52]
+	mi := &file_zettel_v1_endpoint_watch_host_workspace_proto_msgTypes[58]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3812,7 +4227,7 @@ func (x *HostComposerSelections) String() string {
 func (*HostComposerSelections) ProtoMessage() {}
 
 func (x *HostComposerSelections) ProtoReflect() protoreflect.Message {
-	mi := &file_zettel_v1_endpoint_watch_host_workspace_proto_msgTypes[52]
+	mi := &file_zettel_v1_endpoint_watch_host_workspace_proto_msgTypes[58]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3825,7 +4240,7 @@ func (x *HostComposerSelections) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use HostComposerSelections.ProtoReflect.Descriptor instead.
 func (*HostComposerSelections) Descriptor() ([]byte, []int) {
-	return file_zettel_v1_endpoint_watch_host_workspace_proto_rawDescGZIP(), []int{52}
+	return file_zettel_v1_endpoint_watch_host_workspace_proto_rawDescGZIP(), []int{58}
 }
 
 func (x *HostComposerSelections) GetCommands() []string {
@@ -3853,11 +4268,11 @@ var File_zettel_v1_endpoint_watch_host_workspace_proto protoreflect.FileDescript
 
 const file_zettel_v1_endpoint_watch_host_workspace_proto_rawDesc = "" +
 	"\n" +
-	"-zettel/v1/endpoint_watch_host_workspace.proto\x12\tzettel.v1\x1a\x1cworkspace/v1/workspace.proto\x1a\x1fzettel/v1/editor_instance.proto\x1a$zettel/v1/daemon_stream_ending.proto\x1a'zettel/v1/endpoint_open_in_editor.proto\x1a'zettel/v1/endpoint_session_health.proto\x1a\x1aconversation/v1/turn.proto\x1a\x1aconversation/v1/user.proto\x1a\x16frontend/v1/feed.proto\x1a#frontend/v1/workspace_mention.proto\"\x98\x01\n" +
+	"-zettel/v1/endpoint_watch_host_workspace.proto\x12\tzettel.v1\x1a\x1cworkspace/v1/workspace.proto\x1a\x1fzettel/v1/editor_instance.proto\x1a$zettel/v1/daemon_stream_ending.proto\x1a'zettel/v1/endpoint_open_in_editor.proto\x1a'zettel/v1/endpoint_session_health.proto\x1a\x1aconversation/v1/turn.proto\x1a\x1aconversation/v1/user.proto\x1a\x14learn/v1/learn.proto\x1a\x16frontend/v1/feed.proto\x1a#frontend/v1/workspace_mention.proto\"\x98\x01\n" +
 	"\x19WatchHostWorkspaceRequest\x128\n" +
 	"\tworkspace\x18\x01 \x01(\v2\x1a.workspace.v1.WorkspaceRefR\tworkspace\x126\n" +
 	"\x06editor\x18\x02 \x01(\v2\x19.zettel.v1.EditorInstanceH\x00R\x06editor\x88\x01\x01B\t\n" +
-	"\a_editor\"\xd0\f\n" +
+	"\a_editor\"\xb3\r\n" +
 	"\x1aWatchHostWorkspaceResponse\x12.\n" +
 	"\x04host\x18\x01 \x01(\v2\x18.zettel.v1.HostWorkspaceH\x00R\x04host\x12G\n" +
 	"\vtransferred\x18\x03 \x01(\v2#.zettel.v1.HostWorkspaceTransferredH\x00R\vtransferred\x12K\n" +
@@ -3876,7 +4291,8 @@ const file_zettel_v1_endpoint_watch_host_workspace_proto_rawDesc = "" +
 	"\x11response_question\x18\x14 \x01(\v2(.zettel.v1.HostWorkspaceResponseQuestionH\x00R\x10responseQuestion\x12>\n" +
 	"\bmentions\x18\x15 \x01(\v2 .zettel.v1.HostWorkspaceMentionsH\x00R\bmentions\x12O\n" +
 	"\x0fmention_targets\x18\x16 \x01(\v2$.frontend.v1.WorkspaceMentionTargetsH\x00R\x0ementionTargets\x12T\n" +
-	"\x13composer_selections\x18\x18 \x01(\v2!.zettel.v1.HostComposerSelectionsH\x00R\x12composerSelectionsB\x06\n" +
+	"\x13composer_selections\x18\x18 \x01(\v2!.zettel.v1.HostComposerSelectionsH\x00R\x12composerSelections\x12a\n" +
+	"\x15next_prompt_reference\x18\x19 \x01(\v2+.zettel.v1.HostWorkspaceNextPromptReferenceH\x00R\x13nextPromptReferenceB\x06\n" +
 	"\x04pushJ\x04\b\x02\x10\x03J\x04\b\r\x10\x0eJ\x04\b\a\x10\bJ\x04\b\n" +
 	"\x10\vJ\x04\b\f\x10\rJ\x04\b\x17\x10\x18R\fnotificationR\x14prompt_entry_clickedR\x14notification_clickedR\bevaluateR\x10select_requestedR\rlink_followed\"H\n" +
 	"\x10HostOpenInEditor\x12\x12\n" +
@@ -4034,7 +4450,26 @@ const file_zettel_v1_endpoint_watch_host_workspace_proto_rawDesc = "" +
 	"\x15vendor_start_rejected\x18\x12 \x01(\v2*.zettel.v1.SessionFaultVendorStartRejectedH\x00R\x13vendorStartRejected\x12Z\n" +
 	"\x13vendor_start_failed\x18\x13 \x01(\v2(.zettel.v1.SessionFaultVendorStartFailedH\x00R\x11vendorStartFailed\x12b\n" +
 	"\x15keepalive_undelivered\x18\x14 \x01(\v2+.zettel.v1.SessionFaultKeepaliveUndeliveredH\x00R\x14keepaliveUndeliveredB\x06\n" +
-	"\x04kind\"\xb1\x02\n" +
+	"\x04kind\"\xca\x03\n" +
+	" HostWorkspaceNextPromptReference\x12E\n" +
+	"\x04none\x18\x01 \x01(\v2/.zettel.v1.HostWorkspaceNextPromptReferenceNoneH\x00R\x04none\x12Q\n" +
+	"\bquestion\x18\x02 \x01(\v23.zettel.v1.HostWorkspaceNextPromptReferenceQuestionH\x00R\bquestion\x12a\n" +
+	"\x0eresponse_words\x18\x03 \x01(\v28.zettel.v1.HostWorkspaceNextPromptReferenceResponseWordsH\x00R\rresponseWords\x12H\n" +
+	"\x05reply\x18\x04 \x01(\v20.zettel.v1.HostWorkspaceNextPromptReferenceReplyH\x00R\x05reply\x12R\n" +
+	"\tchat_node\x18\x05 \x01(\v23.zettel.v1.HostWorkspaceNextPromptReferenceChatNodeH\x00R\bchatNodeB\v\n" +
+	"\treference\"&\n" +
+	"$HostWorkspaceNextPromptReferenceNone\"Q\n" +
+	"(HostWorkspaceNextPromptReferenceQuestion\x12%\n" +
+	"\x03row\x18\x01 \x01(\v2\x13.frontend.v1.FeedIdR\x03row\"l\n" +
+	"-HostWorkspaceNextPromptReferenceResponseWords\x12%\n" +
+	"\x03row\x18\x01 \x01(\v2\x13.frontend.v1.FeedIdR\x03row\x12\x14\n" +
+	"\x05words\x18\x02 \x01(\tR\x05words\"N\n" +
+	"%HostWorkspaceNextPromptReferenceReply\x12%\n" +
+	"\x03row\x18\x01 \x01(\v2\x13.frontend.v1.FeedIdR\x03row\"\x8a\x01\n" +
+	"(HostWorkspaceNextPromptReferenceChatNode\x12$\n" +
+	"\x04node\x18\x01 \x01(\v2\x10.learn.v1.NodeIdR\x04node\x12.\n" +
+	"\x05quote\x18\x02 \x01(\v2\x13.learn.v1.NodeQuoteH\x00R\x05quote\x88\x01\x01B\b\n" +
+	"\x06_quote\"\xb1\x02\n" +
 	"\x16HostWorkspaceSelection\x12;\n" +
 	"\x04none\x18\x01 \x01(\v2%.zettel.v1.HostWorkspaceSelectionNoneH\x00R\x04none\x12G\n" +
 	"\bresponse\x18\x02 \x01(\v2).zettel.v1.HostWorkspaceSelectionResponseH\x00R\bresponse\x12A\n" +
@@ -4069,175 +4504,194 @@ func file_zettel_v1_endpoint_watch_host_workspace_proto_rawDescGZIP() []byte {
 	return file_zettel_v1_endpoint_watch_host_workspace_proto_rawDescData
 }
 
-var file_zettel_v1_endpoint_watch_host_workspace_proto_msgTypes = make([]protoimpl.MessageInfo, 53)
+var file_zettel_v1_endpoint_watch_host_workspace_proto_msgTypes = make([]protoimpl.MessageInfo, 59)
 var file_zettel_v1_endpoint_watch_host_workspace_proto_goTypes = []any{
-	(*WatchHostWorkspaceRequest)(nil),              // 0: zettel.v1.WatchHostWorkspaceRequest
-	(*WatchHostWorkspaceResponse)(nil),             // 1: zettel.v1.WatchHostWorkspaceResponse
-	(*HostOpenInEditor)(nil),                       // 2: zettel.v1.HostOpenInEditor
-	(*HostWorkspaceTransferred)(nil),               // 3: zettel.v1.HostWorkspaceTransferred
-	(*HostWorkspaceTransferWithdrawn)(nil),         // 4: zettel.v1.HostWorkspaceTransferWithdrawn
-	(*HostWorkspaceReloadWebapp)(nil),              // 5: zettel.v1.HostWorkspaceReloadWebapp
-	(*HostWorkspaceFinalResponseClicked)(nil),      // 6: zettel.v1.HostWorkspaceFinalResponseClicked
-	(*HostWorkspaceChatTextHighlighted)(nil),       // 7: zettel.v1.HostWorkspaceChatTextHighlighted
-	(*HostWorkspaceResponseTextHighlighted)(nil),   // 8: zettel.v1.HostWorkspaceResponseTextHighlighted
-	(*HostWorkspaceResponseQuestion)(nil),          // 9: zettel.v1.HostWorkspaceResponseQuestion
-	(*HostWorkspaceResponseQuestionAsked)(nil),     // 10: zettel.v1.HostWorkspaceResponseQuestionAsked
-	(*HostWorkspaceResponseQuestionMoved)(nil),     // 11: zettel.v1.HostWorkspaceResponseQuestionMoved
-	(*HostWorkspaceResponseQuestionWithdrawn)(nil), // 12: zettel.v1.HostWorkspaceResponseQuestionWithdrawn
-	(*HostWorkspaceResponseQuestionTaken)(nil),     // 13: zettel.v1.HostWorkspaceResponseQuestionTaken
-	(*HostWorkspaceLoadPageRequested)(nil),         // 14: zettel.v1.HostWorkspaceLoadPageRequested
-	(*HostWorkspaceComposeEntry)(nil),              // 15: zettel.v1.HostWorkspaceComposeEntry
-	(*HostWorkspace)(nil),                          // 16: zettel.v1.HostWorkspace
-	(*HostComposerEntries)(nil),                    // 17: zettel.v1.HostComposerEntries
-	(*HostAsk)(nil),                                // 18: zettel.v1.HostAsk
-	(*HostAskQuestion)(nil),                        // 19: zettel.v1.HostAskQuestion
-	(*HostAskQuestionSingleSelect)(nil),            // 20: zettel.v1.HostAskQuestionSingleSelect
-	(*HostAskQuestionMultiSelect)(nil),             // 21: zettel.v1.HostAskQuestionMultiSelect
-	(*HostAskQuestionOption)(nil),                  // 22: zettel.v1.HostAskQuestionOption
-	(*HostAskPermission)(nil),                      // 23: zettel.v1.HostAskPermission
-	(*HostAskPermissionStandingOffered)(nil),       // 24: zettel.v1.HostAskPermissionStandingOffered
-	(*HostGate)(nil),                               // 25: zettel.v1.HostGate
-	(*HostGateColdGate)(nil),                       // 26: zettel.v1.HostGateColdGate
-	(*HostHeldPromptEdit)(nil),                     // 27: zettel.v1.HostHeldPromptEdit
-	(*HostSessionNone)(nil),                        // 28: zettel.v1.HostSessionNone
-	(*HostSessionExisting)(nil),                    // 29: zettel.v1.HostSessionExisting
-	(*HostSessionLive)(nil),                        // 30: zettel.v1.HostSessionLive
-	(*HostSessionTerminal)(nil),                    // 31: zettel.v1.HostSessionTerminal
-	(*HostSessionId)(nil),                          // 32: zettel.v1.HostSessionId
-	(*HostGenerationId)(nil),                       // 33: zettel.v1.HostGenerationId
-	(*HostVendorClaude)(nil),                       // 34: zettel.v1.HostVendorClaude
-	(*HostWorkspaceNaming)(nil),                    // 35: zettel.v1.HostWorkspaceNaming
-	(*HostBackfill)(nil),                           // 36: zettel.v1.HostBackfill
-	(*HostBackfillNone)(nil),                       // 37: zettel.v1.HostBackfillNone
-	(*HostBackfillPending)(nil),                    // 38: zettel.v1.HostBackfillPending
-	(*HostBackfillDone)(nil),                       // 39: zettel.v1.HostBackfillDone
-	(*HostBackfillFailed)(nil),                     // 40: zettel.v1.HostBackfillFailed
-	(*HostComposerOpen)(nil),                       // 41: zettel.v1.HostComposerOpen
-	(*HostComposerMerging)(nil),                    // 42: zettel.v1.HostComposerMerging
-	(*HostComposerDraining)(nil),                   // 43: zettel.v1.HostComposerDraining
-	(*HostComposerRestarting)(nil),                 // 44: zettel.v1.HostComposerRestarting
-	(*HostFault)(nil),                              // 45: zettel.v1.HostFault
-	(*HostWorkspaceSelection)(nil),                 // 46: zettel.v1.HostWorkspaceSelection
-	(*HostWorkspaceSelectionNone)(nil),             // 47: zettel.v1.HostWorkspaceSelectionNone
-	(*HostWorkspaceSelectionResponse)(nil),         // 48: zettel.v1.HostWorkspaceSelectionResponse
-	(*HostWorkspaceSelectionPrompt)(nil),           // 49: zettel.v1.HostWorkspaceSelectionPrompt
-	(*HostWorkspaceSelectionBubble)(nil),           // 50: zettel.v1.HostWorkspaceSelectionBubble
-	(*HostWorkspaceMentions)(nil),                  // 51: zettel.v1.HostWorkspaceMentions
-	(*HostComposerSelections)(nil),                 // 52: zettel.v1.HostComposerSelections
-	(*v1.WorkspaceRef)(nil),                        // 53: workspace.v1.WorkspaceRef
-	(*EditorInstance)(nil),                         // 54: zettel.v1.EditorInstance
-	(*DaemonStreamEnding)(nil),                     // 55: zettel.v1.DaemonStreamEnding
-	(*OpenInEditorCommitLog)(nil),                  // 56: zettel.v1.OpenInEditorCommitLog
-	(*OpenInEditorTerminalCommand)(nil),            // 57: zettel.v1.OpenInEditorTerminalCommand
-	(*v11.WorkspaceMentionTargets)(nil),            // 58: frontend.v1.WorkspaceMentionTargets
-	(*v12.UserSaid)(nil),                           // 59: conversation.v1.UserSaid
-	(*v11.FeedId)(nil),                             // 60: frontend.v1.FeedId
-	(*v12.TurnId)(nil),                             // 61: conversation.v1.TurnId
-	(*SessionFaultShimStartFailed)(nil),            // 62: zettel.v1.SessionFaultShimStartFailed
-	(*SessionFaultShimDied)(nil),                   // 63: zettel.v1.SessionFaultShimDied
-	(*SessionFaultLinkSevered)(nil),                // 64: zettel.v1.SessionFaultLinkSevered
-	(*SessionFaultResumeFailed)(nil),               // 65: zettel.v1.SessionFaultResumeFailed
-	(*SessionFaultBounceDied)(nil),                 // 66: zettel.v1.SessionFaultBounceDied
-	(*SessionFaultBounceUnknown)(nil),              // 67: zettel.v1.SessionFaultBounceUnknown
-	(*SessionFaultClassifierFailed)(nil),           // 68: zettel.v1.SessionFaultClassifierFailed
-	(*SessionFaultShimReported)(nil),               // 69: zettel.v1.SessionFaultShimReported
-	(*SessionFaultConversationAbandoned)(nil),      // 70: zettel.v1.SessionFaultConversationAbandoned
-	(*SessionFaultSessionAbsent)(nil),              // 71: zettel.v1.SessionFaultSessionAbsent
-	(*SessionFaultWatchOpenRefused)(nil),           // 72: zettel.v1.SessionFaultWatchOpenRefused
-	(*SessionFaultDaemonStateUnreadable)(nil),      // 73: zettel.v1.SessionFaultDaemonStateUnreadable
-	(*SessionFaultAdoptionWindowExpired)(nil),      // 74: zettel.v1.SessionFaultAdoptionWindowExpired
-	(*SessionFaultFinalAnswerUnresolved)(nil),      // 75: zettel.v1.SessionFaultFinalAnswerUnresolved
-	(*SessionFaultVendorStartRetrying)(nil),        // 76: zettel.v1.SessionFaultVendorStartRetrying
-	(*SessionFaultVendorStartRejected)(nil),        // 77: zettel.v1.SessionFaultVendorStartRejected
-	(*SessionFaultVendorStartFailed)(nil),          // 78: zettel.v1.SessionFaultVendorStartFailed
-	(*SessionFaultKeepaliveUndelivered)(nil),       // 79: zettel.v1.SessionFaultKeepaliveUndelivered
+	(*WatchHostWorkspaceRequest)(nil),                     // 0: zettel.v1.WatchHostWorkspaceRequest
+	(*WatchHostWorkspaceResponse)(nil),                    // 1: zettel.v1.WatchHostWorkspaceResponse
+	(*HostOpenInEditor)(nil),                              // 2: zettel.v1.HostOpenInEditor
+	(*HostWorkspaceTransferred)(nil),                      // 3: zettel.v1.HostWorkspaceTransferred
+	(*HostWorkspaceTransferWithdrawn)(nil),                // 4: zettel.v1.HostWorkspaceTransferWithdrawn
+	(*HostWorkspaceReloadWebapp)(nil),                     // 5: zettel.v1.HostWorkspaceReloadWebapp
+	(*HostWorkspaceFinalResponseClicked)(nil),             // 6: zettel.v1.HostWorkspaceFinalResponseClicked
+	(*HostWorkspaceChatTextHighlighted)(nil),              // 7: zettel.v1.HostWorkspaceChatTextHighlighted
+	(*HostWorkspaceResponseTextHighlighted)(nil),          // 8: zettel.v1.HostWorkspaceResponseTextHighlighted
+	(*HostWorkspaceResponseQuestion)(nil),                 // 9: zettel.v1.HostWorkspaceResponseQuestion
+	(*HostWorkspaceResponseQuestionAsked)(nil),            // 10: zettel.v1.HostWorkspaceResponseQuestionAsked
+	(*HostWorkspaceResponseQuestionMoved)(nil),            // 11: zettel.v1.HostWorkspaceResponseQuestionMoved
+	(*HostWorkspaceResponseQuestionWithdrawn)(nil),        // 12: zettel.v1.HostWorkspaceResponseQuestionWithdrawn
+	(*HostWorkspaceResponseQuestionTaken)(nil),            // 13: zettel.v1.HostWorkspaceResponseQuestionTaken
+	(*HostWorkspaceLoadPageRequested)(nil),                // 14: zettel.v1.HostWorkspaceLoadPageRequested
+	(*HostWorkspaceComposeEntry)(nil),                     // 15: zettel.v1.HostWorkspaceComposeEntry
+	(*HostWorkspace)(nil),                                 // 16: zettel.v1.HostWorkspace
+	(*HostComposerEntries)(nil),                           // 17: zettel.v1.HostComposerEntries
+	(*HostAsk)(nil),                                       // 18: zettel.v1.HostAsk
+	(*HostAskQuestion)(nil),                               // 19: zettel.v1.HostAskQuestion
+	(*HostAskQuestionSingleSelect)(nil),                   // 20: zettel.v1.HostAskQuestionSingleSelect
+	(*HostAskQuestionMultiSelect)(nil),                    // 21: zettel.v1.HostAskQuestionMultiSelect
+	(*HostAskQuestionOption)(nil),                         // 22: zettel.v1.HostAskQuestionOption
+	(*HostAskPermission)(nil),                             // 23: zettel.v1.HostAskPermission
+	(*HostAskPermissionStandingOffered)(nil),              // 24: zettel.v1.HostAskPermissionStandingOffered
+	(*HostGate)(nil),                                      // 25: zettel.v1.HostGate
+	(*HostGateColdGate)(nil),                              // 26: zettel.v1.HostGateColdGate
+	(*HostHeldPromptEdit)(nil),                            // 27: zettel.v1.HostHeldPromptEdit
+	(*HostSessionNone)(nil),                               // 28: zettel.v1.HostSessionNone
+	(*HostSessionExisting)(nil),                           // 29: zettel.v1.HostSessionExisting
+	(*HostSessionLive)(nil),                               // 30: zettel.v1.HostSessionLive
+	(*HostSessionTerminal)(nil),                           // 31: zettel.v1.HostSessionTerminal
+	(*HostSessionId)(nil),                                 // 32: zettel.v1.HostSessionId
+	(*HostGenerationId)(nil),                              // 33: zettel.v1.HostGenerationId
+	(*HostVendorClaude)(nil),                              // 34: zettel.v1.HostVendorClaude
+	(*HostWorkspaceNaming)(nil),                           // 35: zettel.v1.HostWorkspaceNaming
+	(*HostBackfill)(nil),                                  // 36: zettel.v1.HostBackfill
+	(*HostBackfillNone)(nil),                              // 37: zettel.v1.HostBackfillNone
+	(*HostBackfillPending)(nil),                           // 38: zettel.v1.HostBackfillPending
+	(*HostBackfillDone)(nil),                              // 39: zettel.v1.HostBackfillDone
+	(*HostBackfillFailed)(nil),                            // 40: zettel.v1.HostBackfillFailed
+	(*HostComposerOpen)(nil),                              // 41: zettel.v1.HostComposerOpen
+	(*HostComposerMerging)(nil),                           // 42: zettel.v1.HostComposerMerging
+	(*HostComposerDraining)(nil),                          // 43: zettel.v1.HostComposerDraining
+	(*HostComposerRestarting)(nil),                        // 44: zettel.v1.HostComposerRestarting
+	(*HostFault)(nil),                                     // 45: zettel.v1.HostFault
+	(*HostWorkspaceNextPromptReference)(nil),              // 46: zettel.v1.HostWorkspaceNextPromptReference
+	(*HostWorkspaceNextPromptReferenceNone)(nil),          // 47: zettel.v1.HostWorkspaceNextPromptReferenceNone
+	(*HostWorkspaceNextPromptReferenceQuestion)(nil),      // 48: zettel.v1.HostWorkspaceNextPromptReferenceQuestion
+	(*HostWorkspaceNextPromptReferenceResponseWords)(nil), // 49: zettel.v1.HostWorkspaceNextPromptReferenceResponseWords
+	(*HostWorkspaceNextPromptReferenceReply)(nil),         // 50: zettel.v1.HostWorkspaceNextPromptReferenceReply
+	(*HostWorkspaceNextPromptReferenceChatNode)(nil),      // 51: zettel.v1.HostWorkspaceNextPromptReferenceChatNode
+	(*HostWorkspaceSelection)(nil),                        // 52: zettel.v1.HostWorkspaceSelection
+	(*HostWorkspaceSelectionNone)(nil),                    // 53: zettel.v1.HostWorkspaceSelectionNone
+	(*HostWorkspaceSelectionResponse)(nil),                // 54: zettel.v1.HostWorkspaceSelectionResponse
+	(*HostWorkspaceSelectionPrompt)(nil),                  // 55: zettel.v1.HostWorkspaceSelectionPrompt
+	(*HostWorkspaceSelectionBubble)(nil),                  // 56: zettel.v1.HostWorkspaceSelectionBubble
+	(*HostWorkspaceMentions)(nil),                         // 57: zettel.v1.HostWorkspaceMentions
+	(*HostComposerSelections)(nil),                        // 58: zettel.v1.HostComposerSelections
+	(*v1.WorkspaceRef)(nil),                               // 59: workspace.v1.WorkspaceRef
+	(*EditorInstance)(nil),                                // 60: zettel.v1.EditorInstance
+	(*DaemonStreamEnding)(nil),                            // 61: zettel.v1.DaemonStreamEnding
+	(*OpenInEditorCommitLog)(nil),                         // 62: zettel.v1.OpenInEditorCommitLog
+	(*OpenInEditorTerminalCommand)(nil),                   // 63: zettel.v1.OpenInEditorTerminalCommand
+	(*v11.WorkspaceMentionTargets)(nil),                   // 64: frontend.v1.WorkspaceMentionTargets
+	(*v12.UserSaid)(nil),                                  // 65: conversation.v1.UserSaid
+	(*v11.FeedId)(nil),                                    // 66: frontend.v1.FeedId
+	(*v12.TurnId)(nil),                                    // 67: conversation.v1.TurnId
+	(*SessionFaultShimStartFailed)(nil),                   // 68: zettel.v1.SessionFaultShimStartFailed
+	(*SessionFaultShimDied)(nil),                          // 69: zettel.v1.SessionFaultShimDied
+	(*SessionFaultLinkSevered)(nil),                       // 70: zettel.v1.SessionFaultLinkSevered
+	(*SessionFaultResumeFailed)(nil),                      // 71: zettel.v1.SessionFaultResumeFailed
+	(*SessionFaultBounceDied)(nil),                        // 72: zettel.v1.SessionFaultBounceDied
+	(*SessionFaultBounceUnknown)(nil),                     // 73: zettel.v1.SessionFaultBounceUnknown
+	(*SessionFaultClassifierFailed)(nil),                  // 74: zettel.v1.SessionFaultClassifierFailed
+	(*SessionFaultShimReported)(nil),                      // 75: zettel.v1.SessionFaultShimReported
+	(*SessionFaultConversationAbandoned)(nil),             // 76: zettel.v1.SessionFaultConversationAbandoned
+	(*SessionFaultSessionAbsent)(nil),                     // 77: zettel.v1.SessionFaultSessionAbsent
+	(*SessionFaultWatchOpenRefused)(nil),                  // 78: zettel.v1.SessionFaultWatchOpenRefused
+	(*SessionFaultDaemonStateUnreadable)(nil),             // 79: zettel.v1.SessionFaultDaemonStateUnreadable
+	(*SessionFaultAdoptionWindowExpired)(nil),             // 80: zettel.v1.SessionFaultAdoptionWindowExpired
+	(*SessionFaultFinalAnswerUnresolved)(nil),             // 81: zettel.v1.SessionFaultFinalAnswerUnresolved
+	(*SessionFaultVendorStartRetrying)(nil),               // 82: zettel.v1.SessionFaultVendorStartRetrying
+	(*SessionFaultVendorStartRejected)(nil),               // 83: zettel.v1.SessionFaultVendorStartRejected
+	(*SessionFaultVendorStartFailed)(nil),                 // 84: zettel.v1.SessionFaultVendorStartFailed
+	(*SessionFaultKeepaliveUndelivered)(nil),              // 85: zettel.v1.SessionFaultKeepaliveUndelivered
+	(*v13.NodeId)(nil),                                    // 86: learn.v1.NodeId
+	(*v13.NodeQuote)(nil),                                 // 87: learn.v1.NodeQuote
 }
 var file_zettel_v1_endpoint_watch_host_workspace_proto_depIdxs = []int32{
-	53, // 0: zettel.v1.WatchHostWorkspaceRequest.workspace:type_name -> workspace.v1.WorkspaceRef
-	54, // 1: zettel.v1.WatchHostWorkspaceRequest.editor:type_name -> zettel.v1.EditorInstance
+	59, // 0: zettel.v1.WatchHostWorkspaceRequest.workspace:type_name -> workspace.v1.WorkspaceRef
+	60, // 1: zettel.v1.WatchHostWorkspaceRequest.editor:type_name -> zettel.v1.EditorInstance
 	16, // 2: zettel.v1.WatchHostWorkspaceResponse.host:type_name -> zettel.v1.HostWorkspace
 	3,  // 3: zettel.v1.WatchHostWorkspaceResponse.transferred:type_name -> zettel.v1.HostWorkspaceTransferred
 	5,  // 4: zettel.v1.WatchHostWorkspaceResponse.reload_webapp:type_name -> zettel.v1.HostWorkspaceReloadWebapp
 	2,  // 5: zettel.v1.WatchHostWorkspaceResponse.open_in_editor:type_name -> zettel.v1.HostOpenInEditor
-	55, // 6: zettel.v1.WatchHostWorkspaceResponse.ending:type_name -> zettel.v1.DaemonStreamEnding
-	46, // 7: zettel.v1.WatchHostWorkspaceResponse.selection:type_name -> zettel.v1.HostWorkspaceSelection
-	56, // 8: zettel.v1.WatchHostWorkspaceResponse.open_commit_log:type_name -> zettel.v1.OpenInEditorCommitLog
+	61, // 6: zettel.v1.WatchHostWorkspaceResponse.ending:type_name -> zettel.v1.DaemonStreamEnding
+	52, // 7: zettel.v1.WatchHostWorkspaceResponse.selection:type_name -> zettel.v1.HostWorkspaceSelection
+	62, // 8: zettel.v1.WatchHostWorkspaceResponse.open_commit_log:type_name -> zettel.v1.OpenInEditorCommitLog
 	6,  // 9: zettel.v1.WatchHostWorkspaceResponse.final_response_clicked:type_name -> zettel.v1.HostWorkspaceFinalResponseClicked
 	15, // 10: zettel.v1.WatchHostWorkspaceResponse.compose_entry:type_name -> zettel.v1.HostWorkspaceComposeEntry
 	7,  // 11: zettel.v1.WatchHostWorkspaceResponse.chat_text_highlighted:type_name -> zettel.v1.HostWorkspaceChatTextHighlighted
 	4,  // 12: zettel.v1.WatchHostWorkspaceResponse.transfer_withdrawn:type_name -> zettel.v1.HostWorkspaceTransferWithdrawn
 	14, // 13: zettel.v1.WatchHostWorkspaceResponse.load_page_requested:type_name -> zettel.v1.HostWorkspaceLoadPageRequested
 	8,  // 14: zettel.v1.WatchHostWorkspaceResponse.response_text_highlighted:type_name -> zettel.v1.HostWorkspaceResponseTextHighlighted
-	57, // 15: zettel.v1.WatchHostWorkspaceResponse.run_in_terminal:type_name -> zettel.v1.OpenInEditorTerminalCommand
+	63, // 15: zettel.v1.WatchHostWorkspaceResponse.run_in_terminal:type_name -> zettel.v1.OpenInEditorTerminalCommand
 	9,  // 16: zettel.v1.WatchHostWorkspaceResponse.response_question:type_name -> zettel.v1.HostWorkspaceResponseQuestion
-	51, // 17: zettel.v1.WatchHostWorkspaceResponse.mentions:type_name -> zettel.v1.HostWorkspaceMentions
-	58, // 18: zettel.v1.WatchHostWorkspaceResponse.mention_targets:type_name -> frontend.v1.WorkspaceMentionTargets
-	52, // 19: zettel.v1.WatchHostWorkspaceResponse.composer_selections:type_name -> zettel.v1.HostComposerSelections
-	10, // 20: zettel.v1.HostWorkspaceResponseQuestion.asked:type_name -> zettel.v1.HostWorkspaceResponseQuestionAsked
-	11, // 21: zettel.v1.HostWorkspaceResponseQuestion.moved:type_name -> zettel.v1.HostWorkspaceResponseQuestionMoved
-	12, // 22: zettel.v1.HostWorkspaceResponseQuestion.withdrawn:type_name -> zettel.v1.HostWorkspaceResponseQuestionWithdrawn
-	13, // 23: zettel.v1.HostWorkspaceResponseQuestion.taken:type_name -> zettel.v1.HostWorkspaceResponseQuestionTaken
-	28, // 24: zettel.v1.HostWorkspace.none:type_name -> zettel.v1.HostSessionNone
-	29, // 25: zettel.v1.HostWorkspace.existing:type_name -> zettel.v1.HostSessionExisting
-	35, // 26: zettel.v1.HostWorkspace.naming:type_name -> zettel.v1.HostWorkspaceNaming
-	27, // 27: zettel.v1.HostWorkspace.held_prompt_edit:type_name -> zettel.v1.HostHeldPromptEdit
-	25, // 28: zettel.v1.HostWorkspace.gate:type_name -> zettel.v1.HostGate
-	18, // 29: zettel.v1.HostWorkspace.ask:type_name -> zettel.v1.HostAsk
-	17, // 30: zettel.v1.HostWorkspace.composer_entries:type_name -> zettel.v1.HostComposerEntries
-	59, // 31: zettel.v1.HostWorkspace.initial_prompt:type_name -> conversation.v1.UserSaid
-	60, // 32: zettel.v1.HostAsk.row:type_name -> frontend.v1.FeedId
-	19, // 33: zettel.v1.HostAsk.question:type_name -> zettel.v1.HostAskQuestion
-	23, // 34: zettel.v1.HostAsk.permission:type_name -> zettel.v1.HostAskPermission
-	20, // 35: zettel.v1.HostAskQuestion.single_select:type_name -> zettel.v1.HostAskQuestionSingleSelect
-	21, // 36: zettel.v1.HostAskQuestion.multi_select:type_name -> zettel.v1.HostAskQuestionMultiSelect
-	22, // 37: zettel.v1.HostAskQuestionSingleSelect.options:type_name -> zettel.v1.HostAskQuestionOption
-	22, // 38: zettel.v1.HostAskQuestionMultiSelect.options:type_name -> zettel.v1.HostAskQuestionOption
-	24, // 39: zettel.v1.HostAskPermission.standing_offered:type_name -> zettel.v1.HostAskPermissionStandingOffered
-	26, // 40: zettel.v1.HostGate.cold_gate:type_name -> zettel.v1.HostGateColdGate
-	61, // 41: zettel.v1.HostHeldPromptEdit.turn:type_name -> conversation.v1.TurnId
-	59, // 42: zettel.v1.HostHeldPromptEdit.said:type_name -> conversation.v1.UserSaid
-	32, // 43: zettel.v1.HostSessionExisting.id:type_name -> zettel.v1.HostSessionId
-	30, // 44: zettel.v1.HostSessionExisting.live:type_name -> zettel.v1.HostSessionLive
-	31, // 45: zettel.v1.HostSessionExisting.terminal:type_name -> zettel.v1.HostSessionTerminal
-	33, // 46: zettel.v1.HostSessionLive.generation:type_name -> zettel.v1.HostGenerationId
-	34, // 47: zettel.v1.HostSessionLive.claude:type_name -> zettel.v1.HostVendorClaude
-	36, // 48: zettel.v1.HostSessionLive.backfill:type_name -> zettel.v1.HostBackfill
-	41, // 49: zettel.v1.HostSessionLive.open:type_name -> zettel.v1.HostComposerOpen
-	42, // 50: zettel.v1.HostSessionLive.merging:type_name -> zettel.v1.HostComposerMerging
-	43, // 51: zettel.v1.HostSessionLive.draining:type_name -> zettel.v1.HostComposerDraining
-	44, // 52: zettel.v1.HostSessionLive.restarting:type_name -> zettel.v1.HostComposerRestarting
-	45, // 53: zettel.v1.HostSessionLive.faults:type_name -> zettel.v1.HostFault
-	37, // 54: zettel.v1.HostBackfill.none:type_name -> zettel.v1.HostBackfillNone
-	38, // 55: zettel.v1.HostBackfill.pending:type_name -> zettel.v1.HostBackfillPending
-	39, // 56: zettel.v1.HostBackfill.done:type_name -> zettel.v1.HostBackfillDone
-	40, // 57: zettel.v1.HostBackfill.failed:type_name -> zettel.v1.HostBackfillFailed
-	62, // 58: zettel.v1.HostFault.shim_start_failed:type_name -> zettel.v1.SessionFaultShimStartFailed
-	63, // 59: zettel.v1.HostFault.shim_died:type_name -> zettel.v1.SessionFaultShimDied
-	64, // 60: zettel.v1.HostFault.link_severed:type_name -> zettel.v1.SessionFaultLinkSevered
-	65, // 61: zettel.v1.HostFault.resume_failed:type_name -> zettel.v1.SessionFaultResumeFailed
-	66, // 62: zettel.v1.HostFault.bounce_died:type_name -> zettel.v1.SessionFaultBounceDied
-	67, // 63: zettel.v1.HostFault.bounce_unknown:type_name -> zettel.v1.SessionFaultBounceUnknown
-	68, // 64: zettel.v1.HostFault.classifier_failed:type_name -> zettel.v1.SessionFaultClassifierFailed
-	69, // 65: zettel.v1.HostFault.shim_reported:type_name -> zettel.v1.SessionFaultShimReported
-	70, // 66: zettel.v1.HostFault.conversation_abandoned:type_name -> zettel.v1.SessionFaultConversationAbandoned
-	71, // 67: zettel.v1.HostFault.session_absent:type_name -> zettel.v1.SessionFaultSessionAbsent
-	72, // 68: zettel.v1.HostFault.watch_open_refused:type_name -> zettel.v1.SessionFaultWatchOpenRefused
-	73, // 69: zettel.v1.HostFault.daemon_state_unreadable:type_name -> zettel.v1.SessionFaultDaemonStateUnreadable
-	74, // 70: zettel.v1.HostFault.adoption_window_expired:type_name -> zettel.v1.SessionFaultAdoptionWindowExpired
-	75, // 71: zettel.v1.HostFault.final_answer_unresolved:type_name -> zettel.v1.SessionFaultFinalAnswerUnresolved
-	76, // 72: zettel.v1.HostFault.vendor_start_retrying:type_name -> zettel.v1.SessionFaultVendorStartRetrying
-	77, // 73: zettel.v1.HostFault.vendor_start_rejected:type_name -> zettel.v1.SessionFaultVendorStartRejected
-	78, // 74: zettel.v1.HostFault.vendor_start_failed:type_name -> zettel.v1.SessionFaultVendorStartFailed
-	79, // 75: zettel.v1.HostFault.keepalive_undelivered:type_name -> zettel.v1.SessionFaultKeepaliveUndelivered
-	47, // 76: zettel.v1.HostWorkspaceSelection.none:type_name -> zettel.v1.HostWorkspaceSelectionNone
-	48, // 77: zettel.v1.HostWorkspaceSelection.response:type_name -> zettel.v1.HostWorkspaceSelectionResponse
-	49, // 78: zettel.v1.HostWorkspaceSelection.prompt:type_name -> zettel.v1.HostWorkspaceSelectionPrompt
-	50, // 79: zettel.v1.HostWorkspaceSelection.bubble:type_name -> zettel.v1.HostWorkspaceSelectionBubble
-	80, // [80:80] is the sub-list for method output_type
-	80, // [80:80] is the sub-list for method input_type
-	80, // [80:80] is the sub-list for extension type_name
-	80, // [80:80] is the sub-list for extension extendee
-	0,  // [0:80] is the sub-list for field type_name
+	57, // 17: zettel.v1.WatchHostWorkspaceResponse.mentions:type_name -> zettel.v1.HostWorkspaceMentions
+	64, // 18: zettel.v1.WatchHostWorkspaceResponse.mention_targets:type_name -> frontend.v1.WorkspaceMentionTargets
+	58, // 19: zettel.v1.WatchHostWorkspaceResponse.composer_selections:type_name -> zettel.v1.HostComposerSelections
+	46, // 20: zettel.v1.WatchHostWorkspaceResponse.next_prompt_reference:type_name -> zettel.v1.HostWorkspaceNextPromptReference
+	10, // 21: zettel.v1.HostWorkspaceResponseQuestion.asked:type_name -> zettel.v1.HostWorkspaceResponseQuestionAsked
+	11, // 22: zettel.v1.HostWorkspaceResponseQuestion.moved:type_name -> zettel.v1.HostWorkspaceResponseQuestionMoved
+	12, // 23: zettel.v1.HostWorkspaceResponseQuestion.withdrawn:type_name -> zettel.v1.HostWorkspaceResponseQuestionWithdrawn
+	13, // 24: zettel.v1.HostWorkspaceResponseQuestion.taken:type_name -> zettel.v1.HostWorkspaceResponseQuestionTaken
+	28, // 25: zettel.v1.HostWorkspace.none:type_name -> zettel.v1.HostSessionNone
+	29, // 26: zettel.v1.HostWorkspace.existing:type_name -> zettel.v1.HostSessionExisting
+	35, // 27: zettel.v1.HostWorkspace.naming:type_name -> zettel.v1.HostWorkspaceNaming
+	27, // 28: zettel.v1.HostWorkspace.held_prompt_edit:type_name -> zettel.v1.HostHeldPromptEdit
+	25, // 29: zettel.v1.HostWorkspace.gate:type_name -> zettel.v1.HostGate
+	18, // 30: zettel.v1.HostWorkspace.ask:type_name -> zettel.v1.HostAsk
+	17, // 31: zettel.v1.HostWorkspace.composer_entries:type_name -> zettel.v1.HostComposerEntries
+	65, // 32: zettel.v1.HostWorkspace.initial_prompt:type_name -> conversation.v1.UserSaid
+	66, // 33: zettel.v1.HostAsk.row:type_name -> frontend.v1.FeedId
+	19, // 34: zettel.v1.HostAsk.question:type_name -> zettel.v1.HostAskQuestion
+	23, // 35: zettel.v1.HostAsk.permission:type_name -> zettel.v1.HostAskPermission
+	20, // 36: zettel.v1.HostAskQuestion.single_select:type_name -> zettel.v1.HostAskQuestionSingleSelect
+	21, // 37: zettel.v1.HostAskQuestion.multi_select:type_name -> zettel.v1.HostAskQuestionMultiSelect
+	22, // 38: zettel.v1.HostAskQuestionSingleSelect.options:type_name -> zettel.v1.HostAskQuestionOption
+	22, // 39: zettel.v1.HostAskQuestionMultiSelect.options:type_name -> zettel.v1.HostAskQuestionOption
+	24, // 40: zettel.v1.HostAskPermission.standing_offered:type_name -> zettel.v1.HostAskPermissionStandingOffered
+	26, // 41: zettel.v1.HostGate.cold_gate:type_name -> zettel.v1.HostGateColdGate
+	67, // 42: zettel.v1.HostHeldPromptEdit.turn:type_name -> conversation.v1.TurnId
+	65, // 43: zettel.v1.HostHeldPromptEdit.said:type_name -> conversation.v1.UserSaid
+	32, // 44: zettel.v1.HostSessionExisting.id:type_name -> zettel.v1.HostSessionId
+	30, // 45: zettel.v1.HostSessionExisting.live:type_name -> zettel.v1.HostSessionLive
+	31, // 46: zettel.v1.HostSessionExisting.terminal:type_name -> zettel.v1.HostSessionTerminal
+	33, // 47: zettel.v1.HostSessionLive.generation:type_name -> zettel.v1.HostGenerationId
+	34, // 48: zettel.v1.HostSessionLive.claude:type_name -> zettel.v1.HostVendorClaude
+	36, // 49: zettel.v1.HostSessionLive.backfill:type_name -> zettel.v1.HostBackfill
+	41, // 50: zettel.v1.HostSessionLive.open:type_name -> zettel.v1.HostComposerOpen
+	42, // 51: zettel.v1.HostSessionLive.merging:type_name -> zettel.v1.HostComposerMerging
+	43, // 52: zettel.v1.HostSessionLive.draining:type_name -> zettel.v1.HostComposerDraining
+	44, // 53: zettel.v1.HostSessionLive.restarting:type_name -> zettel.v1.HostComposerRestarting
+	45, // 54: zettel.v1.HostSessionLive.faults:type_name -> zettel.v1.HostFault
+	37, // 55: zettel.v1.HostBackfill.none:type_name -> zettel.v1.HostBackfillNone
+	38, // 56: zettel.v1.HostBackfill.pending:type_name -> zettel.v1.HostBackfillPending
+	39, // 57: zettel.v1.HostBackfill.done:type_name -> zettel.v1.HostBackfillDone
+	40, // 58: zettel.v1.HostBackfill.failed:type_name -> zettel.v1.HostBackfillFailed
+	68, // 59: zettel.v1.HostFault.shim_start_failed:type_name -> zettel.v1.SessionFaultShimStartFailed
+	69, // 60: zettel.v1.HostFault.shim_died:type_name -> zettel.v1.SessionFaultShimDied
+	70, // 61: zettel.v1.HostFault.link_severed:type_name -> zettel.v1.SessionFaultLinkSevered
+	71, // 62: zettel.v1.HostFault.resume_failed:type_name -> zettel.v1.SessionFaultResumeFailed
+	72, // 63: zettel.v1.HostFault.bounce_died:type_name -> zettel.v1.SessionFaultBounceDied
+	73, // 64: zettel.v1.HostFault.bounce_unknown:type_name -> zettel.v1.SessionFaultBounceUnknown
+	74, // 65: zettel.v1.HostFault.classifier_failed:type_name -> zettel.v1.SessionFaultClassifierFailed
+	75, // 66: zettel.v1.HostFault.shim_reported:type_name -> zettel.v1.SessionFaultShimReported
+	76, // 67: zettel.v1.HostFault.conversation_abandoned:type_name -> zettel.v1.SessionFaultConversationAbandoned
+	77, // 68: zettel.v1.HostFault.session_absent:type_name -> zettel.v1.SessionFaultSessionAbsent
+	78, // 69: zettel.v1.HostFault.watch_open_refused:type_name -> zettel.v1.SessionFaultWatchOpenRefused
+	79, // 70: zettel.v1.HostFault.daemon_state_unreadable:type_name -> zettel.v1.SessionFaultDaemonStateUnreadable
+	80, // 71: zettel.v1.HostFault.adoption_window_expired:type_name -> zettel.v1.SessionFaultAdoptionWindowExpired
+	81, // 72: zettel.v1.HostFault.final_answer_unresolved:type_name -> zettel.v1.SessionFaultFinalAnswerUnresolved
+	82, // 73: zettel.v1.HostFault.vendor_start_retrying:type_name -> zettel.v1.SessionFaultVendorStartRetrying
+	83, // 74: zettel.v1.HostFault.vendor_start_rejected:type_name -> zettel.v1.SessionFaultVendorStartRejected
+	84, // 75: zettel.v1.HostFault.vendor_start_failed:type_name -> zettel.v1.SessionFaultVendorStartFailed
+	85, // 76: zettel.v1.HostFault.keepalive_undelivered:type_name -> zettel.v1.SessionFaultKeepaliveUndelivered
+	47, // 77: zettel.v1.HostWorkspaceNextPromptReference.none:type_name -> zettel.v1.HostWorkspaceNextPromptReferenceNone
+	48, // 78: zettel.v1.HostWorkspaceNextPromptReference.question:type_name -> zettel.v1.HostWorkspaceNextPromptReferenceQuestion
+	49, // 79: zettel.v1.HostWorkspaceNextPromptReference.response_words:type_name -> zettel.v1.HostWorkspaceNextPromptReferenceResponseWords
+	50, // 80: zettel.v1.HostWorkspaceNextPromptReference.reply:type_name -> zettel.v1.HostWorkspaceNextPromptReferenceReply
+	51, // 81: zettel.v1.HostWorkspaceNextPromptReference.chat_node:type_name -> zettel.v1.HostWorkspaceNextPromptReferenceChatNode
+	66, // 82: zettel.v1.HostWorkspaceNextPromptReferenceQuestion.row:type_name -> frontend.v1.FeedId
+	66, // 83: zettel.v1.HostWorkspaceNextPromptReferenceResponseWords.row:type_name -> frontend.v1.FeedId
+	66, // 84: zettel.v1.HostWorkspaceNextPromptReferenceReply.row:type_name -> frontend.v1.FeedId
+	86, // 85: zettel.v1.HostWorkspaceNextPromptReferenceChatNode.node:type_name -> learn.v1.NodeId
+	87, // 86: zettel.v1.HostWorkspaceNextPromptReferenceChatNode.quote:type_name -> learn.v1.NodeQuote
+	53, // 87: zettel.v1.HostWorkspaceSelection.none:type_name -> zettel.v1.HostWorkspaceSelectionNone
+	54, // 88: zettel.v1.HostWorkspaceSelection.response:type_name -> zettel.v1.HostWorkspaceSelectionResponse
+	55, // 89: zettel.v1.HostWorkspaceSelection.prompt:type_name -> zettel.v1.HostWorkspaceSelectionPrompt
+	56, // 90: zettel.v1.HostWorkspaceSelection.bubble:type_name -> zettel.v1.HostWorkspaceSelectionBubble
+	91, // [91:91] is the sub-list for method output_type
+	91, // [91:91] is the sub-list for method input_type
+	91, // [91:91] is the sub-list for extension type_name
+	91, // [91:91] is the sub-list for extension extendee
+	0,  // [0:91] is the sub-list for field type_name
 }
 
 func init() { file_zettel_v1_endpoint_watch_host_workspace_proto_init() }
@@ -4269,6 +4723,7 @@ func file_zettel_v1_endpoint_watch_host_workspace_proto_init() {
 		(*WatchHostWorkspaceResponse_Mentions)(nil),
 		(*WatchHostWorkspaceResponse_MentionTargets)(nil),
 		(*WatchHostWorkspaceResponse_ComposerSelections)(nil),
+		(*WatchHostWorkspaceResponse_NextPromptReference)(nil),
 	}
 	file_zettel_v1_endpoint_watch_host_workspace_proto_msgTypes[2].OneofWrappers = []any{}
 	file_zettel_v1_endpoint_watch_host_workspace_proto_msgTypes[3].OneofWrappers = []any{}
@@ -4334,6 +4789,14 @@ func file_zettel_v1_endpoint_watch_host_workspace_proto_init() {
 		(*HostFault_KeepaliveUndelivered)(nil),
 	}
 	file_zettel_v1_endpoint_watch_host_workspace_proto_msgTypes[46].OneofWrappers = []any{
+		(*HostWorkspaceNextPromptReference_None)(nil),
+		(*HostWorkspaceNextPromptReference_Question)(nil),
+		(*HostWorkspaceNextPromptReference_ResponseWords)(nil),
+		(*HostWorkspaceNextPromptReference_Reply)(nil),
+		(*HostWorkspaceNextPromptReference_ChatNode)(nil),
+	}
+	file_zettel_v1_endpoint_watch_host_workspace_proto_msgTypes[51].OneofWrappers = []any{}
+	file_zettel_v1_endpoint_watch_host_workspace_proto_msgTypes[52].OneofWrappers = []any{
 		(*HostWorkspaceSelection_None)(nil),
 		(*HostWorkspaceSelection_Response)(nil),
 		(*HostWorkspaceSelection_Prompt)(nil),
@@ -4345,7 +4808,7 @@ func file_zettel_v1_endpoint_watch_host_workspace_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_zettel_v1_endpoint_watch_host_workspace_proto_rawDesc), len(file_zettel_v1_endpoint_watch_host_workspace_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   53,
+			NumMessages:   59,
 			NumExtensions: 0,
 			NumServices:   0,
 		},
