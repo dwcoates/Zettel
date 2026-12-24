@@ -1,9 +1,10 @@
 <!-- used by: daemon/internal/workspace (Create, the naming call); placeholders: {{name_rule}}, {{prompt}}, {{conversation}} -->
 Name the workspace a developer is about to open for the work described below.
 
-Answer with the NAME AND NOTHING ELSE. No sentence around it, no quotes, no
-backticks, no explanation, no trailing punctuation. The whole of your reply is
-the name.
+Answer with TWO LINES AND NOTHING ELSE: the name, then under it a shorter name for
+the same work with at least one word fewer. The second is used when the first
+breaks the rule below. No sentence around them, no quotes, no backticks, no
+labels, no explanation, no trailing punctuation.
 
 {{name_rule}}
 

@@ -3027,7 +3027,10 @@ which kind the call is, and never picks one itself.
 
 A create with no supplied name is named by ONE headless Haiku call
 (`mintName`, brief `prompts/workspace-name-from-prompt.md`), validated by
-`ValidateSlug` and never repaired. A rejected answer is handed back to the
+`ValidateSlug` and never repaired. The brief asks for a name and a shorter
+second under it, and the first of the two that keeps the rule is taken
+(`pickName`), so a name one word too long costs no second call. An answer
+with neither is rejected, and is handed back to the
 model ONCE to rewrite (brief `prompts/workspace-name-shorten.md`), not asked
 the naming question again; a call that did not answer at all is asked the
 question again. Once that retry is spent, the last answer with the slug's
