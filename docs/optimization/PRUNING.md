@@ -110,3 +110,15 @@ against 2s more, then in groups of 32. The second lone run took 1h30m and caught
 Groups of 8 in its place would make the search about 1.5 times cheaper. It may find
 other killers first and so propose another set, as sound as this one: the proof
 still runs every caught fault alone.
+
+## Costly unit tests found by the tier audit
+
+`test-tier-moves` found four groups on 2026-12-24. The gates' tests used 62,086
+CPU-seconds in the seven days before, and that is what each is judged against.
+
+| Tests | Gate CPU a week | Verdict |
+| --- | --- | --- |
+| `daemon/internal/gitclient`: about 250 tests start `/bin/sh` and the test binary for every fake git call | 50 | Do it, once new workspaces may start. The gates save under 0.1%, but a fault measurement repeats each start thousands of times. The client gets a field that runs the child. The fixture table answers it in process. The tests in `run_test.go` and `fetchlock_test.go` about a real child (signals, cancellation, pid, held output, failed start, environment, directory) keep theirs. |
+| `daemon/cmd/zettel-wsm-probe` `TestAHandoverBetweenTwoRunsOfOneBuild` | 68 for the package | Not worth a redesign: 0.1%, for seams in a program whose command line is a contract between builds. The measurement says whether it goes. |
+| `testrun/internal/suites/ertdriver_test.go`: 17 starts of a batch Emacs | about 33 | Not worth doing: 0.05%, and the cases would share one Emacs. |
+| `suites` and `gomeasure`: three tests that list whole modules | about 27 | Not worth doing: 0.04%. They are the tests that the real roster parses and plans. |
