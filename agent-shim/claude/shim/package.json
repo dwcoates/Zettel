@@ -22,7 +22,7 @@
     "pretypecheck": "npm run ensure-deps",
     "typecheck": "tsc -p tsconfig.json --noEmit false --declaration --emitDeclarationOnly --outDir .typecheck-cache/declarations --incremental --tsBuildInfoFile .typecheck-cache/tsbuildinfo",
     "knip": "knip --no-progress",
-    "presmoke": "../../../bin/background.sh npm run ensure-deps",
+    "presmoke": "../../../bin/background.sh sh -c 'npm run build && npm run build:lock'",
     "smoke": "../../../bin/background.sh node scripts/run-smoke.mjs",
     "build:lock": "cd ../../shim-lock && go build -o ../claude/shim/dist/shim-lock .",
     "build:holder": "cd ../../vendor-holder && go build -o ../claude/shim/dist/vendor-holder ."
