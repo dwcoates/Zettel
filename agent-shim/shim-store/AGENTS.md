@@ -322,7 +322,8 @@ in the comment at the top of `internal/db/prune.go`:
   discriminator, so only the same bytes at the same offset of the same file ever
   mint the same id.
 - It re-reads sent bytes in exactly two ways. THE BOOT REWIND
-  (`tail.RewindToTurnStart`, once per file per boot) moves the restored cursor
+  (`tail.RewindToTurnStart`, once each time the sidecar restores a file's
+  cursor: a restart, a store outage, a rename) moves the restored cursor
   back at most `tail.DefaultRewindWindow` — 4 MB — from the committed cursor, in
   ONE bounded backward scan that cannot reach further. THE HOLD advances the
   cursor short of what was read, and the held frame is by definition not yet

@@ -285,15 +285,31 @@ which the proto documents as never switched on.
 
 ## Restart correctness: the boot rewind
 
-Per file per BOOT, exactly once — PER FILE MEANING PER `file_id`, so a rename
-does not buy the same file a second scan — `tail.RewindToTurnStart` moves the
-RESTORED cursor back to the first record of the in-progress turn — ONE bounded backward
-scan (`tail.DefaultRewindWindow`) ending at the committed offset, targeting the
-last user-prompt record within it.
+Every watch that RESTORES a cursor is rewound, once, before its first read:
+`tail.RewindToTurnStart` moves the restored cursor back to the first record of
+the in-progress turn — ONE bounded backward scan (`tail.DefaultRewindWindow`)
+ending at the committed offset, targeting the last user-prompt record within it.
 
 - WHY: the cursor is exactly-once for BYTES, but the converter's joins are
-  in-memory. A tool result whose call was converted before the restart has no
-  open call to settle. Re-reading the in-progress turn re-warms those joins.
+  in-memory. A tool result whose call was converted by an earlier converter has
+  no open call to settle. Re-reading the in-progress turn re-warms those joins.
+- IT BELONGS TO THE WATCH, NOT TO THE FILE OR THE PROCESS. `watch()` builds a new
+  tailer and a new converter every time: at a restart, after a store outage
+  (`suspend` drops every watcher), at a renamed file's new path, and when a
+  dropped file is watched again. Until 2026-12-24 a mark by `file_id` kept it to
+  one rewind per process, so every later watch of a file in mid-turn started
+  cold and the result of a call read before then was stored as
+  `orphan_tool_result` residue: the settle was lost.
+- WHAT AN OUTAGE READS AGAIN, at most, for each transcript that is not at rest
+  (below): one backward scan of `tail.DefaultRewindWindow` (4 MiB), and the
+  bytes from the prompt found in it to the cursor, so 4 MiB more. A transcript at
+  rest costs one `stat`. The next outage starts from the committed cursor again,
+  so repeated outages never reach further back.
+- A FACT READ AGAIN IN ONE PROCESS IS THE SAME FACT. A launch, a stop and a
+  conclusion are remembered by task id and a settled run is never tracked again.
+  A shell's task notification whose run already ended at its spool is dropped
+  (`noticesSpent`, `owner.go`): the vendor may have removed the spool by then,
+  and the notification alone would replace the terminal read off it.
 - WHY IT IS FREE: every record mints a DETERMINISTIC `write_id` from its source
   coordinates, so the re-emitted records are absorbed as the same success arm
   rather than duplicated.
@@ -320,6 +336,10 @@ none of.
   bytes this reader never converted ARE the half-converted turn, however old the
   file is — and the window is REUSED, not duplicated: "an agent has stopped
   working on this" is a bound this process already owns (`Tracker.Windows()`).
+- WHAT THE WINDOW GETS WRONG: a call that waits longer than `AgentSilence` with
+  nothing written (a permission nobody answers, a long foreground subagent)
+  leaves its transcript at rest in mid-turn. If its watch is replaced meanwhile,
+  the result that comes later settles nothing.
 - A FILE WHOSE mtime AND SIZE CANNOT BE READ IS REWOUND, and the refusal to read
   them is stated. Nothing there can prove the file cold.
 - DISCOVERY IS NOT NARROWED BY ANY OF THIS. Every file is still enumerated,
@@ -328,7 +348,10 @@ none of.
   to obfuscate inefficiency" (owner's standing rule) and nothing here does.
 - THE SHAPE OF THE WALK IS STATED ONCE. Both per-file decisions are verbose, so
   one INFO `boot-rewind-summary` at the catch-up edge carries the two counts —
-  rewound, and at-rest — beside the other summaries the walk owes.
+  rewound, and at-rest — beside the other summaries the walk owes. Each
+  transcript counts once, by `file_id` and its latest decision, though an outage
+  or a rename had the walk watch it twice. A rewind after the edge is in no
+  count; each states its own `boot-rewind` record.
 
 ## A conversion change heals the store
 

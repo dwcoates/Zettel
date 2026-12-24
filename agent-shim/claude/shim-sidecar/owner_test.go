@@ -5,6 +5,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"slices"
 	"testing"
 	"time"
 
@@ -855,6 +856,69 @@ func TestANotificationAfterTheTerminatorAddsNoSecondTerminal(t *testing.T) {
 	}
 	if _, pending := h.sc.notified["b1ended"]; pending {
 		t.Fatal("the notice for an already-ended run is still pending")
+	}
+}
+
+func TestANotificationReadAgainOnceItsSpoolIsGoneAddsNoSecondTerminal(t *testing.T) {
+	// Arrange. The run ended at its spool's terminator, its notification was
+	// read, and the vendor removed the spool.
+	store := &fakeStore{}
+	h, spool := watchedShellRun(t, store, "b1again", "toolu_again_run", "done\nEXIT=3\n")
+	h.sc.ShellConcluded("b1again", "failed", 1700)
+	h.readAll()
+	if err := os.Remove(spool); err != nil {
+		t.Fatalf("removing the spool: %v", err)
+	}
+
+	// Act: an outage has the transcript's turn read again, launch and all.
+	h.outage(t)
+	h.sc.TaskSpawned("b1again", "toolu_again_run", "", spool, false, "/workspace", "workspace-id", "session-1", noLaunch)
+	h.sc.ShellConcluded("b1again", "failed", 1700)
+
+	// Assert.
+	got := terminalsFor(store.writes, "toolu_again_run")
+	if len(got) != 1 || got[0].GetCompleted().GetTermination().GetExited().GetCode() != 3 {
+		t.Fatalf("terminals = %v, want only the spool's own exit 3", got)
+	}
+}
+
+func TestALaterNotificationIsNotTakenForTheOneAlreadySpent(t *testing.T) {
+	// Arrange.
+	store := &fakeStore{}
+	h, _ := watchedShellRun(t, store, "b1later", "toolu_later_run", "done\nEXIT=0\n")
+	h.sc.ShellConcluded("b1later", "completed", 1700)
+	h.readAll()
+
+	// Act.
+	h.sc.ShellConcluded("b1later", "completed", 1800)
+
+	// Assert.
+	if _, pending := h.sc.notified["b1later"]; !pending {
+		t.Fatal("a notification written at another instant was dropped as one already read")
+	}
+}
+
+func TestANotificationOfARunWithNoSpoolReadAgainWritesTheSameRecord(t *testing.T) {
+	// Arrange. No spool: the notification alone ended the run.
+	store := &fakeStore{}
+	h := newHarness(t, store)
+	if err := h.sc.beginCycle(); err != nil {
+		t.Fatalf("beginCycle: %v", err)
+	}
+	h.sc.TaskSpawned("b1bare", "toolu_bare_run", "", "", false, "/workspace", "workspace-id", "session-1", noLaunch)
+	h.sc.ShellConcluded("b1bare", "completed", 1700)
+
+	// Act.
+	h.outage(t)
+	h.sc.ShellConcluded("b1bare", "completed", 1700)
+
+	// Assert: one write id, which the store absorbs.
+	if len(store.writes) != 2 {
+		t.Fatalf("writes = %d, want the terminal and its repeat", len(store.writes))
+	}
+	first, again := writeIDsOf(store.writes[0].GetEntries()), writeIDsOf(store.writes[1].GetEntries())
+	if !slices.Equal(first, again) {
+		t.Fatalf("the repeat was written under %v, want the first one's %v", again, first)
 	}
 }
 

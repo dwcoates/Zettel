@@ -210,7 +210,8 @@ func anyHealOwed(cursors map[string]*storev1.CursorState) bool {
 // beginHeal restores a transcript's tailer for the re-derivation its cursor
 // owes, and says so. A fresh heal restarts the file at offset 0 and takes no
 // boot rewind (it re-reads the turn anyway); a resumed one restores the stored
-// position and keeps its rewind, which re-warms the joins the restart lost.
+// position and is rewound like any restored cursor, which re-warms the joins
+// that went with the watch before it.
 func (s *sidecar) beginHeal(target discover.Target, identity string, tailer *tail.Tailer, cursor *storev1.CursorState, heal *healState, now time.Time) {
 	bound := s.log.With(logging.Context{
 		Operation: "conversion-heal", Path: target.Path, FileID: identity,
@@ -223,7 +224,6 @@ func (s *sidecar) beginHeal(target discover.Target, identity string, tailer *tai
 		return
 	}
 	tailer.Restore(&storev1.CursorState{FileId: identity, Path: target.Path, Offset: 0})
-	s.rewound[identity] = true
 	bound.Log("re-deriving this transcript from its start under conversion version {converter_version}: its rows were produced by conversion version {heal_from} up to offset {heal_through}, and every row a record no longer converts to is retired", logging.Values{"converter_version": convert.ConversionVersion, "heal_from": heal.from, "heal_through": heal.through})
 }
 

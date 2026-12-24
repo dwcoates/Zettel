@@ -636,6 +636,34 @@ func TestAResumedHealKeepsTheStatedKeepaliveLines(t *testing.T) {
 	h.requireNone(t, "keepalive-lines", "error")
 }
 
+func TestAResumedHealIsRewoundAfterAnOutage(t *testing.T) {
+	// Arrange: a heal stored in the middle of a turn, already rewound once in
+	// this process.
+	h := newHarness(t, &fakeStore{})
+	path := h.transcript(t, "sess-heal", promptLine, assistantLine, promptLine, assistantLine, assistantLine)
+	turn := int64(len(promptLine + "\n" + assistantLine + "\n"))
+	cursor := preVersioning(t, path, 2*turn)
+	cursor.Conversion = &storev1.CursorConversion{Version: convert.ConversionVersion, State: &storev1.CursorConversion_Healing{
+		Healing: &storev1.CursorConversionHealing{Through: fileSizeOf(t, path)},
+	}}
+	h.store.cursors = []*storev1.CursorState{cursor}
+	if err := h.sc.beginCycle(); err != nil {
+		t.Fatalf("beginCycle: %v", err)
+	}
+
+	// Act.
+	h.outage(t)
+
+	// Assert.
+	w := h.sc.watchers[path]
+	if w.heal == nil || !w.heal.resumed {
+		t.Fatalf("precondition: the re-derivation was not resumed after the outage: %+v", w.heal)
+	}
+	if got := w.tailer.Offset(); got != turn {
+		t.Errorf("the re-derivation resumes at offset %d, want its turn's first record at %d", got, turn)
+	}
+}
+
 func TestAHealEndedShortStillStatesTheKeepaliveLines(t *testing.T) {
 	// Arrange: the older conversion had read further than the file now reaches.
 	h := newHarness(t, &fakeStore{})

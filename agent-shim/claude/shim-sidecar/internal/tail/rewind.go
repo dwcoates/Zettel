@@ -13,12 +13,14 @@ import (
 const DefaultRewindWindow = 4 << 20
 
 // RewindToTurnStart moves the RESTORED cursor back to the first record of the
-// in-progress turn, and is called exactly ONCE per file per boot.
+// in-progress turn. It is called at most ONCE per tailer, by the watch that
+// built the tailer and before its first read.
 //
-// WHY A RESTART REWINDS AT ALL. The cursor is exactly-once for BYTES, but a
-// converter's joins are in-memory: a tool result whose call was converted
-// before the restart has no open call to settle, and the turn it belongs to is
-// half-converted. Re-reading the in-progress turn re-warms those joins. It is
+// WHY A RESTORED CURSOR IS REWOUND AT ALL. The cursor is exactly-once for BYTES,
+// but a converter's joins are in-memory and every tailer is built with a new
+// converter, after a restart, a store outage or a rename alike: a tool result
+// whose call an earlier converter read has no open call to settle, and the turn
+// it belongs to is half-converted. Re-reading the in-progress turn re-warms those joins. It is
 // free to do so because every record mints a DETERMINISTIC write_id from its
 // source coordinates, so the re-emitted records are absorbed by the store as
 // the same success arm rather than duplicated.
@@ -63,7 +65,7 @@ func (t *Tailer) RewindToTurnStart(window int64, isTurnStart func(map[string]any
 		// the deliberate, correct path: the store's cursor stands because reading
 		// from an arbitrary older position would be worse. A rewind that actually
 		// moves the cursor stays info below (it is a state change). This fires
-		// once per file at boot and flooded a cold re-scan's strict harvest at
+		// for every such file at boot and flooded a cold re-scan's strict harvest at
 		// warn for a decision that was correct.
 		bound.LogVerbose(
 			"no rewind: no turn start within the {buf_length}-byte window ending at offset {cursor_offset}; resuming at the store's cursor", logging.Values{"buf_length": len(buf), "cursor_offset": t.offset})

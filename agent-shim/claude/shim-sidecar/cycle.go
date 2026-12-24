@@ -277,6 +277,13 @@ type sidecar struct {
 	// after the notification (applyNotified), so a terminator the spool carries
 	// always wins over the notification's weaker account.
 	notified map[string]shellNotice
+	// noticesSpent holds each notification whose run ended at its spool, by task
+	// id, so that the same line read again adds nothing. A transcript's turn in
+	// progress is read again whenever it is watched anew (rewindOnce), and by
+	// then the vendor may have removed the spool: the notification would be
+	// taken for the whole account of a run that has none, and its terminal, with
+	// no output and no exit status, would replace the one read off the spool.
+	noticesSpent map[string]shellNotice
 	// preBoot holds, by spawning call, each detached shell run launched before
 	// the machine last booted that no spool accounts for (preboot.go); the
 	// sweep concludes them once a full scan has found no spool for them either.
@@ -343,24 +350,19 @@ type sidecar struct {
 	// the rescan zeroes it as its first act, so what it reports is always the
 	// rescan's own tally.
 	watchedThisPass int
-	// rewound remembers which files have had their one boot rewind, so the
-	// bounded backward scan happens once per file per process rather than on
-	// every reconnect.
-	//
-	// KEYED BY THE FILE'S IDENTITY, NOT ITS PATH. "Once per file per boot" is a
-	// statement about a FILE, and the vendor may rename one under us at any
-	// moment: keyed by path, a rename bought the same file a second rewind and
-	// a second re-read of its in-progress turn.
-	rewound map[string]bool
-	// rewindWalked and rewindSkipped count what the boot rewind DID with the
-	// corpus: how many transcripts could still have been carrying a turn in
-	// flight and were scanned backward, and how many were at rest and were
-	// watched from their cursor with no backward scan and no re-read. They are
+	// bootRewinds is what the boot walk DID with each transcript, by the file's
+	// identity: true for one that could still have been carrying a turn in
+	// flight and was scanned backward, false for one that was at rest and was
+	// watched from its cursor with no backward scan and no re-read. They are
 	// stated as one INFO summary at the catch-up edge, beside the other
 	// summaries the boot walk owes, because the per-file decision is verbose
 	// and thousands of verbose lines say nothing about the SHAPE of the walk.
-	rewindWalked  int
-	rewindSkipped int
+	//
+	// IT ONLY COUNTS; IT NEVER DECIDES A REWIND. It is keyed by identity so that
+	// a file the walk watched twice (a store outage inside the walk, a rename)
+	// is one transcript in the summary, under its latest decision. It is nil
+	// once the summary is stated.
+	bootRewinds map[string]bool
 	// Workspace attribution is read once per session's main transcript. Many
 	// sidechain files can share it, so rediscovery reuses the proven identity.
 	workspaceBySession map[string]workspaceAttribution
@@ -462,13 +464,14 @@ func newSidecar(options Options, log *logging.Bound) *sidecar {
 		stopped:            map[string]int64{},
 		concluded:          map[string]struct{}{},
 		notified:           map[string]shellNotice{},
+		noticesSpent:       map[string]shellNotice{},
 		preBoot:            map[string]preBootHold{},
 		parked:             map[string]bool{},
 		residueWithheld:    map[string]map[string]int{},
 		shapeCatalogued:    map[string]bool{},
 		newShapes:          map[string]int{},
 		defects:            map[string]*fileDefect{},
-		rewound:            map[string]bool{},
+		bootRewinds:        map[string]bool{},
 		workspaceBySession: map[string]workspaceAttribution{},
 		workspaceFailures:  map[string]string{},
 		firstCWDPending:    map[string]time.Time{},
@@ -1489,16 +1492,24 @@ func (s *sidecar) bookFor(target discover.Target) string {
 	return run
 }
 
-// rewindOnce applies the boot rewind: ONE bounded backward scan per file per
-// process, moving a restored cursor back to the first record of the in-progress
-// turn so the converter's in-memory joins re-warm over one re-read turn.
+// rewindOnce applies the boot rewind to the tailer a watch just restored: ONE
+// bounded backward scan, moving the restored cursor back to the first record of
+// the in-progress turn so the converter's in-memory joins re-warm over one
+// re-read turn.
+//
+// EVERY WATCH THAT RESTORES A CURSOR IS REWOUND, never only a file's first. The
+// joins belong to the converter, and every watch builds a new one: after a store
+// outage, a rename or a workspace's return just as after a restart. A rewind
+// kept to once per file per process left those converters cold in the middle of
+// a turn, and a tool result whose call was read before then settled nothing.
 //
 // THE REWIND IS FOR FILES THAT CAN CARRY A TURN IN FLIGHT, NOT FOR THE CORPUS.
 // The joins it re-warms exist only for a turn this reader was half-way through
-// when it stopped. A transcript that last grew hours ago, whose restored cursor
-// already sits at its end, cannot be holding one: nothing has been appended
-// since long before this process existed, and there is no half-converted turn
-// to re-read. Rewinding it anyway bought nothing and cost the whole boot walk —
+// when its last watch ended. A transcript that last grew hours ago, whose
+// restored cursor already sits at its end, is taken to hold none: nothing has
+// been appended for longer than an agent at work stays silent. (A call that
+// itself waits longer than that is the exception: its result finds the call
+// unread.) Rewinding it anyway bought nothing and cost the whole boot walk —
 // realtest 9, sweep rt-run37: 1353 transcripts rewound and re-read, 1132 of them
 // last grown over 108 hours earlier, a startup catch-up that ran 2m24s, and a
 // new workspace's answer rows reaching the store a minute after its turn ended.
@@ -1511,10 +1522,6 @@ func (s *sidecar) bookFor(target discover.Target) string {
 // Spools are never rewound: they carry no turns, and their deltas are already
 // offset-carrying.
 func (s *sidecar) rewindOnce(target discover.Target, identity string, tailer *tail.Tailer, now time.Time) {
-	if s.rewound[identity] {
-		return
-	}
-	s.rewound[identity] = true
 	switch target.Kind {
 	case tail.KindSessionTranscript, tail.KindAgentTranscript:
 	default:
@@ -1523,13 +1530,22 @@ func (s *sidecar) rewindOnce(target discover.Target, identity string, tailer *ta
 		return
 	}
 	if reason, atRest := s.atRest(target.Path, tailer.Offset(), now); atRest {
-		s.rewindSkipped++
+		s.noteBootRewind(identity, false)
 		s.log.With(logging.Context{Operation: "boot-rewind", Path: target.Path}).LogVerbose(
 			"no rewind: {reason}, so no turn of it can be in flight; it is watched from its cursor and not re-read", logging.Values{"reason": reason})
 		return
 	}
-	s.rewindWalked++
+	s.noteBootRewind(identity, true)
 	tailer.RewindToTurnStart(tail.DefaultRewindWindow, tail.IsUserPromptRecord)
+}
+
+// noteBootRewind records one transcript's rewind decision for the boot walk's
+// summary. A decision taken after the walk is no part of it.
+func (s *sidecar) noteBootRewind(identity string, scanned bool) {
+	if s.catchupEnded {
+		return
+	}
+	s.bootRewinds[identity] = scanned
 }
 
 // atRest answers whether a transcript can be ruled out as carrying a turn in
@@ -1719,16 +1735,25 @@ func (s *sidecar) endCatchupOnFirstDrainedPass() {
 // transcript, which on the owner's machine is over a thousand lines — so nothing
 // at normal verbosity would otherwise say whether the walk re-read two files or
 // two thousand. That number is the whole cost of the walk, and it is the first
-// thing to look at when a restart is slow. A process that rewound nothing and
-// skipped nothing states nothing, exactly as every other catch-up summary does.
+// thing to look at when a restart is slow. Each transcript counts once, however
+// many times the walk watched it. A process that rewound nothing and skipped
+// nothing states nothing, exactly as every other catch-up summary does.
 func (s *sidecar) stateBootRewindSummary() {
-	if s.rewindWalked == 0 && s.rewindSkipped == 0 {
+	walked := 0
+	for _, scanned := range s.bootRewinds {
+		if scanned {
+			walked++
+		}
+	}
+	decided := len(s.bootRewinds)
+	s.bootRewinds = nil
+	if decided == 0 {
 		return
 	}
 	s.log.With(logging.Context{
-		Operation: "boot-rewind-summary", Repeat: logging.Repeat(s.rewindWalked + s.rewindSkipped),
+		Operation: "boot-rewind-summary", Repeat: logging.Repeat(decided),
 	}).Log(
-		"the boot rewind scanned {rewind_walked} transcript(s) that could still be carrying a turn in flight; {rewind_skipped} more were at rest — last grown beyond the {agent_silence} agent-silence window with the cursor already at their end — and were watched from their cursor without a backward scan or a re-read", logging.Values{"rewind_walked": s.rewindWalked, "rewind_skipped": s.rewindSkipped, "agent_silence": s.tracker.Windows().AgentSilence.String()})
+		"the boot rewind scanned {rewind_walked} transcript(s) that could still be carrying a turn in flight; {rewind_skipped} more were at rest — last grown beyond the {agent_silence} agent-silence window with the cursor already at their end — and were watched from their cursor without a backward scan or a re-read", logging.Values{"rewind_walked": walked, "rewind_skipped": decided - walked, "agent_silence": s.tracker.Windows().AgentSilence.String()})
 }
 
 // summarizeWithheldResidue states ONE INFO record per file for the residue the

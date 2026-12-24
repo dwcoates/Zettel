@@ -5,6 +5,7 @@ import (
 	"crypto/md5"
 	"crypto/rand"
 	"encoding/hex"
+	"errors"
 	"io"
 	"net"
 	"net/http"
@@ -570,16 +571,37 @@ func (h *harness) restart(t testing.TB) {
 // rememberCursors has the store answer every cursor it was handed so far, as the
 // real one's GetSidecarCursors would.
 func (h *harness) rememberCursors() {
-	cursors := map[string]*storev1.CursorState{}
-	for _, batch := range h.store.writes {
+	h.store.cursors = h.store.cursorsAfterWrites(nil)
+}
+
+// outage is the store going away and coming back with everything it held, to
+// the SAME process: every watch is replaced, from the cursors the store kept.
+func (h *harness) outage(t testing.TB) {
+	t.Helper()
+	h.store.cursors = h.store.cursorsAfterWrites(h.store.cursors)
+	h.sc.suspend("test", errors.New("the store went away"))
+	if err := h.sc.beginCycle(); err != nil {
+		t.Fatalf("beginCycle: %v", err)
+	}
+}
+
+// cursorsAfterWrites is what the store serves once every batch it accepted has
+// moved the cursors it held.
+func (f *fakeStore) cursorsAfterWrites(held []*storev1.CursorState) []*storev1.CursorState {
+	byFile := map[string]*storev1.CursorState{}
+	for _, cursor := range held {
+		byFile[cursor.GetFileId()] = cursor
+	}
+	for _, batch := range f.writes {
 		if cursor := batch.GetCursorAdvance(); cursor != nil {
-			cursors[cursor.GetFileId()] = keepalivelinestest.Kept(cursors[cursor.GetFileId()], cursor)
+			byFile[cursor.GetFileId()] = keepalivelinestest.Kept(byFile[cursor.GetFileId()], cursor)
 		}
 	}
-	h.store.cursors = nil
-	for _, cursor := range cursors {
-		h.store.cursors = append(h.store.cursors, cursor)
+	var served []*storev1.CursorState
+	for _, cursor := range byFile {
+		served = append(served, cursor)
 	}
+	return served
 }
 
 // workspaceKeyOf is the fixture's workspace key for a session: eight hex digits,
@@ -699,12 +721,19 @@ func (h *harness) inactiveTranscript(t testing.TB, session string, lines ...stri
 	t.Helper()
 	path := filepath.Join(h.rootA, "projects", "proj", session+".jsonl")
 	h.write(t, path, strings.Join(lines, "\n")+"\n")
+	h.attribute(t, "proj", session)
+	return normalized(path)
+}
+
+// attribute makes a session's transcript in a project folder the fixture
+// workspace's.
+func (h *harness) attribute(t testing.TB, project, session string) {
+	t.Helper()
 	workspaceID, err := sharedlogging.WorkspaceID(h.workspace)
 	if err != nil {
 		t.Fatalf("derive fixture workspace id: %v", err)
 	}
-	h.sc.workspaceBySession[discover.Normalize(h.rootA)+"\x00proj\x00"+session] = workspaceAttribution{dir: h.workspace, id: workspaceID}
-	return normalized(path)
+	h.sc.workspaceBySession[discover.Normalize(h.rootA)+"\x00"+project+"\x00"+session] = workspaceAttribution{dir: h.workspace, id: workspaceID}
 }
 
 // spoolFile writes a task spool and returns its resolved path.

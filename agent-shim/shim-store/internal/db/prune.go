@@ -28,9 +28,10 @@ import (
 // the same id and nothing else ever does. It re-reads bytes it has already sent
 // in exactly two ways, and both are bounded:
 //
-//   - THE BOOT REWIND, once per file per boot: `tail.RewindToTurnStart` moves
-//     the restored cursor back at most `tail.DefaultRewindWindow` (4 MB) from
-//     the file's COMMITTED cursor, to the last turn start within that window.
+//   - THE BOOT REWIND, once each time the sidecar restores a file's cursor (a
+//     restart, a store outage, a rename): `tail.RewindToTurnStart` moves the
+//     restored cursor back at most `tail.DefaultRewindWindow` (4 MB) from the
+//     file's COMMITTED cursor, to the last turn start within that window.
 //     It cannot reach a byte further back than the window, ever — the scan is
 //     one bounded backward read, not a search.
 //   - THE HOLD, within one poll: the cursor advances SHORT of what was read, so
