@@ -45,8 +45,8 @@ const (
 	firstContact = 10 * time.Minute
 )
 
-// version is part of what a measurement depends on: raise it when how a
-// verdict is reached changes, so none reached the old way is taken up again.
+// version is part of what a measurement depends on: raise it when what a Go
+// test's run shows changes, so nothing of the old way is taken up again.
 const version = 7
 
 // Suite is one test package whose tests are measured.

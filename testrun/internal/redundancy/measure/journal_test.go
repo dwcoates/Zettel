@@ -17,6 +17,20 @@ import (
 // A MEASUREMENT CUT ANYWHERE GOES ON WHERE IT STOPPED: together the two run
 // what one that was never cut runs, and choose what it chooses.
 func TestAMeasurementCutAnywhereGoesOn(t *testing.T) {
+	cases := []struct {
+		name string
+		// cost is a test's, TestC's twice that.
+		cost time.Duration
+	}{
+		{"each fault alone against every test", time.Millisecond},
+		{"each alone, then among a few, then among many", time.Second},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) { cutAnywhere(t, tc.cost) })
+	}
+}
+
+func cutAnywhere(t *testing.T, cost time.Duration) {
 	// Arrange: fault 1 has two catchers that cost the same, 2 one that catches
 	// it once and never again, 3 a crash, 4 nothing.
 	measured := func(dir string, cut int) (runs []string, kept string, err error) {
@@ -25,8 +39,8 @@ func TestAMeasurementCutAnywhereGoesOn(t *testing.T) {
 			lasts: map[string]int{"2 TestB": 1},
 			cut:   max(cut, 0),
 		}
-		m, p, x := bench(t, b, 4, time.Millisecond, "TestA", "TestB", "TestC")
-		p.Tests[2].Cost = 2 * time.Millisecond
+		m, p, x := bench(t, b, 4, cost, "TestA", "TestB", "TestC")
+		p.Tests[2].Cost = 2 * cost
 		if p.Journal, err = OpenJournal(dir, "head"); err != nil {
 			t.Fatal(err)
 		}
@@ -44,7 +58,10 @@ func TestAMeasurementCutAnywhereGoesOn(t *testing.T) {
 		t.Fatalf("the measurement never cut: %v after %q", err, want)
 	}
 	// The one catch that does not repeat must have been seen before the cut.
-	seen := slices.IndexFunc(want, func(r string) bool { return strings.HasPrefix(r, "2 ") }) + 1
+	seen := slices.IndexFunc(want, func(r string) bool {
+		ids, tests, _ := strings.Cut(r, " ")
+		return strings.Contains(ids, "2") && strings.Contains(tests, "TestB")
+	}) + 1
 	for cut := seen; cut < len(want); cut++ {
 		dir := t.TempDir()
 

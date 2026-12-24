@@ -117,6 +117,24 @@ func TestChooseTriesAGroupedFaultAgain(t *testing.T) {
 	}
 }
 
+// WHAT NO RUN LEARNT OF A TEST STAYS UNKNOWN when the fault is tried again
+// against others: the test may be the one that catches it, by any of its rows.
+func TestTheSecondLookForgetsNoTestThatNeverRan(t *testing.T) {
+	// Arrange: fault 1 was cleared of B and C beside others, and nothing was
+	// learnt of D.
+	b := &binary{does: map[string]map[string]behavior{"2": {"TestA": fails}}}
+	m, p, x := bench(t, b, 2, time.Millisecond, "TestA", "TestB", "TestC", "TestD")
+	x.Faults[0].Status, x.Faults[0].Grouped, x.Faults[0].Unrun, x.Faults[1].Killers = Survived, true, []int{3}, []int{0}
+
+	// Act
+	chosen(t, b, x, m, p)
+
+	// Assert
+	if f := x.Faults[0]; x.kept() != "TestA TestD" || !slices.Contains(b.runs, "1 TestB TestC") || !slices.Equal(f.Unrun, []int{3}) {
+		t.Fatalf("keeps %q after runs %q, fault %+v", x.kept(), b.runs, f)
+	}
+}
+
 func TestTheSecondLookKeepsWhatItFinds(t *testing.T) {
 	cases := []struct {
 		name   string

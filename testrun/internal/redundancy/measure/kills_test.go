@@ -279,7 +279,6 @@ func TestKills(t *testing.T) {
 	}
 }
 
-// TWO FAULTS OF ONE SITE NEVER SHARE A GROUP: the site applies only one.
 // PAST ITS FIRST TESTS A FAULT SHARES ITS RUNS, with a few others and then
 // with many: what a small group clears is cleared of those tests alone.
 func TestKillsGroupsAFewFaultsAndThenMany(t *testing.T) {
@@ -317,6 +316,7 @@ func TestKillsGroupsAFewFaultsAndThenMany(t *testing.T) {
 	}
 }
 
+// TWO FAULTS OF ONE SITE NEVER SHARE A GROUP: the site applies only one.
 func TestDeal(t *testing.T) {
 	// Arrange: faults 0 to 39 on a line each, 40 to 43 on one site, of which
 	// an inner site's fault was laid out between.

@@ -72,6 +72,11 @@ func changedBy(p *Pack, id int) map[int]bool {
 	return out
 }
 
+// union is what a or b holds, in order, nil for nothing.
+func union(a, b []int) []int {
+	return slices.Compact(slices.Sorted(slices.Values(slices.Concat(a, b))))
+}
+
 func (c *choice) split(tests []int) (kept, gone []int) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
@@ -142,7 +147,8 @@ func (c *choice) proveAll(ctx context.Context) error {
 		func(i int) []int { return gone[i] },
 		func(i int, v verdict, alone bool) {
 			f := &c.x.Faults[i]
-			f.Grouped, f.Unrun = !alone, v.unrun
+			// What the search learnt nothing of stays so: these are others.
+			f.Grouped, f.Unrun = !alone, union(f.Unrun, v.unrun)
 			// A test the fault never let run may be the one that catches it.
 			for _, t := range v.unrun {
 				c.suspect(t, f)
