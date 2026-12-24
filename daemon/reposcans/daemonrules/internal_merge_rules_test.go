@@ -927,21 +927,101 @@ func TestEveryAbandonedSentenceIsReadThroughAbandonedSentence(t *testing.T) {
 }
 
 // Every step the drain waits out under its one bound goes through drainStep,
-// so a step added by hand cannot drift from the others' recording.
+// so a step added by hand cannot drift from the others' recording. A bound
+// waited out by hand is judged here by the function it stands in, once per
+// wait: a new one anywhere in the package fails, one added to a function
+// already listed included.
 func TestEveryDrainStepGoesThroughDrainStep(t *testing.T) {
 	sourcescan.InPackage(t, internalMergeDir)
 	// Act
 	steps := sourcescan.Sites(t, internalMergeDir, "drainStep(ctx, log, op, expired.C,")
-	byHand := sourcescan.Sites(t, internalMergeDir, "case <-expired.C:")
+	var byHand []string
+	for _, file := range sourcescan.Production(t, internalMergeDir) {
+		byHand = append(byHand, boundsWaitedByHand(t, file)...)
+	}
 
 	// Assert
 	if len(steps) != 5 {
 		t.Fatalf("drainStep is called at %v, want the off-queue judgement, the deploy check, the admissions, the suspended runs and the queue redraws", steps)
 	}
-	// The two left are not steps of that shape: the terminal waits record
-	// every merge left undrained, and the git stop records what it waited.
-	if want := []string{"terminal.go", "terminal.go"}; !slices.Equal(byHand, want) {
-		t.Fatalf("the bound is waited by hand at %v, want only the terminal waits and the git stop", byHand)
+	want := []string{
+		// The drain's terminal waits: a bound that runs out records every
+		// merge left undrained, not the one step.
+		"terminal.go:Drain",
+		// The git stop: each command in flight is recorded with how long it
+		// was waited for, under a bound of its own.
+		"terminal.go:awaitStoppingPoints",
+		// No drain: a restart of the test service waits for every gate to let
+		// go of its run, and is refused when one does not.
+		"testservicehold.go:TakeTestRunsOff",
+		// No drain: a suspension waits for the run it cut to let go, and is
+		// refused when the run does not.
+		"transfer.go:awaitLetGo",
+		// No drain: a suspension waits for a run to end by itself, and is
+		// refused when the run does not.
+		"transfer.go:awaitOwnEnd",
+	}
+	if !slices.Equal(byHand, want) {
+		t.Fatalf("a bound is waited out by hand at %v, want %v (the drain's terminal waits, the git stop, the test service's gates, a cut run letting go and a run ending by itself): a step of the drain goes through drainStep, and any other wait is judged and listed here", byHand, want)
+	}
+}
+
+// boundWait is a receive that ends once a time has passed: from a timer's or a
+// ticker's channel, or from a clock's After.
+var boundWait = regexp.MustCompile(`<-\s*(?:[\w.]+\.C\b|[\w.{}()]+\.After\()`)
+
+// boundsWaitedByHand answers where FILE waits a bound out itself (boundWait):
+// one "file.go:function" per wait, in order, then "file.go:" for each wait
+// that stands in no declared function.
+func boundsWaitedByHand(t *testing.T, file sourcescan.File) []string {
+	t.Helper()
+	var out []string
+	eachFunction(t, file, func(name, body string) {
+		for range boundWait.FindAllString(body, -1) {
+			out = append(out, name)
+		}
+	})
+	for range len(boundWait.FindAll(file.Source, -1)) - len(out) {
+		out = append(out, baseName(file)+":")
+	}
+	return out
+}
+
+func TestBoundsWaitedByHandNamesEachWaitOnce(t *testing.T) {
+	tests := []struct {
+		name, body string
+		want       []string
+	}{
+		{name: "a step through drainStep is no wait by hand",
+			body: "func Drain() {\n\tdrainStep(ctx, log, op, expired.C, checked)\n}"},
+		{name: "a drain step waited by hand beside the drain's own wait",
+			body: "func Drain() {\n\tselect {\n\tcase <-checked:\n\tcase <-expired.C:\n\t}\n\tselect {\n\tcase <-mark:\n\tcase <-expired.C:\n\t}\n}",
+			want: []string{"terminal.go:Drain", "terminal.go:Drain"}},
+		{name: "a wait in another function, on a timer of another name",
+			body: "func (o *orchestrator) awaitNew() {\n\tselect {\n\tcase <-done:\n\tcase <-o.late.C:\n\t}\n}",
+			want: []string{"terminal.go:awaitNew"}},
+		{name: "a clock's After",
+			body: "func pause() {\n\t<-clock.System{}.After(bound)\n}",
+			want: []string{"terminal.go:pause"}},
+		{name: "a wait outside every declared function",
+			body: "var pause = func() {\n\t<-expired.C\n}",
+			want: []string{"terminal.go:"}},
+		{name: "a comparison of two times",
+			body: "func late() bool {\n\treturn at.After(until)\n}"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange
+			file := sourcescan.File{Name: "merge/terminal.go", Source: []byte("package merge\n\n" + tt.body + "\n")}
+
+			// Act
+			got := boundsWaitedByHand(t, file)
+
+			// Assert
+			if !slices.Equal(got, tt.want) {
+				t.Fatalf("boundsWaitedByHand = %q, want %q", got, tt.want)
+			}
+		})
 	}
 }
 
@@ -1120,25 +1200,37 @@ func TestEverySuspensionCutsAndLetsGoThroughTheSharedHelpers(t *testing.T) {
 func callersOf(t *testing.T, needle string) []string {
 	t.Helper()
 	var out []string
-	fset := sourcescan.Files()
 	for _, file := range sourcescan.Production(t, internalMergeDir) {
-		parsed, err := file.Parse()
-		if err != nil {
-			t.Fatalf("parsing %s: %v", file.Name, err)
-		}
-		for _, decl := range parsed.Decls {
-			fn, ok := decl.(*ast.FuncDecl)
-			if !ok || fn.Body == nil {
-				continue
-			}
-			body := string(file.Source[fset.Position(fn.Body.Pos()).Offset:fset.Position(fn.Body.End()).Offset])
+		eachFunction(t, file, func(name, body string) {
 			if strings.Contains(body, needle) {
-				name := file.Name[strings.LastIndex(file.Name, "/")+1:]
-				out = append(out, name+":"+fn.Name.Name)
+				out = append(out, name)
 			}
-		}
+		})
 	}
 	return out
+}
+
+// eachFunction hands visit every function FILE declares with a body, in order:
+// its name as "file.go:function", and its body's source.
+func eachFunction(t *testing.T, file sourcescan.File, visit func(name, body string)) {
+	t.Helper()
+	fset := sourcescan.Files()
+	parsed, err := file.Parse()
+	if err != nil {
+		t.Fatalf("parsing %s: %v", file.Name, err)
+	}
+	for _, decl := range parsed.Decls {
+		fn, ok := decl.(*ast.FuncDecl)
+		if !ok || fn.Body == nil {
+			continue
+		}
+		visit(baseName(file)+":"+fn.Name.Name, string(file.Source[fset.Position(fn.Body.Pos()).Offset:fset.Position(fn.Body.End()).Offset]))
+	}
+}
+
+// baseName is FILE's name without its directory.
+func baseName(file sourcescan.File) string {
+	return file.Name[strings.LastIndex(file.Name, "/")+1:]
 }
 
 // THE MERGE'S VIEW IS DRAWN THROUGH ONE PATH (owner ruling, 2026-11-16): a

@@ -157,7 +157,7 @@ func productionCLIDeps() cliDeps {
 		now:            time.Now,
 		pause:          clock.Pause,
 		after: func(d time.Duration, f func()) func() {
-			t := time.AfterFunc(d, f)
+			t := clock.System{}.AfterFunc(d, f)
 			return func() { t.Stop() }
 		},
 		home:  os.UserHomeDir,

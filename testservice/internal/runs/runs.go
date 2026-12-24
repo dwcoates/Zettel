@@ -47,6 +47,7 @@ import (
 	"time"
 
 	"zettel/logging/childgroup"
+	"zettel/logging/clock"
 	"zettel/logging/recordlog"
 )
 
@@ -693,7 +694,7 @@ func writePrivate(path string, body []byte) error { return os.WriteFile(path, bo
 
 // afterFunc is the registry's clock of a no-watcher bound.
 func afterFunc(d time.Duration, f func()) func() {
-	t := time.AfterFunc(d, f)
+	t := clock.System{}.AfterFunc(d, f)
 	return func() { t.Stop() }
 }
 

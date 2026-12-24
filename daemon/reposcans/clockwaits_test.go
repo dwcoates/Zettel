@@ -7,7 +7,6 @@ import (
 	"go/parser"
 	"go/token"
 	"io/fs"
-	"os"
 	"path/filepath"
 	"slices"
 	"strconv"
@@ -15,6 +14,7 @@ import (
 	"testing"
 
 	"zettel/daemon/reposcans/internal/repofiles"
+	"zettel/daemon/reposcans/internal/sourcescan"
 )
 
 // refusedWaits are the standard library's waits, by package: everything
@@ -104,7 +104,7 @@ func ownsItsWaits(file string) string {
 // excuses nothing any more fails too.
 func TestOnlyTheClockWaitsOnTime(t *testing.T) {
 	// Arrange.
-	root := repoRoot(t)
+	root := sourcescan.RepoRoot(t)
 	used := map[string]bool{}
 	var strays []string
 	read := 0
@@ -128,7 +128,7 @@ func TestOnlyTheClockWaitsOnTime(t *testing.T) {
 			return err
 		}
 		rel = filepath.ToSlash(rel)
-		src, err := os.ReadFile(file)
+		src, err := repofiles.ReadFile(file)
 		if err != nil {
 			return err
 		}
