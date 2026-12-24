@@ -13,6 +13,7 @@ import (
 
 	"zettel/daemon/internal/backoff"
 	"zettel/daemon/internal/bringup"
+	"zettel/daemon/internal/ctxend"
 	"zettel/daemon/internal/daemonaddr"
 	"zettel/daemon/internal/deployprogress"
 	"zettel/daemon/internal/dlog"
@@ -1643,15 +1644,14 @@ func (c *controller) lastDaemonsDuties(promoted, known bool, wg *sync.WaitGroup,
 	// store; this daemon serves on the shapes it reads either way.
 	if promoted {
 		if err := c.deps.DB.ApplyContracts(c.lifetime(context.Background())); err != nil {
-			c.log.Error(opAdopt, "the contract steps the join left could not be applied; they are applied at the next boot", dlog.WithCause(fields, err))
+			ctxend.Log(err, c.log, dlog.LevelInfo, opAdopt, logsite.Msg("the daemon's lifetime ended before the contract steps the join left were applied; they are applied at the next boot"),
+				logsite.Msg("the contract steps the join left could not be applied; they are applied at the next boot"), dlog.WithCause(fields, err))
 		}
 	}
 	// APART FROM THE CONTRACT STEPS: a file that owes none, or whose step
 	// failed, is this daemon's alone all the same.
 	if promoted && known {
-		if err := c.deps.DB.RecordAlone(c.lifetime(context.Background())); err != nil {
-			c.log.Error(opAdopt, "could not state that this daemon is the only one on the state database; stored data keeps the forms older builds read until a later daemon states it", dlog.WithCause(fields, err))
-		}
+		c.recordAlone(c.lifetime(context.Background()), opAdopt, fields)
 	}
 	c.adoptStragglers(wg, fields)
 	if !promoted {
@@ -1660,6 +1660,46 @@ func (c *controller) lastDaemonsDuties(promoted, known bool, wg *sync.WaitGroup,
 	}
 	c.releaseGoneServing(fields)
 	c.recoverOrphans(fields)
+}
+
+// recordAlone states in the state database that this daemon is the only one on
+// it, under operation OP. A statement that fails is recorded and changes
+// nothing else.
+func (c *controller) recordAlone(ctx context.Context, op string, fields dlog.Context) {
+	if err := c.deps.DB.RecordAlone(ctx); err != nil {
+		ctxend.Log(err, c.log, dlog.LevelInfo, op, logsite.Msg("the daemon's lifetime ended before it stated that it is the only one on the state database; the next daemon states it"),
+			logsite.Msg("could not state that this daemon is the only one on the state database; stored data keeps the forms older builds read until a later daemon states it"), dlog.WithCause(fields, err))
+	}
+}
+
+// StateAlone states that a fresh boot's daemon is alone on the state database,
+// once every daemon it finds running has ended.
+//
+// A FRESH BOOT CAN HAVE ANOTHER DAEMON BESIDE IT: one that handed over and
+// serves what is busy on it, its successor dead. THE LOOK COMES AFTER THE OPEN,
+// which stamped the file: a daemon takes its life lock before it opens the
+// file, so an older one that opened it before the stamp is found here, and one
+// that comes after is refused by the stamp.
+func (c *controller) StateAlone(ctx context.Context) {
+	const op = "daemon.rollout.state_alone"
+	var elders []string
+	if c.deps.LiveElders != nil {
+		var err error
+		if elders, err = c.deps.LiveElders(); err != nil {
+			c.log.Error(op, "could not read which other daemons run beside this fresh boot; stored data keeps the forms older builds read until a later daemon is known to be alone", dlog.WithCause(nil, err))
+			return
+		}
+	}
+	fields := dlog.Context{"elders": elders}
+	if len(elders) > 0 {
+		c.log.Info(op, "other daemons still run beside this fresh boot; stored data keeps the forms older builds read until they have ended", fields)
+		if err := c.deps.AwaitElders(ctx, elders); err != nil {
+			ctxend.Log(err, c.log, dlog.LevelDebug, op, logsite.Msg("the daemon's lifetime ended while other daemons still ran beside it"),
+				logsite.Msg("could not wait for the other daemons to end; stored data keeps the forms older builds read until a later daemon is known to be alone"), dlog.WithCause(fields, err))
+			return
+		}
+	}
+	c.recordAlone(ctx, op, fields)
 }
 
 // opReleaseGone is the operation the release of what daemons that no longer
@@ -1717,6 +1757,12 @@ func (c *controller) afterElders(elders []string, promoted bool, fields dlog.Con
 		}
 		c.log.Error(opAdopt, "could not wait for the older daemons to end; the contract steps, orphan recovery and held creates wait for the next daemon", dlog.WithCause(dlog.Merge(fields, dlog.Context{"elders": elders}), err))
 		c.settleUndecided("the wait for the older daemons failed", fields)
+		return
+	}
+	// THE LAST OF THEM CAN END AS THIS DAEMON DOES. What is left is then the
+	// next daemon's: a write on an ended lifetime fails, and is no failure.
+	if lifetime.Err() != nil {
+		c.log.Debug(opAdopt, "every older daemon has ended, and so has this daemon's lifetime; the next daemon does what only the last may", dlog.Merge(fields, dlog.Context{"elders": elders}))
 		return
 	}
 	c.log.Info(opAdopt, "every older daemon has ended; this daemon now does what only the last daemon may",

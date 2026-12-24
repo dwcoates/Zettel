@@ -26,7 +26,6 @@ import (
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/procmetrics"
 	"zettel/daemon/internal/restarttiming"
-	"zettel/daemon/internal/tempdirs"
 	"zettel/daemon/internal/tempdirs/tempdirstest"
 
 	"zettel/daemon/internal/boot"
@@ -37,7 +36,6 @@ import (
 	"zettel/daemon/internal/rollout"
 	"zettel/daemon/internal/server"
 	"zettel/daemon/internal/server/servertest"
-	"zettel/daemon/internal/stateroot"
 	"zettel/daemon/internal/wsm"
 
 	"zettel/logging"
@@ -2929,36 +2927,5 @@ func TestMoveRunOutputsOfADaemonThatEndsBeforeItIsAloneMovesNothing(t *testing.T
 	// Assert
 	if db.moves != 0 {
 		t.Fatalf("moved %d times, want none", db.moves)
-	}
-}
-
-func TestOpenStateIsAloneOnlyBesideNoOtherDaemon(t *testing.T) {
-	for _, otherDaemons := range []bool{false, true} {
-		t.Run(fmt.Sprintf("other daemons %v", otherDaemons), func(t *testing.T) {
-			// Arrange
-			dir := t.TempDir()
-			layout, err := stateroot.Root(dir, dir)
-			if err != nil {
-				t.Fatalf("stateroot.Root: %v", err)
-			}
-
-			// Act
-			db, err := openState(context.Background(), layout, dlog.NewTestLogger(), false, otherDaemons, tempdirs.Guard{}, true, wsm.InMemoryTestRun{})
-			if err != nil {
-				t.Fatalf("openState: %v", err)
-			}
-			t.Cleanup(func() { db.Close() })
-
-			// Assert
-			alone := false
-			select {
-			case <-db.Alone():
-				alone = true
-			default:
-			}
-			if alone == otherDaemons {
-				t.Fatalf("the daemon says it is alone %v beside other daemons %v", alone, otherDaemons)
-			}
-		})
 	}
 }

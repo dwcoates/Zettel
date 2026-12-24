@@ -26,19 +26,15 @@ func latched(latch <-chan struct{}) bool {
 	}
 }
 
-func TestWhichOpensStateTheDaemonIsAlone(t *testing.T) {
+func TestOnlyAFileCreatedByThisBuildOpensStatingItsDaemonIsAlone(t *testing.T) {
 	tests := []struct {
 		name string
 		path func(t *testing.T) string
 		open func(ctx context.Context, path string, opts ...Option) (DB, error)
-		opts []Option
 		want int
-		// latch is whether the handle says its own daemon stated it.
-		latch bool
 	}{
-		{name: "a fresh file", path: func(t *testing.T) string { return t.TempDir() + "/wsm.db" }, open: Open, want: LayoutVersion, latch: true},
-		{name: "a plain open of an older file", path: func(t *testing.T) string { return fixtureAt(t, aloneThroughLayout-1) }, open: Open, want: LayoutVersion, latch: true},
-		{name: "a plain open beside an older daemon", path: func(t *testing.T) string { return fixtureAt(t, aloneThroughLayout-1) }, open: Open, opts: []Option{WithOlderDaemons()}},
+		{name: "a fresh file", path: func(t *testing.T) string { return t.TempDir() + "/wsm.db" }, open: Open, want: LayoutVersion},
+		{name: "a plain open of an older file", path: func(t *testing.T) string { return fixtureAt(t, aloneThroughLayout-1) }, open: Open},
 		{name: "a join", path: func(t *testing.T) string { return fixtureAt(t, aloneThroughLayout-1) }, open: OpenJoining},
 	}
 	for _, tt := range tests {
@@ -47,15 +43,15 @@ func TestWhichOpensStateTheDaemonIsAlone(t *testing.T) {
 			path := tt.path(t)
 
 			// Act
-			db, err := tt.open(context.Background(), path, append(tt.opts, WithUnsyncedWrites())...)
+			db, err := tt.open(context.Background(), path, WithUnsyncedWrites())
 			if err != nil {
 				t.Fatalf("open: %v", err)
 			}
 			t.Cleanup(func() { db.Close() })
 
-			// Assert
-			if got := statedAlone(t, path); got != tt.want || latched(db.Alone()) != tt.latch {
-				t.Fatalf("the file states %d and the latch is closed %v, want %d and %v", got, latched(db.Alone()), tt.want, tt.latch)
+			// Assert: no open knows which other daemons run, so none closes the latch.
+			if got := statedAlone(t, path); got != tt.want || latched(db.Alone()) {
+				t.Fatalf("the file states %d and the latch is closed %v, want %d and open", got, latched(db.Alone()), tt.want)
 			}
 		})
 	}
@@ -122,7 +118,7 @@ func TestRecordAloneOnAReadOnlyHandleIsRefused(t *testing.T) {
 func TestRecordAloneThatFailsLeavesTheLatchOpen(t *testing.T) {
 	// Arrange
 	path := fixtureAt(t, aloneThroughLayout-1)
-	db, err := Open(context.Background(), path, WithUnsyncedWrites(), WithOlderDaemons())
+	db, err := Open(context.Background(), path, WithUnsyncedWrites())
 	if err != nil {
 		t.Fatalf("Open: %v", err)
 	}
@@ -138,19 +134,32 @@ func TestRecordAloneThatFailsLeavesTheLatchOpen(t *testing.T) {
 	}
 }
 
-func TestOpenThatCannotStateItIsAloneFails(t *testing.T) {
-	// Arrange
-	path := writableStore(t)
-	execRaw(t, path, `UPDATE layout SET alone_through = NULL`)
-	execRaw(t, path, `CREATE TRIGGER refuse_stamp BEFORE UPDATE ON layout BEGIN SELECT RAISE(ABORT, 'no room'); END`)
+func TestRecordAloneStatesNoMoreThanTheStampRefuses(t *testing.T) {
+	tests := []struct {
+		name            string
+		version         int
+		additiveThrough any
+		want            int
+	}{
+		{name: "every step run", version: LayoutVersion, additiveThrough: LayoutVersion, want: LayoutVersion},
+		{name: "every step run, by a build from before the second number", version: LayoutVersion, want: LayoutVersion},
+		{name: "a contract step owed before the last step", version: LayoutVersion - 2, additiveThrough: LayoutVersion, want: LayoutVersion},
+		{name: "the last steps are contracts still owed", version: LayoutVersion - 1, additiveThrough: LayoutVersion - 1, want: LayoutVersion - 1},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange
+			s, _ := fileStore(t)
+			execRaw(t, s.path, `UPDATE layout SET version = ?, additive_through = ?, alone_through = NULL`, tt.version, tt.additiveThrough)
 
-	// Act
-	db, err := Open(context.Background(), path, WithUnsyncedWrites())
+			// Act
+			err := s.RecordAlone(context.Background())
 
-	// Assert
-	if err == nil {
-		db.Close()
-		t.Fatal("Open = nil error, want the failed statement")
+			// Assert
+			if got := statedAlone(t, s.path); err != nil || got != tt.want {
+				t.Fatalf("RecordAlone = %v, and the file states %d; want %d", err, got, tt.want)
+			}
+		})
 	}
 }
 

@@ -481,12 +481,7 @@ func run(ctx context.Context, opts options, h hooks) error {
 	// A lock that cannot be probed is recorded at ERROR, never read as no
 	// death; the deaths reaped beside it are still recorded.
 	var died []predecessorDeath
-	others, deaths, err := daemonaddr.LiveOthers(layout.DaemonAddr(), string(instance))
-	// A BOOT THAT JOINS NOTHING CAN STILL FIND ANOTHER DAEMON: one that handed
-	// over and serves what is busy on it, its successor dead. It, or a lock
-	// that could not be judged, keeps this boot from stating that it is alone
-	// on the state database (wsm.WithOlderDaemons).
-	otherDaemons := len(others) > 0 || err != nil
+	_, deaths, err := daemonaddr.LiveOthers(layout.DaemonAddr(), string(instance))
 	if err != nil {
 		log.Error("daemon.cmd.life", "the other daemons' life locks could not all be judged at boot; a death among them is recorded by the next reap", dlog.Context{
 			"state_dir": layout.Dir(), "instance": string(instance), "deaths_reaped": len(deaths), "error": err.Error()})
@@ -618,7 +613,7 @@ func run(ctx context.Context, opts options, h hooks) error {
 		})
 	}
 
-	db, err := openState(ctx, layout, log, joining, otherDaemons, temporary, unsynced, memory)
+	db, err := openState(ctx, layout, log, joining, temporary, unsynced, memory)
 	if err != nil {
 		return err
 	}
@@ -829,6 +824,15 @@ func run(ctx context.Context, opts options, h hooks) error {
 			built.SettleBoot(serving)
 		}
 	})
+	// AN ORDINARY BOOT SAYS WHETHER IT IS ALONE ON THE STATE DATABASE, which it
+	// opened and stamped above: another daemon can still run beside a boot that
+	// joins nothing, one that handed over and serves what is busy on it, its
+	// successor dead. A successor says so from its takeover.
+	loops.Go("state_alone", func() {
+		if built.StateAlone != nil {
+			built.StateAlone(serving)
+		}
+	})
 	// THE RUNS STORED WITH THEIR TEST OUTPUT INLINE ARE MOVED once this daemon
 	// is alone on the state database: at once after an ordinary boot, and after
 	// a takeover once the last older daemon has ended. It joins with the loops,
@@ -982,15 +986,12 @@ func reconcile(ctx context.Context, log dlog.Logger, sequence boot.Sequence, bou
 // ADDITIVE steps, which leave the incumbent's statements working
 // (wsm.OpenJoining).
 //
-// otherDaemons says another daemon runs on this state root, or that whether one
-// does could not be read (wsm.WithOlderDaemons).
-//
 // unsynced is the test run's seam (wsm.UnsyncedFromEnv), already proved by the
 // boot; a live daemon always passes false.
 //
 // memory is the test run's in-memory seam (wsm.InMemoryFromEnv), already
 // proved by the boot and refused for a joining daemon.
-func openState(ctx context.Context, layout stateroot.Layout, log dlog.Logger, joining, otherDaemons bool, temporary tempdirs.Guard, unsynced bool, memory wsm.InMemoryTestRun) (wsm.DB, error) {
+func openState(ctx context.Context, layout stateroot.Layout, log dlog.Logger, joining bool, temporary tempdirs.Guard, unsynced bool, memory wsm.InMemoryTestRun) (wsm.DB, error) {
 	open := wsm.Open
 	if joining {
 		open = wsm.OpenJoining
@@ -998,9 +999,6 @@ func openState(ctx context.Context, layout stateroot.Layout, log dlog.Logger, jo
 	// THE WATCHER'S FILE beside the daemon's is attached read-only by every
 	// connection, for what the links draw (wsm, watcherservice.go).
 	opts := []wsm.Option{wsm.WithLogger(log), wsm.WithTemporaryGuard(temporary), wsm.WithWatcherFile(layout.WatcherDB())}
-	if otherDaemons {
-		opts = append(opts, wsm.WithOlderDaemons())
-	}
 	if unsynced {
 		opts = append(opts, wsm.WithUnsyncedWrites())
 	}

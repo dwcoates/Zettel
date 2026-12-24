@@ -194,6 +194,13 @@ type Controller interface {
 	// then every owed landing report is paid, since what this daemon runs
 	// carries every landing before it started.
 	SettleBoot(ctx context.Context)
+	// StateAlone waits until no other daemon runs on the state root of a FRESH
+	// boot, and then states in the state database that this one is alone on it
+	// (wsm.RecordAlone). It is asked once the state file has been opened, so an
+	// older daemon that opened it first holds a life lock this finds. When it
+	// cannot tell, it states nothing, and the next daemon does. A successor's
+	// takeover states it instead.
+	StateAlone(ctx context.Context)
 	// PreflightSpawn proves this daemon can spawn its own successor: every
 	// step of that spawn short of the exec (SuccessorSpawner.Preflight). A
 	// joining successor answers a failure, and its boot ends before it

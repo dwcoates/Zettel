@@ -2469,7 +2469,11 @@ decode. The layout step runs beside the older daemon, and so does its
 successor's every write until the last older daemon ends, so a step's rewrite
 and a plain write are both too early. `alone_through` is the newest layout at
 which a daemon has been alone on the file, stated by the last daemon of a
-handover (`rollout`'s `lastDaemonsDuties`) or by an ordinary boot beside none. So:
+handover (`rollout`'s `lastDaemonsDuties`) or by an ordinary boot once every
+daemon it finds running has ended (`rollout.StateAlone`). THE LOOK FOR OTHER
+DAEMONS COMES AFTER THE FILE IS OPENED, never before: a daemon takes its life
+lock before it opens the file, so one that opened it before this build's stamp is
+found, and one that comes after is refused by the stamp. So:
 
 - The layout step only adds the shapes the new form needs.
 - Every writer asks `readsOnlyFrom(LAYOUT)` INSIDE its own transaction and writes
@@ -2478,7 +2482,8 @@ handover (`rollout`'s `lastDaemonsDuties`) or by an ordinary boot beside none. S
 - Every reader reads both forms.
 - The rows in the old form are moved by `moveDurableRows` (`rowmove.go`), a
   background pass started on the `Alone` latch that holds the connection for one
-  row at a time. Never move them in the step.
+  row at a time and waits for no disk while it does (`unflushed.go`). Never move
+  them in the step.
 
 The deploy asks the STAGED daemon binary its layout (`zettel
 -layout-version`, `deploy.BinaryLayout`), and when it differs from the running

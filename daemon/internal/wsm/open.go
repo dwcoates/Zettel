@@ -108,11 +108,9 @@ type store struct {
 	// writing handle, and by Promote at the swap of a read-only one, after
 	// the writing handle is in force. Made once at open; closed once.
 	promoted chan struct{}
-	// alone is the latch Alone answers, closed once by RecordAlone, and
-	// olderDaemons is WithOlderDaemons.
-	alone        chan struct{}
-	aloneOnce    sync.Once
-	olderDaemons bool
+	// alone is the latch Alone answers, closed once by RecordAlone.
+	alone     chan struct{}
+	aloneOnce sync.Once
 	// keeper holds an in-memory handle's database for the handle's life
 	// (memory.go); nil for a file. Closed with the handle.
 	keeper io.Closer
@@ -268,16 +266,6 @@ func (s *store) finishWritingOpen(ctx context.Context, load func(context.Context
 	// THE BOOT-TIME DIRECTORY RECONCILIATION: every row keyed by its
 	// directory's on-disk spelling, or said loudly why not. See dirspelling.go.
 	if err := s.reconcileDirSpellings(ctx); err != nil {
-		s.db().Close()
-		return nil, err
-	}
-	// A WRITING OPEN BESIDE NO OTHER DAEMON IS ALONE ON THE FILE (alone.go):
-	// it holds the boot claim, and no older daemon still serves.
-	if s.olderDaemons {
-		s.log.Info(opAlone, "older daemons may still read the state database; stored data keeps the forms they read until a later daemon is alone on it", dlog.Context{"path": s.path, "layout": LayoutVersion})
-		return s, nil
-	}
-	if err := s.RecordAlone(ctx); err != nil {
 		s.db().Close()
 		return nil, err
 	}

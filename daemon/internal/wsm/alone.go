@@ -23,10 +23,14 @@ import (
 // form layout N introduced reads the statement INSIDE its own transaction
 // (readsOnlyFrom) and writes the older form until it reaches N.
 //
-// It is stated by a daemon that knows it is the last (RecordAlone): a
-// successor once its older daemons have ended, and an ordinary boot beside
-// none. A daemon that cannot tell states nothing, the older form stands, and
-// the next daemon states it.
+// It is stated by a daemon that knows it is the last (RecordAlone), and that
+// looked for others only AFTER it had stamped the file: a successor once its
+// older daemons have ended, and an ordinary boot once every daemon it finds
+// running has (rollout.StateAlone). No open states it, because an older daemon
+// can open the file between a look made before the stamp and the stamp itself.
+// A daemon that cannot tell states nothing, the older form stands, and the next
+// daemon states it. A file this build creates holds no older form, so it is
+// created with the statement.
 
 // aloneThroughLayout is the layout that gave the file the statement.
 const aloneThroughLayout = 269
@@ -38,20 +42,16 @@ const aloneThroughDDL = `ALTER TABLE layout ADD COLUMN alone_through INTEGER;`
 // opAlone is the operation the statement's records carry.
 const opAlone = "daemon.wsm.alone"
 
-// WithOlderDaemons says other daemons run on the file this handle opens, or
-// that whether any does could not be read: a writing open then states nothing
-// about which builds still read it (RecordAlone). An ordinary boot can find
-// one: a daemon that handed over keeps serving what is busy on it, and its
-// successor can die first.
-func WithOlderDaemons() Option {
-	return func(s *store) { s.olderDaemons = true }
-}
-
 // RecordAlone states that this daemon is the only one on the file: no build
 // from before this one's layout runs on it, and none can open it again. The
 // caller knows it to be so. The statement never goes down: a file that
 // already states a newer layout keeps it. Once it stands, the Alone latch
 // closes.
+//
+// IT STATES NO MORE THAN THE FILE'S STAMP REFUSES. An older build is turned away
+// by the stamp's two numbers alone (refuseLayout), so on a file whose last steps
+// are contracts that failed to run, the builds between the stamp and this one
+// can still open it, and the statement stops at the stamp.
 func (s *store) RecordAlone(ctx context.Context) error {
 	fields := dlog.Context{"path": s.path, "layout": LayoutVersion}
 	if s.ReadOnly() {
@@ -63,17 +63,22 @@ func (s *store) RecordAlone(ctx context.Context) error {
 	if LayoutVersion < aloneThroughLayout {
 		return nil
 	}
-	through := 0
+	through, refused := 0, 0
 	err := s.read(ctx, opAlone, fields, func(ctx context.Context) (err error) {
-		through, err = aloneThrough(ctx, s.q(ctx))
+		if through, err = aloneThrough(ctx, s.q(ctx)); err != nil {
+			return err
+		}
+		stamp, err := s.layoutStamp(ctx)
+		refused = min(LayoutVersion, stamp.AdditiveThrough)
 		return err
 	})
 	if err != nil {
 		return err
 	}
-	if through < LayoutVersion {
+	fields["stated"] = refused
+	if through < refused {
 		err := s.write(ctx, opAlone, fields, func(ctx context.Context, tx *sql.Tx) error {
-			_, err := tx.ExecContext(ctx, `UPDATE layout SET alone_through = ? WHERE id = 1 AND COALESCE(alone_through, 0) < ?`, LayoutVersion, LayoutVersion)
+			_, err := tx.ExecContext(ctx, `UPDATE layout SET alone_through = ? WHERE id = 1 AND COALESCE(alone_through, 0) < ?`, refused, refused)
 			return err
 		})
 		if err != nil {
