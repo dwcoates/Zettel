@@ -71,12 +71,25 @@ between. The later life opened past the mark, and nothing in the file says it
 was restored. Closing it needs a stored identity, which the rule above on
 unknown tables forbids for now.
 
+## What a resumed watch still does not carry
+
+- A HOOK'S LINE. It is delivered live and never kept (`kindHookDropped`), so one
+  written while no watch stood is on no replay, as it is on no page.
+- A REPLACED DATABASE'S PAST. It refuses the mark, and then the shim's pointer
+  as well (`stale_pointer`), which ends the tail as a failure that is no outage,
+  as it did before marks. If the new book happens to hold a line at that
+  position, the pointer is taken, and what the new book holds below it is not
+  served. A database put BACK to an earlier state still holds the pointer's
+  line, and there the pointer carries the tail on.
+
 ## Versions that meet during a deploy
 
 - NEW SHIM, OLD STORE: the store states no mark, so the shim never uses the
   arm. A store put BACK under a shim that holds a mark ignores the arm it does
   not know, reads the opening as a repaint, and answers with no mark. The shim
   takes the missing mark as that answer and opens again by its last pointer.
+  The token of the answer it did not use stays unspent in that store until it
+  restarts: one for each live tail.
 - OLD SHIM, NEW STORE: the shim ignores the fields it does not know and opens
   by `known_through`, which is unchanged.
 
@@ -85,6 +98,11 @@ Every return to the pointer is recorded at INFO, naming what may be missed.
 ## What the shim does with it
 
 `agent-shim/claude/shim/AGENTS.md`, "A cut tail is resumed by its write mark".
+
+Whoever adds frames that are NO WRITE to the watch (a live fragment, a restated
+block start) states no mark on them, and has the reader tell them from a
+replay's: it takes any unmarked frame after a resume for the start of the
+replay, and holds a conclusion until a marked frame ends it.
 
 ## What is left: the daemon's own re-opens
 
@@ -99,8 +117,8 @@ reproduced, 2026-12-24:
   the watch brings, so a row updated in the gap keeps its old state there until
   something writes it again. Opening the feed anew reads the newest page again
   once a live entry has come (`resolve/feed/book.go`, `planOpening`), and an
-  older page not even then. This is the pause after a store outage longer than the shim's own retry
-  schedule, a reconnect, and a replaced shim.
+  older page not even then. This is the pause after a store outage longer than
+  the shim's own retry schedule, a reconnect, and a replaced shim.
 - A HANDOVER'S SUCCESSOR MOSTLY REPAINTS. Its feed starts with no rows and reads
   them from the store when a reader asks. It loses an update only of a page read
   before its watch stood.

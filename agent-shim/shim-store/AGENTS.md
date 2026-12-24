@@ -1101,7 +1101,8 @@ and not something this change touches.
   and before every pin. The open's `written_through` states the mark its tail
   begins at, and an open BY `written_through` serves an empty page and pins the
   tail at that mark, so the watch's own replay carries every line written,
-  updated or retired since, each once.
+  updated or retired since, each once. A hook's line is the exception, being
+  delivered live and never kept (`kindHookDropped`).
   - A live frame states the mark of its own write. The replay is in
     first-insert order, so ONLY ITS LAST FRAME states one, the replay's newest;
     every earlier frame leaves `written_through` unset. A frame that is no write
