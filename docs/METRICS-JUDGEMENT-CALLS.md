@@ -338,7 +338,8 @@ Each entry says what was decided, why, and what it departs from.
 - Built: `compaction` is a phase of its own under the start's own cause, and
   `vendor` is the attempt's StartSession calls alone, with their own outcome;
   the daemon's reads and writes around them are in `total`, so a slow database
-  never reads as a slow vendor. An attempt that asks again (a cold refusal the
+  never reads as a slow vendor. A `relaunch` and a `cold_answer` record no
+  `total`, compacted or not, so theirs are in no phase. An attempt that asks again (a cold refusal the
   daemon pays) is still one observation of each, and one that failed before its
   StartSession has no `vendor`. The `total` of a start that compacted is
   recorded under the cause `compacted`, so the other causes' totals compare

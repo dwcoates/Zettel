@@ -287,9 +287,10 @@ const (
 	SessionRelaunch SessionKind = "relaunch"
 	// SessionColdAnswer is the resume an answered cold gate re-opens.
 	SessionColdAnswer SessionKind = "cold_answer"
-	// SessionCompacted is the SessionTotal of a start, of whatever kind, that
-	// asked for a compaction, so the total under every other kind is only of
-	// starts that asked for none. The start's other phases keep its own kind.
+	// SessionCompacted is the SessionTotal of a start, of whatever kind has
+	// one, that asked for a compaction, so the total under every other kind is
+	// only of starts that asked for none. The start's other phases keep its own
+	// kind. SessionRelaunch and SessionColdAnswer have no SessionTotal.
 	SessionCompacted SessionKind = "compacted"
 )
 

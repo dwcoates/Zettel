@@ -4975,9 +4975,10 @@ func TestWithRecordTakesTheRecordsName(t *testing.T) {
 }
 
 // TestACompactingStartsVendorPhaseLeavesItsCompactionOut pins what each phase
-// of a compacting start measures, on a clock where a summary takes 20s and a
-// StartSession 2s: the summaries' seconds are the compaction's alone, once per
-// attempt, and the total holds both.
+// of a compacting start measures, on a clock where a summary takes 20s, a
+// StartSession 2s, and the daemon's own work before the summary 1s and after
+// the answer 3s: the summaries' seconds are the compaction's alone and the
+// calls' the vendor's, once per attempt, and the daemon's are only the total's.
 func TestACompactingStartsVendorPhaseLeavesItsCompactionOut(t *testing.T) {
 	tests := []struct {
 		name    string
@@ -4986,13 +4987,13 @@ func TestACompactingStartsVendorPhaseLeavesItsCompactionOut(t *testing.T) {
 		want    []string
 	}{
 		{name: "one summary and one start", arrange: func(*fleetFixture, ids.WorkspaceID) {},
-			want: []string{"compaction=20/ok", "vendor=2/ok", "total=22/ok"}},
+			want: []string{"compaction=20/ok", "vendor=2/ok", "total=26/ok"}},
 		{name: "a cold refusal paid within the attempt, its summary asked again",
 			arrange: func(f *fleetFixture, ws ids.WorkspaceID) {
 				inRemoteControl(f, ws)
 				f.client.responses = []*shimv1.StartSessionResponse{coldResponse()}
 			},
-			want: []string{"compaction=40/ok", "vendor=4/ok", "total=44/ok"}},
+			want: []string{"compaction=40/ok", "vendor=4/ok", "total=52/ok"}},
 		{name: "the summary asked again fails, and the start already sent still counts", wantErr: true,
 			arrange: func(f *fleetFixture, ws ids.WorkspaceID) {
 				inRemoteControl(f, ws)
@@ -5003,7 +5004,7 @@ func TestACompactingStartsVendorPhaseLeavesItsCompactionOut(t *testing.T) {
 					f.client.summarizeResponse = summarizerRefusal(rejectedVendorStart(), "the summarizer is missing")
 				}
 			},
-			want: []string{"compaction=40/failed", "vendor=2/ok", "total=42/failed"}},
+			want: []string{"compaction=40/failed", "vendor=2/ok", "total=47/failed"}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -5012,7 +5013,12 @@ func TestACompactingStartsVendorPhaseLeavesItsCompactionOut(t *testing.T) {
 			ws := owing(f, wsm.OwedStartWork{SummaryOf: "queue-1"})
 			f.client.onSummarize = func() { f.now = f.now.Add(20 * time.Second) }
 			f.client.onStart = func() { f.now = f.now.Add(2 * time.Second) }
+			f.db.onOwedWork = func() { f.now = f.now.Add(time.Second) }
+			f.db.onBook = func() { f.now = f.now.Add(3 * time.Second) }
 			tt.arrange(f, ws)
+			for _, response := range append(f.client.responses, f.client.response) {
+				response.Book = &conversationv1.AgentId{Value: "book-1"}
+			}
 
 			// Act.
 			err := f.fleet.Start(context.Background(), ws)

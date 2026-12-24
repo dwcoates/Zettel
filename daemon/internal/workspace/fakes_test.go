@@ -120,7 +120,11 @@ type fakeDB struct {
 	// read and settleErr its settlement.
 	owedWork    map[ids.WorkspaceID]wsm.OwedStartWork
 	owedWorkErr error
-	settleErr   error
+	// onOwedWork, when set, runs as owed start work is read, and onBook as a
+	// workspace's book is recorded.
+	onOwedWork func()
+	onBook     func()
+	settleErr  error
 	// contextSummaries are the summaries each workspace's next prompt owes.
 	contextSummaries map[ids.WorkspaceID]string
 
@@ -748,6 +752,9 @@ func (d *fakeDB) ClearColdGate(_ context.Context, id ids.WorkspaceID) (bool, err
 }
 
 func (d *fakeDB) SetWorkspaceBook(_ context.Context, id ids.WorkspaceID, book string) error {
+	if d.onBook != nil {
+		d.onBook()
+	}
 	if d.setBookErr != nil {
 		return d.setBookErr
 	}
@@ -2180,6 +2187,9 @@ func (d *fakeDB) OweCompaction(_ context.Context, id ids.WorkspaceID) (bool, err
 
 // OwedStartWork answers the work the binding recorded as owed.
 func (d *fakeDB) OwedStartWork(_ context.Context, id ids.WorkspaceID) (wsm.OwedStartWork, bool, error) {
+	if d.onOwedWork != nil {
+		d.onOwedWork()
+	}
 	if d.owedWorkErr != nil {
 		return wsm.OwedStartWork{}, false, d.owedWorkErr
 	}
