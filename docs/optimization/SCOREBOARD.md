@@ -103,7 +103,7 @@ The ranked list, by wall time in one gate:
 | 3 | A full gate at 8 seats is bound by the seats: 1,720 seat-seconds of units take 215s however they are ordered, using about 7.5 of 16 cores | 54s at 11 seats, simulated | The owner | OWNER-TODO.md |
 | 4 | Every daemon test waits for the whole module build, not for its own binary | Up to 85s of the chain in 1 | test-admission with test-builds | Next |
 | 5 | The gate runs the runner twice, for the rule suites and for the rest, so it plans twice | About 13s, recorded | test-admission | After 2 |
-| 6 | Units that hold a seat and mostly wait: `bounce-harness`, `runtime-harness`, `persistentwifi` | About 50 seat-seconds, 6s of wall | script-suites, test-pruning | To hand over |
+| 6 | Units that hold a seat and mostly wait: `bounce-harness`, `runtime-harness`, `persistentwifi` | About 50 seat-seconds, 6s of wall | script-suites, test-pruning | Handed over, with the means of 165 gate logs |
 
 Tried in simulation and dropped: letting a narrower unit overtake a wide one that
 does not fit. At 8 seats it made a full gate 10s longer.
@@ -129,7 +129,10 @@ on the expected use of units that had just started, while the tests used 6.8 of
 the 11.2 cores allowed. For 51s of those 57 a unit had ended within the last 3s,
 so its use was still in the governor's 3-second average. An ended unit's use now
 leaves the count at once. Unit tested only: the governor stays off, so no run has
-measured it.
+measured it. Two other suspicions about the governor cost nothing in that journal and
+are left as they are: a decision takes 0.6ms at the median and every start wakes the
+next one, so 1,162 admitting decisions stood for 4s in all, and no unit was ever
+held only because a costlier one was being decided on.
 
 Goals, for gates with the governor off:
 
