@@ -2547,6 +2547,11 @@ asked and the token is left, so the next push asks."
          (zettel-workspace--info '(:zettel-workspace-central "the roster names workspaces this runtime may hold no sink for")
                            "elisp.core.merged-log-dirs-retry-next-push: token={token} failure={failure}" :token token :failure (prin1-to-string failure)))))))
 
+(defvar zettel-workspace--dangling-log-links-walk nil
+  "The roster walk whose directories were last checked, or nil.
+A push that changed rows of the held roster keeps its walk, and a row whose
+directory moved is never such a push, so the same walk names nothing new.")
+
 (defun zettel-workspace--retire-dangling-emacs-log-links (roster)
   "Remove every roster workspace's canonical `emacs.log' link that names no file.
 A link whose target is gone names records that no longer exist anywhere, and
@@ -2561,7 +2566,10 @@ the
 one place a FINISHED workspace's directory is still named.  A MERGED
 workspace='s is named on the merged pages, read when ROSTER='s merged set
 changes (`zettel-workspace--retire-dangling-merged-log-links')."
-  (zettel-workspace--retire-dangling-emacs-log-links-in (zettel-workspace--roster-workspace-dirs))
+  (let ((walk (and roster (zettel-workspace-roster-walk roster))))
+    (unless (and walk (eq walk zettel-workspace--dangling-log-links-walk))
+      (setq zettel-workspace--dangling-log-links-walk walk)
+      (zettel-workspace--retire-dangling-emacs-log-links-in (zettel-workspace--roster-workspace-dirs))))
   (zettel-workspace--retire-dangling-merged-log-links roster))
 
 (defun zettel-workspace--retire-dangling-emacs-log-links-in (dirs)

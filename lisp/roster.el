@@ -625,9 +625,27 @@ thread's, hidden from the bar (`zettel-workspace-roster-reconcile'); once it is
 not, it leaves the held rows and its page goes with them."
   (eq (plist-get (plist-get (plist-get open :tab) :tab) :arm) :untabbed))
 
+(defvar zettel-workspace-roster--held-walk nil
+  "The walk of the view last applied, as `(VIEW . ENTRIES)', or nil.
+ONE APPLY WALKS ITS ROSTER ONCE: the reconcile, the edges and every update
+hook read these entries (`zettel-workspace-roster-walk'), where each used to
+walk afresh, four walks a push and more in the hooks (2026-12-23).  They
+describe the view OBJECT they name and no other.  A push that changes rows
+of the held view replaces each entry\='s `:row' in place
+\(`zettel-workspace-roster--apply-rows'), so they stay that view\='s walk.")
+
 (defun zettel-workspace-roster-walk (roster)
   "Return ROSTER's rows in tab order, as `zettel-workspace-roster--walk-rows'
 entries.
+The list is shared with every other reader of the held view
+\(`zettel-workspace-roster--held-walk'), so a caller never changes it in place.
+What it holds is `zettel-workspace-roster--derive-walk''s to say."
+  (if (and roster (eq roster (car zettel-workspace-roster--held-walk)))
+      (cdr zettel-workspace-roster--held-walk)
+    (zettel-workspace-roster--derive-walk roster)))
+
+(defun zettel-workspace-roster--derive-walk (roster)
+  "Walk ROSTER for `zettel-workspace-roster-walk'.
 THE ROSTER IS ONE LISTING (`frontend.v1.WorkspaceRoster'): every workspace
 sits in exactly one list.  The Open section first -- the repositories'
 spaces in the resolver's order (`zettel-workspace-roster-spaces'), each its
@@ -1687,13 +1705,15 @@ own (`zettel-workspace-roster--reconciled'), every wanted tab stands under the
 name it wants, and every roster-owned tab is wanted, so the walk would
 open, rename and tear down nothing."
   (and (equal inputs zettel-workspace-roster--reconciled)
-       (cl-every (lambda (want)
-                   (equal (zettel-workspace--ws-by-ref-id (plist-get want :id)) (plist-get want :name)))
-                 desired)
-       (let ((ids (make-hash-table :test 'equal)))
+       (let ((names (zettel-workspace--ws-ref-id-table))
+             (ids (make-hash-table :test 'equal)))
          (dolist (want desired) (puthash (plist-get want :id) t ids))
-         (cl-every (lambda (name) (gethash (plist-get (zettel-workspace--ws-get name :ref) :id) ids))
-                   (zettel-workspace-roster--roster-owned-names)))))
+         (and
+          (cl-every (lambda (want)
+                      (equal (gethash (plist-get want :id) names) (plist-get want :name)))
+                    desired)
+          (cl-every (lambda (name) (gethash (plist-get (zettel-workspace--ws-get name :ref) :id) ids))
+                    (zettel-workspace-roster--roster-owned-names))))))
 
 (defun zettel-workspace-roster-reconcile (roster)
   "Bring the tab bar in line with ROSTER and return the tab names in order.
@@ -2450,72 +2470,71 @@ edge, and neither is a move within the running set."
        (memq current zettel-workspace-roster-settled-statuses)
        t))
 
-(defun zettel-workspace-roster--walk-status-transitions (entries fn)
-  "Call FN once per row of ENTRIES with that row\='s status transition.
-ENTRIES are the push\='s walk (`zettel-workspace-roster-walk'), taken once by
-`zettel-workspace-roster-apply' for every reader of the push.
+(defun zettel-workspace-roster--status-transitions (entries)
+  "Return the status transitions of ENTRIES: one per row whose arm moved.
+ENTRIES are the push\='s walk (`zettel-workspace-roster-walk'), or the entries of
+the rows a push changed, and the answer keeps their order.
 
-FN receives a plist `(:row ROW :id ID :ws WS :scope SCOPE :previous
-PREVIOUS :current CURRENT)\=', where PREVIOUS is the arm the last accepted
-push carried for the row (nil on a first sighting), WS is the tab\='s
-workspace or nil when no tab exists for the id yet, and SCOPE is the log
-sink to attribute a record about the row to.
+Each is a plist `(:id ID :ws WS :scope SCOPE :previous PREVIOUS :current
+CURRENT)\=', where PREVIOUS is the arm the last accepted push carried for the
+row (nil on a first sighting), WS is the tab\='s workspace or nil when no tab
+exists for the id yet, and SCOPE is the log sink to attribute a record about
+the row to.
 
-EVERY ROW'S WS IS READ FROM THE REGISTRY AS IT STOOD WHEN THE WALK BEGAN
-\(`zettel-workspace--ws-ref-id-table'), one scan for the whole push rather than
-one per row: the push is applied against one registry, and no FN opens or
-closes a tab.
+EVERY ROW'S WS IS READ FROM THE REGISTRY AS IT STOOD WHEN THE PUSH WAS
+COMPARED (`zettel-workspace--ws-ref-id-table'), one scan for the whole push
+rather than one per row, and none for a push that moved no arm: the push is
+applied against one registry, and no reader opens or closes a tab.
 
-THE ONE PLACE A PUSH IS COMPARED AGAINST THE ONE BEFORE IT.  Both
-readers of that comparison — the FINISH EDGE and the STATUS CHANGE —
-walk through here, so there is one answer to \"what changed in this
-push\" rather than two tables drifting apart.  It must run BEFORE
-`zettel-workspace-roster--record-statuses\=', which is what makes this push\='s
-arms the next push\='s PREVIOUS."
-  (let ((names (zettel-workspace--ws-ref-id-table)))
+THE ONE PLACE A PUSH IS COMPARED AGAINST THE ONE BEFORE IT, once per push.
+Every reader of that comparison -- the FINISH EDGE, the STATUS CHANGE and the
+record of what the tab draws -- takes this answer, so there is one answer to
+\"what changed in this push\" rather than tables drifting apart.  It must run
+BEFORE `zettel-workspace-roster--record-statuses\=', which is what makes this
+push\='s arms the next push\='s PREVIOUS."
+  (let ((names nil)
+        (transitions nil))
     (dolist (entry entries)
       (let* ((row (plist-get entry :row))
              (id (zettel-workspace-roster-row-id row))
              (current (zettel-workspace-roster-row-status row))
-             (previous (gethash id zettel-workspace-roster--status-by-id))
-             (ws (gethash id names))
-             (scope (if ws
-                        ws
-                      '(:zettel-workspace-central
-                        "a roster row without a tab has no workspace sink"))))
-        (funcall fn (list :row row :id id :ws ws :scope scope
-                          :previous previous :current current))))))
+             (previous (gethash id zettel-workspace-roster--status-by-id)))
+        (unless (eq previous current)
+          (let ((ws (gethash id (or names (setq names (zettel-workspace--ws-ref-id-table))))))
+            (push (list :id id :ws ws
+                        :scope (or ws '(:zettel-workspace-central
+                                        "a roster row without a tab has no workspace sink"))
+                        :previous previous :current current)
+                  transitions)))))
+    (nreverse transitions)))
 
-(defun zettel-workspace-roster--run-finish-edges (entries)
-  "Run `zettel-workspace-roster-finish-functions' for every finish edge in ENTRIES.
+(defun zettel-workspace-roster--run-finish-edges (transitions)
+  "Run `zettel-workspace-roster-finish-functions' for every finish edge.
+TRANSITIONS are the push\='s (`zettel-workspace-roster--status-transitions').
 Returns the workspaces whose rows crossed the edge."
   (let ((fired nil))
-    (zettel-workspace-roster--walk-status-transitions
-     entries
-     (lambda (transition)
-       (let ((id (plist-get transition :id))
-             (ws (plist-get transition :ws))
-             (scope (plist-get transition :scope))
-             (previous (plist-get transition :previous))
-             (current (plist-get transition :current)))
-         (if (zettel-workspace-roster--finish-edge-p previous current)
-             (if ws
-                 (progn
-                   (zettel-workspace--info ws "elisp.roster.finish-edge: ws={ws} from={from} to={to}"
-                                     :ws ws :from previous :to current)
-                   (push ws fired)
-                   (run-hook-with-args 'zettel-workspace-roster-finish-functions ws))
-               (zettel-workspace--log scope "elisp.roster.finish-edge: no tab id={id} from={from} to={to}"
-                                :id id :from previous :to current))
-           ;; A row whose arm did not move is no change, and every push walks
-           ;; every row: only a row that moved is recorded.
-           (unless (equal previous current)
-             (zettel-workspace--log scope "elisp.roster.status: id={id} from={from} to={to} edge=nil"
-                              :id id :from previous :to current))))))
+    (dolist (transition transitions)
+      (let ((id (plist-get transition :id))
+            (ws (plist-get transition :ws))
+            (scope (plist-get transition :scope))
+            (previous (plist-get transition :previous))
+            (current (plist-get transition :current)))
+        (if (zettel-workspace-roster--finish-edge-p previous current)
+            (if ws
+                (progn
+                  (zettel-workspace--info ws "elisp.roster.finish-edge: ws={ws} from={from} to={to}"
+                                    :ws ws :from previous :to current)
+                  (push ws fired)
+                  (run-hook-with-args 'zettel-workspace-roster-finish-functions ws))
+              (zettel-workspace--log scope "elisp.roster.finish-edge: no tab id={id} from={from} to={to}"
+                               :id id :from previous :to current))
+          (zettel-workspace--log scope "elisp.roster.status: id={id} from={from} to={to} edge=nil"
+                           :id id :from previous :to current))))
     (nreverse fired)))
 
-(defun zettel-workspace-roster--record-drawn-statuses (entries)
-  "Record, at INFO, every row of ENTRIES whose drawn status arm changed.
+(defun zettel-workspace-roster--record-drawn-statuses (transitions)
+  "Record, at INFO, every row whose drawn status arm changed.
+TRANSITIONS are the push\='s (`zettel-workspace-roster--status-transitions').
 
 The tab paints a workspace from the arm this push carries, so a row whose
 arm differs from the one the last accepted push left — a first sighting
@@ -2523,43 +2542,43 @@ included — is a tab now drawing something else.  That change is stated on
 the record, with the arm it replaced, so the tab\='s drawn status can be
 read back beside the footer\='s and the rail\='s (owner\='s report,
 2026-10-08: the footer and the tab disagreed, and only the daemon\='s side
-of it was on the record).  A row whose arm did not move says nothing.
+of it was on the record).  A row whose arm did not move says nothing."
+  (dolist (transition transitions)
+    (zettel-workspace--info (plist-get transition :scope)
+                      "elisp.roster.drawn-status: id={id} from={from} to={to}"
+                      :id (plist-get transition :id)
+                      :from (plist-get transition :previous)
+                      :to (plist-get transition :current))))
 
-Must run BEFORE `zettel-workspace-roster--record-statuses\=', like every reader
-of the comparison."
-  (zettel-workspace-roster--walk-status-transitions
-   entries
-   (lambda (transition)
-     (let ((previous (plist-get transition :previous))
-           (current (plist-get transition :current)))
-       (unless (eq previous current)
-         (zettel-workspace--info (plist-get transition :scope)
-                           "elisp.roster.drawn-status: id={id} from={from} to={to}"
-                           :id (plist-get transition :id) :from previous :to current))))))
+(defun zettel-workspace-roster--run-status-changes (transitions)
+  "Run `zettel-workspace-roster-status-change-functions' per changed arm.
+TRANSITIONS are the push\='s (`zettel-workspace-roster--status-transitions').
 
-(defun zettel-workspace-roster--run-status-changes (entries)
-  "Run `zettel-workspace-roster-status-change-functions' per changed arm in
-ENTRIES.
-
-A CHANGE is a row whose arm differs from the arm the last accepted push
-carried for it.  A FIRST SIGHTING is not a change — there is no previous
-status for the row to have moved away from — which is exactly the rule
-the daemon applies to the same edge, so the two cannot disagree about
-what counts as new activity.
+A FIRST SIGHTING is not a change — there is no previous status for the row
+to have moved away from — which is exactly the rule the daemon applies to
+the same edge, so the two cannot disagree about what counts as new
+activity.
 
 Returns the workspaces whose status changed."
   (let ((changed nil))
-    (zettel-workspace-roster--walk-status-transitions
-     entries
-     (lambda (transition)
-       (let ((ws (plist-get transition :ws))
-             (previous (plist-get transition :previous))
-             (current (plist-get transition :current)))
-         (when (and ws previous (not (eq previous current)))
-           (push ws changed)
-           (run-hook-with-args 'zettel-workspace-roster-status-change-functions
-                               ws previous current)))))
+    (dolist (transition transitions)
+      (let ((ws (plist-get transition :ws))
+            (previous (plist-get transition :previous)))
+        (when (and ws previous)
+          (push ws changed)
+          (run-hook-with-args 'zettel-workspace-roster-status-change-functions
+                              ws previous (plist-get transition :current)))))
     (nreverse changed)))
+
+(defun zettel-workspace-roster--run-status-edges (entries)
+  "Run every reader of what the push moved in ENTRIES, in the one order.
+The finish edges, then the status changes, then the record of what each tab
+now draws.  Runs BEFORE the statuses are recorded: it compares against the
+arms the LAST push left behind, which that record replaces."
+  (let ((transitions (zettel-workspace-roster--status-transitions entries)))
+    (zettel-workspace-roster--run-finish-edges transitions)
+    (zettel-workspace-roster--run-status-changes transitions)
+    (zettel-workspace-roster--record-drawn-statuses transitions)))
 
 (defun zettel-workspace-roster--run-viewed-clears (entries)
   "Run `zettel-workspace-roster-viewed-cleared-functions' per cleared viewed
@@ -2701,6 +2720,7 @@ order, or nil when the push was dropped."
       (zettel-workspace-roster--index entries)
       (zettel-workspace-roster--index-entries entries)
       (setq zettel-workspace-roster-view roster
+            zettel-workspace-roster--held-walk (cons roster entries)
             zettel-workspace-roster--view-stream (or stream zettel-workspace-roster--stream)
             zettel-workspace-roster--view-address (and zettel-workspace-roster--view-stream
                                                  (gethash zettel-workspace-roster--view-stream
@@ -2711,11 +2731,7 @@ order, or nil when the push was dropped."
         ;; and status hooks below repaint and notify, and a switch the user
         ;; is waiting on must not queue behind them.
         (zettel-workspace-roster-apply-current)
-        (zettel-workspace-roster--run-finish-edges entries)
-        ;; BEFORE the statuses are recorded: this compares against the arms
-        ;; the LAST push left behind, which the record below replaces.
-        (zettel-workspace-roster--run-status-changes entries)
-        (zettel-workspace-roster--record-drawn-statuses entries)
+        (zettel-workspace-roster--run-status-edges entries)
         (zettel-workspace-roster--record-statuses entries)
         ;; Same rule for the viewed marker: edge first, then record.
         (zettel-workspace-roster--run-viewed-clears entries)
@@ -2891,9 +2907,7 @@ streams\=' own), with nothing touched, or nil when the push is refused
             (plist-put entry :row row)
             (push entry changed)))
         (setq changed (nreverse changed))
-        (zettel-workspace-roster--run-finish-edges changed)
-        (zettel-workspace-roster--run-status-changes changed)
-        (zettel-workspace-roster--record-drawn-statuses changed)
+        (zettel-workspace-roster--run-status-edges changed)
         (zettel-workspace-roster--run-viewed-clears changed)
         (zettel-workspace-roster--index changed t)
         ;; The open entries carry the rows just replaced in place, under the
@@ -2988,7 +3002,11 @@ gap, logged at ERROR, and the stream is opened again
                      (plist-put (plist-put zettel-workspace-roster-view :revision (plist-get push :revision))
                                 :recently-merged (plist-get streams :recently-merged)))
                (setq zettel-workspace-roster--pushed-at (float-time))
-               (run-hook-with-args 'zettel-workspace-roster-update-functions zettel-workspace-roster-view)
+               ;; A CHANGE THAT CARRIES NOTHING THIS READER IS SENT moves the
+               ;; revision alone (`zettel.v1.WatchWorkspaceRosterReaderEditor'),
+               ;; so there is nothing for a hook to draw or recompute.
+               (when (or (plist-get push :rows) (plist-get push :recently-merged))
+                 (run-hook-with-args 'zettel-workspace-roster-update-functions zettel-workspace-roster-view))
                (zettel-workspace--log '(:zettel-workspace-central "a roster push spans every workspace")
                                 "elisp.roster.push: rows-applied rows={rows} revision={revision}"
                                 :rows (length (plist-get push :rows))

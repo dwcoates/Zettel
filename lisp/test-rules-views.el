@@ -672,7 +672,7 @@ itself, so the two cannot drift apart."
   "The walks over every roster row read one table per push, never one
 registry scan per row (`zettel-workspace--ws-ref-id-table')."
   (dolist (spec '(("status.el" . "zettel-workspace-status-sync-attention")
-                  ("roster.el" . "zettel-workspace-roster--walk-status-transitions")))
+                  ("roster.el" . "zettel-workspace-roster--status-transitions")))
     (with-temp-buffer
       ;; Arrange
       (insert-file-contents (expand-file-name (car spec) zettel-workspace-test--module-dir))

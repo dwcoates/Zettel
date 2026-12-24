@@ -155,6 +155,7 @@ whose calls are the observation."
            (zettel-workspace-test-roster--killed nil)
            (zettel-workspace-test-roster--current-name nil)
            (zettel-workspace-roster-view nil)
+           (zettel-workspace-roster--held-walk nil)
            (zettel-workspace-roster--streams nil)
            (zettel-workspace-roster--tab-order nil)
            (zettel-workspace-roster--hidden-tabs nil)
@@ -5541,6 +5542,83 @@ reconcile."
       (should (equal counts '((zettel-workspace-roster-walk . 0)
                               (zettel-workspace-roster-reconcile . 0)
                               (zettel-workspace-roster--index . 1)))))))
+
+(ert-deftest zettel-workspace-test-roster-an-apply-walks-its-roster-once ()
+  "The reconcile, the edges and every hook read the one walk of the push."
+  (zettel-workspace-test-roster--with-editor
+    ;; Arrange
+    (add-hook 'zettel-workspace-roster-update-functions #'zettel-workspace-roster-walk)
+    ;; Act
+    (let ((counts (zettel-workspace-test-roster--counting-calls (zettel-workspace-roster--derive-walk)
+                    (zettel-workspace-roster-apply-push
+                     (zettel-workspace-test-roster--push (zettel-workspace-test-roster--two-tabs-with :ready) 4)))))
+      ;; Assert
+      (should (equal counts '((zettel-workspace-roster--derive-walk . 1)))))))
+
+(ert-deftest zettel-workspace-test-roster-another-roster-is-walked-afresh ()
+  "The held walk answers for the view it was taken of and for no other roster."
+  (zettel-workspace-test-roster--with-editor
+    ;; Arrange
+    (zettel-workspace-roster-apply (zettel-workspace-test-roster--one-row :ready))
+    ;; Act / Assert
+    (should (equal (zettel-workspace-test-roster--walked-ids (zettel-workspace-test-roster--two-tabs-with :ready))
+                   '("lead-repo" "a" "b")))))
+
+(ert-deftest zettel-workspace-test-roster-a-row-changes-hooks-run-once ()
+  "A push that changed a row runs the update hooks, once, with the view."
+  (zettel-workspace-test-roster--with-editor
+    ;; Arrange
+    (zettel-workspace-roster-apply-push
+     (zettel-workspace-test-roster--push (zettel-workspace-test-roster--two-tabs-with :ready) 4))
+    (let ((views nil))
+      (add-hook 'zettel-workspace-roster-update-functions (lambda (view) (push view views)))
+      ;; Act
+      (zettel-workspace-roster-apply-push
+       (zettel-workspace-test-roster--change 5 4 (zettel-workspace-test-roster--row "a" "one" :thinking)))
+      ;; Assert
+      (should (equal (list (length views) (eq (car views) zettel-workspace-roster-view)) '(1 t))))))
+
+(ert-deftest zettel-workspace-test-roster-an-empty-change-moves-the-revision-and-runs-no-hook ()
+  "A change that carries nothing this reader is sent has nothing to draw."
+  (zettel-workspace-test-roster--with-editor
+    ;; Arrange
+    (zettel-workspace-roster-apply-push
+     (zettel-workspace-test-roster--push (zettel-workspace-test-roster--two-tabs-with :ready) 4))
+    (let ((runs 0))
+      (add-hook 'zettel-workspace-roster-update-functions (lambda (_view) (cl-incf runs)))
+      ;; Act
+      (zettel-workspace-roster-apply-push (zettel-workspace-test-roster--change 5 4))
+      ;; Assert
+      (should (equal (list (plist-get zettel-workspace-roster-view :revision) runs) '(5 0))))))
+
+(ert-deftest zettel-workspace-test-roster-a-push-that-moved-no-arm-has-no-transition ()
+  "Rows whose arm stands give no transition, and the registry is not scanned."
+  (zettel-workspace-test-roster--with-editor
+    ;; Arrange
+    (zettel-workspace-roster-apply (zettel-workspace-test-roster--one-row :ready))
+    ;; Act
+    (let* ((transitions 'unasked)
+           (counts (zettel-workspace-test-roster--counting-calls (zettel-workspace--ws-ref-id-table)
+                     (setq transitions (zettel-workspace-roster--status-transitions
+                                        (zettel-workspace-roster-walk zettel-workspace-roster-view))))))
+      ;; Assert
+      (should (equal (list transitions counts) '(nil ((zettel-workspace--ws-ref-id-table . 0))))))))
+
+(ert-deftest zettel-workspace-test-roster-transitions-keep-the-rows-order ()
+  "The rows whose arm moved are answered in walk order, each from its last arm."
+  (zettel-workspace-test-roster--with-editor
+    ;; Arrange
+    (zettel-workspace-roster-apply (zettel-workspace-test-roster--two-tabs-with :ready))
+    (puthash "a" :thinking zettel-workspace-roster--status-by-id)
+    (puthash "b" :failed zettel-workspace-roster--status-by-id)
+    ;; Act
+    (let ((transitions (zettel-workspace-roster--status-transitions
+                        (zettel-workspace-roster-walk zettel-workspace-roster-view))))
+      ;; Assert
+      (should (equal (mapcar (lambda (move) (list (plist-get move :ws) (plist-get move :previous)
+                                                  (plist-get move :current)))
+                             transitions)
+                     '(("one" :thinking :ready) ("two" :failed :ready)))))))
 
 (ert-deftest zettel-workspace-test-roster-a-row-change-runs-the-status-edge-for-that-row-alone ()
   "The status-change hook fires for the changed row, from the arm the push before

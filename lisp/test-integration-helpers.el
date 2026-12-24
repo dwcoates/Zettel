@@ -1158,6 +1158,7 @@ signals."
                 ;; The roster's tab order is process-wide too: a scenario's
                 ;; order must not be read by the next one.
                 (zettel-workspace-roster--tab-order nil)
+                (zettel-workspace-roster--held-walk nil)
                 (zettel-workspace-roster--hidden-tabs nil)
                 (zettel-workspace-roster--walked nil)
                 (zettel-workspace-roster--walked-hidden nil)

@@ -7082,6 +7082,27 @@ name."
         (delete-file target)
         (delete-directory workspace t)))))
 
+(ert-deftest zettel-workspace-test-log-links-are-checked-once-per-roster-walk ()
+  "A push that kept the roster's walk names no new directory, so none is checked;
+a new walk is checked."
+  (zettel-workspace-test--with-clean-state
+    ;; Arrange
+    (let ((zettel-workspace--dangling-log-links-walk nil)
+          (walk (list 'an-entry))
+          (checks 0))
+      (cl-letf (((symbol-function 'zettel-workspace-roster-walk) (lambda (_roster) walk))
+                ((symbol-function 'zettel-workspace--roster-workspace-dirs) #'ignore)
+                ((symbol-function 'zettel-workspace--retire-dangling-emacs-log-links-in)
+                 (lambda (_dirs) (cl-incf checks)))
+                ((symbol-function 'zettel-workspace--retire-dangling-merged-log-links) #'ignore))
+        ;; Act
+        (zettel-workspace--retire-dangling-emacs-log-links 'roster)
+        (zettel-workspace--retire-dangling-emacs-log-links 'roster)
+        (setq walk (list 'an-entry))
+        (zettel-workspace--retire-dangling-emacs-log-links 'roster))
+      ;; Assert
+      (should (= checks 2)))))
+
 (ert-deftest zettel-workspace-test-a-dangling-foreign-log-link-is-kept ()
   "A link naming a file this module could not have minted is the workspace's."
   (zettel-workspace-test--with-clean-state
