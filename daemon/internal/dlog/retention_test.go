@@ -164,9 +164,7 @@ func TestRetainOnceWithNoTallyBoundPrunesOnlyWhatIsItsOwn(t *testing.T) {
 			std := newStdioFixtureIn(t, f.logsDir)
 			f.s.stdio = std.adopt(t)
 			// Another daemon holds the same file.
-			if err := unix.Flock(int(std.std.Fd()), unix.LOCK_SH); err != nil {
-				t.Fatalf("hold the stdio log: %v", err)
-			}
+			holdShared(t, std.std)
 			std.writeThroughFd(t, "old\n")
 			age(t, std.path, f.stale())
 
@@ -199,9 +197,7 @@ func TestRetainOnceKeepsAnExpiredFormerNameFileAWriterHolds(t *testing.T) {
 		t.Fatalf("open: %v", err)
 	}
 	t.Cleanup(func() { _ = holder.Close() })
-	if err := unix.Flock(int(holder.Fd()), unix.LOCK_SH); err != nil {
-		t.Fatalf("hold: %v", err)
-	}
+	holdShared(t, holder)
 
 	// Act.
 	f.s.retainOnce(f.now)

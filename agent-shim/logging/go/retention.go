@@ -204,6 +204,17 @@ type pruneRule struct {
 	judgeOnly bool
 }
 
+// agedPast is the rule that a file goes once its last write is older than
+// retention at now.
+func agedPast(now time.Time, retention time.Duration) pruneRule {
+	cutoff := now.Add(-retention)
+	return pruneRule{expired: func(lastWrite time.Time) bool { return lastWrite.Before(cutoff) }}
+}
+
+// NamesFile answers whether path names the file f has open. A holder of a log
+// several processes roll asks it whether another one rolled the file it holds.
+func NamesFile(path string, f *os.File) (bool, error) { return namesFile(path, f) }
+
 // PruneDirectory removes, from every log family in dir that owned names and no
 // writer holds, each file whose last write is older than retention.
 //
@@ -225,8 +236,7 @@ func PruneDirectory(dir string, now time.Time, retention time.Duration, owned fu
 	if retention <= 0 {
 		return PruneReport{}, fmt.Errorf("prune log directory %q: retention %v is not positive", dir, retention)
 	}
-	cutoff := now.Add(-retention)
-	return pruneFamilies(dir, owned, pruneRule{expired: func(lastWrite time.Time) bool { return lastWrite.Before(cutoff) }})
+	return pruneFamilies(dir, owned, agedPast(now, retention))
 }
 
 // PruneGenerations removes each retained generation of the log at current whose
@@ -239,8 +249,7 @@ func PruneGenerations(current string, backups int, now time.Time, retention time
 	if retention <= 0 {
 		return PruneReport{}, fmt.Errorf("prune the generations of %q: retention %v is not positive", current, retention)
 	}
-	cutoff := now.Add(-retention)
-	rule := pruneRule{expired: func(lastWrite time.Time) bool { return lastWrite.Before(cutoff) }}
+	rule := agedPast(now, retention)
 	report := PruneReport{Sizes: map[string]int64{}}
 	var errs []error
 	for i := 1; i <= backups; i++ {

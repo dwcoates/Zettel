@@ -78,11 +78,11 @@ func TestNamesFile(t *testing.T) {
 			tc.change(t, path)
 
 			// Act.
-			got, err := namesFile(path, f)
+			got, err := NamesFile(path, f)
 
 			// Assert.
 			if err != nil || got != tc.want {
-				t.Fatalf("namesFile = (%v, %v), want %v", got, err, tc.want)
+				t.Fatalf("NamesFile = (%v, %v), want %v", got, err, tc.want)
 			}
 		})
 	}
@@ -245,6 +245,26 @@ func TestExpireOnAgesAtOnceAndAtEveryTickUntilCancelled(t *testing.T) {
 	}
 	if !reflect.DeepEqual(second.Removed, []string{path + ".1"}) {
 		t.Errorf("the tick's expiry removed %v, want .1", second.Removed)
+	}
+}
+
+func TestAgedPast(t *testing.T) {
+	cases := []struct {
+		name string
+		at   time.Time
+		want bool
+	}{
+		{"a last write past the retention", expired, true},
+		{"a last write exactly at the retention", retentionNow.Add(-DefaultRetention), false},
+		{"a last write inside the retention", fresh, false},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			// Act / Assert.
+			if got := agedPast(retentionNow, DefaultRetention).expired(tc.at); got != tc.want {
+				t.Fatalf("expired(%v) = %v, want %v", tc.at, got, tc.want)
+			}
+		})
 	}
 }
 

@@ -288,9 +288,12 @@ func (l *stdioLog) rejoin() (bool, error) {
 		return false, fmt.Errorf("maintain the stdio log %q: it is closed", l.path)
 	}
 	if held := l.file.File(); held != nil {
-		current, err := l.names(held)
-		if err != nil || current {
-			return false, err
+		current, err := logging.NamesFile(l.path, held)
+		if err != nil {
+			return false, fmt.Errorf("compare the held stdio log with its path: %w", err)
+		}
+		if current {
+			return false, nil
 		}
 	}
 	file, err := logging.OpenRotating(l.path, CapBytes, logging.DefaultBackups)
@@ -303,22 +306,6 @@ func (l *stdioLog) rejoin() (bool, error) {
 		return true, fmt.Errorf("let go of the rolled stdio log %q: %w", l.path, err)
 	}
 	return true, nil
-}
-
-// names answers whether the log's path names the file held.
-func (l *stdioLog) names(held *os.File) (bool, error) {
-	heldInfo, err := held.Stat()
-	if err != nil {
-		return false, fmt.Errorf("stat the held stdio log %q: %w", l.path, err)
-	}
-	named, err := os.Stat(l.path)
-	if errors.Is(err, fs.ErrNotExist) {
-		return false, nil
-	}
-	if err != nil {
-		return false, fmt.Errorf("stat the stdio log %q: %w", l.path, err)
-	}
-	return os.SameFile(heldInfo, named), nil
 }
 
 func (l *stdioLog) close() error {

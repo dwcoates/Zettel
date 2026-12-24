@@ -8,8 +8,6 @@ import (
 	"testing"
 
 	"zettel/logging"
-
-	"golang.org/x/sys/unix"
 )
 
 // discardFixture is real surfaces with one workspace whose daemon sink has
@@ -144,9 +142,7 @@ func TestDiscardWorkspaceSkipsAFamilyAnotherWriterHolds(t *testing.T) {
 		t.Fatalf("open the target: %v", err)
 	}
 	t.Cleanup(func() { holder.Close() })
-	if err := unix.Flock(int(holder.Fd()), unix.LOCK_SH); err != nil {
-		t.Fatalf("hold the target: %v", err)
-	}
+	holdShared(t, holder)
 
 	// Act.
 	report, err := f.s.DiscardWorkspace(f.dir, f.id, false)

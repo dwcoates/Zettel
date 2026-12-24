@@ -73,6 +73,15 @@ func createIn(t *testing.T, dir, name string) *os.File {
 	return file
 }
 
+// holdShared takes the shared lock a daemon, or a child that inherited its
+// descriptor, holds on file for as long as it is open.
+func holdShared(t *testing.T, file *os.File) {
+	t.Helper()
+	if err := unix.Flock(int(file.Fd()), unix.LOCK_SH); err != nil {
+		t.Fatalf("hold %s: %v", file.Name(), err)
+	}
+}
+
 // moveTo renames the stdio log to its generation-th generation, as a
 // predecessor's rolls do.
 func (f stdioFixture) moveTo(t *testing.T, generation int) {
