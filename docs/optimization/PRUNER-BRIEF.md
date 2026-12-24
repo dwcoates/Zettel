@@ -36,14 +36,17 @@ reader could not find the rule there.
 
 A name or a comment that sounds important is no reason. What it checks is.
 
-Then look past the proposals. A table may hold rows that differ in nothing the
-code branches on. Propose those in your answer with the branch each one repeats,
-and remove none: the measurement did not cover them.
+Then read the rows the report proposes, under "Removable rows of kept tests". A
+row stands for an input. Keep it when it is the only one of its kind: another
+branch, a boundary, an encoding, an odd line, a dated regression. Remove it when
+the code cannot tell its input from that of a row that stays. Where the report
+kept a table whole, remove none of its rows.
 
 ## Remove
 
 1. List the tests that go, one per line, in a file.
 2. In `testrun/`: `go run . redundancy prune -dir PACKAGE -delete FILE`.
+   Remove the rows by hand.
 3. Read the whole diff. Remove what only the gone tests needed and the tool does
    not touch: a comment heading them, a file in `testdata`. Restore anything that
    should not have gone.
@@ -51,10 +54,10 @@ and remove none: the measurement did not cover them.
    `zettel test run -go PACKAGE`.
 5. Search the repository for the names of the tests that went, and correct any
    comment or document naming one.
-6. One commit a package, saying how many tests and lines went and that each
+6. One commit a package, saying how many tests, rows and lines went and that each
    fault they caught is caught by a kept test.
 
 ## Answer
 
-One line a package: tests and lines gone, tests proposed and kept, and why each
+One line a package: tests, rows and lines gone, tests proposed and kept, and why each
 was kept. Nothing about how you worked.

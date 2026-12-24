@@ -230,11 +230,11 @@ func (c *choice) control(ctx context.Context, t int) error {
 // repeat bars f's proof if its test does not catch f every time.
 func (c *choice) repeat(ctx context.Context, f *FaultResult) error {
 	for range repeats {
-		catches, _, err := c.m.alone(ctx, c.p, f.ID, f.Proof.Test, f.Proof.Hang)
+		one, err := c.m.alone(ctx, c.p, f.ID, f.Proof.Test, f.Proof.Hang)
 		if err != nil {
 			return err
 		}
-		if !catches {
+		if !one.catches {
 			c.mu.Lock()
 			defer c.mu.Unlock()
 			c.barred[catch{f.ID, f.Proof.Test}] = true
@@ -371,19 +371,19 @@ func (c *choice) search(ctx context.Context, f *FaultResult, stalls bool, togeth
 func (c *choice) ask(ctx context.Context, f *FaultResult, tests []int, stalls bool, caught func(t int) bool) (*Proof, error) {
 	var weak *Proof
 	for _, t := range tests {
-		catches, refused, err := c.m.alone(ctx, c.p, f.ID, t, stalls)
+		one, err := c.m.alone(ctx, c.p, f.ID, t, stalls)
 		seen := caught(t)
-		if catches && !seen && err == nil {
+		if one.catches && !seen && err == nil {
 			seen = true
-			catches, refused, err = c.m.alone(ctx, c.p, f.ID, t, stalls)
+			one, err = c.m.alone(ctx, c.p, f.ID, t, stalls)
 		}
 		switch {
 		case err != nil:
 			return nil, err
-		case catches && !refused:
-			return &Proof{Test: t, Hang: stalls}, nil
-		case catches:
-			weak = cmp.Or(weak, &Proof{Test: t, Hang: stalls, Weak: true})
+		case one.catches && !one.refused:
+			return &Proof{Test: t, Hang: stalls, Leaves: one.leaves}, nil
+		case one.catches:
+			weak = cmp.Or(weak, &Proof{Test: t, Hang: stalls, Weak: true, Leaves: one.leaves})
 		case seen:
 			c.slip(t)
 		}
@@ -391,14 +391,22 @@ func (c *choice) ask(ctx context.Context, f *FaultResult, tests []int, stalls bo
 	return weak, nil
 }
 
-// alone says test t, the only one of its process, catches the fault, and
-// whether the fence refused it something. A hang counts only for a fault
-// nothing fails under, and past a longer bound than any other run's.
-func (m *Measurer) alone(ctx context.Context, p *Pack, id, t int, stalls bool) (catches, refused bool, err error) {
+// solo is what one test did under a fault, the only one of its process.
+type solo struct {
+	// catches says it caught the fault, and refused that the fence refused it
+	// something.
+	catches, refused bool
+	// leaves are its failing subtests, none for a hang.
+	leaves []string
+}
+
+// alone runs test t under the fault. A hang counts only for a fault nothing
+// fails under, and past a longer bound than any other run's.
+func (m *Measurer) alone(ctx context.Context, p *Pack, id, t int, stalls bool) (solo, error) {
 	patience := 1
 	if stalls {
 		patience = hangPatience
 	}
 	v, err := m.try(ctx, p, []int{id}, []int{t}, time.Duration(patience))
-	return len(v.killers) > 0 || stalls && len(v.hung) > 0, v.refused, err
+	return solo{catches: len(v.killers) > 0 || stalls && len(v.hung) > 0, refused: v.refused, leaves: v.killers[t]}, err
 }

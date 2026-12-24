@@ -21,7 +21,6 @@ import (
 	"strings"
 	"time"
 
-	"zettel/testrun/internal/gotest"
 	"zettel/testrun/internal/redundancy"
 	"zettel/testrun/internal/redundancy/gofault"
 	"zettel/testrun/internal/redundancy/measure"
@@ -535,7 +534,7 @@ func (m *measurer) testEnv(p *pack, extra ...string) []string {
 }
 
 func (m *measurer) runTests(ctx context.Context, p *pack, names []string, timeout time.Duration, env ...string) (proc.Result, reading, error) {
-	return m.runMatching(ctx, p, gotest.TopPattern(names), timeout, env...)
+	return m.runMatching(ctx, p, pattern(names), timeout, env...)
 }
 
 // adapter runs one package's tests for the measurement.
@@ -548,7 +547,7 @@ func faulted(ids []int) string { return gofault.EnvMutant + "=" + measure.JoinID
 
 // Process names a process by its arguments, the faults among them.
 func (a adapter) Process(ids []int, names []string, timeout time.Duration) string {
-	return measure.ProcessName(testArgs(gotest.TopPattern(names), timeout), faulted(ids))
+	return measure.ProcessName(testArgs(pattern(names), timeout), faulted(ids))
 }
 
 func (a adapter) Run(ctx context.Context, ids []int, names []string, timeout time.Duration) (measure.Ending, error) {
@@ -607,46 +606,53 @@ func (a adapter) Lay(ctx context.Context) ([]*measure.Candidate, error) {
 }
 
 // Trace runs one test, or none, in a process that writes what it reached.
-func (a adapter) Trace(ctx context.Context, test string) (_ measure.Traced, err error) {
+func (a adapter) Trace(ctx context.Context, test string) (measure.Traced, error) {
+	which := noTest
+	if test != "" {
+		which = pattern([]string{test})
+	}
+	t, _, err := a.trace(ctx, test, which)
+	return t, err
+}
+
+// trace runs what the pattern matches of the test, or of none where test is
+// "", in a process that writes what it reached.
+func (a adapter) trace(ctx context.Context, test, which string) (_ measure.Traced, _ reading, err error) {
 	m, p, n := a.m, a.p, len(a.m.Faults)
 	t := measure.Traced{Reached: redundancy.NewIndexSet(n), Changed: redundancy.NewIndexSet(n)}
-	pattern := noTest
-	if test != "" {
-		pattern = gotest.TopPattern([]string{test})
-	}
 	if err := os.MkdirAll(TraceDir(m.cfg.Scratch), 0o755); err != nil {
-		return t, err
+		return t, reading{}, err
 	}
 	dir, err := os.MkdirTemp(TraceDir(m.cfg.Scratch), "run-")
 	if err != nil {
-		return t, err
+		return t, reading{}, err
 	}
 	defer func() { err = errors.Join(err, os.RemoveAll(dir)) }()
-	res, rd, err := m.runMatching(ctx, p, pattern, firstContact, gofault.EnvTrace+"="+dir)
+	res, rd, err := m.runMatching(ctx, p, which, firstContact, gofault.EnvTrace+"="+dir)
 	if err != nil {
-		return t, err
+		return t, rd, err
 	}
 	if test == "" {
 		if err := succeeded("the test binary with no test to run", res, nil); err != nil {
-			return t, err
+			return t, rd, err
 		}
 		_, err := readTraces(dir, n, t)
-		return t, err
+		return t, rd, err
 	}
 	if o := rd.outcomes[test]; o == skipped {
 		t.Unmeasured = "it skips here, so nothing about it is measured"
-		return t, nil
+		return t, rd, nil
 	} else if res.Exit != 0 || o != passed {
 		t.Unmeasured = "it does not pass in the rewritten build with no fault active"
-		m.Log.Infof("redundancy: %s: %s is kept unmeasured: it failed with no fault active:\n%s", p.Name, test, excerpt(res))
-		return t, nil
+		m.Log.Infof("redundancy: %s: %s is kept unmeasured: it failed with no fault active:\n%s", p.Name, which, excerpt(res))
+		return t, rd, nil
 	}
 	t.Cost = rd.elapsed[test]
 	traced, err := readTraces(dir, n, t)
 	if err == nil && !traced {
 		t.Unmeasured = "its process holds none of the rewritten code, so nothing about it is measured"
 	}
-	return t, err
+	return t, rd, err
 }
 
 // noTest is the pattern that matches no test.
