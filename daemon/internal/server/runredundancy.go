@@ -13,7 +13,6 @@ import (
 	zettelv1 "zettel/proto/zettel/v1"
 
 	"zettel/daemon/internal/ctxend"
-	"zettel/daemon/internal/daemonaddr"
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/merge"
 	"zettel/daemon/internal/scriptrunner"
@@ -117,7 +116,7 @@ func (s *server) RunRedundancy(
 func (s *server) answerMeasurementCutByExit(log dlog.Logger, stream *connect.ServerStream[zettelv1.RunRedundancyResponse], dir string) error {
 	if successor := s.deps.SuccessorAddress(); successor != "" {
 		log.Info(opRunRedundancy, "this daemon is exiting for a handover; it stopped a measurement and names its successor", dlog.Context{"dir": dir, "successor": successor})
-		return sendRedundancyError(stream, &zettelv1.RunRedundancyError{Cause: &zettelv1.RunRedundancyError_TransferringAway{TransferringAway: &zettelv1.RunRedundancyTransferringAway{Address: daemonaddr.ClientAddress(s.deps.SharedAddress(), successor)}}})
+		return sendRedundancyError(stream, &zettelv1.RunRedundancyError{Cause: &zettelv1.RunRedundancyError_TransferringAway{TransferringAway: &zettelv1.RunRedundancyTransferringAway{Address: s.successorForClients()}}})
 	}
 	log.Info(opRunRedundancy, "this daemon is stopping; it stopped a measurement before its end", dlog.Context{"dir": dir})
 	return sendRedundancyRunnerFailed(stream, "the daemon stopped before the measurement ended, and no successor serves; run it again once the daemon is back")
