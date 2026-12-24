@@ -68,7 +68,7 @@ each package's setup went:
 
 | Package | CPU-s a run | What was setup |
 | --- | --- | --- |
-| `internal/wsm` | 107, on a loaded host | Migration cases 42 (183 tests), other cases 25 (1,915), cases on a file 15, mostly fresh schemas |
+| `internal/wsm` | 107 on a loaded host, 83 of it inside tests | Migration cases 42 (183 tests), other cases 25 (1,915), cases on a file 15, mostly fresh schemas |
 | `internal/merge` | 21 | A state database opened by each of about 1,000 harnesses, and none closed |
 | `internal/server` | 9.5 | None found: no state database, 1,708 tests at 5 to 6 ms, each serving real handlers |
 | `cmd/zettel` | 8.8 | About 15 boot tests at 0.3 each, a fresh schema (item 1) |
