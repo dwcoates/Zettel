@@ -474,23 +474,68 @@ func TestAFailureUnderAFailedDirectoryStands(t *testing.T) {
 	}
 }
 
-func TestALinkThatCannotBeFollowedLeadsWhereItLastLed(t *testing.T) {
-	// Arrange: a spool linked to an agent's transcript, whose directory then
-	// refuses to be searched.
-	d, base, _, _ := fixture(t, append(slices.Clone(everyShape), uidParentSpools...)...)
-	linkSpool("a1")(t, base)
-	watch(d)
-	before := d.Scan()
-	locked := filepath.Join(base, "config-a/projects/proj/sess-1/subagents")
-	must(t, os.Chmod(locked, 0))
-	t.Cleanup(func() { must(t, os.Chmod(locked, 0o755)) })
+// TestAFailureBehindALinkStandsWhileTheLinkCannotBeAskedAbout: the directory a
+// link leads to lies nowhere under the directory that holds the link.
+func TestAFailureBehindALinkStandsWhileTheLinkCannotBeAskedAbout(t *testing.T) {
+	// Arrange: the linked directory fails, and then the link's own does.
+	d, base, _, logs := fixture(t, "config-a/projects/proj/sess-1.jsonl", "away/subagents/agent-x.jsonl")
+	link(t, filepath.Join(base, "away"), filepath.Join(base, "config-a/projects/proj/sess-link"))
+	disk := watch(d)
+	away := Normalize(filepath.Join(base, "away"))
+	project := Normalize(filepath.Join(base, "config-a/projects/proj"))
+	disk.RefuseStat[away] = syscall.EACCES
+	d.Scan()
+	disk.RefuseStat[project] = syscall.EACCES
+	d.Scan()
+	delete(disk.RefuseStat, project)
 
 	// Act.
-	during := d.Scan()
+	d.Scan()
 
-	// Assert: a link resolved to its own path would be one target more.
-	if !reflect.DeepEqual(pathsOf(during), pathsOf(before)) {
-		t.Fatalf("while the target cannot be examined the scan answered %v, want %v", pathsOf(during), pathsOf(before))
+	// Assert: each was stated once, and only the project's ended.
+	records := parseLogLines(t, *logs)
+	if got := opsAt(records, "discover-scan", "warn"); len(got) != 2 {
+		t.Fatalf("two unreadable directories were stated %d time(s), want once each", len(got))
+	}
+	if ended := requireOnceIn(t, records, "discover-scan", "info"); ctxString(t, ended, "path") != project {
+		t.Fatalf("the failure of %q ended, want %q's", ctxString(t, ended, "path"), project)
+	}
+}
+
+func TestALinkThatCannotBeFollowedLeadsWhereItLastLed(t *testing.T) {
+	tests := []struct {
+		name string
+		// at is the link, and target what it leads to.
+		at, target string
+	}{
+		{name: "a spool", at: "spool/claude-501/slug/run-1/tasks/aa1.output", target: "config-a/projects/proj/sess-1/subagents/agent-a1.jsonl"},
+		{name: "a session directory", at: "config-a/projects/proj/sess-link", target: "config-b/projects/proj/sess-3"},
+		{name: "a tree's root", at: "config-a/projects", target: "config-b/projects"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange.
+			d, base, _, _ := fixture(t, append(slices.Clone(everyShape), uidParentSpools...)...)
+			at := filepath.Join(base, tt.at)
+			must(t, os.RemoveAll(at))
+			link(t, filepath.Join(base, tt.target), at)
+			disk := watch(d)
+			before := d.Scan()
+			refused := filepath.Join(Normalize(filepath.Dir(at)), filepath.Base(at))
+			disk.RefuseFollow[refused] = syscall.EACCES
+			disk.Forget()
+
+			// Act.
+			during := d.Scan()
+
+			// Assert.
+			if !slices.Contains(disk.Followed, refused) {
+				t.Fatalf("the scan followed %v, not %s, so nothing was refused", disk.Followed, refused)
+			}
+			if !reflect.DeepEqual(during, before) {
+				t.Fatalf("while the link cannot be followed the scan answered %v, want %v", pathsOf(during), pathsOf(before))
+			}
+		})
 	}
 }
 
@@ -538,7 +583,7 @@ func TestOnlyTheUIDDirsOfTheSpoolRootAreTouched(t *testing.T) {
 
 	// Assert.
 	other := filepath.Join(Normalize(spool), "elsewhere")
-	for _, path := range slices.Concat(disk.Statted, disk.Listed) {
+	for _, path := range slices.Concat(disk.Statted, disk.Listed, disk.Followed) {
 		if strings.HasPrefix(path, other) {
 			t.Fatalf("the scan touched %s, an entry of the spool root that is no uid dir", path)
 		}
@@ -562,13 +607,16 @@ func TestASpawningCallIsReadAgainOnlyWhenItsEvidenceChanges(t *testing.T) {
 		calls  []string
 		change func(*testing.T, string)
 		again  bool
+		// names is the call the second pass names, when the case is about it.
+		names string
 	}{
 		{name: "an unchanged answer", calls: []string{"toolu_skill"}, change: func(*testing.T, string) {}},
 		{name: "an unchanged refusal", calls: []string{"toolu_a", "toolu_b"}, change: func(*testing.T, string) {}},
 		{name: "a parent that grew", calls: []string{"toolu_skill"}, change: appendTo(sess + ".jsonl"), again: true},
 		{name: "a transcript that grew", calls: []string{"toolu_skill"}, change: appendTo(sess + "/subagents/agent-abc.jsonl"), again: true},
 		{
-			name: "a sibling's new meta", calls: []string{"toolu_agent-def", "toolu_skill"}, again: true,
+			// The sibling claims one of the two calls, which leaves the other.
+			name: "a sibling's new meta", calls: []string{"toolu_def", "toolu_skill"}, again: true, names: "toolu_skill",
 			change: func(t *testing.T, base string) { write(t, filepath.Join(base, sess, "subagents/agent-def.meta.json")) },
 		},
 		{
@@ -589,9 +637,12 @@ func TestASpawningCallIsReadAgainOnlyWhenItsEvidenceChanges(t *testing.T) {
 			tt.change(t, base)
 
 			// Act.
-			d.Scan()
+			got := d.Scan()
 
 			// Assert.
+			if call := find(t, got, "agent-abc.jsonl").AgentID; tt.names != "" && call != tt.names {
+				t.Fatalf("the transcript is attributed to %q, want %q", call, tt.names)
+			}
 			if again := slices.Contains(disk.Read, Normalize(filepath.Join(base, sess+".jsonl"))); again != tt.again {
 				t.Fatalf("the parent transcript was read again = %t, want %t (read %v)", again, tt.again, disk.Read)
 			}

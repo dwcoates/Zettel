@@ -8,6 +8,7 @@ import (
 	"errors"
 	"io/fs"
 	"os"
+	"path/filepath"
 	"slices"
 	"syscall"
 )
@@ -24,6 +25,9 @@ type FS interface {
 	ReadNames(path string) ([]string, error)
 	ReadFile(path string) ([]byte, error)
 	Open(path string) (fs.File, error)
+	// EvalSymlinks answers the path with every symlink on it resolved, as
+	// filepath.EvalSymlinks does.
+	EvalSymlinks(path string) (string, error)
 }
 
 // OS answers from the machine's own filesystem.
@@ -33,6 +37,7 @@ func (OS) Stat(path string) (fs.FileInfo, error)      { return os.Stat(path) }
 func (OS) ReadDir(path string) ([]fs.DirEntry, error) { return os.ReadDir(path) }
 func (OS) ReadFile(path string) ([]byte, error)       { return os.ReadFile(path) }
 func (OS) Open(path string) (fs.File, error)          { return os.Open(path) }
+func (OS) EvalSymlinks(path string) (string, error)   { return filepath.EvalSymlinks(path) }
 
 func (OS) ReadNames(path string) ([]string, error) {
 	dir, err := os.Open(path)

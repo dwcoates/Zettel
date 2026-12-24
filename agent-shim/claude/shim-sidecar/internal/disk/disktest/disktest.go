@@ -16,11 +16,12 @@ import (
 // use, as its subjects are not.
 type Watched struct {
 	// Statted, Listed and Read are the paths asked about, in order, since the
-	// last Forget. Read holds a file opened as well as one read whole.
-	Statted, Listed, Read []string
-	// RefuseStat, RefuseList and RefuseRead answer a path's question with this
-	// error instead.
-	RefuseStat, RefuseList, RefuseRead map[string]error
+	// last Forget. Read holds a file opened as well as one read whole, and
+	// Followed the paths whose symlinks were resolved.
+	Statted, Listed, Read, Followed []string
+	// RefuseStat, RefuseList, RefuseRead and RefuseFollow answer a path's
+	// question with this error instead.
+	RefuseStat, RefuseList, RefuseRead, RefuseFollow map[string]error
 	// Frozen answers a path's Stat with this instead of the disk's own.
 	Frozen map[string]fs.FileInfo
 
@@ -30,7 +31,7 @@ type Watched struct {
 // Watch is a Watched that refuses nothing.
 func Watch() *Watched {
 	return &Watched{
-		RefuseStat: map[string]error{}, RefuseList: map[string]error{}, RefuseRead: map[string]error{},
+		RefuseStat: map[string]error{}, RefuseList: map[string]error{}, RefuseRead: map[string]error{}, RefuseFollow: map[string]error{},
 		Frozen: map[string]fs.FileInfo{},
 	}
 }
@@ -53,7 +54,7 @@ func (w *Watched) Freeze(t testing.TB, path string) func() time.Time {
 }
 
 // Forget starts the counts again.
-func (w *Watched) Forget() { w.Statted, w.Listed, w.Read = nil, nil, nil }
+func (w *Watched) Forget() { w.Statted, w.Listed, w.Read, w.Followed = nil, nil, nil, nil }
 
 func (w *Watched) Stat(path string) (fs.FileInfo, error) {
 	w.Statted = append(w.Statted, path)
@@ -96,6 +97,14 @@ func (w *Watched) Open(path string) (fs.File, error) {
 		return nil, err
 	}
 	return w.real.Open(path)
+}
+
+func (w *Watched) EvalSymlinks(path string) (string, error) {
+	w.Followed = append(w.Followed, path)
+	if err := refusal(w.RefuseFollow, "lstat", path); err != nil {
+		return "", err
+	}
+	return w.real.EvalSymlinks(path)
 }
 
 // refusal is the error the operating system would have answered.

@@ -230,7 +230,7 @@ type walk struct {
 // enter walks one tree from its root, whose own path may run through a
 // symlink and so is resolved on every pass.
 func (w *walk) enter(root *dirNode, path string) {
-	if resolved := Normalize(path); resolved != root.path {
+	if resolved := w.follow(path, root.path); resolved != root.path {
 		root.become(resolved)
 	}
 	w.visit(root, false)
@@ -256,6 +256,7 @@ func (w *walk) visit(node *dirNode, remembered bool) {
 		remembered = !readable
 	}
 	if remembered {
+		w.d.keepScanFailure(node.path)
 		for _, file := range node.files {
 			w.found[file.shape] = append(w.found[file.shape], found{file: file, remembered: true})
 		}
@@ -300,24 +301,30 @@ func (w *walk) visit(node *dirNode, remembered bool) {
 // an entry that is not a symlink, and resolved again for one that may be.
 func (w *walk) pathOf(node *dirNode, name, known string, link bool) string {
 	if link {
-		at := filepath.Join(node.path, name)
-		resolved, err := filepath.EvalSymlinks(at)
-		if err == nil {
-			return resolved
-		}
-		// A LINK THE PROCESS COULD NOT FOLLOW still leads where it last led.
-		// One that dangles, or that loops (which names no path), leads nowhere,
-		// and is known by its own path.
-		var refused *fs.PathError
-		if known != "" && errors.As(err, &refused) && !disk.Gone(err) {
-			return known
-		}
-		return Normalize(at)
+		return w.follow(filepath.Join(node.path, name), known)
 	}
 	if known != "" {
 		return known
 	}
 	return filepath.Join(node.path, name)
+}
+
+// follow resolves every symlink on a path, whose last answer was known (empty
+// when there was none).
+//
+// A PATH THE PROCESS COULD NOT FOLLOW still leads where it last led. One that
+// dangles, or that loops (which names no path), leads nowhere, and is known by
+// its own path.
+func (w *walk) follow(path, known string) string {
+	resolved, err := w.d.files.EvalSymlinks(path)
+	if err == nil {
+		return resolved
+	}
+	var refused *fs.PathError
+	if known != "" && errors.As(err, &refused) && !disk.Gone(err) {
+		return known
+	}
+	return Normalize(path)
 }
 
 // refresh stats one directory and lists it again when its stamp moved or its
@@ -464,24 +471,22 @@ func (d *Discoverer) endScanFailure(dir, why string) {
 		Log("the directory a full scan could not read no longer fails: {why}", logging.Values{"why": why})
 }
 
-// endGoneScanFailures ends, after a pass, the failure of every directory the
-// pass no longer met: it is gone, or a directory above it is, or a symlink to
-// it points elsewhere. One that lies under a directory that failed in this pass
-// was not asked about, so its failure stands.
-func (d *Discoverer) endGoneScanFailures() {
-	for dir, failure := range d.scanFailures {
-		if failure.pass != d.pass && !d.underFailed(dir) {
-			d.endScanFailure(dir, "it is no longer in the tree")
-		}
+// keepScanFailure keeps the stated failure of a directory this pass met but did
+// not ask about, because it lies under one that could not be read.
+func (d *Discoverer) keepScanFailure(dir string) {
+	if failure, failed := d.scanFailures[dir]; failed {
+		failure.pass = d.pass
+		d.scanFailures[dir] = failure
 	}
 }
 
-// underFailed reports whether a directory above dir failed in this pass.
-func (d *Discoverer) underFailed(dir string) bool {
-	for parent := filepath.Dir(dir); parent != dir; dir, parent = parent, filepath.Dir(parent) {
-		if failure, failed := d.scanFailures[parent]; failed && failure.pass == d.pass {
-			return true
+// endGoneScanFailures ends, after a pass, the failure of every directory the
+// pass did not meet: it is gone, or a directory above it is, or a symlink to it
+// points elsewhere.
+func (d *Discoverer) endGoneScanFailures() {
+	for dir, failure := range d.scanFailures {
+		if failure.pass != d.pass {
+			d.endScanFailure(dir, "it is no longer in the tree")
 		}
 	}
-	return false
 }

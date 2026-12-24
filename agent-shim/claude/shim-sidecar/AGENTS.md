@@ -491,8 +491,8 @@ every directory's listing and lists a directory again only when its stamp moved.
   `zettel_sidecar_scan_directories_total` and `zettel_sidecar_read_bytes_total`
   (`/zettel-metrics` CATALOG.md). A `listed` count near the `statted` one says
   listings are not being kept.
-- Every question goes through `internal/disk`, so a suite counts them
-  (`disktest.Watched`) instead of timing them. The globs live on in
+- Every question a kept answer turns on goes through `internal/disk`, so a suite
+  counts them (`disktest.Watched`) instead of timing them. The globs live on in
   `tree_test.go` as the oracle of what a scan answers.
 
 WHY THE PROBE EXISTS. Discovery ran only on the rescan tick, so a transcript the
