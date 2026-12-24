@@ -8,6 +8,7 @@ import (
 	zettelv1 "zettel/proto/zettel/v1"
 
 	"zettel/daemon/integration/harness"
+	"zettel/daemon/internal/daemonpeers"
 
 	"connectrpc.com/connect"
 )
@@ -58,6 +59,18 @@ func TestAHandoverOnASharedAddressIsReachedOnlyThroughThatAddress(t *testing.T) 
 	if got := announced.GetAddress(); got != holder.Address {
 		t.Fatalf("the stand-down named %q, want the shared address %q", got, holder.Address)
 	}
+
+	// Assert: the successor knew Emacs before the handover was announced.
+	stood := d.AwaitRunLogRecordFromAnyProcess("the successor standing the relayed editor", func(r harness.LogRecord) bool {
+		return r.PID != d.PID() && r.Operation == "daemon.server.relay_editor" &&
+			r.Message == "the editor stands here through the daemon holding its stream"
+	})
+	announcement := d.AwaitUnscopedRunLogRecord("the incumbent's announcement", func(r harness.LogRecord) bool {
+		return r.PID == d.PID() && r.Message == "announced the stand-down and snapshotted the expected participants"
+	})
+	if stood.Timestamp > announcement.Timestamp {
+		t.Fatalf("the successor stood the editor at %s, want it before the announcement at %s", stood.Timestamp, announcement.Timestamp)
+	}
 	harness.AwaitView(t, d.Ctx(), host, "transferred", func(r *zettelv1.WatchHostWorkspaceResponse) bool {
 		return r.GetTransferred() != nil
 	})
@@ -95,6 +108,18 @@ func TestAHandoverOnASharedAddressIsReachedOnlyThroughThatAddress(t *testing.T) 
 	if err != nil || reach.Msg.GetSuccess() == nil {
 		t.Fatalf("ReportRecencyReach through the shared address = (%v, %v), want the successor to take it", reach, err)
 	}
+
+	// Assert: what the incumbent has for Emacs reaches it on its new stream.
+	// The call is marked, so the incumbent answers it itself.
+	request := connect.NewRequest(&zettelv1.RequestAddRepositoryRequest{})
+	request.Header().Set(daemonpeers.ForwardedHeader, "1")
+	asked, err := d.PrivateClient().RequestAddRepository(d.Ctx(), request)
+	if err != nil || asked.Msg.GetSuccess() == nil {
+		t.Fatalf("RequestAddRepository on the incumbent = (%v, %v), want it to have an Emacs to ask", asked, err)
+	}
+	harness.AwaitView(t, d.Ctx(), moved, "the incumbent's request to add a repository", func(r *zettelv1.WatchDaemonResponse) bool {
+		return r.GetAddRepositoryRequested() != nil
+	})
 
 	// Act: the host adopts through the shared address (the workspace has no
 	// page, so the host is its one participant); the incumbent forwards it
