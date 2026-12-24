@@ -231,12 +231,26 @@ Only the log line differs; it is kept so the record still distinguishes a
 cold connect from a recovery.")
 
 (defvar zettel-workspace-link--shared-handover nil
-  "Non-nil from a stand-down announcement naming the primary\='s own address.
-The daemons share one address through their socket holder, so no second
-link is dialed while the incumbent serves: its calls for a transferred
-workspace are forwarded to the successor.  When the primary\='s stream
-ends, the same address is dialed as the successor, and the daemon that
-accepts it next is promoted (`zettel-workspace-link--shared-reconnect').")
+  "The connection a stand-down announced its own address on, or nil.
+The daemons share one address through their socket holder, so the
+announcement alone dials nothing: until the outgoing daemon yields, the
+same address still reaches it.  Its `successor_accepting' says when the
+successor accepts there, and Emacs dials it then
+\(`zettel-workspace-link--successor-accepting').  An outgoing daemon whose
+stream ends before it said so is redialed on its end instead
+\(`zettel-workspace-link--shared-reconnect').  It names the connection, not
+the fact alone, so an announcement read on one daemon is never taken for
+the next daemon\='s.")
+
+(defvar zettel-workspace-link--successor-owed nil
+  "The connection whose daemon accepts no more at its address, or nil.
+Another daemon accepts there: the outgoing one said so, or its stream
+ended.  While it is the primary Emacs owes itself a link to that daemon,
+and `zettel-workspace-link--successor-tick' watches over the dial until one
+is accepted.")
+
+(defvar zettel-workspace-link--successor-timer nil
+  "The pending `zettel-workspace-link--successor-tick' timer, or nil.")
 
 (defvar zettel-workspace-link--pending-successor nil
   "A successor connection whose `WatchDaemon' is not ACCEPTED yet, or nil.
@@ -422,6 +436,18 @@ which is routinely BEFORE this Emacs has read the announcement, let alone
 been accepted by the successor — so a transfer that lands in this window
 has to WAIT for the acceptance rather than be reported as a breach."
   (and zettel-workspace-link--pending-successor t))
+
+(defun zettel-workspace-link-handing-over-p ()
+  "Return non-nil while a promotion of the primary\='s successor is coming.
+The primary announced a stand-down at its own address, or a successor is
+dialed or accepted.  A stream moved onto the primary now would be moved
+again by the promotion; with no handover the primary is the connection
+that stays."
+  (and zettel-workspace-link--primary
+       (or (eq zettel-workspace-link--shared-handover zettel-workspace-link--primary)
+           zettel-workspace-link--successor
+           zettel-workspace-link--pending-successor)
+       t))
 
 (defun zettel-workspace-link-up-p ()
   "Return non-nil when a live primary connection stands."
@@ -644,6 +670,7 @@ ON-CLOSE runs with `(:cancelled)', which this file treats as normal."
                     :primary (if zettel-workspace-link--primary "t" "nil")
                     :successor (if zettel-workspace-link--successor "t" "nil"))
   (zettel-workspace-link--cancel-reconnect)
+  (zettel-workspace-link--cancel-successor-tick)
   (let ((conns (delq nil (list zettel-workspace-link--primary
                                zettel-workspace-link--pending
                                zettel-workspace-link--successor
@@ -662,6 +689,7 @@ ON-CLOSE runs with `(:cancelled)', which this file treats as normal."
           zettel-workspace-link--ending-conn nil
           zettel-workspace-link--primary-ended nil
           zettel-workspace-link--shared-handover nil
+          zettel-workspace-link--successor-owed nil
           zettel-workspace-link-drain nil)
     (clrhash zettel-workspace-link--verdicts)
     (dolist (conn conns) (zettel-workspace-connect-close conn)))
@@ -797,6 +825,11 @@ the reconnect hooks would re-register a fleet that is already registered."
           zettel-workspace-link--promotions (1+ zettel-workspace-link--promotions))
     (when (eq zettel-workspace-link--ending-conn old)
       (setq zettel-workspace-link--ending-conn nil))
+    (when (eq zettel-workspace-link--shared-handover old)
+      (setq zettel-workspace-link--shared-handover nil))
+    (when (eq zettel-workspace-link--successor-owed old)
+      (setq zettel-workspace-link--successor-owed nil))
+    (zettel-workspace-link--cancel-successor-tick)
     (zettel-workspace--info '(:zettel-workspace-central "the resident daemon link spans workspaces") "elisp.link.successor-promoted address={address}"
                       :address (prin1-to-string (zettel-workspace-connect-connection-address zettel-workspace-link--primary)))
     ;; BEFORE the close, and BEFORE any consumer sees the old connection
@@ -806,7 +839,11 @@ the reconnect hooks would re-register a fleet that is already registered."
     ;; re-registered, only re-subscribed.
     (zettel-workspace-link--run-hook 'zettel-workspace-link-promote-functions
                                old zettel-workspace-link--primary)
-    (when old (zettel-workspace-connect-close old))))
+    (when old (zettel-workspace-connect-close old))
+    ;; The promoted daemon yielded too while the old one was still leaving:
+    ;; it is the primary now, so its own successor is owed from here.
+    (when (zettel-workspace-link--successor-owed-p)
+      (zettel-workspace-link--dial-owed-successor))))
 
 (defun zettel-workspace-link--complete-handover (outcome)
   "Complete the handover: the old primary\='s stream ended with OUTCOME.
@@ -868,8 +905,11 @@ leave to a reload."
         (zettel-workspace-connect-close conn))
       ;; The old daemon's stream had already ended, waiting on this
       ;; acceptance to complete the handover: with no successor to promote,
-      ;; that end is the link going down after all.
-      (when zettel-workspace-link--primary-ended
+      ;; that end is the link going down after all.  While it still stands,
+      ;; the successor it owes is dialed again.
+      (if (not zettel-workspace-link--primary-ended)
+          (when (zettel-workspace-link--successor-owed-p)
+            (zettel-workspace-link--arm-successor-tick))
         (zettel-workspace--info '(:zettel-workspace-central "the resident daemon link spans workspaces") "elisp.link.handover-abandoned primary-outcome={primary_outcome}"
                           :primary_outcome (prin1-to-string zettel-workspace-link--primary-ended))
         (zettel-workspace-link--primary-ended-down zettel-workspace-link--primary
@@ -887,7 +927,9 @@ leave to a reload."
         (if (eq kind :cancelled)
             (zettel-workspace--info '(:zettel-workspace-central "the resident daemon link spans workspaces") "elisp.link.successor-stream-cancelled")
           (zettel-workspace--error '(:zettel-workspace-central "the resident daemon link spans workspaces") "elisp.link.successor-stream-lost outcome={outcome}" :outcome (prin1-to-string outcome))
-          (zettel-workspace-connect-close successor))))
+          (zettel-workspace-connect-close successor)))
+      (when (zettel-workspace-link--successor-owed-p)
+        (zettel-workspace-link--arm-successor-tick)))
      ((not (eq conn zettel-workspace-link--primary))
       (zettel-workspace--info '(:zettel-workspace-central "the resident daemon link spans workspaces") "elisp.link.stale-stream-close address={address} outcome={outcome}"
                       :address (prin1-to-string (zettel-workspace-connect-connection-address conn)) :outcome (prin1-to-string outcome)))
@@ -909,7 +951,8 @@ leave to a reload."
                         :address (prin1-to-string (zettel-workspace-connect-connection-address conn))
                         :successor (prin1-to-string (zettel-workspace-connect-connection-address zettel-workspace-link--pending-successor))
                         :outcome (prin1-to-string outcome)))
-     (zettel-workspace-link--shared-handover
+     ((or (eq conn zettel-workspace-link--shared-handover)
+          (eq conn zettel-workspace-link--successor-owed))
       (zettel-workspace-link--shared-reconnect conn outcome))
      (t (zettel-workspace-link--primary-ended-down conn outcome))))
 
@@ -920,11 +963,86 @@ takes the boot claim accepts it, and that acceptance completes the
 handover with OUTCOME as a promotion, which re-attaches every workspace
 still on CONN (`zettel-workspace-host-on-link-promote').  Nothing goes down."
   (let ((address (zettel-workspace-connect-connection-address conn)))
-    (setq zettel-workspace-link--shared-handover nil
+    (setq zettel-workspace-link--successor-owed conn
           zettel-workspace-link--primary-ended outcome)
     (zettel-workspace--info '(:zettel-workspace-central "the resident daemon link spans workspaces") "elisp.link.shared-handover-redial address={address} outcome={outcome}"
                       :address (prin1-to-string address) :outcome (prin1-to-string outcome))
-    (zettel-workspace-link--dial-successor conn address nil)))
+    (zettel-workspace-link--dial-owed-successor)))
+
+(defun zettel-workspace-link--successor-accepting (conn)
+  "Dial the daemon that accepts at CONN\='s address now: CONN\='s own yielded.
+The dial reaches the successor and never CONN\='s daemon, which accepts
+nothing more there.  CONN\='s stream stands until the successor has
+accepted this one, so Emacs is never without a daemon, and a daemon that
+knows Emacs through the other ends CONN\='s stream itself.  A successor
+that yields before its own promotion is dialed over once it is promoted
+\(`zettel-workspace-link--promote-successor')."
+  (if (not (or (eq conn zettel-workspace-link--primary)
+               (eq conn zettel-workspace-link--successor)))
+      (zettel-workspace--error '(:zettel-workspace-central "the resident daemon link spans workspaces")
+                         "elisp.link.successor-accepting-off-link address={address}"
+                         :address (prin1-to-string (zettel-workspace-connect-connection-address conn)))
+    (setq zettel-workspace-link--successor-owed conn)
+    (zettel-workspace--info '(:zettel-workspace-central "the resident daemon link spans workspaces")
+                      "elisp.link.successor-accepting address={address} primary={primary}"
+                      :address (prin1-to-string (zettel-workspace-connect-connection-address conn))
+                      :primary (prin1-to-string (eq conn zettel-workspace-link--primary)))
+    (when (zettel-workspace-link--successor-owed-p)
+      (zettel-workspace-link--dial-owed-successor))))
+
+(defun zettel-workspace-link--successor-owed-p ()
+  "Return non-nil when another daemon accepts at the primary\='s address."
+  (and zettel-workspace-link--primary
+       (eq zettel-workspace-link--successor-owed zettel-workspace-link--primary)))
+
+(defun zettel-workspace-link--dial-owed-successor ()
+  "Dial the primary\='s own address as its successor, and watch over the dial.
+A successor already dialed or accepted is kept: no second one is dialed."
+  (unless (or zettel-workspace-link--successor zettel-workspace-link--pending-successor)
+    (zettel-workspace-link--dial-successor
+     zettel-workspace-link--primary
+     (zettel-workspace-connect-connection-address zettel-workspace-link--primary)
+     nil))
+  (zettel-workspace-link--arm-successor-tick))
+
+(defun zettel-workspace-link--cancel-successor-tick ()
+  "Cancel the pending watch over the successor\='s dial."
+  (when (timerp zettel-workspace-link--successor-timer)
+    (cancel-timer zettel-workspace-link--successor-timer))
+  (setq zettel-workspace-link--successor-timer nil))
+
+(defun zettel-workspace-link--arm-successor-tick ()
+  "Arm `zettel-workspace-link--successor-tick', replacing any timer pending."
+  (zettel-workspace-link--cancel-successor-tick)
+  (setq zettel-workspace-link--successor-timer
+        (run-with-timer zettel-workspace-link-reconnect-max-interval-seconds nil
+                        #'zettel-workspace-link--successor-tick)))
+
+(defun zettel-workspace-link--successor-tick ()
+  "Watch over the successor this link owes: the timer\='s whole body.
+A dial to the shared address waits in the socket holder\='s backlog, so a
+successor that died before it accepted leaves it waiting on nobody, while
+the outgoing daemon accepts nothing either.  The boot claim says which: a
+claim no process holds means no daemon accepts, so the link goes down and
+the reconnect loop starts a daemon, as for any daemon that died.  A claim
+that is held is a daemon to dial, unless a dial already waits on it."
+  (setq zettel-workspace-link--successor-timer nil)
+  (cond
+   ((or (not (zettel-workspace-link--successor-owed-p)) zettel-workspace-link--successor)
+    (zettel-workspace--log '(:zettel-workspace-central "the resident daemon link spans workspaces") "elisp.link.successor-tick-settled"))
+   ((zettel-workspace-link--daemon-gone-p)
+    (let ((primary zettel-workspace-link--primary)
+          (ended zettel-workspace-link--primary-ended))
+      (zettel-workspace--warn '(:zettel-workspace-central "the resident daemon link spans workspaces")
+                        "elisp.link.successor-gone address={address} pending={pending} primary-outcome={primary_outcome}"
+                        :address (prin1-to-string (zettel-workspace-connect-connection-address primary))
+                        :pending (prin1-to-string (and zettel-workspace-link--pending-successor t))
+                        :primary_outcome (prin1-to-string ended))
+      (zettel-workspace-link--drop-standing-successor)
+      (if ended
+          (zettel-workspace-link--primary-ended-down primary ended)
+        (zettel-workspace-link--primary-down primary))))
+   (t (zettel-workspace-link--dial-owed-successor))))
 
 (defun zettel-workspace-link--primary-ended-down (conn outcome)
   "Take the link down because the primary CONN\='s stream ended with OUTCOME.
@@ -949,8 +1067,10 @@ The down hooks run, CONN is closed, and the reconnect loop resolves the
 live daemon afresh.  The caller has already recorded why.  PLANNED
 non-nil says the daemon announced the ending first; the hooks read it as
 `zettel-workspace-link-down-planned'."
-  (setq zettel-workspace-link--shared-handover nil)
-  (setq zettel-workspace-link--primary nil
+  (zettel-workspace-link--cancel-successor-tick)
+  (setq zettel-workspace-link--shared-handover nil
+        zettel-workspace-link--successor-owed nil
+        zettel-workspace-link--primary nil
         zettel-workspace-link--primary-stream nil
         zettel-workspace-link--ending-conn nil
         zettel-workspace-link--primary-ended nil)
@@ -967,6 +1087,8 @@ non-nil says the daemon announced the ending first; the hooks read it as
         (value (plist-get push :value)))
     (pcase arm
       (:shutdown-announced (zettel-workspace-link--shutdown-announced conn value))
+      ;; The daemon yielded its address: another daemon accepts there now.
+      (:successor-accepting (zettel-workspace-link--successor-accepting conn))
       (:drain-scheduled (zettel-workspace-link--drain-scheduled value))
       (:drain-cancelled (zettel-workspace-link--drain-cancelled))
       ;; Workspace-mutation progress rides this daemon-level stream because it
@@ -1199,9 +1321,9 @@ loudly (audit-3 #8), as is any changed address a refusal names (audit-3
     (cond
      ((zettel-workspace-connect-connection-at-p live address)
       ;; THE DAEMONS SHARE ONE ADDRESS when a stand-down names the primary\'s
-      ;; own: the incumbent forwards a transferred workspace\'s calls, and the
-      ;; primary\'s end dials this address afresh (`zettel-workspace-link--shared-reconnect').
-      (when announced (setq zettel-workspace-link--shared-handover t))
+      ;; own: the incumbent forwards a transferred workspace\'s calls, and its
+      ;; `successor_accepting' says when this address reaches the successor.
+      (when announced (setq zettel-workspace-link--shared-handover old))
       (zettel-workspace--info '(:zettel-workspace-central "the resident daemon link spans workspaces") "elisp.link.successor-is-primary address={address} announced={announced}"
                         :address (prin1-to-string address) :announced (prin1-to-string (and announced t))))
      ((and attached (not (zettel-workspace-connect-connection-alive-p attached)))
