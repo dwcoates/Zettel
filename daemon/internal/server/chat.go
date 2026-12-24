@@ -335,6 +335,7 @@ func (s *server) submitThreadQuestion(
 	}
 	cerr := s.encodeSubmitOutcome(subject.Log, resp, outcome)
 	if cerr == nil && resp.GetError() == nil {
+		s.pushPromptEcho(subject.Log, subject.Record.ID, req, outcome)
 		// THE VIEW IS READ AGAIN for the question now in flight. The chat
 		// service logged a failure where it happened; the question itself is
 		// submitted either way, and the next edge reads the view again.

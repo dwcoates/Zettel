@@ -109,6 +109,35 @@ func TestASubmittedPromptsEchoIsHandedToItsPage(t *testing.T) {
 	}
 }
 
+func TestAThreadQuestionsEchoIsHandedToItsPage(t *testing.T) {
+	// Arrange.
+	h := newHarness(t)
+	h.Chat.parent = nodeParent("n1", "")
+	h.Prompts.outcome = prompthandler.Outcome{
+		Recognition: prompthandler.RecognizedNone,
+		Turn:        "turn-7",
+		Disposition: promptqueue.Disposition{Delivered: true},
+	}
+	req := stampedSubmit(1_700_000_000_123)
+	req.Workspace = withThread(h)
+	events := h.Server.(*server).webEventStream(testThreadID)
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	heard := events.Subscribe(ctx)
+
+	// Act.
+	if _, err := h.Client.SubmitPrompt(context.Background(), connect.NewRequest(req)); err != nil {
+		t.Fatalf("SubmitPrompt: %v", err)
+	}
+
+	// Assert: an event sent after the answer comes first when no echo was.
+	events.Emit(&zettelv1.WatchWebWorkspaceResponse{})
+	echo := (<-heard).GetPromptEcho()
+	if echo.GetTurn().GetValue() != "turn-7" || echo.GetSubmittedAtUnixMs() != 1_700_000_000_123 {
+		t.Fatalf("echo = %v, want turn-7 submitted at the stamp", echo)
+	}
+}
+
 func TestAHeldPromptsEchoIsHandedToItsPage(t *testing.T) {
 	// Arrange.
 	h := newHarness(t)
