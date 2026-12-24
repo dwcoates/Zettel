@@ -935,8 +935,8 @@ func TestEveryDrainStepGoesThroughDrainStep(t *testing.T) {
 	byHand := sourcescan.Sites(t, internalMergeDir, "case <-expired.C:")
 
 	// Assert
-	if len(steps) != 4 {
-		t.Fatalf("drainStep is called at %v, want the off-queue judgement, the deploy check, the admissions and the suspended runs", steps)
+	if len(steps) != 5 {
+		t.Fatalf("drainStep is called at %v, want the off-queue judgement, the deploy check, the admissions, the suspended runs and the queue redraws", steps)
 	}
 	// The two left are not steps of that shape: the terminal waits record
 	// every merge left undrained, and the git stop records what it waited.
