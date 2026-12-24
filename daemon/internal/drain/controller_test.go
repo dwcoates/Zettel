@@ -1185,6 +1185,29 @@ func TestNewRefusesAMissingBounceAnswer(t *testing.T) {
 	}
 }
 
+func TestNewRefusesAMissingKeepaliveHold(t *testing.T) {
+	// Arrange & Act
+	_, err := New(Deps{
+		DB:         newHarness(t).db,
+		Stand:      newFakeStand(),
+		Spawns:     newFakeSpawns(),
+		Merges:     &fakeMerges{},
+		Freeness:   newFakeFreeness(),
+		Standing:   func(ids.WorkspaceID) (wsm.Visibility, *sidebar.Fold) { return wsm.UnselectedVisible, nil },
+		Reviving:   newFakeReviving().Reviving,
+		Delivering: func(ids.WorkspaceID) bool { return false },
+		Bouncing:   func(ids.WorkspaceID) bool { return false },
+		Announcer:  &fakeAnnouncer{},
+		Exit:       func(context.Context) error { return nil },
+		Log:        dlog.NewTestSurfaces(),
+	})
+
+	// Assert
+	if err == nil || !strings.Contains(err.Error(), "keep-alive hold") {
+		t.Fatalf("New = %v, want the missing keep-alive hold refused", err)
+	}
+}
+
 // TestCancellingAScheduleRepublishesEveryHostView is the composer's other way
 // back open. The host view's composer arm is composed from the occupancy
 // lease, so every push taken while the schedule's drain hold stood said

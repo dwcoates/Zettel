@@ -626,7 +626,13 @@ type harness struct {
 	delivering func(ws ids.WorkspaceID) bool
 	// bouncing answers Deps.Bouncing: nil answers false.
 	bouncing func(ws ids.WorkspaceID) bool
-	stand    *fakeStand
+	// keepaliveOut is when a keep-alive in flight was sent, nil for none;
+	// keepaliveErr fails its read, and keepaliveHolds counts the parks' holds
+	// standing now.
+	keepaliveOut   *time.Time
+	keepaliveErr   error
+	keepaliveHolds int
+	stand          *fakeStand
 	// remote is the remote-control gate Deps.HoldRemoteControl takes.
 	remote *fakeRemoteGate
 	spawns *fakeSpawns
@@ -699,6 +705,16 @@ func newHarness(t *testing.T, adjust ...func(*Deps)) *harness {
 				return false
 			}
 			return h.bouncing(ws)
+		},
+		HoldKeepalives: func(context.Context, ids.WorkspaceID) (func(), time.Time, error) {
+			if h.keepaliveErr != nil {
+				return nil, time.Time{}, h.keepaliveErr
+			}
+			if h.keepaliveOut != nil {
+				return nil, *h.keepaliveOut, nil
+			}
+			h.keepaliveHolds++
+			return func() { h.keepaliveHolds-- }, time.Time{}, nil
 		},
 		HoldRemoteControl: h.remote.hold,
 		Announcer:         h.announcer,
