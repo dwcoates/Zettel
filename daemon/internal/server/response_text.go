@@ -158,18 +158,29 @@ func (s *server) SelectResponseText(
 	highlighted := req.Msg.GetSelection().GetHighlighted()
 	if highlighted == nil {
 		s.setResponseHighlight(ws, nil)
+		if s.isReleased(ws) {
+			return answer(resp, s.refuse(subject.Log, rpc, resp, s.transferringAway(ws)))
+		}
 		subject.Log.Debug(rpc, "the response highlight was cleared", nil)
 		resp.Result = &zettelv1.SelectResponseTextResponse_Success{Success: &zettelv1.SelectResponseTextSuccess{}}
 		return connect.NewResponse(resp), nil
 	}
 	row := highlighted.GetRow()
-	if _, ok := s.deps.Feed.RevisableFinalResponse(ws, row); !ok {
+	_, revisable := s.deps.Feed.RevisableFinalResponse(ws, row)
+	if revisable {
+		s.setResponseHighlight(ws, &responseHighlight{row: row, words: highlighted.GetWords()})
+	}
+	// A HIGHLIGHT THAT MET THE RELEASE IS THE SUCCESSOR'S, whether the feed had
+	// let the row go already or the highlight was not kept.
+	if s.isReleased(ws) {
+		return answer(resp, s.refuse(subject.Log, rpc, resp, s.transferringAway(ws)))
+	}
+	if !revisable {
 		return answer(resp, s.refuse(subject.Log, rpc, resp, refusal{
 			Arm:    "not_a_final_response",
 			Reason: fmt.Sprintf("the row %q is not a settled final response of this workspace's root feed", row.GetValue()),
 		}))
 	}
-	s.setResponseHighlight(ws, &responseHighlight{row: row, words: highlighted.GetWords()})
 	subject.Log.Debug(rpc, "words of a final response were highlighted; the next prompt revises it", dlog.Context{
 		"row": row.GetValue(), "words": len(highlighted.GetWords()),
 	})

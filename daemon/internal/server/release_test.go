@@ -2,6 +2,7 @@ package server
 
 import (
 	"context"
+	"reflect"
 	"slices"
 	"strings"
 	"testing"
@@ -356,25 +357,11 @@ func TestALateChangeRebuildsNothingForAReleasedWorkspace(t *testing.T) {
 			op: "daemon.server.response_highlight", message: notKept,
 		},
 		{
-			name: "a question about a response",
-			change: func(t *testing.T, h *harness, _ *server) {
-				h.Feed.cards = map[string]feed.CardText{"row-1": {}}
-				if got := ask(t, h, "row-1"); got.GetError().GetTransferringAway() == nil {
-					t.Fatalf("AskAboutResponse = %v, want transferring_away: no question stands here", got)
-				}
-			},
-			op: opResponseQuestion, message: notKept,
-		},
-		{
 			name: "the composer's entries, restated",
 			change: func(_ *testing.T, _ *harness, s *server) {
 				s.restateComposerEntries(context.Background(), testWorkspaceID)
 			},
 			op: opComposerEntries, message: notKept,
-		},
-		{
-			name:   "the composer's entries, reported",
-			change: func(t *testing.T, h *harness, _ *server) { report(t, h, composerReportRequest("1.1", "1.1")) },
 		},
 		{
 			name: "the host view",
@@ -408,6 +395,98 @@ func TestALateChangeRebuildsNothingForAReleasedWorkspace(t *testing.T) {
 			}
 			if tc.op != "" {
 				recordOf(t, log, "DEBUG", tc.op, tc.message)
+			}
+		})
+	}
+}
+
+// TestAViewCallThatMeetsTheReleaseIsTheSuccessors pins each call on a
+// workspace's view that resolved it before its transfer and ran after the
+// release: it is refused with the successor's address, whatever it found, and
+// leaves nothing behind.
+func TestAViewCallThatMeetsTheReleaseIsTheSuccessors(t *testing.T) {
+	ctx := context.Background()
+	row := &frontendv1.FeedId{Value: "row-1"}
+	selectRow := func(h *harness, req *zettelv1.SelectFeedRowRequest) (any, error) {
+		req.Workspace = ref()
+		resp, err := h.Client.SelectFeedRow(ctx, connect.NewRequest(req))
+		if err != nil {
+			return nil, err
+		}
+		return resp.Msg.GetError().GetTransferringAway(), nil
+	}
+	selectText := func(h *harness, state *zettelv1.SelectResponseTextSelection) (any, error) {
+		resp, err := h.Client.SelectResponseText(ctx, connect.NewRequest(&zettelv1.SelectResponseTextRequest{Workspace: ref(), Selection: state}))
+		if err != nil {
+			return nil, err
+		}
+		return resp.Msg.GetError().GetTransferringAway(), nil
+	}
+	highlighted := &zettelv1.SelectResponseTextSelection{State: &zettelv1.SelectResponseTextSelection_Highlighted{
+		Highlighted: &zettelv1.SelectResponseTextHighlighted{Row: row, Words: "the answer"},
+	}}
+	ask := func(h *harness) (any, error) {
+		resp, err := h.Client.AskAboutResponse(ctx, connect.NewRequest(&zettelv1.AskAboutResponseRequest{Workspace: ref(), Row: row}))
+		if err != nil {
+			return nil, err
+		}
+		return resp.Msg.GetError().GetTransferringAway(), nil
+	}
+	cases := []struct {
+		name string
+		call func(h *harness) (any, error)
+	}{
+		{"a step older whose page the feed no longer reads", func(h *harness) (any, error) {
+			h.Feed.loadOlderErr = feed.ErrReleased
+			return selectRow(h, boundaryStep(older))
+		}},
+		{"a click on a row the feed let go", func(h *harness) (any, error) {
+			return selectRow(h, &zettelv1.SelectFeedRowRequest{Move: &zettelv1.SelectFeedRowRequest_Bubble{Bubble: &zettelv1.SelectFeedRowBubble{Row: row}}})
+		}},
+		{"a cleared selection", func(h *harness) (any, error) {
+			return selectRow(h, &zettelv1.SelectFeedRowRequest{Move: &zettelv1.SelectFeedRowRequest_Clear{Clear: &zettelv1.SelectFeedRowClear{}}})
+		}},
+		{"a highlight of a response the feed still answered", func(h *harness) (any, error) {
+			withRevisable(h)
+			return selectText(h, highlighted)
+		}},
+		{"a highlight of a response the feed let go", func(h *harness) (any, error) { return selectText(h, highlighted) }},
+		{"a cleared highlight", func(h *harness) (any, error) {
+			return selectText(h, &zettelv1.SelectResponseTextSelection{State: &zettelv1.SelectResponseTextSelection_Cleared{Cleared: &zettelv1.SelectResponseTextCleared{}}})
+		}},
+		{"a question about a card the feed still answered", func(h *harness) (any, error) {
+			h.Feed.cards = map[string]feed.CardText{"row-1": {}}
+			return ask(h)
+		}},
+		{"a question about a card the feed let go", ask},
+		{"the composer's entries", func(h *harness) (any, error) {
+			resp, err := h.Client.ReportComposerEntries(ctx, connect.NewRequest(composerReportRequest("1.1", "1.1")))
+			if err != nil {
+				return nil, err
+			}
+			return resp.Msg.GetError().GetTransferringAway(), nil
+		}},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			// Arrange.
+			h, log := releasedServer(t)
+
+			// Act.
+			arm, err := tc.call(h)
+
+			// Assert.
+			if err != nil {
+				t.Fatalf("the call failed: %v, want it refused", err)
+			}
+			if arm == nil || reflect.ValueOf(arm).IsNil() {
+				t.Fatal("the call was not refused transferring_away")
+			}
+			if held := heldFor(h.Server.(*server), testWorkspaceID); held != nil {
+				t.Fatalf("held after the call = %q, want nothing", held)
+			}
+			if failed := log.at("ERROR"); len(failed) != 0 {
+				t.Fatalf("errors = %+v, want none: the call is the successor's", failed)
 			}
 		})
 	}

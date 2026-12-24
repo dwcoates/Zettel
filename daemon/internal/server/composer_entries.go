@@ -91,6 +91,9 @@ func (s *server) ReportComposerEntries(
 		s.composerReports[ws] = report
 	}
 	s.composerMu.Unlock()
+	if late {
+		return answer(resp, s.refuse(subject.Log, rpc, resp, s.transferringAway(ws)))
+	}
 	if typed {
 		s.deps.Queue.ComposerEdited(ws)
 	}

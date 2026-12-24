@@ -127,7 +127,7 @@ func (s *server) AskAboutResponse(
 	}
 	ws := subject.Record.ID
 	row := req.Msg.GetRow()
-	if _, ok := s.deps.Feed.CardText(ws, row); !ok {
+	if _, ok := s.deps.Feed.CardText(ws, row); !ok && !s.isReleased(ws) {
 		return answer(resp, s.refuse(subject.Log, rpc, resp, refusal{
 			Arm:    "not_a_card",
 			Reason: fmt.Sprintf("the row %q is no card on any of this workspace's feeds", row.GetValue()),
