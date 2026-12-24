@@ -18,7 +18,7 @@ package wsm
 // IT IS ADDITIVE: the previous build's INSERTs name neither column, so a row
 // it writes takes '[]', a request with no merge action, which is exactly what
 // that build asked for. The fresh-file schema appends this same text
-// (schema.go), so a migrated file and a created one cannot differ.
+// (schemareplay_test.go), so a migrated file and a created one cannot differ.
 const asyncMergeActionsDDL = `
 ALTER TABLE merge_queue ADD COLUMN source_actions_before TEXT NOT NULL DEFAULT '[]';
 ALTER TABLE merge_queue ADD COLUMN source_actions_after TEXT NOT NULL DEFAULT '[]';

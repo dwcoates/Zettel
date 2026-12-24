@@ -27,7 +27,7 @@ const (
 // treeWrapColumnsDDL is the layout-225 addition: tree_wrap_columns, the width a
 // workspace's trees wrap to, NULL when none is set. IT IS ADDITIVE: the
 // previous build names no such column. The fresh-file schema appends this
-// same text (schema.go).
+// same text (schemareplay_test.go).
 const treeWrapColumnsDDL = `
 ALTER TABLE workspaces ADD COLUMN tree_wrap_columns INTEGER;
 `

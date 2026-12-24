@@ -13,7 +13,7 @@ package wsm
 // NULL when it never had. Layout 233 drops it (retiredColdGateBacklogDDL).
 //
 // IT IS ADDITIVE: the previous build's writes name no such column, so a row it
-// writes keeps NULL. The fresh-file schema appends this same text (schema.go).
+// writes keeps NULL. The fresh-file schema appends this same text (schemareplay_test.go).
 const coldGateBacklogDDL = `
 ALTER TABLE workspaces ADD COLUMN cold_gate_backlogged_at INTEGER;
 `

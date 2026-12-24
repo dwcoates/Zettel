@@ -21,7 +21,7 @@ import (
 // that noted it, and its session was left with no stand-down at all
 // (2026-11-20: 24 idle shims a 14:54 SetModel sweep revived stayed up past
 // three handovers). IT IS ADDITIVE: the previous build's writes name no such
-// column. The fresh-file schema appends this same text (schema.go).
+// column. The fresh-file schema appends this same text (schemareplay_test.go).
 const settingsVisitDDL = `
 ALTER TABLE workspaces ADD COLUMN settings_visit_at INTEGER;
 `

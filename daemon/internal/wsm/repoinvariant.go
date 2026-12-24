@@ -11,7 +11,7 @@ import (
 // A WORKSPACE WHOSE `repo_id` NAMES NO REPOSITORY ROW IS AN INVARIANT
 // VIOLATION, and it is impossible to create through this package: the
 // `workspaces.repo_id` column is declared `NOT NULL REFERENCES
-// repositories(id)` (schema.go), every handle Open hands out carries
+// repositories(id)` (schemareplay_test.go), every handle Open hands out carries
 // `_pragma=foreign_keys(1)` (open.go) so SQLite refuses the write at the
 // engine, and the one INSERT — RegisterWorkspace — mints the repository row
 // through ensureRepo FIRST, inside the same transaction as the workspace row,

@@ -14,7 +14,7 @@ package wsm
 //     REQUESTER whose detached merge landed (Workspace.Landed). NULL on every
 //     existing row.
 //
-// The fresh-file schema appends this same text (schema.go), so a migrated file
+// The fresh-file schema appends this same text (schemareplay_test.go), so a migrated file
 // and a created one cannot differ.
 const landedDDL = `
 ALTER TABLE workspaces ADD COLUMN merge_fork_head TEXT;

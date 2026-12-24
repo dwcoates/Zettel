@@ -47,7 +47,7 @@ func (v VersionIncrement) Validate() error {
 //
 // IT IS ADDITIVE: the previous build's INSERTs name neither column, so a row
 // it writes takes NULL, a merge with no increment, which is exactly what that
-// build asked for. The fresh-file schema appends this same text (schema.go),
+// build asked for. The fresh-file schema appends this same text (schemareplay_test.go),
 // so a migrated file and a created one cannot differ.
 const versionIncrementDDL = `
 ALTER TABLE merge_queue ADD COLUMN source_version_part INTEGER;
