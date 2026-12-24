@@ -223,8 +223,10 @@ type Resolver interface {
 	// back in this process. The caller guarantees that the workspace can no
 	// longer be taken back and that its session watcher is closed. A tail still
 	// open keeps its stream and is sent no removals; no new tail or page starts
-	// (ErrReleased). Durable rows stay recorded. release.go states what goes,
-	// what is kept, and how each later call is refused.
+	// (ErrReleased). Durable rows stay recorded, and a durable row upserted
+	// later is recorded for the serving daemon and drawn nowhere here
+	// (latewrites.go). release.go states what goes, what is kept, and how each
+	// other later call is refused.
 	ReleaseWorkspace(ws ids.WorkspaceID)
 
 	// OnClearReceived draws a /clear's cleared divider the moment the daemon
@@ -264,7 +266,7 @@ type Resolver interface {
 	//
 	// It answers whether the row had to be written. FALSE is a row that
 	// stands recorded exactly as it was drawn: nothing was published and
-	// nothing was written (recordDurable).
+	// nothing was written (encodeDurable).
 	UpsertDurable(ws ids.WorkspaceID, feed feedid.Feed, row *frontendv1.FeedRow) bool
 	// UpsertDurableAt is UpsertDurable for a row whose place is A MOMENT OF
 	// ITS OWN, never when it was first drawn: a row first drawn here, and
@@ -392,7 +394,8 @@ type Resolver interface {
 	AnsweredSince(ws ids.WorkspaceID, at time.Time) bool
 	// RollBackTurns removes turns from the feed for good (rollback.go). The
 	// removal always happens; an error says only that recording it durably
-	// failed, already logged and raised.
+	// failed, already logged and raised. A released workspace's turns are
+	// recorded all the same (latewrites.go).
 	RollBackTurns(ws ids.WorkspaceID, turns []ids.TurnID) error
 	// HoldTurns withholds every row of turns a rollback is cutting away while
 	// it runs (rollback.go), so a running turn's interrupted ending is never

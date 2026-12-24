@@ -1780,14 +1780,17 @@ func (r *resolver) UpsertDurable(ws ids.WorkspaceID, feed feedid.Feed, row *fron
 	r.prime(ws)
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	s, ok := r.factState(ws)
+	at := placement{feed: feed, pin: pinSettle}
+	s, ok := r.stateOf(ws)
 	if !ok {
+		r.recordLate(ws, "UpsertDurable", at, row)
+		written = r.deps.DurableRows != nil
 		return
 	}
 	r.logger(ws).Debug("daemon.feed.durable",
 		"a durable daemon-synthesized row was upserted",
 		dlog.Context{"feed": r.feedKey(ws, feed), "row": row.GetId().GetValue()})
-	r.upsertDurable(s, placement{feed: feed, pin: pinSettle}, row, &written)
+	r.upsertDurable(s, at, row, &written)
 	return
 }
 
@@ -1800,14 +1803,17 @@ func (r *resolver) UpsertDurableAt(ws ids.WorkspaceID, feed feedid.Feed, row *fr
 	}
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	s, ok := r.factState(ws)
+	placed := placement{feed: feed, moment: at}
+	s, ok := r.stateOf(ws)
 	if !ok {
+		r.recordLate(ws, "UpsertDurableAt", placed, row)
+		written = r.deps.DurableRows != nil
 		return
 	}
 	r.logger(ws).Debug("daemon.feed.durable",
 		"a durable daemon-synthesized row was upserted at a moment of its own",
 		dlog.Context{"feed": r.feedKey(ws, feed), "row": row.GetId().GetValue(), "at_ms": at.UnixMilli()})
-	r.upsertDurable(s, placement{feed: feed, moment: at}, row, &written)
+	r.upsertDurable(s, placed, row, &written)
 	return
 }
 
@@ -1819,14 +1825,17 @@ func (r *resolver) UpsertDurablePinned(ws ids.WorkspaceID, feed feedid.Feed, row
 	r.prime(ws)
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	s, ok := r.factState(ws)
+	at := placement{feed: feed, pin: pinDraw}
+	s, ok := r.stateOf(ws)
 	if !ok {
+		r.recordLate(ws, "UpsertDurablePinned", at, row)
+		written = r.deps.DurableRows != nil
 		return
 	}
 	r.logger(ws).Debug("daemon.feed.durable",
 		"a durable daemon-synthesized row was upserted pinned",
 		dlog.Context{"feed": r.feedKey(ws, feed), "row": row.GetId().GetValue()})
-	r.upsertDurable(s, placement{feed: feed, pin: pinDraw}, row, &written)
+	r.upsertDurable(s, at, row, &written)
 	return
 }
 
@@ -1853,36 +1862,54 @@ func (r *resolver) PublishedRow(ws ids.WorkspaceID, feed feedid.Feed, id *fronte
 // the lock is released, after the read, by the same caller before it
 // returns. Every caller draws it last in its hold.
 //
-// WRITTEN is told whether the row had to be written (recordDurable). It is
+// WRITTEN is told whether the row had to be written (encodeDurable). It is
 // set by the time the caller's hold is released and its queued work has run,
 // so a caller hands its own named result and returns it bare.
+//
+// THE READ, THE DRAW AND THE WRITE ARE THEN ONE STEP of the store queue, so
+// no later publication of the row, and no release of its workspace, runs
+// between them: a write queued behind either could put this row over a newer
+// one. A workspace released since the caller's hold has its row recorded
+// alone (latewrites.go).
 func (r *resolver) upsertDurable(s *wsState, at placement, row *frontendv1.FeedRow, written *bool) {
 	f, id := r.feed(s, at.feed), row.GetId().GetValue()
 	if _, seen := f.rank[id]; seen || r.deps.DurableRows == nil || at.inherit != nil {
-		*written = r.drawDurable(s, at, row)
+		write, needed := r.drawDurable(s, at, row)
+		*written = needed
+		r.queueDurable(write)
 		return
 	}
 	ws := s.id
 	r.afterUnlock(func(hold storeHold) {
 		var read rankRead
 		read.plane, read.key, read.found, read.err = r.deps.DurableRows.DurableFeedRowRank(context.Background(), ws, id)
+		var write *durableWrite
+		released := false
 		hold.settle(func() {
-			s, ok := r.factState(ws)
+			s, ok := r.stateOf(ws)
 			if !ok {
+				released = true
 				return
 			}
 			placed := at
 			if _, seen := r.feed(s, at.feed).rank[id]; !seen {
 				placed = r.recordedRank(s, r.feed(s, at.feed), id, at, read)
 			}
-			*written = r.drawDurable(s, placed, row)
+			write, *written = r.drawDurable(s, placed, row)
 		})
+		if released {
+			r.recordReleased(hold, ws, "upsertDurable", r.lateRow(at, row))
+			*written = true
+			return
+		}
+		write.run(nil)
 	})
 }
 
-// drawDurable publishes durable ROW at AT and records it, answering whether it
-// had to be written (recordDurable). Called with r.mu held.
-func (r *resolver) drawDurable(s *wsState, at placement, row *frontendv1.FeedRow) bool {
+// drawDurable publishes durable ROW at AT and answers its record's write,
+// which the caller runs or queues, and whether the row had to be written
+// (encodeDurable). Called with r.mu held.
+func (r *resolver) drawDurable(s *wsState, at placement, row *frontendv1.FeedRow) (*durableWrite, bool) {
 	// A MERGE HEAD'S FOLD IS SETTLED HERE, AND ONLY IN mergefold.go.
 	r.settleMergeFold(s, at.feed, row)
 	f, id := r.feed(s, at.feed), row.GetId().GetValue()
@@ -1893,7 +1920,7 @@ func (r *resolver) drawDurable(s *wsState, at placement, row *frontendv1.FeedRow
 	if seen && feedorder.IsPin(prior.key) && f.rank[id].key != prior.key {
 		settledFrom = prior.key
 	}
-	return r.recordDurable(s, at.feed, id, settledFrom)
+	return r.encodeDurable(s, at.feed, id, settledFrom)
 }
 
 // UpsertCommandPanel mints a NON-DURABLE root-feed row carrying a recognized

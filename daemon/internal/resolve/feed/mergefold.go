@@ -117,41 +117,59 @@ func (r *resolver) resettleRestoredMergeFold(s *wsState, row *frontendv1.FeedRow
 
 // SetMergeFold records the reader's fold on a merge bubble's head row in the
 // workspace's root feed and restates the row with it. False is a row that is
-// not a merge head this daemon holds.
-func (r *resolver) SetMergeFold(ws ids.WorkspaceID, id *frontendv1.FeedId, folded bool) bool {
+// not a merge head this daemon holds, or, for a released workspace, one the
+// store does not (the merge orchestrator closes a released merge's bubble
+// through here, whichever daemon serves its workspace).
+func (r *resolver) SetMergeFold(ws ids.WorkspaceID, id *frontendv1.FeedId, folded bool) (recorded bool) {
 	r.prime(ws)
 	r.mu.Lock()
+	// THE UNLOCK RUNS A RELEASED WORKSPACE'S FOLD (storework.go), which sets
+	// RECORDED after the return below named it.
 	defer r.mu.Unlock()
+	if r.isReleased(ws) {
+		r.foldReleased(ws, id, folded, &recorded)
+		return false
+	}
 	s, ok := r.workspaces[ws]
 	if !ok {
 		return false
 	}
-	root := feedid.Feed{Root: true}
-	f, ok := s.feeds[r.feedKey(ws, root)]
+	durable, ok := r.foldMergeHead(s, id, folded)
 	if !ok {
 		return false
+	}
+	if durable {
+		write, _ := r.encodeDurable(s, feedid.Feed{Root: true}, id.GetValue(), "")
+		r.queueDurable(write)
+	}
+	r.logger(ws).Info("daemon.feed.merge_fold",
+		"recorded the reader's fold on a merge bubble", dlog.Context{"row": id.GetValue(), "folded": folded})
+	return true
+}
+
+// foldMergeHead restates merge head ID of S's root feed with the reader's
+// FOLDED, answering whether the row is a durable one, and false when ID is no
+// merge head S holds. Called with r.mu held.
+func (r *resolver) foldMergeHead(s *wsState, id *frontendv1.FeedId, folded bool) (durable, ok bool) {
+	root := feedid.Feed{Root: true}
+	f, ok := s.feeds[r.feedKey(s.id, root)]
+	if !ok {
+		return false, false
 	}
 	stored, ok := f.rows[id.GetValue()]
 	if !ok {
-		return false
+		return false, false
 	}
 	if _, ok := mergeHeadOf(stored); !ok {
-		return false
+		return false, false
 	}
-	restated := r.restateRow(s, placement{feed: root}, stored, !f.nonDurable[id.GetValue()], unclonable{
+	durable = !f.nonDurable[id.GetValue()]
+	restated := r.restateRow(s, placement{feed: root}, stored, durable, unclonable{
 		operation: "daemon.feed.merge_fold_unclonable",
 		message:   logsite.Msg("a merge bubble's head could not be cloned; the reader's fold was not recorded"),
 		context:   dlog.Context{"row": id.GetValue()},
 	}, func(row *frontendv1.FeedRow) {
 		row.GetActivity().GetMerge().GetHead().Fold = readerFoldOf(folded)
 	})
-	if !restated {
-		return false
-	}
-	if !f.nonDurable[id.GetValue()] {
-		r.recordDurable(s, root, id.GetValue(), "")
-	}
-	r.logger(ws).Info("daemon.feed.merge_fold",
-		"recorded the reader's fold on a merge bubble", dlog.Context{"row": id.GetValue(), "folded": folded})
-	return true
+	return durable, restated
 }

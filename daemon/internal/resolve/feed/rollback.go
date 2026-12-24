@@ -244,12 +244,14 @@ func answersPrompt(row *frontendv1.FeedRow) bool {
 func (r *resolver) RollBackTurns(ws ids.WorkspaceID, turns []ids.TurnID) error {
 	r.prime(ws)
 	r.mu.Lock()
-	s, ok := r.factState(ws)
-	if !ok {
-		r.mu.Unlock()
-		return ErrReleased
+	var outcome *storeOutcome
+	if s, ok := r.stateOf(ws); ok {
+		outcome = r.rollBackTurnsLocked(s, ws, turns)
+	} else {
+		// THE SERVING DAEMON IS NOT TOLD of a turn this one's prompt queue cut,
+		// so the record is still this daemon's to make.
+		outcome = r.recordLateRollback(ws, turns)
 	}
-	outcome := r.rollBackTurnsLocked(s, ws, turns)
 	// THE RECORD RUNS AS THE LOCK IS RELEASED (storework.go), so its outcome
 	// is read after it.
 	r.mu.Unlock()

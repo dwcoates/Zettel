@@ -23,12 +23,17 @@ import (
 //   - a SESSION FRAME (sessionwatcher.FeedSink) is recorded at ERROR and draws
 //     nothing (frameState): the release follows the close of the workspace's
 //     session watcher, so a frame after it is a defect;
+//   - a call that RECORDS DURABLY what this daemon's own work made records it
+//     still, for the daemon that serves the workspace, and keeps nothing
+//     (latewrites.go);
 //   - every other call is recorded at DEBUG (factState) and is ignored, or
 //     answers what it answers for a workspace that holds nothing;
-//   - a call that answers an error answers ErrReleased.
+//   - a read that answers an error answers ErrReleased.
 //
-// WHAT IS KEPT: the mark (releasedWorkspace), and the workspace's display name
-// (names.go), which other workspaces' rows are drawn with.
+// WHAT IS KEPT: the mark (releasedWorkspace), the workspace's display name
+// (names.go), which other workspaces' rows are drawn with, and the repository
+// its pull request references link into (pullrefs.go), which a late sent
+// prompt's row is drawn with.
 
 // opRelease is the operation a release, and every call refused after it, is
 // recorded under.
@@ -49,6 +54,9 @@ type releasedWorkspace struct {
 	// the quiet gate holds back from it (followQuiet) and nothing else. r.mu
 	// guards it.
 	draining *wsState
+	// pulls is the pull requests lent to the one hold that draws a late sent
+	// prompt, nil outside it (lendPulls). r.mu guards it.
+	pulls *primedPulls
 }
 
 // ReleaseWorkspace implements Resolver.
@@ -96,8 +104,6 @@ func (r *resolver) release(ws ids.WorkspaceID) {
 	r.askMu.Lock()
 	delete(r.hostAsks, ws)
 	r.askMu.Unlock()
-	delete(r.pullTargets, ws)
-	delete(r.pullUnowned, ws)
 	delete(r.pullKnown, ws)
 	delete(r.responseLinksSeen, ws)
 	maps.DeleteFunc(r.tokens, func(_ string, t *watchToken) bool { return t.ws == ws })

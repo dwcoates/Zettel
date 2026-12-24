@@ -155,11 +155,24 @@ func (r *resolver) SentPrompt(sender ids.WorkspaceID, recipient, key string, sai
 	r.prime(sender)
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	s, ok := r.factState(sender)
+	at := placement{feed: feedid.Feed{Root: true}, pin: pinSettle}
+	s, ok := r.stateOf(sender)
 	if !ok {
+		r.recordLateSent(sender, at, func(s *wsState) *frontendv1.FeedRow {
+			return r.sentRow(s, recipient, key, said, fate)
+		})
 		return
 	}
-	root := feedid.Feed{Root: true}
+	row := r.sentRow(s, recipient, key, said, fate)
+	r.logger(sender).Debug("daemon.feed.sent_prompt",
+		"a prompt this workspace's agent sent another workspace was drawn as its sent row",
+		dlog.Context{"recipient": recipient, "idempotency_key": key, "queued": fate.Queued, "refused": fate.Refused != nil})
+	var written bool
+	r.upsertDurable(s, at, row, &written)
+}
+
+// sentRow composes SentPrompt's row for sender S. Called with r.mu held.
+func (r *resolver) sentRow(s *wsState, recipient, key string, said *conversationv1.UserSaid, fate SentFate) *frontendv1.FeedRow {
 	prompt := &frontendv1.FeedAgentPrompt{
 		Address: sentToPeerSession(recipient, &frontendv1.FeedAgentPromptAddressPeerSession{
 			Recipient: &frontendv1.FeedAgentPromptAddressPeerSession_Workspace{Workspace: &frontendv1.FeedAgentPromptAddressPeerSessionWorkspace{}},
@@ -174,13 +187,8 @@ func (r *resolver) SentPrompt(sender ids.WorkspaceID, recipient, key string, sai
 	case fate.Queued:
 		prompt.Delivery = &frontendv1.FeedAgentPrompt_QueuedToLive{QueuedToLive: &frontendv1.FeedAgentPromptQueuedToLive{}}
 	}
-	row := &frontendv1.FeedRow{
-		Id:  r.rowID(sender, root, feedid.RowKey{Kind: feedid.KindPrompt, ID: key, Sub: "sent"}),
+	return &frontendv1.FeedRow{
+		Id:  r.rowID(s.id, feedid.Feed{Root: true}, feedid.RowKey{Kind: feedid.KindPrompt, ID: key, Sub: "sent"}),
 		Row: &frontendv1.FeedRow_AgentPrompt{AgentPrompt: prompt},
 	}
-	r.logger(sender).Debug("daemon.feed.sent_prompt",
-		"a prompt this workspace's agent sent another workspace was drawn as its sent row",
-		dlog.Context{"recipient": recipient, "idempotency_key": key, "queued": fate.Queued, "refused": fate.Refused != nil})
-	var written bool
-	r.upsertDurable(s, placement{feed: root, pin: pinSettle}, row, &written)
 }

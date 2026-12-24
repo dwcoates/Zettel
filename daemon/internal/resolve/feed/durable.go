@@ -22,12 +22,47 @@ import (
 // The operation this file's records carry.
 const opDurable = "daemon.feed.durable"
 
-// recordDurable writes one durable row, as just published and at its order key,
-// through to Deps.DurableRows. SETTLEDFROM is the pin key the row stood at
-// before this publication settled it, empty for every other publication. The
-// row is encoded under the lock, as published, and written once the lock is
+// durableWrite is one durable row encoded as published, not yet written.
+type durableWrite struct {
+	write func(context.Context) error
+	// failed records a write that failed.
+	failed func(error)
+}
+
+// run writes the row, off the resolver's mutex, and tells RECORDED (nil for
+// none) of a write that succeeded. A nil write is one there was nothing to
+// make of (encodeDurable), and does nothing.
+func (w *durableWrite) run(recorded func()) {
+	if w == nil {
+		return
+	}
+	if err := w.write(context.Background()); err != nil {
+		w.failed(err)
+		return
+	}
+	if recorded != nil {
+		recorded()
+	}
+}
+
+// queueDurable queues WRITE on the current hold, so it runs once the lock is
 // released, in the order the holds released (storework.go). The caller holds
 // the lock.
+func (r *resolver) queueDurable(write *durableWrite) {
+	if write == nil {
+		return
+	}
+	r.afterUnlock(func(storeHold) { write.run(nil) })
+}
+
+// encodeDurable answers the write of one durable row, as just published and at
+// its order key, through to Deps.DurableRows. SETTLEDFROM is the pin key the
+// row stood at before this publication settled it, empty for every other
+// publication. The row is encoded here, under the lock, as published; nil is a
+// daemon with no such store, a row the record holds already, or a row that
+// cannot be encoded, which is recorded here. The answer beside it is whether
+// the row had to be written. The caller holds the lock and runs or queues the
+// write.
 //
 // A FAILED RECORD IS AN ERROR, AND THE ROW STANDS: it is drawn for every reader
 // of this daemon, and only a new daemon would miss it.
@@ -41,9 +76,9 @@ const opDurable = "daemon.feed.durable"
 // read (TakeDurableRows), and one written under an earlier claim on the
 // workspace: a daemon that held it in between may have written the row since. A
 // publication that SETTLES a pinned row always writes: it moves the row's key.
-func (r *resolver) recordDurable(s *wsState, feed feedid.Feed, id, settledFrom string) bool {
+func (r *resolver) encodeDurable(s *wsState, feed feedid.Feed, id, settledFrom string) (*durableWrite, bool) {
 	if r.deps.DurableRows == nil {
-		return false
+		return nil, false
 	}
 	f := r.feed(s, feed)
 	published, rank := f.rows[id], f.rank[id]
@@ -53,29 +88,30 @@ func (r *resolver) recordDurable(s *wsState, feed feedid.Feed, id, settledFrom s
 	if err != nil {
 		fields["cause"] = err.Error()
 		log.Error(opDurable, "a durable row could not be encoded; a new daemon will not draw it", fields)
-		return true
+		return nil, true
 	}
 	next := &recordedRow{digest: sha256.Sum256(encoded), rank: rank, claim: r.deps.DurableRows.ServingClaim(s.id)}
 	if settledFrom == "" && s.taking == nil && s.recorded[id].holds(next) {
-		return false
+		return nil, false
 	}
 	s.noteRecorded(id, next)
 	row := wsm.DurableFeedRow{
 		Workspace: s.id, RowID: id, Plane: int(rank.plane), OrderKey: rank.key, SettledFrom: settledFrom, Row: encoded,
 	}
-	r.writeAfterUnlock(func(ctx context.Context) error {
-		landed, err := r.deps.DurableRows.PutDurableFeedRow(ctx, row)
-		if err != nil {
-			return err
-		}
-		next.landed.Store(landed)
-		return nil
-	},
-		func(err error) {
+	return &durableWrite{
+		write: func(ctx context.Context) error {
+			landed, err := r.deps.DurableRows.PutDurableFeedRow(ctx, row)
+			if err != nil {
+				return err
+			}
+			next.landed.Store(landed)
+			return nil
+		},
+		failed: func(err error) {
 			fields["cause"] = err.Error()
 			log.Error(opDurable, "a durable row could not be recorded; a new daemon will not draw it", fields)
-		}, nil)
-	return true
+		},
+	}, true
 }
 
 // recordedRow is one durable row's record as this daemon last knew it, written

@@ -36,8 +36,10 @@ func (r *resolver) state(ws ids.WorkspaceID) *wsState {
 // keptAfterRelease is the resolver's fields keyed by workspace that a release
 // leaves holding it, each with why.
 var keptAfterRelease = map[string]string{
-	"released": "the mark that it was released",
-	"names":    "its display name, which other workspaces' rows are drawn with",
+	"released":    "the mark that it was released",
+	"names":       "its display name, which other workspaces' rows are drawn with",
+	"pullTargets": "the repository its references link into, which a late sent prompt's row is drawn with",
+	"pullUnowned": "that its account has no owner for that repository, the other half of pullTargets",
 }
 
 // keyedOtherwise is the resolver's maps with another key than a workspace,
@@ -140,7 +142,7 @@ func TestAReleaseWithNoTailDropsEverythingAtOnce(t *testing.T) {
 	// Arrange.
 	h := drawnWorkspace(t)
 	filled := strings.Join(tablesHolding(h.resolver, testWorkspace), " ")
-	for _, table := range []string{"workspaces", "primes", "loggers", "held", "hostAsks", "pullTargets", "pullKnown", "responseLinksSeen", "tokens", "deliveries"} {
+	for _, table := range []string{"workspaces", "primes", "loggers", "held", "hostAsks", "pullKnown", "responseLinksSeen", "tokens", "deliveries"} {
 		if !strings.Contains(filled, table) {
 			t.Fatalf("tables filled = %s, want %s among them", filled, table)
 		}
@@ -427,10 +429,6 @@ func TestALateDaemonCallIsIgnored(t *testing.T) {
 	row := func() *frontendv1.FeedRow { return mergeHeadRow("late") }
 	assertLateCalls(t, "debug", []lateCall{
 		{"SetAccount", func(r *resolver, ws ids.WorkspaceID) { r.SetAccount(ws, "someone") }},
-		{"SetPullTarget", func(r *resolver, ws ids.WorkspaceID) {
-			r.SetPullTarget(ws, &pullrefs.Target{Owner: "acme", Repo: "webapp"})
-		}},
-		{"SetPullTargetUnowned", func(r *resolver, ws ids.WorkspaceID) { r.SetPullTargetUnowned(ws, "/tmp/account") }},
 		{"SetHeldPrompts", func(r *resolver, ws ids.WorkspaceID) { r.SetHeldPrompts(ws, nil, false) }},
 		{"FoldHeldPrompts", func(r *resolver, ws ids.WorkspaceID) { r.FoldHeldPrompts(ws, nil, false, holds.Fold{}) }},
 		{"SetEditing", func(r *resolver, ws ids.WorkspaceID) { r.SetEditing(ws, "turn-1") }},
@@ -442,9 +440,6 @@ func TestALateDaemonCallIsIgnored(t *testing.T) {
 		{"SetOutputAddress", func(r *resolver, ws ids.WorkspaceID) { r.SetOutputAddress(ws, nil) }},
 		{"AddressTurn", func(r *resolver, ws ids.WorkspaceID) { r.AddressTurn(ws, "turn-1", nil) }},
 		{"SenderTurn", func(r *resolver, ws ids.WorkspaceID) { r.SenderTurn(ws, "turn-1", nil) }},
-		{"SentPrompt", func(r *resolver, ws ids.WorkspaceID) {
-			r.SentPrompt(ws, "review-bot", "key", &conversationv1.UserSaid{}, SentFate{})
-		}},
 		{"DrawLinks", func(r *resolver, ws ids.WorkspaceID) { r.DrawLinks(ws, &frontendv1.ParsedProse{}) }},
 		{"ResetWorkspace", func(r *resolver, ws ids.WorkspaceID) { r.ResetWorkspace(ws, "a bind") }},
 		{"SourceUp", func(r *resolver, ws ids.WorkspaceID) { r.SourceUp(ws) }},
@@ -456,9 +451,6 @@ func TestALateDaemonCallIsIgnored(t *testing.T) {
 		{"OnContextCutAborted", func(r *resolver, ws ids.WorkspaceID) { r.OnContextCutAborted(ws, "turn-1") }},
 		{"OnTurnClosed", func(r *resolver, ws ids.WorkspaceID) { r.OnTurnClosed(ws, "turn-1", wsm.RecordedClose{}) }},
 		{"UpsertSynthesized", func(r *resolver, ws ids.WorkspaceID) { r.UpsertSynthesized(ws, rootFeed(), row()) }},
-		{"UpsertDurable", func(r *resolver, ws ids.WorkspaceID) { r.UpsertDurable(ws, rootFeed(), row()) }},
-		{"UpsertDurableAt", func(r *resolver, ws ids.WorkspaceID) { r.UpsertDurableAt(ws, rootFeed(), row(), time.UnixMilli(1)) }},
-		{"UpsertDurablePinned", func(r *resolver, ws ids.WorkspaceID) { r.UpsertDurablePinned(ws, rootFeed(), row()) }},
 		{"UpsertAtTurnAddress", func(r *resolver, ws ids.WorkspaceID) {
 			r.UpsertAtTurnAddress(ws, "turn-1", feedid.RowKey{Kind: feedid.KindPrompt, ID: "turn-1"}, row())
 		}},
@@ -507,7 +499,6 @@ func TestALateReadThatAnswersAnErrorAnswersErrReleased(t *testing.T) {
 			_, err := h.resolver.EditQuestionDraft(testWorkspace, "ask-1", pickAuth("OAuth"))
 			return err
 		}},
-		{"RollBackTurns", func(h *harness) error { return h.resolver.RollBackTurns(testWorkspace, []ids.TurnID{"turn-1"}) }},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

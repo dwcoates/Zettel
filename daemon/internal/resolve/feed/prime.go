@@ -165,8 +165,8 @@ func (r *resolver) primedFor(ws ids.WorkspaceID) *primedWorkspace {
 // readPrimed reads WS's once-per-process facts into ENTRY.
 func (r *resolver) readPrimed(ws ids.WorkspaceID, entry *primedWorkspace) {
 	ctx := context.Background()
-	birth, pulls := &primedBirth{turnSets: map[string]primedTurnSet{}}, &primedPulls{}
-	entry.birth, entry.pulls = birth, pulls
+	birth := &primedBirth{turnSets: map[string]primedTurnSet{}}
+	entry.birth, entry.pulls = birth, r.readPulls(ctx, ws)
 	if r.deps.DurableRows != nil {
 		birth.durable, birth.durableErr = r.deps.DurableRows.DurableFeedRows(ctx, ws)
 	}
@@ -191,11 +191,17 @@ func (r *resolver) readPrimed(ws ids.WorkspaceID, entry *primedWorkspace) {
 			}
 		}
 	}
+}
+
+// readPulls reads the pull requests WS's text named, off the resolver's mutex.
+func (r *resolver) readPulls(ctx context.Context, ws ids.WorkspaceID) *primedPulls {
+	pulls := &primedPulls{}
 	if r.deps.PullReferences != nil {
 		asked := r.deps.Now()
 		pulls.refs, pulls.err = r.deps.PullReferences.PullReferences(ctx, ws)
 		pulls.read = r.deps.Now().Sub(asked)
 	}
+	return pulls
 }
 
 // turnSetLoad answers the load of the turn set NAME, nil when its store is
