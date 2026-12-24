@@ -4,6 +4,17 @@ package hostpower
 
 import "testing"
 
+func TestTheHostReadsItsEnergyModeAndClosedLid(t *testing.T) {
+	// Act.
+	mode, modeErr := (&Host{}).EnergyMode()
+	_, lidErr := (&Host{}).LidClosedAwake()
+
+	// Assert.
+	if modeErr != nil || lidErr != nil {
+		t.Fatalf("EnergyMode = %q, %v; LidClosedAwake = %v; want both read", mode, modeErr, lidErr)
+	}
+}
+
 func TestTheHostReadsItsPowerSource(t *testing.T) {
 	// Act.
 	got, err := (&Host{}).Power()
