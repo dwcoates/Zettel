@@ -156,12 +156,18 @@ export function composerBoxGeometry(doc: Document, box: HTMLElement): RevealGeom
 }
 
 /**
- * The highlight drawn in DOC: each push stands its node and re-marks every
- * drawn row, and a push moving the box to another node brings it into view in
- * SCROLL's feed (none in a fixture with no scroll box).
+ * The highlight drawn in DOC: the first push, and each push naming another
+ * node, stands its node and re-marks every drawn row, and a push moving the
+ * box to another node brings it into view in SCROLL's feed (none in a fixture
+ * with no scroll box).
+ *
+ * EVERY EDIT IN THE COMPOSER IS A PUSH, and most restate the node: such a push
+ * touches no row and is recorded at debug alone. A row drawn or repainted
+ * since takes its box from its own paint (`markComposerEntry`).
  */
 export function createComposerEntryHighlight(doc: Document, scroll?: ComposerEntryScroll): ComposerEntryHighlight {
-  let standing: BoxedNode | undefined;
+  // The last push's node, or undefined before any push.
+  let last: { readonly node: BoxedNode | undefined } | undefined;
   // The edit count of the last push, or undefined before any: a push that
   // opens a page mid-edit restates a count, it is not an edit.
   let edits: bigint | undefined;
@@ -184,8 +190,9 @@ export function createComposerEntryHighlight(doc: Document, scroll?: ComposerEnt
   return {
     apply(entry: FeedComposerEntry): void {
       const node = nodeOf(entry);
-      const changed = !sameNode(standing, node);
-      standing = node;
+      const moved = !sameNode(last?.node, node);
+      const restated = last !== undefined && !moved;
+      last = { node };
       if (edits !== undefined && edits !== entry.edits) {
         log.debug("the person typed in the composer; a hovered branch's box comes down", {
           operation: "feed.composer-entry.edited",
@@ -194,13 +201,20 @@ export function createComposerEntryHighlight(doc: Document, scroll?: ComposerEnt
         doc.dispatchEvent(new Event(COMPOSER_EDITED_EVENT));
       }
       edits = entry.edits;
+      if (restated) {
+        log.debug("the composer answers the node it did; the boxes stand", {
+          operation: "feed.composer-entry.restated",
+          context: { row: node?.row ?? "none", label: node?.label ?? "none" },
+        });
+        return;
+      }
       composerBox.stand(doc, node);
       for (const row of queryAll<HTMLElement>(doc.body, FEED_ROW_SELECTOR)) markCitedByComposer(row);
       log.info(node === undefined ? "the composer answers no node; nothing is highlighted" : "highlighted the subtree the composer answers", {
         operation: "feed.composer-entry.applied",
         context: { row: node?.row ?? "none", label: node?.label ?? "none" },
       });
-      if (changed && node !== undefined && scroll !== undefined) reveal(node, scroll);
+      if (moved && node !== undefined && scroll !== undefined) reveal(node, scroll);
     },
   };
 }
