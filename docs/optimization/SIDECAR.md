@@ -96,11 +96,13 @@ median of 28 bytes a file, 2.3 KB for the worst.
   This is for a rollback: an older sidecar moves the position without a word about
   the set, and an older store does not know the table. Either would otherwise leave
   a set that lacks the newest keep-alives and looks whole.
-- One case stays open while an older sidecar or store is in charge. A file that is
-  cut and rewritten in place under the same inode, and then read to exactly the old
-  `through`, is served the old set. A stated line that is no keep-alive's is caught
-  at ERROR, a missing one is not. Transcripts are only appended to, so this is
-  accepted.
+- One case stays open: a file rewritten in place under the same inode while no
+  sidecar sees it shorter than its position. It can happen under any build, when the
+  file is at least as long as the position again before the next poll. It can also
+  happen while an older sidecar or store is in charge, when the rewritten file is
+  read to exactly the old `through`. The old set is then taken for the new bytes. A
+  stated line that is no keep-alive's is caught at ERROR, a missing one is not.
+  Transcripts are only appended to, so this is accepted.
 - On a resume it reads exactly those lines and classifies them with the same rule.
   An offset at which no keep-alive record starts is a violated invariant: it is
   recorded at ERROR and the file is read from its start, which is the full answer
@@ -110,7 +112,8 @@ median of 28 bytes a file, 2.3 KB for the worst.
   may have been carried from an earlier spelling of the file's identity, under
   which the store keeps the set.
 - An advance also says neither when the file is of a kind whose reader does not
-  classify keep-alives, which is every kind but a session transcript.
+  classify keep-alives, which is every kind but a session transcript, and when the
+  reader resumed without the set and has read nothing since.
 - A cursor served without the message has no set that is complete. The file is read
   from its start once, and the set is stated from then on, empty or not.
 - A rotation, a truncation or a re-derivation starts again at 0 with the empty set.
