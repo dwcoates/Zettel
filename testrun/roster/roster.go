@@ -337,7 +337,7 @@ var Suites = []Suite{
 	{Name: "orchestrator-harness", Kind: Script, Path: "bin/test-test-all.sh", Harness: true, Reuse: scripts(fakeGitScripts, "lisp/test-zettel.el", "test_time.csv", "testrun/")},
 	{Name: "logging-density-harness", Kind: Script, Path: "bin/test-report-logging-density.sh", Harness: true, Reuse: harness(append([]string{"bin/"}, loggingDensityInputs...)...)},
 	{Name: "build-frontend-harness", Kind: SplitScript, Path: "bin/test-build-frontend.sh", Harness: true,
-		Reuse: scripts(moduleScripts, "daemon/internal/checkout/checkout.go")},
+		Reuse: scripts(moduleScripts, "daemon/internal/checkout/checkout.go", "testrun/internal/reuse/testdata/npm-records.json")},
 	{Name: "background-harness", Kind: Script, Path: "bin/test-background.sh", Harness: true,
 		NeverReused: "it walks the whole module for every script and test that must run at background priority"},
 	{Name: "e2e-perf-harness", Kind: Script, Path: "bin/test-e2e-perf.sh", Harness: true, Reuse: scripts(moduleScripts)},

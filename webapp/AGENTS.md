@@ -246,12 +246,17 @@ every build target). The `pre*` hook of every test, typecheck, lint and
 coverage script runs `bin/ensure-deps.sh` first. Nobody repairs an entry by
 hand any more:
 
-- An entry is judged by whether it SATISFIES ITS OWN LOCKFILE (`npm ls
-  --depth=0` inside the entry), never by whether its directory exists. The
-  2026-09-23 outage was an entry that existed but had been EMPTIED, which the
-  old existence check linked every checkout to.
-- A broken entry (empty or partial) is REPAIRED IN PLACE, by both
-  `link_node_modules` and `ensure-deps.sh`, through the one repair path in
+- An entry is judged by whether it SATISFIES ITS OWN LOCKFILE, never by whether
+  its directory exists: `npm ls --depth=0` passes inside the entry, and npm's
+  own record of what it installed (`node_modules/.package-lock.json`) names the
+  lockfile's packages at the lockfile's versions. The 2026-09-23 outage was an
+  entry that existed but had been EMPTIED; on 2026-12-23 an entry's record was
+  another lockfile's, so no gate could record a webapp or e2e pass.
+  - The test runner holds a run to the same rule before it records a pass. Both
+    run every case of `testrun/internal/reuse/testdata/npm-records.json`, so a
+    change to the rule starts there.
+- A broken entry (empty, partial or falsely recorded) is REPAIRED IN PLACE, by
+  both `link_node_modules` and `ensure-deps.sh`, through the one repair path in
   `bin/lib-node-store.sh`:
   - under an exclusive per-entry lock, `mkdir <store>/.<entry>.lock` (flock is
     not on macOS); a second repairer waits, re-checks, and skips the entry the

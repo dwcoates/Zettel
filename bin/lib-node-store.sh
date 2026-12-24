@@ -18,8 +18,8 @@
 # `<entry>/node_modules` was ABSENT. On 2026-09-23 a worktree's `npm ci` emptied
 # the webapp entry THROUGH its link, the entry still existed, and so every
 # checkout kept linking an empty tree and nothing ever refilled it. An entry is
-# therefore judged by whether it SATISFIES ITS OWN LOCKFILE (`npm ls --depth=0`
-# inside the entry), never by whether a directory exists.
+# therefore judged by whether it SATISFIES ITS OWN LOCKFILE (node_tree_complete),
+# never by whether a directory exists.
 #
 # HOW A REPAIR IS SAFE.
 #   - EXCLUSIVE PER ENTRY. `mkdir <store>/.<entry>.lock` is the lock (atomic
@@ -41,8 +41,8 @@
 #   - The trees live INSIDE the entry, so the store's gc removes them with it.
 #
 # Every repair line goes to stderr with the `[node-store]` prefix, and a repair
-# is always announced: it means a tree other checkouts were running on was
-# broken.
+# is always announced, with why: it means a tree other checkouts were running on
+# was broken.
 
 # shellcheck source=lib-home.sh
 . "$(dirname "${BASH_SOURCE[0]}")/lib-home.sh"
@@ -188,17 +188,76 @@ node_store_link() {
     node_store_say "$dir/node_modules -> $entry/node_modules"
 }
 
+# node_tree_record_mismatch DIR — succeed, printing nothing, when DIR's
+# node_modules was installed FROM DIR's package-lock.json. npm writes what it
+# installed to node_modules/.package-lock.json, and the two must agree package
+# by package: every installed one is in the lock at the same version, integrity
+# and resolved URL, and every one in the lock is installed unless the lock marks
+# it optional (npm skips another platform's binaries). Otherwise print the first
+# package that differs and fail; a file that cannot be read or parsed fails too.
+# A DIR with no package-lock.json has nothing to compare and succeeds.
+#
+# THE TEST RUNNER HOLDS A RUN TO THE SAME RULE before it records a pass
+# (NodeModulesMismatch, testrun/internal/reuse/npm.go). Both run every case of
+# testrun/internal/reuse/testdata/npm-records.json, so neither changes alone.
+node_tree_record_mismatch() {
+    local dir="$1"
+    [ -f "$dir/package-lock.json" ] || return 0
+    # shellcheck disable=SC2016 # the ${} are JavaScript's
+    node -e '
+        const fs = require("fs");
+        const differs = (why) => { fs.writeSync(1, `${why}\n`); process.exit(1); };
+        const isMap = (v) => typeof v === "object" && v !== null && !Array.isArray(v);
+        const packagesOf = (file) => {
+            let parsed;
+            try {
+                parsed = JSON.parse(fs.readFileSync(file, "utf8"));
+            } catch (err) {
+                differs(`${file} is not a readable npm lockfile: ${err.message}`);
+            }
+            const packages = isMap(parsed) ? (parsed.packages ?? {}) : null;
+            if (!isMap(packages)) differs(`${file} is not an npm lockfile`);
+            return packages;
+        };
+        const lock = packagesOf(process.argv[1]);
+        const installed = packagesOf(process.argv[2]);
+        const field = (pkg, name) => pkg[name] ?? "";
+        for (const name of [...new Set([...Object.keys(lock), ...Object.keys(installed)])].sort()) {
+            // The root entry is the package itself, which is not installed.
+            if (name === "") continue;
+            const want = lock[name];
+            const got = installed[name];
+            if (want === undefined) differs(`${name} is installed but not in package-lock.json`);
+            if (got === undefined) {
+                if (want.optional !== true) differs(`${name} is in package-lock.json but not installed`);
+                continue;
+            }
+            if (["version", "integrity", "resolved"].some((f) => field(got, f) !== field(want, f))) {
+                differs(`${name} is installed at ${field(got, "version")} but package-lock.json names ${field(want, "version")}`);
+            }
+        }
+    ' "$dir/package-lock.json" "$dir/node_modules/.package-lock.json"
+}
+
 # node_tree_complete DIR — succeed when DIR's node_modules is a COMPLETE
-# install that satisfies DIR's manifests: `npm ls --depth=0` passes AND the
-# tree carries node_modules/.package-lock.json, which `npm ci` writes last. A
-# tree without it is one an install was cut short in, however much `npm ls`
-# accepts: on 2026-10-26 a killed `npm ci` left a worktree's webapp tree that
-# satisfied `npm ls` with no .package-lock.json, and the test gate's reuse
-# record, which reads that file, failed every run. THE ONE JUDGMENT of a tree,
-# for a package (ensure-deps.sh) and a store entry alike.
+# install that satisfies DIR's manifests. THE ONE JUDGMENT of a tree, for a
+# package (ensure-deps.sh) and a store entry alike. Three things hold:
+#
+#   - `npm ls --depth=0` passes.
+#   - The tree carries node_modules/.package-lock.json, which `npm ci` writes
+#     last. A tree without it is one an install was cut short in, however much
+#     `npm ls` accepts: on 2026-10-26 a killed `npm ci` left a worktree's webapp
+#     tree that satisfied `npm ls` without it, and the test gate's reuse record,
+#     which reads that file, failed every run.
+#   - That file is an install of DIR's own package-lock.json
+#     (node_tree_record_mismatch). On 2026-12-23 an `npm install
+#     --package-lock-only` rewrote it through a checkout's link and left the
+#     packages alone: `npm ls` passed, and every merge gate reran every webapp
+#     and e2e test, since none could be recorded.
 node_tree_complete() {
     local dir="$1"
-    ( cd "$dir" && npm ls --depth=0 >/dev/null 2>&1 ) && [ -f "$dir/node_modules/.package-lock.json" ]
+    ( cd "$dir" && npm ls --depth=0 >/dev/null 2>&1 ) && [ -f "$dir/node_modules/.package-lock.json" ] &&
+        node_tree_record_mismatch "$dir" >/dev/null
 }
 
 # node_store_entry_healthy ENTRY — succeed when ENTRY's node_modules is a
@@ -362,7 +421,7 @@ node_store_copy_manifests() {
 # entry is left exactly as it is. CANDIDATE is the checkout asking, whose
 # manifests are used when they key to ENTRY. Succeeds only with ENTRY healthy.
 node_store_repair() {
-    local entry="$1" candidate="${2:-}" source absent=0
+    local entry="$1" candidate="${2:-}" source why absent=0
     node_store_entry_healthy "$entry" && return 0
     [ -d "$entry/node_modules" ] || [ -L "$entry/node_modules" ] || absent=1
 
@@ -383,6 +442,9 @@ node_store_repair() {
         node_store_say "populating $entry from $source"
     else
         node_store_say "REPAIRING $entry: it exists but is no complete install of its lockfile; reinstalling from $source into a fresh tree"
+        if ! why="$(node_tree_record_mismatch "$entry")"; then
+            node_store_say "$entry's record of its packages is not its lockfile's: ${why:-the two could not be compared}"
+        fi
     fi
     if ! node_store_install_tree "$entry" "$source"; then
         node_store_say "the install for $entry FAILED; the entry is left as it was"

@@ -1,6 +1,8 @@
 package reuse
 
 import (
+	"encoding/json"
+	"os"
 	"strings"
 	"testing"
 
@@ -14,32 +16,50 @@ const lockJSON = `{"packages": {
   "node_modules/opt": {"version": "2.0.0", "resolved": "r/o", "integrity": "sha-o", "optional": true}
 }}`
 
+// npmRecordCase is one case of testdata/npm-records.json, the rule of what an
+// installed tree's record may say, which the npm store's own check
+// (bin/test-build-frontend.sh) runs too. Record is the record's JSON, its raw
+// text when it is a string, or absent from disk when it is null. Mismatch is
+// what both say of a record that can be read and does not agree.
+type npmRecordCase struct {
+	Name     string          `json:"name"`
+	Lock     json.RawMessage `json:"lock"`
+	Record   json.RawMessage `json:"record"`
+	Agree    bool            `json:"agree"`
+	Mismatch string          `json:"mismatch"`
+}
+
 func TestNodeModulesMismatch(t *testing.T) {
-	tests := []struct {
-		name      string
-		installed string
-		want      string
-	}{
-		{"the tree is the lock's", `{"packages": {"node_modules/a": {"version": "1.0.0", "resolved": "r/a", "integrity": "sha-a"}, "node_modules/opt": {"version": "2.0.0", "resolved": "r/o", "integrity": "sha-o"}}}`, ""},
-		{"an optional package may be absent", `{"packages": {"node_modules/a": {"version": "1.0.0", "resolved": "r/a", "integrity": "sha-a"}}}`, ""},
-		{"a package at another version", `{"packages": {"node_modules/a": {"version": "0.9.0", "resolved": "r/a", "integrity": "sha-old"}}}`, "node_modules/a is installed at 0.9.0 but package-lock.json names 1.0.0"},
-		{"a required package missing", `{"packages": {}}`, "node_modules/a is in package-lock.json but not installed"},
-		{"a package the lock does not name", `{"packages": {"node_modules/a": {"version": "1.0.0", "resolved": "r/a", "integrity": "sha-a"}, "node_modules/x": {"version": "1"}}}`, "node_modules/x is installed but not in package-lock.json"},
+	data, err := os.ReadFile("testdata/npm-records.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var tests []npmRecordCase
+	if err := json.Unmarshal(data, &tests); err != nil {
+		t.Fatal(err)
+	}
+	if len(tests) == 0 {
+		t.Fatal("testdata/npm-records.json holds no case")
 	}
 	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
+		t.Run(tt.Name, func(t *testing.T) {
 			// Arrange
-			root := writeTree(t, map[string]string{
-				"pkg/package-lock.json":               lockJSON,
-				"pkg/node_modules/.package-lock.json": tt.installed,
-			})
+			files := map[string]string{"pkg/package-lock.json": string(tt.Lock)}
+			var text string
+			if string(tt.Record) != "null" {
+				if err := json.Unmarshal(tt.Record, &text); err != nil {
+					text = string(tt.Record)
+				}
+				files["pkg/node_modules/.package-lock.json"] = text
+			}
+			root := writeTree(t, files)
 
 			// Act
 			got, err := NodeModulesMismatch(root, "pkg/node_modules")
 
 			// Assert
-			if err != nil || got != tt.want {
-				t.Fatalf("NodeModulesMismatch = %q, %v; want %q", got, err, tt.want)
+			if agree := err == nil && got == ""; agree != tt.Agree || got != tt.Mismatch {
+				t.Fatalf("NodeModulesMismatch = %q, %v; want agree %v, mismatch %q", got, err, tt.Agree, tt.Mismatch)
 			}
 		})
 	}
