@@ -108,6 +108,27 @@ The ranked list, by wall time in one gate:
 Tried in simulation and dropped: letting a narrower unit overtake a wide one that
 does not fit. At 8 seats it made a full gate 10s longer.
 
+The first two gates recorded with the governor off, both run on 2026-12-23 while
+other work held the host near 16 busy cores, and both before this change:
+
+- `0751c1b127b74515`, round 2, reran the daemon side. `internal/wsm` ran as one
+  117s chunk, and for its last 80s it was the only unit running, with seven open
+  seats idle. That is rank 1.
+- `c2c25257ea934c21` reran the shim, the sidecar and e2e. About 20s passed with no
+  unit running between its rule suites and its main gate. That is ranks 2 and 5.
+
+Two more changes to the scheduler itself, in the same landing:
+
+- The queue starts first the unit with the most work behind it, so a build that
+  hundreds of short tests wait for no longer starts after one long unit.
+- Planning a full gate's schedule costs 1.21 CPU-seconds, from 3.33.
+
+The governor's own code, for when it is turned back on. In the one governed gate
+whose decision journal is left (2026-12-22, 289s), units were held back for 57s
+on the expected use of units that had just started, while the tests used 6.8 of
+the 11.2 cores allowed. For 51s of those 57 a unit had ended within the last 3s,
+so its use was still in the governor's 3-second average.
+
 Goals, for gates with the governor off:
 
 - Unit time of a gate that reruns the daemon side: from 199s to 125s or less.
