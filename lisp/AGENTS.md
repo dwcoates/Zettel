@@ -320,7 +320,9 @@ A module is compiled in an Emacs that sees only the module and the files it
 requires, as the editor's own compile does (`lisp/elisp-cache.el`). So a module
 requires every file whose macro, inline function or struct it uses, declares
 every other function and variable it names, and needs no macro of an installed
-package: `magit.el` expands Magit's section macro as it runs.
+package: `magit.el` expands Magit's section macro as it runs. A module that uses
+a macro of `lisp/` it does not require fails its compile; never hide the call
+behind a `declare-function`.
 
 A second suite, `compiled-modules`, compiles what `lisp/loader.el` loads
 through that cache and loads the compiled code in its order

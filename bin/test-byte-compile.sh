@@ -277,6 +277,32 @@ test_a_module_that_needs_a_file_it_does_not_require_fails_the_gate() {
   fi
 }
 
+test_a_module_that_uses_a_macro_it_does_not_require_fails_the_gate() {
+  local module
+  # The declaration hides the call from the compiler's own warning.
+  module="$(fixture "macros.el=;;; macros.el --- defines a macro -*- lexical-binding: t; -*-
+;;; Code:
+(defmacro hidden-macro (x)
+  \"Return X.\"
+  x)
+(provide 'macros)
+;;; macros.el ends here" "uses.el=;;; uses.el --- uses a macro -*- lexical-binding: t; -*-
+;;; Code:
+(declare-function hidden-macro \"macros\")
+(defun uses-fn ()
+  \"Use the macro.\"
+  (hidden-macro 1))
+(provide 'uses)
+;;; uses.el ends here")"
+  with_loader "$module" macros uses
+  run_gate "$module"
+  if [ "$RC" -eq 1 ] && grep -qF '=== lisp/uses.el' <<<"$OUT" && grep -qF 'is a macro of lisp/macros.el' <<<"$OUT"; then
+    pass "a module that uses a macro it does not require fails the gate, declared or not"
+  else
+    fail "a module that uses a macro it does not require fails the gate, declared or not" "rc=$RC" "$OUT"
+  fi
+}
+
 test_a_module_whose_compiled_code_does_not_load_fails_the_gate() {
   local module
   # Its source loads; compiled, it signals.

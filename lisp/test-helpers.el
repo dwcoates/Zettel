@@ -1359,6 +1359,34 @@ own batch-only scaffolding, which no rule about module code governs."
   (cl-remove-if (lambda (file) (string-prefix-p "test-" (file-name-nondirectory file)))
                 (directory-files zettel-workspace-test--module-dir t "\\`[^.].*\\.el\\'")))
 
+(defun zettel-workspace-test--compile-as-worker (module files &optional foreign)
+  "Compile MODULE in this process, as a worker of the elisp cache does.
+FILES, ((FILE-NAME . CONTENT) ...), is all the compile is given, and FOREIGN
+the macros it refuses.  Returns (STATUS . BYTES), BYTES nil when nothing was
+written."
+  ;; So the bindings of its variables below are dynamic.
+  (require 'bytecomp)
+  (zettel-workspace-test--with-temp-dir root "zettel-workspace-worker"
+    (let* ((output (expand-file-name "compiled" root))
+           (command-line-args-left (list (directory-file-name root) module output (prin1-to-string foreign)))
+           (load-path load-path) (load-prefer-newer load-prefer-newer)
+           (enable-dir-local-variables t)
+           (inhibit-automatic-native-compilation t)
+           (byte-compile-dest-file-function nil) (byte-compile-dynamic-docstrings t)
+           (inhibit-message t)
+           ;; The worker's own Emacs ends with its refusals; this one goes on.
+           (refused (mapcar (lambda (macro)
+                              (let ((name (intern (car macro)))) (cons name (symbol-function name))))
+                            foreign)))
+      (dolist (file files)
+        (zettel-workspace-test--write-bytes (expand-file-name (car file) root) (cdr file)))
+      (unwind-protect
+          (let ((status (catch 'exit
+                          (cl-letf (((symbol-function 'kill-emacs) (lambda (status) (throw 'exit status))))
+                            (zettel-elisp-cache-worker)))))
+            (cons status (and (file-exists-p output) (zettel-elisp-cache--file-bytes output))))
+        (pcase-dolist (`(,name . ,definition) refused) (fset name definition))))))
+
 (defun zettel-workspace-test--file-forms (file)
   "Every top-level form of FILE, read as data, in order.
 Reading rather than matching text means a comment or a docstring is never

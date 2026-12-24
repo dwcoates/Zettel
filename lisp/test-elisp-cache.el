@@ -72,15 +72,17 @@ ROOT also gets a home.el and an elisp-cache.el, which every compile reads."
 (defvar zettel-workspace-test-ec--most-live 0
   "The most fake workers that were live at once.")
 
-(defun zettel-workspace-test-ec--fake-worker (directory module output)
+(defun zettel-workspace-test-ec--fake-worker (directory module output foreign)
   "Stand in for a worker: \"compile\" MODULE of DIRECTORY into OUTPUT.
-What it writes is every file it could see, so a test reads off the output
-what a compile could depend on.  A module whose source says `fail' ends with
+What it writes is every file it could see and the FOREIGN macros it was told
+to refuse, so a test reads off the output what a compile could depend on.  A module whose source says `fail' ends with
 status 3, one that says `warn' prints, and one that says `hang' never ends."
   (push module zettel-workspace-test-ec--spawned)
   (let* ((seen (mapconcat (lambda (file)
                             (format "%s: %s" (file-name-base file) (zettel-elisp-cache--file-bytes file)))
-                          (directory-files directory t "\\.el\\'") ""))
+                          (directory-files directory t "\\.el\\'")
+                          ""))
+         (refused (if foreign (format "refused: %S\n" foreign) ""))
          (source (zettel-elisp-cache--file-bytes (expand-file-name (concat module ".el") directory)))
          (process (list 'fake :status (if (string-search "fail" source) 3 0)
                         :hangs (string-search "hang" source)
@@ -89,7 +91,7 @@ status 3, one that says `warn' prints, and one that says `hang' never ends."
       (when (string-search "warn" source) (insert (format "%s.el: Warning: odd\n" module)))
       (when (string-search "fail" source) (insert (format "%s.el: Error: bad\n" module))))
     (unless (string-search "fail" source)
-      (zettel-workspace-test--write-bytes output seen))
+      (zettel-workspace-test--write-bytes output (concat seen refused)))
     (push process zettel-workspace-test-ec--live)
     (setq zettel-workspace-test-ec--most-live
           (max zettel-workspace-test-ec--most-live (length zettel-workspace-test-ec--live)))
@@ -285,18 +287,55 @@ A fake worker ends as the orchestrator next waits, unless it hangs."
     (should (equal (zettel-elisp-cache--closure "a" sources) '("a" "b" "c" "d")))))
 
 (ert-deftest zettel-workspace-test-ec-key-changes-with-everything-the-compile-reads ()
-  "The key turns on the environment, the name, the source and the closure's."
+  "The key turns on the environment, the name, the source, the closure's and
+the macros refused."
   (let* ((files '(("a" . "(require 'b)") ("b" . "1")))
-         (key (lambda (environment name files)
+         (key (lambda (environment name files &optional foreign)
                 (let ((sources (zettel-workspace-test-ec--sources files)))
-                  (zettel-elisp-cache--key environment name (zettel-elisp-cache--closure name sources) sources))))
+                  (zettel-elisp-cache--key environment name (zettel-elisp-cache--closure name sources)
+                                            foreign sources))))
          (base (funcall key "e" "a" files)))
     (should (equal base (funcall key "e" "a" (append files '(("unread" . "x"))))))
     (dolist (other (list (funcall key "f" "a" files)
                          (funcall key "e" "b" files)
                          (funcall key "e" "a" '(("a" . "(require 'b) ") ("b" . "1")))
-                         (funcall key "e" "a" '(("a" . "(require 'b)") ("b" . "2")))))
-      (should-not (equal base other)))))
+                         (funcall key "e" "a" '(("a" . "(require 'b)") ("b" . "2")))
+                         (funcall key "e" "a" files '(("m" . "c")))))
+      (should-not (equal base other)))
+    (should-not (equal (funcall key "e" "a" files '(("m" . "c")))
+                       (funcall key "e" "a" files '(("m" . "d")))))))
+
+(ert-deftest zettel-workspace-test-ec-macros-are-every-form-that-defines-one ()
+  "Each way a source defines a macro is read, with its file, and no template."
+  (should (equal (zettel-elisp-cache--macros
+                  (zettel-workspace-test-ec--sources
+                   '(("a" . "(defmacro m-one (x) x)\n(eval-and-compile\n  (cl-defmacro\n   m-two (&key x) x))")
+                     ("b" . "(zettel-workspace-log-site--define-rung m-rung emit (ws)\n  \"Doc.\")")
+                     ("c" . "(defun f () `(defmacro ,name ()))\n(defun defmacro-like ())"))))
+                 '(("m-one" . "a") ("m-rung" . "b") ("m-two" . "a")))))
+
+(ert-deftest zettel-workspace-test-ec-names-are-whole-symbols ()
+  "A name counts wherever a whole symbol of it stands, never inside another."
+  (pcase-dolist (`(,source . ,want)
+                 '(("(m-one x)" . t) ("m-one" . t) ("`m-one'" . t) ("(a\n m-one)" . t) ("m-one-more (m-one)" . t)
+                   ("(m-one-more x)") ("(my-m-one x)") ("(m-on)") ("")))
+    (ert-info (source)
+      (should (eq want (zettel-elisp-cache--names-p source "m-one"))))))
+
+(ert-deftest zettel-workspace-test-ec-foreign-macros-are-the-ones-no-seen-file-defines ()
+  "A macro named is refused unless the module or what it requires defines it."
+  (pcase-dolist (`(,name ,want . ,files)
+                 '(("of a file not required" (("m" . "b")) ("a" . "(m 1)") ("b" . "(defmacro m (x) x)"))
+                   ("of a file required" nil ("a" . "(require 'b)(m 1)") ("b" . "(defmacro m (x) x)"))
+                   ("of its own" nil ("a" . "(defmacro m (x) x)(m 1)") ("b" . "(defmacro m (x) x)"))
+                   ("not named" nil ("a" . "(f 1)") ("b" . "(defmacro m (x) x)"))
+                   ("named by a file required" (("m" . "b"))
+                    ("a" . "(require 'c)(n)") ("b" . "(defmacro m (x) x)") ("c" . "(defmacro n () '(m 1))"))))
+    (ert-info (name)
+      (let* ((sources (zettel-workspace-test-ec--sources files)) (macros (zettel-elisp-cache--macros sources)))
+        (should (equal want (zettel-elisp-cache--foreign-macros
+                             (zettel-elisp-cache--closure "a" sources) macros
+                             (zettel-elisp-cache--mentions macros sources))))))))
 
 ;;;; ---- Reading and applying compiled code ----
 
@@ -490,6 +529,19 @@ A fake worker ends as the orchestrator next waits, unless it hangs."
       (zettel-elisp-cache-compile root 2)
       (should (equal (sort zettel-workspace-test-ec--spawned #'string<) '("a" "b"))))))
 
+(ert-deftest zettel-workspace-test-ec-compile-follows-a-name-that-becomes-a-macro ()
+  "A module whose call another file makes a macro of compiles again, told so."
+  (zettel-workspace-test-ec--with-root root
+    (zettel-workspace-test-ec--with-workers
+      (zettel-workspace-test-ec--write-tree root '(("a" . "(m 1)\n") ("b" . "(defun m (x) x)\n") ("c" . "3")))
+      (zettel-elisp-cache-compile root 2)
+      (setq zettel-workspace-test-ec--spawned nil)
+      (zettel-workspace-test--write-bytes (expand-file-name "lisp/b.el" root) "(defmacro m (x) x)\n")
+      (let ((manifest (zettel-workspace-test-ec--manifest (zettel-elisp-cache-compile root 2))))
+        (should (equal (sort zettel-workspace-test-ec--spawned #'string<) '("a" "b")))
+        (should (equal (zettel-elisp-cache--artifact-bytes (plist-get (car manifest) :artifact))
+                       "a: (m 1)\nrefused: ((\"m\" . \"b\"))\n"))))))
+
 (ert-deftest zettel-workspace-test-ec-compile-replaces-a-damaged-artifact ()
   "A module whose kept code is damaged is compiled again and kept whole."
   (zettel-workspace-test-ec--with-root root
@@ -596,29 +648,21 @@ A fake worker ends as the orchestrator next waits, unless it hangs."
 
 ;;;; ---- The worker and the child's command ----
 
-(defun zettel-workspace-test-ec--work (source &optional dir-locals)
+(defun zettel-workspace-test-ec--work (source &optional dir-locals foreign)
   "Compile SOURCE as the module `probe', in this process, as a worker does.
-DIR-LOCALS is the text of a .dir-locals.el that applies to it.
+DIR-LOCALS is the text of a .dir-locals.el that applies to it, and FOREIGN the
+macros the compile refuses.
 Returns (STATUS . FORMS), FORMS nil when nothing was written."
-  (zettel-workspace-test-ec--with-root root
-    (let* ((output (expand-file-name "probe.compiled" root))
-           (command-line-args-left (list (directory-file-name root) "probe" output))
-           (load-path load-path) (load-prefer-newer load-prefer-newer)
-           (enable-dir-local-variables t)
-           (inhibit-automatic-native-compilation t)
-           (byte-compile-dest-file-function nil) (byte-compile-dynamic-docstrings t)
-           (inhibit-message t))
-      (zettel-workspace-test--write-bytes (expand-file-name "probe.el" root) source)
-      (when dir-locals
-        (zettel-workspace-test--write-bytes (expand-file-name ".dir-locals.el" root) dir-locals))
-      (let ((status (catch 'exit
-                      (cl-letf (((symbol-function 'kill-emacs) (lambda (status) (throw 'exit status))))
-                        (zettel-elisp-cache-worker)))))
-        (cons status
-              (when (file-exists-p output)
-                (zettel-workspace-test-ec--with-home
-                  (zettel-elisp-cache-forms
-                   (zettel-workspace-test-ec--keep (with-temp-buffer (insert-file-contents output) (buffer-string)))))))))))
+  (pcase-let ((`(,status . ,bytes)
+               (zettel-workspace-test--compile-as-worker
+                "probe"
+                (cons (cons "probe.el" source) (and dir-locals (list (cons ".dir-locals.el" dir-locals))))
+                foreign)))
+    (cons status
+          (when bytes
+            (zettel-workspace-test-ec--with-home
+              (zettel-elisp-cache-forms
+               (zettel-workspace-test-ec--keep (decode-coding-string bytes 'utf-8-emacs-unix))))))))
 
 (ert-deftest zettel-workspace-test-ec-worker-writes-the-compiled-module ()
   "The worker writes byte-code, its docstring in the code, and exits 0."
@@ -645,6 +689,33 @@ Returns (STATUS . FORMS), FORMS nil when nothing was written."
                        ";;; -*- lexical-binding: t -*-\n(require 'zettel-workspace-test-ec-not-given)\n"))
                  3)))
 
+(ert-deftest zettel-workspace-test-ec-worker-fails-on-a-macro-it-cannot-see ()
+  "A call of a macro no seen file defines fails, though a declaration hides it.
+Told of no macro, the compiler takes the call for a function's."
+  (let ((source (concat ";;; -*- lexical-binding: t -*-\n(declare-function zettel-workspace-test-ec--m \"b\")\n"
+                        "(defun zettel-workspace-test-ec--probe ()\n  (zettel-workspace-test-ec--m (ignore)))\n")))
+    (should (equal (zettel-workspace-test-ec--work source nil '(("zettel-workspace-test-ec--m" . "b"))) '(3)))
+    (should (equal (car (zettel-workspace-test-ec--work source)) 0))))
+
+(ert-deftest zettel-workspace-test-ec-worker-compiles-what-only-names-a-macro ()
+  "A name in a comment, and a macro the module defines itself, are no fault."
+  (dolist (source '(";; zettel-workspace-test-ec--m\n(defun zettel-workspace-test-ec--probe () 1)\n"
+                    "(defmacro zettel-workspace-test-ec--m (x) x)\n(defun zettel-workspace-test-ec--probe () (zettel-workspace-test-ec--m 1))\n"))
+    (ert-info (source)
+      (should (equal 0 (car (zettel-workspace-test-ec--work
+                             (concat ";;; -*- lexical-binding: t -*-\n" source) nil
+                             '(("zettel-workspace-test-ec--m" . "b")))))))))
+
+(ert-deftest zettel-workspace-test-ec-a-refused-macro-names-its-file ()
+  "The refusal says which macro, and which file to require."
+  (unwind-protect
+      (progn
+        (zettel-elisp-cache--refuse-macro '("zettel-workspace-test-ec--m" . "b"))
+        (should (string-search "is a macro of lisp/b.el, which this module does not require"
+                               (error-message-string
+                                (should-error (macroexpand '(zettel-workspace-test-ec--m 1)))))))
+    (fmakunbound 'zettel-workspace-test-ec--m)))
+
 (ert-deftest zettel-workspace-test-ec-spawn-hides-the-users-lisp-directories ()
   "A worker is this Emacs, bare, and hears of no Lisp directory of the user's."
   (let ((spawn (alist-get 'zettel-elisp-cache--spawn-worker zettel-workspace-test--external-original-functions))
@@ -656,11 +727,12 @@ Returns (STATUS . FORMS), FORMS nil when nothing was written."
       ;; Set only once the stub stands: Emacs compiles a trampoline for it in
       ;; a child of its own, which needs the real load path.
       (let ((process-environment (cons "EMACSLOADPATH=/users/own" process-environment)))
-        (funcall spawn "/stage/see-a" "a" "/stage/a.compiled")))
+        (funcall spawn "/stage/see-a" "a" "/stage/a.compiled" '(("m" . "b")))))
     (should (equal asked
                    (list nil (expand-file-name invocation-name invocation-directory) "-Q" "--batch"
                          "-l" "/stage/compiler/home.el" "-l" "/stage/compiler/elisp-cache.el"
-                         "-f" "zettel-elisp-cache-worker" "/stage/see-a" "a" "/stage/a.compiled")))))
+                         "-f" "zettel-elisp-cache-worker" "/stage/see-a" "a" "/stage/a.compiled"
+                         "((\"m\" . \"b\"))")))))
 
 (ert-deftest zettel-workspace-test-ec-the-spawn-is-a-registered-boundary ()
   "No test starts a worker by accident."

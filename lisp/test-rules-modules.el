@@ -188,6 +188,92 @@ module, so this is the cheapest place to catch a stale load line."
       (should-not (string-match-p (format "(zettel-workspace--load-module \"%s\")" name)
                                   text)))))
 
+;;;; ---- What each module's compile sees ----
+
+(defun zettel-workspace-test-modules--calls-in (forms names)
+  "Return the symbols of NAMES that stand first in a list anywhere in FORMS."
+  (let ((found nil) (pending (list forms)))
+    (while pending
+      (let ((form (pop pending)))
+        (while (consp form)
+          (let ((head (car form)))
+            (when (consp head)
+              (when (memq (car head) names) (cl-pushnew (car head) found))
+              (push head pending)))
+          (setq form (cdr form)))))
+    found))
+
+(defun zettel-workspace-test-modules--unseen-macro-calls (sources)
+  "Return (FILE MACRO DEFINED-IN) for each macro of SOURCES used unrequired.
+SOURCES is `zettel-elisp-cache--sources''s table, and what a file requires is
+what the elisp cache compiles it with."
+  (let* ((macros (zettel-elisp-cache--macros sources))
+         (mentions (zettel-elisp-cache--mentions macros sources))
+         (unseen nil))
+    (maphash (lambda (file source)
+               (when-let* ((foreign (zettel-elisp-cache--foreign-macros
+                                     (zettel-elisp-cache--closure file sources) macros mentions))
+                           (forms (car (read-from-string
+                                        (concat "(" (decode-coding-string (car source) 'utf-8) "\n)")))))
+                 (dolist (macro (zettel-workspace-test-modules--calls-in
+                                 (list forms) (mapcar (lambda (each) (intern (car each))) foreign)))
+                   (push (list file macro (cdr (assoc (symbol-name macro) foreign))) unseen))))
+             sources)
+    unseen))
+
+(ert-deftest zettel-workspace-test-modules-every-macro-used-is-required ()
+  "A file that uses a macro of lisp/ requires the file that defines it.
+Compiled without it, the call is a function's: its body runs as an argument
+and `invalid-function' follows, and a load from source shows nothing
+\(2026-12-24, five modules' quit guard and window-sizes.el's records).
+loader.el loads what it uses by hand and is never compiled by the cache."
+  (let ((sources (zettel-elisp-cache--sources zettel-workspace-test--module-root)))
+    (should (gethash "deferred-quit" sources))
+    (remhash "loader" sources)
+    (should-not (zettel-workspace-test-modules--unseen-macro-calls sources))))
+
+(ert-deftest zettel-workspace-test-modules-the-macro-rule-catches-an-unrequired-one ()
+  "The rule sees a call at any depth, and no mention in a comment."
+  (let ((sources (make-hash-table :test #'equal)))
+    (pcase-dolist (`(,file . ,source)
+                   '(("macros" . "(defmacro m (x) x)") ("sees" . "(require 'macros)\n(defun f () (m 1))")
+                     ("mentions" . ";; (m 1)\n(defun g () \"(m 1)\")") ("calls" . "(defun h () (let ((a 1)) (m a)))")))
+      (puthash file (cons source nil) sources))
+    (should (equal (zettel-workspace-test-modules--unseen-macro-calls sources) '(("calls" m "macros"))))))
+
+(ert-deftest zettel-workspace-test-modules-the-cache-knows-every-macro ()
+  "Each macro the loaded modules define is one the elisp cache reads off them.
+What `zettel-elisp-cache--macro-regexp' misses, no compile can refuse."
+  (let ((known (zettel-elisp-cache--macros (zettel-elisp-cache--sources zettel-workspace-test--module-root)))
+        (defined 0)
+        (missed nil))
+    (mapatoms
+     (lambda (symbol)
+       (when-let* (((macrop symbol))
+                   (file (symbol-file symbol 'defun))
+                   ((file-in-directory-p file zettel-workspace-test--module-dir))
+                   ((not (string-prefix-p "test-" (file-name-nondirectory file)))))
+         (setq defined (1+ defined))
+         (unless (member (cons (symbol-name symbol) (file-name-base file)) known)
+           (push (cons symbol file) missed)))))
+    (should (> defined 20))
+    (should-not missed)))
+
+(ert-deftest zettel-workspace-test-modules-pieces-compiles-with-its-guard-expanded ()
+  "Compiled as the elisp cache compiles it, pieces.el holds the guard's code.
+A call of the macro left in it ran a piece unguarded and then signaled."
+  (let* ((sources (zettel-elisp-cache--sources zettel-workspace-test--module-root))
+         (closure (zettel-elisp-cache--closure "pieces" sources))
+         (macros (zettel-elisp-cache--macros sources))
+         (compiled (zettel-workspace-test--compile-as-worker
+                    "pieces"
+                    (mapcar (lambda (file) (cons (concat file ".el") (car (gethash file sources)))) closure)
+                    (zettel-elisp-cache--foreign-macros
+                     closure macros (zettel-elisp-cache--mentions macros sources)))))
+    (should (equal 0 (car compiled)))
+    (should (string-search "zettel-workspace--deferred-quit-hand-off" (cdr compiled)))
+    (should-not (string-search "zettel-workspace--with-deferred-quit" (cdr compiled)))))
+
 ;;;; ---- The root's config.el ----
 
 (ert-deftest zettel-workspace-config-test-config-el-lists-the-loader-modules-for-released-daemons ()

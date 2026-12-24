@@ -15,8 +15,9 @@
 ;;                   Reading one checks it, so a damaged file is an error.
 ;;   keys/KEY        the hash of the artifact KEY makes.  KEY is the hash of
 ;;                   everything the compile can read: this Emacs's build, this
-;;                   file, the module's source, and the source of every Zettel
-;;                   file it requires, directly or not.
+;;                   file, the module's source, the source of every Zettel
+;;                   file it requires, directly or not, and the macros of other
+;;                   files that those sources name.
 ;;   builds/ID       one build's manifest, ID the hash of this Emacs's build,
 ;;                   this file and the elisp build (the hash of all the
 ;;                   sources): each module's source hash and its artifact.
@@ -25,10 +26,19 @@
 ;; THE KEY MISSES NOTHING, because each module is compiled in a process of its
 ;; own that can see nothing else: `emacs -Q', and a directory holding only the
 ;; files the key covers, written from the very bytes that were hashed.  A
-;; module that uses another's macro without requiring it does not find it
-;; there, so its compile fails or calls a function, and never depends on a
-;; file its key leaves out.  A package's macro is out of reach the same way:
-;; no module may need one to compile (magit.el says what it does instead).
+;; module that needs a file it does not require does not find it there, so its
+;; compile never depends on a file its key leaves out.
+;;
+;; A MACRO THE COMPILE CANNOT SEE FAILS IT.  The compiler takes a macro it does
+;; not know for a function, and says nothing when a `declare-function' names it.
+;; Five modules called core.el's quit guard that way: compiled, the call ran
+;; its body unguarded and then signaled `invalid-function' (2026-12-24).  So
+;; each worker is told every macro of the checkout that its sources name and no
+;; file it sees defines (`zettel-elisp-cache--foreign-macros'), and expanding
+;; one is an error.  The module is then loaded from source, where the macro
+;; stands, and `bin/byte-compile.sh' fails.  A package's macro is known to no
+;; list: no module may need one to compile (magit.el says what it does
+;; instead).
 ;;
 ;; COMPILED CODE IS APPLIED UNDER ITS SOURCE'S NAME.  `zettel-elisp-cache-apply'
 ;; evaluates the forms with `load-file-name' the `.el' file and records them in
@@ -218,17 +228,69 @@ a file the compile never reads, never the reverse."
                 (when (gethash feature sources) (push feature pending))))))))
     (sort closure #'string<)))
 
-(defun zettel-elisp-cache--key (environment name closure sources)
+(defconst zettel-elisp-cache--macro-regexp
+  "([ \t\n]*\\(?:\\(?:cl-\\)?defmacro\\|zettel-workspace-log-site--define-rung\\)[ \t\n]+\\([^][ \t\n()'\";`,]+\\)"
+  "A form that defines a macro, wherever it stands, capturing the macro's name.
+It names every way a source of Zettel's defines one: a rule test holds each
+macro the loaded modules define to it.")
+
+(defun zettel-elisp-cache--macros (sources)
+  "Return every macro SOURCES define, as sorted (MACRO . FILE) pairs of names."
+  (let ((case-fold-search nil) (macros nil))
+    (maphash (lambda (file source)
+               (let ((start 0))
+                 (while (string-match zettel-elisp-cache--macro-regexp (car source) start)
+                   (setq start (match-end 0))
+                   (cl-pushnew (cons (match-string 1 (car source)) file) macros :test #'equal))))
+             sources)
+    (sort macros (lambda (a b) (string< (concat (car a) "\t" (cdr a)) (concat (car b) "\t" (cdr b)))))))
+
+(defun zettel-elisp-cache--names-p (bytes name)
+  "Return non-nil when the source BYTES hold NAME as a whole symbol's name.
+In a comment or a docstring too, so this may be true of a name the source
+never uses, never false of one it does."
+  (let ((inside "[^][ \t\n()'\"`,;#.]") (start 0) (found nil))
+    (while (and (not found) (setq start (string-search name bytes start)))
+      (let ((end (+ start (length name))))
+        (setq found (not (or (and (> start 0) (string-match-p inside (substring bytes (1- start) start)))
+                             (and (< end (length bytes)) (string-match-p inside (substring bytes end (1+ end))))))
+              start (1+ start))))
+    found))
+
+(defun zettel-elisp-cache--mentions (macros sources)
+  "Return a table of each file of SOURCES to the names of MACROS it holds."
+  (let ((names (delete-dups (mapcar #'car macros)))
+        (mentions (make-hash-table :test #'equal)))
+    (maphash (lambda (file source)
+               (puthash file (cl-remove-if-not (lambda (name) (zettel-elisp-cache--names-p (car source) name)) names)
+                        mentions))
+             sources)
+    mentions))
+
+(defun zettel-elisp-cache--foreign-macros (closure macros mentions)
+  "Return the MACROS that CLOSURE's files name and none of them defines.
+MENTIONS is `zettel-elisp-cache--mentions'' table.  A closure's file counts as
+well as the module: its macro may expand to one of these."
+  (cl-remove-if (lambda (macro)
+                  (or (cl-notany (lambda (file) (member (car macro) (gethash file mentions))) closure)
+                      (cl-some (lambda (file) (member (cons (car macro) file) macros)) closure)))
+                macros))
+
+(defun zettel-elisp-cache--key (environment name closure foreign sources)
   "Return the key of NAME compiled in ENVIRONMENT, able to see CLOSURE.
-SOURCES holds each file's hash."
+FOREIGN is the macros its compile refuses, and SOURCES holds each file's
+hash."
   (secure-hash
    'sha256
    (encode-coding-string
     (mapconcat #'identity
                (cons environment
                      (cons name
-                           (mapcar (lambda (file) (concat file "\t" (cdr (gethash file sources))))
-                                   closure)))
+                           (append
+                            (mapcar (lambda (file) (concat file "\t" (cdr (gethash file sources))))
+                                    closure)
+                            (mapcar (lambda (macro) (format "refused %s\t%s" (car macro) (cdr macro)))
+                                    foreign))))
                "\n")
     'utf-8)))
 
@@ -344,15 +406,26 @@ with six at once on a host at load 52, which the bound allows for
   "Return how many modules to compile at once: half the host's cores."
   (max 1 (/ (num-processors) 2)))
 
+(defun zettel-elisp-cache--refuse-macro (macro)
+  "Make expanding MACRO, a (NAME . FILE) pair, an error in this Emacs."
+  (pcase-let ((`(,name . ,file) macro))
+    (defalias (intern name)
+      (cons 'macro
+            (lambda (&rest _)
+              (error "`%s' is a macro of lisp/%s.el, which this module does not require" name file))))))
+
 (defun zettel-elisp-cache-worker ()
   "Compile one module, in a batch Emacs of its own.
 The command line gives DIRECTORY, which holds the module and all it may see,
-the MODULE and the file to write.  Exits non-zero when it does not compile;
-what the compiler said is printed."
+the MODULE, the file to write, and the macros to refuse, printed
+\(`zettel-elisp-cache--foreign-macros').  Exits non-zero when it does not
+compile; what the compiler said is printed."
   (let ((directory (pop command-line-args-left))
         (module (pop command-line-args-left))
-        (output (pop command-line-args-left)))
+        (output (pop command-line-args-left))
+        (foreign (car (read-from-string (pop command-line-args-left)))))
     (require 'bytecomp)
+    (mapc #'zettel-elisp-cache--refuse-macro foreign)
     (setq load-path (append load-path (list directory))
           load-prefer-newer nil
           ;; A .dir-locals.el above the stage is no input any key covers.
@@ -364,8 +437,9 @@ what the compiler said is printed."
           byte-compile-dynamic-docstrings nil)
     (kill-emacs (if (eq t (byte-compile-file (expand-file-name (concat module ".el") directory))) 0 3))))
 
-(defun zettel-elisp-cache--spawn-worker (directory module output)
+(defun zettel-elisp-cache--spawn-worker (directory module output foreign)
   "Start the compile of MODULE from DIRECTORY into OUTPUT; return its process.
+FOREIGN is the macros the compile refuses.
 This IS the external-boundary wrapper for the cache's compiles (core.el's
 `zettel-workspace--external-boundary-functions')."
   ;; A Lisp directory the user's environment adds is out of the compile's
@@ -378,7 +452,8 @@ This IS the external-boundary wrapper for the cache's compiles (core.el's
      :command (list (expand-file-name invocation-name invocation-directory) "-Q" "--batch"
                     "-l" (expand-file-name "home.el" compiler)
                     "-l" (expand-file-name "elisp-cache.el" compiler)
-                    "-f" "zettel-elisp-cache-worker" directory module output)
+                    "-f" "zettel-elisp-cache-worker" directory module output
+                    (let ((print-length nil) (print-level nil)) (prin1-to-string foreign)))
      :connection-type 'pipe
      :noquery t
      ;; Without one, Emacs writes the process's end into its output.
@@ -394,9 +469,9 @@ This IS the external-boundary wrapper for the cache's compiles (core.el's
 
 (defun zettel-elisp-cache--compile (pending sources jobs)
   "Compile PENDING's modules from SOURCES, at most JOBS at once.
-PENDING is a list of plists with `:module' and `:closure'.  Returns a table
-of each module to (ARTIFACT . SAID): ARTIFACT its hash in the cache, or nil
-when it did not compile, and SAID what the compiler printed.
+PENDING is a list of plists with `:module', `:closure' and `:foreign'.
+Returns a table of each module to (ARTIFACT . SAID): ARTIFACT its hash in the
+cache, or nil when it did not compile, and SAID what the compiler printed.
 However this ends, a TERM or a HUP included, its workers and its stage end
 with it."
   (let* ((stage (progn (make-directory (zettel-elisp-cache-file 'stages "") t)
@@ -420,7 +495,8 @@ with it."
                      (output (expand-file-name (concat module ".compiled") stage)))
                 (zettel-elisp-cache--write-sources directory (plist-get item :closure) sources)
                 (push (list :module module :output output :started (float-time)
-                            :process (zettel-elisp-cache--spawn-worker directory module output))
+                            :process (zettel-elisp-cache--spawn-worker
+                                      directory module output (plist-get item :foreign)))
                       running)))
             ;; Returns at the first output or exit; the bound only paces the
             ;; check of each worker's own limit.
@@ -490,10 +566,13 @@ THE BUILD BEFORE THIS ONE READS THE ANSWER, so its keys are only ever added."
          (build (zettel-workspace-elisp-build-of
                  (mapcar (lambda (name) (cons name (cdr (gethash name sources)))) names)))
          (manifest (zettel-elisp-cache--manifest-file environment build))
+         (macros (zettel-elisp-cache--macros sources))
+         (mentions (zettel-elisp-cache--mentions macros sources))
          (items (mapcar (lambda (name)
                           (let* ((closure (zettel-elisp-cache--closure name sources))
-                                 (key (zettel-elisp-cache--key environment name closure sources)))
-                            (list :module name :closure closure :key key
+                                 (foreign (zettel-elisp-cache--foreign-macros closure macros mentions))
+                                 (key (zettel-elisp-cache--key environment name closure foreign sources)))
+                            (list :module name :closure closure :foreign foreign :key key
                                   :kept (zettel-elisp-cache--kept key))))
                         names))
          (pending (cl-remove-if (lambda (item) (plist-get item :kept)) items))
