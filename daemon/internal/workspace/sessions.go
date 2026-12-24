@@ -1721,7 +1721,7 @@ func (f *Fleet) start(ctx context.Context, ws ids.WorkspaceID, rebind bool) erro
 	ahead := f.takeAhead(ws)
 	if ahead != nil {
 		began = ahead.began
-		defer ahead.closeWindow()
+		defer ahead.end()
 	}
 	err = endedByFence(ctx, ws, f.startUp(ctx, ws, record, log, rebind, began, ahead))
 	f.noteStartEnded(ws, err)
@@ -4118,7 +4118,16 @@ func (f *Fleet) teardown(ctx context.Context, ws ids.WorkspaceID, session *live,
 	// THE SESSION IS GONE from this daemon's point of view the moment it
 	// leaves the map: the host view's session arm changes here, whatever the
 	// teardown below then does.
-	defer f.publishHost(ws)
+	//
+	// A SHIM NO START TOOK UP IS ON NO VIEW (SpawnAhead): its create failed,
+	// perhaps before the roster carried the workspace, and a fact pushed for one
+	// it does not carry is an invariant violation there. So neither the host view
+	// nor a link is drawn for it, here or below.
+	drawn := session.ahead == nil
+	session.ahead.end()
+	if drawn {
+		defer f.publishHost(ws)
+	}
 	// THE STAND-DOWN IS ARMED BEFORE THE WATCHER CLOSES. A stop is a teardown
 	// this daemon orders, and the watcher's close reads the latch to tell the
 	// bounce registry HOW the shim departed: an ordered departure unregisters
@@ -4161,13 +4170,7 @@ func (f *Fleet) teardown(ctx context.Context, ws ids.WorkspaceID, session *live,
 	// everything it is going to send; a return that skipped this would leave the
 	// footer, topbar and sidebar showing a live link for a session nothing is
 	// serving. The error below is what says the reap was never witnessed.
-	//
-	// A SHIM NO START TOOK UP HAS NO LINK ON ANY VIEW (SpawnAhead): its create
-	// failed, perhaps before the roster carried the workspace, and a fact
-	// pushed for one it does not carry is an invariant violation there.
-	if session.ahead != nil {
-		session.ahead.closeWindow()
-	} else {
+	if drawn {
 		f.deps.Sinks.Footer.OnLink(ws, shimclient.LinkDead)
 		f.deps.Sinks.Topbar.OnLink(ws, shimclient.LinkDead)
 		f.deps.Sinks.Sidebar.OnLink(ws, shimclient.LinkDead)
@@ -4323,6 +4326,7 @@ func (f *Fleet) retireReaped(ws ids.WorkspaceID) {
 	}
 	f.noteReapLocked(ws, session.client)
 	f.mu.Unlock()
+	session.ahead.end()
 	f.logTransition(ws, "session_live", true, false,
 		dlog.Context{"reason": "shim_reaped", "shim_pid": session.client.PID(), "gate_answer_in_flight": answering})
 	if gated && !answering {

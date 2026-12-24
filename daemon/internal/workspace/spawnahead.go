@@ -29,6 +29,15 @@ type aheadSpawn struct {
 	closeWindow func()
 }
 
+// end closes the spawn's resource window, for the start that took the shim up
+// and for whatever lets the shim go before one does: a stop, a reap, a handover
+// or a replacement. A session no shim was spawned ahead of has none to end.
+func (a *aheadSpawn) end() {
+	if a != nil {
+		a.closeWindow()
+	}
+}
+
 // SpawnAhead implements Sessions: it spawns the shim of WS, a workspace being
 // created, and holds it with no session on it. The Start that follows finds it
 // held and starts the session on it (reuseOrBringUp).
@@ -52,9 +61,9 @@ func (f *Fleet) SpawnAhead(ctx context.Context, ws ids.WorkspaceID) error {
 	}
 	defer done()
 	f.retireReaped(ws)
-	if _, held := f.idleHeld(ws); held || f.Live(ws) {
+	if _, idle := f.idleHeld(ws); idle || f.Live(ws) {
 		f.deps.Log.Global().Info(opBringUp, "another start brought up the new workspace's shim first; none is spawned ahead", dlog.Context{
-			dlog.KeyWorkspaceID: string(ws), "held": held,
+			dlog.KeyWorkspaceID: string(ws), "held": idle,
 		})
 		return nil
 	}
@@ -63,8 +72,15 @@ func (f *Fleet) SpawnAhead(ctx context.Context, ws ids.WorkspaceID) error {
 	cause, _ := shimlife.StartOf(ctx)
 	fresh := cause != shimlife.StartFork
 	ahead := &aheadSpawn{began: f.now(), closeWindow: f.openStartWindow(ws)}
+	// THE WINDOW STAYS OPEN ONLY OVER A SHIM LEFT HELD: a spawn that failed or
+	// panicked ends it here, and whoever takes or lets go the shim ends it after.
+	held := false
+	defer func() {
+		if !held {
+			ahead.end()
+		}
+	}()
 	if err := endedByFence(spawnCtx, ws, f.spawnAhead(spawnCtx, ws, fresh, ahead)); err != nil {
-		ahead.closeWindow()
 		// A SPAWN ITS CREATE ENDED IS NO FAILED START: the create failed of
 		// something else, or its caller went away, and no start was asked.
 		if ctx.Err() != nil {
@@ -77,6 +93,7 @@ func (f *Fleet) SpawnAhead(ctx context.Context, ws ids.WorkspaceID) error {
 		f.observeShimStart(ctx, ws, ahead.began, err)
 		return err
 	}
+	held = true
 	return nil
 }
 
@@ -113,12 +130,14 @@ func (f *Fleet) spawnAhead(ctx context.Context, ws ids.WorkspaceID, fresh bool, 
 	if err != nil {
 		return err
 	}
-	if path != pathSpawned {
-		panic(fmt.Sprintf("workspace: %q is being created, so nothing can be listening for it, yet its shim came by path %d and not by a spawn", ws, path))
-	}
 	ahead.took = f.now().Sub(ahead.began)
 	if err := f.hold(ctx, log, ws, &live{client: client, hostSessionID: hostSessionID, configDir: configDir, sessionAbsent: true, freshStart: true, ahead: ahead}); err != nil {
 		return err
+	}
+	// THE SHIM IS HELD BEFORE THIS IS CHECKED, so the undo of the create the
+	// panic fails finds it and stops it.
+	if path != pathSpawned {
+		panic(fmt.Sprintf("workspace: %q is being created, so nothing can be listening for it, yet its shim came by path %d and not by a spawn", ws, path))
 	}
 	log.Info(opBringUp, "spawned a new workspace's shim ahead of its session; it is held until the create starts the session on it", dlog.Context{
 		"shim_pid": client.PID(), "took_ms": ahead.took.Milliseconds(),
@@ -180,8 +199,9 @@ func (a *shimAhead) await() error {
 // abandon ends the spawn of a create that failed with CAUSE, whatever the spawn
 // has reached, and returns once nothing of it still runs. It answers CAUSE,
 // joined with the spawn's panic when it panicked and CAUSE is not that panic:
-// any other failure of the spawn was recorded where it happened, and is no news
-// to a create that has already failed.
+// any other end of the spawn (a failure recorded where it happened, this
+// cancellation, the workspace forgotten) is no news to a create that has
+// already failed.
 func (a *shimAhead) abandon(cause error) error {
 	a.cancel()
 	err := a.await()

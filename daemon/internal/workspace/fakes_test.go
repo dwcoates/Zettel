@@ -4268,7 +4268,7 @@ type fakeSessions struct {
 	// entered; aheadHold, when set, then holds it until it is closed or its
 	// context ends, whose cause it answers. aheadPanic, when set, is what it
 	// panics with, and aheadErr is what it answers. aheadsEnded counts the ones
-	// that returned, and endedAtStart is that count as each Start was made.
+	// that returned, and endedAtStart is that count as each Start was entered.
 	aheads       []aheadCall
 	aheadsEnded  int
 	endedAtStart []int
@@ -4417,6 +4417,9 @@ func (s *fakeSessions) SpawnAhead(ctx context.Context, ws ids.WorkspaceID) error
 }
 
 func (s *fakeSessions) Start(ctx context.Context, ws ids.WorkspaceID) error {
+	s.startMu.Lock()
+	s.endedAtStart = append(s.endedAtStart, s.aheadsEnded)
+	s.startMu.Unlock()
 	// THE GATE: a test that arranged one learns the start was entered and
 	// holds it there until it releases, which is how an interleaving with a
 	// start in flight is arranged deterministically.
@@ -4433,7 +4436,6 @@ func (s *fakeSessions) Start(ctx context.Context, ws ids.WorkspaceID) error {
 	defer s.startMu.Unlock()
 	s.startCtxErr = ctx.Err()
 	s.startCalls = append(s.startCalls, ws)
-	s.endedAtStart = append(s.endedAtStart, s.aheadsEnded)
 	if cause, ok := shimlife.StartOf(ctx); ok {
 		s.startCauses = append(s.startCauses, cause)
 	}

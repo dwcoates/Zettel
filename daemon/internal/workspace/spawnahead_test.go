@@ -194,7 +194,7 @@ func TestASpawnAheadWhoseShimCannotBeHeldSaysSo(t *testing.T) {
 		counted string
 	}{
 		{name: "its serving is not claimed", arrange: func(f *fleetFixture, _ ids.WorkspaceID) { f.db.claimErr = errFake }, want: errFake, counted: "w1 create failed"},
-		{name: "the workspace went to a successor", arrange: func(f *fleetFixture, ws ids.WorkspaceID) { f.fleet.handedOver[ws] = true }, want: ErrShimTaken, counted: "w1 create stood_down"},
+		{name: "the workspace went to a successor", arrange: func(f *fleetFixture, ws ids.WorkspaceID) { f.fleet.handedOver[ws] = true }, want: ErrShimTaken, counted: "w1 create failed"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -220,9 +220,9 @@ func TestASpawnAheadWhoseShimCannotBeHeldSaysSo(t *testing.T) {
 	}
 }
 
-// TestStoppingAShimNoStartTookUpDrawsNoLink is the undo of a create that
+// TestStoppingAShimNoStartTookUpDrawsNothing is the undo of a create that
 // failed before its session started, perhaps before the roster carried it.
-func TestStoppingAShimNoStartTookUpDrawsNoLink(t *testing.T) {
+func TestStoppingAShimNoStartTookUpDrawsNothing(t *testing.T) {
 	// Arrange.
 	f := arrangeFailedStart(t)
 	ws := f.workspace("w1")
@@ -237,11 +237,62 @@ func TestStoppingAShimNoStartTookUpDrawsNoLink(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Stop: %v", err)
 	}
-	if len(f.client.kills) != 1 || f.fleet.Held(ws.ID) || len(f.links.links) != 0 {
-		t.Fatalf("kills = %d, held = %t, links drawn = %v; want the shim gone and nothing drawn", len(f.client.kills), f.fleet.Held(ws.ID), f.links.links)
+	if len(f.client.kills) != 1 || f.fleet.Held(ws.ID) || len(f.links.links) != 0 || len(f.hostPublished) != 0 {
+		t.Fatalf("kills = %d, held = %t, links drawn = %v, host views = %v; want the shim gone and nothing drawn",
+			len(f.client.kills), f.fleet.Held(ws.ID), f.links.links, f.hostPublished)
 	}
 	if windows := f.windows.Windows(); len(windows) != 1 || !windows[0].Closed {
 		t.Fatalf("resource windows = %+v, want the one opened closed", windows)
+	}
+}
+
+// TestAShimSpawnedAheadEndsItsWindowHoweverItIsLetGo covers what takes the held
+// shim from the fleet before its create starts a session on it.
+func TestAShimSpawnedAheadEndsItsWindowHoweverItIsLetGo(t *testing.T) {
+	tests := []struct {
+		name  string
+		letGo func(f *fleetFixture, ws ids.WorkspaceID) error
+	}{
+		{name: "its process died", letGo: func(f *fleetFixture, ws ids.WorkspaceID) error {
+			f.client.reaped = true
+			f.fleet.retireReaped(ws)
+			return nil
+		}},
+		{name: "its workspace went to a successor", letGo: func(f *fleetFixture, ws ids.WorkspaceID) error {
+			_, err := f.fleet.HandOver(ws)
+			return err
+		}},
+		{name: "another shim was installed in its place", letGo: func(f *fleetFixture, ws ids.WorkspaceID) error {
+			f.client.reaped = true
+			return f.fleet.Install(context.Background(), ws, &fakeClient{pid: 4343})
+		}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange.
+			f := arrangeFailedStart(t)
+			ws := f.workspace("w1")
+			if err := f.fleet.SpawnAhead(createContext(shimlife.StartCreate), ws.ID); err != nil {
+				t.Fatalf("SpawnAhead: %v", err)
+			}
+			if windows := f.windows.Windows(); len(windows) != 1 || windows[0].Closed {
+				t.Fatalf("resource windows = %+v, want one open over the held shim", windows)
+			}
+
+			// Act.
+			err := tt.letGo(f, ws.ID)
+
+			// Assert.
+			if err != nil {
+				t.Fatalf("let go: %v", err)
+			}
+			if windows := f.windows.Windows(); len(windows) != 1 || !windows[0].Closed {
+				t.Fatalf("resource windows = %+v, want the one opened closed", windows)
+			}
+			if ahead := f.fleet.takeAhead(ws.ID); ahead != nil {
+				t.Fatalf("takeAhead = %v, want no start timed from a shim that was let go", ahead)
+			}
+		})
 	}
 }
 
@@ -476,9 +527,15 @@ func TestASpawnAheadThatFindsAShimAlreadyListeningPanics(t *testing.T) {
 	ws := f.workspace("w1")
 	f.probeState, f.socketState = sessionlock.StateHeld, shimsocket.StateLive
 	defer func() {
-		// Assert.
+		// Assert: the shim is held, so the create's undo finds it and stops it.
 		if r := recover(); r == nil || !strings.Contains(r.(string), "is being created") {
 			t.Fatalf("recovered %v, want the invariant's panic", r)
+		}
+		if !f.fleet.Held(ws.ID) {
+			t.Fatal("the shim is not held, so no undo can stop it")
+		}
+		if windows := f.windows.Windows(); len(windows) != 1 || !windows[0].Closed {
+			t.Fatalf("resource windows = %+v, want the one opened closed", windows)
 		}
 	}()
 
