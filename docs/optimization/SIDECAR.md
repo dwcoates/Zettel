@@ -59,14 +59,21 @@ median of 28 bytes a file, 2.3 KB for the worst.
 
 - `store.v1.CursorState` gains an optional `keepalive` message: the byte offsets
   of the keep-alive records before `offset`, in ascending order, as differences.
-- The sidecar states it only when it changed, in the same transaction as the rows
-  and the position. The store keeps the last one stated and serves it with the
-  cursor. So the set and the position can never disagree.
+- Every advance by a sidecar that knows the message says one of two things: the new
+  set, or that the set is unchanged. The store keeps the offsets, and beside them
+  `through`, the position they are complete to.
+- A new set puts `through` at the new position, in the advance's transaction.
+  "Unchanged" does so only if `through` equaled the position before the advance.
+  An advance that says neither leaves `through` behind.
+- The store serves the set only while `through` equals the cursor's position.
+  This is for a rollback: an older sidecar moves the position without a word about
+  the set, and an older store does not know the table. Either would otherwise leave
+  a set that lacks the newest keep-alives and looks whole.
 - On a resume it reads exactly those lines and classifies them with the same rule.
   An offset at which no keep-alive record starts is a violated invariant: it is
   recorded at ERROR and the file is read from its start, which is the full answer
   and not a guess.
-- A cursor served without the message has never had one stated. The file is read
+- A cursor served without the message has no set that is complete. The file is read
   from its start once, and the set is stated from then on, empty or not.
 - A rotation, a truncation or a re-derivation starts again at 0 with the empty set.
 
@@ -76,8 +83,16 @@ needs a read from the start in 371 of 47,930 other cases, mostly compactions. Bu
 nothing makes the vendor keep to that shape, and a wrong answer stores a
 keep-alive as a message. The stated set cannot be wrong that way.
 
-It needs a place in the store, so it waits for `perf-store`'s
-`store-keeps-unknown-tables` to be deployed.
+Agreed with `perf-store`, who reviews the store's part:
+
+- It is built on `store-ledger-numbers`, in the cursor code only.
+- It joins the merge queue after both `store-ledger-numbers` and
+  `land-store-keeps-tables` are deployed.
+- The offsets are kept apart from `through`, so that an ordinary advance writes one
+  small page more and never the offsets.
+- Its tests include an advance that says neither followed by one that says
+  "unchanged", an older store's advance, a rotation to 0, and the deletion of the
+  cursor row.
 
 ## Goals
 
