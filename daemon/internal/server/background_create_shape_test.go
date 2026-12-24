@@ -85,7 +85,7 @@ func TestABackgroundCreateThatPanicsIsAnsweredFailedOnItsOp(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			// Arrange.
 			log := dlog.NewTestLogger()
-			h := newHarness(t, func(deps *Deps) { deps.Log = &fakeSurfaces{global: log, workspace: log} })
+			h := newHarness(t, logsInto(log))
 			s := h.Server.(*server)
 			h.Verbs.createPanic = value
 			stream := proveDaemonSubscription(t, h)

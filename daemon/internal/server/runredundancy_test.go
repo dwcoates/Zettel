@@ -109,7 +109,7 @@ func watchRedundancy(t *testing.T, h *harness, req *zettelv1.WatchRedundancyRequ
 func loggedHarness(t *testing.T, opts ...option) (*harness, *dlog.TestLogger) {
 	t.Helper()
 	log := dlog.NewTestLogger()
-	opts = append(opts, func(deps *Deps) { deps.Log = &fakeSurfaces{global: log, workspace: log} })
+	opts = append(opts, logsInto(log))
 	return newHarness(t, opts...), log
 }
 

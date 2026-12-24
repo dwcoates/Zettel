@@ -70,7 +70,7 @@ func TestAdoptWebSuccessNamesTheInstalledWebapp(t *testing.T) {
 func TestAdoptWebIsRefusedBeforeTheRendezvousWhenTheWebappCannotBeRead(t *testing.T) {
 	// Arrange.
 	log := dlog.NewTestLogger()
-	h := newHarness(t, func(deps *Deps) { deps.Log = &fakeSurfaces{global: log, workspace: log} })
+	h := newHarness(t, logsInto(log))
 	h.Deployer.webappErr = errors.New("dist/index.html: no such file")
 	adopted := false
 	h.Rollout.adopting = func() { adopted = true }
@@ -141,7 +141,7 @@ func TestAdoptWebAnswersParticipantNotExpected(t *testing.T) {
 func TestAdoptHostAnswersNoTransferAnnouncedAtInfo(t *testing.T) {
 	// Arrange.
 	log := dlog.NewTestLogger()
-	h := newHarness(t, func(deps *Deps) { deps.Log = &fakeSurfaces{global: log, workspace: log} })
+	h := newHarness(t, logsInto(log))
 	h.Rollout.adoptHostErr = rollout.ErrNoTransferAnnounced
 
 	// Act.
@@ -245,7 +245,7 @@ func TestAnAdoptionWhoseRegistryReadBreaksFailsRatherThanAnsweringUnknown(t *tes
 		t.Run(tc.name, func(t *testing.T) {
 			// Arrange.
 			log := &recordingLogger{}
-			h := newHarness(t, func(deps *Deps) { deps.Log = &fakeSurfaces{global: log, workspace: log} })
+			h := newHarness(t, logsInto(log))
 			// A JOINING daemon: the boundary does not read an unadopted
 			// workspace, so the adoption resolver's read is the only one, as
 			// it was live.
@@ -288,7 +288,7 @@ func TestAnAdoptionOfAnUnknownWorkspaceIsRecordedAtInfo(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			// Arrange.
 			log := &recordingLogger{}
-			h := newHarness(t, func(deps *Deps) { deps.Log = &fakeSurfaces{global: log, workspace: log} })
+			h := newHarness(t, logsInto(log))
 
 			// Act.
 			unknown, err := adoptBoth(h, tc.web, &workspacev1.WorkspaceRef{Id: "ws-nope"})
@@ -414,7 +414,7 @@ func TestARolloutRefusalOfAnAdoptionIsRecordedAtInfo(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			// Arrange.
 			log := &recordingLogger{}
-			h := newHarness(t, func(deps *Deps) { deps.Log = &fakeSurfaces{global: log, workspace: log} })
+			h := newHarness(t, logsInto(log))
 			h.Rollout.adoptHostErr = rollout.ErrNotYetAdopted
 			h.Rollout.adoptWebErr = rollout.ErrNotYetAdopted
 
@@ -464,9 +464,7 @@ func TestAdoptionAnswerRecordNamesItsCall(t *testing.T) {
 		t.Run(test.name, func(t *testing.T) {
 			// Arrange.
 			log := &recordingLogger{}
-			h := newHarness(t, func(deps *Deps) {
-				deps.Log = &fakeSurfaces{global: log, workspace: log}
-			})
+			h := newHarness(t, logsInto(log))
 			current := time.Unix(1_800_000_000, 0)
 			h.Server.(*server).now = func() time.Time { return current }
 			h.Rollout.adopting = func() { current = current.Add(1500 * time.Millisecond) }

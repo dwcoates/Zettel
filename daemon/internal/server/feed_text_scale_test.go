@@ -382,7 +382,7 @@ func TestSetFeedTextScaleRefusesAScaleThatIsNoSize(t *testing.T) {
 func TestSetFeedTextScalePersistFailureAborts(t *testing.T) {
 	// Arrange.
 	log := dlog.NewTestLogger()
-	h := newHarness(t, func(deps *Deps) { deps.Log = &fakeSurfaces{global: log, workspace: log} })
+	h := newHarness(t, logsInto(log))
 	h.DB.feedScalePutErr = errors.New("state store closed")
 
 	// Act.

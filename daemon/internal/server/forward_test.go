@@ -735,7 +735,7 @@ func TestAForwardedModelChangeIsHandedBackAtThePromotion(t *testing.T) {
 	target := hostOf(t, there)
 	log := dlog.NewTestLogger()
 	here := newHarness(t, func(d *Deps) {
-		d.Log = &fakeSurfaces{global: log, workspace: log}
+		d.Log = surfacesInto(log)
 		d.Ownership = &fakeOwnership{standing: workspace.StandingTransferringAway}
 		d.SuccessorAddress = func() string { return target }
 	})

@@ -2933,7 +2933,7 @@ func TestValidateWorkspaceNameJudgesByTheNamingRule(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			// Arrange
 			log := dlog.NewTestLogger()
-			h := newHarness(t, func(deps *Deps) { deps.Log = &fakeSurfaces{global: log, workspace: log} })
+			h := newHarness(t, logsInto(log))
 
 			// Act
 			resp, err := h.Client.ValidateWorkspaceName(context.Background(),
@@ -3243,7 +3243,7 @@ func TestListCreationModelsRefusesAMissingRepository(t *testing.T) {
 func TestListCreationModelsFailsWhenTheCatalogCannotBeRead(t *testing.T) {
 	// Arrange.
 	log := dlog.NewTestLogger()
-	h := newHarness(t, func(deps *Deps) { deps.Log = &fakeSurfaces{global: log, workspace: log} })
+	h := newHarness(t, logsInto(log))
 	ref := registeredRepoRef(h)
 	h.Verbs.creationCatalogErr = errors.New("disk on fire")
 
@@ -3924,7 +3924,7 @@ func TestRegisterWorkspacesAnswersEachDirsOutcome(t *testing.T) {
 func TestRegisterWorkspaceRefusesAHandedAwayWorkspaceWithItsSuccessor(t *testing.T) {
 	// Arrange.
 	log := dlog.NewTestLogger()
-	h := newHarness(t, func(deps *Deps) { deps.Log = &fakeSurfaces{global: log, workspace: log} })
+	h := newHarness(t, logsInto(log))
 	h.Verbs.registerErr = &workspace.Refusal{
 		Arm: workspace.ArmTransferringAway, Reason: "handed to the successor", Rpc: "RegisterWorkspace",
 	}
@@ -4014,7 +4014,7 @@ func TestRegisterWorkspacesHandsEveryDirToOneBatch(t *testing.T) {
 func TestRegisterWorkspacesRecordsAFaultedDirAtError(t *testing.T) {
 	// Arrange.
 	log := &recordingLogger{}
-	h := newHarness(t, func(deps *Deps) { deps.Log = &fakeSurfaces{global: log, workspace: log} })
+	h := newHarness(t, logsInto(log))
 	h.Verbs.registerAllAnswers = []workspace.Registered{{Dir: "/w/c", Err: errors.New("git broke")}}
 
 	// Act.
@@ -4369,7 +4369,7 @@ func TestCreateWorkspaceDoesNotRefuseAnOrdinaryRequesterAsTheMergeQueueLead(t *t
 func TestCreateWorkspaceFailsWhenTheRequestersStandingCannotBeRead(t *testing.T) {
 	// Arrange
 	log := &recordingLogger{}
-	h := newHarness(t, func(deps *Deps) { deps.Log = &fakeSurfaces{global: log, workspace: log} })
+	h := newHarness(t, logsInto(log))
 	ws := h.DB.workspaces[testWorkspaceID]
 	ws.Leads = wsm.SpaceMergeQueue
 	h.DB.workspaces[testWorkspaceID] = ws
@@ -4454,7 +4454,7 @@ func TestCreateWorkspaceDoesNotRefuseARequesterThatHoldsNoBypassMode(t *testing.
 func TestCreateWorkspaceFailsWhenTheRequestersBypassStandingCannotBeRead(t *testing.T) {
 	// Arrange
 	log := &recordingLogger{}
-	h := newHarness(t, func(deps *Deps) { deps.Log = &fakeSurfaces{global: log, workspace: log} })
+	h := newHarness(t, logsInto(log))
 	h.DB.bypassErr = errors.New("database is locked")
 	req := standardCreate(registeredRepoRef(h), "")
 	req.Requester = workspaceRequester(&workspacev1.WorkspaceRef{Id: string(testWorkspaceID)})

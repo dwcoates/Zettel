@@ -24,7 +24,7 @@ const casesPkg = "daemon/internal/merge"
 func casesHarness(t *testing.T) (*harness, *dlog.TestLogger, *zettelv1.RunTestsRequest) {
 	t.Helper()
 	log := dlog.NewTestLogger()
-	h := newHarness(t, func(deps *Deps) { deps.Log = &fakeSurfaces{global: log, workspace: log} })
+	h := newHarness(t, logsInto(log))
 	ref := testsWorkspace(t, h, testsDeploy)
 	h.Tests.events = []*testrunv1.TestRunEvent{endedPassed()}
 	return h, log, &zettelv1.RunTestsRequest{Workspace: ref, Requester: agent()}

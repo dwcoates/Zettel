@@ -33,7 +33,7 @@ func liveDaemon(t *testing.T, instance string, elders ...string) (*harness, *dlo
 	log := dlog.NewTestLogger()
 	h := newHarness(t, func(d *Deps) {
 		d.Instance = ids.InstanceID(instance)
-		d.Log = &fakeSurfaces{global: log, workspace: log}
+		d.Log = surfacesInto(log)
 	})
 	h.Peers.elders = elders
 	return h, log

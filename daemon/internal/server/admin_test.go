@@ -683,7 +683,7 @@ func TestDaemonHealthRendersItsReportsErrorByItsCause(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			// Arrange.
 			log := dlog.NewTestLogger()
-			h := newHarness(t, func(deps *Deps) { deps.Log = &fakeSurfaces{global: log, workspace: log} })
+			h := newHarness(t, logsInto(log))
 			h.Health.daemonErr = tt.err
 
 			// Act.
@@ -710,7 +710,7 @@ func TestDaemonHealthRendersItsReportsErrorByItsCause(t *testing.T) {
 func TestSessionHealthOfAnUnknownWorkspaceIsTheTypedArm(t *testing.T) {
 	// Arrange.
 	log := dlog.NewTestLogger()
-	h := newHarness(t, func(deps *Deps) { deps.Log = &fakeSurfaces{global: log, workspace: log} })
+	h := newHarness(t, logsInto(log))
 
 	// Act.
 	resp, err := h.Client.SessionHealth(context.Background(), connect.NewRequest(&zettelv1.SessionHealthRequest{
@@ -1027,7 +1027,7 @@ func TestClientLogRecordsTheUnknownWorkspaceRefusalAtInfo(t *testing.T) {
 func TestClientLogFilesARecordWhoseRefEchoesAMovedDirectory(t *testing.T) {
 	// Arrange.
 	log := &recordingLogger{}
-	surfaces := &fakeSurfaces{global: log, workspace: log}
+	surfaces := surfacesInto(log)
 	h := newHarness(t, func(deps *Deps) {
 		deps.Log = surfaces
 	})
@@ -1071,7 +1071,7 @@ func TestClientLogFilesARecordWhoseRefEchoesAMovedDirectory(t *testing.T) {
 func TestClientLogRecordsNoEchoForACurrentRef(t *testing.T) {
 	// Arrange.
 	log := &recordingLogger{}
-	surfaces := &fakeSurfaces{global: log, workspace: log}
+	surfaces := surfacesInto(log)
 	h := newHarness(t, func(deps *Deps) {
 		deps.Log = surfaces
 	})
@@ -1106,7 +1106,7 @@ func TestClientLogIsFiledWhateverTheServingStanding(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			// Arrange.
 			log := &recordingLogger{}
-			surfaces := &fakeSurfaces{global: log, workspace: log}
+			surfaces := surfacesInto(log)
 			h := newHarness(t, func(deps *Deps) {
 				deps.Log = surfaces
 			})
@@ -1161,7 +1161,7 @@ func clientLogOnce(h *harness) error {
 func TestClientLogAfterCloseIsUnavailableWithNoError(t *testing.T) {
 	// Arrange.
 	log := &recordingLogger{}
-	h := newHarness(t, func(deps *Deps) { deps.Log = &fakeSurfaces{global: log, workspace: log} })
+	h := newHarness(t, logsInto(log))
 	h.DB.workspaceErr = errors.New("sql: database is closed")
 	if err := h.Server.Close(); err != nil {
 		t.Fatalf("close the surface: %v", err)
@@ -1184,7 +1184,7 @@ func TestClientLogAfterCloseIsUnavailableWithNoError(t *testing.T) {
 func TestClientLogWhoseCallerLeftRecordsNoError(t *testing.T) {
 	// Arrange.
 	log := &recordingLogger{}
-	h := newHarness(t, func(deps *Deps) { deps.Log = &fakeSurfaces{global: log, workspace: log} })
+	h := newHarness(t, logsInto(log))
 	h.DB.workspaceErr = context.Canceled
 
 	// Act.

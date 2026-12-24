@@ -570,10 +570,8 @@ func TestAnswerQuestionHandsTheVerbTheServedTextsAndLabels(t *testing.T) {
 // before the verb is reached, with no warning.
 func TestAnswerQuestionOnAnUndecodableCardAnswersAskNotStanding(t *testing.T) {
 	// Arrange.
-	h := newHarness(t)
 	log := dlog.NewTestLogger()
-	h.Surfaces.workspace = log
-	h.Surfaces.global = log
+	h := newHarness(t, logsInto(log))
 
 	// Act.
 	resp, err := h.Client.AnswerQuestion(context.Background(),

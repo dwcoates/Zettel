@@ -43,7 +43,7 @@ func TestGetTestGovernorSaysHowTheSwitchStands(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			// Arrange.
 			log := dlog.NewTestLogger()
-			h := newHarness(t, func(deps *Deps) { deps.Log = &fakeSurfaces{global: log, workspace: log} })
+			h := newHarness(t, logsInto(log))
 			h.TestGovernor.off, h.TestGovernor.err = tt.off, tt.err
 
 			// Act.
@@ -89,7 +89,7 @@ func TestUpdateTestGovernorSwitchesOnlyForTheUser(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			// Arrange.
 			log := dlog.NewTestLogger()
-			h := newHarness(t, func(deps *Deps) { deps.Log = &fakeSurfaces{global: log, workspace: log} })
+			h := newHarness(t, logsInto(log))
 			h.TestGovernor.err = tt.err
 
 			// Act.

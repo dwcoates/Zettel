@@ -143,7 +143,7 @@ func TestSetSidebarTextScaleRefusesAScaleThatIsNoSize(t *testing.T) {
 func TestSetSidebarTextScalePersistFailureAborts(t *testing.T) {
 	// Arrange.
 	log := dlog.NewTestLogger()
-	h := newHarness(t, func(deps *Deps) { deps.Log = &fakeSurfaces{global: log, workspace: log} })
+	h := newHarness(t, logsInto(log))
 	h.DB.sidebarScalePutErr = errors.New("state store closed")
 
 	// Act.

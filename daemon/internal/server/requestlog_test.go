@@ -13,7 +13,7 @@ import (
 func TestRequestBoundaryRecordsAnEndedReadAtInfo(t *testing.T) {
 	// Arrange.
 	log := &recordingLogger{}
-	h := newHarness(t, func(deps *Deps) { deps.Log = &fakeSurfaces{global: log, workspace: log} })
+	h := newHarness(t, logsInto(log))
 	h.DB.workspaceErr = context.Canceled
 
 	// Act.

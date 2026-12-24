@@ -161,7 +161,7 @@ func TestAwaitingAnAdoptionRecordsHowItEnded(t *testing.T) {
 			log := dlog.NewTestLogger()
 			h := newHarness(t, func(d *Deps) {
 				d.Ownership = tt.owner
-				d.Log = &fakeSurfaces{global: log, workspace: log}
+				d.Log = surfacesInto(log)
 			})
 
 			// Act

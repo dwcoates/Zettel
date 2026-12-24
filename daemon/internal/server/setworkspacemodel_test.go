@@ -25,7 +25,7 @@ const setModelOp = "daemon.server.set_workspace_model"
 func setModelHarness(t *testing.T) (*harness, *dlog.TestLogger) {
 	t.Helper()
 	log := dlog.NewTestLogger()
-	h := newHarness(t, func(d *Deps) { d.Log.(*fakeSurfaces).global = log })
+	h := newHarness(t, logsInto(log))
 	repo := registeredRepoRef(h)
 	record := h.DB.workspaces[testWorkspaceID]
 	record.Repo = wsm.RepoID(repo.GetId())
@@ -33,7 +33,6 @@ func setModelHarness(t *testing.T) (*harness, *dlog.TestLogger) {
 	h.Verbs.creationCatalog = workspace.CreationCatalog{ConfigDir: "/home/.claude", Known: true,
 		Options: []*conversationv1.ModelOption{modelOption("opus"), modelOption("sonnet")}}
 	h.Prompts.outcome.Turn = "t-compact"
-	h.Surfaces.workspace = log
 	return h, log
 }
 

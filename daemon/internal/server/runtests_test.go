@@ -340,7 +340,7 @@ func TestRunTestsRefuses(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			// Arrange
 			log := dlog.NewTestLogger()
-			h := newHarness(t, func(deps *Deps) { deps.Log = &fakeSurfaces{global: log, workspace: log} })
+			h := newHarness(t, logsInto(log))
 			req := tc.req(h)
 
 			// Act
@@ -384,9 +384,8 @@ func TestRunTestsRelaysAnEndThatAgreesWithTheScriptsExit(t *testing.T) {
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			// Arrange
-			h := newHarness(t)
 			log := dlog.NewTestLogger()
-			h.Surfaces.workspace, h.Surfaces.global = log, log
+			h := newHarness(t, logsInto(log))
 			ref := testsWorkspace(t, h, testsDeploy)
 			h.Tests.events = []*testrunv1.TestRunEvent{tc.ended}
 			h.Tests.exit, h.Tests.lines = tc.exit, []string{"DRIFT DETECTED"}
@@ -438,7 +437,7 @@ func TestRunTestsStoppedByTheDaemonsExitHandsTheRunOn(t *testing.T) {
 			// Arrange
 			log := dlog.NewTestLogger()
 			h := newHarness(t, func(deps *Deps) {
-				deps.Log = &fakeSurfaces{global: log, workspace: log}
+				deps.Log = surfacesInto(log)
 				deps.SuccessorAddress = func() string { return tc.successor }
 			})
 			ref := testsWorkspace(t, h, testsDeploy)
@@ -483,7 +482,7 @@ func TestRunTestsStoppedByTheDaemonsExitEndsWhileAnotherProcessHoldsItsEvents(t 
 	// script the exit stops.
 	log := dlog.NewTestLogger()
 	h := newHarness(t, func(deps *Deps) {
-		deps.Log = &fakeSurfaces{global: log, workspace: log}
+		deps.Log = surfacesInto(log)
 		deps.SuccessorAddress = func() string { return "127.0.0.1:9999" }
 	})
 	ref := testsWorkspace(t, h, testsDeploy)
@@ -537,9 +536,8 @@ func TestRunTestsAnswersARunThatNeverSaidHowItEnded(t *testing.T) {
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			// Arrange
-			h := newHarness(t)
 			log := dlog.NewTestLogger()
-			h.Surfaces.workspace, h.Surfaces.global = log, log
+			h := newHarness(t, logsInto(log))
 			ref := testsWorkspace(t, h, testsDeploy)
 			tc.arrange(h.Tests)
 
@@ -560,9 +558,8 @@ func TestRunTestsAnswersARunThatNeverSaidHowItEnded(t *testing.T) {
 
 func TestRunTestsAnswersARunnerThatDoesNotCompileWithoutAnError(t *testing.T) {
 	// Arrange
-	h := newHarness(t)
 	log := dlog.NewTestLogger()
-	h.Surfaces.workspace, h.Surfaces.global = log, log
+	h := newHarness(t, logsInto(log))
 	ref := testsWorkspace(t, h, testsDeploy)
 	const diagnostic = "internal/reuse/toolchain.go:119:17: undefined: findTool"
 	h.Tests.exit, h.Tests.lines = merge.TestRunnerDoesNotCompile, []string{"# zettel/testrun/internal/reuse", diagnostic}
@@ -612,9 +609,8 @@ func abortedEvent() *testrunv1.TestRunEvent {
 
 func TestRunTestsRelaysARunThatStoppedBeforeItPlanned(t *testing.T) {
 	// Arrange
-	h := newHarness(t)
 	log := dlog.NewTestLogger()
-	h.Surfaces.workspace, h.Surfaces.global = log, log
+	h := newHarness(t, logsInto(log))
 	ref := testsWorkspace(t, h, testsDeploy)
 	h.Tests.runEvents = [][]*testrunv1.TestRunEvent{{abortedEvent()}}
 	h.Tests.exit = 1
@@ -634,9 +630,8 @@ func TestRunTestsRelaysARunThatStoppedBeforeItPlanned(t *testing.T) {
 
 func TestRunTestsRecordsNoErrorForARunItsWorktreeCouldNotPlan(t *testing.T) {
 	// Arrange
-	h := newHarness(t)
 	log := dlog.NewTestLogger()
-	h.Surfaces.workspace, h.Surfaces.global = log, log
+	h := newHarness(t, logsInto(log))
 	ref := testsWorkspace(t, h, testsDeploy)
 	const cause = "the placement check could not run: go: updates to go.mod needed"
 	h.Tests.runEvents = [][]*testrunv1.TestRunEvent{{{Event: &testrunv1.TestRunEvent_Aborted{Aborted: &testrunv1.TestRunAborted{
@@ -799,7 +794,7 @@ func TestTestWorktreeOf(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			// Arrange
 			log := dlog.NewTestLogger()
-			h := newHarness(t, func(deps *Deps) { deps.Log = &fakeSurfaces{global: log, workspace: log} })
+			h := newHarness(t, logsInto(log))
 			ref := tc.ref(h)
 
 			// Act
@@ -863,7 +858,7 @@ func TestATestRunForAWorkspaceStillBeingAdoptedWaitsForTheAdoption(t *testing.T)
 			log := dlog.NewTestLogger()
 			rollouts := &fakeRollout{}
 			h := newHarness(t, func(deps *Deps) {
-				deps.Log = &fakeSurfaces{global: log, workspace: log}
+				deps.Log = surfacesInto(log)
 				deps.Rollout = rollouts
 			})
 			ref := testsWorkspace(t, h, testsDeploy)
@@ -911,7 +906,7 @@ func TestATestRunForAWorkspaceHandedToTheSuccessorIsAnsweredAsHandedOver(t *test
 		t.Run(tc.name, func(t *testing.T) {
 			// Arrange
 			log := dlog.NewTestLogger()
-			h := newHarness(t, func(deps *Deps) { deps.Log = &fakeSurfaces{global: log, workspace: log} })
+			h := newHarness(t, logsInto(log))
 			ref := testsWorkspace(t, h, testsDeploy)
 			h.Ownership.standing = workspace.StandingTransferringAway
 
@@ -1011,7 +1006,7 @@ func TestRunTestsRefusesAWorktreeItsWorkspaceMayNotRunTestsIn(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			// Arrange
 			log := dlog.NewTestLogger()
-			h := newHarness(t, func(deps *Deps) { deps.Log = &fakeSurfaces{global: log, workspace: log} })
+			h := newHarness(t, logsInto(log))
 			ref, dir := tc.arrange(t, h)
 
 			// Act
@@ -1035,7 +1030,7 @@ func TestRunTestsRefusesAWorktreeItsWorkspaceMayNotRunTestsIn(t *testing.T) {
 func TestRunTestsAnswersAHandCutWorktreeWithNoTestScript(t *testing.T) {
 	// Arrange
 	log := dlog.NewTestLogger()
-	h := newHarness(t, func(deps *Deps) { deps.Log = &fakeSurfaces{global: log, workspace: log} })
+	h := newHarness(t, logsInto(log))
 	ref := mainTestsWorkspace(t, h)
 	cut := cutWorktree(t, ref.GetDir(), "")
 
@@ -1065,7 +1060,7 @@ func TestRunTestsFailsWhenItsWorkspaceCannotBeRead(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			// Arrange
 			log := dlog.NewTestLogger()
-			h := newHarness(t, func(deps *Deps) { deps.Log = &fakeSurfaces{global: log, workspace: log} })
+			h := newHarness(t, logsInto(log))
 			ref := mainTestsWorkspace(t, h)
 			h.DB.rowErr = errors.New("disk I/O error")
 
@@ -1224,9 +1219,8 @@ func TestRunTestsRanksAndGovernsARunByWhoAsksForIt(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			// Arrange
-			h := newHarness(t)
 			log := dlog.NewTestLogger()
-			h.Surfaces.workspace, h.Surfaces.global = log, log
+			h := newHarness(t, logsInto(log))
 			ref := testsWorkspace(t, h, testsDeploy)
 			h.DB.bypass = map[ids.WorkspaceID]wsm.QueueBypass{ids.WorkspaceID(ref.GetId()): {Holds: tt.holds}}
 			record := h.DB.workspaces[ids.WorkspaceID(ref.GetId())]
@@ -1282,7 +1276,7 @@ func TestATestRunReadsItsScriptThroughTheDeployConfigReader(t *testing.T) {
 func TestRunTestsWhoseCallerLeftIsStoppedWithoutAnError(t *testing.T) {
 	// Arrange: a run that lasts until its context ends.
 	log := dlog.NewTestLogger()
-	h := newHarness(t, func(deps *Deps) { deps.Log = &fakeSurfaces{global: log, workspace: log} })
+	h := newHarness(t, logsInto(log))
 	ref := testsWorkspace(t, h, testsDeploy)
 	h.Tests.events = []*testrunv1.TestRunEvent{{Event: &testrunv1.TestRunEvent_Planned{Planned: &testrunv1.TestRunPlanned{}}}}
 	h.Tests.running = make(chan struct{})

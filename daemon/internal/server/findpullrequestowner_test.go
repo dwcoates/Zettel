@@ -117,7 +117,7 @@ func TestFindPullRequestOwnerFailsAndRecordsAFailedRead(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			// Arrange
 			log := dlog.NewTestLogger()
-			h := findHarness(t, func(deps *Deps) { deps.Log = &fakeSurfaces{global: log, workspace: log} })
+			h := findHarness(t, logsInto(log))
 			tt.edit(h)
 
 			// Act

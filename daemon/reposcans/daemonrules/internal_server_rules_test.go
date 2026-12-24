@@ -3,7 +3,11 @@ package daemonrules
 import (
 	"fmt"
 	"go/ast"
+	"go/parser"
+	"go/token"
+	"go/types"
 	"maps"
+	"path/filepath"
 	"regexp"
 	"slices"
 	"strings"
@@ -94,6 +98,212 @@ func TestNoTestHandBuildsTheSurfacesDeps(t *testing.T) {
 	// Assert.
 	if len(offenders) != 0 {
 		t.Fatalf("hand-built Deps literals in %v; strip the harness's set with withoutDep", offenders)
+	}
+}
+
+// pairedSinks is one place a test wires one logger as both the daemon-wide and
+// the workspace sink of its surfaces: the function it is in, and where.
+type pairedSinks struct{ in, at string }
+
+// sinkPairsIn answers every place file pairs one logger as both sinks: a
+// fakeSurfaces literal keying global and workspace to one value, or a statement
+// list that gives both fields of one target one value. A sink set through a
+// fakeSurfaces assertion counts as a pair too: it is half of one whose other
+// half is set under another name, where no statement list shows both.
+func sinkPairsIn(fset *token.FileSet, file *ast.File) []pairedSinks {
+	var pairs []pairedSinks
+	for _, decl := range file.Decls {
+		in := ""
+		if fn, ok := decl.(*ast.FuncDecl); ok {
+			in = fn.Name.Name
+		}
+		found := func(at token.Pos) {
+			pairs = append(pairs, pairedSinks{in: in, at: fset.Position(at).String()})
+		}
+		ast.Inspect(decl, func(n ast.Node) bool {
+			switch n := n.(type) {
+			case *ast.CompositeLit:
+				if literalSinks(n).paired() {
+					found(n.Pos())
+				}
+			case *ast.BlockStmt:
+				eachAssignedPair(n.List, found)
+			case *ast.CaseClause:
+				eachAssignedPair(n.Body, found)
+			case *ast.CommClause:
+				eachAssignedPair(n.Body, found)
+			}
+			return true
+		})
+	}
+	return pairs
+}
+
+// surfaceSinks is the logger each sink of one surfaces was given, as written,
+// keyed by the sink's field name.
+type surfaceSinks map[string]string
+
+// give records that the sink named field was given value. A value made in place
+// (a call, a literal) is recorded as none, since it is a logger of its own.
+func (s surfaceSinks) give(field string, value ast.Expr) {
+	if field != "global" && field != "workspace" {
+		return
+	}
+	written := ""
+	switch value := value.(type) {
+	case *ast.Ident, *ast.SelectorExpr:
+		if written = types.ExprString(value); written == "nil" {
+			written = ""
+		}
+	}
+	s[field] = written
+}
+
+func (s surfaceSinks) paired() bool {
+	return s["global"] != "" && s["global"] == s["workspace"]
+}
+
+// literalSinks is what a fakeSurfaces literal, or the address of one, gives its
+// sinks: none for any other expression.
+func literalSinks(expr ast.Expr) surfaceSinks {
+	sinks := surfaceSinks{}
+	if address, ok := expr.(*ast.UnaryExpr); ok {
+		expr = address.X
+	}
+	lit, ok := expr.(*ast.CompositeLit)
+	if !ok {
+		return sinks
+	}
+	if typ, ok := lit.Type.(*ast.Ident); !ok || typ.Name != "fakeSurfaces" {
+		return sinks
+	}
+	for _, elt := range lit.Elts {
+		if kv, ok := elt.(*ast.KeyValueExpr); ok {
+			sinks.give(types.ExprString(kv.Key), kv.Value)
+		}
+	}
+	return sinks
+}
+
+// eachAssignedPair hands found every assignment of stmts that completes a pair:
+// one leaving both sinks of its target on one logger, counting the literal the
+// target was assigned from, or one setting a sink through a fakeSurfaces
+// assertion.
+func eachAssignedPair(stmts []ast.Stmt, found func(token.Pos)) {
+	targets := map[string]surfaceSinks{}
+	for _, stmt := range stmts {
+		assign, ok := stmt.(*ast.AssignStmt)
+		if !ok || len(assign.Lhs) != len(assign.Rhs) {
+			continue
+		}
+		for i, lhs := range assign.Lhs {
+			targets[types.ExprString(lhs)] = literalSinks(assign.Rhs[i])
+			field, ok := lhs.(*ast.SelectorExpr)
+			if !ok || (field.Sel.Name != "global" && field.Sel.Name != "workspace") {
+				continue
+			}
+			if assertsFakeSurfaces(field.X) {
+				found(assign.Pos())
+				continue
+			}
+			target := types.ExprString(field.X)
+			if targets[target] == nil {
+				targets[target] = surfaceSinks{}
+			}
+			targets[target].give(field.Sel.Name, assign.Rhs[i])
+			if targets[target].paired() {
+				found(assign.Pos())
+			}
+		}
+	}
+}
+
+// assertsFakeSurfaces answers whether expr is a value asserted to be a
+// *fakeSurfaces, as an option reaching into the surfaces its harness has.
+func assertsFakeSurfaces(expr ast.Expr) bool {
+	assertion, ok := expr.(*ast.TypeAssertExpr)
+	return ok && assertion.Type != nil && types.ExprString(assertion.Type) == "*fakeSurfaces"
+}
+
+// TestOneLoggerIsPairedAsBothSinksOnlyBySurfacesInto keeps every server test
+// wiring one logger into both sinks through surfacesInto (logsInto for a
+// harness). It wants surfacesInto's own pairing found, so a renamed field
+// fails here rather than leaving the rule to match nothing.
+func TestOneLoggerIsPairedAsBothSinksOnlyBySurfacesInto(t *testing.T) {
+	// Arrange
+	var shared int
+	var byHand []string
+
+	// Act
+	sourcescan.EachSourceIn(t, filepath.Join(sourcescan.DaemonRoot(t), internalServerDir), true, func(fset *token.FileSet, file *ast.File) {
+		for _, pair := range sinkPairsIn(fset, file) {
+			if pair.in == "surfacesInto" {
+				shared++
+				continue
+			}
+			byHand = append(byHand, pair.at)
+		}
+	})
+
+	// Assert
+	if len(byHand) != 0 {
+		t.Errorf("one logger paired as both sinks by hand at %v; use logsInto or surfacesInto", byHand)
+	}
+	if shared != 1 {
+		t.Errorf("surfacesInto pairs its logger at %d places, want 1", shared)
+	}
+}
+
+func TestSinkPairsIn(t *testing.T) {
+	tests := []struct {
+		name string
+		body string
+		want int
+	}{
+		{name: "a literal in an option", body: "_ = func(d *Deps) { d.Log = &fakeSurfaces{global: log, workspace: log} }", want: 1},
+		{name: "a logger that is a field", body: "_ = &fakeSurfaces{global: f.log, workspace: f.log}", want: 1},
+		{name: "the fields assigned in turn", body: "h.Surfaces.workspace = log\nh.Surfaces.global = log", want: 1},
+		{name: "the fields assigned together", body: "h.Surfaces.workspace, h.Surfaces.global = log, log", want: 1},
+		{name: "a literal's one sink completed by an assignment", body: "s := &fakeSurfaces{global: log}\ns.workspace = log", want: 1},
+		{name: "the fields assigned in a switch case", body: "switch {\ncase on:\ns.workspace, s.global = log, log\n}", want: 1},
+		{name: "the fields assigned in a select case", body: "select {\ncase <-c:\ns.workspace, s.global = log, log\n}", want: 1},
+		{name: "one sink set through an assertion and the other by its field", body: "h := newHarness(t, func(d *Deps) { d.Log.(*fakeSurfaces).global = log })\nh.Surfaces.workspace = log", want: 1},
+		{name: "two loggers in a literal", body: "_ = &fakeSurfaces{global: other, workspace: log}"},
+		{name: "two loggers each made by a call", body: "_ = &fakeSurfaces{global: dlog.NewTestLogger(), workspace: dlog.NewTestLogger()}"},
+		{name: "two loggers each made by a literal", body: "_ = &fakeSurfaces{global: &recordingLogger{}, workspace: &recordingLogger{}}"},
+		{name: "two loggers assigned", body: "h.Surfaces.workspace, h.Surfaces.global = log, other"},
+		{name: "one sink in a literal", body: "_ = &fakeSurfaces{global: log}"},
+		{name: "one sink assigned", body: "h.Surfaces.workspace = log"},
+		{name: "both sinks cleared", body: "h.Surfaces.workspace, h.Surfaces.global = nil, nil"},
+		{name: "one sink each of two surfaces", body: "a.workspace = log\nb.global = log"},
+		{name: "one sink each of two surfaces held in turn", body: "s := &fakeSurfaces{global: log}\ns = &fakeSurfaces{}\ns.workspace = log"},
+		{name: "one sink in each of two closures", body: "func() { h.Surfaces.workspace = log }()\nfunc() { h.Surfaces.global = log }()"},
+		{name: "a sink field set through another type's assertion", body: "d.Log.(*otherSurfaces).global = log"},
+		{name: "both sinks from one call", body: "s.workspace, s.global = loggers()"},
+		{name: "another type's fields of the same names", body: "_ = scope{global: on, workspace: on}"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange
+			fset := token.NewFileSet()
+			file, err := parser.ParseFile(fset, "x_test.go", "package server\nfunc f() {\n"+tt.body+"\n}", parser.SkipObjectResolution)
+			if err != nil {
+				t.Fatalf("parse: %v", err)
+			}
+
+			// Act
+			pairs := sinkPairsIn(fset, file)
+
+			// Assert
+			if len(pairs) != tt.want {
+				t.Fatalf("pairs = %v, want %d", pairs, tt.want)
+			}
+			for _, pair := range pairs {
+				if pair.in != "f" || !strings.HasPrefix(pair.at, "x_test.go:") {
+					t.Fatalf("pair = %+v, want it placed in f of x_test.go", pair)
+				}
+			}
+		})
 	}
 }
 
@@ -743,27 +953,6 @@ func TestTheTestEndpointsResolveThroughTestWorktreeOf(t *testing.T) {
 		if handRolled || !strings.Contains(body, "s.testWorktreeOf(") {
 			t.Fatalf("%s resolves its worktree by hand; use testWorktreeOf", file)
 		}
-	}
-}
-
-// TestSelectFeedRowTestsBuildTheirLoggedHarnessThroughTheHelper pins that the
-// recording-logger wiring lives only in newLoggedHarness, so no test in this
-// file hand-rolls a variant that drifts from it.
-func TestSelectFeedRowTestsBuildTheirLoggedHarnessThroughTheHelper(t *testing.T) {
-	sourcescan.InPackage(t, internalServerDir)
-	// Arrange.
-	src, err := repofiles.ReadFile("select_feed_row_test.go")
-	if err != nil {
-		t.Fatalf("read the test source: %v", err)
-	}
-
-	// Act.
-	// The needle is split so this line is not itself counted.
-	got := strings.Count(string(src), "deps.Log = &fakeSurfaces"+"{workspace: log, global: log}")
-
-	// Assert.
-	if got != 1 {
-		t.Fatalf("hand-rolled logged harnesses = %d, want only newLoggedHarness's own", got)
 	}
 }
 

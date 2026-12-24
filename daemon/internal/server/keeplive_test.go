@@ -54,7 +54,7 @@ func TestKeepLiveWorkspaceRefusesAnUnknownWorkspace(t *testing.T) {
 func TestKeepLiveWorkspaceAnswersCanceledWhenTheCallEndsFirst(t *testing.T) {
 	// Arrange.
 	log := dlog.NewTestLogger()
-	h := newHarness(t, func(deps *Deps) { deps.Log = &fakeSurfaces{global: log, workspace: log} })
+	h := newHarness(t, logsInto(log))
 	h.KeepLives.err = errors.New("cachelapse: the keep-live call ended before its run did: context canceled")
 
 	// Act.

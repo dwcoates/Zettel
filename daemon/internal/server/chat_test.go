@@ -748,7 +748,7 @@ func TestSearchChatsRefusesABlankQuery(t *testing.T) {
 func TestSearchChatsAnswersAGraphFailure(t *testing.T) {
 	// Arrange
 	log := dlog.NewTestLogger()
-	h := newHarness(t, func(deps *Deps) { deps.Log = &fakeSurfaces{global: log, workspace: log} })
+	h := newHarness(t, logsInto(log))
 	h.Chat.searchErr = errors.New("learnclient: SearchThreads refused (storage_failure): disk")
 
 	// Act
