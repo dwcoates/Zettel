@@ -198,6 +198,7 @@ a scenario names which pids are alive rather than depending on the host.")
          ;; "daemon: launch failed" outranks every other arm, so the next
          ;; scenario's segment assertion read the previous one's failure.
          (zettel-workspace-daemon-launch-failure nil)
+         (zettel-workspace-daemon--launch-late nil)
          ;; Each scenario's spawns are its own: a batch's spawns read as one
          ;; launcher's would report a crash loop no scenario made.
          (zettel-workspace-daemon--recent-spawns nil)
@@ -1104,6 +1105,29 @@ the run log's, which often only records the exit."
         (insert text)
         (should (equal (zettel-workspace-daemon--run-log-last-line "LOG") tail))))))
 
+(ert-deftest zettel-workspace-test-daemon-the-stderr-tail-is-the-spawned-daemons ()
+  "An earlier daemon's last line is never given as the reason this one ended."
+  (dolist (case '(("" . "nothing on stderr")
+                  ("no account root\n\n" . "no account root")
+                  (rotated . "fresh")))
+    ;; Arrange: a log an earlier daemon wrote to, and a spawn.
+    (let* ((dir (make-temp-file "stdio-log" t))
+           (log (expand-file-name "daemon.stdio.log" dir))
+           (zettel-workspace-daemon--stdio-log-mark 0)
+           (original (lambda (name) (cdr (assq name zettel-workspace-test--external-original-functions)))))
+      (unwind-protect
+          (cl-letf (((symbol-function 'zettel-workspace-daemon--stdio-log-path) (lambda () log))
+                    ((symbol-function 'make-process) #'ignore))
+            (with-temp-file log (insert "an earlier daemon's last line\n"))
+            (funcall (funcall original 'zettel-workspace--frontend-spawn-daemon) '("zettel") nil)
+            (if (eq (car case) 'rotated)
+                (with-temp-file log (insert "fresh\n"))
+              (write-region (car case) nil log t 'silent))
+            ;; Act / Assert
+            (should (equal (funcall (funcall original 'zettel-workspace--frontend-stdio-log-tail))
+                           (cdr case))))
+        (delete-directory dir t)))))
+
 (ert-deftest zettel-workspace-test-daemon-live-process-keeps-the-boot-wait-polling ()
   "A LIVE daemon that has not published yet is still booting, not dead."
   ;; Arrange
@@ -1235,6 +1259,39 @@ path asks."
     (zettel-workspace-daemon--boot-tick)
     ;; Assert
     (should (zettel-workspace-test-daemon--logged-p :error "elisp.daemon.boot-timeout"))))
+
+(ert-deftest zettel-workspace-test-daemon-boot-timeout-tells-the-user-which-daemon ()
+  "Whichever daemon was waited for, its silence is a failed launch."
+  (dolist (case '((nil . "\\`the daemon published no address in")
+                  (77 . "\\`the daemon started with Emacs published no address in")))
+    (zettel-workspace-test-daemon--with-harness
+      ;; Arrange
+      (setq zettel-workspace-daemon--early-pid (car case)
+            zettel-workspace-test-daemon--alive-pids '(77))
+      (zettel-workspace-daemon-ensure)
+      (setq zettel-workspace-daemon--boot-deadline 0)
+      ;; Act
+      (zettel-workspace-daemon--boot-tick)
+      ;; Assert
+      (should (string-match-p (cdr case) (or zettel-workspace-daemon-launch-failure ""))))))
+
+(ert-deftest zettel-workspace-test-daemon-a-link-ends-the-failure-of-a-late-daemon-alone ()
+  "A daemon that serves after all is no failure; a crash loop stays reported."
+  (dolist (late '(t nil))
+    (zettel-workspace-test-daemon--with-harness
+      ;; Arrange
+      (if (not late)
+          (zettel-workspace-daemon--report-launch-failure "the daemon is crash-looping")
+        (zettel-workspace-daemon-ensure)
+        (setq zettel-workspace-daemon--boot-deadline 0)
+        (zettel-workspace-daemon--boot-tick))
+      (should zettel-workspace-daemon-launch-failure)
+      ;; Act
+      (zettel-workspace-daemon--clear-late-launch 'the-connection)
+      ;; Assert
+      (should (eq (null zettel-workspace-daemon-launch-failure) late))))
+  (should (memq #'zettel-workspace-daemon--clear-late-launch
+                (default-value 'zettel-workspace-link-up-functions))))
 
 (ert-deftest zettel-workspace-test-daemon-boot-timeout-settles-the-continuation-with-nil ()
   "A caller must never be left waiting on a callback that will not come."
@@ -1489,6 +1546,25 @@ the caller and leaves the next ensure free to run."
       ;; Assert
       (should (equal answers '(the-connection)))
       (should-not zettel-workspace-daemon--ensure-in-flight))))
+
+(ert-deftest zettel-workspace-test-daemon-a-signal-leaves-a-newer-ensure-alone ()
+  "A caller may begin another ensure on its answer and then signal: the newer
+one stays in flight, and the older caller is not answered again."
+  (zettel-workspace-test-daemon--with-harness
+    ;; Arrange: the first ensure waits for its build, and so does the second.
+    (setq zettel-workspace-test-daemon--build-defer t)
+    (let ((answers nil))
+      (zettel-workspace-daemon-ensure
+       (lambda (conn)
+         (push conn answers)
+         (zettel-workspace-daemon-ensure)
+         (error "The caller's own")))
+      ;; Act: the build fails, which settles the first.
+      (should-error (funcall (car zettel-workspace-test-daemon--build-exits) 3))
+      ;; Assert
+      (should (equal answers '(nil)))
+      (should zettel-workspace-daemon--ensure-in-flight)
+      (should-not (zettel-workspace-test-daemon--logged-p :error "elisp.daemon.ensure-failed")))))
 
 (ert-deftest zettel-workspace-test-daemon-ensure-failure-is-recorded-at-error ()
   "The signal is re-raised, but it is on the record before it leaves."
