@@ -150,14 +150,14 @@ type Converter struct {
 	lastChangeUnit    string
 	lastChangeWasEdit bool
 
-	// lastChangeInherited marks a lastChangeUnit that a record the vendor's
-	// fork copied from the parent settled. That unit's row lives in the
-	// PARENT's book, so a diagnostics record of the fork's own can never land a
-	// frame on it: the store would skip the write as a row moving between
-	// books. recordInherited is the same answer for the record converting now,
-	// set once per record in Line.
-	lastChangeInherited bool
-	recordInherited     bool
+	// recordInherited is whether the record converting now is one the vendor's
+	// fork copied from the parent, set once per record in Line. inheritedUnits
+	// holds the id of every tool call such a record opened: those units' rows
+	// live in the PARENT's book, so no record of the fork's own may write one
+	// (fork.go). ONE ID PER COPIED CALL, bounded by the copied context, and
+	// empty for a transcript that is no fork.
+	recordInherited bool
+	inheritedUnits  map[string]bool
 
 	// currentMessageID and nextBlockOrdinal number an API response's content
 	// blocks ACROSS THE SEVERAL TRANSCRIPT LINES that share one `message.id`.
@@ -255,6 +255,7 @@ func New(log *logging.Bound) *Converter {
 		openSkills:     map[string]openCall{},
 		spawnedRuns:    map[string]string{},
 		spawns:         map[string]spawnRecord{},
+		inheritedUnits: map[string]bool{},
 		foreignSpawns:  map[string]string{},
 		keepaliveScope: newKeepaliveScope(),
 		turnScope:      newTurnScope(),
@@ -315,6 +316,9 @@ func (c *Converter) Line(record map[string]any, at Attribution, following []map[
 	// (resend.go), read off the record's own parent link after the conversion
 	// that may have opened or joined a set.
 	entries = append(entries, c.followPromptBranch(facts, at)...)
+	// A RECORD OF THE FORK'S OWN NEVER WRITES A UNIT THE FORK COPIED, whichever
+	// join produced the entry (fork.go).
+	entries = c.withholdInheritedUnits(entries, record, at)
 	// THE TURN IS ASKED ONCE PER RECORD, after the conversion that may have
 	// opened one, and stamped on every entry the record produced (turn.go).
 	stampTurn(entries, c.turnScope.resolve(facts, c.openedTurn))

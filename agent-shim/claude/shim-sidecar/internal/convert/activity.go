@@ -95,6 +95,7 @@ func (c *Converter) rememberCall(id string, call openCall) {
 		return
 	}
 	c.openCalls[id] = call
+	c.noteInheritedUnit(call.activityID)
 }
 
 // unmodeledCall announces a tool whose schema genuinely cannot be known. An MCP
