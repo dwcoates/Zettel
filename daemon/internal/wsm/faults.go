@@ -128,22 +128,49 @@ func (s *store) CloseFault(ctx context.Context, id FaultID, at time.Time) error 
 	})
 }
 
-// OpenFaults loads the open faults matching scope, all-or-nothing.
-func (s *store) OpenFaults(ctx context.Context, scope FaultScope) ([]Fault, error) {
-	fields := dlog.Context{}
+// openFaultsIndexDDL is the layout-268 addition: an index over the OPEN faults
+// alone, in the order every read of them answers in. Nearly every row is
+// resolved and a handful are open, so the index holds a handful of entries
+// whatever the table holds, and a read costs what is open rather than what was
+// ever recorded. Without it each read scanned the whole table and sorted, on
+// every turn start: 12 ms at the median over a copy of the live file's 81,550
+// rows, against 8 µs with it (2026-12-23, the host at load 27).
+//
+// ONE INDEX SERVES EVERY SCOPE. A workspace's or a kind's faults are filtered
+// out of the few open ones. An index on workspace_id would be worse than none:
+// the planner prefers it for a workspace's read, which then walks that
+// workspace's resolved faults and sorts again (measured the same day).
+const openFaultsIndexDDL = `
+CREATE INDEX faults_open ON faults(opened_at, id) WHERE resolved_at IS NULL;
+`
+
+// openFaultsQuery is the one statement the open faults are read by, narrowed to
+// scope, with its arguments. Every shape is served by faults_open, in order
+// (TestEveryReadOfTheOpenFaultsIsServedByTheirIndex).
+func openFaultsQuery(scope FaultScope) (string, []any) {
 	query := `SELECT id, workspace_id, kind, detail, evidence, opened_at, resolved_at FROM faults WHERE resolved_at IS NULL`
 	var args []any
 	if scope.Workspace != nil {
 		query += ` AND workspace_id = ?`
 		args = append(args, string(*scope.Workspace))
-		fields["workspace"] = string(*scope.Workspace)
 	}
 	if scope.Kind != "" {
 		query += ` AND kind = ?`
 		args = append(args, scope.Kind)
+	}
+	return query + ` ORDER BY opened_at, id`, args
+}
+
+// OpenFaults loads the open faults matching scope, all-or-nothing.
+func (s *store) OpenFaults(ctx context.Context, scope FaultScope) ([]Fault, error) {
+	fields := dlog.Context{}
+	if scope.Workspace != nil {
+		fields["workspace"] = string(*scope.Workspace)
+	}
+	if scope.Kind != "" {
 		fields["kind"] = scope.Kind
 	}
-	query += ` ORDER BY opened_at, id`
+	query, args := openFaultsQuery(scope)
 
 	var out []Fault
 	err := s.read(ctx, "daemon.wsm.open_faults", fields, func(ctx context.Context) error {

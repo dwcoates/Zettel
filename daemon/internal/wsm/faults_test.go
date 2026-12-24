@@ -3,6 +3,7 @@ package wsm
 import (
 	"context"
 	"errors"
+	"slices"
 	"testing"
 	"time"
 )
@@ -445,5 +446,88 @@ func TestFaultRecordedRefusesAnIllFormedMatch(t *testing.T) {
 				t.Fatalf("the refusal was not logged at error: %v", log.Records())
 			}
 		})
+	}
+}
+
+// TestEveryReadOfTheOpenFaultsIsServedByTheirIndex pins the plan of each scope:
+// one walk of the open faults' own index, in the order the read answers in. A
+// scan of the table read 81,550 rows to answer one (2026-12-23), and a sort
+// means the planner left the index for another.
+func TestEveryReadOfTheOpenFaultsIsServedByTheirIndex(t *testing.T) {
+	ws := WorkspaceID("0000000000000001")
+	tests := []struct {
+		name  string
+		scope FaultScope
+	}{
+		{name: "every open fault"},
+		{name: "one workspace's", scope: FaultScope{Workspace: &ws}},
+		{name: "one kind's", scope: FaultScope{Kind: "link_severed"}},
+		{name: "one workspace's of one kind", scope: FaultScope{Workspace: &ws, Kind: "link_severed"}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange
+			s, _ := testStore(t)
+			query, args := openFaultsQuery(tt.scope)
+
+			// Act
+			plan := queryPlan(t, s, query, args...)
+
+			// Assert
+			if !slices.Equal(plan, []string{"SCAN faults USING INDEX faults_open"}) {
+				t.Fatalf("plan = %q, want the open faults' index alone, with no sort", plan)
+			}
+		})
+	}
+}
+
+func TestOpenFaultsAnswersOldestFirstThenByID(t *testing.T) {
+	// Arrange
+	s, _ := testStore(t)
+	for _, f := range []Fault{
+		{ID: "c", Kind: "link_severed", OpenedAt: instant.Add(time.Minute)},
+		{ID: "b", Kind: "link_severed", OpenedAt: instant},
+		{ID: "a", Kind: "link_severed", OpenedAt: instant.Add(time.Minute)},
+	} {
+		if _, err := s.OpenFault(context.Background(), f); err != nil {
+			t.Fatalf("OpenFault: %v", err)
+		}
+	}
+
+	// Act
+	got, err := s.OpenFaults(context.Background(), FaultScope{})
+
+	// Assert
+	if err != nil {
+		t.Fatalf("OpenFaults: %v", err)
+	}
+	if ids := faultIDs(got); !slices.Equal(ids, []FaultID{"b", "a", "c"}) {
+		t.Fatalf("faults = %v, want b, a, c", ids)
+	}
+}
+
+// faultIDs answers each fault's id, in order.
+func faultIDs(faults []Fault) []FaultID {
+	out := make([]FaultID, len(faults))
+	for i, f := range faults {
+		out[i] = f.ID
+	}
+	return out
+}
+
+func TestTheMigrationIndexesTheOpenFaults(t *testing.T) {
+	// Arrange
+	path := layout3Fixture(t)
+
+	// Act
+	handle, err := Open(context.Background(), path, WithUnsyncedWrites())
+	if err != nil {
+		t.Fatalf("Open on a layout-3 database: %v", err)
+	}
+	defer handle.Close()
+
+	// Assert
+	if n := scalar[int](t, handle.(*store), `SELECT count(*) FROM sqlite_master WHERE type = 'index' AND name = 'faults_open' AND tbl_name = 'faults'`); n != 1 {
+		t.Fatalf("faults_open indexes = %d, want 1", n)
 	}
 }
