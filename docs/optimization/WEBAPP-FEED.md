@@ -103,6 +103,10 @@ New bytes count a text once, plus 60 bytes a push for the message around it.
    what follows. The first push of a row on a stream is whole. The base is always an earlier
    message of the same ordered stream, so a missing base is impossible, not unlikely. Prose falls
    from 603 MB to about 24.
+   Checked with `perf-store` and `perf-shim`: independent of delivering fragments without storing
+   them, in either landing order. The comparison runs on the folded row, never on fragments. A row
+   may jump ahead by a lot in one push, or not change. A row that does not continue the last one
+   sent (a closing frame that differs, a parse that changes an earlier block) is sent whole.
 4. **Shell output that is folded away** is then the largest part, 75 of 109 MB. It is worth a look
    only after the first three.
 
