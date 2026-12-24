@@ -11,6 +11,7 @@ import (
 	"google.golang.org/protobuf/reflect/protoreflect"
 
 	"zettel/daemon/internal/ctxend"
+	"zettel/daemon/internal/daemonpeers"
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/merge"
@@ -22,7 +23,7 @@ import (
 
 // ForwardedHeader marks a call one daemon forwarded to the daemon serving its
 // workspace. A daemon never forwards a call that carries it again.
-const ForwardedHeader = promptroute.ForwardedHeader
+const ForwardedHeader = daemonpeers.ForwardedHeader
 
 // RelayedPageHeader names the page a relayed subscription pushes to
 // (relayWatch): the daemon holding the page's stream sets it on the dedicated

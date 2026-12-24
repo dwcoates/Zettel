@@ -207,6 +207,9 @@ type Deps struct {
 	// (forward.go instanceTarget). An instance that no longer runs answers
 	// alive false and no error. Required.
 	InstanceAddress func(instance ids.InstanceID) (address string, alive bool, err error)
+	// Peers are the other live daemons of this state root: Emacs is stood on
+	// each of them (editorrelay.go), and its focus told to each. Required.
+	Peers DaemonPeers
 	// Forward is the client a call for a workspace another daemon serves is
 	// forwarded on (forward.go): h2c to that daemon's private address.
 	// Required.
@@ -485,7 +488,8 @@ type server struct {
 	// subscriber so it draws the current banner the instant it attaches.
 	daemonTopic publish.Topic[*zettelv1.WatchDaemonResponse]
 	// daemonEventTopic carries daemon-level EVENTS — workspace-mutation
-	// progress — merged onto the same WatchDaemon wire. It is SEPARATE from
+	// progress — merged onto a WEBVIEW's WatchDaemon wire (an Emacs is told
+	// them on its own stream's queue: MutationProgress). It is SEPARATE from
 	// daemonTopic for the reason webTopics is separate from webStateTopics: a
 	// Topic replays exactly its latest value, so an event sharing the state
 	// topic would be replayed to a late subscriber IN PLACE OF the standing
@@ -531,6 +535,22 @@ type server struct {
 	// daemon is standing down from the announcement rather than from the
 	// socket going away underneath it.
 	daemonWatchers map[*daemonWatcher]struct{}
+	// editorAttachMu makes standing an Emacs stream one step: which stream
+	// stands, and the focus, reach and process that are its (attachEditor).
+	// Taken before mu, never the other way round.
+	editorAttachMu sync.Mutex
+	// focusMu orders Emacs's focus changes with their relay to the other live
+	// daemons (ReportEditorFocus, restateFocus). It is never taken by a call
+	// another daemon makes here, so two daemons telling each other cannot wait
+	// on one another.
+	focusMu sync.Mutex
+	// editorsHandedOff is set once the successor accepts on the shared address
+	// (MoveEditorsToSuccessor): an Emacs that connects after is told so as it
+	// attaches. Guarded by mu.
+	editorsHandedOff bool
+	// latestProgress is the last workspace-mutation progress pushed, which an
+	// Emacs that connects after it is told (attachEditor). Guarded by mu.
+	latestProgress *zettelv1.WatchDaemonResponse
 	// daemonWatcherSeq names each WatchDaemon stream, so a deploy's elisp
 	// reload is addressed to exactly the Emacs streams it judged stale.
 	daemonWatcherSeq uint64
@@ -738,6 +758,8 @@ func New(deps Deps) (Server, error) {
 		return nil, missing("the serving-row lookup")
 	case deps.InstanceAddress == nil:
 		return nil, missing("the daemon instance address lookup")
+	case deps.Peers == nil:
+		return nil, missing("the other live daemons")
 	case deps.ColdGateOf == nil:
 		return nil, missing("the cold gate lookup")
 	case deps.Forward == nil:
@@ -1322,10 +1344,35 @@ type daemonWatcher struct {
 	// emacs reports that the client is Emacs, which states elispBuild.
 	emacs      bool
 	elispBuild string
+	// editor, process and holder are an Emacs stream's: which Emacs it is,
+	// the process it stated (nil for none), and the daemon holding that
+	// Emacs's own stream -- this one, unless RELAYED, when the stream is that
+	// daemon's relay of it (editorrelay.go).
+	editor  string
+	process *zettelv1.EditorProcess
+	holder  editorHolder
+	relayed bool
+	// unattached is an Emacs stream not standing yet: its verdict is not
+	// decided. superseded is one a newer daemon's stream took the place of,
+	// and moved is closed as it is. Both flags are guarded by the server's mu.
+	unattached bool
+	superseded bool
+	moved      chan struct{}
+	// ctx ends with the stream, and cancel ends it.
+	ctx    context.Context
+	cancel context.CancelFunc
+	// relaying are the daemons this stream's Emacs is being stood on, by
+	// address, guarded by the server's mu; relays counts them.
+	relaying map[string]bool
+	relays   sync.WaitGroup
 	// elisp carries the pushes addressed to this stream alone, each counted
 	// on publish.StreamPushes until the stream sent it.
 	elisp chan addressedPush
 }
+
+// standsEditor reports whether an Emacs stands on this daemon by this stream.
+// The caller holds the server's lock.
+func (w *daemonWatcher) standsEditor() bool { return w.emacs && !w.unattached && !w.superseded }
 
 func (w *daemonWatcher) done() { w.once.Do(func() { close(w.sent) }) }
 
@@ -1360,6 +1407,12 @@ func (s *server) removeDaemonWatcher(w *daemonWatcher) {
 	s.evals.editorGone(w)
 	s.mu.Unlock()
 	w.done()
+	// ITS RELAYS END WITH IT, before its queue is emptied: each still writes
+	// onto that queue, and none is opened for a removed stream.
+	if w.cancel != nil {
+		w.cancel()
+	}
+	w.relays.Wait()
 	// NOTHING IS SENT TO A REMOVED STREAM: pushes are queued under the lock
 	// the removal took, so what is queued now is all there will be, and none
 	// of it will be written. Its counts end here.

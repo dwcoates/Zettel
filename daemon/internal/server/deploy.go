@@ -177,13 +177,14 @@ func deployOutcome(o deploy.Outcome) (*zettelv1.DeployComponentOutcome, error) {
 
 // ---- the connected clients' builds (deploy.Clients) ----
 
-// EmacsBuilds answers every open Emacs WatchDaemon stream's elisp build.
+// EmacsBuilds answers every open Emacs WatchDaemon stream's elisp build. A
+// relayed Emacs is the daemon's holding its stream to reload.
 func (s *server) EmacsBuilds() []deploy.EmacsClient {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	out := make([]deploy.EmacsClient, 0, len(s.daemonWatchers))
 	for w := range s.daemonWatchers {
-		if w.emacs {
+		if w.emacs && !w.relayed && !w.superseded {
 			out = append(out, deploy.EmacsClient{ID: w.id, Build: w.elispBuild})
 		}
 	}
@@ -226,9 +227,15 @@ func reloadElispPush(moduleRoot, build string) *zettelv1.WatchDaemonResponse {
 	}}
 }
 
-// everyEditor is the pushToEditors filter that keeps every Emacs stream: the
-// push is for whichever Emacs is linked, not one stream in particular.
-func everyEditor(*daemonWatcher) bool { return true }
+// everyEditor is the pushToEditors filter that keeps every stream an Emacs
+// stands here by, its own or another daemon's relay of it: the push is an
+// EVENT, for whichever Emacs is linked, not one stream in particular.
+func everyEditor(w *daemonWatcher) bool { return w.standsEditor() }
+
+// directEditor is the pushToEditors filter that keeps the streams an Emacs
+// opened here itself: the push states a fact of THIS daemon's, which the
+// daemon Emacs is linked to tells of itself (endpoint_relay_editor.proto).
+func directEditor(w *daemonWatcher) bool { return w.standsEditor() && !w.relayed }
 
 // pushToEditors hands PUSH to every Emacs WatchDaemon stream WANT names, on
 // the stream's own addressed queue, and answers how many it reached. REACHED,
@@ -237,26 +244,41 @@ func everyEditor(*daemonWatcher) bool { return true }
 func (s *server) pushToEditors(op string, push *zettelv1.WatchDaemonResponse, want func(*daemonWatcher) bool, reached func(*daemonWatcher)) int {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	return s.pushToEditorsLocked(op, push, want, reached)
+}
+
+// pushToEditorsLocked is pushToEditors for a caller holding the server's lock.
+func (s *server) pushToEditorsLocked(op string, push *zettelv1.WatchDaemonResponse, want func(*daemonWatcher) bool, reached func(*daemonWatcher)) int {
 	count := 0
 	for w := range s.daemonWatchers {
-		if !w.emacs || !want(w) {
+		// A SUPERSEDED STREAM TAKES NOTHING MORE: the one that superseded it
+		// is told instead (attachEditor).
+		if !w.emacs || w.superseded || !want(w) || !s.queuePush(op, w, push) {
 			continue
 		}
-		sent := s.addressedPushes.Begin()
-		select {
-		case w.elisp <- addressedPush{push: push, sent: sent}:
-			count++
-			if reached != nil {
-				reached(w)
-			}
-		default:
-			sent()
-			s.log.Error(op, "an Emacs stream's push queue is full; the push did not reach it", dlog.Context{
-				"stream": w.id, "push": pushArm(push),
-			})
+		count++
+		if reached != nil {
+			reached(w)
 		}
 	}
 	return count
+}
+
+// queuePush queues PUSH on W's own addressed queue, answering whether it had
+// room; a full queue is recorded at ERROR under OP. The caller holds the
+// server's lock.
+func (s *server) queuePush(op string, w *daemonWatcher, push *zettelv1.WatchDaemonResponse) bool {
+	sent := s.addressedPushes.Begin()
+	select {
+	case w.elisp <- addressedPush{push: push, sent: sent}:
+		return true
+	default:
+		sent()
+		s.log.Error(op, "an Emacs stream's push queue is full; the push did not reach it", dlog.Context{
+			"stream": w.id, "push": pushArm(push),
+		})
+		return false
+	}
 }
 
 // pushArm names a WatchDaemon push's arm for a log record.
@@ -356,7 +378,7 @@ func (s *server) PushReloadWebhost(build string) int {
 	push := &zettelv1.WatchDaemonResponse{Push: &zettelv1.WatchDaemonResponse_ReloadWebhost{
 		ReloadWebhost: &zettelv1.DaemonReloadWebhost{Build: build},
 	}}
-	return s.pushToEditors("daemon.server.reload_webhost", push, everyEditor, func(w *daemonWatcher) {
+	return s.pushToEditors("daemon.server.reload_webhost", push, directEditor, func(w *daemonWatcher) {
 		s.log.Info("daemon.server.reload_webhost", "pushed the web view host's reload to an Emacs", dlog.Context{
 			"stream": w.id, "build": build,
 		})

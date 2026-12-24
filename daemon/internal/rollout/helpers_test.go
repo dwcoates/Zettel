@@ -400,6 +400,18 @@ func (p *fakePusher) EndPageStreams() {
 	p.order.record("end_page_streams")
 }
 
+func (p *fakePusher) RelayEditors() { p.recordEditors("relay_editors") }
+
+func (p *fakePusher) MoveEditorsToSuccessor() { p.recordEditors("move_editors") }
+
+// recordEditors records a push about the editor, in the harness's order too.
+func (p *fakePusher) recordEditors(kind string) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	p.calls = append(p.calls, pushCall{Kind: kind})
+	p.order.record(kind)
+}
+
 func (p *fakePusher) Calls() []pushCall {
 	p.mu.Lock()
 	defer p.mu.Unlock()
