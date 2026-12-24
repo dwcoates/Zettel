@@ -246,17 +246,20 @@ func Binary() string { return gitBinary }
 // extra are the method's own bindings, appended after the scrub so a marker
 // the method sets is the only one present.
 func (c *client) invoke(ctx context.Context, dir string, extra []string, args ...string) (invocation, error) {
-	return c.invokeVia(ctx, gitBinary, dir, extra, args...)
+	return c.invokeVia(ctx, gitBinary, dir, extra, "", args...)
 }
 
 // childSpec is one child exactly as it is to be run: the executable, the
-// directory it runs in, its arguments (the executable's own name left out) and
-// its whole environment.
+// directory it runs in, its arguments (the executable's own name left out),
+// its whole environment, and what it reads on its standard input, which holds
+// nothing when input is empty.
 type childSpec struct {
 	exe  string
 	dir  string
 	args []string
 	env  []string
+	// input is what the child reads on its standard input.
+	input string
 	// group starts the child as the leader of a process group of its own, which
 	// is killed whole when its context ends.
 	group bool
@@ -273,7 +276,8 @@ type childEnd struct {
 	stdout string
 	stderr string
 	// unread is why what the child said cannot be known: the files for its
-	// output could not be made, so it never ran, or could not be read back.
+	// input or its output could not be made, so it never ran, or its output
+	// could not be read back.
 	unread error
 	// err is what kept the child from ending on a verdict of its own: it
 	// never started, its wait failed, or its context ended as it exited zero,
@@ -299,6 +303,14 @@ func runRealChild(ctx context.Context, spec childSpec) childEnd {
 	if spec.group {
 		cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
 		cmd.Cancel = func() error { return childgroup.KillGroup(cmd.Process.Pid) }
+	}
+	if spec.input != "" {
+		stdin, err := childproc.InputFile(spec.input)
+		if err != nil {
+			return childEnd{unread: err}
+		}
+		defer stdin.Close()
+		cmd.Stdin = stdin
 	}
 
 	// Git's output goes to files, never pipes: a hook git ran can leave a
@@ -349,9 +361,12 @@ func runRealChild(ctx context.Context, spec childSpec) childEnd {
 
 // invokeVia is invoke run through the executable EXE, which runs git with
 // `-C dir args...` itself: gitBinary, or the fetch lock's helper
-// (fetchlock.go), which execs gitBinary once it holds the lock.
-func (c *client) invokeVia(ctx context.Context, exe, dir string, extra []string, args ...string) (invocation, error) {
-	return c.invokeSpec(ctx, gitSpec(exe, dir, extra, args), dir, args)
+// (fetchlock.go), which execs gitBinary once it holds the lock. INPUT is what
+// git reads on its standard input, which holds nothing when it is empty.
+func (c *client) invokeVia(ctx context.Context, exe, dir string, extra []string, input string, args ...string) (invocation, error) {
+	spec := gitSpec(exe, dir, extra, args)
+	spec.input = input
+	return c.invokeSpec(ctx, spec, dir, args)
 }
 
 // gitSpec is the one way a git invocation is built: `-C dir args...` through
@@ -432,7 +447,7 @@ func (c *client) runWithEnv(ctx context.Context, operation, dir string, extra []
 
 // runVia is runWithEnv through the executable EXE (invokeVia).
 func (c *client) runVia(ctx context.Context, operation, exe, dir string, extra []string, args ...string) (string, error) {
-	in, err := c.runRawVia(ctx, operation, exe, dir, extra, args...)
+	in, err := c.runRawVia(ctx, operation, exe, dir, extra, "", args...)
 	if err != nil {
 		return "", err
 	}
@@ -446,6 +461,21 @@ func (c *client) answer(operation string, in invocation) (string, error) {
 		return "", err
 	}
 	return strings.TrimRight(in.stdout, "\n"), nil
+}
+
+// runWithInput is run for a git that reads INPUT on its standard input, with
+// the method's own bindings added to its environment. It answers stdout
+// exactly as git wrote it: what such a git prints is a stream of records a
+// parser reads to its end.
+func (c *client) runWithInput(ctx context.Context, operation, dir string, extra []string, input string, args ...string) (string, error) {
+	in, err := c.runRawVia(ctx, operation, gitBinary, dir, extra, input, args...)
+	if err != nil {
+		return "", err
+	}
+	if err := c.judge(operation, in); err != nil {
+		return "", err
+	}
+	return in.stdout, nil
 }
 
 // judge is the ordinary path's verdict on an invocation git ran to its exit:
@@ -541,12 +571,13 @@ func (c *client) runRaw(ctx context.Context, operation, dir string, args ...stri
 // runRawWithEnv is runRaw with the method's own bindings added to git's
 // environment.
 func (c *client) runRawWithEnv(ctx context.Context, operation, dir string, extra []string, args ...string) (invocation, error) {
-	return c.runRawVia(ctx, operation, gitBinary, dir, extra, args...)
+	return c.runRawVia(ctx, operation, gitBinary, dir, extra, "", args...)
 }
 
-// runRawVia is runRawWithEnv through the executable EXE (invokeVia).
-func (c *client) runRawVia(ctx context.Context, operation, exe, dir string, extra []string, args ...string) (invocation, error) {
-	in, err := c.invokeVia(ctx, exe, dir, extra, args...)
+// runRawVia is runRawWithEnv through the executable EXE, reading INPUT on its
+// standard input (invokeVia).
+func (c *client) runRawVia(ctx context.Context, operation, exe, dir string, extra []string, input string, args ...string) (invocation, error) {
+	in, err := c.invokeVia(ctx, exe, dir, extra, input, args...)
 	return in, c.logRun(operation, in, err)
 }
 
