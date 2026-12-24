@@ -890,8 +890,9 @@ function armPainter(body: BubbleBody): Painter {
       return;
     }
     const whole = only === undefined || deferred;
-    deferred = false;
     draw(whole ? slots() : [only]);
+    // Only a paint that drew is no longer owed: one that threw is tried again.
+    deferred = false;
     if (body.isConnected && observer === null && drawsTree()) watch();
   }
 

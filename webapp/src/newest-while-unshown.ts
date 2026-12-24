@@ -15,8 +15,9 @@
  *
  * A TAKE THAT THROWS is its caller's to report when the caller is `offer`. A
  * held value is taken by a timer or a show, which have nobody to throw to, so
- * its error goes to `failed`, and the next value offered is taken at once, as
- * a first one is: a page that failed to draw does not wait to try again.
+ * its error goes to `failed`. Either way the page has no value it took, so the
+ * next one offered is taken at once, as a first one is, and whoever offers it
+ * hears of every failure and paces the tries.
  */
 import type { Presence } from "./presence.js";
 import type { Timers } from "./timers.js";
@@ -50,14 +51,19 @@ export function newestWhileUnshown<T>(spec: NewestWhileUnshownSpec<T>): NewestWh
     if (held !== null) timers.clearTimeout(held.timer);
     held = null;
   };
+  /** Take VALUE, which counts as taken only once `take` returns. */
+  const takeNow = (value: T): void => {
+    taken = false;
+    take(value);
+    taken = true;
+  };
   const takeHeld = (): void => {
     if (held === null) return;
     const { newest } = held;
     drop();
     try {
-      take(newest);
+      takeNow(newest);
     } catch (error) {
-      taken = false;
       failed(error);
     }
   };
@@ -67,9 +73,8 @@ export function newestWhileUnshown<T>(spec: NewestWhileUnshownSpec<T>): NewestWh
   return {
     offer(value) {
       if (!taken || presence.shown()) {
-        taken = true;
         drop();
-        take(value);
+        takeNow(value);
         return;
       }
       if (held === null) held = { newest: value, timer: timers.setTimeout(takeHeld, holdMs) };

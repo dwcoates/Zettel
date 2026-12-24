@@ -126,6 +126,14 @@ describe("newestWhileUnshown", () => {
     expect([p.taken, p.waits()]).toEqual([["a", "b"], []]);
   });
 
+  it("takes at once, and never holds, every value offered until one is taken", () => {
+    const p = page(false);
+    for (let tries = 0; tries < 2; tries++) expect(() => p.values.offer(UNDRAWABLE)).toThrow("undrawable");
+    p.values.offer("a");
+    p.values.offer("b");
+    expect([p.taken, p.waits()]).toEqual([["a"], [HOLD_MS]]);
+  });
+
   it("drops what it holds, and hears no more shows, once disposed", () => {
     const p = page(false);
     for (const value of ["a", "b"]) p.values.offer(value);

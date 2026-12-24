@@ -1109,6 +1109,29 @@ describe("a slot holding a tree paints once the bubble is laid out", () => {
     expect(slot.querySelector(".mp-tree")).not.toBeNull();
   });
 
+  it("tries a waiting paint again when it threw once the bubble was laid out", () => {
+    // Arrange: the tree is painted, then waits for a marked repaint while hidden.
+    vi.useFakeTimers({ toFake: ["requestAnimationFrame"] });
+    const { bubble, slot } = slotted(TREE);
+    const column = mount(bubble);
+    const mark = vi.fn(() => {
+      throw new Error("the mark cannot draw");
+    });
+    addSlotMark(slot, mark);
+    bubble.hidden = true;
+    repaintSlot(slot);
+    bubble.hidden = false;
+    fireResize(column);
+    expect(() => vi.runOnlyPendingTimers()).toThrow("the mark cannot draw");
+    mark.mockReset();
+    // Act: the column resizes by nothing, so only an owed paint draws.
+    fireResize(column);
+    vi.runOnlyPendingTimers();
+    vi.useRealTimers();
+    // Assert
+    expect(mark).toHaveBeenCalledOnce();
+  });
+
   it("records the deferral at debug", async () => {
     // Arrange
     const capture = captureLogRecords("debug");
