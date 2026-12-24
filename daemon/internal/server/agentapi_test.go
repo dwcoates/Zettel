@@ -976,12 +976,15 @@ func TestAnEvaluationNeedsNoHostStream(t *testing.T) {
 	h := newHarness(t)
 
 	// Act
-	push, _, _ := evaluating(t, h, "(+ 1 2)")
+	push, w, answers := evaluating(t, h, "(+ 1 2)")
 
 	// Assert
 	if push.GetToken().GetValue() == "" {
 		t.Fatalf("push = %v, want an evaluation pushed to the editor", push)
 	}
+	// The editor leaves unanswered, so the call ends now, not at its deadline.
+	h.Server.(*server).removeDaemonWatcher(w)
+	<-answers
 }
 
 func TestAnEvaluationOutlivesAllButTheLastEditorItReached(t *testing.T) {
