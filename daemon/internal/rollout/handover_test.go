@@ -573,6 +573,24 @@ func expireAdoption(t *testing.T, h *harness) {
 	h.clock.awaitArmed(t, adoptionWindow)
 }
 
+// expireEveryReoffer lets every re-offer that follows expireAdoption's expiry
+// run its adoption window out, in turn.
+func expireEveryReoffer(t *testing.T, h *harness) {
+	t.Helper()
+	pacing := adoptionWindow
+	for offer := 1; offer <= maxReoffers; offer++ {
+		h.clock.Fire(pacing)
+		h.clock.awaitArmed(t, adoptionWindow)
+		h.registry.wait()
+		h.clock.Fire(adoptionWindow)
+		h.registry.wait()
+		if offer < maxReoffers {
+			pacing *= 2
+			h.clock.awaitArmed(t, pacing)
+		}
+	}
+}
+
 // The reclaim tests are invariant D, the 2026-09-27 incident's second half:
 // five transferred workspaces nobody adopted kept their quiesce holds and no
 // daemon served them. An expired window now TAKES THE WORKSPACE BACK.
@@ -3172,18 +3190,7 @@ func TestATakeBackCycleEndsInASurrenderAfterItsLastOffer(t *testing.T) {
 	expireAdoption(t, h)
 
 	// Act: every offer's window expires in turn.
-	pacing := adoptionWindow
-	for offer := 1; offer <= maxReoffers; offer++ {
-		h.clock.Fire(pacing)
-		h.clock.awaitArmed(t, adoptionWindow)
-		h.registry.wait()
-		h.clock.Fire(adoptionWindow)
-		h.registry.wait()
-		if offer < maxReoffers {
-			pacing *= 2
-			h.clock.awaitArmed(t, pacing)
-		}
-	}
+	expireEveryReoffer(t, h)
 
 	// Assert
 	awaitExit(t, h)

@@ -1507,6 +1507,8 @@ type harness struct {
 	marker []markerEdge
 	// replacing records every Replacing edge, in order.
 	replacing []markerEdge
+	// released records every ReleaseWorkspace call, in order.
+	released []ids.WorkspaceID
 	// settled records every FactsSettled call, in order.
 	settled []ids.WorkspaceID
 	// owed records every OweFacts edge, in order.
@@ -1753,6 +1755,12 @@ func newHarnessOn(t *testing.T, onFile bool, adjust ...func(*Deps)) *harness {
 		},
 		ServingSettled: func(context.Context) { h.servingSettled <- struct{}{} },
 		TakeFeedRows:   func(ids.WorkspaceID) { order.record("take_feed_rows") },
+		ReleaseWorkspace: func(ws ids.WorkspaceID) {
+			order.record("release_workspace")
+			h.mu.Lock()
+			defer h.mu.Unlock()
+			h.released = append(h.released, ws)
+		},
 		FactsSettled: func(ws ids.WorkspaceID) {
 			if h.isBuiltInLead(ws) {
 				return

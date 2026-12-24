@@ -1495,6 +1495,7 @@ func (c *controller) timeAdoption(ctx context.Context, ws wsm.Workspace, plan *h
 	switch c.awaitAdoption(ctx, ws.ID, lease, detached, move, fields) {
 	case adoptionLanded:
 		handedAcross(move)
+		c.handedForGood(ws.ID)
 		return false
 	case adoptionRefused:
 		// THE WORKSPACE WAITS HERE FOR ITS WORK TO END, however long that
@@ -1666,7 +1667,18 @@ func (c *controller) surrender(ctx context.Context, ws wsm.Workspace, plan *hand
 	c.recordTransfer(ws.ID, plan.successor)
 	c.log.Info(opHandover, "handed the workspace over without a session; the successor adopts it on its facts",
 		dlog.Merge(fields, evidence))
+	c.handedForGood(ws.ID)
 	return false
+}
+
+// handedForGood is THE ONE MOMENT AFTER WHICH A TAKE-BACK CANNOT HAPPEN, and
+// releases what this daemon holds for WS. A transfer's window decides once
+// between the take-back and the landing (awaitAdoption), and a workspace is
+// surrendered only after its last take-back, so the goroutine that reaches
+// here is the only one that could have reclaimed the workspace, and it has
+// not.
+func (c *controller) handedForGood(ws ids.WorkspaceID) {
+	c.deps.ReleaseWorkspace(ws)
 }
 
 // adoptionOutcome is how one transfer's adoption window ended.
