@@ -575,6 +575,68 @@ func TestASettleReplacesOnlyALostEnding(t *testing.T) {
 	}
 }
 
+func TestWhichBashCallsSettleEndsItsRun(t *testing.T) {
+	const announcedAt, settledAt, endedAt = 100, 200, 300
+	byUser := &conversationv1.AgentBashInterrupted_ByUser{ByUser: &conversationv1.AgentBashInterruptedByUser{}}
+	announced := pageEntry("w-announce", "detached:r", "main",
+		frameItem(detachedFrame("main", detachedWork("r", "r", causeRequestedArm(), bashKind()))))
+	tests := []struct {
+		name string
+		// lost is whether the run was already concluded LOST when the call settled.
+		lost   bool
+		settle *conversationv1.AgentBash
+		// wantAt is the row's end once the call settled, unset for a live row.
+		wantAt     sql.NullInt64
+		wantEnding RunEnding
+	}{
+		{name: "a cut call leaves a live run live", settle: bashInterrupted(&conversationv1.AgentBashInterrupted{Cause: byUser})},
+		{name: "a cut call leaves a LOST run LOST", lost: true, settle: bashInterrupted(&conversationv1.AgentBashInterrupted{Cause: byUser}),
+			wantAt: sql.NullInt64{Int64: announcedAt, Valid: true}, wantEnding: RunEndingLost},
+		{name: "a result ends a live run", settle: bashSuccess(),
+			wantAt: sql.NullInt64{Int64: settledAt, Valid: true}, wantEnding: RunEndingOnEvidence},
+		{name: "a result ends a LOST run", lost: true, settle: bashSuccess(),
+			wantAt: sql.NullInt64{Int64: settledAt, Valid: true}, wantEnding: RunEndingOnEvidence},
+		{name: "a result that says the command was interrupted ends the run", settle: bashInterrupted(&conversationv1.AgentBashInterrupted{
+			Cause: byUser, Output: &conversationv1.AgentBashOutput{}}),
+			wantAt: sql.NullInt64{Int64: settledAt, Valid: true}, wantEnding: RunEndingOnEvidence},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			// Arrange
+			now := int64(announcedAt)
+			d := newStoreWithClock(t, func() int64 { return now })
+			writeOK(t, d, announced)
+			if test.lost {
+				writeOK(t, d, fileBashLost("w-lost", "r"))
+			}
+
+			// Act
+			now = settledAt
+			writeOK(t, d, pageEntry("w-settle", "activity:r", "main", frameItem(activityFrame("main", "r", test.settle))))
+
+			// Assert
+			if got := scalar[sql.NullInt64](t, d, `SELECT ended_at_ms FROM detached_work WHERE origin_unit = 'r'`); got != test.wantAt {
+				t.Fatalf("ended_at_ms = %+v, want %+v", got, test.wantAt)
+			}
+			settled, err := d.RunSettlements(ctx(), []string{"r"})
+			if err != nil {
+				t.Fatalf("RunSettlements = %v", err)
+			}
+			if test.wantAt.Valid && (len(settled) != 1 || settled[0].Ending != test.wantEnding) {
+				t.Fatalf("settled = %+v, want ending %d", settled, test.wantEnding)
+			}
+
+			// The run's own terminal has the last word in every case.
+			now = endedAt
+			writeOK(t, d, onFilePlane(bashEntry("w-own", "bash:r:terminal", "r", bashSuccess())))
+			settled, err = d.RunSettlements(ctx(), []string{"r"})
+			if err != nil || len(settled) != 1 || settled[0].Ending != RunEndingOnEvidence || settled[0].EndedAtMs != endedAt {
+				t.Fatalf("settled = %+v err = %v, want the run's own ending at %d", settled, err, endedAt)
+			}
+		})
+	}
+}
+
 func TestASettleLeavesAnEndingItCannotReadAsItIs(t *testing.T) {
 	// Arrange: an ended row whose terminal is no message.
 	d, s := newStore(t)

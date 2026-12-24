@@ -736,6 +736,63 @@ func TestBashNotifiedSpellsEachNotificationStatus(t *testing.T) {
 	}
 }
 
+// An unset output says that the call was cut before any result came back, which
+// only the stream plane can say. The store leaves a run's row open on it.
+func TestEveryInterruptedShellThisPlaneWritesStatesItsOutput(t *testing.T) {
+	ofRun := func(entry *storev1.StoreEntry) *conversationv1.AgentBash {
+		return entry.GetAgentUpdate().GetBash().GetFrame()
+	}
+	ofCall := func(c *Converter, result map[string]any) *conversationv1.AgentBash {
+		call := openCall{input: map[string]any{"command": "sleep 600"}}
+		return c.settledItem(kindBash, call, result, nil, false, 1000, Attribution{}).GetBash()
+	}
+	at := testAttribution(0)
+	at.TaskID = "b1"
+	cases := []struct {
+		name  string
+		write func(c *Converter) *conversationv1.AgentBash
+	}{
+		{"a LOST run whose spool was read", func(c *Converter) *conversationv1.AgentBash {
+			return ofRun(c.BashLost(at, "toolu_run", "", 0, LostWentSilent, true, false))
+		}},
+		{"a LOST run whose spool was not read", func(c *Converter) *conversationv1.AgentBash {
+			return ofRun(c.BashLost(at, "toolu_run", "", 0, LostSweptUp, false, false))
+		}},
+		{"a stopped run whose spool was read", func(c *Converter) *conversationv1.AgentBash {
+			return ofRun(c.BashCancelled(at, "toolu_run", "", 0, 1700, true))
+		}},
+		{"a stopped run whose spool was not read", func(c *Converter) *conversationv1.AgentBash {
+			return ofRun(c.BashCancelled(at, "toolu_run", "", 0, 1700, false))
+		}},
+		{"a run notified stopped whose spool was read", func(c *Converter) *conversationv1.AgentBash {
+			return ofRun(c.BashNotified(at, "toolu_run", "", 0, "stopped", 1700, true))
+		}},
+		{"a run notified stopped whose spool was not read", func(c *Converter) *conversationv1.AgentBash {
+			return ofRun(c.BashNotified(at, "toolu_run", "", 0, "stopped", 1700, false))
+		}},
+		{"a result a person interrupted, stating no output", func(c *Converter) *conversationv1.AgentBash {
+			return ofCall(c, map[string]any{"interrupted": true})
+		}},
+		{"a result the timeout interrupted", func(c *Converter) *conversationv1.AgentBash {
+			return ofCall(c, map[string]any{"interrupted": true, "timedOutAfterMs": float64(5_000), "stdout": ""})
+		}},
+		{"an interrupted result whose output was an image with no bytes", func(c *Converter) *conversationv1.AgentBash {
+			return ofCall(c, map[string]any{"interrupted": true, "isImage": true})
+		}},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			// Act.
+			interrupted := tc.write(newTestConverter(t)).GetSuccess().GetInterrupted()
+
+			// Assert.
+			if interrupted.GetOutput().GetForm() == nil {
+				t.Fatalf("interrupted = %v, want its output stated", interrupted)
+			}
+		})
+	}
+}
+
 func TestBashNotifiedStatesAnUnreadSpoolNotObserved(t *testing.T) {
 	// Arrange. A run whose spool was never read has nothing to say about its
 	// output, which is not the same as having printed nothing.

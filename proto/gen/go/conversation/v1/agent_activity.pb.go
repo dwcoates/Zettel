@@ -12895,6 +12895,11 @@ type AgentBashInterrupted struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// What the command had said by the time it was cut. Drawn as a completed
 	// command's output is, under an interrupted treatment.
+	//
+	// UNSET MEANS THE CALL WAS CUT BEFORE ANY RESULT CAME BACK, and says nothing
+	// of a run the call had already launched: that run may go on, and its own
+	// frames say how it ends. A producer that has a result, or a run's own
+	// ending, and saw no output says `not_observed`.
 	Output *AgentBashOutput `protobuf:"bytes,1,opt,name=output,proto3" json:"output,omitempty"`
 	// WHY it was cut. UNSET when the producer stated no cause. Worth
 	// distinguishing: a command a person stopped is a decision, and one its own

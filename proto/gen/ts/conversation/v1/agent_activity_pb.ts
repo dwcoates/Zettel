@@ -6195,6 +6195,11 @@ export type AgentBashInterrupted = Message<"conversation.v1.AgentBashInterrupted
    * What the command had said by the time it was cut. Drawn as a completed
    * command's output is, under an interrupted treatment.
    *
+   * UNSET MEANS THE CALL WAS CUT BEFORE ANY RESULT CAME BACK, and says nothing
+   * of a run the call had already launched: that run may go on, and its own
+   * frames say how it ends. A producer that has a result, or a run's own
+   * ending, and saw no output says `not_observed`.
+   *
    * @generated from field: conversation.v1.AgentBashOutput output = 1;
    */
   output?: AgentBashOutput | undefined;

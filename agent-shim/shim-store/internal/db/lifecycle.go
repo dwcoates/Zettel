@@ -99,10 +99,29 @@ func (d *DB) applyUpdateLifecycle(ctx context.Context, tx *sql.Tx, agentID strin
 			}
 		}
 	}
-	if activityIsTerminal(act) {
+	if activityIsTerminal(act) && !settlesOnlyTheCall(act) {
 		return d.closeDetachedByOrigin(ctx, tx, act.GetActivityId().GetValue(), blob, settlesLost(act), now)
 	}
 	return nil
+}
+
+// settlesOnlyTheCall reports whether an activity's settle speaks of its CALL and
+// not of the run the call may have launched: a Bash call that a stop cut before
+// any result came back. It carries no output, which every settle made from a
+// result does.
+//
+// SUCH A SETTLE ENDS NO `detached_work` ROW, live or LOST. The run may go on after
+// the turn is stopped, and its own frames say how it ends: the spool's terminator,
+// the notification, a stop, or LOST. Ending it here took a running shell out of
+// GetLiveWork, and an ending on evidence made the sidecar drop the notification
+// that said how the run really ended.
+//
+// A RESULT THAT CAME BACK ENDS THE RUN. The vendor announces a call as moved at its
+// time limit, and may still answer it with an ordinary result when the command ends
+// in the same instant. That result is then the only word on how the run ended.
+func settlesOnlyTheCall(activity *conversationv1.AgentActivity) bool {
+	interrupted := activity.GetBash().GetSuccess().GetInterrupted()
+	return interrupted != nil && interrupted.GetOutput() == nil && interrupted.GetLost() == nil
 }
 
 // ensureAgent records FIRST SIGHT of an agent and nothing else.
