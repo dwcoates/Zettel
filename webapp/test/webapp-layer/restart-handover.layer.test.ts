@@ -35,11 +35,10 @@ import { afterAll, beforeAll, expect, it } from "vitest";
 
 import { type MountedApp } from "../integration/harness";
 import {
-  BOOT_BUDGET_MS,
-  HANDOVER_BUDGET_MS,
-  HANDOVER_TEST_MS,
-  awaitDrawn,
+  DRIVEN_TEST_MS,
+  awaitDriven,
   bootLayer,
+  drawn,
   layerRecord,
   textOf,
 } from "./drive";
@@ -56,11 +55,11 @@ let app: MountedApp;
 
 beforeAll(async () => {
   app = await bootLayer();
-}, BOOT_BUDGET_MS);
+}, DRIVEN_TEST_MS);
 
 afterAll(async () => {
   await app?.stop();
-});
+}, DRIVEN_TEST_MS);
 
 it(
   "adopts its workspace in place and attaches again at the successor when its daemon hands the workspace over, never going quiet",
@@ -69,12 +68,17 @@ it(
     // mounts opened is standing (that is what `bootLayer` returning means),
     // so the marker below is the honest signal that a handover fired now will
     // be observed rather than missed.
-    await awaitDrawn(app, "the footer, so the page's streams are standing", () =>
-      textOf(app.$(".footer-status")) !== "",
+    await awaitDriven(
+      app,
+      "the footer, so the page's streams are standing",
+      drawn(() => textOf(app.$(".footer-status")) !== ""),
     );
-    let reattached = 0;
-    app.ctx.streams.onAttached(() => {
-      reattached += 1;
+    // A page that goes quiet never attaches again, so that ends the wait too.
+    const reattached = new Promise<void>((resolve, reject) => {
+      app.ctx.streams.onAttached(resolve);
+      app.ctx.onQuiesced(() => {
+        reject(new Error("the page went quiet, instead of attaching at the successor"));
+      });
     });
     let moved = 0;
     app.ctx.onDaemonMoved(() => {
@@ -91,9 +95,9 @@ it(
     // web half. Nothing here drives it.
 
     // Assert (1) — the page attached again, at the promotion, and the
-    // adoption moved no stream. The budget is the handover's, not a turn's:
-    // two real process lifecycles.
-    await awaitDrawn(app, "the page attaching at the successor", () => reattached > 0, HANDOVER_BUDGET_MS);
+    // adoption moved no stream. Two real process lifecycles come first, which
+    // the Go side drives and bounds.
+    await awaitDriven(app, "the page attaching at the successor", reattached);
     expect(moved).toBe(0);
 
     // Assert (2) — never quiet, never the moved notice.
@@ -101,14 +105,13 @@ it(
     expect(app.$("[data-moved]")).toBeNull();
 
     // Assert (3) — its views drawn again from the successor, nothing filed.
-    await awaitDrawn(
+    await awaitDriven(
       app,
       "the reattached page's footer status",
-      () => textOf(app.$(".footer-status")) !== "",
-      HANDOVER_BUDGET_MS,
+      drawn(() => textOf(app.$(".footer-status")) !== ""),
     );
     expect(app.feedContainer(), "the reattached page drew no root feed").not.toBeNull();
     expect(app.failureArms()).toHaveLength(0);
   },
-  HANDOVER_TEST_MS,
+  DRIVEN_TEST_MS,
 );

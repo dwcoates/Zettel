@@ -6,6 +6,9 @@
 // returns only once that boundary has passed. With no turn open it resolves
 // at once.
 //
+// A CALL MADE WHILE A START OR A VENDOR REPLACEMENT RUNS waits for it to settle,
+// so a level asked for beside one is never lost to it.
+//
 // NO COLD GATE. A changed effort costs prompt-cache misses, and the topbar
 // says so on the selector's hover (owner ruling, 2026-10-01); the switch is
 // not refused for its cost the way a model switch is.
@@ -218,6 +221,7 @@ type SetSessionEffortFailure struct {
 	//	*SetSessionEffortFailure_NotSupported
 	//	*SetSessionEffortFailure_NoSession
 	//	*SetSessionEffortFailure_VendorRefused
+	//	*SetSessionEffortFailure_NotLanded
 	Cause isSetSessionEffortFailure_Cause `protobuf_oneof:"cause"`
 	// The shim's account, for a human and for logs; never switched on.
 	Detail        string `protobuf:"bytes,2,opt,name=detail,proto3" json:"detail,omitempty"`
@@ -289,6 +293,15 @@ func (x *SetSessionEffortFailure) GetVendorRefused() *SetSessionEffortVendorRefu
 	return nil
 }
 
+func (x *SetSessionEffortFailure) GetNotLanded() *SetSessionEffortNotLanded {
+	if x != nil {
+		if x, ok := x.Cause.(*SetSessionEffortFailure_NotLanded); ok {
+			return x.NotLanded
+		}
+	}
+	return nil
+}
+
 func (x *SetSessionEffortFailure) GetDetail() string {
 	if x != nil {
 		return x.Detail
@@ -306,7 +319,9 @@ type SetSessionEffortFailure_NotSupported struct {
 }
 
 type SetSessionEffortFailure_NoSession struct {
-	// No session is open on this shim.
+	// No session is open on this shim. The shim keeps the level, and the
+	// session it starts next opens at it unless that StartSession read its own
+	// later (StartSessionRequest.effort_read_at_ms).
 	NoSession *SetSessionEffortNoSession `protobuf:"bytes,3,opt,name=no_session,json=noSession,proto3,oneof"`
 }
 
@@ -315,11 +330,20 @@ type SetSessionEffortFailure_VendorRefused struct {
 	VendorRefused *SetSessionEffortVendorRefused `protobuf:"bytes,4,opt,name=vendor_refused,json=vendorRefused,proto3,oneof"`
 }
 
+type SetSessionEffortFailure_NotLanded struct {
+	// The change waited for the turn's end and never reached the vendor: a
+	// later SetSessionEffort replaced it, or the session stood down first. The
+	// level was refused by nobody, so the daemon keeps its recorded pick.
+	NotLanded *SetSessionEffortNotLanded `protobuf:"bytes,5,opt,name=not_landed,json=notLanded,proto3,oneof"`
+}
+
 func (*SetSessionEffortFailure_NotSupported) isSetSessionEffortFailure_Cause() {}
 
 func (*SetSessionEffortFailure_NoSession) isSetSessionEffortFailure_Cause() {}
 
 func (*SetSessionEffortFailure_VendorRefused) isSetSessionEffortFailure_Cause() {}
+
+func (*SetSessionEffortFailure_NotLanded) isSetSessionEffortFailure_Cause() {}
 
 type SetSessionEffortNotSupported struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
@@ -429,6 +453,42 @@ func (*SetSessionEffortVendorRefused) Descriptor() ([]byte, []int) {
 	return file_shim_v1_endpoint_set_session_effort_proto_rawDescGZIP(), []int{6}
 }
 
+type SetSessionEffortNotLanded struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *SetSessionEffortNotLanded) Reset() {
+	*x = SetSessionEffortNotLanded{}
+	mi := &file_shim_v1_endpoint_set_session_effort_proto_msgTypes[7]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *SetSessionEffortNotLanded) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*SetSessionEffortNotLanded) ProtoMessage() {}
+
+func (x *SetSessionEffortNotLanded) ProtoReflect() protoreflect.Message {
+	mi := &file_shim_v1_endpoint_set_session_effort_proto_msgTypes[7]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use SetSessionEffortNotLanded.ProtoReflect.Descriptor instead.
+func (*SetSessionEffortNotLanded) Descriptor() ([]byte, []int) {
+	return file_shim_v1_endpoint_set_session_effort_proto_rawDescGZIP(), []int{7}
+}
+
 var File_shim_v1_endpoint_set_session_effort_proto protoreflect.FileDescriptor
 
 const file_shim_v1_endpoint_set_session_effort_proto_rawDesc = "" +
@@ -441,17 +501,20 @@ const file_shim_v1_endpoint_set_session_effort_proto_rawDesc = "" +
 	"\afailure\x18\x02 \x01(\v2 .shim.v1.SetSessionEffortFailureH\x00R\afailureB\b\n" +
 	"\x06result\"g\n" +
 	"\x17SetSessionEffortSuccess\x12L\n" +
-	"\x0eeffort_changed\x18\x01 \x01(\v2%.conversation.v1.SessionEffortChangedR\reffortChanged\"\x9e\x02\n" +
+	"\x0eeffort_changed\x18\x01 \x01(\v2%.conversation.v1.SessionEffortChangedR\reffortChanged\"\xe3\x02\n" +
 	"\x17SetSessionEffortFailure\x12L\n" +
 	"\rnot_supported\x18\x01 \x01(\v2%.shim.v1.SetSessionEffortNotSupportedH\x00R\fnotSupported\x12C\n" +
 	"\n" +
 	"no_session\x18\x03 \x01(\v2\".shim.v1.SetSessionEffortNoSessionH\x00R\tnoSession\x12O\n" +
-	"\x0evendor_refused\x18\x04 \x01(\v2&.shim.v1.SetSessionEffortVendorRefusedH\x00R\rvendorRefused\x12\x16\n" +
+	"\x0evendor_refused\x18\x04 \x01(\v2&.shim.v1.SetSessionEffortVendorRefusedH\x00R\rvendorRefused\x12C\n" +
+	"\n" +
+	"not_landed\x18\x05 \x01(\v2\".shim.v1.SetSessionEffortNotLandedH\x00R\tnotLanded\x12\x16\n" +
 	"\x06detail\x18\x02 \x01(\tR\x06detailB\a\n" +
 	"\x05cause\"\x1e\n" +
 	"\x1cSetSessionEffortNotSupported\"\x1b\n" +
 	"\x19SetSessionEffortNoSession\"\x1f\n" +
-	"\x1dSetSessionEffortVendorRefusedB\x1dZ\x1bzettel/proto/shim/v1;shimv1b\x06proto3"
+	"\x1dSetSessionEffortVendorRefused\"\x1b\n" +
+	"\x19SetSessionEffortNotLandedB\x1dZ\x1bzettel/proto/shim/v1;shimv1b\x06proto3"
 
 var (
 	file_shim_v1_endpoint_set_session_effort_proto_rawDescOnce sync.Once
@@ -465,7 +528,7 @@ func file_shim_v1_endpoint_set_session_effort_proto_rawDescGZIP() []byte {
 	return file_shim_v1_endpoint_set_session_effort_proto_rawDescData
 }
 
-var file_shim_v1_endpoint_set_session_effort_proto_msgTypes = make([]protoimpl.MessageInfo, 7)
+var file_shim_v1_endpoint_set_session_effort_proto_msgTypes = make([]protoimpl.MessageInfo, 8)
 var file_shim_v1_endpoint_set_session_effort_proto_goTypes = []any{
 	(*SetSessionEffortRequest)(nil),       // 0: shim.v1.SetSessionEffortRequest
 	(*SetSessionEffortResponse)(nil),      // 1: shim.v1.SetSessionEffortResponse
@@ -474,22 +537,24 @@ var file_shim_v1_endpoint_set_session_effort_proto_goTypes = []any{
 	(*SetSessionEffortNotSupported)(nil),  // 4: shim.v1.SetSessionEffortNotSupported
 	(*SetSessionEffortNoSession)(nil),     // 5: shim.v1.SetSessionEffortNoSession
 	(*SetSessionEffortVendorRefused)(nil), // 6: shim.v1.SetSessionEffortVendorRefused
-	(v1.AgentEffortLevel)(0),              // 7: conversation.v1.AgentEffortLevel
-	(*v1.SessionEffortChanged)(nil),       // 8: conversation.v1.SessionEffortChanged
+	(*SetSessionEffortNotLanded)(nil),     // 7: shim.v1.SetSessionEffortNotLanded
+	(v1.AgentEffortLevel)(0),              // 8: conversation.v1.AgentEffortLevel
+	(*v1.SessionEffortChanged)(nil),       // 9: conversation.v1.SessionEffortChanged
 }
 var file_shim_v1_endpoint_set_session_effort_proto_depIdxs = []int32{
-	7, // 0: shim.v1.SetSessionEffortRequest.effort:type_name -> conversation.v1.AgentEffortLevel
+	8, // 0: shim.v1.SetSessionEffortRequest.effort:type_name -> conversation.v1.AgentEffortLevel
 	2, // 1: shim.v1.SetSessionEffortResponse.success:type_name -> shim.v1.SetSessionEffortSuccess
 	3, // 2: shim.v1.SetSessionEffortResponse.failure:type_name -> shim.v1.SetSessionEffortFailure
-	8, // 3: shim.v1.SetSessionEffortSuccess.effort_changed:type_name -> conversation.v1.SessionEffortChanged
+	9, // 3: shim.v1.SetSessionEffortSuccess.effort_changed:type_name -> conversation.v1.SessionEffortChanged
 	4, // 4: shim.v1.SetSessionEffortFailure.not_supported:type_name -> shim.v1.SetSessionEffortNotSupported
 	5, // 5: shim.v1.SetSessionEffortFailure.no_session:type_name -> shim.v1.SetSessionEffortNoSession
 	6, // 6: shim.v1.SetSessionEffortFailure.vendor_refused:type_name -> shim.v1.SetSessionEffortVendorRefused
-	7, // [7:7] is the sub-list for method output_type
-	7, // [7:7] is the sub-list for method input_type
-	7, // [7:7] is the sub-list for extension type_name
-	7, // [7:7] is the sub-list for extension extendee
-	0, // [0:7] is the sub-list for field type_name
+	7, // 7: shim.v1.SetSessionEffortFailure.not_landed:type_name -> shim.v1.SetSessionEffortNotLanded
+	8, // [8:8] is the sub-list for method output_type
+	8, // [8:8] is the sub-list for method input_type
+	8, // [8:8] is the sub-list for extension type_name
+	8, // [8:8] is the sub-list for extension extendee
+	0, // [0:8] is the sub-list for field type_name
 }
 
 func init() { file_shim_v1_endpoint_set_session_effort_proto_init() }
@@ -505,6 +570,7 @@ func file_shim_v1_endpoint_set_session_effort_proto_init() {
 		(*SetSessionEffortFailure_NotSupported)(nil),
 		(*SetSessionEffortFailure_NoSession)(nil),
 		(*SetSessionEffortFailure_VendorRefused)(nil),
+		(*SetSessionEffortFailure_NotLanded)(nil),
 	}
 	type x struct{}
 	out := protoimpl.TypeBuilder{
@@ -512,7 +578,7 @@ func file_shim_v1_endpoint_set_session_effort_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_shim_v1_endpoint_set_session_effort_proto_rawDesc), len(file_shim_v1_endpoint_set_session_effort_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   7,
+			NumMessages:   8,
 			NumExtensions: 0,
 			NumServices:   0,
 		},

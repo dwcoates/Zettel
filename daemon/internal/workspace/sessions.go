@@ -1952,10 +1952,6 @@ func (f *Fleet) sessionUp(
 	if factsErr != nil {
 		return factsErr
 	}
-	// A NEW SHIM STARTS AT THE ROOT'S LEVEL, while the reader picked another
-	// for the rest of the session: put it back before the session is called
-	// up. An ADOPTED shim never comes through here; it kept its level.
-	f.reapplyEffort(ctx, log, ws, client)
 	log.Info(opBringUp, "the session is up", dlog.Context{
 		"adopted": false, "vendor_session_id": started.GetVendorSessionId(), "shim_pid": client.PID(),
 	})
@@ -3079,7 +3075,8 @@ const summarizeExpected = 95 * time.Second
 
 // startSessionRequest is the StartSession that brings SRC up: the source as
 // recorded (a fresh start's model and permission mode, or a resume's model,
-// permission mode, rolled-back turns and rebind), and the session's profile. It is the one
+// permission mode, rolled-back turns and rebind), the session's profile, and
+// the effort picked for the workspace. It is the one
 // builder of a StartSession, so a start, a gate's answer and a remote-control
 // workspace's compaction resume exactly the same conversation.
 func (f *Fleet) startSessionRequest(ctx context.Context, log dlog.Logger, ws ids.WorkspaceID, src source, session wsm.Session, configDir string) (*shimv1.StartSessionRequest, error) {
@@ -3152,6 +3149,11 @@ func (f *Fleet) startSessionRequest(ctx context.Context, log dlog.Logger, ws ids
 		return nil, err
 	}
 	req.Profile = profile
+	effort, readAt, err := f.recordedEffort(ctx, log, ws)
+	if err != nil {
+		return nil, err
+	}
+	req.Effort, req.EffortReadAtMs = effort, readAt.UnixMilli()
 	return req, nil
 }
 

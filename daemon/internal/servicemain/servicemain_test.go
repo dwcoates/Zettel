@@ -488,10 +488,25 @@ func TestServeNamesTheLoopsThatOverranTheirBound(t *testing.T) {
 	}
 }
 
-func TestTheChildStopGraceIsTwoToThreeTimesTheWorstChildMeasured(t *testing.T) {
-	// Assert: a loop's stop waits out one child in flight, so its bound is
-	// sized from that child's measured worst, with the usual headroom.
-	if ChildStopGrace < 2*ChildWorst || ChildStopGrace > 3*ChildWorst {
-		t.Fatalf("ChildStopGrace = %s, want 2 to 3 times ChildWorst (%s)", ChildStopGrace, ChildWorst)
+func TestEveryStopBoundIsTwoToThreeTimesItsStepsAtTheWorstMeasured(t *testing.T) {
+	tests := []struct {
+		name  string
+		bound time.Duration
+		steps int
+	}{
+		{"the drain", ShutdownGrace, drainSteps},
+		{"the loops' end", LoopsGrace, loopSteps},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Act: the healthy worst, every step held as long as the longest
+			// one measured.
+			worst := time.Duration(tt.steps) * StepWorst
+
+			// Assert
+			if tt.bound < 2*worst || tt.bound > 3*worst {
+				t.Fatalf("bound = %s, want 2 to 3 times %d steps of %s", tt.bound, tt.steps, StepWorst)
+			}
+		})
 	}
 }

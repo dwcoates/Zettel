@@ -215,13 +215,13 @@ func (w *watcher) registerTurnWaiter(turn ids.TurnID) (ch chan turnEnd, standing
 // retries its failure (conversation.v1.AgentFailure.retry_promised).
 func (w *watcher) turnEndedLocked(turn ids.TurnID, how TurnClose, retryPromised bool) {
 	if w.turn != nil && *w.turn == turn {
-		w.turn = nil
+		w.setTurnLocked(nil)
 		if w.adopted != nil && *w.adopted == turn {
 			w.adopted = nil
 		}
 		w.standNextWaitingLocked(turn)
 	} else if !w.dropWaitingLocked(turn, logsite.Msg("a turn waiting behind the adopted turn ended")) {
-		w.turn = nil
+		w.setTurnLocked(nil)
 	}
 	// THE LIFECYCLE SINK IS TOLD OFF THE LOCK. It is the prompt queue, and a
 	// turn's end is what makes the queue DELIVER the next prompt -- which
@@ -263,7 +263,7 @@ func (w *watcher) standNextWaitingLocked(ended ids.TurnID) {
 	next := w.waiting[at]
 	w.waiting = append(w.waiting[:at], w.waiting[at+1:]...)
 	turn := next.turn
-	w.turn = &turn
+	w.setTurnLocked(&turn)
 	w.turnAccepted = next.accepted || next.adopted
 	if next.adopted {
 		w.adopted = &turn

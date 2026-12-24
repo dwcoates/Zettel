@@ -50,31 +50,18 @@ export const BOOT_BUDGET_MS = 5_000;
 export const TURN_TEST_MS = TURN_BUDGET_MS + BOOT_BUDGET_MS;
 
 /**
- * How long the page is given to observe a whole DAEMON HANDOVER (§F9 #39).
+ * The timeout of a test that waits on something the Go side drives: none.
  *
- * ITS OWN CONSTANT, because the chain it bounds is not a turn: a merge
- * landing, the rollout trigger, the incumbent re-execing itself, a SECOND real
- * zettel's full boot, the adoption rendezvous, and only then the
- * `transferred` push this end waits on. That is structurally two real process
- * lifecycles, so a turn's 5s would bound the wrong thing.
- *
- * REUSED RATHER THAN MINTED: 15s is `harness.HandoverChainTimeout`
- * (`daemon/integration/harness/daemon.go:47-57` — 3x DefaultTimeout, sized off
- * that measured chain), the bound the GO side of this very scenario runs on.
- * The page waits on the tail of that chain, so it inherits the driver's budget
- * rather than inventing a third number; a page bound tighter than the driver's
- * would fail the run for the driver still being mid-handover.
- *
- * It bounds a HANG: `awaitDrawn` returns on the first round the push has been
- * applied, and nothing in it sleeps.
+ * THE DRIVER'S BOUND IS THE ONLY ONE. The Go side bounds the page's mount,
+ * makes the handover happen, and bounds each of its steps and then this child's
+ * exit, all in time the host granted
+ * (grantedclock), and kills the child when any of them fails or runs out
+ * (`e2e/kit/stack/webapplayer_driver.go`). A second bound in here counted wall
+ * time over the same chain, so a loaded host failed a handover its driver was
+ * still inside its bounds for: 15 s was up while the daemon needed about 18 s
+ * (2026-12-24, two merge gates).
  */
-export const HANDOVER_BUDGET_MS = 15_000;
-
-/**
- * The handover test's own timeout: this page's boot, the handover, and the
- * fresh page's boot at the successor's address.
- */
-export const HANDOVER_TEST_MS = BOOT_BUDGET_MS + HANDOVER_BUDGET_MS + BOOT_BUDGET_MS;
+export const DRIVEN_TEST_MS = 0;
 
 /** What a file may ask of its own mount, beyond the layer's defaults. */
 export interface BootOptions {
@@ -111,6 +98,46 @@ export async function awaitDrawn(
   budgetMs = TURN_BUDGET_MS,
 ): Promise<void> {
   await awaitSettled(app, `${what} was never drawn`, predicate, budgetMs);
+}
+
+/**
+ * Wait for HAPPENED, the end of a chain the Go side drives and bounds
+ * (DRIVEN_TEST_MS), then settle. It says WHAT it waits for as it begins, so the
+ * child's last output names the wait the driver ended.
+ */
+export async function awaitDriven(
+  app: MountedApp,
+  what: string,
+  happened: Promise<void>,
+): Promise<void> {
+  process.stderr.write(`webapp layer: waiting for ${what}; the Go side bounds this wait\n`);
+  await happened;
+  await app.settle();
+}
+
+/**
+ * Resolves once PREDICATE holds of the page, asked now and at each change of
+ * the page's markup.
+ */
+export function drawn(predicate: () => boolean): Promise<void> {
+  if (predicate()) return Promise.resolve();
+  return new Promise((resolve, reject) => {
+    const observer = new MutationObserver(() => {
+      try {
+        if (!predicate()) return;
+        resolve();
+      } catch (err) {
+        reject(err);
+      }
+      observer.disconnect();
+    });
+    observer.observe(document.body, {
+      subtree: true,
+      childList: true,
+      attributes: true,
+      characterData: true,
+    });
+  });
 }
 
 /**

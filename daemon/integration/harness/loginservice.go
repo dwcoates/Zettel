@@ -29,8 +29,7 @@ import (
 // there is no readiness to wait for.
 
 // loginServiceStopBound bounds the service's exit on SIGTERM: its orderly
-// drain (cmd/zettel-login's shutdownGrace, 100ms) and the process's own
-// exit, at the persistent-wifi service's own 10s bound for the same stop.
+// drain and its loops' end (servicemain's bounds) and the process's own exit, at the persistent-wifi service's own 10s bound for the same stop.
 const loginServiceStopBound = 2 * 5 * time.Second
 
 // loginServices is the service of each state root this process started one

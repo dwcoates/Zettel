@@ -26,6 +26,7 @@ type SelectionStore interface {
 	PutWorkspaceModel(ctx context.Context, id ids.WorkspaceID, model string) error
 	PutWorkspacePermissionMode(ctx context.Context, id ids.WorkspaceID, mode string) error
 	PutWorkspaceEffort(ctx context.Context, id ids.WorkspaceID, level conversationv1.AgentEffortLevel) error
+	RetractWorkspaceEffort(ctx context.Context, id ids.WorkspaceID, refused, previous conversationv1.AgentEffortLevel) error
 	WorkspaceContextUsage(ctx context.Context, id ids.WorkspaceID) (wsm.ContextUsageRecord, bool, error)
 	PutWorkspaceContextUsage(ctx context.Context, id ids.WorkspaceID, usage *conversationv1.SessionContextUsage) error
 	PutWorkspaceContextCut(ctx context.Context, id ids.WorkspaceID, banked int64) error
@@ -52,16 +53,19 @@ func (r *resolver) selectionsError(ws ids.WorkspaceID, message logsite.Message, 
 }
 
 // remember writes one changed control through WRITE. A write that fails is
-// recorded at ERROR: the control is still drawn from the live session, and
-// only what a later sessionless strip draws is stale.
-func (r *resolver) remember(ws ids.WorkspaceID, what string, write func(context.Context, SelectionStore) error) {
+// recorded at ERROR and answered. For a fact the live session stated, only what
+// a later sessionless strip draws is then stale, so its caller goes on; a picked
+// effort's caller fails the pick, which the next start would not state.
+func (r *resolver) remember(ws ids.WorkspaceID, what string, write func(context.Context, SelectionStore) error) error {
 	store := r.opts.selections
 	if store == nil {
-		return
+		return nil
 	}
 	if err := write(context.Background(), store); err != nil {
 		r.selectionsError(ws, logsite.Msg("could not keep a topbar control for when the shim is down"), dlog.Context{"control": what, "cause": err.Error()})
+		return err
 	}
+	return nil
 }
 
 // rememberModel keeps MODEL as WS's model in force.
@@ -69,7 +73,7 @@ func (r *resolver) rememberModel(ws ids.WorkspaceID, model string) {
 	if model == "" {
 		return
 	}
-	r.remember(ws, "model", func(ctx context.Context, st SelectionStore) error { return st.PutWorkspaceModel(ctx, ws, model) })
+	_ = r.remember(ws, "model", func(ctx context.Context, st SelectionStore) error { return st.PutWorkspaceModel(ctx, ws, model) })
 }
 
 // rememberMode keeps MODE as WS's permission mode in force.
@@ -77,7 +81,7 @@ func (r *resolver) rememberMode(ws ids.WorkspaceID, mode string) {
 	if mode == "" {
 		return
 	}
-	r.remember(ws, "permission_mode", func(ctx context.Context, st SelectionStore) error {
+	_ = r.remember(ws, "permission_mode", func(ctx context.Context, st SelectionStore) error {
 		return st.PutWorkspacePermissionMode(ctx, ws, mode)
 	})
 }
@@ -93,20 +97,27 @@ func (r *resolver) rememberCatalog(ws ids.WorkspaceID, catalog []*conversationv1
 	if configDir == "" {
 		return
 	}
-	r.remember(ws, "model_catalog", func(ctx context.Context, st SelectionStore) error {
+	_ = r.remember(ws, "model_catalog", func(ctx context.Context, st SelectionStore) error {
 		return st.PutAccountModelCatalog(ctx, configDir, &conversationv1.ModelCatalog{Options: catalog})
 	})
 }
 
 // seedSelections installs WS's remembered controls and its login's catalog,
 // read from the store, wherever no session has stated its own. CONFIG_DIR is
-// the login just installed. A read that fails is recorded at ERROR and seeds
-// nothing; the controls are drawn once a session states them.
+// the login just installed.
+//
+// THE STORE BEATS WHAT THIS STRIP HOLDS while no session started here: a daemon
+// started beside an older one that still serves the workspace took its controls
+// at its own boot, and a pick made on the older one since is in the store alone.
+// A read that fails is recorded at ERROR and seeds nothing; the controls are
+// drawn once a session states them.
 func (r *resolver) seedSelections(ws ids.WorkspaceID, configDir string) {
 	store := r.opts.selections
 	if store == nil {
 		return
 	}
+	r.pickMu.Lock()
+	defer r.pickMu.Unlock()
 	ctx := context.Background()
 	selections, found, err := store.WorkspaceSelections(ctx, ws)
 	var catalog *conversationv1.ModelCatalog
@@ -126,16 +137,14 @@ func (r *resolver) seedSelections(ws ids.WorkspaceID, configDir string) {
 			if s.started {
 				return
 			}
-			if s.model == "" {
+			if selections.Model != "" {
 				s.model = selections.Model
 			}
-			if s.permissionMode == "" && selections.PermissionMode != "" {
+			if selections.PermissionMode != "" {
 				s.permissionMode = selections.PermissionMode
 				s.picker = switchablePermissionModes()
 			}
-			if s.pickedEffort == conversationv1.AgentEffortLevel_AGENT_EFFORT_LEVEL_UNSPECIFIED {
-				s.pickedEffort = selections.Effort
-			}
+			s.pickedEffort = selections.Effort
 			if len(s.catalog) == 0 {
 				s.catalog = catalog.GetOptions()
 			}
@@ -150,7 +159,7 @@ func (r *resolver) seedSelections(ws ids.WorkspaceID, configDir string) {
 
 // rememberContextUsage keeps USAGE as WS's last context reading.
 func (r *resolver) rememberContextUsage(ws ids.WorkspaceID, usage *conversationv1.SessionContextUsage) {
-	r.remember(ws, "context_usage", func(ctx context.Context, st SelectionStore) error {
+	_ = r.remember(ws, "context_usage", func(ctx context.Context, st SelectionStore) error {
 		return st.PutWorkspaceContextUsage(ctx, ws, usage)
 	})
 }
@@ -158,7 +167,7 @@ func (r *resolver) rememberContextUsage(ws ids.WorkspaceID, usage *conversationv
 // rememberContextCut keeps that a cut discarded WS's last context reading,
 // and BANKED as the context every cut so far has discarded, in one write.
 func (r *resolver) rememberContextCut(ws ids.WorkspaceID, banked int64) {
-	r.remember(ws, "context_cut", func(ctx context.Context, st SelectionStore) error {
+	_ = r.remember(ws, "context_cut", func(ctx context.Context, st SelectionStore) error {
 		return st.PutWorkspaceContextCut(ctx, ws, banked)
 	})
 }

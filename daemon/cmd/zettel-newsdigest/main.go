@@ -165,7 +165,7 @@ func run(o options) (err error) {
 	// sized for a drain, so cancelling the run's context is what ends it.
 	return service.Serve(servicemain.Run{Server: srv, Listener: ln, Signals: sigc, Context: ctx, Loops: []servicemain.Loop{
 		{Name: "news_digest_schedule", Run: digest.Run},
-	}, ShutdownGrace: servicemain.ShutdownGrace, LoopsGrace: servicemain.StopGrace}, log)
+	}, ShutdownGrace: servicemain.ShutdownGrace, LoopsGrace: servicemain.LoopsGrace}, log)
 }
 
 // build opens the service's own state file (importing the daemon's copy on

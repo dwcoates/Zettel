@@ -70,6 +70,8 @@ type fakeClient struct {
 	// effortHold, when set, holds each SetSessionEffort until it is closed,
 	// as the shim holds a switch asked mid-turn until the turn ends.
 	effortHold chan struct{}
+	// effortAsked, when set, is sent each SetSessionEffort before it is held.
+	effortAsked chan struct{}
 	// autoCompactions is every SetSessionAutoCompaction asked;
 	// autoCompactionResponse and autoCompactionErr script its answer, and
 	// autoCompactionAsked, when set, is sent each request.
@@ -391,6 +393,9 @@ func (c *fakeClient) PID() int { return c.pid }
 // scripted it confirms the level asked for.
 func (c *fakeClient) SetSessionEffort(_ context.Context, req *shimv1.SetSessionEffortRequest) (*shimv1.SetSessionEffortResponse, error) {
 	c.efforts = append(c.efforts, req)
+	if c.effortAsked != nil {
+		c.effortAsked <- struct{}{}
+	}
 	if c.effortHold != nil {
 		<-c.effortHold
 	}
@@ -562,6 +567,8 @@ type fakeWatcher struct {
 	closed bool
 	// turn is what TurnInFlight answers, nil for an idle session.
 	turn *ids.TurnID
+	// turnOpened is what TurnOpened answers.
+	turnOpened chan struct{}
 	// live is what LiveWork answers.
 	live sessionwatcher.LiveWorkSet
 	// standDown is the fixture's shared step order, appended to when the
@@ -677,6 +684,9 @@ func (w *fakeWatcher) AwaitSessionFacts(context.Context) error { return w.factsE
 func (w *fakeWatcher) AwaitMainWatching(context.Context) error { return nil }
 
 func (w *fakeWatcher) TurnInFlight() *ids.TurnID { return w.turn }
+
+// TurnOpened answers turnOpened, nil for a session no turn opens on.
+func (w *fakeWatcher) TurnOpened() <-chan struct{} { return w.turnOpened }
 
 func (w *fakeWatcher) RetryOwed() bool { return false }
 
@@ -5034,6 +5044,17 @@ func TestStartSessionRequest(t *testing.T) {
 			}}},
 		},
 		{
+			name: "a resume states the workspace's recorded effort",
+			arrange: func(f *fleetFixture, ws ids.WorkspaceID) {
+				f.db.selections = map[ids.WorkspaceID]wsm.Selections{ws: {Effort: effortHigh}}
+			},
+			src: source{VendorSessionID: "vendor-1", WorkspaceName: "w1"},
+			want: &shimv1.StartSessionRequest{WorkspaceName: "w1", Effort: effortHigh.Enum(), Source: &shimv1.StartSessionRequest_Resume{Resume: &shimv1.StartSessionResume{
+				VendorSessionId: "vendor-1",
+				PermissionMode:  permissionMode(""),
+			}}},
+		},
+		{
 			name: "a resume states the workspace's recorded permission mode",
 			arrange: func(f *fleetFixture, ws ids.WorkspaceID) {
 				f.db.sessions[ws] = wsm.Session{Workspace: ws, VendorSessionID: "vendor-1", PermissionMode: "acceptEdits"}
@@ -5061,6 +5082,10 @@ func TestStartSessionRequest(t *testing.T) {
 				t.Fatalf("startSessionRequest: %v", err)
 			}
 			got.Profile = nil
+			if got.GetEffortReadAtMs() != f.now.UnixMilli() {
+				t.Errorf("effort_read_at_ms = %d, want the fleet's clock %d", got.GetEffortReadAtMs(), f.now.UnixMilli())
+			}
+			got.EffortReadAtMs = 0
 			if !proto.Equal(got, tt.want) {
 				t.Fatalf("request = %v, want %v", got, tt.want)
 			}

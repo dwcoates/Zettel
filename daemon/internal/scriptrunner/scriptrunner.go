@@ -168,6 +168,12 @@ func (r *Runner) RunLinesWith(ctx context.Context, dir string, argv []string, op
 	cmd.Stdout = out
 	cmd.Stderr = out
 
+	// WHEN THE CONTEXT ENDED is noted, so the cancelled run's record says how
+	// long ending the script took: the figure a caller's stop bound is sized
+	// from.
+	ended := make(chan time.Time, 1)
+	unwatch := context.AfterFunc(ctx, func() { ended <- time.Now() })
+	defer unwatch()
 	began := time.Now()
 	err := cmd.Run()
 	measured := Run{Wall: time.Since(began)}
@@ -233,7 +239,7 @@ func (r *Runner) RunLinesWith(ctx context.Context, dir string, argv []string, op
 	// the error below.
 	if errors.Is(err, context.Canceled) {
 		r.log.Info("daemon.scriptrunner.run", "the caller cancelled the script before it finished", dlog.Context{
-			"script": argv[0], "dir": dir, "cause": err.Error(),
+			"script": argv[0], "dir": dir, "cause": err.Error(), "stop_ms": time.Since(<-ended).Milliseconds(),
 		})
 		return measured, fmt.Errorf("scriptrunner: run %s: %w", argv[0], err)
 	}

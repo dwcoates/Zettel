@@ -53,6 +53,7 @@ import { heldChildSpawner, type HeldChildRequest } from "./held-child.js";
 import { ZETTEL_AUTO_ALLOWED_TOOLS, zettelMcpServers } from "./zettel-mcp.js";
 import type {
   CanUseToolLike,
+  EffortLevelLike,
   PermissionModeLike,
   QueryLike,
   SdkUserMessage,
@@ -126,6 +127,12 @@ export interface RealQuerySpec {
    * nothing, the vendor's default.
    */
   readonly autoCompaction: AutoCompaction;
+  /**
+   * The reasoning effort the vendor process starts at: the user's pick in force
+   * when this query opens (engine/session.ts, `openQuery`), or absence for the
+   * account root's own level.
+   */
+  readonly effort?: EffortLevelLike;
   /** The workspace directory. The session's cwd; never derived from process.cwd() here. */
   readonly cwd: string;
   /** The workspace's name, which the system prompt states (metaprompt.ts, workspaceSection). */
@@ -374,6 +381,7 @@ export function realQueryOptions(spec: RealQuerySpec, mcpServers: Record<string,
       CLAUDE_CODE_EMIT_SESSION_STATE_EVENTS: "1",
     },
     ...(spec.model === undefined ? {} : { model: spec.model }),
+    ...(spec.effort === undefined ? {} : { effort: spec.effort }),
     // THE STDERR CALLBACK OR THE SPAWNER, NEVER BOTH. A custom spawner is
     // where `Options.stderr` stops being fed (`SpawnedProcess` declares no
     // stderr), so the spawner takes the callback over when there is one and
@@ -440,6 +448,7 @@ export async function createRealQuery(
       binding: spec.binding.kind,
       vendor_session_id: boundSessionId(spec.binding),
       model: spec.model ?? "",
+      effort: spec.effort ?? "",
       permission_mode: spec.permissionMode,
     },
     "constructing the real vendor query",

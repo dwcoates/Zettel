@@ -139,6 +139,19 @@ func (s *store) PutWorkspaceEffort(ctx context.Context, id WorkspaceID, level co
 	return s.putSelection(ctx, "daemon.wsm.put_workspace_effort", id, selectionEffort, int64(level))
 }
 
+// RetractWorkspaceEffort puts workspace ID's recorded pick back to PREVIOUS,
+// UNSPECIFIED being none, when it is still REFUSED: a pick the vendor refused is
+// not the workspace's, and one a later pick replaced is left alone, in the same
+// statement.
+func (s *store) RetractWorkspaceEffort(ctx context.Context, id WorkspaceID, refused, previous conversationv1.AgentEffortLevel) error {
+	fields := dlog.Context{"workspace": string(id), "refused": refused.String(), "previous": previous.String()}
+	return s.write(ctx, "daemon.wsm.retract_workspace_effort", fields, func(ctx context.Context, tx *sql.Tx) error {
+		_, err := tx.ExecContext(ctx, `UPDATE workspace_selections SET effort = NULLIF(?, 0) WHERE workspace_id = ? AND effort = ?`,
+			int64(previous), id, int64(refused))
+		return err
+	})
+}
+
 // AccountModelCatalog answers the catalog the last session on account root
 // CONFIG_DIR served, false when none was recorded.
 func (s *store) AccountModelCatalog(ctx context.Context, configDir string) (*conversationv1.ModelCatalog, bool, error) {

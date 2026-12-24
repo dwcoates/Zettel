@@ -27,7 +27,7 @@ import (
 
 // wifiServiceStopBound bounds the service's exit on SIGTERM: its orderly
 // drain (servicemain.ShutdownGrace), its loops' end
-// (servicemain.ChildStopGrace) and the process's own exit.
+// (servicemain.LoopsGrace) and the process's own exit.
 const wifiServiceStopBound = 2 * 5 * time.Second
 
 // wifiHost is the fake host a state root's service was started over.

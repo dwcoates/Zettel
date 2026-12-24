@@ -37,7 +37,10 @@ var corpusEditorAndAccounts = []corpusStep{
 		if err := db.PutWorkspacePermissionMode(ctx, c.feature.ID, "default"); err != nil {
 			return err
 		}
-		return db.PutWorkspaceEffort(ctx, c.feature.ID, conversationv1.AgentEffortLevel_AGENT_EFFORT_LEVEL_HIGH)
+		if err := db.PutWorkspaceEffort(ctx, c.feature.ID, conversationv1.AgentEffortLevel_AGENT_EFFORT_LEVEL_LOW); err != nil {
+			return err
+		}
+		return db.RetractWorkspaceEffort(ctx, c.feature.ID, conversationv1.AgentEffortLevel_AGENT_EFFORT_LEVEL_LOW, conversationv1.AgentEffortLevel_AGENT_EFFORT_LEVEL_HIGH)
 	}},
 	{"an account's model catalog", func(ctx context.Context, db DB, c *corpus) error {
 		return db.PutAccountModelCatalog(ctx, editorAccountsRoot(c), &conversationv1.ModelCatalog{

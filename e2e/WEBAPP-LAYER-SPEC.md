@@ -238,6 +238,7 @@ Every bound below is either REUSED from an already-measured constant or set at
 | `BOOT_BUDGET_MS` (vitest) | 5 s | REUSED: the Go suite's `harness.DefaultTimeout`, minus the shim spawn boot does not pay. |
 | `TURN_BUDGET_MS` (vitest) | 5 s | REUSED: the same measured 5 s, for exactly the shape it was measured on (a real shim spawn plus a turn through a real store). |
 | `COMPOSER_READY_BUDGET_MS` (vitest) | 5 s | REUSED: `TURN_BUDGET_MS`. What it waits out is the TAIL OF THE PREVIOUS SUBMISSION — `composer.ts` keeps Send disabled for the whole of its `SubmitPrompt` unary — which is strictly less than the turn that budget already bounds. Zero rounds on a healthy chain. |
+| `DRIVEN_TEST_MS` (vitest) | none | The handover, which the Go side drives. It bounds each step and then the child's exit (`WebappLayerHandoverTimeout`) in granted time, and kills the child when one fails; the page waits on the event alone, and says what it waits for as it begins. |
 | per-test `TURN_TEST_MS` | 10 s | boot + one turn, at each site that drives a real turn — never a raised global. |
 | vitest `testTimeout`/`hookTimeout` | 900 ms | UNCHANGED from the integration project. Tests that cost real process time carry their own budget at the site. |
 | unit project's 300 ms | untouched | this layer is excluded from it. |
@@ -439,25 +440,13 @@ handover itself is the suite's existing machinery, reused verbatim from
 `adoption_e2e_test.go` (`adSelfRepoWorld`, `adTriggerDeploy`, `adDial`,
 `adAwaitAddrFileChange`) — there is no second way to replace a daemon here.
 
-WHAT THE PAGE ASSERTS: the `transferred{address}` push draws the terminal
-"workspace moved to <address>" notice naming a DIFFERENT origin than the one
-it booted against; the page then goes quiet, and the refusal it draws for a
-further submission is the LOCAL one (`callUnary` refuses before the wire,
-drawn at the composer as its `transport` pseudo-arm with
-`unary.ts`'s own sentence); and the RELOAD Emacs would perform — a fresh page
-at the address this banner named — boots, adopts the workspace on the
-successor itself through `adoptAtBoot`, and draws a resolved footer status and
-its root feed again.
-
-WHAT IT IS NOT HELD TO, and why: the page NEVER REDIALS
-(`webapp/src/lifecycle/lifecycle.ts:12-21`, project lead, final), so the
-adopts on the successor are issued by the Go side, playing the lagging client
-exactly as §C #50 does — concurrently, because every expected participant
-succeeds together. And the `transferring_away` refusal ARM is unreachable from
-the page: it is the same fact arriving as an answer, and the old daemon starts
-answering it one line before it pushes `transferred`
-(`daemon/internal/rollout/handover.go:129-130`), which quiesces the page — so
-reaching the arm from here would mean racing the two. The Go suite pins it.
+WHAT THE PAGE ASSERTS: it adopts its workspace in place, keeps its streams
+where they stand until the promotion, and attaches again once, at the
+successor. It never goes quiet and never draws the moved notice, and its footer
+status and root feed are drawn again with no failure filed. The host half of
+the adoption is issued by the Go side, playing the lagging client exactly as
+§C #50 does, concurrently, because every expected participant succeeds
+together.
 
 TWO DAEMON-SIDE FACTS THIS AREA SURFACED, both recorded under Findings: the
 successor RE-ARMS the adopt rendezvous from the stand-down intent manifest

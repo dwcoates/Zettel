@@ -18,8 +18,8 @@
 # `<entry>/node_modules` was ABSENT. On 2026-09-23 a worktree's `npm ci` emptied
 # the webapp entry THROUGH its link, the entry still existed, and so every
 # checkout kept linking an empty tree and nothing ever refilled it. An entry is
-# therefore judged by whether it SATISFIES ITS OWN LOCKFILE (`npm ls --depth=0`
-# inside the entry), never by whether a directory exists.
+# therefore judged by whether it SATISFIES ITS OWN LOCKFILE (node_tree_complete),
+# never by whether a directory exists.
 #
 # HOW A REPAIR IS SAFE.
 #   - EXCLUSIVE PER ENTRY. `mkdir <store>/.<entry>.lock` is the lock (atomic
@@ -36,13 +36,18 @@
 #     The one non-atomic moment is retiring a LEGACY entry whose node_modules
 #     is still a real directory, and that only ever happens to a tree already
 #     judged broken.
+#   - A REPLACED TREE IS KEPT FOR A DAY (NODE_STORE_RETIRED_MINS). A process that
+#     started on it goes on importing from its real path, and a tree judged
+#     broken may still be usable (only its record was wrong on 2026-12-23, with
+#     21 worktrees linked to it). The entry's next repair and the store's gc
+#     remove it after that; the tree the entry's link names is never removed.
 #   - NOTHING RUNS `npm ci` THROUGH A SYMLINK. The install's cwd is the fresh
 #     tree, whose node_modules does not exist yet.
 #   - The trees live INSIDE the entry, so the store's gc removes them with it.
 #
 # Every repair line goes to stderr with the `[node-store]` prefix, and a repair
-# is always announced: it means a tree other checkouts were running on was
-# broken.
+# is always announced, with why: it means a tree other checkouts were running on
+# was broken.
 
 # shellcheck source=lib-home.sh
 . "$(dirname "${BASH_SOURCE[0]}")/lib-home.sh"
@@ -64,6 +69,11 @@ NODE_STORE_PACKAGES=(agent-shim/claude/shim webapp tree-sitter-tldr)
 # as tree-sitter-cli's postinstall did for 30+ minutes on 2026-11-09 (a bare
 # https.get with no timeout) and held the merge queue with it.
 NODE_STORE_INSTALL_SECS="${ZETTEL_NODE_INSTALL_SECS:-50}"
+
+# NODE_STORE_RETIRED_MINS — how long a tree a repair replaced is kept, in
+# minutes: a day, far past the longest test run or build that may have started
+# on it.
+NODE_STORE_RETIRED_MINS=1440
 
 # node_store_root — the store's root directory.
 node_store_root() {
@@ -149,56 +159,152 @@ node_store_bounded() {
 }
 
 # node_store_link DIR — point DIR/node_modules at the store entry DIR's
-# manifests key, making sure the entry it points at SATISFIES ITS LOCKFILE.
+# manifests key, making sure that entry SATISFIES ITS LOCKFILE: installed once,
+# for every checkout, when it is not there yet, and repaired in place under the
+# entry's lock when it is broken.
 #
-#   - A real directory is a deliberate local install and is left exactly as it
-#     is.
-#   - A link into the store has THAT entry checked (`npm ls` inside it) and,
-#     when it exists but is broken — emptied or partial — repaired in place
-#     under the entry's lock. The link itself is kept.
-#   - Anything else (absent, dangling) is linked to the entry the current
-#     lockfile keys, installing that entry once, for every checkout, when it
-#     is not there yet.
+#   - A real directory, or a link to anywhere but the store, is a deliberate
+#     local install and is left exactly as it is.
+#   - A link to that entry is kept.
+#   - A link to ANOTHER lockfile's entry (DIR's lockfile changed since it was
+#     linked) is replaced, atomically, once the new entry is whole. Kept, it
+#     would run and build DIR on the old packages. The old entry is not
+#     changed, only touched, so gc leaves it for its grace window to whatever
+#     still runs on it.
+#   - An absent or dangling link is made.
 #
-# Fails, loudly, when the entry could not be installed or repaired: a checkout
-# linked to a tree that does not satisfy its lockfile would run against
-# missing dependencies.
+# Fails, loudly, leaving DIR/node_modules as it was, when the entry could not
+# be installed or repaired: a checkout linked to a tree that does not satisfy
+# its lockfile would run against missing dependencies.
 node_store_link() {
-    local dir="$1" entry linked
-    if [ -d "$dir/node_modules" ] && [ ! -L "$dir/node_modules" ]; then
+    local dir="$1" entry linked=""
+    if [ -d "$dir/node_modules" ] && ! linked="$(node_store_entry_of_link "$dir/node_modules")"; then
         return 0
     fi
-    if [ -d "$dir/node_modules" ] && linked="$(node_store_entry_of_link "$dir/node_modules")"; then
+    if ! entry="$(node_store_entry_for "$dir")"; then
+        node_store_say "$dir has no package.json to key a store entry by"
+        return 1
+    fi
+    if [ -n "$linked" ] && [ "$(basename "$linked")" = "$(basename "$entry")" ]; then
         if ! node_store_repair "$linked" "$dir"; then
             node_store_say "the store entry $linked that $dir links is broken and could not be repaired"
             return 1
         fi
         return 0
     fi
-    [ -d "$dir/node_modules" ] && return 0
-    if ! entry="$(node_store_entry_for "$dir")"; then
-        node_store_say "$dir has no package.json to key a store entry by"
-        return 1
+    if [ -n "$linked" ]; then
+        node_store_say "$dir links $linked, which is another lockfile's; linking this one's, $entry, in its place"
     fi
     if ! node_store_repair "$entry" "$dir"; then
         node_store_say "the store entry $entry could not be installed for $dir"
         return 1
     fi
-    ln -sfn "$entry/node_modules" "$dir/node_modules"
+    # -c: an entry gone meanwhile is not made again, as a file.
+    if [ -n "$linked" ] && ! touch -c "$linked"; then
+        node_store_say "could not touch $linked, which $dir is leaving"
+        return 1
+    fi
+    if ! node_store_point_link "$dir/node_modules" "$entry/node_modules"; then
+        node_store_say "could not link $dir/node_modules to $entry/node_modules"
+        return 1
+    fi
     node_store_say "$dir/node_modules -> $entry/node_modules"
 }
 
+# node_store_point_link LINK TARGET — make LINK a symlink to TARGET, replacing a
+# LINK that is one atomically: a reader sees the old target or the new one.
+node_store_point_link() {
+    local swap
+    swap="$(dirname "$1")/.node_modules.swap.$$"
+    if ! ln -sfn "$2" "$swap" || ! node_store_rename_over "$swap" "$1"; then
+        rm -f "$swap"
+        return 1
+    fi
+}
+
+# node_tree_record_mismatch DIR — succeed, printing nothing, when DIR's
+# node_modules was installed FROM DIR's package-lock.json. npm writes what it
+# installed to node_modules/.package-lock.json, and the two must agree package
+# by package: every installed one is in the lock at the same version, integrity
+# and resolved URL, and every one in the lock is installed unless the lock marks
+# it optional (npm skips another platform's binaries). Otherwise print the first
+# package that differs and fail; a file that cannot be read or parsed fails too.
+# A DIR with no package-lock.json has nothing to compare and succeeds.
+#
+# THE TEST RUNNER HOLDS A RUN TO THE SAME RULE before it records a pass
+# (NodeModulesMismatch, testrun/internal/reuse/npm.go). Both run every case of
+# testrun/internal/reuse/testdata/npm-records.json, so neither changes alone.
+node_tree_record_mismatch() {
+    local dir="$1"
+    [ -f "$dir/package-lock.json" ] || return 0
+    # shellcheck disable=SC2016 # the ${} are JavaScript's
+    node -e '
+        const fs = require("fs");
+        const differs = (why) => { fs.writeSync(1, `${why}\n`); process.exit(1); };
+        const isMap = (v) => typeof v === "object" && v !== null && !Array.isArray(v);
+        const packagesOf = (file) => {
+            let parsed;
+            try {
+                parsed = JSON.parse(fs.readFileSync(file, "utf8"));
+            } catch (err) {
+                differs(`${file} is not a readable npm lockfile: ${err.message}`);
+            }
+            const packages = isMap(parsed) ? (parsed.packages ?? {}) : null;
+            if (!isMap(packages)) differs(`${file} is not an npm lockfile`);
+            return packages;
+        };
+        const lock = packagesOf(process.argv[1]);
+        const installed = packagesOf(process.argv[2]);
+        const field = (pkg, name) => pkg[name] ?? "";
+        for (const name of [...new Set([...Object.keys(lock), ...Object.keys(installed)])].sort()) {
+            // The root entry is the package itself, which is not installed.
+            if (name === "") continue;
+            const want = lock[name];
+            const got = installed[name];
+            if (want === undefined) differs(`${name} is installed but not in package-lock.json`);
+            if (got === undefined) {
+                if (want.optional !== true) differs(`${name} is in package-lock.json but not installed`);
+                continue;
+            }
+            if (["version", "integrity", "resolved"].some((f) => field(got, f) !== field(want, f))) {
+                differs(`${name} is installed at ${field(got, "version")} but package-lock.json names ${field(want, "version")}`);
+            }
+        }
+    ' "$dir/package-lock.json" "$dir/node_modules/.package-lock.json"
+}
+
 # node_tree_complete DIR — succeed when DIR's node_modules is a COMPLETE
-# install that satisfies DIR's manifests: `npm ls --depth=0` passes AND the
-# tree carries node_modules/.package-lock.json, which `npm ci` writes last. A
-# tree without it is one an install was cut short in, however much `npm ls`
-# accepts: on 2026-10-26 a killed `npm ci` left a worktree's webapp tree that
-# satisfied `npm ls` with no .package-lock.json, and the test gate's reuse
-# record, which reads that file, failed every run. THE ONE JUDGMENT of a tree,
-# for a package (ensure-deps.sh) and a store entry alike.
+# install that satisfies DIR's manifests. THE ONE JUDGMENT of a tree, for a
+# package (ensure-deps.sh) and a store entry alike. Three things hold:
+#
+#   - `npm ls --depth=0` passes.
+#   - The tree carries node_modules/.package-lock.json, which `npm ci` writes
+#     last. A tree without it is one an install was cut short in, however much
+#     `npm ls` accepts: on 2026-10-26 a killed `npm ci` left a worktree's webapp
+#     tree that satisfied `npm ls` without it, and the test gate's reuse record,
+#     which reads that file, failed every run.
+#   - That file is an install of DIR's own package-lock.json
+#     (node_tree_record_mismatch). On 2026-12-23 an `npm install
+#     --package-lock-only` rewrote it through a checkout's link and left the
+#     packages alone: `npm ls` passed, and every merge gate reran every webapp
+#     and e2e test, since none could be recorded.
 node_tree_complete() {
     local dir="$1"
-    ( cd "$dir" && npm ls --depth=0 >/dev/null 2>&1 ) && [ -f "$dir/node_modules/.package-lock.json" ]
+    ( cd "$dir" && npm ls --depth=0 >/dev/null 2>&1 ) && [ -f "$dir/node_modules/.package-lock.json" ] &&
+        node_tree_record_mismatch "$dir" >/dev/null
+}
+
+# node_tree_problem DIR — print why DIR's tree is not complete
+# (node_tree_complete), for the line that says so.
+node_tree_problem() {
+    local why
+    if ! why="$(node_tree_record_mismatch "$1")"; then
+        printf 'its record of its packages is not its lockfile'"'"'s: %s\n' "${why:-the two could not be compared}"
+    elif ! why="$(cd "$1" && npm ls --depth=0 2>&1)"; then
+        printf 'npm ls refuses it: %s\n' "$why"
+    else
+        printf 'it has no package.json, or no node_modules/.package-lock.json\n'
+    fi
 }
 
 # node_store_entry_healthy ENTRY — succeed when ENTRY's node_modules is a
@@ -304,9 +410,10 @@ node_store_unlock() {
 # tree under ENTRY and swap ENTRY/node_modules onto it. The caller holds the
 # lock. Every step is checked explicitly, because a caller testing this in an
 # `if` has `set -e` suspended: a failure before the swap removes the fresh tree
-# and leaves the live node_modules untouched.
+# and leaves the live node_modules untouched. The tree it replaces is RETIRED,
+# not removed (node_store_retired_trees).
 node_store_install_tree() {
-    local entry="$1" source="$2" id tree swap old=""
+    local entry="$1" source="$2" id tree live="" old=""
     id="$(date +%Y%m%d%H%M%S)-$$"
     tree="$entry/.trees/$id"
     mkdir -p "$tree" || return 1
@@ -322,31 +429,69 @@ node_store_install_tree() {
         rm -rf "$tree"
         return 1
     fi
-
-    if [ -L "$entry/node_modules" ]; then
-        old="$(dirname "$entry/$(readlink "$entry/node_modules")")"
-    elif [ -e "$entry/node_modules" ]; then
-        # A LEGACY real directory cannot be replaced by rename; it is moved
-        # aside first. It is already judged broken, so nobody loses a tree.
-        old="$entry/.trees/retired-$id"
-        if ! mv "$entry/node_modules" "$old"; then
-            node_store_say "could not move the broken $entry/node_modules aside"
-            rm -rf "$tree"
-            return 1
-        fi
-    fi
-    swap="$entry/.node_modules.swap.$$"
-    if ! ln -s ".trees/$id/node_modules" "$swap" ||
-            ! node_store_rename_over "$swap" "$entry/node_modules"; then
-        node_store_say "could not swap $entry/node_modules onto the fresh tree"
-        rm -f "$swap"
+    # JUDGED BEFORE THE SWAP: the tree it would replace may still be usable, and
+    # is not given up for one that is no better.
+    if ! node_tree_complete "$tree"; then
+        node_store_say "the fresh install for $entry does not satisfy its lockfile: $(node_tree_problem "$tree")"
         rm -rf "$tree"
         return 1
     fi
-    if [ -n "$old" ] && [ "$old" != "$tree" ] && ! rm -rf "$old"; then
-        node_store_say "the retired tree $old could not be removed; it is unused and gc takes it with the entry"
+
+    if [ -L "$entry/node_modules" ]; then
+        live="$(dirname "$entry/$(readlink "$entry/node_modules")")"
+    elif [ -e "$entry/node_modules" ]; then
+        live="$entry/node_modules"
+        old="$entry/.trees/retired-$id"
     fi
-    return 0
+    # TOUCHED BEFORE THE SWAP, while the link still protects it, so no sweep ever
+    # meets it unlinked and old.
+    if [ -d "$live" ] && ! touch "$live"; then
+        node_store_say "could not mark $live as retired now"
+        rm -rf "$tree"
+        return 1
+    fi
+    # A LEGACY real directory cannot be replaced by rename; it is moved aside
+    # first.
+    if [ -n "$old" ] && ! mv "$live" "$old"; then
+        node_store_say "could not move the broken $entry/node_modules aside"
+        rm -rf "$tree"
+        return 1
+    fi
+    if ! node_store_point_link "$entry/node_modules" ".trees/$id/node_modules"; then
+        node_store_say "could not swap $entry/node_modules onto the fresh tree"
+        rm -rf "$tree"
+        return 1
+    fi
+    node_store_remove_retired "$entry"
+}
+
+# node_store_retired_trees ENTRY — print each tree of ENTRY that its link does
+# not name and that was retired (or left behind by a killed install) more than
+# NODE_STORE_RETIRED_MINS ago: the ones that may be removed.
+#
+# THE LINK IS READ BEFORE THE AGES. A repair touches the tree it replaces and
+# then moves the link, so a tree this link no longer names is already young.
+node_store_retired_trees() {
+    local entry="$1" live=""
+    [ -d "$entry/.trees" ] || return 0
+    if [ -L "$entry/node_modules" ]; then
+        live="$(basename "$(dirname "$(readlink "$entry/node_modules")")")"
+    fi
+    find "$entry/.trees" -mindepth 1 -maxdepth 1 ! -name "$live" -mmin +"$NODE_STORE_RETIRED_MINS"
+}
+
+# node_store_remove_retired ENTRY — remove ENTRY's trees that may be. One that
+# cannot be removed is said and left: it is unused, and a later repair or sweep
+# meets it again.
+node_store_remove_retired() {
+    local tree
+    while IFS= read -r tree; do
+        if rm -rf "$tree"; then
+            node_store_say "removed $tree, retired more than a day ago"
+        else
+            node_store_say "the retired tree $tree could not be removed"
+        fi
+    done < <(node_store_retired_trees "$1")
 }
 
 # node_store_copy_manifests FROM TO — copy FROM's package.json and, when it has
@@ -383,6 +528,7 @@ node_store_repair() {
         node_store_say "populating $entry from $source"
     else
         node_store_say "REPAIRING $entry: it exists but is no complete install of its lockfile; reinstalling from $source into a fresh tree"
+        node_store_say "why $entry is repaired: $(node_tree_problem "$entry")"
     fi
     if ! node_store_install_tree "$entry" "$source"; then
         node_store_say "the install for $entry FAILED; the entry is left as it was"

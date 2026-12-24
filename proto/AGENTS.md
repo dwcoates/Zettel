@@ -155,8 +155,7 @@ of what the service and the daemon say to each other:
 
 Why frontends never import a service's package is the repository
 `AGENTS.md`'s "Frontends connect only to the daemon; auxiliary services sit
-behind it". The persistent-wifi package does not keep this contract yet: it
-carries `zettel.v1`'s messages whole.
+behind it".
 
 ## Codegen
 

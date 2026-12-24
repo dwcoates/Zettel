@@ -20,7 +20,16 @@ import { createControl, type Control } from "../../src/control.js";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { MountedApp } from "../integration/harness";
-import { COMPOSER_READY_BUDGET_MS, LAYER_LOG_SCOPE, layerRecord, press, send, settleUntil } from "./drive";
+import {
+  COMPOSER_READY_BUDGET_MS,
+  LAYER_LOG_SCOPE,
+  awaitDriven,
+  drawn,
+  layerRecord,
+  press,
+  send,
+  settleUntil,
+} from "./drive";
 import { siteKey } from "../../../agent-shim/logging/ts/logsite.js";
 import { WEBAPP_LOG_RUNTIME } from "../../src/log.js";
 
@@ -75,6 +84,7 @@ beforeEach(() => {
   vi.useFakeTimers();
 });
 afterEach(() => {
+  vi.restoreAllMocks();
   vi.useRealTimers();
 });
 
@@ -272,6 +282,95 @@ describe("settleUntil", () => {
 
     // Assert
     expect(between).toBe(2);
+  });
+});
+
+describe("awaitDriven", () => {
+  it("names the wait as it begins, ends with the event, and settles after it", async () => {
+    // Arrange
+    const page = stubPage();
+    const said = vi.spyOn(process.stderr, "write").mockReturnValue(true);
+    let happen = (): void => {};
+    const happened = new Promise<void>((resolve) => {
+      happen = resolve;
+    });
+
+    // Act
+    const waiting = awaitDriven(page.app, "the page attaching", happened);
+    const before = { said: said.mock.calls.flat().join("\n"), settles: page.settles() };
+    happen();
+    await waiting;
+
+    // Assert
+    expect(before.said).toContain("the page attaching");
+    expect(before.settles).toBe(0);
+    expect(page.settles()).toBe(1);
+  });
+
+  it("fails with what made the event impossible", async () => {
+    // Arrange
+    const page = stubPage();
+    vi.spyOn(process.stderr, "write").mockReturnValue(true);
+
+    // Act
+    const waiting = awaitDriven(page.app, "the page attaching", Promise.reject(new Error("the daemon moved")));
+
+    // Assert
+    await expect(waiting).rejects.toThrow("the daemon moved");
+  });
+});
+
+describe("drawn", () => {
+  it("resolves at once for what the page already shows", async () => {
+    // Arrange
+    stubPage({ text: "typed" });
+
+    // Act
+    const shown = drawn(() => document.querySelector("textarea") !== null);
+
+    // Assert
+    await expect(shown).resolves.toBeUndefined();
+  });
+
+  it("resolves at the change that draws it, and asks no more after that", async () => {
+    // Arrange
+    const row = document.createElement("div");
+    document.body.append(row);
+    let asked = 0;
+    const shown = drawn(() => {
+      asked += 1;
+      return row.textContent === "drawn";
+    });
+
+    // Act
+    row.textContent = "not yet";
+    await Promise.resolve();
+    row.textContent = "drawn";
+    await shown;
+    const askedByThen = asked;
+    row.textContent = "gone";
+    await Promise.resolve();
+
+    // Assert
+    expect(asked).toBe(askedByThen);
+  });
+
+  it("fails with what its predicate threw", async () => {
+    // Arrange
+    const row = document.createElement("div");
+    document.body.append(row);
+    let broken = false;
+    const shown = drawn(() => {
+      if (broken) throw new Error("no such row");
+      return false;
+    });
+
+    // Act
+    broken = true;
+    row.textContent = "changed";
+
+    // Assert
+    await expect(shown).rejects.toThrow("no such row");
   });
 });
 

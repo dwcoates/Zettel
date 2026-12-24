@@ -94,7 +94,7 @@ and report after; every decision below was taken that way.
 - A model or permission-mode pick with no shim is held by the queue as a
   revival-pending act (as a prompt is) and starts the shim with the new start
   cause `settings`; an effort pick is recorded as the pick and starts the shim
-  the same way, and the start re-applies it (`reapplyEffort`).
+  the same way, and the start states it (`StartSessionRequest.effort`).
 - The switch away stands such a shim down through the keep-alive cycle's own
   guarded path with the new reason `settings_visit`: never on the workspace in
   view, never under a turn, and never once a real turn has run since the

@@ -27,7 +27,9 @@ message SetEffortResponse {
   }
 }
 
-// Done; the selector's new state arrives on the topbar stream.
+// The level is in effect, or a turn is running and the pick is recorded: it
+// takes effect when that turn ends. The call never waits out a turn. The
+// selector's new state arrives on the topbar stream.
 message SetEffortSuccess {}
 
 // Validation failures (unset field, UNSPECIFIED enum) are Connect
