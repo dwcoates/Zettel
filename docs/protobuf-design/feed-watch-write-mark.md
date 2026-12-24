@@ -194,12 +194,13 @@ be: the next open is told more than it missed, never less. A frame whose arm the
 daemon does not know leaves it too, since what the frame carried reached no view.
 
 Where the conversation stood when a watcher began is no part of the pair, and is
-in no carry. The first newest page says it, a reader's or a watch's own catch-up
-page, and nothing raises it after: a page a reader loads while no watch stands can
-hold a cut no watch served, and a place raised past that cut would lose it. A row
-served live never says it, since an update of an old row is served as that row. A
-cut on a catch-up page is judged by the same place when both are known, and is the
-edge it always was when either is not.
+in no carry. The first newest page a reader loads says it, and nothing raises it
+after: a page a reader loads while no watch stands can hold a cut no watch served,
+and a place raised past that cut would lose it. For the same reason the first page
+says nothing while a pointer is held and no stream stands. What a watch serves
+never says it, a row or a catch-up page, since an old row re-written and a row
+written late are served as those rows. A cut on a catch-up page is judged by the
+same place when both are known, and is the edge it always was when either is not.
 
 ### Versions that meet
 

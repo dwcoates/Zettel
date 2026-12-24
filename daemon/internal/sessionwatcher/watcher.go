@@ -477,15 +477,15 @@ type watcher struct {
 	known map[string]Held
 	// beganAt is where each watched conversation stood when this watcher first
 	// knew it, by watch key: the latest place on the first newest page a reader
-	// or a watch brought (noteNewestPageLocked). A row later than it was made in
+	// loaded (noteNewestPageLocked). A row later than it was made in
 	// this watcher's time, so a cut later than it that no watch served was
 	// MISSED, and one no later is history. An absent key is not known.
 	//
 	// IT IS SET ONCE AND NEVER RAISED. Raised by each page a reader loads, it
 	// passed a cut made while no watch stood, and the cut was lost to every view
-	// but the feed. It is never set from a row served live either: an update of
-	// an old row is served as that row, whose old place would make every cut
-	// since look missed.
+	// but the feed. It is never set from what a watch serves either, a row or a
+	// catch-up page: an old row re-written, or one written late, is served as
+	// that row, whose old place would make every cut since look missed.
 	beganAt map[string]*conversationv1.ConversationPlace
 	// served is every pointer each watch key was served, live or on a page.
 	// A pointer served AGAIN is an older entry re-written (an upsert, the file

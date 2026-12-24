@@ -367,14 +367,15 @@ func TestARestatedCutIsAnEdgeOnlyWhenMadeInThisWatchersTime(t *testing.T) {
 			cut: placedAt(cut(), 200, 0),
 		},
 		{
-			name: "made since the catch-up page of a watcher that was handed a pointer",
+			// Rows written late for an old part of the conversation are all the
+			// page holds, so it says nothing of how far the conversation went.
+			name: "later than the catch-up page of a watcher that was handed a pointer",
 			arrange: func(t *testing.T) (*harness, *watch) {
 				h := newHarness(t, Session{Started: sessionStarted(""), Opening: ResumeFrom(Pointers{Main: heldAt("ptr-9", "mark-9")})})
-				h.route(h.main, pageFrame(callAt("ptr-caught-up", 100, 5)))
+				h.route(h.main, pageFrame(callAt("ptr-late", 100, 5)))
 				return h, reopened(t, h)
 			},
-			cut:      placedAt(cut(), 200, 0),
-			wantEdge: true,
+			cut: placedAt(cut(), 200, 0),
 		},
 	}
 	for _, tt := range tests {
@@ -399,6 +400,81 @@ func TestARestatedCutIsAnEdgeOnlyWhenMadeInThisWatchersTime(t *testing.T) {
 			}
 		})
 	}
+}
+
+// TestAReadersFirstPageSaysNothingWhileACatchUpIsOwed covers a workspace first
+// looked at while its watch is down: the cut its page draws was served to no
+// watch, and the next catch-up brings it.
+func TestAReadersFirstPageSaysNothingWhileACatchUpIsOwed(t *testing.T) {
+	cut := func() *conversationv1.HistoryEntryAt {
+		return placedAt(cutEntryAt("ptr-cut", clearedCut()), 200, 0)
+	}
+	tests := []struct {
+		name  string
+		agent *conversationv1.AgentId
+	}{
+		{name: "the main agent's"},
+		{name: "a subagent's", agent: &conversationv1.AgentId{Value: "sub-1"}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange.
+			h := newHarness(t, Session{Started: sessionStarted("")})
+			key := watchKey(tt.agent)
+			h.w.mu.Lock()
+			defer h.w.mu.Unlock()
+			h.w.known[key] = heldAt("ptr-9", "mark-9")
+			watch := h.w.main
+			if tt.agent != nil {
+				watch = &agentWatch{id: tt.agent, stream: h.w.main.stream}
+				h.w.agents[key] = watch
+				defer delete(h.w.agents, key)
+			}
+			standing := watch.stream
+			watch.stream = nil
+
+			// Act.
+			h.w.noteNewestPageLocked(key, []*conversationv1.HistoryEntryAt{cut()})
+
+			// Assert.
+			if at, known := h.w.beganAt[key]; known {
+				t.Fatalf("the conversation is said to have stood at %v, want nothing said while no stream stands", at)
+			}
+
+			// Act: the watch stands again.
+			watch.stream = standing
+			h.w.noteNewestPageLocked(key, []*conversationv1.HistoryEntryAt{cut()})
+
+			// Assert.
+			if got := h.w.beganAt[key].GetAtMs(); got != 200 {
+				t.Fatalf("the conversation is said to have stood at %d, want 200 from a page loaded over a standing stream", got)
+			}
+		})
+	}
+}
+
+// TestACutMissedWhileTheWatchWasDownIsAnEdgeThoughAReaderDrewItFirst is the
+// whole path of the same loss, from the re-open's page.
+func TestACutMissedWhileTheWatchWasDownIsAnEdgeThoughAReaderDrewItFirst(t *testing.T) {
+	// Arrange: a watcher that holds a pointer and was told of no place, whose
+	// shim is gone when the reader's first page is loaded.
+	h := newHarness(t, Session{Started: sessionStarted(""), Opening: ResumeFrom(Pointers{Main: heldAt("ptr-9", "mark-9")})})
+	h.route(h.main, pageFrame())
+	cut := placedAt(cutEntryAt("ptr-cut", clearedCut()), 200, 0)
+	h.client.StandDown()
+	h.w.LetGo()
+	h.main.AwaitDrained(t)
+	newestPage(h, cut)
+	next := watchtest.NewClient()
+	if err := h.w.TakeUp(next); err != nil {
+		t.Fatalf("TakeUp() = %v, want nil", err)
+	}
+
+	// Act.
+	got := h.route(next.NextAgentOpenFor(t, "").Stream, pageFrame(cut))
+
+	// Assert.
+	requireEvent(t, got, "footer.OnContextCut")
 }
 
 // TestARestatedCutThisWatcherServedIsAReplay covers a cut later than what was

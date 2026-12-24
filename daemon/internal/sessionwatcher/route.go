@@ -507,12 +507,6 @@ func (w *watcher) routeOpeningPageLocked(a *agentWatch, page *conversationv1.His
 		if entries[0].GetAt() != nil {
 			w.adoptPagePointerLocked(a, entries[0], origin)
 		}
-		if origin == pageWatchOpened {
-			// A CATCH-UP PAGE HOLDS THE NEWEST ENTRY WRITTEN SINCE THE POINTER,
-			// which is the book's newest but for rows written late. An empty one
-			// says only that nothing was written since.
-			w.noteNewestPageLocked(watchKey(a.id), entries)
-		}
 	}
 	if a.id == nil {
 		// THE MAIN WATCH'S OWN ROWS NAME THE MAIN AGENT for the views, before
