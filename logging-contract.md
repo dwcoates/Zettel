@@ -532,6 +532,10 @@ Declare a field only when no reader ever needs one record's own value of it: a
 value that is summed, or that names which thing happened, is evidence, and stays
 part of what must match. Declaring none is the default.
 
+A field that tells one event from the next is not a measuring field, though it
+holds a duration: how long a session had been idle when it was parked names
+that one parking, and two parkings are two records.
+
 ### What a reader does with a count
 
 - A context with all of `repeats`, `first_repeat` and `last_repeat` is a count.
