@@ -24,16 +24,20 @@ import (
 //   - EVERY WRITE THAT CAN CHANGE THE ANSWER SAYS SO inside its transaction
 //     (noteDirsMoved, noteServing), and write applies what was said before it
 //     gives the connection back. daemonrules holds every such statement to it.
-//   - A DIRECTORY IS KEPT WHILE ITS READ STILL HOLDS THE CONNECTION, so no
-//     write falls between reading it and keeping it.
+//   - A DIRECTORY IS KEPT ONLY WHEN NO SUCH WRITE WAS APPLIED SINCE BEFORE ITS
+//     READ BEGAN. A read runs beside the writes, on a connection of its own
+//     (conn.go), so one can commit while the directory is read. Such a write is
+//     applied either before the directory would be kept, which its count
+//     refuses (dirBook.changes), or after, which drops it.
 //
 // What is kept is bounded by what is served.
 
 // dirBook is the directories one handle keeps, and the workspaces whose
-// serving it claimed. Its fields change only while the change holds the
-// database's connection.
+// serving it claimed.
 type dirBook struct {
 	mu sync.RWMutex
+	// changes counts the writes applied that could have changed an answer.
+	changes uint64
 	// served is each workspace this handle serves, by the number of the claim
 	// it serves it under; claims is the last number given.
 	served map[WorkspaceID]uint64
@@ -48,19 +52,21 @@ func (b *dirBook) claim(id WorkspaceID) uint64 {
 	return b.served[id]
 }
 
-// kept answers ID's directory when it is kept.
-func (b *dirBook) kept(id WorkspaceID) (string, bool) {
+// kept answers ID's directory when it is kept, and the changes counted by now,
+// which a caller that goes on to read the directory hands to keep.
+func (b *dirBook) kept(id WorkspaceID) (dir string, ok bool, changes uint64) {
 	b.mu.RLock()
 	defer b.mu.RUnlock()
-	dir, ok := b.dirs[id]
-	return dir, ok
+	dir, ok = b.dirs[id]
+	return dir, ok, b.changes
 }
 
-// keep remembers DIR as ID's directory while ID is served.
-func (b *dirBook) keep(id WorkspaceID, dir string) {
+// keep remembers DIR as ID's directory while ID is served, unless a change was
+// applied since CHANGES were counted, before DIR was read.
+func (b *dirBook) keep(id WorkspaceID, dir string, changes uint64) {
 	b.mu.Lock()
 	defer b.mu.Unlock()
-	if b.served[id] == 0 {
+	if b.served[id] == 0 || b.changes != changes {
 		return
 	}
 	if b.dirs == nil {
@@ -79,6 +85,7 @@ func (b *dirBook) apply(notes *dirNotes, committed bool) {
 	}
 	b.mu.Lock()
 	defer b.mu.Unlock()
+	b.changes++
 	if notes.moved {
 		clear(b.dirs)
 	}
@@ -189,25 +196,20 @@ func deleteWorkspaceRows(ctx context.Context, tx *sql.Tx, where string, args ...
 // what a record's routing asks, once per record. An unknown workspace is
 // ErrNotFound; a failed read keeps nothing.
 func (s *store) WorkspaceDir(ctx context.Context, id WorkspaceID) (string, error) {
-	if dir, ok := s.dirs.kept(id); ok {
+	dir, ok, changes := s.dirs.kept(id)
+	if ok {
 		return dir, nil
 	}
-	// A READ-ONLY HANDLE SERVES NOTHING, and a promotion swaps its connection
-	// for another, which would not hold off a read still on the old one. Read
-	// first, so a handle found writing here reads on the writing connection.
-	writing := !s.current.Load().readOnly
-	var dir string
 	err := s.read(ctx, "daemon.wsm.workspace_dir", dlog.Context{dlog.KeyWorkspaceID: string(id)}, func(ctx context.Context) error {
-		if err := scanWorkspaceRow(ctx, s.q(ctx), id, "dir", &dir); err != nil {
-			return err
-		}
-		if writing {
-			s.dirs.keep(id, dir)
-		}
-		return nil
+		return scanWorkspaceRow(ctx, s.q(ctx), id, "dir", &dir)
 	})
 	if err != nil {
 		return "", err
+	}
+	// ONE READ INSIDE ANOTHER OPERATION IS NOT KEPT: it sees the state that
+	// operation began on, which may be older than the changes counted here.
+	if !holdsConn(ctx) {
+		s.dirs.keep(id, dir, changes)
 	}
 	return dir, nil
 }

@@ -132,9 +132,9 @@ func (s *store) Serving(ctx context.Context, id WorkspaceID) (*InstanceID, error
 }
 
 // ServingOf reports which daemon instance serves each of IDS, nil for one no
-// daemon serves, in ONE read of the state database's one connection: what a
-// watch over many workspaces asks on every commit, where a read per workspace
-// queued every other operation of the daemon behind it (2026-11-17).
+// daemon serves, in ONE read of the state database: what a watch over many
+// workspaces asks on every commit, where a read per workspace queued every other
+// operation of the daemon behind it (2026-11-17).
 // A workspace the record does not hold is absent from the answer: each
 // caller judges its own, so one gone workspace refuses no other's read.
 func (s *store) ServingOf(ctx context.Context, ids []WorkspaceID) (map[WorkspaceID]*InstanceID, error) {

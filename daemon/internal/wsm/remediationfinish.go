@@ -472,16 +472,17 @@ func (s *store) DeployCheckHoldOf(ctx context.Context, repo RepoKey) (DeployChec
 		return DeployCheckHold{}, err
 	}
 	var out DeployCheckHold
-	err = s.snapshot(ctx, op, "the deploy check hold read", dlog.Context{"repo": string(key)}, func(ctx context.Context, tx *sql.Tx) error {
-		m, err := scanDeployCheck(string(key), tx.QueryRowContext(ctx, deployCheckQuery, key))
+	err = s.read(ctx, op, dlog.Context{"repo": string(key)}, func(ctx context.Context) error {
+		q := s.q(ctx)
+		m, err := scanDeployCheck(string(key), q.QueryRowContext(ctx, deployCheckQuery, key))
 		if err != nil {
 			return err
 		}
-		finishes, err := sqlrows.ListRows(ctx, tx, remediationFinishQuery+` WHERE repo_key = ? ORDER BY started_at, workspace_id`, scanRemediationFinishRow, string(key))
+		finishes, err := sqlrows.ListRows(ctx, q, remediationFinishQuery+` WHERE repo_key = ? ORDER BY started_at, workspace_id`, scanRemediationFinishRow, string(key))
 		if err != nil {
 			return err
 		}
-		deploying, err := deployingMergeIn(ctx, tx, key)
+		deploying, err := deployingMergeIn(ctx, q, key)
 		if err != nil {
 			return err
 		}

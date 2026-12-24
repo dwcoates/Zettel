@@ -9,41 +9,51 @@ import (
 	"zettel/daemon/internal/wsm"
 )
 
+// The uses the tests record.
+var (
+	poolRead   = wsm.OperationUse{Kind: wsm.OperationRead, Conn: wsm.ConnectionReader}
+	writerRead = wsm.OperationUse{Kind: wsm.OperationRead, Conn: wsm.ConnectionWriter}
+	aWrite     = wsm.OperationUse{Kind: wsm.OperationWrite, Conn: wsm.ConnectionWriter}
+)
+
 func TestTheStateOperationsServeWhatEachCost(t *testing.T) {
 	// Arrange
 	s, _ := openSurface(t)
 
 	// Act: one operation read twice and written once, and a wait given up on.
-	s.ObserveStateWait("daemon.wsm.workspace", wsm.OperationRead, 500*time.Millisecond)
-	s.ObserveStateHold("daemon.wsm.workspace", wsm.OperationRead, 250*time.Millisecond)
-	s.ObserveStateWait("daemon.wsm.workspace", wsm.OperationRead, 250*time.Millisecond)
-	s.ObserveStateHold("daemon.wsm.workspace", wsm.OperationRead, 50*time.Millisecond)
-	s.ObserveStateWait("daemon.wsm.workspace", wsm.OperationWrite, 0)
-	s.ObserveStateHold("daemon.wsm.workspace", wsm.OperationWrite, 2*time.Millisecond)
-	s.ObserveStateWait("daemon.wsm.forget", wsm.OperationWrite, 1500*time.Millisecond)
+	s.ObserveStateWait("daemon.wsm.workspace", poolRead, 500*time.Millisecond)
+	s.ObserveStateHold("daemon.wsm.workspace", poolRead, 250*time.Millisecond)
+	s.ObserveStateWait("daemon.wsm.workspace", poolRead, 250*time.Millisecond)
+	s.ObserveStateHold("daemon.wsm.workspace", poolRead, 50*time.Millisecond)
+	s.ObserveStateWait("daemon.wsm.workspace", aWrite, 0)
+	s.ObserveStateHold("daemon.wsm.workspace", aWrite, 2*time.Millisecond)
+	s.ObserveStateWait("daemon.wsm.forget", aWrite, 1500*time.Millisecond)
+	s.ObserveStateHold("daemon.wsm.data_version", writerRead, time.Millisecond)
 	body := scrape(t, s)
 
 	// Assert
 	mustContain(t, body,
-		`zettel_state_operations_total{kind="read",operation="daemon.wsm.workspace"} 2`,
-		`zettel_state_operation_held_seconds_total{kind="read",operation="daemon.wsm.workspace"} 0.3`,
-		`zettel_state_operation_waited_seconds_total{kind="read",operation="daemon.wsm.workspace"} 0.75`,
-		`zettel_state_operations_total{kind="write",operation="daemon.wsm.workspace"} 1`,
-		`zettel_state_operation_held_seconds_total{kind="write",operation="daemon.wsm.workspace"} 0.002`,
+		`zettel_state_operations_total{connection="reader",kind="read",operation="daemon.wsm.workspace"} 2`,
+		`zettel_state_operations_total{connection="writer",kind="read",operation="daemon.wsm.data_version"} 1`,
+		`zettel_state_hold_seconds_count{connection="writer",kind="read"} 1`,
+		`zettel_state_operation_held_seconds_total{connection="reader",kind="read",operation="daemon.wsm.workspace"} 0.3`,
+		`zettel_state_operation_waited_seconds_total{connection="reader",kind="read",operation="daemon.wsm.workspace"} 0.75`,
+		`zettel_state_operations_total{connection="writer",kind="write",operation="daemon.wsm.workspace"} 1`,
+		`zettel_state_operation_held_seconds_total{connection="writer",kind="write",operation="daemon.wsm.workspace"} 0.002`,
 		// A wait given up on is time waited and no run.
-		`zettel_state_operations_total{kind="write",operation="daemon.wsm.forget"} 0`,
-		`zettel_state_operation_waited_seconds_total{kind="write",operation="daemon.wsm.forget"} 1.5`,
+		`zettel_state_operations_total{connection="writer",kind="write",operation="daemon.wsm.forget"} 0`,
+		`zettel_state_operation_waited_seconds_total{connection="writer",kind="write",operation="daemon.wsm.forget"} 1.5`,
 		// A hold of exactly the goal is within it.
-		`zettel_state_hold_seconds_bucket{kind="read",le="0.025"} 0`,
-		`zettel_state_hold_seconds_bucket{kind="read",le="0.05"} 1`,
-		`zettel_state_hold_seconds_count{kind="read"} 2`,
-		`zettel_state_hold_seconds_count{kind="write"} 1`,
-		`zettel_state_wait_seconds_bucket{kind="write",le="1"} 1`,
-		`zettel_state_wait_seconds_bucket{kind="write",le="2"} 2`,
+		`zettel_state_hold_seconds_bucket{connection="reader",kind="read",le="0.025"} 0`,
+		`zettel_state_hold_seconds_bucket{connection="reader",kind="read",le="0.05"} 1`,
+		`zettel_state_hold_seconds_count{connection="reader",kind="read"} 2`,
+		`zettel_state_hold_seconds_count{connection="writer",kind="write"} 1`,
+		`zettel_state_wait_seconds_bucket{connection="writer",kind="write",le="1"} 1`,
+		`zettel_state_wait_seconds_bucket{connection="writer",kind="write",le="2"} 2`,
 	)
 }
 
-func TestBothKindsAreServedBeforeTheirFirstOperation(t *testing.T) {
+func TestEveryUseIsServedBeforeTheirFirstOperation(t *testing.T) {
 	// Arrange
 	s, _ := openSurface(t)
 
@@ -52,8 +62,10 @@ func TestBothKindsAreServedBeforeTheirFirstOperation(t *testing.T) {
 
 	// Assert
 	mustContain(t, body,
-		`zettel_state_hold_seconds_count{kind="read"} 0`, `zettel_state_hold_seconds_count{kind="write"} 0`,
-		`zettel_state_wait_seconds_count{kind="read"} 0`, `zettel_state_wait_seconds_count{kind="write"} 0`,
+		`zettel_state_hold_seconds_count{connection="writer",kind="read"} 0`,
+		`zettel_state_wait_seconds_count{connection="writer",kind="read"} 0`,
+		`zettel_state_hold_seconds_count{connection="reader",kind="read"} 0`, `zettel_state_hold_seconds_count{connection="writer",kind="write"} 0`,
+		`zettel_state_wait_seconds_count{connection="reader",kind="read"} 0`, `zettel_state_wait_seconds_count{connection="writer",kind="write"} 0`,
 	)
 }
 
@@ -73,7 +85,7 @@ func TestOperationsFirstSeenTogetherLoseNothing(t *testing.T) {
 			defer together.Done()
 			<-start
 			for i := range operations {
-				o.tally(stateOperation{op: strings.Repeat("x", i), kind: wsm.OperationRead}).runs.Add(1)
+				o.tally(stateOperation{op: strings.Repeat("x", i), use: poolRead}).runs.Add(1)
 			}
 		}()
 	}
@@ -96,8 +108,8 @@ func TestRecordingAStateOperationAllocatesNothing(t *testing.T) {
 	// Arrange: the operation's first run has published its totals.
 	s, _ := openSurface(t)
 	record := func() {
-		s.ObserveStateWait("daemon.wsm.workspace", wsm.OperationRead, time.Millisecond)
-		s.ObserveStateHold("daemon.wsm.workspace", wsm.OperationRead, time.Millisecond)
+		s.ObserveStateWait("daemon.wsm.workspace", poolRead, time.Millisecond)
+		s.ObserveStateHold("daemon.wsm.workspace", poolRead, time.Millisecond)
 	}
 	record()
 
@@ -110,7 +122,7 @@ func TestRecordingAStateOperationAllocatesNothing(t *testing.T) {
 	}
 }
 
-func TestAnUnknownOperationKindIsABrokenInvariant(t *testing.T) {
+func TestAnUnknownOperationUseIsABrokenInvariant(t *testing.T) {
 	// Arrange
 	s, _ := openSurface(t)
 	defer func() {
@@ -121,7 +133,7 @@ func TestAnUnknownOperationKindIsABrokenInvariant(t *testing.T) {
 	}()
 
 	// Act
-	s.ObserveStateHold("daemon.wsm.workspace", "neither", time.Millisecond)
+	s.ObserveStateHold("daemon.wsm.workspace", wsm.OperationUse{Kind: "neither"}, time.Millisecond)
 }
 
 func TestTheOffSurfaceCountsNoStateOperation(t *testing.T) {
@@ -129,6 +141,6 @@ func TestTheOffSurfaceCountsNoStateOperation(t *testing.T) {
 	var s *Surface
 
 	// Act / Assert: neither call panics.
-	s.ObserveStateWait("daemon.wsm.workspace", wsm.OperationRead, time.Millisecond)
-	s.ObserveStateHold("daemon.wsm.workspace", wsm.OperationRead, time.Millisecond)
+	s.ObserveStateWait("daemon.wsm.workspace", poolRead, time.Millisecond)
+	s.ObserveStateHold("daemon.wsm.workspace", poolRead, time.Millisecond)
 }

@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"fmt"
 	"runtime"
 	"sort"
 	"strconv"
@@ -15,12 +16,61 @@ import (
 	"zettel/daemon/internal/ratewindow"
 )
 
-// THE STATE DATABASE HAS ONE CONNECTION (SetMaxOpenConns(1)), and every read
-// and write of the daemon queues for it. On 2026-10-24's handovers the
-// successor's adoption burst starved it: registrations waited out Emacs's 10s
-// budget behind it, and nothing said which operations held it. Every operation
-// now TAKES the connection explicitly, so the store knows how long each one
-// waited for it and held it, and says so when either runs past its budget.
+// WRITES HAVE ONE CONNECTION, AND READS HAVE THEIR OWN. Every write of the daemon
+// queues for the writer's connection, which is what makes a SELECT-then-write
+// free of races. A read takes one of a few query-only connections (readConns),
+// and in the write-ahead log's mode it waits for no write and no write waits for
+// it. Until 2026-12-24 the two shared one connection, and on 2026-10-24's
+// handovers the successor's adoption burst starved it: registrations waited out
+// Emacs's 10s budget behind it.
+//
+// EVERY OPERATION TAKES ITS CONNECTION EXPLICITLY, so the store knows how long
+// each one waited for it and held it, and says so when either runs past its
+// budget.
+//
+// WHAT READS RELY ON:
+//
+//   - One state. A read runs in ONE transaction, however many statements it
+//     makes (inReadTransaction), so all of them see the database as it stood at
+//     the first.
+//   - Its own writes. A write returns once its commit is in the log's index,
+//     which every connection of the process maps, and a read's transaction begins
+//     after the read is asked for and looks the index up at its first statement.
+//     So a read that begins after a write returned sees that write. This needs
+//     no connection to be left inside an older transaction, which stateConn's
+//     IsValid holds.
+//   - The database's own connection where only that one answers rightly
+//     (readOnWriter).
+//
+// A handle with one connection reads on it: an in-memory database, whose
+// connections would lock each other out, a background pass (passStore), and any
+// handle until its layout is settled (openReaders).
+
+// readConns is how many connections reads have at most; one opens when a read
+// finds the others taken.
+//
+// FOUR, measured 2026-12-24 on a private copy of the live file (312 workspaces),
+// 16 goroutines reading one workspace 49 times for each listing of the roster,
+// which takes about 25ms, on a 16-core host at load 60: 571 reads a second on
+// one connection, 724 on two, 716 on three, 1,291 on four, 1,174 on six and 890
+// on eight, each spending more CPU per read past four. The daemon's own reads
+// kept less than a tenth of one connection busy, so what the others buy is that
+// long reads run beside short ones: three listings at once still leave one.
+//
+// A connection holds about 1 MB once it has read the schema and a few rows, and
+// about 5 MB with its page cache full.
+const readConns = 4
+
+// ConnectionRole says whose connection an operation ran on.
+type ConnectionRole string
+
+// The roles.
+const (
+	// ConnectionReader is one of the reads' own connections.
+	ConnectionReader ConnectionRole = "reader"
+	// ConnectionWriter is the one connection writes queue for.
+	ConnectionWriter ConnectionRole = "writer"
+)
 
 // connHoldBudget is how long one operation may hold the connection before its
 // release is recorded with its caller. The goal set on 2026-12-23 is that no
@@ -72,8 +122,9 @@ const (
 )
 
 // connKey carries the connection an operation holds, so a store call nested
-// inside it runs on that connection instead of queueing for a second one the
-// pool of one can never give it.
+// inside it runs on that connection, and in its transaction: one nested in a
+// write sees what the write has written, and would otherwise queue for a second
+// connection its pool may never give it.
 type connKey struct{}
 
 // connQuerier is what an operation runs its statements on: the connection it
@@ -85,7 +136,7 @@ type connQuerier interface {
 	BeginTx(ctx context.Context, opts *sql.TxOptions) (*sql.Tx, error)
 }
 
-// q answers the connection ctx's operation holds, or the pool outside one.
+// q answers the connection ctx's operation holds, or the writer's outside one.
 func (s *store) q(ctx context.Context) connQuerier {
 	if conn, ok := ctx.Value(connKey{}).(*sql.Conn); ok {
 		return conn
@@ -99,25 +150,46 @@ func holdsConn(ctx context.Context) bool {
 	return held
 }
 
-// withConn runs fn holding one connection of db, and accounts for the wait and
+// connPool is the connections an operation takes one of, and their accounting.
+type connPool struct {
+	conns *sql.DB
+	use   *connUse
+}
+
+// writer answers the pool of the one connection writes queue for, on HANDLES.
+func (s *store) writer(handles *handleState) connPool {
+	return connPool{conns: handles.db, use: &s.conns}
+}
+
+// reader answers the pool reads take a connection from, on HANDLES.
+func (s *store) reader(handles *handleState) connPool {
+	if handles.readers == nil {
+		return s.writer(handles)
+	}
+	return connPool{conns: handles.readers, use: &s.readerConns}
+}
+
+// withConn runs fn holding one connection of pool, and accounts for the wait and
 // the hold. A call nested in an operation that already holds one runs on it,
 // unaccounted: its time is its outer operation's. acquired reports whether the
 // connection was taken; when it was not, err is why.
-func (s *store) withConn(ctx context.Context, db *sql.DB, kind OperationKind, op string, fields dlog.Context, fn func(context.Context) error) (acquired bool, err error) {
+func (s *store) withConn(ctx context.Context, pool connPool, kind OperationKind, op string, fields dlog.Context, fn func(context.Context) error) (acquired bool, err error) {
 	if holdsConn(ctx) {
 		return true, fn(ctx)
 	}
-	return s.takeConn(ctx, db, s.now(), kind, op, fields, fn)
+	return s.takeConn(ctx, pool, s.now(), kind, op, fields, fn)
 }
 
 // takeConn is withConn for an operation that holds no connection and whose wait
 // began at ASKED: a write waits for its turn before it waits here (write).
-func (s *store) takeConn(ctx context.Context, db *sql.DB, asked time.Time, kind OperationKind, op string, fields dlog.Context, fn func(context.Context) error) (acquired bool, err error) {
+//
+// THE CONNECTION IS GIVEN BACK HOWEVER FN ENDS, a panic included.
+func (s *store) takeConn(ctx context.Context, pool connPool, asked time.Time, kind OperationKind, op string, fields dlog.Context, fn func(context.Context) error) (acquired bool, err error) {
 	caller := captureStack()
-	conn, err := db.Conn(ctx)
+	conn, err := pool.conns.Conn(ctx)
 	if err != nil {
 		if !s.apart {
-			s.conns.abandon(kind, op, s.now().Sub(asked))
+			pool.use.abandon(kind, op, s.now().Sub(asked))
 		}
 		return false, err
 	}
@@ -125,25 +197,66 @@ func (s *store) takeConn(ctx context.Context, db *sql.DB, asked time.Time, kind 
 	// connection, so their time is time every other operation waits, and an
 	// operation whose views fail still held it.
 	taken := s.now()
+	defer func() {
+		if closeErr := conn.Close(); closeErr != nil {
+			s.log.Error(op, "could not return the state database's connection to its pool", withError(fields, closeErr))
+			err = errors.Join(err, closeErr)
+		}
+		// Nothing waits for the connection of a background pass (passStore), so
+		// neither its holds nor its waits are the daemon's.
+		if !s.apart {
+			pool.use.note(s.log, kind, op, caller, fields, asked, taken, s.now())
+		}
+	}()
 	// THE WATCHER'S VIEWS ARE THE CONNECTION'S, declared before any
 	// transaction begins on it (watcherservice.go).
 	// A caller that gave up mid-declaration is its own cancellation, which
-	// db.Conn above does not record either; the caller sees the error.
-	if err = s.ensureWatcherViews(ctx, conn); err == nil {
-		err = fn(context.WithValue(ctx, connKey{}, conn))
-	} else if ctx.Err() == nil {
-		s.log.Error(op, "could not give the connection the Watcher's views", withError(fields, err))
+	// pool.conns.Conn above does not record either; the caller sees the error.
+	if err := s.ensureWatcherViews(ctx, conn); err != nil {
+		if ctx.Err() == nil {
+			s.log.Error(op, "could not give the connection the Watcher's views", withError(fields, err))
+		}
+		return true, err
 	}
-	if closeErr := conn.Close(); closeErr != nil {
-		s.log.Error(op, "could not return the state database's connection to its pool", withError(fields, closeErr))
-		err = errors.Join(err, closeErr)
+	return true, fn(context.WithValue(ctx, connKey{}, conn))
+}
+
+// inReadTransaction runs fn, a read that holds its connection, in one read
+// transaction on that connection.
+//
+// THE TRANSACTION ENDS WITH THE READ, WHATEVER FN DOES: one left open would keep
+// the write-ahead log from starting over, and show every later read on the
+// connection an old state.
+//
+//   - It ends when fn returns, fails or panics, and does not end with fn's
+//     context, so it is one transaction for as long as fn runs.
+//   - Results fn left open are closed, being bound to the context fn was given,
+//     which ends here, and the connection is given back only once each is closed (sql.Conn.Close).
+//   - A connection whose transaction would not end is closed, not kept
+//     (stateConn.IsValid), which ends it. That is recorded and not answered: what
+//     fn read stands.
+func (s *store) inReadTransaction(ctx context.Context, op string, fields dlog.Context, fn func(context.Context) error) error {
+	conn := ctx.Value(connKey{}).(*sql.Conn)
+	if err := onStateConn(conn, (*stateConn).beginRead); err != nil {
+		return fmt.Errorf("wsm: begin the read's transaction: %w", err)
 	}
-	// Nothing waits for the connection of a background pass (passStore), so
-	// neither its holds nor its waits are the daemon's.
-	if !s.apart {
-		s.conns.note(s.log, kind, op, caller, fields, asked, taken, s.now())
-	}
-	return true, err
+	ctx, closeResults := context.WithCancel(ctx)
+	// Last, so the results fn left open are counted before they are closed.
+	defer closeResults()
+	defer func() {
+		leftOpen := 0
+		err := onStateConn(conn, func(c *stateConn) (err error) {
+			leftOpen, err = c.endRead()
+			return err
+		})
+		if err != nil {
+			s.log.Error(op, "could not end the read's transaction, so its connection is closed", withError(fields, fmt.Errorf("wsm: end the read's transaction: %w", err)))
+		}
+		if leftOpen > 0 {
+			s.log.Error(op, "the read left results open, which were closed with it", dlog.Merge(fields, dlog.Context{"results": leftOpen}))
+		}
+	}()
+	return fn(ctx)
 }
 
 // callStack is where a store call came from: the return addresses alone.
@@ -203,8 +316,11 @@ func (c callStack) past(inside func(function string) bool) string {
 	return strings.Join(named, "<-")
 }
 
-// connUse is the accounting of the operations' use of the connection.
+// connUse is the accounting of the operations' use of the connections of one
+// role.
 type connUse struct {
+	// role is whose connections they are. Set once at open.
+	role ConnectionRole
 	// meter counts every wait and hold (WithOperationMeter); nil counts
 	// none. Set once at open.
 	meter OperationMeter
@@ -239,7 +355,7 @@ type connHold struct {
 // operation.
 func (u *connUse) abandon(kind OperationKind, op string, waited time.Duration) {
 	if u.meter != nil {
-		u.meter.ObserveStateWait(op, kind, waited)
+		u.meter.ObserveStateWait(op, OperationUse{kind, u.role}, waited)
 	}
 }
 
@@ -248,14 +364,14 @@ func (u *connUse) abandon(kind OperationKind, op string, waited time.Duration) {
 func (u *connUse) note(log dlog.Logger, kind OperationKind, op string, caller callStack, fields dlog.Context, asked, taken, released time.Time) {
 	waited, held := taken.Sub(asked), released.Sub(taken)
 	if u.meter != nil {
-		u.meter.ObserveStateWait(op, kind, waited)
-		u.meter.ObserveStateHold(op, kind, held)
+		u.meter.ObserveStateWait(op, OperationUse{kind, u.role}, waited)
+		u.meter.ObserveStateHold(op, OperationUse{kind, u.role}, held)
 	}
 	over, starved := u.keep(connHold{op: op, caller: caller, released: released, held: held}, asked, taken)
 	// THE RECORDS ARE BUILT AND WRITTEN OUTSIDE THE LOCK every operation takes.
 	if over.admitted {
 		record := dlog.Context{
-			"operation": op, "caller": caller.outsideStore(), "held_ms": held.Milliseconds(), "waited_ms": waited.Milliseconds(),
+			"operation": op, "connection": string(u.role), "caller": caller.outsideStore(), "held_ms": held.Milliseconds(), "waited_ms": waited.Milliseconds(),
 			"budget_ms": connHoldBudget.Milliseconds(), "holds_past_budget_since_last": over.absorbed,
 		}
 		if over.absorbed > 0 {
@@ -264,14 +380,19 @@ func (u *connUse) note(log dlog.Logger, kind OperationKind, op string, caller ca
 			record["longest_since_last_held_ms"] = over.longest.held.Milliseconds()
 			record["longest_since_last_released_ms_ago"] = released.Sub(over.longest.released).Milliseconds()
 		}
-		log.Info(opConnHold, "an operation held the state database's one connection past its budget; every other operation waited behind it",
-			dlog.Merge(fields, record))
+		if u.role == ConnectionReader {
+			log.Info(opConnHold, "a read held one of the state database's read connections past its budget; the write-ahead log could not start over meanwhile",
+				dlog.Merge(fields, record))
+		} else {
+			log.Info(opConnHold, "an operation held the state database's writing connection past its budget; every write waited behind it",
+				dlog.Merge(fields, record))
+		}
 	}
 	if starved.admitted {
 		holders, total := heaviestHolders(starved.meanwhile)
-		log.Info(opConnPressure, "an operation waited past its budget for the state database's one connection; the operations named held it meanwhile",
+		log.Info(opConnPressure, "an operation waited past its budget for one of the state database's {connection} connections; the operations named held them meanwhile",
 			dlog.Merge(fields, dlog.Context{
-				"operation": op, "caller": caller.outsideStore(), "waited_ms": waited.Milliseconds(), "budget_ms": connWaitBudget.Milliseconds(),
+				"operation": op, "connection": string(u.role), "caller": caller.outsideStore(), "waited_ms": waited.Milliseconds(), "budget_ms": connWaitBudget.Milliseconds(),
 				"holds_meanwhile": len(starved.meanwhile), "held_meanwhile_ms": total.Milliseconds(), "holders": holders,
 				"callers":                      heaviestCallers(starved.meanwhile),
 				"waits_past_budget_since_last": starved.absorbed,

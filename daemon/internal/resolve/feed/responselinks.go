@@ -23,7 +23,7 @@ import (
 //
 // IT IS CALLED OFF THE RESOLVER'S LOCK, by one drainer, in the order the
 // responses were drawn (drainResponseLinks): storing writes and then reads
-// the workspace database, whose one connection may be busy for seconds, and
+// the workspace database, whose one writing connection may be busy for seconds, and
 // a draw holding the lock across that wedged every session watcher's route
 // and every OpenFeed behind it (2026-11-23, lockwatch stall on
 // feed.resolver).

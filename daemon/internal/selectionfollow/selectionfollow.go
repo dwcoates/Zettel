@@ -7,7 +7,7 @@
 // share and pushes its own roster; a client watching the OTHER daemon's
 // roster heard nothing and stayed on the old selection for as long as the
 // handover lasted. The state file is the channel: SQLite's data_version moves
-// on this daemon's one connection exactly when another process commits, so the
+// on this daemon's writing connection exactly when another process commits, so the
 // follower reads it on every commit the state file signals (wsm.DB.Changes)
 // and, on a move, asks the workspace verbs to bring the
 // roster in line with the stored selection (workspace.Verbs.

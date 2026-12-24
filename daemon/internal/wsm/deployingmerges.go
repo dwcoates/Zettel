@@ -273,12 +273,13 @@ func (s *store) MergeQueueDeployingOf(ctx context.Context, repo RepoKey) (MergeQ
 		return MergeQueueDeploying{}, err
 	}
 	var out MergeQueueDeploying
-	err = s.snapshot(ctx, op, "the merge queue and deploying merge read", dlog.Context{"repo": string(key)}, func(ctx context.Context, tx *sql.Tx) error {
-		loaded, err := scanMergeQueue(ctx, tx, `WHERE repo_key = ? ORDER BY seq`, key)
+	err = s.read(ctx, op, dlog.Context{"repo": string(key)}, func(ctx context.Context) error {
+		q := s.q(ctx)
+		loaded, err := scanMergeQueue(ctx, q, `WHERE repo_key = ? ORDER BY seq`, key)
 		if err != nil {
 			return err
 		}
-		deploying, err := deployingMergeIn(ctx, tx, key)
+		deploying, err := deployingMergeIn(ctx, q, key)
 		if err != nil {
 			return err
 		}

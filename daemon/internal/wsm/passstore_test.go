@@ -74,8 +74,8 @@ func TestAPassNeverWaitsForTheDaemonsConnection(t *testing.T) {
 	pass := passOver(t, s)
 	moved := 0
 
-	// Act: the move runs while the daemon's one connection is held.
-	err := s.read(context.Background(), opTestPass, nil, func(context.Context) (err error) {
+	// Act: the move runs while the daemon's writing connection is held.
+	err := s.readOnWriter(context.Background(), opTestPass, nil, func(context.Context) (err error) {
 		moved, _, err = pass.moveEachDurableRow(context.Background(), opTestPass, nil, []durableRowKey{{workspace: string(ws.ID), row: "run-1"}}, moveRunRow)
 		return err
 	})
@@ -450,19 +450,19 @@ func TestTheDaemonItselfRecordsAMoveFinished(t *testing.T) {
 	// Act
 	err := moveTo(context.Background(), s, moveRunRow)
 
-	// Assert: the daemon's connection, whose commits are flushed, served the
+	// Assert: the daemon's connections, whose commits are flushed, served the
 	// look for a finished pass and the finish, and nothing of the pass.
 	if err != nil || !movesFinished(t, s) {
 		t.Fatalf("moveDurableRows = %v, finished %v", err, movesFinished(t, s))
 	}
 	uses := 0
-	for _, hold := range s.conns.holds {
+	for _, hold := range append(s.conns.holds, s.readerConns.holds...) {
 		if hold.op == opTestMove {
 			uses++
 		}
 	}
 	if uses != 2 {
-		t.Fatalf("the daemon's connection served the pass %d times, want 2", uses)
+		t.Fatalf("the daemon's connections served the pass %d times, want 2", uses)
 	}
 }
 

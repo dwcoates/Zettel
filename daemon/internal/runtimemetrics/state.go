@@ -33,7 +33,7 @@ var logRuntimes = map[string]bool{"daemon": true, "shim": true, "webapp": true, 
 
 // workspacesReadBound bounds the scrape's one state database read of the
 // registry (collectWorkspaces): the workspaces counted per repository and
-// standing (wsm.CountWorkspaces), on the state database's one connection.
+// standing (wsm.CountWorkspaces).
 // Measured 2026-12-14 on the live 3.25GB database: the count read the
 // workspaces table's 211 pages (864KB) in under 10ms warm, about 20ms from
 // disk, and the daemon's `daemon.wsm.conn_hold` records of 2026-12-02 to

@@ -45,7 +45,7 @@ func (c *controller) Sweep(ctx context.Context, now time.Time) ([]ids.WorkspaceI
 		return nil, err
 	}
 	// EVERY SESSION IN ONE READ: a read per workspace queued each behind every
-	// other reader on the store's one connection, every pass.
+	// other reader on the one connection the store then had, every pass.
 	sessions, err := wsm.SessionsByWorkspace(ctx, c.deps.DB)
 	if err != nil {
 		readFailed(c.log, opSweep, logsite.Msg("could not read the workspaces' sessions"),

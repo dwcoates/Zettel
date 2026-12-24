@@ -403,3 +403,123 @@ func TestADirectoryIsReadAgainOnceItsWorkspaceIsClaimedBackFromAnotherDaemon(t *
 		t.Fatalf("WorkspaceDir = %q, %v; want %q as the other daemon left it", dir, err, dirBehind)
 	}
 }
+
+// moveWorkspace moves WS's directory through the store's write path, and
+// answers where to.
+func moveWorkspace(t *testing.T, s *store, ws WorkspaceID) string {
+	t.Helper()
+	to := "/moved/" + string(ws)
+	if err := s.Rename(bounded(t), ws, "moved", &MoveTarget{Branch: "moved", Dir: to}); err != nil {
+		t.Fatalf("Rename: %v", err)
+	}
+	if _, moved, err := s.CompleteMove(bounded(t), ws); err != nil || !moved {
+		t.Fatalf("CompleteMove = %v, %v; want a move completed", moved, err)
+	}
+	return to
+}
+
+// unkeptWorkspace is a workspace this handle serves whose directory is not kept.
+func unkeptWorkspace(t *testing.T, s *store) Workspace {
+	t.Helper()
+	ws := testLinkedWorkspace(t, s)
+	if err := s.ClaimServing(bounded(t), ws.ID, NewInstanceID()); err != nil {
+		t.Fatalf("ClaimServing: %v", err)
+	}
+	return ws
+}
+
+// TestAMoveBesideADirectorysReadIsFollowed pins that a directory read while a
+// write moves it is never kept as it was: the read runs beside the write, on a
+// connection of its own. The move is made at each reading the operation takes of
+// the store's clock: before it waits for a connection, once it has one, and once
+// it has read the row and given the connection back.
+func TestAMoveBesideADirectorysReadIsFollowed(t *testing.T) {
+	for at, name := range []string{"before it has a connection", "before it reads the row", "after it read the row"} {
+		t.Run(name, func(t *testing.T) {
+			// Arrange
+			s, _ := fileStore(t)
+			ws := unkeptWorkspace(t, s)
+			now, readings, moved := s.now, 0, ""
+			s.now = func() time.Time {
+				if readings++; readings == at+1 {
+					moved = moveWorkspace(t, s, ws.ID)
+				}
+				return now()
+			}
+			if _, err := s.WorkspaceDir(bounded(t), ws.ID); err != nil {
+				t.Fatalf("WorkspaceDir beside the move: %v", err)
+			}
+			if moved == "" {
+				t.Fatalf("the operation read the clock %d times, so nothing moved beside it", readings)
+			}
+
+			// Act
+			dir, err := s.WorkspaceDir(bounded(t), ws.ID)
+
+			// Assert
+			if err != nil || dir != moved {
+				t.Fatalf("WorkspaceDir = %q, %v; want %q, where the workspace moved", dir, err, moved)
+			}
+		})
+	}
+}
+
+// TestADirectoryReadInsideAnOlderReadIsNotKept pins that a directory asked for
+// inside another read, which sees the state that read began on, is answered from
+// it and not kept.
+func TestADirectoryReadInsideAnOlderReadIsNotKept(t *testing.T) {
+	// Arrange: the outer read has begun on the state before the move.
+	s, _ := fileStore(t)
+	ws := unkeptWorkspace(t, s)
+	moved, inside := "", ""
+	if err := s.read(bounded(t), opTestRead, nil, func(ctx context.Context) (err error) {
+		if _, err := taskCount(ctx, s); err != nil {
+			return err
+		}
+		moved = moveWorkspace(t, s, ws.ID)
+		inside, err = s.WorkspaceDir(ctx, ws.ID)
+		return err
+	}); err != nil {
+		t.Fatalf("the outer read: %v", err)
+	}
+
+	// Act
+	dir, err := s.WorkspaceDir(bounded(t), ws.ID)
+
+	// Assert
+	if inside != ws.Dir {
+		t.Fatalf("inside the older read WorkspaceDir = %q, want that read's %q", inside, ws.Dir)
+	}
+	if err != nil || dir != moved {
+		t.Fatalf("WorkspaceDir = %q, %v; want %q, where the workspace moved", dir, err, moved)
+	}
+}
+
+func TestADirectoryIsKeptOnlyWithNoChangeSinceItsReadBegan(t *testing.T) {
+	tests := []struct {
+		name string
+		// between is the write applied while the directory is read.
+		between  dirNotes
+		wantKept bool
+	}{
+		{name: "nothing applied", wantKept: true},
+		{name: "a directory moved", between: dirNotes{moved: true}},
+		{name: "a workspace claimed", between: dirNotes{serving: map[WorkspaceID]servingNote{"w1": servingTaken}}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange
+			book := dirBook{served: map[WorkspaceID]uint64{"w1": 1}, claims: 1}
+			_, _, changes := book.kept("w1")
+			book.apply(&tt.between, true)
+
+			// Act
+			book.keep("w1", "/a", changes)
+
+			// Assert
+			if _, kept, _ := book.kept("w1"); kept != tt.wantKept {
+				t.Fatalf("kept = %v, want %v", kept, tt.wantKept)
+			}
+		})
+	}
+}

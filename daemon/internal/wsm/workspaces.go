@@ -793,17 +793,18 @@ type Registry struct {
 	Repositories []Repository
 }
 
-// ReadRegistry reads every workspace and every repository in one read
-// transaction.
+// ReadRegistry reads every workspace and every repository in one read, so as one
+// state of the store.
 func (s *store) ReadRegistry(ctx context.Context) (Registry, error) {
 	var out Registry
-	err := s.snapshot(ctx, "daemon.wsm.read_registry", "the registry read", dlog.Context{}, func(ctx context.Context, tx *sql.Tx) error {
+	err := s.read(ctx, "daemon.wsm.read_registry", dlog.Context{}, func(ctx context.Context) error {
+		q := s.q(ctx)
 		var read Registry
 		var err error
-		if read.Workspaces, err = listWorkspaces(ctx, tx); err != nil {
+		if read.Workspaces, err = listWorkspaces(ctx, q); err != nil {
 			return err
 		}
-		if read.Repositories, err = listRepositories(ctx, tx); err != nil {
+		if read.Repositories, err = listRepositories(ctx, q); err != nil {
 			return err
 		}
 		out = read
