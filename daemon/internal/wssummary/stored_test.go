@@ -6,6 +6,7 @@ import (
 	"reflect"
 	"testing"
 
+	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/wsm"
 )
@@ -101,7 +102,9 @@ func TestDrawInstallsWhatDiffersFromWhatWasDrawn(t *testing.T) {
 			if !reflect.DeepEqual(h.footer.installed, tt.wantActivities) {
 				t.Errorf("the footer was handed %q, want %q", h.footer.installed, tt.wantActivities)
 			}
-			h.recorded(t, "debug", opDraw)
+			if _, recorded := dlog.FindRecord(h.log.Records(), dlog.RecordQuery{Level: "debug", Operation: opDraw}); recorded != (tt.drawn != tt.stored) {
+				t.Errorf("a draw recorded = %v, want one exactly when something was drawn", recorded)
+			}
 		})
 	}
 }

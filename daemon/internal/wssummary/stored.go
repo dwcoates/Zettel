@@ -51,8 +51,12 @@ func (k *Keeper) StoredOf(ctx context.Context, workspaces []ids.WorkspaceID) (ma
 
 // Draw moves the workspace's views from DRAWN, what the caller last drew of it
 // (the zero Stored when it drew nothing), to STORED: it installs each part that
-// differs, and a part STORED no longer holds is retracted.
+// differs, and a part STORED no longer holds is retracted. Nothing that differs
+// is nothing to draw, and nothing to record.
 func (k *Keeper) Draw(ws ids.WorkspaceID, drawn, stored Stored) {
+	if stored == drawn {
+		return
+	}
 	if stored.Activity != drawn.Activity {
 		k.deps.Footer.SetWorkspaceActivity(ws, stored.Activity)
 	}
