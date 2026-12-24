@@ -22,6 +22,7 @@ import (
 	"strings"
 	"syscall"
 	"time"
+
 	"zettel/logging/childgroup"
 
 	"zettel/daemon/internal/childproc"
@@ -30,10 +31,12 @@ import (
 	"zettel/logging/clock"
 )
 
-// Runner runs a script in a directory. It is stateless beyond its logger, so
+// Runner runs a script in a directory. It holds no state of a run, so
 // one instance serves every caller in the daemon.
 type Runner struct {
 	log dlog.Logger
+	// clock is what Options.Timeout is counted on; a test drives it.
+	clock clock.Source
 }
 
 // New builds the runner. log is required; every run is recorded through it,
@@ -44,7 +47,7 @@ func New(log dlog.Logger) (*Runner, error) {
 	if log == nil {
 		return nil, fmt.Errorf("scriptrunner: a logger is required")
 	}
-	return &Runner{log: log}, nil
+	return &Runner{log: log, clock: clock.System{}}, nil
 }
 
 // Run executes argv in dir and returns the combined stdout and stderr with
@@ -140,7 +143,7 @@ func (r *Runner) RunLinesWith(ctx context.Context, dir string, argv []string, op
 	caller := ctx
 	if opts.Timeout > 0 {
 		var cancel context.CancelFunc
-		ctx, cancel = clock.System{}.WithTimeout(ctx, opts.Timeout)
+		ctx, cancel = r.clock.WithTimeout(ctx, opts.Timeout)
 		defer cancel()
 	}
 	cmd := childproc.CommandContext(ctx, dir, argv[0], argv[1:]...)

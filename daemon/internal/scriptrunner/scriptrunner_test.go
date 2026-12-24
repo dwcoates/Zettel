@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"zettel/daemon/internal/dlog"
+	"zettel/logging/clock/clocktest"
 )
 
 // writeScript writes an executable shell script named name into dir and
@@ -539,9 +540,15 @@ func TestRunLinesWithPastItsTimeoutIsATimedOutAnswer(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	fake := clocktest.NewFake(t, time.Unix(0, 0))
+	r.clock = fake
 
-	// Act.
-	run, err := r.RunLinesWith(context.Background(), dir, []string{script}, Options{Timeout: 200 * time.Millisecond}, nil)
+	// Act: the timeout passes once the script runs, so a live process is killed.
+	run, err := r.RunLinesWith(context.Background(), dir, []string{script}, Options{Timeout: time.Hour}, func(line string) {
+		if line == "started" {
+			fake.Advance(time.Hour)
+		}
+	})
 
 	// Assert.
 	if err != nil {
