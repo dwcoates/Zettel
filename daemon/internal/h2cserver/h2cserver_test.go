@@ -201,3 +201,84 @@ func TestShutdownClosesEveryConnectionStillOpen(t *testing.T) {
 		t.Fatalf("Shutdown = %v, open %d before and %d after; want one closed", err, before, srv.OpenConns())
 	}
 }
+
+func TestShutdownWaitsForAHandlerInFlightAndLetsItAnswer(t *testing.T) {
+	// Arrange: a handler that is mid-request until the test releases it.
+	ln, path := listen(t)
+	entered := make(chan struct{})
+	release := make(chan struct{})
+	srv := New(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		close(entered)
+		<-release
+		_, _ = w.Write([]byte("done"))
+	}), testWait, nil)
+	go func() { _ = srv.Serve(ln) }()
+	type result struct {
+		status int
+		err    error
+	}
+	got := make(chan result, 1)
+	go func() {
+		resp, err := h2cclient.UnixClient(path).Get("http://s.uds/")
+		if err != nil {
+			got <- result{err: err}
+			return
+		}
+		_ = resp.Body.Close()
+		got <- result{status: resp.StatusCode}
+	}()
+	<-entered
+	ctx, cancel := context.WithTimeout(context.Background(), testWait)
+	defer cancel()
+	shutdownDone := make(chan error, 1)
+
+	// Act.
+	go func() { shutdownDone <- srv.Shutdown(ctx) }()
+	<-srv.Draining()
+	select {
+	case err := <-shutdownDone:
+		t.Fatalf("Shutdown returned %v while a handler was still in flight", err)
+	case <-time.After(50 * time.Millisecond):
+	}
+	close(release)
+
+	// Assert.
+	if err := <-shutdownDone; err != nil {
+		t.Fatalf("Shutdown() = %v, want nil once the handler finished", err)
+	}
+	if r := <-got; r.err != nil || r.status != http.StatusOK {
+		t.Fatalf("in-flight request = %+v, want 200 answered during the drain", r)
+	}
+}
+
+func TestShutdownGivesUpOnAHandlerAtItsContextAndClosesTheConnections(t *testing.T) {
+	// Arrange: a handler that never finishes on its own.
+	ln, path := listen(t)
+	entered := make(chan struct{})
+	release := make(chan struct{})
+	defer close(release)
+	srv := New(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		close(entered)
+		<-release
+	}), testWait, nil)
+	go func() { _ = srv.Serve(ln) }()
+	go func() {
+		if resp, err := h2cclient.UnixClient(path).Get("http://s.uds/"); err == nil {
+			_ = resp.Body.Close()
+		}
+	}()
+	<-entered
+	ctx, cancel := context.WithTimeout(context.Background(), 100*time.Millisecond)
+	defer cancel()
+
+	// Act.
+	err := srv.Shutdown(ctx)
+
+	// Assert.
+	if !errors.Is(err, context.DeadlineExceeded) {
+		t.Fatalf("Shutdown() = %v, want context.DeadlineExceeded", err)
+	}
+	if srv.OpenConns() != 0 {
+		t.Fatalf("OpenConns() = %d, want 0 after the give-up", srv.OpenConns())
+	}
+}

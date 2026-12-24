@@ -2,11 +2,13 @@
 // daemon over a unix socket: prior-knowledge HTTP/2 cleartext on a listener
 // the caller hands it, with a drain that ends every standing stream.
 //
-// The h2c handler hijacks each connection, so the HTTP server's own drain
-// never sees it. This server keeps every accepted connection until it closes
-// and closes the open ones itself at Shutdown, and it closes Draining first,
-// so a streaming handler that watches Draining ends its stream and its caller
-// reopens on the service that replaces this one.
+// The h2c handler hijacks each connection, so the HTTP server's own Shutdown
+// neither waits for a handler in flight nor tells it to stop. This server
+// counts the handlers in flight itself and Shutdown waits for them within its
+// context, after it closes Draining so a streaming handler that watches
+// Draining ends its stream and its caller reopens on the service that
+// replaces this one. It keeps every accepted connection until it closes and
+// closes the open ones at the end of Shutdown.
 package h2cserver
 
 import (
@@ -35,17 +37,59 @@ type Server struct {
 	drainingOnce sync.Once
 	connsMu      sync.Mutex
 	conns        map[net.Conn]struct{}
+	// inflight counts the handlers running; idleWaiters are closed when it
+	// reaches zero. Both are guarded by inflightMu.
+	inflightMu  sync.Mutex
+	inflight    int
+	idleWaiters []chan struct{}
 }
 
 // New builds a Server over handler. readHeaderTimeout bounds a client's
 // request headers. admit may be nil, and then every connection is served.
 func New(handler http.Handler, readHeaderTimeout time.Duration, admit Admit) *Server {
-	return &Server{
-		http:     &http.Server{Handler: h2c.NewHandler(handler, &http2.Server{}), ReadHeaderTimeout: readHeaderTimeout},
+	s := &Server{
 		admit:    admit,
 		draining: make(chan struct{}),
 		conns:    map[net.Conn]struct{}{},
 	}
+	counted := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		s.enter()
+		defer s.leave()
+		handler.ServeHTTP(w, r)
+	})
+	s.http = &http.Server{Handler: h2c.NewHandler(counted, &http2.Server{}), ReadHeaderTimeout: readHeaderTimeout}
+	return s
+}
+
+func (s *Server) enter() {
+	s.inflightMu.Lock()
+	s.inflight++
+	s.inflightMu.Unlock()
+}
+
+func (s *Server) leave() {
+	s.inflightMu.Lock()
+	s.inflight--
+	if s.inflight == 0 {
+		for _, w := range s.idleWaiters {
+			close(w)
+		}
+		s.idleWaiters = nil
+	}
+	s.inflightMu.Unlock()
+}
+
+// idle answers a channel closed once no handler is in flight.
+func (s *Server) idle() <-chan struct{} {
+	s.inflightMu.Lock()
+	defer s.inflightMu.Unlock()
+	ch := make(chan struct{})
+	if s.inflight == 0 {
+		close(ch)
+		return ch
+	}
+	s.idleWaiters = append(s.idleWaiters, ch)
+	return ch
 }
 
 // Draining is closed when Shutdown begins.
@@ -69,11 +113,19 @@ func (s *Server) OpenConns() int {
 	return len(s.conns)
 }
 
-// Shutdown ends every standing stream, drains the remaining requests within
-// ctx and closes the connections still open.
+// Shutdown ends every standing stream, waits within ctx for every handler in
+// flight to return and closes the connections still open. It answers ctx's
+// error when a handler outlasts ctx, and the connections are closed then too.
 func (s *Server) Shutdown(ctx context.Context) error {
 	s.BeginDrain()
 	err := s.http.Shutdown(ctx)
+	if err == nil {
+		select {
+		case <-s.idle():
+		case <-ctx.Done():
+			err = ctx.Err()
+		}
+	}
 	s.connsMu.Lock()
 	open := make([]net.Conn, 0, len(s.conns))
 	for conn := range s.conns {
