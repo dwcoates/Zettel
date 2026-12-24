@@ -3111,7 +3111,8 @@ func TestCreateFailsARootWhoseArrangementCannotBeRead(t *testing.T) {
 	f := newFixture(t)
 	placementBrief(f)
 	spec := standardSpec(t, f)
-	f.db.readArrangementErr = errors.New("the store is gone")
+	// The roster's own read of it, before the placement's, succeeds.
+	f.sidebar.onRegistry = func() { f.db.readArrangementErr = errors.New("the store is gone") }
 
 	// Act.
 	_, err := f.verbs.Create(context.Background(), spec)
