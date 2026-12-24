@@ -105,15 +105,26 @@ What a roll that did not finish can leave until the next one finishes:
 - The oldest generation in slot N+1. Its owner's expiry ages it, and the log
   reader does not show it.
 - After a crash between the last two steps, or an undo that failed, slot 1 and
-  the path as two names of one file. A reader of both sees its records twice.
+  the path as two names of one file. A reader of both sees its records twice. A
+  pruner takes them as the one file they are, and removes or keeps both.
 
 ANOTHER PROCESS MAY ROLL THE SAME LOG, as a daemon and its successor do during a
 handover. A writer that finds the other in the middle of a roll goes on with its
 file and tries again later, and one that finds the path already naming another
-file joins that file and rolls nothing. Neither is a failure: each is one INFO
-record, `daemon.dlog.roll_elsewhere`, `store.log.roll_elsewhere`,
+file joins that file and rolls nothing. Neither is a failure, and neither is said
+to be a roll of this process, in a shim's rotation or a retention pass. Each is
+one INFO record, `daemon.dlog.roll_elsewhere`, `store.log.roll_elsewhere`,
 `sidecar.log.roll_elsewhere` or `<runtime>.log.roll_elsewhere`, with the same six
 fields.
+
+A LOG SOMEBODY REMOVED is found when it is next to roll, its path naming nothing.
+Its writer goes on in a fresh file there, and the loss is one ERROR record, a
+`roll_failed` at the step `recreate_removed`.
+
+A failed roll nobody has recorded when its log closes is not lost: a daemon sink
+answers it to whoever let the sink go, which records it in the run log, and any
+other log's close has it in its error. A roll left to another process is then
+dropped, or recorded where it still can be.
 
 A FAILED APPEND IS DIFFERENT. A file that refuses a record stops the store and
 the sidecar, whose last words on the terminal name any failed roll not yet
