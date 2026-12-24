@@ -435,9 +435,21 @@ func (t *Tailer) Context() *Context { return t.ctx }
 // it before it has a tailer — and a second, privately-computed spelling of the
 // same thing is exactly how a cursor stops matching the file it belongs to.
 func Identity(path string) (string, error) {
+	fileID, _, err := Examine(path)
+	return fileID, err
+}
+
+// Examine answers a path's identity (Identity) and the stat it was read from,
+// for a caller that also needs the file's size or mtime and must not pair one
+// file's identity with another's size.
+func Examine(path string) (string, os.FileInfo, error) {
 	fi, err := os.Stat(path)
 	if err != nil {
-		return "", fmt.Errorf("tail: reading the identity of %s: %w", path, err)
+		return "", nil, fmt.Errorf("tail: reading the identity of %s: %w", path, err)
 	}
-	return statID(path, fi)
+	fileID, err := statID(path, fi)
+	if err != nil {
+		return "", nil, err
+	}
+	return fileID, fi, nil
 }

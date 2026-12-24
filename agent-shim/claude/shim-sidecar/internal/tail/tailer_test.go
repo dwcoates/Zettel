@@ -3,7 +3,9 @@ package tail
 import (
 	"bytes"
 	"encoding/json"
+	"errors"
 	"io"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"strings"
@@ -841,5 +843,38 @@ func TestWhatATailerReadsIsCounted(t *testing.T) {
 	// Assert
 	if want := len(prefix) + len(rest); got != want {
 		t.Fatalf("%d byte(s) counted, want the prefix's and the frame's %d", got, want)
+	}
+}
+
+func TestExamineAnswersTheIdentityAndTheStatOfOneFile(t *testing.T) {
+	// Arrange.
+	path := filepath.Join(t.TempDir(), "file")
+	if err := os.WriteFile(path, []byte("12345"), 0o644); err != nil {
+		t.Fatalf("writing %s: %v", path, err)
+	}
+	want, err := Identity(path)
+	if err != nil {
+		t.Fatalf("Identity: %v", err)
+	}
+
+	// Act.
+	fileID, info, err := Examine(path)
+
+	// Assert.
+	if err != nil || fileID != want || info.Size() != 5 {
+		t.Fatalf("Examine = (%q, %v, %v), want %q and 5 bytes", fileID, info, err, want)
+	}
+}
+
+func TestExamineOfAMissingFileSaysItDoesNotExist(t *testing.T) {
+	// Arrange.
+	path := filepath.Join(t.TempDir(), "missing")
+
+	// Act.
+	_, _, err := Examine(path)
+
+	// Assert.
+	if !errors.Is(err, fs.ErrNotExist) {
+		t.Fatalf("Examine of a missing file = %v, want fs.ErrNotExist", err)
 	}
 }
