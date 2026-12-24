@@ -4,12 +4,14 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"io"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
 	"time"
 
+	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/envc"
 	"zettel/daemon/internal/vendorcall"
 )
@@ -57,10 +59,18 @@ type recorded struct {
 func scripted(t *testing.T, guard envc.VendorGuard, bin, out string, runErr error) (*Client, *recorded) {
 	t.Helper()
 	seen := &recorded{}
-	c := New(guard, bin, discardSpend)
-	c.exec = func(_ context.Context, execBin string, args, env []string, stdin string) (string, error) {
-		seen.Bin, seen.Args, seen.Env, seen.Stdin = execBin, args, env, stdin
-		return out, runErr
+	c := New(guard, bin, discardSpend, dlog.NewTestLogger())
+	c.exec = func(_ context.Context, call execCall) error {
+		stdin, err := io.ReadAll(call.stdin)
+		if err != nil {
+			t.Errorf("read the run's stdin: %v", err)
+		}
+		seen.Bin, seen.Args, seen.Env, seen.Stdin = call.bin, call.args, call.env, string(stdin)
+		call.started()
+		for _, line := range strings.Split(strings.TrimSuffix(out, "\n"), "\n") {
+			call.line(line)
+		}
+		return runErr
 	}
 	return c, seen
 }
@@ -70,7 +80,7 @@ func TestRunRefusesARequestWithNoSite(t *testing.T) {
 	c, _ := scripted(t, permissiveGuard(t), "fake-claude", okStream, nil)
 
 	// Act.
-	_, err := c.Run(context.Background(), Request{Kind: KindInference, Prompt: "q"})
+	_, err := c.Run(context.Background(), Request{Kind: KindInference, Prompt: "q", Timeout: time.Minute})
 
 	// Assert.
 	if err == nil {
@@ -84,7 +94,7 @@ func TestRunRefusesWhenTheGuardForbidsTheSite(t *testing.T) {
 	c, seen := scripted(t, forbiddingGuard(t), DefaultBin, okStream, nil)
 
 	// Act.
-	_, err := c.Run(context.Background(), Request{Kind: KindInference, Site: "workspace_naming", Prompt: "q"})
+	_, err := c.Run(context.Background(), Request{Kind: KindInference, Site: "workspace_naming", Prompt: "q", Timeout: time.Minute})
 
 	// Assert.
 	var hErr *Error
@@ -104,7 +114,7 @@ func TestRunPermitsAnExplicitBinaryUnderTheGuard(t *testing.T) {
 	c, seen := scripted(t, forbiddingGuard(t), "/tmp/fake-claude", okStream, nil)
 
 	// Act.
-	if _, err := c.Run(context.Background(), Request{Kind: KindInference, Site: "workspace_naming", Prompt: "q"}); err != nil {
+	if _, err := c.Run(context.Background(), Request{Kind: KindInference, Site: "workspace_naming", Prompt: "q", Timeout: time.Minute}); err != nil {
 		t.Fatalf("Run() error = %v, want nil", err)
 	}
 
@@ -120,7 +130,7 @@ func TestRunRefusesWithNoBinaryConfigured(t *testing.T) {
 	c.bin = ""
 
 	// Act.
-	_, err := c.Run(context.Background(), Request{Kind: KindInference, Site: "workspace_naming", Prompt: "q"})
+	_, err := c.Run(context.Background(), Request{Kind: KindInference, Site: "workspace_naming", Prompt: "q", Timeout: time.Minute})
 
 	// Assert.
 	var hErr *Error
@@ -137,7 +147,7 @@ func TestRunAnswersWithTheResultsTextVerbatim(t *testing.T) {
 	c, _ := scripted(t, permissiveGuard(t), "fake-claude", `{"type":"system","subtype":"init"}`+"\n"+`{"type":"result","result":"ROUTE_HOLD\n"}`+"\n", nil)
 
 	// Act.
-	got, err := c.Run(context.Background(), Request{Kind: KindInference, Site: "classifier", Prompt: "q"})
+	got, err := c.Run(context.Background(), Request{Kind: KindInference, Site: "classifier", Prompt: "q", Timeout: time.Minute})
 
 	// Assert.
 	if err != nil {
@@ -153,7 +163,7 @@ func TestRunRefusesAStreamThatCarriesNoResult(t *testing.T) {
 	c, _ := scripted(t, permissiveGuard(t), "fake-claude", `{"type":"system","subtype":"init"}`, nil)
 
 	// Act.
-	_, err := c.Run(context.Background(), Request{Kind: KindInference, Site: "classifier", Prompt: "q"})
+	_, err := c.Run(context.Background(), Request{Kind: KindInference, Site: "classifier", Prompt: "q", Timeout: time.Minute})
 
 	// Assert.
 	var hErr *Error
@@ -167,7 +177,7 @@ func TestRunReadsTheResultOutOfAJSONEnvelope(t *testing.T) {
 	c, _ := scripted(t, permissiveGuard(t), "fake-claude", `{"type":"result","result":"flaky-login-test"}`, nil)
 
 	// Act.
-	got, err := c.Run(context.Background(), Request{Kind: KindInference, Site: "workspace_naming", Prompt: "q"})
+	got, err := c.Run(context.Background(), Request{Kind: KindInference, Site: "workspace_naming", Prompt: "q", Timeout: time.Minute})
 
 	// Assert.
 	if err != nil {
@@ -183,7 +193,7 @@ func TestRunRefusesAnUnparseableEnvelope(t *testing.T) {
 	c, _ := scripted(t, permissiveGuard(t), "fake-claude", "not json at all", nil)
 
 	// Act.
-	_, err := c.Run(context.Background(), Request{Kind: KindInference, Site: "workspace_naming", Prompt: "q"})
+	_, err := c.Run(context.Background(), Request{Kind: KindInference, Site: "workspace_naming", Prompt: "q", Timeout: time.Minute})
 
 	// Assert.
 	var hErr *Error
@@ -198,7 +208,7 @@ func TestRunRefusesAnEnvelopeThatReportsItsOwnError(t *testing.T) {
 		`{"type":"result","subtype":"error_during_execution","is_error":true,"result":"credit balance too low"}`, nil)
 
 	// Act.
-	_, err := c.Run(context.Background(), Request{Kind: KindInference, Site: "workspace_naming", Prompt: "q"})
+	_, err := c.Run(context.Background(), Request{Kind: KindInference, Site: "workspace_naming", Prompt: "q", Timeout: time.Minute})
 
 	// Assert.
 	var hErr *Error
@@ -248,7 +258,7 @@ func TestRunReportsAnExitFailureAsAnExitStatus(t *testing.T) {
 	c, _ := scripted(t, permissiveGuard(t), "fake-claude", "", errors.New("exit status 3"))
 
 	// Act.
-	_, err := c.Run(context.Background(), Request{Kind: KindInference, Site: "classifier", Prompt: "q"})
+	_, err := c.Run(context.Background(), Request{Kind: KindInference, Site: "classifier", Prompt: "q", Timeout: time.Minute})
 
 	// Assert.
 	var hErr *Error
@@ -295,7 +305,7 @@ func TestRunCarriesWhatAFailedRunSaidOnStdout(t *testing.T) {
 			c, _ := scripted(t, permissiveGuard(t), "fake-claude", tt.stdout, errors.New("exit status 1"))
 
 			// Act.
-			_, err := c.Run(context.Background(), Request{Kind: KindInference, Site: "workspace_naming", Prompt: "q"})
+			_, err := c.Run(context.Background(), Request{Kind: KindInference, Site: "workspace_naming", Prompt: "q", Timeout: time.Minute})
 
 			// Assert.
 			var hErr *Error
@@ -315,9 +325,9 @@ func TestRunCarriesWhatAFailedRunSaidOnStdout(t *testing.T) {
 func TestRunReportsAnExpiredDeadlineAsATimeout(t *testing.T) {
 	// Arrange: an exec seam that outlives the request's own deadline.
 	c, _ := scripted(t, permissiveGuard(t), "fake-claude", "", nil)
-	c.exec = func(ctx context.Context, _ string, _, _ []string, _ string) (string, error) {
+	c.exec = func(ctx context.Context, _ execCall) error {
 		<-ctx.Done()
-		return "", errors.New("signal: killed")
+		return errors.New("signal: killed")
 	}
 
 	// Act.
@@ -343,25 +353,25 @@ func TestRunComposesTheExactArgv(t *testing.T) {
 	}{
 		{
 			name: "a run with a model",
-			req:  Request{Kind: KindInference, Site: "workspace_naming", Model: ModelHaiku, Prompt: "q"},
+			req:  Request{Kind: KindInference, Site: "workspace_naming", Model: ModelHaiku, Prompt: "q", Timeout: time.Minute},
 			out:  okStream,
 			want: "-p --output-format stream-json --verbose --model " + ModelHaiku + " --tools  --system-prompt  " + wantPinned,
 		},
 		{
 			name: "a run with no model omits the model flag",
-			req:  Request{Kind: KindInference, Site: "classifier", Prompt: "q"},
+			req:  Request{Kind: KindInference, Site: "classifier", Prompt: "q", Timeout: time.Minute},
 			out:  okStream,
 			want: "-p --output-format stream-json --verbose --tools  --system-prompt  " + wantPinned,
 		},
 		{
 			name: "a run with tools makes exactly those available and approved",
-			req:  Request{Kind: KindToolCalls, Site: "news_digest_ipo", Model: ModelSonnet, Prompt: "q", Tools: []string{"WebSearch", "WebFetch"}},
+			req:  Request{Kind: KindToolCalls, Site: "news_digest_ipo", Model: ModelSonnet, Prompt: "q", Tools: []string{"WebSearch", "WebFetch"}, Timeout: time.Minute},
 			out:  okStream,
 			want: "-p --output-format stream-json --verbose --model " + ModelSonnet + " --tools WebSearch,WebFetch --allowedTools WebSearch,WebFetch " + wantPinned,
 		},
 		{
 			name: "an inference run has no tools and an empty system prompt",
-			req:  Request{Kind: KindInference, Site: "turn_summary", Model: ModelHaiku, Prompt: "q"},
+			req:  Request{Kind: KindInference, Site: "turn_summary", Model: ModelHaiku, Prompt: "q", Timeout: time.Minute},
 			out:  okStream,
 			want: "-p --output-format stream-json --verbose --model " + ModelHaiku + " --tools  --system-prompt  " + wantPinned,
 		},
@@ -392,11 +402,11 @@ func TestRunPinsItsSettingsWhateverTheRequestSays(t *testing.T) {
 		name string
 		req  Request
 	}{
-		{name: "the bare minimum", req: Request{Kind: KindInference, Site: "classifier", Prompt: "q"}},
-		{name: "a model", req: Request{Kind: KindInference, Site: "classifier", Model: "sonnet", Prompt: "q"}},
-		{name: "a config dir", req: Request{Kind: KindInference, Site: "workspace_naming", ConfigDir: "/roots/multi", Prompt: "q"}},
+		{name: "the bare minimum", req: Request{Kind: KindInference, Site: "classifier", Prompt: "q", Timeout: time.Minute}},
+		{name: "a model", req: Request{Kind: KindInference, Site: "classifier", Model: "sonnet", Prompt: "q", Timeout: time.Minute}},
+		{name: "a config dir", req: Request{Kind: KindInference, Site: "workspace_naming", ConfigDir: "/roots/multi", Prompt: "q", Timeout: time.Minute}},
 		{name: "a timeout", req: Request{Kind: KindInference, Site: "title_synth", Timeout: time.Minute, Prompt: "q"}},
-		{name: "tools", req: Request{Kind: KindToolCalls, Site: "news_digest_ipo", Tools: []string{"WebSearch"}, Prompt: "q"}},
+		{name: "tools", req: Request{Kind: KindToolCalls, Site: "news_digest_ipo", Tools: []string{"WebSearch"}, Prompt: "q", Timeout: time.Minute}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -424,10 +434,11 @@ func TestRunPanicsOnARequestWhoseKindIsBroken(t *testing.T) {
 		name string
 		req  Request
 	}{
-		{name: "no kind", req: Request{Site: "classifier", Prompt: "q"}},
-		{name: "an unknown kind", req: Request{Kind: Kind(99), Site: "classifier", Prompt: "q"}},
-		{name: "an inference run naming tools", req: Request{Kind: KindInference, Site: "turn_summary", Tools: []string{"WebSearch"}, Prompt: "q"}},
-		{name: "a tool-calling run naming no tools", req: Request{Kind: KindToolCalls, Site: "news_digest_ipo", Prompt: "q"}},
+		{name: "no kind", req: Request{Site: "classifier", Prompt: "q", Timeout: time.Minute}},
+		{name: "an unknown kind", req: Request{Kind: Kind(99), Site: "classifier", Prompt: "q", Timeout: time.Minute}},
+		{name: "an inference run naming tools", req: Request{Kind: KindInference, Site: "turn_summary", Tools: []string{"WebSearch"}, Prompt: "q", Timeout: time.Minute}},
+		{name: "no timeout", req: Request{Kind: KindInference, Site: "classifier", Prompt: "q", Timeout: 0}},
+		{name: "a tool-calling run naming no tools", req: Request{Kind: KindToolCalls, Site: "news_digest_ipo", Prompt: "q", Timeout: time.Minute}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -486,7 +497,7 @@ func TestRunPutsThePromptOnStdin(t *testing.T) {
 	c, seen := scripted(t, permissiveGuard(t), "fake-claude", okStream, nil)
 
 	// Act.
-	if _, err := c.Run(context.Background(), Request{Kind: KindInference, Site: "classifier", Prompt: "the composed question"}); err != nil {
+	if _, err := c.Run(context.Background(), Request{Kind: KindInference, Site: "classifier", Prompt: "the composed question", Timeout: time.Minute}); err != nil {
 		t.Fatalf("Run() error = %v, want nil", err)
 	}
 
@@ -507,8 +518,7 @@ func TestRunExportsTheConfigDir(t *testing.T) {
 
 	// Act.
 	if _, err := c.Run(context.Background(), Request{
-		Kind: KindInference, Site: "workspace_naming", Prompt: "q", ConfigDir: "/roots/multi",
-	}); err != nil {
+		Kind: KindInference, Site: "workspace_naming", Prompt: "q", ConfigDir: "/roots/multi", Timeout: time.Minute}); err != nil {
 		t.Fatalf("Run() error = %v, want nil", err)
 	}
 
@@ -524,6 +534,16 @@ func TestRunExportsTheConfigDir(t *testing.T) {
 	}
 }
 
+// runCLI runs bin through the production exec site, answering its stdout.
+func runCLI(bin string) (string, error) {
+	var lines []string
+	err := execCLI(context.Background(), execCall{
+		bin: bin, args: []string{"-p"}, env: os.Environ(), stdin: strings.NewReader("q"),
+		started: func() {}, line: func(l string) { lines = append(lines, l) },
+	})
+	return strings.Join(lines, "\n"), err
+}
+
 // TestExecCLIAnswersWithStdout pins the production exec against a scripted
 // executable — never the real `claude`.
 func TestExecCLIAnswersWithStdout(t *testing.T) {
@@ -531,7 +551,7 @@ func TestExecCLIAnswersWithStdout(t *testing.T) {
 	bin := fakeVendor(t, "printf 'flaky-login-test'")
 
 	// Act.
-	got, err := execCLI(context.Background(), bin, []string{"-p"}, os.Environ(), "q")
+	got, err := runCLI(bin)
 
 	// Assert.
 	if err != nil {
@@ -547,7 +567,7 @@ func TestExecCLISurfacesAnAbsentBinary(t *testing.T) {
 	bin := filepath.Join(t.TempDir(), "not-installed")
 
 	// Act.
-	_, err := execCLI(context.Background(), bin, []string{"-p"}, os.Environ(), "q")
+	_, err := runCLI(bin)
 
 	// Assert.
 	if err == nil || !strings.Contains(err.Error(), bin) {
@@ -560,7 +580,7 @@ func TestExecCLIAnswersAFailedRunsStdout(t *testing.T) {
 	bin := fakeVendor(t, "printf '{\"is_error\":true}'\nexit 1")
 
 	// Act.
-	got, err := execCLI(context.Background(), bin, []string{"-p"}, os.Environ(), "q")
+	got, err := runCLI(bin)
 
 	// Assert.
 	if err == nil {
@@ -576,7 +596,7 @@ func TestExecCLISurfacesANonZeroExitWithItsStderr(t *testing.T) {
 	bin := fakeVendor(t, "echo 'credit balance is too low' >&2\nexit 3")
 
 	// Act.
-	_, err := execCLI(context.Background(), bin, []string{"-p"}, os.Environ(), "q")
+	_, err := runCLI(bin)
 
 	// Assert.
 	if err == nil || !strings.Contains(err.Error(), "credit balance is too low") {
@@ -590,10 +610,10 @@ func TestExecCLISurfacesAnOutputThatCannotBeCaptured(t *testing.T) {
 	t.Setenv("TMPDIR", filepath.Join(t.TempDir(), "absent"))
 
 	// Act.
-	_, err := execCLI(context.Background(), bin, []string{"-p"}, os.Environ(), "q")
+	_, err := runCLI(bin)
 
 	// Assert.
-	if err == nil || !strings.Contains(err.Error(), bin) || !strings.Contains(err.Error(), "make the child's stdout file") {
-		t.Fatalf("err = %v, want a refusal naming %q and the stdout file", err, bin)
+	if err == nil || !strings.Contains(err.Error(), bin) || !strings.Contains(err.Error(), "make the child's stderr file") {
+		t.Fatalf("err = %v, want a refusal naming %q and the stderr file", err, bin)
 	}
 }

@@ -458,10 +458,16 @@ type Queue interface {
 ```
 Headless: `headless.Client.Run(ctx, Request) (Response, error)` — the daemon's
 own one-shot vendor run, `claude -p` with the question on STDIN so it never
-rides an argv. Two callers: the classifier (site `classifier`, plain text) and
+rides an argv. Among its callers: the classifier (site `classifier`, plain text) and
 the workspace naming call (site `workspace_naming`, `--model haiku`, the JSON
 envelope). `headless.ResolveBin` never answers empty, which is what the
-classifier's old empty-binary hole was.
+classifier's old empty-binary hole was. The answer is used at the stream's
+result line; the process's exit, status and stderr are collected behind it,
+and a failure there is recorded (`daemon.headless.process`), never answered.
+`headless.Client.Prepare(Request) (Prepared, error)` starts a process ahead of
+its one question (`--input-format stream-json`), waiting on a pipe whose only
+write end the daemon holds, so it exits however the daemon ends.
+`Client.Close` ends and collects every process at the exit.
 
 Classifier: `classifier.Judge(ctx, running, incoming) (Verdict, error)`;
 guarded by `envc.VendorGuard.Check("classifier")`; `-fake` uses the keyword

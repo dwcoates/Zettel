@@ -51,40 +51,71 @@ type call struct {
 	tokens vendorcall.Tokens
 }
 
-// readStream reads a run's stdout: the result envelope, when the stream
-// carried one, and every vendor call it states, each counted once (one per
-// message id, its largest restatement). A line that does not parse is a
-// broken stream, answered as an error with whatever was read before it.
-func readStream(stdout string) (*envelope, []vendorcall.Call, error) {
-	var result *envelope
-	var calls []vendorcall.Call
-	byID := map[string]int{}
-	for n, line := range strings.Split(stdout, "\n") {
-		line = strings.TrimSpace(line)
-		if line == "" {
-			continue
-		}
-		var l streamLine
-		if err := json.Unmarshal([]byte(line), &l); err != nil {
-			return result, calls, fmt.Errorf("stream line %d did not parse: %w", n+1, err)
-		}
-		switch l.Type {
-		case "result":
-			result = &envelope{Result: l.Result, IsError: l.IsError, Subtype: l.Subtype}
-		case "assistant":
-			if l.Message == nil || l.Message.Usage == nil || l.Message.ID == "" || l.Message.Model == syntheticModel {
-				continue
-			}
-			c := vendorcall.Call{Model: l.Message.Model, Tokens: tokensOf(l.Message.Usage)}
-			if i, seen := byID[l.Message.ID]; seen {
-				calls[i] = larger(calls[i], c)
-				continue
-			}
-			byID[l.Message.ID] = len(calls)
-			calls = append(calls, c)
-		}
+// stream is a run's stdout, read line by line as it comes: the result
+// envelope, when the run stated one, and every vendor call it stated, each
+// once (one per message id, its largest restatement). A line that does not
+// parse breaks the stream: what was read before it stands, and nothing after
+// it is read.
+type stream struct {
+	lines int
+	// begun reports that the run may have taken its question: it wrote a line
+	// a process still waiting for one does not. That one writes system lines
+	// other than `init` alone; a line nobody can read may be anything.
+	begun  bool
+	result *envelope
+	calls  []vendorcall.Call
+	byID   map[string]int
+	// told is how many of calls were already handed to the spend sink.
+	told int
+	// err is why the stream broke, nil while it reads.
+	err error
+	// said is everything written, kept for a failure's account.
+	said strings.Builder
+}
+
+// read takes one line.
+func (s *stream) read(line string) {
+	s.said.WriteString(line + "\n")
+	s.lines++
+	line = strings.TrimSpace(line)
+	if line == "" || s.err != nil {
+		return
 	}
-	return result, calls, nil
+	var l streamLine
+	if err := json.Unmarshal([]byte(line), &l); err != nil {
+		s.err = fmt.Errorf("stream line %d did not parse: %w", s.lines, err)
+		s.begun = true
+		return
+	}
+	if l.Type != "system" || l.Subtype == "init" {
+		s.begun = true
+	}
+	switch l.Type {
+	case "result":
+		s.result = &envelope{Result: l.Result, IsError: l.IsError, Subtype: l.Subtype}
+	case "assistant":
+		if l.Message == nil || l.Message.Usage == nil || l.Message.ID == "" || l.Message.Model == syntheticModel {
+			return
+		}
+		c := vendorcall.Call{Model: l.Message.Model, Tokens: tokensOf(l.Message.Usage)}
+		if i, seen := s.byID[l.Message.ID]; seen {
+			s.calls[i] = larger(s.calls[i], c)
+			return
+		}
+		if s.byID == nil {
+			s.byID = map[string]int{}
+		}
+		s.byID[l.Message.ID] = len(s.calls)
+		s.calls = append(s.calls, c)
+	}
+}
+
+// untold answers the calls the spend sink has not been handed, and counts
+// them as handed: each call is answered once, however often it is asked.
+func (s *stream) untold() []vendorcall.Call {
+	calls := s.calls[s.told:]
+	s.told = len(s.calls)
+	return calls
 }
 
 // tokensOf answers a usage's tokens by kind: a write with no tier split is

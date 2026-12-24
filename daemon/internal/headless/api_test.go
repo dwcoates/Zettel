@@ -3,6 +3,8 @@ package headless
 import (
 	"errors"
 	"testing"
+
+	"zettel/daemon/internal/dlog"
 )
 
 func TestResolveBinPrefersTheConfiguredBinary(t *testing.T) {
@@ -99,7 +101,7 @@ func TestNewResolvesTheBinary(t *testing.T) {
 	t.Setenv(EnvClaudeBin, "/from/env")
 
 	// Act.
-	c := New(permissiveGuard(t), "", discardSpend)
+	c := New(permissiveGuard(t), "", discardSpend, dlog.NewTestLogger())
 
 	// Assert.
 	if c.Bin() != "/from/env" {

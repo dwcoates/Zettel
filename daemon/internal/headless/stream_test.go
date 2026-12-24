@@ -5,7 +5,9 @@ import (
 	"errors"
 	"path/filepath"
 	"testing"
+	"time"
 
+	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/vendorcall"
 )
 
@@ -42,7 +44,7 @@ func TestARunsCallsAreCountedOncePerMessage(t *testing.T) {
 		okStream
 	c, sink := scriptedSpend(t, out, nil)
 	// Act
-	if _, err := c.Run(context.Background(), Request{Kind: KindInference, Site: "classifier", ConfigDir: "/roots/multi", Prompt: "q"}); err != nil {
+	if _, err := c.Run(context.Background(), Request{Kind: KindInference, Site: "classifier", ConfigDir: "/roots/multi", Prompt: "q", Timeout: time.Minute}); err != nil {
 		t.Fatalf("Run: %v", err)
 	}
 	// Assert
@@ -61,7 +63,7 @@ func TestARunsEachMessageIsItsOwnCall(t *testing.T) {
 	out := assistantLine("m1", "claude-sonnet-5-5", coldUsage) + assistantLine("m2", "claude-sonnet-5-5", coldUsage) + okStream
 	c, sink := scriptedSpend(t, out, nil)
 	// Act
-	if _, err := c.Run(context.Background(), Request{Kind: KindToolCalls, Site: "news_digest_ipo", Tools: []string{"WebSearch"}, Prompt: "q"}); err != nil {
+	if _, err := c.Run(context.Background(), Request{Kind: KindToolCalls, Site: "news_digest_ipo", Tools: []string{"WebSearch"}, Prompt: "q", Timeout: time.Minute}); err != nil {
 		t.Fatalf("Run: %v", err)
 	}
 	// Assert
@@ -75,7 +77,7 @@ func TestAFailedRunsCallsAreCountedToo(t *testing.T) {
 	out := assistantLine("m1", "claude-haiku-5-5", coldUsage) + `{"type":"result","subtype":"error_during_execution","is_error":true,"result":"overloaded"}`
 	c, sink := scriptedSpend(t, out, errors.New("exit status 1"))
 	// Act
-	_, err := c.Run(context.Background(), Request{Kind: KindInference, Site: "classifier", Prompt: "q"})
+	_, err := c.Run(context.Background(), Request{Kind: KindInference, Site: "classifier", Prompt: "q", Timeout: time.Minute})
 	// Assert
 	if err == nil || len(sink.entries) != 1 {
 		t.Fatalf("Run = %v and spend told %d times; want the failure and its call counted", err, len(sink.entries))
@@ -95,7 +97,7 @@ func TestARunStatingNoCallTellsNoSpend(t *testing.T) {
 			// Arrange
 			c, sink := scriptedSpend(t, tt.out, nil)
 			// Act
-			if _, err := c.Run(context.Background(), Request{Kind: KindInference, Site: "classifier", Prompt: "q"}); err != nil {
+			if _, err := c.Run(context.Background(), Request{Kind: KindInference, Site: "classifier", Prompt: "q", Timeout: time.Minute}); err != nil {
 				t.Fatalf("Run: %v", err)
 			}
 			// Assert
@@ -137,5 +139,5 @@ func TestNewPanicsWithNoSpendSink(t *testing.T) {
 			t.Fatal("New with no spend sink did not panic")
 		}
 	}()
-	New(permissiveGuard(t), "fake-claude", nil)
+	New(permissiveGuard(t), "fake-claude", nil, dlog.NewTestLogger())
 }

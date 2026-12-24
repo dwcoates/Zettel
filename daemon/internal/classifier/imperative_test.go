@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 
+	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/vendorcall"
 
 	"zettel/daemon/internal/headless"
@@ -55,7 +56,7 @@ var imperativeBrief = prompts.Prompt{
 func imperativeJudge(t *testing.T, out string, runErr error, asked *string) *vendorJudge {
 	t.Helper()
 	guard := permissiveGuard(t)
-	j := newVendorJudge(guard, headless.New(guard, "fake-claude", func(string, []vendorcall.Call) {}), "unused")
+	j := newVendorJudge(guard, headless.New(guard, "fake-claude", func(string, []vendorcall.Call) {}, dlog.NewTestLogger()), "unused")
 	j.load = func(string, string) (prompts.Prompt, error) { return imperativeBrief, nil }
 	j.splice = func(_ prompts.Prompt, values map[string]string) (string, error) {
 		return values["token_imperative"] + "|" + values["token_other"] + "|" + values["message"], nil

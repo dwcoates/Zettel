@@ -199,7 +199,7 @@ func build(ctx context.Context, o options, log dlog.Logger) (*newsdigest.Digeste
 		_ = state.Close()
 		return nil, nil, fmt.Errorf("zettel-newsdigest: import the daemon's digest state: %w", err)
 	}
-	runner := headless.New(guard, "", spendRecord(log))
+	runner := headless.New(guard, "", spendRecord(log), log)
 	digest, err := newsdigest.New(newsdigest.Deps{
 		Sources:    sources,
 		Fetcher:    fetcher,
@@ -224,7 +224,10 @@ func build(ctx context.Context, o options, log dlog.Logger) (*newsdigest.Digeste
 		"sources": len(sources), "sources_file": sourcesFile, "vendor_bin": runner.Bin(),
 		"start_delay": windows.StartDelay.String(), "every": windows.Every.String(), "recheck": windows.Recheck.String(),
 	})
-	return digest, func() { _ = state.Close() }, nil
+	return digest, func() {
+		runner.Close()
+		_ = state.Close()
+	}, nil
 }
 
 // spendRecord is the headless runner's spend sink: the service records the

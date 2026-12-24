@@ -251,6 +251,10 @@ type graph struct {
 	// promptqueue.Queue.Drain states: both read and write that client off their
 	// own goroutine.
 	DrainQueue func(bound time.Duration) bool
+	// CloseHeadless ends every headless vendor process still running and
+	// collects it (headless.Client.Close). `run` calls it once everything that
+	// asks one has left, and before the log surfaces close.
+	CloseHeadless func()
 	// DrainStarts is the BOUNDED wait for the session starts that run off a
 	// caller's goroutine -- the register's revival of an announced
 	// workspace's conversation. It ENDS them first and then joins them, and
@@ -447,7 +451,7 @@ func buildGraph(ctx context.Context, p process) (*graph, error) {
 				"config_dir": configDir, "entries": len(entries), "cause": err.Error(),
 			})
 		}
-	})
+	}, log)
 	log.Info(opHeadlessBinary, "resolved the vendor binary for the daemon's headless calls", dlog.Context{
 		"bin":    headlessClient.Bin(),
 		"source": headless.BinSource(""),
@@ -2472,6 +2476,7 @@ func buildGraph(ctx context.Context, p process) (*graph, error) {
 		CloseRosterWrites: rosterDurable.Close,
 		EndSpentSchedule:  drainController.EndSpentSchedule,
 		DrainQueue:        queue.Drain,
+		CloseHeadless:     headlessClient.Close,
 		DrainStarts:       fleet.DrainStarts,
 		DrainLandings:     deployer.DrainLandings,
 		DrainMerges:       mergeOrchestrator.Drain,
