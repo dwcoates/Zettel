@@ -505,11 +505,9 @@ one-shot rpc whose latency is the subject takes a `DefaultTimeout` child of
 
 Per-site overrides get the SAME discipline `HandoverChainTimeout` uses in
 `daemon/integration/harness`: a NAMED constant with a one-line reason,
-never an ad hoc duration at the call site. This suite needs at minimum:
-
-- `AdoptionChainTimeout` (restart/adoption tests chain a SECOND real
-  `zettel` boot onto the same context, exactly the case
-  `HandoverChainTimeout`'s doc comment describes — reuse it).
+never an ad hoc duration at the call site. A restart or adoption step, which
+chains a second real `zettel` boot onto the same context, reuses
+`HandoverChainTimeout` itself.
 
 ### Every external dependency is MOCKED (USER RULING, reverses ruling 4)
 

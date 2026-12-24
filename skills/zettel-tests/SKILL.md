@@ -603,7 +603,7 @@ coverage impact (always none).
 
 22. **One wait bound spent on a sequence of waits.**
     - Evidence (2026-11-24): `TestSubagents/BashDetachedStartAndComplete` took one `w.WaitCtx()` and spent it on six waits in a row; under the gate's load its settle wait ran the 5s bound out (5.001s granted of 6.731s wall, 2.004s waiting for a CPU), though it passes alone and its gate passes took 0.84-2.62s for the whole step. `TestSubagents/DetachedLostWentSilent` and `TestTurns/InterruptAfterTextDelta` chained their waits the same way.
-    - Fix: a wait helper bounds its own wait (`w.WaitCtx()`, or `grantedclock.WithBound` for a named window) and takes no context from its caller, so a step cannot stretch one bound over several waits (`e2e/detachedbash_e2e_test.go`'s `dbAwait*`). `harness.DefaultTimeout`'s doc already says it bounds ONE wait; a longer chain gets its own named, measured bound, as `stack.AdoptionChainTimeout` does.
+    - Fix: a wait helper bounds its own wait (`w.WaitCtx()`, or `grantedclock.WithBound` for a named window) and takes no context from its caller, so a step cannot stretch one bound over several waits (`e2e/detachedbash_e2e_test.go`'s `dbAwait*`). `harness.DefaultTimeout`'s doc already says it bounds ONE wait; a longer chain gets its own named, measured bound, as `harness.HandoverChainTimeout` does.
     - Coverage impact: none; every wait asserts the same event.
 
 23. **A migration fixture rebuilt for every case, one raw connection per statement.**

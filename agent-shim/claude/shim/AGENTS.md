@@ -734,10 +734,11 @@ way a refusal does.
    reconciliation read and the live-work re-announcement. A started turn's
    opening page is `page_only` too, but comes with the prompt's durable write
    (`writeDurableThenRead`, "The store writer"); a `tail_only` one is the empty
-   page at the floor by contract, so the store is not asked. `e2e`'s
-   `TestACompletedTurnAndTeardownLeaveNoWatchTokenOutstanding` is what holds
-   this: it drives a real turn and stop, then reads the store's own shutdown
-   record for `outstanding_tokens=0`.
+   page at the floor by contract, so the store is not asked. Two tests hold
+   this: the store's integration
+   `TestPageOnlyOpenServesThePageAndMintsNoToken`, and the shim's
+   `test/engine/session.test.ts`, whose teardown case reads the book's head
+   with the head-only verb and opens no page.
 5. **A STANDING STREAM MAY END ONLY BECAUSE SOMEBODY ASKED IT TO, AND EVERY
    ENDING IS NAMED.** The store's `WatchAgentSession` has no failure arm and no
    natural end, and its handler returns a CLEAN end of stream when the store is

@@ -761,7 +761,7 @@ func (s *server) WatchSession(ctx context.Context, req *connect.Request[shimv1.W
 			return ctx.Err()
 		case u, ok := <-ch:
 			if !ok {
-				// drop_stream severed the link: end without a terminal, which
+				// dropAll severed the link: end without a terminal, which
 				// the daemon must read as a connectivity failure.
 				return connect.NewError(connect.CodeUnavailable, errors.New("fakeshim: session stream dropped"))
 			}

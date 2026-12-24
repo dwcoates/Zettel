@@ -265,8 +265,6 @@ and the handover is proven in `internal/drain`, `internal/rollout`,
   ERROR, opens a new WatchSession on it and carries the turn to its own end
 
 ### health_clientlog_login_test.go
-- a link severed under a live shim is drawn severed, then closed on its own
-  `link_restored` edge once the shim serves again
 - OpenLogin spawns the pty (a fake `claude` on PATH that prints a marker) and
   WatchLoginTerminal (server stream) replays its scrollback to a late
   subscriber
