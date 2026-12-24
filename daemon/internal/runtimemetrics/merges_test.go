@@ -59,6 +59,11 @@ func TestMergeQueueSeriesAreServed(t *testing.T) {
 		{name: "a stay at the head", observe: func(s *Surface) { s.ObserveMergeHead("zettel", "needed_fixes", 90*time.Second) },
 			want: []string{`zettel_merge_head_seconds_bucket{exit="needed_fixes",repository="zettel",le="120"} 1`,
 				`zettel_merge_head_seconds_bucket{exit="needed_fixes",repository="zettel",le="60"} 0`}},
+		{name: "a queue's redraw", observe: func(s *Surface) { s.ObserveQueueRedraw("zettel", 40*time.Millisecond, 2, 68) },
+			want: []string{`zettel_merge_queue_redraw_seconds_bucket{repository="zettel",le="0.05"} 1`,
+				`zettel_merge_queue_redraw_seconds_bucket{repository="zettel",le="0.025"} 0`,
+				`zettel_merge_queue_redraw_rows_total{outcome="drawn",repository="zettel"} 2`,
+				`zettel_merge_queue_redraw_rows_total{outcome="skipped",repository="zettel"} 68`}},
 		{name: "a queue change", observe: func(s *Surface) { s.CountQueueChange("zettel", "dequeued", "evicted") },
 			want: []string{`zettel_merge_queue_changes_total{cause="evicted",change="dequeued",repository="zettel"} 1`}},
 		{name: "a notice sent to a workspace", observe: func(s *Surface) { s.ObserveNotice("workspace-sibling-notice", 100) },
@@ -118,6 +123,7 @@ func TestTheOffSurfaceTimesNoMerge(t *testing.T) {
 	s.CountRaceFinding("zettel", "new")
 	s.CountQueueChange("zettel", "enqueued", "")
 	s.ObserveMergeHead("zettel", "landed", time.Second)
+	s.ObserveQueueRedraw("zettel", time.Second, 1, 1)
 	s.ObserveNotice("agent_sent", 1)
 	s.CountSuppressedNotice("workspace-child-notice")
 	s.ObserveLeadActivity("landing", "landed", time.Second)
@@ -167,6 +173,10 @@ func TestTwoRepositoriesMergesLandInSeparateSeries(t *testing.T) {
 		{name: "a stay at the head", observe: func(s *Surface, r string) { s.ObserveMergeHead(r, "landed", time.Second) },
 			series: func(r string) string {
 				return `zettel_merge_head_seconds_count{exit="landed",repository="` + r + `"} 1`
+			}},
+		{name: "a queue's redraw", observe: func(s *Surface, r string) { s.ObserveQueueRedraw(r, time.Second, 3, 0) },
+			series: func(r string) string {
+				return `zettel_merge_queue_redraw_seconds_count{repository="` + r + `"} 1`
 			}},
 		{name: "a queue change", observe: func(s *Surface, r string) { s.CountQueueChange(r, "enqueued", "") },
 			series: func(r string) string {
