@@ -97,6 +97,9 @@ func gitDirs(dir string) (own, common string, err error) {
 			return "", "", err
 		}
 	}
+	if own, err = filepath.EvalSymlinks(gitDir); err != nil {
+		return "", "", fmt.Errorf("the git dir %s cannot be canonicalized: %w", gitDir, err)
+	}
 	named, err := commonDirOf(gitDir)
 	if err != nil {
 		return "", "", err
@@ -112,9 +115,6 @@ func gitDirs(dir string) (own, common string, err error) {
 	}
 	if err := checkFormat(common); err != nil {
 		return "", "", err
-	}
-	if own, err = filepath.EvalSymlinks(gitDir); err != nil {
-		return "", "", fmt.Errorf("the git dir %s cannot be canonicalized: %w", gitDir, err)
 	}
 	return filepath.Clean(own), filepath.Clean(common), nil
 }

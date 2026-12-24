@@ -258,13 +258,13 @@ func TestCommonDirLeavesToGitWhatTheLayoutDoesNotSettle(t *testing.T) {
 		}), want: "cannot be read"},
 		{name: "a .git file with no gitdir line", arrange: inLinked(func(t *testing.T, linked, _ string) { write(t, linked+"/.git", "nonsense\n") }), want: "names no gitdir"},
 		{name: "a .git file with an empty gitdir", arrange: inLinked(func(t *testing.T, linked, _ string) { write(t, linked+"/.git", "gitdir: \n") }), want: "names no gitdir"},
-		{name: "a gitdir that is gone", arrange: inLinked(func(t *testing.T, _, admin string) { remove(t, admin) }), want: "cannot be canonicalized"},
+		{name: "a gitdir that is gone", arrange: inLinked(func(t *testing.T, _, admin string) { remove(t, admin) }), want: "the git dir"},
 		{name: "an empty commondir", arrange: inLinked(func(t *testing.T, _, admin string) { write(t, admin+"/commondir", "\n") }), want: "names nothing"},
 		{name: "an unreadable commondir", arrange: inLinked(func(t *testing.T, _, admin string) {
 			remove(t, admin+"/commondir")
 			write(t, admin+"/commondir/file", "")
 		}), want: "the commondir of"},
-		{name: "a commondir that leads nowhere", arrange: inLinked(func(t *testing.T, _, admin string) { write(t, admin+"/commondir", "../../gone\n") }), want: "cannot be canonicalized"},
+		{name: "a commondir that leads nowhere", arrange: inLinked(func(t *testing.T, _, admin string) { write(t, admin+"/commondir", "../../gone\n") }), want: "the common dir"},
 		{name: "a linked worktree with no HEAD of its own", arrange: inLinked(func(t *testing.T, _, admin string) { remove(t, admin+"/HEAD") }), want: "no readable HEAD"},
 		{name: "a git directory with no HEAD", arrange: inMain(func(t *testing.T, gitDir string) { remove(t, gitDir+"/HEAD") }), want: "no readable HEAD"},
 		{name: "a HEAD naming no ref", arrange: inMain(func(t *testing.T, gitDir string) { write(t, gitDir+"/HEAD", "ref: heads/main\n") }), want: "names no ref and no commit"},

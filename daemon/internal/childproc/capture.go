@@ -120,13 +120,21 @@ func InputFile(content string) (*os.File, error) {
 	if err != nil {
 		return nil, err
 	}
-	if _, err := f.WriteString(content); err != nil {
-		return nil, errors.Join(fmt.Errorf("childproc: write the child's stdin file: %w", err), f.Close())
-	}
-	if _, err := f.Seek(0, io.SeekStart); err != nil {
-		return nil, errors.Join(fmt.Errorf("childproc: rewind the child's stdin file: %w", err), f.Close())
+	if err := fillInput(f, content); err != nil {
+		return nil, errors.Join(err, f.Close())
 	}
 	return f, nil
+}
+
+// fillInput writes CONTENT to F and leaves it to be read from its start.
+func fillInput(f *os.File, content string) error {
+	if _, err := f.WriteString(content); err != nil {
+		return fmt.Errorf("childproc: write the child's stdin file: %w", err)
+	}
+	if _, err := f.Seek(0, io.SeekStart); err != nil {
+		return fmt.Errorf("childproc: rewind the child's stdin file: %w", err)
+	}
+	return nil
 }
 
 // unlinkedFile makes a temporary file and removes its name at once, leaving
