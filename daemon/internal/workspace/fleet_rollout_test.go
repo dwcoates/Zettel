@@ -1834,6 +1834,25 @@ func TestAnInstallWhoseOpenTurnsCannotBeReadHoldsNothing(t *testing.T) {
 	}
 }
 
+// TestAnInstallOverACorruptSessionRowIsRefused pins the corrupt-refuses-load
+// ruling for a boot's adoption: a sessions row that will not decode is
+// returned to the boot, which fails on it, and is never read as no row.
+func TestAnInstallOverACorruptSessionRowIsRefused(t *testing.T) {
+	// Arrange.
+	f := newFleetFixture(t)
+	ws := f.workspace("w1")
+	f.db.sessionErr = &wsm.DecodeError{Table: "sessions", Row: string(ws.ID), Field: "shim_pid", Err: errors.New("-1 is not positive")}
+
+	// Act.
+	err := f.fleet.Install(context.Background(), ws.ID, f.client)
+
+	// Assert.
+	var corrupt *wsm.DecodeError
+	if !errors.As(err, &corrupt) || corrupt.Field != "shim_pid" {
+		t.Fatalf("Install() = %v, want the corrupt shim_pid named", err)
+	}
+}
+
 // TestABringUpHandsTheWatcherNoTurnsOpenAtAttach pins the snapshot's scope to
 // an ADOPTION. A bring-up's own StartSession answers for a session this daemon
 // is starting, and a turn row already written for it (a created workspace's

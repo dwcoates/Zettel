@@ -10,6 +10,7 @@ import (
 	"reflect"
 	"slices"
 	"strings"
+	"sync/atomic"
 	"syscall"
 	"testing"
 	"time"
@@ -354,6 +355,45 @@ func TestAdoptIsReadyOnAnUnhealthyDiagnosticsArm(t *testing.T) {
 		t.Cleanup(r.c.Detach)
 	case <-time.After(bringUpAnswerBound):
 		t.Fatal("Adopt() did not return on the unhealthy diagnostics answer")
+	}
+}
+
+// TestAdoptOfAnUnreachableSurvivorEndsWithItsContext covers the survivor whose
+// socket path is gone while its process still holds the workspace lock: the
+// dial can never succeed and no death is witnessed, so the caller's bound is
+// the only thing that ends the adoption.
+func TestAdoptOfAnUnreachableSurvivorEndsWithItsContext(t *testing.T) {
+	// Arrange: a held lock, and nothing at the socket path. The context ends
+	// once the adoption has dialed, failed and asked for the lock again.
+	dir := shortDir(t)
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	var asked atomic.Int32
+	sup, surfaces := newSupervisorLogging(t, WithLockProbe(func(string) (bool, error) {
+		if asked.Add(1) == 2 {
+			cancel()
+		}
+		return false, nil
+	}))
+	done := make(chan error, 1)
+
+	// Act.
+	go func() {
+		_, err := sup.Adopt(ctx, ids.WorkspaceID("ws-1"), dir, filepath.Join(dir, "gone.sock"))
+		done <- err
+	}()
+
+	// Assert.
+	select {
+	case err := <-done:
+		if !errors.Is(err, context.Canceled) {
+			t.Fatalf("Adopt() error = %v, want the ended context", err)
+		}
+	case <-time.After(bringUpAnswerBound):
+		t.Fatal("Adopt() was still dialing after its context ended")
+	}
+	if !hasRecordAt(surfaces.log, "error", "daemon.shimclient.adopt") {
+		t.Fatal("the failed adoption left no ERROR record")
 	}
 }
 

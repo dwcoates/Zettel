@@ -1,7 +1,6 @@
 package harness
 
 import (
-	"context"
 	"testing"
 	"time"
 
@@ -134,32 +133,6 @@ func TestPendingPushMatching(t *testing.T) {
 	}
 }
 
-func TestBootWifiStanding(t *testing.T) {
-	tests := []struct {
-		name string
-		push *zettelv1.WatchDaemonResponse
-		want bool
-	}{
-		{name: "a push that is no standing is not it", push: &zettelv1.WatchDaemonResponse{}, want: false},
-		{name: "a standing with the lid unheard is not it", push: wifiPush(&zettelv1.PersistentWifiState{}), want: false},
-		{name: "a standing with the lid heard closed is not it", push: wifiPush(&zettelv1.PersistentWifiState{
-			Lid: &zettelv1.PersistentWifiState_LidClosed{LidClosed: &zettelv1.PersistentWifiLidClosed{}},
-		}), want: false},
-		{name: "a standing with the lid heard open is it", push: wifiPush(lidOpenStanding()), want: true},
-	}
-	for _, tc := range tests {
-		t.Run(tc.name, func(t *testing.T) {
-			// Act
-			got := BootWifiStanding(tc.push)
-
-			// Assert
-			if got != tc.want {
-				t.Fatalf("BootWifiStanding(%v) = %t, want %t", tc.push, got, tc.want)
-			}
-		})
-	}
-}
-
 func TestTopbarBootWifiStanding(t *testing.T) {
 	tests := []struct {
 		name string
@@ -186,29 +159,6 @@ func TestTopbarBootWifiStanding(t *testing.T) {
 			}
 		})
 	}
-}
-
-func TestAwaitBootWifiStandingPassesOverTheStandingWithTheLidUnheard(t *testing.T) {
-	// Arrange: the stream is told the boot's first read, then the lid's.
-	ch := make(chan *zettelv1.WatchDaemonResponse, 2)
-	ch <- wifiPush(&zettelv1.PersistentWifiState{})
-	ch <- wifiPush(lidOpenStanding())
-	s := &Stream[*zettelv1.WatchDaemonResponse]{C: ch, t: t, cancel: func() {}}
-
-	// Act
-	got := AwaitBootWifiStanding(t, context.Background(), s)
-
-	// Assert
-	if got.GetLidOpen() == nil {
-		t.Fatalf("AwaitBootWifiStanding = %v, want the standing with the lid heard open", got)
-	}
-	if len(ch) != 0 {
-		t.Fatalf("pushes left unread = %d, want none: the wait took the settled standing", len(ch))
-	}
-}
-
-func wifiPush(s *zettelv1.PersistentWifiState) *zettelv1.WatchDaemonResponse {
-	return &zettelv1.WatchDaemonResponse{Push: &zettelv1.WatchDaemonResponse_PersistentWifi{PersistentWifi: s}}
 }
 
 func lidOpenStanding() *zettelv1.PersistentWifiState {

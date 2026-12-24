@@ -480,11 +480,6 @@ func TestEveryDiagnosticsPushRecordNamesItsWorkspace(t *testing.T) {
 	}
 }
 
-// TestOnLinkFaultLevelsAForgottenWorkspaceAtDebug is the outermost layer of the
-// shim-death cascade. This sink outlives the registry row, so a shim dying
-// after its workspace was forgotten reaches it about a workspace nothing can
-// carry a fault for -- three ERRORs deep, once per death, for a condition with
-// nothing to remediate.
 // TestALinkFaultRecordsTheShimsExitCode pins the evidence the SessionHealth
 // answer reads its exit code from: a death carries the code the watcher
 // decoded, and a severing carries none.
@@ -522,6 +517,11 @@ func TestALinkFaultRecordsTheShimsExitCode(t *testing.T) {
 	}
 }
 
+// TestOnLinkFaultLevelsAForgottenWorkspaceAtDebug is the outermost layer of the
+// shim-death cascade. This sink outlives the registry row, so a shim dying
+// after its workspace was forgotten reaches it about a workspace nothing can
+// carry a fault for -- three ERRORs deep, once per death, for a condition with
+// nothing to remediate.
 func TestOnLinkFaultLevelsAForgottenWorkspaceAtDebug(t *testing.T) {
 	tests := []struct {
 		name      string

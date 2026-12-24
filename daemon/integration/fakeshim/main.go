@@ -440,14 +440,6 @@ func (p *process) apply(line []byte) Reply {
 	case OpPushSessionUpdate:
 		return p.pushSessionUpdate(payload)
 
-	case OpPushSessionUpdateWhenSubscribed:
-		ctx, cancel := commandContext(cmd)
-		defer cancel()
-		if err := p.srv.sessions.awaitSubscriber(ctx); err != nil {
-			return Reply{Error: fmt.Sprintf("fakeshim: no WatchSession stream subscribed to receive the push: %v", err)}
-		}
-		return p.pushSessionUpdate(payload)
-
 	case OpPushAgentFrame:
 		f := &conversationv1.AgentFrame{}
 		if err := proto.Unmarshal(payload, f); err != nil {
@@ -487,14 +479,6 @@ func (p *process) apply(line []byte) Reply {
 			return Reply{Error: fmt.Sprintf("fakeshim: decode agent frame: %v", err)}
 		}
 		p.srv.book.record(agentFrame{agent: cmd.Agent, frame: f, turn: cmd.Turn, placeMs: cmd.PlaceMs})
-		return Reply{OK: true}
-
-	case OpEndTurnUnwatched:
-		f := &conversationv1.AgentFrame{}
-		if err := proto.Unmarshal(payload, f); err != nil {
-			return Reply{Error: fmt.Sprintf("fakeshim: decode agent frame: %v", err)}
-		}
-		p.srv.endTurnUnwatched(agentFrame{agent: cmd.Agent, frame: f, turn: cmd.Turn, placeMs: cmd.PlaceMs})
 		return Reply{OK: true}
 
 	case OpFileUserPrompt:

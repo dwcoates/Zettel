@@ -1159,14 +1159,19 @@ func TestAWorkspaceSinkTargetLivesUnderTheStateRootsLogsDirectory(t *testing.T) 
 	if _, err := s.Workspace(dir); err != nil {
 		t.Fatalf("Workspace: %v", err)
 	}
+	if _, err := s.ShimSink(dir); err != nil {
+		t.Fatalf("ShimSink: %v", err)
+	}
 
 	// Assert.
-	target, err := os.Readlink(filepath.Join(dir, ".claude", "emacs", "daemon.log"))
-	if err != nil {
-		t.Fatalf("readlink the canonical daemon.log: %v", err)
-	}
-	if filepath.Dir(target) != logsDir {
-		t.Fatalf("daemon.log target = %q, want it under the state root's %q", target, logsDir)
+	for _, name := range []string{"daemon.log", "shim.log"} {
+		target, err := os.Readlink(filepath.Join(dir, ".claude", "emacs", name))
+		if err != nil {
+			t.Fatalf("readlink the canonical %s: %v", name, err)
+		}
+		if filepath.Dir(target) != logsDir {
+			t.Fatalf("%s target = %q, want it under the state root's %q", name, target, logsDir)
+		}
 	}
 }
 
@@ -2594,6 +2599,9 @@ func TestClientLogPersistsTheClientsSiteAndTemplate(t *testing.T) {
 		if rec["operation"] == "webapp.test.sited" {
 			if rec["site"] != "0123456789ab" || rec["template"] != "drew {rows} rows" || rec["message"] != "drew 3 rows" {
 				t.Fatalf("record = %v, want the client's site, template and rendered message as sent", rec)
+			}
+			if fields, _ := rec["context"].(map[string]any); fields["rows"] != float64(3) {
+				t.Fatalf("record context = %v, want the client's rows as sent", rec["context"])
 			}
 			return
 		}

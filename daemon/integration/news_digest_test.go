@@ -54,7 +54,7 @@ func newsDigestEnv(t *testing.T) []string {
 	script := "#!/bin/sh\ncat > /dev/null\ncase \"$*\" in\n*WebSearch*) " + envelope(newsDigestIpoAnswer) + " ;;\n*) " + envelope(newsDigestAnswer) + " ;;\nesac\n"
 	return []string{
 		"ZETTEL_NEWS_DIGEST_SOURCES=" + sources,
-		scriptedClaudeEnv(t, script),
+		harness.ScriptedClaudeEnv(t, script),
 	}
 }
 

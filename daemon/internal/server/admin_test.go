@@ -11,6 +11,7 @@ import (
 
 	"connectrpc.com/connect"
 	"google.golang.org/protobuf/proto"
+	"google.golang.org/protobuf/types/known/structpb"
 
 	workspacev1 "zettel/proto/workspace/v1"
 	zettelv1 "zettel/proto/zettel/v1"
@@ -758,10 +759,15 @@ func TestClientLogKeepsTheClientsLevel(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			// Arrange.
 			h := newHarness(t)
+			sent, err := structpb.NewStruct(map[string]any{"pane": "composer"})
+			if err != nil {
+				t.Fatal(err)
+			}
 			record := &zettelv1.ClientLogRecord{
 				Site: "0123456789ab", Template: "a test record",
 				Operation: "webapp.render.slow",
 				Message:   "a render took too long",
+				Context:   sent,
 			}
 			tc.level(record)
 
@@ -781,6 +787,9 @@ func TestClientLogKeepsTheClientsLevel(t *testing.T) {
 			got := h.Surfaces.clientRecords[0]
 			if got.Level != tc.want || got.Operation != "webapp.render.slow" || got.ClientKind != dlog.RuntimeWebapp {
 				t.Fatalf("record = %+v, want a webapp record of webapp.render.slow at %s", got, tc.want)
+			}
+			if got.Message != "a render took too long" || got.Context["pane"] != "composer" {
+				t.Fatalf("record = %+v, want the client's own message and context", got)
 			}
 		})
 	}

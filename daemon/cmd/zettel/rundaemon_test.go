@@ -10,6 +10,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"zettel/daemon/internal/daemonaddr"
 	"zettel/daemon/internal/dlog"
@@ -127,28 +128,92 @@ func TestRunDaemonAnswersAFailedBootsStatus(t *testing.T) {
 	}
 }
 
-// TestRunDaemonAnswersAnOrderlyExitsStatus pins that a daemon told to leave
-// exits 0 and says nothing on stderr.
-func TestRunDaemonAnswersAnOrderlyExitsStatus(t *testing.T) {
-	// Arrange
-	bootEnvironment(t)
-	ctx, leave := context.WithCancel(context.Background())
-	defer leave()
-	th := servingHooks(&answeringSequence{})
-	th.hooks.Serve = func(ctx context.Context, _ net.Listener, _ http.Handler, _ serveExit) error {
-		leave()
-		<-ctx.Done()
-		return nil
+// TestRunDaemonRefusesToServeOverAStateItCouldNotReconcile pins that a boot
+// whose reconciliation or opening views fail, as a corrupt row makes them,
+// exits exitFailure with the reason on stderr and never reaches its listener.
+func TestRunDaemonRefusesToServeOverAStateItCouldNotReconcile(t *testing.T) {
+	corrupt := errors.New("wsm: corrupt row")
+	tests := []struct {
+		name     string
+		sequence *answeringSequence
+		graph    graph
+	}{
+		{name: "the reconciliation fails", sequence: &answeringSequence{err: corrupt}},
+		{name: "the opening views fail", sequence: &answeringSequence{},
+			graph: graph{Prime: func(context.Context) error { return corrupt }}},
 	}
-	var stderr bytes.Buffer
-	opts := options{stateDir: shortRoot(t), holder: testHolder(t), defaultConfigDir: "/roots/default"}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange
+			bootEnvironment(t)
+			th := servingHooks(tt.sequence)
+			th.hooks.Graph = func(context.Context, process) (*graph, error) { return &tt.graph, nil }
+			served := false
+			th.hooks.Serve = func(context.Context, net.Listener, http.Handler, serveExit) error {
+				served = true
+				return nil
+			}
+			var stderr bytes.Buffer
+			opts := options{stateDir: shortRoot(t), holder: testHolder(t), defaultConfigDir: "/roots/default"}
 
-	// Act
-	code := runDaemon(ctx, opts, th.hooks, fakeProcessEnv(nil), &stderr)
+			// Act
+			code := runDaemon(context.Background(), opts, th.hooks, fakeProcessEnv(nil), &stderr)
 
-	// Assert
-	if code != exitSuccess || stderr.Len() != 0 {
-		t.Fatalf("runDaemon = %d with stderr %q, want %d and nothing said", code, stderr.String(), exitSuccess)
+			// Assert
+			if code != exitFailure || !strings.Contains(stderr.String(), corrupt.Error()) {
+				t.Errorf("runDaemon = %d with stderr %q, want %d naming %q", code, stderr.String(), exitFailure, corrupt)
+			}
+			if served {
+				t.Error("the daemon served over a state it could not reconcile")
+			}
+		})
+	}
+}
+
+// TestRunDaemonAnswersAnOrderlyExitsStatus pins that a daemon told to leave,
+// by its process's signal or by a shutdown schedule that came due, exits 0 and
+// says nothing on stderr.
+func TestRunDaemonAnswersAnOrderlyExitsStatus(t *testing.T) {
+	tests := []struct {
+		name string
+		// leave ends the daemon: SIGNAL is the process's own, EXIT the graph's.
+		leave func(signal func(), exit func(standDownReason))
+	}{
+		{name: "a signal", leave: func(signal func(), _ func(standDownReason)) { signal() }},
+		{name: "a shutdown schedule", leave: func(_ func(), exit func(standDownReason)) { exit(standDownOrderly) }},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange
+			bootEnvironment(t)
+			ctx, signal := context.WithCancel(context.Background())
+			defer signal()
+			th := servingHooks(&answeringSequence{})
+			var exit func(standDownReason)
+			th.hooks.Graph = func(_ context.Context, p process) (*graph, error) {
+				exit = p.Exit
+				return &graph{StandDownDisabled: noneDisabled}, nil
+			}
+			th.hooks.Serve = func(ctx context.Context, _ net.Listener, _ http.Handler, _ serveExit) error {
+				tt.leave(signal, exit)
+				select {
+				case <-ctx.Done():
+					return nil
+				case <-time.After(spineAnswerBound):
+					return errors.New("the serving lifetime did not end")
+				}
+			}
+			var stderr bytes.Buffer
+			opts := options{stateDir: shortRoot(t), holder: testHolder(t), defaultConfigDir: "/roots/default"}
+
+			// Act
+			code := runDaemon(ctx, opts, th.hooks, fakeProcessEnv(nil), &stderr)
+
+			// Assert
+			if code != exitSuccess || stderr.Len() != 0 {
+				t.Fatalf("runDaemon = %d with stderr %q, want %d and nothing said", code, stderr.String(), exitSuccess)
+			}
+		})
 	}
 }
 

@@ -128,10 +128,6 @@ const HandoverChainTimeout = 3 * DefaultTimeout
 // chain, not a stall. 3x DefaultTimeout is ~3.5x that 4.22s passing max.
 const MergeChainTimeout = 3 * DefaultTimeout
 
-// pollInterval is how often a file-existence wait re-checks. Nothing in the
-// harness sleeps to let another party make progress.
-const pollInterval = 5 * time.Millisecond
-
 // FakeShimDefaultBuildSHA is the runtime shim_build_sha the fake shim reports
 // when FAKESHIM_BUILD_SHA is unset. It duplicates fakeshim's own
 // DefaultBuildSHA because the fake is a program, not an importable package;
@@ -449,14 +445,6 @@ type Opts struct {
 	// create under the guard. Meaningless without NoFake, since a `--fake`
 	// daemon asks for a fake shim on its own.
 	WithoutFakeShimsHook bool
-	// JSONCodec dials the daemon with the JSON codec instead of binary.
-	JSONCodec bool
-	// KeepStaleAddr leaves a predecessor's daemon.addr in place instead of
-	// removing it, so the DAEMON's own handling of a stale advertisement is
-	// the subject of the test. The harness then waits for the file's contents
-	// to CHANGE rather than merely to exist, so the address it reports is
-	// always this daemon's own.
-	KeepStaleAddr bool
 	// ExpectEarlyExit stops the harness from failing when the daemon exits on
 	// its own, for the tests whose subject is a refusal to boot.
 	ExpectEarlyExit bool
@@ -468,13 +456,6 @@ type Opts struct {
 	// ExtraArgs and ExtraEnv are appended verbatim.
 	ExtraArgs []string
 	ExtraEnv  []string
-	// OmitArgs names flags to REMOVE from the argv the harness would
-	// otherwise build, together with each one's value. It exists for the
-	// tests whose subject is a flag the daemon REQUIRES: the harness's own
-	// argv is the reference for a correct launch, so the only honest way to
-	// ask what happens without a flag is to take it back out of that argv
-	// rather than to hand-roll a second one that could drift from it.
-	OmitArgs []string
 	// Timeout overrides DefaultTimeout for this one Daemon's context. Zero
 	// means DefaultTimeout. Set it ONLY to a named, documented constant (for
 	// example HandoverChainTimeout) with a one-line reason at the call site —
@@ -525,9 +506,6 @@ type Daemon struct {
 	// exitProfileDir is where a profiling run's daemon and its shims write
 	// their whole-life CPU profiles (profile.go); "" outside a profiling run.
 	exitProfileDir string
-	// staleAddr is the predecessor's daemon.addr content a KeepStaleAddr start
-	// left standing, which awaitFile must not mistake for this daemon's.
-	staleAddr string
 	// LockDir is the redirected kernel-lock directory.
 	LockDir string
 	// Browser, Deploy and Services record what the daemon invoked. Deploy is
@@ -620,9 +598,6 @@ type Daemon struct {
 	// expectedFor are the operations ExpectWarningsFor licensed for one
 	// workspace's records only, keyed by the workspace's directory forms.
 	expectedFor map[string]map[string]bool
-	// sweepIsTheSubject stands this sweeper's record latch aside
-	// (SweepIsTheSubject, fault.go).
-	sweepIsTheSubject bool
 	// view is whether this Daemon is a View of a process another fixture
 	// owns; claims are the workspace directory forms the view answers for.
 	view   bool
@@ -747,28 +722,6 @@ func refuseInMemoryReuse(stateDir string) error {
 		return fmt.Errorf("harness: %s was started on in-memory state, so nothing of it outlived its daemon; start that root's first daemon with harness.Opts{DurableState: true}", stateDir)
 	}
 	return nil
-}
-
-// omitFlags returns args without each named flag and the value following it.
-// A flag that is not present is not an error: a test names what must be
-// missing, not what the harness happened to add.
-func omitFlags(args, omit []string) []string {
-	if len(omit) == 0 {
-		return args
-	}
-	drop := make(map[string]bool, len(omit))
-	for _, flag := range omit {
-		drop[flag] = true
-	}
-	kept := make([]string, 0, len(args))
-	for i := 0; i < len(args); i++ {
-		if drop[args[i]] {
-			i++ // the flag's value goes with it
-			continue
-		}
-		kept = append(kept, args[i])
-	}
-	return kept
 }
 
 // cleanGitEnv returns env with every repository selector dropped
@@ -1012,7 +965,6 @@ func StartDaemon(t testing.TB, opts Opts) *Daemon {
 	}
 	args = append(args, opts.ExtraArgs...)
 	d.adoptConfigDirArgs(opts.ExtraArgs)
-	args = omitFlags(args, opts.OmitArgs)
 
 	env := append(os.Environ(),
 		"ZETTEL_STATE_DIR="+d.StateDir,
@@ -1121,16 +1073,8 @@ func StartDaemon(t testing.TB, opts Opts) *Daemon {
 	// with a live incumbent that owns the file, so it is left alone — and so is
 	// a start the test expects to be REFUSED, which is a second daemon against
 	// a live incumbent whose file must survive its refusal untouched.
-	//
-	// A test whose SUBJECT is that handling passes KeepStaleAddr, and the
-	// harness then reads the standing address so it can wait for a different
-	// one instead of accepting the dead port as this daemon's.
 	if opts.Joining == "" && !opts.ExpectEarlyExit {
-		if opts.KeepStaleAddr {
-			if body, err := os.ReadFile(filepath.Join(d.StateDir, "daemon.addr")); err == nil {
-				d.staleAddr = string(body)
-			}
-		} else if err := os.Remove(filepath.Join(d.StateDir, "daemon.addr")); err != nil && !os.IsNotExist(err) {
+		if err := os.Remove(filepath.Join(d.StateDir, "daemon.addr")); err != nil && !os.IsNotExist(err) {
 			t.Fatalf("harness: remove the stale daemon.addr: %v", err)
 		}
 	}
@@ -1194,7 +1138,7 @@ func StartDaemon(t testing.TB, opts Opts) *Daemon {
 	if opts.Joining == "" {
 		d.Addr = d.AwaitAddrFile()
 		d.PrivateAddr = AddrAdvertisement(d.awaitFile(d.AddrFile())).Daemon()
-		d.dial(opts.JSONCodec)
+		d.dial()
 		d.awaitServing()
 		d.recordBoot()
 	}
@@ -1222,8 +1166,8 @@ func (d *Daemon) awaitServing() {
 // test name under the platform's temp root, and on macOS that root is itself
 // the per-user `/var/folders/<hash>/T` — 49 bytes before the test name is even
 // spelled. A shim socket lives at `<state root>/sock/<name>`, so a state root
-// named after a test like TestBootRefusesACorruptTaskRow blows the
-// 103-byte sun_path budget and the daemon refuses to boot. A suite that only
+// named after a test like TestCrashBootAdoptsARunningShimWithoutASecondSpawn
+// blows the 103-byte sun_path budget and the daemon refuses to boot. A suite that only
 // passes under a TMPDIR override is a broken suite, so every state root in it
 // — the harness's own default and the ones tests build for themselves — hangs
 // off this instead, whose length is fixed and independent of the test's name.
@@ -1346,16 +1290,6 @@ func AddrLine(raw string) string {
 	return daemonaddr.ParseAdvertisement(raw).Address
 }
 
-// staleFor is the content awaitFile must NOT accept for a path: the
-// predecessor's advertisement, when the test asked for it to be kept. Empty
-// for every other path, which no file's content can equal.
-func (d *Daemon) staleFor(path string) string {
-	if path == d.AddrFile() {
-		return d.staleAddr
-	}
-	return ""
-}
-
 // awaitFile waits for a file the daemon writes, bounded by ONE wait's bound
 // off the run budget, re-reading it at each change the kernel reports to it
 // or its directory. A daemon that exits unasked ends the wait through the
@@ -1367,7 +1301,7 @@ func (d *Daemon) awaitFile(path string) string {
 	var body string
 	check := func() bool {
 		raw, err := os.ReadFile(path)
-		if err == nil && len(raw) > 0 && string(raw) != d.staleFor(path) {
+		if err == nil && len(raw) > 0 {
 			body = string(raw)
 			return true
 		}
@@ -1455,16 +1389,11 @@ func (d *Daemon) expectedExit() bool {
 
 // dial builds the Connect client. The daemon serves HTTP/1.1 and h2c on one
 // origin; the harness uses h2c so a server stream is not head-of-line blocked.
-func (d *Daemon) dial(jsonCodec bool) {
+func (d *Daemon) dial() {
 	d.t.Helper()
 	d.http = h2cclient.Client()
-	var opts []connect.ClientOption
-	if jsonCodec {
-		opts = append(opts, connect.WithProtoJSON())
-	}
 	// Every stream this client opens carries its barrier tag (barrier.go).
-	opts = append(opts, connect.WithInterceptors(tagInterceptor{}))
-	d.client = zettelv1connect.NewZettelClient(d.http, "http://"+d.Addr, opts...)
+	d.client = zettelv1connect.NewZettelClient(d.http, "http://"+d.Addr, connect.WithInterceptors(tagInterceptor{}))
 }
 
 // Client is the Connect client dialed to this daemon.
@@ -2687,8 +2616,7 @@ type stray struct {
 // A SPARED PROCESS'S DESCENDANTS ARE ITS OWN. A child it has forked and not
 // yet exec'd carries its argv, state directory and all, under a new pid that
 // was never declared: the persistent-wifi service's host-tool child read as a
-// leaked copy of the service (2026-11-26,
-// TestBootRefusesWithoutAnAccountRoot/no_default_config_dir). Its exec'd
+// leaked copy of the service in a test of a refused boot (2026-11-26). Its exec'd
 // children are its to stop, and the test that owns it awaits them.
 func (d *Daemon) listStrays() ([]stray, error) {
 	if d.StateDir == "" {

@@ -28,7 +28,7 @@ func rewritingClaudeEnv(t *testing.T) []string {
 		"answer=$( { sed -n '/^<current-prompt>$/,/^<\\/current-prompt>$/p' | sed '1d;$d'; printf '%s\\n' '" + rewriteLine + "'; } |\n" +
 		"  sed -e 's/\\\\/\\\\\\\\/g' -e 's/\"/\\\\\"/g' | awk '{ printf \"%s\\\\n\", $0 }')\n" +
 		"printf '{\"type\":\"result\",\"subtype\":\"success\",\"is_error\":false,\"result\":\"%s\"}\\n' \"$answer\"\n"
-	return []string{scriptedClaudeEnv(t, script)}
+	return []string{harness.ScriptedClaudeEnv(t, script)}
 }
 
 func updateClassifierPromptRequest() *zettelv1.UpdateClassifierPromptRequest {

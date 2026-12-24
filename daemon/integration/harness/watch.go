@@ -149,29 +149,14 @@ func AwaitSessionServes(t testing.TB, ctx context.Context, host *Stream[*zettelv
 	return AwaitView(t, ctx, host, "the session reporting live, attached and open", SessionServes)
 }
 
-// BootWifiStanding reports whether a daemon-stream push is the
+// TopbarBootWifiStanding reports whether a topbar push carries the
 // persistent-wifi standing a fake host's boot settles on: the lid heard, open
 // as NewFakeLid starts it. THE FIRST STANDING A STREAM GETS MAY PRECEDE IT:
 // the boot reads the standing before it subscribes to the lid, so a stream
-// opened in between is told the lid unheard, and the lid's report
-// republishes the standing after (2026-11-14, a handover test that took the
-// unheard standing then saw the lid's push where it asserted none).
-func BootWifiStanding(r *zettelv1.WatchDaemonResponse) bool {
-	return r.GetPersistentWifi().GetLidOpen() != nil
-}
-
-// TopbarBootWifiStanding reports whether a topbar push carries the boot's
-// settled persistent-wifi standing (BootWifiStanding): the strip republishes
-// once the lid is heard, so a test asserting no further push awaits it first.
+// opened in between is told the lid unheard, and the lid's report republishes
+// the strip after. A test asserting no further push awaits this one first.
 func TopbarBootWifiStanding(v *frontendv1.TopbarView) bool {
 	return v.GetPersistentWifi().GetLidOpen() != nil
-}
-
-// AwaitBootWifiStanding waits on S for the settled boot standing
-// (BootWifiStanding), and answers it.
-func AwaitBootWifiStanding(t testing.TB, ctx context.Context, s *Stream[*zettelv1.WatchDaemonResponse]) *zettelv1.PersistentWifiState {
-	t.Helper()
-	return AwaitView(t, ctx, s, "the persistent-wifi boot standing with the lid heard", BootWifiStanding).GetPersistentWifi()
 }
 
 // AwaitNext answers the next push, whatever it is.

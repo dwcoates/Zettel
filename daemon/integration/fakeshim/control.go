@@ -21,12 +21,6 @@ const (
 	// required, Turn and PlaceMs stamp it as on a push.
 	OpFileAgentFrame = "file_agent_frame"
 	OpFileUserPrompt = "file_user_prompt"
-	// OpEndTurnUnwatched ends a turn on the shim with one agent terminal that
-	// is filed into the agent's book and delivered on NO stream, as a turn
-	// that ended while no daemon watched it: the turn leaves the shim's
-	// turn_in_flight, and only a later reader of the book sees its end. Agent
-	// is required, and Turn stamps it as on a push.
-	OpEndTurnUnwatched = "end_turn_unwatched"
 	// OpPushRetired delivers WatchAgentResponse.retired: its payload is the
 	// conversation.v1 HistoryEntryAt as last served, at its own pointer.
 	OpPushRetired = "push_retired"
@@ -62,13 +56,6 @@ const (
 	// TAIL-ONLY, so a frame pushed before its watch subscribes is never
 	// delivered; a test pushes after this answers.
 	OpAwaitAgentWatch = "await_agent_watch"
-	// OpPushSessionUpdateWhenSubscribed is push_session_update held until a
-	// WatchSession stream is subscribed to receive it: a push to a hub nobody
-	// subscribed to is dropped, and the daemon subscribes when its bring-up
-	// opens WatchSession, which a test cannot observe from the wire. The fake
-	// waits on its own subscriber latch, so the push is one the daemon is
-	// guaranteed to see.
-	OpPushSessionUpdateWhenSubscribed = "push_session_update_when_subscribed"
 	// OpAwaitCount answers once RPC has received at least N requests in
 	// total: the recorder's own signal, so a test waits for a call rather
 	// than re-reading a count.
@@ -178,7 +165,7 @@ func ParseCommand(line []byte) (Command, error) {
 		return Command{}, fmt.Errorf("fakeshim: malformed control line: %w", err)
 	}
 	switch c.Op {
-	case OpPushSessionUpdate, OpPushSessionUpdateWhenSubscribed:
+	case OpPushSessionUpdate:
 		if c.Payload == "" {
 			return Command{}, fmt.Errorf("%s: payload is required", c.Op)
 		}
@@ -186,7 +173,7 @@ func ParseCommand(line []byte) (Command, error) {
 		if c.Payload == "" {
 			return Command{}, fmt.Errorf("%s: payload is required", c.Op)
 		}
-	case OpFileAgentFrame, OpFileUserPrompt, OpEndTurnUnwatched:
+	case OpFileAgentFrame, OpFileUserPrompt:
 		if c.Agent == "" {
 			return Command{}, fmt.Errorf("%s: agent is required", c.Op)
 		}

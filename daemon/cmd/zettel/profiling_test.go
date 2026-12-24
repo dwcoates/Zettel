@@ -2,8 +2,6 @@ package main
 
 import (
 	"errors"
-	"fmt"
-	"os"
 	"path/filepath"
 	"testing"
 
@@ -90,36 +88,5 @@ func TestStartRuntimeProfilingStopsCleanlyWithNoSession(t *testing.T) {
 	// Assert
 	if records := log.Records(); len(records) != 0 {
 		t.Fatalf("records = %+v, want none when no session was ever open", records)
-	}
-}
-
-// TestStartRuntimeProfilingWritesAWholeLifeProfileAndSaysWhere covers a
-// profiling test run: the daemon handed a profile directory profiles itself
-// until it stops, and the record of the stop names the file.
-//
-// Not parallel: a process runs one CPU profile at a time.
-func TestStartRuntimeProfilingWritesAWholeLifeProfileAndSaysWhere(t *testing.T) {
-	// Arrange
-	root, dir := t.TempDir(), t.TempDir()
-	getenv := func(k string) string {
-		return map[string]string{profiling.RootEnvironment: root, profiling.ExitProfileEnvironment: dir}[k]
-	}
-	log := dlog.NewTestLogger()
-	stop, err := startRuntimeProfiling(log, logging.FixedWindow(logging.LevelInfo), getenv)
-	if err != nil {
-		t.Fatalf("startRuntimeProfiling: %v", err)
-	}
-
-	// Act
-	stop()
-
-	// Assert
-	profile := filepath.Join(dir, fmt.Sprintf("daemon-%d.cpu.pprof", os.Getpid()))
-	if info, err := os.Stat(profile); err != nil || info.Size() == 0 {
-		t.Fatalf("the whole-life profile %s: %v, want it written", profile, err)
-	}
-	stopped, _ := dlog.FindRecord(log.Records(), dlog.RecordQuery{Operation: "daemon.profiling.exit_stopped"})
-	if got := fmt.Sprint(stopped.Context["files"]); got != fmt.Sprint([]string{profile}) {
-		t.Fatalf("daemon.profiling.exit_stopped names %s, want %s", got, profile)
 	}
 }

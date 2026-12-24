@@ -9,7 +9,6 @@ import (
 	"context"
 	"os"
 	"path/filepath"
-	"strings"
 	"testing"
 	"zettel/protohelpers/rosterwalk"
 
@@ -170,14 +169,6 @@ func (f *fixture) open() {
 	// brought up can be hibernated and gone before the control socket is
 	// dialed.
 	f.shim = f.d.OpenedShim(f.ws)
-}
-
-// selectWorkspace makes this workspace the current one.
-func (f *fixture) selectWorkspace() {
-	f.t.Helper()
-	if _, err := f.d.Client().SelectWorkspace(f.d.Ctx(), connect.NewRequest(&zettelv1.SelectWorkspaceRequest{Workspace: f.ws})); err != nil {
-		f.t.Fatalf("SelectWorkspace = error %v, want a success", err)
-	}
 }
 
 // submit submits a prompt to the fixture's workspace.
@@ -609,11 +600,6 @@ func rosterNests(roster *frontendv1.RosterPush, parentID, childID string) bool {
 	return false
 }
 
-// healthRequest is the DaemonHealth probe used as a liveness check.
-func healthRequest() *connect.Request[zettelv1.DaemonHealthRequest] {
-	return connect.NewRequest(&zettelv1.DaemonHealthRequest{})
-}
-
 // worktreeOf adds a named worktree to a repository and answers its directory.
 func worktreeOf(t *testing.T, repo *harness.Repo, name string) string {
 	t.Helper()
@@ -654,18 +640,6 @@ func reportScrolled(t *testing.T, d *harness.Daemon, ws *workspacev1.WorkspaceRe
 	if resp.Msg.GetSuccess() == nil {
 		t.Fatalf("ReportUserInteraction(%s) = %v, want a success", ws.GetId(), resp.Msg)
 	}
-}
-
-// repoRowIDs lists the workspace ids under the repository grouping, in order:
-// each repository's lead, then its rows in no subsection.
-func repoRowIDs(r *frontendv1.RosterPush) []string {
-	var out []string
-	for _, s := range r.GetWorkspaces().GetRepository().GetSpaces() {
-		for _, open := range append([]*frontendv1.RosterOpenRow{s}, rosterwalk.MemberRows(s)...) {
-			out = append(out, open.GetRow().GetWorkspace().GetWorkspace().GetId())
-		}
-	}
-	return out
 }
 
 // sameOrder reports whether `want` appears in `got` in exactly that order.
@@ -809,32 +783,6 @@ func shellCallFrame(work, command string) *conversationv1.AgentFrame {
 func pushDetachedShell(shim *harness.ShimControl, work, command string) {
 	shim.PushAgentFrame(mainAgent, shellCallFrame(work, command))
 	shim.PushAgentFrame(mainAgent, detachedWorkFrame(mainAgent, detachedShell(work, command)))
-}
-
-// scriptedClaudeEnv writes SCRIPT as a fake `claude` and answers the binding
-// that points the daemon's headless calls at it.
-func scriptedClaudeEnv(t *testing.T, script string) string {
-	t.Helper()
-	claude := filepath.Join(t.TempDir(), "claude")
-	if err := os.WriteFile(claude, []byte(script), 0o755); err != nil {
-		t.Fatalf("write the fake claude: %v", err)
-	}
-	return "ZETTEL_CLAUDE_BIN=" + claude
-}
-
-func TestScriptedClaudeEnvPointsAtAnExecutableScript(t *testing.T) {
-	// Act.
-	binding := scriptedClaudeEnv(t, "#!/bin/sh\necho hi\n")
-
-	// Assert.
-	path, ok := strings.CutPrefix(binding, "ZETTEL_CLAUDE_BIN=")
-	info, err := os.Stat(path)
-	if !ok || err != nil || info.Mode().Perm()&0o100 == 0 {
-		t.Fatalf("binding %q: stat %v, want an executable script", binding, err)
-	}
-	if body, _ := os.ReadFile(path); string(body) != "#!/bin/sh\necho hi\n" {
-		t.Fatalf("script = %q, want the one given", body)
-	}
 }
 
 // spaceKey answers the repository a repository's space header names.

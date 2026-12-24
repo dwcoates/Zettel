@@ -210,14 +210,14 @@ func TestTwoMergesOfARepositoryAlternateTheTestTurnAndTheirGatesNeverOverlap(t *
 	remediateLog(b, "stepped aside")
 	gate.awaitStart(d, a.ws.GetDir())
 	gate.release(0)
-	aMerge := awaitRow(t, a, aRoot, "alpha's terminal", isMergeTerminal)
+	aMerge := awaitRow(t, a, aRoot, "alpha's terminal", harness.IsMergeTerminal)
 	d.AwaitLandingDeployed()
 	// B's fix ends; B runs alone and passes.
 	harness.CommitWork(t, b.ws.GetDir(), "fix.txt")
 	pushConcludedTurn(b.shim, mainAgent, "beta-fix")
 	gate.awaitStart(d, b.ws.GetDir())
 	gate.release(0)
-	bMerge := awaitRow(t, b, bRoot, "beta's terminal", isMergeTerminal)
+	bMerge := awaitRow(t, b, bRoot, "beta's terminal", harness.IsMergeTerminal)
 	d.AwaitLandingDeployed()
 
 	// Assert.

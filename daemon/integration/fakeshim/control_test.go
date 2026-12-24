@@ -20,11 +20,6 @@ func TestParseCommandAcceptsWellFormedOps(t *testing.T) {
 			want: Command{Op: OpPushSessionUpdate, Payload: payload},
 		},
 		{
-			name: "push_session_update_when_subscribed carries a payload",
-			line: `{"op":"push_session_update_when_subscribed","payload":"` + payload + `"}`,
-			want: Command{Op: OpPushSessionUpdateWhenSubscribed, Payload: payload},
-		},
-		{
 			name: "await_count names a verb and a total",
 			line: `{"op":"await_count","rpc":"WatchSession","n":2}`,
 			want: Command{Op: OpAwaitCount, RPC: "WatchSession", N: 2},
@@ -48,11 +43,6 @@ func TestParseCommandAcceptsWellFormedOps(t *testing.T) {
 			name: "file_agent_frame files into a named book with its turn",
 			line: `{"op":"file_agent_frame","agent":"book-parent","turn":"t1","payload":"` + payload + `"}`,
 			want: Command{Op: OpFileAgentFrame, Agent: "book-parent", Turn: "t1", Payload: payload},
-		},
-		{
-			name: "end_turn_unwatched ends a turn in a named book",
-			line: `{"op":"end_turn_unwatched","agent":"main","payload":"` + payload + `"}`,
-			want: Command{Op: OpEndTurnUnwatched, Agent: "main", Payload: payload},
 		},
 		{
 			name: "file_user_prompt files into a named book",
@@ -175,14 +165,11 @@ func TestParseCommandRejectsMalformedOps(t *testing.T) {
 		{name: "push_session_update without payload", line: `{"op":"push_session_update"}`, wantSub: "payload is required"},
 		{name: "await_count without a total", line: `{"op":"await_count","rpc":"WatchSession"}`, wantSub: "n must be positive"},
 		{name: "await_count without an rpc", line: `{"op":"await_count","n":1}`, wantSub: "rpc is required"},
-		{name: "push_session_update_when_subscribed without payload", line: `{"op":"push_session_update_when_subscribed"}`, wantSub: "payload is required"},
 		{name: "push_user_prompt without payload", line: `{"op":"push_user_prompt"}`, wantSub: "payload is required"},
 		{name: "push_retired without payload", line: `{"op":"push_retired"}`, wantSub: "payload is required"},
 		{name: "push_bash without work", line: `{"op":"push_bash","payload":"AA=="}`, wantSub: "work is required"},
 		{name: "file_agent_frame without a book", line: `{"op":"file_agent_frame","payload":"AA=="}`, wantSub: "agent is required"},
 		{name: "file_user_prompt without a book", line: `{"op":"file_user_prompt","payload":"AA=="}`, wantSub: "agent is required"},
-		{name: "end_turn_unwatched without a book", line: `{"op":"end_turn_unwatched","payload":"AA=="}`, wantSub: "agent is required"},
-		{name: "end_turn_unwatched without a terminal", line: `{"op":"end_turn_unwatched","agent":"main"}`, wantSub: "payload is required"},
 		{name: "file_agent_frame without payload", line: `{"op":"file_agent_frame","agent":"b"}`, wantSub: "payload is required"},
 		{name: "answer without rpc", line: `{"op":"answer","payload":"AA=="}`, wantSub: "rpc is required"},
 		{name: "answer for a stream verb", line: `{"op":"answer","rpc":"WatchSession","payload":"AA=="}`, wantSub: "takes no scripted answer"},

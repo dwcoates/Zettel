@@ -15,6 +15,7 @@ import (
 	"path/filepath"
 	"reflect"
 	"runtime"
+	"runtime/debug"
 	"slices"
 	"strconv"
 	"strings"
@@ -33,6 +34,7 @@ import (
 	"zettel/daemon/internal/daemonaddr"
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/features"
+	"zettel/daemon/internal/gitclient"
 	"zettel/daemon/internal/restarttiming/restarttimingtest"
 	"zettel/daemon/internal/rollout"
 	"zettel/daemon/internal/server"
@@ -281,8 +283,8 @@ func TestEveryRunLogRecordMeetsTheLoggingContract(t *testing.T) {
 	if err != nil {
 		t.Fatalf("ReadFile daemon.run.log: %v", err)
 	}
-	lines := strings.Split(strings.TrimSpace(string(raw)), "\n")
-	for _, line := range lines {
+	var gits []any
+	for _, line := range strings.Split(strings.TrimSpace(string(raw)), "\n") {
 		var r struct {
 			Timestamp string         `json:"timestamp"`
 			Runtime   string         `json:"runtime"`
@@ -305,6 +307,12 @@ func TestEveryRunLogRecordMeetsTheLoggingContract(t *testing.T) {
 		if r.Context == nil {
 			t.Errorf("record %q has no context object, want structured context", r.Operation)
 		}
+		if git, stated := r.Context["git_binary"]; stated {
+			gits = append(gits, git)
+		}
+	}
+	if len(gits) != 1 || gits[0] != gitclient.Binary() {
+		t.Errorf("the boot recorded the git binaries %v, want the one it runs, %s", gits, gitclient.Binary())
 	}
 }
 
@@ -884,7 +892,7 @@ func TestAJoiningDaemonServesTheAddressItReported(t *testing.T) {
 		}
 	}
 	leave()
-	exit := <-ended
+	exit := awaitSpineEnd(t, ended)
 
 	// Assert.
 	if err != nil || reported != served {
@@ -1663,9 +1671,10 @@ func (s *stalledSequence) BringUp(context.Context, []wsm.Workspace) boot.BringUp
 // answeringSequence is a reconciliation that completes at once.
 type answeringSequence struct {
 	report boot.Report
+	err    error
 }
 
-func (s *answeringSequence) Run(context.Context) (boot.Report, error) { return s.report, nil }
+func (s *answeringSequence) Run(context.Context) (boot.Report, error) { return s.report, s.err }
 func (s *answeringSequence) Joining() bool                            { return false }
 
 func (s *answeringSequence) BringUp(context.Context, []wsm.Workspace) boot.BringUpReport {
@@ -3090,25 +3099,56 @@ type bringingUp struct {
 	answeringSequence
 	entered chan struct{}
 	finish  chan struct{}
-	left    atomic.Bool
+	// tornDown closes when the exit takes down what a session start uses.
+	tornDown chan struct{}
+	left     atomic.Bool
+	// given is what the bring-up was asked to bring up, and joined whether it
+	// runs as one of the loops the exit joins. Both are set before entered
+	// closes.
+	given  []wsm.Workspace
+	joined bool
 }
 
-func newBringingUp() *bringingUp {
-	return &bringingUp{entered: make(chan struct{}), finish: make(chan struct{})}
+func newBringingUp(pending ...wsm.Workspace) *bringingUp {
+	return &bringingUp{
+		answeringSequence: answeringSequence{report: boot.Report{PendingBringUp: pending}},
+		entered:           make(chan struct{}), finish: make(chan struct{}), tornDown: make(chan struct{}),
+	}
 }
 
-func (s *bringingUp) BringUp(ctx context.Context, _ []wsm.Workspace) boot.BringUpReport {
+func (s *bringingUp) BringUp(ctx context.Context, pending []wsm.Workspace) boot.BringUpReport {
+	s.given = pending
+	s.joined = strings.Contains(string(debug.Stack()), "(*runningLoops).Go")
 	close(s.entered)
 	select {
 	case <-s.finish:
 	case <-ctx.Done():
-		// YIELDED, so an exit that does not wait for the bring-up runs past it.
-		for range 1000 {
-			runtime.Gosched()
-		}
+		s.outlastTheTeardown()
 	}
 	s.left.Store(true)
 	return boot.BringUpReport{}
+}
+
+// outlastTheTeardown holds an ended bring-up until the exit is waiting for
+// its loops, or has gone past them: a goroutine's wait reports no event, so
+// the wait is read off the stacks.
+func (s *bringingUp) outlastTheTeardown() {
+	stacks := make([]byte, 1<<20)
+	overdue := time.After(spineAnswerBound)
+	for {
+		select {
+		case <-s.tornDown:
+			return
+		case <-overdue:
+			// The test fails on its own bound; this only stops looking.
+			return
+		default:
+		}
+		if strings.Contains(string(stacks[:runtime.Stack(stacks, true)]), ".joinBackgroundLoops(") {
+			return
+		}
+		runtime.Gosched()
+	}
 }
 
 // spineAnswerBound bounds one step of an in-process spine. A whole runIn boot
@@ -3124,6 +3164,19 @@ func servedAddress(th *testHooks) <-chan string {
 		return inner(ctx, l, h, exit)
 	}
 	return serving
+}
+
+// awaitSpineEnd answers what the spine returned, or fails when it has not
+// ended within the bound.
+func awaitSpineEnd(t *testing.T, ended <-chan error) error {
+	t.Helper()
+	select {
+	case err := <-ended:
+		return err
+	case <-time.After(spineAnswerBound):
+		t.Fatalf("run had not ended after %s", spineAnswerBound)
+	}
+	return nil
 }
 
 // awaitServed answers the address the spine serves on, or fails with what the
@@ -3147,10 +3200,12 @@ func awaitServed(t *testing.T, serving <-chan string, ended <-chan error) string
 func TestTheDaemonAnswersWhileItsSessionsComeUp(t *testing.T) {
 	// Arrange.
 	bootEnvironment(t)
-	sequence := newBringingUp()
+	pending := wsm.Workspace{ID: "w-pending"}
+	sequence := newBringingUp(pending)
 	th := servingHooks(sequence)
 	serving := servedAddress(th)
 	ctx, leave := context.WithCancel(context.Background())
+	defer leave()
 	ended := make(chan error, 1)
 	opts := options{stateDir: shortRoot(t), holder: testHolder(t)}
 
@@ -3182,11 +3237,14 @@ func TestTheDaemonAnswersWhileItsSessionsComeUp(t *testing.T) {
 	// The bring-up runs to its end beside the serving daemon.
 	select {
 	case <-sequence.entered:
+		if len(sequence.given) != 1 || sequence.given[0].ID != pending.ID {
+			t.Errorf("the bring-up was given %+v, want the reconciliation's pending workspace %s", sequence.given, pending.ID)
+		}
 	case <-time.After(spineAnswerBound):
 		t.Error("the boot never brought its sessions up")
 	}
 	leave()
-	if err := <-ended; err != nil {
+	if err := awaitSpineEnd(t, ended); err != nil {
 		t.Errorf("run = %v, want an orderly exit", err)
 	}
 	if !sequence.left.Load() {
@@ -3210,7 +3268,10 @@ func TestAnExitDuringTheBringUpEndsItBeforeTheTeardown(t *testing.T) {
 	th := servingHooks(sequence)
 	leftFirst := false
 	th.hooks.Graph = func(context.Context, process) (*graph, error) {
-		return &graph{StandDownDisabled: noneDisabled, CloseWatchers: func() { leftFirst = sequence.left.Load() }}, nil
+		return &graph{StandDownDisabled: noneDisabled, CloseWatchers: func() {
+			leftFirst = sequence.left.Load()
+			close(sequence.tornDown)
+		}}, nil
 	}
 	root := shortRoot(t)
 	serving := servedAddress(th)
@@ -3220,21 +3281,21 @@ func TestAnExitDuringTheBringUpEndsItBeforeTheTeardown(t *testing.T) {
 	opts := options{stateDir: root, holder: testHolder(t)}
 	go func() { ended <- run(ctx, opts, th.hooks) }()
 	awaitServed(t, serving, ended)
-	<-sequence.entered
+	select {
+	case <-sequence.entered:
+	case <-time.After(spineAnswerBound):
+		t.Fatal("the boot never brought its sessions up")
+	}
 
 	// Act.
 	leave()
 
 	// Assert.
-	select {
-	case err := <-ended:
-		if err != nil {
-			t.Fatalf("run = %v, want an orderly exit", err)
-		}
-	case <-time.After(spineAnswerBound):
-		close(sequence.finish)
-		<-ended
-		t.Fatalf("the exit had not ended the bring-up after %s", spineAnswerBound)
+	if err := awaitSpineEnd(t, ended); err != nil {
+		t.Fatalf("run = %v, want an orderly exit", err)
+	}
+	if !sequence.joined {
+		t.Error("the bring-up runs outside the loops the exit joins")
 	}
 	if !leftFirst {
 		t.Fatal("the watchers were closed under a bring-up still running")

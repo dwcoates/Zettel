@@ -164,8 +164,12 @@ func TestAHandoverWithANewerShimBuildBouncesTheAdoptedShimCleanly(t *testing.T) 
 	}
 }
 
-// coldStartSelfRepoDaemonOn is coldStartSelfRepoDaemon on a named shim bundle,
-// so the test can install a newer one under the running daemon.
+// coldStartSelfRepoDaemonOn boots a daemon on `first`'s state root, account
+// root and shim profiles -- the same machine, restarted -- whose OWN checkout
+// is a fresh fake repository with a passing test gate, so a landing on it fires
+// the self-merge handover. It runs a named shim bundle, so the test can install
+// a newer one under the running daemon. See drainSelfRepoDaemon for the gate
+// and the timeout.
 func coldStartSelfRepoDaemonOn(t *testing.T, first *harness.Daemon, shimMain string) (*harness.Repo, *harness.Daemon) {
 	t.Helper()
 	selfRepo := harness.NewRepo(t)

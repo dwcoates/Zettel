@@ -345,8 +345,8 @@ func TestSessionRefusesACorruptShimPid(t *testing.T) {
 
 	// Assert
 	var decode *DecodeError
-	if !errors.As(err, &decode) {
-		t.Fatalf("Session error = %v, want a DecodeError for a corrupt shim pid", err)
+	if !errors.As(err, &decode) || decode.Table != "sessions" || decode.Field != "shim_pid" {
+		t.Fatalf("Session error = %v, want a DecodeError of sessions.shim_pid", err)
 	}
 }
 

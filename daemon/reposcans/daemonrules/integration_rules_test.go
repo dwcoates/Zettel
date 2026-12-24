@@ -40,7 +40,7 @@ func TestEveryStrayCheckGoesThroughRequireNoStrays(t *testing.T) {
 }
 
 // TestNoTestHandRollsTheBootWifiStanding pins that every wait for the settled
-// boot standing goes through harness.AwaitBootWifiStanding: a hand-rolled
+// boot standing goes through harness.TopbarBootWifiStanding: a hand-rolled
 // predicate drifts (one took the first standing, its lid unheard, and failed
 // on the lid's later push, 2026-11-14).
 func TestNoTestHandRollsTheBootWifiStanding(t *testing.T) {
@@ -61,7 +61,7 @@ func TestNoTestHandRollsTheBootWifiStanding(t *testing.T) {
 
 		// Assert
 		if strings.Contains(string(src), predicate) {
-			t.Errorf("%s hand-rolls %q, want harness.AwaitBootWifiStanding", file, predicate)
+			t.Errorf("%s hand-rolls %q, want harness.TopbarBootWifiStanding", file, predicate)
 		}
 	}
 }
@@ -117,16 +117,16 @@ func TestEveryAwaitOfAMergesEndReadsIsMergeTerminal(t *testing.T) {
 			t.Fatalf("reading %s: %v", file, err)
 		}
 
-		// Act / Assert: the predicate is spelled once, in isMergeTerminal.
-		if n := strings.Count(string(body), "GetSuccess() != nil || m.GetError() != nil") + strings.Count(string(body), "GetMerge().GetSuccess() != nil || row.GetActivity().GetMerge().GetError() != nil"); n > 0 && file != "support_merge_test.go" {
-			t.Fatalf("%s spells a merge's end by hand %d times instead of isMergeTerminal", file, n)
+		// Act / Assert: the predicate is spelled once, in harness.IsMergeTerminal.
+		if n := strings.Count(string(body), "GetSuccess() != nil || m.GetError() != nil") + strings.Count(string(body), "GetMerge().GetSuccess() != nil || row.GetActivity().GetMerge().GetError() != nil"); n > 0 {
+			t.Fatalf("%s spells a merge's end by hand %d times instead of harness.IsMergeTerminal", file, n)
 		}
 	}
 }
 
 // TestNoRPCAssertionReadsAResponseAfterAFailedCall pins that no failure line
 // formats resp.Msg in a branch a failed rpc reaches: such a site panics on the
-// very failure it reports. requireRPCAnswered is the shared step instead.
+// very failure it reports. harness.RequireRPCAnswered is the shared step instead.
 func TestNoRPCAssertionReadsAResponseAfterAFailedCall(t *testing.T) {
 	sourcescan.InPackage(t, integrationDir)
 	// Arrange.
@@ -143,9 +143,6 @@ func TestNoRPCAssertionReadsAResponseAfterAFailedCall(t *testing.T) {
 		if err != nil {
 			t.Fatalf("ReadFile %s: %v", file, err)
 		}
-		if file == "support_rpc_test.go" {
-			continue
-		}
 		for _, m := range handRolled.FindAllSubmatch(body, -1) {
 			failureLine := m[0][bytes.LastIndexByte(m[0], '\n'):]
 			if regexp.MustCompile(`\b` + string(m[1]) + `\.Msg\b`).Match(failureLine) {
@@ -156,12 +153,12 @@ func TestNoRPCAssertionReadsAResponseAfterAFailedCall(t *testing.T) {
 
 	// Assert.
 	if len(sites) != 0 {
-		t.Fatalf("hand-rolled rpc success checks read the response after a failed call: %v; use requireRPCAnswered or requireRPCSuccess", sites)
+		t.Fatalf("hand-rolled rpc success checks read the response after a failed call: %v; use harness.RequireRPCAnswered or harness.RequireRPCSuccess", sites)
 	}
 }
 
 // TestEveryScriptedClaudeIsWrittenByOneHelper holds the suites that script
-// the vendor to scriptedClaudeEnv: a hand-written fake claude fails here.
+// the vendor to harness.ScriptedClaudeEnv: a hand-written fake claude fails here.
 func TestEveryScriptedClaudeIsWrittenByOneHelper(t *testing.T) {
 	sourcescan.InPackage(t, integrationDir)
 	for _, file := range []string{"news_digest_test.go", "update_classifier_prompt_test.go"} {
@@ -173,7 +170,7 @@ func TestEveryScriptedClaudeIsWrittenByOneHelper(t *testing.T) {
 			}
 
 			// Assert.
-			if strings.Contains(string(src), `"claude")`) || !strings.Contains(string(src), "scriptedClaudeEnv(") {
+			if strings.Contains(string(src), `"claude")`) || !strings.Contains(string(src), "harness.ScriptedClaudeEnv(") {
 				t.Fatalf("%s writes its fake claude by hand", file)
 			}
 		})

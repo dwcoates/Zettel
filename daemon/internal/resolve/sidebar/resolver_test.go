@@ -457,6 +457,36 @@ func TestARegistryWithTheSelectionIsOnePush(t *testing.T) {
 	}
 }
 
+// TestASelectionIsOnePush pins a workspace switch's one push: the store's
+// selection reaches an open subscriber as ONE roster. The sentinel registry
+// published after it must be the very next delivery.
+func TestASelectionIsOnePush(t *testing.T) {
+	// Arrange: an open subscription drains the opening registry, w1 current.
+	r, _ := newResolver(t)
+	ch := subscribe(t, r)
+	w1 := workspace("w1", "one")
+	w1.Current = true
+	reg := registry(w1, workspace("w2", "two"))
+	reg.Current = &w1.ID
+	r.SetRegistry(reg)
+	<-ch
+
+	// Act.
+	if !r.SetSelection(selectionOf(workspace("w2", "two"), w1), sidebar.SelectStamp{}) {
+		t.Fatal("SetSelection refused a change the registry carries")
+	}
+	r.SetRegistry(registry(workspace("w1", "one"), workspace("w2", "two"), workspace("w3", "three")))
+
+	// Assert.
+	first := <-ch
+	if got := first.GetWorkspaces().GetCurrent().GetWorkspace().GetId(); got != "w2" {
+		t.Fatalf("the switch's one push names %q current, want w2", got)
+	}
+	if rowFor(repoRows(t, (<-ch).GetWorkspaces()), "w3") == nil {
+		t.Fatal("a second roster arrived between the switch's push and the sentinel")
+	}
+}
+
 func TestARegistryWithTheSelectionMarksTheSelection(t *testing.T) {
 	cases := []struct {
 		name    string
