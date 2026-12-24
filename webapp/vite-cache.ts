@@ -10,8 +10,8 @@ import { fileURLToPath } from "node:url";
  *
  * WHY IT IS NOT THE DEFAULT. Vite's default `cacheDir` is
  * `node_modules/.vite`, and that default assumes `node_modules` is a writable
- * directory this package owns. Here it is a SYMLINK to a shared tree in both
- * environments, and in one of them that tree is read-only:
+ * directory this package owns. Here it is a SYMLINK to a shared, read-only
+ * tree in both environments:
  *
  *   * IN THE E2E SANDBOX CONTAINER, `webapp/node_modules` points into
  *     `/sandbox/deps/webapp/node_modules`, an image layer (see

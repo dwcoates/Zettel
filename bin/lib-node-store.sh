@@ -22,8 +22,9 @@
 # never by whether a directory exists.
 #
 # HOW A REPAIR IS SAFE.
-#   - EXCLUSIVE PER ENTRY. `mkdir <store>/.<entry>.lock` is the lock (atomic
-#     everywhere; flock(1) does not exist on macOS), holding the holder's pid.
+#   - EXCLUSIVE PER ENTRY. The directory `<store>/.<entry>.lock` is the lock,
+#     renamed into place with its holder's pid in it (flock(1) does not exist on
+#     macOS). The store's gc takes it too, before it removes anything of ENTRY.
 #     A second repairer WAITS for it, then re-checks: the entry the first one
 #     repaired is healthy, and the second skips. A lock whose pid is dead is
 #     broken, loudly. The wait is bounded
@@ -87,6 +88,7 @@ NODE_STORE_INSTALL_SECS="${ZETTEL_NODE_INSTALL_SECS:-50}"
 #   .vite-temp     vite bundles a config here before importing it
 #   .vitest-cache  vitest's default module cache; no config here uses it any
 #                  more, but a branch from before 2026-12-24 still does
+# A name added here reaches only the trees locked after it.
 # eslint, typescript, esbuild, stryker and tree-sitter write nothing here, nor
 # do `npm ls` and `npm run`. vitest writes .vitest only when it cannot write the
 # user's own data directory, which has never happened to a tree of the store.
@@ -209,7 +211,7 @@ node_store_link() {
     fi
     if [ -n "$linked" ] && [ "$(basename "$linked")" = "$(basename "$entry")" ]; then
         if ! node_store_repair "$linked" "$dir"; then
-            node_store_say "the store entry $linked that $dir links is broken and could not be repaired"
+            node_store_say "the store entry $linked that $dir links could not be repaired or made read-only"
             return 1
         fi
         return 0
@@ -386,29 +388,70 @@ node_store_rename_over() {
     fi
 }
 
-# node_store_lock ENTRY — take ENTRY's exclusive repair lock, waiting for a
-# live holder and breaking a dead one's. Fails, loudly, when the wait times out,
-# and at once when the lock cannot be made for any reason but a holder having
-# it: a directory this process may not write never becomes writable by waiting.
+# node_store_lock_path ENTRY — ENTRY's repair lock.
+node_store_lock_path() {
+    printf '%s/.%s.lock\n' "$(dirname "$1")" "$(basename "$1")"
+}
+
+# node_store_lock_holder LOCK — print the pid LOCK names, or nothing. An older
+# version of this script keeps it in a file `pid` instead.
+node_store_lock_holder() {
+    local marker
+    for marker in "$1"/holder.*; do
+        [ -e "$marker" ] || continue
+        printf '%s\n' "${marker##*.}"
+        return 0
+    done
+    [ ! -f "$1/pid" ] || cat "$1/pid" 2>/dev/null || true
+}
+
+# node_store_try_lock ENTRY — take ENTRY's repair lock if nobody holds it,
+# breaking a dead holder's. Answers 1 when a live process holds it, and 2,
+# loudly, when the lock cannot be made for any other reason.
+#
+# THE LOCK IS A DIRECTORY HOLDING ONE FILE NAMED BY ITS HOLDER'S PID, made
+# beside its place and renamed into it. rename(2) replaces no directory that
+# holds anything, so only one process gets it, and it never stands without its
+# holder's name. Breaking it removes the dead holder's file alone, so whoever
+# took it meanwhile keeps it. A lock with no name in it, which an older version
+# of this script killed half way leaves, is replaced.
+node_store_try_lock() {
+    local lock mine holder refusal rc=0
+    lock="$(node_store_lock_path "$1")"
+    mine="$lock.$$"
+    holder="$(node_store_lock_holder "$lock")"
+    if [ -n "$holder" ]; then
+        kill -0 "$holder" 2>/dev/null && return 1
+        node_store_say "breaking $lock: its holder (pid $holder) is gone"
+        rm -f "$lock/holder.$holder" "$lock/pid"
+    fi
+    if ! refusal="$( { mkdir -p "$mine" && : > "$mine/holder.$$"; } 2>&1 )"; then
+        node_store_say "could not take the repair lock $lock: $refusal"
+        return 2
+    fi
+    refusal="$(perl -MErrno=ENOTEMPTY,EEXIST -e '
+        rename($ARGV[0], $ARGV[1]) and exit 0;
+        exit 1 if $! == ENOTEMPTY || $! == EEXIST;
+        print "$!";
+        exit 2;
+    ' "$mine" "$lock")" || rc=$?
+    [ "$rc" -eq 0 ] || rm -rf "$mine"
+    [ "$rc" -le 1 ] || node_store_say "could not take the repair lock $lock: $refusal"
+    return "$rc"
+}
+
+# node_store_lock ENTRY — take ENTRY's repair lock, waiting for a live holder.
+# Fails, loudly, when the wait times out, and at once when the lock cannot be
+# made for any reason but a holder having it: a directory this process may not
+# write never becomes writable by waiting.
 node_store_lock() {
-    local entry="$1" lock holder refusal waited=0 announced=0
+    local entry="$1" lock holder rc waited=0 announced=0
     local limit="${ZETTEL_NODE_STORE_REPAIR_WAIT_SECS:-900}"
-    lock="$(dirname "$entry")/.$(basename "$entry").lock"
+    lock="$(node_store_lock_path "$entry")"
     mkdir -p "$(dirname "$entry")"
-    while ! refusal="$(LC_ALL=C mkdir "$lock" 2>&1)"; do
-        case "$refusal" in
-            *"File exists"*) ;;
-            *)
-                node_store_say "could not take the repair lock $lock: $refusal"
-                return 1
-                ;;
-        esac
-        holder="$(cat "$lock/pid" 2>/dev/null || true)"
-        if [ -n "$holder" ] && ! kill -0 "$holder" 2>/dev/null; then
-            node_store_say "breaking $lock: its holder (pid $holder) is gone"
-            rm -rf "$lock"
-            continue
-        fi
+    while rc=0; node_store_try_lock "$entry" || rc=$?; [ "$rc" -ne 0 ]; do
+        [ "$rc" -eq 1 ] || return 1
+        holder="$(node_store_lock_holder "$lock")"
         if [ "$announced" -eq 0 ]; then
             node_store_say "waiting for the repair of $entry that pid ${holder:-unknown} holds ($lock)"
             announced=1
@@ -420,12 +463,15 @@ node_store_lock() {
         sleep 0.2
         waited=$((waited + 1))
     done
-    echo "$$" > "$lock/pid"
 }
 
-# node_store_unlock ENTRY — release ENTRY's repair lock.
+# node_store_unlock ENTRY — release ENTRY's repair lock, which this process
+# holds. It is renamed away whole, so it is never seen empty, as an abandoned
+# one is.
 node_store_unlock() {
-    rm -rf "$(dirname "$1")/.$(basename "$1").lock"
+    local lock
+    lock="$(node_store_lock_path "$1")"
+    mv "$lock" "$lock.$$" && rm -rf "$lock.$$"
 }
 
 # node_store_sealed MODULES — succeed when the tree at MODULES (a node_modules)
@@ -445,7 +491,8 @@ node_store_sealed() {
 node_store_seal() {
     local name keep=()
     for name in "${NODE_STORE_WRITABLE_DIRS[@]}"; do
-        mkdir -p "$1/$name" || return 1
+        # Never `mkdir -p`: a tree that is gone must not come back empty.
+        [ -d "$1/$name" ] || mkdir "$1/$name" || [ -d "$1/$name" ] || return 1
         keep+=(-path "./$name" -prune -o)
     done
     ( cd "$1" &&
@@ -455,10 +502,13 @@ node_store_seal() {
 
 # node_store_remove PATH — remove a tree or an entry of the store, sealed or
 # not. THE ONE WAY to remove either: `rm` cannot empty a directory it may not
-# write.
+# write. The records get the permission back first, so a removal cut short
+# leaves a tree that reads as not sealed, and the next check seals it again.
 node_store_remove() {
     [ -e "$1" ] || [ -L "$1" ] || return 0
-    find "$1" -type d ! -perm -u+w -exec chmod u+w {} + && rm -rf "$1"
+    find "$1" -name .package-lock.json ! -perm -u+w -exec chmod u+w {} + &&
+        find "$1" -type d ! -perm -u+w -exec chmod u+w {} + &&
+        rm -rf "$1"
 }
 
 # node_store_seal_healthy ENTRY — seal ENTRY, a healthy entry, when it was

@@ -3098,10 +3098,16 @@ seal_state() {
     ( cd "$1" && find . -exec ls -ld {} + | awk '{print $1, $5, $NF}' && cat .package-lock.json dep/lib/index.js )
 }
 
-# seal_failing_chmod BINDIR — a chmod that refuses, as one on another user's
-# files would.
+# seal_failing_chmod BINDIR [CALLS] — a chmod that refuses, as one on another
+# user's files would, after CALLS calls (default 0) that work.
 seal_failing_chmod() {
-    printf '#!/usr/bin/env bash\necho "chmod: refused" >&2\nexit 1\n' > "$1/chmod"
+    cat > "$1/chmod" <<EOF2
+#!/usr/bin/env bash
+echo x >> "$1/chmod.calls"
+[ "\$(wc -l < "$1/chmod.calls")" -le "${2:-0}" ] && exec /bin/chmod "\$@"
+echo "chmod: refused" >&2
+exit 1
+EOF2
     /bin/chmod +x "$1/chmod"
 }
 
@@ -3180,16 +3186,81 @@ t_seal_ensure_deps_locks_an_entry_installed_before() {
 }
 
 t_seal_a_lock_cut_short_is_finished() {
-    local root entry left; root="$(seal_fixture)"; entry="$(seal_entry_of "$root")"
-    # Killed after the directories were made and the top one was locked.
-    mkdir -p "$entry/node_modules/.cache" "$entry/node_modules/.vite" "$entry/node_modules/.vite-temp"
-    chmod a-w "$entry/node_modules"
+    local root entry left record=locked; root="$(seal_fixture)"; entry="$(seal_entry_of "$root")"
+    # Cut short once the packages are locked and before the record is.
+    seal_failing_chmod "$root/stubs" 1
+    heal_ensure_deps "$root" || true
+    [ -w "$entry/node_modules/.package-lock.json" ] && [ ! -w "$entry/node_modules/dep" ] && record=last
+    rm "$root/stubs/chmod"
     heal_ensure_deps "$root"
     left="$(seal_unlocked "$entry/node_modules/")"
-    if [ -z "$left" ]; then
+    if [ "$record" = last ] && [ -z "$left" ]; then
         pass "read-only: a tree whose locking was cut short is locked whole by the next check"
     else
-        fail "read-only: a tree whose locking was cut short is locked whole by the next check" "writable: $left err: $(cat "$root/err")"
+        fail "read-only: a tree whose locking was cut short is locked whole by the next check" "record $record, writable: $left err: $(cat "$root/err")"
+    fi
+    scrap "$root"
+}
+
+t_seal_a_removal_cut_short_is_locked_again() {
+    local root entry open left rc=0; root="$(seal_fixture)"; entry="$(seal_entry_of "$root")"
+    heal_ensure_deps "$root"
+    # Cut short once the permission is back and before anything is removed.
+    mkdir "$root/norm"; printf '#!/usr/bin/env bash\nexit 1\n' > "$root/norm/rm"; chmod +x "$root/norm/rm"
+    ( . "$THIS_DIR/lib-node-store.sh"; PATH="$root/norm:$PATH"; node_store_remove "$entry" ) || rc=$?
+    open="$(seal_unlocked "$entry/node_modules/")"
+    heal_ensure_deps "$root"
+    left="$(seal_unlocked "$entry/node_modules/")"
+    if [ "$rc" -ne 0 ] && [ -n "$open" ] && [ -z "$left" ] && [ -f "$entry/node_modules/sentinel" ]; then
+        pass "read-only: a tree whose removal was cut short is locked again by the next check"
+    else
+        fail "read-only: a tree whose removal was cut short is locked again by the next check" "rc=$rc opened: $open writable: $left err: $(cat "$root/err")"
+    fi
+    scrap "$root"
+}
+
+t_seal_a_tree_that_is_gone_is_not_made_again() {
+    local root rc=0; root="$(mktemp -d "${TMPDIR:-/tmp}/tmp.XXXXXXXXXX")"
+    ( . "$THIS_DIR/lib-node-store.sh"; node_store_seal "$root/gone/node_modules" ) 2>/dev/null || rc=$?
+    if [ "$rc" -ne 0 ] && [ ! -e "$root/gone" ]; then
+        pass "read-only: locking a tree that is gone fails and makes nothing"
+    else
+        fail "read-only: locking a tree that is gone fails and makes nothing" "rc=$rc $(find "$root")"
+    fi
+    scrap "$root"
+}
+
+# What an older version of the lock leaves when it is killed before it writes
+# its pid.
+t_seal_a_lock_naming_no_holder_blocks_nothing() {
+    local root entry rc=0; root="$(seal_fixture)"; entry="$(seal_entry_of "$root")"
+    mkdir "$(heal_lock "$entry")"
+    ZETTEL_NODE_STORE_REPAIR_WAIT_SECS=0 heal_ensure_deps "$root" || rc=$?
+    if [ "$rc" -eq 0 ] && [ -z "$(seal_unlocked "$entry/node_modules/")" ] && [ ! -e "$(heal_lock "$entry")" ]; then
+        pass "read-only: a repair lock naming no holder is taken over, waiting for nobody"
+    else
+        fail "read-only: a repair lock naming no holder is taken over, waiting for nobody" "rc=$rc err: $(cat "$root/err")"
+    fi
+    scrap "$root"
+}
+
+# Two waiters may both find a holder dead. The slower must not break the lock
+# the faster has taken since.
+t_seal_breaking_a_dead_holders_lock_spares_a_new_one() {
+    local root entry lock dead rc=0; root="$(mktemp -d "${TMPDIR:-/tmp}/tmp.XXXXXXXXXX")"
+    entry="$root/webapp-0"; lock="$(heal_lock "$entry")"
+    true & dead=$!
+    wait "$dead"
+    mkdir -p "$lock"; : > "$lock/holder.$dead"
+    # The faster waiter's lock is there by the time the slower acts on the dead
+    # holder's name, which it read before.
+    ( . "$THIS_DIR/lib-node-store.sh"
+      node_store_say() { command rm -rf "$lock"; mkdir "$lock"; : > "$lock/holder.$PPID"; }
+      node_store_try_lock "$entry" ) || rc=$?
+    if [ "$rc" -eq 1 ] && [ "$(ls "$lock")" = "holder.$PPID" ] && [ -z "$(find "$root" -name '*.lock.*')" ]; then
+        pass "read-only: breaking a dead holder's lock leaves one taken since alone"
+    else
+        fail "read-only: breaking a dead holder's lock leaves one taken since alone" "rc=$rc $(find "$root")"
     fi
     scrap "$root"
 }
@@ -3242,12 +3313,13 @@ t_seal_a_broken_locked_entry_is_repaired() {
 }
 
 t_seal_gc_removes_a_locked_entry() {
-    local root dead; root="$(seal_fixture)"; dead="$root/store/webapp-deadbeefdeadbeef"
+    local root dead locked; root="$(seal_fixture)"; dead="$root/store/webapp-deadbeefdeadbeef"
     run_script "$root" deps >/dev/null 2>"$root/err"
     cp -Rp "$(seal_entry_of "$root")" "$dead"
     age_entries "$root/store"
+    locked="$(seal_unlocked "$dead/node_modules/")"
     WORKTREE_ROOTS="$root" run_script "$root" gc >"$root/gc.log" 2>&1
-    if [ ! -e "$dead" ] && [ -d "$(seal_entry_of "$root")" ] && grep -q 'collecting webapp-deadbeefdeadbeef' "$root/gc.log"; then
+    if [ -z "$locked" ] && [ ! -e "$dead" ] && [ -d "$(seal_entry_of "$root")" ] && grep -q 'collecting webapp-deadbeefdeadbeef' "$root/gc.log"; then
         pass "read-only: gc removes a locked entry nothing references"
     else
         fail "read-only: gc removes a locked entry nothing references" "$(cat "$root/gc.log")"
@@ -3256,16 +3328,49 @@ t_seal_gc_removes_a_locked_entry() {
 }
 
 t_seal_gc_removes_a_locked_retired_tree() {
-    local root entry; root="$(seal_fixture)"; entry="$(seal_entry_of "$root")"
+    local root entry locked; root="$(seal_fixture)"; entry="$(seal_entry_of "$root")"
     run_script "$root" deps >/dev/null 2>"$root/err"
     mkdir -p "$entry/.trees/old"
     cp -Rp "$entry/node_modules/" "$entry/.trees/old/node_modules"
     touch -t 202001010000 "$entry/.trees/old"
+    locked="$(seal_unlocked "$entry/.trees/old/node_modules/")"
     WORKTREE_ROOTS="$root" run_script "$root" gc >"$root/gc.log" 2>&1
-    if [ ! -e "$entry/.trees/old" ] && [ -f "$entry/node_modules/.ok" ]; then
+    if [ -z "$locked" ] && [ ! -e "$entry/.trees/old" ] && [ -f "$entry/node_modules/.ok" ]; then
         pass "read-only: gc removes a locked tree retired over a day ago"
     else
         fail "read-only: gc removes a locked tree retired over a day ago" "$(cat "$root/gc.log")"
+    fi
+    scrap "$root"
+}
+
+t_seal_gc_leaves_an_entry_whose_lock_is_held() {
+    local root dead; root="$(seal_fixture)"; dead="$root/store/webapp-deadbeefdeadbeef"
+    seed_entry "$root/store" "$(basename "$dead")"
+    age_entries "$root/store"
+    mkdir "$(heal_lock "$dead")"; : > "$(heal_lock "$dead")/holder.$$"
+    WORKTREE_ROOTS="$root" run_script "$root" gc >"$root/gc.log" 2>&1
+    if [ -d "$dead" ] && [ -e "$(heal_lock "$dead")/holder.$$" ] && grep -q 'keep webapp-deadbeefdeadbeef (its entry' "$root/gc.log"; then
+        pass "read-only: gc leaves an entry another process is repairing or locking"
+    else
+        fail "read-only: gc leaves an entry another process is repairing or locking" "$(cat "$root/gc.log")"
+    fi
+    scrap "$root"
+}
+
+t_seal_gc_keeps_an_entry_linked_during_the_sweep() {
+    local root dead; root="$(seal_fixture)"; dead="$root/store/webapp-deadbeefdeadbeef"
+    seed_entry "$root/store" "$(basename "$dead")"
+    age_entries "$root/store"
+    # The sweep measures an entry once it has judged it unreferenced: a checkout
+    # links it right then.
+    printf '#!/usr/bin/env bash\nln -sfn "%s/node_modules" "%s/webapp/node_modules"\necho 1\n' "$dead" "$root" > "$root/stubs/du"
+    chmod +x "$root/stubs/du"
+    WORKTREE_ROOTS="$root" run_script "$root" gc >"$root/gc.log" 2>&1
+    if [ -d "$dead/node_modules" ] && grep -q 'keep webapp-deadbeefdeadbeef (referenced since' "$root/gc.log" &&
+           [ ! -e "$(heal_lock "$dead")" ]; then
+        pass "read-only: gc keeps an entry a checkout linked since the sweep began"
+    else
+        fail "read-only: gc keeps an entry a checkout linked since the sweep began" "$(cat "$root/gc.log")"
     fi
     scrap "$root"
 }
@@ -3406,11 +3511,17 @@ build_group_read_only() {
     t_seal_deps_locks_an_entry_installed_before
     t_seal_ensure_deps_locks_an_entry_installed_before
     t_seal_a_lock_cut_short_is_finished
+    t_seal_a_removal_cut_short_is_locked_again
+    t_seal_a_tree_that_is_gone_is_not_made_again
+    t_seal_a_lock_naming_no_holder_blocks_nothing
+    t_seal_breaking_a_dead_holders_lock_spares_a_new_one
     t_seal_a_private_install_stays_writable
     t_seal_a_changed_lockfile_installs_beside_a_locked_entry
     t_seal_a_broken_locked_entry_is_repaired
     t_seal_gc_removes_a_locked_entry
     t_seal_gc_removes_a_locked_retired_tree
+    t_seal_gc_leaves_an_entry_whose_lock_is_held
+    t_seal_gc_keeps_an_entry_linked_during_the_sweep
     t_seal_an_install_that_cannot_be_locked_links_nothing
     t_seal_an_old_entry_that_cannot_be_locked_fails_loudly
 }
