@@ -7,6 +7,8 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+
+	"zettel/testrun/roster"
 )
 
 func TestParseVitestNamesReadsEachTestsFullNameByFile(t *testing.T) {
@@ -165,5 +167,23 @@ func TestVitestListFlagsFollowThePackagesVitest(t *testing.T) {
 				t.Fatalf("vitestListFlags = %v, %v; want %v", got, err, tt.want)
 			}
 		})
+	}
+}
+
+// The listing starts the harness outside a unit, and its bash too must never
+// stand writing a here-document into a pipe (run.BashCompatName). The group
+// the fake harness prints names what its here-string arrived in.
+func TestAHarnessListsItsGroupsWithHereDocumentsInRegularFiles(t *testing.T) {
+	// Arrange
+	t.Setenv("BASH_COMPAT", "")
+	module := t.TempDir()
+	write(t, filepath.Join(module, "h.sh"), "#!/usr/bin/env bash\nsays() { if [ -f /dev/stdin ]; then echo file; else echo no-file; fi; }\nsays <<<text\n", 0o755)
+
+	// Act
+	groups, err := Lister{}.HarnessGroups(Layout{Repo: module}, roster.Suite{Name: "h", Kind: roster.SplitScript, Path: "h.sh"})
+
+	// Assert
+	if err != nil || !slices.Equal(groups, []string{"file"}) {
+		t.Fatalf("HarnessGroups = %v, %v, want the group a here-string in a regular file prints", groups, err)
 	}
 }

@@ -32,7 +32,7 @@ func listHarness(l Layout, s roster.Suite) (string, []string, error) {
 	}
 	out, err := command.Output(command.Call{
 		What: fmt.Sprintf("list %s's harness items", s.Name), Limit: harnessListLimit,
-		Dir: filepath.Dir(path), Env: append(os.Environ(), PinnedEnv()...), Name: path, Args: []string{"--list"},
+		Dir: filepath.Dir(path), Env: append(append(os.Environ(), run.BashCompat), PinnedEnv()...), Name: path, Args: []string{"--list"},
 	})
 	if err != nil {
 		return "", nil, fmt.Errorf("suites: %w", err)

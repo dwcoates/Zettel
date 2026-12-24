@@ -3,6 +3,8 @@ package reuse
 import (
 	"errors"
 	"maps"
+	"os"
+	"os/exec"
 	"slices"
 	"strings"
 	"testing"
@@ -19,7 +21,7 @@ func TestConfinedEnvKeepsOnlyWhatTheKeyCoversOrTheRunOwns(t *testing.T) {
 		"ZETTEL_TEST_PROGRAMS=/p",                                             // the unit's own
 		"CLAUDE_CONFIG_DIR=/c", "ZETTEL_LOG_LEVEL=debug", "TERM_SESSION_ID=x", // dropped
 		"GOPRIVATE=example.com/*", "GOPROXY=off", "LANG=en_US.UTF-8", "LC_ALL=C", "TZ=UTC", // dropped
-		"GOENV=/somewhere/go.env", // canonical, overridden
+		"GOENV=/somewhere/go.env", "BASH_COMPAT=52", // canonical, overridden
 	}
 
 	// Act
@@ -28,9 +30,26 @@ func TestConfinedEnvKeepsOnlyWhatTheKeyCoversOrTheRunOwns(t *testing.T) {
 	// Assert
 	want := []string{"HOME=/h", "PATH=/bin", "GOFLAGS=-p=1", "CGO_ENABLED=0", "TMPDIR=/t",
 		"ZETTEL_TEST_SHORT_BASE=/s", "ZETTEL_BACKGROUND_PRIORITY=nice-19", "ZETTEL_TEST_CORE_SEATS_HELD=42", "ZETTEL_TEST_PROGRAMS=/p",
-		"GOENV=off"}
+		"BASH_COMPAT=50", "GOENV=off"}
 	if !slices.Equal(got, want) {
 		t.Fatalf("ConfinedEnv = %v, want %v", got, want)
+	}
+}
+
+// The scrub drops what the runner put in a unit's environment, so the setting
+// that keeps bash from blocking on its own here-document is set again after it.
+func TestAConfinedUnitsBashWritesHereDocumentsToRegularFiles(t *testing.T) {
+	// Arrange
+	t.Setenv("BASH_COMPAT", "")
+	cmd := exec.Command("bash", "-c", `says() { if [ -f /dev/stdin ]; then echo file; else echo no file; fi; }; says <<<text`)
+	cmd.Env = ConfinedEnv(os.Environ(), nil)
+
+	// Act
+	out, err := cmd.CombinedOutput()
+
+	// Assert
+	if err != nil || string(out) != "file\n" {
+		t.Fatalf("bash = %v and its reader found %q, want a regular file", err, out)
 	}
 }
 
@@ -39,7 +58,7 @@ func TestKeyedEnvHoldsOnlyKeyedValues(t *testing.T) {
 	got := KeyedEnv([]string{"PATH=/bin", "GOFLAGS=-p=1", "TMPDIR=/t", "ZETTEL_LOG_LEVEL=debug", "GOPRIVATE=x", "LANG=C", "GOENV=/e"})
 
 	// Assert
-	want := map[string]string{"PATH": "/bin", "GOFLAGS": "-p=1", "GOENV": "off"}
+	want := map[string]string{"PATH": "/bin", "GOFLAGS": "-p=1", "GOENV": "off", "BASH_COMPAT": "50"}
 	if !maps.Equal(got, want) {
 		t.Fatalf("KeyedEnv = %v, want %v", got, want)
 	}
@@ -91,9 +110,9 @@ func TestCanonicalOver(t *testing.T) {
 		environ []string
 		want    []string
 	}{
-		{"no canonical name inherited", []string{"A=1"}, []string{"A=1", "GOENV=off"}},
-		{"a canonical name inherited", []string{"GOENV=/e", "A=1"}, []string{"A=1", "GOENV=off"}},
-		{"nothing inherited", nil, []string{"GOENV=off"}},
+		{"no canonical name inherited", []string{"A=1"}, []string{"A=1", "BASH_COMPAT=50", "GOENV=off"}},
+		{"a canonical name inherited", []string{"GOENV=/e", "A=1"}, []string{"A=1", "BASH_COMPAT=50", "GOENV=off"}},
+		{"nothing inherited", nil, []string{"BASH_COMPAT=50", "GOENV=off"}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
