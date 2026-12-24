@@ -826,8 +826,9 @@ checkpoint inline (p50 28ms, p99 ~90ms), paying for bulk pages.
   - A writer outside the store is not covered. A `sqlite3` shell that writes to the
     file checkpoints it by itself once the log passes 1,000 pages, so open the live
     database from outside with `-readonly` only.
-- **A PASS SQLITE COULD NOT MAKE IS NO RESULT.** A pass that reads the header in the
-  instant a commit is writing it copies nothing and answers -1 frames. It is one
+- **A PASS SQLITE COULD NOT START IS NO RESULT.** A pass that reads the header in the
+  instant a commit is writing it, or meets a checkpoint from outside the store, copies
+  nothing and answers -1 frames. It is one
   `info` record (`CheckpointResult.Collided`), moves no mark, ends no pin, and the
   next trigger tries again.
 - **IDLE TRIGGER.** The job also runs once no writer has released for

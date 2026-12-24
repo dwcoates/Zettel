@@ -203,9 +203,10 @@ type CheckpointResult struct {
 	ReadMarks []uint32
 	// Skipped is true when there was nothing to copy, so no checkpoint ran.
 	Skipped bool
-	// Collided is true when SQLite copied nothing because it read the WAL-index
-	// header in the instant a commit was writing it. The run says nothing about
-	// the log or its readers, and the next trigger tries again.
+	// Collided is true when SQLite could not start the pass: it read the WAL-index
+	// header in the instant a commit was writing it, or a connection outside the
+	// store was checkpointing. The run says nothing about the log or its readers,
+	// and the next trigger tries again.
 	Collided bool
 	// before and after are the readings of the log on each side of the pass.
 	before, after walIndex
@@ -445,7 +446,7 @@ func (d *DB) checkpoint(ctx context.Context, trigger CheckpointTrigger, holdWrit
 	if pass.collided {
 		result.Collided = true
 		result.WALFrames, result.Checkpointed = int64(pass.before.frames), int64(pass.before.backfilled)
-		d.log.Log(base, "the checkpoint did not run, because a commit was writing the log's header as it began; the next trigger tries again trigger={trigger} held_ms={held_ms} busy={busy}",
+		d.log.Log(base, "SQLite could not start the checkpoint: a commit was writing the log's header, or a connection outside the store was checkpointing; the next trigger tries again trigger={trigger} held_ms={held_ms} busy={busy}",
 			logging.Values{"trigger": string(trigger), "held_ms": pass.held.Milliseconds(), "busy": pass.busy})
 		return result, nil
 	}
@@ -506,8 +507,8 @@ type walPass struct {
 	frames, checkpointed int64
 	// skipped is true when the first reading found nothing to copy.
 	skipped bool
-	// collided is true when SQLite answered that it did not run: it counts no
-	// frames, which is -1, when it could not read the WAL-index header.
+	// collided is true when SQLite answered that it did not run, which it says
+	// by counting -1 frames.
 	collided bool
 	// holding is true once the pass has taken the writer for its whole length.
 	holding bool
@@ -639,8 +640,8 @@ func (d *DB) syncBeforeHold() error {
 // descriptor on the file would release them. Close closes it last.
 //
 // On macOS Go's Sync also flushes the drive's own cache, which SQLite's does not
-// by default. No write waits for it, and a stop waits for it to end, as it waits
-// for a copy.
+// by default. No write waits for it. It cannot be interrupted, as a copy can, so a
+// stop waits for it to end.
 func (d *DB) syncDatabaseFile() error {
 	if d.dbFile == nil {
 		f, err := os.Open(d.path)

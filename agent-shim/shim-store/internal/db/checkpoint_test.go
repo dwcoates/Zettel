@@ -1965,7 +1965,7 @@ func TestACheckpointThatMeetsACommitWritingTheHeaderDidNotRun(t *testing.T) {
 			if records := checkpointRecords(t, s); len(records) != 1 {
 				t.Fatalf("records = %v, want one", records)
 			}
-			s.assertLogged(t, "info", "the checkpoint did not run, because a commit was writing the log's header as it began")
+			s.assertLogged(t, "info", "SQLite could not start the checkpoint")
 			assertWriterFree(t, d)
 		})
 	}
@@ -1999,27 +1999,55 @@ func TestTheJobTriesACollidedCheckpointAgainAndLeavesTheReportedPinOpen(t *testi
 }
 
 func TestACollidedGrowthCheckpointRunsAgainAtTheNextWrite(t *testing.T) {
-	// Arrange
+	// Arrange: one frame more is growth only while the mark has not moved.
 	d, _ := newFileStore(t)
-	pass := 0
-	d.runCheckpoint = func(c context.Context) (int, int64, int64, error) {
-		pass++
-		if pass == 1 {
-			return 1, -1, -1, nil
-		}
-		return d.passiveCheckpoint(c)
-	}
-	_, runs := startCheckpoints(t, d, CheckpointPolicy{Pages: 1})
-	writeOne(t, d, "a")
+	newScriptedLog(t, d, logState{100, 0, 1},
+		scriptedPass{-1, -1, logState{101, 0, 1}},
+		scriptedPass{101, 101, logState{101, 101, 1}})
+	timers, runs := startCheckpoints(t, d, CheckpointPolicy{Pages: 100})
+	<-timers.made
 	collided := <-runs
+	<-timers.made // armed by the collision
 
 	// Act
-	writeOne(t, d, "b")
-	again := <-runs
+	d.observeWAL()
 
 	// Assert
-	if !collided.result.Collided || again.err != nil || again.result.Trigger != TriggerGrowth || again.result.Copied == 0 {
+	var again checkpointRun
+	select {
+	case again = <-runs:
+	case <-timers.made:
+		t.Fatal("the next write armed the idle trigger, so the collision moved the mark")
+	}
+	if !collided.result.Collided || again.err != nil || again.result.Trigger != TriggerGrowth || again.result.Copied != 101 {
 		t.Fatalf("runs = %+v then %+v, want one that did not happen and then a growth checkpoint", collided, again)
+	}
+}
+
+func TestACollisionOpensNoPin(t *testing.T) {
+	// Arrange: no reader, and a checkpoint that could not start.
+	clock := &fakeClock{}
+	d, s := newClockedFileStore(t, clock)
+	writeOne(t, d, "a")
+	d.runCheckpoint = func(context.Context) (int, int64, int64, error) { return 1, -1, -1, nil }
+	timers, runs := startCheckpoints(t, d, CheckpointPolicy{PinWarnAfter: time.Minute})
+	<-timers.made
+	(<-timers.made).fire()
+	first := <-runs
+	next := <-timers.made
+
+	// Act: a minute on, it still cannot start.
+	clock.advance(time.Minute)
+	next.fire()
+	second := <-runs
+	<-timers.made
+
+	// Assert
+	if !first.result.Collided || !second.result.Collided {
+		t.Fatalf("runs = %+v then %+v, want two that did not happen", first, second)
+	}
+	if records := walPinRecords(t, s); len(records) != 0 {
+		t.Fatalf("a collision was reported as a reader's pin: %v", records)
 	}
 }
 
