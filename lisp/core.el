@@ -4357,8 +4357,6 @@ introducing a sibling raw `make-process' site."
     zettel-workspace--async-command
     zettel-workspace--signal-process
     zettel-workspace--frontend-run-build-script
-    zettel-workspace--frontend-file-mtime
-    zettel-workspace--frontend-source-files
     zettel-workspace--frontend-artifact-exists-p
     zettel-workspace--frontend-probe-boot-claim
     zettel-workspace--frontend-spawn-daemon

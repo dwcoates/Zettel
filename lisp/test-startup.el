@@ -59,7 +59,7 @@ daemon unless BODY rebinds `zettel-workspace-test-startup--spawned'."
                ((symbol-function 'run-at-time)
                 (lambda (secs _repeat fn &rest _) (push (list secs fn) zettel-workspace-test-startup--due)))
                ((symbol-function 'emacs-pid) (lambda () 4242))
-               ((symbol-function 'zettel-workspace-daemon--spawned-here-p)
+               ((symbol-function 'zettel-workspace-daemon-started-for-this-emacs-p)
                 (lambda () zettel-workspace-test-startup--spawned))
                ((symbol-function 'zettel-workspace--emit-info)
                 (lambda (_ws fmt &rest args) (push (list 'info (zettel-workspace-log-site-render fmt args)) zettel-workspace-test-startup--records)))

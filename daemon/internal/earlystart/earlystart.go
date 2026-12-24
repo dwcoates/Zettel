@@ -59,7 +59,7 @@ type Record struct {
 	// Stated are the variables Emacs states on the spawn, each NAME=VALUE.
 	Stated []string `json:"stated"`
 	// LooksFresh is the command that exits 0 when no build is owed before a
-	// start.
+	// start. Its program may be a bare name, looked up on PATH.
 	LooksFresh []string `json:"looksFresh"`
 }
 
@@ -77,10 +77,11 @@ func Read(path string) (Record, bool, error) {
 	if err := json.Unmarshal(data, &r); err != nil {
 		return Record{}, false, fmt.Errorf("earlystart: the launch record %s: %w", path, err)
 	}
-	for name, command := range map[string][]string{"command": r.Command, "looksFresh": r.LooksFresh} {
-		if len(command) == 0 || !filepath.IsAbs(command[0]) {
-			return Record{}, false, fmt.Errorf("earlystart: the launch record %s: %s %q does not begin with an absolute path", path, name, command)
-		}
+	if len(r.Command) == 0 || !filepath.IsAbs(r.Command[0]) {
+		return Record{}, false, fmt.Errorf("earlystart: the launch record %s: command %q does not begin with an absolute path", path, r.Command)
+	}
+	if len(r.LooksFresh) == 0 {
+		return Record{}, false, fmt.Errorf("earlystart: the launch record %s names no looksFresh command", path)
 	}
 	for _, kv := range r.Stated {
 		if name, _, ok := strings.Cut(kv, "="); !ok || name == "" {

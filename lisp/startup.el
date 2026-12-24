@@ -19,7 +19,7 @@
 
 (require 'cl-lib)
 
-(declare-function zettel-workspace-daemon--spawned-here-p "daemon" ())
+(declare-function zettel-workspace-daemon-started-for-this-emacs-p "daemon" ())
 (declare-function zettel-workspace-latency-report-startup "latency-report" (process milestones))
 (declare-function zettel-workspace-verbs-fold-backlog "verbs" (conn))
 
@@ -97,14 +97,14 @@ is reported at once."
 
 (defun zettel-workspace-startup-on-link-up (conn &rest _)
   "Reach `:daemon-linked' at the first link-up, on CONN.
-The first link-up also decides how this Emacs came to a daemon: a daemon
-this process spawned and still runs is `:spawned', any other `:running'.
+The first link-up also decides how this Emacs came to a daemon: one started
+with it, by this process or beside it, is `:spawned', any other `:running'.
 It also folds the sidebar's backlog, which every startup opens
 folded (owner request, 2026-10-27): once per process, so a later link-up
 \(a daemon handover) leaves the fold as the user left it."
   (unless zettel-workspace-startup--daemon
     (setq zettel-workspace-startup--daemon
-          (if (zettel-workspace-daemon--spawned-here-p) :spawned :running))
+          (if (zettel-workspace-daemon-started-for-this-emacs-p) :spawned :running))
     (zettel-workspace-startup-reach :daemon-linked)
     (zettel-workspace-verbs-fold-backlog conn)))
 

@@ -58,6 +58,12 @@
   (set-file-modes path #o755)
   path)
 
+(defun zettel-workspace-itest-daemon--write-build-script (path body)
+  "Write a stub build script at PATH that owes a build, and runs BODY as one.
+Asked `--looks-fresh', it exits 1 and runs nothing."
+  (zettel-workspace-itest-daemon--write-script
+   path (concat "[ \"$1\" != --looks-fresh ] || exit 1\n" body)))
+
 (defmacro zettel-workspace-itest-daemon--with-stubs (dir &rest body)
   "Run BODY with DIR bound to a fresh temp dir holding the stub scripts.
 The stubs record their invocations by appending to files in DIR, which
@@ -170,7 +176,7 @@ says at INFO which daemon the session attached to."
   (zettel-workspace-itest--with-fake-daemon daemon
     (zettel-workspace-itest--with-cold-start
       (zettel-workspace-itest-daemon--with-stubs boot-dir
-        (let* ((build (zettel-workspace-itest-daemon--write-script
+        (let* ((build (zettel-workspace-itest-daemon--write-build-script
                        (expand-file-name "build.sh" boot-dir)
                        (format "touch %sbuild-ran" boot-dir)))
                (start (zettel-workspace-itest-daemon--write-script
@@ -256,7 +262,7 @@ that composed a flag or an environment entry and then dropped it fails here:
       (zettel-workspace-itest--stop-daemon daemon t)
       (zettel-workspace-itest--with-cold-start
         (zettel-workspace-itest-daemon--with-stubs boot-dir
-          (let* ((build (zettel-workspace-itest-daemon--write-script
+          (let* ((build (zettel-workspace-itest-daemon--write-build-script
                          (expand-file-name "build.sh" boot-dir)
                          (format "touch %sbuild-ran" boot-dir)))
                  ;; The argv lands last, so its presence is all of the record's.
@@ -306,7 +312,7 @@ whole point is that Emacs stays responsive while the daemon boots."
       (zettel-workspace-itest--stop-daemon daemon t)
       (zettel-workspace-itest--with-cold-start
         (zettel-workspace-itest-daemon--with-stubs boot-dir
-          (let* ((build (zettel-workspace-itest-daemon--write-script
+          (let* ((build (zettel-workspace-itest-daemon--write-build-script
                          (expand-file-name "build.sh" boot-dir) "exit 0"))
                  ;; The stub daemon IS the fake: `exec' replaces the stub, so
                  ;; the process Emacs spawned and supervises is the fake
@@ -349,7 +355,7 @@ is a different fact from an unhealthy one."
       (with-temp-file addr-file (insert "127.0.0.1:1\n"))
       (zettel-workspace-itest--with-cold-start
         (zettel-workspace-itest-daemon--with-stubs boot-dir
-          (let* ((build (zettel-workspace-itest-daemon--write-script
+          (let* ((build (zettel-workspace-itest-daemon--write-build-script
                          (expand-file-name "build.sh" boot-dir)
                          (format "touch %sbuild-ran" boot-dir)))
                  (start (zettel-workspace-itest-daemon--write-script
@@ -391,7 +397,7 @@ build failed\" would send the user to fix a build that is fine."
     (zettel-workspace-itest--stop-daemon daemon t)
     (zettel-workspace-itest--with-cold-start
       (zettel-workspace-itest-daemon--with-stubs boot-dir
-        (let* ((build (zettel-workspace-itest-daemon--write-script
+        (let* ((build (zettel-workspace-itest-daemon--write-build-script
                        (expand-file-name "build.sh" boot-dir) "exit 0"))
                ;; Starts and idles WITHOUT ever writing daemon.addr.
                (start (zettel-workspace-itest-daemon--write-script
@@ -459,7 +465,7 @@ start's own ensure, and once more from the interactive one."
     (zettel-workspace-itest--with-cold-start
       (zettel-workspace-itest-daemon--with-stubs boot-dir
         (let* ((counter (expand-file-name "build-count" boot-dir))
-               (build (zettel-workspace-itest-daemon--write-script
+               (build (zettel-workspace-itest-daemon--write-build-script
                        (expand-file-name "build.sh" boot-dir)
                        (format "echo run >> %s\necho 'compile error: undefined symbol' >&2\nexit 1"
                                counter)))
@@ -517,7 +523,7 @@ adoption rather than a reason to build and start a second daemon."
     (zettel-workspace-itest--script daemon "DaemonHealth" '((error . ())))
     (zettel-workspace-itest--with-cold-start
       (zettel-workspace-itest-daemon--with-stubs boot-dir
-        (let* ((build (zettel-workspace-itest-daemon--write-script
+        (let* ((build (zettel-workspace-itest-daemon--write-build-script
                        (expand-file-name "build.sh" boot-dir)
                        (format "touch %sbuild-ran" boot-dir)))
                (start (zettel-workspace-itest-daemon--write-script
@@ -555,7 +561,7 @@ directly — so the registration itself is unpinned everywhere else.  Here
     (zettel-workspace-itest--stop-daemon daemon t)
     (zettel-workspace-itest--with-cold-start
       (zettel-workspace-itest-daemon--with-stubs boot-dir
-        (let* ((build (zettel-workspace-itest-daemon--write-script
+        (let* ((build (zettel-workspace-itest-daemon--write-build-script
                        (expand-file-name "build.sh" boot-dir)
                        (format "touch %sbuild-ran\nexit 0" boot-dir)))
                (start (zettel-workspace-itest-daemon--write-script
@@ -596,7 +602,7 @@ departing daemon still answered would re-adopt the daemon it asked to leave."
     (zettel-workspace-itest-daemon--with-claim-probe daemon
       (zettel-workspace-itest--with-cold-start
 	(zettel-workspace-itest-daemon--with-stubs boot-dir
-          (let* ((build (zettel-workspace-itest-daemon--write-script
+          (let* ((build (zettel-workspace-itest-daemon--write-build-script
 			 (expand-file-name "build.sh" boot-dir)
 			 (format "touch %sbuild-ran" boot-dir)))
 		 (start (zettel-workspace-itest-daemon--write-script
@@ -664,7 +670,7 @@ re-linking to the same process and reporting success."
     (zettel-workspace-itest-daemon--with-claim-probe daemon
       (zettel-workspace-itest--with-cold-start
 	(zettel-workspace-itest-daemon--with-stubs boot-dir
-          (let* ((build (zettel-workspace-itest-daemon--write-script
+          (let* ((build (zettel-workspace-itest-daemon--write-build-script
 			 (expand-file-name "build.sh" boot-dir)
 			 (format "touch %sbuild-ran" boot-dir)))
 		 (start (zettel-workspace-itest-daemon--write-script
@@ -710,7 +716,7 @@ that never happened."
                               '((error . ((nothingScheduled . ())))))
     (zettel-workspace-itest--with-cold-start
       (zettel-workspace-itest-daemon--with-stubs boot-dir
-        (let* ((build (zettel-workspace-itest-daemon--write-script
+        (let* ((build (zettel-workspace-itest-daemon--write-build-script
                        (expand-file-name "build.sh" boot-dir)
                        (format "touch %sbuild-ran" boot-dir)))
                (start (zettel-workspace-itest-daemon--write-script
@@ -755,7 +761,7 @@ never actually heard the ask."
   (zettel-workspace-itest--with-fake-daemon daemon
     (zettel-workspace-itest--with-cold-start
       (zettel-workspace-itest-daemon--with-stubs boot-dir
-        (let* ((build (zettel-workspace-itest-daemon--write-script
+        (let* ((build (zettel-workspace-itest-daemon--write-build-script
                        (expand-file-name "build.sh" boot-dir)
                        (format "touch %sbuild-ran" boot-dir)))
                (start (zettel-workspace-itest-daemon--write-script
@@ -800,7 +806,7 @@ effect is cold start's own build-and-start-and-link sequence."
       (zettel-workspace-itest--stop-daemon daemon t)
       (zettel-workspace-itest--with-cold-start
         (zettel-workspace-itest-daemon--with-stubs boot-dir
-          (let* ((build (zettel-workspace-itest-daemon--write-script
+          (let* ((build (zettel-workspace-itest-daemon--write-build-script
                          (expand-file-name "build.sh" boot-dir)
                          (format "touch %sbuild-ran" boot-dir)))
                  (start (zettel-workspace-itest-daemon--write-script
@@ -869,7 +875,7 @@ run exactly once and only one `WatchDaemon' subscriber ever stands."
       (zettel-workspace-itest--stop-daemon daemon t)
       (zettel-workspace-itest--with-cold-start
         (zettel-workspace-itest-daemon--with-stubs boot-dir
-          (let* ((build (zettel-workspace-itest-daemon--write-script
+          (let* ((build (zettel-workspace-itest-daemon--write-build-script
                          (expand-file-name "build.sh" boot-dir) "exit 0"))
                  (counter (expand-file-name "start-count" boot-dir))
                  (start (zettel-workspace-itest-daemon--write-script

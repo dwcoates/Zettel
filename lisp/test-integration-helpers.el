@@ -1410,15 +1410,7 @@ scenario."
      (cl-letf (,@(mapcar (lambda (boundary)
                            `((symbol-function ',boundary)
                              (zettel-workspace-itest--real-boundary ',boundary)))
-                         zettel-workspace-itest--cold-start-boundaries)
-               ;; The elisp staleness pre-check is stubbed to "everything is
-               ;; stale" rather than restored: its artifacts are the REAL
-               ;; module's, so a real probe would make whether the stub build
-               ;; script runs at all depend on the developer's working tree.
-               ((symbol-function 'zettel-workspace--frontend-file-mtime)
-                (lambda (_path) nil))
-               ((symbol-function 'zettel-workspace--frontend-source-files)
-                (lambda (_dir _regexp) nil)))
+                         zettel-workspace-itest--cold-start-boundaries))
        (unwind-protect (progn ,@body)
          (zettel-workspace-itest--reset-cold-start)))))
 
