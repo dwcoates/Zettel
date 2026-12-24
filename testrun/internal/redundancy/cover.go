@@ -103,6 +103,13 @@ func (s IndexSet) Add(i int) { s[i/64] |= 1 << (uint(i) % 64) }
 // Has says i is in the set.
 func (s IndexSet) Has(i int) bool { return s[i/64]&(1<<(uint(i)%64)) != 0 }
 
+// Union adds what o holds, as wide as s.
+func (s IndexSet) Union(o IndexSet) {
+	for i := range s {
+		s[i] |= o[i]
+	}
+}
+
 // Within says every member of s is in o too, a set of as many.
 func (s IndexSet) Within(o IndexSet) bool {
 	for i, w := range s {

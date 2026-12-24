@@ -358,6 +358,26 @@ func TestDealPartsNestedFaults(t *testing.T) {
 	}
 }
 
+// EVERY FAULT IS DEALT AGAIN, whatever the ranges: a dealing with one more
+// group than the first may be too few, where they cross.
+func TestDealAlwaysAnswers(t *testing.T) {
+	// Arrange
+	x := &Matrix{}
+	for _, r := range [][3]int{{5, 3, 5}, {12, 12, 17}, {12, 3, 12}, {20, 19, 21}, {21, 11, 22}} {
+		x.Faults = append(x.Faults, FaultResult{Fault: redundancy.Fault{File: "a.ts", Line: 1, Col: r[0], Start: r[1], End: r[2]}})
+	}
+
+	for more := range 7 {
+		// Act
+		groups := deal(x, []int{0, 1, 2, 3, 4}, more)
+
+		// Assert
+		if n := len(slices.Concat(groups...)); n != len(x.Faults) {
+			t.Errorf("%d more: %d of %d faults dealt", more, n, len(x.Faults))
+		}
+	}
+}
+
 // THE ORDER IS THE SAME EVERY TIME, or a resumed measurement would ask for
 // other processes than the ones recorded.
 func TestSortByCostOrdersEqualsByIndex(t *testing.T) {

@@ -18,7 +18,6 @@ import (
 	"path/filepath"
 	"runtime"
 	"slices"
-	"strconv"
 	"strings"
 	"time"
 
@@ -113,14 +112,10 @@ type measurer struct {
 	overlay string
 	// programs is the directory of the rewritten programs, "" for none.
 	programs string
-	// caught are the faults a kept test of a package already measured
-	// catches, by that package; shipped the packages the module's programs
-	// are built from; beside the directories of the repository's packages each
-	// package's tests are built from.
-	caught  map[int]string
-	shipped map[string]bool
-	beside  map[string][]string
-	module  string
+	// beside are the directories of the repository's packages each package's
+	// tests are built from.
+	beside map[string][]string
+	module string
 	// order is each package's place in a listing that names every package
 	// after the ones it imports.
 	order map[string]int
@@ -134,10 +129,11 @@ type pack struct {
 }
 
 func newMeasurer(cfg Config, exec, fenced proc.Exec, log *run.Log) *measurer {
-	m := &measurer{cfg: cfg, Measurer: &measure.Measurer{Log: log, Jobs: cfg.Jobs}, caught: map[int]string{},
+	m := &measurer{cfg: cfg, Measurer: &measure.Measurer{Log: log, Jobs: cfg.Jobs, Procs: cfg.Procs, Runs: cfg.Runs, Out: cfg.Out},
 		counter: &proc.Counter{Exec: exec, Name: "gomeasure", Procs: cfg.Procs, Seats: cfg.Seats},
 		tests:   &proc.Counter{Exec: fenced, Name: "gomeasure", Procs: cfg.Procs, Seats: cfg.Seats}}
 	m.Quiet = &proc.Watch{Gate: proc.Gate{Run: m.counter.Ask, Log: log, MaxLoad: cfg.MaxLoad, QuietWait: cfg.QuietWait, Clock: cfg.Clock}}
+	m.Used = func() time.Duration { return m.counter.Used() + m.tests.Used() }
 	return m
 }
 
@@ -147,9 +143,6 @@ func TraceDir(scratch string) string { return filepath.Join(scratch, "trace") }
 // ProgramsDir is where a measurement builds the programs its tests spawn,
 // which a test may hard-link into its own place, and so must be let write.
 func ProgramsDir(scratch string) string { return filepath.Join(scratch, "programs") }
-
-// used is the CPU spent so far.
-func (m *measurer) used() time.Duration { return m.counter.Used() + m.tests.Used() }
 
 // Measure runs the whole measurement, writing each package's outputs as it
 // is done and keeping a journal of the one under way, so an interrupted one
@@ -241,7 +234,7 @@ func (m *measurer) buildSchema(ctx context.Context) error {
 	for i, p := range pkgs {
 		m.order[p.ImportPath] = i
 	}
-	m.shipped = gofault.Shipped(m.module, pkgs)
+	m.Shipped = gofault.Shipped(m.module, pkgs)
 	if m.schema, err = gofault.Build(m.module, m.cfg.Module, pkgs); err != nil {
 		return err
 	}
@@ -404,24 +397,10 @@ func (m *measurer) buildPrograms(ctx context.Context) error {
 }
 
 func (m *measurer) pack(ctx context.Context, s Suite) (_ *measure.Matrix, err error) {
-	start, cpu := time.Now(), m.used()
 	p := &pack{suite: s, dir: filepath.Join(m.cfg.Module, s.Package), Pack: &measure.Pack{Name: m.importPath(s), Tags: s.Tags, Programs: len(s.Programs) > 0}}
-	p.Runner = runner{m, p}
 	p.Checks = []measure.Check{{Name: "everything the retired tool could not break", Held: func(f redundancy.Fault) bool { return !gofault.Retired(f.Op) }}}
-	inputs, err := m.inputs(p)
-	if err != nil {
+	if p.Inputs, err = m.inputs(p); err != nil {
 		return nil, err
-	}
-	if x, err := measure.ReadMatrix(m.cfg.Out, p.Pack, inputs); x != nil || err != nil {
-		if err == nil {
-			m.Log.Infof("redundancy: %s: measured already, in %s", s.Package, m.cfg.Out)
-			m.note(x)
-		}
-		return x, err
-	}
-	tagArgs := []string{}
-	if s.Tags != "" {
-		tagArgs = []string{"-tags", s.Tags}
 	}
 	p.bin = filepath.Join(m.cfg.Scratch, strings.ReplaceAll(strings.Trim(s.Package, "./"), "/", "_")+s.Tags+".test")
 	defer func() {
@@ -429,85 +408,7 @@ func (m *measurer) pack(ctx context.Context, s Suite) (_ *measure.Matrix, err er
 			err = errors.Join(err, rm)
 		}
 	}()
-	args := append([]string{"test", "-c", "-vet=off", "-ldflags=-w", "-overlay", m.overlay, "-o", p.bin}, tagArgs...)
-	res, err := m.gocmd(ctx, m.cfg.Module, buildTimeout, m.width(), append(args, s.Package)...)
-	if err := succeeded("the rewritten test build", res, err); err != nil {
-		return nil, err
-	}
-	names, err := suites.GoTopLevelTestsTagged(p.dir, s.Tags)
-	if err != nil {
-		return nil, err
-	}
-	if p.Tests, err = candidates(p.dir, names); err != nil {
-		return nil, err
-	}
-	rewritten := slices.ContainsFunc(m.schema.Faults, func(f redundancy.Fault) bool { return f.Pkg == p.Name })
-	for _, c := range p.Tests {
-		if !rewritten && len(s.Programs) == 0 {
-			c.Pinned = "its package holds no fault: cgo, generated code or none, and nothing says what it catches"
-		}
-		if len(s.Tests) > 0 && !slices.Contains(s.Tests, c.File) {
-			c.Pinned = "not among the measured files"
-		}
-		if slices.Contains(m.cfg.Pins, c.Name) {
-			c.Pinned = "named with -pin"
-		}
-	}
-	m.Log.Infof("redundancy: %s: %d tests, built in %s", s.Package, len(p.Tests), time.Since(start).Round(time.Millisecond))
-	if p.Journal, err = measure.OpenJournal(measure.OutDir(m.cfg.Out, p.Name, p.Tags, p.Programs), measure.JournalHead(inputs, m.cfg.Procs)); err != nil {
-		return nil, err
-	}
-	defer func() { err = errors.Join(err, p.Journal.Close()) }()
-	if p.Journal.Resumed {
-		m.Log.Infof("redundancy: %s: going on where a measurement stopped, %d processes in", s.Package, p.Journal.Held())
-	}
-	if err := m.traceOnce(ctx, p); err != nil {
-		return nil, err
-	}
-	x := measure.NewMatrix(p.Pack, m.Faults, func(f redundancy.Fault) bool {
-		by := m.caught[f.ID]
-		return m.shipped[f.Pkg] && (by == "" || by == p.Name)
-	})
-	x.Inputs = inputs
-	if len(s.Programs) > 0 {
-		x.AddResidue(p.Pack, m.Faults, m.caught)
-	} else {
-		if err := m.Kills(ctx, p.Pack, x); err != nil {
-			return nil, err
-		}
-		if err := m.Choose(ctx, p.Pack, x); err != nil {
-			return nil, err
-		}
-		m.note(x)
-	}
-	x.Wall, x.CPU = time.Since(start), m.used()-cpu+p.Journal.CPU
-	x.Resumed = p.Journal.Resumed
-	if err := x.Write(m.cfg.Out); err != nil {
-		return x, err
-	}
-	return x, p.Journal.Finish()
-}
-
-// traceOnce traces p's tests unless a measurement this one goes on from did:
-// what each costs decides which processes are asked for.
-func (m *measurer) traceOnce(ctx context.Context, p *pack) error {
-	if done, err := p.Journal.AnswerTraces(p.Pack); done || err != nil {
-		return err
-	}
-	if err := m.trace(ctx, p); err != nil {
-		return err
-	}
-	return p.Journal.RecordTraces(p.Pack)
-}
-
-// note records what a measured package's kept tests were proved to catch. Its
-// passes under other tags are asked again: each keeps tests of its own.
-func (m *measurer) note(x *measure.Matrix) {
-	for _, f := range x.Faults {
-		if f.Proof != nil && !f.Proof.Weak && m.caught[f.ID] == "" {
-			m.caught[f.ID] = x.Package
-		}
-	}
+	return m.Measure(ctx, p.Pack, adapter{m, p})
 }
 
 // inputs names what p's measurement depends on: the module's code, what is
@@ -521,7 +422,7 @@ func (m *measurer) inputs(p *pack) (string, error) {
 		return "", nil
 	}
 	h := sha256.New()
-	fmt.Fprintln(h, m.base, p.Tags, p.suite.Tests, p.suite.Programs, m.cfg.Pins, m.cfg.Runs, m.caught)
+	fmt.Fprintln(h, m.base, p.Tags, p.suite.Tests, p.suite.Programs, m.cfg.Pins, m.cfg.Runs, m.Caught)
 	for _, path := range append([]string{p.dir + "/"}, paths...) {
 		if err := hashInput(h, path); err != nil {
 			return "", err
@@ -637,8 +538,8 @@ func (m *measurer) runTests(ctx context.Context, p *pack, names []string, timeou
 	return m.runMatching(ctx, p, gotest.TopPattern(names), timeout, env...)
 }
 
-// runner runs a package's tests under faults.
-type runner struct {
+// adapter runs one package's tests for the measurement.
+type adapter struct {
 	m *measurer
 	p *pack
 }
@@ -646,12 +547,12 @@ type runner struct {
 func faulted(ids []int) string { return gofault.EnvMutant + "=" + measure.JoinIDs(ids) }
 
 // Process names a process by its arguments, the faults among them.
-func (r runner) Process(ids []int, names []string, timeout time.Duration) string {
+func (a adapter) Process(ids []int, names []string, timeout time.Duration) string {
 	return measure.ProcessName(testArgs(gotest.TopPattern(names), timeout), faulted(ids))
 }
 
-func (r runner) Run(ctx context.Context, ids []int, names []string, timeout time.Duration) (measure.Ending, error) {
-	res, rd, err := r.m.runTests(ctx, r.p, names, timeout, faulted(ids))
+func (a adapter) Run(ctx context.Context, ids []int, names []string, timeout time.Duration) (measure.Ending, error) {
+	res, rd, err := a.m.runTests(ctx, a.p, names, timeout, faulted(ids))
 	if err != nil {
 		return measure.Ending{}, err
 	}
@@ -659,7 +560,7 @@ func (r runner) Run(ctx context.Context, ids []int, names []string, timeout time
 }
 
 // Test is the top-level test holding a subtest.
-func (runner) Test(leaf string) string { return top(leaf) }
+func (adapter) Test(leaf string) string { return top(leaf) }
 
 // testArgs are a test process's arguments, as go test gives them: an exit in
 // mid-test is a panic, not a pass.
@@ -675,84 +576,85 @@ func (m *measurer) runMatching(ctx context.Context, p *pack, pattern string, tim
 	return res, readOutput(res.Lines), nil
 }
 
-// trace runs each test alone, Runs times, with no fault active. A test it
-// learns nothing of is kept, and no fault is asked of it: one that fails with
-// no fault active would seem to catch every one.
-func (m *measurer) trace(ctx context.Context, p *pack) error {
-	n := len(m.schema.Faults)
-	if err := m.start(ctx, p); err != nil {
-		return err
+// Lay builds the package's rewritten test binary.
+func (a adapter) Lay(ctx context.Context) ([]*measure.Candidate, error) {
+	m, p := a.m, a.p
+	args := []string{"test", "-c", "-vet=off", "-ldflags=-w", "-overlay", m.overlay, "-o", p.bin}
+	if p.Tags != "" {
+		args = append(args, "-tags", p.Tags)
 	}
-	return m.Each(ctx, len(p.Tests), p.suite.Package+": tracing tests", func(ctx context.Context, i int) error {
-		c := p.Tests[i]
-		c.Reached, c.Changed = redundancy.NewIndexSet(n), redundancy.NewIndexSet(n)
-		unmeasured := func(why string) {
-			c.Pinned, c.Reached, c.Changed = why, nil, nil
+	res, err := m.gocmd(ctx, m.cfg.Module, buildTimeout, m.width(), append(args, p.suite.Package)...)
+	if err := succeeded("the rewritten test build", res, err); err != nil {
+		return nil, err
+	}
+	names, err := suites.GoTopLevelTestsTagged(p.dir, p.Tags)
+	if err != nil {
+		return nil, err
+	}
+	tests, err := candidates(p.dir, names)
+	if err != nil {
+		return nil, err
+	}
+	for _, c := range tests {
+		if len(p.suite.Tests) > 0 && !slices.Contains(p.suite.Tests, c.File) {
+			c.Pinned = "not among the measured files"
 		}
-		var costs []time.Duration
-		for r := range m.cfg.Runs {
-			dir := filepath.Join(TraceDir(m.cfg.Scratch), strconv.Itoa(i)+"-"+strconv.Itoa(r))
-			if err := os.MkdirAll(dir, 0o755); err != nil {
-				return err
-			}
-			res, rd, err := m.runTests(ctx, p, []string{c.Name}, firstContact, gofault.EnvTrace+"="+dir)
-			if err != nil {
-				return err
-			}
-			if o := rd.outcomes[c.Name]; res.Exit != 0 || o != passed {
-				if o == skipped {
-					unmeasured("it skips here, so nothing about it is measured")
-				} else {
-					unmeasured("it does not pass in the rewritten build with no fault active")
-					m.Log.Infof("redundancy: %s: %s is kept unmeasured: it failed with no fault active:\n%s", p.suite.Package, c.Name, excerpt(res))
-				}
-				return os.RemoveAll(dir)
-			}
-			costs = append(costs, rd.elapsed[c.Name])
-			traced, err := readTraces(dir, n, c)
-			if err != nil {
-				return err
-			}
-			if !traced {
-				unmeasured("its process holds none of the rewritten code, so nothing about it is measured")
-				return os.RemoveAll(dir)
-			}
-			if err := os.RemoveAll(dir); err != nil {
-				return err
-			}
+		if slices.Contains(m.cfg.Pins, c.Name) {
+			c.Pinned = "named with -pin"
 		}
-		c.Cost = redundancy.Median(costs)
-		if c.Pinned == "" && c.Changed.Within(p.Started.Changed) {
-			c.Pinned = "no fault changes anything in its run but what starts every process, so nothing says what it catches"
-		}
-		return nil
-	})
+	}
+	return tests, nil
 }
 
-// start traces the process with no test in it.
-func (m *measurer) start(ctx context.Context, p *pack) error {
-	n := len(m.schema.Faults)
-	p.Started = measure.Candidate{Reached: redundancy.NewIndexSet(n), Changed: redundancy.NewIndexSet(n)}
-	dir := filepath.Join(TraceDir(m.cfg.Scratch), "start")
-	if err := os.MkdirAll(dir, 0o755); err != nil {
-		return err
+// Trace runs one test, or none, in a process that writes what it reached.
+func (a adapter) Trace(ctx context.Context, test string) (_ measure.Traced, err error) {
+	m, p, n := a.m, a.p, len(a.m.Faults)
+	t := measure.Traced{Reached: redundancy.NewIndexSet(n), Changed: redundancy.NewIndexSet(n)}
+	pattern := noTest
+	if test != "" {
+		pattern = gotest.TopPattern([]string{test})
 	}
-	res, _, err := m.runMatching(ctx, p, noTest, firstContact, gofault.EnvTrace+"="+dir)
-	if err := succeeded("the test binary with no test to run", res, err); err != nil {
-		return err
+	if err := os.MkdirAll(TraceDir(m.cfg.Scratch), 0o755); err != nil {
+		return t, err
 	}
-	if _, err := readTraces(dir, n, &p.Started); err != nil {
-		return err
+	dir, err := os.MkdirTemp(TraceDir(m.cfg.Scratch), "run-")
+	if err != nil {
+		return t, err
 	}
-	return os.RemoveAll(dir)
+	defer func() { err = errors.Join(err, os.RemoveAll(dir)) }()
+	res, rd, err := m.runMatching(ctx, p, pattern, firstContact, gofault.EnvTrace+"="+dir)
+	if err != nil {
+		return t, err
+	}
+	if test == "" {
+		if err := succeeded("the test binary with no test to run", res, nil); err != nil {
+			return t, err
+		}
+		_, err := readTraces(dir, n, t)
+		return t, err
+	}
+	if o := rd.outcomes[test]; o == skipped {
+		t.Unmeasured = "it skips here, so nothing about it is measured"
+		return t, nil
+	} else if res.Exit != 0 || o != passed {
+		t.Unmeasured = "it does not pass in the rewritten build with no fault active"
+		m.Log.Infof("redundancy: %s: %s is kept unmeasured: it failed with no fault active:\n%s", p.Name, test, excerpt(res))
+		return t, nil
+	}
+	t.Cost = rd.elapsed[test]
+	traced, err := readTraces(dir, n, t)
+	if err == nil && !traced {
+		t.Unmeasured = "its process holds none of the rewritten code, so nothing about it is measured"
+	}
+	return t, err
 }
 
 // noTest is the pattern that matches no test.
 const noTest = "^$"
 
-// readTraces adds what a traced run's processes wrote to c, saying whether
+// readTraces adds what a traced run's processes wrote to t, saying whether
 // any did.
-func readTraces(dir string, n int, c *measure.Candidate) (bool, error) {
+func readTraces(dir string, n int, t measure.Traced) (bool, error) {
 	files, err := filepath.Glob(filepath.Join(dir, "*.trace"))
 	if err != nil {
 		return false, err
@@ -767,10 +669,10 @@ func readTraces(dir string, n int, c *measure.Candidate) (bool, error) {
 		}
 		for id := 1; id <= n; id++ {
 			if b[id] != 0 {
-				c.Reached.Add(id - 1)
+				t.Reached.Add(id - 1)
 			}
 			if b[n+1+id] != 0 {
-				c.Changed.Add(id - 1)
+				t.Changed.Add(id - 1)
 			}
 		}
 	}

@@ -31,10 +31,23 @@ const StartSlack = 3 * time.Second
 type Measurer struct {
 	Log   *run.Log
 	Quiet *proc.Watch
-	// Jobs is how many things run at once.
-	Jobs int
+	// Jobs is how many things run at once, each as wide as Procs.
+	Jobs, Procs int
+	// Runs is how many times each test is traced; what it reaches is the
+	// union, so a path only a race reaches still counts.
+	Runs int
+	// Out is where each package's measurement is written.
+	Out string
+	// Used is the CPU the adapter's processes have spent so far.
+	Used func() time.Duration
 	// Faults are all the faults laid out, each at its ID less one.
 	Faults []redundancy.Fault
+	// Shipped are the packages whose faults their own kept tests leave
+	// uncaught are asked of the packages using them.
+	Shipped map[string]bool
+	// Caught are the faults a kept test of a package already measured
+	// catches, by that package.
+	Caught map[int]string
 }
 
 // Runner runs one package's tests under faults.
@@ -70,7 +83,10 @@ type Pack struct {
 	// Programs says its tests spawn programs that hold faults, so it is only
 	// traced.
 	Programs bool
-	Tests    []*Candidate
+	// Inputs names everything its measurement depends on, "" where it cannot
+	// be listed.
+	Inputs string
+	Tests  []*Candidate
 	// Started is what a process running none of the tests reaches and changes:
 	// what is set up before any test, the same in every test's own run.
 	Started Candidate

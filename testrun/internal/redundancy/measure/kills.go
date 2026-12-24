@@ -290,27 +290,36 @@ func (m *Measurer) Kills(ctx context.Context, p *Pack, x *Matrix) error {
 		})
 }
 
-// deal splits faults into groups no two of which overlap: of two that do, one
-// would go untried, and the clean run clear it all the same. more adds groups,
-// so that another dealing parts what this one put together.
+// deal splits faults into groups that hold no two known to overlap: of two
+// that do, one would go untried, and the clean run clear it all the same. more
+// adds groups, so that another dealing parts what this one put together.
 func deal(x *Matrix, faults []int, more int) [][]int {
 	if len(faults) == 0 {
 		return nil
 	}
 	faults = slices.SortedFunc(slices.Values(faults), func(a, b int) int {
 		f, g := x.Faults[a], x.Faults[b]
-		return cmp.Or(cmp.Compare(f.File, g.File), cmp.Compare(f.Line, g.Line), cmp.Compare(f.Col, g.Col), cmp.Compare(a, b))
+		return cmp.Or(cmp.Compare(f.File, g.File), cmp.Compare(f.Start, g.Start), cmp.Compare(f.Line, g.Line), cmp.Compare(f.Col, g.Col), cmp.Compare(a, b))
 	})
-	n := (len(faults) + groupSize - 1) / groupSize
-	for dealt(x, faults, n) == nil {
-		n++
+	// With a group for each fault every one finds a place, so this ends.
+	atLeast := func(n int) [][]int {
+		for {
+			if groups := dealt(x, faults, n); groups != nil {
+				return groups
+			}
+			n++
+		}
 	}
-	return dealt(x, faults, min(n+more, len(faults)))
+	first := atLeast((len(faults) + groupSize - 1) / groupSize)
+	if more == 0 {
+		return first
+	}
+	return atLeast(min(len(first)+more, len(faults)))
 }
 
 // dealt deals faults, in the order they stand in the source, to n groups in
 // turn, each to the next one that holds nothing it overlaps. It is nil where n
-// is too few: as many as overlap at one place are enough.
+// is too few.
 func dealt(x *Matrix, faults []int, n int) [][]int {
 	out := make([][]int, n)
 	for k, i := range faults {
