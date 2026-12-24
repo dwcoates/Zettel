@@ -679,7 +679,7 @@ at once."
     ;; Arrange
     (zettel-workspace-test-open-tabs--walk (zettel-workspace-test-open-tabs--row "a"))
     (zettel-workspace-test-open-tabs--frame
-     (zettel-workspace-test-open-tabs--opened "a" :refused '(:cause (:arm :not-yet-adopted :value nil))))
+     (zettel-workspace-test-open-tabs--opened "a" :refused '(:cause (:arm :transferring-away :value nil))))
     ;; Act
     (zettel-workspace-test-open-tabs--walk (zettel-workspace-test-open-tabs--row "a"))
     ;; Assert
@@ -1010,11 +1010,27 @@ raises no fatal."
 
 ;;;; ---- Handover refusals ----
 
+(defvar zettel-workspace-test-open-tabs--timers nil
+  "Every timer armed under `zettel-workspace-test-open-tabs--with-timers', newest first.
+Each is (SECONDS REPEAT FUNCTION); none is ever scheduled.")
+
+(defmacro zettel-workspace-test-open-tabs--with-timers (&rest body)
+  "Run BODY with every timer it arms recorded and never scheduled."
+  (declare (indent 0))
+  `(let ((zettel-workspace-test-open-tabs--timers nil)
+         (zettel-workspace--timers nil)
+         (zettel-workspace--keyed-timers nil))
+     (cl-letf (((symbol-function 'run-with-timer)
+                (lambda (seconds repeat function &rest _)
+                  (push (list seconds repeat function) zettel-workspace-test-open-tabs--timers)
+                  (timer-create))))
+       ,@body)))
+
 (defun zettel-workspace-test-open-tabs--handover (id &optional cause)
   "A `refused' frame for workspace ID with the handover CAUSE (default
-`not_yet_adopted')."
+`transferring_away')."
   (zettel-workspace-test-open-tabs--opened
-   id :refused (list :cause (list :arm (or cause :not-yet-adopted) :value nil))))
+   id :refused (list :cause (list :arm (or cause :transferring-away) :value nil))))
 
 (ert-deftest zettel-workspace-test-open-tabs-a-handover-refusal-holds-the-tab ()
   "A workspace refused while it moves between daemons gets no tab yet."
@@ -1055,7 +1071,7 @@ raises no fatal."
                       infos)))))
 
 (ert-deftest zettel-workspace-test-open-tabs-a-handover-refusal-says-the-tab-waits-for-the-move ()
-  "A handover refusal is one line saying the tab opens once the move is done."
+  "A workspace handed on is one line saying the tab opens once the move is done."
   (zettel-workspace-test-open-tabs--with
     ;; Arrange
     (zettel-workspace-test-open-tabs--walk (zettel-workspace-test-open-tabs--row "a"))
@@ -1066,7 +1082,7 @@ raises no fatal."
                     zettel-workspace-test-open-tabs--lines))))
 
 (ert-deftest zettel-workspace-test-open-tabs-a-link-up-asks-nothing-for-a-handover-refusal ()
-  "A link-up does not ask again for a tab held by a handover: its reattach does."
+  "A link-up does not ask again for a workspace handed on: its reattach does."
   (zettel-workspace-test-open-tabs--with
     ;; Arrange
     (zettel-workspace-test-open-tabs--walk (zettel-workspace-test-open-tabs--row "a"))
@@ -1079,6 +1095,7 @@ raises no fatal."
 (ert-deftest zettel-workspace-test-open-tabs-a-reattach-asks-again-for-a-not-yet-adopted-tab ()
   "The reattach of a workspace refused `not_yet_adopted' asks for it again."
   (zettel-workspace-test-open-tabs--with
+   (zettel-workspace-test-open-tabs--with-timers
     ;; Arrange
     (zettel-workspace-test-open-tabs--walk (zettel-workspace-test-open-tabs--row "a")
                                      (zettel-workspace-test-open-tabs--row "b"))
@@ -1086,7 +1103,28 @@ raises no fatal."
     ;; Act
     (run-hook-with-args 'zettel-workspace-host-reattached-functions "a")
     ;; Assert
-    (should (equal (zettel-workspace-test-open-tabs--asked) '("a")))))
+    (should (equal (zettel-workspace-test-open-tabs--asked) '("a"))))))
+
+(ert-deftest zettel-workspace-test-open-tabs-a-not-yet-adopted-naming-no-daemon-is-asked-for-later ()
+  "A tab refused with no daemon named is asked for by the one timer, not at once,
+and nothing is said of it: a daemon that adopts it may tell this editor nothing."
+  (zettel-workspace-test-open-tabs--with
+   (zettel-workspace-test-open-tabs--with-timers
+    ;; Arrange
+    (zettel-workspace-test-open-tabs--walk (zettel-workspace-test-open-tabs--row "a"))
+    ;; Act
+    (zettel-workspace-test-open-tabs--frame (zettel-workspace-test-open-tabs--handover "a" :not-yet-adopted))
+    ;; Assert
+    (should (= (length zettel-workspace-test-open-tabs--requests) 1))
+    (should (equal zettel-workspace-test-open-tabs--timers
+                   (list (list zettel-workspace-open-tabs--waiting-ask-seconds nil
+                               #'zettel-workspace-open-tabs--ask-owed))))
+    (should-not (member "a: moving to the new daemon; its tab opens once it has."
+                        zettel-workspace-test-open-tabs--lines))
+    ;; Act
+    (funcall (nth 2 (car zettel-workspace-test-open-tabs--timers)))
+    ;; Assert
+    (should (= (length zettel-workspace-test-open-tabs--requests) 2)))))
 
 (defun zettel-workspace-test-open-tabs--served-elsewhere (id address)
   "A `refused' frame for workspace ID whose `not_yet_adopted' names ADDRESS."
@@ -1142,22 +1180,6 @@ named daemon, so no walk is started."
           (zettel-workspace-test-open-tabs--frame (zettel-workspace-test-open-tabs--served-elsewhere "a" "127.0.0.1:6666"))
           ;; Assert
           (should (eq (nth 3 (car (last zettel-workspace-test-open-tabs--requests))) serving)))))))
-
-(defvar zettel-workspace-test-open-tabs--timers nil
-  "Every timer armed under `zettel-workspace-test-open-tabs--with-timers', newest first.
-Each is (SECONDS REPEAT FUNCTION); none is ever scheduled.")
-
-(defmacro zettel-workspace-test-open-tabs--with-timers (&rest body)
-  "Run BODY with every timer it arms recorded and never scheduled."
-  (declare (indent 0))
-  `(let ((zettel-workspace-test-open-tabs--timers nil)
-         (zettel-workspace--timers nil)
-         (zettel-workspace--keyed-timers nil))
-     (cl-letf (((symbol-function 'run-with-timer)
-                (lambda (seconds repeat function &rest _)
-                  (push (list seconds repeat function) zettel-workspace-test-open-tabs--timers)
-                  (timer-create))))
-       ,@body)))
 
 (defmacro zettel-workspace-test-open-tabs--with-self-named-refusal (&rest body)
   "Run BODY after \"a\" was refused naming the one daemon it was asked of.

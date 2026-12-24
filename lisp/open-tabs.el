@@ -589,10 +589,11 @@ once when WS already stands on it.  Its tab opens without waiting for the
 handover, and the incumbent's `transferred' push moves it on later.
 
 ONE REFUSAL NEVER EARNS AN ASK OF THE DAEMON THAT GAVE IT.  Every daemon is
-reached at one shared address, so the daemon a refusal names is the one that
-was asked, and one tab was asked for over 100 times a second for as long as
-its handover lasted (2026-12-23).  Such a row is `waiting', and is asked for
-again after `zettel-workspace-open-tabs--waiting-ask-seconds' at the latest."
+reached at one shared address, so a `not_yet_adopted' names no daemon, or, from
+an older build, the one that was asked, and one tab was asked for over 100
+times a second for as long as its handover lasted (2026-12-23).  Such a row is
+`waiting', and is asked for again after
+`zettel-workspace-open-tabs--waiting-ask-seconds' at the latest."
   (let ((address (zettel-workspace-open-tabs--serving-address refused)))
     (zettel-workspace--info ws "elisp.open-tabs.refused-handover ws={ws} id={id} cause={cause} reattached={reattached} serving={serving}"
                       :ws ws :id id :cause (zettel-workspace-open-tabs--cause-word refused) :reattached (and reattached t) :serving (prin1-to-string address))
@@ -600,10 +601,10 @@ again after `zettel-workspace-open-tabs--waiting-ask-seconds' at the latest."
       (puthash id 'handover zettel-workspace-open-tabs--state)
       (cond
        (reattached (zettel-workspace-open-tabs--ask-again row "reattached-while-asked"))
-       ((null address)
+       ((eq (zettel-workspace-open-tabs--cause-arm refused) :transferring-away)
         (zettel-workspace-open-tabs--say "{ws}: moving to the new daemon; its tab opens once it has." :ws ws))
-       ((zettel-workspace-host-view-where-served ws address "open-tabs-not-yet-adopted"))
-       ((and (null asked) (zettel-workspace-open-tabs--serving-conn ws))
+       ((and address (zettel-workspace-host-view-where-served ws address "open-tabs-not-yet-adopted")))
+       ((and address (null asked) (zettel-workspace-open-tabs--serving-conn ws))
         (zettel-workspace-open-tabs--ask-again row "served-elsewhere"))
        (t
         (puthash id 'waiting zettel-workspace-open-tabs--state)
