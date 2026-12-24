@@ -1133,6 +1133,12 @@ this suite applies it.
   `endCase` (`sharedMount({ endCase })`): `closeOpenPanel` in footer,
   `closeTopbarMenus` in topbar, `undoSiteChrome` in refusals, `emptyRoster`
   in sidebar. A new case that leaves such state adds its undo there.
+- **A control's refusals: one shared arm and one of its own**
+  (`REFUSAL_SITES` in `refusals.integration.test.ts`). Every arm's words are a
+  unit table's, checked against the schema (`ownRefusalArms` in
+  `test/arms.ts`); the integration file proves that the control passes its own
+  table and draws where it should. A new control adds its row there, and its
+  own arms to its unit table.
 - **An assertion on the whole page** (`refusalArms()`, every row) is scoped
   to the case's own slice (its control's wrapper, its panel, its rows).
 - **A FRESH mount** (`startHarness`, a `withFresh*` helper) only where the
@@ -1142,7 +1148,7 @@ this suite applies it.
   - what the boot reads (stored panel and rail preferences, storage that
     throws);
   - the arms that move the page (`transferring_away`, `not_yet_adopted`:
-    `PAGE_LIFECYCLE_ARMS` in refusals), adoption, the login terminal;
+    the `movesPage` rows in refusals), adoption, the login terminal;
   - a page error, which stays on the page. (A filed client failure does not:
     the harness retracts every failure still standing at a case's end.)
   A fresh mount displaces the file's shared one (one document holds one
