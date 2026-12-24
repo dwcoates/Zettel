@@ -39,10 +39,12 @@ func TestSigtermEndsAnOpenWatchCleanly(t *testing.T) {
 	// Act.
 	store.signal(syscall.SIGTERM)
 
-	// Assert: the stream ENDS. Whether it ends at EOF or with a cancellation
-	// is the transport's business; hanging is the only wrong answer, and
-	// awaitEnd fails the test if it does.
-	_, _ = stream.awaitEnd(t)
+	// Assert: the stream ends, and ends as a finished one: the store closes
+	// every watch before it drains, so its caller sees no error and no line it
+	// was not sent. A stream that hangs fails in awaitEnd.
+	if rest, err := stream.awaitEnd(t); err != nil || len(rest) != 0 {
+		t.Errorf("the open watch ended with %q left and %v, want nothing left and a clean end", rest, err)
+	}
 	if err := store.awaitExit(); err != nil {
 		t.Errorf("SIGTERM with an open watch was not an orderly exit: %v\nstderr:\n%s", err, store.stderrText())
 	}
