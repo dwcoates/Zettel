@@ -317,7 +317,8 @@
             },
             "response": {
               "update": {
-                "newMarkdown": "The account is approachin"
+                "newMarkdown": "The account is approachin",
+                "firstTextReceivedAtUnixMs": "1800000000006"
               }
             },
             "contract": "AGENT_ACTIVITY_CONTRACT_SUBAGENT_UPDATE_NAMES_ITS_AGENT"

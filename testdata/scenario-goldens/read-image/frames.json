@@ -456,7 +456,8 @@
             },
             "response": {
               "update": {
-                "newMarkdown": "Read the"
+                "newMarkdown": "Read the",
+                "firstTextReceivedAtUnixMs": "1800000000008"
               }
             },
             "contract": "AGENT_ACTIVITY_CONTRACT_SUBAGENT_UPDATE_NAMES_ITS_AGENT"

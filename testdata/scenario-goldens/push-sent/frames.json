@@ -456,7 +456,8 @@
             },
             "response": {
               "update": {
-                "newMarkdown": "Sent the no"
+                "newMarkdown": "Sent the no",
+                "firstTextReceivedAtUnixMs": "1800000000009"
               }
             },
             "contract": "AGENT_ACTIVITY_CONTRACT_SUBAGENT_UPDATE_NAMES_ITS_AGENT"

@@ -799,7 +799,8 @@
             },
             "response": {
               "update": {
-                "newMarkdown": "Created, listed and "
+                "newMarkdown": "Created, listed and ",
+                "firstTextReceivedAtUnixMs": "1800000000014"
               }
             },
             "contract": "AGENT_ACTIVITY_CONTRACT_SUBAGENT_UPDATE_NAMES_ITS_AGENT"

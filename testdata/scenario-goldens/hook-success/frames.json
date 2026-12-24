@@ -495,7 +495,8 @@
             },
             "response": {
               "update": {
-                "newMarkdown": "The hook allo"
+                "newMarkdown": "The hook allo",
+                "firstTextReceivedAtUnixMs": "1800000000009"
               }
             },
             "contract": "AGENT_ACTIVITY_CONTRACT_SUBAGENT_UPDATE_NAMES_ITS_AGENT"

@@ -479,7 +479,8 @@
             },
             "response": {
               "update": {
-                "newMarkdown": "Reported thr"
+                "newMarkdown": "Reported thr",
+                "firstTextReceivedAtUnixMs": "1800000000008"
               }
             },
             "contract": "AGENT_ACTIVITY_CONTRACT_SUBAGENT_UPDATE_NAMES_ITS_AGENT"

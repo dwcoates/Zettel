@@ -362,7 +362,8 @@
             },
             "response": {
               "update": {
-                "newMarkdown": "Read the inje"
+                "newMarkdown": "Read the inje",
+                "firstTextReceivedAtUnixMs": "1800000000007"
               }
             },
             "contract": "AGENT_ACTIVITY_CONTRACT_SUBAGENT_UPDATE_NAMES_ITS_AGENT"

@@ -529,7 +529,8 @@
             },
             "response": {
               "update": {
-                "newMarkdown": "The setup questi"
+                "newMarkdown": "The setup questi",
+                "firstTextReceivedAtUnixMs": "1800000000008"
               }
             },
             "contract": "AGENT_ACTIVITY_CONTRACT_SUBAGENT_UPDATE_NAMES_ITS_AGENT"

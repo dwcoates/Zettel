@@ -290,7 +290,8 @@
             },
             "response": {
               "update": {
-                "newMarkdown": "# Markdown showcase\n\nRendered by the webapp's **markdown engine** — *streamed* over the wire like any other turn.\n\n## What works\n\n- **Bold**, *italic*, and `inline code`\n- [Links](https://example.com) with safe schemes only\n- Ordered lists too:\n\n1. first\n2. second\n\n> Blockquotes for the philosophical bits.\n\n```go\nfunc main() { fmt.Println(\"fenced code, escaped & highlighted-ish\") }\n```\n\n---\n\n## A numbered tree\n\n1 🌳 A bare Unicode tree, the shape the metaprompt answers in.\n"
+                "newMarkdown": "# Markdown showcase\n\nRendered by the webapp's **markdown engine** — *streamed* over the wire like any other turn.\n\n## What works\n\n- **Bold**, *italic*, and `inline code`\n- [Links](https://example.com) with safe schemes only\n- Ordered lists too:\n\n1. first\n2. second\n\n> Blockquotes for the philosophical bits.\n\n```go\nfunc main() { fmt.Println(\"fenced code, escaped & highlighted-ish\") }\n```\n\n---\n\n## A numbered tree\n\n1 🌳 A bare Unicode tree, the shape the metaprompt answers in.\n",
+                "firstTextReceivedAtUnixMs": "1800000000005"
               }
             },
             "contract": "AGENT_ACTIVITY_CONTRACT_SUBAGENT_UPDATE_NAMES_ITS_AGENT"

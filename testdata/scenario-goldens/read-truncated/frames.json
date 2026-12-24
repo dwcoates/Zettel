@@ -490,7 +490,8 @@
             },
             "response": {
               "update": {
-                "newMarkdown": "The read was truncat"
+                "newMarkdown": "The read was truncat",
+                "firstTextReceivedAtUnixMs": "1800000000009"
               }
             },
             "contract": "AGENT_ACTIVITY_CONTRACT_SUBAGENT_UPDATE_NAMES_ITS_AGENT"

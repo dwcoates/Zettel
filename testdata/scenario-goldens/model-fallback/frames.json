@@ -325,7 +325,8 @@
             },
             "response": {
               "update": {
-                "newMarkdown": "Answered on fake-sonnet"
+                "newMarkdown": "Answered on fake-sonnet",
+                "firstTextReceivedAtUnixMs": "1800000000006"
               }
             },
             "contract": "AGENT_ACTIVITY_CONTRACT_SUBAGENT_UPDATE_NAMES_ITS_AGENT"

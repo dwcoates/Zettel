@@ -369,7 +369,8 @@
             },
             "response": {
               "update": {
-                "newMarkdown": "Wrote the two bookk"
+                "newMarkdown": "Wrote the two bookk",
+                "firstTextReceivedAtUnixMs": "1800000000007"
               }
             },
             "contract": "AGENT_ACTIVITY_CONTRACT_SUBAGENT_UPDATE_NAMES_ITS_AGENT"

@@ -208,7 +208,8 @@
             },
             "response": {
               "update": {
-                "newMarkdown": "Rate limited; retry"
+                "newMarkdown": "Rate limited; retry",
+                "firstTextReceivedAtUnixMs": "1800000000005"
               }
             },
             "contract": "AGENT_ACTIVITY_CONTRACT_SUBAGENT_UPDATE_NAMES_ITS_AGENT"
