@@ -1931,3 +1931,4 @@ commit and docs/REALTEST-JUDGEMENT-CALLS.md hold that.
 - 2026-12-24 workspace-open-latency: Closing a workspace no longer resolves the directory of every open one: 2.1 ms of CPU at the median with 90 open, from 7.2.
 - 2026-12-24 workspace-open-latency: A new tab is no longer recorded as a `STUB-CREATE`, an entry without a directory, with a backtrace.
 - 2026-12-24 workspace-open-latency: A reload of the elisp that ran while the clock was set back reports no length, where it reported the best one there is, 0 seconds.
+- 2026-12-24 workspace-open-latency: Opening or killing a workspace with no daemon to send to no longer leaves its progress registration behind.

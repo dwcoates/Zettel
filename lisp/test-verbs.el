@@ -473,6 +473,18 @@ retire the registration: the success does."
                :event (list :arm :open :value (list :stage :starting-session)))))
       (should-not stages))))
 
+(ert-deftest zettel-workspace-verbs-open-without-a-daemon-registers-no-op ()
+  "With no daemon to send to, no op is left waiting for a push."
+  (zettel-workspace-test-verbs--with nil
+    (let ((zettel-workspace-mutation-progress--pending (make-hash-table :test #'equal)))
+      (cl-letf (((symbol-function 'zettel-workspace-verbs--conn)
+                 (lambda (&optional _ws) (user-error "zettel: no daemon connection"))))
+        ;; Act
+        (should-error (zettel-workspace-verb-open (zettel-workspace-test-verbs--ref "closed-id" "/tmp/closed"))
+                      :type 'user-error))
+      ;; Assert
+      (should (= 0 (hash-table-count zettel-workspace-mutation-progress--pending))))))
+
 (ert-deftest zettel-workspace-verbs-open-retires-its-op-when-nobody-answers ()
   "A daemon that never answered will never push a stage either."
   (zettel-workspace-test-verbs--with
@@ -1554,6 +1566,18 @@ it."
     (zettel-workspace-verb-kill "ws-one")
     ;; Assert
     (should-not zettel-workspace-test-verbs--torn-down)))
+
+(ert-deftest zettel-workspace-verbs-kill-without-a-daemon-registers-no-op ()
+  "With no daemon to send to, no op is left waiting for its end."
+  (zettel-workspace-test-verbs--with nil
+    (let ((zettel-workspace-mutation-progress--pending (make-hash-table :test #'equal)))
+      (cl-letf (((symbol-function 'zettel-workspace-verbs--conn)
+                 (lambda (&optional _ws) (user-error "zettel: no daemon connection"))))
+        ;; Act
+        (should-error (zettel-workspace-verb-kill "ws-one")
+                      :type 'user-error))
+      ;; Assert
+      (should (= 0 (hash-table-count zettel-workspace-mutation-progress--pending))))))
 
 (ert-deftest zettel-workspace-verbs-an-accepted-kill-awaits-its-end-on-the-channel ()
   "The op stays registered after the ack: its end arrives on the channel."

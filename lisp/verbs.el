@@ -855,8 +855,11 @@ moment it has refused nothing, and stops the session in the background;
 the stop\='s end arrives on the progress channel, where a failure is
 recorded at ERROR and echoed.  The tab is never torn down: WS stays open,
 and its next prompt resumes the session."
-  (let ((ref (zettel-workspace-verbs--ref ws))
-        (op-id (zettel-workspace-mutation-progress-new-op-id)))
+  (let* ((ref (zettel-workspace-verbs--ref ws))
+         ;; Before the registration: with no daemon it signals, and nothing
+         ;; would ever retire the op.
+         (conn (zettel-workspace-verbs--conn ws))
+         (op-id (zettel-workspace-mutation-progress-new-op-id)))
     (zettel-workspace-mutation-progress-register
      op-id
      :on-succeeded
@@ -869,7 +872,7 @@ and its next prompt resumes the session."
        (message "zettel: kill of %s FAILED: %s"
                 ws (zettel-workspace-verbs--kill-failure-sentence arm value))))
     (zettel-workspace-verbs--send-op
-     op-id #'zettel-workspace-rpc-kill-workspace (zettel-workspace-verbs--conn ws)
+     op-id #'zettel-workspace-rpc-kill-workspace conn
      (list :workspace ref :op-id op-id)
      :ws ws :op "kill"
      :on-accepted (lambda (_)
@@ -900,8 +903,11 @@ the open\='s stages back on the daemon-level stream keyed on it
 THE OP IS FORGOTTEN ON EVERY TERMINAL PATH, because unlike a create the
 open\='s outcome arrives on THIS rpc rather than on the progress channel:
 nothing on the stream would ever retire the registration."
-  (let ((op-id (zettel-workspace-mutation-progress-new-op-id))
-        (name (or (plist-get ref :dir) "the workspace")))
+  (let* (;; Before the registration: with no daemon it signals, and nothing
+         ;; would ever retire the op.
+         (conn (zettel-workspace-verbs--conn))
+         (op-id (zettel-workspace-mutation-progress-new-op-id))
+         (name (or (plist-get ref :dir) "the workspace")))
     ;; Registered BEFORE the send, so a stage push cannot outrun its handler.
     (zettel-workspace-mutation-progress-register
      op-id
@@ -911,7 +917,7 @@ nothing on the stream would ever retire the registration."
     ;; worded by the shared dispatcher, and the op is retired by
     ;; `zettel-workspace-verbs--send-op' on every path, an unanswered open's included.
     (zettel-workspace-verbs--send-op
-     op-id #'zettel-workspace-rpc-open-workspace (zettel-workspace-verbs--conn)
+     op-id #'zettel-workspace-rpc-open-workspace conn
      (list :workspace ref :op-id op-id)
      :op "open"
      :on-success (lambda (_)
