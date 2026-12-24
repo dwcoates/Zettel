@@ -1852,3 +1852,4 @@ commit and docs/REALTEST-JUDGEMENT-CALLS.md hold that.
 - 2026-12-24 deploy-mediator (landed in queue bypass mode): A workspace an older daemon still serves keeps its session when Emacs registers it again, and an agent's prompt keeps its sender through a deploy
 - 2026-12-24 deploy-mediator (landed in queue bypass mode): A merge placed behind another stays in line when the merge ahead leaves the queue and is requeued
 - 2026-12-24 deploy-mediator (landed in queue bypass mode): A picked effort level is kept when its workspace moves to a new daemon while the change is waiting on a turn
+- 2026-12-24 deploy-mediator (landed in queue bypass mode): A sidebar waiting to reload onto a new version no longer reports a lost connection when the daemon restarts as planned
