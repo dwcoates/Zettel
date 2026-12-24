@@ -1269,13 +1269,20 @@ func TestARunningTurnIsPutBackOnlyWhileItStillRuns(t *testing.T) {
 		name     string
 		running  string
 		ended    bool
+		newer    bool
 		restated bool
-		want     string
+		// pageEnded is the page's own turn having ended before or on it.
+		pageEnded bool
+		want      string
 	}{
 		{name: "it still runs", running: "turn-live", want: "turn-live"},
 		{name: "the page ended it", running: "turn-live", ended: true, want: "turn-page"},
+		{name: "a watch's catch-up says which turn runs", running: "turn-live", newer: true, want: "turn-page"},
 		{name: "none ran before a loaded page", want: "turn-page"},
 		{name: "none ran before a restated entry", restated: true},
+		{name: "none ran, and the loaded page's turn had ended", pageEnded: true},
+		{name: "the page ended it, and its own turn too", running: "turn-live", ended: true, pageEnded: true},
+		{name: "a watch's catch-up brought an ended turn's prompt", newer: true, pageEnded: true},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -1289,11 +1296,14 @@ func TestARunningTurnIsPutBackOnlyWhileItStillRuns(t *testing.T) {
 			s := h.resolver.state(testWorkspace)
 
 			// Act: the replay stands its own turn, and ends the one that ran.
-			putBack := s.keepRunningTurn(tc.restated)
+			putBack := s.keepRunningTurn(!tc.newer, tc.restated)
 			page := ids.TurnID("turn-page")
 			s.turnInFlight, s.turnStamp = &page, &page
 			if tc.ended {
 				s.endedTurns[ids.TurnID(tc.running)] = true
+			}
+			if tc.pageEnded {
+				s.endedTurns[page] = true
 			}
 			putBack()
 
@@ -1308,6 +1318,29 @@ func TestARunningTurnIsPutBackOnlyWhileItStillRuns(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+// THE VENDOR PROCESS DIED, AND ITS STAMP STILL OWES ROWS: a page read then must
+// not take the stamp down with the ended turn it drew.
+func TestAnEndedTurnOnAPageLeavesAQueryDeathsStampStanding(t *testing.T) {
+	// Arrange
+	h := newHarness(t)
+	h.resolver.mu.Lock()
+	defer h.resolver.mu.Unlock()
+	s := h.resolver.state(testWorkspace)
+	died, page := ids.TurnID("turn-died"), ids.TurnID("turn-page")
+	s.turnStamp = &died
+	s.endedTurns[page] = true
+
+	// Act
+	putBack := s.keepRunningTurn(true, false)
+	s.turnInFlight, s.turnStamp = &page, &page
+	putBack()
+
+	// Assert
+	if s.turnInFlight != nil || s.turnStamp == nil || *s.turnStamp != died {
+		t.Fatalf("in flight = %v, stamp = %v, want none in flight and %q stamped", s.turnInFlight, s.turnStamp, died)
 	}
 }
 

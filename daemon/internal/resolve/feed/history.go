@@ -37,8 +37,9 @@ func (r *resolver) OnEntryRestated(ws ids.WorkspaceID, agent *conversationv1.Age
 	r.replayPage(ws, agent, &conversationv1.HistoryPage{Entries: []*conversationv1.HistoryEntryAt{at}}, nil, true)
 }
 
-// keepRunningTurn holds the turn the session is running across a replay of what
-// is OLDER than the feed, and answers what puts it back once the replay ends.
+// keepRunningTurn holds the turn the session is running across a replay, and
+// answers what settles which turn runs once the replay ends. OLDER is a replay
+// of what is older than the feed: a reader's load, or a RESTATED entry.
 //
 // A replayed prompt stands its own turn in turnInFlight, so the page's rows find
 // it (drawAgentPrompt). On a watch's catch-up that may be the turn running now.
@@ -49,12 +50,23 @@ func (r *resolver) OnEntryRestated(ws ids.WorkspaceID, agent *conversationv1.Age
 // A restated entry stands no turn even where none is running. A loaded page
 // still may: a reader's newest page is where a feed that joined mid-turn learns
 // which turn runs.
-func (s *wsState) keepRunningTurn(restated bool) func() {
+//
+// A TURN THAT ENDED IS NEVER LEFT IN FLIGHT, whatever replay drew its prompt: a
+// page can hold the prompt of a turn whose ending the feed drew before it. The
+// vendor process dying would draw that turn a second ending over its own.
+func (s *wsState) keepRunningTurn(older, restated bool) func() {
 	running, stamp := s.turnInFlight, s.turnStamp
 	return func() {
-		stands := running != nil && !s.endedTurns[*running]
-		if stands || (running == nil && restated) {
+		stands := older && running != nil && !s.endedTurns[*running]
+		switch {
+		case stands, restated && running == nil:
 			s.turnInFlight, s.turnStamp = running, stamp
+		case s.turnInFlight != nil && s.endedTurns[*s.turnInFlight]:
+			s.turnInFlight, s.turnStamp = nil, nil
+			if running == nil {
+				// A QUERY DEATH'S STAMP STILL STANDS for the rows it owes.
+				s.turnStamp = stamp
+			}
 		}
 	}
 }
@@ -138,10 +150,7 @@ func (r *resolver) replayPage(ws ids.WorkspaceID, agent *conversationv1.AgentId,
 	// inherited one for a fork's inherited past — so what the store carries
 	// stands below the rows this workspace draws live, whichever arrived first.
 	entries := page.GetEntries()
-	putBack := func() {}
-	if load != nil || restated {
-		putBack = s.keepRunningTurn(restated)
-	}
+	putBack := s.keepRunningTurn(load != nil || restated, restated)
 	s.restating = restated
 	s.plane = plane
 	s.load = load
