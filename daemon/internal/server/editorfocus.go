@@ -11,7 +11,6 @@ import (
 	"zettel/daemon/internal/desktopnotify"
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
-	"zettel/daemon/internal/wsm"
 )
 
 // opEditorFocus is the operation ReportEditorFocus's records carry.
@@ -41,8 +40,11 @@ type Banners interface {
 // between the gain and its claim. A report with no Emacs WatchDaemon stream
 // standing is refused: the focus belongs to that stream, and a report with no
 // stream has nothing to belong to.
+//
+// EVERY LIVE DAEMON DECIDES ON THE ONE FOCUS (RelayEditorFocus): each is told
+// in this call, and a gain's claim is the newest banner of all of them.
 func (s *server) ReportEditorFocus(
-	_ context.Context,
+	ctx context.Context,
 	req *connect.Request[zettelv1.ReportEditorFocusRequest],
 ) (*connect.Response[zettelv1.ReportEditorFocusResponse], error) {
 	if req.Msg.GetFocus().GetFocus() == nil {
@@ -50,16 +52,12 @@ func (s *server) ReportEditorFocus(
 	}
 	focused := isFocused(req.Msg.GetFocus())
 	resp := &zettelv1.ReportEditorFocusResponse{}
-	gained, err := s.deps.Focus.Report(focused)
-	if err != nil {
-		if !errors.Is(err, desktopnotify.ErrNoEmacsStream) {
-			// The focus holder refuses for exactly one reason; any other is a
-			// broken invariant, never an arm.
-			panic("server: ReportEditorFocus: an unrecognized focus refusal: " + err.Error())
-		}
-		s.log.Info(opEditorFocus, "a focus report arrived with no Emacs stream standing; it was refused", dlog.Context{
-			"focused": focused, "cause": err.Error(),
-		})
+	// REPORTS ARE TOLD ONWARD IN THE ORDER THEY MOVED THE FOCUS HERE, so no
+	// daemon is left deciding on an older one.
+	s.focusMu.Lock()
+	defer s.focusMu.Unlock()
+	gained, stands := s.reportFocus(focused)
+	if !stands {
 		resp.Result = &zettelv1.ReportEditorFocusResponse_Error{Error: &zettelv1.ReportEditorFocusError{
 			Cause: &zettelv1.ReportEditorFocusError_NoEmacsStream{
 				NoEmacsStream: &zettelv1.ReportEditorFocusNoEmacsStream{},
@@ -67,27 +65,45 @@ func (s *server) ReportEditorFocus(
 		}}
 		return connect.NewResponse(resp), nil
 	}
-	resp.Result = &zettelv1.ReportEditorFocusResponse_Success{Success: s.focusClaim(gained)}
+	resp.Result = &zettelv1.ReportEditorFocusResponse_Success{Success: s.focusClaim(gained, s.claimAcross(ctx, focused))}
 	return connect.NewResponse(resp), nil
 }
 
+// reportFocus moves the standing editor's focus here, answering whether that
+// was a gain and whether an editor stands to move at all.
+func (s *server) reportFocus(focused bool) (gained, stands bool) {
+	gained, err := s.deps.Focus.Report(focused)
+	if err == nil {
+		return gained, true
+	}
+	if !errors.Is(err, desktopnotify.ErrNoEmacsStream) {
+		// The focus holder refuses for exactly one reason; any other is a
+		// broken invariant, never an arm.
+		panic("server: an unrecognized focus refusal: " + err.Error())
+	}
+	s.log.Info(opEditorFocus, "a focus report arrived with no Emacs stream standing; it was refused", dlog.Context{
+		"focused": focused, "cause": err.Error(),
+	})
+	return false, false
+}
+
 // focusClaim answers what an accepted report claimed: nothing unless it is a
-// gain, and for a gain the newest held banner's workspace, or that none was
-// held.
-func (s *server) focusClaim(gained bool) *zettelv1.ReportEditorFocusSuccess {
+// gain, and for a gain the newest held banner's workspace among this daemon's
+// and ELSEWHERE, what the other live daemons held, or that none was held.
+func (s *server) focusClaim(gained bool, elsewhere []desktopnotify.Claim) *zettelv1.ReportEditorFocusSuccess {
 	if !gained {
 		return &zettelv1.ReportEditorFocusSuccess{Claim: &zettelv1.ReportEditorFocusSuccess_NoGain{
 			NoGain: &zettelv1.ReportEditorFocusNoGain{},
 		}}
 	}
-	claim := s.deps.Banners.Claim()
+	claim := newestClaim(append(elsewhere, s.deps.Banners.Claim()))
 	if !claim.Held {
 		return &zettelv1.ReportEditorFocusSuccess{Claim: &zettelv1.ReportEditorFocusSuccess_NothingHeld{
 			NothingHeld: &zettelv1.ReportEditorFocusNothingHeld{},
 		}}
 	}
 	return &zettelv1.ReportEditorFocusSuccess{Claim: &zettelv1.ReportEditorFocusSuccess_Banner{
-		Banner: &zettelv1.ReportEditorFocusBannerClaimed{Workspace: wsm.FamilyRef{ID: claim.Target.ID, Dir: claim.Target.Dir}.Ref()},
+		Banner: &zettelv1.ReportEditorFocusBannerClaimed{Workspace: claimRef(claim)},
 	}}
 }
 
