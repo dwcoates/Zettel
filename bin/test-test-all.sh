@@ -90,7 +90,7 @@ run_test_all() {
     STUB_LOG="$tree/stub.log"
     : >"$STUB_LOG"
     set +e
-    PATH="$path" STUB_LOG="$STUB_LOG" ZETTEL_TEST_LOG_ROOT="$tree/test-runs" \
+    PATH="$path" GODEBUG=gctrace=1 STUB_LOG="$STUB_LOG" ZETTEL_TEST_LOG_ROOT="$tree/test-runs" \
         STUB_GO_FAIL="${STUB_GO_FAIL:-0}" STUB_GO_ERRORS="${STUB_GO_ERRORS:-}" STUB_TESTRUN_EXIT="${STUB_TESTRUN_EXIT:-0}" \
         "$tree/bin/test-all.sh" "$@" \
         >"$tree/stdout" 2>"$tree/stderr"
@@ -402,7 +402,7 @@ test_builds_the_runner_from_its_own_tree() {
     # The unit running this harness already turns the module index off.
     GODEBUG='' run_test_all "$tree" "$(stub_path "$tree")"
     if grep -q "^go build -buildvcs=false -trimpath -ldflags=-w -o .*/testrun \. (in $(cd "$tree/testrun" && pwd))$" "$STUB_LOG" &&
-        grep -q '^godebug=goindex=0 gowork=off$' "$STUB_LOG"; then
+        grep -q '^godebug=gctrace=1,goindex=0 gowork=off$' "$STUB_LOG"; then
         pass "the runner is built from the checkout test-all.sh lives in, alone, into cache entries every checkout's runner shares, without the module index"
     else
         fail "runner build: $(cat "$STUB_LOG")"
@@ -898,6 +898,7 @@ test_builds_the_runner_from_its_own_tree
 test_the_runners_exit_status_is_the_runs
 test_a_failed_build_fails_before_anything_runs
 test_a_build_the_compiler_rejected_at_the_trees_source_is_the_trees_failure
+test_a_module_naming_a_newer_go_is_the_trees_failure
 test_a_build_that_failed_for_anything_else_is_the_runner_unavailable
 test_no_go_toolchain_fails_loudly
 test_a_select_request_asks_the_trees_runner_outside_the_test_net
