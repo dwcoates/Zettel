@@ -33,11 +33,14 @@
 ;; Every log call is a log-site macro (log-site.el), needed where this
 ;; file is expanded; loader.el loads it first.
 (require 'log-site)
+(require 'deferred-quit)
 
 (require 'cl-lib)
 
 (declare-function zettel-workspace--now "core" ())
-(declare-function zettel-workspace--with-deferred-quit "zettel-workspace-core")
+(declare-function zettel-workspace--deferred-quit-arrived "core" (context))
+(declare-function zettel-workspace--deferred-quit-arm-audit "core" (context))
+(declare-function zettel-workspace--deferred-quit-hand-off "core" (context))
 (declare-function zettel-workspace--register-timer "core" (key timer))
 (declare-function zettel-workspace--ws-by-ref-id "workspace" (id))
 (declare-function zettel-workspace--ws-current-name "workspace" ())

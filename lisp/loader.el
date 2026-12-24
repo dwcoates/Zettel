@@ -337,6 +337,8 @@ returning the SHA string (or the sentinel \"unknown\" when undetermined)."
 ;; What reads the compiled modules, and what the child compiles them with.
 (zettel-workspace--load-module "elisp-cache")
 (zettel-home-name-server)
+;; core.el and every module with a section no quit may cut short use its macro.
+(zettel-workspace--load-module "deferred-quit")
 (zettel-workspace--load-module "core")
 (zettel-workspace--load-module "keys")
 ;; WHY: stall-culprit.el times every timer, command and daemon connection

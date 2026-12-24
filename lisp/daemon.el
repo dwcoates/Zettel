@@ -95,6 +95,7 @@
 ;; Every log call is a log-site macro (log-site.el), needed where this
 ;; file is expanded; loader.el loads it first.
 (require 'log-site)
+(require 'deferred-quit)
 (require 'home)
 
 (require 'cl-lib)
@@ -103,7 +104,7 @@
 (declare-function zettel-workspace--frontend-link-refused-p "frontend" (operation))
 (declare-function zettel-workspace-popup-show "popup" (buffer))
 (defvar zettel-workspace-link-ask-daemon-gone-function)
-(declare-function zettel-workspace--with-deferred-quit "core")
+(declare-function zettel-workspace--deferred-quit-arrived "core" (context))
 (declare-function zettel-workspace--deferred-quit-arm-audit "core" (context))
 (declare-function zettel-workspace--deferred-quit-hand-off "core" (context))
 (declare-function zettel-workspace--logfile-path "core" ())

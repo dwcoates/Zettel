@@ -105,6 +105,14 @@ answer for our own symbols."
     ;; Assert
     (should (equal (nreverse broken) nil))))
 
+(ert-deftest zettel-workspace-test-declarations-name-no-macro ()
+  "No `declare-function' names a macro.
+The declaration tells the compiler the name is a function, so a compile that
+does not see the macro calls it as one and says nothing (2026-12-24).  A
+module that uses a macro requires the file that defines it."
+  (should-not (seq-filter (lambda (declared) (macrop (car declared)))
+                          (zettel-workspace-test-declarations--all))))
+
 (ert-deftest zettel-workspace-test-declarations-exemptions-are-still-declared ()
   "Every exemption still names a declare that exists, so the list cannot rot.
 An exemption outliving its `declare-function' is a standing permission for

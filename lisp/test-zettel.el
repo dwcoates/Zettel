@@ -51,6 +51,7 @@
   (load (expand-file-name "test-core.el" dir) nil t)
   (load (expand-file-name "test-daemon.el" dir) nil t)
   (load (expand-file-name "test-daemon-link.el" dir) nil t)
+  (load (expand-file-name "test-deferred-quit.el" dir) nil t)
   (load (expand-file-name "test-elisp-build.el" dir) nil t)
   (load (expand-file-name "test-elisp-cache.el" dir) nil t)
   (load (expand-file-name "test-doctor.el" dir) nil t)

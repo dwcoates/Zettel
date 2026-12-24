@@ -22,6 +22,7 @@
 (zettel-workspace--load-module "log-site")
 (zettel-workspace--load-module "home")
 (zettel-workspace--load-module "elisp-cache")
+(zettel-workspace--load-module "deferred-quit")
 (zettel-workspace--load-module "core")
 (zettel-workspace--load-module "keys")
 (zettel-workspace--load-module "stall-culprit")

@@ -47,6 +47,7 @@
 ;; Every log call is a log-site macro (log-site.el), needed where this
 ;; file is expanded; loader.el loads it first.
 (require 'log-site)
+(require 'deferred-quit)
 
 ;; Cross-file forward declarations.  These sources load in the dependency
 ;; order loader.el establishes and resolve each other's calls at call time,
@@ -67,11 +68,11 @@
 (require 'url-util)
 (require 'url-parse)
 
-(declare-function zettel-workspace--with-deferred-quit "zettel-workspace-core")
 (declare-function zettel-workspace-link-held-p "daemon-link" ())
 (declare-function zettel-workspace-link-teardown "daemon-link" ())
-(declare-function zettel-workspace--deferred-quit-arm-audit "zettel-workspace-core" (context))
-(declare-function zettel-workspace--deferred-quit-hand-off "zettel-workspace-core" (context))
+(declare-function zettel-workspace--deferred-quit-arrived "core" (context))
+(declare-function zettel-workspace--deferred-quit-arm-audit "core" (context))
+(declare-function zettel-workspace--deferred-quit-hand-off "core" (context))
 (declare-function zettel-workspace--ws-live-p "zettel-workspace-workspace" (ws))
 (declare-function zettel-workspace--ws-gui-frontend-p "zettel-workspace-frontends" (ws))
 (declare-function zettel-workspace--agent-view-buffer-p "zettel-workspace-core" (&optional buf))
