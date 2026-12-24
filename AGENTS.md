@@ -482,7 +482,8 @@ unit".
   the inherited `PATH` is never searched.
 - **Every tool the suites run is keyed by resolved path and version**
   (`hostTools`, `testrun/internal/reuse/toolchain.go`), with `sw_vers`'s
-  system build standing for the system programs that print no version. A tool
+  system build standing for the system programs that print no version, and
+  `xcrun` for the macOS SDK that Swift and C builds compile against. A tool
   the list names that is not on the runner's `PATH` fails the run, naming it.
   A suite that starts running a new tool adds it there.
   - A tool's version is asked only when the tool changed (`versionCache`): it

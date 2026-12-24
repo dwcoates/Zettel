@@ -136,6 +136,9 @@ func TestAChangedToolChangesTheKey(t *testing.T) {
 		{"another version", func(t *testing.T) string {
 			return toolchainKey(t, dir, versions(map[string]string{"node": "2\n"}))
 		}},
+		{"another macOS SDK", func(t *testing.T) string {
+			return toolchainKey(t, dir, versions(map[string]string{"xcrun": "26A1\n"}))
+		}},
 		{"another location", func(t *testing.T) string {
 			return toolchainKey(t, elsewhere+string(filepath.ListSeparator)+dir, versions(nil))
 		}},
@@ -179,7 +182,7 @@ func TestReadToolchainNamesAMissingTool(t *testing.T) {
 
 func TestReadToolchainAsksForNoDarwinToolElsewhere(t *testing.T) {
 	// Arrange
-	dir := toolsDir(t, "swift", "swiftc", "sw_vers")
+	dir := toolsDir(t, "swift", "swiftc", "xcrun", "sw_vers")
 
 	// Act
 	_, err := readToolchain("linux", dir, versions(nil), freshCache(t))
@@ -229,7 +232,7 @@ func TestExecToolKillsACommandPastItsBound(t *testing.T) {
 	_, err := execTool(clk, toolVersionBound)("/bin/sh", "-c", hangs)
 
 	// Assert
-	if err == nil || !strings.Contains(err.Error(), "did not answer within 8s") {
+	if err == nil || !strings.Contains(err.Error(), "did not answer within 15s") {
 		t.Fatalf("execTool err = %v", err)
 	}
 }
@@ -400,6 +403,146 @@ func TestAStubIsAskedAgainOnceWhatItRunsChanges(t *testing.T) {
 	}
 }
 
+// sdkTool is hostTools' own entry for the macOS SDK.
+func sdkTool(t *testing.T) hostTool {
+	t.Helper()
+	for _, h := range hostTools {
+		if h.sdk {
+			return h
+		}
+	}
+	t.Fatal("hostTools names no macOS SDK")
+	return hostTool{}
+}
+
+// writeSDK writes the files that name and number the SDK at dir.
+func writeSDK(t *testing.T, dir, build string) {
+	t.Helper()
+	for _, name := range []string{"SDKSettings.plist", "System/Library/CoreServices/SystemVersion.plist"} {
+		p := filepath.Join(dir, name)
+		if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(p, []byte(build), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+}
+
+// sdkCache is a fresh cache whose stubs stand in bin and run the developer
+// directory it also answers.
+func sdkCache(t *testing.T, bin string) (versionCache, string) {
+	t.Helper()
+	developer := filepath.Join(t.TempDir(), "Developer")
+	if err := os.Mkdir(developer, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	cache := freshCache(t)
+	cache.stubs = stubLayout{bin: bin, selected: developer + ".selected", defaults: []string{developer}, system: developer + ".system"}
+	return cache, developer
+}
+
+// An SDK is updated with no program changed, so its own files decide whether
+// its version is asked again.
+func TestAChangedSDKIsAskedItsVersionAgain(t *testing.T) {
+	const xcode, tools = "Platforms/MacOSX.platform/Developer/SDKs", "SDKs"
+	tests := []struct {
+		name   string
+		dir    string
+		change func(t *testing.T, sdks string)
+		want   int
+	}{
+		{"nothing changed in Xcode", xcode, func(*testing.T, string) {}, 1},
+		{"nothing changed in the command line tools", tools, func(*testing.T, string) {}, 1},
+		{"Xcode's SDK updated in place", xcode, func(t *testing.T, sdks string) {
+			writeSDK(t, filepath.Join(sdks, "MacOSX.sdk"), "26A100")
+		}, 2},
+		{"the command line tools' SDK updated in place", tools, func(t *testing.T, sdks string) {
+			writeSDK(t, filepath.Join(sdks, "MacOSX.sdk"), "26A100")
+		}, 2},
+		{"a file that is no SDK added", xcode, func(t *testing.T, sdks string) {
+			if err := os.WriteFile(filepath.Join(sdks, ".DS_Store"), nil, 0o644); err != nil {
+				t.Fatal(err)
+			}
+		}, 1},
+		{"an SDK added", tools, func(t *testing.T, sdks string) {
+			writeSDK(t, filepath.Join(sdks, "MacOSX27.sdk"), "26A100")
+		}, 2},
+		{"an SDK removed", tools, func(t *testing.T, sdks string) {
+			if err := os.RemoveAll(filepath.Join(sdks, "MacOSX15.sdk")); err != nil {
+				t.Fatal(err)
+			}
+		}, 2},
+		{"a link to the SDK retargeted", tools, func(t *testing.T, sdks string) {
+			link := filepath.Join(sdks, "MacOSX26.sdk")
+			if err := os.Remove(link); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.Symlink("MacOSX15.sdk", link); err != nil {
+				t.Fatal(err)
+			}
+		}, 2},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange
+			bin, asked := toolsDir(t), 0
+			cache, developer := sdkCache(t, bin)
+			sdks := filepath.Join(developer, tt.dir)
+			writeSDK(t, filepath.Join(sdks, "MacOSX.sdk"), "25C57")
+			writeSDK(t, filepath.Join(sdks, "MacOSX15.sdk"), "24A1")
+			if err := os.Symlink("MacOSX.sdk", filepath.Join(sdks, "MacOSX26.sdk")); err != nil {
+				t.Fatal(err)
+			}
+			if _, err := toolFact(bin, sdkTool(t), counted(&asked), cache); err != nil {
+				t.Fatal(err)
+			}
+			tt.change(t, sdks)
+
+			// Act
+			_, err := toolFact(bin, sdkTool(t), counted(&asked), cache)
+
+			// Assert
+			if err != nil || asked != tt.want {
+				t.Fatalf("asked %d times, %v; want %d", asked, err, tt.want)
+			}
+		})
+	}
+}
+
+func TestAnSDKAskedOfNoStubIsAskedEveryTime(t *testing.T) {
+	// Arrange: a platform with no stubs, so no SDK is located.
+	dir, cache, asked := toolsDir(t), freshCache(t), 0
+	if _, err := toolFact(dir, sdkTool(t), counted(&asked), cache); err != nil {
+		t.Fatal(err)
+	}
+
+	// Act
+	_, err := toolFact(dir, sdkTool(t), counted(&asked), cache)
+
+	// Assert
+	if err != nil || asked != 2 {
+		t.Fatalf("asked %d times, %v; want 2", asked, err)
+	}
+}
+
+func TestSDKsThatCannotBeListedFailTheirVersion(t *testing.T) {
+	// Arrange: a file stands where the SDKs' directory belongs.
+	bin, asked := toolsDir(t), 0
+	cache, developer := sdkCache(t, bin)
+	if err := os.WriteFile(filepath.Join(developer, "SDKs"), nil, 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	// Act
+	_, err := toolFact(bin, sdkTool(t), counted(&asked), cache)
+
+	// Assert
+	if err == nil || !strings.Contains(err.Error(), "reuse: identify xcrun: list the macOS SDKs") || asked != 0 {
+		t.Fatalf("toolFact err = %v after %d asks", err, asked)
+	}
+}
+
 func TestDeveloperDirIsChosenAsXcrunChoosesIt(t *testing.T) {
 	root := t.TempDir()
 	selected, fallback := filepath.Join(root, "selected"), filepath.Join(root, "fallback")
@@ -450,7 +593,7 @@ func TestAToolThatDoesNotAnswerIsTheNamedFailure(t *testing.T) {
 	// Assert
 	node := filepath.Join(dir, "node")
 	want := "reuse: node --version: waiting for " + node + " to print its version, asked because no version of it was recorded: " +
-		node + " --version did not answer within 8s: context deadline exceeded"
+		node + " --version did not answer within 15s: context deadline exceeded"
 	if err == nil || err.Error() != want {
 		t.Fatalf("toolFact err = %v, want %s", err, want)
 	}

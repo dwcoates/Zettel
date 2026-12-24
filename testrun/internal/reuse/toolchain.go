@@ -32,6 +32,9 @@ type hostTool struct {
 	version []string
 	// darwin marks a tool only macOS has.
 	darwin bool
+	// sdk marks a tool whose version is that of a macOS SDK, which an update can
+	// replace with no program changed (versionCache.sdkFiles).
+	sdk bool
 }
 
 // hostTools are the tools the suites run. go is read apart (`go env`), and
@@ -53,6 +56,8 @@ var hostTools = []hostTool{
 	{name: "clang", version: []string{"--version"}},
 	{name: "swift", version: []string{"--version"}, darwin: true},
 	{name: "swiftc", version: []string{"--version"}, darwin: true},
+	// The SDK every swift, swiftc and clang build compiles against.
+	{name: "xcrun", version: []string{"--sdk", "macosx", "--show-sdk-build-version"}, darwin: true, sdk: true},
 	{name: "shellcheck", version: []string{"--version"}},
 	{name: "protoc", version: []string{"--version"}},
 	{name: "protoc-gen-go", version: []string{"--version"}},
@@ -69,12 +74,13 @@ var hostTools = []hostTool{
 
 // toolVersionBound bounds one version command, asked only when the tool's
 // files changed since its version was last recorded (versionCache). MEASURED
-// 2026-12-24, all of hostTools at once, twelve times on a host at load 74 to
+// 2026-12-24. All of hostTools at once, twelve times on a host at load 74 to
 // 99, which merge gates and other workspaces' runs had it at: the slowest of
-// each time took from 0.55s to 2.76s (emacs, swift, swiftc and npx), and the
-// bound is three times the longest. An Apple stub whose xcrun lookup is not
-// cached took 1.33s with swift's own answer (2026-12-23, load 35 to 41).
-const toolVersionBound = 8 * time.Second
+// each time took from 0.55s to 2.76s (emacs, swift, swiftc and npx). An Apple
+// stub (swift, swiftc, xcrun, clang, make) is slower once nothing of its lookup
+// is cached, as after an Xcode update: 4.9s at load 97. The bound is three times
+// that.
+const toolVersionBound = 15 * time.Second
 
 // toolRunner runs a tool and answers its standard output.
 type toolRunner func(path string, args ...string) (string, error)
@@ -303,8 +309,9 @@ func (c versionCache) version(t hostTool, found foundTool, run toolRunner) (stri
 const askedInUnitEnv = "asked in a unit's environment"
 
 // identity describes the files that decide what found prints, and how it was
-// asked. It is not stable, so nothing is recorded under it, for a stub told to
-// run a named toolchain (TOOLCHAINS), whose files are not located here.
+// asked. It is not stable, so nothing is recorded under it, where those files
+// are not located here: a stub told to run a named toolchain (TOOLCHAINS), and
+// an SDK asked of a program that is no stub.
 func (c versionCache) identity(t hostTool, found foundTool) (string, bool, error) {
 	self, err := pathIdentity(found.resolved)
 	if err != nil {
@@ -312,7 +319,7 @@ func (c versionCache) identity(t hostTool, found foundTool) (string, bool, error
 	}
 	parts := []string{askedInUnitEnv, found.run, strings.Join(t.version, " "), self}
 	if c.stubs.bin == "" || filepath.Dir(found.run) != c.stubs.bin {
-		return strings.Join(parts, "\n"), true, nil
+		return strings.Join(parts, "\n"), !t.sdk, nil
 	}
 	if c.getenv("TOOLCHAINS") != "" {
 		return "", false, nil
@@ -330,6 +337,13 @@ func (c versionCache) identity(t hostTool, found foundTool) (string, bool, error
 			filepath.Join(filepath.Dir(developer), "version.plist"),
 		)
 	}
+	if t.sdk {
+		sdks, err := sdkFiles(developer)
+		if err != nil {
+			return "", false, err
+		}
+		files = append(files, sdks...)
+	}
 	parts = append(parts, "developer "+developer)
 	for _, f := range files {
 		id, err := pathIdentity(f)
@@ -341,6 +355,37 @@ func (c versionCache) identity(t hostTool, found foundTool) (string, bool, error
 		parts = append(parts, id)
 	}
 	return strings.Join(parts, "\n"), true, nil
+}
+
+// sdkFiles are the files that name and number every macOS SDK the developer
+// directory holds. xcrun chooses among all of them, so one added, removed or
+// updated can change its answer. Xcode keeps them in its macOS platform, the
+// command line tools in a directory of their own.
+func sdkFiles(developer string) ([]string, error) {
+	var files []string
+	for _, dir := range []string{
+		filepath.Join(developer, "Platforms", "MacOSX.platform", "Developer", "SDKs"),
+		filepath.Join(developer, "SDKs"),
+	} {
+		sdks, err := os.ReadDir(dir)
+		if errors.Is(err, fs.ErrNotExist) {
+			continue
+		}
+		if err != nil {
+			return nil, fmt.Errorf("list the macOS SDKs: %w", err)
+		}
+		for _, sdk := range sdks {
+			// An SDK is a directory or a link to one. Finder leaves a file here.
+			if !sdk.IsDir() && sdk.Type()&fs.ModeSymlink == 0 {
+				continue
+			}
+			files = append(files,
+				filepath.Join(dir, sdk.Name(), "SDKSettings.plist"),
+				filepath.Join(dir, sdk.Name(), "System", "Library", "CoreServices", "SystemVersion.plist"),
+			)
+		}
+	}
+	return files, nil
 }
 
 // developerDir is the directory the stubs run programs from, as xcrun chooses
