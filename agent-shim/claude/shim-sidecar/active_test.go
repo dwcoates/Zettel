@@ -411,6 +411,51 @@ func TestAnEndedWorkspaceIsRetiredOnceDrained(t *testing.T) {
 	}
 }
 
+// TestAnUnreadableIdentityRecordEndsNoConversation: an unreadable record says
+// nothing about whether its shim is alive, and the lock is still held.
+func TestAnUnreadableIdentityRecordEndsNoConversation(t *testing.T) {
+	tests := []struct {
+		name string
+		// refused is what cannot be read, below the workspace's directory of
+		// records, and stated the operation that says so.
+		refused, stated string
+	}{
+		{name: "its directory", refused: ".", stated: "identity-refresh"},
+		{name: "its file", refused: "agent-id.json", stated: "identity-record"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange.
+			h := newHarness(t, &fakeStore{})
+			key := h.activate(t, "sess-live")
+			path := h.transcript(t, "sess-live", promptLine)
+			if err := h.sc.beginCycle(); err != nil {
+				t.Fatalf("beginCycle: %v", err)
+			}
+			h.tick()
+			refused := filepath.Join(h.state, "shim", key, tt.refused)
+			if err := os.Chmod(refused, 0); err != nil {
+				t.Fatalf("revoking access to %s: %v", refused, err)
+			}
+			t.Cleanup(func() { _ = os.Chmod(refused, 0o755) })
+
+			// Act: a tick looks at what moved, and the rescan reads every record.
+			h.tick()
+			h.advance(missClearInterval)
+			h.sc.rescan()
+
+			// Assert.
+			h.requireOnce(t, tt.stated, "warn")
+			if _, active := h.sc.active["sess-live"]; !active || len(h.sc.draining) != 0 {
+				t.Fatalf("active=%v draining=%v, want the live conversation active and none draining", h.sc.active, h.sc.draining)
+			}
+			if _, watched := h.sc.watchers[path]; !watched {
+				t.Fatal("the live conversation's transcript is no longer watched")
+			}
+		})
+	}
+}
+
 // endedBeforeDiscovery activates a workspace, runs a cycle and a tick while it
 // has written nothing, then releases its lock.
 func endedBeforeDiscovery(t *testing.T, h *harness) {
