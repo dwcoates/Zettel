@@ -393,18 +393,22 @@ func TestTheDrainCutsTheRedrawRunningAndDropsTheOneOwed(t *testing.T) {
 	release, _ := heldRedraw(t, h)
 	owed := h.o.redrawQueue(context.Background(), h.repoKey())
 	rows, redraws := rowsPushed(h), len(h.meter.redrawn())
-	drained := make(chan struct{})
+	drained := make(chan int, 1)
 
 	// Act
-	go func() { h.o.Drain(context.Background()); close(drained) }()
+	go func() {
+		h.o.Drain(context.Background())
+		drained <- len(h.o.redraws.refuse())
+	}()
 
 	receiveWithin(t, owed, "the owed redraw dropped")
-	if isClosed(drained) {
+	if len(drained) != 0 {
 		t.Fatal("the drain returned with a redraw still reading the state client")
 	}
 	close(release)
-	receiveWithin(t, drained, "the drain")
-	if working := len(h.o.redraws.refuse()); working != 0 {
+
+	// Assert
+	if working := receiveWithin(t, drained, "the drain"); working != 0 {
 		t.Fatalf("%d redraws still ran once the drain returned, want none", working)
 	}
 	h.o.live.Wait()
@@ -419,6 +423,9 @@ func TestTheDrainCutsTheRedrawRunningAndDropsTheOneOwed(t *testing.T) {
 	}
 	if _, ok := h.recordFor(dlog.LevelInfo, opRedraw); !ok {
 		t.Fatalf("records = %+v, want the cut redraw at INFO", h.logs.Records())
+	}
+	if rec, ok := dlog.FindRecord(h.logs.Records(), dlog.RecordQuery{Operation: "daemon.merge.drain", Message: "the merge drain cut the redraws of the merge queues under way"}); !ok || rec.Context["queues"] != 1 {
+		t.Fatalf("record = %+v (found %v), want the cut of one queue's redraws", rec, ok)
 	}
 }
 

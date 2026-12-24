@@ -128,6 +128,7 @@ func (o *orchestrator) stopRedraws(ctx context.Context, log dlog.Logger, op stri
 		return
 	}
 	o.redraws.cut()
+	log.Debug(op, "the merge drain cut the redraws of the merge queues under way", dlog.Context{"queues": len(running), "waits": goesOn, "bound": bound.String()})
 	for _, idle := range running {
 		if !goesOn {
 			break

@@ -203,8 +203,8 @@ func (o *orchestrator) heldByQueue(queueHeld bool, entry wsm.MergeQueueEntry) bo
 // the bubbles' hold.
 //
 // A BUBBLE'S HOLD MOVES AND ITS TABS ARE DRAWN IN ONE STEP under the head
-// book's lock, which every end of a bubble takes to forget it
-// (forgetBubble, endOffQueue, forgetMoved): a tab copied out before the end
+// book's lock (moveHold), which the head that ends a bubble, and a handover's
+// forgetting of one (forgetMoved), take too: a tab copied out before the end
 // and drawn after it would stand live in an ended bubble for good. CTX's end
 // is read under that lock and before the hold moves, so a cut redraw writes no
 // further tab and the next one still finds the hold to draw.
@@ -218,21 +218,28 @@ func (o *orchestrator) republishBubbles(ctx context.Context, entries []wsm.Merge
 		if !o.moveHold(ctx, entry.Workspace, lease, hold) {
 			continue
 		}
-		// THE FOOTER'S STEP IS DRAWN FROM THE SAME HOLD: its facts are
-		// installed again as they stand, under it (install). The merge itself
-		// did not move, so a redraw under way still draws it.
-		o.install(entry.Repo, entry.Workspace, func(standing MergeFacts, stands bool) (MergeFacts, bool) {
-			return standing, stands && (standing.State == StateMerging || standing.State == StateQueued)
-		}, false)
+		o.redrawHeldFacts(entry.Repo, entry.Workspace, lease)
 	}
 }
 
+// redrawHeldFacts draws the footer's step of WS's merge from the hold its
+// bubble, LEASE's, now stands under: its facts are installed again as they
+// stand (install). The merge itself did not move, so a redraw under way still
+// draws it. A MERGE NO LONGER KEYED BY LEASE ended or was handed to another
+// daemon since, and its facts are left alone.
+func (o *orchestrator) redrawHeldFacts(repo wsm.RepoKey, ws ids.WorkspaceID, lease ids.LeaseID) {
+	o.install(repo, ws, func(standing MergeFacts, stands bool) (MergeFacts, bool) {
+		ledger, keyed := o.ledgerOf[ws]
+		return standing, keyed && ledger == lease && stands && (standing.State == StateMerging || standing.State == StateQueued)
+	}, false)
+}
+
 // moveHold draws the bubble of LEASE, in WS, under HOLD, and answers whether
-// its hold moved: false too once CTX ended.
+// its hold moved: false too once CTX or the bubble itself ended.
 func (o *orchestrator) moveHold(ctx context.Context, ws ids.WorkspaceID, lease ids.LeaseID, hold bubbleHold) bool {
 	o.heads.mu.Lock()
 	defer o.heads.mu.Unlock()
-	if ctx.Err() != nil {
+	if ctx.Err() != nil || o.heads.resolved[lease] {
 		return false
 	}
 	changed, tabs := o.bubbleTabs.moved(ws, lease, hold)
@@ -242,8 +249,7 @@ func (o *orchestrator) moveHold(ctx context.Context, ws ids.WorkspaceID, lease i
 	return changed
 }
 
-// forgetBubble drops the tabs kept of LEASE's bubble, whose merge ended, so no
-// move of its hold draws them again (moveHold).
+// forgetBubble drops the tabs kept of LEASE's bubble, which ended.
 func (o *orchestrator) forgetBubble(lease ids.LeaseID) {
 	o.heads.mu.Lock()
 	defer o.heads.mu.Unlock()

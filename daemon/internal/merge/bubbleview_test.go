@@ -336,17 +336,72 @@ func TestACutRedrawMovesNoHoldAndLeavesItToTheNext(t *testing.T) {
 	}
 }
 
-func TestAnEndedMergesTabsAreNotDrawnByALaterHold(t *testing.T) {
-	// Arrange
-	h, lease, key := aLiveTab(t)
-	h.o.publishTab(theWorkspace, lease, key, committingTab(tabState{startedMS: 10}, "s"))
-	h.o.forgetBubble(lease)
+// EVERY END OF A BUBBLE KEEPS A LATER HOLD OUT OF IT: the head that ends it,
+// whether or not the merge's own end follows (a merge put back in line at its
+// cold gate has none), and the merge's end.
+func TestAnEndedBubblesTabsAreNotDrawnByALaterHold(t *testing.T) {
+	tests := []struct {
+		name string
+		end  func(h *harness, ledger ids.LeaseID)
+	}{
+		{name: "its head ended", end: func(h *harness, ledger ids.LeaseID) {
+			h.o.publishHead(theWorkspace, ledger, branchLineOf("feature", "master"), 1, failedHead(), headRun)
+		}},
+		{name: "its merge ended", end: func(h *harness, _ ids.LeaseID) {
+			h.o.ended(context.Background(), theWorkspace, Ending{Kind: EndingFailed, Summary: "it failed"})
+		}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange: a live tab in the bubble.
+			h := newHarness(t)
+			enqueue(t, h)
+			ledger, _ := h.o.leaseOf(theWorkspace)
+			h.o.publishTab(theWorkspace, ledger, roundTabKey(TabCommitting, 1), committingTab(tabState{startedMS: 10}, "s"))
+			tt.end(h, ledger)
+			rows := len(tabRowsOf(h, ledger))
 
-	// Act
-	h.o.moveHold(context.Background(), theWorkspace, lease, bubbleHold{held: true})
+			// Act
+			h.o.moveHold(context.Background(), theWorkspace, ledger, bubbleHold{held: true})
 
-	// Assert
-	if rows := tabRowsOf(h, lease); len(rows) != 1 {
-		t.Fatalf("tab rows = %v, want the one drawing from before the end", rows)
+			// Assert
+			if got := len(tabRowsOf(h, ledger)); got != rows {
+				t.Fatalf("the hold drew %d tabs into the ended bubble, want none", got-rows)
+			}
+		})
+	}
+}
+
+func TestAHoldRedrawsTheFactsOnlyOfTheMergeItsBubbleIsKeyedBy(t *testing.T) {
+	tests := []struct {
+		name     string
+		since    func(h *harness)
+		wantTold int
+	}{
+		{name: "the merge still stands under the bubble", since: func(*harness) {}, wantTold: 1},
+		{name: "it was handed to another daemon since", since: func(h *harness) { h.o.forgetMoved(theWorkspace) }},
+		{name: "it stands under another bubble since", since: func(h *harness) {
+			h.o.mu.Lock()
+			defer h.o.mu.Unlock()
+			h.o.ledgerOf[theWorkspace] = "lease-later"
+		}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange
+			h := newHarness(t)
+			enqueue(t, h)
+			ledger, _ := h.o.leaseOf(theWorkspace)
+			tt.since(h)
+			told := factsTold(h)
+
+			// Act
+			h.o.redrawHeldFacts(h.repoKey(), theWorkspace, ledger)
+
+			// Assert
+			if got := factsTold(h) - told; got != tt.wantTold {
+				t.Fatalf("%d facts told, want %d", got, tt.wantTold)
+			}
+		})
 	}
 }

@@ -306,6 +306,9 @@ func TestARunningMergeWhoseSessionParksAtItsColdGateGoesBackToItsPlace(t *testin
 	if len(folds) != 1 || folds[0].row != oldHead || !folds[0].folded {
 		t.Fatalf("folds = %+v, want the old bubble closed once", folds)
 	}
+	if _, _, standing := c.h.o.bubbleTabs.standing(oldLedger, roundTabKey(TabQueue, 1)); standing {
+		t.Fatal("the tabs of the ended bubble are still kept")
+	}
 }
 
 // TestAColdGateRaisedOnAMergeHandedOnIsLeftToItsOwner covers a handover's
@@ -897,6 +900,9 @@ func TestEndAbandonedBubbleEndsAndClosesTheBubbleOfAMergePutBackInLine(t *testin
 	if folds := h.feed.foldsOf(theWorkspace); len(folds) != 1 || folds[0].row != head || !folds[0].folded {
 		t.Fatalf("folds = %+v, want the bubble closed once", folds)
 	}
+	if _, _, standing := h.o.bubbleTabs.standing(ledger, roundTabKey(TabQueue, 1)); standing {
+		t.Fatal("the tabs of the ended bubble are still kept")
+	}
 }
 
 func TestEndAbandonedBubbleLeavesTheBubbleOfAMergeGivenUpOpen(t *testing.T) {
@@ -915,6 +921,9 @@ func TestEndAbandonedBubbleLeavesTheBubbleOfAMergeGivenUpOpen(t *testing.T) {
 	}
 	if folds := h.feed.foldsOf(theWorkspace); len(folds) != 0 {
 		t.Fatalf("folds = %+v, want a bubble given up under its workspace closing left open", folds)
+	}
+	if _, _, standing := h.o.bubbleTabs.standing(ledger, roundTabKey(TabQueue, 1)); standing {
+		t.Fatal("the tabs of the ended bubble are still kept")
 	}
 }
 

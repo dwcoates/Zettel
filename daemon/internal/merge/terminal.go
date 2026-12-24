@@ -552,6 +552,9 @@ func (r *run) teardown(ctx context.Context, out outcome, terminal func() []ids.W
 		log.Error(op, "could not settle the finished merge's queue tab", dlog.Context{
 			dlog.KeyWorkspaceID: string(r.ws), "repo": string(r.repo), "error": err.Error()})
 	}
+	// THE QUEUE TAB WAS THE BUBBLE'S LAST, whatever ended the run, so nothing
+	// is kept of its tabs from here.
+	r.o.forgetBubble(r.lease.ID)
 	// THE RUN LEAVES ITS LINE BEFORE ITS CHAIN (leaveLine). The exit keeps
 	// the request off the queue unless the merge landed or its workspace is
 	// closed (wsm.leaveQueueInTx): the terminal above already closed an async
@@ -1650,7 +1653,8 @@ func (r *run) closeOpenRounds(ctx context.Context, outcome string) {
 	}
 }
 
-// closeReleasedBubble closes the bubble of a merge the user or the operator
+// closeReleasedBubble drops what is kept of an abandoned merge's bubble, whose
+// head was just ended, and closes the bubble of a merge the user or the operator
 // RELEASED from the queue (owner ruling, 2026-10-12), exactly as the reader's
 // own close does: the reader's fold, recorded on the durable head, so it holds
 // across every push, reload and restart and the reader can open it again. The
@@ -1660,6 +1664,7 @@ func (r *run) closeOpenRounds(ctx context.Context, outcome string) {
 // keeps its bubble open, as every non-success end does.
 func (o *orchestrator) closeReleasedBubble(ctx context.Context, ws ids.WorkspaceID, lease ids.LeaseID, cause AbandonCause) {
 	const op = "daemon.merge.abandoned"
+	o.forgetBubble(lease)
 	// A BUBBLE A MERGE PUT BACK IN LINE LEFT BEHIND is closed as a released
 	// one: its merge goes on under a new bubble.
 	if !cause.releases() && !cause.requeues() {
