@@ -297,7 +297,7 @@ func TestAMessageDirectoryThatCannotBeRemovedIsRecordedAtError(t *testing.T) {
 	// Arrange: the hook makes the directory's parent unwritable, so the
 	// directory cannot be taken out of it.
 	git, surfaces := newTestClient(t)
-	newFakeGit(t)
+	newFakeGitProcess(t)
 	parent := existingDir(t, "tmp")
 	t.Cleanup(func() { _ = os.Chmod(parent, 0o755) })
 	t.Setenv("TMPDIR", parent)
@@ -353,7 +353,7 @@ func TestRunMergeHooksAnswersTheMessageTheHooksLeave(t *testing.T) {
 			// Arrange: a git that acts the hook out on the message file, which
 			// is `-C DIR hook run --ignore-missing commit-msg -- FILE`.
 			git, surfaces := newTestClient(t)
-			newFakeGit(t)
+			newFakeGitProcess(t)
 			script := "#!/bin/sh\nshift 2\n" + tt.hook + "\n"
 			if err := os.WriteFile(gitBinary, []byte(script), 0o755); err != nil {
 				t.Fatal(err)

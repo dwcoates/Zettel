@@ -37,7 +37,7 @@ func TestFetchBranchFetchesOnlyThatBranchIntoItsPrivateRef(t *testing.T) {
 	// Arrange.
 	git, _ := newTestClient(t)
 	repoDir, commonDir := fetchRepo(t)
-	fake := newFakeGit(t, ok(commonDir+"\n", "rev-parse"), ok("", "fetch"))
+	fake := newFakeGitProcess(t, ok(commonDir+"\n", "rev-parse"), ok("", "fetch"))
 
 	// Act.
 	ref, err := git.FetchBranch(context.Background(), repoDir, "origin", "master")
@@ -58,7 +58,7 @@ func TestFetchBranchResolvesTheRepositoryItLocks(t *testing.T) {
 	// Arrange.
 	git, _ := newTestClient(t)
 	repoDir, commonDir := fetchRepo(t)
-	fake := newFakeGit(t, ok(commonDir+"\n", "rev-parse"), ok("", "fetch"))
+	fake := newFakeGitProcess(t, ok(commonDir+"\n", "rev-parse"), ok("", "fetch"))
 
 	// Act.
 	if _, err := git.FetchBranch(context.Background(), repoDir, "origin", "master"); err != nil {
@@ -73,7 +73,7 @@ func TestFetchBranchReleasesTheRepositorysFetchLock(t *testing.T) {
 	// Arrange.
 	git, _ := newTestClient(t)
 	repoDir, commonDir := fetchRepo(t)
-	newFakeGit(t, ok(commonDir+"\n", "rev-parse"), ok("", "fetch"))
+	newFakeGitProcess(t, ok(commonDir+"\n", "rev-parse"), ok("", "fetch"))
 
 	// Act.
 	if _, err := git.FetchBranch(context.Background(), repoDir, "origin", "master"); err != nil {
@@ -92,7 +92,7 @@ func TestFetchBranchFailurePropagatesTheGitEvidence(t *testing.T) {
 	// Arrange.
 	git, surfaces := newTestClient(t)
 	repoDir, commonDir := fetchRepo(t)
-	newFakeGit(t, ok(commonDir+"\n", "rev-parse"), fails(128, "fatal: could not read from remote\n", "fetch"))
+	newFakeGitProcess(t, ok(commonDir+"\n", "rev-parse"), fails(128, "fatal: could not read from remote\n", "fetch"))
 
 	// Act.
 	ref, err := git.FetchBranch(context.Background(), repoDir, "origin", "master")
@@ -137,7 +137,7 @@ func TestFetchBranchWhoseLockCannotBeTakenFetchesNothingAndSaysWhy(t *testing.T)
 		t.Fatalf("making %s read-only: %v", commonDir, err)
 	}
 	t.Cleanup(func() { os.Chmod(commonDir, 0o755) })
-	fake := newFakeGit(t, ok(commonDir+"\n", "rev-parse"), ok("", "fetch"))
+	fake := newFakeGitProcess(t, ok(commonDir+"\n", "rev-parse"), ok("", "fetch"))
 
 	// Act.
 	ref, err := git.FetchBranch(context.Background(), repoDir, "origin", "master")
@@ -158,7 +158,7 @@ func TestFetchBranchCalledOffWhileAnotherHoldsTheLockFetchesNothing(t *testing.T
 	// Arrange: another holder has the repository's fetch lock.
 	git, _ := newTestClient(t)
 	repoDir, commonDir := fetchRepo(t)
-	fake := newFakeGit(t, ok(commonDir+"\n", "rev-parse"), ok("", "fetch"))
+	fake := newFakeGitProcess(t, ok(commonDir+"\n", "rev-parse"), ok("", "fetch"))
 	held, _, err := recordlock.TryExclusive(filepath.Join(commonDir, fetchLockName))
 	if err != nil {
 		t.Fatalf("taking the lock: %v", err)

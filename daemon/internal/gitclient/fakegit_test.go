@@ -1,5 +1,5 @@
-// fakegit_test.go is the package's test harness: a SCRIPTED FAKE `git`
-// executable, placed first on PATH by each test.
+// fakegit_test.go is the package's test harness: a SCRIPTED FAKE `git`,
+// answered in process for most tests and by a real child for those about one.
 //
 // WHY NO REAL GIT. The tests never invoke the git binary — not once, not
 // against a temp repository. What this package is responsible for is the
@@ -9,16 +9,27 @@
 // makes awkward (an unreadable author date, a path with unusual bytes, a git
 // that refuses a removal whose tree is gone anyway).
 //
-// HOW IT WORKS. The fake `git` on PATH is a two-line shell script that execs
-// THIS TEST BINARY back into itself with GITCLIENT_FAKE_GIT=1; TestMain sees
-// that and runs fakeGitMain instead of the suite. So the fake's behavior is
-// written in Go, in this file, with no build step and no second binary. Each
-// invocation is recorded — argv, working directory and the FULL environment —
-// and answered from a fixture table keyed by the argument vector.
+// HOW IT WORKS. Each invocation is recorded — argv, working directory and the
+// FULL environment — and answered from a fixture table keyed by the argument
+// vector (answerGit). Two harnesses run that ONE fake:
+//
+//   - newFakeGit answers in process, standing in for the client's runChild. A
+//     process per call was nearly all this package's tests cost. Everything
+//     above runChild (the scrub, `-C dir`, the classification, the records)
+//     runs as in production.
+//   - newFakeGitProcess answers as a real child, through the client's own
+//     runChild. It is for a test about what only a process shows: a signal, a
+//     cancellation, a pid, a duration, captured output, the environment and
+//     directory a child really receives, and the fetch lock's helper. Its
+//     `git` is a two-line shell script that execs THIS TEST BINARY back into
+//     itself with GITCLIENT_FAKE_GIT=1; TestMain sees that and runs
+//     fakeGitMain instead of the suite.
 package gitclient
 
 import (
+	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"os"
@@ -26,7 +37,9 @@ import (
 	"path/filepath"
 	"reflect"
 	"runtime"
+	"slices"
 	"strings"
+	"sync"
 	"syscall"
 	"testing"
 
@@ -59,8 +72,8 @@ type gitCall struct {
 	Args []string `json:"args"`
 	// Env is the child's complete environment, as the scrub left it.
 	Env []string `json:"env"`
-	// Pid is the fake's own process id. The PATH script execs this binary,
-	// so it is the pid the client spawned.
+	// Pid is the fake's own process id. The script execs this binary, so it
+	// is the pid the client spawned. An in-process fake's is made up.
 	Pid int `json:"pid"`
 }
 
@@ -82,7 +95,8 @@ func (c gitCall) dashCDir() string {
 }
 
 // gitFixture is one scripted answer. The first fixture whose Match is a prefix
-// of the call's subject wins; an empty Match matches anything.
+// of the call's subject wins; an empty Match matches anything. The fields only a
+// real process can honor are those processOnly names.
 type gitFixture struct {
 	Match []string `json:"match"`
 	// Dir, when set, restricts the fixture to calls whose `-C` directory is
@@ -195,17 +209,120 @@ func awaitOpen(t *testing.T, fifo string) {
 	t.Cleanup(func() { writer.Close() })
 }
 
-// fakeGit is the harness handle a test asserts against.
-type fakeGit struct {
-	t   *testing.T
-	dir string
+// processOnly names the field of the fixture that only a real child can honor,
+// or answers "" when the in-process fake can answer it whole.
+func (f gitFixture) processOnly() string {
+	switch {
+	case f.BlockOnFifo != "":
+		return "BlockOnFifo"
+	case f.KillSelfWith != 0:
+		return "KillSelfWith"
+	case f.HolderFifo != "":
+		return "HolderFifo"
+	}
+	return ""
 }
 
-// newFakeGit installs the fake as the client's git binary (gitBinary, the
-// seam test builds of the daemon link the mocked git into), with a PATH that
-// holds no git at all, and scripts it with these fixtures. A call matching no fixture is a LOUD failure rather than a
-// silent success, so a test can never pass on a command it did not intend.
+// checkInProcess refuses fixtures the in-process fake cannot honor.
+func checkInProcess(fixtures []gitFixture) error {
+	for i, fixture := range fixtures {
+		if field := fixture.processOnly(); field != "" {
+			return fmt.Errorf("fixture %d (%v) sets %s, which only a real child can honor: use newFakeGitProcess", i, fixture.Match, field)
+		}
+	}
+	return nil
+}
+
+// fakeGit is the harness handle a test asserts against.
+type fakeGit struct {
+	t *testing.T
+	// dir holds a real child's fixtures and call log. It is empty for an
+	// in-process fake, which keeps both in the fields below.
+	dir string
+
+	fixtures []gitFixture
+	mu       sync.Mutex
+	recorded []gitCall
+}
+
+// inProcessGit is the gitBinary of an in-process fake. No such executable
+// exists, so a call that got past the fake could start nothing.
+const inProcessGit = "gitclient-in-process-fake-git"
+
+// firstFakePid is the first pid an in-process fake answers, above any pid a
+// kernel hands out, so it can never name a live process.
+const firstFakePid = 1 << 30
+
+// installed is the in-process fake the test client's children go to, nil when
+// they are started for real (newTestClient). No test here runs in parallel.
+var installed *fakeGit
+
+// install makes FAKE (nil for a real child) and BINARY what the client's git
+// calls reach until the test ends.
+func install(t *testing.T, fake *fakeGit, binary string) {
+	t.Helper()
+	previousFake, previousBinary := installed, gitBinary
+	installed, gitBinary = fake, binary
+	t.Cleanup(func() { installed, gitBinary = previousFake, previousBinary })
+}
+
+// newFakeGit scripts the client's git with these fixtures, answered in
+// process, and leaves PATH holding no git at all. A call matching no fixture
+// is a LOUD failure rather than a silent success, so a test can never pass on
+// a command it did not intend.
 func newFakeGit(t *testing.T, fixtures ...gitFixture) *fakeGit {
+	t.Helper()
+	if err := checkInProcess(fixtures); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", "")
+	fake := &fakeGit{t: t, fixtures: fixtures}
+	install(t, fake, inProcessGit)
+	return fake
+}
+
+// runChild is the client's runChild answered in process: it records the call as
+// the child would have received it and answers it from the fixtures.
+func (f *fakeGit) runChild(ctx context.Context, spec childSpec) childEnd {
+	if spec.exe != inProcessGit {
+		f.t.Errorf("the in-process fake git was asked to run %q %v: a call through another executable needs newFakeGitProcess", spec.exe, spec.args)
+		return childEnd{err: fmt.Errorf("fake git: %q is not the fake", spec.exe)}
+	}
+	// What keeps exec from starting a child keeps the fake from answering.
+	if err := ctx.Err(); err != nil {
+		return childEnd{err: err}
+	}
+	for _, value := range slices.Concat(spec.args, spec.env) {
+		if strings.ContainsRune(value, 0) {
+			return childEnd{err: fmt.Errorf("fake git: %q holds a NUL, which no process can be started with", value)}
+		}
+	}
+
+	f.mu.Lock()
+	pid := firstFakePid + len(f.recorded)
+	f.recorded = append(f.recorded, gitCall{
+		Cwd:  spec.dir,
+		Args: slices.Clone(spec.args),
+		// exec's own reading of the environment: of a variable bound twice,
+		// the child receives the last binding alone.
+		Env: (&exec.Cmd{Env: spec.env}).Environ(),
+		Pid: pid,
+	})
+	f.mu.Unlock()
+
+	finished := func() {}
+	if spec.watch != nil {
+		finished = spec.watch(pid, func() (int64, error) { return 0, nil })
+	}
+	answer := answerGit(f.fixtures, spec.args)
+	finished()
+	return childEnd{stdout: answer.stdout, stderr: answer.stderr, exitCode: answer.exit, pid: pid}
+}
+
+// newFakeGitProcess is newFakeGit answered by a real child: it installs an
+// executable fake as the client's git binary (gitBinary, the seam test builds
+// of the daemon link the mocked git into), with a PATH that holds no git.
+func newFakeGitProcess(t *testing.T, fixtures ...gitFixture) *fakeGit {
 	t.Helper()
 
 	dir := t.TempDir()
@@ -231,15 +348,13 @@ func newFakeGit(t *testing.T, fixtures ...gitFixture) *fakeGit {
 	}
 
 	// NO GIT ON PATH: the fake is reached through gitBinary alone, so every
-	// test here also proves the seam the daemon's test builds rely on.
+	// test on it also proves the seam the daemon's test builds rely on.
 	emptyPath := filepath.Join(dir, "empty-path")
 	if err := os.MkdirAll(emptyPath, 0o755); err != nil {
 		t.Fatalf("making the empty PATH directory: %v", err)
 	}
 	t.Setenv("PATH", emptyPath)
-	previous := gitBinary
-	gitBinary = filepath.Join(binDir, "git")
-	t.Cleanup(func() { gitBinary = previous })
+	install(t, nil, filepath.Join(binDir, "git"))
 	t.Setenv(fakeGitEnabled, "1")
 	t.Setenv(fakeGitStateDir, dir)
 	// THE FAKE IS THIS TEST BINARY, so under `go test -cover` it is
@@ -258,6 +373,11 @@ func newFakeGit(t *testing.T, fixtures ...gitFixture) *fakeGit {
 // calls returns every invocation the fake recorded, in order.
 func (f *fakeGit) calls() []gitCall {
 	f.t.Helper()
+	if f.dir == "" {
+		f.mu.Lock()
+		defer f.mu.Unlock()
+		return slices.Clone(f.recorded)
+	}
 	raw, err := os.ReadFile(filepath.Join(f.dir, "calls.jsonl"))
 	if os.IsNotExist(err) {
 		return nil
@@ -364,57 +484,28 @@ func envValues(env []string, name string) []string {
 	return found
 }
 
-// fakeGitMain is the fake git itself, running in the re-executed test binary.
-func fakeGitMain() {
-	stateDir := os.Getenv(fakeGitStateDir)
-	args := os.Args[1:]
+// gitAnswer is what the fake says to one call.
+type gitAnswer struct {
+	stdout string
+	stderr string
+	exit   int
+}
 
-	cwd, err := os.Getwd()
-	if err != nil {
-		fmt.Fprintf(os.Stderr, "fake git: reading the working directory: %v\n", err)
-		os.Exit(120)
-	}
+// fakeFault is the answer of a fake that could not do what its fixture says:
+// exit 120, with the cause on stderr.
+func fakeFault(err error) gitAnswer {
+	return gitAnswer{stderr: fmt.Sprintf("fake git: %v\n", err), exit: 120}
+}
 
-	record, err := json.Marshal(gitCall{Cwd: cwd, Args: args, Env: os.Environ(), Pid: os.Getpid()})
-	if err != nil {
-		fmt.Fprintf(os.Stderr, "fake git: encoding the call: %v\n", err)
-		os.Exit(120)
-	}
-	log, err := os.OpenFile(filepath.Join(stateDir, "calls.jsonl"), os.O_CREATE|os.O_WRONLY|os.O_APPEND, 0o600)
-	if err != nil {
-		fmt.Fprintf(os.Stderr, "fake git: opening the call log: %v\n", err)
-		os.Exit(120)
-	}
-	if _, err := log.Write(append(record, '\n')); err != nil {
-		fmt.Fprintf(os.Stderr, "fake git: recording the call: %v\n", err)
-		os.Exit(120)
-	}
-	if err := log.Close(); err != nil {
-		fmt.Fprintf(os.Stderr, "fake git: closing the call log: %v\n", err)
-		os.Exit(120)
-	}
-
-	raw, err := os.ReadFile(filepath.Join(stateDir, "fixtures.json"))
-	if err != nil {
-		fmt.Fprintf(os.Stderr, "fake git: reading the fixtures: %v\n", err)
-		os.Exit(120)
-	}
-	var fixtures []gitFixture
-	if err := json.Unmarshal(raw, &fixtures); err != nil {
-		fmt.Fprintf(os.Stderr, "fake git: decoding the fixtures: %v\n", err)
-		os.Exit(120)
-	}
-
-	subject, dashC := args, ""
-	if len(args) >= 2 && args[0] == "-C" {
-		dashC, subject = args[1], args[2:]
-	}
-
+// answerGit is the fake git itself, whichever harness runs it: it finds the
+// fixture for the argument vector, carries out its effects and answers.
+func answerGit(fixtures []gitFixture, args []string) gitAnswer {
+	call := gitCall{Args: args}
 	for _, fixture := range fixtures {
-		if fixture.Dir != "" && fixture.Dir != dashC {
+		if fixture.Dir != "" && fixture.Dir != call.dashCDir() {
 			continue
 		}
-		if !hasPrefix(subject, fixture.Match) {
+		if !hasPrefix(call.subject(), fixture.Match) {
 			continue
 		}
 		if fixture.IfPresent != "" {
@@ -422,98 +513,154 @@ func fakeGitMain() {
 				continue
 			}
 		}
-		if fixture.HolderFifo != "" {
-			// cat (by path: the fake runs with an empty PATH) opens the pipe for reading, which waits for the test's
-			// writer, then reads to the writer's close: it lives exactly until
-			// the test releases it, with this git's stdout and stderr.
-			holder := exec.Command("/bin/sh", "-c", `exec /bin/cat <"$0" >/dev/null`, fixture.HolderFifo)
-			holder.Stdout, holder.Stderr = os.Stdout, os.Stderr
-			if err := holder.Start(); err != nil {
-				fmt.Fprintf(os.Stderr, "fake git: starting the output holder: %v\n", err)
-				os.Exit(120)
+		if fixture.processOnly() != "" {
+			if err := fixture.actAsProcess(); err != nil {
+				return fakeFault(err)
 			}
 		}
-		if fixture.BlockOnFifo != "" {
-			pipe, err := os.OpenFile(fixture.BlockOnFifo, os.O_RDONLY, 0)
+		if err := fixture.actOnDisk(); err != nil {
+			return fakeFault(err)
+		}
+		return gitAnswer{stdout: fixture.Stdout, stderr: fixture.Stderr, exit: fixture.Exit}
+	}
+	return gitAnswer{stderr: fmt.Sprintf("fake git: no fixture matches %v\n", call.subject()), exit: 127}
+}
+
+// actOnDisk carries out what the fixture does to the filesystem before it
+// answers.
+func (f gitFixture) actOnDisk() error {
+	if f.Absent != "" {
+		if _, err := os.Lstat(f.Absent); err == nil {
+			return fmt.Errorf("%s exists, and the fixture requires it absent", f.Absent)
+		}
+	}
+	if f.MoveFrom != "" {
+		if err := os.Rename(f.MoveFrom, f.MoveTo); err != nil {
+			return fmt.Errorf("moving %s: %w", f.MoveFrom, err)
+		}
+	}
+	for _, path := range append([]string{f.RemovePath}, f.RemovePaths...) {
+		if path == "" {
+			continue
+		}
+		if err := os.RemoveAll(path); err != nil {
+			return fmt.Errorf("removing %s: %w", path, err)
+		}
+	}
+	for _, path := range []string{f.MakeDir, f.MakeAlso} {
+		if path == "" {
+			continue
+		}
+		if err := os.MkdirAll(path, 0o755); err != nil {
+			return fmt.Errorf("making %s: %w", path, err)
+		}
+	}
+	return nil
+}
+
+// actAsProcess carries out what the fixture does to the process answering it
+// (processOnly). It runs in a re-executed fake alone: checkInProcess keeps
+// every such fixture out of the test's own process, which it would kill or
+// hang.
+func (f gitFixture) actAsProcess() error {
+	if f.HolderFifo != "" {
+		// cat (by path: the fake runs with an empty PATH) opens the pipe for reading, which waits for the test's
+		// writer, then reads to the writer's close: it lives exactly until
+		// the test releases it, with this git's stdout and stderr.
+		holder := exec.Command("/bin/sh", "-c", `exec /bin/cat <"$0" >/dev/null`, f.HolderFifo)
+		holder.Stdout, holder.Stderr = os.Stdout, os.Stderr
+		if err := holder.Start(); err != nil {
+			return fmt.Errorf("starting the output holder: %w", err)
+		}
+	}
+	if f.BlockOnFifo != "" {
+		pipe, err := os.OpenFile(f.BlockOnFifo, os.O_RDONLY, 0)
+		if err != nil {
+			return fmt.Errorf("opening %s: %w", f.BlockOnFifo, err)
+		}
+		// The write end is never written to, so this read blocks until the
+		// process is killed. That is the whole point.
+		var one [1]byte
+		if _, err := pipe.Read(one[:]); err != nil {
+			return fmt.Errorf("reading %s: %w", f.BlockOnFifo, err)
+		}
+	}
+	if f.KillSelfWith != 0 {
+		if err := syscall.Kill(os.Getpid(), syscall.Signal(f.KillSelfWith)); err != nil {
+			return fmt.Errorf("killing itself with %d: %w", f.KillSelfWith, err)
+		}
+		// A SIGKILL SENT TO ITSELF IS NOT DEATH BEFORE kill(2) RETURNS.
+		// The kernel tears the process down on some thread's way back to
+		// user space, and this thread raced on to the "survived" exit
+		// below and exited 120 under load (TestAGitKilledByASignalIsRecordedWithTheSignal
+		// read a record with no signal, 2026-10-06). SIGKILL cannot be
+		// survived, so it is waited for: a read on a pipe this process
+		// holds both ends of blocks until the process is gone (blocked I/O
+		// is not a deadlock to the Go runtime, as an empty select is).
+		if syscall.Signal(f.KillSelfWith) == syscall.SIGKILL {
+			r, w, err := os.Pipe()
 			if err != nil {
-				fmt.Fprintf(os.Stderr, "fake git: opening %s: %v\n", fixture.BlockOnFifo, err)
-				os.Exit(120)
+				return fmt.Errorf("a pipe to await its own SIGKILL: %w", err)
 			}
-			// The write end is never written to, so this read blocks until the
-			// process is killed. That is the whole point.
 			var one [1]byte
-			if _, err := pipe.Read(one[:]); err != nil {
-				fmt.Fprintf(os.Stderr, "fake git: reading %s: %v\n", fixture.BlockOnFifo, err)
-				os.Exit(120)
-			}
+			_, err = r.Read(one[:])
+			runtime.KeepAlive(w)
+			return fmt.Errorf("awaiting its own SIGKILL: %w", err)
 		}
-		if fixture.KillSelfWith != 0 {
-			if err := syscall.Kill(os.Getpid(), syscall.Signal(fixture.KillSelfWith)); err != nil {
-				fmt.Fprintf(os.Stderr, "fake git: killing itself with %d: %v\n", fixture.KillSelfWith, err)
-				os.Exit(120)
-			}
-			// A SIGKILL SENT TO ITSELF IS NOT DEATH BEFORE kill(2) RETURNS.
-			// The kernel tears the process down on some thread's way back to
-			// user space, and this thread raced on to the "survived" exit
-			// below and exited 120 under load (TestAGitKilledByASignalIsRecordedWithTheSignal
-			// read a record with no signal, 2026-10-06). SIGKILL cannot be
-			// survived, so it is waited for: a read on a pipe this process
-			// holds both ends of blocks until the process is gone (blocked I/O
-			// is not a deadlock to the Go runtime, as an empty select is).
-			if syscall.Signal(fixture.KillSelfWith) == syscall.SIGKILL {
-				r, w, err := os.Pipe()
-				if err != nil {
-					fmt.Fprintf(os.Stderr, "fake git: a pipe to await its own SIGKILL: %v\n", err)
-					os.Exit(120)
-				}
-				var one [1]byte
-				_, err = r.Read(one[:])
-				runtime.KeepAlive(w)
-				fmt.Fprintf(os.Stderr, "fake git: awaiting its own SIGKILL: %v\n", err)
-				os.Exit(120)
-			}
-			// A catchable signal can be survived, and saying so is better
-			// than pretending the fixture answered.
-			fmt.Fprintf(os.Stderr, "fake git: survived signal %d\n", fixture.KillSelfWith)
-			os.Exit(120)
-		}
-		if fixture.Absent != "" {
-			if _, err := os.Lstat(fixture.Absent); err == nil {
-				fmt.Fprintf(os.Stderr, "fake git: %s exists, and the fixture requires it absent\n", fixture.Absent)
-				os.Exit(120)
-			}
-		}
-		if fixture.MoveFrom != "" {
-			if err := os.Rename(fixture.MoveFrom, fixture.MoveTo); err != nil {
-				fmt.Fprintf(os.Stderr, "fake git: moving %s: %v\n", fixture.MoveFrom, err)
-				os.Exit(120)
-			}
-		}
-		for _, path := range append([]string{fixture.RemovePath}, fixture.RemovePaths...) {
-			if path == "" {
-				continue
-			}
-			if err := os.RemoveAll(path); err != nil {
-				fmt.Fprintf(os.Stderr, "fake git: removing %s: %v\n", path, err)
-				os.Exit(120)
-			}
-		}
-		for _, path := range []string{fixture.MakeDir, fixture.MakeAlso} {
-			if path == "" {
-				continue
-			}
-			if err := os.MkdirAll(path, 0o755); err != nil {
-				fmt.Fprintf(os.Stderr, "fake git: making %s: %v\n", path, err)
-				os.Exit(120)
-			}
-		}
-		io.WriteString(os.Stdout, fixture.Stdout)
-		io.WriteString(os.Stderr, fixture.Stderr)
-		os.Exit(fixture.Exit)
+		// A catchable signal can be survived, and saying so is better
+		// than pretending the fixture answered.
+		return fmt.Errorf("survived signal %d", f.KillSelfWith)
+	}
+	return nil
+}
+
+// fakeGitMain is the fake git as a process of its own, running in the
+// re-executed test binary.
+func fakeGitMain() {
+	stateDir, args := os.Getenv(fakeGitStateDir), os.Args[1:]
+
+	var answer gitAnswer
+	if fixtures, err := receiveCall(stateDir, args); err != nil {
+		answer = fakeFault(err)
+	} else {
+		answer = answerGit(fixtures, args)
+	}
+	io.WriteString(os.Stdout, answer.stdout)
+	io.WriteString(os.Stderr, answer.stderr)
+	os.Exit(answer.exit)
+}
+
+// receiveCall appends this process's invocation to the call log in STATEDIR and
+// answers the fixtures scripted there.
+func receiveCall(stateDir string, args []string) ([]gitFixture, error) {
+	cwd, err := os.Getwd()
+	if err != nil {
+		return nil, fmt.Errorf("reading the working directory: %w", err)
+	}
+	record, err := json.Marshal(gitCall{Cwd: cwd, Args: args, Env: os.Environ(), Pid: os.Getpid()})
+	if err != nil {
+		return nil, fmt.Errorf("encoding the call: %w", err)
+	}
+	log, err := os.OpenFile(filepath.Join(stateDir, "calls.jsonl"), os.O_CREATE|os.O_WRONLY|os.O_APPEND, 0o600)
+	if err != nil {
+		return nil, fmt.Errorf("opening the call log: %w", err)
+	}
+	if _, err := log.Write(append(record, '\n')); err != nil {
+		return nil, errors.Join(fmt.Errorf("recording the call: %w", err), log.Close())
+	}
+	if err := log.Close(); err != nil {
+		return nil, fmt.Errorf("closing the call log: %w", err)
 	}
 
-	fmt.Fprintf(os.Stderr, "fake git: no fixture matches %v\n", subject)
-	os.Exit(127)
+	raw, err := os.ReadFile(filepath.Join(stateDir, "fixtures.json"))
+	if err != nil {
+		return nil, fmt.Errorf("reading the fixtures: %w", err)
+	}
+	var fixtures []gitFixture
+	if err := json.Unmarshal(raw, &fixtures); err != nil {
+		return nil, fmt.Errorf("decoding the fixtures: %w", err)
+	}
+	return fixtures, nil
 }
 
 // --- the client under test ---------------------------------------------
@@ -592,7 +739,9 @@ func (s *testSurfaces) Close() error { return nil }
 
 func (s *testSurfaces) records() []dlog.Record { return s.global.Records() }
 
-// newTestClient builds the client under test.
+// newTestClient builds the client under test. Its children go to the in-process
+// fake while one is installed (newFakeGit), and otherwise to the runChild New
+// itself set, so the tests on a real child prove what New builds.
 func newTestClient(t *testing.T) (Git, *testSurfaces) {
 	t.Helper()
 	t.Setenv("ZETTEL_FORBID_VENDOR_CALLS", "1")
@@ -601,6 +750,14 @@ func newTestClient(t *testing.T) (Git, *testSurfaces) {
 	git, err := New(surfaces)
 	if err != nil {
 		t.Fatalf("New: %v", err)
+	}
+	c := git.(*client)
+	built := c.runChild
+	c.runChild = func(ctx context.Context, spec childSpec) childEnd {
+		if installed != nil {
+			return installed.runChild(ctx, spec)
+		}
+		return built(ctx, spec)
 	}
 	return git, surfaces
 }
@@ -632,4 +789,108 @@ func existingWorktreeDir(t *testing.T, name string) string {
 		t.Fatalf("writing %s/.git: %v", dir, err)
 	}
 	return dir
+}
+
+// --- the in-process fake stands in for a real child ----------------------
+
+func TestTheInProcessFakeRefusesWhatOnlyAProcessCanDo(t *testing.T) {
+	tests := []struct {
+		name    string
+		fixture gitFixture
+		// wantField is the field the refusal names; empty is no refusal.
+		wantField string
+	}{
+		{name: "a git that blocks", fixture: blocks("/a/fifo", "fetch"), wantField: "BlockOnFifo"},
+		{name: "a git that is killed", fixture: killedBy(syscall.SIGKILL, "fetch"), wantField: "KillSelfWith"},
+		{name: "a git that leaves a descendant", fixture: leavesHolder("/a/fifo", "", "fetch"), wantField: "HolderFifo"},
+		{name: "a git that answers", fixture: ok("", "fetch")},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Act: the refused fixture stands behind one that is not.
+			err := checkInProcess([]gitFixture{ok("", "status"), tt.fixture})
+
+			// Assert.
+			if tt.wantField == "" {
+				if err != nil {
+					t.Fatalf("checkInProcess = %v, want no refusal", err)
+				}
+				return
+			}
+			if err == nil || !strings.Contains(err.Error(), "sets "+tt.wantField) {
+				t.Fatalf("checkInProcess = %v, want a refusal naming %s", err, tt.wantField)
+			}
+		})
+	}
+}
+
+func TestTheInProcessFakeStartsNothingExecWouldNotStart(t *testing.T) {
+	done, cancel := context.WithCancel(context.Background())
+	cancel()
+	tests := []struct {
+		name string
+		ctx  context.Context
+		args []string
+		env  []string
+	}{
+		{name: "a context already done", ctx: done, args: []string{"status"}},
+		{name: "an argument holding a NUL", ctx: context.Background(), args: []string{"a\x00b"}},
+		{name: "a binding holding a NUL", ctx: context.Background(), args: []string{"status"}, env: []string{"A=b\x00c"}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange.
+			fake := newFakeGit(t, ok("answered\n"))
+
+			// Act.
+			end := fake.runChild(tt.ctx, childSpec{exe: inProcessGit, dir: "/", args: tt.args, env: tt.env})
+
+			// Assert.
+			if end.err == nil || end.pid != 0 || len(fake.calls()) != 0 {
+				t.Fatalf("runChild = %+v with calls %v, want a child that never started", end, subjects(fake.calls()))
+			}
+		})
+	}
+}
+
+// TestBothFakesReceiveTheSameCall holds the in-process fake to the real child:
+// what a test reads off its record is what the process would have received.
+func TestBothFakesReceiveTheSameCall(t *testing.T) {
+	// Arrange: a variable bound twice, which exec hands on as its last binding.
+	t.Setenv("GIT_EDITOR", "inherited")
+	t.Setenv("GIT_DIR", "/elsewhere/.git")
+	extra := []string{"GIT_EDITOR=true", MergeQueueMarker + "=1"}
+	received := func(harness func(*testing.T, ...gitFixture) *fakeGit) (gitCall, invocation) {
+		git, _ := newTestClient(t)
+		fake := harness(t, gitFixture{Match: []string{"merge"}, Stdout: "out\n", Stderr: "err\n", Exit: 3})
+		in, err := git.(*client).invoke(context.Background(), "/repo", extra, "merge", "", "a b")
+		if err != nil {
+			t.Fatalf("invoke: %v", err)
+		}
+		call := fake.only()
+		if in.pid != call.Pid {
+			t.Fatalf("invoke answered pid %d, the fake recorded %d", in.pid, call.Pid)
+		}
+		// Each run has its own pid and duration, and the environment holds
+		// what the shell and the harness of the real child add to it.
+		in.pid, in.duration, call.Pid = 0, 0, 0
+		var env []string
+		for _, name := range []string{"GIT_EDITOR", "GIT_DIR", MergeQueueMarker, "GIT_TERMINAL_PROMPT", "LC_ALL", "HOME"} {
+			env = append(env, envValues(call.Env, name)...)
+		}
+		call.Env = env
+		return call, in
+	}
+
+	// Act.
+	inProcessCall, inProcessAnswer := received(newFakeGit)
+	realCall, realAnswer := received(newFakeGitProcess)
+
+	// Assert.
+	if !reflect.DeepEqual(inProcessCall, realCall) {
+		t.Fatalf("the in-process fake received %+v, a real child %+v", inProcessCall, realCall)
+	}
+	if !reflect.DeepEqual(inProcessAnswer, realAnswer) {
+		t.Fatalf("the in-process fake answered %+v, a real child %+v", inProcessAnswer, realAnswer)
+	}
 }

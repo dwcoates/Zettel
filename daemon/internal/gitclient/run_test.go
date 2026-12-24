@@ -122,7 +122,7 @@ func TestScrubEnvPinsLocaleOverInheritedValue(t *testing.T) {
 func TestAnInheritedMergeQueueMarkerNeverReachesAnotherGit(t *testing.T) {
 	// Arrange: only FastForward may vouch for a move of master.
 	git, _ := newTestClient(t)
-	fake := newFakeGit(t, ok("main\n"))
+	fake := newFakeGitProcess(t, ok("main\n"))
 	t.Setenv(MergeQueueMarker, "1")
 
 	// Act.
@@ -142,7 +142,7 @@ func TestAnInheritedMergeQueueMarkerNeverReachesAnotherGit(t *testing.T) {
 func TestInheritedGitDirNeverReachesTheChild(t *testing.T) {
 	// Arrange.
 	git, _ := newTestClient(t)
-	fake := newFakeGit(t, ok("main\n"))
+	fake := newFakeGitProcess(t, ok("main\n"))
 	t.Setenv("GIT_DIR", "/nowhere/else/.git")
 
 	// Act.
@@ -159,7 +159,7 @@ func TestInheritedGitDirNeverReachesTheChild(t *testing.T) {
 func TestInheritedGitWorkTreeNeverReachesTheChild(t *testing.T) {
 	// Arrange.
 	git, _ := newTestClient(t)
-	fake := newFakeGit(t, ok(""))
+	fake := newFakeGitProcess(t, ok(""))
 	t.Setenv("GIT_WORK_TREE", "/nowhere/else")
 
 	// Act.
@@ -177,7 +177,7 @@ func TestInheritedGitIndexFileNeverReachesTheChild(t *testing.T) {
 	// Arrange: an index binding would make git stage into another repository's
 	// index even with `-C dir` correct.
 	git, _ := newTestClient(t)
-	fake := newFakeGit(t, ok(""))
+	fake := newFakeGitProcess(t, ok(""))
 	t.Setenv("GIT_INDEX_FILE", "/nowhere/else/index")
 
 	// Act.
@@ -194,7 +194,7 @@ func TestInheritedGitIndexFileNeverReachesTheChild(t *testing.T) {
 func TestPinnedTerminalPromptReachesTheChild(t *testing.T) {
 	// Arrange: a daemon has no terminal, so git must fail rather than block.
 	git, _ := newTestClient(t)
-	fake := newFakeGit(t, ok("main\n"))
+	fake := newFakeGitProcess(t, ok("main\n"))
 	t.Setenv("GIT_TERMINAL_PROMPT", "1")
 
 	// Act.
@@ -211,7 +211,7 @@ func TestPinnedTerminalPromptReachesTheChild(t *testing.T) {
 func TestPinnedLocaleReachesTheChild(t *testing.T) {
 	// Arrange.
 	git, _ := newTestClient(t)
-	fake := newFakeGit(t, ok("main\n"))
+	fake := newFakeGitProcess(t, ok("main\n"))
 	t.Setenv("LC_ALL", "fr_FR.UTF-8")
 
 	// Act.
@@ -286,7 +286,7 @@ func TestUnrelatedInheritedBindingReachesTheChild(t *testing.T) {
 	// Arrange: the scrub is narrow. The git identity, PATH and HOME must
 	// survive, or the daemon's git could not commit at all.
 	git, _ := newTestClient(t)
-	fake := newFakeGit(t, ok("main\n"))
+	fake := newFakeGitProcess(t, ok("main\n"))
 	t.Setenv("GIT_AUTHOR_NAME", "Someone")
 
 	// Act.
@@ -323,7 +323,7 @@ func TestTheChildIsNotChdiredIntoTheRepository(t *testing.T) {
 	// the repository's existence a condition of git running at all. git runs
 	// in childproc.Stable, never in the directory the daemon happens to stand in.
 	git, _ := newTestClient(t)
-	fake := newFakeGit(t, ok("main\n"))
+	fake := newFakeGitProcess(t, ok("main\n"))
 
 	// Act.
 	if _, err := git.CurrentBranch(context.Background(), "/some/repo"); err != nil {
@@ -341,7 +341,7 @@ func TestTheChildIsNotChdiredIntoTheRepository(t *testing.T) {
 func TestFailureCarriesGitExitCode(t *testing.T) {
 	// Arrange.
 	git, _ := newTestClient(t)
-	newFakeGit(t, fails(128, "fatal: Needed a single revision\n"))
+	newFakeGitProcess(t, fails(128, "fatal: Needed a single revision\n"))
 
 	// Act.
 	_, err := git.ResolveRef(context.Background(), "/repo", "nope")
@@ -360,7 +360,7 @@ func TestFailureCarriesGitStderrVerbatim(t *testing.T) {
 	// Arrange.
 	git, _ := newTestClient(t)
 	const stderr = "fatal: Needed a single revision\n"
-	newFakeGit(t, fails(128, stderr))
+	newFakeGitProcess(t, fails(128, stderr))
 
 	// Act.
 	_, err := git.ResolveRef(context.Background(), "/repo", "nope")
@@ -379,7 +379,7 @@ func TestFailureCarriesGitStdoutVerbatim(t *testing.T) {
 	// Arrange: a git that printed something before failing. Dropping it would
 	// throw away half the evidence.
 	git, _ := newTestClient(t)
-	newFakeGit(t, gitFixture{Stdout: "partial output\n", Stderr: "fatal: boom\n", Exit: 1})
+	newFakeGitProcess(t, gitFixture{Stdout: "partial output\n", Stderr: "fatal: boom\n", Exit: 1})
 
 	// Act.
 	_, err := git.ResolveRef(context.Background(), "/repo", "nope")
@@ -537,7 +537,7 @@ func TestOrdinaryPathIsLoggedAtDebug(t *testing.T) {
 func TestOrdinaryPathIsRecordedWithHowLongGitRan(t *testing.T) {
 	// Arrange.
 	git, surfaces := newTestClient(t)
-	newFakeGit(t, ok("main\n"))
+	newFakeGitProcess(t, ok("main\n"))
 
 	// Act.
 	if _, err := git.CurrentBranch(context.Background(), "/repo"); err != nil {
@@ -566,7 +566,7 @@ func TestOrdinaryPathIsRecordedWithHowLongGitRan(t *testing.T) {
 func TestAGitKilledByASignalIsAFailureNotAJudgeableExitCode(t *testing.T) {
 	// Arrange.
 	git, _ := newTestClient(t)
-	newFakeGit(t, killedBy(syscall.SIGKILL))
+	newFakeGitProcess(t, killedBy(syscall.SIGKILL))
 
 	// Act.
 	_, err := git.IsClean(context.Background(), "/repo")
@@ -581,7 +581,7 @@ func TestAGitKilledByASignalIsAFailureNotAJudgeableExitCode(t *testing.T) {
 func TestAGitKilledByASignalCarriesTheSignalAsEvidence(t *testing.T) {
 	// Arrange.
 	git, _ := newTestClient(t)
-	newFakeGit(t, killedBy(syscall.SIGKILL))
+	newFakeGitProcess(t, killedBy(syscall.SIGKILL))
 
 	// Act.
 	_, err := git.CurrentBranch(context.Background(), "/repo")
@@ -599,7 +599,7 @@ func TestAGitKilledByASignalCarriesTheSignalAsEvidence(t *testing.T) {
 func TestAGitKilledByASignalIsNotReadAsACancellation(t *testing.T) {
 	// Arrange.
 	git, _ := newTestClient(t)
-	newFakeGit(t, killedBy(syscall.SIGKILL))
+	newFakeGitProcess(t, killedBy(syscall.SIGKILL))
 
 	// Act: the context is never cancelled, so the daemon asked for nothing.
 	_, err := git.CurrentBranch(context.Background(), "/repo")
@@ -613,7 +613,7 @@ func TestAGitKilledByASignalIsNotReadAsACancellation(t *testing.T) {
 func TestAGitKilledByASignalIsRecordedWithTheSignal(t *testing.T) {
 	// Arrange.
 	git, surfaces := newTestClient(t)
-	newFakeGit(t, killedBy(syscall.SIGKILL))
+	newFakeGitProcess(t, killedBy(syscall.SIGKILL))
 
 	// Act.
 	_, _ = git.CurrentBranch(context.Background(), "/repo")
@@ -634,7 +634,7 @@ func TestAGitKilledByASignalIsRecordedWithTheSignal(t *testing.T) {
 func TestAGitKilledByASignalIsRecordedWithItsPid(t *testing.T) {
 	// Arrange.
 	git, surfaces := newTestClient(t)
-	fake := newFakeGit(t, killedBy(syscall.SIGKILL))
+	fake := newFakeGitProcess(t, killedBy(syscall.SIGKILL))
 
 	// Act.
 	_, _ = git.CurrentBranch(context.Background(), "/repo")
@@ -652,7 +652,7 @@ func TestAGitKilledByASignalIsRecordedWithItsPid(t *testing.T) {
 func TestAGitThatExitedNonzeroIsRecordedWithItsPid(t *testing.T) {
 	// Arrange.
 	git, surfaces := newTestClient(t)
-	fake := newFakeGit(t, fails(1, "boom\n"))
+	fake := newFakeGitProcess(t, fails(1, "boom\n"))
 
 	// Act.
 	_, _ = git.ResolveRef(context.Background(), "/repo", "nope")
@@ -787,7 +787,7 @@ func TestInvokeClassifiesEveryOutcome(t *testing.T) {
 		{
 			name: "a cancelled context is a cancellation",
 			arrange: func(t *testing.T) context.Context {
-				newFakeGit(t, ok("main\n"))
+				newFakeGitProcess(t, ok("main\n"))
 				ctx, cancel := context.WithCancel(context.Background())
 				cancel()
 				return ctx
@@ -798,7 +798,7 @@ func TestInvokeClassifiesEveryOutcome(t *testing.T) {
 		{
 			name: "an exceeded deadline is a cancellation",
 			arrange: func(t *testing.T) context.Context {
-				newFakeGit(t, ok("main\n"))
+				newFakeGitProcess(t, ok("main\n"))
 				// A deadline already in the past: the context is done before
 				// the spawn, with no wait on the clock at all.
 				ctx, cancel := context.WithDeadline(context.Background(), time.Now().Add(-time.Second))
@@ -811,7 +811,7 @@ func TestInvokeClassifiesEveryOutcome(t *testing.T) {
 		{
 			name: "a nonzero exit is a failure carrying its code",
 			arrange: func(t *testing.T) context.Context {
-				newFakeGit(t, fails(3, "fatal: not a git repository\n"))
+				newFakeGitProcess(t, fails(3, "fatal: not a git repository\n"))
 				return context.Background()
 			},
 			wantExitCode: 3,
@@ -820,7 +820,7 @@ func TestInvokeClassifiesEveryOutcome(t *testing.T) {
 		{
 			name: "a git that never ran is a failure",
 			arrange: func(t *testing.T) context.Context {
-				newFakeGit(t, ok("main\n"))
+				newFakeGitProcess(t, ok("main\n"))
 				// The git binary is not there at all: the spawn itself fails,
 				// so there is no exit status and -1 marks its absence.
 				gitBinary = filepath.Join(t.TempDir(), "no-such-git")
@@ -869,7 +869,7 @@ func TestInvokeClassifiesEveryOutcome(t *testing.T) {
 func TestACancelledContextLogsNoError(t *testing.T) {
 	// Arrange.
 	git, surfaces := newTestClient(t)
-	newFakeGit(t, ok("main\n"))
+	newFakeGitProcess(t, ok("main\n"))
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
 
@@ -891,7 +891,7 @@ func TestACancelledContextLogsNoError(t *testing.T) {
 func TestACancellationNamesItsSubcommand(t *testing.T) {
 	// Arrange.
 	git, surfaces := newTestClient(t)
-	newFakeGit(t, ok("main\n"))
+	newFakeGitProcess(t, ok("main\n"))
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
 
@@ -916,7 +916,7 @@ func TestACancellationNamesItsSubcommand(t *testing.T) {
 func TestACancellationUnwrapsToTheContextError(t *testing.T) {
 	// Arrange.
 	git, _ := newTestClient(t)
-	newFakeGit(t, ok("main\n"))
+	newFakeGitProcess(t, ok("main\n"))
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
 
@@ -936,7 +936,7 @@ func TestAGitKilledMidFlightIsACancellation(t *testing.T) {
 	// Arrange: a fake git that hangs on the pipe until it is killed.
 	git, surfaces := newTestClient(t)
 	fifo := newFifo(t)
-	newFakeGit(t, blocks(fifo))
+	newFakeGitProcess(t, blocks(fifo))
 	ctx, cancel := context.WithCancel(context.Background())
 
 	// Act: the call runs while the test meets the child at the pipe, then
@@ -966,7 +966,7 @@ func TestAGitCancelledMidFlightIsRecordedWithItsPid(t *testing.T) {
 	// context ends.
 	git, surfaces := newTestClient(t)
 	fifo := newFifo(t)
-	fake := newFakeGit(t, blocks(fifo))
+	fake := newFakeGitProcess(t, blocks(fifo))
 	ctx, cancel := context.WithCancel(context.Background())
 	done := make(chan error, 1)
 	go func() {
@@ -995,7 +995,7 @@ func TestAGitCancelledMidFlightIsRecordedWithItsPid(t *testing.T) {
 func TestAGitCancelledBeforeItsSpawnIsRecordedWithoutAPid(t *testing.T) {
 	// Arrange: the context ends before the client ever spawns.
 	git, surfaces := newTestClient(t)
-	newFakeGit(t, ok("main\n"))
+	newFakeGitProcess(t, ok("main\n"))
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
 
@@ -1051,7 +1051,7 @@ func TestAGitWhoseDescendantStillHoldsItsOutputIsAnswered(t *testing.T) {
 	// Arrange.
 	git, _ := newTestClient(t)
 	fifo := newFifo(t)
-	newFakeGit(t, leavesHolder(fifo, "feature\n"))
+	newFakeGitProcess(t, leavesHolder(fifo, "feature\n"))
 	type answer struct {
 		branch string
 		err    error
@@ -1077,7 +1077,7 @@ func TestAGitWhoseDescendantStillHoldsItsOutputIsAnswered(t *testing.T) {
 func TestAGitWhoseOutputCannotBeCapturedIsAFailureAndNeverRuns(t *testing.T) {
 	// Arrange: no file for git's output can be made.
 	git, surfaces := newTestClient(t)
-	fake := newFakeGit(t, ok("feature\n"))
+	fake := newFakeGitProcess(t, ok("feature\n"))
 	t.Setenv("TMPDIR", filepath.Join(t.TempDir(), "absent"))
 
 	// Act
