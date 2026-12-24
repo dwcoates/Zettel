@@ -29,6 +29,7 @@ import (
 	"zettel/daemon/internal/merge"
 	"zettel/daemon/internal/scriptrunner"
 	"zettel/daemon/internal/workspace"
+	"zettel/daemon/internal/wsm"
 )
 
 // runtests.go — RunTests: the daemon is the one runner of tests on the host.
@@ -158,12 +159,9 @@ func (s *server) RunTests(
 	}
 	defer os.Remove(selection) //nolint:errcheck // a temp file the run is done with
 	argv := runTestsArgv(merge.TestCommandFor(dir, script, w.name), msg.GetCpuLoad().GetLoops(), selection)
-	// The head a run is resolved by carries no derived fact, so what the
-	// workspace leads is read off its whole row here.
-	record, err := s.deps.DB.Workspace(ctx, w.id)
+	record, err := s.testRunWorkspace(ctx, w, dir)
 	if err != nil {
-		log.Error(opRunTests, "could not read the workspace to rank its test run", dlog.WithCause(dlog.Context{"dir": dir}, err))
-		return connect.NewError(connect.CodeInternal, fmt.Errorf("run tests in %s: read the workspace: %w", dir, err))
+		return err
 	}
 	// EVERY RUN IS GOVERNED unless the user asks for an ungoverned one
 	// (owner ruling, 2026-11-13, replacing the 2026-11-12 ruling that a queue
@@ -559,12 +557,9 @@ type handCutWorktree struct {
 // worktree of that repository, and an error only when the registry cannot be
 // read.
 func (s *server) handCutWorktreeOf(ctx context.Context, own testWorktree, dir string) (handCutWorktree, string, error) {
-	// The head a run is resolved by carries no derived fact, so the kind of
-	// space the workspace leads is read off its whole row here.
-	record, err := s.deps.DB.Workspace(ctx, own.id)
+	record, err := s.testRunWorkspace(ctx, own, dir)
 	if err != nil {
-		own.log.Error(opRunTests, "could not read the workspace to judge a test run's worktree", dlog.WithCause(dlog.Context{"worktree": dir}, err))
-		return handCutWorktree{}, "", connect.NewError(connect.CodeInternal, fmt.Errorf("run tests in %s: read the workspace: %w", dir, err))
+		return handCutWorktree{}, "", err
 	}
 	if !record.LeadsRepository() {
 		return handCutWorktree{}, fmt.Sprintf("the workspace at %s is not its repository's main workspace; only a main workspace runs tests in a worktree it cut by hand", own.dir), nil
@@ -584,6 +579,22 @@ func (s *server) handCutWorktreeOf(ctx context.Context, own testWorktree, dir st
 		return handCutWorktree{err: &noTestScriptError{cause: err}}, "", nil
 	}
 	return handCutWorktree{worktree: cut}, "", nil
+}
+
+// testRunWorkspace reads the whole row of the workspace whose run W is, for
+// what it leads: the head a run is resolved by carries no derived fact. DIR is
+// the worktree the run is for. A read its caller left is no failure.
+func (s *server) testRunWorkspace(ctx context.Context, w testWorktree, dir string) (wsm.Workspace, error) {
+	record, err := s.deps.DB.Workspace(ctx, w.id)
+	switch {
+	case err == nil:
+		return record, nil
+	case ctx.Err() != nil && errors.Is(err, ctx.Err()):
+		w.log.Info(opRunTests, "a test run's caller went away before its run started", dlog.WithCause(dlog.Context{"dir": dir}, err))
+		return wsm.Workspace{}, connect.NewError(connect.CodeCanceled, err)
+	}
+	w.log.Error(opRunTests, "could not read the workspace a test run is for", dlog.WithCause(dlog.Context{"dir": dir}, err))
+	return wsm.Workspace{}, connect.NewError(connect.CodeInternal, fmt.Errorf("run tests in %s: read the workspace: %w", dir, err))
 }
 
 // testScriptOf is the test script the worktree's deploy config names, read

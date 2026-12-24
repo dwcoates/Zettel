@@ -1015,11 +1015,11 @@ func TestRunTestsFailsWhenItsWorkspaceCannotBeRead(t *testing.T) {
 	tests := []struct {
 		name     string
 		worktree *zettelv1.RunTestsWorktree
-		record   string
 	}{
-		{name: "to judge the worktree it names", worktree: &zettelv1.RunTestsWorktree{Dir: "/nowhere"}, record: "could not read the workspace to judge a test run's worktree"},
-		{name: "to rank its run", record: "could not read the workspace to rank its test run"},
+		{name: "to judge the worktree it names", worktree: &zettelv1.RunTestsWorktree{Dir: "/nowhere"}},
+		{name: "to rank its run"},
 	}
+	const record = "could not read the workspace a test run is for"
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			// Arrange
@@ -1041,13 +1041,38 @@ func TestRunTestsFailsWhenItsWorkspaceCannotBeRead(t *testing.T) {
 			if connect.CodeOf(stream.Err()) != connect.CodeInternal {
 				t.Fatalf("stream ended %v, want Internal", stream.Err())
 			}
-			if _, found := dlog.FindRecord(log.Records(), dlog.RecordQuery{Level: dlog.LevelError, Operation: opRunTests, Message: tt.record}); !found {
-				t.Fatalf("records = %+v, want %q", log.Records(), tt.record)
+			if _, found := dlog.FindRecord(log.Records(), dlog.RecordQuery{Level: dlog.LevelError, Operation: opRunTests, Message: record}); !found {
+				t.Fatalf("records = %+v, want %q", log.Records(), record)
 			}
 			if h.Tests.argv != nil {
 				t.Fatalf("ran %q; want no run", h.Tests.argv)
 			}
 		})
+	}
+}
+
+func TestATestRunWhoseCallerLeftBeforeItStartedIsNoError(t *testing.T) {
+	// Arrange
+	log := dlog.NewTestLogger()
+	h := newHarness(t)
+	ref := testsWorkspace(t, h, testsDeploy)
+	h.DB.rowErr = context.Canceled
+	s := &server{deps: Deps{DB: h.DB}}
+	ctx, leave := context.WithCancel(context.Background())
+	leave()
+
+	// Act
+	_, err := s.testRunWorkspace(ctx, testWorktree{log: log, id: ids.WorkspaceID(ref.GetId())}, ref.GetDir())
+
+	// Assert
+	if connect.CodeOf(err) != connect.CodeCanceled {
+		t.Fatalf("err = %v, want Canceled", err)
+	}
+	if _, found := dlog.FindRecord(log.Records(), dlog.RecordQuery{Level: "info", Operation: opRunTests, Message: "a test run's caller went away before its run started"}); !found {
+		t.Fatalf("records = %+v, want the departure at INFO", log.Records())
+	}
+	if _, found := dlog.FindRecord(log.Records(), dlog.RecordQuery{Level: dlog.LevelError}); found {
+		t.Fatalf("records = %+v, want no error for a caller that left", log.Records())
 	}
 }
 
