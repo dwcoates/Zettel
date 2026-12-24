@@ -1565,6 +1565,10 @@ type fakeQueue struct {
 	dropErr    error
 	released   []ids.TurnID
 	dropped    []ids.TurnID
+	// typedIn is every workspace a composer edit was told of, in order;
+	// typedMu guards it, since the calls come off the handlers' goroutines.
+	typedMu sync.Mutex
+	typedIn []ids.WorkspaceID
 
 	// beginErr, commitErr and cancelErr answer the edit's three steps.
 	beginErr  error
@@ -1607,6 +1611,12 @@ type fakeQueue struct {
 	heldRollBackOK    bool
 	heldRollBackErr   error
 	heldRollBackCalls int
+}
+
+func (q *fakeQueue) ComposerEdited(ws ids.WorkspaceID) {
+	q.typedMu.Lock()
+	defer q.typedMu.Unlock()
+	q.typedIn = append(q.typedIn, ws)
 }
 
 // rollBackCall is one fakeQueue.RollBack call's since and drop.

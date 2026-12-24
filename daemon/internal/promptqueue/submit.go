@@ -63,6 +63,7 @@ func (q *queue) submit(ctx context.Context, sub Submission) (Disposition, error)
 		log.Error(opSubmit, "a submission reached the queue with a sender that disagrees with its origin", dlog.Context{"sender_named": sub.SentBy != nil})
 		return Disposition{}, fmt.Errorf("submit to %q: %w", sub.WS, err)
 	}
+	q.noteComposerSent(sub)
 
 	// THE DISPATCH DECISION IS TAKEN UNDER THE WORKSPACE'S DELIVERY LOCK, the
 	// same lock a turn end, a lease change and the bounce registry decide

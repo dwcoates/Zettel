@@ -120,6 +120,11 @@ type wsState struct {
 	// by q.mu; reset by every turn end (OnTurnEnded).
 	unattendedRevival bool
 
+	// composerSent reports that the person sent a prompt and the composer has
+	// not changed since: its next change is the send emptying it, no typing
+	// (ComposerEdited). Guarded by q.mu.
+	composerSent bool
+
 	// bounce is the workspace's standing bounce: registered while work is in
 	// flight, DRAINING once decided (bounce.go). nil when none stands. Guarded
 	// by q.mu; DECIDED only under drain.
@@ -284,6 +289,8 @@ func newQueue(deps Deps) (*queue, error) {
 		return nil, fmt.Errorf("the prompt queue needs a state client")
 	case deps.Judge == nil:
 		return nil, fmt.Errorf("the prompt queue needs a classifier")
+	case deps.Verdicts == nil:
+		return nil, fmt.Errorf("the prompt queue needs the verdicts' telemetry")
 	case deps.Feed == nil:
 		return nil, fmt.Errorf("the prompt queue needs the feed resolver")
 	case deps.TurnBanners == nil:
@@ -554,6 +561,7 @@ func (q *queue) Drain(bound time.Duration) bool {
 	q.exiting = true
 	q.mu.Unlock()
 	q.endLife(bounce.ErrExiting)
+	q.deps.Judge.Close()
 	left := make(chan struct{})
 	// inflight: joined: the function that starts it waits for it.
 	go func() {

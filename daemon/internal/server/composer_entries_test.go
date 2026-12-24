@@ -436,3 +436,42 @@ func TestASelectionMadeAfterTheReportRestatesTheHighlight(t *testing.T) {
 		t.Fatalf("composer entry = %v, want none once a prompt is selected", entry)
 	}
 }
+
+// TestAReportWhoseEditCountMovedTellsTheQueue pins what counts as typing: the
+// composer's text changing, never a report for another reason.
+func TestAReportWhoseEditCountMovedTellsTheQueue(t *testing.T) {
+	tests := []struct {
+		name string
+		// edits is the edit count of each report, in order.
+		edits []uint64
+		want  int
+	}{
+		{name: "no text was ever edited", edits: []uint64{0}, want: 0},
+		{name: "the first edit", edits: []uint64{0, 1}, want: 1},
+		{name: "two edits", edits: []uint64{0, 1, 2}, want: 2},
+		{name: "the first report, of edits from before this daemon", edits: []uint64{3}, want: 0},
+		{name: "point moved with no edit", edits: []uint64{3, 3}, want: 0},
+		{name: "the count restarted with Emacs and nothing was typed", edits: []uint64{3, 0}, want: 0},
+		{name: "the count restarted with Emacs and text was typed", edits: []uint64{3, 1}, want: 1},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange
+			h := newHarness(t)
+
+			// Act
+			for _, edits := range tt.edits {
+				req := composerReportRequest("", "1")
+				req.Edits = edits
+				report(t, h, req)
+			}
+
+			// Assert
+			h.Queue.typedMu.Lock()
+			defer h.Queue.typedMu.Unlock()
+			if len(h.Queue.typedIn) != tt.want || (tt.want > 0 && h.Queue.typedIn[0] != testWorkspaceID) {
+				t.Fatalf("the queue was told of %v, want %d edits of %s", h.Queue.typedIn, tt.want, testWorkspaceID)
+			}
+		})
+	}
+}

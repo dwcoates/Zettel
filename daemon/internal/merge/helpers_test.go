@@ -3649,6 +3649,9 @@ type fakeQueue struct {
 	supersedeErr     error
 }
 
+// ComposerEdited is never called by a merge.
+func (q *fakeQueue) ComposerEdited(ids.WorkspaceID) {}
+
 // FlushHeld records the flush and answers flushErr.
 func (q *fakeQueue) FlushHeld(_ context.Context, ws ids.WorkspaceID) error {
 	q.mu.Lock()

@@ -40,7 +40,7 @@ const opComposerEntries = "daemon.server.composer_entries"
 type composerReport struct {
 	labels  []string
 	atPoint string // "" when point is on no entry
-	edits   uint64 // text edits the composer has had, relayed so the webapp can tell the person typed
+	edits   uint64 // text edits the composer has had: relayed so the webapp can tell the person typed, and read here for the queue (Queue.ComposerEdited)
 }
 
 // composerReply answers the reply row a composer's entries are read
@@ -63,7 +63,10 @@ func (s *server) composerReply(ws ids.WorkspaceID) (*frontendv1.FeedId, bool) {
 }
 
 // ReportComposerEntries holds the composer's reported entries and announces
-// the workspace, so the follower restates what follows from them. See
+// the workspace, so the follower restates what follows from them. A report
+// whose edit count moved since the workspace's last one is told to the queue:
+// the person is typing. The first report has nothing to have moved from: its
+// count may be from before this daemon started. See
 // endpoint_report_composer_entries.proto.
 func (s *server) ReportComposerEntries(
 	ctx context.Context,
@@ -81,8 +84,13 @@ func (s *server) ReportComposerEntries(
 	ws := subject.Record.ID
 	report := composerReport{labels: slices.Clone(req.Msg.GetLabels()), atPoint: req.Msg.GetAtPoint().GetEntry().GetLabel(), edits: req.Msg.GetEdits()}
 	s.composerMu.Lock()
+	last, reported := s.composerReports[ws]
+	typed := reported && report.edits > 0 && report.edits != last.edits
 	s.composerReports[ws] = report
 	s.composerMu.Unlock()
+	if typed {
+		s.deps.Queue.ComposerEdited(ws)
+	}
 	subject.Log.Debug(opComposerEntries, "the composer reported its entries", dlog.Context{
 		"labels": len(report.labels), "at_point": report.atPoint,
 	})

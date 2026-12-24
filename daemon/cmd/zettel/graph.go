@@ -523,7 +523,7 @@ func buildGraph(ctx context.Context, p process) (*graph, error) {
 	edges := wsedges.New(derivedNotices, followNotices, intakeRetirements, standingFinishes, purger, bypassTurnEnds, turnEnds, gathers.Edges())
 	p.DB = wsedges.ReportingEdges(p.DB, edges, log)
 
-	judge, err := buildJudge(p.Contracts, guard, headlessClient, paths.PromptsDir)
+	judge, err := buildJudge(p.Contracts, guard, headlessClient, paths.PromptsDir, log)
 	if err != nil {
 		return nil, fmt.Errorf("zettel: build the classifier: %w", err)
 	}
@@ -1403,6 +1403,7 @@ func buildGraph(ctx context.Context, p process) (*graph, error) {
 		Merges:          mergeMover,
 		// Every submission the queue takes lands in the metrics surface.
 		Submissions:    p.Metrics,
+		Verdicts:       p.Metrics,
 		Stages:         p.Metrics,
 		RestartSlots:   startSlots,
 		TurnBanners:    turnBanners,
@@ -2738,11 +2739,11 @@ func fakeShims() bool {
 // whole stack's fake mode, the vendor-backed one otherwise. The vendor guard
 // refuses the real one when vendor calls are forbidden, which is why it is
 // handed in rather than checked here.
-func buildJudge(contracts envc.Contracts, guard envc.VendorGuard, runner headless.Runner, promptsDir string) (classifier.Judge, error) {
+func buildJudge(contracts envc.Contracts, guard envc.VendorGuard, runner headless.Preparer, promptsDir string, log dlog.Logger) (classifier.Judge, error) {
 	if contracts.Fake() {
 		return classifier.NewFake(), nil
 	}
-	return classifier.New(guard, runner, promptsDir)
+	return classifier.New(guard, runner, promptsDir, log, clock.System{})
 }
 
 // buildImperativeJudge builds the judge of whether a prompt to a workspace

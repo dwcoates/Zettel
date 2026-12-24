@@ -3,11 +3,13 @@ package classifier
 import (
 	"context"
 	"errors"
+	"reflect"
 	"strings"
 	"testing"
-	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/vendorcall"
+	"time"
 
+	"zettel/daemon/internal/clock/clocktest"
+	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/envc"
 	"zettel/daemon/internal/headless"
 	"zettel/daemon/internal/prompts"
@@ -15,7 +17,7 @@ import (
 
 func TestVendorJudgeTakesTheFastPathWithoutAskingTheGuard(t *testing.T) {
 	// Arrange: the forbidding guard every test process runs under.
-	j := newVendorJudge(forbiddingGuard(t), headless.New(forbiddingGuard(t), "fake-claude", func(string, []vendorcall.Call) {}, dlog.NewTestLogger()), "unused")
+	j := newVendorJudge(forbiddingGuard(t), headless.New(forbiddingGuard(t), "fake-claude", discardSpend, dlog.NewTestLogger()), "unused", dlog.NewTestLogger(), clocktest.NewManual(time.Unix(0, 0)))
 	j.run = func(context.Context, string) (string, error) {
 		t.Fatal("the fast path must not run the vendor")
 		return "", nil
@@ -33,7 +35,7 @@ func TestVendorJudgeTakesTheFastPathWithoutAskingTheGuard(t *testing.T) {
 
 func TestVendorJudgeRefusesWhenVendorCallsAreForbidden(t *testing.T) {
 	// Arrange
-	j := newVendorJudge(forbiddingGuard(t), headless.New(forbiddingGuard(t), "fake-claude", func(string, []vendorcall.Call) {}, dlog.NewTestLogger()), "unused")
+	j := newVendorJudge(forbiddingGuard(t), headless.New(forbiddingGuard(t), "fake-claude", discardSpend, dlog.NewTestLogger()), "unused", dlog.NewTestLogger(), clocktest.NewManual(time.Unix(0, 0)))
 	// Act
 	_, err := j.Judge(context.Background(), "running", "an ordinary follow-up")
 	// Assert
@@ -111,7 +113,7 @@ func TestVendorJudgeSplicesBothPromptsIntoTheQuestion(t *testing.T) {
 
 func TestVendorJudgeSurfacesAnAbsentBrief(t *testing.T) {
 	// Arrange
-	j := newVendorJudge(permissiveGuard(t), headless.New(permissiveGuard(t), "fake-claude", func(string, []vendorcall.Call) {}, dlog.NewTestLogger()), "unused")
+	j := newVendorJudge(permissiveGuard(t), headless.New(permissiveGuard(t), "fake-claude", discardSpend, dlog.NewTestLogger()), "unused", dlog.NewTestLogger(), clocktest.NewManual(time.Unix(0, 0)))
 	j.load = func(string, string) (prompts.Prompt, error) { return prompts.Prompt{}, errLoad }
 	// Act
 	_, err := j.Judge(context.Background(), "running", "an ordinary follow-up")
@@ -135,7 +137,7 @@ func TestVendorJudgeSurfacesARunFailure(t *testing.T) {
 
 func TestVendorJudgeRefusesWithNoVendorBinaryConfigured(t *testing.T) {
 	// Arrange
-	j := newVendorJudge(permissiveGuard(t), nil, "unused")
+	j := newVendorJudge(permissiveGuard(t), nil, "unused", dlog.NewTestLogger(), clocktest.NewManual(time.Unix(0, 0)))
 	// Act
 	_, err := j.Judge(context.Background(), "running", "an ordinary follow-up")
 	// Assert
@@ -186,27 +188,107 @@ func TestSpliceBriefSurfacesAnUnknownPlaceholder(t *testing.T) {
 	}
 }
 
-// recordingRunner is a headless.Runner that keeps the request it was asked.
-type recordingRunner struct{ req headless.Request }
-
-func (r *recordingRunner) Bin() string { return "fake-claude" }
-
-func (r *recordingRunner) Run(_ context.Context, req headless.Request) (headless.Response, error) {
-	r.req = req
-	return headless.Response{Text: TokenHold}, nil
-}
-
 func TestVendorJudgeAsksAsPureInference(t *testing.T) {
 	// Arrange
-	runner := &recordingRunner{}
-	j := newVendorJudge(permissiveGuard(t), runner, "unused")
+	runner := &scriptedPreparer{answer: TokenHold}
+	j := newVendorJudge(permissiveGuard(t), runner, "unused", dlog.NewTestLogger(), clocktest.NewManual(time.Unix(0, 0)))
 	// Act
-	_, err := j.runHeadless(context.Background(), "q")
+	_, err := j.run(context.Background(), "q")
 	// Assert
 	if err != nil {
-		t.Fatalf("runHeadless: %v", err)
+		t.Fatalf("run: %v", err)
 	}
-	if runner.req.Kind != headless.KindInference || len(runner.req.Tools) != 0 {
-		t.Fatalf("request = %+v, want pure inference", runner.req)
+	if len(runner.ran) != 1 || runner.ran[0].Kind != headless.KindInference || len(runner.ran[0].Tools) != 0 {
+		t.Fatalf("requests = %+v, want one of pure inference", runner.ran)
+	}
+}
+
+// TestVendorJudgeSaysWhichProcessItAsked pins the hit rate's one source: a
+// verdict, and a failure, name the process that was asked, and one that asked
+// none says so.
+func TestVendorJudgeSaysWhichProcessItAsked(t *testing.T) {
+	failed := errors.New("the vendor exited 1")
+	tests := []struct {
+		name     string
+		incoming string
+		// ready is the waiting process, nil when none waits.
+		ready *scriptedProcess
+		// cold is what a process started for the prompt answers.
+		cold    string
+		coldErr error
+		want    Verdict
+		wantErr error
+		// wantRan is how many processes were started for the prompt.
+		wantRan int
+	}{
+		{name: "none waits", incoming: "also the docs", cold: TokenHold,
+			want: Verdict{Route: RouteQueue, Reason: vendorHoldReason, Process: ProcessCold}, wantRan: 1},
+		{name: "none waits and the one started fails", incoming: "also the docs", coldErr: failed,
+			want: Verdict{Process: ProcessCold}, wantErr: failed, wantRan: 1},
+		{name: "one waits", incoming: "also the docs", ready: &scriptedProcess{answer: TokenInterrupt},
+			want: Verdict{Route: RouteInterrupt, Reason: vendorInterruptReason, Process: ProcessReady}},
+		{name: "one waits and fails once asked", incoming: "also the docs", ready: &scriptedProcess{err: failed}, cold: TokenHold,
+			want: Verdict{Process: ProcessReady}, wantErr: failed},
+		{name: "one waits and answers no token", incoming: "also the docs", ready: &scriptedProcess{answer: "perhaps"}, cold: TokenHold,
+			want: Verdict{Process: ProcessReady}, wantErr: errAny},
+		{name: "one waited and died before the question", incoming: "also the docs", ready: &scriptedProcess{err: headless.ErrEndedUnasked}, cold: TokenAfterToolCall,
+			want: Verdict{Route: RouteAfterToolCall, Reason: vendorAfterToolCallReason, Process: ProcessCold}, wantRan: 1},
+		{name: "an explicit interrupt asks neither", incoming: "stop", ready: &scriptedProcess{answer: TokenHold},
+			want: Verdict{Route: RouteInterrupt, Reason: ExplicitInterruptReason, FastPath: true}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange
+			runner := &scriptedPreparer{answer: tt.cold, err: tt.coldErr, next: tt.ready}
+			j := newVendorJudge(permissiveGuard(t), runner, "unused", dlog.NewTestLogger(), clocktest.NewManual(time.Unix(0, 0)))
+			j.load = func(string, string) (prompts.Prompt, error) { return routingBrief, nil }
+			if tt.ready != nil {
+				j.Prepare("ws", "t1")
+			}
+			// Act
+			got, err := j.Judge(context.Background(), "running", tt.incoming)
+			// Assert
+			if got != tt.want {
+				t.Fatalf("verdict = %+v, want %+v", got, tt.want)
+			}
+			if (err != nil) != (tt.wantErr != nil) || (tt.wantErr != nil && tt.wantErr != errAny && !errors.Is(err, tt.wantErr)) {
+				t.Fatalf("err = %v, want %v", err, tt.wantErr)
+			}
+			if len(runner.ran) != tt.wantRan {
+				t.Fatalf("%d processes were started for the prompt, want %d", len(runner.ran), tt.wantRan)
+			}
+		})
+	}
+}
+
+// errAny stands for a failure whose words are not the subject.
+var errAny = errors.New("any")
+
+// TestTheReadyProcessIsAskedTheSameQuestion pins that a prompt's question does
+// not depend on which process is asked, and that a waiting process is asked
+// once: the next prompt starts its own.
+func TestTheReadyProcessIsAskedTheSameQuestion(t *testing.T) {
+	// Arrange
+	waits := &scriptedProcess{answer: TokenHold}
+	runner := &scriptedPreparer{answer: TokenHold, next: waits}
+	j := newVendorJudge(permissiveGuard(t), runner, "unused", dlog.NewTestLogger(), clocktest.NewManual(time.Unix(0, 0)))
+	j.load = func(string, string) (prompts.Prompt, error) { return routingBrief, nil }
+	j.Prepare("ws", "t1")
+
+	// Act
+	for range 2 {
+		if _, err := j.Judge(context.Background(), "running", "also the docs"); err != nil {
+			t.Fatalf("Judge: %v", err)
+		}
+	}
+
+	// Assert
+	if len(waits.asked) != 1 || len(runner.ran) != 1 || waits.asked[0] != runner.ran[0].Prompt {
+		t.Fatalf("the waiting process was asked %q and the other %+v; want one question each, the same", waits.asked, runner.ran)
+	}
+	prepared, ran := runner.prepared[0], runner.ran[0]
+	ran.Prompt = ""
+	if !reflect.DeepEqual(prepared, ran) {
+		t.Fatalf("the waiting process was started as %+v, want %+v", prepared, ran)
 	}
 }

@@ -12,8 +12,11 @@ import (
 	"context"
 	"fmt"
 
+	"zettel/daemon/internal/clock"
+	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/envc"
 	"zettel/daemon/internal/headless"
+	"zettel/daemon/internal/ids"
 )
 
 // ExplicitInterrupts is the fast path: a prompt whose FIRST WORD is one of
@@ -62,6 +65,40 @@ type Verdict struct {
 	// FastPath reports that the explicit-interrupt path decided and no model
 	// ran.
 	FastPath bool
+	// Process is which vendor process was asked. It is stated beside an error
+	// too, since a process asked in vain was still asked.
+	Process Process
+}
+
+// Process is which vendor process a judgement asked.
+type Process int
+
+const (
+	// ProcessNone: none was, because the judgement needed no model, or failed
+	// before it reached one.
+	ProcessNone Process = iota
+	// ProcessReady: one started ahead of the prompt (Judge.Prepare).
+	ProcessReady
+	// ProcessCold: one started for the prompt.
+	ProcessCold
+)
+
+// Processes is every way a vendor process is asked, for the vocabulary of the
+// metric that counts them.
+var Processes = []Process{ProcessReady, ProcessCold}
+
+// String names the process as the logs and the metric spell it.
+func (p Process) String() string {
+	switch p {
+	case ProcessNone:
+		return "none"
+	case ProcessReady:
+		return "ready"
+	case ProcessCold:
+		return "cold"
+	default:
+		panic(fmt.Sprintf("classifier: process %d is not one of the three", int(p)))
+	}
 }
 
 // Judge decides where incoming goes relative to running. An error here is not a
@@ -70,22 +107,31 @@ type Verdict struct {
 type Judge interface {
 	// Judge returns the verdict for one pair of prompts.
 	Judge(ctx context.Context, running, incoming string) (Verdict, error)
+	// Prepare says ws's person is typing while turn runs, so a prompt to judge
+	// is likely: a process is started ahead of it, or the one already waiting
+	// is kept longer (standby). It returns at once.
+	Prepare(ws ids.WorkspaceID, turn ids.TurnID)
+	// Unprepare stops the process waiting behind turn, which has closed or
+	// left this daemon.
+	Unprepare(turn ids.TurnID)
+	// Close stops the process that waits, and starts no other.
+	Close()
 }
 
 // New builds the real judge: a headless vendor run, refused by guard when
-// vendor calls are forbidden. runner is the shared internal/headless facility
-// — which is where the binary is resolved, so the classifier can no longer be
-// built with an empty one — and promptsDir is where the routing brief is read
-// AT USE TIME.
-//
-// SEAM CHANGE (recorded): the skeleton's New took (guard, vendorBin). The
-// routing question is `prompts/queue-routing-classifier.md`, read at use time
-// like every other brief, so the judge needs the prompts directory too; there
-// is no other way for it to reach one. A LATER SEAM CHANGE (recorded): the
-// bare binary name became the shared headless runner, so the classifier and
-// the workspace naming call share one exec site.
-func New(guard envc.VendorGuard, runner headless.Runner, promptsDir string) (Judge, error) {
-	return newVendorJudge(guard, runner, promptsDir), nil
+// vendor calls are forbidden. runner is the shared internal/headless client,
+// which resolves the binary. promptsDir is where the routing brief is read AT
+// USE TIME. log and sched are the ready process's (standby).
+func New(guard envc.VendorGuard, runner headless.Preparer, promptsDir string, log dlog.Logger, sched clock.Scheduler) (Judge, error) {
+	switch {
+	case runner == nil:
+		return nil, fmt.Errorf("the classifier needs a headless runner")
+	case log == nil:
+		return nil, fmt.Errorf("the classifier needs a log surface")
+	case sched == nil:
+		return nil, fmt.Errorf("the classifier needs a clock")
+	}
+	return newVendorJudge(guard, runner, promptsDir, log, sched), nil
 }
 
 // NewFake builds the `-fake` judge: the scripted keyword heuristic, which

@@ -3,6 +3,8 @@ package classifier
 import (
 	"context"
 	"strings"
+
+	"zettel/daemon/internal/ids"
 )
 
 // FakeInterjectMarker is the `-fake` judge's scripted interrupt trigger. A
@@ -26,6 +28,16 @@ const (
 // explicit-interrupt fast path, the `[interject]` and `[after-tool-call]`
 // markers, and hold_for_turn_end for everything else. It invokes nothing, so it needs no guard.
 type fakeJudge struct{}
+
+// Prepare implements Judge: the scripted judge asks no process, so none is
+// ever made ready.
+func (fakeJudge) Prepare(ids.WorkspaceID, ids.TurnID) {}
+
+// Unprepare implements Judge.
+func (fakeJudge) Unprepare(ids.TurnID) {}
+
+// Close implements Judge.
+func (fakeJudge) Close() {}
 
 func (fakeJudge) Judge(_ context.Context, _ string, incoming string) (Verdict, error) {
 	if ExplicitInterrupt(incoming) {

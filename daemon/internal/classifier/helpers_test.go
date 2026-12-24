@@ -4,6 +4,8 @@ import (
 	"context"
 	"errors"
 	"testing"
+	"time"
+	"zettel/daemon/internal/clock/clocktest"
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/vendorcall"
 
@@ -35,12 +37,15 @@ func forbiddingGuard(t *testing.T) envc.VendorGuard {
 	return envc.NewVendorGuard(envc.Load())
 }
 
+// discardSpend is the spend sink of a judge whose subject is not the spend.
+func discardSpend(string, []vendorcall.Call) {}
+
 // answering builds a judge whose vendor run returns out and err verbatim, and
 // records the question it was handed.
 func answering(t *testing.T, guard envc.VendorGuard, out string, runErr error) (*vendorJudge, *string) {
 	t.Helper()
 	var asked string
-	j := newVendorJudge(guard, headless.New(guard, "fake-claude", func(string, []vendorcall.Call) {}, dlog.NewTestLogger()), "unused")
+	j := newVendorJudge(guard, headless.New(guard, "fake-claude", discardSpend, dlog.NewTestLogger()), "unused", dlog.NewTestLogger(), clocktest.NewManual(time.Unix(0, 0)))
 	j.load = func(string, string) (prompts.Prompt, error) { return routingBrief, nil }
 	j.splice = func(_ prompts.Prompt, values map[string]string) (string, error) {
 		return values["token_interrupt"] + "|" + values["token_after_tool_call"] + "|" + values["token_hold"] + "|" +

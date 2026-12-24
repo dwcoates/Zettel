@@ -453,38 +453,58 @@ func (q *queue) verdictFor(ctx context.Context, sub Submission, running ids.Turn
 	// delivers when the turn ends. It is not retried: the retry would sit
 	// between the prompt and its verdict, and the safe verdict loses nothing
 	// but an interjection.
-	verdict, judgeMS, err := q.askJudge(ctx, runningText, sub)
+	verdict, fields, err := q.askJudge(ctx, runningText, saidText(sub.Said))
 	if err != nil {
-		q.logJudgeFailure(ctx, running, err, judgeMS, log)
+		q.logJudgeFailure(ctx, running, err, fields, log)
 		return wsm.Classification{
 			Arm:    wsm.ArmHoldForTurnEnd,
 			Reason: "the classifier could not decide, so the prompt waits for the running turn to end",
 			At:     q.deps.Now(),
 		}, classifier.RouteQueue
 	}
-	log.Info(opClassify, "the classifier routed the prompt", dlog.Context{
-		"route": verdict.Route.String(), "reason": verdict.Reason, "judge_ms": judgeMS,
-	})
+	log.Info(opClassify, "the classifier routed the prompt", fields)
 	return wsm.Classification{Arm: routeArm(verdict.Route), Reason: verdict.Reason, At: q.deps.Now()}, verdict.Route
 }
 
-// askJudge asks the classifier about SUB against the text AHEAD of it, and
-// answers how long it took. It is the one call of the judge.
+// askJudge asks the classifier, timing it, and answers beside its verdict what
+// the record of either outcome states of it. It is the one call of the judge.
 //
-// ITS LATENCY IS ANSWERED ON BOTH OUTCOMES, so its timeout
+// THE LATENCY IS RECORDED ON BOTH OUTCOMES, so the classifier's timeout
 // (classifier.RunTimeout) is set from measured healthy latency rather than a
 // guess (2026-10-22: a 15s timeout killed one classification in twelve, and no
-// record said how long the others took). ONLY A VERDICT IS MEASURED as the
-// classify stage: a judge that failed took its timeout, which says nothing of
-// how long a verdict takes.
-func (q *queue) askJudge(ctx context.Context, ahead string, sub Submission) (classifier.Verdict, int64, error) {
+// record said how long the others took). The metric takes only what a vendor
+// process answered: not the fast path, and not an exit that cut one short.
+//
+// ONLY A VERDICT IS MEASURED AS THE CLASSIFY STAGE: a judge that failed took
+// its timeout, which says nothing of how long a verdict takes.
+func (q *queue) askJudge(ctx context.Context, running, incoming string) (classifier.Verdict, dlog.Context, error) {
 	started := q.deps.Now()
-	verdict, err := q.deps.Judge.Judge(ctx, ahead, saidText(sub.Said))
+	verdict, err := q.deps.Judge.Judge(ctx, running, incoming)
 	took := q.deps.Now().Sub(started)
+	if verdict.Process != classifier.ProcessNone && !bounce.Exiting(ctx) {
+		q.deps.Verdicts.ObserveVerdict(verdict.Process, err != nil, took)
+	}
 	if err == nil {
 		q.deps.Stages.ObservePromptStage(promptstage.Classify, took)
 	}
-	return verdict, took.Milliseconds(), err
+	fields := dlog.Context{"judge_ms": took.Milliseconds(), "process": verdict.Process.String()}
+	if err != nil {
+		fields["cause"] = err.Error()
+	} else {
+		fields["route"], fields["reason"] = verdict.Route.String(), verdict.Reason
+	}
+	return verdict, fields, err
+}
+
+// networkFailedJudge reports whether err, a classifier's failure, was the
+// network's, adding its evidence to fields when it was.
+func (q *queue) networkFailedJudge(ctx context.Context, err error, fields dlog.Context) bool {
+	network := q.deps.Network.Classify(ctx, err.Error())
+	if network.Network {
+		fields["network_evidence"] = string(network.Evidence)
+		fields["network_detail"] = network.Detail
+	}
+	return network.Network
 }
 
 // logJudgeFailure records a classifier that failed, at the level its cause
@@ -494,17 +514,14 @@ func (q *queue) askJudge(ctx context.Context, ahead string, sub Submission) (cla
 // recorded at info with the network's evidence; any other cause is a defect,
 // at error. The verdict is the same either way: the prompt waits for the
 // running turn to end.
-func (q *queue) logJudgeFailure(ctx context.Context, running ids.TurnID, err error, judgeMS int64, log dlog.Logger) {
+func (q *queue) logJudgeFailure(ctx context.Context, running ids.TurnID, err error, fields dlog.Context, log dlog.Logger) {
 	if bounce.Exiting(ctx) {
 		// THE EXIT CUT IT SHORT: the classifier did not fail, and the caller
 		// records the exit's end (exitCutVerdict).
 		return
 	}
-	fields := dlog.Context{"running_turn": string(running), "cause": err.Error(), "judge_ms": judgeMS}
-	network := q.deps.Network.Classify(ctx, err.Error())
-	if network.Network {
-		fields["network_evidence"] = string(network.Evidence)
-		fields["network_detail"] = network.Detail
+	fields["running_turn"] = string(running)
+	if q.networkFailedJudge(ctx, err, fields) {
 		log.Info(opClassify, "the classifier failed because this machine cannot reach the network; the prompt waits for the running turn to end", fields)
 		return
 	}

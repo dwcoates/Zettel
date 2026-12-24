@@ -459,6 +459,10 @@ type Queue interface {
 	// takes the record records the move to it (wsm.SuccessionResubmitted) in
 	// the same transaction.
 	ClaimDisplacedTurn(ctx context.Context, ws ids.WorkspaceID, turn, resubmittedAs ids.TurnID) (bool, error)
+	// ComposerEdited says the person typed in ws's composer. While a turn runs
+	// there, a prompt to classify is likely, so the classifier makes a process
+	// ready for it (ready.go). It returns at once.
+	ComposerEdited(ws ids.WorkspaceID)
 	// OnLeaseChanged re-evaluates every hold against the new lease policy.
 	OnLeaseChanged(ws ids.WorkspaceID)
 	// RequestBounce asks the per-workspace BOUNCE REGISTRY to replace what
@@ -572,6 +576,14 @@ type SubmissionTelemetry interface {
 	CountPromptSubmitted(origin conversationv1.PromptOrigin)
 }
 
+// VerdictTelemetry times every answer of the classifier's vendor process
+// (Deps.Verdicts; runtimemetrics.Surface, zettel_classifier_verdict_seconds).
+type VerdictTelemetry interface {
+	// ObserveVerdict is told how long process took to answer, and whether it
+	// failed to.
+	ObserveVerdict(process classifier.Process, failed bool, took time.Duration)
+}
+
 // LeaseWatcher is told each lease change of a workspace (Deps.Leases).
 type LeaseWatcher interface {
 	LeaseChanged(ws ids.WorkspaceID)
@@ -617,6 +629,8 @@ type Deps struct {
 	Finishes StandingFinishes
 	// Judge classifies interjection.
 	Judge classifier.Judge
+	// Verdicts times what Judge's vendor process answered. REQUIRED.
+	Verdicts VerdictTelemetry
 	// Network says whether a failed classification was the network's, so an
 	// outage this machine is in is recorded as the expected condition it is
 	// rather than as a defect (netstate.Monitor). REQUIRED.
