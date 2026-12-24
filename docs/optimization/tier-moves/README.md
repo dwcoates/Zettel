@@ -5,6 +5,8 @@ Which Go integration and e2e tests stay, and where the rest go. Led by
 
 - `STAY.tsv`: the tests that stay, with the component each proves. Work on these.
 - `audit-<group>.tsv`: every audited test, its verdict and why.
+- `DESIGN-CAUSES.md`: the production code that forced tests to this tier, and who
+  fixes it.
 - `RULES.md`: how a test is judged. `MOVER-BRIEF.md`: how a group is moved.
 
 | Suite | Tests | Stay | State |
