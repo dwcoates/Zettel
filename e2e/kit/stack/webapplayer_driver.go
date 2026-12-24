@@ -102,13 +102,13 @@ const WebappLayerSilence = 20 * time.Second
 // itself, a second real zettel's full boot, the adoption rendezvous, and
 // only then the `transferred` push the page waits on.
 //
-// The child's own budget for that is HANDOVER_TEST_MS in
-// `webapp/test/webapp-layer/drive.ts` — BOOT + HANDOVER + BOOT = 25s, where
-// the handover term is `harness.HandoverChainTimeout` inherited verbatim from
-// the Go driver. This bound must outlive the child's own, or the Go side would
-// kill a page that was still inside a budget the Go side gave it; 60s is ~2.4x
-// that 25s, the same "a bound outlives the thing it bounds" rule
-// wlDriveArea's participant hold is written under.
+// THE PAGE HAS NO BOUND OF ITS OWN FOR IT (DRIVEN_TEST_MS in
+// `webapp/test/webapp-layer/drive.ts`): it waits on the attach alone, and what
+// ends a wait that never comes is the Go side, which bounds each step of the
+// handover on `harness.HandoverChainTimeout` and then the child's exit on this,
+// both in granted time. The page's own 15s counted wall time over the same
+// chain, and failed two merge gates on 2026-12-24 whose handover the Go side
+// was still inside its bounds for.
 const WebappLayerHandoverTimeout = 60 * time.Second
 
 // WebappLayerColdMountTimeout bounds a COLD vitest child's boot up to its

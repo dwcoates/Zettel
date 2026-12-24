@@ -238,6 +238,7 @@ Every bound below is either REUSED from an already-measured constant or set at
 | `BOOT_BUDGET_MS` (vitest) | 5 s | REUSED: the Go suite's `harness.DefaultTimeout`, minus the shim spawn boot does not pay. |
 | `TURN_BUDGET_MS` (vitest) | 5 s | REUSED: the same measured 5 s, for exactly the shape it was measured on (a real shim spawn plus a turn through a real store). |
 | `COMPOSER_READY_BUDGET_MS` (vitest) | 5 s | REUSED: `TURN_BUDGET_MS`. What it waits out is the TAIL OF THE PREVIOUS SUBMISSION — `composer.ts` keeps Send disabled for the whole of its `SubmitPrompt` unary — which is strictly less than the turn that budget already bounds. Zero rounds on a healthy chain. |
+| `DRIVEN_TEST_MS` (vitest) | none | The handover, which the Go side drives. It bounds each step and then the child's exit (`WebappLayerHandoverTimeout`) in granted time, and kills the child when one fails; the page waits on the event alone, and says what it waits for as it begins. |
 | per-test `TURN_TEST_MS` | 10 s | boot + one turn, at each site that drives a real turn — never a raised global. |
 | vitest `testTimeout`/`hookTimeout` | 900 ms | UNCHANGED from the integration project. Tests that cost real process time carry their own budget at the site. |
 | unit project's 300 ms | untouched | this layer is excluded from it. |
