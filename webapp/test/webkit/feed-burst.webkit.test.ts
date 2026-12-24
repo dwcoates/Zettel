@@ -78,6 +78,10 @@ describe("showing a page a running turn left behind, in WebKit", () => {
   it("records the catching up once", () => {
     expect(show.records.filter((record) => record.includes("page.show-caught-up"))).toEqual(["info page.show-caught-up"]);
   });
+
+  it("writes no warning and no error", () => {
+    expect(show.records.filter((record) => !record.startsWith("info "))).toEqual([]);
+  });
 });
 
 describe("showing a page whose turn has ended, in WebKit", () => {

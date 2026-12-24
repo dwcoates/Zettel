@@ -13,7 +13,7 @@
 import { create } from "@bufbuild/protobuf";
 import { createRouterTransport } from "@connectrpc/connect";
 import { FeedHeldSchema } from "../../../proto/gen/ts/frontend/v1/feed_held_pb";
-import { FeedPageSchema, FeedRowSchema, type FeedRow } from "../../../proto/gen/ts/frontend/v1/feed_pb";
+import { FeedPageSchema, FeedRowSchema, type FeedPage, type FeedRow } from "../../../proto/gen/ts/frontend/v1/feed_pb";
 import { WorkspaceRefSchema } from "../../../proto/gen/ts/workspace/v1/workspace_pb";
 import { WatchPageResponseSchema, type WatchPageResponse } from "../../../proto/gen/ts/zettel/v1/endpoint_watch_page_pb";
 import { Zettel } from "../../../proto/gen/ts/zettel/v1/service_pb";
@@ -93,6 +93,10 @@ const tailed = new Promise<void>((resolve) => {
 const outbound: WatchPageResponse[] = [];
 let wake: () => void = () => undefined;
 
+/** The feed's one daemon page, which holds no row: every row here is pushed. */
+const emptyPage = (): FeedPage =>
+  create(FeedPageSchema, { result: { case: "success", value: { edge: { case: "atStart", value: {} }, breadcrumbs: {} } } });
+
 const transport = createRouterTransport(({ service }) => {
   service(Zettel, {
     watchPage: async function* () {
@@ -113,11 +117,13 @@ const transport = createRouterTransport(({ service }) => {
       }
       return { result: { case: "success" as const, value: { outcome: { case: "subscribed" as const, value: {} } } } };
     },
+    // A page asks for its newest page again when it is hidden (feed-view.ts, freeBelowNewestPage).
+    getFeedPage: () => ({ result: { case: "success" as const, value: emptyPage() } }),
     openFeed: () => ({
       result: {
         case: "success" as const,
         value: {
-          page: create(FeedPageSchema, { result: { case: "success", value: { edge: { case: "atStart", value: {} }, breadcrumbs: {} } } }),
+          page: emptyPage(),
           watch: { value: "tok" },
           held: create(FeedHeldSchema, {}),
         },
