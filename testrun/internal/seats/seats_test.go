@@ -20,6 +20,16 @@ func hold(t *testing.T, p Pool, i int) *os.File {
 	return f
 }
 
+// locked is the lock got brings.
+func locked(t *testing.T, got <-chan Locked) *os.File {
+	t.Helper()
+	l := <-got
+	if l.Err != nil {
+		t.Fatal(l.Err)
+	}
+	return l.File
+}
+
 // free reports whether seat i of p can be taken right now.
 func free(t *testing.T, p Pool, i int) bool {
 	t.Helper()
@@ -307,10 +317,7 @@ func TestTakeNWaitsOnceForSeatsLetGo(t *testing.T) {
 func TestTakeNWaitsForTheGathererAhead(t *testing.T) {
 	// Arrange: another taker holds the turnstile, mid-gather.
 	p := Pool{Dir: t.TempDir(), Prefix: "core", N: 2, What: "test"}
-	turnstile, err := p.Turnstile()
-	if err != nil {
-		t.Fatal(err)
-	}
+	turnstile := locked(t, p.AwaitTurnstile())
 	waits := make(chan struct{}, 1)
 	done := make(chan error, 1)
 
@@ -634,39 +641,99 @@ func TestTryTurnstile(t *testing.T) {
 	first.Close()
 }
 
-func TestExclusiveHandsTheRoleToTheNextWaiter(t *testing.T) {
+func TestAwaitExclusiveHandsTheRoleToTheNextWaiter(t *testing.T) {
 	// Arrange
 	p := Pool{Dir: filepath.Join(t.TempDir(), "seats"), Prefix: "core", N: 1, What: "test"}
-	first, err := p.Exclusive("governor")
-	if err != nil {
-		t.Fatal(err)
+	first := locked(t, p.AwaitExclusive("governor"))
+	if _, err := os.Stat(filepath.Join(p.Dir, "core.governor")); err != nil {
+		t.Fatalf("the role's lock file: %v", err)
 	}
-	got := make(chan error, 1)
 
 	// Act
-	go func() {
-		f, err := p.Exclusive("governor")
-		if err == nil {
-			err = f.Close()
-		}
-		got <- err
-	}()
+	next := p.AwaitExclusive("governor")
 
 	// Assert: the second waits until the first lets the role go.
 	select {
-	case err := <-got:
-		t.Fatalf("a second holder took the role while the first held it: %v", err)
+	case l := <-next:
+		t.Fatalf("a second holder took the role while the first held it: %+v", l)
 	default:
-	}
-	if _, err := os.Stat(filepath.Join(p.Dir, "core.governor")); err != nil {
-		t.Fatalf("the role's lock file: %v", err)
 	}
 	if err := first.Close(); err != nil {
 		t.Fatal(err)
 	}
-	if err := <-got; err != nil {
-		t.Fatalf("Exclusive after the first holder let go = %v", err)
+	locked(t, next).Close()
+}
+
+func TestAWaitAnswersThatItsFileCannotBeMade(t *testing.T) {
+	// Arrange: the pool's directory is a file.
+	file := filepath.Join(t.TempDir(), "not-a-dir")
+	if err := os.WriteFile(file, nil, 0o644); err != nil {
+		t.Fatal(err)
 	}
+	p := Pool{Dir: file, Prefix: "core", N: 1, What: "test"}
+	tests := []struct {
+		name string
+		got  <-chan Locked
+		want string
+	}{
+		{name: "the directory", got: p.AwaitTurnstile(), want: "make the test seats directory"},
+		{name: "the file", got: p.await(p.lanePath(0), syscall.LOCK_EX), want: "open the test seats' lock"},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			// Act
+			l := <-tc.got
+
+			// Assert
+			if l.File != nil || l.Err == nil || !strings.Contains(l.Err.Error(), tc.want) {
+				t.Fatalf("the wait = %+v; want %q", l, tc.want)
+			}
+		})
+	}
+}
+
+// What a wait leaves behind once it is given up must not touch the directory,
+// so each has made its file by the time it waits.
+func TestEveryWaitMakesItsFileBeforeItWaits(t *testing.T) {
+	tests := []struct {
+		name string
+		path func(p Pool) string
+		wait func(p Pool)
+	}{
+		{name: "for the turnstile", path: Pool.turnstilePath, wait: func(p Pool) { DropOnArrival(p.AwaitTurnstile()) }},
+		{name: "for a role", path: func(p Pool) string { return filepath.Join(p.Dir, "core.governor") }, wait: func(p Pool) { DropOnArrival(p.AwaitExclusive("governor")) }},
+		{name: "for a lane", path: func(p Pool) string { return p.lanePath(1) }, wait: func(p Pool) { DropOnArrival(p.await(p.lanePath(1), syscall.LOCK_EX)) }},
+		{name: "for a seat", path: func(p Pool) string { return p.Path(0) }, wait: func(p Pool) { processWaits.leave(p, processWaits.join(p)) }},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			// Arrange
+			p := Pool{Dir: t.TempDir(), Prefix: "core", N: 1, What: "test"}
+
+			// Act
+			tc.wait(p)
+
+			// Assert
+			if _, err := os.Stat(tc.path(p)); err != nil {
+				t.Fatalf("the wait began without its file: %v", err)
+			}
+		})
+	}
+}
+
+func TestDropOnArrivalLetsTheLockGo(t *testing.T) {
+	// Arrange: the role is held elsewhere, so the wait for it is abandoned.
+	p := Pool{Dir: t.TempDir(), Prefix: "core", N: 1, What: "test"}
+	holder := locked(t, p.AwaitExclusive("governor"))
+	DropOnArrival(p.AwaitExclusive("governor"))
+
+	// Act
+	if err := holder.Close(); err != nil {
+		t.Fatal(err)
+	}
+
+	// Assert: the abandoned wait got the role and let it go, so it is free.
+	locked(t, p.AwaitExclusive("governor")).Close()
 }
 
 func TestAwaitLaneEmpty(t *testing.T) {
@@ -691,7 +758,7 @@ func TestAwaitLaneEmpty(t *testing.T) {
 			done := make(chan error, 1)
 
 			// Act
-			go func() { done <- p.awaitLaneEmpty(3) }()
+			go func() { done <- p.awaitLaneEmpty(nil, 3) }()
 			if waiter != nil {
 				if err := waiter.Close(); err != nil {
 					t.Fatal(err)
@@ -720,7 +787,7 @@ func TestRankOrderedTakersShareTheLaneWait(t *testing.T) {
 		body := string(src)
 
 		// Assert
-		if !strings.Contains(body, "p.awaitLaneEmpty(above)") || strings.Contains(body, "p.lock(p.lanePath(above)") {
+		if !strings.Contains(body, ", above)") || !strings.Contains(body, "p.awaitLaneEmpty(") || strings.Contains(body, "p.lock(p.lanePath(above)") {
 			t.Fatalf("%s waits out a better rank by hand; use awaitLaneEmpty", file)
 		}
 	}
@@ -734,11 +801,7 @@ func TestTakeNEndsWhenTheRunIsCut(t *testing.T) {
 	}{
 		{name: "waiting for a seat", block: func(t *testing.T, p Pool) *os.File { return hold(t, p, 1) }},
 		{name: "waiting for the gatherer ahead", block: func(t *testing.T, p Pool) *os.File {
-			turnstile, err := p.Turnstile()
-			if err != nil {
-				t.Fatal(err)
-			}
-			return turnstile
+			return locked(t, p.AwaitTurnstile())
 		}},
 		{name: "waiting behind a higher rank", block: func(t *testing.T, p Pool) *os.File {
 			higher, err := p.lock(p.lanePath(1), syscall.LOCK_SH)
@@ -835,18 +898,18 @@ func TestAfterCutAnswersForWhatCameBeforeIt(t *testing.T) {
 	tests := []struct {
 		name string
 		// before is what the wait had answered by the cut, nil for nothing.
-		before       func(t *testing.T) *won
+		before       func(t *testing.T) *Locked
 		wantAnswered bool
 		wantErr      error
 	}{
-		{name: "nothing yet", before: func(*testing.T) *won { return nil }},
-		{name: "a failure", before: func(*testing.T) *won { return &won{err: refused} }, wantAnswered: true, wantErr: refused},
-		{name: "the lock", before: func(t *testing.T) *won { return &won{f: hold(t, p, 0)} }, wantAnswered: true},
+		{name: "nothing yet", before: func(*testing.T) *Locked { return nil }},
+		{name: "a failure", before: func(*testing.T) *Locked { return &Locked{Err: refused} }, wantAnswered: true, wantErr: refused},
+		{name: "the lock", before: func(t *testing.T) *Locked { return &Locked{File: hold(t, p, 0)} }, wantAnswered: true},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
 			// Arrange
-			got := make(chan won, 1)
+			got := make(chan Locked, 1)
 			if w := tc.before(t); w != nil {
 				got <- *w
 			}

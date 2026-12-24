@@ -1530,9 +1530,9 @@ func TestGovernorWaitsForAGatherUnderWayBeforeHoldingEveryUnitBack(t *testing.T)
 	r.ask(t, UnitRecord{Unit: "u1", Rank: 19, Width: 1, Cores: 1})
 	r.measured(0, 0)
 	defer r.halt()
-	gatherer, err := r.pool.Turnstile()
-	if err != nil {
-		t.Fatal(err)
+	gatherer := <-r.pool.AwaitTurnstile()
+	if gatherer.Err != nil {
+		t.Fatal(gatherer.Err)
 	}
 
 	// Act
@@ -1540,7 +1540,7 @@ func TestGovernorWaitsForAGatherUnderWayBeforeHoldingEveryUnitBack(t *testing.T)
 	if busy.Gated {
 		t.Fatalf("decision = %+v; the governor cannot hold the turnstile a gatherer holds", busy)
 	}
-	if err := gatherer.Close(); err != nil {
+	if err := gatherer.File.Close(); err != nil {
 		t.Fatal(err)
 	}
 	after := <-r.steps
@@ -1597,16 +1597,16 @@ func TestGovernorStoppedBeforeItGovernsLeavesTheRoleFree(t *testing.T) {
 	// Arrange: another run holds the role.
 	dir := t.TempDir()
 	pool := seats.Pool{Dir: dir, Prefix: "core", N: 10, What: "core"}
-	role, err := pool.Exclusive("governor")
-	if err != nil {
-		t.Fatal(err)
+	role := <-pool.AwaitExclusive("governor")
+	if role.Err != nil {
+		t.Fatal(role.Err)
 	}
 	r := newGovRig(t, dir)
 	r.start()
 
 	// Act: this run stops while still waiting for the role.
 	r.halt()
-	if err := role.Close(); err != nil {
+	if err := role.File.Close(); err != nil {
 		t.Fatal(err)
 	}
 
@@ -1617,63 +1617,6 @@ func TestGovernorStoppedBeforeItGovernsLeavesTheRoleFree(t *testing.T) {
 	if d := <-next.steps; !d.Gated {
 		t.Fatalf("the next governor's first decision = %+v", d)
 	}
-}
-
-func TestAwaitLockHandsOverTheLockOrItsFailure(t *testing.T) {
-	cases := []struct {
-		name    string
-		err     error
-		wantErr bool
-	}{
-		{name: "a held lock", err: nil},
-		{name: "a lock that failed", err: errors.New("flock: bad file"), wantErr: true},
-	}
-	for _, tc := range cases {
-		t.Run(tc.name, func(t *testing.T) {
-			// Arrange
-			f, err := os.CreateTemp(t.TempDir(), "lock")
-			if err != nil {
-				t.Fatal(err)
-			}
-
-			// Act
-			r := <-awaitLock(func() (*os.File, error) {
-				if tc.err != nil {
-					return nil, tc.err
-				}
-				return f, nil
-			})
-
-			// Assert
-			if (r.err != nil) != tc.wantErr || (r.f != nil) == tc.wantErr {
-				t.Fatalf("awaitLock = %+v; want error %v", r, tc.wantErr)
-			}
-			f.Close()
-		})
-	}
-}
-
-func TestDropOnArrivalLetsTheLockGo(t *testing.T) {
-	// Arrange: the role is held elsewhere, so the wait for it is abandoned.
-	p := seats.Pool{Dir: t.TempDir(), Prefix: "core", N: 1, What: "core"}
-	holder, err := p.Exclusive("governor")
-	if err != nil {
-		t.Fatal(err)
-	}
-	abandoned := awaitLock(func() (*os.File, error) { return p.Exclusive("governor") })
-	dropOnArrival(abandoned)
-
-	// Act
-	if err := holder.Close(); err != nil {
-		t.Fatal(err)
-	}
-
-	// Assert: the abandoned wait got the role and let it go, so it is free.
-	next, err := p.Exclusive("governor")
-	if err != nil {
-		t.Fatal(err)
-	}
-	next.Close()
 }
 
 var (
@@ -1975,9 +1918,9 @@ func TestGovernorJournalsAndSaysEveryDecisionWithItsCause(t *testing.T) {
 	r.ask(t, UnitRecord{Unit: "u1", Rank: 19, Width: 1, Cores: 1})
 	r.measured(0, 0)
 	defer r.halt()
-	gatherer, err := r.pool.Turnstile()
-	if err != nil {
-		t.Fatal(err)
+	gatherer := <-r.pool.AwaitTurnstile()
+	if gatherer.Err != nil {
+		t.Fatal(gatherer.Err)
 	}
 
 	// Act: a wake, a read that holds while a gather is under way, and the
@@ -1989,7 +1932,7 @@ func TestGovernorJournalsAndSaysEveryDecisionWithItsCause(t *testing.T) {
 	<-r.steps
 	r.clock.advance(750 * time.Millisecond)
 	r.tick(16, 0)
-	if err := gatherer.Close(); err != nil {
+	if err := gatherer.File.Close(); err != nil {
 		t.Fatal(err)
 	}
 	arrived := <-r.steps

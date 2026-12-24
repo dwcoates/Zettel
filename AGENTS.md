@@ -611,7 +611,7 @@ memory; under it the merge queue's overlapping runs, 13 slots each on a
     turnstile and withholds free seats, and lets the turnstile and the
     admitted unit's width go. A governor that is on and cannot read the host,
     the tests or the ledger admits nothing. One run governs at a time
-    (`seats.Pool.Exclusive`, the pool's governor role) and the next takes over
+    (`seats.Pool.AwaitExclusive`, the pool's governor role) and the next takes over
     when it exits. A held-back unit says so in the run log (`core seats: unit
     ... is waiting for CPU`) and on the run's events (`waiting_for_cpu`,
     `cpu_wait_ended`).

@@ -475,7 +475,7 @@ type governing struct {
 	gate       *os.File
 	// pending is the turnstile the governor waits for while a taker
 	// gathers; a gather in progress cannot be interrupted.
-	pending chan lockResult
+	pending <-chan seats.Locked
 	// journal is this tenure's admission journal (admission.go); nil when
 	// it could not be opened.
 	journal *os.File
@@ -490,50 +490,22 @@ type governing struct {
 	lastErrs    map[string]string
 }
 
-// lockResult is a lock the governor waited for on another goroutine, since a
-// flock that waits cannot be interrupted.
-type lockResult struct {
-	f   *os.File
-	err error
-}
-
-// awaitLock holds the lock lock answers, on another goroutine, and hands it
-// over on the channel it answers.
-func awaitLock(lock func() (*os.File, error)) chan lockResult {
-	ch := make(chan lockResult, 1)
-	go func() {
-		f, err := lock()
-		ch <- lockResult{f, err}
-	}()
-	return ch
-}
-
-// dropOnArrival lets a lock the governor stopped waiting for go the moment it
-// arrives.
-func dropOnArrival(ch <-chan lockResult) {
-	go func() {
-		if r := <-ch; r.f != nil {
-			_ = r.f.Close()
-		}
-	}()
-}
-
 // Run governs the pool once it holds the governor role, until ctx ends.
 func (g *Governor) Run(ctx context.Context) {
-	role := awaitLock(func() (*os.File, error) { return g.Pool.Exclusive("governor") })
-	var held lockResult
+	role := g.Pool.AwaitExclusive("governor")
+	var held seats.Locked
 	select {
 	case <-ctx.Done():
 		// The role arrives, if ever, after this run stopped asking.
-		dropOnArrival(role)
+		seats.DropOnArrival(role)
 		return
 	case held = <-role:
 	}
-	if held.err != nil {
-		g.Log.Errorf("CPU governor: this run cannot take the governor's role, so another run must govern the host's tests: %v", held.err)
+	if held.Err != nil {
+		g.Log.Errorf("CPU governor: this run cannot take the governor's role, so another run must govern the host's tests: %v", held.Err)
 		return
 	}
-	defer held.f.Close()
+	defer held.File.Close()
 	g.Log.Infof("CPU governor: this run governs every test on the host's %d cores, holding %s", g.NumCPU, LimitsSaid())
 	wake, stopWake, err := listenWake(g.Pool.Dir)
 	if err != nil {
@@ -1084,7 +1056,7 @@ func (g *Governor) closeGate(s *governing) {
 		s.gate = f
 		return
 	}
-	s.pending = awaitLock(g.Pool.Turnstile)
+	s.pending = g.Pool.AwaitTurnstile()
 }
 
 // openGate lets the turnstile go.
@@ -1100,12 +1072,12 @@ func (g *Governor) openGate(s *governing) {
 
 // arrived takes the turnstile the governor waited for: it keeps it while the
 // last decision holds the next unit back, and lets it go at once otherwise.
-func (g *Governor) arrived(s *governing, r lockResult) {
-	if r.err != nil {
-		g.failed(s, "gate", "cannot hold the seats' turnstile", r.err)
+func (g *Governor) arrived(s *governing, r seats.Locked) {
+	if r.Err != nil {
+		g.failed(s, "gate", "cannot hold the seats' turnstile", r.Err)
 		return
 	}
-	s.gate = r.f
+	s.gate = r.File
 	if s.last.Admit || s.last.Limits == OffLimits {
 		g.openGate(s)
 	}
@@ -1182,7 +1154,7 @@ func (g *Governor) release(s *governing) {
 	g.openGate(s)
 	g.withhold(s, 0)
 	if s.pending != nil {
-		dropOnArrival(s.pending)
+		seats.DropOnArrival(s.pending)
 	}
 }
 

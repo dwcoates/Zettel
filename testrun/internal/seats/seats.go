@@ -83,10 +83,10 @@ func (p Pool) Take(cut <-chan struct{}, waiting func(held int)) (*os.File, int, 
 	taker := processWaits.join(p)
 	select {
 	case w := <-taker:
-		if w.err != nil {
-			return nil, 0, w.err
+		if w.Err != nil {
+			return nil, 0, w.Err
 		}
-		return w.f, w.i, nil
+		return w.File, w.Seat, nil
 	case <-cut:
 		processWaits.leave(p, taker)
 		// Whatever was won or failed just before the cut is already in taker.
@@ -95,45 +95,39 @@ func (p Pool) Take(cut <-chan struct{}, waiting func(held int)) (*os.File, int, 
 	}
 }
 
-// awaitSeat holds seat i, waiting on the kernel's lock for its holder to let go.
-func (p Pool) awaitSeat(i int) (*os.File, error) {
-	f, err := p.Open(i)
-	if err != nil {
-		return nil, err
-	}
-	if err := syscall.Flock(int(f.Fd()), syscall.LOCK_EX); err != nil {
-		return nil, errors.Join(fmt.Errorf("lock the %s seat %s: %w", p.What, p.Path(i), err), f.Close())
-	}
-	return f, nil
-}
-
 // ErrCut is a seat wait that ended because its run was cut.
 var ErrCut = errors.New("the run was cut while it waited")
 
-// won is what one wait for a lock answered: the locked file and which seat it
-// is, or the failure.
-type won struct {
-	f   *os.File
-	i   int
-	err error
+// Locked is what one wait for a lock answered: the locked file, and which seat
+// it is when it is a seat's, or the failure.
+type Locked struct {
+	File *os.File
+	Seat int
+	Err  error
 }
 
-// giveBack lets go of what was won, if anything was. Closing the file drops the
+// letGo lets go of what was locked, if anything was. Closing the file drops the
 // lock whatever it answers.
-func (w won) giveBack() {
-	if w.f != nil {
-		_ = w.f.Close()
+func (l Locked) letGo() {
+	if l.File != nil {
+		_ = l.File.Close()
 	}
+}
+
+// DropOnArrival lets the lock of a wait its waiter gave up go the moment it
+// comes. One that fails instead is nobody's any more.
+func DropOnArrival(got <-chan Locked) {
+	go func() { (<-got).letGo() }()
 }
 
 // afterCut ends a wait the cut ended: it answers ErrCut, joined with the wait's
 // own failure if that is already in got, gives back the lock that is, and says
 // whether either was.
-func (p Pool) afterCut(got <-chan won) (bool, error) {
+func (p Pool) afterCut(got <-chan Locked) (bool, error) {
 	select {
 	case w := <-got:
-		w.giveBack()
-		return true, errors.Join(p.cutShort(), w.err)
+		w.letGo()
+		return true, errors.Join(p.cutShort(), w.Err)
 	default:
 		return false, p.cutShort()
 	}
@@ -183,42 +177,104 @@ func (p Pool) lanePath(rank int) string {
 	return filepath.Join(p.Dir, fmt.Sprintf("%s.lane-%d", p.Prefix, rank))
 }
 
-// lock opens path and flocks it with how, answering the open file, whose
-// close drops the lock. With LOCK_NB, a lock held elsewhere answers
-// syscall.EWOULDBLOCK and no file.
-func (p Pool) lock(path string, how int) (*os.File, error) {
+// openLock opens path, creating it as needed, without locking it.
+func (p Pool) openLock(path string) (*os.File, error) {
 	f, err := os.OpenFile(path, os.O_CREATE|os.O_RDWR, 0o644)
 	if err != nil {
 		return nil, fmt.Errorf("open the %s seats' lock %s: %w", p.What, path, err)
 	}
-	if err := syscall.Flock(int(f.Fd()), how); err != nil {
-		closeErr := f.Close()
-		if errors.Is(err, syscall.EWOULDBLOCK) && closeErr == nil {
-			return nil, err
-		}
-		return nil, errors.Join(fmt.Errorf("lock the %s seats' lock %s: %w", p.What, path, err), closeErr)
+	return f, nil
+}
+
+// flock locks f with how, and closes it if it cannot: its close is what drops
+// the lock. With LOCK_NB, a lock held elsewhere answers syscall.EWOULDBLOCK.
+func (p Pool) flock(f *os.File, how int) error {
+	err := syscall.Flock(int(f.Fd()), how)
+	if err == nil {
+		return nil
+	}
+	closeErr := f.Close()
+	if errors.Is(err, syscall.EWOULDBLOCK) && closeErr == nil {
+		return err
+	}
+	return errors.Join(fmt.Errorf("lock the %s seats' lock %s: %w", p.What, f.Name(), err), closeErr)
+}
+
+// lock opens path and flocks it with how, answering the open file, whose
+// close drops the lock.
+func (p Pool) lock(path string, how int) (*os.File, error) {
+	f, err := p.openLock(path)
+	if err != nil {
+		return nil, err
+	}
+	if err := p.flock(f, how); err != nil {
+		return nil, err
 	}
 	return f, nil
 }
 
+// await opens path now, and hands over its lock, or the failure, on the channel
+// it answers, once the kernel grants it.
+//
+// WHAT A WAIT LEAVES BEHIND ONLY CLOSES A FILE. A flock that waits cannot be
+// interrupted, so a waiter that stops waiting leaves the goroutine blocked in it
+// behind. Every wait of the pool therefore opens its file before it starts one:
+// opened there, the file, and its directory, could be made after the waiter was
+// done with both (2026-12-24: a governor stopped before its wait had begun made
+// its lock file in a directory a test was removing).
+func (p Pool) await(path string, how int) <-chan Locked {
+	f, err := p.openLock(path)
+	if err != nil {
+		got := make(chan Locked, 1)
+		got <- Locked{Err: err}
+		return got
+	}
+	return p.awaitFile(f, how)
+}
+
+// awaitFile is await of a lock file already open, which it closes when the lock
+// cannot be had.
+func (p Pool) awaitFile(f *os.File, how int) <-chan Locked {
+	got := make(chan Locked, 1)
+	go func() {
+		if err := p.flock(f, how); err != nil {
+			got <- Locked{Err: err}
+			return
+		}
+		got <- Locked{File: f}
+	}()
+	return got
+}
+
+// awaitMade is await of path's exclusive lock, making the pool's directory
+// first.
+func (p Pool) awaitMade(path string) <-chan Locked {
+	if err := os.MkdirAll(p.Dir, 0o755); err != nil {
+		got := make(chan Locked, 1)
+		got <- Locked{Err: fmt.Errorf("make the %s seats directory: %w", p.What, err)}
+		return got
+	}
+	return p.await(path, syscall.LOCK_EX)
+}
+
 // lockUntilCut locks path exclusively, waiting on the kernel's lock until it
 // has it or cut closes, which answers ErrCut, joined with the wait's own
-// failure if it has failed by then. A lock the abandoned wait wins later is let
-// go at once, and one it fails to take later is nobody's any more.
+// failure if it has failed by then.
 func (p Pool) lockUntilCut(cut <-chan struct{}, path string) (*os.File, error) {
-	got := make(chan won, 1)
-	go func() {
-		f, err := p.lock(path, syscall.LOCK_EX)
-		got <- won{f: f, err: err}
-	}()
+	return p.untilCut(cut, p.await(path, syscall.LOCK_EX))
+}
+
+// untilCut answers what the wait got answers, or ErrCut once cut closes; a lock
+// that comes later is let go at once.
+func (p Pool) untilCut(cut <-chan struct{}, got <-chan Locked) (*os.File, error) {
 	select {
-	case w := <-got:
-		return w.f, w.err
+	case l := <-got:
+		return l.File, l.Err
 	case <-cut:
 	}
 	answered, err := p.afterCut(got)
 	if !answered {
-		go func() { (<-got).giveBack() }()
+		DropOnArrival(got)
 	}
 	return nil, err
 }
@@ -304,7 +360,7 @@ func (p Pool) TakeN(cut <-chan struct{}, n, rank int, waiting func()) (Held, err
 			return nil, fmt.Errorf("let the %s seats' turnstile go: %w", p.What, err)
 		}
 		wait()
-		if err := untilCut(cut, p, func() error { return p.awaitLaneEmpty(above) }); err != nil {
+		if err := p.awaitLaneEmpty(cut, above); err != nil {
 			return nil, err
 		}
 	}
@@ -328,9 +384,10 @@ func (p Pool) Waiting(rank int) (bool, error) {
 
 // awaitLaneEmpty waits, on the kernel's lock, until no taker waits at rank:
 // every taker that waits holds its rank's lane shared, so an exclusive hold
-// of it is granted only once the last has its seats or gave up.
-func (p Pool) awaitLaneEmpty(rank int) error {
-	empty, err := p.lock(p.lanePath(rank), syscall.LOCK_EX)
+// of it is granted only once the last has its seats or gave up. A cut ends the
+// wait with ErrCut.
+func (p Pool) awaitLaneEmpty(cut <-chan struct{}, rank int) error {
+	empty, err := p.lockUntilCut(cut, p.lanePath(rank))
 	if err != nil {
 		return err
 	}
@@ -390,22 +447,15 @@ func (p Pool) TryTurnstile() (*os.File, error) {
 	return f, err
 }
 
-// Turnstile holds the pool's turnstile, waiting for a gather under way to end.
-func (p Pool) Turnstile() (*os.File, error) {
-	if err := os.MkdirAll(p.Dir, 0o755); err != nil {
-		return nil, fmt.Errorf("make the %s seats directory: %w", p.What, err)
-	}
-	return p.lock(p.turnstilePath(), syscall.LOCK_EX)
+// AwaitTurnstile waits for the pool's turnstile, for a gather under way to end.
+func (p Pool) AwaitTurnstile() <-chan Locked {
+	return p.awaitMade(p.turnstilePath())
 }
 
-// Exclusive holds the lock <Dir>/<Prefix>.<name>, waiting for any other
-// holder: a role one process on the host plays at a time, handed to the next
-// waiter when its holder exits.
-func (p Pool) Exclusive(name string) (*os.File, error) {
-	if err := os.MkdirAll(p.Dir, 0o755); err != nil {
-		return nil, fmt.Errorf("make the %s seats directory: %w", p.What, err)
-	}
-	return p.lock(filepath.Join(p.Dir, p.Prefix+"."+name), syscall.LOCK_EX)
+// AwaitExclusive waits for the lock <Dir>/<Prefix>.<name>: a role one process on
+// the host plays at a time, handed to the next waiter when its holder exits.
+func (p Pool) AwaitExclusive(name string) <-chan Locked {
+	return p.awaitMade(filepath.Join(p.Dir, p.Prefix+"."+name))
 }
 
 // Held reports whether seat i is held right now, by any taker on the host. It

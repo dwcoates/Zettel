@@ -273,9 +273,9 @@ func TestATakerLeavesTheLineOnlyWhileNobodyReadsIt(t *testing.T) {
 	// Arrange: the turnstile is held, as a reader holds it.
 	p := Pool{Dir: t.TempDir(), Prefix: "ram", N: 1, What: "test"}
 	line := inLine(t, p, runA)
-	turnstile, err := p.Turnstile()
-	if err != nil {
-		t.Fatal(err)
+	turnstile, err := p.TryTurnstile()
+	if err != nil || turnstile == nil {
+		t.Fatalf("the turnstile is %v (%v); want it held", turnstile, err)
 	}
 
 	// Act

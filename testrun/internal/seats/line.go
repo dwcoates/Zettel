@@ -144,14 +144,18 @@ func (p Pool) awaitHead(t *ticket, a Admission) error {
 		if err != nil {
 			return errors.Join(err, head.Close())
 		}
-		if err := untilCut(a.Cut, p, func() error { return awaitTicket(head) }); err != nil {
-			return err
+		moved, err := p.untilCut(a.Cut, p.awaitFile(head, syscall.LOCK_SH))
+		if err != nil {
+			return fmt.Errorf("wait for ticket %s: %w", head.Name(), err)
+		}
+		if err := moved.Close(); err != nil {
+			return fmt.Errorf("close ticket %s: %w", moved.Name(), err)
 		}
 	}
 }
 
 // ticketsBefore answers how many held tickets of rank's line stand before n, and
-// the head of them, open and not locked, for awaitTicket.
+// the head of them, open and not locked, for awaitHead to wait on.
 func (p Pool) ticketsBefore(rank, n int) (*os.File, int, error) {
 	turnstile, err := p.lock(p.turnstilePath(), syscall.LOCK_EX)
 	if err != nil {
@@ -175,14 +179,6 @@ func (p Pool) ticketsBefore(rank, n int) (*os.File, int, error) {
 		return nil, 0, err
 	}
 	return head, before, nil
-}
-
-// awaitTicket blocks until the ticket open as f is let go, and closes f.
-func awaitTicket(f *os.File) error {
-	if err := syscall.Flock(int(f.Fd()), syscall.LOCK_SH); err != nil {
-		return errors.Join(fmt.Errorf("wait for ticket %s: %w", f.Name(), err), f.Close())
-	}
-	return f.Close()
 }
 
 // LeaveError is a line a taker could not leave cleanly. A taker that was cut

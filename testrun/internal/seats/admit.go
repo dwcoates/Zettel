@@ -276,22 +276,16 @@ func (p Pool) admitNext(a Admission) (*Seat, error) {
 			return nil, err
 		}
 		// A CUT RUN STOPS WAITING (seats.ErrCut), whichever wait it is in.
-		if err := untilCut(a.Cut, p, func() error {
-			switch wait.Why {
-			case Outranked:
-				if err := p.awaitLaneEmpty(above); err != nil {
-					return err
-				}
-			case Full, Refused:
-				// A FULL TAKER RECHECKS TOO. A seat let go may be retaken by a
-				// smaller holder before this taker's hold of its watch is
-				// granted: there is room then, and the watch still blocks.
-				if err := w.untilLetGo(wait.at, a.Recheck()); err != nil {
-					return err
-				}
-			}
-			return nil
-		}); err != nil {
+		switch wait.Why {
+		case Outranked:
+			err = p.awaitLaneEmpty(a.Cut, above)
+		case Full, Refused:
+			// A FULL TAKER RECHECKS TOO. A seat let go may be retaken by a
+			// smaller holder before this taker's hold of its watch is
+			// granted: there is room then, and the watch still blocks.
+			err = w.untilLetGo(a.Cut, wait.at, a.Recheck())
+		}
+		if err != nil {
 			return nil, err
 		}
 	}
@@ -470,18 +464,20 @@ type watcher struct {
 }
 
 // untilLetGo returns once any of the seats held is let go (or its holder
-// dies), or recheck fires (a nil recheck never does). A seat already watched
-// from an earlier wait keeps its one goroutine.
-func (w *watcher) untilLetGo(held []int, recheck <-chan time.Time) error {
+// dies), or recheck fires (a nil recheck never does), or with ErrCut once cut
+// closes. A seat already watched from an earlier wait keeps its one goroutine.
+func (w *watcher) untilLetGo(cut <-chan struct{}, held []int, recheck <-chan time.Time) error {
 	for _, i := range held {
 		if w.watching[i] {
 			continue
 		}
 		w.watching[i] = true
+		watch := w.p.await(w.p.watchPath(i), syscall.LOCK_SH)
 		go func() {
-			f, err := w.p.lock(w.p.watchPath(i), syscall.LOCK_SH)
+			got := <-watch
+			err := got.Err
 			if err == nil {
-				err = f.Close()
+				err = got.File.Close()
 			}
 			// woke holds one slot per seat, and a seat has one goroutine at a
 			// time, so the send never blocks, even after Admit has returned.
@@ -495,20 +491,8 @@ func (w *watcher) untilLetGo(held []int, recheck <-chan time.Time) error {
 			return fmt.Errorf("watch the %s seat %d: %w", w.p.What, got.i, got.err)
 		}
 	case <-recheck:
+	case <-cut:
+		return w.p.cutShort()
 	}
 	return nil
-}
-
-// untilCut runs wait, one of Admit's waits, answering what it answers, or
-// ErrCut as soon as cut closes. A wait abandoned to a cut runs on until what
-// it waits for comes, and then holds nothing: every lock it takes it lets go.
-func untilCut(cut <-chan struct{}, p Pool, wait func() error) error {
-	done := make(chan error, 1)
-	go func() { done <- wait() }()
-	select {
-	case err := <-done:
-		return err
-	case <-cut:
-		return p.cutShort()
-	}
 }

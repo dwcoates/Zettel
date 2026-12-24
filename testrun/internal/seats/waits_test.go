@@ -23,11 +23,11 @@ func flocking() int {
 
 // waitingTake starts a Take of p and answers, once it waits, where its answer
 // comes.
-func waitingTake(p Pool) <-chan won {
-	waits, done := make(chan struct{}), make(chan won, 1)
+func waitingTake(p Pool) <-chan Locked {
+	waits, done := make(chan struct{}), make(chan Locked, 1)
 	go func() {
 		f, i, err := p.Take(nil, func(int) { close(waits) })
-		done <- won{f: f, i: i, err: err}
+		done <- Locked{File: f, Seat: i, Err: err}
 	}()
 	<-waits
 	return done
@@ -49,10 +49,10 @@ func TestWaitsInTurnLeaveOneBlockedGoroutinePerSeat(t *testing.T) {
 			t.Fatal(err)
 		}
 		got := <-done
-		if got.err != nil || got.i != 2 {
-			t.Fatalf("Take = seat %d, %v; want seat 2, the one let go", got.i, got.err)
+		if got.Err != nil || got.Seat != 2 {
+			t.Fatalf("Take = seat %d, %v; want seat 2, the one let go", got.Seat, got.Err)
 		}
-		mine = got.f
+		mine = got.File
 	}
 	defer mine.Close()
 
@@ -79,21 +79,21 @@ func TestTakesWaitingInOneProcessEachGetASeat(t *testing.T) {
 				t.Fatal(err)
 			}
 			got := <-first
-			if got.err != nil {
-				t.Fatalf("the first Take = %v; want a seat", got.err)
+			if got.Err != nil {
+				t.Fatalf("the first Take = %v; want a seat", got.Err)
 			}
 			if seats == 1 {
-				others = append(others, got.f)
+				others = append(others, got.File)
 			} else {
-				defer got.f.Close()
+				defer got.File.Close()
 			}
 			if err := others[1].Close(); err != nil {
 				t.Fatal(err)
 			}
-			if got := <-second; got.err != nil {
-				t.Fatalf("the second Take = %v; want a seat", got.err)
+			if got := <-second; got.Err != nil {
+				t.Fatalf("the second Take = %v; want a seat", got.Err)
 			} else {
-				got.f.Close()
+				got.File.Close()
 			}
 		})
 	}
@@ -113,10 +113,10 @@ func TestACutTakeLosesNoSeatForTheOneBehindIt(t *testing.T) {
 
 	// Assert
 	got := <-second
-	if got.err != nil {
-		t.Fatalf("the Take behind the cut one = %v; want the seat", got.err)
+	if got.Err != nil {
+		t.Fatalf("the Take behind the cut one = %v; want the seat", got.Err)
 	}
-	got.f.Close()
+	got.File.Close()
 	if len(first) != 0 {
 		t.Fatal("the cut Take was answered after it left")
 	}
@@ -131,22 +131,22 @@ func TestATakeWaitsAnewOnceTheLastWaitIsOver(t *testing.T) {
 		t.Fatal(err)
 	}
 	first := <-done
-	if first.err != nil {
-		t.Fatal(first.err)
+	if first.Err != nil {
+		t.Fatal(first.Err)
 	}
 
 	// Act
 	done = waitingTake(p)
-	if err := first.f.Close(); err != nil {
+	if err := first.File.Close(); err != nil {
 		t.Fatal(err)
 	}
 	second := <-done
 
 	// Assert
-	if second.err != nil {
-		t.Fatalf("the second wait = %v; want the seat", second.err)
+	if second.Err != nil {
+		t.Fatalf("the second wait = %v; want the seat", second.Err)
 	}
-	second.f.Close()
+	second.File.Close()
 }
 
 func TestTakeAnswersASeatThatFailsWhileItWaits(t *testing.T) {
@@ -190,23 +190,26 @@ func TestAnswer(t *testing.T) {
 			p := Pool{Dir: t.TempDir(), Prefix: "seat", N: 1, What: "test"}
 			pw := &poolWaits{blocked: map[int]bool{0: true}}
 			w := &waits{pools: map[Pool]*poolWaits{p: pw}}
-			var takers []chan won
+			var takers []chan Locked
 			for range tc.takers {
-				takers = append(takers, make(chan won, 1))
+				takers = append(takers, make(chan Locked, 1))
 			}
 			pw.takers = append(pw.takers, takers...)
-			got := won{err: refused}
+			got := Locked{Err: refused}
 			if !tc.fails {
-				got = won{f: hold(t, p, 0)}
-				defer got.f.Close()
+				got = Locked{File: hold(t, p, 0)}
+				defer got.File.Close()
 			}
 
 			// Act
-			more := w.answer(p, got)
+			next := w.answer(p, got)
 
 			// Assert
-			if more != tc.wantMore {
-				t.Fatalf("answer = %v, want %v", more, tc.wantMore)
+			if (next != nil) != tc.wantMore {
+				t.Fatalf("answer = %v; want the seat's file to wait on again: %v", next, tc.wantMore)
+			}
+			if next != nil {
+				defer next.Close()
 			}
 			for i, taker := range takers {
 				if answered := len(taker) == 1; answered != (i < tc.wantAnswered) {
@@ -220,5 +223,32 @@ func TestAnswer(t *testing.T) {
 				t.Fatalf("the seat is free = %v, want %v", !wantFree, wantFree)
 			}
 		})
+	}
+}
+
+func TestAnswerEndsEveryWaitWhenTheSeatCannotBeOpenedAgain(t *testing.T) {
+	// Arrange: the seat goes to the first of two Takes, and its file has given
+	// way to a directory.
+	p := Pool{Dir: t.TempDir(), Prefix: "seat", N: 1, What: "test"}
+	first, second := make(chan Locked, 1), make(chan Locked, 1)
+	w := &waits{pools: map[Pool]*poolWaits{p: {takers: []chan Locked{first, second}, blocked: map[int]bool{0: true}}}}
+	got := Locked{File: hold(t, p, 0)}
+	defer got.File.Close()
+	if err := errors.Join(os.Remove(p.Path(0)), os.Mkdir(p.Path(0), 0o755)); err != nil {
+		t.Fatal(err)
+	}
+
+	// Act
+	next := w.answer(p, got)
+
+	// Assert
+	if next != nil || len(w.pools) != 0 {
+		t.Fatalf("answer = %v with %d pools watched; want the watch over", next, len(w.pools))
+	}
+	if l := <-first; l.Err != nil {
+		t.Fatalf("the first Take = %v; want the seat", l.Err)
+	}
+	if l := <-second; l.Err == nil || !strings.Contains(l.Err.Error(), "open the test seat") {
+		t.Fatalf("the second Take = %v; want the seat's failure", l.Err)
 	}
 }
