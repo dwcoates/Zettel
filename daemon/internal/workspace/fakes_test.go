@@ -3833,6 +3833,10 @@ func (b *fakeBanners) Raise(ws ids.WorkspaceID, kind, text string) {
 
 // fakeSessions is a Sessions fleet.
 type fakeSessions struct {
+	// elders names the older live daemon serving each workspace, and elderErr
+	// answers every ServedByElder.
+	elders   map[ids.WorkspaceID]ids.InstanceID
+	elderErr error
 	// autoCompactionSwitches is every SwitchAutoCompaction asked, in order.
 	autoCompactionSwitches []autoCompactionCall
 	// fences is every FenceStarts and its release, in order; onFence runs as

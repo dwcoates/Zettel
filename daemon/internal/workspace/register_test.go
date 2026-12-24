@@ -48,6 +48,65 @@ func TestRegisterRefusesADirectoryThatIsNotAWorktree(t *testing.T) {
 	asRefusal(t, err, ArmNotAWorktree)
 }
 
+func TestRegisterClaimsNoServingOfAWorkspaceAnOlderDaemonStillServes(t *testing.T) {
+	cases := []struct {
+		name  string
+		elder ids.InstanceID
+		// claims is how many more claims the second registration makes.
+		claims int
+	}{
+		{name: "an older daemon serves it", elder: "daemon-elder"},
+		{name: "no older daemon serves it", claims: 1},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			// Arrange.
+			f := newFixture(t)
+			dir := worktreeDir(t)
+			record, err := f.verbs.Register(context.Background(), dir, wsm.RegisterFacts{})
+			if err != nil {
+				t.Fatalf("Register: %v", err)
+			}
+			f.fleet.elders = map[ids.WorkspaceID]ids.InstanceID{record.ID: tc.elder}
+			claimed := len(f.db.claims)
+
+			// Act.
+			again, err := f.verbs.Register(context.Background(), dir, wsm.RegisterFacts{})
+
+			// Assert.
+			if err != nil || again.ID != record.ID {
+				t.Fatalf("Register = (%v, %v), want the same workspace admitted", again.ID, err)
+			}
+			if made := len(f.db.claims) - claimed; made != tc.claims {
+				t.Fatalf("claims made = %d, want %d", made, tc.claims)
+			}
+		})
+	}
+}
+
+func TestRegisterFailsWhenItCannotReadWhetherAnOlderDaemonServesTheWorkspace(t *testing.T) {
+	// Arrange.
+	f := newFixture(t)
+	f.fleet.elderErr = errors.New("the serving row could not be read")
+
+	// Act.
+	_, err := f.verbs.Register(context.Background(), worktreeDir(t), wsm.RegisterFacts{})
+
+	// Assert.
+	if !errors.Is(err, f.fleet.elderErr) {
+		t.Fatalf("Register = %v, want the failed read", err)
+	}
+	if len(f.db.claims) != 0 {
+		t.Fatalf("claims = %v, want none on a standing nobody could read", f.db.claims)
+	}
+	logged := dlog.FilterRecords(f.log.logger.Records(), dlog.RecordQuery{Level: "error", Operation: opRegister, Match: func(r dlog.Record) bool {
+		return r.Context["cause"] == f.fleet.elderErr.Error()
+	}})
+	if len(logged) != 1 {
+		t.Fatalf("error records = %+v, want the one naming the failed read", logged)
+	}
+}
+
 func TestRegisterIsIdempotentByDirectory(t *testing.T) {
 	// Arrange.
 	f := newFixture(t)
