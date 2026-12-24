@@ -9243,12 +9243,18 @@ describe("the session-started record", () => {
   });
 
   it("charges the vendor's time and the settling to their own steps", async () => {
-    // Arrange: a clock only the vendor and its status reads move.
+    // Arrange: a clock only the vendor's opening, its first answer and its
+    // status reads move.
     let now = 1_000_100;
     const h = harness({
       clock: () => now,
       onQueryCreated: (query) => {
         now += 100;
+        const models = query.supportedModels.bind(query);
+        query.supportedModels = async () => {
+          now += 1_000;
+          return models();
+        };
         query.mcpServerStatus = async () => {
           now += 7;
           return [];
@@ -9260,16 +9266,12 @@ describe("the session-started record", () => {
 
     // Act.
     const pending = h.engine.startSession(resumeRequest("resume-1"));
-    const opened = await untilQuery(h, 0);
-    now += 1_000;
-    opened.query.emit(initMessage({ sessionId: "resume-1" }));
+    (await untilQuery(h, 0)).query.emit(initMessage({ sessionId: "resume-1" }));
     await pending;
 
     // Assert: the status is read once to settle and once to push.
     const context = logRecordsSince(mark).find((entry) => entry.message === "session started")?.context ?? {};
-    expect([context["repair_ms"], Number(context["vendor_open_ms"]) + Number(context["vendor_live_ms"]), context["mcp_status_ms"], context["title_ms"]]).toEqual([
-      0, 1_100, 14, 0,
-    ]);
+    expect(["repair", "vendor_open", "vendor_live", "mcp_status", "title"].map((step) => context[`${step}_ms`])).toEqual([0, 100, 1_000, 14, 0]);
   });
 
   it("states the landing and standing the system prompt was composed for", async () => {
