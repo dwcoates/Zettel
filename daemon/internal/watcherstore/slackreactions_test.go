@@ -166,9 +166,9 @@ func TestATriggerFiresOnceAndTheBaselineCountsAsFired(t *testing.T) {
 	}
 
 	// Act
-	standingFired, err1 := s.MarkSlackReactionFired(context.Background(), standing, instant.Add(time.Minute))
-	first, err2 := s.MarkSlackReactionFired(context.Background(), fresh, instant.Add(time.Minute))
-	second, err3 := s.MarkSlackReactionFired(context.Background(), fresh, instant.Add(2*time.Minute))
+	standingFired, err1 := s.MarkSlackReactionFired(context.Background(), standing, ackIntake(standing), instant.Add(time.Minute))
+	first, err2 := s.MarkSlackReactionFired(context.Background(), fresh, ackIntake(fresh), instant.Add(time.Minute))
+	second, err3 := s.MarkSlackReactionFired(context.Background(), fresh, ackIntake(fresh), instant.Add(2*time.Minute))
 
 	// Assert
 	if err1 != nil || err2 != nil || err3 != nil {
@@ -198,5 +198,77 @@ func TestRecordingASearchSetsWhereTheNextReadsOn(t *testing.T) {
 	got, readErr := s.SlackReactionSettings(context.Background())
 	if err != nil || readErr != nil || got.SearchedThrough == nil || !got.SearchedThrough.Equal(later) {
 		t.Fatalf("SearchedThrough = %v (%v, %v), want %v", got.SearchedThrough, err, readErr, later)
+	}
+}
+
+// ackIntake is the intake T is owed.
+func ackIntake(t SlackReactionTrigger) SlackReactionIntake {
+	return SlackReactionIntake{DispatchID: t.DispatchID, RepoID: "r1", Name: "slack-intake-" + t.TS, Brief: "slack-reaction-intake", Values: map[string]string{"link": "L"}}
+}
+
+func TestAFiredTriggerIsOwedItsIntakeUntilSettled(t *testing.T) {
+	// Arrange
+	s, _ := testStore(t)
+	ctx := context.Background()
+	first := SlackReactionTrigger{DispatchID: "bbbb", Channel: "C1", TS: "1.1", Emoji: "agent-ack"}
+	second := SlackReactionTrigger{DispatchID: "aaaa", Channel: "C1", TS: "1.2", Emoji: "agent-ack"}
+
+	// Act
+	before, err1 := s.SlackReactionFired(ctx, first.DispatchID)
+	_, err2 := s.MarkSlackReactionFired(ctx, first, ackIntake(first), instant)
+	_, err3 := s.MarkSlackReactionFired(ctx, second, ackIntake(second), instant.Add(time.Minute))
+	owed, err4 := s.OwedSlackReactionIntakes(ctx)
+	err5 := s.SettleSlackReactionIntake(ctx, first.DispatchID)
+	left, err6 := s.OwedSlackReactionIntakes(ctx)
+	after, err7 := s.SlackReactionFired(ctx, first.DispatchID)
+
+	// Assert
+	if err := errors.Join(err1, err2, err3, err4, err5, err6, err7); err != nil {
+		t.Fatal(err)
+	}
+	if !reflect.DeepEqual(owed, []SlackReactionIntake{ackIntake(first), ackIntake(second)}) || !reflect.DeepEqual(left, owed[1:]) {
+		t.Fatalf("owed %+v, then %+v; want both, longest owed first, then the second", owed, left)
+	}
+	if before || !after {
+		t.Fatalf("fired %v before the mark and %v after its intake settled", before, after)
+	}
+}
+
+func TestAMarkWhoseIntakeCannotBeOwedRecordsNothing(t *testing.T) {
+	// Arrange
+	s, _ := testStore(t)
+	trigger := SlackReactionTrigger{DispatchID: "aaaa", Channel: "C1", TS: "1.1", Emoji: "agent-ack"}
+	corrupt(t, s, `DROP TABLE main.slack_reaction_intakes_owed`)
+
+	// Act
+	_, err := s.MarkSlackReactionFired(context.Background(), trigger, ackIntake(trigger), instant)
+
+	// Assert
+	fired, readErr := s.SlackReactionFired(context.Background(), trigger.DispatchID)
+	if err == nil || readErr != nil || fired {
+		t.Fatalf("mark = %v; fired %v, %v; want a failure that marks nothing", err, fired, readErr)
+	}
+}
+
+func TestAnOwedIntakesFailingStretchBeginsOnce(t *testing.T) {
+	// Arrange
+	s, _ := testStore(t)
+	ctx := context.Background()
+	trigger := SlackReactionTrigger{DispatchID: "aaaa", Channel: "C1", TS: "1.1", Emoji: "agent-ack"}
+	if _, err := s.MarkSlackReactionFired(ctx, trigger, ackIntake(trigger), instant); err != nil {
+		t.Fatal(err)
+	}
+
+	// Act
+	began, err1 := s.RecordSlackReactionIntakeFailure(ctx, trigger.DispatchID, instant.Add(time.Minute))
+	again, err2 := s.RecordSlackReactionIntakeFailure(ctx, trigger.DispatchID, instant.Add(2*time.Minute))
+
+	// Assert
+	owed, err3 := s.OwedSlackReactionIntakes(ctx)
+	if err := errors.Join(err1, err2, err3); err != nil {
+		t.Fatal(err)
+	}
+	if !began || again || owed[0].FailingSince == nil || !owed[0].FailingSince.Equal(instant.Add(time.Minute)) {
+		t.Fatalf("began %v, again %v, owed %+v", began, again, owed)
 	}
 }

@@ -10,6 +10,8 @@ import (
 
 	"google.golang.org/protobuf/proto"
 
+	watcherv1 "zettel/proto/watcher/v1"
+
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/prwatch"
 	"zettel/daemon/internal/slackwatch"
@@ -127,13 +129,41 @@ func TestCreateSlackIntakeAsksUnderAnIDOfItsName(t *testing.T) {
 	}
 }
 
+// deadlineHost records how long each asking for an intake is given.
+type deadlineHost struct {
+	watcherhost.Host
+	given time.Duration
+}
+
+func (h *deadlineHost) CreateIntake(ctx context.Context, req *watcherv1.CreateIntakeRequest) (*watcherv1.CreateIntakeResponse, error) {
+	if at, ok := ctx.Deadline(); ok {
+		h.given = time.Until(at)
+	}
+	return h.Host.CreateIntake(ctx, req)
+}
+
+func TestCreateSlackIntakeIsGivenACreatesOwnBound(t *testing.T) {
+	// Arrange
+	r, inner, _ := reports()
+	host := &deadlineHost{Host: inner}
+	r.host = host
+
+	// Act
+	err := r.CreateSlackIntake(context.Background(), slackwatch.IntakeRequest{Name: "ack-1", RepoID: "r1", Brief: "slack-intake"})
+
+	// Assert: more than any other report's bound, and never unbounded.
+	if err != nil || host.given <= reportBound || host.given > intakeBound {
+		t.Fatalf("CreateSlackIntake = %v, given %v; want up to %v", err, host.given, intakeBound)
+	}
+}
+
 func TestCreateSlackIntakeFailures(t *testing.T) {
 	tests := []struct {
 		name    string
 		arrange func(h *watcherhosttest.Host)
 		want    error
 	}{
-		{name: "an unknown repository", arrange: func(h *watcherhosttest.Host) { h.UnknownRepository = true }, want: errUnknownRepository},
+		{name: "an unknown repository", arrange: func(h *watcherhosttest.Host) { h.UnknownRepository = true }, want: slackwatch.ErrUnknownRepository},
 		{name: "a daemon that does not answer", arrange: func(h *watcherhosttest.Host) { h.IntakeErr = errors.New("down") }},
 	}
 	for _, tt := range tests {

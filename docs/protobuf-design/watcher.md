@@ -263,7 +263,11 @@ resolved inputs and each response mirroring the public response:
 
 - Every durable effect is recorded before it is made, as before: a notice is
   owed before it is submitted, a post is reserved before it is posted, a
-  trigger is marked fired before its intake is asked for.
+  trigger is marked fired, and its intake owed, in one transaction before the
+  intake is asked for.
+- An owed intake is asked for, under one request id, until the daemon answers
+  it: made, or refused because its repository is unknown. A create that times
+  out, or a daemon or Watcher that goes away during one, is asked again.
 - The ordinary start reads its own state: owed notices are delivered again
   under their recorded request ids (so a submission the daemon already
   queued answers its turn), reserved posts are reconciled against the

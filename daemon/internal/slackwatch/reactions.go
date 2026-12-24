@@ -42,7 +42,14 @@ const (
 	// searchPageCap bounds a poll's search to this many pages of 100, so a
 	// busy history cannot spin one poll forever.
 	searchPageCap = 20
+	// IntakeRetryEvery is the gap between askings for an intake still owed: a
+	// cadence, not a bound, the poll's own.
+	IntakeRetryEvery = PollEvery
 )
+
+// ErrUnknownRepository is an intake the daemon refused for good: its
+// repository is not in the registry.
+var ErrUnknownRepository = errors.New("the reaction settings' repository is not in the daemon's registry")
 
 // The briefs a fired binding's intake is composed from (prompts/).
 const (
@@ -71,7 +78,9 @@ type IntakeRequest struct {
 	Values map[string]string
 }
 
-// IntakeCreator creates a fired binding's intake workspace.
+// IntakeCreator creates a fired binding's intake workspace. A request
+// repeated under one name answers the workspace the first one made; a
+// repository the daemon does not know is ErrUnknownRepository.
 type IntakeCreator interface {
 	CreateSlackIntake(ctx context.Context, req IntakeRequest) error
 }
@@ -249,13 +258,21 @@ func slackTime(ts string) (time.Time, bool) {
 	return time.Unix(s, us*1000), true
 }
 
-// fire creates B's intake for the message at TS in CHANNEL, once ever: the
-// trigger's link is resolved first (a failure leaves it unmarked, so the next
-// poll retries), then it is recorded fired before the intake is asked for, so
-// a failure after the mark is never fired twice, and is recorded once.
+// fire fires B for the message at TS in CHANNEL, once ever. Its link is
+// resolved and its intake composed first, and a failure of either leaves the
+// trigger unmarked for the next poll; then the trigger is recorded fired and
+// its intake owed, in one transaction, and the asking (runIntakes) is woken.
 func (w *Watcher) fire(ctx context.Context, settings watcherstore.SlackReactionSettings, b watcherstore.SlackReactionBinding, channel, ts, link string, fired *int) {
 	trigger := watcherstore.SlackReactionTrigger{DispatchID: DispatchID(channel, ts, b.Emoji), Channel: channel, TS: ts, Emoji: b.Emoji}
 	fields := dlog.Context{"dispatch_id": trigger.DispatchID, "emoji": b.Emoji, "channel": channel, "ts": ts, "link": link}
+	// Every poll reads the standing triggers again, so one that fired is
+	// dropped before its link is asked for or its intake composed.
+	if stood, err := w.deps.Store.SlackReactionFired(ctx, trigger.DispatchID); err != nil {
+		w.deps.Log.Error(opReactions, "could not read whether a trigger fired already; it is not fired, and the next poll reads it again", dlog.WithCause(fields, err))
+		return
+	} else if stood {
+		return
+	}
 	if link == "" {
 		// Slack's listings name no link for a direct message, so it is asked
 		// for; a failure leaves the trigger unmarked for the next poll.
@@ -267,7 +284,13 @@ func (w *Watcher) fire(ctx context.Context, settings watcherstore.SlackReactionS
 		link = resolved
 		fields["link"] = link
 	}
-	fresh, err := w.deps.Store.MarkSlackReactionFired(ctx, trigger, w.deps.Clock.Now())
+	values, err := w.intakeValues(b, channel, ts, link)
+	if err != nil {
+		w.deps.Log.Error(opReactions, "could not compose a bound emoji's intake directives; it is not fired, and the next poll reads it again", dlog.WithCause(fields, err))
+		return
+	}
+	intake := watcherstore.SlackReactionIntake{DispatchID: trigger.DispatchID, RepoID: settings.RepoID, Name: "slack-intake-" + b.Emoji + "-" + strings.ReplaceAll(ts, ".", "-"), Brief: BriefIntake, Values: values}
+	fresh, err := w.deps.Store.MarkSlackReactionFired(ctx, trigger, intake, w.deps.Clock.Now())
 	if err != nil {
 		w.deps.Log.Error(opReactions, "could not record a trigger as fired; it is not fired, and the next poll reads it again", dlog.WithCause(fields, err))
 		return
@@ -275,18 +298,85 @@ func (w *Watcher) fire(ctx context.Context, settings watcherstore.SlackReactionS
 	if !fresh {
 		return
 	}
-	values, err := w.intakeValues(b, channel, ts, link)
-	if err != nil {
-		w.deps.Log.Error(opReactions, "could not compose a fired binding's intake directives; the trigger is recorded fired and creates nothing", dlog.WithCause(fields, err))
-		return
-	}
-	req := IntakeRequest{RepoID: settings.RepoID, Name: "slack-intake-" + b.Emoji + "-" + strings.ReplaceAll(ts, ".", "-"), Brief: BriefIntake, Values: values}
-	if err := w.deps.Intakes.CreateSlackIntake(ctx, req); err != nil {
-		w.deps.Log.Error(opReactions, "could not create a fired binding's intake workspace; the trigger is recorded fired and creates nothing", dlog.WithCause(dlog.Merge(fields, dlog.Context{"intake": req.Name}), err))
-		return
-	}
 	*fired++
-	w.deps.Log.Info(opReactions, "a bound emoji fired; its intake workspace was created", dlog.Merge(fields, dlog.Context{"intake": req.Name}))
+	w.deps.Log.Info(opReactions, "a bound emoji fired; its intake workspace is owed", dlog.Merge(fields, dlog.Context{"intake": intake.Name}))
+	select {
+	case w.intakeOwed <- struct{}{}:
+	default:
+	}
+}
+
+// runIntakes asks for every owed intake until ctx ends: at once, whenever a
+// trigger fires, and again every IntakeRetryEvery while any is still owed. It
+// runs beside the poll, so a create that takes minutes delays no reading of
+// Slack.
+func (w *Watcher) runIntakes(ctx context.Context) {
+	for {
+		var retry <-chan time.Time
+		if w.AskOwedIntakes(ctx) {
+			retry = w.deps.Clock.After(IntakeRetryEvery)
+		}
+		select {
+		case <-ctx.Done():
+			return
+		case <-w.intakeOwed:
+		case <-retry:
+		}
+	}
+}
+
+// AskOwedIntakes asks the daemon once for every owed intake, and answers
+// whether any is still owed. An intake is owed until the daemon answers it:
+// made, or refused for good (ErrUnknownRepository). Every asking of one
+// intake is the same request, so one whose answer was lost makes no second
+// workspace.
+func (w *Watcher) AskOwedIntakes(ctx context.Context) bool {
+	owed, err := w.deps.Store.OwedSlackReactionIntakes(ctx)
+	if err != nil {
+		if ctx.Err() == nil {
+			w.deps.Log.Error(opReactions, "could not read the owed intakes; they are read again", dlog.WithCause(nil, err))
+		}
+		return true
+	}
+	left := false
+	for _, in := range owed {
+		if ctx.Err() != nil {
+			return true
+		}
+		left = !w.askIntake(ctx, in) || left
+	}
+	return left
+}
+
+// askIntake asks the daemon for IN, and answers whether it is owed no more.
+func (w *Watcher) askIntake(ctx context.Context, in watcherstore.SlackReactionIntake) bool {
+	fields := dlog.Context{"dispatch_id": in.DispatchID, "intake": in.Name, "repo_id": in.RepoID}
+	err := w.deps.Intakes.CreateSlackIntake(ctx, IntakeRequest{RepoID: in.RepoID, Name: in.Name, Brief: in.Brief, Values: in.Values})
+	switch {
+	case err == nil:
+		w.deps.Log.Info(opReactions, "a fired reaction's intake workspace was created", fields)
+	case errors.Is(err, ErrUnknownRepository):
+		w.deps.Log.Error(opReactions, "a fired reaction's repository is not in the daemon's registry; its intake is owed no more and creates nothing", dlog.WithCause(fields, err))
+	case ctx.Err() != nil:
+		w.deps.Log.Info(opReactions, "the Watcher stopped while it asked for a fired reaction's intake; the next one asks again", dlog.WithCause(fields, err))
+		return false
+	default:
+		began, rerr := w.deps.Store.RecordSlackReactionIntakeFailure(ctx, in.DispatchID, w.deps.Clock.Now())
+		switch {
+		case rerr != nil:
+			w.deps.Log.Error(opReactions, "could not create a fired reaction's intake workspace, nor record that asking for it fails; it is still owed and is asked for again", dlog.WithCause(fields, errors.Join(err, rerr)))
+		case began:
+			w.deps.Log.Error(opReactions, "could not create a fired reaction's intake workspace; it is still owed and is asked for again until it is answered", dlog.WithCause(fields, err))
+		default:
+			w.deps.Log.Debug(opReactions, "a fired reaction's intake workspace still cannot be created; it is asked for again", dlog.WithCause(fields, err))
+		}
+		return false
+	}
+	if err := w.deps.Store.SettleSlackReactionIntake(ctx, in.DispatchID); err != nil {
+		w.deps.Log.Error(opReactions, "could not record a fired reaction's intake as answered; it is asked for again, which answers the same workspace", dlog.WithCause(fields, err))
+		return false
+	}
+	return true
 }
 
 // ForkCommand is the create an intake runs to fork itself into B's

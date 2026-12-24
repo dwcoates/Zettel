@@ -903,8 +903,8 @@ func TestTheFirstReactionsReadIsTheBaselineAndFiresNothing(t *testing.T) {
 	r.gns.reacted = []gnsclient.ReactedMessage{reacted("1.1", "agent-ack", "eyes")}
 
 	// Act
-	r.w.PollReactions(context.Background())
-	r.w.PollReactions(context.Background())
+	r.poll()
+	r.poll()
 
 	// Assert
 	if len(r.intakes.got) != 0 {
@@ -917,12 +917,12 @@ func TestAReactionAddedAfterTheBaselineFiresOnce(t *testing.T) {
 	// Arrange
 	r := newRig(t)
 	r.settle(t, ackBinding)
-	r.w.PollReactions(context.Background())
+	r.poll()
 	r.gns.reacted = []gnsclient.ReactedMessage{reacted("1.2", "agent-ack")}
 
 	// Act
-	r.w.PollReactions(context.Background())
-	r.w.PollReactions(context.Background())
+	r.poll()
+	r.poll()
 
 	// Assert
 	if len(r.intakes.got) != 1 {
@@ -938,14 +938,14 @@ func TestADirectMessageReactionWithNoLinkFiresWithTheResolvedLink(t *testing.T) 
 	// Arrange
 	r := newRig(t)
 	r.settle(t, ackBinding)
-	r.w.PollReactions(context.Background())
+	r.poll()
 	dm := reacted("1.2", "agent-ack")
 	dm.Channel, dm.Permalink = "D1", ""
 	r.gns.reacted = []gnsclient.ReactedMessage{dm}
 	r.gns.permalink = "https://acme.slack.com/archives/D1/p12"
 
 	// Act
-	r.w.PollReactions(context.Background())
+	r.poll()
 
 	// Assert
 	if len(r.intakes.got) != 1 || !strings.Contains(r.intakeText(t, r.intakes.got[0]), r.gns.permalink) || !slices.Equal(r.gns.permalinks, []string{"D1:1.2"}) {
@@ -957,16 +957,16 @@ func TestAReactionWhoseLinkCannotBeResolvedIsRecordedAndRetriedNextPoll(t *testi
 	// Arrange
 	r := newRig(t)
 	r.settle(t, ackBinding)
-	r.w.PollReactions(context.Background())
+	r.poll()
 	dm := reacted("1.2", "agent-ack")
 	dm.Channel, dm.Permalink = "D1", ""
 	r.gns.reacted = []gnsclient.ReactedMessage{dm}
 	r.gns.permalinkErr = errBoom
 
 	// Act
-	r.w.PollReactions(context.Background())
+	r.poll()
 	r.gns.permalinkErr, r.gns.permalink = nil, "https://acme.slack.com/archives/D1/p12"
-	r.w.PollReactions(context.Background())
+	r.poll()
 
 	// Assert
 	r.record(t, "error", opReactions, "Slack named no link for a triggering message and its link could not be resolved; it is not fired, and the next poll reads it again")
@@ -979,11 +979,11 @@ func TestAReactionWithALinkNeverCallsTheResolver(t *testing.T) {
 	// Arrange
 	r := newRig(t)
 	r.settle(t, ackBinding)
-	r.w.PollReactions(context.Background())
+	r.poll()
 	r.gns.reacted = []gnsclient.ReactedMessage{reacted("1.2", "agent-ack")}
 
 	// Act
-	r.w.PollReactions(context.Background())
+	r.poll()
 
 	// Assert
 	if len(r.gns.permalinks) != 0 || len(r.intakes.got) != 1 {
@@ -995,7 +995,7 @@ func TestATypedShortcodeInTheWindowFires(t *testing.T) {
 	// Arrange
 	r := newRig(t)
 	r.settle(t, ackBinding)
-	r.w.PollReactions(context.Background())
+	r.poll()
 	recent, old := t0.Add(-time.Minute).Unix(), t0.Add(-time.Hour).Unix()
 	r.gns.pages = []gnsclient.SearchPage{{Pages: 1, Messages: []gnsclient.SearchMessage{
 		{Channel: "C1", TS: strconvTS(recent), Text: "please :agent-ack:", Permalink: "https://x.slack.com/archives/C1/p1"},
@@ -1003,7 +1003,7 @@ func TestATypedShortcodeInTheWindowFires(t *testing.T) {
 	}}}
 
 	// Act
-	r.w.PollReactions(context.Background())
+	r.poll()
 
 	// Assert
 	if len(r.intakes.got) != 1 || !strings.Contains(r.intakeText(t, r.intakes.got[0]), "https://x.slack.com/archives/C1/p1") {
@@ -1050,7 +1050,7 @@ func TestAPollSearchesTheWatchUserByID(t *testing.T) {
 	r.settle(t, ackBinding)
 
 	// Act
-	r.w.PollReactions(context.Background())
+	r.poll()
 
 	// Assert: the poll's query is SearchQuery's, never one spelled apart.
 	if !reflect.DeepEqual(r.gns.queries, []string{SearchQuery("U7HH4U1J4")}) {
@@ -1074,7 +1074,7 @@ func TestACompleteSearchRecordsItsStart(t *testing.T) {
 	r.settle(t, ackBinding)
 
 	// Act
-	r.w.PollReactions(context.Background())
+	r.poll()
 
 	// Assert
 	if got := r.searchedThrough(t); got == nil || !got.Equal(t0) {
@@ -1089,7 +1089,7 @@ func TestAFailedSearchRecordsNothing(t *testing.T) {
 	r.gns.searchErr = errBoom
 
 	// Act
-	r.w.PollReactions(context.Background())
+	r.poll()
 
 	// Assert
 	if got := r.searchedThrough(t); got != nil {
@@ -1111,7 +1111,7 @@ func TestASearchAtItsPageCapRecordsNothing(t *testing.T) {
 	}
 
 	// Act
-	r.w.PollReactions(context.Background())
+	r.poll()
 
 	// Assert
 	if got := r.searchedThrough(t); got != nil || !strings.Contains(r.w.polls.Failure, "cap of 20 pages") {
@@ -1133,7 +1133,7 @@ func TestASearchWhoseStartCannotBeRecordedFails(t *testing.T) {
 	r.w.deps.Store = failingSearchRecord{r.db}
 
 	// Act
-	r.w.PollReactions(context.Background())
+	r.poll()
 
 	// Assert
 	rec := r.record(t, "info", opReactions, "a reaction poll failed in part; the next poll reads again")
@@ -1157,7 +1157,7 @@ func TestTheNextSearchReadsOnFromTheLast(t *testing.T) {
 	}}}
 
 	// Act
-	r.w.PollReactions(context.Background())
+	r.poll()
 
 	// Assert: only the message inside the allowance fires, and its late
 	// indexing is recorded with the lag it shows.
@@ -1171,23 +1171,254 @@ func TestTheNextSearchReadsOnFromTheLast(t *testing.T) {
 	}
 }
 
-func TestAnIntakeThatCannotBeCreatedIsRecordedAndNotFiredAgain(t *testing.T) {
+// fireOne fires one reaction with every asking failing by FAIL, and answers
+// the trigger's dispatch id.
+func (r *rig) fireOne(t *testing.T, fail error) string {
+	t.Helper()
+	r.settle(t, ackBinding)
+	r.poll()
+	r.gns.reacted = []gnsclient.ReactedMessage{reacted("1.2", "agent-ack")}
+	r.intakes.fail = fail
+	r.poll()
+	return DispatchID("C1", "1.2", "agent-ack")
+}
+
+// owed reads the owed intakes back.
+func (r *rig) owed(t *testing.T) []watcherstore.SlackReactionIntake {
+	t.Helper()
+	owed, err := r.db.OwedSlackReactionIntakes(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	return owed
+}
+
+func TestAnIntakeThatCannotBeCreatedStaysOwedUntilItIsAnswered(t *testing.T) {
+	// Arrange
+	r := newRig(t)
+	r.fireOne(t, errBoom)
+	still := r.w.AskOwedIntakes(context.Background())
+	failing := r.owed(t)
+	r.intakes.fail = nil
+
+	// Act
+	left := r.w.AskOwedIntakes(context.Background())
+
+	// Assert: every asking was the same request, and only the first failure is
+	// an error.
+	if !still || left || len(failing) != 1 || failing[0].FailingSince == nil || len(r.owed(t)) != 0 {
+		t.Fatalf("still owed %v then %v; failing %+v, owed after %+v", still, left, failing, r.owed(t))
+	}
+	if len(r.intakes.asked) != 3 || len(r.intakes.got) != 1 || !reflect.DeepEqual(r.intakes.asked[0], r.intakes.asked[2]) {
+		t.Fatalf("asked %+v, made %+v; want one request asked three times and made once", r.intakes.asked, r.intakes.got)
+	}
+	const message = "could not create a fired reaction's intake workspace; it is still owed and is asked for again until it is answered"
+	errored := 0
+	for _, rec := range r.log.Records() {
+		if rec.Level == "error" && rec.Message == message {
+			errored++
+		}
+	}
+	if errored != 1 {
+		t.Fatalf("recorded the failing stretch %d times, want once", errored)
+	}
+	r.record(t, "debug", opReactions, "a fired reaction's intake workspace still cannot be created; it is asked for again")
+	r.record(t, "info", opReactions, "a fired reaction's intake workspace was created")
+}
+
+func TestAWatcherStartedAfterTheMarkAsksForTheOwedIntake(t *testing.T) {
+	// Arrange: the trigger is marked and the Watcher stops before any answer.
+	r := newRig(t)
+	r.settle(t, ackBinding)
+	r.poll()
+	r.gns.reacted = []gnsclient.ReactedMessage{reacted("1.2", "agent-ack")}
+	r.w.PollReactions(context.Background())
+	successor, err := New(r.w.deps)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	// Act
+	left := successor.AskOwedIntakes(context.Background())
+
+	// Assert
+	if left || len(r.intakes.got) != 1 || r.intakes.got[0].Name != "slack-intake-agent-ack-1-2" || r.intakes.got[0].RepoID != r.repo {
+		t.Fatalf("left %v, made %+v; want the owed intake made", left, r.intakes.got)
+	}
+}
+
+func TestAnIntakeOfAnUnknownRepositoryIsOwedNoMore(t *testing.T) {
+	// Arrange
+	r := newRig(t)
+
+	// Act
+	r.fireOne(t, fmt.Errorf("create: %w", ErrUnknownRepository))
+
+	// Assert
+	if owed := r.owed(t); len(owed) != 0 {
+		t.Fatalf("a refused intake is still owed: %+v", owed)
+	}
+	r.record(t, "error", opReactions, "a fired reaction's repository is not in the daemon's registry; its intake is owed no more and creates nothing")
+}
+
+func TestAnAskingCutByTheWatchersStopIsNoFailure(t *testing.T) {
 	// Arrange
 	r := newRig(t)
 	r.settle(t, ackBinding)
-	r.w.PollReactions(context.Background())
+	r.poll()
 	r.gns.reacted = []gnsclient.ReactedMessage{reacted("1.2", "agent-ack")}
-	r.intakes.fail = errBoom
+	r.w.PollReactions(context.Background())
+	ctx, stop := context.WithCancel(context.Background())
+	r.intakes.fail, r.intakes.onAsk = context.Canceled, stop
+
+	// Act
+	left := r.w.AskOwedIntakes(ctx)
+
+	// Assert
+	if owed := r.owed(t); !left || len(owed) != 1 || owed[0].FailingSince != nil {
+		t.Fatalf("left %v, owed %+v; want it owed with no failure recorded", left, owed)
+	}
+	r.record(t, "info", opReactions, "the Watcher stopped while it asked for a fired reaction's intake; the next one asks again")
+}
+
+func TestRunIntakesAsksAgainAfterTheRetryGapWhileAnyIsOwed(t *testing.T) {
+	// Arrange
+	r := newRig(t)
+	r.fireOne(t, errBoom)
+	ctx, cancel := context.WithCancel(context.Background())
+	done := make(chan struct{})
+
+	// Act
+	go func() {
+		defer close(done)
+		r.w.runIntakes(ctx)
+	}()
+	wait := <-r.clock.Asked
+	cancel()
+	<-done
+
+	// Assert
+	if wait != IntakeRetryEvery {
+		t.Fatalf("the next asking waits %v, want %v", wait, IntakeRetryEvery)
+	}
+}
+
+func TestAFiringWakesTheAsking(t *testing.T) {
+	// Arrange
+	r := newRig(t)
+	r.settle(t, ackBinding)
+	r.poll()
+	r.gns.reacted = []gnsclient.ReactedMessage{reacted("1.2", "agent-ack")}
+	asked := make(chan struct{})
+	r.intakes.onAsk = func() { close(asked) }
+	ctx, cancel := context.WithCancel(context.Background())
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		r.w.runIntakes(ctx)
+	}()
 
 	// Act
 	r.w.PollReactions(context.Background())
-	r.intakes.fail = nil
-	r.w.PollReactions(context.Background())
+
+	// Assert: no retry gap was waited, since nothing was owed before.
+	<-asked
+	cancel()
+	<-done
+}
+
+// failingReactionStore is a store whose named calls fail.
+type failingReactionStore struct {
+	Store
+	fired, owed, failure, settle error
+}
+
+func (f failingReactionStore) SlackReactionFired(ctx context.Context, id string) (bool, error) {
+	if f.fired != nil {
+		return false, f.fired
+	}
+	return f.Store.SlackReactionFired(ctx, id)
+}
+
+func (f failingReactionStore) OwedSlackReactionIntakes(ctx context.Context) ([]watcherstore.SlackReactionIntake, error) {
+	if f.owed != nil {
+		return nil, f.owed
+	}
+	return f.Store.OwedSlackReactionIntakes(ctx)
+}
+
+func (f failingReactionStore) RecordSlackReactionIntakeFailure(ctx context.Context, id string, at time.Time) (bool, error) {
+	if f.failure != nil {
+		return false, f.failure
+	}
+	return f.Store.RecordSlackReactionIntakeFailure(ctx, id, at)
+}
+
+func (f failingReactionStore) SettleSlackReactionIntake(ctx context.Context, id string) error {
+	if f.settle != nil {
+		return f.settle
+	}
+	return f.Store.SettleSlackReactionIntake(ctx, id)
+}
+
+func TestAStoreFailureLosesNoReaction(t *testing.T) {
+	tests := []struct {
+		name string
+		// store fails one store call, and fail the asking itself.
+		store   func(s Store) Store
+		fail    error
+		message string
+	}{
+		{name: "the fired ledger cannot be read", store: func(s Store) Store { return failingReactionStore{Store: s, fired: errBoom} },
+			message: "could not read whether a trigger fired already; it is not fired, and the next poll reads it again"},
+		{name: "the owed intakes cannot be read", store: func(s Store) Store { return failingReactionStore{Store: s, owed: errBoom} },
+			message: "could not read the owed intakes; they are read again"},
+		{name: "a failed asking cannot be recorded", store: func(s Store) Store { return failingReactionStore{Store: s, failure: errBoom} }, fail: errBoom,
+			message: "could not create a fired reaction's intake workspace, nor record that asking for it fails; it is still owed and is asked for again"},
+		{name: "an answer cannot be recorded", store: func(s Store) Store { return failingReactionStore{Store: s, settle: errBoom} },
+			message: "could not record a fired reaction's intake as answered; it is asked for again, which answers the same workspace"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange
+			r := newRig(t)
+			r.settle(t, ackBinding)
+			r.poll()
+			r.gns.reacted = []gnsclient.ReactedMessage{reacted("1.2", "agent-ack")}
+			r.w.deps.Store, r.intakes.fail = tt.store(r.db), tt.fail
+
+			// Act
+			r.poll()
+			r.w.deps.Store, r.intakes.fail = r.db, nil
+			r.poll()
+
+			// Assert
+			r.record(t, "error", opReactions, tt.message)
+			if len(r.intakes.got) == 0 || len(r.owed(t)) != 0 {
+				t.Fatalf("made %+v, owed %+v; want the reaction's intake made once the store answers", r.intakes.got, r.owed(t))
+			}
+		})
+	}
+}
+
+func TestATriggerWhoseBriefCannotBeComposedFiresOnceItCan(t *testing.T) {
+	// Arrange
+	r := newRig(t)
+	r.settle(t, ackBinding)
+	r.poll()
+	r.gns.reacted = []gnsclient.ReactedMessage{reacted("1.2", "agent-ack")}
+	r.w.deps.Briefs = func(string, map[string]string) (string, error) { return "", errBoom }
+
+	// Act
+	r.poll()
+	unmade := len(r.intakes.asked)
+	r.w.deps.Briefs = briefs
+	r.poll()
 
 	// Assert
-	r.record(t, "error", opReactions, "could not create a fired binding's intake workspace; the trigger is recorded fired and creates nothing")
-	if len(r.intakes.got) != 0 {
-		t.Fatalf("a failed trigger fired again: %+v", r.intakes.got)
+	r.record(t, "error", opReactions, "could not compose a bound emoji's intake directives; it is not fired, and the next poll reads it again")
+	if unmade != 0 || len(r.intakes.got) != 1 {
+		t.Fatalf("asked %d before the brief composed, made %+v", unmade, r.intakes.got)
 	}
 }
 

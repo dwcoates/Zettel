@@ -88,7 +88,11 @@ type Store interface {
 	SlackThreadPending(ctx context.Context, subscriber ids.WorkspaceID, thread watcherstore.SlackThreadKey) ([]watcherstore.SlackThreadMessage, error)
 	RecordSlackThreadDigest(ctx context.Context, d watcherstore.SlackThreadDigest) error
 	SlackReactionSettings(ctx context.Context) (watcherstore.SlackReactionSettings, error)
-	MarkSlackReactionFired(ctx context.Context, t watcherstore.SlackReactionTrigger, at time.Time) (bool, error)
+	SlackReactionFired(ctx context.Context, dispatchID string) (bool, error)
+	MarkSlackReactionFired(ctx context.Context, t watcherstore.SlackReactionTrigger, intake watcherstore.SlackReactionIntake, at time.Time) (bool, error)
+	OwedSlackReactionIntakes(ctx context.Context) ([]watcherstore.SlackReactionIntake, error)
+	RecordSlackReactionIntakeFailure(ctx context.Context, dispatchID string, at time.Time) (bool, error)
+	SettleSlackReactionIntake(ctx context.Context, dispatchID string) error
 	RecordSlackReactionBaseline(ctx context.Context, standing []watcherstore.SlackReactionTrigger, at time.Time) error
 	RecordSlackReactionSearch(ctx context.Context, at time.Time) error
 }
@@ -144,6 +148,8 @@ type Watcher struct {
 	loginErr error
 	// polls is the reaction initiator's latest poll, for the status.
 	polls PollState
+	// intakeOwed is pinged whenever a trigger fires, waking runIntakes.
+	intakeOwed chan struct{}
 }
 
 // subKey names one subscription.
@@ -167,7 +173,7 @@ func New(deps Deps) (*Watcher, error) {
 		return nil, errors.New("slackwatch: every collaborator is required")
 	}
 	return &Watcher{deps: deps,
-		workers: map[subKey]context.CancelFunc{}, due: map[subKey]time.Time{}, wake: make(chan struct{}, 1)}, nil
+		workers: map[subKey]context.CancelFunc{}, due: map[subKey]time.Time{}, wake: make(chan struct{}, 1), intakeOwed: make(chan struct{}, 1)}, nil
 }
 
 // Run streams every subscribed thread, tells every digest when it is due,
@@ -187,11 +193,16 @@ func (w *Watcher) Run(ctx context.Context) {
 		}
 	}
 	var wg sync.WaitGroup
-	wg.Add(1)
-	// THE INITIATOR'S POLL LOOP STANDS for Run's life, and Run joins it.
+	wg.Add(2)
+	// THE INITIATOR'S POLL LOOP AND ITS ASKING FOR INTAKES STAND for Run's
+	// life, and Run joins them.
 	inflight.Standing(func() {
 		defer wg.Done()
 		w.runReactions(ctx)
+	})
+	inflight.Standing(func() {
+		defer wg.Done()
+		w.runIntakes(ctx)
 	})
 	for {
 		wait, ok := w.untilNextDue()

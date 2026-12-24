@@ -2,7 +2,6 @@ package main
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"sync"
 	"time"
@@ -168,15 +167,21 @@ func (r hostReports) Commented(ws ids.WorkspaceID, author, comment string) {
 	}
 }
 
-// errUnknownRepository is a fired reaction whose repository the daemon's
-// registry no longer holds.
-var errUnknownRepository = errors.New("the reaction settings' repository is not in the daemon's registry")
+// intakeBound bounds one asking for an intake, which makes a worktree and
+// starts a session before it answers. It is the bound of the same create made
+// for a card's question (workspace.DefaultCardQuestionBound), from the same
+// records: 113 creates between 2026-12-21 and 2026-12-24, median 10.7s and
+// slowest 99.1s on an ordinary host, and up to five and a half minutes on a busy
+// one. A shorter bound would undo a healthy create on a busy host at every
+// asking. One that fires leaves the intake owed, and it is asked for again
+// (slackwatch.Watcher.AskOwedIntakes).
+const intakeBound = 12 * time.Minute
 
 // CreateSlackIntake asks the daemon for a fired binding's intake. The
 // request id is the intake's name, unique per trigger, so a request repeated
 // after a restart answers the workspace the first one made.
 func (r hostReports) CreateSlackIntake(ctx context.Context, req slackwatch.IntakeRequest) error {
-	ctx, cancel := clock.System{}.WithTimeout(ctx, reportBound)
+	ctx, cancel := clock.System{}.WithTimeout(ctx, intakeBound)
 	defer cancel()
 	resp, err := r.host.CreateIntake(ctx, &watcherv1.CreateIntakeRequest{Request: watcherhost.RequestID("slack-intake", req.Name),
 		Repository: &watcherv1.Repository{Id: req.RepoID}, Name: req.Name, Brief: req.Brief, Values: req.Values})
@@ -184,7 +189,7 @@ func (r hostReports) CreateSlackIntake(ctx context.Context, req slackwatch.Intak
 		return fmt.Errorf("create the intake %s: %w", req.Name, err)
 	}
 	if resp.GetError() != nil {
-		return fmt.Errorf("create the intake %s: %w", req.Name, errUnknownRepository)
+		return fmt.Errorf("create the intake %s: %w", req.Name, slackwatch.ErrUnknownRepository)
 	}
 	return nil
 }
