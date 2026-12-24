@@ -48,6 +48,9 @@ type heldMutex struct {
 	// pending is the store work the current hold queued (afterUnlock),
 	// touched only by the goroutine holding the mutex.
 	pending []storeStep
+	// placed is the rows the current hold placed in a feed's order, written
+	// as it ends (placed.go), touched only by the goroutine holding the mutex.
+	placed []*placedRow
 	// owner is the resolver the queued work runs for, and queue the one
 	// queue it runs on (storework.go).
 	owner *resolver
@@ -82,8 +85,13 @@ func (m *heldMutex) unlockInDrain() {
 }
 
 // release ends the hold and answers the store work it queued as a batch, nil
-// when it queued none.
+// when it queued none. The rows it placed are recorded while the mutex is
+// still held, so two holds' placements are written in the order they were made.
 func (m *heldMutex) release() *storeBatch {
+	if placed := m.placed; len(placed) > 0 {
+		m.placed = nil
+		m.owner.recordPlaced(placed)
+	}
 	held := m.report.now().Sub(m.taken)
 	by := m.by[0]
 	var batch *storeBatch

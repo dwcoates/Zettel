@@ -125,7 +125,7 @@ func TestARedrawOfAnInterimResponseKeepsTheFlag(t *testing.T) {
 	}
 }
 
-func TestProvingAResponseInterimRecordsTheEdgeAtInfo(t *testing.T) {
+func TestProvingAResponseInterimIsStatedOnThePlacementThatProvedIt(t *testing.T) {
 	// Arrange.
 	h := newHarness(t)
 	h.deliverPrompt("turn-1", "do the thing")
@@ -135,8 +135,8 @@ func TestProvingAResponseInterimRecordsTheEdgeAtInfo(t *testing.T) {
 	h.send(settledRead("read-1"))
 
 	// Assert.
-	if !h.hasRecord("info", "daemon.feed.response_interim") {
-		t.Fatal("proving a response interim recorded no INFO daemon.feed.response_interim")
+	if !h.hasRecordWith("info", opRowPlaced, "proves_interim", h.responseRowID("prose-1")) {
+		t.Fatalf("records = %+v, want the tool call's placement to name the response it proved interim", h.recordsAt("info", opRowPlaced))
 	}
 }
 

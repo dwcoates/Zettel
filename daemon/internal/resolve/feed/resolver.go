@@ -1282,34 +1282,36 @@ func (r *resolver) upsert(s *wsState, at placement, row *frontendv1.FeedRow, dur
 		// the whole account of why any row landed where it did relative to
 		// every other: `how` says whether the key came from the row's entry's
 		// conversation place, from following the row before it, or from the
-		// row it replaced. At INFO so it survives at normal verbosity; the row
-		// id encodes the feed, kind and key, and the turn ties it to its turn.
-		r.logger(s.id).Info("daemon.feed.row_placed",
-			"a row was placed in the feed order at first draw",
-			dlog.Context{
-				"feed":  f.key,
-				"row":   id,
-				"plane": rank.plane.String(),
-				"key":   rank.key,
-				"how":   how,
-				"index": f.indexOf(id),
-				// The sequence its publication takes, which is the next one.
-				"seq":   f.seq + 1,
-				"turn":  row.GetTurn().GetValue(),
-				"quiet": quiet,
-			})
+		// row it replaced. The row id encodes the feed, kind and key, and the
+		// turn ties it to its turn. Every row this hold of the mutex places is
+		// written in one record as the hold ends (placed.go).
+		noted := r.notePlaced(&placedRow{
+			ws:    s.id,
+			feed:  f.key,
+			row:   id,
+			plane: rank.plane.String(),
+			key:   rank.key,
+			how:   how,
+			index: f.indexOf(id),
+			// The sequence its publication takes, which is the next one.
+			seq:   f.seq + 1,
+			turn:  row.GetTurn().GetValue(),
+			quiet: quiet,
+		})
 		// A RESPONSE ROW'S PLACEMENT SUPERSEDES THE THINKING ROW BEFORE IT. The
 		// earlier row is re-pushed AFTER this row's own publication, so a reader
 		// sees the new response land and then the thinking above it collapse,
 		// and the two publications take sequences in that order.
 		if isResponseRow(snapshot) {
 			if earlier := r.supersedeOnPlace(s, f, id, snapshot); earlier != "" {
+				noted.supersedes = earlier
 				defer r.republishSuperseded(s, at.feed, earlier)
 			}
 		}
 		// ANY LATER ROW OF THE TURN PROVES THE RESPONSE BEFORE IT INTERIM, re-pushed
 		// after this row's own publication (interim.go).
 		if earlier := r.interimOnPlace(s, f, id, snapshot); earlier != "" {
+			noted.provesInterim = earlier
 			defer r.republishInterim(s, at.feed, earlier)
 		}
 	}

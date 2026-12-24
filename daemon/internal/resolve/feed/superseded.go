@@ -101,7 +101,8 @@ func (f *feedState) indexOf(id string) int {
 // supersedeOnPlace records what placing the response row ID (already inserted
 // into the order, not yet stored) changes, and answers the EARLIER thinking row
 // it superseded, which the caller re-pushes once ID's own publication is done;
-// "" when it superseded none. When ID is itself thinking and a response row
+// "" when it superseded none. ID's own placement record names that row
+// (placedRow.supersedes). When ID is itself thinking and a response row
 // already stands after it, it is placed superseded: SNAPSHOT is stamped here.
 func (r *resolver) supersedeOnPlace(s *wsState, f *feedState, id string, snapshot *frontendv1.FeedRow) string {
 	at := f.indexOf(id)
@@ -124,9 +125,6 @@ func (r *resolver) supersedeOnPlace(s *wsState, f *feedState, id string, snapsho
 		return ""
 	}
 	f.superseded[earlier] = true
-	log.Info("daemon.feed.thinking_superseded",
-		"a later response landed in the feed; the thinking row before it is superseded and re-pushed",
-		dlog.Context{"feed": f.key, "row": earlier, "by": id})
 	return earlier
 }
 
