@@ -102,8 +102,8 @@ func settleTrees(onto string, picks []replayPick, merge func([]treeMerge) ([]mer
 		if len(out.trees) == len(picks) {
 			return out, nil
 		}
-		if out.batches > 1 && len(out.trees) == before {
-			return replayedTrees{}, fmt.Errorf("gitclient: batch %d of a replay of %d commits settled none beyond the first %d", out.batches, len(picks), before)
+		if err := settledMore(out.batches, before, len(out.trees), len(picks)); err != nil {
+			return replayedTrees{}, err
 		}
 		// MERGE AGAIN every commit whose input is no longer the one it was
 		// merged onto: the first unsettled commit onto the true tree, each
@@ -128,6 +128,15 @@ func settleTrees(onto string, picks []replayPick, merge func([]treeMerge) ([]mer
 	}
 }
 
+// settledMore holds settleTrees to its bound: BATCH, unless it was the guess,
+// took the commits settled from BEFORE to more, of COMMITS in all.
+func settledMore(batch, before, after, commits int) error {
+	if batch > 1 && after <= before {
+		return fmt.Errorf("gitclient: batch %d of a replay of %d commits settled none beyond the first %d", batch, commits, before)
+	}
+	return nil
+}
+
 // trueInput is the tree the first unsettled commit is replayed onto: the last
 // settled commit's, or ONTO when none is settled.
 func trueInput(onto string, settled []string) string {
@@ -139,8 +148,8 @@ func trueInput(onto string, settled []string) string {
 
 // mergeTrees runs MERGES in one git process, touching no worktree, index or
 // ref. An answer it cannot read is its caller's to record (ReplayCommits);
-// git's own failure is recorded already. `--stdin` separates and ends everything with NULs, and exits 0 whether
-// or not a merge conflicted.
+// git's own failure is recorded already. `--stdin` separates and ends
+// everything with NULs, and exits 0 whether or not a merge conflicted.
 func (c *client) mergeTrees(ctx context.Context, dir string, merges []treeMerge) ([]mergedTree, error) {
 	const operation = "daemon.gitclient.replay_merge_trees"
 	var input strings.Builder
