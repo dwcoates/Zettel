@@ -2206,6 +2206,11 @@ func (c *controller) writeDaemonAddrOnce(ctx context.Context, fields dlog.Contex
 	if err := hostshortage.Do(waits, c.deps.Clock, c.log, opAdopt, "the write of daemon.addr", func() error {
 		return c.deps.WriteDaemonAddr(ctx)
 	}); err != nil {
+		if hostshortage.Is(err) && waits.Err() != nil {
+			// THE SHUTDOWN ENDED THE RETRY, which recorded every refusal.
+			c.log.Debug(opAdopt, "the daemon's lifetime ended while a host shortage still refused daemon.addr; it is not written", dlog.WithCause(fields, err))
+			return false, nil
+		}
 		return false, err
 	}
 	c.addrWritten = true

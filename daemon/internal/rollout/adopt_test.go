@@ -3948,6 +3948,33 @@ func TestTheTakeoverOutlivesAShortage(t *testing.T) {
 	}
 }
 
+// A shutdown during the shortage's wait is no failed write: the retry already
+// recorded the refusal, and an adoption's own context never ends.
+func TestAShutdownDuringTheAddressWritesShortageIsNoSecondError(t *testing.T) {
+	// Arrange
+	h := newHarness(t, func(d *Deps) { d.WriteDaemonAddr = refusedOnce(d.WriteDaemonAddr) })
+	done := make(chan struct{})
+
+	// Act
+	go func() { defer close(done); h.c.advertise(context.Background(), nil) }()
+	h.clock.awaitArmed(t, hostshortage.Backoff(1))
+	h.endLifetime()
+	<-done
+
+	// Assert
+	errs := 0
+	for _, r := range h.log.Records() {
+		if r.Level == dlog.LevelError {
+			errs++
+		}
+	}
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	if errs != 1 || h.addrWrites != 0 {
+		t.Fatalf("%d ERRORs and %d writes, want the refusal's one record and no write", errs, h.addrWrites)
+	}
+}
+
 func TestJoinOutlivesAShortageAtTheManifestsFirstRead(t *testing.T) {
 	// Arrange: a manifest naming a headless workspace, its first read refused.
 	adopted := make(chan ids.WorkspaceID, 4)
