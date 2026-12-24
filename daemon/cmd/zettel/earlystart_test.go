@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"zettel/daemon/internal/daemonaddr"
+	"zettel/logging"
 )
 
 func TestStartAsRecordedLeavesAStateRootWithNoRecordAsItIs(t *testing.T) {
@@ -65,9 +66,13 @@ func TestStartAsRecordedRecordsWhatBecameOfIt(t *testing.T) {
 			if (err != nil) != tc.fails {
 				t.Fatalf("startAsRecorded = %v, want a failure: %v", err, tc.fails)
 			}
-			log, readErr := os.ReadFile(filepath.Join(root, "logs", "daemon.run.log"))
+			path := filepath.Join(root, "logs", "daemon.run.log")
+			if tc.fails {
+				path = logging.WarningsPath(path)
+			}
+			log, readErr := os.ReadFile(path)
 			if readErr != nil || !strings.Contains(string(log), tc.want) {
-				t.Fatalf("the run log (%v) = %s, want a %s record", readErr, log, tc.want)
+				t.Fatalf("%s (%v) = %s, want a %s record", path, readErr, log, tc.want)
 			}
 		})
 	}
