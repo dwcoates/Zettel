@@ -1,6 +1,7 @@
 // Package testsclient is the daemon's client of the test service
 // (testservice.v1.Tests, on its unix socket), which owns every merge gate's
-// run so a daemon deploy never cuts one. The daemon is its only caller.
+// run and every redundancy measurement so a daemon deploy never cuts one. The
+// daemon is its only caller.
 //
 // IT TRANSLATES, IT DOES NOT DECIDE. Every response's failure arm becomes a
 // typed error naming the arm, a run the service holds no record of becomes
@@ -26,6 +27,14 @@ import (
 // harness can point the daemon at a private service without editing a
 // command line. It is the same variable the service reads.
 const EnvSocket = "ZETTEL_TESTS_SOCKET"
+
+// UnwatchedBound is how long a run whose caller follows it from daemon to
+// daemon (a redundancy measurement) may stand with no watcher before the
+// service stops it, and how long that caller keeps trying to reach the next
+// daemon: 2.4 times the longest it takes. Measured 2026-12-23 over 7 days
+// (zettel-metrics --restarts): a deploy's handover p99 12.6s, a successor
+// daemon serving p99 11.9s, a cold daemon serving p99 4.9s.
+const UnwatchedBound = 30 * time.Second
 
 // ErrUnavailable is a call that never reached the service or never came
 // back: the service is down, restarting, or the socket is absent.
@@ -55,6 +64,12 @@ type Spec struct {
 	Argv  []string
 	Env   []string
 	Label string
+	// Input, when not nil, is written by the service to a file of the run's
+	// own, whose path it appends to ARGV.
+	Input []byte
+	// UnwatchedBound is how long the run may stand with no watcher before the
+	// service stops it; zero never stops it for that, as a merge gate's.
+	UnwatchedBound time.Duration
 }
 
 // End is how a run ended.
@@ -66,6 +81,9 @@ type End struct {
 	// Lost reports that the service stopped while it ran; LostDetail says so.
 	Lost       bool
 	LostDetail string
+	// Unwatched reports that the service stopped it because nobody watched it
+	// within the bound it was started with.
+	Unwatched bool
 	// CPU is the processor time it and every descendant it waited for spent.
 	CPU time.Duration
 	// Wall is how long it ran.
@@ -100,7 +118,12 @@ func New(socketPath string) Client {
 }
 
 func (c *client) Start(ctx context.Context, spec Spec) (string, error) {
-	resp, err := c.rpc.StartRun(ctx, connect.NewRequest(&testservicev1.StartRunRequest{Dir: spec.Dir, Argv: spec.Argv, Env: spec.Env, Label: spec.Label}))
+	req := &testservicev1.StartRunRequest{Dir: spec.Dir, Argv: spec.Argv, Env: spec.Env, Label: spec.Label, Input: spec.Input}
+	if spec.UnwatchedBound > 0 {
+		ms := spec.UnwatchedBound.Milliseconds()
+		req.UnwatchedBoundMs = &ms
+	}
+	resp, err := c.rpc.StartRun(ctx, connect.NewRequest(req))
 	if err != nil {
 		return "", transport(ctx, "StartRun", err)
 	}
@@ -198,6 +221,10 @@ func endOf(e *testservicev1.RunEnd) End {
 	out := End{CPU: time.Duration(e.GetCpuMs()) * time.Millisecond, Wall: time.Duration(e.GetWallMs()) * time.Millisecond}
 	if lost := e.GetLost(); lost != nil {
 		out.Lost, out.LostDetail, out.ExitCode = true, lost.GetDetail(), -1
+		return out
+	}
+	if e.GetUnwatched() != nil {
+		out.Unwatched, out.ExitCode = true, -1
 		return out
 	}
 	out.ExitCode, out.Stopped = int(e.GetExited().GetExitCode()), e.GetExited().GetStopped()

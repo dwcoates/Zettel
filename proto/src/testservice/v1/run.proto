@@ -27,6 +27,9 @@ message RunEnd {
     // The service stopped while the run was running: the run's process group
     // was killed with it, and nothing it would have written is known.
     RunLost lost = 2;
+    // The service stopped the run because nobody watched it within the bound
+    // it was started with.
+    RunUnwatched unwatched = 5;
   }
   // The processor time the command and every descendant it waited for
   // spent, user and system together; zero for a lost run.
@@ -41,6 +44,13 @@ message RunExited {
   int32 exit_code = 1;
   // A StopRun ended it.
   bool stopped = 2;
+}
+
+// The run stood with no watcher for as long as its start allowed, so the
+// service stopped its process group.
+message RunUnwatched {
+  // The bound it was started with, which passed.
+  int64 bound_ms = 1;
 }
 
 // The run outlived the service that ran it.

@@ -80,8 +80,11 @@ func (s *Server) StartRun(_ context.Context, req *connect.Request[testservicev1.
 		return invalid("argv"), nil
 	case strings.TrimSpace(m.GetLabel()) == "":
 		return invalid("label"), nil
+	case m.UnwatchedBoundMs != nil && m.GetUnwatchedBoundMs() <= 0:
+		return invalid("unwatched_bound_ms"), nil
 	}
-	id, err := s.runs.Start(runs.Spec{Dir: m.GetDir(), Argv: m.GetArgv(), Env: m.GetEnv(), Label: m.GetLabel()})
+	id, err := s.runs.Start(runs.Spec{Dir: m.GetDir(), Argv: m.GetArgv(), Env: m.GetEnv(), Label: m.GetLabel(),
+		Input: m.Input, UnwatchedBound: time.Duration(m.GetUnwatchedBoundMs()) * time.Millisecond})
 	var unstartable *runs.UnstartableError
 	switch {
 	case errors.As(err, &unstartable):
@@ -159,6 +162,10 @@ func endOf(e runs.End) *testservicev1.RunEnd {
 	out := &testservicev1.RunEnd{CpuMs: e.CPU.Milliseconds(), WallMs: e.Wall.Milliseconds()}
 	if e.Lost {
 		out.How = &testservicev1.RunEnd_Lost{Lost: &testservicev1.RunLost{Detail: e.LostDetail}}
+		return out
+	}
+	if e.UnwatchedBound > 0 {
+		out.How = &testservicev1.RunEnd_Unwatched{Unwatched: &testservicev1.RunUnwatched{BoundMs: e.UnwatchedBound.Milliseconds()}}
 		return out
 	}
 	out.How = &testservicev1.RunEnd_Exited{Exited: &testservicev1.RunExited{ExitCode: int32(e.ExitCode), Stopped: e.Stopped}}
