@@ -185,6 +185,56 @@ case "$out" in
   *) fail "session filter dropped its own span: $out" ;;
 esac
 
+# --- counts of repeated records ---------------------------------------------
+# A count is stamped a minute after what it counts, so measuring to or from it
+# would report a time nothing took. Only a context with all three of a count's
+# fields is one: the last record's own "repeats" is its call's.
+counts="$TMP/counts-workspace"
+mkdir -p "$counts/.claude/emacs"
+printf '%s\n' \
+  '{"timestamp":"2026-07-28T12:00:00.000000Z","runtime":"daemon","pid":700,"level":"info","verbosity":"normal","operation":"daemon.poll.start","message":"polling","context":{}}' \
+  '{"timestamp":"2026-07-28T12:00:00.500000Z","runtime":"daemon","pid":700,"level":"info","verbosity":"normal","operation":"daemon.poll.complete","message":"polled","context":{}}' \
+  '{"timestamp":"2026-07-28T12:01:00.000000Z","runtime":"daemon","pid":700,"level":"info","verbosity":"normal","operation":"daemon.poll.start","message":"polling","context":{"repeats":4,"first_repeat":"2026-07-28T12:00:10Z","last_repeat":"2026-07-28T12:00:50Z"}}' \
+  '{"timestamp":"2026-07-28T12:01:00.100000Z","runtime":"daemon","pid":700,"level":"info","verbosity":"normal","operation":"daemon.poll.complete","message":"polled","context":{"repeats":3,"first_repeat":"2026-07-28T12:00:10Z","last_repeat":"2026-07-28T12:00:50Z"}}' \
+  '{"timestamp":"2026-07-28T12:02:00.000000Z","runtime":"daemon","pid":700,"level":"info","verbosity":"normal","operation":"daemon.other","message":"other","context":{"repeats":9}}' \
+  >"$targets/counts-daemon.log"
+ln -s "$targets/counts-daemon.log" "$counts/.claude/emacs/daemon.log"
+
+counts_run() {
+  HOME="$TMP/home" ZETTEL_STATE_DIR="$state" ZETTEL_HOME="$cache/zettel" \
+    "$DISCOVER" --workspace "$counts" --runtime daemon "$@" 2>"$TMP/counts.err"
+}
+
+out="$(counts_run --gaps 1000)"
+expected="119500.000${tab}2026-07-28T12:00:00.500000Z${tab}2026-07-28T12:02:00.000000Z${tab}daemon.poll.complete${tab}daemon.other${tab}polled${tab}other"
+[ "$out" = "$expected" ] || fail "gaps measured to or from a count: $out"
+case "$(cat "$TMP/counts.err")" in
+  *'left out 7 repeated record(s)'*) ;;
+  *) fail "gaps did not say what they left out: $(cat "$TMP/counts.err")" ;;
+esac
+
+out="$(counts_run --spans daemon.poll)"
+expected="2026-07-28T12:00:00.000000Z${tab}2026-07-28T12:00:00.500000Z${tab}500.000${tab}daemon.poll.start${tab}pid:700:daemon.poll${tab}matched"
+[ "$out" = "$expected" ] || fail "spans paired a count: $out"
+
+out="$(counts_run --spans daemon.poll --latency-by operation)"
+[ "$out" = "daemon.poll.start${tab}1${tab}500.000${tab}500.000${tab}500.000" ] || fail "latency aggregated a count: $out"
+case "$(cat "$TMP/counts.err")" in
+  *'left out 7 repeated record(s)'*) ;;
+  *) fail "latency did not say what it left out: $(cat "$TMP/counts.err")" ;;
+esac
+
+# A query for records, not for the time between them, still holds the counts.
+out="$(counts_run --pid 700)"
+[ "$(printf '%s\n' "$out" | wc -l | tr -d ' ')" = 5 ] || fail "a record query lost a count: $out"
+
+# With no count there is nothing to say.
+HOME="$TMP/home" ZETTEL_STATE_DIR="$state" ZETTEL_HOME="$cache/zettel" \
+  "$DISCOVER" --workspace "$perf" --runtime daemon --gaps 1000 >/dev/null 2>"$TMP/counts.err"
+case "$(cat "$TMP/counts.err")" in
+  *'left out'*) fail "gaps left out records that are no counts: $(cat "$TMP/counts.err")" ;;
+esac
+
 printf 'not-json\n' >>"$targets/perf-daemon.log"
 if HOME="$TMP/home" ZETTEL_STATE_DIR="$state" ZETTEL_HOME="$cache/zettel" \
   "$DISCOVER" --workspace "$perf" --runtime daemon --spans daemon. >/dev/null 2>&1; then

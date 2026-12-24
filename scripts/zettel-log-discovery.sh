@@ -69,6 +69,10 @@ replaced with spaces so a row is always exactly one line.
                 before_message  after_message
                 Rows follow the selected stream in chronological order.
 
+A count of repeated records (logging-contract.md "Repeated records") is left
+out of every performance verb: it is stamped when it was written, not when
+anything happened.  stderr says how many repeats were left out that way.
+
 Span pairing
 ------------
 Records are ordered by timestamp, ties by input order.  A record's phase comes
@@ -398,6 +402,17 @@ def parse_timestamp(record, number):
     return parsed.astimezone() if parsed.tzinfo is None else parsed
 
 
+def repeats(record):
+    """How many records RECORD counts, or 0 when it is no count of repeats."""
+    context = record.get("context")
+    if not isinstance(context, dict):
+        return 0
+    if not all(name in context for name in ("repeats", "first_repeat", "last_repeat")):
+        return 0
+    count = context["repeats"]
+    return count if isinstance(count, int) and count > 0 else 0
+
+
 def clean(value):
     if value is None or value == "":
         return "-"
@@ -444,9 +459,16 @@ if mode == "records":
     raise SystemExit(0)
 
 ordered = []
+left_out = 0
 for number, raw, record in entries:
+    if repeats(record):
+        left_out += repeats(record)
+        continue
     ordered.append((parse_timestamp(record, number), number, record))
 ordered.sort(key=lambda item: (item[0], item[1]))
+if left_out:
+    sys.stderr.write(
+        "zettel-log-discovery: left out {0} repeated record(s), which their log counts and does not hold\n".format(left_out))
 
 if mode == "gaps":
     threshold = float(gaps_ms)
