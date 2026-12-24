@@ -278,6 +278,24 @@ can carry text:
   beginning of the wait for the first token.
 - **The stall watch** does not take a start served again as a sign of life.
 
+### In the shim
+
+From `perf-shim`'s review:
+
+- **The text stays in the converter**, in `unsettled`, which gathers thinking text too.
+  The writer does not reach into it. `createPersistence` is handed a function that
+  answers a block's start entry with all its text, by activity id, and the writer
+  calls it when the store reports a position that does not match.
+- **A block that has closed answers nothing**, and the writer then sends nothing, never
+  an empty start: its closing frame is already on the way. A block held at a
+  `message_stop` until the turn's end still has its text in `#heldForTurn`, so it is
+  answered from there.
+- **That start may be ahead of the queue.** It holds fragments the writer has not sent
+  yet. When those arrive the store finds them covered and drops them, which is not a
+  mismatch: only a fragment that begins past the end of the held text is one.
+- **The length is a running count** per block, in UTF-8 bytes, never measured again
+  from the whole text.
+
 Every row of the table and every rule above gets a test.
 
 Files outside this team: `convert/stream-events.ts` (`perf-shim`), which must also
