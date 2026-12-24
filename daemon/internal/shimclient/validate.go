@@ -456,6 +456,9 @@ func validateWatchAgentRequest(req *shimv1.WatchAgentRequest) error {
 			return err
 		}
 	}
+	if req.UpdatedSince != nil && req.GetUpdatedSince().GetValue() == "" {
+		return invalid(m, m+".updated_since", "the mark is empty: a caller that holds none leaves the field unset")
+	}
 	return validateWatchAgentOpening(m, req)
 }
 
