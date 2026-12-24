@@ -550,8 +550,10 @@ that one parking, and two parkings are two records.
   must not expect an info record that repeats another within a minute. Records
   meant to be paired carry the id that pairs them, so they differ and are never
   folded. A reader that MEASURES between records leaves a count out, since it is
-  stamped when it was written and not when anything happened, and says how many
-  repeats it left out: `scripts/zettel-log-discovery.sh` `--gaps`, `--spans` and
+  stamped when it was written and not when anything happened. It leaves out as
+  well every time it would measure across the count's `first_repeat` to
+  `last_repeat`, when records were said that no log holds, and says how many of
+  each it left out: `scripts/zettel-log-discovery.sh` `--gaps`, `--spans` and
   `--latency-by`.
 - A window of time selects a count by its own `timestamp`, which may be a
   minute or more after the repeats it stands for.

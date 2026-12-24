@@ -71,7 +71,11 @@ replaced with spaces so a row is always exactly one line.
 
 A count of repeated records (logging-contract.md "Repeated records") is left
 out of every performance verb: it is stamped when it was written, not when
-anything happened.  stderr says how many repeats were left out that way.
+anything happened.  Between its first_repeat and its last_repeat records were
+said that no log holds, so no time measured across that stretch is known to be
+one.  Left out with it are every gap that overlaps such a stretch, and every
+span of its correlation key and family that does, or whose other half is among
+the repeats.  stderr says how many of each were left out.
 
 Span pairing
 ------------
@@ -389,16 +393,16 @@ def correlation_key(record, family):
     return "nokey:" + family
 
 
-def parse_timestamp(record, number):
-    value = record.get("timestamp")
+def parse_timestamp(record, number, field="timestamp"):
+    value = record.get(field)
     if not isinstance(value, str) or not value:
-        die("selected input line {0} has no usable timestamp".format(number))
+        die("selected input line {0} has no usable {1}".format(number, field))
     text = value[:-1] + "+00:00" if value.endswith("Z") else value
     try:
         parsed = datetime.fromisoformat(text)
     except ValueError as exc:
-        die("selected input line {0} has an unparsable timestamp {1}: {2}".format(
-            number, value, exc))
+        die("selected input line {0} has an unparsable {1} {2}: {3}".format(
+            number, field, value, exc))
     return parsed.astimezone() if parsed.tzinfo is None else parsed
 
 
@@ -411,6 +415,16 @@ def repeats(record):
         return 0
     count = context["repeats"]
     return count if isinstance(count, int) and count > 0 else 0
+
+
+def overlaps(start, end, stretches):
+    """Whether START to END has time in common with one of STRETCHES."""
+    return any(start < last and first < end for first, last in stretches)
+
+
+def say_left_out(count, what):
+    if count:
+        sys.stderr.write("zettel-log-discovery: left out {0} {1}\n".format(count, what))
 
 
 def clean(value):
@@ -459,24 +473,31 @@ if mode == "records":
     raise SystemExit(0)
 
 ordered = []
+counts = []
 left_out = 0
 for number, raw, record in entries:
     if repeats(record):
         left_out += repeats(record)
+        counts.append((
+            parse_timestamp(record["context"], number, "first_repeat"),
+            parse_timestamp(record["context"], number, "last_repeat"),
+            number, record))
         continue
     ordered.append((parse_timestamp(record, number), number, record))
 ordered.sort(key=lambda item: (item[0], item[1]))
-if left_out:
-    sys.stderr.write(
-        "zettel-log-discovery: left out {0} repeated record(s), which their log counts and does not hold\n".format(left_out))
+say_left_out(left_out, "repeated record(s), which their log counts and does not hold")
 
 if mode == "gaps":
     threshold = float(gaps_ms)
+    stretches = [(first, last) for first, last, _number, _record in counts]
+    unknown = 0
     previous = None
     for moment, _number, record in ordered:
         if previous is not None:
             gap = (moment - previous[0]).total_seconds() * 1000.0
-            if gap > threshold:
+            if gap > threshold and overlaps(previous[0], moment, stretches):
+                unknown += 1
+            elif gap > threshold:
                 emit(
                     millis(gap),
                     clean(previous[1].get("timestamp")),
@@ -487,23 +508,96 @@ if mode == "gaps":
                     clean(record.get("message")),
                 )
         previous = (moment, record)
+    say_left_out(unknown, "gap(s) in which records were repeated")
     raise SystemExit(0)
+
+# Repeats take their part in the pairing, or the records beside them would pair
+# with the wrong ones: a repeated start opens a span, and a repeated end closes
+# one. When each was said is not known, so every start counts from the first of
+# them and every end from the last. Such a span has no known time and is left
+# out.
+events = [(moment, 1, number, record, 0) for moment, number, record in ordered]
+stretches = {}
+for first, last, number, record in counts:
+    phase, family = phase_and_family(record)
+    slot = (correlation_key(record, family), family)
+    stretches.setdefault(slot, []).append((first, last))
+    if phase == "start":
+        events.append((first, 0, number, record, repeats(record)))
+    else:
+        events.append((last, 2, number, record, repeats(record)))
+events.sort(key=lambda event: event[:3])
+
+
+class Pending:
+    """The open starts of one key and family, the innermost last."""
+
+    def __init__(self):
+        # Each is a record written in full, or how many repeats stand there.
+        self.starts = []
+
+    def __bool__(self):
+        return bool(self.starts)
+
+    def push_repeats(self, count):
+        self.starts.append(count)
+
+    def pop(self):
+        """Close the innermost; None stands for a repeat."""
+        top = self.starts.pop()
+        if not isinstance(top, int):
+            return top
+        if top > 1:
+            self.starts.append(top - 1)
+        return None
+
+    def close_repeats(self, count):
+        """Close up to COUNT, and answer how many of COUNT found nothing open
+        and how many of those closed were records written in full."""
+        written = 0
+        while count and self.starts:
+            top = self.starts.pop()
+            if not isinstance(top, int):
+                written += 1
+                count -= 1
+                continue
+            closed = min(top, count)
+            count -= closed
+            if top > closed:
+                self.starts.append(top - closed)
+        return count, written
+
 
 pending = {}
 spans = []
-for moment, number, record in ordered:
+unknown = 0
+for moment, _rank, number, record, repeated in events:
     operation = record.get("operation")
     operation = operation if isinstance(operation, str) else ""
     if not operation.startswith(spans_prefix):
         continue
     phase, family = phase_and_family(record)
     slot = (correlation_key(record, family), family)
-    if phase == "start":
-        pending.setdefault(slot, []).append((moment, number, record))
+    open_starts = pending.setdefault(slot, Pending())
+    if repeated:
+        if phase == "start":
+            open_starts.push_repeats(repeated)
+            continue
+        beyond, written = open_starts.close_repeats(repeated)
+        unknown += written
+        if phase is None and beyond % 2:
+            # They went on alternating, and the last of them opened a span.
+            open_starts.push_repeats(1)
         continue
-    open_starts = pending.get(slot)
+    if phase == "start":
+        open_starts.starts.append((moment, number, record))
+        continue
     if open_starts:
-        start_moment, start_number, start_record = open_starts.pop()
+        start = open_starts.pop()
+        if start is None or overlaps(start[0], moment, stretches.get(slot, ())):
+            unknown += 1
+            continue
+        start_moment, start_number, start_record = start
         spans.append({
             "sort": (start_moment, start_number),
             "start_ts": start_record.get("timestamp"),
@@ -526,10 +620,13 @@ for moment, number, record in ordered:
             "record": record,
         })
     else:
-        pending.setdefault(slot, []).append((moment, number, record))
+        open_starts.starts.append((moment, number, record))
 
 for slot, open_starts in pending.items():
-    for moment, number, record in open_starts:
+    for start in open_starts.starts:
+        if isinstance(start, int):
+            continue
+        moment, number, record = start
         spans.append({
             "sort": (moment, number),
             "start_ts": record.get("timestamp"),
@@ -542,6 +639,7 @@ for slot, open_starts in pending.items():
         })
 
 spans.sort(key=lambda span: span["sort"])
+say_left_out(unknown, "span(s) that overlap repeats of their own key and family")
 
 if mode == "spans":
     for span in spans:
