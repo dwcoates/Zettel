@@ -33,6 +33,32 @@ What BODY loads leaves the load path as it stood."
     (should (member (expand-file-name "zt-two/lisp" dir) load-path))
     (should (autoloadp (symbol-function 'zt-two-command)))))
 
+(ert-deftest zettel-test-packages-activate-loads-one-file-for-them-all ()
+  "Given one file with every package's autoloads, it loads in place of theirs."
+  (zettel-test-packages--with-files
+      '(("m.json" . "{\"packages\": [{\"name\": \"zt-one\"}, {\"name\": \"zt-two\"}]}")
+        ("zt-one/zt-one-autoloads.el" . "(error \"Its own file loaded\")")
+        ("zt-two/zt-two-autoloads.el" . "(error \"Its own file loaded\")")
+        ("all.el" . ";;; -*- lexical-binding: t -*-\n(autoload 'zt-both-command \"zt-one\" nil t)"))
+    (unwind-protect
+        (progn
+          (zettel-packages-activate (expand-file-name "m.json" dir) dir (expand-file-name "all.el" dir))
+          (should (member (expand-file-name "zt-one" dir) load-path))
+          (should (member (expand-file-name "zt-two" dir) load-path))
+          (should (autoloadp (symbol-function 'zt-both-command))))
+      (fmakunbound 'zt-both-command))))
+
+(ert-deftest zettel-test-packages-installed-pairs-each-package-with-its-autoloads ()
+  "Every package is its Lisp's directory and its autoloads file, in order."
+  (zettel-test-packages--with-files
+      '(("m.json" . "{\"packages\": [{\"name\": \"zt-one\"}, {\"name\": \"zt-two\", \"lisp\": \"lisp\"}]}")
+        ("zt-one/zt-one-autoloads.el" . "")
+        ("zt-two/lisp/zt-two-autoloads.el" . ""))
+    (should (equal (zettel-packages-installed (expand-file-name "m.json" dir) dir)
+                   (mapcar (lambda (pair) (cons (expand-file-name (car pair) dir) (expand-file-name (cdr pair) dir)))
+                           '(("zt-one" . "zt-one/zt-one-autoloads.el")
+                             ("zt-two/lisp" . "zt-two/lisp/zt-two-autoloads.el")))))))
+
 (ert-deftest zettel-test-packages-activate-names-a-package-not-installed ()
   "A package that is not installed is an error naming it, its manifest and the fix."
   (zettel-test-packages--with-files

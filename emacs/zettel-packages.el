@@ -31,24 +31,31 @@
   "Return the autoloads file of the package NAME, whose Lisp is in LISP."
   (expand-file-name (concat name "-autoloads.el") lisp))
 
-(defun zettel-packages-activate (manifest dir)
+(defun zettel-packages-installed (manifest dir)
+  "Return (LISP . AUTOLOADS) for every package MANIFEST names, installed in DIR.
+LISP is the directory of its Lisp, and AUTOLOADS its autoloads file.
+Signals when one of them is not installed."
+  (mapcar (lambda (package)
+            (let* ((name (plist-get package :name))
+                   (lisp (expand-file-name (or (plist-get package :lisp) ".")
+                                           (expand-file-name name dir)))
+                   (autoloads (zettel-packages--autoloads name lisp)))
+              (unless (file-exists-p autoloads)
+                (error "zettel: the package %s, named by %s, is not installed in %s; run `zettel-emacs-refresh'"
+                       name manifest dir))
+              (cons (directory-file-name lisp) autoloads)))
+          (zettel-packages-read manifest)))
+
+(defun zettel-packages-activate (manifest dir &optional together)
   "Make every package MANIFEST names, installed in DIR, ready to load.
+TOGETHER is one file holding the autoloads of them all (zettel-prepare.el),
+loaded in place of each package's own.
 Signals, before touching the load path, when one of them is not installed."
-  (let ((installed
-         (mapcar (lambda (package)
-                   (let* ((name (plist-get package :name))
-                          (lisp (expand-file-name (or (plist-get package :lisp) ".")
-                                                  (expand-file-name name dir)))
-                          (autoloads (zettel-packages--autoloads name lisp)))
-                     (unless (file-exists-p autoloads)
-                       (error "zettel: the package %s, named by %s, is not installed in %s; run `zettel-emacs-refresh'"
-                              name manifest dir))
-                     (cons (directory-file-name lisp) autoloads)))
-                 (zettel-packages-read manifest))))
+  (let ((installed (zettel-packages-installed manifest dir)))
     (dolist (package installed)
       (add-to-list 'load-path (car package)))
-    (dolist (package installed)
-      (load (cdr package) nil 'nomessage 'nosuffix))))
+    (dolist (autoloads (if together (list together) (mapcar #'cdr installed)))
+      (load autoloads nil 'nomessage 'nosuffix))))
 
 ;;;; ---- Compiling one package, for bin/requirements.sh ------------------
 
