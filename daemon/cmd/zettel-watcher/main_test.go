@@ -207,6 +207,70 @@ func TestFollowHotspotAFaultIsRecordedAtErrorOncePerCause(t *testing.T) {
 	}
 }
 
+func TestFollowHotspotAnAbsenceAndAFaultThatAlternateAreRecordedOnceEach(t *testing.T) {
+	// Arrange
+	r := newHotspotRig(t)
+
+	// Act: the wait for the next daemon fails, over and over.
+	for range 3 {
+		<-r.opened
+		r.end <- absentErr
+		<-r.awaiting
+		r.next <- errors.New("unfollowable")
+		<-r.clk.Asked
+		r.clk.Fire <- time.Time{}
+	}
+	<-r.opened
+
+	// Assert
+	infos, errs := r.hotspotRecords(dlog.LevelInfo), r.hotspotRecords(dlog.LevelError)
+	if len(infos) != 1 || len(errs) != 1 {
+		t.Fatalf("infos = %v, errors = %v; want the absence once and the fault once", infos, errs)
+	}
+}
+
+func TestFollowHotspotAResetIsAFaultOnceItRepeats(t *testing.T) {
+	reset := fmt.Errorf("read: %w", syscall.ECONNRESET)
+	tests := []struct {
+		name string
+		ends []error
+		want int
+	}{
+		{name: "one reset is a daemon leaving", ends: []error{reset}},
+		{name: "two in a row are a fault", ends: []error{reset, reset}, want: 1},
+		{name: "two apart are two daemons leaving", ends: []error{reset, absentErr, reset}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange
+			r := newHotspotRig(t)
+
+			// Act
+			for _, err := range tt.ends {
+				<-r.opened
+				r.end <- err
+				if errors.Is(err, absentErr) {
+					<-r.awaiting
+					r.next <- nil
+					continue
+				}
+				<-r.clk.Asked
+				r.clk.Fire <- time.Time{}
+			}
+			<-r.opened
+
+			// Assert
+			infos, errs := r.hotspotRecords(dlog.LevelInfo), r.hotspotRecords(dlog.LevelError)
+			if len(errs) != tt.want {
+				t.Fatalf("errors = %v, want %d", errs, tt.want)
+			}
+			if infos[0].Message != "the daemon closed the hotspot watch before it served a reading; it is asked again" || infos[0].Context["cause"] != reset.Error() {
+				t.Fatalf("infos = %v, want the first reset recorded", infos)
+			}
+		})
+	}
+}
+
 func TestFollowHotspotAFaultIsRecordedAgainOnceTheReadingWasServed(t *testing.T) {
 	// Arrange
 	r := newHotspotRig(t)

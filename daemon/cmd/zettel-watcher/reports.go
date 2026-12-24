@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"sync/atomic"
 	"time"
 
 	"google.golang.org/protobuf/types/known/timestamppb"
@@ -38,6 +39,13 @@ const opReports = "watcher.service.reports"
 type hostReports struct {
 	host watcherhost.Host
 	log  dlog.Logger
+	// undrawn is whether the last deployments report failed and was recorded
+	// (SetGithubDeployments).
+	undrawn *atomic.Bool
+}
+
+func newHostReports(host watcherhost.Host, log dlog.Logger) hostReports {
+	return hostReports{host: host, log: log, undrawn: new(atomic.Bool)}
 }
 
 var (
@@ -48,10 +56,11 @@ var (
 )
 
 // SetGithubDeployments reports every owned pull request standing in a GitHub
-// merge queue, whole. A failure is recorded; the next owned poll reports the
-// whole set again. That poll comes every few seconds, so a report no daemon
-// was up to take is DEBUG: the absence itself is recorded once, by the hotspot
-// follow (hotspotOutage).
+// merge queue, whole. The next owned poll reports the whole set again after a
+// failure. That poll comes every few seconds, so failures in a row are recorded
+// at ERROR once, and at DEBUG until a report is taken. A report no daemon was
+// up to take is DEBUG alone: the absence itself is recorded once, by the
+// hotspot follow (hotspotOutage).
 func (r hostReports) SetGithubDeployments(ctx context.Context, deployments []prwatch.GithubDeployment) {
 	req := &watcherv1.ReportGithubDeploymentsRequest{}
 	for _, d := range deployments {
@@ -59,15 +68,26 @@ func (r hostReports) SetGithubDeployments(ctx context.Context, deployments []prw
 			Owner: &watcherv1.Workspace{Id: string(d.Workspace)}, PullRequest: prwatch.RefProto(d.PullRequest),
 			Place: uint32(d.Place), Total: uint32(d.Total), QueuedAt: timestamppb.New(d.QueuedAt)})
 	}
-	ctx, cancel := clock.System{}.WithTimeout(ctx, reportBound)
+	bounded, cancel := clock.System{}.WithTimeout(ctx, reportBound)
 	defer cancel()
-	_, err := r.host.ReportGithubDeployments(ctx, req)
-	if err == nil || ctx.Err() != nil {
+	_, err := r.host.ReportGithubDeployments(bounded, req)
+	if err == nil {
+		if r.undrawn.Swap(false) {
+			r.log.Info(opReports, "the daemon takes the owned pull requests standing in a GitHub merge queue again", dlog.Context{"deployments": len(deployments)})
+		}
+		return
+	}
+	if ctx.Err() != nil {
+		// The service is stopping, which ended the call.
 		return
 	}
 	fields := dlog.Context{"deployments": len(deployments), "cause": err.Error()}
 	if watcherrpc.DaemonAbsent(err) {
 		r.log.Debug(opReports, "no daemon is up to take the owned pull requests standing in a GitHub merge queue; the next poll reports them again", fields)
+		return
+	}
+	if r.undrawn.Swap(true) {
+		r.log.Debug(opReports, "still could not report the owned pull requests standing in a GitHub merge queue; the next poll reports them again", fields)
 		return
 	}
 	r.log.Error(opReports, "could not report the owned pull requests standing in a GitHub merge queue; the next poll reports them again", fields)

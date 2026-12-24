@@ -72,14 +72,19 @@ var ErrNoDaemon = errors.New("watcherrpc: daemon.addr names no daemon")
 
 // DaemonAbsent reports whether ERR, a host call's, says that no daemon is up:
 // daemon.addr is missing or names none, or nothing listens at the address it
-// names, or the daemon exited before it took the call. That is an ordinary
-// state, a deploy's or that of a closed Zettel.
+// names. That is an ordinary state, a deploy's or that of a closed Zettel.
 //
 // A CONNECT THAT TIMED OUT IS NOT ABSENCE: an address is held open for a
-// daemon that does not accept. Neither is any answer a daemon gave.
+// daemon that does not accept. Neither is a reset (DaemonLeft), nor any answer
+// a daemon gave.
 func DaemonAbsent(err error) bool {
-	return errors.Is(err, ErrNoDaemon) || errors.Is(err, syscall.ECONNREFUSED) || errors.Is(err, syscall.ECONNRESET)
+	return errors.Is(err, ErrNoDaemon) || errors.Is(err, syscall.ECONNREFUSED)
 }
+
+// DaemonLeft reports whether ERR, a host call's, is its connection reset
+// before an answer. A daemon that exits with calls queued resets them, but a
+// reset alone does not say the daemon is gone.
+func DaemonLeft(err error) bool { return errors.Is(err, syscall.ECONNRESET) }
 
 // DialHost answers the service's client of the daemon's host service: each
 // connection dials the address daemon.addr at ADDRPATH names when it is

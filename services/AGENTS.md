@@ -63,6 +63,10 @@ holds every service of the daemon's module to it
 (`TestEveryServiceThatRunsAUsersProgramIsGivenThePath`); a package that runs
 another such program joins its `userProgramPackages`.
 
+A changed entry reaches an installed service at its next restart, and a deploy
+restarts a service only when its program changed. An entry changed alone is
+applied with `bin/requirements.sh install --only <entry id>`.
+
 ## Priority: Interactive (macOS)
 
 Every rendered plist declares `ProcessType` `Interactive`. The live editor
@@ -166,9 +170,10 @@ passed; every other flag keeps its default.
   and Slack itself, and reaches workspaces only through the daemon's
   `watcher.v1.WatcherHost`, which it dials at the address `daemon.addr`
   names at each dial (`docs/protobuf-design/watcher.md`). Its definition
-  carries `PATH` through `env_passthrough` (it runs `gh` and `gns`). While no
-  daemon is up it waits for the next `daemon.addr` (`daemonaddr.Mark`), and
-  records the absence and the return once each. `--listen-fd`
+  carries `PATH` through `env_passthrough` (it runs `gh` and `gns`). Once a
+  daemon has withdrawn `daemon.addr` it waits for the next one
+  (`daemonaddr.Mark`), and records the absence and the return once each; a call
+  made while the holder keeps a dead daemon's address open waits in its queue. `--listen-fd`
   serves an already-listening socket a test harness hands over, and
   `ZETTEL_WATCHER_SOCKET` is the daemon's test-only socket override,
   deliberately not set. The service is a command of the daemon's module

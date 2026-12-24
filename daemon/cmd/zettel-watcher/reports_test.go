@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"errors"
+	"slices"
 	"testing"
 	"time"
 
@@ -21,7 +22,7 @@ var testPR = watcherstore.PullRequestKey{Owner: "o", Repo: "r", Number: 7}
 
 func reports() (hostReports, *watcherhosttest.Host, *dlog.TestLogger) {
 	host, log := &watcherhosttest.Host{}, dlog.NewTestLogger()
-	return hostReports{host: host, log: log}, host, log
+	return newHostReports(host, log), host, log
 }
 
 func TestEndedReportsTheEndUnderAnIDOfTheEndItself(t *testing.T) {
@@ -166,7 +167,7 @@ func TestAFailedDrawReportIsRecorded(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			// Arrange
 			log := dlog.NewTestLogger()
-			r := hostReports{host: &watcherhosttest.Host{DrawErr: errors.New("down")}, log: log}
+			r := newHostReports(&watcherhosttest.Host{DrawErr: errors.New("down")}, log)
 
 			// Act
 			tt.act(r)
@@ -182,7 +183,7 @@ func TestAFailedDrawReportIsRecorded(t *testing.T) {
 func TestDeploymentsNoDaemonIsUpToTakeAreNoError(t *testing.T) {
 	// Arrange
 	log := dlog.NewTestLogger()
-	r := hostReports{host: &watcherhosttest.Host{DrawErr: watcherrpc.ErrNoDaemon}, log: log}
+	r := newHostReports(&watcherhosttest.Host{DrawErr: watcherrpc.ErrNoDaemon}, log)
 
 	// Act
 	r.SetGithubDeployments(context.Background(), nil)
@@ -191,5 +192,56 @@ func TestDeploymentsNoDaemonIsUpToTakeAreNoError(t *testing.T) {
 	recs := dlog.FilterRecords(log.Records(), dlog.RecordQuery{Operation: opReports})
 	if len(recs) != 1 || recs[0].Level != "debug" || recs[0].Context["cause"] != watcherrpc.ErrNoDaemon.Error() {
 		t.Fatalf("records = %+v, want one DEBUG naming the absent daemon", recs)
+	}
+}
+
+func TestDeploymentsThatCannotBeReportedAreRecordedOncePerStretch(t *testing.T) {
+	// Arrange
+	log, host := dlog.NewTestLogger(), &watcherhosttest.Host{DrawErr: errors.New("down")}
+	r := newHostReports(host, log)
+
+	// Act: two failures, two reports taken, and a failure again.
+	for _, err := range []error{host.DrawErr, host.DrawErr, nil, nil, host.DrawErr} {
+		host.DrawErr = err
+		r.SetGithubDeployments(context.Background(), nil)
+	}
+
+	// Assert
+	var levels []string
+	for _, rec := range dlog.FilterRecords(log.Records(), dlog.RecordQuery{Operation: opReports}) {
+		levels = append(levels, rec.Level)
+	}
+	if want := []string{"error", "debug", "info", "error"}; !slices.Equal(levels, want) {
+		t.Fatalf("levels = %v, want %v", levels, want)
+	}
+}
+
+func TestDeploymentsReportedAsTheServiceStopsAreNotRecorded(t *testing.T) {
+	// Arrange
+	log := dlog.NewTestLogger()
+	r := newHostReports(&watcherhosttest.Host{DrawErr: context.Canceled}, log)
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+
+	// Act
+	r.SetGithubDeployments(ctx, nil)
+
+	// Assert
+	if recs := log.Records(); len(recs) != 0 {
+		t.Fatalf("records = %+v, want none", recs)
+	}
+}
+
+func TestDeploymentsPastTheReportsBoundAreRecorded(t *testing.T) {
+	// Arrange: the call ends on its own bound while the service runs on.
+	log := dlog.NewTestLogger()
+	r := newHostReports(&watcherhosttest.Host{DrawErr: context.DeadlineExceeded}, log)
+
+	// Act
+	r.SetGithubDeployments(context.Background(), nil)
+
+	// Assert
+	if _, ok := dlog.FindRecord(log.Records(), dlog.RecordQuery{Level: "error", Operation: opReports}); !ok {
+		t.Fatalf("records = %+v, want the bound's end at ERROR", log.Records())
 	}
 }
