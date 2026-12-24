@@ -298,7 +298,11 @@ the run against EWMA unit timings in
 `$ZETTEL_HOME/test-history.<conditions>.json` (one history per set of
 run conditions, e.g. `ramdisk-io-default`, so timings taken at another I/O
 tier never feed this one's plan), then assigns the longest remaining
-dependency chain first. Parallelism belongs to this scheduler:
+dependency chain first. It plans on the seats open to the tests as the run
+starts (`cores.Plan.OpenSeats`: fewer while the user has the CPU governor
+off), costs a chunk that overlaps its tests at their span, never their sum
+(`sched.Span`; its time limit stays sized from the sum), and keeps a module build's or vet's time by how many packages
+it covers (`plan.HistoryKey`). Parallelism belongs to this scheduler:
 
 - every Go package is compiled once and split by top-level test; the go
   command carries `-p=1`, `-trimpath`, `-gcflags=all=-dwarf=false` (`gobuild.NoDWARF`) and `GODEBUG=goindex=0`, every process carries `GOMAXPROCS=2`, and

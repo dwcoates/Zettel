@@ -406,6 +406,30 @@ func TestPlanForGivesEachRunItsBudgetPoolAndGovernor(t *testing.T) {
 	}
 }
 
+func TestOpenSeats(t *testing.T) {
+	tests := []struct {
+		name string
+		plan Plan
+		off  bool
+		want int
+	}{
+		{"a governed run opens its whole pool", Plan{Budget: 11, Governed: true}, false, 11},
+		{"the governor off withholds the seats past OffSeats", Plan{Budget: 11, Governed: true}, true, OffSeats(16, 11)},
+		{"an ungoverned run's own pool is never withheld", Plan{Budget: 11}, true, 11},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Act
+			got := tt.plan.OpenSeats(16, tt.off)
+
+			// Assert
+			if got != tt.want {
+				t.Fatalf("OpenSeats = %d, want %d", got, tt.want)
+			}
+		})
+	}
+}
+
 // steppingClock answers T0, then each call a second later.
 func steppingClock(t0 time.Time) func() time.Time {
 	var mu sync.Mutex

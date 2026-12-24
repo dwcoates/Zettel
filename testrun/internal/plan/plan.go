@@ -24,6 +24,7 @@ package plan
 
 import (
 	"fmt"
+	"math/bits"
 	"strings"
 	"time"
 
@@ -45,6 +46,46 @@ const unitKeyPrefix = "unit:"
 
 // UnitKey is an atomic unit's history key.
 func UnitKey(id string) string { return unitKeyPrefix + id }
+
+// HistoryKey is the key atomic unit s's times are kept under: its UnitKey,
+// and for a module's build or vet the size of what it covers too.
+//
+// A BUILD'S TIME FOLLOWS HOW MANY PACKAGES IT BUILDS. Every targeted run of
+// one package runs the module's build unit over that package alone, and under
+// one key its two seconds were averaged with the full gate's 73 to 95:
+// `daemon:build`, which the gate's longest chain waits on, was planned at 17s
+// (2026-12-23). Sizes are told apart by powers of two, so a build
+// keeps its history until the packages it covers double.
+func HistoryKey(s run.Spec) string {
+	if s.Packages == 0 {
+		return UnitKey(s.ID)
+	}
+	return fmt.Sprintf("%s packages<%d", UnitKey(s.ID), 1<<bits.Len(uint(s.Packages)))
+}
+
+// atomicEst is what the history says atomic unit s takes, and whether it says
+// anything: its own size's time (HistoryKey), else, for a size never
+// measured, its time over whatever sizes it last ran at.
+func atomicEst(est Estimates, s run.Spec) (float64, bool) {
+	if v, ok := est.Get(HistoryKey(s)); ok {
+		return v, true
+	}
+	return est.Get(UnitKey(s.ID))
+}
+
+// atomicPeak is atomic unit s's measured peak and whether it has one: the
+// larger of its own size's and its peak over every size, since a unit's size
+// does not say whether its build is cold. A targeted run of nine daemon
+// packages took 28s cold where a warm one takes 3 (2026-12-23), and a limit of
+// five times the warm one kills it.
+func atomicPeak(est Estimates, s run.Spec) (float64, bool) {
+	sized, ok := est.Peak(HistoryKey(s))
+	if !ok {
+		return 0, false
+	}
+	overall, _ := est.Peak(UnitKey(s.ID))
+	return max(sized, overall), true
+}
 
 // ItemKey is a splittable item's history key.
 func ItemKey(group, item string) string { return "item:" + group + ":" + item }
@@ -104,7 +145,7 @@ func Build(est Estimates, all []suites.Units, slots int, remeasure bool) (Planne
 
 	longest, anyKnown := 0.0, false
 	for _, s := range atomicSpecs {
-		if v, ok := est.Get(UnitKey(s.ID)); ok {
+		if v, ok := atomicEst(est, s); ok {
 			anyKnown = true
 			longest = max(longest, v)
 		}
@@ -117,7 +158,7 @@ func Build(est Estimates, all []suites.Units, slots int, remeasure bool) (Planne
 	var atomic []sched.Unit
 	for _, s := range atomicSpecs {
 		s.Est = unknownUnit
-		if v, ok := est.Get(UnitKey(s.ID)); ok {
+		if v, ok := atomicEst(est, s); ok {
 			s.Est = v
 		}
 		bySpec[s.ID] = s
@@ -170,7 +211,7 @@ func Build(est Estimates, all []suites.Units, slots int, remeasure bool) (Planne
 			overhead = min(overhead, sp.OverheadCap)
 		}
 		chunkables = append(chunkables, sched.Chunkable{
-			Group: sp.Group, Suite: sp.Suite, Items: items, Overhead: overhead, Deps: sp.Deps, Slots: sp.Slots,
+			Group: sp.Group, Suite: sp.Suite, Items: items, Overhead: overhead, Deps: sp.Deps, Slots: sp.Slots, Overlap: sp.Overlap,
 		})
 	}
 
@@ -185,7 +226,7 @@ func Build(est Estimates, all []suites.Units, slots int, remeasure bool) (Planne
 	for _, u := range p.Units {
 		if s, ok := bySpec[u.ID]; ok {
 			s.Unit = u
-			peak, measured := est.Peak(UnitKey(s.ID))
+			peak, measured := atomicPeak(est, s)
 			bound(est, &s, peak, measured && !remeasure)
 			s.Cores = expectedCores(est, s)
 			s.ExpectedCPU = s.Expected.Seconds() * s.Cores
@@ -216,7 +257,7 @@ func Build(est Estimates, all []suites.Units, slots int, remeasure bool) (Planne
 // THE EXPECTED TIME IS THE UNIT'S PEAK, not its mean: a unit's healthy runs
 // vary by up to four times their median (cold builds, a loaded host), so a
 // limit three times the mean killed about one healthy run in 180 of the 8,807
-// recorded (2026-11-09). An atomic unit's peak is its own; a chunk's is its
+// recorded (2026-11-09). An atomic unit's peak is its own (atomicPeak); a chunk's is its
 // group's overhead peak plus every item's.
 //
 // A UNIT NOT MEASURED (no peak for it or one of its items, or a remeasure)
@@ -274,6 +315,10 @@ func programFloor(est Estimates, id string) float64 {
 
 // chunkPeak is a chunk's measured peak: its group's overhead peak plus each of
 // its items', and whether every one of them was measured.
+//
+// IT IS THE ITEMS' SUM EVEN WHERE THE CHUNK OVERLAPS THEM, though the estimate
+// is their span (sched.Span): only the tests that call t.Parallel overlap, and
+// a limit sized from a span kills a healthy chunk of those that do not.
 func chunkPeak(est Estimates, group string, items []string) (float64, bool) {
 	total, ok := est.Peak(OverheadKey(group))
 	if !ok {
@@ -324,7 +369,8 @@ func Measurements(results []run.Result) map[string]history.Sample {
 		}
 		group, _, isChunk := chunkOf(r.Spec.ID)
 		if !isChunk {
-			m[UnitKey(r.Spec.ID)] = history.Sample{Seconds: r.Wall(), Peak: r.Wall()}
+			sample := history.Sample{Seconds: r.Wall(), Peak: r.Wall()}
+			m[UnitKey(r.Spec.ID)], m[HistoryKey(r.Spec)] = sample, sample
 			continue
 		}
 		sum := 0.0

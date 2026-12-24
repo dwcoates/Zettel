@@ -98,6 +98,9 @@ type Split struct {
 	ItemNames map[string][]string
 	// Slots is every chunk's width; zero is one slot.
 	Slots int
+	// Overlap is how many of its items a chunk runs side by side; zero runs
+	// them one after another.
+	Overlap int
 	// Package and Tags are a Go package split's package, relative to its
 	// module, and the build tags it runs under; Package is "" for every other
 	// split.

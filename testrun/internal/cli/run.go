@@ -46,8 +46,13 @@ type Deps struct {
 	// GoCache keeps the Go build cache's trim out of every unit's time limit
 	// (run.Runner.GoCache).
 	GoCache run.GoCache
-	// Slots is how many units run at once: the host's core budget.
+	// Slots is how many slots of units may run at once: the host's core
+	// budget.
 	Slots int
+	// PlanSlots is how many of Slots the run is planned on: those open to the
+	// tests as it starts (cores.Plan.OpenSeats). A switch of the governor
+	// during the run changes what is open, never the plan.
+	PlanSlots int
 	// Cores is the host's core pool every run on the host shares.
 	Cores run.Cores
 	// HistoryPath is the host's timing history.
@@ -382,7 +387,7 @@ func Run(ctx context.Context, d Deps, a Args) int {
 		}
 	}
 
-	p, err := plan.Build(hist, planned, d.Slots, a.Remeasure)
+	p, err := plan.Build(hist, planned, d.PlanSlots, a.Remeasure)
 	if err != nil {
 		return abort("planning the run failed: %v", err)
 	}
@@ -392,7 +397,7 @@ func Run(ctx context.Context, d Deps, a Args) int {
 	}
 	sort.Strings(chunkNote)
 	log.Infof("plan: %d units on %d core slots, predicted %.1fs; chunks: %s",
-		len(p.Specs), d.Slots, p.Makespan, strings.Join(chunkNote, " "))
+		len(p.Specs), d.PlanSlots, p.Makespan, strings.Join(chunkNote, " "))
 
 	// A PROFILING RUN'S UNITS ARE INSTRUMENTED BEFORE IT STATES ITS PLAN, so
 	// a run that cannot profile aborts as one that never planned. A plan-only

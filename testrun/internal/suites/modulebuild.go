@@ -53,7 +53,9 @@ func ModuleBuildID(suite, tags string) string {
 func (b GoBuild) Spec(rels []string) run.Spec {
 	o := b.Options
 	o.Packages = rels
-	return pinnedBuild(spec(b.ID, b.Suite, o.Module, append([]string{o.Self, "build-tests"}, o.Args()...)))
+	sp := pinnedBuild(spec(b.ID, b.Suite, o.Module, append([]string{o.Self, "build-tests"}, o.Args()...)))
+	sp.Packages = len(rels)
+	return sp
 }
 
 // pinnedBuild holds a unit whose go command builds and links (a module's

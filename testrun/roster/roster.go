@@ -466,7 +466,9 @@ var Suites = []Suite{
 			// stream gives the same notices.
 			"testdata/vendor-notices/",
 		}}},
-	{Name: "store", Kind: GoModule, Path: "agent-shim/shim-store", TestParallel: map[string]Parallel{"integration": {Tests: 8, Slots: 1}},
+	// None of its integration tests calls t.Parallel (they share one store),
+	// so the package overlaps nothing and is not named in TestParallel.
+	{Name: "store", Kind: GoModule, Path: "agent-shim/shim-store",
 		Programs: map[string][]string{"integration": {"shim-store"}},
 		// internal/testclose's scan walks the store's own tree, and
 		// internal/history renders the stored-line cases the shim's reader

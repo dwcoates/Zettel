@@ -529,6 +529,7 @@ func newHarness(t *testing.T, exits map[string]int, buildErr map[string]error) h
 		At:          func(time.Time) <-chan time.Time { return nil },
 		GoCache:     untrimmed{},
 		Slots:       4,
+		PlanSlots:   4,
 		Cores:       freeCores{},
 		HistoryPath: filepath.Join(root, "history.json"),
 		Roster:      roster.Lookup,
@@ -576,6 +577,29 @@ func TestRunRefusesAWorkspaceThatWouldBuildSomethingElse(t *testing.T) {
 	}
 	if !strings.Contains(h.errOut.String(), "the Go workspace is refused: lib/go.mod is behind") {
 		t.Fatalf("stderr:\n%s\nwant the refusal and its cause", h.errOut)
+	}
+}
+
+func TestRunPlansOnTheSeatsOpenToIt(t *testing.T) {
+	// Arrange: a pool of four seats, two of them withheld as the run starts,
+	// and a suite whose four equal items a plan cuts to one chunk a slot.
+	h := newHarness(t, nil, nil)
+	h.deps.Slots, h.deps.PlanSlots = 4, 2
+	h.deps.Build = func(_ suites.Layout, s roster.Suite) (suites.Units, error) {
+		return suites.Units{Splits: []suites.Split{{Group: s.Name, Suite: s.Name, Items: []string{"a", "b", "c", "d"},
+			Chunk: func(id string, _ []string) run.Spec {
+				sp := run.Spec{Argv: []string{s.Name}}
+				sp.ID, sp.Suite = id, s.Name
+				return sp
+			}}}}, nil
+	}
+
+	// Act
+	code := h.run(t, "--suites", "testrun")
+
+	// Assert
+	if want := "plan: 2 units on 2 core slots"; code != 0 || !strings.Contains(h.out.String(), want) {
+		t.Fatalf("exit %d, log = %s; want %q", code, h.out, want)
 	}
 }
 
@@ -721,7 +745,7 @@ func TestRunRecordStagesEveryPassingSuiteWithoutTouchingTheCSV(t *testing.T) {
 	h := newHarness(t, nil, nil)
 	// One slot runs the units one after another, so the tick clock gives
 	// each exactly 1s.
-	h.deps.Slots = 1
+	h.deps.Slots, h.deps.PlanSlots = 1, 1
 
 	// Act
 	code := h.run(t, "--record", "--record-out", h.recordOut, "--suites", "ert,daemon")
@@ -783,7 +807,7 @@ func TestRunRecordRefusesAMovedHeadAndStagesNothing(t *testing.T) {
 func TestFinishRecordAppendsStagedRowsAndReportsRegressions(t *testing.T) {
 	// Arrange: run --record stages, then finish-record commits.
 	h := newHarness(t, nil, nil)
-	h.deps.Slots = 1
+	h.deps.Slots, h.deps.PlanSlots = 1, 1
 	if code := h.run(t, "--record", "--record-out", h.recordOut, "--suites", "ert,daemon"); code != 0 {
 		t.Fatalf("staging run exit = %d, stderr:\n%s", code, h.errOut)
 	}
@@ -811,7 +835,7 @@ func TestFinishRecordAppendsStagedRowsAndReportsRegressions(t *testing.T) {
 func TestFinishRecordRefusesAMovedCommitAndRecordsNothing(t *testing.T) {
 	// Arrange: stage under one commit, then move it before finish-record runs.
 	h := newHarness(t, nil, nil)
-	h.deps.Slots = 1
+	h.deps.Slots, h.deps.PlanSlots = 1, 1
 	if code := h.run(t, "--record", "--record-out", h.recordOut, "--suites", "ert"); code != 0 {
 		t.Fatalf("staging run exit = %d, stderr:\n%s", code, h.errOut)
 	}

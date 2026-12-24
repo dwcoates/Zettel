@@ -21,13 +21,20 @@ import (
 	"zettel/testrun/internal/seats"
 )
 
-// govern offers to govern the CPU of the host's tests, deciding at every one
-// of ticks, for as long as background runs (cores.Governor).
-func govern(background *life.Background, pool seats.Pool, ticks <-chan time.Time, log *run.Log) error {
+// governorSwitch finds what reads whether the user has turned the CPU governor
+// off (testgovernor.Switch.Off).
+func governorSwitch() (func() (bool, error), error) {
 	zettel, err := zettelhome.Resolve()
 	if err != nil {
-		return fmt.Errorf("find the CPU governor's switch: %w", err)
+		return nil, fmt.Errorf("find the CPU governor's switch: %w", err)
 	}
+	return testgovernor.For(zettel).Off, nil
+}
+
+// govern offers to govern the CPU of the host's tests, deciding at every one
+// of ticks, for as long as background runs (cores.Governor). off reads whether
+// the user has turned the governor off (governorSwitch).
+func govern(background *life.Background, pool seats.Pool, off func() (bool, error), ticks <-chan time.Time, log *run.Log) error {
 	// The tests' own CPU: every process carrying the mark this run, and
 	// every other, sets on its units (cores.TestsCPU).
 	marked, err := proctable.NewMarked(cores.NestedEnv)
@@ -47,7 +54,7 @@ func govern(background *life.Background, pool seats.Pool, ticks <-chan time.Time
 	readPower := func() (cores.HostPower, error) {
 		return cores.ReadHostPower(power, power.EnergyMode, power.LidClosedAwake)
 	}
-	background.Go("the CPU governor", (&cores.Governor{Pool: pool, NumCPU: runtime.NumCPU(), Read: hostcpu.Read, Tests: testsCPU.Read, Units: unitsCPU.ReadByMark, Power: readPower, Off: testgovernor.For(zettel).Off, Now: time.Now, Ticks: ticks, Log: log}).Run)
+	background.Go("the CPU governor", (&cores.Governor{Pool: pool, NumCPU: runtime.NumCPU(), Read: hostcpu.Read, Tests: testsCPU.Read, Units: unitsCPU.ReadByMark, Power: readPower, Off: off, Now: time.Now, Ticks: ticks, Log: log}).Run)
 	return nil
 }
 
@@ -96,7 +103,12 @@ func measured(ctx context.Context, log *run.Log, measure func(*proc.Seats) int) 
 			code = 1
 		}
 	}()
-	if err := govern(background, host.Pool, ticker.C, log); err != nil {
+	off, err := governorSwitch()
+	if err != nil {
+		log.Errorf("redundancy: %v", err)
+		return 1
+	}
+	if err := govern(background, host.Pool, off, ticker.C, log); err != nil {
 		log.Errorf("redundancy: %v", err)
 		return 1
 	}

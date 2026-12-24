@@ -5,6 +5,9 @@ import (
 	"strings"
 	"testing"
 
+	"zettel/logging/testgovernor"
+	"zettel/logging/zettelhome"
+
 	"zettel/testrun/internal/cores"
 	"zettel/testrun/internal/run"
 )
@@ -50,5 +53,49 @@ func TestAMeasurementIsRefusedSeatsItMayNotTake(t *testing.T) {
 				t.Fatalf("err = %v, want %q", err, tc.want)
 			}
 		})
+	}
+}
+
+func TestTheGovernorsSwitchIsReadUnderZettelsHome(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		off  bool
+	}{
+		{"turned off", true},
+		{"left on", false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			// Arrange
+			home := t.TempDir()
+			t.Setenv(zettelhome.Env, home)
+			if err := testgovernor.For(zettelhome.At(home)).Set(tc.off); err != nil {
+				t.Fatal(err)
+			}
+
+			// Act
+			read, err := governorSwitch()
+			if err != nil {
+				t.Fatal(err)
+			}
+			off, err := read()
+
+			// Assert
+			if err != nil || off != tc.off {
+				t.Fatalf("off = %v (%v), want %v", off, err, tc.off)
+			}
+		})
+	}
+}
+
+func TestTheGovernorsSwitchIsNotFoundWithoutAHome(t *testing.T) {
+	// Arrange
+	t.Setenv(zettelhome.Env, "not/absolute")
+
+	// Act
+	_, err := governorSwitch()
+
+	// Assert
+	if err == nil || !strings.Contains(err.Error(), "find the CPU governor's switch") {
+		t.Fatalf("err = %v, want it to say the governor's switch was not found", err)
 	}
 }

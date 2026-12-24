@@ -86,6 +86,10 @@ type Spec struct {
 	// confined unit's test under InputsDigest. Nil for a unit that is no
 	// batch, or runs unconfined.
 	MemberDigests map[string]string
+	// Packages is how many Go packages a module's build or vet unit covers,
+	// which decides how long it takes: its timing history is kept by it
+	// (plan.HistoryKey). Zero for every other unit.
+	Packages int
 	// Phases is the file the unit's harness appends the CPU of its phases to
 	// (testenv.PhasesOut), which the runner reads into Result.Phases when the
 	// unit ends. "" for a unit whose harness records none.

@@ -28,6 +28,34 @@ type Chunkable struct {
 	Deps     []string
 	// Slots is every chunk's width, as Unit.Slots: zero is one slot.
 	Slots int
+	// Overlap is how many of its items one chunk runs side by side
+	// (roster.Parallel.Tests): zero and one run them one after another.
+	Overlap int
+}
+
+// Span is how long a chunk of ITEMS takes past its overhead: their sum when
+// it runs them one after another, and Span of their sum and longest when it
+// overlaps them.
+func (c Chunkable) Span(items []Item) float64 {
+	sum, longest := 0.0, 0.0
+	for _, it := range items {
+		sum += it.Est
+		longest = max(longest, it.Est)
+	}
+	return Span(sum, longest, c.Overlap)
+}
+
+// Span is how long work items that take SUM seconds together, the longest of
+// them LONGEST, take when OVERLAP of them run side by side: never less than
+// the longest, nor than an even share of the sum.
+//
+// A CHUNK THAT OVERLAPS ITS TESTS IS NOT AS LONG AS THEIR SUM. Costed so,
+// the daemon's integration chunks were planned at 153s and took 24
+// (2026-12-23), which started them ahead of the module build that the run's
+// longest chain waits on, and hid from the planner that splitting that
+// chain's test package would shorten the run.
+func Span(sum, longest float64, overlap int) float64 {
+	return max(longest, sum/float64(max(overlap, 1)))
 }
 
 // Width is how many slots each of the group's chunks holds.
@@ -189,15 +217,22 @@ func PlanRun(atomic []Unit, chunkables []Chunkable, n int) (Plan, error) {
 // be and still win on doing less total work.
 const MakespanSlack = 0.02
 
+// load is the group's whole work as chunks spend it, which a chunk count
+// divides: its items' sum over how many of them a chunk overlaps.
+func (c Chunkable) load() float64 {
+	sum := 0.0
+	for _, it := range c.Items {
+		sum += it.Est
+	}
+	return sum / float64(max(c.Overlap, 1))
+}
+
 // candidateSizes is every chunk size some suite's own split could use on the
 // available slots, plus "everything in one chunk".
 func candidateSizes(chunkables []Chunkable, slots int) []float64 {
 	var sizes []float64
 	for _, c := range chunkables {
-		total := 0.0
-		for _, it := range c.Items {
-			total += it.Est
-		}
+		total := c.load()
 		// More chunks than fit in the slots at once cannot increase this
 		// group's concurrency; it only adds process overhead and candidate
 		// simulations. Other suites still sequence independently through
@@ -215,10 +250,7 @@ func candidateSizes(chunkables []Chunkable, slots int) []float64 {
 func chunkCounts(chunkables []Chunkable, size float64, slots int) []int {
 	counts := make([]int, len(chunkables))
 	for i, c := range chunkables {
-		total := 0.0
-		for _, it := range c.Items {
-			total += it.Est
-		}
+		total := c.load()
 		k := 1
 		if !math.IsInf(size, 1) && size > 0 {
 			k = int(math.Ceil(total/size - 1e-9))
@@ -265,10 +297,7 @@ func build(atomic []Unit, chunkables []Chunkable, counts []int) (Plan, error) {
 	}
 	for _, c := range chunkables {
 		for j, chunk := range p.Chunks[c.Group] {
-			est := c.Overhead
-			for _, it := range chunk {
-				est += it.Est
-			}
+			est := c.Overhead + c.Span(chunk)
 			p.Units = append(p.Units, Unit{ID: ChunkID(c.Group, j), Suite: c.Suite, Deps: expand(c.Deps), Est: est, Slots: c.Slots})
 		}
 	}

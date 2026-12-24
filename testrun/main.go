@@ -477,7 +477,7 @@ func runIn(ctx context.Context, log *run.Log, args cli.Args, self, histPath, roo
 	}
 	// THE HOST'S CORE BUDGET (package cores): this run and every other on
 	// the host hold their units' cores from one pool of seats, and the run
-	// plans on the whole budget. A run nested inside another's unit is
+	// plans on those open to it (planSlots). A run nested inside another's unit is
 	// refused before it could wait on its own ancestor's seats, and every
 	// unit this run starts is marked so a run inside it is refused in turn.
 	if err := cores.Check(os.Getenv); err != nil {
@@ -491,7 +491,19 @@ func runIn(ctx context.Context, log *run.Log, args cli.Args, self, histPath, roo
 	if err := os.Setenv(cores.NestedEnv, strconv.Itoa(os.Getpid())); err != nil {
 		return aborted("mark the run's units as holding core seats (%s): %v", cores.NestedEnv, err)
 	}
+	// governorOff reads whether the user has turned the CPU governor off
+	// (testgovernor.Switch.Off); nil for an ungoverned run, which has none.
+	var governorOff func() (bool, error)
+	planSlots := slots
 	if plan.Governed {
+		if governorOff, err = governorSwitch(); err != nil {
+			return aborted("%v", err)
+		}
+		off, err := governorOff()
+		if err != nil {
+			return aborted("read whether the user has turned the CPU governor off, to plan the run on the seats open to it: %v", err)
+		}
+		planSlots = plan.OpenSeats(runtime.NumCPU(), off)
 		log.Infof("core budget: up to %d seats of the host's %d cores, shared by every test run on the host through %s; the CPU governor holds %s; this run ranks %d", slots, runtime.NumCPU(), cores.DefaultDir, cores.LimitsSaid(), rank)
 	} else {
 		if err := os.MkdirAll(plan.Dir, 0o755); err != nil {
@@ -537,7 +549,7 @@ func runIn(ctx context.Context, log *run.Log, args cli.Args, self, histPath, roo
 		}
 	}()
 	if plan.Governed {
-		if err := govern(background, host.Pool, ticker.C, log); err != nil {
+		if err := govern(background, host.Pool, governorOff, ticker.C, log); err != nil {
 			return aborted("%v", err)
 		}
 	}
@@ -576,6 +588,7 @@ func runIn(ctx context.Context, log *run.Log, args cli.Args, self, histPath, roo
 		At:          run.AtDeadline,
 		GoCache:     &gocache.Guard{Dir: goCacheDir, Clock: run.WallClock{}, Trim: gocache.GoTrim, Bound: gocache.TrimBound, Log: log},
 		Slots:       slots,
+		PlanSlots:   planSlots,
 		Cores:       host,
 		HistoryPath: histPath,
 		Build:       suites.Build,

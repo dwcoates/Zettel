@@ -101,7 +101,7 @@ func TestTestParallelNamesOnlyGoSuitesAtMoreThanOne(t *testing.T) {
 }
 
 func TestTheWaitBoundPackagesOverlapTheirTests(t *testing.T) {
-	want := map[string]string{"daemon": "integration", "sidecar": "integration", "store": "integration", "e2e": "."}
+	want := map[string]string{"daemon": "integration", "sidecar": "integration", "e2e": "."}
 	for _, s := range Suites {
 		pkg, named := want[s.Name]
 		if !named {
@@ -121,7 +121,6 @@ func TestTheOverlappedPackagesHoldTheirMeasuredWidths(t *testing.T) {
 	want := map[string]map[string]int{
 		"daemon":  {"integration": 2},
 		"sidecar": {"integration": 2},
-		"store":   {"integration": 1},
 		"e2e":     {".": 2},
 	}
 	for _, s := range Suites {

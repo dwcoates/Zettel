@@ -700,6 +700,9 @@ func TestGoPkgUnits(t *testing.T) {
 			if !reflect.DeepEqual(subst(chunk.Argv), tt.wantChunk) || chunk.Dir != filepath.Join(module, "p") {
 				t.Fatalf("chunk = %v in %s, want %v in the package dir", subst(chunk.Argv), chunk.Dir, tt.wantChunk)
 			}
+			if split.Overlap != tt.parallel.Tests {
+				t.Fatalf("the split says its chunks overlap %d tests, want the %d their -test.parallel runs", split.Overlap, tt.parallel.Tests)
+			}
 			if split.Slots != tt.wantSlots {
 				t.Fatalf("the split's chunks hold %d slots, want %d", split.Slots, tt.wantSlots)
 			}

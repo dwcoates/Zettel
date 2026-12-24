@@ -281,6 +281,7 @@ func (p goPkg) units() (*run.Spec, *Split, error) {
 		Chunk:       chunk,
 		Named:       named,
 		Slots:       p.Parallel.Slots,
+		Overlap:     p.Parallel.Tests,
 	}, nil
 }
 
