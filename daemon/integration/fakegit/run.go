@@ -20,13 +20,19 @@ type Result struct {
 const fieldSep = "\x1f"
 
 // fakeGitVersion is what `git version` answers, in real git's exact shape.
-const fakeGitVersion = "git version 2.39.5"
+const fakeGitVersion = "git version 2.45.1"
 
 // Run applies one `git` argument vector against the world and answers what the
 // real binary would have printed. It is a pure function of the state plus the
 // filesystem effects a worktree command has, so it is unit-testable without a
 // process.
 func Run(s *State, cwd string, args []string) Result {
+	return RunGiven(s, cwd, args, Given{})
+}
+
+// RunGiven is Run for an invocation that was handed something beyond its
+// arguments.
+func RunGiven(s *State, cwd string, args []string, given Given) Result {
 	// THE ANSWER IS RECORDED, NOT ONLY THE QUESTION. A recorded conversation
 	// that says `rev-parse --show-toplevel` ran but not what it answered
 	// cannot tell a repository the fixture knows from one it does not -- and
@@ -36,7 +42,7 @@ func Run(s *State, cwd string, args []string) Result {
 	// records further calls of its own still leaves them in issue order.
 	at := len(s.Calls)
 	s.Calls = append(s.Calls, Call{Args: append([]string(nil), args...), Cwd: cwd, At: time.Now().UTC()})
-	res := answer(s, cwd, args)
+	res := answer(s, cwd, args, given)
 	s.Calls[at].Exit = res.Exit
 	s.Calls[at].Stdout = clipRecorded(res.Stdout)
 	s.Calls[at].Stderr = clipRecorded(res.Stderr)
@@ -59,7 +65,7 @@ func clipRecorded(out string) string {
 
 // answer is Run's body: the pure question-to-answer mapping, with the
 // recording left to Run.
-func answer(s *State, cwd string, args []string) Result {
+func answer(s *State, cwd string, args []string, given Given) Result {
 	dir, subject := splitGlobalOptions(cwd, args)
 	if len(subject) == 0 {
 		return Result{Stderr: "usage: git <command>\n", Exit: 129}
@@ -122,7 +128,18 @@ func answer(s *State, cwd string, args []string) Result {
 	case "log":
 		return gitLog(s, repo, wt, subject)
 	case "merge-tree":
+		if contains(subject, "--stdin") {
+			return mergeTrees(s, repo, wt, subject, given.Stdin)
+		}
 		return mergeTree(s, repo, wt, subject)
+	case "cat-file":
+		return catFile(s, repo, wt, subject, given.Stdin)
+	case "diff-tree":
+		return diffTree(s, subject, given.Stdin)
+	case "hash-object":
+		return hashObjects(s, subject, given.Stdin)
+	case "var":
+		return committerIdent(s, subject)
 	case "update-ref":
 		return updateRef(s, repo, subject)
 	case "read-tree", "add":
@@ -132,6 +149,9 @@ func answer(s *State, cwd string, args []string) Result {
 	case "commit-tree":
 		return commitTree(s, repo, wt, subject)
 	case "rebase":
+		if contains(subject, "--onto") {
+			return moveOnto(s, repo, wt, subject, given.SequenceEditor)
+		}
 		return rebase(s, repo, wt, subject)
 	case "rerere":
 		return rerere(wt, subject)
@@ -493,7 +513,7 @@ func revParse(s *State, repo *Repo, wt *Worktree, dir string, subject []string) 
 				return Result{Stderr: fmt.Sprintf("fatal: fakegit has no fixture for `git %s`\n", strings.Join(subject, " ")), Exit: 128}
 			}
 			root := gitDir(repo, wt)
-			if strings.HasPrefix(subject[i+1], "hooks/") {
+			if subject[i+1] == "hooks" || strings.HasPrefix(subject[i+1], "hooks/") {
 				root = repo.CommonDir
 			}
 			b.WriteString(filepath.Join(root, subject[i+1]) + "\n")
@@ -1733,7 +1753,7 @@ func rerere(wt *Worktree, subject []string) Result {
 	return Result{Stdout: out.String()}
 }
 
-// rebase implements the merge queue's rebase: `rebase -i --empty=drop <onto>`
+// rebase implements the merge queue's rebase in the worktree: `rebase -i --empty=drop <onto>`
 // replays the first commit of HEAD's range onto onto and stops at the break
 // after it; `rebase --continue` replays the next. A scripted rebase conflict
 // stops its commit's first replay with the paths conflicted, and the rebase
@@ -1788,10 +1808,7 @@ func rebase(s *State, repo *Repo, wt *Worktree, subject []string) Result {
 	r := wt.Rebase
 	if r.Done < len(r.Todo) {
 		k := r.Done + 1
-		for _, c := range s.Conflicts {
-			if c.RebaseCommit != k || c.Met || c.Branch != wt.Branch || !sameRepoTree(repo, c.Dir, wt.Dir) {
-				continue
-			}
+		if c := s.rebaseConflict(repo, wt, k); c != nil {
 			c.Met = true
 			r.Stopped = true
 			wt.Conflicted = c.Paths

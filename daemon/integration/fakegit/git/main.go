@@ -9,6 +9,7 @@ package main
 
 import (
 	"fmt"
+	"io"
 	"os"
 
 	"zettel/daemon/integration/fakegit"
@@ -26,9 +27,21 @@ func main() {
 		os.Exit(128)
 	}
 
+	// The input is read before the lock is taken, so a slow writer holds up no
+	// other git.
+	given := fakegit.Given{SequenceEditor: os.Getenv("GIT_SEQUENCE_EDITOR")}
+	if fakegit.ReadsStdin(os.Args[1:]) {
+		input, err := io.ReadAll(os.Stdin)
+		if err != nil {
+			fmt.Fprintf(os.Stderr, "fatal: fakegit: standard input: %v\n", err)
+			os.Exit(128)
+		}
+		given.Stdin = string(input)
+	}
+
 	var result fakegit.Result
 	if err := fakegit.WithLock(statePath, func(s *fakegit.State) error {
-		result = fakegit.Run(s, cwd, os.Args[1:])
+		result = fakegit.RunGiven(s, cwd, os.Args[1:], given)
 		return nil
 	}); err != nil {
 		fmt.Fprintf(os.Stderr, "fatal: %v\n", err)

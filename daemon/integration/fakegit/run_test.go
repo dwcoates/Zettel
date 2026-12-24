@@ -989,7 +989,7 @@ func TestRunAnswersGitVersionOutsideAnyRepository(t *testing.T) {
 			if got.Exit != 0 {
 				t.Fatalf("exit %d, stderr %q; want 0", got.Exit, got.Stderr)
 			}
-			if got.Stdout != "git version 2.39.5\n" {
+			if got.Stdout != "git version 2.45.1\n" {
 				t.Fatalf("stdout %q; want real git's shape", got.Stdout)
 			}
 		})
