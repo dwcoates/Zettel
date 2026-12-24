@@ -570,7 +570,7 @@ func TestServeNamesTheLoopsThatOverranTheirBound(t *testing.T) {
 	}
 }
 
-func TestEveryStopBoundIsTwoToThreeTimesItsStepsAtTheWorstMeasured(t *testing.T) {
+func TestEveryBoundIsTwoToThreeTimesItsStepsAtTheWorstMeasured(t *testing.T) {
 	tests := []struct {
 		name  string
 		bound time.Duration
@@ -578,6 +578,8 @@ func TestEveryStopBoundIsTwoToThreeTimesItsStepsAtTheWorstMeasured(t *testing.T)
 	}{
 		{"the drain", ShutdownGrace, drainSteps},
 		{"the loops' end", LoopsGrace, loopSteps},
+		{"the probe of a socket", ProbeTimeout, 1},
+		{"a request's headers", ReadHeaderTimeout, headerSteps},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

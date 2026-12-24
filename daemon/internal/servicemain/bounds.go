@@ -45,10 +45,10 @@ const loopSteps = 6
 const ShutdownGrace = 1500 * time.Millisecond
 
 // ProbeTimeout bounds the dial that decides whether an existing socket has a
-// live service behind it, when the service binds its own socket. Idle worst
-// 24us over 300 dials on 2026-11-26; under a gate's load a stall of tens of
-// milliseconds is plausible, so 100ms is five times a 20ms stall.
-const ProbeTimeout = 100 * time.Millisecond
+// live service behind it, when the service binds its own socket. The dial is
+// one step, answered by the kernel, so it is about three times StepWorst. One
+// that runs out refuses the bind (singletonsocket.ErrProbeUnanswered). Idle worst 24us over 300 dials on 2026-11-26.
+const ProbeTimeout = time.Second
 
 // LoopsGrace bounds a service's loops ending once it is told to stop, in the
 // service's own running time (WaitFor), whether they run child processes or
@@ -59,11 +59,13 @@ const ProbeTimeout = 100 * time.Millisecond
 // over 200 stops on 2026-11-26.
 const LoopsGrace = 5 * time.Second
 
+// headerSteps are the steps of a request's headers arriving: the client writes
+// them, and the service reads them.
+const headerSteps = 2
+
 // ReadHeaderTimeout bounds a client's request headers on a service's unix
-// socket. The headers arrive inside a fresh connection's first exchange (worst
-// 1.31ms over 300 fresh connections to the persistent-wifi service on
-// 2026-11-26, under the test runner's CPU governor), and under a gate's load a
-// stall of tens of milliseconds is plausible, so 100ms is five times a 20ms
-// stall. The only caller is the local daemon, so this bound only ever ends a
-// connection that is stuck.
-const ReadHeaderTimeout = 100 * time.Millisecond
+// socket, at about 2.5 times headerSteps steps at StepWorst. The only caller is
+// the local daemon, so this bound only ever ends a connection that is stuck.
+// Worst 1.31ms over 300 fresh connections to the persistent-wifi service on
+// 2026-11-26, under the test runner's CPU governor.
+const ReadHeaderTimeout = 1750 * time.Millisecond
