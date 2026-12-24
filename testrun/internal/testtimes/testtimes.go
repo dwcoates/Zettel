@@ -43,6 +43,9 @@ const (
 	EnvMerge     = "ZETTEL_TEST_METRICS_MERGE"
 	EnvWorkspace = "ZETTEL_TEST_METRICS_WORKSPACE"
 	EnvGate      = "ZETTEL_TEST_METRICS_GATE"
+	// EnvGateFirst is the kind of a two-phase run's first phase, where
+	// EnvGate is its second's.
+	EnvGateFirst = "ZETTEL_TEST_METRICS_GATE_FIRST"
 )
 
 // SeriesName is the gauge every test's time lands in, one sample per run.
@@ -332,9 +335,18 @@ type Target struct {
 	// (the daemon's merge.GateRules, GateMain or GateRerun). All empty for a
 	// run no merge's gate started.
 	Merge, Workspace, Gate string
+	// GateFirst is the kind of the first phase of a run of two (cli's
+	// --first), whose second phase's is Gate; "" in a run of one.
+	GateFirst string
 }
 
-// TakeTarget reads the push's target from the environment and removes both
+// OfFirstPhase is the target of a two-phase run's first phase.
+func (t Target) OfFirstPhase() Target {
+	t.Gate, t.GateFirst = t.GateFirst, ""
+	return t
+}
+
+// TakeTarget reads the push's target from the environment and removes its
 // variables from it, so no unit inherits them. Neither set is no push (a
 // zero Target); one without the other is a gate that broke its contract.
 func TakeTarget() (Target, error) {
@@ -343,7 +355,8 @@ func TakeTarget() (Target, error) {
 	merge, hasMerge := os.LookupEnv(EnvMerge)
 	workspace, hasWorkspace := os.LookupEnv(EnvWorkspace)
 	gate, hasGate := os.LookupEnv(EnvGate)
-	for _, name := range []string{EnvRoot, EnvTrigger, EnvMerge, EnvWorkspace, EnvGate} {
+	gateFirst, hasGateFirst := os.LookupEnv(EnvGateFirst)
+	for _, name := range []string{EnvRoot, EnvTrigger, EnvMerge, EnvWorkspace, EnvGate, EnvGateFirst} {
 		if err := os.Unsetenv(name); err != nil {
 			return Target{}, fmt.Errorf("testtimes: unset %s: %w", name, err)
 		}
@@ -356,13 +369,16 @@ func TakeTarget() (Target, error) {
 			return Target{}, fmt.Errorf("testtimes: %s names a merge but %s names no push", EnvMerge, EnvRoot)
 		}
 	}
+	if hasGateFirst && (gateFirst == "" || !hasGate) {
+		return Target{}, fmt.Errorf("testtimes: %s=%q names the first of two phases, with %s=%q for the second: both are named or neither", EnvGateFirst, gateFirst, EnvGate, gate)
+	}
 	switch {
 	case !hasRoot && !hasTrigger:
 		return Target{}, nil
 	case root == "" || trigger == "":
 		return Target{}, fmt.Errorf("testtimes: %s=%q and %s=%q: a push names both or neither", EnvRoot, root, EnvTrigger, trigger)
 	}
-	return Target{Root: root, Trigger: trigger, Merge: merge, Workspace: workspace, Gate: gate}, nil
+	return Target{Root: root, Trigger: trigger, Merge: merge, Workspace: workspace, Gate: gate, GateFirst: gateFirst}, nil
 }
 
 // Enabled reports whether the run pushes.
