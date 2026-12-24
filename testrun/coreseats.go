@@ -82,6 +82,11 @@ func measurementHost(getenv func(string) string, numCPU int, dir string, log *ru
 	return cores.NewHost(dir, budget, rank, os.Getpid(), &proc.SparseLog{Log: log, Every: waitLinesEvery, Now: time.Now}), nil
 }
 
+// measurementSeats is the directory of the pool measured shares. Only the
+// tests' own testrun command (TestMain) names another: a test already holds
+// one of the host's seats, so a measurement it runs has a pool of its own.
+var measurementSeats = cores.DefaultDir
+
 // measured runs a redundancy measurement whose every process holds its core
 // seats, offering to govern the host's tests meanwhile as a test run does:
 // with no run beside it, nothing else holds back the seats the tests may not
@@ -90,7 +95,7 @@ func measured(ctx context.Context, log *run.Log, measure func(*proc.Seats) int) 
 	if code := redundancy.RefusedAtNormalPriority(log); code != 0 {
 		return code
 	}
-	host, err := measurementHost(os.Getenv, runtime.NumCPU(), cores.DefaultDir, log)
+	host, err := measurementHost(os.Getenv, runtime.NumCPU(), measurementSeats, log)
 	if err != nil {
 		log.Errorf("redundancy: %v", err)
 		return 1

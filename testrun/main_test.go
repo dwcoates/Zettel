@@ -4,9 +4,12 @@ import (
 	"bufio"
 	"bytes"
 	"context"
+	"fmt"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"reflect"
+	"slices"
 	"strconv"
 	"strings"
 	"syscall"
@@ -16,9 +19,30 @@ import (
 	"google.golang.org/protobuf/proto"
 
 	"zettel/testrun/internal/cli"
+	"zettel/testrun/internal/cores"
 	"zettel/testrun/internal/events"
 	"zettel/testrun/internal/run"
+	"zettel/testrun/reap"
 )
+
+// envAsTestrun makes this test binary the testrun command itself, so a test
+// starts the real sentinel, runner and warden by re-executing it.
+const envAsTestrun = "TESTRUN_TEST_AS_TESTRUN"
+
+// envTestSeats is the directory of the seat pool that command's measurements
+// share instead of the host's.
+const envTestSeats = "TESTRUN_TEST_SEATS"
+
+func TestMain(m *testing.M) {
+	if os.Getenv(envAsTestrun) != "" {
+		if dir := os.Getenv(envTestSeats); dir != "" {
+			measurementSeats = dir
+		}
+		main()
+		return
+	}
+	os.Exit(m.Run())
+}
 
 func TestForwardEvents(t *testing.T) {
 	// Arrange: an open file standing in for the invoker's events stream.
@@ -288,5 +312,91 @@ func TestSelectCmdExitsOnItsAnswer(t *testing.T) {
 				t.Fatalf("selectCmd = %d, answer stat %v, errors %q; want exit %d", got, statErr, errs.String(), tt.want)
 			}
 		})
+	}
+}
+
+// TestACutMeasurementLeavesNothingRunning kills a measurement's process group,
+// as the daemon's exit does, while a process the measurement started in a
+// group of its own is under way.
+func TestACutMeasurementLeavesNothingRunning(t *testing.T) {
+	// Arrange: a package of a tree of its own, and a load probe, the first
+	// process a measurement runs, that says its pid and its runner's on a
+	// pipe, then hangs. It is not one of the processes the fence runs, so no
+	// sandbox starts inside this test's own.
+	root := t.TempDir()
+	for _, dir := range []string{"testrun/roster", "pkg/node_modules/vitest/dist", "bin"} {
+		if err := os.MkdirAll(filepath.Join(root, dir), 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, file := range []string{"testrun/roster/roster.go", "pkg/node_modules/vitest/dist/config.js"} {
+		if err := os.WriteFile(filepath.Join(root, file), nil, 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	fifo := filepath.Join(root, "started")
+	if err := syscall.Mkfifo(fifo, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	probe := "#!/bin/sh\necho $$ $PPID >\"$STARTED\"\nexec /bin/sleep 300\n"
+	if err := os.WriteFile(filepath.Join(root, "bin/sysctl"), []byte(probe), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	runLog := filepath.Join(root, "run.log")
+	cmd := exec.Command(os.Args[0], "redundancy", "vitest", "-package", filepath.Join(root, "pkg"), "-mutate", "src/a.ts",
+		"-out", filepath.Join(root, "out"), "-max-load", "100000")
+	// This test's unit holds one of the host's seats, so a measurement would
+	// refuse to wait for another: this one shares a pool of its own.
+	env := slices.DeleteFunc(os.Environ(), func(v string) bool { return strings.HasPrefix(v, cores.NestedEnv+"=") })
+	cmd.Env = append(env, envAsTestrun+"=1", envTestSeats+"="+filepath.Join(root, "seats"), cores.EnvBackground+"=nice-19",
+		"ZETTEL_HOME="+filepath.Join(root, "zettel"), "ZETTEL_TEST_RUN_LOG="+runLog, "STARTED="+fifo, "PATH="+filepath.Join(root, "bin")+":"+os.Getenv("PATH"))
+	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
+	var out bytes.Buffer
+	cmd.Stdout, cmd.Stderr = &out, &out
+	if err := cmd.Start(); err != nil {
+		t.Fatal(err)
+	}
+	// Opened for writing too, so the open waits for nobody; a measurement
+	// that ends before it runs the probe closes ended instead.
+	pipe, err := os.OpenFile(fifo, os.O_RDWR, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer pipe.Close()
+	ended := make(chan error, 1)
+	go func() { ended <- cmd.Wait() }()
+	started := make(chan string, 1)
+	go func() {
+		line, _ := bufio.NewReader(pipe).ReadString('\n')
+		started <- line
+	}()
+	var unit, runner int
+	select {
+	case line := <-started:
+		if _, err := fmt.Sscan(line, &unit, &runner); err != nil {
+			t.Fatalf("the probe said %q: %v", line, err)
+		}
+	case err := <-ended:
+		t.Fatalf("the measurement ended (%v) before it ran the probe:\n%s", err, out.String())
+	}
+
+	// Act
+	if err := syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL); err != nil {
+		t.Fatal(err)
+	}
+	<-ended
+
+	// Assert
+	left, err := reap.OSTable{}.AwaitExit([]int{unit, runner}, reap.KillExitBound)
+	if err != nil || len(left) > 0 {
+		t.Fatalf("pids %v outlived the cut (%v)", left, err)
+	}
+	logged, err := os.ReadFile(runLog)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Logf("the run's log:\n%s", logged)
+	if !strings.Contains(string(logged), "the sentinel is gone (the run was cut)") {
+		t.Fatalf("the run's log = %s, want the cut recorded", logged)
 	}
 }

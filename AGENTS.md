@@ -913,7 +913,8 @@ unreachable from a live process.
   own, went on forking, and the next run's single-snapshot kill missed what
   they forked meanwhile. Twenty processes of six dead runs spun for hours
   out of detached RAM disks (2026-10-13 and 14).
-  - `testrun run` is a SENTINEL that stays in its invoker's group. It starts
+  - `testrun run` (and `testrun redundancy`, whose measurement is cut the same
+    way) is a SENTINEL that stays in its invoker's group. It starts
     the RUNNER with `Setsid`, relays its output and answers its exit status,
     so `bin/test-all.sh` and every gate see no difference. The runner leads
     the run's SESSION and starts every unit inside it (units keep their own
