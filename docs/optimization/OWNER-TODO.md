@@ -177,3 +177,17 @@ updated for a while.
   - Keep all three until the program ends.
 - Waits on the answer: only the deletion. No agent deletes any of it unasked.
 - Goes ahead without it: all other work on logs and disk space.
+## May we patch our Emacs so its CPU sampler is safe to run in the live editor?
+- Raised by: area 9, `attribute-editor-stalls`, 2026-12-23
+- Why: a stall is now named by the command, timer or other work that held the
+  editor, but not by the Lisp function inside it. A CPU sampler running all the
+  time would say. Emacs has one, and on 2026-10-25 it crashed the live editor: its
+  signal reached a thread of the web view that held a lock.
+- Options:
+  - Recommended: a small patch to our Emacs fork that sends the signal to the main
+    thread only. It removes the cause of the crash. It means a push to the fork,
+    a rebuilt Emacs and one relaunch.
+  - Leave it. Stalls keep their present names, and a slow function is found by
+    reading the code of the work named.
+- Waits on the answer: the Lisp function inside each stall
+- Goes ahead without it: everything else in `EDITOR.md`

@@ -9,16 +9,25 @@ from the editor's central log, 2026-12-15 to 2026-12-23, 4,545 stall records and
 - **The worst freeze is not counted.** A deploy's elisp reload runs in one
   piece. 44 reloads in 8 days held the editor 0.9 to 9.6 s each, 170 s together.
   `stall.el` arms its sampler again while it reloads, which forgets the stall.
-  `elisp_reload` has the time; `editor_stall` does not.
+  `elisp_reload` has the time; `editor_stall` does not. Since item 2 the stall is
+  counted and named `elisp_reload`.
 - **The stall sampler does not cost what it is charged.** Its records hold 366 s.
   After it closes the window it calls `input-pending-p`, which in the macOS port
   runs the Cocoa event loop (`ns_read_socket`, `[NSApp run]`). Native work that
   lands there is charged to the sampler, and the same work that lands in the
   idle wait is `unattributed` (914 s). The code path is confirmed. Which native
   work it is, is not known yet.
-- **Some of the unattributed time may be the host asleep.** The sampler calls a
-  gap a sleep only past 60 s. 26 unattributed gaps are 3 to 60 s, and the
-  machine's own sleep log has not been matched against them one by one.
+- **At least a third of the unattributed time is the host asleep.** The sampler
+  called a gap a sleep only past 60 s. 26 unattributed gaps are 3 s or longer,
+  627 s together. The machine's sleep log (`pmset -g log`) reaches back to
+  2026-12-16 20:59 and covers 14 of them: 9 overlap a sleep, holding 284 of
+  their 343 s. The other 12 (284 s) are older than the log, so they are
+  unchecked, but look the same. Under 3 s it is the reverse: 1,676 gaps (271 s)
+  with the host awake against 12 asleep.
+- **What is left is many short gaps**: about 1,700 with the host awake, half of
+  them no longer than about 0.1 s.
+- **A collection was charged to whatever it interrupted.** In 1,803 stalls
+  (229 s) more than half of the named unit's time was garbage collection.
 - **A collection costs 55 to 130 ms**, up to 208 ms on a loaded day, so each one
   is a stall. The count follows the allocation: 3,864 on the worst day, 401 on
   2026-12-23. The live heap is 64 MB.
@@ -36,7 +45,7 @@ from the editor's central log, 2026-12-15 to 2026-12-23, 4,545 stall records and
 | # | What | Measured | How |
 | --- | --- | --- | --- |
 | 1 | The elisp reload and the compile after it | 0.9 to 9.6 s a deploy, then 60 slices; 40% of a day's allocation | compile outside the editor, load only what changed |
-| 2 | Stalls without a name | 1,280 s of 1,695 s | sample the Lisp stack during a stall, record the CPU it used, time the input probe, count the reload |
+| 2 | Stalls without a name | 1,280 s of 1,697 s, of which at least 284 s was the host asleep and no stall at all | built, see below |
 | 3 | Roster and host pushes, and opening a tab from one | 77 s, 1.7 GB a day | decode and apply only what changed; a tab's birth off the filter |
 | 4 | Garbage collection | 55 to 208 ms each | less allocation (1, 3, 5), a smaller heap, collections taken while nobody types |
 | 5 | Typing in the composer | 2.2 GB on the busiest day | after 2 names it |
@@ -58,10 +67,26 @@ design came from `start-phase-timing`:
   file, so agree with it first.
 - An arrival nobody asked for reports nothing.
 
+## Item 2: how a stall gets its name
+
+- Redisplay, other processes' output and a command's hooks are timed as work of
+  their own, and so are the reload and each of the sampler's own steps.
+- Garbage collection is taken out of the work it interrupted.
+- What no timed work covers is split by the CPU time the editor used: `native`
+  if it computed, `blocked` if it waited. There is no `unattributed` left.
+- The daemon takes the host's sleep out, by a clock that stops while the host
+  sleeps. A sleep that ended before the daemon started is not known to it.
+- `bin/logs.sh --stalls --since 24h` ranks the stalls by culprit and by version.
+- **Not built: the Lisp function inside a slow command or timer.** It needs a CPU
+  sampler, and Emacs's own crashed the live editor on 2026-10-25. The way there is
+  a question in `OWNER-TODO.md`.
+- **Not measured yet**: how much time `native` and `blocked` hold in real use. If
+  it is more than 5%, what they are is the next question.
+
 ## Goals
 
 - Every stall over 0.1 s has a named cause, and no more than 5% of stall time is
-  unattributed.
+  only `native` or `blocked`.
 - An elisp reload holds the editor under 0.05 s at a time, and is counted.
 - No stall over 0.1 s in normal use, and none over 0.25 s at startup.
 - A twentieth as many stalls: 5,922 in 14 days to under 300.
