@@ -335,20 +335,23 @@ func TestOnlyBuildsAndVetsCollectLess(t *testing.T) {
 	specs := append(u.Atomic, goVet("m", module), goVetTagged("m", module, "perf", "./..."))
 
 	// Assert
-	seen := map[bool]int{}
+	tools := 0
 	for _, sp := range specs {
 		tool := slices.Contains(sp.Argv, "build-tests") || slices.Contains(sp.Argv, "vet-module") || slices.Contains(sp.Argv, "vet")
-		seen[tool]++
+		if tool {
+			tools++
+		}
 		if got := slices.Contains(sp.Env, goToolGC); got != tool {
 			t.Errorf("%s (%v) has %v = %v, want %v", sp.ID, sp.Argv, goToolGC, got, tool)
 		}
 	}
-	// A split's chunks take what spec gives every unit.
-	if tests := spec("m:a#00", "m", module, nil); slices.Contains(tests.Env, goToolGC) {
-		t.Errorf("a unit of tests runs with %s", goToolGC)
+	for _, sp := range u.Splits {
+		if tests := sp.Chunk(sp.Group+"#00", []string{"TestA"}); slices.Contains(tests.Env, goToolGC) {
+			t.Errorf("the tests %s run with %s", tests.ID, goToolGC)
+		}
 	}
-	if seen[true] < 4 || seen[false] == 0 {
-		t.Fatalf("saw %d builds and vets and %d other units, too few to say anything", seen[true], seen[false])
+	if tools < 4 || len(u.Splits) != 2 {
+		t.Fatalf("saw %d builds and vets and %d packages' tests, too few to say anything", tools, len(u.Splits))
 	}
 }
 

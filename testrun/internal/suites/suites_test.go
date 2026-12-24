@@ -1672,6 +1672,10 @@ func TestERTFilesRunInBatchesAfterTheFakeDaemon(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	i := slices.IndexFunc(u.Atomic, func(a run.Spec) bool { return a.ID == "ert:fakedaemon" })
+	if i < 0 || !slices.Contains(u.Atomic[i].Env, goToolGC) || !slices.Contains(u.Atomic[i].Env, "GOPROXY=off") {
+		t.Errorf("the fake daemon's build is unit %d of %+v, want it offline and with %s", i, u.Atomic, goToolGC)
+	}
 	var groups []string
 	for _, sp := range u.Splits {
 		groups = append(groups, sp.Group)

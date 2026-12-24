@@ -96,7 +96,7 @@ func ertUnits(l Layout, s roster.Suite) (Units, error) {
 	}
 	fakeDir := filepath.Join(lispDir, "testsupport", "fakedaemon")
 	fake := filepath.Join(l.Work, "ert", "fakedaemon")
-	build := spec(s.Name+":fakedaemon", s.Name, fakeDir,
+	build := goToolSpec(s.Name+":fakedaemon", s.Name, fakeDir,
 		// -buildvcs=false: a test build never asks git to stamp the binary
 		// (no test runs real git, owner rule).
 		[]string{"go", "build", "-buildvcs=false", "-o", fake, "."}, "GOPROXY=off")
