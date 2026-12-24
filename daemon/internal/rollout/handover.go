@@ -33,7 +33,8 @@ type handoverPlan struct {
 	successor  string
 	workspaces []wsm.Workspace
 	// untransferable is what is stood down here before the exit instead of
-	// moving (served).
+	// moving (served), and whatever finished before its transfer could hand it
+	// over (endFinished), which mu guards.
 	untransferable []wsm.Workspace
 	snapshot       map[ids.WorkspaceID]Participants
 	// folded marks each workspace that was not visible when the handover was
@@ -48,7 +49,7 @@ type handoverPlan struct {
 	restart bool
 	// slot is the rollout slot a restart claimed, released if it abandons.
 	slot *handoverSlot
-	// mu guards moved, finished and reoffers.
+	// mu guards moved, finished, reoffers and untransferable.
 	mu sync.Mutex
 	// moved is what each of a restart's stand-downs took, so an abandoned
 	// restart takes every one of them back.
@@ -944,21 +945,25 @@ func (c *controller) transfer(ctx context.Context, ws wsm.Workspace, plan *hando
 // finished without sealing as a broken carry, and the replacements the move
 // took with it are its to answer: nothing is left to replace.
 //
-// A SHIM STILL LIVE HERE IS STOOD DOWN BEFORE THE ROW IS RELEASED. A finish
-// that stops the session itself records the finish first, and a landing's forced
-// stop can fail. The successor claims a free row and dials whatever shim holds
-// the workspace's lock, so a shim still held here would be held by both daemons
-// for as long as another workspace keeps this one up, and stopped by this one's
-// exit under the successor. While a take-back has the row, the successor cannot
-// dial the shim before the stand-down is done. On a first offer the finish itself
-// freed the row, so the successor may have dialed it already: the stand-down then
-// ends the double hold here, not at the exit.
+// A SHIM STILL LIVE HERE IS STOOD DOWN BEFORE THE ROW IS RELEASED. Some finishes
+// are recorded before the session is stopped (a landing's, a remediation's
+// close), and a forced stop can fail. The successor claims a free row and dials
+// whatever shim holds the workspace's lock, so a shim still held here would be
+// held by both daemons for as long as another workspace keeps this one up, and
+// stood down before this one's exit under the successor. While a take-back has
+// the row, the successor cannot dial the shim before the stand-down is done. On a
+// first offer the finish itself freed the row, so the successor may have dialed
+// it already: it then sees the shim end now, where it saw that at this exit.
 //
 // A STAND-DOWN THAT FAILS DOES NOT FAIL THE TRANSFER. The fleet lets go of a
-// session before it stops the shim, so this daemon holds nothing of it any more
-// and its exit stops nothing: another offer, or another try before the exit,
-// would find no shim to stand down. The process may live on with the workspace's
-// lock, and the successor, finding the lock held, dials it as its only holder.
+// session before it stops the shim, so this daemon holds nothing of it any more:
+// another offer, or the exit, finds no shim to stand down. The process may live
+// on with the workspace's lock, and the successor, finding the lock held, dials
+// it as its only holder.
+//
+// IT IS STOOD DOWN ONCE MORE BEFORE THE EXIT (untransferable), for a session
+// whose start was under way when the workspace finished: its shim comes up here
+// after this, and would outlive this daemon with the workspace's lock.
 //
 // THE SERVING ROW IS RELEASED HERE TOO. The finish released it, but a transfer
 // offered again comes after a take-back, which claimed the row for this daemon.
@@ -995,6 +1000,7 @@ func (c *controller) endFinished(ctx context.Context, ws wsm.Workspace, plan *ha
 		ended.lease = lease
 	}
 	plan.mu.Lock()
+	plan.untransferable = append(plan.untransferable, ws)
 	plan.finished = append(plan.finished, ended)
 	plan.mu.Unlock()
 	// WHAT IS ASKED OF THE WORKSPACE FROM HERE GOES TO THE SUCCESSOR, as for

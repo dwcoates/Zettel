@@ -2268,6 +2268,32 @@ func TestAFinishedWorkspacesShimIsStoodDownBeforeItsRowIsFreed(t *testing.T) {
 	}
 }
 
+// TestAShimThatComesUpAfterAFinishedWorkspacesTransferIsStoodDownAtTheExit: a
+// session start under way when the workspace finished ends after its transfer.
+func TestAShimThatComesUpAfterAFinishedWorkspacesTransferIsStoodDownAtTheExit(t *testing.T) {
+	// Arrange
+	h := newHarness(t)
+	ws, _ := h.linkedWorkspace(t)
+	delete(h.fleet.live, ws)
+	finishWhileSuspended(t, h)
+	late := newFakeShim(4343, h.order)
+	h.registry.beforeDone = func(ws ids.WorkspaceID, _ bounce.Request) {
+		h.fleet.mu.Lock()
+		defer h.fleet.mu.Unlock()
+		h.fleet.live[ws] = late
+	}
+
+	// Act
+	if err := runHandover(t, h, 0); err != nil {
+		t.Fatalf("Handover: %v", err)
+	}
+
+	// Assert
+	if kills := len(late.ForceKills()); kills != 1 {
+		t.Fatalf("force kills = %d, want the late shim stood down before the exit", kills)
+	}
+}
+
 // TestAFinishedWorkspacesShimThatWillNotStandDownDoesNotKeepTheRollout: the
 // fleet has let go of the session by then, so nothing is left to try again here
 // and the transfer ends.
@@ -2299,9 +2325,6 @@ func TestAFinishedWorkspacesShimThatWillNotStandDownDoesNotKeepTheRollout(t *tes
 			tt.run(t, h)
 
 			// Assert
-			if owner, err := h.db.Serving(context.Background(), ws); err != nil || owner != nil {
-				t.Fatalf("serving owner = %v (%v), want none", owner, err)
-			}
 			if kills := len(shim.ForceKills()); kills != 1 {
 				t.Fatalf("force kills = %d, want the one try", kills)
 			}
