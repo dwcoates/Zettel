@@ -63,7 +63,8 @@ const exitProfileBound = 500 * time.Millisecond
 // DIR write it, and returns once every one stands, or its process has exited.
 // SIGNAL sends one of them profiling.Signal. A stopped process answers no
 // signal, so its profile is reported lost; one that should have answered and
-// did not fails t.
+// did not fails t. A process that ends on its own meanwhile writes its profile
+// itself, so one that stands is never reported.
 func finishExitProfiles(t testing.TB, dir string, pids []int, signal func(pid int) error) {
 	t.Helper()
 	standing, err := profiling.UnfinishedExitProfiles(dir)
@@ -75,23 +76,39 @@ func finishExitProfiles(t testing.TB, dir string, pids []int, signal func(pid in
 		if !slices.Contains(pids, p.PID) {
 			continue
 		}
-		state, err := readProcessState(p.PID)
-		if err != nil {
-			t.Errorf("harness: read the state of process %d before taking its profile: %v", p.PID, err)
+		err := finishExitProfile(p, signal)
+		if err == nil {
 			continue
 		}
-		if state.frozen {
-			t.Logf("harness: process %d (%s) can write nothing more, so its whole-life profile %s is lost", p.PID, state.name, p.Path)
+		if _, statErr := os.Stat(p.Path); statErr == nil {
 			continue
 		}
-		if err := signal(p.PID); err != nil {
-			t.Errorf("harness: ask process %d for its whole-life profile: %v", p.PID, err)
+		if errors.Is(err, errCannotWrite) {
+			t.Logf("harness: %v, so its whole-life profile %s is lost", err, p.Path)
 			continue
 		}
-		if err := awaitExitProfile(p); err != nil {
-			t.Errorf("harness: %v", err)
-		}
+		t.Errorf("harness: %v", err)
 	}
+}
+
+// errCannotWrite is finishExitProfile's error for a process stopped or ended,
+// which can write nothing more.
+var errCannotWrite = errors.New("can write nothing more")
+
+// finishExitProfile has P's process write its profile, by SIGNAL, and returns
+// once it stands.
+func finishExitProfile(p profiling.ExitProfile, signal func(pid int) error) error {
+	state, err := readProcessState(p.PID)
+	if err != nil {
+		return fmt.Errorf("read the state of process %d before taking its profile: %w", p.PID, err)
+	}
+	if state.frozen {
+		return fmt.Errorf("process %d (%s) %w", p.PID, state.name, errCannotWrite)
+	}
+	if err := signal(p.PID); err != nil {
+		return fmt.Errorf("ask process %d for its whole-life profile: %w", p.PID, err)
+	}
+	return awaitExitProfile(p)
 }
 
 // awaitExitProfile waits for P to stand under its own name.
@@ -108,7 +125,7 @@ func awaitExitProfile(p profiling.ExitProfile) error {
 	switch {
 	case err != nil:
 		return fmt.Errorf("await process %d's whole-life profile %s: %w", p.PID, p.Path, err)
-	case !stands && !written():
+	case !stands:
 		return fmt.Errorf("process %d did not write its whole-life profile %s: %w", p.PID, p.Path, explainUntilExit(wait, alive))
 	}
 	return nil

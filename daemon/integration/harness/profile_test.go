@@ -81,14 +81,16 @@ func TestFinishExitProfilesHasEachProcessWriteItsOwn(t *testing.T) {
 		onSignal string
 		// before runs once the process is taking its profile.
 		before func(t *testing.T, cmd *exec.Cmd)
-		signal func(pid int) error
+		signal func(dir string, pid int) error
 		others bool
-		// wantSignalled is whether the process is asked for its profile, and
-		// wantFailure what the test is failed with.
+		// wantSignalled is whether the process is asked for its profile,
+		// wantFinished whether the profile then stands, and wantFailure what
+		// the test is failed with.
 		wantSignalled bool
+		wantFinished  bool
 		wantFailure   string
 	}{
-		{name: "a process that writes it", onSignal: writes, wantSignalled: true},
+		{name: "a process that writes it", onSignal: writes, wantSignalled: true, wantFinished: true},
 		{name: "a process not about to be killed", onSignal: writes, others: true},
 		{name: "a stopped process, whose profile is lost", onSignal: writes, before: func(t *testing.T, cmd *exec.Cmd) {
 			if err := cmd.Process.Signal(syscall.SIGSTOP); err != nil {
@@ -100,7 +102,11 @@ func TestFinishExitProfilesHasEachProcessWriteItsOwn(t *testing.T) {
 			}
 		}},
 		{name: "a process that exits without writing it", onSignal: "exit 1", wantSignalled: true, wantFailure: "the process awaited has exited"},
-		{name: "a process that cannot be signalled", onSignal: writes, signal: func(int) error { return errors.New("EPERM") }, wantFailure: "whole-life profile: EPERM"},
+		{name: "a process that cannot be signalled", onSignal: writes, signal: func(string, int) error { return errors.New("EPERM") }, wantFailure: "whole-life profile: EPERM"},
+		{name: "a process that wrote it and ended first", onSignal: writes, signal: func(dir string, pid int) error {
+			profile := filepath.Join(dir, fmt.Sprintf("daemon-%d.cpu.pprof", pid))
+			return errors.Join(os.Rename(profile+".unfinished", profile), syscall.ESRCH)
+		}, wantFinished: true},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -120,7 +126,7 @@ func TestFinishExitProfilesHasEachProcessWriteItsOwn(t *testing.T) {
 				return syscall.Kill(pid, profiling.Signal.(syscall.Signal))
 			}
 			if tc.signal != nil {
-				signal = tc.signal
+				signal = func(pid int) error { return tc.signal(dir, pid) }
 			}
 			tb := NewRecordingTB(t, "TestKills")
 
@@ -135,10 +141,48 @@ func TestFinishExitProfilesHasEachProcessWriteItsOwn(t *testing.T) {
 				t.Fatalf("failures = %q, want %q", got, tc.wantFailure)
 			}
 			finished := filepath.Join(dir, fmt.Sprintf("daemon-%d.cpu.pprof", cmd.Process.Pid))
-			if _, err := os.Stat(finished); (err == nil) != (tc.wantSignalled && tc.wantFailure == "") {
+			if _, err := os.Stat(finished); (err == nil) != tc.wantFinished {
 				t.Fatalf("the finished profile stands: %v", err == nil)
 			}
 		})
+	}
+}
+
+func TestReapStraysKeepsTheProfileOfAStrayItKills(t *testing.T) {
+	// Arrange: a stray, as a handover's successor is, naming the state root.
+	stateDir := t.TempDir()
+	stray := startProfiled(t, stateDir, `mv "$p.unfinished" "$p"`)
+	d := &Daemon{t: t, StateDir: stateDir, daemonProc: newDaemonProc(nil)}
+	d.exitProfileDir = stateDir
+
+	// Act
+	d.ReapStrays()
+
+	// Assert
+	if state, err := readProcessState(stray.Process.Pid); err != nil || !state.exited {
+		t.Fatalf("the stray is %s, %v, want it killed", state.name, err)
+	}
+	if _, err := os.Stat(filepath.Join(stateDir, fmt.Sprintf("daemon-%d.cpu.pprof", stray.Process.Pid))); err != nil {
+		t.Fatalf("the stray's finished profile: %v", err)
+	}
+}
+
+// A pid whose reap has begun may name another process, so it is never
+// signalled, and a profile it left unfinished is reported.
+func TestFinishOwnExitProfileNeverSignalsADaemonBeingReaped(t *testing.T) {
+	// Arrange
+	dir := t.TempDir()
+	tb := NewRecordingTB(t, "TestKills")
+	d := &Daemon{t: tb, daemonProc: newDaemonProc(startProfiled(t, dir, `mv "$p.unfinished" "$p"`))}
+	d.exitProfileDir = dir
+	d.reapBegun = true
+
+	// Act
+	d.finishOwnExitProfile()
+
+	// Assert
+	if got := tb.Failures(); !strings.Contains(got, "it has exited and is being reaped") {
+		t.Fatalf("failures = %q, want the unfinished profile reported", got)
 	}
 }
 
