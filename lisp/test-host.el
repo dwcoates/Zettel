@@ -7529,6 +7529,25 @@ stream left behind."
     (should-not (plist-get (zettel-workspace-host--entry "ws-1") :stream-due))
     (should-not (zettel-workspace-host--recorded-conn "ws-1"))))
 
+(ert-deftest zettel-workspace-test-host-handover-the-gone-successors-workspace-is-kept-on-no-daemon ()
+  "A workspace the successor adopted is not the outgoing daemon's to keep.
+Its stream still stood there, its move owed to a promotion that now never
+comes: kept, it would be registered with no later daemon, and its mark would
+fail every later promotion."
+  (zettel-workspace-test-host--with-retiring-primary
+    ;; Arrange
+    (zettel-workspace-test-host--adopt-on-retiring "ws-1")
+    (let ((stream (zettel-workspace-host-stream "ws-1"))
+          (zettel-workspace-link-down-still-served t))
+      (setq zettel-workspace-test-host--cancelled nil)
+      ;; Act
+      (zettel-workspace-host-on-link-down old)
+      ;; Assert
+      (should (null zettel-workspace-test-host--kept))
+      (should (equal zettel-workspace-test-host--cancelled (list stream)))
+      (should-not (plist-get (zettel-workspace-host--entry "ws-1") :stream-due))
+      (should (zettel-workspace-host-detached-p "ws-1")))))
+
 (ert-deftest zettel-workspace-test-host-handover-a-move-owed-off-the-old-connection-fails-hard ()
   "A move owed for a workspace recorded elsewhere than on OLD is an invariant
 breach."
