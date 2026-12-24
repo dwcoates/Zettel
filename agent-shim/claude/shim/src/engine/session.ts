@@ -8850,14 +8850,16 @@ export function createEngine(deps: EngineDeps): SessionEngine {
   /** The delivery {@link deliverShimPrompt} makes. */
   async function submitShimPrompt(text: string, source: ShimPromptSource, stillWanted: () => boolean): Promise<ShimPromptDelivery> {
     if (standingDown) return { kind: "unavailable", detail: "the session is standing down" };
-    // BUSY IS ASKED BEFORE THE QUERY: one being replaced is unbound for the
-    // moment, and "unavailable" would end a chain the session still owes. A
-    // query that died has stopped both chains (`onQueryLost`).
-    const busy = mainAgentBusy();
-    if (busy !== undefined) return { kind: "busy", detail: busy };
-    if (identity === undefined || query === undefined || prompts === undefined) {
+    // A QUERY BEING REPLACED IS UNBOUND ONLY FOR THE MOMENT, and "unavailable"
+    // would end a chain the session still owes, so it answers busy below. One
+    // unbound with no replacement under way is not coming back, whatever turn
+    // still holds a slot: busy would have the prompt asked for forever.
+    const unbound = identity === undefined || query === undefined || prompts === undefined;
+    if (unbound && replacing.settling === undefined && !rollingBack) {
       return { kind: "unavailable", detail: "no vendor query is accepting prompts" };
     }
+    const busy = mainAgentBusy();
+    if (busy !== undefined) return { kind: "busy", detail: busy };
     const turn = mintAdoptedTurn(source.spendCause);
     const uuid = promptUuid(turn.id.value);
     await yieldObligation(textSaid(text), false, uuid);

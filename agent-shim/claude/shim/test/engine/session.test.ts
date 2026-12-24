@@ -23052,14 +23052,36 @@ describe("the vendor-error retry", () => {
     // Act
     h.retryScheduler.fireTimeout();
     await drainTurns();
-
-    // Assert
-    expect({ askedAgainIn: h.retryScheduler.pendingTimeout()?.delayMs, stated: (await replayedSchedule(h))?.stated.case }).toEqual({
-      askedAgainIn: VENDOR_ERROR_RETRY_BUSY_MS,
-      stated: "scheduled",
-    });
+    const seen = { askedAgainIn: h.retryScheduler.pendingTimeout()?.delayMs, stated: (await replayedSchedule(h))?.stated.case };
     replacement.release();
     await drainTurns();
+
+    // Assert
+    expect(seen).toEqual({ askedAgainIn: VENDOR_ERROR_RETRY_BUSY_MS, stated: "scheduled" });
+  });
+
+  it("abandons a retry due once a refused rewind's plain resume failed too, though the keep-alive still holds its slot", async () => {
+    // Arrange: the second keep-alive rewinds the query, the vendor refuses the
+    // rewind, and the plain query that was to replace it does not open.
+    const h = harness({ createQueryFailsFrom: 2 });
+    await started(h);
+    await failedTurn(h, "turn-1", [assistantMessage("a1")], OVERLOADED);
+    await keepaliveTurn(h, []);
+    keepaliveNow(h);
+    await settledUntil(() => h.queries.length === 2);
+    await drainTurns();
+    await h.engine.onSdkMessage(errorResultMessage({ errors: ["No message found with message.uuid of: a1"] }));
+    await drainTurns();
+
+    // Act
+    h.retryScheduler.fireTimeout();
+    await drainTurns();
+
+    // Assert
+    expect({ pending: h.retryScheduler.pendingTimeout(), stated: (await replayedSchedule(h))?.stated.case }).toEqual({
+      pending: undefined,
+      stated: "abandoned",
+    });
   });
 
   it("re-delivers no withdrawn retry when the vendor refuses the rewind", async () => {
