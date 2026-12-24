@@ -196,7 +196,7 @@ func TestTheArrangementVerbsSurfaceAStoreFailure(t *testing.T) {
 	}
 }
 
-func TestMoveRepositoryBlockRefusesAParentThisDaemonDoesNotServe(t *testing.T) {
+func TestMoveRepositoryBlockRefusesAnUnregisteredParent(t *testing.T) {
 	// Arrange
 	f := newFixture(t)
 
@@ -210,19 +210,51 @@ func TestMoveRepositoryBlockRefusesAParentThisDaemonDoesNotServe(t *testing.T) {
 	}
 }
 
-func TestPlaceWorkspacesRefusesAWorkspaceThisDaemonDoesNotServe(t *testing.T) {
-	// Arrange
-	f := newFixture(t)
-	f.workspace("w1", t.TempDir())
-	f.owner.standing = StandingTransferringAway
+// TestTheArrangementVerbsTakeAWorkspaceAnotherDaemonServes pins that a place in
+// the order needs only a registered workspace: during a handover the sidebar
+// draws workspaces of both daemons, and is arranged as one.
+func TestTheArrangementVerbsTakeAWorkspaceAnotherDaemonServes(t *testing.T) {
+	sibling := ids.WorkspaceID("w2")
+	tests := []struct {
+		name    string
+		arrange func(context.Context, Verbs) error
+	}{
+		{name: "a placement", arrange: func(ctx context.Context, v Verbs) error {
+			return v.PlaceWorkspaces(ctx, []ids.WorkspaceID{"w1"}, nil, wsm.BeforeWorkspace{ID: sibling})
+		}},
+		{name: "an agent's placement", arrange: func(ctx context.Context, v Verbs) error {
+			return v.PlaceWorkspacesByAgent(ctx, []ids.WorkspaceID{"w1"}, nil, wsm.AtEnd{})
+		}},
+		{name: "an agent's subsection", arrange: func(ctx context.Context, v Verbs) error {
+			_, err := v.CreateAgentSubsection(ctx, "w1", "auth", []ids.WorkspaceID{sibling})
+			return err
+		}},
+		{name: "a subsection moved before one", arrange: func(ctx context.Context, v Verbs) error {
+			return v.MoveSubsection(ctx, "sub-1", wsm.BeforeWorkspace{ID: "w1"})
+		}},
+		{name: "a parent's repository block", arrange: func(ctx context.Context, v Verbs) error {
+			return v.MoveRepositoryBlock(ctx, "w1", "repo-2", nil)
+		}},
+		{name: "a child before its sibling", arrange: func(ctx context.Context, v Verbs) error {
+			return v.MoveChild(ctx, "w1", &sibling)
+		}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange
+			f := newFixture(t)
+			f.workspace("w1", t.TempDir())
+			f.workspace(sibling, t.TempDir())
+			f.owner.standing = StandingNotYetAdopted
 
-	// Act
-	err := f.verbs.PlaceWorkspaces(context.Background(), []ids.WorkspaceID{"w1"}, nil, wsm.AtEnd{})
+			// Act
+			err := tt.arrange(context.Background(), f.verbs)
 
-	// Assert
-	asRefusal(t, err, ArmTransferringAway)
-	if len(f.db.arrangements) != 0 {
-		t.Fatalf("a refused placement wrote %v", f.db.arrangements)
+			// Assert
+			if err != nil || len(f.db.arrangements) != 1 {
+				t.Fatalf("(err %v) wrote %v, want the one change", err, f.db.arrangements)
+			}
+		})
 	}
 }
 
@@ -289,7 +321,7 @@ func TestCreateSubsectionAnswersTheSubsectionCreated(t *testing.T) {
 	}
 }
 
-func TestPlaceWorkspacesRefusesAnyWorkspaceThisDaemonDoesNotKnow(t *testing.T) {
+func TestPlaceWorkspacesRefusesAnyUnregisteredWorkspace(t *testing.T) {
 	// Arrange
 	f := newFixture(t)
 	f.workspace("w1", t.TempDir())
@@ -341,7 +373,7 @@ func TestSidebarArrangementSurfacesAnUnreadableRegistry(t *testing.T) {
 	}
 }
 
-func TestCreateAgentSubsectionRefusesAWorkspaceItCannotServe(t *testing.T) {
+func TestCreateAgentSubsectionRefusesAnUnregisteredWorkspace(t *testing.T) {
 	tests := []struct {
 		name    string
 		creator ids.WorkspaceID
@@ -385,7 +417,7 @@ func TestCreateAgentSubsectionAnswersTheSubsectionItCreated(t *testing.T) {
 	}
 }
 
-func TestMoveChildRefusesAWorkspaceThisDaemonDoesNotServe(t *testing.T) {
+func TestMoveChildRefusesAnUnregisteredWorkspace(t *testing.T) {
 	tests := []struct {
 		name   string
 		ws     ids.WorkspaceID

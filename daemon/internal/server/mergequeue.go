@@ -55,7 +55,7 @@ func (s *server) SubscribeMergeQueue(
 		return nil, err
 	}
 	resp := &zettelv1.SubscribeMergeQueueResponse{}
-	subject, refused, done := s.resolveNaming(ctx, rpc, resp, req.Msg.GetSubscriber(), subscriberRenames)
+	subject, refused, done := s.resolveRegisteredNaming(ctx, rpc, resp, req.Msg.GetSubscriber(), subscriberRenames)
 	if done {
 		return answer(resp, refused)
 	}
@@ -90,7 +90,7 @@ func (s *server) UnsubscribeMergeQueue(
 		return nil, err
 	}
 	resp := &zettelv1.UnsubscribeMergeQueueResponse{}
-	subject, refused, done := s.resolveNaming(ctx, rpc, resp, req.Msg.GetSubscriber(), subscriberRenames)
+	subject, refused, done := s.resolveRegisteredNaming(ctx, rpc, resp, req.Msg.GetSubscriber(), subscriberRenames)
 	if done {
 		return answer(resp, refused)
 	}

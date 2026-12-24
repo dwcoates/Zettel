@@ -270,8 +270,12 @@ const (
 // It does not revive a parked session, because interacting with a page is not
 // prompting it, and it is idempotent: interacting again with a viewed
 // workspace only moves its instant.
+//
+// THE WORKSPACE NEED ONLY BE REGISTERED: a link followed in the page of a
+// workspace another daemon serves is recorded by the daemon that takes the
+// click, in the registry both share.
 func (v *verbs) RecordInteraction(ctx context.Context, ws ids.WorkspaceID, kind Interaction) error {
-	_, log, err := v.owned(ctx, "ReportUserInteraction", ws)
+	_, log, err := v.record(ctx, "ReportUserInteraction", ws)
 	if err != nil {
 		return err
 	}
@@ -487,14 +491,15 @@ func (v *verbs) SetPriority(ctx context.Context, ws ids.WorkspaceID, p *wsm.Prio
 	return nil
 }
 
-// ownedPair refuses RPC unless this daemon serves both ws and target, as
-// `owned' does for one workspace, and answers ws's logger naming target.
-func (v *verbs) ownedPair(ctx context.Context, rpc string, ws, target ids.WorkspaceID) (dlog.Logger, error) {
-	_, log, err := v.owned(ctx, rpc, ws)
+// registeredPair refuses RPC unless both ws and target are registered, which is
+// all their places in the registry order need (arrange.go), and answers ws's
+// logger naming target.
+func (v *verbs) registeredPair(ctx context.Context, rpc string, ws, target ids.WorkspaceID) (dlog.Logger, error) {
+	_, log, err := v.record(ctx, rpc, ws)
 	if err != nil {
 		return nil, err
 	}
-	if _, _, err := v.owned(ctx, rpc, target); err != nil {
+	if _, _, err := v.record(ctx, rpc, target); err != nil {
 		return nil, err
 	}
 	return log.With(dlog.Context{"target": string(target)}), nil
@@ -506,7 +511,7 @@ func (v *verbs) ownedPair(ctx context.Context, rpc string, ws, target ids.Worksp
 // workspaces of different repositories are refused other_repository, and two
 // that are not siblings not_siblings.
 func (v *verbs) Swap(ctx context.Context, ws, target ids.WorkspaceID) error {
-	log, err := v.ownedPair(ctx, "SwapWorkspaces", ws, target)
+	log, err := v.registeredPair(ctx, "SwapWorkspaces", ws, target)
 	if err != nil {
 		return err
 	}
@@ -543,7 +548,7 @@ func placeRefusal(log dlog.Logger, rpc string, err error) *Refusal {
 // pairing not_siblings.
 func (v *verbs) Move(ctx context.Context, ws, target ids.WorkspaceID) error {
 	const rpc = "MoveWorkspace"
-	log, err := v.ownedPair(ctx, rpc, ws, target)
+	log, err := v.registeredPair(ctx, rpc, ws, target)
 	if err != nil {
 		return err
 	}

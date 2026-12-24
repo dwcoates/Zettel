@@ -18,6 +18,7 @@ import (
 	"zettel/daemon/internal/promptroute"
 	"zettel/daemon/internal/workspace"
 	"zettel/logging/logsite"
+	workspacev1 "zettel/proto/workspace/v1"
 	zettelv1 "zettel/proto/zettel/v1"
 )
 
@@ -67,6 +68,10 @@ func (s *server) forwardTarget(ctx context.Context, rpc string, header http.Head
 	if announcesMove(msg) {
 		return "", false, nil
 	}
+	// THE SIDEBAR IS ARRANGED ON THE DAEMON THAT DRAWS IT: see arrangesSidebar.
+	if arrangesSidebar(msg) {
+		return "", false, nil
+	}
 	// A CALL THAT NAMES A DAEMON GOES TO THAT DAEMON, before any workspace
 	// rule: a page call belongs to the daemon holding the page's stream, and
 	// a feed tail to the daemon holding its pin, whichever daemon serves the
@@ -79,7 +84,7 @@ func (s *server) forwardTarget(ctx context.Context, rpc string, header http.Head
 	if name, named := requestMergeName(msg); named {
 		return s.namedMergeTarget(ctx, rpc, name)
 	}
-	id := requestWorkspaceID(msg)
+	id := servedWorkspaceID(msg)
 	if id == "" {
 		if target, ok := adoptTarget(rpc, s.deps.SuccessorAddress()); ok {
 			return target, true, nil
@@ -114,6 +119,42 @@ func opensPage(msg proto.Message) bool {
 func announcesMove(msg proto.Message) bool {
 	_, announces := msg.(*zettelv1.AcceptHandedWorkspaceRequest)
 	return announces
+}
+
+// arrangesSidebar reports whether MSG changes the order the sidebar and the
+// tab bar draw. The order is the registry's, which every daemon shares, and is
+// drawn from the roster of the daemon the caller is attached to. One call
+// orders workspaces several daemons serve, so none of them serves it whole,
+// and sent to one of them it changed that daemon's roster and not the drawn one.
+func arrangesSidebar(msg proto.Message) bool {
+	switch msg.(type) {
+	case *zettelv1.ArrangeSidebarRequest, *zettelv1.SwapWorkspacesRequest, *zettelv1.MoveWorkspaceRequest:
+		return true
+	}
+	return false
+}
+
+// servedWorkspaceID answers the workspace whose serving daemon MSG needs, ""
+// when it needs none: the thread of a chat call, the workspace a feed belongs
+// to (a child's feed is drawn in its parent's page, which another daemon may
+// serve), and otherwise the workspace the request acts on (requestWorkspaceID).
+//
+// A CALL MAY NAME A WORKSPACE THIS DOES NOT ANSWER only to read its record,
+// which any daemon does (resolveRegistered): one resolved by its standing
+// (resolveRef) would be refused here for as long as another daemon serves it.
+// TestEveryWorkspaceACallNamesHasARule holds every request to that.
+func servedWorkspaceID(msg proto.Message) string {
+	switch m := msg.(type) {
+	case interface {
+		GetThread() *workspacev1.WorkspaceRef
+	}:
+		return m.GetThread().GetId()
+	case *zettelv1.OpenFeedRequest:
+		return feedOwnerID(m.GetWorkspace(), m.Feed)
+	case *zettelv1.GetFeedPageRequest:
+		return feedOwnerID(m.GetWorkspace(), m.Feed)
+	}
+	return requestWorkspaceID(msg)
 }
 
 // requestInstance answers the daemon instance a call names, and whether the

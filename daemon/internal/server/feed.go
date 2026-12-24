@@ -35,6 +35,30 @@ type feedSubject struct {
 	Feed feedid.Feed
 }
 
+// feedOwnerID answers the workspace the feed ID on VIEWER's page belongs to:
+// the viewer's own for an unset id, and for one that does not decode, which
+// the call's handler refuses.
+func feedOwnerID(viewer *workspacev1.WorkspaceRef, id *frontendv1.FeedId) string {
+	if id != nil {
+		if owner, _, err := feedid.DecodeFeed(id); err == nil {
+			return string(owner)
+		}
+	}
+	return viewer.GetId()
+}
+
+// resolveFeedViewer resolves the workspace a feed call's page belongs to. A
+// feed of its own is this daemon's to serve, so the viewer is resolved as any
+// request's workspace is. A feed of a workspace beneath it is read from the
+// daemon serving THAT workspace (servedWorkspaceID), where the viewer is only
+// named, so its record alone is read.
+func (s *server) resolveFeedViewer(ctx context.Context, rpc string, viewer *workspacev1.WorkspaceRef, id *frontendv1.FeedId) (resolved, *refusal, error) {
+	if feedOwnerID(viewer, id) != viewer.GetId() {
+		return s.resolveRegistered(ctx, rpc, viewer)
+	}
+	return s.resolveRef(ctx, rpc, viewer)
+}
+
 // resolveFeed resolves an optional FeedId onto the feed it addresses, for a
 // request on VIEWER's page. An UNSET id is the viewer's ROOT feed, the only
 // feed every workspace always has. It refuses an undecodable id, and a feed
@@ -95,7 +119,7 @@ func (s *server) OpenFeed(
 	}
 	resp := &zettelv1.OpenFeedResponse{}
 	began := time.Now()
-	subject, r, err := s.resolveRef(ctx, rpc, req.Msg.GetWorkspace())
+	subject, r, err := s.resolveFeedViewer(ctx, rpc, req.Msg.GetWorkspace(), req.Msg.Feed)
 	if err != nil {
 		return nil, failResolution(s.log, rpc, err)
 	}
@@ -415,7 +439,7 @@ func (s *server) GetFeedPage(
 		return nil, err
 	}
 	resp := &zettelv1.GetFeedPageResponse{}
-	subject, r, err := s.resolveRef(ctx, rpc, req.Msg.GetWorkspace())
+	subject, r, err := s.resolveFeedViewer(ctx, rpc, req.Msg.GetWorkspace(), req.Msg.Feed)
 	if err != nil {
 		return nil, failResolution(s.log, rpc, err)
 	}
