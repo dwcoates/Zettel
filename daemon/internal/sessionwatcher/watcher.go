@@ -1787,11 +1787,14 @@ func (w *watcher) armPacedReopenLocked() {
 		return
 	}
 	gen := w.gen
+	// THE PACE IS ARMED HERE, not on the goroutine that waits for it: whoever
+	// ruled on the end that led here can then say whether a re-open was armed.
+	due := w.clock.After(reopenPace)
 	inflight.ForWorkspace(string(w.ws)).Go(func() {
 		select {
 		case <-w.ctx.Done():
 			return
-		case <-w.clock.After(reopenPace):
+		case <-due:
 		}
 		w.mu.Lock()
 		defer w.mu.Unlock()
