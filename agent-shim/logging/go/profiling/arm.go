@@ -89,6 +89,9 @@ func Describe(runtime string, e Event) Description {
 	case ExitStopped:
 		return Description{"profiling.exit_stopped", "info", logsite.Msg("the {process} stopped and wrote its whole-life profile {files}"),
 			[]Field{process, {"reason", e.Reason}, {"files", e.Files}}}
+	case ExitTaken:
+		return Description{"profiling.exit_taken", "info", logsite.Msg("the {process} was asked for its whole-life profile, wrote it to {files} and profiles no further"),
+			[]Field{process, {"reason", e.Reason}, {"files", e.Files}}}
 	case Failed:
 		return Description{"profiling.failed", "error", logsite.Msg("runtime profiling could not do what the session asked"),
 			[]Field{session, {"reason", e.Reason}, {"cause", fmt.Sprint(e.Err)}}}
