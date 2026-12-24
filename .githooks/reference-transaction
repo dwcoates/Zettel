@@ -58,8 +58,9 @@ readonly SKILL="skills/zettel-merge-queue/SKILL.md"
 readonly RUN_REGISTRY="zettel-safe-test-runs"
 readonly RUN_MARKER="ZETTEL_SAFE_TEST_RUN"
 
-# descends_from ROOT succeeds when this hook descends from process ROOT. It
-# walks ROOT's descendants one generation per `pgrep -P`, never `ps`: `ps`
+# descends_from ROOTS succeeds when this hook descends from one of the processes
+# ROOTS names (pids joined by commas). It walks their descendants together, one
+# generation of all of them per `pgrep -P`, never `ps`: `ps`
 # reads every process's task, and one wedged process left every `ps` on the
 # machine stuck in the kernel, so each ref write's committed phase, and with it
 # git, hung with it (2026-10-23: every new workspace's `git worktree add`).
@@ -90,32 +91,52 @@ descends_from() {
 # journal_test_runs FILE appends TX's refs to FILE (journal or aborted) in
 # every registered safe-test-run the git running this hook belongs to (see 2.
 # above).
+#
+# A GIT NO RUN OWNS WALKS THE PROCESS TREE ONCE, however many runs are
+# registered: the unmarked runs' roots are walked together, and only a git
+# that one of them owns is judged root by root. A walk per run made every ref
+# write cost as much as there were test runs on the machine (2026-12-23: 1.8s
+# a ref write with eight registered; a merge makes five and a commit three, so
+# a landing's merge took 13s and its commit was cut by the landing's bound).
 journal_test_runs() {
-  local file="$1" registry run id by root old new ref
+  local file="$1" registry run id root roots=()
   registry="$(git rev-parse --path-format=absolute --git-common-dir)/$RUN_REGISTRY"
   [ -d "$registry" ] || return 0
   for run in "$registry"/*; do
     [ -d "$run" ] || continue
     id="${run##*/}"
     if [ "${!RUN_MARKER:-}" = "$id" ]; then
-      by=marker
-    else
-      root="${id##*-}"
-      case "$root" in
-        '' | *[!0-9]*)
-          echo "[safe-test-run] reference-transaction: the registered run $run does not end in -<pid>; only safe-test-run.sh registers runs, so this is a bug. The refs below went unjudged by it:" >&2
-          printf '%s\n' "$TX" | sed 's/^/[safe-test-run]   /' >&2
-          exit 1
-          ;;
-      esac
-      descends_from "$root" || continue
-      by=ancestry
+      journal_run "$run" "$file" marker
+      continue
     fi
-    while read -r old new ref; do
-      [ -n "$ref" ] || continue
-      printf '%s %s %s pid=%s by=%s cwd=%s\n' "$old" "$new" "$ref" "$PPID" "$by" "$PWD" >>"$run/$file"
-    done <<<"$TX"
+    root="${id##*-}"
+    case "$root" in
+      '' | *[!0-9]*)
+        echo "[safe-test-run] reference-transaction: the registered run $run does not end in -<pid>; only safe-test-run.sh registers runs, so this is a bug. The refs below went unjudged by it:" >&2
+        printf '%s\n' "$TX" | sed 's/^/[safe-test-run]   /' >&2
+        exit 1
+        ;;
+    esac
+    roots+=("$root")
   done
+  [ "${#roots[@]}" -gt 0 ] || return 0
+  descends_from "$(IFS=,; echo "${roots[*]}")" || return 0
+  for run in "$registry"/*; do
+    id="${run##*/}"
+    [ -d "$run" ] && [ "${!RUN_MARKER:-}" != "$id" ] || continue
+    descends_from "${id##*-}" || continue
+    journal_run "$run" "$file" ancestry
+  done
+}
+
+# journal_run RUN FILE BY appends TX's refs to RUN's FILE, with BY as the
+# evidence that the git running this hook is RUN's.
+journal_run() {
+  local run="$1" file="$2" by="$3" old new ref
+  while read -r old new ref; do
+    [ -n "$ref" ] || continue
+    printf '%s %s %s pid=%s by=%s cwd=%s\n' "$old" "$new" "$ref" "$PPID" "$by" "$PWD" >>"$run/$file"
+  done <<<"$TX"
 }
 
 # Both jobs read the same transaction, so it is read once.
