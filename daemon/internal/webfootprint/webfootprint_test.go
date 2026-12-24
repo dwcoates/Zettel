@@ -44,6 +44,11 @@ func (f *fakeReader) Identity(pid int) (procmetrics.Identity, error) {
 	return f.ids[pid], nil
 }
 
+// OpenFDs is never asked for: a page's footprint needs no descriptor count.
+func (f *fakeReader) OpenFDs(int) (int, error) {
+	panic("webfootprint read a process's descriptors")
+}
+
 func (f *fakeReader) Usage(pid int) (procmetrics.Usage, error) {
 	if err := f.usageErr[pid]; err != nil {
 		return procmetrics.Usage{}, err

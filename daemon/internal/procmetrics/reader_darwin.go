@@ -5,7 +5,6 @@ package procmetrics
 /*
 #include <errno.h>
 #include <libproc.h>
-#include <stdlib.h>
 #include <mach/mach.h>
 #include <mach/mach_host.h>
 #include <mach/mach_time.h>
@@ -34,22 +33,8 @@ static int pm_taskinfo(pid_t pid, struct proc_taskinfo *out) {
 	return proc_pidinfo(pid, PROC_PIDTASKINFO, 0, out, sizeof(*out));
 }
 
-// pm_fdbytes answers the bytes of the records of a process's open
-// descriptors. The list is read into a buffer: asked only for the size, the
-// kernel answers the descriptor table's capacity with headroom, which summed
-// over an agent's tools read thirty times what was open (2026-12-23).
-static int pm_fdbytes(pid_t pid) {
-	int size = proc_pidinfo(pid, PROC_PIDLISTFDS, 0, NULL, 0);
-	if (size <= 0) {
-		return size;
-	}
-	void *records = malloc(size);
-	if (records == NULL) {
-		return -1;
-	}
-	int n = proc_pidinfo(pid, PROC_PIDLISTFDS, 0, records, size);
-	free(records);
-	return n;
+static int pm_fds(pid_t pid, struct proc_fdinfo *out, int bytes) {
+	return proc_pidinfo(pid, PROC_PIDLISTFDS, 0, out, bytes);
 }
 
 static int pm_vm(vm_statistics64_data_t *out, vm_size_t *page) {
@@ -160,10 +145,6 @@ func (Kernel) Usage(pid int) (Usage, error) {
 	if n, _ := C.pm_taskinfo(C.pid_t(pid), &task); n > 0 {
 		threads = int(task.pti_threadnum)
 	}
-	fds := 0
-	if n, _ := C.pm_fdbytes(C.pid_t(pid)); n > 0 {
-		fds = int(n) / int(C.sizeof_struct_proc_fdinfo)
-	}
 	return Usage{
 		CPUSeconds:      machToSeconds(ru.ri_user_time) + machToSeconds(ru.ri_system_time),
 		ChildCPUSeconds: machToSeconds(ru.ri_child_user_time) + machToSeconds(ru.ri_child_system_time),
@@ -173,8 +154,44 @@ func (Kernel) Usage(pid int) (Usage, error) {
 		DiskWriteBytes:  uint64(ru.ri_diskio_byteswritten),
 		EnergyJoules:    float64(ru.ri_energy_nj) / 1e9,
 		Threads:         threads,
-		OpenFDs:         fds,
 	}, nil
+}
+
+// fdRoom is how many descriptors OpenFDs first makes room for, so that one
+// list answers nearly every process: a daemon held 997 (2026-12-23).
+const fdRoom = 2048
+
+// OpenFDs implements Reader.
+//
+// THE DESCRIPTORS ARE LISTED, NEVER ASKED FOR BY SIZE. Asked with no buffer,
+// the kernel answers how much room to allocate, which is the process's
+// descriptor table and some to spare: 70 for a process holding 22
+// (2026-12-23), and never less once a burst of descriptors closed.
+func (Kernel) OpenFDs(pid int) (int, error) {
+	return countFDs(pid, fdRoom, func(room int) (int, error) {
+		buf := make([]C.struct_proc_fdinfo, room)
+		n, err := C.pm_fds(C.pid_t(pid), &buf[0], C.int(len(buf)*C.sizeof_struct_proc_fdinfo))
+		return int(n) / C.sizeof_struct_proc_fdinfo, err
+	})
+}
+
+// countFDs counts what LIST answers when given room for ROOM descriptors. A
+// list that fills its room may have been cut, so it is taken again with twice
+// the room. LIST's zero with an error is a refusal; zero without one is a
+// process holding none.
+func countFDs(pid, room int, list func(room int) (int, error)) (int, error) {
+	for {
+		n, err := list(room)
+		switch {
+		case n == 0 && gone(err):
+			return 0, ErrGone
+		case n == 0 && err != nil:
+			return 0, fmt.Errorf("procmetrics: list the descriptors of pid %d: %w", pid, err)
+		case n < room:
+			return n, nil
+		}
+		room *= 2
+	}
 }
 
 // Args implements Reader: kern.procargs2 is argc, the exec path, then argv.
@@ -236,6 +253,14 @@ func (Kernel) Host(path string) (Host, error) {
 	if err != nil {
 		return Host{}, fmt.Errorf("procmetrics: read kern.memorystatus_vm_pressure_level: %w", err)
 	}
+	openFiles, err := unix.SysctlUint32("kern.num_files")
+	if err != nil {
+		return Host{}, fmt.Errorf("procmetrics: read kern.num_files: %w", err)
+	}
+	openFilesLimit, err := unix.SysctlUint32("kern.maxfiles")
+	if err != nil {
+		return Host{}, fmt.Errorf("procmetrics: read kern.maxfiles: %w", err)
+	}
 	var fs unix.Statfs_t
 	if err := unix.Statfs(path, &fs); err != nil {
 		return Host{}, fmt.Errorf("procmetrics: statfs %s: %w", path, err)
@@ -245,6 +270,8 @@ func (Kernel) Host(path string) (Host, error) {
 		MemoryBytes:      memory,
 		MemoryTotalBytes: total,
 		MemoryPressure:   int(pressure),
+		OpenFiles:        uint64(openFiles),
+		OpenFilesLimit:   uint64(openFilesLimit),
 		DiskFreeBytes:    fs.Bavail * uint64(fs.Bsize),
 		DiskTotalBytes:   fs.Blocks * uint64(fs.Bsize),
 	}, nil

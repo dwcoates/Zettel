@@ -74,10 +74,10 @@ func (p procfs) Identity(pid int) (Identity, error) {
 	return Identity{PID: pid, PPID: int(ppid), Name: name, StartUnixMicros: start.UnixMicro(), Exited: line.Fields[0] == zombie}, nil
 }
 
-// Usage reads stat, status, io and the descriptor table. The footprint is
-// the process's private anonymous memory, resident or swapped, which is what
-// macOS's physical footprint counts on Linux's terms. Linux attributes no
-// energy to a process, so EnergyJoules stays zero (Platform says so).
+// Usage reads stat, status and io. The footprint is the process's private
+// anonymous memory, resident or swapped, which is what macOS's physical
+// footprint counts on Linux's terms. Linux attributes no energy to a process,
+// so EnergyJoules stays zero (Platform says so).
 func (p procfs) Usage(pid int) (Usage, error) {
 	line, err := p.tree.Stat(pid)
 	if err != nil {
@@ -132,13 +132,6 @@ func (p procfs) Usage(pid int) (Usage, error) {
 			return Usage{}, fmt.Errorf("procmetrics: io of pid %d %s %q: %w", pid, key, v, err)
 		}
 	}
-	fds, err := os.ReadDir(p.tree.Path(pid, "fd"))
-	if err != nil {
-		if procstat.Gone(err) {
-			return Usage{}, ErrGone
-		}
-		return Usage{}, fmt.Errorf("procmetrics: list the descriptors of pid %d: %w", pid, err)
-	}
 	return Usage{
 		CPUSeconds:      cpu.CPUSeconds,
 		ChildCPUSeconds: cpu.ChildCPUSeconds,
@@ -147,8 +140,19 @@ func (p procfs) Usage(pid int) (Usage, error) {
 		DiskReadBytes:   disk["read_bytes"],
 		DiskWriteBytes:  disk["write_bytes"],
 		Threads:         threads,
-		OpenFDs:         len(fds),
 	}, nil
+}
+
+// OpenFDs counts the descriptor table.
+func (p procfs) OpenFDs(pid int) (int, error) {
+	fds, err := os.ReadDir(p.tree.Path(pid, "fd"))
+	if err != nil {
+		if procstat.Gone(err) {
+			return 0, ErrGone
+		}
+		return 0, fmt.Errorf("procmetrics: list the descriptors of pid %d: %w", pid, err)
+	}
+	return len(fds), nil
 }
 
 // Args reads cmdline.
@@ -188,4 +192,26 @@ func (p procfs) Memory() (map[string]uint64, uint64, error) {
 		return nil, 0, fmt.Errorf("procmetrics: meminfo: %w", err)
 	}
 	return states, total, nil
+}
+
+// OpenFiles reads /proc/sys/fs/file-nr, three numbers: the file handles the
+// host has allocated, those allocated but unused (zero since Linux 2.6), and
+// the most it allows. It answers those in use and the most.
+func (p procfs) OpenFiles() (open, limit uint64, err error) {
+	path := filepath.Join(p.tree.Root(), "sys", "fs", "file-nr")
+	data, err := os.ReadFile(path)
+	if err != nil {
+		return 0, 0, fmt.Errorf("procmetrics: read the host's open files: %w", err)
+	}
+	fields := strings.Fields(string(data))
+	if len(fields) != 3 {
+		return 0, 0, fmt.Errorf("procmetrics: %s holds %d fields, want 3: %q", path, len(fields), data)
+	}
+	var numbers [3]uint64
+	for i, field := range fields {
+		if numbers[i], err = strconv.ParseUint(field, 10, 64); err != nil {
+			return 0, 0, fmt.Errorf("procmetrics: %s field %d: %w", path, i+1, err)
+		}
+	}
+	return numbers[0] - numbers[1], numbers[2], nil
 }
