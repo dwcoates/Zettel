@@ -294,33 +294,6 @@ calls are log-site macros."
     (should (equal (zettel-workspace--elisp-config-modules config)
                    (mapcar #'car zettel-workspace--elisp-module-builds)))))
 
-(ert-deftest zettel-workspace-test-eb-config-el-lists-the-loader-modules-for-released-daemons ()
-  "The root's config.el lists the loader's modules, in the loader's order.
-A daemon of version 0.681.5 or earlier reads the list there, and cannot deploy
-a checkout whose config.el names none (2026-12-24)."
-  ;; Arrange
-  (let ((root (expand-file-name "../../" (file-name-directory zettel-workspace-test-eb--vector-file))))
-    ;; Act / Assert
-    (should (equal (zettel-workspace--elisp-config-modules (expand-file-name "config.el" root))
-                   (zettel-workspace--elisp-config-modules (expand-file-name "lisp/loader.el" root))))))
-
-(ert-deftest zettel-workspace-test-eb-config-el-module-list-is-never-evaluated ()
-  "The root's config.el holds the module list as quoted data alone.
-Evaluated, it would load every module a second time."
-  ;; Arrange
-  (let ((config (expand-file-name "../../config.el" (file-name-directory zettel-workspace-test-eb--vector-file)))
-        forms)
-    (with-temp-buffer
-      (insert-file-contents config)
-      (goto-char (point-min))
-      ;; Act
-      (condition-case nil
-          (while t (push (read (current-buffer)) forms))
-        (end-of-file nil)))
-    ;; Assert
-    (should-not (assq 'zettel-workspace--load-module forms))
-    (should (eq 'quote (car (nth 2 (assq 'defconst forms)))))))
-
 ;;;; ---- The pushed reload: the root check ----
 
 (ert-deftest zettel-workspace-test-eb-reload-refused-on-a-root-mismatch ()

@@ -10,7 +10,7 @@
 ;; 0.681.5 or earlier names a checkout's elisp build from the lines of THIS file
 ;; that start with `(zettel-workspace--load-module', so without them an install
 ;; of such a version cannot deploy a newer checkout.  The list is quoted, so
-;; nothing here evaluates it, and test-elisp-build.el holds it to the loader's.
+;; nothing here evaluates it, and test-rules-modules.el holds it to the loader's.
 
 ;;; Code:
 
