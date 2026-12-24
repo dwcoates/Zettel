@@ -1506,7 +1506,8 @@ export function createEngine(deps: EngineDeps): SessionEngine {
   const starting = new InFlight<StartSettlement>();
   /**
    * The replacement of the vendor's process this shim is running, while one is.
-   * No query stands for its length, so an effort change waits it out.
+   * No query stands for its length, and only for the moment: an effort change
+   * waits it out, and so does a prompt of the shim's own ({@link mainAgentBusy}).
    */
   const replacing = new InFlight<InFlightOutcome<unknown>["kind"]>();
   /** The workspace's name, as StartSession stated it; unset until then. */
@@ -6389,6 +6390,7 @@ export function createEngine(deps: EngineDeps): SessionEngine {
     rewindWatch = undefined;
   }
 
+  /** End the bound query and bind a new one, held as {@link replacing} while neither is bound. */
   function replaceQuery(options: QueryReplacement): Promise<QueryLike> {
     return replacing.run(() => runReplaceQuery(options), (outcome) => outcome.kind);
   }
@@ -8814,8 +8816,8 @@ export function createEngine(deps: EngineDeps): SessionEngine {
    * Deliver a prompt the SHIM authored as the main agent's next turn.
    *
    * ONLY ON AN IDLE MAIN AGENT: a turn in either slot (a keep-alive's
-   * included) or a `StartTurn` being processed answers `busy`, and the loop
-   * asks again on its next beat.
+   * included), a `StartTurn` being processed or a query being replaced answers
+   * `busy`, and the loop asks again on its next beat.
    *
    * THE TURN IS ANNOUNCED AS ADOPTED ({@link writeAdoptedPrompt}), as a turn
    * the vendor starts on its own is: a shim-minted id and a
@@ -8848,11 +8850,14 @@ export function createEngine(deps: EngineDeps): SessionEngine {
   /** The delivery {@link deliverShimPrompt} makes. */
   async function submitShimPrompt(text: string, source: ShimPromptSource, stillWanted: () => boolean): Promise<ShimPromptDelivery> {
     if (standingDown) return { kind: "unavailable", detail: "the session is standing down" };
+    // BUSY IS ASKED BEFORE THE QUERY: one being replaced is unbound for the
+    // moment, and "unavailable" would end a chain the session still owes. A
+    // query that died has stopped both chains (`onQueryLost`).
+    const busy = mainAgentBusy();
+    if (busy !== undefined) return { kind: "busy", detail: busy };
     if (identity === undefined || query === undefined || prompts === undefined) {
       return { kind: "unavailable", detail: "no vendor query is accepting prompts" };
     }
-    const busy = mainAgentBusy();
-    if (busy !== undefined) return { kind: "busy", detail: busy };
     const turn = mintAdoptedTurn(source.spendCause);
     const uuid = promptUuid(turn.id.value);
     await yieldObligation(textSaid(text), false, uuid);
@@ -8901,6 +8906,7 @@ export function createEngine(deps: EngineDeps): SessionEngine {
     if (adopted !== undefined) return `the vendor-started turn ${adopted.id.value} is running`;
     if (turns.startInFlight()) return "a StartTurn is being processed";
     if (rollingBack) return "a rollback is in progress";
+    if (replacing.settling !== undefined) return "the vendor query is being replaced";
     // A STOPPED TURN LEAVES ITS SLOT BEFORE ITS STOP RESULT ARRIVES, and that
     // result decides whether a retry is still owed.
     if (stopCommand !== undefined) return `the stop of turn ${stopCommand.turn.value} waits for its result`;

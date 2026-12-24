@@ -1797,7 +1797,9 @@ network resume uses.
 - **The retry is an adopted turn with a marked prompt**
   (`src/engine/vendor-error-retry-prompt.ts`, `<!--zettel:vendor-error-retry-->`)
   asking the main agent to continue where it left off. It is delivered only on
-  an idle main agent; a busy one makes it ask again five seconds later.
+  an idle main agent; a busy one makes it ask again five seconds later. A query
+  being replaced (a rollback, a keep-alive's rewind) counts as busy, never as a
+  session that cannot take the prompt, which would end the chain.
 - **A prompt takes the retry's place only once the vendor took the prompt.**
   `VendorErrorRetry.yieldTo` wraps every submission of someone else's prompt
   (a `StartTurn`'s, and one joining a running turn): the chain is held while

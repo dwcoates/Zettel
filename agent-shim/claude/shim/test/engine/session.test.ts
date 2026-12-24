@@ -268,6 +268,8 @@ function harness(
      * `createQueryFailsFrom`, which would take the recovery down with it.
      */
     createQueryFailsAt?: number;
+    /** What the nth query creation (0-based) waits for before it answers; a replacement stands unbound meanwhile. */
+    createQueryWaits?: (index: number) => Promise<void> | undefined;
     /**
      * Reject EVERY `createQuery` with this exact value.
      *
@@ -426,7 +428,7 @@ function harness(
           drained.push("<end>");
         })();
       }
-      return Promise.resolve(query);
+      return options.createQueryWaits?.(index)?.then(() => query) ?? Promise.resolve(query);
     },
     runtime: { shimBuildSha: "sha", sdkVersion: "0.3.220" },
     ...(options.mintVendorSessionId === undefined ? {} : { mintVendorSessionId: options.mintVendorSessionId }),
@@ -20644,6 +20646,39 @@ describe("RollBackSession", () => {
       });
     });
 
+    it("asks again for a retry due while a cut the vendor then refuses has no query bound", async () => {
+      // Arrange
+      const delivered: string[] = [];
+      const replacement = heldReplacement();
+      const h = await retryWaiting({
+        drainPrompts: delivered,
+        createQueryWaits: replacement.waits,
+        onQueryCreated: (query, _spec, index) => {
+          if (index === 1) REFUSED_BOOT(query);
+        },
+      });
+      const rolling = settleRollBack(h, rollBack("turn-2", ["turn-2"]));
+      await settledUntil(() => h.queries.length === 2);
+
+      // Act
+      h.retryScheduler.fireTimeout();
+      await drainTurns();
+      const askedAgainIn = h.retryScheduler.pendingTimeout()?.delayMs;
+      replacement.release();
+      await rolling;
+      const stated = await retryStated(h);
+      h.retryScheduler.fireTimeout();
+      await drainTurns();
+
+      // Assert
+      expect({ askedAgainIn, settled: lastSettle(h)?.outcome.case, stated, sent: delivered.filter(isVendorErrorRetryPrompt).length }).toEqual({
+        askedAgainIn: VENDOR_ERROR_RETRY_BUSY_MS,
+        settled: "refused",
+        stated: { arm: "scheduled", failedTurn: undefined },
+        sent: 1,
+      });
+    });
+
     it("waits for a retry being made, which is then not sent", async () => {
       // Arrange
       const delivered: string[] = [];
@@ -22594,6 +22629,15 @@ async function replayedSchedule(h: Harness): Promise<conversationv1.SessionVendo
   return undefined;
 }
 
+/** Holds a session's first query replacement, its new query not yet bound, until `release`. */
+function heldReplacement(): { waits: (index: number) => Promise<void> | undefined; release: () => void } {
+  let release: () => void = () => undefined;
+  const held = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  return { waits: (index) => (index === 1 ? held : undefined), release: () => release() };
+}
+
 describe("the vendor-error retry", () => {
   const BLOCKING_LIMIT = terminalFailure({
     case: "blockingLimit",
@@ -22985,6 +23029,37 @@ describe("the vendor-error retry", () => {
 
     // Assert: the rewind did open a second query.
     expect([h.queries.length, delivered.filter(isVendorErrorRetryPrompt)]).toEqual([2, []]);
+  });
+
+  it.each([
+    { name: "a keep-alive's rewind", replace: (h: Harness): void => keepaliveNow(h) },
+    {
+      name: "the manual keep-alive reset, which holds no turn",
+      replace: (h: Harness): void => {
+        void h.engine.resetKeepalives();
+      },
+    },
+  ])("asks again for a retry due while $name has no query bound", async ({ replace }) => {
+    // Arrange: one keep-alive is owed its rewind, whose new query is held.
+    const replacement = heldReplacement();
+    const h = harness({ createQueryWaits: replacement.waits });
+    await started(h);
+    await failedTurn(h, "turn-1", [assistantMessage("a1")], OVERLOADED);
+    await keepaliveTurn(h, []);
+    replace(h);
+    await settledUntil(() => h.queries.length === 2);
+
+    // Act
+    h.retryScheduler.fireTimeout();
+    await drainTurns();
+
+    // Assert
+    expect({ askedAgainIn: h.retryScheduler.pendingTimeout()?.delayMs, stated: (await replayedSchedule(h))?.stated.case }).toEqual({
+      askedAgainIn: VENDOR_ERROR_RETRY_BUSY_MS,
+      stated: "scheduled",
+    });
+    replacement.release();
+    await drainTurns();
   });
 
   it("re-delivers no withdrawn retry when the vendor refuses the rewind", async () => {
