@@ -1283,6 +1283,7 @@ func TestARunningTurnIsPutBackOnlyWhileItStillRuns(t *testing.T) {
 		{name: "none ran, and the loaded page's turn had ended", pageEnded: true},
 		{name: "the page ended it, and its own turn too", running: "turn-live", ended: true, pageEnded: true},
 		{name: "a watch's catch-up brought an ended turn's prompt", newer: true, pageEnded: true},
+		{name: "a watch's catch-up brought an ended turn's prompt while one runs", running: "turn-live", newer: true, pageEnded: true, want: "turn-live"},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -1316,6 +1317,41 @@ func TestARunningTurnIsPutBackOnlyWhileItStillRuns(t *testing.T) {
 				if got != tc.want {
 					t.Fatalf("the turn %s = %q, want %q", which, got, tc.want)
 				}
+			}
+		})
+	}
+}
+
+// THE VENDOR PROCESS DYING IDLE ENDS NO TURN. A page that draws the prompt of a
+// turn the feed had already ended used to stand it in flight, and the death was
+// then drawn over the turn's own ending.
+func TestADeathWhileIdleLeavesAnEndedTurnsEndingAlone(t *testing.T) {
+	cases := []struct {
+		name string
+		page func(h *harness)
+	}{
+		{name: "its prompt came on a watch's catch-up", page: func(h *harness) {
+			h.resolver.OnHistoryPage(testWorkspace, mainAgent(), stampedPage(historyPage(nil, promptEntry("turn-1", "hello")), "turn-1"))
+		}},
+		{name: "its prompt came on a page a reader loaded", page: func(h *harness) {
+			h.mainBook(3, []bookEntry{{entry: promptEntry("turn-1", "hello")}})
+			h.openPage(rootFeed(), "reader-1")
+		}},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			// Arrange
+			h := newHarness(t)
+			h.deliverPrompt("turn-1", "hello")
+			h.concludeAnswer("turn-1", "unit-1", "the answer")
+			tc.page(h)
+
+			// Act
+			h.queryDied(&conversationv1.SessionQueryDied{})
+
+			// Assert
+			if ended := h.terminalRow("turn-1"); ended.GetErrored() != nil {
+				t.Fatalf("the turn's ending = %v, want the one it was given before the death", ended)
 			}
 		})
 	}
