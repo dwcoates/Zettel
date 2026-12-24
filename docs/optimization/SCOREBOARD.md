@@ -7,8 +7,8 @@ window. Say when a number was taken under different conditions.
 
 ## The baseline
 
-Old repository: `agentrepl_test_*` series, main gates of the merge queue, 49 runs
-in the store's 30 days up to 2026-12-22. New repository: `zettel_test_*` series,
+Old repository: the `*_test_*` series under the product's former name, main gates
+of the merge queue, 49 runs in the store's 30 days up to 2026-12-22. New repository: `zettel_test_*` series,
 17 main gates of 2026-12-23. Read on 2026-12-23, after the move.
 
 | Main gate, one run | Old p50 | Old p90 | New p50 | New p90 |
