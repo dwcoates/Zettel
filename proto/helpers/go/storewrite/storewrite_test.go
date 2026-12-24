@@ -23,6 +23,18 @@ func request(batch *storev1.EntryBatch) *storev1.WriteBatchRequest {
 	return &storev1.WriteBatchRequest{Producer: "sidecar", WriteClass: interactive(), Batch: batch}
 }
 
+// numbered is a well-formed write whose writer numbered it, on CLASS.
+func numbered(class *storev1.WriteClass, writerID string, number uint64) *storev1.WriteBatchRequest {
+	r := request(&storev1.EntryBatch{Entries: []*storev1.StoreEntry{entry()}})
+	r.WriteClass = class
+	r.WriterBatch = &storev1.WriterBatch{WriterId: writerID, Number: number}
+	return r
+}
+
+func bulk() *storev1.WriteClass {
+	return &storev1.WriteClass{WriteClass: &storev1.WriteClass_Bulk{Bulk: &storev1.WriteClassBulk{}}}
+}
+
 func shape() *storev1.ShapeObservation {
 	return &storev1.ShapeObservation{ShapeHash: "h", Kind: "k", KeyStructure: "s", SeenMs: 1}
 }
@@ -52,6 +64,10 @@ func TestValidateWriteBatchRequest(t *testing.T) {
 		}()},
 		{name: "no producer", req: func() *storev1.WriteBatchRequest { r := request(&storev1.EntryBatch{}); r.Producer = ""; return r }(), wantSite: SiteProducerEmpty, wantField: "producer"},
 		{name: "no write class", req: func() *storev1.WriteBatchRequest { r := request(&storev1.EntryBatch{}); r.WriteClass = nil; return r }(), wantSite: SiteWriteClassUnset, wantField: "write_class"},
+		{name: "a numbered interactive write is legal", req: numbered(interactive(), "writer-1", 1)},
+		{name: "a numbered write naming no writer", req: numbered(interactive(), "", 1), wantSite: SiteWriterIDEmpty, wantField: "writer_batch.writer_id"},
+		{name: "a write numbered 0", req: numbered(interactive(), "writer-1", 0), wantSite: SiteWriterBatchNumberZero, wantField: "writer_batch.number"},
+		{name: "a numbered bulk write", req: numbered(bulk(), "writer-1", 1), wantSite: SiteWriterBatchNotInteractive, wantField: "writer_batch"},
 		{name: "no batch", req: request(nil), wantSite: SiteBatchMissing, wantField: "batch"},
 		{name: "a batch stating nothing", req: request(&storev1.EntryBatch{}), wantSite: SiteBatchEmpty, wantField: "batch"},
 		{name: "an entry with no plane", req: request(&storev1.EntryBatch{Entries: []*storev1.StoreEntry{func() *storev1.StoreEntry { e := entry(); e.Plane = nil; return e }()}}), wantSite: SiteEntryPlaneUnset, wantField: "entries[0].plane"},

@@ -14,15 +14,19 @@ import (
 // The refusal sites this validation names. Each is a stable machine name the
 // store records a refusal under; Field is what a producer's own logs quote.
 const (
-	SiteProducerEmpty       = "producer_empty"
-	SiteWriteClassUnset     = "write_class_unset"
-	SiteBatchMissing        = "batch_missing"
-	SiteBatchEmpty          = "batch_empty"
-	SiteEntryPlaneUnset     = "entry_plane_unset"
-	SiteEntryWriteIDEmpty   = "entry_write_id_empty"
-	SiteEntryUpsertKeyEmpty = "entry_upsert_key_empty"
-	SiteEntryArmUnset       = "entry_arm_unset"
-	SiteCursorFileIDEmpty   = "cursor_file_id_empty"
+	SiteProducerEmpty   = "producer_empty"
+	SiteWriteClassUnset = "write_class_unset"
+	// The three ways a numbered batch (store.v1 WriterBatch) names itself wrong.
+	SiteWriterIDEmpty             = "writer_id_empty"
+	SiteWriterBatchNumberZero     = "writer_batch_number_zero"
+	SiteWriterBatchNotInteractive = "writer_batch_not_interactive"
+	SiteBatchMissing              = "batch_missing"
+	SiteBatchEmpty                = "batch_empty"
+	SiteEntryPlaneUnset           = "entry_plane_unset"
+	SiteEntryWriteIDEmpty         = "entry_write_id_empty"
+	SiteEntryUpsertKeyEmpty       = "entry_upsert_key_empty"
+	SiteEntryArmUnset             = "entry_arm_unset"
+	SiteCursorFileIDEmpty         = "cursor_file_id_empty"
 	// The keep-alive lines of a cursor (store.v1 CursorKeepalive) state nothing,
 	// or state lines the file cannot hold before the cursor's offset.
 	SiteCursorKeepaliveInvalid = "cursor_keepalive_invalid"
@@ -59,6 +63,9 @@ func ValidateWriteBatchRequest(req *storev1.WriteBatchRequest) *Refusal {
 	if req.GetWriteClass().GetWriteClass() == nil {
 		return refuse(SiteWriteClassUnset, "write_class", "write_class: the write states neither interactive nor bulk, and the store never guesses which queue a write belongs in")
 	}
+	if ref := ValidateWriterBatch(req); ref != nil {
+		return ref
+	}
 	if ref := ValidateEntryBatch(req.GetBatch(), len(req.GetShapes()) > 0); ref != nil {
 		return ref
 	}
@@ -68,6 +75,27 @@ func ValidateWriteBatchRequest(req *storev1.WriteBatchRequest) *Refusal {
 		if ref := ValidateShapeObservation(shape, i); ref != nil {
 			return ref
 		}
+	}
+	return nil
+}
+
+// ValidateWriterBatch is the validation of how a request numbers its batch
+// (store.v1.WriterBatch), and accepts one that states no number at all: a named
+// writer, a number from 1, and an interactive write, since only that commits as
+// one transaction a single number can stand for.
+func ValidateWriterBatch(req *storev1.WriteBatchRequest) *Refusal {
+	named := req.GetWriterBatch()
+	if named == nil {
+		return nil
+	}
+	if req.GetWriteClass().GetInteractive() == nil {
+		return refuse(SiteWriterBatchNotInteractive, "writer_batch", "writer_batch: only an interactive write commits as one transaction, so only one may be numbered")
+	}
+	if named.GetWriterId() == "" {
+		return refuse(SiteWriterIDEmpty, "writer_batch.writer_id", "writer_batch.writer_id: the numbered batch names no writer, so its number counts nothing")
+	}
+	if named.GetNumber() == 0 {
+		return refuse(SiteWriterBatchNumberZero, "writer_batch.number", "writer_batch.number: a writer counts its batches from 1, and 0 names none (writer_id %s)", named.GetWriterId())
 	}
 	return nil
 }
