@@ -3653,7 +3653,92 @@ t_seal_an_old_entry_that_cannot_be_locked_fails_loudly() {
     scrap "$root"
 }
 
+# --- --looks-fresh: the answer that builds nothing ---------------------------
+
+# looks_fresh_tree — a fixture every default target of which looks fresh, at
+# ROOT, with an empty stub.log.
+looks_fresh_tree() {
+    ROOT="$(mktemp -d "${TMPDIR:-/tmp}/tmp.XXXXXXXXXX")"
+    make_tree "$ROOT" nogit; make_stubs "$ROOT/stubs"
+    : > "$ROOT/agent-shim/claude/shim/tsconfig.json"; : > "$ROOT/agent-shim/claude/shim/build.mjs"
+    : > "$ROOT/webapp/tsconfig.json"; : > "$ROOT/webapp/vite.config.ts"
+    make_fresh_artifacts_files "$ROOT"
+    local name
+    for name in shim webapp daemon shim-lock vendor-holder; do
+        write_source_tree "$(tree_stamp_path "$ROOT" "$name")" an-id
+    done
+    : > "$ROOT/stub.log"
+}
+
+# later PATH... — write each file, dated after every stamp.
+later() {
+    local path
+    for path in "$@"; do
+        mkdir -p "$(dirname "$path")"; echo changed >> "$path"; touch -t 203001010000 "$path"
+    done
+}
+
+t_looks_fresh_answers() {
+    local label want change bad="" rc out
+    while IFS='|' read -r label want change; do
+        looks_fresh_tree
+        eval "$change"
+        rc=0; out="$(run_script "$ROOT" --looks-fresh 2>&1)" || rc=$?
+        [ "$rc" -eq "$want" ] && [ ! -s "$ROOT/stub.log" ] || bad="$bad [$label: rc=$rc $out $(cat "$ROOT/stub.log")]"
+        rm -rf "$ROOT"
+    done <<'CASES'
+nothing changed|0|:
+an artifact older than its sources beside a newer stamp|0|touch -t 200001010000 "$ROOT/home/Zettel Home/bin/shim-lock"
+a page source|1|later "$ROOT/webapp/src/main.ts"
+a shim configuration file|1|later "$ROOT/agent-shim/claude/shim/build.mjs"
+a daemon source|1|later "$ROOT/daemon/cmd/zettel/main.go"
+a module the daemon compiles in|1|later "$ROOT/proto/helpers/go/walk.go"
+a module the vendor holder compiles in|1|later "$ROOT/agent-shim/logging/go/timestamp.go"
+a file no build reads|0|later "$ROOT/daemon/AGENTS.md"
+a program inside the daemon|0|later "$ROOT/daemon/bin/tool.go"
+a service outside the default targets|0|later "$ROOT/agent-shim/shim-store/main.go"
+no artifact|1|rm "$ROOT/daemon/bin/zettel"
+no stamp|1|rm "$ROOT/daemon/bin/.source-tree"
+a source folder that is gone|1|rm -r "$ROOT/webapp/src"
+CASES
+    if [ -z "$bad" ]; then pass "looks-fresh: answers by the stamps' times, and builds nothing"; else fail "looks-fresh: answers" "$bad"; fi
+}
+
+t_looks_fresh_asks_about_the_named_targets() {
+    local bad="" rc
+    looks_fresh_tree
+    later "$ROOT/agent-shim/shim-store/main.go"
+    run_script "$ROOT" --looks-fresh daemon lock >/dev/null 2>&1 || bad="$bad [daemon and lock are fresh]"
+    rc=0; run_script "$ROOT" --looks-fresh store >/dev/null 2>&1 || rc=$?
+    [ "$rc" -eq 1 ] || bad="$bad [store: rc=$rc]"
+    rc=0; run_script "$ROOT" --looks-fresh sockethold >/dev/null 2>&1 || rc=$?
+    [ "$rc" -eq 1 ] || bad="$bad [a target with no source list: rc=$rc]"
+    rm -rf "$ROOT"
+    if [ -z "$bad" ]; then pass "looks-fresh: asks about the named targets, and one it cannot judge is worth a build"; else fail "looks-fresh: named targets" "$bad"; fi
+}
+
+# A source saved again with nothing changed leads to one run that finds the
+# target fresh, and to no second one.
+t_a_skipped_build_looks_fresh_afterward() {
+    local root; root="$(mktemp -d "${TMPDIR:-/tmp}/tmp.XXXXXXXXXX")"
+    make_tree "$root"; make_stubs "$root/stubs"; make_fresh_artifacts "$root"
+    touch -t 202001010000 "$(tree_stamp_path "$root" daemon)"
+    local before=0 after=0
+    run_script "$root" --looks-fresh daemon >/dev/null 2>&1 || before=$?
+    run_script "$root" daemon >/dev/null 2>&1
+    run_script "$root" --looks-fresh daemon >/dev/null 2>&1 || after=$?
+    if [ "$before" -eq 1 ] && [ "$after" -eq 0 ]; then
+        pass "looks-fresh: a build that found the target fresh dates its stamp"
+    else
+        fail "looks-fresh: a skipped build dates the stamp" "before=$before after=$after"
+    fi
+    rm -rf "$root"
+}
+
 build_group_core() {
+    t_looks_fresh_answers
+    t_looks_fresh_asks_about_the_named_targets
+    t_a_skipped_build_looks_fresh_afterward
     t_all_fresh
     t_one_stale
     t_missing_artifact
