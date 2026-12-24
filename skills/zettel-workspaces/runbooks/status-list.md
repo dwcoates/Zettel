@@ -4,7 +4,10 @@
   (`primary` or `workspace{workspace}`), its repository, its `relationship`
   (child{parent} or peer), its `owner` (the owning workspace; absent
   for a peer), `createdBy`, its open `children`, whether it is a one-shot,
-  whether it awaits another workspace, and a cold gate it is parked at.
+  whether it awaits another workspace, a cold gate it is parked at, its
+  `model` (`{name}`, the one its session runs under, or starts under next) and
+  its `effort` (such as `AGENT_EFFORT_LEVEL_HIGH`), each absent while not
+  known.
 - `workspace list` prints `workspace find`'s record, one compact JSON object a
   line, for every workspace the sidebar draws (open, backlog and recently merged)
   in every repository, most recently active first. Its one narrowing is a

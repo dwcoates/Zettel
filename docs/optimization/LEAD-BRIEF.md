@@ -42,9 +42,9 @@ switches either. Tell everyone who works for you.
 - Landings go one at a time through one queue. Do not split one small idea over
   many landings.
 - Create an implementer with
-  `zettel workspace create -repository here -relationship child -parent here -lands-into main -context fresh -one-shot -model opus -name NAME -prompt TEXT`,
-  then `zettel workspace set NAME -effort high`. A team lead is created the same
-  way without `-one-shot`.
+  `zettel workspace create -repository here -relationship child -parent here -lands-into main -context fresh -one-shot -model opus -effort high -name NAME -prompt TEXT`.
+  A team lead is created the same way without `-one-shot`. `zettel workspace
+  status NAME` answers the model and the effort, so confirm both there.
 - Create an implementer when its work is ready to start, not in advance. Every
   open workspace holds memory on this machine.
 

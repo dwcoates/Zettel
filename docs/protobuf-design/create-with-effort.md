@@ -34,7 +34,7 @@ the status fields. Every response keeps its existing outcome oneof.
 - WHY: a second command races the first turn, which runs at the wrong level.
 - The enum is imported, never respelled: it is a closed set of scalars, not a
   state.
-- Consequence: the field is part of a create's identity (`requestKey`) and of a
+- Consequence: the field is part of a create's identity (`createKey`) and of a
   create held for the network, or two creates differing only in effort would
   join and a held one would forget its level. Both spellings omit an unset
   effort, so a request naming none keys as it did before.
@@ -51,6 +51,12 @@ the status fields. Every response keeps its existing outcome oneof.
 - The model checked is the one the session starts under: the create's, else the
   forked workspace's, else the login's default. A fork of a transcript records
   no model, so its `model` field is unset and the caller names one.
+- A fork given an effort records the model it was checked against as its own.
+  With none recorded a fork starts under whatever its transcript last ran on,
+  which could differ from the model checked. A fresh session records none: the
+  login's default is what both the check and the start read.
+- A fork of a workspace with no conversation is refused as that, not as an
+  unknown effort.
 
 ### `SetEffortError.capabilities_unknown` / `.cold_gate`
 
@@ -61,7 +67,11 @@ the status fields. Every response keeps its existing outcome oneof.
   also read as "takes no level".
 - With no session, the level is checked against the login's catalog and kept;
   the shim is started for it, as every topbar pick on a sessionless workspace
-  already does (owner request, 2026-10-29).
+  already does (owner request, 2026-10-29). A shim gone or unreachable is no
+  session either.
+- A request answered with a failure changes nothing: the level is only tried in
+  memory while a session that may have just started is asked, and is recorded
+  once it stands. Otherwise a refused level came into force at the next start.
 - `capabilities_unknown` and not `no_session`: a live session whose model never
   stated its capabilities is the same case.
 
@@ -73,7 +83,12 @@ the status fields. Every response keeps its existing outcome oneof.
 - The model is the recorded choice, never the vendor's resolution of it, so a
   caller that passed `opus` reads `opus` back.
 - With no session the recorded pick outranks the level the last shim pushed,
-  which is not the next one's.
+  which is not the next one's. The pick clears that pushed level when it is
+  made with no session live.
+- A fork not made yet answers no model unless one was recorded for it: it will
+  run on its source's conversation, never on the login's default.
+- A shim that confirms another level than the pick it was put back at is logged
+  at ERROR with both levels; the status then answers what the shim pushed.
 
 ## Implementation notes
 

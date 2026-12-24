@@ -16,8 +16,13 @@
     `vendor_refused`.
   - Never ask for an ungated mode to get past a permission prompt.
 - **EFFORT.** `workspace set WS -effort low|medium|high|xhigh|max` sets WS's
-  reasoning effort. The refusals are `no_session`, `not_supported` (the
-  session's model does not take that level) and `vendor_refused`.
+  reasoning effort. It works on a workspace whose session has not started,
+  whose session then starts at the level.
+  - A new workspace's effort is given at its create instead (`create-flags`).
+  - The refusals are `not_supported` (the model is known not to take that
+    level), `capabilities_unknown` (no session on the login has stated what the
+    model takes, so ask again once one has run), `cold_gate` (the workspace is
+    parked at its cold gate), `no_session` and `vendor_refused`.
 - **ACCOUNT.** `workspace set WS -account LOGIN_ROOT` makes WS's session spend
   as the login at LOGIN_ROOT, the `config_dir` of an option the account cell
   serves. The session restarts under it, and a root with no login still
