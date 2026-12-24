@@ -12,6 +12,7 @@ import (
 	frontendv1 "zettel/proto/frontend/v1"
 	zettelv1 "zettel/proto/zettel/v1"
 
+	"zettel/daemon/internal/ctxend"
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/feedid"
 	"zettel/daemon/internal/holdfold"
@@ -873,7 +874,11 @@ func (h *handler) accept(ctx context.Context, ws ids.WorkspaceID, c claim, log d
 func (h *handler) logger(ctx context.Context, ws ids.WorkspaceID) (dlog.Logger, error) {
 	record, err := h.deps.DB.Workspace(ctx, ws)
 	if err != nil {
-		h.deps.Log.Global().Error(opSubmit, "could not resolve the workspace",
+		// A CALL CUT BY ITS OWN CONTEXT (a withdrawn merge request, a caller
+		// that left) says nothing about the workspace.
+		ctxend.Log(err, h.deps.Log.Global(), dlog.LevelInfo, opSubmit,
+			logsite.Msg("the submission's context ended before its workspace was resolved; nothing is submitted"),
+			logsite.Msg("could not resolve the workspace"),
 			dlog.Context{"workspace": string(ws), "cause": err.Error()})
 		return nil, fmt.Errorf("resolve workspace %q: %w", ws, err)
 	}

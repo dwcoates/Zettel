@@ -669,6 +669,40 @@ func TestSubmitSurfacesAnUnresolvableWorkspace(t *testing.T) {
 	}
 }
 
+func TestAnUnresolvedWorkspaceIsAnErrorOnlyWhenItsReadBroke(t *testing.T) {
+	tests := []struct {
+		name, level, message string
+		err                  error
+	}{
+		{name: "the submission's context ended", err: context.Canceled, level: "info", message: "the submission's context ended before its workspace was resolved; nothing is submitted"},
+		{name: "the read broke", err: errors.New("disk I/O error"), level: "error", message: "could not resolve the workspace"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange
+			h := newHarness(t)
+			h.db.workspaceErr = tt.err
+
+			// Act
+			_, err := h.submit("hello")
+
+			// Assert
+			if !errors.Is(err, tt.err) {
+				t.Fatalf("submit = %v, want %v answered", err, tt.err)
+			}
+			var got []dlog.Record
+			for _, r := range h.log.Records() {
+				if r.Operation == opSubmit {
+					got = append(got, r)
+				}
+			}
+			if len(got) != 1 || got[0].Level != tt.level || got[0].Message != tt.message {
+				t.Fatalf("records = %+v, want one %q at %s", got, tt.message, tt.level)
+			}
+		})
+	}
+}
+
 // unroutableSurfaces is dlog.Surfaces whose per-workspace sink never opens, so
 // a test can drive the one condition production hits when a workspace's
 // directory is a scratch path or a deleted worktree.
