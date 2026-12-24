@@ -29,6 +29,7 @@ import (
 	"strings"
 	"time"
 
+	"zettel/logging/clock"
 	"zettel/testrun/internal/sched"
 	"zettel/testrun/internal/seats"
 )
@@ -157,7 +158,7 @@ type Host struct {
 // at rank by the run whose process is pid, while inForce says what holds them.
 func NewHost(p Plan, numCPU, rank, pid int, inForce func() (InForce, error), log Logger) Host {
 	return Host{Pool: seats.Pool{Dir: p.Dir, Prefix: "core", N: p.Seats, What: "core"}, InForce: inForce, Rank: rank, Pid: pid, Log: log, Now: time.Now,
-		budget: budgetPool(p.Dir, numCPU), after: time.After, hand: &budgetHand{}, ledger: &ledger{dir: p.Dir}, admitted: &admissions{}}
+		budget: budgetPool(p.Dir, numCPU), after: clock.System{}.After, hand: &budgetHand{}, ledger: &ledger{dir: p.Dir}, admitted: &admissions{}}
 }
 
 // Ask is a run's ask for the cores of its next unit, whichever that is once

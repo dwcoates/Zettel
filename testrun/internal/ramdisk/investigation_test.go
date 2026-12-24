@@ -250,7 +250,7 @@ func TestEnsureInvestigationSurfacesADispatchFailure(t *testing.T) {
 	}
 }
 
-var stuckLock = &Trouble{Lock: &LockTimeoutError{Path: "/r/registry.mutex", Bound: time.Second, Holders: "testrun[7583]"}}
+var stuckLock = &Trouble{Lock: &LockTimeoutError{Path: "/r/registry.mutex", Bound: time.Second, Holder: "testrun[7583]"}}
 
 func TestInvestigationPrompt(t *testing.T) {
 	wedged := &Trouble{ListErr: errors.New("diskutil list did not answer within 100ms"), ListTook: 100 * time.Millisecond, Info: "framework : 1\n", InfoTook: 9 * time.Millisecond}
@@ -268,7 +268,7 @@ func TestInvestigationPrompt(t *testing.T) {
 		{name: "carries hdiutil info's answer", trouble: wedged, want: "`hdiutil info` answered:\n\n```\nframework : 1\n```\n"},
 		{name: "names the run's log", trouble: leakTrouble, runLog: "/tmp/runs/1/test-all.log", want: "- The run's log: /tmp/runs/1/test-all.log\n"},
 		{name: "says when the run's log is unnamed", trouble: leakTrouble, want: "- The run's log: not named (ZETTEL_TEST_RUN_LOG was unset)"},
-		{name: "says the cause is a stuck registry lock", trouble: stuckLock, want: "because the RAM disk registry lock /r/registry.mutex was not taken within 1s (processes with it open: testrun[7583])."},
+		{name: "says the cause is a stuck registry lock", trouble: stuckLock, want: "because the RAM disk registry lock /r/registry.mutex did not change hands within 1s (testrun[7583])."},
 		{name: "says the leak check never ran", trouble: stuckLock, want: "- Leaked RAM disks: none found (the check runs under the registry lock, so it never ran).\n"},
 		{name: "asks for the root cause", trouble: leakTrouble, want: "- Find why the runner's RAM disks leak, why the disk manager wedged and why the registry lock's holder is stuck"},
 		{name: "forbids hand repair", trouble: leakTrouble, want: "- Never hand-repair:"},

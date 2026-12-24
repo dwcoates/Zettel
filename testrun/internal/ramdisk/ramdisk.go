@@ -37,6 +37,7 @@
 package ramdisk
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"fmt"
@@ -320,8 +321,12 @@ type Manager struct {
 	Log Logger
 	// Now is the clock the edges are timed by.
 	Now func() time.Time
-	// LockBound is how long the registry lock is waited for (LockBound).
+	// LockBound is how long one holder may keep the registry lock while a
+	// run waits for it (LockBound).
 	LockBound time.Duration
+	// LockTick answers a channel that fires once bound has passed: when a
+	// waiter for the registry lock looks again at who holds it.
+	LockTick func(bound time.Duration) <-chan time.Time
 	// Memory reads the host's memory: its total sizes the memory seats'
 	// ceiling, and what is available admits a seat (seats.go).
 	Memory func() (Memory, error)
@@ -378,7 +383,7 @@ func Default(log Logger) Manager {
 		Run: ExecRunner, Registry: DefaultRegistry, MountParent: DefaultMountParent, VolumesParent: DefaultVolumesParent, Pid: os.Getpid(),
 		Reap:  reap.OSReap(log),
 		Probe: RunBounded, Procs: proctable.List, Watch: RunWatched, Alive: ProcessAlive, Mounted: IsMountPoint, Log: log, Now: time.Now,
-		LockBound: LockBound, Memory: HostMemory, Used: MountUsed,
+		LockBound: LockBound, LockTick: clock.System{}.After, Memory: HostMemory, Used: MountUsed,
 		Recheck: func() <-chan time.Time { return clock.System{}.After(MemoryRecheck) }, Rank: NoRank,
 		WatchExit: WatchProcessExit,
 	}
@@ -1210,44 +1215,36 @@ func (m Manager) reclaimHeld(path string, pid int) (Reclaimed, error) {
 // never read as a run's record.
 const registryLockName = "registry.mutex"
 
-// LockBound is how long a run waits for the registry lock before it takes
-// the lock's holder to be stuck.
+// LockBound is how long ONE holder may keep the registry lock before a run
+// waiting for it takes that holder to be stuck.
 //
-// MEASURED ON THE OWNER'S HOST (2026-10-12, load average 15-24). Uncontended,
-// the flock is taken in p50 10us, max 64us (200 takes). Contended, a run waits
-// out the other holder's hold:
-//   - an acquire holds it for `hdiutil info` and the 8 GiB attach up to its
-//     record's write: the listing's healthy max is InfoBound's 471ms, and the
-//     attach measured at most 332ms across 40 runs (2026-10-12 and 13), so
-//     about 800ms;
-//   - an investigation holds it for `git worktree list` (max 142ms) and the
-//     workspace CLI's dispatch (max 559ms): about 700ms.
+// IT BOUNDS A HOLD, NEVER A QUEUE. Every run takes the lock several times (its
+// reclaim, once per record and stray, and its attach), so a waiter behind many
+// runs waits far longer than any one hold. A bound on the whole wait refused
+// six of twelve runs started together on 2026-12-24 (load average 86), with
+// nothing stuck: the lock was free a minute later and no disk had leaked. So
+// each holder records itself in the lock file as it takes the lock, and the
+// bound starts again whenever that record changes.
 //
-// The bound is just over twice the longest hold, so a run queued behind a
-// healthy acquire or investigation is never taken for one behind a stuck
-// holder.
-const LockBound = 2000 * time.Millisecond
+// The longest hold is an attach's: its `hdiutil attach`, measured at up to
+// 6.416s over 81 runs (2026-12-24, their own "ramdisk: hdiutil attach" lines),
+// between two listings that each fail past InfoBound, so 8.4s. The bound is
+// 2.4 times that.
+const LockBound = 20 * time.Second
 
-// LsofBound is how long `lsof` may run when it names who has the registry lock
-// open: measured 70-100ms warm and 260ms cold on the owner's host
-// (2026-10-12, 23 calls at a load average of 24), and just over twice the max.
-const LsofBound = 600 * time.Millisecond
-
-// LockTimeoutError is a registry lock that was not taken within its bound.
+// LockTimeoutError is a registry lock one holder kept past its bound.
 type LockTimeoutError struct {
 	Path  string
 	Bound time.Duration
-	// Holders names the other processes with the lock file open (its holder,
-	// and any run waiting beside this one), as lsof saw them.
-	Holders string
+	// Holder is the last holder that recorded itself in the lock file.
+	Holder string
 }
 
 func (e *LockTimeoutError) Error() string {
-	return fmt.Sprintf("the RAM disk registry lock %s was not taken within %s, so its holder is taken to be stuck (processes with it open: %s)", e.Path, e.Bound, e.Holders)
+	return fmt.Sprintf("the RAM disk registry lock %s did not change hands within %s, so its holder is taken to be stuck (%s)", e.Path, e.Bound, e.Holder)
 }
 
-// lockRegistry takes the registry's lock, waiting at most m.LockBound, and
-// answers its release.
+// lockRegistry takes the registry's lock and answers its release.
 //
 // IT CLOSES THE WINDOW BETWEEN A RECORD'S CREATION AND ITS FLOCK. Acquire
 // opens its record and only then flocks it; a concurrent run's Reclaim that
@@ -1256,10 +1253,11 @@ func (e *LockTimeoutError) Error() string {
 // later Reclaim could find. Under the registry lock a record is never seen
 // unlocked between its creation and its owner's flock.
 //
-// THE WAIT IS BOUNDED. A holder stuck in the kernel (2026-10-12: a run 16
-// hours in its exit) would otherwise hang every later run. Past the bound the
-// answer is a *LockTimeoutError; the flock still waiting is left to finish on
-// its own and is let go the moment it is taken, so nothing is held after.
+// THE WAIT IS BOUNDED BY EACH HOLD (LockBound). A holder stuck in the kernel
+// (2026-10-12: a run 16 hours in its exit) would otherwise hang every later
+// run. Once one holder has kept the lock for the bound the answer is a
+// *LockTimeoutError; the flock still waiting is left to finish on its own and
+// is let go the moment it is taken, so nothing is held after.
 func (m Manager) lockRegistry() (func() error, error) {
 	path := filepath.Join(m.Registry, registryLockName)
 	f, err := os.OpenFile(path, os.O_CREATE|os.O_RDWR, 0o644)
@@ -1267,23 +1265,81 @@ func (m Manager) lockRegistry() (func() error, error) {
 		return nil, fmt.Errorf("open the RAM disk registry lock %s: %w", path, err)
 	}
 	taken := make(chan error, 1)
+	switch err := syscall.Flock(int(f.Fd()), syscall.LOCK_EX|syscall.LOCK_NB); {
+	case err == nil:
+		return m.holdRegistry(f)
+	case !errors.Is(err, syscall.EWOULDBLOCK):
+		return nil, errors.Join(fmt.Errorf("take the RAM disk registry lock %s: %w", path, err), f.Close())
+	}
+	// The record is read before the wait for the lock begins, so a holder
+	// that changes from here on is seen as a change.
+	seen, err := os.ReadFile(path)
+	if err != nil {
+		return nil, errors.Join(fmt.Errorf("read the holder of the RAM disk registry lock %s: %w", path, err), f.Close())
+	}
+	start := m.Now()
 	go func() { taken <- syscall.Flock(int(f.Fd()), syscall.LOCK_EX) }()
-	timer := clock.System{}.NewTimer(m.LockBound)
-	defer timer.Stop()
-	select {
-	case err := <-taken:
-		if err != nil {
-			f.Close()
-			return nil, fmt.Errorf("take the RAM disk registry lock %s: %w", path, err)
-		}
-		return f.Close, nil
-	case <-timer.C:
+	// abandon leaves the flock to finish on its own and lets it go then.
+	abandon := func() {
 		go func() {
 			<-taken
 			f.Close()
 		}()
-		return nil, &LockTimeoutError{Path: path, Bound: m.LockBound, Holders: m.lockHolders(path)}
 	}
+	changes := 0
+	for {
+		select {
+		case err := <-taken:
+			if err != nil {
+				return nil, errors.Join(fmt.Errorf("take the RAM disk registry lock %s: %w", path, err), f.Close())
+			}
+			m.Log.Infof("RAM disk registry lock: taken after %s, its holder seen to change %d times", m.Now().Sub(start), changes)
+			return m.holdRegistry(f)
+		case <-m.LockTick(m.LockBound):
+			now, err := os.ReadFile(path)
+			if err != nil {
+				abandon()
+				return nil, fmt.Errorf("read the holder of the RAM disk registry lock %s: %w", path, err)
+			}
+			if !bytes.Equal(now, seen) {
+				seen, changes = now, changes+1
+				continue
+			}
+			abandon()
+			return nil, &LockTimeoutError{Path: path, Bound: m.LockBound, Holder: m.describeHolder(string(seen))}
+		}
+	}
+}
+
+// holdRegistry records this run as the holder of the registry lock just taken
+// as f, and answers the lock's release. The record differs at every take, which
+// is what tells a waiter the lock changed hands.
+func (m Manager) holdRegistry(f *os.File) (func() error, error) {
+	body := fmt.Sprintf("pid=%d\ntaken=%s\n", m.Pid, time.Now().Format(time.RFC3339Nano))
+	err := f.Truncate(0)
+	if err == nil {
+		_, err = f.WriteAt([]byte(body), 0)
+	}
+	if err != nil {
+		return nil, errors.Join(fmt.Errorf("record the holder of the RAM disk registry lock %s: %w", f.Name(), err), f.Close())
+	}
+	return f.Close, nil
+}
+
+// describeHolder says who record, the lock file's content, names. A runner
+// built before holders were recorded writes nothing, so the record may be an
+// earlier holder's, or empty.
+func (m Manager) describeHolder(record string) string {
+	var pid int
+	var taken string
+	if _, err := fmt.Sscanf(record, "pid=%d\ntaken=%s\n", &pid, &taken); err != nil {
+		return fmt.Sprintf("no holder recorded itself in the lock file, which holds %q", record)
+	}
+	alive := "not alive"
+	if m.Alive(pid) {
+		alive = "still alive"
+	}
+	return fmt.Sprintf("the last holder to record itself is pid %d, %s, which took it at %s", pid, alive, taken)
 }
 
 // releaseRegistry releases the registry lock taken by lockRegistry, joining a
@@ -1292,29 +1348,6 @@ func (m Manager) lockRegistry() (func() error, error) {
 func releaseRegistry(unlock func() error, err *error) {
 	if closeErr := unlock(); closeErr != nil {
 		*err = errors.Join(*err, fmt.Errorf("release the RAM disk registry lock: %w", closeErr))
-	}
-}
-
-// lockHolders names the processes other than this one with the lock file
-// open, as lsof lists them within LsofBound; lsof's own failure is named in
-// their place, never dropped.
-func (m Manager) lockHolders(path string) string {
-	out, err := m.Probe(LsofBound, "lsof", "-n", "-P", "--", path)
-	var others []string
-	for _, name := range holderNames(out) {
-		if !strings.HasSuffix(name, fmt.Sprintf("[%d]", os.Getpid())) {
-			others = append(others, name)
-		}
-	}
-	switch {
-	case len(others) > 0:
-		return strings.Join(others, ", ")
-	case err != nil && strings.TrimSpace(out) != "":
-		return fmt.Sprintf("unknown, lsof failed: %v", err)
-	case err != nil && !strings.Contains(err.Error(), "exit status 1"):
-		return fmt.Sprintf("unknown, lsof failed: %v", err)
-	default:
-		return "no other process lsof could see"
 	}
 }
 

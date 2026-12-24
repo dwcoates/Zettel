@@ -1071,16 +1071,18 @@ unreachable from a live process.
       workspace create ... -as-user`; `ZETTEL_TEST_WORKSPACE_DISPATCH`
       overrides the CLI), its prompt naming the evidence and the run's log
       (`ZETTEL_TEST_RUN_LOG`, set by `bin/test-all.sh`).
-    - No other is created while a worktree on a branch of that name exists,
-      and two runs never open two: the daemon refuses a second create of the
-      branch, and the refused run finds the other's worktree open. No daemon,
-      no CLI or a failed create is an ERROR line too.
-  - THE REGISTRY LOCK WAIT IS BOUNDED at 2s (`ramdisk.LockBound`), just
-    over 2x the longest healthy hold: an acquire holds it for its listing
-    and its attach, about 800ms at their slowest healthy times. The
-    investigation takes no lock. Past the bound the run is treated like one
-    facing a wedged disk manager: on `/tmp`, an ERROR naming the lock and who
-    has it open (`lsof`), and the investigation.
+    - The daemon alone decides that one is there: it refuses the create as
+      `name_held` while a workspace that has not landed holds the name. No
+      daemon, no CLI or a failed create is an ERROR line.
+  - THE REGISTRY LOCK'S BOUND IS ON ONE HOLD, NEVER ON THE QUEUE. Each take
+    records its pid and time in the lock file, and a waiter's 20s
+    (`ramdisk.LockBound`) starts again whenever that record changes. Twelve
+    runs started together once queued past a 2s bound on the whole wait, and
+    six of them refused their disk with nothing stuck (2026-12-24). The
+    longest healthy hold is an attach's, 8.4s. The investigation takes no
+    lock. One holder past the bound is treated like a wedged disk manager: on
+    `/tmp`, an ERROR naming the lock and its recorded holder, and the
+    investigation.
   - The acquire and release edges are logged at INFO with their timings, so
     a stall shows as a begin line with no end. The check and both begin lines
     carry the wall-clock time, so one run's probes line up against another

@@ -167,7 +167,7 @@ func investigationPrompt(t *Trouble, runLog string) string {
 	b.WriteString("The Zettel test runner (testrun, package internal/ramdisk) refused to attach its RAM disk and ran on the ordinary disk instead, because ")
 	switch {
 	case t.Lock != nil:
-		fmt.Fprintf(&b, "the RAM disk registry lock %s was not taken within %s (processes with it open: %s).\n\n", t.Lock.Path, t.Lock.Bound, t.Lock.Holders)
+		fmt.Fprintf(&b, "the RAM disk registry lock %s did not change hands within %s (%s).\n\n", t.Lock.Path, t.Lock.Bound, t.Lock.Holder)
 	case t.Answered():
 		b.WriteString("RAM disks it made had leaked.\n\n")
 	default:
