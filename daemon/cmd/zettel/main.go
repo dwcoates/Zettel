@@ -178,6 +178,10 @@ type options struct {
 	// gone" means, because the address is withdrawn at the start of a shutdown
 	// and the claim is released only when the process ends.
 	probeBootClaim bool
+	// startAsRecorded is how bin/zettel-emacs starts a daemon beside the Emacs
+	// it starts: this process becomes the daemon Emacs last recorded, or
+	// stands aside (startAsRecorded).
+	startAsRecorded bool
 	// layoutVersion asks ONE question and starts no daemon: which state
 	// layout does this binary write? A deploy asks it of the STAGED binary
 	// before it decides between a handover and a restart, because a joining
@@ -295,6 +299,13 @@ func main() {
 			os.Exit(exitFailure)
 		}
 	}
+	if opts.startAsRecorded {
+		if err := startAsRecorded(context.Background(), opts); err != nil {
+			fmt.Fprintln(os.Stderr, err)
+			os.Exit(exitFailure)
+		}
+		os.Exit(exitSuccess)
+	}
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
 	code := runDaemon(ctx, opts, productionHooks(), productionProcessEnv(), os.Stderr)
 	stop()
@@ -344,6 +355,7 @@ func newFlagSets(program string, opts *options) (config, boot *flag.FlagSet) {
 	boot = flag.NewFlagSet(program, flag.ContinueOnError)
 	boot.StringVar(&opts.joining, "joining", "", "address of the incumbent daemon to take over from")
 	boot.BoolVar(&opts.probeBootClaim, "probe-boot-claim", false, "report whether this state root's boot claim is held and exit: 0 free, 3 held, 2 undecided")
+	boot.BoolVar(&opts.startAsRecorded, "start-as-recorded", false, "become the daemon Emacs last recorded for this state root, or exit 0 when one runs, none is recorded or a build is owed first")
 	boot.BoolVar(&opts.layoutVersion, rollout.LayoutVersionFlagName, false, "print the state layout version this binary writes and exit")
 	boot.IntVar(&opts.migrationKindFrom, rollout.MigrationKindFromFlagName, 0, "print whether the migrations from this state layout to the binary's own are additive or breaking and exit")
 	boot.BoolVar(&opts.replacing, rollout.ReplacingFlagName, false, "this daemon replaces an incumbent restarting across a state layout change: wait longer for its boot claim")

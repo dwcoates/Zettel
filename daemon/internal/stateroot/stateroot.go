@@ -72,6 +72,11 @@ func (l Layout) DaemonAddr() string { return filepath.Join(l.dir, "daemon.addr")
 // settings are read through (internal/userenv).
 func (l Layout) EnvFileRecord() string { return filepath.Join(l.dir, "env-file") }
 
+// LaunchRecord is the file Emacs records in how it starts its daemon
+// (lisp/daemon.el `zettel-workspace-daemon-record-launch`), which the app's
+// starter starts one from before Emacs has loaded (internal/earlystart).
+func (l Layout) LaunchRecord() string { return filepath.Join(l.dir, "daemon-launch.json") }
+
 // DB is the workspace-state-manager database. The old state.db is abandoned
 // in place and never opened.
 func (l Layout) DB() string { return filepath.Join(l.dir, "wsm.db") }
