@@ -856,11 +856,7 @@ const installDir = "node_modules"
 func addScope(graph *ImportGraph, set *confine.InputSet) error {
 	for _, d := range set.Above() {
 		for _, f := range scopeFiles {
-			p := path.Join(d, f)
-			if err := graph.addIfFile(set, p); err != nil {
-				return err
-			}
-			if err := graph.addIfAbsent(set, p); err != nil {
+			if err := graph.addLookup(set, path.Join(d, f)); err != nil {
 				return err
 			}
 		}

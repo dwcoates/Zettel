@@ -471,6 +471,16 @@ func (g *ImportGraph) addIfFile(set *confine.InputSet, p string) error {
 	return set.AddFile(p)
 }
 
+// addLookup places a path a tool looks for: an input when a file is there,
+// known to be absent when nothing is. A file added there later joins the set,
+// and so moves the key.
+func (g *ImportGraph) addLookup(set *confine.InputSet, p string) error {
+	if err := g.addIfFile(set, p); err != nil {
+		return err
+	}
+	return g.addIfAbsent(set, p)
+}
+
 // addIfAbsent places p in set as known to be absent when nothing is there: no
 // file, no directory, and no link either, whose target may yet appear.
 func (g *ImportGraph) addIfAbsent(set *confine.InputSet, p string) error {

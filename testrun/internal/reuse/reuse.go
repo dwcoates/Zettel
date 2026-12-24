@@ -310,7 +310,8 @@ func RepoPath(d Deps, p string) (string, bool, error) {
 }
 
 // addDeclared places what r declares every unit of a suite of kind reads: its
-// Inputs, hashed, and its Generated subtrees, readable.
+// Inputs, hashed, its Generated subtrees, readable, and its Lookups, wherever a
+// file is there.
 func addDeclared(d Deps, set *confine.InputSet, kind roster.Kind, r *roster.Reuse) error {
 	if err := addInputs(d, set, kind, r.Inputs); err != nil {
 		return err
@@ -324,6 +325,19 @@ func addDeclared(d Deps, set *confine.InputSet, kind roster.Kind, r *roster.Reus
 			return fmt.Errorf("the generated path %q is not a subtree (end it with /)", p)
 		}
 		if err := set.AddGenerated(rel); err != nil {
+			return err
+		}
+	}
+	graph := NewImportGraph(d.Repo)
+	for _, p := range r.Lookups {
+		rel, tree, err := RepoPath(d, p)
+		if err != nil {
+			return err
+		}
+		if tree {
+			return fmt.Errorf("the lookup %q is a subtree, and a tool looks for a file", p)
+		}
+		if err := graph.addLookup(set, rel); err != nil {
 			return err
 		}
 	}

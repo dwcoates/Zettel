@@ -803,6 +803,55 @@ func TestAScopeFileAddedAboveAFileMovesTheKeysOfWhatReadsIt(t *testing.T) {
 	}
 }
 
+func TestAFileASuiteDeclaresItLooksForIsAnInputOnceItIsThere(t *testing.T) {
+	// Arrange
+	f := newFixture(t)
+	s := webFixture(t, f)
+	s.Reuse.Lookups = []string{"main.js", "main.ts"}
+	write(t, f.d.Repo, "main.ts", "export {}")
+
+	// Act
+	su, err := derive(f.d, s, webUnits(), true)
+
+	// Assert
+	if err != nil {
+		t.Fatal(err)
+	}
+	for name, u := range unitsByName(su) {
+		if !u.Set.Contains("main.ts") || u.Set.KnownAbsent("main.ts") {
+			t.Errorf("%s: main.ts is there and is not an input", name)
+		}
+		if u.Set.Contains("main.js") || !u.Set.KnownAbsent("main.js") {
+			t.Errorf("%s: main.js is missing and is not known to be absent", name)
+		}
+	}
+}
+
+func TestADeclaredLookupThatCannotBePlacedIsAnError(t *testing.T) {
+	tests := []struct{ name, lookup, want string }{
+		{"a subtree", "web/src/", "is a subtree"},
+		{"a path outside the checkout", "../main.js", "../main.js"},
+		{"a path in a directory that may not be searched", "shut/main.js", "shut/main.js"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange
+			f := newFixture(t)
+			write(t, f.d.Repo, "shut/a.ts", "export {}")
+			chmod(t, f.d.Repo, "shut", 0)
+			t.Cleanup(func() { chmod(t, f.d.Repo, "shut", 0o755) })
+
+			// Act
+			err := addDeclared(f.d, confine.NewInputSet(), &roster.Reuse{Lookups: []string{tt.lookup}})
+
+			// Assert
+			if err == nil || !strings.Contains(err.Error(), tt.want) {
+				t.Fatalf("err = %v, want one naming %q", err, tt.want)
+			}
+		})
+	}
+}
+
 func TestOnlyWhereNothingIsAtAllIsAPathKnownToBeAbsent(t *testing.T) {
 	// Arrange
 	root := t.TempDir()
