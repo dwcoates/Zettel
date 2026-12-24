@@ -2205,7 +2205,7 @@ func (f *Fleet) takeRunningSession(ctx context.Context, log dlog.Logger, ws ids.
 	watched := f.sessions[ws] != nil && f.sessions[ws].watcher != nil
 	f.mu.RUnlock()
 	if !watched {
-		openAtAttach, err := f.openTurns(ctx, ws)
+		openAtAttach, err := f.takeOpenTurns(ctx, ws)
 		if err != nil {
 			return fmt.Errorf("start session for %q: %w", ws, err)
 		}

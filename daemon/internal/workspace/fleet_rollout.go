@@ -563,7 +563,7 @@ func (f *Fleet) Install(ctx context.Context, ws ids.WorkspaceID, c shimclient.Cl
 	// set with the shim's own turn_in_flight once its facts arrive. Read
 	// before the map write, no turn this daemon delivers to the new client can
 	// be in it, and a read that fails leaves the fleet as it was.
-	openAtAttach, err := f.openTurns(ctx, ws)
+	openAtAttach, err := f.takeOpenTurns(ctx, ws)
 	if err != nil {
 		return fmt.Errorf("workspace: install a shim for %q: %w", ws, err)
 	}
@@ -651,14 +651,24 @@ func (f *Fleet) Install(ctx context.Context, ws ids.WorkspaceID, c shimclient.Cl
 	return nil
 }
 
-// openTurnIDs names the workspace's turn rows that have no terminal.
-func (f *Fleet) openTurns(ctx context.Context, ws ids.WorkspaceID) ([]sessionwatcher.OpenTurn, error) {
+// takeOpenTurns reads the workspace's turn rows that have no terminal, hands the
+// feed each one's address and sender, and answers them for the watcher.
+//
+// THE FEED TAKES THEM HERE because the workspace may have been another daemon's
+// until this attach. The feed reads a workspace's open turns once, at its first
+// use of the workspace (feed's restoreOpenTurns), and a turn the other daemon
+// opened after that read is in neither that read nor this daemon's prompt queue.
+// Its rows arrive only on the watches this attach opens, so handing the turns
+// over before those watches open leaves no turn drawn without them.
+func (f *Fleet) takeOpenTurns(ctx context.Context, ws ids.WorkspaceID) ([]sessionwatcher.OpenTurn, error) {
 	open, err := f.deps.DB.OpenTurns(ctx, ws)
 	if err != nil {
 		return nil, fmt.Errorf("read the turns open at attach: %w", err)
 	}
 	turns := make([]sessionwatcher.OpenTurn, 0, len(open))
 	for _, t := range open {
+		f.deps.Feed.AddressTurn(ws, t.ID, t.Address)
+		f.deps.Feed.SenderTurn(ws, t.ID, t.SentBy)
 		turns = append(turns, sessionwatcher.OpenTurn{ID: t.ID, StartedAt: t.StartedAt})
 	}
 	return turns, nil
