@@ -91,22 +91,26 @@ the sizes `du` prints overstate what a deletion frees.
 2. **Say each thing once in a record.** Up to 111 of 371 MB.
 3. **Retention by a log's shape, not its prefix**, with the stdio log always taken
    over: 3.4 GB of disk, once, and no file without a cap.
-4. **State a thing when it changes.** `spool-claim`, `identity-resolve`, the
-   topbar's "took a fact" records and the page's composer highlight. One list to
-   each owner.
-5. **A rule for every directory without one**: deploy staging left by a deploy that
-   died, and the gates' event files, compressed when their round ends.
+4. **State a thing when it changes.** All with their owners already, checked on
+   2026-12-24: the sidecar's claims and admissions (`sidecar-drained-stays-dropped`,
+   `sidecar-cheap-rescan`), the page's composer highlight and response records
+   (`feed-log-volume`), the topbar's records (`perf-daemon-views`).
+5. **A rule for every directory without one.** Deploy staging left by a deploy that
+   died takes no disk space of its own (its files are clones) but nothing removes it:
+   one entry in the storage sweep's list of aged directories, once
+   `sweeps-keep-their-day`, which rewrites the sweep, has landed. The gates' event
+   files are already removed after three days, so compressing them would only shave
+   about 0.55 GB off a bounded directory. Not planned.
 
-## Found on the way, not started
+## Found on the way
 
 - **A log whose roll fails once stays shut until its process restarts.**
   `RotatingFile.rollLocked` (`agent-shim/logging/go/rotate.go`) lets go of the file
   before it renames and reopens, so running out of file descriptors at that moment
   closes the log for good. Every later record is refused. The daemon's workspace
   sinks are put out of service by the same failure. A roll that cannot finish
-  should go on writing to the file it holds and try again. To do once
-  `fold-repeated-records` and `log-retention-gaps` have landed: both work on the
-  code around it.
+  should go on writing to the file it holds and try again. Being built by
+  `roll-survives-failure`.
 - **Closed workspaces' logs are discarded by a process that cannot do it well.** The
   storage sweep runs in `zettel-resources`, which has no tally of log sites and
   none of the daemon's open files. So the records it removes may never be counted,
