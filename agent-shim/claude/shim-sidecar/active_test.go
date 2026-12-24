@@ -536,6 +536,121 @@ func TestAnEndedWorkspacesOpenRunKeepsItsSpoolWatched(t *testing.T) {
 	}
 }
 
+// drainingWithADrainedSpool arranges an ended workspace that stays draining,
+// its transcript still inside the silence window, whose finished shell spool
+// has been read, dropped as drained and left dormant.
+func drainingWithADrainedSpool(t *testing.T, h *harness) (spool string) {
+	t.Helper()
+	key := h.activate(t, "sess-ending")
+	h.transcript(t, "sess-ending", promptLine, assistantLine)
+	spool = h.spoolFile(t, "b1", "done\n")
+	h.sc.TaskSpawned("b1", "call-1", "", "", false, "/workspace", "workspace-id", "sess-ending", noLaunch)
+	if err := h.sc.beginCycle(); err != nil {
+		t.Fatalf("beginCycle: %v", err)
+	}
+	h.tick()
+	h.sc.settleRun(spool)
+	h.release(t, key)
+	h.tick()
+	if _, watched := h.sc.watchers[spool]; watched {
+		t.Fatal("arrange: the finished spool was not dropped")
+	}
+	if _, draining := h.sc.draining["sess-ending"]; !draining {
+		t.Fatal("arrange: the workspace is not draining")
+	}
+	return spool
+}
+
+func TestADrainedFileIsNotReadAgainWhileItsWorkspaceDrains(t *testing.T) {
+	// Arrange.
+	h := newHarness(t, &fakeStore{})
+	spool := drainingWithADrainedSpool(t, h)
+
+	// Act: another workspace starting offers the dormant files again, and the
+	// full scan offers every discovered one.
+	h.activate(t, "sess-other")
+	h.tick()
+	h.sc.rescan()
+
+	// Assert: it was claimed once, when it was first read.
+	if _, watched := h.sc.watchers[spool]; watched {
+		t.Fatal("a drained spool is watched again though it owes nothing")
+	}
+	h.requireOnce(t, "spool-claim", "info")
+}
+
+func TestADrainedFileThatOwesAgainIsReadWhileItsWorkspaceDrains(t *testing.T) {
+	tests := []struct {
+		name   string
+		change func(t *testing.T, h *harness, spool string)
+	}{
+		{
+			name: "it grew past where it was dropped",
+			change: func(t *testing.T, h *harness, spool string) {
+				h.write(t, spool, "done\nand more\n")
+			},
+		},
+		{
+			name: "another file stands under its name",
+			change: func(t *testing.T, h *harness, spool string) {
+				h.write(t, spool+".new", "x\n")
+				if err := os.Rename(spool+".new", spool); err != nil {
+					t.Fatalf("replacing the spool: %v", err)
+				}
+			},
+		},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			// Arrange.
+			h := newHarness(t, &fakeStore{})
+			spool := drainingWithADrainedSpool(t, h)
+			tc.change(t, h, spool)
+
+			// Act: the full scan offers it again.
+			h.sc.rescan()
+
+			// Assert.
+			if _, watched := h.sc.watchers[spool]; !watched {
+				t.Fatal("a drained spool that owes bytes again was left unread")
+			}
+		})
+	}
+}
+
+func TestADrainedFileThatVanishedIsForgottenWhileItsWorkspaceDrains(t *testing.T) {
+	// Arrange.
+	h := newHarness(t, &fakeStore{})
+	spool := drainingWithADrainedSpool(t, h)
+	if err := os.Remove(spool); err != nil {
+		t.Fatalf("removing the spool: %v", err)
+	}
+
+	// Act.
+	h.activate(t, "sess-other")
+	h.tick()
+
+	// Assert.
+	if _, dormant := h.sc.dormant[spool]; dormant {
+		t.Fatal("the vanished spool is still dormant, so every admission examines it")
+	}
+}
+
+func TestADrainedFileIsReadAgainOnceItsWorkspaceReopens(t *testing.T) {
+	// Arrange.
+	h := newHarness(t, &fakeStore{})
+	spool := drainingWithADrainedSpool(t, h)
+
+	// Act.
+	h.activate(t, "sess-ending")
+	h.tick()
+
+	// Assert.
+	if _, watched := h.sc.watchers[spool]; !watched {
+		t.Fatal("the reopened workspace's spool is not watched")
+	}
+}
+
 func TestADroppedFileIsStatedAtDebug(t *testing.T) {
 	// Arrange.
 	h := newHarness(t, &fakeStore{})

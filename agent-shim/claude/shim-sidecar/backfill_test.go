@@ -131,6 +131,22 @@ func TestABackfillOfAnActiveConversationLeavesItActive(t *testing.T) {
 	}
 }
 
+func TestABackfillOfADrainingConversationReadsItsDrainedFilesAgain(t *testing.T) {
+	// Arrange.
+	h := newHarness(t, &fakeStore{})
+	spool := drainingWithADrainedSpool(t, h)
+	h.requestBackfill(t, "req", "sess-ending\n")
+
+	// Act.
+	h.tick()
+
+	// Assert: it was claimed for its first reading and again for this one. It
+	// owes nothing, so it has drained again by the end of the tick.
+	if got := len(h.opsAt(t, "spool-claim", "info")); got != 2 {
+		t.Fatalf("the spool %s was claimed %d time(s), want twice", spool, got)
+	}
+}
+
 func TestAnUnusableBackfillRequestIsSetAside(t *testing.T) {
 	// Arrange.
 	h := newHarness(t, &fakeStore{})

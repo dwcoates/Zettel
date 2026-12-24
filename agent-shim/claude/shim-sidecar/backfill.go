@@ -130,16 +130,19 @@ func (s *sidecar) consumeBackfillRequest(path string) int {
 	return 0
 }
 
-// enterBackfill enters each named conversation that is not already watched as
-// draining. It answers how many it entered and how many were already members.
+// enterBackfill enters each named conversation that is not active as draining.
+// It answers how many it entered and how many were already active.
+//
+// A CONVERSATION ALREADY DRAINING IS ENTERED AFRESH: the request asks for its
+// files to be read again, so what had drained of them is forgotten.
 func (s *sidecar) enterBackfill(sessions []string) (entered, already int) {
 	for _, session := range sessions {
 		original := s.identity.Lookup(session).Original
-		if s.member(original) {
+		if _, active := s.active[original]; active {
 			already++
 			continue
 		}
-		s.draining[original] = drainingConversation{scansAtEnd: s.fullScans}
+		s.draining[original] = newDrainingConversation(s.draining[original].key, s.fullScans)
 		s.log.With(logging.Context{Operation: "backfill-request", VendorSessionID: session}).LogVerbose(
 			"conversation {original} is read once from the store's cursor and dropped when drained", logging.Values{"original": original})
 		entered++

@@ -410,6 +410,8 @@ session id per line. Write it under a `.tmp` name and rename it into place.
 - Each named conversation that is not already active is entered as DRAINING.
   Its dormant files are admitted, read from the store's cursor, and dropped
   back to dormant by the ordinary drain bounds. There is no second read path.
+  One that is draining already is entered afresh, so its drained files are
+  read again too.
 - An applied request is removed. A request that cannot be read or parsed is
   renamed `.rejected` and recorded once at ERROR.
 
@@ -638,6 +640,10 @@ lands in another run's card.
   path as residue — large growing test logs costing a read and a cursor write
   per poll for rows nobody stored. A spool ALREADY on disk when the reader first
   scanned is startup backlog and is summarized instead (see "Startup catch-up").
+- A DRAINED FILE IS NOT ADMITTED AGAIN while its ended workspace is still
+  draining, unless it owes something (bytes past where it was dropped, or
+  another file under its name), so a finished spool is claimed and read once
+  (`active.go`, `drainedFile`).
 - A CLAIM IS STATED: `spool-claim` (INFO, path, task, activity) names the kind
   the spool is read as. A refusal (two claims, a path mismatch) is stated at
   ERROR once per path and verbose on every later rescan.
