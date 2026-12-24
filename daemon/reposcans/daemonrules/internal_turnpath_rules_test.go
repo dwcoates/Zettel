@@ -145,7 +145,7 @@ func TestEveryDependencyOfEveryPartIsWired(t *testing.T) {
 	}{
 		{"internal/resolve/footer", "footer", []string{
 			// The thresholds and waits the footer's own defaults are production's.
-			"WithRateLimitNewsworthyThreshold", "WithTokenAlarmThreshold", "WithVendorSilence", "WithVendorWaitGrace",
+			"WithRateLimitNewsworthyThreshold", "WithTokenAlarmThreshold", "WithVendorSilence", "WithVendorWaitGrace", "WithMomentaryDwell",
 		}},
 		{"internal/resolve/topbar", "topbar", nil},
 		{"internal/resolve/sidebar", "sidebar", []string{"WithPageRecentFloor"}}, // the page's own default
