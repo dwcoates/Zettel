@@ -105,6 +105,10 @@ type orchestrator struct {
 	// Unpause, ResumeOwnPause), so a resume that first reads whose pause
 	// stands never resumes a pause written after its read.
 	pauseWrites sync.Mutex
+	// reviews serializes ReviewQueues, which takes up each merge not held
+	// here: two reviews at once would both find one unheld and recover it
+	// twice.
+	reviews sync.Mutex
 	// repoNames is each queue's repository name, for the metrics' repository
 	// label (repositoryname.go).
 	repoNames repositoryNames
