@@ -37,12 +37,22 @@ var affectedBuckets = []float64{1, 2, 3, 5, 8, 13, 21, 34, 55, 89, 144, 233, 377
 // 9.5s) and p99 (about 109s) keep the buckets they had.
 var reconnectBuckets = append(append([]float64(nil), restartBuckets...), 377, 610, 987, 1597)
 
+// editorStartBuckets are editor_start's: every bound of restartBuckets, so the
+// history stays comparable, with more between 1s and 13s, where a start lies.
+// They tell 1, 1.3 (the goal for an app opened to a page drawn), 2, 3, 4, 6
+// and 10 seconds apart.
+var editorStartBuckets = []float64{0.1, 0.25, 0.5, 1, 1.3, 1.6, 2, 2.5, 3, 4, 5, 6, 8, 10, 13, 21, 34, 55, 89, 144, 233}
+
 // bucketsOf answers the bucket bounds of a restart's histogram.
 func bucketsOf(restart restarttiming.Restart) []float64 {
-	if restart == restarttiming.WorkspaceReconnect {
+	switch restart {
+	case restarttiming.WorkspaceReconnect:
 		return reconnectBuckets
+	case restarttiming.EditorStart:
+		return editorStartBuckets
+	default:
+		return restartBuckets
 	}
-	return restartBuckets
 }
 
 // restartBuckets span a restart phase from a fast step to a slow deploy.

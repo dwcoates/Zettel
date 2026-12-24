@@ -1,6 +1,8 @@
 package runtimemetrics
 
 import (
+	"slices"
+	"sort"
 	"strings"
 	"testing"
 	"time"
@@ -169,6 +171,29 @@ func TestReconnectBucketsExtendTheRestartBuckets(t *testing.T) {
 	}
 	if got := bucketsOf(restarttiming.Deploy); !equalFloats(got, restartBuckets) {
 		t.Fatalf("deploy buckets = %v, want the restart buckets", got)
+	}
+}
+
+func TestEditorStartBucketsTellTheSecondsOfAStartApart(t *testing.T) {
+	got := bucketsOf(restarttiming.EditorStart)
+
+	// Assert: every bound the history was recorded with still stands.
+	for _, bound := range restartBuckets {
+		if !slices.Contains(got, bound) {
+			t.Fatalf("editor start buckets = %v, want the old bound %v kept", got, bound)
+		}
+	}
+	// Assert: no two of a start's telling times share a bucket.
+	last := -1
+	for _, seconds := range []float64{1, 1.3, 2, 3, 4, 6, 10} {
+		bucket := sort.SearchFloat64s(got, seconds)
+		if bucket == last {
+			t.Fatalf("editor start buckets = %v: %vs shares a bucket with the time before it", got, seconds)
+		}
+		last = bucket
+	}
+	if !slices.IsSorted(got) {
+		t.Fatalf("editor start buckets = %v, want them in order", got)
 	}
 }
 
