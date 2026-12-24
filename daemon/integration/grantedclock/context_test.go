@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 )
@@ -17,11 +18,15 @@ import (
 type scriptedSource struct {
 	reads []reading
 	errs  map[int]error
-	n     int
-	cur   reading
+
+	mu  sync.Mutex
+	n   int
+	cur reading
 }
 
 func (s *scriptedSource) stall() (time.Duration, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
 	i := s.n
 	s.n++
 	s.cur = s.reads[min(i, len(s.reads)-1)]
@@ -31,7 +36,18 @@ func (s *scriptedSource) stall() (time.Duration, error) {
 	return s.cur.stall, nil
 }
 
-func (s *scriptedSource) now() time.Time { return time.Unix(0, 0).Add(s.cur.wall) }
+func (s *scriptedSource) now() time.Time {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return time.Unix(0, 0).Add(s.cur.wall)
+}
+
+// taken is how many times the stall has been read.
+func (s *scriptedSource) taken() int {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.n
+}
 
 // withBoundOn is WithBound on a beat of its own, reading wall time from NOW and
 // the stall from STALL on each POLL.

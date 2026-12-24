@@ -34,6 +34,15 @@ type rusageInfo struct {
 // processTreeStall is the stall of this process's tree: root and every
 // descendant, read through proc_info(2).
 func processTreeStall(root int) (Stall, error) {
+	tree, err := newProcessTree(root)
+	if err != nil {
+		return nil, err
+	}
+	return tree.read, nil
+}
+
+// newProcessTree answers ROOT's tree, read from the kernel.
+func newProcessTree(root int) (*processTree, error) {
 	freq, err := unix.SysctlUint64("hw.tbfrequency")
 	if err != nil {
 		return nil, fmt.Errorf("read the mach timebase frequency (hw.tbfrequency): %w", err)
@@ -45,7 +54,7 @@ func processTreeStall(root int) (Stall, error) {
 	if err != nil {
 		return nil, fmt.Errorf("follow the forks of process %d's tree: %w", root, err)
 	}
-	tree := &processTree{
+	return &processTree{
 		root:     root,
 		children: childPIDs,
 		follow:   forks.FollowChildren,
@@ -57,8 +66,7 @@ func processTreeStall(root int) (Stall, error) {
 			}
 			return processUsage{start: ri.ProcStartAbstime, runnable: machDuration(ri.RunnableTime, freq)}, usageRead, nil
 		},
-	}
-	return tree.read, nil
+	}, nil
 }
 
 // pidRusage is proc_pid_rusage(3) for RUSAGE_INFO_V4: ESRCH is a pid that has

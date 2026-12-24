@@ -30,8 +30,8 @@ func TestBeatReadsOncePerTickForEveryOpenBound(t *testing.T) {
 	if second != nil || bounds[2].Err() != nil {
 		t.Fatalf("the 2s bound ended with %v at 1.5s and the 3s one with %v at 2.5s, want neither", second, bounds[2].Err())
 	}
-	if src.n != 3 {
-		t.Fatalf("the beat read its source %d times for three bounds over two ticks, want 3", src.n)
+	if src.taken() != 3 {
+		t.Fatalf("the beat read its source %d times for three bounds over two ticks, want 3", src.taken())
 	}
 }
 
@@ -91,14 +91,14 @@ func TestBeatRunsOnlyWhileABoundIsOpen(t *testing.T) {
 			// Act
 			tt.end(cancel, cancelParent, poll)
 			<-stopped
-			reads := src.n
+			reads := src.taken()
 			_, cancelNext := b.withBound(context.Background(), time.Second)
 			defer cancelNext()
 
 			// Assert: the next bound starts the beat again from a reading of its
 			// own time.
-			if src.n != reads+1 {
-				t.Fatalf("the next bound took %d reads to start, want 1", src.n-reads)
+			if src.taken() != reads+1 {
+				t.Fatalf("the next bound took %d reads to start, want 1", src.taken()-reads)
 			}
 		})
 	}
