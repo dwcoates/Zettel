@@ -1015,6 +1015,7 @@ func (s *sidecar) discoverChanged() {
 func (s *sidecar) watchTargets(targets []discover.Target, now time.Time) (int, bool) {
 	s.requireCursors("watchTargets")
 	watched := 0
+	debt := healDebt{s: s}
 	for _, target := range targets {
 		if _, ok := s.watchers[target.Path]; ok {
 			continue
@@ -1025,7 +1026,7 @@ func (s *sidecar) watchTargets(targets []discover.Target, now time.Time) (int, b
 			continue
 		}
 		if !s.admits(target) {
-			if !s.owesHeal(target) {
+			if !debt.owes(target) {
 				// NO ACTIVE WORKSPACE OWNS IT, so it is not read, not attributed
 				// and not polled (active.go). This is before resolveTarget on
 				// purpose: attribution reads the transcript, and that is a
