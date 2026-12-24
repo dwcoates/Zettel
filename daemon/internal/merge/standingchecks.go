@@ -405,7 +405,7 @@ func (o *orchestrator) compactLeadAfterRemediation(ctx context.Context, q wsm.Re
 	// A CUT IS NO FAILURE: the finish stands deploying, and the daemon that
 	// takes it up owes the compaction.
 	cut := func(err error) bool {
-		if err == nil || ctx.Err() == nil {
+		if !cutUnder(ctx, err) {
 			return false
 		}
 		o.deps.Log.Global().Info(opDeployCheck, "owing the merge queue lead's compaction was cut with its finish; the daemon that takes the finish up owes it", withField(fields, "cause", err.Error()))
