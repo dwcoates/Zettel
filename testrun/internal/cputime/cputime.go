@@ -13,6 +13,8 @@ package cputime
 
 import (
 	"context"
+	"fmt"
+	"math"
 	"strings"
 	"sync"
 	"time"
@@ -122,13 +124,15 @@ func (s *Sampler) Take(id string) []testtimes.CPUSlice {
 type Meter struct {
 	// Read is as Sampler.Read.
 	Read  func() (map[string]cores.MarkGrowth, error)
+	Now   func() time.Time
 	Ticks <-chan time.Time
 	Log   *run.Log
 	// Pid tells this run's tags from every other run's on the host.
 	Pid int
 
 	mu     sync.Mutex
-	totals map[string]float64
+	uses   map[string]run.UnitUse
+	at     time.Time
 	failed error
 }
 
@@ -148,6 +152,7 @@ func (m *Meter) Run(ctx context.Context) {
 
 func (m *Meter) read() {
 	growth, err := m.Read()
+	now := m.Now()
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	if err != nil {
@@ -155,22 +160,31 @@ func (m *Meter) read() {
 		m.Log.Errorf("cputime: reading the units' CPU for their time limits failed: %v", err)
 		return
 	}
-	m.failed = nil
-	if m.totals == nil {
-		m.totals = map[string]float64{}
+	m.failed, m.at = nil, now
+	if m.uses == nil {
+		m.uses = map[string]run.UnitUse{}
 	}
 	for tag, g := range growth {
-		m.totals[tag] += g.CPU
+		u := m.uses[tag]
+		u.CPU += g.CPU
+		u.Moved += math.Abs(g.CPU)
+		m.uses[tag] = u
 	}
 }
 
-// Used is the CPU seconds unit ID's tree has used so far, or the error of the
-// last failed read.
-func (m *Meter) Used(id string) (float64, error) {
+// Used is what unit ID's tree has used as of the last good read, or the error
+// of a failed one. A unit no read has found a process of is an error, not a
+// unit that used nothing: what is not seen is not idle.
+func (m *Meter) Used(id string) (run.UnitUse, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	if m.failed != nil {
-		return 0, m.failed
+		return run.UnitUse{}, m.failed
 	}
-	return m.totals[cores.UnitTag(m.Pid, id)], nil
+	u, seen := m.uses[cores.UnitTag(m.Pid, id)]
+	if !seen {
+		return run.UnitUse{}, fmt.Errorf("no process of unit %s was found by any read up to %s", id, m.at.Format(time.RFC3339Nano))
+	}
+	u.At = m.at
+	return u, nil
 }

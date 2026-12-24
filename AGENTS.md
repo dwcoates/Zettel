@@ -1138,6 +1138,14 @@ is a failure, surfaced, never silently extended. What this module adds:
   (`testrun/internal/plan` `bound`). A unit that legitimately got slower is
   re-measured with `zettel test run -remeasure`; it is never given a
   hand-picked limit.
+- **A hung unit is killed after three minutes without CPU**, whatever its
+  limit: one that averages under `run.IdleCPUPerSecond` (0.002 cores) over
+  `run.IdleWindow`, three times the longest wait a test states a bound for. A
+  test that must wait longer than a minute raises that window with it. A unit
+  whose expected CPU averages under `run.HungCPUPerSecond` waits by design and
+  is judged only at its limit, as is one whose CPU cannot be read. A run that
+  is stopped names every unit still running, how long each had run, its CPU
+  and its output so far.
 - **A unit's limit counts only the unit's own work.** Its deadline is fixed
   once it holds its cores, and only after `testrun/internal/gocache` has made
   sure cmd/go's daily trim of the shared Go build cache cannot fall due before

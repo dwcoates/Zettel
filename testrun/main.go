@@ -564,7 +564,7 @@ func runIn(ctx context.Context, log *run.Log, args cli.Args, self, histPath, roo
 	}
 	meterTicks := clock.System{}.NewTicker(cores.Tick)
 	defer meterTicks.Stop()
-	meter := &cputime.Meter{Read: (&cores.TestsCPU{Scan: meterMarked.Scan}).ReadGrowthByMark, Ticks: meterTicks.C, Log: log, Pid: os.Getpid()}
+	meter := &cputime.Meter{Read: (&cores.TestsCPU{Scan: meterMarked.Scan}).ReadGrowthByMark, Now: time.Now, Ticks: meterTicks.C, Log: log, Pid: os.Getpid()}
 	background.Go("the units' CPU meter", meter.Run)
 	if metricsTarget.Enabled() {
 		tagged, err := proctable.NewMarked(cores.UnitEnv)

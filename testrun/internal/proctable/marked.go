@@ -62,6 +62,12 @@ type mark struct {
 	program string
 }
 
+// markSettle is how old a process must be for its environment to be final: far
+// beyond any gap between a fork and its exec, which is milliseconds on an idle
+// host. A process younger than it is read at every scan until it is marked,
+// one sysctl each.
+const markSettle = 10 * time.Second
+
 // Marked scans for the processes of one user whose environment names Name.
 type Marked struct {
 	// Name is the environment variable that marks a process, whatever its
@@ -69,7 +75,10 @@ type Marked struct {
 	Name string
 	// UID is the user whose processes are scanned; every other user's are
 	// skipped unread.
-	UID   int
+	UID int
+	// Now is the scan's clock, which tells a process too young for an unmarked
+	// answer to stand (markSettle).
+	Now   func() time.Time
 	k     markedKernel
 	marks map[int]mark
 }
@@ -142,6 +151,11 @@ func (m *Marked) Scan() ([]Usage, error) {
 // process whose environment cannot be read right now (exiting, mid-exec, a
 // zombie) is unmarked for this scan and read again by the next, unless it
 // was already read.
+//
+// A YOUNG PROCESS'S UNMARKED ANSWER IS NOT KEPT. Between its fork and its exec
+// a process shows its parent's environment, and the exec changes neither its
+// pid nor its start: an unmarked answer kept from there would leave a unit's
+// leader, and every child it reaps, out of the unit's CPU for its whole life.
 func (m *Marked) marked(pid int, rec procRecord) (mark, error) {
 	if known, ok := m.marks[pid]; ok && known.start.Equal(rec.Start) {
 		return known, nil
@@ -164,6 +178,8 @@ func (m *Marked) marked(pid int, rec procRecord) (mark, error) {
 			break
 		}
 	}
-	m.marks[pid] = found
+	if found.marked || m.Now().Sub(rec.Start) >= markSettle {
+		m.marks[pid] = found
+	}
 	return found, nil
 }

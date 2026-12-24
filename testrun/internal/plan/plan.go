@@ -251,6 +251,7 @@ func Build(est Estimates, all []suites.Units, slots int, remeasure bool) (Planne
 		peak, measured := chunkPeak(est, group, names)
 		bound(est, &s, peak, measured && !remeasure, serial)
 		s.Cores = expectedCores(est, s)
+		s.ExpectedCPU = s.Expected.Seconds() * s.Cores
 		out.Specs = append(out.Specs, s)
 	}
 	return out, nil

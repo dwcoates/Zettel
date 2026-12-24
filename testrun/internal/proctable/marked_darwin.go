@@ -5,6 +5,7 @@ import (
 	"os"
 
 	"golang.org/x/sys/unix"
+	"time"
 )
 
 // proc_pid_rusage(3) is proc_info's PIDRUSAGE call (libproc.c), whose
@@ -32,6 +33,7 @@ func NewMarked(name string) (*Marked, error) {
 	return &Marked{
 		Name: name,
 		UID:  os.Geteuid(),
+		Now:  time.Now,
 		k:    markedKernel{listPids: listPids, record: record, args: procargs2Args(procArgs), rusage: rusage},
 	}, nil
 }

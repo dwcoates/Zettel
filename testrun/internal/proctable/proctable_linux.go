@@ -5,6 +5,7 @@ package proctable
 import (
 	"fmt"
 	"os"
+	"time"
 
 	"zettel/logging/procstat"
 )
@@ -20,7 +21,7 @@ func List() ([]Entry, error) {
 // NewMarked scans this user's processes for the environment variable name,
 // reading /proc (procfs.go).
 func NewMarked(name string) (*Marked, error) {
-	return &Marked{Name: name, UID: os.Geteuid(), k: procfsMarkedKernel(host)}, nil
+	return &Marked{Name: name, UID: os.Geteuid(), Now: time.Now, k: procfsMarkedKernel(host)}, nil
 }
 
 // ProcessCPU answers the CPU seconds process PID has used, its own and its

@@ -787,3 +787,24 @@ func TestBuildExpectsTheCPUItsExpectedTimeAtItsExpectedCores(t *testing.T) {
 		})
 	}
 }
+
+func TestBuildExpectsAChunksCPUAsAnAtomicUnits(t *testing.T) {
+	// Arrange: a group whose chunks average half a core.
+	est := estimates{CoresKey("ert"): 0.5}
+
+	// Act
+	p, err := Build(est, []suites.Units{{Splits: []suites.Split{split("ert", "a", "b")}}}, 1, false)
+
+	// Assert: without it a chunk is never told from a hung one.
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(p.Specs) == 0 {
+		t.Fatal("no chunk was planned")
+	}
+	for _, s := range p.Specs {
+		if want := s.Expected.Seconds() * 0.5; s.ExpectedCPU != want || want <= 0 {
+			t.Fatalf("%s: ExpectedCPU = %v, want %v (expected %v at half a core)", s.ID, s.ExpectedCPU, want, s.Expected)
+		}
+	}
+}
