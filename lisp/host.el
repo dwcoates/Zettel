@@ -86,8 +86,11 @@
 (declare-function zettel-workspace-link-promotions "daemon-link" ())
 (declare-function zettel-workspace-link-successor "daemon-link" ())
 (declare-function zettel-workspace-link-serving-conn "daemon-link" (address))
+(declare-function zettel-workspace-link-keep-streams "daemon-link" (conn streams))
+(declare-function zettel-workspace-link-kept-p "daemon-link" (conn))
 (declare-function zettel-workspace-link-departing-p "daemon-link" (live &optional ended-planned-on))
 (defvar zettel-workspace-link-down-planned)
+(defvar zettel-workspace-link-promote-planned)
 (defvar zettel-workspace-link-promote-functions)
 
 (declare-function zettel-workspace--ws-get "workspace" (ws key))
@@ -3159,7 +3162,11 @@ The reload runs AFTER the subscribe, because `zettel-workspace-host-subscribe\='
 is what moves `:conn\=' to the new daemon (`zettel-workspace-host--attach\=') and
 frontend.el derives the page url from `zettel-workspace-host-conn\='.  It is a
 no-op for a workspace with no live webview, so a headless one costs
-nothing."
+nothing.
+
+A WORKSPACE A HANDED-OVER DAEMON STILL SERVES IS LEFT THERE
+\(`zettel-workspace-host--keep-streams'): the link that went down and came
+back was never its own."
   (let* (;; persp-mode's OWN perspectives -- `persp-nil-name' ("none") and
          ;; the initial "main" -- are not workspaces, own no project
          ;; directory and never will, so walking them warned
@@ -3171,7 +3178,10 @@ nothing."
          ;; pseudo perspective, so this walk cannot see one.
          (names (zettel-workspace--live-ws-names))
          (wanted (zettel-workspace-host--selected-dir))
-         (eligible (seq-filter (lambda (ws) (zettel-workspace--ws-get ws :project-dir)) names)))
+         (eligible (seq-filter (lambda (ws)
+                                 (and (zettel-workspace--ws-get ws :project-dir)
+                                      (not (zettel-workspace-host--kept-p ws))))
+                               names)))
     (setq zettel-workspace-host-reselect-pending wanted)
     (zettel-workspace--info '(:zettel-workspace-central "link recovery spans every workspace")
                       "elisp.host.link-up workspaces={workspaces} selection={selection}"
@@ -3225,10 +3235,51 @@ WARN, as it always was."
       (zettel-workspace--warn '(:zettel-workspace-central "link loss spans every workspace")
                         "elisp.host.link-down workspaces={workspaces} planned=nil" :workspaces affected))))
 
+(defun zettel-workspace-host--keep-streams (old)
+  "Keep the stream of each workspace OLD\='s daemon still serves; answer them.
+A WORKSPACE\='S STREAM FOLLOWS THE WORKSPACE, NEVER THE LINK.  The daemon a
+promotion leaves may go on serving the workspaces it was too busy to
+transfer, for as long as their turns run, and it reads a workspace\='s host
+stream as the editor holding it: ended, a prompt being edited is canceled,
+the workspace draws severed and its page is forgotten.  So the stream stays
+on that daemon, on a connection the promotion does not close
+\(`zettel-workspace-link-keep-streams'), and moves once, when its
+`transferred' push says so; the daemon\='s exit ends it, which walks the
+workspace onto the live daemon (`zettel-workspace-host--handle-close').
+
+Only a stream standing on OLD with no walk under way is kept.  A daemon
+whose own stream BROKE is lost with everything it served
+\(`zettel-workspace-link-promote-planned'), so none of its streams is."
+  (let (kept)
+    (when zettel-workspace-link-promote-planned
+      (maphash (lambda (ws entry)
+                 (when (and (eq (plist-get entry :conn) old)
+                            (plist-get entry :stream)
+                            (not (or (plist-get entry :reattach)
+                                     (plist-get entry :detached)
+                                     (plist-get entry :adopt-pending))))
+                   (push ws kept)))
+               zettel-workspace-host--by-name))
+    (when kept
+      (let ((home (zettel-workspace-link-keep-streams
+                   old (mapcar #'zettel-workspace-host-stream kept))))
+        (dolist (ws kept)
+          (zettel-workspace-host--put ws :conn home)
+          (zettel-workspace--info ws "elisp.host.stream-kept ws={ws} from={from} conn={conn} address={address}"
+                            :ws ws :from (zettel-workspace-host--conn-id old) :conn (zettel-workspace-host--conn-id home)
+                            :address (prin1-to-string (zettel-workspace-connect-connection-address home))))))
+    kept))
+
+(defun zettel-workspace-host--kept-p (ws)
+  "Return non-nil while WS\='s stream stands on a daemon a promotion left."
+  (and (zettel-workspace-host-stream ws)
+       (zettel-workspace-link-kept-p (zettel-workspace-host--recorded-conn ws))))
+
 (defun zettel-workspace-host-on-link-promote (old new)
   "Re-attach onto NEW every workspace the promotion left behind on OLD.
-A promotion rebuilds nothing, because every workspace the old daemon
-TRANSFERRED was already adopted onto the successor.  But a daemon can go
+A promotion rebuilds nothing.  Every workspace the old daemon TRANSFERRED
+was already adopted onto the successor, and one it still serves keeps its
+stream there (`zettel-workspace-host--keep-streams').  But a daemon can go
 without transferring a workspace -- measured 2026-09-27: a restart that
 ran in the transfer\='s place, and a daemon that exited with the workspace
 still its own -- and such a workspace is still on OLD, whose connection
@@ -3237,6 +3288,7 @@ detached, is walked onto NEW in one batched registration
 \(`zettel-workspace-host--reattach-all').  Runs from
 `zettel-workspace-link-promote-functions', BEFORE OLD is closed."
   (let* ((moved (zettel-workspace-host--move-due-streams old new))
+         (kept (zettel-workspace-host--keep-streams old))
          left)
     (maphash (lambda (ws entry)
                (when (and (or (eq (plist-get entry :conn) old)
@@ -3245,8 +3297,8 @@ detached, is walked onto NEW in one batched registration
                  (push ws left)))
              zettel-workspace-host--by-name)
     (zettel-workspace--info '(:zettel-workspace-central "link promotion spans every workspace")
-                      "elisp.host.link-promote left-behind={left_behind} moved={moved} old={old} conn={conn} address={address}"
-                      :left_behind (length left) :moved (length moved) :old (zettel-workspace-host--conn-id old) :conn (zettel-workspace-host--conn-id new) :address (prin1-to-string (zettel-workspace-connect-connection-address new)))
+                      "elisp.host.link-promote left-behind={left_behind} moved={moved} kept={kept} old={old} conn={conn} address={address}"
+                      :left_behind (length left) :moved (length moved) :kept (length kept) :old (zettel-workspace-host--conn-id old) :conn (zettel-workspace-host--conn-id new) :address (prin1-to-string (zettel-workspace-connect-connection-address new)))
     (zettel-workspace-host--reattach-all (nreverse left) new "promotion")))
 
 ;; A TORN-DOWN WORKSPACE LEAVES NOTHING BEHIND HERE.  Every teardown of a
