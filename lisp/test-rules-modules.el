@@ -251,6 +251,8 @@ What `zettel-elisp-cache--macro-regexp' misses, no compile can refuse."
      (lambda (symbol)
        (when-let* (((macrop symbol))
                    (file (symbol-file symbol 'defun))
+                   ;; Emacs's own files answer a bare name, of no directory.
+                   ((file-name-absolute-p file))
                    ((file-in-directory-p file zettel-workspace-test--module-dir))
                    ((not (string-prefix-p "test-" (file-name-nondirectory file)))))
          (setq defined (1+ defined))
