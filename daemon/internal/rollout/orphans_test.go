@@ -554,7 +554,10 @@ func TestARowTheOrphanPassWillNotDecideIsSettledOnTheEventThatSaysSo(t *testing.
 				opts = append(opts, tc.deps)
 			}
 			h = newHarness(t, opts...)
+			// Its session is only ever started by the orphan pass: a shim left
+			// running would be recovered, and settled, at its daemon's end.
 			undecided := orphan(t, h)
+			lockOf(t, h, undecided, sessionlock.StateFree)
 			handed, _ := h.workspace(t)
 			h.c.mu.Lock()
 			h.c.joining = map[ids.WorkspaceID]bool{handed: true}

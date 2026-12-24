@@ -8,6 +8,7 @@ import (
 
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
+	"zettel/daemon/internal/sessionlock"
 	"zettel/daemon/internal/wsm"
 )
 
@@ -186,6 +187,8 @@ func TestATakeoverTakesOverWhatAnEarlierEndedDaemonServedBesideALiveElder(t *tes
 	// Arrange
 	h, _ := besideAnother(t, &leftDB{})
 	left, others := servedBy(t, h, "a-dead-instance"), servedBy(t, h, anotherElder)
+	sessionless := servedBy(t, h, "a-dead-instance")
+	lockOf(t, h, sessionless, sessionlock.StateFree)
 
 	// Act
 	takeOver(h)
@@ -195,6 +198,10 @@ func TestATakeoverTakesOverWhatAnEarlierEndedDaemonServedBesideALiveElder(t *tes
 	wantServing(t, h, others, anotherElder)
 	if got := h.fleet.Adoptions(); !slices.Equal(got, []ids.WorkspaceID{left}) {
 		t.Fatalf("adoptions = %v, want only the shim the ended daemon left", got)
+	}
+	wantServing(t, h, sessionless, "")
+	if got := h.Settled(); !slices.Equal(got, []ids.WorkspaceID{left}) {
+		t.Fatalf("settled = %v, want only the row whose shim was recovered", got)
 	}
 }
 

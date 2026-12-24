@@ -275,7 +275,6 @@ func (c *controller) takeOverEnded(ended ids.InstanceID, fields dlog.Context) {
 		recovering.Add(1)
 		inflight.Go(func() {
 			defer recovering.Done()
-			defer c.deps.FactsSettled(ws)
 			c.recoverLeft(lifetime, ws, dlog.Merge(fields, dlog.Context{"workspace": string(ws)}))
 		})
 	}
@@ -286,6 +285,10 @@ func (c *controller) takeOverEnded(ended ids.InstanceID, fields dlog.Context) {
 // recoverLeft adopts the shim an ended daemon left running for WS. A workspace
 // with none is served without one: its next prompt starts it, and the last
 // daemon's duties judge whether it is started before that.
+//
+// ONLY A RECOVERED SHIM'S ADOPTION SETTLES THE ROW HERE (sidebar carry.go).
+// Any other row is still undecided: settled now, one whose session is yet to
+// start would be drawn from a durable turn end as done.
 func (c *controller) recoverLeft(ctx context.Context, ws ids.WorkspaceID, fields dlog.Context) {
 	record, err := c.deps.DB.Workspace(ctx, ws)
 	if err != nil {
@@ -293,6 +296,7 @@ func (c *controller) recoverLeft(ctx context.Context, ws ids.WorkspaceID, fields
 		return
 	}
 	if c.deps.LockProbe != nil && c.orphanVerdict(record, fields) == orphanHeld {
+		defer c.deps.FactsSettled(ws)
 		c.recoverOrphan(ctx, ws, fields)
 	}
 }
