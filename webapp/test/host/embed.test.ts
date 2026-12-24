@@ -12,6 +12,7 @@ import { FOCUS_LEFT_EMACS, connectToHost, type HostLink, type PendingPageCall } 
 import { HOST_CHANNEL, type PageToHost } from "../../src/host/protocol.js";
 import { createPresence, type PresenceSource } from "../../src/presence.js";
 import { createFocusLeft, FOCUS_LEFT_COMPOSER, type FocusLeftSource } from "../../src/focus-left.js";
+import { FakeLatencyEnv } from "../fake-latency-env.js";
 import { captureLogRecords, type LogCapture } from "../log-capture.js";
 import { createWebhostPresses, type WebhostPressSource } from "../../src/webhost-pressed.js";
 import { createSidebarOffset, type SidebarOffsetSource } from "../../src/host/sidebar-offset.js";
@@ -33,6 +34,7 @@ let sidebarOffset: SidebarOffsetSource;
 let webhostPresses: WebhostPressSource;
 let presses: number;
 let leftFor: string[];
+let firstPaint: FakeLatencyEnv;
 let link: HostLink | null;
 let received: PageToHost[];
 let capture: LogCapture;
@@ -86,6 +88,7 @@ function connect(win: Window): HostLink | null {
     gateSlot: (pixels) => slots.push(pixels),
     gateAdmitted: (admitted) => admissions.push(admitted),
     sidebarOffset,
+    firstPaint,
   });
 }
 
@@ -108,6 +111,7 @@ beforeEach(() => {
   slots = [];
   admissions = [];
   sidebarOffset = createSidebarOffset();
+  firstPaint = new FakeLatencyEnv();
   webhostPresses = createWebhostPresses();
   presses = 0;
   webhostPresses.onPressed(() => {
@@ -185,6 +189,22 @@ describe("joining", () => {
 
   it("records that it joined its host", async () => {
     expect(await operations()).toContain("page.host-joined");
+  });
+});
+
+describe("the startup's first paint", () => {
+  it("answers when it is painted once Emacs awaits it", () => {
+    // Arrange
+    fromHost({ channel: HOST_CHANNEL, kind: "presence", shown: true });
+
+    // Act
+    fromHost({ channel: HOST_CHANNEL, kind: "paintAwaited" });
+    firstPaint.runFrames();
+    firstPaint.wall = 1_700_000_000_123;
+    firstPaint.runFrames();
+
+    // Assert
+    expect(received).toContainEqual({ channel: HOST_CHANNEL, kind: "painted", atMs: 1_700_000_000_123 });
   });
 });
 
