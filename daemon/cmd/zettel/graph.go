@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"crypto/sha256"
 	"errors"
 	"fmt"
 	"maps"
@@ -19,6 +20,7 @@ import (
 	"zettel/daemon/internal/boot"
 	"zettel/daemon/internal/branchcommits"
 	"zettel/daemon/internal/buildid"
+	"zettel/daemon/internal/builtconfig"
 	"zettel/daemon/internal/cachelapse"
 	"zettel/daemon/internal/chat"
 	"zettel/daemon/internal/checkout"
@@ -1710,7 +1712,7 @@ func buildGraph(ctx context.Context, p process) (*graph, error) {
 		Log:           p.Surfaces,
 	})
 	enqueueCompactions := &enqueuePrompts{awaitTurnEnd: fleet.AwaitTurnEnd}
-	deployConfig := deployConfigFiles(paths, log)
+	deployConfig := deployConfigFiles(paths, builtconfig.Lifecycle, log)
 	mergeOrchestrator, err := merge.New(merge.Deps{
 		DeployConfig:    deployConfig,
 		Meter:           p.Metrics,
@@ -2415,9 +2417,6 @@ type paths struct {
 	// writes beside the daemon binary: the version the health and status
 	// surfaces show.
 	BuiltSHA string
-	// LifecycleSnapshot is the copy of the daemon's own repository's deploy
-	// config its build took (deployConfigFiles).
-	LifecycleSnapshot string
 	// Home is the user's home directory, which a producer's leading `~`
 	// expands to (dirpath.Absolute). A daemon that cannot name it does not
 	// boot.
@@ -2448,21 +2447,21 @@ func homeRepositoryCheckout(checkout string, getenv func(string) string) string 
 // it, and it beats the checkout's own prompts/.
 const envPromptsDir = "ZETTEL_PROMPTS_DIR"
 
-// deployConfigFiles is how the daemon reads deploy configs. A build that
-// snapshotted its own repository's config reads that repository's from the
-// snapshot (lifecycleconfig.Pinned); a binary nobody built through
-// bin/build-frontend.sh (a test harness's go build) has none, and reads every
-// repository's own file. Which one is recorded at INFO.
-func deployConfigFiles(p paths, log dlog.Logger) lifecycleconfig.Files {
-	if _, err := os.Stat(p.LifecycleSnapshot); err != nil {
+// deployConfigFiles is how the daemon reads deploy configs. A binary that
+// carries its own repository's config (built is builtconfig.Lifecycle) answers
+// that repository's from itself (lifecycleconfig.Pinned); a binary nobody built
+// through bin/build-frontend.sh (a test harness's go build) carries none, and
+// reads every repository's own file. Which one is recorded at INFO.
+func deployConfigFiles(p paths, built func() (config []byte, carried bool), log dlog.Logger) lifecycleconfig.Files {
+	config, carried := built()
+	if !carried {
 		log.Info(graphOperation, "this build carries no snapshot of its repository's deploy config; every repository's config is read from its own checkout",
-			dlog.Context{"snapshot": p.LifecycleSnapshot, "cause": err.Error()})
+			dlog.Context{"repository": p.Checkout})
 		return lifecycleconfig.OnDisk{}
 	}
-	repository := p.Checkout
 	log.Info(graphOperation, "this daemon reads its own repository's deploy config from its build's snapshot",
-		dlog.Context{"snapshot": p.LifecycleSnapshot, "repository": repository})
-	return lifecycleconfig.Pinned{Repository: repository, Snapshot: p.LifecycleSnapshot, Disk: lifecycleconfig.OnDisk{}}
+		dlog.Context{"repository": p.Checkout, "config_sha256": fmt.Sprintf("%x", sha256.Sum256(config)), "config_bytes": len(config)})
+	return lifecycleconfig.Pinned{Repository: p.Checkout, Config: config, Disk: lifecycleconfig.OnDisk{}}
 }
 
 // resolvePaths resolves the checkout and applies the flag and environment
@@ -2494,7 +2493,6 @@ func resolvePaths(opts options) (paths, error) {
 		VocabDir:             checkout.VocabDir(root),
 		RequirementsManifest: checkout.RequirementsManifest(root),
 		BuiltSHA:             filepath.Join(root, "daemon", "bin", ".built-sha"),
-		LifecycleSnapshot:    checkout.LifecycleSnapshot(root),
 		Home:                 home,
 		Zettel:               zettel,
 		RunDir:               runDir,

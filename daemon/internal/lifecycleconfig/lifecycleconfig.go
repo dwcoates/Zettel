@@ -4,7 +4,8 @@
 // kind of workspace, the built-in defaults included (stages.go).
 //
 // THE FILE IS READ AT EVERY USE, never cached, so an edit takes effect on the
-// next create or deploy. It is YAML converted to JSON and decoded with
+// next create or deploy. The one exception is the repository the daemon itself
+// was built from, whose config is the one its build carries (Pinned). It is YAML converted to JSON and decoded with
 // protojson with unknown fields refused, then checked for every field the
 // schema calls REQUIRED: a file that decodes but leaves one unset is refused
 // with the field named, never run with a default.
@@ -85,11 +86,10 @@ func (OnDisk) Load(repoRoot string) (*repoconfigv1.LifecycleConfig, error) {
 	return Parse(path, data)
 }
 
-// Pinned is the production Files of a daemon built with a snapshot of its own
-// repository's config (bin/build-frontend.sh snapshot_lifecycle_config): a
-// directory of that repository -- its main worktree or a linked worktree of
-// it -- reads the snapshot, and every other repository reads its own file
-// (Disk).
+// Pinned is the production Files of a daemon whose binary carries its own
+// repository's config (builtconfig): a directory of that repository -- its
+// main worktree or a linked worktree of it -- is answered from the binary, and
+// every other repository reads its own file (Disk).
 //
 // A DAEMON ACTS ON THE CONFIG ITS OWN BUILD CARRIES. Read from the live
 // checkout, a landing that changed the config's schema broke the daemon
@@ -100,8 +100,8 @@ func (OnDisk) Load(repoRoot string) (*repoconfigv1.LifecycleConfig, error) {
 type Pinned struct {
 	// Repository is the main worktree of the daemon's own repository.
 	Repository string
-	// Snapshot is the copy of Repository's config the daemon's build took.
-	Snapshot string
+	// Config is Repository's config file as the daemon's build read it.
+	Config []byte
 	// Disk reads every other repository's config.
 	Disk Files
 }
@@ -111,15 +111,18 @@ func (p Pinned) Load(dir string) (*repoconfigv1.LifecycleConfig, error) {
 	if !p.owns(dir) {
 		return p.Disk.Load(dir)
 	}
-	data, err := os.ReadFile(p.Snapshot)
-	if errors.Is(err, fs.ErrNotExist) {
-		return nil, &MissingError{Path: p.Snapshot}
+	cfg, err := Parse(Path(p.Repository), p.Config)
+	var invalid *InvalidError
+	if errors.As(err, &invalid) {
+		// The file on disk may read well by now: the refused bytes are the
+		// binary's, and only the next build replaces them.
+		return nil, &InvalidError{Path: invalid.Path, Detail: builtCopy + invalid.Detail}
 	}
-	if err != nil {
-		return nil, &InvalidError{Path: p.Snapshot, Detail: err.Error()}
-	}
-	return Parse(p.Snapshot, data)
+	return cfg, err
 }
+
+// builtCopy opens the refusal of a config the daemon's own binary carries.
+const builtCopy = "the copy this daemon was built with: "
 
 // owns reports whether DIR is a directory of the daemon's own repository.
 func (p Pinned) owns(dir string) bool {

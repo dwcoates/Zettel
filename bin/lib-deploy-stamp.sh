@@ -504,9 +504,9 @@ deploy_stamp_system_files() {
     [ -z "$rel" ] || mod="$repo/$rel"
     if deploy_stamp_go_target "$name"; then
         deploy_stamp_go_files "$repo" "$mod/$DEPLOY_STAMP_GO_DIR" "$DEPLOY_STAMP_GO_PACKAGE" || return 1
-        # The daemon's build also snapshots the repository's own deploy config
-        # beside the binary (build-frontend.sh build_daemon), so the config is
-        # an input: a daemon acts on the config its own build carries. The test
+        # The daemon's build also embeds the repository's own deploy config
+        # (build-frontend.sh daemon_config_flags), which `go list` without that
+        # build's overlay does not name, so the config is listed here. The test
         # runner's roster, which the daemon compiles in (the merge gate's suite
         # selection), is in its closure already.
         [ "$name" != daemon ] || printf '%s\n' "$DEPLOY_STAMP_LIFECYCLE_CONFIG"

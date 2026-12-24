@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"crypto/sha256"
 	"errors"
 	"fmt"
 	"maps"
@@ -441,46 +442,50 @@ func TestRequireManifest(t *testing.T) {
 }
 
 func TestDeployConfigFiles(t *testing.T) {
+	const carried = "pre_deploy: {}\n"
 	tests := []struct {
 		name       string
-		snapshot   bool
-		wantPinned bool
+		built      func() ([]byte, bool)
+		want       lifecycleconfig.Files
 		wantRecord string
+		wantFields dlog.Context
 	}{
-		{name: "a build that snapshotted its config is pinned to it", snapshot: true, wantPinned: true,
-			wantRecord: "this daemon reads its own repository's deploy config from its build's snapshot"},
-		{name: "a build with no snapshot reads every checkout's own file", snapshot: false,
-			wantRecord: "this build carries no snapshot of its repository's deploy config; every repository's config is read from its own checkout"},
+		{name: "a build that carries its config is pinned to it",
+			built:      func() ([]byte, bool) { return []byte(carried), true },
+			want:       lifecycleconfig.Pinned{Repository: "/checkout", Config: []byte(carried), Disk: lifecycleconfig.OnDisk{}},
+			wantRecord: "this daemon reads its own repository's deploy config from its build's snapshot",
+			wantFields: dlog.Context{"repository": "/checkout", "config_sha256": fmt.Sprintf("%x", sha256.Sum256([]byte(carried))), "config_bytes": len(carried)}},
+		{name: "a build that carries an empty config is pinned to it, so the empty file is refused as one",
+			built:      func() ([]byte, bool) { return nil, true },
+			want:       lifecycleconfig.Pinned{Repository: "/checkout", Disk: lifecycleconfig.OnDisk{}},
+			wantRecord: "this daemon reads its own repository's deploy config from its build's snapshot",
+			wantFields: dlog.Context{"repository": "/checkout", "config_bytes": 0}},
+		{name: "a build that carries none reads every checkout's own file",
+			built:      func() ([]byte, bool) { return nil, false },
+			want:       lifecycleconfig.OnDisk{},
+			wantRecord: "this build carries no snapshot of its repository's deploy config; every repository's config is read from its own checkout",
+			wantFields: dlog.Context{"repository": "/checkout"}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			// Arrange
-			repo := t.TempDir()
-			root := repo
-			p := paths{Checkout: root, LifecycleSnapshot: filepath.Join(root, "daemon", "bin", "lifecycle.yaml")}
-			if tt.snapshot {
-				if err := os.MkdirAll(filepath.Dir(p.LifecycleSnapshot), 0o755); err != nil {
-					t.Fatal(err)
-				}
-				if err := os.WriteFile(p.LifecycleSnapshot, []byte("{}\n"), 0o644); err != nil {
-					t.Fatal(err)
-				}
-			}
 			log := dlog.NewTestLogger()
 
 			// Act
-			files := deployConfigFiles(p, log)
+			files := deployConfigFiles(paths{Checkout: "/checkout"}, tt.built, log)
 
 			// Assert
-			pinned, isPinned := files.(lifecycleconfig.Pinned)
-			if isPinned != tt.wantPinned {
-				t.Fatalf("files = %#v, want pinned %v", files, tt.wantPinned)
+			if !reflect.DeepEqual(files, tt.want) {
+				t.Fatalf("files = %#v, want %#v", files, tt.want)
 			}
-			if isPinned && (pinned.Repository != repo || pinned.Snapshot != p.LifecycleSnapshot) {
-				t.Fatalf("pinned = %+v, want the repository %s and its snapshot", pinned, repo)
-			}
-			if _, ok := dlog.FindRecord(log.Records(), dlog.RecordQuery{Level: "info", Message: tt.wantRecord}); !ok {
+			record, ok := dlog.FindRecord(log.Records(), dlog.RecordQuery{Level: "info", Message: tt.wantRecord})
+			if !ok {
 				t.Fatalf("records = %+v, want %q", log.Records(), tt.wantRecord)
+			}
+			for key, want := range tt.wantFields {
+				if record.Context[key] != want {
+					t.Errorf("record %s = %v, want %v", key, record.Context[key], want)
+				}
 			}
 		})
 	}

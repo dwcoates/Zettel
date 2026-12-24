@@ -408,7 +408,7 @@ var Suites = []Suite{
 	{Name: "orchestrator-harness", Kind: Script, Path: "bin/test-test-all.sh", Harness: true, Reuse: scripts(fakeGitScripts, "lisp/test-zettel.el", "test_time.csv", "testrun/")},
 	{Name: "logging-density-harness", Kind: Script, Path: "bin/test-report-logging-density.sh", Harness: true, Reuse: scripts(moduleScripts)},
 	{Name: "build-frontend-harness", Kind: SplitScript, Path: "bin/test-build-frontend.sh", Harness: true, MinUnits: 4,
-		Reuse: scripts(moduleScripts, "daemon/internal/checkout/checkout.go", "testrun/internal/reuse/testdata/npm-records.json")},
+		Reuse: scripts(moduleScripts, "daemon/internal/checkout/checkout.go", "daemon/internal/builtconfig/", "testrun/internal/reuse/testdata/npm-records.json")},
 	// The cases of bin/background.sh itself. That every test entry point runs
 	// through it is a scan of the checkout, repo-scans' checkoutscans. One case
 	// asserts that the priority the harness runs at is not clamped, which the

@@ -50,7 +50,8 @@ queue_drained:
 deploy_checks:
   remediations_before_escalation: 4
   # How the deploy mediator's session runs (repoconfig.v1.MediatorAgent):
-  # read at each brief, so an edit takes effect at the mediator's next one.
+  # read at each brief from the config the serving daemon was built with, so
+  # an edit takes effect once it lands and its daemon serves.
   agent:
     model: opus
 

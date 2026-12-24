@@ -1474,8 +1474,8 @@ t_change_outside_the_pathspec_leaves_the_system_fresh() {
     rm -rf "$root"
 }
 
-# A daemon acts on the deploy config its own build carries (snapshot beside
-# the binary), so a config change stales the daemon and the build copies it.
+# A daemon acts on the deploy config its own binary carries, so a config change
+# stales the daemon.
 t_committed_lifecycle_config_change_stales_the_daemon() {
     local root; root="$(mktemp -d "${TMPDIR:-/tmp}/tmp.XXXXXXXXXX")"
     make_fresh_tree "$root"
@@ -1492,31 +1492,128 @@ t_committed_lifecycle_config_change_stales_the_daemon() {
     rm -rf "$root"
 }
 
-t_daemon_build_snapshots_the_lifecycle_config() {
-    local root; root="$(mktemp -d "${TMPDIR:-/tmp}/tmp.XXXXXXXXXX")"
-    make_stubbed_tree "$root"
-    mkdir -p "$root/.zettel"
-    printf 'deploy_checks: {}\n' > "$root/.zettel/lifecycle.yaml"
-    run_script "$root" daemon >/dev/null
-    if cmp -s "$root/.zettel/lifecycle.yaml" "$root/daemon/bin/lifecycle.yaml"; then
-        pass "snapshot: the daemon build copies the deploy config beside the binary"
+# --- the deploy config the daemon carries -------------------------------------
+#
+# These cases run the REAL go command: whether an overlay embeds a file, and
+# whether the build ID follows its bytes, is go's to answer, not a stub's.
+
+# config_tree ROOT [CONFIG] — a committed fixture whose daemon module holds the
+# repository's real builtconfig package and a ./cmd/zettel that prints what the
+# binary carries (`none` when it carries nothing), with the real go command on
+# the script's PATH. CONFIG, when given, is its .zettel/lifecycle.yaml.
+config_tree() {
+    local root="$1"
+    make_tree "$root" nogit; make_stubs "$root/stubs"
+    : > "$root/stub.log"
+    # The script runs under a fixture HOME, where go would start an empty
+    # build cache and compile the standard library again.
+    printf '#!/usr/bin/env bash\nexport GOCACHE=%q GOWORK=off GOFLAGS=\nexec %q "$@"\n' \
+        "$(go env GOCACHE)" "$(command -v go)" > "$root/stubs/go"
+    mkdir -p "$root/daemon/internal/builtconfig"
+    cp "$THIS_DIR/../daemon/internal/builtconfig/"*.go "$root/daemon/internal/builtconfig/"
+    printf 'module zettel/daemon\n\ngo 1.23.0\n' > "$root/daemon/go.mod"
+    cat > "$root/daemon/cmd/zettel/main.go" <<'EOF'
+package main
+
+import (
+	"os"
+
+	"zettel/daemon/internal/builtconfig"
+)
+
+func main() {
+	config, carried := builtconfig.Lifecycle()
+	if !carried {
+		config = []byte("none")
+	}
+	os.Stdout.Write(config)
+}
+EOF
+    if [ $# -gt 1 ]; then
+        mkdir -p "$root/.zettel"
+        printf '%s\n' "$2" > "$root/.zettel/lifecycle.yaml"
+    fi
+    commit_tree "$root"
+}
+
+# The path holds a space and a quote, which the overlay's JSON must escape.
+t_the_built_daemon_carries_the_lifecycle_config() {
+    local base root log carried dirt; base="$(mktemp -d "${TMPDIR:-/tmp}/tmp.XXXXXXXXXX")"; root="$base/a \"b"
+    mkdir "$root"; config_tree "$root" 'deploy_checks: {}'
+    log="$(run_script "$root" daemon 2>&1)" || true
+    carried="$("$root/daemon/bin/zettel" 2>&1)" || true
+    dirt="$(git -C "$root" status --porcelain)"
+    if [ "$carried" = 'deploy_checks: {}' ] && [ -z "$dirt" ]; then
+        pass "config: the built daemon carries the deploy config, and the source tree gains no file"
     else
-        fail "snapshot: the daemon build copies the deploy config beside the binary" \
-             "snapshot: $(cat "$root/daemon/bin/lifecycle.yaml" 2>&1)"
+        fail "config: the built daemon carries the deploy config, and the source tree gains no file" \
+             "carried: $carried" "dirt: $dirt" "log: $log"
+    fi
+    rm -rf "$base"
+}
+
+t_a_daemon_of_a_repository_with_no_config_carries_none() {
+    local root log carried; root="$(mktemp -d "${TMPDIR:-/tmp}/tmp.XXXXXXXXXX")"
+    config_tree "$root"
+    log="$(run_script "$root" daemon 2>&1)" || true
+    carried="$("$root/daemon/bin/zettel" 2>&1)" || true
+    if [ "$carried" = none ]; then
+        pass "config: a repository with no deploy config builds a daemon that says it carries none"
+    else
+        fail "config: a repository with no deploy config builds a daemon that says it carries none" "carried: $carried" "log: $log"
     fi
     rm -rf "$root"
 }
 
-t_daemon_build_removes_a_stale_snapshot_when_there_is_no_config() {
-    local root; root="$(mktemp -d "${TMPDIR:-/tmp}/tmp.XXXXXXXXXX")"
-    make_stubbed_tree "$root"
-    printf 'stale\n' > "$root/daemon/bin/lifecycle.yaml"
+# The build ID alone must decline the installed daemon, so its source-tree stamp
+# is made to say it is current.
+t_out_reuse_declines_a_daemon_carrying_another_config() {
+    local root out same changed; root="$(mktemp -d "${TMPDIR:-/tmp}/tmp.XXXXXXXXXX")"; STAGING_ROOT="$root"
+    out="$root/staging"
+    config_tree "$root" 'deploy_checks: {}'
     run_script "$root" daemon >/dev/null
-    if [ ! -e "$root/daemon/bin/lifecycle.yaml" ]; then
-        pass "snapshot: a build with no deploy config leaves no stale snapshot"
+    same="$(run_script "$root" --out "$out/same" daemon 2>&1)" || true
+    commit_change "$root" .zettel/lifecycle.yaml 'queue_drained: []' "lifecycle: drained"
+    write_source_tree "$root/daemon/bin/.source-tree" "$(fake_source_tree daemon)"
+    changed="$(run_script "$root" --out "$out/changed" daemon 2>&1)" || true
+    if [ "$(outcome_of "$same" daemon)" = reused ] && [ "$(outcome_of "$changed" daemon)" = built ] &&
+           [ "$("$out/same/daemon/bin/zettel")" = 'deploy_checks: {}' ] &&
+           [ "$("$out/changed/daemon/bin/zettel")" = "$(cat "$root/.zettel/lifecycle.yaml")" ] &&
+           [ "$("$root/daemon/bin/zettel")" = 'deploy_checks: {}' ]; then
+        pass "config: an installed daemon is reused while the config stands, and its build ID declines it once the config changed"
     else
-        fail "snapshot: a build with no deploy config leaves no stale snapshot" \
-             "snapshot: $(cat "$root/daemon/bin/lifecycle.yaml")"
+        fail "config: an installed daemon is reused while the config stands, and its build ID declines it once the config changed" \
+             "unchanged: $same" "changed: $changed"
+    fi
+    rm -rf "$root"
+}
+
+t_a_build_that_claims_a_config_it_lacks_does_not_compile() {
+    local root log rc=0; root="$(mktemp -d "${TMPDIR:-/tmp}/tmp.XXXXXXXXXX")"
+    config_tree "$root" 'deploy_checks: {}'
+    log="$(cd "$root/daemon" && "$root/stubs/go" build -tags zettel_built_config -o "$root/out" ./cmd/zettel 2>&1)" || rc=$?
+    if [ "$rc" -ne 0 ] && grep -q 'lifecycle.yaml: no matching files found' <<<"$log"; then
+        pass "config: a tagged build with no overlay is refused by the compiler"
+    else
+        fail "config: a tagged build with no overlay is refused by the compiler" "exit $rc" "$log"
+    fi
+    rm -rf "$root"
+}
+
+# A daemon built before the config moved into the binary reads
+# daemon/bin/lifecycle.yaml at every use, for as long as it hands over, and so
+# does one a rollback brings back: no build may touch that file.
+t_no_build_touches_the_snapshot_an_older_daemon_reads() {
+    local root snapshot; root="$(new_staging_root)"; snapshot="$root/daemon/bin/lifecycle.yaml"
+    printf 'older\n' > "$snapshot"
+    run_script "$root" daemon >/dev/null
+    run_script "$root" --out "$root/staging" daemon >/dev/null
+    mkdir -p "$root/.zettel"; printf 'deploy_checks: {}\n' > "$root/.zettel/lifecycle.yaml"
+    run_script "$root" --force daemon >/dev/null
+    if [ "$(cat "$snapshot" 2>&1)" = older ] && [ ! -e "$root/staging/daemon/bin/lifecycle.yaml" ]; then
+        pass "config: no build writes, replaces or removes the snapshot an older daemon still reads"
+    else
+        fail "config: no build writes, replaces or removes the snapshot an older daemon still reads" "snapshot: $(cat "$snapshot" 2>&1)"
     fi
     rm -rf "$root"
 }
@@ -1919,22 +2016,6 @@ t_out_reuse_takes_the_webapp_build_id_from_the_copied_dist() {
         pass "reuse: the webapp's build id is read from the copied dist"
     else
         fail "reuse: the webapp's build id is read from the copied dist" "stub.log: $(cat "$root/stub.log")"
-    fi
-    rm -rf "$root"
-}
-
-# The daemon's lifecycle snapshot is not part of the copied binary.
-t_out_reuse_snapshots_the_lifecycle_config_beside_the_daemon() {
-    local root out; root="$(new_staging_root)"
-    mkdir -p "$root/.zettel"; printf 'deploy_checks: {}\n' > "$root/.zettel/lifecycle.yaml"
-    git -C "$root" add -A && git -C "$root" commit -qm lifecycle
-    STAGING_ROOT="$root"; make_fresh_artifacts "$root"
-    out="$root/staging"
-    run_script "$root" --out "$out" daemon >/dev/null
-    if ! grep -q '^go build' "$root/stub.log" && cmp -s "$root/.zettel/lifecycle.yaml" "$out/daemon/bin/lifecycle.yaml"; then
-        pass "reuse: a reused daemon gets the lifecycle config snapshot beside it"
-    else
-        fail "reuse: a reused daemon gets the lifecycle config snapshot beside it" "stub.log: $(cat "$root/stub.log")"
     fi
     rm -rf "$root"
 }
@@ -3579,8 +3660,6 @@ build_group_revision_staleness() {
     t_change_outside_the_pathspec_leaves_the_system_fresh
     t_build_records_the_source_tree_stamp
     t_committed_lifecycle_config_change_stales_the_daemon
-    t_daemon_build_snapshots_the_lifecycle_config
-    t_daemon_build_removes_a_stale_snapshot_when_there_is_no_config
     t_in_place_go_builds_pass_buildvcs_false
     t_in_place_go_builds_pass_trimpath
     t_in_place_go_builds_run_without_the_module_index
@@ -3589,6 +3668,14 @@ build_group_revision_staleness() {
     t_every_go_build_passes_one_ldflags
     t_the_checkout_stamp_survives_a_space_in_the_path
     t_a_symlinked_checkout_builds_under_its_real_path
+}
+
+build_group_carried_config() {
+    t_the_built_daemon_carries_the_lifecycle_config
+    t_a_daemon_of_a_repository_with_no_config_carries_none
+    t_out_reuse_declines_a_daemon_carrying_another_config
+    t_a_build_that_claims_a_config_it_lacks_does_not_compile
+    t_no_build_touches_the_snapshot_an_older_daemon_reads
 }
 
 build_group_healing() {
@@ -3696,7 +3783,6 @@ build_group_staging_reuse() {
     t_out_reuses_every_installed_artifact_of_an_unchanged_tree
     t_out_reuse_stamps_the_staged_artifact_like_a_fresh_build
     t_out_reuse_takes_the_webapp_build_id_from_the_copied_dist
-    t_out_reuse_snapshots_the_lifecycle_config_beside_the_daemon
     t_out_reuse_declines_a_dirty_tree
     t_out_reuse_declines_a_missing_stamp
     t_out_reuse_declines_a_mismatched_stamp
@@ -4004,6 +4090,7 @@ test_split_run store-gc build_group_store_gc
 test_split_run stamps build_group_stamps
 test_split_run components build_group_components
 test_split_run revision-staleness build_group_revision_staleness
+test_split_run carried-config build_group_carried_config
 test_split_run healing build_group_healing
 test_split_run read-only build_group_read_only
 test_split_run dependencies build_group_dependencies
