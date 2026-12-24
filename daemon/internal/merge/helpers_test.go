@@ -2323,9 +2323,9 @@ func (f *fakeDB) ClearMergeColdGated(_ context.Context, repo wsm.RepoKey, id ids
 }
 
 // RequeueColdGatedMerge puts an admitted entry back where it stands, waiting
-// and marked under LEDGER, with LEASE and its progress when one is named, as
+// under LEDGER and marked when GATED, with LEASE and its progress when one is named, as
 // the durable queue does.
-func (f *fakeDB) RequeueColdGatedMerge(_ context.Context, repo wsm.RepoKey, id ids.WorkspaceID, lease, ledger wsm.LeaseID) error {
+func (f *fakeDB) RequeueColdGatedMerge(_ context.Context, repo wsm.RepoKey, id ids.WorkspaceID, lease, ledger wsm.LeaseID, gated bool) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	if f.coldGateErr != nil {
@@ -2353,7 +2353,7 @@ func (f *fakeDB) RequeueColdGatedMerge(_ context.Context, repo wsm.RepoKey, id i
 		}
 	}
 	f.queues[repo][at].State = wsm.MergeQueued
-	f.queues[repo][at].ColdGated = true
+	f.queues[repo][at].ColdGated = gated
 	f.queues[repo][at].Ledger = ledger
 	return nil
 }

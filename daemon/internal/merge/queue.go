@@ -895,7 +895,10 @@ func (o *orchestrator) dequeue(ctx context.Context, ws ids.WorkspaceID, cause Ab
 			o.mu.Unlock()
 			panic(fmt.Sprintf("merge: the run of %s is suspended by %s with no take-back recorded", ws, why.by))
 		}
-		if _, recorded := o.abandonsAtTakeBack[ws]; !recorded {
+		// THE FIRST ABANDONMENT STANDS, except that one which only puts the
+		// merge back in line gives way to one that ends it: an eviction, or
+		// a gate's failed answer, after the gate's raise.
+		if first, recorded := o.abandonsAtTakeBack[ws]; !recorded || (first.requeues() && !cause.requeues()) {
 			o.abandonsAtTakeBack[ws] = cause
 		}
 		o.mu.Unlock()
@@ -984,7 +987,8 @@ func (o *orchestrator) dropPendingResume(ctx context.Context, ws ids.WorkspaceID
 
 // requeuePendingResume puts a merge a restart took back, and that has not
 // resumed, back at its place in line under CAUSE (AbandonCause.requeues):
-// its merge lease and progress record go and its entry waits, marked, in ONE
+// its merge lease and progress record go and its entry waits, marked while the
+// gate still stands (standsAtColdGate), in ONE
 // store transaction (wsm.RequeueColdGatedMerge), its scratch trees are swept,
 // and its bubble ends, closed, for the new bubble it stands under from here.
 // A write that fails changed nothing: the merge is put back to resume.
@@ -993,8 +997,10 @@ func (o *orchestrator) requeuePendingResume(ctx context.Context, ws ids.Workspac
 	const op = "daemon.merge.drop_pending_resume"
 	log := o.log(ctx, ws)
 	ledger := ids.LeaseID(wsm.NewLeaseID())
+	gated := false
 	if err := o.lineWrite(repo, func() error {
-		return o.deps.DB.RequeueColdGatedMerge(ctx, repo, ws, lease, ledger)
+		gated = o.standsAtColdGate(ws)
+		return o.deps.DB.RequeueColdGatedMerge(ctx, repo, ws, lease, ledger, gated)
 	}); err != nil {
 		putBack()
 		log.Error(op, "could not put a merge taken back for its resume back at its place in line; it is left to resume", withField(fields, "error", err.Error()))
@@ -1005,6 +1011,7 @@ func (o *orchestrator) requeuePendingResume(ctx context.Context, ws ids.Workspac
 	o.mu.Lock()
 	o.ledgerOf[ws] = ledger
 	o.mu.Unlock()
+	fields = withField(fields, "gated", gated)
 	log.Info(op, "put a merge a restart took back before it resumed back at its place in line: its lease and progress record go, its entry waits", withField(fields, "ledger", string(ledger)))
 	o.endAbandonedBubble(ctx, ws, lease, entry, cause, o.abandonedSentence(ws, cause, true))
 	if err := o.republishQueue(ctx, repo); err != nil {

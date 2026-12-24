@@ -534,7 +534,7 @@ func (r *run) teardown(ctx context.Context, out outcome, terminal func()) {
 	}
 	left := r.o.leaveLine(r, func() error {
 		if requeued {
-			return r.o.deps.DB.RequeueColdGatedMerge(ctx, r.repo, r.ws, "", ledger)
+			return r.o.deps.DB.RequeueColdGatedMerge(ctx, r.repo, r.ws, "", ledger, r.o.standsAtColdGate(r.ws))
 		}
 		return deploying.leave(ctx, r, terminalCause(out))
 	})

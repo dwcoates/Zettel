@@ -273,7 +273,7 @@ func TestRequeueColdGatedMergeTakesTheLeaseAndTheProgressAndKeepsThePlace(t *tes
 	ledger := NewLeaseID()
 
 	// Act
-	err := s.RequeueColdGatedMerge(ctx, repo, ws.ID, lease.ID, ledger)
+	err := s.RequeueColdGatedMerge(ctx, repo, ws.ID, lease.ID, ledger, true)
 
 	// Assert
 	if err != nil {
@@ -307,7 +307,7 @@ func TestRequeueColdGatedMergeWithNoLeaseRequeuesTheEntryAlone(t *testing.T) {
 	}
 
 	// Act
-	err := s.RequeueColdGatedMerge(ctx, repo, first, "", NewLeaseID())
+	err := s.RequeueColdGatedMerge(ctx, repo, first, "", NewLeaseID(), true)
 
 	// Assert
 	if err != nil {
@@ -318,6 +318,28 @@ func TestRequeueColdGatedMergeWithNoLeaseRequeuesTheEntryAlone(t *testing.T) {
 	}
 }
 
+func TestRequeueColdGatedMergeWhoseGateWasPassedIsNotMarked(t *testing.T) {
+	// Arrange
+	s, _ := testStore(t)
+	ctx := context.Background()
+	repo := RepoKey(t.TempDir())
+	first, _, _ := threeInLine(t, s, repo)
+	if err := s.AdmitMerge(ctx, repo, first); err != nil {
+		t.Fatalf("AdmitMerge: %v", err)
+	}
+
+	// Act
+	err := s.RequeueColdGatedMerge(ctx, repo, first, "", NewLeaseID(), false)
+
+	// Assert
+	if err != nil {
+		t.Fatalf("RequeueColdGatedMerge: %v", err)
+	}
+	if entry := entryOfQueue(t, s, repo, first); entry.State != MergeQueued || entry.ColdGated {
+		t.Fatalf("entry = %s, cold gated %v; want waiting and unmarked", entry.State, entry.ColdGated)
+	}
+}
+
 func TestRequeueColdGatedMergeRefusesAWaitingMergeAndChangesNothing(t *testing.T) {
 	// Arrange
 	s, _ := testStore(t)
@@ -325,7 +347,7 @@ func TestRequeueColdGatedMergeRefusesAWaitingMergeAndChangesNothing(t *testing.T
 	first, _, _ := threeInLine(t, s, repo)
 
 	// Act
-	err := s.RequeueColdGatedMerge(context.Background(), repo, first, "", NewLeaseID())
+	err := s.RequeueColdGatedMerge(context.Background(), repo, first, "", NewLeaseID(), true)
 
 	// Assert
 	if !errors.Is(err, ErrNotFound) {
@@ -345,7 +367,7 @@ func TestRequeueColdGatedMergeRefusesALeaseThatIsNotTheWorkspacesAndKeepsTheEntr
 	lease := admittedWithLease(t, s, repo, ws.ID)
 
 	// Act
-	err := s.RequeueColdGatedMerge(ctx, repo, ws.ID, NewLeaseID(), NewLeaseID())
+	err := s.RequeueColdGatedMerge(ctx, repo, ws.ID, NewLeaseID(), NewLeaseID(), true)
 
 	// Assert
 	if err == nil {
@@ -370,7 +392,7 @@ func TestRequeueColdGatedMergeRefusesAMissingLedgerAndLogsIt(t *testing.T) {
 	}
 
 	// Act
-	err := s.RequeueColdGatedMerge(ctx, repo, first, "", "")
+	err := s.RequeueColdGatedMerge(ctx, repo, first, "", "", true)
 
 	// Assert
 	if err == nil {

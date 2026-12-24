@@ -21,7 +21,8 @@ import (
 //   - SetMergeColdGated marks a WAITING entry when its workspace's gate
 //     rises.
 //   - RequeueColdGatedMerge puts an ADMITTED entry whose workspace parked at
-//     its gate back in line at its own place, waiting and marked.
+//     its gate back in line at its own place, waiting, and marked while the
+//     gate still stands.
 //   - ClearMergeColdGated retires the mark once the gate is passed. An entry
 //     the merges worked on meanwhile overtook stands ahead of them; it goes
 //     right behind the last of them, ahead of every merge still waiting
@@ -110,26 +111,28 @@ func (s *store) ClearMergeColdGated(ctx context.Context, repo RepoKey, id Worksp
 }
 
 // RequeueColdGatedMerge puts ID's ADMITTED entry in REPO's queue back in line
-// at its own place, waiting and marked at its cold gate, under LEDGER, the new
-// bubble's identity. LEASE, when not empty, is the merge lease the entry still
+// at its own place, waiting, under LEDGER, the new bubble's identity. GATED is
+// whether its workspace's cold gate still stands, which marks the entry: a
+// gate passed before the entry goes back leaves it unmarked, since nothing
+// would retire the mark. LEASE, when not empty, is the merge lease the entry still
 // holds: it goes in the same transaction with its progress record, keeping
 // the invariant DropAdmittedMerge keeps (a merge lease stands with exactly
 // one admitted entry). An entry that is not admitted is a refusal.
-func (s *store) RequeueColdGatedMerge(ctx context.Context, repo RepoKey, id WorkspaceID, lease, ledger LeaseID) error {
+func (s *store) RequeueColdGatedMerge(ctx context.Context, repo RepoKey, id WorkspaceID, lease, ledger LeaseID, gated bool) error {
 	const op = "daemon.wsm.requeue_cold_gated_merge"
 	key, err := s.normalizedRepoKey(op, repo, dlog.Context{"repo": string(repo), "workspace": string(id)})
 	if err != nil {
 		return err
 	}
-	fields := dlog.Context{"repo": string(key), "workspace": string(id), "lease": string(lease), "ledger": string(ledger)}
+	fields := dlog.Context{"repo": string(key), "workspace": string(id), "lease": string(lease), "ledger": string(ledger), "gated": gated}
 	if ledger == "" {
 		err := fmt.Errorf("wsm: a merge put back in line at its cold gate carries its new bubble's ledger identity")
 		s.log.Error(op, "refused to put a merge back in line with no ledger identity", withError(fields, err))
 		return err
 	}
 	err = s.writeQueue(ctx, op, fields, key, func(ctx context.Context, tx *sql.Tx) error {
-		res, err := tx.ExecContext(ctx, `UPDATE merge_queue SET state = ?, cold_gated = 1, ledger_id = ? WHERE repo_key = ? AND workspace_id = ? AND state = ?`,
-			int(MergeQueued), ledger, key, id, int(MergeAdmitted))
+		res, err := tx.ExecContext(ctx, `UPDATE merge_queue SET state = ?, cold_gated = ?, ledger_id = ? WHERE repo_key = ? AND workspace_id = ? AND state = ?`,
+			int(MergeQueued), gated, ledger, key, id, int(MergeAdmitted))
 		if err != nil {
 			return err
 		}

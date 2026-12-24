@@ -64,6 +64,13 @@ import (
 // marked under a live session. So every edge is queued in order and applied
 // by one worker (coldGateEdge), off the fleet's goroutine: the merge being
 // taken off may itself be what is bringing the session up.
+//
+// A MARK IS WRITTEN ONLY WHILE THE GATE STANDS (standsAtColdGate, read under
+// the line lock in the step that writes the mark). A raise that meets a merge
+// a pause or a restart holds is applied at the merge's take-back, and the
+// queue's own answer may have passed the gate by then: its retirement found
+// nothing marked, so a mark written after it would never be retired and the
+// merge would be skipped until the next boot.
 
 // opColdGate is every record of a merge at its workspace's cold gate.
 const opColdGate = "daemon.merge.cold_gate"
@@ -143,6 +150,7 @@ func (o *orchestrator) queueColdGateEdge(edge coldGateEdge) {
 
 // applyColdGateEdge applies one edge.
 func (o *orchestrator) applyColdGateEdge(ctx context.Context, edge coldGateEdge) {
+	o.noteColdGateEdge(edge)
 	switch edge.kind {
 	case edgeRaised:
 		if o.coldGateRaised(ctx, edge.ws) {
@@ -167,13 +175,38 @@ func (o *orchestrator) applyColdGateEdge(ctx context.Context, edge coldGateEdge)
 	}
 }
 
+// noteColdGateEdge records whether the gate of EDGE's workspace stands once
+// EDGE happened, BEFORE the edge changes any mark: a mark being written under
+// the line lock meanwhile either reads the gate gone, or is there for the
+// retirement, which takes that lock after it, to retire.
+func (o *orchestrator) noteColdGateEdge(edge coldGateEdge) {
+	o.coldMu.Lock()
+	defer o.coldMu.Unlock()
+	switch edge.kind {
+	case edgeRaised, edgeStoodAfterFailedAnswer:
+		o.coldStanding[edge.ws] = true
+	case edgeRetired:
+		delete(o.coldStanding, edge.ws)
+	}
+}
+
+// standsAtColdGate reports whether WS's cold gate stands as the edges applied
+// so far say. Every write that marks a merge at its gate for a raise reads it
+// under the line lock.
+func (o *orchestrator) standsAtColdGate(ws ids.WorkspaceID) bool {
+	o.coldMu.Lock()
+	defer o.coldMu.Unlock()
+	return o.coldStanding[ws]
+}
+
 // coldGateRaised keeps WS's merge at its place in line, skipped. A merge only
 // requested is in nobody's line, a merge remediating out of line waits on its
 // repairing turn and is taken back at the head when it returns, and a merge
 // admitted with no run here is driven by another daemon: each is left as it
 // stands. A merge whose run is taken (running, suspended for its take-back,
 // or taken back to resume) is put back in line at its own place
-// (CauseColdGate). It answers whether the merge stands in line at the gate,
+// (CauseColdGate). A gate passed since its raise (one applied at a take-back)
+// marks nothing. It answers whether the merge stands in line at the gate,
 // which is the merge whose gate the queue answers (compactQueuedColdGate).
 func (o *orchestrator) coldGateRaised(ctx context.Context, ws ids.WorkspaceID) bool {
 	log := o.log(ctx, ws)
@@ -182,7 +215,7 @@ func (o *orchestrator) coldGateRaised(ctx context.Context, ws ids.WorkspaceID) b
 		return false
 	}
 	fields := dlog.Context{"workspace": string(ws), "repo": string(repo)}
-	marked, taken, waiting := false, false, false
+	marked, taken, waiting, gated := false, false, false, false
 	var state wsm.MergeQueueState
 	err := o.lineWrite(repo, func() error {
 		entry, err := o.entryOf(ctx, repo, ws)
@@ -209,6 +242,9 @@ func (o *orchestrator) coldGateRaised(ctx context.Context, ws ids.WorkspaceID) b
 			return nil
 		}
 		waiting = true
+		if gated = o.standsAtColdGate(ws); !gated {
+			return nil
+		}
 		marked, err = o.deps.DB.SetMergeColdGated(ctx, repo, ws)
 		return err
 	})
@@ -228,7 +264,7 @@ func (o *orchestrator) coldGateRaised(ctx context.Context, ws ids.WorkspaceID) b
 		return waiting
 	}
 	if !marked {
-		log.Debug(opColdGate, "the merge is left as it stands at its workspace's cold gate", withField(fields, "state", state.String()))
+		log.Debug(opColdGate, "the merge is left as it stands at its workspace's cold gate", withField(withField(fields, "state", state.String()), "gated", gated))
 		return waiting
 	}
 	log.Info(opColdGate, "the session parked at its cold gate; its merge keeps its place in line and is skipped until the gate is passed", fields)

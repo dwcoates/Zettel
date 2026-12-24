@@ -339,6 +339,85 @@ func TestAMergeTakenBackButNotResumedGoesBackToItsPlaceAtItsColdGate(t *testing.
 	}
 }
 
+// pausedWithMerge is a harness whose merge a pause holds until its take-back
+// (AdoptWorkspace). ADMITTED is whether the merge was being worked on, as
+// against waiting in line.
+func pausedWithMerge(t *testing.T, admitted bool) *harness {
+	t.Helper()
+	h := newHarness(t)
+	if admitted {
+		interruptedAt(t, h, atStep(TabTests, 1))
+	} else {
+		enqueue(t, h)
+	}
+	forgetTakeBackAtCleanup(t, h, theWorkspace)
+	h.o.mu.Lock()
+	h.o.takenAway[theWorkspace] = suspendPause
+	h.o.mu.Unlock()
+	return h
+}
+
+func TestAGateRaisedWhileAPauseHoldsTheMergeMarksItAtItsTakeBackOnlyWhileItStands(t *testing.T) {
+	tests := []struct {
+		name      string
+		admitted  bool
+		passed    bool
+		wantGated bool
+	}{
+		{name: "a merge worked on whose gate still stands is marked", admitted: true, wantGated: true},
+		{name: "a merge worked on whose gate the queue's own answer passed is not", admitted: true, passed: true},
+		{name: "a waiting merge whose gate still stands is marked", wantGated: true},
+		{name: "a waiting merge whose gate the queue's own answer passed is not", passed: true},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			// Arrange: the answer brings the session up, or its re-open is
+			// abandoned and the gate stands.
+			h := pausedWithMerge(t, tc.admitted)
+			h.mu.Lock()
+			h.compactGateAbandoned = !tc.passed
+			h.duringCompactGate = func(ws ids.WorkspaceID) {
+				if tc.passed {
+					h.o.ColdGateRetired(ws)
+				}
+			}
+			h.mu.Unlock()
+			h.o.ColdGateRaised(theWorkspace)
+
+			// Act
+			err := h.o.AdoptWorkspace(context.Background(), theWorkspace)
+
+			// Assert
+			if err != nil {
+				t.Fatalf("AdoptWorkspace: %v", err)
+			}
+			if entry := entryIn(t, h, theWorkspace); entry.State != wsm.MergeQueued || entry.ColdGated != tc.wantGated {
+				t.Fatalf("entry = %s, cold gated %v; want waiting, marked %v", entry.State, entry.ColdGated, tc.wantGated)
+			}
+		})
+	}
+}
+
+func TestAFailedAnswerToAGateRaisedWhileAPauseHoldsTheMergeEndsItAtItsTakeBack(t *testing.T) {
+	// Arrange: the queue's one answer to the gate fails.
+	h := pausedWithMerge(t, true)
+	h.mu.Lock()
+	h.compactGateErr = errors.New("the compaction failed")
+	h.mu.Unlock()
+	h.o.ColdGateRaised(theWorkspace)
+
+	// Act
+	err := h.o.AdoptWorkspace(context.Background(), theWorkspace)
+
+	// Assert
+	if err != nil {
+		t.Fatalf("AdoptWorkspace: %v", err)
+	}
+	if got := queueOrderOf(t, h); len(got) != 0 {
+		t.Fatalf("queue = %v, want the merge whose gate's answer failed off it", got)
+	}
+}
+
 func TestARequeueOfAMergeTakenBackThatCannotBeWrittenLeavesItToResume(t *testing.T) {
 	// Arrange
 	h := pendingResume(t)

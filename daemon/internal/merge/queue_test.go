@@ -1785,6 +1785,8 @@ func TestADequeueDecidesAgainstASuspensionUnderOneLock(t *testing.T) {
 			wantRecorded: CauseUserDrop, wantRecord: "a suspension took the merge first; the abandonment ends it at its take-back"},
 		{name: "the first abandonment left for a take-back stands", away: &suspendPause, recorded: CauseWorkspaceClosed,
 			wantRecorded: CauseWorkspaceClosed, wantRecord: "a suspension took the merge first; the abandonment ends it at its take-back"},
+		{name: "an abandonment that ends the merge takes the place of one that puts it back in line", away: &suspendPause, recorded: CauseColdGate,
+			wantRecorded: CauseUserDrop, wantRecord: "a suspension took the merge first; the abandonment ends it at its take-back"},
 		{name: "a run the daemon's exit took is refused", run: true, suspended: &suspendExit,
 			wantErr: true, wantRecord: "refused to abandon a merge a suspension handed on"},
 		{name: "a run a transfer took is refused", run: true, suspended: &suspendTransfer, away: &suspendTransfer,

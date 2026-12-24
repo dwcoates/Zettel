@@ -151,7 +151,7 @@ var corpusMergeRows = []corpusStep{
 		if err != nil {
 			return err
 		}
-		return db.RequeueColdGatedMerge(ctx, c.queue, ws.ID, "", NewLeaseID())
+		return db.RequeueColdGatedMerge(ctx, c.queue, ws.ID, "", NewLeaseID(), true)
 	}},
 	{"a waiting merge marked at its cold gate and passed again", func(ctx context.Context, db DB, c *corpus) error {
 		ws, err := mergeRowsQueued(ctx, db, c, "mergerows-cold-passed", MergeSource{Kind: MergeSourceOwnBranch})
