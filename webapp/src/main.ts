@@ -114,6 +114,7 @@ import { shellElements } from "./shell.js";
 import { composerClosedFor, installColorValues } from "./vocab.js";
 import { childrenMatching } from "./dom.js";
 import { errorCause } from "./error-cause.js";
+import { recordedBeforeThrown } from "./uncaught-errors.js";
 
 const log = createLogger("webapp.main");
 
@@ -167,6 +168,7 @@ export async function boot(): Promise<void> {
     const levelSelection = selectLevel(address.logLevel, address.logLevelUntil, Date.now(), "log_level");
     const levelWindow = new LevelWindow(levelSelection);
     const { connectionId, client } = startPageRuntime({
+      win: window,
       daemon: window.location.origin,
       kind: "page",
       source: { case: "workspace", value: workspace },
@@ -627,6 +629,9 @@ const started = isHostAddress(window.location.search)
     : boot();
 started.catch((err: unknown) => {
   queueMicrotask(() => {
+    // Each of the three recorded its own failure, so the window's listener
+    // (uncaught-errors.ts) does not record it again.
+    recordedBeforeThrown(err);
     throw err;
   });
 });

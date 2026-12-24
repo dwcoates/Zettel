@@ -25,6 +25,7 @@ src/work-ledger.ts        what the main thread ran, by cause (see "The seams")
 src/frame.ts src/timers.ts src/every.ts   the named frame and timer seams
 src/vocab.ts              typed accessors over proto/vocab/*.json
 src/log.ts                the canonical logging API
+src/uncaught-errors.ts    the record of an error or rejection nothing caught
 src/link.ts               renderExternalLink / renderEditorLink / renderMergeTestLogLink
 src/bubble/               THE ONE BUBBLE: draw (drawBubble, the spec) and body (the pipeline)
 src/feed/                 the feed mechanism (feed, feed-view, bubble, rows)

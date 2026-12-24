@@ -8,7 +8,7 @@ import { codeBlockHtml } from "../src/code-block.js";
 import { installForwardingLogger, installTextAffordances, startPageRuntime } from "../src/document-runtime.js";
 import { clientLogRecorder } from "./rpc/client-log-recorder.js";
 import { setLogger, createLogger, resetLoggingForTests, type ForwardingLogger } from "../src/log.js";
-import { pageEnding } from "../src/page-teardown.js";
+import { pageEnding, tearDownPage } from "../src/page-teardown.js";
 import { settle } from "./settled.js";
 
 const log = createLogger("webapp.test.document-runtime");
@@ -29,6 +29,7 @@ async function forwardOne(threshold: "info" | "warn", level: "info" | "warn"): P
 
 describe("startPageRuntime", () => {
   afterEach(() => {
+    tearDownPage();
     resetLoggingForTests();
   });
 
@@ -37,6 +38,7 @@ describe("startPageRuntime", () => {
     const { client, logged } = clientLogRecorder();
     let installed: ForwardingLogger | null = null;
     const made = startPageRuntime({
+      win: window,
       daemon: "http://ws-a.localhost:1",
       kind: "page",
       source: { case: "webhost", value: {} },
@@ -101,6 +103,7 @@ describe("startPageRuntime", () => {
     // Arrange
     const told: string[] = [];
     startPageRuntime({
+      win: window,
       daemon: "http://ws-a.localhost:1",
       kind: "page",
       source: { case: "webhost", value: {} },
@@ -117,12 +120,24 @@ describe("startPageRuntime", () => {
     expect(told).toEqual(["warn"]);
   });
 
+  it("records an error nothing caught, through its own logger", async () => {
+    // Arrange
+    const { flushed } = start();
+
+    // Act
+    window.dispatchEvent(new ErrorEvent("error", { message: "boom", error: new Error("boom") }));
+
+    // Assert
+    expect((await flushed()).map((r) => r.record?.operation)).toEqual(["page.uncaught-error"]);
+  });
+
   it("begins the page before it is answered", () => {
     // Arrange
     const before = pageEnding();
 
     // Act
     startPageRuntime({
+      win: window,
       daemon: "http://ws-a.localhost:1",
       kind: "page",
       source: { case: "webhost", value: {} },

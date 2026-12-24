@@ -1,14 +1,21 @@
 // @vitest-environment jsdom
 // The boot of Emacs's two web views: each document's logger before its code,
 // and every stage of the boot recorded. See src/host/boot.ts.
-import { beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 import { bootWebhostDocument, type BootWebhostDeps } from "../../src/host/boot.js";
 import type { WebhostDocument, WebhostRuntime } from "../../src/host/document.js";
 import { captureLogRecords, forwardedRecords, recordFor, type LogCapture } from "../log-capture.js";
 import { quietWebhostRuntime } from "./webhost-runtime.js";
+import { beginPage, tearDownPage } from "../../src/page-teardown.js";
 
 let capture: LogCapture;
+
+// The runtime listens on the window the suites share.
+afterEach(() => {
+  tearDownPage();
+  beginPage();
+});
 
 /** A runtime start that records which document it began, keeping the captured logger. */
 function recordingRuntimes() {
