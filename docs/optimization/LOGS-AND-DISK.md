@@ -132,9 +132,10 @@ the sizes `du` prints overstate what a deletion frees.
 
 ## Next: folding in Emacs's log writer
 
-`perf-emacs` agreed on 2026-12-24 that this team builds it in `lisp/core.el`, once
-`fold-repeated-records` has landed. The branch is cut from `land-collect-while-idle`
-or later. Its conditions, and it reviews the diff:
+`perf-emacs` agreed on 2026-12-24 that this team builds it in Emacs's log writer.
+`fold-emacs-records` is building it on the queued branches `land-collect-while-idle`
+and `fold-repeated-records`, and lands after both. The conditions of `perf-emacs`,
+which reviews the diff:
 
 - A written record costs under 5 microseconds and 200 bytes of garbage more, and a
   folded one less.
