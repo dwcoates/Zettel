@@ -121,7 +121,16 @@ func (o *orchestrator) compactForQueue(ctx context.Context, ws ids.WorkspaceID, 
 	} else {
 		// A request the daemon re-runs may have been switched before the
 		// repository turned the switch off: it goes back to its own model.
-		o.restoreModel(ctx, ws)
+		// A RESTORE CUT SHORT ENDS THE REQUEST HERE, its model still held: the
+		// request was withdrawn, or the successor daemon carries it on and
+		// restores the model itself. Any other failure is recorded, and the
+		// merge goes in line on the model it stands on.
+		if failed := o.restoreModel(ctx, ws); failed != nil {
+			err := o.enqueueFailed(ctx, log, failed.message, failed.fields, failed.err)
+			if restoreCut(ctx, err) {
+				return "", err
+			}
+		}
 	}
 	if does.Compaction {
 		if failure, err := o.compactEntering(ctx, ws, log, fields); failure != "" || err != nil {
@@ -180,26 +189,55 @@ func (o *orchestrator) enqueueFailed(ctx context.Context, log dlog.Logger, messa
 
 // restoreModel switches WS's session back to the model it ran on before its
 // merge entered the queue, when one is recorded: the merge ended without
-// landing and the workspace is handed back. Nothing is compacted. A failure
-// is recorded here; the handback goes on, since the workspace's own
-// conversation is where the user sees it.
-func (o *orchestrator) restoreModel(ctx context.Context, ws ids.WorkspaceID) {
-	log := o.log(ctx, ws)
+// landing and the workspace is handed back, or its queue no longer switches
+// models. Nothing is compacted. A failure is answered for the caller to
+// record, nil when there was none.
+//
+// THE MODEL STAYS HELD UNTIL THE SWITCH BACK IS MADE. It used to be cleared as
+// it was read, so a switch cut short, by a withdrawal or a handover, lost the
+// model for good. One that could not be made for any other reason is
+// forgotten: the workspace is handed back as it stands, and a later merge
+// holds the model it runs then.
+func (o *orchestrator) restoreModel(ctx context.Context, ws ids.WorkspaceID) *restoreFailure {
 	fields := dlog.Context{"workspace": string(ws)}
-	model, held, err := o.deps.DB.TakeMergeRestoreModel(ctx, ws)
+	model, held, err := o.deps.DB.MergeRestoreModel(ctx, ws)
 	if err != nil {
-		log.Error(opEnqueueCompaction, "could not read the model the handed-back workspace returns to; its model is not restored", withField(fields, "error", err.Error()))
-		return
+		return &restoreFailure{message: logsite.Msg("could not read the model the handed-back workspace returns to; its model is not restored"), fields: fields, err: err}
 	}
 	if !held {
-		return
+		return nil
 	}
 	fields["model"] = model
-	if err := o.deps.RestoreModel(ctx, ws, model); err != nil {
-		log.Error(opEnqueueCompaction, "could not switch the handed-back workspace back to its model", withField(fields, "error", err.Error()))
-		return
+	restoreErr := o.deps.RestoreModel(ctx, ws, model)
+	if restoreErr != nil && restoreCut(ctx, restoreErr) {
+		return &restoreFailure{message: logsite.Msg("could not switch the handed-back workspace back to its model; the model stays held"), fields: fields, err: restoreErr}
 	}
-	log.Info(opEnqueueCompaction, "switched the handed-back workspace back to the model it ran before its merge", fields)
+	// THE CLEAR RECORDS WHAT THE SWITCH DECIDED, so the context's end does not
+	// cut it.
+	clearErr := o.deps.DB.ClearMergeRestoreModel(context.WithoutCancel(ctx), ws)
+	if restoreErr != nil {
+		return &restoreFailure{message: logsite.Msg("could not switch the handed-back workspace back to its model"), fields: fields, err: errors.Join(restoreErr, clearErr)}
+	}
+	if clearErr != nil {
+		return &restoreFailure{message: logsite.Msg("switched the handed-back workspace back to its model but could not forget it; the model stays held"), fields: fields, err: clearErr}
+	}
+	o.log(ctx, ws).Info(opEnqueueCompaction, "switched the handed-back workspace back to the model it ran before its merge", fields)
+	return nil
+}
+
+// restoreFailure is a restoreModel that did not go through: the record its
+// caller makes of it, and its error.
+type restoreFailure struct {
+	message logsite.Message
+	fields  dlog.Context
+	err     error
+}
+
+// restoreCut reports whether a switch back that answered ERR was cut short
+// rather than failed: CTX ended, or the workspace moved to the successor
+// daemon.
+func restoreCut(ctx context.Context, err error) bool {
+	return ctx.Err() != nil || errors.Is(err, bounce.ErrMovedAway)
 }
 
 // intoRemediationModel readies WS's session for a test-repair turn: it
@@ -317,12 +355,14 @@ func (o *orchestrator) remediationModelFailed(ctx context.Context, log dlog.Logg
 // EnqueueModel once its test repair ended, so every keep-alive while its merge
 // waits again, and every turn the queue hands it, reads Sonnet. A failure is
 // recorded here at ERROR and the merge goes on: the repair is done, and a
-// merge that ends without landing restores the model it ran before anyway.
+// merge that ends without landing restores the model it ran before anyway. One
+// the run's own end cut is no fault, and is recorded at INFO.
 func (o *orchestrator) backToEnqueueModel(ctx context.Context, ws ids.WorkspaceID) {
 	fields := dlog.Context{"workspace": string(ws), "switched_to": EnqueueModel}
+	cut := logsite.Msg("the merge's run ended while the workspace was switched back to the queue's model after its test repair")
 	switched, err := o.deps.DB.MergeSwitchedModel(ctx, ws)
 	if err != nil {
-		o.log(ctx, ws).Error(opEnqueueCompaction, "could not read whether the merge switched the workspace's model, to switch it back after its test repair", withField(fields, "error", err.Error()))
+		recordFailedUnder(ctx, o.log(ctx, ws), opEnqueueCompaction, logsite.Msg("could not read whether the merge switched the workspace's model, to switch it back after its test repair"), cut, fields, err)
 		return
 	}
 	if !switched {
@@ -336,7 +376,7 @@ func (o *orchestrator) backToEnqueueModel(ctx context.Context, ws ids.WorkspaceI
 	// second switch would wake a session that has none standing.
 	session, found, err := o.deps.DB.Session(ctx, ws)
 	if err != nil {
-		o.log(ctx, ws).Error(opEnqueueCompaction, "could not read the session to switch back to the queue's model after its test repair", withField(fields, "error", err.Error()))
+		recordFailedUnder(ctx, o.log(ctx, ws), opEnqueueCompaction, logsite.Msg("could not read the session to switch back to the queue's model after its test repair"), cut, fields, err)
 		return
 	}
 	if found && session.Model == EnqueueModel {
@@ -344,7 +384,7 @@ func (o *orchestrator) backToEnqueueModel(ctx context.Context, ws ids.WorkspaceI
 		return
 	}
 	if err := o.deps.ApplyModel(ctx, ws, EnqueueModel); err != nil {
-		o.log(ctx, ws).Error(opEnqueueCompaction, "could not switch the workspace back to the queue's model after its test repair", withField(fields, "error", err.Error()))
+		recordFailedUnder(ctx, o.log(ctx, ws), opEnqueueCompaction, logsite.Msg("could not switch the workspace back to the queue's model after its test repair"), cut, fields, err)
 		return
 	}
 	o.log(ctx, ws).Info(opEnqueueCompaction, "switched the workspace back to the queue's model after its test repair", fields)

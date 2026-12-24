@@ -6,7 +6,7 @@ import (
 	"testing"
 )
 
-func TestTakeMergeRestoreModel(t *testing.T) {
+func TestMergeRestoreModel(t *testing.T) {
 	tests := []struct {
 		name      string
 		holds     []string
@@ -29,36 +29,40 @@ func TestTakeMergeRestoreModel(t *testing.T) {
 			}
 
 			// Act
-			model, held, err := s.TakeMergeRestoreModel(context.Background(), ws.ID)
+			model, held, err := s.MergeRestoreModel(context.Background(), ws.ID)
 
-			// Assert
+			// Assert: the read leaves the model held.
+			if again, _, _ := s.MergeRestoreModel(context.Background(), ws.ID); again != model {
+				t.Fatalf("a second read = %q, want %q still held", again, model)
+			}
 			if err != nil {
-				t.Fatalf("TakeMergeRestoreModel: %v", err)
+				t.Fatalf("MergeRestoreModel: %v", err)
 			}
 			if model != tt.wantModel || held != tt.wantHeld {
-				t.Fatalf("TakeMergeRestoreModel = (%q, %v), want (%q, %v)", model, held, tt.wantModel, tt.wantHeld)
+				t.Fatalf("MergeRestoreModel = (%q, %v), want (%q, %v)", model, held, tt.wantModel, tt.wantHeld)
 			}
 		})
 	}
 }
 
-func TestTakeMergeRestoreModelClearsTheHeldModel(t *testing.T) {
+func TestClearMergeRestoreModelForgetsTheHeldModel(t *testing.T) {
 	// Arrange
 	s, _ := testStore(t)
 	ws := testWorkspace(t, s)
 	if err := s.HoldMergeRestoreModel(context.Background(), ws.ID, "opus"); err != nil {
 		t.Fatalf("HoldMergeRestoreModel: %v", err)
 	}
-	if _, _, err := s.TakeMergeRestoreModel(context.Background(), ws.ID); err != nil {
-		t.Fatalf("first TakeMergeRestoreModel: %v", err)
-	}
 
 	// Act
-	model, held, err := s.TakeMergeRestoreModel(context.Background(), ws.ID)
+	errClear := s.ClearMergeRestoreModel(context.Background(), ws.ID)
+	errAgain := s.ClearMergeRestoreModel(context.Background(), ws.ID)
 
 	// Assert
-	if err != nil || held || model != "" {
-		t.Fatalf("second TakeMergeRestoreModel = (%q, %v, %v), want nothing held", model, held, err)
+	if errClear != nil || errAgain != nil {
+		t.Fatalf("ClearMergeRestoreModel = %v, then %v with none held; want neither refused", errClear, errAgain)
+	}
+	if model, held, err := s.MergeRestoreModel(context.Background(), ws.ID); err != nil || held || model != "" {
+		t.Fatalf("MergeRestoreModel = (%q, %v, %v), want nothing held", model, held, err)
 	}
 }
 
@@ -74,7 +78,7 @@ func TestHoldMergeRestoreModelRefusesAnEmptyModel(t *testing.T) {
 	if err == nil {
 		t.Fatal("HoldMergeRestoreModel(\"\") succeeded, want a refusal")
 	}
-	if _, held, _ := s.TakeMergeRestoreModel(context.Background(), ws.ID); held {
+	if _, held, _ := s.MergeRestoreModel(context.Background(), ws.ID); held {
 		t.Fatal("a refused hold left a model held")
 	}
 }
@@ -88,9 +92,12 @@ func TestMergeRestoreModelRefusesAnUnknownWorkspace(t *testing.T) {
 		{name: "hold", op: "daemon.wsm.hold_merge_restore_model", act: func(s *store) error {
 			return s.HoldMergeRestoreModel(context.Background(), "ws-unknown", "opus")
 		}},
-		{name: "take", op: "daemon.wsm.take_merge_restore_model", act: func(s *store) error {
-			_, _, err := s.TakeMergeRestoreModel(context.Background(), "ws-unknown")
+		{name: "read", op: "daemon.wsm.merge_restore_model", act: func(s *store) error {
+			_, _, err := s.MergeRestoreModel(context.Background(), "ws-unknown")
 			return err
+		}},
+		{name: "clear", op: "daemon.wsm.clear_merge_restore_model", act: func(s *store) error {
+			return s.ClearMergeRestoreModel(context.Background(), "ws-unknown")
 		}},
 	}
 	for _, tt := range tests {
@@ -106,7 +113,7 @@ func TestMergeRestoreModelRefusesAnUnknownWorkspace(t *testing.T) {
 				t.Fatalf("%s = %v, want ErrNotFound", tt.name, err)
 			}
 			if !loggedOperation(log, tt.op, "debug") {
-				t.Fatalf("the refused write was not recorded: %v", log.Records())
+				t.Fatalf("the refused call was not recorded: %v", log.Records())
 			}
 		})
 	}

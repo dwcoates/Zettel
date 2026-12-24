@@ -103,6 +103,10 @@ type fakeDB struct {
 	// restoreModels are the models each workspace returns to when its merge
 	// ends without landing (HoldMergeRestoreModel).
 	restoreModels map[ids.WorkspaceID]string
+	// restoreReadErr and restoreClearErr fail the read and the clear of a
+	// restore model; duringRestoreRead runs inside the read.
+	restoreReadErr, restoreClearErr error
+	duringRestoreRead               func()
 
 	// workspaceErr, when set, is what every Workspace read answers.
 	workspaceErr error
@@ -116,6 +120,8 @@ type fakeDB struct {
 	finish        map[ids.WorkspaceID]wsm.FinishProgress
 	finishHistory []wsm.FinishProgress
 	finishErr     error
+	// finishClearErr fails the clear of a finish progress.
+	finishClearErr error
 
 	// sweeps counts SweepOrphanedMergeState calls; swept and sweepErr are
 	// what it answers.
@@ -428,6 +434,9 @@ func (d *fakeDB) WorkspaceFinishProgress(_ context.Context, ws ids.WorkspaceID) 
 func (d *fakeDB) ClearFinishProgress(_ context.Context, ws ids.WorkspaceID) error {
 	d.mu.Lock()
 	defer d.mu.Unlock()
+	if d.finishClearErr != nil {
+		return d.finishClearErr
+	}
 	delete(d.finish, ws)
 	return nil
 }
@@ -1245,12 +1254,31 @@ func (f *fakeDB) HoldMergeRestoreModel(_ context.Context, id ids.WorkspaceID, mo
 	return nil
 }
 
-func (f *fakeDB) TakeMergeRestoreModel(_ context.Context, id ids.WorkspaceID) (string, bool, error) {
+// MergeRestoreModel answers a cancelled read as the store does.
+func (f *fakeDB) MergeRestoreModel(ctx context.Context, id ids.WorkspaceID) (string, bool, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
+	if f.duringRestoreRead != nil {
+		f.duringRestoreRead()
+	}
+	if err := ctx.Err(); err != nil {
+		return "", false, fmt.Errorf("wsm: begin transaction: %w", err)
+	}
 	model, held := f.restoreModels[id]
+	return model, held, f.restoreReadErr
+}
+
+func (f *fakeDB) ClearMergeRestoreModel(ctx context.Context, id ids.WorkspaceID) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	if f.restoreClearErr != nil {
+		return f.restoreClearErr
+	}
 	delete(f.restoreModels, id)
-	return model, held, nil
+	return nil
 }
 
 func (f *fakeDB) Session(_ context.Context, id ids.WorkspaceID) (wsm.Session, bool, error) {

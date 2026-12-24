@@ -288,8 +288,13 @@ func (o *orchestrator) handBackInPlace(ctx context.Context, ws ids.WorkspaceID, 
 	}
 	out.Branch = record.Branch
 	// THE WORKSPACE IS HANDED BACK ON ITS OWN MODEL: the switch its merge's
-	// enqueue made is undone ahead of the handback (enqueuecompaction.go).
-	o.restoreModel(ctx, ws)
+	// enqueue made is undone ahead of the handback (enqueuecompaction.go). THE
+	// MERGE'S END OUTLIVES THE CONTEXT IT WAS REACHED UNDER, since nothing
+	// re-runs this restore; a failure is recorded and the handback goes on, the
+	// workspace's own conversation being where the user sees it.
+	if failed := o.restoreModel(context.WithoutCancel(ctx), ws); failed != nil {
+		o.log(ctx, ws).Log(dlog.LevelError, opEnqueueCompaction, failed.message, withField(failed.fields, "error", failed.err.Error()))
+	}
 	if err := o.deps.HandBacks.HandBack(ctx, ws, record, out); err != nil {
 		o.log(ctx, ws).Debug("daemon.merge.handback", "the handback of an in-place merge failed; its owner recorded why", dlog.Context{
 			"workspace": string(ws), "outcome": out.Kind.String(), "error": err.Error()})

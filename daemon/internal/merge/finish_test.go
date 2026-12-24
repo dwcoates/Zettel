@@ -1,6 +1,9 @@
 package merge
 
 import (
+	"context"
+	"errors"
+	"fmt"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -395,5 +398,81 @@ func TestAFinishingStepIsToldToNoQueueSubscriber(t *testing.T) {
 	}
 	if _, ok := dlog.FindRecord(h.logs.Records(), dlog.RecordQuery{Level: dlog.LevelError, Operation: opQueueEvents}); ok {
 		t.Fatalf("records = %+v, want no queue-event error for a deploy not yet in line", h.logs.Records())
+	}
+}
+
+func TestAFinishStageStepIsAnErrorOnlyWhileItsRequestStands(t *testing.T) {
+	const message = "could not read what the finish stage runs"
+	tests := []struct {
+		name       string
+		withdrawn  bool
+		err        error
+		wantErrors int
+	}{
+		{name: "the withdrawal cut the main worktree's read", withdrawn: true,
+			err: fmt.Errorf("git worktree list --porcelain was cancelled: %w", context.Canceled)},
+		{name: "the read broke", err: errors.New("not a git repository"), wantErrors: 1},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange
+			h := newHarness(t)
+			if err := h.request(t, ownBranch, RequestedByAgent); err != nil {
+				t.Fatalf("Enqueue: %v", err)
+			}
+			h.git.mainWorktreeErr = tt.err
+			ctx, cancel := context.WithCancel(context.Background())
+			defer cancel()
+			if tt.withdrawn {
+				cancel()
+			}
+
+			// Act
+			_, err := h.o.runFinishStage(ctx, theWorkspace, h.repoKey())
+
+			// Assert
+			if !errors.Is(err, tt.err) {
+				t.Fatalf("runFinishStage = %v, want %v answered", err, tt.err)
+			}
+			if recs := h.recordsFor("error", opFinishStage, message); len(recs) != tt.wantErrors {
+				t.Fatalf("records = %v, want %d errors", h.logs.Records(), tt.wantErrors)
+			}
+			if _, logged := h.recordFor("error", opFinishStage); logged != (tt.wantErrors > 0) {
+				t.Fatalf("records = %v, want no other error", h.logs.Records())
+			}
+		})
+	}
+}
+
+func TestAnUnclearedFinishStageIsAnErrorOnlyWhileItsRequestStands(t *testing.T) {
+	tests := []struct {
+		name  string
+		ended bool
+		err   error
+		level string
+		want  string
+	}{
+		{name: "the wait ended", ended: true, err: context.Canceled, level: "info", want: "the request's wait ended before the finish stage's progress was cleared"},
+		{name: "the store broke", err: errors.New("disk I/O error"), level: "error", want: "could not clear the finish stage's progress"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange
+			h := newHarness(t)
+			h.db.finishClearErr = tt.err
+			ctx, cancel := context.WithCancel(context.Background())
+			defer cancel()
+			if tt.ended {
+				cancel()
+			}
+
+			// Act
+			err := h.o.clearFinish(ctx, h.o.log(ctx, theWorkspace), dlog.Context{}, theWorkspace)
+
+			// Assert
+			if !errors.Is(err, tt.err) || len(h.recordsFor(tt.level, opFinishStage, tt.want)) != 1 {
+				t.Fatalf("clearFinish = %v with records %v, want %q at %s", err, h.logs.Records(), tt.want, tt.level)
+			}
+		})
 	}
 }
