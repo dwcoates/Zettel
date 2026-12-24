@@ -254,7 +254,7 @@ func (s *sidecar) turn() {
 func (s *sidecar) untilNext() time.Duration {
 	now := s.now()
 	if s.cursors == nil {
-		return s.nextAttemptAt.Sub(now)
+		return max(s.nextAttemptAt.Sub(now), 0)
 	}
 	if len(s.offered) > 0 || s.holdsMoved {
 		return 0
@@ -286,7 +286,7 @@ func (s *sidecar) untilNext() time.Duration {
 		}
 		sooner(at)
 	}
-	return next.Sub(now)
+	return max(next.Sub(now), 0)
 }
 
 // spaced runs work and answers the instant it may run again at.

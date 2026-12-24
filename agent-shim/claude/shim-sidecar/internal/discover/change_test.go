@@ -255,7 +255,7 @@ func TestAReportedDirectoryThatCannotBeReadIsAnsweredUnread(t *testing.T) {
 		t.Skip("root reads a 0o000 directory, so the refusal this subject needs cannot be staged")
 	}
 	d, base, _, _ := fixture(t, "config-a/projects/proj/sess-1.jsonl")
-	d.Scan()
+	d.NoteScanned(d.Scan())
 	project := filepath.Join(base, "config-a", "projects", "proj")
 	if err := os.WriteFile(filepath.Join(project, "sess-2.jsonl"), nil, 0o644); err != nil {
 		t.Fatalf("writing the new transcript: %v", err)
