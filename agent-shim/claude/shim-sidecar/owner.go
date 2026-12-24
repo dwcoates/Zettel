@@ -630,6 +630,21 @@ func (s *sidecar) applyNotified(taskID, path string) {
 		return
 	}
 	s.commitNotified(bound, taskID, path, run, func() []*storev1.StoreEntry {
+		// A READER THAT JOINED THE SPOOL PAST ITS START holds none of what it said
+		// before, and its terminal may replace a LOST one that carries it.
+		if err := sink.ResumeOutput(w.tailer.Context(), w.tailer.Offset()); err != nil {
+			if !errors.Is(err, fs.ErrNotExist) {
+				level := "debug"
+				if s.newlyUnsaid(taskID, err) {
+					level = "error"
+				}
+				bound.With(logging.Context{Level: level, ActivityID: run}).Log(
+					"the notified run has no terminal yet: what its spool said before this process joined it could not be read; the notification stays pending and is applied again at the spool's next end: {cause}", logging.Values{"cause": err.Error()})
+				return nil
+			}
+			bound.With(logging.Context{ActivityID: run}).LogVerbose(
+				"the notified run's spool is gone, and what it said before this process joined it with it; its terminal states what this process read: {cause}", logging.Values{"cause": err.Error()})
+		}
 		return sink.NotifiedTerminal(taskID, run, s.owners.agentFor(taskID), notice.status, notice.atMs)
 	})
 }

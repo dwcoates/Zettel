@@ -1311,11 +1311,14 @@ func TestANotificationReplacesALostTerminal(t *testing.T) {
 	tests := []struct {
 		name  string
 		until func(t *testing.T, h *harness, spool string)
+		// output is what the terminal says the run printed, empty for a terminal
+		// that must say it was not observed.
+		output string
 	}{
-		{name: "its spool still watched", until: func(*testing.T, *harness, string) {}},
+		{name: "its spool still watched", until: func(*testing.T, *harness, string) {}, output: "partial work\n"},
 		{name: "its spool still watched, by the next process", until: func(t *testing.T, h *harness, spool string) {
 			h.restartKnowing(t, task, run, spool)
-		}},
+		}, output: "partial work\n"},
 		{name: "its spool gone", until: func(t *testing.T, h *harness, spool string) {
 			h.removeSpool(t, spool)
 		}},
@@ -1340,6 +1343,10 @@ func TestANotificationReplacesALostTerminal(t *testing.T) {
 			got := terminalsFor(store.writes, run)
 			if len(got) != 2 || got[1].GetCompleted() == nil {
 				t.Fatalf("terminals = %v, want the LOST one and then the notification's: %s", got, h.logText())
+			}
+			output := got[1].GetCompleted().GetOutput()
+			if output.GetText().GetStdout() != tc.output || (output.GetNotObserved() != nil) != (tc.output == "") {
+				t.Errorf("output = %v, want %q (empty: not observed)", output, tc.output)
 			}
 			if _, pending := h.sc.notified[task]; pending {
 				t.Error("the notification is still pending though its terminal is durable")
@@ -1605,6 +1612,70 @@ func TestANotifiedTerminalTheStoreCanNeverAcceptIsMintedOnce(t *testing.T) {
 			}
 		})
 	}
+}
+
+// TestANotificationWhoseSpoolsPastCannotBeReadIsHeld asserts that a process that
+// joined a spool past its start does not call the run's output unobserved while
+// the spool may still be read, and says so once.
+func TestANotificationWhoseSpoolsPastCannotBeReadIsHeld(t *testing.T) {
+	const task, run = "b1unread", "toolu_unread"
+	// Arrange.
+	store := &fakeStore{}
+	h, spool := lostShellRun(t, store, task, run)
+	h.restartKnowing(t, task, run, spool)
+	if err := os.Chmod(spool, 0); err != nil {
+		t.Fatalf("closing the spool: %v", err)
+	}
+	*h.logs = nil
+
+	// Act.
+	h.sc.ShellConcluded(task, "completed", 1700)
+	h.readAll()
+	h.readAll()
+
+	// Assert.
+	h.requireOnce(t, "notified-terminal", "error")
+	if got := terminalsFor(store.writes, run); len(got) != 1 {
+		t.Fatalf("terminals = %v, want the LOST one alone while the spool cannot be read", got)
+	}
+
+	// THE SPOOL CAN BE READ AGAIN, so its next end writes the terminal whole.
+	if err := os.Chmod(spool, 0o600); err != nil {
+		t.Fatalf("opening the spool: %v", err)
+	}
+	h.readAll()
+	got := terminalsFor(store.writes, run)
+	if len(got) != 2 || got[1].GetCompleted().GetOutput().GetText().GetStdout() != "partial work\n" {
+		t.Errorf("terminals = %v, want the notification's with the spool's output: %s", got, h.logText())
+	}
+}
+
+// TestANotificationWhoseSpoolGoesBeforeItsPastIsReadSaysNotObserved asserts that
+// what a removed spool said before this process joined it is not waited for.
+func TestANotificationWhoseSpoolGoesBeforeItsPastIsReadSaysNotObserved(t *testing.T) {
+	const task, run = "b1gonepast", "toolu_gonepast"
+	// Arrange: a spool the next process joined at its end, then removed.
+	store := &fakeStore{}
+	h, spool := watchedShellRun(t, store, task, run, "partial work\n")
+	h.restartKnowing(t, task, run, spool)
+	if h.sc.watchers[spool] == nil {
+		t.Fatalf("precondition: the next process does not watch the spool: %s", h.logText())
+	}
+	h.sc.ShellConcluded(task, "completed", 1700)
+	if err := os.Remove(spool); err != nil {
+		t.Fatalf("removing the spool: %v", err)
+	}
+
+	// Act: the reader lets a file go at the second look that does not find it.
+	h.readAll()
+	h.readAll()
+
+	// Assert.
+	got := terminalsFor(store.writes, run)
+	if len(got) != 1 || got[0].GetCompleted().GetOutput().GetNotObserved() == nil {
+		t.Fatalf("terminals = %v, want one stating its output not observed: %s", got, h.logText())
+	}
+	h.requireNone(t, "notified-terminal", "error")
 }
 
 func TestCommitInferredTerminalRetiresTheFactOnlyWhenDurable(t *testing.T) {
