@@ -135,23 +135,38 @@ func (s *surfaces) DiscardWorkspace(dir, id string, judgeOnly bool) (DiscardRepo
 // with the minted id ID and forgets its targets, answering the sinks that
 // could not be released.
 func (s *surfaces) releaseWorkspace(id string) ([]error, error) {
+	released, err := s.forgetWorkspace(id)
+	if err != nil {
+		return nil, err
+	}
+	// With no lock held: a close waits for the sink's failed rolls to be
+	// recorded, and that takes the surfaces' mutex (reportRollFailure).
+	var errs []error
+	for _, ws := range released {
+		if err := closeWorkspace(ws); err != nil {
+			errs = append(errs, fmt.Errorf("discard workspace %s's logs: release its open sinks: %w", id, err))
+		}
+	}
+	return errs, nil
+}
+
+// forgetWorkspace drops every sink entry and target remembered for the
+// workspace with the minted id ID, and answers the entries, still open.
+func (s *surfaces) forgetWorkspace(id string) ([]*workspaceSinks, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if s.closed {
 		return nil, errSurfacesClosed
 	}
-	var errs []error
+	var forgotten []*workspaceSinks
 	for key, ws := range s.workspaces {
-		if ws.id != id {
-			continue
-		}
-		delete(s.workspaces, key)
-		if err := closeWorkspace(ws); err != nil {
-			errs = append(errs, fmt.Errorf("discard workspace %s's logs: release its open sinks: %w", id, err))
+		if ws.id == id {
+			delete(s.workspaces, key)
+			forgotten = append(forgotten, ws)
 		}
 	}
 	for _, name := range pairedSinkNames() {
 		delete(s.targets, id+"/"+name)
 	}
-	return errs, nil
+	return forgotten, nil
 }
