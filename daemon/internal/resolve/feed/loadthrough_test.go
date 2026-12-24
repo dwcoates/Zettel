@@ -368,6 +368,35 @@ func TestFindRowTellsAShellThatIsGoneFromOneItCouldNotLookFor(t *testing.T) {
 	}
 }
 
+func TestFindRowTellsASubagentsRowThatIsGoneFromOneItCouldNotLookFor(t *testing.T) {
+	sub := feedid.Feed{Agent: &conversationv1.AgentId{Value: "agent-sub"}}
+	absent := testEncode(feedid.Ref{WS: testWorkspace, Feed: sub, Row: feedid.RowKey{Kind: feedid.KindDetachedShell, ID: "toolu_absent"}})
+	tests := []struct {
+		name     string
+		failWith error
+		want     error
+	}{
+		{name: "the store holds nothing for the subagent", failWith: &storereader.Refusal{Arm: storereader.ArmUnknownAgent}, want: ErrTargetNotFound},
+		{name: "the subagent's pages could not be read", want: ErrHistoryUnavailable},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			// Arrange
+			h := newHarness(t)
+			store := h.mainBook(2, promptsBook(4))
+			store.failFrom, store.failWith = 1, tc.failWith
+
+			// Act
+			err := h.resolver.FindRow(context.Background(), testWorkspace, absent)
+
+			// Assert
+			if !errors.Is(err, tc.want) {
+				t.Fatalf("FindRow = %v, want %v", err, tc.want)
+			}
+		})
+	}
+}
+
 func TestFindRowTellsARowThatIsGoneFromOneItCouldNotLookFor(t *testing.T) {
 	tests := []struct {
 		name    string

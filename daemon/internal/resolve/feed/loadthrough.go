@@ -63,8 +63,13 @@ func (r *resolver) FindRow(ctx context.Context, ws ids.WorkspaceID, row *fronten
 		return fmt.Errorf("%w: %q is a row of workspace %q, not %q", ErrTargetNotFound, row.GetValue(), ref.WS, ws)
 	}
 	held := func(*walk) bool { return r.rowDelivered(ws, ref.Feed, row) }
+	// A SUBAGENT THE STORE HOLDS NOTHING FOR has no page to read the row from.
+	// Waiting for one could be waiting forever, so the row counts as gone.
 	walk := func(book feedid.Feed) error {
 		_, err := r.walkThrough(ctx, ws, book, nil, row, held, func(*frontendv1.FeedPage) error { return nil })
+		if book.Agent != nil && storereader.IsUnknownAgent(err) {
+			return fmt.Errorf("%w: the store holds nothing for agent %q", ErrTargetNotFound, book.Agent.GetValue())
+		}
 		return err
 	}
 	if _, isBook := bookTarget(ref.Feed); isBook {
@@ -76,8 +81,7 @@ func (r *resolver) FindRow(ctx context.Context, ws ids.WorkspaceID, row *fronten
 	}
 	// AN AGENT'S BOOK NAMES THE AGENTS IT STARTED, so the agents are read again
 	// after each one, until every agent known has been walked. One book that
-	// could not be read leaves the row untold rather than gone. An agent the
-	// store holds nothing for has no page to draw the row, now or later.
+	// could not be read leaves the row untold rather than gone.
 	unread, walked := error(nil), map[string]bool{}
 	for {
 		switch {
@@ -90,9 +94,7 @@ func (r *resolver) FindRow(ctx context.Context, ws ids.WorkspaceID, row *fronten
 		if !more {
 			break
 		}
-		if err = walk(book); storereader.IsUnknownAgent(err) {
-			err = ErrTargetNotFound
-		}
+		err = walk(book)
 	}
 	if unread != nil {
 		return unread
