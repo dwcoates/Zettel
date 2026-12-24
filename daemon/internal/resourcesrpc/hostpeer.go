@@ -17,6 +17,7 @@ import (
 	"zettel/daemon/internal/daemonaddr"
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/procmetrics"
+	"zettel/daemon/internal/standdown"
 )
 
 // opHost is the operation of every record of the host client.
@@ -106,7 +107,7 @@ var _ procmetrics.DaemonPeer = (*HostPeer)(nil)
 // daemon answers: the service was told to stop, and no longer wants to know.
 func (h *HostPeer) Processes(ctx context.Context) procmetrics.HostProcesses {
 	resp, err := h.ask(ctx)
-	if err != nil && ctx.Err() != nil {
+	if standdown.CutShort(ctx, err) {
 		h.Log.Debug(opHost, "the ask for the daemon's processes was given up with its caller", dlog.Context{"cause": err.Error()})
 		return procmetrics.HostProcesses{}
 	}
