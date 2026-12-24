@@ -1872,3 +1872,47 @@ func loggedAt(log *dlog.TestLogger, operation string) bool {
 	}
 	return false
 }
+
+// TestSubmissionAcceptedReadsWhatTheClaimReads pins that a key reads accepted
+// exactly when claiming it again would answer it accepted, and that the read
+// changes nothing.
+func TestSubmissionAcceptedReadsWhatTheClaimReads(t *testing.T) {
+	tests := []struct {
+		name    string
+		arrange claimArrangement
+		// close is the close of the claimed turn's row; nil records no row.
+		close *TurnClose
+		want  bool
+	}{
+		{name: "a key never claimed", arrange: arrangeNothing},
+		{name: "a claim the queue never took", arrange: arrangeUnaccepted},
+		{name: "an accepted claim", arrange: arrangeAccepted, want: true},
+		{name: "an unstamped claim whose prompt is held", arrange: arrangeHeldUnstamped, want: true},
+		{name: "an unstamped claim whose turn completed", arrange: arrangeUnaccepted, close: closePtr(CloseCompleted), want: true},
+		{name: "an unstamped claim whose turn was orphaned", arrange: arrangeUnaccepted, close: closePtr(CloseOrphaned)},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			// Arrange
+			s, _ := testStore(t)
+			ws := testWorkspace(t, s)
+			turn := NewTurnID()
+			arrangeClaim(t, s, ws.ID, "key-1", turn, tc.arrange)
+			if tc.close != nil {
+				arrangeTurnRow(t, s, ws.ID, turn, tc.close)
+			}
+			stamped := scalar[int](t, s, `SELECT count(*) FROM idempotency_keys WHERE accepted_at IS NOT NULL`)
+
+			// Act
+			got, err := s.SubmissionAccepted(context.Background(), ws.ID, "key-1")
+
+			// Assert
+			if err != nil || got != tc.want {
+				t.Fatalf("SubmissionAccepted = %v, %v; want %v", got, err, tc.want)
+			}
+			if n := scalar[int](t, s, `SELECT count(*) FROM idempotency_keys WHERE accepted_at IS NOT NULL`); n != stamped {
+				t.Fatalf("%d stamped claims after the read, want the %d before it", n, stamped)
+			}
+		})
+	}
+}

@@ -438,3 +438,40 @@ func TestAReadOnlyHandleDrawsTheWatchersViewsAndStillWritesNothing(t *testing.T)
 		t.Fatal("the read-only handle wrote after declaring the Watcher's views")
 	}
 }
+
+func TestPutServiceRequestNamesTheLatestWorkspace(t *testing.T) {
+	// Arrange
+	s, _ := testStore(t)
+	first, second := testWorkspace(t, s).ID, testWorkspace(t, s).ID
+	if err := s.PutServiceRequest(context.Background(), ServiceCardQuestion, "w1:k1", first); err != nil {
+		t.Fatalf("arrange PutServiceRequest: %v", err)
+	}
+
+	// Act
+	err := s.PutServiceRequest(context.Background(), ServiceCardQuestion, "w1:k1", second)
+
+	// Assert
+	if err != nil {
+		t.Fatalf("PutServiceRequest: %v", err)
+	}
+	got, found, err := s.ServiceRequestWorkspace(context.Background(), ServiceCardQuestion, "w1:k1")
+	if err != nil || !found || got != second {
+		t.Fatalf("ServiceRequestWorkspace = %v, %v, %v; want %s", got, found, err, second)
+	}
+}
+
+func TestPutServiceRequestRefusesAnUnknownWorkspace(t *testing.T) {
+	// Arrange
+	s, _ := testStore(t)
+
+	// Act
+	err := s.PutServiceRequest(context.Background(), ServiceCardQuestion, "w1:k1", "absent")
+
+	// Assert
+	if !errors.Is(err, ErrNotFound) {
+		t.Fatalf("PutServiceRequest = %v, want ErrNotFound", err)
+	}
+	if _, found, err := s.ServiceRequestWorkspace(context.Background(), ServiceCardQuestion, "w1:k1"); err != nil || found {
+		t.Fatalf("the refused record stands: %v, %v", found, err)
+	}
+}

@@ -32,7 +32,9 @@ import (
 //     The Watcher derives the owner's follow from it.
 //   - THE WATCHER'S CREATES (`service_requests`), each request id stored in
 //     the transaction that inserts its workspace, so a repeated request
-//     answers the workspace the first one made.
+//     answers the workspace the first one made. A feed card's question is
+//     recorded there too (ServiceCardIntake, ServiceCardQuestion), so one
+//     send of it reaches one workspace however often it is tried.
 //
 // THE DAEMON READS THE WATCHER'S FILE through a read-only attach of each
 // connection (watcherViews), for what its own views draw: a linked pull
@@ -81,6 +83,17 @@ func backfillPullRequestOwners(ctx context.Context, tx *sql.Tx, log dlog.Logger)
 
 // ServiceWatcher names the Watcher's requests in service_requests.
 const ServiceWatcher = "watcher"
+
+// A FEED CARD'S QUESTION IS HANDED TO ONE WORKSPACE, however often its send is
+// tried (workspace.Verbs.AskAboutCard), and which one is recorded here under
+// the asker and the send's idempotency key.
+const (
+	// ServiceCardIntake names the intake workspace a question made.
+	ServiceCardIntake = "card-intake"
+	// ServiceCardQuestion names the workspace already addressing the card
+	// that a question was sent to.
+	ServiceCardQuestion = "card-question"
+)
 
 // WithWatcherFile names the Watcher service's state file, which every
 // connection attaches read-only as `watcher` once it exists (watcherViews).
@@ -366,4 +379,18 @@ func (s *store) ClaimServiceRequest(ctx context.Context, service, request string
 		return err
 	})
 	return fresh, err
+}
+
+// PutServiceRequest records WS as the workspace SERVICE's request REQUEST is
+// acted on for, in place of any it named before.
+func (s *store) PutServiceRequest(ctx context.Context, service, request string, ws WorkspaceID) error {
+	return s.write(ctx, "daemon.wsm.put_service_request", dlog.Context{"service": service, "request": request, "workspace": string(ws)}, func(ctx context.Context, tx *sql.Tx) error {
+		if err := requireWorkspaceRow(ctx, tx, ws); err != nil {
+			return err
+		}
+		_, err := tx.ExecContext(ctx, `INSERT INTO service_requests (service, request_id, workspace_id, made_at) VALUES (?, ?, ?, ?)
+			ON CONFLICT(service, request_id) DO UPDATE SET workspace_id = excluded.workspace_id, made_at = excluded.made_at`,
+			service, request, ws, sqlrows.Nanos(nowUTC()))
+		return err
+	})
 }

@@ -638,6 +638,10 @@ type DB interface {
 	// key is bound to under turn. It refuses a key not bound to that turn, or
 	// already accepted.
 	AcceptIdempotencyKey(ctx context.Context, id WorkspaceID, key string, turn TurnID) error
+	// SubmissionAccepted reports whether the submission a key names was
+	// accepted, by its stamp or by the evidence ClaimIdempotencyKey reads. It
+	// binds and stamps nothing.
+	SubmissionAccepted(ctx context.Context, id WorkspaceID, key string) (bool, error)
 
 	// CloseOrphans closes every turn without a terminal in one transaction and
 	// reports what it closed.
@@ -1335,6 +1339,9 @@ type DB interface {
 	// ClaimServiceRequest records a service's request as acted on for a
 	// workspace, answering whether this was its first claim.
 	ClaimServiceRequest(ctx context.Context, service, request string, ws WorkspaceID) (bool, error)
+	// PutServiceRequest records the workspace a service's request is acted on
+	// for, in place of any it named before.
+	PutServiceRequest(ctx context.Context, service, request string, ws WorkspaceID) error
 	// SetWorkspaceSlackOrigin records the Slack thread a workspace was
 	// created for, once (slackorigin.go).
 	SetWorkspaceSlackOrigin(ctx context.Context, id WorkspaceID, url string) error

@@ -495,7 +495,7 @@ func (s *store) ClaimIdempotencyKey(ctx context.Context, id WorkspaceID, key str
 // acceptanceEvidence names the durable record proving the queue accepted the
 // submission bound to turn, read in the claim's transaction; empty when there
 // is none. See ClaimIdempotencyKey for what counts.
-func acceptanceEvidence(ctx context.Context, tx *sql.Tx, id WorkspaceID, turn TurnID) (string, error) {
+func acceptanceEvidence(ctx context.Context, tx rowQuerier, id WorkspaceID, turn TurnID) (string, error) {
 	var held int
 	if err := tx.QueryRowContext(ctx,
 		`SELECT count(*) FROM held_prompts WHERE turn_id = ? AND workspace_id = ?`, turn, id).Scan(&held); err != nil {
@@ -569,6 +569,37 @@ func (s *store) AcceptIdempotencyKey(ctx context.Context, id WorkspaceID, key st
 	}
 	s.log.Debug(op, "the idempotency claim is accepted", fields)
 	return nil
+}
+
+// SubmissionAccepted reports whether the submission KEY names on ID was
+// accepted: its claim is stamped, or the evidence ClaimIdempotencyKey reads
+// proves the queue took it. A key never claimed was never accepted. It binds
+// and stamps nothing.
+func (s *store) SubmissionAccepted(ctx context.Context, id WorkspaceID, key string) (bool, error) {
+	accepted := false
+	err := s.read(ctx, "daemon.wsm.submission_accepted", dlog.Context{"workspace": string(id), "idempotency_key": key}, func(ctx context.Context) error {
+		var (
+			claimed TurnID
+			at      sql.NullInt64
+		)
+		err := s.q(ctx).QueryRowContext(ctx,
+			`SELECT turn_id, accepted_at FROM idempotency_keys WHERE workspace_id = ? AND idempotency_key = ?`, id, key).Scan(&claimed, &at)
+		if errors.Is(err, sql.ErrNoRows) {
+			accepted = false
+			return nil
+		}
+		if err != nil {
+			return err
+		}
+		if at.Valid {
+			accepted = true
+			return nil
+		}
+		evidence, err := acceptanceEvidence(ctx, s.q(ctx), id, claimed)
+		accepted = evidence != ""
+		return err
+	})
+	return accepted, err
 }
 
 // CloseOrphans closes every turn without a terminal in ONE transaction and
