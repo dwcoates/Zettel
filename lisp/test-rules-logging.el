@@ -266,15 +266,15 @@ Each result is `(RELATIVE-FILE OWNER FORM)'."
     ("elisp-build.el" zettel-workspace-elisp-reload-handle
      "zettel: elisp reload REFUSED -- the deploy is for %s, this Emacs runs %s"
      "tells the user a deploy's reload was refused because it names another checkout")
-    ("elisp-build.el" zettel-workspace--elisp-reload-report-heartbeat
-     "zettel: elisp reload left required timers unarmed: %s"
-     "tells the user the reload left the editor's heartbeat broken")
     ("elisp-build.el" zettel-workspace--elisp-reload-compiled
      "zettel: the elisp could not be compiled, so it runs from source: %s"
      "tells the user the editor runs interpreted code and why")
     ("elisp-build.el" zettel-workspace--elisp-reload-items
      "zettel: %s.el did not compile, so it runs from source"
      "tells the user which module runs interpreted")
+    ("elisp-build.el" zettel-workspace--elisp-reload-report-heartbeat
+     "zettel: elisp reload left required timers unarmed: %s"
+     "tells the user the reload left the editor's heartbeat broken")
     ("elisp-build.el" zettel-workspace--elisp-source-plan
      "zettel: elisp reload FAILED -- %s names no module"
      "tells the user the reload loaded nothing and why")

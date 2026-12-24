@@ -185,8 +185,8 @@ what reads a file, whatever file the test is in."
      "the same temporary directory and data file")
     ("test-threads.el" zettel-workspace-test-threads-the-launch-file-opens-chats-and-closes
      "visits a copy of the launch data file; `symbol-file' only finds the directory it ships in")
-    ("test-elisp-cache.el" zettel-workspace-test-ec-vector-per-file-hashing
-     "hashes a module tree the test writes into a temporary directory")
+    ("test-elisp-cache.el" nil
+     "hashes and compiles module trees the tests write into temporary directories")
     ("test-integration-link.el" zettel-workspace-itest-link-reload-elisp-for-this-root-loads-the-set
      "loads a module tree the test writes into a temporary root")
     ("test-test-helpers.el" zettel-workspace-test-helpers-file-forms-reads-every-top-level-form
