@@ -4,6 +4,8 @@ import (
 	"context"
 	"errors"
 	"path/filepath"
+	"slices"
+	"sync"
 	"testing"
 	"time"
 
@@ -535,5 +537,176 @@ func TestCloseKeepsALeaseHandedOffUntilItIsTakenBack(t *testing.T) {
 				t.Fatalf("Lease after the close = (held %v, %v), want held %v", held, err, tt.wantHeld)
 			}
 		})
+	}
+}
+
+func TestReleaseStrandedHold(t *testing.T) {
+	const self, elder = InstanceID("self"), InstanceID("elder")
+	tests := []struct {
+		name     string
+		holder   LeaseHolder
+		servedBy InstanceID
+		unserved bool
+		own      bool
+		released bool
+		stands   string
+	}{
+		{name: "one left on a workspace this daemon serves", holder: HolderRestart, servedBy: self, released: true},
+		{name: "one left on a workspace nobody serves, asked for", holder: HolderRestart, unserved: true, released: true},
+		{name: "one left on a workspace nobody serves", holder: HolderRestart, stands: "this daemon does not serve the workspace"},
+		{name: "one on a workspace another daemon serves", holder: HolderRestart, servedBy: elder, unserved: true, stands: "this daemon does not serve the workspace"},
+		{name: "one this daemon took", holder: HolderRestart, servedBy: self, own: true, stands: "this daemon took it"},
+		{name: "a merge's", holder: HolderMerge, servedBy: self, stands: "it is not a restart hold"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange
+			ctx := context.Background()
+			previous, current, ws, log := twoProcesses(t)
+			taker := previous
+			if tt.own {
+				taker = current
+			}
+			if tt.servedBy != "" {
+				if err := current.ClaimServing(ctx, ws.ID, tt.servedBy); err != nil {
+					t.Fatalf("ClaimServing: %v", err)
+				}
+			}
+			lease, err := taker.AcquireLease(ctx, ws.ID, tt.holder, PolicyHold)
+			if err != nil {
+				t.Fatalf("AcquireLease: %v", err)
+			}
+
+			// Act
+			released, err := current.ReleaseStrandedHold(ctx, lease.ID, self, tt.unserved)
+
+			// Assert
+			if err != nil || released != tt.released {
+				t.Fatalf("ReleaseStrandedHold = %v, %v; want %v", released, err, tt.released)
+			}
+			if _, held, err := current.Lease(ctx, ws.ID); err != nil || held == tt.released {
+				t.Fatalf("held = %v (%v) after released = %v", held, err, released)
+			}
+			if tt.released {
+				return
+			}
+			rec, found := dlog.FindRecord(log.Records(), dlog.RecordQuery{Operation: "daemon.wsm.release_stranded_hold", Level: dlog.LevelDebug,
+				Message: "the hold is not one a former owner left on a workspace this daemon serves; nothing was released"})
+			if !found || rec.Context["because"] != tt.stands {
+				t.Fatalf("record = %+v (%v), want why the hold stands: %q", rec, found, tt.stands)
+			}
+		})
+	}
+}
+
+func TestReleaseStrandedHoldAnswersFalseForOneAlreadyReleased(t *testing.T) {
+	// Arrange
+	s, _ := testStore(t)
+
+	// Act
+	released, err := s.ReleaseStrandedHold(context.Background(), "gone", "self", true)
+
+	// Assert
+	if released || err != nil {
+		t.Fatalf("ReleaseStrandedHold = %v, %v; want false and no failure", released, err)
+	}
+}
+
+func TestReleaseStrandedHoldFailures(t *testing.T) {
+	tests := []struct {
+		name     string
+		instance InstanceID
+		arrange  func(t *testing.T, s *store, lease LeaseID)
+	}{
+		{name: "no instance is refused", arrange: func(*testing.T, *store, LeaseID) {}},
+		{name: "an undeclared stored holder", instance: "self", arrange: func(t *testing.T, s *store, lease LeaseID) {
+			corrupt(t, s, `UPDATE leases SET holder = 99 WHERE id = ?`, lease)
+		}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange
+			previous, current, ws, log := twoProcesses(t)
+			lease, err := previous.AcquireLease(context.Background(), ws.ID, HolderRestart, PolicyHold)
+			if err != nil {
+				t.Fatalf("AcquireLease: %v", err)
+			}
+			tt.arrange(t, current, lease.ID)
+
+			// Act
+			released, err := current.ReleaseStrandedHold(context.Background(), lease.ID, tt.instance, true)
+
+			// Assert
+			if err == nil || released {
+				t.Fatalf("ReleaseStrandedHold = %v, %v; want a failure releasing nothing", released, err)
+			}
+			if !loggedOperation(log, "daemon.wsm.release_stranded_hold", "error") {
+				t.Fatalf("the failure was not logged at error: %v", log.Records())
+			}
+		})
+	}
+}
+
+// A refused acquisition leaves nothing owned, and never disowns a lease this
+// handle already holds under the same identity.
+func TestARefusedAcquisitionLeavesOwnershipAsItWas(t *testing.T) {
+	// Arrange
+	ctx := context.Background()
+	s, _ := testStore(t)
+	ws := testWorkspace(t, s)
+	if _, err := s.AcquireLeaseAs(ctx, ws.ID, "first", HolderRestart, PolicyHold); err != nil {
+		t.Fatalf("AcquireLeaseAs: %v", err)
+	}
+
+	// Act
+	_, againErr := s.AcquireLeaseAs(ctx, ws.ID, "first", HolderRestart, PolicyHold)
+	_, secondErr := s.AcquireLeaseAs(ctx, ws.ID, "second", HolderRestart, PolicyHold)
+
+	// Assert
+	if againErr == nil || secondErr == nil {
+		t.Fatalf("acquisitions = %v, %v; want both refused", againErr, secondErr)
+	}
+	if !s.owns("first") || s.owns("second") {
+		t.Fatalf("owns first = %v, second = %v; want only the first", s.owns("first"), s.owns("second"))
+	}
+}
+
+// observedContext calls SEEN whenever the work it is handed to looks at its end.
+type observedContext struct {
+	context.Context
+	seen func()
+}
+
+func (c observedContext) Done() <-chan struct{} {
+	c.seen()
+	return c.Context.Done()
+}
+
+// A lease is this handle's before its row is written, so no other reader of the
+// row ever finds it owned by nobody.
+func TestAnAcquisitionOwnsItsLeaseBeforeItWritesIt(t *testing.T) {
+	// Arrange
+	s, _ := testStore(t)
+	ws := testWorkspace(t, s)
+	var owned []bool
+	var mu sync.Mutex
+	ctx := observedContext{Context: context.Background(), seen: func() {
+		mine := s.owns("lease")
+		mu.Lock()
+		defer mu.Unlock()
+		owned = append(owned, mine)
+	}}
+
+	// Act
+	_, err := s.AcquireLeaseAs(ctx, ws.ID, "lease", HolderRestart, PolicyHold)
+
+	// Assert
+	if err != nil {
+		t.Fatalf("AcquireLeaseAs: %v", err)
+	}
+	mu.Lock()
+	defer mu.Unlock()
+	if len(owned) == 0 || slices.Contains(owned, false) {
+		t.Fatalf("owned during the write = %v, want it owned from the first step", owned)
 	}
 }
