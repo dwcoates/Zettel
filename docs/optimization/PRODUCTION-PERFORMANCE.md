@@ -70,6 +70,21 @@ Latencies are p50 and p95 over 14 days unless stated.
 Deploys and the handover belong to `deploy-optimization`. `perf-merge-and-tools`
 reads what it did and does not repeat it.
 
+### Checked for gaps on 2026-12-24
+
+Every daemon call was ranked by the time it took over a day and over the 13 days
+before.
+
+- **Slow by design, left alone**: `SetWorkspaceModel` (over 10 s at the median)
+  compacts the conversation before it changes the model. `SetEffort` (2.8 s at the
+  median that day, under 1 ms on the days before) waits for the running turn to end
+  or for a new workspace's session to start. That day it was mostly agents creating
+  workspaces.
+- **Given an owner**: `AdoptHostWorkspace`, 0.54 s and 2.4 s, to `perf-switching`;
+  `FinishWorkspace`, 0.07 s and 0.62 s, and 0.21 s and 1.9 s on the busy day, to
+  `perf-workspace-open`; `UpdateMergeQueue`, 0.35 s and 0.91 s, to
+  `perf-merge-and-tools`.
+
 ## The teams
 
 A lead per team, each long-lived. Slow paths that cross systems (1, 2 and 4) have
