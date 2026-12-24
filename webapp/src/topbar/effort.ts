@@ -52,6 +52,11 @@ export const SELECTED_EFFORT_ATTRIBUTE = "data-effort";
 export const SET_EFFORT_CAUSES = {
   noSession: () => "this workspace has no session to set an effort on",
   notSupported: () => "the session's model does not accept that effort level",
+  capabilitiesUnknown: (value: { model?: string }) =>
+    value.model === undefined
+      ? "this workspace's model is not recorded yet, so its effort levels are not known; try again once its session has started"
+      : `no session has stated which effort levels ${value.model} accepts yet`,
+  coldGate: () => "this workspace is parked at its cold gate; answer the gate first",
   vendorRefused: (value: { detail: string }) => `the vendor refused: ${value.detail}`,
 } as unknown as SentenceTable;
 
