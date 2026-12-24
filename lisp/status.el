@@ -26,6 +26,7 @@
 (declare-function zettel-workspace-name-glyph-height "core" (glyph &optional frame))
 (declare-function zettel-workspace--register-timer "core")
 (declare-function zettel-workspace--ws-add-activated-hook "workspace")
+(declare-function zettel-workspace--ws-add-names-changed-hook "workspace")
 (declare-function zettel-workspace--ws-after-system-load "workspace")
 (declare-function zettel-workspace--ws-ref-id-table "workspace")
 (declare-function zettel-workspace--ws-current-log-name "workspace")
@@ -72,10 +73,18 @@ This logging-boundary helper emits no record because doing so would recurse."
   :type '(repeat string)
   :group 'zettel-workspace)
 
+(defun zettel-workspace--tab-format-set (symbol value)
+  "Set SYMBOL, a format the tabs are drawn with, to VALUE and redraw the bar.
+The `:set' of both formats below.  Their first definition draws nothing."
+  (set-default symbol value)
+  (zettel-workspace--force-tab-bar-redraw))
+
 (defcustom zettel-workspace-tab-bracket-format "[%s]"
   "Format string for tab bracket labels.
 %s is replaced with the tab index number."
   :type 'string
+  :initialize #'custom-initialize-default
+  :set #'zettel-workspace--tab-format-set
   :group 'zettel-workspace)
 
 (defcustom zettel-workspace-tab-name-padding " %s "
@@ -87,6 +96,8 @@ fill drawn after the name.  Any LEADING whitespace is stripped by
 name itself, so the gap is exactly one space whatever this format and the
 badge run do (owner ruling, 2026-09-13)."
   :type 'string
+  :initialize #'custom-initialize-default
+  :set #'zettel-workspace--tab-format-set
   :group 'zettel-workspace)
 
 ;; There is no `zettel-workspace-done-idle-delay' any more, and no :done->:idle
@@ -101,101 +112,83 @@ badge run do (owner ruling, 2026-09-13)."
 ;; It was already vestigial for the tab: the tab reads the SSM-pushed
 ;; render state, while the decay mutated only the local `:agent-state'.
 
-;; !!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!
-;; !! DO NOT REMOVE `zettel-workspace--tabline-space-toggle' OR ITS USAGE   !!
-;; !! IN `zettel-workspace--tabline',                                !!
-;; !! `zettel-workspace--force-tab-bar-redraw', AND                         !!
-;; !! `zettel-workspace--status-dwell-tick'.                            !!
-;; !!                                                                  !!
-;; !! The tab-bar will NOT repaint unless the string it displays       !!
-;; !! actually changes between ticks.  Toggling the cache-buster       !!
-;; !! suffix (`zettel-workspace--tabline-cache-buster') on every poll       !!
-;; !! cycle forces the tab-bar to detect a "new" string and            !!
-;; !! re-render, giving us real-time visual updates.  Without this,    !!
-;; !! state-color changes (thinking → done, etc.) are invisible        !!
-;; !! until the user manually triggers a redisplay.                    !!
-;; !!                                                                  !!
-;; !! The suffix MUST be zero-width and non-visible: it used to be a   !!
-;; !! plain trailing space, and that one-column width tick could push  !!
-;; !! the tabline across a row-wrap threshold, changing the tab-bar    !!
-;; !! height and (on macOS) resizing the NSWindow every second — the   !!
-;; !! trigger edge of the redisplay livelock described in              !!
-;; !! `zettel-workspace-workspace-tabline-formatted'.  The cache only       !!
-;; !! compares string CONTENTS (`equal' ignores text properties), so   !!
-;; !! an `invisible'-propertized space busts it without any visible    !!
-;; !! or width effect.                                                 !!
-;; !!                                                                  !!
-;; !! The toggle is read on TWO rendering paths:                       !!
-;; !!  - `zettel-workspace--tabline', the tabs as one line of text.      !!
-;; !!  - `zettel-workspace-workspace-tabline-formatted' /                   !!
-;; !!    `zettel-workspace-current-workspace-name-segment', installed in    !!
-;; !!    `tab-bar-format' below and therefore driving the visible      !!
-;; !!    tab-bar.                                                      !!
-;; !!                                                                  !!
-;; !! Just flipping the toggle is NOT enough — Emacs's tab-bar caches  !!
-;; !! the format result and will keep painting the cached value until  !!
-;; !! something forces a re-read.  `zettel-workspace--force-tab-bar-redraw' !!
-;; !! flips the toggle AND drives `tab-bar-tabs-set' /                 !!
-;; !! `force-mode-line-update' so                                     !!
-;; !! the alternating string actually reaches the display.  The 1Hz   !!
-;; !! `zettel-workspace--status-dwell-tick' timer calls            !!
-;; !! `--force-tab-bar-redraw' every tick.                              !!
-;; !!                                                                  !!
-;; !! This has been accidentally removed multiple times.  DO NOT       !!
-;; !! remove it again.  It is NOT dead code.  It is NOT cosmetic.     !!
-;; !!                                                                  !!
-;; !! It is, however, no longer the mechanism that makes an ARM        !!
-;; !! CHANGE reach the pixels.  The toggle changes the string on a     !!
-;; !! clock; `zettel-workspace--tabline-render-key' (below) changes it the   !!
-;; !! moment the rendered rows differ in ANY way, faces included, and  !!
-;; !! `zettel-workspace-status-repaint-on-roster-push' schedules the         !!
-;; !! redisplay that draws it.  Measured before the key existed: with  !!
-;; !! one gated turn in flight the bar painted the PREVIOUS arm until  !!
-;; !! the next tick, because the two strings compared `equal'.         !!
-;; !!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!
-(defvar zettel-workspace--tabline-space-toggle nil
-  "Non-nil means append the zero-width cache-buster to the tabline string.
-Flipped on every repaint by `zettel-workspace--force-tab-bar-redraw'
-\(via `zettel-workspace--force-tab-bar-redraw').  Read (through
-`zettel-workspace--tabline-cache-buster') by `zettel-workspace--tabline'
-AND by `zettel-workspace-workspace-tabline-formatted' /
-`zettel-workspace-current-workspace-name-segment' (the functions installed
-into `tab-bar-format') so both rendering paths produce an alternating
-string that forces the tab-bar to repaint.  DO NOT REMOVE — see
-comment above.")
+;; --- What makes the tab bar repaint --------------------------------------
+;;
+;; NO CLOCK REPAINTS THE BAR.  Nothing it draws changes with time alone: it
+;; shows no clock, no elapsed time and no spinner, and the attention blink
+;; and the switch flash are one-shot steps that each ask for their own
+;; redraw.  Until 2026-12-24 a timer repainted it every two seconds, which
+;; hid every change nobody had announced.  Two things replace it, and BOTH
+;; are load-bearing:
+;;
+;;  1. EVERY WRITER OF WHAT THE BAR DRAWS ASKS FOR THE REDRAW, at the write
+;;     (`zettel-workspace--force-tab-bar-redraw').  The roster's rows and tab
+;;     order (roster.el), a workspace's entry, ref and tombstone
+;;     (workspace.el), the set of perspectives and the current one
+;;     (`zettel-workspace--redraw-tab-bar-on-tabs-changed'), the marker and
+;;     the flash (this file), the panels
+;;     (`zettel-workspace--repaint-tab-on-panel-change'), the two formats
+;;     (`zettel-workspace--tab-format-set'), this file's own load
+;;     (`zettel-workspace--install-fixed-height-tab-bar') and the end of a
+;;     reload of the elisp (`zettel-workspace--elisp-reload-finish'), which
+;;     may replace only a helper the bar uses.  A NEW THING
+;;     THE BAR DRAWS NEEDS A REDRAW AT ITS WRITER: without one the change
+;;     stays off the screen until something else redraws the bar.  Windows,
+;;     frame sizes and faces need none: Emacs redraws for those by itself.
+;;     AN ASK MADE BY A WINDOW CHANGE FUNCTION DURING REDISPLAY DOES NOTHING
+;;     (`window-configuration-change-hook' and its kind): that redisplay has
+;;     built the bar by then, and it drops the mark as it ends, so the next
+;;     one does not draw the bar either (seen in Emacs 30.2, 2026-12-24).
+;;     The bar it built already shows the windows as they now are; a writer
+;;     of anything else must ask from outside such a function.
+;;
+;;  2. THE STRING CHANGES WHENEVER THE PAINT DOES.  Emacs's C redisplay
+;;     keeps the last items vector it built and compares the next one with
+;;     `Fequal' (src/xdisp.c, `update_tab_bar'; src/keyboard.c,
+;;     `tab_bar_items'), which ignores text properties.  Items that compare
+;;     equal are not merely left alone, the OLD ones are drawn, so a render
+;;     whose only change is a FACE (every status change) would never reach
+;;     the pixels.  Two zero-width runs prevent that:
+;;     `zettel-workspace--tabline-render-key', which advances exactly when
+;;     the row differs in any way, faces included, and
+;;     `zettel-workspace--tabline-cache-buster', which advances with every
+;;     redraw asked for, so another item of `tab-bar-format' whose face alone
+;;     changed is drawn too.
+;;
+;; BOTH RUNS MUST STAY `invisible'.  The cache-buster was once a plain
+;; trailing space, and that one column could push the tabline across a
+;; row-wrap threshold, changing the tab-bar height and (on macOS) resizing
+;; the NSWindow: the trigger edge of the redisplay livelock described in
+;; `zettel-workspace-workspace-tabline-formatted'.
+;;
+;; Neither run is dead code or cosmetic, and both have been removed by
+;; accident before.  test-status.el, test-roster.el and test-workspace.el
+;; hold the tests that fail when a change no longer reaches the bar.
+
+(defvar zettel-workspace--tab-bar-redraws 0
+  "How many redraws of the tab bar have been asked for.
+Advanced by `zettel-workspace--force-tab-bar-redraw' alone and drawn, unseen,
+by `zettel-workspace--tabline-cache-buster'.  A COUNT, not a flag that flips:
+several writers ask within one command, before any redisplay, and two flips
+would leave the string as it was.")
 
 (defun zettel-workspace--tabline-cache-buster ()
-  "Return the toggled zero-width suffix that defeats the tab-bar string cache.
-Returns an `invisible'-propertized single space when
-`zettel-workspace--tabline-space-toggle' is non-nil, else the empty string.
-The tab-bar's repaint gate compares string contents (`equal' ignores
-text properties), so the suffix must alternate the string's characters
-between ticks — but it must never change the rendered width, because a
-width tick can move the tabline across a row-wrap threshold and set
-off the tab-bar-height/frame-resize oscillation that livelocks
-redisplay (see `zettel-workspace-workspace-tabline-formatted').  DO NOT
-replace this with a bare \" \" — see the block comment above
-`zettel-workspace--tabline-space-toggle'."
-  (if zettel-workspace--tabline-space-toggle
-      (propertize " " 'invisible t)
-    ""))
+  "Return the zero-width run that differs after every redraw asked for.
+The tab bar's repaint gate compares string contents (`equal' ignores text
+properties), so the run is `zettel-workspace--tab-bar-redraws' as digits,
+and it is `invisible' because a change in the rendered width can move the
+tabline across a row-wrap threshold and set off the
+tab-bar-height/frame-resize oscillation that livelocks redisplay (see
+`zettel-workspace-workspace-tabline-formatted').  See the comment above
+`zettel-workspace--tab-bar-redraws' before changing it."
+  (propertize (number-to-string zettel-workspace--tab-bar-redraws) 'invisible t))
 
 ;; --- Render identity: the structural repaint key -------------------------
 ;;
-;; The toggle above changes the string on a CLOCK.  That is not enough: the
-;; tab bar is repainted by Emacs's C redisplay, which keeps the last items
-;; vector it built and compares the next one with `Fequal' (src/xdisp.c,
-;; `update_tab_bar'; src/keyboard.c, `tab_bar_items').  `equal' ignores text
-;; properties, so a render whose only change is a FACE — every arm change —
-;; is the same item to that comparison, and nothing is repainted until the
-;; clock happens to tick.  Between a roster push and that tick the bar
-;; paints the arm the workspace had BEFORE the push.
-;;
-;; The repaint key below closes that gap structurally: every render carries
-;; an invisible generation number that advances exactly when the rendered
-;; string changes INCLUDING its properties.  Two renders that would paint
-;; differently therefore never compare `equal', on any Emacs, on any
-;; schedule, and the repaint follows the render instead of the clock.
+;; Every render carries an invisible generation number that advances exactly
+;; when the rendered string changes INCLUDING its properties.  Two renders
+;; that would paint differently therefore never compare `equal', on any
+;; Emacs, on any schedule.
 
 (defvar zettel-workspace--tabline-render-identities (make-hash-table :test 'eq)
   "Frame -> (GENERATION . RENDERED) for the last tab-bar render on that frame.
@@ -213,7 +206,7 @@ as an `invisible'-propertized decimal string.  Appended to the visible
 formatter's output so the tab bar's C-side items cache, which compares
 with plain `equal', sees a DIFFERENT string whenever the paint differs
 and the SAME string when it does not.  Zero rendered width, like the
-clock-driven cache-buster, for the same row-wrap reason."
+cache-buster, for the same row-wrap reason."
   (let* ((frame (or frame (selected-frame)))
          (last (gethash frame zettel-workspace--tabline-render-identities))
          (generation
@@ -1697,19 +1690,6 @@ flight restarts the schedule on WS."
    #'zettel-workspace-status--set-switch-flash ws)
   ws)
 
-(defun zettel-workspace-status-repaint-on-roster-push (_roster)
-  "Repaint the tab bar because a roster push just changed what it draws.
-Registered on `zettel-workspace-roster-update-functions'.  The roster is the
-tab bar's one source, so the push IS the paint event: this schedules the
-redisplay that reads the freshly applied roster, instead of leaving the
-bar to the dwell heartbeat's next tick and painting the previous arm
-until then.  The render key (`zettel-workspace--tabline-render-key') is what
-makes that redisplay actually reach the pixels when only a face changed."
-  (zettel-workspace--force-tab-bar-redraw))
-
-(add-hook 'zettel-workspace-roster-update-functions
-          #'zettel-workspace-status-repaint-on-roster-push)
-
 (defun zettel-workspace--tab-spec (state selected)
   "Return the appearance spec (plist) for STATE with SELECTED flag.
 Falls back to `zettel-workspace--tab-default' when STATE has no palette entry.
@@ -1865,32 +1845,29 @@ session.")
 Every one is defined by `zettel-workspace-defface', so a load re-specs it.")
 
 (defun zettel-workspace--force-tab-bar-redraw ()
-  "Force the tab-bar to repaint NOW, bypassing its string-equality cache.
-Tab-bar rendering caches by string equality, and `equal' on propertized
-strings ignores text properties — so a change that only differs in face
-\(e.g. a state color going from red to green\) won't trigger a repaint via
-`force-mode-line-update' alone.  This helper flips the load-bearing
-`zettel-workspace--tabline-space-toggle' so the next tabline render appends
-a different cache-buster suffix (`zettel-workspace--tabline-cache-buster')
-and produces a different string, then drives the tab-bar update
-primitive that invalidates the tab data plus the ordinary mode-line
-redisplay path.  It deliberately does NOT call
+  "Have the next redisplay draw the tab bar anew, whatever changed in it.
+Every writer of what the bar draws calls this at its write (see the comment
+above `zettel-workspace--tab-bar-redraws').  Emacs redraws the bar only when
+the mode lines are marked for update AND the bar's items differ under
+`equal', which ignores faces, so this advances the count the
+zero-width cache-buster draws (`zettel-workspace--tabline-cache-buster') and
+marks every mode line.  Nothing is drawn here: calls made before the next
+redisplay cost one redraw between them, so a writer asks without checking
+who else has.  It deliberately does NOT call
 `tab-bar--update-tab-bar-lines': Emacs 30.2 defines that private
 recalculation as a one-line policy when `tab-bar-show' is t, so calling
-it would destroy Zettel's fixed two-line frame parameter and its
-future-frame default.  See the block comment above the toggle's defvar
-for the cache-buster rationale."
+it would destroy Zettel's fixed row count, this frame's and
+future frames' alike."
   (let* ((frame (selected-frame))
-         (prior-toggle zettel-workspace--tabline-space-toggle)
+         (prior-redraws zettel-workspace--tab-bar-redraws)
          (tabs-set-available (fboundp 'tab-bar-tabs-set)))
-    (setq zettel-workspace--tabline-space-toggle
-          (not zettel-workspace--tabline-space-toggle))
+    (setq zettel-workspace--tab-bar-redraws (1+ prior-redraws))
     (when tabs-set-available
       (tab-bar-tabs-set (tab-bar-tabs)))
     (force-mode-line-update t)
-    ;; This runs on the 1Hz status timer.  Record changed redraw
-    ;; prerequisites, plus one sample per second during a bounded capture,
-    ;; rather than writing an unconditional heartbeat.
+    ;; This runs at every write of what the bar draws.  Record changed
+    ;; redraw prerequisites, plus one sample per second during a bounded
+    ;; capture, rather than every call.
     (let ((signature
            (list (frame-parameter frame 'tab-bar-lines)
                  (frame-parameter frame 'tab-bar-lines-keep-state)
@@ -1902,7 +1879,7 @@ for the cache-buster rationale."
          (zettel-workspace--status-log-scope
           "frame-wide redraw can run before workspace activation")
          "tabbar-redraw: frame={frame} prior-toggle={prior_toggle} toggle={toggle} tabs-set-available={tabs_set_available} tab-bar-lines={tab_bar_lines} keep-state={keep_state} tab-bar-mode={tab_bar_mode} tab-bar-show={tab_bar_show} auto-resize={auto_resize} auto-width={auto_width} format={format}"
-         :frame (prin1-to-string frame) :prior_toggle (prin1-to-string prior-toggle) :toggle (prin1-to-string zettel-workspace--tabline-space-toggle)
+         :frame (prin1-to-string frame) :prior_toggle prior-redraws :toggle zettel-workspace--tab-bar-redraws
          :tabs_set_available (prin1-to-string tabs-set-available) :tab_bar_lines (prin1-to-string (frame-parameter frame 'tab-bar-lines))
          :keep_state (prin1-to-string (frame-parameter frame 'tab-bar-lines-keep-state))
          :tab_bar_mode (prin1-to-string tab-bar-mode) :tab_bar_show (prin1-to-string tab-bar-show) :auto_resize (prin1-to-string auto-resize-tab-bars) :auto_width (prin1-to-string tab-bar-auto-width)
@@ -2055,7 +2032,7 @@ the ordinary case and the tab is name and bracket alone."
     (when parts
       (string-join parts " "))))
 
-;;; The tab-bar repaint heartbeat
+;;; The tab's background extent
 ;;
 ;; THERE IS NO READY-VIEW FADE ANY MORE.  A `:ready' workspace used to
 ;; paint its whole tab green until the user had stood in it for a couple
@@ -2066,17 +2043,6 @@ the ordinary case and the tab is name and bracket alone."
 ;; panels-OPEN workspace draw partial, which is the one thing the rule
 ;; forbids, so the latch, its dwell clock, its state-transition clear and
 ;; its fade-delay knob are all gone.
-;;
-;; What survives is the heartbeat they rode on, because the tab bar needs
-;; something to repaint it on a clock (see
-;; `zettel-workspace--force-tab-bar-redraw').  It polls nothing and writes no
-;; state.
-
-(defconst zettel-workspace--tab-repaint-interval-seconds 2.0
-  "Seconds between tab-bar repaint heartbeats.
-Inherited unchanged from the ready-view fade delay this heartbeat used to
-pace, so the repaint cadence is exactly what it has always been.")
-
 
 (defvar zettel-workspace--tab-background-modes (make-hash-table :test 'equal)
   "Workspace -> the tab background mode (`:full' or `:partial') last drawn.
@@ -2526,8 +2492,8 @@ listed as inactive."
                               :current current-name :states (prin1-to-string states))
     (concat
      (mapconcat #'identity entries " ")
-     ;; Cache-buster toggle — DO NOT REMOVE.  See the block comment
-     ;; above `zettel-workspace--tabline-space-toggle' for why this exists.
+     ;; The cache-buster: DO NOT REMOVE.  See the comment above
+     ;; `zettel-workspace--tab-bar-redraws' for why this exists.
      (zettel-workspace--tabline-cache-buster))))
 
 ;; --- Visible tab-bar installation -----------------------------------------
@@ -2536,9 +2502,8 @@ listed as inactive."
 ;; the visible tab-bar.  They live here (next to `zettel-workspace--tabline-*'
 ;; entries that they call) rather than in the user-config layer so the
 ;; package ships with its own working tab-bar, and so the package's
-;; workspace-merge reload picks up changes to them.  See the block comment
-;; above `zettel-workspace--tabline-space-toggle' for the alternating-space hack
-;; rationale.
+;; workspace-merge reload picks up changes to them.  The comment above
+;; `zettel-workspace--tab-bar-redraws' says what makes the bar repaint.
 
 (defun zettel-workspace--pad-tabline-row (row width)
   "Blank-pad an EMPTY ROW out to WIDTH columns of spaces.
@@ -2645,8 +2610,9 @@ Appends two zero-width runs: the render key
 exactly when the row changes in any way including its faces, so a
 face-only transition (e.g. :thinking -> :done) is a different string
 to the tab bar's `equal'-keyed items cache and is repainted at the very
-next redisplay; and the clock-driven cache-buster
-\(`zettel-workspace--tabline-cache-buster').
+next redisplay; and the cache-buster
+\(`zettel-workspace--tabline-cache-buster'), which changes with every
+redraw asked for.
 
 Enumerates `zettel-workspace--ws-tabline-names', so workspaces belonging to
 a folded repo are absent from the rendered row and the remaining tabs
@@ -2754,18 +2720,14 @@ switches to its workspace and hovering echoes nothing."
 
 (defun zettel-workspace-current-workspace-name-segment ()
   "Return current workspace name as an invisible tab-bar segment.
-Same alternating-space trick as
-`zettel-workspace-workspace-tabline-formatted': the trailing space toggles
-each second via `zettel-workspace--tabline-space-toggle' to force the
-right-aligned segment to repaint too.
+It is followed by the same zero-width cache-buster as the tabs
+\(`zettel-workspace--tabline-cache-buster'), so the right-aligned segment
+changes with every redraw asked for too.
 
-The segment's actual text is invisible (`'invisible t' text property)
-so its only purpose is the cache-busting role."
-  (let ((name (or (zettel-workspace--ws-current-name) "")))
-    (propertize (if zettel-workspace--tabline-space-toggle
-                    (concat name " ")
-                  name)
-                'invisible t)))
+The segment's text is invisible (`'invisible t' text property), so its only
+purpose is the cache-busting role."
+  (concat (propertize (or (zettel-workspace--ws-current-name) "") 'invisible t)
+          (zettel-workspace--tabline-cache-buster)))
 
 (defun zettel-workspace--tabbar-keymap-caption-observations (keymap)
   "Return diagnostic observations for string captions in KEYMAP.
@@ -3172,6 +3134,9 @@ parameters, and the watchdog cleanup result."
           (alist-get 'tab-bar-lines-keep-state default-frame-alist) t)
     (dolist (frame frames)
       (zettel-workspace--tabbar-pin-frame frame (zettel-workspace--tabbar-target-rows frame)))
+    ;; This runs at every load of this file, and a load may have changed any
+    ;; color, face or format the bar is drawn from.
+    (zettel-workspace--force-tab-bar-redraw)
     ;; Both hooks are APPENDED, and both registrations happen after
     ;; `tab-bar-mode' above: that is what puts the re-assertion after
     ;; whatever a configuration's `tab-bar-mode-hook' installs on
@@ -3273,6 +3238,17 @@ re-pinned, in `frame-list' order."
 ;; Install after persp-mode loads so workspace names resolve during render.
 (zettel-workspace--ws-after-system-load #'zettel-workspace--install-fixed-height-tab-bar)
 
+(defun zettel-workspace--redraw-tab-bar-on-tabs-changed (&rest _)
+  "Redraw the tab bar because its perspectives changed, or the current one did.
+The bar draws only the workspaces that have a perspective
+\(`zettel-workspace--ws-tabline-names') and marks the one the user stands
+in, and a perspective can be made, killed, renamed or switched to with no
+roster push."
+  (zettel-workspace--force-tab-bar-redraw))
+
+(zettel-workspace--ws-add-names-changed-hook #'zettel-workspace--redraw-tab-bar-on-tabs-changed)
+(zettel-workspace--ws-add-activated-hook #'zettel-workspace--redraw-tab-bar-on-tabs-changed)
+
 ;;; Agent panel visibility ---------------------------------------------------
 
 ;; Walk saved window-configuration tree to find agent buffers.
@@ -3344,46 +3320,15 @@ For background workspaces, inspects the saved persp window configuration."
     (zettel-workspace--agent-in-saved-wconf-p ws-name)))
 
 
-;;; The heartbeat ------------------------------------------------------------
-;;
-;; THE LOCAL STATE MACHINE IS GONE.  A workspace's colour is the roster's
+;; THE LOCAL STATE MACHINE IS GONE.  A workspace's color is the roster's
 ;; status arm and nothing else: no poll of the process table, no git ticks,
 ;; no spread window, no staleness threshold, no `:agent-state' / `:repl-state'
 ;; axes, no local death detection.  The daemon resolves every workspace's
 ;; lifecycle and pushes the whole roster on any change (event-driven, whole
 ;; view, no ticks), so a local re-derivation could only ever be a second,
-;; drifting answer to a question already answered.
-;;
-;; ONE local clock survives, and it derives no lifecycle: the heartbeat below
-;; repaints the tab bar on a fixed cadence.  It is a LOCAL PRESENTATION
-;; modifier (blessed as such): it derives no lifecycle, forks nothing, and
-;; touches no workspace plist.  Whether a tab is viewed is the daemon's
-;; (`zettel-workspace--tab-viewed-p'), and no timer decides it.
-
-(defun zettel-workspace--arm-state-poll-timer ()
-  "Arm the tab-bar repaint heartbeat under the `:state-poll' key.
-Idempotent: `zettel-workspace--register-timer' cancels and replaces any timer
-already held under the key, so any number of re-loads of this file leave
-exactly one heartbeat running.  Returns the timer.
-
-The key keeps its name because core.el's `zettel-workspace--required-timer-keys'
-names the JOB the tab bar depends on — a heartbeat that repaints it —
-and that job survives even though everything it used to poll does not."
-  (zettel-workspace--register-timer
-   :state-poll
-   (run-with-timer zettel-workspace--tab-repaint-interval-seconds
-                   zettel-workspace--tab-repaint-interval-seconds
-                   #'zettel-workspace--status-dwell-tick)))
-
-(defun zettel-workspace--status-dwell-tick ()
-  "Repaint the tab bar.
-The whole heartbeat: no workspace is polled and no state is written.
-The name is unchanged because `zettel-workspace--required-timer-keys' and the
-suites name this function; the dwell it used to latch is gone with the
-ready-view fade."
-  (zettel-workspace--force-tab-bar-redraw))
-
-(zettel-workspace--arm-state-poll-timer)
+;; drifting answer to a question already answered.  No timer of this file
+;; repeats: the bar is drawn when something it draws changes (see the
+;; comment above `zettel-workspace--tab-bar-redraws').
 
 ;;; Frame focus handler -------------------------------------------------------
 
@@ -3410,9 +3355,10 @@ what already arrived."
   "Repaint the tab bar when the current workspace's panels open or close.
 The tab's background EXTENT is the panels-open fact
 \(`zettel-workspace--ws-agent-open-p'), so opening or dismissing a panel changes
-what the tab should draw with nothing else to announce it.  The repaint
-heartbeat would get there within its interval; this makes the flip land on
-the redisplay that caused it.
+what the tab should draw.  A redisplay that finds the windows changed draws
+the bar before it runs this, so the flip is drawn already and an ask made
+from there does nothing (see \"What makes the tab bar repaint\" above); the
+ask counts when the hook is run outside a redisplay.
 
 It fires only on an actual flip: the mode the renderer last drew is
 recorded (`zettel-workspace--tab-background-modes'), and a window-configuration

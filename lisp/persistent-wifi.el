@@ -24,8 +24,8 @@
 ;; machine in the LID-CLOSED QUIET STATE: the display sleeps, the
 ;; configured applications are frozen, and nothing draws for a screen
 ;; nobody sees.  This file's half of that is Emacs going idle
-;; (`zettel-workspace-persistent-wifi--follow-quiet'): the repaint and stall
-;; timers pause, and `zettel-workspace-persistent-wifi-quiet-functions' tell the
+;; (`zettel-workspace-persistent-wifi--follow-quiet'): the stall timer
+;; pauses, and `zettel-workspace-persistent-wifi-quiet-functions' tell the
 ;; web views and the page-unload pass.  Opening the lid undoes it, and the
 ;; daemon resyncs every view in one step.
 ;;
@@ -62,10 +62,9 @@ while AC power holds the mode on (BOOL the user's stored choice, which
 applies again on battery) and nil otherwise; nil before the daemon has
 stated any.")
 
-(defconst zettel-workspace-persistent-wifi-quiet-timer-keys '(:state-poll :stall-sampler)
-  "The keyed timers the lid-closed quiet state pauses: the tab-bar repaint
-heartbeat and the command loop's stall sampler, both drawing or measuring
-for a screen nobody sees.  Each is a key of
+(defconst zettel-workspace-persistent-wifi-quiet-timer-keys '(:stall-sampler)
+  "The keyed timers the lid-closed quiet state pauses: the command loop's
+stall sampler, measuring for a screen nobody sees.  Each is a key of
 `zettel-workspace--required-timer-keys',
 whose arm function resumes it.")
 
@@ -214,7 +213,9 @@ told, and a resubscribe's replay of the same one, are only recorded."
 (defun zettel-workspace-persistent-wifi--follow-quiet (previous state)
   "Idle Emacs when STATE begins the quiet state PREVIOUS did not hold, or wake it.
 Entering pauses `zettel-workspace-persistent-wifi-quiet-timer-keys'; leaving
-re-arms each paused one through its arm function.  Both then run
+re-arms each paused one through its arm function; a key a reload dropped
+from `zettel-workspace--required-timer-keys' meanwhile has no job left to
+resume, which is recorded.  Both then run
 `zettel-workspace-persistent-wifi-quiet-functions'."
   (let ((was (and (plist-get previous :quiet) t))
         (now (and (plist-get state :quiet) t)))
@@ -224,7 +225,10 @@ re-arms each paused one through its arm function.  Both then run
             (when (zettel-workspace--cancel-timer-key key)
               (push key zettel-workspace--quiet-paused-timer-keys)))
         (dolist (key zettel-workspace--quiet-paused-timer-keys)
-          (funcall (alist-get key zettel-workspace--required-timer-keys)))
+          (if-let* ((arm (alist-get key zettel-workspace--required-timer-keys)))
+              (funcall arm)
+            (zettel-workspace--info zettel-workspace-persistent-wifi--log-scope
+                              "elisp.persistent-wifi.quiet-key-retired key={key}" :key key)))
         (setq zettel-workspace--quiet-paused-timer-keys nil))
       (zettel-workspace--info zettel-workspace-persistent-wifi--log-scope
                         "elisp.persistent-wifi.quiet quiet={quiet} paused={paused}"

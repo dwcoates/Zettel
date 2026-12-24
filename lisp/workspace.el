@@ -325,6 +325,7 @@ violations signal `user-error'."
       (setq zettel-workspace--recency-walk-origin new-ws))
     (when (equal zettel-workspace--recency-walk-landing old-ws)
       (setq zettel-workspace--recency-walk-landing new-ws))
+    (zettel-workspace--ws-redraw-tab-bar)
     new-ws))
 
 ;; A WORKSPACE'S DIRECTORY MAY MOVE UNDER THE SAME ID: a rename moves its
@@ -514,6 +515,16 @@ REFUSED — see the body."
                          "<trace-failed>"))
     (zettel-workspace--ws-put-1 ws key val)))
 
+(declare-function zettel-workspace--force-tab-bar-redraw "status" ())
+
+(defun zettel-workspace--ws-redraw-tab-bar ()
+  "Have the tab bar drawn anew: something it reads was just written.
+Every writer outside status.el of what the bar draws calls this at its
+write, since no clock repaints the bar (status.el, \"What makes the tab bar
+repaint\").  Before status.el is loaded there is no bar to redraw."
+  (when (fboundp 'zettel-workspace--force-tab-bar-redraw)
+    (zettel-workspace--force-tab-bar-redraw)))
+
 (defun zettel-workspace--ws-put-1 (ws key val)
   "Commit KEY to VAL for WS.  See `zettel-workspace--ws-put', the only caller."
   (let* ((existing (gethash ws zettel-workspace--workspaces))
@@ -545,7 +556,12 @@ REFUSED — see the body."
         (zettel-workspace--info
          '(:zettel-workspace-central "a stub entry owns no :project-dir, so no workspace sink")
          "ws-put: STUB-CREATE ws={ws} key={key} val={val} — entry created without :project-dir (non-workspace stub; filtered out of workspace renders). caller-trace={caller_trace}"
-         :ws ws :key key :val (prin1-to-string val) :caller_trace trace)))))
+         :ws ws :key key :val (prin1-to-string val) :caller_trace trace)))
+    ;; What the tab bar reads of an entry: that it exists, the ref its row is
+    ;; found by, and its tombstone.
+    (when (or (null existing)
+              (and (memq key '(:ref :killed-at)) (not (equal old-value val))))
+      (zettel-workspace--ws-redraw-tab-bar))))
 
 (defconst zettel-workspace--ws-runtime-keys
   '(:agent-state :repl-state :input-buffer
@@ -754,6 +770,7 @@ its workspace's identity itself, so nothing can revive the tombstone."
     (zettel-workspace--log ws "ws-forget: REJECT ws={ws} reason=live" :ws (prin1-to-string ws))
     (error "zettel: ws-forget: refusing to forget live workspace %S" ws))
   (remhash ws zettel-workspace--workspaces)
+  (zettel-workspace--ws-redraw-tab-bar)
   (zettel-workspace--log ws "ws-forget: ws={ws} removed=t" :ws ws))
 
 ;;;; ---- Membership predicates -------------------------------------------
@@ -2571,6 +2588,18 @@ Callers must use this function instead of touching `persp-activated-functions'
 or `with-eval-after-load' on persp-mode directly."
   (with-eval-after-load 'persp-mode
     (add-hook 'persp-activated-functions fn)))
+
+(defun zettel-workspace--ws-add-names-changed-hook (fn)
+  "Register FN to run when a perspective is made, killed or renamed.
+Adds FN to `persp-names-cache-changed-functions' once persp-mode loads; FN
+is called with the old and the new list of names, after the change.
+
+This is the persp-mode names-change boundary owned by `workspace.el'.
+Callers must use this function instead of touching
+`persp-names-cache-changed-functions' or `with-eval-after-load' on
+persp-mode directly."
+  (with-eval-after-load 'persp-mode
+    (add-hook 'persp-names-cache-changed-functions fn)))
 
 (defun zettel-workspace--ws-add-before-deactivate-hook (fn)
   "Register FN to run before a perspective is deactivated.

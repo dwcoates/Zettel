@@ -123,7 +123,7 @@
                   (conn request &optional timeout))
 (declare-function zettel-workspace-open-tabs-reconcile "open-tabs" (rows))
 (declare-function zettel-workspace-open-tabs-forget "open-tabs" (ws))
-(declare-function zettel-workspace--force-tab-bar-redraw "status" ())
+(declare-function zettel-workspace--ws-redraw-tab-bar "workspace" ())
 
 (defvar zettel-workspace-roster-landing-under-selection nil
   "The roster='s selected id while a teardown lands the frame off a tab, or nil.
@@ -2049,23 +2049,22 @@ NAMES is never filtered, only reordered."
 (defun zettel-workspace-roster--filter-order ()
   "Set the tab order from the last walk, less the tabs held for their open.
 A held tab is PRE-CREATED -- its workspace exists -- but the bar draws it
-only once the daemon answers it open (open-tabs.el)."
+only once the daemon answers it open (open-tabs.el).  The bar is drawn
+anew: this is the one writer of the order it draws."
   (let ((open (cl-remove-if (lambda (pair) (zettel-workspace-open-tabs-holds-p (cdr pair)))
                             zettel-workspace-roster--walked)))
     (setq zettel-workspace-roster--tab-order (mapcar #'car open)
           zettel-workspace-roster--hidden-tabs
           (cl-remove-if-not (lambda (name) (member name zettel-workspace-roster--tab-order))
-                            zettel-workspace-roster--walked-hidden))))
+                            zettel-workspace-roster--walked-hidden)))
+  (zettel-workspace--ws-redraw-tab-bar))
 
 (defun zettel-workspace-roster-refresh-order ()
-  "Re-derive the tab order after a tab was answered open, and redraw the bar."
+  "Re-derive the tab order after a tab was answered open.
+`zettel-workspace-roster--filter-order' has the bar redrawn."
   (zettel-workspace-roster--filter-order)
   (zettel-workspace--info '(:zettel-workspace-central "roster reconciliation spans every workspace")
                     "elisp.roster.order-refreshed: order={order}" :order (prin1-to-string zettel-workspace-roster--tab-order))
-  (force-mode-line-update t)
-  (when (and (bound-and-true-p tab-bar-mode)
-             (fboundp 'zettel-workspace--force-tab-bar-redraw))
-    (zettel-workspace--force-tab-bar-redraw))
   zettel-workspace-roster--tab-order)
 
 (defun zettel-workspace-roster-tab-order ()
@@ -2654,11 +2653,18 @@ changed underneath their status buffer."
 (defun zettel-workspace-roster--index (entries &optional keep)
   "Replace the row index from ENTRIES, keyed by ref id.
 KEEP non-nil adds ENTRIES to the index and leaves the other rows in it, for
-a push that changed only some rows (`zettel-workspace-roster--apply-rows')."
+a push that changed only some rows (`zettel-workspace-roster--apply-rows').
+The tab bar is drawn anew, asked for HERE and not on the update hook: a
+function on that hook that signals would keep the changed rows off the bar.
+A push that adds no row changes nothing the bar draws, so none is asked for:
+such a push (a new revision, the recently merged) comes several times a
+minute."
   (unless keep (clrhash zettel-workspace-roster--rows-by-id))
   (dolist (entry entries)
     (let ((row (plist-get entry :row)))
-      (puthash (zettel-workspace-roster-row-id row) row zettel-workspace-roster--rows-by-id))))
+      (puthash (zettel-workspace-roster-row-id row) row zettel-workspace-roster--rows-by-id)))
+  (when (or entries (not keep))
+    (zettel-workspace--ws-redraw-tab-bar)))
 
 (defun zettel-workspace-roster--held-revision ()
   "Return the revision of the view the STANDING stream served, or nil.
@@ -2691,6 +2697,7 @@ Answers t when indexed."
                            :id (zettel-workspace-roster-row-id row) :revision revision :held held)
           nil)
       (puthash (zettel-workspace-roster-row-id row) row zettel-workspace-roster--rows-by-id)
+      (zettel-workspace--ws-redraw-tab-bar)
       (zettel-workspace--info '(:zettel-workspace-central "roster reconciliation spans every workspace")
                         "elisp.roster.answer-row-indexed: id={id} revision={revision} held={held}"
                         :id (zettel-workspace-roster-row-id row) :revision revision :held held)

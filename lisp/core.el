@@ -73,17 +73,16 @@ KEY is a keyword naming the JOB, not the timer object, so re-arming the
 same job replaces its timer rather than adding one.")
 
 (defconst zettel-workspace--required-timer-keys
-  '((:state-poll    . zettel-workspace--arm-state-poll-timer)
-    (:autosave      . zettel-workspace--arm-autosave-timer)
+  '((:autosave      . zettel-workspace--arm-autosave-timer)
     (:stall-sampler . zettel-workspace--arm-stall-sampler))
   "Alist of (KEY . ARM-FUNCTION) for every timer the module must keep armed.
 
 This is the contract `zettel-workspace--assert-heartbeat-armed' enforces: each
 KEY names a job that must have exactly one live timer once the module is
 loaded, and ARM-FUNCTION is the owner file's entry point for (re-)arming
-it.  The owners are `status.el' (:state-poll, the heartbeat that repaints
-the tab bar), `autosave.el' (:autosave) and `stall.el' (:stall-sampler, the
-command loop's stall measurement).
+it.  The owners are `autosave.el' (:autosave) and `stall.el'
+\(:stall-sampler, the command loop's stall measurement).  The tab bar has
+none: it is redrawn by the writers of what it draws (status.el).
 
 EVERY KEY HERE MUST HAVE A LIVE OWNER.  Two did not: `:readiness-poll' and
 `:workspace-status-export' outlived `readiness.el' and
@@ -4656,8 +4655,8 @@ since it checks the timers held there.")
 (defcustom zettel-workspace-heartbeat-assert-defer-delay 1.0
   "Idle seconds to wait before re-checking the timer contract on a cold load.
 Only used when core.el is loaded before its timer owners, which is the
-normal cold-boot order: loader.el loads core.el first, then status.el
-and autosave.el."
+normal cold-boot order: loader.el loads core.el first, then autosave.el
+and stall.el."
   :type 'number
   :group 'zettel-workspace)
 

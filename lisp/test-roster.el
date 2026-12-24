@@ -4692,6 +4692,89 @@ closes up."
       ;; Assert
       (should (eq (gethash "a" zettel-workspace-roster--rows-by-id) held)))))
 
+;;;; ---- What a push changes reaches the tab bar ----
+
+(defmacro zettel-workspace-test-roster--reaching-the-bar (&rest body)
+  "Run BODY with tabs \"one\" and \"two\" pushed, thinking, and the bar drawn once.
+`redrawn' is non-nil once a redraw was asked for since that drawing, and
+`draw' renders the row anew.  THE BAR SHOWS A CHANGE WHEN BOTH HOLD: Emacs
+runs the formatter only when asked, and draws its answer only when that is
+not `equal' to the last."
+  (declare (indent 0))
+  `(zettel-workspace-test-roster--with-editor
+     (let ((persp-names-cache '("one" "two"))
+           (zettel-workspace--tab-bar-redraws 0)
+           (zettel-workspace--tabline-render-identities (make-hash-table :test 'eq)))
+       (cl-letf (((symbol-function 'frame-width) (lambda (&rest _) 80)))
+         (cl-flet ((draw () (zettel-workspace--tabline-render-key
+                             (zettel-workspace--tabline-row
+                              (zettel-workspace--tabline-rendered-entries) '(1 2) 79))))
+           (zettel-workspace-roster-apply-push
+            (zettel-workspace-test-roster--push
+             (zettel-workspace-test-roster--one-section
+              (zettel-workspace-test-roster--row "a" "one" :thinking)
+              (zettel-workspace-test-roster--row "b" "two" :thinking))
+             4)
+            zettel-workspace-roster--stream)
+           (let ((drawn (draw))
+                 (asked zettel-workspace--tab-bar-redraws))
+             (cl-flet ((redrawn () (> zettel-workspace--tab-bar-redraws asked)))
+               ,@body)))))))
+
+(ert-deftest zettel-workspace-test-roster-a-changed-row-reaches-the-bar ()
+  "A push that changes one row's status asks for the redraw, and what is then
+drawn differs from what the bar held."
+  (zettel-workspace-test-roster--reaching-the-bar
+    ;; Act
+    (zettel-workspace-roster-apply-push
+     (zettel-workspace-test-roster--change 5 4 (zettel-workspace-test-roster--row "a" "one" :done))
+     zettel-workspace-roster--stream)
+    ;; Assert
+    (should (redrawn))
+    (should-not (equal drawn (draw)))))
+
+(ert-deftest zettel-workspace-test-roster-a-changed-row-reaches-the-bar-past-a-failing-reader ()
+  "A function on the update hook that signals does not keep the row off the bar."
+  (zettel-workspace-test-roster--reaching-the-bar
+    ;; Arrange
+    (add-hook 'zettel-workspace-roster-update-functions (lambda (_) (error "A failing reader")))
+    ;; Act
+    (should-error
+     (zettel-workspace-roster-apply-push
+      (zettel-workspace-test-roster--change 5 4 (zettel-workspace-test-roster--row "a" "one" :done))
+      zettel-workspace-roster--stream))
+    ;; Assert
+    (should (redrawn))
+    (should-not (equal drawn (draw)))))
+
+(ert-deftest zettel-workspace-test-roster-an-unchanged-row-draws-the-same-bar ()
+  "A row pushed again as it was leaves the drawn row `equal' to the last."
+  (zettel-workspace-test-roster--reaching-the-bar
+    (zettel-workspace-roster-apply-push
+     (zettel-workspace-test-roster--change 5 4 (zettel-workspace-test-roster--row "a" "one" :thinking))
+     zettel-workspace-roster--stream)
+    (should (equal drawn (draw)))))
+
+(ert-deftest zettel-workspace-test-roster-an-answered-row-reaches-the-bar ()
+  "A row an OpenTabs answer carried asks for the redraw that draws it."
+  (zettel-workspace-test-roster--reaching-the-bar
+    ;; Act
+    (should (zettel-workspace-roster-note-row (zettel-workspace-test-roster--row "a" "one" :done) 6))
+    ;; Assert
+    (should (redrawn))
+    (should-not (equal drawn (draw)))))
+
+(ert-deftest zettel-workspace-test-roster-a-changed-order-reaches-the-bar ()
+  "The order is redrawn where it is set, which an answered tab moves too."
+  (zettel-workspace-test-roster--reaching-the-bar
+    ;; Arrange
+    (setq zettel-workspace-roster--walked (reverse zettel-workspace-roster--walked))
+    ;; Act
+    (zettel-workspace-roster-refresh-order)
+    ;; Assert
+    (should (redrawn))
+    (should-not (equal drawn (draw)))))
+
 ;;;; ---- A fresh tab is held until the daemon answers it open ----
 
 (defmacro zettel-workspace-test-roster--opens-unanswered (&rest body)
@@ -5621,17 +5704,38 @@ reconcile."
       (should (equal (list (length views) (eq (car views) zettel-workspace-roster-view)) '(1 t))))))
 
 (ert-deftest zettel-workspace-test-roster-an-empty-change-moves-the-revision-and-runs-no-hook ()
-  "A change that carries nothing this reader is sent has nothing to draw."
+  "A change that carries nothing this reader is sent has nothing to draw, so no
+hook runs and no redraw of the tab bar is asked for."
   (zettel-workspace-test-roster--with-editor
     ;; Arrange
     (zettel-workspace-roster-apply-push
      (zettel-workspace-test-roster--push (zettel-workspace-test-roster--two-tabs-with :ready) 4))
-    (let ((runs 0))
+    (let ((runs 0)
+          (zettel-workspace--tab-bar-redraws 0))
       (add-hook 'zettel-workspace-roster-update-functions (lambda (_view) (cl-incf runs)))
       ;; Act
       (zettel-workspace-roster-apply-push (zettel-workspace-test-roster--change 5 4))
       ;; Assert
-      (should (equal (list (plist-get zettel-workspace-roster-view :revision) runs) '(5 0))))))
+      (should (equal (list (plist-get zettel-workspace-roster-view :revision) runs zettel-workspace--tab-bar-redraws)
+                     '(5 0 0))))))
+
+(ert-deftest zettel-workspace-test-roster-a-change-of-the-recently-merged-alone-asks-for-no-redraw ()
+  "The tab bar draws none of the recently merged, so a change that carries them
+alone is applied, runs the update hooks and asks for no redraw of the bar."
+  (zettel-workspace-test-roster--with-editor
+    ;; Arrange
+    (zettel-workspace-roster-apply-push
+     (zettel-workspace-test-roster--push (zettel-workspace-test-roster--two-tabs-with :ready) 4))
+    (let ((runs 0)
+          (merged '(:header (:label (:text "Recently Merged"))))
+          (zettel-workspace--tab-bar-redraws 0))
+      (add-hook 'zettel-workspace-roster-update-functions (lambda (_view) (cl-incf runs)))
+      ;; Act
+      (zettel-workspace-roster-apply-push
+       (append (zettel-workspace-test-roster--change 5 4) (list :recently-merged merged)))
+      ;; Assert
+      (should (equal (list (plist-get zettel-workspace-roster-view :recently-merged) runs zettel-workspace--tab-bar-redraws)
+                     (list merged 1 0))))))
 
 (ert-deftest zettel-workspace-test-roster-a-push-that-moved-no-arm-has-no-transition ()
   "Rows whose arm stands give no transition, and the registry is not scanned."

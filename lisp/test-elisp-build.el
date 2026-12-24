@@ -1672,6 +1672,21 @@ documented keys."
                                (mapcar (lambda (o) (plist-get o :file)) (plist-get (car result) :outcomes)))
                          '(new-finish nil ("/m/lisp/a.el")))))))))
 
+;;;; ---- A finished reload redraws the tab bar ----
+
+(ert-deftest zettel-workspace-test-eb-a-finished-reload-redraws-the-tab-bar ()
+  "A reload may change only a function the bar is drawn with, so its end asks for
+one redraw."
+  (zettel-workspace-test-eb--with-harness
+    (zettel-workspace-test-eb--with-root root
+      ;; Arrange
+      (zettel-workspace-test-eb--write-root root '("core" "status"))
+      (let ((zettel-workspace--tab-bar-redraws 0))
+        ;; Act
+        (zettel-workspace--elisp-reload-run root "b1")
+        ;; Assert
+        (should (= zettel-workspace--tab-bar-redraws 1))))))
+
 ;;;; ---- A symbol whose kind the load changed ----
 
 (defmacro zettel-workspace-test-eb--with-kind-change (before after &rest body)

@@ -1932,3 +1932,4 @@ commit and docs/REALTEST-JUDGEMENT-CALLS.md hold that.
 - 2026-12-24 workspace-open-latency: A new tab is no longer recorded as a `STUB-CREATE`, an entry without a directory, with a backtrace.
 - 2026-12-24 workspace-open-latency: A reload of the elisp that ran while the clock was set back reports no length, where it reported the best one there is, 0 seconds.
 - 2026-12-24 workspace-open-latency: Opening or killing a workspace with no daemon to send to no longer leaves its progress registration behind.
+- 2026-12-24 quiet-idle-editor (lisp/status.el, roster.el, workspace.el): The tab bar is redrawn when something it shows changes instead of every two seconds, so an idle editor does no work for it and a change shows at once.

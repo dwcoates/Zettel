@@ -72,6 +72,7 @@
 (declare-function zettel-workspace--async-command "core" (label dir command callback &optional input))
 (declare-function zettel-workspace--signal-process "core" (pid sig))
 (declare-function zettel-workspace-latency-report-editor-since "latency-report" (kind started))
+(declare-function zettel-workspace--ws-redraw-tab-bar "workspace" ())
 
 (defvar zettel-workspace--elisp-module-builds)
 (defvar zettel-workspace--frontend-root)
@@ -1016,8 +1017,10 @@ applies the changed defaults, when every module loaded forgets the modules
 and the timers the new build dropped, records the module builds and which run
 compiled, runs the heartbeat assertion, reports the failures, retires what
 the new build no longer defines (or records why not), compares the loaded
-build with the pushed one, reports the reload's span, and has the modules
-that loaded from source compiled unless that was tried.
+build with the pushed one, reports the reload's span, has the modules
+that loaded from source compiled unless that was tried, and asks for the tab
+bar to be drawn anew, since a module that changed may hold only a function
+the bar is drawn with.
 Returns non-nil when every module loaded and the loaded build is the
 pushed one, nil otherwise; every failure is already recorded at ERROR."
   (let* ((root (plist-get result :root))
@@ -1066,6 +1069,7 @@ pushed one, nil otherwise; every failure is already recorded at ERROR."
                         :build (prin1-to-string loaded-build) :held_ms (and held (round (* 1000 held))))
       (unless (plist-get result :compile-tried)
         (zettel-workspace-elisp-compile-loaded root))
+      (zettel-workspace--ws-redraw-tab-bar)
       (and (null failures) pushed-p))))
 
 (defun zettel-workspace-elisp-reload-if-stale (root)

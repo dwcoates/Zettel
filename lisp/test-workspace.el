@@ -536,6 +536,7 @@ skip `--ws-put'."
 ;;;; ---- Tests: the perspective kill record ----
 
 (defvar persp-before-kill-functions)
+(defvar persp-names-cache-changed-functions)
 
 (defun zettel-workspace-test-ws--kill-caller (persp)
   "Run the kill record for PERSP the way persp-mode's kill does."
@@ -595,6 +596,7 @@ scratch-bound and the feature withdrawn afterwards."
   ;; Arrange
   (let ((persp-before-kill-functions nil)
         (persp-activated-functions nil)
+        (persp-names-cache-changed-functions nil)
         (persp-before-deactivate-functions nil)
         (already (featurep 'persp-mode)))
     (unwind-protect
@@ -666,6 +668,7 @@ SPC j x."
   ;; Arrange
   (let ((persp-before-kill-functions nil)
         (persp-activated-functions nil)
+        (persp-names-cache-changed-functions nil)
         (persp-before-deactivate-functions nil)
         (already (featurep 'persp-mode)))
     (unwind-protect
@@ -674,6 +677,66 @@ SPC j x."
           (unless already (provide 'persp-mode))
           ;; Assert
           (should (memq #'zettel-workspace--ws-refuse-unasked-persp-kill persp-before-kill-functions)))
+      (unless already (setq features (delq 'persp-mode features))))))
+
+;;;; ---- Tests: what the tab bar reads of an entry redraws it ----
+
+(defmacro zettel-workspace-test-ws--redraws-of (&rest body)
+  "Return how many redraws of the tab bar BODY asks for."
+  (declare (indent 0))
+  `(let ((zettel-workspace--tab-bar-redraws 0))
+     ,@body
+     zettel-workspace--tab-bar-redraws))
+
+(ert-deftest zettel-workspace-test-ws-a-write-the-bar-draws-asks-for-its-redraw ()
+  "Every write of an entry the tab bar reads asks for a redraw, by itself."
+  (pcase-dolist (`(,name . ,act)
+                 (list (cons "a new entry" (lambda () (zettel-workspace--ws-put "new" :project-dir "/w/new")))
+                       (cons "a ref taken" (lambda () (zettel-workspace--ws-put "a" :ref '(:id "w-2" :dir "/w/a"))))
+                       (cons "a tombstone" (lambda () (zettel-workspace--ws-put "a" :killed-at '(1 2))))
+                       (cons "a revive" (lambda () (zettel-workspace--ws-revive "dead")))
+                       (cons "a rename" (lambda () (zettel-workspace--ws-rename-state "a" "b" "/w/b")))
+                       (cons "an entry forgotten" (lambda () (zettel-workspace--ws-forget "dead")))))
+    (ert-info (name :prefix "write: ")
+      ;; Arrange
+      (zettel-workspace-test--with-clean-state
+        (zettel-workspace--ws-put "a" :project-dir "/w/a")
+        (zettel-workspace--ws-put "a" :ref '(:id "w-1" :dir "/w/a"))
+        (zettel-workspace--ws-put "dead" :project-dir "/w/dead")
+        (zettel-workspace--ws-del "dead")
+        ;; Act / Assert
+        (should (> (zettel-workspace-test-ws--redraws-of (funcall act)) 0))))))
+
+(ert-deftest zettel-workspace-test-ws-a-write-the-bar-does-not-draw-asks-for-nothing ()
+  "An unread key, or the ref already held, redraws nothing: a roster push writes
+every row's ref again."
+  (pcase-dolist (`(,key . ,val) '((:priority . "p1") (:ref . (:id "w-1" :dir "/w/a")) (:killed-at . nil)))
+    (ert-info ((symbol-name key) :prefix "key: ")
+      ;; Arrange
+      (zettel-workspace-test--with-clean-state
+        (zettel-workspace--ws-put "a" :project-dir "/w/a")
+        (zettel-workspace--ws-put "a" :ref (list :id "w-1" :dir "/w/a"))
+        ;; Act / Assert
+        (should (= 0 (zettel-workspace-test-ws--redraws-of (zettel-workspace--ws-put "a" key val))))))))
+
+(ert-deftest zettel-workspace-test-ws-no-bar-to-redraw-before-status-is-loaded ()
+  "An entry written before status.el is loaded has no bar to redraw."
+  (zettel-workspace-test--with-clean-state
+    (cl-letf (((symbol-function 'zettel-workspace--force-tab-bar-redraw) nil))
+      (should-not (zettel-workspace--ws-redraw-tab-bar)))))
+
+(ert-deftest zettel-workspace-test-ws-add-names-changed-hook-registers-with-persp-mode ()
+  "The names-change boundary adds its function once persp-mode is loaded."
+  ;; Arrange
+  (let ((persp-names-cache-changed-functions nil)
+        (already (featurep 'persp-mode)))
+    (zettel-workspace--ws-add-names-changed-hook 'a-names-watcher)
+    (unwind-protect
+        (progn
+          ;; Act
+          (unless already (provide 'persp-mode))
+          ;; Assert
+          (should (memq 'a-names-watcher persp-names-cache-changed-functions)))
       (unless already (setq features (delq 'persp-mode features))))))
 
 ;;;; ---- Tests: ws-forget (hard removal of a tombstone) ----

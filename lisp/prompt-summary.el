@@ -313,9 +313,8 @@ When `:last-prompt-summary-at' is set, prefixes the segment with a
 relative \"X ago\" timestamp (see
 `zettel-workspace--format-summary-relative-time') in a light grey color
 (distinct from the blue summary text), so the user sees how stale the
-current summary is at a glance.  The 1Hz tab-bar redraw drives
-`force-mode-line-update' so the timestamp ticks without explicit
-polling."
+current summary is at a glance.  Nothing advances it on a clock: it is as
+of the mode line's last redraw."
   (let ((ws (and (boundp 'zettel-workspace--owning-workspace)
                  zettel-workspace--owning-workspace)))
     (if (not ws)

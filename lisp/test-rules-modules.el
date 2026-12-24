@@ -398,6 +398,47 @@ module loaded, about jobs nothing owns any more."
     (dolist (entry zettel-workspace--required-timer-keys)
       (should (memq (cdr entry) defined)))))
 
+(defconst zettel-workspace-test-modules--fast-timers '(zettel-workspace-stall-sample)
+  "The functions a timer may run more than once every ten seconds.
+`zettel-workspace-stall-sample' measures the command loop's stalls, and only
+a timer that is due can show that the loop was held.")
+
+(defun zettel-workspace-test-modules--repeating-timers ()
+  "Every repeating timer the production sources arm, as (FUNCTION . SECONDS).
+An idle timer is left out: it runs once each time the editor goes idle.
+It reads the calls as they are written, so it CANNOT SEE a one-shot timer
+whose function arms it again, nor a timer armed through `apply' or `funcall'."
+  (let ((found nil))
+    (dolist (file (zettel-workspace-test--production-lisp-files))
+      (with-temp-buffer
+        (insert-file-contents file)
+        (emacs-lisp-mode)
+        (goto-char (point-min))
+        (while (re-search-forward "(\\(?:run-with-timer\\|run-at-time\\)\\_>" nil t)
+          (goto-char (match-beginning 0))
+          (unless (nth 8 (syntax-ppss))
+            (pcase-let ((`(,_ ,_ ,repeat ,function . ,_) (save-excursion (read (current-buffer)))))
+              (when repeat
+                (push (cons (if (eq (car-safe function) 'function) (cadr function) function)
+                            (eval repeat t))
+                      found))))
+          (forward-char 1))))
+    (nreverse found)))
+
+(ert-deftest zettel-workspace-test-no-timer-runs-often-in-an-idle-editor ()
+  "An editor in which nothing happens does nothing: no timer repeats more than
+once every ten seconds but the measurement that needs it.  What the screen
+shows is redrawn by the writers of what it draws (status.el), never by a clock.
+A one-shot timer that arms itself again, and one armed through `apply' or
+`funcall', are not seen (`zettel-workspace-test-modules--repeating-timers')."
+  (let ((timers (zettel-workspace-test-modules--repeating-timers)))
+    ;; The scan sees the timers it is about.
+    (should (assq 'zettel-workspace-stall-sample timers))
+    (should-not (cl-remove-if (lambda (timer)
+                                (or (memq (car timer) zettel-workspace-test-modules--fast-timers)
+                                    (>= (cdr timer) 10)))
+                              timers))))
+
 (ert-deftest zettel-workspace-test-core-loading-it-touches-no-timer ()
   "No top-level form of core.el cancels a timer, so it loads into a running Emacs.
 Loading it once cancelled every module's timers, so whoever loaded core.el

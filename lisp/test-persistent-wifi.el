@@ -206,15 +206,12 @@ cancelled, and re-arming one records it."
   (declare (indent 0))
   `(let ((zettel-workspace--quiet-paused-timer-keys nil)
          (zettel-workspace--required-timer-keys
-          '((:state-poll . zettel-workspace-test-pwifi--arm-state-poll)
-            (:stall-sampler . zettel-workspace-test-pwifi--arm-stall)))
+          '((:stall-sampler . zettel-workspace-test-pwifi--arm-stall)))
          (zettel-workspace-persistent-wifi-quiet-functions nil)
          (cancelled-rev nil) (armed-rev nil) (told-rev nil))
      (add-hook 'zettel-workspace-persistent-wifi-quiet-functions (lambda (q) (push q told-rev)))
      (cl-letf (((symbol-function 'zettel-workspace--cancel-timer-key)
                 (lambda (key) (push key cancelled-rev) t))
-               ((symbol-function 'zettel-workspace-test-pwifi--arm-state-poll)
-                (lambda () (push :state-poll armed-rev)))
                ((symbol-function 'zettel-workspace-test-pwifi--arm-stall)
                 (lambda () (push :stall-sampler armed-rev))))
        (cl-flet ((cancelled () (reverse cancelled-rev))
@@ -223,16 +220,15 @@ cancelled, and re-arming one records it."
          ,@body))))
 
 (ert-deftest zettel-workspace-test-pwifi-entering-the-quiet-state-pauses-the-timers-and-tells-the-hook ()
-  "A standing that begins the quiet state pauses the repaint and stall timers."
+  "A standing that begins the quiet state pauses the stall timer."
   (zettel-workspace-test-pwifi--capturing
     (zettel-workspace-test-pwifi--following-quiet
       ;; Act
       (zettel-workspace-persistent-wifi-handle
        (append (zettel-workspace-test-pwifi--state :joined :on) (list :quiet zettel-workspace-test-pwifi--quiet)))
       ;; Assert
-      (should (equal (cancelled) '(:state-poll :stall-sampler)))
-      (should (equal (sort (copy-sequence zettel-workspace--quiet-paused-timer-keys) #'string<)
-                     '(:stall-sampler :state-poll)))
+      (should (equal (cancelled) '(:stall-sampler)))
+      (should (equal zettel-workspace--quiet-paused-timer-keys '(:stall-sampler)))
       (should (equal (told) '(t)))
       (should (zettel-workspace-persistent-wifi-quiet-p)))))
 
@@ -246,10 +242,26 @@ cancelled, and re-arming one records it."
       ;; Act
       (zettel-workspace-persistent-wifi-handle (zettel-workspace-test-pwifi--state :joined :on))
       ;; Assert
-      (should (equal (sort (armed) #'string<) '(:stall-sampler :state-poll)))
+      (should (equal (armed) '(:stall-sampler)))
       (should (null zettel-workspace--quiet-paused-timer-keys))
       (should (equal (told) '(t nil)))
       (should-not (zettel-workspace-persistent-wifi-quiet-p)))))
+
+(ert-deftest zettel-workspace-test-pwifi-a-paused-key-a-reload-retired-resumes-nothing ()
+  "A key paused before a reload that dropped it is recorded, and the rest resume.
+The tab bar's repaint timer was dropped so, and could be paused at the time."
+  (zettel-workspace-test-pwifi--capturing
+    (zettel-workspace-test-pwifi--following-quiet
+      ;; Arrange
+      (zettel-workspace-persistent-wifi-handle
+       (append (zettel-workspace-test-pwifi--state :joined :on) (list :quiet zettel-workspace-test-pwifi--quiet)))
+      (push :a-retired-job zettel-workspace--quiet-paused-timer-keys)
+      ;; Act
+      (zettel-workspace-persistent-wifi-handle (zettel-workspace-test-pwifi--state :joined :on))
+      ;; Assert
+      (should (equal (armed) '(:stall-sampler)))
+      (should (null zettel-workspace--quiet-paused-timer-keys))
+      (should (member '(info . "elisp.persistent-wifi.quiet-key-retired key=:a-retired-job") (logged))))))
 
 (ert-deftest zettel-workspace-test-pwifi-an-unreachable-service-ends-the-quiet-state ()
   "A service that stops answering during the quiet state wakes Emacs."
@@ -261,7 +273,7 @@ cancelled, and re-arming one records it."
       ;; Act
       (zettel-workspace-persistent-wifi-handle zettel-workspace-test-pwifi--unreachable)
       ;; Assert
-      (should (equal (sort (armed) #'string<) '(:stall-sampler :state-poll)))
+      (should (equal (armed) '(:stall-sampler)))
       (should (equal (told) '(t nil)))
       (should-not (zettel-workspace-persistent-wifi-quiet-p)))))
 
@@ -274,7 +286,7 @@ cancelled, and re-arming one records it."
         (zettel-workspace-persistent-wifi-handle
          (append (zettel-workspace-test-pwifi--state :joined :on name) (list :quiet zettel-workspace-test-pwifi--quiet))))
       ;; Assert
-      (should (equal (cancelled) '(:state-poll :stall-sampler)))
+      (should (equal (cancelled) '(:stall-sampler)))
       (should (equal (told) '(t))))))
 
 (ert-deftest zettel-workspace-test-pwifi-the-quiet-state-is-recorded ()
