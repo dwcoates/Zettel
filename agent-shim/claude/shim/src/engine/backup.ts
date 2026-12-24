@@ -28,10 +28,11 @@
  * at `info`, as the nothing-to-copy it is; only a copy that could have been
  * made and was not is a warning.
  */
-import { appendFileSync, closeSync, fstatSync, mkdirSync, openSync, readdirSync, readSync, rmSync } from "node:fs";
+import { appendFileSync, closeSync, fstatSync, mkdirSync, openSync, readdirSync, rmSync } from "node:fs";
 import path from "node:path";
 import { bindLog } from "../log.js";
 import { identityDir } from "./identity.js";
+import { readExactly } from "./transcript-lines.js";
 
 const LOGGER = bindLog("shim.engine.backup", { component: "shim-engine-backup", operation: "shim.engine.backup" });
 
@@ -153,8 +154,8 @@ export function mirrorTranscript(source: string, target: string): MirrorOutcome 
       const ours = Buffer.allocUnsafe(CHUNK_BYTES);
       for (let at = 0; at < backupBytes; at += CHUNK_BYTES) {
         const length = Math.min(CHUNK_BYTES, backupBytes - at);
-        readFully(from, theirs, length, at);
-        readFully(to, ours, length, at);
+        readExactly(from, theirs, length, at);
+        readExactly(to, ours, length, at);
         const differs = firstDifference(theirs, ours, length);
         if (differs >= 0) {
           return { kind: "diverged", at: at + differs, transcriptBytes, backupBytes };
@@ -162,7 +163,7 @@ export function mirrorTranscript(source: string, target: string): MirrorOutcome 
       }
       for (let at = backupBytes; at < transcriptBytes; at += CHUNK_BYTES) {
         const length = Math.min(CHUNK_BYTES, transcriptBytes - at);
-        readFully(from, theirs, length, at);
+        readExactly(from, theirs, length, at);
         appendFileSync(to, theirs.subarray(0, length));
       }
       return { kind: "mirrored", appended: transcriptBytes - backupBytes, bytes: transcriptBytes };
@@ -171,16 +172,6 @@ export function mirrorTranscript(source: string, target: string): MirrorOutcome 
     }
   } finally {
     closeSync(from);
-  }
-}
-
-/** Read exactly `length` bytes at `position`; a short file is an error. */
-function readFully(fd: number, into: Buffer, length: number, position: number): void {
-  let done = 0;
-  while (done < length) {
-    const read = readSync(fd, into, done, length - done, position + done);
-    if (read === 0) throw new Error(`transcript backup: the file ended at ${String(position + done)}, expected ${String(position + length)} bytes`);
-    done += read;
   }
 }
 

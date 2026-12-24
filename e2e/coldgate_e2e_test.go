@@ -19,7 +19,7 @@
 //   - The trigger this file drives is the RESUME site, in
 //     agent-shim/claude/shim/src/engine/session.ts:1453-1462 — on
 //     `StartSession{resume}` the shim reads the transcript's facts
-//     (engine/cold.ts's readTranscriptFacts: the LAST ASSISTANT line's
+//     (engine/cold.ts's readColdFacts: the LAST ASSISTANT line's
 //     `message.usage` for the context size and its `timestamp` for the request
 //     instant), judges them (judgeCold: `nowMs - lastRequestAtMs >
 //     cacheTtlMs` → "lapsed"), and REFUSES with `SessionCold` when the caller

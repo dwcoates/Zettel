@@ -2,7 +2,7 @@ import { chmodSync, existsSync, mkdirSync, readdirSync, readFileSync, statSync, 
 import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { mirrorTranscript } from "../../src/engine/backup.js";
-import { rewriteTranscript, sessionDirOf, type TranscriptEdit } from "../../src/engine/transcript-rewrite.js";
+import { backupMayLackEdit, rewriteTranscript, sessionDirOf, type TranscriptEdit } from "../../src/engine/transcript-rewrite.js";
 import { testTempDir } from "../temp-dir.js";
 
 function file(text: string): string {
@@ -125,5 +125,36 @@ describe("rewriteTranscript, its backup", () => {
 describe("sessionDirOf", () => {
   it("is the transcript's path without its extension", () => {
     expect(sessionDirOf("/root/projects/p/abc.jsonl")).toBe("/root/projects/p/abc");
+  });
+});
+
+describe("backupMayLackEdit", () => {
+  const EDITED = 'a\n"filled"\nb\n';
+  /** Where the edited line lies in {@link EDITED}. */
+  const line = { start: 2, end: 10 };
+
+  it.each([
+    ["holds the line unedited", 'a\n""\nb\n', true],
+    ["ends inside the unedited line", 'a\n""', true],
+    ["is in step", EDITED, false],
+    ["ends inside the edited line", 'a\n"fil', false],
+    ["ends before the line", "a\n", false],
+    ["is empty", "", false],
+  ])("judges a backup that %s", (_name, held, expected) => {
+    const { made, backup } = backedUp(EDITED, held);
+
+    expect(backupMayLackEdit(made, backup, [line])).toBe(expected);
+  });
+
+  it("is false when the file holds no line a rewrite can have written", () => {
+    const { made, backup } = backedUp("a\n", "x\n");
+
+    expect(backupMayLackEdit(made, backup, [])).toBe(false);
+  });
+
+  it("is false when there is no backup", () => {
+    const made = file(EDITED);
+
+    expect(backupMayLackEdit(made, `${made}.backup`, [line])).toBe(false);
   });
 });

@@ -104,3 +104,38 @@ describe("the transcript title tail", () => {
     expect(tail.read()).toBeUndefined();
   });
 });
+
+describe("the transcript title tail, seeded by the start's scan", () => {
+  const before = line({ type: "ai-title", aiTitle: "found by the scan" });
+  const cursor = Buffer.byteLength(before);
+
+  it("states the seed's title on its first look, and once", () => {
+    const file = scratch();
+    writeFileSync(file, before, "utf8");
+    const tail = new TranscriptTitleTail(file, { cursor, title: "found by the scan" });
+
+    expect([tail.read(), tail.read()]).toEqual(["found by the scan", undefined]);
+  });
+
+  it("states a title appended since the scan over the seed's", () => {
+    const file = scratch();
+    writeFileSync(file, before + line({ type: "ai-title", aiTitle: "newer" }), "utf8");
+    const tail = new TranscriptTitleTail(file, { cursor, title: "found by the scan" });
+
+    expect([tail.read(), tail.read()]).toEqual(["newer", undefined]);
+  });
+
+  it("does not read what the scan covered", () => {
+    const file = scratch();
+    writeFileSync(file, before, "utf8");
+
+    expect(new TranscriptTitleTail(file, { cursor }).read()).toBeUndefined();
+  });
+
+  it("drops the seed when the file got shorter, because it is a different file now", () => {
+    const file = scratch();
+    writeFileSync(file, line({ type: "user" }), "utf8");
+
+    expect(new TranscriptTitleTail(file, { cursor, title: "found by the scan" }).read()).toBeUndefined();
+  });
+});

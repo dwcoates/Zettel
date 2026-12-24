@@ -116,7 +116,7 @@ import { create } from "@bufbuild/protobuf";
 import { bindLog } from "../log.js";
 import { conversationv1 } from "../proto.js";
 import type { SdkMessage } from "../sdk/types.js";
-import { coverageContext, leftContextCached, type CacheCoverage, type CacheRequest, type TranscriptFacts } from "./cold.js";
+import { coverageContext, leftContextCached, type CacheCoverage, type CacheRequest, type ColdFacts } from "./cold.js";
 import type { SendVerdict } from "./sends.js";
 import { spawningCallOfMessage } from "../convert/fold-context.js";
 import { promptMarkerKind } from "./prompt-marker.js";
@@ -914,7 +914,7 @@ export interface CacheAnchor extends CacheCoverage {
  * conversation's beat alike. The caller answers a transcript that states no
  * request instant itself.
  */
-export function transcriptCacheAnchor(facts: TranscriptFacts): CacheAnchor {
+export function transcriptCacheAnchor(facts: ColdFacts): CacheAnchor {
   return {
     atMs: facts.lastRequestAtMs,
     ttlMs: facts.cacheTtlMs,

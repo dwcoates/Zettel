@@ -33,7 +33,7 @@ import { bindLog } from "../log.js";
 import { spawningCallOfMessage } from "../convert/fold-context.js";
 import { conversationv1 } from "../proto.js";
 import { transcriptCacheAnchor } from "./keepalive.js";
-import { CACHE_READ_PRICE, CACHE_TTL_1H_MS, CACHE_TTL_5M_MS, CACHE_WRITE_PRICE, isCliSynthesized, type TranscriptFacts } from "./cold.js";
+import { CACHE_READ_PRICE, CACHE_TTL_1H_MS, CACHE_TTL_5M_MS, CACHE_WRITE_PRICE, isCliSynthesized, type ColdFacts } from "./cold.js";
 
 const LOGGER = bindLog("shim.engine.vendor-spend", {
   component: "shim-vendor-spend",
@@ -216,7 +216,7 @@ export interface SideQuerySpend {
   readonly cause: conversationv1.VendorCallCause;
   readonly nowMs: () => number;
   /** The transcript the query resumes, which its first call is judged against. */
-  readonly seed?: TranscriptFacts;
+  readonly seed?: ColdFacts;
 }
 
 /** The spend type a subagent whose spawn this process never saw is filed under. */
@@ -257,12 +257,12 @@ export class VendorSpendLedger {
    * resumed: its last request, so the session's first call is judged against
    * it rather than as a first call.
    */
-  seedMain(facts: TranscriptFacts | undefined): void {
+  seedMain(facts: ColdFacts | undefined): void {
     this.seedChain(MAIN_AGENT.chain, facts);
   }
 
   /** Seed CHAIN's previous call from the transcript it resumes, as {@link seedMain} does the main loop's. */
-  seedChain(chain: string, facts: TranscriptFacts | undefined): void {
+  seedChain(chain: string, facts: ColdFacts | undefined): void {
     if (facts === undefined || !facts.sawUsage || facts.lastRequestAtMs <= 0) return;
     const anchor = transcriptCacheAnchor(facts);
     this.chains.set(chain, {

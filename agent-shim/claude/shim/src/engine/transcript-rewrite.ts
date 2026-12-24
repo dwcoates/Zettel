@@ -20,10 +20,15 @@
  * THE BACKUP IS WRITTEN FIRST: a shim that dies between the two writes, or
  * cannot write the backup, leaves the transcript unedited, and the next rewrite
  * edits both.
+ *
+ * A TRANSCRIPT THAT NEEDS NO EDIT READS NEITHER FILE WHOLE. What is left to do
+ * then is only the second case above, and {@link backupMayLackEdit} rules it
+ * out from the few lines an earlier rewrite can have written.
  */
-import { existsSync, readFileSync, statSync } from "node:fs";
+import { closeSync, existsSync, fstatSync, openSync, readFileSync, statSync } from "node:fs";
 import { bindLog } from "../log.js";
 import { replaceFile } from "../replace-file.js";
+import { readExactly } from "./transcript-lines.js";
 
 const LOGGER = bindLog("shim.engine.transcript-rewrite", { component: "shim-engine-transcript-rewrite", operation: "shim.engine.rewrite_transcript" });
 
@@ -56,6 +61,50 @@ function carryBackup<Change>(backup: string, original: Buffer, next: Buffer, edi
   }
   replace(backup, carried);
   LOGGER.info({ backup, was_bytes: held.length, bytes: carried.length }, "rewrote the transcript's backup along with the transcript");
+}
+
+/** Where one line lies in its file, its newline left out. */
+export interface LineExtent {
+  readonly start: number;
+  readonly end: number;
+}
+
+/**
+ * Whether `backup` can still hold a line as it was BEFORE an earlier rewrite
+ * edited it in `file`, given `edited`: every line of `file` that rewrite can
+ * have written. False proves {@link rewriteTranscript} would leave the backup
+ * alone, for a file its edit changes nothing in.
+ *
+ * WHY THESE LINES SETTLE IT. The backup is carried only when editing it makes
+ * it a prefix of the file. Up to the first line that edit changes, the backup
+ * then already equals the file, so that line starts at the same offset in
+ * both; the file holds it edited, so it is one of `edited`; and the backup
+ * holds it unedited, so its bytes there differ. When the bytes at every such
+ * line are the same in both, or lie past the backup's end, there is no first
+ * line and nothing to carry.
+ */
+export function backupMayLackEdit(file: string, backup: string, edited: readonly LineExtent[]): boolean {
+  if (edited.length === 0 || !existsSync(backup)) return false;
+  const ours = openSync(file, "r");
+  try {
+    const theirs = openSync(backup, "r");
+    try {
+      const size = fstatSync(theirs).size;
+      return edited.some(({ start, end }) => {
+        const length = Math.min(end, size) - start;
+        if (length <= 0) return false;
+        const now = Buffer.allocUnsafe(length);
+        const held = Buffer.allocUnsafe(length);
+        readExactly(ours, now, length, start);
+        readExactly(theirs, held, length, start);
+        return !now.equals(held);
+      });
+    } finally {
+      closeSync(theirs);
+    }
+  } finally {
+    closeSync(ours);
+  }
 }
 
 function isPrefix(head: Buffer, whole: Buffer): boolean {

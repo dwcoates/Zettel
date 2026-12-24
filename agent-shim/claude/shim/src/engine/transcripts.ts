@@ -9,10 +9,11 @@
  * a person can choose which of its conversations a workspace runs.
  *
  * IT SPENDS NOTHING. No query is started and no model is called: every figure
- * comes from {@link readTranscriptFacts}, which is the reader `cold.ts` uses
- * for the bound conversation. There is ONE reader of a transcript's facts, so
- * the chooser's list and the cold gate can never state different things about
- * one conversation.
+ * comes from {@link readTranscriptFacts}, which reads the whole file, for the
+ * opening words and the prompt count any line may change. The cold gate asks
+ * only the newest records (`readColdFacts`), and both fold ONE rule for what a
+ * record states, so the chooser's list and the cold gate can never state
+ * different things about one conversation.
  *
  * ONE CORRUPT TRANSCRIPT MUST NOT DENY THE CHOICE. A file that cannot be read
  * is LEFT OUT of the list with a record in the log, never a failure of the

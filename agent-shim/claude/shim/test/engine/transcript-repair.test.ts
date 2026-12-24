@@ -2,7 +2,8 @@ import { chmodSync, mkdirSync, readFileSync, statSync, writeFileSync } from "nod
 import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { DENIED_WITHOUT_REASON } from "../../src/engine/deny-result.js";
-import { fillEmptyErrorResults, repairEmptyErrorResults } from "../../src/engine/transcript-repair.js";
+import { lastAiTitle } from "../../src/convert/session-title.js";
+import { fillEmptyErrorResults, repairEmptyErrorResults, scanTranscript } from "../../src/engine/transcript-repair.js";
 import { logRecordsSince, logSinkMark } from "../log-records.js";
 import { testTempDir } from "../temp-dir.js";
 
@@ -139,5 +140,104 @@ describe("repairEmptyErrorResults", () => {
     } finally {
       chmodSync(path.dirname(file), 0o700);
     }
+  });
+});
+
+/**
+ * One fixture per kind of line the scan judges. Each is scanned alone and with
+ * every other, and answers as decoding, splitting and parsing the whole text
+ * does: that was the reading before 2026-12-23.
+ */
+const FIXTURES: Record<string, string> = {
+  prompt: JSON.stringify({ type: "user", uuid: "u", message: { role: "user", content: "say is_error true and aiTitle" } }),
+  "answer quoting a poisoned block": JSON.stringify({ type: "assistant", message: { content: [{ type: "text", text: resultLine("") }] } }),
+  "tool result": resultLine("done", false),
+  "errored result": resultLine("boom"),
+  "errored result with an image": resultLine([{ type: "image" }]),
+  "poisoned result": resultLine(""),
+  "poisoned result with no content": resultLine(undefined),
+  "poisoned result with blanks around its colons": resultLine("").replaceAll('":', '" :\t'),
+  "poisoned result with escaped names": resultLine("").replace("is_error", "is\\u005ferror").replace("content", "c\\u006fntent"),
+  "poisoned second result": JSON.stringify({
+    type: "user",
+    message: { content: [{ type: "tool_result", is_error: true, content: "x" }, { type: "tool_result", is_error: true, content: " " }] },
+  }),
+  "repaired result": resultLine(DENIED_WITHOUT_REASON),
+  "request blob": BLOB,
+  "compaction boundary": JSON.stringify({ type: "system", subtype: "compact_boundary", compactMetadata: { postTokens: 1 } }),
+  title: JSON.stringify({ type: "ai-title", aiTitle: "first" }),
+  "title with blanks": '{ "type" : "ai-title", "aiTitle" : "spaced" }',
+  "title with escaped names": '{"type":"ai\\u002dtitle","\\u0061iT\\u0069tle":"escaped"}',
+  "blank title": JSON.stringify({ type: "ai-title", aiTitle: "  " }),
+  "title of another type": JSON.stringify({ type: "custom-title", aiTitle: "not this", customTitle: "nor this" }),
+  "half-written line": '{"type":"user","message":{"content":[{"type":"tool_result","is_error":true,"content":""',
+  "half-written title": '{"type":"ai-title","aiTitle":"torn',
+  blank: "",
+};
+
+describe("scanTranscript, against reading the whole text", () => {
+  const names = Object.keys(FIXTURES);
+  const cases = names.flatMap((first) => names.map((second) => [first, second] as const));
+
+  it.each(cases)("%s, then %s", (first, second) => {
+    for (const ending of ["\n", ""]) {
+      // Arrange.
+      const text = `${FIXTURES[first] ?? ""}\n${FIXTURES[second] ?? ""}${ending}`;
+      const made = path.join(testTempDir("shim-repair-"), "s.jsonl");
+      writeFileSync(made, text);
+
+      // Act.
+      const scan = scanTranscript(made);
+
+      // Assert.
+      const complete = text.slice(0, text.lastIndexOf("\n") + 1);
+      expect([scan.poisoned, scan.title, scan.bytes, scan.completeBytes]).toEqual([
+        fillEmptyErrorResults(text).changes.length > 0,
+        lastAiTitle(complete),
+        Buffer.byteLength(text),
+        Buffer.byteLength(complete),
+      ]);
+    }
+  });
+});
+
+describe("repairEmptyErrorResults, what it answers", () => {
+  it("states the bytes scanned and where the title's tail goes on from", () => {
+    // Arrange.
+    const file = transcript([FIXTURES["title"] ?? "", resultLine("boom")]);
+    const sub = path.join(file.slice(0, -".jsonl".length), "subagents", "agent-a.jsonl");
+    mkdirSync(path.dirname(sub), { recursive: true });
+    writeFileSync(sub, "{}\n");
+
+    // Act.
+    const repaired = repairEmptyErrorResults(file, `${file}.backup`);
+
+    // Assert.
+    const bytes = statSync(file).size;
+    expect(repaired).toEqual({ bytes, subagents: 1, subagentBytes: 3, title: { cursor: bytes, title: "first" } });
+  });
+
+  it("states the transcript as it stands after a repair", () => {
+    const file = transcript([resultLine("")]);
+
+    const repaired = repairEmptyErrorResults(file, `${file}.backup`);
+
+    expect([repaired?.bytes, repaired?.title.cursor]).toEqual([statSync(file).size, statSync(file).size]);
+  });
+
+  it("answers absence for an absent transcript", () => {
+    expect(repairEmptyErrorResults(path.join(testTempDir("shim-repair-"), "none.jsonl"), "none.backup")).toBeUndefined();
+  });
+
+  it("gives a backup an earlier repair left behind that repair, though the transcript needs none", () => {
+    // Arrange.
+    const file = transcript([resultLine(DENIED_WITHOUT_REASON), resultLine("later", false)]);
+    writeFileSync(`${file}.backup`, `${resultLine("")}\n`);
+
+    // Act.
+    repairEmptyErrorResults(file, `${file}.backup`);
+
+    // Assert.
+    expect(readFileSync(`${file}.backup`, "utf8")).toBe(`${resultLine(DENIED_WITHOUT_REASON)}\n`);
   });
 });

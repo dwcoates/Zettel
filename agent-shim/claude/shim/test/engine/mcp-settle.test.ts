@@ -6,7 +6,7 @@
  * prompt cache. Each case is one outcome of the wait.
  */
 import { describe, expect, it } from "vitest";
-import { awaitMcpSettled, MCP_SETTLE_BOUND_MS, MCP_SETTLE_POLL_MS, pendingServers } from "../../src/engine/mcp-settle.js";
+import { awaitMcpSettled, MCP_SETTLE_BOUND_MS, MCP_SETTLE_POLL_MS, pendingServers, settlePollMs } from "../../src/engine/mcp-settle.js";
 import type { McpServerStatusLike } from "../../src/sdk/types.js";
 import { logRecordsSince, logSinkMark } from "../log-records.js";
 
@@ -81,8 +81,31 @@ describe("awaitMcpSettled", () => {
   });
 
   it("honors an injected bound", async () => {
-    const outcome = await awaitMcpSettled({ read: async () => [server("a", "pending")], boundMs: 1000, pollMs: 250, ...clock() });
-    expect(outcome).toMatchObject({ kind: "bound_exceeded", waitedMs: 1000, polls: 5 });
+    const outcome = await awaitMcpSettled({ read: async () => [server("a", "pending")], boundMs: 1000, ...clock() });
+    expect(outcome).toMatchObject({ kind: "bound_exceeded", waitedMs: 1000 });
+  });
+
+  it("makes its last read as the bound falls due, never past it", async () => {
+    const time = clock();
+    await awaitMcpSettled({ read: async () => [server("a", "pending")], boundMs: MCP_SETTLE_POLL_MS + 1, ...time });
+    expect(time.slept).toEqual([MCP_SETTLE_POLL_MS, 1]);
+  });
+
+  it("spaces its reads by what the vendor took to answer the last one", async () => {
+    // Arrange: a vendor that takes 30 ms to answer.
+    const time = clock();
+    const answers = [[server("a", "pending")], [server("a", "connected")]];
+    let now = 0;
+    const read = async (): Promise<McpServerStatusLike[]> => {
+      now += 30;
+      return answers.shift() ?? [];
+    };
+
+    // Act.
+    await awaitMcpSettled({ read, sleep: time.sleep, nowMs: () => now });
+
+    // Assert.
+    expect(time.slept).toEqual([300]);
   });
 
   it("states a failed status read at error and ends the wait", async () => {
@@ -100,5 +123,15 @@ describe("awaitMcpSettled", () => {
     // Assert.
     expect(outcome).toEqual({ kind: "read_failed", waitedMs: 0, cause: "Query closed before response received" });
     expect(logRecordsSince(before).filter((r) => r.level === "error").map((r) => r.context.cause)).toEqual(["Query closed before response received"]);
+  });
+});
+
+describe("settlePollMs", () => {
+  it.each([
+    ["the least interval for a quick read early in the wait", 2, 0, MCP_SETTLE_POLL_MS],
+    ["ten times a slow read", 40, 0, 400],
+    ["a twentieth of a long wait", 2, 10_000, 500],
+  ])("is %s", (_name, readMs, waitedMs, expected) => {
+    expect(settlePollMs(readMs, waitedMs)).toBe(expected);
   });
 });

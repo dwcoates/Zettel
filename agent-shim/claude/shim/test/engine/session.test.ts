@@ -8,7 +8,7 @@
  * because an unresolved `canUseTool` wedges the vendor process outright.
  */
 import { NESTED_SPAWN_RECORD_BOUND_MS, NESTED_SPAWN_RECORD_MEASURED_MS } from "../../src/store/locator.js";
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { nextPush } from "../next-push.js";
 import { testTempDir } from "../temp-dir.js";
 import path from "node:path";
@@ -9218,6 +9218,28 @@ describe("the session-started record", () => {
     for (const step of ["mcp_status_ms", "live_work_ms"]) {
       expect(typeof context[step]).toBe("number");
     }
+  });
+
+  it("states every step of a RESUME and the bytes its scan read", async () => {
+    // Arrange.
+    const h = harness();
+    writeTranscript(h.configDir, h.cwd, "resume-1", [assistantLine()]);
+    const mark = logSinkMark();
+
+    // Act.
+    const pending = h.engine.startSession(resumeRequest("resume-1"));
+    (await untilQuery(h, 0)).query.emit(initMessage({ sessionId: "resume-1" }));
+    await pending;
+
+    // Assert.
+    const context = logRecordsSince(mark).find((entry) => entry.message === "session started")?.context ?? {};
+    const steps = ["start", "facts", "judge", "claim", "repair", "live_end", "vendor_open", "vendor_live", "mcp_status", "live_work", "posture", "title"];
+    expect(steps.filter((step) => typeof context[`${step}_ms`] !== "number")).toEqual([]);
+    expect([context["transcript_bytes"], context["subagent_transcripts"], context["subagent_transcript_bytes"]]).toEqual([
+      statSync(path.join(projectDir(h.configDir, h.cwd), "resume-1.jsonl")).size,
+      0,
+      0,
+    ]);
   });
 
   it("states the landing and standing the system prompt was composed for", async () => {

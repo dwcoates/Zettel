@@ -22,6 +22,7 @@ import {
   coverageContext,
   judgeCold,
   leftContextCached,
+  readColdFacts,
   readTranscriptFacts,
   sessionCacheLapse,
   sessionCold,
@@ -714,5 +715,73 @@ describe("cacheRequestOf's instant", () => {
     const record = { type: "assistant", timestamp: "not a time", message: { usage: { input_tokens: 1 } } };
 
     expect(cacheRequestOf(record as never)?.atMs).toBeUndefined();
+  });
+});
+
+/**
+ * A resume's facts are read from the newest records, and must be the facts the
+ * whole transcript states. One fixture per kind of record the reader handles,
+ * in every order of three, terminated and not.
+ */
+describe("readColdFacts, against reading the whole transcript", () => {
+  const usage = (figures: Record<string, unknown>, more: Record<string, unknown> = {}): string =>
+    JSON.stringify(assistant({ message: { model: "m-usage", usage: figures }, ...more }));
+  const boundary = (fields: Record<string, unknown>): string => JSON.stringify({ type: "system", subtype: "compact_boundary", ...fields });
+  const FIXTURES: Record<string, string> = {
+    "one-hour write": usage(
+      { input_tokens: 1, cache_creation_input_tokens: 7, cache_creation: { ephemeral_1h_input_tokens: 7, ephemeral_5m_input_tokens: 0 } },
+      { timestamp: "2026-08-29T13:00:00.000Z" },
+    ),
+    "read that wrote nothing": usage({ cache_read_input_tokens: 900 }, { timestamp: "2026-08-29T14:00:00.000Z" }),
+    "request with no instant": usage({ input_tokens: 3, cache_creation_input_tokens: 4 }, { timestamp: "never" }),
+    "request naming no model": JSON.stringify(assistant({ message: { usage: { input_tokens: 11 } } })),
+    "answer with no usage": JSON.stringify({ type: "assistant", message: { model: "m-silent" } }),
+    "synthetic notice": JSON.stringify(assistant({ isApiErrorMessage: true, message: { model: "<synthetic>", usage: { input_tokens: 0 } } })),
+    compaction: boundary({ timestamp: "2026-08-29T15:00:00.000Z", compactMetadata: { postTokens: 50 } }),
+    "compaction with no instant": boundary({ compactMetadata: { postTokens: 60 } }),
+    "compaction with no size": boundary({ timestamp: "2026-08-29T16:00:00.000Z" }),
+    clear: JSON.stringify({ type: "user", timestamp: "2026-08-29T17:00:00.000Z", message: { role: "user", content: "<command-name>/clear</command-name>" } }),
+    prompt: JSON.stringify({ type: "user", message: { role: "user", content: "hello" } }),
+    "half-written line": '{"type":"assistant","message":{"usage":{"input_tok',
+  };
+  const names = Object.keys(FIXTURES);
+  const pairs = names.flatMap((first) => names.map((second) => [first, second] as const));
+
+  it.each(pairs)("%s, %s, then each kind", (first, second) => {
+    const file = path.join(mkdtempSync(path.join(os.tmpdir(), "shim-cold-")), "session.jsonl");
+    for (const third of names) {
+      for (const ending of ["\n", ""]) {
+        // Arrange.
+        writeFileSync(file, [first, second, third].map((name) => FIXTURES[name] ?? "").join("\n") + ending, "utf8");
+
+        // Act.
+        const facts = readColdFacts(file);
+
+        // Assert.
+        const { prompts: _prompts, opening: _opening, clearedAtMs: _clearedAtMs, ...whole } = readTranscriptFacts(file) ?? {};
+        expect(facts, third).toEqual(whole);
+      }
+    }
+  });
+
+  it("answers absence when there is no transcript", () => {
+    expect(readColdFacts(path.join(mkdtempSync(path.join(os.tmpdir(), "shim-cold-")), "missing.jsonl"))).toBeUndefined();
+  });
+
+  it("RAISES a read failure that is not a missing file", () => {
+    expect(() => readColdFacts(mkdtempSync(path.join(os.tmpdir(), "shim-cold-")))).toThrow(/EISDIR/);
+  });
+
+  it("warns of the unparsable lines among the records it read", () => {
+    // Arrange.
+    const file = transcript([assistant()]);
+    writeFileSync(file, `${JSON.stringify(assistant())}\n{"torn`, "utf8");
+    const before = logSinkMark();
+
+    // Act.
+    readColdFacts(file);
+
+    // Assert.
+    expect(logRecordsSince(before).filter((record) => record.level === "warn").map((record) => record.context["skipped_lines"])).toEqual([1]);
   });
 });
