@@ -266,3 +266,27 @@ updated for a while.
   - Run them once for each waiting branch, after the gate's own work.
 - Waits on the answer: building it.
 - Goes ahead without it: everything else on the Admission list.
+
+## May an idle one-shot workspace's session stop after fifteen minutes, as every other workspace's does?
+
+- Raised by: area 9, `perf-shim`, 2026-12-24
+- What it is about: your November rules stop an idle session fifteen minutes
+  after its last use, but never a one-shot's, which runs until the one-shot
+  finishes. That was cheap when a one-shot worked and finished. Many now wait for
+  hours between turns, for a test run, a review or a parent. On 2026-12-24 at
+  02:33, 16 of 99 running sessions were held this way. Nine of the 16 had been
+  idle for one and a half to five hours. Sessions so held were up to 14% of all
+  the time sessions ran in the last day, and up to 21% in the last six hours (the
+  metric then also counted the few that were up for a keep-alive). Each costs
+  about 170 MB.
+- Options:
+  1. Recommended: a one-shot follows the same fifteen minutes. A message to it
+     starts its session again, as for any other workspace, so that message takes
+     a few seconds longer. Its conversation and its place in the sidebar stay as
+     they are, and its prompt cache is kept warm as now.
+  2. Leave it: a one-shot always answers at once, for about 2.5 to 6 GB when
+     many are open (16 were held at 02:33 and 36 a few minutes before).
+- Waits on the answer: the one rule in `shimHoldOf`
+  (`daemon/internal/resolve/sidebar/page.go`). Nothing is built.
+- Goes ahead without it: the metric now counts these sessions as
+  `held_by_allocation`, where it used to call them keep-alives.
