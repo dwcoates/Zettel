@@ -762,6 +762,22 @@ func (w *watcher) freeLocked() bool {
 	return w.started && w.turn == nil && w.liveWorkLocked().Empty() && !w.vendorBusy && w.shimLive == nil
 }
 
+// TurnMayRun implements Watcher.
+//
+// UNKNOWN IS A TURN, as it is never free (freeLocked): before the session facts
+// are in, no turn in flight says nothing.
+//
+// A RETRY STILL TO COME IS A TURN from its failure to its own end, read under
+// one lock. RETRYAWAITED covers the whole of it, the moment included in which
+// the shim is making the retry and its turn has not opened. An attach made
+// after the failure never saw it, and reads the shim's schedule (RETRYOWED).
+func (w *watcher) TurnMayRun() bool {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	return !w.started || w.turn != nil || w.retryAwaited != nil || w.retryOwed ||
+		(w.shimLive != nil && w.shimLive.Turn != nil)
+}
+
 // SetMainAgent names the session's main agent, from StartTurnSuccess.prompt.agent.
 func (w *watcher) SetMainAgent(agent *conversationv1.AgentId) {
 	if agent.GetValue() == "" {

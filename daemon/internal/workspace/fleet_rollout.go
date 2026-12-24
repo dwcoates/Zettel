@@ -73,6 +73,50 @@ func (f *Fleet) Free(ws ids.WorkspaceID) bool {
 	return session.watcher.Free()
 }
 
+// TurnMayRun reports whether a turn runs in workspace WS, whose worktree is
+// DIR, or may: what an act on its files from outside its session waits out.
+// It parts from Free, which live detached work holds busy for hours, and from
+// Running, which answers no turn both for a session whose facts are not in and
+// for a turn whose vendor-error retry is still to come
+// (sessionwatcher.Watcher.TurnMayRun).
+//
+// A SESSION THIS FLEET DOES NOT WATCH IS READ OFF THE KERNEL. A shim holds its
+// workspace's lock for as long as it has a session, so a held lock with no
+// watch here is a session whose turns are unknown: one an older daemon let go
+// and this one has not adopted, or one being adopted. A free one is no session,
+// so no turn. A lock that cannot be read is the error, never an answer.
+//
+// THE LOCK IS PROBED UNDER THE WORKSPACE'S START GATE, since a probe takes the
+// lock for an instant and a shim starting in it would be refused. A gate
+// already taken is a session coming up or being replaced, and is never waited
+// on: the caller may hold what that start waits for.
+func (f *Fleet) TurnMayRun(ws ids.WorkspaceID, dir string) (bool, error) {
+	f.mu.RLock()
+	var watcher sessionwatcher.Watcher
+	if session, ok := f.sessions[ws]; ok && session.held() {
+		watcher = session.watcher
+	}
+	_, gated := f.coldGates[ws]
+	f.mu.RUnlock()
+	switch {
+	case watcher != nil:
+		return watcher.TurnMayRun(), nil
+	case gated:
+		// Nothing runs behind a standing gate until it is answered.
+		return false, nil
+	}
+	gate := f.startGate(ws)
+	if !gate.TryLock() {
+		return true, nil
+	}
+	defer gate.Unlock()
+	state, err := f.ProbeLock(dir)
+	if err != nil {
+		return false, fmt.Errorf("workspace: whether a turn may run in %q: probe its session lock: %w", ws, err)
+	}
+	return state != sessionlock.StateFree, nil
+}
+
 // AwaitFree blocks until the workspace is free, or until ctx ends. It waits on
 // the watcher's stream edges; there is no poll and no timer anywhere beneath
 // it.

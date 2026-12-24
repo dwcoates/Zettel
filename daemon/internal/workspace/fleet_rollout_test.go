@@ -18,6 +18,7 @@ import (
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/drain"
 	"zettel/daemon/internal/ids"
+	"zettel/daemon/internal/sessionlock"
 	"zettel/daemon/internal/sessionwatcher"
 	"zettel/daemon/internal/shimclient"
 	"zettel/daemon/internal/shimlife"
@@ -169,6 +170,101 @@ func TestFreeReportsAWorkspaceWithNoSessionFree(t *testing.T) {
 	if !free {
 		t.Fatal("Free reported a workspace with no session busy, want free")
 	}
+}
+
+// TestTurnMayRun covers whether a turn may run in a workspace, by what this
+// daemon holds of its session and what the session's kernel lock says.
+func TestTurnMayRun(t *testing.T) {
+	reaped := &fakeClient{pid: 7, reaped: true}
+	tests := []struct {
+		name    string
+		arrange func(f *fleetFixture, ws ids.WorkspaceID)
+		want    bool
+		// wantProbes is how often the lock is read: never for a session this
+		// fleet watches.
+		wantProbes int
+	}{
+		{name: "a watched session with a turn", arrange: func(f *fleetFixture, ws ids.WorkspaceID) {
+			f.fleet.remember(ws, &live{client: f.client, watcher: &fakeWatcher{turnMayRun: true}, sessionStarted: true})
+		}, want: true},
+		{name: "a watched session with live detached work alone", arrange: func(f *fleetFixture, ws ids.WorkspaceID) {
+			f.fleet.remember(ws, &live{client: f.client, watcher: &fakeWatcher{live: sessionwatcher.LiveWorkSet{Shells: []*conversationv1.DetachedWorkId{{Value: "work-1"}}}, vendorBusy: true}, sessionStarted: true})
+			f.probeState = sessionlock.StateHeld
+		}, want: false},
+		{name: "no session and a free lock", arrange: func(*fleetFixture, ids.WorkspaceID) {}, want: false, wantProbes: 1},
+		{name: "a session no daemon has adopted", arrange: func(f *fleetFixture, _ ids.WorkspaceID) {
+			f.probeState = sessionlock.StateHeld
+		}, want: true, wantProbes: 1},
+		{name: "an adopted session not watched yet", arrange: func(f *fleetFixture, ws ids.WorkspaceID) {
+			f.fleet.remember(ws, &live{client: f.client})
+			f.probeState = sessionlock.StateHeld
+		}, want: true, wantProbes: 1},
+		{name: "a shim whose session never started", arrange: func(f *fleetFixture, ws ids.WorkspaceID) {
+			f.fleet.remember(ws, &live{client: f.client})
+		}, want: false, wantProbes: 1},
+		{name: "a session whose shim is gone", arrange: func(f *fleetFixture, ws ids.WorkspaceID) {
+			f.fleet.remember(ws, &live{client: reaped, watcher: &fakeWatcher{turnMayRun: true}, sessionStarted: true})
+		}, want: false, wantProbes: 1},
+		{name: "a session parked at its cold gate", arrange: func(f *fleetFixture, ws ids.WorkspaceID) {
+			f.fleet.coldGates[ws] = coldGate{}
+			f.probeState = sessionlock.StateHeld
+		}, want: false},
+		{name: "a session coming up", arrange: func(f *fleetFixture, ws ids.WorkspaceID) {
+			t.Cleanup(f.fleet.HoldStarts(ws))
+		}, want: true},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange
+			f := newFleetFixture(t)
+			ws := f.workspace("w1")
+			tt.arrange(f, ws.ID)
+
+			// Act
+			got, err := f.fleet.TurnMayRun(ws.ID, ws.Dir)
+
+			// Assert
+			if err != nil || got != tt.want {
+				t.Fatalf("TurnMayRun = %v, %v; want %v", got, err, tt.want)
+			}
+			if f.probes != tt.wantProbes {
+				t.Fatalf("the lock was read %d times, want %d", f.probes, tt.wantProbes)
+			}
+		})
+	}
+}
+
+func TestTurnMayRunAnswersALockItCannotReadAsTheError(t *testing.T) {
+	// Arrange
+	f := newFleetFixture(t)
+	ws := f.workspace("w1")
+	f.probeState, f.probeErr = sessionlock.StateUnknown, errors.New("permission denied")
+
+	// Act
+	_, err := f.fleet.TurnMayRun(ws.ID, ws.Dir)
+
+	// Assert
+	if !errors.Is(err, f.probeErr) {
+		t.Fatalf("TurnMayRun = %v, want the lock's own failure", err)
+	}
+}
+
+func TestTurnMayRunLetsTheNextStartThrough(t *testing.T) {
+	// Arrange
+	f := newFleetFixture(t)
+	ws := f.workspace("w1")
+
+	// Act
+	if _, err := f.fleet.TurnMayRun(ws.ID, ws.Dir); err != nil {
+		t.Fatalf("TurnMayRun: %v", err)
+	}
+
+	// Assert
+	gate := f.fleet.startGate(ws.ID)
+	if !gate.TryLock() {
+		t.Fatal("the start gate was kept, so no session could start")
+	}
+	gate.Unlock()
 }
 
 // TestAwaitFreeReturnsAtOnceForAWorkspaceWithNoSession covers the same fact on

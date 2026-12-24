@@ -597,6 +597,8 @@ type fakeWatcher struct {
 	settled chan wsm.TurnClose
 	// vendorBusy is the vendor's busy statement, which Free counts.
 	vendorBusy bool
+	// turnMayRun is what TurnMayRun answers.
+	turnMayRun bool
 	// moves is every step of a move between shims it was told, in order, and
 	// takeUpErr what TakeUp answers.
 	moves     []string
@@ -691,6 +693,8 @@ func (w *fakeWatcher) TurnInFlight() *ids.TurnID { return w.turn }
 func (w *fakeWatcher) TurnOpened() <-chan struct{} { return w.turnOpened }
 
 func (w *fakeWatcher) RetryOwed() bool { return false }
+
+func (w *fakeWatcher) TurnMayRun() bool { return w.turnMayRun }
 
 // OnStandDownRefusedLive takes nothing up: no fixture here refuses a
 // stand-down through the queue.

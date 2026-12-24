@@ -2112,26 +2112,19 @@ func buildGraph(ctx context.Context, p process) (*graph, error) {
 	// cannot be (internal/mainsync). It holds the repository's merge target
 	// and the main workspace's turn sequence while it writes.
 	mainSync, err := mainsync.New(mainsync.Deps{
-		Notices: p.Metrics,
-		Store:   p.DB,
-		Git:     git,
-		Target:  mergeOrchestrator,
-		Turns:   queue,
-		Running: func(ctx context.Context, ws ids.WorkspaceID) (bool, error) {
-			status, err := verbs.Status(ctx, ws)
-			if err != nil {
-				return false, err
-			}
-			activity := status.GetStanding().GetOpen().GetActivity()
-			return activity.GetTurnRunning() != nil || activity.GetNeedsInput() != nil, nil
-		},
-		Open:      func(ctx context.Context, ws ids.WorkspaceID) error { return verbs.Open(ctx, ws, silentOpenProgress{}) },
-		Briefs:    merge.BriefsFrom(paths.PromptsDir),
-		MintKey:   prompthandler.MintKey,
-		Serves:    rolloutController.ServesIntake,
-		WhoServes: rolloutController.WhoServes,
-		Clock:     clock.System{},
-		Log:       log,
+		Notices:    p.Metrics,
+		Store:      p.DB,
+		Git:        git,
+		Target:     mergeOrchestrator,
+		Turns:      queue,
+		TurnMayRun: fleet.TurnMayRun,
+		Open:       func(ctx context.Context, ws ids.WorkspaceID) error { return verbs.Open(ctx, ws, silentOpenProgress{}) },
+		Briefs:     merge.BriefsFrom(paths.PromptsDir),
+		MintKey:    prompthandler.MintKey,
+		Serves:     rolloutController.ServesIntake,
+		WhoServes:  rolloutController.WhoServes,
+		Clock:      clock.System{},
+		Log:        log,
 	})
 	if err != nil {
 		return nil, fmt.Errorf("zettel: build the main sync: %w", err)

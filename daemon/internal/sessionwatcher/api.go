@@ -788,6 +788,11 @@ type Watcher interface {
 	// in it (ShimLive). Never judged except while holding the workspace's
 	// lease.
 	Free() bool
+	// TurnMayRun reports whether a turn runs in the session, or may: one is
+	// in flight, one failed with a retry still to come, the shim states one,
+	// or the session facts are not in yet. Live detached work alone is no
+	// turn, which is where it parts from Free.
+	TurnMayRun() bool
 	// StandDownAsked marks that an unforced stand-down is about to be asked
 	// of the shim, whose refusal OnStandDownRefusedLive may hand over much
 	// later: what the shim states in between is newer than that refusal.

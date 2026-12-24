@@ -142,10 +142,12 @@ type rig struct {
 	turns   *fakeTurns
 	prompts *fakePrompts
 	log     *dlog.TestLogger
-	running bool
-	// runningErr fails every read of whether a turn runs, and openErr every
+	// mayRun answers whether a turn may run in the workspace at asked.
+	mayRun bool
+	asked  []string
+	// mayRunErr fails every read of whether a turn may run, and openErr every
 	// reopening.
-	runningErr, openErr error
+	mayRunErr, openErr error
 	// handingOver makes the daemon stop serving.
 	handingOver bool
 	// elsewhere names the other daemon serving the main workspace, empty
@@ -168,7 +170,10 @@ func newRig(t *testing.T) *rig {
 		git: &fakeGit{}, target: &fakeTarget{}, turns: &fakeTurns{}, prompts: &fakePrompts{}, log: dlog.NewTestLogger()}
 	var err error
 	r.s, err = New(Deps{Store: r.store, Git: r.git, Target: r.target, Turns: r.turns,
-		Running: func(context.Context, ids.WorkspaceID) (bool, error) { return r.running, r.runningErr },
+		TurnMayRun: func(ws ids.WorkspaceID, dir string) (bool, error) {
+			r.asked = append(r.asked, string(ws)+" "+dir)
+			return r.mayRun, r.mayRunErr
+		},
 		Open:    func(_ context.Context, ws ids.WorkspaceID) error { r.opened = append(r.opened, ws); return r.openErr },
 		Notices: &briefprompttest.Meter{},
 		Briefs: func(name string, v map[string]string) (string, error) {
@@ -198,6 +203,9 @@ func TestABranchBehindAndNotAheadIsFastForwardedUnderBothHolds(t *testing.T) {
 	if len(r.git.ffs) != 1 || r.git.ffs[0] != "/repos/main refs/zettel/origin/master" {
 		t.Fatalf("fast-forwards = %v, want one to the upstream", r.git.ffs)
 	}
+	if !slices.Equal(r.asked, []string{"main-ws /repos/main"}) {
+		t.Fatalf("whether a turn may run was asked of %q, want of the main workspace and its checkout", r.asked)
+	}
 	if len(r.turns.held) != 1 || r.turns.held[0] != "main-ws main sync" || r.target.released != 1 {
 		t.Fatalf("turns held %v, target released %d; want both holds taken and released", r.turns.held, r.target.released)
 	}
@@ -217,8 +225,8 @@ func TestASyncWaitsForTheNextSweep(t *testing.T) {
 	}{
 		{name: "a merge of the repository is in flight", arrange: func(r *rig) { r.target.busy = true },
 			message: "a merge of the repository is in line or running; the sync waits for the next sweep"},
-		{name: "the main workspace is running a turn", arrange: func(r *rig) { r.running = true },
-			message: "the main workspace is running a turn; the sync waits for the next sweep"},
+		{name: "a turn may run in the main workspace", arrange: func(r *rig) { r.mayRun = true },
+			message: "a turn runs in the main workspace, or may; the sync waits for the next sweep"},
 		{name: "this daemon began a handover before the hold was taken", arrange: func(r *rig) { r.turns.before = func() { r.handingOver = true } },
 			message: "this daemon began handing its workspaces over; the sync is its successor's"},
 	}
@@ -375,7 +383,7 @@ func TestAFailureToHoldOrReadTheMainWorkspaceIsToldAndNotPutOff(t *testing.T) {
 		name    string
 		arrange func(r *rig, err error)
 	}{
-		{name: "whether a turn runs could not be read", arrange: func(r *rig, err error) { r.runningErr = err }},
+		{name: "whether a turn runs could not be read", arrange: func(r *rig, err error) { r.mayRunErr = err }},
 		{name: "the turn sequence could not be held", arrange: func(r *rig, err error) { r.turns.refused = err }},
 	}
 	for _, tt := range tests {
@@ -587,7 +595,7 @@ func TestNothingIsDoneWithoutTheWorkspaceOrTheServingRole(t *testing.T) {
 	}{
 		{name: "no workspace for the main checkout", arrange: func(_ *testing.T, r *rig) { r.store.noWS = true }},
 		{name: "a daemon that does not serve", arrange: func(t *testing.T, r *rig) {
-			s, err := New(Deps{Store: r.store, Git: r.git, Target: r.target, Turns: r.turns, Running: func(context.Context, ids.WorkspaceID) (bool, error) { return false, nil },
+			s, err := New(Deps{Store: r.store, Git: r.git, Target: r.target, Turns: r.turns, TurnMayRun: func(ids.WorkspaceID, string) (bool, error) { return false, nil },
 				Open: func(context.Context, ids.WorkspaceID) error { return nil }, Notices: &briefprompttest.Meter{}, Briefs: func(string, map[string]string) (string, error) { return "", nil },
 				MintKey: func(string) (string, error) { return "", nil }, Serves: func() bool { return false }, WhoServes: r.whoServes, Clock: clocktest.New(t0), Log: r.log})
 			if err != nil {

@@ -17,8 +17,9 @@
 //     until the sync releases it;
 //   - the main workspace's turn sequence is held for the sync
 //     (promptqueue.Queue.Exclusively), so no turn starts during it, and a turn
-//     already running defers the sync to the next sweep: HEAD never moves
-//     under an agent's turn.
+//     already running, or that may be (Deps.TurnMayRun), defers the sync to the
+//     next sweep: HEAD never moves under an agent's turn. Live detached work
+//     defers nothing, since a workspace may have some for hours.
 //
 // OUTSIDE A LANDING, A DAEMON NEVER CHANGES THE FILES OF A WORKSPACE IT DOES
 // NOT SERVE (daemon/AGENTS.md, "A workspace's files are its serving
@@ -108,9 +109,9 @@ type Deps struct {
 	Git    Git
 	Target Target
 	Turns  Turns
-	// Running reports whether a turn is running in a workspace
-	// (workspace.Verbs.Status's activity).
-	Running func(ctx context.Context, ws ids.WorkspaceID) (bool, error)
+	// TurnMayRun reports whether a turn runs in the workspace at DIR, or may
+	// (workspace.Fleet.TurnMayRun).
+	TurnMayRun func(ws ids.WorkspaceID, dir string) (bool, error)
 	// Open reopens a closed workspace, so the repair prompt reaches an agent.
 	Open   func(ctx context.Context, ws ids.WorkspaceID) error
 	Briefs merge.BriefLoader
@@ -148,7 +149,7 @@ type Syncer struct {
 
 // New builds the sync, refusing a missing collaborator.
 func New(deps Deps) (*Syncer, error) {
-	if deps.Store == nil || deps.Git == nil || deps.Target == nil || deps.Turns == nil || deps.Running == nil || deps.Open == nil ||
+	if deps.Store == nil || deps.Git == nil || deps.Target == nil || deps.Turns == nil || deps.TurnMayRun == nil || deps.Open == nil ||
 		deps.Briefs == nil || deps.MintKey == nil || deps.Serves == nil || deps.WhoServes == nil || deps.Clock == nil || deps.Log == nil {
 		return nil, errors.New("mainsync: every collaborator is required")
 	}
@@ -281,8 +282,8 @@ func (s *Syncer) Sync(ctx context.Context, prompts prompthandler.Submitter, repo
 		s.recordPutOff(repo.ID, elsewhere, fields)
 	case errors.Is(ffErr, errHandingOver):
 		s.deps.Log.Debug(opSync, "this daemon began handing its workspaces over; the sync is its successor's", fields)
-	case errors.Is(ffErr, errTurnRunning):
-		s.deps.Log.Debug(opSync, "the main workspace is running a turn; the sync waits for the next sweep", fields)
+	case errors.Is(ffErr, errTurnMayRun):
+		s.deps.Log.Debug(opSync, "a turn runs in the main workspace, or may; the sync waits for the next sweep", fields)
 	case ffErr == nil:
 		s.deps.Log.Info(opSync, "fast-forwarded the main checkout to its upstream", fields)
 	default:
@@ -291,8 +292,8 @@ func (s *Syncer) Sync(ctx context.Context, prompts prompthandler.Submitter, repo
 	}
 }
 
-// errTurnRunning defers a sync whose main workspace is in a turn.
-var errTurnRunning = errors.New("mainsync: the main workspace is running a turn")
+// errTurnMayRun defers a sync whose main workspace is in a turn, or may be.
+var errTurnMayRun = errors.New("mainsync: a turn runs in the main workspace, or may")
 
 // errHandingOver leaves a sync to the successor this daemon began handing its
 // workspaces to.
@@ -328,7 +329,7 @@ func servedElsewhere(err error) (daemon string, putOff bool) {
 
 // fastForward moves DIR to UPSTREAM while nothing else may: under the main
 // workspace's held turn sequence when it is open. A sync that must wait is
-// answered as errTurnRunning, errHandingOver or an error servedElsewhere
+// answered as errTurnMayRun, errHandingOver or an error servedElsewhere
 // reads; any other error is a fast-forward that failed.
 func (s *Syncer) fastForward(ctx context.Context, main wsm.Workspace, dir, upstream string) error {
 	if main.Finished {
@@ -341,12 +342,12 @@ func (s *Syncer) fastForward(ctx context.Context, main wsm.Workspace, dir, upstr
 		if err := s.servedHere(main.ID); err != nil {
 			return err
 		}
-		running, err := s.deps.Running(ctx, main.ID)
+		mayRun, err := s.deps.TurnMayRun(main.ID, main.Dir)
 		if err != nil {
 			return err
 		}
-		if running {
-			return errTurnRunning
+		if mayRun {
+			return errTurnMayRun
 		}
 		return s.deps.Git.FastForward(ctx, dir, upstream)
 	})
