@@ -46,7 +46,9 @@ package convert
 // A RESTART LOSES NOTHING. The sets are rebuilt from the file itself: a reader
 // that resumes past byte 0 is handed the file's prefix first (tail.Primer and
 // SeedKeepalive), classified by this same rule, so a keep-alive whose prompt
-// predates the cursor still owns the records written after it.
+// predates the cursor still owns the records written after it. Only the lines a
+// keep-alive produced ever change the sets, so a reader that knows where those
+// lines begin hands over them alone (SeedKeepaliveLines).
 //
 // WHAT IT HOLDS. The uuids of keep-alive records and the promptIds of
 // keep-alive prompts this file has shown — a handful per keep-alive, and a
@@ -190,9 +192,10 @@ type seedProbe struct {
 // the returned tally, because only the caller knows which file it read.
 func (c *Converter) SeedKeepalive(prefix io.Reader) (KeepaliveSeed, error) {
 	var seed KeepaliveSeed
-	if c.joined {
-		return seed, fmt.Errorf("convert: SeedKeepalive after the converter joined the file at offset %d; the prefix would be classified after records that depend on it", c.joinedOffset)
+	if err := c.refuseLateSeed("SeedKeepalive"); err != nil {
+		return seed, err
 	}
+	var offset int64
 	reader := bufio.NewReaderSize(prefix, 1<<20)
 	for {
 		line, err := reader.ReadBytes('\n')
@@ -200,7 +203,9 @@ func (c *Converter) SeedKeepalive(prefix io.Reader) (KeepaliveSeed, error) {
 			seed.Lines++
 			if c.seedLine(line) {
 				seed.KeepaliveRecords++
+				seed.Offsets = append(seed.Offsets, offset)
 			}
+			offset += int64(len(line))
 		}
 		if errors.Is(err, io.EOF) {
 			break
@@ -213,6 +218,64 @@ func (c *Converter) SeedKeepalive(prefix io.Reader) (KeepaliveSeed, error) {
 	return seed, nil
 }
 
+// SeedKeepaliveLines does what SeedKeepalive does from the keep-alive lines
+// alone. `offsets` is where every one of them begins, ascending, and `line`
+// reads the one at an offset.
+//
+// THE RESULT IS THE SAME, because classify changes the sets only for a record it
+// answers true for, and answers from the sets and that record alone.
+//
+// A line the rule does not call a keep-alive's is a KeepaliveLineError: the
+// offsets are not this file's, or lack a line another one descends from. The
+// sets are then of no use, and the caller restarts them (RestartKeepalive).
+func (c *Converter) SeedKeepaliveLines(offsets []int64, line func(offset int64) ([]byte, error)) (KeepaliveSeed, error) {
+	var seed KeepaliveSeed
+	if err := c.refuseLateSeed("SeedKeepaliveLines"); err != nil {
+		return seed, err
+	}
+	for _, offset := range offsets {
+		raw, err := line(offset)
+		if err != nil {
+			return seed, fmt.Errorf("convert: reading the keep-alive line at offset %d: %w", offset, err)
+		}
+		seed.Lines++
+		if !c.seedLine(raw) {
+			return seed, &KeepaliveLineError{Offset: offset}
+		}
+		seed.KeepaliveRecords++
+		seed.Offsets = append(seed.Offsets, offset)
+	}
+	seed.KeepalivePrompts = len(c.keepaliveScope.prompts)
+	return seed, nil
+}
+
+// KeepaliveLineError is a line that was said to be a keep-alive's and is not.
+type KeepaliveLineError struct{ Offset int64 }
+
+func (e *KeepaliveLineError) Error() string {
+	return fmt.Sprintf("convert: no keep-alive record starts at offset %d", e.Offset)
+}
+
+// RestartKeepalive forgets every keep-alive this converter has seen: the file it
+// reads was replaced, or is about to be seeded from its prefix again.
+func (c *Converter) RestartKeepalive() {
+	c.keepaliveScope = newKeepaliveScope()
+	c.keepaliveJoined, c.keepaliveJoinedAt = false, 0
+}
+
+// LastLineWasKeepalive reports whether the record last given to Line was a
+// keep-alive's.
+func (c *Converter) LastLineWasKeepalive() bool { return c.lastLineKeepalive }
+
+// refuseLateSeed refuses a seed made after Line has classified a record, which
+// may depend on what the seed was to say.
+func (c *Converter) refuseLateSeed(seed string) error {
+	if !c.keepaliveJoined {
+		return nil
+	}
+	return fmt.Errorf("convert: %s after the converter joined the file at offset %d; the prefix would be classified after records that depend on it", seed, c.keepaliveJoinedAt)
+}
+
 // KeepaliveSeed is what one prefix seed read.
 type KeepaliveSeed struct {
 	// Lines is how many lines the prefix held.
@@ -221,6 +284,8 @@ type KeepaliveSeed struct {
 	KeepaliveRecords int
 	// KeepalivePrompts is how many keep-alive prompts the file has shown.
 	KeepalivePrompts int
+	// Offsets is where each keep-alive record's line begins, ascending.
+	Offsets []int64
 }
 
 // seedLine classifies one prefix line, reporting whether it was a keep-alive's.

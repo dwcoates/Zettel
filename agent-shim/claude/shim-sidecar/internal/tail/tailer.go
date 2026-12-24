@@ -68,10 +68,15 @@ type Tailer struct {
 	// means something only while a frame is held (HoldStands).
 	heldThrough int64
 
-	// primed says a Primer handler has been handed the bytes before the first
-	// frame it was delivered (Primer). Set once; a handler reads every byte
-	// after that point itself.
+	// primed says a Primer handler knows everything the file said before the
+	// committed position (Primer). It reads every byte after that point itself,
+	// until the file starts over.
 	primed bool
+	// lines is where the keep-alive lines before the committed position begin,
+	// nil when that is not known. stated is the set the store took from this
+	// tailer's own last statement of one, nil when there is none to rely on
+	// (keepalivelines.go).
+	lines, stated *keepaliveSet
 }
 
 // New builds a Tailer over path with the given codec, handler, and attribution
@@ -97,6 +102,7 @@ func (t *Tailer) Restore(c *storev1.CursorState) {
 	t.offset = c.GetOffset()
 	t.carry = append([]byte(nil), c.GetCarry()...)
 	t.ctx.FileID = t.fileID
+	t.restoreLines(c)
 	t.log.With(logging.Context{Operation: "tailer-restore", Path: t.path, FileID: t.fileID, Offset: logging.Off(t.offset)}).
 		LogVerbose("restored cursor carry_bytes={carry_length}", logging.Values{"carry_length": len(t.carry)})
 }
@@ -125,6 +131,12 @@ type PollResult struct {
 	// Retired is the upsert keys the handler found this batch's records no
 	// longer convert to (Context.Retired), in record order.
 	Retired []string
+
+	// lines is where the keep-alive lines before Next's position begin, nil when
+	// that is not known or the handler is no Primer. primed is Tailer.primed once
+	// this result is committed.
+	lines  *keepaliveSet
+	primed bool
 }
 
 // LastSize returns the file size seen by the last successful poll, and whether
@@ -155,17 +167,18 @@ func (t *Tailer) Poll() (PollResult, error) {
 	t.lastSize, t.sized = size, true
 
 	offset, carry, records := t.offset, t.carry, t.records
+	restarted := false
 	switch {
 	case t.fileID != "" && fileID != t.fileID:
 		t.log.With(logging.Context{Operation: "rotation", Path: t.path, FileID: fileID, Offset: logging.Off(0)}).
 			Log("file_id {previous_file_id} -> {file_id}, resetting cursor to 0", logging.Values{"previous_file_id": t.fileID, "file_id": fileID})
-		offset, carry, records = 0, nil, 0
+		offset, carry, records, restarted = 0, nil, 0, true
 	case size < offset:
 		// Unlike a rotation, a truncation destroys bytes IN PLACE: anything
 		// appended past the committed offset before it is unrecoverable, and
 		// everything re-read from 0 leans on store dedup not to duplicate.
 		t.log.With(logging.Context{Operation: "truncation", Path: t.path, FileID: fileID, Level: "warn"}).Log("size {size} < offset {offset}, resetting cursor to 0; bytes past the committed offset are unrecoverable", logging.Values{"size": size, "offset": offset})
-		offset, carry, records = 0, nil, 0
+		offset, carry, records, restarted = 0, nil, 0, true
 	}
 
 	if size <= offset {
@@ -176,7 +189,13 @@ func (t *Tailer) Poll() (PollResult, error) {
 			Records: records,
 			Changed: offset != t.offset || fileID != t.fileID,
 			From:    offset,
+			lines:   t.lines,
+			primed:  t.primed && !restarted,
 		}
+		if restarted {
+			result.lines = t.noLines()
+		}
+		t.stateLines(&result)
 		t.ctx.FileID = fileID
 		if result.Changed {
 			t.log.With(logging.Context{Operation: "tailer-poll", Path: t.path, FileID: fileID, Offset: logging.Off(offset)}).
@@ -231,19 +250,25 @@ func (t *Tailer) Poll() (PollResult, error) {
 	// and the handler must convert it whatever the evidence.
 	t.ctx.HoldForced = t.ctx.HeldDeliveries > 0
 	forced := t.ctx.HoldForced
-	if err := t.prime(offset - int64(len(carry))); err != nil {
+	start := offset - int64(len(carry))
+	lines, err := t.linesBefore(start, restarted)
+	if err != nil {
 		return PollResult{}, err
 	}
 	// A batch's retirements are its own: a stale list from the last Handle
 	// would retire rows on behalf of records this batch never converted.
-	t.ctx.Retired = nil
+	t.ctx.Retired, t.ctx.KeepaliveLines = nil, nil
 	entries := t.handler.Handle(frames, t.ctx)
-	retired := t.ctx.Retired
-	t.ctx.Retired = nil
+	retired, found := t.ctx.Retired, t.ctx.KeepaliveLines
+	t.ctx.Retired, t.ctx.KeepaliveLines = nil, nil
 	held := t.ctx.HeldDeliveries > 0
 	t.heldThrough = newOffset - int64(len(newCarry))
 	newOffset, newCarry, records, err = t.applyHold(frames, forced, offset, newOffset, newCarry, records)
 	if err != nil {
+		return PollResult{}, err
+	}
+
+	if lines, err = lines.with(found, start, newOffset); err != nil {
 		return PollResult{}, err
 	}
 
@@ -259,7 +284,10 @@ func (t *Tailer) Poll() (PollResult, error) {
 		LastTimestamp: lastTimestamp(frames, newOffset),
 		More:          bounded && !held,
 		Retired:       retired,
+		lines:         lines,
+		primed:        true,
 	}
+	t.stateLines(&result)
 	t.log.With(logging.Context{Operation: "tailer-poll", Path: t.path, FileID: fileID, Offset: logging.Off(result.Next.GetOffset())}).
 		LogVerbose("poll decoded frames={frames_length} entries={entries_length} read_bytes={to_read} carry_bytes={next_carry_length} held_deliveries={held_deliveries} changed={changed} more={more}", logging.Values{"frames_length": len(frames), "entries_length": len(entries), "to_read": toRead, "next_carry_length": len(result.Next.GetCarry()), "held_deliveries": t.ctx.HeldDeliveries, "changed": result.Changed, "more": result.More})
 	return result, nil
@@ -369,36 +397,11 @@ func (t *Tailer) Commit(r PollResult) {
 		t.fileID = r.Next.GetFileId()
 		t.offset = r.Next.GetOffset()
 		t.carry = append([]byte(nil), r.Next.GetCarry()...)
+		t.commitLines(r)
 	}
 	t.records = r.Records
 	t.log.With(logging.Context{Operation: "tailer-commit", Path: t.path, FileID: t.fileID, Offset: logging.Off(t.offset)}).
 		LogVerbose("cursor committed carry_bytes={carry_length}", logging.Values{"carry_length": len(t.carry)})
-}
-
-// prime hands a Primer handler the file's bytes before `start`, the offset of
-// the first byte this poll decodes, once per tailer (Primer). A handler that is
-// not a Primer, or a first delivery that starts at byte 0, needs nothing.
-func (t *Tailer) prime(start int64) error {
-	if t.primed {
-		return nil
-	}
-	primer, ok := t.handler.(Primer)
-	if !ok || start <= 0 {
-		t.primed = true
-		return nil
-	}
-	f, err := os.Open(t.path)
-	if err != nil {
-		return fmt.Errorf("tail: opening %s to prime its handler with the %d byte(s) before the first delivered frame: %w", t.path, start, err)
-	}
-	defer f.Close()
-	if err := primer.Prime(readmeter.Reader(t.path, io.NewSectionReader(f, 0, start)), t.ctx); err != nil {
-		return fmt.Errorf("tail: priming the handler of %s with the %d byte(s) before the first delivered frame: %w", t.path, start, err)
-	}
-	t.primed = true
-	t.log.With(logging.Context{Operation: "tailer-prime", Path: t.path, FileID: t.fileID, Offset: logging.Off(start)}).
-		LogVerbose("handed the handler the {start} byte(s) before the first delivered frame", logging.Values{"start": start})
-	return nil
 }
 
 // readAt reads len(buf) bytes at off from path.

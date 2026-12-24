@@ -2072,13 +2072,34 @@ and lost the bit across a restart. Now:
   a compaction beside a keep-alive is served: the conversation really was
   compacted, and the shim clears its rewind anchor on it for that reason.
 
-A RESTART LOSES NOTHING. A tailer hands a `tail.Primer` handler the file's
-bytes before the first frame it delivers, once, before the first `Handle`; the
-session transcript handler seeds the converter from them with the same rule
-(`SeedKeepalive`, DEBUG `keepalive-seed`). The boot rewind alone is not enough:
-it stops at the LAST turn start, which is another prompt whenever one landed
-between the keep-alive's prompt and its reply. A failed prefix read fails the
-poll, which commits nothing and primes again next time.
+A RESTART LOSES NOTHING. A resumed tailer primes its `tail.Primer` handler with
+what the file said before the first frame it delivers, before the first
+`Handle`; the session transcript handler seeds the converter from it with the
+same rule (DEBUG `keepalive-seed`). The boot rewind alone is not enough: it
+stops at the LAST turn start, which is another prompt whenever one landed
+between the keep-alive's prompt and its reply. A failed read fails the poll,
+which commits nothing and primes again next time.
+
+A RESTART READS ONLY THE KEEP-ALIVE LINES (`internal/tail/keepalivelines.go`).
+Every advance of a session transcript's cursor states where the keep-alive lines
+before it begin, or that they are unchanged (`store.v1.CursorKeepalive`), and a
+resumed tailer hands its handler those lines alone (`Primer.PrimeLines`,
+`SeedKeepaliveLines`). Only a line a keep-alive produced ever changes the rule's
+sets, so the answers are the ones the whole prefix gives.
+
+- UNKNOWN IS NOT EMPTY. A cursor served without the message costs one read of
+  the whole prefix (`Primer.Prime`), and the set is stated from then on, empty
+  or not. A file that starts over at 0 starts from the known, empty set.
+- A STATED LINE THAT CANNOT BE ONE is a violated invariant (past the resume
+  point, out of order, or no keep-alive record): one ERROR `keepalive-lines`
+  with the file, the offset and the cause, and the whole prefix is read. A read
+  that fails says nothing about the set and is retried like any other.
+- "UNCHANGED" IS SAID ONLY OF A SET THIS TAILER HAD COMMITTED ITSELF, so its
+  first advance always states the set whole. The cursor it was handed may have
+  come from an earlier spelling of the file's identity, and the store keeps the
+  set under that one.
+- `Commit` puts the set itself on the committed cursor, as the store would serve
+  it, because the reader resumes a dropped file from that cursor.
 
 ### Context lifecycle, and the one legitimate hold
 

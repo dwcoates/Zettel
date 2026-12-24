@@ -50,6 +50,7 @@ import (
 	conversationv1 "zettel/proto/conversation/v1"
 	storev1 "zettel/proto/store/v1"
 	"zettel/proto/store/v1/storev1connect"
+	"zettel/protohelpers/keepalivelines/keepalivelinestest"
 	"zettel/protohelpers/storewrite"
 	"zettel/shim-claude-sidecar/internal/convert"
 	"zettel/shim-claude-sidecar/internal/recorded"
@@ -1267,20 +1268,20 @@ func (f *fakeStore) Resume() {
 
 // recordCursorAdvance makes a batch's cursor durable WITH the batch, as the
 // store commits them (store.v1 EntryBatch.cursor_advance): the file's one
-// cursor is replaced, keyed by its file id. Called under f.mu.
+// cursor is replaced, keyed by its file id, and its keep-alive lines are kept
+// only while they are complete. Called under f.mu.
 func (f *fakeStore) recordCursorAdvance(req *storev1.WriteBatchRequest) {
 	advance := req.GetBatch().GetCursorAdvance()
 	if advance == nil {
 		return
 	}
-	held := proto.Clone(advance).(*storev1.CursorState)
 	for i, cs := range f.cursors {
-		if cs.GetFileId() == held.GetFileId() {
-			f.cursors[i] = held
+		if cs.GetFileId() == advance.GetFileId() {
+			f.cursors[i] = keepalivelinestest.Kept(cs, advance)
 			return
 		}
 	}
-	f.cursors = append(f.cursors, held)
+	f.cursors = append(f.cursors, keepalivelinestest.Kept(nil, advance))
 }
 
 // Book answers the page lines the sidecar wrote into agent's book, as the

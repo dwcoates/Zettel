@@ -19,6 +19,7 @@ import (
 	"zettel/logging/clock/clocktest"
 	storev1 "zettel/proto/store/v1"
 	"zettel/proto/store/v1/storev1connect"
+	"zettel/protohelpers/keepalivelines/keepalivelinestest"
 	"zettel/shim-claude-sidecar/internal/convert"
 	"zettel/shim-claude-sidecar/internal/discover"
 	"zettel/shim-claude-sidecar/internal/handler"
@@ -572,7 +573,7 @@ func (h *harness) rememberCursors() {
 	cursors := map[string]*storev1.CursorState{}
 	for _, batch := range h.store.writes {
 		if cursor := batch.GetCursorAdvance(); cursor != nil {
-			cursors[cursor.GetFileId()] = cursor
+			cursors[cursor.GetFileId()] = keepalivelinestest.Kept(cursors[cursor.GetFileId()], cursor)
 		}
 	}
 	h.store.cursors = nil

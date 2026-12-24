@@ -76,6 +76,7 @@ func (t *Tailer) RewindToTurnStart(window int64, isTurnStart func(map[string]any
 	// re-read whole by the rewound position.
 	t.carry = nil
 	t.records = 0
+	t.lines = t.lines.before(target)
 	return true
 }
 

@@ -234,6 +234,15 @@ type Converter struct {
 	joined       bool
 	joinedOffset int64
 
+	// keepaliveJoined says Line has classified a record since the keep-alive sets
+	// were last started, and keepaliveJoinedAt where the first one was
+	// (keepalive.go). It is apart from `joined` because the sets start over when
+	// the file does.
+	keepaliveJoined   bool
+	keepaliveJoinedAt int64
+	// lastLineKeepalive is the rule's answer for the record last given to Line.
+	lastLineKeepalive bool
+
 	// pendingCut is a compaction drawn with the placeholder because its summary
 	// was not in the boundary's batch, kept until the summary descending from
 	// that boundary arrives (contextcut.go). Nil whenever no cut is waiting.
@@ -298,7 +307,11 @@ func (c *Converter) Line(record map[string]any, at Attribution, following []map[
 	// fans out to — a unit, a settle, a prompt, residue — is withheld together,
 	// whichever branch minted it.
 	facts := keepaliveFactsOf(record)
+	if !c.keepaliveJoined {
+		c.keepaliveJoined, c.keepaliveJoinedAt = true, at.Offset
+	}
 	keepalive := c.keepaliveScope.classify(facts)
+	c.lastLineKeepalive = keepalive
 	// THE LINE IS CLASSIFIED IN FULL, and the READER decides what is written:
 	// residue is withheld at the sidecar's single write path (neverpersist.go,
 	// cycle.go withholdResidue), so every branch here still runs and still
