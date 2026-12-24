@@ -741,7 +741,7 @@ func (s *sidecar) offerSpool(taskID, output string) {
 	if path == "" {
 		return
 	}
-	if err := s.offerIfThere(path); err != nil && !os.IsNotExist(err) {
+	if err := s.offerIfThere(path); err != nil && !disk.Gone(err) {
 		s.log.With(logging.Context{Operation: "spool-claim", Path: path, TaskID: taskID, Level: "warn"}).Log(
 			"whether this claimed spool exists could not be read, so it is read once the next rescan finds it: {cause}", logging.Values{"cause": err.Error()})
 	}
