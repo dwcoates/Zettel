@@ -85,7 +85,7 @@ describe("a collapsed thinking bubble whose text keeps arriving, in WebKit", () 
     expect(narrowed.differed[name]).toEqual([]);
   });
 
-  it("leaves a full line standing for most pushes", () => {
-    expect(standing.stood).toBeGreaterThan(standing.measured);
+  it("leaves a full line standing for most pushes, of either kind", () => {
+    expect([standing.stood > standing.measured, interim.stood > interim.measured]).toEqual([true, true]);
   });
 });

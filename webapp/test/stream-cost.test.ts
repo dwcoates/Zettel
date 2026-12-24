@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 // How much main-thread work each of a page's streams costs, one record per
 // window. See src/stream-cost.ts.
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { STREAM_COST_WINDOW_MS, createStreamCostMeter, regionNodes, type StreamCostEnv } from "../src/stream-cost.js";
 import { captureLogRecords, forwardedRecord } from "./log-capture.js";
@@ -91,6 +91,20 @@ describe("the stream cost meter", () => {
     // Assert
     const record = await forwardedRecord(capture, "page.stream-cost");
     expect(record.context?.lines).toEqual({ measured: 2, stood: 7 });
+  });
+
+  it("leaves the changed lines of a window it says nothing about to the next record", () => {
+    // Arrange -- the first window always speaks; the second carried nothing.
+    const lines = vi.fn(() => ({ measured: 0, stood: 0 }));
+    const meter = createStreamCostMeter({ ...env(), lines });
+    meter.flush();
+    lines.mockClear();
+
+    // Act
+    meter.flush();
+
+    // Assert
+    expect(lines).not.toHaveBeenCalled();
   });
 
   it("states its first window even when nothing arrived", async () => {
