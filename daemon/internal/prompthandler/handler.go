@@ -173,6 +173,19 @@ func (h *handler) submit(ctx context.Context, ws ids.WorkspaceID, said *conversa
 		return Outcome{}, ErrFeedNotInWorkspace
 	}
 
+	// A DISABLED WORKSPACE TAKES NOTHING, a recognized command included. The
+	// queue refuses again under its delivery lock, which is what no prompt
+	// slips past.
+	record, err := h.deps.DB.Workspace(ctx, ws)
+	if err != nil {
+		log.Error(opSubmit, "could not read whether the workspace is disabled; nothing was queued", dlog.WithCause(nil, err))
+		return Outcome{}, fmt.Errorf("read whether workspace %s is disabled: %w", ws, err)
+	}
+	if record.Disabled() {
+		log.Info(opSubmit, "the workspace is disabled; the submission is refused", nil)
+		return Outcome{}, fmt.Errorf("submit to %q: %w", ws, promptqueue.ErrWorkspaceDisabled)
+	}
+
 	text := saidText(said)
 	got := recognize(text)
 	log.Debug(opRecognize, "recognized the submission", dlog.Context{

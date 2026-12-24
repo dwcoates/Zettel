@@ -90,6 +90,7 @@ import {
   coldGateStandingRow,
   commandPanelRow,
   commandRefusedRow,
+  workspaceDisabledRow,
   earlierStepsRow,
   feedPageSuccess,
   detachedShellRow,
@@ -204,6 +205,7 @@ describe("arm coverage", () => {
       "commandRefused",
       "earlierSteps",
       "child",
+      "workspaceDisabled",
     ]);
   });
 
@@ -1846,6 +1848,16 @@ describe.each(FEED_COMMAND_PANEL_ARMS)("a %s command panel row", (arm) => {
     const row = await drawRow(commandPanelRow(arm));
     // Assert
     expect(row.querySelector(`[data-panel="${arm}"]`)).not.toBeNull();
+  });
+});
+
+describe("a disabled workspace's card", () => {
+  it("reports the workspace disabled in the daemon's words", async () => {
+    // Arrange / Act
+    const row = await drawRow(workspaceDisabledRow("This workspace is disabled."));
+    // Assert
+    expect(row.dataset.rowKind).toBe("workspaceDisabled");
+    expect(row.querySelector(".workspace-disabled")?.textContent).toContain("This workspace is disabled.");
   });
 });
 

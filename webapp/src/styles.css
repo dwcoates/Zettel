@@ -10713,3 +10713,14 @@ bubble-body.bubble-body { display: block; }
 #ws-sidebar :is(.repo, .sb-subsection) :is(.repo-head, .sb-subsection-head) > :is(.sb-label, .sb-subsection-label)[data-lead-ink="tone-turquoise"] { color: var(--turquoise); }
 #ws-sidebar :is(.repo, .sb-subsection) :is(.repo-head, .sb-subsection-head) > :is(.sb-label, .sb-subsection-label)[data-lead-ink="tone-yellow"] { color: var(--async); }
 #ws-sidebar :is(.repo, .sb-subsection) :is(.repo-head, .sb-subsection-head) > :is(.sb-label, .sb-subsection-label)[data-lead-ink="tone-green"] { color: var(--ok); }
+
+/* ---- a disabled workspace (src/panels/workspace-disabled.ts) ------------ */
+
+/* The daemon's own words, framed as the command panels are. */
+.workspace-disabled {
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--card);
+  padding: 0.5rem 0.75rem;
+  font-size: 0.85rem;
+}

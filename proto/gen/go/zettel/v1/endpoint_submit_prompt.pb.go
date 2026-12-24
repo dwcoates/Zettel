@@ -1086,6 +1086,7 @@ type SubmitPromptError struct {
 	//	*SubmitPromptError_ThreadAwaitingFirstAnswer
 	//	*SubmitPromptError_FanOutRefused
 	//	*SubmitPromptError_UpdateResponseRefused
+	//	*SubmitPromptError_WorkspaceDisabled
 	Reason        isSubmitPromptError_Reason `protobuf_oneof:"reason"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
@@ -1308,6 +1309,15 @@ func (x *SubmitPromptError) GetUpdateResponseRefused() *SubmitPromptUpdateRespon
 	return nil
 }
 
+func (x *SubmitPromptError) GetWorkspaceDisabled() *SubmitPromptWorkspaceDisabled {
+	if x != nil {
+		if x, ok := x.Reason.(*SubmitPromptError_WorkspaceDisabled); ok {
+			return x.WorkspaceDisabled
+		}
+	}
+	return nil
+}
+
 type isSubmitPromptError_Reason interface {
 	isSubmitPromptError_Reason()
 }
@@ -1465,6 +1475,13 @@ type SubmitPromptError_UpdateResponseRefused struct {
 	UpdateResponseRefused *SubmitPromptUpdateResponseRefused `protobuf:"bytes,21,opt,name=update_response_refused,json=updateResponseRefused,proto3,oneof"`
 }
 
+type SubmitPromptError_WorkspaceDisabled struct {
+	// The workspace is DISABLED (SetWorkspaceDisabled): it accepts no prompt
+	// from anyone until it is enabled. Nothing was submitted or queued; the
+	// composer keeps the text.
+	WorkspaceDisabled *SubmitPromptWorkspaceDisabled `protobuf:"bytes,22,opt,name=workspace_disabled,json=workspaceDisabled,proto3,oneof"`
+}
+
 func (*SubmitPromptError_Merging) isSubmitPromptError_Reason() {}
 
 func (*SubmitPromptError_UnknownWorkspace) isSubmitPromptError_Reason() {}
@@ -1504,6 +1521,8 @@ func (*SubmitPromptError_ThreadAwaitingFirstAnswer) isSubmitPromptError_Reason()
 func (*SubmitPromptError_FanOutRefused) isSubmitPromptError_Reason() {}
 
 func (*SubmitPromptError_UpdateResponseRefused) isSubmitPromptError_Reason() {}
+
+func (*SubmitPromptError_WorkspaceDisabled) isSubmitPromptError_Reason() {}
 
 // The fan-out refusal.
 type SubmitPromptFanOutRefused struct {
@@ -1698,6 +1717,43 @@ func (*SubmitPromptThreadAwaitingFirstAnswer) Descriptor() ([]byte, []int) {
 	return file_zettel_v1_endpoint_submit_prompt_proto_rawDescGZIP(), []int{15}
 }
 
+// The disabled-workspace refusal. Empty: the arm is the whole fact.
+type SubmitPromptWorkspaceDisabled struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *SubmitPromptWorkspaceDisabled) Reset() {
+	*x = SubmitPromptWorkspaceDisabled{}
+	mi := &file_zettel_v1_endpoint_submit_prompt_proto_msgTypes[16]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *SubmitPromptWorkspaceDisabled) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*SubmitPromptWorkspaceDisabled) ProtoMessage() {}
+
+func (x *SubmitPromptWorkspaceDisabled) ProtoReflect() protoreflect.Message {
+	mi := &file_zettel_v1_endpoint_submit_prompt_proto_msgTypes[16]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use SubmitPromptWorkspaceDisabled.ProtoReflect.Descriptor instead.
+func (*SubmitPromptWorkspaceDisabled) Descriptor() ([]byte, []int) {
+	return file_zettel_v1_endpoint_submit_prompt_proto_rawDescGZIP(), []int{16}
+}
+
 // The settled-ask refusal. Empty: the arm is the whole fact.
 type SubmitPromptAskNotStanding struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
@@ -1707,7 +1763,7 @@ type SubmitPromptAskNotStanding struct {
 
 func (x *SubmitPromptAskNotStanding) Reset() {
 	*x = SubmitPromptAskNotStanding{}
-	mi := &file_zettel_v1_endpoint_submit_prompt_proto_msgTypes[16]
+	mi := &file_zettel_v1_endpoint_submit_prompt_proto_msgTypes[17]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1719,7 +1775,7 @@ func (x *SubmitPromptAskNotStanding) String() string {
 func (*SubmitPromptAskNotStanding) ProtoMessage() {}
 
 func (x *SubmitPromptAskNotStanding) ProtoReflect() protoreflect.Message {
-	mi := &file_zettel_v1_endpoint_submit_prompt_proto_msgTypes[16]
+	mi := &file_zettel_v1_endpoint_submit_prompt_proto_msgTypes[17]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1732,7 +1788,7 @@ func (x *SubmitPromptAskNotStanding) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SubmitPromptAskNotStanding.ProtoReflect.Descriptor instead.
 func (*SubmitPromptAskNotStanding) Descriptor() ([]byte, []int) {
-	return file_zettel_v1_endpoint_submit_prompt_proto_rawDescGZIP(), []int{16}
+	return file_zettel_v1_endpoint_submit_prompt_proto_rawDescGZIP(), []int{17}
 }
 
 // The update of a response was refused (SubmitPromptError.update_response_refused).
@@ -1748,7 +1804,7 @@ type SubmitPromptUpdateResponseRefused struct {
 
 func (x *SubmitPromptUpdateResponseRefused) Reset() {
 	*x = SubmitPromptUpdateResponseRefused{}
-	mi := &file_zettel_v1_endpoint_submit_prompt_proto_msgTypes[17]
+	mi := &file_zettel_v1_endpoint_submit_prompt_proto_msgTypes[18]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1760,7 +1816,7 @@ func (x *SubmitPromptUpdateResponseRefused) String() string {
 func (*SubmitPromptUpdateResponseRefused) ProtoMessage() {}
 
 func (x *SubmitPromptUpdateResponseRefused) ProtoReflect() protoreflect.Message {
-	mi := &file_zettel_v1_endpoint_submit_prompt_proto_msgTypes[17]
+	mi := &file_zettel_v1_endpoint_submit_prompt_proto_msgTypes[18]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1773,7 +1829,7 @@ func (x *SubmitPromptUpdateResponseRefused) ProtoReflect() protoreflect.Message 
 
 // Deprecated: Use SubmitPromptUpdateResponseRefused.ProtoReflect.Descriptor instead.
 func (*SubmitPromptUpdateResponseRefused) Descriptor() ([]byte, []int) {
-	return file_zettel_v1_endpoint_submit_prompt_proto_rawDescGZIP(), []int{17}
+	return file_zettel_v1_endpoint_submit_prompt_proto_rawDescGZIP(), []int{18}
 }
 
 func (x *SubmitPromptUpdateResponseRefused) GetDetail() string {
@@ -1792,7 +1848,7 @@ type SubmitPromptAskSessionEnded struct {
 
 func (x *SubmitPromptAskSessionEnded) Reset() {
 	*x = SubmitPromptAskSessionEnded{}
-	mi := &file_zettel_v1_endpoint_submit_prompt_proto_msgTypes[18]
+	mi := &file_zettel_v1_endpoint_submit_prompt_proto_msgTypes[19]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1804,7 +1860,7 @@ func (x *SubmitPromptAskSessionEnded) String() string {
 func (*SubmitPromptAskSessionEnded) ProtoMessage() {}
 
 func (x *SubmitPromptAskSessionEnded) ProtoReflect() protoreflect.Message {
-	mi := &file_zettel_v1_endpoint_submit_prompt_proto_msgTypes[18]
+	mi := &file_zettel_v1_endpoint_submit_prompt_proto_msgTypes[19]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1817,7 +1873,7 @@ func (x *SubmitPromptAskSessionEnded) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SubmitPromptAskSessionEnded.ProtoReflect.Descriptor instead.
 func (*SubmitPromptAskSessionEnded) Descriptor() ([]byte, []int) {
-	return file_zettel_v1_endpoint_submit_prompt_proto_rawDescGZIP(), []int{18}
+	return file_zettel_v1_endpoint_submit_prompt_proto_rawDescGZIP(), []int{19}
 }
 
 // The model a `/model` act named is not in this session's catalog.
@@ -1832,7 +1888,7 @@ type SubmitPromptModelNotInCatalog struct {
 
 func (x *SubmitPromptModelNotInCatalog) Reset() {
 	*x = SubmitPromptModelNotInCatalog{}
-	mi := &file_zettel_v1_endpoint_submit_prompt_proto_msgTypes[19]
+	mi := &file_zettel_v1_endpoint_submit_prompt_proto_msgTypes[20]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1844,7 +1900,7 @@ func (x *SubmitPromptModelNotInCatalog) String() string {
 func (*SubmitPromptModelNotInCatalog) ProtoMessage() {}
 
 func (x *SubmitPromptModelNotInCatalog) ProtoReflect() protoreflect.Message {
-	mi := &file_zettel_v1_endpoint_submit_prompt_proto_msgTypes[19]
+	mi := &file_zettel_v1_endpoint_submit_prompt_proto_msgTypes[20]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1857,7 +1913,7 @@ func (x *SubmitPromptModelNotInCatalog) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SubmitPromptModelNotInCatalog.ProtoReflect.Descriptor instead.
 func (*SubmitPromptModelNotInCatalog) Descriptor() ([]byte, []int) {
-	return file_zettel_v1_endpoint_submit_prompt_proto_rawDescGZIP(), []int{19}
+	return file_zettel_v1_endpoint_submit_prompt_proto_rawDescGZIP(), []int{20}
 }
 
 func (x *SubmitPromptModelNotInCatalog) GetDetail() string {
@@ -1878,7 +1934,7 @@ type SubmitPromptModelRefused struct {
 
 func (x *SubmitPromptModelRefused) Reset() {
 	*x = SubmitPromptModelRefused{}
-	mi := &file_zettel_v1_endpoint_submit_prompt_proto_msgTypes[20]
+	mi := &file_zettel_v1_endpoint_submit_prompt_proto_msgTypes[21]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1890,7 +1946,7 @@ func (x *SubmitPromptModelRefused) String() string {
 func (*SubmitPromptModelRefused) ProtoMessage() {}
 
 func (x *SubmitPromptModelRefused) ProtoReflect() protoreflect.Message {
-	mi := &file_zettel_v1_endpoint_submit_prompt_proto_msgTypes[20]
+	mi := &file_zettel_v1_endpoint_submit_prompt_proto_msgTypes[21]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1903,7 +1959,7 @@ func (x *SubmitPromptModelRefused) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SubmitPromptModelRefused.ProtoReflect.Descriptor instead.
 func (*SubmitPromptModelRefused) Descriptor() ([]byte, []int) {
-	return file_zettel_v1_endpoint_submit_prompt_proto_rawDescGZIP(), []int{20}
+	return file_zettel_v1_endpoint_submit_prompt_proto_rawDescGZIP(), []int{21}
 }
 
 func (x *SubmitPromptModelRefused) GetDetail() string {
@@ -1928,7 +1984,7 @@ type SubmitPromptColdGate struct {
 
 func (x *SubmitPromptColdGate) Reset() {
 	*x = SubmitPromptColdGate{}
-	mi := &file_zettel_v1_endpoint_submit_prompt_proto_msgTypes[21]
+	mi := &file_zettel_v1_endpoint_submit_prompt_proto_msgTypes[22]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1940,7 +1996,7 @@ func (x *SubmitPromptColdGate) String() string {
 func (*SubmitPromptColdGate) ProtoMessage() {}
 
 func (x *SubmitPromptColdGate) ProtoReflect() protoreflect.Message {
-	mi := &file_zettel_v1_endpoint_submit_prompt_proto_msgTypes[21]
+	mi := &file_zettel_v1_endpoint_submit_prompt_proto_msgTypes[22]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1953,7 +2009,7 @@ func (x *SubmitPromptColdGate) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SubmitPromptColdGate.ProtoReflect.Descriptor instead.
 func (*SubmitPromptColdGate) Descriptor() ([]byte, []int) {
-	return file_zettel_v1_endpoint_submit_prompt_proto_rawDescGZIP(), []int{21}
+	return file_zettel_v1_endpoint_submit_prompt_proto_rawDescGZIP(), []int{22}
 }
 
 func (x *SubmitPromptColdGate) GetDetail() string {
@@ -1981,7 +2037,7 @@ type SubmitPromptBubbleRefused struct {
 
 func (x *SubmitPromptBubbleRefused) Reset() {
 	*x = SubmitPromptBubbleRefused{}
-	mi := &file_zettel_v1_endpoint_submit_prompt_proto_msgTypes[22]
+	mi := &file_zettel_v1_endpoint_submit_prompt_proto_msgTypes[23]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1993,7 +2049,7 @@ func (x *SubmitPromptBubbleRefused) String() string {
 func (*SubmitPromptBubbleRefused) ProtoMessage() {}
 
 func (x *SubmitPromptBubbleRefused) ProtoReflect() protoreflect.Message {
-	mi := &file_zettel_v1_endpoint_submit_prompt_proto_msgTypes[22]
+	mi := &file_zettel_v1_endpoint_submit_prompt_proto_msgTypes[23]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2006,7 +2062,7 @@ func (x *SubmitPromptBubbleRefused) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SubmitPromptBubbleRefused.ProtoReflect.Descriptor instead.
 func (*SubmitPromptBubbleRefused) Descriptor() ([]byte, []int) {
-	return file_zettel_v1_endpoint_submit_prompt_proto_rawDescGZIP(), []int{22}
+	return file_zettel_v1_endpoint_submit_prompt_proto_rawDescGZIP(), []int{23}
 }
 
 func (x *SubmitPromptBubbleRefused) GetDetail() string {
@@ -2069,7 +2125,7 @@ type SubmitPromptBubbleNotDeliverable struct {
 
 func (x *SubmitPromptBubbleNotDeliverable) Reset() {
 	*x = SubmitPromptBubbleNotDeliverable{}
-	mi := &file_zettel_v1_endpoint_submit_prompt_proto_msgTypes[23]
+	mi := &file_zettel_v1_endpoint_submit_prompt_proto_msgTypes[24]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2081,7 +2137,7 @@ func (x *SubmitPromptBubbleNotDeliverable) String() string {
 func (*SubmitPromptBubbleNotDeliverable) ProtoMessage() {}
 
 func (x *SubmitPromptBubbleNotDeliverable) ProtoReflect() protoreflect.Message {
-	mi := &file_zettel_v1_endpoint_submit_prompt_proto_msgTypes[23]
+	mi := &file_zettel_v1_endpoint_submit_prompt_proto_msgTypes[24]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2094,7 +2150,7 @@ func (x *SubmitPromptBubbleNotDeliverable) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SubmitPromptBubbleNotDeliverable.ProtoReflect.Descriptor instead.
 func (*SubmitPromptBubbleNotDeliverable) Descriptor() ([]byte, []int) {
-	return file_zettel_v1_endpoint_submit_prompt_proto_rawDescGZIP(), []int{23}
+	return file_zettel_v1_endpoint_submit_prompt_proto_rawDescGZIP(), []int{24}
 }
 
 type SubmitPromptBubbleAgentBusy struct {
@@ -2105,7 +2161,7 @@ type SubmitPromptBubbleAgentBusy struct {
 
 func (x *SubmitPromptBubbleAgentBusy) Reset() {
 	*x = SubmitPromptBubbleAgentBusy{}
-	mi := &file_zettel_v1_endpoint_submit_prompt_proto_msgTypes[24]
+	mi := &file_zettel_v1_endpoint_submit_prompt_proto_msgTypes[25]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2117,7 +2173,7 @@ func (x *SubmitPromptBubbleAgentBusy) String() string {
 func (*SubmitPromptBubbleAgentBusy) ProtoMessage() {}
 
 func (x *SubmitPromptBubbleAgentBusy) ProtoReflect() protoreflect.Message {
-	mi := &file_zettel_v1_endpoint_submit_prompt_proto_msgTypes[24]
+	mi := &file_zettel_v1_endpoint_submit_prompt_proto_msgTypes[25]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2130,7 +2186,7 @@ func (x *SubmitPromptBubbleAgentBusy) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SubmitPromptBubbleAgentBusy.ProtoReflect.Descriptor instead.
 func (*SubmitPromptBubbleAgentBusy) Descriptor() ([]byte, []int) {
-	return file_zettel_v1_endpoint_submit_prompt_proto_rawDescGZIP(), []int{24}
+	return file_zettel_v1_endpoint_submit_prompt_proto_rawDescGZIP(), []int{25}
 }
 
 // The duplicate-key refusal. Empty on purpose (see the arm).
@@ -2142,7 +2198,7 @@ type SubmitPromptDuplicateSubmission struct {
 
 func (x *SubmitPromptDuplicateSubmission) Reset() {
 	*x = SubmitPromptDuplicateSubmission{}
-	mi := &file_zettel_v1_endpoint_submit_prompt_proto_msgTypes[25]
+	mi := &file_zettel_v1_endpoint_submit_prompt_proto_msgTypes[26]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2154,7 +2210,7 @@ func (x *SubmitPromptDuplicateSubmission) String() string {
 func (*SubmitPromptDuplicateSubmission) ProtoMessage() {}
 
 func (x *SubmitPromptDuplicateSubmission) ProtoReflect() protoreflect.Message {
-	mi := &file_zettel_v1_endpoint_submit_prompt_proto_msgTypes[25]
+	mi := &file_zettel_v1_endpoint_submit_prompt_proto_msgTypes[26]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2167,7 +2223,7 @@ func (x *SubmitPromptDuplicateSubmission) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SubmitPromptDuplicateSubmission.ProtoReflect.Descriptor instead.
 func (*SubmitPromptDuplicateSubmission) Descriptor() ([]byte, []int) {
-	return file_zettel_v1_endpoint_submit_prompt_proto_rawDescGZIP(), []int{25}
+	return file_zettel_v1_endpoint_submit_prompt_proto_rawDescGZIP(), []int{26}
 }
 
 // The merge-in-flight refusal. Empty: the set arm is the whole assertion —
@@ -2181,7 +2237,7 @@ type SubmitPromptRefusedMerging struct {
 
 func (x *SubmitPromptRefusedMerging) Reset() {
 	*x = SubmitPromptRefusedMerging{}
-	mi := &file_zettel_v1_endpoint_submit_prompt_proto_msgTypes[26]
+	mi := &file_zettel_v1_endpoint_submit_prompt_proto_msgTypes[27]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2193,7 +2249,7 @@ func (x *SubmitPromptRefusedMerging) String() string {
 func (*SubmitPromptRefusedMerging) ProtoMessage() {}
 
 func (x *SubmitPromptRefusedMerging) ProtoReflect() protoreflect.Message {
-	mi := &file_zettel_v1_endpoint_submit_prompt_proto_msgTypes[26]
+	mi := &file_zettel_v1_endpoint_submit_prompt_proto_msgTypes[27]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2206,7 +2262,7 @@ func (x *SubmitPromptRefusedMerging) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SubmitPromptRefusedMerging.ProtoReflect.Descriptor instead.
 func (*SubmitPromptRefusedMerging) Descriptor() ([]byte, []int) {
-	return file_zettel_v1_endpoint_submit_prompt_proto_rawDescGZIP(), []int{26}
+	return file_zettel_v1_endpoint_submit_prompt_proto_rawDescGZIP(), []int{27}
 }
 
 type SubmitPromptUnknownWorkspace struct {
@@ -2217,7 +2273,7 @@ type SubmitPromptUnknownWorkspace struct {
 
 func (x *SubmitPromptUnknownWorkspace) Reset() {
 	*x = SubmitPromptUnknownWorkspace{}
-	mi := &file_zettel_v1_endpoint_submit_prompt_proto_msgTypes[27]
+	mi := &file_zettel_v1_endpoint_submit_prompt_proto_msgTypes[28]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2229,7 +2285,7 @@ func (x *SubmitPromptUnknownWorkspace) String() string {
 func (*SubmitPromptUnknownWorkspace) ProtoMessage() {}
 
 func (x *SubmitPromptUnknownWorkspace) ProtoReflect() protoreflect.Message {
-	mi := &file_zettel_v1_endpoint_submit_prompt_proto_msgTypes[27]
+	mi := &file_zettel_v1_endpoint_submit_prompt_proto_msgTypes[28]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2242,7 +2298,7 @@ func (x *SubmitPromptUnknownWorkspace) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SubmitPromptUnknownWorkspace.ProtoReflect.Descriptor instead.
 func (*SubmitPromptUnknownWorkspace) Descriptor() ([]byte, []int) {
-	return file_zettel_v1_endpoint_submit_prompt_proto_rawDescGZIP(), []int{27}
+	return file_zettel_v1_endpoint_submit_prompt_proto_rawDescGZIP(), []int{28}
 }
 
 type SubmitPromptWorkspaceRefMismatch struct {
@@ -2255,7 +2311,7 @@ type SubmitPromptWorkspaceRefMismatch struct {
 
 func (x *SubmitPromptWorkspaceRefMismatch) Reset() {
 	*x = SubmitPromptWorkspaceRefMismatch{}
-	mi := &file_zettel_v1_endpoint_submit_prompt_proto_msgTypes[28]
+	mi := &file_zettel_v1_endpoint_submit_prompt_proto_msgTypes[29]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2267,7 +2323,7 @@ func (x *SubmitPromptWorkspaceRefMismatch) String() string {
 func (*SubmitPromptWorkspaceRefMismatch) ProtoMessage() {}
 
 func (x *SubmitPromptWorkspaceRefMismatch) ProtoReflect() protoreflect.Message {
-	mi := &file_zettel_v1_endpoint_submit_prompt_proto_msgTypes[28]
+	mi := &file_zettel_v1_endpoint_submit_prompt_proto_msgTypes[29]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2280,7 +2336,7 @@ func (x *SubmitPromptWorkspaceRefMismatch) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SubmitPromptWorkspaceRefMismatch.ProtoReflect.Descriptor instead.
 func (*SubmitPromptWorkspaceRefMismatch) Descriptor() ([]byte, []int) {
-	return file_zettel_v1_endpoint_submit_prompt_proto_rawDescGZIP(), []int{28}
+	return file_zettel_v1_endpoint_submit_prompt_proto_rawDescGZIP(), []int{29}
 }
 
 func (x *SubmitPromptWorkspaceRefMismatch) GetRegistryDir() string {
@@ -2300,7 +2356,7 @@ type SubmitPromptTransferringAway struct {
 
 func (x *SubmitPromptTransferringAway) Reset() {
 	*x = SubmitPromptTransferringAway{}
-	mi := &file_zettel_v1_endpoint_submit_prompt_proto_msgTypes[29]
+	mi := &file_zettel_v1_endpoint_submit_prompt_proto_msgTypes[30]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2312,7 +2368,7 @@ func (x *SubmitPromptTransferringAway) String() string {
 func (*SubmitPromptTransferringAway) ProtoMessage() {}
 
 func (x *SubmitPromptTransferringAway) ProtoReflect() protoreflect.Message {
-	mi := &file_zettel_v1_endpoint_submit_prompt_proto_msgTypes[29]
+	mi := &file_zettel_v1_endpoint_submit_prompt_proto_msgTypes[30]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2325,7 +2381,7 @@ func (x *SubmitPromptTransferringAway) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SubmitPromptTransferringAway.ProtoReflect.Descriptor instead.
 func (*SubmitPromptTransferringAway) Descriptor() ([]byte, []int) {
-	return file_zettel_v1_endpoint_submit_prompt_proto_rawDescGZIP(), []int{29}
+	return file_zettel_v1_endpoint_submit_prompt_proto_rawDescGZIP(), []int{30}
 }
 
 func (x *SubmitPromptTransferringAway) GetAddress() string {
@@ -2350,7 +2406,7 @@ type SubmitPromptNotYetAdopted struct {
 
 func (x *SubmitPromptNotYetAdopted) Reset() {
 	*x = SubmitPromptNotYetAdopted{}
-	mi := &file_zettel_v1_endpoint_submit_prompt_proto_msgTypes[30]
+	mi := &file_zettel_v1_endpoint_submit_prompt_proto_msgTypes[31]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2362,7 +2418,7 @@ func (x *SubmitPromptNotYetAdopted) String() string {
 func (*SubmitPromptNotYetAdopted) ProtoMessage() {}
 
 func (x *SubmitPromptNotYetAdopted) ProtoReflect() protoreflect.Message {
-	mi := &file_zettel_v1_endpoint_submit_prompt_proto_msgTypes[30]
+	mi := &file_zettel_v1_endpoint_submit_prompt_proto_msgTypes[31]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2375,7 +2431,7 @@ func (x *SubmitPromptNotYetAdopted) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SubmitPromptNotYetAdopted.ProtoReflect.Descriptor instead.
 func (*SubmitPromptNotYetAdopted) Descriptor() ([]byte, []int) {
-	return file_zettel_v1_endpoint_submit_prompt_proto_rawDescGZIP(), []int{30}
+	return file_zettel_v1_endpoint_submit_prompt_proto_rawDescGZIP(), []int{31}
 }
 
 func (x *SubmitPromptNotYetAdopted) GetAddress() string {
@@ -2393,7 +2449,7 @@ type SubmitPromptFeedNotInWorkspace struct {
 
 func (x *SubmitPromptFeedNotInWorkspace) Reset() {
 	*x = SubmitPromptFeedNotInWorkspace{}
-	mi := &file_zettel_v1_endpoint_submit_prompt_proto_msgTypes[31]
+	mi := &file_zettel_v1_endpoint_submit_prompt_proto_msgTypes[32]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2405,7 +2461,7 @@ func (x *SubmitPromptFeedNotInWorkspace) String() string {
 func (*SubmitPromptFeedNotInWorkspace) ProtoMessage() {}
 
 func (x *SubmitPromptFeedNotInWorkspace) ProtoReflect() protoreflect.Message {
-	mi := &file_zettel_v1_endpoint_submit_prompt_proto_msgTypes[31]
+	mi := &file_zettel_v1_endpoint_submit_prompt_proto_msgTypes[32]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2418,7 +2474,7 @@ func (x *SubmitPromptFeedNotInWorkspace) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SubmitPromptFeedNotInWorkspace.ProtoReflect.Descriptor instead.
 func (*SubmitPromptFeedNotInWorkspace) Descriptor() ([]byte, []int) {
-	return file_zettel_v1_endpoint_submit_prompt_proto_rawDescGZIP(), []int{31}
+	return file_zettel_v1_endpoint_submit_prompt_proto_rawDescGZIP(), []int{32}
 }
 
 type SubmitPromptFeedUndecodable struct {
@@ -2429,7 +2485,7 @@ type SubmitPromptFeedUndecodable struct {
 
 func (x *SubmitPromptFeedUndecodable) Reset() {
 	*x = SubmitPromptFeedUndecodable{}
-	mi := &file_zettel_v1_endpoint_submit_prompt_proto_msgTypes[32]
+	mi := &file_zettel_v1_endpoint_submit_prompt_proto_msgTypes[33]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2441,7 +2497,7 @@ func (x *SubmitPromptFeedUndecodable) String() string {
 func (*SubmitPromptFeedUndecodable) ProtoMessage() {}
 
 func (x *SubmitPromptFeedUndecodable) ProtoReflect() protoreflect.Message {
-	mi := &file_zettel_v1_endpoint_submit_prompt_proto_msgTypes[32]
+	mi := &file_zettel_v1_endpoint_submit_prompt_proto_msgTypes[33]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2454,7 +2510,7 @@ func (x *SubmitPromptFeedUndecodable) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SubmitPromptFeedUndecodable.ProtoReflect.Descriptor instead.
 func (*SubmitPromptFeedUndecodable) Descriptor() ([]byte, []int) {
-	return file_zettel_v1_endpoint_submit_prompt_proto_rawDescGZIP(), []int{32}
+	return file_zettel_v1_endpoint_submit_prompt_proto_rawDescGZIP(), []int{33}
 }
 
 type SubmitPromptNoSession struct {
@@ -2470,7 +2526,7 @@ type SubmitPromptNoSession struct {
 
 func (x *SubmitPromptNoSession) Reset() {
 	*x = SubmitPromptNoSession{}
-	mi := &file_zettel_v1_endpoint_submit_prompt_proto_msgTypes[33]
+	mi := &file_zettel_v1_endpoint_submit_prompt_proto_msgTypes[34]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2482,7 +2538,7 @@ func (x *SubmitPromptNoSession) String() string {
 func (*SubmitPromptNoSession) ProtoMessage() {}
 
 func (x *SubmitPromptNoSession) ProtoReflect() protoreflect.Message {
-	mi := &file_zettel_v1_endpoint_submit_prompt_proto_msgTypes[33]
+	mi := &file_zettel_v1_endpoint_submit_prompt_proto_msgTypes[34]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2495,7 +2551,7 @@ func (x *SubmitPromptNoSession) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SubmitPromptNoSession.ProtoReflect.Descriptor instead.
 func (*SubmitPromptNoSession) Descriptor() ([]byte, []int) {
-	return file_zettel_v1_endpoint_submit_prompt_proto_rawDescGZIP(), []int{33}
+	return file_zettel_v1_endpoint_submit_prompt_proto_rawDescGZIP(), []int{34}
 }
 
 func (x *SubmitPromptNoSession) GetDetail() string {
@@ -2562,7 +2618,7 @@ const file_zettel_v1_endpoint_submit_prompt_proto_rawDesc = "" +
 	"\x03mcp\x18\x06 \x01(\v2\x19.frontend.v1.McpPanelViewH\x00R\x03mcp\x129\n" +
 	"\acontext\x18\a \x01(\v2\x1d.frontend.v1.ContextPanelViewH\x00R\acontext\x120\n" +
 	"\x04help\x18\b \x01(\v2\x1a.frontend.v1.HelpPanelViewH\x00R\x04helpB\a\n" +
-	"\x05panel\"\xfd\r\n" +
+	"\x05panel\"\xd8\x0e\n" +
 	"\x11SubmitPromptError\x12A\n" +
 	"\amerging\x18\x01 \x01(\v2%.zettel.v1.SubmitPromptRefusedMergingH\x00R\amerging\x12V\n" +
 	"\x11unknown_workspace\x18\x02 \x01(\v2'.zettel.v1.SubmitPromptUnknownWorkspaceH\x00R\x10unknownWorkspace\x12c\n" +
@@ -2585,7 +2641,8 @@ const file_zettel_v1_endpoint_submit_prompt_proto_rawDesc = "" +
 	"\x0eunknown_sender\x18\x11 \x01(\v2$.zettel.v1.SubmitPromptUnknownSenderH\x00R\runknownSender\x12s\n" +
 	"\x1cthread_awaiting_first_answer\x18\x12 \x01(\v20.zettel.v1.SubmitPromptThreadAwaitingFirstAnswerH\x00R\x19threadAwaitingFirstAnswer\x12N\n" +
 	"\x0ffan_out_refused\x18\x13 \x01(\v2$.zettel.v1.SubmitPromptFanOutRefusedH\x00R\rfanOutRefused\x12f\n" +
-	"\x17update_response_refused\x18\x15 \x01(\v2,.zettel.v1.SubmitPromptUpdateResponseRefusedH\x00R\x15updateResponseRefusedB\b\n" +
+	"\x17update_response_refused\x18\x15 \x01(\v2,.zettel.v1.SubmitPromptUpdateResponseRefusedH\x00R\x15updateResponseRefused\x12Y\n" +
+	"\x12workspace_disabled\x18\x16 \x01(\v2(.zettel.v1.SubmitPromptWorkspaceDisabledH\x00R\x11workspaceDisabledB\b\n" +
 	"\x06reasonJ\x04\b\b\x10\tR\x11turn_already_open\"l\n" +
 	"\x19SubmitPromptFanOutRefused\x12\x10\n" +
 	"\x03cap\x18\x01 \x01(\rR\x03cap\x12%\n" +
@@ -2595,7 +2652,8 @@ const file_zettel_v1_endpoint_submit_prompt_proto_rawDesc = "" +
 	"\asent_by\x18\x01 \x01(\v2\x1a.workspace.v1.WorkspaceRefR\x06sentBy\"=\n" +
 	"!SubmitPromptSlashCommandFromAgent\x12\x18\n" +
 	"\acommand\x18\x01 \x01(\tR\acommand\"'\n" +
-	"%SubmitPromptThreadAwaitingFirstAnswer\"\x1c\n" +
+	"%SubmitPromptThreadAwaitingFirstAnswer\"\x1f\n" +
+	"\x1dSubmitPromptWorkspaceDisabled\"\x1c\n" +
 	"\x1aSubmitPromptAskNotStanding\";\n" +
 	"!SubmitPromptUpdateResponseRefused\x12\x16\n" +
 	"\x06detail\x18\x01 \x01(\tR\x06detail\"\x1d\n" +
@@ -2648,7 +2706,7 @@ func file_zettel_v1_endpoint_submit_prompt_proto_rawDescGZIP() []byte {
 }
 
 var file_zettel_v1_endpoint_submit_prompt_proto_enumTypes = make([]protoimpl.EnumInfo, 1)
-var file_zettel_v1_endpoint_submit_prompt_proto_msgTypes = make([]protoimpl.MessageInfo, 34)
+var file_zettel_v1_endpoint_submit_prompt_proto_msgTypes = make([]protoimpl.MessageInfo, 35)
 var file_zettel_v1_endpoint_submit_prompt_proto_goTypes = []any{
 	(SubmitPromptDelivery)(0),                     // 0: zettel.v1.SubmitPromptDelivery
 	(*SubmitPromptRequest)(nil),                   // 1: zettel.v1.SubmitPromptRequest
@@ -2667,43 +2725,44 @@ var file_zettel_v1_endpoint_submit_prompt_proto_goTypes = []any{
 	(*SubmitPromptUnknownSender)(nil),             // 14: zettel.v1.SubmitPromptUnknownSender
 	(*SubmitPromptSlashCommandFromAgent)(nil),     // 15: zettel.v1.SubmitPromptSlashCommandFromAgent
 	(*SubmitPromptThreadAwaitingFirstAnswer)(nil), // 16: zettel.v1.SubmitPromptThreadAwaitingFirstAnswer
-	(*SubmitPromptAskNotStanding)(nil),            // 17: zettel.v1.SubmitPromptAskNotStanding
-	(*SubmitPromptUpdateResponseRefused)(nil),     // 18: zettel.v1.SubmitPromptUpdateResponseRefused
-	(*SubmitPromptAskSessionEnded)(nil),           // 19: zettel.v1.SubmitPromptAskSessionEnded
-	(*SubmitPromptModelNotInCatalog)(nil),         // 20: zettel.v1.SubmitPromptModelNotInCatalog
-	(*SubmitPromptModelRefused)(nil),              // 21: zettel.v1.SubmitPromptModelRefused
-	(*SubmitPromptColdGate)(nil),                  // 22: zettel.v1.SubmitPromptColdGate
-	(*SubmitPromptBubbleRefused)(nil),             // 23: zettel.v1.SubmitPromptBubbleRefused
-	(*SubmitPromptBubbleNotDeliverable)(nil),      // 24: zettel.v1.SubmitPromptBubbleNotDeliverable
-	(*SubmitPromptBubbleAgentBusy)(nil),           // 25: zettel.v1.SubmitPromptBubbleAgentBusy
-	(*SubmitPromptDuplicateSubmission)(nil),       // 26: zettel.v1.SubmitPromptDuplicateSubmission
-	(*SubmitPromptRefusedMerging)(nil),            // 27: zettel.v1.SubmitPromptRefusedMerging
-	(*SubmitPromptUnknownWorkspace)(nil),          // 28: zettel.v1.SubmitPromptUnknownWorkspace
-	(*SubmitPromptWorkspaceRefMismatch)(nil),      // 29: zettel.v1.SubmitPromptWorkspaceRefMismatch
-	(*SubmitPromptTransferringAway)(nil),          // 30: zettel.v1.SubmitPromptTransferringAway
-	(*SubmitPromptNotYetAdopted)(nil),             // 31: zettel.v1.SubmitPromptNotYetAdopted
-	(*SubmitPromptFeedNotInWorkspace)(nil),        // 32: zettel.v1.SubmitPromptFeedNotInWorkspace
-	(*SubmitPromptFeedUndecodable)(nil),           // 33: zettel.v1.SubmitPromptFeedUndecodable
-	(*SubmitPromptNoSession)(nil),                 // 34: zettel.v1.SubmitPromptNoSession
-	(*v1.WorkspaceRef)(nil),                       // 35: workspace.v1.WorkspaceRef
-	(*v11.UserSaid)(nil),                          // 36: conversation.v1.UserSaid
-	(*v12.FeedId)(nil),                            // 37: frontend.v1.FeedId
-	(v11.PromptOrigin)(0),                         // 38: conversation.v1.PromptOrigin
-	(*v11.TurnId)(nil),                            // 39: conversation.v1.TurnId
-	(*v12.StatusPanelView)(nil),                   // 40: frontend.v1.StatusPanelView
-	(*v12.TodosPanelView)(nil),                    // 41: frontend.v1.TodosPanelView
-	(*v12.AgentsPanelView)(nil),                   // 42: frontend.v1.AgentsPanelView
-	(*v12.McpPanelView)(nil),                      // 43: frontend.v1.McpPanelView
-	(*v12.ContextPanelView)(nil),                  // 44: frontend.v1.ContextPanelView
-	(*v12.HelpPanelView)(nil),                     // 45: frontend.v1.HelpPanelView
+	(*SubmitPromptWorkspaceDisabled)(nil),         // 17: zettel.v1.SubmitPromptWorkspaceDisabled
+	(*SubmitPromptAskNotStanding)(nil),            // 18: zettel.v1.SubmitPromptAskNotStanding
+	(*SubmitPromptUpdateResponseRefused)(nil),     // 19: zettel.v1.SubmitPromptUpdateResponseRefused
+	(*SubmitPromptAskSessionEnded)(nil),           // 20: zettel.v1.SubmitPromptAskSessionEnded
+	(*SubmitPromptModelNotInCatalog)(nil),         // 21: zettel.v1.SubmitPromptModelNotInCatalog
+	(*SubmitPromptModelRefused)(nil),              // 22: zettel.v1.SubmitPromptModelRefused
+	(*SubmitPromptColdGate)(nil),                  // 23: zettel.v1.SubmitPromptColdGate
+	(*SubmitPromptBubbleRefused)(nil),             // 24: zettel.v1.SubmitPromptBubbleRefused
+	(*SubmitPromptBubbleNotDeliverable)(nil),      // 25: zettel.v1.SubmitPromptBubbleNotDeliverable
+	(*SubmitPromptBubbleAgentBusy)(nil),           // 26: zettel.v1.SubmitPromptBubbleAgentBusy
+	(*SubmitPromptDuplicateSubmission)(nil),       // 27: zettel.v1.SubmitPromptDuplicateSubmission
+	(*SubmitPromptRefusedMerging)(nil),            // 28: zettel.v1.SubmitPromptRefusedMerging
+	(*SubmitPromptUnknownWorkspace)(nil),          // 29: zettel.v1.SubmitPromptUnknownWorkspace
+	(*SubmitPromptWorkspaceRefMismatch)(nil),      // 30: zettel.v1.SubmitPromptWorkspaceRefMismatch
+	(*SubmitPromptTransferringAway)(nil),          // 31: zettel.v1.SubmitPromptTransferringAway
+	(*SubmitPromptNotYetAdopted)(nil),             // 32: zettel.v1.SubmitPromptNotYetAdopted
+	(*SubmitPromptFeedNotInWorkspace)(nil),        // 33: zettel.v1.SubmitPromptFeedNotInWorkspace
+	(*SubmitPromptFeedUndecodable)(nil),           // 34: zettel.v1.SubmitPromptFeedUndecodable
+	(*SubmitPromptNoSession)(nil),                 // 35: zettel.v1.SubmitPromptNoSession
+	(*v1.WorkspaceRef)(nil),                       // 36: workspace.v1.WorkspaceRef
+	(*v11.UserSaid)(nil),                          // 37: conversation.v1.UserSaid
+	(*v12.FeedId)(nil),                            // 38: frontend.v1.FeedId
+	(v11.PromptOrigin)(0),                         // 39: conversation.v1.PromptOrigin
+	(*v11.TurnId)(nil),                            // 40: conversation.v1.TurnId
+	(*v12.StatusPanelView)(nil),                   // 41: frontend.v1.StatusPanelView
+	(*v12.TodosPanelView)(nil),                    // 42: frontend.v1.TodosPanelView
+	(*v12.AgentsPanelView)(nil),                   // 43: frontend.v1.AgentsPanelView
+	(*v12.McpPanelView)(nil),                      // 44: frontend.v1.McpPanelView
+	(*v12.ContextPanelView)(nil),                  // 45: frontend.v1.ContextPanelView
+	(*v12.HelpPanelView)(nil),                     // 46: frontend.v1.HelpPanelView
 }
 var file_zettel_v1_endpoint_submit_prompt_proto_depIdxs = []int32{
-	35, // 0: zettel.v1.SubmitPromptRequest.workspace:type_name -> workspace.v1.WorkspaceRef
-	36, // 1: zettel.v1.SubmitPromptRequest.said:type_name -> conversation.v1.UserSaid
-	37, // 2: zettel.v1.SubmitPromptRequest.feed:type_name -> frontend.v1.FeedId
-	38, // 3: zettel.v1.SubmitPromptRequest.origin:type_name -> conversation.v1.PromptOrigin
+	36, // 0: zettel.v1.SubmitPromptRequest.workspace:type_name -> workspace.v1.WorkspaceRef
+	37, // 1: zettel.v1.SubmitPromptRequest.said:type_name -> conversation.v1.UserSaid
+	38, // 2: zettel.v1.SubmitPromptRequest.feed:type_name -> frontend.v1.FeedId
+	39, // 3: zettel.v1.SubmitPromptRequest.origin:type_name -> conversation.v1.PromptOrigin
 	0,  // 4: zettel.v1.SubmitPromptRequest.delivery:type_name -> zettel.v1.SubmitPromptDelivery
-	35, // 5: zettel.v1.SubmitPromptRequest.sent_by:type_name -> workspace.v1.WorkspaceRef
+	36, // 5: zettel.v1.SubmitPromptRequest.sent_by:type_name -> workspace.v1.WorkspaceRef
 	2,  // 6: zettel.v1.SubmitPromptRequest.slack_forward:type_name -> zettel.v1.SubmitPromptSlackForward
 	4,  // 7: zettel.v1.SubmitPromptResponse.success:type_name -> zettel.v1.SubmitPromptSuccess
 	12, // 8: zettel.v1.SubmitPromptResponse.error:type_name -> zettel.v1.SubmitPromptError
@@ -2714,43 +2773,44 @@ var file_zettel_v1_endpoint_submit_prompt_proto_depIdxs = []int32{
 	7,  // 13: zettel.v1.SubmitPromptSuccess.ask_answered:type_name -> zettel.v1.SubmitPromptAskAnswered
 	6,  // 14: zettel.v1.SubmitPromptSuccess.response_revising:type_name -> zettel.v1.SubmitPromptResponseRevising
 	5,  // 15: zettel.v1.SubmitPromptSuccess.question_sent:type_name -> zettel.v1.SubmitPromptQuestionSent
-	37, // 16: zettel.v1.SubmitPromptQuestionSent.row:type_name -> frontend.v1.FeedId
-	37, // 17: zettel.v1.SubmitPromptResponseRevising.row:type_name -> frontend.v1.FeedId
-	39, // 18: zettel.v1.SubmitPromptTurn.turn:type_name -> conversation.v1.TurnId
-	40, // 19: zettel.v1.SubmitPromptCommandPanel.status:type_name -> frontend.v1.StatusPanelView
-	41, // 20: zettel.v1.SubmitPromptCommandPanel.todos:type_name -> frontend.v1.TodosPanelView
-	42, // 21: zettel.v1.SubmitPromptCommandPanel.agents:type_name -> frontend.v1.AgentsPanelView
-	43, // 22: zettel.v1.SubmitPromptCommandPanel.mcp:type_name -> frontend.v1.McpPanelView
-	44, // 23: zettel.v1.SubmitPromptCommandPanel.context:type_name -> frontend.v1.ContextPanelView
-	45, // 24: zettel.v1.SubmitPromptCommandPanel.help:type_name -> frontend.v1.HelpPanelView
-	27, // 25: zettel.v1.SubmitPromptError.merging:type_name -> zettel.v1.SubmitPromptRefusedMerging
-	28, // 26: zettel.v1.SubmitPromptError.unknown_workspace:type_name -> zettel.v1.SubmitPromptUnknownWorkspace
-	29, // 27: zettel.v1.SubmitPromptError.workspace_ref_mismatch:type_name -> zettel.v1.SubmitPromptWorkspaceRefMismatch
-	30, // 28: zettel.v1.SubmitPromptError.transferring_away:type_name -> zettel.v1.SubmitPromptTransferringAway
-	31, // 29: zettel.v1.SubmitPromptError.not_yet_adopted:type_name -> zettel.v1.SubmitPromptNotYetAdopted
-	32, // 30: zettel.v1.SubmitPromptError.feed_not_in_workspace:type_name -> zettel.v1.SubmitPromptFeedNotInWorkspace
-	33, // 31: zettel.v1.SubmitPromptError.feed_undecodable:type_name -> zettel.v1.SubmitPromptFeedUndecodable
-	34, // 32: zettel.v1.SubmitPromptError.no_session:type_name -> zettel.v1.SubmitPromptNoSession
-	26, // 33: zettel.v1.SubmitPromptError.duplicate_submission:type_name -> zettel.v1.SubmitPromptDuplicateSubmission
-	23, // 34: zettel.v1.SubmitPromptError.bubble_refused:type_name -> zettel.v1.SubmitPromptBubbleRefused
-	22, // 35: zettel.v1.SubmitPromptError.cold_gate:type_name -> zettel.v1.SubmitPromptColdGate
-	20, // 36: zettel.v1.SubmitPromptError.model_not_in_catalog:type_name -> zettel.v1.SubmitPromptModelNotInCatalog
-	21, // 37: zettel.v1.SubmitPromptError.model_refused:type_name -> zettel.v1.SubmitPromptModelRefused
-	17, // 38: zettel.v1.SubmitPromptError.ask_not_standing:type_name -> zettel.v1.SubmitPromptAskNotStanding
-	19, // 39: zettel.v1.SubmitPromptError.ask_session_ended:type_name -> zettel.v1.SubmitPromptAskSessionEnded
+	38, // 16: zettel.v1.SubmitPromptQuestionSent.row:type_name -> frontend.v1.FeedId
+	38, // 17: zettel.v1.SubmitPromptResponseRevising.row:type_name -> frontend.v1.FeedId
+	40, // 18: zettel.v1.SubmitPromptTurn.turn:type_name -> conversation.v1.TurnId
+	41, // 19: zettel.v1.SubmitPromptCommandPanel.status:type_name -> frontend.v1.StatusPanelView
+	42, // 20: zettel.v1.SubmitPromptCommandPanel.todos:type_name -> frontend.v1.TodosPanelView
+	43, // 21: zettel.v1.SubmitPromptCommandPanel.agents:type_name -> frontend.v1.AgentsPanelView
+	44, // 22: zettel.v1.SubmitPromptCommandPanel.mcp:type_name -> frontend.v1.McpPanelView
+	45, // 23: zettel.v1.SubmitPromptCommandPanel.context:type_name -> frontend.v1.ContextPanelView
+	46, // 24: zettel.v1.SubmitPromptCommandPanel.help:type_name -> frontend.v1.HelpPanelView
+	28, // 25: zettel.v1.SubmitPromptError.merging:type_name -> zettel.v1.SubmitPromptRefusedMerging
+	29, // 26: zettel.v1.SubmitPromptError.unknown_workspace:type_name -> zettel.v1.SubmitPromptUnknownWorkspace
+	30, // 27: zettel.v1.SubmitPromptError.workspace_ref_mismatch:type_name -> zettel.v1.SubmitPromptWorkspaceRefMismatch
+	31, // 28: zettel.v1.SubmitPromptError.transferring_away:type_name -> zettel.v1.SubmitPromptTransferringAway
+	32, // 29: zettel.v1.SubmitPromptError.not_yet_adopted:type_name -> zettel.v1.SubmitPromptNotYetAdopted
+	33, // 30: zettel.v1.SubmitPromptError.feed_not_in_workspace:type_name -> zettel.v1.SubmitPromptFeedNotInWorkspace
+	34, // 31: zettel.v1.SubmitPromptError.feed_undecodable:type_name -> zettel.v1.SubmitPromptFeedUndecodable
+	35, // 32: zettel.v1.SubmitPromptError.no_session:type_name -> zettel.v1.SubmitPromptNoSession
+	27, // 33: zettel.v1.SubmitPromptError.duplicate_submission:type_name -> zettel.v1.SubmitPromptDuplicateSubmission
+	24, // 34: zettel.v1.SubmitPromptError.bubble_refused:type_name -> zettel.v1.SubmitPromptBubbleRefused
+	23, // 35: zettel.v1.SubmitPromptError.cold_gate:type_name -> zettel.v1.SubmitPromptColdGate
+	21, // 36: zettel.v1.SubmitPromptError.model_not_in_catalog:type_name -> zettel.v1.SubmitPromptModelNotInCatalog
+	22, // 37: zettel.v1.SubmitPromptError.model_refused:type_name -> zettel.v1.SubmitPromptModelRefused
+	18, // 38: zettel.v1.SubmitPromptError.ask_not_standing:type_name -> zettel.v1.SubmitPromptAskNotStanding
+	20, // 39: zettel.v1.SubmitPromptError.ask_session_ended:type_name -> zettel.v1.SubmitPromptAskSessionEnded
 	15, // 40: zettel.v1.SubmitPromptError.slash_command_from_agent:type_name -> zettel.v1.SubmitPromptSlashCommandFromAgent
 	14, // 41: zettel.v1.SubmitPromptError.unknown_sender:type_name -> zettel.v1.SubmitPromptUnknownSender
 	16, // 42: zettel.v1.SubmitPromptError.thread_awaiting_first_answer:type_name -> zettel.v1.SubmitPromptThreadAwaitingFirstAnswer
 	13, // 43: zettel.v1.SubmitPromptError.fan_out_refused:type_name -> zettel.v1.SubmitPromptFanOutRefused
-	18, // 44: zettel.v1.SubmitPromptError.update_response_refused:type_name -> zettel.v1.SubmitPromptUpdateResponseRefused
-	35, // 45: zettel.v1.SubmitPromptUnknownSender.sent_by:type_name -> workspace.v1.WorkspaceRef
-	24, // 46: zettel.v1.SubmitPromptBubbleRefused.not_deliverable:type_name -> zettel.v1.SubmitPromptBubbleNotDeliverable
-	25, // 47: zettel.v1.SubmitPromptBubbleRefused.agent_busy:type_name -> zettel.v1.SubmitPromptBubbleAgentBusy
-	48, // [48:48] is the sub-list for method output_type
-	48, // [48:48] is the sub-list for method input_type
-	48, // [48:48] is the sub-list for extension type_name
-	48, // [48:48] is the sub-list for extension extendee
-	0,  // [0:48] is the sub-list for field type_name
+	19, // 44: zettel.v1.SubmitPromptError.update_response_refused:type_name -> zettel.v1.SubmitPromptUpdateResponseRefused
+	17, // 45: zettel.v1.SubmitPromptError.workspace_disabled:type_name -> zettel.v1.SubmitPromptWorkspaceDisabled
+	36, // 46: zettel.v1.SubmitPromptUnknownSender.sent_by:type_name -> workspace.v1.WorkspaceRef
+	25, // 47: zettel.v1.SubmitPromptBubbleRefused.not_deliverable:type_name -> zettel.v1.SubmitPromptBubbleNotDeliverable
+	26, // 48: zettel.v1.SubmitPromptBubbleRefused.agent_busy:type_name -> zettel.v1.SubmitPromptBubbleAgentBusy
+	49, // [49:49] is the sub-list for method output_type
+	49, // [49:49] is the sub-list for method input_type
+	49, // [49:49] is the sub-list for extension type_name
+	49, // [49:49] is the sub-list for extension extendee
+	0,  // [0:49] is the sub-list for field type_name
 }
 
 func init() { file_zettel_v1_endpoint_submit_prompt_proto_init() }
@@ -2801,19 +2861,20 @@ func file_zettel_v1_endpoint_submit_prompt_proto_init() {
 		(*SubmitPromptError_ThreadAwaitingFirstAnswer)(nil),
 		(*SubmitPromptError_FanOutRefused)(nil),
 		(*SubmitPromptError_UpdateResponseRefused)(nil),
+		(*SubmitPromptError_WorkspaceDisabled)(nil),
 	}
-	file_zettel_v1_endpoint_submit_prompt_proto_msgTypes[22].OneofWrappers = []any{
+	file_zettel_v1_endpoint_submit_prompt_proto_msgTypes[23].OneofWrappers = []any{
 		(*SubmitPromptBubbleRefused_NotDeliverable)(nil),
 		(*SubmitPromptBubbleRefused_AgentBusy)(nil),
 	}
-	file_zettel_v1_endpoint_submit_prompt_proto_msgTypes[30].OneofWrappers = []any{}
+	file_zettel_v1_endpoint_submit_prompt_proto_msgTypes[31].OneofWrappers = []any{}
 	type x struct{}
 	out := protoimpl.TypeBuilder{
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_zettel_v1_endpoint_submit_prompt_proto_rawDesc), len(file_zettel_v1_endpoint_submit_prompt_proto_rawDesc)),
 			NumEnums:      1,
-			NumMessages:   34,
+			NumMessages:   35,
 			NumExtensions: 0,
 			NumServices:   0,
 		},

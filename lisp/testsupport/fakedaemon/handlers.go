@@ -159,6 +159,10 @@ func (s *fakeServer) SetWorkspaceBacklogged(ctx context.Context, req *connect.Re
 	return handleUnary[v1.SetWorkspaceBackloggedRequest, v1.SetWorkspaceBackloggedResponse](ctx, s, "SetWorkspaceBacklogged", req.Msg)
 }
 
+func (s *fakeServer) SetWorkspaceDisabled(ctx context.Context, req *connect.Request[v1.SetWorkspaceDisabledRequest]) (*connect.Response[v1.SetWorkspaceDisabledResponse], error) {
+	return handleUnary[v1.SetWorkspaceDisabledRequest, v1.SetWorkspaceDisabledResponse](ctx, s, "SetWorkspaceDisabled", req.Msg)
+}
+
 func (s *fakeServer) SetWorkspaceParent(ctx context.Context, req *connect.Request[v1.SetWorkspaceParentRequest]) (*connect.Response[v1.SetWorkspaceParentResponse], error) {
 	return handleUnary[v1.SetWorkspaceParentRequest, v1.SetWorkspaceParentResponse](ctx, s, "SetWorkspaceParent", req.Msg)
 }

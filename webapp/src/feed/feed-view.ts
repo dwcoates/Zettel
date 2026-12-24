@@ -1894,6 +1894,8 @@ export function createFeedController(
         return opts.renderers.commandPanel(arm.value, rc);
       case "commandRefused":
         return opts.renderers.commandRefused(arm.value, rc);
+      case "workspaceDisabled":
+        return opts.renderers.workspaceDisabled(arm.value, rc);
       case "earlierSteps":
         return drawFeedEarlierSteps({
           run: (indicator) => {

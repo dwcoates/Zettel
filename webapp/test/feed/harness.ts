@@ -1004,6 +1004,7 @@ export function stubRenderers(overrides: Partial<RowRenderers> = {}): RowRendere
     childHead: drawFeedChild,
     commandPanel: stub("commandPanel"),
     commandRefused: stub("commandRefused"),
+    workspaceDisabled: stub("workspaceDisabled"),
     mergeBody: (mount) => {
       const el = document.createElement("div");
       el.className = "stub-mergeBody";

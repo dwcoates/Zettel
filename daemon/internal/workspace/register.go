@@ -636,6 +636,7 @@ func (v *verbs) bringUpViews(ctx context.Context, log dlog.Logger, record wsm.Wo
 	if err := v.publishNaming(ctx, log, record, standings); err != nil {
 		return fmt.Errorf("publish the naming of %q: %w", record.ID, err)
 	}
+	v.restoreDisabled(record)
 	return nil
 }
 

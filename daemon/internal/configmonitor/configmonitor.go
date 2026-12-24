@@ -41,6 +41,7 @@ import (
 	"zettel/daemon/internal/unconfigured"
 	"zettel/daemon/internal/usersetup"
 	"zettel/daemon/internal/wsm"
+	"zettel/logging/logsite"
 )
 
 // op is the operation every record of this package carries.
@@ -215,7 +216,7 @@ func (m *Monitor) deliver(ctx context.Context, prompts prompthandler.Submitter, 
 		if rerr := m.deps.Store.ReleaseConfigurationNotice(ctx, mt.ws, mt.description.Key); rerr != nil {
 			log.Error(op, "could not release the claim of a configuration notice that was never submitted; the workspace is not told of this feature again", dlog.WithCause(fields, rerr))
 		}
-		log.Error(op, "could not submit the configuration notice; the workspace is not told", dlog.WithCause(dlog.Merge(fields, dlog.Context{"step": stepWord(briefprompt.StepOf(err))}), err))
+		log.Log(prompthandler.FailureLevel(err), op, logsite.Msg("could not submit the configuration notice; the workspace is not told"), dlog.WithCause(dlog.Merge(fields, dlog.Context{"step": stepWord(briefprompt.StepOf(err))}), err))
 		return
 	}
 	fields["turn"] = string(turn)

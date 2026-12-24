@@ -225,6 +225,12 @@ func Run(ctx context.Context, deps Deps, pending []wsm.Workspace) Report {
 // stops the session) can never bring a session up under the kill.
 var ErrWorkspaceClosed = errors.New("bringup: the workspace is closed; only the open verb brings it back")
 
+// ErrWorkspaceDisabled refuses a start of a disabled workspace: it runs no
+// session until it is enabled (zettel.v1.SetWorkspaceDisabled), whoever asks.
+// It IS a stand-down this daemon ordered, so every start site records it as
+// one (IsStandDown) and none reads it as a failed start.
+var ErrWorkspaceDisabled = fmt.Errorf("bringup: the workspace is disabled; it runs no session until it is enabled: %w", shimclient.ErrStandDownOrdered)
+
 // ErrNotServed marks a start that failed because the workspace stopped being
 // this daemon's while it ran: a handover moved it to a successor, whose own
 // shim then refused this daemon's start. It is the other daemon's workspace,

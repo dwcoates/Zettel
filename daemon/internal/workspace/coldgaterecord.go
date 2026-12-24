@@ -165,6 +165,15 @@ func (f *Fleet) heldForAnswer(ctx context.Context, log dlog.Logger, ws ids.Works
 	gate := f.startGate(ws)
 	gate.Lock()
 	defer gate.Unlock()
+	// THE MARK IS READ UNDER THE START GATE, never off RECORD, which was read
+	// before it: a disable may have been recorded since (disabled.go).
+	current, err := f.deps.DB.Workspace(ctx, ws)
+	if err != nil {
+		return nil, fmt.Errorf("re-open session for %q: %w", ws, err)
+	}
+	if current.Disabled() {
+		return nil, f.refuseDisabled(ws, current.Dir)
+	}
 	if held, ok := f.idleHeldForAnswer(ws); ok {
 		return held, nil
 	}

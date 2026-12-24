@@ -1336,6 +1336,15 @@ The top bar's phone chip, on the left after the account and just left of the wif
   - Then its repository's main workspace, when none of those was ever selected.
   - Only when its repository has no other tab drawn does it reach into another repository.
 
+## Disabling a workspace
+
+- **`zettel workspace disable WS...` keeps a workspace from spending any tokens.**
+  - It accepts no prompt from you, from an agent or from Zettel itself, including automatic compactions and keep-alives.
+  - Its running turn is stopped, and no session runs for it.
+  - Its feed says it is disabled, and your text stays in the composer when you send to it.
+  - It stays disabled across restarts.
+- **`zettel workspace enable WS...` turns it back on.** Prompts that were waiting are then delivered.
+
 ## The backlog
 
 - **Moving a workspace into the backlog keeps its conversation's cache warm for a while instead of stopping it at once.**

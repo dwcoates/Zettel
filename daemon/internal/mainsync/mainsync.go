@@ -47,6 +47,7 @@ import (
 	"zettel/daemon/internal/promptqueue"
 	"zettel/daemon/internal/repodivergence"
 	"zettel/daemon/internal/wsm"
+	"zettel/logging/logsite"
 )
 
 // The operations this package records under.
@@ -363,7 +364,7 @@ func (s *Syncer) tell(ctx context.Context, prompts prompthandler.Submitter, main
 			s.deps.Log.Info(opSync, "the main workspace is parked at its cold gate; the repair waits for the user to answer the gate", fields)
 			return
 		}
-		s.deps.Log.Error(opSync, "could not submit the repair prompt to the main workspace; it is told on a later sweep", dlog.WithCause(fields, err))
+		s.deps.Log.Log(prompthandler.FailureLevel(err), opSync, logsite.Msg("could not submit the repair prompt to the main workspace; it is told on a later sweep"), dlog.WithCause(fields, err))
 		return
 	}
 	fields["turn"] = string(turn)

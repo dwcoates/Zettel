@@ -65,6 +65,7 @@ func (v *verbs) Status(ctx context.Context, ws ids.WorkspaceID) (*zettelv1.Works
 		MergeTarget: target,
 		Backlogged:  record.Backlogged,
 		OneShot:     record.OneShot,
+		Disabled:    record.Disabled(),
 		Repository:  &workspacev1.RepositoryRef{Id: string(record.Repo)},
 		Links:       LinksView(links, v.LinkFollowsOf(ctx, ws, links)),
 	}

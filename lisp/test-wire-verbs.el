@@ -2191,7 +2191,7 @@ refuse only an agent\='s prompt and so never answer the editor\='s."
                    "fanOutRefused" "feedNotInWorkspace" "feedUndecodable" "merging"
                    "modelNotInCatalog" "modelRefused" "noSession"
                    "notYetAdopted" "slashCommandFromAgent" "threadAwaitingFirstAnswer" "transferringAway"
-                   "unknownSender" "unknownWorkspace" "updateResponseRefused" "workspaceRefMismatch"))))
+                   "unknownSender" "unknownWorkspace" "updateResponseRefused" "workspaceDisabled" "workspaceRefMismatch"))))
 
 (ert-deftest zettel-workspace-test-wire-verbs-shutdown-action-arms-pinned ()
   "UpdateShutdownScheduleRequest's action oneof has exactly the three arms
@@ -3627,7 +3627,7 @@ decodes."
   (should (equal (sort (zettel-workspace-test--generated-oneof-arms
                         "zettel/v1/endpoint_submit_prompt.pb.go" "SubmitPromptError")
                        #'string<)
-                 (sort (list "merging" "unknownWorkspace" "workspaceRefMismatch" "transferringAway" "notYetAdopted" "feedNotInWorkspace" "feedUndecodable" "noSession" "duplicateSubmission" "bubbleRefused" "coldGate" "modelNotInCatalog" "modelRefused" "askNotStanding" "askSessionEnded" "slashCommandFromAgent" "unknownSender" "threadAwaitingFirstAnswer" "fanOutRefused" "updateResponseRefused")
+                 (sort (list "merging" "unknownWorkspace" "workspaceRefMismatch" "transferringAway" "notYetAdopted" "feedNotInWorkspace" "feedUndecodable" "noSession" "duplicateSubmission" "bubbleRefused" "coldGate" "modelNotInCatalog" "modelRefused" "askNotStanding" "askSessionEnded" "slashCommandFromAgent" "unknownSender" "threadAwaitingFirstAnswer" "fanOutRefused" "updateResponseRefused" "workspaceDisabled")
                        #'string<))))
 
 (ert-deftest zettel-workspace-test-wire-verbs-shutdown-error-nothing-scheduled-arm ()
@@ -7257,6 +7257,13 @@ declares."
     (should (equal (zettel-workspace-wire-decode-submit-prompt-error
                     (zettel-workspace-test-wire-verbs--parse "{\"threadAwaitingFirstAnswer\":{}}"))
                    '(:reason (:arm :thread-awaiting-first-answer :value nil))))))
+
+(ert-deftest zettel-workspace-test-wire-verbs-submit-error-workspace-disabled-arm ()
+  "SubmitPromptError's `workspace_disabled' arm decodes as its keyword."
+  (zettel-workspace-test-wire-verbs--with-common
+    (should (equal (zettel-workspace-wire-decode-submit-prompt-error
+                    (zettel-workspace-test-wire-verbs--parse "{\"workspaceDisabled\":{}}"))
+                   '(:reason (:arm :workspace-disabled :value nil))))))
 
 ;;;; ---- UpdateHeldPrompt ------------------------------------------------------
 

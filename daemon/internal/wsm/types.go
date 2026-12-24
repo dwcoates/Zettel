@@ -81,6 +81,9 @@ type Workspace struct {
 	// it had before it joined, which its family (the parent's footer, its
 	// notices, the close rule) goes on reading; only where it is drawn moves.
 	QueueJoined bool
+	// DisabledAt is when the workspace was disabled, nil while it is enabled
+	// (disabled.go).
+	DisabledAt *time.Time
 	// ContextFrom is the workspace whose conversation was forked into this
 	// one at its creation, nil for a fresh context or a registered workspace.
 	ContextFrom *WorkspaceID

@@ -67,6 +67,9 @@ type Summarizer struct {
 	Headless headless.Runner
 	// ConfigDirs bills the call to the workspace's account.
 	ConfigDirs account.WorkspaceConfigDirs
+	// Disabled reports whether a workspace is disabled: one that is spends
+	// nothing, so its banner carries no summary. REQUIRED.
+	Disabled func(context.Context, ids.WorkspaceID) (bool, error)
 	// PromptsDir holds the brief, read at use time.
 	PromptsDir string
 	// Timeout bounds the call. Zero is DefaultSummaryTimeout.
@@ -144,6 +147,15 @@ func (s Summarizer) sentence(ctx context.Context, ws ids.WorkspaceID, call sente
 // summarize makes the model call, answering the summary or the cause of its
 // failure (already recorded).
 func (s Summarizer) summarize(ctx context.Context, ws ids.WorkspaceID, call sentenceCall, input string, log dlog.Logger) (string, string) {
+	disabled, err := s.Disabled(ctx, ws)
+	if err != nil {
+		log.Error(opSummary, "could not read whether the workspace is disabled; the {what} call is not made", dlog.Context{"what": call.what, "cause": err.Error()})
+		return "", "the workspace could not be read"
+	}
+	if disabled {
+		log.Info(opSummary, "the workspace is disabled; the {what} call is not made", dlog.Context{"what": call.what})
+		return "", "the workspace is disabled"
+	}
 	brief, err := prompts.Load(s.PromptsDir, call.brief)
 	if err != nil {
 		log.Error(opSummary, "the {what} brief could not be read", dlog.Context{

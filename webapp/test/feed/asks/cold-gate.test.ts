@@ -668,6 +668,11 @@ describe("a refused gate answer", () => {
       text: "the gate never offered that remediation",
     },
     {
+      arm: "workspaceDisabled",
+      cause: { case: "workspaceDisabled", value: {} },
+      text: "this workspace is disabled; the gate stands until it is enabled",
+    },
+    {
       arm: "noSession",
       cause: { case: "noSession", value: {} },
       text: "the workspace has no session to answer",

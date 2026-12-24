@@ -20,6 +20,7 @@ import (
 	"zettel/daemon/internal/untoldnotice"
 	"zettel/daemon/internal/workspace"
 	"zettel/daemon/internal/wsm"
+	"zettel/logging/logsite"
 )
 
 // opHost is the operation every host call's record carries.
@@ -84,7 +85,7 @@ func NewHost(deps HostDeps) (*Host, error) {
 // fail records a host call's failure once and answers it as an internal
 // Connect error, which the Watcher records and acts on as each call says.
 func (h *Host) fail(rpc string, fields dlog.Context, err error) error {
-	h.deps.Log.Error(opHost, "a host call failed; the Watcher is answered the failure", dlog.Merge(fields, dlog.Context{"rpc": rpc, "cause": err.Error()}))
+	h.deps.Log.Log(prompthandler.FailureLevel(err), opHost, logsite.Msg("a host call failed; the Watcher is answered the failure"), dlog.Merge(fields, dlog.Context{"rpc": rpc, "cause": err.Error()}))
 	return connect.NewError(connect.CodeInternal, err)
 }
 

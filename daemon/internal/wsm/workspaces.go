@@ -61,7 +61,7 @@ const workspaceColumns = `id, repo_id, dir, name, branch, parent_branch, ` + rea
 	emojiAckColumn + `, ` +
 	`COALESCE((SELECT creation_jobs.finish_placement FROM creation_jobs WHERE creation_jobs.workspace_id = workspaces.id), ''), ` +
 	`EXISTS (SELECT 1 FROM queue_bypass_holders WHERE queue_bypass_holders.workspace_id = workspaces.id), ` +
-	`EXISTS (SELECT 1 FROM intake_workspaces WHERE intake_workspaces.workspace_id = workspaces.id), life, queue_joined`
+	`EXISTS (SELECT 1 FROM intake_workspaces WHERE intake_workspaces.workspace_id = workspaces.id), life, queue_joined, disabled_at`
 
 // emojiAckColumn derives EmojiAck: whether the workspace's recorded originator
 // (workspace_originators, keyed by its primary key) is the Slack emoji-ack
@@ -134,8 +134,9 @@ func scanWorkspace(row interface{ Scan(...any) error }) (Workspace, error) {
 		leads         string
 		worktreeOwed  sql.NullInt64
 		owedFailure   sql.NullString
+		disabledAt    sql.NullInt64
 	)
-	if err := row.Scan(&ws.ID, &ws.Repo, &ws.Dir, &ws.Name, &ws.Branch, &ws.ParentBranch, &parent, &ws.ParentFollows, &ws.Finished, &ws.Attention, &priority, &task, &selected, &activity, &merged, &spawned, &spawnedStart, &created, &end, &ws.Backlogged, &backloggedAt, &compact, &closes, &cleanDir, &profileGate, &commits, &ws.Place, &lapsesAt, &gated, &closedAt, &closedBy, &finishOutcome, &statusChanged, &ws.Current, &subsection, &contextFrom, &requestedBy, &closeAt, &closeBy, &closeOutcome, &closeDeparent, &awaiting, &kind, &lastKeepalive, &cacheCold, &boundAt, &nukeOwed, &owedNone, &owedFrom, &visitAt, &lastWork, &viewedStatus, &interacted, &ws.OneShot, &ws.MergePending, &ended, &started, &asked, &mergeTurn, &landsInto, &ws.ChildrenFolded, &ws.KeepaliveRunBeats, &visibility, &leads, &worktreeOwed, &owedFailure, &ws.AutoCompactionOff, &ws.EmojiAck, &ws.FinishPlacement, &ws.QueueBypassHeld, &ws.Intake, &ws.Life, &ws.QueueJoined); err != nil {
+	if err := row.Scan(&ws.ID, &ws.Repo, &ws.Dir, &ws.Name, &ws.Branch, &ws.ParentBranch, &parent, &ws.ParentFollows, &ws.Finished, &ws.Attention, &priority, &task, &selected, &activity, &merged, &spawned, &spawnedStart, &created, &end, &ws.Backlogged, &backloggedAt, &compact, &closes, &cleanDir, &profileGate, &commits, &ws.Place, &lapsesAt, &gated, &closedAt, &closedBy, &finishOutcome, &statusChanged, &ws.Current, &subsection, &contextFrom, &requestedBy, &closeAt, &closeBy, &closeOutcome, &closeDeparent, &awaiting, &kind, &lastKeepalive, &cacheCold, &boundAt, &nukeOwed, &owedNone, &owedFrom, &visitAt, &lastWork, &viewedStatus, &interacted, &ws.OneShot, &ws.MergePending, &ended, &started, &asked, &mergeTurn, &landsInto, &ws.ChildrenFolded, &ws.KeepaliveRunBeats, &visibility, &leads, &worktreeOwed, &owedFailure, &ws.AutoCompactionOff, &ws.EmojiAck, &ws.FinishPlacement, &ws.QueueBypassHeld, &ws.Intake, &ws.Life, &ws.QueueJoined, &disabledAt); err != nil {
 		return Workspace{}, err
 	}
 	var err error
@@ -147,6 +148,10 @@ func scanWorkspace(row interface{ Scan(...any) error }) (Workspace, error) {
 		ws.WorktreeOwedAt = &at
 	}
 	ws.WorktreeOwedFailure = owedFailure.String
+	if disabledAt.Valid {
+		at := sqlrows.FromNanos(disabledAt.Int64)
+		ws.DisabledAt = &at
+	}
 	v, err := parseVisibility(visibility)
 	if err != nil {
 		return Workspace{}, &DecodeError{Table: "workspaces", Row: string(ws.ID), Field: "visibility", Err: err}

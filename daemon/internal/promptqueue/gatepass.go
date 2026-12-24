@@ -220,6 +220,16 @@ func (q *queue) driveCreatePrompt(ctx context.Context, ws ids.WorkspaceID) {
 // lock: the gate's answer settles the queue's own waits under that lock
 // (ColdGateAnswered).
 func (q *queue) runGatePass(ws ids.WorkspaceID, log dlog.Logger) {
+	// A DISABLED WORKSPACE'S GATE IS NOT PASSED (disabled.go); an unreadable
+	// record, recorded there, passes nothing either.
+	if disabled, err := q.disabled(q.life, ws, log); err != nil || disabled {
+		s := q.state(ws)
+		q.mu.Lock()
+		s.gatePass, s.gatePassTurns = false, nil
+		q.mu.Unlock()
+		log.Info(opGatePass, "the workspace is disabled or unreadable, so its cold gate is not passed", dlog.Context{"disabled": disabled})
+		return
+	}
 	up, err := q.deps.GatePass.PassColdGateForPrompts(q.life, ws)
 	s := q.state(ws)
 	q.mu.Lock()

@@ -168,6 +168,11 @@ func (k *Keeper) beatPlanFor(ctx context.Context, log dlog.Logger, ws ids.Worksp
 			dlog.Context{"dir": record.Dir, "cause": err.Error()})
 		return beatPlan{}, false
 	}
+	// A DISABLED WORKSPACE OWES NO KEEP-ALIVE, a merge queued or not: it spends
+	// nothing, and its session is never started (bringup.ErrWorkspaceDisabled).
+	if record.Disabled() {
+		return none(noBeatCold, "it is disabled")
+	}
 	// A WORKSPACE IN A MERGE QUEUE IS KEPT WARM (owner rulings, 2026-10-26
 	// and 2026-11-11): its entry can wait for hours, and the merge's prompts
 	// run on its session, so neither a hide nor a close lets its cache lapse
@@ -672,6 +677,11 @@ func (k *Keeper) restored(ctx context.Context, ws ids.WorkspaceID, err error) {
 		log.Info(opRestore, "the workspace was closed, so its parked session is not restored; it owes no keep-alive until it is reopened",
 			dlog.Context{"cause": err.Error()})
 		k.schedule(ctx, ws, "the parked session's restore was refused for the close")
+	case errors.Is(err, bringup.ErrWorkspaceDisabled):
+		// The disable's own ordering, as the close's above.
+		log.Info(opRestore, "the workspace was disabled, so its parked session is not restored; it owes no keep-alive until it is enabled",
+			dlog.Context{"cause": err.Error()})
+		k.schedule(ctx, ws, "the parked session's restore was refused for the disable")
 	case k.deps.HandedOver(err):
 		// A HANDOVER IS THE ROLLOUT'S ORDERING, NOT A FAILURE: a deploy hands
 		// every workspace to the successor, whose own keeper restores it, and

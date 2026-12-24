@@ -89,6 +89,11 @@ func (q *queue) submit(ctx context.Context, sub Submission) (Disposition, error)
 		return Disposition{}, fmt.Errorf("submit to %q: %w", sub.WS, bounce.ErrMovedAway)
 	}
 
+	// A DISABLED WORKSPACE TAKES NO PROMPT, whoever sent it (disabled.go).
+	if err := q.refuseDisabled(ctx, sub.WS, log); err != nil {
+		return Disposition{}, fmt.Errorf("submit to %q: %w", sub.WS, err)
+	}
+
 	// A PROMPT DELIVERED ON ARRIVAL IS NEVER HELD: it goes now, or waits
 	// under the named wait that keeps it (arrival.go).
 	if deliveredOnArrival(sub) {
@@ -735,7 +740,7 @@ func revivalEndOf(err error, stoodDown bool) revivalEnd {
 	switch {
 	case errors.Is(err, bringup.ErrWorkspaceClosed):
 		return revivalClosed
-	case stoodDown:
+	case stoodDown, errors.Is(err, bringup.ErrWorkspaceDisabled):
 		return revivalStoodDown
 	}
 	return revivalFailed

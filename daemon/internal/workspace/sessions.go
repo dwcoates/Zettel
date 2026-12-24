@@ -1504,6 +1504,12 @@ func (f *Fleet) start(ctx context.Context, ws ids.WorkspaceID, rebind bool) erro
 		})
 		return err
 	}
+	// A DISABLED WORKSPACE IS NEVER STARTED (disabled.go). The record is read
+	// under the start gate, which a disable takes after it writes its mark, so
+	// a start either reads the mark here or is stood down by the disable.
+	if record.Disabled() {
+		return f.refuseDisabled(ws, record.Dir)
+	}
 	// NO SESSION STARTS IN A WORKSPACE THAT OWES ITS WORKTREE
 	// (wsm.Workspace.WorktreeOwed): its directory is not made yet, so the
 	// start awaits it, bounded, and fails when it could not be made.

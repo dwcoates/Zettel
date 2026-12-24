@@ -39,6 +39,7 @@ import (
 // the one place the mapping is written down:
 //
 //	ErrMerging           → SubmitPromptError.merging
+//	ErrWorkspaceDisabled → SubmitPromptError.workspace_disabled
 //	ErrNoSession         → SubmitPromptError.no_session
 //	ErrColdGate          → SubmitPromptError.cold_gate
 //	ErrNoSuchHold        → UpdateHeldPromptError.no_such_hold
@@ -62,6 +63,9 @@ var (
 	// refused outright rather than held: a merged workspace closes, so work a
 	// post-merge-start prompt produced would be orphaned.
 	ErrMerging = errors.New("promptqueue: a merge is in flight for this workspace")
+	// ErrWorkspaceDisabled is a submission to a disabled workspace, which
+	// accepts no prompt from anyone until it is enabled.
+	ErrWorkspaceDisabled = errors.New("promptqueue: the workspace is disabled and accepts no prompts")
 	// ErrHoldsChanged is a rollback whose planned held prompts are no longer
 	// the ones standing: the plan no longer describes what would be dropped,
 	// so nothing was performed.
@@ -510,6 +514,10 @@ type Queue interface {
 	// waits again under what keeps it, and a workspace with no shim is
 	// revived for it (arrival.go). An unreadable wait drives none.
 	DriveArrivalWaits(ctx context.Context) error
+	// DriveWaiting brings an enabled workspace's session up when a held
+	// prompt or an arrival wait stands for it, and does nothing otherwise
+	// (disabled.go). The session coming up delivers them.
+	DriveWaiting(ctx context.Context, ws ids.WorkspaceID) error
 	// DropArrivalWaits ends every arrival wait of WS with nothing delivered,
 	// for a finish that holds the workspace's lease: a finishing workspace
 	// closes, so nothing will ever serve them, and a wait left standing is

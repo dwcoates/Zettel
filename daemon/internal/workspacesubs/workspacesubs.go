@@ -313,7 +313,7 @@ func (s *Service) notify(ctx context.Context, prompts prompthandler.Submitter, s
 	fields["changes"] = len(sentences)
 	turn, failure, err := s.submit(ctx, prompts, sub, e, sentences, status)
 	if err != nil {
-		log.Log(dlog.LevelError, op, failure, dlog.WithCause(fields, err))
+		log.Log(prompthandler.FailureLevel(err), op, failure, dlog.WithCause(fields, err))
 	} else {
 		log.Info(op, "told a subscriber about the followed workspace's edge", dlog.Merge(fields, dlog.Context{"turn": string(turn)}))
 		// A PARENT'S ONE UPDATE IS SPENT ONCE TOLD: it follows nothing of the
@@ -608,7 +608,7 @@ func (s *Service) compactRequester(ctx context.Context, prompts prompthandler.Su
 		return
 	}
 	if err != nil {
-		log.Error(op, "could not submit the compaction a landed one-shot asked for; its requester is not compacted", dlog.WithCause(fields, err))
+		log.Log(prompthandler.FailureLevel(err), op, logsite.Msg("could not submit the compaction a landed one-shot asked for; its requester is not compacted"), dlog.WithCause(fields, err))
 		return
 	}
 	fields["turn"] = string(outcome.Turn)

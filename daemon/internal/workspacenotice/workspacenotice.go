@@ -40,6 +40,7 @@ import (
 	"zettel/daemon/internal/noticeloop"
 	"zettel/daemon/internal/prompthandler"
 	"zettel/daemon/internal/wsm"
+	"zettel/logging/logsite"
 )
 
 // op is the operation every record of this package carries.
@@ -350,7 +351,7 @@ func (s *Service) tellFamily(ctx context.Context, prompts prompthandler.Submitte
 		fields := dlog.Context{"workspace": string(ws.ID), "event": event.Kind.String(), "told": string(to), "brief": brief}
 		turn, err := composer.Submit(ctx, prompts, to, brief, values, "derived-workspace-notice", OriginDerived)
 		if err != nil {
-			log.Error(op, "could not tell a family member about a child; it is not told", dlog.WithCause(fields, err))
+			log.Log(prompthandler.FailureLevel(err), op, logsite.Msg("could not tell a family member about a child; it is not told"), dlog.WithCause(fields, err))
 			return
 		}
 		fields["turn"] = string(turn)
@@ -399,7 +400,7 @@ func (s *Service) notify(ctx context.Context, prompts prompthandler.Submitter, t
 		log.Error(op, "could not mint a derived workspace notice's idempotency key; the source is not told", dlog.WithCause(fields, err))
 		return
 	case briefprompt.StepSubmit:
-		log.Error(op, "could not submit a derived workspace notice to its source", dlog.WithCause(fields, err))
+		log.Log(prompthandler.FailureLevel(err), op, logsite.Msg("could not submit a derived workspace notice to its source"), dlog.WithCause(fields, err))
 		return
 	}
 	fields["turn"], fields["origin"] = string(turn), OriginDerived.String()

@@ -125,6 +125,7 @@ var lifecycleRefusals = func() []describedRefusal {
 		{name: "cold gate", empty: gate, oneof: "cause",
 			cases: append(sharedWorkspaceCases(gate, "pass the gate again", theFourWorkspaceArms...),
 				refusalCase{name: "no_cold_gate", err: armed(gate, "no_cold_gate", nil), want: "no cold gate stands on ws"},
+				refusalCase{name: "workspace_disabled", err: armed(gate, "workspace_disabled", nil), want: "ws is disabled; its cold gate stands until it is enabled"},
 				refusalCase{name: "unserved_remediation", err: armed(gate, "unserved_remediation", nil),
 					want: "the cold gate on ws offered no Haiku compaction of all its context, the one way an agent passes a gate"}),
 			describe: func(e proto.Message) (string, error) {

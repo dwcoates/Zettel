@@ -68,6 +68,8 @@ var promptRefusalCases = []promptRefusalCase{
 		want: "the sending workspace is unknown to the daemon or is peer itself, and a workspace cannot prompt itself"},
 	{name: "thread_awaiting_first_answer", err: &zettelv1.SubmitPromptError{Reason: &zettelv1.SubmitPromptError_ThreadAwaitingFirstAnswer{ThreadAwaitingFirstAnswer: &zettelv1.SubmitPromptThreadAwaitingFirstAnswer{}}},
 		want: "peer's chat thread is still answering its first question; ask again once that answer lands"},
+	{name: "workspace_disabled", err: &zettelv1.SubmitPromptError{Reason: &zettelv1.SubmitPromptError_WorkspaceDisabled{WorkspaceDisabled: &zettelv1.SubmitPromptWorkspaceDisabled{}}},
+		want: "peer is disabled and accepts no prompts; `zettel workspace enable` turns it back on"},
 	{name: "fan_out_refused", err: &zettelv1.SubmitPromptError{Reason: &zettelv1.SubmitPromptError_FanOutRefused{FanOutRefused: &zettelv1.SubmitPromptFanOutRefused{Cap: 3, WindowMinutes: 60, Detail: "cap"}}},
 		want: "this workspace already prompted 3 unrelated workspaces in the last hour; send with -as-user only when the user asked for this send"},
 	{name: "update_response_refused", err: &zettelv1.SubmitPromptError{Reason: &zettelv1.SubmitPromptError_UpdateResponseRefused{UpdateResponseRefused: &zettelv1.SubmitPromptUpdateResponseRefused{Detail: "no entry"}}},

@@ -188,6 +188,9 @@ const (
 	// ZettelSetWorkspaceBackloggedProcedure is the fully-qualified name of the Zettel's
 	// SetWorkspaceBacklogged RPC.
 	ZettelSetWorkspaceBackloggedProcedure = "/zettel.v1.Zettel/SetWorkspaceBacklogged"
+	// ZettelSetWorkspaceDisabledProcedure is the fully-qualified name of the Zettel's
+	// SetWorkspaceDisabled RPC.
+	ZettelSetWorkspaceDisabledProcedure = "/zettel.v1.Zettel/SetWorkspaceDisabled"
 	// ZettelSendBackloggedKeepalivesProcedure is the fully-qualified name of the Zettel's
 	// SendBackloggedKeepalives RPC.
 	ZettelSendBackloggedKeepalivesProcedure = "/zettel.v1.Zettel/SendBackloggedKeepalives"
@@ -588,6 +591,7 @@ var (
 	zettelParkWorkspaceMethodDescriptor                      = zettelServiceDescriptor.Methods().ByName("ParkWorkspace")
 	zettelSetWorkspacePriorityMethodDescriptor               = zettelServiceDescriptor.Methods().ByName("SetWorkspacePriority")
 	zettelSetWorkspaceBackloggedMethodDescriptor             = zettelServiceDescriptor.Methods().ByName("SetWorkspaceBacklogged")
+	zettelSetWorkspaceDisabledMethodDescriptor               = zettelServiceDescriptor.Methods().ByName("SetWorkspaceDisabled")
 	zettelSendBackloggedKeepalivesMethodDescriptor           = zettelServiceDescriptor.Methods().ByName("SendBackloggedKeepalives")
 	zettelSetWorkspaceParentMethodDescriptor                 = zettelServiceDescriptor.Methods().ByName("SetWorkspaceParent")
 	zettelSwapWorkspacesMethodDescriptor                     = zettelServiceDescriptor.Methods().ByName("SwapWorkspaces")
@@ -928,6 +932,10 @@ type ZettelClient interface {
 	// Move a workspace into the backlog or back out; a backlogged workspace
 	// is off the Emacs tab bar. See endpoint_set_workspace_backlogged.proto.
 	SetWorkspaceBacklogged(context.Context, *connect.Request[v1.SetWorkspaceBackloggedRequest]) (*connect.Response[v1.SetWorkspaceBackloggedResponse], error)
+	// Disable a workspace, so that it accepts no prompt, runs no session and
+	// spends no tokens, or enable it again. See
+	// endpoint_set_workspace_disabled.proto.
+	SetWorkspaceDisabled(context.Context, *connect.Request[v1.SetWorkspaceDisabledRequest]) (*connect.Response[v1.SetWorkspaceDisabledResponse], error)
 	// Send one keep-alive to every backlogged workspace's session, so each cache's
 	// lapse moves later. See endpoint_send_backlogged_keepalives.proto.
 	SendBackloggedKeepalives(context.Context, *connect.Request[v1.SendBackloggedKeepalivesRequest]) (*connect.Response[v1.SendBackloggedKeepalivesResponse], error)
@@ -1735,6 +1743,12 @@ func NewZettelClient(httpClient connect.HTTPClient, baseURL string, opts ...conn
 			httpClient,
 			baseURL+ZettelSetWorkspaceBackloggedProcedure,
 			connect.WithSchema(zettelSetWorkspaceBackloggedMethodDescriptor),
+			connect.WithClientOptions(opts...),
+		),
+		setWorkspaceDisabled: connect.NewClient[v1.SetWorkspaceDisabledRequest, v1.SetWorkspaceDisabledResponse](
+			httpClient,
+			baseURL+ZettelSetWorkspaceDisabledProcedure,
+			connect.WithSchema(zettelSetWorkspaceDisabledMethodDescriptor),
 			connect.WithClientOptions(opts...),
 		),
 		sendBackloggedKeepalives: connect.NewClient[v1.SendBackloggedKeepalivesRequest, v1.SendBackloggedKeepalivesResponse](
@@ -2619,6 +2633,7 @@ type zettelClient struct {
 	parkWorkspace                      *connect.Client[v1.ParkWorkspaceRequest, v1.ParkWorkspaceResponse]
 	setWorkspacePriority               *connect.Client[v1.SetWorkspacePriorityRequest, v1.SetWorkspacePriorityResponse]
 	setWorkspaceBacklogged             *connect.Client[v1.SetWorkspaceBackloggedRequest, v1.SetWorkspaceBackloggedResponse]
+	setWorkspaceDisabled               *connect.Client[v1.SetWorkspaceDisabledRequest, v1.SetWorkspaceDisabledResponse]
 	sendBackloggedKeepalives           *connect.Client[v1.SendBackloggedKeepalivesRequest, v1.SendBackloggedKeepalivesResponse]
 	setWorkspaceParent                 *connect.Client[v1.SetWorkspaceParentRequest, v1.SetWorkspaceParentResponse]
 	swapWorkspaces                     *connect.Client[v1.SwapWorkspacesRequest, v1.SwapWorkspacesResponse]
@@ -3042,6 +3057,11 @@ func (c *zettelClient) SetWorkspacePriority(ctx context.Context, req *connect.Re
 // SetWorkspaceBacklogged calls zettel.v1.Zettel.SetWorkspaceBacklogged.
 func (c *zettelClient) SetWorkspaceBacklogged(ctx context.Context, req *connect.Request[v1.SetWorkspaceBackloggedRequest]) (*connect.Response[v1.SetWorkspaceBackloggedResponse], error) {
 	return c.setWorkspaceBacklogged.CallUnary(ctx, req)
+}
+
+// SetWorkspaceDisabled calls zettel.v1.Zettel.SetWorkspaceDisabled.
+func (c *zettelClient) SetWorkspaceDisabled(ctx context.Context, req *connect.Request[v1.SetWorkspaceDisabledRequest]) (*connect.Response[v1.SetWorkspaceDisabledResponse], error) {
+	return c.setWorkspaceDisabled.CallUnary(ctx, req)
 }
 
 // SendBackloggedKeepalives calls zettel.v1.Zettel.SendBackloggedKeepalives.
@@ -3914,6 +3934,10 @@ type ZettelHandler interface {
 	// Move a workspace into the backlog or back out; a backlogged workspace
 	// is off the Emacs tab bar. See endpoint_set_workspace_backlogged.proto.
 	SetWorkspaceBacklogged(context.Context, *connect.Request[v1.SetWorkspaceBackloggedRequest]) (*connect.Response[v1.SetWorkspaceBackloggedResponse], error)
+	// Disable a workspace, so that it accepts no prompt, runs no session and
+	// spends no tokens, or enable it again. See
+	// endpoint_set_workspace_disabled.proto.
+	SetWorkspaceDisabled(context.Context, *connect.Request[v1.SetWorkspaceDisabledRequest]) (*connect.Response[v1.SetWorkspaceDisabledResponse], error)
 	// Send one keep-alive to every backlogged workspace's session, so each cache's
 	// lapse moves later. See endpoint_send_backlogged_keepalives.proto.
 	SendBackloggedKeepalives(context.Context, *connect.Request[v1.SendBackloggedKeepalivesRequest]) (*connect.Response[v1.SendBackloggedKeepalivesResponse], error)
@@ -4717,6 +4741,12 @@ func NewZettelHandler(svc ZettelHandler, opts ...connect.HandlerOption) (string,
 		ZettelSetWorkspaceBackloggedProcedure,
 		svc.SetWorkspaceBacklogged,
 		connect.WithSchema(zettelSetWorkspaceBackloggedMethodDescriptor),
+		connect.WithHandlerOptions(opts...),
+	)
+	zettelSetWorkspaceDisabledHandler := connect.NewUnaryHandler(
+		ZettelSetWorkspaceDisabledProcedure,
+		svc.SetWorkspaceDisabled,
+		connect.WithSchema(zettelSetWorkspaceDisabledMethodDescriptor),
 		connect.WithHandlerOptions(opts...),
 	)
 	zettelSendBackloggedKeepalivesHandler := connect.NewUnaryHandler(
@@ -5656,6 +5686,8 @@ func NewZettelHandler(svc ZettelHandler, opts ...connect.HandlerOption) (string,
 			zettelSetWorkspacePriorityHandler.ServeHTTP(w, r)
 		case ZettelSetWorkspaceBackloggedProcedure:
 			zettelSetWorkspaceBackloggedHandler.ServeHTTP(w, r)
+		case ZettelSetWorkspaceDisabledProcedure:
+			zettelSetWorkspaceDisabledHandler.ServeHTTP(w, r)
 		case ZettelSendBackloggedKeepalivesProcedure:
 			zettelSendBackloggedKeepalivesHandler.ServeHTTP(w, r)
 		case ZettelSetWorkspaceParentProcedure:
@@ -6161,6 +6193,10 @@ func (UnimplementedZettelHandler) SetWorkspacePriority(context.Context, *connect
 
 func (UnimplementedZettelHandler) SetWorkspaceBacklogged(context.Context, *connect.Request[v1.SetWorkspaceBackloggedRequest]) (*connect.Response[v1.SetWorkspaceBackloggedResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("zettel.v1.Zettel.SetWorkspaceBacklogged is not implemented"))
+}
+
+func (UnimplementedZettelHandler) SetWorkspaceDisabled(context.Context, *connect.Request[v1.SetWorkspaceDisabledRequest]) (*connect.Response[v1.SetWorkspaceDisabledResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("zettel.v1.Zettel.SetWorkspaceDisabled is not implemented"))
 }
 
 func (UnimplementedZettelHandler) SendBackloggedKeepalives(context.Context, *connect.Request[v1.SendBackloggedKeepalivesRequest]) (*connect.Response[v1.SendBackloggedKeepalivesResponse], error) {

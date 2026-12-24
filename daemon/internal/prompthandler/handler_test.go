@@ -8,6 +8,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	conversationv1 "zettel/proto/conversation/v1"
 	frontendv1 "zettel/proto/frontend/v1"
@@ -1904,5 +1905,27 @@ func TestSubmitSurfacesAFailedUserPromptStamp(t *testing.T) {
 	}
 	if !loggedAt(h, opSubmit, "error") {
 		t.Fatal("the failed stamp was not recorded at error")
+	}
+}
+
+func TestSubmitToADisabledWorkspaceIsRefusedBeforeAnythingIsRecognized(t *testing.T) {
+	for _, text := range []string{"hello", "/compact", "/status", "/model opus"} {
+		t.Run(text, func(t *testing.T) {
+			// Arrange
+			h := newHarness(t)
+			at := time.Unix(100, 0)
+			h.db.disabledAt = &at
+
+			// Act
+			_, err := h.submit(text)
+
+			// Assert
+			if !errors.Is(err, promptqueue.ErrWorkspaceDisabled) {
+				t.Fatalf("err = %v, want ErrWorkspaceDisabled", err)
+			}
+			if len(h.queue.submissions) != 0 || h.queue.attempts != 0 {
+				t.Fatalf("submitted = %+v, want nothing queued", h.queue.submissions)
+			}
+		})
 	}
 }

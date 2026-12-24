@@ -2,6 +2,7 @@ package workspace
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"sync"
 	"time"
@@ -348,7 +349,7 @@ func (v *verbs) queueBrief(ctx context.Context, log dlog.Logger, op, whose, what
 	fields := dlog.Context{"turn": string(submission.Turn)}
 	disposition, err := v.deps.Queue.Submit(ctx, submission)
 	if err != nil {
-		log.With(dlog.WithCause(fields, err)).Error(op, "{whose} queue did not accept {what}", dlog.Context{"whose": whose, "what": what})
+		log.With(dlog.WithCause(fields, err)).Log(briefFailureLevel(err), op, logsite.Msg("{whose} queue did not accept {what}"), dlog.Context{"whose": whose, "what": what})
 		return promptqueue.Disposition{}, fmt.Errorf("submit %s: %w", what, err)
 	}
 	if disposition.RefusedArm != "" {
@@ -357,6 +358,16 @@ func (v *verbs) queueBrief(ctx context.Context, log dlog.Logger, op, whose, what
 		return promptqueue.Disposition{}, fmt.Errorf("submit %s: the queue refused it: %s", what, disposition.RefusedArm)
 	}
 	return disposition, nil
+}
+
+// briefFailureLevel is the level a brief's failed submission is recorded at:
+// a disabled workspace's refusal is the disable working, at INFO.
+// (prompthandler.FailureLevel, whose package imports this one.)
+func briefFailureLevel(err error) string {
+	if errors.Is(err, promptqueue.ErrWorkspaceDisabled) {
+		return dlog.LevelInfo
+	}
+	return dlog.LevelError
 }
 
 // rootFeed is the workspace's top-level feed, which is where every

@@ -26,7 +26,7 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file zettel/v1/endpoint_pass_cold_gate.proto.
  */
 export const file_zettel_v1_endpoint_pass_cold_gate: GenFile = /*@__PURE__*/
-  fileDesc("Cid6ZXR0ZWwvdjEvZW5kcG9pbnRfcGFzc19jb2xkX2dhdGUucHJvdG8SCXpldHRlbC52MSJ/ChNQYXNzQ29sZEdhdGVSZXF1ZXN0Ei0KCXdvcmtzcGFjZRgBIAEoCzIaLndvcmtzcGFjZS52MS5Xb3Jrc3BhY2VSZWYSOQoJcmVxdWVzdGVyGAIgASgLMiYuemV0dGVsLnYxLldvcmtzcGFjZVJlcXVlc3RlcldvcmtzcGFjZSKCAQoUUGFzc0NvbGRHYXRlUmVzcG9uc2USMQoHc3VjY2VzcxgBIAEoCzIeLnpldHRlbC52MS5QYXNzQ29sZEdhdGVTdWNjZXNzSAASLQoFZXJyb3IYAiABKAsyHC56ZXR0ZWwudjEuUGFzc0NvbGRHYXRlRXJyb3JIAEIICgZyZXN1bHQiFQoTUGFzc0NvbGRHYXRlU3VjY2VzcyK/AwoRUGFzc0NvbGRHYXRlRXJyb3ISRAoRdW5rbm93bl93b3Jrc3BhY2UYASABKAsyJy56ZXR0ZWwudjEuUGFzc0NvbGRHYXRlVW5rbm93bldvcmtzcGFjZUgAEk0KFndvcmtzcGFjZV9yZWZfbWlzbWF0Y2gYAiABKAsyKy56ZXR0ZWwudjEuUGFzc0NvbGRHYXRlV29ya3NwYWNlUmVmTWlzbWF0Y2hIABJEChF0cmFuc2ZlcnJpbmdfYXdheRgDIAEoCzInLnpldHRlbC52MS5QYXNzQ29sZEdhdGVUcmFuc2ZlcnJpbmdBd2F5SAASPwoPbm90X3lldF9hZG9wdGVkGAQgASgLMiQuemV0dGVsLnYxLlBhc3NDb2xkR2F0ZU5vdFlldEFkb3B0ZWRIABI5Cgxub19jb2xkX2dhdGUYBSABKAsyIS56ZXR0ZWwudjEuUGFzc0NvbGRHYXRlTm9Db2xkR2F0ZUgAEkoKFHVuc2VydmVkX3JlbWVkaWF0aW9uGAYgASgLMiouemV0dGVsLnYxLlBhc3NDb2xkR2F0ZVVuc2VydmVkUmVtZWRpYXRpb25IAEIHCgVjYXVzZSIeChxQYXNzQ29sZEdhdGVVbmtub3duV29ya3NwYWNlIjgKIFBhc3NDb2xkR2F0ZVdvcmtzcGFjZVJlZk1pc21hdGNoEhQKDHJlZ2lzdHJ5X2RpchgBIAEoCSIvChxQYXNzQ29sZEdhdGVUcmFuc2ZlcnJpbmdBd2F5Eg8KB2FkZHJlc3MYASABKAkiPQoZUGFzc0NvbGRHYXRlTm90WWV0QWRvcHRlZBIUCgdhZGRyZXNzGAEgASgJSACIAQFCCgoIX2FkZHJlc3MiGAoWUGFzc0NvbGRHYXRlTm9Db2xkR2F0ZSIhCh9QYXNzQ29sZEdhdGVVbnNlcnZlZFJlbWVkaWF0aW9uQiFaH3pldHRlbC9wcm90by96ZXR0ZWwvdjE7emV0dGVsdjFiBnByb3RvMw", [file_zettel_v1_workspace_topology, file_workspace_v1_workspace]);
+  fileDesc("Cid6ZXR0ZWwvdjEvZW5kcG9pbnRfcGFzc19jb2xkX2dhdGUucHJvdG8SCXpldHRlbC52MSJ/ChNQYXNzQ29sZEdhdGVSZXF1ZXN0Ei0KCXdvcmtzcGFjZRgBIAEoCzIaLndvcmtzcGFjZS52MS5Xb3Jrc3BhY2VSZWYSOQoJcmVxdWVzdGVyGAIgASgLMiYuemV0dGVsLnYxLldvcmtzcGFjZVJlcXVlc3RlcldvcmtzcGFjZSKCAQoUUGFzc0NvbGRHYXRlUmVzcG9uc2USMQoHc3VjY2VzcxgBIAEoCzIeLnpldHRlbC52MS5QYXNzQ29sZEdhdGVTdWNjZXNzSAASLQoFZXJyb3IYAiABKAsyHC56ZXR0ZWwudjEuUGFzc0NvbGRHYXRlRXJyb3JIAEIICgZyZXN1bHQiFQoTUGFzc0NvbGRHYXRlU3VjY2VzcyKHBAoRUGFzc0NvbGRHYXRlRXJyb3ISRAoRdW5rbm93bl93b3Jrc3BhY2UYASABKAsyJy56ZXR0ZWwudjEuUGFzc0NvbGRHYXRlVW5rbm93bldvcmtzcGFjZUgAEk0KFndvcmtzcGFjZV9yZWZfbWlzbWF0Y2gYAiABKAsyKy56ZXR0ZWwudjEuUGFzc0NvbGRHYXRlV29ya3NwYWNlUmVmTWlzbWF0Y2hIABJEChF0cmFuc2ZlcnJpbmdfYXdheRgDIAEoCzInLnpldHRlbC52MS5QYXNzQ29sZEdhdGVUcmFuc2ZlcnJpbmdBd2F5SAASPwoPbm90X3lldF9hZG9wdGVkGAQgASgLMiQuemV0dGVsLnYxLlBhc3NDb2xkR2F0ZU5vdFlldEFkb3B0ZWRIABI5Cgxub19jb2xkX2dhdGUYBSABKAsyIS56ZXR0ZWwudjEuUGFzc0NvbGRHYXRlTm9Db2xkR2F0ZUgAEkoKFHVuc2VydmVkX3JlbWVkaWF0aW9uGAYgASgLMiouemV0dGVsLnYxLlBhc3NDb2xkR2F0ZVVuc2VydmVkUmVtZWRpYXRpb25IABJGChJ3b3Jrc3BhY2VfZGlzYWJsZWQYByABKAsyKC56ZXR0ZWwudjEuUGFzc0NvbGRHYXRlV29ya3NwYWNlRGlzYWJsZWRIAEIHCgVjYXVzZSIeChxQYXNzQ29sZEdhdGVVbmtub3duV29ya3NwYWNlIjgKIFBhc3NDb2xkR2F0ZVdvcmtzcGFjZVJlZk1pc21hdGNoEhQKDHJlZ2lzdHJ5X2RpchgBIAEoCSIvChxQYXNzQ29sZEdhdGVUcmFuc2ZlcnJpbmdBd2F5Eg8KB2FkZHJlc3MYASABKAkiPQoZUGFzc0NvbGRHYXRlTm90WWV0QWRvcHRlZBIUCgdhZGRyZXNzGAEgASgJSACIAQFCCgoIX2FkZHJlc3MiGAoWUGFzc0NvbGRHYXRlTm9Db2xkR2F0ZSIfCh1QYXNzQ29sZEdhdGVXb3Jrc3BhY2VEaXNhYmxlZCIhCh9QYXNzQ29sZEdhdGVVbnNlcnZlZFJlbWVkaWF0aW9uQiFaH3pldHRlbC9wcm90by96ZXR0ZWwvdjE7emV0dGVsdjFiBnByb3RvMw", [file_zettel_v1_workspace_topology, file_workspace_v1_workspace]);
 
 /**
  * @generated from message zettel.v1.PassColdGateRequest
@@ -159,6 +159,15 @@ export type PassColdGateError = Message<"zettel.v1.PassColdGateError"> & {
      */
     value: PassColdGateUnservedRemediation;
     case: "unservedRemediation";
+  } | {
+    /**
+     * The workspace is DISABLED (SetWorkspaceDisabled): it runs no session, so
+     * its gate stands until the workspace is enabled.
+     *
+     * @generated from field: zettel.v1.PassColdGateWorkspaceDisabled workspace_disabled = 7;
+     */
+    value: PassColdGateWorkspaceDisabled;
+    case: "workspaceDisabled";
   } | { case: undefined; value?: undefined };
 };
 
@@ -254,6 +263,21 @@ export const PassColdGateNoColdGateSchema: GenMessage<PassColdGateNoColdGate> = 
   messageDesc(file_zettel_v1_endpoint_pass_cold_gate, 8);
 
 /**
+ * The disabled-workspace refusal. DELIBERATELY EMPTY: the arm is the fact.
+ *
+ * @generated from message zettel.v1.PassColdGateWorkspaceDisabled
+ */
+export type PassColdGateWorkspaceDisabled = Message<"zettel.v1.PassColdGateWorkspaceDisabled"> & {
+};
+
+/**
+ * Describes the message zettel.v1.PassColdGateWorkspaceDisabled.
+ * Use `create(PassColdGateWorkspaceDisabledSchema)` to create a new message.
+ */
+export const PassColdGateWorkspaceDisabledSchema: GenMessage<PassColdGateWorkspaceDisabled> = /*@__PURE__*/
+  messageDesc(file_zettel_v1_endpoint_pass_cold_gate, 9);
+
+/**
  * @generated from message zettel.v1.PassColdGateUnservedRemediation
  */
 export type PassColdGateUnservedRemediation = Message<"zettel.v1.PassColdGateUnservedRemediation"> & {
@@ -264,5 +288,5 @@ export type PassColdGateUnservedRemediation = Message<"zettel.v1.PassColdGateUns
  * Use `create(PassColdGateUnservedRemediationSchema)` to create a new message.
  */
 export const PassColdGateUnservedRemediationSchema: GenMessage<PassColdGateUnservedRemediation> = /*@__PURE__*/
-  messageDesc(file_zettel_v1_endpoint_pass_cold_gate, 9);
+  messageDesc(file_zettel_v1_endpoint_pass_cold_gate, 10);
 

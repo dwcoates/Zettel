@@ -311,7 +311,7 @@ func (s *Service) notify(ctx context.Context, prompts prompthandler.Submitter, s
 	fields["changes"] = len(sentences)
 	turn, failure, err := s.submit(ctx, prompts, subscriber, ended, sentences, change)
 	if err != nil {
-		log.Log(dlog.LevelError, op, failure, dlog.WithCause(fields, err))
+		log.Log(prompthandler.FailureLevel(err), op, failure, dlog.WithCause(fields, err))
 	} else {
 		fields["turn"] = string(turn)
 		log.Info(op, "told a subscriber's agent of a merge queue change", fields)

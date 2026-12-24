@@ -452,6 +452,14 @@ func (q *queue) mayPop(ctx context.Context, ws ids.WorkspaceID, log dlog.Logger)
 		q.logPopRefusal(ctx, ws, log, logsite.Msg("the workspace is draining for a bounce; the held entries wait for the new shim"), nil)
 		return nil, false, nil
 	}
+	// A DISABLED WORKSPACE IS POPPED NOTHING: a turn that ends between the
+	// disable's mark and its stop must not start another.
+	if disabled, err := q.disabled(ctx, ws, log); err != nil || disabled {
+		if disabled {
+			q.logPopRefusal(ctx, ws, log, logsite.Msg("the workspace is disabled; the held entries wait until it is enabled"), nil)
+		}
+		return nil, false, err
+	}
 	// A RUNNING SESSION ACT IS OVERTAKEN BY NOTHING. A turn end that drained a
 	// queued /clear or /compact has just started it as the session's turn, and
 	// every prompt held behind it — a still-classifying one included — waits

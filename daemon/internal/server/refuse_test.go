@@ -128,6 +128,7 @@ func TestAsRefusalNormalizesEveryComponentSentinel(t *testing.T) {
 		{"duplicate submission", prompthandler.ErrDuplicateSubmission, "duplicate_submission"},
 		{"feed not in workspace", prompthandler.ErrFeedNotInWorkspace, "feed_not_in_workspace"},
 		{"merging", promptqueue.ErrMerging, "merging"},
+		{"disabled", promptqueue.ErrWorkspaceDisabled, "workspace_disabled"},
 		{"no such hold", promptqueue.ErrNoSuchHold, "no_such_hold"},
 		{"already delivered", promptqueue.ErrAlreadyDelivered, "already_delivered"},
 		{"being delivered", promptqueue.ErrBeingDelivered, "being_delivered"},

@@ -2312,6 +2312,12 @@ A chat thread's first question is still being answered, so there is no
 answer yet to ask another question of.  Nothing was sent and the text
 stays in the composer, to be sent once the answer lands.")
 
+(defconst zettel-workspace--input-workspace-disabled-flash
+  "this workspace is disabled and accepts no prompts"
+  "The composer flash for `SubmitPromptError''s `workspace_disabled' arm.
+Nothing was sent and the text stays in the composer, to be sent once the
+workspace is enabled.")
+
 (defconst zettel-workspace--input-no-session-flash
   "no session, and the daemon could not start one; nothing was sent"
   "The composer flash for `SubmitPromptError''s `no_session' arm.
@@ -2457,6 +2463,12 @@ them."
          ;; refusal until the answer lands); the text stays in the composer.
          (zettel-workspace--info ws "elisp.input.refused-thread-awaiting-first-answer ws={ws} origin={origin} arm={arm}" :ws ws :origin (prin1-to-string origin) :arm (prin1-to-string arm))
          (zettel-workspace--input-say-refusal ws zettel-workspace--input-thread-awaiting-first-answer-flash))
+        (:workspace-disabled
+         ;; THE WORKSPACE IS DISABLED: an ordinary answer, recorded at INFO
+         ;; and not queued, since a re-drive would meet it again until the
+         ;; workspace is enabled; the text stays in the composer.
+         (zettel-workspace--info ws "elisp.input.refused-workspace-disabled ws={ws} origin={origin} arm={arm}" :ws ws :origin (prin1-to-string origin) :arm (prin1-to-string arm))
+         (zettel-workspace--input-say-refusal ws zettel-workspace--input-workspace-disabled-flash))
         (:no-session
          ;; The workspace has NO SESSION AND THE DAEMON COULD NOT BRING ONE
          ;; BACK (a session that is merely down is held and revived, never

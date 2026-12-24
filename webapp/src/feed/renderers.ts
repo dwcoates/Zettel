@@ -44,6 +44,7 @@ import type {
   FeedChild,
   FeedDetachedSubagent,
   FeedCommandRefused,
+  FeedWorkspaceDisabled,
   FeedFindings,
   FeedFixGate,
   FeedHotReload,
@@ -116,6 +117,8 @@ export interface RowRenderers {
   childHead(unit: FeedChild, rc: RowContext): HTMLElement;
   commandPanel(unit: FeedCommandPanel, rc: RowContext): HTMLElement;
   commandRefused(unit: FeedCommandRefused, rc: RowContext): HTMLElement;
+  /** A disabled workspace's card. */
+  workspaceDisabled(unit: FeedWorkspaceDisabled, rc: RowContext): HTMLElement;
   /** The merge bubble's body: the tab strip over its sub-feed's tab rows. */
   mergeBody: BubbleBodyRenderer;
 }

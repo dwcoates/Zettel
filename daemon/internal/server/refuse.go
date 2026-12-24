@@ -158,6 +158,8 @@ func (s *server) asRefusal(err error) (refusal, bool) {
 	// The prompt queue's refusals, as promptqueue/api.go maps them.
 	case errors.Is(err, promptqueue.ErrMerging):
 		return s.fill(refusal{Arm: "merging", Reason: err.Error()}), true
+	case errors.Is(err, promptqueue.ErrWorkspaceDisabled):
+		return s.fill(refusal{Arm: "workspace_disabled", Reason: err.Error()}), true
 	case errors.Is(err, promptqueue.ErrNoSession):
 		// THE DAEMON'S ACCOUNT RIDES THE ARM'S detail, so the composer says
 		// why nothing was sent. Every queue refusal is a *NoSessionError

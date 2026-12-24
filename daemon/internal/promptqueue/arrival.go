@@ -388,6 +388,12 @@ func (q *queue) driveArrivalsLocked(ctx context.Context, d *delivery, edge arriv
 	if len(ended) == 0 {
 		return
 	}
+	// A DISABLED WORKSPACE IS DRIVEN NOTHING: its waits stand until it is
+	// enabled (disabled.go). A record that cannot be read is recorded there.
+	if disabled, err := q.disabled(ctx, d.ws, log); err != nil || disabled {
+		log.Debug(opArrival, "the workspace is disabled or unreadable; its arrival waits stand", dlog.Context{"edge": edge.String(), "waits": len(ended), "disabled": disabled})
+		return
+	}
 	if q.factsPending(d.ws, "the arrival drive", log, func(ctx context.Context, d *delivery, log dlog.Logger) {
 		q.driveArrivalsLocked(ctx, d, edge, log)
 	}) {

@@ -74,6 +74,7 @@ BEFORE running its verb for the first time in a session.
 | lifecycle: failed hooks, deploy hold, `queue_drained`, `gate_checks` | `lifecycle-failures-queue` |
 | lifecycle: Zettel's own config and what the config decides | `lifecycle-example` |
 | restarting, interrupting or selecting a workspace | `restart-interrupt-select` |
+| disabling a workspace so it spends no tokens, enabling it again, or a `workspace_disabled` refusal | `disable-enable` |
 | warming or touching a parked workspace's session | `keep-live` |
 | `workspace kill` (ends the session only), or passing a cold gate | `destructive` |
 
@@ -107,7 +108,8 @@ here.
   its subscribe verb (`pull-requests`, `github-merge-queues`, `run-subscribe`,
   `waiting-on-change`), never by `gh` loops.
 - **CRITICAL: Run these ONLY when the user asked, or approved the specific act:**
-  `workspace kill` (`destructive`), `workspace interrupt` and `workspace select`
+  `workspace kill` (`destructive`), `workspace disable` and `workspace enable`
+  (`disable-enable`), `workspace interrupt` and `workspace select`
   (`restart-interrupt-select`), `workspace compact` and `workspace model` on
   another workspace (`compact-model`), `-remote-control` and `-queue-bypass`
   (`remote-control`, `queue-bypass`), and every topbar setting

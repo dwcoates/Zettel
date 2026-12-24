@@ -261,6 +261,8 @@ const (
 	// ArmUnservedRemediation is a cold-gate remediation naming a model or
 	// scope outside the served menu.
 	ArmUnservedRemediation = "unserved_remediation"
+	// ArmWorkspaceDisabled is a cold gate's answer on a disabled workspace.
+	ArmWorkspaceDisabled = "workspace_disabled"
 	// ArmNoSession is a verb needing a live session on a workspace with none.
 	ArmNoSession = "no_session"
 	// ArmModeNotServed is a permission mode outside what the topbar's picker

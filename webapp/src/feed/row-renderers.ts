@@ -11,6 +11,7 @@ import { drawFeedChild } from "./child.js";
 import type { AppContext } from "../rpc/context.js";
 import { drawFeedCommandPanel } from "../panels/panels.js";
 import { drawFeedCommandRefused } from "../panels/refused.js";
+import { drawFeedWorkspaceDisabled } from "../panels/workspace-disabled.js";
 import { drawFeedArtifact } from "./cards/artifact.js";
 import { drawFeedChessBoard } from "./cards/chess-board.js";
 import { drawFeedFindings } from "./cards/findings.js";
@@ -80,6 +81,7 @@ export function createRowRenderers(_ctx: AppContext): RowRenderers {
     childHead: withCardQuestion(drawFeedChild),
     commandPanel: withCardQuestion(drawFeedCommandPanel),
     commandRefused: withCardQuestion(drawFeedCommandRefused),
+    workspaceDisabled: withCardQuestion(drawFeedWorkspaceDisabled),
     mergeBody: mergeBubbleBody,
   };
 }

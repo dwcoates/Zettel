@@ -239,6 +239,12 @@ func (v *verbs) answerColdGate(ctx context.Context, ws ids.WorkspaceID, answer *
 	if err != nil {
 		return err
 	}
+	// A DISABLED WORKSPACE'S GATE IS NOT ANSWERED: the answer re-opens the
+	// session, so it is refused before anything of the gate is spent.
+	if record.Disabled() {
+		return refuse(log, "AnswerColdGate", ArmWorkspaceDisabled,
+			fmt.Sprintf("workspace %q is disabled; its cold gate stands until it is enabled", ws), false)
+	}
 	if answer.GetChoice() == nil {
 		return refuse(log, "AnswerColdGate", ArmUnservedRemediation, "the answer names no choice", false)
 	}

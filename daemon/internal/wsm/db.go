@@ -185,6 +185,9 @@ type DB interface {
 	// SetPriority sets or clears a workspace's priority; setting one moves the
 	// workspace to second-to-last within that priority.
 	SetPriority(ctx context.Context, id WorkspaceID, p *Priority) error
+	// SetDisabled records a workspace disabled as of AT, or enabled
+	// (disabled.go).
+	SetDisabled(ctx context.Context, id WorkspaceID, disabled bool, at time.Time) error
 	// SetBacklogged records whether a workspace sits in the roster's backlog;
 	// an unknown workspace is ErrNotFound.
 	SetBacklogged(ctx context.Context, id WorkspaceID, backlogged bool, at time.Time) error

@@ -232,6 +232,8 @@ func describePassColdGateRefusal(ws string, e *zettelv1.PassColdGateError) (stri
 		return sayHandedOver(ws, r.TransferringAway.GetAddress(), "pass the gate again"), nil
 	case *zettelv1.PassColdGateError_NotYetAdopted:
 		return sayNotYetAdopted(ws, "pass the gate again"), nil
+	case *zettelv1.PassColdGateError_WorkspaceDisabled:
+		return fmt.Sprintf("%s is disabled; its cold gate stands until it is enabled", ws), nil
 	case *zettelv1.PassColdGateError_NoColdGate:
 		return fmt.Sprintf("no cold gate stands on %s", ws), nil
 	case *zettelv1.PassColdGateError_UnservedRemediation:

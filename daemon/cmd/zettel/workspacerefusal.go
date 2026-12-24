@@ -169,6 +169,22 @@ func describeBackloggedRefusal(ws string, e *zettelv1.SetWorkspaceBackloggedErro
 	return "", undescribed("hiding or showing "+ws, e)
 }
 
+// describeDisabledRefusal says in one plain sentence why WS was not disabled
+// or enabled. Every SetWorkspaceDisabledError arm has its own sentence.
+func describeDisabledRefusal(ws string, e *zettelv1.SetWorkspaceDisabledError) (string, error) {
+	switch r := e.GetCause().(type) {
+	case *zettelv1.SetWorkspaceDisabledError_UnknownWorkspace:
+		return sayNoWorkspace(ws), nil
+	case *zettelv1.SetWorkspaceDisabledError_WorkspaceRefMismatch:
+		return sayLivesElsewhere(ws, r.WorkspaceRefMismatch.GetRegistryDir(), "the request"), nil
+	case *zettelv1.SetWorkspaceDisabledError_TransferringAway:
+		return sayHandedOver(ws, r.TransferringAway.GetAddress(), "ask again"), nil
+	case *zettelv1.SetWorkspaceDisabledError_NotYetAdopted:
+		return sayNotYetAdopted(ws, "ask again"), nil
+	}
+	return "", undescribed("disabling or enabling "+ws, e)
+}
+
 // describePriorityRefusal says in one plain sentence why WS's priority was not
 // set. Every SetWorkspacePriorityError arm has its own sentence.
 func describePriorityRefusal(ws string, e *zettelv1.SetWorkspacePriorityError) (string, error) {

@@ -422,6 +422,7 @@ type AnswerColdGateError struct {
 	//	*AnswerColdGateError_UnservedRemediation
 	//	*AnswerColdGateError_NoSession
 	//	*AnswerColdGateError_ReopenFailed
+	//	*AnswerColdGateError_WorkspaceDisabled
 	Cause         isAnswerColdGateError_Cause `protobuf_oneof:"cause"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
@@ -536,6 +537,15 @@ func (x *AnswerColdGateError) GetReopenFailed() *AnswerColdGateReopenFailed {
 	return nil
 }
 
+func (x *AnswerColdGateError) GetWorkspaceDisabled() *AnswerColdGateWorkspaceDisabled {
+	if x != nil {
+		if x, ok := x.Cause.(*AnswerColdGateError_WorkspaceDisabled); ok {
+			return x.WorkspaceDisabled
+		}
+	}
+	return nil
+}
+
 type isAnswerColdGateError_Cause interface {
 	isAnswerColdGateError_Cause()
 }
@@ -592,6 +602,12 @@ type AnswerColdGateError_ReopenFailed struct {
 	ReopenFailed *AnswerColdGateReopenFailed `protobuf:"bytes,8,opt,name=reopen_failed,json=reopenFailed,proto3,oneof"`
 }
 
+type AnswerColdGateError_WorkspaceDisabled struct {
+	// The workspace is DISABLED (SetWorkspaceDisabled): it runs no session, so
+	// its gate stands until the workspace is enabled.
+	WorkspaceDisabled *AnswerColdGateWorkspaceDisabled `protobuf:"bytes,9,opt,name=workspace_disabled,json=workspaceDisabled,proto3,oneof"`
+}
+
 func (*AnswerColdGateError_UnknownWorkspace) isAnswerColdGateError_Cause() {}
 
 func (*AnswerColdGateError_WorkspaceRefMismatch) isAnswerColdGateError_Cause() {}
@@ -607,6 +623,8 @@ func (*AnswerColdGateError_UnservedRemediation) isAnswerColdGateError_Cause() {}
 func (*AnswerColdGateError_NoSession) isAnswerColdGateError_Cause() {}
 
 func (*AnswerColdGateError_ReopenFailed) isAnswerColdGateError_Cause() {}
+
+func (*AnswerColdGateError_WorkspaceDisabled) isAnswerColdGateError_Cause() {}
 
 type AnswerColdGateUnknownWorkspace struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
@@ -820,6 +838,43 @@ func (*AnswerColdGateNoColdGate) Descriptor() ([]byte, []int) {
 	return file_zettel_v1_endpoint_answer_cold_gate_proto_rawDescGZIP(), []int{11}
 }
 
+// The disabled-workspace refusal. DELIBERATELY EMPTY: the arm is the fact.
+type AnswerColdGateWorkspaceDisabled struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *AnswerColdGateWorkspaceDisabled) Reset() {
+	*x = AnswerColdGateWorkspaceDisabled{}
+	mi := &file_zettel_v1_endpoint_answer_cold_gate_proto_msgTypes[12]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *AnswerColdGateWorkspaceDisabled) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*AnswerColdGateWorkspaceDisabled) ProtoMessage() {}
+
+func (x *AnswerColdGateWorkspaceDisabled) ProtoReflect() protoreflect.Message {
+	mi := &file_zettel_v1_endpoint_answer_cold_gate_proto_msgTypes[12]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use AnswerColdGateWorkspaceDisabled.ProtoReflect.Descriptor instead.
+func (*AnswerColdGateWorkspaceDisabled) Descriptor() ([]byte, []int) {
+	return file_zettel_v1_endpoint_answer_cold_gate_proto_rawDescGZIP(), []int{12}
+}
+
 type AnswerColdGateUnservedRemediation struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	unknownFields protoimpl.UnknownFields
@@ -828,7 +883,7 @@ type AnswerColdGateUnservedRemediation struct {
 
 func (x *AnswerColdGateUnservedRemediation) Reset() {
 	*x = AnswerColdGateUnservedRemediation{}
-	mi := &file_zettel_v1_endpoint_answer_cold_gate_proto_msgTypes[12]
+	mi := &file_zettel_v1_endpoint_answer_cold_gate_proto_msgTypes[13]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -840,7 +895,7 @@ func (x *AnswerColdGateUnservedRemediation) String() string {
 func (*AnswerColdGateUnservedRemediation) ProtoMessage() {}
 
 func (x *AnswerColdGateUnservedRemediation) ProtoReflect() protoreflect.Message {
-	mi := &file_zettel_v1_endpoint_answer_cold_gate_proto_msgTypes[12]
+	mi := &file_zettel_v1_endpoint_answer_cold_gate_proto_msgTypes[13]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -853,7 +908,7 @@ func (x *AnswerColdGateUnservedRemediation) ProtoReflect() protoreflect.Message 
 
 // Deprecated: Use AnswerColdGateUnservedRemediation.ProtoReflect.Descriptor instead.
 func (*AnswerColdGateUnservedRemediation) Descriptor() ([]byte, []int) {
-	return file_zettel_v1_endpoint_answer_cold_gate_proto_rawDescGZIP(), []int{12}
+	return file_zettel_v1_endpoint_answer_cold_gate_proto_rawDescGZIP(), []int{13}
 }
 
 type AnswerColdGateNoSession struct {
@@ -864,7 +919,7 @@ type AnswerColdGateNoSession struct {
 
 func (x *AnswerColdGateNoSession) Reset() {
 	*x = AnswerColdGateNoSession{}
-	mi := &file_zettel_v1_endpoint_answer_cold_gate_proto_msgTypes[13]
+	mi := &file_zettel_v1_endpoint_answer_cold_gate_proto_msgTypes[14]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -876,7 +931,7 @@ func (x *AnswerColdGateNoSession) String() string {
 func (*AnswerColdGateNoSession) ProtoMessage() {}
 
 func (x *AnswerColdGateNoSession) ProtoReflect() protoreflect.Message {
-	mi := &file_zettel_v1_endpoint_answer_cold_gate_proto_msgTypes[13]
+	mi := &file_zettel_v1_endpoint_answer_cold_gate_proto_msgTypes[14]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -889,7 +944,7 @@ func (x *AnswerColdGateNoSession) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AnswerColdGateNoSession.ProtoReflect.Descriptor instead.
 func (*AnswerColdGateNoSession) Descriptor() ([]byte, []int) {
-	return file_zettel_v1_endpoint_answer_cold_gate_proto_rawDescGZIP(), []int{13}
+	return file_zettel_v1_endpoint_answer_cold_gate_proto_rawDescGZIP(), []int{14}
 }
 
 // The re-open failed.
@@ -906,7 +961,7 @@ type AnswerColdGateReopenFailed struct {
 
 func (x *AnswerColdGateReopenFailed) Reset() {
 	*x = AnswerColdGateReopenFailed{}
-	mi := &file_zettel_v1_endpoint_answer_cold_gate_proto_msgTypes[14]
+	mi := &file_zettel_v1_endpoint_answer_cold_gate_proto_msgTypes[15]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -918,7 +973,7 @@ func (x *AnswerColdGateReopenFailed) String() string {
 func (*AnswerColdGateReopenFailed) ProtoMessage() {}
 
 func (x *AnswerColdGateReopenFailed) ProtoReflect() protoreflect.Message {
-	mi := &file_zettel_v1_endpoint_answer_cold_gate_proto_msgTypes[14]
+	mi := &file_zettel_v1_endpoint_answer_cold_gate_proto_msgTypes[15]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -931,7 +986,7 @@ func (x *AnswerColdGateReopenFailed) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AnswerColdGateReopenFailed.ProtoReflect.Descriptor instead.
 func (*AnswerColdGateReopenFailed) Descriptor() ([]byte, []int) {
-	return file_zettel_v1_endpoint_answer_cold_gate_proto_rawDescGZIP(), []int{14}
+	return file_zettel_v1_endpoint_answer_cold_gate_proto_rawDescGZIP(), []int{15}
 }
 
 func (x *AnswerColdGateReopenFailed) GetDetail() string {
@@ -962,7 +1017,7 @@ const file_zettel_v1_endpoint_answer_cold_gate_proto_rawDesc = "" +
 	"\asuccess\x18\x01 \x01(\v2 .zettel.v1.AnswerColdGateSuccessH\x00R\asuccess\x126\n" +
 	"\x05error\x18\x02 \x01(\v2\x1e.zettel.v1.AnswerColdGateErrorH\x00R\x05errorB\b\n" +
 	"\x06result\"\x17\n" +
-	"\x15AnswerColdGateSuccess\"\xca\x05\n" +
+	"\x15AnswerColdGateSuccess\"\xa7\x06\n" +
 	"\x13AnswerColdGateError\x12X\n" +
 	"\x11unknown_workspace\x18\x01 \x01(\v2).zettel.v1.AnswerColdGateUnknownWorkspaceH\x00R\x10unknownWorkspace\x12e\n" +
 	"\x16workspace_ref_mismatch\x18\x02 \x01(\v2-.zettel.v1.AnswerColdGateWorkspaceRefMismatchH\x00R\x14workspaceRefMismatch\x12X\n" +
@@ -973,7 +1028,8 @@ const file_zettel_v1_endpoint_answer_cold_gate_proto_rawDesc = "" +
 	"\x14unserved_remediation\x18\x06 \x01(\v2,.zettel.v1.AnswerColdGateUnservedRemediationH\x00R\x13unservedRemediation\x12C\n" +
 	"\n" +
 	"no_session\x18\a \x01(\v2\".zettel.v1.AnswerColdGateNoSessionH\x00R\tnoSession\x12L\n" +
-	"\rreopen_failed\x18\b \x01(\v2%.zettel.v1.AnswerColdGateReopenFailedH\x00R\freopenFailedB\a\n" +
+	"\rreopen_failed\x18\b \x01(\v2%.zettel.v1.AnswerColdGateReopenFailedH\x00R\freopenFailed\x12[\n" +
+	"\x12workspace_disabled\x18\t \x01(\v2*.zettel.v1.AnswerColdGateWorkspaceDisabledH\x00R\x11workspaceDisabledB\a\n" +
 	"\x05cause\" \n" +
 	"\x1eAnswerColdGateUnknownWorkspace\"G\n" +
 	"\"AnswerColdGateWorkspaceRefMismatch\x12!\n" +
@@ -984,7 +1040,8 @@ const file_zettel_v1_endpoint_answer_cold_gate_proto_rawDesc = "" +
 	"\aaddress\x18\x01 \x01(\tH\x00R\aaddress\x88\x01\x01B\n" +
 	"\n" +
 	"\b_address\"\x1a\n" +
-	"\x18AnswerColdGateNoColdGate\"#\n" +
+	"\x18AnswerColdGateNoColdGate\"!\n" +
+	"\x1fAnswerColdGateWorkspaceDisabled\"#\n" +
 	"!AnswerColdGateUnservedRemediation\"\x19\n" +
 	"\x17AnswerColdGateNoSession\"4\n" +
 	"\x1aAnswerColdGateReopenFailed\x12\x16\n" +
@@ -1002,7 +1059,7 @@ func file_zettel_v1_endpoint_answer_cold_gate_proto_rawDescGZIP() []byte {
 	return file_zettel_v1_endpoint_answer_cold_gate_proto_rawDescData
 }
 
-var file_zettel_v1_endpoint_answer_cold_gate_proto_msgTypes = make([]protoimpl.MessageInfo, 15)
+var file_zettel_v1_endpoint_answer_cold_gate_proto_msgTypes = make([]protoimpl.MessageInfo, 16)
 var file_zettel_v1_endpoint_answer_cold_gate_proto_goTypes = []any{
 	(*AnswerColdGateRequest)(nil),              // 0: zettel.v1.AnswerColdGateRequest
 	(*AnswerColdGatePay)(nil),                  // 1: zettel.v1.AnswerColdGatePay
@@ -1016,22 +1073,23 @@ var file_zettel_v1_endpoint_answer_cold_gate_proto_goTypes = []any{
 	(*AnswerColdGateTransferringAway)(nil),     // 9: zettel.v1.AnswerColdGateTransferringAway
 	(*AnswerColdGateNotYetAdopted)(nil),        // 10: zettel.v1.AnswerColdGateNotYetAdopted
 	(*AnswerColdGateNoColdGate)(nil),           // 11: zettel.v1.AnswerColdGateNoColdGate
-	(*AnswerColdGateUnservedRemediation)(nil),  // 12: zettel.v1.AnswerColdGateUnservedRemediation
-	(*AnswerColdGateNoSession)(nil),            // 13: zettel.v1.AnswerColdGateNoSession
-	(*AnswerColdGateReopenFailed)(nil),         // 14: zettel.v1.AnswerColdGateReopenFailed
-	(*v1.WorkspaceRef)(nil),                    // 15: workspace.v1.WorkspaceRef
-	(*v11.FeedId)(nil),                         // 16: frontend.v1.FeedId
-	(*v12.AgentModel)(nil),                     // 17: conversation.v1.AgentModel
-	(v12.SessionCompactScope)(0),               // 18: conversation.v1.SessionCompactScope
+	(*AnswerColdGateWorkspaceDisabled)(nil),    // 12: zettel.v1.AnswerColdGateWorkspaceDisabled
+	(*AnswerColdGateUnservedRemediation)(nil),  // 13: zettel.v1.AnswerColdGateUnservedRemediation
+	(*AnswerColdGateNoSession)(nil),            // 14: zettel.v1.AnswerColdGateNoSession
+	(*AnswerColdGateReopenFailed)(nil),         // 15: zettel.v1.AnswerColdGateReopenFailed
+	(*v1.WorkspaceRef)(nil),                    // 16: workspace.v1.WorkspaceRef
+	(*v11.FeedId)(nil),                         // 17: frontend.v1.FeedId
+	(*v12.AgentModel)(nil),                     // 18: conversation.v1.AgentModel
+	(v12.SessionCompactScope)(0),               // 19: conversation.v1.SessionCompactScope
 }
 var file_zettel_v1_endpoint_answer_cold_gate_proto_depIdxs = []int32{
-	15, // 0: zettel.v1.AnswerColdGateRequest.workspace:type_name -> workspace.v1.WorkspaceRef
-	16, // 1: zettel.v1.AnswerColdGateRequest.gate:type_name -> frontend.v1.FeedId
+	16, // 0: zettel.v1.AnswerColdGateRequest.workspace:type_name -> workspace.v1.WorkspaceRef
+	17, // 1: zettel.v1.AnswerColdGateRequest.gate:type_name -> frontend.v1.FeedId
 	1,  // 2: zettel.v1.AnswerColdGateRequest.pay:type_name -> zettel.v1.AnswerColdGatePay
 	2,  // 3: zettel.v1.AnswerColdGateRequest.clear:type_name -> zettel.v1.AnswerColdGateClear
 	3,  // 4: zettel.v1.AnswerColdGateRequest.compact:type_name -> zettel.v1.AnswerColdGateCompact
-	17, // 5: zettel.v1.AnswerColdGateCompact.model:type_name -> conversation.v1.AgentModel
-	18, // 6: zettel.v1.AnswerColdGateCompact.scope:type_name -> conversation.v1.SessionCompactScope
+	18, // 5: zettel.v1.AnswerColdGateCompact.model:type_name -> conversation.v1.AgentModel
+	19, // 6: zettel.v1.AnswerColdGateCompact.scope:type_name -> conversation.v1.SessionCompactScope
 	5,  // 7: zettel.v1.AnswerColdGateResponse.success:type_name -> zettel.v1.AnswerColdGateSuccess
 	6,  // 8: zettel.v1.AnswerColdGateResponse.error:type_name -> zettel.v1.AnswerColdGateError
 	7,  // 9: zettel.v1.AnswerColdGateError.unknown_workspace:type_name -> zettel.v1.AnswerColdGateUnknownWorkspace
@@ -1039,14 +1097,15 @@ var file_zettel_v1_endpoint_answer_cold_gate_proto_depIdxs = []int32{
 	9,  // 11: zettel.v1.AnswerColdGateError.transferring_away:type_name -> zettel.v1.AnswerColdGateTransferringAway
 	10, // 12: zettel.v1.AnswerColdGateError.not_yet_adopted:type_name -> zettel.v1.AnswerColdGateNotYetAdopted
 	11, // 13: zettel.v1.AnswerColdGateError.no_cold_gate:type_name -> zettel.v1.AnswerColdGateNoColdGate
-	12, // 14: zettel.v1.AnswerColdGateError.unserved_remediation:type_name -> zettel.v1.AnswerColdGateUnservedRemediation
-	13, // 15: zettel.v1.AnswerColdGateError.no_session:type_name -> zettel.v1.AnswerColdGateNoSession
-	14, // 16: zettel.v1.AnswerColdGateError.reopen_failed:type_name -> zettel.v1.AnswerColdGateReopenFailed
-	17, // [17:17] is the sub-list for method output_type
-	17, // [17:17] is the sub-list for method input_type
-	17, // [17:17] is the sub-list for extension type_name
-	17, // [17:17] is the sub-list for extension extendee
-	0,  // [0:17] is the sub-list for field type_name
+	13, // 14: zettel.v1.AnswerColdGateError.unserved_remediation:type_name -> zettel.v1.AnswerColdGateUnservedRemediation
+	14, // 15: zettel.v1.AnswerColdGateError.no_session:type_name -> zettel.v1.AnswerColdGateNoSession
+	15, // 16: zettel.v1.AnswerColdGateError.reopen_failed:type_name -> zettel.v1.AnswerColdGateReopenFailed
+	12, // 17: zettel.v1.AnswerColdGateError.workspace_disabled:type_name -> zettel.v1.AnswerColdGateWorkspaceDisabled
+	18, // [18:18] is the sub-list for method output_type
+	18, // [18:18] is the sub-list for method input_type
+	18, // [18:18] is the sub-list for extension type_name
+	18, // [18:18] is the sub-list for extension extendee
+	0,  // [0:18] is the sub-list for field type_name
 }
 
 func init() { file_zettel_v1_endpoint_answer_cold_gate_proto_init() }
@@ -1072,6 +1131,7 @@ func file_zettel_v1_endpoint_answer_cold_gate_proto_init() {
 		(*AnswerColdGateError_UnservedRemediation)(nil),
 		(*AnswerColdGateError_NoSession)(nil),
 		(*AnswerColdGateError_ReopenFailed)(nil),
+		(*AnswerColdGateError_WorkspaceDisabled)(nil),
 	}
 	file_zettel_v1_endpoint_answer_cold_gate_proto_msgTypes[10].OneofWrappers = []any{}
 	type x struct{}
@@ -1080,7 +1140,7 @@ func file_zettel_v1_endpoint_answer_cold_gate_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_zettel_v1_endpoint_answer_cold_gate_proto_rawDesc), len(file_zettel_v1_endpoint_answer_cold_gate_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   15,
+			NumMessages:   16,
 			NumExtensions: 0,
 			NumServices:   0,
 		},

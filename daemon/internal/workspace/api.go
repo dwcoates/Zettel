@@ -708,6 +708,12 @@ type Verbs interface {
 	// SetBacklogged moves the workspace into the roster's backlog, or back
 	// out of it, and republishes the roster.
 	SetBacklogged(ctx context.Context, ws ids.WorkspaceID, backlogged bool) error
+	// SetDisabled disables the workspace -- it accepts no prompt and runs no
+	// session, and the one it runs is ended -- or enables it (disabled.go).
+	SetDisabled(ctx context.Context, ws ids.WorkspaceID, disabled bool) error
+	// StandDownDisabled ends every session a boot adopted for a disabled
+	// workspace.
+	StandDownDisabled(ctx context.Context) error
 	// SetParent retargets the workspace's merge to parent's checkout (nil:
 	// the repository's main checkout), records parent as its roster parent,
 	// and republishes the roster. It tells the workspace's session NOTHING:
@@ -1185,6 +1191,9 @@ type TurnEnds interface {
 // owes no keep-alive until its next turn ends.
 type CacheLapses interface {
 	VisibilityChanged(ws ids.WorkspaceID)
+	// DisabledChanged is WS disabled or enabled, already recorded: a disabled
+	// workspace owes no keep-alive.
+	DisabledChanged(ws ids.WorkspaceID)
 	ColdGateAnswered(ctx context.Context, ws ids.WorkspaceID) error
 	// ConversationSwitched is a queue-bypass switch of WS's conversations,
 	// its clocks already swapped on the record (wsm.SwapParkedConversation):
