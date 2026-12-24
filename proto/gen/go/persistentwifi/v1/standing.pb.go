@@ -114,7 +114,7 @@ type PersistentWifiState struct {
 	AcHold *PersistentWifiAcHold `protobuf:"bytes,12,opt,name=ac_hold,json=acHold,proto3,oneof" json:"ac_hold,omitempty"`
 	// The Mac is joined to the configured phone hotspot
 	// (ZETTEL_PERSISTENT_WIFI_HOTSPOT), as the service reads its joined
-	// network (persistentwifi.OnHotspot, the one reading). SET exactly then.
+	// network (persistentwifi.hotspotOf, the one reading). SET exactly then.
 	// UNSET off the hotspot, with no network, with no hotspot configured, and
 	// while the joined network's name is withheld. Every runtime slows the
 	// background network work it can slow while it is set (the persistent-wifi

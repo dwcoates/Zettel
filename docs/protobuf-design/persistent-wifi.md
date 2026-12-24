@@ -697,7 +697,7 @@ while it is on the phone hotspot, from the runtime side.
 `zettel.v1.PersistentWifiState.on_hotspot = 13` (`PersistentWifiOnHotspot`,
 empty), translated one to one. The service sets it exactly while the joined
 network is the configured hotspot (`ZETTEL_PERSISTENT_WIFI_HOTSPOT`), by
-`persistentwifi.OnHotspot`, the one reading of it (either apostrophe
+`persistentwifi.hotspotOf`, the one reading of it (either apostrophe
 spelling). A withheld network name, no network and no configured hotspot
 leave it unset, and so does a standing the daemon publishes for a service it
 cannot reach.

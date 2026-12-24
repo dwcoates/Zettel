@@ -169,7 +169,7 @@ export type PersistentWifiState = Message<"zettel.v1.PersistentWifiState"> & {
   /**
    * The Mac is joined to the configured phone hotspot
    * (ZETTEL_PERSISTENT_WIFI_HOTSPOT), as the service reads its joined
-   * network (persistentwifi.OnHotspot, the one reading). SET exactly then.
+   * network (persistentwifi.hotspotOf, the one reading). SET exactly then.
    * UNSET off the hotspot, with no network, with no hotspot configured, and
    * while the joined network's name is withheld. Every runtime slows the
    * background network work it can slow while it is set (the persistent-wifi

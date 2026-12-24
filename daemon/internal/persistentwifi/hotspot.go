@@ -96,19 +96,9 @@ const (
 	hotspotUnknown
 )
 
-// OnHotspot answers whether STATE's joined network is the configured
-// HOTSPOT (sameNetwork), and whether that is known at all. It is THE ONE
-// reading of "the Mac is on the hotspot", for the WARP pause and for every
-// reader of the standing.
-func OnHotspot(state *persistentwifiv1.PersistentWifiState, hotspot string) (on, known bool) {
-	switch k := hotspotOf(state, hotspot); k {
-	case hotspotUnknown:
-		return false, false
-	default:
-		return k == hotspotOn, true
-	}
-}
-
+// hotspotOf answers whether STATE's joined network is the configured HOTSPOT
+// (sameNetwork), or that it is not known. It is THE ONE reading of "the Mac is
+// on the hotspot", for the WARP pause and for every reader of the standing.
 func hotspotOf(state *persistentwifiv1.PersistentWifiState, hotspot string) hotspotKind {
 	switch {
 	case state.GetNotJoined() != nil:
@@ -122,7 +112,7 @@ func hotspotOf(state *persistentwifiv1.PersistentWifiState, hotspot string) hots
 }
 
 // stampOnHotspot sets the standing's on_hotspot from its own joined network:
-// set exactly while OnHotspot answers on.
+// set exactly while hotspotOf answers hotspotOn.
 func (c *Controller) stampOnHotspot(state *persistentwifiv1.PersistentWifiState) {
 	state.OnHotspot = nil
 	if hotspotOf(state, c.cfg.Hotspot) == hotspotOn {
