@@ -5498,12 +5498,12 @@ encoder reads: the common codec owns the real encoding.")
                     (list :editor-latencies
                           (list (list :kind :stall :seconds 0.25)
                                 (list :kind :elisp-reload :seconds 1)
-                                (list :kind :input-wait :seconds 0.4)
+                                (list :kind :input-wait :seconds 0.4 :ended-at-ms 1700000000500)
                                 (list :kind :viewed-reattach :seconds 12.5))))
                    '((editorStartup . [])
                      (editorLatencies . [((kind . "EDITOR_LATENCY_KIND_STALL") (seconds . 0.25))
                                          ((kind . "EDITOR_LATENCY_KIND_ELISP_RELOAD") (seconds . 1.0))
-                                         ((kind . "EDITOR_LATENCY_KIND_INPUT_WAIT") (seconds . 0.4))
+                                         ((kind . "EDITOR_LATENCY_KIND_INPUT_WAIT") (seconds . 0.4) (endedAtMs . 1700000000500))
                                          ((kind . "EDITOR_LATENCY_KIND_VIEWED_REATTACH") (seconds . 12.5))])
                      (editorStalls . [])
                      (editorMemory . []))))))
@@ -5515,7 +5515,9 @@ encoder reads: the common codec owns the real encoding.")
                            (list :kind :stall :seconds -1)
                            (list :kind :stall :seconds 0.0e+NaN)
                            (list :kind :stall :seconds 1.0e+INF)
-                           (list :kind :stall)))
+                           (list :kind :stall)
+                           (list :kind :stall :seconds 1 :ended-at-ms 0)
+                           (list :kind :stall :seconds 1 :ended-at-ms 1.5)))
       (should-error (zettel-workspace-wire-encode-report-latencies-request
                      (list :editor-latencies (list latency)))
                     :type 'zettel-workspace-wire-error))))
@@ -5526,12 +5528,13 @@ encoder reads: the common codec owns the real encoding.")
     (should (equal (zettel-workspace-wire-encode-report-latencies-request
                     (list :editor-latencies
                           (list (list :kind :elisp-reload :seconds 1)
-                                (list :kind :attributed-stall :seconds 0.2
+                                (list :kind :attributed-stall :seconds 0.2 :ended-at-ms 1700000000500
                                       :culprit (list :source 'timer :function 'zettel-workspace-roster--reconcile)))))
                    '((editorStartup . [])
                      (editorLatencies . [((kind . "EDITOR_LATENCY_KIND_ELISP_RELOAD") (seconds . 1.0))])
                      (editorStalls . [((seconds . 0.2)
-                                       (culprit . ((timer . ((function . ((named . ((symbol . "zettel-workspace-roster--reconcile"))))))))))])
+                                       (culprit . ((timer . ((function . ((named . ((symbol . "zettel-workspace-roster--reconcile")))))))))
+                                       (endedAtMs . 1700000000500))])
                      (editorMemory . []))))))
 
 (ert-deftest zettel-workspace-test-wire-verbs-report-latencies-request-carries-editor-memory ()
@@ -5574,7 +5577,18 @@ latencies."
                         (list (list :source 'process-sentinel :method "ReportLatencies")
                               '((processSentinel . ((rpcMethod . "ReportLatencies"))))
                               "a sentinel")
+                        (list (list :source 'command-hooks :function 'zettel-workspace-switch)
+                              '((commandHooks . ((command . ((named . ((symbol . "zettel-workspace-switch"))))))))
+                              "a command's hooks")
                         (list (list :source 'garbage-collection) '((garbageCollection)) "garbage collection")
+                        (list (list :source 'redisplay) '((redisplay)) "a redisplay")
+                        (list (list :source 'process-output) '((processOutput)) "a foreign process")
+                        (list (list :source 'native) '((native)) "native work")
+                        (list (list :source 'blocked) '((blocked)) "a blocked editor")
+                        (list (list :source 'input-probe) '((inputProbe)) "the input check")
+                        (list (list :source 'stall-record) '((stallRecord)) "a stall's record")
+                        (list (list :source 'stall-report) '((stallReport)) "a stall's report")
+                        (list (list :source 'elisp-reload) '((elispReload)) "a reload")
                         (list (list :source 'unattributed) '((unattributed)) "unattributed")))
       (should (equal (list (nth 2 case) (zettel-workspace-wire-encode-editor-stall-culprit (nth 0 case)))
                      (list (nth 2 case) (nth 1 case)))))))
@@ -5585,7 +5599,9 @@ reaches the wire."
   (zettel-workspace-test-wire-verbs--with-common
     (dolist (stall (list (list :kind :attributed-stall :seconds 0.2)
                          (list :kind :attributed-stall :seconds -1 :culprit (list :source 'unattributed))
-                         (list :kind :attributed-stall :seconds 0.2 :culprit (list :source 'redisplay))
+                         (list :kind :attributed-stall :seconds 0.2 :culprit (list :source 'no-such-source))
+                         (list :kind :attributed-stall :seconds 0.2 :culprit (list :source 'command-hooks))
+                         (list :kind :attributed-stall :seconds 0.2 :ended-at-ms -1 :culprit (list :source 'redisplay))
                          (list :kind :attributed-stall :seconds 0.2 :culprit (list :source 'timer :function "named-by-a-string"))
                          (list :kind :attributed-stall :seconds 0.2 :culprit (list :source 'process-filter))))
       (should-error (zettel-workspace-wire-encode-report-latencies-request
@@ -5652,6 +5668,25 @@ reaches the wire."
                  (sort (zettel-workspace-test--generated-oneof-arms
                         "zettel/v1/endpoint_report_latencies.pb.go" "ReportedEditorStartup")
                        #'string<))))
+
+(ert-deftest zettel-workspace-test-wire-verbs-report-latencies-names-the-slept-stalls ()
+  "The stalls the host slept through decode beside whichever outcome is set."
+  (zettel-workspace-test-wire-verbs--with-common
+    (dolist (outcome '("\"recorded\":{\"recorded\":1}" "\"metricsOff\":{}"))
+      (should (equal (plist-get (plist-get (zettel-workspace-wire-decode-report-latencies-response
+                                            (zettel-workspace-test-wire-verbs--parse
+                                             (format "{\"success\":{%s,\"sleptStalls\":[{\"endedAtMs\":\"1700000000500\",\"sleptSeconds\":30.25}]}}" outcome)))
+                                           :value)
+                                :slept-stalls)
+                     '((:ended-at-ms 1700000000500 :slept-seconds 30.25)))))))
+
+(ert-deftest zettel-workspace-test-wire-verbs-a-slept-stall-with-an-unknown-key-is-refused ()
+  "A field this codec does not hold is a contract breach."
+  (zettel-workspace-test-wire-verbs--with-common
+    (should-error (zettel-workspace-wire-decode-report-latencies-response
+                   (zettel-workspace-test-wire-verbs--parse
+                    "{\"success\":{\"recorded\":{},\"sleptStalls\":[{\"woke\":1}]}}"))
+                  :type 'zettel-workspace-wire-error)))
 
 (ert-deftest zettel-workspace-test-wire-verbs-report-latencies-response-arms ()
   "Every success arm decodes, and the refusal names its mismatch."
