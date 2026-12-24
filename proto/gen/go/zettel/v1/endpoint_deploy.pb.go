@@ -370,6 +370,7 @@ type DeployComponentOutcome struct {
 	//	*DeployComponentOutcome_ReloadPushed
 	//	*DeployComponentOutcome_DeferredToSuccessor
 	//	*DeployComponentOutcome_Restarting
+	//	*DeployComponentOutcome_NoEditor
 	Outcome       isDeployComponentOutcome_Outcome `protobuf_oneof:"outcome"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
@@ -489,6 +490,15 @@ func (x *DeployComponentOutcome) GetRestarting() *DeployRestarting {
 	return nil
 }
 
+func (x *DeployComponentOutcome) GetNoEditor() *DeployNoEditor {
+	if x != nil {
+		if x, ok := x.Outcome.(*DeployComponentOutcome_NoEditor); ok {
+			return x.NoEditor
+		}
+	}
+	return nil
+}
+
 type isDeployComponentOutcome_Outcome interface {
 	isDeployComponentOutcome_Outcome()
 }
@@ -533,6 +543,14 @@ type DeployComponentOutcome_Restarting struct {
 	Restarting *DeployRestarting `protobuf:"bytes,9,opt,name=restarting,proto3,oneof"`
 }
 
+type DeployComponentOutcome_NoEditor struct {
+	// No client that runs this component was connected to the daemon, so
+	// nothing was compared with the fresh build and nothing was told to
+	// reload. Only elisp is decided this way: each Emacs is decided as it
+	// connects (WatchDaemon's `elisp_current` or `reload_elisp`).
+	NoEditor *DeployNoEditor `protobuf:"bytes,10,opt,name=no_editor,json=noEditor,proto3,oneof"`
+}
+
 func (*DeployComponentOutcome_UpToDate) isDeployComponentOutcome_Outcome() {}
 
 func (*DeployComponentOutcome_Restarted) isDeployComponentOutcome_Outcome() {}
@@ -546,6 +564,8 @@ func (*DeployComponentOutcome_ReloadPushed) isDeployComponentOutcome_Outcome() {
 func (*DeployComponentOutcome_DeferredToSuccessor) isDeployComponentOutcome_Outcome() {}
 
 func (*DeployComponentOutcome_Restarting) isDeployComponentOutcome_Outcome() {}
+
+func (*DeployComponentOutcome_NoEditor) isDeployComponentOutcome_Outcome() {}
 
 // Presence is the fact.
 type DeployUpToDate struct {
@@ -1103,6 +1123,44 @@ func (*DeployDeferredToSuccessor) Descriptor() ([]byte, []int) {
 	return file_zettel_v1_endpoint_deploy_proto_rawDescGZIP(), []int{13}
 }
 
+// Presence is the fact: no Emacs was connected at the decision. It is never a
+// statement that an editor is current.
+type DeployNoEditor struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *DeployNoEditor) Reset() {
+	*x = DeployNoEditor{}
+	mi := &file_zettel_v1_endpoint_deploy_proto_msgTypes[14]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *DeployNoEditor) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*DeployNoEditor) ProtoMessage() {}
+
+func (x *DeployNoEditor) ProtoReflect() protoreflect.Message {
+	mi := &file_zettel_v1_endpoint_deploy_proto_msgTypes[14]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use DeployNoEditor.ProtoReflect.Descriptor instead.
+func (*DeployNoEditor) Descriptor() ([]byte, []int) {
+	return file_zettel_v1_endpoint_deploy_proto_rawDescGZIP(), []int{14}
+}
+
 type DeployError struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// Types that are valid to be assigned to Cause:
@@ -1120,7 +1178,7 @@ type DeployError struct {
 
 func (x *DeployError) Reset() {
 	*x = DeployError{}
-	mi := &file_zettel_v1_endpoint_deploy_proto_msgTypes[14]
+	mi := &file_zettel_v1_endpoint_deploy_proto_msgTypes[15]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1132,7 +1190,7 @@ func (x *DeployError) String() string {
 func (*DeployError) ProtoMessage() {}
 
 func (x *DeployError) ProtoReflect() protoreflect.Message {
-	mi := &file_zettel_v1_endpoint_deploy_proto_msgTypes[14]
+	mi := &file_zettel_v1_endpoint_deploy_proto_msgTypes[15]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1145,7 +1203,7 @@ func (x *DeployError) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DeployError.ProtoReflect.Descriptor instead.
 func (*DeployError) Descriptor() ([]byte, []int) {
-	return file_zettel_v1_endpoint_deploy_proto_rawDescGZIP(), []int{14}
+	return file_zettel_v1_endpoint_deploy_proto_rawDescGZIP(), []int{15}
 }
 
 func (x *DeployError) GetCause() isDeployError_Cause {
@@ -1266,7 +1324,7 @@ type DeployBuildFailed struct {
 
 func (x *DeployBuildFailed) Reset() {
 	*x = DeployBuildFailed{}
-	mi := &file_zettel_v1_endpoint_deploy_proto_msgTypes[15]
+	mi := &file_zettel_v1_endpoint_deploy_proto_msgTypes[16]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1278,7 +1336,7 @@ func (x *DeployBuildFailed) String() string {
 func (*DeployBuildFailed) ProtoMessage() {}
 
 func (x *DeployBuildFailed) ProtoReflect() protoreflect.Message {
-	mi := &file_zettel_v1_endpoint_deploy_proto_msgTypes[15]
+	mi := &file_zettel_v1_endpoint_deploy_proto_msgTypes[16]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1291,7 +1349,7 @@ func (x *DeployBuildFailed) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DeployBuildFailed.ProtoReflect.Descriptor instead.
 func (*DeployBuildFailed) Descriptor() ([]byte, []int) {
-	return file_zettel_v1_endpoint_deploy_proto_rawDescGZIP(), []int{15}
+	return file_zettel_v1_endpoint_deploy_proto_rawDescGZIP(), []int{16}
 }
 
 func (x *DeployBuildFailed) GetStep() string {
@@ -1325,7 +1383,7 @@ type DeployAlreadyDeploying struct {
 
 func (x *DeployAlreadyDeploying) Reset() {
 	*x = DeployAlreadyDeploying{}
-	mi := &file_zettel_v1_endpoint_deploy_proto_msgTypes[16]
+	mi := &file_zettel_v1_endpoint_deploy_proto_msgTypes[17]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1337,7 +1395,7 @@ func (x *DeployAlreadyDeploying) String() string {
 func (*DeployAlreadyDeploying) ProtoMessage() {}
 
 func (x *DeployAlreadyDeploying) ProtoReflect() protoreflect.Message {
-	mi := &file_zettel_v1_endpoint_deploy_proto_msgTypes[16]
+	mi := &file_zettel_v1_endpoint_deploy_proto_msgTypes[17]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1350,7 +1408,7 @@ func (x *DeployAlreadyDeploying) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DeployAlreadyDeploying.ProtoReflect.Descriptor instead.
 func (*DeployAlreadyDeploying) Descriptor() ([]byte, []int) {
-	return file_zettel_v1_endpoint_deploy_proto_rawDescGZIP(), []int{16}
+	return file_zettel_v1_endpoint_deploy_proto_rawDescGZIP(), []int{17}
 }
 
 // A handover is already in flight — typically waiting on a busy workspace —
@@ -1366,7 +1424,7 @@ type DeployAlreadyRollingOut struct {
 
 func (x *DeployAlreadyRollingOut) Reset() {
 	*x = DeployAlreadyRollingOut{}
-	mi := &file_zettel_v1_endpoint_deploy_proto_msgTypes[17]
+	mi := &file_zettel_v1_endpoint_deploy_proto_msgTypes[18]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1378,7 +1436,7 @@ func (x *DeployAlreadyRollingOut) String() string {
 func (*DeployAlreadyRollingOut) ProtoMessage() {}
 
 func (x *DeployAlreadyRollingOut) ProtoReflect() protoreflect.Message {
-	mi := &file_zettel_v1_endpoint_deploy_proto_msgTypes[17]
+	mi := &file_zettel_v1_endpoint_deploy_proto_msgTypes[18]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1391,7 +1449,7 @@ func (x *DeployAlreadyRollingOut) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DeployAlreadyRollingOut.ProtoReflect.Descriptor instead.
 func (*DeployAlreadyRollingOut) Descriptor() ([]byte, []int) {
-	return file_zettel_v1_endpoint_deploy_proto_rawDescGZIP(), []int{17}
+	return file_zettel_v1_endpoint_deploy_proto_rawDescGZIP(), []int{18}
 }
 
 func (x *DeployAlreadyRollingOut) GetWaitingOn() []string {
@@ -1410,7 +1468,7 @@ type DeployJoining struct {
 
 func (x *DeployJoining) Reset() {
 	*x = DeployJoining{}
-	mi := &file_zettel_v1_endpoint_deploy_proto_msgTypes[18]
+	mi := &file_zettel_v1_endpoint_deploy_proto_msgTypes[19]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1422,7 +1480,7 @@ func (x *DeployJoining) String() string {
 func (*DeployJoining) ProtoMessage() {}
 
 func (x *DeployJoining) ProtoReflect() protoreflect.Message {
-	mi := &file_zettel_v1_endpoint_deploy_proto_msgTypes[18]
+	mi := &file_zettel_v1_endpoint_deploy_proto_msgTypes[19]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1435,7 +1493,7 @@ func (x *DeployJoining) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DeployJoining.ProtoReflect.Descriptor instead.
 func (*DeployJoining) Descriptor() ([]byte, []int) {
-	return file_zettel_v1_endpoint_deploy_proto_rawDescGZIP(), []int{18}
+	return file_zettel_v1_endpoint_deploy_proto_rawDescGZIP(), []int{19}
 }
 
 // A launchd service did not come back onto the fresh build. The artifacts are
@@ -1452,7 +1510,7 @@ type DeployServiceRestartFailed struct {
 
 func (x *DeployServiceRestartFailed) Reset() {
 	*x = DeployServiceRestartFailed{}
-	mi := &file_zettel_v1_endpoint_deploy_proto_msgTypes[19]
+	mi := &file_zettel_v1_endpoint_deploy_proto_msgTypes[20]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1464,7 +1522,7 @@ func (x *DeployServiceRestartFailed) String() string {
 func (*DeployServiceRestartFailed) ProtoMessage() {}
 
 func (x *DeployServiceRestartFailed) ProtoReflect() protoreflect.Message {
-	mi := &file_zettel_v1_endpoint_deploy_proto_msgTypes[19]
+	mi := &file_zettel_v1_endpoint_deploy_proto_msgTypes[20]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1477,7 +1535,7 @@ func (x *DeployServiceRestartFailed) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DeployServiceRestartFailed.ProtoReflect.Descriptor instead.
 func (*DeployServiceRestartFailed) Descriptor() ([]byte, []int) {
-	return file_zettel_v1_endpoint_deploy_proto_rawDescGZIP(), []int{19}
+	return file_zettel_v1_endpoint_deploy_proto_rawDescGZIP(), []int{20}
 }
 
 func (x *DeployServiceRestartFailed) GetComponent() DeployComponent {
@@ -1507,7 +1565,7 @@ type DeployInstallFailed struct {
 
 func (x *DeployInstallFailed) Reset() {
 	*x = DeployInstallFailed{}
-	mi := &file_zettel_v1_endpoint_deploy_proto_msgTypes[20]
+	mi := &file_zettel_v1_endpoint_deploy_proto_msgTypes[21]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1519,7 +1577,7 @@ func (x *DeployInstallFailed) String() string {
 func (*DeployInstallFailed) ProtoMessage() {}
 
 func (x *DeployInstallFailed) ProtoReflect() protoreflect.Message {
-	mi := &file_zettel_v1_endpoint_deploy_proto_msgTypes[20]
+	mi := &file_zettel_v1_endpoint_deploy_proto_msgTypes[21]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1532,7 +1590,7 @@ func (x *DeployInstallFailed) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DeployInstallFailed.ProtoReflect.Descriptor instead.
 func (*DeployInstallFailed) Descriptor() ([]byte, []int) {
-	return file_zettel_v1_endpoint_deploy_proto_rawDescGZIP(), []int{20}
+	return file_zettel_v1_endpoint_deploy_proto_rawDescGZIP(), []int{21}
 }
 
 func (x *DeployInstallFailed) GetComponent() DeployComponent {
@@ -1563,7 +1621,7 @@ const file_zettel_v1_endpoint_deploy_proto_rawDesc = "" +
 	"\rDeploySuccess\x12A\n" +
 	"\n" +
 	"components\x18\x01 \x03(\v2!.zettel.v1.DeployComponentOutcomeR\n" +
-	"components\"\xcb\x04\n" +
+	"components\"\x85\x05\n" +
 	"\x16DeployComponentOutcome\x128\n" +
 	"\tcomponent\x18\x01 \x01(\x0e2\x1a.zettel.v1.DeployComponentR\tcomponent\x12\x14\n" +
 	"\x05build\x18\x02 \x01(\tR\x05build\x129\n" +
@@ -1576,7 +1634,9 @@ const file_zettel_v1_endpoint_deploy_proto_rawDesc = "" +
 	"\x15deferred_to_successor\x18\b \x01(\v2$.zettel.v1.DeployDeferredToSuccessorH\x00R\x13deferredToSuccessor\x12=\n" +
 	"\n" +
 	"restarting\x18\t \x01(\v2\x1b.zettel.v1.DeployRestartingH\x00R\n" +
-	"restartingB\t\n" +
+	"restarting\x128\n" +
+	"\tno_editor\x18\n" +
+	" \x01(\v2\x19.zettel.v1.DeployNoEditorH\x00R\bnoEditorB\t\n" +
 	"\aoutcome\"\x10\n" +
 	"\x0eDeployUpToDate\"\x18\n" +
 	"\x16DeployServiceRestarted\"_\n" +
@@ -1613,7 +1673,8 @@ const file_zettel_v1_endpoint_deploy_proto_rawDesc = "" +
 	"\n" +
 	"recipients\x18\x01 \x01(\rR\n" +
 	"recipients\"\x1b\n" +
-	"\x19DeployDeferredToSuccessor\"\xdf\x03\n" +
+	"\x19DeployDeferredToSuccessor\"\x10\n" +
+	"\x0eDeployNoEditor\"\xdf\x03\n" +
 	"\vDeployError\x12A\n" +
 	"\fbuild_failed\x18\x01 \x01(\v2\x1c.zettel.v1.DeployBuildFailedH\x00R\vbuildFailed\x12P\n" +
 	"\x11already_deploying\x18\x02 \x01(\v2!.zettel.v1.DeployAlreadyDeployingH\x00R\x10alreadyDeploying\x12T\n" +
@@ -1669,7 +1730,7 @@ func file_zettel_v1_endpoint_deploy_proto_rawDescGZIP() []byte {
 }
 
 var file_zettel_v1_endpoint_deploy_proto_enumTypes = make([]protoimpl.EnumInfo, 1)
-var file_zettel_v1_endpoint_deploy_proto_msgTypes = make([]protoimpl.MessageInfo, 21)
+var file_zettel_v1_endpoint_deploy_proto_msgTypes = make([]protoimpl.MessageInfo, 22)
 var file_zettel_v1_endpoint_deploy_proto_goTypes = []any{
 	(DeployComponent)(0),               // 0: zettel.v1.DeployComponent
 	(*DeployRequest)(nil),              // 1: zettel.v1.DeployRequest
@@ -1686,17 +1747,18 @@ var file_zettel_v1_endpoint_deploy_proto_goTypes = []any{
 	(*DeployBounceRegistered)(nil),     // 12: zettel.v1.DeployBounceRegistered
 	(*DeployReloadPushed)(nil),         // 13: zettel.v1.DeployReloadPushed
 	(*DeployDeferredToSuccessor)(nil),  // 14: zettel.v1.DeployDeferredToSuccessor
-	(*DeployError)(nil),                // 15: zettel.v1.DeployError
-	(*DeployBuildFailed)(nil),          // 16: zettel.v1.DeployBuildFailed
-	(*DeployAlreadyDeploying)(nil),     // 17: zettel.v1.DeployAlreadyDeploying
-	(*DeployAlreadyRollingOut)(nil),    // 18: zettel.v1.DeployAlreadyRollingOut
-	(*DeployJoining)(nil),              // 19: zettel.v1.DeployJoining
-	(*DeployServiceRestartFailed)(nil), // 20: zettel.v1.DeployServiceRestartFailed
-	(*DeployInstallFailed)(nil),        // 21: zettel.v1.DeployInstallFailed
+	(*DeployNoEditor)(nil),             // 15: zettel.v1.DeployNoEditor
+	(*DeployError)(nil),                // 16: zettel.v1.DeployError
+	(*DeployBuildFailed)(nil),          // 17: zettel.v1.DeployBuildFailed
+	(*DeployAlreadyDeploying)(nil),     // 18: zettel.v1.DeployAlreadyDeploying
+	(*DeployAlreadyRollingOut)(nil),    // 19: zettel.v1.DeployAlreadyRollingOut
+	(*DeployJoining)(nil),              // 20: zettel.v1.DeployJoining
+	(*DeployServiceRestartFailed)(nil), // 21: zettel.v1.DeployServiceRestartFailed
+	(*DeployInstallFailed)(nil),        // 22: zettel.v1.DeployInstallFailed
 }
 var file_zettel_v1_endpoint_deploy_proto_depIdxs = []int32{
 	3,  // 0: zettel.v1.DeployResponse.success:type_name -> zettel.v1.DeploySuccess
-	15, // 1: zettel.v1.DeployResponse.error:type_name -> zettel.v1.DeployError
+	16, // 1: zettel.v1.DeployResponse.error:type_name -> zettel.v1.DeployError
 	4,  // 2: zettel.v1.DeploySuccess.components:type_name -> zettel.v1.DeployComponentOutcome
 	0,  // 3: zettel.v1.DeployComponentOutcome.component:type_name -> zettel.v1.DeployComponent
 	5,  // 4: zettel.v1.DeployComponentOutcome.up_to_date:type_name -> zettel.v1.DeployUpToDate
@@ -1706,22 +1768,23 @@ var file_zettel_v1_endpoint_deploy_proto_depIdxs = []int32{
 	13, // 8: zettel.v1.DeployComponentOutcome.reload_pushed:type_name -> zettel.v1.DeployReloadPushed
 	14, // 9: zettel.v1.DeployComponentOutcome.deferred_to_successor:type_name -> zettel.v1.DeployDeferredToSuccessor
 	8,  // 10: zettel.v1.DeployComponentOutcome.restarting:type_name -> zettel.v1.DeployRestarting
-	10, // 11: zettel.v1.DeployShimBounces.bounces:type_name -> zettel.v1.DeployShimBounce
-	11, // 12: zettel.v1.DeployShimBounce.bounced_now:type_name -> zettel.v1.DeployBouncedNow
-	12, // 13: zettel.v1.DeployShimBounce.registered:type_name -> zettel.v1.DeployBounceRegistered
-	16, // 14: zettel.v1.DeployError.build_failed:type_name -> zettel.v1.DeployBuildFailed
-	17, // 15: zettel.v1.DeployError.already_deploying:type_name -> zettel.v1.DeployAlreadyDeploying
-	18, // 16: zettel.v1.DeployError.already_rolling_out:type_name -> zettel.v1.DeployAlreadyRollingOut
-	19, // 17: zettel.v1.DeployError.joining:type_name -> zettel.v1.DeployJoining
-	20, // 18: zettel.v1.DeployError.service_restart_failed:type_name -> zettel.v1.DeployServiceRestartFailed
-	21, // 19: zettel.v1.DeployError.install_failed:type_name -> zettel.v1.DeployInstallFailed
-	0,  // 20: zettel.v1.DeployServiceRestartFailed.component:type_name -> zettel.v1.DeployComponent
-	0,  // 21: zettel.v1.DeployInstallFailed.component:type_name -> zettel.v1.DeployComponent
-	22, // [22:22] is the sub-list for method output_type
-	22, // [22:22] is the sub-list for method input_type
-	22, // [22:22] is the sub-list for extension type_name
-	22, // [22:22] is the sub-list for extension extendee
-	0,  // [0:22] is the sub-list for field type_name
+	15, // 11: zettel.v1.DeployComponentOutcome.no_editor:type_name -> zettel.v1.DeployNoEditor
+	10, // 12: zettel.v1.DeployShimBounces.bounces:type_name -> zettel.v1.DeployShimBounce
+	11, // 13: zettel.v1.DeployShimBounce.bounced_now:type_name -> zettel.v1.DeployBouncedNow
+	12, // 14: zettel.v1.DeployShimBounce.registered:type_name -> zettel.v1.DeployBounceRegistered
+	17, // 15: zettel.v1.DeployError.build_failed:type_name -> zettel.v1.DeployBuildFailed
+	18, // 16: zettel.v1.DeployError.already_deploying:type_name -> zettel.v1.DeployAlreadyDeploying
+	19, // 17: zettel.v1.DeployError.already_rolling_out:type_name -> zettel.v1.DeployAlreadyRollingOut
+	20, // 18: zettel.v1.DeployError.joining:type_name -> zettel.v1.DeployJoining
+	21, // 19: zettel.v1.DeployError.service_restart_failed:type_name -> zettel.v1.DeployServiceRestartFailed
+	22, // 20: zettel.v1.DeployError.install_failed:type_name -> zettel.v1.DeployInstallFailed
+	0,  // 21: zettel.v1.DeployServiceRestartFailed.component:type_name -> zettel.v1.DeployComponent
+	0,  // 22: zettel.v1.DeployInstallFailed.component:type_name -> zettel.v1.DeployComponent
+	23, // [23:23] is the sub-list for method output_type
+	23, // [23:23] is the sub-list for method input_type
+	23, // [23:23] is the sub-list for extension type_name
+	23, // [23:23] is the sub-list for extension extendee
+	0,  // [0:23] is the sub-list for field type_name
 }
 
 func init() { file_zettel_v1_endpoint_deploy_proto_init() }
@@ -1741,12 +1804,13 @@ func file_zettel_v1_endpoint_deploy_proto_init() {
 		(*DeployComponentOutcome_ReloadPushed)(nil),
 		(*DeployComponentOutcome_DeferredToSuccessor)(nil),
 		(*DeployComponentOutcome_Restarting)(nil),
+		(*DeployComponentOutcome_NoEditor)(nil),
 	}
 	file_zettel_v1_endpoint_deploy_proto_msgTypes[9].OneofWrappers = []any{
 		(*DeployShimBounce_BouncedNow)(nil),
 		(*DeployShimBounce_Registered)(nil),
 	}
-	file_zettel_v1_endpoint_deploy_proto_msgTypes[14].OneofWrappers = []any{
+	file_zettel_v1_endpoint_deploy_proto_msgTypes[15].OneofWrappers = []any{
 		(*DeployError_BuildFailed)(nil),
 		(*DeployError_AlreadyDeploying)(nil),
 		(*DeployError_AlreadyRollingOut)(nil),
@@ -1760,7 +1824,7 @@ func file_zettel_v1_endpoint_deploy_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_zettel_v1_endpoint_deploy_proto_rawDesc), len(file_zettel_v1_endpoint_deploy_proto_rawDesc)),
 			NumEnums:      1,
-			NumMessages:   21,
+			NumMessages:   22,
 			NumExtensions: 0,
 			NumServices:   0,
 		},

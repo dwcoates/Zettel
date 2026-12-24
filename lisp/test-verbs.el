@@ -4617,6 +4617,19 @@ Its minibuffer line is the pushed fault's, never the verb's.")
     (should (equal (car zettel-workspace-test-verbs--messages)
                    "zettel: deploy: daemon handing over 3 workspaces (1 busy); shim 1 bounced now, 1 registered; webapp reload pushed to 2; store restarted; sidecar up to date; elisp deferred to the successor"))))
 
+(ert-deftest zettel-workspace-verbs-deploy-with-no-editor-never-says-up-to-date ()
+  "A deploy that found no Emacs says so for the elisp."
+  (zettel-workspace-test-verbs--with
+      '((:deploy . (:response (:arm :success
+                               :value (:components
+                                       ((:component :elisp :build "e"
+                                         :outcome (:arm :no-editor :value nil))))))))
+    ;; Act
+    (zettel-workspace-deploy nil)
+    ;; Assert
+    (should (equal (car zettel-workspace-test-verbs--messages)
+                   "zettel: deploy: elisp no editor connected"))))
+
 (ert-deftest zettel-workspace-verbs-deploy-restarting-names-both-layouts ()
   "A layout restart's decision names the running and the fresh state layout."
   (zettel-workspace-test-verbs--with

@@ -107,6 +107,11 @@ func TestDeployAnswersEveryDecision(t *testing.T) {
 			outcome: deploy.Outcome{Component: deploy.ComponentWebapp, Build: "b", Kind: deploy.DeferredToSuccessor},
 			check:   func(o *zettelv1.DeployComponentOutcome) bool { return o.GetDeferredToSuccessor() != nil },
 		},
+		{
+			name:    "no editor connected",
+			outcome: deploy.Outcome{Component: deploy.ComponentElisp, Build: "b", Kind: deploy.NoEditor},
+			check:   func(o *zettelv1.DeployComponentOutcome) bool { return o.GetNoEditor() != nil && o.GetBuild() == "b" },
+		},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
