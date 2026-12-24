@@ -37,17 +37,17 @@
 //	exit 3:  the lock is HELD BY ANOTHER PROCESS (EWOULDBLOCK)
 //	exit 1:  anything else failed
 //
+// Exit 3 is spelled distinctly because the shim must tell "another shim owns
+// this conversation" (a typed `conversation_owned` refusal) apart from "the
+// claim could not be attempted" (a hard failure). Collapsing them would make an
+// unwritable lock directory look like a live duplicate.
+//
 // # Taking the lock is announced on the file too
 //
 // The kernel tells a process watching the lock file when the lock is let go,
 // and says nothing when it is taken. So a claim that succeeded sets the file's
 // times, which the kernel does report: the sidecar learns that a session has
 // begun from that, instead of asking every lock once a second.
-//
-// Exit 3 is spelled distinctly because the shim must tell "another shim owns
-// this conversation" (a typed `conversation_owned` refusal) apart from "the
-// claim could not be attempted" (a hard failure). Collapsing them would make an
-// unwritable lock directory look like a live duplicate.
 //
 // # The form a shim of an earlier build speaks
 //
