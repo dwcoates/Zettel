@@ -21,6 +21,9 @@
 (require 'cl-lib)
 (require 'log-repeats)
 
+(defvar persp-nil-name)
+(defvar zettel-perspectives-main-name)
+
 ;;;; ---- Harness ----
 
 (defconst zettel-workspace-test-log-repeats--epoch 1766577600000000
@@ -320,6 +323,20 @@ DIR is bound to a directory of the test's own, which holds the central log."
                    '("gone-a" "gone-b" "gone-a")))
     (should (equal (zettel-workspace-test-log-repeats--shape) '(full full 1)))))
 
+(ert-deftest zettel-workspace-test-log-repeats-two-pseudo-perspectives-never-fold ()
+  "Records of two perspectives with no workspace stay apart, and a count names its own."
+  (zettel-workspace-test-log-repeats--with-writer
+    (let ((persp-nil-name "none") (zettel-perspectives-main-name "main"))
+      ;; Act: the central log's own record is a third.
+      (dolist (scope `("none" "main" ,zettel-workspace-test-log-repeats--central "none"))
+        (zettel-workspace-test-log-repeats--info scope "a" 1))
+      (zettel-workspace-test-log-repeats--advance-to 60000))
+    ;; Assert
+    (should (equal (mapcar (lambda (record) (gethash "pseudo_workspace" record))
+                           (zettel-workspace-test-log-repeats--records))
+                   '("none" "main" nil "none")))
+    (should (equal (zettel-workspace-test-log-repeats--shape) '(full full full 1)))))
+
 (ert-deftest zettel-workspace-test-log-repeats-two-sites-never-fold-together ()
   "Two calls that write the same text are two sites."
   (zettel-workspace-test-log-repeats--with-writer
@@ -516,7 +533,6 @@ DIR is bound to a directory of the test's own, which holds the central log."
         (should (equal (mapcar (lambda (record) (gethash "level" record)) (zettel-workspace-test-log-repeats--records))
                        levels))
         (should (= (if (cdr levels) 0 1) (zettel-workspace-test-log-repeats--holds)))))))
-
 
 (ert-deftest zettel-workspace-test-log-repeats-the-count-of-the-longest-record-held-fits ()
   "The largest record that is held has a count written whole, at info."
@@ -728,17 +744,62 @@ DIR is bound to a directory of the test's own, which holds the central log."
         (should (equal (file-name-nondirectory path) "0.log"))
         (should (= 1 (zettel-workspace-test-log-repeats--repeats record)))))))
 
-(ert-deftest zettel-workspace-test-log-repeats-a-quiet-file-goes-as-another-opens ()
-  "What a quiet file holds is let go of once it is over and any file opens."
+(ert-deftest zettel-workspace-test-log-repeats-a-quiet-file-keeps-its-table ()
+  "The first record after a quiet minute goes into the table its file had."
   (zettel-workspace-test-log-repeats--with-writer
     ;; Arrange
     (zettel-workspace-test-log-repeats--central "a" 1)
-    (zettel-workspace-test-log-repeats--advance-to 60000)
-    ;; Act
+    (let ((file (car (zettel-workspace-log-repeats--all-files))))
+      (zettel-workspace-test-log-repeats--advance-to 60000)
+      ;; Act
+      (dotimes (_ 2) (zettel-workspace-test-log-repeats--central "a" 1))
+      ;; Assert
+      (should (equal (zettel-workspace-log-repeats--all-files) (list file)))
+      (should (equal (zettel-workspace-test-log-repeats--shape) '(full full))))))
+
+(ert-deftest zettel-workspace-test-log-repeats-the-timer-empties-a-quiet-file ()
+  "What a quiet file holds is let go of as another file's count comes due."
+  (zettel-workspace-test-log-repeats--with-writer
+    ;; Arrange
+    (zettel-workspace-test-log-repeats--central "quiet" 1)
     (let ((zettel-workspace-log-file-name (expand-file-name "other.log" dir)))
-      (zettel-workspace-test-log-repeats--central "a" 1))
+      (dotimes (_ 2) (zettel-workspace-test-log-repeats--central "a" 1)))
+    ;; Act
+    (zettel-workspace-test-log-repeats--advance-to 60000)
     ;; Assert
-    (should (= 1 (hash-table-count zettel-workspace-log-repeats--files)))))
+    (should (= 0 (zettel-workspace-test-log-repeats--holds)))
+    (should (= 2 (hash-table-count zettel-workspace-log-repeats--files)))))
+
+(ert-deftest zettel-workspace-test-log-repeats-a-table-grows-as-its-file-needs ()
+  "A table starts small, and every record held folds on as it grows."
+  (zettel-workspace-test-log-repeats--with-writer
+    (cl-flet ((room () (length (zettel-workspace-log-repeats--file-keys
+                                (car (zettel-workspace-log-repeats--all-files))))))
+      ;; Arrange: the oldest record is not the ring's first as it grows.
+      (zettel-workspace-test-log-repeats--central "gone" 0)
+      (zettel-workspace-test-log-repeats--set-ms 60000)
+      (should (= zettel-workspace-log-repeats--first-room (room)))
+      ;; Act
+      (dotimes (n zettel-workspace-log-repeats-max-records)
+        (zettel-workspace-test-log-repeats--central "a" n)
+        (zettel-workspace-test-log-repeats--central "a" (/ n 2)))
+      ;; Assert
+      (should (= zettel-workspace-log-repeats-max-records (room)))
+      (should (= zettel-workspace-log-repeats-max-records (zettel-workspace-test-log-repeats--holds)))
+      (should (= (1+ zettel-workspace-log-repeats-max-records)
+                 (length zettel-workspace-test-log-repeats--wrote)))
+      (zettel-workspace-test-log-repeats--advance-to 120000)
+      (let ((counts (nthcdr (1+ zettel-workspace-log-repeats-max-records)
+                            (zettel-workspace-test-log-repeats--records))))
+        ;; Record 0 is said again by 0 and 1, each other N by 2N and 2N+1.
+        (should (equal (mapcar (lambda (count) (gethash "n" (gethash "context" count))) counts)
+                       (number-sequence 0 (1- (/ zettel-workspace-log-repeats-max-records 2)))))
+        (should (cl-every (lambda (count) (= 2 (zettel-workspace-test-log-repeats--repeats count))) counts))))))
+
+(ert-deftest zettel-workspace-test-log-repeats-the-bounds-are-powers-of-two ()
+  "A ring's length is a power of two, which its slots are found by."
+  (dolist (room (list zettel-workspace-log-repeats--first-room zettel-workspace-log-repeats-max-records))
+    (should (= 1 (logcount room)))))
 
 (ert-deftest zettel-workspace-test-log-repeats-what-is-over-goes-as-its-file-is-written ()
   "A record that never repeated is dropped by the next one after its window."
@@ -924,6 +985,58 @@ DIR is bound to a directory of the test's own, which holds the central log."
       (should (equal (mapcar #'car zettel-workspace-test-log-repeats--timers)
                      (list (+ zettel-workspace-test-log-repeats--epoch 61000000)))))))
 
+(ert-deftest zettel-workspace-test-log-repeats-anothers-refused-count-is-not-this-records-failure ()
+  "A record is written once and held, though the table it displaced has its count refused."
+  (zettel-workspace-test-log-repeats--with-writer
+    ;; Arrange
+    (cl-flet ((in (n) (let ((zettel-workspace-log-file-name (expand-file-name (format "%d.log" n) dir)))
+                        (zettel-workspace-test-log-repeats--central "a" 1))))
+      (dotimes (n zettel-workspace-log-repeats-max-files) (in n) (zettel-workspace-test-log-repeats--set-ms (1+ n)))
+      (in 0)
+      (setq zettel-workspace-test-log-repeats--refuse
+            (lambda (path) (equal (file-name-nondirectory path) "0.log")))
+      ;; Act
+      (in zettel-workspace-log-repeats-max-files)
+      (in zettel-workspace-log-repeats-max-files)
+      ;; Assert
+      (should (= 1 (length (zettel-workspace-test-log-repeats--failures))))
+      (should (= (1+ zettel-workspace-log-repeats-max-files) (length zettel-workspace-test-log-repeats--wrote)))
+      (let ((open (cl-find (nth 1 (car zettel-workspace-test-log-repeats--wrote))
+                           (zettel-workspace-log-repeats--all-files)
+                           :key #'zettel-workspace-log-repeats--file-path :test #'equal)))
+        (should open)
+        (should (= 1 (zettel-workspace-log-repeats--file-open open)))
+        (should (= 1 zettel-workspace-log-repeats--waiting))))))
+
+(ert-deftest zettel-workspace-test-log-repeats-a-moved-logs-refused-count-is-not-this-records-failure ()
+  "A record in a log's new file is held, though the old file refuses its count."
+  (zettel-workspace-test-log-repeats--with-writer
+    ;; Arrange
+    (let ((site (car (zettel-workspace--log-msg "elisp.test.moved {n}" :n 1)))
+          (now zettel-workspace-test-log-repeats--now))
+      (cl-flet ((key (n) (zettel-workspace-log-repeats-key site (list n) "normal" nil nil nil nil)))
+        (zettel-workspace-log-repeats-hold "sink" "/old" nil (key 1) now)
+        (zettel-workspace-log-repeats-repeat-p "sink" (key 1) '(1) now)
+        (let ((zettel-workspace-log-repeats-write-function
+               (lambda (count) (signal 'zettel-workspace-log-repeats-unwritten (list (plist-get count :path) nil)))))
+          ;; Act
+          (zettel-workspace-log-repeats-hold "sink" "/new" nil (key 2) now))
+        ;; Assert
+        (should (zettel-workspace-log-repeats-repeat-p "sink" (key 2) '(2) now))
+        (should (equal (mapcar #'zettel-workspace-log-repeats--file-path (zettel-workspace-log-repeats--all-files))
+                       '("/new")))))))
+
+(ert-deftest zettel-workspace-test-log-repeats-a-defect-met-while-opening-is-not-hidden ()
+  "Only a count that could not be written is another log's own affair."
+  (zettel-workspace-test-log-repeats--with-writer
+    ;; Arrange
+    (cl-flet ((in (n) (let ((zettel-workspace-log-file-name (expand-file-name (format "%d.log" n) dir)))
+                        (zettel-workspace-test-log-repeats--central "a" 1))))
+      (dotimes (n zettel-workspace-log-repeats-max-files) (in n) (zettel-workspace-test-log-repeats--set-ms (1+ n)))
+      (in 0)
+      (let ((zettel-workspace-log-repeats-write-function (lambda (_count) (signal 'wrong-type-argument nil))))
+        ;; Act / Assert
+        (should-error (in zettel-workspace-log-repeats-max-files) :type 'wrong-type-argument)))))
 
 (ert-deftest zettel-workspace-test-log-repeats-a-count-that-cannot-be-built-says-its-site-and-tally ()
   "With no record to show, the terminal names the site and how much is lost."
@@ -947,6 +1060,74 @@ DIR is bound to a directory of the test's own, which holds the central log."
                  (format "site=%s template=\"elisp.test.read {path} in {n}\" repeats=2 first_repeat=%s last_repeat=%s"
                          (gethash "site" full) (stamp 1000) (stamp 2000))
                  said))))))
+
+;;;; ---- A quit ----
+
+(defun zettel-workspace-test-log-repeats--owe-in-three-files (dir)
+  "Leave two counts owed to each of three files of DIR."
+  (dolist (name '("one.log" "two.log" "three.log"))
+    (let ((zettel-workspace-log-file-name (expand-file-name name dir)))
+      (dolist (path '("a" "a" "b" "b")) (zettel-workspace-test-log-repeats--central path 1)))))
+
+(defmacro zettel-workspace-test-log-repeats--quits-p (&rest body)
+  "Whether BODY, or the first chance to quit after it, quits."
+  `(condition-case nil
+       (progn ,@body (dotimes (_ 1000) (ignore)) nil)
+     (quit t)))
+
+(ert-deftest zettel-workspace-test-log-repeats-a-quit-loses-no-count ()
+  "A quit while counts are written waits for the last of them, wherever they are."
+  (pcase-dolist (`(,name ,act)
+                 (list (list "exit" #'zettel-workspace-log-repeats-close)
+                       (list "a reload" #'zettel-workspace-log-repeats-flush-all)))
+    ;; What C-g does while quitting is held off, and a quit signalled outright.
+    (pcase-dolist (`(,kind ,quit) (list (list "C-g" (lambda () (setq quit-flag t)))
+                                        (list "signal" (lambda () (signal 'quit nil)))))
+      (ert-info ((format "%s, %s" name kind))
+        (zettel-workspace-test-log-repeats--with-writer
+          ;; Arrange
+          (zettel-workspace-test-log-repeats--owe-in-three-files dir)
+          (let* ((ended nil) (inhibit-quit nil)
+                 (zettel-workspace-log-repeats-write-function
+                  (lambda (count) (push (plist-get count :path) ended) (funcall quit))))
+            ;; Act
+            (should (zettel-workspace-test-log-repeats--quits-p (funcall act)))
+            ;; Assert
+            (should (= 6 (length ended))))
+          (should (= 0 zettel-workspace-log-repeats--waiting))
+          (should (= 0 (hash-table-count zettel-workspace-log-repeats--files)))
+          (should-not zettel-workspace-test-log-repeats--timers))))))
+
+(ert-deftest zettel-workspace-test-log-repeats-a-quit-as-a-table-opens-loses-no-count ()
+  "A quit while the table written to longest ago goes waits for its last count."
+  (zettel-workspace-test-log-repeats--with-writer
+    ;; Arrange
+    (let* ((ended 0) (inhibit-quit nil)
+           (zettel-workspace-log-repeats-write-function (lambda (_count) (cl-incf ended) (setq quit-flag t))))
+      (cl-flet ((in (n) (let ((zettel-workspace-log-file-name (expand-file-name (format "%d.log" n) dir)))
+                          (dolist (path '("a" "b")) (zettel-workspace-test-log-repeats--central path 1)))))
+        (dotimes (n zettel-workspace-log-repeats-max-files) (in n) (zettel-workspace-test-log-repeats--set-ms (1+ n)))
+        (in 0)
+        ;; Act
+        (should (zettel-workspace-test-log-repeats--quits-p (in zettel-workspace-log-repeats-max-files))))
+      ;; Assert
+      (should (= 2 ended))
+      (should (= 0 zettel-workspace-log-repeats--waiting)))))
+
+(ert-deftest zettel-workspace-test-log-repeats-what-leaves-a-writer-midway-leaves-its-table ()
+  "Even an exit nothing can hold off leaves the rest owed, held and timed."
+  (zettel-workspace-test-log-repeats--with-writer
+    ;; Arrange
+    (zettel-workspace-test-log-repeats--owe-in-three-files dir)
+    ;; Act
+    (let ((zettel-workspace-log-repeats-write-function (lambda (_count) (throw 'away nil))))
+      (catch 'away (zettel-workspace-log-repeats-flush-all)))
+    ;; Assert
+    (should (= 5 zettel-workspace-log-repeats--waiting))
+    (should (= 3 (hash-table-count zettel-workspace-log-repeats--files)))
+    (zettel-workspace-test-log-repeats--advance-to 60000)
+    (should (= 5 (cl-count 1 (zettel-workspace-test-log-repeats--shape))))
+    (should (= 0 zettel-workspace-log-repeats--waiting))))
 
 (ert-deftest zettel-workspace-test-log-repeats-a-refused-count-stops-no-departure ()
   "A departing workspace's teardown goes on past a count its log refused."

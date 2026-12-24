@@ -25,17 +25,26 @@
 ;; `zettel-workspace-log-repeats-max-files' files.  Whatever is full lets go of
 ;; its oldest, that one's count written first.
 ;;
+;; A FILE KEEPS ITS TABLE while it is quiet, so the first record after an hour
+;; costs what any other does.  A table starts small and grows to what its file
+;; has needed, and an empty one holds no text.
+;;
 ;; ONE TIMER, FOR THE COUNT DUE FIRST, and only while a repeat waits.  A record
 ;; that never repeated has nothing to be written, so it arms none: it goes when
-;; its file is next written to, when any file is first written to, or when the
-;; timer next ends for another, and the bounds hold it until then.
+;; its file is next written to or when the timer next ends for another, and the
+;; bounds hold it until then.
 ;;
 ;; NO COUNT IS LOST BUT TO A KILL.  A file's counts are written before it rolls,
 ;; when its workspace departs or its log moves, and as Emacs exits.  A count
 ;; leaves the table only on its way to the writer
 ;; (`zettel-workspace-log-repeats-write-function'), with quitting held off, and
-;; the writer never comes back here: a count is not a record that can repeat,
+;; a table leaves `zettel-workspace-log-repeats--files' only once it is empty.
+;; The writer never comes back here: a count is not a record that can repeat,
 ;; and writing one never rolls a file.
+;;
+;; ONE LOG'S FAILURE IS NOT ANOTHER'S.  A record that is written has its call
+;; succeed, whatever became of a count some other file was owed: that count was
+;; said on the terminal.
 ;;
 ;; This file never logs: it runs inside the log writer.
 
@@ -55,9 +64,12 @@
 `proto/vocab/log-repeats.json' holds every runtime to it.")
 
 (defconst zettel-workspace-log-repeats-max-records 256
-  "Most records one file holds open.
+  "Most records one file holds open, a power of two.
 Emacs's logs of 2026-12-24 held at most 108 different records a minute in
 999 of 1,000 file minutes, and more than 256 in one of 7,548.")
+
+(defconst zettel-workspace-log-repeats--first-room 4
+  "How many records a file's table has room for at first, a power of two.")
 
 (defconst zettel-workspace-log-repeats-max-chars (* 256 1024)
   "Most characters of text one file's open records hold together.
@@ -65,7 +77,7 @@ The same logs' records held 39 characters each at the median and 2,343 at
 most.  One that alone holds more is never held.")
 
 (defconst zettel-workspace-log-repeats-max-files 128
-  "Most files with open records.
+  "Most files with a table.
 The same logs were written to at most 71 at a time in any minute.")
 
 (defconst zettel-workspace-log-repeats-count-fields '("repeats" "first_repeat" "last_repeat")
@@ -116,17 +128,20 @@ harness runs with it closed, and the tests of counting open it.")
                (:constructor zettel-workspace-log-repeats--file-make (sink path))
                (:copier nil))
   "The open records of the log SINK names, whose file is PATH.
-WS is the workspace whose record was written last, nil for the central log.
-KEYS, TIMES and TALLIES are rings: the record in slot I says KEYS[I], was
-written at TIMES[I], and has the tally TALLIES[I], nil until it repeats.  The
-OPEN records start at slot HEAD, the oldest.  SLOTS is KEY -> slot, and CHARS
-how many characters the keys hold."
-  sink path ws
-  (keys (make-vector zettel-workspace-log-repeats-max-records nil))
-  (times (make-vector zettel-workspace-log-repeats-max-records nil))
-  (tallies (make-vector zettel-workspace-log-repeats-max-records nil))
-  (slots (make-hash-table :test #'equal))
-  (head 0) (open 0) (chars 0))
+WS is the workspace whose record was written last, nil for the central log, and
+USED when that was.
+The records are numbered in the order they were written: the oldest that is
+open is FIRST, and OPEN of them are.  KEYS, TIMES and TALLIES are rings of one
+length, a power of two: the record in slot I says KEYS[I], was written at
+TIMES[I], and has the tally TALLIES[I], nil until it repeats.  NUMBERS is KEY ->
+its record's number, which stays when the rings grow, and CHARS how many
+characters the keys hold."
+  sink path ws (used 0)
+  (keys (make-vector zettel-workspace-log-repeats--first-room nil))
+  (times (make-vector zettel-workspace-log-repeats--first-room nil))
+  (tallies (make-vector zettel-workspace-log-repeats--first-room nil))
+  (numbers (make-hash-table :test #'equal))
+  (first 0) (open 0) (chars 0))
 
 (defun zettel-workspace-log-repeats--now ()
   "Return the current time in microseconds since the epoch."
@@ -290,10 +305,13 @@ another time."
         0
       (- zettel-workspace-log-repeats-window since))))
 
-(defsubst zettel-workspace-log-repeats--slot (file nth)
-  "Return the slot of FILE's NTH open record, 0 being the oldest."
-  (mod (+ (zettel-workspace-log-repeats--file-head file) nth)
-       zettel-workspace-log-repeats-max-records))
+(defsubst zettel-workspace-log-repeats--slot (file number)
+  "Return the slot of FILE's record NUMBER."
+  (logand number (1- (length (zettel-workspace-log-repeats--file-keys file)))))
+
+(defsubst zettel-workspace-log-repeats--first-slot (file)
+  "Return the slot of FILE's oldest open record."
+  (zettel-workspace-log-repeats--slot file (zettel-workspace-log-repeats--file-first file)))
 
 (defun zettel-workspace-log-repeats--end (file)
   "Let go of FILE's oldest open record, and write its count when it repeated.
@@ -301,15 +319,15 @@ The count is a property list: `:key', what the record says; `:values', its
 values as its site takes them; `:repeats', `:first' and `:last', the tally, the
 two times in the clock's microseconds; and `:path' and `:ws', FILE's."
   (let* ((inhibit-quit t)
-         (slot (zettel-workspace-log-repeats--slot file 0))
+         (slot (zettel-workspace-log-repeats--first-slot file))
          (keys (zettel-workspace-log-repeats--file-keys file))
          (tallies (zettel-workspace-log-repeats--file-tallies file))
          (key (aref keys slot))
          (tally (aref tallies slot)))
     (aset keys slot nil)
     (aset tallies slot nil)
-    (remhash key (zettel-workspace-log-repeats--file-slots file))
-    (setf (zettel-workspace-log-repeats--file-head file) (zettel-workspace-log-repeats--slot file 1))
+    (remhash key (zettel-workspace-log-repeats--file-numbers file))
+    (cl-incf (zettel-workspace-log-repeats--file-first file))
     (cl-decf (zettel-workspace-log-repeats--file-open file))
     (cl-decf (zettel-workspace-log-repeats--file-chars file) (length (aref key 0)))
     (when tally
@@ -326,14 +344,15 @@ two times in the clock's microseconds; and `:path' and `:ws', FILE's."
 (defmacro zettel-workspace-log-repeats--end-while (file more)
   "End FILE's oldest record as long as one is open and the form MORE holds.
 Every one of them is ended, whatever became of the count before it, and the
-first failure to write one is signalled after the last.  A macro, so that the
-record a full table takes in for every one it lets go of costs no closure."
+first failure to write one, a quit among them, is signalled after the last.  A
+macro, so that the record a full table takes in for every one it lets go of
+costs no closure."
   (cl-assert (symbolp file))
   `(let ((failure nil))
      (while (and (> (zettel-workspace-log-repeats--file-open ,file) 0) ,more)
        (condition-case err
            (zettel-workspace-log-repeats--end ,file)
-         (error (unless failure (setq failure err)))))
+         ((error quit) (unless failure (setq failure err)))))
      (when failure
        (signal (car failure) (cdr failure)))))
 
@@ -345,7 +364,7 @@ record a full table takes in for every one it lets go of costs no closure."
   "Whether FILE, which holds a record, holds one whose window is over at NOW."
   (<= (zettel-workspace-log-repeats--left
        (aref (zettel-workspace-log-repeats--file-times file)
-             (zettel-workspace-log-repeats--file-head file))
+             (zettel-workspace-log-repeats--first-slot file))
        now)
       0))
 
@@ -373,7 +392,8 @@ whose fields that only measure widen the count's ranges.  For one that does
 not, room is made for it, so what it displaces is written before it."
   (when-let* ((file (gethash sink zettel-workspace-log-repeats--files)))
     (zettel-workspace-log-repeats--end-over file now)
-    (let ((slot (gethash key (zettel-workspace-log-repeats--file-slots file))))
+    (let* ((number (gethash key (zettel-workspace-log-repeats--file-numbers file)))
+           (slot (and number (zettel-workspace-log-repeats--slot file number))))
       (cond
        ((null slot)
         (zettel-workspace-log-repeats--make-room file (length (aref key 0)))
@@ -408,71 +428,104 @@ not, room is made for it, so what it displaces is written before it."
                do (when (< n (car range)) (setcar range n))
                (when (> n (cdr range)) (setcdr range n))))))
 
+(defmacro zettel-workspace-log-repeats--regardless (&rest body)
+  "Do BODY, for a caller no count that cannot be written may stop.
+Such a count has been said on the terminal by its writer.  Any other failure is
+signalled."
+  (declare (indent 0) (debug t))
+  `(condition-case nil
+       ,(macroexp-progn body)
+     (zettel-workspace-log-repeats-unwritten nil)))
+
 (defun zettel-workspace-log-repeats-hold (sink path ws key now)
   "Hold the record that says KEY, written at NOW to PATH, the log SINK names.
 WS is the workspace whose log it is, nil for the central log.  Called once the
-record is written, so nothing is counted against one that never was."
+record is written, so nothing is counted against one that never was, and no
+count that another file was owed and refused is this record's failure."
   (unless (or zettel-workspace-log-repeats--closed
               (> (length (aref key 0)) zettel-workspace-log-repeats-max-chars))
     (let ((file (or (gethash sink zettel-workspace-log-repeats--files)
-                    (zettel-workspace-log-repeats--open sink path now))))
+                    (zettel-workspace-log-repeats--open sink path))))
       ;; The log moved: what the old file is owed goes there.
       (unless (equal path (zettel-workspace-log-repeats--file-path file))
-        (zettel-workspace-log-repeats--end-all file)
+        (zettel-workspace-log-repeats--regardless
+          (zettel-workspace-log-repeats--end-all file))
         (setf (zettel-workspace-log-repeats--file-path file) path))
       (zettel-workspace-log-repeats--make-room file (length (aref key 0)))
-      (let ((inhibit-quit t)
-            (slot (zettel-workspace-log-repeats--slot
-                   file (zettel-workspace-log-repeats--file-open file))))
-        (setf (zettel-workspace-log-repeats--file-ws file) ws)
-        (aset (zettel-workspace-log-repeats--file-keys file) slot key)
-        (aset (zettel-workspace-log-repeats--file-times file) slot now)
-        (puthash key slot (zettel-workspace-log-repeats--file-slots file))
-        (cl-incf (zettel-workspace-log-repeats--file-open file))
-        (cl-incf (zettel-workspace-log-repeats--file-chars file) (length (aref key 0)))))))
+      (let ((inhibit-quit t))
+        (when (= (zettel-workspace-log-repeats--file-open file)
+                 (length (zettel-workspace-log-repeats--file-keys file)))
+          (zettel-workspace-log-repeats--grow file))
+        (let* ((number (+ (zettel-workspace-log-repeats--file-first file)
+                          (zettel-workspace-log-repeats--file-open file)))
+               (slot (zettel-workspace-log-repeats--slot file number)))
+          (setf (zettel-workspace-log-repeats--file-ws file) ws
+                (zettel-workspace-log-repeats--file-used file) now)
+          (aset (zettel-workspace-log-repeats--file-keys file) slot key)
+          (aset (zettel-workspace-log-repeats--file-times file) slot now)
+          (puthash key number (zettel-workspace-log-repeats--file-numbers file))
+          (cl-incf (zettel-workspace-log-repeats--file-open file))
+          (cl-incf (zettel-workspace-log-repeats--file-chars file) (length (aref key 0))))))))
+
+(defun zettel-workspace-log-repeats--grow (file)
+  "Double the room of FILE, whose rings are full.
+Every record keeps its number, which its slot follows from."
+  (let* ((room (length (zettel-workspace-log-repeats--file-keys file)))
+         (first (zettel-workspace-log-repeats--file-first file)))
+    (cl-flet ((grown (ring)
+                (let ((new (make-vector (* 2 room) nil)))
+                  (dotimes (nth room)
+                    (let ((number (+ first nth)))
+                      (aset new (logand number (1- (* 2 room)))
+                            (aref ring (logand number (1- room))))))
+                  new)))
+      (let ((keys (grown (zettel-workspace-log-repeats--file-keys file)))
+            (times (grown (zettel-workspace-log-repeats--file-times file)))
+            (tallies (grown (zettel-workspace-log-repeats--file-tallies file))))
+        (setf (zettel-workspace-log-repeats--file-keys file) keys
+              (zettel-workspace-log-repeats--file-times file) times
+              (zettel-workspace-log-repeats--file-tallies file) tallies)))))
 
 (defun zettel-workspace-log-repeats--all-files ()
-  "Return every file with a table, the one opened first being the first."
+  "Return every file with a table, in no order."
   (let ((files nil))
     (maphash (lambda (_sink file) (push file files)) zettel-workspace-log-repeats--files)
     (nreverse files)))
 
-(defun zettel-workspace-log-repeats--forget (file)
-  "Drop FILE's table, which holds nothing."
-  (remhash (zettel-workspace-log-repeats--file-sink file) zettel-workspace-log-repeats--files))
+(defun zettel-workspace-log-repeats--drop (file)
+  "Write every count of FILE and drop its table.
+Quitting is held off, and the table goes last and only when nothing is left in
+it, so no count is ever owed by a table nothing holds."
+  (let ((inhibit-quit t))
+    (unwind-protect
+        (zettel-workspace-log-repeats--end-all file)
+      (when (= 0 (zettel-workspace-log-repeats--file-open file))
+        (remhash (zettel-workspace-log-repeats--file-sink file)
+                 zettel-workspace-log-repeats--files)))))
 
-(defun zettel-workspace-log-repeats--open (sink path now)
+(defun zettel-workspace-log-repeats--open (sink path)
   "Open a table for the log SINK names, whose file is PATH, and return it.
-The tables with nothing left at NOW go first; when there is still no room, the
-one whose newest record is the oldest does."
-  (zettel-workspace-log-repeats--each
-   (zettel-workspace-log-repeats--all-files)
-   (lambda (file)
-     (zettel-workspace-log-repeats--end-over file now)
-     (when (= 0 (zettel-workspace-log-repeats--file-open file))
-       (zettel-workspace-log-repeats--forget file))))
+When there is no room for one more, the table written to longest ago goes."
   (when (>= (hash-table-count zettel-workspace-log-repeats--files) zettel-workspace-log-repeats-max-files)
-    (cl-flet ((newest (file)
-                (aref (zettel-workspace-log-repeats--file-times file)
-                      (zettel-workspace-log-repeats--slot
-                       file (1- (zettel-workspace-log-repeats--file-open file))))))
-      (let ((stalest nil))
-        (dolist (file (zettel-workspace-log-repeats--all-files))
-          (when (or (null stalest) (< (newest file) (newest stalest)))
-            (setq stalest file)))
-        (zettel-workspace-log-repeats--forget stalest)
-        (zettel-workspace-log-repeats--end-all stalest))))
+    (let ((stalest nil))
+      (dolist (file (zettel-workspace-log-repeats--all-files))
+        (when (or (null stalest)
+                  (< (zettel-workspace-log-repeats--file-used file)
+                     (zettel-workspace-log-repeats--file-used stalest)))
+          (setq stalest file)))
+      (zettel-workspace-log-repeats--regardless
+        (zettel-workspace-log-repeats--drop stalest))))
   (puthash sink (zettel-workspace-log-repeats--file-make sink path)
            zettel-workspace-log-repeats--files))
 
 (defun zettel-workspace-log-repeats--each (files function)
   "Call FUNCTION with each of FILES, whatever became of the one before.
-The first failure is signalled after the last."
+The first failure, a quit among them, is signalled after the last."
   (let ((failure nil))
     (dolist (file files)
       (condition-case err
           (funcall function file)
-        (error (unless failure (setq failure err)))))
+        ((error quit) (unless failure (setq failure err)))))
     (when failure
       (signal (car failure) (cdr failure)))))
 
@@ -503,7 +556,8 @@ NOW, whatever the clock reads."
   "Return when FILE's first counted record that is still open was written, or nil."
   (let ((first nil))
     (dotimes (nth (zettel-workspace-log-repeats--file-open file))
-      (let ((slot (zettel-workspace-log-repeats--slot file nth)))
+      (let ((slot (zettel-workspace-log-repeats--slot
+                   file (+ nth (zettel-workspace-log-repeats--file-first file)))))
         (when (aref (zettel-workspace-log-repeats--file-tallies file) slot)
           (let ((at (aref (zettel-workspace-log-repeats--file-times file) slot)))
             (when (or (null first) (< at first)) (setq first at))))))
@@ -520,15 +574,11 @@ again before a failure to write a count is signalled."
         (zettel-workspace-log-repeats--each
          (zettel-workspace-log-repeats--all-files)
          (lambda (file)
-           (unwind-protect
-               (progn
-                 (zettel-workspace-log-repeats--end-over file now)
-                 (when-let* ((at (zettel-workspace-log-repeats--first-due file)))
-                   ;; Over, though the oldest is not: the clock was set back.
-                   (when (<= (zettel-workspace-log-repeats--left at now) 0)
-                     (zettel-workspace-log-repeats--end-all file))))
-             (when (= 0 (zettel-workspace-log-repeats--file-open file))
-               (zettel-workspace-log-repeats--forget file)))))
+           (zettel-workspace-log-repeats--end-over file now)
+           (when-let* ((at (zettel-workspace-log-repeats--first-due file)))
+             ;; Over, though the oldest is not: the clock was set back.
+             (when (<= (zettel-workspace-log-repeats--left at now) 0)
+               (zettel-workspace-log-repeats--end-all file)))))
       (dolist (file (zettel-workspace-log-repeats--all-files))
         (when-let* ((at (zettel-workspace-log-repeats--first-due file)))
           (zettel-workspace-log-repeats--arm at now))))))
@@ -537,12 +587,9 @@ again before a failure to write a count is signalled."
 
 (defun zettel-workspace-log-repeats--flush (files)
   "Write every count of FILES and drop their tables.
-Signals the first failure after the last count."
-  (zettel-workspace-log-repeats--each
-   files
-   (lambda (file)
-     (zettel-workspace-log-repeats--forget file)
-     (zettel-workspace-log-repeats--end-all file))))
+A quit waits for the last count.  Signals the first failure after it."
+  (let ((inhibit-quit t))
+    (zettel-workspace-log-repeats--each files #'zettel-workspace-log-repeats--drop)))
 
 (defun zettel-workspace-log-repeats-flush-path (path)
   "Write every count owed to the file PATH, which is about to roll."
@@ -550,22 +597,17 @@ Signals the first failure after the last count."
    (cl-remove-if-not (lambda (file) (equal path (zettel-workspace-log-repeats--file-path file)))
                      (zettel-workspace-log-repeats--all-files))))
 
-(defun zettel-workspace-log-repeats--flush-regardless (files)
-  "Write every count of FILES, for a caller no failure of a log may stop.
-One that cannot be written has been said on the terminal by its writer."
-  (condition-case nil
-      (zettel-workspace-log-repeats--flush files)
-    (zettel-workspace-log-repeats-unwritten nil)))
-
 (defun zettel-workspace-log-repeats-flush-workspace (ws)
   "Write every count owed to WS's log, which WS is leaving."
-  (zettel-workspace-log-repeats--flush-regardless
-   (cl-remove-if-not (lambda (file) (and ws (equal ws (zettel-workspace-log-repeats--file-ws file))))
-                     (zettel-workspace-log-repeats--all-files))))
+  (zettel-workspace-log-repeats--regardless
+    (zettel-workspace-log-repeats--flush
+     (cl-remove-if-not (lambda (file) (and ws (equal ws (zettel-workspace-log-repeats--file-ws file))))
+                       (zettel-workspace-log-repeats--all-files)))))
 
 (defun zettel-workspace-log-repeats-flush-all ()
   "Write every count owed to any file: Emacs is exiting, or loading this anew."
-  (zettel-workspace-log-repeats--flush-regardless (zettel-workspace-log-repeats--all-files)))
+  (zettel-workspace-log-repeats--regardless
+    (zettel-workspace-log-repeats--flush (zettel-workspace-log-repeats--all-files))))
 
 (defun zettel-workspace-log-repeats-close ()
   "Write every count and count nothing more: Emacs is exiting.

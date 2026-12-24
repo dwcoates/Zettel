@@ -561,8 +561,8 @@ writing it.
 - A writer lets go of a record when its window ends, whether or not anything is
   logged after it, so a log that has gone quiet costs its process nothing. Emacs
   alone arms no timer for a record that never repeated: with no count owed, it
-  is let go of when a log is next written, and the table's bounds hold it until
-  then.
+  is let go of when its log is next written or when the next count comes due,
+  and the table's bounds hold it until then.
 - NO COUNT IS LOST BUT TO A KILL. A sink's open counts are written into its file
   before that file rolls or closes, so an orderly exit and a handover write them
   all. A writer whose sink fails, and ends its process over it, says every open
