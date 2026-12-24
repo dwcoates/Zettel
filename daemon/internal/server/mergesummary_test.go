@@ -28,7 +28,8 @@ func oneRepository(id string) *zettelv1.GetMergeQueueSummaryRequest_Repository {
 }
 
 func queueOf(id, name string) merge.SummaryFacts {
-	return merge.SummaryFacts{Status: merge.QueueStatus{Repository: wsm.Repository{ID: wsm.RepoID(id), Name: name}}}
+	return merge.SummaryFacts{Status: merge.QueueStatus{Repository: wsm.Repository{ID: wsm.RepoID(id), Name: name},
+		ContextOptimization: wsm.QueueContextOptimization{Compaction: true, ModelSwitch: true}}}
 }
 
 func TestGetMergeQueueSummaryAsksForTheScopedRepositoryOnly(t *testing.T) {

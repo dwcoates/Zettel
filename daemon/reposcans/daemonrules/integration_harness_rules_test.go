@@ -316,7 +316,7 @@ func TestStartDaemonAppliesHostNeutralSlackEnvAfterTheInheritedEnvironment(t *te
 
 func TestStartDaemonAppliesHostNeutralUserEnvEnvAfterTheInheritedEnvironment(t *testing.T) {
 	sourcescan.InPackage(t, integrationHarnessDir)
-	// The one call site must state the cleared env file after os.Environ() and
+	// The one call site must clear what Emacs states after os.Environ() and
 	// before ExtraEnv, so it beats the host's value and a test can still set one.
 	assertAppendedBetweenInheritedAndExtra(t, "HostNeutralUserEnvEnv")
 }

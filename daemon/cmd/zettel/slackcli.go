@@ -178,12 +178,8 @@ func slackStatus(c *cliCall, args []string) int {
 	// THE STATUS HAS NO REFUSAL (GetSlackStatusError is deliberately empty),
 	// so it is answered as the daemon's health is: printed, never described.
 	resp, err := c.client.GetSlackStatus(c.ctx, connect.NewRequest(&zettelv1.GetSlackStatusRequest{}))
-	if err != nil {
-		c.failed("the daemon failed the call: %v", err)
-		return exitFailure
-	}
-	if !c.print(resp.Msg) {
-		return exitFailure
+	if code := answerUnrefused(c, resp, err); code != exitSuccess || resp == nil {
+		return code
 	}
 	if resp.Msg.GetError() != nil {
 		c.failed("bug: the daemon refused the Slack status, which has no refusal")

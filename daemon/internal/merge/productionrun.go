@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"path/filepath"
 	"time"
 
 	"zettel/logging/logsite"
@@ -30,10 +29,10 @@ const opRunProduction = "daemon.merge.run_production"
 // BriefProductionRun tells the repository lead of an on-demand run.
 const BriefProductionRun = "production-run"
 
-// ProductionRunSitePath is where the site file of the run told at AT is
-// written, in the queue's logs directory DIR, pruned with its other logs.
-func ProductionRunSitePath(dir string, at time.Time) string {
-	return filepath.Join(dir, fmt.Sprintf("production_run-%d.log", at.Unix()))
+// ProductionRunSitePath is where the site file of REPO's run told at AT is
+// written (checkLogPath).
+func ProductionRunSitePath(dir string, repo wsm.RepoKey, at time.Time) string {
+	return checkLogPath(dir, "production_run", repo, at)
 }
 
 // RunProduction implements Orchestrator: the repository lead of the
@@ -79,7 +78,7 @@ func (o *orchestrator) productionRunBrief(ctx context.Context, q checkedQueue, a
 	if err != nil {
 		return "", err
 	}
-	path := ProductionRunSitePath(LogsDir(o.deps.StateDir), at)
+	path := ProductionRunSitePath(LogsDir(o.deps.StateDir), q.key, at)
 	if err := writeLog(path, RenderProductionSites(sites, wsm.ProductionCheck{Since: sites.From, Until: at})); err != nil {
 		return "", fmt.Errorf("merge: write the production run's site file: %w", err)
 	}

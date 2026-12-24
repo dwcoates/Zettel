@@ -24,7 +24,7 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file zettel/v1/merge_queue_status.proto.
  */
 export const file_zettel_v1_merge_queue_status: GenFile = /*@__PURE__*/
-  fileDesc("CiJ6ZXR0ZWwvdjEvbWVyZ2VfcXVldWVfc3RhdHVzLnByb3RvEgl6ZXR0ZWwudjEikgIKEE1lcmdlUXVldWVTdGF0dXMSLwoKcmVwb3NpdG9yeRgBIAEoCzIbLndvcmtzcGFjZS52MS5SZXBvc2l0b3J5UmVmEjMKB2FkdmFuY2UYAiABKAsyIi56ZXR0ZWwudjEuTWVyZ2VRdWV1ZVN0YXR1c0FkdmFuY2USMQoHZW50cmllcxgDIAMoCzIgLnpldHRlbC52MS5NZXJnZVF1ZXVlU3RhdHVzRW50cnkSNgoJb2ZmX3F1ZXVlGAQgAygLMiMuemV0dGVsLnYxLk1lcmdlUXVldWVTdGF0dXNPZmZRdWV1ZRItCgRzaXplGAUgASgLMh8uemV0dGVsLnYxLk1lcmdlUXVldWVTdGF0dXNTaXplInIKFE1lcmdlUXVldWVTdGF0dXNTaXplEhAKCGluX3F1ZXVlGAEgASgNEg8KB3J1bm5pbmcYAiABKA0SDwoHd2FpdGluZxgDIAEoDRITCgtvdXRfb2ZfbGluZRgEIAEoDRIRCglvZmZfcXVldWUYBSABKA0iwAEKGE1lcmdlUXVldWVTdGF0dXNPZmZRdWV1ZRItCgl3b3Jrc3BhY2UYASABKAsyGi53b3Jrc3BhY2UudjEuV29ya3NwYWNlUmVmEgwKBG5hbWUYAiABKAkSDgoGYnJhbmNoGAMgASgJEjcKBWNhdXNlGAUgASgLMiguemV0dGVsLnYxLk1lcmdlUXVldWVTdGF0dXNPZmZRdWV1ZUNhdXNlEhIKCmxlZnRfYXRfbXMYBiABKANKBAgEEAVSBGtpbmQihAYKHU1lcmdlUXVldWVTdGF0dXNPZmZRdWV1ZUNhdXNlEkIKB2V2aWN0ZWQYASABKAsyLy56ZXR0ZWwudjEuTWVyZ2VRdWV1ZVN0YXR1c09mZlF1ZXVlQ2F1c2VFdmljdGVkSAASRAoIZGVxdWV1ZWQYAiABKAsyMC56ZXR0ZWwudjEuTWVyZ2VRdWV1ZVN0YXR1c09mZlF1ZXVlQ2F1c2VEZXF1ZXVlZEgAEkAKBmZhaWxlZBgDIAEoCzIuLnpldHRlbC52MS5NZXJnZVF1ZXVlU3RhdHVzT2ZmUXVldWVDYXVzZUZhaWxlZEgAEk8KDnJlc3RhcnRfZmFpbGVkGAQgASgLMjUuemV0dGVsLnYxLk1lcmdlUXVldWVTdGF0dXNPZmZRdWV1ZUNhdXNlUmVzdGFydEZhaWxlZEgAElEKD2RhZW1vbl9zaHV0ZG93bhgFIAEoCzI2LnpldHRlbC52MS5NZXJnZVF1ZXVlU3RhdHVzT2ZmUXVldWVDYXVzZURhZW1vblNodXRkb3duSAASTQoNZmluaXNoX2ZhaWxlZBgHIAEoCzI0LnpldHRlbC52MS5NZXJnZVF1ZXVlU3RhdHVzT2ZmUXVldWVDYXVzZUZpbmlzaEZhaWxlZEgAElUKEmFoZWFkX2RpZF9ub3RfbGFuZBgIIAEoCzI3LnpldHRlbC52MS5NZXJnZVF1ZXVlU3RhdHVzT2ZmUXVldWVDYXVzZUFoZWFkRGlkTm90TGFuZEgAEl8KF2JhY2tsb2dnZWRfYXRfY29sZF9nYXRlGAkgASgLMjwuemV0dGVsLnYxLk1lcmdlUXVldWVTdGF0dXNPZmZRdWV1ZUNhdXNlQmFja2xvZ2dlZEF0Q29sZEdhdGVIABJBCgdnYXZlX3VwGAsgASgLMi4uemV0dGVsLnYxLk1lcmdlUXVldWVTdGF0dXNPZmZRdWV1ZUNhdXNlR2F2ZVVwSABCBwoFY2F1c2VKBAgGEAdKBAgKEAtSC3BpY2tfZmFpbGVkUgdhZG9wdGVkIiYKJE1lcmdlUXVldWVTdGF0dXNPZmZRdWV1ZUNhdXNlRXZpY3RlZCInCiVNZXJnZVF1ZXVlU3RhdHVzT2ZmUXVldWVDYXVzZURlcXVldWVkIiUKI01lcmdlUXVldWVTdGF0dXNPZmZRdWV1ZUNhdXNlRmFpbGVkIiwKKk1lcmdlUXVldWVTdGF0dXNPZmZRdWV1ZUNhdXNlUmVzdGFydEZhaWxlZCItCitNZXJnZVF1ZXVlU3RhdHVzT2ZmUXVldWVDYXVzZURhZW1vblNodXRkb3duIisKKU1lcmdlUXVldWVTdGF0dXNPZmZRdWV1ZUNhdXNlRmluaXNoRmFpbGVkIi4KLE1lcmdlUXVldWVTdGF0dXNPZmZRdWV1ZUNhdXNlQWhlYWREaWROb3RMYW5kIjMKMU1lcmdlUXVldWVTdGF0dXNPZmZRdWV1ZUNhdXNlQmFja2xvZ2dlZEF0Q29sZEdhdGUiJQojTWVyZ2VRdWV1ZVN0YXR1c09mZlF1ZXVlQ2F1c2VHYXZlVXAi5wEKF01lcmdlUXVldWVTdGF0dXNBZHZhbmNlEjwKB3J1bm5pbmcYASABKAsyKS56ZXR0ZWwudjEuTWVyZ2VRdWV1ZVN0YXR1c0FkdmFuY2VSdW5uaW5nSAASOgoGcGF1c2VkGAIgASgLMiguemV0dGVsLnYxLk1lcmdlUXVldWVTdGF0dXNBZHZhbmNlUGF1c2VkSAASSQoIY2hlY2tpbmcYAyABKAsyKi56ZXR0ZWwudjEuTWVyZ2VRdWV1ZVN0YXR1c0FkdmFuY2VDaGVja2luZ0gAUgltZWRpYXRpbmdCBwoFc3RhdGUiIAoeTWVyZ2VRdWV1ZVN0YXR1c0FkdmFuY2VSdW5uaW5nIh8KHU1lcmdlUXVldWVTdGF0dXNBZHZhbmNlUGF1c2VkIuoDCh9NZXJnZVF1ZXVlU3RhdHVzQWR2YW5jZUNoZWNraW5nEksKC3JvbGxpbmdfb3V0GAMgASgLMjQuemV0dGVsLnYxLk1lcmdlUXVldWVTdGF0dXNBZHZhbmNlQ2hlY2tpbmdSb2xsaW5nT3V0SAASSAoJYXNzZXNzaW5nGAQgASgLMjMuemV0dGVsLnYxLk1lcmdlUXVldWVTdGF0dXNBZHZhbmNlQ2hlY2tpbmdBc3Nlc3NpbmdIABJCCgZmaXhpbmcYBSABKAsyMC56ZXR0ZWwudjEuTWVyZ2VRdWV1ZVN0YXR1c0FkdmFuY2VDaGVja2luZ0ZpeGluZ0gAEkgKCWVzY2FsYXRlZBgHIAEoCzIzLnpldHRlbC52MS5NZXJnZVF1ZXVlU3RhdHVzQWR2YW5jZUNoZWNraW5nRXNjYWxhdGVkSAASHQoVcmVtZWRpYXRpb25zX2luX2Ffcm93GAYgASgNEkkKEG1lcmdlX3F1ZXVlX2xlYWQYCCABKAsyGi53b3Jrc3BhY2UudjEuV29ya3NwYWNlUmVmSAFSDmRlcGxveU1lZGlhdG9yiAEBQgcKBXN0YWdlQhMKEV9tZXJnZV9xdWV1ZV9sZWFkSgQIARACSgQIAhADUghtZWRpYXRvclIEbmFtZSI5CilNZXJnZVF1ZXVlU3RhdHVzQWR2YW5jZUNoZWNraW5nUm9sbGluZ091dEoECAEQAlIGaW50YWtlIjgKKE1lcmdlUXVldWVTdGF0dXNBZHZhbmNlQ2hlY2tpbmdBc3Nlc3NpbmdKBAgBEAJSBmludGFrZSI8CihNZXJnZVF1ZXVlU3RhdHVzQWR2YW5jZUNoZWNraW5nRXNjYWxhdGVkSgQIARACUgplc2NhbGF0aW9uIkgKJU1lcmdlUXVldWVTdGF0dXNBZHZhbmNlQ2hlY2tpbmdGaXhpbmdKBAgBEAJKBAgCEANSC3JlbWVkaWF0aW9uUgZpbnRha2UivwEKFU1lcmdlUXVldWVTdGF0dXNFbnRyeRItCgl3b3Jrc3BhY2UYASABKAsyGi53b3Jrc3BhY2UudjEuV29ya3NwYWNlUmVmEgwKBG5hbWUYAiABKAkSDgoGYnJhbmNoGAMgASgJEjQKBXN0YWdlGAUgASgLMiUuemV0dGVsLnYxLk1lcmdlUXVldWVTdGF0dXNFbnRyeVN0YWdlEhcKD3BsYWNlZF9hdF9mcm9udBgGIAEoCEoECAQQBVIEa2luZCKsAwoaTWVyZ2VRdWV1ZVN0YXR1c0VudHJ5U3RhZ2USPwoHd2FpdGluZxgBIAEoCzIsLnpldHRlbC52MS5NZXJnZVF1ZXVlU3RhdHVzRW50cnlTdGFnZVdhaXRpbmdIABI/CgdydW5uaW5nGAIgASgLMiwuemV0dGVsLnYxLk1lcmdlUXVldWVTdGF0dXNFbnRyeVN0YWdlUnVubmluZ0gAEkgKDGZpeGluZ190ZXN0cxgEIAEoCzIwLnpldHRlbC52MS5NZXJnZVF1ZXVlU3RhdHVzRW50cnlTdGFnZUZpeGluZ1Rlc3RzSAASVgoTcmVzb2x2aW5nX2NvbmZsaWN0cxgFIAEoCzI3LnpldHRlbC52MS5NZXJnZVF1ZXVlU3RhdHVzRW50cnlTdGFnZVJlc29sdmluZ0NvbmZsaWN0c0gAEk4KD2F3YWl0aW5nX3JlcGFpchgGIAEoCzIzLnpldHRlbC52MS5NZXJnZVF1ZXVlU3RhdHVzRW50cnlTdGFnZUF3YWl0aW5nUmVwYWlySABCBwoFc3RhZ2VKBAgDEARSC3JlbWVkaWF0aW5nIicKJU1lcmdlUXVldWVTdGF0dXNFbnRyeVN0YWdlRml4aW5nVGVzdHMiLgosTWVyZ2VRdWV1ZVN0YXR1c0VudHJ5U3RhZ2VSZXNvbHZpbmdDb25mbGljdHMigAEKKE1lcmdlUXVldWVTdGF0dXNFbnRyeVN0YWdlQXdhaXRpbmdSZXBhaXISRQoEc2xvdBgBIAEoCzI3LnpldHRlbC52MS5NZXJnZVF1ZXVlU3RhdHVzRW50cnlTdGFnZUF3YWl0aW5nUmVwYWlyU2xvdBINCgVwbGFjZRgCIAEoDSKbAQosTWVyZ2VRdWV1ZVN0YXR1c0VudHJ5U3RhZ2VBd2FpdGluZ1JlcGFpclNsb3QSSAoMZml4aW5nX3Rlc3RzGAEgASgLMjAuemV0dGVsLnYxLk1lcmdlUXVldWVTdGF0dXNFbnRyeVN0YWdlRml4aW5nVGVzdHNIAEIGCgRzbG90SgQIAhADUhNyZXNvbHZpbmdfY29uZmxpY3RzIiMKIU1lcmdlUXVldWVTdGF0dXNFbnRyeVN0YWdlV2FpdGluZyI9CiFNZXJnZVF1ZXVlU3RhdHVzRW50cnlTdGFnZVJ1bm5pbmcSGAoQc3RlcF9kZXNjcmlwdGlvbhgBIAEoCUIhWh96ZXR0ZWwvcHJvdG8vemV0dGVsL3YxO3pldHRlbHYxYgZwcm90bzM", [file_workspace_v1_workspace]);
+  fileDesc("CiJ6ZXR0ZWwvdjEvbWVyZ2VfcXVldWVfc3RhdHVzLnByb3RvEgl6ZXR0ZWwudjEi4AIKEE1lcmdlUXVldWVTdGF0dXMSLwoKcmVwb3NpdG9yeRgBIAEoCzIbLndvcmtzcGFjZS52MS5SZXBvc2l0b3J5UmVmEjMKB2FkdmFuY2UYAiABKAsyIi56ZXR0ZWwudjEuTWVyZ2VRdWV1ZVN0YXR1c0FkdmFuY2USMQoHZW50cmllcxgDIAMoCzIgLnpldHRlbC52MS5NZXJnZVF1ZXVlU3RhdHVzRW50cnkSNgoJb2ZmX3F1ZXVlGAQgAygLMiMuemV0dGVsLnYxLk1lcmdlUXVldWVTdGF0dXNPZmZRdWV1ZRItCgRzaXplGAUgASgLMh8uemV0dGVsLnYxLk1lcmdlUXVldWVTdGF0dXNTaXplEkwKFGNvbnRleHRfb3B0aW1pemF0aW9uGAYgASgLMi4uemV0dGVsLnYxLk1lcmdlUXVldWVTdGF0dXNDb250ZXh0T3B0aW1pemF0aW9uIk8KI01lcmdlUXVldWVTdGF0dXNDb250ZXh0T3B0aW1pemF0aW9uEhIKCmNvbXBhY3Rpb24YASABKAgSFAoMbW9kZWxfc3dpdGNoGAIgASgIInIKFE1lcmdlUXVldWVTdGF0dXNTaXplEhAKCGluX3F1ZXVlGAEgASgNEg8KB3J1bm5pbmcYAiABKA0SDwoHd2FpdGluZxgDIAEoDRITCgtvdXRfb2ZfbGluZRgEIAEoDRIRCglvZmZfcXVldWUYBSABKA0iwAEKGE1lcmdlUXVldWVTdGF0dXNPZmZRdWV1ZRItCgl3b3Jrc3BhY2UYASABKAsyGi53b3Jrc3BhY2UudjEuV29ya3NwYWNlUmVmEgwKBG5hbWUYAiABKAkSDgoGYnJhbmNoGAMgASgJEjcKBWNhdXNlGAUgASgLMiguemV0dGVsLnYxLk1lcmdlUXVldWVTdGF0dXNPZmZRdWV1ZUNhdXNlEhIKCmxlZnRfYXRfbXMYBiABKANKBAgEEAVSBGtpbmQihAYKHU1lcmdlUXVldWVTdGF0dXNPZmZRdWV1ZUNhdXNlEkIKB2V2aWN0ZWQYASABKAsyLy56ZXR0ZWwudjEuTWVyZ2VRdWV1ZVN0YXR1c09mZlF1ZXVlQ2F1c2VFdmljdGVkSAASRAoIZGVxdWV1ZWQYAiABKAsyMC56ZXR0ZWwudjEuTWVyZ2VRdWV1ZVN0YXR1c09mZlF1ZXVlQ2F1c2VEZXF1ZXVlZEgAEkAKBmZhaWxlZBgDIAEoCzIuLnpldHRlbC52MS5NZXJnZVF1ZXVlU3RhdHVzT2ZmUXVldWVDYXVzZUZhaWxlZEgAEk8KDnJlc3RhcnRfZmFpbGVkGAQgASgLMjUuemV0dGVsLnYxLk1lcmdlUXVldWVTdGF0dXNPZmZRdWV1ZUNhdXNlUmVzdGFydEZhaWxlZEgAElEKD2RhZW1vbl9zaHV0ZG93bhgFIAEoCzI2LnpldHRlbC52MS5NZXJnZVF1ZXVlU3RhdHVzT2ZmUXVldWVDYXVzZURhZW1vblNodXRkb3duSAASTQoNZmluaXNoX2ZhaWxlZBgHIAEoCzI0LnpldHRlbC52MS5NZXJnZVF1ZXVlU3RhdHVzT2ZmUXVldWVDYXVzZUZpbmlzaEZhaWxlZEgAElUKEmFoZWFkX2RpZF9ub3RfbGFuZBgIIAEoCzI3LnpldHRlbC52MS5NZXJnZVF1ZXVlU3RhdHVzT2ZmUXVldWVDYXVzZUFoZWFkRGlkTm90TGFuZEgAEl8KF2JhY2tsb2dnZWRfYXRfY29sZF9nYXRlGAkgASgLMjwuemV0dGVsLnYxLk1lcmdlUXVldWVTdGF0dXNPZmZRdWV1ZUNhdXNlQmFja2xvZ2dlZEF0Q29sZEdhdGVIABJBCgdnYXZlX3VwGAsgASgLMi4uemV0dGVsLnYxLk1lcmdlUXVldWVTdGF0dXNPZmZRdWV1ZUNhdXNlR2F2ZVVwSABCBwoFY2F1c2VKBAgGEAdKBAgKEAtSC3BpY2tfZmFpbGVkUgdhZG9wdGVkIiYKJE1lcmdlUXVldWVTdGF0dXNPZmZRdWV1ZUNhdXNlRXZpY3RlZCInCiVNZXJnZVF1ZXVlU3RhdHVzT2ZmUXVldWVDYXVzZURlcXVldWVkIiUKI01lcmdlUXVldWVTdGF0dXNPZmZRdWV1ZUNhdXNlRmFpbGVkIiwKKk1lcmdlUXVldWVTdGF0dXNPZmZRdWV1ZUNhdXNlUmVzdGFydEZhaWxlZCItCitNZXJnZVF1ZXVlU3RhdHVzT2ZmUXVldWVDYXVzZURhZW1vblNodXRkb3duIisKKU1lcmdlUXVldWVTdGF0dXNPZmZRdWV1ZUNhdXNlRmluaXNoRmFpbGVkIi4KLE1lcmdlUXVldWVTdGF0dXNPZmZRdWV1ZUNhdXNlQWhlYWREaWROb3RMYW5kIjMKMU1lcmdlUXVldWVTdGF0dXNPZmZRdWV1ZUNhdXNlQmFja2xvZ2dlZEF0Q29sZEdhdGUiJQojTWVyZ2VRdWV1ZVN0YXR1c09mZlF1ZXVlQ2F1c2VHYXZlVXAi5wEKF01lcmdlUXVldWVTdGF0dXNBZHZhbmNlEjwKB3J1bm5pbmcYASABKAsyKS56ZXR0ZWwudjEuTWVyZ2VRdWV1ZVN0YXR1c0FkdmFuY2VSdW5uaW5nSAASOgoGcGF1c2VkGAIgASgLMiguemV0dGVsLnYxLk1lcmdlUXVldWVTdGF0dXNBZHZhbmNlUGF1c2VkSAASSQoIY2hlY2tpbmcYAyABKAsyKi56ZXR0ZWwudjEuTWVyZ2VRdWV1ZVN0YXR1c0FkdmFuY2VDaGVja2luZ0gAUgltZWRpYXRpbmdCBwoFc3RhdGUiIAoeTWVyZ2VRdWV1ZVN0YXR1c0FkdmFuY2VSdW5uaW5nIh8KHU1lcmdlUXVldWVTdGF0dXNBZHZhbmNlUGF1c2VkIuoDCh9NZXJnZVF1ZXVlU3RhdHVzQWR2YW5jZUNoZWNraW5nEksKC3JvbGxpbmdfb3V0GAMgASgLMjQuemV0dGVsLnYxLk1lcmdlUXVldWVTdGF0dXNBZHZhbmNlQ2hlY2tpbmdSb2xsaW5nT3V0SAASSAoJYXNzZXNzaW5nGAQgASgLMjMuemV0dGVsLnYxLk1lcmdlUXVldWVTdGF0dXNBZHZhbmNlQ2hlY2tpbmdBc3Nlc3NpbmdIABJCCgZmaXhpbmcYBSABKAsyMC56ZXR0ZWwudjEuTWVyZ2VRdWV1ZVN0YXR1c0FkdmFuY2VDaGVja2luZ0ZpeGluZ0gAEkgKCWVzY2FsYXRlZBgHIAEoCzIzLnpldHRlbC52MS5NZXJnZVF1ZXVlU3RhdHVzQWR2YW5jZUNoZWNraW5nRXNjYWxhdGVkSAASHQoVcmVtZWRpYXRpb25zX2luX2Ffcm93GAYgASgNEkkKEG1lcmdlX3F1ZXVlX2xlYWQYCCABKAsyGi53b3Jrc3BhY2UudjEuV29ya3NwYWNlUmVmSAFSDmRlcGxveU1lZGlhdG9yiAEBQgcKBXN0YWdlQhMKEV9tZXJnZV9xdWV1ZV9sZWFkSgQIARACSgQIAhADUghtZWRpYXRvclIEbmFtZSI5CilNZXJnZVF1ZXVlU3RhdHVzQWR2YW5jZUNoZWNraW5nUm9sbGluZ091dEoECAEQAlIGaW50YWtlIjgKKE1lcmdlUXVldWVTdGF0dXNBZHZhbmNlQ2hlY2tpbmdBc3Nlc3NpbmdKBAgBEAJSBmludGFrZSI8CihNZXJnZVF1ZXVlU3RhdHVzQWR2YW5jZUNoZWNraW5nRXNjYWxhdGVkSgQIARACUgplc2NhbGF0aW9uIkgKJU1lcmdlUXVldWVTdGF0dXNBZHZhbmNlQ2hlY2tpbmdGaXhpbmdKBAgBEAJKBAgCEANSC3JlbWVkaWF0aW9uUgZpbnRha2UivwEKFU1lcmdlUXVldWVTdGF0dXNFbnRyeRItCgl3b3Jrc3BhY2UYASABKAsyGi53b3Jrc3BhY2UudjEuV29ya3NwYWNlUmVmEgwKBG5hbWUYAiABKAkSDgoGYnJhbmNoGAMgASgJEjQKBXN0YWdlGAUgASgLMiUuemV0dGVsLnYxLk1lcmdlUXVldWVTdGF0dXNFbnRyeVN0YWdlEhcKD3BsYWNlZF9hdF9mcm9udBgGIAEoCEoECAQQBVIEa2luZCKsAwoaTWVyZ2VRdWV1ZVN0YXR1c0VudHJ5U3RhZ2USPwoHd2FpdGluZxgBIAEoCzIsLnpldHRlbC52MS5NZXJnZVF1ZXVlU3RhdHVzRW50cnlTdGFnZVdhaXRpbmdIABI/CgdydW5uaW5nGAIgASgLMiwuemV0dGVsLnYxLk1lcmdlUXVldWVTdGF0dXNFbnRyeVN0YWdlUnVubmluZ0gAEkgKDGZpeGluZ190ZXN0cxgEIAEoCzIwLnpldHRlbC52MS5NZXJnZVF1ZXVlU3RhdHVzRW50cnlTdGFnZUZpeGluZ1Rlc3RzSAASVgoTcmVzb2x2aW5nX2NvbmZsaWN0cxgFIAEoCzI3LnpldHRlbC52MS5NZXJnZVF1ZXVlU3RhdHVzRW50cnlTdGFnZVJlc29sdmluZ0NvbmZsaWN0c0gAEk4KD2F3YWl0aW5nX3JlcGFpchgGIAEoCzIzLnpldHRlbC52MS5NZXJnZVF1ZXVlU3RhdHVzRW50cnlTdGFnZUF3YWl0aW5nUmVwYWlySABCBwoFc3RhZ2VKBAgDEARSC3JlbWVkaWF0aW5nIicKJU1lcmdlUXVldWVTdGF0dXNFbnRyeVN0YWdlRml4aW5nVGVzdHMiLgosTWVyZ2VRdWV1ZVN0YXR1c0VudHJ5U3RhZ2VSZXNvbHZpbmdDb25mbGljdHMigAEKKE1lcmdlUXVldWVTdGF0dXNFbnRyeVN0YWdlQXdhaXRpbmdSZXBhaXISRQoEc2xvdBgBIAEoCzI3LnpldHRlbC52MS5NZXJnZVF1ZXVlU3RhdHVzRW50cnlTdGFnZUF3YWl0aW5nUmVwYWlyU2xvdBINCgVwbGFjZRgCIAEoDSKbAQosTWVyZ2VRdWV1ZVN0YXR1c0VudHJ5U3RhZ2VBd2FpdGluZ1JlcGFpclNsb3QSSAoMZml4aW5nX3Rlc3RzGAEgASgLMjAuemV0dGVsLnYxLk1lcmdlUXVldWVTdGF0dXNFbnRyeVN0YWdlRml4aW5nVGVzdHNIAEIGCgRzbG90SgQIAhADUhNyZXNvbHZpbmdfY29uZmxpY3RzIiMKIU1lcmdlUXVldWVTdGF0dXNFbnRyeVN0YWdlV2FpdGluZyI9CiFNZXJnZVF1ZXVlU3RhdHVzRW50cnlTdGFnZVJ1bm5pbmcSGAoQc3RlcF9kZXNjcmlwdGlvbhgBIAEoCUIhWh96ZXR0ZWwvcHJvdG8vemV0dGVsL3YxO3pldHRlbHYxYgZwcm90bzM", [file_workspace_v1_workspace]);
 
 /**
  * One repository's merge queue. A queue has THREE ACTIVE SLOTS, each held by
@@ -85,6 +85,15 @@ export type MergeQueueStatus = Message<"zettel.v1.MergeQueueStatus"> & {
    * @generated from field: zettel.v1.MergeQueueStatusSize size = 5;
    */
   size?: MergeQueueStatusSize | undefined;
+
+  /**
+   * What the queue does to the context of a workspace entering it
+   * (UpdateMergeQueueRequest.context_optimization). Always set. (Added
+   * 2026-12-23.)
+   *
+   * @generated from field: zettel.v1.MergeQueueStatusContextOptimization context_optimization = 6;
+   */
+  contextOptimization?: MergeQueueStatusContextOptimization | undefined;
 };
 
 /**
@@ -93,6 +102,38 @@ export type MergeQueueStatus = Message<"zettel.v1.MergeQueueStatus"> & {
  */
 export const MergeQueueStatusSchema: GenMessage<MergeQueueStatus> = /*@__PURE__*/
   messageDesc(file_zettel_v1_merge_queue_status, 0);
+
+/**
+ * WHAT A QUEUE DOES TO THE CONTEXT OF A WORKSPACE ENTERING IT, each half on
+ * unless the repository turned it off. (Added 2026-12-23.)
+ *
+ * @generated from message zettel.v1.MergeQueueStatusContextOptimization
+ */
+export type MergeQueueStatusContextOptimization = Message<"zettel.v1.MergeQueueStatusContextOptimization"> & {
+  /**
+   * The workspace's conversation is compacted before its merge goes in line,
+   * and again before a test repair's own model reads it.
+   *
+   * @generated from field: bool compaction = 1;
+   */
+  compaction: boolean;
+
+  /**
+   * The workspace's session is switched to the queue's model before its merge
+   * goes in line, to the repair's model for a test repair, and back to its own
+   * when the merge ends without landing. False: it keeps its own throughout.
+   *
+   * @generated from field: bool model_switch = 2;
+   */
+  modelSwitch: boolean;
+};
+
+/**
+ * Describes the message zettel.v1.MergeQueueStatusContextOptimization.
+ * Use `create(MergeQueueStatusContextOptimizationSchema)` to create a new message.
+ */
+export const MergeQueueStatusContextOptimizationSchema: GenMessage<MergeQueueStatusContextOptimization> = /*@__PURE__*/
+  messageDesc(file_zettel_v1_merge_queue_status, 1);
 
 /**
  * THE QUEUE'S SIZE NOW. `running`, `waiting` and `out_of_line` partition
@@ -146,7 +187,7 @@ export type MergeQueueStatusSize = Message<"zettel.v1.MergeQueueStatusSize"> & {
  * Use `create(MergeQueueStatusSizeSchema)` to create a new message.
  */
 export const MergeQueueStatusSizeSchema: GenMessage<MergeQueueStatusSize> = /*@__PURE__*/
-  messageDesc(file_zettel_v1_merge_queue_status, 1);
+  messageDesc(file_zettel_v1_merge_queue_status, 2);
 
 /**
  * ONE MERGE OFF ITS QUEUE: it left without landing, and its request -- its
@@ -200,7 +241,7 @@ export type MergeQueueStatusOffQueue = Message<"zettel.v1.MergeQueueStatusOffQue
  * Use `create(MergeQueueStatusOffQueueSchema)` to create a new message.
  */
 export const MergeQueueStatusOffQueueSchema: GenMessage<MergeQueueStatusOffQueue> = /*@__PURE__*/
-  messageDesc(file_zettel_v1_merge_queue_status, 2);
+  messageDesc(file_zettel_v1_merge_queue_status, 3);
 
 /**
  * WHY A MERGE LEFT ITS QUEUE WITHOUT LANDING. THE ARM IS THE CAUSE. A set
@@ -295,7 +336,7 @@ export type MergeQueueStatusOffQueueCause = Message<"zettel.v1.MergeQueueStatusO
  * Use `create(MergeQueueStatusOffQueueCauseSchema)` to create a new message.
  */
 export const MergeQueueStatusOffQueueCauseSchema: GenMessage<MergeQueueStatusOffQueueCause> = /*@__PURE__*/
-  messageDesc(file_zettel_v1_merge_queue_status, 3);
+  messageDesc(file_zettel_v1_merge_queue_status, 4);
 
 /**
  * Evicted. No fields: the arm is the fact.
@@ -310,7 +351,7 @@ export type MergeQueueStatusOffQueueCauseEvicted = Message<"zettel.v1.MergeQueue
  * Use `create(MergeQueueStatusOffQueueCauseEvictedSchema)` to create a new message.
  */
 export const MergeQueueStatusOffQueueCauseEvictedSchema: GenMessage<MergeQueueStatusOffQueueCauseEvicted> = /*@__PURE__*/
-  messageDesc(file_zettel_v1_merge_queue_status, 4);
+  messageDesc(file_zettel_v1_merge_queue_status, 5);
 
 /**
  * Dequeued. No fields: the arm is the fact.
@@ -325,7 +366,7 @@ export type MergeQueueStatusOffQueueCauseDequeued = Message<"zettel.v1.MergeQueu
  * Use `create(MergeQueueStatusOffQueueCauseDequeuedSchema)` to create a new message.
  */
 export const MergeQueueStatusOffQueueCauseDequeuedSchema: GenMessage<MergeQueueStatusOffQueueCauseDequeued> = /*@__PURE__*/
-  messageDesc(file_zettel_v1_merge_queue_status, 5);
+  messageDesc(file_zettel_v1_merge_queue_status, 6);
 
 /**
  * Failed. No fields: the merge's bubble carries the failure's account.
@@ -340,7 +381,7 @@ export type MergeQueueStatusOffQueueCauseFailed = Message<"zettel.v1.MergeQueueS
  * Use `create(MergeQueueStatusOffQueueCauseFailedSchema)` to create a new message.
  */
 export const MergeQueueStatusOffQueueCauseFailedSchema: GenMessage<MergeQueueStatusOffQueueCauseFailed> = /*@__PURE__*/
-  messageDesc(file_zettel_v1_merge_queue_status, 6);
+  messageDesc(file_zettel_v1_merge_queue_status, 7);
 
 /**
  * Restart failed. No fields: the arm is the fact.
@@ -355,7 +396,7 @@ export type MergeQueueStatusOffQueueCauseRestartFailed = Message<"zettel.v1.Merg
  * Use `create(MergeQueueStatusOffQueueCauseRestartFailedSchema)` to create a new message.
  */
 export const MergeQueueStatusOffQueueCauseRestartFailedSchema: GenMessage<MergeQueueStatusOffQueueCauseRestartFailed> = /*@__PURE__*/
-  messageDesc(file_zettel_v1_merge_queue_status, 7);
+  messageDesc(file_zettel_v1_merge_queue_status, 8);
 
 /**
  * Daemon shutdown. No fields: the arm is the fact.
@@ -370,7 +411,7 @@ export type MergeQueueStatusOffQueueCauseDaemonShutdown = Message<"zettel.v1.Mer
  * Use `create(MergeQueueStatusOffQueueCauseDaemonShutdownSchema)` to create a new message.
  */
 export const MergeQueueStatusOffQueueCauseDaemonShutdownSchema: GenMessage<MergeQueueStatusOffQueueCauseDaemonShutdown> = /*@__PURE__*/
-  messageDesc(file_zettel_v1_merge_queue_status, 8);
+  messageDesc(file_zettel_v1_merge_queue_status, 9);
 
 /**
  * Finish failed. No fields: the merge's bubble carries the failure's account.
@@ -385,7 +426,7 @@ export type MergeQueueStatusOffQueueCauseFinishFailed = Message<"zettel.v1.Merge
  * Use `create(MergeQueueStatusOffQueueCauseFinishFailedSchema)` to create a new message.
  */
 export const MergeQueueStatusOffQueueCauseFinishFailedSchema: GenMessage<MergeQueueStatusOffQueueCauseFinishFailed> = /*@__PURE__*/
-  messageDesc(file_zettel_v1_merge_queue_status, 9);
+  messageDesc(file_zettel_v1_merge_queue_status, 10);
 
 /**
  * The merge ahead did not land. No fields: the arm is the fact.
@@ -400,7 +441,7 @@ export type MergeQueueStatusOffQueueCauseAheadDidNotLand = Message<"zettel.v1.Me
  * Use `create(MergeQueueStatusOffQueueCauseAheadDidNotLandSchema)` to create a new message.
  */
 export const MergeQueueStatusOffQueueCauseAheadDidNotLandSchema: GenMessage<MergeQueueStatusOffQueueCauseAheadDidNotLand> = /*@__PURE__*/
-  messageDesc(file_zettel_v1_merge_queue_status, 10);
+  messageDesc(file_zettel_v1_merge_queue_status, 11);
 
 /**
  * Backlogged at its cold gate. No fields: the arm is the fact.
@@ -415,7 +456,7 @@ export type MergeQueueStatusOffQueueCauseBackloggedAtColdGate = Message<"zettel.
  * Use `create(MergeQueueStatusOffQueueCauseBackloggedAtColdGateSchema)` to create a new message.
  */
 export const MergeQueueStatusOffQueueCauseBackloggedAtColdGateSchema: GenMessage<MergeQueueStatusOffQueueCauseBackloggedAtColdGate> = /*@__PURE__*/
-  messageDesc(file_zettel_v1_merge_queue_status, 11);
+  messageDesc(file_zettel_v1_merge_queue_status, 12);
 
 /**
  * Given up by its own agent. No fields: the arm is the fact, and the agent's
@@ -431,7 +472,7 @@ export type MergeQueueStatusOffQueueCauseGaveUp = Message<"zettel.v1.MergeQueueS
  * Use `create(MergeQueueStatusOffQueueCauseGaveUpSchema)` to create a new message.
  */
 export const MergeQueueStatusOffQueueCauseGaveUpSchema: GenMessage<MergeQueueStatusOffQueueCauseGaveUp> = /*@__PURE__*/
-  messageDesc(file_zettel_v1_merge_queue_status, 12);
+  messageDesc(file_zettel_v1_merge_queue_status, 13);
 
 /**
  * Whether a queue advances.
@@ -481,7 +522,7 @@ export type MergeQueueStatusAdvance = Message<"zettel.v1.MergeQueueStatusAdvance
  * Use `create(MergeQueueStatusAdvanceSchema)` to create a new message.
  */
 export const MergeQueueStatusAdvanceSchema: GenMessage<MergeQueueStatusAdvance> = /*@__PURE__*/
-  messageDesc(file_zettel_v1_merge_queue_status, 13);
+  messageDesc(file_zettel_v1_merge_queue_status, 14);
 
 /**
  * Advancing. No fields.
@@ -496,7 +537,7 @@ export type MergeQueueStatusAdvanceRunning = Message<"zettel.v1.MergeQueueStatus
  * Use `create(MergeQueueStatusAdvanceRunningSchema)` to create a new message.
  */
 export const MergeQueueStatusAdvanceRunningSchema: GenMessage<MergeQueueStatusAdvanceRunning> = /*@__PURE__*/
-  messageDesc(file_zettel_v1_merge_queue_status, 14);
+  messageDesc(file_zettel_v1_merge_queue_status, 15);
 
 /**
  * Paused. No fields.
@@ -511,7 +552,7 @@ export type MergeQueueStatusAdvancePaused = Message<"zettel.v1.MergeQueueStatusA
  * Use `create(MergeQueueStatusAdvancePausedSchema)` to create a new message.
  */
 export const MergeQueueStatusAdvancePausedSchema: GenMessage<MergeQueueStatusAdvancePaused> = /*@__PURE__*/
-  messageDesc(file_zettel_v1_merge_queue_status, 15);
+  messageDesc(file_zettel_v1_merge_queue_status, 16);
 
 /**
  * Held for a deploy check. Tags 1 (`mediator`) and 2 (`name`) named the
@@ -586,7 +627,7 @@ export type MergeQueueStatusAdvanceChecking = Message<"zettel.v1.MergeQueueStatu
  * Use `create(MergeQueueStatusAdvanceCheckingSchema)` to create a new message.
  */
 export const MergeQueueStatusAdvanceCheckingSchema: GenMessage<MergeQueueStatusAdvanceChecking> = /*@__PURE__*/
-  messageDesc(file_zettel_v1_merge_queue_status, 16);
+  messageDesc(file_zettel_v1_merge_queue_status, 17);
 
 /**
  * Rolling out: the deploy has not finished, so the lead is not told yet.
@@ -601,7 +642,7 @@ export type MergeQueueStatusAdvanceCheckingRollingOut = Message<"zettel.v1.Merge
  * Use `create(MergeQueueStatusAdvanceCheckingRollingOutSchema)` to create a new message.
  */
 export const MergeQueueStatusAdvanceCheckingRollingOutSchema: GenMessage<MergeQueueStatusAdvanceCheckingRollingOut> = /*@__PURE__*/
-  messageDesc(file_zettel_v1_merge_queue_status, 17);
+  messageDesc(file_zettel_v1_merge_queue_status, 18);
 
 /**
  * Assessing: the lead was told of the deploy and has not decided it.
@@ -616,7 +657,7 @@ export type MergeQueueStatusAdvanceCheckingAssessing = Message<"zettel.v1.MergeQ
  * Use `create(MergeQueueStatusAdvanceCheckingAssessingSchema)` to create a new message.
  */
 export const MergeQueueStatusAdvanceCheckingAssessingSchema: GenMessage<MergeQueueStatusAdvanceCheckingAssessing> = /*@__PURE__*/
-  messageDesc(file_zettel_v1_merge_queue_status, 18);
+  messageDesc(file_zettel_v1_merge_queue_status, 19);
 
 /**
  * Escalated: the lead put the deploy before the user, in sight and in
@@ -632,7 +673,7 @@ export type MergeQueueStatusAdvanceCheckingEscalated = Message<"zettel.v1.MergeQ
  * Use `create(MergeQueueStatusAdvanceCheckingEscalatedSchema)` to create a new message.
  */
 export const MergeQueueStatusAdvanceCheckingEscalatedSchema: GenMessage<MergeQueueStatusAdvanceCheckingEscalated> = /*@__PURE__*/
-  messageDesc(file_zettel_v1_merge_queue_status, 19);
+  messageDesc(file_zettel_v1_merge_queue_status, 20);
 
 /**
  * Fixing: the lead dispatched the deploy's problems to itself and is
@@ -648,7 +689,7 @@ export type MergeQueueStatusAdvanceCheckingFixing = Message<"zettel.v1.MergeQueu
  * Use `create(MergeQueueStatusAdvanceCheckingFixingSchema)` to create a new message.
  */
 export const MergeQueueStatusAdvanceCheckingFixingSchema: GenMessage<MergeQueueStatusAdvanceCheckingFixing> = /*@__PURE__*/
-  messageDesc(file_zettel_v1_merge_queue_status, 20);
+  messageDesc(file_zettel_v1_merge_queue_status, 21);
 
 /**
  * One merge in line.
@@ -698,7 +739,7 @@ export type MergeQueueStatusEntry = Message<"zettel.v1.MergeQueueStatusEntry"> &
  * Use `create(MergeQueueStatusEntrySchema)` to create a new message.
  */
 export const MergeQueueStatusEntrySchema: GenMessage<MergeQueueStatusEntry> = /*@__PURE__*/
-  messageDesc(file_zettel_v1_merge_queue_status, 21);
+  messageDesc(file_zettel_v1_merge_queue_status, 22);
 
 /**
  * Whether an entry runs or waits.
@@ -767,7 +808,7 @@ export type MergeQueueStatusEntryStage = Message<"zettel.v1.MergeQueueStatusEntr
  * Use `create(MergeQueueStatusEntryStageSchema)` to create a new message.
  */
 export const MergeQueueStatusEntryStageSchema: GenMessage<MergeQueueStatusEntryStage> = /*@__PURE__*/
-  messageDesc(file_zettel_v1_merge_queue_status, 22);
+  messageDesc(file_zettel_v1_merge_queue_status, 23);
 
 /**
  * Holding the fixing-tests slot. No fields: the arm is the fact.
@@ -782,7 +823,7 @@ export type MergeQueueStatusEntryStageFixingTests = Message<"zettel.v1.MergeQueu
  * Use `create(MergeQueueStatusEntryStageFixingTestsSchema)` to create a new message.
  */
 export const MergeQueueStatusEntryStageFixingTestsSchema: GenMessage<MergeQueueStatusEntryStageFixingTests> = /*@__PURE__*/
-  messageDesc(file_zettel_v1_merge_queue_status, 23);
+  messageDesc(file_zettel_v1_merge_queue_status, 24);
 
 /**
  * Holding the resolving-conflicts slot. No fields: the arm is the fact.
@@ -797,7 +838,7 @@ export type MergeQueueStatusEntryStageResolvingConflicts = Message<"zettel.v1.Me
  * Use `create(MergeQueueStatusEntryStageResolvingConflictsSchema)` to create a new message.
  */
 export const MergeQueueStatusEntryStageResolvingConflictsSchema: GenMessage<MergeQueueStatusEntryStageResolvingConflicts> = /*@__PURE__*/
-  messageDesc(file_zettel_v1_merge_queue_status, 24);
+  messageDesc(file_zettel_v1_merge_queue_status, 25);
 
 /**
  * Awaiting a repair slot, and where in its line for it.
@@ -826,7 +867,7 @@ export type MergeQueueStatusEntryStageAwaitingRepair = Message<"zettel.v1.MergeQ
  * Use `create(MergeQueueStatusEntryStageAwaitingRepairSchema)` to create a new message.
  */
 export const MergeQueueStatusEntryStageAwaitingRepairSchema: GenMessage<MergeQueueStatusEntryStageAwaitingRepair> = /*@__PURE__*/
-  messageDesc(file_zettel_v1_merge_queue_status, 25);
+  messageDesc(file_zettel_v1_merge_queue_status, 26);
 
 /**
  * WHICH REPAIR SLOT A MERGE AWAITS. THE ARM IS THE SLOT.
@@ -857,7 +898,7 @@ export type MergeQueueStatusEntryStageAwaitingRepairSlot = Message<"zettel.v1.Me
  * Use `create(MergeQueueStatusEntryStageAwaitingRepairSlotSchema)` to create a new message.
  */
 export const MergeQueueStatusEntryStageAwaitingRepairSlotSchema: GenMessage<MergeQueueStatusEntryStageAwaitingRepairSlot> = /*@__PURE__*/
-  messageDesc(file_zettel_v1_merge_queue_status, 26);
+  messageDesc(file_zettel_v1_merge_queue_status, 27);
 
 /**
  * Waiting. No fields.
@@ -872,7 +913,7 @@ export type MergeQueueStatusEntryStageWaiting = Message<"zettel.v1.MergeQueueSta
  * Use `create(MergeQueueStatusEntryStageWaitingSchema)` to create a new message.
  */
 export const MergeQueueStatusEntryStageWaitingSchema: GenMessage<MergeQueueStatusEntryStageWaiting> = /*@__PURE__*/
-  messageDesc(file_zettel_v1_merge_queue_status, 27);
+  messageDesc(file_zettel_v1_merge_queue_status, 28);
 
 /**
  * Running, at a step.
@@ -896,5 +937,5 @@ export type MergeQueueStatusEntryStageRunning = Message<"zettel.v1.MergeQueueSta
  * Use `create(MergeQueueStatusEntryStageRunningSchema)` to create a new message.
  */
 export const MergeQueueStatusEntryStageRunningSchema: GenMessage<MergeQueueStatusEntryStageRunning> = /*@__PURE__*/
-  messageDesc(file_zettel_v1_merge_queue_status, 28);
+  messageDesc(file_zettel_v1_merge_queue_status, 29);
 

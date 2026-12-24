@@ -268,7 +268,7 @@ func (o *orchestrator) Requeue(ctx context.Context, req Requeue) (Requeued, erro
 	// and the requeue answers the failure, so the request never stands
 	// requested with nothing waiting on it.
 	if rec.Cause == causeEnqueueFailed {
-		failure, err := o.compactForQueue(ctx, ws)
+		failure, err := o.compactForQueue(ctx, ws, repo)
 		if err == nil && failure != "" {
 			err = errors.New(failure)
 		}

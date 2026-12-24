@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"strings"
 
+	"connectrpc.com/connect"
 	"google.golang.org/protobuf/encoding/protojson"
 
 	testrunv1 "zettel/proto/testrun/v1"
@@ -20,6 +21,7 @@ import (
 //
 //	zettel test run [-workspace WS] [-worktree DIR] SELECTION... [OPTIONS]
 //	zettel test run [-workspace WS] -rerun [OPTIONS]
+//	zettel test governor status | on|off -as-user
 //	zettel test redundancy go|vitest|report [-workspace WS] FLAGS...
 //
 // `run`'s selections are flags, each repeated as needed:
@@ -73,6 +75,10 @@ import (
 // exitTestsFailed when one ran and failed, and exitRefused when the daemon or
 // the runner refused it.
 //
+// `governor` prints whether the test CPU governor holds the host's test runs
+// back, or turns it on or off for every run on the host, one under way
+// included, until it is changed again. Only the user switches it: -as-user.
+//
 // `redundancy` takes `testrun redundancy`'s own flags (
 // AGENTS.md, "Which tests are redundant") and prints the measurement's output
 // as it comes; it exits 0 when the measurement succeeded.
@@ -91,6 +97,46 @@ type testSelections struct {
 
 func (t testSelections) empty() bool {
 	return len(t.goSel)+len(t.vitest)+len(t.ert)+len(t.harness)+len(t.suites) == 0 && !t.every
+}
+
+// testGovernor says how the test CPU governor stands, or switches it.
+func testGovernor(c *cliCall, args []string) int {
+	fs, stateDir := c.flags()
+	asUser := fs.Bool("as-user", false, "the user asks, not the calling workspace")
+	positionals, ok := c.parse(fs, args)
+	if !ok {
+		return exitFailure
+	}
+	if len(positionals) != 1 {
+		return c.usageFailed("name one of status, on or off")
+	}
+	req := &zettelv1.UpdateTestGovernorRequest{}
+	switch positionals[0] {
+	case "status":
+		if !c.dial(*stateDir) {
+			return exitFailure
+		}
+		resp, err := c.client.GetTestGovernor(c.ctx, connect.NewRequest(&zettelv1.GetTestGovernorRequest{}))
+		return answerUnrefused(c, resp, err)
+	case "on":
+		req.Action = &zettelv1.UpdateTestGovernorRequest_On{On: &zettelv1.TestGovernorOn{}}
+	case "off":
+		req.Action = &zettelv1.UpdateTestGovernorRequest_Off{Off: &zettelv1.TestGovernorOff{}}
+	default:
+		return c.usageFailed("the governor is turned on or off, or its status read, not %q", positionals[0])
+	}
+	if !c.dial(*stateDir) {
+		return exitFailure
+	}
+	requester, ok := c.requester(*asUser)
+	if !ok {
+		return exitFailure
+	}
+	req.Requester = requester
+	resp, err := c.client.UpdateTestGovernor(c.ctx, connect.NewRequest(req))
+	return answerDescribed(c, resp, err, func(msg *zettelv1.UpdateTestGovernorResponse) (string, error) {
+		return describeTestGovernorRefusal(msg.GetError())
+	})
 }
 
 func testRun(c *cliCall, args []string) int {

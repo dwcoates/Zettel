@@ -102,7 +102,25 @@ func queueState(now time.Time, f merge.SummaryFacts) []string {
 	if h := f.DeployHold; h.Held {
 		lines = append(lines, fmt.Sprintf("Deploy hold: standing %s, %d %s skipped", ago(now, h.Since), h.Skipped, plural(h.Skipped, "deploy", "deploys")))
 	}
+	if words := contextWords(f.Status.ContextOptimization); words != "" {
+		lines = append(lines, "Context: "+words)
+	}
 	return lines
+}
+
+// contextWords says what a queue leaves off of the context optimization of a
+// workspace entering it, empty while it does both halves, every queue's
+// default.
+func contextWords(does wsm.QueueContextOptimization) string {
+	switch {
+	case does.Compaction && does.ModelSwitch:
+		return ""
+	case does.Compaction:
+		return "workspaces enter compacted, on their own model"
+	case does.ModelSwitch:
+		return "workspaces enter on Sonnet, not compacted"
+	}
+	return "workspaces enter as they are, neither compacted nor switched"
 }
 
 // pauser says who paused a queue, and why when the host did.

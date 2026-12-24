@@ -20,7 +20,8 @@ var now = time.Date(2026, 11, 27, 12, 0, 0, 0, time.UTC)
 
 // facts is a repository's queue with nothing in it.
 func facts() merge.SummaryFacts {
-	return merge.SummaryFacts{Status: merge.QueueStatus{Repository: wsm.Repository{ID: "repo-1", Name: "doom"}}}
+	return merge.SummaryFacts{Status: merge.QueueStatus{Repository: wsm.Repository{ID: "repo-1", Name: "doom"},
+		ContextOptimization: wsm.QueueContextOptimization{Compaction: true, ModelSwitch: true}}}
 }
 
 // input is one repository's summary of a 24h window.
@@ -650,5 +651,30 @@ func TestCauseWordsSaysAForcedFinishClosedTheWorkspace(t *testing.T) {
 	// Assert.
 	if got != "its workspace was closed over it" {
 		t.Fatalf("causeWords = %q", got)
+	}
+}
+
+func TestRenderWhatAQueueLeavesOffOfItsContextOptimization(t *testing.T) {
+	tests := []struct {
+		name string
+		does wsm.QueueContextOptimization
+		want string
+	}{
+		{name: "the model switch off", does: wsm.QueueContextOptimization{Compaction: true}, want: "Context: workspaces enter compacted, on their own model"},
+		{name: "the compaction off", does: wsm.QueueContextOptimization{ModelSwitch: true}, want: "Context: workspaces enter on Sonnet, not compacted"},
+		{name: "both off", want: "Context: workspaces enter as they are, neither compacted nor switched"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange
+			f := facts()
+			f.Status.ContextOptimization = tt.does
+
+			// Act
+			got := lines(t, Render(input(f)))
+
+			// Assert
+			has(t, got, tt.want)
+		})
 	}
 }

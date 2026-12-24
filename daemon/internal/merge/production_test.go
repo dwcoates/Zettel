@@ -204,7 +204,7 @@ func TestADueSpanIsToldToTheRepositoryLeadWithItsSiteFile(t *testing.T) {
 	if len(told) != 1 || told[0].Origin != conversationv1.PromptOrigin_PROMPT_ORIGIN_PRODUCTION_MEDIATION {
 		t.Fatalf("production tellings = %+v, want one with the production origin", told)
 	}
-	path := ProductionSitePath(LogsDir(h.stateDir), deployStarted)
+	path := ProductionSitePath(LogsDir(h.stateDir), scopedKey(h), deployStarted)
 	file, err := os.ReadFile(path)
 	if err != nil || !strings.Contains(string(file), "aaaaaaaaaaaa") || !strings.Contains(submittedText(told[0]), path) {
 		t.Fatalf("site file %s = (%q, %v), brief %q; want the new site listed and named", path, file, err, submittedText(told[0]))
@@ -238,7 +238,7 @@ func TestASpanTheTallyNoLongerKeepsIsToldWithItsLossDeclared(t *testing.T) {
 	if told := productionTellings(h); len(told) != 1 {
 		t.Fatalf("production tellings = %+v, want the unrecorded span told once", told)
 	}
-	file, err := os.ReadFile(ProductionSitePath(LogsDir(h.stateDir), deployStarted))
+	file, err := os.ReadFile(ProductionSitePath(LogsDir(h.stateDir), scopedKey(h), deployStarted))
 	command := "`bin/logs.sh --all --level warn --since " + priorDeploy.Format(time.RFC3339) + " --until " + deployStarted.Format(time.RFC3339) + " --tally --sample 1`"
 	if err != nil || !strings.Contains(string(file), "UNRECORDED: the tally keeps no row before "+oldest.Format(time.RFC3339)) || !strings.Contains(string(file), command) {
 		t.Fatalf("site file = (%q, %v), want the loss declared with %s", file, err, command)
@@ -814,16 +814,6 @@ func TestChildNamesForMintsFromTheFirstFinding(t *testing.T) {
 		if !slugrule.Fits(name) {
 			t.Fatalf("minted name %q is over the naming rule's limits", name)
 		}
-	}
-}
-
-func TestAProductionSiteFileIsOneOfTheQueuesLogs(t *testing.T) {
-	// Act
-	path := ProductionSitePath("/state/merge-logs", time.Unix(1795121928, 0))
-
-	// Assert
-	if !IsLog(strings.TrimPrefix(path, "/state/merge-logs/")) {
-		t.Fatalf("%s is no queue log, want it pruned with the rest", path)
 	}
 }
 

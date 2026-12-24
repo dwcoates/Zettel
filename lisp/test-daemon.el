@@ -527,27 +527,86 @@ a root the daemon has never heard of."
       ;; Assert
       (should (member "MULTI_REPO_ROOT=/roots/inherited" env)))))
 
-(ert-deftest zettel-workspace-test-daemon-environment-names-the-user-env-file ()
-  "The env file is named, so every later daemon takes the user's settings from it."
-  ;; Arrange
-  (let* ((file (make-temp-file "env"))
-         (zettel-workspace-env-file file))
-    (unwind-protect
-        ;; Act
-        (let ((env (zettel-workspace-daemon--environment)))
-          ;; Assert
-          (should (member (format "ZETTEL_USER_ENV_FILE=%s" (expand-file-name file)) env)))
-      (delete-file file))))
+(defmacro zettel-workspace-test-daemon--with-env-file (text &rest body)
+  "Run BODY in a state directory of its own, `file' an env file holding TEXT.
+`recorded' is a function answering the record's text, or nil without one."
+  (declare (indent 1))
+  `(let* ((dir (file-name-as-directory (make-temp-file "env-file" t)))
+          (file (expand-file-name "the-env" dir))
+          (zettel-workspace-env-file file)
+          (recorded (lambda ()
+                      (let ((record (expand-file-name "env-file" dir)))
+                        (and (file-exists-p record)
+                             (with-temp-buffer
+                               (insert-file-contents record)
+                               (buffer-string)))))))
+     (unwind-protect
+         (cl-letf (((symbol-function 'zettel-workspace--global-state-dir) (lambda () dir)))
+           (when ,text (with-temp-file file (insert ,text)))
+           ,@body)
+       (delete-directory dir t))))
 
-(ert-deftest zettel-workspace-test-daemon-environment-names-no-env-file-when-there-is-none ()
-  "With no readable env file, nothing is named and successors inherit."
+(ert-deftest zettel-workspace-test-daemon-records-the-env-file ()
+  "The env file is recorded, so every later daemon takes the user's settings from it."
+  (zettel-workspace-test-daemon--with-env-file "()"
+    ;; Act
+    (zettel-workspace-daemon-record-env-file)
+    ;; Assert
+    (should (equal (funcall recorded) (concat file "\n")))))
+
+(ert-deftest zettel-workspace-test-daemon-records-the-env-file-in-place-of-another ()
+  "An Emacs on another configuration replaces the record the last one left."
+  (zettel-workspace-test-daemon--with-env-file "()"
+    ;; Arrange
+    (with-temp-file (expand-file-name "env-file" dir) (insert "/retired/env\n"))
+    ;; Act
+    (zettel-workspace-daemon-record-env-file)
+    ;; Assert
+    (should (equal (funcall recorded) (concat file "\n")))))
+
+(ert-deftest zettel-workspace-test-daemon-records-no-env-file-when-there-is-none ()
+  "With no readable env file the record goes, and successors inherit."
+  (zettel-workspace-test-daemon--with-env-file nil
+    ;; Arrange
+    (with-temp-file (expand-file-name "env-file" dir) (insert "/retired/env\n"))
+    ;; Act
+    (zettel-workspace-daemon-record-env-file)
+    ;; Assert
+    (should-not (funcall recorded))))
+
+(ert-deftest zettel-workspace-test-daemon-env-file-record-failure-is-logged ()
+  "A record that cannot be written is an ERROR, and signals nothing into the link."
+  (zettel-workspace-test-daemon--with-env-file "()"
+    ;; Arrange
+    (let (errors)
+      (cl-letf (((symbol-function 'zettel-workspace--write-file-atomically)
+                 (lambda (&rest _) (error "Disk full")))
+                ((symbol-function 'zettel-workspace--emit-error)
+                 (lambda (_ws fmt &rest args) (push (format "%s %S" fmt args) errors))))
+        ;; Act
+        (zettel-workspace-daemon-record-env-file))
+      ;; Assert
+      (should (= (length errors) 1))
+      (should (string-match-p "elisp\\.daemon\\.env-file-record-failed.*Disk full" (car errors))))))
+
+(ert-deftest zettel-workspace-test-daemon-records-the-env-file-at-every-link ()
+  "A link that stands and one a handover promotes both record it."
+  (dolist (hook '(zettel-workspace-link-up-functions zettel-workspace-link-promote-functions))
+    (should (memq #'zettel-workspace-daemon-record-env-file (default-value hook)))))
+
+(ert-deftest zettel-workspace-test-daemon-environment-drops-this-emacss-configuration ()
+  "What names this Emacs's own configuration never reaches a daemon."
   ;; Arrange
-  (let ((zettel-workspace-env-file "/no/such/env")
-        (process-environment (cons "ZETTEL_USER_ENV_FILE=/stale" process-environment)))
+  (let* ((zettel-workspace-daemon-editor-env-names '("MY_CONFIG" "MY_CACHE"))
+         (process-environment
+         (append '("MY_CONFIG=/mine/" "MY_CACHE=/mine/" "MY_CONFIG_NOTE=kept")
+                 process-environment)))
     ;; Act
     (let ((env (zettel-workspace-daemon--environment)))
       ;; Assert
-      (should-not (seq-find (lambda (e) (string-prefix-p "ZETTEL_USER_ENV_FILE=" e)) env)))))
+      (dolist (name zettel-workspace-daemon-editor-env-names)
+        (should-not (seq-find (apply-partially #'string-prefix-p (concat name "=")) env)))
+      (should (member "MY_CONFIG_NOTE=kept" env)))))
 
 (ert-deftest zettel-workspace-test-daemon-env-file-stands-in-the-state-directory ()
   "The env file is `env' in the state directory, never in the user's `config/'."

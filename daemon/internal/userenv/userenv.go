@@ -8,8 +8,17 @@
 // rollout spawns used to copy its predecessor's environment whole. So a
 // setting added to the shell profile after Emacs started (the persistent-wifi
 // hotspot, 2026-11-12) never reached any daemon until a bounce. Now every
-// successor takes each per-user setting fresh from the env file Emacs named
-// (EnvFile), so writing that file again and then a deploy delivers it.
+// successor takes each per-user setting fresh from the env file Emacs recorded
+// (Named), so writing that file again and then a deploy delivers it.
+//
+// THE ENV FILE IS RECORDED IN THE STATE ROOT, NEVER INHERITED. Emacs used to
+// name it in the first daemon's environment, which every successor copied, so
+// an Emacs moved to another configuration left every daemon reading the
+// abandoned one's file (2026-12-23). Emacs now writes the path to
+// stateroot.Layout.EnvFileRecord at every link.
+//
+// WHAT NAMES AN EMACS'S OWN CONFIGURATION IS NEVER PASSED ON (EditorNames): a
+// daemon outlives the Emacs that started it.
 //
 // THE SETTINGS ARE THE ONES THE INSTALLER DECLARES: every requirement of kind
 // `env` in Zettel's requirements.json (SettingNames), the one place the
@@ -20,16 +29,37 @@ package userenv
 import (
 	"fmt"
 	"os"
+	"path/filepath"
+	"slices"
 	"sort"
 	"strings"
 
 	"zettel/daemon/internal/reqmanifest"
 )
 
-// EnvFile names the env file Emacs states on the daemon's spawn, from
-// `zettel-workspace-env-file`. Unset, the daemon was not started by Emacs (a test, the
-// sandbox) and its successors inherit its environment unchanged.
-const EnvFile = "ZETTEL_USER_ENV_FILE"
+// EditorNames are the variables that say which configuration one Emacs runs.
+// Emacs drops them from the daemon it starts
+// (`zettel-workspace-daemon-editor-env-names`, the same list, which the Doom
+// adapter sets), and Successor from every later one.
+var EditorNames = []string{"DOOMDIR", "DOOMLOCALDIR", "DOOMPROFILE", "DOOMPROFILELOADFILE", "EMACSDIR"}
+
+// Named answers the env file's path the record at path holds
+// (stateroot.Layout.EnvFileRecord), or "" where there is no record: no Emacs
+// with an env file ever used this state root (a test, the sandbox).
+func Named(record string) (string, error) {
+	data, err := os.ReadFile(record)
+	if os.IsNotExist(err) {
+		return "", nil
+	}
+	if err != nil {
+		return "", fmt.Errorf("userenv: read the record of Emacs's env file %s: %w", record, err)
+	}
+	path := strings.TrimSuffix(string(data), "\n")
+	if !filepath.IsAbs(path) {
+		return "", fmt.Errorf("userenv: the record of Emacs's env file %s holds %q, which is not an absolute path", record, path)
+	}
+	return path, nil
+}
 
 // EmacsStated names the variables Emacs states on the spawn itself,
 // comma-separated, which the env file never overrides.
@@ -165,26 +195,21 @@ func Refresh(environ, names []string, file map[string]string) []string {
 	return out
 }
 
-// Change is one setting a refresh moved, for the spawn's record.
+// Change is one variable Successor moved, for the spawn's record.
 type Change struct {
 	Name, Was, Now string
 }
 
 // Successor answers the environment a spawned daemon starts with: environ
-// refreshed from the env file EnvFile names, under the settings the manifest
-// at manifestPath declares, and the settings it changed. With no EnvFile in
-// environ it is environ unchanged. An env file or manifest that cannot be
+// without EditorNames, refreshed from the env file at path (Named), under the
+// settings the manifest at manifestPath declares, and what it changed. With no
+// path the settings stay environ's. An env file or manifest that cannot be
 // read is the caller's failure: a successor that would silently keep stale
 // settings is the defect this package exists to end.
-func Successor(environ []string, manifestPath string) ([]string, []Change, error) {
-	path := ""
-	for _, kv := range environ {
-		if v, ok := strings.CutPrefix(kv, EnvFile+"="); ok {
-			path = v
-		}
-	}
+func Successor(environ []string, path, manifestPath string) ([]string, []Change, error) {
+	kept := withoutEditorNames(environ)
 	if path == "" {
-		return environ, nil, nil
+		return kept, changes(environ, kept, EditorNames), nil
 	}
 	names, err := SettingNames(manifestPath)
 	if err != nil {
@@ -198,8 +223,18 @@ func Successor(environ []string, manifestPath string) ([]string, []Change, error
 	if err != nil {
 		return nil, nil, fmt.Errorf("userenv: %s: %w", path, err)
 	}
-	out := Refresh(environ, names, file)
-	return out, changes(environ, out, names), nil
+	out := Refresh(kept, names, file)
+	return out, changes(environ, out, append(slices.Clone(EditorNames), names...)), nil
+}
+
+func withoutEditorNames(environ []string) []string {
+	out := make([]string, 0, len(environ))
+	for _, kv := range environ {
+		if name, _, _ := strings.Cut(kv, "="); !slices.Contains(EditorNames, name) {
+			out = append(out, kv)
+		}
+	}
+	return out
 }
 
 // changes lists each of names whose value differs between before and after.

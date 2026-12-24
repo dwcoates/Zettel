@@ -134,6 +134,7 @@ import (
 	"zettel/daemon/internal/wsedges"
 	"zettel/daemon/internal/wsm"
 	"zettel/daemon/internal/wssummary"
+	"zettel/logging/testgovernor"
 	"zettel/logging/zettelhome"
 )
 
@@ -1577,7 +1578,7 @@ func buildGraph(ctx context.Context, p process) (*graph, error) {
 		StateDir:                p.Layout.Dir(),
 		IntentManifest:          p.Layout.IntentManifest(),
 		DB:                      p.DB,
-		Spawner:                 rollout.NewProcessSpawner(selfExe, p.Layout.Dir(), p.Opts.inherited, successorEnviron(paths.RequirementsManifest, log)),
+		Spawner:                 rollout.NewProcessSpawner(selfExe, p.Layout.Dir(), p.Opts.inherited, successorEnviron(p.Layout.EnvFileRecord(), paths.RequirementsManifest, log)),
 		Announcer:               pushes,
 		Pusher:                  pushes,
 		Participants:            pushes,
@@ -2335,6 +2336,7 @@ func buildGraph(ctx context.Context, p process) (*graph, error) {
 			KeepLives:            cacheKeeper,
 			NewsDigest:           digest,
 			Resources:            p.Resources,
+			TestGovernor:         testgovernor.For(paths.Zettel),
 			ResourcesHost:        resourcesclient.Host{Self: os.Getpid(), Emacs: p.Metrics, Pages: heldPages},
 			ClassifierPrompt:     classifierPrompt,
 			EditorInstances:      editors,
@@ -3204,20 +3206,27 @@ func requireManifest(path string, log dlog.Logger) error {
 }
 
 // successorEnviron answers a spawned daemon's environment: this process's,
-// every per-user setting refreshed from the env file Emacs named
-// (userenv.Successor), the settings the requirements manifest at manifest
-// (paths.RequirementsManifest) declares. Each setting it changes is recorded,
+// every per-user setting refreshed from the env file Emacs recorded at record
+// (userenv.Named, userenv.Successor), the settings the requirements manifest
+// at manifest (paths.RequirementsManifest) declares, and nothing that names an
+// Emacs's own configuration. Each variable it changes is recorded,
 // and a failure is recorded at ERROR before it fails the spawn.
-func successorEnviron(manifest string, log dlog.Logger) func() ([]string, error) {
+func successorEnviron(record, manifest string, log dlog.Logger) func() ([]string, error) {
 	return func() ([]string, error) {
-		env, changed, err := userenv.Successor(os.Environ(), manifest)
+		file, err := userenv.Named(record)
+		if err != nil {
+			log.Error(opSuccessorEnv, "could not read which env file Emacs uses; nothing is spawned",
+				dlog.Context{"record": record, "cause": err.Error()})
+			return nil, err
+		}
+		env, changed, err := userenv.Successor(os.Environ(), file, manifest)
 		if err != nil {
 			log.Error(opSuccessorEnv, "could not refresh the spawned daemon's per-user settings from the env file; nothing is spawned",
-				dlog.Context{"manifest": manifest, "env_file": os.Getenv(userenv.EnvFile), "cause": err.Error()})
+				dlog.Context{"manifest": manifest, "env_file": file, "cause": err.Error()})
 			return nil, err
 		}
 		for _, c := range changed {
-			log.Info(opSuccessorEnv, "a per-user setting changed since this daemon started; the spawned daemon takes the env file's value",
+			log.Info(opSuccessorEnv, "a variable differs from this daemon's in the spawned one: a per-user setting takes the env file's value, and what names an Emacs's own configuration is dropped",
 				dlog.Context{"name": c.Name, "was_set": c.Was != "", "now_set": c.Now != ""})
 		}
 		return env, nil

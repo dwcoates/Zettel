@@ -266,6 +266,9 @@ type Deps struct {
 	// Resources backs PruneStorage and ReapWorktrees: the Resource Manager
 	// service, which owns the storage sweep and the landed-worktree reaper.
 	Resources Resources
+	// TestGovernor backs GetTestGovernor and UpdateTestGovernor: the switch
+	// of the host's test CPU governor (testgovernor.Switch).
+	TestGovernor TestGovernor
 	// ResourcesHost is the host verb the daemon serves the Resource Manager
 	// alone (resourcesclient.Host), mounted beside the agent API.
 	ResourcesHost resourcemanagerv1connect.ResourceManagerHostHandler
@@ -767,6 +770,8 @@ func New(deps Deps) (Server, error) {
 		return nil, missing("the news digest")
 	case deps.Resources == nil:
 		return nil, missing("the Resource Manager")
+	case deps.TestGovernor == nil:
+		return nil, missing("the test CPU governor's switch")
 	case deps.ResourcesHost == nil:
 		return nil, missing("the Resource Manager's host verb")
 	case deps.ClassifierPrompt == nil:

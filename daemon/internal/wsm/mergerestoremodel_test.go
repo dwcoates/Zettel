@@ -111,3 +111,34 @@ func TestMergeRestoreModelRefusesAnUnknownWorkspace(t *testing.T) {
 		})
 	}
 }
+
+func TestMergeSwitchedModelFollowsTheHeldModel(t *testing.T) {
+	// Arrange
+	s, _ := testStore(t)
+	ws := testWorkspace(t, s)
+	before, errBefore := s.MergeSwitchedModel(context.Background(), ws.ID)
+
+	// Act
+	if err := s.HoldMergeRestoreModel(context.Background(), ws.ID, "opus"); err != nil {
+		t.Fatal(err)
+	}
+	after, errAfter := s.MergeSwitchedModel(context.Background(), ws.ID)
+
+	// Assert
+	if errBefore != nil || errAfter != nil || before || !after {
+		t.Fatalf("switched before the hold = %v (%v), after = %v (%v); want false, then true", before, errBefore, after, errAfter)
+	}
+}
+
+func TestMergeSwitchedModelRefusesAnUnknownWorkspace(t *testing.T) {
+	// Arrange
+	s, _ := testStore(t)
+
+	// Act
+	_, err := s.MergeSwitchedModel(context.Background(), "no-such")
+
+	// Assert
+	if !errors.Is(err, ErrNotFound) {
+		t.Fatalf("MergeSwitchedModel = %v, want not found", err)
+	}
+}

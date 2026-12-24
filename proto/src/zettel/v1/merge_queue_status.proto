@@ -49,6 +49,22 @@ message MergeQueueStatus {
   // `off_queue` above, so an agent asked how big the queue is reads numbers
   // rather than counting lists.
   MergeQueueStatusSize size = 5;
+  // What the queue does to the context of a workspace entering it
+  // (UpdateMergeQueueRequest.context_optimization). Always set. (Added
+  // 2026-12-23.)
+  MergeQueueStatusContextOptimization context_optimization = 6;
+}
+
+// WHAT A QUEUE DOES TO THE CONTEXT OF A WORKSPACE ENTERING IT, each half on
+// unless the repository turned it off. (Added 2026-12-23.)
+message MergeQueueStatusContextOptimization {
+  // The workspace's conversation is compacted before its merge goes in line,
+  // and again before a test repair's own model reads it.
+  bool compaction = 1;
+  // The workspace's session is switched to the queue's model before its merge
+  // goes in line, to the repair's model for a test repair, and back to its own
+  // when the merge ends without landing. False: it keeps its own throughout.
+  bool model_switch = 2;
 }
 
 // THE QUEUE'S SIZE NOW. `running`, `waiting` and `out_of_line` partition

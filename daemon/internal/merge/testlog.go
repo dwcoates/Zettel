@@ -2,6 +2,7 @@ package merge
 
 import (
 	"context"
+	"crypto/sha256"
 	"errors"
 	"fmt"
 	"os"
@@ -9,6 +10,8 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
+	"time"
+
 	"zettel/daemon/internal/dirpath"
 
 	"zettel/logging"
@@ -72,9 +75,19 @@ func LogsDir(stateDir string) string { return filepath.Join(stateDir, mergeLogsD
 // a creation or finish script hook's (LifecycleLogPath), a handover check's
 // (HandoverLogPath), a rule check's run
 // (kept on disk from before 2026-12-01, when an agent's merge ran its rule
-// suites before admission), a deploy check's digest (DigestPath), and a production check's
-// site file (ProductionSitePath).
-var logName = regexp.MustCompile(`^(?:[0-9a-f]+-(?:tests|pre_deploy|deploy|post_deploy)-[0-9]+|[0-9a-f]+-tests-[0-9]+-events|[0-9a-f]+-handover-[0-9a-f]+|release-[0-9]+|deploy_check-[0-9]+|production_check-[0-9]+|(?:queue_drained|creation|finish|rule_check)-[0-9]+-[0-9]+)\.log$`)
+// suites before admission), and a check's file (checkLogPath; the files named
+// before 2026-12-23 name no repository).
+var logName = regexp.MustCompile(`^(?:[0-9a-f]+-(?:tests|pre_deploy|deploy|post_deploy)-[0-9]+|[0-9a-f]+-tests-[0-9]+-events|[0-9a-f]+-handover-[0-9a-f]+|release-[0-9]+|(?:deploy_check|production_check|production_run)-(?:[0-9a-f]+-)?[0-9]+|(?:queue_drained|creation|finish|rule_check)-[0-9]+-[0-9]+)\.log$`)
+
+// checkLogPath is the file of a KIND of check on repository REPO at AT, in the
+// queue's logs directory DIR: one of the queue's logs (IsLog), so the
+// retention pass prunes it with the rest. IT NAMES THE REPOSITORY: two
+// repositories' checks at one second wrote one file, the later brief naming
+// the other's contents (2026-12-23).
+func checkLogPath(dir, kind string, repo wsm.RepoKey, at time.Time) string {
+	sum := sha256.Sum256([]byte(repo))
+	return filepath.Join(dir, fmt.Sprintf("%s-%x-%d.log", kind, sum[:4], at.Unix()))
+}
 
 // IsLog answers whether base names a log the queue writes.
 func IsLog(base string) bool { return logName.MatchString(base) }

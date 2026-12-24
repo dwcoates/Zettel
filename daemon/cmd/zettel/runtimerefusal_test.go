@@ -13,6 +13,7 @@ import (
 // with its cases.
 var runtimeRefusals = func() []describedRefusal {
 	hold := &zettelv1.UpdateDeployHoldError{}
+	governor := &zettelv1.UpdateTestGovernorError{}
 	rollout := &zettelv1.RollOutLandingError{}
 	prune := &zettelv1.PruneStorageError{}
 	reap := &zettelv1.ReapWorktreesError{}
@@ -29,6 +30,13 @@ var runtimeRefusals = func() []describedRefusal {
 			},
 			describe: func(e proto.Message) (string, error) {
 				return describeDeployHoldRefusal(e.(*zettelv1.UpdateDeployHoldError))
+			}},
+		{name: "test governor", empty: governor, oneof: "cause",
+			cases: []refusalCase{
+				{name: "user_only", err: armed(governor, "user_only", nil), want: "only the user switches the test CPU governor: pass -as-user only when the user asks for it"},
+			},
+			describe: func(e proto.Message) (string, error) {
+				return describeTestGovernorRefusal(e.(*zettelv1.UpdateTestGovernorError))
 			}},
 		{name: "roll out", empty: rollout, oneof: "cause",
 			cases: []refusalCase{

@@ -267,7 +267,7 @@ func TestTheIntakesBriefNamesADigestItWroteOfTheWindow(t *testing.T) {
 		t.Fatalf("intakeBrief = %v", err)
 	}
 	path := h.briefValues[len(h.briefValues)-1]["digest"]
-	if path != DigestPath(LogsDir(h.stateDir), deployStarted) {
+	if path != DigestPath(LogsDir(h.stateDir), scopedKey(h), deployStarted) {
 		t.Fatalf("the brief names digest %q, want the check's own", path)
 	}
 	written, readErr := os.ReadFile(path)
@@ -413,16 +413,36 @@ func TestACheckWindowIsItsLanding(t *testing.T) {
 	}
 }
 
-func TestACheckDigestIsOneOfTheQueuesLogs(t *testing.T) {
-	// Arrange
-	path := DigestPath("/state/merge-logs", time.Unix(1795121928, 0))
+func TestACheckFileIsItsRepositorysOwnAndOneOfTheQueuesLogs(t *testing.T) {
+	tests := []struct {
+		name string
+		path func(dir string, repo wsm.RepoKey, at time.Time) string
+		// before is the file's name before it named its repository, which the
+		// retention pass still prunes.
+		before string
+	}{
+		{name: "a deploy check's digest", path: DigestPath, before: "deploy_check-1795121928.log"},
+		{name: "a production check's site file", path: ProductionSitePath, before: "production_check-1795121928.log"},
+		{name: "a production run's site file", path: ProductionRunSitePath, before: "production_run-1795121928.log"},
+	}
+	seen := map[string]string{}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange
+			at := time.Unix(1795121928, 0)
 
-	// Act
-	isLog := IsLog(filepath.Base(path))
+			// Act
+			one, other := tt.path("/state/merge-logs", "/a/.git", at), tt.path("/state/merge-logs", "/b/.git", at)
 
-	// Assert: the retention pass prunes it with the queue's other logs.
-	if !isLog || filepath.Base(path) != "deploy_check-1795121928.log" {
-		t.Fatalf("the digest is %s (a queue log: %v), want deploy_check-1795121928.log pruned with the rest", path, isLog)
+			// Assert
+			if one == other || seen[one] != "" {
+				t.Fatalf("one second's files are %s and %s (also %q's), want each its own", one, other, seen[one])
+			}
+			seen[one] = tt.name
+			if filepath.Dir(one) != "/state/merge-logs" || !IsLog(filepath.Base(one)) || !IsLog(tt.before) {
+				t.Fatalf("%s or %s is no queue log, want both pruned with the rest", one, tt.before)
+			}
+		})
 	}
 }
 

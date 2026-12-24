@@ -49,6 +49,7 @@ and centering pads to the width as Doom's does."
          (doom-version "2.1.0")
          (after-load-alist nil)
          (zettel-startup-idle-hook nil)
+         (zettel-workspace-daemon-editor-env-names nil)
          (zettel-workspace-env-file zettel-workspace-env-file)
          (zettel-workspace-escape-function zettel-workspace-escape-function)
          (zettel-workspace-roster-update-functions nil)
@@ -77,6 +78,7 @@ and centering pads to the width as Doom's does."
   (zettel-doom-test--with-doom '(popup vterm doom-dashboard)
     (zettel-doom-test--load)
     (should (equal zettel-workspace-env-file "/doom/env"))
+    (should (member "DOOMDIR" zettel-workspace-daemon-editor-env-names))
     (should (eq zettel-workspace-escape-function 'doom/escape))
     (should (eq zettel-workspace-sibling-popup-side-function
                 '+popup-display-buffer-stacked-side-window-fn))

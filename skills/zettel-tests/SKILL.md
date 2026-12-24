@@ -205,6 +205,20 @@ limits). The mechanics are in `AGENTS.md`,
 "THE HOST'S TOTAL CPU IS CAPPED" and "A UNIT'S WIDTH MUST BE THE CORES IT
 USES"; read those for how it works, not restated here.
 
+The user may turn the governor off for every run on the host (owner ruling,
+2026-12-22), and `zettel test governor status` says how it stands:
+
+```text
+zettel test governor status          whether the governor is on or off
+zettel test governor off -as-user    no unit of any run waits for the CPU; the shared seats alone bound the runs, at one per two cores
+zettel test governor on -as-user     the limits above hold again
+```
+
+NEVER switch it either way unless the user asks for that switch in the
+moment: off is how the user wants the host, not a fault to repair. The switch
+lasts until the user changes it, and a run under way follows it within a
+second. While it is off, a plain `zettel test run` needs no `-ungoverned`.
+
 A new or changed test or suite must do the following so the governor can
 hold it:
 

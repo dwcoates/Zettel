@@ -248,6 +248,7 @@ var cliNouns = map[string]map[string]cliCommand{
 		"discard":            {usage: "discard MERGE|here", run: queueDiscard},
 		"pause":              {usage: "pause -repository here|DIR|all [-hard] [-to-land]", run: queuePause(true)},
 		"resume":             {usage: "resume -repository here|DIR|all", run: queuePause(false)},
+		"context":            {usage: "context on|off -repository here|DIR [-only compaction|model-switch]", run: queueContext},
 		"release-escalation": {usage: "release-escalation -repository here|DIR", run: queueReleaseEscalation},
 		"give-up":            {usage: "give-up -reason TEXT", run: queueGiveUp},
 		"already-landed":     {usage: "already-landed -reason TEXT", run: queueAlreadyLanded},
@@ -271,6 +272,7 @@ var cliNouns = map[string]map[string]cliCommand{
 	},
 	testNoun: {
 		"run":        {usage: "run [-workspace WS] [-worktree DIR] [-go DIR[=TestA,TestB/sub/path]]... [-vitest FILE[=FULL NAME]]... [-ert FILE[=test-a,test-b]]... [-harness SCRIPT[=group1,group2]]... [-suite NAME]... [-every-suite] [-coverage] [-record] [-remeasure] [-debug-info] [-runs N [-stop-at-first-failure]] [-no-reuse|-ungoverned|-cpu-load N -as-user]", run: testRun},
+		"governor":   {usage: "governor status | on|off -as-user (the CPU governor of every test run on the host)", run: testGovernor},
 		"redundancy": {usage: "redundancy go|vitest|report [-workspace WS] FLAGS (testrun redundancy's own flags)", run: testRedundancy},
 	},
 	logsNoun: {
@@ -638,6 +640,27 @@ func (c *cliCall) arrangedRepositoryOf(ref *workspacev1.WorkspaceRef) (*zettelv1
 // describer of its rpc's error, so no refusal is ever said without its reason.
 func answerDescribed[Res any](c *cliCall, resp *connect.Response[Res], err error, why func(*Res) (string, error)) int {
 	return answerShown(c, resp, err, why, c.print)
+}
+
+// answerUnrefused prints the answer of a verb whose request has no refusal,
+// so nothing of it is ever described: its call either fails or answers.
+func answerUnrefused[Res any](c *cliCall, resp *connect.Response[Res], err error) int {
+	if errors.Is(err, errDryRun) {
+		return exitSuccess
+	}
+	if err != nil {
+		c.failed("the daemon failed the call: %v", err)
+		return exitFailure
+	}
+	msg, ok := any(resp.Msg).(proto.Message)
+	if !ok {
+		c.failed("the answer is a %T, no message", resp.Msg)
+		return exitFailure
+	}
+	if !c.print(msg) {
+		return exitFailure
+	}
+	return exitSuccess
 }
 
 // answerShown is answerDescribed with SHOW printing a successful answer,
@@ -3014,6 +3037,45 @@ func queuePause(pause bool) func(c *cliCall, args []string) int {
 	}
 }
 
+// queueContext turns what one repository's queue does to the context of a
+// workspace entering it on or off: the compaction, the model switch, or both.
+func queueContext(c *cliCall, args []string) int {
+	fs, stateDir := c.flags()
+	repository := fs.String("repository", "", "here, or a main checkout; required")
+	only := fs.String("only", "", "the one half changed, compaction or model-switch; unset is both")
+	positionals, ok := c.parse(fs, args)
+	if !ok {
+		return exitFailure
+	}
+	if len(positionals) != 1 || (positionals[0] != "on" && positionals[0] != "off") {
+		return c.usageFailed("the command names on or off")
+	}
+	if *repository == "" || *repository == allRepositories {
+		return c.usageFailed("-repository names one repository, here or a main checkout: each queue has its own setting")
+	}
+	on := positionals[0] == "on"
+	change := &zettelv1.UpdateMergeQueueContextOptimization{}
+	switch *only {
+	case "":
+		change.Compaction, change.ModelSwitch = &on, &on
+	case "compaction":
+		change.Compaction = &on
+	case "model-switch":
+		change.ModelSwitch = &on
+	default:
+		return c.usageFailed("-only names compaction or model-switch, not %q", *only)
+	}
+	if !c.dial(*stateDir) {
+		return exitFailure
+	}
+	scope, ok := c.repository(*repository)
+	if !ok {
+		return exitFailure
+	}
+	change.Repository = scope
+	return c.updateMergeQueue("", &zettelv1.UpdateMergeQueueRequest{Action: &zettelv1.UpdateMergeQueueRequest_ContextOptimization{ContextOptimization: change}})
+}
+
 // queueReleaseEscalation releases the hold a repository's escalation puts on
 // its queue; the standing escalation workspace stays open.
 func queueReleaseEscalation(c *cliCall, args []string) int {
@@ -3477,15 +3539,5 @@ func runtimeHealth(c *cliCall, args []string) int {
 		return exitFailure
 	}
 	resp, err := c.client.DaemonHealth(c.ctx, connect.NewRequest(&zettelv1.DaemonHealthRequest{}))
-	if err != nil {
-		c.failed("the daemon failed the call: %v", err)
-		return exitFailure
-	}
-	text, err := protojson.MarshalOptions{Multiline: true}.Marshal(resp.Msg)
-	if err != nil {
-		c.failed("render the answer: %v", err)
-		return exitFailure
-	}
-	fmt.Fprintln(c.out, string(text))
-	return exitSuccess
+	return answerUnrefused(c, resp, err)
 }

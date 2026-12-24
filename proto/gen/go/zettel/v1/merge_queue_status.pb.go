@@ -65,9 +65,13 @@ type MergeQueueStatus struct {
 	// How many merges the queue holds now, counted from `entries` and
 	// `off_queue` above, so an agent asked how big the queue is reads numbers
 	// rather than counting lists.
-	Size          *MergeQueueStatusSize `protobuf:"bytes,5,opt,name=size,proto3" json:"size,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	Size *MergeQueueStatusSize `protobuf:"bytes,5,opt,name=size,proto3" json:"size,omitempty"`
+	// What the queue does to the context of a workspace entering it
+	// (UpdateMergeQueueRequest.context_optimization). Always set. (Added
+	// 2026-12-23.)
+	ContextOptimization *MergeQueueStatusContextOptimization `protobuf:"bytes,6,opt,name=context_optimization,json=contextOptimization,proto3" json:"context_optimization,omitempty"`
+	unknownFields       protoimpl.UnknownFields
+	sizeCache           protoimpl.SizeCache
 }
 
 func (x *MergeQueueStatus) Reset() {
@@ -135,6 +139,72 @@ func (x *MergeQueueStatus) GetSize() *MergeQueueStatusSize {
 	return nil
 }
 
+func (x *MergeQueueStatus) GetContextOptimization() *MergeQueueStatusContextOptimization {
+	if x != nil {
+		return x.ContextOptimization
+	}
+	return nil
+}
+
+// WHAT A QUEUE DOES TO THE CONTEXT OF A WORKSPACE ENTERING IT, each half on
+// unless the repository turned it off. (Added 2026-12-23.)
+type MergeQueueStatusContextOptimization struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// The workspace's conversation is compacted before its merge goes in line,
+	// and again before a test repair's own model reads it.
+	Compaction bool `protobuf:"varint,1,opt,name=compaction,proto3" json:"compaction,omitempty"`
+	// The workspace's session is switched to the queue's model before its merge
+	// goes in line, to the repair's model for a test repair, and back to its own
+	// when the merge ends without landing. False: it keeps its own throughout.
+	ModelSwitch   bool `protobuf:"varint,2,opt,name=model_switch,json=modelSwitch,proto3" json:"model_switch,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *MergeQueueStatusContextOptimization) Reset() {
+	*x = MergeQueueStatusContextOptimization{}
+	mi := &file_zettel_v1_merge_queue_status_proto_msgTypes[1]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *MergeQueueStatusContextOptimization) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*MergeQueueStatusContextOptimization) ProtoMessage() {}
+
+func (x *MergeQueueStatusContextOptimization) ProtoReflect() protoreflect.Message {
+	mi := &file_zettel_v1_merge_queue_status_proto_msgTypes[1]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use MergeQueueStatusContextOptimization.ProtoReflect.Descriptor instead.
+func (*MergeQueueStatusContextOptimization) Descriptor() ([]byte, []int) {
+	return file_zettel_v1_merge_queue_status_proto_rawDescGZIP(), []int{1}
+}
+
+func (x *MergeQueueStatusContextOptimization) GetCompaction() bool {
+	if x != nil {
+		return x.Compaction
+	}
+	return false
+}
+
+func (x *MergeQueueStatusContextOptimization) GetModelSwitch() bool {
+	if x != nil {
+		return x.ModelSwitch
+	}
+	return false
+}
+
 // THE QUEUE'S SIZE NOW. `running`, `waiting` and `out_of_line` partition
 // `entries` by stage, and `in_queue` is their sum; `off_queue` counts the
 // merges that left without landing and are in no line, so it is never part
@@ -159,7 +229,7 @@ type MergeQueueStatusSize struct {
 
 func (x *MergeQueueStatusSize) Reset() {
 	*x = MergeQueueStatusSize{}
-	mi := &file_zettel_v1_merge_queue_status_proto_msgTypes[1]
+	mi := &file_zettel_v1_merge_queue_status_proto_msgTypes[2]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -171,7 +241,7 @@ func (x *MergeQueueStatusSize) String() string {
 func (*MergeQueueStatusSize) ProtoMessage() {}
 
 func (x *MergeQueueStatusSize) ProtoReflect() protoreflect.Message {
-	mi := &file_zettel_v1_merge_queue_status_proto_msgTypes[1]
+	mi := &file_zettel_v1_merge_queue_status_proto_msgTypes[2]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -184,7 +254,7 @@ func (x *MergeQueueStatusSize) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use MergeQueueStatusSize.ProtoReflect.Descriptor instead.
 func (*MergeQueueStatusSize) Descriptor() ([]byte, []int) {
-	return file_zettel_v1_merge_queue_status_proto_rawDescGZIP(), []int{1}
+	return file_zettel_v1_merge_queue_status_proto_rawDescGZIP(), []int{2}
 }
 
 func (x *MergeQueueStatusSize) GetInQueue() uint32 {
@@ -246,7 +316,7 @@ type MergeQueueStatusOffQueue struct {
 
 func (x *MergeQueueStatusOffQueue) Reset() {
 	*x = MergeQueueStatusOffQueue{}
-	mi := &file_zettel_v1_merge_queue_status_proto_msgTypes[2]
+	mi := &file_zettel_v1_merge_queue_status_proto_msgTypes[3]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -258,7 +328,7 @@ func (x *MergeQueueStatusOffQueue) String() string {
 func (*MergeQueueStatusOffQueue) ProtoMessage() {}
 
 func (x *MergeQueueStatusOffQueue) ProtoReflect() protoreflect.Message {
-	mi := &file_zettel_v1_merge_queue_status_proto_msgTypes[2]
+	mi := &file_zettel_v1_merge_queue_status_proto_msgTypes[3]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -271,7 +341,7 @@ func (x *MergeQueueStatusOffQueue) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use MergeQueueStatusOffQueue.ProtoReflect.Descriptor instead.
 func (*MergeQueueStatusOffQueue) Descriptor() ([]byte, []int) {
-	return file_zettel_v1_merge_queue_status_proto_rawDescGZIP(), []int{2}
+	return file_zettel_v1_merge_queue_status_proto_rawDescGZIP(), []int{3}
 }
 
 func (x *MergeQueueStatusOffQueue) GetWorkspace() *v1.WorkspaceRef {
@@ -331,7 +401,7 @@ type MergeQueueStatusOffQueueCause struct {
 
 func (x *MergeQueueStatusOffQueueCause) Reset() {
 	*x = MergeQueueStatusOffQueueCause{}
-	mi := &file_zettel_v1_merge_queue_status_proto_msgTypes[3]
+	mi := &file_zettel_v1_merge_queue_status_proto_msgTypes[4]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -343,7 +413,7 @@ func (x *MergeQueueStatusOffQueueCause) String() string {
 func (*MergeQueueStatusOffQueueCause) ProtoMessage() {}
 
 func (x *MergeQueueStatusOffQueueCause) ProtoReflect() protoreflect.Message {
-	mi := &file_zettel_v1_merge_queue_status_proto_msgTypes[3]
+	mi := &file_zettel_v1_merge_queue_status_proto_msgTypes[4]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -356,7 +426,7 @@ func (x *MergeQueueStatusOffQueueCause) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use MergeQueueStatusOffQueueCause.ProtoReflect.Descriptor instead.
 func (*MergeQueueStatusOffQueueCause) Descriptor() ([]byte, []int) {
-	return file_zettel_v1_merge_queue_status_proto_rawDescGZIP(), []int{3}
+	return file_zettel_v1_merge_queue_status_proto_rawDescGZIP(), []int{4}
 }
 
 func (x *MergeQueueStatusOffQueueCause) GetCause() isMergeQueueStatusOffQueueCause_Cause {
@@ -526,7 +596,7 @@ type MergeQueueStatusOffQueueCauseEvicted struct {
 
 func (x *MergeQueueStatusOffQueueCauseEvicted) Reset() {
 	*x = MergeQueueStatusOffQueueCauseEvicted{}
-	mi := &file_zettel_v1_merge_queue_status_proto_msgTypes[4]
+	mi := &file_zettel_v1_merge_queue_status_proto_msgTypes[5]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -538,7 +608,7 @@ func (x *MergeQueueStatusOffQueueCauseEvicted) String() string {
 func (*MergeQueueStatusOffQueueCauseEvicted) ProtoMessage() {}
 
 func (x *MergeQueueStatusOffQueueCauseEvicted) ProtoReflect() protoreflect.Message {
-	mi := &file_zettel_v1_merge_queue_status_proto_msgTypes[4]
+	mi := &file_zettel_v1_merge_queue_status_proto_msgTypes[5]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -551,7 +621,7 @@ func (x *MergeQueueStatusOffQueueCauseEvicted) ProtoReflect() protoreflect.Messa
 
 // Deprecated: Use MergeQueueStatusOffQueueCauseEvicted.ProtoReflect.Descriptor instead.
 func (*MergeQueueStatusOffQueueCauseEvicted) Descriptor() ([]byte, []int) {
-	return file_zettel_v1_merge_queue_status_proto_rawDescGZIP(), []int{4}
+	return file_zettel_v1_merge_queue_status_proto_rawDescGZIP(), []int{5}
 }
 
 // Dequeued. No fields: the arm is the fact.
@@ -563,7 +633,7 @@ type MergeQueueStatusOffQueueCauseDequeued struct {
 
 func (x *MergeQueueStatusOffQueueCauseDequeued) Reset() {
 	*x = MergeQueueStatusOffQueueCauseDequeued{}
-	mi := &file_zettel_v1_merge_queue_status_proto_msgTypes[5]
+	mi := &file_zettel_v1_merge_queue_status_proto_msgTypes[6]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -575,7 +645,7 @@ func (x *MergeQueueStatusOffQueueCauseDequeued) String() string {
 func (*MergeQueueStatusOffQueueCauseDequeued) ProtoMessage() {}
 
 func (x *MergeQueueStatusOffQueueCauseDequeued) ProtoReflect() protoreflect.Message {
-	mi := &file_zettel_v1_merge_queue_status_proto_msgTypes[5]
+	mi := &file_zettel_v1_merge_queue_status_proto_msgTypes[6]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -588,7 +658,7 @@ func (x *MergeQueueStatusOffQueueCauseDequeued) ProtoReflect() protoreflect.Mess
 
 // Deprecated: Use MergeQueueStatusOffQueueCauseDequeued.ProtoReflect.Descriptor instead.
 func (*MergeQueueStatusOffQueueCauseDequeued) Descriptor() ([]byte, []int) {
-	return file_zettel_v1_merge_queue_status_proto_rawDescGZIP(), []int{5}
+	return file_zettel_v1_merge_queue_status_proto_rawDescGZIP(), []int{6}
 }
 
 // Failed. No fields: the merge's bubble carries the failure's account.
@@ -600,7 +670,7 @@ type MergeQueueStatusOffQueueCauseFailed struct {
 
 func (x *MergeQueueStatusOffQueueCauseFailed) Reset() {
 	*x = MergeQueueStatusOffQueueCauseFailed{}
-	mi := &file_zettel_v1_merge_queue_status_proto_msgTypes[6]
+	mi := &file_zettel_v1_merge_queue_status_proto_msgTypes[7]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -612,7 +682,7 @@ func (x *MergeQueueStatusOffQueueCauseFailed) String() string {
 func (*MergeQueueStatusOffQueueCauseFailed) ProtoMessage() {}
 
 func (x *MergeQueueStatusOffQueueCauseFailed) ProtoReflect() protoreflect.Message {
-	mi := &file_zettel_v1_merge_queue_status_proto_msgTypes[6]
+	mi := &file_zettel_v1_merge_queue_status_proto_msgTypes[7]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -625,7 +695,7 @@ func (x *MergeQueueStatusOffQueueCauseFailed) ProtoReflect() protoreflect.Messag
 
 // Deprecated: Use MergeQueueStatusOffQueueCauseFailed.ProtoReflect.Descriptor instead.
 func (*MergeQueueStatusOffQueueCauseFailed) Descriptor() ([]byte, []int) {
-	return file_zettel_v1_merge_queue_status_proto_rawDescGZIP(), []int{6}
+	return file_zettel_v1_merge_queue_status_proto_rawDescGZIP(), []int{7}
 }
 
 // Restart failed. No fields: the arm is the fact.
@@ -637,7 +707,7 @@ type MergeQueueStatusOffQueueCauseRestartFailed struct {
 
 func (x *MergeQueueStatusOffQueueCauseRestartFailed) Reset() {
 	*x = MergeQueueStatusOffQueueCauseRestartFailed{}
-	mi := &file_zettel_v1_merge_queue_status_proto_msgTypes[7]
+	mi := &file_zettel_v1_merge_queue_status_proto_msgTypes[8]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -649,7 +719,7 @@ func (x *MergeQueueStatusOffQueueCauseRestartFailed) String() string {
 func (*MergeQueueStatusOffQueueCauseRestartFailed) ProtoMessage() {}
 
 func (x *MergeQueueStatusOffQueueCauseRestartFailed) ProtoReflect() protoreflect.Message {
-	mi := &file_zettel_v1_merge_queue_status_proto_msgTypes[7]
+	mi := &file_zettel_v1_merge_queue_status_proto_msgTypes[8]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -662,7 +732,7 @@ func (x *MergeQueueStatusOffQueueCauseRestartFailed) ProtoReflect() protoreflect
 
 // Deprecated: Use MergeQueueStatusOffQueueCauseRestartFailed.ProtoReflect.Descriptor instead.
 func (*MergeQueueStatusOffQueueCauseRestartFailed) Descriptor() ([]byte, []int) {
-	return file_zettel_v1_merge_queue_status_proto_rawDescGZIP(), []int{7}
+	return file_zettel_v1_merge_queue_status_proto_rawDescGZIP(), []int{8}
 }
 
 // Daemon shutdown. No fields: the arm is the fact.
@@ -674,7 +744,7 @@ type MergeQueueStatusOffQueueCauseDaemonShutdown struct {
 
 func (x *MergeQueueStatusOffQueueCauseDaemonShutdown) Reset() {
 	*x = MergeQueueStatusOffQueueCauseDaemonShutdown{}
-	mi := &file_zettel_v1_merge_queue_status_proto_msgTypes[8]
+	mi := &file_zettel_v1_merge_queue_status_proto_msgTypes[9]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -686,7 +756,7 @@ func (x *MergeQueueStatusOffQueueCauseDaemonShutdown) String() string {
 func (*MergeQueueStatusOffQueueCauseDaemonShutdown) ProtoMessage() {}
 
 func (x *MergeQueueStatusOffQueueCauseDaemonShutdown) ProtoReflect() protoreflect.Message {
-	mi := &file_zettel_v1_merge_queue_status_proto_msgTypes[8]
+	mi := &file_zettel_v1_merge_queue_status_proto_msgTypes[9]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -699,7 +769,7 @@ func (x *MergeQueueStatusOffQueueCauseDaemonShutdown) ProtoReflect() protoreflec
 
 // Deprecated: Use MergeQueueStatusOffQueueCauseDaemonShutdown.ProtoReflect.Descriptor instead.
 func (*MergeQueueStatusOffQueueCauseDaemonShutdown) Descriptor() ([]byte, []int) {
-	return file_zettel_v1_merge_queue_status_proto_rawDescGZIP(), []int{8}
+	return file_zettel_v1_merge_queue_status_proto_rawDescGZIP(), []int{9}
 }
 
 // Finish failed. No fields: the merge's bubble carries the failure's account.
@@ -711,7 +781,7 @@ type MergeQueueStatusOffQueueCauseFinishFailed struct {
 
 func (x *MergeQueueStatusOffQueueCauseFinishFailed) Reset() {
 	*x = MergeQueueStatusOffQueueCauseFinishFailed{}
-	mi := &file_zettel_v1_merge_queue_status_proto_msgTypes[9]
+	mi := &file_zettel_v1_merge_queue_status_proto_msgTypes[10]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -723,7 +793,7 @@ func (x *MergeQueueStatusOffQueueCauseFinishFailed) String() string {
 func (*MergeQueueStatusOffQueueCauseFinishFailed) ProtoMessage() {}
 
 func (x *MergeQueueStatusOffQueueCauseFinishFailed) ProtoReflect() protoreflect.Message {
-	mi := &file_zettel_v1_merge_queue_status_proto_msgTypes[9]
+	mi := &file_zettel_v1_merge_queue_status_proto_msgTypes[10]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -736,7 +806,7 @@ func (x *MergeQueueStatusOffQueueCauseFinishFailed) ProtoReflect() protoreflect.
 
 // Deprecated: Use MergeQueueStatusOffQueueCauseFinishFailed.ProtoReflect.Descriptor instead.
 func (*MergeQueueStatusOffQueueCauseFinishFailed) Descriptor() ([]byte, []int) {
-	return file_zettel_v1_merge_queue_status_proto_rawDescGZIP(), []int{9}
+	return file_zettel_v1_merge_queue_status_proto_rawDescGZIP(), []int{10}
 }
 
 // The merge ahead did not land. No fields: the arm is the fact.
@@ -748,7 +818,7 @@ type MergeQueueStatusOffQueueCauseAheadDidNotLand struct {
 
 func (x *MergeQueueStatusOffQueueCauseAheadDidNotLand) Reset() {
 	*x = MergeQueueStatusOffQueueCauseAheadDidNotLand{}
-	mi := &file_zettel_v1_merge_queue_status_proto_msgTypes[10]
+	mi := &file_zettel_v1_merge_queue_status_proto_msgTypes[11]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -760,7 +830,7 @@ func (x *MergeQueueStatusOffQueueCauseAheadDidNotLand) String() string {
 func (*MergeQueueStatusOffQueueCauseAheadDidNotLand) ProtoMessage() {}
 
 func (x *MergeQueueStatusOffQueueCauseAheadDidNotLand) ProtoReflect() protoreflect.Message {
-	mi := &file_zettel_v1_merge_queue_status_proto_msgTypes[10]
+	mi := &file_zettel_v1_merge_queue_status_proto_msgTypes[11]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -773,7 +843,7 @@ func (x *MergeQueueStatusOffQueueCauseAheadDidNotLand) ProtoReflect() protorefle
 
 // Deprecated: Use MergeQueueStatusOffQueueCauseAheadDidNotLand.ProtoReflect.Descriptor instead.
 func (*MergeQueueStatusOffQueueCauseAheadDidNotLand) Descriptor() ([]byte, []int) {
-	return file_zettel_v1_merge_queue_status_proto_rawDescGZIP(), []int{10}
+	return file_zettel_v1_merge_queue_status_proto_rawDescGZIP(), []int{11}
 }
 
 // Backlogged at its cold gate. No fields: the arm is the fact.
@@ -785,7 +855,7 @@ type MergeQueueStatusOffQueueCauseBackloggedAtColdGate struct {
 
 func (x *MergeQueueStatusOffQueueCauseBackloggedAtColdGate) Reset() {
 	*x = MergeQueueStatusOffQueueCauseBackloggedAtColdGate{}
-	mi := &file_zettel_v1_merge_queue_status_proto_msgTypes[11]
+	mi := &file_zettel_v1_merge_queue_status_proto_msgTypes[12]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -797,7 +867,7 @@ func (x *MergeQueueStatusOffQueueCauseBackloggedAtColdGate) String() string {
 func (*MergeQueueStatusOffQueueCauseBackloggedAtColdGate) ProtoMessage() {}
 
 func (x *MergeQueueStatusOffQueueCauseBackloggedAtColdGate) ProtoReflect() protoreflect.Message {
-	mi := &file_zettel_v1_merge_queue_status_proto_msgTypes[11]
+	mi := &file_zettel_v1_merge_queue_status_proto_msgTypes[12]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -810,7 +880,7 @@ func (x *MergeQueueStatusOffQueueCauseBackloggedAtColdGate) ProtoReflect() proto
 
 // Deprecated: Use MergeQueueStatusOffQueueCauseBackloggedAtColdGate.ProtoReflect.Descriptor instead.
 func (*MergeQueueStatusOffQueueCauseBackloggedAtColdGate) Descriptor() ([]byte, []int) {
-	return file_zettel_v1_merge_queue_status_proto_rawDescGZIP(), []int{11}
+	return file_zettel_v1_merge_queue_status_proto_rawDescGZIP(), []int{12}
 }
 
 // Given up by its own agent. No fields: the arm is the fact, and the agent's
@@ -823,7 +893,7 @@ type MergeQueueStatusOffQueueCauseGaveUp struct {
 
 func (x *MergeQueueStatusOffQueueCauseGaveUp) Reset() {
 	*x = MergeQueueStatusOffQueueCauseGaveUp{}
-	mi := &file_zettel_v1_merge_queue_status_proto_msgTypes[12]
+	mi := &file_zettel_v1_merge_queue_status_proto_msgTypes[13]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -835,7 +905,7 @@ func (x *MergeQueueStatusOffQueueCauseGaveUp) String() string {
 func (*MergeQueueStatusOffQueueCauseGaveUp) ProtoMessage() {}
 
 func (x *MergeQueueStatusOffQueueCauseGaveUp) ProtoReflect() protoreflect.Message {
-	mi := &file_zettel_v1_merge_queue_status_proto_msgTypes[12]
+	mi := &file_zettel_v1_merge_queue_status_proto_msgTypes[13]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -848,7 +918,7 @@ func (x *MergeQueueStatusOffQueueCauseGaveUp) ProtoReflect() protoreflect.Messag
 
 // Deprecated: Use MergeQueueStatusOffQueueCauseGaveUp.ProtoReflect.Descriptor instead.
 func (*MergeQueueStatusOffQueueCauseGaveUp) Descriptor() ([]byte, []int) {
-	return file_zettel_v1_merge_queue_status_proto_rawDescGZIP(), []int{12}
+	return file_zettel_v1_merge_queue_status_proto_rawDescGZIP(), []int{13}
 }
 
 // Whether a queue advances.
@@ -868,7 +938,7 @@ type MergeQueueStatusAdvance struct {
 
 func (x *MergeQueueStatusAdvance) Reset() {
 	*x = MergeQueueStatusAdvance{}
-	mi := &file_zettel_v1_merge_queue_status_proto_msgTypes[13]
+	mi := &file_zettel_v1_merge_queue_status_proto_msgTypes[14]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -880,7 +950,7 @@ func (x *MergeQueueStatusAdvance) String() string {
 func (*MergeQueueStatusAdvance) ProtoMessage() {}
 
 func (x *MergeQueueStatusAdvance) ProtoReflect() protoreflect.Message {
-	mi := &file_zettel_v1_merge_queue_status_proto_msgTypes[13]
+	mi := &file_zettel_v1_merge_queue_status_proto_msgTypes[14]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -893,7 +963,7 @@ func (x *MergeQueueStatusAdvance) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use MergeQueueStatusAdvance.ProtoReflect.Descriptor instead.
 func (*MergeQueueStatusAdvance) Descriptor() ([]byte, []int) {
-	return file_zettel_v1_merge_queue_status_proto_rawDescGZIP(), []int{13}
+	return file_zettel_v1_merge_queue_status_proto_rawDescGZIP(), []int{14}
 }
 
 func (x *MergeQueueStatusAdvance) GetState() isMergeQueueStatusAdvance_State {
@@ -969,7 +1039,7 @@ type MergeQueueStatusAdvanceRunning struct {
 
 func (x *MergeQueueStatusAdvanceRunning) Reset() {
 	*x = MergeQueueStatusAdvanceRunning{}
-	mi := &file_zettel_v1_merge_queue_status_proto_msgTypes[14]
+	mi := &file_zettel_v1_merge_queue_status_proto_msgTypes[15]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -981,7 +1051,7 @@ func (x *MergeQueueStatusAdvanceRunning) String() string {
 func (*MergeQueueStatusAdvanceRunning) ProtoMessage() {}
 
 func (x *MergeQueueStatusAdvanceRunning) ProtoReflect() protoreflect.Message {
-	mi := &file_zettel_v1_merge_queue_status_proto_msgTypes[14]
+	mi := &file_zettel_v1_merge_queue_status_proto_msgTypes[15]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -994,7 +1064,7 @@ func (x *MergeQueueStatusAdvanceRunning) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use MergeQueueStatusAdvanceRunning.ProtoReflect.Descriptor instead.
 func (*MergeQueueStatusAdvanceRunning) Descriptor() ([]byte, []int) {
-	return file_zettel_v1_merge_queue_status_proto_rawDescGZIP(), []int{14}
+	return file_zettel_v1_merge_queue_status_proto_rawDescGZIP(), []int{15}
 }
 
 // Paused. No fields.
@@ -1006,7 +1076,7 @@ type MergeQueueStatusAdvancePaused struct {
 
 func (x *MergeQueueStatusAdvancePaused) Reset() {
 	*x = MergeQueueStatusAdvancePaused{}
-	mi := &file_zettel_v1_merge_queue_status_proto_msgTypes[15]
+	mi := &file_zettel_v1_merge_queue_status_proto_msgTypes[16]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1018,7 +1088,7 @@ func (x *MergeQueueStatusAdvancePaused) String() string {
 func (*MergeQueueStatusAdvancePaused) ProtoMessage() {}
 
 func (x *MergeQueueStatusAdvancePaused) ProtoReflect() protoreflect.Message {
-	mi := &file_zettel_v1_merge_queue_status_proto_msgTypes[15]
+	mi := &file_zettel_v1_merge_queue_status_proto_msgTypes[16]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1031,7 +1101,7 @@ func (x *MergeQueueStatusAdvancePaused) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use MergeQueueStatusAdvancePaused.ProtoReflect.Descriptor instead.
 func (*MergeQueueStatusAdvancePaused) Descriptor() ([]byte, []int) {
-	return file_zettel_v1_merge_queue_status_proto_rawDescGZIP(), []int{15}
+	return file_zettel_v1_merge_queue_status_proto_rawDescGZIP(), []int{16}
 }
 
 // Held for a deploy check. Tags 1 (`mediator`) and 2 (`name`) named the
@@ -1061,7 +1131,7 @@ type MergeQueueStatusAdvanceChecking struct {
 
 func (x *MergeQueueStatusAdvanceChecking) Reset() {
 	*x = MergeQueueStatusAdvanceChecking{}
-	mi := &file_zettel_v1_merge_queue_status_proto_msgTypes[16]
+	mi := &file_zettel_v1_merge_queue_status_proto_msgTypes[17]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1073,7 +1143,7 @@ func (x *MergeQueueStatusAdvanceChecking) String() string {
 func (*MergeQueueStatusAdvanceChecking) ProtoMessage() {}
 
 func (x *MergeQueueStatusAdvanceChecking) ProtoReflect() protoreflect.Message {
-	mi := &file_zettel_v1_merge_queue_status_proto_msgTypes[16]
+	mi := &file_zettel_v1_merge_queue_status_proto_msgTypes[17]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1086,7 +1156,7 @@ func (x *MergeQueueStatusAdvanceChecking) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use MergeQueueStatusAdvanceChecking.ProtoReflect.Descriptor instead.
 func (*MergeQueueStatusAdvanceChecking) Descriptor() ([]byte, []int) {
-	return file_zettel_v1_merge_queue_status_proto_rawDescGZIP(), []int{16}
+	return file_zettel_v1_merge_queue_status_proto_rawDescGZIP(), []int{17}
 }
 
 func (x *MergeQueueStatusAdvanceChecking) GetStage() isMergeQueueStatusAdvanceChecking_Stage {
@@ -1190,7 +1260,7 @@ type MergeQueueStatusAdvanceCheckingRollingOut struct {
 
 func (x *MergeQueueStatusAdvanceCheckingRollingOut) Reset() {
 	*x = MergeQueueStatusAdvanceCheckingRollingOut{}
-	mi := &file_zettel_v1_merge_queue_status_proto_msgTypes[17]
+	mi := &file_zettel_v1_merge_queue_status_proto_msgTypes[18]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1202,7 +1272,7 @@ func (x *MergeQueueStatusAdvanceCheckingRollingOut) String() string {
 func (*MergeQueueStatusAdvanceCheckingRollingOut) ProtoMessage() {}
 
 func (x *MergeQueueStatusAdvanceCheckingRollingOut) ProtoReflect() protoreflect.Message {
-	mi := &file_zettel_v1_merge_queue_status_proto_msgTypes[17]
+	mi := &file_zettel_v1_merge_queue_status_proto_msgTypes[18]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1215,7 +1285,7 @@ func (x *MergeQueueStatusAdvanceCheckingRollingOut) ProtoReflect() protoreflect.
 
 // Deprecated: Use MergeQueueStatusAdvanceCheckingRollingOut.ProtoReflect.Descriptor instead.
 func (*MergeQueueStatusAdvanceCheckingRollingOut) Descriptor() ([]byte, []int) {
-	return file_zettel_v1_merge_queue_status_proto_rawDescGZIP(), []int{17}
+	return file_zettel_v1_merge_queue_status_proto_rawDescGZIP(), []int{18}
 }
 
 // Assessing: the lead was told of the deploy and has not decided it.
@@ -1227,7 +1297,7 @@ type MergeQueueStatusAdvanceCheckingAssessing struct {
 
 func (x *MergeQueueStatusAdvanceCheckingAssessing) Reset() {
 	*x = MergeQueueStatusAdvanceCheckingAssessing{}
-	mi := &file_zettel_v1_merge_queue_status_proto_msgTypes[18]
+	mi := &file_zettel_v1_merge_queue_status_proto_msgTypes[19]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1239,7 +1309,7 @@ func (x *MergeQueueStatusAdvanceCheckingAssessing) String() string {
 func (*MergeQueueStatusAdvanceCheckingAssessing) ProtoMessage() {}
 
 func (x *MergeQueueStatusAdvanceCheckingAssessing) ProtoReflect() protoreflect.Message {
-	mi := &file_zettel_v1_merge_queue_status_proto_msgTypes[18]
+	mi := &file_zettel_v1_merge_queue_status_proto_msgTypes[19]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1252,7 +1322,7 @@ func (x *MergeQueueStatusAdvanceCheckingAssessing) ProtoReflect() protoreflect.M
 
 // Deprecated: Use MergeQueueStatusAdvanceCheckingAssessing.ProtoReflect.Descriptor instead.
 func (*MergeQueueStatusAdvanceCheckingAssessing) Descriptor() ([]byte, []int) {
-	return file_zettel_v1_merge_queue_status_proto_rawDescGZIP(), []int{18}
+	return file_zettel_v1_merge_queue_status_proto_rawDescGZIP(), []int{19}
 }
 
 // Escalated: the lead put the deploy before the user, in sight and in
@@ -1265,7 +1335,7 @@ type MergeQueueStatusAdvanceCheckingEscalated struct {
 
 func (x *MergeQueueStatusAdvanceCheckingEscalated) Reset() {
 	*x = MergeQueueStatusAdvanceCheckingEscalated{}
-	mi := &file_zettel_v1_merge_queue_status_proto_msgTypes[19]
+	mi := &file_zettel_v1_merge_queue_status_proto_msgTypes[20]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1277,7 +1347,7 @@ func (x *MergeQueueStatusAdvanceCheckingEscalated) String() string {
 func (*MergeQueueStatusAdvanceCheckingEscalated) ProtoMessage() {}
 
 func (x *MergeQueueStatusAdvanceCheckingEscalated) ProtoReflect() protoreflect.Message {
-	mi := &file_zettel_v1_merge_queue_status_proto_msgTypes[19]
+	mi := &file_zettel_v1_merge_queue_status_proto_msgTypes[20]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1290,7 +1360,7 @@ func (x *MergeQueueStatusAdvanceCheckingEscalated) ProtoReflect() protoreflect.M
 
 // Deprecated: Use MergeQueueStatusAdvanceCheckingEscalated.ProtoReflect.Descriptor instead.
 func (*MergeQueueStatusAdvanceCheckingEscalated) Descriptor() ([]byte, []int) {
-	return file_zettel_v1_merge_queue_status_proto_rawDescGZIP(), []int{19}
+	return file_zettel_v1_merge_queue_status_proto_rawDescGZIP(), []int{20}
 }
 
 // Fixing: the lead dispatched the deploy's problems to itself and is
@@ -1303,7 +1373,7 @@ type MergeQueueStatusAdvanceCheckingFixing struct {
 
 func (x *MergeQueueStatusAdvanceCheckingFixing) Reset() {
 	*x = MergeQueueStatusAdvanceCheckingFixing{}
-	mi := &file_zettel_v1_merge_queue_status_proto_msgTypes[20]
+	mi := &file_zettel_v1_merge_queue_status_proto_msgTypes[21]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1315,7 +1385,7 @@ func (x *MergeQueueStatusAdvanceCheckingFixing) String() string {
 func (*MergeQueueStatusAdvanceCheckingFixing) ProtoMessage() {}
 
 func (x *MergeQueueStatusAdvanceCheckingFixing) ProtoReflect() protoreflect.Message {
-	mi := &file_zettel_v1_merge_queue_status_proto_msgTypes[20]
+	mi := &file_zettel_v1_merge_queue_status_proto_msgTypes[21]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1328,7 +1398,7 @@ func (x *MergeQueueStatusAdvanceCheckingFixing) ProtoReflect() protoreflect.Mess
 
 // Deprecated: Use MergeQueueStatusAdvanceCheckingFixing.ProtoReflect.Descriptor instead.
 func (*MergeQueueStatusAdvanceCheckingFixing) Descriptor() ([]byte, []int) {
-	return file_zettel_v1_merge_queue_status_proto_rawDescGZIP(), []int{20}
+	return file_zettel_v1_merge_queue_status_proto_rawDescGZIP(), []int{21}
 }
 
 // One merge in line.
@@ -1351,7 +1421,7 @@ type MergeQueueStatusEntry struct {
 
 func (x *MergeQueueStatusEntry) Reset() {
 	*x = MergeQueueStatusEntry{}
-	mi := &file_zettel_v1_merge_queue_status_proto_msgTypes[21]
+	mi := &file_zettel_v1_merge_queue_status_proto_msgTypes[22]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1363,7 +1433,7 @@ func (x *MergeQueueStatusEntry) String() string {
 func (*MergeQueueStatusEntry) ProtoMessage() {}
 
 func (x *MergeQueueStatusEntry) ProtoReflect() protoreflect.Message {
-	mi := &file_zettel_v1_merge_queue_status_proto_msgTypes[21]
+	mi := &file_zettel_v1_merge_queue_status_proto_msgTypes[22]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1376,7 +1446,7 @@ func (x *MergeQueueStatusEntry) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use MergeQueueStatusEntry.ProtoReflect.Descriptor instead.
 func (*MergeQueueStatusEntry) Descriptor() ([]byte, []int) {
-	return file_zettel_v1_merge_queue_status_proto_rawDescGZIP(), []int{21}
+	return file_zettel_v1_merge_queue_status_proto_rawDescGZIP(), []int{22}
 }
 
 func (x *MergeQueueStatusEntry) GetWorkspace() *v1.WorkspaceRef {
@@ -1433,7 +1503,7 @@ type MergeQueueStatusEntryStage struct {
 
 func (x *MergeQueueStatusEntryStage) Reset() {
 	*x = MergeQueueStatusEntryStage{}
-	mi := &file_zettel_v1_merge_queue_status_proto_msgTypes[22]
+	mi := &file_zettel_v1_merge_queue_status_proto_msgTypes[23]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1445,7 +1515,7 @@ func (x *MergeQueueStatusEntryStage) String() string {
 func (*MergeQueueStatusEntryStage) ProtoMessage() {}
 
 func (x *MergeQueueStatusEntryStage) ProtoReflect() protoreflect.Message {
-	mi := &file_zettel_v1_merge_queue_status_proto_msgTypes[22]
+	mi := &file_zettel_v1_merge_queue_status_proto_msgTypes[23]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1458,7 +1528,7 @@ func (x *MergeQueueStatusEntryStage) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use MergeQueueStatusEntryStage.ProtoReflect.Descriptor instead.
 func (*MergeQueueStatusEntryStage) Descriptor() ([]byte, []int) {
-	return file_zettel_v1_merge_queue_status_proto_rawDescGZIP(), []int{22}
+	return file_zettel_v1_merge_queue_status_proto_rawDescGZIP(), []int{23}
 }
 
 func (x *MergeQueueStatusEntryStage) GetStage() isMergeQueueStatusEntryStage_Stage {
@@ -1569,7 +1639,7 @@ type MergeQueueStatusEntryStageFixingTests struct {
 
 func (x *MergeQueueStatusEntryStageFixingTests) Reset() {
 	*x = MergeQueueStatusEntryStageFixingTests{}
-	mi := &file_zettel_v1_merge_queue_status_proto_msgTypes[23]
+	mi := &file_zettel_v1_merge_queue_status_proto_msgTypes[24]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1581,7 +1651,7 @@ func (x *MergeQueueStatusEntryStageFixingTests) String() string {
 func (*MergeQueueStatusEntryStageFixingTests) ProtoMessage() {}
 
 func (x *MergeQueueStatusEntryStageFixingTests) ProtoReflect() protoreflect.Message {
-	mi := &file_zettel_v1_merge_queue_status_proto_msgTypes[23]
+	mi := &file_zettel_v1_merge_queue_status_proto_msgTypes[24]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1594,7 +1664,7 @@ func (x *MergeQueueStatusEntryStageFixingTests) ProtoReflect() protoreflect.Mess
 
 // Deprecated: Use MergeQueueStatusEntryStageFixingTests.ProtoReflect.Descriptor instead.
 func (*MergeQueueStatusEntryStageFixingTests) Descriptor() ([]byte, []int) {
-	return file_zettel_v1_merge_queue_status_proto_rawDescGZIP(), []int{23}
+	return file_zettel_v1_merge_queue_status_proto_rawDescGZIP(), []int{24}
 }
 
 // Holding the resolving-conflicts slot. No fields: the arm is the fact.
@@ -1606,7 +1676,7 @@ type MergeQueueStatusEntryStageResolvingConflicts struct {
 
 func (x *MergeQueueStatusEntryStageResolvingConflicts) Reset() {
 	*x = MergeQueueStatusEntryStageResolvingConflicts{}
-	mi := &file_zettel_v1_merge_queue_status_proto_msgTypes[24]
+	mi := &file_zettel_v1_merge_queue_status_proto_msgTypes[25]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1618,7 +1688,7 @@ func (x *MergeQueueStatusEntryStageResolvingConflicts) String() string {
 func (*MergeQueueStatusEntryStageResolvingConflicts) ProtoMessage() {}
 
 func (x *MergeQueueStatusEntryStageResolvingConflicts) ProtoReflect() protoreflect.Message {
-	mi := &file_zettel_v1_merge_queue_status_proto_msgTypes[24]
+	mi := &file_zettel_v1_merge_queue_status_proto_msgTypes[25]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1631,7 +1701,7 @@ func (x *MergeQueueStatusEntryStageResolvingConflicts) ProtoReflect() protorefle
 
 // Deprecated: Use MergeQueueStatusEntryStageResolvingConflicts.ProtoReflect.Descriptor instead.
 func (*MergeQueueStatusEntryStageResolvingConflicts) Descriptor() ([]byte, []int) {
-	return file_zettel_v1_merge_queue_status_proto_rawDescGZIP(), []int{24}
+	return file_zettel_v1_merge_queue_status_proto_rawDescGZIP(), []int{25}
 }
 
 // Awaiting a repair slot, and where in its line for it.
@@ -1648,7 +1718,7 @@ type MergeQueueStatusEntryStageAwaitingRepair struct {
 
 func (x *MergeQueueStatusEntryStageAwaitingRepair) Reset() {
 	*x = MergeQueueStatusEntryStageAwaitingRepair{}
-	mi := &file_zettel_v1_merge_queue_status_proto_msgTypes[25]
+	mi := &file_zettel_v1_merge_queue_status_proto_msgTypes[26]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1660,7 +1730,7 @@ func (x *MergeQueueStatusEntryStageAwaitingRepair) String() string {
 func (*MergeQueueStatusEntryStageAwaitingRepair) ProtoMessage() {}
 
 func (x *MergeQueueStatusEntryStageAwaitingRepair) ProtoReflect() protoreflect.Message {
-	mi := &file_zettel_v1_merge_queue_status_proto_msgTypes[25]
+	mi := &file_zettel_v1_merge_queue_status_proto_msgTypes[26]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1673,7 +1743,7 @@ func (x *MergeQueueStatusEntryStageAwaitingRepair) ProtoReflect() protoreflect.M
 
 // Deprecated: Use MergeQueueStatusEntryStageAwaitingRepair.ProtoReflect.Descriptor instead.
 func (*MergeQueueStatusEntryStageAwaitingRepair) Descriptor() ([]byte, []int) {
-	return file_zettel_v1_merge_queue_status_proto_rawDescGZIP(), []int{25}
+	return file_zettel_v1_merge_queue_status_proto_rawDescGZIP(), []int{26}
 }
 
 func (x *MergeQueueStatusEntryStageAwaitingRepair) GetSlot() *MergeQueueStatusEntryStageAwaitingRepairSlot {
@@ -1707,7 +1777,7 @@ type MergeQueueStatusEntryStageAwaitingRepairSlot struct {
 
 func (x *MergeQueueStatusEntryStageAwaitingRepairSlot) Reset() {
 	*x = MergeQueueStatusEntryStageAwaitingRepairSlot{}
-	mi := &file_zettel_v1_merge_queue_status_proto_msgTypes[26]
+	mi := &file_zettel_v1_merge_queue_status_proto_msgTypes[27]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1719,7 +1789,7 @@ func (x *MergeQueueStatusEntryStageAwaitingRepairSlot) String() string {
 func (*MergeQueueStatusEntryStageAwaitingRepairSlot) ProtoMessage() {}
 
 func (x *MergeQueueStatusEntryStageAwaitingRepairSlot) ProtoReflect() protoreflect.Message {
-	mi := &file_zettel_v1_merge_queue_status_proto_msgTypes[26]
+	mi := &file_zettel_v1_merge_queue_status_proto_msgTypes[27]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1732,7 +1802,7 @@ func (x *MergeQueueStatusEntryStageAwaitingRepairSlot) ProtoReflect() protorefle
 
 // Deprecated: Use MergeQueueStatusEntryStageAwaitingRepairSlot.ProtoReflect.Descriptor instead.
 func (*MergeQueueStatusEntryStageAwaitingRepairSlot) Descriptor() ([]byte, []int) {
-	return file_zettel_v1_merge_queue_status_proto_rawDescGZIP(), []int{26}
+	return file_zettel_v1_merge_queue_status_proto_rawDescGZIP(), []int{27}
 }
 
 func (x *MergeQueueStatusEntryStageAwaitingRepairSlot) GetSlot() isMergeQueueStatusEntryStageAwaitingRepairSlot_Slot {
@@ -1772,7 +1842,7 @@ type MergeQueueStatusEntryStageWaiting struct {
 
 func (x *MergeQueueStatusEntryStageWaiting) Reset() {
 	*x = MergeQueueStatusEntryStageWaiting{}
-	mi := &file_zettel_v1_merge_queue_status_proto_msgTypes[27]
+	mi := &file_zettel_v1_merge_queue_status_proto_msgTypes[28]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1784,7 +1854,7 @@ func (x *MergeQueueStatusEntryStageWaiting) String() string {
 func (*MergeQueueStatusEntryStageWaiting) ProtoMessage() {}
 
 func (x *MergeQueueStatusEntryStageWaiting) ProtoReflect() protoreflect.Message {
-	mi := &file_zettel_v1_merge_queue_status_proto_msgTypes[27]
+	mi := &file_zettel_v1_merge_queue_status_proto_msgTypes[28]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1797,7 +1867,7 @@ func (x *MergeQueueStatusEntryStageWaiting) ProtoReflect() protoreflect.Message 
 
 // Deprecated: Use MergeQueueStatusEntryStageWaiting.ProtoReflect.Descriptor instead.
 func (*MergeQueueStatusEntryStageWaiting) Descriptor() ([]byte, []int) {
-	return file_zettel_v1_merge_queue_status_proto_rawDescGZIP(), []int{27}
+	return file_zettel_v1_merge_queue_status_proto_rawDescGZIP(), []int{28}
 }
 
 // Running, at a step.
@@ -1814,7 +1884,7 @@ type MergeQueueStatusEntryStageRunning struct {
 
 func (x *MergeQueueStatusEntryStageRunning) Reset() {
 	*x = MergeQueueStatusEntryStageRunning{}
-	mi := &file_zettel_v1_merge_queue_status_proto_msgTypes[28]
+	mi := &file_zettel_v1_merge_queue_status_proto_msgTypes[29]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1826,7 +1896,7 @@ func (x *MergeQueueStatusEntryStageRunning) String() string {
 func (*MergeQueueStatusEntryStageRunning) ProtoMessage() {}
 
 func (x *MergeQueueStatusEntryStageRunning) ProtoReflect() protoreflect.Message {
-	mi := &file_zettel_v1_merge_queue_status_proto_msgTypes[28]
+	mi := &file_zettel_v1_merge_queue_status_proto_msgTypes[29]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1839,7 +1909,7 @@ func (x *MergeQueueStatusEntryStageRunning) ProtoReflect() protoreflect.Message 
 
 // Deprecated: Use MergeQueueStatusEntryStageRunning.ProtoReflect.Descriptor instead.
 func (*MergeQueueStatusEntryStageRunning) Descriptor() ([]byte, []int) {
-	return file_zettel_v1_merge_queue_status_proto_rawDescGZIP(), []int{28}
+	return file_zettel_v1_merge_queue_status_proto_rawDescGZIP(), []int{29}
 }
 
 func (x *MergeQueueStatusEntryStageRunning) GetStepDescription() string {
@@ -1853,7 +1923,7 @@ var File_zettel_v1_merge_queue_status_proto protoreflect.FileDescriptor
 
 const file_zettel_v1_merge_queue_status_proto_rawDesc = "" +
 	"\n" +
-	"\"zettel/v1/merge_queue_status.proto\x12\tzettel.v1\x1a\x1cworkspace/v1/workspace.proto\"\xc0\x02\n" +
+	"\"zettel/v1/merge_queue_status.proto\x12\tzettel.v1\x1a\x1cworkspace/v1/workspace.proto\"\xa3\x03\n" +
 	"\x10MergeQueueStatus\x12;\n" +
 	"\n" +
 	"repository\x18\x01 \x01(\v2\x1b.workspace.v1.RepositoryRefR\n" +
@@ -1861,7 +1931,13 @@ const file_zettel_v1_merge_queue_status_proto_rawDesc = "" +
 	"\aadvance\x18\x02 \x01(\v2\".zettel.v1.MergeQueueStatusAdvanceR\aadvance\x12:\n" +
 	"\aentries\x18\x03 \x03(\v2 .zettel.v1.MergeQueueStatusEntryR\aentries\x12@\n" +
 	"\toff_queue\x18\x04 \x03(\v2#.zettel.v1.MergeQueueStatusOffQueueR\boffQueue\x123\n" +
-	"\x04size\x18\x05 \x01(\v2\x1f.zettel.v1.MergeQueueStatusSizeR\x04size\"\xa2\x01\n" +
+	"\x04size\x18\x05 \x01(\v2\x1f.zettel.v1.MergeQueueStatusSizeR\x04size\x12a\n" +
+	"\x14context_optimization\x18\x06 \x01(\v2..zettel.v1.MergeQueueStatusContextOptimizationR\x13contextOptimization\"h\n" +
+	"#MergeQueueStatusContextOptimization\x12\x1e\n" +
+	"\n" +
+	"compaction\x18\x01 \x01(\bR\n" +
+	"compaction\x12!\n" +
+	"\fmodel_switch\x18\x02 \x01(\bR\vmodelSwitch\"\xa2\x01\n" +
 	"\x14MergeQueueStatusSize\x12\x19\n" +
 	"\bin_queue\x18\x01 \x01(\rR\ainQueue\x12\x18\n" +
 	"\arunning\x18\x02 \x01(\rR\arunning\x12\x18\n" +
@@ -1955,79 +2031,81 @@ func file_zettel_v1_merge_queue_status_proto_rawDescGZIP() []byte {
 	return file_zettel_v1_merge_queue_status_proto_rawDescData
 }
 
-var file_zettel_v1_merge_queue_status_proto_msgTypes = make([]protoimpl.MessageInfo, 29)
+var file_zettel_v1_merge_queue_status_proto_msgTypes = make([]protoimpl.MessageInfo, 30)
 var file_zettel_v1_merge_queue_status_proto_goTypes = []any{
 	(*MergeQueueStatus)(nil),                                  // 0: zettel.v1.MergeQueueStatus
-	(*MergeQueueStatusSize)(nil),                              // 1: zettel.v1.MergeQueueStatusSize
-	(*MergeQueueStatusOffQueue)(nil),                          // 2: zettel.v1.MergeQueueStatusOffQueue
-	(*MergeQueueStatusOffQueueCause)(nil),                     // 3: zettel.v1.MergeQueueStatusOffQueueCause
-	(*MergeQueueStatusOffQueueCauseEvicted)(nil),              // 4: zettel.v1.MergeQueueStatusOffQueueCauseEvicted
-	(*MergeQueueStatusOffQueueCauseDequeued)(nil),             // 5: zettel.v1.MergeQueueStatusOffQueueCauseDequeued
-	(*MergeQueueStatusOffQueueCauseFailed)(nil),               // 6: zettel.v1.MergeQueueStatusOffQueueCauseFailed
-	(*MergeQueueStatusOffQueueCauseRestartFailed)(nil),        // 7: zettel.v1.MergeQueueStatusOffQueueCauseRestartFailed
-	(*MergeQueueStatusOffQueueCauseDaemonShutdown)(nil),       // 8: zettel.v1.MergeQueueStatusOffQueueCauseDaemonShutdown
-	(*MergeQueueStatusOffQueueCauseFinishFailed)(nil),         // 9: zettel.v1.MergeQueueStatusOffQueueCauseFinishFailed
-	(*MergeQueueStatusOffQueueCauseAheadDidNotLand)(nil),      // 10: zettel.v1.MergeQueueStatusOffQueueCauseAheadDidNotLand
-	(*MergeQueueStatusOffQueueCauseBackloggedAtColdGate)(nil), // 11: zettel.v1.MergeQueueStatusOffQueueCauseBackloggedAtColdGate
-	(*MergeQueueStatusOffQueueCauseGaveUp)(nil),               // 12: zettel.v1.MergeQueueStatusOffQueueCauseGaveUp
-	(*MergeQueueStatusAdvance)(nil),                           // 13: zettel.v1.MergeQueueStatusAdvance
-	(*MergeQueueStatusAdvanceRunning)(nil),                    // 14: zettel.v1.MergeQueueStatusAdvanceRunning
-	(*MergeQueueStatusAdvancePaused)(nil),                     // 15: zettel.v1.MergeQueueStatusAdvancePaused
-	(*MergeQueueStatusAdvanceChecking)(nil),                   // 16: zettel.v1.MergeQueueStatusAdvanceChecking
-	(*MergeQueueStatusAdvanceCheckingRollingOut)(nil),         // 17: zettel.v1.MergeQueueStatusAdvanceCheckingRollingOut
-	(*MergeQueueStatusAdvanceCheckingAssessing)(nil),          // 18: zettel.v1.MergeQueueStatusAdvanceCheckingAssessing
-	(*MergeQueueStatusAdvanceCheckingEscalated)(nil),          // 19: zettel.v1.MergeQueueStatusAdvanceCheckingEscalated
-	(*MergeQueueStatusAdvanceCheckingFixing)(nil),             // 20: zettel.v1.MergeQueueStatusAdvanceCheckingFixing
-	(*MergeQueueStatusEntry)(nil),                             // 21: zettel.v1.MergeQueueStatusEntry
-	(*MergeQueueStatusEntryStage)(nil),                        // 22: zettel.v1.MergeQueueStatusEntryStage
-	(*MergeQueueStatusEntryStageFixingTests)(nil),             // 23: zettel.v1.MergeQueueStatusEntryStageFixingTests
-	(*MergeQueueStatusEntryStageResolvingConflicts)(nil),      // 24: zettel.v1.MergeQueueStatusEntryStageResolvingConflicts
-	(*MergeQueueStatusEntryStageAwaitingRepair)(nil),          // 25: zettel.v1.MergeQueueStatusEntryStageAwaitingRepair
-	(*MergeQueueStatusEntryStageAwaitingRepairSlot)(nil),      // 26: zettel.v1.MergeQueueStatusEntryStageAwaitingRepairSlot
-	(*MergeQueueStatusEntryStageWaiting)(nil),                 // 27: zettel.v1.MergeQueueStatusEntryStageWaiting
-	(*MergeQueueStatusEntryStageRunning)(nil),                 // 28: zettel.v1.MergeQueueStatusEntryStageRunning
-	(*v1.RepositoryRef)(nil),                                  // 29: workspace.v1.RepositoryRef
-	(*v1.WorkspaceRef)(nil),                                   // 30: workspace.v1.WorkspaceRef
+	(*MergeQueueStatusContextOptimization)(nil),               // 1: zettel.v1.MergeQueueStatusContextOptimization
+	(*MergeQueueStatusSize)(nil),                              // 2: zettel.v1.MergeQueueStatusSize
+	(*MergeQueueStatusOffQueue)(nil),                          // 3: zettel.v1.MergeQueueStatusOffQueue
+	(*MergeQueueStatusOffQueueCause)(nil),                     // 4: zettel.v1.MergeQueueStatusOffQueueCause
+	(*MergeQueueStatusOffQueueCauseEvicted)(nil),              // 5: zettel.v1.MergeQueueStatusOffQueueCauseEvicted
+	(*MergeQueueStatusOffQueueCauseDequeued)(nil),             // 6: zettel.v1.MergeQueueStatusOffQueueCauseDequeued
+	(*MergeQueueStatusOffQueueCauseFailed)(nil),               // 7: zettel.v1.MergeQueueStatusOffQueueCauseFailed
+	(*MergeQueueStatusOffQueueCauseRestartFailed)(nil),        // 8: zettel.v1.MergeQueueStatusOffQueueCauseRestartFailed
+	(*MergeQueueStatusOffQueueCauseDaemonShutdown)(nil),       // 9: zettel.v1.MergeQueueStatusOffQueueCauseDaemonShutdown
+	(*MergeQueueStatusOffQueueCauseFinishFailed)(nil),         // 10: zettel.v1.MergeQueueStatusOffQueueCauseFinishFailed
+	(*MergeQueueStatusOffQueueCauseAheadDidNotLand)(nil),      // 11: zettel.v1.MergeQueueStatusOffQueueCauseAheadDidNotLand
+	(*MergeQueueStatusOffQueueCauseBackloggedAtColdGate)(nil), // 12: zettel.v1.MergeQueueStatusOffQueueCauseBackloggedAtColdGate
+	(*MergeQueueStatusOffQueueCauseGaveUp)(nil),               // 13: zettel.v1.MergeQueueStatusOffQueueCauseGaveUp
+	(*MergeQueueStatusAdvance)(nil),                           // 14: zettel.v1.MergeQueueStatusAdvance
+	(*MergeQueueStatusAdvanceRunning)(nil),                    // 15: zettel.v1.MergeQueueStatusAdvanceRunning
+	(*MergeQueueStatusAdvancePaused)(nil),                     // 16: zettel.v1.MergeQueueStatusAdvancePaused
+	(*MergeQueueStatusAdvanceChecking)(nil),                   // 17: zettel.v1.MergeQueueStatusAdvanceChecking
+	(*MergeQueueStatusAdvanceCheckingRollingOut)(nil),         // 18: zettel.v1.MergeQueueStatusAdvanceCheckingRollingOut
+	(*MergeQueueStatusAdvanceCheckingAssessing)(nil),          // 19: zettel.v1.MergeQueueStatusAdvanceCheckingAssessing
+	(*MergeQueueStatusAdvanceCheckingEscalated)(nil),          // 20: zettel.v1.MergeQueueStatusAdvanceCheckingEscalated
+	(*MergeQueueStatusAdvanceCheckingFixing)(nil),             // 21: zettel.v1.MergeQueueStatusAdvanceCheckingFixing
+	(*MergeQueueStatusEntry)(nil),                             // 22: zettel.v1.MergeQueueStatusEntry
+	(*MergeQueueStatusEntryStage)(nil),                        // 23: zettel.v1.MergeQueueStatusEntryStage
+	(*MergeQueueStatusEntryStageFixingTests)(nil),             // 24: zettel.v1.MergeQueueStatusEntryStageFixingTests
+	(*MergeQueueStatusEntryStageResolvingConflicts)(nil),      // 25: zettel.v1.MergeQueueStatusEntryStageResolvingConflicts
+	(*MergeQueueStatusEntryStageAwaitingRepair)(nil),          // 26: zettel.v1.MergeQueueStatusEntryStageAwaitingRepair
+	(*MergeQueueStatusEntryStageAwaitingRepairSlot)(nil),      // 27: zettel.v1.MergeQueueStatusEntryStageAwaitingRepairSlot
+	(*MergeQueueStatusEntryStageWaiting)(nil),                 // 28: zettel.v1.MergeQueueStatusEntryStageWaiting
+	(*MergeQueueStatusEntryStageRunning)(nil),                 // 29: zettel.v1.MergeQueueStatusEntryStageRunning
+	(*v1.RepositoryRef)(nil),                                  // 30: workspace.v1.RepositoryRef
+	(*v1.WorkspaceRef)(nil),                                   // 31: workspace.v1.WorkspaceRef
 }
 var file_zettel_v1_merge_queue_status_proto_depIdxs = []int32{
-	29, // 0: zettel.v1.MergeQueueStatus.repository:type_name -> workspace.v1.RepositoryRef
-	13, // 1: zettel.v1.MergeQueueStatus.advance:type_name -> zettel.v1.MergeQueueStatusAdvance
-	21, // 2: zettel.v1.MergeQueueStatus.entries:type_name -> zettel.v1.MergeQueueStatusEntry
-	2,  // 3: zettel.v1.MergeQueueStatus.off_queue:type_name -> zettel.v1.MergeQueueStatusOffQueue
-	1,  // 4: zettel.v1.MergeQueueStatus.size:type_name -> zettel.v1.MergeQueueStatusSize
-	30, // 5: zettel.v1.MergeQueueStatusOffQueue.workspace:type_name -> workspace.v1.WorkspaceRef
-	3,  // 6: zettel.v1.MergeQueueStatusOffQueue.cause:type_name -> zettel.v1.MergeQueueStatusOffQueueCause
-	4,  // 7: zettel.v1.MergeQueueStatusOffQueueCause.evicted:type_name -> zettel.v1.MergeQueueStatusOffQueueCauseEvicted
-	5,  // 8: zettel.v1.MergeQueueStatusOffQueueCause.dequeued:type_name -> zettel.v1.MergeQueueStatusOffQueueCauseDequeued
-	6,  // 9: zettel.v1.MergeQueueStatusOffQueueCause.failed:type_name -> zettel.v1.MergeQueueStatusOffQueueCauseFailed
-	7,  // 10: zettel.v1.MergeQueueStatusOffQueueCause.restart_failed:type_name -> zettel.v1.MergeQueueStatusOffQueueCauseRestartFailed
-	8,  // 11: zettel.v1.MergeQueueStatusOffQueueCause.daemon_shutdown:type_name -> zettel.v1.MergeQueueStatusOffQueueCauseDaemonShutdown
-	9,  // 12: zettel.v1.MergeQueueStatusOffQueueCause.finish_failed:type_name -> zettel.v1.MergeQueueStatusOffQueueCauseFinishFailed
-	10, // 13: zettel.v1.MergeQueueStatusOffQueueCause.ahead_did_not_land:type_name -> zettel.v1.MergeQueueStatusOffQueueCauseAheadDidNotLand
-	11, // 14: zettel.v1.MergeQueueStatusOffQueueCause.backlogged_at_cold_gate:type_name -> zettel.v1.MergeQueueStatusOffQueueCauseBackloggedAtColdGate
-	12, // 15: zettel.v1.MergeQueueStatusOffQueueCause.gave_up:type_name -> zettel.v1.MergeQueueStatusOffQueueCauseGaveUp
-	14, // 16: zettel.v1.MergeQueueStatusAdvance.running:type_name -> zettel.v1.MergeQueueStatusAdvanceRunning
-	15, // 17: zettel.v1.MergeQueueStatusAdvance.paused:type_name -> zettel.v1.MergeQueueStatusAdvancePaused
-	16, // 18: zettel.v1.MergeQueueStatusAdvance.checking:type_name -> zettel.v1.MergeQueueStatusAdvanceChecking
-	17, // 19: zettel.v1.MergeQueueStatusAdvanceChecking.rolling_out:type_name -> zettel.v1.MergeQueueStatusAdvanceCheckingRollingOut
-	18, // 20: zettel.v1.MergeQueueStatusAdvanceChecking.assessing:type_name -> zettel.v1.MergeQueueStatusAdvanceCheckingAssessing
-	20, // 21: zettel.v1.MergeQueueStatusAdvanceChecking.fixing:type_name -> zettel.v1.MergeQueueStatusAdvanceCheckingFixing
-	19, // 22: zettel.v1.MergeQueueStatusAdvanceChecking.escalated:type_name -> zettel.v1.MergeQueueStatusAdvanceCheckingEscalated
-	30, // 23: zettel.v1.MergeQueueStatusAdvanceChecking.merge_queue_lead:type_name -> workspace.v1.WorkspaceRef
-	30, // 24: zettel.v1.MergeQueueStatusEntry.workspace:type_name -> workspace.v1.WorkspaceRef
-	22, // 25: zettel.v1.MergeQueueStatusEntry.stage:type_name -> zettel.v1.MergeQueueStatusEntryStage
-	27, // 26: zettel.v1.MergeQueueStatusEntryStage.waiting:type_name -> zettel.v1.MergeQueueStatusEntryStageWaiting
-	28, // 27: zettel.v1.MergeQueueStatusEntryStage.running:type_name -> zettel.v1.MergeQueueStatusEntryStageRunning
-	23, // 28: zettel.v1.MergeQueueStatusEntryStage.fixing_tests:type_name -> zettel.v1.MergeQueueStatusEntryStageFixingTests
-	24, // 29: zettel.v1.MergeQueueStatusEntryStage.resolving_conflicts:type_name -> zettel.v1.MergeQueueStatusEntryStageResolvingConflicts
-	25, // 30: zettel.v1.MergeQueueStatusEntryStage.awaiting_repair:type_name -> zettel.v1.MergeQueueStatusEntryStageAwaitingRepair
-	26, // 31: zettel.v1.MergeQueueStatusEntryStageAwaitingRepair.slot:type_name -> zettel.v1.MergeQueueStatusEntryStageAwaitingRepairSlot
-	23, // 32: zettel.v1.MergeQueueStatusEntryStageAwaitingRepairSlot.fixing_tests:type_name -> zettel.v1.MergeQueueStatusEntryStageFixingTests
-	33, // [33:33] is the sub-list for method output_type
-	33, // [33:33] is the sub-list for method input_type
-	33, // [33:33] is the sub-list for extension type_name
-	33, // [33:33] is the sub-list for extension extendee
-	0,  // [0:33] is the sub-list for field type_name
+	30, // 0: zettel.v1.MergeQueueStatus.repository:type_name -> workspace.v1.RepositoryRef
+	14, // 1: zettel.v1.MergeQueueStatus.advance:type_name -> zettel.v1.MergeQueueStatusAdvance
+	22, // 2: zettel.v1.MergeQueueStatus.entries:type_name -> zettel.v1.MergeQueueStatusEntry
+	3,  // 3: zettel.v1.MergeQueueStatus.off_queue:type_name -> zettel.v1.MergeQueueStatusOffQueue
+	2,  // 4: zettel.v1.MergeQueueStatus.size:type_name -> zettel.v1.MergeQueueStatusSize
+	1,  // 5: zettel.v1.MergeQueueStatus.context_optimization:type_name -> zettel.v1.MergeQueueStatusContextOptimization
+	31, // 6: zettel.v1.MergeQueueStatusOffQueue.workspace:type_name -> workspace.v1.WorkspaceRef
+	4,  // 7: zettel.v1.MergeQueueStatusOffQueue.cause:type_name -> zettel.v1.MergeQueueStatusOffQueueCause
+	5,  // 8: zettel.v1.MergeQueueStatusOffQueueCause.evicted:type_name -> zettel.v1.MergeQueueStatusOffQueueCauseEvicted
+	6,  // 9: zettel.v1.MergeQueueStatusOffQueueCause.dequeued:type_name -> zettel.v1.MergeQueueStatusOffQueueCauseDequeued
+	7,  // 10: zettel.v1.MergeQueueStatusOffQueueCause.failed:type_name -> zettel.v1.MergeQueueStatusOffQueueCauseFailed
+	8,  // 11: zettel.v1.MergeQueueStatusOffQueueCause.restart_failed:type_name -> zettel.v1.MergeQueueStatusOffQueueCauseRestartFailed
+	9,  // 12: zettel.v1.MergeQueueStatusOffQueueCause.daemon_shutdown:type_name -> zettel.v1.MergeQueueStatusOffQueueCauseDaemonShutdown
+	10, // 13: zettel.v1.MergeQueueStatusOffQueueCause.finish_failed:type_name -> zettel.v1.MergeQueueStatusOffQueueCauseFinishFailed
+	11, // 14: zettel.v1.MergeQueueStatusOffQueueCause.ahead_did_not_land:type_name -> zettel.v1.MergeQueueStatusOffQueueCauseAheadDidNotLand
+	12, // 15: zettel.v1.MergeQueueStatusOffQueueCause.backlogged_at_cold_gate:type_name -> zettel.v1.MergeQueueStatusOffQueueCauseBackloggedAtColdGate
+	13, // 16: zettel.v1.MergeQueueStatusOffQueueCause.gave_up:type_name -> zettel.v1.MergeQueueStatusOffQueueCauseGaveUp
+	15, // 17: zettel.v1.MergeQueueStatusAdvance.running:type_name -> zettel.v1.MergeQueueStatusAdvanceRunning
+	16, // 18: zettel.v1.MergeQueueStatusAdvance.paused:type_name -> zettel.v1.MergeQueueStatusAdvancePaused
+	17, // 19: zettel.v1.MergeQueueStatusAdvance.checking:type_name -> zettel.v1.MergeQueueStatusAdvanceChecking
+	18, // 20: zettel.v1.MergeQueueStatusAdvanceChecking.rolling_out:type_name -> zettel.v1.MergeQueueStatusAdvanceCheckingRollingOut
+	19, // 21: zettel.v1.MergeQueueStatusAdvanceChecking.assessing:type_name -> zettel.v1.MergeQueueStatusAdvanceCheckingAssessing
+	21, // 22: zettel.v1.MergeQueueStatusAdvanceChecking.fixing:type_name -> zettel.v1.MergeQueueStatusAdvanceCheckingFixing
+	20, // 23: zettel.v1.MergeQueueStatusAdvanceChecking.escalated:type_name -> zettel.v1.MergeQueueStatusAdvanceCheckingEscalated
+	31, // 24: zettel.v1.MergeQueueStatusAdvanceChecking.merge_queue_lead:type_name -> workspace.v1.WorkspaceRef
+	31, // 25: zettel.v1.MergeQueueStatusEntry.workspace:type_name -> workspace.v1.WorkspaceRef
+	23, // 26: zettel.v1.MergeQueueStatusEntry.stage:type_name -> zettel.v1.MergeQueueStatusEntryStage
+	28, // 27: zettel.v1.MergeQueueStatusEntryStage.waiting:type_name -> zettel.v1.MergeQueueStatusEntryStageWaiting
+	29, // 28: zettel.v1.MergeQueueStatusEntryStage.running:type_name -> zettel.v1.MergeQueueStatusEntryStageRunning
+	24, // 29: zettel.v1.MergeQueueStatusEntryStage.fixing_tests:type_name -> zettel.v1.MergeQueueStatusEntryStageFixingTests
+	25, // 30: zettel.v1.MergeQueueStatusEntryStage.resolving_conflicts:type_name -> zettel.v1.MergeQueueStatusEntryStageResolvingConflicts
+	26, // 31: zettel.v1.MergeQueueStatusEntryStage.awaiting_repair:type_name -> zettel.v1.MergeQueueStatusEntryStageAwaitingRepair
+	27, // 32: zettel.v1.MergeQueueStatusEntryStageAwaitingRepair.slot:type_name -> zettel.v1.MergeQueueStatusEntryStageAwaitingRepairSlot
+	24, // 33: zettel.v1.MergeQueueStatusEntryStageAwaitingRepairSlot.fixing_tests:type_name -> zettel.v1.MergeQueueStatusEntryStageFixingTests
+	34, // [34:34] is the sub-list for method output_type
+	34, // [34:34] is the sub-list for method input_type
+	34, // [34:34] is the sub-list for extension type_name
+	34, // [34:34] is the sub-list for extension extendee
+	0,  // [0:34] is the sub-list for field type_name
 }
 
 func init() { file_zettel_v1_merge_queue_status_proto_init() }
@@ -2035,7 +2113,7 @@ func file_zettel_v1_merge_queue_status_proto_init() {
 	if File_zettel_v1_merge_queue_status_proto != nil {
 		return
 	}
-	file_zettel_v1_merge_queue_status_proto_msgTypes[3].OneofWrappers = []any{
+	file_zettel_v1_merge_queue_status_proto_msgTypes[4].OneofWrappers = []any{
 		(*MergeQueueStatusOffQueueCause_Evicted)(nil),
 		(*MergeQueueStatusOffQueueCause_Dequeued)(nil),
 		(*MergeQueueStatusOffQueueCause_Failed)(nil),
@@ -2046,25 +2124,25 @@ func file_zettel_v1_merge_queue_status_proto_init() {
 		(*MergeQueueStatusOffQueueCause_BackloggedAtColdGate)(nil),
 		(*MergeQueueStatusOffQueueCause_GaveUp)(nil),
 	}
-	file_zettel_v1_merge_queue_status_proto_msgTypes[13].OneofWrappers = []any{
+	file_zettel_v1_merge_queue_status_proto_msgTypes[14].OneofWrappers = []any{
 		(*MergeQueueStatusAdvance_Running)(nil),
 		(*MergeQueueStatusAdvance_Paused)(nil),
 		(*MergeQueueStatusAdvance_Checking)(nil),
 	}
-	file_zettel_v1_merge_queue_status_proto_msgTypes[16].OneofWrappers = []any{
+	file_zettel_v1_merge_queue_status_proto_msgTypes[17].OneofWrappers = []any{
 		(*MergeQueueStatusAdvanceChecking_RollingOut)(nil),
 		(*MergeQueueStatusAdvanceChecking_Assessing)(nil),
 		(*MergeQueueStatusAdvanceChecking_Fixing)(nil),
 		(*MergeQueueStatusAdvanceChecking_Escalated)(nil),
 	}
-	file_zettel_v1_merge_queue_status_proto_msgTypes[22].OneofWrappers = []any{
+	file_zettel_v1_merge_queue_status_proto_msgTypes[23].OneofWrappers = []any{
 		(*MergeQueueStatusEntryStage_Waiting)(nil),
 		(*MergeQueueStatusEntryStage_Running)(nil),
 		(*MergeQueueStatusEntryStage_FixingTests)(nil),
 		(*MergeQueueStatusEntryStage_ResolvingConflicts)(nil),
 		(*MergeQueueStatusEntryStage_AwaitingRepair)(nil),
 	}
-	file_zettel_v1_merge_queue_status_proto_msgTypes[26].OneofWrappers = []any{
+	file_zettel_v1_merge_queue_status_proto_msgTypes[27].OneofWrappers = []any{
 		(*MergeQueueStatusEntryStageAwaitingRepairSlot_FixingTests)(nil),
 	}
 	type x struct{}
@@ -2073,7 +2151,7 @@ func file_zettel_v1_merge_queue_status_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_zettel_v1_merge_queue_status_proto_rawDesc), len(file_zettel_v1_merge_queue_status_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   29,
+			NumMessages:   30,
 			NumExtensions: 0,
 			NumServices:   0,
 		},

@@ -1199,6 +1199,20 @@ func (s *requestLoggingServer) UnsubscribeWorkspace(
 	return serveUnary(s, ctx, "UnsubscribeWorkspace", req, s.server.UnsubscribeWorkspace)
 }
 
+func (s *requestLoggingServer) GetTestGovernor(
+	ctx context.Context,
+	req *connect.Request[zettelv1.GetTestGovernorRequest],
+) (*connect.Response[zettelv1.GetTestGovernorResponse], error) {
+	return serveUnary(s, ctx, "GetTestGovernor", req, s.server.GetTestGovernor)
+}
+
+func (s *requestLoggingServer) UpdateTestGovernor(
+	ctx context.Context,
+	req *connect.Request[zettelv1.UpdateTestGovernorRequest],
+) (*connect.Response[zettelv1.UpdateTestGovernorResponse], error) {
+	return serveUnary(s, ctx, "UpdateTestGovernor", req, s.server.UpdateTestGovernor)
+}
+
 func (s *requestLoggingServer) UpdateDeployHold(
 	ctx context.Context,
 	req *connect.Request[zettelv1.UpdateDeployHoldRequest],

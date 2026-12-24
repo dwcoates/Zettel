@@ -500,6 +500,14 @@ memory; under it the merge queue's overlapping runs, 13 slots each on a
   (`proctable.Marked`, `cores.TestsCPU`). The rest of the host is the
   difference. Both are the AVERAGE of the last three reads
   (`cores.AverageTicks`), never the busiest read.
+  - THE USER MAY TURN THE GOVERNOR OFF for the whole host (owner ruling,
+    2026-12-22): `zettel test governor off -as-user`, back `on` the same way,
+    and `status` reads it. The switch is a file in `$ZETTEL_HOME`
+    (`zettel/logging/testgovernor`) only the daemon writes, and the governor
+    reads it at every read. Off, no unit waits for the CPU (`cores.OffLimits`)
+    and every run on the host shares the seats one ungoverned run holds
+    (`cores.OffSeats`). An agent never turns it on or off unasked, and the
+    daemon refuses a workspace that tries.
   - A UNIT IS COSTED BY ITS OWN HISTORY: the cores its passing runs used
     (CPU over wall time, from the runner's per-unit accounting), kept per unit
     (per group for chunks) in the timing history (`plan.CoresKey`); a unit
@@ -2396,7 +2404,7 @@ manifest, and `bin/requirements.sh` is the one program that reads them.
 
 - **Where entries live.**
   - `requirements.json` at the module root holds zettel-wide entries: Emacs, its packages, the shell environment, the Claude CLI, the banner program, environment variables, skills, the pre-commit hook, and module-wide dev tools.
-  - The daemon reads the module root's `requirements.json` at boot (`paths.RequirementsManifest`): its `env` entries are the per-user settings every daemon it spawns refreshes from Emacs's env file (`internal/userenv`), so a checkout without a readable one refuses the daemon's boot rather than its first deploy.
+  - The daemon reads the module root's `requirements.json` at boot (`paths.RequirementsManifest`): its `env` entries are the per-user settings every daemon it spawns refreshes from Emacs's env file (`internal/userenv`, which reads its path from `env-file` in the state root, where Emacs records it at every link), so a checkout without a readable one refuses the daemon's boot rather than its first deploy.
   - The same read names the configured Emacs app (`install.source.<platform>.app` of the `emacs` entry, `internal/emacsapp`), whose executables every merge gate's PATH names first (`gateEnv`; the test runner reads the same entry through the same parse, `testrun/emacsapp`, for the `PATH` its units run with): the daemon's own PATH is the one the env file held when Emacs started, and after the app's rename (2026-12-19) it named a directory that no longer existed, so every ERT gate failed on `execvp() of 'emacs'` (2026-12-21). A manifest naming no Emacs refuses the boot; a configured app with no executable is a `daemon.merge.gate_emacs` WARN.
   - Every daemon reader of a manifest reads it through `internal/reqmanifest.Read`, never its own `os.ReadFile` and `json.Unmarshal`.
   - Each system keeps its own `requirements.json` beside its code (`lisp/`, `daemon/`, `webapp/`, `proto/`, `e2e/`, `agent-shim/claude/shim/`, `agent-shim/shim-lock/`, `agent-shim/vendor-holder/`, `agent-shim/shim-store/`, `agent-shim/claude/shim-sidecar/`, `learn/`), and the root's `includes` names every one of them.

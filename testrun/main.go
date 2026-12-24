@@ -35,6 +35,7 @@ import (
 
 	"zettel/logging/hostcpu"
 	"zettel/logging/hostpower"
+	"zettel/logging/testgovernor"
 	"zettel/logging/zettelhome"
 
 	"zettel/testrun/internal/cli"
@@ -506,6 +507,11 @@ func runIn(ctx context.Context, log *run.Log, args cli.Args, self, histPath, roo
 		}
 	}()
 	if plan.Governed {
+		zettel, err := zettelhome.Resolve()
+		if err != nil {
+			log.Errorf("find the CPU governor's switch: %v", err)
+			return 1
+		}
 		// The tests' own CPU: every process carrying the mark this run, and
 		// every other, sets on its units (cores.TestsCPU).
 		marked, err := proctable.NewMarked(cores.NestedEnv)
@@ -527,7 +533,7 @@ func runIn(ctx context.Context, log *run.Log, args cli.Args, self, histPath, roo
 		readPower := func() (cores.HostPower, error) {
 			return cores.ReadHostPower(power, power.EnergyMode, power.LidClosedAwake)
 		}
-		background.Go("the CPU governor", (&cores.Governor{Pool: host.Pool, NumCPU: runtime.NumCPU(), Read: hostcpu.Read, Tests: testsCPU.Read, Units: unitsCPU.ReadByMark, Power: readPower, Now: time.Now, Ticks: ticker.C, Log: log}).Run)
+		background.Go("the CPU governor", (&cores.Governor{Pool: host.Pool, NumCPU: runtime.NumCPU(), Read: hostcpu.Read, Tests: testsCPU.Read, Units: unitsCPU.ReadByMark, Power: readPower, Off: testgovernor.For(zettel).Off, Now: time.Now, Ticks: ticker.C, Log: log}).Run)
 	}
 	// EACH TEST'S CPU (cputime): measured only for a run that pushes its
 	// times, since every read scans the user's processes.

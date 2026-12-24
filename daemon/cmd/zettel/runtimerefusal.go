@@ -26,6 +26,17 @@ func describeDeployHoldRefusal(e *zettelv1.UpdateDeployHoldError) (string, error
 	return "", undescribed("holding deploys", e)
 }
 
+// describeTestGovernorRefusal says in one plain sentence why the test CPU
+// governor was not switched. Every UpdateTestGovernorError arm has its own
+// sentence.
+func describeTestGovernorRefusal(e *zettelv1.UpdateTestGovernorError) (string, error) {
+	switch e.GetCause().(type) {
+	case *zettelv1.UpdateTestGovernorError_UserOnly:
+		return "only the user switches the test CPU governor: pass -as-user only when the user asks for it", nil
+	}
+	return "", undescribed("switching the test CPU governor", e)
+}
+
 // describeRollOutRefusal says in one plain sentence why DEPLOY's rollout was
 // not started. Every RollOutLandingError arm has its own sentence.
 func describeRollOutRefusal(deploy string, e *zettelv1.RollOutLandingError) (string, error) {

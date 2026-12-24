@@ -162,6 +162,11 @@ type Orchestrator interface {
 	// unknown one refused as unknown_repository), or every registered one for
 	// a nil scope.
 	Status(ctx context.Context, scope *RepositoryScope) ([]QueueStatus, error)
+	// SetContextOptimization changes what the queue of the repository SCOPE
+	// names does to the context of a workspace entering it, durably; a merge
+	// already in the queue keeps the model it entered on. An unregistered
+	// repository is refused (unknown_repository).
+	SetContextOptimization(ctx context.Context, scope RepositoryScope, change ContextOptimizationChange) error
 	// HoldDeploys holds the deploy stage of the repository SCOPE names,
 	// durably: its deploys keep running their pre- and
 	// post-deploy stages and skip their deploy hook. A hold of a held

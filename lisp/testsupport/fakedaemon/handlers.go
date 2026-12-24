@@ -726,6 +726,14 @@ func (s *fakeServer) UpdateProductionPause(ctx context.Context, req *connect.Req
 	return handleUnary[v1.UpdateProductionPauseRequest, v1.UpdateProductionPauseResponse](ctx, s, "UpdateProductionPause", req.Msg)
 }
 
+func (s *fakeServer) GetTestGovernor(ctx context.Context, req *connect.Request[v1.GetTestGovernorRequest]) (*connect.Response[v1.GetTestGovernorResponse], error) {
+	return handleUnary[v1.GetTestGovernorRequest, v1.GetTestGovernorResponse](ctx, s, "GetTestGovernor", req.Msg)
+}
+
+func (s *fakeServer) UpdateTestGovernor(ctx context.Context, req *connect.Request[v1.UpdateTestGovernorRequest]) (*connect.Response[v1.UpdateTestGovernorResponse], error) {
+	return handleUnary[v1.UpdateTestGovernorRequest, v1.UpdateTestGovernorResponse](ctx, s, "UpdateTestGovernor", req.Msg)
+}
+
 func (s *fakeServer) UpdateDeployHold(ctx context.Context, req *connect.Request[v1.UpdateDeployHoldRequest]) (*connect.Response[v1.UpdateDeployHoldResponse], error) {
 	return handleUnary[v1.UpdateDeployHoldRequest, v1.UpdateDeployHoldResponse](ctx, s, "UpdateDeployHold", req.Msg)
 }

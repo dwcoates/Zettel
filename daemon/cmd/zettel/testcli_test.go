@@ -66,6 +66,49 @@ func endedFrame(passed bool) *zettelv1.RunTestsResponse {
 	return eventFrame(&testrunv1.TestRunEvent{Event: &testrunv1.TestRunEvent_Ended{Ended: ended}})
 }
 
+func TestTestGovernorReadsOrSwitchesTheGovernor(t *testing.T) {
+	tests := []struct {
+		name string
+		args []string
+		code int
+		// check judges the one request sent.
+		check func(proto.Message) bool
+	}{
+		{name: "status", args: []string{"status"}, check: func(m proto.Message) bool { _, ok := m.(*zettelv1.GetTestGovernorRequest); return ok }},
+		{name: "the user turns it off", args: []string{"off", "-as-user"}, check: func(m proto.Message) bool {
+			r, ok := m.(*zettelv1.UpdateTestGovernorRequest)
+			return ok && r.GetOff() != nil && r.GetRequester().GetUser() != nil
+		}},
+		{name: "the user turns it on", args: []string{"on", "-as-user"}, check: func(m proto.Message) bool {
+			r, ok := m.(*zettelv1.UpdateTestGovernorRequest)
+			return ok && r.GetOn() != nil && r.GetRequester().GetUser() != nil
+		}},
+		{name: "a workspace asks as itself, which the daemon refuses", args: []string{"on"}, check: func(m proto.Message) bool {
+			r, ok := m.(*zettelv1.UpdateTestGovernorRequest)
+			return ok && r.GetRequester().GetWorkspace() != nil
+		}},
+		{name: "no action", code: exitFailure},
+		{name: "an unknown action", args: []string{"pause"}, code: exitFailure},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange
+			f := newCLIFixture()
+
+			// Act
+			code := f.run(testNoun, append([]string{"governor"}, tt.args...)...)
+
+			// Assert
+			if code != tt.code {
+				t.Fatalf("exit %d, stderr %q; want %d", code, f.errOut.String(), tt.code)
+			}
+			if tt.check != nil && !tt.check(only[proto.Message](t, f)) {
+				t.Fatalf("sent %v", only[proto.Message](t, f))
+			}
+		})
+	}
+}
+
 func TestTestRunExitsByHowTheRunEnded(t *testing.T) {
 	cases := []struct {
 		name   string

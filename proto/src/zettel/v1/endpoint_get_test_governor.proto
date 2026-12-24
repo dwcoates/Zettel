@@ -1,0 +1,34 @@
+// endpoint_get_test_governor.proto — GetTestGovernor: whether the host's test
+// CPU governor holds the test runs back, or the user has turned it off. See
+// endpoint_update_test_governor.proto. RUNTIME section.
+
+syntax = "proto3";
+
+package zettel.v1;
+
+option go_package = "zettel/proto/zettel/v1;zettelv1";
+
+// No fields: the host has one governor.
+message GetTestGovernorRequest {}
+
+// THE ARM IS THE OUTCOME. A switch that cannot be read is an RPC error: the
+// caller has nothing to decide on it.
+message GetTestGovernorResponse {
+  oneof result {
+    TestGovernorStanding success = 1;
+  }
+}
+
+// The switch as it stands. THE ARM IS WHICH WAY.
+message TestGovernorStanding {
+  oneof standing {
+    // The governor holds the tests to their share of the host's CPU.
+    TestGovernorOn on = 1;
+    // The user has turned it off: no unit of any run waits for the CPU.
+    TestGovernorOff off = 2;
+  }
+}
+// On. No fields.
+message TestGovernorOn {}
+// Off. No fields.
+message TestGovernorOff {}

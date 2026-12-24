@@ -1647,6 +1647,10 @@ type fakeMerge struct {
 	// escalationReleaseErr what each answers.
 	releasedEscalations  []merge.RepositoryScope
 	escalationReleaseErr error
+	// contextChanges is every SetContextOptimization asked with its scope, and
+	// contextErr what each answers.
+	contextChanges []fakeContextChange
+	contextErr     error
 	// productionPauseScopes and productionResumeScopes are every pause and
 	// resume asked; productionPaused answers a pause and productionPauseErr
 	// fails either.
@@ -2072,6 +2076,17 @@ func (f *fakeMerge) UnignoreRecords(_ context.Context, ws ids.WorkspaceID, opera
 type fakeIgnoredKind struct {
 	ws   ids.WorkspaceID
 	kind wsm.IgnoredRecordKind
+}
+
+// fakeContextChange is one SetContextOptimization the fake was asked for.
+type fakeContextChange struct {
+	scope  merge.RepositoryScope
+	change merge.ContextOptimizationChange
+}
+
+func (f *fakeMerge) SetContextOptimization(_ context.Context, scope merge.RepositoryScope, change merge.ContextOptimizationChange) error {
+	f.contextChanges = append(f.contextChanges, fakeContextChange{scope: scope, change: change})
+	return f.contextErr
 }
 
 func (f *fakeMerge) ReleaseEscalation(_ context.Context, scope merge.RepositoryScope) error {
@@ -3015,6 +3030,8 @@ type harness struct {
 	// Revisions records every revision a highlighted prompt asked for.
 	Revisions *fakeRevisions
 	Resources *fakeResources
+	// TestGovernor is the test CPU governor's switch.
+	TestGovernor *fakeTestGovernor
 	// ClassifierPrompt is the routing brief's updater the rpc delegates to.
 	ClassifierPrompt *fakeClassifierPrompt
 	EditorInstances  *fakeEditorInstances
@@ -3205,6 +3222,7 @@ func newHarness(t *testing.T, opts ...option) *harness {
 		NewsDigest:           &fakeNewsDigest{},
 		Revisions:            &fakeRevisions{},
 		Resources:            &fakeResources{},
+		TestGovernor:         &fakeTestGovernor{},
 		ClassifierPrompt:     &fakeClassifierPrompt{},
 		EditorInstances:      &fakeEditorInstances{},
 		OpenWorld:            newFakeOpenWorld(),
@@ -3299,6 +3317,7 @@ func newHarness(t *testing.T, opts ...option) *harness {
 		NewsDigest:           h.NewsDigest,
 		Revisions:            h.Revisions,
 		Resources:            h.Resources,
+		TestGovernor:         h.TestGovernor,
 		ResourcesHost:        resourcesclient.Host{Self: 1, Emacs: noEmacs{}},
 		ClassifierPrompt:     h.ClassifierPrompt,
 		EditorInstances:      h.EditorInstances,

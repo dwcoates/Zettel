@@ -121,6 +121,7 @@
 
 (declare-function zettel-workspace-link-connect "daemon-link" ())
 (declare-function zettel-workspace-link-primary "daemon-link" ())
+(declare-function zettel-workspace--write-file-atomically "core" (file text &optional binary))
 (declare-function zettel-workspace-link-up-p "daemon-link" ())
 (declare-function zettel-workspace-link-successor "daemon-link" ())
 (declare-function zettel-workspace-link-successor-pending-p "daemon-link" ())
@@ -1694,7 +1695,8 @@ is stated on the spawn rather than assumed."
          (base (cl-remove-if
                 (lambda (entry)
                   (or (string-prefix-p "ZETTEL_STATE_DIR=" entry)
-                      (and root (string-prefix-p "MULTI_REPO_ROOT=" entry))))
+                      (and root (string-prefix-p "MULTI_REPO_ROOT=" entry))
+                      (zettel-workspace-daemon--editor-env-entry-p entry)))
                 process-environment))
          (env (cons (format "ZETTEL_STATE_DIR=%s"
                             (directory-file-name (zettel-workspace--global-state-dir)))
@@ -1706,18 +1708,27 @@ is stated on the spawn rather than assumed."
     (when root
       (push (format "MULTI_REPO_ROOT=%s" (directory-file-name root)) env))
     ;; EVERY LATER DAEMON TAKES THE USER'S SETTINGS FRESH from the env file
-    ;; `zettel-workspace-env-file' names, so a setting added after Emacs
-    ;; started reaches it through an ordinary deploy (the daemon's userenv).
-    ;; What Emacs states itself is named, and the file never overrides it.
-    (zettel-workspace-daemon--with-user-env-file
-     (cons (format "ZETTEL_EMACS_STATED_ENV=%s"
-                   (string-join (append '("ZETTEL_STATE_DIR")
-                                        (and root '("MULTI_REPO_ROOT")))
-                                ","))
-           (cl-remove-if (lambda (entry)
-                           (or (string-prefix-p "ZETTEL_EMACS_STATED_ENV=" entry)
-                               (string-prefix-p "ZETTEL_USER_ENV_FILE=" entry)))
-                         env)))))
+    ;; `zettel-workspace-daemon-record-env-file' records, so a setting added
+    ;; after Emacs started reaches it through an ordinary deploy (the daemon's
+    ;; userenv).  What Emacs states itself is named here, and the file never
+    ;; overrides it.
+    (cons (format "ZETTEL_EMACS_STATED_ENV=%s"
+                  (string-join (append '("ZETTEL_STATE_DIR")
+                                       (and root '("MULTI_REPO_ROOT")))
+                               ","))
+          (cl-remove-if (apply-partially #'string-prefix-p "ZETTEL_EMACS_STATED_ENV=")
+                        env))))
+
+(defvar zettel-workspace-daemon-editor-env-names nil
+  "Variables that say which configuration THIS Emacs runs, never a daemon's.
+A daemon outlives the Emacs that started it, so one that carried them would
+point every Emacs its agents start at that configuration after the user moved
+to another.  A configuration framework's adapter sets them; the daemon drops
+the same ones from every daemon it spawns (its userenv.EditorNames).")
+
+(defun zettel-workspace-daemon--editor-env-entry-p (entry)
+  "Non-nil when ENTRY, NAME=VALUE, names this Emacs's own configuration."
+  (member (car (split-string entry "=")) zettel-workspace-daemon-editor-env-names))
 
 (defcustom zettel-workspace-env-file (expand-file-name "env" (zettel-home-state-dir))
   "The file that holds the user's shell environment, for the daemon to read.
@@ -1730,13 +1741,35 @@ environment of the one before it."
   :type 'file
   :group 'zettel-workspace)
 
-(defun zettel-workspace-daemon--with-user-env-file (env)
-  "ENV with `ZETTEL_USER_ENV_FILE' naming the env file, when there is one.
-Without one, every later daemon inherits its predecessor's environment
-unchanged."
-  (if (file-readable-p zettel-workspace-env-file)
-      (cons (format "ZETTEL_USER_ENV_FILE=%s" (expand-file-name zettel-workspace-env-file)) env)
-    env))
+(defun zettel-workspace-daemon-record-env-file (&optional _conn _old-conn)
+  "Record which env file this Emacs uses, in `env-file' of the state directory.
+Every new daemon reads the path there (the daemon's userenv.Named).  It is
+written before a spawn and at every link, NEVER passed in the daemon's
+environment: a daemon Emacs did not start inherits that from the one before
+it, so an Emacs moved to another configuration could not correct it.  With no
+readable env file nothing is recorded, and a new daemon takes its settings from
+the one before it."
+  (let ((record (zettel-workspace--global-state-file "env-file"))
+        (text (and (file-readable-p zettel-workspace-env-file)
+                   (concat (expand-file-name zettel-workspace-env-file) "\n"))))
+    (condition-case err
+        (let ((stands (and (file-exists-p record)
+                           (with-temp-buffer
+                             (insert-file-contents record)
+                             (buffer-string)))))
+          (unless (equal stands text)
+            (if text
+                (zettel-workspace--write-file-atomically record text)
+              (delete-file record))
+            (zettel-workspace--info '(:zettel-workspace-central "the resident daemon lifecycle spans workspaces")
+                                    "elisp.daemon.env-file-recorded file={file}"
+                                    :file (or (and text (string-trim-right text "\n")) "none"))))
+      (error
+       (zettel-workspace--error '(:zettel-workspace-central "the resident daemon lifecycle spans workspaces")
+                                "elisp.daemon.env-file-record-failed record={record} file={file} error={error}"
+                                :record record
+                                :file zettel-workspace-env-file
+                                :error (error-message-string err))))))
 
 ;;;; ---- A crash loop is said, since no daemon lives to say it ----
 
@@ -1820,6 +1853,7 @@ log holds none or cannot be read."
       (zettel-workspace--info
        '(:zettel-workspace-central "the resident daemon lifecycle spans workspaces")
        "starting the daemon...")
+      (zettel-workspace-daemon-record-env-file)
       (let* ((argv (zettel-workspace-daemon--spawn-argv))
              (proc (zettel-workspace--frontend-spawn-daemon
                     argv (zettel-workspace-daemon--environment))))
@@ -2173,6 +2207,8 @@ the ensure."
 (setq zettel-workspace-link-daemon-gone-function
       (lambda () (eq (zettel-workspace-daemon--boot-claim-state) 'free)))
 (add-hook 'zettel-workspace-link-up-functions #'zettel-workspace-daemon-on-link-up)
+(add-hook 'zettel-workspace-link-up-functions #'zettel-workspace-daemon-record-env-file)
+(add-hook 'zettel-workspace-link-promote-functions #'zettel-workspace-daemon-record-env-file)
 (add-hook 'zettel-workspace-link-down-functions #'zettel-workspace-daemon-on-link-down)
 (add-hook 'zettel-workspace-link-promote-functions #'zettel-workspace-daemon-on-link-promote)
 (add-hook 'zettel-workspace-open-progress-change-functions
