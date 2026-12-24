@@ -40,6 +40,11 @@ read them at the symbol you are implementing. Nothing here ever changes a
   &http2.Server{})}`, so HTTP/1.1 and prior-knowledge HTTP/2 both reach the
   same handler on one cleartext socket, and both Connect codecs (binary and
   JSON) come for free. `storev1connect.NewShimStoreHandler` does the routing.
+- **NO ANSWER IS COMPRESSED.** Connect offers gzip by default, and every client
+  library accepts it unasked, though both ends are on this machine. Both services
+  leave it out (`withoutCompression`, `internal/server/compression.go`), so a
+  request sent as gzip is refused as unimplemented: no client may set a send
+  compression.
 - **THERE IS NO HEALTH VERB, BY DESIGN.** Streams and the transport own
   liveness. `agent-shim-doctor` probes the Connect endpoints directly. The old
   `Subscribe`/`EntryDelivery`/`ConnectionHeartbeat`/`HealthCheck` dial

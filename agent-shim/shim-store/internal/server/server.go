@@ -97,7 +97,7 @@ func New(store Store, log *logging.Logger, watchBuffer int) *Server {
 
 func (s *Server) handler() http.Handler {
 	mux := http.NewServeMux()
-	path, connectHandler := storev1connect.NewShimStoreHandler(s, connect.WithInterceptors(s.rpcs))
+	path, connectHandler := storev1connect.NewShimStoreHandler(s, connect.WithInterceptors(s.rpcs), withoutCompression())
 	// The flusher middleware is INSIDE the mux so the writer it captures is
 	// the one Connect writes the stream through.
 	mux.Handle(path, s.withResponseFlusher(connectHandler))
