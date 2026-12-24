@@ -64,6 +64,8 @@ Latencies are p50 and p95 over 14 days unless stated.
 | 11 | The sidecar | 0.025 cores and 3.2 kJ a day, close to the daemon group's 4.0 kJ; 1,305 of 4,000 records are one operation, `hold-spool` | `perf-sidecar` |
 | 12 | Merge queue outside its tests, git, and the daemon's start | `GetMergeQueueStatus` 51 s a day, p95 0.20 s; rebasing 4.7 s and committing 6.7 s p90; cold start to serving 2.1 s mean, a successor's 1.6 s | `perf-merge-and-tools` |
 | 13 | Metrics store, watcher, logs | above; the watcher logs an ERROR every 5 s while no daemon is up | implementers sent by the area lead |
+| 14 | Logs, disk writes and disk space | read 2026-12-24 for the day before, a day with an outage in it: log files holding 4.7 GB were written to, among them 1.6 GB of the daemon's per-workspace logs, about 1.3 GB of Emacs's and 0.5 GB of the webapp's; processes wrote 66 GB (store), 15 GB (daemon) and 1.1 GB (shims), and read 56 GB (shims), 43 GB (daemon), 27 GB (store) and 15 GB (sidecar); the runtime's directory holds 35 GB, 5.6 of it logs, and an older `~/.cache/zettel` another 10 | `perf-logs-and-disk` |
+| 15 | Starting the app, and the small services | nothing measures the time from opening the app to a usable window; the learn, login, wifi, resources, news, chess board and tests services, the launcher and their energy were never looked at one by one (the resources service reads 5 GB a day) | `perf-startup-and-services` |
 
 Deploys and the handover belong to `deploy-optimization`. `perf-merge-and-tools`
 reads what it did and does not repeat it.
@@ -77,9 +79,12 @@ meet in a file, the owner of the system reviews.
 - **First wave**, evidence in hand and files apart: `perf-workspace-open`,
   `perf-switching`, `perf-emacs`, `perf-prompt-path`, `perf-webapp-feed`,
   `perf-shim`, `perf-daemon-state`, `perf-store`.
-- **Second wave**: `perf-webapp-memory`, `perf-daemon-views`, `perf-sidecar`,
-  `perf-merge-and-tools`. The first two share files with the first wave, and the
-  last ranks from the corrected CPU attribution, once it holds a day of data.
+- **Second wave**, started 2026-12-24: `perf-webapp-memory`, `perf-daemon-views`,
+  `perf-sidecar`, `perf-merge-and-tools`, and two for gaps found that day,
+  `perf-logs-and-disk` and `perf-startup-and-services`. The first two share files
+  with the first wave, so they build on its queued branches. The merge queue's
+  processor time cannot be ranked before the corrected attribution is deployed,
+  but its latencies can.
 
 Files each team owns. Anyone else asks its lead first.
 
@@ -97,6 +102,8 @@ Files each team owns. Anyone else asks its lead first.
 | `perf-daemon-views` | the rest of `daemon/internal/resolve`, `daemon/internal/{server,dlog,runtimemetrics}` |
 | `perf-sidecar` | `agent-shim/claude/shim-sidecar`, `daemon/internal/sessionwatcher` |
 | `perf-merge-and-tools` | `daemon/internal/{merge,gitclient,boot}` |
+| `perf-logs-and-disk` | the shared logging module, each runtime's log sinks except `daemon/internal/dlog`, log retention and what the runtime leaves on disk; a noisy log call is changed by the file's owner |
+| `perf-startup-and-services` | `launcher`, `emacs`, `learn`, `services`, `daemon/cmd` for the services; Emacs's own boot in `lisp/` together with `perf-emacs` |
 
 Held by another area until it lands, so not to be edited:
 `daemon/internal/wsm/{open,schema,memory}.go` (`flat-schema-creation`) and
@@ -157,3 +164,5 @@ use, by deployed version.
 | Daemon, mean footprint over 7 days | 0.66 GB | 0.25 GB |
 | Store database | 3.8 GB | 1.5 GB |
 | State database | 3.4 GB | 0.3 GB |
+| Log bytes a day | about 4.7 GB | 0.5 GB, with nothing lost that a diagnosis needs |
+| Written to disk by the runtime itself, a day | 82 GB | 10 GB |
