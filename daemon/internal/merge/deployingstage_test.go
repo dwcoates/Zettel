@@ -261,7 +261,7 @@ func TestALandingsTeardownSettlesItsDeployingStep(t *testing.T) {
 				h.db.beforeRelease = func(*fakeDB) {
 					m := wsm.DeployingMerge{Repo: h.repoKey(), Workspace: otherWorkspace, Lease: "lease-earlier", Name: "ws-two",
 						TargetDir: h.targetD, ActiveSince: deployingSince.Add(-time.Minute), DeployingSince: deployingSince, Timed: true}
-					if _, err := h.db.checks.RecordDeployingMerge(context.Background(), m); err != nil {
+					if _, err := h.db.checks().RecordDeployingMerge(context.Background(), m); err != nil {
 						t.Errorf("RecordDeployingMerge: %v", err)
 					}
 				}

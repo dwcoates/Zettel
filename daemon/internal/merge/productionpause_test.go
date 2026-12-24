@@ -28,7 +28,7 @@ func pauseProduction(t *testing.T, h *harness) ProductionPaused {
 // productionPaused answers whether the harness's repository stands paused.
 func productionPaused(t *testing.T, h *harness) bool {
 	t.Helper()
-	pause, err := h.db.checks.ProductionPauseOf(context.Background(), deployCheckKey(h))
+	pause, err := h.db.checks().ProductionPauseOf(context.Background(), deployCheckKey(h))
 	if err != nil {
 		t.Fatal(err)
 	}

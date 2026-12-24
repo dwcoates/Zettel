@@ -19,7 +19,7 @@ const directHead = "d1ec7d1ec7d1ec7d1ec7d1ec7d1ec7d1ec7d1ec7"
 // landingsOf reads every landing recorded on KEY.
 func landingsOf(t *testing.T, h *harness, key wsm.RepoKey) []wsm.MergeLanding {
 	t.Helper()
-	landings, _, err := h.db.checks.MergeLandingsIn(context.Background(), key, time.Unix(0, 0), time.Now().Add(24*time.Hour))
+	landings, _, err := h.db.checks().MergeLandingsIn(context.Background(), key, time.Unix(0, 0), time.Now().Add(24*time.Hour))
 	if err != nil {
 		t.Fatalf("MergeLandingsIn: %v", err)
 	}
@@ -222,7 +222,7 @@ func TestLandingsSplitsTheQueuesFromEveryOther(t *testing.T) {
 		{Repo: key, Head: "m1", Path: wsm.LandingMergeQueueLead, Branch: "d", LandedAt: at(130)},
 		{Repo: key, Head: "q3", Path: wsm.LandingThroughQueue, Branch: "e", LandedAt: at(200)},
 	} {
-		if _, err := h.db.checks.RecordMergeLanding(context.Background(), l); err != nil {
+		if _, err := h.db.checks().RecordMergeLanding(context.Background(), l); err != nil {
 			t.Fatal(err)
 		}
 	}
