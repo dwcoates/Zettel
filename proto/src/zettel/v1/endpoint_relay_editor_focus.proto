@@ -1,0 +1,62 @@
+// endpoint_relay_editor_focus.proto — RelayEditorFocus: the daemon Emacs
+// reported a focus change to (ReportEditorFocus) tells every other live daemon.
+// HOST section, daemon to daemon.
+//
+// A FOCUS GAIN CLAIMS ACROSS EVERY DAEMON. Each daemon holds the desktop
+// banners of the workspaces it serves, and a gain claims the newest of all of
+// them (endpoint_report_editor_focus.proto). The peer lets go of every banner
+// it held, as a claim does, and answers what the asking daemon needs to choose:
+// its newest one, and when the user last chose a workspace it served, because no
+// banner made before the user's latest choice, on any daemon, steers a return.
+
+syntax = "proto3";
+
+package zettel.v1;
+
+import "workspace/v1/workspace.proto";
+import "zettel/v1/editor_focus.proto";
+
+option go_package = "zettel/proto/zettel/v1;zettelv1";
+
+message RelayEditorFocusRequest {
+  // The focus Emacs holds now. REQUIRED — unset is Connect InvalidArgument.
+  EditorFocus focus = 1;
+}
+
+// THE ARM IS THE OUTCOME.
+message RelayEditorFocusResponse {
+  oneof result {
+    RelayEditorFocusSuccess success = 1;
+    RelayEditorFocusError error = 2;
+  }
+}
+
+// The peer now decides desktop banners on the relayed focus.
+message RelayEditorFocusSuccess {
+  // The newest banner the peer let go of. Unset when the focus was no gain
+  // there, and when it held none.
+  optional RelayEditorFocusBanner banner = 1;
+  // When the user last chose a workspace on the peer, epoch ms. Unset when the
+  // focus was no gain there, and when they chose none since it started.
+  optional int64 last_choice_at_ms = 2;
+}
+
+// One desktop banner the peer held.
+message RelayEditorFocusBanner {
+  // The workspace it was posted for. REQUIRED.
+  workspace.v1.WorkspaceRef workspace = 1;
+  // When it was made, epoch ms.
+  int64 made_at_ms = 2;
+}
+
+message RelayEditorFocusError {
+  // Why the focus was refused.
+  oneof cause {
+    // No editor stands on the peer.
+    RelayEditorFocusNoEditor no_editor = 1;
+  }
+}
+
+// No editor stands on the peer: its relay is not open yet, or has ended. The
+// relay that stands the editor there carries the focus Emacs holds by then.
+message RelayEditorFocusNoEditor {}
