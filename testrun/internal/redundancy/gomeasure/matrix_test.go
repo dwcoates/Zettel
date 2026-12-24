@@ -131,6 +131,9 @@ func TestWriteAndRead(t *testing.T) {
 	same, err := readMatrix(dir, p, "same")
 	other, otherErr := readMatrix(dir, p, "other")
 	none, noneErr := readMatrix(t.TempDir(), p, "same")
+	p.Tags = "slow"
+	tagged, taggedErr := readMatrix(dir, p, "same")
+	p.Tags = ""
 
 	// Assert
 	if err != nil || same == nil || same.kept() != "TestA" {
@@ -138,6 +141,9 @@ func TestWriteAndRead(t *testing.T) {
 	}
 	if other != nil || otherErr != nil || none != nil || noneErr != nil {
 		t.Errorf("other inputs read %v (%v), an empty directory %v (%v)", other, otherErr, none, noneErr)
+	}
+	if tagged != nil || taggedErr != nil {
+		t.Errorf("a pass under other tags reads %v (%v)", tagged, taggedErr)
 	}
 	report, err := os.ReadFile(filepath.Join(dir, "p", "report.md"))
 	if b, err := os.ReadFile(filepath.Join(dir, "p", "removed.tsv")); err != nil || !strings.HasPrefix(string(b), "test\tfault\t") {
@@ -154,6 +160,24 @@ func TestWriteAndRead(t *testing.T) {
 	}
 }
 
+// WHERE NO ONE CAN SAY WHAT A TEST READS, nothing earlier is taken up.
+func TestAMeasurementOfUnlistedInputsIsNeverRead(t *testing.T) {
+	// Arrange
+	dir := t.TempDir()
+	_, p, x := bench(t, &binary{}, 1, time.Millisecond, "TestA")
+	if err := x.write(dir); err != nil {
+		t.Fatal(err)
+	}
+
+	// Act
+	got, err := readMatrix(dir, p, x.Inputs)
+
+	// Assert
+	if got != nil || err != nil {
+		t.Fatalf("read %+v (%v)", got, err)
+	}
+}
+
 func TestResidueIsWhatNoUnitTestCatches(t *testing.T) {
 	// Arrange
 	m, p, _ := bench(t, &binary{}, 3, time.Millisecond, "TestA")
@@ -161,7 +185,7 @@ func TestResidueIsWhatNoUnitTestCatches(t *testing.T) {
 	x := newMatrix(p, m.schema, nil)
 
 	// Act
-	x.residue(p, m.schema, map[int]bool{2: true})
+	x.residue(p, m.schema, map[int]string{2: "q"})
 
 	// Assert
 	r := x.Residue[0]

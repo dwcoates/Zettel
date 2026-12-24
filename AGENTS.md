@@ -616,7 +616,9 @@ alone, and never on the measurement alone: a reader decides each removal (see
     constants, strings, calls (answering their own argument), log records and
     SQL.
   - A test runs only under the faults that changed something in its own
-    traced run. A test no fault changes stays: the measure cannot judge it.
+    traced run. A test no fault changes stays, and so does one changed only by
+    what starts every process (package variables, `TestMain`): the measure
+    cannot judge it.
   - The kept set catches every caught fault and reaches every reached fault
     site of the package's own. THE PROOF: every caught fault is caught again by
     one kept test running alone, and one that is not brings a test back.
@@ -630,8 +632,8 @@ alone, and never on the measurement alone: a reader decides each removal (see
     seen only in output saying "operation not permitted".
   - `removed.tsv` lists, for each removed test and each caught fault that
     changes its run, the kept test seen to catch that fault, marked where that
-    was only a refusal of the fence. A fault the removed test caught once and
-    nothing caught again has a row saying so. It is what the reader of a
+    was only a refusal of the fence. A fault caught once and never again has a
+    row for each removed test it changes. It is what the reader of a
     removal reads.
   - Packages are measured after the packages they import. A fault a package's
     own kept tests miss is asked of the packages that use it, so a test there
@@ -645,7 +647,7 @@ alone, and never on the measurement alone: a reader decides each removal (see
     removal.
   - A package whose inputs did not change since the `matrix.json` in `DIR` is
     not measured again, so an interrupted measurement resumes with the same
-    `-out`.
+    `-out`. One whose reads the roster cannot list (`Reuse.Never`) always is.
 - EVERY PROCESS A FAULT RUNS IN IS FENCED (`internal/redundancy/fence`), by
   the kernel: it writes only beneath its own throwaway root, signals only its
   own processes, reaches only localhost ports nothing else listened on when
@@ -680,7 +682,8 @@ alone, and never on the measurement alone: a reader decides each removal (see
 - `testrun redundancy prune -dir DIR -delete FILE`, run with `go run .` in
   `testrun/`, takes the tests FILE lists out of one Go package, with the
   helpers, types, imports and files only they used, and prints each helper. It
-  runs no test. Read its diff: a comment standing between two tests stays, and
+  runs no test. It refuses a test that a string of the remaining code names,
+  which another test may start by that name. Read its diff: a comment standing between two tests stays, and
   a package's `testdata` is not looked at.
 - A test named with `-pin` stays regardless, in either language.
 - COVERAGE BUDGET (owner ruling, 2026-10-14), which the vitest adapter's

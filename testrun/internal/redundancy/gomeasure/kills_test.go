@@ -36,6 +36,11 @@ const (
 	leaves
 	// crowds crashes beside another test, and passes alone.
 	crowds
+	// strays is leaves beside another test, and passes alone.
+	strays
+	// haunts passes, and ends the process once the next test has begun, or
+	// where it is the last once every test has ended.
+	haunts
 )
 
 // binary is a rewritten test binary: what each test does under each fault,
@@ -86,13 +91,29 @@ func (b *binary) exec(_ context.Context, c proc.Cmd) (proc.Result, error) {
 	if slices.ContainsFunc(names, func(n string) bool { return does(n) == vanishes }) {
 		return res, nil
 	}
-	late := false
-	for _, n := range names {
+	late, haunted := false, false
+	for i, n := range names {
 		say("=== RUN   %s", n)
+		if haunted {
+			say("panic: outside the test")
+			res.Exit = 2
+			return res, nil
+		}
 		d := does(n)
 		if d == crowds {
 			if d = 0; len(names) > 1 {
 				d = crashes
+			}
+		}
+		if d == strays {
+			if d = 0; len(names) > 1 {
+				d = leaves
+			}
+		}
+		if d == haunts {
+			d, haunted = 0, true
+			if i == len(names)-1 {
+				d = outlives
 			}
 		}
 		switch d {
@@ -187,9 +208,13 @@ func TestTry(t *testing.T) {
 		{"a test that ends the process as if all were well never ran", map[string]behavior{"TestB": quits, "TestC": fails}, []int{1},
 			verdict{killers: map[int][]string{2: {"TestC"}}, unrun: []int{1}}, 2},
 		{"a test whose leavings end the process answers for it alone", map[string]behavior{"TestB": leaves}, []int{1},
-			verdict{killers: map[int][]string{1: {"TestB"}}}, 4},
+			verdict{killers: map[int][]string{1: {"TestB"}}}, 5},
 		{"a failure of an earlier process does not hide a later one's", map[string]behavior{"TestA": crashes, "TestC": outlives}, []int{1},
-			verdict{killers: map[int][]string{0: {"TestA"}, 2: {"TestC"}}}, 5},
+			verdict{killers: map[int][]string{0: {"TestA"}, 2: {"TestC"}}}, 6},
+		{"nothing is known of tests that fail the process only together", map[string]behavior{"TestD": strays}, []int{1},
+			verdict{killers: map[int][]string{}, unrun: []int{2, 3}}, 5},
+		{"nor of those that end it so before another begins", map[string]behavior{"TestB": strays}, []int{1},
+			verdict{killers: map[int][]string{}, unrun: []int{0, 1}}, 5},
 		{"what the fence refused is said", map[string]behavior{"TestB": refusals}, []int{1}, verdict{killers: map[int][]string{1: {"TestB"}}, refused: true}, 1},
 	}
 	for _, tc := range cases {

@@ -6,6 +6,7 @@
 package gomeasure
 
 import (
+	"cmp"
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
@@ -13,7 +14,6 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"maps"
 	"os"
 	"path"
 	"path/filepath"
@@ -55,7 +55,7 @@ const (
 
 // version is part of what a measurement depends on: raise it when how a
 // verdict is reached changes, so none reached the old way is taken up again.
-const version = 3
+const version = 4
 
 // Suite is one test package whose tests are measured.
 type Suite struct {
@@ -119,9 +119,12 @@ type measurer struct {
 	// programs is the directory of the rewritten programs, "" for none.
 	programs string
 	// caught are the faults a kept test of a package already measured
-	// catches; shipped the packages the module's programs are built from.
-	caught  map[int]bool
+	// catches, by that package; shipped the packages the module's programs
+	// are built from; beside the directories of the repository's packages each
+	// package's tests are built from.
+	caught  map[int]string
 	shipped map[string]bool
+	beside  map[string][]string
 	module  string
 	// order is each package's place in a listing that names every package
 	// after the ones it imports.
@@ -145,11 +148,14 @@ type pack struct {
 	importPath, dir string
 	bin             string
 	tests           []*candidate
-	byName          map[string]int
+	// started is what a process running none of the tests reaches and changes:
+	// package variables and TestMain, the same in every test's own run.
+	started candidate
+	byName  map[string]int
 }
 
 func newMeasurer(cfg Config, exec, fenced proc.Exec, log *run.Log) *measurer {
-	m := &measurer{cfg: cfg, log: log, caught: map[int]bool{},
+	m := &measurer{cfg: cfg, log: log, caught: map[int]string{},
 		counter: &proc.Counter{Exec: exec, Name: "gomeasure", Procs: cfg.Procs},
 		tests:   &proc.Counter{Exec: fenced, Name: "gomeasure", Procs: cfg.Procs}}
 	m.quiet = &proc.Watch{Gate: proc.Gate{Run: m.counter.Run, Log: log, MaxLoad: cfg.MaxLoad, QuietWait: cfg.QuietWait, Clock: cfg.Clock}}
@@ -288,7 +294,7 @@ func (m *measurer) buildSchema(ctx context.Context) error {
 // listing of what faults go into does not hold. A package's own test files
 // are an input of its own measurement alone (inputs).
 func (m *measurer) hashTestDeps(ctx context.Context, h io.Writer, known []gofault.Package) error {
-	args := []string{"list", "-deps", "-test", "-json=ImportPath,Dir,Standard,ForTest,Name,GoFiles,CgoFiles,SFiles,CFiles,HFiles,EmbedFiles"}
+	args := []string{"list", "-deps", "-test", "-json=ImportPath,Dir,Standard,ForTest,Name,Deps,GoFiles,CgoFiles,SFiles,CFiles,HFiles,EmbedFiles"}
 	var tags []string
 	for _, s := range m.cfg.Suites {
 		if s.Tags != "" && !slices.Contains(tags, s.Tags) {
@@ -306,17 +312,25 @@ func (m *measurer) hashTestDeps(ctx context.Context, h io.Writer, known []gofaul
 	for _, p := range known {
 		have[p.ImportPath] = true
 	}
+	dirs, deps := map[string]string{}, map[string][]string{}
+	m.beside = map[string][]string{}
 	dec := json.NewDecoder(strings.NewReader(res.Text()))
 	for {
 		var p struct {
 			ImportPath, Dir, ForTest, Name                        string
 			Standard                                              bool
+			Deps                                                  []string
 			GoFiles, CgoFiles, SFiles, CFiles, HFiles, EmbedFiles []string
 		}
 		if err := dec.Decode(&p); err == io.EOF {
-			return nil
+			break
 		} else if err != nil {
 			return fmt.Errorf("gomeasure: read go list -test: %w", err)
+		}
+		if tested, ok := strings.CutSuffix(p.ImportPath, ".test"); ok {
+			deps[tested] = p.Deps
+		} else if strings.HasPrefix(p.Dir, cmp.Or(m.cfg.Root, m.cfg.Module)+"/") {
+			dirs[plain(p.ImportPath)] = p.Dir
 		}
 		if p.Standard || p.ForTest != "" || have[p.ImportPath] || strings.HasSuffix(p.ImportPath, ".test") {
 			continue
@@ -327,6 +341,21 @@ func (m *measurer) hashTestDeps(ctx context.Context, h io.Writer, known []gofaul
 			}
 		}
 	}
+	for tested, uses := range deps {
+		for _, d := range uses {
+			if dir := dirs[plain(d)]; dir != "" && plain(d) != tested {
+				m.beside[tested] = append(m.beside[tested], dir)
+			}
+		}
+	}
+	return nil
+}
+
+// plain is a listed package's import path without the test it was compiled
+// again for.
+func plain(listed string) string {
+	path, _, _ := strings.Cut(listed, " ")
+	return path
 }
 
 // ordered are the suites, each after those of the packages it imports: a
@@ -497,7 +526,10 @@ func (m *measurer) pack(ctx context.Context, s Suite) (_ *Matrix, err error) {
 	if err := m.trace(ctx, p); err != nil {
 		return nil, err
 	}
-	x := newMatrix(p, m.schema, func(f gofault.Fault) bool { return m.shipped[f.Pkg] && !m.caught[f.ID] })
+	x := newMatrix(p, m.schema, func(f gofault.Fault) bool {
+		by := m.caught[f.ID]
+		return m.shipped[f.Pkg] && (by == "" || by == p.importPath)
+	})
 	x.Inputs = inputs
 	if len(s.Programs) > 0 {
 		x.residue(p, m.schema, m.caught)
@@ -514,24 +546,35 @@ func (m *measurer) pack(ctx context.Context, s Suite) (_ *Matrix, err error) {
 	return x, x.write(m.cfg.Out)
 }
 
-// note records what a measured package's kept tests were proved to catch.
+// note records what a measured package's kept tests were proved to catch. Its
+// passes under other tags are asked again: each keeps tests of its own.
 func (m *measurer) note(x *Matrix) {
 	for _, f := range x.Faults {
-		if f.Proof != nil && !f.Proof.Weak {
-			m.caught[f.ID] = true
+		if f.Proof != nil && !f.Proof.Weak && m.caught[f.ID] == "" {
+			m.caught[f.ID] = x.Package
 		}
 	}
 }
 
 // inputs names what p's measurement depends on: the module's code, what is
 // asked of its tests, every file beneath the package (its tests, and the data
-// they read), every file elsewhere the roster says they read, and what the
-// packages before it already catch.
+// they read), the data of the packages they use, every file elsewhere the
+// roster says they read, and what the packages before it already catch. It is
+// empty where the roster says they read what cannot be listed.
 func (m *measurer) inputs(p *pack) (string, error) {
+	paths, listed := declared(roster.Suites, m.cfg, p.Suite)
+	if !listed {
+		return "", nil
+	}
 	h := sha256.New()
-	fmt.Fprintln(h, m.base, p.Tags, p.Tests, p.Programs, m.cfg.Pins, m.cfg.Runs, slices.Sorted(maps.Keys(m.caught)))
-	for _, path := range append([]string{p.dir + "/"}, declared(roster.Suites, m.cfg, p.Suite)...) {
+	fmt.Fprintln(h, m.base, p.Tags, p.Tests, p.Programs, m.cfg.Pins, m.cfg.Runs, m.caught)
+	for _, path := range append([]string{p.dir + "/"}, paths...) {
 		if err := hashInput(h, path); err != nil {
+			return "", err
+		}
+	}
+	for _, dir := range m.beside[p.importPath] {
+		if err := hashData(h, dir); err != nil {
 			return "", err
 		}
 	}
@@ -556,34 +599,66 @@ func hashInput(h io.Writer, path string) error {
 		return err
 	}
 	return filepath.WalkDir(filepath.Clean(path), func(path string, d os.DirEntry, err error) error {
-		if err != nil || !d.Type().IsRegular() {
+		if err != nil {
 			return err
+		}
+		if d.Type()&os.ModeSymlink != 0 {
+			to, err := os.Readlink(path)
+			fmt.Fprintf(h, "%s -> %s\n", path, to)
+			return err
+		}
+		if !d.Type().IsRegular() {
+			return nil
 		}
 		return hashFile(h, path)
 	})
 }
 
+// hashData hashes what a package's directory holds beside its Go files, which
+// a test of a package using it may read: files, and its testdata.
+func hashData(h io.Writer, dir string) error {
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		return err
+	}
+	for _, e := range entries {
+		full := filepath.Join(dir, e.Name())
+		switch {
+		case e.IsDir() && e.Name() == "testdata":
+			err = hashInput(h, full+"/")
+		case e.Type().IsRegular() && !strings.HasSuffix(e.Name(), ".go"):
+			err = hashFile(h, full)
+		}
+		if err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
 // declared are what the roster says s's tests read beside the code they are
-// built from, as hashInput takes them.
-func declared(suites []roster.Suite, cfg Config, s Suite) []string {
+// built from, as hashInput takes them, and whether it can list all of it.
+func declared(suites []roster.Suite, cfg Config, s Suite) (paths []string, listed bool) {
 	unit := path.Clean(s.Package)
 	if s.Tags != "" {
 		unit += "[" + s.Tags + "]"
 	}
-	var out []string
 	for _, r := range suites {
-		if r.Kind != roster.GoModule || r.Reuse == nil || roster.Resolve(cfg.Root, r.Path) != cfg.Module {
+		if r.Kind != roster.GoModule || roster.Resolve(cfg.Root, r.Path) != cfg.Module {
 			continue
+		}
+		if r.Reuse == nil || r.Reuse.Never[unit] != "" {
+			return nil, false
 		}
 		for _, p := range append(slices.Clone(r.Reuse.Inputs), r.Reuse.Units[unit]...) {
 			full := roster.Resolve(cfg.Root, p)
 			if strings.HasSuffix(p, "/") {
 				full += "/"
 			}
-			out = append(out, full)
+			paths = append(paths, full)
 		}
 	}
-	return out
+	return paths, true
 }
 
 func hashFile(h io.Writer, path string) error {
@@ -605,9 +680,13 @@ func (m *measurer) testEnv(p *pack, extra ...string) []string {
 }
 
 func (m *measurer) runTests(ctx context.Context, p *pack, names []string, timeout time.Duration, env ...string) (proc.Result, reading, error) {
+	return m.runMatching(ctx, p, gotest.TopPattern(names), timeout, env...)
+}
+
+func (m *measurer) runMatching(ctx context.Context, p *pack, pattern string, timeout time.Duration, env ...string) (proc.Result, reading, error) {
 	// As go test runs it: an exit in mid-test is a panic, not a pass.
 	res, err := m.tests.Run(ctx, proc.Cmd{Dir: p.dir, Path: p.bin, Timeout: timeout + startSlack, Env: m.testEnv(p, env...),
-		Args: []string{"-test.run", gotest.TopPattern(names), "-test.v", "-test.paniconexit0", "-test.parallel=1", "-test.timeout", timeout.String()}})
+		Args: []string{"-test.run", pattern, "-test.v", "-test.paniconexit0", "-test.parallel=1", "-test.timeout", timeout.String()}})
 	if err != nil {
 		return res, reading{}, err
 	}
@@ -619,6 +698,9 @@ func (m *measurer) runTests(ctx context.Context, p *pack, names []string, timeou
 // no fault active would seem to catch every one.
 func (m *measurer) trace(ctx context.Context, p *pack) error {
 	n := len(m.schema.Faults)
+	if err := m.start(ctx, p); err != nil {
+		return err
+	}
 	return m.each(ctx, len(p.tests), p.Package+": tracing tests", func(ctx context.Context, i int) error {
 		c := p.tests[i]
 		c.reached, c.changed = redundancy.NewIndexSet(n), redundancy.NewIndexSet(n)
@@ -658,12 +740,33 @@ func (m *measurer) trace(ctx context.Context, p *pack) error {
 			}
 		}
 		c.cost = redundancy.Median(costs)
-		if c.pinned == "" && c.changed.Len() == 0 {
-			c.pinned = "no fault changes anything in its run, so nothing says what it catches"
+		if c.pinned == "" && c.changed.Within(p.started.changed) {
+			c.pinned = "no fault changes anything in its run but what starts every process, so nothing says what it catches"
 		}
 		return nil
 	})
 }
+
+// start traces the process with no test in it.
+func (m *measurer) start(ctx context.Context, p *pack) error {
+	n := len(m.schema.Faults)
+	p.started = candidate{reached: redundancy.NewIndexSet(n), changed: redundancy.NewIndexSet(n)}
+	dir := filepath.Join(TraceDir(m.cfg.Scratch), "start")
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		return err
+	}
+	res, _, err := m.runMatching(ctx, p, noTest, firstContact, gofault.EnvTrace+"="+dir)
+	if err := succeeded("the test binary with no test to run", res, err); err != nil {
+		return err
+	}
+	if _, err := readTraces(dir, n, &p.started); err != nil {
+		return err
+	}
+	return os.RemoveAll(dir)
+}
+
+// noTest is the pattern that matches no test.
+const noTest = "^$"
 
 // readTraces adds what a traced run's processes wrote to c, saying whether
 // any did.
