@@ -184,11 +184,12 @@ func (o *orchestrator) extendOnce(ctx context.Context, repo wsm.RepoKey) bool {
 		return false
 	}
 	front, entries := standingFront(chain, waiting)
-	// THE CHAIN IS THE QUEUE'S FRONT, IN ORDER, but for a merge the admission
-	// passed over to admit its head, which keeps its place ahead of it, also
-	// once it may be admitted again. Every member still in line stands where
-	// its entry stands; anything else is a defect, said once here and never
-	// extended past.
+	// THE CHAIN IS THE QUEUE'S FRONT, IN ORDER, but for a merge passed over
+	// that waits ahead of it: one a handover paused at the head and put back in
+	// line with the merges behind it still admitted (ReturnPausedMerges). It
+	// goes on waiting there while the head runs, also once it may be admitted
+	// again. Every member still in line stands where its entry stands; anything
+	// else is a defect, said once here and never extended past.
 	for i, member := range front {
 		if i >= len(entries) || entries[i].Workspace != member.ws {
 			if i < len(entries) {
@@ -197,9 +198,7 @@ func (o *orchestrator) extendOnce(ctx context.Context, repo wsm.RepoKey) bool {
 				now := servedElsewhere(passed, ahead)
 				if before || now {
 					o.mu.Unlock()
-					if now {
-						o.notePassedOver(repo, passed)
-					}
+					o.noteChainStop(repo, passed)
 					return false
 				}
 			}
@@ -233,7 +232,7 @@ func (o *orchestrator) extendOnce(ctx context.Context, repo wsm.RepoKey) bool {
 		return false
 	case servedElsewhere(passed, next.Workspace):
 		o.mu.Unlock()
-		o.notePassedOver(repo, passed)
+		o.noteChainStop(repo, passed)
 		return false
 	}
 	runCtx, cancel := context.WithCancelCause(context.Background())

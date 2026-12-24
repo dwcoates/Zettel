@@ -2,6 +2,8 @@ package merge
 
 import (
 	"context"
+	"errors"
+	"maps"
 	"slices"
 	"strings"
 	"testing"
@@ -186,6 +188,31 @@ func TestAMergeWaitingForTheWorkspaceItClosesIsTakenUpAgain(t *testing.T) {
 	}
 }
 
+func TestAMergeWaitingForAWorkspaceIsOfferedAgainThoughThatOnesMergesCouldNotBeTaken(t *testing.T) {
+	// Arrange: the workspace waited for has a merge of its own, whose
+	// creation job will not decode.
+	c := waitingForItsClose(t)
+	c.h.db.mu.Lock()
+	c.h.db.queues[c.h.repoKey()] = append(c.h.db.queues[c.h.repoKey()], queuedEntry(closedByLanding))
+	c.h.db.jobDecodeErrs = map[ids.WorkspaceID]error{closedByLanding: &wsm.DecodeError{Table: "creation_jobs", Row: string(closedByLanding), Field: "layout", Err: errors.New("garbled")}}
+	c.h.db.mu.Unlock()
+	c.h.standing.serve(closedByLanding, true)
+	var kicked []wsm.RepoKey
+	c.h.o.onKick = func(repo wsm.RepoKey) { kicked = append(kicked, repo) }
+
+	// Act
+	err := c.h.o.AdoptWorkspace(context.Background(), closedByLanding)
+
+	// Assert
+	var decodeErr *wsm.DecodeError
+	if !errors.As(err, &decodeErr) {
+		t.Fatalf("AdoptWorkspace = %v, want its own merge's failure answered", err)
+	}
+	if !slices.Contains(kicked, c.h.repoKey()) {
+		t.Fatalf("kicked %v, want the queue of the merge that waited offered again", kicked)
+	}
+}
+
 func TestAdoptingAWorkspaceNoMergeClosesOffersNoOtherQueue(t *testing.T) {
 	// Arrange
 	h := newHarness(t)
@@ -245,7 +272,29 @@ func TestTheChainStartsNoMergeThatTouchesAWorkspaceServedElsewhere(t *testing.T)
 	}
 }
 
-func TestTheChainStopsQuietlyAtAMergeItsHeadWasAdmittedPast(t *testing.T) {
+func TestAChainStopForgetsNoMergeTheAdmissionPassedOver(t *testing.T) {
+	// Arrange: the admission passed over two merges, and the chain's own read
+	// stops at the first.
+	h := newHarness(t)
+	why := func(ws ids.WorkspaceID, daemon string) passedOver {
+		return passedOver{entry: queuedEntry(ws), passWhy: passWhy{reason: passServedElsewhere, away: away{ws: ws, daemon: daemon}}}
+	}
+	h.o.notePassedOver(h.repoKey(), []passedOver{why("ws-a", "elder"), why("ws-b", "elder")})
+
+	// Act
+	h.o.noteChainStop(h.repoKey(), []passedOver{why("ws-a", "newer")})
+
+	// Assert
+	h.o.mu.Lock()
+	got := maps.Clone(h.o.passedOverOf[h.repoKey()])
+	h.o.mu.Unlock()
+	want := map[ids.WorkspaceID]passWhy{"ws-a": why("ws-a", "newer").passWhy, "ws-b": why("ws-b", "elder").passWhy}
+	if !maps.Equal(got, want) {
+		t.Fatalf("passed over = %+v, want %+v", got, want)
+	}
+}
+
+func TestTheChainStopsQuietlyAtAMergeWaitingAheadOfItsHead(t *testing.T) {
 	tests := []struct {
 		name string
 		// admitted reports that the admission recorded the merge as passed over;

@@ -530,13 +530,21 @@ func (o *orchestrator) adoptWorkspace(ctx context.Context, ws ids.WorkspaceID) e
 			"workspace": string(ws), "error": err.Error()})
 		return fmt.Errorf("merge: adopt the merges of %q: %w", ws, err)
 	}
-	var repos, closers []wsm.RepoKey
-	for repo, entries := range queues {
-		if slices.ContainsFunc(entries, func(entry wsm.MergeQueueEntry) bool {
-			return entry.Workspace != ws && slices.Contains(entry.Closes(), ws)
-		}) {
-			closers = append(closers, repo)
+	// A MERGE THAT CLOSES THE WORKSPACE WAITED FOR IT TOO (awayOf), so its
+	// queue is offered again, whether the workspace came to run on here or
+	// finished meanwhile, and whether or not the workspace's own merges could be
+	// taken: nothing else would look at that merge again.
+	defer func() {
+		for repo, entries := range queues {
+			if slices.ContainsFunc(entries, func(entry wsm.MergeQueueEntry) bool {
+				return entry.Workspace != ws && slices.Contains(entry.Closes(), ws)
+			}) {
+				o.kick(repo)
+			}
 		}
+	}()
+	var repos []wsm.RepoKey
+	for repo, entries := range queues {
 		for _, entry := range entries {
 			if entry.Workspace != ws {
 				continue
@@ -568,12 +576,6 @@ func (o *orchestrator) adoptWorkspace(ctx context.Context, ws ids.WorkspaceID) e
 		if err := o.republishQueue(ctx, repo); err != nil {
 			return err
 		}
-		o.kick(repo)
-	}
-	// A MERGE THAT CLOSES THE WORKSPACE WAITED FOR IT TOO (awayOf), so its
-	// queue is offered again, whether the workspace came to run on here or
-	// finished meanwhile.
-	for _, repo := range closers {
 		o.kick(repo)
 	}
 	if err := o.endBubblesOffQueue(ctx, "adopt"); err != nil {

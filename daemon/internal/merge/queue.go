@@ -2252,10 +2252,26 @@ func nextInLine(entries []wsm.MergeQueueEntry, awayOf func(wsm.MergeQueueEntry) 
 // passed over for hours left no record above DEBUG). A merge no longer
 // passed over is forgotten, so passing it over again is recorded again.
 func (o *orchestrator) notePassedOver(repo wsm.RepoKey, passed []passedOver) {
+	o.recordPassedOver(repo, passed, false)
+}
+
+// noteChainStop records the merges PASSED the chain of REPO's queue stopped at,
+// as notePassedOver does, and forgets none: PASSED ends at the first merge
+// that may be admitted, so one behind it that was passed over is not in it, and
+// only the next admission judges the whole line again.
+func (o *orchestrator) noteChainStop(repo wsm.RepoKey, passed []passedOver) {
+	o.recordPassedOver(repo, passed, true)
+}
+
+// recordPassedOver is notePassedOver, and noteChainStop when KEEP.
+func (o *orchestrator) recordPassedOver(repo wsm.RepoKey, passed []passedOver, keep bool) {
 	now := make(map[ids.WorkspaceID]passWhy, len(passed))
 	var fresh []passedOver
 	o.mu.Lock()
 	before := o.passedOverOf[repo]
+	if keep {
+		maps.Copy(now, before)
+	}
 	for _, p := range passed {
 		now[p.entry.Workspace] = p.passWhy
 		if before[p.entry.Workspace] != p.passWhy {
