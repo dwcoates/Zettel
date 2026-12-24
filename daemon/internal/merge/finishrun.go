@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"time"
 
+	"zettel/daemon/internal/bounce"
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/wsm"
@@ -24,18 +25,21 @@ import (
 // starts here for a workspace handed on (startRemediationFinish), which is
 // decided under the lock that marks it.
 //
-// TWO ACTS ARE CARRIED WHOLE (finishRun.carry): the suspension waits for one
+// ACTS ARE CARRIED WHOLE (finishRun.carry): the suspension waits for one
 // under way and cuts the run right after it, and none begins once the
-// workspace is handed on.
+// workspace is handed on. The daemon's exit (Drain) waits for none: it cuts a
+// run at once, whatever the run carries.
 //   - A LANDING, from its script to its record. The script completes a landing
 //     cut between its steps, but a git cut inside its merge can leave the main
 //     checkout half written, which no later run repairs.
 //   - A SEND-BACK, from the step's move to fixing to the lead's brief. A finish
 //     at fixing whose lead was never briefed reads as one its lead gave up on.
+//     One whose brief fails puts the finish before the user in the same act.
 //
-// Everything else is cut at once, and the step recorded is done again: a gate
-// changes nothing durable, and a deploy step is started again until a deploy
-// covers its landing.
+// So are the short store writes and redraws between the steps, which a cut would
+// record as failures. Everything else is cut at once, and the step recorded is
+// done again: a gate changes nothing durable, and a deploy step is started again
+// until a deploy covers its landing.
 //
 // THE DEPLOY A FINISH STARTS MAY HAND ITS OWN WORKSPACE OVER. The finish never
 // waits for it: the rollout runs off the caller (Trigger.Landed), so the
@@ -52,9 +56,11 @@ type finishRun struct {
 	cancel context.CancelCauseFunc
 	// ended closes once the run is over and no longer registered.
 	ended chan struct{}
-	// step is where the run last moved the finish; the run's own goroutine
-	// alone uses it.
+	// step is where the run last moved the finish, and over that it put the
+	// finish before the user, which ended it; the run's own goroutine alone
+	// uses them.
 	step wsm.RemediationStep
+	over bool
 
 	// The rest is guarded by the orchestrator's mutex.
 
@@ -64,26 +70,51 @@ type finishRun struct {
 	carrying time.Duration
 	// again asks for another run once this one is over.
 	again bool
+	// took is when the gate of the finish the run read began (StepAt), zero
+	// until it read one, and accepted the same of a finish the lead made while
+	// the run was registered. They differ when the run took an earlier one.
+	took, accepted time.Time
 }
+
+// finishMove is where a transfer left a workspace's finish.
+type finishMove int
+
+const (
+	// finishAway is a finish handed on: no run of it starts here.
+	finishAway finishMove = iota + 1
+	// finishBack is one whose workspace came back (AdoptWorkspace) and that
+	// has not started here since.
+	finishBack
+)
 
 // The bounds of the acts a suspension waits for, on top of the time a cut run
 // has to let go (terminalDrainBound). Measured in the daemon's log over the 30
 // hours before 2026-12-24.
 const (
-	// finishSendBackBound is about twice the worst send-back: 1.2s to brief
-	// the lead, and 3.3s for the queue's redraw after it.
-	finishSendBackBound = 10 * time.Second
+	// finishStoreBound is about twice the worst act of store writes, a brief
+	// and a redraw: a send-back's 1.2s to brief the lead, and 3.3s for the
+	// queue's redraw after it.
+	finishStoreBound = 10 * time.Second
 	// finishLandingBound is the landing script's own bound and its grace, then
-	// a send-back's for its record and redraw. A landing took 2.6s to 6.4s from
+	// finishStoreBound for its record and redraw. A landing took 2.6s to 6.4s from
 	// its gate's pass to its record; the script alone may take its whole bound.
-	finishLandingBound = landDirectBoundSeconds*time.Second + keptScriptGrace + finishSendBackBound
+	finishLandingBound = landDirectBoundSeconds*time.Second + keptScriptGrace + finishStoreBound
 )
 
-// handedOnLocked reports whether a suspension handed WS's merges to another
-// daemon and no take-back has cleared it. Callers hold o.mu.
+// handedOnLocked reports whether a transfer handed WS's finish to another
+// daemon and WS has not come back. Callers hold o.mu.
 func (o *orchestrator) handedOnLocked(ws ids.WorkspaceID) bool {
-	why, away := o.takenAway[ws]
-	return away && why.handedOn
+	return o.finishMoves[ws] == finishAway
+}
+
+// finishCameBack marks WS's finish as this daemon's again, when a transfer had
+// handed it on.
+func (o *orchestrator) finishCameBack(ws ids.WorkspaceID) {
+	o.mu.Lock()
+	defer o.mu.Unlock()
+	if o.handedOnLocked(ws) {
+		o.finishMoves[ws] = finishBack
+	}
 }
 
 // newFinishRunLocked registers a run of WS's finish under LIFE and answers its
@@ -100,7 +131,7 @@ func (o *orchestrator) newFinishRunLocked(life context.Context, ws ids.Workspace
 func (r *finishRun) end() bool {
 	r.o.mu.Lock()
 	delete(r.o.remediationRuns, r.ws)
-	again := r.again
+	again := r.again || !r.accepted.IsZero() && !r.accepted.Equal(r.took)
 	r.o.mu.Unlock()
 	r.cancel(nil)
 	close(r.ended)
@@ -147,11 +178,14 @@ func (r *finishRun) carry(ctx context.Context, bound time.Duration, act func() e
 // its run unless it is carrying an act whole. Callers hold o.mu and have just
 // marked the workspace taken by WHY.
 func (o *orchestrator) handFinishOnLocked(ws ids.WorkspaceID, why suspension) {
-	r := o.remediationRuns[ws]
-	if r == nil || !why.handedOn {
+	if !why.handedOn {
 		return
 	}
-	o.finishesHandedOn[ws] = true
+	o.finishMoves[ws] = finishAway
+	r := o.remediationRuns[ws]
+	if r == nil {
+		return
+	}
 	r.handedOn = true
 	if r.carrying == 0 {
 		r.cancel(errHandedOver)
@@ -196,23 +230,45 @@ func (o *orchestrator) movedWithWorkspace(ctx context.Context, r *finishRun, fie
 	if !movedUnder(ctx) {
 		return false
 	}
+	// A FINISH PUT BEFORE THE USER ENDED (endGivenUpFinish records it): nothing
+	// of it moves.
+	if r.over {
+		return true
+	}
 	o.deps.Log.Global().Info(opRemediationFinish, "the merge queue lead's finish moves with its workspace; the daemon that serves the workspace next carries it on from the step recorded",
 		withField(withField(fields, "step", string(r.step)), "cause", err.Error()))
 	return true
 }
 
-// beginFinish records finish F at its gate, unless its workspace is handed on.
+// beginFinish records finish F at its gate, recording why when it cannot. A
+// workspace handed on is refused as one that moved (bounce.ErrMovedAway).
+//
 // THE MOVE LOCK ORDERS IT AGAINST THE SUSPENSION: a finish recorded here was
-// recorded before the workspace moved, so its next daemon finds it.
-func (o *orchestrator) beginFinish(ctx context.Context, f wsm.RemediationFinish) (wsm.RemediationFinish, error) {
+// recorded before the workspace moved, so its next daemon finds it, and one
+// handed on is never taken for a leaked one (endLeakedGivenUpFinish), whose run
+// here is just as gone.
+func (o *orchestrator) beginFinish(ctx context.Context, f wsm.RemediationFinish, fields dlog.Context) (wsm.RemediationFinish, error) {
 	defer o.lockMove(f.Workspace)()
 	o.mu.Lock()
 	handedOn := o.handedOnLocked(f.Workspace)
 	o.mu.Unlock()
 	if handedOn {
-		return wsm.RemediationFinish{}, fmt.Errorf("merge: workspace %s is moving to another daemon, so its finish was not recorded; finish it again: %w", f.Workspace, errHandedOver)
+		o.deps.Log.Global().Info(opRemediationFinish, "refused a remediation finish: its workspace is moving to another daemon", fields)
+		return wsm.RemediationFinish{}, fmt.Errorf("merge: workspace %s is moving to another daemon, so its finish was not recorded; finish it again: %w", f.Workspace, bounce.ErrMovedAway)
 	}
-	return o.deps.DB.BeginRemediationFinish(ctx, f)
+	if err := o.endLeakedGivenUpFinish(ctx, f.Workspace, fields); err != nil {
+		return wsm.RemediationFinish{}, err
+	}
+	begun, err := o.deps.DB.BeginRemediationFinish(ctx, f)
+	if errors.Is(err, wsm.ErrRemediationFinishing) {
+		o.deps.Log.Global().Info(opRemediationFinish, "refused a remediation finish while its finish runs", fields)
+		return wsm.RemediationFinish{}, refuse(ArmAlreadyMerging, f.Workspace, "this remediation's finish is already running")
+	}
+	if err != nil {
+		o.deps.Log.Global().Error(opRemediationFinish, "could not record the remediation's finish", withField(fields, "error", err.Error()))
+		return wsm.RemediationFinish{}, err
+	}
+	return begun, nil
 }
 
 // takeUpHandedBack takes up the finishes this daemon handed on whose
@@ -222,8 +278,8 @@ func (o *orchestrator) beginFinish(ctx context.Context, f wsm.RemediationFinish)
 func (o *orchestrator) takeUpHandedBack(ctx context.Context) {
 	o.mu.Lock()
 	back := map[ids.WorkspaceID]bool{}
-	for ws := range o.finishesHandedOn {
-		if !o.handedOnLocked(ws) {
+	for ws, move := range o.finishMoves {
+		if move == finishBack {
 			back[ws] = true
 		}
 	}

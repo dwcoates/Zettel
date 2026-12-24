@@ -98,9 +98,10 @@ type orchestrator struct {
 	// remediationRuns are the remediation finishes running here, by
 	// workspace: one run per finish at a time (finishrun.go). Guarded by mu.
 	remediationRuns map[ids.WorkspaceID]*finishRun
-	// finishesHandedOn are the workspaces whose finish a transfer handed on,
-	// until it starts here again (takeUpHandedBack). Guarded by mu.
-	finishesHandedOn map[ids.WorkspaceID]bool
+	// finishMoves says of each workspace a transfer took whether its finish is
+	// another daemon's or came back to this one, until it starts here again
+	// (finishrun.go). Guarded by mu.
+	finishMoves map[ids.WorkspaceID]finishMove
 	// deployCheckLife is the lifetime of the deploy check's pass and
 	// rounds, which the daemon's exit stops (deployChecklife.go).
 	deployCheckLife deployCheckLife
@@ -416,7 +417,7 @@ func newOrchestrator(deps Deps) (*orchestrator, error) {
 		repoLocks:          map[wsm.RepoKey]*repoLock{},
 		checking:           map[checkClaim]bool{},
 		remediationRuns:    map[ids.WorkspaceID]*finishRun{},
-		finishesHandedOn:   map[ids.WorkspaceID]bool{},
+		finishMoves:        map[ids.WorkspaceID]finishMove{},
 		kicked:             map[wsm.RepoKey]bool{},
 		syncing:            map[wsm.RepoKey]bool{},
 		displaces:          map[ids.WorkspaceID]bool{},

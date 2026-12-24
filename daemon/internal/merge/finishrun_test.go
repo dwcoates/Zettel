@@ -4,9 +4,11 @@ import (
 	"context"
 	"errors"
 	"slices"
+	"sync"
 	"testing"
 	"time"
 
+	"zettel/daemon/internal/bounce"
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/promptqueue"
@@ -21,7 +23,8 @@ const (
 	finishLetsGoRecord    = "the merge queue lead's finish lets go before its workspace moves"
 	finishMovedRecord     = "the merge queue lead's finish moves with its workspace; the daemon that serves the workspace next carries it on from the step recorded"
 	finishHandedOnRecord  = "the merge queue lead's workspace is handed on, so its finish does not start here; the daemon that serves the workspace next carries it on"
-	finishStillEndsRecord = "the last run of the merge queue lead's finish is still ending here; the finish runs again once it has"
+	finishRunsAgainRecord = "the merge queue lead's finish was asked for again while its last run ended; it runs again"
+	finishUnbriefedRecord = "the merge queue lead could not be told to fix its finish; the finish is put before the user"
 	finishFailedMoving    = "a step of the merge queue lead's finish failed while its workspace moved; the daemon that serves the workspace next runs it again"
 )
 
@@ -409,8 +412,8 @@ func TestAFinishThatDoesNotLetGoRefusesTheTransfer(t *testing.T) {
 	}
 
 	// Assert: no second run began beside it, and one follows it.
-	if gatesRun(h) != 0 || !logged(h, "info", finishStillEndsRecord) {
-		t.Fatalf("gates %d, records %v; want the next run to wait for this one", gatesRun(h), h.logs.Records())
+	if gatesRun(h) != 0 {
+		t.Fatalf("gates %d, want the next run to wait for this one", gatesRun(h))
 	}
 	if !r.end() {
 		t.Fatal("the cut run ended with no other asked for, want the finish run again")
@@ -426,6 +429,7 @@ func TestATakenBackFinishRunsAgainOnceItsCutRunEnded(t *testing.T) {
 	h.o.mu.Lock()
 	h.o.handFinishOnLocked("ws-fixer", suspendTransfer)
 	h.o.mu.Unlock()
+	h.o.finishCameBack("ws-fixer")
 
 	// Act
 	h.o.takeUpHandedBack(context.Background())
@@ -440,6 +444,9 @@ func TestATakenBackFinishRunsAgainOnceItsCutRunEnded(t *testing.T) {
 	}
 	if len(h.hooks.ran()) != 1 || rolloutsFired(h) != 1 {
 		t.Fatalf("landings %d, rollouts %d; want one of each", len(h.hooks.ran()), rolloutsFired(h))
+	}
+	if !logged(h, "info", finishRunsAgainRecord) {
+		t.Fatalf("records = %v, want the second run recorded", h.logs.Records())
 	}
 	noErrors(t, h)
 }
@@ -508,7 +515,7 @@ func TestAFinishTakenBackByAStoppingDaemonIsLeftForTheNext(t *testing.T) {
 	h := finishing(t)
 	landedFinish(t, h)
 	h.o.mu.Lock()
-	h.o.finishesHandedOn["ws-fixer"] = true
+	h.o.finishMoves["ws-fixer"] = finishBack
 	h.o.mu.Unlock()
 	h.o.stopDeployCheck()
 
@@ -532,8 +539,8 @@ func TestAFinishOfAWorkspaceHandedOnIsRefused(t *testing.T) {
 	err := h.o.FinishRemediation(context.Background(), "ws-fixer", aRemediationPatch)
 
 	// Assert: nothing is recorded that the next daemon's adoption may miss.
-	if !errors.Is(err, errHandedOver) {
-		t.Fatalf("FinishRemediation = %v, want it refused for the move", err)
+	if !errors.Is(err, bounce.ErrMovedAway) {
+		t.Fatalf("FinishRemediation = %v, want it refused as a workspace that moved", err)
 	}
 	if f := finishOf(t, h); f != nil || gatesRun(h) != 0 {
 		t.Fatalf("finish %+v, gates %d; want nothing begun", f, gatesRun(h))
@@ -608,7 +615,7 @@ func TestAFinishCutBeforeItsRolloutStartsNone(t *testing.T) {
 	err := h.o.remediationDeploy(ctx, *finishOf(t, h), dlog.Context{"workspace": "ws-fixer"})
 
 	// Assert
-	if err == nil || rolloutsFired(h) != 0 {
+	if !errors.Is(err, errHandedOver) || rolloutsFired(h) != 0 {
 		t.Fatalf("remediationDeploy = %v with %d rollouts, want it cut before the rollout", err, rolloutsFired(h))
 	}
 	noErrors(t, h)
@@ -683,7 +690,7 @@ func TestAFinishMadeAgainWhileTheRunThatSentItBackEndsIsGated(t *testing.T) {
 	if f := finishOf(t, h); f == nil || f.Step != wsm.RemediationDeploying || gatesRun(h) != 2 {
 		t.Fatalf("finish %+v after %d gates, want the second finish gated and landed", f, gatesRun(h))
 	}
-	if !logged(h, "info", finishStillEndsRecord) {
+	if !logged(h, "info", finishRunsAgainRecord) {
 		t.Fatalf("records = %v, want the second run recorded as following the first", h.logs.Records())
 	}
 }
@@ -723,6 +730,66 @@ func TestAStoppedFixHandedOnIsSettledByTheNextDaemon(t *testing.T) {
 	// Assert
 	if f := finishOf(t, h); f == nil || f.Step != wsm.RemediationFixing {
 		t.Fatalf("finish %+v, want it left fixing", f)
+	}
+}
+
+func TestARunIsFollowedByAnotherOnlyWhenItLeftSomethingToRun(t *testing.T) {
+	first, second := deployStarted, deployStarted.Add(time.Minute)
+	tests := []struct {
+		name string
+		run  finishRun
+		want bool
+	}{
+		{name: "a run nothing was asked of meanwhile", run: finishRun{took: first}},
+		{name: "a cut run whose workspace came back", run: finishRun{took: first, again: true}, want: true},
+		{name: "a run of the very finish accepted, which a pass started first", run: finishRun{took: first, accepted: first}},
+		{name: "a run of the finish before the one accepted", run: finishRun{took: first, accepted: second}, want: true},
+		{name: "a run that had read no finish when one was accepted", run: finishRun{accepted: first}, want: true},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange
+			h := newHarness(t)
+			h.o.mu.Lock()
+			_, r := h.o.newFinishRunLocked(context.Background(), "ws-fixer")
+			r.took, r.accepted, r.again = tt.run.took, tt.run.accepted, tt.run.again
+			h.o.mu.Unlock()
+
+			// Act
+			got := r.end()
+
+			// Assert
+			h.o.mu.Lock()
+			_, registered := h.o.remediationRuns["ws-fixer"]
+			h.o.mu.Unlock()
+			if got != tt.want || registered {
+				t.Fatalf("end = %v, still registered %v; want %v and gone", got, registered, tt.want)
+			}
+		})
+	}
+}
+
+func TestAnAcceptedFinishAPassAlreadyRunsIsRunOnce(t *testing.T) {
+	// Arrange: a pass took up the finish between its record and its start.
+	h := finishing(t)
+	entered, release := holdGates(t, h)
+	standFinish(t, h, deployCheckKey(h), wsm.RemediationGating, false)
+	accepted := *finishOf(t, h)
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		h.o.startRemediationFinish(accepted, false)
+	}()
+	receiveWithin(t, entered, "the gate")
+
+	// Act
+	h.o.startRemediationFinish(accepted, true)
+	release()
+	receiveWithin(t, done, "the finish")
+
+	// Assert
+	if gatesRun(h) != 1 || rolloutsFired(h) != 1 {
+		t.Fatalf("gates %d, rollouts %d; want one of each", gatesRun(h), rolloutsFired(h))
 	}
 }
 
@@ -766,5 +833,82 @@ func TestARestartNeverTakesBackAWorkspaceItsTransferTook(t *testing.T) {
 				t.Fatalf("ResumeAfterRestart = %v, rollouts %d; want the finish left handed on", err, rolloutsFired(h))
 			}
 		})
+	}
+}
+
+func TestAFinishCallDuringTheMoveKeepsAFinishOnItsLastAttempt(t *testing.T) {
+	// Arrange: a finish gating with its rounds spent, its run cut.
+	h := finishing(t)
+	exhaustedGatingFinish(t, h)
+	if err := h.o.SuspendForTransfer(context.Background(), "ws-fixer"); err != nil {
+		t.Fatalf("SuspendForTransfer: %v", err)
+	}
+
+	// Act
+	err := h.o.FinishRemediation(context.Background(), "ws-fixer", aRemediationPatch)
+
+	// Assert
+	if !errors.Is(err, bounce.ErrMovedAway) {
+		t.Fatalf("FinishRemediation = %v, want it refused as a workspace that moved", err)
+	}
+	if f := finishOf(t, h); f == nil || f.Step != wsm.RemediationGating || f.GateRounds != MaxFixAttempts {
+		t.Fatalf("finish %+v, want it standing for the next daemon", f)
+	}
+}
+
+func TestAFinishComesBackWithItsWorkspaceThoughItsMergesCannotBeRead(t *testing.T) {
+	// Arrange
+	h := finishing(t)
+	landedFinish(t, h)
+	if err := h.o.SuspendForTransfer(context.Background(), "ws-fixer"); err != nil {
+		t.Fatalf("SuspendForTransfer: %v", err)
+	}
+	h.db.mu.Lock()
+	h.db.allQueuesErr = errors.New("database is locked")
+	h.db.mu.Unlock()
+
+	// Act
+	err := h.o.AdoptWorkspace(context.Background(), "ws-fixer")
+
+	// Assert
+	if err == nil {
+		t.Fatal("AdoptWorkspace answered no error, want the unread queues")
+	}
+	if rolloutsFired(h) != 1 {
+		t.Fatalf("rollouts %d, want the finish taken up here", rolloutsFired(h))
+	}
+}
+
+func TestASendBackThatFailsAsItsWorkspaceMovesIsPutBeforeTheUser(t *testing.T) {
+	// Arrange: the gate fails, and the lead's brief is refused while the
+	// workspace is suspended.
+	h := finishing(t)
+	h.runner.runs = []scriptedRun{{Output: "FAIL", Code: 1}}
+	h.queue.err = errors.New("the prompt queue is closed")
+	began, release := make(chan struct{}), make(chan struct{})
+	var first sync.Once
+	h.queue.onSubmit = func(promptqueue.Submission) { first.Do(func() { close(began); <-release }) }
+	done := finishAsync(h)
+	receiveWithin(t, began, "the brief")
+
+	// Act
+	suspended := suspendAsync(h)
+	awaitLogged(t, h, dlog.RecordQuery{Level: "info", Operation: opTransferSuspension, Message: finishLetsGoRecord})
+	close(release)
+
+	// Assert: no finish is left fixing for a lead nobody told.
+	if err := receiveWithin(t, suspended, "the suspension"); err != nil {
+		t.Fatalf("SuspendForTransfer: %v", err)
+	}
+	receiveWithin(t, done, "the finish request's end")
+	if f := finishOf(t, h); f != nil || heldEscalation(t, h) != "ws-fixer" {
+		t.Fatalf("finish %+v, check %+v; want the finish ended and escalated", f, owedCheck(t, h))
+	}
+	record, ok := dlog.FindRecord(h.logs.Records(), dlog.RecordQuery{Level: "error", Operation: opRemediationFinish, Message: finishUnbriefedRecord})
+	if !ok || record.Context["workspace"] != "ws-fixer" || record.Context["error"] != "the prompt queue is closed" {
+		t.Fatalf("record %+v (found %v), want the failed brief at ERROR with its workspace and error", record, ok)
+	}
+	if logged(h, "info", finishMovedRecord) {
+		t.Fatal("an ended finish was recorded as moved")
 	}
 }

@@ -496,6 +496,9 @@ func (o *orchestrator) AdoptWorkspace(ctx context.Context, ws ids.WorkspaceID) e
 func (o *orchestrator) adoptMerges(ctx context.Context, ws ids.WorkspaceID) error {
 	unlock := o.lockMove(ws)
 	defer unlock()
+	// THE LEAD'S FINISH COMES BACK WITH THE WORKSPACE, whether or not its
+	// merges can be read: this daemon alone serves it from here.
+	o.finishCameBack(ws)
 	return o.adoptWorkspace(ctx, ws)
 }
 
