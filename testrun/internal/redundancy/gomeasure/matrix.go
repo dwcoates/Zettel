@@ -1,0 +1,498 @@
+package gomeasure
+
+import (
+	"bufio"
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"hash/fnv"
+	"io"
+	"os"
+	"path/filepath"
+	"slices"
+	"sort"
+	"strings"
+	"time"
+
+	"zettel/testrun/internal/redundancy"
+	"zettel/testrun/internal/redundancy/gofault"
+)
+
+// Status is one fault's fate in its own package's tests.
+type Status string
+
+const (
+	Killed    Status = "killed"
+	Hung      Status = "hung"      // no test failed, some stalled
+	Survived  Status = "survived"  // it changed something and no test failed
+	Unchanged Status = "unchanged" // reached, and changed nothing in any test's run
+	Unreached Status = "unreached"
+)
+
+// FaultResult is one fault and the tests that catch it.
+type FaultResult struct {
+	gofault.Fault
+	Status Status
+	// Killers index Matrix.Tests. They are tests known to catch the fault,
+	// not all that would: the search stops once it has some. Leaves are the
+	// failing subtests themselves.
+	Killers []int    `json:",omitempty"`
+	Leaves  []string `json:",omitempty"`
+	Hung    []int    `json:",omitempty"`
+	// Unrun are tests no attempt reached, because the fault kept ending the
+	// process; none of them may be called redundant for it.
+	Unrun []int `json:",omitempty"`
+	// Grouped says it was cleared only beside other faults, one of which
+	// may have hidden it.
+	Grouped bool `json:",omitempty"`
+	// Proof is the kept test seen to catch it twice, the second time alone.
+	Proof *Proof `json:",omitempty"`
+	// Unrepeated says a test failed under it once and none did again.
+	Unrepeated bool `json:",omitempty"`
+}
+
+// Proof is a fault caught by a kept test running alone.
+type Proof struct {
+	Test int
+	// Hang says a hang would do, since no test fails under the fault.
+	Hang bool `json:",omitempty"`
+	// Weak says the fence refused that run something, which may be all the
+	// test noticed, and that no test catches the fault otherwise.
+	Weak bool `json:",omitempty"`
+}
+
+// TestResult is one test and what became of it.
+type TestResult struct {
+	Name, File  string
+	Line, Lines int
+	Cost        time.Duration
+	Pinned      string `json:",omitempty"`
+	Keep        bool
+	// Faults counts the caught faults that change something in its run: it
+	// may catch any of them.
+	Faults int
+	// Instead are the kept tests seen to catch those of a removed test, the
+	// ones catching most of them first.
+	Instead []string `json:",omitempty"`
+	// PutBack is the fault that brought a removed test back.
+	PutBack string `json:",omitempty"`
+}
+
+// Matrix is one package's measurement.
+type Matrix struct {
+	Package string
+	// Inputs names everything the measurement depends on (measurer.inputs).
+	Inputs string
+	Tests  []TestResult
+	// Faults are the package's own, and those of the packages it uses that
+	// some test here is changed by and no kept test there catches.
+	Faults []FaultResult
+	// Checks are how well one kind of fault stands in for another.
+	Checks []HoldOut `json:",omitempty"`
+	// Residue, of a suite that spawns programs, is what it reaches that no
+	// unit test measured in the same run catches, per test.
+	Residue []Residue `json:",omitempty"`
+	Wall    time.Duration
+	CPU     time.Duration
+	// standIns are, for each removed test and each caught fault that changes
+	// something in its run, the kept test seen to catch it, and each fault it
+	// was seen to catch once that no test caught again: removed.tsv.
+	standIns []string
+}
+
+// Residue is one traced test's faults that nothing cheaper catches.
+type Residue struct {
+	Test    string
+	Changed int
+	// Faults are the ones no measured unit test catches, by key.
+	Faults []string
+}
+
+// newMatrix is p's measurement before any fault has run. open says a fault
+// of another package is still uncaught.
+func newMatrix(p *pack, s *gofault.Schema, open func(gofault.Fault) bool) *Matrix {
+	x := &Matrix{Package: p.importPath}
+	for _, f := range s.Faults {
+		changes := func(c *candidate) bool { return c.changed != nil && c.changed.Has(f.ID-1) }
+		if f.Pkg == p.importPath || len(p.Programs) == 0 && open(f) && slices.ContainsFunc(p.tests, changes) {
+			x.Faults = append(x.Faults, FaultResult{Fault: f})
+		}
+	}
+	for _, c := range p.tests {
+		x.Tests = append(x.Tests, TestResult{Name: c.name, File: c.file, Line: c.line, Lines: c.lines, Cost: c.cost, Pinned: c.pinned, Keep: true})
+	}
+	return x
+}
+
+func (x *Matrix) residue(p *pack, s *gofault.Schema, caught map[int]bool) {
+	for _, c := range p.tests {
+		r := Residue{Test: c.name}
+		if c.changed != nil {
+			r.Changed = c.changed.Len()
+			for _, f := range s.Faults {
+				if c.changed.Has(f.ID-1) && !caught[f.ID] {
+					r.Faults = append(r.Faults, f.Key())
+				}
+			}
+		}
+		x.Residue = append(x.Residue, r)
+	}
+}
+
+// catchers are the tests that satisfy fault f: those that fail under it,
+// else those that stall.
+func (f FaultResult) catchers() []int {
+	if len(f.Killers) > 0 {
+		return f.Killers
+	}
+	return f.Hung
+}
+
+func (x *Matrix) weights() []redundancy.CoverTest {
+	out := make([]redundancy.CoverTest, len(x.Tests))
+	for i, t := range x.Tests {
+		out[i] = redundancy.CoverTest{Weight: float64(t.Lines) + float64(t.Cost)/float64(time.Millisecond), Pinned: t.Pinned != ""}
+	}
+	return out
+}
+
+// needs are what a kept set must still have: a catcher of every caught
+// fault that use admits, and a test reaching every reached one of the
+// package's own, so no line a fault stands on goes unrun.
+func (x *Matrix) needs(p *pack, use func(gofault.Fault) bool) [][]int {
+	var out [][]int
+	seen := map[string]bool{}
+	add := func(tests []int) {
+		if len(tests) == 0 {
+			return
+		}
+		key := joinIDs(tests)
+		if !seen[key] {
+			seen[key] = true
+			out = append(out, tests)
+		}
+	}
+	for _, f := range x.Faults {
+		if !use(f.Fault) {
+			continue
+		}
+		add(f.catchers())
+		var reach []int
+		for t, c := range p.tests {
+			if f.Pkg == p.importPath && c.reached != nil && c.reached.Has(f.ID-1) {
+				reach = append(reach, t)
+			}
+		}
+		add(reach)
+		// A test the fault never let run may be the one that catches it.
+		if len(f.catchers()) == 0 {
+			for _, t := range f.Unrun {
+				add([]int{t})
+			}
+		}
+	}
+	return out
+}
+
+// choose picks the kept tests, then proves the choice (prove.go).
+func (m *measurer) choose(ctx context.Context, p *pack, x *Matrix) error {
+	c := newChoice(m, p, x, redundancy.Cover(x.weights(), x.needs(p, func(gofault.Fault) bool { return true })))
+	if err := c.proveAll(ctx); err != nil {
+		return err
+	}
+	x.settle(p, c.keep)
+	x.Checks = x.holdOuts(p)
+	return nil
+}
+
+// What removed.tsv says in place of a stand-in's name, and after one.
+const (
+	neverTwice  = "(none: never caught twice)"
+	onlyRefused = " (only where the fence refused)"
+)
+
+// settle records the choice, and what stands in for each removed test: of the
+// caught faults that change something in its run, which kept test was seen to
+// catch each.
+func (x *Matrix) settle(p *pack, keep []bool) {
+	instead := make([]map[int]int, len(x.Tests))
+	for i := range x.Tests {
+		x.Tests[i].Keep = keep[i]
+		instead[i] = map[int]int{}
+	}
+	for _, f := range x.Faults {
+		row := func(t int, by string) {
+			x.standIns = append(x.standIns, fmt.Sprintf("%s\t%s\t%s\t%s", x.Tests[t].Name, f.Key(), f.Func, by))
+		}
+		if f.Proof == nil {
+			for _, t := range f.catchers() {
+				if !keep[t] {
+					row(t, neverTwice)
+				}
+			}
+			continue
+		}
+		by := x.Tests[f.Proof.Test].Name
+		if f.Proof.Weak {
+			by += onlyRefused
+		}
+		for t := range changedBy(p, f.ID) {
+			x.Tests[t].Faults++
+			if !keep[t] {
+				instead[t][f.Proof.Test]++
+				row(t, by)
+			}
+		}
+	}
+	slices.Sort(x.standIns)
+	for i := range x.Tests {
+		by := make([]int, 0, len(instead[i]))
+		for k := range instead[i] {
+			by = append(by, k)
+		}
+		sort.Slice(by, func(a, b int) bool {
+			if instead[i][by[a]] != instead[i][by[b]] {
+				return instead[i][by[a]] > instead[i][by[b]]
+			}
+			return by[a] < by[b]
+		})
+		for _, k := range by[:min(4, len(by))] {
+			x.Tests[i].Instead = append(x.Tests[i].Instead, fmt.Sprintf("%s (%d)", x.Tests[k].Name, instead[i][k]))
+		}
+	}
+}
+
+// HoldOut is a check on the measure itself: tests chosen without looking at
+// one kind of fault, and how many of that kind the choice then misses. It
+// estimates what the choice misses of the faults no operator here makes.
+type HoldOut struct {
+	Kind   string
+	Caught int
+	Missed int
+}
+
+// kindOf groups the fault operators by what they break.
+func kindOf(op string) string {
+	switch {
+	case strings.HasPrefix(op, "SQL:"):
+		return "queries"
+	case strings.HasPrefix(op, "range:"), strings.HasPrefix(op, "loop:"), strings.HasSuffix(op, "= -> ="):
+		return "repetition"
+	case strings.HasPrefix(op, "remove"):
+		return "statements"
+	case op == "value -> zero", op == "call -> its argument", op == "zero a result", op == "constant -> 0", op == "0 -> 1", strings.HasPrefix(op, "literal"), strings.HasPrefix(op, "string"), strings.HasPrefix(op, `""`), op == "nil -> error", op == "flip constant":
+		return "values"
+	case op == "negate", op == "drop !", strings.HasPrefix(op, "&&"), strings.HasPrefix(op, "||"):
+		return "conditions"
+	}
+	return "operators"
+}
+
+// retired says this tool's predecessor could make the fault. Its choice is
+// checked too, since tests were once proposed for removal on it.
+func retired(op string) bool {
+	return kindOf(op) == "operators" || kindOf(op) == "conditions" && op != "negate" || op == "remove call" || op == "flip constant"
+}
+
+// randomFolds is how many parts the random check holds out in turn.
+const randomFolds = 10
+
+func (x *Matrix) holdOuts(p *pack) []HoldOut {
+	check := func(kind string, held func(gofault.Fault) bool) HoldOut {
+		keep := redundancy.Cover(x.weights(), x.needs(p, func(f gofault.Fault) bool { return !held(f) }))
+		h := HoldOut{Kind: kind}
+		for _, f := range x.Faults {
+			if len(f.Killers) == 0 || f.Unrepeated || !held(f.Fault) {
+				continue
+			}
+			h.Caught++
+			if !slices.ContainsFunc(f.Killers, func(t int) bool { return keep[t] }) {
+				h.Missed++
+			}
+		}
+		return h
+	}
+	var out []HoldOut
+	for _, kind := range []string{"queries", "statements", "values", "conditions", "operators", "repetition"} {
+		out = append(out, check(kind, func(f gofault.Fault) bool { return kindOf(f.Op) == kind }))
+	}
+	out = append(out, check("everything the retired tool could not break", func(f gofault.Fault) bool { return !retired(f.Op) }))
+	// Whole functions are held out, not single faults: a fault's neighbors
+	// in its own function would all but answer for it.
+	random := HoldOut{Kind: "one function in ten, each tenth in turn"}
+	for fold := range randomFolds {
+		h := check("", func(f gofault.Fault) bool { return foldOf(f) == fold })
+		random.Caught += h.Caught
+		random.Missed += h.Missed
+	}
+	return append(out, random)
+}
+
+func foldOf(f gofault.Fault) int {
+	h := fnv.New32a()
+	io.WriteString(h, f.File+" "+f.Func) //nolint:errcheck // a hash never fails a write
+	return int(h.Sum32() % randomFolds)
+}
+
+// outDir is where a package's files are written. A tagged pass of a package
+// is a measurement of its own.
+func outDir(dir, importPath string, residue bool) string {
+	name := strings.ReplaceAll(importPath, "/", "_")
+	if residue {
+		name += "+programs"
+	}
+	return filepath.Join(dir, name)
+}
+
+// readMatrix is p's measurement already in dir, nil when there is none of
+// the same inputs.
+func readMatrix(dir string, p *pack, inputs string) (*Matrix, error) {
+	b, err := os.ReadFile(filepath.Join(outDir(dir, p.importPath, len(p.Programs) > 0), "matrix.json"))
+	if errors.Is(err, os.ErrNotExist) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, fmt.Errorf("gomeasure: %w", err)
+	}
+	var x Matrix
+	if err := json.Unmarshal(b, &x); err != nil {
+		return nil, fmt.Errorf("gomeasure: read the measurement of %s in %s: %w", p.importPath, dir, err)
+	}
+	if x.Inputs != inputs {
+		return nil, nil
+	}
+	return &x, nil
+}
+
+func (x *Matrix) write(dir string) error {
+	dir = outDir(dir, x.Package, len(x.Residue) > 0)
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		return fmt.Errorf("gomeasure: %w", err)
+	}
+	f, err := os.Create(filepath.Join(dir, "report.md"))
+	if err != nil {
+		return fmt.Errorf("gomeasure: %w", err)
+	}
+	w := bufio.NewWriter(f)
+	x.report(w)
+	if err := w.Flush(); err != nil {
+		f.Close()
+		return fmt.Errorf("gomeasure: write the report: %w", err)
+	}
+	if err := f.Close(); err != nil {
+		return fmt.Errorf("gomeasure: close the report: %w", err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "removed.tsv"), []byte("test\tfault\tfunction\tcaught by\n"+strings.Join(x.standIns, "\n")+"\n"), 0o644); err != nil {
+		return fmt.Errorf("gomeasure: %w", err)
+	}
+	b, err := json.Marshal(x)
+	if err != nil {
+		return fmt.Errorf("gomeasure: encode the matrix: %w", err)
+	}
+	// Last and at once: a matrix that is there is whole, and is resumed from.
+	whole := filepath.Join(dir, "matrix.json")
+	if err := errors.Join(os.WriteFile(whole+".new", b, 0o644), os.Rename(whole+".new", whole)); err != nil {
+		return fmt.Errorf("gomeasure: %w", err)
+	}
+	return nil
+}
+
+// Summary is the measurement in one line.
+func (x *Matrix) Summary() string {
+	if len(x.Residue) > 0 {
+		return fmt.Sprintf("%s: %d tests traced in %s", x.Package, len(x.Residue), x.Wall.Round(time.Second))
+	}
+	gone, lines := 0, 0
+	for _, t := range x.Tests {
+		if !t.Keep {
+			gone++
+			lines += t.Lines
+		}
+	}
+	return fmt.Sprintf("%s: %d of %d tests removable, %d lines, measured in %s for %s of CPU", x.Package, gone, len(x.Tests), lines, x.Wall.Round(time.Second), x.CPU.Round(time.Second))
+}
+
+func (x *Matrix) report(w io.Writer) {
+	fmt.Fprintf(w, "# Redundant tests: %s\n\n", x.Package)
+	if len(x.Residue) > 0 {
+		x.reportResidue(w)
+		return
+	}
+	var gone, lines, all, pinned int
+	var saved, total time.Duration
+	for _, t := range x.Tests {
+		all += t.Lines
+		total += t.Cost
+		if t.Pinned != "" {
+			pinned++
+		}
+		if !t.Keep {
+			gone++
+			lines += t.Lines
+			saved += t.Cost
+		}
+	}
+	fmt.Fprintf(w, "- Tests: %d, removable: %d, kept unmeasured or pinned: %d\n", len(x.Tests), gone, pinned)
+	fmt.Fprintf(w, "- Lines in tests: %d, removable: %d\n", all, lines)
+	fmt.Fprintf(w, "- Test time: %s, removable: %s\n", total.Round(time.Millisecond), saved.Round(time.Millisecond))
+	status := map[Status]int{}
+	unrun, used, usedCaught, weak, grouped := 0, 0, 0, 0, 0
+	var unrepeated []string
+	for _, f := range x.Faults {
+		if f.Pkg == x.Package {
+			status[f.Status]++
+		} else if used++; f.Status == Killed {
+			usedCaught++
+		}
+		if len(f.Unrun) > 0 {
+			unrun++
+		}
+		if f.Proof != nil && f.Proof.Weak {
+			weak++
+		}
+		if f.Grouped {
+			grouped++
+		}
+		if f.Unrepeated {
+			unrepeated = append(unrepeated, f.Key())
+		}
+	}
+	for _, s := range []Status{Killed, Hung, Survived, Unchanged, Unreached} {
+		fmt.Fprintf(w, "- Faults %s: %d\n", s, status[s])
+	}
+	fmt.Fprintf(w, "- Faults of the packages it uses that their own kept tests miss: %d, caught here: %d\n", used, usedCaught)
+	fmt.Fprintf(w, "- Faults some test never ran under: %d; caught only where the fence refused the run something: %d\n", unrun, weak)
+	fmt.Fprintf(w, "- Faults cleared only beside others, one of which may have hidden them: %d\n", grouped)
+	fmt.Fprintf(w, "- Cost: %s, %s CPU\n\n", x.Wall.Round(time.Second), x.CPU.Round(time.Second))
+	fmt.Fprint(w, "## What the measure misses\n\nTests chosen without one kind of fault, and how many caught faults of that kind the choice loses.\n\n| Kind | Caught | Lost |\n|---|---|---|\n")
+	for _, h := range x.Checks {
+		fmt.Fprintf(w, "| %s | %d | %d |\n", h.Kind, h.Caught, h.Missed)
+	}
+	fmt.Fprint(w, "\n## Removable\n\n| Test | At | Lines | Caught faults that change its run | Caught by |\n|---|---|---|---|---|\n")
+	for _, t := range x.Tests {
+		if !t.Keep {
+			fmt.Fprintf(w, "| `%s` | %s:%d | %d | %d | %s |\n", t.Name, t.File, t.Line, t.Lines, t.Faults, strings.Join(t.Instead, ", "))
+		}
+	}
+	fmt.Fprint(w, "\n## Pinned and put back\n\n")
+	for _, t := range x.Tests {
+		if t.Pinned != "" {
+			fmt.Fprintf(w, "- `%s`: %s\n", t.Name, t.Pinned)
+		}
+		if t.PutBack != "" {
+			fmt.Fprintf(w, "- `%s`: put back for `%s`\n", t.Name, t.PutBack)
+		}
+	}
+	fmt.Fprintf(w, "\n## Caught once and never again: %d\n\n", len(unrepeated))
+	for _, k := range unrepeated {
+		fmt.Fprintf(w, "- `%s`\n", k)
+	}
+}
+
+func (x *Matrix) reportResidue(w io.Writer) {
+	fmt.Fprint(w, "Each test, how many faults change something in its run, and how many of those no unit test measured beside it catches.\n\n| Test | Changed | Uncaught by a unit test |\n|---|---|---|\n")
+	for _, r := range x.Residue {
+		fmt.Fprintf(w, "| `%s` | %d | %d |\n", r.Test, r.Changed, len(r.Faults))
+	}
+}

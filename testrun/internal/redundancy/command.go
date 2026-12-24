@@ -98,6 +98,26 @@ func RefusedAtNormalPriority(log CommandLog) int {
 	return 0
 }
 
+// Scratch makes a measurement's scratch directory, answering its real path
+// and what removes it, or says where it is kept.
+func Scratch(log CommandLog, keep bool) (dir string, done func(), err error) {
+	if dir, err = os.MkdirTemp("/tmp", "zettel-redundancy-"); err != nil {
+		return "", nil, fmt.Errorf("make the scratch directory: %w", err)
+	}
+	if dir, err = RealPath(dir); err != nil {
+		return "", nil, err
+	}
+	if keep {
+		log.Infof("redundancy: scratch kept at %s", dir)
+		return dir, func() {}, nil
+	}
+	return dir, func() {
+		if err := os.RemoveAll(dir); err != nil {
+			log.Errorf("redundancy: remove the scratch directory: %v", err)
+		}
+	}, nil
+}
+
 // Run is an adapter command's body around its measurement: a scratch
 // directory measure owns (kept with -keep-scratch), and measurement.json and
 // report.md written under -out. subject names what is measured in the one
@@ -107,16 +127,12 @@ func Run(log CommandLog, c Common, subject string, measure func(scratch string) 
 		log.Errorf("redundancy: create -out %s: %v", c.Out, err)
 		return 1
 	}
-	scratch, err := os.MkdirTemp("/tmp", "zettel-redundancy-")
+	scratch, done, err := Scratch(log, c.KeepScratch)
 	if err != nil {
-		log.Errorf("redundancy: make the scratch directory: %v", err)
+		log.Errorf("redundancy: %v", err)
 		return 1
 	}
-	if c.KeepScratch {
-		log.Infof("redundancy: scratch kept at %s", scratch)
-	} else {
-		defer os.RemoveAll(scratch)
-	}
+	defer done()
 	m, err := measure(scratch)
 	if err != nil {
 		log.Errorf("redundancy: measure %s: %v", subject, err)

@@ -421,7 +421,6 @@ var Suites = []Suite{
 			// Their tests list the runner's ERT driver directory, the
 			// daemon's and the webapp's trees, and the module's root.
 			"gofunc":                            {"e2e/"},
-			"internal/redundancy/gomeasure":     {"daemon/", "e2e/", "agent-shim/logging/go/", "proto/gen/go/", "proto/helpers/go/", "tree-sitter-tldr/"},
 			"internal/redundancy/vitestmeasure": {"webapp"},
 			// Its test reads every typechecked package's script and ignores.
 			"internal/typecheck": {"webapp/package.json", "webapp/.gitignore", "agent-shim/claude/shim/package.json", "agent-shim/claude/shim/.gitignore"},

@@ -1,7 +1,7 @@
 // redundancy.proto — WHAT ONE `testrun redundancy` MEASUREMENT OR REPORT DOES.
 //
-// A test case may be removed only if the cases that remain catch every bug it
-// catches, and "catches" is measured by mutants killed (owner ruling,
+// A test may be removed only if the tests that remain catch every bug it
+// catches, and "catches" is measured by injected faults (owner ruling,
 // 2026-10-14). `testrun redundancy` is the one tool that measures it; this is
 // its request, which the daemon hands the workspace's runner whole
 // (zettel.v1.RunRedundancy). Every field is one of the tool's flags,
@@ -23,7 +23,7 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file testrun/v1/redundancy.proto.
  */
 export const file_testrun_v1_redundancy: GenFile = /*@__PURE__*/
-  fileDesc("Cht0ZXN0cnVuL3YxL3JlZHVuZGFuY3kucHJvdG8SCnRlc3RydW4udjEipgEKEVJlZHVuZGFuY3lSZXF1ZXN0EiYKAmdvGAEgASgLMhgudGVzdHJ1bi52MS5SZWR1bmRhbmN5R29IABIuCgZ2aXRlc3QYAiABKAsyHC50ZXN0cnVuLnYxLlJlZHVuZGFuY3lWaXRlc3RIABIuCgZyZXBvcnQYAyABKAsyHC50ZXN0cnVuLnYxLlJlZHVuZGFuY3lSZXBvcnRIAEIJCgdjb21tYW5kIvYCChVSZWR1bmRhbmN5TWVhc3VyZW1lbnQSDwoHb3V0X2RpchgBIAEoCRIwCgh1bml2ZXJzZRgCIAEoDjIeLnRlc3RydW4udjEuUmVkdW5kYW5jeVVuaXZlcnNlEh4KEW1heF9jb3ZlcmFnZV9kcm9wGAMgASgBSACIAQESEAoIYmFzZWxpbmUYBCABKAkSFAoMZGVsZXRlX2Nhc2VzGAUgAygJEgwKBHBpbnMYBiADKAkSGAoLb3ZlcmhlYWRfdXMYByABKANIAYgBARIUCgxrZWVwX3NjcmF0Y2gYCCABKAgSFQoIbWF4X2xvYWQYCSABKAFIAogBARIaCg1xdWlldF93YWl0X21zGAogASgDSAOIAQESEgoFcHJvY3MYCyABKAVIBIgBAUIUChJfbWF4X2NvdmVyYWdlX2Ryb3BCDgoMX292ZXJoZWFkX3VzQgsKCV9tYXhfbG9hZEIQCg5fcXVpZXRfd2FpdF9tc0IICgZfcHJvY3MirgMKDFJlZHVuZGFuY3lHbxI2CgttZWFzdXJlbWVudBgBIAEoCzIhLnRlc3RydW4udjEuUmVkdW5kYW5jeU1lYXN1cmVtZW50EhIKCm1vZHVsZV9kaXIYAiABKAkSMgoHcGFja2FnZRgDIAEoCzIfLnRlc3RydW4udjEuUmVkdW5kYW5jeUdvUGFja2FnZUgAEj0KDXJvc3Rlcl9zdWl0ZXMYBCABKAsyJC50ZXN0cnVuLnYxLlJlZHVuZGFuY3lHb1Jvc3RlclN1aXRlc0gAEjMKBnN1aXRlcxgFIAEoCzIhLnRlc3RydW4udjEuUmVkdW5kYW5jeUdvU3VpdGVMaXN0SAASDgoGbXV0YXRlGAYgAygJEhEKBHJ1bnMYByABKAVIAYgBARIzCglwaW5fY2FsbHMYCCABKAsyIC50ZXN0cnVuLnYxLlJlZHVuZGFuY3lHb1BpbkNhbGxzEhAKCGVzdGltYXRlGAkgASgIEhoKDWhhbmdfYm91bmRfbXMYCiABKANIAogBAUIJCgdzdWJqZWN0QgcKBV9ydW5zQhAKDl9oYW5nX2JvdW5kX21zIloKE1JlZHVuZGFuY3lHb1BhY2thZ2USDwoHcGFja2FnZRgBIAEoCRISCgp0ZXN0X2ZpbGVzGAIgAygJEgwKBHRhZ3MYAyABKAkSEAoIcHJvZ3JhbXMYBCADKAkiKQoYUmVkdW5kYW5jeUdvUm9zdGVyU3VpdGVzEg0KBW5hbWVzGAEgAygJIkYKFVJlZHVuZGFuY3lHb1N1aXRlTGlzdBItCgZzdWl0ZXMYASADKAsyHS50ZXN0cnVuLnYxLlJlZHVuZGFuY3lHb1N1aXRlInYKEVJlZHVuZGFuY3lHb1N1aXRlEg8KB3BhY2thZ2UYASABKAkSDAoEdGFncxgCIAEoCRISCgp0ZXN0X2ZpbGVzGAMgAygJEhAKCHByb2dyYW1zGAQgAygJEgwKBGtlcHQYBSABKAgSDgoGbW9kdWxlGAYgASgJIiUKFFJlZHVuZGFuY3lHb1BpbkNhbGxzEg0KBWNhbGxzGAEgAygJIqsBChBSZWR1bmRhbmN5Vml0ZXN0EjYKC21lYXN1cmVtZW50GAEgASgLMiEudGVzdHJ1bi52MS5SZWR1bmRhbmN5TWVhc3VyZW1lbnQSEwoLcGFja2FnZV9kaXIYAiABKAkSDgoGc3lzdGVtGAMgASgJEg4KBmNvbmZpZxgEIAEoCRIOCgZtdXRhdGUYBSADKAkSEQoEcnVucxgGIAEoBUgAiAEBQgcKBV9ydW5zItABChBSZWR1bmRhbmN5UmVwb3J0EhgKEG1lYXN1cmVtZW50X2ZpbGUYASABKAkSMAoIdW5pdmVyc2UYAiABKA4yHi50ZXN0cnVuLnYxLlJlZHVuZGFuY3lVbml2ZXJzZRIYCgtvdmVyaGVhZF91cxgDIAEoA0gAiAEBEh4KEW1heF9jb3ZlcmFnZV9kcm9wGAQgASgBSAGIAQESEAoIYmFzZWxpbmUYBSABKAlCDgoMX292ZXJoZWFkX3VzQhQKEl9tYXhfY292ZXJhZ2VfZHJvcCp9ChJSZWR1bmRhbmN5VW5pdmVyc2USIwofUkVEVU5EQU5DWV9VTklWRVJTRV9VTlNQRUNJRklFRBAAEiIKHlJFRFVOREFOQ1lfVU5JVkVSU0VfS0lMTFNfT05MWRABEh4KGlJFRFVOREFOQ1lfVU5JVkVSU0VfU1RSSUNUEAJCI1ohemV0dGVsL3Byb3RvL3Rlc3RydW4vdjE7dGVzdHJ1bnYxYgZwcm90bzM");
+  fileDesc("Cht0ZXN0cnVuL3YxL3JlZHVuZGFuY3kucHJvdG8SCnRlc3RydW4udjEipgEKEVJlZHVuZGFuY3lSZXF1ZXN0EiYKAmdvGAEgASgLMhgudGVzdHJ1bi52MS5SZWR1bmRhbmN5R29IABIuCgZ2aXRlc3QYAiABKAsyHC50ZXN0cnVuLnYxLlJlZHVuZGFuY3lWaXRlc3RIABIuCgZyZXBvcnQYAyABKAsyHC50ZXN0cnVuLnYxLlJlZHVuZGFuY3lSZXBvcnRIAEIJCgdjb21tYW5kIvYCChVSZWR1bmRhbmN5TWVhc3VyZW1lbnQSDwoHb3V0X2RpchgBIAEoCRIwCgh1bml2ZXJzZRgCIAEoDjIeLnRlc3RydW4udjEuUmVkdW5kYW5jeVVuaXZlcnNlEh4KEW1heF9jb3ZlcmFnZV9kcm9wGAMgASgBSACIAQESEAoIYmFzZWxpbmUYBCABKAkSFAoMZGVsZXRlX2Nhc2VzGAUgAygJEgwKBHBpbnMYBiADKAkSGAoLb3ZlcmhlYWRfdXMYByABKANIAYgBARIUCgxrZWVwX3NjcmF0Y2gYCCABKAgSFQoIbWF4X2xvYWQYCSABKAFIAogBARIaCg1xdWlldF93YWl0X21zGAogASgDSAOIAQESEgoFcHJvY3MYCyABKAVIBIgBAUIUChJfbWF4X2NvdmVyYWdlX2Ryb3BCDgoMX292ZXJoZWFkX3VzQgsKCV9tYXhfbG9hZEIQCg5fcXVpZXRfd2FpdF9tc0IICgZfcHJvY3Mi/wIKDFJlZHVuZGFuY3lHbxI2CgttZWFzdXJlbWVudBgBIAEoCzIhLnRlc3RydW4udjEuUmVkdW5kYW5jeU1lYXN1cmVtZW50EhIKCm1vZHVsZV9kaXIYAiABKAkSMgoHcGFja2FnZRgDIAEoCzIfLnRlc3RydW4udjEuUmVkdW5kYW5jeUdvUGFja2FnZUgAEj0KDXJvc3Rlcl9zdWl0ZXMYBCABKAsyJC50ZXN0cnVuLnYxLlJlZHVuZGFuY3lHb1Jvc3RlclN1aXRlc0gAEjMKBnN1aXRlcxgFIAEoCzIhLnRlc3RydW4udjEuUmVkdW5kYW5jeUdvU3VpdGVMaXN0SAASDgoGbXV0YXRlGAYgAygJEhEKBHJ1bnMYByABKAVIAYgBARIRCgRqb2JzGAsgASgFSAKIAQFCCQoHc3ViamVjdEIHCgVfcnVuc0IHCgVfam9ic0oECAgQC1IJcGluX2NhbGxzUghlc3RpbWF0ZVINaGFuZ19ib3VuZF9tcyJaChNSZWR1bmRhbmN5R29QYWNrYWdlEg8KB3BhY2thZ2UYASABKAkSEgoKdGVzdF9maWxlcxgCIAMoCRIMCgR0YWdzGAMgASgJEhAKCHByb2dyYW1zGAQgAygJIikKGFJlZHVuZGFuY3lHb1Jvc3RlclN1aXRlcxINCgVuYW1lcxgBIAMoCSJGChVSZWR1bmRhbmN5R29TdWl0ZUxpc3QSLQoGc3VpdGVzGAEgAygLMh0udGVzdHJ1bi52MS5SZWR1bmRhbmN5R29TdWl0ZSJyChFSZWR1bmRhbmN5R29TdWl0ZRIPCgdwYWNrYWdlGAEgASgJEgwKBHRhZ3MYAiABKAkSEgoKdGVzdF9maWxlcxgDIAMoCRIQCghwcm9ncmFtcxgEIAMoCUoECAUQBkoECAYQB1IEa2VwdFIGbW9kdWxlIqsBChBSZWR1bmRhbmN5Vml0ZXN0EjYKC21lYXN1cmVtZW50GAEgASgLMiEudGVzdHJ1bi52MS5SZWR1bmRhbmN5TWVhc3VyZW1lbnQSEwoLcGFja2FnZV9kaXIYAiABKAkSDgoGc3lzdGVtGAMgASgJEg4KBmNvbmZpZxgEIAEoCRIOCgZtdXRhdGUYBSADKAkSEQoEcnVucxgGIAEoBUgAiAEBQgcKBV9ydW5zItABChBSZWR1bmRhbmN5UmVwb3J0EhgKEG1lYXN1cmVtZW50X2ZpbGUYASABKAkSMAoIdW5pdmVyc2UYAiABKA4yHi50ZXN0cnVuLnYxLlJlZHVuZGFuY3lVbml2ZXJzZRIYCgtvdmVyaGVhZF91cxgDIAEoA0gAiAEBEh4KEW1heF9jb3ZlcmFnZV9kcm9wGAQgASgBSAGIAQESEAoIYmFzZWxpbmUYBSABKAlCDgoMX292ZXJoZWFkX3VzQhQKEl9tYXhfY292ZXJhZ2VfZHJvcCp9ChJSZWR1bmRhbmN5VW5pdmVyc2USIwofUkVEVU5EQU5DWV9VTklWRVJTRV9VTlNQRUNJRklFRBAAEiIKHlJFRFVOREFOQ1lfVU5JVkVSU0VfS0lMTFNfT05MWRABEh4KGlJFRFVOREFOQ1lfVU5JVkVSU0VfU1RSSUNUEAJCI1ohemV0dGVsL3Byb3RvL3Rlc3RydW4vdjE7dGVzdHJ1bnYxYgZwcm90bzM");
 
 /**
  * One measurement or report.
@@ -71,14 +71,18 @@ export const RedundancyRequestSchema: GenMessage<RedundancyRequest> = /*@__PURE_
   messageDesc(file_testrun_v1_redundancy, 0);
 
 /**
- * What every measurement shares (the tool's common flags).
+ * What a measurement is told (the tool's common flags). A Go measurement takes
+ * only out_dir, pins, keep_scratch, max_load, quiet_wait_ms and procs: it
+ * writes its own report per package and chooses the kept tests itself, so the
+ * tool refuses the rest there.
  *
  * @generated from message testrun.v1.RedundancyMeasurement
  */
 export type RedundancyMeasurement = Message<"testrun.v1.RedundancyMeasurement"> & {
   /**
-   * REQUIRED. The absolute directory measurement.json and report.md are
-   * written to (-out).
+   * REQUIRED. The absolute directory the measurement's files are written to
+   * (-out). A Go measurement finding its own package there, measured from the
+   * same sources, does not measure it again.
    *
    * @generated from field: string out_dir = 1;
    */
@@ -204,7 +208,7 @@ export type RedundancyGo = Message<"testrun.v1.RedundancyGo"> & {
     case: "package";
   } | {
     /**
-     * Every package of these roster Go suites, integration passes included
+     * Every package of one roster Go suite, its integration pass included
      * (-roster-suite).
      *
      * @generated from field: testrun.v1.RedundancyGoRosterSuites roster_suites = 4;
@@ -222,43 +226,29 @@ export type RedundancyGo = Message<"testrun.v1.RedundancyGo"> & {
   } | { case: undefined; value?: undefined };
 
   /**
-   * The packages mutated, relative to the module (-mutate); empty is the one
-   * package measured.
+   * The package patterns whose production files hold faults, relative to the
+   * module (-mutate); empty is the measured packages, or the whole module when
+   * one of them spawns programs. Naming more than the measured packages also
+   * asks each package's tests about the packages it uses.
    *
    * @generated from field: repeated string mutate = 6;
    */
   mutate: string[];
 
   /**
-   * Coverage runs per case, unioned (-runs).
+   * Traced runs per test, unioned (-runs).
    *
    * @generated from field: optional int32 runs = 7;
    */
   runs?: number | undefined;
 
   /**
-   * The calls that make a test a log-record assertion (-pin-calls); unset is
-   * the tool's default list.
+   * How many test processes run at once (-jobs), each on the measurement's
+   * procs cores.
    *
-   * @generated from field: testrun.v1.RedundancyGoPinCalls pin_calls = 8;
+   * @generated from field: optional int32 jobs = 11;
    */
-  pinCalls?: RedundancyGoPinCalls | undefined;
-
-  /**
-   * With delete_cases: stop after the unit tier and report what the rest
-   * would cost (-estimate).
-   *
-   * @generated from field: bool estimate = 9;
-   */
-  estimate: boolean;
-
-  /**
-   * How long a case that hung reruns alone to confirm the hang, in
-   * milliseconds (-hang-bound).
-   *
-   * @generated from field: optional int64 hang_bound_ms = 10;
-   */
-  hangBoundMs?: bigint | undefined;
+  jobs?: number | undefined;
 };
 
 /**
@@ -282,7 +272,7 @@ export type RedundancyGoPackage = Message<"testrun.v1.RedundancyGoPackage"> & {
   package: string;
 
   /**
-   * The test files whose cases are measured; empty is every test file.
+   * The test files whose tests may be called redundant; empty is every one.
    *
    * @generated from field: repeated string test_files = 2;
    */
@@ -296,7 +286,9 @@ export type RedundancyGoPackage = Message<"testrun.v1.RedundancyGoPackage"> & {
   tags: string;
 
   /**
-   * The roster programs its tests spawn.
+   * The roster programs its tests spawn. A package that spawns programs is
+   * only traced: its report says what each test reaches that no unit test
+   * measured beside it catches.
    *
    * @generated from field: repeated string programs = 4;
    */
@@ -317,7 +309,8 @@ export const RedundancyGoPackageSchema: GenMessage<RedundancyGoPackage> = /*@__P
  */
 export type RedundancyGoRosterSuites = Message<"testrun.v1.RedundancyGoRosterSuites"> & {
   /**
-   * REQUIRED, at least one. Roster suite names, e.g. "daemon".
+   * REQUIRED, exactly one: a measurement rewrites one module. A roster suite
+   * name, e.g. "daemon".
    *
    * @generated from field: repeated string names = 1;
    */
@@ -359,7 +352,7 @@ export const RedundancyGoSuiteListSchema: GenMessage<RedundancyGoSuiteList> = /*
  */
 export type RedundancyGoSuite = Message<"testrun.v1.RedundancyGoSuite"> & {
   /**
-   * REQUIRED. The package, relative to its module.
+   * REQUIRED. The package, relative to the module.
    *
    * @generated from field: string package = 1;
    */
@@ -373,33 +366,18 @@ export type RedundancyGoSuite = Message<"testrun.v1.RedundancyGoSuite"> & {
   tags: string;
 
   /**
-   * The test files whose cases are measured; empty is every test file.
+   * The test files whose tests may be called redundant; empty is every one.
    *
    * @generated from field: repeated string test_files = 3;
    */
   testFiles: string[];
 
   /**
-   * The roster programs its tests spawn.
+   * The roster programs its tests spawn, as RedundancyGoPackage.programs.
    *
    * @generated from field: repeated string programs = 4;
    */
   programs: string[];
-
-  /**
-   * The kept population: measured so what it catches counts, never removed.
-   *
-   * @generated from field: bool kept = 5;
-   */
-  kept: boolean;
-
-  /**
-   * Its Go module, relative to the Zettel module, when it is not the
-   * measurement's own.
-   *
-   * @generated from field: string module = 6;
-   */
-  module: string;
 };
 
 /**
@@ -408,27 +386,6 @@ export type RedundancyGoSuite = Message<"testrun.v1.RedundancyGoSuite"> & {
  */
 export const RedundancyGoSuiteSchema: GenMessage<RedundancyGoSuite> = /*@__PURE__*/
   messageDesc(file_testrun_v1_redundancy, 6);
-
-/**
- * The calls that make a test a log-record assertion.
- *
- * @generated from message testrun.v1.RedundancyGoPinCalls
- */
-export type RedundancyGoPinCalls = Message<"testrun.v1.RedundancyGoPinCalls"> & {
-  /**
-   * The call names, e.g. "FindRecord".
-   *
-   * @generated from field: repeated string calls = 1;
-   */
-  calls: string[];
-};
-
-/**
- * Describes the message testrun.v1.RedundancyGoPinCalls.
- * Use `create(RedundancyGoPinCallsSchema)` to create a new message.
- */
-export const RedundancyGoPinCallsSchema: GenMessage<RedundancyGoPinCalls> = /*@__PURE__*/
-  messageDesc(file_testrun_v1_redundancy, 7);
 
 /**
  * A vitest measurement.
@@ -488,7 +445,7 @@ export type RedundancyVitest = Message<"testrun.v1.RedundancyVitest"> & {
  * Use `create(RedundancyVitestSchema)` to create a new message.
  */
 export const RedundancyVitestSchema: GenMessage<RedundancyVitest> = /*@__PURE__*/
-  messageDesc(file_testrun_v1_redundancy, 8);
+  messageDesc(file_testrun_v1_redundancy, 7);
 
 /**
  * A report redrawn from an earlier measurement.
@@ -538,7 +495,7 @@ export type RedundancyReport = Message<"testrun.v1.RedundancyReport"> & {
  * Use `create(RedundancyReportSchema)` to create a new message.
  */
 export const RedundancyReportSchema: GenMessage<RedundancyReport> = /*@__PURE__*/
-  messageDesc(file_testrun_v1_redundancy, 9);
+  messageDesc(file_testrun_v1_redundancy, 8);
 
 /**
  * Which mutants and blocks a kept set must still cover.

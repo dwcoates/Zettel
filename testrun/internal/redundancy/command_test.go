@@ -206,3 +206,63 @@ func TestRealPathRefusesAMissingDirectory(t *testing.T) {
 		t.Fatalf("err = %v, want the directory named", err)
 	}
 }
+
+func TestScratch(t *testing.T) {
+	cases := []struct {
+		name string
+		keep bool
+		// stuck leaves something in it that cannot be removed.
+		stuck    bool
+		gone     bool
+		infos    int
+		failures int
+	}{
+		{name: "removed when done", gone: true},
+		{name: "kept when asked, saying where", keep: true, infos: 1},
+		{name: "a removal that fails is logged", stuck: true, failures: 1},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			// Arrange
+			var log bufLog
+			dir, done, err := Scratch(&log, tc.keep)
+			if err != nil {
+				t.Fatal(err)
+			}
+			inner := filepath.Join(dir, "inner")
+			if err := os.Mkdir(inner, 0o755); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.WriteFile(filepath.Join(inner, "f"), nil, 0o644); err != nil {
+				t.Fatal(err)
+			}
+			if tc.stuck {
+				if err := os.Chmod(inner, 0o500); err != nil {
+					t.Fatal(err)
+				}
+			}
+			t.Cleanup(func() {
+				if err := os.Chmod(inner, 0o700); err != nil && !os.IsNotExist(err) {
+					t.Error(err)
+				}
+				if err := os.RemoveAll(dir); err != nil {
+					t.Error(err)
+				}
+			})
+
+			// Act
+			done()
+
+			// Assert
+			if real, err := filepath.EvalSymlinks(filepath.Dir(dir)); err != nil || real != filepath.Dir(dir) {
+				t.Errorf("%s is not its real path (%v)", dir, err)
+			}
+			if _, err := os.Stat(dir); os.IsNotExist(err) != tc.gone {
+				t.Errorf("after: %v, want gone %t", err, tc.gone)
+			}
+			if said := log.String(); strings.Count(said, "INFO") != tc.infos || strings.Count(said, "ERROR") != tc.failures {
+				t.Errorf("log %q", said)
+			}
+		})
+	}
+}

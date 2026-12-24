@@ -134,19 +134,14 @@ func redundancyFlagsFor(adapter string, fs *flag.FlagSet) (redundancyFlags, erro
 
 // measurementFlags binds the flags every measurement shares; its finish
 // fills m.
-func measurementFlags(fs *flag.FlagSet, m *testrunv1.RedundancyMeasurement) func(set map[string]bool, repoPath func(string) (string, error)) error {
+func measurementFlags(fs *flag.FlagSet, m *testrunv1.RedundancyMeasurement) func(set map[string]bool) error {
 	out := fs.String("out", "", "directory the measurement and report are written to (required)")
-	universe := fs.String("universe", "", "kills-only or strict")
-	maxDrop := fs.Float64("max-coverage-drop", 0, "the most statement-coverage points any system may lose")
-	baseline := fs.String("baseline", "", "the pinned coverage baseline")
-	deleteFile := fs.String("delete", "", "a file naming a deletion set to verify, one case per line")
-	pins := fs.String("pin", "", "comma-separated cases kept whatever they cover")
-	overhead := fs.Duration("overhead", 0, "fixed weight per kept case")
+	pins := fs.String("pin", "", "comma-separated tests kept whatever they catch")
 	fs.BoolVar(&m.KeepScratch, "keep-scratch", false, "keep the scratch directory")
 	maxLoad := fs.Float64("max-load", 0, "the most one-minute load average a phase or mutant starts under")
 	quietWait := fs.Duration("quiet-wait", 0, "how long to wait for the load to drop before failing")
 	procs := fs.Int("procs", 0, "GOMAXPROCS for every process the measurement runs")
-	return func(set map[string]bool, repoPath func(string) (string, error)) error {
+	return func(set map[string]bool) error {
 		if *out == "" {
 			return errors.New("-out is required")
 		}
@@ -155,6 +150,29 @@ func measurementFlags(fs *flag.FlagSet, m *testrunv1.RedundancyMeasurement) func
 			return fmt.Errorf("resolve -out %s: %w", *out, err)
 		}
 		m.OutDir = abs
+		m.Pins = caselist.SplitList(*pins)
+		if set["max-load"] {
+			m.MaxLoad = proto.Float64(*maxLoad)
+		}
+		if set["quiet-wait"] {
+			m.QuietWaitMs = proto.Int64(quietWait.Milliseconds())
+		}
+		if set["procs"] {
+			m.Procs = proto.Int32(int32(*procs))
+		}
+		return nil
+	}
+}
+
+// minimizingFlags binds the flags of a measurement whose report is minimized
+// from its measurement.json; its finish fills m.
+func minimizingFlags(fs *flag.FlagSet, m *testrunv1.RedundancyMeasurement) func(set map[string]bool, repoPath func(string) (string, error)) error {
+	universe := fs.String("universe", "", "kills-only or strict")
+	maxDrop := fs.Float64("max-coverage-drop", 0, "the most statement-coverage points any system may lose")
+	baseline := fs.String("baseline", "", "the pinned coverage baseline")
+	deleteFile := fs.String("delete", "", "a file naming a deletion set to verify, one case per line")
+	overhead := fs.Duration("overhead", 0, "fixed weight per kept case")
+	return func(set map[string]bool, repoPath func(string) (string, error)) (err error) {
 		if m.Universe, err = redundancyUniverse(*universe); err != nil {
 			return err
 		}
@@ -171,18 +189,8 @@ func measurementFlags(fs *flag.FlagSet, m *testrunv1.RedundancyMeasurement) func
 				return err
 			}
 		}
-		m.Pins = caselist.SplitList(*pins)
 		if set["overhead"] {
 			m.OverheadUs = proto.Int64(overhead.Microseconds())
-		}
-		if set["max-load"] {
-			m.MaxLoad = proto.Float64(*maxLoad)
-		}
-		if set["quiet-wait"] {
-			m.QuietWaitMs = proto.Int64(quietWait.Milliseconds())
-		}
-		if set["procs"] {
-			m.Procs = proto.Int32(int32(*procs))
 		}
 		return nil
 	}
@@ -192,21 +200,19 @@ func goRedundancyFlags(fs *flag.FlagSet) redundancyFlags {
 	g := &testrunv1.RedundancyGo{Measurement: &testrunv1.RedundancyMeasurement{}}
 	common := measurementFlags(fs, g.Measurement)
 	module := fs.String("module", "", "the Go module whose packages are mutated")
-	pkg := fs.String("pkg", "", "one package under measurement, relative to -module")
-	tests := fs.String("tests", "", "comma-separated test files of -pkg whose cases are measured")
+	pkg := fs.String("pkg", "", "comma-separated packages to measure, relative to -module")
+	tests := fs.String("tests", "", "comma-separated test files of -pkg whose tests may be called redundant")
 	tags := fs.String("tags", "", "the build tags -pkg's tests compile under")
 	programs := fs.String("programs", "", "comma-separated roster programs -pkg's tests spawn")
-	rosterSuite := fs.String("roster-suite", "", "measure every package of these roster Go suites (comma separated)")
-	suites := fs.String("suites", "", "a JSON file listing the suites to measure ([{Package, Tags, Tests, Programs, Kept, Module}])")
-	mutate := fs.String("mutate", "", "comma-separated packages to mutate, relative to -module")
-	runs := fs.Int("runs", 0, "coverage runs per case, unioned")
-	pinCalls := fs.String("pin-calls", "", "comma-separated calls that make a test a log-record assertion")
-	fs.BoolVar(&g.Estimate, "estimate", false, "with -delete: stop after the unit tier and report the rest's cost")
-	hangBound := fs.Duration("hang-bound", 0, "how long a case that hung reruns alone to confirm the hang")
+	rosterSuite := fs.String("roster-suite", "", "measure every package of this roster Go suite")
+	suites := fs.String("suites", "", "a JSON file listing the suites to measure ([{Package, Tags, Tests, Programs}])")
+	mutate := fs.String("mutate", "", "comma-separated package patterns that hold faults, relative to -module")
+	runs := fs.Int("runs", 0, "traced runs per test, unioned")
+	jobs := fs.Int("jobs", 0, "how many test processes run at once")
 	req := &testrunv1.RedundancyRequest{Command: &testrunv1.RedundancyRequest_Go{Go: g}}
 	return redundancyFlags{fs: fs, req: req, finish: func(set map[string]bool, worktree, cwd string) error {
 		repoPath := worktreePath(worktree, cwd)
-		if err := common(set, repoPath); err != nil {
+		if err := common(set); err != nil {
 			return err
 		}
 		if *module != "" {
@@ -241,11 +247,8 @@ func goRedundancyFlags(fs *flag.FlagSet) redundancyFlags {
 		if set["runs"] {
 			g.Runs = proto.Int32(int32(*runs))
 		}
-		if set["pin-calls"] {
-			g.PinCalls = &testrunv1.RedundancyGoPinCalls{Calls: caselist.SplitList(*pinCalls)}
-		}
-		if set["hang-bound"] {
-			g.HangBoundMs = proto.Int64(hangBound.Milliseconds())
+		if set["jobs"] {
+			g.Jobs = proto.Int32(int32(*jobs))
 		}
 		return nil
 	}}
@@ -253,7 +256,7 @@ func goRedundancyFlags(fs *flag.FlagSet) redundancyFlags {
 
 func vitestRedundancyFlags(fs *flag.FlagSet) redundancyFlags {
 	v := &testrunv1.RedundancyVitest{Measurement: &testrunv1.RedundancyMeasurement{}}
-	common := measurementFlags(fs, v.Measurement)
+	common, minimizing := measurementFlags(fs, v.Measurement), minimizingFlags(fs, v.Measurement)
 	pkg := fs.String("package", "", "the npm package directory (required)")
 	fs.StringVar(&v.System, "system", "", "its coverage system's name in the baseline")
 	fs.StringVar(&v.Config, "config", "", "its vitest config, relative to -package")
@@ -262,7 +265,7 @@ func vitestRedundancyFlags(fs *flag.FlagSet) redundancyFlags {
 	req := &testrunv1.RedundancyRequest{Command: &testrunv1.RedundancyRequest_Vitest{Vitest: v}}
 	return redundancyFlags{fs: fs, req: req, finish: func(set map[string]bool, worktree, cwd string) error {
 		repoPath := worktreePath(worktree, cwd)
-		if err := common(set, repoPath); err != nil {
+		if err := errors.Join(common(set), minimizing(set, repoPath)); err != nil {
 			return err
 		}
 		if *pkg == "" {
@@ -339,21 +342,20 @@ func readGoSuites(path string) ([]*testrunv1.RedundancyGoSuite, error) {
 	// THE REQUEST CARRIES THESE FIELDS ALONE: a field the tool's own file
 	// would honor beyond them is refused, never dropped on the way.
 	var list []struct {
-		Package, Tags, Module string
-		Tests, Programs       []string
-		Kept                  bool
+		Package, Tags   string
+		Tests, Programs []string
 	}
 	dec := json.NewDecoder(bytes.NewReader(data))
 	dec.DisallowUnknownFields()
 	if err := dec.Decode(&list); err != nil {
-		return nil, fmt.Errorf("decode -suites %s (fields Package, Tags, Tests, Programs, Kept, Module): %w", path, err)
+		return nil, fmt.Errorf("decode -suites %s (fields Package, Tags, Tests, Programs): %w", path, err)
 	}
 	if len(list) == 0 {
 		return nil, fmt.Errorf("-suites %s names no suite", path)
 	}
 	out := make([]*testrunv1.RedundancyGoSuite, 0, len(list))
 	for _, s := range list {
-		out = append(out, &testrunv1.RedundancyGoSuite{Package: s.Package, Tags: s.Tags, TestFiles: s.Tests, Programs: s.Programs, Kept: s.Kept, Module: s.Module})
+		out = append(out, &testrunv1.RedundancyGoSuite{Package: s.Package, Tags: s.Tags, TestFiles: s.Tests, Programs: s.Programs})
 	}
 	return out, nil
 }
