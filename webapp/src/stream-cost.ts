@@ -44,7 +44,8 @@ export interface StreamCostEnv {
   readonly nodes: () => Record<string, number>;
   /**
    * How many changes of a collapsed line's box were measured, and how many
-   * left the line standing and were not, since it was last asked
+   * left the line standing and were not, since it was last asked:
+   * a window with no record leaves its count to the next
    * (feed/line-stands.ts).
    */
   readonly lines: () => { measured: number; stood: number };
@@ -97,7 +98,6 @@ export function createStreamCostMeter(env: StreamCostEnv): StreamCostMeter {
     first = false;
     const windowMs = at - started;
     started = at;
-    const lines = env.lines();
     if (window.size === 0 && !wasFirst) return;
     const streams: Record<string, StreamTotals> = {};
     let total = 0;
@@ -111,7 +111,7 @@ export function createStreamCostMeter(env: StreamCostEnv): StreamCostMeter {
         window_ms: Math.round(windowMs),
         total_ms: tenths(total),
         streams,
-        lines,
+        lines: env.lines(),
         nodes: env.nodes(),
         ...env.presence(),
       },

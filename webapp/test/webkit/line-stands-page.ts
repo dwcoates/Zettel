@@ -21,13 +21,22 @@ export interface Streamed {
   stood: number;
 }
 
-/** Draw TEXT over PREVIOUS as a thinking bubble. */
-function draw(text: string, previous: HTMLElement | undefined): HTMLElement {
+/** How a set of texts is streamed. */
+export interface StreamOptions {
+  /** How many characters each push adds. */
+  step: number;
+  kind: "thinking" | "interim";
+  /** The feed's width in px once half the pushes are in; unchanged when omitted. */
+  narrowedTo?: number;
+}
+
+/** Draw TEXT over PREVIOUS as a KIND bubble. */
+function draw(text: string, kind: StreamOptions["kind"], previous: HTMLElement | undefined): HTMLElement {
   return drawBubble(
     {
       role: "response",
-      variant: "thinking",
-      hooks: ["assistant", "thinking-bubble"],
+      variant: kind === "thinking" ? "thinking" : "response",
+      hooks: ["assistant", kind === "thinking" ? "thinking-bubble" : "interim-response"],
       content: [markdownSlot("response-prose", unparsedProse(text))],
       capLines: ELLIPSIS_CAP_LINES,
       more: BUBBLE_MORE_ELLIPSIS,
@@ -60,11 +69,12 @@ async function settled(): Promise<void> {
   for (let i = 0; i < 2; i++) await new Promise((resolve) => requestAnimationFrame(resolve));
 }
 
-/** Push every prefix of each of TEXTS, STEP characters longer each time and all of them side by side, into its two bubbles. */
-export async function stream(texts: Record<string, string>, step: number): Promise<Streamed> {
+/** Push every prefix of each of TEXTS, all of them side by side, into its two bubbles. */
+export async function stream(texts: Record<string, string>, { step, kind, narrowedTo }: StreamOptions): Promise<Streamed> {
   const feed = document.getElementById("feed");
   if (feed === null) throw new Error("the page's shell did not mount");
   feed.replaceChildren();
+  feed.style.width = "";
   const pairs = Object.entries(texts).map(([name, text]) => {
     const rows = ["kept", "measured"].map(() => {
       const row = document.createElement("article");
@@ -78,10 +88,11 @@ export async function stream(texts: Record<string, string>, step: number): Promi
   takeLineTally(document);
   const longest = Math.max(...pairs.map(({ text }) => text.length));
   for (let length = step; length < longest + step; length += step) {
+    if (narrowedTo !== undefined && length > longest / 2) feed.style.width = `${narrowedTo}px`;
     const drawn = pairs.map(({ name, text, ...rows }) => {
       const push = text.slice(0, length);
       const [kept, measured] = [rows.kept, rows.measured].map((side) => {
-        const bubble = draw(push, side.bubble);
+        const bubble = draw(push, kind, side.bubble);
         side.bubble = bubble;
         if (!bubble.isConnected) side.row.append(bubble);
         return bubble;

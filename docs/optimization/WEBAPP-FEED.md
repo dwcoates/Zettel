@@ -104,11 +104,11 @@ New bytes count a text once, plus 60 bytes a push for the message around it.
    typed out, which hid and showed its text again on every push. Because the page always holds the
    newest text, copying, finding and opening cannot meet an older one, and a row that cannot be
    read is refused as before. `page.stream-cost` counts the lines measured and those left standing.
-   Interim responses and tool card titles gain the same way.
+   Interim responses gain the same way.
 2. **The retained log keeps the newest version of each row.** Built. Every publication keeps its
    place and sequence, so which reconnects the log can answer is unchanged, and all versions of a
-   row between two removals share the newest. A replay hands each over once, in the first place the
-   reader has not seen. Tested against the full log at every position of 200 mixed sequences.
+   row between two removals share the newest (a pinned row that settles starts afresh). A replay hands each over in the first place the
+   reader has not seen, and again after a removal, which is where a page judges it anew. Tested against the full log at every position of 200 mixed sequences.
 3. **A growing row is sent as its growth.** Not now (2026-12-23): bytes are not what stalls a
    page, and both ends would hold state that can disagree. Worth it once the daemon's processor time
    for encoding, or a remote page on a slow link, shows it. The design: the writer of one `WatchFeed` stream compares a row

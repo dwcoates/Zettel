@@ -76,6 +76,11 @@ function settingOf(clamp: HTMLElement): string {
   ]);
 }
 
+/** EL's own tag with its attributes. Written out rather than cloned, since a cloned image is loaded again. */
+function tagOf(el: Element): string {
+  return `<${el.tagName}${Array.from(el.attributes, ({ name, value }) => ` ${name}=${JSON.stringify(value)}`).join("")}>`;
+}
+
 /**
  * The first LENGTH characters of CLAMP's content with every element opened
  * before the last of them, or null when it holds fewer.
@@ -91,7 +96,7 @@ function contentUpTo(clamp: HTMLElement, length: number): string | null {
         left -= node.data.length;
         if (left <= 0) return true;
       } else if (node instanceof Element) {
-        content += (node.cloneNode(false) as Element).outerHTML;
+        content += tagOf(node);
         if (read(node)) return true;
         content += "</>";
       }
@@ -167,7 +172,7 @@ export function rememberLine(clamp: HTMLElement, shown: number, widthSettled: bo
     const wrapped =
       block === blockAround(clamp, word.opens, styleOf) &&
       !styleOf(block).whiteSpace.startsWith("pre") &&
-      !content.slice(line.length).includes("<br");
+      !content.slice(line.length).includes("<BR");
     if (!wrapped) return;
   }
   remembered.set(clamp, { length: word.end, content, setting: settingOf(clamp) });

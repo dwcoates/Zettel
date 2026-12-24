@@ -1,7 +1,7 @@
 /**
  * A LINE LEFT STANDING IS THE LINE A MEASUREMENT WOULD DRAW, IN WEBKIT
  * (src/feed/line-stands.ts). Each text arrives a few characters at a time in
- * two thinking bubbles over the real stylesheet: one kept by its own
+ * two bubbles over the real stylesheet: one kept by its own
  * observers, which measure only when the text could have moved the line, and
  * one measured after every push. After every push the two must be drawn alike,
  * and over the whole text the first must have been measured far less often.
@@ -12,7 +12,7 @@ import type { Browser, Page } from "playwright-core";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { bundlePage } from "./bundle";
 import { openFeedPage } from "./feed-page";
-import type { Streamed } from "./line-stands-page";
+import type { StreamOptions, Streamed } from "./line-stands-page";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 
@@ -40,21 +40,29 @@ describe("a collapsed thinking bubble whose text keeps arriving, in WebKit", () 
   // THE STREAMS ARE THE beforeAll'S, AND THE TESTS ONLY READ THEM.
   let standing: Streamed;
   let moving: Streamed;
+  let interim: Streamed;
+  let narrowed: Streamed;
 
   beforeAll(async () => {
     let page: Page;
     ({ browser, page } = await openFeedPage({ width: 520, height: 700, deviceScaleFactor: 1 }));
     await page.addScriptTag({ content: await bundlePage(path.join(here, "line-stands-page.ts"), "LineStands") });
-    const stream = (texts: Record<string, string>): Promise<Streamed> =>
-      page.evaluate(
-        (sent) =>
+    const stream = (texts: Record<string, string>, options: Partial<StreamOptions> = {}): Promise<Streamed> => {
+      const how: StreamOptions = { step: 7, kind: "thinking", ...options };
+      return page.evaluate(
+        ({ sent, how }) =>
           (
-            window as unknown as { LineStands: { stream(texts: Record<string, string>, step: number): Promise<Streamed> } }
-          ).LineStands.stream(sent, 5),
-        texts,
+            window as unknown as {
+              LineStands: { stream(texts: Record<string, string>, options: StreamOptions): Promise<Streamed> };
+            }
+          ).LineStands.stream(sent, how),
+        { sent: texts, how },
       );
+    };
     standing = await stream(STANDING);
     moving = await stream(MOVING);
+    interim = await stream(STANDING, { kind: "interim" });
+    narrowed = await stream(STANDING, { narrowedTo: 330 });
   });
 
   afterAll(async () => {
@@ -67,6 +75,14 @@ describe("a collapsed thinking bubble whose text keeps arriving, in WebKit", () 
 
   it.each(Object.keys(MOVING))("draws %s after every push as a fresh measurement would", (name) => {
     expect(moving.differed[name]).toEqual([]);
+  });
+
+  it.each(Object.keys(STANDING))("draws %s in an interim response as a fresh measurement would", (name) => {
+    expect(interim.differed[name]).toEqual([]);
+  });
+
+  it.each(Object.keys(STANDING))("draws %s as a fresh measurement would when the column narrows under it", (name) => {
+    expect(narrowed.differed[name]).toEqual([]);
   });
 
   it("leaves a full line standing for most pushes", () => {
