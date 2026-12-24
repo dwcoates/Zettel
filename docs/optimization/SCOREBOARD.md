@@ -46,7 +46,8 @@ Size on 2026-12-23:
 | Daemon production Go, lines | 392,051 |
 | Daemon test Go, lines | 672,136 |
 | Go test functions, daemon | 21,862 |
-| `func Test` in `daemon/integration` | 887 |
+| Daemon integration tests | 275 |
+| Unit tests of its harness and fakes, in the same folder | 612 |
 | Test and step functions in `e2e` | 464 |
 | Webapp test files and cases | 687 and 13,272 |
 | Shim test files and cases | 215 and 7,365 |

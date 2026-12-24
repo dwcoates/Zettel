@@ -150,9 +150,8 @@ code faster.
 - Where research feeds a decision, such as whether a test is redundant, a
   cheaper model may gather the evidence. An Opus 5.6 agent checks the evidence
   and decides.
-- Workspaces: pass `-model opus -effort high` to `zettel workspace create`, so
-  the first turn already runs at both. `zettel workspace status WS` confirms
-  them.
+- Workspaces: `LEAD-BRIEF.md` says how to create one so that its first turn
+  already runs on Opus at high effort, and how to confirm both.
 - The owner's instruction here is the permission to choose the model and effort
   for every workspace and subagent, at every depth. Nobody asks for it again.
 - Subagents: set the model and effort explicitly. Do not use the predefined
