@@ -122,16 +122,20 @@ the source costs a saving, never coverage.
 
 ### A cheaper search
 
-A fault first runs alone against its cheapest tests, 400ms of them. What that
-does not catch runs against 2s more of its tests in groups of 8 faults, then
-against the rest in groups of 32. One clean run clears a whole group. A group
-that fails is halved until the faults to blame stand alone.
+A fault first runs alone against its cheapest tests, 400ms of them and at least
+one. What that does not catch runs against 2s more of its tests in groups of 8
+faults, then against the rest in groups of 32. One clean run clears a whole
+group. A group that fails is halved until the faults to blame stand alone.
 
-`sidebar` was measured with a second lone run in place of the groups of 8. That
-run took 1h30m of the 3h07m of CPU and caught 770 of 6,186 faults (12%), so most
-of it only showed that nothing fails. By its records groups of 8 make the search
-about 1.5 times cheaper. They may find other killers first and so propose another
-set, as sound as that one: the proof still runs every caught fault alone.
+These numbers were taken with the old search, which had a second lone run in
+place of the groups of 8. On `sidebar` that run took 1h30m of the 3h07m of CPU
+and caught 770 of 6,186 faults (12%), so most of it only showed that nothing
+fails.
+
+The new search should be about 1.5 times cheaper. That is an estimate from those
+records, until a package is measured with the new search. It may find other
+killers first and so propose another set, as sound as the old one: the proof
+still runs every caught fault alone.
 
 Two faults never share a group where one replaces text that holds the other,
 since only the outer one would take effect. A Go fault says for that which bytes
