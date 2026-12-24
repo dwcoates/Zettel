@@ -25,9 +25,9 @@ const FAILED_UNIT = { name: "unit", state: { case: "failed", value: {} } };
 const PASSED_E2E = { name: "e2e", state: { case: "passed", value: {} } };
 const LIVE_UNIT = { name: "unit", state: { case: "running", value: { soFar: { case: "unreported", value: {} } } } };
 
-/** The run tab at row "t-run", STATE, drawing SUITES. */
-function runTab(state: "live" | "settled", suites: readonly object[]): MergeTab {
-  const row = tabRow("t-run", { kind: "testsRun", state, outcome: "failed", parent: "t-tests", payload: { output: { suites } } });
+/** The run tab at row "t-run", STATE, drawing SUITES; a settled one ended at ENDED_AT_MS. */
+function runTab(state: "live" | "settled", suites: readonly object[], endedAtMs?: bigint): MergeTab {
+  const row = tabRow("t-run", { kind: "testsRun", state, outcome: "failed", endedAtMs, parent: "t-tests", payload: { output: { suites } } });
   if (row.row.case !== "mergeTab") throw new Error("fixture is not a tab");
   return readMergeTab(row, row.row.value);
 }
@@ -153,6 +153,131 @@ describe("a settled run's stored output", () => {
   });
 });
 
+describe("a run that settles more than once", () => {
+  const first = () => runTab("settled", [{ ...FAILED_UNIT, ...STORED }], 5_000n);
+  const second = () => runTab("settled", [{ ...FAILED_UNIT, ...STORED }], 9_000n);
+  const live = () => runTab("live", [LIVE_UNIT]);
+  const said = (text: string) => answer({ unit: [{ text, paintClass: "" }] });
+  const unreachable = (): never => {
+    throw new ConnectError("connection refused", Code.Unavailable);
+  };
+  /** Answers the reads in order, each with the next of ANSWERS. */
+  const inOrder = (...answers: readonly (() => ReadMergeTestsRunOutputResponse | Promise<ReadMergeTestsRunOutputResponse>)[]) => {
+    let reads = 0;
+    return { readMergeTestsRunOutput: () => (answers[reads++] ?? unreachable)() };
+  };
+  /** An answer that arrives when it is told to. */
+  function onItsWay() {
+    let arrive: (response: ReadMergeTestsRunOutputResponse) => void = () => {};
+    const response = new Promise<ReadMergeTestsRunOutputResponse>((resolve) => {
+      arrive = resolve;
+    });
+    return { answer: () => response, arrive: (response_: ReadMergeTestsRunOutputResponse) => arrive(response_) };
+  }
+
+  it("draws the output of its next settling after it went live again", async () => {
+    // Arrange
+    const d = drawRun(first(), inOrder(() => said("FAIL first"), () => said("FAIL second")));
+    await d.settled();
+    d.panel.update(live());
+    const whileLive = d.outputs();
+    // Act
+    d.panel.update(second());
+    await d.settled();
+    // Assert
+    expect([whileLive, d.outputs()]).toEqual([[], ["FAIL second"]]);
+  });
+
+  it("draws the new output when one push brings the next settling", async () => {
+    // Arrange
+    const d = drawRun(first(), inOrder(() => said("FAIL first"), () => said("FAIL second")));
+    await d.settled();
+    // Act
+    d.panel.update(second());
+    await d.settled();
+    // Assert
+    expect(d.outputs()).toEqual(["FAIL second"]);
+  });
+
+  it("asks again when the suites that have output changed", async () => {
+    // Arrange
+    const d = drawRun(
+      first(),
+      inOrder(() => said("FAIL first"), () => answer({ unit: [{ text: "FAIL first", paintClass: "" }], e2e: [{ text: "ok", paintClass: "" }] })),
+    );
+    await d.settled();
+    // Act
+    d.panel.update(runTab("settled", [{ ...FAILED_UNIT, ...STORED }, { ...PASSED_E2E, ...STORED }], 5_000n));
+    await d.settled();
+    // Assert
+    expect(d.outputs()).toEqual(["FAIL first", "ok"]);
+  });
+
+  it("drops an answer that arrives once the run is live again", async () => {
+    // Arrange
+    const read = onItsWay();
+    const d = drawRun(first(), inOrder(read.answer));
+    await d.settled();
+    d.panel.update(live());
+    // Act
+    read.arrive(said("FAIL first"));
+    await d.settled();
+    // Assert
+    expect([d.outputs(), d.bubble.querySelector(".merge-output-unread"), d.reported]).toEqual([[], null, []]);
+  });
+
+  it("keeps the next settling's output when the earlier answer arrives after it", async () => {
+    // Arrange
+    const read = onItsWay();
+    const d = drawRun(first(), inOrder(read.answer, () => said("FAIL second")));
+    await d.settled();
+    d.panel.update(second());
+    await d.settled();
+    // Act
+    read.arrive(said("FAIL first"));
+    await d.settled();
+    // Assert
+    expect(d.outputs()).toEqual(["FAIL second"]);
+  });
+
+  it("logs the answer it dropped, with the run's row", async () => {
+    // Arrange
+    const capture = captureLogRecords();
+    const read = onItsWay();
+    const d = drawRun(first(), inOrder(read.answer));
+    await d.settled();
+    d.panel.update(live());
+    // Act
+    read.arrive(said("FAIL first"));
+    await d.settled();
+    // Assert
+    const record = await forwardedRecord(capture, "feed.merge-run-output-dropped");
+    expect(record.context?.row).toBe("t-run");
+  });
+
+  it("takes the note of a failed read down when it goes live again", async () => {
+    // Arrange
+    const d = drawRun(first(), inOrder(unreachable));
+    await d.settled();
+    const before = d.bubble.querySelectorAll(".merge-output-unread").length;
+    // Act
+    d.panel.update(live());
+    // Assert
+    expect([before, d.bubble.querySelectorAll(".merge-output-unread").length]).toEqual([1, 0]);
+  });
+
+  it("draws no earlier output under a settling whose own could not be read", async () => {
+    // Arrange
+    const d = drawRun(first(), inOrder(() => said("FAIL first"), unreachable));
+    await d.settled();
+    // Act
+    d.panel.update(second());
+    await d.settled();
+    // Assert
+    expect([d.outputs(), d.bubble.querySelector(".merge-output-unread")?.textContent]).toEqual([[], RUN_OUTPUT_UNREAD]);
+  });
+});
+
 describe("where a run's stored output leaves the reader", () => {
   /** Make the run's view a laid-out 300px box whose content is 1000px, 5000 once a box is filled. */
   function layOutRun(): HTMLElement {
@@ -189,6 +314,16 @@ describe("where a run's stored output leaves the reader", () => {
     await d.settled();
     // Assert
     expect([d.outputs(), view.scrollTop]).toEqual([["FAIL a"], 700]);
+  });
+
+  it("moves nothing in a panel nobody opened", async () => {
+    // Arrange
+    const d = drawRun(runTab("settled", [{ ...FAILED_UNIT, ...STORED }]), script);
+    const view = layOutRun();
+    // Act
+    await d.settled();
+    // Assert
+    expect([d.outputs(), view.scrollTop]).toEqual([["FAIL a"], 0]);
   });
 });
 

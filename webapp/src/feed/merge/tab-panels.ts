@@ -291,18 +291,19 @@ function runPanel(tab: MergeTab, rc: RowContext): TabPanel {
   host.className = "merge-run merge-run-output";
   host.append(...drawFeedMergeTestsRunOutput(shownOutput, rc.ctx, path));
   const stored = createStoredOutput(host, requireMessage(tab.row.id, "FeedRow.id"), rc.ctx);
-  stored.offer(shownOutput, "opened");
+  stored.offer(shownOutput, tab.endedMs);
   return {
     nodes: [host],
     update(next: MergeTab): boolean {
       const output = outputOf(next);
       updateFeedMergeTestsRunOutput(host, output, shownOutput, rc.ctx, path);
       shownOutput = output;
-      stored.offer(output, "pushed");
+      stored.offer(output, next.endedMs);
       return true;
     },
     opened(): void {
       openAtNewest(host);
+      stored.opened();
     },
     reselect(): void {
       stored.retry();

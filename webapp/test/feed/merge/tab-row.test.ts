@@ -8,7 +8,9 @@
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { drawFeedMergeTabRow } from "../../../src/feed/merge/tab-row.js";
-import { harness, rowContext } from "../harness.js";
+import { create } from "@bufbuild/protobuf";
+import { ReadMergeTestsRunOutputResponseSchema } from "../../../../proto/gen/ts/zettel/v1/endpoint_read_merge_tests_run_output_pb";
+import { harness, rowContext, type FeedScript } from "../harness.js";
 import { FakeSubfeed, tabRow, type TabSpec } from "./fixtures.js";
 
 beforeEach(() => {
@@ -16,11 +18,12 @@ beforeEach(() => {
 });
 afterEach(() => {
   vi.useRealTimers();
+  document.body.innerHTML = "";
 });
 
 /** Draw one tab row on its own, the way a non-merge feed would. */
-function draw(spec: TabSpec): HTMLElement {
-  const h = harness();
+function draw(spec: TabSpec, script: FeedScript = {}): HTMLElement {
+  const h = harness(script);
   const row = tabRow("t1", spec);
   const view = new FakeSubfeed([row]);
   if (row.row.case !== "mergeTab") throw new Error("the fixture is not a merge tab");
@@ -73,5 +76,34 @@ describe("a merge tab drawn as its own row", () => {
     });
     // Assert
     expect(el.textContent).toContain("two suites are red");
+  });
+
+  it("draws a run's stored output though it stands in no bubble", async () => {
+    // Arrange
+    const el = draw(
+      {
+        kind: "testsRun",
+        state: "settled",
+        outcome: "failed",
+        payload: { output: { suites: [{ name: "unit", state: { case: "failed", value: {} }, outputStored: {} }] } },
+      },
+      {
+        readMergeTestsRunOutput: () =>
+          create(ReadMergeTestsRunOutputResponseSchema, {
+            result: {
+              case: "success",
+              value: { output: { suites: [{ suiteName: "unit", spans: [{ text: "FAIL a", paintClass: "" }] }] } },
+            },
+          }),
+      },
+    );
+    document.body.append(el);
+    const run = el.querySelector(".merge-run");
+    if (run === null) throw new Error("the row draws no run");
+    run.getClientRects = () => [{}] as unknown as DOMRectList;
+    // Act
+    await vi.advanceTimersByTimeAsync(0);
+    // Assert
+    expect(el.querySelector(".merge-suite-output")?.textContent).toBe("FAIL a");
   });
 });

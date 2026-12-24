@@ -9,16 +9,27 @@
  * stood. The page keeps the output in those boxes alone, so a tab shown again
  * asks again.
  *
+ * ONE READ PER SETTLING. A run can settle more than once in the same row: a
+ * merge whose gate starts over without a failure (a restart, a target that
+ * moved) takes its settled run live again, and the output it settles with next
+ * replaces the last. So a read answers for one settling, told apart by when the
+ * run ended and which suites have output. The next settling asks again, and an
+ * answer still on its way for an earlier one is dropped.
+ *
  * THE FILL IS PART OF THE OPENING: a tab opens at its newest page, so output
  * that arrives a moment later is brought to its newest page too, unless the
  * reader scrolled in between (`finishOpeningAtNewest`). Output a PUSH brought,
- * a run settling under an open tab, moves nothing, as no push does.
+ * a run settling under an open tab, moves nothing, as no push does, and neither
+ * does a panel nobody opened (a tab drawn as a row of its own, `tab-row.ts`).
  *
- * NEVER AN EMPTY BOX. No box is drawn before the output is here, and output that
- * could not be read says so under the suites, beside the warning chip and the
- * log record the shared call files (`controlCall`). A click on the tab, shown
- * as it is, asks again (`retry`); a push never does, or a run whose output is
- * truly missing would file a chip per push.
+ * NEVER AN EMPTY BOX, NOR AN EARLIER SETTLING'S. No box is drawn before the
+ * output is here, and output that could not be read says so under the suites,
+ * which then draw no box. The shared call (`controlCall`) logs the failure and
+ * files its warning chip, except for a planned refusal (a deploy handover's
+ * quiet window), which it files nowhere: the line under the suites is then all
+ * that says it. A click on the tab, shown as it is, asks again (`retry`); a
+ * push that restates the run never does, or a run whose output is truly missing
+ * would file a chip per push.
  */
 import { create } from "@bufbuild/protobuf";
 import {
@@ -36,7 +47,7 @@ import { controlCall } from "../../rpc/control-call.js";
 import { guardMalformed } from "../../rpc/guard.js";
 import { requireMessage } from "../../rpc/strict.js";
 import { finishOpeningAtNewest } from "../../scroll.js";
-import { fillSuiteOutputs, suitesOf } from "./tests-tab.js";
+import { clearSuiteOutputs, fillSuiteOutputs, suitesOf } from "./tests-tab.js";
 
 const log = createLogger("webapp.feed.merge.stored-output");
 
@@ -44,7 +55,7 @@ const log = createLogger("webapp.feed.merge.stored-output");
 export const READ_RUN_OUTPUT_REQUEST = "show a merge test run's output";
 
 /** What stands under the suites while their output could not be read. */
-export const RUN_OUTPUT_UNREAD = "This run's output could not be loaded. Open the tab again to retry.";
+export const RUN_OUTPUT_UNREAD = "This run's output could not be loaded. Click the run's tab to try again.";
 
 /** ReadMergeTestsRunOutput's own refusal arm, in the reader's words. */
 const READ_RUN_OUTPUT_REFUSALS = {
@@ -55,69 +66,98 @@ const READ_RUN_OUTPUT_REFUSALS = {
 /** A run panel's stored output. */
 export interface StoredOutput {
   /**
-   * Hold the panel to OUTPUT, the run as its row now says it: ask for the
-   * stored output the first time a suite says it has some. CAUSE is whether
-   * the reader opened the tab on this output or a push brought it.
+   * Hold the panel to OUTPUT, the run as its row now says it, which ended at
+   * ENDED_MS: ask for the stored output of a settling not asked for yet, and
+   * let go of an earlier one's.
    */
-  offer(output: FeedMergeTestsRunOutput, cause: "opened" | "pushed"): void;
+  offer(output: FeedMergeTestsRunOutput, endedMs: number | undefined): void;
+  /** The reader opened the panel just drawn: the read its draw began finishes that opening. */
+  opened(): void;
   /** Ask again when the last read failed; nothing otherwise. */
   retry(): void;
 }
 
-/** The stored output of the run at ROW, drawn in HOST, its panel's one node. */
-export function createStoredOutput(host: HTMLElement, row: FeedId, ctx: AppContext): StoredOutput {
-  // A run settles once, so one ask answers for the panel's life, unless it
-  // failed: `unread` is then the note saying so, and what a retry asks for.
-  let asked = false;
-  let unread: { readonly note: HTMLElement; readonly marked: readonly string[] } | null = null;
-  const ask = async (marked: readonly string[], cause: "opened" | "pushed"): Promise<void> => {
-    if (await fill(host, row, marked, cause, ctx)) return;
-    unread = { note: unreadNote(), marked };
-    suitesOf(host).after(unread.note);
-  };
-  return {
-    offer(output, cause) {
-      const marked = output.suites.filter((suite) => suite.outputStored !== undefined).map((suite) => suite.name);
-      if (asked || marked.length === 0) return;
-      asked = true;
-      void ask(marked, cause);
-    },
-    retry() {
-      if (unread === null) return;
-      const { note, marked } = unread;
-      unread = null;
-      note.remove();
-      void ask(marked, "opened");
-    },
-  };
+/** One read of a run's stored output. */
+interface Read {
+  /** The settling it answers for: when the run ended, and MARKED. */
+  readonly settling: string;
+  /** The suites that settling says have output. */
+  readonly marked: readonly string[];
+  /** Whether its fill finishes the reader's opening of the panel. */
+  opening: boolean;
+  /** The line saying it failed, once it did. */
+  note: HTMLElement | null;
 }
 
-/** Ask for the run's output and draw it in HOST, answering whether it was drawn. */
-async function fill(
-  host: HTMLElement,
-  row: FeedId,
-  marked: readonly string[],
-  cause: "opened" | "pushed",
-  ctx: AppContext,
-): Promise<boolean> {
-  let drawn = false;
-  await guardMalformed(
-    ctx,
-    "feed.merge-run-output",
-    (async () => {
-      const output = await readRunOutput(ctx, row);
-      if (output === undefined) return;
-      const place = (): void => fillSuiteOutputs(suitesOf(host), output, marked);
-      if (cause === "opened") finishOpeningAtNewest(host, place);
-      else place();
-      drawn = true;
-      log.debug("drew a merge test run's stored output", {
-        operation: "feed.merge-run-output-drawn",
-        context: { row: row.value, suites: output.suites.length, cause },
+/** The stored output of the run at ROW, drawn in HOST, its panel's one node. */
+export function createStoredOutput(host: HTMLElement, row: FeedId, ctx: AppContext): StoredOutput {
+  /** The read of the settling the run now stands at, null while it says it has no output. */
+  let current: Read | null = null;
+
+  const begin = (settling: string, marked: readonly string[], opening: boolean): void => {
+    letGo();
+    const read: Read = { settling, marked, opening, note: null };
+    current = read;
+    void run(read);
+  };
+
+  /** Let go of the current read: its answer is dropped, and its note comes down. */
+  const letGo = (): void => {
+    current?.note?.remove();
+    current = null;
+  };
+
+  const run = async (read: Read): Promise<void> => {
+    let drawn = false;
+    await guardMalformed(
+      ctx,
+      "feed.merge-run-output",
+      (async () => {
+        const output = await readRunOutput(ctx, row);
+        if (output === undefined || current !== read) return;
+        const place = (): void => fillSuiteOutputs(suitesOf(host), output, read.marked);
+        if (read.opening) finishOpeningAtNewest(host, place);
+        else place();
+        drawn = true;
+        log.debug("drew a merge test run's stored output", {
+          operation: "feed.merge-run-output-drawn",
+          context: { row: row.value, suites: output.suites.length, opening: read.opening },
+        });
+      })(),
+    );
+    if (current !== read) {
+      log.debug("dropped the answer to a read of a merge test run's output: the run has moved on", {
+        operation: "feed.merge-run-output-dropped",
+        context: { row: row.value },
       });
-    })(),
-  );
-  return drawn;
+      return;
+    }
+    if (drawn) return;
+    const suites = suitesOf(host);
+    clearSuiteOutputs(suites);
+    read.note = unreadNote();
+    suites.after(read.note);
+  };
+
+  return {
+    offer(output, endedMs) {
+      const marked = output.suites.filter((suite) => suite.outputStored !== undefined).map((suite) => suite.name);
+      if (marked.length === 0) {
+        letGo();
+        return;
+      }
+      const settling = JSON.stringify([endedMs ?? null, marked]);
+      if (current?.settling === settling) return;
+      begin(settling, marked, false);
+    },
+    opened() {
+      if (current !== null) current.opening = true;
+    },
+    retry() {
+      if (current === null || current.note === null) return;
+      begin(current.settling, current.marked, true);
+    },
+  };
 }
 
 /** The line under the suites saying their output could not be read. */

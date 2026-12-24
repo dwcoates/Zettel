@@ -411,6 +411,11 @@ export function fillSuiteOutputs(
   }
 }
 
+/** Take every output box out of SUITES, a run's suites as `drawTestSuites` drew them. */
+export function clearSuiteOutputs(suites: HTMLElement): void {
+  for (const el of suitesByName(suites).values()) placeSuiteOutput(el, []);
+}
+
 /**
  * Bring EL's output box, a suite's last child, to SPANS: drawn once there are
  * some, dropped while there are none, and kept as the element the reader may
