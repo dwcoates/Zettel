@@ -316,6 +316,8 @@ func (q *queue) releaseByJoin(ctx context.Context, d *delivery, held wsm.HeldPro
 	case joinWaiting:
 		// joinLocked recorded why on the prompt's verdict.
 		return waits(waitsForSessionTake)
+	case joinNoSession:
+		return waits(waitsForReconnect)
 	case joinRefused:
 		return refused(RefusedSessionRefused)
 	case joinGone:

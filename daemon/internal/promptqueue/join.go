@@ -225,6 +225,16 @@ func (q *queue) joinLocked(ctx context.Context, d *delivery, sub Submission, run
 			logsite.Msg("the vendor already recorded the prompt sent to join the running turn, so its delivery was lost from the daemon's records; the entry is retired as delivered and nothing joins"), log)
 		_ = q.retireDelivered(ctx, sub.WS, sub.Turn, log)
 		return joinGone
+	case joinSendNoSession:
+		// THE HOLD IS THE RECONNECT'S, NOT THE RUNNING TURN'S: that turn's end
+		// can be past already, and it would deliver into the same lost session.
+		sub.fromHold = true
+		if _, err := q.holdForReconnect(ctx, sub, err, log); err != nil {
+			// Recorded where it failed. The prompt still stands, unstamped, so
+			// the next pop delivers it or holds it again.
+			return joinRefused
+		}
+		return joinNoSession
 	default:
 		log.Error(opJoin, "the shim refused the prompt sent to join the running turn; it waits for it to end", dlog.Context{"cause": err.Error()})
 		q.recordWaiting(ctx, sub, "the session would not take the prompt into the running turn, so it waits for it to end", log)
@@ -245,6 +255,9 @@ const (
 	joinSendAskOpen
 	// joinSendRecorded: the vendor already recorded the prompt.
 	joinSendRecorded
+	// joinSendNoSession: no session took it (noSessionTook). Its accepted row
+	// still stands: holdForReconnect, which settles this outcome, takes it down.
+	joinSendNoSession
 	// joinSendRefused: the shim refused it for any other cause.
 	joinSendRefused
 )
@@ -292,8 +305,17 @@ func (q *queue) sendJoinLocked(ctx context.Context, d *delivery, sub Submission,
 		}
 	})
 	if err != nil {
-		q.withdrawJoining(sub.WS, sub.Turn)
+		joining := q.withdrawJoining(sub.WS, sub.Turn)
 		watcher.OnTurnOpenFailed(sub.WS, sub.Turn)
+		if !joining && watcher.TurnInFlight() == nil {
+			// THE TURN IT WAS TO JOIN ENDED DURING THE CALL, so the prompt was
+			// drawn running in its place (onJoinedTurnStood), and it never ran.
+			q.setTurn(sub.WS, nil)
+			log.Info(opJoin, "the refused prompt was drawn running since the turn it was to join ended; no turn is drawn now", nil)
+		}
+		if noSessionTook(err) {
+			return joinSendNoSession, err
+		}
 		// THE ACCEPTED ROW DRAWN BEFORE THE CALL COMES DOWN: the prompt did
 		// not go, so the feed must not show it accepted.
 		q.retractAccepted(sub.WS, sub.Turn)
@@ -336,6 +358,9 @@ const (
 	// error, or its turn could not be recorded), and it waits for the running
 	// turn's end with the reason on its verdict.
 	joinRefused
+	// joinNoSession: no session took it, though the daemon believed one up
+	// (noSessionTook); it waits under the reconnect hold.
+	joinNoSession
 	// joinUnjoinable: the running turn is one the vendor started, which is
 	// never joined. Answered for a release alone, which interrupts the turn
 	// instead, so nothing is recorded waiting; every other cause waits.
@@ -395,11 +420,13 @@ func (q *queue) addJoin(ws ids.WorkspaceID, joined joiningPrompt) {
 }
 
 // withdrawJoining clears the joining prompt whose own turn is TURN: a send
-// the shim refused joined nothing.
-func (q *queue) withdrawJoining(ws ids.WorkspaceID, turn ids.TurnID) {
+// the shim refused joined nothing. It reports whether the prompt was still
+// joining: the end of the turn it was sent into takes it from the joins.
+func (q *queue) withdrawJoining(ws ids.WorkspaceID, turn ids.TurnID) bool {
 	q.mu.Lock()
 	defer q.mu.Unlock()
-	q.stateLocked(ws).endJoiningLocked(turn)
+	_, joining := q.stateLocked(ws).endJoiningLocked(turn)
+	return joining
 }
 
 // endJoiningLocked clears the joining prompt whose own turn is TURN, and

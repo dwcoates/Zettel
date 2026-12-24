@@ -777,6 +777,111 @@ func TestAJoinRefusedForNoTurnToJoinIsRecordedAtInfo(t *testing.T) {
 	}
 }
 
+// A JOIN REFUSED FOR A DEAD VENDOR QUERY is held as a delivery refused so is:
+// the daemon restarts the session, and its coming up delivers the prompt.
+func TestAJoinRefusedForADeadVendorQueryHoldsThePromptForTheReconnect(t *testing.T) {
+	// Arrange
+	h := newHarness(t)
+	h.sender.joinErr = errShimQueryDead
+
+	// Act
+	sentToJoin(t, h)
+
+	// Assert
+	t.Run("the prompt is held under the reconnect hold", func(t *testing.T) {
+		if !heldUnder(h, "t1", wsm.HoldReconnect) {
+			t.Fatalf("hold = %+v, want it under the reconnect hold", h.db.hold("t1"))
+		}
+	})
+	t.Run("the accepted row is taken down once", func(t *testing.T) {
+		if got := h.feed.retiredPrompts(); len(got) != 1 || got[0] != "t1" {
+			t.Fatalf("retired prompts = %v, want t1's accepted row taken down once", got)
+		}
+	})
+	t.Run("the hold is recorded at info, and nothing at error", func(t *testing.T) {
+		if !logged(h.log.Records(), dlog.LevelInfo, opDeliver, "the session's vendor query is dead; the prompt is held until the restarted session comes up") {
+			t.Fatalf("records = %+v, want the dead query's hold recorded at info", h.log.Records())
+		}
+		if errs := errorRecords(h.log.Records()); len(errs) != 0 {
+			t.Fatalf("error records = %+v, want none for a prompt held for the restarted session", errs)
+		}
+	})
+}
+
+func TestAJoinRefusedForADeadVendorQueryStaysHeldWhenItsHoldCannotBeStamped(t *testing.T) {
+	// Arrange
+	h := newHarness(t)
+	h.sender.joinErr = errShimQueryDead
+	h.sender.callHook = func(what string) {
+		if what == "JoinRunningTurn" {
+			h.db.mu.Lock()
+			h.db.holdErr = errors.New("the store is down")
+			h.db.mu.Unlock()
+		}
+	}
+
+	// Act
+	sentToJoin(t, h)
+
+	// Assert
+	if !stillHeld(t, h, "t1") {
+		t.Fatal("the prompt no longer stands")
+	}
+	if !logged(h.log.Records(), dlog.LevelError, opDeliver, "could not stamp the refused hold to wait for the session to reconnect") {
+		t.Fatalf("records = %+v, want the failed stamp recorded at error", h.log.Records())
+	}
+}
+
+// THE DEATH CAN END THE RUNNING TURN WHILE THE JOIN IS STILL ANSWERED: the
+// prompt is then drawn running in its place, and the refusal takes it down.
+func TestAJoinRefusedAfterTheTurnItWasSentIntoDied(t *testing.T) {
+	// Arrange
+	h := newHarness(t)
+	h.watcher.standOnOpening = true
+	h.sender.joinErr = errShimQueryDead
+	h.sender.callHook = func(what string) {
+		if what == "JoinRunningTurn" {
+			h.watcher.running("t1")
+			h.q.OnTurnEnded(theWorkspace, "running-turn", wsm.CloseFailed)
+		}
+	}
+
+	// Act
+	sentToJoin(t, h)
+
+	// Assert
+	t.Run("leaves no turn drawn on the footer or the roster", func(t *testing.T) {
+		strip, roster := h.footer.startedTurns(), h.sidebar.rosterTurns()
+		if len(strip) == 0 || strip[len(strip)-1] != nil || len(roster) == 0 || roster[len(roster)-1] != nil {
+			t.Fatalf("footer turns = %+v, roster turns = %+v; want both ending on none", strip, roster)
+		}
+	})
+	t.Run("holds the prompt for the reconnect and starts nothing", func(t *testing.T) {
+		if !heldUnder(h, "t1", wsm.HoldReconnect) || h.sender.attempts != 0 {
+			t.Fatalf("hold = %+v, starts = %d; want the reconnect hold and no start", h.db.hold("t1"), h.sender.attempts)
+		}
+	})
+	t.Run("records the turn it takes down at info", func(t *testing.T) {
+		if !logged(h.log.Records(), dlog.LevelInfo, opJoin, "the refused prompt was drawn running since the turn it was to join ended; no turn is drawn now") {
+			t.Fatalf("records = %+v, want the drawn turn's removal at info", h.log.Records())
+		}
+	})
+}
+
+func TestARefusedJoinLeavesTheRunningTurnDrawn(t *testing.T) {
+	// Arrange
+	h := newHarness(t)
+	h.sender.joinErr = errShimQueryDead
+
+	// Act
+	sentToJoin(t, h)
+
+	// Assert
+	if got := h.footer.startedTurns(); len(got) != 0 {
+		t.Fatalf("footer turns = %+v, want the running turn left as it is", got)
+	}
+}
+
 func TestARefusedJoinTakesItsAcceptedRowDown(t *testing.T) {
 	// Arrange
 	h := newHarness(t)

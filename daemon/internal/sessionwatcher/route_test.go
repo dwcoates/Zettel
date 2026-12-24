@@ -1412,6 +1412,58 @@ func TestAQueryDeathEndsTheRunningTurnAndSparesTheOneOpeningBehindIt(t *testing.
 	}
 }
 
+// joinCutByDeath is a watcher whose running turn-1 the query's death ended
+// while turn-2 was still being sent to join it.
+func joinCutByDeath(t *testing.T) *harness {
+	t.Helper()
+	h := newHarness(t, Session{Started: sessionStarted("turn-1")})
+	h.quiet()
+	h.w.SetMainAgent(agentID("main-1"))
+	if !h.w.OnTurnJoining("ws-1", "turn-2") {
+		t.Fatal("the running turn refused the join")
+	}
+	h.routeNow(func(w *watcher) { w.routeSessionUpdateLocked(queryDiedUpdate()) })
+	h.w.dispatching.Wait()
+	h.drainNow()
+	return h
+}
+
+func TestAJoinRefusedAfterTheQueryDiedLeavesNoTurnInFlight(t *testing.T) {
+	// Arrange.
+	h := joinCutByDeath(t)
+
+	// Act.
+	h.w.OnTurnOpenFailed("ws-1", "turn-2")
+
+	// Assert.
+	h.w.dispatching.Wait()
+	if n := countName(names(h.drainNow()), "lifecycle.OnTurnEnded"); n != 0 {
+		t.Fatalf("the refused join was ended %d times, want none", n)
+	}
+	if !h.w.Free() {
+		t.Fatal("the dead session is not free; its restart would wait forever")
+	}
+}
+
+func TestAJoinAcceptedAfterTheQueryDiedEndsFailed(t *testing.T) {
+	// Arrange.
+	h := joinCutByDeath(t)
+
+	// Act.
+	h.w.OnTurnOpened("ws-1", &conversationv1.AgentPrompt{
+		Id: &conversationv1.TurnId{Value: "turn-2"}, Agent: agentID("main-1"),
+	}, nil)
+
+	// Assert.
+	h.w.dispatching.Wait()
+	if ended := requireEvent(t, h.drainNow(), "lifecycle.OnTurnEnded"); ended.turn == nil || *ended.turn != "turn-2" || ended.close != wsm.CloseFailed {
+		t.Fatalf("turn ended = (%v, %v), want turn-2 failed", ended.turn, ended.close)
+	}
+	if turn := h.w.TurnInFlight(); turn != nil {
+		t.Fatalf("turn in flight = %v, want none after its query's death", *turn)
+	}
+}
+
 // A DEATH WITH NO TURN IN FLIGHT -- an idle session's vendor crashing, or the
 // death an adopted shim re-announces -- still restarts the session.
 func TestAQueryDeathBetweenTurnsIsToldToTheLifecycleSink(t *testing.T) {

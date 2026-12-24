@@ -203,6 +203,8 @@ func (q *queue) joinArrivalLocked(ctx context.Context, d *delivery, sub Submissi
 		return Disposition{Delivered: true}, nil
 	case joinSendAskOpen:
 		return q.awaitArrival(ctx, sub, wsm.WaitTurnEnd, askOpenReason, log)
+	case joinSendNoSession:
+		return q.holdForReconnect(ctx, sub, err, log)
 	case joinSendTurnUnrecorded:
 		log.Error(opArrival, "could not record the turn before sending the prompt to join the running turn; it waits for it to end", dlog.Context{"cause": err.Error()})
 		return q.awaitArrival(ctx, sub, wsm.WaitTurnEnd, "the prompt's turn could not be recorded", log)
