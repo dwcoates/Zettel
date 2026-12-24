@@ -45,6 +45,8 @@
     "a directory, a runtime starts a CPU profile at once and writes it into that",
     "directory when it stops: <runtime>-<pid>.cpu.pprof (Go) or",
     "<runtime>-<pid>.cpuprofile (the shim). It is then not armed for a session.",
+    "A Go runtime writes it early at SIGWINCH, for whoever is about to kill it,",
+    "and until it is written its name ends in .unfinished.",
     "A profiling test run sets it on every production process its harnesses",
     "start, so a test's profile includes the daemon, store, sidecar and shims."
   ],

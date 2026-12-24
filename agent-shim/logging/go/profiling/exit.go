@@ -13,7 +13,8 @@ import (
 
 // ExitProfileEnvironment names a directory a runtime profiles its CPU into
 // for its WHOLE LIFE: set at its start, it starts a CPU profile at once and
-// writes it as <runtime>-<pid>.cpu.pprof when the runtime stops. A profiling
+// writes it as <runtime>-<pid>.cpu.pprof when the runtime stops, or at Signal
+// (StartExitProfile). A profiling
 // test run (testrun.v1.TestRunRequest.profile) sets it on every production
 // process its harnesses start, so a test's profile includes the daemon,
 // store, sidecar and shims it ran. Unset, nothing happens.
