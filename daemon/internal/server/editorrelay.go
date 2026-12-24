@@ -143,6 +143,12 @@ func (s *server) attachEditor(w *daemonWatcher, focused bool) (release func(), s
 	} else {
 		s.log.Info("WatchDaemon", "the Emacs stream stated no process; this Emacs is not measured", nil)
 	}
+	// A SUPERSEDED STREAM ENDS ONLY NOW. Its end releases the facts it held,
+	// so were it let go before W held them, a report of Emacs's in between
+	// would find no editor here and be refused.
+	for _, older := range superseded {
+		close(older.moved)
+	}
 	return func() {
 		for _, r := range slices.Backward(releases) {
 			r()
@@ -151,7 +157,8 @@ func (s *server) attachEditor(w *daemonWatcher, focused bool) (release func(), s
 }
 
 // standEditorWatcher judges W against every stream the same Emacs stands here
-// by, and stands it unless it gives way, answering the streams it superseded.
+// by, and stands it unless it gives way, answering the streams it superseded,
+// which the caller lets go once W holds the editor's facts (attachEditor).
 func (s *server) standEditorWatcher(w *daemonWatcher) (superseded []*daemonWatcher, stands bool) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -174,7 +181,6 @@ func (s *server) standEditorWatcher(w *daemonWatcher) (superseded []*daemonWatch
 		// AN EVALUATION IT WAS PUSHED IS STILL ANSWERED: the same Emacs reads
 		// it, whichever stream now stands it here.
 		s.evals.editorMoved(older, w)
-		close(older.moved)
 	}
 	// A STREAM ARRIVING AFTER THE SUCCESSOR ACCEPTED IS TOLD SO TOO.
 	if !w.relayed && s.editorsHandedOff {
@@ -345,21 +351,40 @@ func carriedPush(push *zettelv1.RelayEditorResponse) (*zettelv1.WatchDaemonRespo
 
 // ---- the holder: this daemon holds Emacs's own stream ----
 
+// editorStandBound bounds standing the editor on one other daemon, from the
+// relay's request until that daemon holds the focus and the reach Emacs last
+// reported. At worst that is five calls one after another, each bounded by
+// daemonpeers.CallBound: the relay itself, a focus report being told onward
+// when the restated focus asks for its turn, the restated focus, and the same
+// two for the reach.
+const editorStandBound = 5 * daemonpeers.CallBound
+
+// predatesRelay says whether ERR is the answer of a daemon whose build has no
+// relay endpoints. It takes no editor for as long as it runs, which is no
+// failure of its: it goes on without one, as every daemon did before.
+func predatesRelay(err error) bool { return connect.CodeOf(err) == connect.CodeUnimplemented }
+
 // RelayEditors stands every Emacs that holds its own stream here on every
 // other live daemon, and answers once each of them stands it or never will. A
 // handover asks it once its successor serves, so the successor KNOWS the
 // editor before the first workspace moves to it. A daemon that has done
-// neither within daemonpeers.CallBound is recorded at ERROR, and the handover
-// goes on without it: standing an editor is one loopback request answered from
-// memory, as every call that bound is measured for.
+// neither within editorStandBound is recorded at ERROR, and the handover goes
+// on without it. Every daemon is waited for at once, under the one bound.
 func (s *server) RelayEditors() {
 	relays := s.standEditors()
 	if len(relays) == 0 {
 		return
 	}
-	bound, cancel := context.WithTimeout(s.life, daemonpeers.CallBound)
+	bound, cancel := context.WithTimeout(s.life, editorStandBound)
 	defer cancel()
 	for _, relay := range relays {
+		// ONE THAT SETTLED IS NEVER JUDGED BY THE BOUND, which another daemon's
+		// relay may have run out: with both ready, a select picks either.
+		select {
+		case <-relay.settled:
+			continue
+		default:
+		}
 		select {
 		case <-relay.settled:
 		case <-bound.Done():
@@ -368,7 +393,7 @@ func (s *server) RelayEditors() {
 				return
 			}
 			s.log.Error(opEditorRelay, "another daemon has not stood the editor within the bound; the handover goes on, and that daemon has no editor until it does",
-				dlog.Context{"target": relay.target, "bound": daemonpeers.CallBound.String()})
+				dlog.Context{"target": relay.target, "bound": editorStandBound.String()})
 		}
 	}
 }
@@ -443,6 +468,8 @@ func (s *server) runEditorRelay(w *daemonWatcher, relay *editorRelay) {
 		s.log.Info(opEditorRelay, "the editor's stream ended here, and its relay with it", fields)
 	case errors.Is(err, errTargetGone):
 		s.log.Info(opEditorRelay, "the daemon the editor was to stand on no longer runs", fields)
+	case predatesRelay(err):
+		s.log.Info(opEditorRelay, "a daemon of an older build has no relay to stand the editor by; it goes on without one", fields)
 	case sink.ended:
 		s.log.Info(opEditorRelay, "the daemon the editor stood on ended the relay as planned", fields)
 	default:
@@ -558,8 +585,8 @@ func (s *server) relayFocus(caller context.Context, address string, focused bool
 // tellPeer tells the daemon at ADDRESS what Emacs reported, MSG, with one
 // unary answered from memory there (daemonpeers.CallBound), and answers its
 // response, or false when that daemon did not take it. A daemon that no longer
-// runs has nothing to be told, and a caller that left ends the telling; any
-// other failure is recorded at ERROR under OP: that daemon keeps what it had.
+// runs, or whose build has no such call, has nothing to be told, and a caller
+// that left ends the telling; any other failure is recorded at ERROR under OP: that daemon keeps what it had.
 func tellPeer[Req, Resp any](caller context.Context, s *server, op, address, procedure string, msg *Req, fields dlog.Context) (*Resp, bool) {
 	ctx, cancel := context.WithTimeout(caller, daemonpeers.CallBound)
 	defer cancel()
@@ -570,6 +597,9 @@ func tellPeer[Req, Resp any](caller context.Context, s *server, op, address, pro
 	switch {
 	case promptroute.TargetGone(err):
 		s.log.Info(op, "a daemon to tell what Emacs reported no longer runs", fields)
+		return nil, false
+	case predatesRelay(err):
+		s.log.Info(op, "a daemon of an older build has no call to be told what Emacs reported by", fields)
 		return nil, false
 	case caller.Err() != nil:
 		s.log.Info(op, "the report's own stream or caller ended before another daemon took it", fields)
