@@ -26,7 +26,7 @@ const fixerStoppedSummary = "the merge queue lead's turn ended without landing a
 // store, which the boot's pass reads. THE TURN IS THE CHECK'S OWN RECORD
 // (wsm.DeployCheck.FixerTurn), the latest brief the daemon gave the lead
 // for its fix; one held or never submitted is brought on (bringTurnOn). A
-// finish under way owns the queue from there (runRemediationFinish), and
+// finish under way owns the queue from there (finishFromStep), and
 // its failed gate briefs the lead again (briefFixer).
 func (o *orchestrator) watchFixer(ctx context.Context, q checkedQueue, m wsm.DeployCheck, fields dlog.Context) {
 	finish, err := o.finishUnderWay(ctx, q.key)

@@ -30,14 +30,14 @@ const (
 	finishFailedMoving    = "a step of the merge queue lead's finish failed while its workspace moved; the daemon that serves the workspace next runs it again"
 )
 
-// runFinish runs finish F in H's daemon from its step, as a run registered for
-// it does, until it ends.
-func runFinish(ctx context.Context, h *harness, f wsm.RemediationFinish) {
-	h.o.mu.Lock()
-	life, r := h.o.newFinishRunLocked(ctx, f.Workspace)
-	h.o.mu.Unlock()
+// runRemediationFinish runs finish F from its step, as a run registered for it
+// does, until it ends.
+func (o *orchestrator) runRemediationFinish(life context.Context, f wsm.RemediationFinish) {
+	o.mu.Lock()
+	ctx, r := o.newFinishRunLocked(life, f.Workspace)
+	o.mu.Unlock()
 	r.step = f.Step
-	h.o.runRemediationFinish(life, r, f)
+	o.finishFromStep(ctx, r, f)
 	r.end()
 }
 

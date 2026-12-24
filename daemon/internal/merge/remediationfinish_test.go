@@ -302,7 +302,7 @@ func TestARemediationPastItsFixingBoundIsEscalatedForTheIntake(t *testing.T) {
 	f := finishOf(t, h)
 
 	// Act
-	runFinish(ctx, h, *f)
+	h.o.runRemediationFinish(ctx, *f)
 
 	// Assert
 	if heldEscalation(t, h) != "ws-fixer" || !h.bannerRaised(desktopnotify.KindDeployChecked) {
@@ -471,7 +471,7 @@ func TestALandingCutByTheDaemonsExitIsLeftForTheNextDaemon(t *testing.T) {
 	// Act
 	go func() {
 		defer close(done)
-		runFinish(ctx, h, f)
+		h.o.runRemediationFinish(ctx, f)
 	}()
 	<-entered
 	cancel()
@@ -500,7 +500,7 @@ func TestAFailedLandingPastTheLastAttemptIsEscalated(t *testing.T) {
 	h.hooks.exits["feature"] = 2
 
 	// Act
-	runFinish(context.Background(), h, f)
+	h.o.runRemediationFinish(context.Background(), f)
 
 	// Assert
 	if got := finishOf(t, h); got != nil {
@@ -562,7 +562,7 @@ func TestAFailedFinishStepThatCannotBeSentBackIsAbandonedToTheUser(t *testing.T)
 			f := tt.arrange(t, h)
 
 			// Act
-			runFinish(context.Background(), h, f)
+			h.o.runRemediationFinish(context.Background(), f)
 
 			// Assert
 			if got := finishOf(t, h); got != nil {
@@ -599,7 +599,7 @@ func TestAFailedFinishStepThatCanBeNeitherSentBackNorAbandonedIsRecorded(t *test
 	h.db.mu.Unlock()
 
 	// Act
-	runFinish(context.Background(), h, f)
+	h.o.runRemediationFinish(context.Background(), f)
 
 	// Assert
 	if _, ok := dlog.FindRecord(h.logs.Records(), dlog.RecordQuery{Level: "error", Operation: opRemediationFinish,
@@ -1165,7 +1165,7 @@ func TestAGivenUpRemediationsFinishEndsAndTheNextFinishBegins(t *testing.T) {
 			h.runner.runs = []scriptedRun{{Output: "FAIL", Code: 1}}
 
 			// Act
-			runFinish(ctx, h, f)
+			h.o.runRemediationFinish(ctx, f)
 
 			// Assert
 			if got := finishOf(t, h); got != nil {
@@ -1300,7 +1300,7 @@ func TestAFinishNothingFinishesAnyMoreHandsTheQueueOn(t *testing.T) {
 			}
 		}
 		h.runner.runs = []scriptedRun{{Output: "FAIL", Code: 1}}
-		runFinish(ctx, h, *finishOf(t, h))
+		h.o.runRemediationFinish(ctx, *finishOf(t, h))
 	}
 	// stopped stands ws-fixer's finish sent back to fix, and the lead's
 	// turn ends with nothing more for it to do.
@@ -1426,7 +1426,7 @@ func TestAGivenUpFixOfADispatchedCheckEndsItsFinishSoTheUsersReleaseFreesTheQueu
 	h.runner.runs = []scriptedRun{{Output: "FAIL", Code: 1}}
 
 	// Act: the gate is given up.
-	runFinish(ctx, h, *finishOf(t, h))
+	h.o.runRemediationFinish(ctx, *finishOf(t, h))
 
 	// Assert: the finish is ended, and the escalated check holds the queue.
 	if f := finishOf(t, h); f != nil {

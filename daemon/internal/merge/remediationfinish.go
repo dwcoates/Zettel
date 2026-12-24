@@ -380,7 +380,7 @@ func (o *orchestrator) runFinishOnce(ctx context.Context, r *finishRun, f wsm.Re
 			return
 		}
 	}
-	o.runRemediationFinish(ctx, r, *recorded)
+	o.finishFromStep(ctx, r, *recorded)
 	return
 }
 
@@ -424,9 +424,9 @@ func (o *orchestrator) awaitFinishingTurn(ctx context.Context, f wsm.Remediation
 	return nil
 }
 
-// runRemediationFinish carries finish F on, in run R, from its step to the
+// finishFromStep carries finish F on, in run R, from its step to the
 // deploy.
-func (o *orchestrator) runRemediationFinish(ctx context.Context, r *finishRun, f wsm.RemediationFinish) {
+func (o *orchestrator) finishFromStep(ctx context.Context, r *finishRun, f wsm.RemediationFinish) {
 	fields := dlog.Context{"workspace": string(f.Workspace), "repo": string(f.Repo), "step": string(f.Step), "gate_rounds": f.GateRounds}
 	var err error
 	switch f.Step {
