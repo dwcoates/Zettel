@@ -2,6 +2,7 @@ package server
 
 import (
 	"errors"
+	"fmt"
 	"net"
 	"sync"
 	"syscall"
@@ -34,6 +35,11 @@ import (
 // connection all hold descriptors, and a leak in any of them surfaces as EMFILE
 // at Accept — on the one path whose failure stops the daemon answering anything
 // at all.
+//
+// A TERMINAL FAILURE IS ANSWERED WRAPPED, so it is no net.Error. `http.Server`
+// retries by itself any net.Error that says it is Temporary, and ETIMEDOUT says
+// so; Serve would then go on with SharedAccept's other listener while this one
+// is gone for good.
 //
 // CLOSE ENDS A WAIT UNDER WAY. SharedAccept joins the pump calling Accept when
 // it closes, so a wait that ran on would hold the daemon's exit for up to
@@ -95,7 +101,7 @@ func (l *retryAccept) Accept() (net.Conn, error) {
 				"attempt": attempt,
 				"error":   err.Error(),
 			})
-			return nil, err
+			return nil, fmt.Errorf("the listener stopped accepting connections: %w", err)
 		}
 		l.failures++
 		l.backoff = hostshortage.Backoff(l.failures)

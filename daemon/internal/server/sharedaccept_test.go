@@ -4,6 +4,7 @@ import (
 	"errors"
 	"io"
 	"net"
+	"net/http"
 	"os"
 	"sync"
 	"syscall"
@@ -82,19 +83,19 @@ func TestSharedAcceptAcceptsOnBothListeners(t *testing.T) {
 	second.Close()
 }
 
-// failingOnce is a listener whose first accept fails with ERR, as the host's
-// file table being full for a moment makes it.
-type failingOnce struct {
+// failingFirst is a listener whose first TIMES accepts fail with ERR, as the
+// host's file table being full for a moment makes them. Its one pump alone
+// calls Accept.
+type failingFirst struct {
 	net.Listener
-	err  error
-	once sync.Once
+	err   error
+	times int
 }
 
-func (l *failingOnce) Accept() (net.Conn, error) {
-	var err error
-	l.once.Do(func() { err = l.err })
-	if err != nil {
-		return nil, err
+func (l *failingFirst) Accept() (net.Conn, error) {
+	if l.times > 0 {
+		l.times--
+		return nil, l.err
 	}
 	return l.Listener.Accept()
 }
@@ -106,12 +107,14 @@ func TestEachListenerOutlivesAFailedAccept(t *testing.T) {
 	tests := []struct {
 		name         string
 		errno        syscall.Errno
+		times        int
 		privateFails bool
 		dialsShared  bool
 	}{
-		{name: "the shared listener, the host out of descriptors", errno: syscall.ENFILE, dialsShared: true},
-		{name: "the shared listener, the process out of descriptors", errno: syscall.EMFILE, dialsShared: true},
-		{name: "the private listener, the host out of descriptors", errno: syscall.ENFILE, privateFails: true},
+		{name: "the shared listener, the host out of descriptors", errno: syscall.ENFILE, times: 1, dialsShared: true},
+		{name: "the shared listener, the process out of descriptors", errno: syscall.EMFILE, times: 1, dialsShared: true},
+		{name: "the shared listener, failing several times running", errno: syscall.ENFILE, times: 3, dialsShared: true},
+		{name: "the private listener, the host out of descriptors", errno: syscall.ENFILE, times: 1, privateFails: true},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -125,10 +128,10 @@ func TestEachListenerOutlivesAFailedAccept(t *testing.T) {
 			full := acceptError(tt.errno)
 			addr := private.Addr()
 			if tt.dialsShared {
-				addr, shared = shared.Addr(), &failingOnce{Listener: shared, err: full}
+				addr, shared = shared.Addr(), &failingFirst{Listener: shared, err: full, times: tt.times}
 			}
 			if tt.privateFails {
-				private = &failingOnce{Listener: private, err: full}
+				private = &failingFirst{Listener: private, err: full, times: tt.times}
 			}
 			log := dlog.NewTestLogger()
 			l := NewSharedAccept(private, log)
@@ -155,8 +158,8 @@ func TestEachListenerOutlivesAFailedAccept(t *testing.T) {
 					}
 				}
 			}
-			if recorded != 1 {
-				t.Errorf("%d records of the failed accept, want its one", recorded)
+			if recorded != tt.times {
+				t.Errorf("%d records of failed accepts, want one for each of the %d", recorded, tt.times)
 			}
 		})
 	}
@@ -179,30 +182,52 @@ func acceptWithin(t *testing.T, l net.Listener) acceptResult {
 	}
 }
 
-// TestAListenerLostForGoodEndsTheAccept pins that a failure no retry can mend
-// is recorded and reaches Accept's caller, which ends the serve and the daemon
-// with it, rather than leaving the daemon up with one listener gone.
-func TestAListenerLostForGoodEndsTheAccept(t *testing.T) {
-	// Arrange
-	private, shared := sharedPair(t)
-	log := dlog.NewTestLogger()
-	l := NewSharedAccept(private, log)
-	defer l.Close()
-	lost := &failingOnce{Listener: shared, err: acceptError(syscall.EFAULT)}
-	if err := l.AddShared(lost, newFakeReturned(), testSharedOpts(log)); err != nil {
-		t.Fatalf("AddShared: %v", err)
-	}
+// TestAListenerLostForGoodEndsTheServe pins that a failure no retry can mend is
+// recorded and ends the HTTP server's Serve, and the daemon with it, rather
+// than leaving the daemon up with one listener gone.
+func TestAListenerLostForGoodEndsTheServe(t *testing.T) {
+	for _, tc := range []struct {
+		name  string
+		errno syscall.Errno
+	}{
+		{name: "a failure of the listener itself", errno: syscall.EINVAL},
+		{name: "a failure net/http would retry by itself", errno: syscall.ETIMEDOUT},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			// Arrange
+			private, err := net.Listen("tcp", "127.0.0.1:0")
+			if err != nil {
+				t.Fatal(err)
+			}
+			shared, successorCopy := sharedPair(t)
+			defer successorCopy.Close()
+			log := dlog.NewTestLogger()
+			l := NewSharedAccept(private, log)
+			defer l.Close()
+			lost := &failingFirst{Listener: shared, err: acceptError(tc.errno), times: 1}
+			if err := l.AddShared(lost, newFakeReturned(), testSharedOpts(log)); err != nil {
+				t.Fatalf("AddShared: %v", err)
+			}
+			srv := &http.Server{}
+			served := make(chan error, 1)
 
-	// Act
-	got := acceptWithin(t, l)
+			// Act
+			go func() { served <- srv.Serve(l) }()
 
-	// Assert
-	if !errors.Is(got.err, syscall.EFAULT) {
-		t.Fatalf("Accept = %v, want the listener's own failure", got.err)
-	}
-	records := dlog.FilterRecords(log.Records(), dlog.RecordQuery{Message: "the listener stopped accepting connections"})
-	if len(records) != 1 || records[0].Level != dlog.LevelError {
-		t.Fatalf("records = %+v, want one ERROR for the lost listener", records)
+			// Assert
+			select {
+			case err := <-served:
+				if !errors.Is(err, tc.errno) {
+					t.Fatalf("Serve = %v, want the listener's own failure", err)
+				}
+			case <-time.After(guardBound):
+				t.Fatal("Serve went on with one of its listeners gone for good")
+			}
+			records := dlog.FilterRecords(log.Records(), dlog.RecordQuery{Message: "the listener stopped accepting connections"})
+			if len(records) != 1 || records[0].Level != dlog.LevelError {
+				t.Fatalf("records = %+v, want one ERROR for the lost listener", records)
+			}
+		})
 	}
 }
 
