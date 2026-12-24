@@ -158,6 +158,14 @@ export interface BashWatch {
  */
 type StartTimes = StepTimes<"waited" | "lookup" | "write" | "page" | "submit">;
 
+/** A prompt was to be sent and the session holds no query: nothing of it reached the vendor. */
+export class NoQueryError extends Error {
+  constructor() {
+    super("shim session: no query is accepting prompts");
+    this.name = "NoQueryError";
+  }
+}
+
 /** What the turn verbs need from the session that owns them. */
 export interface SessionContext {
   readonly persistence: Persistence;
@@ -946,6 +954,13 @@ export class TurnEngine {
     } catch (err) {
       this.session.releaseTurn(opened);
       const detail = err instanceof Error ? err.message : String(err);
+      // NO QUERY WAS LEFT TO SEND IT ON: the query died while the start was
+      // under way, so the answer is the one a start after the death gets, and
+      // the daemon holds the prompt for the session it restarts.
+      if (err instanceof NoQueryError) {
+        LOGGER.info({ turn_id: turn.value, cause: detail }, "the vendor query was lost before the prompt was sent; refused the turn query_dead");
+        return startTurnRefused({ kind: "queryDead" }, detail);
+      }
       LOGGER.error({ turn_id: turn.value, cause: detail }, "the vendor refused the prompt");
       return startTurnRefused({ kind: "vendorRefused" }, detail);
     }

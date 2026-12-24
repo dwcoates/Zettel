@@ -6438,6 +6438,182 @@ describe("a keep-alive rewind the vendor refuses", () => {
   });
 });
 
+/**
+ * A REFUSED REWIND WHOSE PLAIN RESUME FAILS TOO HAS LOST THE QUERY.
+ *
+ * No message loop is left to end and say so, and the daemon restarts the
+ * session only on the stated death, so the recovery states it: once, whichever
+ * way the refusal reached the shim.
+ */
+describe("a refused keep-alive rewind whose plain resume fails too", () => {
+  const REFUSED = "No message found with message.uuid of: assistant-uuid";
+
+  /** One way a rewind is refused: the query creations that still succeed, and what brings the refusal. */
+  interface Refusal {
+    readonly name: string;
+    readonly opens: number;
+    readonly refuse: (h: Harness) => Promise<void>;
+  }
+
+  /** The refusals that find the prompt still unsent: the rewind's own query never opened. */
+  const REAL_PROMPT: Refusal = { name: "a real prompt's rewind", opens: 1, refuse: (h) => realPrompt(h, "turn-1") };
+  /** The refusals that arrive with the prompt already on the rewound query. */
+  const SENT: Refusal[] = [
+    {
+      name: "an error result that names the anchor",
+      opens: 2,
+      refuse: async (h) => {
+        await realPrompt(h, "turn-1");
+        await h.engine.onSdkMessage(errorResultMessage({ errors: [REFUSED] }));
+      },
+    },
+    {
+      name: "the end of the rewound query's stream",
+      opens: 2,
+      refuse: async (h) => {
+        await realPrompt(h, "turn-1");
+        h.queries[1]?.spec.onStderr?.(REFUSED);
+        h.queries[1]?.query.end();
+      },
+    },
+    {
+      name: "the failure of the rewound query's stream",
+      opens: 2,
+      refuse: async (h) => {
+        await realPrompt(h, "turn-1");
+        h.queries[1]?.query.fail(new Error(REFUSED));
+      },
+    },
+  ];
+  const REFUSALS: Refusal[] = [
+    REAL_PROMPT,
+    {
+      name: "a keep-alive's rewind",
+      opens: 1,
+      refuse: (h) => {
+        keepaliveNow(h);
+        return Promise.resolve();
+      },
+    },
+    { name: "the manual keep-alive reset", opens: 1, refuse: (h) => h.engine.resetKeepalives() },
+    ...SENT,
+  ];
+
+  /** The session once REFUSAL and the failed plain resume after it have settled, the deaths it pushed, and the log's mark before them. */
+  async function lost({ opens, refuse }: Refusal): Promise<{ h: Harness; deaths: conversationv1.SessionUpdate[]; before: number }> {
+    const h = harness({ createQueryFailsFrom: opens });
+    await started(h);
+    await realTurn(h, "turn-0", [assistantMessage("assistant-uuid")]);
+    await keepaliveTurn(h, []);
+    const pushed = vi.spyOn(h.engine.pushes, "push");
+    const before = logSinkMark();
+    await refuse(h);
+    await drainTurns();
+    return { h, before, deaths: pushedOfArm(pushed, "queryDied") };
+  }
+
+  /** The turns a stored query_died terminal ended, in the order they were written. */
+  function endedByDeath(h: Harness): (string | undefined)[] {
+    return h.persistence.buffered
+      .filter((entry) => entry.source.discriminator === "agent_frame.failure.query_died")
+      .map((entry) => entry.turn?.value);
+  }
+
+  it.each(REFUSALS)("states the query's death once after $name", async (refused) => {
+    // Act
+    const { deaths, before } = await lost(refused);
+
+    // Assert
+    const records = logRecordsSince(before).filter((record) => record.message === "the vendor query is gone");
+    expect([deaths.length, records.map((record) => record.level)]).toEqual([1, ["error"]]);
+  });
+
+  it("names the refusal and the failed resume as the death's cause", async () => {
+    // Act
+    const { deaths } = await lost(REAL_PROMPT);
+
+    // Assert
+    const died = deaths[0]?.update;
+    const cause = died?.case === "queryDied" ? died.value.cause : undefined;
+    expect(cause?.case === "iteratorFailure" ? cause.value.cause : cause?.case).toBe(
+      "the keep-alive rewind was refused (the vendor refused another query) and the plain resume after it failed too: the vendor refused another query",
+    );
+  });
+
+  it("refuses the prompt that waited for the rewind query_dead", async () => {
+    // Arrange
+    let answered: Promise<shimv1.StartTurnResponse> | undefined;
+    const refused: Refusal = {
+      ...REAL_PROMPT,
+      refuse: async (h) => {
+        answered = startDuring(h, "turn-1");
+        await answered;
+      },
+    };
+
+    // Act
+    await lost(refused);
+
+    // Assert
+    const response = await answered;
+    expect(response?.result.case === "failure" ? response.result.value.kind.case : response?.result.case).toBe("queryDead");
+  });
+
+  it("writes no terminal for the turn whose prompt was never sent", async () => {
+    // Act
+    const { h } = await lost(REAL_PROMPT);
+
+    // Assert
+    expect(endedByDeath(h)).toEqual([]);
+  });
+
+  it("records the unsent turn it lets go", async () => {
+    // Act
+    const { before } = await lost(REAL_PROMPT);
+
+    // Assert
+    const record = logRecordsSince(before).find(
+      (entry) => entry.message === "the vendor query died before the turn's prompt was sent; the turn gets no terminal",
+    );
+    expect([record?.level, record?.context["turn_id"]]).toEqual(["info", "turn-1"]);
+  });
+
+  it.each(SENT)("ends the turn once, by the query's death, after $name", async (refused) => {
+    // Act
+    const { h } = await lost(refused);
+
+    // Assert
+    expect(endedByDeath(h)).toEqual(["turn-1"]);
+  });
+
+  it("states no death when the session stands down under the plain resume", async () => {
+    // Arrange: the plain resume after the refused rewind is held, then refused.
+    const held = heldReplacement(2);
+    const h = harness({ createQueryWaits: held.waits });
+    await started(h);
+    await realTurn(h, "turn-0", [assistantMessage("assistant-uuid")]);
+    await keepaliveTurn(h, []);
+    await realPrompt(h, "turn-1");
+    const pushed = vi.spyOn(h.engine.pushes, "push");
+    const recovering = h.engine.onSdkMessage(errorResultMessage({ errors: [REFUSED] }));
+    await settledUntil(() => h.queries.length === 3);
+    const before = logSinkMark();
+
+    // Act
+    await h.engine.killSession(create(shimv1.KillSessionRequestSchema, { force: true }));
+    held.fail();
+    await recovering;
+
+    // Assert
+    const records = logRecordsSince(before);
+    expect([
+      pushedOfArm(pushed, "queryDied").length,
+      records.find((record) => record.message.startsWith("the session stood down under the plain resume"))?.level,
+      records.filter((record) => record.level === "error").map((record) => record.message),
+    ]).toEqual([0, "info", []]);
+  });
+});
+
 describe("SetSessionModel", () => {
   it("refuses when no session has been started", async () => {
     const h = harness();
@@ -19987,6 +20163,19 @@ describe("RollBackSession", () => {
       context: { outcome: "vendor_refused", detail: "Resume rejected by --resume-drops-turn: no" },
     });
   });
+
+  it("states the query's death once when neither the cut nor the plain resume after it opened a query", async () => {
+    // Arrange
+    const h = await withTranscript(threeTurns(), { createQueryFailsFrom: 1 });
+    const pushed = vi.spyOn(h.engine.pushes, "push");
+
+    // Act
+    await settleRollBack(h, rollBack("turn-2", ["turn-2"]));
+
+    // Assert
+    expect([pushedOfArm(pushed, "queryDied").length, lastSettle(h)?.outcome.case]).toEqual([1, "failed"]);
+  });
+
   /** A keep-alive prompt record of the shim's own, chained under `parent`. */
   const keepaliveLine = (uuid: string, parent: string): Record<string, unknown> => ({
     type: "user",
@@ -23255,7 +23444,7 @@ describe("the vendor-error retry", () => {
     expect(seen).toEqual({ askedAgainIn: VENDOR_ERROR_RETRY_BUSY_MS, stated: "scheduled" });
   });
 
-  it("abandons a retry due once a refused rewind's plain resume failed too, though the keep-alive still holds its slot", async () => {
+  it("abandons the retry it owes when a refused rewind's plain resume failed too", async () => {
     // Arrange: the second keep-alive rewinds the query, the vendor refuses the
     // rewind, and the plain query that was to replace it does not open.
     const h = harness({ createQueryFailsFrom: 2 });
@@ -23265,11 +23454,9 @@ describe("the vendor-error retry", () => {
     keepaliveNow(h);
     await settledUntil(() => h.queries.length === 2);
     await drainTurns();
-    await h.engine.onSdkMessage(errorResultMessage({ errors: ["No message found with message.uuid of: a1"] }));
-    await drainTurns();
 
     // Act
-    h.retryScheduler.fireTimeout();
+    await h.engine.onSdkMessage(errorResultMessage({ errors: ["No message found with message.uuid of: a1"] }));
     await drainTurns();
 
     // Assert

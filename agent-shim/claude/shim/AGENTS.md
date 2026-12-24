@@ -994,6 +994,13 @@ component (`shim-engine-keepalive-rewind`, cleared by the next rewind that
 lands) so the footer says what happened. The refusal never reaches the fold, so
 the feed shows the answer rather than "the run broke while executing".
 
+A plain resume that fails too has lost the query, and `resumePlainly` states
+that death itself (`query_died`), for a rewind and a rollback alike: no message
+loop is left to end and say it, and the daemon restarts the session only on
+that statement. A prompt that was still waiting for the rewind was never sent:
+its StartTurn is refused `query_dead` and its turn gets no terminal, so the
+daemon can deliver it again under the same turn id.
+
 ## The keep-alive turn scope: what the keep-alive produced, and who may see it
 
 A keep-alive turn is NEVER served to anyone: not its prompt, its reply, its

@@ -293,6 +293,7 @@ import { REAL_SKILL_WATCH_FS, SkillSetWatch, skillDirsOf, type SkillWatchFs } fr
 import { networkReach, type NetworkReach } from "./network-reach.js";
 import {
   KEEPALIVE_YIELD_BUDGET_MS,
+  NoQueryError,
   TurnEngine,
   promptEntry,
   buildPrompt,
@@ -1536,6 +1537,12 @@ export function createEngine(deps: EngineDeps): SessionEngine {
    * replaces the shim instead.
    */
   let standingDeath: conversationv1.SessionQueryDied | undefined;
+
+  /**
+   * The turn in the send slot while its prompt still waits for the rewind that
+   * precedes it ({@link submit}): nothing of it has been sent to the vendor.
+   */
+  let unsentTurn: OpenTurn | undefined;
   let standingDown = false;
   /** A model change accepted mid-turn, and the call still waiting on it. */
   const pendingModel = boundaryChange<conversationv1.AgentModel, shimv1.SetSessionModelResponse>();
@@ -5325,6 +5332,13 @@ export function createEngine(deps: EngineDeps): SessionEngine {
     deps.fold.endQuery(`the vendor query died: ${detail}`);
     query = undefined;
     endVendorProcessWork(`the vendor query died: ${detail}`);
+    // A TURN WHOSE PROMPT WAS NEVER SENT IS OWED NO TERMINAL: its StartTurn is
+    // refused, and the daemon delivers the prompt again under the same turn id,
+    // where a terminal stored now would already have ended it.
+    if (unsentTurn !== undefined) {
+      LOGGER.info({ turn_id: unsentTurn.id.value, cause: detail }, "the vendor query died before the turn's prompt was sent; the turn gets no terminal");
+      releaseTurn(unsentTurn);
+    }
     // THE STREAM OWNER GETS ITS OWN TERMINAL. `query_died` is a SESSION fact,
     // and a consumer watching the agent -- which is the consumer actually
     // waiting on the turn -- would otherwise see the stream simply stop
@@ -5365,9 +5379,14 @@ export function createEngine(deps: EngineDeps): SessionEngine {
     // keeps at most one keep-alive in the transcript (engine/keepalive.ts). The
     // real-prompt path is byte-for-byte the same rollback; nothing about it
     // changes.
-    await yieldObligation(said, turn.keepalive, uuid, peer);
+    unsentTurn = turn;
+    try {
+      await yieldObligation(said, turn.keepalive, uuid, peer);
+    } finally {
+      unsentTurn = undefined;
+    }
     const queue = prompts;
-    if (queue === undefined) throw new Error("shim session: no query is accepting prompts");
+    if (query === undefined || queue === undefined) throw new NoQueryError();
     cadence?.pause();
     const admitted = pushPeerSend(queue, content, { uuid, turnId: turn.id.value, keepalive: turn.keepalive }, false, peer);
     LOGGER.debug(
@@ -5636,6 +5655,8 @@ export function createEngine(deps: EngineDeps): SessionEngine {
    * Used by the synchronous failure (the replaced query never started) and by
    * the asynchronous one ({@link recoverFromRewindRefusal}). It never throws:
    * the caller is on a path whose whole purpose is that the session survives.
+   * Answers false when no query was reopened: the session is standing down, or
+   * its query's death has been stated ({@link resumePlainly}).
    */
   async function abandonRewind(
     owed: { resumeSessionAt: string; anchorTurnId: string },
@@ -5660,7 +5681,7 @@ export function createEngine(deps: EngineDeps): SessionEngine {
     );
     rewind.clearAnchor("the vendor refused to resume at it");
     rewind.settled();
-    if (!(await resumePlainly(current, "the refused rewind"))) return false;
+    if (!(await resumePlainly(current, "the refused rewind", `the keep-alive rewind was refused (${detail})`))) return false;
     pushes.fault(
       sessionFault(
         { kind: "keepaliveFailed" },
@@ -5678,8 +5699,14 @@ export function createEngine(deps: EngineDeps): SessionEngine {
    * keep-alive rewind and RollBackSession. Answers whether the plain resume
    * started; it never throws, because the caller is on a path whose whole
    * purpose is that the session survives.
+   *
+   * ONE THAT FAILS TOO HAS LOST THE QUERY, AND IT IS STATED HERE
+   * ({@link onQueryLost}), so no caller can leave it unsaid: no message loop is
+   * left to end and say it, and the daemon restarts the session only on that
+   * statement. LOST_AFTER is what failed first, for the death's words. A
+   * session standing down meanwhile lost nothing.
    */
-  async function resumePlainly(current: SessionIdentity, replacing: string): Promise<boolean> {
+  async function resumePlainly(current: SessionIdentity, replacing: string, lostAfter: string): Promise<boolean> {
     try {
       await replaceQuery({
         binding: { kind: "resume", resumeSessionId: current.vendorSessionId },
@@ -5687,12 +5714,21 @@ export function createEngine(deps: EngineDeps): SessionEngine {
       });
       return true;
     } catch (err) {
-      // The plain resume failed too. Nothing here can save the session, and
-      // pretending otherwise would hide a dead query -- the caller's own loss
-      // path takes it from here.
+      const cause = err instanceof Error ? err.message : String(err);
+      if (standingDown) {
+        LOGGER.info({ cause }, "the session stood down under the plain resume that was to replace {replacing}; no query is reopened", { replacing });
+        return false;
+      }
       LOGGER.error(
-        { cause: err instanceof Error ? err.message : String(err) },
+        { cause },
         "the plain resume that was to replace {replacing} ALSO failed; the session's own loss path owns this now", { replacing },
+      );
+      const detail = `${lostAfter} and the plain resume after it failed too: ${cause}`;
+      onQueryLost(
+        create(conversationv1.SessionQueryDiedSchema, {
+          cause: { case: "iteratorFailure", value: create(conversationv1.SessionQueryIteratorFailureSchema, { cause: detail }) },
+        }),
+        detail,
       );
       return false;
     }
@@ -5723,8 +5759,8 @@ export function createEngine(deps: EngineDeps): SessionEngine {
    * Did this message settle the rewind the last real prompt rode in on?
    *
    * Answers TRUE only when the message was CONSUMED by a recovery: the query it
-   * arrived on is closed, the prompt is re-delivered on its replacement, and
-   * nothing downstream should see the refusal.
+   * arrived on is closed, and nothing downstream should see the refusal
+   * ({@link recoverFromRewindRefusal}).
    */
   async function noteRewindOutcome(message: SdkMessage): Promise<boolean> {
     const watch = rewindWatch;
@@ -5768,6 +5804,10 @@ export function createEngine(deps: EngineDeps): SessionEngine {
    * THE PROMPT IS NEVER LOST. The query is reopened on a plain resume and the
    * same prompt delivered onto it; the session keeps its open turn, and the
    * footer gets a fault saying what happened.
+   *
+   * Answers whether the refusal was TAKEN. It is taken too when no query could
+   * be reopened: the death is already stated, with the open turn's terminal, or
+   * the stand-down ends the turn, so the refusal must not end either again.
    */
   async function recoverFromRewindRefusal(words: string): Promise<boolean> {
     const watch = rewindWatch;
@@ -5777,7 +5817,7 @@ export function createEngine(deps: EngineDeps): SessionEngine {
     if (current === undefined) return false;
     rewindWatch = undefined;
     if (!(await abandonRewind({ resumeSessionAt: watch.anchorUuid, anchorTurnId: watch.anchorTurnId }, current, words))) {
-      return false;
+      return true;
     }
     if (watch.withdrawn === true) {
       LOGGER.info(
@@ -6110,7 +6150,7 @@ export function createEngine(deps: EngineDeps): SessionEngine {
       }
     } catch (err) {
       // THE WHOLE RESUME FAILED TOO, and the session's query is lost, which
-      // `resumeWholeAfterRollback` has already stated as its death; or the
+      // `resumePlainly` has already stated as its death; or the
       // emptied conversation's new id could not be linked, and the query runs.
       const detail = err instanceof Error ? err.message : String(err);
       LOGGER.error({ ...cut, outcome: "failed", detail }, "the rollback's restart could not settle the session");
@@ -6372,19 +6412,13 @@ export function createEngine(deps: EngineDeps): SessionEngine {
 
   /**
    * The cut is off: reopen the session plainly, through the one recovery the
-   * keep-alive rewind's refusal uses ({@link resumePlainly}). A plain resume
-   * that ALSO fails has lost the session, which is the loss path's to report.
+   * keep-alive rewind's refusal uses ({@link resumePlainly}), which states the
+   * query's death when the plain resume fails too; the rollback then fails.
    */
   async function resumeWholeAfterRollback(current: SessionIdentity, why: string): Promise<void> {
-    if (await resumePlainly(current, "the refused rollback")) return;
-    const detail = `the rollback's cut failed (${why}) and the plain resume after it failed too`;
-    onQueryLost(
-      create(conversationv1.SessionQueryDiedSchema, {
-        cause: { case: "iteratorFailure", value: create(conversationv1.SessionQueryIteratorFailureSchema, { cause: detail }) },
-      }),
-      detail,
-    );
-    throw new Error(`shim session: ${detail}`);
+    const failed = `the rollback's cut failed (${why})`;
+    if (await resumePlainly(current, "the refused rollback", failed)) return;
+    throw new Error(`shim session: ${failed} and the plain resume after it failed too`);
   }
 
   /** The restarted query's boot holds an error result rather than folding it. */

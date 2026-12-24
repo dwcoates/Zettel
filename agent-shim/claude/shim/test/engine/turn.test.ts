@@ -24,6 +24,7 @@ import { SessionIdentity, createAgentIdentityStore } from "../../src/engine/iden
 import {
   buildPrompt,
   joinsShimPrompt,
+  NoQueryError,
   promptEntry,
   shimTurnName,
   STARTED_TURNS_REMEMBERED,
@@ -1219,6 +1220,35 @@ describe("StartTurn", () => {
     h.submitRejects = new Error("the binary said no");
 
     expect(failureKind(await h.turns.startTurn(startTurn()))).toBe("vendorRefused");
+  });
+
+  it("refuses query_dead, with no turn left open, when no query was left to send the prompt on", async () => {
+    // Arrange
+    const h = await harness();
+    h.submitRejects = new NoQueryError();
+
+    // Act
+    const response = await h.turns.startTurn(startTurn());
+
+    // Assert
+    expect([failureKind(response), h.open]).toEqual(["queryDead", undefined]);
+  });
+
+  it("records a query lost before the prompt was sent at info, and nothing at error", async () => {
+    // Arrange
+    const h = await harness();
+    h.submitRejects = new NoQueryError();
+    const before = logSinkMark();
+
+    // Act
+    await h.turns.startTurn(startTurn());
+
+    // Assert
+    const records = logRecordsSince(before);
+    expect([
+      records.find((record) => record.message === "the vendor query was lost before the prompt was sent; refused the turn query_dead")?.level,
+      records.filter((record) => record.level === "error").map((record) => record.message),
+    ]).toEqual(["info", []]);
   });
 
   it("does not leave the turn open after a refused submission", async () => {
