@@ -53,6 +53,7 @@ import (
 	"zettel/daemon/internal/workspacesteps"
 	"zettel/daemon/internal/wsm"
 	"zettel/daemon/internal/wsm/wsmtest"
+	"zettel/daemon/internal/wssummary"
 )
 
 // fixedNow is the instant every stamping assertion is made against.
@@ -2299,6 +2300,9 @@ type fakeGit struct {
 	origins       map[string]string
 	defaultOrigin string
 	originErr     error
+	// originReads is every directory RemoteURL was asked the origin of, in
+	// order.
+	originReads []string
 
 	commonDir    string
 	mainWorktree string
@@ -2448,6 +2452,7 @@ func (g *fakeGit) RemoteURL(_ context.Context, dir, remote string) (string, bool
 	if remote != "origin" {
 		return "", false, fmt.Errorf("fakeGit: no remote %q", remote)
 	}
+	g.originReads = append(g.originReads, dir)
 	if g.originErr != nil {
 		return "", false, g.originErr
 	}
@@ -2760,6 +2765,8 @@ type fakeAccounts struct {
 	newestProbed    bool
 	// email is the signed-in address Read answers with; empty is logged out.
 	email string
+	// rosterReads counts the Roster calls.
+	rosterReads int
 	// readErr makes Read fail, which registration must surface.
 	readErr error
 	// moved records MoveTranscript's account switches; moveErr fails them.
@@ -2820,6 +2827,7 @@ func (a *fakeAccounts) Roots() []string {
 }
 
 func (a *fakeAccounts) Roster(ctx context.Context) ([]account.Account, error) {
+	a.rosterReads++
 	if a.rosterErr != nil {
 		return nil, a.rosterErr
 	}
@@ -5682,6 +5690,11 @@ func (f standDownsFunc) StandDownFolded(ws ids.WorkspaceID) { f(ws) }
 type fakeSummaries struct {
 	restored []ids.WorkspaceID
 	err      error
+	// stored is what StoredOf answers, which err fails; storedReads is every
+	// set of workspaces it was asked for and draws every Draw, in order.
+	stored      map[ids.WorkspaceID]wssummary.Stored
+	storedReads [][]ids.WorkspaceID
+	draws       []drawnSummary
 	// set is every summary Set recorded, by workspace, in order; setErr fails
 	// the write.
 	set    []setSummary
@@ -5710,6 +5723,71 @@ func (s *fakeSummaries) SetActivity(_ context.Context, ws ids.WorkspaceID, activ
 	}
 	s.activities = append(s.activities, setActivity{ws: ws, activity: activity})
 	return nil
+}
+
+// drawnSummary is one Draw fakeSummaries recorded.
+type drawnSummary struct {
+	ws            ids.WorkspaceID
+	drawn, stored wssummary.Stored
+}
+
+func (s *fakeSummaries) StoredOf(_ context.Context, workspaces []ids.WorkspaceID) (map[ids.WorkspaceID]wssummary.Stored, error) {
+	s.storedReads = append(s.storedReads, workspaces)
+	if s.err != nil {
+		return nil, s.err
+	}
+	return heldOf(s.stored, workspaces), nil
+}
+
+func (s *fakeSummaries) Draw(ws ids.WorkspaceID, drawn, stored wssummary.Stored) {
+	s.draws = append(s.draws, drawnSummary{ws: ws, drawn: drawn, stored: stored})
+}
+
+// heldOf answers what ROWS holds of WORKSPACES, one with nothing absent, as the
+// store's reads of several workspaces do.
+func heldOf[T any](rows map[ids.WorkspaceID]T, workspaces []ids.WorkspaceID) map[ids.WorkspaceID]T {
+	out := map[ids.WorkspaceID]T{}
+	for _, id := range workspaces {
+		if row, held := rows[id]; held {
+			out[id] = row
+		}
+	}
+	return out
+}
+
+// eachOf answers READ's answer for every one of WORKSPACES the fake holds, as
+// the store's reads of several workspaces do.
+func eachOf[T any](d *fakeDB, workspaces []ids.WorkspaceID, read func(ids.WorkspaceID) (T, error)) (map[ids.WorkspaceID]T, error) {
+	out := map[ids.WorkspaceID]T{}
+	for _, id := range workspaces {
+		if _, registered := d.workspaces[id]; !registered {
+			continue
+		}
+		row, err := read(id)
+		if err != nil {
+			return nil, err
+		}
+		out[id] = row
+	}
+	return out, nil
+}
+
+// RemoteControlsOf answers RemoteControl for each registered workspace.
+func (d *fakeDB) RemoteControlsOf(ctx context.Context, workspaces []ids.WorkspaceID) (map[ids.WorkspaceID]wsm.RemoteControl, error) {
+	return eachOf(d, workspaces, func(id ids.WorkspaceID) (wsm.RemoteControl, error) { return d.RemoteControl(ctx, id) })
+}
+
+// QueueBypassesOf answers QueueBypass for each registered workspace.
+func (f *fakeDB) QueueBypassesOf(ctx context.Context, workspaces []ids.WorkspaceID) (map[ids.WorkspaceID]wsm.QueueBypass, error) {
+	return eachOf(f, workspaces, func(id ids.WorkspaceID) (wsm.QueueBypass, error) { return f.QueueBypass(ctx, id) })
+}
+
+// WorkspaceLinksOf answers WorkspaceLinks for each workspace that has any.
+func (d *fakeDB) WorkspaceLinksOf(_ context.Context, workspaces []ids.WorkspaceID) (map[ids.WorkspaceID][]wsm.WorkspaceLink, error) {
+	if d.linksReadErr != nil {
+		return nil, d.linksReadErr
+	}
+	return heldOf(d.links, workspaces), nil
 }
 
 // setSummary is one summary fakeSummaries.Set recorded.

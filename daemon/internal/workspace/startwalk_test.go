@@ -1,0 +1,846 @@
+package workspace
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"os"
+	"path/filepath"
+	"reflect"
+	"slices"
+	"strings"
+	"testing"
+
+	"zettel/daemon/internal/account"
+	"zettel/daemon/internal/claudesettings"
+	"zettel/daemon/internal/dlog"
+	"zettel/daemon/internal/ids"
+	"zettel/daemon/internal/merge"
+	"zettel/daemon/internal/pullrefs"
+	"zettel/daemon/internal/resolve/sidebar"
+	"zettel/daemon/internal/resolve/topbar"
+	"zettel/daemon/internal/startsteps"
+	"zettel/daemon/internal/wsm"
+	"zettel/daemon/internal/wssummary"
+)
+
+// drawnViews is what a walk's installs leave standing, by workspace.
+type drawnViews struct {
+	Dirs    map[ids.WorkspaceID]string
+	Namings map[ids.WorkspaceID]topbar.Naming
+	Account map[ids.WorkspaceID]topbar.Account
+	Links   map[ids.WorkspaceID][]topbar.Link
+	Efforts map[ids.WorkspaceID]claudesettings.Effort
+}
+
+// drawnTopbar is a topbar.Resolver holding what a walk installs, whose every
+// other method nil-panics.
+type drawnTopbar struct {
+	topbar.Resolver
+	views drawnViews
+	// binds counts each workspace's directory binds.
+	binds map[ids.WorkspaceID]int
+	// onAccount and onNaming, when set, run after each account and naming.
+	onAccount, onNaming func(ids.WorkspaceID)
+}
+
+func newDrawnTopbar() *drawnTopbar {
+	return &drawnTopbar{
+		binds: map[ids.WorkspaceID]int{},
+		views: drawnViews{
+			Dirs: map[ids.WorkspaceID]string{}, Namings: map[ids.WorkspaceID]topbar.Naming{}, Account: map[ids.WorkspaceID]topbar.Account{},
+			Links: map[ids.WorkspaceID][]topbar.Link{}, Efforts: map[ids.WorkspaceID]claudesettings.Effort{},
+		},
+	}
+}
+
+func (d *drawnTopbar) SetWorkspaceDir(ws ids.WorkspaceID, dir string) error {
+	d.binds[ws]++
+	d.views.Dirs[ws] = dir
+	return nil
+}
+
+func (d *drawnTopbar) SetNaming(ws ids.WorkspaceID, naming topbar.Naming) {
+	d.views.Namings[ws] = naming
+	if d.onNaming != nil {
+		d.onNaming(ws)
+	}
+}
+
+func (d *drawnTopbar) SetAccount(ws ids.WorkspaceID, account topbar.Account) {
+	d.views.Account[ws] = account
+	if d.onAccount != nil {
+		d.onAccount(ws)
+	}
+}
+
+func (d *drawnTopbar) SetLinks(ws ids.WorkspaceID, shown []topbar.Link) { d.views.Links[ws] = shown }
+
+func (d *drawnTopbar) SetEffortSettings(ws ids.WorkspaceID, settings claudesettings.Effort) {
+	d.views.Efforts[ws] = settings
+}
+
+// drawInto points the fixture's verbs at a fresh drawnTopbar.
+func drawInto(t *testing.T, f *fixture) *drawnTopbar {
+	t.Helper()
+	drawn := newDrawnTopbar()
+	f.mutable(t).deps.Topbar = drawn
+	return drawn
+}
+
+// walkEachAlone brings every workspace up the way a pass over one workspace
+// does, twice over: what a start read before its walks shared anything.
+func walkEachAlone(t *testing.T, v *verbs) {
+	t.Helper()
+	ctx, log := context.Background(), v.deps.Log.Global()
+	workspaces, err := v.deps.DB.ListWorkspaces(ctx)
+	if err != nil {
+		t.Fatalf("list the workspaces: %v", err)
+	}
+	for _, ws := range workspaces {
+		if _, err := os.Stat(ws.Dir); err != nil {
+			if err := v.deps.Summaries.Restore(ctx, ws.ID); err != nil {
+				t.Fatalf("restore the summary of %q: %v", ws.ID, err)
+			}
+			continue
+		}
+		if err := v.bindResolvers(ctx, log, v.factsNow(nil), ws); err != nil {
+			t.Fatalf("bind %q: %v", ws.ID, err)
+		}
+	}
+	arrangement, err := v.deps.DB.ReadArrangement(ctx)
+	if err != nil {
+		t.Fatalf("read the arrangement: %v", err)
+	}
+	standings, err := v.readProductionStandings(ctx)
+	if err != nil {
+		t.Fatalf("read the production standings: %v", err)
+	}
+	for _, ws := range arrangement.Workspaces {
+		if _, err := os.Stat(ws.Dir); err != nil {
+			continue
+		}
+		if err := v.bringUpViews(ctx, log, v.factsNow(standings), ws); err != nil {
+			t.Fatalf("bring up %q: %v", ws.ID, err)
+		}
+	}
+	if err := v.installRegistry(ctx, log, opRegister, func(sidebar.Registry) {}); err != nil {
+		t.Fatalf("install the registry: %v", err)
+	}
+}
+
+// startWalks runs the start's two walks.
+func startWalks(t *testing.T, v Verbs) {
+	t.Helper()
+	if err := v.BindViews(context.Background()); err != nil {
+		t.Fatalf("BindViews: %v", err)
+	}
+	if err := v.PublishOpeningViews(context.Background()); err != nil {
+		t.Fatalf("PublishOpeningViews: %v", err)
+	}
+}
+
+// countedDB counts every query a walk makes. Its embedded store is nil, so a
+// read this does not name panics rather than go uncounted.
+type countedDB struct {
+	wsm.DB
+	held  *fakeDB
+	reads map[string]int
+}
+
+func (c *countedDB) ListWorkspaces(ctx context.Context) ([]wsm.Workspace, error) {
+	c.reads["ListWorkspaces"]++
+	return c.held.ListWorkspaces(ctx)
+}
+
+func (c *countedDB) ReadArrangement(ctx context.Context) (wsm.Arrangement, error) {
+	c.reads["ReadArrangement"]++
+	return c.held.ReadArrangement(ctx)
+}
+
+func (c *countedDB) ListRepositories(ctx context.Context) ([]wsm.Repository, error) {
+	c.reads["ListRepositories"]++
+	return c.held.ListRepositories(ctx)
+}
+
+func (c *countedDB) Workspace(ctx context.Context, id ids.WorkspaceID) (wsm.Workspace, error) {
+	c.reads["Workspace"]++
+	return c.held.Workspace(ctx, id)
+}
+
+func (c *countedDB) Session(ctx context.Context, id ids.WorkspaceID) (wsm.Session, bool, error) {
+	c.reads["Session"]++
+	return c.held.Session(ctx, id)
+}
+
+func (c *countedDB) Sessions(ctx context.Context) ([]wsm.Session, error) {
+	c.reads["Sessions"]++
+	return c.held.Sessions(ctx)
+}
+
+func (c *countedDB) RemoteControl(ctx context.Context, id ids.WorkspaceID) (wsm.RemoteControl, error) {
+	c.reads["RemoteControl"]++
+	return c.held.RemoteControl(ctx, id)
+}
+
+func (c *countedDB) RemoteControlsOf(ctx context.Context, workspaces []ids.WorkspaceID) (map[ids.WorkspaceID]wsm.RemoteControl, error) {
+	c.reads["RemoteControlsOf"]++
+	return c.held.RemoteControlsOf(ctx, workspaces)
+}
+
+func (c *countedDB) QueueBypass(ctx context.Context, id ids.WorkspaceID) (wsm.QueueBypass, error) {
+	c.reads["QueueBypass"]++
+	return c.held.QueueBypass(ctx, id)
+}
+
+func (c *countedDB) QueueBypassesOf(ctx context.Context, workspaces []ids.WorkspaceID) (map[ids.WorkspaceID]wsm.QueueBypass, error) {
+	c.reads["QueueBypassesOf"]++
+	return c.held.QueueBypassesOf(ctx, workspaces)
+}
+
+func (c *countedDB) WorkspaceLinks(ctx context.Context, id ids.WorkspaceID) ([]wsm.WorkspaceLink, error) {
+	c.reads["WorkspaceLinks"]++
+	return c.held.WorkspaceLinks(ctx, id)
+}
+
+func (c *countedDB) WorkspaceLinksOf(ctx context.Context, workspaces []ids.WorkspaceID) (map[ids.WorkspaceID][]wsm.WorkspaceLink, error) {
+	c.reads["WorkspaceLinksOf"]++
+	return c.held.WorkspaceLinksOf(ctx, workspaces)
+}
+
+func (c *countedDB) AccountDefaultModel(ctx context.Context, configDir string) (string, bool, error) {
+	c.reads["AccountDefaultModel"]++
+	return c.held.AccountDefaultModel(ctx, configDir)
+}
+
+func (c *countedDB) Tasks(ctx context.Context) ([]wsm.Task, error) {
+	c.reads["Tasks"]++
+	return c.held.Tasks(ctx)
+}
+
+func (c *countedDB) Current(ctx context.Context) (*ids.WorkspaceID, error) {
+	c.reads["Current"]++
+	return c.held.Current(ctx)
+}
+
+func (c *countedDB) SidebarView(ctx context.Context) (wsm.SidebarView, error) {
+	c.reads["SidebarView"]++
+	return c.held.SidebarView(ctx)
+}
+
+// TestTheStartReadsByKindNeverByWorkspace counts what a start's two walks read
+// over the registry the start was slow with: 346 workspaces of 8 repositories on
+// 2 logins, half of them finished with their directories gone.
+func TestTheStartReadsByKindNeverByWorkspace(t *testing.T) {
+	const present, gone, repositories, logins = 173, 173, 8, 2
+	type reads struct {
+		// DB are the queries of the state database, by the store's method.
+		DB map[string]int
+		// SummaryQueries are the queries made through the summaries' keeper,
+		// two for every ask.
+		SummaryQueries int
+		// OriginReads are the git processes started.
+		OriginReads int
+		// RosterReads are the reads of every account root's files, and
+		// SettingsReads the reads of one root's settings.
+		RosterReads, SettingsReads int
+	}
+	cases := []struct {
+		name string
+		walk func(*testing.T, *verbs)
+		want reads
+	}{
+		{
+			name: "before, when each workspace was brought up as one alone is",
+			walk: walkEachAlone,
+			want: reads{
+				DB: map[string]int{
+					"ListWorkspaces": 1, "ReadArrangement": 2, "Sessions": 1, "Tasks": 1, "Current": 1, "SidebarView": 1,
+					"ListRepositories": 2 * present, "Session": present, "RemoteControl": present, "QueueBypass": present,
+					"WorkspaceLinks": present, "AccountDefaultModel": present,
+				},
+				SummaryQueries: 2 * (present + gone), OriginReads: 2 * present, RosterReads: present, SettingsReads: present,
+			},
+		},
+		{
+			name: "now",
+			walk: func(t *testing.T, v *verbs) { startWalks(t, v) },
+			want: reads{
+				DB: map[string]int{
+					"ListWorkspaces": 1, "ReadArrangement": 2, "Tasks": 1, "Current": 1, "SidebarView": 1,
+					"ListRepositories": 2, "Sessions": 3, "RemoteControlsOf": 2, "QueueBypassesOf": 2, "WorkspaceLinksOf": 2,
+					"AccountDefaultModel": logins,
+				},
+				SummaryQueries: 2 * 3, OriginReads: repositories, RosterReads: 1, SettingsReads: logins,
+			},
+		},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			// Arrange: the workspaces of one repository share one directory, so
+			// the registry takes 8 directories and not 173.
+			f := newFixture(t)
+			root := t.TempDir()
+			for i := range repositories {
+				dir := filepath.Join(root, fmt.Sprintf("repo-%d", i))
+				if err := os.Mkdir(dir, 0o755); err != nil {
+					t.Fatalf("make a repository's directory: %v", err)
+				}
+				f.db.repositories = append(f.db.repositories, wsm.Repository{ID: ids.RepoID(fmt.Sprintf("repo-%d", i)), Dir: dir})
+			}
+			for i := range present + gone {
+				id, repo := ids.WorkspaceID(fmt.Sprintf("w%d", i)), f.db.repositories[i%repositories]
+				ws := wsm.Workspace{ID: id, Kind: wsm.WorkspaceKindRepository, Repo: repo.ID, Dir: repo.Dir, Name: string(id)}
+				if i >= present {
+					ws.Dir, ws.Finished = filepath.Join(root, "gone", string(id)), true
+				}
+				f.db.with(ws)
+				f.db.sessions[id] = wsm.Session{Workspace: id, ConfigDir: fmt.Sprintf("/login-%d", i%logins)}
+			}
+			f.account.roster = []account.Account{{ConfigDir: "/login-0"}, {ConfigDir: "/login-1"}}
+			drawInto(t, f)
+			db := &countedDB{held: f.db, reads: map[string]int{}}
+			v := f.mutable(t)
+			v.deps.DB = db
+
+			// Act.
+			tc.walk(t, v)
+
+			// Assert.
+			got := reads{
+				DB: db.reads, SummaryQueries: 2 * (len(f.summaries.restored) + len(f.summaries.storedReads)),
+				OriginReads: len(f.git.originReads), RosterReads: f.account.rosterReads, SettingsReads: len(f.effortReads),
+			}
+			if !reflect.DeepEqual(got, tc.want) {
+				t.Fatalf("reads = %+v, want %+v", got, tc.want)
+			}
+		})
+	}
+}
+
+// variedRegistry arranges workspaces whose views differ in everything a walk
+// draws: two repositories, a lead, a thread, a queue bypass held by another, a
+// login outside the roster, links, remote control and production checks.
+func variedRegistry(t *testing.T, f *fixture) {
+	t.Helper()
+	lead := f.workspace("lead", worktreeDir(t))
+	lead.Leads = wsm.SpaceRepository
+	f.db.with(lead)
+	f.workspace("holder", worktreeDir(t))
+	waiting := f.workspace("waiting", worktreeDir(t))
+	waiting.Name = "waits"
+	f.db.with(waiting)
+	other := worktreeDir(t)
+	f.db.repositories = append(f.db.repositories, wsm.Repository{ID: "repo-2", Dir: other, Name: "second"})
+	f.db.with(wsm.Workspace{ID: "second", Kind: wsm.WorkspaceKindRepository, Dir: other, Repo: "repo-2", Name: "second"})
+	f.db.with(wsm.Workspace{ID: "thread", Kind: wsm.WorkspaceKindThread, Dir: worktreeDir(t), Name: "a thread"})
+
+	f.pullOwners["/config"] = "owner"
+	f.git.origins = map[string]string{other: "git@github.com:ChessCom/second.git"}
+	f.db.sessions["holder"] = wsm.Session{Workspace: "holder", ConfigDir: "/outside-the-roster"}
+	f.db.sessions["second"] = wsm.Session{Workspace: "second", SelectedConfigDir: "/config", ConfigDir: "/outside-the-roster"}
+	f.db.defaultModels = map[string]string{"/config": "opus", "/outside-the-roster": "sonnet"}
+	f.db.setBypass("holder", wsm.QueueBypass{Holds: true, RepoID: "repo-1"})
+	f.db.setBypass("waiting", wsm.QueueBypass{HeldBy: "holder", RepoID: "repo-1", ParkedVendorSessionID: "parked"})
+	f.db.remote = map[ids.WorkspaceID]wsm.RemoteControl{"lead": {On: true}}
+	f.db.links = map[ids.WorkspaceID][]wsm.WorkspaceLink{"second": {{URL: "https://example.test/doc", Label: "the design", Shown: true, Owned: true}}}
+	f.merge.productionStanding = merge.ProductionStanding{On: true, Lead: "lead", Dir: "/repos/one"}
+}
+
+// TestEveryWalkDrawsTheSameViews holds what a start and a landing draw to what
+// bringing each workspace up alone draws.
+func TestEveryWalkDrawsTheSameViews(t *testing.T) {
+	cases := []struct {
+		name string
+		walk func(*testing.T, *verbs)
+	}{
+		{name: "the start's two walks", walk: func(t *testing.T, v *verbs) { startWalks(t, v) }},
+		{name: "the walk of a daemon that serves", walk: func(t *testing.T, v *verbs) {
+			if err := v.PublishRegistry(context.Background()); err != nil {
+				t.Fatalf("PublishRegistry: %v", err)
+			}
+		}},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			// Arrange.
+			f := newFixture(t)
+			variedRegistry(t, f)
+			alone := drawInto(t, f)
+			walkEachAlone(t, f.mutable(t))
+			footerDirs, targets := f.footer.dirs, f.feed.pullTargets
+			f.footer.dirs, f.feed.pullTargets = nil, nil
+			drawn := drawInto(t, f)
+
+			// Act.
+			tc.walk(t, f.mutable(t))
+
+			// Assert.
+			if len(alone.views.Namings) != 5 || !reflect.DeepEqual(drawn.views, alone.views) {
+				t.Errorf("drawn = %+v, want %+v", drawn.views, alone.views)
+			}
+			if !reflect.DeepEqual(f.footer.dirs, footerDirs) {
+				t.Errorf("footer directories = %v, want %v", f.footer.dirs, footerDirs)
+			}
+			if !reflect.DeepEqual(f.feed.pullTargets, targets) {
+				t.Errorf("pull request targets = %v, want %v", f.feed.pullTargets, targets)
+			}
+		})
+	}
+}
+
+// TestPublishOpeningViewsBindsOnlyWhatBindViewsDidNot covers a workspace whose
+// binding stands, and each change between the two walks that ends one.
+func TestPublishOpeningViewsBindsOnlyWhatBindViewsDidNot(t *testing.T) {
+	cases := []struct {
+		name string
+		// before is arranged ahead of BindViews, between after it.
+		before, between func(*testing.T, *fixture)
+		// binds is how often w1 is bound in all, and origins how many origins
+		// are read.
+		binds, origins int
+	}{
+		{name: "nothing changed", binds: 1, origins: 1},
+		{name: "the workspace moved", binds: 2, origins: 1,
+			between: func(t *testing.T, f *fixture) {
+				ws := f.db.workspaces["w1"]
+				ws.Dir = worktreeDir(t)
+				f.db.with(ws)
+			}},
+		{name: "its repository moved", binds: 2, origins: 2,
+			between: func(t *testing.T, f *fixture) { f.db.repositories[0].Dir = worktreeDir(t) }},
+		{name: "it was registered since", binds: 1, origins: 1,
+			before: func(_ *testing.T, f *fixture) { delete(f.db.workspaces, "w1") },
+			between: func(t *testing.T, f *fixture) {
+				f.workspace("w1", worktreeDir(t))
+			}},
+		{name: "its repository's origin could not be read", binds: 2, origins: 2,
+			before:  func(_ *testing.T, f *fixture) { f.git.originErr = errFake },
+			between: func(_ *testing.T, f *fixture) { f.git.originErr = nil }},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			// Arrange.
+			f := newFixture(t)
+			f.pullOwners["/config"] = "owner"
+			f.workspace("w1", worktreeDir(t))
+			if tc.before != nil {
+				tc.before(t, f)
+			}
+			drawn := drawInto(t, f)
+			if err := f.verbs.BindViews(context.Background()); err != nil {
+				t.Fatalf("BindViews: %v", err)
+			}
+			if tc.between != nil {
+				tc.between(t, f)
+			}
+
+			// Act.
+			err := f.verbs.PublishOpeningViews(context.Background())
+
+			// Assert.
+			if err != nil {
+				t.Fatalf("PublishOpeningViews: %v", err)
+			}
+			if drawn.binds["w1"] != tc.binds || len(f.git.originReads) != tc.origins {
+				t.Errorf("binds = %d and origins read = %v, want %d and %d of them", drawn.binds["w1"], f.git.originReads, tc.binds, tc.origins)
+			}
+			if got, want := drawn.views.Dirs["w1"], f.db.workspaces["w1"].Dir; got != want {
+				t.Errorf("bound to %q, want %q", got, want)
+			}
+			if got := f.feed.pullTargets["w1"]; got == nil || *got != (pullrefs.Target{Owner: "owner", Repo: "fixture-repo"}) {
+				t.Errorf("pull request target = %v, want the fixture's repository", got)
+			}
+		})
+	}
+}
+
+func TestPublishOpeningViewsBindsEveryWorkspaceWithNoBindViewsBeforeIt(t *testing.T) {
+	// Arrange: the first opening walk uses up what BindViews bound.
+	f := newFixture(t)
+	f.workspace("w1", worktreeDir(t))
+	startWalks(t, f.verbs)
+	drawn := drawInto(t, f)
+
+	// Act.
+	err := f.verbs.PublishOpeningViews(context.Background())
+
+	// Assert.
+	if err != nil || drawn.binds["w1"] != 1 {
+		t.Fatalf("PublishOpeningViews = %v with %d binds, want one", err, drawn.binds["w1"])
+	}
+}
+
+func TestBindViewsThatFailedRemembersNoBinding(t *testing.T) {
+	// Arrange.
+	f := newFixture(t)
+	f.workspace("w1", worktreeDir(t))
+	f.summaries.err = errFake
+
+	// Act.
+	err := f.verbs.BindViews(context.Background())
+
+	// Assert.
+	if !errors.Is(err, errFake) || f.mutable(t).startBound != nil {
+		t.Fatalf("BindViews = %v remembering %v, want the failure and nothing", err, f.mutable(t).startBound)
+	}
+}
+
+// TestPublishOpeningViewsDrawsRowsWrittenWhileItWalks covers each of a
+// workspace's own rows, written after the walk read them, by a session it
+// adopted whose own install the walk then overwrote.
+func TestPublishOpeningViewsDrawsRowsWrittenWhileItWalks(t *testing.T) {
+	link := wsm.WorkspaceLink{URL: "https://example.test/doc", Label: "the design", Shown: true}
+	cases := []struct {
+		name  string
+		write func(*fixture)
+		drawn func(drawnViews) bool
+	}{
+		{name: "its account root",
+			write: func(f *fixture) { f.db.sessions["w1"] = wsm.Session{Workspace: "w1", SelectedConfigDir: "/chosen"} },
+			drawn: func(v drawnViews) bool {
+				return v.Account["w1"].ConfigDir == "/chosen" && v.Namings["w1"].ConfigDir == "/chosen"
+			}},
+		{name: "its remote-control mode",
+			write: func(f *fixture) { f.db.remote = map[ids.WorkspaceID]wsm.RemoteControl{"w1": {On: true}} },
+			drawn: func(v drawnViews) bool { return v.Namings["w1"].RemoteControl }},
+		{name: "its queue bypass standing",
+			write: func(f *fixture) { f.db.setBypass("w1", wsm.QueueBypass{Holds: true}) },
+			drawn: func(v drawnViews) bool { return v.Namings["w1"].QueueBypass.Holds }},
+		{name: "its links",
+			write: func(f *fixture) { f.db.links = map[ids.WorkspaceID][]wsm.WorkspaceLink{"w1": {link}} },
+			drawn: func(v drawnViews) bool {
+				return reflect.DeepEqual(v.Links["w1"], ShownLinks([]wsm.WorkspaceLink{link}))
+			}},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			// Arrange: the write lands once w1's naming is drawn, or, for its
+			// links, once the walk has read them.
+			f := newFixture(t)
+			f.workspace("w1", worktreeDir(t))
+			f.workspace("w2", worktreeDir(t))
+			drawn := drawInto(t, f)
+			written := false
+			drawn.onNaming = func(ws ids.WorkspaceID) {
+				if ws == "w1" && !written {
+					written = true
+					tc.write(f)
+				}
+			}
+
+			// Act.
+			startWalks(t, f.verbs)
+
+			// Assert.
+			if !written || !tc.drawn(drawn.views) {
+				t.Fatalf("drawn = %+v, want what was written while it walked (written: %t)", drawn.views, written)
+			}
+			if drawn.binds["w1"] != 1 {
+				t.Errorf("w1 was bound %d times, want once: a changed row rebinds nothing", drawn.binds["w1"])
+			}
+		})
+	}
+}
+
+func TestPublishOpeningViewsReadsAgainUntilNothingChanges(t *testing.T) {
+	// Arrange: the redraw of the first change meets a second.
+	f := newFixture(t)
+	f.workspace("w1", worktreeDir(t))
+	drawn := drawInto(t, f)
+	namings := 0
+	drawn.onNaming = func(ids.WorkspaceID) {
+		namings++
+		switch namings {
+		case 1:
+			f.db.setBypass("w1", wsm.QueueBypass{Holds: true})
+		case 2:
+			f.db.setBypass("w1", wsm.QueueBypass{Holds: false, ParkedVendorSessionID: "parked"})
+		}
+	}
+
+	// Act.
+	startWalks(t, f.verbs)
+
+	// Assert.
+	if got := drawn.views.Namings["w1"].QueueBypass; namings != 3 || got.Holds || len(got.Offers) != 4 {
+		t.Fatalf("bypass chip = %+v after %d namings, want the second change drawn by the third", got, namings)
+	}
+}
+
+func TestPublishOpeningViewsDrawsASummaryWrittenWhileItWalks(t *testing.T) {
+	first := wssummary.Stored{Summary: wsm.WorkspaceSummary{Short: "the work"}, Activity: "Read the code."}
+	cases := []struct {
+		name string
+		then map[ids.WorkspaceID]wssummary.Stored
+	}{
+		{name: "one replaced", then: map[ids.WorkspaceID]wssummary.Stored{"w1": {Summary: wsm.WorkspaceSummary{Short: "other work"}}}},
+		{name: "one cleared", then: map[ids.WorkspaceID]wssummary.Stored{}},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			// Arrange.
+			f := newFixture(t)
+			f.workspace("w1", worktreeDir(t))
+			f.summaries.stored = map[ids.WorkspaceID]wssummary.Stored{"w1": first}
+			drawInto(t, f).onNaming = func(ids.WorkspaceID) { f.summaries.stored = tc.then }
+
+			// Act.
+			startWalks(t, f.verbs)
+
+			// Assert.
+			want := []drawnSummary{{ws: "w1", stored: first}, {ws: "w1", drawn: first, stored: tc.then["w1"]}}
+			if !reflect.DeepEqual(f.summaries.draws, want) {
+				t.Fatalf("draws = %+v, want %+v", f.summaries.draws, want)
+			}
+		})
+	}
+}
+
+func TestPublishOpeningViewsPassesOverAWorkspaceDeletedWhileItWalks(t *testing.T) {
+	// Arrange.
+	f := newFixture(t)
+	f.workspace("w1", worktreeDir(t))
+	namings := 0
+	drawInto(t, f).onNaming = func(ids.WorkspaceID) {
+		namings++
+		delete(f.db.workspaces, "w1")
+		f.db.links = map[ids.WorkspaceID][]wsm.WorkspaceLink{"w1": {{URL: "https://example.test/doc"}}}
+	}
+
+	// Act.
+	startWalks(t, f.verbs)
+
+	// Assert.
+	if namings != 1 || len(errorsOf(f)) != 0 {
+		t.Fatalf("w1 was named %d times with errors %v, want once and none", namings, errorsOf(f))
+	}
+}
+
+// errorsOf is every ERROR the fixture's verbs recorded.
+func errorsOf(f *fixture) []dlog.Record {
+	return dlog.FilterRecords(f.log.logger.Records(), dlog.RecordQuery{Level: dlog.LevelError})
+}
+
+// TestPublishOpeningViewsAnswersAFailedReadOfTheOwnRows covers each batched
+// read, at the walk's first read of the rows and at its second.
+func TestPublishOpeningViewsAnswersAFailedReadOfTheOwnRows(t *testing.T) {
+	kinds := []struct {
+		rows string
+		fail func(*fixture)
+		// recorded is false for the summaries, which their own keeper records
+		// and the fake does not.
+		recorded bool
+	}{
+		{rows: "session records", fail: func(f *fixture) { f.db.sessionErr = errFake }, recorded: true},
+		{rows: "remote-control modes", fail: func(f *fixture) { f.db.remoteErr = errFake }, recorded: true},
+		{rows: "queue bypass standings", fail: func(f *fixture) { f.db.bypassErr = errFake }, recorded: true},
+		{rows: "links", fail: func(f *fixture) { f.db.linksReadErr = errFake }, recorded: true},
+		{rows: "summaries", fail: func(f *fixture) { f.summaries.err = errFake }},
+	}
+	for _, kind := range kinds {
+		for _, again := range []bool{false, true} {
+			t.Run(fmt.Sprintf("%s, read again: %t", kind.rows, again), func(t *testing.T) {
+				// Arrange.
+				f := newFixture(t)
+				f.workspace("w1", worktreeDir(t))
+				drawn := drawInto(t, f)
+				if again {
+					drawn.onNaming = func(ids.WorkspaceID) { kind.fail(f) }
+				} else {
+					kind.fail(f)
+				}
+
+				// Act.
+				err := f.verbs.PublishOpeningViews(context.Background())
+
+				// Assert.
+				if !errors.Is(err, errFake) || !strings.Contains(err.Error(), "publish the opening roster: read the workspaces' "+kind.rows) {
+					t.Fatalf("PublishOpeningViews = %v, want the failed read named", err)
+				}
+				recorded := recordsAt(f.log, opRegister, dlog.LevelError)
+				if !kind.recorded {
+					if len(recorded) != 0 {
+						t.Fatalf("errors = %v, want none beside the keeper's own", recorded)
+					}
+					return
+				}
+				if len(recorded) != 1 || recorded[0]["rows"] != kind.rows || recorded[0]["cause"] != errFake.Error() {
+					t.Fatalf("errors = %v, want the one read of the %s", recorded, kind.rows)
+				}
+			})
+		}
+	}
+}
+
+// TestPublishOpeningViewsAnswersAFailedNaming covers a naming that fails for a
+// workspace BindViews bound, one the opening walk binds, and one drawn again.
+func TestPublishOpeningViewsAnswersAFailedNaming(t *testing.T) {
+	cases := []struct {
+		name string
+		// bound runs BindViews first; again fails only the redraw.
+		bound, again bool
+	}{
+		{name: "a workspace already bound", bound: true},
+		{name: "a workspace the walk binds"},
+		{name: "a workspace drawn again", bound: true, again: true},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			// Arrange.
+			f := newFixture(t)
+			f.workspace("w1", worktreeDir(t))
+			drawn := drawInto(t, f)
+			if tc.bound {
+				if err := f.verbs.BindViews(context.Background()); err != nil {
+					t.Fatalf("BindViews: %v", err)
+				}
+			}
+			if tc.again {
+				drawn.onNaming = func(ids.WorkspaceID) {
+					f.db.sessions["w1"] = wsm.Session{Workspace: "w1", SelectedConfigDir: "/chosen"}
+					f.db.defaultModelErr = errFake
+				}
+			} else {
+				f.db.defaultModelErr = errFake
+			}
+
+			// Act.
+			err := f.verbs.PublishOpeningViews(context.Background())
+
+			// Assert.
+			if !errors.Is(err, errFake) || !strings.Contains(err.Error(), `publish the opening roster: publish the naming of "w1"`) {
+				t.Fatalf("PublishOpeningViews = %v, want the naming's failure", err)
+			}
+			if recorded := recordsAt(f.log, opRegister, dlog.LevelError); len(recorded) != 1 {
+				t.Fatalf("errors = %v, want one", recorded)
+			}
+		})
+	}
+}
+
+func TestPublishOpeningViewsIsTimedByKindOfRead(t *testing.T) {
+	// Arrange.
+	f := newFixture(t)
+	f.workspace("w1", worktreeDir(t))
+	f.workspace("w2", worktreeDir(t))
+	drawInto(t, f)
+	if err := f.verbs.BindViews(context.Background()); err != nil {
+		t.Fatalf("BindViews: %v", err)
+	}
+	steps := tickingRecorder()
+
+	// Act.
+	err := f.verbs.PublishOpeningViews(startsteps.With(context.Background(), steps))
+	_, taken := steps.End()
+
+	// Assert.
+	want := map[string]int{
+		"arrangement": 1, "production_standings": 1, "repositories": 1, "install_roster": 1,
+		"sessions": 1, "remote_control": 1, "queue_bypass": 1, "links": 1, "summaries": 1,
+		"account_roster": 1, "default_model": 1, "effort_settings": 1,
+		"directories": 2, "draw_account": 2, "draw_naming": 2, "draw_links": 2,
+		"read_again": 1, "read_again.sessions": 1, "read_again.remote_control": 1,
+		"read_again.queue_bypass": 1, "read_again.links": 1, "read_again.summaries": 1,
+	}
+	if got := entered(taken); err != nil || !reflect.DeepEqual(got, want) {
+		t.Fatalf("PublishOpeningViews = %v through steps %v, want %v", err, got, want)
+	}
+}
+
+// TestPublishRegistryReadsEachWorkspacesRowsAsItReachesIt holds a serving
+// daemon's walk to rows as they stand: one written while the walk runs, before
+// it reaches the read, is what it draws.
+func TestPublishRegistryReadsEachWorkspacesRowsAsItReachesIt(t *testing.T) {
+	// Arrange: the account is drawn before the remote-control mode is read.
+	f := newFixture(t)
+	f.workspace("w1", worktreeDir(t))
+	drawn := drawInto(t, f)
+	drawn.onAccount = func(ids.WorkspaceID) {
+		f.db.remote = map[ids.WorkspaceID]wsm.RemoteControl{"w1": {On: true}}
+	}
+
+	// Act.
+	err := f.verbs.PublishRegistry(context.Background())
+
+	// Assert.
+	if err != nil || !drawn.views.Namings["w1"].RemoteControl {
+		t.Fatalf("PublishRegistry = %v drawing %+v, want the mode written while it walked", err, drawn.views.Namings["w1"])
+	}
+}
+
+func TestPublishRegistryReadsEachRepositorysOriginOnce(t *testing.T) {
+	// Arrange.
+	f := newFixture(t)
+	for _, id := range []ids.WorkspaceID{"w1", "w2", "w3"} {
+		f.workspace(id, worktreeDir(t))
+	}
+	drawn := drawInto(t, f)
+
+	// Act.
+	err := f.verbs.PublishRegistry(context.Background())
+
+	// Assert.
+	if want := []string{f.db.repositories[0].Dir}; err != nil || !slices.Equal(f.git.originReads, want) || len(drawn.binds) != 3 {
+		t.Fatalf("PublishRegistry = %v reading origins %v for %d binds, want %v for 3", err, f.git.originReads, len(drawn.binds), want)
+	}
+}
+
+func TestAnswersAsksEachQuestionOnce(t *testing.T) {
+	cases := []struct {
+		name string
+		err  error
+	}{
+		{name: "an answer"},
+		{name: "a failure", err: errFake},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			// Arrange.
+			kept, reads := answers[string, int]{}, 0
+			read := func() (int, error) { reads++; return reads, tc.err }
+
+			// Act.
+			first, firstErr := kept.ask("a", read)
+			second, secondErr := kept.ask("a", read)
+			other, _ := kept.ask("b", read)
+
+			// Assert.
+			if first != 1 || second != 1 || other != 2 || !errors.Is(firstErr, tc.err) || !errors.Is(secondErr, tc.err) {
+				t.Fatalf("answers = %d (%v), %d (%v), %d, want 1, 1 and 2 with %v", first, firstErr, second, secondErr, other, tc.err)
+			}
+		})
+	}
+}
+
+// TestOpeningFactsAnswerNotFoundForAWorkspaceTheRegistryDropped is the arm of a
+// workspace deleted between the read of the roster and the read of its rows.
+func TestOpeningFactsAnswerNotFoundForAWorkspaceTheRegistryDropped(t *testing.T) {
+	cases := []struct {
+		name string
+		read func(*openingFacts) error
+	}{
+		{name: "its remote-control mode", read: func(f *openingFacts) error {
+			_, err := f.remoteControl(context.Background(), "w1")
+			return err
+		}},
+		{name: "its queue bypass standing", read: func(f *openingFacts) error {
+			_, err := f.queueBypass(context.Background(), "w1")
+			return err
+		}},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			// Arrange.
+			facts := &openingFacts{rows: map[ids.WorkspaceID]ownRows{"w1": {}}}
+
+			// Act.
+			err := tc.read(facts)
+
+			// Assert.
+			if !errors.Is(err, wsm.ErrNotFound) || !strings.Contains(err.Error(), "w1") {
+				t.Fatalf("read = %v, want wsm.ErrNotFound naming w1", err)
+			}
+		})
+	}
+}

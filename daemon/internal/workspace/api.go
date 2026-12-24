@@ -45,6 +45,7 @@ import (
 	"zettel/daemon/internal/unconfigured"
 	"zettel/daemon/internal/workspacesteps"
 	"zettel/daemon/internal/wsm"
+	"zettel/daemon/internal/wssummary"
 )
 
 // CreateSpec is a creation request, both forms. Every builder starts from
@@ -408,12 +409,19 @@ type Verbs interface {
 	// directory was made removes it, so nothing is left half made.
 	CreateProject(ctx context.Context, name string, kind ProjectKind) (RegisteredRepository, error)
 	// PublishRegistry publishes the roster's durable half once, from what the
-	// registry holds right now. The boot spine calls it before anything is
-	// served: the roster is otherwise published only as a side effect of a
-	// verb, and a daemon nobody has asked anything of yet would leave the one
-	// editor-global stream with nothing to deliver — including the EMPTY
-	// roster, which is a roster.
+	// registry holds right now. The start publishes it before anything is
+	// served (PublishOpeningViews): the roster is otherwise published only as a
+	// side effect of a verb, and a daemon nobody has asked anything of yet would
+	// leave the one editor-global stream with nothing to deliver — including the
+	// EMPTY roster, which is a roster.
+	//
+	// It is for a daemon that serves. The start calls PublishOpeningViews.
 	PublishRegistry(ctx context.Context) error
+	// PublishOpeningViews is PublishRegistry for the start, called once, before
+	// anything is served: the same views, installed in the same order, from one
+	// read of each kind of row and one of each fact the workspaces share, and
+	// without binding again what BindViews bound.
+	PublishOpeningViews(ctx context.Context) error
 	// RepublishRoster re-reads the registry and installs the roster from it,
 	// and does nothing else: no workspace's resolvers are bound again, no
 	// naming or account is published again, and no missing directory is
@@ -426,8 +434,8 @@ type Verbs interface {
 	// every resolver that logs per workspace, and writes NOTHING. The boot
 	// calls it FIRST, before any reconciliation step can raise or close a
 	// fault: those reach the footer, and a footer record for an unbound
-	// workspace is an invariant violation. PublishRegistry binds again, later,
-	// once it has closed the rows whose directory is gone.
+	// workspace is an invariant violation. PublishOpeningViews binds only what
+	// changed since, once it has closed the rows whose directory is gone.
 	BindViews(ctx context.Context) error
 	// EnsureMainWorktrees registers, as its open lead, the main worktree of every
 	// repository the registry holds without one, whose directory is on disk.
@@ -1226,6 +1234,11 @@ type Summaries interface {
 	// Restore draws the workspace's stored summary. Registration is the one
 	// edge every workspace passes, so a restarted daemon draws it at once.
 	Restore(ctx context.Context, ws ids.WorkspaceID) error
+	// StoredOf reads what is stored of several workspaces at once, drawing
+	// nothing, and Draw draws it: what a walk over many workspaces calls in
+	// place of Restore (wssummary.Keeper).
+	StoredOf(ctx context.Context, workspaces []ids.WorkspaceID) (map[ids.WorkspaceID]wssummary.Stored, error)
+	Draw(ws ids.WorkspaceID, drawn, stored wssummary.Stored)
 	// Set records the summary the workspace's agent set and draws it.
 	Set(ctx context.Context, ws ids.WorkspaceID, summary wsm.WorkspaceSummary) error
 	// SetActivity records the activity the workspace's agent set.

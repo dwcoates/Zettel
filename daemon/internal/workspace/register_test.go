@@ -20,6 +20,7 @@ import (
 	"zettel/daemon/internal/resolve/nameprefix"
 	"zettel/daemon/internal/resolve/topbar"
 	"zettel/daemon/internal/wsm"
+	"zettel/daemon/internal/wssummary"
 )
 
 // worktreeDir makes a directory that looks like a git worktree to the
@@ -1075,7 +1076,8 @@ func TestBindViewsRestoresTheSummaryOfAWorkspaceWhoseDirectoryIsGone(t *testing.
 	if err := os.RemoveAll(dir); err != nil {
 		t.Fatalf("remove the workspace directory: %v", err)
 	}
-	f.summaries.restored = nil
+	stored := wssummary.Stored{Summary: wsm.WorkspaceSummary{Short: "the work it did"}}
+	f.summaries.stored = map[ids.WorkspaceID]wssummary.Stored{record.ID: stored}
 
 	// Act.
 	if err := f.verbs.BindViews(context.Background()); err != nil {
@@ -1083,8 +1085,8 @@ func TestBindViewsRestoresTheSummaryOfAWorkspaceWhoseDirectoryIsGone(t *testing.
 	}
 
 	// Assert.
-	if !slices.Contains(f.summaries.restored, record.ID) {
-		t.Fatalf("restored = %v, want %v", f.summaries.restored, record.ID)
+	if want := (drawnSummary{ws: record.ID, stored: stored}); !slices.Contains(f.summaries.draws, want) {
+		t.Fatalf("draws = %+v, want %+v", f.summaries.draws, want)
 	}
 }
 

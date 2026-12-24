@@ -15,6 +15,7 @@ import (
 	"zettel/daemon/internal/resolve/topbar"
 	"zettel/daemon/internal/startsteps"
 	"zettel/daemon/internal/wsm"
+	"zettel/daemon/internal/wssummary"
 	"zettel/logging/logsite"
 )
 
@@ -853,13 +854,16 @@ func findAccount(roster []account.Account, configDir string) (account.Account, b
 //
 // IT WRITES NOTHING, so a joining successor's read-only handle can run it: a
 // workspace whose directory is gone is passed over here, and closing its row is
-// left to the boot's own missing-directory step (or PublishRegistry, for a
+// left to the boot's own missing-directory step (or PublishOpeningViews, for a
 // successor). A stat that does not say "not exist" is never read as gone.
+//
+// WHAT IT BOUND IS REMEMBERED for the opening walk that ends the start, which
+// binds none of it again (startBindings).
 func (v *verbs) BindViews(ctx context.Context) error {
 	global := v.deps.Log.Global()
 	steps := startsteps.From(ctx)
 	defer steps.Enter("bind_views")()
-	facts := v.factsTimed(steps, nil)
+	facts := v.factsOfWalk(steps, nil)
 	leave := steps.Enter("workspaces")
 	workspaces, err := v.deps.DB.ListWorkspaces(ctx)
 	leave()
@@ -867,7 +871,9 @@ func (v *verbs) BindViews(ctx context.Context) error {
 		global.Error(opRegister, "could not list the workspaces to bind their views", dlog.Context{"cause": err.Error()})
 		return fmt.Errorf("bind the views: list the workspaces: %w", err)
 	}
+	bindings := newStartBindings()
 	bound := 0
+	var gone []wsm.WorkspaceID
 	for _, ws := range workspaces {
 		leave := steps.Enter("stat")
 		_, err := os.Stat(ws.Dir)
@@ -876,18 +882,29 @@ func (v *verbs) BindViews(ctx context.Context) error {
 			global.Debug(opRegister, "the workspace's directory is gone; its views are not bound", dlog.Context{
 				dlog.KeyWorkspaceID: string(ws.ID), "dir": ws.Dir,
 			})
-			// ITS ROW IS STILL DRAWN (a finished workspace, its worktree
-			// removed), and the row's detail states its summary.
-			if err := facts.drawSummary(ctx, ws.ID); err != nil {
-				return fmt.Errorf("bind the views: restore the summary of %q: %w", ws.ID, err)
-			}
+			gone = append(gone, ws.ID)
 			continue
 		}
 		if err := v.bindResolvers(ctx, global, facts, ws); err != nil {
 			return fmt.Errorf("bind the views: %w", err)
 		}
+		bindings.remember(ctx, facts, ws)
 		bound++
 	}
+	// THE ROW OF A GONE DIRECTORY IS STILL DRAWN (a finished workspace, its
+	// worktree removed), and the row's detail states its summary.
+	leave = steps.Enter("summaries")
+	stored, err := v.deps.Summaries.StoredOf(ctx, gone)
+	leave()
+	if err != nil {
+		return fmt.Errorf("bind the views: restore the summaries of the workspaces whose directory is gone: %w", err)
+	}
+	leave = steps.Enter("draw_summaries")
+	for _, id := range gone {
+		v.deps.Summaries.Draw(id, wssummary.Stored{}, stored[id])
+	}
+	leave()
+	v.startBound = bindings
 	global.Debug(opRegister, "bound every registered workspace's views before the boot reconciliation", dlog.Context{
 		"workspaces": len(workspaces), "bound": bound,
 	})
@@ -909,9 +926,43 @@ func (v *verbs) BindViews(ctx context.Context) error {
 // behind the selection lock. The roster it installs is read after the walk,
 // so it carries every row the walk settled, and installRegistry never
 // installs a read a select overtook.
+//
+// EACH WORKSPACE'S OWN ROWS ARE READ AS THE WALK REACHES IT, because a daemon
+// that serves is writing them: a merge that landed calls this. The start, which
+// serves nothing yet, publishes through PublishOpeningViews instead.
 func (v *verbs) PublishRegistry(ctx context.Context) error {
+	return v.publishWalkedRoster(ctx, nil, func(_ []wsm.Workspace, standings productionStandings) (rosterWalk, error) {
+		return servingWalk{v: v, facts: v.factsOfWalk(nil, standings)}, nil
+	})
+}
+
+// rosterWalk brings up the views of every workspace whose directory stands, for
+// publishWalkedRoster: what differs between a walk of the start and one of a
+// daemon that serves.
+type rosterWalk interface {
+	// bringUp brings one workspace's views up.
+	bringUp(ctx context.Context, log dlog.Logger, ws wsm.Workspace) error
+	// finish ends the walk, before the roster is installed.
+	finish(ctx context.Context, log dlog.Logger) error
+}
+
+// servingWalk is PublishRegistry's rosterWalk.
+type servingWalk struct {
+	v     *verbs
+	facts walkFacts
+}
+
+func (w servingWalk) bringUp(ctx context.Context, log dlog.Logger, ws wsm.Workspace) error {
+	return w.v.bringUpViews(ctx, log, w.facts, ws)
+}
+
+func (servingWalk) finish(context.Context, dlog.Logger) error { return nil }
+
+// publishWalkedRoster is PublishRegistry over the walk BEGIN answers for the
+// roster's members and the repositories' production standings, timed by STEPS
+// when the start runs it.
+func (v *verbs) publishWalkedRoster(ctx context.Context, steps *startsteps.Recorder, begin func([]wsm.Workspace, productionStandings) (rosterWalk, error)) error {
 	log := v.deps.Log.Global()
-	steps := startsteps.From(ctx)
 	leave := steps.Enter("arrangement")
 	arrangement, err := v.deps.DB.ReadArrangement(ctx)
 	leave()
@@ -932,8 +983,10 @@ func (v *verbs) PublishRegistry(ctx context.Context) error {
 	// Every workspace the registry already holds is bound too: a daemon that
 	// has just restarted did not run Register for the rows it inherited, and
 	// an unbound resolver cannot serve their views.
-	global := v.deps.Log.Global()
-	facts := v.factsTimed(steps, standings)
+	walk, err := begin(workspaces, standings)
+	if err != nil {
+		return fmt.Errorf("publish the opening roster: %w", err)
+	}
 	for i := range workspaces {
 		ws := &workspaces[i]
 		// A gone directory is settled, and binds nothing (settleGoneDirectory).
@@ -946,7 +999,7 @@ func (v *verbs) PublishRegistry(ctx context.Context) error {
 		if !present {
 			continue
 		}
-		if err := v.bringUpViews(ctx, global, facts, *ws); err != nil {
+		if err := walk.bringUp(ctx, log, *ws); err != nil {
 			return fmt.Errorf("publish the opening roster: %w", err)
 		}
 	}
@@ -963,6 +1016,9 @@ func (v *verbs) PublishRegistry(ctx context.Context) error {
 		if err != nil {
 			return fmt.Errorf("publish the opening roster: %w", err)
 		}
+	}
+	if err := walk.finish(ctx, log); err != nil {
+		return fmt.Errorf("publish the opening roster: %w", err)
 	}
 	defer steps.Enter("install_roster")()
 	err = v.installRegistry(ctx, log, opRegister, func(reg sidebar.Registry) {
