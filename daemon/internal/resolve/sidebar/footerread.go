@@ -158,6 +158,20 @@ func (r *resolver) footerMoved(ws ids.WorkspaceID) bool {
 	return !k.footerKept || r.footer(ws, dlog.Nowhere()).drawn != k.footer.drawn
 }
 
+// footersMoved touches every registered workspace whose footer moved anything
+// the roster draws (footerMoved), and answers whether any did: a daemon-scoped
+// fault stands on every workspace at once. Caller holds mu.
+func (r *resolver) footersMoved() bool {
+	moved := false
+	for _, rec := range r.state.reg.Workspaces {
+		if r.footerMoved(rec.ID) {
+			r.state.touch(rec.ID)
+			moved = true
+		}
+	}
+	return moved
+}
+
 // A FACT THAT MOVES NOTHING DRAWN RENDERS NOTHING, SAVE WHEN THE CLOCK OWES A
 // RENDER. Some of what a roster draws moves with no fact: a merge leaves the
 // last 24 hours, midnight ends "today", a backlogged workspace's cache lapses,
@@ -165,7 +179,21 @@ func (r *resolver) footerMoved(ws ids.WorkspaceID) bool {
 // whatever it said. So each render notes the earliest instant such a move
 // falls due (noteDue), and a fact told from then on renders though it moves
 // nothing itself (clockOwes). An interaction that rendered nothing falls due at
-// once (SetInteracted): it moved a shim's hold, which the next fact derives.
+// once when something counts from its instant (countsFromInteraction).
+
+// countsFromInteraction reports whether anything but WS's own row counts from
+// the instant the user last interacted with it: a thread's recency, stated by
+// every render, or a workspace's shim hold and its page's rank for the recent
+// floor. The selection holds the shim and the page of the workspace it is on
+// whatever that instant is, so a reader's scroll there moves neither. Caller
+// holds mu.
+func (r *resolver) countsFromInteraction(ws ids.WorkspaceID) bool {
+	if r.state.selected == nil || *r.state.selected != ws {
+		return true
+	}
+	rec, registered := r.state.record(ws)
+	return registered && rec.IsThread()
+}
 
 // noteDue notes that what the last roster drew moves at AT with no fact.
 // Caller holds mu.

@@ -591,7 +591,8 @@ type options struct {
 	// (WithVendorServes); nil tells no one.
 	vendorServes func(ws ids.WorkspaceID, was string)
 	// statusChanged is told every workspace whose published status arm or
-	// step, or turn clock, changed (WithStatusChanged); nil tells no one.
+	// step, or turn clock, changed, and the empty id when a daemon-scoped
+	// fault moved (WithStatusChanged); nil tells no one.
 	statusChanged func(ws ids.WorkspaceID)
 	// usages are the account roots' stored usage evidence, drawn from the
 	// first view (WithAccountUsages).
@@ -656,6 +657,10 @@ func WithAccountUsageSink(sink func(wsm.AccountUsage) error) Option {
 // whose published status arm or step, or turn clock, changed. The roster is:
 // it projects the footer's status (Status) and counts its when-column from the
 // turn clock (TurnClock), so it redraws on this edge.
+//
+// It is told the EMPTY id when a daemon-scoped fault opened or closed: that
+// moves the status of every workspace, one the footer has published nothing
+// for included.
 func WithStatusChanged(fn func(ws ids.WorkspaceID)) Option {
 	return func(o *options) { o.statusChanged = fn }
 }

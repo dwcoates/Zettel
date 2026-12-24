@@ -49,8 +49,8 @@ type resolver struct {
 type core struct {
 	colors vocab.RenderColors
 	log    dlog.Surfaces
-	// footer is the one resolver of a workspace's status, which every row
-	// projects (statusArm), which it holds only as its one reading of it (footerread.go).
+	// footer reads the one resolver of a workspace's status, which every row
+	// projects (statusArm); the roster holds no more of it (footerread.go).
 	footer footerSource
 
 	mu    sync.Mutex
@@ -292,6 +292,9 @@ func (r *resolver) FooterStatusChanged(ws ids.WorkspaceID) {
 		operation: "daemon.sidebar.footer_status_changed", message: logsite.Msg("the roster re-projected the footer's status"),
 		ctx: dlog.Context{"workspace_id": string(ws)}, log: r.log.Global(), touchesOwn: true,
 		apply: func(dlog.Logger) bool {
+			if ws == "" {
+				return r.footersMoved() || r.clockOwes()
+			}
 			if !r.footerMoved(ws) && !r.owesRowOf(ws) {
 				return false
 			}
@@ -1209,8 +1212,8 @@ func (r *resolver) restatesOwed() bool {
 
 // restateInteractions has the next roster built (restateRows) state every
 // interaction instant that moved without a render (SetInteracted): a statement
-// of a merge queue, and a page's clock, are when those rows are next published.
-// Caller holds mu.
+// of a merge queue and a page's clock state them all, where a fact about one
+// workspace states its own row's alone (owesRowOf). Caller holds mu.
 func (r *resolver) restateInteractions() { r.state.restate = true }
 
 // restateRows moves the version of every row restateInteractions owes its
@@ -1324,11 +1327,12 @@ func (r *resolver) SetSelected(ws ids.WorkspaceID) {
 // A REPEAT THAT CHANGES NOTHING DRAWN PUBLISHES NOTHING. An interaction with a
 // row already viewed on its status, and already the newest interacted with,
 // moves only its instant, which reorders no client's recency: the roster is
-// not resolved for it. The next fact of any kind renders (noteDue), which moves
-// the holds that count from the instant, and the row states the instant with
-// the next change about it or the next statement of a merge queue
-// (restateInteractions). So a reader's scroll, reported a gesture at a time, costs no
-// redraw of any surface.
+// not resolved for it. When something else counts from the instant
+// (countsFromInteraction), the next fact that asks what the clock owes
+// (clockOwes) renders and moves it. The row itself states the instant with the
+// next change about it (owesRowOf) or the next statement of a merge queue
+// (restateInteractions). So a reader's scroll, reported a gesture at a time,
+// costs no redraw of any surface.
 func (r *resolver) SetInteracted(ws ids.WorkspaceID, at time.Time) {
 	r.mutateWorkspaceIf(ws, "daemon.sidebar.set_interacted",
 		logsite.Msg("the roster took the user's interaction with the workspace"),
@@ -1336,7 +1340,9 @@ func (r *resolver) SetInteracted(ws ids.WorkspaceID, at time.Time) {
 			was := s.viewedArm
 			newest := r.newestInteracted(ws, s)
 			if !s.interacted(at) {
-				r.noteDue(r.now())
+				if r.countsFromInteraction(ws) {
+					r.noteDue(r.now())
+				}
 				if !s.lastArmSeen {
 					log.Info("daemon.sidebar.interaction_before_arm",
 						"the user interacted before the roster drew the row any status, so nothing is viewed yet", nil)

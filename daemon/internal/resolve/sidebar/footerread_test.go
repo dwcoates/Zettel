@@ -8,7 +8,9 @@ import (
 	frontendv1 "zettel/proto/frontend/v1"
 
 	"zettel/daemon/internal/dlog"
+	"zettel/daemon/internal/health"
 	"zettel/daemon/internal/ids"
+	"zettel/daemon/internal/resolve/ladder"
 	"zettel/daemon/internal/resolve/sidebar"
 	"zettel/daemon/internal/wsm"
 	"zettel/logging/clock/clocktest"
@@ -245,6 +247,121 @@ func TestAFactThatMovesNothingRendersOnceTheClockMovedSomething(t *testing.T) {
 			}
 			if got := tt.drawn(t, r); got != tt.after {
 				t.Fatalf("after the clock moved it the roster draws %q, want %q", got, tt.after)
+			}
+		})
+	}
+}
+
+// TestADaemonScopedFootersMoveIsDrawnOnEveryRowItMoved tells the roster the
+// footer's edge for every workspace at once, and counts the arms the one
+// render it costs derives again.
+func TestADaemonScopedFootersMoveIsDrawnOnEveryRowItMoved(t *testing.T) {
+	tests := []struct {
+		name          string
+		moved         []ids.WorkspaceID
+		renders, arms int
+	}{
+		{name: "no row's footer moved", renders: 0, arms: 0},
+		{name: "one row's footer moved", moved: []ids.WorkspaceID{"w2"}, renders: 1, arms: 1},
+		{name: "two rows' footers moved", moved: []ids.WorkspaceID{theWS, "w2"}, renders: 1, arms: 2},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange
+			r, foot := scriptedRoster(t, clocktest.NewManual(epoch), registry(workspace(string(theWS), "one"), workspace("w2", "two"), workspace("w3", "three")))
+			for _, ws := range tt.moved {
+				foot.state(ws, footerReading{status: readingStatus()})
+			}
+			mark := len(r.surfaces.Records())
+
+			// Act
+			r.FooterStatusChanged("")
+			r.Settle()
+
+			// Assert
+			if got := costSince(t, r.surfaces.Records(), mark); got.renders != tt.renders || got.armsDerived != tt.arms {
+				t.Fatalf("the edge rendered %d rosters deriving %d arms, want %d and %d", got.renders, got.armsDerived, tt.renders, tt.arms)
+			}
+		})
+	}
+}
+
+func TestADaemonFaultReachesAWorkspaceTheFooterHasPublishedNothingFor(t *testing.T) {
+	// Arrange: the roster holds the workspace, and nothing has bound it to the
+	// footer or told the footer a fact of it.
+	pair, ok := newResolverOn(t, dlog.NewTestSurfaces()).(*fanned)
+	if !ok {
+		t.Fatal("newResolverOn answered no fanned pair")
+	}
+	pair.Resolver.SetRegistry(registry(workspace(string(theWS), "one")))
+	before := statusName(onlyRow(t, pair))
+	fault := footerFault(t, "fault-1", health.KindWsmReadOnly, true)
+
+	// Act
+	pair.footer.OpenFault("", fault)
+	open := statusName(onlyRow(t, pair))
+	pair.footer.CloseFault("", fault.ID)
+	closed := statusName(onlyRow(t, pair))
+
+	// Assert
+	if open != "daemon_impaired" || closed != before {
+		t.Fatalf("the row draws %q while the fault stands and %q after it, want daemon_impaired and %q", open, closed, before)
+	}
+}
+
+// TestARowHeldOnTheIncumbentsArmTakesItsFootersMoveOnce holds a row this
+// joining daemon has not adopted to one render per move of its own footer,
+// though it draws none of it.
+func TestARowHeldOnTheIncumbentsArmTakesItsFootersMoveOnce(t *testing.T) {
+	// Arrange
+	r, foot := scriptedRoster(t, clocktest.NewManual(epoch), registry(workspace(string(theWS), "one")))
+	r.SetIncumbentArms(map[ids.WorkspaceID]ladder.RowArms{theWS: {Status: "thinking"}})
+	foot.state(theWS, footerReading{status: testingStatus()})
+	r.FooterStatusChanged(theWS)
+	r.Settle()
+	mark := len(r.surfaces.Records())
+
+	// Act
+	r.FooterStatusChanged(theWS)
+	r.Settle()
+
+	// Assert
+	if got := costSince(t, r.surfaces.Records(), mark).renders; got != 0 {
+		t.Fatalf("the footer publishing what stood rendered %d rosters, want none", got)
+	}
+	if got := statusName(onlyRow(t, r)); got != "thinking" {
+		t.Fatalf("the row draws %q, want the incumbent's thinking", got)
+	}
+}
+
+// TestAnInteractionLeavesARenderOwedOnlyWhenSomethingCountsFromIt walks whose
+// moved instant the next fact renders for, told a fact that moves nothing.
+func TestAnInteractionLeavesARenderOwedOnlyWhenSomethingCountsFromIt(t *testing.T) {
+	tests := []struct {
+		name                string
+		selected, interacts ids.WorkspaceID
+		renders             int
+	}{
+		{name: "the selected workspace, whose shim and page the selection holds", selected: "w-a", interacts: "w-a", renders: 0},
+		{name: "a workspace that is not selected", selected: "w-b", interacts: "w-a", renders: 1},
+		{name: "the selected thread, whose recency every roster states", selected: "t-1", interacts: "t-1", renders: 1},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange
+			r, _ := scriptedRoster(t, clocktest.NewManual(epoch), registry(workspace("w-a", "a"), workspace("w-b", "b"), thread("t-1", "why", nil)))
+			r.SetSelected(tt.selected)
+			r.SetInteracted(tt.interacts, epoch.Add(time.Minute))
+			r.SetInteracted(tt.interacts, epoch.Add(2*time.Minute))
+			mark := len(r.surfaces.Records())
+
+			// Act
+			r.FooterStatusChanged("w-b")
+			r.Settle()
+
+			// Assert
+			if got := costSince(t, r.surfaces.Records(), mark).renders; got != tt.renders {
+				t.Fatalf("the fact rendered %d rosters, want %d", got, tt.renders)
 			}
 		})
 	}

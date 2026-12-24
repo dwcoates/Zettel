@@ -640,7 +640,8 @@ type rosterState struct {
 	restamped map[ids.WorkspaceID]struct{}
 	restate   bool
 	// dueAt is the earliest instant something the last render drew moves with
-	// the clock alone, zero for none (noteDue), and heldThrough the instant of
+	// the clock alone, or the instant an interaction since moved something no
+	// render has drawn, zero for none (noteDue), and heldThrough the instant of
 	// the last fact since that render that rendered nothing, zero for none
 	// (clockOwes).
 	dueAt, heldThrough time.Time

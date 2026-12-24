@@ -309,7 +309,8 @@ type Resolver interface {
 	// measured is drawn pending.
 	SetRepoDivergence(repo ids.RepoID, measure repodivergence.Measure)
 	// FooterStatusChanged redraws the roster when the footer's move changed
-	// what the workspace's row draws of it (footerread.go).
+	// what the workspace's row draws of it (footerread.go), or any row's for
+	// the empty id, a daemon-scoped fault's.
 	FooterStatusChanged(ws ids.WorkspaceID)
 	// SetIncumbentArms installs, WHOLE, the arms the INCUMBENT's own
 	// roster draws (its status, and a queue member's session status) for each workspace this JOINING daemon has not adopted

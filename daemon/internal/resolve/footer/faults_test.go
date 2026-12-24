@@ -483,3 +483,57 @@ func TestARedialingLinkOutranksAStandingVendorFault(t *testing.T) {
 		t.Fatalf("substatus = %q, want severed", got)
 	}
 }
+
+// TestADaemonScopedFaultTellsTheStatusEdgeForEveryWorkspace pins the edge that
+// reaches a workspace the footer has published nothing for: its status answers
+// the daemon's faults, and it has no publication to tell its move.
+func TestADaemonScopedFaultTellsTheStatusEdgeForEveryWorkspace(t *testing.T) {
+	tests := []struct {
+		name string
+		act  func(t *testing.T, h *harness)
+		want int
+	}{
+		{name: "a daemon-scoped fault opens", want: 1, act: func(t *testing.T, h *harness) {
+			h.r.OpenFault("", faultOf(t, "fault-1", health.KindWsmReadOnly, true))
+		}},
+		{name: "a daemon-scoped fault closes", want: 1, act: func(_ *testing.T, h *harness) { h.r.CloseFault("", "fault-1") }},
+		{name: "one workspace's fault opens", want: 0, act: func(t *testing.T, h *harness) {
+			h.r.OpenFault(testWS, faultOf(t, "fault-1", health.KindShimDied, false))
+		}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange
+			h, edges := newEdgeHarness(t)
+
+			// Act
+			tt.act(t, h)
+
+			// Assert
+			edges.mu.Lock()
+			defer edges.mu.Unlock()
+			got := 0
+			for _, ws := range edges.told {
+				if ws == "" {
+					got++
+				}
+			}
+			if got != tt.want {
+				t.Fatalf("the edge was told for every workspace %d times (%v), want %d", got, edges.told, tt.want)
+			}
+		})
+	}
+}
+
+func TestADaemonScopedFaultWithNoStatusSinkIsStillTaken(t *testing.T) {
+	// Arrange
+	h := newHarness(t)
+
+	// Act
+	h.r.OpenFault("", faultOf(t, "fault-1", health.KindWsmReadOnly, true))
+
+	// Assert
+	if got := statusName(h.r.Status(testWS)); got != "zettel_fault" {
+		t.Fatalf("Status = %q, want the daemon fault's zettel_fault", got)
+	}
+}

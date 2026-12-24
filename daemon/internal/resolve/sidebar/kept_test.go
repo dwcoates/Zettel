@@ -481,8 +481,9 @@ func TestOneQueueChangeRendersOneRosterHoweverManyMergesWait(t *testing.T) {
 // TestWhatAChangeAllocatesOnABusyMachine bounds the bytes one change of each
 // kind allocates. Before a render cost what changed (2026-12-24, this test's
 // own reading), one queue change allocated 1.29 GB in 73 renders and one
-// status change 17.6 MB; after, 6.2 MB and 2.2 MB in one render each. Each
-// bound is under three times the reading after it.
+// status change 17.6 MB; after, a profile of the same changes read 6.2 MB and
+// 2.2 MB in one render each. Each bound is under three times that profile's
+// reading.
 func TestWhatAChangeAllocatesOnABusyMachine(t *testing.T) {
 	const changes = 6
 	working := &frontendv1.FooterStatus{Status: &frontendv1.FooterStatus_Working{Working: &frontendv1.FooterStatusWorking{}}}

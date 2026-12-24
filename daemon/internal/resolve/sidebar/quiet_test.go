@@ -328,3 +328,30 @@ func TestAMergeQueueRestatedWhileQuietDerivesNothing(t *testing.T) {
 		t.Fatalf("restating the queues while quiet rendered %d times, want none", got)
 	}
 }
+
+// TestARosterPublishedWhileQuietStatesTheInstantsADeclinedStatementOwed moves
+// an interaction's instant after a queue stated what stood, both with the lid
+// closed, and then publishes a roster for another workspace's departure.
+func TestARosterPublishedWhileQuietStatesTheInstantsADeclinedStatementOwed(t *testing.T) {
+	// Arrange
+	gate, moved := openLid(), epoch.Add(2*time.Minute)
+	r, foot := scriptedRoster(t, clocktest.NewManual(epoch), registry(workspace(string(theWS), "one"), workspace("w2", "two")), sidebar.WithQuiet(gate))
+	r.SetInteracted(theWS, epoch.Add(time.Minute))
+	gate.Set(true)
+	r.SetMergeQueue(theRepo, sidebar.MergeQueue{})
+	r.SetInteracted(theWS, moved)
+	before := latestPush(t, r).GetRevision()
+	foot.state("w2", footerReading{status: testingStatus()})
+
+	// Act
+	r.FooterStatusChanged("w2")
+
+	// Assert
+	push := latestPush(t, r)
+	if push.GetRevision() == before {
+		t.Fatal("the departure published no roster while the lid was closed")
+	}
+	if got := rowOf(t, push, theWS).GetLastInteracted().GetAtMs(); got != moved.UnixMilli() {
+		t.Fatalf("the row states the interaction at %d, want %d", got, moved.UnixMilli())
+	}
+}
