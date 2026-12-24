@@ -3610,6 +3610,7 @@ export function createEngine(deps: EngineDeps): SessionEngine {
       const output = deps.fold.concludeAbsorbedTurn(context, `absorbed-${turn.id.value}`);
       if (output.entries.length > 0) deps.persistence.write([...output.entries]);
     }
+    vendorErrorRetry.turnAbsorbed(turn.id.value);
     await closeTurn(turn);
   }
 

@@ -1166,6 +1166,25 @@ describe("another turn the vendor answers", () => {
   });
 });
 
+describe("a turn the vendor merged into another", () => {
+  it.each([
+    { name: "its own retry", answered: false, turnId: "retry-1", stands: false },
+    { name: "an answered turn", answered: true, turnId: "vendor-turn", stands: true },
+  ])("leaves the chain standing: $stands for $name", async ({ answered, turnId, stands }) => {
+    // Arrange
+    const h = harness();
+    await failedTurnEnds(h, "turn-1");
+    if (answered) h.retry.answered("vendor-turn");
+    else await fire(h);
+
+    // Act
+    h.retry.turnAbsorbed(turnId);
+
+    // Assert
+    expect(h.retry.standing()).toBe(stands);
+  });
+});
+
 describe("a stopped turn the shim concludes itself", () => {
   it.each([
     { name: "its own retry", answered: false, turnId: "retry-1", stands: false },

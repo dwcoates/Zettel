@@ -17523,6 +17523,38 @@ describe("a background agent a network outage cut off", () => {
     expect([delay, delivered.filter(isVendorErrorRetryPrompt).length]).toEqual([VENDOR_ERROR_RETRY_BUSY_MS, 1]);
   });
 
+  it("ends the retry chain when the vendor merges the retry into the stopped resume it still ran", async () => {
+    // Arrange: the resume is stopped unanswered, and the retry sent after it.
+    const h = await resumedWhileRetryOwed([]);
+    const resumeSend = h.minted.at(-1) ?? "";
+    const resumeTurn = h.persistence.buffered.filter((entry) => entry.item.kind === "prompt").at(-1)?.turn?.value ?? "";
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    onTestFinished(() => {
+      vi.useRealTimers();
+    });
+    await h.engine.killTurn(
+      create(shimv1.KillTurnRequestSchema, { turn: create(conversationv1.TurnIdSchema, { value: resumeTurn }) }),
+    );
+    vi.advanceTimersByTime(200);
+    h.retryScheduler.fireTimeout();
+    await drainTurns();
+    const retrySend = h.minted.at(-1) ?? "";
+    const before = logSinkMark();
+
+    // Act
+    await h.engine.onSdkMessage({
+      ...assistantMessage("merged-reply"),
+      user_message_uuid: resumeSend,
+      user_message_uuids: [resumeSend, retrySend],
+    } as never);
+
+    // Assert
+    const ended = logRecordsSince(before).filter(
+      (record) => record.message === "the vendor merged the retry into another turn; the retry chain ends",
+    );
+    expect([retrySend === resumeSend, ended.length]).toEqual([false, 1]);
+  });
+
   it("is not delivered while the API is unreachable", async () => {
     // Arrange
     const delivered: string[] = [];

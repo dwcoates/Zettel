@@ -470,6 +470,17 @@ export class VendorErrorRetry {
     this.end(chain, LOGGER.message("the shim concluded the chain's stopped turn itself; the retry chain ends"), { turn_id: turnId });
   }
 
+  /**
+   * The vendor merged TURN_ID into another send's turn, so no terminal of its
+   * own reaches {@link turnEnded}. A retry merged so was taken in by that
+   * turn, and its chain ends; any other turn leaves the chain as it stands.
+   */
+  turnAbsorbed(turnId: string): void {
+    const chain = this.chain;
+    if (chain?.awaiting !== turnId) return;
+    this.end(chain, LOGGER.message("the vendor merged the retry into another turn; the retry chain ends"), { turn_id: turnId });
+  }
+
   /** Stand down: cancel the timer and abandon the chain. */
   stop(reason: string): void {
     if (this.stopped) return;
