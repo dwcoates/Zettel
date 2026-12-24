@@ -200,8 +200,9 @@ forever."
 ;; A fake syntax tree: a node is (TYPE START END CHILDREN...).
 
 (defun zettel-workspace-test-prompt-entries--search (node pred)
-  "The first descendant of fake NODE, NODE included, satisfying PRED."
-  (if (funcall pred node)
+  "The first descendant of fake NODE, NODE included, whose type matches PRED.
+PRED is a regexp, as `treesit-search-subtree' takes one."
+  (if (string-match-p pred (car node))
       node
     (cl-some (lambda (child) (zettel-workspace-test-prompt-entries--search child pred))
              (nthcdr 3 node))))

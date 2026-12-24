@@ -316,9 +316,12 @@ marking, reporting and opening a line beside an entry all go through it."
                                 (treesit-query-compile zettel-workspace-prompt-entries--language
                                                        '((heading) @heading))))))
       (let* ((heading (cdr capture))
-             (marker (treesit-search-subtree heading (lambda (n) (equal (treesit-node-type n) "marker")) nil nil 1))
-             (label (treesit-search-subtree heading (lambda (n) (equal (treesit-node-type n) "label")) nil nil 1))
-             (separator (treesit-search-subtree heading (lambda (n) (equal (treesit-node-type n) "separator")) nil nil 1)))
+             ;; A node's type is matched by a regexp, which makes no node object
+             ;; of the ones it passes: a function made one of each, and twenty
+             ;; entries cost 20 KB a key to read against 5 (2026-12-24).
+             (marker (treesit-search-subtree heading "\\`marker\\'" nil nil 1))
+             (label (treesit-search-subtree heading "\\`label\\'" nil nil 1))
+             (separator (treesit-search-subtree heading "\\`separator\\'" nil nil 1)))
         (when (and label (null marker))
           (push (list (string-trim (buffer-substring-no-properties (treesit-node-start label) (treesit-node-end label)))
                       (treesit-node-start label)
