@@ -149,8 +149,8 @@
   (let ((site (zettel-workspace-test-log-site--site
                '(zettel-workspace--info nil "n={n} ws={ws} sym={sym}" :n n :ws w :sym s))))
     ;; Act / Assert
-    (should (equal (zettel-workspace-log-site-context-pairs site '(3 "a" foo))
-                   '(("n" . 3) ("ws" . "a") ("sym" . "foo"))))))
+    (should (equal (json-serialize (zettel-workspace-log-site-context site '(3 "a" foo)))
+                   "{\"n\":3,\"ws\":\"a\",\"sym\":\"foo\"}"))))
 
 (ert-deftest zettel-workspace-test-log-site-context-holds-a-prin1-value-printed ()
   "A prin1 value's context field is its printed text, as the message shows it."
@@ -158,7 +158,114 @@
   (let ((site (zettel-workspace-test-log-site--site
                '(zettel-workspace--info nil "n={n}" :n (prin1-to-string n)))))
     ;; Act / Assert
-    (should (equal (zettel-workspace-log-site-context-pairs site '("3")) '(("n" . "\"3\""))))))
+    (should (equal (gethash "n" (zettel-workspace-log-site-context site '("3"))) "\"3\""))))
+
+(ert-deftest zettel-workspace-test-log-site-a-list-is-printed-once ()
+  "A value made of others is rendered once, and shown so wherever it is asked."
+  ;; Arrange
+  (let* ((site (zettel-workspace-test-log-site--site
+                '(zettel-workspace--info nil "{a} {b} {n} {s}" :a a :b (prin1-to-string b) :n n :s s)))
+         (values (list '(x "y") '(x "y") 3 "s"))
+         ;; Act
+         (rendered (zettel-workspace-log-site-render-values site values)))
+    ;; Assert: the call's own list is left alone, and both spellings are the same.
+    (should (equal values (list '(x "y") '(x "y") 3 "s")))
+    (should (equal (mapcar #'zettel-workspace-log-site-rendered-text rendered)
+                   '("(x y)" "(x \"y\")" nil nil)))
+    (should (equal (zettel-workspace-log-site-render site rendered)
+                   (zettel-workspace-log-site-render site values)))
+    (should (equal (json-serialize (zettel-workspace-log-site-context site rendered))
+                   (json-serialize (zettel-workspace-log-site-context site values))))))
+
+(ert-deftest zettel-workspace-test-log-site-plain-values-are-rendered-later ()
+  "Values of numbers, symbols and strings alone are answered as they are."
+  ;; Arrange
+  (let ((site (zettel-workspace-test-log-site--site
+               '(zettel-workspace--info nil "{a} {b} {c}" :a a :b b :c c)))
+        (values (list 1 'x (propertize "s" 'face 'bold))))
+    ;; Act / Assert
+    (should (eq values (zettel-workspace-log-site-render-values site values)))))
+
+;;;; ---- A field that only measures ----
+
+(ert-deftest zettel-workspace-test-log-site-measuring-is-part-of-the-site ()
+  "A value declared as measuring only is passed bare, and its site flags it."
+  ;; Act
+  (let* ((expansion (zettel-workspace-test-log-site--expanding
+                      (macroexpand '(zettel-workspace--info nil "read {path} in {ms}" :path p
+                                                      :ms (zettel-workspace-log-measuring (f x))))))
+         (site (cadr (nth 2 expansion))))
+    ;; Assert
+    (should (equal (nthcdr 3 expansion) '(p (f x))))
+    (should (zettel-workspace-log-site-p site))
+    (should (equal (zettel-workspace-log-site-measuring site) [nil t]))))
+
+(ert-deftest zettel-workspace-test-log-site-a-site-that-measures-nothing-says-so ()
+  "A call that declares no field has a site of the shape it always had."
+  ;; Act
+  (let ((site (zettel-workspace-test-log-site--site '(zettel-workspace--info nil "ws={ws}" :ws w))))
+    ;; Assert
+    (should (= 7 (length site)))
+    (should-not (zettel-workspace-log-site-measuring site))))
+
+(ert-deftest zettel-workspace-test-log-site-declaring-a-measure-keeps-the-key ()
+  "Declaring a field as measuring only does not detach a site from its history."
+  ;; Act / Assert
+  (should (equal (zettel-workspace-log-site-key-of
+                  (zettel-workspace-test-log-site--site
+                   '(zettel-workspace--info nil "took {ms}" :ms (zettel-workspace-log-measuring n))))
+                 (zettel-workspace-log-site-key-of
+                  (zettel-workspace-test-log-site--site
+                   '(zettel-workspace--info nil "took {ms}" :ms n))))))
+
+(ert-deftest zettel-workspace-test-log-site-refuses-a-measure-that-cannot-be-one ()
+  "A declaration of no one form, or of one plainly no number, fails at expansion."
+  (dolist (value '((zettel-workspace-log-measuring) (zettel-workspace-log-measuring a b)
+                   (zettel-workspace-log-measuring "9 ms") (zettel-workspace-log-measuring nil)
+                   (zettel-workspace-log-measuring [1]) (zettel-workspace-log-measuring :n)
+                   (zettel-workspace-log-measuring 'n)
+                   (zettel-workspace-log-measuring (prin1-to-string n))
+                   (zettel-workspace-log-measuring (format "%d" n))))
+    (ert-info ((format "%S" value))
+      (zettel-workspace-test-log-site--expanding
+        (should-error (macroexpand `(zettel-workspace--info nil "took {ms}" :ms ,value)))))))
+
+(ert-deftest zettel-workspace-test-log-site-refuses-a-measure-in-the-operation ()
+  "A field its record's operation is spelled from says what happened."
+  (zettel-workspace-test-log-site--expanding
+    (should-error (macroexpand '(zettel-workspace--info nil "elisp.{n}-done ws={ws}"
+                                                  :n (zettel-workspace-log-measuring n) :ws w)))
+    (should (macroexpand '(zettel-workspace--info nil "elisp.done n={n}"
+                                            :n (zettel-workspace-log-measuring n))))))
+
+(ert-deftest zettel-workspace-test-log-site-refuses-a-measure-outside-a-log-call ()
+  "The declaration means nothing anywhere but as a log call's value."
+  (should-error (macroexpand '(zettel-workspace-log-measuring n))))
+
+(ert-deftest zettel-workspace-test-log-site-checks-a-measure-is-a-number ()
+  "A field that only measures and holds no number names its site and itself."
+  ;; Arrange
+  (let ((site (zettel-workspace-test-log-site--site
+               '(zettel-workspace--info nil "ws={ws} took {ms}" :ws w :ms (zettel-workspace-log-measuring n)))))
+    ;; Act / Assert
+    (zettel-workspace-log-site-check-measures site '("a" 3))
+    (zettel-workspace-log-site-check-measures site '("a" 0.5))
+    (let ((failure (should-error (zettel-workspace-log-site-check-measures site '("a" "3")))))
+      (should (string-match-p "the field ms is declared as measuring only" (error-message-string failure))))))
+
+(ert-deftest zettel-workspace-test-log-site-a-range-is-shown-by-its-ends ()
+  "A range is `least..greatest' in the message and an object in the context."
+  ;; Arrange
+  (let ((site (zettel-workspace-test-log-site--site
+               '(zettel-workspace--info nil "took {ms}" :ms (zettel-workspace-log-measuring n)))))
+    (pcase-dolist (`(,least ,greatest ,message ,context)
+                   '((7 12 "took 7..12" "{\"ms\":{\"least\":7,\"greatest\":12}}")
+                     (4 4 "took 4" "{\"ms\":{\"least\":4,\"greatest\":4}}")
+                     (0.5 2 "took 0.5..2" "{\"ms\":{\"least\":0.5,\"greatest\":2}}")))
+      (let ((values (list (zettel-workspace-log-site-range least greatest))))
+        ;; Act / Assert
+        (should (equal (zettel-workspace-log-site-render site values) message))
+        (should (equal (json-serialize (zettel-workspace-log-site-context site values)) context))))))
 
 ;;;; ---- Refused at macroexpansion ----
 

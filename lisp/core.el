@@ -1941,8 +1941,8 @@ preserved as `unroutable_workspace' for the same reason `pseudo_workspace'
 is: the line must still say which workspace it is about."
   (let* ((site-p (zettel-workspace-log-site-p site))
          (message (zettel-workspace--log-site-message site values tag))
-         (context (apply #'zettel-workspace--json-object
-                         (and site-p (zettel-workspace-log-site-context-pairs site values))))
+         (context (if site-p (zettel-workspace-log-site-context site values)
+                    (zettel-workspace--json-object)))
          (record (zettel-workspace--json-object
                   (cons "timestamp" (zettel-workspace--log-rfc3339-timestamp))
                   (cons "runtime" "emacs")
