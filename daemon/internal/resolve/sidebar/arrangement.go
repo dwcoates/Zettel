@@ -90,14 +90,19 @@ func walkBuckets(unsectioned []wsm.Workspace, subs []wsm.Subsection, bySubsectio
 	var out []bucket
 	for _, entry := range wsm.Walk(tops, func(ws wsm.Workspace) int64 { return ws.Place }, subs) {
 		if entry.Subsection != nil {
-			out = append(out, bucket{subsection: entry.Subsection, workspaces: sortWorkspaces(bySubsection[entry.Subsection.ID])})
+			out = append(out, bucket{subsection: entry.Subsection, workspaces: bySubsection[entry.Subsection.ID]})
 			continue
 		}
 		if len(out) == 0 || out[len(out)-1].subsection != nil {
 			out = append(out, bucket{})
 		}
 		last := &out[len(out)-1]
-		last.workspaces = sortWorkspaces(append(last.workspaces, family[entry.Root.ID]...))
+		last.workspaces = append(last.workspaces, family[entry.Root.ID]...)
+	}
+	// EACH RUN IS SORTED ONCE, whole: sorted again at each family that joins
+	// it, a run of N families copied and sorted its workspaces N times over.
+	for i := range out {
+		out[i].workspaces = sortWorkspaces(out[i].workspaces)
 	}
 	return out
 }
