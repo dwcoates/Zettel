@@ -429,6 +429,9 @@ chosen below leaves 2 to 3 points more than deflate, about 0.03 GB.
   frame would fail every page holding one, and a deploy can be rolled back by one
   build. The writer lands after the build with the reader is the one a rollback
   returns to.
+- **The writer uses the encoder's `EncodeAll`.** The reader holds the stated length
+  to the size the compressed bytes claim before it allocates, and the encoder's
+  streaming form claims none, so the reader refuses what that form writes.
 - **New rows are compressed as they are written**, outside the write slot, since the
   frame is built before the slot is taken. A row that is replaced within seconds is
   not worth it; once fragments are no longer stored there are few of those.

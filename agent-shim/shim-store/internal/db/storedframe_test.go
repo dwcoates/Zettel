@@ -89,6 +89,33 @@ func TestAStoredFrameIsReadInEitherForm(t *testing.T) {
 	}
 }
 
+// The zstd header changes its form with the size of what it holds: whether and
+// in how many bytes it states that size, and whether it has a window.
+func TestACompressedFrameIsReadAtEverySizeWhereItsHeaderChanges(t *testing.T) {
+	for _, size := range []int{255, 256, 257, 1024, 1025, 65_791, 65_792, 200 << 10, 9 << 20} {
+		t.Run(fmt.Sprint(size, " bytes"), func(t *testing.T) {
+			// Arrange: the id fills the entry to exactly SIZE bytes.
+			entry := &storev1.StoreEntry{WriteId: strings.Repeat("w", size)}
+			entry.WriteId = entry.WriteId[:size-(proto.Size(entry)-size)]
+			plain := marshaled(t, entry)
+			if len(plain) != size {
+				t.Fatalf("the plain frame is %d bytes, want %d", len(plain), size)
+			}
+
+			// Act
+			read, err := readStoredFrame(compressFrame(t, plain))
+
+			// Assert
+			if err != nil {
+				t.Fatalf("readStoredFrame: %v", err)
+			}
+			if !proto.Equal(read, entry) {
+				t.Fatal("the frame read back differs from the one stored")
+			}
+		})
+	}
+}
+
 func TestADamagedCompressedFrameIsRefused(t *testing.T) {
 	plain := marshaled(t, settledProse(4<<10))
 	whole := compressFrame(t, plain)
@@ -99,7 +126,9 @@ func TestADamagedCompressedFrameIsRefused(t *testing.T) {
 	if err != nil {
 		t.Fatalf("AppendTo: %v", err)
 	}
-	secondClaimsMore, err := (&zstd.Header{SingleSegment: true, HasFCS: true, FrameContentSize: 900_000_000}).AppendTo(slices.Clone(whole))
+	// Below the decoder's own limit on a window, so that only the stated length
+	// stands in its way.
+	secondClaimsMore, err := (&zstd.Header{SingleSegment: true, HasFCS: true, FrameContentSize: 500_000_000}).AppendTo(slices.Clone(whole))
 	if err != nil {
 		t.Fatalf("AppendTo: %v", err)
 	}

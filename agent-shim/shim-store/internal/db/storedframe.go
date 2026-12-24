@@ -39,13 +39,11 @@ const compressedFrameLead = 0x00
 // only a damaged length is above it.
 const maxPlainFrameBytes = 1_000_000_000
 
-// The zstd encoder may leave its content's size out of a frame shorter than
-// unstatedSizeBelow, and states it in every longer one.
+// The encoder's EncodeAll may leave its content's size out of a frame shorter
+// than unstatedSizeBelow, and states it in every longer one. ITS STREAMING FORM
+// NEVER STATES IT, so whatever writes compressed frames must use EncodeAll, or
+// this reader refuses them.
 const unstatedSizeBelow = 256
-
-// decoderSpare is how much room past the end of its output the decoder wants
-// before it copies in its faster way.
-const decoderSpare = 16
 
 var (
 	errFrameLengthDamaged   = errors.New("the compressed frame's stated length cannot be read")
@@ -89,9 +87,10 @@ func plainFrame(stored []byte) ([]byte, error) {
 		return nil, errFrameLengthDamaged
 	}
 	compressed := stored[1+n:]
-	// THE STATED LENGTH IS WHAT IS ALLOCATED, and the decoder writes no further
-	// (WithDecodeAllCapLimit). So a damaged length must not reach the allocation:
-	// the compressed bytes' own claim has to agree with it first.
+	// THE STATED LENGTH IS WHAT IS ALLOCATED, and the decoder stops at the block,
+	// of 128 KB at most, that would pass it (WithDecodeAllCapLimit). So a damaged
+	// length must not reach the allocation: the compressed bytes' own claim has to
+	// agree with it first.
 	var header zstd.Header
 	if err := header.Decode(compressed); err != nil {
 		return nil, fmt.Errorf("reading the compressed frame's header: %w", err)
@@ -102,7 +101,7 @@ func plainFrame(stored []byte) ([]byte, error) {
 	if !header.HasFCS && length >= unstatedSizeBelow {
 		return nil, fmt.Errorf("%w: stated %d bytes, and its compressed bytes claim no size", errFrameLengthDisagrees, length)
 	}
-	plain, err := frameDecoder.DecodeAll(compressed, make([]byte, 0, length+decoderSpare))
+	plain, err := frameDecoder.DecodeAll(compressed, make([]byte, 0, length))
 	if errors.Is(err, zstd.ErrDecoderSizeExceeded) {
 		return nil, fmt.Errorf("%w: stated %d bytes, and it holds more: %w", errFrameLengthDisagrees, length, err)
 	}
