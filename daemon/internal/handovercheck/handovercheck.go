@@ -178,12 +178,13 @@ func killGroup(pid int) error {
 	})
 }
 
-// killAndAwait is killGroup over its kill and its wait. A GROUP THAT OUTLIVED
-// ITS KILLS IS WAITED FOR, not failed: its members were signalled and only
-// their exits are to come (childgroup.ErrOutlived).
+// killAndAwait is killGroup over its kill and its wait. A KILL THAT FAILED IS
+// JUDGED BY WHETHER THE GROUP GOES: childgroup.KillGroup gives up on a group
+// it signalled again and again without waiting between, whose members may all
+// be killed and only waiting for a CPU to exit on.
 func killAndAwait(pid int, kill, awaitGone func(pid int) error) error {
 	err := kill(pid)
-	if !errors.Is(err, childgroup.ErrOutlived) {
+	if err == nil || errors.Is(err, os.ErrProcessDone) {
 		return err
 	}
 	if left := awaitGone(pid); left != nil {

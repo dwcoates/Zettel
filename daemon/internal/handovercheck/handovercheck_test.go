@@ -19,7 +19,6 @@ import (
 	"time"
 
 	"zettel/daemon/internal/childproc"
-	"zettel/logging/childgroup"
 	"zettel/logging/clock/clocktest"
 )
 
@@ -401,11 +400,10 @@ func TestACancelledCheckEndsWithItsWholeProcessGroup(t *testing.T) {
 	}
 }
 
-// TestKillAndAwait covers how a group kill ends: a group that outlived its kills
-// is waited for, and only one still there after that is a failed kill.
+// TestKillAndAwait covers how a group kill ends: after a kill that failed the
+// group is waited for, and only one still there after that is left unkilled.
 func TestKillAndAwait(t *testing.T) {
-	outlived := fmt.Errorf("group 7: %w", childgroup.ErrOutlived)
-	refused := errors.New("list the group: operation not permitted")
+	outlived := errors.New("group 7 still had live members after 64 kills")
 	stuck := errors.New("await member 7: deadline exceeded")
 	tests := []struct {
 		name   string
@@ -417,8 +415,7 @@ func TestKillAndAwait(t *testing.T) {
 		{name: "the group is gone at its kill"},
 		{name: "the group had ended already", kill: os.ErrProcessDone, want: []error{os.ErrProcessDone}},
 		{name: "the group's exits come after its kills", kill: outlived, awaits: 1},
-		{name: "the group never goes", kill: outlived, await: stuck, awaits: 1, want: []error{childgroup.ErrOutlived, stuck}},
-		{name: "the group cannot be killed", kill: refused, want: []error{refused}},
+		{name: "the group never goes", kill: outlived, await: stuck, awaits: 1, want: []error{outlived, stuck}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

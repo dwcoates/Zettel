@@ -4,7 +4,6 @@
 package childgroup
 
 import (
-	"errors"
 	"fmt"
 	"os"
 	"strings"
@@ -57,16 +56,9 @@ func ScrubRepositorySelectors(env []string) []string {
 	return out
 }
 
-// ErrOutlived is a group whose members were all SIGKILLed, pass after pass, and
-// that still held a live one after the last (maxKillPasses). NOTHING IS WAITED
-// FOR BETWEEN PASSES, and a killed process ends only once it is given a CPU,
-// so on a busy host this may say no more than that its exit is still to come.
-var ErrOutlived = errors.New("the group still had live members after its last kill")
-
 // KillGroup SIGKILLs every member of the process group PID leads until no
-// live member is left. It answers nil once it killed the group,
-// os.ErrProcessDone when the group held no live member to begin with, and an
-// error wrapping ErrOutlived when it gave up on one it did signal.
+// live member is left. It answers nil once it killed the group, and
+// os.ErrProcessDone when the group held no live member to begin with.
 func KillGroup(pid int) error { return killUntilEmpty(pid, syscall.Kill, killableMembers) }
 
 // maxKillPasses bounds killUntilEmpty's passes. Each pass kills every live
@@ -123,5 +115,5 @@ func killUntilEmpty(pgid int, kill func(int, syscall.Signal) error, members func
 			return err
 		}
 	}
-	return fmt.Errorf("childgroup: process group %d after %d kills: %w", pgid, maxKillPasses, ErrOutlived)
+	return fmt.Errorf("childgroup: process group %d still had live members after %d kills", pgid, maxKillPasses)
 }
