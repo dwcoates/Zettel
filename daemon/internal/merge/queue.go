@@ -1241,7 +1241,7 @@ func (o *orchestrator) queueOf(ctx context.Context, ws ids.WorkspaceID) (wsm.Rep
 	return "", refuse(ArmNoSuchQueuedMerge, ws, "no merge of this workspace is on any queue")
 }
 
-// republishQueue redraws the queue tab of every bubble on one repository's
+// redrawQueue redraws the queue tab of every bubble on one repository's
 // queue, and every WAITING merge's facts. The snapshot is replaced whole on
 // every queue change and on every step change of the merge being worked on, so
 // a waiting user always sees the current order and what the merge ahead is
@@ -1249,7 +1249,10 @@ func (o *orchestrator) queueOf(ctx context.Context, ws ids.WorkspaceID) (wsm.Rep
 //
 // A REQUESTED MERGE IS IN NOBODY'S LINE: its requesting turn has not ended, so
 // it is on no snapshot and has no facts.
-func (o *orchestrator) republishQueue(ctx context.Context, repo wsm.RepoKey) error {
+//
+// It is the work of one shared redraw; every caller asks for it through
+// republishQueue (redraws.go).
+func (o *orchestrator) redrawQueue(ctx context.Context, repo wsm.RepoKey) error {
 	noQueuedTime := logsite.Msg("a queued merge carries no queued time; the queue is not drawn")
 	o.publishRosterQueue(ctx, repo)
 	stored, err := o.deps.DB.MergeQueue(ctx, repo)
