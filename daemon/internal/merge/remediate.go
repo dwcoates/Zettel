@@ -288,11 +288,22 @@ func (o *orchestrator) stepAside(ctx context.Context, r *run, why AsideReason) (
 	// THE ENTRY LEAVES THE LINE BEFORE THE RUN LEAVES ITS CHAIN (leaveLine),
 	// under the line lock: a decision that read the line with the merge still
 	// in it never meets a chain the merge already left.
-	if err := o.leaveLine(r, func() error {
+	err := o.leaveLine(r, func() error {
+		// A RUN ITS COLD GATE CLAIMED DOES NOT STEP ASIDE (coldGateRaised,
+		// under this same lock): it goes back in line at its own place, which
+		// only an entry still admitted can.
+		if r.abandonedFor().requeues() {
+			return errMergeStopping
+		}
 		var err error
 		slot, err = o.deps.DB.StepAsideMerge(settle, r.repo, r.ws, why.aside())
 		return err
-	}); err != nil {
+	})
+	if errors.Is(err, errMergeStopping) {
+		log.Info(opRemediate, "the merge does not step aside: its workspace parked at its cold gate, which puts the merge back at its place in line", fields)
+		return true, errMergeStopping
+	}
+	if err != nil {
 		log.Error(opRemediate, "could not take the merge out of line to step aside; it repairs where it stands", withField(fields, "error", err.Error()))
 		return false, nil
 	}

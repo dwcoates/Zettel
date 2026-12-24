@@ -870,6 +870,17 @@ func (o *orchestrator) reorderFailed(log dlog.Logger, r reordering, fields dlog.
 func (o *orchestrator) dequeue(ctx context.Context, ws ids.WorkspaceID, cause AbandonCause) error {
 	const op = "daemon.merge.abandon"
 	o.mu.Lock()
+	// A MERGE OUT OF LINE ON ITS REPAIR IS NOT PUT BACK IN LINE BY ITS COLD
+	// GATE: the repairing turn it waits on passes the gate (passColdGate). It
+	// is reached here at the take-back of a raise a suspension met. Its wait was once withdrawn and its entry, which is not admitted,
+	// refused the requeue, so it stood out of line holding its repair slot
+	// with no turn running.
+	if cause.requeues() && o.isRemediatingLocked(ws) {
+		o.mu.Unlock()
+		o.log(ctx, ws).Debug(op, "the merge is out of line on its repair, whose turn passes its workspace's cold gate; it is left there", dlog.Context{
+			"workspace": string(ws), "cause": string(cause)})
+		return nil
+	}
 	r, running := o.runsByWorkspace[ws]
 	away, takenAway := o.takenAway[ws]
 	switch {
@@ -904,18 +915,6 @@ func (o *orchestrator) dequeue(ctx context.Context, ws ids.WorkspaceID, cause Ab
 		o.mu.Unlock()
 		o.log(ctx, ws).Info(op, "a suspension took the merge first; the abandonment ends it at its take-back", dlog.Context{
 			"workspace": string(ws), "cause": string(cause), "by": why.by})
-		return nil
-	}
-	// A MERGE OUT OF LINE ON ITS REPAIR IS NOT PUT BACK IN LINE BY ITS COLD
-	// GATE: the repairing turn it waits on passes the gate (passColdGate). It
-	// is reached here at a take-back, and by a raise that met the run stepping
-	// aside. Its wait was once withdrawn and its entry, which is not admitted,
-	// refused the requeue, so it stood out of line holding its repair slot
-	// with no turn running.
-	if cause.requeues() && o.isRemediatingLocked(ws) {
-		o.mu.Unlock()
-		o.log(ctx, ws).Debug(op, "the merge is out of line on its repair, whose turn passes its workspace's cold gate; it is left there", dlog.Context{
-			"workspace": string(ws), "cause": string(cause)})
 		return nil
 	}
 	// A MERGE A RESTART TOOK BACK BUT HAS NOT RESUMED is admitted, holds its

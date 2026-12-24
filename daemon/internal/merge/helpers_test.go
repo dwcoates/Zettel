@@ -4951,6 +4951,10 @@ func (h *harness) deps() Deps {
 		},
 		CompactForQueue: func(_ context.Context, ws ids.WorkspaceID, _ string) (wsm.TurnClose, error) {
 			h.mu.Lock()
+			if err := h.refusedAtGate(ws); err != nil {
+				h.mu.Unlock()
+				return wsm.CloseFailed, err
+			}
 			h.queueCompactions = append(h.queueCompactions, ws)
 			during, closed, err := h.duringQueueCompaction, h.queueCompactionClose, h.queueCompactionErr
 			h.mu.Unlock()
@@ -5057,10 +5061,24 @@ type modelSwitch struct {
 	applied bool
 }
 
+// refusedAtGate answers the refusal a session act on WS meets while WS stands
+// at its cold gate (coldGated), nil when it does not. The caller holds h.mu.
+func (h *harness) refusedAtGate(ws ids.WorkspaceID) error {
+	if !h.coldGated[ws] {
+		return nil
+	}
+	return &promptqueue.ColdGateRefusal{Detail: "the conversation is cold"}
+}
+
 // switchModel records a model switch, runs duringModelSwitch outside the
-// harness's lock, and answers modelSwitchErr.
+// harness's lock, and answers modelSwitchErr. A workspace at its cold gate
+// refuses it.
 func (h *harness) switchModel(ws ids.WorkspaceID, model string, applied bool) error {
 	h.mu.Lock()
+	if err := h.refusedAtGate(ws); err != nil {
+		h.mu.Unlock()
+		return err
+	}
 	h.modelSwitches = append(h.modelSwitches, modelSwitch{ws: ws, model: model, applied: applied})
 	during, err := h.duringModelSwitch, h.modelSwitchErr
 	h.mu.Unlock()

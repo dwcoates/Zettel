@@ -408,23 +408,34 @@ func TestAGateRaisedWhileAPauseHoldsTheMergeMarksItAtItsTakeBackOnlyWhileItStand
 }
 
 // TestAGatePassedAsItsMergeGoesBackInLineIsNotMarked pins the order of a
-// retirement and a mark: the retirement lands after the raise's handling chose
-// to put the merge back in line and before its write took the line.
+// retirement and a mark: the take-back found the gate standing, and the edge
+// worker applies its retirement before the requeue's write took the line.
 func TestAGatePassedAsItsMergeGoesBackInLineIsNotMarked(t *testing.T) {
-	// Arrange: the retirement is applied as the requeue waits for the line,
-	// the second line write of the raise, after the one that read the entry.
-	h := pendingResume(t)
-	writes := 0
+	// Arrange: the retirement is applied at the first line write after the
+	// take-back took the abandonment up.
+	h := pausedWithMerge(t, true)
+	h.mu.Lock()
+	h.compactGateAbandoned = true
+	h.mu.Unlock()
+	h.o.ColdGateRaised(theWorkspace)
+	retired := false
 	h.o.onLineWait = func(wsm.RepoKey) {
-		if writes++; writes == 2 {
+		h.o.mu.Lock()
+		_, waits := h.o.abandonsAtTakeBack[theWorkspace]
+		h.o.mu.Unlock()
+		if !waits && !retired {
+			retired = true
 			h.o.ColdGateRetired(theWorkspace)
 		}
 	}
 
 	// Act
-	h.o.ColdGateRaised(theWorkspace)
+	err := h.o.AdoptWorkspace(context.Background(), theWorkspace)
 
 	// Assert
+	if err != nil {
+		t.Fatalf("AdoptWorkspace: %v", err)
+	}
 	if entry := entryIn(t, h, theWorkspace); entry.State != wsm.MergeQueued || entry.ColdGated {
 		t.Fatalf("entry = %s, cold gated %v; want waiting and unmarked", entry.State, entry.ColdGated)
 	}
@@ -433,25 +444,41 @@ func TestAGatePassedAsItsMergeGoesBackInLineIsNotMarked(t *testing.T) {
 	}
 }
 
-func TestHidingAWorkspaceWhoseGatesRaiseWaitsForTheTakeBackTakesItsMergeOffThere(t *testing.T) {
-	// Arrange: the gate stands, its answer abandoned, while a pause holds the
-	// merge.
-	h := pausedWithMerge(t, true)
-	h.mu.Lock()
-	h.compactGateAbandoned = true
-	h.mu.Unlock()
-	h.o.ColdGateRaised(theWorkspace)
-
-	// Act
-	h.o.OnBacklogged(theWorkspace)
-	err := h.o.AdoptWorkspace(context.Background(), theWorkspace)
-
-	// Assert
-	if err != nil {
-		t.Fatalf("AdoptWorkspace: %v", err)
+func TestHidingAWorkspaceWhoseGatesRaiseWaitsForTheTakeBack(t *testing.T) {
+	tests := []struct {
+		name string
+		// passed is whether the gate was passed before the workspace was hidden.
+		passed bool
+		want   []ids.WorkspaceID
+	}{
+		{name: "takes the merge off its queue while the gate stands", want: []ids.WorkspaceID{}},
+		{name: "leaves the merge once the gate was passed", passed: true, want: []ids.WorkspaceID{theWorkspace}},
 	}
-	if got := queueOrderOf(t, h); len(got) != 0 {
-		t.Fatalf("queue = %v, want the hidden workspace's merge off it", got)
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			// Arrange: the queue's answer to the gate is abandoned, while a
+			// pause holds the merge.
+			h := pausedWithMerge(t, true)
+			h.mu.Lock()
+			h.compactGateAbandoned = true
+			h.mu.Unlock()
+			h.o.ColdGateRaised(theWorkspace)
+			if tc.passed {
+				h.o.ColdGateRetired(theWorkspace)
+			}
+
+			// Act
+			h.o.OnBacklogged(theWorkspace)
+			err := h.o.AdoptWorkspace(context.Background(), theWorkspace)
+
+			// Assert
+			if err != nil {
+				t.Fatalf("AdoptWorkspace: %v", err)
+			}
+			if got := queueOrderOf(t, h); !slices.Equal(got, tc.want) {
+				t.Fatalf("queue = %v, want %v", got, tc.want)
+			}
+		})
 	}
 }
 

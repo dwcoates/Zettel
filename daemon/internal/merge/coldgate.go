@@ -203,7 +203,7 @@ func (o *orchestrator) standsAtColdGate(ws ids.WorkspaceID) bool {
 
 // coldGateRaised keeps WS's merge at its place in line, skipped. A merge only
 // requested is in nobody's line, a merge remediating out of line waits on its
-// repairing turn and is taken back at the head when it returns, and a merge
+// repairing turn and goes back in line when it returns, and a merge
 // admitted with no run here is driven by another daemon: each is left as it
 // stands. A merge whose run is taken (running, suspended for its take-back,
 // or taken back to resume) is put back in line at its own place
@@ -232,6 +232,13 @@ func (o *orchestrator) coldGateRaised(ctx context.Context, ws ids.WorkspaceID) b
 		// A WAITING MERGE'S BACKGROUND REBASE needs no session: its entry is
 		// still waiting, and is marked where it stands.
 		background := running && r.background
+		// THE RUN IS CLAIMED UNDER THE LINE LOCK that a step aside takes the
+		// merge out of line under (stepAside): the raise either meets the
+		// merge out of line, and leaves it, or claims it first, and it does
+		// not step aside. dequeue then ends the run on this cause.
+		if running && !background && !r.suspending && r.abandonedBy == "" && entry.State == wsm.MergeAdmitted {
+			r.abandonedBy = CauseColdGate
+		}
 		o.mu.Unlock()
 		// A MERGE OUT OF LINE ON ITS REPAIR holds a pending resume too, and is
 		// left to its repairing turn, which passes the gate (passColdGate).
@@ -608,7 +615,7 @@ func (o *orchestrator) backloggedAtColdGate(ctx context.Context, ws ids.Workspac
 	o.mu.Lock()
 	atTakeBack := o.abandonsAtTakeBack[ws].requeues()
 	o.mu.Unlock()
-	if !entry.ColdGated && !atTakeBack {
+	if !entry.ColdGated && !(atTakeBack && o.standsAtColdGate(ws)) {
 		return
 	}
 	if err := o.dequeue(ctx, ws, CauseBackloggedAtColdGate); err != nil {
