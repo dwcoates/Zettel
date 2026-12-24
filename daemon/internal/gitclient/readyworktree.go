@@ -25,6 +25,7 @@ import (
 	"syscall"
 	"time"
 
+	"zettel/daemon/internal/dirpath"
 	"zettel/daemon/internal/dlog"
 )
 
@@ -329,20 +330,55 @@ func (c *client) SwitchToBranch(ctx context.Context, dir, branch string) error {
 }
 
 // WorktreeRegistered reports whether git holds a worktree at DIR, whether or not
-// its directory stands. Git names a worktree by the path its parent resolves to.
+// its directory stands, or the directory that one is in. Git and the daemon may
+// spell one path differently, so an entry of DIR's name is compared by its
+// canonical spelling.
 func (c *client) WorktreeRegistered(ctx context.Context, repoDir, dir string) (bool, error) {
-	parent, err := filepath.EvalSymlinks(filepath.Dir(dir))
-	if err != nil {
-		return false, fmt.Errorf("gitclient: resolve the directory of %s: %w", dir, err)
+	const operation = "daemon.gitclient.worktree_registered"
+	fail := func(cause error) (bool, error) {
+		c.log.Global().Error(operation, "could not tell whether git holds a worktree at a directory", dlog.Context{"dir": repoDir, "worktree_dir": dir, "cause": cause.Error()})
+		return false, cause
 	}
-	resolved := filepath.Join(parent, filepath.Base(dir))
+	want, err := dirpath.Canonical(dir)
+	if err != nil {
+		return fail(err)
+	}
 	worktrees, err := c.ListWorktrees(ctx, repoDir)
 	if err != nil {
 		return false, err
 	}
-	return slices.ContainsFunc(worktrees, func(wt Worktree) bool {
-		return wt.Dir == resolved || wt.Dir == filepath.Clean(dir)
-	}), nil
+	for _, wt := range worktrees {
+		if !strings.EqualFold(filepath.Base(wt.Dir), filepath.Base(want)) {
+			continue
+		}
+		have, err := dirpath.Canonical(wt.Dir)
+		if err != nil {
+			return fail(err)
+		}
+		if have == want {
+			return true, nil
+		}
+	}
+	return false, nil
+}
+
+// OnBranch reports whether the worktree at DIR is on BRANCH. It asks for HEAD's
+// own ref, since the short name `rev-parse --abbrev-ref` answers is another one
+// when a tag has the branch's name.
+func (c *client) OnBranch(ctx context.Context, dir, branch string) (bool, error) {
+	const operation = "daemon.gitclient.on_branch"
+	in, err := c.runRaw(ctx, operation, dir, "symbolic-ref", "--quiet", "HEAD")
+	if err != nil {
+		return false, err
+	}
+	if in.exitCode == 1 && in.stderr == "" {
+		// HEAD is detached.
+		return false, nil
+	}
+	if err := c.judge(operation, in); err != nil {
+		return false, err
+	}
+	return strings.TrimSpace(in.stdout) == "refs/heads/"+branch, nil
 }
 
 // HandOverReadyWorktree makes the moved tree at DIR a workspace's like any

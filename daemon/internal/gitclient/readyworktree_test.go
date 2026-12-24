@@ -295,6 +295,7 @@ func TestWorktreeRegisteredKnowsAMissingWorktreeByItsPath(t *testing.T) {
 		{"by git's own path", filepath.Join(real, "gone"), true},
 		{"through a link", filepath.Join(link, "gone"), true},
 		{"another directory", filepath.Join(real, "fix"), false},
+		{"in a directory that does not stand", filepath.Join(real, "absent", "gone"), false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			git, _ := newTestClient(t)
@@ -317,8 +318,41 @@ func TestWorktreeRegisteredThatCannotBeToldIsAnError(t *testing.T) {
 	if _, err := git.WorktreeRegistered(context.Background(), "/repo", filepath.Join(t.TempDir(), "fix")); err == nil {
 		t.Fatal("git's refusal was answered as an answer")
 	}
-	if _, err := git.WorktreeRegistered(context.Background(), "/repo", filepath.Join(t.TempDir(), "absent", "fix")); err == nil {
+	loop := filepath.Join(t.TempDir(), "loop")
+	if err := os.Symlink(loop, loop); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := git.WorktreeRegistered(context.Background(), "/repo", filepath.Join(loop, "fix")); err == nil {
 		t.Fatal("a directory that does not resolve was answered as an answer")
+	}
+}
+
+func TestOnBranchComparesHeadsOwnRef(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		head gitFixture
+		want bool
+		err  bool
+	}{
+		{"on it", ok("refs/heads/fix\n"), true, false},
+		{"on another", ok("refs/heads/fix-2\n"), false, false},
+		{"detached", fails(1, ""), false, false},
+		{"no repository", fails(128, "fatal: not a git repository\n"), false, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			// Arrange
+			git, _ := newTestClient(t)
+			fake := newFakeGit(t, tc.head)
+
+			// Act
+			got, err := git.OnBranch(context.Background(), "/repo", "fix")
+
+			// Assert
+			if (err != nil) != tc.err || got != tc.want {
+				t.Fatalf("OnBranch = %v, %v; want %v, an error %v", got, err, tc.want, tc.err)
+			}
+			fake.assertSubject(0, "symbolic-ref", "--quiet", "HEAD")
+		})
 	}
 }
 
@@ -737,11 +771,15 @@ func TestRemoveReadyWorktreeThatCannotDeleteTheTreeFails(t *testing.T) {
 	}
 }
 
-func TestNewWorkspaceWorktreesRequiresItsLog(t *testing.T) {
-	if git, err := NewWorkspaceWorktrees(nil, nil); err == nil || git != nil {
-		t.Fatalf("NewWorkspaceWorktrees(nil, nil) = %v, %v; want a refusal", git, err)
+func TestNewWorkspaceWorktreesRequiresItsLogAndItsMeter(t *testing.T) {
+	s := newTestSurfaces()
+	if git, err := NewWorkspaceWorktrees(nil, s); err == nil || git != nil {
+		t.Fatalf("NewWorkspaceWorktrees with no log = %v, %v; want a refusal", git, err)
 	}
-	if git, err := NewWorkspaceWorktrees(newTestSurfaces()); err != nil || git == nil {
+	if git, err := NewWorkspaceWorktrees(s, nil); err == nil || git != nil {
+		t.Fatalf("NewWorkspaceWorktrees with no meter = %v, %v; want a refusal", git, err)
+	}
+	if git, err := NewWorkspaceWorktrees(s, s); err != nil || git == nil {
 		t.Fatalf("NewWorkspaceWorktrees = %v, %v; want the leaf", git, err)
 	}
 }

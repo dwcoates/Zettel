@@ -274,40 +274,73 @@ func (p *Pool) settle(ctx context.Context, repoDir, dir string) error {
 }
 
 // Vacate removes every ready worktree of the repository at REPODIR, which the
-// registry is about to let go, and keeps the filler from making another until
-// RELEASE. The caller deletes the repository's record in between, so a filling
-// after RELEASE no longer finds it, and a daemon that dies before the delete
-// leaves the repository registered, for the next filling to keep.
+// registry is about to let go, and keeps this daemon from making another until
+// RELEASE. The caller deletes the repository's record in between; a daemon that
+// dies before the delete leaves the repository registered, for the next filling
+// to keep.
+//
+// NO TREE OUTLIVES THE RECORD, whichever daemon made it, unless that daemon is
+// killed over the delete itself. RELEASE removes what
+// another daemon's filler, which this one cannot hold back, offered before the
+// delete, and that filler removes what it offers after it (keep).
 func (p *Pool) Vacate(ctx context.Context, repoDir string) (release func(), err error) {
 	done := p.enter(repoDir)
-	defer func() {
-		if err != nil {
-			done()
-		}
-	}()
-	if _, err := os.Stat(worktreedir.Main(repoDir)); errors.Is(err, fs.ErrNotExist) {
-		// The repository is gone from the disk, and git with it.
-		return done, nil
-	}
-	home, why, err := homeOf(repoDir)
-	if err != nil {
+	if err := p.vacate(ctx, repoDir); err != nil {
+		done()
 		return nil, err
 	}
-	if why != "" {
-		return done, nil
-	}
+	return func() {
+		defer done()
+		if err := p.vacate(context.WithoutCancel(ctx), repoDir); err != nil {
+			p.deps.Log.Global().Error(opFill, "could not remove the ready worktrees made while their repository was being forgotten", dlog.WithCause(dlog.Context{"repo_dir": repoDir}, err))
+		}
+	}, nil
+}
+
+// vacate removes the repository's ready worktrees, for a caller that has
+// entered it.
+func (p *Pool) vacate(ctx context.Context, repoDir string) error {
 	ctx, cancel := context.WithTimeout(ctx, p.deps.Bound)
 	defer cancel()
 	if err := p.awaitFilling(ctx, repoKey(repoDir)); err != nil {
-		return nil, err
+		return err
+	}
+	main := worktreedir.Main(repoDir)
+	gone, err := isGone(main)
+	if err != nil {
+		return err
+	}
+	if gone {
+		// NO GIT IS LEFT TO ASK, and none of these trees works without it, so
+		// their directory goes as it stands. Only a repository whose git
+		// directory was its own kept any (homeOf).
+		home := filepath.Join(main+worktreedir.Suffix, worktreedir.ReadyDirName)
+		if err := os.RemoveAll(home); err != nil {
+			return fmt.Errorf("readyworktrees: remove the ready worktrees of a repository that is gone: %w", err)
+		}
+		return nil
+	}
+	home, why, err := homeOf(repoDir)
+	if err != nil || why != "" {
+		return err
 	}
 	if err := p.clearDead(ctx, repoDir, home); err != nil {
-		return nil, err
+		return err
 	}
-	if err := p.drain(ctx, repoDir, home, "the repository is being forgotten"); err != nil {
-		return nil, err
+	return p.drain(ctx, repoDir, home, "the repository is being forgotten")
+}
+
+// isGone reports whether the repository whose main worktree is MAIN is no longer
+// on the disk: its directory, or git's within it.
+func isGone(main string) (bool, error) {
+	switch _, err := os.Stat(filepath.Join(main, ".git")); {
+	case err == nil:
+		return false, nil
+	case errors.Is(err, fs.ErrNotExist):
+		return true, nil
+	default:
+		return false, fmt.Errorf("readyworktrees: read the repository at %s: %w", main, err)
 	}
-	return done, nil
 }
 
 // provide answers REQ's worktree: a ready one taken, or one made by MAKE.
@@ -510,9 +543,9 @@ func (p *Pool) undo(ctx context.Context, req request, tree *tree, cause error) e
 			continue
 		}
 		if req.baseRef != "" {
-			on, readErr := p.deps.Git.CurrentBranch(ctx, dir)
+			on, readErr := p.deps.Git.OnBranch(ctx, dir, req.branch)
 			err = errors.Join(err, readErr)
-			branched = branched || on == req.branch
+			branched = branched || on
 		}
 		if dir != tree.dir() {
 			err = errors.Join(err, p.deps.Git.RemoveReadyWorktree(ctx, req.repoDir, dir))

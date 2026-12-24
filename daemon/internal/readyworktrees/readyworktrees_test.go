@@ -171,6 +171,22 @@ func TestAWorktreeIsMadeTheOrdinaryWayWhenNoneCanBeTaken(t *testing.T) {
 	}
 }
 
+func TestTheFirstWorktreeOfARepositoryIsMadeTheOrdinaryWay(t *testing.T) {
+	// Arrange: nothing has made the directory its worktrees go in.
+	h := newHarness(t)
+	if err := os.Remove(h.parent); err != nil {
+		t.Fatal(err)
+	}
+
+	// Act
+	origin, err := h.create("fix")
+
+	// Assert
+	if err != nil || origin != Made || h.git.made("create") != 1 {
+		t.Fatalf("Create = %v, %v, calls %v; want the ordinary make", origin, err, h.git.calls)
+	}
+}
+
 func TestAWorktreeElsewhereIsNeverTaken(t *testing.T) {
 	// Arrange: a directory that may lie on another volume.
 	h := filled(t)
@@ -396,7 +412,7 @@ func TestASwitchKilledOnceItMadeTheBranchLeavesNoBranch(t *testing.T) {
 func TestATakeWhoseBranchCannotBeToldLeavesTheBranch(t *testing.T) {
 	// Arrange
 	h := filled(t)
-	h.git.fail["move"], h.git.fail["current-branch"] = errors.New("git exploded"), errors.New("no HEAD")
+	h.git.fail["move"], h.git.fail["on-branch"] = errors.New("git exploded"), errors.New("no HEAD")
 
 	// Act
 	_, err := h.create("fix")

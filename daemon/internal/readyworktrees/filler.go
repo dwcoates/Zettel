@@ -83,8 +83,11 @@ func (p *Pool) keepAll(ctx context.Context) {
 // newest workspace was made.
 func (p *Pool) keep(ctx context.Context, repo workspacestate.Repository, created time.Time) {
 	fields := dlog.Context{"repo": string(repo.ID), "repo_dir": repo.Dir}
-	if _, err := os.Stat(worktreedir.Main(repo.Dir)); errors.Is(err, fs.ErrNotExist) {
-		// The repository is gone from the disk, and git with it.
+	if gone, err := isGone(worktreedir.Main(repo.Dir)); err != nil {
+		p.unreadable(ctx, logsite.Msg("could not tell whether a repository stands"), fields, err)
+		return
+	} else if gone {
+		// Git went with it. Its trees go when it is let go (Vacate).
 		return
 	}
 	home, why, err := homeOf(repo.Dir)
@@ -101,6 +104,15 @@ func (p *Pool) keep(ctx context.Context, repo workspacestate.Repository, created
 		return
 	}
 	defer end()
+	// REPO WAS READ WHEN THE PASS BEGAN, and another repository's filling may
+	// have taken minutes since.
+	if held, err := p.registered(ctx, repo.ID); err != nil {
+		p.unreadable(ctx, logsite.Msg("could not tell whether a repository is still registered; no ready worktree is made in it"), fields, err)
+		return
+	} else if !held {
+		return
+	}
+	defer p.keepNoneOfTheForgotten(ctx, repo, home, fields)
 	// giveUp removes the ready worktrees of a repository that keeps none.
 	giveUp := func(why string) {
 		if err := p.drain(ctx, repo.Dir, home, why); err != nil {
@@ -200,6 +212,32 @@ func (p *Pool) used(log dlog.Logger, repoDir string) {
 	if err != nil {
 		log.Error(opMake, "could not date a repository's last use; its ready worktrees may be given up early", dlog.WithCause(dlog.Context{"repo_dir": repoDir}, err))
 	}
+}
+
+// keepNoneOfTheForgotten ends a filling: when the registry let REPO go during it,
+// another daemon's Vacate may have looked before this one's last tree was
+// offered, and nothing would lead anybody to that tree again. It outlives CTX,
+// whose end changes nothing about that.
+func (p *Pool) keepNoneOfTheForgotten(ctx context.Context, repo workspacestate.Repository, home string, fields dlog.Context) {
+	lasting, cancel := context.WithTimeout(context.WithoutCancel(ctx), p.deps.Bound)
+	defer cancel()
+	held, err := p.registered(lasting, repo.ID)
+	if err == nil && !held {
+		err = p.drain(lasting, repo.Dir, home, "the repository was forgotten")
+	}
+	if err != nil {
+		p.unreadable(ctx, logsite.Msg("could not make sure that a forgotten repository keeps no ready worktree"), fields, err)
+	}
+}
+
+// registered reports whether the registry holds the repository ID now.
+func (p *Pool) registered(ctx context.Context, id ids.RepoID) (bool, error) {
+	repos, err := p.deps.DB.ListRepositories(ctx)
+	if err != nil {
+		return false, err
+	}
+	_, held := workspacestate.RepositoryWithID(repos, id)
+	return held, nil
 }
 
 // clearDead clears every tree of HOME whose worker died: a filling or a take

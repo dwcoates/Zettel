@@ -3361,8 +3361,12 @@ and re-cut, and a lead's owed worktree. None of them calls
   repositories that had a worktree made in the last 7 days, and never while a
   worktree is being made for somebody. It is woken by a make or a take, by a
   landing (a ready tree is brought up to the new tip) and by the daemon's start.
-  There is no timer. A repository no longer in use has its trees removed, and
-  forgetting a repository removes them before its record (`Vacate`).
+  There is no timer. A repository no longer in use has its trees removed.
+- **A repository let go keeps none.** Whatever deletes a repository's record
+  calls `Vacate` first and its release after: `workspace.ForgetRepository` and
+  the boot's `retireGoneRepositories`. A repository whose trees cannot be
+  removed stays registered. One gone from the disk, or without its `.git`, has
+  its ready directory deleted without git.
 - **Bound.** A take, its undo, and the making or refreshing of one tree are each
   bounded by `workspace.DefaultWorktreeBound`, since none does more than a create.
 - **Cost.** One ready tree of this repository is 152 MB on disk, so 304 MB for a

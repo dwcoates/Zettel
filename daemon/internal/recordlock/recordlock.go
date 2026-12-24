@@ -354,6 +354,12 @@ func BlockExclusive(f *os.File, path string) (*Record, error) {
 // until CTX ends, and never creates the file. A file that was gone, or that its
 // holder removed or renamed before letting it go, answers an error wrapping
 // os.ErrNotExist: what the caller waited for is over.
+//
+// A DAEMON WAITED ON BY ITS HOLDER IS REFUSED with EDEADLK: the kernel judges a
+// deadlock by process, not by thread, and a handover's successor waits on locks
+// its elder holds. The refusal is an error like any other. So this is for a lock
+// two daemons do not contend for in a healthy handover; one they do is waited
+// for by a helper process (gitclient/fetchlock.go).
 func AwaitExisting(ctx context.Context, path string) (*Record, error) {
 	f, err := OpenExisting(path)
 	if err != nil {

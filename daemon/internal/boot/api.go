@@ -271,6 +271,10 @@ type Deps struct {
 	// op it is given, and errs only when the close could not be written.
 	// Required.
 	SettleMissingDirectory func(ctx context.Context, op string, ws workspacestate.Workspace, statErr error) (bool, error)
+	// VacateRepository removes the ready-made worktrees of the repository at
+	// repoDir, which is about to be retired, and keeps others from being made
+	// until release (readyworktrees.Pool.Vacate). Required.
+	VacateRepository func(ctx context.Context, repoDir string) (release func(), err error)
 	// RunDir is the kernel-lock directory the workspace locks are probed in.
 	RunDir string
 	// Last proves this daemon is the last of its state root. Only then does
@@ -465,6 +469,8 @@ func New(deps Deps) (Sequence, error) {
 		return nil, missing("a thread opener")
 	case deps.SettleMissingDirectory == nil:
 		return nil, missing("a missing-directory settler")
+	case deps.VacateRepository == nil:
+		return nil, missing("a repository vacater")
 	case deps.RunDir == "":
 		return nil, missing("a kernel-lock run directory")
 	case deps.Restarts == nil:

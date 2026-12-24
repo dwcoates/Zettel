@@ -35,6 +35,9 @@ import (
 // state, is KEPT and stated at WARN:
 // a live workspace under a repository that is not there is an inconsistency
 // worth seeing, and retiring it would delete what a user can still act on.
+//
+// ITS READY-MADE WORKTREES GO BEFORE ITS ROW, which is all that leads anybody to
+// them. A repository whose trees cannot be removed is kept, for the next boot.
 func (s lastBoot) retireGoneRepositories(ctx context.Context, log dlog.Logger, report *Report) error {
 	const op = "daemon.boot.retire_gone_repository"
 	repositories, err := s.deps.DB.ListRepositories(ctx)
@@ -52,9 +55,16 @@ func (s lastBoot) retireGoneRepositories(ctx context.Context, log dlog.Logger, r
 			log.Warn(op, "the repository directory could not be stat-ed; never read as gone", fields)
 			continue
 		}
+		release, err := s.deps.VacateRepository(ctx, repo.Dir)
+		if err != nil {
+			fields["vacate_error"] = err.Error()
+			log.Error(op, "the ready-made worktrees of a repository whose directory is gone could not be removed; the repository is kept", fields)
+			continue
+		}
 		// THE STORE JUDGES WHAT KEEPS THE REPOSITORY (wsm.RetireRepository):
 		// an open workspace, its own lead never counted, or live state.
 		retired, err := s.deps.DB.RetireRepository(ctx, repo.ID)
+		release()
 		if errors.Is(err, workspacestate.ErrRepositoryInUse) {
 			fields["refusal"] = err.Error()
 			log.Warn(op, "the repository directory is gone but its workspaces are still open or hold live state; the repository is kept", fields)

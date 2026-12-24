@@ -2372,6 +2372,7 @@ func buildGraph(ctx context.Context, p process) (*graph, error) {
 			FinishMovingMoves:      verbs.FinishMovingMoves,
 			OpenThreads:            verbs.OpenThreads,
 			SettleMissingDirectory: verbs.SettleMissingDirectory,
+			VacateRepository:       worktrees.Vacate,
 			Layout:                 p.Layout,
 			DB:                     p.DB,
 			Instance:               p.Instance,

@@ -192,14 +192,14 @@ func (g *fakeGit) IsClean(ctx context.Context, dir string) (bool, error) {
 	return !g.dirty[filepath.Base(dir)], nil
 }
 
-func (g *fakeGit) CurrentBranch(ctx context.Context, dir string) (string, error) {
-	if err := g.call(ctx, "current-branch", dir); err != nil {
-		return "", err
+func (g *fakeGit) OnBranch(ctx context.Context, dir, branch string) (bool, error) {
+	if err := g.call(ctx, "on-branch", dir, branch); err != nil {
+		return false, err
 	}
 	id, err := os.ReadFile(filepath.Join(dir, ".git"))
 	g.mu.Lock()
 	defer g.mu.Unlock()
-	return g.on[string(id)], err
+	return g.on[string(id)] == branch, err
 }
 
 func (g *fakeGit) DeleteBranch(ctx context.Context, repoDir, branch string) error {
@@ -222,6 +222,9 @@ func (g *fakeGit) WorktreeRegistered(_ context.Context, _, dir string) (bool, er
 
 // fakeDB is the registry: one repository, with the workspaces a test arranges.
 type fakeDB struct {
+	mu sync.Mutex
+	// forgotten turns true once a test lets every repository go.
+	forgotten  bool
 	repos      []workspacestate.Repository
 	workspaces []workspacestate.Workspace
 	reposErr   error
@@ -229,7 +232,26 @@ type fakeDB struct {
 }
 
 func (d *fakeDB) ListRepositories(context.Context) ([]workspacestate.Repository, error) {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	if d.forgotten {
+		return nil, d.reposErr
+	}
 	return d.repos, d.reposErr
+}
+
+// forget lets every repository go, as the registry's delete does.
+func (d *fakeDB) forget() {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	d.forgotten = true
+}
+
+// failRepos makes every later read of the repositories fail.
+func (d *fakeDB) failRepos(err error) {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	d.reposErr = err
 }
 
 func (d *fakeDB) ListWorkspaces(context.Context) ([]workspacestate.Workspace, error) {

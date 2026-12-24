@@ -2760,6 +2760,21 @@ func TestNewRefusesASequenceWithNoMissingDirectorySettler(t *testing.T) {
 	}
 }
 
+func TestNewRefusesASequenceWithNoRepositoryVacater(t *testing.T) {
+	// Arrange
+	h := newHarness(t)
+	deps := h.deps
+	deps.VacateRepository = nil
+
+	// Act
+	_, err := New(deps)
+
+	// Assert
+	if err == nil {
+		t.Fatalf("New accepted a sequence that cannot remove a gone repository's ready worktrees")
+	}
+}
+
 // TestTheBootReleasesALeaseItsOwnerLeftBehind pins invariant A's boot half: a
 // lease a previous daemon took and never released -- it died without the
 // orderly close that releases what it holds -- has no living owner once an

@@ -445,7 +445,7 @@ func TestVacateThatFailsLetsTheFillerGoOn(t *testing.T) {
 			h.git.fail["at"] = exploded
 		}},
 		{"the repository cannot be read", func(t *testing.T, h *harness) {
-			if err := os.Remove(filepath.Join(h.repo, ".git")); err != nil {
+			if err := errors.Join(os.RemoveAll(h.repo), os.WriteFile(h.repo, nil, 0o644)); err != nil {
 				t.Fatal(err)
 			}
 		}},
@@ -484,6 +484,165 @@ func TestVacateGivesUpOnAFillingThatDoesNotEnd(t *testing.T) {
 	// Assert
 	if !errors.Is(err, context.Canceled) || len(h.ids(stateReady)) != DefaultCount {
 		t.Fatalf("Vacate = %v, ready %v; want its context's end and nothing removed", err, h.ids(stateReady))
+	}
+}
+
+func TestVacateOfARepositoryGoneFromTheDiskRemovesItsTreesWithoutGit(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		gone func(h *harness) string
+	}{
+		{"its directory is gone", func(h *harness) string { return h.repo }},
+		{"only its git directory is gone", func(h *harness) string { return filepath.Join(h.repo, ".git") }},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			// Arrange: a workspace's worktree stands beside the ready ones.
+			h := filled(t)
+			kept := h.dir("fix")
+			if err := errors.Join(os.Mkdir(kept, 0o755), os.RemoveAll(tc.gone(h))); err != nil {
+				t.Fatal(err)
+			}
+
+			// Act
+			release, err := h.p.Vacate(context.Background(), h.repo)
+
+			// Assert
+			if err != nil || exists(t, h.home) || !exists(t, kept) || len(h.git.calls) != 0 {
+				t.Fatalf("Vacate = %v, ready directory stands %v, calls %v; want it gone, and git not asked", err, exists(t, h.home), h.git.calls)
+			}
+			release()
+		})
+	}
+}
+
+func TestVacateOfAGoneRepositoryWhoseTreesWillNotGoIsAnError(t *testing.T) {
+	// Arrange
+	h := filled(t)
+	if err := errors.Join(os.RemoveAll(h.repo), os.Chmod(h.home, 0o500)); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.Chmod(h.home, 0o755) })
+
+	// Act
+	release, err := h.p.Vacate(context.Background(), h.repo)
+
+	// Assert
+	if err == nil || release != nil {
+		t.Fatalf("Vacate = %v, want the failed removal", err)
+	}
+}
+
+func TestTheReleaseRemovesWhatAnotherDaemonOfferedMeanwhile(t *testing.T) {
+	// Arrange: another daemon's filler offers trees between this one's look and
+	// the record's deletion.
+	h := filled(t)
+	release, err := h.p.Vacate(context.Background(), h.repo)
+	if err != nil {
+		t.Fatalf("Vacate: %v", err)
+	}
+	h.pool().keepAll(context.Background())
+	if len(h.ids(stateReady)) != DefaultCount {
+		t.Fatalf("ready %v; want the other daemon's", h.ids(stateReady))
+	}
+	h.db.forget()
+
+	// Act
+	release()
+
+	// Assert
+	if len(h.ids(stateReady)) != 0 || len(h.leftovers()) != 0 {
+		t.Fatalf("ready %v, left %v; want none past the release", h.ids(stateReady), h.leftovers())
+	}
+}
+
+func TestAReleaseThatCannotRemoveATreeIsRecorded(t *testing.T) {
+	// Arrange
+	h := filled(t)
+	release, err := h.p.Vacate(context.Background(), h.repo)
+	if err != nil {
+		t.Fatalf("Vacate: %v", err)
+	}
+	h.pool().keepAll(context.Background())
+	h.git.fail["remove"] = errors.New("git exploded")
+
+	// Act
+	release()
+
+	// Assert
+	if _, ok := h.logged("error", opFill, "while their repository was being forgotten"); !ok || h.p.activityOf(repoKey(h.repo)).making != 0 {
+		t.Fatalf("records = %+v, want the failure at ERROR and the repository let go", h.logs.Records())
+	}
+}
+
+func TestARepositoryForgottenSinceThePassBeganGetsNoTree(t *testing.T) {
+	// Arrange: the pass read the repository before it was forgotten.
+	h := newHarness(t)
+	repo := h.db.repos[0]
+	h.db.forget()
+
+	// Act
+	h.p.keep(context.Background(), repo, now)
+
+	// Assert
+	if len(h.git.calls) != 0 || exists(t, h.home) {
+		t.Fatalf("calls = %v, want nothing made", h.git.calls)
+	}
+}
+
+func TestARepositoryForgottenDuringItsFillingKeepsNoTree(t *testing.T) {
+	// Arrange: another daemon deletes the record while git writes a tree.
+	h := newHarness(t)
+	h.git.during["add"] = func(context.Context) { h.db.forget() }
+
+	// Act
+	h.fill()
+
+	// Assert
+	if h.git.made("add") == 0 || len(h.ids(stateReady)) != 0 || len(h.leftovers()) != 0 {
+		t.Fatalf("calls %v, ready %v, left %v; want what was made removed", h.git.calls, h.ids(stateReady), h.leftovers())
+	}
+}
+
+func TestARegistryThatCannotBeReadAgainIsRecorded(t *testing.T) {
+	exploded := errors.New("store exploded")
+	for _, tc := range []struct {
+		name    string
+		arrange func(h *harness)
+		message string
+	}{
+		{"as the filling begins", func(h *harness) { h.db.failRepos(exploded) }, "could not tell whether a repository is still registered"},
+		{"as it ends", func(h *harness) { h.git.during["add"] = func(context.Context) { h.db.failRepos(exploded) } }, "could not make sure that a forgotten repository keeps no ready worktree"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			// Arrange
+			h := newHarness(t)
+			repo := h.db.repos[0]
+			tc.arrange(h)
+
+			// Act
+			h.p.keep(context.Background(), repo, now)
+
+			// Assert
+			if _, ok := h.logged("error", opFill, tc.message); !ok {
+				t.Fatalf("records = %+v, want an ERROR saying %q", h.logs.Records(), tc.message)
+			}
+		})
+	}
+}
+
+func TestARepositoryThatCannotBeReadIsRecordedAndGetsNoTree(t *testing.T) {
+	// Arrange
+	h := newHarness(t)
+	if err := errors.Join(os.RemoveAll(h.repo), os.WriteFile(h.repo, nil, 0o644)); err != nil {
+		t.Fatal(err)
+	}
+
+	// Act
+	h.fill()
+
+	// Assert
+	if _, ok := h.logged("error", opFill, "could not tell whether a repository stands"); !ok || len(h.git.calls) != 0 {
+		t.Fatalf("records = %+v, calls %v; want an ERROR and nothing asked", h.logs.Records(), h.git.calls)
 	}
 }
 

@@ -283,8 +283,8 @@ type WorkspaceWorktrees interface {
 	WorktreeRegistered(ctx context.Context, repoDir, dir string) (bool, error)
 	// IsClean reports whether the working tree and index are clean.
 	IsClean(ctx context.Context, dir string) (bool, error)
-	// CurrentBranch answers the branch dir is on, empty for a detached HEAD.
-	CurrentBranch(ctx context.Context, dir string) (string, error)
+	// OnBranch reports whether the worktree at dir is on branch.
+	OnBranch(ctx context.Context, dir, branch string) (bool, error)
 	// DeleteBranch deletes the branch, merged or not. One already gone is no
 	// failure.
 	DeleteBranch(ctx context.Context, repoDir, branch string) error
