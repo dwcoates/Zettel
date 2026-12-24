@@ -73,6 +73,9 @@ type pidState struct {
 	// (it left its group, or its usage read failed): kept so that its growth
 	// since is counted when it is measured again, or owed when it leaves.
 	unmeasured bool
+	// unread is a process of a group whose usage no sample could read yet:
+	// nothing was counted for it.
+	unread bool
 }
 
 // lifetime is the CPU a process and every child it reaped had used when it
@@ -131,7 +134,7 @@ type Collector struct {
 	sampling chan struct{}
 
 	mu sync.Mutex
-	// seen is every process measured that is still here.
+	// seen is every process a sample put in a group that is still here.
 	seen map[int]pidState
 	// owed is what was counted for the children of each process that left
 	// while it could not be measured, or since it last was.
@@ -323,9 +326,6 @@ func (c *Collector) sample(ctx context.Context) (map[Group]gauges, map[Group]tot
 	ids := make(map[int]Identity, len(pids))
 	here := make(presence, len(pids))
 	var identityErr error
-	// refused are the processes whose identity cannot be read now, as an
-	// earlier sample read it: one may have been counted, or its children.
-	var refused []Identity
 	for _, pid := range pids {
 		if ctx.Err() != nil {
 			return nil, nil, false
@@ -343,9 +343,6 @@ func (c *Collector) sample(ctx context.Context) (map[Group]gauges, map[Group]tot
 				was = being{start: unknownStart}
 			}
 			here[pid] = was
-			if was.start != unknownStart {
-				refused = append(refused, Identity{PID: pid, PPID: was.ppid, StartUnixMicros: was.start})
-			}
 		}
 	}
 	c.note("identity", identityErr)
@@ -356,7 +353,7 @@ func (c *Collector) sample(ctx context.Context) (map[Group]gauges, map[Group]tot
 	c.note("argv", errors.Join(classified.errs...))
 	c.noteUnknownWebKit(classified.unknownWebKit)
 
-	m := measure(ctx, c.deps.Reader, ids, classified.groups, refused, c.unreadable)
+	m := measure(ctx, c.deps.Reader, ids, classified.groups, c.ungrouped(classified.groups, here), c.unreadable)
 	if ctx.Err() != nil {
 		return nil, nil, false
 	}
@@ -367,7 +364,7 @@ func (c *Collector) sample(ctx context.Context) (map[Group]gauges, map[Group]tot
 	c.unreadable = m.unreadable
 
 	c.mu.Lock()
-	sums := c.account(m.live, here)
+	sums := c.account(m, here)
 	footprints := make(map[Group]uint64, len(sums))
 	for g, s := range sums {
 		footprints[Group{Process: g.Process, Workspace: g.Workspace}] += s.footprint
@@ -425,19 +422,33 @@ func (c *Collector) knownGroups(daemon int, ids map[int]Identity) map[int]Group 
 	return known
 }
 
+// ungrouped answers the processes an earlier sample put in a group and this
+// one puts in none though they were listed: its identity was refused, its
+// parent left while the identities were read, or the daemon does not answer.
+// Called with c.sampling held.
+func (c *Collector) ungrouped(groups map[int]Group, here presence) []Identity {
+	var out []Identity
+	for pid, was := range c.seen {
+		if _, grouped := groups[pid]; !grouped && here.holds(pid, was.start) {
+			out = append(out, Identity{PID: pid, PPID: here[pid].ppid, StartUnixMicros: was.start})
+		}
+	}
+	return out
+}
+
 // account folds one sample's measured processes into the counters and answers
 // each group's gauges; here is every process still here. A group keeps its
 // counters after its last process leaves (its gauges read zero, or are absent:
 // absentWhenGone), so a workspace's shim restarting continues one series.
 // Called with c.mu held.
-func (c *Collector) account(live map[int]pidState, here presence) map[Group]gauges {
+func (c *Collector) account(m measurement, here presence) map[Group]gauges {
 	c.agePredates(here)
 	c.oweLeavers(here)
 	sums := map[Group]gauges{}
-	for pid, now := range live {
+	for pid, now := range m.live {
 		t := c.total(now.group)
 		prev, known := c.seen[pid]
-		known = known && prev.start == now.start
+		known = known && !prev.unread && prev.start == now.start
 		if !known {
 			// It counts from nothing used.
 			prev = pidState{}
@@ -465,7 +476,7 @@ func (c *Collector) account(live map[int]pidState, here presence) map[Group]gaug
 		}
 		sums[now.group] = s
 	}
-	c.seen = c.withUnmeasured(live, here)
+	c.seen = c.withUnmeasured(m, here)
 	c.last = here
 	return sums
 }
@@ -501,15 +512,22 @@ func (c *Collector) total(group Group) *totals {
 	return t
 }
 
-// withUnmeasured answers live and, beside it, every process measured before
-// that is still here but was not measured now. Called with c.mu held.
-func (c *Collector) withUnmeasured(live map[int]pidState, here presence) map[int]pidState {
+// withUnmeasured answers the measured processes and, beside them, every other
+// one still here that this sample or an earlier one put in a group. Called
+// with c.mu held.
+func (c *Collector) withUnmeasured(m measurement, here presence) map[int]pidState {
+	live := m.live
 	for pid, prev := range c.seen {
 		if _, measured := live[pid]; measured || !here.holds(pid, prev.start) {
 			continue
 		}
 		prev.unmeasured = true
 		live[pid] = prev
+	}
+	for pid, group := range m.groups {
+		if _, seen := live[pid]; !seen && !m.gone[pid] {
+			live[pid] = pidState{group: group, start: m.ids[pid].StartUnixMicros, unmeasured: true, unread: true}
+		}
 	}
 	return live
 }

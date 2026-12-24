@@ -42,22 +42,22 @@ type measurement struct {
 }
 
 // measure reads the usage of every process in groups; ids are the identities
-// they were classified by, all read before. refused are processes whose
-// identity only an earlier sample could read: they are not measured, but one
-// that is reaped has its parent read again. before are the processes
+// they were classified by, all read before. ungrouped are processes
+// only an earlier sample put in a group: they are not measured, but one that
+// is reaped has its parent read again. before are the processes
 // the last sample found unreadable. The end of ctx ends the reads, and what
 // was measured by then is partial: the caller folds none of it in.
-func measure(ctx context.Context, reader Reader, ids map[int]Identity, groups map[int]Group, refused []Identity, before map[int]bool) measurement {
+func measure(ctx context.Context, reader Reader, ids map[int]Identity, groups map[int]Group, ungrouped []Identity, before map[int]bool) measurement {
 	m := measurement{
 		reader: reader, ids: maps.Clone(ids), groups: groups, before: before,
 		children: map[int][]int{}, visited: make(map[int]bool, len(groups)),
 		live: make(map[int]pidState, len(groups)), gone: map[int]bool{}, unreadable: map[int]bool{},
 	}
-	pids := make([]int, 0, len(groups)+len(refused))
+	pids := make([]int, 0, len(groups)+len(ungrouped))
 	for pid := range groups {
 		pids = append(pids, pid)
 	}
-	for _, id := range refused {
+	for _, id := range ungrouped {
 		m.ids[id.PID] = id
 		pids = append(pids, id.PID)
 	}
@@ -112,8 +112,8 @@ func (m *measurement) tree(ctx context.Context, pid int) bool {
 // ESRCH for one (a process mid-exit answered EPERM, 2026-10-22), so the
 // process is asked for again: reaped, or replaced by another under its pid, it
 // left; exiting, it is read at the next sample; still running, or exiting for
-// two samples, the failure is recorded. A process whose identity was refused
-// is in no group, and only whether it left is read.
+// two samples, the failure is recorded. Of a process in no group, only
+// whether it left is read.
 func (m *measurement) read(pid int) bool {
 	was := m.ids[pid]
 	if _, classified := m.groups[pid]; !classified {

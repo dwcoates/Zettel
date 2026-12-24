@@ -34,8 +34,10 @@ type fakeReader struct {
 	// onUsage runs as a pid's usage is read, before it answers: a process
 	// exiting, or its pid being reused, between the listing and the read.
 	onUsage map[int]func(f *fakeReader)
-	host    Host
-	hostErr error
+	// onIdentity is the same for its identity.
+	onIdentity map[int]func(f *fakeReader)
+	host       Host
+	hostErr    error
 	// platform is the kernel's rules, Darwin unless a test sets them.
 	platform *Platform
 }
@@ -57,12 +59,16 @@ func (f *fakeReader) PIDs() ([]int, error) {
 	for pid := range f.ids {
 		out = append(out, pid)
 	}
+	slices.Sort(out)
 	return out, nil
 }
 
 func (f *fakeReader) Identity(pid int) (Identity, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
+	if hook := f.onIdentity[pid]; hook != nil {
+		hook(f)
+	}
 	if err := f.identityErr[pid]; err != nil {
 		return Identity{}, err
 	}
@@ -1620,6 +1626,32 @@ func TestAShimReapedBeforeItsDaemonAnsweredIsCountedOnce(t *testing.T) {
 	mustValue(t, get, 6, cpuSeries, "process", ProcessShim, "workspace", "ws2")
 	if got := h.total(t, cpuSeries, "process", ProcessDaemonTools); got != 0 {
 		t.Fatalf("the daemon's tools used %v s, want none", got)
+	}
+}
+
+func TestAChildReapedWhileTheIdentitiesAreReadIsCountedOnce(t *testing.T) {
+	// Arrange: git (59, 7s) is identified, then it and its run (60, 4s) are
+	// reaped before the run is, so git is in no group of that sample.
+	h := newHarness(t, newWorld())
+	h.scrape(t)
+	h.reader.addProcess(Identity{PID: 59, PPID: 60, Name: "git", StartUnixMicros: 61}, Usage{CPUSeconds: 7})
+	startTestRun(t, h)
+	h.reader.onIdentity = map[int]func(f *fakeReader){60: func(f *fakeReader) {
+		for _, pid := range []int{59, 60} {
+			delete(f.ids, pid)
+			delete(f.usage, pid)
+		}
+		f.usage[testSelf] = Usage{CPUSeconds: 10, ChildCPUSeconds: 11}
+	}}
+	h.scrape(t)
+
+	// Act
+	get := h.scrape(t)
+
+	// Assert
+	mustValue(t, get, 11, cpuSeries, daemonTools(ToolTests)...)
+	if got := h.total(t, cpuSeries, "process", ProcessDaemonTools); got != 11 {
+		t.Fatalf("the daemon's tools used %v s, want 11", got)
 	}
 }
 
