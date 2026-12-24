@@ -447,7 +447,22 @@ func readJSON(path string, v any) error {
 	return nil
 }
 
-// readRecords reads the session's JSONL log records, in time order.
+// isCount answers whether R stands for records its writer did not write, each
+// of which said what one already written said (logging-contract.md "Repeated
+// records"; proto/vocab/log-repeats.json names the fields).
+func (r record) isCount() bool {
+	for _, field := range [...]string{"repeats", "first_repeat", "last_repeat"} {
+		if _, ok := r.Context[field]; !ok {
+			return false
+		}
+	}
+	return true
+}
+
+// readRecords reads the session's JSONL log records, in time order. A count of
+// repeated records is left out: every table here measures between records or
+// counts them inside a tour, and a count is stamped when it was written, not
+// when anything happened.
 func readRecords(path string) ([]record, error) {
 	var r io.Reader = os.Stdin
 	if path != "-" {
@@ -473,6 +488,9 @@ func readRecords(path string) ([]record, error) {
 			return nil, fmt.Errorf("logs line %d: timestamp %q: %w", line, rec.Timestamp, err)
 		}
 		rec.at = at
+		if rec.isCount() {
+			continue
+		}
 		out = append(out, rec)
 	}
 	if err := scanner.Err(); err != nil {

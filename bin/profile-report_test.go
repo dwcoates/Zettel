@@ -1,6 +1,7 @@
 package main
 
 import (
+	"encoding/json"
 	"go/ast"
 	"go/parser"
 	"go/token"
@@ -332,5 +333,78 @@ func TestPairLatenciesFallsBackToThePlacementWithoutAPaintedFrame(t *testing.T) 
 	}
 	if len(first) != 1 || first[0].took != 400*time.Millisecond {
 		t.Fatalf("switch_first = %v, want one of 400ms", first)
+	}
+}
+
+// TestReadRecordsLeavesOutCountsOfRepeats holds the report to records that say
+// when something happened: a count (proto/vocab/log-repeats.json) says only
+// when it was written.
+func TestReadRecordsLeavesOutCountsOfRepeats(t *testing.T) {
+	const count = `"repeats":2,"first_repeat":"2026-12-24T10:00:01Z","last_repeat":"2026-12-24T10:00:02Z"`
+	tests := []struct {
+		name    string
+		context string
+		kept    bool
+	}{
+		{"a record is kept", `{"path":"a"}`, true},
+		{"a count is left out", `{"path":"a",` + count + `}`, false},
+		{"a record with a field of its own named repeats is kept", `{"repeats":2}`, true},
+		{"a record with no context is kept", `null`, true},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange
+			path := filepath.Join(t.TempDir(), "records.jsonl")
+			line := `{"timestamp":"2026-12-24T10:01:00Z","runtime":"emacs","message":"m","context":` + tt.context + "}\n"
+			if err := os.WriteFile(path, []byte(line), 0o600); err != nil {
+				t.Fatal(err)
+			}
+
+			// Act
+			got, err := readRecords(path)
+
+			// Assert
+			if err != nil {
+				t.Fatalf("readRecords: %v", err)
+			}
+			if kept := len(got) == 1; kept != tt.kept {
+				t.Fatalf("kept = %v (%d records), want %v", kept, len(got), tt.kept)
+			}
+		})
+	}
+}
+
+// TestIsCountReadsTheContractsFields holds the fields to the shared contract.
+func TestIsCountReadsTheContractsFields(t *testing.T) {
+	// Arrange
+	raw, err := os.ReadFile("../proto/vocab/log-repeats.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var vocab struct {
+		CountFields map[string]string `json:"count_fields"`
+	}
+	if err := json.Unmarshal(raw, &vocab); err != nil {
+		t.Fatal(err)
+	}
+	context := map[string]any{}
+	for _, field := range vocab.CountFields {
+		context[field] = 1
+	}
+
+	// Act / Assert
+	if len(context) != 3 || !(record{Context: context}).isCount() {
+		t.Fatalf("a record with every count field of the contract (%v) is no count", vocab.CountFields)
+	}
+	for field := range context {
+		partial := map[string]any{}
+		for other := range context {
+			if other != field {
+				partial[other] = 1
+			}
+		}
+		if (record{Context: partial}).isCount() {
+			t.Errorf("a record without %s is read as a count", field)
+		}
 	}
 }
