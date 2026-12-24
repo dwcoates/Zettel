@@ -3,27 +3,23 @@ package storagesweep
 import (
 	"errors"
 	"io/fs"
-	"math"
 	"sync"
 	"time"
 
 	"zettel/daemon/internal/dlog"
+	"zettel/daemon/internal/jsonrecord"
 )
 
 // DefaultBuildCacheCheckEvery is how often the volume's free space is read
-// between the build cache's trims (buildCacheTrimDue). One read is one system
+// between the build cache's trims (buildCacheFilled). One read is one system
 // call. Measured 2026-12-23, with about 60 worktrees building, the cache took
 // 1.3 GB in an average minute and 3.7 GB in the worst.
 const DefaultBuildCacheCheckEvery = time.Minute
 
 // minBuildCacheRoom is the least the volume must fill by before the cache is
-// measured again, so a cache standing just under its bound is not walked at
-// every check. A walk of 225,000 files cost 4 CPU-seconds on 2026-12-23.
+// measured again, so a cache standing just under its bound is not trimmed at
+// every check.
 const minBuildCacheRoom int64 = 4 << 30
-
-// anyGrowth is the room of a pass over caches none of which is bounded: only the
-// cadence makes the next one due.
-const anyGrowth int64 = math.MaxInt64
 
 // freeSpace is a volume's free bytes as one read found them. Known is false
 // when the volume could not be read, or holds no cache yet.
@@ -32,17 +28,20 @@ type freeSpace struct {
 	known bool
 }
 
-// cacheGrowth is what the next trim's need is judged from: when the last pass
-// over the caches ended, how much a bounded cache may grow after it (its room),
-// and the free space that growth is counted from (the baseline).
+// cacheGrowth is what tells that the cache may have grown to its bound before
+// its trims' cadence comes round: how much it may grow after the last pass over
+// it (its room), and the free space that growth is counted from (the baseline).
 //
 // THE CACHE CANNOT GROW BY MORE THAN ITS VOLUME FILLS, unless something else
 // on the volume is freed meanwhile. So while the volume has filled by less than
-// the room, nothing walks the cache to learn that it grew by less.
+// the room, nothing lists the cache to learn that it grew by less.
 //
 // SPACE FREED BY SOMETHING ELSE MOVES THE BASELINE UP, at the check that sees
 // it, so it hides no growth after that check. Growth of the same minute as a
 // larger deletion is the one part that waits for the cadence.
+//
+// IT SURVIVES THE PROCESS (keptGrowth), as the trims' cadence does, so a start
+// that is not due still counts what was written while no service ran.
 //
 // One mutex is held across each read of the volume and its judgement, so a
 // check never judges a pass by space read before that pass ended.
@@ -64,17 +63,75 @@ func (g *cacheGrowth) passed(at time.Time, baseline freeSpace, room int64) {
 }
 
 // last answers the last pass's end, baseline and room; a zero end is no pass
-// yet.
+// known.
 func (g *cacheGrowth) last() (at time.Time, baseline freeSpace, room int64) {
 	g.mu.Lock()
 	defer g.mu.Unlock()
 	return g.at, g.baseline, g.room
 }
 
-// roomUnder is how much a cache of SIZE bytes may grow before b must be
-// measured again.
-func roomUnder(b BoundedDir, size int64) int64 {
-	return max(b.Bound-size, minBuildCacheRoom)
+// keptGrowth is the growth's record as a pass left it. A baseline moved up since
+// is not in it, so a start may count the growth before it from too low; the
+// cadence bounds that.
+type keptGrowth struct {
+	// Dir is the cache the pass was over.
+	Dir string    `json:"dir"`
+	At  time.Time `json:"at"`
+	// Free is the baseline in bytes, absent when the volume could not be read.
+	Free *int64 `json:"free,omitempty"`
+	Room int64  `json:"room"`
+}
+
+func (s *Sweeper) growthFile() jsonrecord.File[keptGrowth] {
+	return jsonrecord.File[keptGrowth]{Path: s.deps.BuildCacheGrowth, What: "the Go build cache's growth"}
+}
+
+// loadGrowth takes up what the last process's pass left, unless a pass of this
+// one has ended already. No record of this cache is no pass known, and makes a
+// trim due at once; so is one that cannot be read, which is an ERROR.
+func (s *Sweeper) loadGrowth() {
+	kept, found, err := s.growthFile().Load()
+	if err != nil {
+		s.deps.Log.Error(opBuildCache, "what the last trim left of the Go build cache could not be read; the cache is trimmed at once", dlog.Context{
+			"record": s.deps.BuildCacheGrowth, "cause": err.Error(),
+		})
+		return
+	}
+	if !found || kept.Dir != s.deps.BuildCacheDir {
+		return
+	}
+	g := &s.growth
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	if !g.at.IsZero() {
+		return
+	}
+	g.at, g.room = kept.At, kept.Room
+	if kept.Free != nil {
+		g.baseline = freeSpace{bytes: *kept.Free, known: true}
+	}
+}
+
+// keepGrowth keeps what the pass that just ended left, for the next process. One
+// that cannot be kept is an ERROR: the next start judges by an older pass, or by
+// none and trims at once.
+func (s *Sweeper) keepGrowth() {
+	at, baseline, room := s.growth.last()
+	kept := keptGrowth{Dir: s.deps.BuildCacheDir, At: at, Room: room}
+	if baseline.known {
+		kept.Free = &baseline.bytes
+	}
+	if err := s.growthFile().Save(kept); err != nil {
+		s.deps.Log.Error(opBuildCache, "what this trim left of the Go build cache could not be kept; the next start judges its growth by an older trim, or trims at once", dlog.Context{
+			"record": s.deps.BuildCacheGrowth, "cause": err.Error(),
+		})
+	}
+}
+
+// roomUnder is how much a cache of SIZE bytes may grow before it must be
+// measured again against BOUND.
+func roomUnder(bound, size int64) int64 {
+	return max(bound-size, minBuildCacheRoom)
 }
 
 // freeBeforePass is the free space a pass starts from.
@@ -112,18 +169,15 @@ func (s *Sweeper) volumeFreeLocked() freeSpace {
 	return freeSpace{bytes: free, known: true}
 }
 
-// buildCacheTrimDue reports whether the caches must be trimmed at NOW: no
-// pass has ended yet, the last one ended BuildCacheEvery ago, or the volume
-// has filled since by the room it left.
-func (s *Sweeper) buildCacheTrimDue(now time.Time) bool {
+// buildCacheFilled reports whether the cache must be trimmed at NOW though its
+// cadence has not come round: the volume has filled by the room the last pass
+// left, or no pass is known to say what room there is.
+func (s *Sweeper) buildCacheFilled(now time.Time) bool {
 	g := &s.growth
 	g.mu.Lock()
 	defer g.mu.Unlock()
-	if g.at.IsZero() || now.Sub(g.at) >= s.deps.BuildCacheEvery {
+	if g.at.IsZero() {
 		return true
-	}
-	if g.room == anyGrowth {
-		return false
 	}
 	free := s.volumeFreeLocked()
 	if !free.known {

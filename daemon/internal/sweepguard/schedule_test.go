@@ -246,25 +246,32 @@ func TestAClockSetBackAfterASweepDoesNotHoldTheNextOff(t *testing.T) {
 }
 
 func TestARecordThatCannotBeReadIsAnErrorAndTheSweepRuns(t *testing.T) {
-	// Arrange.
-	s := newSchedule(t)
-	s.completedAt(start)
-	if err := os.WriteFile(s.table.RecordPath, []byte("{"), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	s.run()
+	for _, tt := range []struct{ name, body string }{
+		{"one that is not a record", "{"},
+		{"one that names no time", "{}"},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange.
+			s := newSchedule(t)
+			s.completedAt(start)
+			if err := os.WriteFile(s.table.RecordPath, []byte(tt.body), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			s.run()
 
-	// Act.
-	s.wake(start.Add(delay))
+			// Act.
+			s.wake(start.Add(delay))
 
-	// Assert: the sweep replaced the record.
-	errs := s.records("error")
-	if len(s.sweeps) != 1 || len(errs) != 1 || errs[0].Context["record"] != s.table.RecordPath || errs[0].Context["cause"] == "" ||
-		errs[0].Message != "a sweep's last completion could not be read; its schedule goes by this process's own sweeps" {
-		t.Fatalf("%d sweeps, errors %+v; want one of each", len(s.sweeps), errs)
-	}
-	if kept, found, err := s.table.file().Load(); err != nil || !found || !kept.CompletedAt.Equal(start.Add(delay)) {
-		t.Fatalf("the record is (%v, %v, %v), want the sweep's completion", kept, found, err)
+			// Assert: the sweep replaced the record.
+			errs := s.records("error")
+			if len(s.sweeps) != 1 || len(errs) != 1 || errs[0].Context["record"] != s.table.RecordPath || errs[0].Context["cause"] == "" ||
+				errs[0].Message != "a sweep's last completion could not be read; its schedule goes by this process's own sweeps" {
+				t.Fatalf("%d sweeps, errors %+v; want one of each", len(s.sweeps), errs)
+			}
+			if kept, found, err := s.table.file().Load(); err != nil || !found || !kept.CompletedAt.Equal(start.Add(delay)) {
+				t.Fatalf("the record is (%v, %v, %v), want the sweep's completion", kept, found, err)
+			}
+		})
 	}
 }
 
@@ -345,6 +352,39 @@ func TestAScheduledSweepThatFindsOneRunningIsRecordedAtDebug(t *testing.T) {
 	}
 }
 
+// TestASweepThatIsNeededSoonerDoesNotWaitForItsCadence drives a timetable that
+// asks, a minute apart, whether a sweep is needed before it is due.
+func TestASweepThatIsNeededSoonerDoesNotWaitForItsCadence(t *testing.T) {
+	// Arrange: a sweep that completed as the schedule starts.
+	s := newSchedule(t)
+	s.completedAt(start)
+	var needed bool
+	var asked []time.Time
+	s.table.Sooner = func(at time.Time) bool { asked = append(asked, at); return needed }
+	s.table.CheckEvery = time.Minute
+	s.run()
+	first := start.Add(delay)
+
+	// Act.
+	notNeeded := s.wake(first)
+	before := len(s.sweeps)
+	needed = true
+	after := s.wake(first.Add(time.Minute))
+	needed = false
+	s.wake(first.Add(2 * time.Minute))
+
+	// Assert.
+	if notNeeded != time.Minute || before != 0 {
+		t.Fatalf("a sweep not needed ran %d times and was followed by a wait of %v, want none and a minute", before, notNeeded)
+	}
+	if after != time.Minute || len(s.sweeps) != 1 {
+		t.Fatalf("a sweep needed once ran %d times and was followed by a wait of %v, want once and a minute", len(s.sweeps), after)
+	}
+	if want := []time.Time{first, first.Add(time.Minute), first.Add(2 * time.Minute)}; !slices.EqualFunc(asked, want, time.Time.Equal) {
+		t.Fatalf("asked at %v, want %v", asked, want)
+	}
+}
+
 func TestATimetableIsRefusedWithoutItsParts(t *testing.T) {
 	tests := []struct {
 		name string
@@ -356,6 +396,9 @@ func TestATimetableIsRefusedWithoutItsParts(t *testing.T) {
 		{"no clock", func(t *Timetable) { t.Clock = nil }},
 		{"a negative start delay", func(t *Timetable) { t.StartDelay = -1 }},
 		{"no cadence", func(t *Timetable) { t.Every = 0 }},
+		{"a reason to sweep sooner that is never asked", func(t *Timetable) { t.Sooner = func(time.Time) bool { return false } }},
+		{"a cadence to ask at and nothing to ask", func(t *Timetable) { t.CheckEvery = time.Minute }},
+		{"a negative cadence to ask at", func(t *Timetable) { t.CheckEvery = -time.Minute }},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

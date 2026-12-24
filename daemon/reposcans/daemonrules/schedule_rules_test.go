@@ -11,15 +11,17 @@ import (
 // whichever of its waits.
 var clockWait = regexp.MustCompile(`[cC]lock(\.System\{\})?\.(After|NewTimer|NewTicker|AfterFunc)\(`)
 
-// TestTheScheduleIsClockRepeat pins each periodic package's loop to the one
+// TestEachScheduleIsTheSharedOne pins each periodic package's loop to the one
 // shared schedule: a hand-rolled wait-and-run loop beside it fails here. A
 // sweep's is the one that survives the process (sweepguard.Timetable), and a
 // job the phone hotspot paces runs on the paced schedule
 // (hotspotpace.Pace.Loop), which is the one schedule of every paced job.
-func TestTheScheduleIsClockRepeat(t *testing.T) {
+func TestEachScheduleIsTheSharedOne(t *testing.T) {
 	for _, tc := range []struct{ dir, schedule string }{
 		{internalRepodivergenceDir, ".Pace.Loop("},
 		{internalWorktreereapDir, "timetable.Run("},
+		{"internal/storagesweep", "s.sweeps.Run("},
+		{"internal/storagesweep", "s.trims.Run("},
 	} {
 		dir := tc.dir
 		t.Run(dir+" "+tc.schedule, func(t *testing.T) {

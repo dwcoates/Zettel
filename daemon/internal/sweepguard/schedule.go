@@ -39,6 +39,11 @@ type Timetable struct {
 	StartDelay time.Duration
 	// Every is the time from one completion to the next sweep.
 	Every time.Duration
+	// Sooner, when set, is asked every CheckEvery while no sweep is due, and
+	// reports whether one is needed at now all the same. A sweep whose need the
+	// clock alone does not tell has one.
+	Sooner     func(now time.Time) bool
+	CheckEvery time.Duration
 }
 
 // Check refuses a timetable with a missing field, a negative start delay or a
@@ -47,6 +52,8 @@ func (t Timetable) Check() error {
 	switch {
 	case t.Name == "" || t.Op == "" || t.RecordPath == "" || t.Clock == nil:
 		return errors.New("sweepguard: a timetable needs a name, an operation, a record path and a clock")
+	case (t.Sooner != nil) != (t.CheckEvery > 0) || t.CheckEvery < 0:
+		return fmt.Errorf("sweepguard: %s's timetable needs both a reason to sweep sooner and a positive cadence to ask it at, or neither (asked every %v)", t.Name, t.CheckEvery)
 	case t.StartDelay < 0 || t.Every <= 0:
 		return fmt.Errorf("sweepguard: %s's timetable needs a cadence and no negative start delay (start delay %v, every %v)", t.Name, t.StartDelay, t.Every)
 	}
@@ -83,7 +90,7 @@ func (t Timetable) Completed(log dlog.Logger) {
 	})
 }
 
-// Run calls sweep whenever it is due until ctx ends, and answers ctx.Err().
+// Run calls sweep whenever it is due, or Sooner says one is needed, until ctx ends, and answers ctx.Err().
 // Sweeps run one after the other on the caller's goroutine. What a sweep
 // answers never ends the schedule: its failures are its own to record, one that
 // failed is tried again a cadence later (or by the next start, since it
@@ -102,14 +109,14 @@ func (t Timetable) Run(ctx context.Context, log dlog.Logger, sweep func(context.
 		}
 		now := t.now()
 		last := latest(now, record.last(now), attempted)
-		if due := last.Add(t.Every); !last.IsZero() && due.After(now) {
+		if due := last.Add(t.Every); !last.IsZero() && due.After(now) && (t.Sooner == nil || !t.Sooner(now)) {
 			if !due.Equal(announced) {
 				announced = due
 				log.Info(t.Op, "a sweep is not due yet", dlog.Context{
 					"sweep": t.Name, "last": last.Format(time.RFC3339), "next_due": due.Format(time.RFC3339),
 				})
 			}
-			wait = min(due.Sub(now), RecheckEvery)
+			wait = min(due.Sub(now), t.look())
 			continue
 		}
 		err := sweep(ctx)
@@ -121,8 +128,16 @@ func (t Timetable) Run(ctx context.Context, log dlog.Logger, sweep func(context.
 		} else {
 			attempted = t.now()
 		}
-		wait = min(t.Every, RecheckEvery)
+		wait = min(t.Every, t.look())
 	}
+}
+
+// look is the longest wait before the schedule judges again.
+func (t Timetable) look() time.Duration {
+	if t.Sooner != nil {
+		return min(t.CheckEvery, RecheckEvery)
+	}
+	return RecheckEvery
 }
 
 // now is the wall clock's instant without its monotonic reading, which stands
@@ -141,11 +156,14 @@ type keptRecord struct {
 }
 
 // last is the kept completion, zero when there is none to go by: no record yet
-// (the sweep's first run), or one that cannot be read, which is an ERROR and
-// which the next sweep to complete replaces. Without one, the schedule goes by
+// (the sweep's first run), or one that cannot be read or names no time, which is an ERROR
+// and which the next sweep to complete replaces. Without one, the schedule goes by
 // the sweeps of its own process.
 func (k *keptRecord) last(now time.Time) time.Time {
 	kept, found, err := k.t.file().Load()
+	if err == nil && found && kept.CompletedAt.IsZero() {
+		err = fmt.Errorf("the record %s names no time", k.t.RecordPath)
+	}
 	if err != nil {
 		if cause := err.Error(); cause != k.unread {
 			k.unread = cause

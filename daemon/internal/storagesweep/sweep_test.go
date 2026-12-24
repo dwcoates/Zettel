@@ -1,6 +1,7 @@
 package storagesweep
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -36,13 +37,14 @@ type world struct {
 	clock *clocktest.Scripted
 	log   *dlog.TestLogger
 	aged  []AgedDir
-	// bounded are the caches the sweep keeps under a size.
-	bounded []BoundedDir
-	logs    *fakeLogs
+	logs  *fakeLogs
 	// cacheDir is the Go build cache the sweeper is given (none by default),
-	// cache the filesystem it is walked through, and zone the zone its
-	// business days are counted in.
+	// bound the size it is kept under, target the size a trim cuts it back to
+	// (the bound itself while zero), cache the filesystem it is walked
+	// through, and zone the zone its business days are counted in.
 	cacheDir string
+	bound    int64
+	target   int64
 	cache    *fakeCacheFS
 	zone     *time.Location
 	// volume is the volume the build cache lies on.
@@ -51,20 +53,29 @@ type world struct {
 
 func newWorld(t *testing.T) *world {
 	t.Helper()
-	return &world{t: t, root: t.TempDir(), reg: &registry{}, clock: clocktest.New(now), log: dlog.NewTestLogger(), logs: &fakeLogs{}, cache: newFakeCacheFS(), zone: time.UTC, volume: &fakeVolume{}}
+	return &world{t: t, root: t.TempDir(), reg: &registry{}, clock: clocktest.New(now), log: dlog.NewTestLogger(), logs: &fakeLogs{}, cache: newFakeCacheFS(), zone: time.UTC, bound: DefaultGoBuildCacheBound, volume: &fakeVolume{}}
 }
 
 func (w *world) logsDir() string { return filepath.Join(w.root, "logs") }
 
 func (w *world) shimDir() string { return filepath.Join(w.root, "shim") }
 
+// The files the sweeper keeps between runs.
+func (w *world) memoryPath() string    { return filepath.Join(w.root, "sweeps", "build-cache.memory") }
+func (w *world) completedPath() string { return filepath.Join(w.root, "sweeps", "storage.json") }
+func (w *world) trimmedPath() string   { return filepath.Join(w.root, "sweeps", "build-cache.json") }
+func (w *world) growthPath() string {
+	return filepath.Join(w.root, "sweeps", "build-cache-growth.json")
+}
+
 func (w *world) sweeper() *Sweeper {
 	w.t.Helper()
 	s, err := New(Deps{
 		Registry: w.reg, Clock: w.clock, LockPath: filepath.Join(w.root, "run", "sweep.lock"),
-		ShimDir: w.shimDir(), Aged: w.aged, Bounded: w.bounded, LogsDir: w.logsDir(), Logs: w.logs,
+		ShimDir: w.shimDir(), Aged: w.aged, LogsDir: w.logsDir(), Logs: w.logs,
 		BuildCacheDir: w.cacheDir, BuildCacheFS: w.cache, Zone: w.zone, BuildCacheEvery: DefaultBuildCacheEvery,
-		BuildCacheCheckEvery: DefaultBuildCacheCheckEvery, VolumeFree: w.volume.readFree,
+		BuildCacheCheckEvery: DefaultBuildCacheCheckEvery, VolumeFree: w.volume.readFree, BuildCacheGrowth: w.growthPath(),
+		BuildCacheBound: w.bound, BuildCacheTarget: cmp.Or(w.target, w.bound), BuildCacheMemory: w.memoryPath(), CompletedPath: w.completedPath(), BuildCacheCompletedPath: w.trimmedPath(),
 		LandedAfter: DefaultLandedAfter, ClosedAfter: DefaultClosedAfter, LogsAfter: DefaultLogsAfter,
 		StartDelay: DefaultStartDelay, Every: DefaultEvery, Log: w.log,
 	})
@@ -509,16 +520,19 @@ func TestNewRefusesAZeroValue(t *testing.T) {
 		{"no build cache filesystem", func(d *Deps) { d.BuildCacheFS = nil }},
 		{"no zone", func(d *Deps) { d.Zone = nil }},
 		{"a zero build cache cadence", func(d *Deps) { d.BuildCacheEvery = 0 }},
-		{"a zero build cache check cadence", func(d *Deps) { d.BuildCacheCheckEvery = 0 }},
-		{"no reader of a volume's free space", func(d *Deps) { d.VolumeFree = nil }},
 		{"a zero window", func(d *Deps) { d.ClosedAfter = 0 }},
 		{"a zero logs window", func(d *Deps) { d.LogsAfter = 0 }},
 		{"an unnamed aged directory", func(d *Deps) { d.Aged = []AgedDir{{Dir: "/d", After: day}} }},
 		{"an aged directory with no age", func(d *Deps) { d.Aged = []AgedDir{{Name: "n", Dir: "/d"}} }},
-		{"an unnamed bounded cache", func(d *Deps) { d.Bounded = []BoundedDir{{Dir: "/d", Bound: 1, Target: 1}} }},
-		{"a bounded cache with no directory", func(d *Deps) { d.Bounded = []BoundedDir{{Name: "n", Bound: 1, Target: 1}} }},
-		{"a bounded cache with no target", func(d *Deps) { d.Bounded = []BoundedDir{{Name: "n", Dir: "/d", Bound: 1}} }},
-		{"a bounded cache whose target is past its bound", func(d *Deps) { d.Bounded = []BoundedDir{{Name: "n", Dir: "/d", Bound: 1, Target: 2}} }},
+		{"a zero build cache check cadence", func(d *Deps) { d.BuildCacheCheckEvery = 0 }},
+		{"no reader of a volume's free space", func(d *Deps) { d.VolumeFree = nil }},
+		{"a build cache with no target", func(d *Deps) { d.BuildCacheDir, d.BuildCacheTarget = "/c", 0 }},
+		{"a build cache whose target is past its bound", func(d *Deps) { d.BuildCacheDir, d.BuildCacheTarget = "/c", 2 }},
+		{"a build cache with no record of its growth", func(d *Deps) { d.BuildCacheDir, d.BuildCacheGrowth = "/c", "" }},
+		{"a build cache with no memory", func(d *Deps) { d.BuildCacheDir, d.BuildCacheMemory = "/c", "" }},
+		{"no record of the whole sweep", func(d *Deps) { d.CompletedPath = "" }},
+		{"no record of the trims", func(d *Deps) { d.BuildCacheCompletedPath = "" }},
+		{"one record for both schedules", func(d *Deps) { d.BuildCacheCompletedPath = d.CompletedPath }},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -526,8 +540,9 @@ func TestNewRefusesAZeroValue(t *testing.T) {
 			deps := Deps{
 				Registry: &registry{}, Clock: clocktest.New(now), LockPath: "/l", ShimDir: "/s",
 				LogsDir: "/logs", Logs: &fakeLogs{},
-				BuildCacheFS: newFakeCacheFS(), Zone: time.UTC, BuildCacheEvery: day,
-				BuildCacheCheckEvery: day, VolumeFree: (&fakeVolume{}).readFree,
+				BuildCacheFS: newFakeCacheFS(), Zone: time.UTC, BuildCacheEvery: day, BuildCacheBound: 1, BuildCacheTarget: 1, BuildCacheMemory: "/m",
+				BuildCacheCheckEvery: day, VolumeFree: (&fakeVolume{}).readFree, BuildCacheGrowth: "/g.json",
+				CompletedPath: "/s.json", BuildCacheCompletedPath: "/t.json",
 				LandedAfter: day, ClosedAfter: day, LogsAfter: day, StartDelay: day, Every: day, Log: dlog.NewTestLogger(),
 			}
 			tt.edit(&deps)
@@ -540,5 +555,106 @@ func TestNewRefusesAZeroValue(t *testing.T) {
 				t.Fatal("New = nil error, want a refusal")
 			}
 		})
+	}
+}
+
+// --- the schedule --------------------------------------------------------
+
+// TestOnlyAWholeSweepIsACompletion says which sweeps push the next one a
+// cadence on.
+func TestOnlyAWholeSweepIsACompletion(t *testing.T) {
+	stopped, stop := context.WithCancel(context.Background())
+	stop()
+	tests := []struct {
+		name    string
+		arrange func(*world)
+		ctx     context.Context
+		dryRun  bool
+		// want is whether the whole sweep and the build cache's trim are each
+		// recorded as completed.
+		wantSweep, wantTrim bool
+	}{
+		{name: "a sweep that ran to its end", ctx: context.Background(), wantSweep: true, wantTrim: true},
+		{name: "a dry run", ctx: context.Background(), dryRun: true},
+		{name: "a sweep that was stopped", ctx: stopped},
+		{name: "a sweep that could not read the workspaces trimmed the build cache alone", ctx: context.Background(),
+			arrange: func(w *world) { w.shim("deadbeef", now); w.reg.err = errors.New("database is locked") }, wantTrim: true},
+		{name: "a sweep whose logs rule alone could not read them", ctx: context.Background(),
+			arrange: func(w *world) {
+				w.logged("00000000000000aa", 40*day, removedLog("/logs/a.log", 7))
+				w.reg.err = errors.New("database is locked")
+			}, wantTrim: true},
+		{name: "a sweep that could not list the logs", ctx: context.Background(),
+			arrange: func(w *world) { w.write(w.logsDir(), "x", now) }, wantTrim: true},
+		{name: "a sweep that could not list the shim state", ctx: context.Background(),
+			arrange: func(w *world) { w.write(w.shimDir(), "x", now) }, wantTrim: true},
+		{name: "a sweep that could not key a workspace", ctx: context.Background(),
+			arrange: func(w *world) {
+				w.shim("deadbeef", now)
+				w.reg.workspaces = []wsrecord.Workspace{{Dir: ""}}
+			}, wantTrim: true},
+		{name: "a sweep that could not list an aged directory", ctx: context.Background(),
+			arrange: func(w *world) {
+				dir := filepath.Join(w.root, "aged")
+				w.write(dir, "x", now)
+				w.aged = []AgedDir{{Name: "n", Dir: dir, After: day}}
+			}, wantTrim: true},
+		{name: "a sweep that could not tell what an aged directory keeps", ctx: context.Background(),
+			arrange: func(w *world) {
+				w.aged = []AgedDir{{Name: "n", Dir: w.root, After: day, Keep: func() (map[string]bool, error) { return nil, errors.New("no") }}}
+			}, wantTrim: true},
+		{name: "a sweep that could not list the build cache", ctx: context.Background(),
+			arrange: func(w *world) {
+				w.cached("0a", cacheFile{name: "h1-a", mod: now})
+				w.cache.readErrs[cacheRoot] = errors.New("permission denied")
+			}, wantSweep: true},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange.
+			w := newWorld(t)
+			if tt.arrange != nil {
+				tt.arrange(w)
+			}
+
+			// Act.
+			_, _ = w.sweeper().Sweep(tt.ctx, tt.dryRun)
+
+			// Assert.
+			if sweep, trim := exists(w.completedPath()), exists(w.trimmedPath()); sweep != tt.wantSweep || trim != tt.wantTrim {
+				t.Fatalf("recorded the sweep %v and the trim %v, want %v and %v", sweep, trim, tt.wantSweep, tt.wantTrim)
+			}
+		})
+	}
+}
+
+// TestAStartDoesNotRepeatTheDaysSweep is the defect of 2026-12-23: a deploy
+// restarted the service 6 to 10 times a day, and each start swept again.
+func TestAStartDoesNotRepeatTheDaysSweep(t *testing.T) {
+	// Arrange: another process swept two hours before this start.
+	w := newWorld(t)
+	w.sweep(false)
+	w.clock.Set(now.Add(2 * time.Hour))
+	dir := w.shim("deadbeef", now)
+	ctx, cancel := context.WithCancel(context.Background())
+	result := make(chan error, 1)
+	s := w.sweeper()
+
+	// Act: no build cache, so the clock serves the whole sweep's schedule
+	// alone.
+	go func() { result <- s.Run(ctx) }()
+	first := <-w.clock.Asked
+	w.clock.Fire <- now
+	<-w.clock.Asked
+	early := !exists(dir)
+	w.clock.Set(now.Add(DefaultEvery))
+	w.clock.Fire <- now
+	<-w.clock.Asked
+	cancel()
+	<-result
+
+	// Assert.
+	if first != DefaultStartDelay || early || exists(dir) {
+		t.Fatalf("first wait %v, swept at the start %v, swept a day on %v; want the start delay, no and yes", first, early, !exists(dir))
 	}
 }

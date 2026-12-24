@@ -6,7 +6,7 @@ import (
 	"maps"
 	"os"
 	"path/filepath"
-	"strings"
+	"slices"
 	"testing"
 
 	"zettel/daemon/internal/dlog"
@@ -199,47 +199,35 @@ func TestAnUnresolvableBuildCacheFailsTheSweepsBuildAndIsRecorded(t *testing.T) 
 	}
 }
 
-func ptr(s string) *string { return &s }
-
-func TestStorageBoundedDirsFindTheGoBuildCache(t *testing.T) {
-	tests := []struct {
-		name     string
-		gocache  string
-		cacheErr error
-		wantDir  string
-		wantNone bool
-		wantErr  string
-	}{
-		{name: "GOCACHE names it", gocache: "/gc", wantDir: "/gc"},
-		{name: "go-build under the user cache directory by default", wantDir: "/caches/go-build"},
-		{name: "GOCACHE=off keeps no cache", gocache: "off", wantNone: true},
-		{name: "no user cache directory is an error", cacheErr: errors.New("no HOME"), wantErr: "no HOME"},
+// TestTheStorageSweepIsBuiltOverItsBuildCacheAndItsRecords pins what the
+// production sweep keeps where: the hourly trim's record and the daily sweep's
+// are two files.
+func TestTheStorageSweepIsBuiltOverItsBuildCacheAndItsRecords(t *testing.T) {
+	// Arrange.
+	layout, err := stateroot.Root("/state", "")
+	if err != nil {
+		t.Fatal(err)
 	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			// Act.
-			host := goEnv{env: map[string]string{"GOCACHE": tt.gocache}, cacheErr: tt.cacheErr}
-			buildCache, err := host.resolve()
-			dirs := storageBoundedDirs(buildCache)
+	env := map[string]string{"GOCACHE": "/gc"}
 
-			// Assert.
-			switch {
-			case tt.wantErr != "":
-				if err == nil || !strings.Contains(err.Error(), tt.wantErr) {
-					t.Fatalf("storageBoundedDirs = (%+v, %v), want %q", dirs, err, tt.wantErr)
-				}
-			case tt.wantNone:
-				if err != nil || len(dirs) != 0 {
-					t.Fatalf("storageBoundedDirs = (%+v, %v), want none", dirs, err)
-				}
-			default:
-				if err != nil || len(dirs) != 1 || dirs[0] != (storagesweep.BoundedDir{Name: "go-build", Dir: tt.wantDir, Bound: storagesweep.DefaultGoBuildCacheBound, Target: storagesweep.DefaultGoBuildCacheTarget}) {
-					t.Fatalf("storageBoundedDirs = (%+v, %v), want go-build at %s", dirs, err, tt.wantDir)
-				}
-			}
-		})
+	// Act.
+	deps, err := storageSweepDeps(nil, nil, layout, "/run", func(k string) string { return env[k] }, dlog.NewTestLogger())
+
+	// Assert.
+	if err != nil {
+		t.Fatalf("storageSweepDeps: %v", err)
+	}
+	if deps.BuildCacheDir != "/gc" || deps.BuildCacheBound != storagesweep.DefaultGoBuildCacheBound || deps.BuildCacheTarget != storagesweep.DefaultGoBuildCacheTarget {
+		t.Fatalf("the build cache is %q held to %d and cut to %d, want /gc, the default bound and the default target", deps.BuildCacheDir, deps.BuildCacheBound, deps.BuildCacheTarget)
+	}
+	got := []string{deps.CompletedPath, deps.BuildCacheCompletedPath, deps.BuildCacheMemory, deps.BuildCacheGrowth, deps.LockPath}
+	want := []string{"/state/sweeps/storage-sweep.json", "/state/sweeps/build-cache-trim.json", "/state/sweeps/build-cache.memory", "/state/sweeps/build-cache-growth.json", "/run/storage-sweep.lock"}
+	if !slices.Equal(got, want) {
+		t.Fatalf("the sweep keeps %q, want %q", got, want)
 	}
 }
+
+func ptr(s string) *string { return &s }
 
 func TestVolumeFree(t *testing.T) {
 	tests := []struct {

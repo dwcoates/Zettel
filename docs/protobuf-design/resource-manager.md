@@ -114,12 +114,14 @@ The daemon is its only caller, over the unix socket a socket holder keeps
 
 ## 6. What the service owns at boot, and how it recovers
 
-- It owns no table and no file of record: its state is its samples, its
-  counters and its open windows, all in memory. Its boot is its recovery: it
-  starts sampling at once, and the sweeps keep their own cross-process locks
-  (`storage-sweep.lock`, `worktree-reap.lock`, in the kernel-lock directory)
-  and their own schedules, which start over at every start as they did in
-  the daemon.
+- It owns no table: its samples, its counters and its open windows are in
+  memory. Its boot is its recovery: it starts sampling at once, and the sweeps
+  keep their own cross-process locks (`storage-sweep.lock`,
+  `worktree-reap.lock`, in the kernel-lock directory).
+- The files it owns are the sweeps' own, under `<state root>/sweeps`: when each
+  sweep last completed, so its schedule survives a restart, and what the last
+  trim of the Go build cache knew of it and the room it left. `daemon/AGENTS.md`,
+  "The storage sweep".
 - A daemon restart or a handover is followed at the next sample, since the
   host verb is asked each sample and the service never holds a pid the daemon
   did not answer for it. The host's reachability is recorded once per change.

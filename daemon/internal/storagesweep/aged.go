@@ -28,6 +28,7 @@ func (s *Sweeper) sweepAged(a AgedDir, now time.Time, report *Report) {
 		s.deps.Log.Error(opAged, "an aged directory could not be listed; it is not swept", dlog.Context{
 			"name": a.Name, "dir": a.Dir, "cause": err.Error(),
 		})
+		report.skipped = true
 		return
 	}
 	keep := map[string]bool{}
@@ -37,6 +38,7 @@ func (s *Sweeper) sweepAged(a AgedDir, now time.Time, report *Report) {
 			s.deps.Log.Error(opAged, "an aged directory's kept entries could not be read; it is not swept", dlog.Context{
 				"name": a.Name, "dir": a.Dir, "cause": err.Error(),
 			})
+			report.skipped = true
 			return
 		}
 	}

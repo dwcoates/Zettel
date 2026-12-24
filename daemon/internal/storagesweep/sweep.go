@@ -1,20 +1,19 @@
 // Package storagesweep is the daemon's STORAGE SWEEP: a low-priority
 // background sweep that deletes Zettel's own on-disk data once nothing
 // will read it again, run once a day and on demand (zettel.v1.PruneStorage).
+// Its schedules survive the service's restarts (sweepguard.Timetable).
 //
-// It owns five kinds of data:
+// It owns four kinds of data:
 //
 //   - each workspace's shim state directory (<state root>/shim/<key>, see
 //     shim.go), judged by the workspace's close record in the registry;
 //   - directories of dated entries no record points at (AgedDir): the
 //     profiling sessions and the test runner's reuse records, judged by age;
-//   - caches kept under a size (BoundedDir): the host's Go build cache, which
-//     test runs fill, measured on every sweep and every trim of it, and
-//     trimmed of its least recently used entries past its bound;
 //   - the daemon-written logs of each closed workspace nobody touched for days (see
 //     logs.go), which their writers' last-write retention never reaches;
-//   - the Go build cache's entries nothing used for two business days (see
-//     buildcache.go), which it also trims on its own schedule: as the cache
+//   - the host's Go build cache, which test runs fill (see buildcache.go): its
+//     entries nothing used for two business days, and its least recently used
+//     ones past a size, which it also trims on its own schedule: as the cache
 //     grows, and at least once an hour (see growth.go).
 //
 // Worktrees are the landed-worktree reaper's (internal/worktreereap), and
@@ -61,10 +60,10 @@ const (
 	// DefaultLogsAfter is how long after anybody last touched a workspace its
 	// daemon-written logs are kept.
 	DefaultLogsAfter = 5 * 24 * time.Hour
-	// DefaultStartDelay is how long after the daemon starts the first sweep
+	// DefaultStartDelay is the earliest after a start a sweep that is due
 	// runs: after the boot's adoptions and the editor's first opens settle.
 	DefaultStartDelay = 10 * time.Minute
-	// DefaultEvery is the cadence after the first sweep.
+	// DefaultEvery is the time from one completed sweep to the next.
 	DefaultEvery = 24 * time.Hour
 )
 
@@ -73,7 +72,7 @@ var ErrSweepRunning = sweepguard.ErrRunning
 
 // ErrHeldElsewhere is Sweep's answer when another daemon holds the sweep's
 // kernel lock: nothing was swept, and nothing is wrong.
-var ErrHeldElsewhere = errors.New("storagesweep: another daemon is sweeping")
+var ErrHeldElsewhere = sweepguard.ErrHeldElsewhere
 
 // Registry is the part of the state client the sweep reads.
 type Registry interface {
@@ -103,8 +102,6 @@ type Deps struct {
 	ShimDir string
 	// Aged are the directories swept by age.
 	Aged []AgedDir
-	// Bounded are the caches kept under a size.
-	Bounded []BoundedDir
 	// LogsDir is the state root's logs directory, and Logs the surfaces that
 	// write into it.
 	LogsDir string
@@ -112,15 +109,25 @@ type Deps struct {
 	// BuildCacheDir is the Go build cache (`go env GOCACHE`), walked through
 	// BuildCacheFS; empty on a host that has none. Zone is the zone its
 	// business days are counted in, and BuildCacheEvery the longest it goes
-	// between trims. VolumeFree answers how many bytes a directory's volume
+	// between trims. Past BuildCacheBound it is trimmed down to
+	// BuildCacheTarget. VolumeFree answers how many bytes a directory's volume
 	// has free, read every BuildCacheCheckEvery to trim the cache sooner as it
-	// grows.
+	// grows. BuildCacheMemory and BuildCacheGrowth are the files a trim keeps
+	// what it knows of the cache in, and what the next one's need is judged by.
 	BuildCacheDir        string
 	BuildCacheFS         BuildCacheFS
 	Zone                 *time.Location
 	BuildCacheEvery      time.Duration
 	BuildCacheCheckEvery time.Duration
+	BuildCacheBound      int64
+	BuildCacheTarget     int64
 	VolumeFree           func(dir string) (int64, error)
+	BuildCacheMemory     string
+	BuildCacheGrowth     string
+	// CompletedPath and BuildCacheCompletedPath are the files the last whole
+	// sweep's and the last build cache trim's completions are kept in.
+	CompletedPath           string
+	BuildCacheCompletedPath string
 	// LandedAfter, ClosedAfter, LogsAfter, StartDelay and Every are the
 	// windows; see the defaults.
 	LandedAfter time.Duration
@@ -135,7 +142,10 @@ type Deps struct {
 type Sweeper struct {
 	deps  Deps
 	guard *sweepguard.Guard
-	// growth is what the build cache's next trim is judged by.
+	// sweeps and trims are when the next whole sweep and the next trim of the
+	// build cache are due.
+	sweeps, trims sweepguard.Timetable
+	// growth is what makes a trim of the build cache due before its cadence.
 	growth cacheGrowth
 }
 
@@ -163,6 +173,13 @@ func New(deps Deps) (*Sweeper, error) {
 		return nil, errors.New("storagesweep: VolumeFree is required")
 	case deps.Log == nil:
 		return nil, errors.New("storagesweep: Log is required")
+	case deps.BuildCacheDir != "" && (deps.BuildCacheTarget <= 0 || deps.BuildCacheTarget > deps.BuildCacheBound):
+		return nil, fmt.Errorf("storagesweep: the build cache at %s needs a positive target (%d) no larger than its bound (%d)", deps.BuildCacheDir, deps.BuildCacheTarget, deps.BuildCacheBound)
+	case deps.BuildCacheDir != "" && (deps.BuildCacheMemory == "" || deps.BuildCacheGrowth == ""):
+		return nil, fmt.Errorf("storagesweep: the build cache at %s needs a memory (%q) and a record of its growth (%q)", deps.BuildCacheDir, deps.BuildCacheMemory, deps.BuildCacheGrowth)
+	case deps.CompletedPath == deps.BuildCacheCompletedPath:
+		// Every trim would put the daily sweep off by another day.
+		return nil, fmt.Errorf("storagesweep: the whole sweep and the build cache's trims need a completion record each (both %q)", deps.CompletedPath)
 	case deps.LandedAfter <= 0, deps.ClosedAfter <= 0, deps.LogsAfter <= 0, deps.StartDelay <= 0, deps.Every <= 0, deps.BuildCacheEvery <= 0, deps.BuildCacheCheckEvery <= 0:
 		return nil, fmt.Errorf("storagesweep: the windows must be positive (landed after %v, closed after %v, logs after %v, start delay %v, every %v, build cache every %v, checked every %v)",
 			deps.LandedAfter, deps.ClosedAfter, deps.LogsAfter, deps.StartDelay, deps.Every, deps.BuildCacheEvery, deps.BuildCacheCheckEvery)
@@ -172,12 +189,18 @@ func New(deps Deps) (*Sweeper, error) {
 			return nil, fmt.Errorf("storagesweep: an aged directory needs a name, a directory and a positive age (%+v)", a)
 		}
 	}
-	for _, b := range deps.Bounded {
-		if b.Name == "" || b.Dir == "" || b.Target <= 0 || b.Target > b.Bound {
-			return nil, fmt.Errorf("storagesweep: a bounded cache needs a name, a directory, and a positive target no larger than its bound (%+v)", b)
-		}
+	s := &Sweeper{
+		deps: deps, guard: sweepguard.New("storagesweep", deps.LockPath, opSweep),
+		sweeps: sweepguard.Timetable{Name: "the storage sweep", Op: opRun, RecordPath: deps.CompletedPath, Clock: deps.Clock, StartDelay: deps.StartDelay, Every: deps.Every},
+		// NO START DELAY: a service restarted more often than the delay would
+		// never trim, and one that is not due does nothing.
+		trims: sweepguard.Timetable{Name: "the Go build cache trim", Op: opRun, RecordPath: deps.BuildCacheCompletedPath, Clock: deps.Clock, Every: deps.BuildCacheEvery, CheckEvery: deps.BuildCacheCheckEvery},
 	}
-	return &Sweeper{deps: deps, guard: sweepguard.New("storagesweep", deps.LockPath, opSweep)}, nil
+	s.trims.Sooner = s.buildCacheFilled
+	if err := errors.Join(s.sweeps.Check(), s.trims.Check()); err != nil {
+		return nil, fmt.Errorf("storagesweep: %w", err)
+	}
+	return s, nil
 }
 
 // Removal is one entry a sweep deleted, or a dry run would have.
@@ -189,7 +212,7 @@ type Removal struct {
 	// Bytes is what it held.
 	Bytes int64
 	// Entries is how many entries under Path were deleted when Path itself
-	// stays (the build cache rule); zero when Path is what was deleted.
+	// stays under the build cache's age rule; zero for every other rule.
 	Entries int
 }
 
@@ -203,8 +226,23 @@ type Report struct {
 	Kept map[KeepReason]int
 	// Failures counts every step that failed and was recorded at ERROR.
 	Failures int
-	// Measured are the bounded caches' sizes before the sweep.
+	// Measured is the build cache's size once the age rule ran, and its bound.
 	Measured []Measured
+
+	// skipped is set when a rule of the sweep could not run at all: what it
+	// judges by could not be read. The sweep is then not the day's (sweep).
+	skipped bool
+	// untrimmed is the same of the build cache's rules, which have their own
+	// schedule.
+	untrimmed bool
+}
+
+// Measured is a bounded cache's size as one sweep found it.
+type Measured struct {
+	Name  string
+	Dir   string
+	Bytes int64
+	Bound int64
 }
 
 // Bytes is what every removal held together.
@@ -218,8 +256,11 @@ func (r Report) Bytes() int64 {
 
 // Sweep runs one sweep, or with dryRun judges one and deletes nothing. It
 // refuses with ErrSweepRunning while another sweep is in flight, and with
-// ErrHeldElsewhere while another daemon holds the sweep's kernel lock. A failure on one entry is recorded at ERROR and the sweep goes
-// on; only a registry that cannot be read ends the shim rule early.
+// ErrHeldElsewhere while another daemon holds the sweep's kernel lock. A
+// failure on one entry is recorded at ERROR and the sweep goes on; only a
+// registry that cannot be read ends the shim rule early. A sweep that ran to its
+// end is the schedule's last completion, whoever asked for it; a dry run, a sweep
+// that was stopped and one that had to skip a whole rule are not.
 func (s *Sweeper) Sweep(ctx context.Context, dryRun bool) (Report, error) {
 	return s.guarded(dryRun, func(report *Report) error { return s.sweep(ctx, report) })
 }
@@ -257,13 +298,17 @@ func (s *Sweeper) sweep(ctx context.Context, report *Report) error {
 		s.sweepLogs(ctx, now, report)
 	}
 	if ctx.Err() == nil {
-		s.trimCaches(ctx, now, report)
+		s.trimBuildCache(ctx, now, report)
 	}
 	if ctx.Err() != nil {
 		s.deps.Log.Info(opSweep, "the sweep stopped with the daemon", summary(*report))
 		return ctx.Err()
 	}
 	s.deps.Log.Info(opSweep, "the sweep finished", summary(*report))
+	s.trimmed(report)
+	if !report.DryRun && !report.skipped {
+		s.sweeps.Completed(s.deps.Log)
+	}
 	return err
 }
 
@@ -276,10 +321,11 @@ func summary(r Report) dlog.Context {
 	return ctx
 }
 
-// Run drives the schedule for the daemon's whole serving lifetime: one sweep
-// StartDelay after the start, then one every Every, and beside it the build
-// cache's own trims (runBuildCacheTrims). A sweep's failures are recorded
-// inside it and never end the loop. Run returns once both schedules stopped.
+// Run drives the schedules for the daemon's whole serving lifetime: a whole
+// sweep whenever one is due, Every after the last one completed and never
+// earlier than StartDelay after this start, and beside it the build cache's own
+// trims (runBuildCacheTrims). A sweep's failures are recorded inside it and never
+// end the loop. Run returns once both schedules stopped.
 func (s *Sweeper) Run(ctx context.Context) error {
 	s.deps.Log.Debug(opRun, "the storage sweep is scheduled", dlog.Context{
 		"start_delay": s.deps.StartDelay.String(), "every": s.deps.Every.String(),
@@ -292,13 +338,9 @@ func (s *Sweeper) Run(ctx context.Context) error {
 		s.runBuildCacheTrims(ctx)
 	}()
 	defer func() { <-trims }()
-	err := clock.Repeat(ctx, s.deps.Clock, s.deps.StartDelay, s.deps.Every, func(ctx context.Context) {
-		switch _, err := s.Sweep(ctx, false); {
-		case errors.Is(err, ErrSweepRunning):
-			s.deps.Log.Debug(opRun, "the scheduled sweep found one already running", nil)
-		case errors.Is(err, ErrHeldElsewhere):
-			s.deps.Log.Debug(opRun, "the scheduled sweep found another daemon sweeping", nil)
-		}
+	err := s.sweeps.Run(ctx, s.deps.Log, func(ctx context.Context) error {
+		_, err := s.Sweep(ctx, false)
+		return err
 	})
 	s.deps.Log.Debug(opRun, "the storage sweep stopped with its context", nil)
 	return err

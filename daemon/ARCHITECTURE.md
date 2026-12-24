@@ -198,6 +198,10 @@ lease) and at the shim client.
 - `directory-gates/<workspace-id>/` — an empty directory whose kernel lock is
   the workspace's directory gate across daemons
   (`internal/workspace/dirgate.go`), made for each hold and removed with it.
+- `sweeps/` — what the Resource Manager's sweeps keep between its lives: when
+  each last completed, what the last trim of the Go build cache knew of it
+  (`build-cache.memory`), and the room it left the cache to grow
+  (`build-cache-growth.json`). AGENTS.md "The storage sweep".
 - `logs/zettel-<workspace-log-id>-<sink>-*.log` — the per-workspace durable
   sink TARGETS. The sinks themselves are symlinks at
   `<workspace>/.claude/emacs/{daemon,shim,webapp,sidecar}.log` per

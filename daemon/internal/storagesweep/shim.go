@@ -79,6 +79,7 @@ func (s *Sweeper) sweepShims(ctx context.Context, now time.Time, report *Report)
 		s.deps.Log.Error(opShim, "the shim state directory could not be listed; no shim state is swept", dlog.Context{
 			"dir": s.deps.ShimDir, "cause": err.Error(),
 		})
+		report.skipped = true
 		return nil
 	}
 	workspaces, err := s.deps.Registry.ListWorkspaces(ctx)
@@ -92,12 +93,14 @@ func (s *Sweeper) sweepShims(ctx context.Context, now time.Time, report *Report)
 		}
 		report.Failures++
 		s.deps.Log.Error(opShim, "the workspaces could not be read; no shim state is swept", dlog.Context{"cause": err.Error()})
+		report.skipped = true
 		return err
 	}
 	verdicts, err := s.verdicts(workspaces)
 	if err != nil {
 		report.Failures++
 		s.deps.Log.Error(opShim, "a workspace's shim key could not be derived; no shim state is swept", dlog.Context{"cause": err.Error()})
+		report.skipped = true
 		return nil
 	}
 	for _, entry := range entries {
