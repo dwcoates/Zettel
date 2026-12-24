@@ -2256,7 +2256,7 @@ func TestIsCleanAsksForThePorcelainStatusWithoutOptionalLocks(t *testing.T) {
 	}
 
 	// Assert.
-	fake.assertSubject(0, "--no-optional-locks", "status", "--porcelain")
+	fake.assertSubject(0, "--no-optional-locks", "status", "--porcelain", "--untracked-files=normal")
 }
 
 func TestIsCleanIsTrueForAnEmptyStatus(t *testing.T) {
@@ -3226,7 +3226,7 @@ func TestStatusEmptyWithNoPathspecProbesTheWholeTree(t *testing.T) {
 	}
 
 	// Assert.
-	fake.assertSubject(0, "--no-optional-locks", "status", "--porcelain")
+	fake.assertSubject(0, "--no-optional-locks", "status", "--porcelain", "--untracked-files=normal")
 }
 
 func TestStatusEmptyIsFalseForAnyListedEntry(t *testing.T) {
@@ -3275,7 +3275,7 @@ func TestIsCleanSharesTheStatusEmptyShape(t *testing.T) {
 	}
 
 	// Assert: the whole-tree probe, with no pathspec separator.
-	fake.assertSubject(0, "--no-optional-locks", "status", "--porcelain")
+	fake.assertSubject(0, "--no-optional-locks", "status", "--porcelain", "--untracked-files=normal")
 }
 
 func TestPathCleanProbesOnlyThePath(t *testing.T) {
@@ -3290,7 +3290,7 @@ func TestPathCleanProbesOnlyThePath(t *testing.T) {
 	}
 
 	// Assert.
-	fake.assertSubject(0, "--no-optional-locks", "status", "--porcelain", "--", "/repo/prompts/a.md")
+	fake.assertSubject(0, "--no-optional-locks", "status", "--porcelain", "--untracked-files=normal", "--", "/repo/prompts/a.md")
 }
 
 func TestPathCleanIsTrueForAnEmptyStatus(t *testing.T) {

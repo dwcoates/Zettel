@@ -1144,9 +1144,11 @@ func (c *client) CommitPath(ctx context.Context, dir, path, message string) (str
 // statusEmpty reports whether `status --porcelain` lists nothing, narrowed to
 // PATHSPEC when one is given. It is the one status probe this client makes,
 // so every caller's probe takes no optional lock (see IsClean) and reads
-// untracked content as unclean.
+// untracked content as unclean. It asks for the untracked files by flag, since a
+// user's `status.showUntrackedFiles=no` would otherwise hide them and a tree
+// with somebody's new files would read as clean.
 func (c *client) statusEmpty(ctx context.Context, operation, dir string, pathspec ...string) (bool, error) {
-	args := []string{"--no-optional-locks", "status", "--porcelain"}
+	args := []string{"--no-optional-locks", "status", "--porcelain", "--untracked-files=normal"}
 	if len(pathspec) > 0 {
 		args = append(append(args, "--"), pathspec...)
 	}
