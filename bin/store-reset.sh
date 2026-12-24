@@ -1,13 +1,13 @@
 #!/usr/bin/env bash
 # store-reset.sh -- discard the record store's database and bring the pair back up.
 #
-# THE STORE IS A CACHE, AND DURING DEVELOPMENT IT NEEDS NO RETENTION (owner
-# ruling 2026-09-13). Everything in `events.db` is re-derivable: the sidecar
-# re-reads the vendor's transcripts from offset zero once its cursors are gone,
-# and the shim re-observes the live stream. So the answer to a store that has
-# grown past what its host wants to carry is to throw the file away, not to
-# prune it -- exactly the reasoning `internal/db`'s "nuked, never migrated"
-# already applies to a superseded schema.
+# DURING DEVELOPMENT THE STORE NEEDS NO RETENTION (owner ruling 2026-09-13). THIS
+# LOSES RECORDS: the sidecar re-reads the vendor's transcripts from offset zero
+# once its cursors are gone, but the live stream's rows, and any conversation whose
+# transcript the vendor has purged, exist nowhere else. Still, the answer to a
+# store that has grown past what its host wants to carry is to throw the file
+# away, not to prune it -- exactly the reasoning `internal/db`'s "nuked, never
+# migrated" already applies to a superseded schema.
 #
 # WHY THE SIDECAR IS STOPPED FIRST AND STARTED LAST. The sidecar's reader
 # positions live in `cursor`, IN THIS DATABASE. A sidecar left running across
