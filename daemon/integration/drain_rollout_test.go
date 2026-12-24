@@ -280,6 +280,11 @@ func recordedAt(t *testing.T, r harness.LogRecord) time.Time {
 // once, and the busy one's in the middle of its turn, whose held prompts then
 // drain on the newer shim. Nothing on the way is a warning, on either daemon.
 //
+// A PROMPT IS LEFT IN THE HELD-PROMPT INGRESS between the transfer and the busy
+// workspace's adoption ($ZETTEL_STATE_DIR/held-prompts, internal/heldingress):
+// neither daemon may take it until the successor owns every workspace, and then
+// the successor takes it once.
+//
 // THE SUCCESSOR'S ADOPTION IS HELD FOR THE PARTICIPANTS
 // (adoptAwaitsParticipantsEnv): the cases before the adoptions read the
 // transferred-but-not-adopted gap, which a live successor closes on its own
@@ -501,6 +506,36 @@ func TestHandoverTransfersAFreeWorkspaceThroughTheAdoptionRendezvous(t *testing.
 		})
 	}
 
+	// AN ENTRY OF THE HELD-PROMPT INGRESS GOES PAST EVERY RPC'S REFUSAL, since
+	// the ingress submits through the prompt handler directly: only the daemon
+	// that serves may take one. The incumbent stops the moment its handover
+	// begins, and the successor starts once it owns every workspace it was
+	// handed, so one written in between waits on disk.
+	d.AwaitLogRecord(d.RunLogPath(), "the incumbent leaving the intake", func(r harness.LogRecord) bool {
+		return r.PID == d.PID() && r.Operation == "daemon.heldingress.gate" && r.Level == "info" &&
+			strings.Contains(r.Message, "does not serve")
+	})
+
+	// Act: a client writes a prompt while neither daemon serves the busy
+	// workspace.
+	entry := heldWrite(t, d.StateDir, "held_20260928T120001.000000001_aaaaaaaa_k-handover.json", busy.ws.GetDir(), "k-handover-held", "written mid-handover")
+	body, err := os.ReadFile(entry)
+	if err != nil {
+		t.Fatalf("read the entry: %v", err)
+	}
+	// The incumbent's barrier is the one asked: a successor holding an adoption
+	// for its participants is never idle. That the successor took nothing early
+	// is read off its ingest record, once it has written one.
+	expectUntaken := func(t *testing.T) {
+		t.Helper()
+		harness.AwaitIdleAt(t, d.Ctx(), d.PrivateClient())
+		if left, err := os.ReadFile(entry); err != nil || string(left) != string(body) {
+			t.Fatalf("the entry reads (%q, %v), want it left as written, %q", left, err, body)
+		}
+	}
+
+	t.Run("the incumbent leaves a prompt written between the transfer and the adoption", expectUntaken)
+
 	// Act: the free workspace's participants adopt together, through the
 	// shared address; whichever daemon answers there, the adoption is the
 	// successor's.
@@ -541,8 +576,10 @@ func TestHandoverTransfersAFreeWorkspaceThroughTheAdoptionRendezvous(t *testing.
 		}
 		awaitViewWithin(t, d, incumbentRoster, "the incumbent's roster naming the free workspace", rosterNames(free))
 	})
+	t.Run("the written prompt still waits once the free workspace is adopted", expectUntaken)
 
 	// Act: the busy workspace's participants adopt it mid-turn.
+	lastAdoption := time.Now()
 	adopted = adoptBothParticipants(d, shared, busy.ws)
 
 	// The owner's rulings: a handover moves a workspace (2026-09-27) and a
@@ -559,9 +596,23 @@ func TestHandoverTransfersAFreeWorkspaceThroughTheAdoptionRendezvous(t *testing.
 		// barrier is the successor's: the workspace is its now.
 		successorIdle := func() map[string]uint64 { return harness.AwaitIdleAt(t, d.Ctx(), successor) }
 		expectRPCCountAfter(t, successorIdle, newer, harness.RPCStartTurn, 0)
+		// The successor, and only the successor, takes the prompt written to
+		// the ingress, and holds it behind the ones held already.
+		ctx, cancel := d.WaitCtx()
+		defer cancel()
+		ingested := harness.AwaitLogRecordFor(t, ctx, harness.WorkspaceLogPath(busy.ws.GetDir(), "daemon"), "the successor's ingest", func(r harness.LogRecord) bool {
+			return r.Operation == "daemon.heldingress.ingest" && r.Level == "info" && r.Context["idempotency_key"] == "k-handover-held"
+		})
+		if ingested.PID == d.PID() {
+			t.Fatalf("the incumbent (pid %d) ingested the entry after its handover began; only the serving daemon may", d.PID())
+		}
+		if at := recordedAt(t, ingested); at.Before(lastAdoption) {
+			t.Fatalf("the successor ingested the entry at %s, before the last workspace's adoption began at %s", at, lastAdoption)
+		}
+		assertIngressEmpty(t, d.StateDir)
 		// Each turn's end on the successor's watch sends the next held prompt,
 		// exactly once.
-		for i, want := range []string{"second", "third"} {
+		for i, want := range []string{"second", "third", "written mid-handover"} {
 			newer.PushAgentFrame(mainAgent, successFrame(mainAgent, nil))
 			if got := text(newer.ExpectStartTurn().GetSaid()); got != want {
 				t.Fatalf("held prompt %d drained as %q, want %q", i+1, got, want)
