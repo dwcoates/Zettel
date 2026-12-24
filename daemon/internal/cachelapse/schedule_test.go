@@ -282,7 +282,7 @@ func TestASentBeatTheGraceAfterTheLastWorkAwaitsItsAnswerToStandItDown(t *testin
 	}
 }
 
-// A test run's compressed cadence (IntervalFromEnv) times the beats and
+// A shorter Deps.Interval times the beats and
 // nothing else: the stand-down keeps its production grace, so a run of
 // compressed beats is a run on one live shim.
 func TestACompressedIntervalTimesTheBeats(t *testing.T) {

@@ -203,9 +203,6 @@ type Deps struct {
 	// for WS, 0 when the vendor reported none (topbar.Resolver.ContextTokens).
 	// A workspace at or below SmallContextTokens is not kept warm.
 	ContextTokens func(ws ids.WorkspaceID) int64
-	// SmallContext is the largest context that is not kept warm: SmallContextTokens,
-	// or a test run's seam (SmallContextFromEnv). Zero keeps every context warm.
-	SmallContext int64
 	// Hold answers until when WS's resource allocation holds its idle shim
 	// up (sidebar.Resolver.ShimHold): every idle park waits on it, and the
 	// roster tells the keeper of each change (ShimHoldChanged).
@@ -220,10 +217,10 @@ type Deps struct {
 	// sweep, and with it this limit.
 	IdleCutoff time.Duration
 	// Interval is how long after the cache clock a beat is due:
-	// KeepaliveInterval, or a test run's compressed cadence (IntervalFromEnv).
+	// KeepaliveInterval in the daemon.
 	Interval time.Duration
 	// RunCap is how many keep-alives a run spends with no turn between them:
-	// KeepaliveRunCap, or a test run's seam (RunCapFromEnv).
+	// KeepaliveRunCap in the daemon.
 	RunCap int
 	// CycleDown asks for WS's session to be stood down after the keep-alive
 	// asked at BEAT (drain.Controller.CycleDownThen), calling DONE, when

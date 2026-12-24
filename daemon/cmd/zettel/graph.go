@@ -939,18 +939,6 @@ func buildGraph(ctx context.Context, p process) (*graph, error) {
 		if err != nil {
 			return turnpath.Observers{}, fmt.Errorf("zettel: resolve the idle cutoff for the cache keeper: %w", err)
 		}
-		keepaliveInterval, err := cachelapse.IntervalFromEnv(p.Contracts, os.Getenv)
-		if err != nil {
-			return turnpath.Observers{}, fmt.Errorf("zettel: resolve the keep-alive interval: %w", err)
-		}
-		keepaliveRunCap, err := cachelapse.RunCapFromEnv(p.Contracts, os.Getenv)
-		if err != nil {
-			return turnpath.Observers{}, fmt.Errorf("zettel: resolve the keep-alive run's cap: %w", err)
-		}
-		smallContext, err := cachelapse.SmallContextFromEnv(p.Contracts, os.Getenv)
-		if err != nil {
-			return turnpath.Observers{}, fmt.Errorf("zettel: resolve the small context line for the cache keeper: %w", err)
-		}
 		// EACH WORKSPACE'S ONE SESSION LIFECYCLE (owner ruling, 2026-11-27):
 		// ordinary (parks, gates) or remote (neither), decided from its standing.
 		lifecycles = newLifecycleRegistry(p.DB, func() *workspace.Fleet { return fleet }, p.Surfaces.Global())
@@ -965,15 +953,14 @@ func buildGraph(ctx context.Context, p process) (*graph, error) {
 			Parked:        lateParkedKeepalive(p.Surfaces.Global(), func() (parkedKeepaliver, bool) { return fleet, fleet != nil }),
 			ColdGate:      func(ws ids.WorkspaceID) (*conversationv1.SessionCold, bool) { return fleet.StandingColdGate(ws) },
 			ContextTokens: views.Topbar.ContextTokens,
-			SmallContext:  smallContext,
 			Hold:          views.Sidebar.ShimHold,
 			StandDowns: standDownsFunc(func(ws ids.WorkspaceID, trigger drain.WithheldTrigger) {
 				drainController.StandDownWithheld(ws, trigger)
 			}),
 			PublishRegistry: verbsRef.republishRoster("a backlogged workspace's cache lapse moved"),
 			IdleCutoff:      idleCutoff,
-			Interval:        keepaliveInterval,
-			RunCap:          keepaliveRunCap,
+			Interval:        cachelapse.KeepaliveInterval,
+			RunCap:          cachelapse.KeepaliveRunCap,
 			CycleDown: func(ws ids.WorkspaceID, beat time.Time, done func(drain.CycleOutcome)) {
 				drainController.CycleDownThen(ws, beat, done)
 			},
@@ -1413,10 +1400,6 @@ func buildGraph(ctx context.Context, p process) (*graph, error) {
 	if err != nil {
 		return nil, fmt.Errorf("zettel: build the login watch: %w", err)
 	}
-	holdoutWarnEvery, err := resolveHoldoutWarnEvery()
-	if err != nil {
-		return nil, err
-	}
 	adoptAwaitsParticipants, err := resolveAdoptAwaitsParticipants(p.Contracts, os.Getenv(rollout.EnvTestAdoptAwaitsParticipants))
 	if err != nil {
 		log.Error(graphOperation, "the adoption participant seam was refused", dlog.Context{
@@ -1471,7 +1454,6 @@ func buildGraph(ctx context.Context, p process) (*graph, error) {
 		Merges:                  mergeMover,
 		Moves:                   moves,
 		QueuedCreates:           queuedCreates,
-		HoldoutWarnEvery:        holdoutWarnEvery,
 		AdoptAwaitsParticipants: adoptAwaitsParticipants,
 		PublishHost:             relay.PublishHostWorkspace,
 		SelfExe:                 selfExe,
@@ -2677,24 +2659,6 @@ func (n refusalNoter) NoteRefusal(ws ids.WorkspaceID) {
 		return
 	}
 	(*n.ref).NoteRefusal(ws)
-}
-
-// HoldoutWarnEnv compresses the rollout's never-free holdout warning cadence
-// for tests. A suite that must observe the warning cannot wait the production
-// ten minutes for it, and nothing else in the daemon can shorten it.
-const HoldoutWarnEnv = "ZETTEL_HOLDOUT_WARN_EVERY"
-
-// resolveHoldoutWarnEvery answers the holdout warning cadence: the environment
-// knob when it is set, else zero, which the rollout controller fills with its
-// own DefaultHoldoutWarnEvery. A MALFORMED value is an ERROR rather than a
-// fall-through to the default: a test knob that silently did nothing would make
-// the suite it was set for lie.
-func resolveHoldoutWarnEvery() (time.Duration, error) {
-	raw := os.Getenv(HoldoutWarnEnv)
-	if raw == "" {
-		return 0, nil
-	}
-	return parsePositiveDuration(HoldoutWarnEnv, raw)
 }
 
 // adoptedDeathWitness renders a kernel-lock probe as the supervisor's
