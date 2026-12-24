@@ -655,9 +655,11 @@ and `CommitEmpty`, then `RegisterRepository`; any refusal or failure after
 the directory exists removes it), `Create` (standard + one-shot; a one-shot with `SourceBranch` is a LANDING CHILD, its branch cut with `git worktree add -b` at that branch's tip, carrying its `wsm.LandingEffects`; slug from the
 initial prompt via the naming rule; branch; worktree; layout facts recorded;
 registration only after materialization; consent check for ungated modes;
-fork = the create records a pending fork; the bring-up asks the parent's shim
-for the fork point (GetForkPoint) and the child's shim for the vendor's fork
-(ForkSession) while the parent's deliveries are held, records the fork's
+fork = the create records a pending fork; the bring-up asks the daemon serving
+the parent to hold the parent's deliveries and name the fork point (its shim's
+GetForkPoint; another daemon is asked over HoldForkPoint, `internal/forkpeer`),
+asks the child's shim for the vendor's fork (ForkSession) while they are held,
+records the fork's
 vendor id and lineage, then StartSession(resume); the fork's feed reads its
 inherited past from the parent's book; a create that FAILS, by any caller,
 opens its repository's main-worktree workspace and queues the

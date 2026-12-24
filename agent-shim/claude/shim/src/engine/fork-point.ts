@@ -6,7 +6,7 @@
  * only process that has seen every main-thread record of every turn in order —
  * a turn the vendor started on its own included — so it names the point, and
  * the daemon relays it to the child's ForkSession unchanged
- * (proto/src/shim/v1/fork_point.proto).
+ * (proto/src/conversation/v1/fork_point.proto).
  *
  * THE POINT IS THE FINAL RECORD OF THE NEWEST CONCLUDED TURN whenever this
  * process concluded one: everything the parent does after that record — a turn

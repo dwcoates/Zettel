@@ -256,7 +256,7 @@ export function validateSummarizer(value: conversationv1.SessionColdCompact | un
 }
 
 /**
- * `shim.v1.ForkPoint` — exactly one extent, and a cut names a record. The token
+ * `conversation.v1.ForkPoint` — exactly one extent, and a cut names a record. The token
  * is opaque to the daemon, but an empty one is no record at all.
  */
 export function validateForkPoint(value: conversationv1.ForkPoint | undefined, path: string): void {
