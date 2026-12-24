@@ -262,13 +262,16 @@ func canonicalRun(t *testing.T) *storeRun {
 	if canonical.run != nil {
 		return canonical.run
 	}
-	dir, err := os.MkdirTemp("", "ar-store-")
-	if err != nil {
-		t.Fatalf("creating the canonical store's directory: %v", err)
+	if canonical.dir == "" {
+		dir, err := os.MkdirTemp("", "ar-store-")
+		if err != nil {
+			t.Fatalf("creating the canonical store's directory: %v", err)
+		}
+		canonical.dir = dir
 	}
-	run := newStoreRun(filepath.Join("/tmp", filepath.Base(dir)+".sock"), dir, storeOptions{})
+	run := newStoreRun(filepath.Join("/tmp", filepath.Base(canonical.dir)+".sock"), canonical.dir, storeOptions{})
 	(&storeProcess{t: t, storeRun: run}).launch()
-	canonical.run, canonical.dir = run, dir
+	canonical.run = run
 	return run
 }
 
@@ -278,7 +281,8 @@ func canonicalRun(t *testing.T) *storeRun {
 func endCanonicalStore() error {
 	run := canonical.run
 	if run == nil {
-		return nil
+		// No case asked, or its launch failed and left the directory alone.
+		return os.RemoveAll(canonical.dir)
 	}
 	stopErr := run.stop()
 	if exitErr := run.exit(); exitErr != nil {
@@ -425,6 +429,25 @@ func (s *storeProcess) await(cond func() bool) (string, error) {
 	return outcome.Stalled, nil
 }
 
+// awaitFirstAccept blocks until the store's socket first accepts, and no
+// longer: whatever the boot still has to do is not waited for.
+func (s *storeProcess) awaitFirstAccept() {
+	s.t.Helper()
+	stalled, err := s.await(func() bool {
+		conn, err := net.Dial("unix", s.socket)
+		if err != nil {
+			return false
+		}
+		if err := conn.Close(); err != nil {
+			s.t.Fatalf("closing the accept probe: %v", err)
+		}
+		return true
+	})
+	if err != nil || stalled != "" {
+		s.t.Fatalf("the store never accepted on %q: %v %s\nstderr:\n%s", s.socket, err, stalled, s.stderrText())
+	}
+}
+
 // loggedServe reports whether the running process has written its
 // `store.serve` record, the last one startup writes.
 func (s *storeProcess) loggedServe() bool {
@@ -501,6 +524,30 @@ func (s *storeProcess) awaitExit() error {
 		s.t.Fatalf("the store did not exit within %s\nstderr:\n%s", shutdownTimeout, s.stderrText())
 		return nil
 	}
+}
+
+// awaitRefusedBoot blocks until a store whose boot must fail has exited, and
+// returns its exit error. The wait holds a whole boot, so it is bounded as
+// every boot is: by the store's own CPU, never by the wall clock.
+func (s *storeProcess) awaitRefusedBoot() error {
+	s.t.Helper()
+	pid := s.cmd.Process.Pid
+	outcome, err := storeprocess.Await(storeprocess.Wait{
+		Cond:   func() bool { return false },
+		CPU:    func() (time.Duration, error) { return storeprocess.CPU(pid) },
+		Exited: s.done,
+		Budget: storeCPUBudget,
+		Guard:  storeHangGuard,
+	})
+	if err == nil {
+		s.t.Fatalf("the store whose boot must fail did not exit: %s\nstderr:\n%s", outcome.Stalled, s.stderrText())
+	}
+	if !errors.Is(err, storeprocess.ErrExited) {
+		// A process that has just gone has no CPU time to read, and its exit
+		// is what this waits for.
+		s.t.Logf("the store's CPU time could not be read, so only its exit is left to wait for: %v", err)
+	}
+	return s.awaitExit()
 }
 
 func (r *storeRun) exit() error {

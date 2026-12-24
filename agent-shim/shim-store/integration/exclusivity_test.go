@@ -22,7 +22,7 @@ func TestTheIncumbentStoreKeepsServingAfterARivalIsRefused(t *testing.T) {
 
 	// Act
 	rival := startStore(t, storeOptions{dbPath: incumbent.dbPath, noWait: true})
-	err := rival.awaitExit()
+	err := rival.awaitRefusedBoot()
 
 	// Assert: the rival is refused by the lock, says so once, and exits non-zero...
 	if err == nil {

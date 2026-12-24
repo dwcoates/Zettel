@@ -47,8 +47,14 @@ func TestSigtermEndsAnOpenWatchCleanly(t *testing.T) {
 		t.Errorf("SIGTERM with an open watch was not an orderly exit: %v\nstderr:\n%s", err, store.stderrText())
 	}
 	// The log says what stopped the store, and that it left cleanly.
-	if rec := store.onlyRecord("store.shutdown", "info"); !strings.Contains(rec.Message, "signal=terminated") {
-		t.Errorf("the shutdown record = %q, want it to name the signal", rec.Message)
+	named := 0
+	for _, rec := range store.ownRecords("store.shutdown") {
+		if rec.Level == "info" && strings.Contains(rec.Message, "signal=terminated") {
+			named++
+		}
+	}
+	if named != 1 {
+		t.Errorf("shutdown records naming the signal = %d, want exactly 1: %v", named, store.ownRecords("store.shutdown"))
 	}
 	if rec := store.onlyRecord("exit", "info"); !strings.Contains(rec.Message, "cleanly") {
 		t.Errorf("the exit record = %q, want a clean exit", rec.Message)
@@ -72,10 +78,12 @@ func TestSigtermEndsAnOpenWatchCleanly(t *testing.T) {
 // default disposition and kills the process outright: no listener close, so the
 // socket file survives and the successor meets a corpse. The handler is
 // installed before anything is bound (runWithLogger), which makes "the socket
-// accepts" imply "signals are answered", so one boot is the whole proof.
+// accepts" imply "signals are answered". The signal goes on the first accepted
+// dial, never on the serve record: the boot goes on between the two.
 func TestSigtermTheInstantTheSocketAcceptsIsStillAnOrderlyExit(t *testing.T) {
-	// Arrange: startStore returns only once the socket has accepted.
-	store := startStore(t, storeOptions{})
+	// Arrange
+	store := startStore(t, storeOptions{noWait: true})
+	store.awaitFirstAccept()
 
 	// Act.
 	store.signal(syscall.SIGTERM)

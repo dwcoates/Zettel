@@ -65,9 +65,14 @@ func TestAWatcherReceivesEveryConcurrentlyWrittenLine(t *testing.T) {
 		}()
 	}
 	writing.Wait()
+	shim.write(ctx, t, shim.responseEntry(book, "sentinel"))
 
-	// Assert: each line exactly once, and each writer's in its own order.
-	got := stream.next(t, len(want))
+	// Assert: each line exactly once, so the sentinel is the frame right after
+	// them, and each writer's in its own order.
+	got := stream.next(t, len(want)+1)
+	if last := got[len(want)]; last != "sentinel" {
+		t.Errorf("the frame after the %d lines = %q, want the sentinel: a line was delivered twice", len(want), last)
+	}
 	for w := range producers {
 		mine := slices.DeleteFunc(slices.Clone(got), func(label string) bool {
 			return !slices.Contains(want[w*linesPerWriter:(w+1)*linesPerWriter], label)

@@ -25,8 +25,10 @@ func TestWriteRacingBetweenOpenAndWatchIsDeliveredExactlyOnce(t *testing.T) {
 	shim.write(ctx, t, shim.responseEntry(book, "B"))
 	stream := watchBook(ctx, t, cli, opened.GetWatch())
 	shim.write(ctx, t, shim.responseEntry(book, "C"))
+	shim.write(ctx, t, shim.responseEntry(book, "sentinel"))
 
-	// Assert: the page holds A alone, and the tail is B then C, once each.
+	// Assert: the page holds A alone, and the tail is B then C, once each: the
+	// sentinel is the very next frame.
 	assertTexts(t, "the page", pageTexts(opened.GetPage()), []string{"A"})
-	assertTexts(t, "the tail across the handoff", stream.next(t, 2), []string{"B", "C"})
+	assertTexts(t, "the tail across the handoff", stream.next(t, 3), []string{"B", "C", "sentinel"})
 }
