@@ -6,6 +6,7 @@ import (
 	"net"
 	"os"
 	"sync"
+	"syscall"
 	"testing"
 	"time"
 
@@ -61,7 +62,7 @@ func TestSharedAcceptAcceptsOnBothListeners(t *testing.T) {
 	}
 	shared, successorCopy := sharedPair(t)
 	defer successorCopy.Close()
-	l := NewSharedAccept(private)
+	l := NewSharedAccept(private, dlog.NewTestLogger())
 	if err := l.AddShared(shared, newFakeReturned(), testSharedOpts(dlog.NewTestLogger())); err != nil {
 		t.Fatalf("AddShared: %v", err)
 	}
@@ -81,6 +82,191 @@ func TestSharedAcceptAcceptsOnBothListeners(t *testing.T) {
 	second.Close()
 }
 
+// failingOnce is a listener whose first accept fails with ERR, as the host's
+// file table being full for a moment makes it.
+type failingOnce struct {
+	net.Listener
+	err  error
+	once sync.Once
+}
+
+func (l *failingOnce) Accept() (net.Conn, error) {
+	var err error
+	l.once.Do(func() { err = l.err })
+	if err != nil {
+		return nil, err
+	}
+	return l.Listener.Accept()
+}
+
+// TestEachListenerOutlivesAFailedAccept pins the outage of 2026-12-23: one
+// accept failed on a full file table, and the shared address was never
+// accepted on again while the private one went on.
+func TestEachListenerOutlivesAFailedAccept(t *testing.T) {
+	tests := []struct {
+		name         string
+		errno        syscall.Errno
+		privateFails bool
+		dialsShared  bool
+	}{
+		{name: "the shared listener, the host out of descriptors", errno: syscall.ENFILE, dialsShared: true},
+		{name: "the shared listener, the process out of descriptors", errno: syscall.EMFILE, dialsShared: true},
+		{name: "the private listener, the host out of descriptors", errno: syscall.ENFILE, privateFails: true},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange
+			private, err := net.Listen("tcp", "127.0.0.1:0")
+			if err != nil {
+				t.Fatal(err)
+			}
+			shared, successorCopy := sharedPair(t)
+			defer successorCopy.Close()
+			full := acceptError(tt.errno)
+			addr := private.Addr()
+			if tt.dialsShared {
+				addr, shared = shared.Addr(), &failingOnce{Listener: shared, err: full}
+			}
+			if tt.privateFails {
+				private = &failingOnce{Listener: private, err: full}
+			}
+			log := dlog.NewTestLogger()
+			l := NewSharedAccept(private, log)
+			if err := l.AddShared(shared, newFakeReturned(), testSharedOpts(log)); err != nil {
+				t.Fatalf("AddShared: %v", err)
+			}
+			defer l.Close()
+
+			// Act
+			dialTCP(t, addr)
+			got := acceptWithin(t, l)
+
+			// Assert
+			if got.err != nil {
+				t.Fatalf("Accept = %v, want the connect made after the failure", got.err)
+			}
+			got.conn.Close()
+			var recorded int
+			for _, r := range log.Records() {
+				if r.Level == dlog.LevelError && r.Operation == "daemon.server.accept" {
+					recorded++
+					if r.Context["addr"] != addr.String() {
+						t.Errorf("the record names %v, want the listener that failed, %s", r.Context["addr"], addr)
+					}
+				}
+			}
+			if recorded != 1 {
+				t.Errorf("%d records of the failed accept, want its one", recorded)
+			}
+		})
+	}
+}
+
+// acceptWithin answers L's next Accept, failing the test if it hangs.
+func acceptWithin(t *testing.T, l net.Listener) acceptResult {
+	t.Helper()
+	accepted := make(chan acceptResult, 1)
+	go func() {
+		conn, err := l.Accept()
+		accepted <- acceptResult{conn: conn, err: err}
+	}()
+	select {
+	case r := <-accepted:
+		return r
+	case <-time.After(guardBound):
+		t.Fatal("Accept answered nothing")
+		return acceptResult{}
+	}
+}
+
+// TestAListenerLostForGoodEndsTheAccept pins that a failure no retry can mend
+// is recorded and reaches Accept's caller, which ends the serve and the daemon
+// with it, rather than leaving the daemon up with one listener gone.
+func TestAListenerLostForGoodEndsTheAccept(t *testing.T) {
+	// Arrange
+	private, shared := sharedPair(t)
+	log := dlog.NewTestLogger()
+	l := NewSharedAccept(private, log)
+	defer l.Close()
+	lost := &failingOnce{Listener: shared, err: acceptError(syscall.EFAULT)}
+	if err := l.AddShared(lost, newFakeReturned(), testSharedOpts(log)); err != nil {
+		t.Fatalf("AddShared: %v", err)
+	}
+
+	// Act
+	got := acceptWithin(t, l)
+
+	// Assert
+	if !errors.Is(got.err, syscall.EFAULT) {
+		t.Fatalf("Accept = %v, want the listener's own failure", got.err)
+	}
+	records := dlog.FilterRecords(log.Records(), dlog.RecordQuery{Message: "the listener stopped accepting connections"})
+	if len(records) != 1 || records[0].Level != dlog.LevelError {
+		t.Fatalf("records = %+v, want one ERROR for the lost listener", records)
+	}
+}
+
+// alwaysFull is a listener every accept on which fails with ENFILE, until it
+// is closed; failed is closed at its first failure.
+type alwaysFull struct {
+	net.Listener
+	once   sync.Once
+	failed chan struct{}
+}
+
+func (l *alwaysFull) Accept() (net.Conn, error) {
+	l.once.Do(func() { close(l.failed) })
+	return nil, acceptError(syscall.ENFILE)
+}
+
+// TestAStopEndsASharedListenerThatKeepsFailing pins that the handover's stop
+// still ends the shared accept loop while the host is out of descriptors: the
+// private listener goes on, and Close joins the stopped pump.
+func TestAStopEndsASharedListenerThatKeepsFailing(t *testing.T) {
+	// Arrange
+	private, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	shared, successorCopy := sharedPair(t)
+	defer successorCopy.Close()
+	full := &alwaysFull{Listener: shared, failed: make(chan struct{})}
+	log := dlog.NewTestLogger()
+	l := NewSharedAccept(private, log)
+	if err := l.AddShared(full, newFakeReturned(), testSharedOpts(log)); err != nil {
+		t.Fatalf("AddShared: %v", err)
+	}
+	select {
+	case <-full.failed:
+	case <-time.After(guardBound):
+		t.Fatal("the shared listener was never accepted on")
+	}
+
+	// Act
+	stopErr := l.StopShared()
+	dialTCP(t, private.Addr())
+	got := acceptWithin(t, l)
+	closed := make(chan error, 1)
+	go func() { closed <- l.Close() }()
+
+	// Assert
+	if stopErr != nil {
+		t.Fatalf("StopShared: %v", stopErr)
+	}
+	if got.err != nil {
+		t.Fatalf("Accept after the stop = %v, want the private listener's connection", got.err)
+	}
+	got.conn.Close()
+	select {
+	case err := <-closed:
+		if err != nil {
+			t.Fatalf("Close: %v", err)
+		}
+	case <-time.After(guardBound):
+		t.Fatal("Close never joined the stopped listener's pump")
+	}
+}
+
 func TestAStoppedSharedListenerLeavesItsConnectsToTheNextDaemon(t *testing.T) {
 	// Arrange
 	private, err := net.Listen("tcp", "127.0.0.1:0")
@@ -90,7 +276,7 @@ func TestAStoppedSharedListenerLeavesItsConnectsToTheNextDaemon(t *testing.T) {
 	shared, successorCopy := sharedPair(t)
 	defer successorCopy.Close()
 	sharedAddr := shared.Addr()
-	l := NewSharedAccept(private)
+	l := NewSharedAccept(private, dlog.NewTestLogger())
 	if err := l.AddShared(shared, newFakeReturned(), testSharedOpts(dlog.NewTestLogger())); err != nil {
 		t.Fatalf("AddShared: %v", err)
 	}
@@ -143,7 +329,7 @@ func TestAStoppedSharedListenerNeverAcceptsAgain(t *testing.T) {
 				t.Fatal(err)
 			}
 			defer shared.Close()
-			l := NewSharedAccept(private)
+			l := NewSharedAccept(private, dlog.NewTestLogger())
 			defer l.Close()
 			if tc.stopFirst {
 				if err := l.StopShared(); err != nil {
@@ -192,7 +378,7 @@ func TestAStopRacingAnAddLeavesNoSharedAccept(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		l := NewSharedAccept(private)
+		l := NewSharedAccept(private, dlog.NewTestLogger())
 		start := make(chan struct{})
 		var wg sync.WaitGroup
 		var addErr, stopErr error
@@ -241,7 +427,7 @@ func TestSharedAcceptClosesBoth(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	l := NewSharedAccept(private)
+	l := NewSharedAccept(private, dlog.NewTestLogger())
 
 	// Act
 	closeErr := l.Close()
@@ -288,7 +474,7 @@ func TestCloseJoinsThePumpReturnedBeforeItReturns(t *testing.T) {
 	// Arrange
 	private, shared := sharedPair(t)
 	log := dlog.NewTestLogger()
-	l := NewSharedAccept(private)
+	l := NewSharedAccept(private, dlog.NewTestLogger())
 	if err := l.AddShared(shared, newFakeReturned(), testSharedOpts(log)); err != nil {
 		t.Fatal(err)
 	}
@@ -348,7 +534,7 @@ func TestStopSharedReturnsOnceTheHolderEndedTheStream(t *testing.T) {
 	private, shared := sharedPair(t)
 	returned := newHeldReturned()
 	log := dlog.NewTestLogger()
-	l := NewSharedAccept(private)
+	l := NewSharedAccept(private, dlog.NewTestLogger())
 	if err := l.AddShared(shared, returned, testSharedOpts(log)); err != nil {
 		t.Fatal(err)
 	}
@@ -384,7 +570,7 @@ func TestStopSharedReportsAHolderThatNeverEndsTheStream(t *testing.T) {
 	private, shared := sharedPair(t)
 	returned := newHeldReturned()
 	log := dlog.NewTestLogger()
-	l := NewSharedAccept(private)
+	l := NewSharedAccept(private, dlog.NewTestLogger())
 	opts := testSharedOpts(log)
 	opts.EndBound = 20 * time.Millisecond
 	if err := l.AddShared(shared, returned, opts); err != nil {
@@ -412,7 +598,7 @@ func TestAConnectionThePumpHoldsAtTheCloseIsHandedBack(t *testing.T) {
 	private, shared := sharedPair(t)
 	returned := newFakeReturned()
 	log := dlog.NewTestLogger()
-	l := NewSharedAccept(private)
+	l := NewSharedAccept(private, dlog.NewTestLogger())
 	handedBack := make(chan net.Conn, 1)
 	opts := testSharedOpts(log)
 	opts.HandBack = func(file *os.File) error {
@@ -510,7 +696,7 @@ func TestAHandedBackConnectionReceivedIsRecorded(t *testing.T) {
 	private, shared := sharedPair(t)
 	returned := newFakeReturned()
 	log := dlog.NewTestLogger()
-	l := NewSharedAccept(private)
+	l := NewSharedAccept(private, dlog.NewTestLogger())
 	if err := l.AddShared(shared, returned, testSharedOpts(log)); err != nil {
 		t.Fatal(err)
 	}
@@ -547,7 +733,7 @@ func TestSharedOptsRequireEveryField(t *testing.T) {
 			// Arrange
 			private, shared := sharedPair(t)
 			defer shared.Close()
-			l := NewSharedAccept(private)
+			l := NewSharedAccept(private, dlog.NewTestLogger())
 			defer l.Close()
 
 			// Act

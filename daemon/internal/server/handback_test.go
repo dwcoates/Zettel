@@ -305,7 +305,7 @@ func TestAHandedBackConnectionIsAcceptedFromTheStream(t *testing.T) {
 	defer successorCopy.Close()
 	returned := newFakeReturned()
 	log := dlog.NewTestLogger()
-	l := NewSharedAccept(private)
+	l := NewSharedAccept(private, dlog.NewTestLogger())
 	if err := l.AddShared(shared, returned, testSharedOpts(log)); err != nil {
 		t.Fatalf("AddShared: %v", err)
 	}

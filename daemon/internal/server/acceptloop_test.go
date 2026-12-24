@@ -6,8 +6,10 @@ import (
 	"sync"
 	"syscall"
 	"testing"
+	"time"
 
 	"zettel/daemon/internal/dlog"
+	"zettel/daemon/internal/hostshortage"
 )
 
 // scriptedListener answers Accept from a script, one entry per call.
@@ -192,5 +194,52 @@ func TestAnAcceptedConnectionResetsTheBackoff(t *testing.T) {
 	}
 	if l.backoff != 0 {
 		t.Fatalf("backoff after the second accepted connection = %v, want it reset to zero", l.backoff)
+	}
+}
+
+// TestCloseEndsTheWaitBeforeARetry pins that a listener closed while it waits
+// to retry ends at once, and that nothing is tried again before the wait is
+// over: the accept loop never spins on a standing failure.
+func TestCloseEndsTheWaitBeforeARetry(t *testing.T) {
+	// Arrange.
+	inner := &scriptedListener{answers: []error{acceptError(syscall.ENFILE)}}
+	l := RetryAccept(inner, dlog.NewTestLogger()).(*retryAccept)
+	waiting := make(chan time.Duration, 1)
+	l.after = func(d time.Duration) <-chan time.Time {
+		waiting <- d
+		return nil // a wait that never runs out
+	}
+	accepted := make(chan error, 1)
+	go func() {
+		_, err := l.Accept()
+		accepted <- err
+	}()
+	var waited time.Duration
+	select {
+	case waited = <-waiting:
+	case <-time.After(guardBound):
+		t.Fatal("the failed accept never waited before its retry")
+	}
+
+	// Act.
+	closeErr := l.Close()
+
+	// Assert.
+	if closeErr != nil {
+		t.Fatalf("Close: %v", closeErr)
+	}
+	select {
+	case err := <-accepted:
+		if !errors.Is(err, net.ErrClosed) {
+			t.Fatalf("Accept = %v, want net.ErrClosed", err)
+		}
+	case <-time.After(guardBound):
+		t.Fatal("Close did not end the wait before the retry")
+	}
+	if waited != hostshortage.BackoffFloor {
+		t.Errorf("the first wait = %v, want %v", waited, hostshortage.BackoffFloor)
+	}
+	if got := inner.attempts(); got != 1 {
+		t.Errorf("Accept attempts = %d, want 1: nothing is retried before the wait ends", got)
 	}
 }
