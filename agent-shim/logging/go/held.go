@@ -15,11 +15,11 @@ import (
 	"io"
 )
 
-// CloseReporting closes FILE, PROGRAM's own log, whose logger is gone with it:
+// CloseReporting closes PROGRAM's own log with CLOSE, its logger gone with it:
 // a close that fails, the last counts it refused included, is said on TERMINAL,
 // the only place left to say it.
-func CloseReporting(terminal io.Writer, program string, file io.Closer) {
-	if err := file.Close(); err != nil {
+func CloseReporting(terminal io.Writer, program string, close func() error) {
+	if err := close(); err != nil {
 		fmt.Fprintf(terminal, "%s: closing the log failed: %v\n", program, err)
 	}
 }

@@ -215,10 +215,6 @@ func TestWriteHeldWritesNothingWhenNothingIsHeld(t *testing.T) {
 	}
 }
 
-type closer func() error
-
-func (c closer) Close() error { return c() }
-
 func TestCloseReportingSaysAFailedCloseOnTheTerminal(t *testing.T) {
 	tests := []struct {
 		name string
@@ -234,7 +230,7 @@ func TestCloseReportingSaysAFailedCloseOnTheTerminal(t *testing.T) {
 			var terminal bytes.Buffer
 
 			// Act
-			CloseReporting(&terminal, "shim-store", closer(func() error { return tt.err }))
+			CloseReporting(&terminal, "shim-store", func() error { return tt.err })
 
 			// Assert
 			if terminal.String() != tt.want {

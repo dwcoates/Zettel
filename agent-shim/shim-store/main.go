@@ -446,7 +446,7 @@ func openLogger(socketPath, dbPath, logPath string) (*logging.Logger, func(), er
 	return log, func() {
 		stopExpiringLog()
 		stopExpiringWarnings()
-		sharedlogging.CloseReporting(os.Stderr, "shim-store", lf)
+		sharedlogging.CloseReporting(os.Stderr, "shim-store", lf.Close)
 	}, nil
 }
 

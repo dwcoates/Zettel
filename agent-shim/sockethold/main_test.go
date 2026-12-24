@@ -320,13 +320,17 @@ func TestTheLogIsClosedOnEveryExit(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			// Arrange
 			closed := 0
+			var terminal bytes.Buffer
 
 			// Act
-			code := exitCode(tt.err, func() error { closed++; return errors.New("already said on the terminal") })
+			code := exitCode(tt.err, &terminal, func() error { closed++; return errors.New("disk full") })
 
 			// Assert
 			if code != tt.want || closed != 1 {
 				t.Errorf("exit = %d with the log closed %d times, want %d and once", code, closed, tt.want)
+			}
+			if got, want := terminal.String(), "sockethold: closing the log failed: disk full\n"; got != want {
+				t.Errorf("terminal = %q, want %q", got, want)
 			}
 		})
 	}
