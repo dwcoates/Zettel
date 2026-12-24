@@ -59,6 +59,24 @@ message StartSessionRequest {
   // to a resume exactly as to a fresh start, because every query the shim
   // opens is built from it.
   SessionProfile profile = 5;
+  // THE REASONING EFFORT THE USER PICKED for the workspace, as the daemon
+  // recorded it. The shim opens every vendor process of the session at it: the
+  // first, and each later one (a keep-alive's rewind, a rollback), since the
+  // vendor holds the level in one process's memory. SetSessionEffort replaces
+  // it. Stated here, in the start itself, so a daemon that hands the
+  // workspace over while the start is under way leaves nothing to put back.
+  //
+  // UNSET when the user never picked one: the vendor runs at the account
+  // root's own level. NEVER UNSPECIFIED. Unset beside `attach`, whose running
+  // session holds its level already. A level the model lacks is the vendor's
+  // to downgrade, and SessionUpdate.effort_changed states what took effect.
+  optional conversation.v1.AgentEffortLevel effort = 8;
+  // When the daemon began reading `effort` from its record, picked or not, on
+  // the host's clock. A level this shim was asked for (SetSessionEffort) at or
+  // after that instant is newer than the one stated here, and the session opens
+  // at it instead; one asked for before is older, and `effort` stands. Zero
+  // beside `attach`.
+  int64 effort_read_at_ms = 9;
 }
 
 // What kind of session the shim drives. The set arm IS the kind.
@@ -361,6 +379,8 @@ message StartSessionResume {
 // and `profile` beside it are still required, and serve the queries this shim
 // opens later (a rewind, a rollback): the running child keeps the system prompt
 // it was started with.
+//
+// The picked effort is the running session's too, and travels with its state.
 message StartSessionAttach {
   // What DetachSession answered, unchanged. The caller sends it only after the
   // shim that minted it is reaped. A failed attach has spent it: the vendor

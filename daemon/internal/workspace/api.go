@@ -821,8 +821,8 @@ type Verbs interface {
 	RequireCatalogModel(ctx context.Context, ws ids.WorkspaceID, model string) error
 	// SetEffort switches the session's reasoning effort to a level the
 	// topbar's selector served. It does NOT ride the queue's session-act path:
-	// an effort change never puts a row in front of the reader, and the shim
-	// itself waits for the running turn to end.
+	// an effort change never puts a row in front of the reader. It is answered
+	// without waiting out a running turn, whose end the shim applies it at.
 	SetEffort(ctx context.Context, ws ids.WorkspaceID, level conversationv1.AgentEffortLevel) error
 	// UpdateRemoteControlMode records the remote-control mode a change leaves
 	// on the workspace (a toggle resolved from the mode read at that moment)
@@ -1462,9 +1462,11 @@ type Sessions interface {
 	// the one under way is ended, and it returns once that one has returned,
 	// answering the fence's release (Fleet.FenceStarts).
 	FenceStarts(ctx context.Context, ws ids.WorkspaceID) (release func(), err error)
-	// SetEffort asks the workspace's shim for an effort level and, once it
-	// confirms, states the level in effect to the topbar.
-	SetEffort(ctx context.Context, log dlog.Logger, ws ids.WorkspaceID, level conversationv1.AgentEffortLevel) error
+	// PickEffort asks the workspace's shim for a picked effort level and
+	// answers its outcome, never waiting out a turn: with one running it
+	// answers false, and the switch lands when the turn ends. takeBack undoes
+	// the recorded pick whenever the session refuses it (Fleet.PickEffort).
+	PickEffort(ctx context.Context, log dlog.Logger, ws ids.WorkspaceID, level conversationv1.AgentEffortLevel, takeBack func() error) (landed bool, err error)
 	// SwitchEffort switches the workspace's live session to an effort level
 	// off the caller's goroutine and answers at once: the shim holds a switch
 	// asked mid-turn until the turn ends (Fleet.SwitchEffort).

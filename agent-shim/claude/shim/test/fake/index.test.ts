@@ -597,6 +597,16 @@ describe("getSettings", () => {
     query.close();
   });
 
+  it("states the level the query was started at", async () => {
+    // Arrange
+    const query = createFakeQuery(emptyPrompt, ALLOW, { sessionId: "s", newUuid: () => "u", effort: "low" });
+    // Act
+    const settings = await query.getSettings();
+    // Assert
+    expect(settings.applied.effort).toBe("low");
+    query.close();
+  });
+
   it("states the level applyFlagSettings asked for", async () => {
     // Arrange
     const query = createFakeQuery(emptyPrompt, ALLOW, { sessionId: "s", newUuid: () => "u" });

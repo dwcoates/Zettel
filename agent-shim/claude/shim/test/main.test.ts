@@ -1754,6 +1754,28 @@ describe("queryFactory forwards the whole spec to the real query", () => {
     expect(calls[0]).toMatchObject({ autoCompaction: "off" });
   });
 
+  it("hands the real vendor the session's picked effort", async () => {
+    // Arrange.
+    const real = factory(false, env, "/ws");
+
+    // Act.
+    await real(spec({ effort: "high" }));
+
+    // Assert.
+    expect(calls[0]).toMatchObject({ effort: "high" });
+  });
+
+  it("hands the real vendor no effort when none was picked", async () => {
+    // Arrange.
+    const real = factory(false, env, "/ws");
+
+    // Act.
+    await real(spec());
+
+    // Assert.
+    expect(calls[0]).not.toHaveProperty("effort");
+  });
+
   it("hands the real vendor the session's profile", async () => {
     // Arrange.
     const real = factory(false, env, "/ws");
@@ -1900,6 +1922,25 @@ describe("queryFactory hands the mocked vendor the per-task stop declaration", (
 
     // Assert.
     expect(handed[0]).toMatchObject({ perTaskStopAffordance: true });
+  });
+
+  it("hands the mocked vendor the session's picked effort", async () => {
+    // Arrange: the describe block's mocked fake seam.
+    // Act.
+    await factory(true, env, cwd)({
+      profile: { kind: "agent", standing: { kind: "linked_workspace" }, landing: "through_queue", tools: { chessBoard: false } },
+      binding: { kind: "fresh", sessionId: "session-1" },
+      workspaceName: "parser-fix",
+      permissionMode: "default",
+      canUseTool: async (_name, input) => ({ behavior: "allow", updatedInput: input }),
+      abortController: new AbortController(),
+      prompt: (async function* () {})(),
+      autoCompaction: "on",
+      effort: "high",
+    });
+
+    // Assert.
+    expect(handed[0]).toMatchObject({ effort: "high" });
   });
 
   it("hands the mocked vendor the session's auto-compaction", async () => {

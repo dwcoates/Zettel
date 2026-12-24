@@ -101,8 +101,8 @@ func (v *verbs) CreateLead(ctx context.Context, repoDir string, cfg *repoconfigv
 // another.
 //
 // THE EFFORT IS A RECORDED PICK FIRST (Topbar.SetPickedEffort), which every
-// session start puts back in force (Fleet.reapplyEffort, from the cold
-// bring-up and a rollout's relaunch alike); only then is a live session
+// session start states (Fleet.recordedEffort, a cold bring-up and a
+// rollout's relaunch alike); only then is a live session
 // switched. So the lead's shim being absent, stood down, mid-replacement
 // or unreachable never fails a check's brief: the session the brief's
 // delivery starts comes up at the pick. 2026-11-21 12:56:28: the switch met
@@ -182,20 +182,29 @@ func (v *verbs) recordFirstLeadModel(ctx context.Context, ws wsm.WorkspaceID, mo
 // for it, so its standing is recorded before.
 func (v *verbs) setLeadEffort(ctx context.Context, ws wsm.WorkspaceID, effort conversationv1.AgentEffortLevel) error {
 	fields := dlog.Context{"workspace": string(ws), "effort": effort.String()}
+	// unset records the effort's failure, ERR, once for every way it fails.
+	unset := func(err error) error {
+		v.deps.Log.Global().Error(opDeployChecks, "the standing lead's effort could not be set", dlog.WithCause(fields, err))
+		return fmt.Errorf("set the standing lead %s's effort: %w", ws, err)
+	}
 	// A WORKSPACE WITH NO SESSION YET SERVES NO EFFORT SELECTOR, so its level
 	// is only picked: setting it through the selector refused every fresh
 	// intake (2026-11-15 16:17, 0.444.0: "serves no effort level for its
 	// model") and left the queue held for it.
 	served, live := v.deps.Cards.EffortLevels(ws)
 	if !live {
-		v.deps.Topbar.SetPickedEffort(ws, effort)
+		if err := v.deps.Topbar.SetPickedEffort(ws, effort); err != nil {
+			return unset(err)
+		}
+		// A SHIM MAY STAND WITHOUT A SESSION, and one asked for a level before
+		// its session starts opens at the last level it was asked for.
+		_, log, err := v.record(ctx, "SetLeadAgent", ws)
+		if err != nil {
+			return unset(err)
+		}
+		v.deps.Sessions.SwitchEffort(log, ws, effort)
 		v.deps.Log.Global().Info(opDeployChecks, "picked the standing lead's effort; its session starts at it", fields)
 		return nil
-	}
-	// unset records the effort's failure, ERR, once for every way it fails.
-	unset := func(err error) error {
-		v.deps.Log.Global().Error(opDeployChecks, "the standing lead's effort could not be set", dlog.WithCause(fields, err))
-		return fmt.Errorf("set the standing lead %s's effort: %w", ws, err)
 	}
 	if !slices.Contains(served, effort) {
 		return unset(fmt.Errorf("the selector served %v and never offered %v", served, effort))
@@ -204,7 +213,9 @@ func (v *verbs) setLeadEffort(ctx context.Context, ws wsm.WorkspaceID, effort co
 	if err != nil {
 		return unset(err)
 	}
-	v.deps.Topbar.SetPickedEffort(ws, effort)
+	if err := v.deps.Topbar.SetPickedEffort(ws, effort); err != nil {
+		return unset(err)
+	}
 	v.deps.Sessions.SwitchEffort(log, ws, effort)
 	v.deps.Log.Global().Info(opDeployChecks, "picked the standing lead's effort; its live session is switched to it before its next turn", fields)
 	return nil

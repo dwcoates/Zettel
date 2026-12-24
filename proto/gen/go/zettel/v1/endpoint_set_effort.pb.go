@@ -165,7 +165,9 @@ func (*SetEffortResponse_Success) isSetEffortResponse_Result() {}
 
 func (*SetEffortResponse_Error) isSetEffortResponse_Result() {}
 
-// Done; the selector's new state arrives on the topbar stream.
+// The level is in effect, or a turn is running and the pick is recorded: it
+// takes effect when that turn ends. The call never waits out a turn. The
+// selector's new state arrives on the topbar stream.
 type SetEffortSuccess struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	unknownFields protoimpl.UnknownFields

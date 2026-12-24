@@ -2817,6 +2817,64 @@ func TestAVendorStartedPromptStandsItsTurnInFlight(t *testing.T) {
 	}
 }
 
+// TestTurnOpenedIsClosedExactlyWhileATurnIsInFlight pins the latch to the turn
+// it states, on every edge of w.turn.
+func TestTurnOpenedIsClosedExactlyWhileATurnIsInFlight(t *testing.T) {
+	first, second := ids.TurnID("turn-1"), ids.TurnID("turn-2")
+	tests := []struct {
+		name  string
+		turns []*ids.TurnID
+		want  bool
+	}{
+		{name: "no turn yet"},
+		{name: "a turn in flight", turns: []*ids.TurnID{&first}, want: true},
+		{name: "one turn after another", turns: []*ids.TurnID{&first, &second}, want: true},
+		{name: "the turn ended", turns: []*ids.TurnID{&first, nil}},
+		{name: "ended twice", turns: []*ids.TurnID{&first, nil, nil}},
+		{name: "a turn after one that ended", turns: []*ids.TurnID{&first, nil, &second}, want: true},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange.
+			h := adoptionHarness(t)
+
+			// Act.
+			for _, turn := range tt.turns {
+				h.w.mu.Lock()
+				h.w.setTurnLocked(turn)
+				h.w.mu.Unlock()
+			}
+
+			// Assert.
+			opened := false
+			select {
+			case <-h.w.TurnOpened():
+				opened = true
+			default:
+			}
+			if opened != tt.want || opened != (h.w.TurnInFlight() != nil) {
+				t.Fatalf("opened = %v with turn %v in flight, want %v", opened, h.w.TurnInFlight(), tt.want)
+			}
+		})
+	}
+}
+
+func TestAVendorStartedPromptOpensTheTurnLatch(t *testing.T) {
+	// Arrange.
+	h := adoptionHarness(t)
+	opened := h.w.TurnOpened()
+
+	// Act.
+	h.route(h.main, entryVendorPrompt("turn-v", "main-1"))
+
+	// Assert.
+	select {
+	case <-opened:
+	default:
+		t.Fatal("the latch a caller held before the turn opened did not close")
+	}
+}
+
 func TestAVendorStartedPromptTellsEveryTurnOpenObserver(t *testing.T) {
 	// Arrange.
 	h := adoptionHarness(t)

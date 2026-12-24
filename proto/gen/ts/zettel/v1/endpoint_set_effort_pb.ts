@@ -78,7 +78,9 @@ export const SetEffortResponseSchema: GenMessage<SetEffortResponse> = /*@__PURE_
   messageDesc(file_zettel_v1_endpoint_set_effort, 1);
 
 /**
- * Done; the selector's new state arrives on the topbar stream.
+ * The level is in effect, or a turn is running and the pick is recorded: it
+ * takes effect when that turn ends. The call never waits out a turn. The
+ * selector's new state arrives on the topbar stream.
  *
  * @generated from message zettel.v1.SetEffortSuccess
  */

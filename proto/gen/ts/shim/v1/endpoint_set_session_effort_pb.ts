@@ -6,6 +6,9 @@
 // returns only once that boundary has passed. With no turn open it resolves
 // at once.
 //
+// A CALL MADE WHILE A START OR A VENDOR REPLACEMENT RUNS waits for it to settle,
+// so a level asked for beside one is never lost to it.
+//
 // NO COLD GATE. A changed effort costs prompt-cache misses, and the topbar
 // says so on the selector's hover (owner ruling, 2026-10-01); the switch is
 // not refused for its cost the way a model switch is.
@@ -26,7 +29,7 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file shim/v1/endpoint_set_session_effort.proto.
  */
 export const file_shim_v1_endpoint_set_session_effort: GenFile = /*@__PURE__*/
-  fileDesc("CilzaGltL3YxL2VuZHBvaW50X3NldF9zZXNzaW9uX2VmZm9ydC5wcm90bxIHc2hpbS52MSJMChdTZXRTZXNzaW9uRWZmb3J0UmVxdWVzdBIxCgZlZmZvcnQYASABKA4yIS5jb252ZXJzYXRpb24udjEuQWdlbnRFZmZvcnRMZXZlbCKOAQoYU2V0U2Vzc2lvbkVmZm9ydFJlc3BvbnNlEjMKB3N1Y2Nlc3MYASABKAsyIC5zaGltLnYxLlNldFNlc3Npb25FZmZvcnRTdWNjZXNzSAASMwoHZmFpbHVyZRgCIAEoCzIgLnNoaW0udjEuU2V0U2Vzc2lvbkVmZm9ydEZhaWx1cmVIAEIICgZyZXN1bHQiWAoXU2V0U2Vzc2lvbkVmZm9ydFN1Y2Nlc3MSPQoOZWZmb3J0X2NoYW5nZWQYASABKAsyJS5jb252ZXJzYXRpb24udjEuU2Vzc2lvbkVmZm9ydENoYW5nZWQi7gEKF1NldFNlc3Npb25FZmZvcnRGYWlsdXJlEj4KDW5vdF9zdXBwb3J0ZWQYASABKAsyJS5zaGltLnYxLlNldFNlc3Npb25FZmZvcnROb3RTdXBwb3J0ZWRIABI4Cgpub19zZXNzaW9uGAMgASgLMiIuc2hpbS52MS5TZXRTZXNzaW9uRWZmb3J0Tm9TZXNzaW9uSAASQAoOdmVuZG9yX3JlZnVzZWQYBCABKAsyJi5zaGltLnYxLlNldFNlc3Npb25FZmZvcnRWZW5kb3JSZWZ1c2VkSAASDgoGZGV0YWlsGAIgASgJQgcKBWNhdXNlIh4KHFNldFNlc3Npb25FZmZvcnROb3RTdXBwb3J0ZWQiGwoZU2V0U2Vzc2lvbkVmZm9ydE5vU2Vzc2lvbiIfCh1TZXRTZXNzaW9uRWZmb3J0VmVuZG9yUmVmdXNlZEIdWht6ZXR0ZWwvcHJvdG8vc2hpbS92MTtzaGltdjFiBnByb3RvMw", [file_conversation_v1_api, file_conversation_v1_session]);
+  fileDesc("CilzaGltL3YxL2VuZHBvaW50X3NldF9zZXNzaW9uX2VmZm9ydC5wcm90bxIHc2hpbS52MSJMChdTZXRTZXNzaW9uRWZmb3J0UmVxdWVzdBIxCgZlZmZvcnQYASABKA4yIS5jb252ZXJzYXRpb24udjEuQWdlbnRFZmZvcnRMZXZlbCKOAQoYU2V0U2Vzc2lvbkVmZm9ydFJlc3BvbnNlEjMKB3N1Y2Nlc3MYASABKAsyIC5zaGltLnYxLlNldFNlc3Npb25FZmZvcnRTdWNjZXNzSAASMwoHZmFpbHVyZRgCIAEoCzIgLnNoaW0udjEuU2V0U2Vzc2lvbkVmZm9ydEZhaWx1cmVIAEIICgZyZXN1bHQiWAoXU2V0U2Vzc2lvbkVmZm9ydFN1Y2Nlc3MSPQoOZWZmb3J0X2NoYW5nZWQYASABKAsyJS5jb252ZXJzYXRpb24udjEuU2Vzc2lvbkVmZm9ydENoYW5nZWQiqAIKF1NldFNlc3Npb25FZmZvcnRGYWlsdXJlEj4KDW5vdF9zdXBwb3J0ZWQYASABKAsyJS5zaGltLnYxLlNldFNlc3Npb25FZmZvcnROb3RTdXBwb3J0ZWRIABI4Cgpub19zZXNzaW9uGAMgASgLMiIuc2hpbS52MS5TZXRTZXNzaW9uRWZmb3J0Tm9TZXNzaW9uSAASQAoOdmVuZG9yX3JlZnVzZWQYBCABKAsyJi5zaGltLnYxLlNldFNlc3Npb25FZmZvcnRWZW5kb3JSZWZ1c2VkSAASOAoKbm90X2xhbmRlZBgFIAEoCzIiLnNoaW0udjEuU2V0U2Vzc2lvbkVmZm9ydE5vdExhbmRlZEgAEg4KBmRldGFpbBgCIAEoCUIHCgVjYXVzZSIeChxTZXRTZXNzaW9uRWZmb3J0Tm90U3VwcG9ydGVkIhsKGVNldFNlc3Npb25FZmZvcnROb1Nlc3Npb24iHwodU2V0U2Vzc2lvbkVmZm9ydFZlbmRvclJlZnVzZWQiGwoZU2V0U2Vzc2lvbkVmZm9ydE5vdExhbmRlZEIdWht6ZXR0ZWwvcHJvdG8vc2hpbS92MTtzaGltdjFiBnByb3RvMw", [file_conversation_v1_api, file_conversation_v1_session]);
 
 /**
  * Which effort level.
@@ -120,7 +123,9 @@ export type SetSessionEffortFailure = Message<"shim.v1.SetSessionEffortFailure">
     case: "notSupported";
   } | {
     /**
-     * No session is open on this shim.
+     * No session is open on this shim. The shim keeps the level, and the
+     * session it starts next opens at it unless that StartSession read its own
+     * later (StartSessionRequest.effort_read_at_ms).
      *
      * @generated from field: shim.v1.SetSessionEffortNoSession no_session = 3;
      */
@@ -134,6 +139,16 @@ export type SetSessionEffortFailure = Message<"shim.v1.SetSessionEffortFailure">
      */
     value: SetSessionEffortVendorRefused;
     case: "vendorRefused";
+  } | {
+    /**
+     * The change waited for the turn's end and never reached the vendor: a
+     * later SetSessionEffort replaced it, or the session stood down first. The
+     * level was refused by nobody, so the daemon keeps its recorded pick.
+     *
+     * @generated from field: shim.v1.SetSessionEffortNotLanded not_landed = 5;
+     */
+    value: SetSessionEffortNotLanded;
+    case: "notLanded";
   } | { case: undefined; value?: undefined };
 
   /**
@@ -189,4 +204,17 @@ export type SetSessionEffortVendorRefused = Message<"shim.v1.SetSessionEffortVen
  */
 export const SetSessionEffortVendorRefusedSchema: GenMessage<SetSessionEffortVendorRefused> = /*@__PURE__*/
   messageDesc(file_shim_v1_endpoint_set_session_effort, 6);
+
+/**
+ * @generated from message shim.v1.SetSessionEffortNotLanded
+ */
+export type SetSessionEffortNotLanded = Message<"shim.v1.SetSessionEffortNotLanded"> & {
+};
+
+/**
+ * Describes the message shim.v1.SetSessionEffortNotLanded.
+ * Use `create(SetSessionEffortNotLandedSchema)` to create a new message.
+ */
+export const SetSessionEffortNotLandedSchema: GenMessage<SetSessionEffortNotLanded> = /*@__PURE__*/
+  messageDesc(file_shim_v1_endpoint_set_session_effort, 7);
 

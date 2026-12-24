@@ -33,6 +33,10 @@ type resolver struct {
 	log    dlog.Surfaces
 	opts   options
 
+	// pickMu orders each picked effort's store write and strip change against a
+	// seed's read of the store (SetPickedEffort, seedSelections). Taken before mu.
+	pickMu sync.Mutex
+
 	mu     sync.Mutex
 	states map[ids.WorkspaceID]*wsState
 	// keepalives is the cache keeper's next scheduled keep-alive per

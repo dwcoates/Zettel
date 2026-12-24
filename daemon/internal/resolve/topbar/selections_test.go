@@ -65,6 +65,14 @@ func (f *fakeSelections) PutWorkspaceEffort(_ context.Context, id ids.WorkspaceI
 	return f.put(id, func(s *wsm.Selections) { s.Effort = level })
 }
 
+func (f *fakeSelections) RetractWorkspaceEffort(_ context.Context, id ids.WorkspaceID, refused, previous conversationv1.AgentEffortLevel) error {
+	return f.put(id, func(s *wsm.Selections) {
+		if s.Effort == refused {
+			s.Effort = previous
+		}
+	})
+}
+
 func (f *fakeSelections) AccountModelCatalog(_ context.Context, configDir string) (*conversationv1.ModelCatalog, bool, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
@@ -159,8 +167,36 @@ func TestTheRememberedPickIsTheEffortInForce(t *testing.T) {
 	sessionless(t, h)
 
 	// Assert
-	if level, picked := h.r.PickedEffort(testWS); !picked || level != effortLow {
-		t.Fatalf("PickedEffort = %v, %v; want the remembered pick", level, picked)
+	if level := pickedOn(h); level != effortLow {
+		t.Fatalf("picked = %v, want the remembered pick", level)
+	}
+}
+
+// pickedOn is the pick the test workspace's strip holds.
+func pickedOn(h *harness) conversationv1.AgentEffortLevel {
+	h.r.mu.Lock()
+	defer h.r.mu.Unlock()
+	return h.r.stateLocked(testWS).pickedEffort
+}
+
+// A DAEMON STARTED BESIDE AN OLDER ONE seeds at its boot, and what is picked on
+// the older one since reaches it through the store alone.
+func TestAReseedTakesWhatWasPickedOnAnotherDaemonSince(t *testing.T) {
+	// Arrange
+	store := newFakeSelections()
+	store.selections[testWS] = wsm.Selections{Model: "opus", PermissionMode: "plan", Effort: effortLow}
+	h := newHarness(t, WithSelectionStore(store))
+	sessionless(t, h)
+	store.selections[testWS] = wsm.Selections{Model: "sonnet", PermissionMode: "acceptEdits", Effort: effortHigh}
+
+	// Act
+	h.r.SetAccount(testWS, testAccount("dev@example.com"))
+
+	// Assert
+	view := h.view(t)
+	model, mode := view.GetModelSelector().GetSelected().GetModel().GetName(), view.GetPermissionModePicker().GetCurrent().GetMode()
+	if model != "sonnet" || mode != "acceptEdits" || pickedOn(h) != effortHigh {
+		t.Fatalf("strip holds %q, %q, %v; want the store's sonnet, acceptEdits and high", model, mode, pickedOn(h))
 	}
 }
 
@@ -250,11 +286,72 @@ func TestAPickedEffortIsKept(t *testing.T) {
 	h.ready(t)
 
 	// Act
-	h.r.SetPickedEffort(testWS, effortLow)
+	if err := h.r.SetPickedEffort(testWS, effortLow); err != nil {
+		t.Fatalf("SetPickedEffort: %v", err)
+	}
 
 	// Assert
 	if got := store.selections[testWS].Effort; got != effortLow {
 		t.Fatalf("kept effort = %v, want the pick", got)
+	}
+}
+
+func TestARetractedPickGoesBackToTheOneBefore(t *testing.T) {
+	tests := []struct {
+		name     string
+		standing conversationv1.AgentEffortLevel
+		want     conversationv1.AgentEffortLevel
+	}{
+		{name: "the refused pick still stands", standing: effortHigh, want: effortLow},
+		{name: "a later pick replaced it", standing: effortMedium, want: effortMedium},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange
+			store := newFakeSelections()
+			h := newHarness(t, WithSelectionStore(store))
+			h.ready(t)
+			if err := h.r.SetPickedEffort(testWS, tt.standing); err != nil {
+				t.Fatalf("SetPickedEffort: %v", err)
+			}
+
+			// Act
+			err := h.r.RetractPickedEffort(testWS, effortHigh, effortLow)
+
+			// Assert
+			if kept := store.selections[testWS].Effort; err != nil || kept != tt.want || pickedOn(h) != tt.want {
+				t.Fatalf("retract = %v; kept %v, strip holds %v; want %v in both", err, kept, pickedOn(h), tt.want)
+			}
+		})
+	}
+}
+
+func TestAPickTheStoreDidNotTakeIsAnErrorAndLeavesTheStrip(t *testing.T) {
+	tests := []struct {
+		name string
+		act  func(r *resolver) error
+	}{
+		{name: "a pick", act: func(r *resolver) error { return r.SetPickedEffort(testWS, effortHigh) }},
+		{name: "a retraction", act: func(r *resolver) error { return r.RetractPickedEffort(testWS, effortLow, effortHigh) }},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange
+			store := newFakeSelections()
+			h := newHarness(t, WithSelectionStore(store))
+			if err := h.r.SetPickedEffort(testWS, effortLow); err != nil {
+				t.Fatalf("SetPickedEffort: %v", err)
+			}
+			store.writeErr = errors.New("disk full")
+
+			// Act
+			err := tt.act(h.r)
+
+			// Assert
+			if !errors.Is(err, store.writeErr) || pickedOn(h) != effortLow || !errorRecorded(h, opSelections) {
+				t.Fatalf("err = %v, strip holds %v; want the store's failure, recorded, and low kept", err, pickedOn(h))
+			}
+		})
 	}
 }
 
