@@ -177,9 +177,9 @@ func TestTheDaemonExitsAfterTheInFlightTurnEndsDuringADrainAndNeverInterruptsThe
 	t.Parallel()
 	// Arrange: a turn in flight when the drain's deadline passes.
 	f := newOpened(t, harness.Opts{})
-	resp := f.submit("do the thing", "k-drain-now", conversationv1.PromptOrigin_PROMPT_ORIGIN_WEBAPP_USER_SENT)
-	if resp.GetSuccess().GetTurn().GetTurn().GetValue() == "" {
-		t.Fatalf("SubmitPrompt = %v, want a minted TurnId", resp)
+	turn := f.submit("do the thing", "k-drain-now", conversationv1.PromptOrigin_PROMPT_ORIGIN_WEBAPP_USER_SENT).GetSuccess().GetTurn().GetTurn().GetValue()
+	if turn == "" {
+		t.Fatal("SubmitPrompt minted no TurnId")
 	}
 	f.shim.ExpectStartTurn()
 
@@ -193,13 +193,11 @@ func TestTheDaemonExitsAfterTheInFlightTurnEndsDuringADrainAndNeverInterruptsThe
 		t.Fatalf("UpdateShutdownSchedule{schedule} = error %v, want a success", err)
 	}
 
-	// Assert: still up, and the vendor is never interrupted for a drain.
-	if f.d.Exited() {
-		t.Fatal("the daemon exited before its in-flight turn ended, want it to wait out the turn")
-	}
-	if got := f.shim.Count(harness.RPCKillTurn); got != 0 {
-		t.Fatalf("KillTurn was called %d times during a drain, want 0: the vendor is never interrupted", got)
-	}
+	// Assert: the drain found the running turn, and waits for it.
+	f.d.AwaitLogRecord(f.d.RunLogPath(), "the drain waiting for the running turn's workspace", func(r harness.LogRecord) bool {
+		return r.Operation == opDrainFire && r.Context["workspace"] == f.ws.GetId() &&
+			r.Message == "waiting for a workspace to fall free; nothing is interrupted"
+	})
 
 	// Act: let the turn conclude.
 	f.shim.PushAgentFrame(mainAgent, successFrame(mainAgent, nil))
@@ -207,6 +205,32 @@ func TestTheDaemonExitsAfterTheInFlightTurnEndsDuringADrainAndNeverInterruptsThe
 	// Assert: the daemon exits once quiet.
 	if code := f.d.AwaitExit(); code != 0 {
 		t.Fatalf("the daemon's exit code after a drained shutdown = %d, want an orderly 0", code)
+	}
+	// Assert: neither the drain's end nor the exit came before the turn's end.
+	// It is read off what the daemon wrote, once it has gone: an exit that
+	// went without waiting wrote its records before the turn's.
+	ended := firstRecord(t, harness.ReadLog(t, harness.WorkspaceLogPath(f.ws.GetDir(), "daemon")), "the turn's end", func(r harness.LogRecord) bool {
+		return r.Operation == "daemon.sessionwatcher.turn_ended" && r.Context["turn_id"] == turn
+	})
+	runLog := f.d.RunLog()
+	for _, after := range []struct {
+		what string
+		pred func(harness.LogRecord) bool
+	}{
+		{"the drain finding every workspace quiet", func(r harness.LogRecord) bool {
+			return r.Operation == opDrainFire && r.Message == "every workspace is quiet; announced the scheduled shutdown"
+		}},
+		{"the exit's first record", func(r harness.LogRecord) bool { return r.Operation == "daemon.cmd.exit" }},
+	} {
+		if r := firstRecord(t, runLog, after.what, after.pred); recordedAt(t, r).Before(recordedAt(t, ended)) {
+			t.Errorf("%s is recorded at %s, before the turn's end at %s; the drain waits the turn out", after.what, r.Timestamp, ended.Timestamp)
+		}
+	}
+	// Assert: over the shim's whole life, the exit included, the vendor was
+	// never interrupted. The shim's log outlives both.
+	asked := harness.ShimVerbOrder(t, f.ws.GetDir())
+	if !slices.Contains(asked, harness.RPCStartTurn) || slices.Contains(asked, harness.RPCKillTurn) {
+		t.Fatalf("the shim was asked %v, want the turn started and never killed: a drain interrupts nothing", asked)
 	}
 	// Assert: the schedule went with it, or the next daemon would shut down
 	// for it again.
@@ -216,6 +240,30 @@ func TestTheDaemonExitsAfterTheInFlightTurnEndsDuringADrainAndNeverInterruptsThe
 	// No further submission is made once the drain fires (the turn's own
 	// terminal frame is pushed, never submitted), so NoteRefusal is never
 	// called and the orderly exit itself logs nothing above DEBUG.
+}
+
+// opDrainFire is the operation a due schedule's drain is recorded under
+// (internal/drain).
+const opDrainFire = "daemon.drain.fire"
+
+// firstRecord answers the first of RECORDS that PRED accepts.
+func firstRecord(t *testing.T, records []harness.LogRecord, what string, pred func(harness.LogRecord) bool) harness.LogRecord {
+	t.Helper()
+	at := slices.IndexFunc(records, pred)
+	if at < 0 {
+		t.Fatalf("no record says %s", what)
+	}
+	return records[at]
+}
+
+// recordedAt is the instant R was written.
+func recordedAt(t *testing.T, r harness.LogRecord) time.Time {
+	t.Helper()
+	at, err := time.Parse(time.RFC3339Nano, r.Timestamp)
+	if err != nil {
+		t.Fatalf("the timestamp of record %+v does not parse: %v", r, err)
+	}
+	return at
 }
 
 // ---- Handover ----
