@@ -39,6 +39,7 @@ import childProcess from "node:child_process";
 import { Console } from "node:console";
 import { EventEmitter } from "node:events";
 import fs from "node:fs";
+import fsPromises from "node:fs/promises";
 import http from "node:http";
 import http2 from "node:http2";
 import https from "node:https";
@@ -295,6 +296,17 @@ export function startHostedShim(options: HostedShimOptions): HostedShim {
   };
   /** FILE as a call takes it: a path as it is, a descriptor as the one it names here. */
   const place = (file: unknown, call: string): unknown => (typeof file === "number" ? descriptor(file, call) : file);
+  /** A file opened for reading through node:fs/promises, closed at the exit like any descriptor. */
+  const openHandle = async (file: string, flags: string) => {
+    if (flags !== "r") {
+      throw new Error(`hosted shim: node:fs/promises.open with flags ${flags} has no stand-in; add one to test/integration-support/hosted-shim.ts`);
+    }
+    const handle = await fsPromises.open(file, flags);
+    // A FileHandle is an emitter that says "close", which its type does not tell.
+    return closedAtExit(handle as typeof handle & EventEmitter, () => {
+      void handle.close();
+    });
+  };
   const openSync = (file: string, flags: string): number => {
     const fd = exit === undefined || flags === "r" ? fs.openSync(file, flags) : fs.openSync(os.devNull, "r+");
     descriptors.set(fd, fd);
@@ -350,6 +362,7 @@ export function startHostedShim(options: HostedShimOptions): HostedShim {
         exit === undefined ? fs.writeSync(descriptor(fd, "write"), bytes, offset, length) : (length ?? bytes.byteLength),
       watch: (...args: unknown[]) => watching((fs.watch as unknown as (...given: unknown[]) => fs.FSWatcher)(...args)),
     }, "node:fs"),
+    "node:fs/promises": only({ open: openHandle }, "node:fs/promises"),
     "node:child_process": only({ spawn }, "node:child_process"),
     "node:net": {
       ...net,

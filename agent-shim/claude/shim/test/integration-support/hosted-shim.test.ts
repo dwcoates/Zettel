@@ -5,6 +5,7 @@
 import type { ChildProcess } from "node:child_process";
 import { once } from "node:events";
 import { closeSync, existsSync, fstatSync, openSync, readdirSync, readFileSync, realpathSync, writeFileSync, type FSWatcher } from "node:fs";
+import type { FileHandle } from "node:fs/promises";
 import { connect, type Server } from "node:net";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
@@ -146,6 +147,24 @@ describe("what a hosted program has open when it exits", () => {
     await expect(once(watcher, "close")).resolves.toEqual([]);
   });
 
+  const HANDLE = `require("node:fs/promises").open(DIR + "/read", "r").then(tell);`;
+
+  it.each([
+    ["had opened before", `${HANDLE.replace("then(tell)", "then((h) => { tell(h); process.exit(0); })")}`],
+    ["opens after", `process.exit(0); ${HANDLE}`],
+  ])("a file it %s is closed", async (_when, program) => {
+    writeFileSync(path.join(dir, "read"), "x");
+    host(program);
+    await vi.waitFor(() => {
+      expect(told).toHaveLength(1);
+    });
+    const [handle] = told as [FileHandle];
+
+    await vi.waitFor(() => {
+      expect(handle.fd).toBe(-1);
+    });
+  });
+
   it("a server and its connections are closed before its exit is told", async () => {
     const at = path.join(dir, "s.sock");
     const hosted = host(`tell(require("node:net").createServer().listen(DIR + "/s.sock"));`);
@@ -265,6 +284,7 @@ describe("what has no stand-in", () => {
     ["a builtin", `require("node:dgram")`, "node:dgram has no stand-in"],
     ["a member of node:fs", `fs.truncateSync(DIR)`, "node:fs.truncateSync has no stand-in"],
     ["a member of node:child_process", `require("node:child_process").fork(DIR)`, "node:child_process.fork has no stand-in"],
+    ["a member of node:fs/promises", `require("node:fs/promises").writeFile(DIR)`, "node:fs/promises.writeFile has no stand-in"],
     ["a member of process", `process.umask()`, "process.umask has no stand-in"],
   ])("%s is refused by name", (_what, program, says) => {
     expect(() => host(program)).toThrow(says);
