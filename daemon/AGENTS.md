@@ -2895,7 +2895,8 @@ freeness-aware `rollout.Controller`, which forces that process roll at the next
 turn boundary. Reaching either threshold is not sink poison, and neither is a
 roll that fails: the sink goes on with the file it holds and records
 `daemon.dlog.roll_failed` (`dlog/rollfailure.go`, `../logging-contract.md`
-"Persistence layout"). A record the file refuses is poison, and so is a canonical
+"Persistence layout"). `surfaces.reopening` resolves a record's file, writes it and
+records the file's rolls, so every new way to write a record goes through it. A record the file refuses is poison, and so is a canonical
 link that no longer names the target.
 
 `logging_bypass_test.go` is the bypass lint. It fails any direct `fmt.Print*`,

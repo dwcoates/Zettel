@@ -66,7 +66,8 @@ reaches 64 MiB. At the next shim process roll—an ordinary bounce or restart,
 or the stale-bundle turn-boundary roll—the daemon moves the old target into
 the retained generations, opens a fresh current target, atomically refreshes
 the canonical symlink, and gives only the fresh descriptor to the replacement
-shim. Until that roll, the hard ceiling is 110% of the cap: daemon-controlled
+shim. Until that roll, the hard ceiling is 110% of the cap, or higher after a
+process roll that failed (below): daemon-controlled
 writes are refused beyond it, the daemon records exactly one
 `daemon.dlog.shim_hard_ceiling` error, and it asks the ordinary rollout engine
 to force a roll at the next free turn boundary. The old shim is never given a
@@ -78,23 +79,45 @@ appended to the file the writer holds, past the cap. No generation is dropped
 until a roll has finished, so however many attempts fail, every generation is
 still there. Another roll is tried after a further sixteenth of the cap has been
 written, and at the next expiry. Each failed attempt is one ERROR record of the
-log's owner, with the path, the size, the cap, the step that failed and the
-cause: `daemon.dlog.roll_failed` (in the workspace's own `daemon.log` family for a
-workspace sink), `store.log.roll_failed`, `sidecar.log.roll_failed`,
-`<runtime>.log.roll_failed`; at an expiry, the owner's own `retention_failed`
-record. The same holds of the canonical link: it names the target's path, so a
-refresh that fails after a roll is recorded and nothing more. When a shim's log
-cannot roll at a process replacement, the new shim inherits the file as it is,
-and the hard ceiling moves up by the same sixteenth.
+log's owner: `daemon.dlog.roll_failed` (in the workspace's own `daemon.log` family
+for a workspace sink, or in the run log once that workspace's logs are closed),
+`store.log.roll_failed`, `sidecar.log.roll_failed`, `<runtime>.log.roll_failed`.
+Every such record has the same six fields: `log` (the path), `step`, `rolled`
+(whether the log is on a fresh file all the same), `size_bytes`, `cap_bytes` and
+`cause`. The same holds of the canonical link: it names the target's path, so a
+refresh that fails after a roll is recorded, as the step `refresh_link`, and
+nothing more.
+
+When a shim's log cannot roll at a process replacement, the new shim inherits
+the file as it is. The hard ceiling then moves to a sixteenth of the cap past the
+size the file had, if that is above 110% of the cap, and a roll that finishes puts
+it back. The `daemon.dlog.shim_hard_ceiling` record and the roll it asks for state
+the ceiling in force.
 
 A roll opens and locks its fresh file before it renames anything, as
-`<log>.next`. That name is no log: no reader, retention rule or tally takes it for
-one, and one left by a process that died in the middle of a roll is used by the
-next. Between a roll that failed and the one that makes it good, the oldest
-generation may be in slot N+1.
+`<log>.next`. It then gives the current file the name of slot 1 as well, and
+renames the fresh one over the path, so THE PATH ALWAYS NAMES A LOG. `<log>.next`
+is no log: no reader, retention rule or tally takes it for one, and one left by a
+process that died in the middle of a roll is used by the next.
+
+What a roll that did not finish can leave until the next one finishes:
+
+- The oldest generation in slot N+1. Its owner's expiry ages it, and the log
+  reader does not show it.
+- After a crash between the last two steps, or an undo that failed, slot 1 and
+  the path as two names of one file. A reader of both sees its records twice.
+
+ANOTHER PROCESS MAY ROLL THE SAME LOG, as a daemon and its successor do during a
+handover. A writer that finds the other in the middle of a roll goes on with its
+file and tries again later, and one that finds the path already naming another
+file joins that file and rolls nothing. Neither is a failure: each is one INFO
+record, `daemon.dlog.roll_elsewhere`, `store.log.roll_elsewhere`,
+`sidecar.log.roll_elsewhere` or `<runtime>.log.roll_elsewhere`, with the same six
+fields.
 
 A FAILED APPEND IS DIFFERENT. A file that refuses a record stops the store and
-the sidecar, and poisons a daemon sink. A canonical link that no longer names its
+the sidecar, whose last words on the terminal name any failed roll not yet
+recorded too, and poisons a daemon sink. A canonical link that no longer names its
 target, and a target whose size cannot be read, poison a daemon sink too. The
 poisoning is a workspace-attributed JSON error. Reaching a cap is ordinary
 rotation state, not poison.
@@ -214,8 +237,8 @@ that has proved no writer is left, renames or removes it:
   it open (a child that inherits the descriptor, such as the shim's fd 3,
   holds it too), and the pruner removes a family only under the EXCLUSIVE
   lock, so a held family is never touched. A roll locks the fresh file before it
-  renames the current one, which is still open and locked, so a family is never
-  unlocked mid-roll whether or not the roll finishes,
+  renames anything, and closes the current one only once the fresh one has the
+  path, so a family is never unlocked mid-roll whether or not the roll finishes,
   and an opener that loses a race with the pruner re-opens the path.
 - Emacs ages its own files (`emacs.central.log`, `zettel-<id>-emacs-*`,
   the temporary-root `zettel-emacs-*` targets) with a bounded sweep, once

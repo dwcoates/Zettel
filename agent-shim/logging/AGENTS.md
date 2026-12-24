@@ -62,10 +62,11 @@ under the same lock its file rolls and closes under. It renders a record before
 handing it over, so a template that cannot render fails its own call.
 
 A roll of a log that fails leaves its writer in service (`go/roll.go`,
-`../../logging-contract.md` "Persistence layout"). Every opener of a
-`RotatingFile` hands it the report that records one. The report runs on a
-goroutine of its own and `Close` waits for it, so never close a log while holding
-a lock the report's record needs (`RotatingFile.LockUnreported`).
+`../../logging-contract.md` "Persistence layout"), and the `RotatingFile` keeps a `RollReport` of it. The
+owner takes the reports (`logging.TakeRollReports`) after every write, every
+`WriteHeld` and every `Expire`, once it holds no lock its own records need, and
+records each on that same goroutine. `Close` answers a report nobody took as part
+of its error. A test of an owner's records stands on `go/rolltest`.
 
 Changing the representation means changing the fixture and all three corners
 together. Changing one corner alone fails that corner's test rather than
