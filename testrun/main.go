@@ -248,11 +248,7 @@ func runWatched(log *run.Log, files *hostfiles.Watch, argv []string) int {
 	if err != nil {
 		return aborted("%v", err)
 	}
-	// A SIGNAL CUTS THE RUN from here on, its wait for a RAM disk included, and
-	// until its disk is released: the runner ends what it started and gives up
-	// its disk itself (runRooted, life.Finish), where the signal's own action
-	// would leave both to the warden.
-	ctx, stop := signal.NotifyContext(ctx, syscall.SIGINT, syscall.SIGTERM)
+	ctx, stop := cutOnSignal(ctx)
 	defer stop()
 	module, err := filepath.Abs(args.Module)
 	if err != nil {
@@ -274,11 +270,8 @@ func runWatched(log *run.Log, files *hostfiles.Watch, argv []string) int {
 	// owner's live store shares; a RAM disk that cannot be made falls back to
 	// the disk, saying so.
 	parent, prefix, release := runParent(ctx, cancel, log, module, runner, &cli.DiskWait{Events: emitter, Now: time.Now}, rank, size)
-	if ctx.Err() != nil {
-		// CUT BEFORE IT RAN: nothing is planned or run for a caller that is
-		// gone; Finish reaps, releases and says so of a cut run.
-		log.Errorf("the run was interrupted before it was planned: %v", ctx.Err())
-		return runner.Finish(130, gone, release)
+	if code, cut := cutBeforePlanning(ctx, log); cut {
+		return runner.Finish(code, gone, release)
 	}
 	histPath, err := history.DefaultPath(cli.RunConditions(prefix))
 	if err != nil {
@@ -301,6 +294,27 @@ func startRunner(log *run.Log, self string, cancel func()) (*life.Runner, <-chan
 	}
 	runner.CancelOnLifeline(gone, cancel)
 	return runner, gone, nil
+}
+
+// cutOnSignal is ctx, ended by SIGINT and SIGTERM as well until stop is called.
+//
+// A SIGNAL CUTS THE RUN from its start, its wait for a RAM disk included, and
+// until its disk is released: the runner ends what it started and gives up its
+// disk itself (runRooted, life.Finish), where the signal's own action would
+// leave both to the warden.
+func cutOnSignal(ctx context.Context) (context.Context, context.CancelFunc) {
+	return signal.NotifyContext(ctx, syscall.SIGINT, syscall.SIGTERM)
+}
+
+// cutBeforePlanning answers the exit status of a run that was CUT BEFORE IT
+// RAN, and whether it was: nothing is planned or run for a caller that is gone.
+// The runner then reaps, releases and says why it was cut (life.Finish).
+func cutBeforePlanning(ctx context.Context, log *run.Log) (int, bool) {
+	if ctx.Err() == nil {
+		return 0, false
+	}
+	log.Errorf("the run was interrupted before it was planned: %v", ctx.Err())
+	return 130, true
 }
 
 // wardenCmd watches the runner's lifeline and, if the runner dies without

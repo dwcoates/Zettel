@@ -131,9 +131,17 @@ type Meter struct {
 	Pid int
 
 	mu     sync.Mutex
-	uses   map[string]run.UnitUse
+	uses   map[string]*meterUse
 	at     time.Time
 	failed error
+}
+
+// meterUse is one unit's use so far.
+type meterUse struct {
+	use run.UnitUse
+	// alive is the last good read, when it found a process of the unit alive;
+	// zero when it did not.
+	alive time.Time
 }
 
 // Run reads at every tick until ctx ends. The first read only takes the
@@ -162,19 +170,33 @@ func (m *Meter) read() {
 	}
 	m.failed, m.at = nil, now
 	if m.uses == nil {
-		m.uses = map[string]run.UnitUse{}
+		m.uses = map[string]*meterUse{}
 	}
 	for tag, g := range growth {
-		u := m.uses[tag]
-		u.CPU += g.CPU
-		u.Moved += math.Abs(g.CPU)
-		m.uses[tag] = u
+		u, known := m.uses[tag]
+		if !known {
+			u = &meterUse{}
+			m.uses[tag] = u
+		}
+		u.use.CPU += g.CPU
+		u.use.Moved += math.Abs(g.CPU)
+	}
+	for tag, u := range m.uses {
+		if growth[tag].Alive == 0 {
+			u.alive = time.Time{}
+			continue
+		}
+		if !u.alive.IsZero() {
+			u.use.Seen += now.Sub(u.alive)
+		}
+		u.alive = now
 	}
 }
 
 // Used is what unit ID's tree has used as of the last good read, or the error
-// of a failed one. A unit no read has found a process of is an error, not a
-// unit that used nothing: what is not seen is not idle.
+// of a failed one. A unit no read has found a process of is run.ErrUnitUnseen,
+// not a unit that used nothing: what is not seen is not idle, and for the same
+// reason a time in which no process of it was found is not in its Seen.
 func (m *Meter) Used(id string) (run.UnitUse, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
@@ -183,8 +205,7 @@ func (m *Meter) Used(id string) (run.UnitUse, error) {
 	}
 	u, seen := m.uses[cores.UnitTag(m.Pid, id)]
 	if !seen {
-		return run.UnitUse{}, fmt.Errorf("no process of unit %s was found by any read up to %s", id, m.at.Format(time.RFC3339Nano))
+		return run.UnitUse{}, fmt.Errorf("unit %s, by the reads up to %s: %w", id, m.at.Format(time.RFC3339Nano), run.ErrUnitUnseen)
 	}
-	u.At = m.at
-	return u, nil
+	return u.use, nil
 }

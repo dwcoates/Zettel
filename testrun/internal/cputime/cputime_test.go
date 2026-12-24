@@ -183,9 +183,9 @@ func TestMeterAnswersTheCPUAUnitUsedInAll(t *testing.T) {
 	// Arrange: the first read is the baseline; another run's unit (8/x) is
 	// on the host too.
 	r := &reads{now: time.Unix(1_800_000_000, 0), growth: []map[string]cores.MarkGrowth{
-		{"7/a": {CPU: 5}},
-		{"7/a": {CPU: 1}, "7/b": {CPU: 0.5}},
-		{"7/a": {CPU: 2.25}, "8/x": {CPU: 3}},
+		{"7/a": {CPU: 5, Alive: 1}},
+		{"7/a": {CPU: 1, Alive: 1}, "7/b": {CPU: 0.5, Alive: 1}},
+		{"7/a": {CPU: 2.25, Alive: 1}, "8/x": {CPU: 3, Alive: 1}},
 	}}
 	m := &Meter{Read: r.read, Now: func() time.Time { return r.now }, Log: &run.Log{Out: &bytes.Buffer{}, Err: &bytes.Buffer{}}, Pid: 7}
 
@@ -195,15 +195,13 @@ func TestMeterAnswersTheCPUAUnitUsedInAll(t *testing.T) {
 	}
 
 	// Assert
-	at := time.Unix(1_800_000_003, 0)
-	for id, cpu := range map[string]float64{"a": 8.25, "b": 0.5} {
-		want := run.UnitUse{CPU: cpu, Moved: cpu, At: at}
+	for id, want := range map[string]run.UnitUse{"a": {CPU: 8.25, Moved: 8.25, Seen: 2 * time.Second}, "b": {CPU: 0.5, Moved: 0.5}} {
 		if got, err := m.Used(id); err != nil || got != want {
 			t.Fatalf("Used(%s) = %+v, %v; want %+v", id, got, err, want)
 		}
 	}
-	if got, err := m.Used("never-found"); err == nil || !strings.Contains(err.Error(), "no process of unit never-found was found by any read") {
-		t.Fatalf("Used of a unit no read found = %+v, %v; want an error, never no CPU", got, err)
+	if got, err := m.Used("never-found"); !errors.Is(err, run.ErrUnitUnseen) || !strings.Contains(err.Error(), "unit never-found") {
+		t.Fatalf("Used of a unit no read found = %+v, %v; want ErrUnitUnseen, never no CPU", got, err)
 	}
 }
 
@@ -211,7 +209,7 @@ func TestMeterCountsAFallOfAUnitsCPUAsWork(t *testing.T) {
 	// Arrange: a child of the unit exits with 4s of CPU, and is reaped a read
 	// later.
 	r := &reads{now: time.Unix(1_800_000_000, 0), growth: []map[string]cores.MarkGrowth{
-		{"7/a": {CPU: 6}}, {"7/a": {CPU: -4}}, {"7/a": {CPU: 4}},
+		{"7/a": {CPU: 6, Alive: 1}}, {"7/a": {CPU: -4, Alive: 1}}, {"7/a": {CPU: 4, Alive: 1}},
 	}}
 	m := &Meter{Read: r.read, Now: func() time.Time { return r.now }, Log: &run.Log{Out: &bytes.Buffer{}, Err: &bytes.Buffer{}}, Pid: 7}
 
@@ -222,27 +220,43 @@ func TestMeterCountsAFallOfAUnitsCPUAsWork(t *testing.T) {
 	got, err := m.Used("a")
 
 	// Assert
-	if want := (run.UnitUse{CPU: 6, Moved: 14, At: time.Unix(1_800_000_003, 0)}); err != nil || got != want {
+	if want := (run.UnitUse{CPU: 6, Moved: 14, Seen: 2 * time.Second}); err != nil || got != want {
 		t.Fatalf("Used = %+v, %v; want %+v", got, err, want)
 	}
 }
 
-func TestMeterStatesWhenItsLastGoodReadWasTaken(t *testing.T) {
-	// Arrange: the third read never happens, as on a host that starves the
-	// reader.
-	r := &reads{now: time.Unix(1_800_000_000, 0), growth: []map[string]cores.MarkGrowth{{"7/a": {CPU: 1}}, {"7/a": {}}}}
-	m := &Meter{Read: r.read, Now: func() time.Time { return r.now }, Log: &run.Log{Out: &bytes.Buffer{}, Err: &bytes.Buffer{}}, Pid: 7}
-	m.read()
-	m.read()
+func TestMeterCountsOnlyTheTimeAUnitWasSeen(t *testing.T) {
+	alive := map[string]cores.MarkGrowth{"7/a": {Alive: 1}}
+	tests := []struct {
+		name   string
+		growth []map[string]cores.MarkGrowth
+		errs   []error
+		want   time.Duration
+	}{
+		{name: "found once", growth: []map[string]cores.MarkGrowth{{}, alive}},
+		{name: "found by every read", growth: []map[string]cores.MarkGrowth{alive, alive, alive}, want: 2 * time.Second},
+		{name: "not in a read between", growth: []map[string]cores.MarkGrowth{alive, alive, {}, alive, alive}, want: 2 * time.Second},
+		{name: "only its last CPU taken off", growth: []map[string]cores.MarkGrowth{alive, alive, {"7/a": {CPU: -1}}, alive}, want: time.Second},
+		{name: "across a failed read", growth: []map[string]cores.MarkGrowth{alive, nil, alive}, errs: []error{nil, errors.New("EIO"), nil}, want: 2 * time.Second},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			// Arrange: a read a second.
+			r := &reads{now: time.Unix(1_800_000_000, 0), growth: tc.growth, errs: tc.errs}
+			m := &Meter{Read: r.read, Now: func() time.Time { return r.now }, Log: &run.Log{Out: &bytes.Buffer{}, Err: &bytes.Buffer{}}, Pid: 7}
 
-	// Act
-	first, err1 := m.Used("a")
-	r.now = r.now.Add(time.Hour)
-	second, err2 := m.Used("a")
+			// Act: an hour then passes with no read.
+			for range tc.growth {
+				m.read()
+			}
+			r.now = r.now.Add(time.Hour)
+			got, err := m.Used("a")
 
-	// Assert
-	if want := time.Unix(1_800_000_002, 0); err1 != nil || err2 != nil || !first.At.Equal(want) || second != first {
-		t.Fatalf("Used = %+v, %v then %+v, %v; want both as of the second read", first, err1, second, err2)
+			// Assert
+			if err != nil || got.Seen != tc.want {
+				t.Fatalf("Used = %+v, %v; want it seen for %s", got, err, tc.want)
+			}
+		})
 	}
 }
 

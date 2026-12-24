@@ -66,8 +66,9 @@ type Guard struct {
 
 // Deadline answers when a unit bounded by bound must be killed, once the
 // cache's trim is not due before then. When it would be, the cache is
-// trimmed first, and the deadline counts from the trim's end.
-func (g *Guard) Deadline(unit string, bound time.Duration) (time.Time, error) {
+// trimmed first, and the deadline counts from the trim's end. The trim ends
+// with ctx, the run's own.
+func (g *Guard) Deadline(ctx context.Context, unit string, bound time.Duration) (time.Time, error) {
 	if g.Bound <= 0 {
 		panic(fmt.Sprintf("gocache: the guard of %s has no trim bound (%v); every wait is bounded", g.Dir, g.Bound))
 	}
@@ -83,7 +84,7 @@ func (g *Guard) Deadline(unit string, bound time.Duration) (time.Time, error) {
 	if err := g.makeDue(last, now); err != nil {
 		return time.Time{}, err
 	}
-	ctx, cancel := clock.System{}.WithTimeout(context.Background(), g.Bound)
+	ctx, cancel := clock.System{}.WithTimeout(ctx, g.Bound)
 	defer cancel()
 	began := g.Clock.Now()
 	if err := g.Trim(ctx, g.Dir); err != nil {

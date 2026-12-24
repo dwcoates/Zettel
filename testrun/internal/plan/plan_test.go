@@ -788,6 +788,39 @@ func TestBuildExpectsTheCPUItsExpectedTimeAtItsExpectedCores(t *testing.T) {
 	}
 }
 
+func TestBuildSaysWhetherAUnitsCoresWereMeasured(t *testing.T) {
+	tests := []struct {
+		name      string
+		est       estimates
+		remeasure bool
+		want      bool
+	}{
+		{name: "by its own history", est: estimates{CoresKey("ert"): 0.5, CoresKey("vet"): 1}, want: true},
+		{name: "not by the default", est: estimates{}},
+		{name: "not when it is measured again", est: estimates{CoresKey("ert"): 0.5, CoresKey("vet"): 1}, remeasure: true},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			// Arrange: one whole unit and one group of chunks.
+			whole := run.Spec{Argv: []string{"x"}}
+			whole.ID, whole.Suite = "vet", "vet"
+
+			// Act
+			p, err := Build(tc.est, []suites.Units{{Atomic: []run.Spec{whole}, Splits: []suites.Split{split("ert", "a", "b")}}}, 1, tc.remeasure)
+
+			// Assert
+			if err != nil || len(p.Specs) < 2 {
+				t.Fatalf("planned %v, %v; want the unit and a chunk", p.Specs, err)
+			}
+			for _, s := range p.Specs {
+				if s.CoresMeasured != tc.want {
+					t.Fatalf("%s: CoresMeasured = %v, want %v", s.ID, s.CoresMeasured, tc.want)
+				}
+			}
+		})
+	}
+}
+
 func TestBuildExpectsAChunksCPUAsAnAtomicUnits(t *testing.T) {
 	// Arrange: a group whose chunks average half a core.
 	est := estimates{CoresKey("ert"): 0.5}

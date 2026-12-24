@@ -513,7 +513,7 @@ func (f fakeReuser) Record(_ reuse.Mode, _ []reuse.SuiteVerdict, units []run.Res
 // untrimmed is a Go cache whose trim never falls due.
 type untrimmed struct{}
 
-func (untrimmed) Deadline(_ string, bound time.Duration) (time.Time, error) {
+func (untrimmed) Deadline(_ context.Context, _ string, bound time.Duration) (time.Time, error) {
 	return time.Time{}.Add(bound), nil
 }
 

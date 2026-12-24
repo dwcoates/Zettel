@@ -2,6 +2,7 @@ package run
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -144,6 +145,18 @@ type fakeCores struct {
 	cores map[string]float64
 	// waiting, when set, receives a unit's ID when its hold must wait.
 	waiting chan string
+	// cut is whether the run was cut, which ends every wait (cutWith).
+	cut bool
+}
+
+// cutWith ends every wait for seats once ctx ends, as the host's pool does.
+func (c *fakeCores) cutWith(ctx context.Context) {
+	context.AfterFunc(ctx, func() {
+		c.mu.Lock()
+		defer c.mu.Unlock()
+		c.cut = true
+		c.cond.Broadcast()
+	})
 }
 
 func newCores(free int) *fakeCores {
@@ -166,6 +179,9 @@ func (c *fakeCores) Hold(id string, width int, cores float64) (func() error, err
 		c.waiting <- id
 	}
 	for c.free < width {
+		if c.cut {
+			return nil, fmt.Errorf("hold a seat for %s: %w", id, seats.ErrCut)
+		}
 		c.cond.Wait()
 	}
 	c.free -= width
@@ -215,7 +231,7 @@ type fakeGoCache struct {
 	err map[string]error
 }
 
-func (g *fakeGoCache) Deadline(unit string, bound time.Duration) (time.Time, error) {
+func (g *fakeGoCache) Deadline(_ context.Context, unit string, bound time.Duration) (time.Time, error) {
 	g.e.mu.Lock()
 	started := len(g.e.started)
 	g.e.mu.Unlock()
@@ -1032,6 +1048,7 @@ func TestRunCancelledWhileAUnitWaitsForHostCores(t *testing.T) {
 	c.waiting = make(chan string, 1)
 	r, _, _ := newRunnerOn(2, c, e)
 	ctx, cancel := context.WithCancel(context.Background())
+	c.cutWith(ctx)
 
 	// Act
 	result := make(chan error)
@@ -1653,10 +1670,13 @@ func TestRunReadsTheUnitsTimerCensus(t *testing.T) {
 
 // fakeUsed answers a unit's CPU so far from a script of readings, one per
 // ask, and ends the held unit (hold) once the readings run out, as a starved
-// unit finishing after it was let run on.
+// unit finishing after it was let run on. Each ask finds the unit watched for
+// every longer than the last. The first unseen asks find no process of it.
 type fakeUsed struct {
 	mu       sync.Mutex
 	readings []float64
+	every    time.Duration
+	unseen   int
 	err      error
 	asked    int
 	hold     chan struct{}
@@ -1669,12 +1689,16 @@ func (f *fakeUsed) Used(string) (UnitUse, error) {
 	if f.err != nil {
 		return UnitUse{}, f.err
 	}
+	if f.unseen > 0 {
+		f.unseen--
+		return UnitUse{}, fmt.Errorf("unit u: %w", ErrUnitUnseen)
+	}
 	v := f.readings[min(f.asked, len(f.readings)-1)]
 	f.asked++
 	if f.asked >= len(f.readings) && f.hold != nil {
 		f.once.Do(func() { close(f.hold) })
 	}
-	return UnitUse{CPU: v, Moved: v}, nil
+	return UnitUse{CPU: v, Moved: v, Seen: time.Duration(f.asked) * f.every}, nil
 }
 
 func TestRunDecidesAUnitPastItsWallBoundByTheCPUItUsed(t *testing.T) {
@@ -1686,8 +1710,12 @@ func TestRunDecidesAUnitPastItsWallBoundByTheCPUItUsed(t *testing.T) {
 		name        string
 		expectedCPU float64
 		readings    []float64
-		readErr     error
-		fires       int
+		// every is how much longer each reading has watched the unit than the
+		// last: its expected time, 12s, when zero.
+		every   time.Duration
+		unseen  int
+		readErr error
+		fires   int
 		// finishes is whether the unit ends by itself after its last reading.
 		finishes bool
 		killed   bool
@@ -1697,6 +1725,9 @@ func TestRunDecidesAUnitPastItsWallBoundByTheCPUItUsed(t *testing.T) {
 		{name: "starved of CPU, it is let run on and passes", expectedCPU: 10, readings: []float64{14}, fires: 1, finishes: true, wantLog: "the host starved it and it runs on"},
 		{name: "past its CPU limit, it is killed", expectedCPU: 10, readings: []float64{51}, fires: 1, killed: true, wantLog: "used 51.0s of CPU, past its CPU limit of 50.0s (5 times its expected 10.0s", wantOut: "unit u was KILLED: it used 51.0s of CPU"},
 		{name: "hung, using no CPU in the last window, it is killed", expectedCPU: 10, readings: []float64{14, 14}, fires: 2, killed: true, wantLog: "hung: past its time limit of 1m0s (expected 12s) it used 0.00s of CPU in the last 12s, 14.0s in all", wantOut: "unit u was KILLED: it hung"},
+		{name: "read twice too close together to tell, it is judged by the next read", expectedCPU: 10, readings: []float64{14, 14, 14}, every: 8 * time.Second, fires: 3, killed: true, wantLog: "was watched for only 8s since the last check, too short to tell whether it hangs, so it runs on", wantOut: "it used 0.00s of CPU in the last 16s, 14.0s in all"},
+		{name: "found by no read yet, it is let run on and passes", expectedCPU: 10, unseen: 1, readings: []float64{1}, fires: 2, finishes: true, wantLog: "unit u (s) passed its time limit of 1m0s (expected 12s) before its CPU was read, so it runs on: unit u: no process of the unit was found by any read"},
+		{name: "found by no read at all, it is killed at its hard wall limit", expectedCPU: 10, unseen: 11, readings: []float64{0}, fires: 11, killed: true, wantLog: "ran past its hard wall limit of 3m0s (3 times its time limit of 1m0s, expected 12s), its CPU never read: unit u: no process of the unit was found by any read", wantOut: "unit u was KILLED: it ran past its hard wall limit"},
 		{name: "trickling CPU, it is killed at its hard wall limit", expectedCPU: 10, readings: ramp, fires: 11, killed: true, wantLog: "ran past its hard wall limit of 3m0s (3 times its time limit of 1m0s, expected 12s), having used 10.0s of CPU against an expected 10.0s", wantOut: "unit u was KILLED: it ran past its hard wall limit"},
 		{name: "its CPU unknown, it is killed at its wall bound", expectedCPU: 0, readings: []float64{1}, fires: 1, killed: true, wantLog: "ran past its time limit of 1m0s (5 times its expected 12s) and is killed", wantOut: "unit u was KILLED: it ran past its time limit of 1m0s"},
 		{name: "its CPU unreadable, it is killed and the read error is logged", expectedCPU: 10, readErr: errors.New("scan refused"), fires: 1, killed: true, wantLog: "passed its time limit of 1m0s and its CPU cannot be read, so it is killed: scan refused", wantOut: "unit u was KILLED: it ran past its time limit of 1m0s"},
@@ -1707,7 +1738,7 @@ func TestRunDecidesAUnitPastItsWallBoundByTheCPUItUsed(t *testing.T) {
 			hold := make(chan struct{})
 			e := &fakeExec{scripts: map[string]script{"u": {hold: hold}}}
 			r, out, errOut := newRunner(1, e)
-			used := &fakeUsed{readings: tc.readings, err: tc.readErr}
+			used := &fakeUsed{readings: tc.readings, every: cmp.Or(tc.every, 12*time.Second), unseen: tc.unseen, err: tc.readErr}
 			if tc.finishes {
 				used.hold = hold
 			}
@@ -1754,7 +1785,7 @@ func TestRunDecidesAUnitPastItsWallBoundByTheCPUItUsed(t *testing.T) {
 // half a core, and bounded at ten.
 func longSpec(id string) Spec {
 	s := spec(id, "s")
-	s.Expected, s.Bound, s.ExpectedCPU = 2*time.Minute, 10*time.Minute, 60
+	s.Expected, s.Bound, s.ExpectedCPU, s.CoresMeasured = 2*time.Minute, 10*time.Minute, 60, true
 	return s
 }
 
@@ -1770,6 +1801,7 @@ func TestWatchesIdleHoldsOnlyAUnitExpectedToUseCPU(t *testing.T) {
 		{name: "one at the least CPU that is watched", spec: func(s *Spec) { s.ExpectedCPU = 2.4 }, want: true},
 		{name: "one that waits by design", spec: func(s *Spec) { s.ExpectedCPU = 2.3 }},
 		{name: "one whose expected CPU is not known", spec: func(s *Spec) { s.ExpectedCPU = 0 }},
+		{name: "one whose cores were never measured", spec: func(s *Spec) { s.CoresMeasured = false }},
 		{name: "one whose limit comes within the window", spec: func(s *Spec) { s.Bound = IdleWindow }},
 		{name: "any unit when no CPU is read", spec: func(*Spec) {}, unread: true},
 	}
@@ -1807,8 +1839,8 @@ func (u *usedReads) Used(string) (UnitUse, error) {
 }
 
 func TestIdleWatchTellsAHungUnitFromEveryOther(t *testing.T) {
-	read := func(at time.Duration, cpu, moved float64) useRead {
-		return useRead{use: UnitUse{CPU: cpu, Moved: moved, At: epoch.Add(at)}}
+	read := func(seen time.Duration, cpu, moved float64) useRead {
+		return useRead{use: UnitUse{CPU: cpu, Moved: moved, Seen: seen}}
 	}
 	refused := useRead{err: errors.New("scan refused")}
 	const unread = "unit u (s) cannot be told from a hung one until its CPU is read, and is held to its time limit of 10m0s alone: scan refused"
@@ -1890,8 +1922,8 @@ func TestRunKillsAUnitThatHangsInsideItsTimeLimit(t *testing.T) {
 	e := &fakeExec{scripts: map[string]script{"u": {hold: make(chan struct{})}}}
 	r, out, errOut := newRunner(1, e)
 	r.Used = &usedReads{reads: []useRead{
-		{use: UnitUse{CPU: 30, Moved: 30, At: epoch.Add(IdlePoll)}},
-		{use: UnitUse{CPU: 30, Moved: 30, At: epoch.Add(IdlePoll + IdleWindow)}},
+		{use: UnitUse{CPU: 30, Moved: 30, Seen: IdlePoll}},
+		{use: UnitUse{CPU: 30, Moved: 30, Seen: IdlePoll + IdleWindow}},
 	}}
 	tm := &scriptedTimers{fires: map[time.Duration]bool{IdlePoll: true, 2 * IdlePoll: true}}
 	r.At = tm.At
@@ -1924,8 +1956,8 @@ func TestRunLetsAWorkingUnitRunOnPastItsPolls(t *testing.T) {
 	e := &fakeExec{scripts: map[string]script{"u": {hold: hold}}}
 	r, _, errOut := newRunner(1, e)
 	r.Used = &usedReads{reads: []useRead{
-		{use: UnitUse{CPU: 30, Moved: 30, At: epoch.Add(IdlePoll)}},
-		{use: UnitUse{CPU: 60, Moved: 60, At: epoch.Add(IdlePoll + IdleWindow)}},
+		{use: UnitUse{CPU: 30, Moved: 30, Seen: IdlePoll}},
+		{use: UnitUse{CPU: 60, Moved: 60, Seen: IdlePoll + IdleWindow}},
 	}}
 	tm := &scriptedTimers{fires: map[time.Duration]bool{IdlePoll: true, 2 * IdlePoll: true}, last: 2 * IdlePoll, idle: func() { close(hold) }}
 	r.At = tm.At
@@ -2013,8 +2045,9 @@ func TestAStoppedRunNamesTheUnitWaitingForItsCores(t *testing.T) {
 	// Arrange: nothing runs yet; the one unit waits for its seats.
 	c := newCores(0)
 	c.waiting = make(chan string, 1)
-	r, _, errOut := newRunnerOn(1, c, &fakeExec{})
+	r, out, errOut := newRunnerOn(1, c, &fakeExec{})
 	ctx, cancel := context.WithCancel(context.Background())
+	c.cutWith(ctx)
 	result := make(chan error)
 	go func() {
 		_, _, err := r.Run(ctx, []Spec{spec("u", "s")})
@@ -2029,6 +2062,9 @@ func TestAStoppedRunNamesTheUnitWaitingForItsCores(t *testing.T) {
 	// Assert
 	if want := "with 0 units still running: none; unit u waited for its core seats"; !errors.Is(err, context.Canceled) || !strings.Contains(err.Error(), want) || !strings.Contains(errOut.String(), want) {
 		t.Fatalf("Run error = %v, log %q; want %q", err, errOut, want)
+	}
+	if want := "unit u waited for its core seats when the run was stopped, and never started"; !strings.Contains(out.String(), want) {
+		t.Fatalf("log = %q, want the wait's own end told: %q", out, want)
 	}
 }
 
@@ -2067,36 +2103,86 @@ func (c *saidCut) Err() error {
 	return nil
 }
 
-// cutCores cuts the run as a unit waits for its cores, and refuses the hold as
-// the host's pool then does.
-type cutCores struct{ ctx *saidCut }
-
-func (c cutCores) Hold(id string, _ int, _ float64) (func() error, error) {
-	c.ctx.cut.Store(true)
-	return nil, fmt.Errorf("hold a seat for %s: %w", id, seats.ErrCut)
+// cutCores cuts the run as a unit waits for its cores, and answers the hold
+// with err, or grants it for a nil one and records what was given back.
+type cutCores struct {
+	ctx      *saidCut
+	err      error
+	released []string
 }
 
-func TestRunReportsNoUnitWhoseWaitForCoresACutEnded(t *testing.T) {
-	// Arrange
-	ctx := &saidCut{Context: context.Background()}
-	e := &fakeExec{}
-	r, out, errOut := newRunner(1, e)
-	r.Cores = cutCores{ctx}
+func (c *cutCores) Hold(id string, _ int, _ float64) (func() error, error) {
+	c.ctx.cut.Store(true)
+	if c.err != nil {
+		return nil, c.err
+	}
+	return func() error { c.released = append(c.released, id); return nil }, nil
+}
+
+func TestRunStartsNothingOnAnAnswerThatCameWithTheCut(t *testing.T) {
+	cutShort := fmt.Errorf("hold a seat for u: %w", seats.ErrCut)
+	tests := []struct {
+		name string
+		err  error
+		// wantOut and wantErr are what the run's log and its error log say.
+		wantOut, wantErr string
+		wantReleased     []string
+	}{
+		{name: "the wait the cut ended", err: cutShort, wantOut: "unit u waited for its core seats when the run was stopped, and never started: hold a seat for u: "},
+		{name: "a failure beside the cut", err: errors.Join(cutShort, errors.New("ledger refused")), wantErr: "ERROR: unit u waited to start when the run was stopped, and its wait failed: hold a seat for u: "},
+		{name: "the seats themselves", wantOut: "unit u got its core seats as the run was stopped, so they go back and it never started", wantReleased: []string{"u"}},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			// Arrange
+			ctx := &saidCut{Context: context.Background()}
+			e := &fakeExec{}
+			r, out, errOut := newRunner(1, e)
+			c := &cutCores{ctx: ctx, err: tc.err}
+			r.Cores = c
+
+			// Act
+			results, _, err := r.Run(ctx, []Spec{spec("u", "s")})
+
+			// Assert
+			if want := "with 0 units still running: none; unit u waited for its core seats"; !errors.Is(err, context.Canceled) || !strings.Contains(err.Error(), want) {
+				t.Fatalf("Run error = %v, want the cancellation, %s", err, want)
+			}
+			if len(results) != 0 || len(e.started) != 0 {
+				t.Fatalf("results %v, started %v; want a unit that never ran reported nowhere", results, e.started)
+			}
+			if !slices.Equal(c.released, tc.wantReleased) {
+				t.Fatalf("released %v, want %v", c.released, tc.wantReleased)
+			}
+			if !strings.Contains(out.String(), tc.wantOut) || !strings.Contains(errOut.String(), tc.wantErr) {
+				t.Fatalf("log = %q, errors %q; want %q and %q", out, errOut, tc.wantOut, tc.wantErr)
+			}
+			if got := strings.Contains(errOut.String(), "waited to start"); got != (tc.wantErr != "") {
+				t.Fatalf("error log = %q; want a failed wait there, and only that", errOut)
+			}
+		})
+	}
+}
+
+// killRecorder is a process that records its kill.
+type killRecorder struct{ killed bool }
+
+func (p *killRecorder) Wait() (int, Usage, error) { panic("killUnit waits on what it is given") }
+func (p *killRecorder) Kill()                     { p.killed = true }
+
+func TestKillUnitLetsAUnitsOwnEndStand(t *testing.T) {
+	// Arrange: the unit ended by itself after the decision to kill it.
+	r, _, errOut := newRunner(1, &fakeExec{})
+	ended := completion{id: "u", output: bytes.NewBufferString("ok\n")}
+	waited := make(chan completion, 1)
+	waited <- ended
+	p := &killRecorder{}
 
 	// Act
-	results, _, err := r.Run(ctx, []Spec{spec("u", "s")})
+	got := r.killUnit(spec("u", "s"), p, waited, "hung")
 
 	// Assert
-	if !errors.Is(err, context.Canceled) {
-		t.Fatalf("Run error = %v, want context.Canceled", err)
-	}
-	if len(results) != 0 || len(e.started) != 0 {
-		t.Fatalf("results %v, started %v; want a unit that never ran reported nowhere", results, e.started)
-	}
-	if errOut.Len() != 0 {
-		t.Fatalf("error log = %q; a cut wait is not a unit that could not start", errOut)
-	}
-	if want := "unit u waited for its core seats when the run was stopped, and never started: hold a seat for u: "; !strings.Contains(out.String(), want) {
-		t.Fatalf("log = %q, want %q", out, want)
+	if got.timedOut || p.killed || got.output.String() != "ok\n" || errOut.Len() != 0 {
+		t.Fatalf("completion = %+v (%q), killed %v, errors %q; want the unit's own end", got, got.output, p.killed, errOut)
 	}
 }

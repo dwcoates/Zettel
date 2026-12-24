@@ -418,3 +418,29 @@ func TestTheRunsCoreSeatsAreRefusedOnceItsContextEnds(t *testing.T) {
 		t.Fatalf("Hold = %v; want ErrCut and no seat", err)
 	}
 }
+
+func TestASignalCutsTheRunBeforeItIsPlanned(t *testing.T) {
+	for _, sig := range []syscall.Signal{syscall.SIGINT, syscall.SIGTERM} {
+		t.Run(sig.String(), func(t *testing.T) {
+			// Arrange
+			log, _, errs := logBuffers()
+			ctx, stop := cutOnSignal(context.Background())
+			defer stop()
+			if _, cut := cutBeforePlanning(ctx, log); cut {
+				t.Fatal("a run nothing interrupted was cut")
+			}
+
+			// Act
+			if err := syscall.Kill(os.Getpid(), sig); err != nil {
+				t.Fatal(err)
+			}
+			<-ctx.Done()
+			code, cut := cutBeforePlanning(ctx, log)
+
+			// Assert
+			if want := "ERROR: the run was interrupted before it was planned: "; code != 130 || !cut || !strings.Contains(errs.String(), want) {
+				t.Fatalf("answered %d, %v, logged %q; want 130, cut, %q", code, cut, errs, want)
+			}
+		})
+	}
+}

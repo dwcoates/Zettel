@@ -341,7 +341,8 @@ type Manager struct {
 	Workspace string
 	// Used answers the bytes in use on a mounted volume (MountUsed).
 	Used func(mount string) (uint64, error)
-	// Cut closes once the run is cut (its sentinel is gone): a wait for a
+	// Cut closes once the run is cut (its sentinel is gone, or a signal
+	// interrupted it): a wait for a
 	// memory seat ends then, and nothing is attached (seats.Pool.Take).
 	Cut <-chan struct{}
 	// WatchExit watches a process for its exit (WatchProcessExit): the

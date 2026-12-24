@@ -13,6 +13,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"sync"
 	"syscall"
 )
@@ -124,14 +125,17 @@ func (p Pool) Take(cut <-chan struct{}, waiting func(held int)) (*os.File, int, 
 		decided = true
 		mu.Unlock()
 		// A seat won just before the cut is already in first: it goes back.
+		// A seat that failed just before it is still a failure.
+		err := p.cutShort()
 		select {
 		case w := <-first:
 			if w.err == nil {
 				_ = w.f.Close()
 			}
+			err = errors.Join(err, w.err)
 		default:
 		}
-		return nil, 0, p.cutShort()
+		return nil, 0, err
 	}
 }
 
@@ -141,6 +145,18 @@ var ErrCut = errors.New("the run was cut while it waited")
 // cutShort is ErrCut naming the pool the wait was for.
 func (p Pool) cutShort() error {
 	return fmt.Errorf("stop waiting for a %s seat in %s: %w", p.What, p.Dir, ErrCut)
+}
+
+// OnlyCut reports whether err says that the run was cut and nothing else: a
+// failure joined to the cut is still a failure.
+func OnlyCut(err error) bool {
+	switch e := err.(type) {
+	case interface{ Unwrap() []error }:
+		return !slices.ContainsFunc(e.Unwrap(), func(err error) bool { return !OnlyCut(err) })
+	case interface{ Unwrap() error }:
+		return OnlyCut(e.Unwrap())
+	}
+	return err == ErrCut
 }
 
 // Held is the seats one TakeN holds; Release gives every one of them back.
@@ -189,8 +205,9 @@ func (p Pool) lock(path string, how int) (*os.File, error) {
 }
 
 // lockUntilCut locks path exclusively, waiting on the kernel's lock until it
-// has it or cut closes, which answers ErrCut. A lock the abandoned wait wins
-// later is let go at once.
+// has it or cut closes, which answers ErrCut, joined with the wait's own
+// failure if it has failed by then. A lock the abandoned wait wins later is let
+// go at once, and one it fails to take later is nobody's any more.
 func (p Pool) lockUntilCut(cut <-chan struct{}, path string) (*os.File, error) {
 	type won struct {
 		f   *os.File
@@ -205,12 +222,19 @@ func (p Pool) lockUntilCut(cut <-chan struct{}, path string) (*os.File, error) {
 	case w := <-got:
 		return w.f, w.err
 	case <-cut:
-		go func() {
-			if w := <-got; w.f != nil {
-				// Closing the file drops the lock whatever it answers.
-				_ = w.f.Close()
-			}
-		}()
+	}
+	// Closing the file drops the lock whatever it answers.
+	giveBack := func(w won) {
+		if w.f != nil {
+			_ = w.f.Close()
+		}
+	}
+	select {
+	case w := <-got:
+		giveBack(w)
+		return nil, errors.Join(p.cutShort(), w.err)
+	default:
+		go func() { giveBack(<-got) }()
 		return nil, p.cutShort()
 	}
 }

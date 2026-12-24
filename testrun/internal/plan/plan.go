@@ -109,10 +109,12 @@ func CoresKey(id string) string {
 // three-second average.
 const MinCoresWall = 1.0
 
-// expectedCores is what the history says a unit uses while it runs.
-func expectedCores(est Estimates, s run.Spec) float64 {
+// expectedCores is what the history says a unit uses while it runs, and
+// whether that is the unit's own measurement: with none it is a default, and
+// with REMEASURE the one there is does not stand.
+func expectedCores(est Estimates, s run.Spec, remeasure bool) (float64, bool) {
 	v, ok := est.Get(CoresKey(s.ID))
-	return cores.ExpectedCores(s.Width(), v, ok)
+	return cores.ExpectedCores(s.Width(), v, ok), ok && !remeasure
 }
 
 // Estimates is what the history answers.
@@ -230,7 +232,7 @@ func Build(est Estimates, all []suites.Units, slots int, remeasure bool) (Planne
 			s.Unit = u
 			peak, measured := atomicPeak(est, s)
 			bound(est, &s, peak, measured && !remeasure, s.Est)
-			s.Cores = expectedCores(est, s)
+			s.Cores, s.CoresMeasured = expectedCores(est, s, remeasure)
 			s.ExpectedCPU = s.Expected.Seconds() * s.Cores
 			out.Specs = append(out.Specs, s)
 			continue
@@ -250,7 +252,7 @@ func Build(est Estimates, all []suites.Units, slots int, remeasure bool) (Planne
 		s.Unit = u
 		peak, measured := chunkPeak(est, group, names)
 		bound(est, &s, peak, measured && !remeasure, serial)
-		s.Cores = expectedCores(est, s)
+		s.Cores, s.CoresMeasured = expectedCores(est, s, remeasure)
 		s.ExpectedCPU = s.Expected.Seconds() * s.Cores
 		out.Specs = append(out.Specs, s)
 	}

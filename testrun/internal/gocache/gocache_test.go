@@ -113,7 +113,7 @@ func TestDeadlineTrimsOnlyWhenTheTrimFallsDueWithinTheBound(t *testing.T) {
 			f := newFixture(t, tc.record)
 
 			// Act
-			deadline, err := f.g.Deadline("daemon:internal/shimsocket:build", bound)
+			deadline, err := f.g.Deadline(context.Background(), "daemon:internal/shimsocket:build", bound)
 
 			// Assert
 			if err != nil {
@@ -141,7 +141,7 @@ func TestDeadlineLogsTheTrimItRunsAndHowLongItTook(t *testing.T) {
 	f := newFixture(t, unix(now.Add(-TrimInterval)))
 
 	// Act
-	if _, err := f.g.Deadline("daemon:internal/wssummary:build", 729*time.Millisecond); err != nil {
+	if _, err := f.g.Deadline(context.Background(), "daemon:internal/wssummary:build", 729*time.Millisecond); err != nil {
 		t.Fatal(err)
 	}
 
@@ -161,7 +161,7 @@ func TestDeadlineLogsNothingWhenTheTrimIsNotDue(t *testing.T) {
 	f := newFixture(t, unix(now.Add(-time.Hour)))
 
 	// Act
-	if _, err := f.g.Deadline("a", time.Second); err != nil {
+	if _, err := f.g.Deadline(context.Background(), "a", time.Second); err != nil {
 		t.Fatal(err)
 	}
 
@@ -224,7 +224,7 @@ func TestDeadlineFails(t *testing.T) {
 			tc.arrange(t, f)
 
 			// Act
-			deadline, err := f.g.Deadline("a", time.Second)
+			deadline, err := f.g.Deadline(context.Background(), "a", time.Second)
 
 			// Assert
 			want := strings.ReplaceAll(tc.wantErr, "DIR", f.g.Dir)
@@ -235,6 +235,26 @@ func TestDeadlineFails(t *testing.T) {
 				t.Fatalf("deadline = %v, want none with the error", deadline)
 			}
 		})
+	}
+}
+
+func TestDeadlineEndsItsTrimWithTheRun(t *testing.T) {
+	// Arrange: a due trim that would walk on until it is ended.
+	f := newFixture(t, nil)
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	f.g.Trim = func(ctx context.Context, _ string) error {
+		cancel()
+		<-ctx.Done()
+		return ctx.Err()
+	}
+
+	// Act
+	_, err := f.g.Deadline(ctx, "a", time.Second)
+
+	// Assert
+	if !errors.Is(err, context.Canceled) || !strings.Contains(err.Error(), "before unit a failed") {
+		t.Fatalf("Deadline = %v, want the trim ended by the run's own end", err)
 	}
 }
 
@@ -250,7 +270,7 @@ func TestDeadlinePanicsWithoutATrimBound(t *testing.T) {
 	}()
 
 	// Act
-	f.g.Deadline("a", time.Second)
+	f.g.Deadline(context.Background(), "a", time.Second)
 }
 
 // TestGoTrimHasCmdGoTrimTheCache pins the contract the guard rests on, with
@@ -351,7 +371,7 @@ func TestDeadlineTrimsATrimDueWithinTheBoundThatCmdGoWouldStillDecline(t *testin
 	f.g.Trim = cmdGoTrim(f.clk, f.trims)
 
 	// Act
-	deadline, err := f.g.Deadline("a", bound)
+	deadline, err := f.g.Deadline(context.Background(), "a", bound)
 
 	// Assert
 	if err != nil || *f.trims != 1 || !deadline.Equal(now.Add(trimTook).Add(bound)) {
@@ -368,7 +388,7 @@ func TestDeadlineLeavesARecordCmdGoAlreadyTrimsOn(t *testing.T) {
 	f.g.Trim = cmdGoTrim(f.clk, f.trims)
 
 	// Act
-	_, err := f.g.Deadline("a", time.Second)
+	_, err := f.g.Deadline(context.Background(), "a", time.Second)
 
 	// Assert
 	if err != nil || *f.trims != 1 || strings.Contains(f.out.String(), "retired") {
@@ -386,7 +406,7 @@ func TestDeadlineFailsWhenTheRecordCannotBeRetired(t *testing.T) {
 	t.Cleanup(func() { _ = os.Chmod(f.g.Dir, 0o755) })
 
 	// Act
-	deadline, err := f.g.Deadline("a", bound)
+	deadline, err := f.g.Deadline(context.Background(), "a", bound)
 
 	// Assert
 	if err == nil || !strings.Contains(err.Error(), "retire the trim record") || !deadline.IsZero() || *f.trims != 0 {

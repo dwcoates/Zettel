@@ -2,6 +2,7 @@ package seats
 
 import (
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -800,5 +801,30 @@ func TestTakeNTakesNoFreeSeatForACutRun(t *testing.T) {
 	}
 	if !free(t, p, 0) {
 		t.Fatal("the seat was taken for a run already cut")
+	}
+}
+
+func TestOnlyCutTellsACutFromAFailureBesideIt(t *testing.T) {
+	cut := Pool{What: "test"}.cutShort()
+	refused := errors.New("refused")
+	tests := []struct {
+		name string
+		err  error
+		want bool
+	}{
+		{name: "the cut", err: ErrCut, want: true},
+		{name: "the cut, wrapped", err: fmt.Errorf("hold: %w", cut), want: true},
+		{name: "joined with nothing", err: errors.Join(cut, nil), want: true},
+		{name: "joined with a failure", err: fmt.Errorf("hold: %w", errors.Join(cut, refused))},
+		{name: "a failure alone", err: refused},
+		{name: "no error", err: nil},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			// Act and assert
+			if got := OnlyCut(tc.err); got != tc.want {
+				t.Fatalf("OnlyCut(%v) = %v, want %v", tc.err, got, tc.want)
+			}
+		})
 	}
 }

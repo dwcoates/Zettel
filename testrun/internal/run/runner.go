@@ -59,6 +59,10 @@ type Spec struct {
 	// (cores.ExpectedCores: its own measured history, or a default a slot),
 	// which the host's CPU governor admits it by. REQUIRED, positive.
 	Cores float64
+	// CoresMeasured is whether Cores is the unit's own history and not the
+	// default, or a measurement the run was asked to take again: only then can
+	// an idle stretch be told from a unit that waits by design (watchesIdle).
+	CoresMeasured bool
 	// Items parses the unit's output into seconds per item, for the history.
 	// Nil for a unit that is not a chunk.
 	Items func(output []byte) (map[string]float64, error)
@@ -213,7 +217,9 @@ func (s SuiteResult) Seconds() float64 { return s.End.Sub(s.Start).Seconds() }
 
 // Cores hands out the host's core seats, shared by every run on the host
 // (cores.Host), to a unit of width expected to use cores. Hold blocks while
-// the host's budget is spent or its CPU governor holds the unit back.
+// the host's budget is spent or its CPU governor holds the unit back, and ends
+// once the run is cut (cores.Host.Cut, seats.ErrCut): a stopped run waits for
+// the answer of the hold in flight.
 type Cores interface {
 	Hold(id string, width int, cores float64) (release func() error, err error)
 }
@@ -279,9 +285,15 @@ type UnitUse struct {
 	// that has exited and is not yet reaped takes its CPU out of the unit's
 	// until its parent reaps it, and the unit was at work all the same.
 	Moved float64
-	// At is when the read was taken.
-	At time.Time
+	// Seen is how long its processes have been watched: the time between every
+	// two good reads in a row that both found one alive. A time no read
+	// covers, or in which none was found, is not in it.
+	Seen time.Duration
 }
+
+// ErrUnitUnseen is a unit no read of the CPU has found a process of, which is
+// all that can be said of one that started since the last read.
+var ErrUnitUnseen = errors.New("no process of the unit was found by any read")
 
 // GoCache keeps cmd/go's trim of the build cache every unit's go commands
 // share out of their time limits (gocache.Guard).
@@ -289,7 +301,8 @@ type GoCache interface {
 	// Deadline answers when a unit bounded by bound is killed, once the
 	// cache's trim cannot fall due before then, trimming it first when it
 	// would.
-	Deadline(unit string, bound time.Duration) (time.Time, error)
+	// It ends once ctx, the run's own, does.
+	Deadline(ctx context.Context, unit string, bound time.Duration) (time.Time, error)
 }
 
 // AtDeadline is the real deadline timer.
@@ -434,11 +447,47 @@ func (r *Runner) Run(ctx context.Context, specs []Spec) ([]Result, []SuiteResult
 		go r.await(s, deadline, p, out, done)
 	}
 
+	inFlight, used, holding := 0, 0, ""
+	// stopped ends a run whose context ended: it kills what runs, drops the
+	// hold in flight, whose answer is GOT when it has come, and answers for Run.
+	stopped := func(got *grant) ([]Result, []SuiteResult, error) {
+		// WHAT A STOPPED RUN WAS WAITING FOR is said before anything is
+		// killed, and in the error it returns: a unit's output is shown
+		// only once it ends, so nothing else names one that never did.
+		left := r.leftRunning(byID, starts, running)
+		if holding != "" {
+			left += fmt.Sprintf("; unit %s waited for its core seats", holding)
+		}
+		r.Log.Errorf("the run is stopped with %d units still running: %s", len(running), left)
+		for _, p := range running {
+			p.Kill()
+		}
+		if holding != "" {
+			// THE HOLD IN FLIGHT IS ANSWERED FOR, not left to the process's
+			// exit: it ends with the run (Cores, GoCache), and whatever seats
+			// it took go back here.
+			if got == nil {
+				g := <-granted
+				got = &g
+			}
+			r.dropGrant(*got)
+			inFlight--
+		}
+		for inFlight > 0 {
+			c := <-done
+			inFlight--
+			r.reportStopped(byID[c.id], c)
+		}
+		for id, release := range releases {
+			r.releaseCores(id, release)
+		}
+		return results, r.suiteList(suites, order), fmt.Errorf("%w with %d units still running: %s", ctx.Err(), len(running), left)
+	}
+
 	// ONE HOLD AT A TIME, IN THE QUEUE'S ORDER. The next unit the queue
 	// picks waits for its host cores while the run keeps reaping the units
 	// already going; nothing behind it is asked for cores until it has them,
 	// so the run's own priority order survives the wait.
-	inFlight, used, holding := 0, 0, ""
 	for {
 		for ctx.Err() == nil && holding == "" {
 			u, ok := q.Next(r.Slots - used)
@@ -458,7 +507,7 @@ func (r *Runner) Run(ctx context.Context, specs []Spec) ([]Result, []SuiteResult
 				// THE DEADLINE IS FIXED HERE, after the unit holds its cores
 				// and before it starts, so the Go cache's trim cannot fall
 				// due while the unit may still be running.
-				deadline, err := r.GoCache.Deadline(u.ID, bound)
+				deadline, err := r.GoCache.Deadline(ctx, u.ID, bound)
 				if err != nil {
 					r.releaseCores(u.ID, release)
 					granted <- grant{id: u.ID, err: err}
@@ -473,15 +522,11 @@ func (r *Runner) Run(ctx context.Context, specs []Spec) ([]Result, []SuiteResult
 		var c completion
 		select {
 		case g := <-granted:
-			holding = ""
-			if ctx.Err() != nil && errors.Is(g.err, seats.ErrCut) {
-				// The run was cut while the unit waited for its cores: it
-				// never started, so it neither ran nor failed. What ended its
-				// wait is said here, for it is in no verdict.
-				r.Log.Infof("unit %s waited for its core seats when the run was stopped, and never started: %v", g.id, g.err)
-				inFlight--
-				continue
+			if ctx.Err() != nil {
+				// The answer came with the cut: nothing starts on it.
+				return stopped(&g)
 			}
+			holding = ""
 			if g.err != nil {
 				begin(byID[g.id])
 				unstarted(byID[g.id], g.err, &bytes.Buffer{})
@@ -492,32 +537,7 @@ func (r *Runner) Run(ctx context.Context, specs []Spec) ([]Result, []SuiteResult
 			continue
 		case c = <-done:
 		case <-ctx.Done():
-			// WHAT A STOPPED RUN WAS WAITING FOR is said before anything is
-			// killed, and in the error it returns: a unit's output is shown
-			// only once it ends, so nothing else names one that never did.
-			left := r.leftRunning(byID, starts, running)
-			if holding != "" {
-				left += fmt.Sprintf("; unit %s waited for its core seats", holding)
-			}
-			r.Log.Errorf("the run is stopped with %d units still running: %s", len(running), left)
-			for _, p := range running {
-				p.Kill()
-			}
-			// A unit still waiting for host cores never started: it is not
-			// waited for, and whatever seats its hold later takes go back
-			// when this process exits, the kernel dropping their locks.
-			if holding != "" {
-				inFlight--
-			}
-			for inFlight > 0 {
-				c := <-done
-				inFlight--
-				r.reportStopped(byID[c.id], c)
-			}
-			for id, release := range releases {
-				r.releaseCores(id, release)
-			}
-			return results, r.suiteList(suites, order), fmt.Errorf("%w with %d units still running: %s", ctx.Err(), len(running), left)
+			return stopped(nil)
 		}
 		inFlight--
 		delete(running, c.id)
@@ -640,6 +660,20 @@ func (r *Runner) Run(ctx context.Context, specs []Spec) ([]Result, []SuiteResult
 	return results, r.suiteList(suites, order), nil
 }
 
+// dropGrant ends the wait for cores G answers, of a unit the run was stopped
+// before it could start: it neither ran nor failed, so no verdict says so.
+func (r *Runner) dropGrant(g grant) {
+	switch {
+	case g.err == nil:
+		r.Log.Infof("unit %s got its core seats as the run was stopped, so they go back and it never started", g.id)
+		r.releaseCores(g.id, g.release)
+	case seats.OnlyCut(g.err):
+		r.Log.Infof("unit %s waited for its core seats when the run was stopped, and never started: %v", g.id, g.err)
+	default:
+		r.Log.Errorf("unit %s waited to start when the run was stopped, and its wait failed: %v", g.id, g.err)
+	}
+}
+
 // reportStopped shows what unit S, ended as C with the run that was stopped,
 // had printed, in the lines every unit's output is bracketed by.
 func (r *Runner) reportStopped(s Spec, c completion) {
@@ -711,22 +745,7 @@ func (r *Runner) await(s Spec, deadline time.Time, p Process, out *bytes.Buffer,
 		exit, usage, err := p.Wait()
 		waited <- completion{id: s.ID, exit: exit, usage: usage, err: err, output: out}
 	}()
-	// kill ends the unit for REASON and reports it as timed out, unless it has
-	// just ended by itself.
-	kill := func(reason string) {
-		select {
-		case c := <-waited:
-			done <- c
-			return
-		default:
-		}
-		r.Log.Errorf("unit %s (%s) %s and is killed", s.ID, s.Suite, reason)
-		p.Kill()
-		c := <-waited
-		c.timedOut = true
-		fmt.Fprintf(c.output, "\n%s unit %s was KILLED: it %s. A unit that legitimately got slower is re-measured with -remeasure.\n", Prefix, s.ID, reason)
-		done <- c
-	}
+	kill := func(reason string) { done <- r.killUnit(s, p, waited, reason) }
 	watch := idleWatch{r: r, s: s}
 	var poll <-chan time.Time
 	next := deadline.Add(-s.Bound)
@@ -739,7 +758,7 @@ func (r *Runner) await(s Spec, deadline time.Time, p Process, out *bytes.Buffer,
 	repoll()
 	limit := r.At(deadline)
 	hard := deadline.Add(time.Duration(HardWallFactor-1) * s.Bound)
-	lastCPU, checked := 0.0, false
+	lim := limitWatch{r: r, s: s}
 	for {
 		select {
 		case c := <-waited:
@@ -754,7 +773,7 @@ func (r *Runner) await(s Spec, deadline time.Time, p Process, out *bytes.Buffer,
 			continue
 		case <-limit:
 		}
-		reason, extend := r.overrun(s, deadline, hard, &lastCPU, &checked)
+		reason, extend := lim.overrun(deadline, hard)
 		if !extend {
 			kill(reason)
 			return
@@ -767,12 +786,29 @@ func (r *Runner) await(s Spec, deadline time.Time, p Process, out *bytes.Buffer,
 	}
 }
 
+// killUnit ends unit S for REASON and answers it as timed out, unless WAITED
+// says it has just ended by itself, whose own end stands.
+func (r *Runner) killUnit(s Spec, p Process, waited <-chan completion, reason string) completion {
+	select {
+	case c := <-waited:
+		return c
+	default:
+	}
+	r.Log.Errorf("unit %s (%s) %s and is killed", s.ID, s.Suite, reason)
+	p.Kill()
+	c := <-waited
+	c.timedOut = true
+	fmt.Fprintf(c.output, "\n%s unit %s was KILLED: it %s. A unit that legitimately got slower is re-measured with -remeasure.\n", Prefix, s.ID, reason)
+	return c
+}
+
 // watchesIdle reports whether unit S is held to IdleWindow: one whose CPU is
-// read and is expected to use some. A unit expected to average under
-// HungCPUPerSecond waits by design, so an idle stretch says nothing of it, and
-// one whose limit comes within the window is decided there (overrun).
+// read and which its history says uses some. A unit that averages under
+// HungCPUPerSecond waits by design, so an idle stretch says nothing of it; of
+// one never measured nobody knows whether it does; and one whose limit comes
+// within the window is decided there (limitWatch).
 func (r *Runner) watchesIdle(s Spec) bool {
-	return r.Used != nil && s.Bound > IdleWindow && s.ExpectedCPU > 0 && s.ExpectedCPU >= HungCPUPerSecond*s.Expected.Seconds()
+	return r.Used != nil && s.Bound > IdleWindow && s.CoresMeasured && s.ExpectedCPU > 0 && s.ExpectedCPU >= HungCPUPerSecond*s.Expected.Seconds()
 }
 
 // idleWatch follows one running unit's CPU to tell when it hangs.
@@ -788,8 +824,8 @@ type idleWatch struct {
 }
 
 // check reads the unit's CPU once and answers why it hangs, if it does: since
-// from it used less than IdleCPUPerSecond would over IdleWindow, and the reads
-// themselves are that far apart. THE READS' OWN TIMES COUNT, NOT THE CHECKS':
+// from it used less than IdleCPUPerSecond would over IdleWindow, and it was
+// watched that long. THE TIME IT WAS SEEN COUNTS, NOT THE CHECKS' (UnitUse.Seen):
 // a reader that has fallen behind answers the same read twice, which says
 // nothing of the unit. A CPU that cannot be read is not idle either; the
 // stretch starts over at the next read, and the unit's limit still holds.
@@ -808,40 +844,67 @@ func (w *idleWatch) check() (reason string, hung bool) {
 		w.from, w.known = use, true
 		return "", false
 	}
-	idle := use.At.Sub(w.from.At)
+	idle := use.Seen - w.from.Seen
 	if idle < IdleWindow {
 		return "", false
 	}
 	return fmt.Sprintf("hung: it used %.2fs of CPU in the last %s, %.1fs in all (expected to take %s, time limit %s)", used, idle.Round(time.Second), use.CPU, w.s.Expected, w.s.Bound), true
 }
 
+// limitWatch decides what becomes of one running unit at each passed deadline.
+type limitWatch struct {
+	r *Runner
+	s Spec
+	// from is the read the unit's CPU since is counted from; known is whether
+	// there is one.
+	from  UnitUse
+	known bool
+}
+
 // overrun decides at a passed deadline whether the unit is extended another
-// Expected of wall (true) or killed (false), and says why it is killed. LAST
-// is the unit's CPU at the previous decision, which CHECKED says was read.
-func (r *Runner) overrun(s Spec, deadline, hard time.Time, last *float64, checked *bool) (string, bool) {
+// Expected of wall (true) or killed (false), and says why it is killed.
+//
+// WHAT THE READS DO NOT SHOW IS NEVER HELD AGAINST THE UNIT. The CPU is read
+// about once a second, so a short unit can pass its limit before a read has
+// found it, and two of its deadlines can fall within one read: it runs on until
+// there is something to judge, or to its hard wall limit.
+func (w *limitWatch) overrun(deadline, hard time.Time) (string, bool) {
+	r, s := w.r, w.s
 	past := fmt.Sprintf("ran past its time limit of %s (%d times its expected %s)", s.Bound, BoundFactor, s.Expected)
 	if r.Used == nil || s.ExpectedCPU <= 0 {
 		return past, false
 	}
 	use, err := r.Used.Used(s.ID)
-	if err != nil {
+	unseen := errors.Is(err, ErrUnitUnseen)
+	if err != nil && !unseen {
 		r.Log.Errorf("unit %s (%s) passed its time limit of %s and its CPU cannot be read, so it is killed: %v", s.ID, s.Suite, s.Bound, err)
 		return past, false
 	}
-	prev, used := *last, use.CPU
-	*last = used
 	if !deadline.Before(hard) {
-		return fmt.Sprintf("ran past its hard wall limit of %s (%d times its time limit of %s, expected %s), having used %.1fs of CPU against an expected %.1fs", HardWallFactor*s.Bound, HardWallFactor, s.Bound, s.Expected, used, s.ExpectedCPU), false
+		spent := fmt.Sprintf("having used %.1fs of CPU against an expected %.1fs", use.CPU, s.ExpectedCPU)
+		if unseen {
+			spent = fmt.Sprintf("its CPU never read: %v", err)
+		}
+		return fmt.Sprintf("ran past its hard wall limit of %s (%d times its time limit of %s, expected %s), %s", HardWallFactor*s.Bound, HardWallFactor, s.Bound, s.Expected, spent), false
+	}
+	if unseen {
+		r.Log.Infof("unit %s (%s) passed its time limit of %s (expected %s) before its CPU was read, so it runs on: %v", s.ID, s.Suite, s.Bound, s.Expected, err)
+		return "", true
 	}
 	cpuBound := BoundFactor * s.ExpectedCPU
-	switch {
-	case used > cpuBound:
-		return fmt.Sprintf("used %.1fs of CPU, past its CPU limit of %.1fs (%d times its expected %.1fs, time limit %s passed)", used, cpuBound, BoundFactor, s.ExpectedCPU, s.Bound), false
-	case *checked && used-prev < HungCPUPerSecond*s.Expected.Seconds():
-		return fmt.Sprintf("hung: past its time limit of %s (expected %s) it used %.2fs of CPU in the last %s, %.1fs in all", s.Bound, s.Expected, used-prev, s.Expected, used), false
+	if use.CPU > cpuBound {
+		return fmt.Sprintf("used %.1fs of CPU, past its CPU limit of %.1fs (%d times its expected %.1fs, time limit %s passed)", use.CPU, cpuBound, BoundFactor, s.ExpectedCPU, s.Bound), false
 	}
-	*checked = true
-	r.Log.Infof("unit %s (%s) passed its time limit of %s (expected %s) having used %.1fs of CPU against an expected %.1fs, so the host starved it and it runs on", s.ID, s.Suite, s.Bound, s.Expected, used, s.ExpectedCPU)
+	moved, over := use.Moved-w.from.Moved, use.Seen-w.from.Seen
+	if w.known && over < s.Expected {
+		r.Log.Infof("unit %s (%s) passed its time limit of %s (expected %s) and was watched for only %s since the last check, too short to tell whether it hangs, so it runs on", s.ID, s.Suite, s.Bound, s.Expected, over)
+		return "", true
+	}
+	if w.known && moved < HungCPUPerSecond*over.Seconds() {
+		return fmt.Sprintf("hung: past its time limit of %s (expected %s) it used %.2fs of CPU in the last %s, %.1fs in all", s.Bound, s.Expected, moved, over, use.CPU), false
+	}
+	w.from, w.known = use, true
+	r.Log.Infof("unit %s (%s) passed its time limit of %s (expected %s) having used %.1fs of CPU against an expected %.1fs, so the host starved it and it runs on", s.ID, s.Suite, s.Bound, s.Expected, use.CPU, s.ExpectedCPU)
 	return "", true
 }
 
@@ -859,12 +922,13 @@ const HungCPUPerSecond = 0.02
 
 // IdleWindow is how long a unit may use no CPU before it is hung. It is three
 // times the longest wait a test states a bound for (60s, the e2e webapp
-// layer's handover, 2026-12-24), so no wait a test makes by design reaches it,
-// however long the unit's own expected time is.
+// layer's handover, 2026-12-24), so no one wait a test makes by design reaches
+// it. Several in a row could, in a unit that does nothing between them.
 const IdleWindow = 3 * time.Minute
 
 // IdlePoll is how often a unit's CPU is checked for it, so a hang ends within
-// IdleWindow and one more poll of the unit's last work.
+// IdleWindow and two more polls of the unit's last work: one until a check
+// first finds it idle, and one when the reads fall just short of the window.
 const IdlePoll = 30 * time.Second
 
 // IdleCPUPerSecond is the cores a unit must average over IdleWindow not to be
