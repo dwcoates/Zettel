@@ -24241,3 +24241,124 @@ describe("handing the session to another shim", () => {
     expect(existsSync(carryPath)).toBe(false);
   });
 });
+
+/**
+ * THE SUMMARIZER'S OPENING, STATED (conversation.v1.SessionSummarizerRunning):
+ * the daemon gives the start's vendor-start slot away on it, so it is stated
+ * once the process is up, never before and never after the summary.
+ */
+describe("stating that a summary's vendor process is up", () => {
+  const carry = (): shimv1.SummarizeConversationRequest => {
+    const request = compactRequest("resume-1");
+    request.use = { case: "carry", value: create(shimv1.SummarizeConversationCarrySchema, { vendorSessionId: "resume-1" }) };
+    return request;
+  };
+  const uses = [
+    { use: "compact", request: () => compactRequest("resume-1") },
+    { use: "carry", request: carry },
+  ];
+
+  /** A harness holding the conversation, whose summarizer streams what EMIT gives it. */
+  function summarizing(emit: (query: ScriptedQuery) => void): Harness {
+    const h = harness({ onInferenceCreated: (query) => emit(query) });
+    writeTranscript(h.configDir, h.cwd, "resume-1", [assistantLine()]);
+    return h;
+  }
+
+  /** Every arm the engine pushes from here on, told to HEARD as it is pushed. */
+  function watchArms(h: Harness, heard: (arm: string) => void): void {
+    const real = h.engine.pushes.push.bind(h.engine.pushes);
+    vi.spyOn(h.engine.pushes, "push").mockImplementation((update) => {
+      heard(update.update.case ?? "");
+      return real(update);
+    });
+  }
+
+  /** What a watch opened now is told, after its diagnostics, before TITLE. */
+  async function armsOnOpening(h: Harness): Promise<string[]> {
+    const stream = h.engine.pushes.subscribe()[Symbol.asyncIterator]();
+    h.engine.pushes.push(create(conversationv1.SessionUpdateSchema, {
+      update: { case: "title", value: create(conversationv1.SessionTitleSchema, { text: "the last fact" }) },
+    }));
+    const arms: string[] = [];
+    for (;;) {
+      const next = await stream.next();
+      const arm = next.done === true ? "title" : (next.value.update.case ?? "");
+      if (arm === "title") return arms;
+      arms.push(arm);
+    }
+  }
+
+  it.each(uses)("states it before the model answers a $use", async ({ request }) => {
+    // Arrange: the summarizer answers only once its opening was stated.
+    let summarizer: ScriptedQuery | undefined;
+    const h = summarizing((query) => {
+      summarizer = query;
+      query.emit(initMessage({}));
+    });
+    watchArms(h, (arm) => {
+      if (arm === "summarizerRunning") summarizer?.emit(resultMessage("99999999-9999-4999-8999-999999999991"));
+    });
+
+    // Act
+    const response = await h.engine.summarizeConversation(request());
+
+    // Assert
+    expect(response.result.case).toBe("success");
+  });
+
+  it("tells it to a watch that opens while the model writes", async () => {
+    // Arrange
+    let summarizer: ScriptedQuery | undefined;
+    const h = summarizing((query) => {
+      summarizer = query;
+      query.emit(initMessage({}));
+    });
+    const stated = new Promise<void>((resolve) => watchArms(h, (arm) => arm === "summarizerRunning" && resolve()));
+    const answered = h.engine.summarizeConversation(carry());
+    await stated;
+
+    // Act
+    const arms = await armsOnOpening(h);
+
+    // Assert
+    expect(arms).toContain("summarizerRunning");
+    summarizer?.emit(resultMessage("99999999-9999-4999-8999-999999999992"));
+    await answered;
+  });
+
+  it.each([
+    { how: "was written", end: (query: ScriptedQuery) => emitSummary(query, "99999999-9999-4999-8999-999999999993") },
+    {
+      how: "failed",
+      end: (query: ScriptedQuery) => {
+        query.emit(initMessage({}));
+        query.emit(errorResultMessage({ errors: ["the budget is exhausted"] }));
+      },
+    },
+  ])("tells a watch nothing of it once the summary $how", async ({ end }) => {
+    // Arrange
+    const h = summarizing(end);
+    await h.engine.summarizeConversation(carry());
+
+    // Act
+    const arms = await armsOnOpening(h);
+
+    // Assert
+    expect(arms).not.toContain("summarizerRunning");
+  });
+
+  it("states nothing of a summarizer that could not be started", async () => {
+    // Arrange
+    const h = harness({ createInferenceFailsFrom: 0 });
+    writeTranscript(h.configDir, h.cwd, "resume-1", [assistantLine()]);
+    const arms: string[] = [];
+    watchArms(h, (arm) => arms.push(arm));
+
+    // Act
+    await h.engine.summarizeConversation(carry());
+
+    // Assert
+    expect(arms).not.toContain("summarizerRunning");
+  });
+});

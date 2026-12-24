@@ -7376,8 +7376,24 @@ export function createEngine(deps: EngineDeps): SessionEngine {
       LOGGER.info(context, "refused SummarizeConversation: {detail}", { detail });
       return summarizeConversationRefused({ kind: "alreadyStarted" }, detail);
     }
+    try {
+      return await summarizeFor(use, model, summarizer.scope, context);
+    } finally {
+      // ITS SUMMARIZER RUNS NO MORE, however the summary ended, so a watch
+      // opened from here on is not told that it does.
+      pushes.withdraw("summarizerRunning");
+    }
+  }
+
+  /** What {@link summarizeConversation} answers for USE, on a shim that has not started. */
+  async function summarizeFor(
+    use: Exclude<shimv1.SummarizeConversationRequest["use"], { case: undefined }>,
+    model: string,
+    scope: conversationv1.SessionCompactScope,
+    context: Record<string, unknown>,
+  ): Promise<shimv1.SummarizeConversationResponse> {
     if (use.case === "carry") {
-      const carried = await carrySummary(use.value.vendorSessionId, model, summarizer.scope);
+      const carried = await carrySummary(use.value.vendorSessionId, model, scope);
       return carried.ok
         ? summarizeConversationCarried(carried.text)
         : refuseSummary(carried.retry, carried.error, carried.apiFailure, context);
@@ -7398,7 +7414,7 @@ export function createEngine(deps: EngineDeps): SessionEngine {
     rolledBackTurns.clear();
     for (const turn of use.value.rolledBackTurns) rolledBackTurns.add(turn.value);
     compactedForStart = undefined;
-    const outcome = await compact(vendorSessionId, facts, model, summarizer.scope);
+    const outcome = await compact(vendorSessionId, facts, model, scope);
     if (!outcome.ok) return refuseSummary(outcome.retry, outcome.error, outcome.apiFailure, context);
     compactedForStart = vendorSessionId;
     return summarizeConversationCompacted(facts.contextTokens, outcome.tokensAfter);
@@ -7622,6 +7638,21 @@ export function createEngine(deps: EngineDeps): SessionEngine {
   }
 
   /**
+   * State that the summarizer's vendor process has opened
+   * (conversation.v1.SessionSummarizerRunning): the daemon lets another start
+   * take this one's slot while the model writes. A level, so the later parts of
+   * one conversation state nothing new.
+   */
+  function noteSummarizerRunning(): void {
+    const stated = pushes.push(
+      create(conversationv1.SessionUpdateSchema, {
+        update: { case: "summarizerRunning", value: create(conversationv1.SessionSummarizerRunningSchema, {}) },
+      }),
+    );
+    if (stated) LOGGER.debug({}, "the summarizer's vendor process opened; stated on the session stream");
+  }
+
+  /**
    * One headless inference call asked PROMPT on MODEL, read to its one result
    * and labeled as {@link summarize} states.
    */
@@ -7637,6 +7668,7 @@ export function createEngine(deps: EngineDeps): SessionEngine {
         deps.createInference({ abortController, prompt: queue, ...(model === "" ? {} : { model }) }),
       prompt,
       { ledger: measurements.vendorSpend, cause: conversationv1.VendorCallCause.COMPACTION, nowMs: coldNowMs },
+      noteSummarizerRunning,
     );
     switch (asked.kind) {
       case "unbuilt":

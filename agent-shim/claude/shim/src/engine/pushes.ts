@@ -210,6 +210,11 @@ export class SessionPushes {
   // `responseWait` is whether the turn's request to the vendor has been
   // answered, a LEVEL: a daemon that attaches while a request waits must draw
   // the wait rather than the model thinking.
+  //
+  // `summarizerRunning` is that the summary the next start waits on is being
+  // written, a LEVEL while it is: the daemon gives the start's slot away on it,
+  // and a watch that opened after it was stated must not keep the slot for the
+  // whole summary. The summary's end withdraws it.
   private static readonly REPLAYED = [
     "contextUsage",
     "modelChanged",
@@ -224,6 +229,7 @@ export class SessionPushes {
     "skillsChanged",
     "vendorActivity",
     "responseWait",
+    "summarizerRunning",
   ];
 
   /**
@@ -293,7 +299,8 @@ export class SessionPushes {
   /**
    * Withdraw a replayed arm's standing value: a subscriber that joins later is
    * not caught up on it. For a level whose producer stops stating it (the held
-   * cadence's projected lapse once keep-alives run again).
+   * cadence's projected lapse once keep-alives run again, a summary once it is
+   * written).
    */
   withdraw(arm: string): void {
     if (!SessionPushes.REPLAYED.includes(arm)) {

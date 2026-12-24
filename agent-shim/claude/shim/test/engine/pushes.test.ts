@@ -934,6 +934,23 @@ describe("the turn's wait on the vendor's response", () => {
   });
 });
 
+describe("the summarizer the next start waits on", () => {
+  it("is restated to a consumer that opens while it runs", async () => {
+    // Arrange
+    const pushes = new SessionPushes(() => 1, "test-build-sha");
+    const running = create(conversationv1.SessionUpdateSchema, {
+      update: { case: "summarizerRunning", value: create(conversationv1.SessionSummarizerRunningSchema, {}) },
+    });
+    pushes.push(running);
+
+    // Act
+    const opening = await take(pushes.subscribe(), 2);
+
+    // Assert
+    expect(opening[1]).toEqual(running);
+  });
+});
+
 describe("withdrawing a standing fact", () => {
   function cacheLapse(atMs: bigint): conversationv1.SessionUpdate {
     return create(conversationv1.SessionUpdateSchema, {
