@@ -52,6 +52,12 @@ printf 'marker=%s\n' "${ZETTEL_TEST_ALL_LOGGED:-}" >>"$STUB_LOG"
 printf 'runlog=%s\n' "${ZETTEL_TEST_RUN_LOG:-}" >>"$STUB_LOG"
 printf 'eventsenv=%s\n' "${ZETTEL_TEST_EVENTS_FILE:-}" >>"$STUB_LOG"
 echo "stub testrun output"
+# A blocked run says it is running, then stays until it is told to end.
+if [ -n "${STUB_BLOCK:-}" ]; then
+    echo ready >"$STUB_BLOCK/ready"
+    # Released once the test's second run ends, 0.68 s later (2026-12-23).
+    read -r -t 2 _ <"$STUB_BLOCK/release" || exit 97
+fi
 # A recording run stages its rows where --record-out says, as testrun does;
 # any other run leaves the path unwritten.
 recording=0 prev="" out=""
@@ -574,40 +580,163 @@ test_two_runs_write_two_logs() {
     rm -rf "$tree"
 }
 
-test_old_run_logs_past_the_keep_are_removed() {
-    local tree i kept
+# old_run_logs TREE YEAR COUNT makes COUNT finished runs' directories dated in
+# YEAR, so 1970 sorts before every real run and 2999 after it, all named by
+# ENDED_PID, the pid of a process that has exited.
+old_run_logs() {
+    local tree="$1" year="$2" count="$3" i
+    sh -c ':' &
+    ENDED_PID=$!
+    wait "$ENDED_PID"
+    for ((i = 0; i < count; i++)); do
+        mkdir -p "$tree/test-runs/${year}0101T00$(printf '%02d' $((i / 60)))$(printf '%02d' $((i % 60)))Z-$ENDED_PID"
+    done
+}
+
+test_finished_run_logs_past_the_keep_are_removed() {
+    local tree kept
     tree="$(mktemp -d "${TMPDIR:-/tmp}/tmp.XXXXXXXXXX")"
     make_tree "$tree"
-    for ((i = 0; i < 100; i++)); do
-        mkdir -p "$tree/test-runs/19700101T0000$(printf '%02d' $((i / 60)))$(printf '%02d' $((i % 60)))Z-1"
-    done
+    old_run_logs "$tree" 1970 101
     run_test_all "$tree" "$(stub_path "$tree")"
     kept=("$tree/test-runs"/*/)
-    if [ "${#kept[@]}" -eq 100 ] && [ ! -d "$tree/test-runs/19700101T000000Z-1" ] && [ -f "$(run_log_of "$tree")" ]; then
-        pass "the newest 100 run logs are kept and the oldest past them removed"
+    # The 100 newest finished runs, and the run itself, which is live.
+    if [ "$RUN_RC" -eq 0 ] && [ "${#kept[@]}" -eq 101 ] \
+        && [ ! -d "$tree/test-runs/19700101T000000Z-$ENDED_PID" ] \
+        && [ ! -e "$tree/test-runs/.19700101T000000Z-$ENDED_PID.lock" ] \
+        && [ -d "$tree/test-runs/19700101T000001Z-$ENDED_PID" ] && [ -f "$(run_log_of "$tree")" ]; then
+        pass "the newest 100 finished run logs are kept and the oldest past them removed, with its lock file"
     else
-        fail "run-log retention" "kept=${#kept[@]}"
+        fail "run-log retention" "rc=$RUN_RC kept=${#kept[@]}"
     fi
     rm -rf "$tree"
 }
 
-# fill_run_logs makes 100 ended runs' directories, each older than a run
-# started now, all named by the pid of a process that has exited.
-fill_run_logs() {
-    local tree="$1" i ended
-    sh -c ':' &
-    ended=$!
-    wait "$ended"
-    for ((i = 0; i < 100; i++)); do
-        mkdir -p "$tree/test-runs/19700102T$(printf '%06d' "$i")Z-$ended"
+# start_blocked_run starts a run of TREE that stays running, in its own process
+# group, and leaves the group's leader in BLOCKED_PID and its log directory in
+# BLOCKED_DIR. Descriptor 5 is the run's "ready" fifo and 4 its "release" one.
+start_blocked_run() {
+    local tree="$1"
+    mkdir "$tree/block"
+    mkfifo "$tree/block/ready" "$tree/block/release"
+    exec 5<>"$tree/block/ready" 4<>"$tree/block/release"
+    set -m
+    PATH="$(stub_path "$tree")" STUB_LOG="$tree/blocked-stub.log" STUB_BLOCK="$tree/block" \
+        ZETTEL_TEST_LOG_ROOT="$tree/test-runs" \
+        "$tree/bin/test-all.sh" >"$tree/blocked-stdout" 2>&1 &
+    BLOCKED_PID=$!
+    set +m
+    # The run reached its runner in at most 0.11 s (2026-12-23); 1 s is the
+    # smallest bound read takes in every bash.
+    if ! read -r -t 1 -u 5 _; then
+        fail "the blocked run never reached its runner" "$(cat "$tree/blocked-stdout")"
+    fi
+    BLOCKED_DIR="$(dirname "$(sed -n "1s/^\[zettel-tests\] this run's full log: //p" "$tree/blocked-stdout")")"
+}
+
+test_a_live_runs_log_survives_past_the_keep() {
+    local tree rc=0
+    tree="$(mktemp -d "${TMPDIR:-/tmp}/tmp.XXXXXXXXXX")"
+    make_tree "$tree"
+    start_blocked_run "$tree"
+    old_run_logs "$tree" 2999 101
+    run_test_all "$tree" "$(stub_path "$tree")"
+    if [ "$RUN_RC" -eq 0 ] && [ -f "$BLOCKED_DIR/test-all.log" ] && [ ! -d "$tree/test-runs/29990101T000000Z-$ENDED_PID" ]; then
+        pass "a live run's log survives past the keep, while a finished one past it is removed"
+    else
+        fail "a live run past the keep" "rc=$RUN_RC dir=$BLOCKED_DIR"
+    fi
+    echo go >&4
+    wait "$BLOCKED_PID" || rc=$?
+    if [ "$rc" -eq 0 ]; then
+        pass "the run that waited through newer runs ends passed"
+    else
+        fail "the waiting run ends passed (rc=$rc)" "$(cat "$tree/blocked-stdout")"
+    fi
+    exec 4>&- 5>&-
+    rm -rf "$tree"
+}
+
+test_a_killed_runs_log_is_removed_past_the_keep() {
+    local tree
+    tree="$(mktemp -d "${TMPDIR:-/tmp}/tmp.XXXXXXXXXX")"
+    make_tree "$tree"
+    start_blocked_run "$tree"
+    kill -9 -- "-$BLOCKED_PID"
+    wait "$BLOCKED_PID" 2>/dev/null || true
+    # The leader is reaped, but the rest of its group may still be exiting:
+    # block on the run's own lock until the last of them has let it go. The
+    # bound is lockf's smallest whole second: the release after a SIGKILL of
+    # a group took 0.01 s at a load average of 34 (2026-12-23).
+    exec 6>>"$tree/test-runs/.${BLOCKED_DIR##*/}.lock"
+    case "$(uname -s)" in
+        Darwin) lockf -s -t 1 6 ;;
+        *) flock -w 1 6 ;;
+    esac
+    exec 6>&-
+    old_run_logs "$tree" 2999 100
+    run_test_all "$tree" "$(stub_path "$tree")"
+    if [ "$RUN_RC" -eq 0 ] && [ ! -d "$BLOCKED_DIR" ]; then
+        pass "a run killed outright leaves a log directory that is removed past the keep"
+    else
+        fail "a killed run past the keep" "rc=$RUN_RC dir=$BLOCKED_DIR"
+    fi
+    exec 4>&- 5>&-
+    rm -rf "$tree"
+}
+
+# stub_lock_failure makes the lock tool fail on the descriptor named by
+# STUB_LOCK_FAIL_FD (8 the run's own lock, 7 the prune's probe).
+stub_lock_failure() {
+    local tool
+    for tool in lockf flock; do
+        cat >"$1/stubs/$tool" <<EOF
+#!/usr/bin/env bash
+[ "\${!#}" = "\$STUB_LOCK_FAIL_FD" ] && exit 71
+exec /usr/bin/$tool "\$@"
+EOF
+        chmod +x "$1/stubs/$tool"
     done
+}
+
+test_a_failed_lock_of_its_own_fails_the_run() {
+    local tree made
+    tree="$(mktemp -d "${TMPDIR:-/tmp}/tmp.XXXXXXXXXX")"
+    make_tree "$tree"
+    stub_lock_failure "$tree"
+    STUB_LOCK_FAIL_FD=8 run_test_all "$tree" "$(stub_path "$tree")"
+    made="$(find "$tree/test-runs" -mindepth 1 -type d)"
+    if [ "$RUN_RC" -eq 71 ] && [ -z "$made" ] && [ ! -s "$STUB_LOG" ] \
+        && grep -q "ERROR: locking this run's log directory .* failed with status 71" "$tree/stderr"; then
+        pass "a run that cannot lock its log directory fails loudly and makes none"
+    else
+        fail "a failed own lock" "rc=$RUN_RC made=$made err=$(cat "$tree/stderr")"
+    fi
+    rm -rf "$tree"
+}
+
+test_a_failed_lock_probe_fails_the_run_and_removes_nothing() {
+    local tree kept
+    tree="$(mktemp -d "${TMPDIR:-/tmp}/tmp.XXXXXXXXXX")"
+    make_tree "$tree"
+    stub_lock_failure "$tree"
+    old_run_logs "$tree" 1970 101
+    STUB_LOCK_FAIL_FD=7 run_test_all "$tree" "$(stub_path "$tree")"
+    kept=("$tree/test-runs"/*/)
+    if [ "$RUN_RC" -eq 71 ] && [ "${#kept[@]}" -eq 102 ] && [ ! -s "$STUB_LOG" ] \
+        && grep -q 'ERROR: probing the lock of the log directory .* failed with status 71' "$tree/stderr"; then
+        pass "a lock probe that fails fails the run loudly and removes nothing"
+    else
+        fail "a failed lock probe" "rc=$RUN_RC kept=${#kept[@]} err=$(cat "$tree/stderr")"
+    fi
+    rm -rf "$tree"
 }
 
 test_a_run_still_going_keeps_its_log_past_the_keep() {
     local tree going
     tree="$(mktemp -d "${TMPDIR:-/tmp}/tmp.XXXXXXXXXX")"
     make_tree "$tree"
-    fill_run_logs "$tree"
+    old_run_logs "$tree" 1970 101
     # This harness's own shell stands for the run still going.
     going="$tree/test-runs/19700101T000000Z-$$"
     mkdir -p "$going"
@@ -624,7 +753,7 @@ test_a_removed_run_log_is_named_in_the_removing_runs_log() {
     local tree run_dirs oldest log
     tree="$(mktemp -d "${TMPDIR:-/tmp}/tmp.XXXXXXXXXX")"
     make_tree "$tree"
-    fill_run_logs "$tree"
+    old_run_logs "$tree" 1970 101
     run_dirs=("$tree/test-runs"/*/)
     oldest="${run_dirs[0]%/}"
     run_test_all "$tree" "$(stub_path "$tree")"
@@ -687,9 +816,11 @@ test_the_run_names_its_log_and_exit_last
 test_the_log_holds_the_runners_output
 test_the_log_holds_the_scripts_own_errors
 test_two_runs_write_two_logs
-test_old_run_logs_past_the_keep_are_removed
-test_a_run_still_going_keeps_its_log_past_the_keep
-test_a_removed_run_log_is_named_in_the_removing_runs_log
+test_finished_run_logs_past_the_keep_are_removed
+test_a_live_runs_log_survives_past_the_keep
+test_a_killed_runs_log_is_removed_past_the_keep
+test_a_failed_lock_of_its_own_fails_the_run
+test_a_failed_lock_probe_fails_the_run_and_removes_nothing
 test_the_runner_does_not_inherit_the_logging_marker
 test_the_runner_is_told_its_log
 

@@ -78,37 +78,89 @@ set -euo pipefail
 # into a path of its own choosing: two agents that both chose
 # `<shared scratchpad>/testall.log` read each other's runs (2026-10-06, a
 # report that named suites the caller never selected). The directory is
-# <ZETTEL_TEST_LOG_ROOT>/<UTC timestamp>-<pid>; the newest
-# TEST_LOG_KEEP runs are kept, and older ones that have ended are removed as
-# each run starts.
+# <ZETTEL_TEST_LOG_ROOT>/<UTC timestamp>-<pid>.
+#
+# AS EACH RUN STARTS, finished runs past the newest TEST_LOG_KEEP are removed.
+# A live run is neither counted nor removed, however old: it can wait for its
+# turn while a hundred newer runs start (2026-12-23: one lost its directory
+# that way and failed with every unit passed). A run is live while the kernel
+# holds its lock, <root>/.<run>.lock, taken on fd 8 BEFORE the directory is
+# made, so no directory is ever seen unlocked. Every process the run starts
+# inherits the descriptor, so the lock lasts while any of them lives and dies
+# with the last, however it dies. The prune removes a directory only while
+# holding that directory's lock itself (fd 7), and names it in its own log.
+#
+# A directory with NO lock file was made by a copy of this script that takes
+# none (a worktree behind master). The pid in its name is the shell that made
+# it, so it is live while that pid is.
 #
 # The script runs itself once more as the logged run; the marker says which of
 # the two this is, and the logged run drops it at once so nothing it starts (a
 # harness running a copy of this script) inherits it.
+err() {
+    printf '[zettel-tests] ERROR: %s\n' "$*" >&2
+}
+
+# try_lock FD takes an exclusive kernel lock (flock(2)) on the open descriptor
+# FD without waiting: 0 taken, 75 held by another, anything else a failure.
+try_lock() {
+    case "$(uname -s)" in
+        Darwin) lockf -s -t 0 "$1" ;;
+        *) flock -n -E 75 "$1" ;;
+    esac
+}
+
 if [ -z "${ZETTEL_TEST_ALL_LOGGED:-}" ]; then
     TEST_LOG_ROOT="${ZETTEL_TEST_LOG_ROOT:-/tmp/zettel-test-runs}"
     TEST_LOG_KEEP=100
-    RUN_LOG_DIR="$TEST_LOG_ROOT/$(date -u +%Y%m%dT%H%M%SZ)-$$"
+    RUN_NAME="$(date -u +%Y%m%dT%H%M%SZ)-$$"
+    RUN_LOG_DIR="$TEST_LOG_ROOT/$RUN_NAME"
+    mkdir -p "$TEST_LOG_ROOT"
+    exec 8>>"$TEST_LOG_ROOT/.$RUN_NAME.lock"
+    LOCK_RC=0
+    try_lock 8 || LOCK_RC=$?
+    if [ "$LOCK_RC" -ne 0 ]; then
+        err "locking this run's log directory $RUN_LOG_DIR failed with status $LOCK_RC"
+        exit "$LOCK_RC"
+    fi
     mkdir -p "$RUN_LOG_DIR"
     RUN_LOG="$RUN_LOG_DIR/test-all.log"
     : >"$RUN_LOG"
 
     printf "[zettel-tests] this run's full log: %s\n" "$RUN_LOG" | tee -a "$RUN_LOG"
 
-    # The oldest runs past the newest TEST_LOG_KEEP go; the glob sorts by the
-    # timestamp each directory is named by. A RUN STILL GOING KEEPS ITS
-    # DIRECTORY however many runs started after it: the pid in the name is the
-    # shell that made the directory, which lives until the run's last line is
-    # written, so only a directory whose pid is gone belongs to an ended run
-    # (2026-12-23 22:05:56: a passing 17-minute run was recorded as failed
-    # because newer runs had removed its log). A pid since reused by another
-    # process only keeps an ended run's directory until that process exits.
+    # Newest first: the glob sorts by the timestamp each directory is named by.
     LOG_DIRS=("$TEST_LOG_ROOT"/*/)
-    for ((i = 0; i < ${#LOG_DIRS[@]} - TEST_LOG_KEEP; i++)); do
-        OLD_RUN="${LOG_DIRS[$i]%/}"
-        kill -0 "${OLD_RUN##*-}" 2>/dev/null && continue
-        rm -rf "$OLD_RUN"
-        printf '[zettel-tests] removed the log directory of an ended run past the newest %d: %s\n' "$TEST_LOG_KEEP" "$OLD_RUN" | tee -a "$RUN_LOG"
+    FINISHED=0
+    for ((i = ${#LOG_DIRS[@]} - 1; i >= 0; i--)); do
+        dir="${LOG_DIRS[$i]%/}"
+        lock="$TEST_LOG_ROOT/.${dir##*/}.lock"
+        if [ ! -e "$lock" ] && kill -0 "${dir##*-}" 2>/dev/null; then
+            continue
+        fi
+        exec 7>>"$lock"
+        LOCK_RC=0
+        try_lock 7 || LOCK_RC=$?
+        case "$LOCK_RC" in
+            0)
+                if [ ! -d "$dir" ]; then
+                    # Another run's prune removed it since the listing.
+                    rm -f "$lock"
+                else
+                    FINISHED=$((FINISHED + 1))
+                    if [ "$FINISHED" -gt "$TEST_LOG_KEEP" ]; then
+                        rm -rf "$dir" "$lock"
+                        printf '[zettel-tests] removed the log directory of an ended run past the newest %d: %s\n' "$TEST_LOG_KEEP" "$dir" | tee -a "$RUN_LOG"
+                    fi
+                fi
+                ;;
+            75) ;; # live, or another run's prune holds it
+            *)
+                err "probing the lock of the log directory $dir failed with status $LOCK_RC" 2>&1 | tee -a "$RUN_LOG" >&2
+                exit "$LOCK_RC"
+                ;;
+        esac
+        exec 7>&-
     done
 
     set +e
@@ -127,10 +179,6 @@ MODULE_ROOT="$(cd "$THIS_DIR/.." && pwd)"
 REPO_ROOT="$MODULE_ROOT"
 RUN_TMP="$(mktemp -d "${TMPDIR:-/tmp}/zettel-test-all.XXXXXX")"
 trap 'rm -rf "$RUN_TMP"' EXIT
-
-err() {
-    printf '[zettel-tests] ERROR: %s\n' "$*" >&2
-}
 
 # RUNNER_UNAVAILABLE is the exit status of a run whose runner could not be
 # built or started for a reason that is not the tree's own: no suite ran, so
