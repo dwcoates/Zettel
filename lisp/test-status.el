@@ -1561,6 +1561,67 @@ started or ended, drawn in the bar's order behind a trailing count."
             (dolist (omitted '("alpha" "charlie" "echo"))
               (should-not (string-search omitted visible)))))))))
 
+;;;; ---- Tests: the looks one render shares ----
+
+(ert-deftest zettel-workspace-test-status-one-render-chooses-each-ink-once ()
+  "However many tabs a render draws, the ink against one ground is chosen once."
+  ;; Arrange
+  (zettel-workspace-test--with-clean-state
+    (let ((grounds nil)
+          (measure (symbol-function 'zettel-workspace-color-contrast-ratio)))
+      (cl-letf (((symbol-function 'zettel-workspace--ws-current-name) (lambda () "a"))
+                ((symbol-function 'zettel-workspace-color-contrast-ratio)
+                 (lambda (ink ground)
+                   (push (cons ink ground) grounds)
+                   (funcall measure ink ground))))
+        ;; Act
+        (zettel-workspace--tabline-rendered-entries '("a" "b" "c" "d"))
+        ;; Assert
+        (should grounds)
+        (should (= (length grounds) (length (delete-dups (copy-sequence grounds)))))))))
+
+(ert-deftest zettel-workspace-test-status-a-shared-look-draws-the-same-tabs ()
+  "A tab drawn among others is the tab drawn alone, faces included."
+  ;; Arrange
+  (zettel-workspace-test--with-clean-state
+    (cl-letf (((symbol-function 'zettel-workspace--ws-current-name) (lambda () "a"))
+              ((symbol-function 'zettel-workspace-roster-drawn-tab-numbers)
+               (lambda (names) (number-sequence 1 (length names)))))
+      ;; Act
+      (let ((together (zettel-workspace--tabline-rendered-entries '("a" "b")))
+            (alone (list (zettel-workspace--render-tab-entry "a" "a" 1)
+                         (zettel-workspace--render-tab-entry "b" "a" 2))))
+        ;; Assert
+        (should (cl-every #'equal-including-properties together alone))))))
+
+(ert-deftest zettel-workspace-test-status-the-next-render-reads-the-looks-again ()
+  "A look lives no longer than its render, so a theme change shows at the next."
+  ;; Arrange
+  (let ((ground "#ffffff"))
+    (cl-letf (((symbol-function 'face-background) (lambda (&rest _) ground)))
+      (let ((before (zettel-workspace--with-tab-looks (zettel-workspace--tab-unarmed-face))))
+        ;; Act
+        (setq ground "#000000")
+        (let ((after (zettel-workspace--with-tab-looks (zettel-workspace--tab-unarmed-face))))
+          ;; Assert
+          (should (equal (plist-get (car before) :background) "#ffffff"))
+          (should (equal (plist-get (car after) :background) "#000000"))
+          (should-not (equal (plist-get (car before) :foreground)
+                             (plist-get (car after) :foreground))))))))
+
+(ert-deftest zettel-workspace-test-status-a-look-outside-a-render-is-never-kept ()
+  "Outside a render every ask resolves the look again."
+  (let ((resolved 0))
+    (dotimes (_ 2)
+      (zettel-workspace--tab-look 'a-look (cl-incf resolved)))
+    (should (= resolved 2))))
+
+(ert-deftest zettel-workspace-test-status-a-look-that-signals-is-not-kept ()
+  "A look that could not be resolved signals, and the next ask resolves it."
+  (zettel-workspace--with-tab-looks
+    (should-error (zettel-workspace--tab-look 'a-look (error "No ground")))
+    (should (equal (zettel-workspace--tab-look 'a-look 'found) 'found))))
+
 ;;;; ---- Tests: the render key (structural repaint identity) ----
 
 (ert-deftest zettel-workspace-test-tabline-render-key-advances-when-only-a-face-changes ()

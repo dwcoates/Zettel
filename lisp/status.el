@@ -520,6 +520,38 @@ ask ONE function rather than each carrying its own arithmetic."
          (darker  (min a b)))
     (/ (+ lighter 0.05) (+ darker 0.05))))
 
+(defvar zettel-workspace--tab-looks nil
+  "The looks already resolved for the render in progress, or nil outside one.
+A hash table from a look's key to its value, bound to a fresh table by
+`zettel-workspace--with-tab-looks' and read by `zettel-workspace--tab-look'.")
+
+(defmacro zettel-workspace--with-tab-looks (&rest body)
+  "Run BODY, one render of the tab bar, resolving each look only once in it.
+The bar's ground, the ink chosen against a ground and the un-armed look
+are the same for every tab of one render, and choosing them is most of
+what a render computes.  A theme or face change is still seen by the
+very next render, since what is resolved lives no longer than BODY.  A
+render inside a render shares the outer one's looks."
+  (declare (indent 0) (debug t))
+  `(let ((zettel-workspace--tab-looks
+          (or zettel-workspace--tab-looks (make-hash-table :test 'equal))))
+     ,@body))
+
+(defmacro zettel-workspace--tab-look (key &rest body)
+  "Return BODY's value, resolved once per render under KEY.
+Outside a render BODY is evaluated every time.  A BODY that signals
+leaves nothing under KEY.  BODY must return non-nil, and no reader may
+change the value it is given."
+  (declare (indent 1) (debug t))
+  (let ((key-var (make-symbol "key")))
+    `(let ((,key-var ,key))
+       (or (and zettel-workspace--tab-looks
+                (gethash ,key-var zettel-workspace--tab-looks))
+           (let ((value (progn ,@body)))
+             (when zettel-workspace--tab-looks
+               (puthash ,key-var value zettel-workspace--tab-looks))
+             value)))))
+
 (defun zettel-workspace--tab-bar-background ()
   "Return the color THIS frame paints the tab bar's own background.
 
@@ -539,10 +571,11 @@ invented here would let an illegible pair pass the very check that exists
 to catch it.  `default\=' is deliberately NOT consulted as a second
 choice — in a batch frame it answers the pseudo-color
 \=`unspecified-bg\=', which no contrast arithmetic can read."
-  (let ((bg (face-background 'tab-bar nil t)))
-    (unless (and (stringp bg) (color-name-to-rgb bg))
-      (error "zettel: this frame resolves the tab bar's background to %S, so an unselected tab has no ground to draw on" bg))
-    bg))
+  (zettel-workspace--tab-look 'background
+    (let ((bg (face-background 'tab-bar nil t)))
+      (unless (and (stringp bg) (color-name-to-rgb bg))
+        (error "zettel: this frame resolves the tab bar's background to %S, so an unselected tab has no ground to draw on" bg))
+      bg)))
 
 (defun zettel-workspace--tab-bar-legible-fg (&optional background)
   "Return the foreground to draw an unselected tab's text in.
@@ -567,10 +600,11 @@ ink is light or dark and its GROUND carries the meaning."
   (let* ((bg (or background (zettel-workspace--tab-bar-background)))
          (light zettel-workspace--color-light)
          (dark  zettel-workspace--color-dark))
-    (if (>= (zettel-workspace-color-contrast-ratio light bg)
-            (zettel-workspace-color-contrast-ratio dark bg))
-        light
-      dark)))
+    (zettel-workspace--tab-look (cons 'ink bg)
+      (if (>= (zettel-workspace-color-contrast-ratio light bg)
+              (zettel-workspace-color-contrast-ratio dark bg))
+          light
+        dark))))
 
 ;; There are no bracket-label glyphs.  The [N] bracket carries its number
 ;; and the state's COLOR, nothing else: a glyph beside the numeral was a
@@ -606,19 +640,20 @@ palette therefore looks exactly like an armed one once selected — grey
 background, legible ink, underline — and only the UNSELECTED half still
 sits flush on the bar with no ground of its own.  See
 `zettel-workspace--tab-palette-row' for the same override on armed rows."
-  (let* ((bg (zettel-workspace--tab-bar-background))
-         (fg (zettel-workspace--tab-bar-legible-fg bg))
-         (selected-fg (zettel-workspace--tab-bar-legible-fg
-                       zettel-workspace--color-selected-bg)))
-    `(:unselected (:bg ,bg
-                   :fg ,fg
-                   :bracket-fg ,fg
-                   :weight ,zettel-workspace--tab-weight)
-      :selected   (:bg ,zettel-workspace--color-selected-bg
-                   :fg ,selected-fg
-                   :bracket-fg ,selected-fg
-                   :underline t
-                   :weight ,zettel-workspace--tab-weight))))
+  (zettel-workspace--tab-look 'default
+    (let* ((bg (zettel-workspace--tab-bar-background))
+           (fg (zettel-workspace--tab-bar-legible-fg bg))
+           (selected-fg (zettel-workspace--tab-bar-legible-fg
+                         zettel-workspace--color-selected-bg)))
+      `(:unselected (:bg ,bg
+                     :fg ,fg
+                     :bracket-fg ,fg
+                     :weight ,zettel-workspace--tab-weight)
+        :selected   (:bg ,zettel-workspace--color-selected-bg
+                     :fg ,selected-fg
+                     :bracket-fg ,selected-fg
+                     :underline t
+                     :weight ,zettel-workspace--tab-weight)))))
 
 ;; --- The six-color assignment --- ;;
 
@@ -1994,10 +2029,11 @@ against it — both answers only the live frame can give
 cannot state a foreground measured against it; stating the resolved pair
 here is what makes an un-armed tab as readable as an armed one on a
 themed frame and on the no-theme sandbox alike."
-  (let ((bg (zettel-workspace--tab-bar-background)))
-    (list (list :background bg
-                :foreground (zettel-workspace--tab-bar-legible-fg bg))
-          'zettel-workspace-tab-unarmed)))
+  (zettel-workspace--tab-look 'unarmed-face
+    (let ((bg (zettel-workspace--tab-bar-background)))
+      (list (list :background bg
+                  :foreground (zettel-workspace--tab-bar-legible-fg bg))
+            'zettel-workspace-tab-unarmed))))
 
 (defun zettel-workspace--tab-badge-str (name arm)
   "Return the run drawn BEFORE NAME's `[N]' for ARM, or nil.
@@ -2245,9 +2281,10 @@ numbers stay contiguous; a tab held for its open leaves its number's gap,
 and every number matches the `M-<n>' chord that reaches it."
   (let* ((names (if names-supplied-p names (zettel-workspace--ws-tabline-names)))
          (current-name (zettel-workspace--ws-current-name)))
-    (cl-loop for name in names
-             for number in (zettel-workspace-roster-drawn-tab-numbers names)
-             collect (zettel-workspace--render-tab-entry name current-name number))))
+    (zettel-workspace--with-tab-looks
+      (cl-loop for name in names
+               for number in (zettel-workspace-roster-drawn-tab-numbers names)
+               collect (zettel-workspace--render-tab-entry name current-name number)))))
 
 (defconst zettel-workspace--tabline-row-count 1
   "Number of rows the workspace tab-bar ALWAYS renders: one.
