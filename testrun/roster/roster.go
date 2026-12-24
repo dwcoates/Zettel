@@ -473,7 +473,8 @@ var Suites = []Suite{
 			"internal/typecheck": {"webapp/package.json", "webapp/.gitignore", "agent-shim/claude/shim/package.json", "agent-shim/claude/shim/.gitignore"},
 		},
 		Never: map[string]string{
-			"internal/reuse":            "its tests apply seatbelt profiles themselves, and the kernel refuses a sandbox inside another",
+			"internal/confine":          "its tests apply seatbelt profiles themselves, and the kernel refuses a sandbox inside another",
+			"internal/reuse":            "its tests have never run under a profile: they held the sandbox tests now in internal/confine",
 			"internal/redundancy/fence": "its tests run commands inside the fence's own seatbelt profile, and the kernel refuses a sandbox inside another",
 			"roster":                    "its scans walk the whole repository for test scripts and every path the roster names",
 			"internal/suites":           "its tests plan every roster suite against the real tree, running the go command and Emacs over it",
@@ -585,8 +586,9 @@ var Suites = []Suite{
 				"proto/src/zettel/v1/endpoint_prune_storage.proto", "proto/src/zettel/v1/endpoint_reap_worktrees.proto",
 				"metrics/store.json", "metrics/requirements.json", "metrics/scrape.yml",
 			},
-			// Emacs's decoders, held to the schema the package links.
-			"wiredecoders": {"lisp/"},
+			// Emacs's decoders, held to the schema the package links, and the
+			// file its helpers find the repository's root by.
+			"wiredecoders": {"lisp/", "daemon/go.mod"},
 			// The daemon's sources, the briefs the merge queue's rule
 			// loads, the local modules `go list` resolves for the
 			// service-isolation rule, and the test runner's reader of the

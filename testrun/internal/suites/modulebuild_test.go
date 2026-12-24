@@ -377,7 +377,9 @@ func TestEveryRosterGoSuitePlansOneBuildPerPass(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	l := Layout{Repo: repo, Work: t.TempDir(), Self: "/testrun"}
+	// The runner's own path is no part of any other, as in a run: "/testrun"
+	// would also be found in the work directory of the suite testrun.
+	l := Layout{Repo: repo, Work: t.TempDir(), Self: filepath.Join(t.TempDir(), "testrun")}
 	for _, s := range roster.Suites {
 		if s.Kind != roster.GoModule && s.Kind != roster.E2E {
 			continue

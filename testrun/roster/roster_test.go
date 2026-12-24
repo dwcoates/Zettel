@@ -4,6 +4,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strings"
 	"testing"
@@ -941,6 +942,50 @@ func TestEveryUnitKeyedOnMoreThanFilesExists(t *testing.T) {
 				}
 			})
 		}
+	}
+}
+
+// startsSandbox is a test file's start of a process under a profile.
+var startsSandbox = regexp.MustCompile(`exec\.Command\((?:confine\.)?SandboxExec|confine\.Command\(`)
+
+// A package whose tests apply profiles cannot pass under one, since the kernel
+// refuses a sandbox inside another. The sandbox tests moved to a package of
+// their own on 2026-12-24, and the roster still let that package run in one.
+func TestNoPackageWhoseTestsStartASandboxRunsInOne(t *testing.T) {
+	// Arrange
+	suite, ok := Lookup("testrun")
+	if !ok {
+		t.Fatal("the roster has no suite testrun")
+	}
+	root := Resolve(testdir.RepoRoot(t), suite.Path)
+	found := 0
+
+	// Act
+	err := filepath.WalkDir(root, func(p string, e fs.DirEntry, err error) error {
+		if err != nil || e.IsDir() || !strings.HasSuffix(p, "_test.go") {
+			return err
+		}
+		src, err := os.ReadFile(p)
+		if err != nil || !startsSandbox.Match(src) {
+			return err
+		}
+		found++
+		unit, err := filepath.Rel(root, filepath.Dir(p))
+		if err != nil {
+			return err
+		}
+		if suite.Reuse.Never[filepath.ToSlash(unit)] == "" {
+			t.Errorf("%s starts a sandbox, and the roster lets its package %s run in one", p, unit)
+		}
+		return nil
+	})
+
+	// Assert
+	if err != nil {
+		t.Fatal(err)
+	}
+	if found == 0 {
+		t.Fatal("no test file starts a sandbox: the pattern no longer finds the ones there are")
 	}
 }
 

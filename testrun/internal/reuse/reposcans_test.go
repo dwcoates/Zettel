@@ -12,7 +12,9 @@ import (
 
 // TestALandingRerunsOnlyTheRepoScansItCanAffect keys the roster's real
 // repo-scans declarations over a tree holding every input they name: a change
-// moves the key of each package that declares it, and no other's. It covers
+// moves the key of each package that declares it, and no other's. The root
+// package and checkoutscans declare the whole checkout, so each change moves
+// both. It covers
 // the declared trees alone: what a package links, generated code included, is
 // keyed beside them, so a changed message also reruns the wire decoders
 // (TestAChangedMessageRerunsAScanOfEveryRegisteredOne).
@@ -37,17 +39,17 @@ func TestALandingRerunsOnlyTheRepoScansItCanAffect(t *testing.T) {
 		name, change string
 		want         []string
 	}{
-		{name: "prose no scan names", change: "docs/x.md", want: []string{"."}},
-		{name: "a webapp file outside its sources", change: "webapp/style.css", want: []string{"."}},
-		{name: "a webapp source", change: "webapp/src/probe.txt", want: []string{".", "selection"}},
-		{name: "a file of the daemon", change: "daemon/probe.txt", want: []string{".", "daemonrules", "goscans", "internal/sourcescan"}},
-		{name: "a daemon integration test", change: "daemon/integration/probe.txt", want: []string{".", "daemonrules", "goscans", "internal/sourcescan", "selection"}},
-		{name: "another Go system", change: "learn/probe.txt", want: []string{".", "goscans"}},
-		{name: "a Go module's go.mod", change: "learn/go.mod", want: []string{".", "goscans", "selection"}},
-		{name: "the contract", change: "proto/src/zettel/v1/endpoint_prune_storage.proto", want: []string{".", "agreements", "goscans"}},
-		{name: "the elisp", change: "lisp/core.el", want: []string{".", "agreements", "selection", "wiredecoders"}},
-		{name: "a brief", change: "prompts/probe.txt", want: []string{".", "daemonrules"}},
-		{name: "the metrics store's address", change: "metrics/store.json", want: []string{".", "agreements"}},
+		{name: "prose no scan names", change: "docs/x.md", want: []string{".", "checkoutscans"}},
+		{name: "a webapp file outside its sources", change: "webapp/style.css", want: []string{".", "checkoutscans"}},
+		{name: "a webapp source", change: "webapp/src/probe.txt", want: []string{".", "checkoutscans", "selection"}},
+		{name: "a file of the daemon", change: "daemon/probe.txt", want: []string{".", "checkoutscans", "daemonrules", "goscans", "internal/sourcescan"}},
+		{name: "a daemon integration test", change: "daemon/integration/probe.txt", want: []string{".", "checkoutscans", "daemonrules", "goscans", "internal/sourcescan", "selection"}},
+		{name: "another Go system", change: "learn/probe.txt", want: []string{".", "checkoutscans", "goscans"}},
+		{name: "a Go module's go.mod", change: "learn/go.mod", want: []string{".", "checkoutscans", "goscans", "selection"}},
+		{name: "the contract", change: "proto/src/zettel/v1/endpoint_prune_storage.proto", want: []string{".", "agreements", "checkoutscans", "goscans"}},
+		{name: "the elisp", change: "lisp/core.el", want: []string{".", "agreements", "checkoutscans", "selection", "wiredecoders"}},
+		{name: "a brief", change: "prompts/probe.txt", want: []string{".", "checkoutscans", "daemonrules"}},
+		{name: "the metrics store's address", change: "metrics/store.json", want: []string{".", "agreements", "checkoutscans"}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

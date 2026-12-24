@@ -12,9 +12,9 @@ import (
 )
 
 // THE PROFILE IS THE GUARANTEE, so it is tested against the kernel itself:
-// each case runs a real process under a real profile. The testrun suite is
-// never confined (roster: it has no Reuse), because a sandboxed process cannot
-// start another sandbox.
+// each case runs a real process under a real profile. This package is never
+// confined itself (roster: the testrun suite's Never), because a sandboxed
+// process cannot start another sandbox.
 
 func TestTheProfileRefusesEveryReadOutsideTheInputSet(t *testing.T) {
 	tests := []struct {

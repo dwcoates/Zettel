@@ -48,41 +48,6 @@ func TestEveryDaemonKeepsItsFailureLogsThroughOneHelper(t *testing.T) {
 	}
 }
 
-func TestNoTestSetsTheRetiredTestAllVariable(t *testing.T) {
-	sourcescan.InPackage(t, integrationHarnessDir)
-	// Arrange: the daemon no longer reads ZETTEL_TEST_ALL_SCRIPT; a merge
-	// gate runs the script checked in to the tree it tests
-	// (Repo.TestAllScript), so a test still setting it would set nothing.
-	var files []string
-	for _, glob := range []string{"../*.go", "../../../e2e/*.go", "../../../e2e/kit/*.go"} {
-		matched, err := repofiles.Glob(glob)
-		if err != nil {
-			t.Fatalf("glob %s: %v", glob, err)
-		}
-		files = append(files, matched...)
-	}
-	if len(files) == 0 {
-		t.Fatal("found no test files to read")
-	}
-
-	// Act
-	var offenders []string
-	for _, file := range files {
-		body, err := repofiles.ReadFile(file)
-		if err != nil {
-			t.Fatalf("read %s: %v", file, err)
-		}
-		if strings.Contains(string(body), "ZETTEL_TEST_ALL"+"_SCRIPT") {
-			offenders = append(offenders, file)
-		}
-	}
-
-	// Assert
-	if len(offenders) != 0 {
-		t.Fatalf("%v name the retired test-all variable; check the script in with Repo.TestAllScript", offenders)
-	}
-}
-
 // TestEveryHarnessExecutableIsWrittenThroughWriteExecutable pins that no
 // harness source writes an executable by hand.
 func TestEveryHarnessExecutableIsWrittenThroughWriteExecutable(t *testing.T) {

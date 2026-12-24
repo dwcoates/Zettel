@@ -162,7 +162,7 @@ The ranked list, largest saving first:
 ## What was measured
 
 Merge gates only. "Week" is the old repository's last seven days (49 main gates,
-`agentrepl_test_unit_cpu_seconds`). "Now" is the first day here (18 main gates,
+`test_unit_cpu_seconds` under the product's old prefix). "Now" is the first day here (18 main gates,
 `zettel_test_unit_cpu_seconds`), a day of unusually many script changes.
 
 - The week: 14,624 CPU-s, 14% of all gate CPU, about 298 per main gate.
