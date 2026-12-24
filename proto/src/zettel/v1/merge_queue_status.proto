@@ -305,8 +305,36 @@ message MergeQueueStatusEntryStageAwaitingRepairSlot {
   reserved 2;
   reserved "resolving_conflicts";
 }
-// Waiting. No fields.
-message MergeQueueStatusEntryStageWaiting {}
+// Waiting its turn.
+message MergeQueueStatusEntryStageWaiting {
+  // Why the merge is not started though its turn may have come: merges behind
+  // it run first, and it keeps its place. UNSET: it waits for its turn alone.
+  // Set with no cause assigned: a cause this schema revision does not name.
+  // (Added 2026-12-24.)
+  optional MergeQueueStatusEntryStageWaitingPassedOver passed_over = 1;
+}
+// WHY THE MERGES BEHIND A WAITING ONE RUN BEFORE IT. THE ARM IS THE CAUSE.
+// (Added 2026-12-24.)
+message MergeQueueStatusEntryStageWaitingPassedOver {
+  oneof cause {
+    // Another daemon still serves a workspace the merge works on, so this
+    // daemon does not touch it yet.
+    MergeQueueStatusEntryStageWaitingPassedOverServedElsewhere served_elsewhere = 1;
+  }
+}
+// The workspace another daemon still serves. The merge is started once this
+// daemon serves that workspace or, when it is one the landing only closes,
+// once it finishes. (Added 2026-12-24.)
+message MergeQueueStatusEntryStageWaitingPassedOverServedElsewhere {
+  // That workspace: the merge's own, or one its landing closes.
+  workspace.v1.WorkspaceRef workspace = 1;
+  // That workspace's name.
+  string name = 2;
+  // The daemon serving it, for an agent to report: its instance id, its
+  // address, or words saying which it is when neither is known. Prose to be
+  // read, never an address to call.
+  string daemon_description = 3;
+}
 // Running, at a step.
 message MergeQueueStatusEntryStageRunning {
   // The step the merge stands on, in the queue's own words ("rebasing onto

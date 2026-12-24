@@ -68,6 +68,66 @@ func TestStatusAnswersEachQueueWithItsMembersAndSteps(t *testing.T) {
 	}
 }
 
+func TestStatusSaysWhichWorkspaceAWaitingMergeWaitsFor(t *testing.T) {
+	tests := []struct {
+		name    string
+		arrange func(h *harness)
+		want    *WaitElsewhere
+	}{
+		{name: "its own, which another daemon serves", arrange: func(h *harness) { h.standing.serve(otherWorkspace, false) },
+			want: &WaitElsewhere{Workspace: otherWorkspace, Name: "ws-two", Daemon: olderDaemon}},
+		{name: "the one its landing closes", arrange: func(h *harness) {
+			closesOnLanding(h, otherWorkspace)
+			h.standing.serve(closedByLanding, false)
+		}, want: &WaitElsewhere{Workspace: closedByLanding, Name: "closed-one", Daemon: olderDaemon}},
+		{name: "none for a merge already admitted", arrange: func(h *harness) { h.standing.serve(theWorkspace, false) }},
+		{name: "none for one this daemon itself holds", arrange: func(h *harness) {
+			h.o.mu.Lock()
+			defer h.o.mu.Unlock()
+			h.o.takenAway[otherWorkspace] = suspendRestart
+		}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange
+			h := statusHarness(t)
+			tt.arrange(h)
+
+			// Act
+			got, err := h.o.Status(context.Background(), nil)
+
+			// Assert
+			if err != nil || len(got) != 1 {
+				t.Fatalf("Status = %+v, %v; want the one queue", got, err)
+			}
+			members := got[0].Queue.Members
+			if members[0].Elsewhere != nil || !reflect.DeepEqual(members[1].Elsewhere, tt.want) {
+				t.Fatalf("waits = %+v, %+v; want none for the admitted merge and %+v for the waiting one", members[0].Elsewhere, members[1].Elsewhere, tt.want)
+			}
+		})
+	}
+}
+
+func TestStatusFailsHardWhenTheWorkspaceAMergeWaitsForCannotBeRead(t *testing.T) {
+	// Arrange: the workspace the landing closes has no record.
+	h := statusHarness(t)
+	setRecord(h, otherWorkspace, func(record *wsm.Workspace) {
+		record.Effects = &wsm.LandingEffects{CloseAfter: "ws-gone"}
+	})
+	h.standing.serve("ws-gone", false)
+
+	// Act
+	_, err := h.o.Status(context.Background(), nil)
+
+	// Assert
+	if !errors.Is(err, wsm.ErrNotFound) {
+		t.Fatalf("Status = %v, want the read's own failure", err)
+	}
+	if !loggedLike(h, logLike{level: "error", op: "daemon.merge.status", text: "could not read a repository's merge queue"}) {
+		t.Errorf("no error record: %+v", h.logs.Records())
+	}
+}
+
 func TestStatusRefusesAnUnknownRepository(t *testing.T) {
 	// Arrange
 	h := statusHarness(t)

@@ -143,6 +143,10 @@ type QueueMember struct {
 	// store's stamped slot as every surface draws it; RepairNone for every
 	// merge in line.
 	Repair QueueRepair
+	// Elsewhere is why the merge waits when another daemon serves a workspace
+	// it touches, nil when it waits for no such workspace. Only Status fills
+	// it: a change notice tells the queue's changes, and this is none.
+	Elsewhere *WaitElsewhere
 }
 
 // QueueRepair is the repair slot a merge out of line holds or awaits: the
@@ -538,6 +542,12 @@ func (o *orchestrator) readQueue(ctx context.Context, db wsm.DB, repo wsm.RepoKe
 	if err != nil {
 		return QueueSnapshot{}, err
 	}
+	return o.snapshotOf(ctx, db, repo, stored)
+}
+
+// snapshotOf is REPO's queue holding the entries STORED, as readQueue answers
+// it.
+func (o *orchestrator) snapshotOf(ctx context.Context, db wsm.DB, repo wsm.RepoKey, stored []wsm.MergeQueueEntry) (QueueSnapshot, error) {
 	paused, err := db.MergeQueuePaused(ctx, repo)
 	if err != nil {
 		return QueueSnapshot{}, err

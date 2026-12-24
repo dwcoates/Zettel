@@ -62,11 +62,26 @@ func TestGetMergeQueueStatusRendersEachQueue(t *testing.T) {
 	if running.GetName() != "merge" || running.GetStage().GetRunning().GetStepDescription() != footer.StepTesting.Words() {
 		t.Errorf("running entry = %v, want the merge at its testing step", running)
 	}
-	if waiting.GetName() != "own" || waiting.GetStage().GetWaiting() == nil || !waiting.GetPlacedAtFront() {
+	if waiting.GetName() != "own" || waiting.GetStage().GetWaiting() == nil || waiting.GetStage().GetWaiting().PassedOver != nil || !waiting.GetPlacedAtFront() {
 		t.Errorf("waiting entry = %v, want the merge waiting at the front", waiting)
 	}
 	if len(h.Merge.statusScopes) != 1 || h.Merge.statusScopes[0] != nil {
 		t.Errorf("scopes = %v, want one unscoped read", h.Merge.statusScopes)
+	}
+}
+
+func TestAMergeWaitingForAnotherDaemonsWorkspaceSaysSoOnTheWire(t *testing.T) {
+	// Arrange
+	queue := aQueue()
+	queue.Queue.Members[1].Elsewhere = &merge.WaitElsewhere{Workspace: "ws-closed", Name: "old-fix", Daemon: "daemon-1"}
+
+	// Act
+	entries := mergeQueueStatusOf(queue).GetEntries()
+
+	// Assert
+	elsewhere := entries[1].GetStage().GetWaiting().GetPassedOver().GetServedElsewhere()
+	if elsewhere.GetWorkspace().GetId() != "ws-closed" || elsewhere.GetName() != "old-fix" || elsewhere.GetDaemonDescription() != "daemon-1" {
+		t.Fatalf("passed over = %v, want the workspace waited for and the daemon serving it", entries[1].GetStage())
 	}
 }
 
