@@ -4,8 +4,6 @@ package integration
 
 import (
 	"context"
-	"crypto/tls"
-	"net"
 	"net/http"
 	"strings"
 	"sync"
@@ -24,7 +22,6 @@ import (
 	"zettel/daemon/internal/rollout"
 
 	"connectrpc.com/connect"
-	"golang.org/x/net/http2"
 )
 
 // ---- UpdateShutdownSchedule ----
@@ -519,14 +516,6 @@ func TestRegistryReadsAcrossTheSuccessorsPromotionAreServed(t *testing.T) {
 	stop := make(chan struct{})
 	readErrs := make(chan error, workspaces)
 	var readers sync.WaitGroup
-	// EACH READ DIALS ITS OWN CONNECTION. The shared listener lets the
-	// incumbent accept a read too, and the incumbent exits once its last
-	// workspace has transferred: a connection kept idle across that exit
-	// meets a closed peer on its next write (`broken pipe`) however the
-	// registry answers. A connection that carries one request is served to
-	// its end by the incumbent's graceful stop, so only the registry read is
-	// under test.
-	reader := drainDialPerRequest(addr)
 	for _, f := range fixtures[1:] {
 		readers.Add(1)
 		go func() {
@@ -537,7 +526,7 @@ func TestRegistryReadsAcrossTheSuccessorsPromotionAreServed(t *testing.T) {
 					return
 				default:
 				}
-				if _, err := reader.ClientLog(d.Ctx(), connect.NewRequest(&zettelv1.ClientLogRequest{
+				if _, err := successor.ClientLog(d.Ctx(), connect.NewRequest(&zettelv1.ClientLogRequest{
 					Source: &zettelv1.ClientLogRequest_Workspace{Workspace: f.ws},
 					Record: &zettelv1.ClientLogRecord{
 						Site: "0123456789ab", Template: "a test record",
@@ -1376,15 +1365,6 @@ func drainAwaitAddrFileChange(t *testing.T, d *harness.Daemon, want string) {
 	d.AwaitAddrMatching(want, func(addr string) bool { return addr == want })
 }
 
-// drainDialPerRequest is drainDial over HTTP/1.1 with keep-alives off: every
-// request dials its own connection, so no connection idles across a daemon's
-// exit.
-func drainDialPerRequest(addr string) zettelv1connect.ZettelClient {
-	return zettelv1connect.NewZettelClient(&http.Client{
-		Transport: &http.Transport{DisableKeepAlives: true},
-	}, "http://"+addr)
-}
-
 // successorOwnAddress answers the private address of the successor D is handing
 // over to, from D's record of the stand-down. The announcement a client reads
 // carries the SHARED address, which either daemon may answer while the
@@ -1404,15 +1384,15 @@ func successorOwnAddress(t *testing.T, d *harness.Daemon) string {
 // drainDial builds a raw Connect client against an arbitrary address, for the
 // tests that must reach a handover successor before it is discoverable any
 // other way (its address rides the announcement, never a harness field).
+//
+// EVERY REQUEST DIALS ITS OWN CONNECTION. The announced address is the shared
+// one, so the incumbent may accept a call, and it exits once its last
+// workspace has transferred: a connection kept for the next call meets a
+// closed peer on its next write (`broken pipe`) however the successor would
+// have answered (2026-12-24). A connection carrying one request is served to
+// its end by the incumbent's graceful stop.
 func drainDial(addr string) zettelv1connect.ZettelClient {
-	client := &http.Client{
-		Transport: &http2.Transport{
-			AllowHTTP: true,
-			DialTLSContext: func(ctx context.Context, network, a string, _ *tls.Config) (net.Conn, error) {
-				var dialer net.Dialer
-				return dialer.DialContext(ctx, network, a)
-			},
-		},
-	}
-	return zettelv1connect.NewZettelClient(client, "http://"+addr)
+	return zettelv1connect.NewZettelClient(&http.Client{
+		Transport: &http.Transport{DisableKeepAlives: true},
+	}, "http://"+addr)
 }
