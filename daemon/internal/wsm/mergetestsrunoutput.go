@@ -79,7 +79,7 @@ func moveRunRow(key durableRowKey, raw []byte) (rowMove, error) {
 	if err != nil || split == nil {
 		return rowMove{}, err
 	}
-	return rowMove{changed: true, row: split.row, beside: func(ctx context.Context, tx *sql.Tx) error {
+	return rowMove{changed: true, row: split.row, size: len(split.row) + len(split.output), beside: func(ctx context.Context, tx *sql.Tx) error {
 		return keepRunOutput(ctx, tx, WorkspaceID(key.workspace), key.row, split.output)
 	}}, nil
 }

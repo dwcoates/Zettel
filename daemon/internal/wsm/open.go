@@ -13,6 +13,8 @@ import (
 	"sync/atomic"
 	"time"
 
+	"golang.org/x/sync/semaphore"
+
 	"zettel/daemon/internal/ctxend"
 	"zettel/daemon/internal/dirpath"
 	"zettel/daemon/internal/dlog"
@@ -157,9 +159,11 @@ type store struct {
 	// promotion (PutDurableFeedRow), under heldMu as heldVisibilities are.
 	heldDurableRows map[heldRowKey]DurableFeedRow
 
-	// pragma is runPragma, which the background passes set a connection aside
-	// with (unflushed.go). Injectable so a test can fail one.
-	pragma func(ctx context.Context, q connQuerier, pragma string) (int, error)
+	// writeTurn is held by the transactions that may write the file: the
+	// daemon's together, or one of a background pass's alone (inTurn,
+	// passstore.go). apart says that this store is a background pass's.
+	writeTurn *semaphore.Weighted
+	apart     bool
 
 	// conns accounts for every operation's use of the one connection
 	// (conn.go); now is its clock, time.Now outside a test.
@@ -390,7 +394,7 @@ func openStore(ctx context.Context, path, dsn string, readOnly bool, opts []Opti
 		handle.Close()
 		return nil, fmt.Errorf("wsm: open %q: %w", path, err)
 	}
-	s := &store{path: path, signal: commitSignal{open: openCommitSignal}, log: dlog.Nowhere(), canonicalDir: dirpath.Canonical, now: time.Now, pragma: runPragma}
+	s := &store{path: path, signal: commitSignal{open: openCommitSignal}, log: dlog.Nowhere(), canonicalDir: dirpath.Canonical, now: time.Now, writeTurn: semaphore.NewWeighted(wholeTurn)}
 	s.current.Store(&handleState{db: handle, readOnly: readOnly})
 	s.promoted = make(chan struct{})
 	s.alone = make(chan struct{})
@@ -665,14 +669,6 @@ func (s *store) writeEnded(err error, op string, failed logsite.Message, fields 
 // It is recorded at INFO at whichever step it struck; the error is still
 // returned unchanged.
 func (s *store) write(ctx context.Context, op string, fields dlog.Context, fn func(context.Context, *sql.Tx) error) error {
-	return s.writeHolding(ctx, op, fields, func(ctx context.Context) error {
-		return s.writeTx(ctx, op, fields, fn)
-	})
-}
-
-// writeHolding takes the writing connection for one write and runs it: write's
-// transaction, or writeUnflushed's.
-func (s *store) writeHolding(ctx context.Context, op string, fields dlog.Context, run func(context.Context) error) error {
 	// ONE LOAD: the flag and the handle it is checked against are the same
 	// publication, never one of each side of a promotion.
 	current := s.current.Load()
@@ -680,9 +676,24 @@ func (s *store) writeHolding(ctx context.Context, op string, fields dlog.Context
 		s.log.Error(op, "refused a write on a read-only handle", withError(fields, ErrReadOnly))
 		return ErrReadOnly
 	}
-	// THE CONNECTION IS TAKEN FIRST, and its wait and hold accounted
-	// (conn.go); a wait cut short is a transaction that never began.
-	acquired, err := s.withConn(ctx, current.db, op, fields, run)
+	// THE TURN IS TAKEN BEFORE THE CONNECTION, so what waits for a background
+	// pass holds nothing a read needs (inTurn). A write inside an operation that
+	// holds the connection would wait for its turn behind one waiting for that
+	// connection, for good, so there is none, and one is refused.
+	if holdsConn(ctx) {
+		err := errors.New("wsm: a write was asked for inside an operation that holds the connection")
+		s.log.Error(op, "refused a write inside another operation", withError(fields, err))
+		return err
+	}
+	// THE CONNECTION IS TAKEN NEXT, and the wait for both and its hold
+	// accounted (conn.go); a wait cut short is a transaction that never began.
+	asked, acquired := s.now(), false
+	err := s.inTurn(ctx, op, fields, func() (err error) {
+		acquired, err = s.withConn(ctx, current.db, asked, op, fields, func(ctx context.Context) error {
+			return s.writeTx(ctx, op, fields, fn)
+		})
+		return err
+	})
 	if !acquired {
 		wrapped := fmt.Errorf("wsm: begin transaction: %w", err)
 		s.writeEnded(err, op, logsite.Msg("could not begin the transaction"), withError(fields, wrapped))
@@ -699,6 +710,8 @@ func (s *store) writeHolding(ctx context.Context, op string, fields dlog.Context
 func (s *store) writeTx(ctx context.Context, op string, fields dlog.Context, fn func(context.Context, *sql.Tx) error) error {
 	tx, err := s.q(ctx).BeginTx(ctx, nil)
 	if err != nil {
+		// The driver answers a BEGIN its caller cut with its own error.
+		err = errors.Join(err, ctx.Err())
 		wrapped := fmt.Errorf("wsm: begin transaction: %w", err)
 		s.writeEnded(err, op, logsite.Msg("could not begin the transaction"), withError(fields, wrapped))
 		return wrapped
@@ -918,7 +931,7 @@ func committed(ctx context.Context, err error) error {
 // that at ERROR would put an error line on every shutdown. It is recorded at
 // INFO instead; the error is still returned unchanged.
 func (s *store) read(ctx context.Context, op string, fields dlog.Context, fn func(context.Context) error) error {
-	if _, err := s.withConn(ctx, s.db(), op, fields, fn); err != nil {
+	if _, err := s.withConn(ctx, s.db(), s.now(), op, fields, fn); err != nil {
 		if errors.Is(err, ErrNotFound) {
 			s.log.Debug(op, "the read found no such record", withError(fields, err))
 			return err

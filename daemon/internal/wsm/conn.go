@@ -83,16 +83,21 @@ func (s *store) q(ctx context.Context) connQuerier {
 	return s.db()
 }
 
+// holdsConn answers whether ctx's operation holds a connection.
+func holdsConn(ctx context.Context) bool {
+	_, held := ctx.Value(connKey{}).(*sql.Conn)
+	return held
+}
+
 // withConn runs fn holding one connection of db, and accounts for the wait
-// and the hold. A call nested in an operation that already holds one runs on
+// since ASKED and the hold. A call nested in an operation that already holds one runs on
 // it, unaccounted: its time is its outer operation's. acquired reports whether
 // the connection was taken; when it was not, err is why.
-func (s *store) withConn(ctx context.Context, db *sql.DB, op string, fields dlog.Context, fn func(context.Context) error) (acquired bool, err error) {
-	if _, held := ctx.Value(connKey{}).(*sql.Conn); held {
+func (s *store) withConn(ctx context.Context, db *sql.DB, asked time.Time, op string, fields dlog.Context, fn func(context.Context) error) (acquired bool, err error) {
+	if holdsConn(ctx) {
 		return true, fn(ctx)
 	}
 	caller := callerOutsideStore()
-	asked := s.now()
 	conn, err := db.Conn(ctx)
 	if err != nil {
 		return false, err
@@ -113,7 +118,11 @@ func (s *store) withConn(ctx context.Context, db *sql.DB, op string, fields dlog
 		s.log.Error(op, "could not return the state database's connection to its pool", withError(fields, closeErr))
 		err = errors.Join(err, closeErr)
 	}
-	s.conns.note(s.log, op, caller, fields, asked, taken, s.now())
+	// Nothing waits for the connection of a background pass (passStore), so
+	// neither its holds nor its waits are the daemon's.
+	if !s.apart {
+		s.conns.note(s.log, op, caller, fields, asked, taken, s.now())
+	}
 	return true, err
 }
 

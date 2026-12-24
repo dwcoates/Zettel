@@ -2481,8 +2481,8 @@ found, and one that comes after is refused by the stamp. So:
   when the promotion writes it.
 - Every reader reads both forms.
 - The rows in the old form are moved by `moveDurableRows` (`rowmove.go`), a
-  background pass started on the `Alone` latch that holds the connection for one
-  row at a time and waits for no disk while it does (`unflushed.go`). Never move
+  background pass started on the `Alone` latch, on a connection of its own
+  (`passstore.go`) that takes turns with the daemon's writes, one row a turn. Never move
   them in the step.
 
 The deploy asks the STAGED daemon binary its layout (`zettel

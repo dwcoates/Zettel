@@ -107,12 +107,14 @@ layout step cannot say when that is over.
   decided when the promotion writes it. Before 269 the run is stored inline, as it
   was; from 269 on it is split.
 - **The rows stored inline by then are moved in the background**, one at a time,
-  by the daemon that made the statement. Each row is read, then split and
-  compressed with the database's one connection free, then replaced only if its
-  stored bytes are still those that were read. No commit of the pass waits for the
-  disk (`unflushed.go`): a power cut can undo the last few moves, and the next
-  start makes them again. A row that does not decode is
-  recorded at ERROR and left. Once every row has been moved the pass is recorded
+  by the daemon that made the statement, on a database connection of the pass's own
+  (`passstore.go`), so no read of the daemon waits for it and a write waits
+  for one row at most: the two take turns. Each row is
+  read, then split and compressed, then replaced only if its stored bytes are
+  still those that were read. No commit of the pass is flushed, except the log's
+  header at the first one after the pass copied the log into the database: a power
+  cut can undo the last few moves, and the next start makes them again. A row that
+  does not decode is recorded at ERROR and left. Once every row has been moved the pass is recorded
   as finished (`stored_row_moves`) and no later start repeats it: every write
   since the statement is split, so no inline row can appear again.
 - **A feed already loaded keeps its inline output** in memory until it loads
