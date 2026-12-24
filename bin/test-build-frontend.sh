@@ -164,6 +164,40 @@ make_fresh_tree() {
     fake_go_link "$(cat "$PRISTINE/fresh.inputs")" go1.0 "$(daemon_ldflags "$1")" > "$1/daemon/bin/zettel"
 }
 
+# --- the staged build's vocabulary ------------------------------------------
+# proto/vocab/staged-build.json states every target, staged path, stamp and
+# line the daemon's deploy reads from the script. The daemon's own tests hold
+# the daemon to it (daemon/internal/deploy); the staging cases below hold the
+# script to it, so they take these facts from it and spell none themselves.
+VOCAB="$THIS_DIR/../proto/vocab/staged-build.json"
+VOCAB_ARTIFACTS="$(jq -r '.artifacts[] | [.target, .name, .path, .stamp] | @tsv' "$VOCAB")"
+VOCAB_STAMP_KINDS="$(jq -r '.stamp_kinds[]' "$VOCAB")"
+VOCAB_OUTCOME_LINE="$(jq -er '.outcome_line' "$VOCAB")"
+# Exported for the npm stubs, which write a built webapp's index.html.
+VOCAB_WEBAPP_ENTRY="$(jq -er '.webapp_entry' "$VOCAB")"
+export VOCAB_WEBAPP_ENTRY
+
+# staged_fact TARGET FIELD — TARGET's name, path or stamp.
+staged_fact() {
+    awk -F '\t' -v target="$1" -v field="$2" '
+        BEGIN { column["name"] = 2; column["path"] = 3; column["stamp"] = 4 }
+        $1 == target { print $(column[field]); found = 1 }
+        END { exit !found }' <<<"$VOCAB_ARTIFACTS"
+}
+
+# cache_bin_services — the targets that are one binary in the cache bin, which
+# one case stages alike: every target but the launcher's bundle.
+cache_bin_services() { awk -F '\t' '$3 ~ /^cache-bin\// && $1 != "launcher" { print $1 }' <<<"$VOCAB_ARTIFACTS"; }
+
+# outcome_line NAME SOURCE_TREE OUTCOME — the line the daemon reads a target's
+# outcome from.
+outcome_line() {
+    local line="$VOCAB_OUTCOME_LINE"
+    line="${line//\{name\}/$1}"
+    line="${line//\{source_tree\}/$2}"
+    printf '%s\n' "${line//\{outcome\}/$3}"
+}
+
 # --- build a fake project tree in a temp dir -------------------------------
 # Layout mirrors what build-frontend.sh expects relative to its parent dir.
 #
@@ -178,6 +212,7 @@ make_tree() {
              "$root/agent-shim/shim-store" \
              "$root/agent-shim/shim-lock" \
              "$root/agent-shim/vendor-holder" \
+             "$root/agent-shim/sockethold" \
              "$root/learn" \
              "$root/testservice" \
              "$root/testrun" \
@@ -207,6 +242,7 @@ make_tree() {
     echo "package main" > "$root/agent-shim/claude/shim-sidecar/main.go"
     echo "package main" > "$root/agent-shim/shim-lock/main.go"
     echo "package main" > "$root/agent-shim/vendor-holder/main.go"
+    echo "package main" > "$root/agent-shim/sockethold/main.go"
     echo "package main" > "$root/learn/main.go"
     echo "package main" > "$root/testservice/main.go"
     echo "package main" > "$root/testrun/main.go"
@@ -226,6 +262,7 @@ make_tree() {
     printf 'module sidecar\nreplace zettel/proto => ../../../proto/gen/go\nreplace zettel/logging => ../../logging/go\n' > "$root/agent-shim/claude/shim-sidecar/go.mod"
     printf 'module lock\nreplace zettel/logging => ../logging/go\n' > "$root/agent-shim/shim-lock/go.mod"
     printf 'module vendorholder\nreplace zettel/logging => ../logging/go\n' > "$root/agent-shim/vendor-holder/go.mod"
+    printf 'module sockethold\nreplace zettel/logging => ../logging/go\n' > "$root/agent-shim/sockethold/go.mod"
     printf 'module learn\nreplace zettel/logging => ../agent-shim/logging/go\n' > "$root/learn/go.mod"
     printf 'module testservice\nreplace zettel/logging => ../agent-shim/logging/go\nreplace zettel/proto => ../proto/gen/go\n' > "$root/testservice/go.mod"
     echo "module logging" > "$root/agent-shim/logging/go/go.mod"
@@ -310,7 +347,7 @@ stamp_fresh_source_trees() {
 #
 # THE SHAPE IS LOAD-BEARING, not decoration. build-frontend.sh takes the webapp
 # BUILD ID from the content hash Vite fingerprints the entry bundle with, by
-# reading the `src="/assets/index-<hash>.js"` reference straight out of this
+# reading the vocabulary's `webapp_entry` reference straight out of this
 # file, and it FAILS THE BUILD when the reference is absent. A fixture that
 # wrote a bare marker here therefore did not model a built webapp at all: it
 # modelled a corrupt one, and every fixture that reached the webapp path died on
@@ -318,8 +355,8 @@ stamp_fresh_source_trees() {
 # shape can never drift in one of them again.
 write_webapp_index() {
     local path="$1" hash="${2:-BuiltHash0}"
-    printf '<!doctype html><html><head><script type="module" crossorigin src="/assets/index-%s.js"></script></head><body><div id="root"></div></body></html>\n' \
-           "$hash" > "$path"
+    printf '<!doctype html><html><head><script type="module" crossorigin %s></script></head><body><div id="root"></div></body></html>\n' \
+           "${VOCAB_WEBAPP_ENTRY//\{hash\}/$hash}" > "$path"
 }
 
 # Fresh artifacts: built outputs PLUS the source-tree stamps saying they came
@@ -423,8 +460,8 @@ case "$PWD" in
         ;;
     *webapp*)
         mkdir -p "$outdir"
-        printf '<!doctype html><script type="module" crossorigin src="/assets/index-%s.js"></script>\n' \
-               "${WEBAPP_ENTRY_HASH:-BuiltHash0}" > "$outdir/index.html"
+        printf '<!doctype html><script type="module" crossorigin %s></script>\n' \
+               "${VOCAB_WEBAPP_ENTRY//\{hash\}/${WEBAPP_ENTRY_HASH:-BuiltHash0}}" > "$outdir/index.html"
         ;;
 esac
 exit 0
@@ -1203,8 +1240,8 @@ case "$PWD" in
     *shim*)   mkdir -p dist; printf '%s' "${SHIM_BUILD_SHA:-unset}" > dist/main.js ;;
     *webapp*)
         mkdir -p dist
-        printf '<!doctype html><script type="module" crossorigin src="/assets/index-%s.js"></script>\n' \
-               "${WEBAPP_ENTRY_HASH:-BuiltHash0}" > dist/index.html
+        printf '<!doctype html><script type="module" crossorigin %s></script>\n' \
+               "${VOCAB_WEBAPP_ENTRY//\{hash\}/${WEBAPP_ENTRY_HASH:-BuiltHash0}}" > dist/index.html
         ;;
 esac
 exit 0
@@ -1823,65 +1860,79 @@ live_files() {
     return 0
 }
 
-t_out_stages_the_shim() {
-    local root out dist; root="$(new_staging_root)"; STAGING_ROOT="$root"
-    out="$root/staging"; dist="$out/agent-shim/claude/shim/dist"
-    run_script "$root" --out "$out" shim >/dev/null
-    if [ "$(cat "$dist/main.js" 2>/dev/null)" = built ] &&
-           [ "$(cat "$dist/.built-sha" 2>/dev/null)" = "$(staging_head "$root")" ] &&
-           [ "$(cat "$dist/.source-tree" 2>/dev/null)" = "$(fake_source_tree shim)" ]; then
-        pass "staging: shim -> DIR/agent-shim/claude/shim/dist/main.js with its stamps"
+# built_as_the_vocabulary_says TARGET LOG — in STAGING_ROOT's staging dir,
+# TARGET stands at its listed path with every listed stamp, each holding what
+# that kind records, and LOG, the run's output, holds its exact outcome line.
+built_as_the_vocabulary_says() {
+    local target="$1" log="$2" out="$STAGING_ROOT/staging" name stamp kind want
+    name="$(staged_fact "$target" name)" && stamp="$(staged_fact "$target" stamp)" || return 1
+    [ -e "$out/$(staged_fact "$target" path)" ] || return 1
+    for kind in $VOCAB_STAMP_KINDS; do
+        case "$kind" in
+            built-sha)   want="$(staging_head "$STAGING_ROOT")" ;;
+            source-tree) want="$(fake_source_tree "$name")" ;;
+            *)           return 1 ;;
+        esac
+        [ -n "$want" ] && [ "$(cat "$out/$stamp$kind" 2>/dev/null)" = "$want" ] || return 1
+    done
+    grep -qxF -- "$(outcome_line "$name" "$(fake_source_tree "$name")" built)" <<<"$log"
+}
+
+# The script takes the vocabulary's targets and no others, but for the three
+# that stage nothing. A target only the script knows is one no deploy asks for.
+t_the_script_takes_the_vocabularys_targets() {
+    local takes lists
+    takes="$(sed -n 's/^ *\([a-z|-]*\)) TARGETS+=("$1") ;;$/\1/p' "$SCRIPT_UNDER_TEST" | tr '|' '\n' | sort)"
+    lists="$({ cut -f 1 <<<"$VOCAB_ARTIFACTS"; printf '%s\n' proto deps gc; } | sort)"
+    if [ -n "$takes" ] && [ "$takes" = "$lists" ]; then
+        pass "staging: the script's targets are the vocabulary's"
     else
-        fail "staging: shim -> DIR/agent-shim/claude/shim/dist/main.js with its stamps" \
-             "staged: $(find "$out" -type f 2>/dev/null)"
+        fail "staging: the script's targets are the vocabulary's" \
+             "$(diff <(printf '%s\n' "$takes") <(printf '%s\n' "$lists"))"
+    fi
+}
+
+t_out_stages_the_shim() {
+    local root out log; root="$(new_staging_root)"; STAGING_ROOT="$root"
+    out="$root/staging"
+    log="$(run_script "$root" --out "$out" shim)"
+    if [ "$(cat "$out/$(staged_fact shim path)" 2>/dev/null)" = built ] &&
+           built_as_the_vocabulary_says shim "$log"; then
+        pass "staging: shim is staged as the vocabulary says, with its stamps"
+    else
+        fail "staging: shim is staged as the vocabulary says, with its stamps" \
+             "staged: $(find "$out" -type f 2>/dev/null) log: $log"
     fi
     rm -rf "$root"
 }
 
 t_out_stages_the_webapp() {
-    local root out dist; root="$(new_staging_root)"; STAGING_ROOT="$root"
-    out="$root/staging"; dist="$out/webapp/dist"
-    WEBAPP_ENTRY_HASH=StagedHash1 run_script "$root" --out "$out" webapp >/dev/null
+    local root out dist log; root="$(new_staging_root)"; STAGING_ROOT="$root"
+    out="$root/staging"; dist="$out/$(staged_fact webapp path)"
+    log="$(WEBAPP_ENTRY_HASH=StagedHash1 run_script "$root" --out "$out" webapp)"
     if [ -f "$dist/index.html" ] &&
-           [ "$(cat "$dist/.built-sha" 2>/dev/null)" = "$(staging_head "$root")" ] &&
-           [ "$(cat "$dist/.source-tree" 2>/dev/null)" = "$(fake_source_tree webapp)" ] &&
+           built_as_the_vocabulary_says webapp "$log" &&
            [ "$(cat "$dist/.build-id" 2>/dev/null)" = StagedHash1 ] &&
            grep -qxF "npm run build -- --outDir $dist --emptyOutDir" "$root/stub.log"; then
-        pass "staging: webapp -> the whole dist in DIR/webapp/dist with its stamps"
+        pass "staging: webapp's whole dist is staged as the vocabulary says, with its stamps"
     else
-        fail "staging: webapp -> the whole dist in DIR/webapp/dist with its stamps" \
-             "staged: $(find "$out" -type f 2>/dev/null) stub.log: $(cat "$root/stub.log")"
+        fail "staging: webapp's whole dist is staged as the vocabulary says, with its stamps" \
+             "staged: $(find "$out" -type f 2>/dev/null) stub.log: $(cat "$root/stub.log") log: $log"
     fi
     rm -rf "$root"
 }
 
-t_out_stages_the_daemon() {
-    local root out bin; root="$(new_staging_root)"; STAGING_ROOT="$root"
-    out="$root/staging"; bin="$out/daemon/bin"
-    run_script "$root" --out "$out" daemon >/dev/null
-    if [ -f "$bin/zettel" ] &&
-           [ "$(cat "$bin/.built-sha" 2>/dev/null)" = "$(staging_head "$root")" ] &&
-           [ "$(cat "$bin/.source-tree" 2>/dev/null)" = "$(fake_source_tree daemon)" ]; then
-        pass "staging: daemon -> DIR/daemon/bin/zettel with its stamps"
+# t_out_stages_a_go_binary TARGET — one staged Go binary: the daemon, or a
+# service in the cache bin.
+t_out_stages_a_go_binary() {
+    local target="$1" root out log; root="$(new_staging_root)"; STAGING_ROOT="$root"
+    out="$root/staging"
+    log="$(run_script "$root" --out "$out" "$target")"
+    if [ -f "$out/$(staged_fact "$target" path)" ] && built_as_the_vocabulary_says "$target" "$log"; then
+        pass "staging: $target is staged as the vocabulary says, with its stamps"
     else
-        fail "staging: daemon -> DIR/daemon/bin/zettel with its stamps" \
-             "staged: $(find "$out" -type f 2>/dev/null)"
-    fi
-    rm -rf "$root"
-}
-
-# t_out_stages_a_cache_bin_service TARGET NAME — one staged cache-bin binary.
-t_out_stages_a_cache_bin_service() {
-    local target="$1" name="$2" root out bin; root="$(new_staging_root)"; STAGING_ROOT="$root"
-    out="$root/staging"; bin="$out/cache-bin"
-    run_script "$root" --out "$out" "$target" >/dev/null
-    if [ -f "$bin/$name" ] &&
-           [ "$(cat "$bin/.$name.built-sha" 2>/dev/null)" = "$(staging_head "$root")" ] &&
-           [ "$(cat "$bin/.$name.source-tree" 2>/dev/null)" = "$(fake_source_tree "$name")" ]; then
-        pass "staging: $target -> DIR/cache-bin/$name with its stamps"
-    else
-        fail "staging: $target -> DIR/cache-bin/$name with its stamps" \
-             "staged: $(find "$out" -type f 2>/dev/null)"
+        fail "staging: $target is staged as the vocabulary says, with its stamps" \
+             "staged: $(find "$out" -type f 2>/dev/null) log: $log"
     fi
     rm -rf "$root"
 }
@@ -1905,21 +1956,19 @@ t_launcher_stages_without_installing_and_installs_in_place() {
         pass "launcher: skipped off macOS, where the target refuses"
         return
     fi
-    local root out bin; root="$(new_staging_root)"; STAGING_ROOT="$root"
+    local root out bundle log; root="$(new_staging_root)"; STAGING_ROOT="$root"
     launcher_case "$root"
-    out="$root/staging"; bin="$out/cache-bin"
+    out="$root/staging"; bundle="$out/$(staged_fact launcher path)"
     # Under the bash every Mac ships (3.2), which refuses an empty array's
     # expansion: in place there is no argument to add, and a clean Mac built
     # no launcher (2026-12-23).
-    SCRIPT_BASH=/bin/bash run_script "$root" --out "$out" launcher >/dev/null
+    log="$(SCRIPT_BASH=/bin/bash run_script "$root" --out "$out" launcher)"
     local staged; staged="$(cat "$root/stub.log")"
     : > "$root/stub.log"
     SCRIPT_BASH=/bin/bash run_script "$root" --force launcher >/dev/null
     local inplace; inplace="$(cat "$root/stub.log")"
-    if [ -f "$bin/Zettel.app/Contents/MacOS/Zettel" ] &&
-           [ "$(cat "$bin/.Zettel.app.built-sha" 2>/dev/null)" = "$(staging_head "$root")" ] &&
-           [ "$(cat "$bin/.Zettel.app.source-tree" 2>/dev/null)" = "$(fake_source_tree launcher)" ] &&
-           [ "$staged" = "build-launcher --out $bin/Zettel.app --no-install" ] &&
+    if built_as_the_vocabulary_says launcher "$log" && [ -f "$bundle/Contents/MacOS/Zettel" ] &&
+           [ "$staged" = "build-launcher --out $bundle --no-install" ] &&
            [ "$inplace" = "build-launcher --out $root/home/Zettel Home/bin/Zettel.app.staged" ]; then
         pass "launcher: staged without installing, with its stamps; in place it installs"
     else
@@ -3752,21 +3801,14 @@ build_group_dependencies() {
 }
 
 build_group_staging() {
+    t_the_script_takes_the_vocabularys_targets
     t_out_stages_the_shim
     t_out_stages_the_webapp
-    t_out_stages_the_daemon
-    t_out_stages_a_cache_bin_service store shim-store
-    t_out_stages_a_cache_bin_service sidecar shim-claude-sidecar
-    t_out_stages_a_cache_bin_service lock shim-lock
-    t_out_stages_a_cache_bin_service vendor-holder vendor-holder
-    t_out_stages_a_cache_bin_service learn learn
-    t_out_stages_a_cache_bin_service tests zettel-tests
-    t_out_stages_a_cache_bin_service persistent-wifi zettel-wifi
-    t_out_stages_a_cache_bin_service watcher zettel-watcher
-    t_out_stages_a_cache_bin_service login zettel-login
-    t_out_stages_a_cache_bin_service chessboard zettel-chessboard
-    t_out_stages_a_cache_bin_service news-digest zettel-newsdigest
-    t_out_stages_a_cache_bin_service resources zettel-resources
+    t_out_stages_a_go_binary daemon
+    local service
+    for service in $(cache_bin_services); do
+        t_out_stages_a_go_binary "$service"
+    done
     t_launcher_stages_without_installing_and_installs_in_place
     t_out_writes_nothing_live
     t_in_place_fresh_fixture_builds_nothing

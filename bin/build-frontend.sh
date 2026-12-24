@@ -99,7 +99,9 @@
 # there), never by these stamps.
 #
 # STAGING MODE (`--out DIR`). THIS LAYOUT IS A CONTRACT the daemon's deploy
-# (daemon/internal/deploy) depends on; change it only together with that code.
+# (daemon/internal/deploy) depends on. proto/vocab/staged-build.json states it
+# (every target, staged path, stamp and outcome line), and both sides' tests
+# are held to that file, so a new target is added there too.
 # The staging dir is fresh, so each selected target is either REUSED or BUILT:
 # reused when the INSTALLED artifact (its live location, the one the deploy
 # installs into) carries a source-tree stamp equal to the id standing here now
@@ -124,6 +126,7 @@
 #   watcher -> DIR/cache-bin/zettel-watcher
 #   login -> DIR/cache-bin/zettel-login
 #   chessboard -> DIR/cache-bin/zettel-chessboard
+#   news-digest -> DIR/cache-bin/zettel-newsdigest
 #   resources -> DIR/cache-bin/zettel-resources
 #              (each + .<name>.built-sha, .<name>.source-tree in DIR/cache-bin/)
 #   launcher -> DIR/cache-bin/Zettel.app (macOS only; + .Zettel.app.built-sha,
@@ -136,8 +139,10 @@
 # THE STAGED LAYOUT IS A CONTRACT WITH THE PREVIOUS REVISION. A deploy is run
 # by the running daemon, built from the previous revision: it stages this
 # revision's script, then hashes and installs what the script staged at the
-# paths compiled into it. So a staged path never changes; the deploy of
-# 2026-11-26T09:02:38Z failed when the launcher's did.
+# paths compiled into it. So a target may be added but never removed, and a
+# staged path never changes; the deploy of 2026-11-26T09:02:38Z failed when the
+# launcher's did. A target the daemon stops asking for is marked retired in
+# staged-build.json and still staged here.
 #   proto   -> NOT STAGED: the bindings are sources the other targets compile
 #              from, so they are generated into the checkout's proto/gen in
 #              both modes, and proto/.source-tree and proto/.generators are
@@ -207,7 +212,7 @@
 #
 # Usage:
 #   build-frontend.sh [--force] [--dry-run] [-v] [--out DIR]
-#                     [shim|webapp|daemon|store|sidecar|lock|vendor-holder|sockethold|learn|tests|persistent-wifi|watcher|login|chessboard|news-digest|resources|proto|deps|gc ...]
+#                     [shim|webapp|daemon|store|sidecar|lock|vendor-holder|sockethold|learn|tests|persistent-wifi|watcher|login|chessboard|news-digest|resources|launcher|proto|deps|gc ...]
 #     --force            rebuild the selected artifacts unconditionally
 #     --out DIR          staging mode: build every selected target into the
 #                        layout above under the ABSOLUTE DIR, never in place

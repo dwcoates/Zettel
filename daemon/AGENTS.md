@@ -1540,9 +1540,9 @@ landing however many commits it carries) run `deploy.Deployer.Deploy`:
 
 1. build into `<state>/deploy/staging/<nonce>` (`ScriptBuilder`: `make -C
    proto all`, then `bin/build-frontend.sh --out <staging> <target>` for
-   shim, webapp, daemon, store, sidecar, learn, lock, and on macOS
-   `launcher`, staged as `cache-bin/Zettel.app`, `LauncherStaged`). THE STAGED
-   LAYOUT NEVER CHANGES: the deploy is run by the running daemon, built from the
+   each target `proto/vocab/staged-build.json` lists with what it stages, the
+   launcher on macOS alone). THE STAGED LAYOUT ONLY GROWS, which
+   `TestTheStagedBuildOnlyGrows` holds that file to: the deploy is run by the running daemon, built from the
    previous revision, which hashes and installs what the new revision's script
    staged at the paths compiled into it, so a renamed staged path fails the
    deploy (2026-11-26T09:02:38Z). The build in the persistent cache bin is

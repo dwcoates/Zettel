@@ -1,0 +1,35 @@
+{
+  "_comment": [
+    "WHAT bin/build-frontend.sh STAGES AND THE DAEMON'S DEPLOY INSTALLS, held to one answer in the shell and in Go.",
+    "The script writes each target under `--out DIR`; the daemon (daemon/internal/deploy) asks for the same targets, reads each at the same path and installs it.",
+    "IN A DEPLOY THE OLDER DAEMON RUNS THE NEWER SCRIPT: the running daemon was built from the revision before, and reads what the checkout's script stages now. So a fact here may be added but never removed or changed.",
+    "A target the daemon no longer asks for is marked \"retired\": true and stays listed, and the script goes on staging it.",
+    "artifacts: target is the script's argument; name is what the outcome line and the readiness report call it; path is its place under DIR (the webapp's is a directory, the launcher's a bundle); stamp is the prefix each stamp kind is appended to. The launcher is built on macOS alone.",
+    "outcome_line, webapp_entry: a {field} stands for a value. webapp_entry is the reference in the webapp's index.html its build is named by. launcher_executable is the file inside the bundle the launcher's build is named by.",
+    "Asserted by daemon/internal/deploy and daemon/internal/buildid (Go), bin/test-build-frontend.sh, bin/test-build-launcher.sh and bin/test-readiness-report.sh (shell)."
+  ],
+  "artifacts": [
+    {"target": "shim", "name": "shim", "path": "agent-shim/claude/shim/dist/main.js", "stamp": "agent-shim/claude/shim/dist/."},
+    {"target": "webapp", "name": "webapp", "path": "webapp/dist", "stamp": "webapp/dist/."},
+    {"target": "daemon", "name": "daemon", "path": "daemon/bin/zettel", "stamp": "daemon/bin/."},
+    {"target": "store", "name": "shim-store", "path": "cache-bin/shim-store", "stamp": "cache-bin/.shim-store."},
+    {"target": "sidecar", "name": "shim-claude-sidecar", "path": "cache-bin/shim-claude-sidecar", "stamp": "cache-bin/.shim-claude-sidecar."},
+    {"target": "learn", "name": "learn", "path": "cache-bin/learn", "stamp": "cache-bin/.learn."},
+    {"target": "tests", "name": "zettel-tests", "path": "cache-bin/zettel-tests", "stamp": "cache-bin/.zettel-tests."},
+    {"target": "persistent-wifi", "name": "zettel-wifi", "path": "cache-bin/zettel-wifi", "stamp": "cache-bin/.zettel-wifi."},
+    {"target": "watcher", "name": "zettel-watcher", "path": "cache-bin/zettel-watcher", "stamp": "cache-bin/.zettel-watcher."},
+    {"target": "login", "name": "zettel-login", "path": "cache-bin/zettel-login", "stamp": "cache-bin/.zettel-login."},
+    {"target": "chessboard", "name": "zettel-chessboard", "path": "cache-bin/zettel-chessboard", "stamp": "cache-bin/.zettel-chessboard."},
+    {"target": "news-digest", "name": "zettel-newsdigest", "path": "cache-bin/zettel-newsdigest", "stamp": "cache-bin/.zettel-newsdigest."},
+    {"target": "resources", "name": "zettel-resources", "path": "cache-bin/zettel-resources", "stamp": "cache-bin/.zettel-resources."},
+    {"target": "lock", "name": "shim-lock", "path": "cache-bin/shim-lock", "stamp": "cache-bin/.shim-lock."},
+    {"target": "vendor-holder", "name": "vendor-holder", "path": "cache-bin/vendor-holder", "stamp": "cache-bin/.vendor-holder."},
+    {"target": "sockethold", "name": "sockethold", "path": "cache-bin/sockethold", "stamp": "cache-bin/.sockethold."},
+    {"target": "launcher", "name": "launcher", "path": "cache-bin/Zettel.app", "stamp": "cache-bin/.Zettel.app."}
+  ],
+  "stamp_kinds": ["built-sha", "source-tree"],
+  "outcome_line": "[build-frontend] outcome target={name} source_tree={source_tree} outcome={outcome}",
+  "outcomes": ["reused", "built", "fresh"],
+  "webapp_entry": "src=\"/assets/index-{hash}.js\"",
+  "launcher_executable": "Contents/MacOS/Zettel"
+}

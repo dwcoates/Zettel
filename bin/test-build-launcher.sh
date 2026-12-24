@@ -19,6 +19,8 @@ THIS_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)"
 MODULE_DIR="$(cd "$THIS_DIR/.." && pwd -P)"
 TMP="$(mktemp -d "${TMPDIR:-/tmp}/tmp.XXXXXXXXXX")"
 trap 'rm -rf "$TMP"' EXIT
+# The bundle's executable, where the daemon's deploy reads it.
+EXECUTABLE="$(jq -er '.launcher_executable' "$MODULE_DIR/proto/vocab/staged-build.json")"
 
 # shellcheck source=lib-harness-report.sh
 . "$THIS_DIR/lib-harness-report.sh"
@@ -76,7 +78,7 @@ test_the_bundle_carries_the_zettel_this_run_built() {
   local root
   root="$(case_root fresh)"
   run_build "$root"
-  if [ "$(cat "$root/rc")" = 0 ] && [ -s "$root/out/Zettel.app/Contents/MacOS/Zettel" ]; then
+  if [ "$(cat "$root/rc")" = 0 ] && [ -s "$root/out/Zettel.app/$EXECUTABLE" ]; then
     pass "a build with no earlier Zettel bundles the Zettel its own run produced"
   else fail "fresh build" "$(cat "$root/log")"; fi
 }
