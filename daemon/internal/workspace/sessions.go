@@ -2306,9 +2306,9 @@ func (f *Fleet) heldHostSessionID(ws ids.WorkspaceID, fallback string) string {
 // that holds it or SPAWNS a new one. A probe that could not tell is never read
 // as free: spawning a second shim onto one conversation is the failure the lock
 // exists to prevent.
-// servedByElder answers the older daemon still serving WS, empty when none
+// ServedByElder answers the older daemon still serving WS, empty when none
 // does: its serving row names another instance whose life lock is held.
-func (f *Fleet) servedByElder(ctx context.Context, ws ids.WorkspaceID) (ids.InstanceID, error) {
+func (f *Fleet) ServedByElder(ctx context.Context, ws ids.WorkspaceID) (ids.InstanceID, error) {
 	if f.deps.InstanceRunning == nil {
 		return "", nil
 	}
@@ -2380,7 +2380,7 @@ func (f *Fleet) bringUpClient(ctx context.Context, log dlog.Logger, ws ids.Works
 	// whose life lock is held is a live shim of a live daemon, which a boot
 	// that found the boot claim free (the newest daemon died) would otherwise
 	// adopt as an orphan and drive beside its owner.
-	if elder, err := f.servedByElder(settled, ws); err != nil {
+	if elder, err := f.ServedByElder(settled, ws); err != nil {
 		log.Error(opBringUp, "could not read whether an older daemon still serves the workspace; nothing is brought up", dlog.Context{
 			"workspace": string(ws), "cause": err.Error(),
 		})

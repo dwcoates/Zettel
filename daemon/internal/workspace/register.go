@@ -353,7 +353,27 @@ func (v *verbs) admit(ctx context.Context, log dlog.Logger, record wsm.Workspace
 	// closed workspace is served by nobody (MarkFinished releases the claim), so
 	// one born closed claims nothing. A workspace handed to the successor
 	// never reaches here: registerRow refused it (refuseHandedAway).
+	//
+	// ONE AN OLDER DAEMON STILL SERVES IS NOT CLAIMED. Emacs announces every
+	// workspace it holds to the daemon it links to, which is the successor
+	// while the outgoing daemon still serves the ones busy there; an
+	// unconditional claim took the serving row from under it, so calls for a
+	// workspace it was driving were answered here. The older daemon moves the
+	// workspace here once it is free, and this one claims it then.
 	if !record.Finished {
+		elder, err := v.deps.Sessions.ServedByElder(ctx, record.ID)
+		if err != nil {
+			log.Error(opRegister, "could not read whether an older daemon still serves the workspace; its serving is not claimed", dlog.WithCause(dlog.Context{
+				"workspace": string(record.ID), "instance": string(v.deps.Instance),
+			}, err))
+			return fmt.Errorf("claim serving: elder standing: %w", err)
+		}
+		if elder != "" {
+			log.Info(opRegister, "an older daemon still serves the workspace; its serving stays that daemon's until it moves here", dlog.Context{
+				"workspace": string(record.ID), "elder": string(elder),
+			})
+			return nil
+		}
 		if err := v.deps.DB.ClaimServing(ctx, record.ID, v.deps.Instance); err != nil {
 			log.Error(opRegister, "could not claim the workspace's serving ownership", dlog.Context{
 				"workspace": string(record.ID), "instance": string(v.deps.Instance), "cause": err.Error(),

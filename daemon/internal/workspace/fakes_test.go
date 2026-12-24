@@ -4078,6 +4078,10 @@ func (s *fakeSessions) FenceStarts(_ context.Context, ws ids.WorkspaceID) (func(
 	}, nil
 }
 
+func (s *fakeSessions) ServedByElder(_ context.Context, ws ids.WorkspaceID) (ids.InstanceID, error) {
+	return s.elders[ws], s.elderErr
+}
+
 func (s *fakeSessions) ProbeForkPoint(_ context.Context, _ dlog.Logger, parent ids.WorkspaceID) error {
 	s.forkProbed = append(s.forkProbed, parent)
 	if len(s.forkProbeAnswers) > 0 {
