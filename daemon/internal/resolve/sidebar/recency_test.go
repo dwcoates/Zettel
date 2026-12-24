@@ -54,7 +54,7 @@ func TestAReportedReachDrawsEachNamedRowsGutter(t *testing.T) {
 	// Arrange
 	r, _ := newResolver(t)
 	r.SetRegistry(numberingRegistry())
-	defer r.AttachRecencyReach()()
+	defer r.AttachRecencyReach(false)()
 
 	// Act
 	err := r.ReportRecencyReach(sidebar.RecencyReach{"a1": olderGutter(1), "p": newerGutter(2)})
@@ -72,7 +72,7 @@ func TestAReportReplacesTheReachWhole(t *testing.T) {
 	// Arrange
 	r, _ := newResolver(t)
 	r.SetRegistry(numberingRegistry())
-	defer r.AttachRecencyReach()()
+	defer r.AttachRecencyReach(false)()
 	if err := r.ReportRecencyReach(sidebar.RecencyReach{"a1": olderGutter(1), "p": newerGutter(2)}); err != nil {
 		t.Fatalf("ReportRecencyReach: %v", err)
 	}
@@ -91,7 +91,7 @@ func TestAReachNamingNoOpenRowIsDrawnNowhere(t *testing.T) {
 	// Arrange
 	r, _ := newResolver(t)
 	r.SetRegistry(numberingRegistry())
-	defer r.AttachRecencyReach()()
+	defer r.AttachRecencyReach(false)()
 
 	// Act
 	err := r.ReportRecencyReach(sidebar.RecencyReach{"gone": olderGutter(1)})
@@ -122,7 +122,7 @@ func TestTheStreamsReleaseClearsEveryGutter(t *testing.T) {
 	// Arrange
 	r, _ := newResolver(t)
 	r.SetRegistry(numberingRegistry())
-	release := r.AttachRecencyReach()
+	release := r.AttachRecencyReach(false)
 	if err := r.ReportRecencyReach(sidebar.RecencyReach{"a1": olderGutter(1)}); err != nil {
 		t.Fatalf("ReportRecencyReach: %v", err)
 	}
@@ -141,8 +141,8 @@ func TestASupersededStreamsReleaseLeavesItsSuccessorsReach(t *testing.T) {
 	// Arrange
 	r, _ := newResolver(t)
 	r.SetRegistry(numberingRegistry())
-	first := r.AttachRecencyReach()
-	defer r.AttachRecencyReach()()
+	first := r.AttachRecencyReach(false)
+	defer r.AttachRecencyReach(false)()
 	if err := r.ReportRecencyReach(sidebar.RecencyReach{"a1": olderGutter(1)}); err != nil {
 		t.Fatalf("ReportRecencyReach: %v", err)
 	}
@@ -154,17 +154,33 @@ func TestASupersededStreamsReleaseLeavesItsSuccessorsReach(t *testing.T) {
 	assertGutters(t, gutters(t, r), map[ids.WorkspaceID]*frontendv1.RosterOpenRowRecencyGutter{"a1": olderGutter(1)})
 }
 
-func TestANewStreamStartsWithNoReach(t *testing.T) {
+func TestAStreamThatOnlyMovedKeepsTheReach(t *testing.T) {
 	// Arrange
 	r, _ := newResolver(t)
 	r.SetRegistry(numberingRegistry())
-	defer r.AttachRecencyReach()()
+	defer r.AttachRecencyReach(false)()
 	if err := r.ReportRecencyReach(sidebar.RecencyReach{"a1": olderGutter(1)}); err != nil {
 		t.Fatalf("ReportRecencyReach: %v", err)
 	}
 
 	// Act
-	defer r.AttachRecencyReach()()
+	defer r.AttachRecencyReach(true)()
+
+	// Assert
+	assertGutters(t, gutters(t, r), map[ids.WorkspaceID]*frontendv1.RosterOpenRowRecencyGutter{"a1": olderGutter(1)})
+}
+
+func TestANewStreamStartsWithNoReach(t *testing.T) {
+	// Arrange
+	r, _ := newResolver(t)
+	r.SetRegistry(numberingRegistry())
+	defer r.AttachRecencyReach(false)()
+	if err := r.ReportRecencyReach(sidebar.RecencyReach{"a1": olderGutter(1)}); err != nil {
+		t.Fatalf("ReportRecencyReach: %v", err)
+	}
+
+	// Act
+	defer r.AttachRecencyReach(false)()
 
 	// Assert
 	assertGutters(t, gutters(t, r), map[ids.WorkspaceID]*frontendv1.RosterOpenRowRecencyGutter{})

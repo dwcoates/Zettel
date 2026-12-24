@@ -927,7 +927,7 @@ func (s *server) CreateProject(
 	ref := created.Workspace.Ref()
 	// THE EDITOR LANDS, NEVER THE DAEMON. An Emacs that is not connected has
 	// no frame to move; the project exists either way, and the roster draws it.
-	reached := s.pushToEditors(rpc, &zettelv1.WatchDaemonResponse{Push: &zettelv1.WatchDaemonResponse_ProjectCreated{
+	reached := s.pushToEditors(&zettelv1.WatchDaemonResponse{Push: &zettelv1.WatchDaemonResponse_ProjectCreated{
 		ProjectCreated: &zettelv1.DaemonProjectCreated{Workspace: ref},
 	}}, everyEditor, nil)
 	s.log.Info("daemon.server.create_project", "made a project and asked the editors to land on it", dlog.Context{

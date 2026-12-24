@@ -7,7 +7,8 @@
 // that one. The daemon holding Emacs's own WatchDaemon stream (the HOLDER)
 // opens this stream on every other live daemon (the PEER): the peer then holds
 // the editor exactly as a WatchDaemon would stand it there (its focus, its
-// recency reach, its process), and every event the peer has for Emacs crosses
+// recency reach, its process), told each change as it is reported
+// (RelayEditorFocus, and ReportRecencyReach sent on), and every event the peer has for Emacs crosses
 // here to the holder, which writes it to Emacs once.
 //
 // THE STREAM STANDS AS LONG AS EMACS'S OWN DOES on the holder, and Emacs is
@@ -122,7 +123,12 @@ type EditorHolder struct {
 	// and never the reverse: Emacs's stream moves only from an older daemon to a
 	// newer one, so of two that meet the newer daemon's is the current one,
 	// whichever arrived last.
-	Elders        []string `protobuf:"bytes,2,rep,name=elders,proto3" json:"elders,omitempty"`
+	Elders []string `protobuf:"bytes,2,rep,name=elders,proto3" json:"elders,omitempty"`
+	// Which of the holder's own streams the relay serves, numbered from 1 in the
+	// order they arrived there. REQUIRED. Of two relays of one Emacs from one
+	// holder, the higher number is the current one, whichever arrived last: an
+	// Emacs that reconnected leaves the older stream to end by itself.
+	Stream        uint64 `protobuf:"varint,3,opt,name=stream,proto3" json:"stream,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -169,6 +175,13 @@ func (x *EditorHolder) GetElders() []string {
 		return x.Elders
 	}
 	return nil
+}
+
+func (x *EditorHolder) GetStream() uint64 {
+	if x != nil {
+		return x.Stream
+	}
+	return 0
 }
 
 // EVERY EVENT THE PEER WOULD HAND EMACS CROSSES; NO STANDING OF THE PEER'S
@@ -432,10 +445,11 @@ const file_zettel_v1_endpoint_relay_editor_proto_rawDesc = "" +
 	"\aprocess\x18\x03 \x01(\v2\x18.zettel.v1.EditorProcessH\x00R\aprocess\x88\x01\x01\x12/\n" +
 	"\x06holder\x18\x04 \x01(\v2\x17.zettel.v1.EditorHolderR\x06holderB\n" +
 	"\n" +
-	"\b_process\"B\n" +
+	"\b_process\"Z\n" +
 	"\fEditorHolder\x12\x1a\n" +
 	"\binstance\x18\x01 \x01(\tR\binstance\x12\x16\n" +
-	"\x06elders\x18\x02 \x03(\tR\x06elders\"\xe8\x05\n" +
+	"\x06elders\x18\x02 \x03(\tR\x06elders\x12\x16\n" +
+	"\x06stream\x18\x03 \x01(\x04R\x06stream\"\xe8\x05\n" +
 	"\x13RelayEditorResponse\x12<\n" +
 	"\battached\x18\x01 \x01(\v2\x1e.zettel.v1.RelayEditorAttachedH\x00R\battached\x12S\n" +
 	"\x11mutation_progress\x18\x02 \x01(\v2$.zettel.v1.WorkspaceMutationProgressH\x00R\x10mutationProgress\x12b\n" +
