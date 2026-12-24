@@ -11,6 +11,7 @@ import (
 	"time"
 
 	logging "zettel/logging"
+	"zettel/logging/clock/clocktest"
 	"zettel/logging/zettelhome"
 )
 
@@ -44,11 +45,6 @@ func loadFixture(t *testing.T) sessionFixture {
 	return f
 }
 
-// fakeTimer records the max-duration stop a profile armed.
-type fakeTimer struct{ stopped bool }
-
-func (f *fakeTimer) Stop() bool { f.stopped = true; return true }
-
 // fakeLevel records the log level windows a profile opened and closed.
 type fakeLevel struct {
 	opened  []logging.Level
@@ -74,29 +70,26 @@ func (f *fakeLevel) Close() *logging.Expiry {
 	return &logging.Expiry{From: f.opened[len(f.opened)-1], Until: time.Unix(1000010, 0)}
 }
 
-// harness is a Profiler over a temp root with recorded events, captured
-// max-duration stops and a recorded log level window.
+// harness is a Profiler over a temp root with recorded events, a clock the test
+// drives and a recorded log level window.
 type harness struct {
 	root   string
 	p      *Profiler
 	events []Event
-	armed  []func()
+	clock  *clocktest.Fake
 	level  *fakeLevel
 }
 
 func newHarness(t *testing.T) *harness {
 	t.Helper()
-	h := &harness{root: t.TempDir(), level: &fakeLevel{}}
+	h := &harness{root: t.TempDir(), level: &fakeLevel{}, clock: clocktest.NewFake(t, time.Unix(0, 0))}
 	p, err := New(Options{
 		Level:   h.level,
 		CPU:     newFakeCPU(t),
 		Runtime: "daemon",
 		Root:    h.root,
 		Events:  func(e Event) { h.events = append(h.events, e) },
-		After: func(_ time.Duration, f func()) Timer {
-			h.armed = append(h.armed, f)
-			return &fakeTimer{}
-		},
+		Clock:   h.clock,
 	})
 	if err != nil {
 		t.Fatalf("New: %v", err)
@@ -339,7 +332,7 @@ func TestTheMaxDurationStopEndsTheProfile(t *testing.T) {
 	h.p.Reconcile()
 
 	// Act
-	h.armed[0]()
+	h.clock.Advance(MaxDuration)
 
 	// Assert
 	stop := h.events[len(h.events)-1]
@@ -349,7 +342,7 @@ func TestTheMaxDurationStopEndsTheProfile(t *testing.T) {
 }
 
 func TestAnEarlierProfilesMaxDurationStopLeavesALaterOneRunning(t *testing.T) {
-	// Arrange
+	// Arrange: s1's stop had begun to run as s2 took it off the clock.
 	h := newHarness(t)
 	h.open(t, "s1")
 	h.p.Reconcile()
@@ -357,7 +350,7 @@ func TestAnEarlierProfilesMaxDurationStopLeavesALaterOneRunning(t *testing.T) {
 	h.p.Reconcile()
 
 	// Act
-	h.armed[0]()
+	h.clock.RunStopped()
 
 	// Assert
 	if h.p.Session() != "s2" || len(h.events) != 3 {
@@ -387,7 +380,7 @@ func TestWatchReconcilesOnTheSignal(t *testing.T) {
 	}
 	events := make(chan Event, 4)
 	p, err := New(Options{Runtime: "daemon", Root: root, Level: &fakeLevel{}, CPU: newFakeCPU(t), Events: func(e Event) { events <- e },
-		After: func(time.Duration, func()) Timer { return &fakeTimer{} }})
+		Clock: clocktest.NewFake(t, time.Unix(0, 0))})
 	if err != nil {
 		t.Fatal(err)
 	}

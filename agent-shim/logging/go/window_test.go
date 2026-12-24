@@ -6,6 +6,8 @@ import (
 	"path/filepath"
 	"testing"
 	"time"
+
+	"zettel/logging/clock/clocktest"
 	"zettel/logging/logsite"
 )
 
@@ -172,25 +174,20 @@ func TestExpiryMessageRendersFromItsContext(t *testing.T) {
 	}
 }
 
-// fakeClock is a settable clock; tests move it instead of sleeping.
-type fakeClock struct{ at time.Time }
-
-func (c *fakeClock) now() time.Time { return c.at }
-
-func honoredWindow(t *testing.T, clock *fakeClock) *Window {
+func honoredWindow(t *testing.T, clock *clocktest.Fake) *Window {
 	t.Helper()
-	sel, err := SelectLevel("debug", "1000300", clock.at)
+	sel, err := SelectLevel("debug", "1000300", clock.Now())
 	if err != nil {
 		t.Fatal(err)
 	}
-	return NewWindow(sel, clock.now)
+	return NewWindow(sel, clock.Now)
 }
 
 func TestWindowAdmitsDebugInsideTheWindow(t *testing.T) {
 	// Arrange
-	clock := &fakeClock{at: time.Unix(1000000, 0)}
+	clock := clocktest.NewFake(t, time.Unix(1000000, 0))
 	w := honoredWindow(t, clock)
-	clock.at = time.Unix(1000299, 0)
+	clock.Advance(299 * time.Second)
 
 	// Act
 	allowed, expired := w.Allows("debug")
@@ -203,9 +200,9 @@ func TestWindowAdmitsDebugInsideTheWindow(t *testing.T) {
 
 func TestWindowRevertsToInfoAtItsEnd(t *testing.T) {
 	// Arrange
-	clock := &fakeClock{at: time.Unix(1000000, 0)}
+	clock := clocktest.NewFake(t, time.Unix(1000000, 0))
 	w := honoredWindow(t, clock)
-	clock.at = time.Unix(1000300, 0)
+	clock.Advance(300 * time.Second)
 
 	// Act
 	allowed, expired := w.Allows("debug")
@@ -221,9 +218,9 @@ func TestWindowRevertsToInfoAtItsEnd(t *testing.T) {
 
 func TestWindowReportsItsEndOnce(t *testing.T) {
 	// Arrange
-	clock := &fakeClock{at: time.Unix(1000000, 0)}
+	clock := clocktest.NewFake(t, time.Unix(1000000, 0))
 	w := honoredWindow(t, clock)
-	clock.at = time.Unix(1000400, 0)
+	clock.Advance(400 * time.Second)
 	w.Allows("info")
 
 	// Act
@@ -237,9 +234,9 @@ func TestWindowReportsItsEndOnce(t *testing.T) {
 
 func TestWindowAfterItsEndAdmitsInfo(t *testing.T) {
 	// Arrange
-	clock := &fakeClock{at: time.Unix(1000000, 0)}
+	clock := clocktest.NewFake(t, time.Unix(1000000, 0))
 	w := honoredWindow(t, clock)
-	clock.at = time.Unix(1000400, 0)
+	clock.Advance(400 * time.Second)
 
 	// Act
 	allowed, _ := w.Allows("info")
@@ -278,8 +275,8 @@ func TestExpiryContextNamesTheRevert(t *testing.T) {
 
 func TestWindowOpenRaisesTheLevelUntilItsEnd(t *testing.T) {
 	// Arrange
-	clock := &fakeClock{at: time.Unix(1000000, 0)}
-	w := NewWindow(Selection{Level: LevelInfo}, clock.now)
+	clock := clocktest.NewFake(t, time.Unix(1000000, 0))
+	w := NewWindow(Selection{Level: LevelInfo}, clock.Now)
 
 	// Act
 	until, err := w.Open(LevelDebug, time.Minute)
@@ -293,12 +290,12 @@ func TestWindowOpenRaisesTheLevelUntilItsEnd(t *testing.T) {
 
 func TestWindowOpenedLiveRevertsAtItsEnd(t *testing.T) {
 	// Arrange
-	clock := &fakeClock{at: time.Unix(1000000, 0)}
-	w := NewWindow(Selection{Level: LevelInfo}, clock.now)
+	clock := clocktest.NewFake(t, time.Unix(1000000, 0))
+	w := NewWindow(Selection{Level: LevelInfo}, clock.Now)
 	if _, err := w.Open(LevelDebug, time.Minute); err != nil {
 		t.Fatal(err)
 	}
-	clock.at = time.Unix(1000060, 0)
+	clock.Advance(60 * time.Second)
 
 	// Act
 	allowed, expired := w.Allows("debug")
@@ -322,8 +319,8 @@ func TestWindowOpenRefuses(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			// Arrange
-			clock := &fakeClock{at: time.Unix(1000000, 0)}
-			w := NewWindow(Selection{Level: LevelInfo}, clock.now)
+			clock := clocktest.NewFake(t, time.Unix(1000000, 0))
+			w := NewWindow(Selection{Level: LevelInfo}, clock.Now)
 
 			// Act
 			_, err := w.Open(tt.level, tt.lasting)
@@ -338,12 +335,12 @@ func TestWindowOpenRefuses(t *testing.T) {
 
 func TestWindowCloseRevertsAnOpenWindowNow(t *testing.T) {
 	// Arrange
-	clock := &fakeClock{at: time.Unix(1000000, 0)}
-	w := NewWindow(Selection{Level: LevelInfo}, clock.now)
+	clock := clocktest.NewFake(t, time.Unix(1000000, 0))
+	w := NewWindow(Selection{Level: LevelInfo}, clock.Now)
 	if _, err := w.Open(LevelDebug, time.Minute); err != nil {
 		t.Fatal(err)
 	}
-	clock.at = time.Unix(1000010, 0)
+	clock.Advance(10 * time.Second)
 
 	// Act
 	closed := w.Close()

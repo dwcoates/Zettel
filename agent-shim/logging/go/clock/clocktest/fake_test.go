@@ -37,17 +37,40 @@ func TestFakeStandsStillUntilAdvanced(t *testing.T) {
 }
 
 func TestFakeAdvanceNeverRunsBackwards(t *testing.T) {
+	for name, back := range map[string]func(*Fake){
+		"Advance":   func(c *Fake) { c.Advance(-time.Second) },
+		"AdvanceTo": func(c *Fake) { c.AdvanceTo(epoch.Add(-time.Second)) },
+	} {
+		t.Run(name, func(t *testing.T) {
+			// Arrange.
+			c := NewFake(t, epoch)
+			defer func() {
+				// Assert.
+				if recover() == nil {
+					t.Fatalf("%s ran the clock backwards", name)
+				}
+			}()
+
+			// Act.
+			back(c)
+		})
+	}
+}
+
+func TestFakeAdvanceToEndsWhatFallsDueByThen(t *testing.T) {
 	// Arrange.
 	c := NewFake(t, epoch)
-	defer func() {
-		// Assert.
-		if recover() == nil {
-			t.Fatal("Advance took a negative length")
-		}
-	}()
+	due, later := c.After(time.Minute), c.After(time.Hour)
 
 	// Act.
-	c.Advance(-time.Second)
+	c.AdvanceTo(epoch.Add(time.Minute))
+
+	// Assert.
+	_, ended := received(due)
+	_, early := received(later)
+	if !ended || early || !c.Now().Equal(epoch.Add(time.Minute)) {
+		t.Fatalf("the minute's wait ended %v, the hour's %v, now %v; want only the minute's", ended, early, c.Now())
+	}
 }
 
 func TestFakeChannelWaitsFireOnceDue(t *testing.T) {
@@ -673,5 +696,296 @@ func TestFakeContextFunctionTakenBackNeverRuns(t *testing.T) {
 	<-last
 	if !first || second {
 		t.Fatalf("stop = %v then %v, want true then false", first, second)
+	}
+}
+
+func TestFakeNextAskedAnswersEveryWaitInOrder(t *testing.T) {
+	// Arrange: waits that ended, were stopped, had no length and still stand.
+	c := NewFake(t, epoch)
+	c.After(time.Second)
+	c.Advance(time.Second)
+	c.NewTimer(2 * time.Second).Stop()
+	c.After(0)
+	c.AfterFunc(3*time.Second, func() {})
+	want := []time.Duration{time.Second, 2 * time.Second, 0, 3 * time.Second}
+
+	// Act.
+	var got []time.Duration
+	for range want {
+		got = append(got, c.NextAsked())
+	}
+
+	// Assert.
+	if !reflect.DeepEqual(got, want) || !reflect.DeepEqual(c.Asked(), want) {
+		t.Fatalf("NextAsked answered %v and Asked %v, want %v of both", got, c.Asked(), want)
+	}
+}
+
+func TestFakeNextAskedBlocksUntilAWaitIsAskedFor(t *testing.T) {
+	// Arrange.
+	c := NewFake(t, epoch)
+	c.After(time.Second)
+	c.NextAsked()
+
+	// Act: only a wait asked for after the last answer ends this one.
+	go c.After(time.Minute)
+	got := c.NextAsked()
+
+	// Assert.
+	if got != time.Minute {
+		t.Fatalf("NextAsked = %s, want the new wait's minute", got)
+	}
+}
+
+func TestFakeNextAskedFailsNamingWhatIsArmed(t *testing.T) {
+	// Arrange.
+	c := NewFake(t, epoch)
+	c.After(time.Hour)
+	c.NextAsked()
+
+	// Act.
+	_, waits, ok := c.nextAsked(time.Millisecond)
+
+	// Assert.
+	if ok || !strings.Contains(waits, "1h0m0s") {
+		t.Fatalf("nextAsked = %v naming %q, want a failure naming the hour's wait", ok, waits)
+	}
+}
+
+func TestFakeNextAskedFailsItsTest(t *testing.T) {
+	// Arrange.
+	tb := fatals{TB: t, said: make(chan string, 1)}
+	c := NewFake(tb, epoch)
+	c.armBound = time.Millisecond
+
+	// Act.
+	c.NextAsked()
+
+	// Assert.
+	if got := <-tb.said; !strings.Contains(got, "no further wait was asked for within 1ms; armed: nothing") {
+		t.Fatalf("said %q, want that nothing was asked for and what is armed", got)
+	}
+}
+
+func TestFakeAwaitAskedPassesOverEveryOtherLength(t *testing.T) {
+	// Arrange: a wait of the length that an earlier call answered still stands.
+	c := NewFake(t, epoch)
+	c.After(time.Minute)
+	c.AwaitAsked(time.Minute)
+
+	// Act: only the second minute ends this call.
+	go func() {
+		c.After(time.Second)
+		c.After(time.Minute)
+		c.After(time.Hour)
+	}()
+	c.AwaitAsked(time.Minute)
+
+	// Assert.
+	if got := c.NextAsked(); got != time.Hour {
+		t.Fatalf("the next wait is of %s, want the hour asked for after the second minute", got)
+	}
+}
+
+func TestFakeAwaitAskedFailsItsTestNamingTheLength(t *testing.T) {
+	// Arrange.
+	tb := fatals{TB: t, said: make(chan string, 1)}
+	c := NewFake(tb, epoch)
+	c.armBound = time.Millisecond
+	c.After(time.Hour)
+
+	// Act.
+	c.AwaitAsked(time.Second)
+
+	// Assert.
+	if got := <-tb.said; !strings.Contains(got, "no further wait of 1s was asked for within 1ms; armed: ") || !strings.Contains(got, "1h0m0s") {
+		t.Fatalf("said %q, want the wait and what is armed", got)
+	}
+}
+
+func TestFakeEndNextEndsEachWaitOfALoop(t *testing.T) {
+	// Arrange.
+	c := NewFake(t, epoch)
+	passes := make(chan time.Time)
+	go func() {
+		for _, d := range []time.Duration{time.Second, time.Minute} {
+			passes <- <-c.After(d)
+		}
+	}()
+
+	// Act.
+	c.EndNext()
+	first := <-passes
+	c.EndNext()
+	second := <-passes
+
+	// Assert.
+	if !first.Equal(epoch.Add(time.Second)) || !second.Equal(epoch.Add(time.Second+time.Minute)) {
+		t.Fatalf("the passes ran at %v and %v, want a second on and a minute after it", first, second)
+	}
+}
+
+func TestFakeRunStoppedRunsEachStoppedCallbackOnce(t *testing.T) {
+	// Arrange: one callback that ended, one stopped twice, one stopped after it,
+	// and one that stands.
+	tb := fatals{TB: t, said: make(chan string, 1)}
+	c := NewFake(tb, epoch)
+	var ran []string
+	arm := func(d time.Duration, name string) clock.Callback {
+		return c.AfterFunc(d, func() { ran = append(ran, name) })
+	}
+	done := arm(time.Second, "ended")
+	c.Advance(time.Second)
+	first, second := arm(time.Hour, "first"), arm(time.Minute, "second")
+	arm(time.Minute, "standing")
+	ran = nil
+	stops := []bool{done.Stop(), first.Stop(), first.Stop(), second.Stop()}
+
+	// Act: the second call finds nothing left to run.
+	c.RunStopped()
+	c.RunStopped()
+
+	// Assert.
+	if got := <-tb.said; got != "clocktest: no callback was stopped" {
+		t.Fatalf("said %q, want that nothing was stopped", got)
+	}
+	if want := []string{"first", "second"}; !reflect.DeepEqual(ran, want) || !reflect.DeepEqual(stops, []bool{false, true, false, true}) {
+		t.Fatalf("ran %v after stops %v, want %v once each", ran, stops, want)
+	}
+}
+
+func TestFakeRunStoppedLetsACallbackUseTheClock(t *testing.T) {
+	// Arrange: a stopped callback that arms and stops another.
+	c := NewFake(t, epoch)
+	c.AfterFunc(time.Second, func() { c.AfterFunc(time.Minute, func() {}).Stop() }).Stop()
+
+	// Act.
+	c.RunStopped()
+
+	// Assert.
+	if got, want := c.Asked(), []time.Duration{time.Second, time.Minute}; !reflect.DeepEqual(got, want) {
+		t.Fatalf("asked for %v, want %v", got, want)
+	}
+}
+
+func TestNewElapsingWaitsForNothing(t *testing.T) {
+	// Arrange.
+	c := NewElapsing(t, epoch)
+
+	// Act.
+	at, ok := received(c.After(time.Hour))
+
+	// Assert.
+	if !ok || !at.Equal(epoch.Add(time.Hour)) || !c.Now().Equal(at) {
+		t.Fatalf("the wait ended %v at %v with the clock at %v, want an hour on", ok, at, c.Now())
+	}
+}
+
+func TestFakeElapseWhenNilHoldsEveryWaitAgain(t *testing.T) {
+	// Arrange.
+	c := NewElapsing(t, epoch)
+
+	// Act.
+	c.ElapseWhen(nil)
+	_, ok := received(c.After(time.Second))
+
+	// Assert.
+	if ok || !c.Now().Equal(epoch) {
+		t.Fatalf("the wait ended %v with the clock at %v, want it standing", ok, c.Now())
+	}
+}
+
+func TestFakeElapseWhenEndsTheWaitsItIsToldTo(t *testing.T) {
+	arms := []struct {
+		name string
+		arm  func(*Fake, time.Duration) <-chan time.Time
+	}{
+		{"After", func(c *Fake, d time.Duration) <-chan time.Time { return c.After(d) }},
+		{"NewTimer", func(c *Fake, d time.Duration) <-chan time.Time { return c.NewTimer(d).C }},
+		{"Reset", func(c *Fake, d time.Duration) <-chan time.Time {
+			timer := c.NewTimer(time.Hour)
+			timer.Reset(d)
+			return timer.C
+		}},
+	}
+	for _, a := range arms {
+		t.Run(a.name, func(t *testing.T) {
+			// Arrange.
+			c := NewFake(t, epoch)
+			c.ElapseWhen(WaitsOf(time.Second))
+
+			// Act.
+			first, second, held := a.arm(c, time.Second), a.arm(c, time.Second), a.arm(c, time.Minute)
+
+			// Assert: each wait ended at its own instant, and the other holds.
+			at1, ok1 := received(first)
+			at2, ok2 := received(second)
+			if !ok1 || !ok2 || !at1.Equal(epoch.Add(time.Second)) || !at2.Equal(epoch.Add(2*time.Second)) {
+				t.Fatalf("the elapsing waits ended %v at %v and %v at %v, want a second and two on", ok1, at1, ok2, at2)
+			}
+			if _, ok := received(held); ok || !c.Now().Equal(epoch.Add(2*time.Second)) {
+				t.Fatalf("the held wait ended %v with the clock at %v, want it standing", ok, c.Now())
+			}
+		})
+	}
+}
+
+func TestTheWaitsThatElapse(t *testing.T) {
+	tests := []struct {
+		name string
+		ends func(time.Duration) bool
+		d    time.Duration
+		want bool
+	}{
+		{"EveryWait ends a wait of any length", EveryWait, 7 * time.Hour, true},
+		{"WaitsOf ends its first length", WaitsOf(time.Second, time.Minute), time.Second, true},
+		{"WaitsOf ends its last length", WaitsOf(time.Second, time.Minute), time.Minute, true},
+		{"WaitsOf holds a length between its own", WaitsOf(time.Second, time.Minute), 2 * time.Second, false},
+		{"WaitsOf no length holds every wait", WaitsOf(), time.Second, false},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Act.
+			got := tt.ends(tt.d)
+
+			// Assert.
+			if got != tt.want {
+				t.Fatalf("a wait of %s ends at once: %v, want %v", tt.d, got, tt.want)
+			}
+		})
+	}
+}
+
+func TestFakeElapseWhenRunsWhatFallsDueOnTheWay(t *testing.T) {
+	// Arrange: a callback due before the end of the elapsing wait, which uses
+	// the clock itself.
+	c := NewFake(t, epoch)
+	var ran time.Time
+	c.AfterFunc(time.Second, func() { ran = c.Now() })
+	c.ElapseWhen(EveryWait)
+
+	// Act.
+	c.After(time.Minute)
+
+	// Assert.
+	if !ran.Equal(epoch.Add(time.Second)) || !c.Now().Equal(epoch.Add(time.Minute)) {
+		t.Fatalf("the callback ran at %v and the clock stands at %v, want a second and a minute on", ran, c.Now())
+	}
+}
+
+func TestFakeElapseWhenLeavesContextsTickersAndCallbacksStanding(t *testing.T) {
+	// Arrange.
+	c := NewFake(t, epoch)
+	c.ElapseWhen(EveryWait)
+
+	// Act.
+	ctx, cancel := c.WithTimeout(context.Background(), time.Second)
+	defer cancel()
+	ticker := c.NewTicker(time.Second)
+	c.AfterFunc(time.Second, func() { t.Error("the callback ran") })
+
+	// Assert.
+	if _, ticked := received(ticker.C); ticked || ended(ctx) || !c.Now().Equal(epoch) {
+		t.Fatalf("ticked %v, ended %v, now %v; want all of it standing", ticked, ended(ctx), c.Now())
 	}
 }

@@ -30,12 +30,22 @@ type Fake struct {
 	t testing.TB
 
 	mu sync.Mutex
-	// changed is told whenever a wait is armed.
+	// changed is told whenever a wait is asked for.
 	changed *sync.Cond
 	now     time.Time
 	waits   waitHeap
 	armed   int
-	// armBound is AwaitArmed's bound: armBound but in its own tests.
+	// asked is the length of every wait asked for, in order, and read how many
+	// of them NextAsked has answered.
+	asked []time.Duration
+	read  int
+	// elapses says which channel waits end as they are asked for (ElapseWhen),
+	// nil when none does.
+	elapses func(time.Duration) bool
+	// stopped is every callback Stop took off the clock, in order (RunStopped).
+	stopped []func()
+	// armBound is the bound of AwaitArmed, NextAsked and AwaitAsked: armBound
+	// but in their own tests.
 	armBound time.Duration
 }
 
@@ -45,6 +55,14 @@ var _ clock.Source = (*Fake)(nil)
 func NewFake(t testing.TB, now time.Time) *Fake {
 	f := &Fake{t: t, now: now, armBound: armBound}
 	f.changed = sync.NewCond(&f.mu)
+	return f
+}
+
+// NewElapsing is a clock standing at now on which no wait waits: code that polls
+// runs its whole schedule in no time (ElapseWhen).
+func NewElapsing(t testing.TB, now time.Time) *Fake {
+	f := NewFake(t, now)
+	f.ElapseWhen(EveryWait)
 	return f
 }
 
@@ -102,6 +120,12 @@ func (f *Fake) arm(w *wait, d time.Duration) {
 	f.armed++
 	w.site, w.d, w.at, w.order = census.Caller(), d, f.now.Add(d), f.armed
 	heap.Push(&f.waits, w)
+	f.ask(d)
+}
+
+// ask writes down that a wait of length d was asked for; the caller holds mu.
+func (f *Fake) ask(d time.Duration) {
+	f.asked = append(f.asked, d)
 	f.changed.Broadcast()
 }
 
@@ -139,7 +163,24 @@ func (f *Fake) Advance(d time.Duration) {
 		panic(fmt.Sprintf("clocktest: a clock never runs backwards, asked to advance %s", d))
 	}
 	f.mu.Lock()
-	target := f.now.Add(d)
+	defer f.mu.Unlock()
+	f.moveTo(f.now.Add(d))
+}
+
+// AdvanceTo is Advance to the instant at, which is not before Now.
+func (f *Fake) AdvanceTo(at time.Time) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if at.Before(f.now) {
+		panic(fmt.Sprintf("clocktest: a clock never runs backwards, asked to advance from %s to %s", f.now, at))
+	}
+	f.moveTo(at)
+}
+
+// moveTo ends every wait due by the instant target and leaves the clock there,
+// or where it stands when that is later. The caller holds mu, which is let go
+// around each callback.
+func (f *Fake) moveTo(target time.Time) {
 	for len(f.waits) > 0 && !f.waits[0].at.After(target) {
 		w := heap.Pop(&f.waits).(*wait)
 		if w.at.After(f.now) {
@@ -160,7 +201,31 @@ func (f *Fake) Advance(d time.Duration) {
 	if target.After(f.now) {
 		f.now = target
 	}
-	f.mu.Unlock()
+}
+
+// ElapseWhen makes the clock move itself from now on: a wait of After or of a
+// Timer whose length ENDS answers true for is over as it is asked for, with the
+// clock moved on to its end, as Advance would. Every other wait still waits for
+// the test. A loop that polls then runs its whole schedule in no time, each pass
+// at its own instant.
+//
+// ENDS is asked under the clock's lock, so it uses no method of the clock. A
+// callback that falls due on the way runs on the goroutine that asked for the
+// wait. A context, a ticker and a callback are never ended by ENDS. A nil ENDS
+// holds every wait asked for from then on, as a new Fake does.
+func (f *Fake) ElapseWhen(ends func(d time.Duration) bool) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.elapses = ends
+}
+
+// EveryWait is the ElapseWhen of a clock on which no wait ever waits.
+func EveryWait(time.Duration) bool { return true }
+
+// WaitsOf is the ElapseWhen of a clock on which only the waits of the lengths ds
+// are over at once.
+func WaitsOf(ds ...time.Duration) func(time.Duration) bool {
+	return func(d time.Duration) bool { return slices.Contains(ds, d) }
 }
 
 // armBound is how long AwaitArmed waits for the code under test to reach its
@@ -186,6 +251,108 @@ func (f *Fake) AwaitArmed(d time.Duration) {
 func (f *Fake) awaitArmed(d, bound time.Duration) (string, bool) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
+	if !f.await(bound, func() bool { return slices.ContainsFunc(f.waits, func(w *wait) bool { return w.d == d }) }) {
+		return f.describe(), false
+	}
+	return "", true
+}
+
+// NextAsked blocks until a wait is asked for that no earlier NextAsked has
+// answered, and answers its length. Waits are answered one by one in the order
+// they were asked for, whatever became of them since, so a test of a loop knows
+// which of its passes it is looking at where AwaitArmed would answer for the one
+// before. It counts a wait of every kind, and a channel wait of no length too.
+// None within armBound fails the test, as AwaitArmed does.
+func (f *Fake) NextAsked() time.Duration {
+	f.t.Helper()
+	d, waits, ok := f.nextAsked(f.armBound)
+	if !ok {
+		f.t.Fatalf("clocktest: no further wait was asked for within %s; armed: %s", f.armBound, waits)
+	}
+	return d
+}
+
+// nextAsked is NextAsked with its bound, answering what is armed when the bound
+// passed first.
+func (f *Fake) nextAsked(bound time.Duration) (time.Duration, string, bool) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if !f.await(bound, func() bool { return len(f.asked) > f.read }) {
+		return 0, f.describe(), false
+	}
+	f.read++
+	return f.asked[f.read-1], "", true
+}
+
+// AwaitAsked is NextAsked for a wait of length d, passing over every other
+// length on the way. A wait the code under test walked away from stays armed
+// when it is an After, and AwaitArmed answers for that one; this answers for the
+// next. None within armBound fails the test, naming d.
+func (f *Fake) AwaitAsked(d time.Duration) {
+	f.t.Helper()
+	if waits, ok := f.awaitAsked(d, f.armBound); !ok {
+		f.t.Fatalf("clocktest: no further wait of %s was asked for within %s; armed: %s", d, f.armBound, waits)
+	}
+}
+
+// awaitAsked is AwaitAsked with its bound, answering what is armed when the
+// bound passed first.
+func (f *Fake) awaitAsked(d, bound time.Duration) (string, bool) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if !f.await(bound, func() bool {
+		for f.read < len(f.asked) {
+			f.read++
+			if f.asked[f.read-1] == d {
+				return true
+			}
+		}
+		return false
+	}) {
+		return f.describe(), false
+	}
+	return "", true
+}
+
+// EndNext moves the clock on by what NextAsked answers, which ends that wait: a
+// loop's next pass, whatever its length.
+func (f *Fake) EndNext() {
+	f.t.Helper()
+	f.Advance(f.NextAsked())
+}
+
+// RunStopped runs each callback a Stop took off the clock, once, in the order
+// they were stopped and on the caller's goroutine: a real timer's callback may
+// have begun to run as Stop was called, and gets its turn only later. Code whose
+// callback checks that it still counts is tested with it. That Stop answered
+// true, where one that lost the race answers false. It fails the test when no
+// callback was stopped since the last call, as the test would prove nothing.
+func (f *Fake) RunStopped() {
+	f.t.Helper()
+	f.mu.Lock()
+	stopped := f.stopped
+	f.stopped = nil
+	f.mu.Unlock()
+	if len(stopped) == 0 {
+		f.t.Fatalf("clocktest: no callback was stopped")
+	}
+	for _, run := range stopped {
+		run()
+	}
+}
+
+// Asked is the length of every wait asked for so far, in order, whether it is
+// still armed, ended or stopped.
+func (f *Fake) Asked() []time.Duration {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return slices.Clone(f.asked)
+}
+
+// await blocks until holds answers true, asking again at each wait the code
+// under test asks for, and answers false when bound passed first. The caller
+// holds mu.
+func (f *Fake) await(bound time.Duration, holds func() bool) bool {
 	late := false
 	// The bound is real time: it is the one thing here the test does not
 	// drive, since it is what ends a test whose code never arms the wait.
@@ -196,13 +363,13 @@ func (f *Fake) awaitArmed(d, bound time.Duration) (string, bool) {
 		f.changed.Broadcast()
 	})
 	defer timer.Stop()
-	for !slices.ContainsFunc(f.waits, func(w *wait) bool { return w.d == d }) {
+	for !holds() {
 		if late {
-			return f.describe(), false
+			return false
 		}
 		f.changed.Wait()
 	}
-	return "", true
+	return true
 }
 
 // Armed is the length of every armed wait, in the order they fall due.
@@ -283,14 +450,18 @@ type fakeTimer struct {
 	w *wait
 }
 
-// start arms the timer, or fires it when d has already passed; the caller
-// holds the clock's lock.
+// start arms the timer, or fires it when d has already passed or the clock moves
+// itself past it (ElapseWhen); the caller holds the clock's lock.
 func (t *fakeTimer) start(d time.Duration) {
 	if d <= 0 {
+		t.f.ask(d)
 		t.c.send(t.f.now)
 		return
 	}
 	t.f.arm(t.w, d)
+	if t.f.elapses != nil && t.f.elapses(d) {
+		t.f.moveTo(t.w.at)
+	}
 }
 
 // end stops the timer, reporting whether it was still going: armed, or fired
@@ -369,7 +540,11 @@ type callback struct {
 func (c callback) Stop() bool {
 	c.f.mu.Lock()
 	defer c.f.mu.Unlock()
-	return c.f.disarm(c.w)
+	if !c.f.disarm(c.w) {
+		return false
+	}
+	c.f.stopped = append(c.f.stopped, c.w.run)
+	return true
 }
 
 // WithTimeout is a context that ends once the clock has moved d.

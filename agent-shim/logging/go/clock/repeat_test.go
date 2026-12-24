@@ -33,11 +33,11 @@ func startRepeat(t *testing.T, c clock.Clock, first, every time.Duration) *repea
 
 func TestRepeatWaitsFirstBeforeTheFirstRun(t *testing.T) {
 	// Arrange.
-	c := clocktest.New(time.Time{})
+	c := clocktest.NewFake(t, time.Time{})
 
 	// Act.
 	r := startRepeat(t, c, time.Minute, time.Hour)
-	got := <-c.Asked
+	got := c.NextAsked()
 
 	// Assert.
 	if got != time.Minute {
@@ -52,17 +52,17 @@ func TestRepeatWaitsFirstBeforeTheFirstRun(t *testing.T) {
 
 func TestRepeatRunsThenWaitsEvery(t *testing.T) {
 	// Arrange.
-	c := clocktest.New(time.Time{})
+	c := clocktest.NewFake(t, time.Time{})
 	r := startRepeat(t, c, time.Minute, time.Hour)
-	<-c.Asked
+	c.NextAsked()
 
 	// Act.
-	c.Fire <- time.Time{}
+	c.Advance(time.Minute)
 	<-r.runs
-	second := <-c.Asked
-	c.Fire <- time.Time{}
+	second := c.NextAsked()
+	c.Advance(second)
 	<-r.runs
-	third := <-c.Asked
+	third := c.NextAsked()
 
 	// Assert.
 	if second != time.Hour || third != time.Hour {
@@ -72,9 +72,9 @@ func TestRepeatRunsThenWaitsEvery(t *testing.T) {
 
 func TestRepeatEndsWithItsContext(t *testing.T) {
 	// Arrange.
-	c := clocktest.New(time.Time{})
+	c := clocktest.NewFake(t, time.Time{})
 	r := startRepeat(t, c, time.Minute, time.Hour)
-	<-c.Asked
+	c.NextAsked()
 
 	// Act.
 	r.cancel()
@@ -91,15 +91,15 @@ func TestRepeatEndsWithItsContext(t *testing.T) {
 
 func TestRepeatHandsFnItsContext(t *testing.T) {
 	// Arrange.
-	c := clocktest.New(time.Time{})
+	c := clocktest.NewFake(t, time.Time{})
 	ctx, cancel := context.WithCancel(context.WithValue(context.Background(), repeatKey{}, "mine"))
 	defer cancel()
 	got := make(chan any, 1)
-	go clock.Repeat(ctx, c, 0, time.Hour, func(ctx context.Context) { got <- ctx.Value(repeatKey{}) })
-	<-c.Asked
+	go clock.Repeat(ctx, c, time.Minute, time.Hour, func(ctx context.Context) { got <- ctx.Value(repeatKey{}) })
+	c.NextAsked()
 
 	// Act.
-	c.Fire <- time.Time{}
+	c.Advance(time.Minute)
 
 	// Assert.
 	if v := <-got; v != "mine" {
