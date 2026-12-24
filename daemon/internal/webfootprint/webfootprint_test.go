@@ -93,7 +93,7 @@ func newSampler(t *testing.T, r *fakeReader) (*Sampler, *dlog.TestLogger) {
 func newSamplerWith(t *testing.T, r *fakeReader, peer procmetrics.DaemonPeer) (*Sampler, *dlog.TestLogger) {
 	t.Helper()
 	log := dlog.NewTestLogger()
-	s, err := New(Deps{Reader: r, Clock: clocktest.New(now), Log: log, Peer: peer})
+	s, err := New(Deps{Reader: r, Clock: clocktest.NewFake(t, now), Log: log, Peer: peer})
 	if err != nil {
 		t.Fatalf("New: %v", err)
 	}
@@ -309,8 +309,8 @@ func TestNewRefusesAMissingCollaborator(t *testing.T) {
 		name string
 		deps Deps
 	}{
-		{name: "no reader", deps: Deps{Clock: clocktest.New(now), Log: dlog.NewTestLogger(), Peer: fakePeer{}}},
-		{name: "no daemon peer", deps: Deps{Reader: &fakeReader{}, Clock: clocktest.New(now), Log: dlog.NewTestLogger()}},
+		{name: "no reader", deps: Deps{Clock: clocktest.NewFake(t, now), Log: dlog.NewTestLogger(), Peer: fakePeer{}}},
+		{name: "no daemon peer", deps: Deps{Reader: &fakeReader{}, Clock: clocktest.NewFake(t, now), Log: dlog.NewTestLogger()}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

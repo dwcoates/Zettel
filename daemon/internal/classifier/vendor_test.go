@@ -17,7 +17,7 @@ import (
 
 func TestVendorJudgeTakesTheFastPathWithoutAskingTheGuard(t *testing.T) {
 	// Arrange: the forbidding guard every test process runs under.
-	j := newVendorJudge(forbiddingGuard(t), headless.New(forbiddingGuard(t), "fake-claude", discardSpend, dlog.NewTestLogger()), "unused", dlog.NewTestLogger(), clocktest.NewManual(time.Unix(0, 0)))
+	j := newVendorJudge(forbiddingGuard(t), headless.New(forbiddingGuard(t), "fake-claude", discardSpend, dlog.NewTestLogger()), "unused", dlog.NewTestLogger(), clocktest.NewFake(t, time.Unix(0, 0)))
 	j.run = func(context.Context, string) (string, error) {
 		t.Fatal("the fast path must not run the vendor")
 		return "", nil
@@ -35,7 +35,7 @@ func TestVendorJudgeTakesTheFastPathWithoutAskingTheGuard(t *testing.T) {
 
 func TestVendorJudgeRefusesWhenVendorCallsAreForbidden(t *testing.T) {
 	// Arrange
-	j := newVendorJudge(forbiddingGuard(t), headless.New(forbiddingGuard(t), "fake-claude", discardSpend, dlog.NewTestLogger()), "unused", dlog.NewTestLogger(), clocktest.NewManual(time.Unix(0, 0)))
+	j := newVendorJudge(forbiddingGuard(t), headless.New(forbiddingGuard(t), "fake-claude", discardSpend, dlog.NewTestLogger()), "unused", dlog.NewTestLogger(), clocktest.NewFake(t, time.Unix(0, 0)))
 	// Act
 	_, err := j.Judge(context.Background(), "running", "an ordinary follow-up")
 	// Assert
@@ -113,7 +113,7 @@ func TestVendorJudgeSplicesBothPromptsIntoTheQuestion(t *testing.T) {
 
 func TestVendorJudgeSurfacesAnAbsentBrief(t *testing.T) {
 	// Arrange
-	j := newVendorJudge(permissiveGuard(t), headless.New(permissiveGuard(t), "fake-claude", discardSpend, dlog.NewTestLogger()), "unused", dlog.NewTestLogger(), clocktest.NewManual(time.Unix(0, 0)))
+	j := newVendorJudge(permissiveGuard(t), headless.New(permissiveGuard(t), "fake-claude", discardSpend, dlog.NewTestLogger()), "unused", dlog.NewTestLogger(), clocktest.NewFake(t, time.Unix(0, 0)))
 	j.load = func(string, string) (prompts.Prompt, error) { return prompts.Prompt{}, errLoad }
 	// Act
 	_, err := j.Judge(context.Background(), "running", "an ordinary follow-up")
@@ -137,7 +137,7 @@ func TestVendorJudgeSurfacesARunFailure(t *testing.T) {
 
 func TestVendorJudgeRefusesWithNoVendorBinaryConfigured(t *testing.T) {
 	// Arrange
-	j := newVendorJudge(permissiveGuard(t), nil, "unused", dlog.NewTestLogger(), clocktest.NewManual(time.Unix(0, 0)))
+	j := newVendorJudge(permissiveGuard(t), nil, "unused", dlog.NewTestLogger(), clocktest.NewFake(t, time.Unix(0, 0)))
 	// Act
 	_, err := j.Judge(context.Background(), "running", "an ordinary follow-up")
 	// Assert
@@ -191,7 +191,7 @@ func TestSpliceBriefSurfacesAnUnknownPlaceholder(t *testing.T) {
 func TestVendorJudgeAsksAsPureInference(t *testing.T) {
 	// Arrange
 	runner := &scriptedPreparer{answer: TokenHold}
-	j := newVendorJudge(permissiveGuard(t), runner, "unused", dlog.NewTestLogger(), clocktest.NewManual(time.Unix(0, 0)))
+	j := newVendorJudge(permissiveGuard(t), runner, "unused", dlog.NewTestLogger(), clocktest.NewFake(t, time.Unix(0, 0)))
 	// Act
 	_, err := j.run(context.Background(), "q")
 	// Assert
@@ -240,7 +240,7 @@ func TestVendorJudgeSaysWhichProcessItAsked(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			// Arrange
 			runner := &scriptedPreparer{answer: tt.cold, err: tt.coldErr, next: tt.ready}
-			j := newVendorJudge(permissiveGuard(t), runner, "unused", dlog.NewTestLogger(), clocktest.NewManual(time.Unix(0, 0)))
+			j := newVendorJudge(permissiveGuard(t), runner, "unused", dlog.NewTestLogger(), clocktest.NewFake(t, time.Unix(0, 0)))
 			j.load = func(string, string) (prompts.Prompt, error) { return routingBrief, nil }
 			if tt.ready != nil {
 				j.Prepare("ws", "t1")
@@ -271,7 +271,7 @@ func TestTheReadyProcessIsAskedTheSameQuestion(t *testing.T) {
 	// Arrange
 	waits := &scriptedProcess{answer: TokenHold}
 	runner := &scriptedPreparer{answer: TokenHold, next: waits}
-	j := newVendorJudge(permissiveGuard(t), runner, "unused", dlog.NewTestLogger(), clocktest.NewManual(time.Unix(0, 0)))
+	j := newVendorJudge(permissiveGuard(t), runner, "unused", dlog.NewTestLogger(), clocktest.NewFake(t, time.Unix(0, 0)))
 	j.load = func(string, string) (prompts.Prompt, error) { return routingBrief, nil }
 	j.Prepare("ws", "t1")
 

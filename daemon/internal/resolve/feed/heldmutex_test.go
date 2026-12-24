@@ -6,23 +6,20 @@ import (
 	"time"
 
 	"zettel/daemon/internal/dlog"
+	"zettel/logging/clock/clocktest"
 )
 
-// heldClock is a clock a test moves by hand.
-type heldClock struct{ at time.Time }
-
-func (c *heldClock) now() time.Time { return c.at }
-
-func newHeldMutex() (*heldMutex, *heldClock, *dlog.TestLogger) {
-	clock := &heldClock{at: time.UnixMilli(1_700_000_000_000)}
+func newHeldMutex(t *testing.T) (*heldMutex, *clocktest.Fake, *dlog.TestLogger) {
+	t.Helper()
+	clock := clocktest.NewFake(t, time.UnixMilli(1_700_000_000_000))
 	log := dlog.NewTestLogger()
-	return &heldMutex{report: &holdReport{log: log, now: clock.now}}, clock, log
+	return &heldMutex{report: &holdReport{log: log, now: clock.Now}}, clock, log
 }
 
 // holdFor takes M, lets HELD pass on CLOCK, and releases it.
-func holdFor(m *heldMutex, clock *heldClock, held time.Duration) {
+func holdFor(m *heldMutex, clock *clocktest.Fake, held time.Duration) {
 	m.Lock()
-	clock.at = clock.at.Add(held)
+	clock.Advance(held)
 	m.Unlock()
 }
 
@@ -38,7 +35,7 @@ func TestAHoldOfTheResolversMutexIsRecordedPastItsBudget(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			// Arrange.
-			m, clock, log := newHeldMutex()
+			m, clock, log := newHeldMutex(t)
 
 			// Act.
 			holdFor(m, clock, tt.held)
@@ -60,7 +57,7 @@ func TestAHoldOfTheResolversMutexIsRecordedPastItsBudget(t *testing.T) {
 
 func TestALongHoldNamesTheFunctionThatTookTheMutex(t *testing.T) {
 	// Arrange.
-	m, clock, log := newHeldMutex()
+	m, clock, log := newHeldMutex(t)
 
 	// Act.
 	holdFor(m, clock, lockHoldBudget)
@@ -77,13 +74,13 @@ func TestALongHoldNamesTheFunctionThatTookTheMutex(t *testing.T) {
 
 func TestLongHoldsAreRecordedOncePerInterval(t *testing.T) {
 	// Arrange.
-	m, clock, log := newHeldMutex()
+	m, clock, log := newHeldMutex(t)
 
 	// Act: three long holds inside one interval, then one past it.
 	holdFor(m, clock, lockHoldBudget)
 	holdFor(m, clock, 2*lockHoldBudget)
 	holdFor(m, clock, lockHoldBudget)
-	clock.at = clock.at.Add(lockHoldEvery)
+	clock.Advance(lockHoldEvery)
 	holdFor(m, clock, lockHoldBudget)
 
 	// Assert.

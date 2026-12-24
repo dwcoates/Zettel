@@ -31,13 +31,13 @@ func runHandover(t *testing.T, h *harness, workspaces int) error {
 		return err
 	}
 	for range workspaces {
-		h.clock.awaitArmed(t, adoptionWindow)
+		h.clock.AwaitAsked(adoptionWindow)
 	}
 	// THE SUCCESSOR ADOPTS every workspace the handover transferred. Left
 	// unadopted, an expired window takes the workspace back and the handover
 	// never exits (see the reclaim tests).
 	h.successorAdopts(t)
-	h.clock.Fire(adoptionWindow)
+	h.clock.Advance(adoptionWindow)
 	awaitExit(t, h)
 	h.registry.wait()
 	return nil
@@ -566,11 +566,11 @@ func expireAdoption(t *testing.T, h *harness) {
 	if _, err := h.c.HandOver(context.Background(), unforcedAsk); err != nil {
 		t.Fatalf("HandOver: %v", err)
 	}
-	h.clock.awaitArmed(t, adoptionWindow)
-	h.clock.Fire(adoptionWindow)
+	h.clock.AwaitAsked(adoptionWindow)
+	h.clock.Advance(adoptionWindow)
 	h.registry.wait()
 	// The first re-offer's pacing delay is one adoption window.
-	h.clock.awaitArmed(t, adoptionWindow)
+	h.clock.AwaitAsked(adoptionWindow)
 }
 
 // expireEveryReoffer lets every re-offer that follows expireAdoption's expiry
@@ -579,14 +579,14 @@ func expireEveryReoffer(t *testing.T, h *harness) {
 	t.Helper()
 	pacing := adoptionWindow
 	for offer := 1; offer <= maxReoffers; offer++ {
-		h.clock.Fire(pacing)
-		h.clock.awaitArmed(t, adoptionWindow)
+		h.clock.Advance(pacing)
+		h.clock.AwaitAsked(adoptionWindow)
 		h.registry.wait()
-		h.clock.Fire(adoptionWindow)
+		h.clock.Advance(adoptionWindow)
 		h.registry.wait()
 		if offer < maxReoffers {
 			pacing *= 2
-			h.clock.awaitArmed(t, pacing)
+			h.clock.AwaitAsked(pacing)
 		}
 	}
 }
@@ -732,10 +732,10 @@ func TestAnUncleanTakeBackIsNotOfferedAgainAndHoldsTheHandover(t *testing.T) {
 	if _, err := h.c.HandOver(context.Background(), unforcedAsk); err != nil {
 		t.Fatalf("HandOver: %v", err)
 	}
-	h.clock.awaitArmed(t, adoptionWindow)
+	h.clock.AwaitAsked(adoptionWindow)
 
 	// Act
-	h.clock.Fire(adoptionWindow)
+	h.clock.Advance(adoptionWindow)
 	h.registry.wait()
 	h.c.handoverDone.Wait()
 
@@ -752,8 +752,8 @@ func TestAnUncleanTakeBackIsNotOfferedAgainAndHoldsTheHandover(t *testing.T) {
 // the next offer's own adoption window.
 func reofferOnce(t *testing.T, h *harness) {
 	t.Helper()
-	h.clock.Fire(adoptionWindow)
-	h.clock.awaitArmed(t, adoptionWindow)
+	h.clock.Advance(adoptionWindow)
+	h.clock.AwaitAsked(adoptionWindow)
 	h.registry.wait()
 }
 
@@ -841,11 +841,11 @@ func TestEachExpiredReofferDoublesTheWaitBeforeTheNext(t *testing.T) {
 	reofferOnce(t, h)
 
 	// Act: the second offer's window expires too.
-	h.clock.Fire(adoptionWindow)
+	h.clock.Advance(adoptionWindow)
 	h.registry.wait()
 
 	// Assert
-	h.clock.awaitArmed(t, 2*adoptionWindow)
+	h.clock.AwaitAsked(2 * adoptionWindow)
 }
 
 // TestAWorkspaceTheSuccessorClaimedKeepsItsTransferNotice pins that a reclaim
@@ -857,7 +857,7 @@ func TestAWorkspaceTheSuccessorClaimedKeepsItsTransferNotice(t *testing.T) {
 	if _, err := h.c.HandOver(context.Background(), unforcedAsk); err != nil {
 		t.Fatalf("HandOver: %v", err)
 	}
-	h.clock.awaitArmed(t, adoptionWindow)
+	h.clock.AwaitAsked(adoptionWindow)
 	if err := h.db.ClaimServing(context.Background(), ws, ids.InstanceID("daemon-successor")); err != nil {
 		t.Fatalf("ClaimServing: %v", err)
 	}
@@ -884,7 +884,7 @@ func TestAWorkspaceTheSuccessorClaimedIsNotTakenBack(t *testing.T) {
 	if _, err := h.c.HandOver(context.Background(), unforcedAsk); err != nil {
 		t.Fatalf("HandOver: %v", err)
 	}
-	h.clock.awaitArmed(t, adoptionWindow)
+	h.clock.AwaitAsked(adoptionWindow)
 	successor := ids.InstanceID("daemon-successor")
 	if err := h.db.ClaimServing(context.Background(), ws, successor); err != nil {
 		t.Fatalf("ClaimServing: %v", err)
@@ -901,7 +901,7 @@ func TestAWorkspaceTheSuccessorClaimedIsNotTakenBack(t *testing.T) {
 	if err != nil || owner == nil || *owner != successor {
 		t.Fatalf("serving owner = %v (%v), want the successor kept", owner, err)
 	}
-	h.clock.Fire(adoptionWindow)
+	h.clock.Advance(adoptionWindow)
 	awaitExit(t, h)
 }
 
@@ -921,7 +921,7 @@ func TestATransferWhoseShimWillNotDetachReleasesItsHold(t *testing.T) {
 	}
 	h.registry.wait()
 	// The take-back is done once its re-offer waits out its pacing delay.
-	h.clock.awaitArmed(t, adoptionWindow)
+	h.clock.AwaitAsked(adoptionWindow)
 
 	// Assert
 	if _, held, err := h.db.Lease(context.Background(), ws); err != nil || held {
@@ -942,7 +942,7 @@ func TestATransferWhoseServingReleaseFailsTakesTheWorkspaceBack(t *testing.T) {
 	}
 	h.registry.wait()
 	// The take-back is done once its re-offer waits out its pacing delay.
-	h.clock.awaitArmed(t, adoptionWindow)
+	h.clock.AwaitAsked(adoptionWindow)
 
 	// Assert
 	if _, held, err := h.db.Lease(context.Background(), ws); err != nil || held {
@@ -969,7 +969,7 @@ func TestATransferTakenBackGivesTheFleetItsWorkspaceBack(t *testing.T) {
 	}
 	h.registry.wait()
 	// The take-back is done once its re-offer waits out its pacing delay.
-	h.clock.awaitArmed(t, adoptionWindow)
+	h.clock.AwaitAsked(adoptionWindow)
 
 	// Assert: a start on it serves it here again.
 	h.fleet.mu.Lock()
@@ -1003,11 +1003,11 @@ func TestAnAdoptionThatLandedRecordsNoFault(t *testing.T) {
 	if _, err := h.c.HandOver(context.Background(), unforcedAsk); err != nil {
 		t.Fatalf("HandOver: %v", err)
 	}
-	h.clock.awaitArmed(t, adoptionWindow)
+	h.clock.AwaitAsked(adoptionWindow)
 	if err := h.db.ClaimServing(context.Background(), ws, successor); err != nil {
 		t.Fatalf("ClaimServing: %v", err)
 	}
-	h.clock.Fire(adoptionWindow)
+	h.clock.Advance(adoptionWindow)
 	awaitExit(t, h)
 	faults, err := h.db.OpenFaults(context.Background(), wsm.FaultScope{Workspace: &ws, Kind: FaultAdoptionExpired})
 
@@ -1047,7 +1047,7 @@ func TestTheIncumbentDoesNotExitBeforeTheSuccessorDrainsTheHandedHold(t *testing
 	if _, err := h.c.HandOver(context.Background(), unforcedAsk); err != nil {
 		t.Fatalf("HandOver: %v", err)
 	}
-	h.clock.awaitArmed(t, adoptionWindow)
+	h.clock.AwaitAsked(adoptionWindow)
 	hold, held, err := h.db.Lease(context.Background(), ws)
 	if err != nil || !held {
 		t.Fatalf("Lease after the transfer = (held %v, %v), want the handed quiesce hold", held, err)
@@ -1259,9 +1259,9 @@ func TestAForcedHandoverTransfersEveryWorkspaceNow(t *testing.T) {
 	if err != nil {
 		t.Fatalf("HandOver: %v", err)
 	}
-	h.clock.awaitArmed(t, adoptionWindow)
+	h.clock.AwaitAsked(adoptionWindow)
 	h.successorAdopts(t)
-	h.clock.Fire(adoptionWindow)
+	h.clock.Advance(adoptionWindow)
 	awaitExit(t, h)
 
 	// Assert
@@ -2204,7 +2204,7 @@ func TestAWorkspaceReopenedDuringItsTransferIsHandedOverHeld(t *testing.T) {
 	if _, err := h.c.HandOver(context.Background(), unforcedAsk); err != nil {
 		t.Fatalf("HandOver: %v", err)
 	}
-	h.clock.awaitArmed(t, adoptionWindow)
+	h.clock.AwaitArmed(adoptionWindow)
 
 	// Assert
 	if !shim.Detached() {
@@ -2330,7 +2330,7 @@ func TestAWorkspaceReopenedDuringItsTransferThatCannotBeHeldIsTakenBack(t *testi
 				t.Fatalf("HandOver: %v", err)
 			}
 			// The take-back is done once the next offer waits out its pacing delay.
-			h.clock.awaitArmed(t, adoptionWindow)
+			h.clock.AwaitArmed(adoptionWindow)
 
 			// Assert
 			if shim.Detached() {
@@ -2404,14 +2404,14 @@ func TestAFinishedWorkspaceTakenBackIsOfferedAgainWithoutAHold(t *testing.T) {
 	if _, err := h.c.HandOver(context.Background(), unforcedAsk); err != nil {
 		t.Fatalf("HandOver: %v", err)
 	}
-	h.clock.awaitArmed(t, adoptionWindow)
+	h.clock.AwaitArmed(adoptionWindow)
 	if owner, err := h.db.Serving(context.Background(), ws); err != nil || owner != nil {
 		t.Fatalf("serving owner = %v (%v) after the take-back, want none for a finished workspace", owner, err)
 	}
 	setSealErr(h, nil)
 
 	// Act: the next offer.
-	h.clock.Fire(adoptionWindow)
+	h.clock.Advance(adoptionWindow)
 	awaitExit(t, h)
 
 	// Assert
@@ -2574,10 +2574,10 @@ func TestAFinishedWorkspacesTransferThatCannotEndIsTakenBack(t *testing.T) {
 						t.Fatalf("HandOver: %v", err)
 					}
 				} else {
-					h.clock.Fire(pacing)
+					h.clock.Advance(pacing)
 					pacing *= 2
 				}
-				h.clock.awaitArmed(t, pacing)
+				h.clock.AwaitArmed(pacing)
 				offer.set(h, db, false)
 
 				// Assert: taken back.
@@ -2593,7 +2593,7 @@ func TestAFinishedWorkspacesTransferThatCannotEndIsTakenBack(t *testing.T) {
 			}
 
 			// Act: the offer that fails nothing.
-			h.clock.Fire(pacing)
+			h.clock.Advance(pacing)
 			awaitExit(t, h)
 
 			// Assert
@@ -2654,7 +2654,7 @@ func TestATakeBackBeforeTheDetachReattachesNothing(t *testing.T) {
 
 			// Assert: the next offer waits out its pacing delay, which only a
 			// clean take-back is given.
-			h.clock.awaitArmed(t, adoptionWindow)
+			h.clock.AwaitArmed(adoptionWindow)
 			if loggedError(h.log, opTransfer, "running shim could not be re-attached") {
 				t.Fatalf("records = %+v, want no dial of a session that is gone", h.log.Records())
 			}
@@ -2764,8 +2764,8 @@ func TestAHandoverThatCannotFinishReleasesAFinishedWorkspacesLeftHold(t *testing
 				t.Fatalf("HandOver: %v", err)
 			}
 			if tt.expires {
-				h.clock.awaitArmed(t, adoptionWindow)
-				h.clock.Fire(adoptionWindow)
+				h.clock.AwaitArmed(adoptionWindow)
+				h.clock.Advance(adoptionWindow)
 			}
 			h.c.handoverDone.Wait()
 
@@ -2798,7 +2798,7 @@ func TestATransferThatCannotReadItsWorkspaceAgainIsTakenBackAndOfferedAgain(t *t
 	}
 	h.registry.wait()
 	// The take-back is done once its re-offer waits out its pacing delay.
-	h.clock.awaitArmed(t, adoptionWindow)
+	h.clock.AwaitArmed(adoptionWindow)
 
 	// Assert
 	if shim.Detached() {
@@ -2864,7 +2864,7 @@ func handOverWithAWholeFailure(t *testing.T, h *harness) {
 		t.Fatalf("HandOver: %v", err)
 	}
 	h.registry.wait()
-	h.clock.awaitArmed(t, adoptionWindow)
+	h.clock.AwaitAsked(adoptionWindow)
 }
 
 // The whole-failure tests are the 2026-10-26 incident: a waiting merge's
@@ -2943,11 +2943,11 @@ func TestATransferAtFreenessThatFailsWholeIsOfferedAgainAfterALongerWait(t *test
 	handOverWithAWholeFailure(t, h)
 
 	// Act: the offer at freeness fails whole too.
-	h.clock.Fire(adoptionWindow)
+	h.clock.Advance(adoptionWindow)
 	h.registry.wait()
 
 	// Assert
-	h.clock.awaitArmed(t, 2*adoptionWindow)
+	h.clock.AwaitAsked(2 * adoptionWindow)
 }
 
 func TestATransferOfferedAgainAfterAWholeFailureLandsAndTheHandoverExits(t *testing.T) {
@@ -3954,11 +3954,11 @@ func TestAWorkspaceThatFinishesAfterItWasHandedOver(t *testing.T) {
 			}
 		}},
 		{name: "nobody takes it up, so its next offer ends it here", act: func(t *testing.T, h *harness, _ ids.WorkspaceID) {
-			h.clock.Fire(adoptionWindow)
+			h.clock.Advance(adoptionWindow)
 			h.registry.wait()
 			// The next offer waits out its pacing delay.
-			h.clock.awaitArmed(t, adoptionWindow)
-			h.clock.Fire(adoptionWindow)
+			h.clock.AwaitAsked(adoptionWindow)
+			h.clock.Advance(adoptionWindow)
 		}},
 	}
 	for _, tt := range tests {
@@ -4282,11 +4282,11 @@ func TestAWorkspaceTheSuccessorServesIsNeverHeldHere(t *testing.T) {
 	if _, err := h.c.HandOver(context.Background(), unforcedAsk); err != nil {
 		t.Fatalf("HandOver: %v", err)
 	}
-	h.clock.awaitArmed(t, adoptionWindow)
+	h.clock.AwaitAsked(adoptionWindow)
 	h.merges.mu.Lock()
 	h.merges.suspendErr = nil
 	h.merges.mu.Unlock()
-	h.clock.Fire(adoptionWindow)
+	h.clock.Advance(adoptionWindow)
 	awaitExit(t, h)
 
 	// Assert

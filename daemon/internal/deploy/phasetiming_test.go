@@ -47,19 +47,19 @@ func TestADeployTimesItsSetupBuildAndGlueApart(t *testing.T) {
 		want    float64
 	}{
 		{"the landing reports covered before the build are the setup", func(h *harness) {
-			h.reports.onCover = func() { h.wifiAsks.clock.advance(2 * time.Second) }
+			h.reports.onCover = func() { h.wifiAsks.clock.Advance(2 * time.Second) }
 		}, restarttiming.DeploySetup, 2},
 		{"the build's own time is the build, setup excluded", func(h *harness) {
-			h.reports.onCover = func() { h.wifiAsks.clock.advance(2 * time.Second) }
-			h.builder.during = func() { h.wifiAsks.clock.advance(5 * time.Second) }
+			h.reports.onCover = func() { h.wifiAsks.clock.Advance(2 * time.Second) }
+			h.builder.during = func() { h.wifiAsks.clock.Advance(5 * time.Second) }
 		}, restarttiming.DeployBuild, 5},
 		{"time after the decision is the gap", func(h *harness) {
-			h.d.deps.Deployed = func() { h.wifiAsks.clock.advance(7 * time.Second) }
+			h.d.deps.Deployed = func() { h.wifiAsks.clock.Advance(7 * time.Second) }
 		}, restarttiming.DeployGap, 7},
 		{"the total covers every phase and the gap", func(h *harness) {
-			h.reports.onCover = func() { h.wifiAsks.clock.advance(2 * time.Second) }
-			h.builder.during = func() { h.wifiAsks.clock.advance(5 * time.Second) }
-			h.d.deps.Deployed = func() { h.wifiAsks.clock.advance(7 * time.Second) }
+			h.reports.onCover = func() { h.wifiAsks.clock.Advance(2 * time.Second) }
+			h.builder.during = func() { h.wifiAsks.clock.Advance(5 * time.Second) }
+			h.d.deps.Deployed = func() { h.wifiAsks.clock.Advance(7 * time.Second) }
 		}, restarttiming.DeployTotal, 14},
 	}
 	for _, tc := range tests {
@@ -85,7 +85,7 @@ func TestAMovingDeploysGapEndsWithItsDecision(t *testing.T) {
 	// Arrange
 	h := newHarness(t)
 	h.d.deps.DaemonBuild = hashOf(t, theOld.daemon)
-	h.rollout.onHandOver = func() { h.wifiAsks.clock.advance(4 * time.Second) }
+	h.rollout.onHandOver = func() { h.wifiAsks.clock.Advance(4 * time.Second) }
 
 	// Act
 	if _, err := h.d.Deploy(context.Background(), false); err != nil {
@@ -118,7 +118,7 @@ func TestALandingsWaitAndWholeStretchAreTimed(t *testing.T) {
 			if tc.landedBefore > 0 {
 				h.d.landedAt = h.wifiAsks.clock.Now().Add(-tc.landedBefore)
 			}
-			h.builder.during = func() { h.wifiAsks.clock.advance(5 * time.Second) }
+			h.builder.during = func() { h.wifiAsks.clock.Advance(5 * time.Second) }
 
 			// Act
 			if _, err := h.d.Deploy(context.Background(), false); err != nil {
@@ -152,7 +152,7 @@ func TestALandingArrivingDuringADeployKeepsItsFirstInstant(t *testing.T) {
 
 	// Act
 	h.d.Landed(context.Background(), nil)
-	h.wifiAsks.clock.advance(10 * time.Second)
+	h.wifiAsks.clock.Advance(10 * time.Second)
 	h.d.Landed(context.Background(), nil)
 
 	// Assert

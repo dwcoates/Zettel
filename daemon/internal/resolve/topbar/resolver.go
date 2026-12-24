@@ -9,6 +9,7 @@ import (
 	"sync"
 	"time"
 
+	"zettel/logging/clock"
 	"zettel/logging/logsite"
 	conversationv1 "zettel/proto/conversation/v1"
 	frontendv1 "zettel/proto/frontend/v1"
@@ -75,7 +76,7 @@ func newResolver(colors vocab.RenderColors, log dlog.Surfaces, opts ...Option) (
 		return nil, fmt.Errorf(
 			"topbar resolver needs the render-colors topbar_connectivity table; it refuses to serve an unpainted state")
 	}
-	o := options{clock: SystemClock{}}
+	o := options{clock: clock.System{}}
 	for _, apply := range opts {
 		apply(&o)
 	}

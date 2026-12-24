@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"zettel/daemon/internal/dlog"
+	"zettel/logging/clock/clocktest"
 )
 
 // cacheFile is one entry of the scripted build cache.
@@ -208,7 +209,7 @@ func TestTheBuildCacheRuleCountsBusinessDays(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			// Arrange.
 			w := newWorld(t)
-			w.clock.Set(tt.now)
+			w.clock = clocktest.NewFake(t, tt.now)
 			sub := w.cached("0a",
 				cacheFile{name: "old-a", mod: tt.cutoff.Add(-time.Minute), size: 4},
 				cacheFile{name: "edge-a", mod: tt.cutoff, size: 8},
@@ -233,7 +234,7 @@ func TestTheBuildCacheRuleCountsItsDaysInTheHostsZone(t *testing.T) {
 	// cutoff is the host's Thursday 20:00, not the Thursday of the UTC Monday.
 	w := newWorld(t)
 	w.zone = time.FixedZone("host", -5*3600)
-	w.clock.Set(at(time.UTC, 16, 1))
+	w.clock = clocktest.NewFake(t, at(time.UTC, 16, 1))
 	cutoff := at(w.zone, 12, 20)
 	sub := w.cached("0a",
 		cacheFile{name: "old-d", mod: cutoff.Add(-time.Minute)},
@@ -554,14 +555,12 @@ func TestTheBuildCacheIsTrimmedAtTheStartAndThenOnItsCadence(t *testing.T) {
 		defer close(done)
 		s.runBuildCacheTrims(ctx)
 	}()
-	firstWait := <-w.clock.Asked
-	w.clock.Fire <- now
-	secondWait := <-w.clock.Asked
+	firstWait := w.clock.NextAsked()
+	secondWait := w.clock.NextAsked()
 	afterStart := slices.Clone(w.cache.removed)
 	w.cache.dirs[sub] = append(w.cache.dirs[sub], cacheFile{name: "h2-a", mod: now.Add(-30 * day)})
-	w.clock.Set(now.Add(DefaultBuildCacheEvery))
-	w.clock.Fire <- now
-	thirdWait := <-w.clock.Asked
+	w.clock.AdvanceTo(now.Add(DefaultBuildCacheEvery))
+	thirdWait := w.clock.NextAsked()
 	cancel()
 	<-done
 
@@ -613,7 +612,7 @@ func TestAStartTrimsOnlyWhenATrimIsDue(t *testing.T) {
 			w.bound = 8 * gib
 			w.volume.free = 100 * gib
 			tt.before(w)
-			w.clock.Set(now.Add(10 * time.Minute))
+			w.clock.AdvanceTo(now.Add(10 * time.Minute))
 			w.volume.free -= tt.filled
 			w.cache.read = nil
 
@@ -640,7 +639,7 @@ func TestAHostWithNoBuildCacheSchedulesNoTrims(t *testing.T) {
 	w.sweeper().runBuildCacheTrims(context.Background())
 
 	// Assert.
-	if len(w.clock.Asked) != 0 {
+	if len(w.clock.Asked()) != 0 {
 		t.Fatal("a host with no build cache waited for a trim")
 	}
 }
@@ -655,7 +654,14 @@ func TestRunStartsBothSchedulesAndReturnsWhenTheyStop(t *testing.T) {
 
 	// Act.
 	go func() { result <- s.Run(ctx) }()
-	waits := []time.Duration{<-w.clock.Asked, <-w.clock.Asked}
+	// The build cache's zero wait is over at once, so its first check's wait may
+	// be asked before the sweep's: that one is passed over.
+	var waits []time.Duration
+	for !slices.Contains(waits, 0) || !slices.Contains(waits, DefaultStartDelay) {
+		if d := w.clock.NextAsked(); d != DefaultBuildCacheCheckEvery {
+			waits = append(waits, d)
+		}
+	}
 	cancel()
 	err := <-result
 
@@ -938,7 +944,7 @@ func TestAnEntryReadAsItWasWrittenIsReadAgain(t *testing.T) {
 	// Arrange.
 	w := newWorld(t)
 	sub := w.cached("0a", cacheFile{name: "young-d", mod: now, size: 1}, cacheFile{name: "whole-d", mod: now.Add(-day), size: 5})
-	w.cache.onLstat = func() { w.clock.Set(now.Add(2 * cacheSettle)) }
+	w.cache.onLstat = func() { w.clock.AdvanceTo(now.Add(2 * cacheSettle)) }
 	w.trim(false)
 	w.cache.file(filepath.Join(sub, "young-d")).size = 10
 	w.cache.stated = nil
@@ -1025,7 +1031,7 @@ func TestARememberedEntryIsReadAgainBeforeEitherRuleTakesIt(t *testing.T) {
 			w := newWorld(t)
 			oldest, middle, newest := w.threeEntries()
 			w.trim(false)
-			w.clock.Set(now.Add(tt.later))
+			w.clock.AdvanceTo(now.Add(tt.later))
 			w.cache.touched[oldest] = now.Add(tt.later)
 			w.bound = tt.bound
 

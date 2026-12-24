@@ -236,7 +236,7 @@ func TestAnUnfinishedRunsRecoveryClearsTheHealthAndTellsNothing(t *testing.T) {
 	r.gh.set(pathRun(), &ghclient.Failure{Kind: ghclient.KindUnreachable, Message: "no route to host"})
 	r.tick()
 	r.gh.set(pathRun(), runJSON("in_progress", nil))
-	r.clock.Set(t0.Add(time.Minute))
+	r.clock.AdvanceTo(t0.Add(time.Minute))
 
 	// Act
 	r.tick()
@@ -277,8 +277,8 @@ func TestAWakeDeliversAnOwedRunNoticeWithoutPolling(t *testing.T) {
 		defer close(done)
 		r.w.Run(ctx)
 	}()
-	<-r.clock.Asked // each tier ran its first tick and waits on its cadence
-	<-r.clock.Asked
+	r.clock.NextAsked() // each tier ran its first tick and waits on its cadence
+	r.clock.NextAsked()
 	r.gh.mu.Lock()
 	callsBefore := len(r.gh.calls)
 	r.gh.mu.Unlock()

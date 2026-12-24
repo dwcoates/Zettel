@@ -7,6 +7,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"zettel/logging/clock/clocktest"
 )
 
 func closed(ch <-chan struct{}) bool {
@@ -194,7 +196,7 @@ func TestAwaitIdleRefusesACadenceThatIsNotPositive(t *testing.T) {
 					t.Fatalf("AwaitIdle on a cadence of %s ended with %q, want it refused by name", every, refusal)
 				}
 			}()
-			_ = g.AwaitIdle(context.Background(), every, func(time.Duration) <-chan time.Time { return nil }, func(int, int) {})
+			_ = g.AwaitIdle(context.Background(), every, clocktest.NewFake(t, time.Unix(0, 0)), func(int, int) {})
 		})
 	}
 }
@@ -224,20 +226,18 @@ func TestAwaitIdle(t *testing.T) {
 			if tc.cancel {
 				cancel()
 			}
-			ticks := make(chan time.Time, 1)
-			asked := make(chan struct{}, 4)
-			after := func(time.Duration) <-chan time.Time { asked <- struct{}{}; return ticks }
+			clk := clocktest.NewFake(t, time.Unix(0, 0))
 			var named []int
 			done := make(chan error, 1)
 
 			// Act
 			go func() {
-				done <- g.AwaitIdle(ctx, time.Minute, after, func(warnings, inFlight int) { named = append(named, warnings, inFlight) })
+				done <- g.AwaitIdle(ctx, time.Minute, clk, func(warnings, inFlight int) { named = append(named, warnings, inFlight) })
 			}()
 			if tc.wantNamed {
-				<-asked
-				ticks <- time.Time{}
-				<-asked
+				clk.NextAsked()
+				clk.Advance(time.Minute)
+				clk.NextAsked()
 				release()
 			}
 			err := <-done

@@ -5119,7 +5119,7 @@ type fixture struct {
 	log      *fakeSurfaces
 	headless *fakeHeadless
 	// timers is the clock a naming process's wait is timed on.
-	timers *clocktest.Manual
+	timers *clocktest.Fake
 	// standDowns is every withheld workspace whose stand-down was asked for.
 	standDowns []ids.WorkspaceID
 	// visibilityEdges is every workspace whose hide or show the cache keeper
@@ -5231,7 +5231,7 @@ func newFixture(t *testing.T) *fixture {
 		summaries:        &fakeSummaries{},
 		log:              newFakeSurfaces(),
 		headless:         &fakeHeadless{answers: []headlessAnswer{{text: FixtureMintedName}}},
-		timers:           clocktest.NewManual(fixedNow),
+		timers:           clocktest.NewFake(t, fixedNow),
 		network:          newFakeNetwork(),
 		turnEnds:         turnlatch.New(),
 		standingFinishes: &fakeStandingFinishes{},

@@ -150,7 +150,7 @@ func TestTheBeatThatReachesTheBreakEvenIsTheRunsLast(t *testing.T) {
 	h.shim.answer = &shimv1.SendKeepaliveSuccess{Outcome: &shimv1.SendKeepaliveSuccess_Sent{Sent: &shimv1.SendKeepaliveSent{}}}
 	h.keeper.schedule(context.Background(), theWorkspace, "test")
 	h.keeper.beatsDue(context.Background())
-	h.clock.Set(now.Add(KeepaliveInterval))
+	h.clock.AdvanceTo(now.Add(KeepaliveInterval))
 
 	// Act
 	h.keeper.beatsDue(context.Background())

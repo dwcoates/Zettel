@@ -57,7 +57,7 @@ type Outside struct {
 	// DB is the state client Deps.State is.
 	DB wsm.DB
 	// Clock is every part's one clock. It moves only when the test advances it.
-	Clock *clocktest.Manual
+	Clock *clocktest.Fake
 	// Log holds every record of every part.
 	Log *dlog.TestLogger
 	// Told is every edge told to a component outside.
@@ -91,7 +91,7 @@ func newOutside(t *testing.T) *Outside {
 	db := wsmtest.OpenMemory(t, wsm.WithLogger(log), wsm.WithTemporaryGuard(tempdirstest.Guard(t)))
 	told := &Told{}
 	return &Outside{
-		DB: db, Clock: clocktest.NewManual(Epoch), Log: log, Told: told,
+		DB: db, Clock: clocktest.NewFake(t, Epoch), Log: log, Told: told,
 		Judge:   &Judge{verdict: classifier.Verdict{Route: classifier.RouteQueue, Reason: "the driver's judge queues"}},
 		Network: &Network{told: told}, Loud: health.NewLoudFaults(log),
 		surfaces: surfaces, dirs: &workspaceDirs{of: map[ids.WorkspaceID]string{}},

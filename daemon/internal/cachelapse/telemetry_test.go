@@ -173,7 +173,7 @@ func TestACameDueLapseIsReportedByWhatBecameOfIt(t *testing.T) {
 				h.db.queued = append(h.db.queued, theWorkspace)
 			}
 			h.keeper.deadlines[theWorkspace] = lapseAt
-			h.clock.Set(lapseAt)
+			h.clock.AdvanceTo(lapseAt)
 
 			// Act
 			h.keeper.lapseDue(context.Background())

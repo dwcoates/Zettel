@@ -305,7 +305,7 @@ func (f *Fleet) startSession(ctx context.Context, log dlog.Logger, ws ids.Worksp
 			if !retry {
 				return nil, err
 			}
-			backoff = f.after(delay)
+			backoff = f.clock.After(delay)
 		}
 		select {
 		case <-backoff:
@@ -377,7 +377,7 @@ func (f *Fleet) noteNetworkFailure(ctx context.Context, log dlog.Logger, ws ids.
 	fields["retry_in_ms"] = delay.Milliseconds()
 	log.Info(opBringUp, "the shim said the network was unreachable, but the daemon sees no outage; the vendor start is retried on the offline backoff",
 		dlog.AsTransient(fields))
-	return f.after(delay), nil
+	return f.clock.After(delay), nil
 }
 
 // restorationOf asks netstate whether the failure whose own account is WORDS

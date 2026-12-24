@@ -210,7 +210,7 @@ func TestDrawnArmAppliesTheVendorWaitHold(t *testing.T) {
 
 // holdingResolver is a live one-workspace roster whose footer holds a wait on
 // CLOCK, with the status mark arms the mark sink was told after bring-up.
-func holdingResolver(t *testing.T, clock *clocktest.Manual) (sidebarResolver, func() []string) {
+func holdingResolver(t *testing.T, clock *clocktest.Fake) (sidebarResolver, func() []string) {
 	t.Helper()
 	marks := &markRecorder{}
 	r, surfaces := newResolverHolding(t, clock, marks.option())
@@ -244,7 +244,7 @@ func TestAWaitInsideTheHoldIsDrawnThinkingOnEveryOutput(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			// Arrange
-			r, marks := holdingResolver(t, clocktest.NewManual(epoch))
+			r, marks := holdingResolver(t, clocktest.NewFake(t, epoch))
 
 			// Act
 			r.SetTurn(theWS, &footer.TurnStarted{At: epoch, Act: footer.ActPrompt})
@@ -277,7 +277,7 @@ func TestTheHoldsEndRepublishesTheRowAndTheMark(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			// Arrange
-			clock := clocktest.NewManual(epoch)
+			clock := clocktest.NewFake(t, epoch)
 			r, marks := holdingResolver(t, clock)
 			r.SetTurn(theWS, &footer.TurnStarted{At: epoch, Act: footer.ActPrompt})
 			if tt.ack {

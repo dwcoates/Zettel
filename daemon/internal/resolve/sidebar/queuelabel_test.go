@@ -9,6 +9,7 @@ import (
 	"zettel/daemon/internal/resolve/footer"
 	"zettel/daemon/internal/resolve/sidebar"
 	"zettel/daemon/internal/wsm"
+	"zettel/logging/clock/clocktest"
 )
 
 // labelQueued is when the labelled merge joined its queue, long before the
@@ -19,15 +20,15 @@ var labelQueued = epoch.Add(-42 * time.Hour)
 // moves and the labels the sink was told.
 type labelFixture struct {
 	sidebar.Resolver
-	now  time.Time
+	clk  *clocktest.Fake
 	told []wsm.QueueLabel
 }
 
 // newLabelFixture registers the merge, its durable label STORED.
 func newLabelFixture(t *testing.T, stored *wsm.QueueLabel) *labelFixture {
 	t.Helper()
-	f := &labelFixture{now: epoch}
-	f.Resolver, _ = newResolver(t, sidebar.WithClock(func() time.Time { return f.now }),
+	f := &labelFixture{clk: clocktest.NewFake(t, epoch)}
+	f.Resolver, _ = newResolver(t, sidebar.WithClock(f.clk),
 		sidebar.WithQueueLabelSink(func(_ ids.WorkspaceID, label *wsm.QueueLabel) {
 			if label == nil {
 				label = &wsm.QueueLabel{}
@@ -47,7 +48,7 @@ func newLabelFixture(t *testing.T, stored *wsm.QueueLabel) *labelFixture {
 
 // queue tells the roster the merge's queue at AT, with the merge as ENTRY says.
 func (f *labelFixture) queue(at time.Time, entry sidebar.QueueEntry) {
-	f.now = at
+	f.clk.AdvanceTo(at)
 	entry.Workspace = "w-wait-1"
 	q := sidebar.MergeQueue{Repository: repo.ID}
 	if entry.Repair != sidebar.QueueRepairNone {
@@ -113,12 +114,12 @@ func TestAnAdmittedMergesTimerCountsItsStep(t *testing.T) {
 	f.queue(epoch.Add(time.Minute), sidebar.QueueEntry{Admitted: true})
 
 	// Act: its rebase ends and its tests start.
-	f.now = epoch.Add(2 * time.Minute)
+	f.clk.AdvanceTo(epoch.Add(2 * time.Minute))
 	f.SetMerge("w-wait-1", footer.MergeFacts{State: "merging", QueuedAt: labelQueued, Step: footer.StepTesting})
 
 	// Assert
-	if got := f.since(t); !got.Equal(f.now) {
-		t.Fatalf("the row counts from %v, want %v, when it began testing", got, f.now)
+	if got := f.since(t); !got.Equal(f.clk.Now()) {
+		t.Fatalf("the row counts from %v, want %v, when it began testing", got, f.clk.Now())
 	}
 }
 

@@ -40,14 +40,15 @@ func (g *answeringGH) GraphQL(context.Context, string, map[string]any) (ghclient
 // reachRig is one reach over a scripted GitHub and clock.
 type reachRig struct {
 	gh    *answeringGH
-	clock *clocktest.Scripted
+	clock *clocktest.Fake
 	log   *dlog.TestLogger
 	b     *reach
 	c     reachClient
 }
 
-func newReachRig() *reachRig {
-	r := &reachRig{gh: &answeringGH{}, clock: clocktest.New(t0), log: dlog.NewTestLogger()}
+func newReachRig(t *testing.T) *reachRig {
+	t.Helper()
+	r := &reachRig{gh: &answeringGH{}, clock: clocktest.NewFake(t, t0), log: dlog.NewTestLogger()}
 	r.b = &reach{clock: r.clock, log: r.log}
 	r.c = reachClient{gh: r.gh, reach: r.b}
 	return r
@@ -60,11 +61,11 @@ func (r *reachRig) get() error {
 }
 
 // after moves the clock D on.
-func (r *reachRig) after(d time.Duration) { r.clock.Set(r.clock.Now().Add(d)) }
+func (r *reachRig) after(d time.Duration) { r.clock.Advance(d) }
 
 func TestACallThatDoesNotReachGitHubBeginsTheBackoff(t *testing.T) {
 	// Arrange
-	r := newReachRig()
+	r := newReachRig(t)
 	r.gh.err = unreached
 
 	// Act
@@ -89,7 +90,7 @@ func TestACallThatDoesNotReachGitHubBeginsTheBackoff(t *testing.T) {
 
 func TestAFailedProbeDoublesTheWaitUpToItsCap(t *testing.T) {
 	// Arrange
-	r := newReachRig()
+	r := newReachRig(t)
 	r.gh.err = unreached
 	_ = r.get()
 
@@ -97,7 +98,7 @@ func TestAFailedProbeDoublesTheWaitUpToItsCap(t *testing.T) {
 	var waits []time.Duration
 	for range 6 {
 		retryAt, _ := r.b.waiting()
-		r.clock.Set(retryAt)
+		r.clock.AdvanceTo(retryAt)
 		before := r.clock.Now()
 		_ = r.get()
 		next, _ := r.b.waiting()
@@ -121,7 +122,7 @@ func TestAFailedProbeDoublesTheWaitUpToItsCap(t *testing.T) {
 
 func TestOnlyOneProbeRunsAtOnce(t *testing.T) {
 	// Arrange
-	r := newReachRig()
+	r := newReachRig(t)
 	r.gh.err = unreached
 	_ = r.get()
 	r.after(backoffFirst)
@@ -148,7 +149,7 @@ func TestAnyAnswerFromGitHubEndsTheBackoff(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			// Arrange
-			r := newReachRig()
+			r := newReachRig(t)
 			r.gh.err = unreached
 			_ = r.get()
 			r.after(backoffFirst)
@@ -172,7 +173,7 @@ func TestAnyAnswerFromGitHubEndsTheBackoff(t *testing.T) {
 
 func TestAServerErrorBeginsNoBackoff(t *testing.T) {
 	// Arrange
-	r := newReachRig()
+	r := newReachRig(t)
 	r.gh.err = &ghclient.Failure{Kind: ghclient.KindUnreachable, Status: 502, Message: "upstream"}
 
 	// Act
@@ -187,7 +188,7 @@ func TestAServerErrorBeginsNoBackoff(t *testing.T) {
 
 func TestACallTheDaemonStoppedChangesNothingAndFreesTheProbe(t *testing.T) {
 	// Arrange
-	r := newReachRig()
+	r := newReachRig(t)
 	r.gh.err = unreached
 	_ = r.get()
 	r.after(backoffFirst)
@@ -207,7 +208,7 @@ func TestACallTheDaemonStoppedChangesNothingAndFreesTheProbe(t *testing.T) {
 
 func TestACallAdmittedBeforeTheBackoffBeganDoesNotLengthenIt(t *testing.T) {
 	// Arrange: two calls admitted while GitHub was reachable.
-	r := newReachRig()
+	r := newReachRig(t)
 	if r.b.admit("GET", "a") != nil || r.b.admit("GET", "b") != nil {
 		t.Fatal("a call was refused while GitHub was reachable")
 	}
@@ -278,7 +279,7 @@ func TestEveryCallOfTheWatcherGoesThroughItsReach(t *testing.T) {
 	for name, call := range calls {
 		t.Run(name, func(t *testing.T) {
 			// Arrange
-			r := newReachRig()
+			r := newReachRig(t)
 			r.gh.err = unreached
 
 			// Act

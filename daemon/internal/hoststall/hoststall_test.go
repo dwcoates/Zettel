@@ -4,17 +4,10 @@ import (
 	"context"
 	"testing"
 	"time"
+
+	"zettel/logging/clock"
+	"zettel/logging/clock/clocktest"
 )
-
-// manualClock is a manual clock the monitor reads.
-type manualClock struct{ at time.Time }
-
-func (c *manualClock) now() time.Time { return c.at }
-
-// to moves the clock to MS milliseconds past its start.
-func (c *manualClock) to(start time.Time, ms int) {
-	c.at = start.Add(time.Duration(ms) * time.Millisecond)
-}
 
 const period = 250 * time.Millisecond
 
@@ -74,11 +67,11 @@ func TestSinceMeasuresTheStallInItsWindow(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			// Arrange
 			start := time.Unix(1000, 0)
-			c := &manualClock{at: start}
-			m := New(period, c.now)
+			c := clocktest.NewFake(t, start)
+			m := New(period, c)
 			var mark Mark
 			for _, s := range tt.steps {
-				c.to(start, s.ms)
+				c.AdvanceTo(start.Add(time.Duration(s.ms) * time.Millisecond))
 				switch s.what {
 				case "tick":
 					m.observe()
@@ -86,7 +79,7 @@ func TestSinceMeasuresTheStallInItsWindow(t *testing.T) {
 					mark = m.Mark()
 				}
 			}
-			c.to(start, tt.endMS)
+			c.AdvanceTo(start.Add(time.Duration(tt.endMS) * time.Millisecond))
 
 			// Act
 			elapsed, stalled := m.Since(mark)
@@ -102,8 +95,8 @@ func TestSinceMeasuresTheStallInItsWindow(t *testing.T) {
 func TestFollowObservesEachTickUntilItsContextEnds(t *testing.T) {
 	// Arrange
 	start := time.Unix(1000, 0)
-	c := &manualClock{at: start}
-	m := New(period, c.now)
+	c := clocktest.NewFake(t, start)
+	m := New(period, c)
 	mark := m.Mark()
 	ticks := make(chan time.Time)
 	ctx, cancel := context.WithCancel(context.Background())
@@ -113,12 +106,13 @@ func TestFollowObservesEachTickUntilItsContextEnds(t *testing.T) {
 		m.Follow(ctx, ticks)
 	}()
 
-	// Act: a tick after a 3s stall, then one more, whose receipt proves the
-	// first was observed.
-	c.to(start, 3000)
-	ticks <- c.at
-	c.to(start, 3250)
-	ticks <- c.at
+	// Act: a tick after a 3s stall, then one at the same instant, whose receipt
+	// proves the first was observed there, then one a period on.
+	c.Advance(3 * time.Second)
+	ticks <- c.Now()
+	ticks <- c.Now()
+	c.Advance(period)
+	ticks <- c.Now()
 	cancel()
 	<-done
 
@@ -133,9 +127,9 @@ func TestNewRefusesAMonitorWithoutAPeriodOrAClock(t *testing.T) {
 	tests := []struct {
 		name   string
 		period time.Duration
-		now    func() time.Time
+		clock  clock.Source
 	}{
-		{"no period", 0, time.Now},
+		{"no period", 0, clock.System{}},
 		{"no clock", period, nil},
 	}
 	for _, tt := range tests {
@@ -149,7 +143,7 @@ func TestNewRefusesAMonitorWithoutAPeriodOrAClock(t *testing.T) {
 			}()
 
 			// Act
-			New(tt.period, tt.now)
+			New(tt.period, tt.clock)
 		})
 	}
 }

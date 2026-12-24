@@ -184,7 +184,7 @@ func newRig(t *testing.T) *rig {
 		Briefs: func(name string, v map[string]string) (string, error) {
 			return name + "|" + v["branch"] + "|" + v["upstream_sha"] + "|" + v["cause"], nil
 		},
-		MintKey: func(p string) (string, error) { return p, nil }, Serves: func() bool { return !r.handingOver }, WhoServes: r.whoServes, Clock: clocktest.New(t0), Log: r.log})
+		MintKey: func(p string) (string, error) { return p, nil }, Serves: func() bool { return !r.handingOver }, WhoServes: r.whoServes, Clock: clocktest.NewFake(t, t0), Log: r.log})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -738,7 +738,7 @@ func TestNothingIsDoneWithoutTheWorkspaceOrTheServingRole(t *testing.T) {
 		{name: "a daemon that does not serve", arrange: func(t *testing.T, r *rig) {
 			s, err := New(Deps{Store: r.store, Git: r.git, Target: r.target, Turns: r.turns, TurnMayRun: func(ids.WorkspaceID, string) (bool, error) { return false, nil },
 				Open: func(context.Context, ids.WorkspaceID) error { return nil }, Notices: &briefprompttest.Meter{}, Briefs: func(string, map[string]string) (string, error) { return "", nil },
-				MintKey: func(string) (string, error) { return "", nil }, Serves: func() bool { return false }, WhoServes: r.whoServes, Clock: clocktest.New(t0), Log: r.log})
+				MintKey: func(string) (string, error) { return "", nil }, Serves: func() bool { return false }, WhoServes: r.whoServes, Clock: clocktest.NewFake(t, t0), Log: r.log})
 			if err != nil {
 				t.Fatal(err)
 			}

@@ -68,7 +68,7 @@ func (r *resolver) noteQueueLabels(queue queueSpace) {
 		case s.queueLabel != nil && s.queueLabel.Word == word:
 			continue
 		default:
-			s.queueLabel = &wsm.QueueLabel{Word: word, Since: r.now()}
+			s.queueLabel = &wsm.QueueLabel{Word: word, Since: r.clock.Now()}
 		}
 		r.state.touch(ws)
 		r.logFor(ws).Debug("daemon.sidebar.queue_label", "the merge's label in its queue changed; the row's timer counts from it", dlog.Context{"label": word})

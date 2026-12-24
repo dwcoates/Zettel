@@ -1044,7 +1044,7 @@ func TestAStandingScheduleThatCannotBeReadIsRecorded(t *testing.T) {
 	}
 
 	// Act: the drain loop reads the schedule.
-	runLoop(t, h, func() { awaited(t, h.clock.asked, "the loop's first wait") })
+	runLoop(t, h, func() { waitForWait(t, h) })
 
 	// Assert
 	wantDrainHeld(t, h, ws, true)
@@ -1090,14 +1090,14 @@ func TestTheDrainLoopHoldsWhatAScheduleLeft(t *testing.T) {
 			ws := h.workspace(t, instant)
 			tt.arrange(t, h, ws)
 			unwoken(h)
-			runLoop(t, h, func() { awaited(t, h.clock.asked, "the loop's wait while the workspace is left") })
+			runLoop(t, h, func() { waitForWait(t, h) })
 			wantDrainHeld(t, h, ws, false)
 
 			// Act
 			tt.end(h)
 
 			// Assert: the loop's next wait comes after its hold.
-			awaited(t, h.clock.asked, "the loop's next wait")
+			waitForWait(t, h)
 			wantDrainHeld(t, h, ws, true)
 		})
 	}
@@ -1116,13 +1116,13 @@ func TestARepublishedScheduleOwesNoLaterHold(t *testing.T) {
 		t.Fatalf("Republish: %v", err)
 	}
 	unwoken(h)
-	runLoop(t, h, func() { awaited(t, h.clock.asked, "the loop's wait while an elder serves") })
+	runLoop(t, h, func() { waitForWait(t, h) })
 
 	// Act
 	close(h.elders)
 
 	// Assert
-	awaited(t, h.clock.asked, "the loop's next wait")
+	waitForWait(t, h)
 	wantDrainHeld(t, h, ws, false)
 }
 

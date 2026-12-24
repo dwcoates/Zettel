@@ -202,7 +202,7 @@ type rig struct {
 	daemon  wsm.DB
 	gh      *fakeGH
 	host    *watcherhosttest.Host
-	clock   *clocktest.Scripted
+	clock   *clocktest.Fake
 	log     *dlog.TestLogger
 	ws      ids.WorkspaceID
 	deploys *fakeDeployments
@@ -250,7 +250,7 @@ func newRig(t *testing.T) *rig {
 	log := dlog.NewTestLogger()
 	db, daemon, _ := watcherstoretest.Open(t, log, watcherstore.Open)
 	record := watcherstoretest.Workspace(t, daemon, "follower")
-	r := &rig{db: db, daemon: daemon, gh: newGH(), host: &watcherhosttest.Host{}, clock: clocktest.New(t0), log: log, ws: record.ID, deploys: &fakeDeployments{}, banners: &fakeComments{}, pace: hotspotpace.New(log)}
+	r := &rig{db: db, daemon: daemon, gh: newGH(), host: &watcherhosttest.Host{}, clock: clocktest.NewFake(t, t0), log: log, ws: record.ID, deploys: &fakeDeployments{}, banners: &fakeComments{}, pace: hotspotpace.New(log)}
 	r.deps = Deps{Store: db, GH: r.gh, Host: r.host, Briefs: briefs,
 		Clock: r.clock, Cadence: DefaultCadence, OwnedCadence: DefaultOwnedCadence, Pace: r.pace, Deployments: r.deploys, Comments: r.banners, Log: r.log,
 		Ended: func(_ context.Context, ws ids.WorkspaceID, pr watcherstore.PullRequestKey, merged bool) error {
@@ -407,7 +407,7 @@ func (r *rig) tick() {
 // pastBackoff moves the rig's clock past the longest wait of the watcher's
 // back-off, so the next tick probes GitHub again (reach.go).
 func (r *rig) pastBackoff() {
-	r.clock.Set(r.clock.Now().Add(backoffCap))
+	r.clock.AdvanceTo(r.clock.Now().Add(backoffCap))
 }
 
 // told answers every notice text submitted so far.

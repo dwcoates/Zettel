@@ -189,11 +189,11 @@ func TestAHandoverExpectsItsParticipantsBackAsOneWavePerPhase(t *testing.T) {
 	// Act: the host streams come back 0s and 3s after the instant, the web
 	// streams 1s and 6s after it.
 	h.c.deps.Reconnects.Connected(b, restarttiming.ReconnectHost)
-	h.clock.advance(time.Second)
+	h.clock.Advance(time.Second)
 	h.c.deps.Reconnects.Connected(c, restarttiming.ReconnectWeb)
-	h.clock.advance(2 * time.Second)
+	h.clock.Advance(2 * time.Second)
 	h.c.deps.Reconnects.Connected(a, restarttiming.ReconnectHost)
-	h.clock.advance(3 * time.Second)
+	h.clock.Advance(3 * time.Second)
 	h.c.deps.Reconnects.Connected(a, restarttiming.ReconnectWeb)
 
 	// Assert: one wave per phase, each holding both of its members, so each

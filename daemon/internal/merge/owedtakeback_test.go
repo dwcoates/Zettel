@@ -3,6 +3,7 @@ package merge
 import (
 	"context"
 	"errors"
+	"slices"
 	"testing"
 	"time"
 
@@ -13,7 +14,7 @@ import (
 // oweOne leaves the harness workspace's waiting merge owed: a transfer took it,
 // and its record could not be read at the take-back. It answers the timer armed
 // for the next try, and what lets the record be read again.
-func oweOne(t *testing.T, h *harness) (*fakeTimer, func()) {
+func oweOne(t *testing.T, h *harness) (time.Duration, func()) {
 	t.Helper()
 	enqueue(t, h)
 	if err := h.o.SuspendForTransfer(context.Background(), theWorkspace); err != nil {
@@ -33,19 +34,24 @@ func (h *harness) failProgressReads(err error) {
 	h.db.progressReadErr = err
 }
 
-// lastTimer answers the timer armed last.
-func (h *harness) lastTimer(t *testing.T) *fakeTimer {
+// lastTimer answers the wait of the timer armed last.
+func (h *harness) lastTimer(t *testing.T) time.Duration {
 	t.Helper()
-	timers := h.timers.all()
-	if len(timers) == 0 {
+	asked := h.scheduler.Asked()
+	if len(asked) == 0 {
 		t.Fatal("no timer is armed")
 	}
-	return timers[len(timers)-1]
+	return asked[len(asked)-1]
 }
 
-// fire runs TIMER and the step it begins to their end.
-func (h *harness) fire(timer *fakeTimer) {
-	timer.f()
+// fire runs the timer armed for WAIT, due now or already stopped, and the step
+// it begins to their end.
+func (h *harness) fire(wait time.Duration) {
+	if slices.Contains(h.scheduler.Armed(), wait) {
+		h.scheduler.Advance(wait)
+	} else {
+		h.scheduler.RunStopped()
+	}
 	h.o.live.Wait()
 }
 
@@ -61,13 +67,13 @@ func TestAnOwedTakeBackIsTriedAgainUntilItFinishes(t *testing.T) {
 	h.fire(second)
 
 	// Assert
-	if first.wait != OwedTakeBackFirst || second.wait != 2*OwedTakeBackFirst {
-		t.Fatalf("waited %v then %v, want %v and twice that", first.wait, second.wait, OwedTakeBackFirst)
+	if first != OwedTakeBackFirst || second != 2*OwedTakeBackFirst {
+		t.Fatalf("waited %v then %v, want %v and twice that", first, second, OwedTakeBackFirst)
 	}
 	if mark, away := h.o.markOf(theWorkspace); away || !h.o.holds(theWorkspace) {
 		t.Fatalf("marked %v by %q, held %v; want the merge taken up and no mark", away, mark, h.o.holds(theWorkspace))
 	}
-	if timers := h.timers.all(); timers[len(timers)-1] != second {
+	if asked := h.scheduler.Asked(); len(asked) != 2 || len(h.scheduler.Armed()) != 0 {
 		t.Fatal("a finished take-back armed another try")
 	}
 	if !loggedLike(h, logLike{level: "info", op: "daemon.merge.adopt", text: "the take-back of the workspace's merges did not finish; it is tried again once its wait ends",

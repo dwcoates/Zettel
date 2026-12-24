@@ -13,9 +13,11 @@ import (
 	"sync"
 	"testing"
 	"time"
+
 	"zettel/daemon/internal/tempdirs/tempdirstest"
 
 	"zettel/logging/buildreport"
+	"zettel/logging/clock/clocktest"
 
 	"zettel/daemon/internal/deployprogress"
 	"zettel/daemon/internal/dlog"
@@ -163,7 +165,7 @@ type restarterHarness struct {
 	log      *dlog.TestLogger
 	sock     string
 	alive    map[int]bool
-	clock    *boundClock
+	clock    *clocktest.Fake
 	// exits holds each pid's exit: closed once the process exited. A pid
 	// with no entry has already exited.
 	exitsMu sync.Mutex
@@ -359,7 +361,7 @@ func newRestarter(t *testing.T) *restarterHarness {
 	}
 	log := dlog.NewTestLogger()
 	h := &restarterHarness{services: newFakeServiceManager(plists), log: log, sock: filepath.Join(sockDir, "store.sock"), alive: map[int]bool{},
-		restarts: &restarttimingtest.Recorder{}, clock: newBoundClock(),
+		restarts: &restarttimingtest.Recorder{}, clock: clocktest.NewFake(t, instant),
 		// The store runs until a test ends it; the sidecar's bootout ends it.
 		exits: map[int]chan struct{}{10: make(chan struct{})}, awaiting: make(chan int, 8)}
 	// A STOPPED STORE'S PROCESS EXITS, as launchd's bootout ends it.
@@ -623,7 +625,7 @@ func TestRestartStoreRefusesASidecarThatWillNotLeave(t *testing.T) {
 		{name: "a sidecar whose process outlives the upper bound", want: "did not exit within the upper bound",
 			arrange: func(h *restarterHarness) {
 				h.exits[20] = make(chan struct{})
-				h.clock.fire(DefaultServiceWindows.Max)
+				h.clock.ElapseWhen(clocktest.WaitsOf(DefaultServiceWindows.Max))
 			}},
 		{name: "a sidecar launchd still holds once its process exited", want: "the service manager still holds the sidecar",
 			arrange: func(h *restarterHarness) { h.services.statusesUntilGone = 1 }},
@@ -697,15 +699,18 @@ func TestAStoreBootFailureNeverBringsTheSidecarBack(t *testing.T) {
 		},
 		{
 			name:    "the store is wedged: alive, silent, no socket",
-			arrange: func(h *restarterHarness) { h.clock.fire(DefaultServiceWindows.Stall) },
+			arrange: func(h *restarterHarness) { h.clock.ElapseWhen(clocktest.WaitsOf(DefaultServiceWindows.Stall)) },
 			want:    "wedged",
 		},
 		{
 			name: "the store is past the upper bound",
-			// Fired once the store is kickstarted: the sidecar's stop, before
-			// it, is bounded by the same upper bound.
+			// It elapses once the store is kickstarted: the sidecar's stop,
+			// before it, is bounded by the same upper bound. The clock moves on
+			// by the whole bound, which is past the default stall budget too, so
+			// the budget is longer here and the upper bound alone has passed.
 			arrange: func(h *restarterHarness) {
-				h.services.onRestart = func() { h.clock.fire(DefaultServiceWindows.Max) }
+				h.r.Windows.Stall = 2 * h.r.Windows.Max
+				h.services.onRestart = func() { h.clock.ElapseWhen(clocktest.WaitsOf(h.r.Windows.Max)) }
 			},
 			want: "did not appear within the upper bound",
 		},
@@ -1401,13 +1406,6 @@ func TestAServiceStepPastItsDeadlineIsStillAnError(t *testing.T) {
 	}
 }
 
-// stoppedClock is a Clock whose poll interval never elapses, so a wait ends
-// only on its context.
-type stoppedClock struct{}
-
-func (stoppedClock) Now() time.Time                       { return instant }
-func (stoppedClock) After(time.Duration) <-chan time.Time { return nil }
-
 func TestAStoreSocketWaitItsCallerCancelsRecordsNoError(t *testing.T) {
 	// Arrange: a bootstrapped store that runs and has not bound its socket,
 	// awaited under a context its caller has cancelled.
@@ -1418,7 +1416,7 @@ func TestAStoreSocketWaitItsCallerCancelsRecordsNoError(t *testing.T) {
 		h.services.loaded[StoreLabel], h.services.pid[StoreLabel] = true, 10
 		h.services.mu.Unlock()
 	}
-	h.r.Clock = stoppedClock{}
+	h.r.Clock = clocktest.NewFake(t, instant)
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
 

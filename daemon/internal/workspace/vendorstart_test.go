@@ -103,8 +103,8 @@ func TestTheRetriesWaitOnTheBackoff(t *testing.T) {
 	_ = f.fleet.Start(context.Background(), ws.ID)
 
 	// Assert.
-	if len(f.retryWaits) != 2 || f.retryWaits[0] != 200*time.Millisecond || f.retryWaits[1] != 300*time.Millisecond {
-		t.Fatalf("waits = %v, want [200ms 300ms]", f.retryWaits)
+	if len(f.clock.Asked()) != 2 || f.clock.Asked()[0] != 200*time.Millisecond || f.clock.Asked()[1] != 300*time.Millisecond {
+		t.Fatalf("waits = %v, want [200ms 300ms]", f.clock.Asked())
 	}
 }
 
@@ -136,12 +136,9 @@ func TestTheRetryingFaultIsReplacedOnEachFailure(t *testing.T) {
 		vendorRefusal(retryableVendorStart(), "second"),
 	}
 	var standing []wsm.Fault
-	f.retryAfter = func(time.Duration) <-chan time.Time {
+	f.atEachWait(func() {
 		standing = append([]wsm.Fault(nil), f.db.dbFaults...)
-		fired := make(chan time.Time, 1)
-		fired <- f.now
-		return fired
-	}
+	})
 
 	// Act.
 	_ = f.fleet.Start(context.Background(), ws.ID)
@@ -169,13 +166,9 @@ func TestTheRunsAnchorIsItsFirstFailure(t *testing.T) {
 		vendorRefusal(retryableVendorStart(), "second"),
 	}
 	var standing []wsm.Fault
-	f.retryAfter = func(d time.Duration) <-chan time.Time {
+	f.atEachWait(func() {
 		standing = append([]wsm.Fault(nil), f.db.dbFaults...)
-		f.now = f.now.Add(d)
-		fired := make(chan time.Time, 1)
-		fired <- f.now
-		return fired
-	}
+	})
 
 	// Act.
 	_ = f.fleet.Start(context.Background(), ws.ID)
@@ -202,14 +195,11 @@ func TestASuccessResetsTheRunsAnchor(t *testing.T) {
 	if _, err := f.fleet.Resume(context.Background(), ws.ID, f.client); err != nil {
 		t.Fatalf("first Resume: %v", err)
 	}
-	secondRunAt := f.now
+	secondRunAt := f.clock.Now()
 	var standing []wsm.Fault
-	f.retryAfter = func(time.Duration) <-chan time.Time {
+	f.atEachWait(func() {
 		standing = append([]wsm.Fault(nil), f.db.dbFaults...)
-		fired := make(chan time.Time, 1)
-		fired <- f.now
-		return fired
-	}
+	})
 
 	// Act.
 	if _, err := f.fleet.Resume(context.Background(), ws.ID, f.client); err != nil {
@@ -234,8 +224,8 @@ func TestARejectedVendorStartIsNeverRetried(t *testing.T) {
 	err := f.fleet.Start(context.Background(), ws.ID)
 
 	// Assert.
-	if err == nil || len(f.client.requests) != 1 || len(f.retryWaits) != 0 {
-		t.Fatalf("Start = %v after %d calls and waits %v, want one refused call and no retry", err, len(f.client.requests), f.retryWaits)
+	if err == nil || len(f.client.requests) != 1 || len(f.clock.Asked()) != 0 {
+		t.Fatalf("Start = %v after %d calls and waits %v, want one refused call and no retry", err, len(f.client.requests), f.clock.Asked())
 	}
 }
 
@@ -356,8 +346,8 @@ func TestATransportErrorIsNotRetried(t *testing.T) {
 	_ = f.fleet.Start(context.Background(), ws.ID)
 
 	// Assert.
-	if len(f.client.requests) != 1 || len(f.retryWaits) != 0 {
-		t.Fatalf("calls = %d, waits = %v, want one call and no retry", len(f.client.requests), f.retryWaits)
+	if len(f.client.requests) != 1 || len(f.clock.Asked()) != 0 {
+		t.Fatalf("calls = %d, waits = %v, want one call and no retry", len(f.client.requests), f.clock.Asked())
 	}
 }
 
@@ -392,11 +382,11 @@ func TestAnExhaustedWindowStopsAtTenMinutes(t *testing.T) {
 
 	// Assert: the last attempt is the first one at or past the window.
 	var waited time.Duration
-	for _, d := range f.retryWaits {
+	for _, d := range f.clock.Asked() {
 		waited += d
 	}
-	if waited < DefaultVendorRetryWindow || waited-f.retryWaits[len(f.retryWaits)-1] >= DefaultVendorRetryWindow {
-		t.Fatalf("waited %s over %d waits, want the run to stop on the first attempt past %s", waited, len(f.retryWaits), DefaultVendorRetryWindow)
+	if waited < DefaultVendorRetryWindow || waited-f.clock.Asked()[len(f.clock.Asked())-1] >= DefaultVendorRetryWindow {
+		t.Fatalf("waited %s over %d waits, want the run to stop on the first attempt past %s", waited, len(f.clock.Asked()), DefaultVendorRetryWindow)
 	}
 }
 
@@ -408,14 +398,10 @@ func TestARestartCancelsTheRetryRun(t *testing.T) {
 	f := newFleetFixture(t)
 	ws := f.workspace("w1")
 	f.client.response = vendorRefusal(retryableVendorStart(), "silent")
-	waiting := make(chan struct{})
-	f.retryAfter = func(time.Duration) <-chan time.Time {
-		close(waiting)
-		return make(chan time.Time) // never fires: the cancel ends the wait
-	}
+	f.clock.ElapseWhen(nil) // the cancel ends the wait
 	result := make(chan error, 1)
 	go func() { result <- f.fleet.Start(context.Background(), ws.ID) }()
-	<-waiting
+	f.clock.NextAsked()
 
 	// Act.
 	cancelled := f.fleet.CancelVendorStart(context.Background(), ws.ID)
@@ -566,12 +552,9 @@ func TestAnOfflineAttemptFilesNoVendorFault(t *testing.T) {
 		vendorRefusal(offlineVendorStart(), "offline"),
 	}
 	var standing []wsm.Fault
-	f.retryAfter = func(time.Duration) <-chan time.Time {
+	f.atEachWait(func() {
 		standing = append([]wsm.Fault(nil), f.db.dbFaults...)
-		fired := make(chan time.Time, 1)
-		fired <- f.now
-		return fired
-	}
+	})
 
 	// Act.
 	_ = f.fleet.Start(context.Background(), ws.ID)
@@ -591,12 +574,9 @@ func TestAnOfflineAttemptClosesTheStandingVendorRetry(t *testing.T) {
 		vendorRefusal(offlineVendorStart(), "offline"),
 	}
 	var standing [][]wsm.Fault
-	f.retryAfter = func(time.Duration) <-chan time.Time {
+	f.atEachWait(func() {
 		standing = append(standing, append([]wsm.Fault(nil), f.db.dbFaults...))
-		fired := make(chan time.Time, 1)
-		fired <- f.now
-		return fired
-	}
+	})
 
 	// Act.
 	_ = f.fleet.Start(context.Background(), ws.ID)
@@ -619,12 +599,9 @@ func TestOfflineAttemptsAreNotTheVendorsAttempts(t *testing.T) {
 		vendorRefusal(retryableVendorStart(), "silent"),
 	}
 	var standing []wsm.Fault
-	f.retryAfter = func(time.Duration) <-chan time.Time {
+	f.atEachWait(func() {
 		standing = append([]wsm.Fault(nil), f.db.dbFaults...)
-		fired := make(chan time.Time, 1)
-		fired <- f.now
-		return fired
-	}
+	})
 
 	// Act.
 	_ = f.fleet.Start(context.Background(), ws.ID)
@@ -671,8 +648,8 @@ func TestOfflineAttemptsBackOff(t *testing.T) {
 	_ = f.fleet.Start(context.Background(), ws.ID)
 
 	// Assert.
-	if len(f.retryWaits) != 2 || f.retryWaits[0] != 200*time.Millisecond || f.retryWaits[1] != 300*time.Millisecond {
-		t.Fatalf("waits = %v, want [200ms 300ms]", f.retryWaits)
+	if len(f.clock.Asked()) != 2 || f.clock.Asked()[0] != 200*time.Millisecond || f.clock.Asked()[1] != 300*time.Millisecond {
+		t.Fatalf("waits = %v, want [200ms 300ms]", f.clock.Asked())
 	}
 }
 
@@ -685,12 +662,9 @@ func TestARetryableVendorStartNamingNoCauseIsTheVendorsAndRecordedAtError(t *tes
 			Retry: &shimv1.StartSessionVendorStartFailed_Retryable{Retryable: &shimv1.StartSessionVendorStartRetryable{}}}, "no cause"),
 	}
 	var standing []wsm.Fault
-	f.retryAfter = func(time.Duration) <-chan time.Time {
+	f.atEachWait(func() {
 		standing = append([]wsm.Fault(nil), f.db.dbFaults...)
-		fired := make(chan time.Time, 1)
-		fired <- f.now
-		return fired
-	}
+	})
 
 	// Act.
 	_ = f.fleet.Start(context.Background(), ws.ID)
@@ -714,7 +688,7 @@ func TestAReconnectRetriesAnOfflineVendorStartAtOnce(t *testing.T) {
 	f := newFleetFixture(t)
 	ws := f.workspace("w1")
 	f.client.responses = []*shimv1.StartSessionResponse{vendorRefusal(offlineVendorStart(), "offline")}
-	f.retryAfter = func(time.Duration) <-chan time.Time { return make(chan time.Time) }
+	f.clock.ElapseWhen(nil)
 	f.networkChanged = make(chan struct{})
 	close(f.networkChanged)
 
@@ -745,8 +719,8 @@ func TestAConfirmedOutageRetriesTheVendorStartAtItsRestoration(t *testing.T) {
 	err := f.fleet.Start(context.Background(), ws.ID)
 
 	// Assert.
-	if err != nil || len(f.client.requests) != 2 || len(f.retryWaits) != 0 {
-		t.Fatalf("Start = %v after %d calls and waits %v, want the session up on the second with no timer", err, len(f.client.requests), f.retryWaits)
+	if err != nil || len(f.client.requests) != 2 || len(f.clock.Asked()) != 0 {
+		t.Fatalf("Start = %v after %d calls and waits %v, want the session up on the second with no timer", err, len(f.client.requests), f.clock.Asked())
 	}
 	if _, ok := dlog.FindRecord(f.log.logger.Records(), dlog.RecordQuery{Level: "info", Operation: opBringUp,
 		Message: "the network was restored; the vendor start is retried now"}); !ok {
@@ -854,8 +828,8 @@ func TestAReconnectLeavesTheVendorsOwnBackoffAlone(t *testing.T) {
 			t.Fatalf("the vendor's own failure was retried at a reconnect: %+v", r)
 		}
 	}
-	if len(f.retryWaits) != 1 {
-		t.Fatalf("waits = %v, want the one backoff", f.retryWaits)
+	if len(f.clock.Asked()) != 1 {
+		t.Fatalf("waits = %v, want the one backoff", f.clock.Asked())
 	}
 }
 

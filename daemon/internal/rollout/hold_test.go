@@ -102,7 +102,7 @@ func TestARolloutWaitsForAHeldSlotAndThenRuns(t *testing.T) {
 			release, _ := h.c.HoldRollouts()
 			ended := make(chan error, 1)
 			go func() { ended <- tt.ask(h) }()
-			h.clock.awaitArmed(t, HoldBound)
+			h.clock.AwaitArmed(HoldBound)
 			_, during := h.c.RollingOut()
 
 			// Act
@@ -133,7 +133,7 @@ func TestAWaitForAHeldSlotEnds(t *testing.T) {
 		{name: "with the daemon, whose end gives the slot back", want: context.Canceled, wantLevel: dlog.LevelInfo, wantMessage: "the daemon ended while a rollout waited for the slot; the rollout is refused",
 			end: func(_ *harness, endLife, release func()) { endLife(); release() }},
 		{name: "at its bound", want: ErrRolloutsHeld, wantLevel: dlog.LevelError, wantMessage: "the rollout slot was not given back in time; the rollout is refused",
-			end: func(h *harness, _, _ func()) { h.clock.Fire(HoldBound) }},
+			end: func(h *harness, _, _ func()) { h.clock.Advance(HoldBound) }},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -147,7 +147,7 @@ func TestAWaitForAHeldSlotEnds(t *testing.T) {
 				_, err := h.c.HandOver(context.Background(), unforcedAsk)
 				ended <- err
 			}()
-			h.clock.awaitArmed(t, HoldBound)
+			h.clock.AwaitArmed(HoldBound)
 
 			// Act
 			tt.end(h, endLife, release)

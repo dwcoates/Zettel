@@ -126,7 +126,7 @@ func TestARefusedParkIsAskedAgainWhenTheKeepaliveSettles(t *testing.T) {
 			h.keeper.apply(context.Background(), edge{ws: theWorkspace, kind: edgeKeepaliveFailed, failed: &conversationv1.SessionKeepaliveFailed{}})
 		}},
 		{name: "unanswered past its bound", settle: func(h *harness) {
-			h.clock.Set(now.Add(AnswerBound))
+			h.clock.AdvanceTo(now.Add(AnswerBound))
 			h.keeper.answersDue(context.Background())
 		}},
 		{name: "its shim departed", settle: func(h *harness) {
@@ -287,7 +287,7 @@ func TestAnAnswerDueForASessionServedElsewhereIsNoWarning(t *testing.T) {
 	// Arrange
 	h := awaiting(t)
 	h.serving = false
-	h.clock.Set(now.Add(AnswerBound))
+	h.clock.AdvanceTo(now.Add(AnswerBound))
 
 	// Act
 	h.keeper.answersDue(context.Background())

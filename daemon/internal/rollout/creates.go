@@ -27,7 +27,7 @@ func (c *controller) closeCreates(ctx context.Context, successor string, fields 
 		return nil
 	}
 	c.log.Info(opHandover, "closed the create gate; waiting for the creates in flight to finish before listing what this daemon serves", fields)
-	err := c.deps.Creates.AwaitIdle(ctx, c.deps.HoldoutWarnEvery, c.deps.Clock.After, func(warnings, inFlight int) {
+	err := c.deps.Creates.AwaitIdle(ctx, c.deps.HoldoutWarnEvery, c.deps.Clock, func(warnings, inFlight int) {
 		c.log.Warn(opHandover, "still waiting for creates in flight to finish before listing what this daemon serves", dlog.Merge(fields, dlog.Context{
 			"creates_in_flight": inFlight,
 			"warnings":          warnings,

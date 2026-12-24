@@ -159,12 +159,12 @@ func TestServerWatchStandingSendsTheCurrentStandingThenEveryChange(t *testing.T)
 // receiver is handed on heard.
 func newClient(t *testing.T, socket string, log dlog.Logger, heard chan<- *persistentwifiv1.PersistentWifiState) *Client {
 	t.Helper()
-	return newClientWith(t, socket, log, heard, clocktest.New(time.Unix(0, 0)))
+	return newClientWith(t, socket, log, heard, clocktest.NewFake(t, time.Unix(0, 0)))
 }
 
-// newClientWith is newClient on the given scripted clock, which times the
+// newClientWith is newClient on the given fake clock, which times the
 // first-standing bound.
-func newClientWith(t *testing.T, socket string, log dlog.Logger, heard chan<- *persistentwifiv1.PersistentWifiState, clk *clocktest.Scripted) *Client {
+func newClientWith(t *testing.T, socket string, log dlog.Logger, heard chan<- *persistentwifiv1.PersistentWifiState, clk *clocktest.Fake) *Client {
 	t.Helper()
 	rpc, closeIdle := Dial(socket)
 	c, err := New(Deps{RPC: rpc, CloseIdle: closeIdle, Log: log, Clock: clk, OnStanding: func(s *persistentwifiv1.PersistentWifiState) { heard <- s }})
@@ -206,7 +206,7 @@ func TestServerShutdownEndsAStandingWatchInFlight(t *testing.T) {
 
 func TestNewRefusesIncompleteDeps(t *testing.T) {
 	full := func() Deps {
-		return Deps{RPC: persistentwifiv1connect.NewPersistentWifiClient(http.DefaultClient, "http://x"), CloseIdle: func() {}, Log: dlog.NewTestLogger(), Clock: clocktest.New(time.Unix(0, 0)), OnStanding: func(*persistentwifiv1.PersistentWifiState) {}}
+		return Deps{RPC: persistentwifiv1connect.NewPersistentWifiClient(http.DefaultClient, "http://x"), CloseIdle: func() {}, Log: dlog.NewTestLogger(), Clock: clocktest.NewFake(t, time.Unix(0, 0)), OnStanding: func(*persistentwifiv1.PersistentWifiState) {}}
 	}
 	tests := []struct {
 		name   string
@@ -435,7 +435,7 @@ func TestClientRecordsAConnectionThatServesNothingWithinTheBoundAndKeepsWaiting(
 	// Arrange: a service that accepts but serves no standing (its topic is empty).
 	socket, _, _ := served(t, &fakeController{}, dlog.NewTestLogger())
 	log := dlog.NewTestLogger()
-	clk := clocktest.New(time.Unix(0, 0))
+	clk := clocktest.NewFake(t, time.Unix(0, 0))
 	heard := make(chan *persistentwifiv1.PersistentWifiState, 8)
 	c := newClientWith(t, socket, log, heard, clk)
 	ctx, cancel := context.WithCancel(context.Background())
@@ -443,10 +443,10 @@ func TestClientRecordsAConnectionThatServesNothingWithinTheBoundAndKeepsWaiting(
 	go func() { runErr <- c.Run(ctx) }()
 
 	// Act: the bound passes with no standing served, then the daemon stands down.
-	if got := <-clk.Asked; got != DefaultFirstStandingBound {
+	if got := clk.NextAsked(); got != DefaultFirstStandingBound {
 		t.Fatalf("the first-standing bound asked for %v, want %v", got, DefaultFirstStandingBound)
 	}
-	clk.Fire <- time.Unix(0, 0)
+	clk.Advance(DefaultFirstStandingBound)
 	if _, err := log.Await(ctx, dlog.RecordQuery{Level: dlog.LevelError, Operation: opClientWatch}); err != nil {
 		t.Fatalf("the bound was never recorded: %v", err)
 	}
@@ -497,7 +497,7 @@ func TestClientRunOutlivesAShortageAtItsDial(t *testing.T) {
 	controller.topic.Publish(standing(true))
 	socket, _, _ := served(t, controller, dlog.NewTestLogger())
 	httpClient, closeIdle := h2cclienttest.RefusedDials(socket, 1, syscall.ENFILE)
-	clk, log := clocktest.New(time.Unix(0, 0)), dlog.NewTestLogger()
+	clk, log := clocktest.NewFake(t, time.Unix(0, 0)), dlog.NewTestLogger()
 	heard := make(chan *persistentwifiv1.PersistentWifiState, 8)
 	c, err := New(Deps{
 		RPC: persistentwifiv1connect.NewPersistentWifiClient(httpClient, "http://persistent-wifi.uds"), CloseIdle: closeIdle,
@@ -512,9 +512,8 @@ func TestClientRunOutlivesAShortageAtItsDial(t *testing.T) {
 	go func() { done <- c.Run(ctx) }()
 
 	// Act: the first-standing bound may be asked for before the shortage's wait.
-	for <-clk.Asked != hostshortage.Backoff(1) {
-	}
-	clk.Fire <- time.Time{}
+	clk.AwaitAsked(hostshortage.Backoff(1))
+	clk.Advance(hostshortage.Backoff(1))
 	got := <-heard
 	cancel()
 

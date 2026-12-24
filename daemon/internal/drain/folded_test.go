@@ -12,39 +12,10 @@ import (
 	"zettel/daemon/internal/wsm"
 )
 
-// waitsClock is a Clock whose every After gets its OWN channel, so a test
-// ends one wait of several and knows which.
-type waitsClock struct {
-	mu    sync.Mutex
-	waits []chan time.Time
-	asked chan time.Duration
-}
-
-func newWaitsClock() *waitsClock { return &waitsClock{asked: make(chan time.Duration, 16)} }
-
-func (c *waitsClock) Now() time.Time { return instant }
-
-func (c *waitsClock) After(d time.Duration) <-chan time.Time {
-	ch := make(chan time.Time, 1)
-	c.mu.Lock()
-	c.waits = append(c.waits, ch)
-	c.mu.Unlock()
-	c.asked <- d
-	return ch
-}
-
-// end ends wait N (0-based, in the order they were asked).
-func (c *waitsClock) end(n int) {
-	c.mu.Lock()
-	defer c.mu.Unlock()
-	c.waits[n] <- instant
-}
-
 // foldedHarness is a harness whose detached work runs on goroutines a test
-// joins (settle), over a waitsClock.
+// joins (settle).
 type foldedHarness struct {
 	*harness
-	waits    *waitsClock
 	detached sync.WaitGroup
 	ctx      context.Context
 	cancel   context.CancelFunc
@@ -56,10 +27,9 @@ type foldedHarness struct {
 
 func newFoldedHarness(t *testing.T, adjust ...func(*Deps)) *foldedHarness {
 	t.Helper()
-	f := &foldedHarness{waits: newWaitsClock()}
+	f := &foldedHarness{}
 	f.ctx, f.cancel = context.WithCancel(context.Background())
 	f.harness = newHarness(t, func(d *Deps) {
-		d.Clock = f.waits
 		d.Detach = func(_ ids.WorkspaceID, run func(context.Context)) {
 			done := make(chan struct{})
 			f.mu.Lock()
@@ -87,19 +57,21 @@ func newFoldedHarness(t *testing.T, adjust ...func(*Deps)) *foldedHarness {
 // answers its length.
 func (f *foldedHarness) awaitWait(t *testing.T) time.Duration {
 	t.Helper()
-	select {
-	case d := <-f.waits.asked:
-		return d
-	case <-time.After(5 * time.Second):
-		t.Fatal("no wait was asked for")
-		return 0
-	}
+	return f.clock.NextAsked()
 }
 
-// settle ends wait N and joins every detached run it starts.
-func (f *foldedHarness) settle(n int) {
-	f.waits.end(n)
+// settle moves the clock on by D and joins every detached run.
+func (f *foldedHarness) settle(d time.Duration) {
+	f.clock.Advance(d)
 	f.detached.Wait()
+}
+
+// joinRun waits for detached run N (0-based, in the order they started) to end.
+func (f *foldedHarness) joinRun(n int) {
+	f.mu.Lock()
+	run := f.runs[n]
+	f.mu.Unlock()
+	<-run
 }
 
 func TestAFoldedWorkspaceWaitsTheFoldsDelay(t *testing.T) {
@@ -149,7 +121,7 @@ func TestAFoldedWorkspaceIsStoodDownOnceTheDelayIsOver(t *testing.T) {
 	f.awaitWait(t)
 
 	// Act
-	f.settle(0)
+	f.settle(FoldStandDownDelay)
 
 	// Assert
 	killed := f.stand.Killed()
@@ -172,7 +144,7 @@ func TestAFoldsStandDownHibernatesTheSessionBeforeKillingIt(t *testing.T) {
 	// Act.
 	f.c.StandDownFolded(ws)
 	f.awaitWait(t)
-	f.settle(0)
+	f.settle(FoldStandDownDelay)
 
 	// Assert: the directive reached a session nothing had stopped, and the
 	// graceful stand-down followed it.
@@ -191,15 +163,13 @@ func TestASupersededWaitStandsNothingDown(t *testing.T) {
 	ws := f.collapsed(t)
 	f.c.StandDownFolded(ws)
 	f.awaitWait(t)
+	f.clock.Advance(time.Minute)
 	f.c.StandDownFolded(ws)
 	f.awaitWait(t)
 
 	// Act: the first fold's wait ends, and its run returns.
-	f.waits.end(0)
-	f.mu.Lock()
-	first := f.runs[0]
-	f.mu.Unlock()
-	<-first
+	f.clock.Advance(FoldStandDownDelay - time.Minute)
+	f.joinRun(0)
 
 	// Assert
 	if killed := f.stand.Killed(); len(killed) != 0 {
@@ -211,17 +181,20 @@ func TestASupersededWaitStandsNothingDown(t *testing.T) {
 }
 
 func TestTheLatestWaitStandsTheSessionDown(t *testing.T) {
-	// Arrange: folded, then folded again.
+	// Arrange: folded, then folded again, the second wait the shorter one, so it
+	// ends first.
 	f := newFoldedHarness(t)
 	ws := f.collapsed(t)
 	f.c.StandDownFolded(ws)
 	f.awaitWait(t)
+	f.c.deps.FoldDelay = time.Minute
 	f.c.StandDownFolded(ws)
 	f.awaitWait(t)
 
 	// Act: the latest fold's wait ends, then the superseded one's.
-	f.waits.end(1)
-	f.settle(0)
+	f.clock.Advance(time.Minute)
+	f.joinRun(1)
+	f.settle(FoldStandDownDelay - time.Minute)
 
 	// Assert
 	if killed := f.stand.Killed(); len(killed) != 1 || killed[0].WS != ws {
@@ -244,7 +217,7 @@ func TestASectionExpandedDuringTheDelayKeepsItsSession(t *testing.T) {
 	}
 
 	// Act
-	f.settle(0)
+	f.settle(FoldStandDownDelay)
 
 	// Assert
 	if killed := f.stand.Killed(); len(killed) != 0 {
@@ -345,7 +318,7 @@ func TestResumeFoldedWaitsTheDelayForEveryRunningSessionAFoldWithholds(t *testin
 	// Act
 	f.c.ResumeFolded(context.Background())
 	waited := f.awaitWait(t)
-	f.settle(0)
+	f.settle(FoldStandDownDelay)
 
 	// Assert
 	if waited != FoldStandDownDelay {
@@ -406,10 +379,8 @@ func TestResumeFoldedResumesNothingForASessionAFoldDoesNotWithhold(t *testing.T)
 			f.c.ResumeFolded(context.Background())
 
 			// Assert
-			select {
-			case d := <-f.waits.asked:
-				t.Fatalf("a %v wait was asked for, want none", d)
-			default:
+			if asked := f.clock.Asked(); len(asked) != 0 {
+				t.Fatalf("waits of %v were asked for, want none", asked)
 			}
 			rec, ok := dlog.FindRecord(f.log.Records(), dlog.RecordQuery{Level: "info", Operation: opFolded, Message: "resumed the folds' stand-downs for the running sessions they withhold"})
 			if !ok {
@@ -493,10 +464,8 @@ func TestResumeFoldedRecordsAFailedReadAndResumesNothing(t *testing.T) {
 			f.c.ResumeFolded(context.Background())
 
 			// Assert
-			select {
-			case d := <-f.waits.asked:
-				t.Fatalf("a %v wait was asked for, want none", d)
-			default:
+			if asked := f.clock.Asked(); len(asked) != 0 {
+				t.Fatalf("waits of %v were asked for, want none", asked)
 			}
 			rec, ok := dlog.FindRecord(f.log.Records(), dlog.RecordQuery{Level: "error", Operation: opFolded, Message: tc.message})
 			if !ok {

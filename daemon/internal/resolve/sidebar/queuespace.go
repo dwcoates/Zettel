@@ -263,7 +263,7 @@ func (r *resolver) queueRowOf(rec wsm.Workspace, s *wsState, session *wsm.Sessio
 		}
 		sessionArm = held.Session
 	} else if read.drawn.hasBeneath {
-		sessionArm = statusArm(s, rec, session, read.drawn.beneath, read.beneathNames, r.now(), log)
+		sessionArm = statusArm(s, rec, session, read.drawn.beneath, read.beneathNames, r.clock.Now(), log)
 	}
 	out := proto.Clone(row).(*frontendv1.RosterRowQueue)
 	out.GetActive().Session = &frontendv1.RosterRowQueueSessionStatus{Arm: sessionArm}
@@ -314,7 +314,7 @@ func (r *resolver) queueSpace(log dlog.Logger) queueSpace {
 	lastMerge := map[ids.RepoID]time.Time{}
 	lastMergeWorkspace := map[ids.RepoID]ids.WorkspaceID{}
 	mergesToday := map[ids.RepoID]uint32{}
-	now := r.now()
+	now := r.clock.Now()
 	dayStart := time.Date(now.Year(), now.Month(), now.Day(), 0, 0, 0, 0, now.Location())
 	landedInBatch := r.landedInBatch()
 	for _, ws := range r.state.reg.Workspaces {

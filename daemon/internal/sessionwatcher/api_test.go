@@ -3,7 +3,9 @@ package sessionwatcher
 import (
 	"reflect"
 	"testing"
+
 	"zettel/daemon/internal/sessionwatcher/watchtest"
+	"zettel/logging/clock/clocktest"
 
 	conversationv1 "zettel/proto/conversation/v1"
 )
@@ -72,7 +74,7 @@ func TestStartAcceptsAnUnsetSessionStartedAsAPureAttach(t *testing.T) {
 		Commands:      &commandSink{rec: rec},
 		CacheLapse:    &cacheLapseSink{rec: rec},
 		RemoteControl: &remoteControlSink{rec: rec},
-		Clock:         newManualClock(),
+		Clock:         clocktest.NewFake(t, clockEpoch),
 	}
 
 	// Act.
@@ -132,7 +134,7 @@ func TestStartRefusesAnIncompleteFleet(t *testing.T) {
 				Commands:      &commandSink{rec: rec},
 				CacheLapse:    &cacheLapseSink{rec: rec},
 				RemoteControl: &remoteControlSink{rec: rec},
-				Clock:         newManualClock(),
+				Clock:         clocktest.NewFake(t, clockEpoch),
 			}
 			tt.mutate(&session, &sinks)
 

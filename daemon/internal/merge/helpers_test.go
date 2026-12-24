@@ -17,6 +17,7 @@ import (
 	"time"
 	"zettel/testrun/gatesuites"
 
+	"zettel/logging/clock/clocktest"
 	conversationv1 "zettel/proto/conversation/v1"
 	frontendv1 "zettel/proto/frontend/v1"
 	repoconfigv1 "zettel/proto/repoconfig/v1"
@@ -4896,9 +4897,10 @@ type harness struct {
 	handover fakeHandoverCheck
 	// meter keeps every metric the orchestrator recorded.
 	meter *fakeMeter
-	// timers are the timers the orchestrator armed, fired only by a test.
-	timers *fakeTimers
-	t      *testing.T
+	// scheduler is the orchestrator's: a re-offer it armed runs once a test
+	// advances it.
+	scheduler *clocktest.Fake
+	t         *testing.T
 
 	// asks are the workspace sessions' open asks, as the watcher reports them.
 	asks *Asks
@@ -5521,8 +5523,8 @@ func newHarness(t *testing.T) *harness {
 		t.Fatalf("building the orchestrator: %v", err)
 	}
 	h.o = o
-	h.timers = &fakeTimers{}
-	o.afterFunc = h.timers.afterFunc
+	h.scheduler = clocktest.NewFake(t, time.Unix(0, 0))
+	o.scheduler = h.scheduler
 	// NOTHING THE TEST OR ITS ORCHESTRATOR STARTED OUTLIVES IT: this ends
 	// every merge admitAsync still runs, then waits, bounded, for it and for
 	// every goroutine the orchestrator counted. Cleanups run last registered
@@ -7117,49 +7119,6 @@ func (h *harness) parksAsked() []parkAsk {
 	parks := h.parks
 	h.parks = nil
 	return parks
-}
-
-// fakeTimers stands in for time.AfterFunc: it records every timer armed, and
-// a test fires one by hand.
-type fakeTimers struct {
-	mu    sync.Mutex
-	armed []*fakeTimer
-}
-
-// fakeTimer is one armed timer: its wait, what it calls, and whether it was
-// stopped.
-type fakeTimer struct {
-	wait    time.Duration
-	f       func()
-	stopped bool
-}
-
-func (ft *fakeTimers) afterFunc(d time.Duration, f func()) func() bool {
-	ft.mu.Lock()
-	defer ft.mu.Unlock()
-	timer := &fakeTimer{wait: d, f: f}
-	ft.armed = append(ft.armed, timer)
-	return func() bool {
-		ft.mu.Lock()
-		defer ft.mu.Unlock()
-		was := !timer.stopped
-		timer.stopped = true
-		return was
-	}
-}
-
-// all answers every timer armed, in arming order.
-func (ft *fakeTimers) all() []*fakeTimer {
-	ft.mu.Lock()
-	defer ft.mu.Unlock()
-	return slices.Clone(ft.armed)
-}
-
-// isStopped reports whether TIMER was stopped.
-func (ft *fakeTimers) isStopped(timer *fakeTimer) bool {
-	ft.mu.Lock()
-	defer ft.mu.Unlock()
-	return timer.stopped
 }
 
 // fakeHandBacks records every merge outcome handed back to its workspace.

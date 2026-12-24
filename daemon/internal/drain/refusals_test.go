@@ -51,7 +51,7 @@ func TestTheNextWindowsRecordCarriesTheExactSuppressedCount(t *testing.T) {
 	h.c.NoteRefusal(ws)
 
 	// Act
-	h.clock.Set(instant.Add(2 * time.Minute))
+	h.clock.AdvanceTo(instant.Add(2 * time.Minute))
 	h.c.NoteRefusal(ws)
 
 	// Assert
@@ -72,7 +72,7 @@ func TestTheRecordCarriesTheRunningTotalAcrossWindows(t *testing.T) {
 	h.c.NoteRefusal(ws)
 
 	// Act
-	h.clock.Set(instant.Add(2 * time.Minute))
+	h.clock.AdvanceTo(instant.Add(2 * time.Minute))
 	h.c.NoteRefusal(ws)
 
 	// Assert

@@ -274,7 +274,7 @@ func atomWith(updated time.Time, ids ...string) string {
 // world is one digester under test with every fake it was built from.
 type world struct {
 	t       *testing.T
-	clock   *clocktest.Scripted
+	clock   *clocktest.Fake
 	store   *fakeStore
 	fetcher *fakeFetcher
 	runner  *fakeRunner
@@ -287,7 +287,7 @@ type world struct {
 func newWorld(t *testing.T) *world {
 	t.Helper()
 	return &world{
-		t: t, clock: clocktest.New(now), store: newFakeStore(), fetcher: newFakeFetcher(),
+		t: t, clock: clocktest.NewFake(t, now), store: newFakeStore(), fetcher: newFakeFetcher(),
 		runner: &fakeRunner{}, log: dlog.NewTestLogger(),
 		lock: filepath.Join(t.TempDir(), "news-digest.lock"), sources: []Source{feedSource, pageSource},
 	}

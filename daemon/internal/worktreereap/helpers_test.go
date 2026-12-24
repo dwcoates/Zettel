@@ -287,7 +287,7 @@ type world struct {
 	t        *testing.T
 	git      *fakeGit
 	registry *fakeRegistry
-	clock    *clocktest.Scripted
+	clock    *clocktest.Fake
 	log      *dlog.TestLogger
 	live     []ids.WorkspaceID
 	// liveErr fails the live-session read.
@@ -306,7 +306,7 @@ func newWorld(t *testing.T) *world {
 		t:        t,
 		git:      newFakeGit(),
 		registry: &fakeRegistry{},
-		clock:    clocktest.New(now),
+		clock:    clocktest.NewFake(t, now),
 		log:      dlog.NewTestLogger(),
 		lockPath: filepath.Join(root, "locks", "worktree-reap.lock"),
 		root:     root,

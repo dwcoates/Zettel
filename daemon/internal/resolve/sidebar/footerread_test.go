@@ -95,7 +95,7 @@ func TestAFooterPublicationRendersOnlyWhenItMovesWhatTheRosterDraws(t *testing.T
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			// Arrange
-			r, foot := scriptedRoster(t, clocktest.NewManual(epoch), registry(workspace(string(theWS), "one"), workspace("w2", "two")))
+			r, foot := scriptedRoster(t, clocktest.NewFake(t, epoch), registry(workspace(string(theWS), "one"), workspace("w2", "two")))
 			foot.state(theWS, tt.before)
 			r.FooterStatusChanged(theWS)
 			r.Settle()
@@ -134,7 +134,7 @@ func TestAFooterPublicationWithNoRowToMove(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			// Arrange
 			foot, surfaces := newScriptedFooter(), dlog.NewTestSurfaces()
-			r, err := sidebar.New(testColors(), surfaces, foot, sidebar.WithClock(func() time.Time { return epoch }))
+			r, err := sidebar.New(testColors(), surfaces, foot, sidebar.WithClock(clocktest.NewFake(t, epoch)))
 			if err != nil {
 				t.Fatalf("sidebar.New: %v", err)
 			}
@@ -222,7 +222,7 @@ func TestAFactThatMovesNothingRendersOnceTheClockMovedSomething(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			// Arrange
-			clock := clocktest.NewManual(epoch)
+			clock := clocktest.NewFake(t, epoch)
 			r, _ := scriptedRoster(t, clock, tt.reg)
 			tt.arrange(r)
 			clock.Advance(tt.due.Sub(epoch) - time.Nanosecond)
@@ -268,7 +268,7 @@ func TestADaemonScopedFootersMoveIsDrawnOnEveryRowItMoved(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			// Arrange
-			r, foot := scriptedRoster(t, clocktest.NewManual(epoch), registry(workspace(string(theWS), "one"), workspace("w2", "two"), workspace("w3", "three")))
+			r, foot := scriptedRoster(t, clocktest.NewFake(t, epoch), registry(workspace(string(theWS), "one"), workspace("w2", "two"), workspace("w3", "three")))
 			for _, ws := range tt.moved {
 				foot.state(ws, footerReading{status: readingStatus()})
 			}
@@ -314,7 +314,7 @@ func TestADaemonFaultReachesAWorkspaceTheFooterHasPublishedNothingFor(t *testing
 // though it draws none of it.
 func TestARowHeldOnTheIncumbentsArmTakesItsFootersMoveOnce(t *testing.T) {
 	// Arrange
-	r, foot := scriptedRoster(t, clocktest.NewManual(epoch), registry(workspace(string(theWS), "one")))
+	r, foot := scriptedRoster(t, clocktest.NewFake(t, epoch), registry(workspace(string(theWS), "one")))
 	r.SetIncumbentArms(map[ids.WorkspaceID]ladder.RowArms{theWS: {Status: "thinking"}})
 	foot.state(theWS, footerReading{status: testingStatus()})
 	r.FooterStatusChanged(theWS)
@@ -349,7 +349,7 @@ func TestAnInteractionLeavesARenderOwedOnlyWhenSomethingCountsFromIt(t *testing.
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			// Arrange
-			r, _ := scriptedRoster(t, clocktest.NewManual(epoch), registry(workspace("w-a", "a"), workspace("w-b", "b"), thread("t-1", "why", nil)))
+			r, _ := scriptedRoster(t, clocktest.NewFake(t, epoch), registry(workspace("w-a", "a"), workspace("w-b", "b"), thread("t-1", "why", nil)))
 			r.SetSelected(tt.selected)
 			r.SetInteracted(tt.interacts, epoch.Add(time.Minute))
 			r.SetInteracted(tt.interacts, epoch.Add(2*time.Minute))

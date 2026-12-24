@@ -293,10 +293,11 @@ type FleetDeps struct {
 	// DefaultSummarizeBound, which is where the sizing is stated; it is a
 	// field for the same reason StartBound is.
 	SummarizeBound time.Duration
-	// Clock drives the wait for a PREDECESSOR'S STARTING SHIM to announce
-	// itself on its socket. Nil means startingshim.SystemClock; it is a field
-	// so a test of that wait drives time rather than sleeping through it.
-	Clock startingshim.Clock
+	// Clock drives the fleet's two waits: for a PREDECESSOR'S STARTING SHIM to
+	// announce itself on its socket, and the vendor-start run's between its
+	// attempts. Nil means clock.System; it is a field so a test drives both
+	// rather than sleeping through them.
+	Clock clock.Clock
 	// ShimAlive reports whether a recorded spawn's process still runs. Nil
 	// means startingshim.Alive, which compares the pid's kernel start stamp.
 	ShimAlive func(recorded ids.ProcessIdentity) (bool, error)
@@ -316,10 +317,6 @@ type FleetDeps struct {
 	// selects on it next to its wait, so a reconnect retries it at once.
 	// Required.
 	NetworkChanged func() <-chan struct{}
-	// RetryAfter is the vendor-start run's wait between attempts: it answers
-	// a channel that fires once d has passed. Nil means the wall clock's After; it is a
-	// field so the backoff is driven by a test rather than slept through.
-	RetryAfter func(d time.Duration) <-chan time.Time
 	// VendorRetryWindow is how long a run of retryable vendor-start failures
 	// is retried, from its first failure. Zero means DefaultVendorRetryWindow
 	// (owner ruling); it is a field so the exhaustion is exercised without
@@ -444,8 +441,8 @@ type Fleet struct {
 	// networkBound bounds one shim's answer to a network change; see
 	// networkChangedBound.
 	networkBound time.Duration
-	// after is the vendor-start run's wait; see FleetDeps.RetryAfter.
-	after func(time.Duration) <-chan time.Time
+	// clock is the vendor-start run's wait; see FleetDeps.Clock.
+	clock clock.Clock
 	// vendorWindow is the vendor-start run's window; see
 	// FleetDeps.VendorRetryWindow.
 	vendorWindow time.Duration
@@ -733,9 +730,8 @@ func NewFleet(deps FleetDeps) (*Fleet, error) {
 	if summarizeBound <= 0 {
 		summarizeBound = DefaultSummarizeBound
 	}
-	after := deps.RetryAfter
-	if after == nil {
-		after = clock.System{}.After
+	if deps.Clock == nil {
+		deps.Clock = clock.System{}
 	}
 	vendorWindow := deps.VendorRetryWindow
 	if vendorWindow <= 0 {
@@ -744,7 +740,7 @@ func NewFleet(deps FleetDeps) (*Fleet, error) {
 	detachedCtx, endDetached := context.WithCancel(context.Background())
 	return &Fleet{
 		networkBound: networkChangedBound,
-		after:        after,
+		clock:        deps.Clock,
 		vendorWindow: vendorWindow,
 		vendorRuns:   map[ids.WorkspaceID]*vendorRun{},
 		detachedCtx:  detachedCtx,

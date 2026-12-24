@@ -10,6 +10,7 @@ import (
 
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/semver"
+	"zettel/logging/clock/clocktest"
 )
 
 // fullRequest is a request carrying every value a merge is asked for with,
@@ -208,18 +209,17 @@ func TestBothQueueReadersDecodeARequestThroughTheOneScan(t *testing.T) {
 func TestOffQueueMergesListsOldestDepartureFirst(t *testing.T) {
 	// Arrange
 	s, _ := testStore(t)
-	clock := &slotClock{at: instant}
-	s.now = clock.now
+	clock := clocktest.NewFake(t, instant)
+	s.now = clock.Now
 	first := testWorkspace(t, s)
 	second := testWorkspace(t, s)
 	repo := RepoKey(t.TempDir())
 	queuedWith(t, s, repo, second.ID, fullRequest)
 	queuedWith(t, s, repo, first.ID, fullRequest)
-	clock.at = instant
 	if err := s.RemoveMergeQueueEntry(context.Background(), repo, first.ID, "evicted"); err != nil {
 		t.Fatalf("RemoveMergeQueueEntry: %v", err)
 	}
-	clock.at = instant.Add(time.Minute)
+	clock.Advance(time.Minute)
 	if err := s.RemoveMergeQueueEntry(context.Background(), repo, second.ID, "failed"); err != nil {
 		t.Fatalf("RemoveMergeQueueEntry: %v", err)
 	}

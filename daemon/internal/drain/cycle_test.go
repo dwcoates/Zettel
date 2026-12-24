@@ -1362,7 +1362,7 @@ func TestAStandDownAskedBeforeABringUpForWorkIsNotTaken(t *testing.T) {
 			if err := h.db.PutSession(context.Background(), session); err != nil {
 				t.Fatalf("PutSession: %v", err)
 			}
-			h.clock.Set(beatAfter.Add(time.Minute))
+			h.clock.AdvanceTo(beatAfter.Add(time.Minute))
 
 			// Act
 			h.c.ColdDown(ws, beatAfter, true)

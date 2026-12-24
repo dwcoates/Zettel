@@ -8,6 +8,7 @@ import (
 	"sync"
 	"testing"
 	"time"
+
 	"zettel/logging/clock/clocktest"
 
 	"google.golang.org/protobuf/reflect/protoreflect"
@@ -34,7 +35,7 @@ const testWS = ids.WorkspaceID("ws-1")
 // harness is one resolver under test with its clock and its log records.
 type harness struct {
 	r     *resolver
-	clock *clocktest.Manual
+	clock *clocktest.Fake
 	log   *dlog.TestSurfaces
 }
 
@@ -55,7 +56,7 @@ const testVendorWaitGrace = 10 * time.Second
 // newHarness builds a bound resolver on the fake clock.
 func newHarness(t *testing.T, opts ...Option) *harness {
 	t.Helper()
-	clock := clocktest.NewManual(instant)
+	clock := clocktest.NewFake(t, instant)
 	log := dlog.NewTestSurfaces()
 	all := append([]Option{
 		WithClock(clock),
@@ -1042,7 +1043,7 @@ func unboundErrors(log *dlog.TestSurfaces, operation string) int {
 func TestAFrameForAnUnboundWorkspaceIsRecordedNotACrash(t *testing.T) {
 	// Arrange
 	log := dlog.NewTestSurfaces()
-	r, err := newResolver(testColors(), log, WithClock(clocktest.NewManual(instant)))
+	r, err := newResolver(testColors(), log, WithClock(clocktest.NewFake(t, instant)))
 	if err != nil {
 		t.Fatalf("newResolver: %v", err)
 	}
@@ -1364,7 +1365,7 @@ func TestAnUnboundWorkspaceIsResolvedThroughTheRegistry(t *testing.T) {
 			if tt.idLookup != nil {
 				log.BindWorkspaceIDs(tt.idLookup)
 			}
-			r, err := newResolver(testColors(), log, WithClock(clocktest.NewManual(instant)), WithWorkspaceDir(tt.resolve))
+			r, err := newResolver(testColors(), log, WithClock(clocktest.NewFake(t, instant)), WithWorkspaceDir(tt.resolve))
 			if err != nil {
 				t.Fatalf("newResolver: %v", err)
 			}

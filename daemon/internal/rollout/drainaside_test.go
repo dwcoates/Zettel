@@ -130,7 +130,7 @@ func TestATransferHandsItsHoldOffToTheSuccessor(t *testing.T) {
 	}
 
 	// Act: the transfer runs to its adoption window.
-	h.clock.awaitArmed(t, adoptionWindow)
+	h.clock.AwaitAsked(adoptionWindow)
 
 	// Assert
 	hold, held, err := h.db.Lease(context.Background(), ws)

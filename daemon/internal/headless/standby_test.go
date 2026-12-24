@@ -34,15 +34,15 @@ func (p *waitingProcess) die()                   { p.once.Do(func() { close(p.en
 // test moves.
 type standbyFixture struct {
 	*Standby[string]
-	clock   *clocktest.Manual
+	clock   *clocktest.Fake
 	log     *dlog.TestLogger
 	refuse  error
 	started []*waitingProcess
 	asked   int
 }
 
-func newStandbyFixture(wrap func(clock.Scheduler) clock.Scheduler) *standbyFixture {
-	f := &standbyFixture{clock: clocktest.NewManual(time.Unix(0, 0)), log: dlog.NewTestLogger()}
+func newStandbyFixture(t *testing.T, wrap func(clock.Scheduler) clock.Scheduler) *standbyFixture {
+	f := &standbyFixture{clock: clocktest.NewFake(t, time.Unix(0, 0)), log: dlog.NewTestLogger()}
 	var sched clock.Scheduler = f.clock
 	if wrap != nil {
 		sched = wrap(sched)
@@ -131,7 +131,7 @@ func TestStandbyKeepsAtMostOneProcess(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			// Arrange
-			f := newStandbyFixture(nil)
+			f := newStandbyFixture(t, nil)
 			for i, s := range tt.steps {
 				// Act
 				s.do(f)
@@ -148,7 +148,7 @@ func TestStandbyKeepsAtMostOneProcess(t *testing.T) {
 // TestStandbyStartsItsProcessOnTheRootNamed pins whose account is billed.
 func TestStandbyStartsItsProcessOnTheRootNamed(t *testing.T) {
 	// Arrange
-	f := newStandbyFixture(nil)
+	f := newStandbyFixture(t, nil)
 
 	// Act
 	f.Start("a", "/work-root", nil)
@@ -163,7 +163,7 @@ func TestStandbyStartsItsProcessOnTheRootNamed(t *testing.T) {
 // that was already running when its process was taken.
 func TestAStandbyBoundThatFiresLateLeavesTheNextProcess(t *testing.T) {
 	// Arrange
-	f := newStandbyFixture(nil)
+	f := newStandbyFixture(t, nil)
 	f.Start("a", "r", nil)
 	first := f.held
 	f.Take()
@@ -184,7 +184,7 @@ func TestAStandbyBoundThatFiresLateLeavesTheNextProcess(t *testing.T) {
 // owner tries again.
 func TestAStandbyProcessThatDiesWaitingIsNotReplacedForItsOwner(t *testing.T) {
 	// Arrange
-	f := newStandbyFixture(nil)
+	f := newStandbyFixture(t, nil)
 	f.Start("a", "r", nil)
 	w := f.held
 
@@ -226,7 +226,7 @@ func (t signaledTimer) Stop() bool {
 func TestAStandbyProcessThatDiesWaitingLeavesTheSlot(t *testing.T) {
 	// Arrange: the slot's emptying stops its idle clock, which the test awaits.
 	stopped := make(chan struct{})
-	f := newStandbyFixture(func(s clock.Scheduler) clock.Scheduler { return stopSignal{Scheduler: s, stopped: stopped} })
+	f := newStandbyFixture(t, func(s clock.Scheduler) clock.Scheduler { return stopSignal{Scheduler: s, stopped: stopped} })
 	f.Start("a", "r", nil)
 
 	// Act
@@ -270,7 +270,7 @@ func TestAStandbyRecordsWhatBecameOfItsProcess(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			// Arrange
-			f := newStandbyFixture(nil)
+			f := newStandbyFixture(t, nil)
 			f.refuse = tt.refuse
 
 			// Act
@@ -293,7 +293,7 @@ func TestAStandbyRecordsWhatBecameOfItsProcess(t *testing.T) {
 // TestAStandbyRefusesAConfigThatLeavesSomethingOut pins each field as required.
 func TestAStandbyRefusesAConfigThatLeavesSomethingOut(t *testing.T) {
 	whole := StandbyConfig{Op: "op", Prepare: func(string) (Prepared, error) { return nil, nil }, Idle: time.Second,
-		IdleReason: "idle", Clock: clocktest.NewManual(time.Unix(0, 0)), Log: dlog.NewTestLogger()}
+		IdleReason: "idle", Clock: clocktest.NewFake(t, time.Unix(0, 0)), Log: dlog.NewTestLogger()}
 	tests := []struct {
 		name string
 		drop func(*StandbyConfig)

@@ -6,6 +6,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"zettel/logging/clock/clocktest"
 )
 
 func TestMergeSlotsOf(t *testing.T) {
@@ -74,30 +76,25 @@ func TestMergeSlotsOfRefusesARemediatingEntryWithNoRepair(t *testing.T) {
 	}
 }
 
-// slotClock is a store clock a test moves by hand.
-type slotClock struct{ at time.Time }
-
-func (c *slotClock) now() time.Time { return c.at }
-
 // slotQueue is a queue of three merges, a, b and c, in that order, with the
 // store's clock under the test's hand: every step happens one minute after
 // the last, so each slot moment names the step that wrote it.
 type slotQueue struct {
 	s       *store
-	clock   *slotClock
+	clock   *clocktest.Fake
 	repo    RepoKey
 	a, b, c WorkspaceID
 }
 
 func newSlotQueue(t *testing.T, s *store) *slotQueue {
 	t.Helper()
-	clock := &slotClock{at: instant}
-	s.now = clock.now
+	clock := clocktest.NewFake(t, instant)
+	s.now = clock.Now
 	q := &slotQueue{s: s, clock: clock, repo: RepoKey(t.TempDir())}
 	q.a, q.b, q.c = testWorkspace(t, s).ID, testWorkspace(t, s).ID, testWorkspace(t, s).ID
 	for _, ws := range []WorkspaceID{q.a, q.b, q.c} {
 		q.step(t, "queue", func(ctx context.Context) error {
-			if err := s.RequestMerge(ctx, q.repo, ws, ownBranch, q.clock.at); err != nil {
+			if err := s.RequestMerge(ctx, q.repo, ws, ownBranch, q.clock.Now()); err != nil {
 				return err
 			}
 			_, err := s.QueueMerge(ctx, q.repo, ws, NewLeaseID())
@@ -111,11 +108,11 @@ func newSlotQueue(t *testing.T, s *store) *slotQueue {
 // it ran at.
 func (q *slotQueue) step(t *testing.T, name string, write func(context.Context) error) time.Time {
 	t.Helper()
-	q.clock.at = q.clock.at.Add(time.Minute)
+	q.clock.Advance(time.Minute)
 	if err := write(context.Background()); err != nil {
 		t.Fatalf("%s: %v", name, err)
 	}
-	return q.clock.at
+	return q.clock.Now()
 }
 
 // entry reads WS's entry on the queue.

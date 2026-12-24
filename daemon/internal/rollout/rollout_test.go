@@ -136,7 +136,7 @@ func TestHandOverOfABusyWorkspaceCompletesWhileItsWorkRuns(t *testing.T) {
 	}
 
 	// Act: the successor adopts it mid-work; the work never ends.
-	h.clock.awaitArmed(t, adoptionWindow)
+	h.clock.AwaitAsked(adoptionWindow)
 	h.successorAdopts(t)
 	awaitExit(t, h)
 
@@ -161,9 +161,9 @@ func TestHandOverSurvivesTheCallerGivingUp(t *testing.T) {
 		t.Fatalf("HandOver: %v", err)
 	}
 	cancel()
-	h.clock.awaitArmed(t, adoptionWindow)
+	h.clock.AwaitAsked(adoptionWindow)
 	h.successorAdopts(t)
-	h.clock.Fire(adoptionWindow)
+	h.clock.Advance(adoptionWindow)
 
 	// Assert
 	awaitExit(t, h)

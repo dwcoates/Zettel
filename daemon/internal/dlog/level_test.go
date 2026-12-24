@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"zettel/logging"
+	"zettel/logging/clock/clocktest"
 )
 
 func TestLogLevelFiltersPersistenceAndTerminalMirror(t *testing.T) {
@@ -108,20 +109,14 @@ func TestOpenSurfacesRefusesAnInvalidProcessLogLevel(t *testing.T) {
 	}
 }
 
-// windowClock is a settable clock: a level window's end is reached by moving
-// it, never by sleeping.
-type windowClock struct{ at time.Time }
-
-func (c *windowClock) now() time.Time { return c.at }
-
-func openDebugWindow(t *testing.T, clock *windowClock) (*surfaces, string) {
+func openDebugWindow(t *testing.T, clock *clocktest.Fake) (*surfaces, string) {
 	t.Helper()
-	sel, err := logging.SelectLevel(LevelDebug, "1000300", clock.at)
+	sel, err := logging.SelectLevel(LevelDebug, "1000300", clock.Now())
 	if err != nil {
 		t.Fatal(err)
 	}
 	path := filepath.Join(t.TempDir(), "logs", "daemon.run.log")
-	s, err := openSurfacesWindow(path, logging.NewWindow(sel, clock.now), io.Discard, false)
+	s, err := openSurfacesWindow(path, logging.NewWindow(sel, clock.Now), io.Discard, false)
 	if err != nil {
 		t.Fatalf("openSurfacesWindow: %v", err)
 	}
@@ -130,7 +125,7 @@ func openDebugWindow(t *testing.T, clock *windowClock) (*surfaces, string) {
 
 func TestLevelWindowAdmitsDebugBeforeItEnds(t *testing.T) {
 	// Arrange.
-	clock := &windowClock{at: time.Unix(1000000, 0)}
+	clock := clocktest.NewFake(t, time.Unix(1000000, 0))
 	s, path := openDebugWindow(t, clock)
 
 	// Act.
@@ -147,9 +142,9 @@ func TestLevelWindowAdmitsDebugBeforeItEnds(t *testing.T) {
 
 func TestLevelWindowRecordsItsEndAtInfo(t *testing.T) {
 	// Arrange.
-	clock := &windowClock{at: time.Unix(1000000, 0)}
+	clock := clocktest.NewFake(t, time.Unix(1000000, 0))
 	s, path := openDebugWindow(t, clock)
-	clock.at = time.Unix(1000300, 0)
+	clock.Advance(300 * time.Second)
 
 	// Act.
 	s.Global().Debug("daemon.level.after", "after", nil)

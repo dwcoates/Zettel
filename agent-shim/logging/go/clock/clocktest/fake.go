@@ -33,8 +33,10 @@ type Fake struct {
 	// changed is told whenever a wait is asked for.
 	changed *sync.Cond
 	now     time.Time
-	waits   waitHeap
-	armed   int
+	// onNow runs at every reading of the clock (OnNow), nil for nothing.
+	onNow func()
+	waits waitHeap
+	armed int
 	// asked is the length of every wait asked for, in order, and read how many
 	// of them NextAsked has answered.
 	asked []time.Duration
@@ -142,8 +144,21 @@ func (f *Fake) disarm(w *wait) bool {
 // Now is the instant the clock stands at.
 func (f *Fake) Now() time.Time {
 	f.mu.Lock()
+	now, onNow := f.now, f.onNow
+	f.mu.Unlock()
+	if onNow != nil {
+		onNow()
+	}
+	return now
+}
+
+// OnNow has read run at every later reading of the clock, on the reader's own
+// goroutine, so a test tells that the code under test read the time and acts
+// while it does; nil stops it.
+func (f *Fake) OnNow(read func()) {
+	f.mu.Lock()
 	defer f.mu.Unlock()
-	return f.now
+	f.onNow = read
 }
 
 // Advance moves the clock on by d, ending every wait that falls due on the

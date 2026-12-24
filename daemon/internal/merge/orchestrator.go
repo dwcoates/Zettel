@@ -321,10 +321,8 @@ type orchestrator struct {
 	// drainRetries are the re-offers of each repository's queue that a failed
 	// queue_drained script armed (drained.go). Guarded by mu.
 	drainRetries map[wsm.RepoKey]*drainRetry
-	// afterFunc arms a timer that calls F once D has passed, answering its
-	// stop: the wall clock's, which a test replaces to fire a drain's re-offer
-	// at once.
-	afterFunc func(d time.Duration, f func()) (stop func() bool)
+	// scheduler arms a failed drain's re-offer.
+	scheduler clock.Scheduler
 	// lines serializes, per repository, every decision that reads its line
 	// and acts on the order it read -- the pump admitting its front
 	// (admitFront), a merge joining the chain behind the head (extendOnce) --
@@ -517,7 +515,7 @@ func newOrchestrator(deps Deps) (*orchestrator, error) {
 		leaving:            map[ids.LeaseID]bool{},
 		pumping:            map[wsm.RepoKey]bool{},
 		drainRetries:       map[wsm.RepoKey]*drainRetry{},
-		afterFunc:          func(d time.Duration, f func()) func() bool { return clock.System{}.AfterFunc(d, f).Stop },
+		scheduler:          clock.System{},
 		frontClaims:        map[ids.WorkspaceID]chan struct{}{},
 		owedTakeBacks:      map[ids.WorkspaceID]*owedTakeBack{},
 		headLeases:         map[ids.WorkspaceID]wsm.Lease{},

@@ -10,6 +10,7 @@ import (
 
 	"google.golang.org/protobuf/proto"
 
+	"zettel/logging/clock/clocktest"
 	zettelv1 "zettel/proto/zettel/v1"
 
 	"zettel/daemon/internal/dlog"
@@ -58,24 +59,6 @@ func (f *fakeReads) count() int {
 	return f.calls
 }
 
-// fakeClock is a settable clock.
-type fakeClock struct {
-	mu  sync.Mutex
-	now time.Time
-}
-
-func (c *fakeClock) Now() time.Time {
-	c.mu.Lock()
-	defer c.mu.Unlock()
-	return c.now
-}
-
-func (c *fakeClock) advance(d time.Duration) {
-	c.mu.Lock()
-	defer c.mu.Unlock()
-	c.now = c.now.Add(d)
-}
-
 func channel(id, name string) *zettelv1.SlackChannel {
 	return &zettelv1.SlackChannel{Id: id, Name: name, Visibility: &zettelv1.SlackChannel_PublicChannel{
 		PublicChannel: &zettelv1.SlackChannelPublic{},
@@ -103,7 +86,7 @@ func (r *fakeRenewals) renew() {
 type fixture struct {
 	dir      *Directory
 	reads    *fakeReads
-	clock    *fakeClock
+	clock    *clocktest.Fake
 	renewals *fakeRenewals
 	log      *dlog.TestLogger
 }
@@ -112,7 +95,7 @@ func newFixture(t *testing.T, answers ...readAnswer) *fixture {
 	t.Helper()
 	f := &fixture{
 		reads:    &fakeReads{answers: answers},
-		clock:    &fakeClock{now: time.Date(2026, 11, 19, 9, 0, 0, 0, time.UTC)},
+		clock:    clocktest.NewFake(t, time.Date(2026, 11, 19, 9, 0, 0, 0, time.UTC)),
 		renewals: &fakeRenewals{},
 		log:      dlog.NewTestLogger(),
 	}
@@ -235,12 +218,12 @@ func TestAListMaxAgeOldIsReadAgain(t *testing.T) {
 		readAnswer{channels: []*zettelv1.SlackChannel{channel("C1", "general"), channel("C3", "new")}})
 	f.dir.Response()
 	f.awaitReads(t, 1)
-	f.clock.advance(MaxAge - time.Second)
+	f.clock.Advance(MaxAge - time.Second)
 	f.dir.Response()
 	if f.reads.count() != 1 {
 		t.Fatalf("reads = %d before MaxAge, want 1", f.reads.count())
 	}
-	f.clock.advance(time.Second)
+	f.clock.Advance(time.Second)
 
 	// Act.
 	stale := f.dir.Response()
@@ -321,7 +304,7 @@ func TestAFailingReadWithNoListBacksOff(t *testing.T) {
 
 	for i, wait := range []time.Duration{RetryFirst, 2 * RetryFirst} {
 		// Act: an ask a second short of the back-off starts nothing.
-		f.clock.advance(wait - time.Second)
+		f.clock.Advance(wait - time.Second)
 		f.dir.Response()
 
 		// Assert.
@@ -330,7 +313,7 @@ func TestAFailingReadWithNoListBacksOff(t *testing.T) {
 		}
 
 		// Act: the ask once the back-off has run starts the next.
-		f.clock.advance(time.Second)
+		f.clock.Advance(time.Second)
 		f.dir.Response()
 		f.awaitReads(t, i+2)
 
@@ -394,10 +377,10 @@ func TestARepeatedFailureIsLoggedAtDebugAndAChangedOneAtError(t *testing.T) {
 	f.awaitReads(t, 1)
 
 	// Act.
-	f.clock.advance(retryWait(1))
+	f.clock.Advance(retryWait(1))
 	f.dir.Response()
 	f.awaitReads(t, 2)
-	f.clock.advance(retryWait(2))
+	f.clock.Advance(retryWait(2))
 	f.dir.Response()
 	records := f.awaitReads(t, 3)
 
@@ -419,15 +402,15 @@ func TestASuccessAfterFailuresClearsTheFailureCount(t *testing.T) {
 	f := newFixture(t, answers...)
 	f.dir.Response()
 	f.awaitReads(t, 1)
-	f.clock.advance(retryWait(1))
+	f.clock.Advance(retryWait(1))
 	f.dir.Response()
 	f.awaitReads(t, 2)
-	f.clock.advance(retryWait(2))
+	f.clock.Advance(retryWait(2))
 	f.dir.Response()
 	f.awaitReads(t, 3)
 
 	// Act.
-	f.clock.advance(MaxAge)
+	f.clock.Advance(MaxAge)
 	f.dir.Response()
 	records := f.awaitReads(t, 4)
 

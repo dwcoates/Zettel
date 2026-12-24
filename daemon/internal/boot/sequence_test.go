@@ -15,6 +15,7 @@ import (
 	"testing"
 	"time"
 
+	"zettel/logging/clock/clocktest"
 	conversationv1 "zettel/proto/conversation/v1"
 
 	"zettel/daemon/internal/dlog"
@@ -2247,34 +2248,11 @@ func TestAStandDownDuringTheBringUpIsNotRecordedAsAnError(t *testing.T) {
 	}
 }
 
-// bootStepClock is a Clock that never sleeps: After fires at once and ADVANCES
-// the clock, so a bounded poll pays its real number of passes in no wall time.
-type bootStepClock struct {
-	mu  sync.Mutex
-	now time.Time
-	// held are the bounds that never elapse: a wait on one ends on its event
-	// alone.
-	held map[time.Duration]bool
-}
-
-func (c *bootStepClock) Now() time.Time {
-	c.mu.Lock()
-	defer c.mu.Unlock()
-	return c.now
-}
-
-func (c *bootStepClock) After(d time.Duration) <-chan time.Time {
-	c.mu.Lock()
-	if c.held[d] {
-		c.mu.Unlock()
-		return nil
-	}
-	c.now = c.now.Add(d)
-	fired := c.now
-	c.mu.Unlock()
-	ch := make(chan time.Time, 1)
-	ch <- fired
-	return ch
+// newBootClock is a clock on which no wait waits, so a bounded poll pays its real
+// number of passes in no wall time.
+func newBootClock(t *testing.T) *clocktest.Fake {
+	t.Helper()
+	return clocktest.NewElapsing(t, instant)
 }
 
 // bindAfter makes one socket path read ABSENT for the first n probes and LIVE
@@ -2292,8 +2270,8 @@ func bindAfter(h *harness, path string, n int) func(*Deps, *harness) {
 			changes <- nil
 		}
 		deps.ShimSocketChanges = func(context.Context, string) (<-chan error, func()) { return changes, func() {} }
-		if clock, ok := deps.Clock.(*bootStepClock); ok {
-			clock.held = map[time.Duration]bool{deps.AdoptBound: true}
+		if clock, ok := deps.Clock.(*clocktest.Fake); ok {
+			clock.ElapseWhen(func(d time.Duration) bool { return d != deps.AdoptBound })
 		}
 		deps.SocketProbe = func(probed string) (shimsocket.State, error) {
 			if probed != path {
@@ -2370,7 +2348,7 @@ func TestABootWaitsForAShimItsPredecessorSpawned(t *testing.T) {
 			var h *harness
 			h = newHarness(t, func(deps *Deps, harn *harness) {
 				h = harn
-				deps.Clock = &bootStepClock{now: instant}
+				deps.Clock = newBootClock(t)
 				deps.ShimAlive = func(recorded ids.ProcessIdentity) (bool, error) {
 					if recorded != recordedSpawn(recordedPID) {
 						t.Fatalf("liveness asked about %v, want the recorded %v", recorded, recordedSpawn(recordedPID))
@@ -2425,7 +2403,7 @@ func TestAnAnnouncedStartingShimIsAdoptedAsTheInertSurvivorItIs(t *testing.T) {
 	var h *harness
 	h = newHarness(t, func(deps *Deps, harn *harness) {
 		h = harn
-		deps.Clock = &bootStepClock{now: instant}
+		deps.Clock = newBootClock(t)
 		deps.ShimAlive = func(ids.ProcessIdentity) (bool, error) { return true, nil }
 		deps.AdoptBound = 200 * time.Millisecond
 	})
@@ -2470,7 +2448,7 @@ func TestAnInertSurvivorsHoldsAreSettledAfterItsCarriedGateStands(t *testing.T) 
 	var h *harness
 	h = newHarness(t, func(deps *Deps, harn *harness) {
 		h = harn
-		deps.Clock = &bootStepClock{now: instant}
+		deps.Clock = newBootClock(t)
 		deps.ShimAlive = func(ids.ProcessIdentity) (bool, error) { return true, nil }
 		deps.AdoptBound = 200 * time.Millisecond
 	})
@@ -2515,7 +2493,7 @@ func TestAStartingShimThatNeverAnnouncesItselfIsRecordedAtError(t *testing.T) {
 	var h *harness
 	h = newHarness(t, func(deps *Deps, harn *harness) {
 		h = harn
-		deps.Clock = &bootStepClock{now: instant}
+		deps.Clock = newBootClock(t)
 		deps.ShimAlive = func(ids.ProcessIdentity) (bool, error) { return true, nil }
 		deps.AdoptBound = 200 * time.Millisecond
 	})
@@ -2544,7 +2522,7 @@ func TestAWaitedStartingShimIsAnnouncedAtInfo(t *testing.T) {
 	var h *harness
 	h = newHarness(t, func(deps *Deps, harn *harness) {
 		h = harn
-		deps.Clock = &bootStepClock{now: instant}
+		deps.Clock = newBootClock(t)
 		deps.ShimAlive = func(ids.ProcessIdentity) (bool, error) { return true, nil }
 		deps.AdoptBound = 200 * time.Millisecond
 	})

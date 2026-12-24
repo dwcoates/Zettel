@@ -7,6 +7,7 @@ import (
 	"slices"
 	"time"
 
+	"zettel/logging/clock"
 	frontendv1 "zettel/proto/frontend/v1"
 	workspacev1 "zettel/proto/workspace/v1"
 
@@ -15,12 +16,10 @@ import (
 	"zettel/daemon/internal/wsm"
 )
 
-// WithClock replaces the clock a status change is stamped by, and the one
-// the Recently Merged summary's last day is measured back from.
-func WithClock(now func() time.Time) Option {
-	return func(r *resolver) {
-		r.now = now
-	}
+// WithClock replaces the clock a status change is stamped by, the page verdicts
+// flip on, and the Recently Merged summary's last day is measured back from.
+func WithClock(c clock.Scheduler) Option {
+	return func(r *resolver) { r.clock = c }
 }
 
 // MERGED WORKSPACES ARE IN NO STREAM (frontend.v1.RosterPush). The Recently
@@ -217,7 +216,7 @@ func (r *resolver) mergedSection(token uint64, log dlog.Logger) *frontendv1.Rost
 	// which they are most of the workspaces.
 	byRepo := maps.Clone(r.state.index.mergedByRepo)
 	section := &frontendv1.RosterMergedSection{MergedRevision: &frontendv1.RosterMergedRevision{Revision: token}, KeyTargets: r.mergedKeyTargets()}
-	since := r.now().Add(-recentWindow)
+	since := r.clock.Now().Add(-recentWindow)
 	total := 0
 	for _, repo := range sortRepositories(r.state.reg.Repositories) {
 		newest, hasMerged := byRepo[repo.ID]

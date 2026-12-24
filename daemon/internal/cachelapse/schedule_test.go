@@ -559,7 +559,7 @@ func parkedFleet(t *testing.T, n int) (*harness, []ids.WorkspaceID) {
 		h.keeper.schedule(context.Background(), ws, "test")
 		fleet = append(fleet, ws)
 	}
-	h.clock.Set(now.Add(time.Hour))
+	h.clock.AdvanceTo(now.Add(time.Hour))
 	return h, fleet
 }
 

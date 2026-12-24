@@ -256,17 +256,17 @@ func TestAReleaseStopsTheStallWindowsAndClosesNoFault(t *testing.T) {
 	h := newHarness(t)
 	h.deliverPrompt("turn-1", "why?")
 	h.streamProse("unit-1", "Because")
-	h.clock.elapse()
+	h.clock.Advance(DefaultAnswerStall)
 	h.streamProse("unit-2", "And")
-	if len(h.faults.standing()) != 1 || h.clock.live() == nil {
-		t.Fatalf("faults = %+v, window = %+v; want one standing and one armed", h.faults.standing(), h.clock.live())
+	if len(h.faults.standing()) != 1 || len(h.clock.Armed()) == 0 {
+		t.Fatalf("faults = %+v, window = %v; want one standing and one armed", h.faults.standing(), h.clock.Armed())
 	}
 
 	// Act.
 	h.resolver.ReleaseWorkspace(testWorkspace)
 
 	// Assert.
-	if h.clock.live() != nil {
+	if len(h.clock.Armed()) != 0 {
 		t.Fatal("a stall window is still armed after the release")
 	}
 	if len(h.faults.standing()) != 1 {

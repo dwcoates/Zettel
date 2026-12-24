@@ -153,5 +153,5 @@ func TestTheIncidentsConcludedFirstRefusedShellLeavesTheWorkspaceFree(t *testing
 		t.Fatalf("the workspace is not free: live = %+v", h.w.LiveWork())
 	}
 	h.quiet()
-	h.clock.noneArmed(t)
+	h.noReopen()
 }

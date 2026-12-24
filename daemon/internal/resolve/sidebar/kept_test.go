@@ -7,6 +7,7 @@ import (
 	"testing"
 	"time"
 
+	"zettel/logging/clock/clocktest"
 	conversationv1 "zettel/proto/conversation/v1"
 	frontendv1 "zettel/proto/frontend/v1"
 	"zettel/protohelpers/rosterwalk"
@@ -440,7 +441,7 @@ func (s silentSurfaces) WorkspaceOrCentral(string) dlog.Logger { return s.Global
 func fleetRoster(t *testing.T, surfaces dlog.Surfaces) (sidebar.Resolver, *scriptedFooter) {
 	t.Helper()
 	foot := newScriptedFooter()
-	r, err := sidebar.New(testColors(), surfaces, foot, sidebar.WithClock(func() time.Time { return epoch }))
+	r, err := sidebar.New(testColors(), surfaces, foot, sidebar.WithClock(clocktest.NewFake(t, epoch)))
 	if err != nil {
 		t.Fatalf("sidebar.New: %v", err)
 	}

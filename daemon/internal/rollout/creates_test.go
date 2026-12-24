@@ -53,7 +53,7 @@ func TestAHandoverListsWhatItServesOnlyOnceTheCreatesInFlightFinish(t *testing.T
 		done <- accepted{got.Workspaces, err}
 	}()
 	// The handover is waiting on the create once it arms the holdout cadence.
-	h.clock.awaitArmed(t, holdoutCadence)
+	h.clock.AwaitAsked(holdoutCadence)
 
 	// Act: the create registers its workspace, then finishes.
 	late, _ := h.workspace(t)
@@ -76,11 +76,11 @@ func TestAHandoverWaitingOnCreatesNamesThemOnTheHoldoutCadence(t *testing.T) {
 		_, err := h.c.HandOver(context.Background(), unforcedAsk)
 		done <- err
 	}()
-	h.clock.awaitArmed(t, holdoutCadence)
+	h.clock.AwaitAsked(holdoutCadence)
 
 	// Act
-	h.clock.Fire(holdoutCadence)
-	h.clock.awaitArmed(t, holdoutCadence)
+	h.clock.Advance(holdoutCadence)
+	h.clock.AwaitAsked(holdoutCadence)
 	release()
 	<-done
 

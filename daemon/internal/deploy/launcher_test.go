@@ -10,6 +10,7 @@ import (
 	"strings"
 	"testing"
 
+	"zettel/logging/clock/clocktest"
 	zettelv1 "zettel/proto/zettel/v1"
 
 	"zettel/daemon/internal/dlog"
@@ -245,7 +246,7 @@ func TestRestartLauncherRegistersThenRestartsTheService(t *testing.T) {
 			var registered, ensured, broughtUp []string
 			restarts := &restarttimingtest.Recorder{}
 			r := &Restarter{Services: services, Log: log, LauncherApp: "/Apps/Zettel.app", LauncherHolder: holder,
-				Clock: newBoundClock(), Restarts: restarts,
+				Clock: clocktest.NewFake(t, instant), Restarts: restarts,
 				EnsureHolder: func(_ context.Context, id string) error {
 					ensured = append(ensured, id)
 					return tc.holderErr
@@ -471,7 +472,7 @@ func TestRestartLauncherRetiresTheOldNotifierAgent(t *testing.T) {
 			}
 			services := &restartRecorder{loaded: true, dir: dir, retiredHeld: tc.held, retiredStopErr: tc.stopErr, retiredStatusErr: tc.statusErr}
 			r := &Restarter{Services: services, Log: log, LauncherApp: "/Apps/Zettel.app",
-				Clock: newBoundClock(), Restarts: &restarttimingtest.Recorder{},
+				Clock: clocktest.NewFake(t, instant), Restarts: &restarttimingtest.Recorder{},
 				RegisterApp: func(context.Context, string) error { return nil }}
 
 			// Act

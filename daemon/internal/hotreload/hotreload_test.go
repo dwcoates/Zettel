@@ -8,6 +8,7 @@ import (
 	"testing"
 	"time"
 
+	"zettel/logging/clock/clocktest"
 	frontendv1 "zettel/proto/frontend/v1"
 
 	"zettel/daemon/internal/dlog"
@@ -74,17 +75,11 @@ func (f *fakeLandings) last(t *testing.T) *frontendv1.FeedHotReload {
 	return f.nth(t, 0).card
 }
 
-// clock is a settable clock.
-type clock struct{ now time.Time }
-
-func (c *clock) Now() time.Time          { return c.now }
-func (c *clock) advance(d time.Duration) { c.now = c.now.Add(d) }
-
-// fixture is a tracker over a fake feed, a settable clock and a test logger.
+// fixture is a tracker over a fake feed, a fake clock and a test logger.
 type fixture struct {
 	t     *Tracker
 	feed  *fakeLandings
-	clock *clock
+	clock *clocktest.Fake
 	log   *dlog.TestLogger
 }
 
@@ -99,7 +94,7 @@ func newFixture(t *testing.T) *fixture {
 // LAUNCHER is set.
 func newFixtureOn(t *testing.T, launcher bool) *fixture {
 	t.Helper()
-	f := &fixture{feed: &fakeLandings{}, clock: &clock{now: start}, log: dlog.NewTestLogger()}
+	f := &fixture{feed: &fakeLandings{}, clock: clocktest.NewFake(t, start), log: dlog.NewTestLogger()}
 	tracker, err := New(Deps{
 		Landings: f.feed,
 		Lead:     func(context.Context) (ids.WorkspaceID, bool, error) { return "lead", true, nil },
@@ -608,7 +603,7 @@ func TestAShimJudgedCurrentAfterItsReplacementIsReplaced(t *testing.T) {
 	f.t.ShimsJudged()
 
 	// Act
-	f.clock.advance(2 * time.Second)
+	f.clock.Advance(2 * time.Second)
 	f.t.ShimJudged(context.Background(), "ws-a", ShimCurrent)
 
 	// Assert
@@ -831,7 +826,7 @@ func TestADeployThatReloadedEverythingSettlesSucceeded(t *testing.T) {
 	f.t.ShimsJudging()
 
 	// Act
-	f.clock.advance(time.Minute)
+	f.clock.Advance(time.Minute)
 	f.t.ShimsJudged()
 
 	// Assert

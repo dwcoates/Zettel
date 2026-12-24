@@ -10,9 +10,11 @@ import (
 	"sync/atomic"
 	"testing"
 	"time"
+
 	"zettel/daemon/internal/creategate"
 	"zettel/daemon/internal/tempdirs/tempdirstest"
 	"zettel/daemon/internal/wsm/wsmtest"
+	"zettel/logging/clock/clocktest"
 
 	conversationv1 "zettel/proto/conversation/v1"
 	shimv1 "zettel/proto/shim/v1"
@@ -45,151 +47,6 @@ var errFake = errors.New("the fake refused")
 
 // selfInstance is the daemon instance every test's controller runs as.
 const selfInstance = ids.InstanceID("daemon-outgoing")
-
-// fakeClock is a Clock the test drives. Every After registers a channel under
-// the duration it was asked for, so a test releases exactly the window it means
-// to — the holdout cadence or the adoption window — and never waits one out.
-type fakeClock struct {
-	mu    sync.Mutex
-	now   time.Time
-	waits []time.Duration
-	armed map[time.Duration][]chan time.Time
-	// asked announces every After call, so a test synchronizes on a window
-	// having been armed rather than polling for it.
-	asked chan time.Duration
-}
-
-func newFakeClock(now time.Time) *fakeClock {
-	return &fakeClock{
-		now:   now,
-		armed: make(map[time.Duration][]chan time.Time),
-		asked: make(chan time.Duration, 256),
-	}
-}
-
-func (c *fakeClock) Now() time.Time {
-	c.mu.Lock()
-	defer c.mu.Unlock()
-	return c.now
-}
-
-// advance moves Now forward by d without firing anything.
-func (c *fakeClock) advance(d time.Duration) {
-	c.mu.Lock()
-	defer c.mu.Unlock()
-	c.now = c.now.Add(d)
-}
-
-func (c *fakeClock) After(d time.Duration) <-chan time.Time {
-	ch := make(chan time.Time, 1)
-	c.mu.Lock()
-	c.waits = append(c.waits, d)
-	c.armed[d] = append(c.armed[d], ch)
-	c.mu.Unlock()
-	select {
-	case c.asked <- d:
-	default:
-	}
-	return ch
-}
-
-// Waits returns every duration After was asked for.
-func (c *fakeClock) Waits() []time.Duration {
-	c.mu.Lock()
-	defer c.mu.Unlock()
-	return append([]time.Duration(nil), c.waits...)
-}
-
-// Fire releases every window armed for exactly d.
-func (c *fakeClock) Fire(d time.Duration) {
-	c.mu.Lock()
-	waiting := c.armed[d]
-	delete(c.armed, d)
-	now := c.now
-	c.mu.Unlock()
-	for _, ch := range waiting {
-		ch <- now
-	}
-}
-
-// FireAll releases every window armed so far, whatever its duration.
-func (c *fakeClock) FireAll() {
-	c.mu.Lock()
-	all := c.armed
-	c.armed = make(map[time.Duration][]chan time.Time)
-	now := c.now
-	c.mu.Unlock()
-	for _, waiting := range all {
-		for _, ch := range waiting {
-			ch <- now
-		}
-	}
-}
-
-// awaitArmed blocks until a window of exactly d has been armed, which is how a
-// test knows the flow reached that window without polling or sleeping.
-func (c *fakeClock) awaitArmed(t *testing.T, d time.Duration) {
-	t.Helper()
-	for {
-		select {
-		case got := <-c.asked:
-			if got == d {
-				return
-			}
-		case <-time.After(10 * time.Second):
-			t.Fatalf("no window of %s was ever armed", d)
-			return
-		}
-	}
-}
-
-// awaitArmedCount blocks until n windows of exactly d are armed and not yet
-// fired. Unlike awaitArmed it counts what is STANDING, not the arms it happens
-// to observe: an arm another await already consumed (and discarded for its
-// duration) still counts, so the answer does not depend on the order earlier
-// waits drained `asked` in.
-func (c *fakeClock) awaitArmedCount(t *testing.T, d time.Duration, n int) {
-	t.Helper()
-	for {
-		c.mu.Lock()
-		standing := len(c.armed[d])
-		c.mu.Unlock()
-		if standing >= n {
-			return
-		}
-		select {
-		case <-c.asked:
-		case <-time.After(10 * time.Second):
-			t.Fatalf("%d window(s) of %s armed, want %d", standing, d, n)
-			return
-		}
-	}
-}
-
-// armedSignal answers a channel that CLOSES once a window of exactly d has
-// been armed. It is awaitArmed's non-fatal form, for a test that has to race
-// that edge against a call answering early: the early answer is the failure
-// worth reporting, so it must not be pre-empted by this helper's own t.Fatalf.
-//
-// It consumes `asked`, so exactly one of it and awaitArmed is in flight at a
-// time within one test.
-func (c *fakeClock) armedSignal(d time.Duration) <-chan struct{} {
-	ready := make(chan struct{})
-	go func() {
-		for {
-			select {
-			case got := <-c.asked:
-				if got == d {
-					close(ready)
-					return
-				}
-			case <-time.After(10 * time.Second):
-				return
-			}
-		}
-	}()
-	return ready
-}
 
 // fakeSpawner is the successor spawner. Every successor it answers is a
 // fakeSuccessor it keeps, so a test counts how many are still standing.
@@ -1425,6 +1282,24 @@ func (r *fakeRegistry) Pending(ws ids.WorkspaceID) bool {
 	return ok
 }
 
+// awaitArmedCount blocks until n waits of exactly d stand armed at once, one an
+// earlier AwaitAsked passed over among them.
+func awaitArmedCount(t *testing.T, clk *clocktest.Fake, d time.Duration, n int) {
+	t.Helper()
+	for {
+		standing := 0
+		for _, armed := range clk.Armed() {
+			if armed == d {
+				standing++
+			}
+		}
+		if standing >= n {
+			return
+		}
+		clk.NextAsked()
+	}
+}
+
 // harness is one controller under test with every fake reachable.
 type harness struct {
 	// drainAside and drainBack count the scheduled drain's standing aside and
@@ -1457,7 +1332,7 @@ type harness struct {
 	progress     *fakeProgress
 	hotReload    *fakeHotReload
 	db           wsm.DB
-	clock        *fakeClock
+	clock        *clocktest.Fake
 	spawner      *fakeSpawner
 	announcer    *fakeAnnouncer
 	pusher       *fakePusher
@@ -1631,7 +1506,7 @@ func newHarnessOn(t *testing.T, onFile bool, adjust ...func(*Deps)) *harness {
 	h := &harness{
 		endLifetime:    endLifetime,
 		db:             db,
-		clock:          newFakeClock(instant),
+		clock:          clocktest.NewFake(t, instant),
 		spawner:        &fakeSpawner{address: "127.0.0.1:7788"},
 		announcer:      &fakeAnnouncer{},
 		pusher:         &fakePusher{order: order},

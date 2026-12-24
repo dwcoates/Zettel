@@ -32,16 +32,16 @@ func startSchedule(t *testing.T, d *Digester) *scheduled {
 	return s
 }
 
-// pastStartDelay starts the schedule and fires its start delay, answering
+// pastStartDelay starts the schedule and lets its start delay pass, answering
 // the wait it asks for next.
 func pastStartDelay(t *testing.T, w *world) time.Duration {
 	t.Helper()
 	startSchedule(t, w.digester())
-	if got := <-w.clock.Asked; got != DefaultStartDelay {
+	if got := w.clock.NextAsked(); got != DefaultStartDelay {
 		t.Fatalf("the first wait = %v, want the start delay %v", got, DefaultStartDelay)
 	}
-	w.clock.Fire <- now
-	return <-w.clock.Asked
+	w.clock.Advance(DefaultStartDelay)
+	return w.clock.NextAsked()
 }
 
 func TestTheScheduleFirstWaitsTheStartDelay(t *testing.T) {
@@ -52,7 +52,7 @@ func TestTheScheduleFirstWaitsTheStartDelay(t *testing.T) {
 	startSchedule(t, w.digester())
 
 	// Assert
-	if got := <-w.clock.Asked; got != DefaultStartDelay {
+	if got := w.clock.NextAsked(); got != DefaultStartDelay {
 		t.Fatalf("the first wait = %v, want %v", got, DefaultStartDelay)
 	}
 }
@@ -86,9 +86,8 @@ func TestAnOverdueRunHappensOnceNotOncePerMissedDay(t *testing.T) {
 	pastStartDelay(t, w)
 
 	// Act
-	w.clock.Set(now.Add(DefaultRecheck))
-	w.clock.Fire <- now
-	<-w.clock.Asked
+	w.clock.Advance(DefaultRecheck)
+	w.clock.NextAsked()
 
 	// Assert
 	if runs := w.store.recorded(); len(runs) != 1 {
@@ -97,9 +96,9 @@ func TestAnOverdueRunHappensOnceNotOncePerMissedDay(t *testing.T) {
 }
 
 func TestARunNotYetDueWaitsUntilItIs(t *testing.T) {
-	// Arrange
+	// Arrange: the run is due five minutes after the start delay ends.
 	w := newWorld(t)
-	w.store.state.LastRunEnd = now.Add(-DefaultEvery + 5*time.Minute)
+	w.store.state.LastRunEnd = now.Add(DefaultStartDelay - DefaultEvery + 5*time.Minute)
 
 	// Act
 	next := pastStartDelay(t, w)
@@ -156,11 +155,11 @@ func TestARunAnotherDaemonJustFinishedIsNotRepeatedAndItsDigestIsDrawn(t *testin
 	}
 	d := w.digester()
 	startSchedule(t, d)
-	<-w.clock.Asked
+	w.clock.NextAsked()
 
 	// Act
-	w.clock.Fire <- now
-	next := <-w.clock.Asked
+	w.clock.Advance(DefaultStartDelay)
+	next := w.clock.NextAsked()
 
 	// Assert
 	if len(w.store.recorded()) != 0 {
@@ -208,7 +207,7 @@ func TestTheScheduleEndsWithItsContext(t *testing.T) {
 	// Arrange
 	w := newWorld(t)
 	s := startSchedule(t, w.digester())
-	<-w.clock.Asked
+	w.clock.NextAsked()
 
 	// Act
 	s.cancel()

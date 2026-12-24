@@ -275,5 +275,5 @@ Definitions:
   `zettel test run`; never the full suite (the gate runs it).
 - A test name the runner does not know makes it refuse with no log: never
   pipe its output into `grep "$LOG"` with an empty LOG.
-- Never `time.Sleep` in Go tests; use the injected clocks (`sidebar.WithClock`,
-  `sidebar.WithPageClock`, `clocktest`).
+- Never `time.Sleep` in Go tests; use the injected clock (`sidebar.WithClock`,
+  `clocktest.Fake`).

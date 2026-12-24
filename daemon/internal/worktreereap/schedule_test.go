@@ -50,7 +50,7 @@ func TestTheFirstSweepWaitsTheStartDelay(t *testing.T) {
 	startRun(t, r)
 
 	// Assert.
-	if got := <-w.clock.Asked; got != DefaultStartDelay {
+	if got := w.clock.NextAsked(); got != DefaultStartDelay {
 		t.Fatalf("the first wait = %v, want the start delay %v", got, DefaultStartDelay)
 	}
 }
@@ -61,11 +61,11 @@ func TestTheStartDelaysExpirySweeps(t *testing.T) {
 	repo := w.addRepo("repo")
 	dir := w.addTree(repo, tree{name: "landed"})
 	startRun(t, w.reaper())
-	<-w.clock.Asked
+	w.clock.NextAsked()
 
 	// Act.
-	w.clock.Fire <- now
-	<-w.clock.Asked // the next wait is asked for once the sweep is over
+	w.clock.Advance(DefaultStartDelay)
+	w.clock.NextAsked() // the next wait is asked for once the sweep is over
 
 	// Assert.
 	if !w.git.saw("remove " + dir) {
@@ -77,18 +77,16 @@ func TestEverySweepAfterTheFirstWaitsTheCadence(t *testing.T) {
 	// Arrange.
 	w := newWorld(t)
 	startRun(t, w.reaper())
-	<-w.clock.Asked
+	w.clock.NextAsked()
 
 	// Act: the schedule looks again an hour on and a day on.
-	w.clock.Fire <- now
-	<-w.clock.Asked
-	w.clock.Set(now.Add(time.Hour))
-	w.clock.Fire <- now
-	<-w.clock.Asked
+	w.clock.Advance(DefaultStartDelay)
+	w.clock.NextAsked()
+	w.clock.Advance(time.Hour)
+	w.clock.NextAsked()
 	hourOn := sweepsFinished(w)
-	w.clock.Set(now.Add(DefaultEvery))
-	w.clock.Fire <- now
-	<-w.clock.Asked
+	w.clock.AdvanceTo(now.Add(DefaultStartDelay + DefaultEvery))
+	w.clock.NextAsked()
 
 	// Assert.
 	if dayOn := sweepsFinished(w); hourOn != 1 || dayOn != 2 {
@@ -101,15 +99,14 @@ func TestAFailedSweepDoesNotEndTheSchedule(t *testing.T) {
 	w := newWorld(t)
 	w.registry.reposErr = errScripted
 	startRun(t, w.reaper())
-	<-w.clock.Asked
-	w.clock.Fire <- now
-	<-w.clock.Asked
+	w.clock.NextAsked()
+	w.clock.Advance(DefaultStartDelay)
+	w.clock.NextAsked()
 
 	// Act: the registry answers again a day on.
 	w.registry.reposErr = nil
-	w.clock.Set(now.Add(DefaultEvery))
-	w.clock.Fire <- now
-	<-w.clock.Asked
+	w.clock.AdvanceTo(now.Add(DefaultStartDelay + DefaultEvery))
+	w.clock.NextAsked()
 
 	// Assert.
 	if got := sweepsFinished(w); got != 1 {
@@ -140,13 +137,12 @@ func TestWhichSweepsAreTheDaysSweep(t *testing.T) {
 			w := newWorld(t)
 			_, _ = w.reaper().SweepWith(tt.ctx, tt.opts)
 			before := sweepsFinished(w)
-			w.clock.Set(now.Add(2 * time.Hour))
+			w.clock.AdvanceTo(now.Add(2 * time.Hour))
 
 			// Act.
 			startRun(t, w.reaper())
-			<-w.clock.Asked
-			w.clock.Fire <- now
-			<-w.clock.Asked
+			w.clock.EndNext()
+			w.clock.NextAsked()
 
 			// Assert.
 			if swept := sweepsFinished(w) > before; swept == tt.want {
@@ -160,7 +156,7 @@ func TestTheScheduleEndsWithItsContext(t *testing.T) {
 	// Arrange.
 	w := newWorld(t)
 	run := startRun(t, w.reaper())
-	<-w.clock.Asked
+	w.clock.NextAsked()
 
 	// Act.
 	run.cancel()
@@ -179,7 +175,7 @@ func TestTheStartSweepsClosedWorkspacesTreesBeforeTheFirstWait(t *testing.T) {
 
 	// Act.
 	startRun(t, w.reaper())
-	<-w.clock.Asked // the first wait is asked for once the start's sweep is over
+	w.clock.NextAsked() // the first wait is asked for once the start's sweep is over
 
 	// Assert.
 	if !w.git.saw("remove "+closed) || w.git.saw("remove "+landed) {
@@ -196,7 +192,7 @@ func TestAStartSweepThatFailsDoesNotEndTheSchedule(t *testing.T) {
 	startRun(t, w.reaper())
 
 	// Assert: the schedule goes on to its first wait.
-	if got := <-w.clock.Asked; got != DefaultStartDelay {
+	if got := w.clock.NextAsked(); got != DefaultStartDelay {
 		t.Fatalf("the first wait = %v, want the start delay %v", got, DefaultStartDelay)
 	}
 }

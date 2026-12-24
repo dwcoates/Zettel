@@ -559,7 +559,7 @@ func TestRunSweepsOnItsCadence(t *testing.T) {
 
 	// Act
 	go func() { done <- h.c.Run(ctx) }()
-	h.clock.Tick()
+	h.clock.Advance(waitForWait(t, h))
 	waitForHibernation(t, h, ws)
 	cancel()
 	<-done
@@ -585,8 +585,8 @@ func TestRunFiresTheScheduleWhenItsDeadlinePasses(t *testing.T) {
 
 	// Act
 	go func() { done <- h.c.Run(ctx) }()
-	h.clock.Set(instant.Add(2 * time.Minute))
-	h.clock.Tick()
+	waitForWait(t, h)
+	h.clock.Advance(2 * time.Minute)
 	<-h.exits
 	<-done
 
@@ -614,7 +614,7 @@ func TestRunSizesItsWaitToTheDeadlineRatherThanTheCadence(t *testing.T) {
 	<-done
 
 	// Assert
-	if got := h.clock.Waits()[0]; got != time.Minute {
+	if got := h.clock.Asked()[0]; got != time.Minute {
 		t.Fatalf("first wait = %v, want the minute until the deadline rather than the 5m cadence", got)
 	}
 }
@@ -2104,7 +2104,7 @@ func TestAParkObservesHowLongTheSessionStoodUpIdle(t *testing.T) {
 			if !tt.restartedAt.IsZero() {
 				h.restarted(t, ws, tt.restartedAt)
 			}
-			h.clock.Set(instant.Add(30 * time.Minute))
+			h.clock.AdvanceTo(instant.Add(30 * time.Minute))
 
 			// Act
 			h.c.CycleDown(ws, beatAfter)
@@ -2196,7 +2196,7 @@ func TestAParkObservesItsIdleTimeThoughItsCallerHasLeft(t *testing.T) {
 		d.Detach = func(_ ids.WorkspaceID, run func(context.Context)) { run(ctx) }
 	})
 	ws := h.workspace(t, instant)
-	h.clock.Set(instant.Add(30 * time.Minute))
+	h.clock.AdvanceTo(instant.Add(30 * time.Minute))
 
 	// Act
 	h.c.CycleDown(ws, beatAfter)
@@ -2225,8 +2225,7 @@ func TestRunEndsWhenTheSweepAfterItsWaitFails(t *testing.T) {
 
 	// Act
 	go func() { done <- h.c.Run(context.Background()) }()
-	waitForWait(t, h)
-	h.clock.Tick()
+	h.clock.Advance(waitForWait(t, h))
 	err := <-done
 
 	// Assert
@@ -2255,10 +2254,8 @@ func TestRunTakesTheNextSweepAfterAShortageRefusedOne(t *testing.T) {
 	go func() { done <- h.c.Run(ctx) }()
 
 	// Act
-	waitForWait(t, h)
-	h.clock.Tick()
-	waitForWait(t, h)
-	h.clock.Tick()
+	h.clock.Advance(waitForWait(t, h))
+	h.clock.Advance(waitForWait(t, h))
 	waitForHibernation(t, h, ws)
 	waitForWait(t, h) // the park is recorded, so the cancel cuts nothing short
 	cancel()

@@ -30,7 +30,7 @@ func newScriptBuilder(t *testing.T, answers map[string]runAnswer) (*ScriptBuilde
 		ModuleRoot: "/checkout",
 		LogDir:     t.TempDir(),
 		Runner:     runner,
-		Clock:      newStepClock(),
+		Clock:      newStepClock(t),
 		Observer:   &stepObserver{},
 		Log:        log,
 		Restarts:   &restarttimingtest.Recorder{},
@@ -504,7 +504,7 @@ func TestEveryBuildStepIsTimedUnderItsOwnName(t *testing.T) {
 	// Arrange: the protos take 2s; then every target starts at once, the
 	// webapp ends 7s later and the rest 3s after it.
 	b, runner, _ := newScriptBuilder(t, map[string]runAnswer{})
-	clock := newStepClock()
+	clock := newStepClock(t)
 	b.Clock = clock
 	observer := &stepObserver{ended: make(chan string, 1+len(Targets))}
 	b.Observer = observer
@@ -515,16 +515,16 @@ func TestEveryBuildStepIsTimedUnderItsOwnName(t *testing.T) {
 	// Act
 	go func() { done <- b.Build(context.Background(), "/staging/1") }()
 	<-gated.started
-	<-clock.After(2 * time.Second)
+	clock.Advance(2 * time.Second)
 	close(gated.gate(protoStep))
 	<-observer.ended
 	for range Targets {
 		<-gated.started
 	}
-	<-clock.After(7 * time.Second)
+	clock.Advance(7 * time.Second)
 	close(gated.gate(targetStep + "webapp"))
 	<-observer.ended
-	<-clock.After(3 * time.Second)
+	clock.Advance(3 * time.Second)
 	for _, target := range Targets {
 		if target != "webapp" {
 			close(gated.gate(targetStep + target))

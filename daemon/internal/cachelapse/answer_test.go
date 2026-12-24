@@ -110,7 +110,7 @@ func TestAnUnansweredKeepaliveStandsTheSessionDownAtItsBound(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			// Arrange
 			h := awaiting(t)
-			h.clock.Set(now.Add(tt.after))
+			h.clock.AdvanceTo(now.Add(tt.after))
 
 			// Act
 			h.keeper.answersDue(context.Background())
@@ -126,7 +126,7 @@ func TestAnUnansweredKeepaliveStandsTheSessionDownAtItsBound(t *testing.T) {
 func TestAnUnansweredKeepaliveIsRecordedAtWarn(t *testing.T) {
 	// Arrange
 	h := awaiting(t)
-	h.clock.Set(now.Add(AnswerBound))
+	h.clock.AdvanceTo(now.Add(AnswerBound))
 
 	// Act
 	h.keeper.answersDue(context.Background())
@@ -161,7 +161,7 @@ var (
 func unansweredOver(t *testing.T, tc outageCase) *harness {
 	t.Helper()
 	h := awaiting(t)
-	h.clock.Set(now.Add(AnswerBound))
+	h.clock.AdvanceTo(now.Add(AnswerBound))
 	if tc.ledgered != nil {
 		h.keeper.networkRestored(*tc.ledgered)
 	}
@@ -294,7 +294,7 @@ func TestTheOutageLedgerPrunesOnRead(t *testing.T) {
 	// Arrange
 	h := newHarness(t, visible())
 	h.keeper.ledgerOutage(netstate.Outage{Since: now.Add(-time.Second), Restored: now})
-	h.clock.Set(now.Add(AnswerBound + time.Second))
+	h.clock.AdvanceTo(now.Add(AnswerBound + time.Second))
 
 	// Act
 	_, found := h.keeper.outageSince(now.Add(-time.Minute))
@@ -350,7 +350,7 @@ func TestAFailedKeepaliveAnswersTheStandDownItAwaits(t *testing.T) {
 		}
 	})
 	t.Run("nothing is recorded at WARN when the bound later passes", func(t *testing.T) {
-		h.clock.Set(now.Add(AnswerBound))
+		h.clock.AdvanceTo(now.Add(AnswerBound))
 		h.keeper.answersDue(context.Background())
 		if record, ok := dlog.FindRecord(h.log.Records(), dlog.RecordQuery{Level: "warn", Operation: opDrive}); ok {
 			t.Fatalf("WARN record %+v, want none for an answered keep-alive", record)
@@ -414,7 +414,7 @@ func TestEveryKeepaliveOutcomeSettlesItsWaitTheSameWay(t *testing.T) {
 			h.keeper.apply(context.Background(), edge{ws: theWorkspace, kind: edgeKeepaliveFailed, failed: failedKeepalive()})
 		}},
 		{name: "unanswered past its bound", settle: func(h *harness) {
-			h.clock.Set(now.Add(AnswerBound))
+			h.clock.AdvanceTo(now.Add(AnswerBound))
 			h.keeper.answersDue(context.Background())
 		}},
 	}

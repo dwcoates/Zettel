@@ -124,7 +124,7 @@ type world struct {
 	t        *testing.T
 	git      *fakeGit
 	registry *fakeRegistry
-	clock    *clocktest.Scripted
+	clock    *clocktest.Fake
 	log      *dlog.TestLogger
 	pace     *hotspotpace.Pace
 	mu       sync.Mutex
@@ -132,7 +132,7 @@ type world struct {
 }
 
 func newWorld(t *testing.T, git *fakeGit, repos ...wsm.Repository) *world {
-	return &world{t: t, git: git, registry: &fakeRegistry{repos: repos}, clock: clocktest.New(time.Time{}), log: dlog.NewTestLogger(), pace: hotspotpace.New(dlog.NewTestLogger())}
+	return &world{t: t, git: git, registry: &fakeRegistry{repos: repos}, clock: clocktest.NewFake(t, time.Time{}), log: dlog.NewTestLogger(), pace: hotspotpace.New(dlog.NewTestLogger())}
 }
 
 func repo(id string) wsm.Repository {
@@ -423,7 +423,7 @@ func TestTheFirstSweepRunsAtOnce(t *testing.T) {
 
 	// Act.
 	startRun(t, w.measurer())
-	first := <-w.clock.Asked // asked only once the first sweep is over
+	first := w.clock.NextAsked() // asked only once the first sweep is over
 
 	// Assert.
 	if got := w.told(); len(got) != 1 {
@@ -438,11 +438,11 @@ func TestEverySweepAfterTheFirstWaitsTheCadence(t *testing.T) {
 	// Arrange.
 	w := newWorld(t, tracking(), repo("a"))
 	startRun(t, w.measurer())
-	<-w.clock.Asked
+	w.clock.NextAsked()
 
 	// Act.
-	w.clock.Fire <- time.Time{}
-	second := <-w.clock.Asked
+	w.clock.Advance(DefaultCadence.Normal)
+	second := w.clock.NextAsked()
 
 	// Assert.
 	if second != DefaultCadence.Normal {
@@ -460,7 +460,7 @@ func TestOnTheHotspotEverySweepWaitsTheHotspotCadence(t *testing.T) {
 
 	// Act.
 	startRun(t, w.measurer())
-	first := <-w.clock.Asked
+	first := w.clock.NextAsked()
 
 	// Assert.
 	if first != DefaultCadence.OnHotspot {
@@ -472,7 +472,7 @@ func TestTheScheduleEndsWithItsContext(t *testing.T) {
 	// Arrange.
 	w := newWorld(t, tracking(), repo("a"))
 	run := startRun(t, w.measurer())
-	<-w.clock.Asked
+	w.clock.NextAsked()
 
 	// Act.
 	run.cancel()

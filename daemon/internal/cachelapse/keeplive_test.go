@@ -287,18 +287,18 @@ func TestAKeepLiveStepThatOutrunsItsBound(t *testing.T) {
 		wantDowns int
 	}{
 		{name: "start", reach: func(t *testing.T, h *harness) {
-			h.clock.Set(now.Add(KeepLiveStartBound))
+			h.clock.AdvanceTo(now.Add(KeepLiveStartBound))
 			h.keeper.keepLivesDue()
 		}, wantStep: func(s *zettelv1.KeepLiveWorkspaceTimedOut) bool { return s.GetStart() != nil }, wantBound: KeepLiveStartBound, wantDowns: 1},
 		{name: "ack", reach: func(t *testing.T, h *harness) {
 			h.restoreUp(t)
-			h.clock.Set(now.Add(AnswerBound))
+			h.clock.AdvanceTo(now.Add(AnswerBound))
 			h.keeper.answersDue(context.Background())
 		}, wantStep: func(s *zettelv1.KeepLiveWorkspaceTimedOut) bool { return s.GetAck() != nil }, wantBound: AnswerBound, wantDowns: 1},
 		{name: "stand-down", reach: func(t *testing.T, h *harness) {
 			h.restoreUp(t)
 			h.vendorAnswers()
-			h.clock.Set(now.Add(KeepLiveStandDownBound))
+			h.clock.AdvanceTo(now.Add(KeepLiveStandDownBound))
 			h.keeper.keepLivesDue()
 		}, wantStep: func(s *zettelv1.KeepLiveWorkspaceTimedOut) bool { return s.GetStandDown() != nil }, wantBound: KeepLiveStandDownBound, wantDowns: 1},
 	}

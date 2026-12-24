@@ -6,6 +6,7 @@ import (
 	"testing"
 	"time"
 
+	"zettel/logging/clock/clocktest"
 	frontendv1 "zettel/proto/frontend/v1"
 
 	"zettel/daemon/internal/dlog"
@@ -79,7 +80,7 @@ func newCombineFixture(t *testing.T, opts ...sidebar.Option) *combineFixture {
 	}
 	gate := &gatedFooter{Resolver: f, gated: wsA, entered: make(chan struct{}), released: make(chan struct{})}
 	surfaces := newCountedSurfaces()
-	clock := sidebar.WithClock(func() time.Time { return epoch })
+	clock := sidebar.WithClock(clocktest.NewFake(t, epoch))
 	r, err := sidebar.New(testColors(), surfaces, gate, append([]sidebar.Option{clock}, opts...)...)
 	if err != nil {
 		t.Fatalf("sidebar.New: %v", err)

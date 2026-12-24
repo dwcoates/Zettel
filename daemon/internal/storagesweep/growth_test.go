@@ -356,15 +356,15 @@ func (w *world) schedule(s *Sweeper) *scheduled {
 		defer close(out.done)
 		s.runBuildCacheTrims(ctx)
 	}()
-	<-w.clock.Asked
-	out.check()
+	w.clock.NextAsked()
+	w.clock.NextAsked()
 	return out
 }
 
 // check runs one check of the schedule, and answers once it is over.
 func (r *scheduled) check() {
-	r.w.clock.Fire <- r.w.clock.Now()
-	<-r.w.clock.Asked
+	r.w.clock.Advance(DefaultBuildCacheCheckEvery)
+	r.w.clock.NextAsked()
 }
 
 func (r *scheduled) end() {

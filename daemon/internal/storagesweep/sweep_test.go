@@ -34,7 +34,7 @@ type world struct {
 	t     *testing.T
 	root  string
 	reg   *registry
-	clock *clocktest.Scripted
+	clock *clocktest.Fake
 	log   *dlog.TestLogger
 	aged  []AgedDir
 	logs  *fakeLogs
@@ -53,7 +53,7 @@ type world struct {
 
 func newWorld(t *testing.T) *world {
 	t.Helper()
-	return &world{t: t, root: t.TempDir(), reg: &registry{}, clock: clocktest.New(now), log: dlog.NewTestLogger(), logs: &fakeLogs{}, cache: newFakeCacheFS(), zone: time.UTC, bound: DefaultGoBuildCacheBound, volume: &fakeVolume{}}
+	return &world{t: t, root: t.TempDir(), reg: &registry{}, clock: clocktest.NewFake(t, now), log: dlog.NewTestLogger(), logs: &fakeLogs{}, cache: newFakeCacheFS(), zone: time.UTC, bound: DefaultGoBuildCacheBound, volume: &fakeVolume{}}
 }
 
 func (w *world) logsDir() string { return filepath.Join(w.root, "logs") }
@@ -538,7 +538,7 @@ func TestNewRefusesAZeroValue(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			// Arrange.
 			deps := Deps{
-				Registry: &registry{}, Clock: clocktest.New(now), LockPath: "/l", ShimDir: "/s",
+				Registry: &registry{}, Clock: clocktest.NewFake(t, now), LockPath: "/l", ShimDir: "/s",
 				LogsDir: "/logs", Logs: &fakeLogs{},
 				BuildCacheFS: newFakeCacheFS(), Zone: time.UTC, BuildCacheEvery: day, BuildCacheBound: 1, BuildCacheTarget: 1, BuildCacheMemory: "/m",
 				BuildCacheCheckEvery: day, VolumeFree: (&fakeVolume{}).readFree, BuildCacheGrowth: "/g.json",
@@ -634,7 +634,7 @@ func TestAStartDoesNotRepeatTheDaysSweep(t *testing.T) {
 	// Arrange: another process swept two hours before this start.
 	w := newWorld(t)
 	w.sweep(false)
-	w.clock.Set(now.Add(2 * time.Hour))
+	w.clock.AdvanceTo(now.Add(2 * time.Hour))
 	dir := w.shim("deadbeef", now)
 	ctx, cancel := context.WithCancel(context.Background())
 	result := make(chan error, 1)
@@ -643,13 +643,12 @@ func TestAStartDoesNotRepeatTheDaysSweep(t *testing.T) {
 	// Act: no build cache, so the clock serves the whole sweep's schedule
 	// alone.
 	go func() { result <- s.Run(ctx) }()
-	first := <-w.clock.Asked
-	w.clock.Fire <- now
-	<-w.clock.Asked
+	first := w.clock.NextAsked()
+	w.clock.Advance(first)
+	w.clock.NextAsked()
 	early := !exists(dir)
-	w.clock.Set(now.Add(DefaultEvery))
-	w.clock.Fire <- now
-	<-w.clock.Asked
+	w.clock.AdvanceTo(now.Add(DefaultEvery))
+	w.clock.NextAsked()
 	cancel()
 	<-result
 

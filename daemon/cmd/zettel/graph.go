@@ -669,8 +669,7 @@ func buildGraph(ctx context.Context, p process) (*graph, error) {
 	network := netstate.New(ctx, netstate.Deps{
 		Log:   log,
 		Probe: netstate.NewHTTPProber(guard, os.Getenv, log),
-		After: clock.System{}.After,
-		Now:   time.Now,
+		Clock: clock.System{},
 	})
 	// THE LOCK STALL WATCHDOG is built before every component whose hot lock
 	// it watches (the view resolvers, the session watchers, the prompt queue), and it
@@ -1079,7 +1078,7 @@ func buildGraph(ctx context.Context, p process) (*graph, error) {
 		// change's bound that runs out as the host resumes from a stall is
 		// recorded as the stall's, not as a wedged shim (internal/hoststall). It
 		// also knows when the host slept, which is no stall of the editor's.
-		hostStalls = hoststall.New(hoststall.Period, time.Now)
+		hostStalls = hoststall.New(hoststall.Period, clock.System{})
 
 		fleet, err = workspace.NewFleet(workspace.FleetDeps{
 			OwedWorktrees: owedWorktrees,
@@ -2387,7 +2386,7 @@ func buildGraph(ctx context.Context, p process) (*graph, error) {
 		BeginMergeExit:    mergeOrchestrator.BeginExit,
 		Notices:           notices,
 		StopShims:         stopEveryShim(fleet, supervisor, rootLossShimStopBound),
-		AwaitCreates:      awaitCreatesAtExit(creates, clock.System{}.After, log),
+		AwaitCreates:      awaitCreatesAtExit(creates, clock.System{}, log),
 		StandDownDisabled: verbs.StandDownDisabled,
 		SettleBoot:        settleThenCheck(freshBootSettle(p.Elders.joins(), rolloutController), deployCheck, standingFinishes),
 	}

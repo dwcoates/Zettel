@@ -44,7 +44,7 @@ type fixture struct {
 	startErr map[ids.WorkspaceID]error
 	sessions *fakeSessions
 	log      *dlog.TestLogger
-	clock    *clocktest.Scripted
+	clock    *clocktest.Fake
 	// startTakes is how far each start moves the clock.
 	startTakes time.Duration
 	restarts   *restarttimingtest.Recorder
@@ -52,12 +52,13 @@ type fixture struct {
 
 var epoch = time.Date(2026, 10, 19, 12, 0, 0, 0, time.UTC)
 
-func newFixture() *fixture {
+func newFixture(t *testing.T) *fixture {
+	t.Helper()
 	return &fixture{
 		startErr: map[ids.WorkspaceID]error{},
 		sessions: &fakeSessions{records: map[ids.WorkspaceID]wsm.Session{}, errs: map[ids.WorkspaceID]error{}},
 		log:      dlog.NewTestLogger(),
-		clock:    clocktest.New(epoch),
+		clock:    clocktest.NewFake(t, epoch),
 		restarts: &restarttimingtest.Recorder{},
 	}
 }
@@ -70,7 +71,7 @@ func (f *fixture) deps() Deps {
 			defer f.mu.Unlock()
 			f.starts = append(f.starts, ws)
 			f.marker = append(f.marker, "start:"+string(ws))
-			f.clock.Set(f.clock.Now().Add(f.startTakes))
+			f.clock.Advance(f.startTakes)
 			return f.startErr[ws]
 		},
 		BringingUp: func(ws ids.WorkspaceID, up bool) {
@@ -166,7 +167,7 @@ func TestRunClassifiesEachWorkspacesOutcome(t *testing.T) {
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			// Arrange
-			f := newFixture()
+			f := newFixture(t)
 			tc.arrange(f)
 
 			// Act
@@ -182,7 +183,7 @@ func TestRunClassifiesEachWorkspacesOutcome(t *testing.T) {
 
 func TestRunDoesNotStartAWorkspaceWhoseRecordCannotBeRead(t *testing.T) {
 	// Arrange
-	f := newFixture()
+	f := newFixture(t)
 	f.sessions.errs["a"] = errors.New("arranged: the record could not be read")
 
 	// Act
@@ -200,7 +201,7 @@ func TestRunDoesNotStartAWorkspaceWhoseRecordCannotBeRead(t *testing.T) {
 
 func TestRunRecordsAFailedStartAtError(t *testing.T) {
 	// Arrange
-	f := newFixture()
+	f := newFixture(t)
 	f.startErr["a"] = errors.New("arranged: the shim never answered")
 
 	// Act
@@ -224,7 +225,7 @@ func TestRunDoesNotRecordAStandDownAsAnError(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			// Arrange
-			f := newFixture()
+			f := newFixture(t)
 			f.startErr["a"] = fmt.Errorf("start: %w", tt.err)
 
 			// Act
@@ -240,7 +241,7 @@ func TestRunDoesNotRecordAStandDownAsAnError(t *testing.T) {
 
 func TestRunBeginsNothingOnceTheDaemonIsLeaving(t *testing.T) {
 	// Arrange
-	f := newFixture()
+	f := newFixture(t)
 	leaving, cancel := context.WithCancel(context.Background())
 	cancel()
 
@@ -258,7 +259,7 @@ func TestRunBeginsNothingOnceTheDaemonIsLeaving(t *testing.T) {
 
 func TestRunLowersTheMarkerAfterTheStart(t *testing.T) {
 	// Arrange
-	f := newFixture()
+	f := newFixture(t)
 
 	// Act
 	Run(context.Background(), f.deps(), workspaces("a"))
@@ -272,7 +273,7 @@ func TestRunLowersTheMarkerAfterTheStart(t *testing.T) {
 
 func TestRunLowersTheMarkerOfAStartNeverBegun(t *testing.T) {
 	// Arrange
-	f := newFixture()
+	f := newFixture(t)
 	leaving, cancel := context.WithCancel(context.Background())
 	cancel()
 
@@ -288,7 +289,7 @@ func TestRunLowersTheMarkerOfAStartNeverBegun(t *testing.T) {
 
 func TestRunReportsWorkspacesInPendingOrder(t *testing.T) {
 	// Arrange
-	f := newFixture()
+	f := newFixture(t)
 	pending := workspaces("c", "a", "b")
 
 	// Act
@@ -302,7 +303,7 @@ func TestRunReportsWorkspacesInPendingOrder(t *testing.T) {
 
 func TestRunSummarizesAtInfo(t *testing.T) {
 	// Arrange
-	f := newFixture()
+	f := newFixture(t)
 	f.startErr["b"] = errors.New("arranged: the shim never answered")
 
 	// Act
@@ -335,7 +336,7 @@ func TestDepsValidateRefusesAMissingCollaborator(t *testing.T) {
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			// Arrange
-			deps := newFixture().deps()
+			deps := newFixture(t).deps()
 			tc.strip(&deps)
 
 			// Act
@@ -351,7 +352,7 @@ func TestDepsValidateRefusesAMissingCollaborator(t *testing.T) {
 
 func TestDepsValidateAcceptsACompleteDeps(t *testing.T) {
 	// Arrange
-	deps := newFixture().deps()
+	deps := newFixture(t).deps()
 
 	// Act
 	err := deps.Validate()
@@ -364,7 +365,7 @@ func TestDepsValidateAcceptsACompleteDeps(t *testing.T) {
 
 func TestRunTellsDoneHowEachWorkspacesStartEnded(t *testing.T) {
 	// Arrange
-	f := newFixture()
+	f := newFixture(t)
 	f.startErr["bad"] = errors.New("spawn refused")
 	f.sessions.errs["unread"] = errors.New("disk gone")
 	deps := f.deps()
@@ -396,7 +397,7 @@ func TestRunTellsDoneHowEachWorkspacesStartEnded(t *testing.T) {
 
 func TestRunTellsDoneOfAStartNeverBegun(t *testing.T) {
 	// Arrange
-	f := newFixture()
+	f := newFixture(t)
 	deps := f.deps()
 	var told error
 	deps.Done = func(_ ids.WorkspaceID, err error) { told = err }
@@ -436,7 +437,7 @@ func TestRunTimesEachStartedWorkspace(t *testing.T) {
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			// Arrange
-			f := newFixture()
+			f := newFixture(t)
 			f.startTakes = 7 * time.Second
 			tc.arrange(f)
 
@@ -487,7 +488,7 @@ func TestRunDoesNotTimeAStartItNeverRanOrCutShort(t *testing.T) {
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			// Arrange
-			f := newFixture()
+			f := newFixture(t)
 			ctx := tc.arrange(f)
 
 			// Act
@@ -504,7 +505,7 @@ func TestRunDoesNotTimeAStartItNeverRanOrCutShort(t *testing.T) {
 func TestRunStartsNoMoreThanItsWidthAtOnce(t *testing.T) {
 	// Arrange: five workspaces, two starts at once; each start holds until
 	// the test releases it.
-	f := newFixture()
+	f := newFixture(t)
 	deps := f.deps()
 	deps.Width = 2
 	entered := make(chan ids.WorkspaceID, 5)
@@ -602,7 +603,7 @@ func TestRunRecordsHowManyShimsARestartStarted(t *testing.T) {
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			// Arrange: a started workspace, a woken one and a failed one.
-			f := newFixture()
+			f := newFixture(t)
 			f.sessions.records["b"] = wsm.Session{Workspace: "b", Terminal: &wsm.SessionTerminal{Kind: wsm.TerminalParked}}
 			f.startErr["c"] = errors.New("arranged: the shim never answered")
 			deps := f.deps()
@@ -643,7 +644,7 @@ func TestRunCutsAStartShortWhenTheDaemonLeaves(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			// Arrange
-			f := newFixture()
+			f := newFixture(t)
 			ctx, deps := leavingMidStart(f, tt.err)
 
 			// Act: a start the exit could not reach would never return.

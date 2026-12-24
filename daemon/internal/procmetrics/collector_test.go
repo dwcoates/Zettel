@@ -884,14 +884,15 @@ func TestAFailedListingLeavesAFailedSnapshot(t *testing.T) {
 	}
 }
 
-// running is a collector's Run on a scripted clock, stopped by stop.
+// running is a collector's Run on a fake clock, stopped by stop.
 type running struct {
-	clk  *clocktest.Scripted
+	clk  *clocktest.Fake
 	stop func() error
 }
 
-func startRun(h *harness) running {
-	clk := clocktest.New(time.Unix(1_800_000_000, 0))
+func startRun(t *testing.T, h *harness) running {
+	t.Helper()
+	clk := clocktest.NewFake(t, time.Unix(1_800_000_000, 0))
 	ctx, cancel := context.WithCancel(context.Background())
 	done := make(chan error, 1)
 	go func() { done <- h.collector.Run(ctx, clk) }()
@@ -905,11 +906,11 @@ func startRun(h *harness) running {
 // the sample it starts to end (the run's next wait).
 func (r running) tick(t *testing.T, want time.Duration) {
 	t.Helper()
-	if got := <-r.clk.Asked; got != want {
+	if got := r.clk.NextAsked(); got != want {
 		t.Fatalf("Run waited %v, want %v", got, want)
 	}
-	r.clk.Fire <- time.Time{}
-	if got := <-r.clk.Asked; got != SampleEvery {
+	r.clk.Advance(want)
+	if got := r.clk.NextAsked(); got != SampleEvery {
 		t.Fatalf("Run then waited %v, want %v", got, SampleEvery)
 	}
 }
@@ -919,14 +920,13 @@ func TestRunSamplesAtOnceWithoutAScrape(t *testing.T) {
 	reader := newWorld()
 	reader.setUsage(testSelf, Usage{FootprintBytes: 900})
 	h := newHarness(t, reader)
-	r := startRun(h)
+	r := startRun(t, h)
 
 	// Act
-	if got := <-r.clk.Asked; got != 0 {
+	if got := r.clk.NextAsked(); got != 0 {
 		t.Fatalf("Run first waited %v, want no wait", got)
 	}
-	r.clk.Fire <- time.Time{}
-	if got := <-r.clk.Asked; got != SampleEvery {
+	if got := r.clk.NextAsked(); got != SampleEvery {
 		t.Fatalf("Run then waited %v, want %v", got, SampleEvery)
 	}
 	snap, sampled := h.collector.Latest()
@@ -944,13 +944,13 @@ func TestRunSamplesAgainEveryMinute(t *testing.T) {
 	// Arrange
 	reader := newWorld()
 	h := newHarness(t, reader)
-	r := startRun(h)
+	r := startRun(t, h)
 	r.tick(t, 0)
 	reader.setUsage(testSelf, Usage{FootprintBytes: 1200})
 
 	// Act
-	r.clk.Fire <- time.Time{}
-	if got := <-r.clk.Asked; got != SampleEvery {
+	r.clk.Advance(SampleEvery)
+	if got := r.clk.NextAsked(); got != SampleEvery {
 		t.Fatalf("Run then waited %v, want %v", got, SampleEvery)
 	}
 	snap, _ := h.collector.Latest()
@@ -968,10 +968,14 @@ func TestASampleBetweenScrapesCountsEachGrowthOnce(t *testing.T) {
 	// Arrange
 	reader := newWorld()
 	h := newHarness(t, reader)
-	r := startRun(h)
+	r := startRun(t, h)
+	r.tick(t, 0)
 	h.scrape(t)
 	reader.setUsage(30, Usage{CPUSeconds: 8})
-	r.tick(t, 0)
+	r.clk.Advance(SampleEvery)
+	if got := r.clk.NextAsked(); got != SampleEvery {
+		t.Fatalf("Run then waited %v, want %v once the sample between the scrapes ended", got, SampleEvery)
+	}
 	reader.setUsage(30, Usage{CPUSeconds: 10})
 
 	// Act
@@ -989,7 +993,7 @@ func TestRunsFailedListingLeavesAFailedSnapshotAndIsRecorded(t *testing.T) {
 	reader := newWorld()
 	reader.pidsErr = errors.New("proc_listallpids: operation not permitted")
 	h := newHarness(t, reader)
-	r := startRun(h)
+	r := startRun(t, h)
 
 	// Act
 	r.tick(t, 0)

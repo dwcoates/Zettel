@@ -8,7 +8,9 @@ import (
 	"sync"
 	"testing"
 	"time"
+
 	"zettel/daemon/internal/wsm"
+	"zettel/logging/clock/clocktest"
 
 	"google.golang.org/protobuf/proto"
 
@@ -28,12 +30,6 @@ var instant = time.Date(2026, 8, 29, 12, 0, 0, 0, time.UTC)
 
 // testWS is the workspace every test resolves for.
 const testWS = ids.WorkspaceID("ws-1")
-
-// fixedClock is the injected clock: pinned, so nothing depends on wall-clock.
-type fixedClock struct{ now time.Time }
-
-// Now is the pinned instant.
-func (c fixedClock) Now() time.Time { return c.now }
 
 // testColors is the render-colors vocabulary as the file declares it, so the
 // tests assert against the real table rather than an invented one.
@@ -66,7 +62,7 @@ type harness struct {
 func newHarness(t *testing.T, opts ...Option) *harness {
 	t.Helper()
 	log := dlog.NewTestSurfaces()
-	all := append([]Option{WithClock(fixedClock{now: instant})}, opts...)
+	all := append([]Option{WithClock(clocktest.NewFake(t, instant))}, opts...)
 	r, err := newResolver(testColors(), log, all...)
 	if err != nil {
 		t.Fatalf("newResolver: %v", err)

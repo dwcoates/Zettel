@@ -53,7 +53,7 @@ func (f *fakeDigest) Topic() *publish.Topic[*newsdigestv1.WatchDigestResponse] {
 type world struct {
 	client *Client
 	log    *dlog.TestLogger
-	clock  *clocktest.Scripted
+	clock  *clocktest.Fake
 	socket string
 	srv    *newsdigestrpc.Server
 	sdk    string
@@ -63,7 +63,7 @@ type world struct {
 // serves it there.
 func newWorld(t *testing.T, digest newsdigestrpc.Digest) *world {
 	t.Helper()
-	w := &world{log: dlog.NewTestLogger(), clock: clocktest.New(time.Now()), sdk: "0.2.97"}
+	w := &world{log: dlog.NewTestLogger(), clock: clocktest.NewFake(t, time.Now()), sdk: "0.2.97"}
 	w.socket = filepath.Join(tempdirstest.ShortDir(t, "nf"), "n.sock")
 	if digest != nil {
 		ln, err := net.Listen("unix", w.socket)
@@ -92,7 +92,7 @@ func errorRecords(log *dlog.TestLogger, operation string) []dlog.Record {
 
 func TestNewRefusesAMissingCollaborator(t *testing.T) {
 	rpc, closeIdle := Dial("/nonexistent.sock")
-	full := Deps{RPC: rpc, CloseIdle: closeIdle, Log: dlog.NewTestLogger(), Clock: clocktest.New(time.Now()), SDKVersion: func() (string, bool) { return "", false }}
+	full := Deps{RPC: rpc, CloseIdle: closeIdle, Log: dlog.NewTestLogger(), Clock: clocktest.NewFake(t, time.Now()), SDKVersion: func() (string, bool) { return "", false }}
 	tests := []struct {
 		name   string
 		mutate func(*Deps)
@@ -271,9 +271,9 @@ func TestAConnectionServingNoStandingWithinTheBoundIsRecordedAndKept(t *testing.
 	ctx, cancel := context.WithCancel(context.Background())
 	done := make(chan error, 1)
 	go func() { done <- w.client.Run(ctx) }()
-	<-w.clock.Asked
+	bound := w.clock.NextAsked()
 	// Act
-	w.clock.Fire <- time.Now()
+	w.clock.Advance(bound)
 	// The bound's record is written before the standing arrives: publishing one
 	// now proves the connection was kept.
 	standings := w.client.Topic().Subscribe(ctx)
@@ -304,9 +304,8 @@ func TestRunOutlivesAShortageAtItsDial(t *testing.T) {
 	done := make(chan error, 1)
 	go func() { done <- client.Run(ctx) }()
 	// Act: the first-standing bound may be asked for before the shortage's wait.
-	for <-w.clock.Asked != hostshortage.Backoff(1) {
-	}
-	w.clock.Fire <- time.Time{}
+	w.clock.AwaitAsked(hostshortage.Backoff(1))
+	w.clock.Advance(hostshortage.Backoff(1))
 	got := <-standings
 	cancel()
 	// Assert

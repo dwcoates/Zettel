@@ -41,7 +41,7 @@ func clientOver(t *testing.T, stub *stubService, log dlog.Logger, heard func(*ze
 	mux := http.NewServeMux()
 	mux.Handle(persistentwifiv1connect.NewPersistentWifiHandler(stub))
 	rpc := persistentwifiv1connect.NewPersistentWifiClient(&http.Client{Transport: handlerTransport{mux}}, "http://service")
-	c, err := New(Deps{RPC: rpc, CloseIdle: func() {}, Log: log, Clock: clocktest.New(time.Unix(0, 0)), OnStanding: heard})
+	c, err := New(Deps{RPC: rpc, CloseIdle: func() {}, Log: log, Clock: clocktest.NewFake(t, time.Unix(0, 0)), OnStanding: heard})
 	if err != nil {
 		t.Fatalf("New: %v", err)
 	}

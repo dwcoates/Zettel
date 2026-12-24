@@ -254,7 +254,7 @@ func TestTheKeptTreeIsTheTreeAFreshBuildDraws(t *testing.T) {
 			// Arrange
 			f := newQueueFixture()
 			f.reg.Workspaces = append(f.reg.Workspaces, placed(workspace("w-plain", "plain"), 8))
-			r, _ := scriptedRoster(t, clocktest.NewManual(epoch), f.reg)
+			r, _ := scriptedRoster(t, clocktest.NewFake(t, epoch), f.reg)
 			line(func(*sidebar.MergeQueue) {})(r, f)
 			r.SetOffQueue([]sidebar.OffQueueEntry{{Workspace: "w-evicted"}})
 			r.SetMerge("w-testing", footer.MergeFacts{State: "merging", Step: footer.StepTesting})

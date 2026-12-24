@@ -36,6 +36,24 @@ func TestFakeStandsStillUntilAdvanced(t *testing.T) {
 	}
 }
 
+func TestFakeOnNowRunsAtEveryReadingUntilStopped(t *testing.T) {
+	// Arrange.
+	c := NewFake(t, epoch)
+	reads := 0
+	c.OnNow(func() { reads++; c.Advance(time.Second) })
+
+	// Act.
+	first, second := c.Now(), c.Now()
+	c.OnNow(nil)
+	c.Now()
+
+	// Assert: the hook may use the clock, and each reading answers the instant
+	// it was taken at.
+	if reads != 2 || !first.Equal(epoch) || !second.Equal(epoch.Add(time.Second)) {
+		t.Fatalf("read %d times, at %s and %s; want twice, at %s and a second on", reads, first, second, epoch)
+	}
+}
+
 func TestFakeAdvanceNeverRunsBackwards(t *testing.T) {
 	for name, back := range map[string]func(*Fake){
 		"Advance":   func(c *Fake) { c.Advance(-time.Second) },

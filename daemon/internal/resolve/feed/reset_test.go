@@ -235,7 +235,7 @@ func TestAResetStopsEveryArmedStallWindow(t *testing.T) {
 	h.deliverPrompt("turn-1", "do the thing")
 	h.resolver.OnActivity(testWorkspace, mainAgent(),
 		responseFrame("unit-1", &conversationv1.AgentResponseUpdate{NewMarkdown: "half an ans"}, nil), nil, nil)
-	if h.clock.live() == nil {
+	if len(h.clock.Armed()) == 0 {
 		t.Fatal("the arrangement armed no stall window")
 	}
 
@@ -244,7 +244,7 @@ func TestAResetStopsEveryArmedStallWindow(t *testing.T) {
 
 	// Assert: no timer of the old conversation can raise a fault against the
 	// new one.
-	if armed := h.clock.live(); armed != nil {
+	if armed := h.clock.Armed(); len(armed) != 0 {
 		t.Fatal("a stall window of the old conversation survived the reset")
 	}
 }

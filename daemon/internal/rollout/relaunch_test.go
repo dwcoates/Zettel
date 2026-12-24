@@ -205,7 +205,7 @@ func TestTheReapIsTheGateBeforeTheNewShimIsInstalled(t *testing.T) {
 	}
 	// The old process is NOT reaped yet: the engine must be sitting on the gate,
 	// with nothing installed and nothing resumed.
-	h.clock.awaitArmed(t, standDownWindow)
+	h.clock.AwaitAsked(standDownWindow)
 	beforeReap := h.order.Taken()
 	old.Reap()
 	if err := awaitBounce(t, h, done); err != nil {
@@ -229,8 +229,8 @@ func TestAnExpiredStandDownWindowForceKillsAndStillPassesTheGate(t *testing.T) {
 	if _, err := h.c.BounceShim(context.Background(), ws, ReasonRestartVerb, false, nil, func(err error) { done <- err }); err != nil {
 		t.Fatalf("BounceShim: %v", err)
 	}
-	h.clock.awaitArmed(t, standDownWindow)
-	h.clock.Fire(standDownWindow)
+	h.clock.AwaitAsked(standDownWindow)
+	h.clock.Advance(standDownWindow)
 	// The force-kill is what makes the process go; the fake needs telling.
 	waitForForceKill(t, old)
 	old.Reap()
@@ -259,8 +259,8 @@ func TestAnExpiredStandDownWindowIsLoggedLoudly(t *testing.T) {
 	if _, err := h.c.BounceShim(context.Background(), ws, ReasonRestartVerb, false, nil, func(err error) { done <- err }); err != nil {
 		t.Fatalf("BounceShim: %v", err)
 	}
-	h.clock.awaitArmed(t, standDownWindow)
-	h.clock.Fire(standDownWindow)
+	h.clock.AwaitAsked(standDownWindow)
+	h.clock.Advance(standDownWindow)
 	waitForForceKill(t, old)
 	old.Reap()
 	if err := awaitBounce(t, h, done); err != nil {
@@ -704,7 +704,7 @@ func TestARefusedStandDownWaitsOutTheWindowRatherThanGivingUp(t *testing.T) {
 	if _, err := h.c.BounceShim(context.Background(), ws, ReasonRestartVerb, false, nil, func(err error) { done <- err }); err != nil {
 		t.Fatalf("BounceShim: %v", err)
 	}
-	h.clock.awaitArmed(t, standDownWindow)
+	h.clock.AwaitAsked(standDownWindow)
 	old.Reap()
 	if err := awaitBounce(t, h, done); err != nil {
 		t.Fatalf("bounce: %v", err)
@@ -1560,9 +1560,9 @@ func TestALiveRefusalOfAnUnforcedStandDownDefersTheBounce(t *testing.T) {
 			}
 		}},
 		{name: "the stand-down window is never waited out", assert: func(t *testing.T, h *harness, ws ids.WorkspaceID, old *fakeShim, done chan error) {
-			for _, d := range h.clock.Waits() {
+			for _, d := range h.clock.Asked() {
 				if d == standDownWindow {
-					t.Fatalf("waits = %v, want no stand-down window armed after a live refusal", h.clock.Waits())
+					t.Fatalf("waits = %v, want no stand-down window armed after a live refusal", h.clock.Asked())
 				}
 			}
 		}},
@@ -1746,8 +1746,8 @@ func TestAnUnansweredUnforcedStandDownDefersTheBounce(t *testing.T) {
 			if _, err := h.c.BounceShim(context.Background(), ws, ReasonBuildStale, false, nil, nil); err != nil {
 				t.Fatalf("BounceShim: %v", err)
 			}
-			h.clock.awaitArmed(t, standDownWindow)
-			h.clock.Fire(standDownWindow)
+			h.clock.AwaitAsked(standDownWindow)
+			h.clock.Advance(standDownWindow)
 			h.registry.wait()
 
 			// Assert
@@ -1770,7 +1770,7 @@ func TestAnUnansweredUnforcedStandDownWhoseShimLeavesInsideTheWindowPassesTheGat
 	if _, err := h.c.BounceShim(context.Background(), ws, ReasonBuildStale, false, nil, func(err error) { done <- err }); err != nil {
 		t.Fatalf("BounceShim: %v", err)
 	}
-	h.clock.awaitArmed(t, standDownWindow)
+	h.clock.AwaitAsked(standDownWindow)
 	old.Reap()
 
 	// Assert
@@ -1796,8 +1796,8 @@ func TestAForcedStandDownTheShimRefusesIsStillForceKilledAtTheWindow(t *testing.
 	if _, err := h.c.BounceShim(context.Background(), ws, ReasonRestartVerb, true, nil, func(err error) { done <- err }); err != nil {
 		t.Fatalf("BounceShim: %v", err)
 	}
-	h.clock.awaitArmed(t, standDownWindow)
-	h.clock.Fire(standDownWindow)
+	h.clock.AwaitAsked(standDownWindow)
+	h.clock.Advance(standDownWindow)
 	waitForForceKill(t, old)
 	old.Reap()
 
@@ -1897,7 +1897,7 @@ func TestASessionlessOldShimIsStoppedAtOnceWithoutTheWindow(t *testing.T) {
 	if err := awaitBounce(t, h, done); err != nil {
 		t.Fatalf("done = %v, want the bounce finished", err)
 	}
-	for _, armed := range h.clock.Waits() {
+	for _, armed := range h.clock.Asked() {
 		if armed == standDownWindow {
 			t.Fatalf("the stand-down window was armed for a shim that held no session")
 		}
@@ -1964,7 +1964,7 @@ func TestAForcedStandDownThatHangsIsKilledAtItsBound(t *testing.T) {
 	if err := awaitBounce(t, h, done); err != nil {
 		t.Fatalf("done = %v, want the bounce finished past the hung stand-down", err)
 	}
-	for _, armed := range h.clock.Waits() {
+	for _, armed := range h.clock.Asked() {
 		if armed == standDownWindow {
 			t.Fatalf("the stand-down window was waited out for a hung forced stand-down")
 		}
@@ -2191,7 +2191,7 @@ func TestAnUnansweredStandDownWhoseShimLeftIsRecordedByWhyItsCallFailed(t *testi
 			if _, err := h.c.BounceShim(context.Background(), ws, ReasonBuildStale, false, nil, func(err error) { done <- err }); err != nil {
 				t.Fatalf("BounceShim: %v", err)
 			}
-			h.clock.awaitArmed(t, standDownWindow)
+			h.clock.AwaitAsked(standDownWindow)
 			old.Reap()
 
 			// Assert

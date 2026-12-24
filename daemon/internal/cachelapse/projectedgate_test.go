@@ -159,7 +159,7 @@ func TestGatesDueRaisesTheGateTheMomentItsInstantComes(t *testing.T) {
 	due := h.clock.Now().Add(time.Hour)
 	h.keeper.OnCacheLapse(theWorkspace, statedGate(due, 120_000))
 	h.applyQueued()
-	h.clock.Set(h.clock.Now().Add(time.Hour))
+	h.clock.AdvanceTo(h.clock.Now().Add(time.Hour))
 
 	// Act
 	h.keeper.gatesDue(context.Background())
@@ -178,7 +178,7 @@ func TestGatesDueKeepsAnInstantNotYetDue(t *testing.T) {
 	h := projectedHarness(t, visibleWorkspace())
 	h.keeper.OnCacheLapse(theWorkspace, statedGate(h.clock.Now().Add(time.Hour), 120_000))
 	h.applyQueued()
-	h.clock.Set(h.clock.Now().Add(time.Minute))
+	h.clock.AdvanceTo(h.clock.Now().Add(time.Minute))
 
 	// Act
 	h.keeper.gatesDue(context.Background())

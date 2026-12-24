@@ -111,7 +111,7 @@ func (p *prompts) all() []submitted {
 type harness struct {
 	t         *testing.T
 	db        *store
-	clock     *clocktest.Scripted
+	clock     *clocktest.Fake
 	log       *dlog.TestSurfaces
 	prompts   *prompts
 	statuses  map[ids.WorkspaceID]*zettelv1.WorkspaceStatusActivity
@@ -127,7 +127,7 @@ func newHarness(t *testing.T) *harness {
 	db := wsmtest.OpenMemory(t)
 	run, cancel := context.WithCancel(context.Background())
 	t.Cleanup(cancel)
-	h := &harness{t: t, db: &store{DB: db, fail: map[string]error{}}, clock: clocktest.New(instant), log: dlog.NewTestSurfaces(),
+	h := &harness{t: t, db: &store{DB: db, fail: map[string]error{}}, clock: clocktest.NewFake(t, instant), log: dlog.NewTestSurfaces(),
 		prompts: &prompts{}, statuses: map[ids.WorkspaceID]*zettelv1.WorkspaceStatusActivity{}, run: run}
 	h.svc = New(Deps{
 		DB: h.db,
@@ -764,7 +764,7 @@ func TestTheBootReArmsEveryUnsettledGather(t *testing.T) {
 	}{
 		{"a target that closed while no daemon served resolves closed, closing the latch", func(h *harness, a wsm.Workspace, _ wsm.Gather) { h.close(a) },
 			1, "all_resolved", false},
-		{"a deadline that passed while no daemon served tells the first update", func(h *harness, _ wsm.Workspace, _ wsm.Gather) { h.clock.Set(instant.Add(Timeout)) },
+		{"a deadline that passed while no daemon served tells the first update", func(h *harness, _ wsm.Workspace, _ wsm.Gather) { h.clock.AdvanceTo(instant.Add(Timeout)) },
 			1, "timed_out", false},
 		{"a deadline still ahead is armed", func(*harness, wsm.Workspace, wsm.Gather) {}, 0, "", true},
 		{"a later answer never told is told", func(h *harness, _ wsm.Workspace, g wsm.Gather) {
@@ -784,9 +784,6 @@ func TestTheBootReArmsEveryUnsettledGather(t *testing.T) {
 			a := h.register("a")
 			g := h.made("a")
 			h.svc.armed = map[wsm.GatherID]bool{}
-			for len(h.clock.Asked) > 0 {
-				<-h.clock.Asked
-			}
 			tc.arrange(h, a, g)
 
 			// Act
@@ -847,12 +844,12 @@ func TestTheDeadlineTimerTellsTheFirstUpdateThroughTheLoop(t *testing.T) {
 	if _, err := h.svc.Create(context.Background(), Request{Caller: h.caller.ID, Names: []string{"a"}, PromptText: "status?", Key: "k", Submit: sub.submit}); err != nil {
 		t.Fatal(err)
 	}
-	if wait := <-h.clock.Asked; wait != Timeout {
+	if wait := h.clock.NextAsked(); wait != Timeout {
 		t.Fatalf("armed for %v, want the owner's %v", wait, Timeout)
 	}
 
 	// Act
-	h.clock.Fire <- instant.Add(Timeout)
+	h.clock.Advance(Timeout)
 
 	// Assert
 	if n := notice(t, <-h.prompts.took); n.GetFirstUpdate().GetTrigger().GetTimedOut() == nil {
