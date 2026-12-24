@@ -1105,7 +1105,7 @@ func TestEverySuspensionCutsAndLetsGoThroughTheSharedHelpers(t *testing.T) {
 
 			// Act.
 			cuts, letsGo := strings.Count(body, "o.cutSuspended("), strings.Count(body, "o.awaitLetGo(")
-			handRolled := strings.Count(body, "r.cancel(") + strings.Count(body, "case <-r.finished:\n\tcase <-time.After(")
+			handRolled := strings.Count(body, "r.cancel(") + strings.Count(body, "case <-r.finished:\n\tcase <-expired.C")
 
 			// Assert.
 			if cuts != tc.cuts || letsGo != tc.letsGo || handRolled != 0 {
