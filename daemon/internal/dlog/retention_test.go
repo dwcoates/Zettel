@@ -61,6 +61,7 @@ type retentionFixture struct {
 func newRetentionFixture(t *testing.T) retentionFixture {
 	t.Helper()
 	s, runLog := testSurfaces(t)
+	s.BindBeforePrune(func(string) {})
 	return retentionFixture{s: s, runLog: runLog, logsDir: filepath.Dir(runLog), now: time.Now()}
 }
 
@@ -127,6 +128,63 @@ func TestRetainOnceRemovesOnlyExpiredDaemonFamiliesNobodyHolds(t *testing.T) {
 			_, err := os.Lstat(path)
 			if kept := err == nil; kept != tc.wantKept {
 				t.Fatalf("%s kept = %v, want %v", tc.file, kept, tc.wantKept)
+			}
+		})
+	}
+}
+
+func TestRetainOnceWithNoTallyBoundPrunesOnlyWhatIsItsOwn(t *testing.T) {
+	cases := []struct {
+		name string
+		// bind makes the process the daemon or one of the services.
+		bind func(s *surfaces)
+		// wantPruned is whether expired families of the logs directory go.
+		wantPruned bool
+	}{
+		{name: "the daemon, which tallies", bind: func(s *surfaces) { s.BindBeforePrune(func(string) {}) }, wantPruned: true},
+		{name: "a service, which binds no tally", bind: func(s *surfaces) { s.BindBeforePrune(nil) }},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			// Arrange: expired workspace families of both names, an expired log
+			// in a registered directory, and a run log and stdio log past the
+			// retention.
+			f := newRetentionFixture(t)
+			tc.bind(f.s)
+			families := []string{
+				f.file(t, "zettel-0054899b8c24410e-daemon-1.log", f.stale()),
+				f.file(t, formerLogPrefix+"0054899b8c24410e-shim-1.warn.log", f.stale()),
+			}
+			mergeLogs := t.TempDir()
+			f.s.RetainDirectory(mergeLogs, func(base string) bool { return filepath.Ext(base) == ".log" })
+			mergeLog := createIn(t, mergeLogs, "lease-tests-1.log").Name()
+			age(t, mergeLog, f.stale())
+			f.s.Global().Info("test.seed", "seed", nil)
+			age(t, f.runLog, f.stale())
+			std := newStdioFixtureIn(t, f.logsDir)
+			f.s.stdio = std.adopt(t)
+			// Another daemon holds the same file.
+			if err := unix.Flock(int(std.std.Fd()), unix.LOCK_SH); err != nil {
+				t.Fatalf("hold the stdio log: %v", err)
+			}
+			std.writeThroughFd(t, "old\n")
+			age(t, std.path, f.stale())
+
+			// Act.
+			f.s.retainOnce(f.now)
+
+			// Assert.
+			for _, path := range families {
+				if present(t, path) == tc.wantPruned {
+					t.Errorf("%s pruned = %v, want %v", filepath.Base(path), !tc.wantPruned, tc.wantPruned)
+				}
+			}
+			if present(t, mergeLog) {
+				t.Errorf("the registered directory's expired log survived")
+			}
+			ctx := f.passRecord(t)["context"].(map[string]any)
+			if ctx["tallied"] != tc.wantPruned || ctx["run_log_rolled"] != true || ctx["stdio_rolled"] != true || ctx["stdio_held"] != float64(1) {
+				t.Errorf("pass context %v, want tallied=%v, its own run log and stdio log rolled, and the other daemon's hold counted", ctx, tc.wantPruned)
 			}
 		})
 	}
@@ -283,6 +341,12 @@ func TestSurfacesAdoptStdio(t *testing.T) {
 	}{
 		{name: "the stdio log is taken over", std: func(f stdioFixture) *os.File { return f.std }, dup: unix.Dup2,
 			wantAdopted: true, wantOperation: "daemon.dlog.stdio_adopted"},
+		{name: "an unlinked stderr, as the test runner gives a unit, is left alone", std: func(f stdioFixture) *os.File {
+			if err := os.Remove(f.path); err != nil {
+				panic(err)
+			}
+			return f.std
+		}, dup: func(int, int) error { panic("an fd was touched") }, wantOperation: "daemon.dlog.stdio_not_adopted"},
 		{name: "another stderr is left alone", std: func(f stdioFixture) *os.File { return f.target }, dup: unix.Dup2,
 			wantOperation: "daemon.dlog.stdio_not_adopted"},
 		{name: "a rolled stdio log is taken over", std: func(f stdioFixture) *os.File {
@@ -369,6 +433,20 @@ func TestRetainOnceAnAbsentRegisteredDirectoryIsNotAFailure(t *testing.T) {
 	if !hasOperation(readRecords(t, f.runLog), "daemon.dlog.retention_dir_absent") {
 		t.Errorf("no daemon.dlog.retention_dir_absent record")
 	}
+}
+
+func TestRetainDirectoryRefusesTheLogsDirectory(t *testing.T) {
+	// Arrange.
+	f := newRetentionFixture(t)
+	defer func() {
+		// Assert.
+		if recover() == nil {
+			t.Fatal("RetainDirectory accepted the logs directory, whose files would go untallied")
+		}
+	}()
+
+	// Act.
+	f.s.RetainDirectory(f.logsDir+"/", func(string) bool { return true })
 }
 
 func TestRetainDirectoryRefusesANilPredicate(t *testing.T) {

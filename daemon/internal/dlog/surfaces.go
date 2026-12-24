@@ -394,12 +394,16 @@ func (s *surfaces) BindBeforePrune(fn func(reason string)) {
 	s.beforePrune.Store(&fn)
 }
 
-// runBeforePrune runs the bound before-prune function, if any. It is called
+// runBeforePrune runs the bound before-prune function and answers the leave to
+// remove what it tallied, or false when none is bound. It is called
 // with no lock of the surfaces held: the function logs.
-func (s *surfaces) runBeforePrune(reason string) {
-	if fn := s.beforePrune.Load(); fn != nil {
-		(*fn)(reason)
+func (s *surfaces) runBeforePrune(reason string) (tallied, bool) {
+	fn := s.beforePrune.Load()
+	if fn == nil {
+		return tallied{}, false
 	}
+	(*fn)(reason)
+	return tallied{s: s}, true
 }
 
 // BindRecordCounter implements Surfaces.

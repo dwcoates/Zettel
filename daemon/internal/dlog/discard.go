@@ -38,6 +38,9 @@ func workspaceLogFamily(id string) func(base string) bool {
 	}
 }
 
+// errNotTallied refuses a discard in a process that binds no tally.
+var errNotTallied = errors.New("no log site tally is bound, so the records would be lost to it")
+
 // pairedSinkNames are SinkNames, each followed by its warnings twin: every
 // sink a workspace has a canonical link and a remembered target for.
 func pairedSinkNames() []string {
@@ -74,8 +77,15 @@ func (s *surfaces) DiscardWorkspace(dir, id string, judgeOnly bool) (DiscardRepo
 	// EVERY FILE THE DISCARD REMOVES IS TALLIED FIRST (BindBeforePrune),
 	// after this daemon's own sinks of it closed, so nothing it writes is
 	// left untallied, and with no lock held, since the tally logs.
+	remove := func(owned func(base string) bool) (logging.PruneReport, error) {
+		return logging.RemoveFamilies(s.logsDir, owned, true)
+	}
 	if !judgeOnly {
-		s.runBeforePrune("discard")
+		leave, isTallied := s.runBeforePrune("discard")
+		if !isTallied {
+			return DiscardReport{}, errors.Join(append(errs, fmt.Errorf("discard workspace %s's logs: %w", id, errNotTallied))...)
+		}
+		remove = leave.remove
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -83,7 +93,7 @@ func (s *surfaces) DiscardWorkspace(dir, id string, judgeOnly bool) (DiscardRepo
 		return DiscardReport{}, errSurfacesClosed
 	}
 
-	pruned, err := logging.RemoveFamilies(s.logsDir, workspaceLogFamily(id), judgeOnly)
+	pruned, err := remove(workspaceLogFamily(id))
 	if err != nil {
 		errs = append(errs, fmt.Errorf("discard workspace %s's logs: %w", id, err))
 	}

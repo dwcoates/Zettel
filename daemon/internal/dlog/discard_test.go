@@ -29,6 +29,7 @@ type discardFixture struct {
 func newDiscardFixture(t *testing.T) discardFixture {
 	t.Helper()
 	s, runLog := testSurfaces(t)
+	s.BindBeforePrune(func(string) {})
 	dir := sinkKey(t, t.TempDir())
 	log, err := s.Workspace(dir)
 	if err != nil {
@@ -179,6 +180,35 @@ func TestDiscardWorkspaceJudgingOnlyRemovesNothing(t *testing.T) {
 	}
 	if !present(t, f.target) || !present(t, f.link) {
 		t.Fatalf("a judgement removed the target or its canonical link")
+	}
+}
+
+func TestDiscardWorkspaceWithNoTallyBoundRemovesNothing(t *testing.T) {
+	cases := []struct {
+		name      string
+		judgeOnly bool
+		wantErr   error
+	}{
+		{name: "a removal is refused", wantErr: errNotTallied},
+		{name: "a judgement removes nothing, so needs none", judgeOnly: true},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			// Arrange.
+			f := newDiscardFixture(t)
+			f.s.BindBeforePrune(nil)
+
+			// Act.
+			_, err := f.s.DiscardWorkspace(f.dir, f.id, tc.judgeOnly)
+
+			// Assert.
+			if !errors.Is(err, tc.wantErr) {
+				t.Fatalf("DiscardWorkspace = %v, want %v", err, tc.wantErr)
+			}
+			if !present(t, f.target) || !present(t, f.link) {
+				t.Fatalf("the target or its canonical link was removed untallied")
+			}
+		})
 	}
 }
 

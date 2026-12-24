@@ -177,7 +177,10 @@ that has proved no writer is left, renames or removes it:
   `shim.log` is marked to roll with the workspace's next shim process.
 - A family nobody holds is pruned by the daemon's hourly pass
   (`logging.PruneDirectory`) over the state root's `logs/` directory and every
-  directory registered with `Surfaces.RetainDirectory` (`merge-logs/`). Every
+  directory registered with `Surfaces.RetainDirectory` (`merge-logs/`). Only a
+  process that binds the log site tally (`Surfaces.BindBeforePrune`), which is
+  the daemon alone, can prune the `logs/` directory; a service that opens the
+  same surfaces ages only its own run log and stdio log. Every
   Go writer holds a SHARED `flock` on its current file for as long as it has
   it open (a child that inherits the descriptor, such as the shim's fd 3,
   holds it too), and the pruner removes a family only under the EXCLUSIVE
@@ -189,9 +192,10 @@ that has proved no writer is left, renames or removes it:
   at first idle and then hourly. Emacs opens per write, so a removed target
   is created afresh by the next record, and a canonical link left naming
   nothing is retired on the next roster push. The daemon's pass never matches
-  an Emacs file, under the former name either, since Emacs appends to whatever
-  file of the `logs/` directory a canonical link names; and the Emacs sweep
-  never matches a daemon file.
+  an Emacs file, and the Emacs sweep never matches a daemon file. NOTHING YET
+  AGES AN EMACS TARGET UNDER THE FORMER NAME: the Emacs sweep matches the
+  current name alone, and the daemon may not remove one, since Emacs appends to
+  whatever file of the `logs/` directory a canonical link names.
 
 The daemon's stdout and stderr, which the Emacs detacher points at
 `<state>/logs/daemon.stdio.log`, are taken over at boot: the daemon re-opens
@@ -199,9 +203,11 @@ the path as a rotating file and duplicates it onto fds 1 and 2, so the file
 rotates at the cap and ages like every other daemon log while Emacs keeps
 reading its last line. A successor inherits its predecessor's descriptor, whose
 file a roll may since have renamed, so the daemon knows the stdio log by the
-file's identity against the path and every generation, and takes a stderr whose
-file was removed for it too. A stderr that is any other file of the `logs/`
-directory is recorded as `daemon.dlog.stdio_unrecognized` at WARN.
+file's identity against the path and every generation. A stderr that is any
+other file of the `logs/` directory is recorded as
+`daemon.dlog.stdio_unrecognized` at WARN. A stderr whose file was removed is
+never taken over: it has no name to know it by, and the test runner hands every
+unit such a file.
 
 A predecessor and its successor hold the stdio log at once. Each hourly pass
 takes an exclusive `flock` on the `logs/` directory, so two never roll at once;
