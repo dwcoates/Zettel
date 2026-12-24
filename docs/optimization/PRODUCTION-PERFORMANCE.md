@@ -109,6 +109,18 @@ file. It measured records, answer text included, picked up a median 0.52 s and u
 to 1.1 s after the vendor writes them, and aims for under 0.05 s. `perf-sidecar`
 does not repeat that.
 
+What the second wave needs from the first:
+
+- `perf-webapp-memory`: `perf-switching` keeps a page's drawn layers for three
+  minutes after it is left (about 22 MB of graphics each, a 2026-11-30 figure), for
+  the few most recently left pages only. A repeated switch falls from 54 to 32 ms,
+  and 84% of returns come within three minutes. The layers are part of the switch's
+  budget, not memory to win back. `perf-webapp-feed`'s implementers also edit
+  `webapp/src/rpc/{page-streams,streams}.ts`, `webapp/src/bubble/body.ts` and
+  `webapp/src/metaprompt-tree.ts`.
+- `perf-merge-and-tools`: `ready-made-worktrees` edits worktree creation, moves and
+  switches in `daemon/internal/gitclient`, with `owedworktrees` and `worktreereap`.
+
 ## The goals
 
 Chosen by the area lead as a floor. Each team sets its own at least as high, and
