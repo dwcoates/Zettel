@@ -487,8 +487,8 @@ func TestHoldersSteppingBackAreServedInTheOrderTheyAsked(t *testing.T) {
 	p.StepAside("b")
 	releaseFirst, _ := p.TryAcquire("first")
 	p.TryAcquire("second")
-	p.Notify("c", func(Release) {})
-	served := make(chan ids.WorkspaceID, 2)
+	served := make(chan ids.WorkspaceID, 3)
+	p.Notify("c", func(Release) { served <- "c" })
 	stepBack := func(ws ids.WorkspaceID) {
 		if err := p.StepBack(context.Background(), ws); err != nil {
 			t.Errorf("StepBack of %s = %v, want nil", ws, err)
