@@ -362,7 +362,7 @@ if [ "${1:-}" = tool ] && [ "${2:-}" = buildid ]; then
     exit 0
 fi
 args="$*"
-[ "${1:-}" != build ] || echo "${GODEBUG:-}" >> "$STUB_LOG.godebug"
+[ "${1:-}" != build ] || echo "${GODEBUG:-}" >> "$(dirname "$STUB_LOG")/godebug.log"
 # `go version` answers the toolchain.
 if [ "${1:-}" = version ]; then
     echo "go $args" >> "$STUB_LOG"
@@ -1506,11 +1506,11 @@ t_in_place_go_builds_run_without_the_module_index() {
     make_tree "$root"; make_stubs "$root/stubs"
     : > "$root/stub.log"
     GODEBUG=gctrace=1 run_script "$root" daemon store sidecar lock >/dev/null
-    if [ "$(sort -u "$root/stub.log.godebug")" = "gctrace=1,goindex=0" ]; then
+    if [ "$(sort -u "$root/godebug.log")" = "gctrace=1,goindex=0" ]; then
         pass "goindex: every in-place go build turns the module index off and keeps the caller's debug settings"
     else
         fail "goindex: every in-place go build turns the module index off and keeps the caller's debug settings" \
-             "$(cat "$root/stub.log.godebug" 2>/dev/null)"
+             "$(cat "$root/godebug.log" 2>/dev/null)"
     fi
     rm -rf "$root"
 }
