@@ -26,8 +26,12 @@ type BashRowWritten struct {
 // publish. WriteSeq is the store-internal ordinal a watcher is pinned by; it
 // never reaches the wire.
 type LineWritten struct {
-	AgentID  string
-	Line     *storev1.StoreLineAt
+	AgentID string
+	Line    *storev1.StoreLineAt
+	// Position is the line's row, first-insert order: which lines a book held
+	// at an instant. Store-internal, as WriteSeq is; the wire's pointer to it
+	// is opaque.
+	Position int64
 	WriteSeq uint64
 	// Retired says this is not a line but the RETIREMENT of one (retire.go):
 	// Line is the line as it was last served, at its own pointer, and a
@@ -637,6 +641,7 @@ func (d *DB) landRow(ctx context.Context, tx *sql.Tx, fields logging.Fields, r r
 		result.Lines = append(result.Lines, LineWritten{
 			AgentID:  r.book.String,
 			Line:     lineAt(position, r.pageLine, r.entry.GetTurn(), place),
+			Position: position,
 			WriteSeq: seq,
 		})
 	case kindBash:

@@ -57,6 +57,10 @@ const firstEntrySQL = `SELECT upsert_key, first_inserted_at_ms FROM entry ORDER 
 // holds none.
 const newestWriteSQL = `SELECT COALESCE(MAX(write_seq), 0) FROM entry`
 
+// newestRowSQL is the newest row the database holds, zero when it holds none.
+// Rows are numbered in first-insert order and never renumbered.
+const newestRowSQL = `SELECT COALESCE(MAX(position), 0) FROM entry`
+
 // markLife is what one open of the database knows for its marks.
 type markLife struct {
 	// id is this open's random id.
@@ -132,14 +136,14 @@ func (d *DB) markWitness(ctx context.Context, from rowQuerier, agentID string) (
 }
 
 // resolveWriteMark is the ordinal a mark resumes its book from, or the refusal
-// of one this database cannot resume from. NEWEST is the newest write ordinal
-// the reading transaction sees.
+// of one this database cannot resume from. FIELD is the request field the mark
+// came in, for the refusal; NEWEST is the newest write ordinal the reading
+// transaction sees.
 //
 // ORDINAL ZERO IS BEFORE EVERY WRITE OF EVERY DATABASE, so a mark there resumes
 // anywhere: the watch that held it had been sent nothing, and everything the
 // book holds is owed to it.
-func (d *DB) resolveWriteMark(ctx context.Context, tx *sql.Tx, agentID string, mark *storev1.StoreWriteMark, newest uint64) (uint64, error) {
-	const field = "written_through"
+func (d *DB) resolveWriteMark(ctx context.Context, tx *sql.Tx, agentID string, mark *storev1.StoreWriteMark, field string, newest uint64) (uint64, error) {
 	life, witness, seq, err := decodeWriteMark(mark, field)
 	if err != nil {
 		return 0, err

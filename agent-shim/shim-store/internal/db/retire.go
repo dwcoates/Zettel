@@ -153,6 +153,7 @@ func (d *DB) applyRetirement(ctx context.Context, tx *sql.Tx, fields logging.Fie
 	result.Lines = append(result.Lines, LineWritten{
 		AgentID:  row.book.String,
 		Line:     lineAt(row.position, line, stored.GetTurn(), place),
+		Position: row.position,
 		WriteSeq: seq,
 		Retired:  true,
 	})

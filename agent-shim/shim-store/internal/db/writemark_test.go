@@ -189,6 +189,138 @@ func TestAMarkOfADatabaseWithNoWriteIsOwedEverythingWrittenSince(t *testing.T) {
 	}
 }
 
+// ---- a catch-up that states a mark ----
+
+func TestACatchUpSinceAMarkServesItsPageAndReachesBackToTheMark(t *testing.T) {
+	// Arrange: a caller told of everything up to the second line. Then the first
+	// is updated and a third written, both before the open, and a fourth after.
+	d, _ := newStore(t)
+	first := promptLine(t, d, "w-first", "prompt:first")
+	known := seedBook(t, d, "agent-1", 1)[0]
+	mark := markNow(t, d, "agent-1")
+	promptLine(t, d, "w-first-again", "prompt:first")
+	third := seedBook(t, d, "agent-1", 1)[0].GetValue()
+
+	// Act
+	opened, err := d.OpenPage(ctx(), "agent-1", CatchUpSince(known, mark))
+	if err != nil {
+		t.Fatalf("OpenPage: %v", err)
+	}
+	fourth := seedBook(t, d, "agent-1", 1)[0].GetValue()
+	lines, err := d.LinesSince(ctx(), "agent-1", opened.ReplayFrom)
+	if err != nil {
+		t.Fatalf("LinesSince: %v", err)
+	}
+
+	// Assert: the page is the catch-up's own, and the replay parts at the open.
+	if got := opened.Page.GetLines(); len(got) != 1 || got[0].GetAt().GetValue() != third {
+		t.Fatalf("page = %v, want only the line first written since, %q", got, third)
+	}
+	var held, news []string
+	for _, line := range lines {
+		if line.Position <= opened.RestatedThrough {
+			held = append(held, line.Line.GetAt().GetValue())
+		} else {
+			news = append(news, line.Line.GetAt().GetValue())
+		}
+	}
+	if !slicesEqual(held, []string{first, third}) || !slicesEqual(news, []string{fourth}) {
+		t.Fatalf("held at the open = %v, written after = %v; want %v and %v", held, news, []string{first, third}, []string{fourth})
+	}
+}
+
+func TestOnlyACatchUpSinceAMarkReachesBackPastItsPin(t *testing.T) {
+	tests := []struct {
+		name    string
+		opening func(known *storev1.StoreItemPointer, mark *storev1.StoreWriteMark) Opening
+	}{
+		{name: "a repaint", opening: func(*storev1.StoreItemPointer, *storev1.StoreWriteMark) Opening { return Repaint() }},
+		{name: "a catch-up", opening: func(known *storev1.StoreItemPointer, _ *storev1.StoreWriteMark) Opening { return CatchUp(known) }},
+		{name: "a tail-only", opening: func(*storev1.StoreItemPointer, *storev1.StoreWriteMark) Opening { return TailOnly() }},
+		{name: "a resume", opening: func(_ *storev1.StoreItemPointer, mark *storev1.StoreWriteMark) Opening { return Resume(mark) }},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			// Arrange
+			d, _ := newStore(t)
+			known := seedBook(t, d, "agent-1", 1)[0]
+			mark := markNow(t, d, "agent-1")
+			seedBook(t, d, "agent-1", 1)
+
+			// Act
+			opened, err := d.OpenPage(ctx(), "agent-1", test.opening(known, mark))
+
+			// Assert
+			if err != nil {
+				t.Fatalf("OpenPage: %v", err)
+			}
+			if opened.PinSeq == 0 || opened.ReplayFrom != opened.PinSeq || opened.RestatedThrough != 0 {
+				t.Fatalf("pin %d, replay from %d, restated through %d; want a replay from the pin that restates nothing",
+					opened.PinSeq, opened.ReplayFrom, opened.RestatedThrough)
+			}
+		})
+	}
+}
+
+func TestACatchUpSinceAMarkIsRefusedByTheFieldAtFault(t *testing.T) {
+	tests := []struct {
+		name      string
+		opening   func(t *testing.T, d *DB) Opening
+		want      error
+		wantField string
+	}{
+		{name: "another book's mark", opening: func(t *testing.T, d *DB) Opening {
+			return CatchUpSince(seedBook(t, d, "agent-1", 1)[0], markNow(t, d, "agent-2"))
+		}, want: ErrStaleWriteMark, wantField: "updated_since"},
+		{name: "a mark this store never minted", opening: func(t *testing.T, d *DB) Opening {
+			return CatchUpSince(seedBook(t, d, "agent-1", 1)[0], &storev1.StoreWriteMark{Value: "m"})
+		}, want: ErrInvalid, wantField: "updated_since"},
+		{name: "a pointer that names no line", opening: func(t *testing.T, d *DB) Opening {
+			return CatchUpSince(encodePointer(99), markNow(t, d, "agent-1"))
+		}, want: ErrStalePointer, wantField: "known_through"},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			// Arrange
+			d, _ := newStore(t)
+			seedBook(t, d, "agent-1", 1)
+			seedBook(t, d, "agent-2", 1)
+			opening := test.opening(t, d)
+
+			// Act
+			_, err := d.OpenPage(ctx(), "agent-1", opening)
+
+			// Assert
+			if !errors.Is(err, test.want) || RefusalField(err) != test.wantField {
+				t.Fatalf("OpenPage error = %v (field %q), want %v naming %s", err, RefusalField(err), test.want, test.wantField)
+			}
+		})
+	}
+}
+
+func TestAWrittenLineAndItsReplayNameOneRow(t *testing.T) {
+	// Arrange: a watch parts what the book held from what is new by the row, so
+	// a live line, a retirement and a replayed one all have to name theirs.
+	d, _ := newStore(t)
+	seedBook(t, d, "agent-1", 1)
+	mark := markNow(t, d, "agent-1")
+
+	// Act
+	written := healBatch(t, d, 100, 1, []*storev1.StoreEntry{filePageEntry("w-p", "prompt:p", "agent-1", promptItem("agent-1"), 1)})
+	retired := healBatch(t, d, 200, 2, nil, retirement("prompt:p", 2))
+	replayed := resumed(t, d, "agent-1", mark)
+
+	// Assert
+	want := scalar[int64](t, d, newestRowSQL)
+	if len(written.Lines) != 1 || len(retired.Lines) != 1 || len(replayed) != 1 {
+		t.Fatalf("lines = %d written, %d retired, %d replayed; want one each", len(written.Lines), len(retired.Lines), len(replayed))
+	}
+	if written.Lines[0].Position != want || retired.Lines[0].Position != want || replayed[0].Position != want {
+		t.Fatalf("rows = %d written, %d retired, %d replayed; want %d",
+			written.Lines[0].Position, retired.Lines[0].Position, replayed[0].Position, want)
+	}
+}
+
 // ---- which marks a database resumes from ----
 
 func TestAMarkOutlivesTheStoreProcessThatMintedIt(t *testing.T) {

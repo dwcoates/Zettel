@@ -20,6 +20,15 @@ import (
 type OpenedPage struct {
 	Page   *storev1.AgentSessionPage
 	PinSeq uint64
+	// ReplayFrom is the write the watch's replay begins after. It is PinSeq,
+	// but for a catch-up that states a mark (CatchUpSince): that one's page is
+	// pinned like any page, and its replay reaches back to the mark.
+	ReplayFrom uint64
+	// RestatedThrough is the newest row the database held as of this page. A
+	// replayed line at or below it was in the book already and is RESTATED; one
+	// above it was first written after the open and is news. Zero for every
+	// opening but CatchUpSince, whose replays restate nothing.
+	RestatedThrough int64
 	// Newest is the book's newest line BY PLACE as of the open — the line a
 	// repaint would serve first — read in the same transaction as the page and
 	// the pin, whatever the opening asked for. Nil when the book holds no
@@ -37,12 +46,16 @@ const PageSize = 50
 
 // Opening is what an open's first page carries — the request's `opening` arm.
 // Its zero value is the repaint. It is built only through Repaint, CatchUp,
-// TailOnly and Resume, so "a catch-up and a tail-only at once" cannot be stated.
+// CatchUpSince, TailOnly and Resume, so "a catch-up and a tail-only at once"
+// cannot be stated, nor can a mark beside any opening but a catch-up.
 type Opening struct {
 	kind         openingKind
 	knownThrough *storev1.StoreItemPointer
 	// writtenThrough is the mark a resumed watch goes on from.
 	writtenThrough *storev1.StoreWriteMark
+	// updatedSince is the mark a catch-up's replay reaches back to, nil for a
+	// catch-up that states none.
+	updatedSince *storev1.StoreWriteMark
 	// vouched serves an absent book as the empty one it is rather than
 	// refusing it (store.v1.OpenAgentSessionRequest.vouched).
 	vouched bool
@@ -63,6 +76,14 @@ func Repaint() Opening { return Opening{kind: openingRepaint} }
 // CatchUp opens on the lines first written after the caller's own mark.
 func CatchUp(knownThrough *storev1.StoreItemPointer) Opening {
 	return Opening{kind: openingCatchUp, knownThrough: knownThrough}
+}
+
+// CatchUpSince opens on the catch-up's page unchanged, and has the watch's own
+// replay carry every line written, updated or retired since the mark as well:
+// the page is what the caller has never been told of, the replay what changed
+// under what it had been told.
+func CatchUpSince(knownThrough *storev1.StoreItemPointer, updatedSince *storev1.StoreWriteMark) Opening {
+	return Opening{kind: openingCatchUp, knownThrough: knownThrough, updatedSince: updatedSince}
 }
 
 // TailOnly opens on no lines at all: the tail begins after the newest line as
@@ -90,7 +111,8 @@ func (o Opening) servesLines() bool {
 	return o.kind == openingRepaint || o.kind == openingCatchUp
 }
 
-// String names the opening for logs, with "+vouched" when it is.
+// String names the opening for logs, with "+updated_since" when it states that
+// mark and "+vouched" when it is vouched for.
 func (o Opening) String() string {
 	name := "repaint"
 	switch o.kind {
@@ -100,6 +122,9 @@ func (o Opening) String() string {
 		name = "tail_only"
 	case openingResume:
 		name = "written_through"
+	}
+	if o.updatedSince != nil {
+		name += "+updated_since"
 	}
 	if o.vouched {
 		name += "+vouched"
@@ -188,6 +213,10 @@ func (d *DB) beginRead(ctx context.Context) (*sql.Tx, error) {
 // never kept): a catch-up serves lines FIRST WRITTEN after its
 // pointer, so an update or a retirement of a line at or below that pointer,
 // made while no watch stood, is on no page and before every pin.
+//
+// A CATCH-UP THAT STATES A MARK SERVES BOTH (CatchUpSince). Its page and its
+// pin are a catch-up's; only where its watch's replay begins differs, and what
+// that replay carries from before the open is restated rather than news.
 func (d *DB) OpenPage(ctx context.Context, agentID string, opening Opening) (OpenedPage, error) {
 	base := logging.Fields{Operation: "store.db.open-page", Table: "entry", BookAgentID: agentID}
 	if err := validateBook(agentID); err != nil {
@@ -259,9 +288,19 @@ func (d *DB) OpenPage(ctx context.Context, agentID string, opening Opening) (Ope
 		return OpenedPage{}, d.refuse(base, storagef(err, "reading the watch pin"))
 	}
 	if opening.kind == openingResume {
-		pinSeq, err = d.resolveWriteMark(ctx, tx, agentID, opening.writtenThrough, pinSeq)
+		pinSeq, err = d.resolveWriteMark(ctx, tx, agentID, opening.writtenThrough, "written_through", pinSeq)
 		if err != nil {
 			return OpenedPage{}, d.refuse(base, err)
+		}
+	}
+	replayFrom, restatedThrough := pinSeq, int64(0)
+	if opening.updatedSince != nil {
+		replayFrom, err = d.resolveWriteMark(ctx, tx, agentID, opening.updatedSince, "updated_since", pinSeq)
+		if err != nil {
+			return OpenedPage{}, d.refuse(base, err)
+		}
+		if err := tx.QueryRowContext(ctx, newestRowSQL).Scan(&restatedThrough); err != nil {
+			return OpenedPage{}, d.refuse(base, storagef(err, "reading the newest row as of the open"))
 		}
 	}
 	newest, err := newestLine(ctx, tx, agentID)
@@ -282,7 +321,7 @@ func (d *DB) OpenPage(ctx context.Context, agentID string, opening Opening) (Ope
 	verbose := base
 	verbose.WriteSeq = pinSeq
 	d.log.LogVerbose(verbose, "page opened lines={lines} heads={heads} more={more} opening={opening}", logging.Values{"lines": len(lines), "heads": len(heads), "more": more, "opening": opening.String()})
-	return OpenedPage{Page: page, PinSeq: pinSeq, Newest: newest}, nil
+	return OpenedPage{Page: page, PinSeq: pinSeq, ReplayFrom: replayFrom, RestatedThrough: restatedThrough, Newest: newest}, nil
 }
 
 // newestLine is the pointer of a book's newest page line by place, or nil for
@@ -462,6 +501,7 @@ func (d *DB) LinesSince(ctx context.Context, agentID string, afterSeq uint64) ([
 		out = append(out, LineWritten{
 			AgentID:  agentID,
 			Line:     line,
+			Position: position,
 			WriteSeq: seq,
 			Retired:  kind == kindRetired,
 		})

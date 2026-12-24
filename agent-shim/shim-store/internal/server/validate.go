@@ -35,8 +35,11 @@ const (
 	// SiteResumeWithoutWatch is an open by a write mark that says no watch
 	// follows, which would leave its whole answer unsent.
 	SiteResumeWithoutWatch = "resume_without_watch"
-	SiteTokenEmpty         = "token_empty"
-	SiteUnknownWatchToken  = "unknown_watch_token"
+	// SiteUpdatedSinceWithoutCatchUp is a mark stated beside an opening that
+	// has no use for one.
+	SiteUpdatedSinceWithoutCatchUp = "updated_since_without_catch_up"
+	SiteTokenEmpty                 = "token_empty"
+	SiteUnknownWatchToken          = "unknown_watch_token"
 	// SiteWatchTokenPreviousLife is a watch token minted by a previous life of
 	// the store, which has since restarted: a designed case, recorded at INFO.
 	SiteWatchTokenPreviousLife = "watch_token_previous_life"
@@ -357,23 +360,36 @@ func validateOpenAgentSessionRequest(req *storev1.OpenAgentSessionRequest) *refu
 	// pretending to be absence, which is the one thing it may not be.
 	switch opening := req.GetOpening().(type) {
 	case *storev1.OpenAgentSessionRequest_KnownThrough:
-		return validateStoreItemPointer(opening.KnownThrough, "known_through")
+		if ref := validateStoreItemPointer(opening.KnownThrough, "known_through"); ref != nil {
+			return ref
+		}
+		if req.GetUpdatedSince() == nil {
+			return nil
+		}
+		return validateMarkToFollow(req.GetUpdatedSince(), "updated_since", req.GetPageOnly())
 	case *storev1.OpenAgentSessionRequest_WrittenThrough:
-		return validateResume(opening.WrittenThrough, req.GetPageOnly())
+		if ref := validateMarkToFollow(opening.WrittenThrough, "written_through", req.GetPageOnly()); ref != nil {
+			return ref
+		}
+	}
+	// THE MARK STANDS BESIDE known_through AND NOTHING ELSE. A repaint and a
+	// tail-only have no caller that was cut off, and a resume states its own.
+	if req.GetUpdatedSince() != nil {
+		return refuse(SiteUpdatedSinceWithoutCatchUp, "updated_since", "updated_since: this mark is stated beside known_through, which this request does not open by")
 	}
 	return nil
 }
 
-// validateResume is the use site for the open that resumes a watch: the mark is
-// present and non-empty, and a watch follows. A PAGE-ONLY RESUME WOULD ANSWER
-// NOTHING: what was written since the mark is on the tail alone, so its empty
-// page would tell the caller that nothing was.
-func validateResume(mark *storev1.StoreWriteMark, pageOnly bool) *refusal {
+// validateMarkToFollow is the use site for an open that states a write mark in
+// FIELD: the mark is present and non-empty, and a watch follows. A PAGE-ONLY
+// OPEN COULD NOT ANSWER IT: what changed since the mark is on the tail alone,
+// so the page would tell the caller that nothing did.
+func validateMarkToFollow(mark *storev1.StoreWriteMark, field string, pageOnly bool) *refusal {
 	if mark.GetValue() == "" {
-		return refuse(SiteWriteMarkEmpty, "written_through", "written_through: a StoreWriteMark with no value names no write")
+		return refuse(SiteWriteMarkEmpty, field, "%s: a StoreWriteMark with no value names no write", field)
 	}
 	if pageOnly {
-		return refuse(SiteResumeWithoutWatch, "page_only", "page_only: an open by written_through answers on its watch, which a page-only open never has")
+		return refuse(SiteResumeWithoutWatch, "page_only", "page_only: an open that states %s answers on its watch, which a page-only open never has", field)
 	}
 	return nil
 }

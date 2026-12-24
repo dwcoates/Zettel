@@ -667,6 +667,57 @@ func TestValidateOpenAgentSessionRequestJudgesAResume(t *testing.T) {
 	}
 }
 
+func TestValidateOpenAgentSessionRequestJudgesAMarkBesideThePointer(t *testing.T) {
+	mark := &storev1.StoreWriteMark{Value: "m"}
+	knownThrough := func(value string) *storev1.OpenAgentSessionRequest {
+		return &storev1.OpenAgentSessionRequest{
+			Opening: &storev1.OpenAgentSessionRequest_KnownThrough{KnownThrough: &storev1.StoreItemPointer{Value: value}}}
+	}
+	tests := []struct {
+		name      string
+		req       *storev1.OpenAgentSessionRequest
+		mark      *storev1.StoreWriteMark
+		pageOnly  bool
+		wantSite  string
+		wantField string
+	}{
+		{name: "a mark beside a pointer, with a watch to follow", req: knownThrough("p"), mark: mark},
+		{name: "a pointer alone", req: knownThrough("p")},
+		{name: "a pointer alone on a page-only open", req: knownThrough("p"), pageOnly: true},
+		{name: "a mark beside an empty pointer", req: knownThrough(""), mark: mark, wantSite: SitePointerEmpty, wantField: "known_through"},
+		{name: "an empty mark", req: knownThrough("p"), mark: &storev1.StoreWriteMark{}, wantSite: SiteWriteMarkEmpty, wantField: "updated_since"},
+		{name: "no watch to follow", req: knownThrough("p"), mark: mark, pageOnly: true, wantSite: SiteResumeWithoutWatch, wantField: "page_only"},
+		{name: "a mark on a repaint", req: &storev1.OpenAgentSessionRequest{}, mark: mark,
+			wantSite: SiteUpdatedSinceWithoutCatchUp, wantField: "updated_since"},
+		{name: "a mark on a tail-only open", req: &storev1.OpenAgentSessionRequest{
+			Opening: &storev1.OpenAgentSessionRequest_TailOnly{TailOnly: &storev1.AgentSessionTailOnly{}}}, mark: mark,
+			wantSite: SiteUpdatedSinceWithoutCatchUp, wantField: "updated_since"},
+		{name: "a mark beside the mark a watch is resumed by", req: &storev1.OpenAgentSessionRequest{
+			Opening: &storev1.OpenAgentSessionRequest_WrittenThrough{WrittenThrough: mark}}, mark: mark,
+			wantSite: SiteUpdatedSinceWithoutCatchUp, wantField: "updated_since"},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			// Arrange.
+			test.req.Agent, test.req.UpdatedSince, test.req.PageOnly = agentID("a1"), test.mark, test.pageOnly
+
+			// Act.
+			ref := validateOpenAgentSessionRequest(test.req)
+
+			// Assert.
+			if test.wantSite == "" {
+				if ref != nil {
+					t.Fatalf("refusal = %v, want none", ref)
+				}
+				return
+			}
+			if ref == nil || ref.site != test.wantSite || ref.field != test.wantField || ref.class != classInvalid {
+				t.Fatalf("refusal = %+v, want invalid at %q naming %q", ref, test.wantSite, test.wantField)
+			}
+		})
+	}
+}
+
 func TestStoreRefusalClassifiesAnythingElseAsStorage(t *testing.T) {
 	// Arrange. A failure the storage layer did not classify is never softened
 	// into a success and never guessed at.

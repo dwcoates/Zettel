@@ -149,6 +149,8 @@ type fakeStore struct {
 
 	since    []LineWritten
 	sinceErr error
+	// sinceFrom is the write each LinesSince was asked to replay after.
+	sinceFrom []uint64
 	// sinceEntered is closed the first time LinesSince is called, which is the
 	// signal that the handler has already subscribed to the fan-out.
 	sinceEntered chan struct{}
@@ -313,8 +315,9 @@ func (f *fakeStore) WriteMark(_ context.Context, agentID string, seq uint64) (*s
 	return &storev1.StoreWriteMark{Value: fakeMark(agentID, seq)}, nil
 }
 
-func (f *fakeStore) LinesSince(context.Context, string, uint64) ([]LineWritten, error) {
+func (f *fakeStore) LinesSince(_ context.Context, _ string, afterSeq uint64) ([]LineWritten, error) {
 	f.mu.Lock()
+	f.sinceFrom = append(f.sinceFrom, afterSeq)
 	select {
 	case <-f.sinceEntered:
 	default:
@@ -1092,6 +1095,12 @@ func TestOpenAgentSessionPassesTheRequestsOpeningToTheStore(t *testing.T) {
 				Opening: &storev1.OpenAgentSessionRequest_WrittenThrough{WrittenThrough: &storev1.StoreWriteMark{Value: "m7"}}},
 			want: "written_through",
 		},
+		{
+			name: "updated_since rides on the catch-up",
+			req: &storev1.OpenAgentSessionRequest{Agent: agentID("a1"), UpdatedSince: &storev1.StoreWriteMark{Value: "m7"},
+				Opening: &storev1.OpenAgentSessionRequest_KnownThrough{KnownThrough: &storev1.StoreItemPointer{Value: "p9"}}},
+			want: "known_through+updated_since",
+		},
 	}
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
@@ -1180,6 +1189,34 @@ func TestOpenAgentSessionStatesTheMarkItsTailBeginsAt(t *testing.T) {
 				t.Fatalf("written_through = %q, want %q", got, test.want)
 			}
 		})
+	}
+}
+
+// openSince is an open by a pointer that states a mark beside it.
+func openSince(mark string) *storev1.OpenAgentSessionRequest {
+	return &storev1.OpenAgentSessionRequest{
+		Agent:        agentID("a1"),
+		Opening:      &storev1.OpenAgentSessionRequest_KnownThrough{KnownThrough: &storev1.StoreItemPointer{Value: "p2"}},
+		UpdatedSince: &storev1.StoreWriteMark{Value: mark},
+	}
+}
+
+func TestOpenAgentSessionAnswersAMarkBesideThePointerVerbatim(t *testing.T) {
+	// Arrange. The verbatim answer is how a caller tells this store from one
+	// older than the field, which answers its own pin's mark.
+	store := newFakeStore()
+	store.opened.PinSeq, store.opened.ReplayFrom = 7, 3
+	h := newHarness(t, store, 0)
+
+	// Act.
+	res, err := h.client.OpenAgentSession(context.Background(), connect.NewRequest(openSince("m3")))
+
+	// Assert.
+	if err != nil || res.Msg.GetSuccess() == nil {
+		t.Fatalf("OpenAgentSession = %v, %v; want success", res, err)
+	}
+	if got := res.Msg.GetSuccess().GetWrittenThrough().GetValue(); got != "m3" {
+		t.Fatalf("written_through = %q, want the stated mark %q", got, "m3")
 	}
 }
 
@@ -1894,6 +1931,88 @@ func TestWatchStatesAMarkOnlyWhereEveryEarlierWriteWasSent(t *testing.T) {
 	}
 }
 
+// placed is LINE at a row, for the watches that tell a restated line from a new one.
+func placed(line LineWritten, position int64) LineWritten {
+	line.Position = position
+	return line
+}
+
+func TestWatchTellsWhatTheBookHeldAtTheOpenFromWhatWasWrittenAfter(t *testing.T) {
+	// Arrange. The open read the page at write 7 and row 3, and its mark was at
+	// write 4. The replay carries a line updated, one retired and one newly
+	// written before the open, then one written after it.
+	store := newFakeStore()
+	store.opened = OpenedPage{Page: &storev1.AgentSessionPage{}, PinSeq: 7, ReplayFrom: 4, RestatedThrough: 3}
+	retired := placed(line("a1", "p2", 6), 2)
+	retired.Retired = true
+	store.since = []LineWritten{placed(line("a1", "p1", 5), 1), retired, placed(line("a1", "p3", 7), 3), placed(line("a1", "p4", 8), 4)}
+	h := newHarness(t, store, 0)
+	res, err := h.client.OpenAgentSession(context.Background(), connect.NewRequest(openSince("m4")))
+	if err != nil || res.Msg.GetSuccess() == nil {
+		t.Fatalf("OpenAgentSession = %v, %v; want success", res, err)
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	stream := startWatch(h, ctx, res.Msg.GetSuccess().GetWatch().GetValue()).open(t)
+
+	// Act. An old line updated while the watch stands is live, wherever it sits.
+	store.mu.Lock()
+	store.writeResult = WriteResult{Written: 1, Lines: []LineWritten{placed(line("a1", "p1", 9), 1)}}
+	store.mu.Unlock()
+	writeOne(t, h)
+	var got []string
+	for range 5 {
+		if !stream.Receive() {
+			t.Fatalf("Receive = false after %v: %v", got, stream.Err())
+		}
+		switch frame := stream.Msg().GetFrame().(type) {
+		case *storev1.WatchAgentSessionResponse_Line:
+			got = append(got, "line "+frame.Line.GetAt().GetValue())
+		case *storev1.WatchAgentSessionResponse_Retired:
+			got = append(got, "retired "+frame.Retired.GetAt().GetValue())
+		case *storev1.WatchAgentSessionResponse_Restated:
+			got = append(got, "restated "+frame.Restated.GetAt().GetValue())
+		}
+	}
+
+	// Assert.
+	want := []string{"restated p1", "retired p2", "restated p3", "line p4", "line p1"}
+	if !slices.Equal(got, want) {
+		t.Fatalf("frames = %q, want %q", got, want)
+	}
+	store.mu.Lock()
+	defer store.mu.Unlock()
+	if !slices.Equal(store.sinceFrom, []uint64{4}) {
+		t.Fatalf("replayed after %v, want the mark's own write 4", store.sinceFrom)
+	}
+}
+
+func TestWatchThatReachesBackStatesNoMarkBeforeItsPage(t *testing.T) {
+	// Arrange. The page was read at write 7, other books having written since
+	// this one's newest: the replay of write 5 comes through all of it.
+	store := newFakeStore()
+	store.opened = OpenedPage{Page: &storev1.AgentSessionPage{}, PinSeq: 7, ReplayFrom: 4, RestatedThrough: 3}
+	store.since = []LineWritten{placed(line("a1", "p1", 5), 1)}
+	h := newHarness(t, store, 0)
+	res, err := h.client.OpenAgentSession(context.Background(), connect.NewRequest(openSince("m4")))
+	if err != nil || res.Msg.GetSuccess() == nil {
+		t.Fatalf("OpenAgentSession = %v, %v; want success", res, err)
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+
+	// Act.
+	stream := startWatch(h, ctx, res.Msg.GetSuccess().GetWatch().GetValue()).open(t)
+	if !stream.Receive() {
+		t.Fatalf("Receive = false, want the replayed line: %v", stream.Err())
+	}
+
+	// Assert.
+	if got := stream.Msg().GetWrittenThrough().GetValue(); got != fakeMark("a1", 7) {
+		t.Fatalf("written_through = %q, want the page's own %q", got, fakeMark("a1", 7))
+	}
+}
+
 func TestWatchEndsWhenAFramesMarkCannotBeMinted(t *testing.T) {
 	tests := []struct {
 		name   string
@@ -2060,7 +2179,7 @@ func TestWatchRefusesAPreviousLifesTokenAtInfo(t *testing.T) {
 	// Arrange. A token another life of the store minted: the store restarted
 	// between a caller's open and its watch.
 	h := newHarness(t, newFakeStore(), 0)
-	token, err := newTokenRegistry().mint("a1", 1)
+	token, err := newTokenRegistry().mint(tokenEntry{agentID: "a1", pinSeq: 1})
 	if err != nil {
 		t.Fatalf("mint = %v, want nil", err)
 	}
@@ -3938,7 +4057,7 @@ func TestASendThatFailsIsAWarningUnlessTheWatcherLeft(t *testing.T) {
 			line := LineWritten{AgentID: "a1", WriteSeq: 7, Line: &storev1.StoreLineAt{}}
 
 			// Act
-			err := srv.send(ctx, logging.New(sink, io.Discard, true), deliver, line, nil)
+			err := srv.send(ctx, logging.New(sink, io.Discard, true), deliver, line, false, nil)
 
 			// Assert
 			if (err != nil) != tc.wantErr {

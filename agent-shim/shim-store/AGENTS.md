@@ -1105,8 +1105,17 @@ and not something this change touches.
   delivered live and never kept (`kindHookDropped`).
   - A live frame states the mark of its own write. The replay is in
     first-insert order, so ONLY ITS LAST FRAME states one, the replay's newest;
-    every earlier frame leaves `written_through` unset. A frame that is no write
-    never states one.
+    every earlier frame leaves `written_through` unset. After the replay EVERY
+    frame states one: one that is no write repeats the mark the watch has
+    already come through.
+  - AN OPEN BY `known_through` MAY STATE A MARK BESIDE IT, `updated_since`
+    (`db.CatchUpSince`), for a caller whose own consumer was cut off. The page
+    and its pin are the catch-up's unchanged; the watch's replay reaches back to
+    the mark. A replayed line whose row the book held as of the page's own
+    transaction (`OpenedPage.RestatedThrough`) goes out as `restated`, one first
+    written later as `line`, so what was missed is never read as happening now.
+    The open answers that mark verbatim, which is how a caller tells this store
+    from one that ignored the field.
   - A mark is a `write_seq` with this process's life id and a witness (a digest
     of the book and the database's first row). It is `stale_write_mark`, at
     `info`, when the witness differs (another book, or a replaced database) or
@@ -1214,7 +1223,8 @@ arms are derived from, and each one is logged once with `refusal_site`.
 `producer_empty`, `batch_missing`, `batch_empty`, `entry_plane_unset`,
 `entry_write_id_empty`, `entry_upsert_key_empty`, `entry_arm_unset`,
 `cursor_file_id_empty`, `cursor_keepalive_invalid`, `agent_id_empty`, `pointer_empty`,
-`write_mark_empty`, `resume_without_watch`, `stale_write_mark`,
+`write_mark_empty`, `resume_without_watch`,
+`updated_since_without_catch_up`, `stale_write_mark`,
 `token_empty`, `unknown_watch_token`, `watch_token_previous_life`, `file_id_empty`, `run_empty`,
 `unknown_bash_run`, `store_refused_request`, `upsert_changes_identity`,
 `keepalive_retired`, `bash_tail_over_cap`,
