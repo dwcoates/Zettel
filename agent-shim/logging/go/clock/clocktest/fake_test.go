@@ -492,6 +492,43 @@ func TestFakeContextCancelled(t *testing.T) {
 	}
 }
 
+// THE FIRST END STANDS, as in a context of the standard library's: a context
+// whose parent ended says so, though its own deadline or its cancel came before
+// anyone had told it.
+func TestFakeContextKeepsItsParentsEndOverALaterOneOfItsOwn(t *testing.T) {
+	for _, tt := range []struct {
+		name    string
+		endWith func(parentClock *Fake, cancelParent context.CancelFunc)
+		thenOwn func(c *Fake, cancel context.CancelFunc)
+		want    error
+	}{
+		{"a cancelled parent, then the deadline",
+			func(_ *Fake, cancelParent context.CancelFunc) { cancelParent() },
+			func(c *Fake, _ context.CancelFunc) { c.Advance(time.Minute) }, context.Canceled},
+		{"a parent out of time, then the cancel",
+			func(parentClock *Fake, _ context.CancelFunc) { parentClock.Advance(time.Second) },
+			func(_ *Fake, cancel context.CancelFunc) { cancel() }, context.DeadlineExceeded},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange: each on a clock of its own, so each can end alone.
+			parentClock, c := NewFake(t, epoch), NewFake(t, epoch)
+			parent, cancelParent := parentClock.WithTimeout(context.Background(), time.Second)
+			defer cancelParent()
+			ctx, cancel := c.WithTimeout(parent, time.Minute)
+			defer cancel()
+
+			// Act.
+			tt.endWith(parentClock, cancelParent)
+			tt.thenOwn(c, cancel)
+
+			// Assert.
+			if ctx.Err() != tt.want || context.Cause(ctx) != tt.want {
+				t.Fatalf("Err %v, cause %v; want both %v", ctx.Err(), context.Cause(ctx), tt.want)
+			}
+		})
+	}
+}
+
 func TestFakeContextEndsWithItsParent(t *testing.T) {
 	parents := []struct {
 		name  string

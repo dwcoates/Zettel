@@ -71,7 +71,10 @@ write their own fake clock.
    system (`daemon/reposcans`, `TestOnlyTheClockWaitsOnTime`). A new wait is
    therefore always one a test can be given control of. One production file is
    excused: `bin/logs-reader.go` is built as a single file outside every module,
-   so it can import nothing of the repository.
+   so it can import nothing of the repository. Four bounds are out of the rule's
+   and the census's reach, since the standard library keeps them itself: an
+   `http.Client`'s `Timeout`, a `net.Dialer`'s, a connection's deadline and an
+   `exec.Cmd`'s `WaitDelay`. Each stands at one or two production sites.
 4. **The timer census.** In a test run `clock.System` writes down each timer that
    FIRED and each timeout that EXPIRED: what kind, how long, and the function
    that armed it. A wait that ended on its event writes nothing. The runner

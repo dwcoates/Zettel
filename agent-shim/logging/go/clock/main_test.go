@@ -21,6 +21,9 @@ const (
 func TestMain(m *testing.M) {
 	mode := os.Getenv(childMode)
 	if mode == "" {
+		// The runner asks this binary for a census as it does every unit's. A
+		// test here says itself whether it is under one (underCensus).
+		recorder = nil
 		os.Exit(m.Run())
 	}
 	ran := make(chan struct{})

@@ -374,42 +374,61 @@ func (c callback) Stop() bool {
 
 // WithTimeout is a context that ends once the clock has moved d.
 func (f *Fake) WithTimeout(parent context.Context, d time.Duration) (context.Context, context.CancelFunc) {
-	return f.withTimeout(parent, census.Timeout, d, nil)
+	return f.bounded(parent, census.Timeout, func(time.Time) time.Duration { return d }, nil)
 }
 
 // WithTimeoutCause is WithTimeout with the cause of the timeout.
 func (f *Fake) WithTimeoutCause(parent context.Context, d time.Duration, cause error) (context.Context, context.CancelFunc) {
-	return f.withTimeout(parent, census.Timeout, d, cause)
+	return f.bounded(parent, census.Timeout, func(time.Time) time.Duration { return d }, cause)
 }
 
 // WithDeadline is a context that ends once the clock stands at at.
 func (f *Fake) WithDeadline(parent context.Context, at time.Time) (context.Context, context.CancelFunc) {
-	return f.withTimeout(parent, census.Deadline, at.Sub(f.Now()), nil)
+	return f.bounded(parent, census.Deadline, at.Sub, nil)
 }
 
 // WithDeadlineCause is WithDeadline with the cause of the passed deadline.
 func (f *Fake) WithDeadlineCause(parent context.Context, at time.Time, cause error) (context.Context, context.CancelFunc) {
-	return f.withTimeout(parent, census.Deadline, at.Sub(f.Now()), cause)
+	return f.bounded(parent, census.Deadline, at.Sub, cause)
 }
 
-func (f *Fake) withTimeout(parent context.Context, kind census.Kind, d time.Duration, cause error) (context.Context, context.CancelFunc) {
+// bounded is a context that ends once the clock has moved what LEFT answers for
+// the instant the context is made at.
+func (f *Fake) bounded(parent context.Context, kind census.Kind, left func(now time.Time) time.Duration, cause error) (context.Context, context.CancelFunc) {
 	if cause == nil {
 		cause = context.DeadlineExceeded
 	}
 	inner, end := context.WithCancelCause(parent)
 	c := &fakeContext{f: f, parent: parent, inner: inner, end: end, done: make(chan struct{}), after: map[int]func(){}}
-	c.w = &wait{kind: kind, run: func() { c.finish(context.DeadlineExceeded, cause) }, place: -1}
-	switch {
-	case c.followParent():
-	case d <= 0:
-		c.finish(context.DeadlineExceeded, cause)
-	default:
-		f.mu.Lock()
+	// Its deadline and its cancel each look at the parent first, since a parent
+	// that ended before them is why this context ended, though nobody has told
+	// it yet.
+	expire := func() {
+		if !c.followParent() {
+			c.finish(context.DeadlineExceeded, cause)
+		}
+	}
+	cancel := func() {
+		if !c.followParent() {
+			c.finish(context.Canceled, nil)
+		}
+	}
+	c.w = &wait{kind: kind, run: expire, place: -1}
+	if c.followParent() {
+		return c, cancel
+	}
+	f.mu.Lock()
+	d := left(f.now)
+	if d > 0 {
 		f.arm(c.w, d)
-		f.mu.Unlock()
+	}
+	f.mu.Unlock()
+	if d <= 0 {
+		expire()
+	} else {
 		c.follow(context.AfterFunc(parent, func() { c.followParent() }))
 	}
-	return c, func() { c.finish(context.Canceled, nil) }
+	return c, cancel
 }
 
 // fakeContext is a context whose deadline is on a Fake.
@@ -425,7 +444,7 @@ func (f *Fake) withTimeout(parent context.Context, kind census.Kind, d time.Dura
 // A PARENT'S END IS SEEN AT ONCE by whoever asks this context (Err and Done
 // look at the parent first). What hangs from it, its children and the
 // functions registered on it, is told a moment later, on a goroutine of the
-// library's.
+// library's; until then, or until somebody asks, its wait still reads as armed.
 type fakeContext struct {
 	f      *Fake
 	parent context.Context

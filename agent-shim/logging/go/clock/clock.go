@@ -3,7 +3,9 @@
 // AfterFunc or Tick, or context.WithTimeout or WithDeadline (the rule is
 // daemon/reposcans' TestOnlyTheClockWaitsOnTime), so a test can be given
 // control of every wait, and a test run can write down every wait that ran out
-// (package census).
+// (package census). What neither reaches is a bound the standard library keeps
+// for itself: an http.Client's or a net.Dialer's Timeout, a connection's
+// deadline, an exec.Cmd's WaitDelay.
 //
 // SOURCE is the whole view; CLOCK and SCHEDULER are its two narrow parts. Code
 // takes the narrowest one it needs. System is the one production

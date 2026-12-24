@@ -44,8 +44,9 @@ func (r *recording) Withdraw(kind census.Kind, _ string, d time.Duration) error 
 func underCensus(t *testing.T) *recording {
 	t.Helper()
 	r := &recording{calls: make(chan counted, 1024), sites: make(chan string, 1024)}
+	before := recorder
 	recorder = r
-	t.Cleanup(func() { recorder = nil })
+	t.Cleanup(func() { recorder = before })
 	return r
 }
 
