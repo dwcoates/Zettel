@@ -50,3 +50,10 @@ Each entry:
 - Options: (a) keep waiting, and only make the wait shorter; (b) open at once under a temporary name and rename the workspace, its branch and its directory a second or two later. Recommended: (a). You would see the name change in (b), and a rename moves the directory of a session that is already running.
 - Waits on the answer: only (b).
 - Goes ahead without it: `name-from-ready-process` shortens the wait, and `create-starts-sooner` shortens what follows it.
+
+## What does the feed show when a short conversation is kept word for word instead of being summarized?
+- Raised by: production performance, `perf-workspace-open`, 2026-12-24
+- Today a session that resumes by compacting waits for a model to write a summary, and the feed shows that summary in a bubble under the "context compacted" divider. When the whole conversation is no longer than a summary (up to 15,000 characters), its own text can be given to the model instead, with no wait. That was 8 of 64 recorded compactions, and each of the 8 waited 13 to 19 s.
+- Options: (a) the bubble holds one fixed sentence, for example "This conversation was short, so it was kept word for word instead of being summarized."; (b) the bubble holds the raw text, with its tool calls and their results; (c) the divider alone, with no bubble; (d) leave it as it is and keep the wait. Recommended: (a). The same conversation already stands in the feed above the divider, so (b) repeats it in a form that is hard to read, and (c) does not say why there is no summary.
+- Waits on the answer: skipping the model call for short conversations.
+- Goes ahead without it: `short-chats-skip-summary` stops a compacting start from holding up other workspaces' starts, and looks for time to save in the longer summaries.
