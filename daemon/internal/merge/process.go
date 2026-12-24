@@ -1743,11 +1743,16 @@ func (r *run) landed(ctx context.Context, commit, base, targetBranch string) (ou
 }
 
 // resumeCommit goes on with a committing step a restart interrupted. What the
-// step can leave is: the target at the recorded merge commit (the
-// fast-forward happened), or the target still at the tip (it did not, and the
-// commit is made again). A target that moved elsewhere moved under the merge,
-// and the process starts over on it exactly as it would have before the
-// restart.
+// step can leave is: the target carrying the recorded merge commit (the
+// fast-forward happened, whatever landed on top of it since), or the target
+// still at the tip (it did not, and the commit is made again). A target that
+// moved without the recorded commit moved under the merge, and the process
+// starts over on it exactly as it would have before the restart.
+//
+// CARRIED, NOT EQUAL: a direct landing made while the daemon was away stands
+// on the merge commit, so the target's tip is no longer that commit. Read as
+// "moved elsewhere", the landed merge concluded as already on its target, with
+// no version tag, no landing record and no deploy.
 func (r *run) resumeCommit(ctx context.Context, res *progressDoc) (outcome, bool, error) {
 	const op = "daemon.merge.resume"
 	target, branch := r.subject.targetDir, r.subject.branch
@@ -1757,9 +1762,13 @@ func (r *run) resumeCommit(ctx context.Context, res *progressDoc) (outcome, bool
 		return outcome{}, false, fmt.Errorf("merge: resolving %s's tip: %w", target, err)
 	}
 	message := fmt.Sprintf("merge(%s): %s", res.TargetBranch, branch)
-	if res.MergeCommit != "" && now == res.MergeCommit {
+	carried, err := r.targetCarries(ctx, now, res)
+	if err != nil {
+		return outcome{}, false, err
+	}
+	if carried {
 		r.o.log(ctx, r.ws).Info(op, "the target was fast-forwarded to the merge commit before the restart; the merge has landed", dlog.Context{
-			"workspace": string(r.ws), "target": res.TargetBranch, "commit": res.MergeCommit})
+			"workspace": string(r.ws), "target": res.TargetBranch, "commit": res.MergeCommit, "tip": now})
 		r.upsert(round, committingTab(round.settled(r.o.nowMS(), ""), message))
 		r.closeTab(ctx, round, "succeeded")
 		out, err := r.landed(ctx, res.MergeCommit, res.Tip, res.TargetBranch)
@@ -1785,6 +1794,22 @@ func (r *run) resumeCommit(ctx context.Context, res *progressDoc) (outcome, bool
 		return outcome{}, false, err
 	}
 	return r.commitIn(ctx, round, res.Tip, head, res.TargetBranch)
+}
+
+// targetCarries reports whether the target, at NOW, holds the merge commit RES
+// recorded before its fast-forward: at its tip, or beneath what landed since.
+func (r *run) targetCarries(ctx context.Context, now string, res *progressDoc) (bool, error) {
+	if res.MergeCommit == "" {
+		return false, nil
+	}
+	if now == res.MergeCommit {
+		return true, nil
+	}
+	carried, err := r.git.IsAncestor(ctx, r.subject.targetDir, res.MergeCommit, now)
+	if err != nil {
+		return false, fmt.Errorf("merge: asking whether %s carries the recorded merge commit %s: %w", res.TargetBranch, short(res.MergeCommit), err)
+	}
+	return carried, nil
 }
 
 // stillWanted answers the reason a run must stop -- an abandon, the daemon's
