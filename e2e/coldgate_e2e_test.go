@@ -147,28 +147,25 @@ type coldGate struct {
 // the footer only says the session is parked). It answers the gate row and the
 // turn whose delivery the gate is holding.
 //
-// THE PARK IS A CRASH-RESTART COLD BOOT WITH NO SURVIVING SHIM, and the three
-// alternatives were tried and rejected on evidence, not taste:
+// THE PARK IS A CRASH-RESTART COLD BOOT WITH NO SURVIVING SHIM, because the
+// step's subject is a restarted daemon that meets a conversation it must
+// resume. Two other ways a shim goes away were weighed:
 //
-//   - A forced KillWorkspace is UNUSABLE: the real shim's KillSession never
-//     answers the daemon's forced call, so the daemon force-stops the process
-//     and the rpc itself fails deadline_exceeded ("the forced KillSession did
-//     not answer", daemon.workspace.kill).
-//   - A graceful RestartWorkspace wedges on the SAME defect: the relaunch
-//     engine prelaunches the inert shim, takes the restart hold, finds the
-//     workspace free, calls KillSession on the old shim — and that call never
-//     answers, so no relaunch resume ever happens. Both are real defects, but
-//     neither is this area's to own or to build an arrangement on.
+//   - A forced KillWorkspace or a graceful RestartWorkspace leaves the daemon
+//     that ran the conversation in place, so neither is a cold boot. (Until
+//     2026-10-02 the real shim could hold KillSession's answer until the
+//     daemon gave up on it, which is why this arrangement was once the only
+//     one. The shim bounds its teardown and answers now: "KillSession" in
+//     agent-shim/claude/shim/test/integration/session.test.ts.)
 //   - The IDLE-CUTOFF HIBERNATION cannot raise this gate AT ALL, and should
 //     not: before standing a shim down the daemon calls Hibernate, the shim
 //     COMPACTS (engine/compaction.ts), and the fake's throwaway compaction
 //     query writes a FRESH assistant line into the same transcript — so the
 //     revival reads a warm conversation. That is daemon.md's "revival never
 //     pays a cold context" working, observed end to end while writing this
-//     file, not a gap. (It is also the reason KillSession answers there and
-//     nowhere else: Hibernate has already closed the vendor query.)
+//     file, not a gap.
 //
-// What is left is the cold start, which is the FIRST of the two bring-up paths
+// The cold start is the FIRST of the two bring-up paths
 // the contract names — "ONE TRANSCRIPT-AWARE SOURCE CLASSIFIER used by BOTH
 // bring-up paths — the cold start and the rollout's relaunch resume"
 // (daemon.md, RESUME GUARDS). The daemon is SIGKILLed, its shim is reaped, and
