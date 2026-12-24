@@ -37,7 +37,9 @@ reads the page the daemon asked for. The two are separate calls to the store.
 - `opened` unset although asked for is a store older than the field. The shim
   then reads the page with its own call, as it did before.
 - Tag 5 of the request is left for `writer_batch`, which the unlanded branch
-  `store-live-fragments` adds.
+  `store-ledger-numbers` adds.
+- A resend of a batch that already landed performs its open all the same: the
+  first answer, page included, was never seen.
 
 ## Measured after
 
