@@ -14,6 +14,7 @@ import (
 	"testing"
 
 	"zettel/daemon/internal/dlog"
+	"zettel/daemon/internal/shellword"
 )
 
 // oid is a SHA-1 object id a test names by number.
@@ -267,7 +268,7 @@ func TestARebaseInTheWorktreeStartsOneGitProcessPerCommit(t *testing.T) {
 	}
 
 	// Act.
-	if _, err := git.StartRebase(context.Background(), dir, "tip", commits); err != nil {
+	if _, err := git.StartRebase(context.Background(), dir, "tip", commits, oid(9)); err != nil {
 		t.Fatalf("StartRebase: %v", err)
 	}
 	for range commits[1:] {
@@ -991,6 +992,23 @@ func TestTheMovesEditorRefusesABranchThatMoved(t *testing.T) {
 			}
 			if body, err := os.ReadFile(todo); err != nil || string(body) != "noop\n" {
 				t.Fatalf("the todo list = (%q, %v), want it untouched", body, err)
+			}
+
+			// Act: the editor of a rebase in the worktree, which copies a list.
+			ours := filepath.Join(state, "our list")
+			if err := os.WriteFile(ours, []byte("pick aaa\n"), 0o644); err != nil {
+				t.Fatal(err)
+			}
+			copying := editorStartingAt(oid(1), "cp "+shellword.Quote(ours)+` "$1"`)
+			out, err = exec.Command("/bin/sh", "-c", copying+` "$@"`, copying, todo).CombinedOutput()
+
+			// Assert: the list is replaced only where the branch stood still.
+			want := "noop\n"
+			if tt.wantOK {
+				want = "pick aaa\n"
+			}
+			if body, readErr := os.ReadFile(todo); (err == nil) != tt.wantOK || readErr != nil || string(body) != want {
+				t.Fatalf("the copying editor answered %v (%s) and left (%q, %v), want %q", err, out, body, readErr, want)
 			}
 		})
 	}

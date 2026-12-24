@@ -34,12 +34,12 @@ func sequenceEditorPath(t *testing.T, env []string) string {
 	if len(values) != 1 {
 		t.Fatalf("GIT_SEQUENCE_EDITOR bindings = %v, want exactly one", values)
 	}
-	command := strings.TrimPrefix(values[0], "GIT_SEQUENCE_EDITOR=")
-	quoted, found := strings.CutPrefix(command, "cp ")
-	if !found {
-		t.Fatalf("GIT_SEQUENCE_EDITOR = %q, want a cp of the daemon's todo", command)
+	_, copied, found := strings.Cut(values[0], " && cp '")
+	path, _, closed := strings.Cut(copied, "'")
+	if !found || !closed || values[0] != "GIT_SEQUENCE_EDITOR="+editorStartingAt(oid(1), "cp '"+path+`' "$1"`) {
+		t.Fatalf("GIT_SEQUENCE_EDITOR = %q, want a cp of the daemon's todo behind the branch's head", values[0])
 	}
-	return strings.Trim(quoted, "'")
+	return path
 }
 
 func TestCommitsBetweenWalksTheRangeOldestFirstWithoutMerges(t *testing.T) {
@@ -99,7 +99,7 @@ func TestStartRebaseRunsAnInteractiveRebaseOntoTheTip(t *testing.T) {
 	fake := newFakeGit(t, ok("", "rebase"), rebaseDirFixture(t, true))
 
 	// Act.
-	if _, err := git.StartRebase(context.Background(), "/wt", "tip", []string{"aaa", "bbb"}); err != nil {
+	if _, err := git.StartRebase(context.Background(), "/wt", "tip", []string{"aaa", "bbb"}, oid(1)); err != nil {
 		t.Fatalf("StartRebase: %v", err)
 	}
 
@@ -113,7 +113,7 @@ func TestStartRebaseOpensNoEditor(t *testing.T) {
 	fake := newFakeGit(t, ok("", "rebase"), rebaseDirFixture(t, true))
 
 	// Act.
-	if _, err := git.StartRebase(context.Background(), "/wt", "tip", []string{"aaa"}); err != nil {
+	if _, err := git.StartRebase(context.Background(), "/wt", "tip", []string{"aaa"}, oid(1)); err != nil {
 		t.Fatalf("StartRebase: %v", err)
 	}
 
@@ -129,7 +129,7 @@ func TestStartRebaseRemovesItsTodoListOnceGitHasRead(t *testing.T) {
 	fake := newFakeGit(t, ok("", "rebase"), rebaseDirFixture(t, true))
 
 	// Act.
-	if _, err := git.StartRebase(context.Background(), "/wt", "tip", []string{"aaa", "bbb"}); err != nil {
+	if _, err := git.StartRebase(context.Background(), "/wt", "tip", []string{"aaa", "bbb"}, oid(1)); err != nil {
 		t.Fatalf("StartRebase: %v", err)
 	}
 
@@ -146,7 +146,7 @@ func TestStartRebaseRefusesAnEmptyReplay(t *testing.T) {
 	fake := newFakeGit(t)
 
 	// Act.
-	_, err := git.StartRebase(context.Background(), "/wt", "tip", nil)
+	_, err := git.StartRebase(context.Background(), "/wt", "tip", nil, oid(1))
 
 	// Assert.
 	if err == nil {
@@ -423,7 +423,7 @@ func TestEveryRebaseCommandReusesRecordedResolutions(t *testing.T) {
 		act  func(Git) error
 	}{
 		{name: "start", act: func(g Git) error {
-			_, err := g.StartRebase(context.Background(), "/wt", "tip", []string{"aaa"})
+			_, err := g.StartRebase(context.Background(), "/wt", "tip", []string{"aaa"}, oid(1))
 			return err
 		}},
 		{name: "continue", act: func(g Git) error {
@@ -669,7 +669,7 @@ func TestAStartGitRefusedOverUncommittedChangesIsTheDirtyWorktreeRefusal(t *test
 		ok("", "diff"), rebaseDirFixture(t, false), ok(" M gen/ts/feed_pb.ts\n", "--no-optional-locks", "status", "--porcelain"))
 
 	// Act.
-	_, err := git.StartRebase(context.Background(), "/wt", "tip", []string{"aaa"})
+	_, err := git.StartRebase(context.Background(), "/wt", "tip", []string{"aaa"}, oid(1))
 
 	// Assert.
 	if !errors.Is(err, ErrDirtyWorktree) {
@@ -693,7 +693,7 @@ func TestAStartThatFailedOtherwiseIsNoDirtyWorktreeRefusal(t *testing.T) {
 		fixtures func(t *testing.T) []gitFixture
 	}{
 		{name: "clean worktree, no rebase standing", fixtures: func(t *testing.T) []gitFixture {
-			return []gitFixture{rebaseDirFixture(t, false), ok("", "--no-optional-locks", "status", "--porcelain")}
+			return []gitFixture{rebaseDirFixture(t, false), ok("", "--no-optional-locks", "status", "--porcelain"), ok(oid(1)+"\n", "rev-parse")}
 		}},
 		{name: "a rebase standing", fixtures: func(t *testing.T) []gitFixture {
 			return []gitFixture{rebaseDirFixture(t, true), ok("", "rerere", "status"), ok("", "ls-files", "-u"), ok("", "status")}
@@ -706,7 +706,7 @@ func TestAStartThatFailedOtherwiseIsNoDirtyWorktreeRefusal(t *testing.T) {
 			newFakeGit(t, append([]gitFixture{fails(1, "error: could not apply aaa\n", "rebase"), ok("", "diff")}, tt.fixtures(t)...)...)
 
 			// Act.
-			_, err := git.StartRebase(context.Background(), "/wt", "tip", []string{"aaa"})
+			_, err := git.StartRebase(context.Background(), "/wt", "tip", []string{"aaa"}, oid(1))
 
 			// Assert.
 			if err == nil || errors.Is(err, ErrDirtyWorktree) {
@@ -719,6 +719,44 @@ func TestAStartThatFailedOtherwiseIsNoDirtyWorktreeRefusal(t *testing.T) {
 	}
 }
 
+// TestAStartOnABranchThatMovedDropsNoCommit holds the time between a caller's
+// list of the commits and git's start of the rebase.
+func TestAStartOnABranchThatMovedDropsNoCommit(t *testing.T) {
+	tests := []struct {
+		name string
+		head gitFixture
+		// wantMoved is whether the error is ErrBranchMoved, and want part of it.
+		wantMoved bool
+		want      string
+		operation string
+	}{
+		{name: "the branch stands elsewhere", head: ok(oid(2)+"\n", "rev-parse"), wantMoved: true,
+			want: "it stands at " + oid(2) + ", not at " + oid(1), operation: "daemon.gitclient.start_rebase"},
+		{name: "the branch cannot be read", head: fails(128, "fatal: no HEAD\n", "rev-parse"),
+			want: "no HEAD", operation: "daemon.gitclient.resolve_ref"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange: the sequence editor refused, and git left nothing behind.
+			git, surfaces := newTestClient(t)
+			newFakeGit(t, fails(1, "error: there was a problem with the editor\n", "rebase"), ok("", "diff"),
+				rebaseDirFixture(t, false), ok("", "--no-optional-locks", "status", "--porcelain"), tt.head)
+
+			// Act.
+			got, err := git.StartRebase(context.Background(), "/wt", "tip", []string{"aaa"}, oid(1))
+
+			// Assert.
+			if !reflect.DeepEqual(got, RebaseStep{}) || errors.Is(err, ErrBranchMoved) != tt.wantMoved || err == nil || !strings.Contains(err.Error(), tt.want) {
+				t.Fatalf("StartRebase = (%+v, %v), want an error naming %q, a moved branch: %t", got, err, tt.want, tt.wantMoved)
+			}
+			record, logged := recordFor(surfaces.records(), "error", tt.operation)
+			if !logged || tt.wantMoved && record.Context["listed_from"] != oid(1) {
+				t.Fatalf("record = %+v (logged %v), want the refusal at ERROR", record, logged)
+			}
+		})
+	}
+}
+
 func TestAStartRefusalWhoseWorktreeCannotBeReadSurfacesTheRead(t *testing.T) {
 	// Arrange: the refusal's status read fails.
 	git, _ := newTestClient(t)
@@ -726,7 +764,7 @@ func TestAStartRefusalWhoseWorktreeCannotBeReadSurfacesTheRead(t *testing.T) {
 		fails(128, "fatal: index file corrupt\n", "--no-optional-locks", "status"))
 
 	// Act.
-	_, err := git.StartRebase(context.Background(), "/wt", "tip", []string{"aaa"})
+	_, err := git.StartRebase(context.Background(), "/wt", "tip", []string{"aaa"}, oid(1))
 
 	// Assert.
 	var failure *Error

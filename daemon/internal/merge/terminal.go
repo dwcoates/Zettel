@@ -909,7 +909,8 @@ func (r *run) leaveTerminal() {
 // A MID-STEP MERGE IS SUSPENDED, NEVER INTERRUPTED (owner ruling, 2026-10-06).
 // Its git gate is stopped -- no git starts after this -- and the command
 // already running is waited for to its end (MergeGitStopBound), because a git
-// killed mid-command leaves a tree the resume could not read. Only then are
+// killed mid-command leaves a tree the resume could not read; a replay, which
+// moves nothing, is cut instead (gatedgit.go). Only then are
 // its waits cut: an agent turn (which lives on in the shim, and the resumed
 // merge reattaches to it) and a test gate run (cut here, and run again from
 // its start on resume -- the tests are idempotent). The run then lets go of
@@ -1565,8 +1566,8 @@ func (r *run) dropRequeued(ctx context.Context, cause AbandonCause) error {
 // once dequeue recorded the abandonment on it (run.abandonedBy). Its context
 // is cancelled with the cause, which stops the run at its next git command
 // (its gate refuses it) or its next context check (a wait, a turn, the test
-// gate). A git command in flight is never cut: it finishes first, and the
-// abandoned terminal then acts on the tree git left whole. The run ends on
+// gate). A git command in flight is never cut, but for a replay that moves
+// nothing (gatedgit.go): it finishes first, and the abandoned terminal then acts on the tree git left whole. The run ends on
 // the abandoned terminal through the one release path; this returns once that
 // is done, so the caller's answer is the released state. Only the daemon's
 // exit takes an abandoned run instead, and the abandonment is then refused:

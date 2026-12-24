@@ -1754,8 +1754,9 @@ Owner rulings, 2026-09-30 (`internal/merge`; the contract is
   is given a fresh one (INFO `daemon.merge.recover`).
 - **THE DAEMON'S EXIT SUSPENDS A MERGE AT A STOPPING POINT** (`gatedgit.go`,
   `Drain`). Every git a run makes goes through its gate; the drain stops every
-  gate (no git starts after it), waits for the command in flight within
-  `MergeGitStopBound` (10s; INFO with the measured wait, ERROR naming a
+  gate (no git starts after it), waits for the command in flight, which
+  is cut only when it is `ReplayCommits`, a rebase worked out with nothing
+  moved, within `MergeGitStopBound` (10s; INFO with the measured wait, ERROR naming a
   command that outlives it), then cuts the run's waits: an agent turn (it
   lives on in the shim) and a test gate's watch (its run goes on on the test
   service, and the resumed merge watches it again from its first line:

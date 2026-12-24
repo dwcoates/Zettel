@@ -680,13 +680,13 @@ func (g *gatedGit) MoveToReplay(ctx context.Context, dir string, replay gitclien
 	return g.inner.MoveToReplay(ctx, dir, replay)
 }
 
-func (g *gatedGit) StartRebase(ctx context.Context, dir, onto string, commits []string) (gitclient.RebaseStep, error) {
+func (g *gatedGit) StartRebase(ctx context.Context, dir, onto string, commits []string, head string) (gitclient.RebaseStep, error) {
 	ctx, err := g.enter(ctx, "StartRebase")
 	if err != nil {
 		return gitclient.RebaseStep{}, err
 	}
 	defer g.leave()
-	return g.inner.StartRebase(ctx, dir, onto, commits)
+	return g.inner.StartRebase(ctx, dir, onto, commits, head)
 }
 
 func (g *gatedGit) ContinueRebase(ctx context.Context, dir string) (gitclient.RebaseStep, error) {

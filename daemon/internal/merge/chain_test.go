@@ -347,7 +347,7 @@ func (g *chainGit) IsClean(ctx context.Context, dir string) (bool, error) {
 	return g.fakeGit.IsClean(ctx, dir)
 }
 
-func (g *chainGit) StartRebase(ctx context.Context, dir, onto string, commits []string) (gitclient.RebaseStep, error) {
+func (g *chainGit) StartRebase(ctx context.Context, dir, onto string, commits []string, head string) (gitclient.RebaseStep, error) {
 	hold, held := g.rebaseHolds.claim(dir)
 	g.cmu.Lock()
 	stubborn := g.stubborn[dir]

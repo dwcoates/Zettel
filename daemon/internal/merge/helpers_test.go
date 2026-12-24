@@ -3095,9 +3095,11 @@ type fakeGit struct {
 	moveRefused gitclient.ReplayReason
 	moveErr     error
 	// replays records every ReplayCommits as its onto and commits, replayHeads
-	// the head each was given, and moves every MoveToReplay.
+	// and rebaseHeads the head each of them and each StartRebase was given, and
+	// moves every MoveToReplay.
 	replays     [][]string
 	replayHeads []string
+	rebaseHeads []string
 	moves       []gitclient.Replay
 	// deletedBranches records DeleteBranchAt as BRANCH@HEAD; deleteBranchErr
 	// fails it.
@@ -3560,12 +3562,13 @@ func (g *fakeGit) MoveToReplay(_ context.Context, _ string, replay gitclient.Rep
 	return replay, nil
 }
 
-func (g *fakeGit) StartRebase(ctx context.Context, _, onto string, commits []string) (gitclient.RebaseStep, error) {
+func (g *fakeGit) StartRebase(ctx context.Context, _, onto string, commits []string, head string) (gitclient.RebaseStep, error) {
 	g.record("start_rebase")
 	g.mu.Lock()
 	defer g.mu.Unlock()
 	g.startRebaseEndedCut = ctx.Err()
 	g.rebaseCommands = append(g.rebaseCommands, "start "+onto)
+	g.rebaseHeads = append(g.rebaseHeads, head)
 	if g.startsRefusedDirty > 0 {
 		g.startsRefusedDirty--
 		return gitclient.RebaseStep{}, dirtyStartRefusal()

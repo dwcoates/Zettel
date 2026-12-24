@@ -76,9 +76,10 @@ Daemon start over the same 2 days: a cold daemon serves after 2.05 s on average
      is worked out in the object database and moves the worktree once. A rebase of
      10 commits starts 9 git processes instead of 20, and 9 for any number of
      commits from 2 up, by the unit tests' count.
-     - The 9 hold when each commit merges alone onto the tip as it does after
-       the ones before it. Where it does not, each further round of merges is
-       one process more, never more rounds than commits.
+     - The 9 hold when each commit's tree can be guessed in one step, by merging
+       it and all before it onto the tip at once. Where a guess is wrong, each
+       further round of merges is one process more, never more rounds than
+       commits.
      - The first rebase of a daemon's life asks for git's version too.
      - A conflict still takes the rebase in the worktree, from the start: 10
        processes for 10 commits, since telling whether a rebase stands no longer

@@ -56,10 +56,15 @@ func (r Replay) refuse(reason ReplayReason, detail string) Replay {
 	return r
 }
 
-// ErrBranchMoved is what ReplayCommits and MoveToReplay answer when the branch
+// ErrBranchMoved is what ReplayCommits, MoveToReplay and StartRebase answer when the branch
 // no longer stands where its caller read it before it listed the commits. The
 // branch is left as it is.
 var ErrBranchMoved = errors.New("gitclient: the branch moved while its rebase was worked out, so it is left where it stands")
+
+// movedFrom is the ErrBranchMoved of a branch that stands at AT, not at HEAD.
+func movedFrom(head, at string) error {
+	return fmt.Errorf("%w: it stands at %s, not at %s", ErrBranchMoved, at, head)
+}
 
 // replayPick is one commit to replay.
 type replayPick struct {
@@ -120,7 +125,7 @@ func (c *client) ReplayCommits(ctx context.Context, dir, onto string, commits []
 	}
 	if read.head.id != head {
 		c.log.Global().Error(operation, "the branch moved before its rebase was worked out; it is left where it stands", dlog.Context{"dir": dir, "onto": onto, "head": read.head.id, "listed_from": head})
-		return Replay{}, fmt.Errorf("%w: it stands at %s, not at %s", ErrBranchMoved, read.head.id, head)
+		return Replay{}, movedFrom(head, read.head.id)
 	}
 	replay := Replay{Head: head}
 	if read.unusual != "" {
@@ -495,15 +500,11 @@ func (c *client) MoveToReplay(ctx context.Context, dir string, replay Replay) (R
 		fields := in.logContext()
 		fields["head"], fields["replayed_from"] = head, replay.Head
 		c.log.Global().Error(operation, "the branch moved while its rebase was worked out; it is left where it stands", fields)
-		return Replay{}, fmt.Errorf("%w: it stands at %s, not at %s: %w", ErrBranchMoved, head, replay.Head, in.fail())
+		return Replay{}, fmt.Errorf("%w: %w", movedFrom(replay.Head, head), in.fail())
 	}
 	return replay.refuse(ReplayMoveRefused, strings.TrimSpace(in.stderr)), nil
 }
 
 // unmovedEditor is a sequence editor that changes nothing, and fails unless
-// the rebase it is run for starts at HEAD. git runs it as `<editor>
-// <todo-path>`, after it has written the commit the rebase starts at to
-// `orig-head`, beside that list.
-func unmovedEditor(head string) string {
-	return `unmoved() { read -r at < "${1%/*}/orig-head" && test "$at" = ` + head + `; }; unmoved`
-}
+// the rebase it is run for starts at HEAD.
+func unmovedEditor(head string) string { return editorStartingAt(head, "true") }

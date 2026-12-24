@@ -2147,6 +2147,31 @@ func branchWorld(t *testing.T, s *State, repo *Repo) string {
 	return wt
 }
 
+func TestARebaseWhoseEditorNamesAnotherStartMovesNothing(t *testing.T) {
+	// Arrange.
+	s, repo, _ := world(t)
+	wt := branchWorld(t, s, repo)
+	start := repo.BranchHeads["feature"]
+	tip := s.AddCommit(repo, "main", "main moved", []string{repo.BranchHeads["main"]}, []string{"c.go"}).SHA
+	tests := []struct {
+		name, editor string
+		exit         int
+		standing     bool
+	}{
+		{name: "another commit", editor: "test at = " + tip, exit: 1},
+		{name: "the commit it starts at", editor: "test at = " + start, standing: true},
+	}
+	for _, tt := range tests {
+		// Act.
+		got := RunGiven(s, "/", []string{"-C", wt, "rebase", "-i", "--empty=drop", tip}, Given{SequenceEditor: tt.editor})
+
+		// Assert.
+		if tree := repo.Worktree(wt); got.Exit != tt.exit || (tree.Rebase != nil) != tt.standing || repo.BranchHeads["feature"] != start {
+			t.Fatalf("%s: rebase = %+v with the worktree %+v, want exit %d and a rebase standing: %t", tt.name, got, tree, tt.exit, tt.standing)
+		}
+	}
+}
+
 func TestRebaseStopsAfterEachReplayedCommit(t *testing.T) {
 	// Arrange: main moves, so feature is rebased onto its new tip.
 	s, repo, dir := world(t)

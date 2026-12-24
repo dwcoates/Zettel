@@ -153,7 +153,7 @@ func answer(s *State, cwd string, args []string, given Given) Result {
 		if contains(subject, "--onto") {
 			return moveOnto(s, repo, wt, subject, given.SequenceEditor)
 		}
-		return rebase(s, repo, wt, subject)
+		return rebase(s, repo, wt, subject, given.SequenceEditor)
 	case "rerere":
 		return rerere(wt, subject)
 	case "fetch":
@@ -1792,8 +1792,9 @@ func rerere(wt *Worktree, subject []string) Result {
 // stops its commit's first replay with the paths conflicted, and the rebase
 // stays in progress until --continue finds them resolved. The rebase's state
 // directory is real, under the worktree's git dir, because the client reads
-// it off disk.
-func rebase(s *State, repo *Repo, wt *Worktree, subject []string) Result {
+// it off disk. A sequence EDITOR that does not name the commit the rebase starts
+// at refuses the start, as the client's does of a branch that moved.
+func rebase(s *State, repo *Repo, wt *Worktree, subject []string, editor string) Result {
 	if wt == nil {
 		return Result{Stderr: "fatal: not a working tree\n", Exit: 128}
 	}
@@ -1824,6 +1825,9 @@ func rebase(s *State, repo *Repo, wt *Worktree, subject []string) Result {
 		onto, ok := s.resolve(repo, wt, subject[len(subject)-1])
 		if !ok {
 			return Result{Stderr: "fatal: invalid upstream\n", Exit: 128}
+		}
+		if editor != "" && !strings.Contains(editor, wt.Head) {
+			return Result{Stderr: "error: there was a problem with the editor '" + editor + "'\n", Exit: 1}
 		}
 		var todo []string
 		for _, c := range s.rangeCommits(repo, onto+".."+wt.Head) {

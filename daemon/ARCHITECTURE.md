@@ -331,7 +331,7 @@ type Git interface {
   RepositoryOf(ctx, dir string) (string, ok bool, err error)    // MainWorktree's PROBE half: outside every repo is an ordinary false, never an error record
   CommitMerge(ctx, merge MergeCommit) (sha string, error)       // a merge of the head's own tree; nothing checked out, no ref moved
   ConflictedFiles(ctx, dir string) ([]string, error); AbortMerge(ctx, dir string) error
-  ReplayCommits(ctx, dir, onto string, commits []string) (Replay, error)  // a clean rebase in the object database; Refused says why it needs the worktree
+  ReplayCommits(ctx, dir, onto string, commits []string, head string) (Replay, error)  // a clean rebase in the object database; Refused says why it needs the worktree
   MoveToReplay(ctx, dir string, replay Replay) (Replay, error)            // the replay's one move of the branch and its worktree
   RevertMerge(ctx, targetDir, mergeCommit string) error
   LandedRange(ctx, targetDir, mergeCommit string) ([]Commit, error)  // second-parent history

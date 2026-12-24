@@ -185,8 +185,9 @@ type Git interface {
 	// replay worked out, or answers the replay refused when git would not.
 	MoveToReplay(ctx context.Context, dir string, replay Replay) (Replay, error)
 	// StartRebase begins replaying commits onto onto in dir's checkout, one
-	// commit per command, and answers where it stands after the first.
-	StartRebase(ctx context.Context, dir, onto string, commits []string) (RebaseStep, error)
+	// commit per command, and answers where it stands after the first. A
+	// branch that no longer stands at head is ErrBranchMoved.
+	StartRebase(ctx context.Context, dir, onto string, commits []string, head string) (RebaseStep, error)
 	// ContinueRebase replays the next commit of the rebase standing in dir.
 	ContinueRebase(ctx context.Context, dir string) (RebaseStep, error)
 	// RebaseInProgress reports whether a rebase stands in dir's checkout.

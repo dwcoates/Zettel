@@ -2504,6 +2504,12 @@ func TestARebasesRecordCountsTheConflictsItsDurationHolds(t *testing.T) {
 	admitted(t, h)
 
 	// Assert.
+	h.git.mu.Lock()
+	replayed, started := slices.Clone(h.git.replayHeads), slices.Clone(h.git.rebaseHeads)
+	h.git.mu.Unlock()
+	if len(replayed) != 1 || !slices.Equal(started, replayed) {
+		t.Fatalf("the rebase was started from the heads %v and replayed from %v, want both from the one its commits were listed from", started, replayed)
+	}
 	got := rebaseRecord(t, h).Context
 	if got["conflicts"] != 2 || got["path"] != RebaseInWorktree || got["error"] != nil {
 		t.Fatalf("the record = %+v, want a finished rebase in the worktree with 2 conflicts", got)
@@ -2613,7 +2619,7 @@ func TestAReplayThatFailsFailsTheMergeAndNoOtherRebaseIsTried(t *testing.T) {
 				t.Fatalf("rebases counted = %v, want none for a rebase that took neither way", counted)
 			}
 			ended := rebaseRecord(t, h).Context
-			if cause, _ := ended["error"].(string); ended["path"] != RebaseInObjects || !strings.Contains(cause, strings.TrimPrefix(tt.detail, "failed: ")) {
+			if cause, _ := ended["error"].(string); ended["path"] != RebaseUndecided || !strings.Contains(cause, strings.TrimPrefix(tt.detail, "failed: ")) {
 				t.Fatalf("the rebase's record = %+v, want its failure %q", ended, tt.detail)
 			}
 			if _, recorded := recordWith(h, "error", "daemon.merge.fault"); !recorded {

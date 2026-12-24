@@ -416,7 +416,7 @@ func holdCases() []holdCase {
 			return in, out, &cg.rebaseHolds, "dir-a"
 		}, func() {
 			cg.branch("feature", "a1")
-			_, _ = cg.StartRebase(context.Background(), "dir-a", "master", []string{cg.ref("feature")})
+			_, _ = cg.StartRebase(context.Background(), "dir-a", "master", []string{cg.ref("feature")}, cg.ref("feature"))
 		}},
 		{"chainGit clean", func() (chan struct{}, chan struct{}, *holdSet, string) {
 			in, out := cg.holdClean("dir-a")

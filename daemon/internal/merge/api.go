@@ -376,7 +376,7 @@ type Orchestrator interface {
 	TestLogPath(ctx context.Context, ws ids.WorkspaceID, token string) (string, error)
 	// Drain stops admitting merges, SUSPENDS every merge still mid-step at a
 	// stopping point -- its git command in flight waited out
-	// (MergeGitStopBound), no git started after, its turn and test-gate waits
+	// (MergeGitStopBound) or, for a replay that moves nothing, cut, no git started after, its turn and test-gate waits
 	// cut -- and waits, WITHIN A BOUND (TerminalDrainBound), for every run
 	// that has already reached its TERMINAL to finish its durable stamps and
 	// its teardown. The daemon's orderly exit calls it with the state client
