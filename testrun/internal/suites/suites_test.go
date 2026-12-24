@@ -828,6 +828,9 @@ func TestVitestCoverageModes(t *testing.T) {
 			if loadedOnly != coverage {
 				t.Fatalf("coverage=%v: chunk env %v, want %s=1 exactly in a coverage run", coverage, chunk.Env, CoverageLoadedOnlyEnv)
 			}
+			if isolated := slices.Contains(chunk.Argv, "--isolate"); isolated != coverage {
+				t.Fatalf("coverage=%v: chunk argv %v, want --isolate exactly in a coverage run", coverage, chunk.Argv)
+			}
 		})
 	}
 }

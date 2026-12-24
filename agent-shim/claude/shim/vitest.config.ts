@@ -19,6 +19,17 @@ export default defineConfig({
   cacheDir: viteCacheDir,
   test: {
     fsModuleCachePath: vitestModuleCacheDir,
+    // ONE PROCESS AND ONE MODULE GRAPH PER WORKER, not per file. Isolated,
+    // vitest starts a node process for every file and evaluates the shim's
+    // modules in each. Sharing is safe only because no file leaves
+    // process-wide state for the next: test/worker-hygiene.ts puts back the
+    // environment, the clock, the globals and the log sink before every file,
+    // and drops a graph that a file reset. AGENTS.md "Unit files share one
+    // process and one module graph" says what a file owes the others. A
+    // failure that depends on the file order is a leak, fixed in the file or
+    // the module that leaks, never by turning isolation back on. Coverage runs
+    // pass `--isolate`: istanbul resets a module's counters after each file.
+    isolate: false,
     // WORKER COUNT IS CAPPED. Vitest defaults to one worker per CPU, which is
     // a claim on the whole machine; measured on a 16-CPU host that is 2-5 GiB
     // for one run, and several concurrent runs took the box to a load average
@@ -66,9 +77,9 @@ export default defineConfig({
       // so there is nothing to reconstruct afterwards: the same two file
       // orders agreed on all 93 files. `bin/coverage-honesty.mjs` at the
       // module root (`npm run coverage:verify`) is the check that keeps it
-      // that way, and it depends on this suite keeping one test file per
-      // module's worth of isolation -- vitest's default `isolate: true`, which
-      // this config does not turn off.
+      // that way, and it depends on a coverage run evaluating the modules once
+      // per test file: every coverage run passes `--isolate`, over the
+      // `isolate: false` above.
       //
       // The headline number MOVED with the swap, from 99.34% of statements to
       // 98.61%, and the honest figure is the lower one: v8 also credited

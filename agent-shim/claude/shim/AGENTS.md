@@ -1988,12 +1988,30 @@ swapped in atomically, never reinstalled through the link. `webapp/AGENTS.md`
   — once naturally ordered, twice with the test files shuffled under fixed seeds
   — and fails if any file's counts move. It is the `shim-coverage-honesty`
   suite, which a coverage run of every suite includes; after any change to the
-  provider, its version, or this config's isolation (which the istanbul
-  provider needs and vitest gives by default), run it by name:
+  provider, its version, or the isolation the coverage runs pass (`--isolate`,
+  which the istanbul provider needs), run it by name:
   `zettel test run -suite shim-coverage-honesty -coverage`.
 - `bin/report-logging-density.sh shim` is a rough review
   aid, not semantic coverage: audit critical branches and errors directly even
   when the ratio rises.
+
+### Unit files share one process and one module graph
+
+`vitest.config.ts` sets `isolate: false`, so a worker's files run one after
+another in one process, over modules evaluated once.
+
+- `test/worker-hygiene.ts` hands every file the worker as it started: the
+  environment, the real clock, the globals, and one emptied log sink with the
+  logger configured on it. State a file changes that is none of those is the
+  file's own to undo.
+- Prefer handing the code its dependency, as `FakeQueryOpts.watchGate` does, over
+  mocking a module.
+- A module mock goes between two `vi.resetModules()` calls. Without the first, a
+  module an earlier file loaded keeps the real dependency, so the mock does
+  nothing. Without the second, a module loaded under the mock keeps it for every
+  later file. A reset makes the next file evaluate the whole graph again.
+- A test that fails beside other files and passes alone has found a leak. Fix it
+  in the file or the module that leaks, never by isolating.
 
 ### Integration cases share the canonical shim
 

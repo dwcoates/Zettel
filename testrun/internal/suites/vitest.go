@@ -252,6 +252,8 @@ func vitestUnitsForBatches(l Layout, s roster.Suite, dir string, batches []FileB
 		argv = append(argv, "--maxWorkers=1", "--reporter=default", "--reporter="+reporter)
 		if coverage {
 			argv = append(argv,
+				// Isolated, as the integration chunks are and for their reason.
+				"--isolate",
 				"--coverage",
 				"--coverage.reportsDirectory="+filepath.Join(work, "chunk-coverage", tag),
 				"--reporter=blob",

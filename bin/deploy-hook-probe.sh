@@ -6,8 +6,9 @@
 # hook doing anything: it prints where and when it ran, which lands in the
 # hook's own log under $ZETTEL_HOME/state/merge-logs/, and exits 0. Its sibling
 # deploy-hook-probe-fails.sh runs it and then exits 1, for checking a deploy's
-# failed-hook path.
+# failed-hook path. It takes a second, so a hook can be seen running;
+# ZETTEL_DEPLOY_HOOK_PROBE_SECONDS sets another length.
 set -euo pipefail
 echo "deploy-hook-probe: ran in $(pwd) at $(date -u +%Y-%m-%dT%H:%M:%SZ)"
-sleep 1
+sleep "${ZETTEL_DEPLOY_HOOK_PROBE_SECONDS:-1}"
 echo "deploy-hook-probe: done"

@@ -91,6 +91,8 @@ SOCK_MAX="${ZETTEL_STORE_SOCK_MAX:-180}"
 # the LIVE service manager from a test run is exactly what must never happen.
 # shellcheck source=lib-service.sh
 . "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)/lib-service.sh"
+# shellcheck source=lib-poll.sh
+. "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)/lib-poll.sh"
 SERVICE_PLATFORM="$(service_host_platform)" || die "this host has no service manager the reset drives"
 
 # STOP MEANS STOPPED. Both services are kept alive, so on macOS launchd
@@ -101,8 +103,9 @@ SERVICE_PLATFORM="$(service_host_platform)" || die "this host has no service man
 # stopped nothing. So the stop takes the service out of the manager's hands
 # (service_stop: a `bootout', or systemd's own stop), and the poll asks the
 # question that stop can answer -- does the manager still hold the label.
+service_let_go() { ! service_held "$1"; } # LABEL
 stop_service() { # LABEL
-    local label="$1" waited=0 pid
+    local label="$1" pid
     if ! service_held "$label"; then
         log "$label: already stopped"
         return 0
@@ -110,13 +113,8 @@ stop_service() { # LABEL
     pid="$(service_pid "$label")"
     log "$label: stopping (pid ${pid:-none})..."
     service_stop "$label" || true
-    while service_held "$label"; do
-        if [ "$waited" -ge "$SOCK_MAX" ]; then
-            die "$label did not exit within ${SOCK_MAX}s; nothing was removed and no service was restarted"
-        fi
-        sleep 1
-        waited=$((waited + 1))
-    done
+    poll_until "$SOCK_MAX" service_let_go "$label" ||
+        die "$label did not exit within ${SOCK_MAX}s; nothing was removed and no service was restarted"
     log "$label: stopped"
 }
 
@@ -127,18 +125,18 @@ start_service() { # LABEL
     service_start "$1"
 }
 
+# store_sock_up answers whether the store's socket is there, and ends the reset
+# when the store that would bind it has died since BEGAN.
+store_sock_up() { # BEGAN
+    [ ! -S "$STORE_SOCK" ] || return 0
+    [ -n "$(service_pid "$STORE_LABEL")" ] ||
+        die "the store died before $STORE_SOCK appeared ($((SECONDS - $1))s after start). The sidecar was NOT started."
+    return 1
+}
+
 wait_for_store_sock() {
-    local waited=0
-    while [ ! -S "$STORE_SOCK" ]; do
-        if [ -z "$(service_pid "$STORE_LABEL")" ]; then
-            die "the store died before $STORE_SOCK appeared (${waited}s after start). The sidecar was NOT started."
-        fi
-        if [ "$waited" -ge "$SOCK_MAX" ]; then
-            die "$STORE_SOCK did not appear within the ${SOCK_MAX}s upper bound. The sidecar was NOT started."
-        fi
-        sleep 1
-        waited=$((waited + 1))
-    done
+    poll_until "$SOCK_MAX" store_sock_up "$SECONDS" ||
+        die "$STORE_SOCK did not appear within the ${SOCK_MAX}s upper bound. The sidecar was NOT started."
     log "store: socket up ($STORE_SOCK)"
 }
 

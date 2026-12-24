@@ -259,8 +259,10 @@ grep_in "$DOCTOR_OUT" -q '"check":"store-socket-present","status":"FAIL"' ||
 
 # ---- timeout: the store accepts but never answers in time --------------
 
+# The store never answers inside any deadline here, so the shortest will do:
+# each probe of the run sits through it.
 start_fake_store slow
-run_doctor --json
+PROBE_TIMEOUT=0.1 run_doctor --json
 stop_fake_store
 assert_valid_json "$DOCTOR_OUT"
 assert_probe_status FAIL

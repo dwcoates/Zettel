@@ -17,15 +17,23 @@ unset ZETTEL_HOME ZETTEL_STATE_DIR
 . "$THIS_DIR/lib.sh"
 
 test_a_wait_ends_at_its_limit() {
-    local began="$SECONDS"
-    if wait_until 1 "never" false; then return 1; fi
-    [ $((SECONDS - began)) -le 3 ]
+    # The case's own clock: unset, SECONDS is a plain variable, which a
+    # sleep moves on.
+    unset SECONDS
+    SECONDS=0
+    sleep() { SECONDS=$((SECONDS + $1)); }
+    if wait_until 30 "never" false; then return 1; fi
+    [ "$SECONDS" -eq 30 ]
 }
 test_an_unanswered_request_is_ended() {
-    # The alarm's own bound is shortened, so the case takes a second.
+    # The alarm's own bound is shortened, so the case does not sit through it.
     local body; body="$(declare -f ask)"
-    eval "${body/alarm 10/alarm 1}"
-    if ask sleep 30 2>/dev/null; then return 1; fi
+    [[ "$body" = *"alarm 10;"* ]] || return 1
+    eval "${body/alarm 10;/use Time::HiRes; Time::HiRes::alarm(0.05);}"
+    # 142 is SIGALRM's death, told apart from a request that failed itself.
+    local status=0
+    ask sleep 30 2>/dev/null || status=$?
+    [ "$status" -eq 142 ]
 }
 test_every_zettel_service_is_named_by_its_label() {
     SERVICE_LAUNCH_AGENTS_DIR="$TMP/agents"

@@ -661,6 +661,12 @@ coverage impact (always none).
     - Fix: what a gone process was counted for is a debt of its nearest ancestor still alive, paid out of the growth of that ancestor's children's CPU whenever it comes, so no program reads below zero (`testrun/internal/cores/testcpu.go`). Read a negative program in a sample from before this fix as the same amount of `unsampled` too many.
     - Coverage impact: none.
 
+33. **A process and a module graph per vitest file.**
+    - Evidence: vitest isolates by default, and with `--maxWorkers=1` it starts a node process for every file of a batch, so each of the shim's 205 unit files evaluated the shim's modules again.
+    - Fix: `isolate: false` in the package's config, and `--isolate` on its coverage runs alone. A setup file hands each file the worker as it started (`agent-shim/claude/shim/test/worker-hygiene.ts`). Before, by the gates' records of 2026-12-20 to 2026-12-23: 74 CPU-s a run by the units' means, 105 by their highest. After: 44 CPU-s in one named run of every file; the gates' figure is still to come.
+    - Pitfalls inside the fix: a module mock without `vi.resetModules()` before and after it either does nothing or outlives its file, so hand the code its dependency instead. A logger shared by the worker outlives its 300 s debug window, so the setup gives it a clock that stands still.
+    - Coverage impact: none; every file runs with its assertions unchanged.
+
 ## Changes that LOOK faster and are refused
 
 - Skipping a test, or moving it behind a flag nobody sets: coverage loss.

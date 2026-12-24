@@ -261,7 +261,7 @@ fi
 # A service that will not leave the domain fails loudly, before anything is
 # removed.
 root="$(arrange reset-wont-stop)"
-if act "$root" ZETTEL_STORE_RESET=1 STUB_IGNORES_BOOTOUT=1; then
+if act "$root" ZETTEL_STORE_RESET=1 ZETTEL_STORE_SOCK_MAX=0 STUB_IGNORES_BOOTOUT=1; then
     fail "a service that never exits should fail the reset"
 elif [ ! -f "$root/cache/zettel/store/events.db" ]; then
     fail "nothing may be removed while a service is still running"
@@ -362,7 +362,7 @@ fi
 
 # A unit that will not stop fails loudly, before anything is removed.
 root="$(arrange_linux linux-wont-stop)"
-if act_linux "$root" ZETTEL_STORE_RESET=1 STUB_IGNORES_STOP=1; then
+if act_linux "$root" ZETTEL_STORE_RESET=1 ZETTEL_STORE_SOCK_MAX=0 STUB_IGNORES_STOP=1; then
     fail "a unit that never stops should fail the Linux reset"
 elif [ ! -f "$root/cache/zettel/store/events.db" ]; then
     fail "nothing may be removed while a unit is still active"

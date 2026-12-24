@@ -338,6 +338,9 @@ interface GateFileWait {
   cancel(): void;
 }
 
+/** How a gate wait watches its file's directory: `fs.watch`, or a test's stand-in for it. */
+type WatchGate = (directory: string, onEvent: () => void) => Pick<FSWatcher, "close"> & Partial<Pick<FSWatcher, "unref">>;
+
 /**
  * THE SHARED FILE-WAIT CORE behind both gates. Resolves once `path` exists,
  * LEVEL-then-EDGE: the file is checked first and the watch is only a wakeup,
@@ -357,10 +360,10 @@ interface GateFileWait {
  * `awaitTurnGate` races this against an interrupt; the detach gate has no
  * interrupt exit and awaits it directly.
  */
-function awaitGateFile(path: string): GateFileWait {
+function awaitGateFile(path: string, watchGate: WatchGate = watch): GateFileWait {
   if (existsSync(path)) return { promise: Promise.resolve(), cancel: () => {} };
   let settled = false;
-  let watcher: FSWatcher | null = null;
+  let watcher: ReturnType<WatchGate> | null = null;
   let redrain: NodeJS.Timeout | null = null;
   const teardown = (): void => {
     watcher?.close();
@@ -377,7 +380,7 @@ function awaitGateFile(path: string): GateFileWait {
       if (settled || !existsSync(path)) return;
       settle();
     };
-    watcher = watch(dirname(path), release);
+    watcher = watchGate(dirname(path), release);
     // Unref'd on every platform that offers it, so the watcher can never by
     // itself hold the process open.
     watcher.unref?.();
@@ -410,13 +413,13 @@ function awaitGateFile(path: string): GateFileWait {
  * same rendezvous the scenarios use, so an interrupt during the park is
  * observed by the very promise the interrupt resolves.
  */
-function awaitTurnGate(text: string, awaitInterrupt: () => Promise<void>): Promise<void> {
+function awaitTurnGate(text: string, awaitInterrupt: () => Promise<void>, watchGate: WatchGate | undefined): Promise<void> {
   const path = process.env[TURN_GATE_PATH_ENV] ?? "";
   const gateText = process.env[TURN_GATE_TEXT_ENV] ?? "";
   if (path === "" || gateText === "" || text.trim() !== gateText.trim()) return Promise.resolve();
   if (existsSync(path)) return Promise.resolve();
   LOGGER.debug({ gate_path: path }, "fake turn PARKED on its gate");
-  const gate = awaitGateFile(path);
+  const gate = awaitGateFile(path, watchGate);
   return new Promise<void>((resolve) => {
     let settled = false;
     const settle = (why: string): void => {
@@ -521,6 +524,11 @@ export interface FakeQueryOpts {
    * throwaway directory, as it does for an ephemeral fork.
    */
   readonly unpersisted?: boolean;
+  /**
+   * Watches the turn gate's directory in place of `fs.watch`, so a test can
+   * hand the gate a watcher that loses its edge.
+   */
+  readonly watchGate?: WatchGate;
   /** Mint a uuid. Injectable so goldens are stable. */
   readonly newUuid: () => string;
   /** Milliseconds since the epoch. Injectable so goldens are stable. */
@@ -1985,7 +1993,7 @@ export function createFakeQuery(
       assistantStamped = false;
       const text = peer === undefined ? promptTextOf(userMessage) : peerBodyOf(promptTextOf(userMessage));
       if (peer !== undefined && userMessage.uuid !== undefined) commandLifecycle(userMessage.uuid, "started");
-      await awaitTurnGate(text, awaitInterrupt);
+      await awaitTurnGate(text, awaitInterrupt, opts.watchGate);
       if (out.isEnded) return;
       // A TURN KILLED ON ITS GATE STILL TERMINATES. The scenario never ran, so
       // there is nothing to abort inside it -- but the turn was live and the
