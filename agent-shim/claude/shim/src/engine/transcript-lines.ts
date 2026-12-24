@@ -3,9 +3,9 @@
  * bytes, without decoding or parsing the ones that cannot matter.
  *
  * WHY. A transcript reaches 200 MB, and a start used to decode, split and
- * JSON.parse all of it in four separate steps, about 2 s on the event loop
- * (measured 2026-12-23: reading 77 ms, decoding 263, splitting 184, parsing
- * 514, each time). Two readings replace them:
+ * JSON.parse all of it in four separate steps, over 2 s on the event loop
+ * (measured 2026-12-23: reading 39 ms, decoding 290, splitting 167, parsing
+ * 342, each time). Two readings replace them:
  *   - {@link readLinesFromEnd}, for a question the newest records answer;
  *   - {@link scanMarkedLines}, for a question any line may answer: one pass
  *     over the bytes that hands out only the lines a byte search marked.
