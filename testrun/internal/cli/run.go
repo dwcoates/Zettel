@@ -638,7 +638,7 @@ func decisions(entries []cores.JournalEntry) []testtimes.Decision {
 	for _, e := range entries {
 		out = append(out, testtimes.Decision{
 			At: e.At, Cause: e.Cause, Took: e.Took.Seconds(), Since: e.Since.Seconds(), HasSince: e.Since > 0,
-			Measured: e.Measured, Host: e.HostCores, Tests: e.TestsCores, Ramp: e.RampCores, Other: e.OtherCores(),
+			Measured: e.Measured, Host: e.HostCores, Tests: e.TestsCores, Ramp: e.RampCores, Ended: e.EndedCores, Other: e.OtherCores(),
 			Limits: e.Limits, Target: e.TargetCores, Ceiling: e.CeilingCores, Waiting: e.Waiting, Admitted: e.Admitted,
 			Held: e.HeldCounts(),
 		})

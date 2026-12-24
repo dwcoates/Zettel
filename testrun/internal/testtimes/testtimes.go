@@ -153,11 +153,12 @@ type Decision struct {
 	Since    float64
 	HasSince bool
 	Measured bool
-	// Host, Tests, Ramp and Other are the load's parts in cores.
-	Host, Tests, Ramp, Other float64
-	Limits                   string
-	Target, Ceiling          float64
-	Waiting, Admitted        int
+	// Host, Tests, Ramp, Ended and Other are the load's parts in cores: the
+	// decision counted Tests less Ended, plus Ramp.
+	Host, Tests, Ramp, Ended, Other float64
+	Limits                          string
+	Target, Ceiling                 float64
+	Waiting, Admitted               int
 	// Held is how many waiting units it held back, by reason.
 	Held map[string]int
 }
@@ -678,7 +679,7 @@ func encodeDecisions(b *bytes.Buffer, decisions []Decision, trigger string, ms i
 			for _, p := range []struct {
 				part  string
 				cores float64
-			}{{"host", d.Host}, {"tests", d.Tests}, {"ramp", d.Ramp}, {"other", d.Other}} {
+			}{{"host", d.Host}, {"tests", d.Tests}, {"ramp", d.Ramp}, {"ended", d.Ended}, {"other", d.Other}} {
 				fmt.Fprintf(b, "%s{part=\"%s\",trigger=\"%s\"} %s %d\n", GovernorLoadSeriesName, p.part, trigger, num(p.cores), at)
 			}
 		}

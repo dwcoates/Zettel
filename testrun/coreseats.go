@@ -54,7 +54,7 @@ func govern(background *life.Background, pool seats.Pool, off func() (bool, erro
 	readPower := func() (cores.HostPower, error) {
 		return cores.ReadHostPower(power, power.EnergyMode, power.LidClosedAwake)
 	}
-	background.Go("the CPU governor", (&cores.Governor{Pool: pool, NumCPU: runtime.NumCPU(), Read: hostcpu.Read, Tests: testsCPU.Read, Units: unitsCPU.ReadByMark, Power: readPower, Off: off, Now: time.Now, Ticks: ticks, Log: log}).Run)
+	background.Go("the CPU governor", (&cores.Governor{Pool: pool, NumCPU: runtime.NumCPU(), Read: hostcpu.Read, Tests: testsCPU.Read, Units: unitsCPU.ReadGrowthByMark, Power: readPower, Off: off, Now: time.Now, Ticks: ticks, Log: log}).Run)
 	return nil
 }
 

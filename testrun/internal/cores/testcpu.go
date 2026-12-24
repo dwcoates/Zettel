@@ -126,6 +126,9 @@ type MarkGrowth struct {
 	// is never seen, so it is not counted here (its CPU still is, through its
 	// parent).
 	Started int
+	// Alive is how many processes carrying the mark this read saw. A mark this
+	// read saw none of is not answered at all.
+	Alive int
 	// Programs is CPU by the program that used it (proctable.Usage.Program),
 	// summing to CPU, none below zero. What reads saw of a process is counted
 	// under its own program, and stays there when it exits. What no read saw
@@ -168,6 +171,7 @@ func (a *TestsCPU) ReadGrowthByMark() (map[string]MarkGrowth, error) {
 		if !known {
 			g.Started++
 		}
+		g.Alive++
 		cpu := (p.own - prev.own) + (reaped - paid)
 		g.CPU += cpu
 		g.Programs[p.program] += cpu

@@ -559,7 +559,7 @@ func TestEncodeLandsEveryGovernorDecisionAtItsOwnInstant(t *testing.T) {
 	// Act
 	got := string(Encode(Report{Decisions: []Decision{
 		{At: first, Cause: "start", Took: 0.002, Limits: "base", Target: 5.6, Ceiling: 8},
-		{At: second, Cause: "tick", Took: 0.004, Since: 1, HasSince: true, Measured: true, Host: 6, Tests: 4, Ramp: 1.5, Other: 2,
+		{At: second, Cause: "tick", Took: 0.004, Since: 1, HasSince: true, Measured: true, Host: 6, Tests: 4, Ramp: 1.5, Ended: 0.5, Other: 2,
 			Limits: "base", Target: 5.6, Ceiling: 8, Waiting: 2, Held: map[string]int{"ramp": 1, "behind": 1}},
 	}}, "merge_queue", end))
 
@@ -574,6 +574,7 @@ func TestEncodeLandsEveryGovernorDecisionAtItsOwnInstant(t *testing.T) {
 		`zettel_test_governor_load_cores{part="host",trigger="merge_queue"} 6 1700000002000` + "\n" +
 		`zettel_test_governor_load_cores{part="tests",trigger="merge_queue"} 4 1700000002000` + "\n" +
 		`zettel_test_governor_load_cores{part="ramp",trigger="merge_queue"} 1.5 1700000002000` + "\n" +
+		`zettel_test_governor_load_cores{part="ended",trigger="merge_queue"} 0.5 1700000002000` + "\n" +
 		`zettel_test_governor_load_cores{part="other",trigger="merge_queue"} 2 1700000002000` + "\n" +
 		`zettel_test_governor_limit_cores{bound="target",limits="base",trigger="merge_queue"} 5.6 1700000002000` + "\n" +
 		`zettel_test_governor_limit_cores{bound="ceiling",limits="base",trigger="merge_queue"} 8 1700000002000` + "\n" +

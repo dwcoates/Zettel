@@ -118,8 +118,8 @@ type JournalEntry struct {
 	// HeldUnits is why the decision held each recorded waiting unit back,
 	// by its tag (Governor.waiters).
 	HeldUnits map[string]string `json:"held_units,omitempty"`
-	// BelowTarget is whether the tests' measured cores, without the ramp,
-	// were under the target: capacity the accounting left idle while a unit
+	// BelowTarget is whether the tests' measured cores, without the ramp and
+	// without what ended units used, were under the target: capacity the accounting left idle while a unit
 	// waited.
 	BelowTarget bool `json:"below_target,omitempty"`
 	// Unit names the unit an EntryEnded found gone or an EntryAdmitted found

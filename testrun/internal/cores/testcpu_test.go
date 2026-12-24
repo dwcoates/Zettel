@@ -337,7 +337,7 @@ func TestTestsCPUReadGrowthByMarkCountsEachMarksNewProcesses(t *testing.T) {
 				{marked("a", 10, 1, 1, 0)},
 				{marked("a", 10, 1, 1, 0), marked("a", 11, 10, 2, 0), marked("b", 20, 1, 0.5, 0)},
 			},
-			want: []map[string]MarkGrowth{{}, {"a": {CPU: 2, Started: 1}, "b": {CPU: 0.5, Started: 1}}},
+			want: []map[string]MarkGrowth{{}, {"a": {CPU: 2, Started: 1, Alive: 2}, "b": {CPU: 0.5, Started: 1, Alive: 1}}},
 		},
 		{
 			name: "a process seen before is not started again",
@@ -345,7 +345,15 @@ func TestTestsCPUReadGrowthByMarkCountsEachMarksNewProcesses(t *testing.T) {
 				{marked("a", 10, 1, 1, 0)},
 				{marked("a", 10, 1, 1.5, 0)},
 			},
-			want: []map[string]MarkGrowth{{}, {"a": {CPU: 0.5, Started: 0}}},
+			want: []map[string]MarkGrowth{{}, {"a": {CPU: 0.5, Started: 0, Alive: 1}}},
+		},
+		{
+			name: "a mark whose last process was reaped by a living parent of another mark is not answered",
+			scans: [][]proctable.Usage{
+				{marked("run", 10, 1, 1, 0), marked("a", 11, 10, 2, 0)},
+				{marked("run", 10, 1, 1, 2)},
+			},
+			want: []map[string]MarkGrowth{{}, {"run": {CPU: 0, Alive: 1}}},
 		},
 		{
 			name: "a pid reused by a later process starts a new one",
@@ -353,7 +361,7 @@ func TestTestsCPUReadGrowthByMarkCountsEachMarksNewProcesses(t *testing.T) {
 				{marked("a", 10, 1, 1, 0)},
 				{withStart(marked("a", 10, 1, 0.25, 0), 99)},
 			},
-			want: []map[string]MarkGrowth{{}, {"a": {CPU: 0.25, Started: 1}}},
+			want: []map[string]MarkGrowth{{}, {"a": {CPU: 0.25, Started: 1, Alive: 1}}},
 		},
 	}
 	for _, tc := range cases {
@@ -378,7 +386,7 @@ func TestTestsCPUReadGrowthByMarkCountsEachMarksNewProcesses(t *testing.T) {
 					t.Fatalf("read %d: ReadGrowthByMark() = %v; want %v", read, got, want)
 				}
 				for mark, w := range want {
-					if g := got[mark]; math.Abs(g.CPU-w.CPU) > 1e-9 || g.Started != w.Started {
+					if g := got[mark]; math.Abs(g.CPU-w.CPU) > 1e-9 || g.Started != w.Started || g.Alive != w.Alive {
 						t.Fatalf("read %d: ReadGrowthByMark() = %v; want %v", read, got, want)
 					}
 				}

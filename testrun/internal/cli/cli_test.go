@@ -2215,7 +2215,7 @@ func TestAPushCarriesEachUnitsAdmissionAndTheGovernorsDecisions(t *testing.T) {
 				},
 				IdleCapacity: 3 * time.Second,
 				Decisions: []cores.JournalEntry{{At: start, Kind: cores.EntryDecided, Cause: cores.CauseTick, Took: time.Millisecond, Since: time.Second,
-					Measured: true, HostCores: 6, TestsCores: 4, Limits: "base", TargetCores: 5.6, CeilingCores: 8, Waiting: 1,
+					Measured: true, HostCores: 6, TestsCores: 4, EndedCores: 1.5, Limits: "base", TargetCores: 5.6, CeilingCores: 8, Waiting: 1,
 					HeldUnits: map[string]string{"x": cores.HoldTarget}}},
 			}, nil
 		},
@@ -2248,7 +2248,7 @@ func TestAPushCarriesEachUnitsAdmissionAndTheGovernorsDecisions(t *testing.T) {
 		t.Fatalf("units = %+v; want b's admission alone, and no gap for b", byID)
 	}
 	wantDecision := testtimes.Decision{At: start, Cause: cores.CauseTick, Took: 0.001, Since: 1, HasSince: true, Measured: true,
-		Host: 6, Tests: 4, Other: 2, Limits: "base", Target: 5.6, Ceiling: 8, Waiting: 1, Held: map[string]int{cores.HoldTarget: 1}}
+		Host: 6, Tests: 4, Ended: 1.5, Other: 2, Limits: "base", Target: 5.6, Ceiling: 8, Waiting: 1, Held: map[string]int{cores.HoldTarget: 1}}
 	if got.Run.IdleCapacitySeconds != 3 || len(got.Decisions) != 1 || !reflect.DeepEqual(got.Decisions[0], wantDecision) {
 		t.Fatalf("run %+v, decisions %+v; want 3s of idle capacity and the one decision", got.Run, got.Decisions)
 	}

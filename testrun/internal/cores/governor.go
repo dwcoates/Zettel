@@ -287,9 +287,9 @@ type Load struct {
 	// RampCores is the cores of units started too recently for the averaged
 	// reads to hold.
 	RampCores float64
-	// EndedCores is what the averaged reads still hold of units that have
-	// ended (governing.ended): it is in HostCores and TestsCores, and nobody
-	// uses it any more.
+	// EndedCores is what the averaged reads still hold of units no process of
+	// which is left (governing.endedCores): it is in HostCores and TestsCores,
+	// and nobody uses it any more.
 	EndedCores float64
 	// Running is whether any test unit runs: holds seats or just started.
 	Running bool
@@ -393,10 +393,11 @@ type Governor struct {
 	Read func() (hostcpu.Times, error)
 	// Tests reads the CPU seconds the tests' processes used (TestsCPU.Read).
 	Tests func() (float64, error)
-	// Units reads the CPU seconds each unit's tagged processes used since
-	// the last read, by tag (TestsCPU.ReadByMark over UnitEnv), so a
-	// just-started unit's measured use is told from the rest of the tests'.
-	Units func() (map[string]float64, error)
+	// Units reads what each unit's tagged processes used since the last read
+	// and whether any is left, by tag (TestsCPU.ReadGrowthByMark over UnitEnv),
+	// so a just-started unit's measured use, and an ended one's, is told from
+	// the rest of the tests'.
+	Units func() (map[string]MarkGrowth, error)
 	// Power reads the power the host runs on (ReadHostPower), which sets
 	// the limits.
 	Power func() (HostPower, error)
@@ -437,8 +438,8 @@ type Decision struct {
 	// Held is why the decision held a waiting Next back (HoldReason, or
 	// HoldUnmeasured); empty when it admitted Next or nothing waits.
 	Held string
-	// BelowTarget is whether the tests' measured cores, without the ramp,
-	// were under the target as the decision read them.
+	// BelowTarget is whether the tests' measured cores, without the ramp and
+	// without what ended units used, were under the target as the decision read them.
 	BelowTarget bool
 	// Cause is why the governor decided (CauseTick and the rest).
 	Cause string
@@ -465,6 +466,8 @@ type governing struct {
 	tests     []float64
 	// units is each tagged unit's measured cores at each of the last reads.
 	units map[string][]float64
+	// alive is every tag the last read found a process of.
+	alive map[string]bool
 	// unrecorded is the count of held seats no ledger record accounted for,
 	// at each of the last reads.
 	unrecorded []int
@@ -479,9 +482,6 @@ type governing struct {
 	// started is every started unit the last ledger read held, by
 	// startedKey, so a unit gone since is journaled as ended.
 	started map[string]bool
-	// ended is every unit found gone from the ledger whose use the averaged
-	// reads may still hold, by tag, with how many reads were taken since.
-	ended map[string]int
 	// lastDecided is when the last decision began; zero before the first.
 	lastDecided time.Time
 	stated      bool
@@ -547,7 +547,7 @@ func (g *Governor) Run(ctx context.Context) {
 			}
 		}()
 	}
-	s := &governing{withheld: map[int]*os.File{}, lastErrs: map[string]string{}, started: map[string]bool{}, ended: map[string]int{}}
+	s := &governing{withheld: map[int]*os.File{}, lastErrs: map[string]string{}, started: map[string]bool{}}
 	if s.journal, err = openJournal(g.Pool.Dir, os.Getpid(), g.Now()); err != nil {
 		// Units are still governed; no run's push measures this tenure's
 		// holds.
@@ -699,12 +699,13 @@ func (g *Governor) read(s *governing) {
 	seconds := (host.Total() - prevHost.Total()) / float64(g.NumCPU)
 	s.host = lastN(append(s.host, busy*float64(g.NumCPU)), AverageTicks)
 	s.tests = lastN(append(s.tests, (tests-prevTests)/seconds), AverageTicks)
-	s.units = unitRates(s.units, units, seconds)
-	for tag := range s.ended {
-		if s.ended[tag]++; s.ended[tag] > AverageTicks {
-			delete(s.ended, tag)
-		}
+	used := make(map[string]float64, len(units))
+	s.alive = make(map[string]bool, len(units))
+	for tag, u := range units {
+		used[tag] = u.CPU
+		s.alive[tag] = u.Alive > 0
 	}
+	s.units = unitRates(s.units, used, seconds)
 }
 
 // unread says a failed CPU read and what it costs: a governor that is on
@@ -750,9 +751,6 @@ func (g *Governor) decide(s *governing, atRead bool, cause string, began time.Ti
 	records, ledgerOK := g.ledger(s)
 	next, waiting, lanesOK := g.next(s, records)
 	d.Next, d.Waiting = next, waiting
-	if ledgerOK {
-		s.leave(records)
-	}
 	if seatsOK && ledgerOK {
 		d.Load = g.load(s, records, tests, atRead)
 	}
@@ -767,7 +765,7 @@ func (g *Governor) decide(s *governing, atRead bool, cause string, began time.Ti
 		}
 	}
 	d.Waiters, d.HeldUnits = g.waiters(d, records, readable)
-	d.BelowTarget = readable && !s.off && d.Load.TestsCores < d.Limits.TargetCores(g.NumCPU)
+	d.BelowTarget = readable && !s.off && d.Load.TestsCores-d.Load.EndedCores < d.Limits.TargetCores(g.NumCPU)
 	if ledgerOK {
 		g.journalLedger(s, records)
 	}
@@ -848,45 +846,32 @@ func startedKey(r UnitRecord) string {
 	return r.Unit
 }
 
-// leave marks every unit the last ledger read held started that RECORDS no
-// longer holds as ended, and a tag started again as running. An untagged unit
-// has no measured use of its own, so marking it takes nothing off.
-func (s *governing) leave(records []UnitRecord) {
-	running := map[string]bool{}
-	for _, r := range records {
-		if !r.Started.IsZero() && r.Tag != "" {
-			running[r.Tag] = true
-			delete(s.ended, r.Tag)
-		}
-	}
-	for key := range s.started {
-		if _, known := s.ended[key]; !known && !running[key] {
-			s.ended[key] = 0
-		}
-	}
-}
-
-// endedCores is what the averaged reads still hold of the units that ended.
+// endedCores is what the averaged reads still hold of units nothing runs any
+// more.
 //
-// A UNIT THAT ENDED STOPS COUNTING AT ONCE. Its use stays in the averaged reads
-// for AverageTicks more of them, so the capacity it freed was held back from the
-// next unit until they passed (2026-12-22: in a 289s gate, 51 of the 57 seconds
-// units were held on the ramp fell within 3s of a unit's end). Its reads up to
-// and including the first one after its end are its own past use, and are
-// taken off. A later read that still finds its tag found a process that
-// outlived it, whose use is real and stays counted.
+// A UNIT THAT ENDED STOPS COUNTING AT THE NEXT READ. Its use stays in the
+// averaged reads for AverageTicks of them, so the capacity it freed was held
+// back from the next unit until they passed (2026-12-22: in a 289s gate, 51 of
+// the 57 seconds units were held on the ramp fell within 3s of a unit's end).
+//
+// IT TAKES OFF ONLY WHAT NOBODY CAN BE USING. A tag counts as ended once a read
+// found no process of it: never by its ledger record going, since a killed run's
+// records go at once while its units' processes run on, and a process may
+// outlive its unit.
 func (s *governing) endedCores() float64 {
-	total := 0.0
-	for tag, reads := range s.ended {
-		rates := s.units[tag]
-		for _, rate := range rates[:max(0, len(rates)-max(0, reads-1))] {
-			total += rate
-		}
-	}
 	if len(s.tests) == 0 {
 		return 0
 	}
-	return total / float64(len(s.tests))
+	total := 0.0
+	for tag, rates := range s.units {
+		if s.alive[tag] {
+			continue
+		}
+		for _, rate := range rates {
+			total += rate
+		}
+	}
+	return max(0, total/float64(len(s.tests)))
 }
 
 // journalLedger journals every started unit RECORDS holds that the last
