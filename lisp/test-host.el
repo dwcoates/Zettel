@@ -4809,6 +4809,35 @@ not an error."
     (should-not (zettel-workspace-test-host--logged-p :error "elisp.host.page-state-refused"))))
 
 (ert-deftest zettel-workspace-test-host-unknown-workspace-after-forget-still-ends-the-call ()
+(ert-deftest zettel-workspace-test-host-a-select-refused-naming-no-daemon-is-marked-to-send-again ()
+  "The daemon asked is adopting the workspace itself, so its refusal names none."
+  (zettel-workspace-test-host--with-harness
+    (let ((zettel-workspace-host--reselect-on-reattach nil))
+      ;; Act
+      (zettel-workspace-host--on-refused "ws-1" "select" '(:cause (:arm :not-yet-adopted :value nil)))
+      ;; Assert
+      (should (equal zettel-workspace-host--reselect-on-reattach "ws-1")))))
+
+(ert-deftest zettel-workspace-test-host-another-call-refused-marks-no-selection ()
+  "Only a selection is the user's to be sent again."
+  (zettel-workspace-test-host--with-harness
+    (let ((zettel-workspace-host--reselect-on-reattach nil))
+      ;; Act
+      (zettel-workspace-host--on-refused "ws-1" "set-priority" '(:cause (:arm :not-yet-adopted :value nil)))
+      ;; Assert
+      (should (null zettel-workspace-host--reselect-on-reattach)))))
+
+(ert-deftest zettel-workspace-test-host-a-newer-selection-replaces-the-one-to-send-again ()
+  "The user moved on, so the refused selection is not brought back over them."
+  (zettel-workspace-test-host--with-harness
+    ;; Arrange
+    (zettel-workspace-test-host--subscribe "ws-2")
+    (let ((zettel-workspace-host--reselect-on-reattach "ws-1"))
+      ;; Act
+      (zettel-workspace-host-select "ws-2")
+      ;; Assert
+      (should (null zettel-workspace-host--reselect-on-reattach)))))
+
   "The forgotten workspace's call still ends: ON-NOT-SENT runs, so a serial queue
 moves on."
   (zettel-workspace-test-host--with-harness

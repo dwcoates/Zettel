@@ -443,6 +443,7 @@ func TestOpenTabsOpensAWorkspaceAnOlderDaemonServesThere(t *testing.T) {
 	}
 }
 
+// A refused open names no daemon, so the editor waits for the adoption.
 func TestOpenTabsNamesNoDaemonForAWorkspaceNoneServes(t *testing.T) {
 	gone := func(context.Context, ids.WorkspaceID) (string, bool, error) { return "", false, nil }
 	elsewhere := func(context.Context, ids.WorkspaceID) (string, bool, error) { return "127.0.0.1:1", true, nil }

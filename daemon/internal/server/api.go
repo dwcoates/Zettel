@@ -174,7 +174,9 @@ type Deps struct {
 	// workspace this joining daemon has not adopted yet, which is
 	// `not_yet_adopted{address}`'s only field: the client views and acts on
 	// the workspace there until the adoption re-homes it. It answers the empty
-	// string when no other daemon serves it, and the arm then names none.
+	// string when no other daemon serves it, and the arm then names none. The
+	// arm also names none while the daemons share one address, which is this
+	// daemon's own (fill).
 	IncumbentAddress func() string
 	// ServingElsewhere answers the private address of the OTHER live daemon
 	// whose serving row holds the workspace, with ok true, or ok false when

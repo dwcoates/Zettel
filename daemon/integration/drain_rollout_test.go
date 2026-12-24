@@ -415,9 +415,10 @@ func TestHandoverTransfersAFreeWorkspaceThroughTheAdoptionRendezvous(t *testing.
 		t.Fatalf("SubmitPrompt on the old daemon after transfer = error %v, want a typed transferring_away answer", err)
 	}
 	// THE OLD DAEMON FORWARDS the call to the successor, which answers it
-	// until a client adopts the workspace there, naming the shared address.
-	if pending := oldResp.Msg.GetError().GetNotYetAdopted(); pending == nil || pending.GetAddress() != addr {
-		t.Fatalf("SubmitPrompt on the old daemon = %v, want the successor's error.not_yet_adopted naming %q, forwarded", oldResp.Msg, addr)
+	// until a client adopts the workspace there. It names no daemon: the one
+	// address the two share is the answering daemon's own.
+	if pending := oldResp.Msg.GetError().GetNotYetAdopted(); pending == nil || pending.Address != nil {
+		t.Fatalf("SubmitPrompt on the old daemon = %v, want the successor's error.not_yet_adopted naming no daemon, forwarded", oldResp.Msg)
 	}
 
 	// Assert: the same rpc on the NEW daemon, before adoption, answers
