@@ -1841,3 +1841,4 @@ commit and docs/REALTEST-JUDGEMENT-CALLS.md hold that.
 - 2026-12-23 zettel-loader-first (landed in queue bypass mode): A running Emacs reloads from lisp/loader.el when a checkout has one, ahead of the loader's move, and a clean Mac installs.
 - 2026-12-23 deploy-mediator (landed in queue bypass mode): A repository whose merge queue lead has never run can check its deploys, and a workspace's tab takes its new name when an earlier tab of its own held it.
 - 2026-12-23 zettel-extraction (landed in queue bypass mode): Zettel runs in an Emacs of its own with no Doom, names one line for a configuration of yours to start instead, and ships its Doom support as an adapter
+- 2026-12-23 deploy-mediator (landed in queue bypass mode): An install of version 0.681.5 or earlier can deploy a newer Zettel, whose Lisp module list moved out of config.el.
