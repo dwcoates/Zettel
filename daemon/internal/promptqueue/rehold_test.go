@@ -64,7 +64,11 @@ func TestAReHeldPromptCarriesANewTurn(t *testing.T) {
 	endTried(h, wsm.CloseFailed)
 
 	// Assert
-	if held := standingInOrder(t, h); held[0].Turn == "t1" || held[0].Turn == "" {
+	held := standingInOrder(t, h)
+	if len(held) == 0 || saidText(held[0].Said) != "prompt t1" {
+		t.Fatalf("standing = %+v, want t1's prompt re-held at the head", held)
+	}
+	if held[0].Turn == "t1" || held[0].Turn == "" {
 		t.Fatalf("re-held turn = %q, want a newly minted turn: t1 was started once", held[0].Turn)
 	}
 }

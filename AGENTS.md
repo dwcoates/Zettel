@@ -903,7 +903,7 @@ unreachable from a live process.
   - The daemon integration harness sets it for every freshly minted state root
     unless `harness.Opts{DurableState: true}`. A test that starts a successor
     or restart on the same root, or reads `wsm.db` (`DBPath`, `WithDB`,
-    `CorruptRow`, `CountRows`, `DisplacedTurnCount`), sets `DurableState` on
+    `CorruptRow`, `DisplacedTurnCount`), sets `DurableState` on
     the root's FIRST daemon; the harness refuses the reuse or the read loudly
     when it is missing, and a daemon-spawned successor refuses to boot on the
     inherited flag.

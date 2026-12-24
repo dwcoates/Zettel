@@ -414,15 +414,15 @@ that retired it.
 
 | Retired step | Scenario | Replacement tests |
 |---|---|---|
-| `TestTurns/ContextUsage` | `!context-usage-drift` | `-go daemon/integration=TestContextPanelAnswersAComposedHeaderAndSectionsFromThePushedUsage`, `-go daemon/integration=TestContextPanelHeaderMovesWhenTheShimPushesGrowingUsage` |
+| `TestTurns/ContextUsage` | `!context-usage-drift` | `-go daemon/internal/server=TestPanelsAnswersTheContextPanel`, `-go daemon/internal/prompthandler=TestSubmitAnswersAPanelCommandInline`, `-go daemon/internal/resolve/topbar=TestTheHeaderMovesWithTheNextPushedUsage` |
 | `TestTurns/McpToolCall` | `!mcp-tool` | `-vitest agent-shim/claude/shim/test/integration/scenario-frames.test.ts=an MCP server's tool call is an AgentMcpToolCall that starts and settles with the tool's name and its returned text`, `-vitest agent-shim/claude/shim/test/integration/scenario-frames.test.ts=an MCP server's tool call is never an unmodeled activity` |
-| `TestTurns/CronCreateSetsTheFootersCronsChip` | `!cron-create` | `-go daemon/integration=TestFooterCronsChipCountsACreatedJobForAReaderOpenedAfterTheTurnEnded` |
+| `TestTurns/CronCreateSetsTheFootersCronsChip` | `!cron-create` | `-go daemon/internal/resolve/footer=TestACreatedJobJoinsTheSetAndOutlivesItsTurn` |
 | `TestTurns/SlashShapeAUnnamed` | `!slash-shape-a-unnamed` | `-vitest agent-shim/claude/shim/test/integration/scenario-frames.test.ts=a withheld-unnamed slash-command record puts nothing of the record on the stream: the turn's prose and its terminal are all it carries`, `-vitest agent-shim/claude/shim/test/integration/scenario-frames.test.ts=a withheld-unnamed slash-command record lands in the vendor's own transcript as a user record naming no command` |
 | `TestTurns/ChessBoard` | `!chess-board` | `-go daemon/integration=TestABoardCallOnADaemonWithNoCheckoutDrawsTheBoardUnavailable` |
-| `TestTurns/AnOpenQuestionIsNamedAndGreenOnTheStripAndTheRail` | `!ask-single` | `-go daemon/integration=TestRosterAndFooterAgreeOnAnOpenQuestion`, `-go daemon/internal/resolve/feed=TestTheAnsweredCardCarriesTheChoicesInTheBatchsOrder` |
-| `TestFaults/UnknownAgentOnUpdateAgent` | `!subagent-detached-live` | `-go daemon/integration=TestAnAnswerTheShimRefusesUnknownAgentIsRefusedByItsUnlandedArm` |
-| `TestFaults/BubbleRefusedAgentBusy` | `!subagent-detached-utterance` | `-go daemon/integration=TestASecondSubmitWhileATurnRunsOnTheSameAgentThroughTheBubblePathAnswersTheDaemonFaultRefusal` |
-| `TestFaults/BubbleRefusedNotDeliverable` | `!subagent` | `-go daemon/integration=TestASubmitToASettledSubagentBubbleAnswersTheShimsNotDeliverableRefusal` |
+| `TestTurns/AnOpenQuestionIsNamedAndGreenOnTheStripAndTheRail` | `!ask-single` | `-go daemon/internal/resolve/footer=TestAGateDuringARunningTurnIsNamedForTheGate`, `-go daemon/internal/resolve/sidebar=TestAnOpenQuestionDrawsTheRowQuestion`, `-go daemon/internal/resolve/feed=TestTheAnsweredCardCarriesTheChoicesInTheBatchsOrder` |
+| `TestFaults/UnknownAgentOnUpdateAgent` | `!subagent-detached-live` | `-go daemon/internal/workspace=TestAnAnswerTheShimRefusesUnknownAgentKeepsTheShimsArmAndTheCard`, `-go daemon/internal/server=TestAnswerPermissionAnswersAShimUnknownAgentAsUnlanded` |
+| `TestFaults/BubbleRefusedAgentBusy` | `!subagent-detached-utterance` | `-go daemon/internal/workspace=TestSenderPromptAgentCarriesTheShimsRefusal`, `-go daemon/internal/server=TestSubmitPromptAnswersABubbleRefusalWithTheShimsWords` |
+| `TestFaults/BubbleRefusedNotDeliverable` | `!subagent` | `-go daemon/internal/workspace=TestSenderPromptAgentCarriesTheShimsRefusal`, `-go daemon/internal/server=TestBubbleRefusedFoldsNotDeliverable` |
 
 ## Sidecar mock-scenario reconciliation (context only — not counted coverage)
 

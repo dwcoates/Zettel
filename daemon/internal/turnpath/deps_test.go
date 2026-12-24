@@ -15,7 +15,6 @@ import (
 // TestEachMissingRequiredDependencyIsRefusedByName until it is required or
 // named here.
 var optional = map[string][]string{
-	"Deps":        {"MomentaryDwell"},
 	"FeedSources": {"SlackSubdomain"},
 }
 

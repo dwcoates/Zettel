@@ -89,6 +89,9 @@ func (f *fakeShim) stop() {
 type fakeSession struct {
 	updates chan *conversationv1.SessionUpdate
 	drop    chan struct{}
+	// over closes when the stream's handler returns, so a push never waits on
+	// a stream whose connection was cut.
+	over chan struct{}
 }
 
 // startFakeShim serves a fake shim on a unix socket inside dir and returns it
@@ -145,16 +148,7 @@ func (f *fakeShim) serve(t *testing.T, udsPath string) {
 	shutdown := func() {
 		once.Do(func() {
 			_ = srv.Close()
-			f.mu.Lock()
-			conns := make([]net.Conn, 0, len(f.conns))
-			for conn := range f.conns {
-				conns = append(conns, conn)
-			}
-			f.conns = map[net.Conn]struct{}{}
-			f.mu.Unlock()
-			for _, conn := range conns {
-				_ = conn.Close()
-			}
+			f.cutConnections()
 			<-done
 			_ = os.Remove(udsPath)
 		})
@@ -185,8 +179,28 @@ func (f *fakeShim) push(update *conversationv1.SessionUpdate) {
 	sessions := append([]*fakeSession(nil), f.sessions...)
 	f.mu.Unlock()
 	for _, s := range sessions {
-		s.updates <- update
+		select {
+		case s.updates <- update:
+		case <-s.over:
+		}
 	}
+}
+
+// cutConnections closes every connection standing on the socket, which keeps
+// accepting, and answers how many it closed: the link is cut under a producer
+// that lives on.
+func (f *fakeShim) cutConnections() int {
+	f.mu.Lock()
+	conns := make([]net.Conn, 0, len(f.conns))
+	for conn := range f.conns {
+		conns = append(conns, conn)
+	}
+	f.conns = map[net.Conn]struct{}{}
+	f.mu.Unlock()
+	for _, conn := range conns {
+		_ = conn.Close()
+	}
+	return len(conns)
 }
 
 // dropSessions ends every open session stream from the producer's side.
@@ -260,7 +274,8 @@ func (f *fakeShim) WatchSession(ctx context.Context, _ *connect.Request[shimv1.W
 	if f.watchSessionRefuse != nil {
 		return f.watchSessionRefuse
 	}
-	s := &fakeSession{updates: make(chan *conversationv1.SessionUpdate), drop: make(chan struct{})}
+	s := &fakeSession{updates: make(chan *conversationv1.SessionUpdate), drop: make(chan struct{}), over: make(chan struct{})}
+	defer close(s.over)
 	f.mu.Lock()
 	f.sessions = append(f.sessions, s)
 	f.mu.Unlock()

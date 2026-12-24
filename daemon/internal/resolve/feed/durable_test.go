@@ -120,18 +120,13 @@ func daemonOver(t *testing.T, store DurableRows) (*resolver, *dlog.TestLogger) {
 func daemonOverWith(t *testing.T, store DurableRows, adjust func(*Deps)) (*resolver, *dlog.TestLogger) {
 	t.Helper()
 	log := dlog.NewTestLogger()
-	deps := Deps{
-		Instance:      testInstance,
-		Log:           &fakeSurfaces{log: log},
-		WorkspaceDir:  func(ids.WorkspaceID) (string, error) { return "/tmp/ws", nil },
-		TurnAddresses: noAddresses,
-		Encode:        testEncode,
-		Decode:        testDecode,
-		EncodeFeed:    testEncodeFeed,
-		Painter:       &fakePainter{},
-		ResolveImage:  func(*conversationv1.ImageBlock) (string, string, error) { return "", "", nil },
-		DurableRows:   store,
-	}
+	deps := requiredDeps(log)
+	deps.Encode = testEncode
+	deps.Decode = testDecode
+	deps.EncodeFeed = testEncodeFeed
+	deps.Painter = &fakePainter{}
+	deps.ResolveImage = func(*conversationv1.ImageBlock) (string, string, error) { return "", "", nil }
+	deps.DurableRows = store
 	if adjust != nil {
 		adjust(&deps)
 	}

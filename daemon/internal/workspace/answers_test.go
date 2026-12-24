@@ -56,21 +56,39 @@ func allowedOnce() *conversationv1.AgentPermissionDecision {
 	}
 }
 
+// TestAnswerPermissionDeliversToTheAskingAgent covers a decision that needs no
+// offer: it reaches the agent that asked exactly as it was given.
 func TestAnswerPermissionDeliversToTheAskingAgent(t *testing.T) {
-	// Arrange.
-	f := newFixture(t)
-	f.workspace("w1", t.TempDir())
-	f.cards.permissions["ask-1"] = ServedPermission{Agent: &conversationv1.AgentId{Value: "agent-9"}}
-
-	// Act.
-	err := f.verbs.AnswerPermission(context.Background(), "w1", permissionAnswer("ask-1", allowedOnce()))
-
-	// Assert.
-	if err != nil {
-		t.Fatalf("AnswerPermission: %v", err)
+	tests := []struct {
+		name     string
+		decision func() *conversationv1.AgentPermissionDecision
+	}{
+		{name: "allowed once", decision: allowedOnce},
+		{name: "denied with a message", decision: func() *conversationv1.AgentPermissionDecision {
+			return &conversationv1.AgentPermissionDecision{Decision: DeniedByUser("not that file")}
+		}},
 	}
-	if len(f.shim.answers) != 1 || f.shim.answers[0].Agent != "agent-9" {
-		t.Fatalf("delivered answers = %+v, want one to agent-9", f.shim.answers)
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange.
+			f := newFixture(t)
+			f.workspace("w1", t.TempDir())
+			f.cards.permissions["ask-1"] = ServedPermission{Agent: &conversationv1.AgentId{Value: "agent-9"}}
+
+			// Act.
+			err := f.verbs.AnswerPermission(context.Background(), "w1", permissionAnswer("ask-1", tt.decision()))
+
+			// Assert.
+			if err != nil {
+				t.Fatalf("AnswerPermission: %v", err)
+			}
+			if len(f.shim.answers) != 1 || f.shim.answers[0].Agent != "agent-9" {
+				t.Fatalf("delivered answers = %+v, want one to agent-9", f.shim.answers)
+			}
+			if got, want := f.shim.answers[0].Answer, permissionAnswer("ask-1", tt.decision()); !proto.Equal(got, want) {
+				t.Fatalf("delivered answer = %v, want the decision given %v", got, want)
+			}
+		})
 	}
 }
 
@@ -121,8 +139,8 @@ func TestAnswerPermissionDeliversTheOfferedStandingGrant(t *testing.T) {
 
 	// Assert.
 	got := f.shim.answers[0].Answer.GetPermissionDecision().GetAllowed().GetStanding().GetStanding()
-	if len(got.GetChanges()) != 1 {
-		t.Fatalf("delivered standing = %v, want the offered grant", got)
+	if !proto.Equal(got, offered) {
+		t.Fatalf("delivered standing = %v, want the offered grant %v", got, offered)
 	}
 }
 

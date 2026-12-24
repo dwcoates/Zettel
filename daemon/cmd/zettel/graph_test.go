@@ -864,3 +864,56 @@ func TestTheClassifierPromptUpdaterRewritesTheDaemonsOwnPromptsDirectory(t *test
 		t.Fatalf("commits = %v, want %v", git.commits, want)
 	}
 }
+
+func TestDeployStamp(t *testing.T) {
+	tests := []struct {
+		name string
+		env  string
+		// arrange writes the stamp file at the path, or leaves it missing.
+		arrange func(t *testing.T, path string)
+		want    string
+		wantErr string
+	}{
+		{name: "the environment outranks the file", env: "from-env", arrange: writesStamp("from-file"), want: "from-env"},
+		{name: "the file's stamp is trimmed", arrange: writesStamp("  abc123\n"), want: "abc123"},
+		{name: "a missing file is no stamp, not a failure", arrange: func(*testing.T, string) {}, want: ""},
+		{name: "a blank file is refused", arrange: writesStamp(" \n"), wantErr: "is empty"},
+		{name: "a file that cannot be read is refused", arrange: func(t *testing.T, path string) {
+			if err := os.Mkdir(path, 0o755); err != nil {
+				t.Fatal(err)
+			}
+		}, wantErr: "read the deploy stamp"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange
+			t.Setenv(DeployStampEnv, tt.env)
+			path := filepath.Join(t.TempDir(), "deploy.stamp")
+			tt.arrange(t, path)
+
+			// Act
+			got, err := deployStamp(path)()
+
+			// Assert
+			if tt.wantErr != "" {
+				if err == nil || !strings.Contains(err.Error(), tt.wantErr) || !strings.Contains(err.Error(), path) {
+					t.Fatalf("deployStamp = %q, %v; want an error naming %q and %s", got, err, tt.wantErr, path)
+				}
+				return
+			}
+			if err != nil || got != tt.want {
+				t.Fatalf("deployStamp = %q, %v; want %q", got, err, tt.want)
+			}
+		})
+	}
+}
+
+// writesStamp arranges a deploy stamp file holding TEXT.
+func writesStamp(text string) func(*testing.T, string) {
+	return func(t *testing.T, path string) {
+		t.Helper()
+		if err := os.WriteFile(path, []byte(text), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+}

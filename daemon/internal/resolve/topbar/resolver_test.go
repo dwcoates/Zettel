@@ -406,6 +406,38 @@ func TestTheSelectorRendersExactlyTheServedCatalog(t *testing.T) {
 	}
 }
 
+// TestSessionStartServesItsModelCatalog covers the catalog a session's
+// opening facts carry: the selector offers it whole and in order, with the
+// model in force selected.
+func TestSessionStartServesItsModelCatalog(t *testing.T) {
+	// Arrange
+	h := newHarness(t)
+	started := sessionStarted("vend-1", "opus")
+	started.ModelCatalog = []*conversationv1.ModelOption{
+		modelOption("opus", "Opus"), modelOption("sonnet", "Sonnet"), modelOption("haiku", "Haiku"),
+	}
+	h.ready(t)
+
+	// Act
+	h.r.OnSessionStarted(testWS, started)
+
+	// Assert
+	selector := h.view(t).GetModelSelector()
+	var offered []string
+	for _, option := range selector.GetOptions() {
+		offered = append(offered, option.GetModel().GetName()+"="+option.GetDisplayName())
+	}
+	if want := []string{"opus=Opus", "sonnet=Sonnet", "haiku=Haiku"}; !slices.Equal(offered, want) {
+		t.Fatalf("offered models = %v, want the session's catalog %v in its order", offered, want)
+	}
+	if got := selector.GetSelected().GetModel().GetName(); got != "opus" {
+		t.Fatalf("selected model = %q, want the effective model opus", got)
+	}
+	if served, ok := h.r.ModelCatalog(testWS); !ok || !slices.Equal(served, []string{"opus", "sonnet", "haiku"}) {
+		t.Fatalf("ModelCatalog = %v, %v, want the names a model switch is checked against to be the offered ones", served, ok)
+	}
+}
+
 func TestThePickerServesExactlyTheFixedSwitchableSet(t *testing.T) {
 	// Arrange
 	h := newHarness(t)
@@ -415,8 +447,12 @@ func TestThePickerServesExactlyTheFixedSwitchableSet(t *testing.T) {
 
 	// Assert
 	got := h.view(t).GetPermissionModePicker()
-	if len(got.GetOptions()) != len(SwitchableModes) {
-		t.Fatalf("options = %+v, want exactly the fixed switchable set", got.GetOptions())
+	var offered []string
+	for _, option := range got.GetOptions() {
+		offered = append(offered, option.GetMode())
+	}
+	if want := []string{"auto", "accept_edits", "plan", "bypass", "dont_ask"}; !slices.Equal(offered, want) {
+		t.Fatalf("offered modes = %v, want exactly the fixed switchable set %v", offered, want)
 	}
 	if got.GetCurrent().GetMode() != "default" {
 		t.Fatalf("current = %+v, want the mode the session facts stated", got.GetCurrent())

@@ -67,9 +67,6 @@ type Deps struct {
 
 	// ---- the footer's ----
 
-	// MomentaryDwell compresses the footer's momentary dwell. OPTIONAL: zero
-	// leaves footer.DefaultMomentaryDwell in force.
-	MomentaryDwell time.Duration
 	// TurnSpent is told every main turn's spend.
 	TurnSpent func(ws ids.WorkspaceID, spent footer.TurnSpent)
 	// KeepAccountUsage keeps an account root's usage durable.

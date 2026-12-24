@@ -46,6 +46,9 @@ func doorFeed(t *testing.T, db wsm.DB) feed.Resolver {
 			return db.TurnCloses(ctx, ws, turns)
 		},
 		TurnAddresses: db.TurnAddresses,
+		EntryPlaced:   func(ids.WorkspaceID, string, *frontendv1.FeedId) {},
+		Faults:        db,
+		WorkspaceName: func(ids.WorkspaceID) (string, error) { return "door", nil },
 	})
 	if err != nil {
 		t.Fatalf("feed.New: %v", err)

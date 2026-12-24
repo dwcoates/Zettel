@@ -163,11 +163,8 @@ func New(deps Deps) (*Path, error) {
 		footer.WithAccountUsages(usages),
 		footer.WithAccountUsageSink(deps.KeepAccountUsage),
 		footer.WithTurnSpent(deps.TurnSpent),
+		footer.WithWorkspaceDir(deps.WorkspaceDir),
 	}
-	if deps.MomentaryDwell > 0 {
-		footerOpts = append(footerOpts, footer.WithMomentaryDwell(deps.MomentaryDwell))
-	}
-	footerOpts = append(footerOpts, footer.WithWorkspaceDir(deps.WorkspaceDir))
 	footerResolver, err := footer.New(deps.Colors, deps.Log, footerOpts...)
 	if err != nil {
 		return nil, fmt.Errorf("zettel: build the footer resolver: %w", err)

@@ -97,21 +97,10 @@ func newCanonicalRegistered(t *testing.T) *fixture {
 type daemonGroup string
 
 const (
-	// groupAccountUsage is the daemon whose account usage a case moves with
-	// a rate-limit event: every workspace spends as the daemon's one
-	// account, whose allowances (and a refusal's block) are the account's.
-	groupAccountUsage daemonGroup = "the account's usage"
 	// groupLoginTerminal is the daemon whose login terminal a case opens:
 	// there is one per account root, and every case's workspace signs in as
 	// the same default account.
 	groupLoginTerminal daemonGroup = "the login terminal"
-	// groupSignInRequest is the daemon whose account a case refuses with a
-	// failure a sign-in cures (authentication_failed, oauth_org_not_allowed):
-	// the refusal makes the daemon ask every strip spending as the account
-	// root to sign in again (topbar RequestSignIn), and every case's
-	// workspace signs in as the daemon's one default account, so one case's
-	// refusal republishes every other case's topbar.
-	groupSignInRequest daemonGroup = "the account's sign-in request"
 	// groupDerived is the daemon a case creates a child or a fork on: the
 	// derived workspace's notice reaches its source after the case is
 	// answered (newDerivingOpened).

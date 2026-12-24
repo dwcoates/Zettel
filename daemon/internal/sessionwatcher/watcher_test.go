@@ -1432,8 +1432,11 @@ func TestADeadLinkIsNeverWalkedBackToRedialing(t *testing.T) {
 	// Act: a standing stream breaks after the death, as every one of them does.
 	h.session.Fail(errors.New("connection reset"))
 
-	// Assert.
-	h.awaitRecord(t, "info", "daemon.sessionwatcher.link")
+	// Assert: the break's record is written under the watcher's lock, before the
+	// link is moved, so a read that takes the lock returns once the break is
+	// judged.
+	h.awaitRecord(t, "error", "daemon.sessionwatcher.watch_session")
+	h.w.LiveWork()
 	if got := h.w.Link(); got != shimclient.LinkDead {
 		t.Fatalf("the link after a post-death stream break = %v, want LinkDead", got)
 	}

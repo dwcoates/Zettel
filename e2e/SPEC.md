@@ -952,9 +952,11 @@ docs. File-per-area grouping is given in section E.
 ### Refusal arms (retired from e2e, 2026-11-12)
 
 `refusals_e2e_test.go` is deleted: each arm is one system's relay of the
-shim's refusal, proven in the daemon's own tests (`TestASubmitToASettledSubagentBubbleAnswersTheShimsNotDeliverableRefusal`,
-`TestASecondSubmitWhileATurnRunsOnTheSameAgentThroughTheBubblePathAnswersTheDaemonFaultRefusal`,
-`TestAnAnswerTheShimRefusesUnknownAgentIsRefusedByItsUnlandedArm`,
+shim's refusal, proven by the daemon's unit tests
+(`internal/workspace`'s `TestSenderPromptAgentCarriesTheShimsRefusal` and
+`TestAnAnswerTheShimRefusesUnknownAgentKeepsTheShimsArmAndTheCard`,
+`internal/server`'s `TestSubmitPromptAnswersABubbleRefusalWithTheShimsWords`
+and `TestAnswerPermissionAnswersAShimUnknownAgentAsUnlanded`,
 `TestARestartWhoseStartFailsAnswersRelaunchFailed` and
 `TestTheStartAfterAFailedStartReusesItsShim`). The entries below are
 the original spec.
@@ -998,10 +1000,9 @@ the original spec.
 ### Usage / accounting (retired from e2e, 2026-11-12)
 
 `accounting_e2e_test.go` is deleted: the context-usage panel is proven in
-`daemon/integration/prompt_test.go`
-(`TestContextPanelAnswersAComposedHeaderAndSectionsFromThePushedUsage`,
-`TestContextPanelHeaderMovesWhenTheShimPushesGrowingUsage`). The entries below are the original
-spec.
+the daemon's unit tests (`internal/server`'s `TestPanelsAnswersTheContextPanel`,
+`internal/resolve/topbar`'s `TestTheHeaderMovesWithTheNextPushedUsage`). The
+entries below are the original spec.
 
 58. **AccountUsage** — RETIRED (2026-10-30): the account's usage is never
     sampled, and `conversation.v1.SessionUpdate.account_usage` is retired;
@@ -1063,10 +1064,11 @@ The original single `misc_e2e_test.go` was 28 tests spanning unrelated
 families; it is split four ways for four writers:
 
 - `hooks_e2e_test.go` — #77-80
-- `questions_e2e_test.go` — #88-92 (deleted 2026-11-12: proven by
-  `daemon/integration`'s `TestRosterAndFooterAgreeOnAnOpenQuestion` and
-  `daemon/internal/resolve/feed`'s
-  `TestTheAnsweredCardCarriesTheChoicesInTheBatchsOrder`)
+- `questions_e2e_test.go` — #88-92 (deleted 2026-11-12: proven in
+  the daemon by `internal/resolve/footer`'s
+  `TestAGateDuringARunningTurnIsNamedForTheGate`, `internal/resolve/sidebar`'s
+  `TestAnOpenQuestionDrawsTheRowQuestion` and
+  `internal/resolve/feed`'s `TestTheAnsweredCardCarriesTheChoicesInTheBatchsOrder`)
 - `mcpmonitors_e2e_test.go` — #81-84 (deleted 2026-11-12: the MCP tool call
   is proven by the shim's `test/integration/scenario-frames.test.ts`)
 - `remainder_e2e_test.go` — #72-76, #85-87, #93-99

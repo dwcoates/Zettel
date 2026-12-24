@@ -267,6 +267,36 @@ func TestRedialAfterDroppedConnection(t *testing.T) {
 	}
 }
 
+// TestRedialDialsTheSocketAgainAfterItsConnectionIsCut covers a link severed
+// under a shim that lives on: the socket's own connection dies, not merely the
+// stream on it, so only a fresh dial of the socket can serve again.
+func TestRedialDialsTheSocketAgainAfterItsConnectionIsCut(t *testing.T) {
+	// Arrange.
+	dir := shortDir(t)
+	f, uds := startFakeShim(t, dir)
+	spec, _ := newTestSpec(t, dir, uds, helperIdle)
+	client := spawnReady(t, f, spec)
+	if got := collectStates(t, client, 2); got[0] != LinkDialing || got[1] != LinkConnected {
+		t.Fatalf("states = %v, want dialing then connected", got)
+	}
+
+	// Act.
+	if cut := f.cutConnections(); cut == 0 {
+		t.Fatal("no connection stood on the socket to cut")
+	}
+	waitForSessionOpen(t, f)
+	f.push(healthyUpdate())
+
+	// Assert: a second WatchSession arrived with no caller asking, over a new
+	// connection, and the link is reported lost and then back.
+	if got := collectStates(t, client, 2); got[0] != LinkRedialing || got[1] != LinkConnected {
+		t.Fatalf("states = %v, want redialing then connected", got)
+	}
+	if got := f.count("WatchSession"); got != 2 {
+		t.Fatalf("WatchSession calls = %d, want the first and the redial's", got)
+	}
+}
+
 // TestDetachLeavesTheProcessRunning asserts the handover's transfer: the
 // client stops supervising and the shim keeps serving.
 func TestDetachLeavesTheProcessRunning(t *testing.T) {

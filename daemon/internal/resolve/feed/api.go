@@ -571,8 +571,8 @@ type Deps struct {
 	// Faults records the `final_answer_unresolved` fault a turn raises when its
 	// answer does not land. It is the state client health.ObserveFaults
 	// decorates, so the fault reaches the footer by the ONE path every fault
-	// reaches it by. nil leaves the condition recorded in the log alone, which
-	// is what a test that is not about the footer wants.
+	// reaches it by. Required: without it a turn whose answer never landed
+	// would be drawn nowhere.
 	Faults FaultRecorder
 	// EntryPlaced is told the FeedId of every detached-work-capable entry the
 	// moment the feed first draws it, and again whenever that FeedId changes:
@@ -583,8 +583,8 @@ type Deps struct {
 	//
 	// CALLED WITH THE RESOLVER'S LOCK HELD, the same order the fault path
 	// already takes (feed, then footer): the receiver must never call back
-	// into this resolver. nil tells nobody, which is what a test that is not
-	// about the footer wants.
+	// into this resolver. Required: without it the footer's jump rows would
+	// silently name nothing.
 	EntryPlaced func(ws ids.WorkspaceID, unit string, row *frontendv1.FeedId)
 	// Commands answers the workspace's standing slash-command catalog
 	// (commandcatalog.Catalogs, the one table ListSlashCommands also reads),
@@ -666,8 +666,8 @@ type Deps struct {
 	VendorTasks VendorTaskSource
 	// WorkspaceName answers a workspace's display name, the one the sidebar
 	// draws, for the header of a cross-session message whose other end is that
-	// workspace. nil names no workspace, which draws every other end
-	// unresolved. Production always wires it.
+	// workspace. Required: without it every other end would be drawn
+	// unresolved.
 	WorkspaceName func(ids.WorkspaceID) (string, error)
 	// Go runs work the resolver starts OFF its lock (a peer delivery lookup,
 	// the response links' drainer).

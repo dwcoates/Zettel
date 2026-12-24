@@ -1261,22 +1261,18 @@ func buildGraph(ctx context.Context, p process) (*graph, error) {
 	}
 
 	path, err := turnpath.New(turnpath.Deps{
-		Context:        ctx,
-		Log:            p.Surfaces,
-		Clock:          clock.System{},
-		State:          p.DB,
-		Instance:       p.Instance,
-		WorkspaceDir:   workspaceDir,
-		Stalls:         stalls,
-		Colors:         colors,
-		Painter:        painter,
-		Quiet:          viewGate,
-		StripSentinels: stripSentinels,
-		ResolveImage:   resolveImage,
-		// Zero leaves the resolver's own DefaultMomentaryDwell in force; the flag
-		// and its environment knob are what let a caller compress a window whose
-		// whole purpose is to be long enough for a person to read.
-		MomentaryDwell:      p.Opts.footerMomentaryDwell,
+		Context:             ctx,
+		Log:                 p.Surfaces,
+		Clock:               clock.System{},
+		State:               p.DB,
+		Instance:            p.Instance,
+		WorkspaceDir:        workspaceDir,
+		Stalls:              stalls,
+		Colors:              colors,
+		Painter:             painter,
+		Quiet:               viewGate,
+		StripSentinels:      stripSentinels,
+		ResolveImage:        resolveImage,
 		TurnSpent:           deployCheck.turnSpent,
 		KeepAccountUsage:    accountUsageSink(p.DB),
 		RosterWrites:        rosterDurable,

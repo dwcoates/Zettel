@@ -20,66 +20,50 @@ import (
 )
 
 func TestNewRefusesEachMissingCollaborator(t *testing.T) {
-	// Arrange: one complete set of dependencies, then each one blanked.
-	full := func() Deps {
-		h := &harness{db: newFakeDB(), sender: newFakeSender(), watcher: &fakeWatcher{},
-			feed: &fakeFeed{}, footer: &fakeFooter{}, sidebar: &fakeSidebar{}, holds: &fakeHolds{}, judge: &scriptedJudge{}}
-		return Deps{
-			DB: h.db, Judge: h.judge, Network: &fakeNetwork{}, Feed: h.feed, Footer: h.footer, Sidebar: h.sidebar, Holds: h.holds,
-			Edges:       &fakeEdges{},
-			Finishes:    &fakeFinishes{},
-			Leases:      &fakeLeases{},
-			Merges:      &fakeLeases{},
-			Submissions: &fakeSubmissions{},
-			Verdicts:    &fakeVerdicts{},
-			Stages:      &fakeStages{},
-			TurnBanners: &fakeTurnBanners{},
-			Commits:     &fakeRecounter{},
-			CacheClocks: &fakeCacheClocks{},
-			Client:      func(ids.WorkspaceID) (Sender, bool) { return h.sender, true },
-			Watcher:     func(ids.WorkspaceID) (Watcher, bool) { return h.watcher, true },
-			ResolveImage: func(*conversationv1.ImageBlock) (string, string, error) {
-				return "src", "alt", nil
-			},
-			Log: dlog.NewTestSurfaces(),
-		}
-	}
 	tests := []struct {
-		name  string
+		needs string
 		blank func(*Deps)
 	}{
 		{"log surfaces", func(d *Deps) { d.Log = nil }},
-		{"state client", func(d *Deps) { d.DB = nil }},
-		{"classifier", func(d *Deps) { d.Judge = nil }},
-		{"verdicts' telemetry", func(d *Deps) { d.Verdicts = nil }},
-		{"feed resolver", func(d *Deps) { d.Feed = nil }},
-		{"turn banners", func(d *Deps) { d.TurnBanners = nil }},
-		{"commit recounter", func(d *Deps) { d.Commits = nil }},
-		{"keep-alive keeper's cache clocks", func(d *Deps) { d.CacheClocks = nil }},
-		{"footer resolver", func(d *Deps) { d.Footer = nil }},
-		{"network's state", func(d *Deps) { d.Network = nil }},
-		{"roster resolver", func(d *Deps) { d.Sidebar = nil }},
-		{"turn edges' observer", func(d *Deps) { d.Edges = nil }},
-		{"lease watcher", func(d *Deps) { d.Leases = nil }},
-		{"merge requests' record", func(d *Deps) { d.Merges = nil }},
-		{"submissions' telemetry", func(d *Deps) { d.Submissions = nil }},
-		{"prompt stages' recorder", func(d *Deps) { d.Stages = nil }},
-		{"holds resolver", func(d *Deps) { d.Holds = nil }},
-		{"client resolver", func(d *Deps) { d.Client = nil }},
-		{"watcher resolver", func(d *Deps) { d.Watcher = nil }},
-		{"image resolver", func(d *Deps) { d.ResolveImage = nil }},
-		{"stand-down count", func(d *Deps) { d.StandDowns = nil }},
+		{"a state client", func(d *Deps) { d.DB = nil }},
+		{"a classifier", func(d *Deps) { d.Judge = nil }},
+		{"the feed resolver", func(d *Deps) { d.Feed = nil }},
+		{"the turn banners", func(d *Deps) { d.TurnBanners = nil }},
+		{"the branch commit recounter", func(d *Deps) { d.Commits = nil }},
+		{"the keep-alive keeper's cache clocks", func(d *Deps) { d.CacheClocks = nil }},
+		{"the footer resolver", func(d *Deps) { d.Footer = nil }},
+		{"the network's state", func(d *Deps) { d.Network = nil }},
+		{"the roster resolver", func(d *Deps) { d.Sidebar = nil }},
+		{"the submissions' telemetry", func(d *Deps) { d.Submissions = nil }},
+		{"the verdicts' telemetry", func(d *Deps) { d.Verdicts = nil }},
+		{"the prompt stages' recorder", func(d *Deps) { d.Stages = nil }},
+		{"the standing finishes", func(d *Deps) { d.Finishes = nil }},
+		{"the lease watcher", func(d *Deps) { d.Leases = nil }},
+		{"the merge requests' record", func(d *Deps) { d.Merges = nil }},
+		{"the turn edges' observer", func(d *Deps) { d.Edges = nil }},
+		{"the holds resolver", func(d *Deps) { d.Holds = nil }},
+		{"a shim client resolver", func(d *Deps) { d.Client = nil }},
+		{"the revival of a workspace with no session", func(d *Deps) { d.Revive = nil }},
+		{"a session watcher resolver", func(d *Deps) { d.Watcher = nil }},
+		{"to know whether a workspace's session is started", func(d *Deps) { d.SessionStarted = nil }},
+		{"to know whether a workspace's shim is known to hold no session", func(d *Deps) { d.SessionAbsent = nil }},
+		{"an image resolver for the rows it mirrors", func(d *Deps) { d.ResolveImage = nil }},
+		{"the host view's publisher for the edits it claims", func(d *Deps) { d.PublishHost = nil }},
+		{"to know whether the daemon is standing down", func(d *Deps) { d.StandingDown = nil }},
+		{"the count of each workspace's ordered stand-downs", func(d *Deps) { d.StandDowns = nil }},
+		{"to tell the stand-downs a bounce ended", func(d *Deps) { d.BounceEnded = nil }},
+		{"the cold gate's pass for the agents' prompts waiting at it", func(d *Deps) { d.GatePass = nil }},
 	}
 	for _, tc := range tests {
-		t.Run(tc.name, func(t *testing.T) {
-			// Arrange
-			deps := full()
+		t.Run(tc.needs, func(t *testing.T) {
+			// Arrange: a complete wiring but for the one.
+			deps := newHarness(t).q.deps
 			tc.blank(&deps)
 			// Act
 			_, err := New(deps)
 			// Assert
-			if err == nil {
-				t.Fatalf("New with no %s must refuse", tc.name)
+			if want := "the prompt queue needs " + tc.needs; err == nil || err.Error() != want {
+				t.Fatalf("New = %v, want %q", err, want)
 			}
 		})
 	}

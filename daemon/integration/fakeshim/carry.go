@@ -60,9 +60,7 @@ func (s *server) carryShape() string {
 
 // DescribeCarry answers the shape of the state this fake reads.
 func (s *server) DescribeCarry(ctx context.Context, req *connect.Request[shimv1.DescribeCarryRequest]) (*connect.Response[shimv1.DescribeCarryResponse], error) {
-	if err := s.enter(ctx, RPCDescribeCarry, req.Msg); err != nil {
-		return nil, err
-	}
+	s.enter(RPCDescribeCarry, req.Msg)
 	if resp, done, err := scripted[shimv1.DescribeCarryResponse, *shimv1.DescribeCarryResponse](s, RPCDescribeCarry); done {
 		return resp, err
 	}
@@ -75,9 +73,7 @@ func (s *server) DescribeCarry(ctx context.Context, req *connect.Request[shimv1.
 // state is kept, both locks are released and every watch stream ends BEFORE
 // the answer. The process then leaves on the daemon's hang-up.
 func (s *server) DetachSession(ctx context.Context, req *connect.Request[shimv1.DetachSessionRequest]) (*connect.Response[shimv1.DetachSessionResponse], error) {
-	if err := s.enter(ctx, RPCDetachSession, req.Msg); err != nil {
-		return nil, err
-	}
+	s.enter(RPCDetachSession, req.Msg)
 	if resp, done, err := scripted[shimv1.DetachSessionResponse, *shimv1.DetachSessionResponse](s, RPCDetachSession); done {
 		return resp, err
 	}

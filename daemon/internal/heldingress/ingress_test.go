@@ -491,6 +491,9 @@ type runWorld struct {
 	fleet    chan struct{}
 	// fleetAcks receives once per fleet change Run acknowledged.
 	fleetAcks chan struct{}
+	// ackedAtSubmit is how many fleet changes were acked when the latest
+	// submission arrived.
+	ackedAtSubmit atomic.Int32
 	// adjust, when set, changes the ingress before Run starts.
 	adjust func(*ingress)
 }
@@ -506,6 +509,7 @@ type runHandler struct {
 }
 
 func (h runHandler) Submit(_ context.Context, _ ids.WorkspaceID, _ *conversationv1.UserSaid, key string, _ conversationv1.PromptOrigin, _ *ids.WorkspaceID, _ wsm.Delivery, _ *feedid.Ref) (prompthandler.Outcome, error) {
+	h.w.ackedAtSubmit.Store(int32(len(h.w.fleetAcks)))
 	h.w.calls <- key
 	if h.w.refusals.Add(-1) >= 0 {
 		return prompthandler.Outcome{}, promptqueue.ErrMerging
@@ -564,7 +568,14 @@ func (r *runWorld) run(t *testing.T) (cancel func(), done <-chan error) {
 		ended <- in.Run(ctx)
 		close(finished)
 	}()
-	t.Cleanup(func() { stop(); <-finished })
+	t.Cleanup(func() {
+		stop()
+		select {
+		case <-finished:
+		case <-time.After(runBound):
+			t.Errorf("Run did not end within %v of its context", runBound)
+		}
+	})
 	return stop, ended
 }
 
@@ -578,12 +589,70 @@ func (r *runWorld) writeIn(t *testing.T, name string) {
 	r.write(name, "/work/one", "k-1", "first")
 }
 
+// refuseOnce writes one entry the queue refuses the first time. THE SWEEP LOCK
+// STANDS BEFORE RUN WATCHES: the first sweep would otherwise make it in the
+// watched directory, and that change wakes a second sweep which takes the entry
+// before the fleet changes.
+func (r *runWorld) refuseOnce(t *testing.T) {
+	t.Helper()
+	r.refusals.Store(1)
+	if err := os.WriteFile(filepath.Join(r.dir, LockName), nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	r.writeIn(t, "held_20260928T120001_a.json")
+}
+
+// assertFirstWoke fails the test unless WANT is what woke the first sweep after
+// the start's.
+func (r *runWorld) assertFirstWoke(t *testing.T, want string) {
+	t.Helper()
+	for _, rec := range r.records("debug", opRun) {
+		if woke, _ := rec.Context["woke"].(string); woke != "" {
+			if woke != want {
+				t.Fatalf("the first change to wake a sweep = %q, want %q", woke, want)
+			}
+			return
+		}
+	}
+	t.Fatalf("no change woke a sweep, want %q", want)
+}
+
 // nopPending is a held section Run's goroutine may call freely.
 type nopPending struct{}
 
 func (nopPending) SetIngressPending(ids.WorkspaceID, []holds.IngressEntry) {}
 func (nopPending) ClaimIngress(ids.WorkspaceID, string, ids.TurnID)        {}
 func (nopPending) DropIngress(ids.WorkspaceID, string)                     {}
+
+// runBound is how long a test waits for one thing Run does: a failure ceiling,
+// never a delay a passing test pays. The merge gates ran each of these tests
+// whole in 10ms or less (30 days to 2026-12-24), so what a wait has to outlast
+// is a loaded host keeping a goroutine from running: 524ms at the longest
+// measured (drain's assertStandDownBounded), and this is twice that.
+const runBound = time.Second
+
+// await receives from CH, failing the test when WHAT does not come.
+func await[T any](t *testing.T, ch <-chan T, what string) T {
+	t.Helper()
+	select {
+	case got := <-ch:
+		return got
+	case <-time.After(runBound):
+		t.Fatalf("%s did not come within %v", what, runBound)
+		panic("unreachable")
+	}
+}
+
+// changeFleet sends one fleet change, failing the test when Run does not take
+// it.
+func (r *runWorld) changeFleet(t *testing.T) {
+	t.Helper()
+	select {
+	case r.fleet <- struct{}{}:
+	case <-time.After(runBound):
+		t.Fatalf("Run did not take the fleet change within %v", runBound)
+	}
+}
 
 func TestRunIngestsAnEntryOnTheChangeThatLetsItIn(t *testing.T) {
 	tests := []struct {
@@ -606,14 +675,12 @@ func TestRunIngestsAnEntryOnTheChangeThatLetsItIn(t *testing.T) {
 			},
 			after: func(_ *testing.T, r *runWorld) { r.openIntake() }},
 		{name: "an entry the queue refused is taken at the next change of the fleet",
-			before: func(t *testing.T, r *runWorld) {
-				r.refusals.Store(1)
-				r.writeIn(t, "held_20260928T120001_a.json")
-			},
-			after: func(_ *testing.T, r *runWorld) {
-				<-r.calls // the refused submission
-				r.fleet <- struct{}{}
-				<-r.calls // the accepted one
+			before: func(t *testing.T, r *runWorld) { r.refuseOnce(t) },
+			after: func(t *testing.T, r *runWorld) {
+				await(t, r.calls, "the refused submission")
+				r.changeFleet(t)
+				await(t, r.calls, "the accepted submission")
+				r.assertFirstWoke(t, wokeByFleet)
 			}},
 	}
 	for _, tc := range tests {
@@ -634,7 +701,7 @@ func TestRunIngestsAnEntryOnTheChangeThatLetsItIn(t *testing.T) {
 			if tc.after != nil {
 				tc.after(t, r)
 			}
-			got := <-r.published
+			got := await(t, r.published, "the entry being taken")
 
 			// Assert
 			if got != "ws-one" {
@@ -651,9 +718,9 @@ func TestRunTakesAFleetChangeWithNothingWaitingAsNoSweep(t *testing.T) {
 
 	// Act: a fleet change Run takes (the send completes only once Run has
 	// received it), then an entry written.
-	r.fleet <- struct{}{}
+	r.changeFleet(t)
 	r.writeIn(t, "held_20260928T120001_a.json")
-	<-r.published
+	await(t, r.published, "the entry being taken")
 
 	// Assert: every sweep after the start was woken by the directory.
 	for _, rec := range r.records("debug", opRun) {
@@ -669,27 +736,30 @@ func TestRunAcksAFleetChangeWithNothingWaitingAtOnce(t *testing.T) {
 	r.run(t)
 
 	// Act
-	r.fleet <- struct{}{}
+	r.changeFleet(t)
 
-	// Assert: the ack arrives, or the test's own bound fails it.
-	<-r.fleetAcks
+	// Assert
+	await(t, r.fleetAcks, "the fleet change's ack")
 }
 
 func TestRunAcksAFleetChangeThatWokeASweepOnceTheSweepRan(t *testing.T) {
 	// Arrange: an entry the queue refused once.
 	r := newRunWorld(t, t.TempDir())
-	r.refusals.Store(1)
-	r.writeIn(t, "held_20260928T120001_a.json")
+	r.refuseOnce(t)
 	r.run(t)
-	<-r.calls // the refused submission
+	await(t, r.calls, "the refused submission")
 
 	// Act
-	r.fleet <- struct{}{}
-	<-r.calls // the sweep the change woke
-	<-r.published
+	r.changeFleet(t)
+	await(t, r.calls, "the sweep the change woke")
+	await(t, r.published, "the entry being taken")
 
-	// Assert
-	<-r.fleetAcks
+	// Assert: the sweep's own submission found the change not yet acked.
+	await(t, r.fleetAcks, "the fleet change's ack")
+	r.assertFirstWoke(t, wokeByFleet)
+	if got := r.ackedAtSubmit.Load(); got != 0 {
+		t.Fatalf("fleet changes acked when the woken sweep submitted = %d, want 0: the ack follows the sweep", got)
+	}
 }
 
 // A SWEEP A SHORTAGE CUT IS TAKEN AGAIN with no change to wake it: a held
@@ -764,7 +834,7 @@ func TestRunEndsWithItsContext(t *testing.T) {
 
 	// Act
 	cancel()
-	err := <-done
+	err := await(t, done, "the end of Run")
 
 	// Assert
 	if !errors.Is(err, context.Canceled) {
@@ -778,7 +848,7 @@ func TestRunRefusesAnIngressItCannotWatch(t *testing.T) {
 	_, done := r.run(t)
 
 	// Act
-	err := <-done
+	err := await(t, done, "the end of Run")
 
 	// Assert
 	if !errors.Is(err, kernelevent.ErrNothingToWatch) {

@@ -721,21 +721,6 @@ func TestTheReannouncementStatesTheAnsweredLiveWorkUntilOneIsSet(t *testing.T) {
 	}
 }
 
-// TestASilencedBashIsSilencedForItsWorkAlone covers silence_bash's keying: one
-// handle's WatchBash goes unanswered, and every other handle's is served.
-func TestASilencedBashIsSilencedForItsWorkAlone(t *testing.T) {
-	// Arrange
-	srv := newServer(NewRecorder(), Profile{}, nil)
-
-	// Act
-	srv.silenceBash("w-1")
-
-	// Assert
-	if !srv.bashSilenced("w-1") || srv.bashSilenced("w-2") {
-		t.Fatalf("silenced(w-1) = %v, silenced(w-2) = %v, want true and false", srv.bashSilenced("w-1"), srv.bashSilenced("w-2"))
-	}
-}
-
 // TestTheFakeModelsAJoinAsTheRealShimDoes covers join_running_turn in the
 // fake: a join while a turn runs leaves that turn in flight, takes its place
 // when it ends, and a folded prompt row ends the join.

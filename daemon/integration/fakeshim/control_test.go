@@ -80,24 +80,9 @@ func TestParseCommandAcceptsWellFormedOps(t *testing.T) {
 			want: Command{Op: OpDropStream, Stream: StreamSession},
 		},
 		{
-			name: "hold_reopen names the session stream",
-			line: `{"op":"hold_reopen","stream":"session"}`,
-			want: Command{Op: OpHoldReopen, Stream: StreamSession},
-		},
-		{
-			name: "release_reopen names the session stream",
-			line: `{"op":"release_reopen","stream":"session"}`,
-			want: Command{Op: OpReleaseReopen, Stream: StreamSession},
-		},
-		{
 			name: "exit carries a status and evidence",
 			line: `{"op":"exit","code":9,"stderr":"died"}`,
 			want: Command{Op: OpExit, Code: 9, Stderr: "died"},
-		},
-		{
-			name: "hang takes no arguments",
-			line: `{"op":"hang"}`,
-			want: Command{Op: OpHang},
 		},
 		{
 			name: "info takes no arguments",
@@ -118,16 +103,6 @@ func TestParseCommandAcceptsWellFormedOps(t *testing.T) {
 			name: "await_agent_watch takes no arguments",
 			line: `{"op":"await_agent_watch"}`,
 			want: Command{Op: OpAwaitAgentWatch},
-		},
-		{
-			name: "silence_bash addresses a detached work id",
-			line: `{"op":"silence_bash","work":"w-1"}`,
-			want: Command{Op: OpSilenceBash, Work: "w-1"},
-		},
-		{
-			name: "await_bash addresses a detached work id",
-			line: `{"op":"await_bash","work":"w-1"}`,
-			want: Command{Op: OpAwaitBash, Work: "w-1"},
 		},
 	}
 
@@ -156,7 +131,7 @@ func TestParseCommandRejectsMalformedOps(t *testing.T) {
 		{name: "not json", line: `{`, wantSub: "malformed control line"},
 		{name: "no op", line: `{"rpc":"StartTurn"}`, wantSub: "no op"},
 		{name: "unknown op", line: `{"op":"teleport"}`, wantSub: "unknown control op"},
-		{name: "unknown field", line: `{"op":"hang","nonsense":1}`, wantSub: "malformed control line"},
+		{name: "unknown field", line: `{"op":"info","nonsense":1}`, wantSub: "malformed control line"},
 		{name: "push_session_update without payload", line: `{"op":"push_session_update"}`, wantSub: "payload is required"},
 		{name: "await_count without a total", line: `{"op":"await_count","rpc":"WatchSession"}`, wantSub: "n must be positive"},
 		{name: "await_count without an rpc", line: `{"op":"await_count","n":1}`, wantSub: "rpc is required"},
@@ -171,10 +146,7 @@ func TestParseCommandRejectsMalformedOps(t *testing.T) {
 		{name: "answer without a body", line: `{"op":"answer","rpc":"StartTurn"}`, wantSub: "payload or fail is required"},
 		{name: "expect an unknown verb", line: `{"op":"expect","rpc":"Teleport"}`, wantSub: "unknown rpc"},
 		{name: "drop an unknown stream", line: `{"op":"drop_stream","stream":"webapp"}`, wantSub: "unknown stream"},
-		{name: "hold another stream's reopen", line: `{"op":"hold_reopen","stream":"agent"}`, wantSub: "only the \"session\" stream is held"},
 		{name: "exit out of range", line: `{"op":"exit","code":900}`, wantSub: "out of range"},
-		{name: "silence_bash without work", line: `{"op":"silence_bash"}`, wantSub: "work is required"},
-		{name: "await_bash without work", line: `{"op":"await_bash"}`, wantSub: "work is required"},
 	}
 
 	for _, tc := range tests {
@@ -221,7 +193,7 @@ func TestCommandBytesDecodesPayload(t *testing.T) {
 
 func TestCommandBytesOnEmptyPayloadIsEmpty(t *testing.T) {
 	// Arrange
-	cmd := Command{Op: OpHang}
+	cmd := Command{Op: OpInfo}
 
 	// Act
 	got, err := cmd.Bytes()

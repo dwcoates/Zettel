@@ -393,7 +393,7 @@ func stampDetachedWork(state *subagentState) {
 // is news: the first draw, or a FeedId that changed. A redraw at the same
 // address announces nothing, so the receiver is not woken on every frame.
 func (r *resolver) announceEntry(s *wsState, unit string, previous, current *frontendv1.FeedId) {
-	if r.deps.EntryPlaced == nil || unit == "" {
+	if unit == "" {
 		return
 	}
 	if previous.GetValue() == current.GetValue() {

@@ -2163,19 +2163,13 @@ func newHarness(t *testing.T) *harness {
 	return h
 }
 
-// newHarnessWithoutRevival is the harness with NO revival wired at all, which
-// is the "a workspace with no live session simply refuses" configuration
-// (Deps.Revive's own doc).
+// newHarnessWithoutRevival is the harness whose queue has lost its revival. New
+// refuses such a wiring, so it is taken away afterward: what a workspace with
+// no session is answered then is still a refusal that says why.
 func newHarnessWithoutRevival(t *testing.T) *harness {
 	t.Helper()
 	h := newHarness(t)
-	deps := h.q.deps
-	deps.Revive = nil
-	q, err := newQueue(deps)
-	if err != nil {
-		t.Fatalf("newQueue: %v", err)
-	}
-	h.q = q
+	h.q.deps.Revive = nil
 	return h
 }
 

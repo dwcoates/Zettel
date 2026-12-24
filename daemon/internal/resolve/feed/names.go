@@ -32,9 +32,6 @@ type nameRead struct {
 // readNames reads each of WORKSPACES' display names from the registry into
 // the name table, fresh. Called with r.mu NOT held.
 func (r *resolver) readNames(workspaces ...ids.WorkspaceID) {
-	if r.deps.WorkspaceName == nil {
-		return
-	}
 	for _, ws := range workspaces {
 		if ws == "" {
 			continue

@@ -35,10 +35,13 @@ import (
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/features"
 	"zettel/daemon/internal/gitclient"
+	"zettel/daemon/internal/merge"
+	"zettel/daemon/internal/promptqueue"
 	"zettel/daemon/internal/restarttiming/restarttimingtest"
 	"zettel/daemon/internal/rollout"
 	"zettel/daemon/internal/server"
 	"zettel/daemon/internal/server/servertest"
+	"zettel/daemon/internal/shimclient"
 	"zettel/daemon/internal/startsteps"
 	"zettel/daemon/internal/wsm"
 
@@ -3469,5 +3472,78 @@ func TestAnExitDuringTheBringUpEndsItBeforeTheTeardown(t *testing.T) {
 		if r.Level == dlog.LevelWarn || r.Level == dlog.LevelError {
 			t.Errorf("the exit recorded %s %s: %s", r.Level, r.Operation, r.Message)
 		}
+	}
+}
+
+// failingBootDeps are complete boot dependencies over DB whose first step,
+// the view binding, fails with CAUSE. The collaborators the sequence never
+// reaches embed their interface and answer nothing.
+func failingBootDeps(t *testing.T, p process, cause error) boot.Deps {
+	t.Helper()
+	past := errors.New("the boot went past its failed first step")
+	never := func(context.Context) error { return past }
+	return boot.Deps{
+		Layout: p.Layout, DB: p.DB, Instance: p.Instance, Log: p.Surfaces, RunDir: t.TempDir(),
+		Supervisor:             struct{ shimclient.Supervisor }{},
+		Queue:                  struct{ promptqueue.Queue }{},
+		Merge:                  struct{ merge.Orchestrator }{},
+		Rollout:                struct{ rollout.Controller }{},
+		BindViews:              func(context.Context) error { return cause },
+		EnsureMainWorktrees:    never,
+		EnsureHomeRepository:   never,
+		FinishOwedPurges:       never,
+		FinishMovingMoves:      never,
+		OpenThreads:            never,
+		EnsureServices:         never,
+		EnsureSidecar:          never,
+		EnsureStandalones:      never,
+		SettleMissingDirectory: func(context.Context, string, wsm.Workspace, error) (bool, error) { return false, past },
+		Adopted:                func(context.Context, ids.WorkspaceID, shimclient.Client) error { return past },
+		SessionAdopted:         func(ids.WorkspaceID) {},
+		StartSession:           func(context.Context, ids.WorkspaceID) error { return past },
+		Unserved:               func(ids.WorkspaceID) {},
+		BringingUp:             func(ids.WorkspaceID, bool) {},
+		Restarts:               &restarttimingtest.Recorder{},
+	}
+}
+
+// TestAFailedBootClosesTheWatchersBeforeTheStore covers the teardown a boot
+// that fails owes. The sequence adopts live shims before the step that fails
+// it, so a watcher's frames are being handled when run returns: the watchers
+// close first, while the store still answers.
+func TestAFailedBootClosesTheWatchersBeforeTheStore(t *testing.T) {
+	// Arrange: a graph whose boot fails, and whose watcher close reads the
+	// store as a watcher's sink does.
+	cause := errors.New("a hold could not be restored")
+	var db wsm.DB
+	closes := 0
+	var readAtClose error
+	h := newTestHooks().hooks
+	h.Graph = func(_ context.Context, p process) (*graph, error) {
+		db = p.DB
+		return &graph{
+			Boot: failingBootDeps(t, p, cause),
+			CloseWatchers: func() {
+				closes++
+				_, readAtClose = db.ListWorkspaces(context.Background())
+			},
+		}, nil
+	}
+
+	// Act
+	err := runHooksIn(t, shortRoot(t), h)
+
+	// Assert
+	if !errors.Is(err, cause) {
+		t.Fatalf("run = %v, want the boot's own failure %v", err, cause)
+	}
+	if closes != 1 {
+		t.Fatalf("the watchers were closed %d times, want once", closes)
+	}
+	if readAtClose != nil {
+		t.Fatalf("the store answered %v as the watchers closed, want it still open", readAtClose)
+	}
+	if _, err := db.ListWorkspaces(context.Background()); err == nil {
+		t.Fatal("the store still answers after run returned, want it closed after the watchers")
 	}
 }

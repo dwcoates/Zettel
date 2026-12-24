@@ -251,8 +251,12 @@ func TestInterruptDecodesTheDetachedTarget(t *testing.T) {
 	}
 
 	// Assert.
-	if h.Verbs.interruptTarget.Detached == nil {
+	got := h.Verbs.interruptTarget.Detached
+	if got == nil {
 		t.Fatal("the detached target did not reach the verbs")
+	}
+	if want := (feedid.RowKey{Kind: feedid.KindPrompt, ID: "row-1"}); got.WS != testWorkspaceID || got.Row != want {
+		t.Fatalf("detached target = %+v, want the clicked row %+v of %s", *got, want, testWorkspaceID)
 	}
 }
 
@@ -377,6 +381,17 @@ func TestAnswerPermissionHandsTheVerbTheDecisionAsked(t *testing.T) {
 			assert: func(t *testing.T, decision *conversationv1.AgentPermissionDecision) {
 				if decision.GetAllowed().GetOnce() == nil {
 					t.Fatalf("decision = %v, want allowed.once", decision)
+				}
+			},
+		},
+		{
+			name: "allow standing",
+			req: &zettelv1.AnswerPermissionRequest{
+				Answer: &zettelv1.AnswerPermissionRequest_AllowStanding{AllowStanding: &zettelv1.AnswerPermissionAllowStanding{}},
+			},
+			assert: func(t *testing.T, decision *conversationv1.AgentPermissionDecision) {
+				if decision.GetAllowed().GetStanding() == nil {
+					t.Fatalf("decision = %v, want allowed.standing", decision)
 				}
 			},
 		},

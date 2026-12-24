@@ -169,13 +169,6 @@ type options struct {
 	// ZETTEL_SIBLING_NOTICES turns it on (owner ruling, 2026-11-15:
 	// every family notice started a turn in every sibling).
 	familyNotices bool
-	// footerMomentaryDwell is how long a MOMENTARY footer status
-	// (`interrupted`, `loading`) stands before the daemon's own successor push
-	// retires it. It is a real product window — the reader has to be able to
-	// see the status — and therefore a real wait for anything that observes
-	// its retirement, which is why it is overridable at all. Zero leaves
-	// footer.DefaultMomentaryDwell in force.
-	footerMomentaryDwell time.Duration
 	// startedIn is the directory this process was started in, before main
 	// moved it to stableDir; empty when run is called in-process.
 	startedIn string
@@ -346,7 +339,6 @@ func newFlagSets(program string, opts *options) (config, boot *flag.FlagSet) {
 	config.StringVar(&opts.multiRepoConfigDir, "multi-repo-config-dir", "", "account config root for workspaces under the multi-repo root")
 	config.StringVar(&opts.defaultConfigDir, "default-config-dir", "", "account config root for every other workspace")
 	config.DurationVar(&opts.idleCutoff, "idle-cutoff", 0, "how long a session may go unengaged before the idle sweep parks it")
-	config.DurationVar(&opts.footerMomentaryDwell, "footer-momentary-dwell", 0, "how long a momentary footer status stands before its successor push retires it (0 uses the built-in default)")
 	config.BoolVar(&opts.noBrowser, "no-browser", false, "this daemon has no external browser: OpenExternal answers no_browser_configured")
 
 	boot = flag.NewFlagSet(program, flag.ContinueOnError)
@@ -406,32 +398,7 @@ func parseFlags(program string, args []string) (options, error) {
 		return options{}, err
 	}
 	opts.familyNotices = family
-	dwell, err := resolveFooterMomentaryDwell(opts.footerMomentaryDwell, os.Getenv(envFooterMomentaryDwell))
-	if err != nil {
-		return options{}, err
-	}
-	opts.footerMomentaryDwell = dwell
 	return opts, nil
-}
-
-// envFooterMomentaryDwell is the footer dwell's test knob. It BEATS the flag:
-// a test that sets it must not also have to know how the daemon was launched.
-const envFooterMomentaryDwell = "ZETTEL_FOOTER_MOMENTARY_DWELL"
-
-// resolveFooterMomentaryDwell applies the dwell's precedence: the environment
-// beats the flag, and zero means the footer resolver's own default.
-//
-// A MALFORMED OR NON-POSITIVE VALUE IS A REFUSAL, never a fall-through: a knob
-// that silently did nothing would make the suite it was set for lie about how
-// long the daemon actually held the status.
-func resolveFooterMomentaryDwell(flagValue time.Duration, envValue string) (time.Duration, error) {
-	if envValue != "" {
-		return parsePositiveDuration(envFooterMomentaryDwell, envValue)
-	}
-	if flagValue < 0 {
-		return 0, fmt.Errorf("zettel: -footer-momentary-dwell=%s is not a positive duration", flagValue)
-	}
-	return flagValue, nil
 }
 
 // envSiblingNotices turns family notices on: "on" or "off", unset meaning

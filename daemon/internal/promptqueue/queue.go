@@ -328,6 +328,8 @@ func newQueue(deps Deps) (*queue, error) {
 		return nil, fmt.Errorf("the prompt queue needs the holds resolver")
 	case deps.Client == nil:
 		return nil, fmt.Errorf("the prompt queue needs a shim client resolver")
+	case deps.Revive == nil:
+		return nil, fmt.Errorf("the prompt queue needs the revival of a workspace with no session")
 	case deps.Watcher == nil:
 		return nil, fmt.Errorf("the prompt queue needs a session watcher resolver")
 	case deps.SessionStarted == nil:

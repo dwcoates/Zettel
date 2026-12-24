@@ -14,7 +14,8 @@ import (
 // TestTheOwnersWorkedExampleOfTheHeldQueue is the owner's worked example of
 // the held queue (2026-09-30), end to end:
 //
-//   - "hey update the doc" runs;
+//   - "hey update the doc" runs: its row and the shim's StartTurn both name
+//     the turn the submit minted;
 //   - /compact is sent: held, never classified, and VISIBLE on the tray as
 //     queued behind the running turn (it used to wait in process memory,
 //     invisible);
@@ -46,8 +47,27 @@ func TestTheOwnersWorkedExampleOfTheHeldQueue(t *testing.T) {
 		}
 	})
 	holds := f.d.WatchHolds(f.ws)
-	f.submit("hey update the doc", "k-doc", origin)
-	f.shim.ExpectStartTurn()
+	feed := f.watchRootFeed()
+	// The first prompt carries an injected span: the record travels to the
+	// shim whole, and the drawn row strips it.
+	const visible = "hey update the doc"
+	const full = visible + "\n<!--zettel:meta-->extra injected context<!--/zettel:meta-->"
+	doc := f.submit(full, "k-doc", origin).GetSuccess().GetTurn().GetTurn()
+
+	// Assert: the idle session's prompt minted a turn, drew its row and
+	// started that turn on the shim.
+	if doc.GetValue() == "" {
+		t.Fatal("the first SubmitPrompt answered no minted turn")
+	}
+	row := awaitRow(t, f, feed, "the first prompt's row", func(r *frontendv1.FeedRow) bool {
+		return r.GetUserPrompt() != nil
+	})
+	if row.GetTurn().GetValue() != doc.GetValue() || promptText(row) != visible {
+		t.Fatalf("drawn row = turn %q text %q, want the minted turn %q with the injected span stripped to %q", row.GetTurn().GetValue(), promptText(row), doc.GetValue(), visible)
+	}
+	if start := f.shim.ExpectStartTurn(); start.GetTurn().GetValue() != doc.GetValue() || text(start.GetSaid()) != full || start.GetOrigin() != origin {
+		t.Fatalf("StartTurn = %v, want the minted turn %q, the whole text %q and origin %v", start, doc.GetValue(), full, origin)
+	}
 
 	// Act: /compact while it runs.
 	compact := f.submit("/compact", "k-compact", origin).GetSuccess().GetTurn().GetTurn()

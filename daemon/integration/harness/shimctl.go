@@ -752,22 +752,6 @@ func (s *ShimControl) ExpectKillTurn() *shimv1.KillTurnRequest {
 	return msg
 }
 
-// ExpectSetSessionModel pops the next SetSessionModel request.
-func (s *ShimControl) ExpectSetSessionModel() *shimv1.SetSessionModelRequest {
-	s.t.Helper()
-	msg := &shimv1.SetSessionModelRequest{}
-	s.expect(RPCSetSessionModel, msg)
-	return msg
-}
-
-// ExpectSetSessionPermissionMode pops the next SetSessionPermissionMode.
-func (s *ShimControl) ExpectSetSessionPermissionMode() *shimv1.SetSessionPermissionModeRequest {
-	s.t.Helper()
-	msg := &shimv1.SetSessionPermissionModeRequest{}
-	s.expect(RPCSetSessionPermissionMode, msg)
-	return msg
-}
-
 // FakeBridgeSessionID is the claude.ai session the fake shim's bridge answers
 // an on that re-binds nothing with (integration/fakeshim FakeBridgeSessionID,
 // which a test cannot import from a main package): a test asserts the daemon
@@ -799,14 +783,6 @@ func (s *ShimControl) ExpectWatchAgent() *shimv1.WatchAgentRequest {
 	return msg
 }
 
-// ExpectStopBash pops the next StopBash request.
-func (s *ShimControl) ExpectStopBash() *shimv1.StopBashRequest {
-	s.t.Helper()
-	msg := &shimv1.StopBashRequest{}
-	s.expect(RPCStopBash, msg)
-	return msg
-}
-
 // DropStream severs every open stream of a family, which the daemon must read
 // as a link failure.
 func (s *ShimControl) DropStream(name string) {
@@ -828,46 +804,6 @@ func (s *ShimControl) SetLiveWork(live ...*conversationv1.AgentDetachedWork) {
 func (s *ShimControl) AwaitAgentWatch() {
 	s.t.Helper()
 	s.send(controlCommand{Op: "await_agent_watch"})
-}
-
-// SilenceBash makes every later WatchBash open for work go unanswered: no
-// opening frame, ever, as the real shim's WatchBash on a run with no row.
-func (s *ShimControl) SilenceBash(work string) {
-	s.t.Helper()
-	s.send(controlCommand{Op: "silence_bash", Work: work})
-}
-
-// AwaitBash makes every later WatchBash open for work send no `start` and wait
-// for the first frame pushed, as the real shim's WatchBash does for a live run
-// whose rows are all the sidecar's.
-func (s *ShimControl) AwaitBash(work string) {
-	s.t.Helper()
-	s.send(controlCommand{Op: "await_bash", Work: work})
-}
-
-// HoldSessionReopen holds every later open of the session stream until
-// ReleaseSessionReopen, so a dropped link stays severed while the test looks.
-func (s *ShimControl) HoldSessionReopen() {
-	s.t.Helper()
-	s.send(controlCommand{Op: "hold_reopen", Stream: StreamSession})
-}
-
-// ReleaseSessionReopen lets the held opens of the session stream through.
-func (s *ShimControl) ReleaseSessionReopen() {
-	s.t.Helper()
-	s.send(controlCommand{Op: "release_reopen", Stream: StreamSession})
-}
-
-// Hang stops the fake answering anything.
-func (s *ShimControl) Hang() {
-	s.t.Helper()
-	s.send(controlCommand{Op: "hang"})
-}
-
-// Unhang releases a hung fake.
-func (s *ShimControl) Unhang() {
-	s.t.Helper()
-	s.send(controlCommand{Op: "unhang"})
 }
 
 // Exit ends the fake process with a status and failure evidence on stderr.

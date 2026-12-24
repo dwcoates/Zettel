@@ -663,7 +663,8 @@ type Deps struct {
 	// Revive brings a parked workspace's session back up so a submission to it
 	// is DELIVERED rather than refused. A hibernated session is idle, not
 	// dead: the prompt is the revival, exactly as mounting the frontend is.
-	// Nil means a workspace with no live session simply refuses.
+	// REQUIRED: a queue wired without it would refuse every prompt to a parked
+	// workspace.
 	Revive ReviveFunc
 	// SettingsStarted is told when a settings pick starts a workspace's shim
 	// (a model, permission-mode or effort pick with no shim), with the

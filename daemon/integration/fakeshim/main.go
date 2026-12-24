@@ -527,30 +527,6 @@ func (p *process) apply(line []byte) Reply {
 		p.srv.setLiveWork(started.GetLiveWork())
 		return Reply{OK: true}
 
-	case OpSilenceBash:
-		p.srv.silenceBash(cmd.Work)
-		return Reply{OK: true}
-
-	case OpAwaitBash:
-		p.srv.awaitBash(cmd.Work)
-		return Reply{OK: true}
-
-	case OpHang:
-		p.srv.hang()
-		return Reply{OK: true}
-
-	case OpHoldReopen:
-		p.srv.holdSessionReopen()
-		return Reply{OK: true}
-
-	case OpReleaseReopen:
-		p.srv.releaseSessionReopen()
-		return Reply{OK: true}
-
-	case OpUnhang:
-		p.srv.release()
-		return Reply{OK: true}
-
 	case OpExit:
 		// Answer before dying so the harness never races the socket close.
 		go func() { p.die(cmd.Code, cmd.Stderr) }()

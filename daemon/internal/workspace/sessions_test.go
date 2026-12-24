@@ -6069,6 +6069,75 @@ func TestShimAdapterUpdateAgentCarriesTheShimsRefusal(t *testing.T) {
 	}
 }
 
+// recordingShimTransport keeps the requests an adapter sends and answers each
+// with a success.
+type recordingShimTransport struct {
+	shimclient.Client
+	sent []proto.Message
+}
+
+func (c *recordingShimTransport) UpdateAgent(_ context.Context, req *shimv1.UpdateAgentRequest) (*shimv1.UpdateAgentResponse, error) {
+	c.sent = append(c.sent, req)
+	return &shimv1.UpdateAgentResponse{}, nil
+}
+
+func (c *recordingShimTransport) StopBash(_ context.Context, req *shimv1.StopBashRequest) (*shimv1.StopBashResponse, error) {
+	c.sent = append(c.sent, req)
+	return &shimv1.StopBashResponse{}, nil
+}
+
+// TestShimAdapterSendsEachVerbToTheWorkItNames covers what each verb puts on
+// the wire. An UpdateAgent with no target means the MAIN agent, so an adapter
+// that dropped the target would stop or answer the wrong one.
+func TestShimAdapterSendsEachVerbToTheWorkItNames(t *testing.T) {
+	sub := &conversationv1.AgentId{Value: "sub-1"}
+	denied := permissionAnswer("ask-1", &conversationv1.AgentPermissionDecision{Decision: DeniedByUser("not that file")})
+	tests := []struct {
+		name string
+		send func(a *shimAdapter) error
+		want proto.Message
+	}{
+		{
+			name: "a stop names the agent",
+			send: func(a *shimAdapter) error { return a.StopAgent(context.Background(), sub) },
+			want: &shimv1.UpdateAgentRequest{Target: sub, Input: &conversationv1.AgentInput{
+				Input: &conversationv1.AgentInput_Stop{Stop: &conversationv1.AgentStop{}},
+			}},
+		},
+		{
+			name: "an answer carries the whole answer to the agent that asked",
+			send: func(a *shimAdapter) error { return a.Answer(context.Background(), sub, denied) },
+			want: &shimv1.UpdateAgentRequest{Target: sub, Input: &conversationv1.AgentInput{
+				Input: &conversationv1.AgentInput_Answer{Answer: denied},
+			}},
+		},
+		{
+			name: "a shell stop names the work",
+			send: func(a *shimAdapter) error {
+				return a.StopBash(context.Background(), &conversationv1.DetachedWorkId{Value: "work-1"})
+			},
+			want: &shimv1.StopBashRequest{Work: &conversationv1.DetachedWorkId{Value: "work-1"}},
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange.
+			client := &recordingShimTransport{}
+
+			// Act.
+			err := tt.send(&shimAdapter{client: client})
+
+			// Assert.
+			if err != nil {
+				t.Fatalf("send: %v", err)
+			}
+			if len(client.sent) != 1 || !proto.Equal(client.sent[0], tt.want) {
+				t.Fatalf("sent = %v, want the one request %v", client.sent, tt.want)
+			}
+		})
+	}
+}
+
 // fixtureLifecycles decides a workspace's lifecycle from the fixture's
 // remote-control mode, as the registry does from the store's standing.
 type fixtureLifecycles struct{ f *fleetFixture }

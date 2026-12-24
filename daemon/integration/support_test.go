@@ -90,18 +90,6 @@ func newOpened(t *testing.T, opts harness.Opts) *fixture {
 	return f
 }
 
-// newOpenedOwingSummary is newOpened for a workspace registered with no
-// summary (harness.RegisterOwingSummary): one that owes its summary, as a new
-// workspace does until its agent states its task.
-func newOpenedOwingSummary(t *testing.T, opts harness.Opts) *fixture {
-	t.Helper()
-	d := harness.StartDaemon(t, opts)
-	repo := harness.NewRepo(t)
-	f := &fixture{d: d, repo: repo, ws: harness.RegisterOwingSummary(t, d, repo.Dir), t: t}
-	f.openWatched()
-	return f
-}
-
 // newOpenedOn is newOpened on a view of a daemon another fixture owns
 // (harness.Daemon.View): t's own failures, run budget and warning sweep, over
 // a fresh repository and workspace t registers and opens. It is for cases that
@@ -341,26 +329,6 @@ func answeringResponseFrame(agent string, answer *conversationv1.AgentActivityId
 func pushConcludedTurn(shim *harness.ShimControl, agent, unit string) {
 	shim.PushAgentFrame(agent, answeringResponseFrame(agent, activityID(unit), "done"))
 	shim.PushAgentFrame(agent, successFrame(agent, activityID(unit)))
-}
-
-// interruptedFrame is an agent's terminal interruption frame.
-func interruptedFrame(agent string) *conversationv1.AgentFrame {
-	return &conversationv1.AgentFrame{
-		AgentId: &conversationv1.AgentId{Value: agent},
-		Result: &conversationv1.AgentFrame_Success{Success: &conversationv1.AgentSuccess{
-			Outcome: &conversationv1.AgentSuccess_Interrupted{Interrupted: &conversationv1.AgentInterrupted{
-				Cause: &conversationv1.AgentInterrupted_ByUser{ByUser: &conversationv1.AgentInterruptedByUser{}},
-			}},
-		}},
-	}
-}
-
-// failureFrame is an agent's terminal failure frame.
-func failureFrame(agent string, failure *conversationv1.AgentFailure) *conversationv1.AgentFrame {
-	return &conversationv1.AgentFrame{
-		AgentId: &conversationv1.AgentId{Value: agent},
-		Result:  &conversationv1.AgentFrame_Failure{Failure: failure},
-	}
 }
 
 // detachedWorkFrame announces detached work on an agent's stream.
@@ -715,4 +683,88 @@ func pushDetachedShell(shim *harness.ShimControl, work, command string) {
 // spaceKey answers the repository a repository's space header names.
 func spaceKey(space *frontendv1.RosterOpenRow) *workspacev1.RepositoryRef {
 	return space.GetSpace().GetRepository().GetKey().GetRepository()
+}
+
+// movedSubagent announces that an in-turn SPAWN's work left for the
+// background. The handle IS the spawning call's own id, so one identity
+// addresses the run, the unit it moved out of, and the book it writes.
+func movedSubagent(unit string) *conversationv1.AgentDetachedWork {
+	return &conversationv1.AgentDetachedWork{
+		Work: &conversationv1.DetachedWorkId{Value: unit},
+		// The spawn's own id IS its created agent (the minting rule).
+		Kind: subagentKind(unit),
+		Origin: &conversationv1.AgentDetachedWork_Detached{Detached: &conversationv1.DetachedWorkDetached{
+			DetachedFromId: activityID(unit),
+			Cause:          &conversationv1.DetachedWorkDetached_Requested{Requested: &conversationv1.DetachedCauseRequested{}},
+		}},
+	}
+}
+
+// ftSubagentSpawn is a spawn on the CALLER's own activity stream.
+func ftSubagentSpawn(unit, created, label string) *conversationv1.AgentActivity {
+	return &conversationv1.AgentActivity{
+		ActivityId: activityID(unit),
+		Item: &conversationv1.AgentActivity_Subagent{Subagent: &conversationv1.AgentSubagent{
+			Result: &conversationv1.AgentSubagent_Start{Start: &conversationv1.AgentSubagentStart{
+				CreatedAgentId: &conversationv1.AgentId{Value: created},
+				Prompt:         &conversationv1.AgentSubagentPrompt{Text: label},
+				StartedAt:      startedAt(1_700_000_000_000),
+			}},
+		}},
+	}
+}
+
+// ftSubagentSettled is a spawn's terminal, whichever unit id carries it. The
+// terminal names the created agent so the fixture does not also manufacture a
+// producer-fault warning unrelated to the chip lifecycle under test.
+func ftSubagentSettled(unit, created string) *conversationv1.AgentActivity {
+	return &conversationv1.AgentActivity{
+		ActivityId: activityID(unit),
+		Item: &conversationv1.AgentActivity_Subagent{Subagent: &conversationv1.AgentSubagent{
+			Result: &conversationv1.AgentSubagent_Success{Success: &conversationv1.AgentSubagentSuccess{
+				CreatedAgentId: &conversationv1.AgentId{Value: created},
+			}},
+		}},
+	}
+}
+
+// restarted stops a fixture's daemon, writes the shim profile its successor's
+// bring-up spawns the shim under — the book it resumes is the profile's own
+// ResumeHistory — and boots the successor on the same state and account
+// roots, answering the successor's fixture with the workspace announced and
+// both client hops held. A fixture restarted is restartable again. EXPECT are
+// the warnings the successor writes as it boots (harness.Opts.ExpectWarnings).
+func restarted(f *fixture, profile harness.ShimProfile, expect ...string) *fixture {
+	t := f.t
+	t.Helper()
+	expectSessionKillRecords(f.d)
+	shutdownNow(t, f.d)
+
+	// WRITTEN BEFORE THE SUCCESSOR STARTS: its boot spawns the shim that reads
+	// it, and the store holds the book before any shim of it is up.
+	f.d.WriteShimProfile(f.ws.GetDir(), profile)
+	f.d.KeepResumedBook(f.ws.GetId(), profile)
+	opts := f.d.SuccessorOpts()
+	opts.ExpectWarnings = expect
+	d2 := harness.StartDaemon(t, opts)
+	// THE SUCCESSOR RUNS ON ITS PREDECESSOR'S ACCOUNT ROOT — the flag above
+	// overrides the one the harness minted for it — so its fixture names that
+	// root, and a further restart hands the same one on. Naming the minted one
+	// sent the next successor to a root holding no transcript, and it came up
+	// on a FRESH conversation instead of resuming this one.
+	d2.DefaultConfigDir = f.d.DefaultConfigDir
+	f2 := &fixture{d: d2, repo: f.repo, ws: f.ws, t: t}
+	again := harness.Register(t, d2, f.ws.GetDir())
+	if again.GetId() != f.ws.GetId() {
+		t.Fatalf("RegisterWorkspace after the restart = %q, want the same workspace %q", again.GetId(), f.ws.GetId())
+	}
+	f2.host = d2.WatchHost(f.ws)
+	f2.web = d2.WatchWeb(f.ws)
+	return f2
+}
+
+// pageCarriesTheConversation reports whether a page carries the store's turn:
+// its prompt and its settled answer.
+func pageCarriesTheConversation(p *frontendv1.FeedPage) bool {
+	return pagePrompt(p, relaunchTurnID) && pageProse(p, relaunchAnswer)
 }

@@ -131,6 +131,42 @@ func TestOnTurnEndedDeliversTheOldestHoldFirst(t *testing.T) {
 	}
 }
 
+// TestATurnEndDrainsOnlyItsOwnWorkspace covers two workspaces side by side:
+// one's turn ending is no reason to run what the other holds.
+func TestATurnEndDrainsOnlyItsOwnWorkspace(t *testing.T) {
+	// Arrange: a prompt held on theWorkspace behind its running turn, and
+	// another workspace with a running turn of its own. The shared watcher
+	// answers idle, so nothing but the end's workspace keeps the hold back.
+	const other ids.WorkspaceID = "ws-2"
+	h := newHarness(t)
+	h.db.workspaces[other] = wsm.Workspace{ID: other, Dir: "/tmp/ws-2"}
+	running(t, h, "running-turn", "the running work")
+	if err := h.db.PutTurn(context.Background(), wsm.Turn{ID: "other-turn", Workspace: other, Text: "other work", StartedAt: instant}); err != nil {
+		t.Fatalf("PutTurn: %v", err)
+	}
+	h.judge.verdict = classifier.Verdict{Route: classifier.RouteQueue, Reason: "independent"}
+	if _, err := h.q.Submit(context.Background(), submission("held", "after mine")); err != nil {
+		t.Fatalf("Submit: %v", err)
+	}
+	h.q.waitForClassifications()
+	h.watcher.idle()
+
+	// Act
+	h.q.OnTurnEnded(other, "other-turn", wsm.CloseCompleted)
+
+	// Assert
+	if started := h.sender.started(); len(started) != 0 {
+		t.Fatalf("started = %v, want nothing: the turn that ended was another workspace's", started)
+	}
+	standing, err := h.db.HeldPrompts(context.Background(), theWorkspace)
+	if err != nil {
+		t.Fatalf("HeldPrompts: %v", err)
+	}
+	if len(standing) != 1 || standing[0].Turn != "held" {
+		t.Fatalf("standing holds = %+v, want the hold still standing", standing)
+	}
+}
+
 func TestOnTurnEndedLeavesAHoldADaemonConditionStillHolds(t *testing.T) {
 	// Arrange: a drain hold is not released by a turn ending.
 	h := newHarness(t)
@@ -310,6 +346,19 @@ func TestRestoreHoldsIsAllOrNothing(t *testing.T) {
 	}
 	if h.holds.pushCount() != 0 {
 		t.Fatal("nothing may be published when the restore failed")
+	}
+	restore := 0
+	for _, r := range h.log.Records() {
+		if r.Operation != opRestore {
+			continue
+		}
+		restore++
+		if r.Level != "error" || r.Context["cause"] != "a held-prompt row does not decode" {
+			t.Fatalf("restore record = %+v, want an error naming the cause", r)
+		}
+	}
+	if restore != 1 {
+		t.Fatalf("restore records = %d, want exactly one: the failure", restore)
 	}
 }
 

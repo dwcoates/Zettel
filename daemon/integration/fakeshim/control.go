@@ -28,26 +28,12 @@ const (
 	OpAnswer      = "answer"
 	OpExpect      = "expect"
 	OpExit        = "exit"
-	OpHang        = "hang"
-	OpUnhang      = "unhang"
 	OpDropStream  = "drop_stream"
-	// OpHoldReopen holds every later open of the session stream until
-	// OpReleaseReopen: a test that drops the stream sees the severed link for
-	// as long as it looks, rather than for the moment the daemon's redial
-	// takes. Only the session stream is held.
-	OpHoldReopen    = "hold_reopen"
-	OpReleaseReopen = "release_reopen"
-	OpInfo          = "info"
-	OpCount         = "count"
+	OpInfo        = "info"
+	OpCount       = "count"
 	// OpSetLiveWork states the live membership later re-announcements carry;
 	// its payload is a SessionStarted whose live_work is taken.
 	OpSetLiveWork = "set_live_work"
-	// OpSilenceBash makes every later WatchBash open for Work go unanswered.
-	OpSilenceBash = "silence_bash"
-	// OpAwaitBash makes every later WatchBash open for Work send no `start`:
-	// the stream waits for the first frame pushed, as the real shim's does for
-	// a live run whose rows are all the sidecar's.
-	OpAwaitBash = "await_bash"
 	// OpAwaitAgentWatch answers once at least one WatchAgent stream is
 	// subscribed to receive pushed frames. The daemon watches its agents
 	// TAIL-ONLY, so a frame pushed before its watch subscribes is never
@@ -214,22 +200,14 @@ func ParseCommand(line []byte) (Command, error) {
 		default:
 			return Command{}, fmt.Errorf("%s: unknown stream %q", c.Op, c.Stream)
 		}
-	case OpHoldReopen, OpReleaseReopen:
-		if c.Stream != StreamSession {
-			return Command{}, fmt.Errorf("%s: only the %q stream is held, not %q", c.Op, StreamSession, c.Stream)
-		}
 	case OpSetLiveWork:
 		// An EMPTY payload is a well-formed SessionStarted naming nothing
 		// live, which is exactly what stating an empty membership encodes to.
-	case OpSilenceBash, OpAwaitBash:
-		if c.Work == "" {
-			return Command{}, fmt.Errorf("%s: work is required", c.Op)
-		}
 	case OpExit:
 		if c.Code < 0 || c.Code > 125 {
 			return Command{}, fmt.Errorf("%s: exit code %d out of range", c.Op, c.Code)
 		}
-	case OpHang, OpUnhang, OpInfo, OpAwaitAgentWatch:
+	case OpInfo, OpAwaitAgentWatch:
 		// no arguments
 	case "":
 		return Command{}, errors.New("fakeshim: control line has no op")

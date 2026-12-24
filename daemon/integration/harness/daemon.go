@@ -350,7 +350,7 @@ type Opts struct {
 	// owner ruling 2026-10-12): most tests never start a second daemon on their
 	// root, and the file was ~350KB of writes per daemon. A test whose state
 	// must outlive the process -- a successor or restart on the same root, a
-	// read of wsm.db through DBPath, WithDB, CorruptRow, CountRows or
+	// read of wsm.db through DBPath, WithDB, CorruptRow or
 	// DisplacedTurnCount -- sets it on the root's FIRST daemon, and the harness
 	// refuses loudly at the reuse or the read when it is missing, so a test
 	// can never pass against state that was never written.
@@ -397,12 +397,6 @@ type Opts struct {
 	// KeepaliveInterval the production cap is reached in seconds, and no beat
 	// comes after it. Zero leaves the production cap.
 	KeepaliveRunCap int
-	// FooterMomentaryDwell compresses the footer's momentary-status dwell via
-	// --footer-momentary-dwell. It exists for the two tests whose subject IS
-	// the retirement: the product window is 1.5s because a person has to read
-	// the status, and a test that only needs to see the successor push arrive
-	// has no reason to sit through a window sized for human eyes.
-	FooterMomentaryDwell time.Duration
 	// Pprof sets the profiling listener address; empty leaves it off.
 	Pprof string
 	// ServiceBinaries names the real shim-store and shim-claude-sidecar
@@ -923,9 +917,6 @@ func StartDaemon(t testing.TB, opts Opts) *Daemon {
 		args = append(args, "--idle-cutoff", opts.IdleCutoff.String())
 	case opts.IdleCutoffMS > 0:
 		args = append(args, "--idle-cutoff", (time.Duration(opts.IdleCutoffMS) * time.Millisecond).String())
-	}
-	if opts.FooterMomentaryDwell > 0 {
-		args = append(args, "--footer-momentary-dwell", opts.FooterMomentaryDwell.String())
 	}
 	if opts.Pprof != "" {
 		args = append(args, "--pprof", opts.Pprof)

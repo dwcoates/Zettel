@@ -57,11 +57,11 @@ the vendor (`ZETTEL_FORBID_VENDOR_CALLS=1` in every process).
 - The harness exposes `d.Shim(ws)` (the fake's control client for that
   workspace's UDS) and helpers to read views: `d.WatchFooter(ws)` etc.
   returning channels; `AwaitView(t, ch, pred)` bounded by the test context.
-- STATE-DATABASE CORRUPTION: `d.WithDB(func(*sql.DB))`, `d.CorruptRow(table,
-  column, keyColumn, key, value)` and `d.CountRows(table)` open `wsm.db`
-  directly with the daemon's own sqlite driver. They exist for exactly one
-  thing — producing the half-written row no rpc can produce, so a restart can
-  be watched refusing it — and the daemon must be STOPPED while they run.
+- STATE-DATABASE CORRUPTION: `d.WithDB(func(*sql.DB))` and `d.CorruptRow(table,
+  column, keyColumn, key, value)` open `wsm.db` directly with the daemon's own
+  sqlite driver. They exist for exactly one thing — producing the half-written
+  row no rpc can produce, so a restart can be watched refusing it — and the
+  daemon must be STOPPED while they run.
 - ORDERING PROOFS: the fake shim records every verb on one timeline in its
   durable sink, and `harness.ShimVerbOrder(t, dir)` /
   `d.AwaitShimVerbOrder(dir, verbs...)` read it back. The in-memory recorder
@@ -195,52 +195,13 @@ The behaviors:
   session in the host faults, never a count
 
 ### prompt_test.go
-- SubmitPrompt on an idle session mints a TurnId, mirrors a user_prompt
-  row stamped with it on WatchFeed (metaprompt sentinel spans stripped from
-  the drawn row), sends StartTurn with the same TurnId, said, and origin
-  WEBAPP_USER_SENT / the origin implied by the caller
-- duplicate idempotency_key answers the same TurnId and sends no second
-  StartTurn
-- SubmitPrompt while a turn is in flight is HELD: tray shows the HeldPrompt
-  with `classifying` then a verdict from the -fake heuristic; a prompt
-  beginning with "stop" takes the fast path to `interject`; the running
-  turn is interrupted (KillTurn), the footer shows `waiting.interrupting`
-  immediately, and the held prompt is delivered only after the fake pushes
-  the turn's terminal
-- hold_for_turn_end delivers FIFO after the turn ends; two held prompts
-  deliver in order
-- UpdateHeldPrompt{drop} removes the entry durably (survives a daemon
-  restart: restart and assert it is gone); {release} delivers now
-- a held prompt survives a daemon restart (all-or-nothing restore) and a
-  corrupted held_prompts row makes the restore load nothing and log ERROR
-- a prompt submitted during a merge lease is held by the merge, with the
-  `daemon_held` verdict and no classifier (owner ruling, 2026-10-01);
-  prompts held before the merge stay held, now by the merge
-- SubmitPrompt with `feed` set to a subagent bubble delivers via
-  UpdateAgent.prompt addressed to that agent
-- `/status` answers a StatusPanelView inline with no StartTurn AND mirrors a
-  non-durable `command_panel` row onto the root feed (absent after a daemon
-  restart's first page); `/agents` and `/help` answer `command_refused`
-  (also mirrored) and never reach the shim; an unknown slash command falls
-  through as a prompt; `/clear`
-  and `/compact` go through the queue as session acts and produce a
-  separation row on the ContextCut record; `/model` with an argument
-  submits the model change; bare `/model` is refused/absorbed; 
-- a second submit while a turn runs on the same agent through the bubble
-  path answers the daemon-fault refusal
-- SetModel with a catalog token sends SetSessionModel and the topbar
-  selector updates only when the shim pushes model_changed; a token not in
-  the catalog is refused with the intended arm; SetPermissionMode
-  likewise; an ungated mode without creation consent is refused
+The queue, the interrupt and the answers are proven by unit tests of
+`internal/promptqueue`, `internal/prompthandler`, `internal/workspace` and
+`internal/server`; `docs/optimization/tier-moves/audit-prompt-footer.tsv`
+names the ones that took over each case that stood here. What stays is the
+one path from the rpc to the shim that crosses the session watcher:
 - Interrupt{turn} with live detached agents answers confirm_required with
-  the count; resend with confirm_agents stops them; Interrupt with nothing
-  running answers nothing_running
-- AnswerPermission{allow_once|allow_standing|deny{reason}} forwards the
-  correct AgentPermissionDecision (standing echoed from the daemon-held
-  offer, never from the client); allow_standing on a card without
-  standing_offered is refused
-- AnswerQuestion echoes served texts/labels; an unserved label is refused;
-  multi-pick on single_select is refused
+  the count; resend with confirm_agents kills the turn and stops them
 
 ### feed_test.go
 - a board call on a daemon with no checkout reaches the chess board service and
@@ -257,38 +218,6 @@ The behaviors:
   under the RECORD's media type
 - an id no conversation registered is 404: the origin serves only what a feed
   already drew, so an arbitrary host path has no id a page could ask for
-
-### footer_topbar_test.go
-- footer pushes are whole views, deduplicated (an identical frame yields no push)
-- every panel arrives populated on every push (agents/tasks/shells/monitors/crons)
-- status tree: idle.ready → thinking.submitting (on StartTurn) → thinking →
-  idle.done; `interrupted` is retired by a daemon-side dwell into the
-  successor push with no client action; `loading` likewise
-- tokens cell is the main agent's context growth: one `context_usage` push
-  moves the topbar's chip ("118.2k") and the cell ("18.2k in", against the
-  100k the turn opened on) together; the tokens PANEL's summed input line
-  formats input misses (written+unwritten) and excludes cache reads; usage
-  stamped once per response is not double-counted across the response's
-  units; verdict `incomplete` when a response carried no usage
-- live-work chips: agents count, shells count, tasks done/total from
-  task_act state, monitors, crons from AgentCron listed; unset when zero
-- wakeup: schedule_wakeup scheduled → `waiting.wakeup` only when nothing
-  else stands; a real status wins
-- a deploy's progress rides `FooterStrip.deploy`, beside the status's own line;
-  no context-budget line exists (owner ruling, 2026-10-06)
-- topbar: title from naming; model selector from the catalog with the
-  effective model selected; context chip from context_usage push; warnings
-  for session faults (diagnostics unhealthy) retracted on the next healthy
-  push; degraded windows drawn open then closed; connectivity tone/glyph
-  from the vocabulary file; account email
-- the /context panel resolves from the same context_usage fact
-- permission_mode_picker serves the switchable set with the current mode;
-  a permission_mode_changed push updates `current`
-- an `api_error` page-line arm mid-turn draws the footer `thinking.retrying`
-  style evidence and does NOT end the turn; the turn's terminal is authoritative
-- link death: dropping the fake's WatchSession stream flips footer to
-  `disconnected.severed` and the roster to `severed`; the daemon redials
-  forever with backoff; the fake exiting flips to `dead` and stops redials
 
 ### merge_test.go, merge_shutdown_test.go (fake git; each fixture repository commits a `.zettel/lifecycle.yaml`, hooks alone by default and Zettel's own through `Repo.DeploysAsZettel`)
 - one real merge lands through the running daemon and every surface shows it:
