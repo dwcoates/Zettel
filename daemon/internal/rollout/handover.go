@@ -1490,7 +1490,7 @@ func (c *controller) awaitAdoption(ctx context.Context, ws ids.WorkspaceID, leas
 	// after both. A look taken before the watch stood missed a refusal (or a
 	// claim) written in between: no change was ever reported for it, and the
 	// workspace waited out the whole window to be reclaimed as an expiry
-	// (kernelevent.Follow: check after it returns, and after every receive).
+	// (pathfollow.Follow: check after it returns, and after every receive).
 	changes, stopChanges := c.handoverChanges(ctx)
 	defer stopChanges()
 	// An adoption that already landed needs no window: the headless case claims

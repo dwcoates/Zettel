@@ -21,7 +21,7 @@ import (
 	"zettel/daemon/internal/ctxend"
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/hostshortage"
-	"zettel/daemon/internal/kernelevent"
+	"zettel/daemon/internal/pathfollow"
 	"zettel/daemon/internal/wsm"
 	"zettel/logging/clock"
 	"zettel/logging/logsite"
@@ -50,7 +50,7 @@ type Deps struct {
 	// Changes signals every commit to the state file, this daemon's or
 	// another's (wsm.DB.Changes): a read happens on a commit, never on a
 	// clock, so another daemon's switch reaches this roster as it lands.
-	Changes kernelevent.Source
+	Changes pathfollow.Source
 	// Log is the global logger: the selection is no one workspace's fact
 	// until it is read.
 	Log dlog.Logger

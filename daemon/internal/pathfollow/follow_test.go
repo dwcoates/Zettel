@@ -1,4 +1,4 @@
-package kernelevent
+package pathfollow
 
 import (
 	"context"
@@ -13,7 +13,30 @@ import (
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/hostshortage"
 	"zettel/logging/clock/clocktest"
+	"zettel/logging/kernelevent"
 )
+
+// waitBound is one wait's failure bound in these tests.
+const waitBound = 5 * time.Second
+
+func writeFile(t *testing.T, path, text string) {
+	t.Helper()
+	if err := os.WriteFile(path, []byte(text), 0o644); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func appendFile(t *testing.T, path, text string) {
+	t.Helper()
+	f, err := os.OpenFile(path, os.O_WRONLY|os.O_APPEND, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer f.Close()
+	if _, err := f.WriteString(text); err != nil {
+		t.Fatal(err)
+	}
+}
 
 func TestFollowReportsAChange(t *testing.T) {
 	cases := []struct {
@@ -92,7 +115,7 @@ func TestFollowRefusesWhenNothingItFollowsExists(t *testing.T) {
 	err := <-changes
 
 	// Assert
-	if !errors.Is(err, ErrNothingToWatch) {
+	if !errors.Is(err, kernelevent.ErrNothingToWatch) {
 		t.Fatalf("Follow reported %v, want ErrNothingToWatch", err)
 	}
 }
@@ -119,7 +142,7 @@ func TestFollowReportsTheLossOfEverythingItFollows(t *testing.T) {
 	}
 
 	// Assert
-	if !errors.Is(err, ErrNothingToWatch) {
+	if !errors.Is(err, kernelevent.ErrNothingToWatch) {
 		t.Fatalf("Follow reported %v, want ErrNothingToWatch", err)
 	}
 }
@@ -172,7 +195,7 @@ func TestMergeReportsASourcesError(t *testing.T) {
 	err := <-changes
 
 	// Assert
-	if !errors.Is(err, ErrNothingToWatch) {
+	if !errors.Is(err, kernelevent.ErrNothingToWatch) {
 		t.Fatalf("Merge reported %v, want ErrNothingToWatch", err)
 	}
 }
@@ -208,32 +231,30 @@ func TestFollowSkipsASocketAndFollowsItsDirectory(t *testing.T) {
 // scriptedFollower refuses the takes REFUSED names, counted from one, with its
 // error, and takes every other for real. A take is a watch made, or, of one
 // that stands, its next lookup at a change.
-func scriptedFollower(refused map[int]error) func(*hostshortage.Retry, ...string) (*Follower, error) {
+func scriptedFollower(refused map[int]error) func(kernelevent.Retry, ...string) (*kernelevent.Follower, error) {
 	take := 0
-	newWatch := func() (*Watch, error) {
+	var lookupRefusal error
+	newWatch := func() (*kernelevent.Watch, error) {
 		take++
 		if err := refused[take]; err != nil {
 			return nil, err
 		}
-		return NewWatch()
+		return kernelevent.NewWatch()
 	}
-	return func(retry *hostshortage.Retry, paths ...string) (*Follower, error) {
-		f, err := openFollower(newWatch, retry, paths)
-		if err != nil || f.short != nil {
-			return f, err
+	lookup := func(w *kernelevent.Watch, path string, held *kernelevent.Registration) (*kernelevent.Registration, error) {
+		if err := lookupRefusal; err != nil {
+			lookupRefusal = nil
+			take++
+			return nil, err
 		}
-		next := take + 1
-		if lookupRefusal := refused[next]; lookupRefusal != nil {
-			lookup := f.lookup
-			f.lookup = func(path string, held *Registration) (*Registration, error) {
-				if take < next {
-					take = next
-					return nil, lookupRefusal
-				}
-				return lookup(path, held)
-			}
+		return w.Refresh(path, held)
+	}
+	return func(retry kernelevent.Retry, paths ...string) (*kernelevent.Follower, error) {
+		f, err := kernelevent.OpenFollower(newWatch, lookup, retry, paths...)
+		if err == nil && refused[1] == nil {
+			lookupRefusal = refused[take+1]
 		}
-		return f, nil
+		return f, err
 	}
 }
 

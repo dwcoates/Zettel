@@ -8,7 +8,7 @@ import (
 
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/inflight"
-	"zettel/daemon/internal/kernelevent"
+	"zettel/logging/kernelevent"
 )
 
 const opFreeze = "daemon.appfreeze"

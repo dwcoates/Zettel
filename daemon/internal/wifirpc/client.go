@@ -9,6 +9,7 @@ import (
 
 	"connectrpc.com/connect"
 
+	"zettel/logging/shortage"
 	persistentwifiv1 "zettel/proto/persistentwifi/v1"
 	"zettel/proto/persistentwifi/v1/persistentwifiv1connect"
 
@@ -162,7 +163,7 @@ func (c *Client) Run(ctx context.Context) error {
 		}
 		// The next connection is a fresh one, never the one that ended.
 		c.closeIdle()
-		if !served && !answered && hostshortage.Is(err) {
+		if !served && !answered && shortage.Is(err) {
 			// The host had no descriptor for the dial, which says nothing of
 			// the service.
 			if retry.Wait(ctx, err) != nil {

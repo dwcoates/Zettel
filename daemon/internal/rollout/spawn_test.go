@@ -14,8 +14,9 @@ import (
 	"time"
 
 	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/kernelevent"
+	"zettel/daemon/internal/pathfollow"
 	"zettel/logging/clock/clocktest"
+	"zettel/logging/kernelevent"
 )
 
 func TestReportJoiningAddrRoundTripsTheAddress(t *testing.T) {
@@ -184,7 +185,7 @@ func TestSpawnLeavesTheSuccessorRunningWhenTheIncumbentsContextEnds(t *testing.T
 	before := spawnAliveLen(t, alive)
 	wait, stopWait := context.WithTimeout(context.Background(), 2*time.Second)
 	defer stopWait()
-	grew, stopFollowing := kernelevent.Follow(wait, dlog.NewTestLogger(), state, alive)
+	grew, stopFollowing := pathfollow.Follow(wait, dlog.NewTestLogger(), state, alive)
 	defer stopFollowing()
 
 	// Assert: the successor is still writing after the cancellation. The

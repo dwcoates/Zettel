@@ -7,8 +7,22 @@ import (
 	"os"
 	"slices"
 
-	"zettel/daemon/internal/hostshortage"
+	"zettel/logging/shortage"
 )
+
+// ErrNothingToWatch is a Follower's error once none of its paths exists.
+var ErrNothingToWatch = errors.New("kernelevent: none of the followed paths exists")
+
+// ErrUnwatchable is Watch.Add's error for a path the kernel cannot watch
+// itself, a unix socket on Darwin. Its directory reports it made or removed,
+// so a Follower skips it as it skips a missing path.
+var ErrUnwatchable = errors.New("kernelevent: the kernel cannot watch this kind of file")
+
+// ErrLinkReplaced is Watch.Add's error for a symlink renamed over while the
+// kernel resolved it, which Darwin refuses EINVAL. Its directory reports the
+// rename, so a Follower skips it as it skips a missing path, and watches the
+// new link at the change.
+var ErrLinkReplaced = errors.New("kernelevent: the symlink was replaced while it was opened")
 
 // Event is one change a Watch reports.
 type Event struct {
@@ -57,7 +71,7 @@ func (c Change) Has(path string) bool { return slices.Contains(c.Paths, path) }
 // none of the paths can be watched, the error is ErrNothingToWatch.
 //
 // A HOST SHORT OF OPEN FILES DOES NOT END A FOLLOWER. A watch or a lookup a
-// shortage refused (hostshortage.Is), the first one included, releases every
+// shortage refused (shortage.Is), the first one included, releases every
 // registration, and Wait takes them all again, paced and recorded by its
 // Retry, until they stand. It then answers every followed path with Names set,
 // so the caller checks for whatever it missed meanwhile.
@@ -71,30 +85,42 @@ type Follower struct {
 	// looked up.
 	newWatch func() (*Watch, error)
 	lookup   func(path string, held *Registration) (*Registration, error)
-	retry    *hostshortage.Retry
+	retry    Retry
 	// short is the refusal of the shortage being waited out, or nil.
 	short error
 	paths []string
 	held  map[string]*Registration
 }
 
+// Retry paces a Follower's tries at a watch a shortage refused, and records
+// them (the daemon's is hostshortage.Retry).
+type Retry interface {
+	// Wait records the refusal ERR and waits before the next try, answering
+	// ctx's error when ctx ends first.
+	Wait(ctx context.Context, err error) error
+	// Recovered says a try succeeded.
+	Recovered()
+}
+
 // NewFollower follows PATHS from now on, pacing and recording through RETRY
 // whatever a shortage refuses. A shortage is no error of this call: the first
 // Wait takes the watch.
-func NewFollower(retry *hostshortage.Retry, paths ...string) (*Follower, error) {
-	return openFollower(NewWatch, retry, paths)
+func NewFollower(retry Retry, paths ...string) (*Follower, error) {
+	return OpenFollower(NewWatch, (*Watch).Refresh, retry, paths...)
 }
 
-// openFollower is NewFollower taking its watches through NEWWATCH.
-func openFollower(newWatch func() (*Watch, error), retry *hostshortage.Retry, paths []string) (*Follower, error) {
+// OpenFollower is NewFollower taking its watches through NEWWATCH and looking
+// each path up through LOOKUP ((*Watch).Refresh in production), so a test can
+// refuse either.
+func OpenFollower(newWatch func() (*Watch, error), lookup func(w *Watch, path string, held *Registration) (*Registration, error), retry Retry, paths ...string) (*Follower, error) {
 	if retry == nil {
 		panic(fmt.Sprintf("kernelevent: invariant violated: the follower of %v was given no retry to outlive a shortage with", paths))
 	}
 	f := &Follower{newWatch: newWatch, retry: retry, held: map[string]*Registration{}}
-	f.lookup = func(path string, held *Registration) (*Registration, error) { return f.w.Refresh(path, held) }
+	f.lookup = func(path string, held *Registration) (*Registration, error) { return lookup(f.w, path, held) }
 	f.paths = unique(paths)
 	err := f.take()
-	if hostshortage.Is(err) {
+	if shortage.Is(err) {
 		f.refuse(err)
 		return f, nil
 	}
@@ -150,7 +176,7 @@ func (f *Follower) Follow(paths ...string) error {
 		return nil
 	}
 	_, err := f.refresh()
-	if hostshortage.Is(err) {
+	if shortage.Is(err) {
 		f.refuse(err)
 		return nil
 	}
@@ -166,7 +192,7 @@ func (f *Follower) Wait(ctx context.Context) (Change, error) {
 				return Change{}, err
 			}
 			err := f.take()
-			if hostshortage.Is(err) {
+			if shortage.Is(err) {
 				f.refuse(err)
 				continue
 			}
@@ -178,7 +204,7 @@ func (f *Follower) Wait(ctx context.Context) (Change, error) {
 			return Change{Paths: slices.Clone(f.paths), Names: true}, nil
 		}
 		change, err := f.changed(ctx)
-		if hostshortage.Is(err) {
+		if shortage.Is(err) {
 			f.refuse(err)
 			continue
 		}

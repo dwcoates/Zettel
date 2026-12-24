@@ -30,9 +30,10 @@ import (
 
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
-	"zettel/daemon/internal/kernelevent"
+	"zettel/daemon/internal/pathfollow"
 	"zettel/daemon/internal/shimsocket"
 	"zettel/logging/clock"
+	"zettel/logging/kernelevent"
 )
 
 // Clock is this package's view of time; see zettel/logging/clock.
@@ -143,10 +144,10 @@ type Waiter struct {
 	Probe func(string) (shimsocket.State, error)
 	// Clock times the bound. Nil means SystemClock.
 	Clock Clock
-	// Changes follows the socket's directory; nil means kernelevent.Follow.
+	// Changes follows the socket's directory; nil means pathfollow.Follow.
 	Changes func(ctx context.Context, dir string) (<-chan error, func())
 	// Log records a watch a host shortage refused; required when Changes is
-	// nil (kernelevent.Follow).
+	// nil (pathfollow.Follow).
 	Log dlog.Logger
 	// Exit waits for the recorded process's exit; nil means
 	// kernelevent.WaitExit.
@@ -192,7 +193,7 @@ func (w Waiter) Await(ctx context.Context, recorded *ids.ProcessIdentity, base s
 	follow := w.Changes
 	if follow == nil {
 		follow = func(ctx context.Context, dir string) (<-chan error, func()) {
-			return kernelevent.Follow(ctx, w.Log, dir)
+			return pathfollow.Follow(ctx, w.Log, dir)
 		}
 	}
 	exit := w.Exit

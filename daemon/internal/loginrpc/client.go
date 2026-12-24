@@ -8,6 +8,7 @@ import (
 
 	"connectrpc.com/connect"
 
+	"zettel/logging/shortage"
 	loginv1 "zettel/proto/login/v1"
 	"zettel/proto/login/v1/loginv1connect"
 
@@ -232,7 +233,7 @@ func (c *Client) FollowFlows(ctx context.Context, observer FlowObserver) error {
 		}
 		// The next connection is a fresh one, never the one that ended.
 		c.closeIdle()
-		if !served && !answered && hostshortage.Is(err) {
+		if !served && !answered && shortage.Is(err) {
 			if retry.Wait(ctx, err) != nil {
 				return nil
 			}

@@ -7,7 +7,7 @@ import (
 	"github.com/godbus/dbus/v5"
 
 	"zettel/daemon/internal/inflight"
-	"zettel/daemon/internal/kernelevent"
+	"zettel/daemon/internal/pathfollow"
 )
 
 // ON LINUX THE MODE IS HEARD FROM logind (linuxHost): every inhibitor taken
@@ -125,4 +125,4 @@ func inhibitorChange(sig *dbus.Signal) bool {
 }
 
 // a compile-time check that the Source has the shape the controller takes.
-var _ kernelevent.Source = logindPowerChanges
+var _ pathfollow.Source = logindPowerChanges

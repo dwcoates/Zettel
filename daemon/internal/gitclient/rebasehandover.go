@@ -11,7 +11,7 @@ import (
 	"strings"
 
 	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/kernelevent"
+	"zettel/daemon/internal/pathfollow"
 )
 
 // This file hands a rebase that stopped on a conflict to an agent WHOLE: the
@@ -124,13 +124,13 @@ func todoCommand(line string) string {
 }
 
 // FollowRebase reports every move of the rebase standing in dir, its end
-// included, as kernelevent.Follow reports a change, until ctx ends or the
+// included, as pathfollow.Follow reports a change, until ctx ends or the
 // stop it answers is called.
 func (c *client) FollowRebase(ctx context.Context, dir string) (<-chan error, func(), error) {
 	stateDir, err := c.rebaseStateDir(ctx, "daemon.gitclient.follow_rebase", dir)
 	if err != nil {
 		return nil, nil, err
 	}
-	changes, stop := kernelevent.Follow(ctx, c.log.Global(), filepath.Dir(stateDir), stateDir)
+	changes, stop := pathfollow.Follow(ctx, c.log.Global(), filepath.Dir(stateDir), stateDir)
 	return changes, stop, nil
 }

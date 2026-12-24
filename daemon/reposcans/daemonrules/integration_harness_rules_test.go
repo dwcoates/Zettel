@@ -384,7 +384,7 @@ func TestStartDaemonAppliesNoBuildCacheEnvAfterTheInheritedEnvironment(t *testin
 
 // TestHarnessTakesKernelEventsOnlyThroughKernelevent pins that the harness
 // holds no kernel-event code of its own: every exit and path wait goes
-// through internal/kernelevent, the one implementation production shares.
+// through zettel/logging/kernelevent, the one implementation production shares.
 func TestHarnessTakesKernelEventsOnlyThroughKernelevent(t *testing.T) {
 	sourcescan.InPackage(t, integrationHarnessDir)
 	// Arrange
@@ -395,7 +395,7 @@ func TestHarnessTakesKernelEventsOnlyThroughKernelevent(t *testing.T) {
 			// Act, Assert
 			for _, call := range forbidden {
 				if strings.Contains(string(f.Source), call) {
-					t.Errorf("%s calls %s; take the event through internal/kernelevent", f.Name, call)
+					t.Errorf("%s calls %s; take the event through zettel/logging/kernelevent", f.Name, call)
 				}
 			}
 		})

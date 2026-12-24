@@ -6,7 +6,7 @@ import (
 	"path/filepath"
 
 	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/kernelevent"
+	"zettel/daemon/internal/pathfollow"
 )
 
 // THE HOST'S STANDING IS HEARD, NEVER RE-READ ON A BEAT (owner ruling,
@@ -35,7 +35,7 @@ const powerPrefsPattern = "com.apple.PowerManagement*.plist"
 // inhibitors changing (logindPowerChanges). LOG records a watch a host shortage refused. A fake host (EnvLid set) has no real power
 // settings to hear, so its source never fires: its mode changes only through
 // Update, which publishes at once.
-func (c Config) PowerChanges(log dlog.Logger) kernelevent.Source {
+func (c Config) PowerChanges(log dlog.Logger) pathfollow.Source {
 	switch {
 	case c.FakeLid != "":
 		return quietSource
@@ -43,7 +43,7 @@ func (c Config) PowerChanges(log dlog.Logger) kernelevent.Source {
 		return logindPowerChanges
 	}
 	return func(ctx context.Context) (<-chan error, func()) {
-		return kernelevent.Follow(ctx, log, powerPrefsPaths(PowerPrefsDir)...)
+		return pathfollow.Follow(ctx, log, powerPrefsPaths(PowerPrefsDir)...)
 	}
 }
 

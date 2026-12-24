@@ -16,7 +16,7 @@ import (
 	"zettel/daemon/internal/childproc"
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/inflight"
-	"zettel/daemon/internal/kernelevent"
+	"zettel/daemon/internal/pathfollow"
 	"zettel/logging/clock"
 )
 
@@ -127,7 +127,7 @@ type ProcessSpawner struct {
 	// successor starts on settings the user already changed.
 	Environ func() ([]string, error)
 	// Log records a watch for the report that a host shortage refused
-	// (kernelevent.Follow). REQUIRED.
+	// (pathfollow.Follow). REQUIRED.
 	Log dlog.Logger
 }
 
@@ -232,7 +232,7 @@ func (s *ProcessSpawner) Spawn(ctx context.Context, incumbentAddress string) (Su
 	// change is the report renamed into place (atomicfile.Replace). The
 	// watch is taken before the first read, so a report written in between
 	// is seen.
-	reports, stopWatching := kernelevent.Follow(ctx, s.Log, s.StateDir, JoiningAddrPath(s.StateDir))
+	reports, stopWatching := pathfollow.Follow(ctx, s.Log, s.StateDir, JoiningAddrPath(s.StateDir))
 	defer stopWatching()
 	// reaped is set once the successor has exited. A REAPED successor has
 	// written everything it ever will, so the read that follows is the final

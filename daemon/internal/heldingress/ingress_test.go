@@ -21,13 +21,13 @@ import (
 	"zettel/daemon/internal/heldsubmit"
 	"zettel/daemon/internal/hostshortage"
 	"zettel/daemon/internal/ids"
-	"zettel/daemon/internal/kernelevent"
 	"zettel/daemon/internal/prompthandler"
 	"zettel/daemon/internal/promptqueue"
 	"zettel/daemon/internal/recordlock"
 	"zettel/daemon/internal/resolve/holds"
 	"zettel/daemon/internal/wsm"
 	"zettel/logging/clock/clocktest"
+	"zettel/logging/kernelevent"
 )
 
 func TestNewRefusesAMissingCollaborator(t *testing.T) {

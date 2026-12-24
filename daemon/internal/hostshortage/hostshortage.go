@@ -1,5 +1,5 @@
-// Package hostshortage is the daemon's one reading of a host briefly out of
-// open files or socket memory, and the one paced retry of what it refused.
+// Package hostshortage is the daemon's one paced retry of what a host briefly
+// out of open files or socket memory refused (shortage.Is).
 //
 // A SHORTAGE IS THE HOST'S MOMENT, NEVER THE CALLER'S FAULT. The kernel
 // refuses whatever descriptor is asked for next, and grants the same request a
@@ -12,13 +12,12 @@ package hostshortage
 
 import (
 	"context"
-	"errors"
-	"syscall"
 	"time"
 
 	"zettel/daemon/internal/backoff"
 	"zettel/daemon/internal/dlog"
 	"zettel/logging/clock"
+	"zettel/logging/shortage"
 )
 
 // BackoffFloor and BackoffCeiling bound the wait between tries. The ceiling is
@@ -32,22 +31,6 @@ const (
 // Backoff is the wait after the FAILURES-th refusal in a row.
 func Backoff(failures int) time.Duration {
 	return backoff.Doubling(BackoffFloor, BackoffCeiling, failures)
-}
-
-// Is reports whether ERR is the kernel out of something it will have again:
-//
-//   - EMFILE, ENFILE: this process, or the host, is out of descriptors.
-//   - ENOBUFS, ENOMEM: the kernel could not allocate for the request.
-//
-// The errnos are named one by one rather than read off net.Error.Temporary,
-// which is deprecated and true of conditions that do not pass.
-func Is(err error) bool {
-	for _, errno := range []syscall.Errno{syscall.EMFILE, syscall.ENFILE, syscall.ENOBUFS, syscall.ENOMEM} {
-		if errors.Is(err, errno) {
-			return true
-		}
-	}
-	return false
 }
 
 // Retry paces one loop's tries at one thing a shortage refuses. It belongs to
@@ -109,7 +92,7 @@ func Do(ctx context.Context, clk clock.Clock, log dlog.Logger, operation, what s
 			r.Recovered()
 			return nil
 		}
-		if !Is(err) || r.Wait(ctx, err) != nil {
+		if !shortage.Is(err) || r.Wait(ctx, err) != nil {
 			return err
 		}
 	}

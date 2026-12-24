@@ -7,7 +7,7 @@ import (
 	"time"
 	"unsafe"
 
-	"zettel/daemon/internal/kernelevent"
+	"zettel/logging/kernelevent"
 
 	"golang.org/x/sys/unix"
 )

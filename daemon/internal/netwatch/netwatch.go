@@ -27,6 +27,7 @@ import (
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/hostshortage"
 	"zettel/logging/clock"
+	"zettel/logging/shortage"
 )
 
 const opWatch = "daemon.netwatch"
@@ -101,7 +102,7 @@ func (w *Watcher) Changed() <-chan struct{} {
 // cause: the waits keep their period, and the daemon has lost the faculty of
 // hearing the network come back, which is said out loud.
 //
-// A HOST SHORTAGE ENDS THE SOURCE, NEVER RUN (hostshortage.Is): it is recorded
+// A HOST SHORTAGE ENDS THE SOURCE, NEVER RUN (shortage.Is): it is recorded
 // at ERROR and the source is opened again until it stands, then announced as a
 // change (KindReopened), so a waiter checks for what went unheard.
 func (w *Watcher) Run(ctx context.Context) error {
@@ -113,7 +114,7 @@ func (w *Watcher) Run(ctx context.Context) error {
 				w.announce(Change{Kind: KindReopened})
 			}
 		})
-		if !hostshortage.Is(err) {
+		if !shortage.Is(err) {
 			return err
 		}
 		if retry.Wait(ctx, err) != nil {
@@ -127,7 +128,7 @@ func (w *Watcher) Run(ctx context.Context) error {
 // shortage, which Run records and tries again.
 func (w *Watcher) listen(ctx context.Context, opened func()) error {
 	src, err := w.open()
-	if err != nil && hostshortage.Is(err) {
+	if err != nil && shortage.Is(err) {
 		return fmt.Errorf("netwatch: open the network events: %w", err)
 	}
 	if err != nil {
@@ -165,7 +166,7 @@ func (w *Watcher) listen(ctx context.Context, opened func()) error {
 			if ctx.Err() != nil {
 				return nil
 			}
-			if hostshortage.Is(err) {
+			if shortage.Is(err) {
 				return fmt.Errorf("netwatch: read the network events: %w", err)
 			}
 			w.log.Error(opWatch, "the operating system's network events failed; a reconnect is noticed only at each wait's next periodic check", dlog.Context{

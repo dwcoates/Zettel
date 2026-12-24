@@ -8,7 +8,7 @@ import (
 	"path/filepath"
 
 	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/kernelevent"
+	"zettel/daemon/internal/pathfollow"
 )
 
 // AwaitDaemonState returns once the daemon's state file at DAEMONPATH is
@@ -49,8 +49,8 @@ func AwaitDaemonState(ctx context.Context, path, daemonPath, addrPath string, lo
 		}
 		return there, nil
 	}
-	err := kernelevent.Await(ctx, log, ready, filepath.Dir(daemonPath), filepath.Dir(addrPath))
-	if errors.Is(err, kernelevent.ErrFollowFailed) {
+	err := pathfollow.Await(ctx, log, ready, filepath.Dir(daemonPath), filepath.Dir(addrPath))
+	if errors.Is(err, pathfollow.ErrFollowFailed) {
 		return fmt.Errorf("watcherstore: follow the daemon's state directory: %w", err)
 	}
 	return err

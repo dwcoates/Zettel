@@ -10,7 +10,7 @@ import (
 
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/inflight"
-	"zettel/daemon/internal/kernelevent"
+	"zettel/daemon/internal/pathfollow"
 )
 
 // Changes implements DB.
@@ -18,7 +18,7 @@ import (
 // A FILE IS FOLLOWED IN THE KERNEL. In WAL mode every commit, this process's
 // or another daemon's, appends to the -wal file; the directory is followed
 // too, so a -wal file made again after the last connection removed it is
-// watched once it exists (kernelevent.Follow). A reader's own reads write
+// watched once it exists (pathfollow.Follow). A reader's own reads write
 // neither, so a wait never wakes itself.
 //
 // THE DATABASE FILE ITSELF IS NEVER FOLLOWED, nor its -shm file. Following
@@ -47,7 +47,7 @@ import (
 // write makes, each signaled by noteCommit.
 func (s *store) Changes(ctx context.Context) (<-chan error, func()) {
 	if s.keeper == nil {
-		return kernelevent.Follow(ctx, s.log, CommitPaths(s.path)...)
+		return pathfollow.Follow(ctx, s.log, CommitPaths(s.path)...)
 	}
 	return s.followMemoryCommits(ctx)
 }

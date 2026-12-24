@@ -11,6 +11,7 @@ import (
 	"connectrpc.com/connect"
 	"google.golang.org/protobuf/proto"
 
+	"zettel/logging/shortage"
 	chessboardv1 "zettel/proto/chessboard/v1"
 	"zettel/proto/chessboard/v1/chessboardv1connect"
 	frontendv1 "zettel/proto/frontend/v1"
@@ -317,7 +318,7 @@ func (b *Boards) Run(ctx context.Context, apply func([]Session)) error {
 		}
 		// The next connection is a fresh one, never the one that ended.
 		b.deps.CloseIdle()
-		if !opened && !answered && hostshortage.Is(err) {
+		if !opened && !answered && shortage.Is(err) {
 			b.markUnreachable(fmt.Errorf("%w: %s", errNoWatchOpen, errString(err)))
 			if retry.Wait(ctx, err) != nil {
 				return nil

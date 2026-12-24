@@ -11,6 +11,7 @@ import (
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/hostshortage"
 	"zettel/logging/clock"
+	"zettel/logging/shortage"
 )
 
 // RetryAccept wraps a listener so a TRANSIENT accept failure is reported at
@@ -127,12 +128,12 @@ func (l *retryAccept) Accept() (net.Conn, error) {
 // Each of these says the kernel could not hand over THIS connection, never
 // that the listener is gone:
 //
-//   - a host shortage (hostshortage.Is): no descriptor or socket memory.
+//   - a host shortage (shortage.Is): no descriptor or socket memory.
 //   - ECONNABORTED, ECONNRESET: the peer left between the SYN and the accept.
 //   - EINTR: a signal landed in the syscall.
 //   - EAGAIN: the runtime's poller was woken with nothing ready.
 func transientAcceptError(err error) bool {
-	if hostshortage.Is(err) {
+	if shortage.Is(err) {
 		return true
 	}
 	for _, errno := range []syscall.Errno{

@@ -9,8 +9,8 @@ import (
 	"sync"
 	"testing"
 
-	"zettel/daemon/internal/kernelevent"
 	"zettel/logging"
+	"zettel/logging/kernelevent"
 )
 
 // recordLatch reads one daemon process's warnings for every sweeper over it,
