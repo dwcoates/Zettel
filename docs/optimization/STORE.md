@@ -81,20 +81,24 @@ applied once is never applied again, even after a newer write replaced it.
 
 - **A row's current write is absorbed by `entry.write_id`**, which is unique and
   never expires. It needs no ledger row.
-- **The ledger records a write only when another write replaces it**, in the
-  replacing transaction. A row written once never touches the ledger.
-- **A replaced file-plane write** takes the replacing batch's file and offset. For
-  the same file that offset is never below the true one, so the existing sweep can
-  only keep it too long. With no such offset it is kept.
 - **A shim's batches are numbered.** Each batch names its writer (one random id per
-  shim process) and its number, counted from 1 and unchanged on a resend. The store
-  keeps each writer's highest committed number, written in the batch's own
-  transaction, and absorbs whole any batch numbered at or below it.
-- **A replaced progress write in a numbered batch then needs no ledger row.** A
-  batch from a shim that does not number them yet is recorded as today.
+  shim process) and its number, counted from 1 and unchanged on a resend. In the
+  batch's own transaction the store keeps the writer's highest committed number and
+  the answer it gave. A batch at that number is answered with the stored answer, and
+  a lower one with success. Neither applies anything.
+- **A numbered batch puts nothing in the ledger when a write lands.** The write goes
+  in only when another write replaces it, in the replacing transaction.
+- **A replaced progress write of a numbered batch goes in nowhere.** Progress is the
+  `update` arm of a response, a thinking block or a subagent. Every one of those ids
+  comes from the vendor message's own uuid, so no restarted shim mints it again.
 - **Every other replaced stream write is kept**, because a restarted shim can mint
   its id again. These were about 0.1% of the newest 300,000 stream rows.
-- `write_ledger_upsert_key` has no reader and is not carried over.
+- **A batch without a number is recorded as today**, each write as it lands. That is
+  every file-plane batch and every shim started before the change. A replaced write
+  that is already in the ledger stays as it is.
+- **File-plane rows stay under the existing sweep.** They were 416,469 of the 7.6
+  million. Recording them only on replacement would need each entry's own source
+  file, which the row does not hold: a row can be replaced from another file.
 
 Two cases a simpler version gets wrong, each needing its own test:
 
@@ -110,11 +114,11 @@ HTTP/1.1, so requests do not share one ordered connection. An attempt the shim
 gave up on could still reach the store after its next batch. With numbers that
 attempt is absorbed whatever the timing.
 
-To settle before it is built:
+A batch refused as malformed is sent again one row at a time. The refused batch
+committed nothing, and each single row takes a number of its own.
 
-- No shim code path mints a progress write's id from a fixed name.
-- A batch refused as malformed is sent again one row at a time. Each of those needs
-  a number of its own, and the refused batch committed nothing.
+A handover between shims flushes first and is refused while the store lacks a row,
+so the next shim can start a writer of its own at 1.
 
 Moving the live database over is its own problem. On a copy, on a loaded machine,
 dropping `write_ledger_upsert_key` alone held the writer for 56 s, so neither a
