@@ -1055,9 +1055,9 @@ export const SessionResponseWaitAnsweredSchema: GenMessage<SessionResponseWaitAn
  *     (the vendor's `system/init`), and never before.
  *   - An EVENT, never restated: a watch that opens later is not told it, so
  *     the caller opens its watch BEFORE it asks for the summary.
- *   - NEVER stated for a summary that needed no process or whose process never
- *     opened, and nothing is stated when a summary ends: the
- *     SummarizeConversation answer is its end.
+ *   - NEVER stated for a summary that needed no process, whose process never
+ *     opened, or whose request names no `summary_id`, and nothing is stated
+ *     when a summary ends: the SummarizeConversation answer is its end.
  *
  * A conversation read in several parts starts one process per part, one after
  * another, and only the first is reported.
