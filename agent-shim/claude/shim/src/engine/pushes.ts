@@ -109,8 +109,8 @@ class Subscriber {
 /** The fan-out, and the session's own diagnostic memory. */
 /**
  * Whether a session fault of each kind is TRANSIENT: a failure of something
- * outside agent-repl (the vendor, the network) that passes on its own, as
- * opposed to a fault of agent-repl's own (its store, its converter, its log
+ * outside Zettel (the vendor, the network) that passes on its own, as
+ * opposed to a fault of Zettel's own (its store, its converter, its log
  * sink). Owner ruling, 2026-11-19.
  *
  * EVERY KIND IS NAMED, so a kind the schema gains does not compile until
@@ -124,11 +124,11 @@ const FAULT_KIND_IS_TRANSIENT: Record<NonNullable<conversationv1.SessionFault["k
   keepaliveFailed: true,
   // This machine's network.
   networkUnreachable: true,
-  // agent-repl's own store.
+  // Zettel's own store.
   storeUnreachable: false,
   // A bug in the shim's converter.
   converterDefect: false,
-  // agent-repl's own logging.
+  // Zettel's own logging.
   logSinkPoisoned: false,
 };
 
@@ -188,7 +188,7 @@ export class SessionPushes {
   // that never waited states nothing, and one whose last wait ended replays
   // the empty set it stated then.
   //
-  // `vendorErrorRetry` is the schedule of agent-repl's retry of a failed turn,
+  // `vendorErrorRetry` is the schedule of Zettel's retry of a failed turn,
   // a LEVEL: a daemon that (re)attaches while a retry is due must count down
   // to it from its own stream rather than draw nothing until the next one.
   //
@@ -353,7 +353,7 @@ export class SessionPushes {
    */
   fault(fault: conversationv1.SessionFault): void {
     const kind = fault.kind.case ?? "";
-    const key = `${fault.component} ${kind}`;
+    const key = `${fault.component}\u0000${kind}`;
     const index = this.faults.findIndex(
       (standing) => standing.component === fault.component && (standing.kind.case ?? "") === kind,
     );
@@ -367,7 +367,7 @@ export class SessionPushes {
         // the log has anything to fix, so it is INFO.
         LOGGER.info({ component: fault.component, kind, detail: fault.detail }, "recorded the network unreachable");
       } else {
-        // A FAULT OF SOMETHING OUTSIDE AGENT-REPL IS MARKED TRANSIENT
+        // A FAULT OF SOMETHING OUTSIDE ZETTEL IS MARKED TRANSIENT
         // (transientFault), so the daemon's deploy checks leave its record
         // out: it is still an error to whoever reads this session's log.
         LOGGER.error({ component: fault.component, kind, detail: fault.detail, ...(transientFault(fault) ? { transient: true } : {}) },
