@@ -1,7 +1,10 @@
-// Package sweepguard is the exclusivity every background sweep of the daemon
-// runs under: at most one sweep of a kind in this process at a time, and at
-// most one across daemons (an incumbent and its handover successor), the
+// Package sweepguard is what every background sweep runs under.
+//
+// Guard is its exclusivity: at most one sweep of a kind in this process at a
+// time, and at most one across processes (an incumbent and its successor), the
 // latter arbitrated by a kernel record lock that dies with its holder.
+//
+// Timetable is its schedule, which survives the process.
 package sweepguard
 
 import (

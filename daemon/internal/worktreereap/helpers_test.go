@@ -466,6 +466,7 @@ func (w *world) deps() Deps {
 		LiveSessions:      func() ([]ids.WorkspaceID, error) { return w.live, w.liveErr },
 		Clock:             w.clock,
 		LockPath:          w.lockPath,
+		CompletedPath:     filepath.Join(w.root, "sweeps", "worktrees.json"),
 		IdleAfter:         DefaultIdleAfter,
 		ExpireAfter:       DefaultExpireAfter,
 		ClosedExpireAfter: DefaultClosedExpireAfter,
@@ -481,7 +482,7 @@ func (w *world) deps() Deps {
 // sweep runs one sweep, failing on an error.
 func (w *world) sweep() Report {
 	w.t.Helper()
-	report, err := w.reaper().Sweep(context.Background())
+	report, err := w.reaper().SweepWith(context.Background(), Options{})
 	if err != nil {
 		w.t.Fatalf("Sweep: %v", err)
 	}

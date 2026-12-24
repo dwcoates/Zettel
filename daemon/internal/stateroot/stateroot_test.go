@@ -71,6 +71,7 @@ func TestLayoutPaths(t *testing.T) {
 		{name: "shim dir", got: l.ShimDir(), want: "/state/shim"},
 		{name: "shim socket", got: l.ShimSocket("abcdef0123456789"), want: "/state/sock/abcdef0123456789.sock"},
 		{name: "vendor holder dir", got: l.VendorHolderDir(), want: "/state/vh"},
+		{name: "sweeps dir", got: l.SweepsDir(), want: "/state/sweeps"},
 		{name: "intent dir", got: l.IntentDir(), want: "/state/intent"},
 		{name: "intent manifest", got: l.IntentManifest(), want: "/state/intent/manifest.json"},
 		{name: "held prompt dir", got: l.HeldPromptDir(), want: "/state/held-prompts"},

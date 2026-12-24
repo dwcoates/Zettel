@@ -118,15 +118,17 @@ func (t Ticker) Stop() { t.control.Stop() }
 // Reset starts the ticks again, every d from now.
 func (t Ticker) Reset(d time.Duration) { t.control.Reset(d) }
 
-// Repeat is the one periodic schedule: it runs fn once after first, then once
-// every `every` after the previous run RETURNS, until ctx ends, and answers
-// ctx.Err(). Runs happen on the caller's goroutine one after the other, so the
-// schedule never overlaps itself, and a run's own failures are the run's to
-// record: nothing fn does ends the schedule but ctx.
+// Repeat is the periodic schedule of a job counted from the process's start (one
+// that keeps its day across restarts is the daemon's sweepguard.Timetable): it
+// runs fn once after first, then once every `every` after the previous run
+// RETURNS, until ctx ends, and answers ctx.Err(). Runs happen on the caller's
+// goroutine one after the other, so the schedule never overlaps itself, and a
+// run's own failures are the run's to record: nothing fn does ends the schedule
+// but ctx.
 func Repeat(ctx context.Context, c Clock, first, every time.Duration, fn func(context.Context)) error {
 	wait := first
 	for {
-		if err := await(ctx, c, wait); err != nil {
+		if err := Await(ctx, c, wait); err != nil {
 			return err
 		}
 		fn(ctx)
@@ -137,13 +139,13 @@ func Repeat(ctx context.Context, c Clock, first, every time.Duration, fn func(co
 // Pause waits d on the wall clock, or until ctx ends, whose error it answers.
 // It is the one such wait: a command that pauses between two asks takes it.
 func Pause(ctx context.Context, d time.Duration) error {
-	return await(ctx, System{}, d)
+	return Await(ctx, System{}, d)
 }
 
-// await waits d on c, or until ctx ends, whose error it then answers. On a
+// Await waits d on c, or until ctx ends, whose error it then answers. On a
 // clock with timers the wait that ctx ended is stopped, so it never fires
 // after its schedule is over.
-func await(ctx context.Context, c Clock, d time.Duration) error {
+func Await(ctx context.Context, c Clock, d time.Duration) error {
 	var due <-chan time.Time
 	if timers, ok := c.(interface{ NewTimer(time.Duration) Timer }); ok {
 		timer := timers.NewTimer(d)

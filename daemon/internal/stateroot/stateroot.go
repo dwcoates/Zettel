@@ -118,6 +118,11 @@ func (l Layout) IntentManifest() string { return filepath.Join(l.IntentDir(), "m
 // serves (internal/heldingress).
 func (l Layout) HeldPromptDir() string { return filepath.Join(l.dir, "held-prompts") }
 
+// SweepsDir holds what the Resource Manager's sweeps keep between its lives:
+// when each last completed, and what the last trim of the Go build cache knew of
+// it. The service makes it with the first file it keeps.
+func (l Layout) SweepsDir() string { return filepath.Join(l.dir, "sweeps") }
+
 // VendorHolderDir holds the sockets and files of the processes that hold each
 // session's vendor child (agent-shim/vendor-holder), named for the workspace.
 // The shim makes it with the first child it starts.

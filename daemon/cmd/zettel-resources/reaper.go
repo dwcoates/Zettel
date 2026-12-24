@@ -41,6 +41,15 @@ const (
 // directory: two services never sweep at once.
 const worktreeReapLockName = "worktree-reap.lock"
 
+// worktreeSweepCompletedFile is when the last full sweep completed, under the
+// state root's sweeps directory.
+const worktreeSweepCompletedFile = "worktree-sweep.json"
+
+// worktreeSweepCompletedPath is the ONE path of that record.
+func worktreeSweepCompletedPath(sweepsDir string) string {
+	return filepath.Join(sweepsDir, worktreeSweepCompletedFile)
+}
+
 // worktreeLockPath is the ONE path of the worktree lock the reaper sweeps
 // under, so two services (an incumbent and its replacement) never sweep at
 // once.
@@ -76,7 +85,7 @@ func resolveWorktreeReapEvery(value string) (time.Duration, error) {
 
 // buildWorktreeReaper builds the landed-worktree reaper from its five knobs.
 // A refused knob is a BOOT FATAL, recorded here.
-func buildWorktreeReaper(git worktreereap.Git, registry worktreereap.Registry, live func() ([]ids.WorkspaceID, error), runDir string, log dlog.Logger) (*worktreereap.Reaper, error) {
+func buildWorktreeReaper(git worktreereap.Git, registry worktreereap.Registry, live func() ([]ids.WorkspaceID, error), runDir, sweepsDir string, log dlog.Logger) (*worktreereap.Reaper, error) {
 	var (
 		idle, expire, closedExpire, start, every time.Duration
 		err                                      error
@@ -102,6 +111,7 @@ func buildWorktreeReaper(git worktreereap.Git, registry worktreereap.Registry, l
 		LiveSessions:      live,
 		Clock:             clock.System{},
 		LockPath:          worktreeLockPath(runDir),
+		CompletedPath:     worktreeSweepCompletedPath(sweepsDir),
 		IdleAfter:         idle,
 		ExpireAfter:       expire,
 		ClosedExpireAfter: closedExpire,

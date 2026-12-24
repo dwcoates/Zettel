@@ -5,15 +5,16 @@ import (
 	"errors"
 
 	"zettel/daemon/internal/dlog"
-	"zettel/logging/clock"
 )
 
 // Run drives the schedule for the daemon's whole serving lifetime: the
-// closed workspaces' worktrees are swept at once, then one full sweep runs
-// StartDelay after the start and one every Every. Sweeps run one after the
-// other on this goroutine, so the schedule never overlaps itself. A sweep's
-// failures are recorded inside it and never end the loop: a reaper that
-// stopped on one bad repository would stop reaping all the others.
+// closed workspaces' worktrees are swept at once, then a full sweep runs
+// whenever one is due: Every after the last one completed, whichever process
+// ran it, and never earlier than StartDelay after this start
+// (sweepguard.Timetable). Sweeps run one after the other on this goroutine, so
+// the schedule never overlaps itself. A sweep's failures are recorded inside it
+// and never end the loop: a reaper that stopped on one bad repository would stop
+// reaping all the others.
 //
 // THE START'S PASS IS ITS OWN SWEEP, NOT THE FIRST FULL SWEEP MOVED EARLIER
 // (owner ruling 2026-11-11: every daemon start expires the closed workspaces'
@@ -38,10 +39,9 @@ func (r *Reaper) Run(ctx context.Context) error {
 	case errors.Is(err, ErrHeldElsewhere):
 		r.deps.Log.Debug(opRun, "the start's closed-workspace sweep found another daemon sweeping", nil)
 	}
-	err := clock.Repeat(ctx, r.deps.Clock, r.deps.StartDelay, r.deps.Every, func(ctx context.Context) {
-		if _, err := r.Sweep(ctx); errors.Is(err, ErrSweepRunning) {
-			r.deps.Log.Debug(opRun, "the scheduled sweep found one already running", nil)
-		}
+	err := r.timetable.Run(ctx, r.deps.Log, func(ctx context.Context) error {
+		_, err := r.SweepWith(ctx, Options{})
+		return err
 	})
 	r.deps.Log.Debug(opRun, "the landed-worktree reaper stopped with its context", nil)
 	return err

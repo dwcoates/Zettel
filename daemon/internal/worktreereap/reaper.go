@@ -68,12 +68,12 @@ const (
 	// default branch with no commits of its own, which is trivially "landed",
 	// and an agent may be about to start in it.
 	DefaultIdleAfter = 24 * time.Hour
-	// DefaultStartDelay is how long after the daemon starts the first sweep
-	// runs: long enough for the boot's adoptions and the editor's first
-	// opens to settle, short enough that a daemon restarted every day still
-	// sweeps every day.
+	// DefaultStartDelay is the earliest a full sweep runs after the service
+	// starts, however long overdue: long enough for a boot's adoptions and
+	// the editor's first opens to settle.
 	DefaultStartDelay = 5 * time.Minute
-	// DefaultEvery is the cadence after the first sweep.
+	// DefaultEvery is the time from one full sweep's completion to the next
+	// sweep, across restarts.
 	DefaultEvery = 24 * time.Hour
 	// DefaultExpireAfter is how long a worktree that never lands may exist,
 	// counted over unbroken repository activity (see expiry.go), before it
@@ -91,7 +91,7 @@ var ErrSweepRunning = sweepguard.ErrRunning
 
 // ErrHeldElsewhere is SweepWith's answer when another daemon holds the
 // sweep's kernel lock: nothing was swept, by this process.
-var ErrHeldElsewhere = errors.New("worktreereap: another daemon is sweeping")
+var ErrHeldElsewhere = sweepguard.ErrHeldElsewhere
 
 // Options shape one sweep. The schedule sweeps with the zero Options.
 type Options struct {
@@ -155,6 +155,9 @@ type Deps struct {
 	// LockPath is the kernel lock one sweep holds for its whole run, so two
 	// daemons (an incumbent and its handover successor) never sweep at once.
 	LockPath string
+	// CompletedPath is the file the last full sweep's completion is kept in,
+	// so the daily sweep keeps its day across restarts (schedule.go).
+	CompletedPath string
 	// IdleAfter, ExpireAfter, ClosedExpireAfter, StartDelay and Every are the
 	// windows; see the defaults.
 	IdleAfter         time.Duration
@@ -175,6 +178,8 @@ type Reaper struct {
 	deps Deps
 	// guard serializes the sweeps, in this process and across daemons.
 	guard *sweepguard.Guard
+	// timetable is when the next full sweep is due.
+	timetable sweepguard.Timetable
 }
 
 // New builds the reaper, refusing a missing collaborator or a non-positive
@@ -199,7 +204,14 @@ func New(deps Deps) (*Reaper, error) {
 		return nil, fmt.Errorf("worktreereap: the windows must be positive (idle after %v, expire after %v, closed expire after %v, start delay %v, every %v)",
 			deps.IdleAfter, deps.ExpireAfter, deps.ClosedExpireAfter, deps.StartDelay, deps.Every)
 	}
-	return &Reaper{deps: deps, guard: sweepguard.New("worktreereap", deps.LockPath, opSweep)}, nil
+	timetable := sweepguard.Timetable{
+		Name: "the worktree sweep", Op: opRun, RecordPath: deps.CompletedPath,
+		Clock: deps.Clock, StartDelay: deps.StartDelay, Every: deps.Every,
+	}
+	if err := timetable.Check(); err != nil {
+		return nil, fmt.Errorf("worktreereap: %w", err)
+	}
+	return &Reaper{deps: deps, guard: sweepguard.New("worktreereap", deps.LockPath, opSweep), timetable: timetable}, nil
 }
 
 // Keep reasons: why a worktree was left alone. They are the summary's keys.
@@ -260,23 +272,13 @@ type Report struct {
 	Failures int
 }
 
-// Sweep is the schedule's sweep: SweepWith the zero Options, answering a zero
-// report without sweeping while another PROCESS holds the sweep's kernel lock
-// (the guard records that at INFO).
-func (r *Reaper) Sweep(ctx context.Context) (Report, error) {
-	report, err := r.SweepWith(ctx, Options{})
-	if errors.Is(err, ErrHeldElsewhere) {
-		return Report{}, nil
-	}
-	return report, err
-}
-
 // SweepWith runs one sweep over every repository the registry knows, shaped
 // by OPTS. It refuses with ErrSweepRunning while another sweep of this reaper
 // is in flight, and with ErrHeldElsewhere while another PROCESS holds the
 // sweep's kernel lock. A failure inside one repository or one worktree is
 // recorded at ERROR and the sweep goes on; only a registry that cannot be read,
-// or the daemon's own exit, ends it early.
+// or the daemon's own exit, ends it early. A whole sweep that ran to its end is
+// the schedule's last completion, whoever asked for it (schedule.go).
 func (r *Reaper) SweepWith(ctx context.Context, opts Options) (Report, error) {
 	var (
 		report Report
@@ -332,6 +334,11 @@ func (r *Reaper) sweep(ctx context.Context, opts Options) (Report, error) {
 		return report, ctx.Err()
 	}
 	r.deps.Log.Log(dlog.LevelInfo, opSweep, finished, summary(report))
+	// A DRY RUN AND A CLOSED-ONLY PASS ARE NOT THE DAY'S SWEEP; a forced one
+	// does all of it and more.
+	if !opts.DryRun && !opts.ClosedOnly {
+		r.timetable.Completed(r.deps.Log)
+	}
 	return report, nil
 }
 
