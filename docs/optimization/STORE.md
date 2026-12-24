@@ -42,6 +42,46 @@ database and its write-ahead log (WAL). No profile session was used.
   as `lost:<run>` and the boot sweep's closings. A rule that drops ledger rows must
   keep absorbing those.
 
+## What the disk writes are made of
+
+Read on 2026-12-24 from the metrics store, the newest 60,000 ledger rows, and one
+copy of the live WAL.
+
+| Day | 12-14 | 12-15 | 12-16 | 12-17 | 12-18 | 12-19 | 12-20 | 12-21 | 12-22 | 12-23 |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| GB written | 0.9 | 19.9 | 13.2 | 0.03 | 1.2 | 4.1 | 7.2 | 8.5 | 35.4 | 8.4 |
+
+- The middle day is about 8 GB. The last 24 hours wrote 67 GB, and 32 GB was read.
+- The 67 GB is load, not a fault of one build: commits an hour rose from about
+  2,500 to 47,000 at 20:00 on 12-23, and the GB an hour from 1 to between 15 and 20.
+  Each commit cost about 350 KB before the rise and after it.
+- **A scattered 4 KB page costs 16 KB on this disk.** 1,500 scattered pages written
+  to a test file cost 16 KB for each distinct 16 KB group they touched, and 64 MB
+  written in order cost 64 MB.
+- One commit appends 32 pages to the WAL, 128 KB in order. The checkpoint then
+  copies them to scattered places, which costs about 310 KB more. The copy is about
+  70% of what the store writes.
+- A larger checkpoint copies a repeated page once. Per page logged, log and copy
+  together cost 13.7 KB at 1,000 pages a checkpoint, 11.9 at 4,000 and 10.0 at
+  16,000. That is one WAL of 26,030 pages.
+- A larger database page is not the answer: every WAL frame would grow with it.
+- 55% of the commits hold only streamed fragments, though 78% of the rows are
+  fragments. A shell command makes most of the rest: two commits, its start and its
+  result, and never more.
+- The database grew from 3.79 to 4.29 GB in about five hours.
+
+## Rows nobody can ask for
+
+- Frames of conversations whose transcript is gone from the disk: 247,048 rows,
+  549 MB. Those with a transcript: 165,333 rows, 493 MB.
+- Rows the store never serves in a page (session updates and residue): 343,388
+  rows, 170 MB.
+- The store has no call that deletes a conversation. The daemon's purge of a
+  finished workspace deletes its transcripts and its record, and leaves its rows
+  here forever.
+- "Gone" was judged by the transcript's file name under every `~/.claude*`
+  directory. It is not yet checked against the workspaces the daemon still holds.
+
 ## The list
 
 1. **Stop the ledger's growth.** Record only what the entry row cannot answer, and
@@ -55,14 +95,21 @@ database and its write-ahead log (WAL). No profile session was used.
      statement uses `entry_run_write_seq`.
 4. **Commit less often.** The last section has the design. One row is rewritten up to hundreds of times while it
    streams, and each rewrite is a commit of its own.
-5. **Checkpoint less.** A page rewritten many times is copied once per checkpoint.
-   Judge the 1,000-page and 2-second triggers against what they copy.
+5. **Touch fewer scattered pages.** The copy is most of the writes, so an index on
+   a hashed key costs more than its size says. Then raise the 1,000-page trigger:
+   16,000 pages saves about 27% for a WAL of 64 MB.
 6. **Bound the WAL under constant load**, so that the log restarts without waiting
    for a quiet moment.
 7. **Measure the store itself**: requests and latency by method, queue wait,
    commits, pages written, checkpoints, ledger rows. This lands first or with
    item 1, so that every later claim is read from the metrics store.
-8. **Opening a feed**: measure it once item 7 is in, then set its goal.
+8. **Opening a feed**, and the 32 GB read a day: measure both once item 7 is in,
+   then set their goals.
+9. **Delete a purged workspace's conversations**, as a step of the daemon's purge.
+   The purge is already owed until every step is done, so a store that is down
+   delays it and loses nothing.
+10. **Compress large frames.** Over half of the frames' bytes are in the 7% of rows
+    over 4 KB.
 
 ## Goals
 
@@ -70,7 +117,9 @@ database and its write-ahead log (WAL). No profile session was used.
 | --- | --- | --- |
 | Database | 3.6 GB | under 1.2 GB |
 | Ledger | 7.6 million rows, 2.1 GB | under 100,000 rows, 20 MB |
-| Written to disk | 10.5 GB a day | under 1 GB a day |
+| Written per commit | 350 KB | under 100 KB |
+| Written on an ordinary day | 8 GB | under 1 GB |
+| Written on a day as busy as 12-24 | 67 GB | under 7 GB |
 | WAL at its largest | 788 MB | under 64 MB |
 
 ## Design: the ledger holds only what the entry row cannot answer
