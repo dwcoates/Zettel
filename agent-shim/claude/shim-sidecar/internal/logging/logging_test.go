@@ -1826,6 +1826,127 @@ type refusingWriter struct{ cause error }
 
 func (w refusingWriter) Write([]byte) (int, error) { return 0, w.cause }
 
+// panicOf runs ACT and answers what it panicked with, "" for nothing.
+func panicOf(act func()) (got string) {
+	defer func() {
+		if r := recover(); r != nil {
+			got = fmt.Sprint(r)
+		}
+	}()
+	act()
+	return ""
+}
+
+// openCounts has L hold a repeat of each of OPERATIONS.
+func openCounts(l *Logger, operations ...string) {
+	for range 2 {
+		for _, operation := range operations {
+			l.With(Context{Operation: operation}).Log("said", nil)
+		}
+	}
+}
+
+func TestAPoisonedSinkLeavesNoCountUnsaid(t *testing.T) {
+	tests := []struct {
+		name string
+		act  func(l *Logger, clock *repeatstest.Clock)
+		// target is the operation of the refused record.
+		target string
+	}{
+		{"a refused count", func(_ *Logger, clock *repeatstest.Clock) { clock.Advance(repeats.Window) }, "one"},
+		{"a refused record", func(l *Logger, _ *repeatstest.Clock) { l.With(Context{Operation: "new"}).Log("said", nil) }, "new"},
+		{"a refused record of the forwarder's", func(l *Logger, clock *repeatstest.Clock) {
+			l.writeGlobal(record{Operation: "sidecar.logging.forward-failure"}, clock.Now(), "tail")
+		}, "tail"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange.
+			file, terminal := &fillingFile{}, &bytes.Buffer{}
+			l := NewDurableOnly(terminal, file)
+			clock := driven(l)
+			openCounts(l, "one", "two", "three")
+			file.full = true
+
+			// Act.
+			got := panicOf(func() { tt.act(l, clock) })
+
+			// Assert.
+			if !strings.Contains(got, "persistent sink failed: disk full") {
+				t.Errorf("panic = %q, want the refusal", got)
+			}
+			said := windowRecords(t, terminal.String())
+			if len(said) != 4 {
+				t.Fatalf("terminal = %v, want three counts and the sink's failure", said)
+			}
+			for i, operation := range []string{"one", "two", "three"} {
+				if said[i].Operation != operation || said[i].Context["repeats"] != 1.0 {
+					t.Errorf("terminal[%d] = %+v, want the count of %s", i, said[i], operation)
+				}
+			}
+			if said[3].Operation != "sidecar.logging.sink-failure" || said[3].Context["target_operation"] != tt.target {
+				t.Errorf("terminal ends with %+v, want the sink's failure naming %s", said[3], tt.target)
+			}
+			if clock.Pending() != 0 {
+				t.Errorf("%d timers are set for counts already said", clock.Pending())
+			}
+			for _, operation := range []string{"one", tt.target} {
+				if got := panicOf(func() { l.With(Context{Operation: operation}).Log("said", nil) }); !strings.Contains(got, "previously failed: disk full") {
+					t.Errorf("panic = %q for a later record of %s, want the poison", got, operation)
+				}
+			}
+		})
+	}
+}
+
+func TestAPoisonedSinkLeavesNoForwardedCountUnsaid(t *testing.T) {
+	// Arrange: a file-scoped record repeats, and the global file fills.
+	forwarder := &recordingForwarder{address: "127.0.0.1:8123"}
+	l, terminal, _ := forwardingSinks(t, false, forwarder)
+	clock := driven(l)
+	log := l.With(Context{Operation: "tail", WorkspaceDir: "/w", WorkspaceID: "w1"})
+	log.Log("said", nil)
+	log.Log("said", nil)
+	l.file = refusingWriter{errors.New("disk full")}
+
+	// Act.
+	got := panicOf(func() { l.With(Context{Operation: "new"}).Log("said", nil) })
+	pending := clock.Pending()
+	log.Log("said", nil)
+	l.Close()
+
+	// Assert: the count is said, and the queue, which has not failed, goes on.
+	if !strings.Contains(got, "disk full") || pending != 0 {
+		t.Errorf("panic = %q with %d timers set, want the refusal and none", got, pending)
+	}
+	said := windowRecords(t, terminal.String())
+	if len(said) != 2 || said[0].Operation != "tail" || said[0].Context["repeats"] != 1.0 {
+		t.Errorf("terminal = %v, want the forwarded record's count, then the sink's failure", said)
+	}
+	if records := forwarder.Records(); len(records) != 2 {
+		t.Errorf("forwarded = %v, want the first record and the one after the failure", records)
+	}
+}
+
+func TestCountsNeitherSinkTakesAreInThePanic(t *testing.T) {
+	// Arrange.
+	file := &fillingFile{}
+	l := NewDurableOnly(refusingWriter{errors.New("terminal gone")}, file)
+	driven(l)
+	openCounts(l, "one", "two")
+	file.full = true
+
+	// Act.
+	got := panicOf(func() { l.With(Context{Operation: "new"}).Log("said", nil) })
+
+	// Assert.
+	for _, want := range []string{"disk full", "terminal gone", `"operation":"one"`, `"operation":"two"`} {
+		if !strings.Contains(got, want) {
+			t.Errorf("panic = %s, want it to say %s", got, want)
+		}
+	}
+}
+
 func TestACountRefusedOnTheTerminalTooIsInThePanic(t *testing.T) {
 	// Arrange.
 	file := &fillingFile{}

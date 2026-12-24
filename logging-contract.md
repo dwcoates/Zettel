@@ -501,8 +501,9 @@ writing it.
   logged after it, so a log that has gone quiet costs its process nothing.
 - NO COUNT IS LOST BUT TO A KILL. A sink's open counts are written into its file
   before that file rolls or closes, so an orderly exit and a handover write them
-  all. A process killed outright loses at most the counts of its last minute,
-  never a record that was the first to say something.
+  all. A writer whose sink fails, and ends its process over it, says every open
+  count on its terminal first. A process killed outright loses at most the counts
+  of its last minute, never a record that was the first to say something.
 - A COUNT IS WRITTEN UP TO A MINUTE AFTER THE REPEATS IT STANDS FOR, and later
   still across a sleep of the Mac: a window's timer stands still while the host
   sleeps, so a count due then is written once the rest of its minute has passed

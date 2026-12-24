@@ -532,7 +532,8 @@ func (l *Logger) write(verbosity string, fields Fields, template, function strin
 // the panic ends the process. It ends it from whichever goroutine the count
 // was due on: the one whose record made room for itself, or the window's own
 // timer, where nothing can recover it. The count's line goes to the terminal
-// first, since no caller holds it to say it again.
+// first, and every other open count's with it, since no caller holds them to
+// say them again.
 func (l *Logger) writeCount(take func() (repeats.Count, bool)) {
 	l.state.mu.Lock()
 	defer l.state.mu.Unlock()
@@ -550,8 +551,7 @@ func (l *Logger) writeCount(take func() (repeats.Count, bool)) {
 		return []byte(line)
 	})
 	if err != nil {
-		l.refusedCount(line)
-		l.persistentSinkFailedLocked(logsite.Msg("the persistent log sink refused a count of repeated records"), operation, err)
+		l.persistentSinkFailedLocked(logsite.Msg("the persistent log sink refused a count of repeated records"), operation, err, []byte(line))
 	}
 	if line != "" {
 		l.mirrorLocked(line)
@@ -568,6 +568,20 @@ func (l *Logger) refusedCount(line string) {
 
 func (l *Logger) countLine(c repeats.Count) string {
 	return encode(c.Identity, l.clock(), c.Message, c.Context)
+}
+
+// poisonLocked takes the sink out of service for CAUSE and answers the lines of
+// the counts still open, which the caller says where it still can before it
+// panics. No record is counted from here on: each meets the poison. The caller
+// holds state.mu.
+func (l *Logger) poisonLocked(cause error) [][]byte {
+	l.state.poisoned = cause
+	return l.state.folder.GiveUp(func(c repeats.Count) []byte { return []byte(l.countLine(c)) })
+}
+
+// writeCounts writes LINES to w, and answers those it refused.
+func writeCounts(w io.Writer, lines ...[]byte) (refused []byte, err error) {
+	return repeats.WriteEach(func(line []byte) error { return writeFull(w, string(line)) }, lines...)
 }
 
 // encode answers the record's line.
@@ -595,9 +609,14 @@ func encode(id repeats.Identity, at time.Time, message string, context map[strin
 // persistentSinkFailedLocked poisons the sink that refused a record of
 // OPERATION with CAUSE, says EMERGENCY on the terminal, and panics. The durable sink
 // is the canonical record: its failure can only be reported through the
-// terminal before the caller is stopped. The caller holds state.mu.
-func (l *Logger) persistentSinkFailedLocked(emergency logsite.Message, operation string, cause error) {
-	l.state.poisoned = fmt.Errorf("persistent sink: %w", cause)
+// terminal before the caller is stopped. The counts still open are said there
+// first, after COUNT, the one refused if the record was one. The caller holds
+// state.mu.
+func (l *Logger) persistentSinkFailedLocked(emergency logsite.Message, operation string, cause error, count ...[]byte) {
+	counts := append(count, l.poisonLocked(fmt.Errorf("persistent sink: %w", cause))...)
+	if unsaid, err := writeCounts(l.stderr, counts...); err != nil {
+		panic(fmt.Sprintf("shim-store logging: persistent sink failed: %v; stderr failed too: %v; the counts of repeated records neither took: %s", cause, err, unsaid))
+	}
 	line := encode(repeats.Identity{
 		Runtime:   Runtime,
 		PID:       l.pid(),
@@ -614,13 +633,16 @@ func (l *Logger) persistentSinkFailedLocked(emergency logsite.Message, operation
 }
 
 // mirrorLocked copies LINE to the terminal, for a logger that mirrors its
-// records there. The caller holds state.mu.
+// records there. A terminal that fails poisons the logger too, and the counts
+// still open go to the file, which took LINE. The caller holds state.mu.
 func (l *Logger) mirrorLocked(line string) {
 	if l.terminalEmergencyOnly {
 		return
 	}
 	if err := writeFull(l.stderr, line); err != nil {
-		l.state.poisoned = fmt.Errorf("stderr sink: %w", err)
+		if unsaid, refusal := writeCounts(l.file, l.poisonLocked(fmt.Errorf("stderr sink: %w", err))...); refusal != nil {
+			panic(fmt.Sprintf("shim-store logging: stderr sink failed: %v; the persistent sink failed too: %v; the counts of repeated records neither took: %s", err, refusal, unsaid))
+		}
 		panic(fmt.Sprintf("shim-store logging: stderr sink failed: %v", err))
 	}
 }

@@ -1218,6 +1218,141 @@ func TestACountMeetingAPoisonedSinkPanics(t *testing.T) {
 	}
 }
 
+// openCounts has LOG hold a repeat of each of OPERATIONS.
+func openCounts(log *Logger, operations ...string) {
+	for range 2 {
+		for _, operation := range operations {
+			log.Log(Fields{Operation: operation}, "said", nil)
+		}
+	}
+}
+
+func TestAPoisonedSinkLeavesNoCountUnsaid(t *testing.T) {
+	tests := []struct {
+		name string
+		act  func(log *Logger, clock *repeatstest.Clock)
+		// want are the operations of the counts on the terminal, in order.
+		want   []string
+		target string
+	}{
+		{"a refused count", func(_ *Logger, clock *repeatstest.Clock) { clock.Advance(repeats.Window) },
+			[]string{"store.one", "store.two", "store.three"}, "store.one"},
+		{"a refused record", func(log *Logger, _ *repeatstest.Clock) { log.Log(Fields{Operation: "store.new"}, "said", nil) },
+			[]string{"store.one", "store.two", "store.three"}, "store.new"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange
+			file, terminal := &refusing{}, &bytes.Buffer{}
+			log, clock := repeating(file, terminal)
+			openCounts(log, "store.one", "store.two", "store.three")
+			file.full = true
+
+			// Act
+			got := capturePanic(t, func() { tt.act(log, clock) })
+
+			// Assert
+			if !strings.Contains(fmt.Sprint(got), "disk full") {
+				t.Errorf("panic = %v, want the refusal", got)
+			}
+			said := decodeAll(t, terminal.String())
+			if len(said) != len(tt.want)+1 {
+				t.Fatalf("terminal = %v, want every count and the sink's failure", said)
+			}
+			for i, operation := range tt.want {
+				if said[i].Operation != operation || said[i].Context["repeats"] != 1.0 {
+					t.Errorf("terminal[%d] = %+v, want the count of %s", i, said[i], operation)
+				}
+			}
+			if last := said[len(tt.want)]; last.Operation != "store.logging.sink-failure" || last.Context["target_operation"] != tt.target {
+				t.Errorf("terminal ends with %+v, want the sink's failure naming %s", last, tt.target)
+			}
+			if clock.Pending() != 0 {
+				t.Errorf("%d timers are set for counts already said", clock.Pending())
+			}
+			for _, operation := range []string{"store.one", tt.target} {
+				if got := capturePanic(t, func() { log.Log(Fields{Operation: operation}, "said", nil) }); !strings.Contains(fmt.Sprint(got), "poisoned") {
+					t.Errorf("panic = %v for a later record of %s, want a poisoned sink", got, operation)
+				}
+			}
+		})
+	}
+}
+
+func TestCountsNeitherSinkTakesAreInThePanic(t *testing.T) {
+	// Arrange
+	file := &refusing{}
+	log, _ := repeating(file, failingWriter{errors.New("terminal gone")})
+	openCounts(log, "store.one", "store.two")
+	file.full = true
+
+	// Act
+	got := fmt.Sprint(capturePanic(t, func() { log.Log(Fields{Operation: "store.new"}, "said", nil) }))
+
+	// Assert
+	for _, want := range []string{"disk full", "terminal gone", "store.one", "store.two"} {
+		if !strings.Contains(got, want) {
+			t.Errorf("panic = %s, want it to say %q", got, want)
+		}
+	}
+}
+
+func TestAFailedTerminalLeavesTheCountsInTheFile(t *testing.T) {
+	tests := []struct {
+		name string
+		full bool
+		want string
+	}{
+		{"which takes them", false, "stderr sink failed: terminal gone"},
+		{"or in the panic, when it fails with it", true, "store.one"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange: a mirroring logger whose terminal fails after the counts
+			// are open.
+			file, terminal := &refusing{}, &refusing{}
+			log, _ := repeating(file, terminal)
+			log.terminalEmergencyOnly = false
+			openCounts(log, "store.one", "store.two")
+			held := len(decodeAll(t, file.String()))
+			mirrored := log.file
+			log.file = writerFunc(func(p []byte) (int, error) {
+				n, err := mirrored.Write(p)
+				file.full = tt.full
+				return n, err
+			})
+			log.stderr = failingWriter{errors.New("terminal gone")}
+
+			// Act
+			got := fmt.Sprint(capturePanic(t, func() { log.Log(Fields{Operation: "store.new"}, "said", nil) }))
+
+			// Assert
+			if !strings.Contains(got, tt.want) {
+				t.Errorf("panic = %s, want %q", got, tt.want)
+			}
+			records := decodeAll(t, file.String())[held:]
+			want := []string{"store.new", "store.one", "store.two"}
+			if tt.full {
+				want = want[:1]
+			}
+			var operations []string
+			for _, r := range records {
+				operations = append(operations, r.Operation)
+			}
+			if !reflect.DeepEqual(operations, want) {
+				t.Errorf("the file went on with %v, want %v", operations, want)
+			}
+			if got := capturePanic(t, func() { log.Log(Fields{Operation: "store.one"}, "said", nil) }); !strings.Contains(fmt.Sprint(got), "poisoned") {
+				t.Errorf("panic = %v for a later record, want a poisoned logger", got)
+			}
+		})
+	}
+}
+
+type writerFunc func([]byte) (int, error)
+
+func (f writerFunc) Write(p []byte) (int, error) { return f(p) }
+
 func TestACountRefusedOnTheTerminalTooIsInThePanic(t *testing.T) {
 	// Arrange
 	file := &refusing{}

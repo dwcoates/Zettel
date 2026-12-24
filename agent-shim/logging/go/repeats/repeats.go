@@ -371,6 +371,31 @@ func (f *Folder) FlushInto(write func(line []byte) error, line func(Count) []byt
 	return nil
 }
 
+// GiveUp closes the Folder and answers the line LINE encodes of each open
+// count, oldest first. It is for a sink that has failed: its writer says them
+// somewhere else, and every later record comes back to meet the failure
+// instead of being counted against one the sink refused.
+func (f *Folder) GiveUp(line func(Count) []byte) [][]byte {
+	f.Close()
+	var lines [][]byte
+	f.Flush(func(c Count) { lines = append(lines, line(c)) })
+	return lines
+}
+
+// WriteEach hands each of LINES to WRITE, whatever became of the one before,
+// and answers those it refused, joined, with the first refusal.
+func WriteEach(write func(line []byte) error, lines ...[]byte) (refused []byte, first error) {
+	for _, line := range lines {
+		if err := write(line); err != nil {
+			refused = append(refused, line...)
+			if first == nil {
+				first = err
+			}
+		}
+	}
+	return refused, first
+}
+
 // endLocked ends E's window: its repeats, if any, are written and the slot
 // dropped. A slot that had none is answered, for the record that takes its
 // place. mu is let go of while a count is written.

@@ -740,6 +740,62 @@ func TestFlushIntoTriesEveryCountAndHandsOverTheRefused(t *testing.T) {
 	}
 }
 
+func TestGiveUpAnswersEveryOpenCountAndClosesTheFolder(t *testing.T) {
+	// Arrange
+	s := newSink()
+	for _, template := range []string{"one", "two", "once", "one", "two"} {
+		s.admits(info(template), nil)
+	}
+
+	// Act
+	lines := s.GiveUp(func(c Count) []byte { return []byte(c.Message) })
+
+	// Assert
+	if want := [][]byte{[]byte("one"), []byte("two")}; !reflect.DeepEqual(lines, want) {
+		t.Errorf("lines = %q, want %q", lines, want)
+	}
+	if _, verdict := s.Admit(info("one"), began, nil, nil); verdict != Closed {
+		t.Errorf("verdict = %v for a record given up on, want Closed", verdict)
+	}
+	s.holdsNothing(t)
+}
+
+func TestWriteEachTriesEveryLine(t *testing.T) {
+	tests := []struct {
+		name    string
+		refuses string
+		refused string
+		wantErr string
+	}{
+		{name: "all are taken"},
+		{name: "some are refused", refuses: "ac", refused: "ac", wantErr: "refused a"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange
+			var tried string
+			write := func(line []byte) error {
+				tried += string(line)
+				if strings.Contains(tt.refuses, string(line)) {
+					return fmt.Errorf("refused %s", line)
+				}
+				return nil
+			}
+
+			// Act
+			refused, err := WriteEach(write, []byte("a"), []byte("b"), []byte("c"))
+
+			// Assert
+			if tried != "abc" || string(refused) != tt.refused {
+				t.Errorf("tried %q and refused %q, want every line and %q", tried, refused, tt.refused)
+			}
+			if got := fmt.Sprint(err); (err == nil) != (tt.wantErr == "") || (err != nil && got != tt.wantErr) {
+				t.Errorf("err = %v, want %q", err, tt.wantErr)
+			}
+		})
+	}
+}
+
 func TestAWriterThatLeavesItsCountPanics(t *testing.T) {
 	// Arrange
 	clock := repeatstest.NewClock(began)

@@ -906,9 +906,18 @@ func (l *Logger) requireSinkLocked() {
 }
 
 // sinkFailedLocked poisons the persistent sink, which refused a record of
-// OPERATION with CAUSE, says so on the terminal, and panics.
-func (l *Logger) sinkFailedLocked(now time.Time, operation string, cause error) {
+// OPERATION with CAUSE, says so on the terminal, and panics. The process ends
+// with it, so every count still open is said there first, after COUNT, the one
+// refused if the record was one. No record of the file's is counted from here
+// on: each meets the poison.
+func (l *Logger) sinkFailedLocked(now time.Time, operation string, cause error, count ...[]byte) {
 	l.poisoned = cause
+	counts := append(count, l.fileRepeats.GiveUp(l.countLine)...)
+	// The forwarding queue has not failed, and takes records still.
+	l.forwardRepeats.Flush(func(c repeats.Count) { counts = append(counts, l.countLine(c)) })
+	if unsaid, err := repeats.WriteEach(func(line []byte) error { return writeAll(l.stderr, line) }, counts...); err != nil {
+		panic(fmt.Sprintf("sidecar logging: persistent sink failed: %v; stderr failed too: %v; the counts of repeated records neither took: %s", cause, err, unsaid))
+	}
 	l.reportSinkFailure(now, operation, cause)
 	panic(fmt.Sprintf("sidecar logging: persistent sink failed: %v", cause))
 }
@@ -924,7 +933,8 @@ func (l *Logger) writeTerminalLocked(line []byte) {
 // refuses it is poisoned, and the panic ends the process. It ends it from
 // whichever goroutine the count was due on: the one whose record made room for
 // itself, or the window's own timer, where nothing can recover it. The count's
-// line goes to the terminal first, since no caller holds it to say it again.
+// line goes to the terminal first, and every other open count's with it, since
+// no caller holds them to say them again.
 func (l *Logger) writeCount(take func() (repeats.Count, bool)) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
@@ -941,8 +951,7 @@ func (l *Logger) writeCount(take func() (repeats.Count, bool)) {
 		return line
 	})
 	if err != nil {
-		l.refusedCount(line)
-		l.sinkFailedLocked(l.now().Local(), operation, err)
+		l.sinkFailedLocked(l.now().Local(), operation, err, line)
 	}
 	if line != nil && !l.terminalEmergencyOnly {
 		l.writeTerminalLocked(line)
