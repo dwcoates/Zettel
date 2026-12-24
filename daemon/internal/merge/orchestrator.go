@@ -221,6 +221,10 @@ type orchestrator struct {
 	// turn answers it again (ColdGateStoodAfterFailedAnswer). Only a requeue,
 	// which owns one answer of its own, or the gate's retirement clears it.
 	coldFailed map[ids.WorkspaceID]bool
+	// coldKept holds the raise that came while a workspace's merges were
+	// handed on to another daemon, guarded by coldMu: their take-back applies
+	// it (edgeTakenBack), and the gate's retirement drops it.
+	coldKept map[ids.WorkspaceID]coldGateEdge
 	// coldStanding holds the workspaces whose cold gate stands as the edges
 	// applied so far say, guarded by coldMu (standsAtColdGate).
 	coldStanding map[ids.WorkspaceID]bool
@@ -477,6 +481,7 @@ func newOrchestrator(deps Deps) (*orchestrator, error) {
 		displaces:          map[ids.WorkspaceID]bool{},
 		coldAnswering:      map[ids.WorkspaceID]*coldAnswer{},
 		coldFailed:         map[ids.WorkspaceID]bool{},
+		coldKept:           map[ids.WorkspaceID]coldGateEdge{},
 		coldStanding:       map[ids.WorkspaceID]bool{},
 		runsByWorkspace:    map[ids.WorkspaceID]*run{},
 		requested:          map[ids.WorkspaceID]*requestWait{},

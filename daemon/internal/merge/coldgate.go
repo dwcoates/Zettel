@@ -58,6 +58,13 @@ import (
 //     ends only the session, and the workspace stays open with its merge
 //     (2026-12-14-finished-is-the-only-ending.md, P1).
 //
+// A RAISE WHILE THE MERGES ARE HANDED ON WAITS FOR THEIR TAKE-BACK. A handover
+// that is taken back stands the gate again before the queue has its merges
+// back (rollout's reclaim), and nothing raises the gate after that. The merge
+// is no longer this queue's to mark then, so the raise is kept (coldKept) and
+// applied once the merges are back (edgeTakenBack, from adoptWorkspace), or
+// dropped with the gate's retirement.
+//
 // THE GATE'S EDGES ARE APPLIED IN THE ORDER THEY HAPPENED. A raise and the
 // retirement after it arrive from the fleet's goroutines, and the raise's
 // handling waits for a running merge to let go; applied concurrently, a
@@ -91,6 +98,9 @@ const (
 	// edgeStoodAfterFailedAnswer is the gate standing again because an
 	// answer to it failed: kept as a raise is, never answered by the queue.
 	edgeStoodAfterFailedAnswer
+	// edgeTakenBack is the workspace's merges taken back by this daemon: a
+	// raise kept while they were handed on is applied now.
+	edgeTakenBack
 	// edgeDisabled and edgeEnabled are the workspace disabled and enabled
 	// (disabled.go), ordered with its gate's edges.
 	edgeDisabled
@@ -159,23 +169,26 @@ func (o *orchestrator) applyColdGateEdge(ctx context.Context, edge coldGateEdge)
 	o.noteColdGateEdge(edge)
 	switch edge.kind {
 	case edgeRaised:
-		if o.coldGateRaised(ctx, edge.ws) {
+		if o.coldGateRaised(ctx, edge) {
 			o.compactQueuedColdGate(ctx, edge.ws, false)
 		}
 	case edgeStoodAfterFailedAnswer:
 		o.coldMu.Lock()
 		o.coldFailed[edge.ws] = true
 		o.coldMu.Unlock()
-		if o.coldGateRaised(ctx, edge.ws) {
+		if o.coldGateRaised(ctx, edge) {
 			o.leaveFailedColdGateStanding(ctx, edge.ws)
 		}
 	case edgeRetired:
 		o.coldMu.Lock()
 		delete(o.coldFailed, edge.ws)
+		delete(o.coldKept, edge.ws)
 		o.coldMu.Unlock()
 		o.coldGateRetired(ctx, edge.ws)
 	case edgeBacklogged:
 		o.backloggedAtColdGate(ctx, edge.ws)
+	case edgeTakenBack:
+		o.applyKeptRaise(ctx, edge.ws)
 	case edgeDisabled:
 		o.workspaceDisabled(ctx, edge.ws)
 	case edgeEnabled:
@@ -183,6 +196,45 @@ func (o *orchestrator) applyColdGateEdge(ctx context.Context, edge coldGateEdge)
 	default:
 		panic(fmt.Sprintf("merge: cold gate edge kind %d names no edge", int(edge.kind)))
 	}
+}
+
+// keepForTakeBack keeps EDGE, a raise on a workspace whose merges were handed
+// on to another daemon (errMergeHandedOn), for their take-back. THE RAISE
+// REACHES EVERY DAEMON WATCHING THE WORKSPACE'S SHIM, and a handover leaves
+// several up: the one that owns the merge keeps it at its place, and answers
+// its gate (2026-12-23: two daemons that had handed a merge on recorded this
+// at ERROR).
+func (o *orchestrator) keepForTakeBack(ctx context.Context, edge coldGateEdge, cause error, fields dlog.Context) {
+	o.coldMu.Lock()
+	o.coldKept[edge.ws] = edge
+	o.coldMu.Unlock()
+	o.log(ctx, edge.ws).Info(opColdGate, "the session parked at its cold gate after its merge was handed on; the daemon that owns the merge keeps it at its place", withField(fields, "cause", cause.Error()))
+}
+
+// applyKeptRaise applies the raise kept while WS's merges were handed on, now
+// that they are taken back: a gate still standing here is handled as any
+// raise is, and a gate gone since (another daemon served the workspace
+// meanwhile) leaves nothing to apply.
+func (o *orchestrator) applyKeptRaise(ctx context.Context, ws ids.WorkspaceID) {
+	o.coldMu.Lock()
+	kept, ok := o.coldKept[ws]
+	delete(o.coldKept, ws)
+	o.coldMu.Unlock()
+	if !ok {
+		return
+	}
+	fields := dlog.Context{dlog.KeyWorkspaceID: string(ws)}
+	if !o.deps.AtColdGate(ws) {
+		// THE EDGES SAY IT STANDS, since whoever passed it told this daemon of
+		// no retirement; a merge marked on their word would wait at no gate.
+		o.coldMu.Lock()
+		delete(o.coldStanding, ws)
+		o.coldMu.Unlock()
+		o.log(ctx, ws).Debug(opColdGate, "the cold gate raised while the workspace's merges were handed on stands no more; nothing is applied at their take-back", fields)
+		return
+	}
+	o.log(ctx, ws).Info(opColdGate, "the workspace's merges were taken back with its cold gate standing; the raise kept for them is applied", fields)
+	o.applyColdGateEdge(ctx, kept)
 }
 
 // noteColdGateEdge records whether the gate of EDGE's workspace stands once
@@ -209,17 +261,19 @@ func (o *orchestrator) standsAtColdGate(ws ids.WorkspaceID) bool {
 	return o.coldStanding[ws]
 }
 
-// coldGateRaised keeps WS's merge at its place in line, skipped. A merge only
-// requested is in nobody's line, a merge remediating out of line waits on its
-// repairing turn and goes back in line when it returns, and a merge
-// admitted with no run here is driven by another daemon: each is left as it
-// stands. A merge a suspension handed on is its next owner's to keep in line
-// (errMergeHandedOn). A merge whose run is taken (running, suspended for its take-back,
-// or taken back to resume) is put back in line at its own place
+// coldGateRaised keeps the merge of EDGE's workspace, whose gate was raised,
+// at its place in line, skipped. A merge only requested is in nobody's line, a
+// merge remediating out of line waits on its repairing turn and goes back in
+// line when it returns, and a merge admitted with no run here is driven by
+// another daemon: each is left as it stands. A merge a suspension handed on is
+// its next owner's to keep in line, and EDGE is kept for its take-back
+// (keepForTakeBack). A merge whose run is taken (running, suspended for its
+// take-back, or taken back to resume) is put back in line at its own place
 // (CauseColdGate). A gate passed since its raise (one applied at a take-back)
 // marks nothing. It answers whether the merge stands in line at the gate,
 // which is the merge whose gate the queue answers (compactQueuedColdGate).
-func (o *orchestrator) coldGateRaised(ctx context.Context, ws ids.WorkspaceID) bool {
+func (o *orchestrator) coldGateRaised(ctx context.Context, edge coldGateEdge) bool {
+	ws := edge.ws
 	log := o.log(ctx, ws)
 	repo, ok := o.coldGateQueue(ctx, ws, "raised")
 	if !ok {
@@ -281,11 +335,7 @@ func (o *orchestrator) coldGateRaised(ctx context.Context, ws ids.WorkspaceID) b
 	if taken {
 		err := o.dequeue(ctx, ws, CauseColdGate)
 		if errors.Is(err, errMergeHandedOn) {
-			// THE RAISE REACHES EVERY DAEMON WATCHING THE WORKSPACE'S SHIM,
-			// and a handover leaves several up: the one that owns the merge
-			// keeps it at its place, and answers its gate (2026-12-23: two
-			// daemons that had handed a merge on recorded this at ERROR).
-			log.Info(opColdGate, "the session parked at its cold gate after its merge was handed on; the daemon that owns the merge keeps it at its place", withField(fields, "cause", err.Error()))
+			o.keepForTakeBack(ctx, edge, err, fields)
 			return false
 		}
 		if err != nil {
@@ -384,7 +434,8 @@ func (o *orchestrator) leaveFailedColdGateStanding(ctx context.Context, ws ids.W
 //     the gate waits on this same answer (passColdGate). The raise is noted on
 //     the claim (coldAnswer.raised), and an answer that settles with neither a
 //     session nor a failure applies it once the claim is let go: its re-open
-//     was abandoned and the gate stands again with nobody answering it.
+//     was abandoned and the gate stands again with nobody answering it. A gate
+//     gone by then has nothing left to answer.
 //   - A FAILURE IS FINAL. It is recorded once at ERROR (settleColdAnswer),
 //     the gate is kept as failed (coldFailed) so no raise after it answers
 //     it again, and the merge leaves its queue as a failed merge
@@ -480,6 +531,8 @@ func (o *orchestrator) settleColdAnswer(ctx context.Context, ws ids.WorkspaceID,
 	o.coldMu.Unlock()
 	close(a.done)
 	switch {
+	case again && !o.deps.AtColdGate(ws):
+		log.Info(opColdGate, "the answer to the cold gate of a queued merge's workspace was abandoned, and the gate raised while it ran stands no more; nothing is applied", fields)
 	case again:
 		// ONE RAISE IS APPLIED ONCE, so this ends: the next answer is asked
 		// again only by a raise that comes while it runs itself.

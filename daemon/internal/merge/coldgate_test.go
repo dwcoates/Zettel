@@ -454,7 +454,7 @@ func TestAColdGateThatEndsARunIsTheQueuesToAnswerOnlyWhileTheMergeStaysInLine(t 
 			}
 
 			// Act
-			got := h.o.coldGateRaised(context.Background(), theWorkspace)
+			got := h.o.coldGateRaised(context.Background(), coldGateEdge{ws: theWorkspace, kind: edgeRaised})
 
 			// Assert
 			if got != tc.want {
@@ -1158,6 +1158,7 @@ func TestAGateRaisedDuringAnAnswerThatIsAbandonedIsAnsweredAgain(t *testing.T) {
 	raisedOnce := func(t *testing.T) *harness {
 		t.Helper()
 		h := twoInLine(t)
+		standAtColdGate(h, theWorkspace)
 		h.compactGateAbandoned = true
 		h.duringCompactGate = func(ws ids.WorkspaceID) {
 			// This answer's own abandonment is already read.
@@ -1201,10 +1202,177 @@ func TestAGateRaisedDuringAnAnswerThatIsAbandonedIsAnsweredAgain(t *testing.T) {
 
 		// Assert
 		rec, ok := coldGateRecord(h, "info", "the answer to the cold gate of a queued merge's workspace was abandoned and the gate was raised while it ran; the raise is applied now")
-		if !ok || rec.Context["workspace"] != string(theWorkspace) || rec.Context["asker"] != "the queue" {
+		if !ok || rec.Context[dlog.KeyWorkspaceID] != string(theWorkspace) || rec.Context["asker"] != "the queue" {
 			t.Fatalf("the second answer was recorded as %+v, want an INFO naming the workspace and who asked first", rec)
 		}
 	})
+}
+
+func TestAGateRaisedDuringAnAbandonedAnswerAndGoneSinceIsNotAnsweredAgain(t *testing.T) {
+	// Arrange: the raise inside the answer is retired before the answer
+	// settles.
+	h := twoInLine(t)
+	standAtColdGate(h, theWorkspace)
+	h.compactGateAbandoned = true
+	h.duringCompactGate = func(ws ids.WorkspaceID) {
+		h.o.ColdGateRaised(ws)
+		h.mu.Lock()
+		delete(h.coldGated, ws)
+		h.mu.Unlock()
+	}
+
+	// Act
+	h.o.ColdGateRaised(theWorkspace)
+
+	// Assert
+	if got := compacted(h); !slices.Equal(got, []ids.WorkspaceID{theWorkspace}) {
+		t.Fatalf("gates compacted = %v, want the abandoned answer and none after the gate went", got)
+	}
+	rec, ok := coldGateRecord(h, "info", "the answer to the cold gate of a queued merge's workspace was abandoned, and the gate raised while it ran stands no more; nothing is applied")
+	if !ok || rec.Context[dlog.KeyWorkspaceID] != string(theWorkspace) {
+		t.Fatalf("the settled answer was recorded as %+v, want an INFO naming the workspace", rec)
+	}
+}
+
+// handedOnAtColdGate queues two merges and hands theWorkspace's on to another
+// daemon, its cold gate standing here as a handover's take-back stands it
+// before the queue has its merges back.
+func handedOnAtColdGate(t *testing.T) *harness {
+	t.Helper()
+	h := twoInLine(t)
+	if err := h.o.SuspendForTransfer(context.Background(), theWorkspace); err != nil {
+		t.Fatalf("SuspendForTransfer: %v", err)
+	}
+	standAtColdGate(h, theWorkspace)
+	return h
+}
+
+// adoptHandedOn takes theWorkspace's merges back into the harness's daemon.
+func adoptHandedOn(t *testing.T, h *harness) {
+	t.Helper()
+	if err := h.o.AdoptWorkspace(context.Background(), theWorkspace); err != nil {
+		t.Fatalf("AdoptWorkspace: %v", err)
+	}
+}
+
+func TestAGateRaisedWhileTheMergesAreHandedOnIsKeptForTheirTakeBack(t *testing.T) {
+	// Arrange
+	h := handedOnAtColdGate(t)
+
+	// Act
+	h.o.ColdGateRaised(theWorkspace)
+
+	// Assert
+	if got := compacted(h); len(got) != 0 {
+		t.Fatalf("gates compacted = %v, want none while another daemon has the merge", got)
+	}
+	if entryIn(t, h, theWorkspace).ColdGated {
+		t.Fatal("a merge handed on to another daemon was marked here")
+	}
+	rec, ok := coldGateRecord(h, "info", "the session parked at its cold gate after its merge was handed on; the daemon that owns the merge keeps it at its place")
+	if !ok || rec.Context[dlog.KeyWorkspaceID] != string(theWorkspace) || rec.Context["repo"] != string(h.repoKey()) {
+		t.Fatalf("the kept raise was recorded as %+v, want an INFO naming the workspace and its queue", rec)
+	}
+	if rec, failed := coldGateRecord(h, "error", ""); failed {
+		t.Fatalf("an ERROR %+v was recorded for a raise that is only kept", rec)
+	}
+}
+
+func TestATakeBackAppliesTheGateRaisedWhileTheMergesWereHandedOn(t *testing.T) {
+	tests := []struct {
+		name string
+		// away is what happened to the gate while the merges were handed on.
+		away          func(h *harness)
+		wantCompacted []ids.WorkspaceID
+		wantMarked    bool
+		// wantLevel and wantRecord name the record the take-back leaves, where
+		// it leaves one.
+		wantLevel, wantRecord string
+	}{
+		{name: "a raise is answered once", away: func(h *harness) {
+			h.o.ColdGateRaised(theWorkspace)
+		}, wantCompacted: []ids.WorkspaceID{theWorkspace}, wantMarked: true,
+			wantLevel: "info", wantRecord: "the workspace's merges were taken back with its cold gate standing; the raise kept for them is applied"},
+		{name: "a stand after a failed answer is left to the user", away: func(h *harness) {
+			h.o.ColdGateStoodAfterFailedAnswer(theWorkspace)
+		}, wantMarked: true,
+			wantLevel: "error", wantRecord: "an answer to the cold gate of a queued merge's workspace failed and the gate stands again; the queue does not answer it again, and the merge stays skipped until the user answers it"},
+		{name: "a gate retired since is not answered", away: func(h *harness) {
+			h.o.ColdGateRaised(theWorkspace)
+			h.o.ColdGateRetired(theWorkspace)
+		}},
+		{name: "a gate standing here no more is not answered", away: func(h *harness) {
+			h.o.ColdGateRaised(theWorkspace)
+			h.mu.Lock()
+			delete(h.coldGated, theWorkspace)
+			h.mu.Unlock()
+		}, wantLevel: "debug", wantRecord: "the cold gate raised while the workspace's merges were handed on stands no more; nothing is applied at their take-back"},
+		{name: "no raise is made up", away: func(*harness) {}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange
+			h := handedOnAtColdGate(t)
+			tt.away(h)
+
+			// Act
+			adoptHandedOn(t, h)
+
+			// Assert
+			if got := compacted(h); !slices.Equal(got, tt.wantCompacted) {
+				t.Fatalf("gates compacted = %v, want %v", got, tt.wantCompacted)
+			}
+			if got := entryIn(t, h, theWorkspace).ColdGated; got != tt.wantMarked {
+				t.Fatalf("the merge is marked at its gate = %v, want %v", got, tt.wantMarked)
+			}
+			if got := h.o.standsAtColdGate(theWorkspace); got != tt.wantMarked {
+				t.Fatalf("the gate stands as the edges say = %v, want %v", got, tt.wantMarked)
+			}
+			if tt.wantRecord == "" {
+				return
+			}
+			if rec, ok := coldGateRecord(h, tt.wantLevel, tt.wantRecord); !ok || rec.Context[dlog.KeyWorkspaceID] != string(theWorkspace) {
+				t.Fatalf("the take-back was recorded as %+v, want %s %q naming the workspace", rec, tt.wantLevel, tt.wantRecord)
+			}
+		})
+	}
+}
+
+func TestATakeBackAppliesAKeptRaiseOnlyOnce(t *testing.T) {
+	// Arrange
+	h := handedOnAtColdGate(t)
+	h.o.ColdGateRaised(theWorkspace)
+	adoptHandedOn(t, h)
+	standAtColdGate(h, theWorkspace)
+
+	// Act
+	adoptHandedOn(t, h)
+
+	// Assert
+	if got := compacted(h); !slices.Equal(got, []ids.WorkspaceID{theWorkspace}) {
+		t.Fatalf("gates compacted = %v, want the kept raise applied at its first take-back alone", got)
+	}
+}
+
+func TestATakeBackAnswersNoGateOfAMergeAnAbandonmentEndsThere(t *testing.T) {
+	// Arrange: the user dropped the merge while a pause held it, before the
+	// handover.
+	h := handedOnAtColdGate(t)
+	h.o.ColdGateRaised(theWorkspace)
+	h.o.mu.Lock()
+	h.o.abandonsAtTakeBack[theWorkspace] = CauseUserDrop
+	h.o.mu.Unlock()
+
+	// Act
+	adoptHandedOn(t, h)
+
+	// Assert
+	if got := queueOrderOf(t, h); !slices.Equal(got, []ids.WorkspaceID{"ws-2"}) {
+		t.Fatalf("queue = %v, want the dropped merge gone", got)
+	}
+	if got := compacted(h); len(got) != 0 {
+		t.Fatalf("gates compacted = %v, want none for a merge that is gone", got)
+	}
 }
 
 func TestAGateStoodAgainAfterAFailedAnswerIsNeverAnsweredAgainByTheQueue(t *testing.T) {

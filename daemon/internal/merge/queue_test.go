@@ -1921,8 +1921,8 @@ func TestADequeueDecidesAgainstASuspensionUnderOneLock(t *testing.T) {
 			err := h.o.dequeue(context.Background(), theWorkspace, cause)
 
 			// Assert.
-			if (err != nil) != tc.wantErr {
-				t.Fatalf("dequeue = %v, want an error %v", err, tc.wantErr)
+			if (err != nil) != tc.wantErr || errors.Is(err, errMergeHandedOn) != tc.wantErr {
+				t.Fatalf("dequeue = %v, want its handed-on refusal %v", err, tc.wantErr)
 			}
 			if tc.wantErr && !errors.Is(err, errMergeHandedOn) {
 				t.Fatalf("dequeue = %v, want errMergeHandedOn", err)

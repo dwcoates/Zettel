@@ -445,7 +445,7 @@ func TestAColdGateRaisedAsItsMergeStepsAsidePutsItBackInLine(t *testing.T) {
 	h.db.mu.Unlock()
 
 	// Act
-	h.o.coldGateRaised(context.Background(), theWorkspace)
+	h.o.coldGateRaised(context.Background(), coldGateEdge{ws: theWorkspace, kind: edgeRaised})
 	got := receiveWithin(t, done, "the step aside ending")
 
 	// Assert
