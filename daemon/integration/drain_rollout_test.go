@@ -308,9 +308,8 @@ func TestHandoverTransfersAFreeWorkspaceThroughTheAdoptionRendezvous(t *testing.
 	}
 	incumbentRoster := d.WatchRoster()
 	// THE FREE WORKSPACE HAS RUN A TURN, which holds its idle session up
-	// (wsm.ShimIdleHold). One that ran none is held by its start alone, which
-	// the relaunch's record clears: the successor parks the newer shim within
-	// milliseconds of its bring-up, before the test can ask it anything.
+	// (wsm.ShimIdleHold), so the successor does not park the newer shim before
+	// the test can ask it anything.
 	if ran := free.submit("the free workspace's turn", "k-handover-0", conversationv1.PromptOrigin_PROMPT_ORIGIN_WEBAPP_USER_SENT); ran.GetSuccess() == nil {
 		t.Fatalf("SubmitPrompt(free) = %v, want the turn accepted", ran)
 	}
