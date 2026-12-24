@@ -331,34 +331,13 @@ func (w *watcher) routeSessionUpdateArmLocked(update *conversationv1.SessionUpda
 func (w *watcher) routeQueryDiedLocked(update *conversationv1.SessionUpdate) {
 	w.log.Error("daemon.sessionwatcher.query_died", "the session's query died", nil)
 	w.sessionEnded = true
+	w.queryDeath = update
 	// A TERMINAL HELD FOR A NAME THAT WILL NEVER COME. The query is dead, so
 	// StartTurn's answer — the only thing that names the main agent — is not
 	// arriving; the views take the terminal now rather than lose it.
 	w.flushHeldTerminalLocked()
 
-	w.sinks.Footer.OnSessionUpdate(w.ws, update)
-	// THE FEED MAY NOT KNOW THE TURN YET. OnTurnOpening records the turn
-	// BEFORE StartTurn is called, and a query that dies while that call is
-	// still in flight beats Feed.OnTurnOpened -- the feed's only other source
-	// for which turn is running. Handing it over here is what makes the
-	// death's terminal reach the turn it killed; without it the push drew
-	// nothing and the turn's ending waited on the shim's own query_died
-	// terminal, which reaches the feed by the store in no fixed order.
-	if w.turn != nil {
-		w.sinks.Feed.OnTurnOpened(w.ws, *w.turn)
-	}
-	w.sinks.Feed.OnSessionUpdate(w.ws, update)
-	w.mu.later(func() { w.sinks.Sidebar.OnSessionUpdate(w.ws, update) })
-
-	// EVERY TURN THE QUERY HELD DIES WITH IT: the one in flight, then each
-	// one waiting behind it as it stands in flight in turn.
-	for w.turn != nil {
-		ended := *w.turn
-		w.turnEndedLocked(ended, wsm.CloseFailed, false)
-		if w.turn != nil {
-			w.sinks.Feed.OnTurnOpened(w.ws, *w.turn)
-		}
-	}
+	w.endQueryTurnsLocked(update)
 	// NOTHING SURVIVES THE SESSION'S QUERY, so every live item concludes here,
 	// and the vendor that ran them owes nothing.
 	w.vendorBusy, w.vendorKeepaliveAlone = false, false
@@ -368,6 +347,42 @@ func (w *watcher) routeQueryDiedLocked(update *conversationv1.SessionUpdate) {
 	// THE DAEMON RESTARTS THE SESSION: nothing in the shim restarts a query
 	// it lost, so the lifecycle sink is told once the lock is let go.
 	w.pendingQueryDeath = true
+}
+
+// endQueryTurnsLocked tells the views the query died and ends every turn it
+// held: the one in flight, then each one waiting behind it as it stands in
+// flight in turn.
+//
+// A TURN STILL OPENING IS LEFT TO ITS OWN StartTurn, whose answer the push can
+// beat. Refused, the prompt never ran: the queue holds it for the restarted
+// session, which delivers it under the same turn id, so a failure closed on it
+// here would stand on a prompt that runs later. Accepted, the turn did die, and
+// OnTurnOpened ends it here. The queue makes one shim call at a time, so no
+// other turn stands behind one still opening.
+func (w *watcher) endQueryTurnsLocked(update *conversationv1.SessionUpdate) {
+	w.sinks.Footer.OnSessionUpdate(w.ws, update)
+	// THE FEED MAY NOT KNOW THE TURN YET, and it draws the death's terminal
+	// against the turn it believes is running: without the turn handed over
+	// here, the push drew nothing and the turn's ending waited on the shim's
+	// own query_died terminal, which reaches the feed by the store in no
+	// fixed order.
+	if w.turn != nil && w.turnAccepted {
+		w.sinks.Feed.OnTurnOpened(w.ws, *w.turn)
+	}
+	w.sinks.Feed.OnSessionUpdate(w.ws, update)
+	w.mu.later(func() { w.sinks.Sidebar.OnSessionUpdate(w.ws, update) })
+
+	for w.turn != nil && w.turnAccepted {
+		w.turnEndedLocked(*w.turn, wsm.CloseFailed, false)
+		if w.turn != nil && w.turnAccepted {
+			w.sinks.Feed.OnTurnOpened(w.ws, *w.turn)
+		}
+	}
+	if w.turn != nil {
+		w.log.Info("daemon.sessionwatcher.query_died_under_opening", "the query died while a turn was still going to the shim; the shim's answer to it decides the turn", dlog.Context{
+			"turn_id": string(*w.turn),
+		})
+	}
 }
 
 // sessionArm names a SessionUpdate's set arm for a log record.

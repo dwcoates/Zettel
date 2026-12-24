@@ -169,6 +169,9 @@ type watcher struct {
 	// died, or the daemon is deliberately ending it (SessionEnding) — which is
 	// the one way a stream may legally end without a terminal.
 	sessionEnded bool
+	// queryDeath is the update that stated the vendor query's death, nil while
+	// the query lives. A turn accepted after it is ended by it (OnTurnOpened).
+	queryDeath *conversationv1.SessionUpdate
 	// degraded records that a standing stream is actually DOWN -- a stream
 	// that ended while the session was live, or a watch that could not be
 	// opened. It, and not the link state, is what a re-open answers: the
@@ -1234,6 +1237,12 @@ func (w *watcher) OnTurnOpened(ws ids.WorkspaceID, prompt *conversationv1.AgentP
 	// naming instead, the footer took a terminal for a turn it had never seen
 	// start and never came back to idle.
 	w.releaseHeldTerminalLocked()
+	// THE QUERY DIED BEFORE THE ACCEPTANCE ARRIVED: the turn it had taken died
+	// with it, and the push that said so left the turn to this answer.
+	if w.queryDeath != nil && w.turn != nil {
+		w.endQueryTurnsLocked(w.queryDeath)
+		w.flushTurnEndsAsync()
+	}
 }
 
 // SessionEnding records that the daemon itself is ending this session, so the
