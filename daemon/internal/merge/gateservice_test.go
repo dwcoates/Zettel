@@ -12,6 +12,8 @@ import (
 	"zettel/daemon/internal/scriptrunner"
 	"zettel/daemon/internal/testsclient"
 	"zettel/daemon/internal/wsm"
+
+	"zettel/testrun/gatesuites"
 )
 
 // fakeTestService is the test service the suite's gates run on: each run is
@@ -270,7 +272,8 @@ func startedHeld(t *testing.T, h *harness) string {
 func atTestsWithRun(run string) func(*progressDoc) {
 	return func(d *progressDoc) {
 		atStep(TabTests, 1)(d)
-		d.TestRun = run
+		// The harness's change selects every suite, in one phase.
+		d.TestRun, d.TestRunSuites = run, gatesuites.Full("the harness's change").Suites
 	}
 }
 

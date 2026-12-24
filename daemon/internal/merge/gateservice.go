@@ -104,21 +104,19 @@ func (g *gateRun) serviceRun(ctx context.Context, dir string, argv []string) (st
 		r.o.log(ctx, r.ws).Info("daemon.merge.tests", "the gate's run is already going on the test service; the gate watches it from its start", withField(fields, "run", run))
 		return run, nil
 	}
-	name, err := r.o.workspaceName(ctx, "daemon.merge.tests", r.ws)
-	if err != nil {
-		return "", err
-	}
-	run, err = r.o.deps.Tests.Start(ctx, testsclient.Spec{Dir: dir, Argv: argv, Env: r.o.deps.GateEnv, Label: fmt.Sprintf("%s round %d", name, g.round.n)})
+	run, err := r.o.deps.Tests.Start(ctx, testsclient.Spec{Dir: dir, Argv: argv, Env: r.o.deps.GateEnv, Label: fmt.Sprintf("%s round %d", g.name, g.round.n)})
 	if err != nil {
 		return "", &gateUnstartedError{err: err}
 	}
-	if err := r.checkpoint(ctx, TabTests, func(d *progressDoc) { d.TestRun = run }); err != nil {
+	if err := r.checkpoint(ctx, TabTests, func(d *progressDoc) {
+		d.TestRun, d.TestRunSuites, d.TestRunFirst = run, g.start.Suites, g.start.First
+	}); err != nil {
 		if stopErr := r.o.deps.Tests.Stop(context.WithoutCancel(ctx), run); stopErr != nil {
 			r.o.log(ctx, r.ws).Error("daemon.merge.tests", "the gate's run could not be recorded, and stopping it failed; it runs on with no record naming it", withField(withField(fields, "run", run), "error", stopErr.Error()))
 		}
 		return "", err
 	}
-	r.o.log(ctx, r.ws).Info("daemon.merge.tests", "started the gate's run on the test service", withField(withField(withField(withField(fields, "run", run), "merge", string(r.lease.ID)), "workspace_name", name), "gate", g.kind))
+	r.o.log(ctx, r.ws).Info("daemon.merge.tests", "started the gate's run on the test service", withField(withField(withField(withField(fields, "run", run), "merge", string(r.lease.ID)), "workspace_name", g.name), "gate", g.kinds.String()))
 	return run, nil
 }
 

@@ -642,13 +642,16 @@ const (
 	testMetricsMergeEnv     = "ZETTEL_TEST_METRICS_MERGE"
 	testMetricsWorkspaceEnv = "ZETTEL_TEST_METRICS_WORKSPACE"
 	testMetricsGateEnv      = "ZETTEL_TEST_METRICS_GATE"
+	// testMetricsGateFirstEnv names the kind of the suites a run of both
+	// phases runs first (testtimes.EnvGateFirst), whose series carry it in
+	// place of testMetricsGateEnv's.
+	testMetricsGateFirstEnv = "ZETTEL_TEST_METRICS_GATE_FIRST"
 )
 
-// The kinds of gate run a merge has, which testrun labels its run series
-// with (gate): the rule suites run first as a run of their own, the main run
-// holds the rest of the selection (or all of it when no rule suite was
-// selected), and a rerun is any run after a fixing attempt repaired the
-// branch.
+// The kinds of phase a merge's gate has, which testrun labels its run series
+// with (gate): the rule suites run first, the main phase holds the rest of the
+// selection (or all of it when no rule suite was selected), and a rerun is
+// either phase after a fixing attempt repaired the branch.
 const (
 	GateRules = "rules"
 	GateMain  = "main"
@@ -659,11 +662,34 @@ const (
 type gateIdentity struct {
 	// Merge is the merge's lease ID and Workspace its workspace's name.
 	Merge, Workspace string
-	// Kind is GateRules, GateMain or GateRerun.
-	Kind string
+	gateKinds
 }
 
-// gateKind answers which kind of gate run is phase PHASE of PHASES after
+// gateKinds are the kinds (GateRules, GateMain or GateRerun) of the phases one
+// start of the gate's script runs: Kind its suites', and First, for a start
+// of both phases, that of the suites it runs first.
+type gateKinds struct {
+	Kind, First string
+}
+
+// String is the kinds as a record names them, in the order they run.
+func (k gateKinds) String() string {
+	if k.First == "" {
+		return k.Kind
+	}
+	return k.First + "," + k.Kind
+}
+
+// gateKindsOf answers the kinds of start I of STARTS after ATTEMPT fixing
+// attempts.
+func gateKindsOf(starts []gateStart, i, attempt int) gateKinds {
+	if len(starts[i].First) > 0 {
+		return gateKinds{Kind: gateKind(1, 2, attempt), First: gateKind(0, 2, attempt)}
+	}
+	return gateKinds{Kind: gateKind(i, len(starts), attempt)}
+}
+
+// gateKind answers which kind is phase PHASE of PHASES after
 // ATTEMPT fixing attempts.
 func gateKind(phase, phases, attempt int) string {
 	switch {
@@ -695,6 +721,9 @@ func gateArgv(argv []string, metricsRoot, events string, id *gateIdentity) []str
 		env = append(env, testMetricsRootEnv+"="+metricsRoot, testMetricsTriggerEnv+"="+TriggerMergeQueue)
 		if id != nil {
 			env = append(env, testMetricsMergeEnv+"="+id.Merge, testMetricsWorkspaceEnv+"="+id.Workspace, testMetricsGateEnv+"="+id.Kind)
+			if id.First != "" {
+				env = append(env, testMetricsGateFirstEnv+"="+id.First)
+			}
 		}
 	}
 	return append(env, argv...)

@@ -1333,7 +1333,7 @@ func resumedAtPhaseOne(t *testing.T, h *harness, before string) (*run, tabRound)
 		t.Fatalf("seed log: %v", err)
 	}
 	r.mu.Lock()
-	r.prog.GatePhase = 1
+	r.prog.GatePhase, r.prog.GatePassed = 1, []string{"repo-scans", "shellcheck"}
 	r.prog.GateLog = &gateLogDoc{Phase: int64(len(before))}
 	r.mu.Unlock()
 	return r, round
@@ -1388,7 +1388,7 @@ func TestAGateResumedWithoutItsEarlierPhasesLogRunsFromItsStart(t *testing.T) {
 	r := phasedGateRun(t, h, shimChange)
 	passingPhases(h)()
 	round := r.openTestsRound(context.Background())
-	r.prog.GatePhase = 1
+	r.prog.GatePhase, r.prog.GatePassed = 1, []string{"repo-scans", "shellcheck"}
 	r.prog.GateLog = &gateLogDoc{Phase: 40}
 	var checkpoints []int
 
@@ -1399,7 +1399,9 @@ func TestAGateResumedWithoutItsEarlierPhasesLogRunsFromItsStart(t *testing.T) {
 	if err != nil || !verdict.result.Passed || verdict.round != round.n || !slices.Equal(checkpoints, []int{0, 1}) {
 		t.Fatalf("gate = %+v, %v, checkpoints %v; want both phases in the live round", verdict, err, checkpoints)
 	}
-	gateRecord(t, h, "no longer holds the gate's earlier phase")
+	if why := gateRecord(t, h, "the gate runs again from its start in the same run")["why"]; why != "the run's log no longer holds the gate's earlier phase" {
+		t.Fatalf("why = %v, want the lost log", why)
+	}
 }
 
 func TestAnEmptySelectionInAContinuedRunAddsToItsLog(t *testing.T) {
