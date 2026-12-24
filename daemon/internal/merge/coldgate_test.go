@@ -342,7 +342,7 @@ func TestAMergeTakenBackButNotResumedGoesBackToItsPlaceAtItsColdGate(t *testing.
 // The queue answers the gate of a merge that keeps its place, never of one an
 // abandonment takes off its queue as the gate ends its run.
 func TestAColdGateThatEndsARunIsTheQueuesToAnswerOnlyWhileTheMergeStaysInLine(t *testing.T) {
-	left := logLike{level: "debug", op: opColdGate, text: "the merge leaves its queue on an abandonment that met its cold gate; the queue does not answer the gate",
+	left := logLike{level: "debug", op: opColdGate, text: "the merge is not kept in line at its workspace's cold gate: it left its queue, or leaves it at its take-back; the queue does not answer the gate",
 		context: map[string]string{"workspace": string(theWorkspace)}}
 	tests := []struct {
 		name string
@@ -361,6 +361,13 @@ func TestAColdGateThatEndsARunIsTheQueuesToAnswerOnlyWhileTheMergeStaysInLine(t 
 			h.o.mu.Lock()
 			defer h.o.mu.Unlock()
 			h.o.abandonsAtTakeBack[theWorkspace] = CauseUserDrop
+		}},
+		{name: "a merge evicted as its run put it back in line", wantRecord: &left, meanwhile: func(_ *testing.T, h *harness) {
+			h.o.mu.Lock()
+			defer h.o.mu.Unlock()
+			r := h.o.runsByWorkspace[theWorkspace]
+			r.endExit, r.abandonedBy = string(CauseColdGate), CauseUserDrop
+			delete(h.o.runsByWorkspace, theWorkspace)
 		}},
 		{name: "a merge evicted already", wantRecord: &left, meanwhile: func(t *testing.T, h *harness) {
 			if err := h.db.RemoveMergeQueueEntry(context.Background(), h.repoKey(), theWorkspace, string(CauseUserDrop)); err != nil {

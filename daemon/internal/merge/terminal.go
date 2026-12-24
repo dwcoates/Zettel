@@ -1468,6 +1468,19 @@ func (r *run) endedRequeued() bool {
 	return AbandonCause(r.endExit).requeues()
 }
 
+// dropRequeued takes the run's merge off its queue for CAUSE, an abandonment
+// recorded on the run as its cold gate put the merge back in line. THE RAISE
+// AND THE ABANDONMENT BOTH END HERE, ON ONE DROP: whichever comes first makes
+// it and the other waits for it, so a raise never answers the gate of a merge
+// about to leave, a merge requeued after its eviction is never dropped by the
+// raise's own, and an eviction whose caller went away is still carried out.
+func (r *run) dropRequeued(ctx context.Context, cause AbandonCause) error {
+	r.requeuedDrop.Do(func() {
+		r.requeuedDropErr = r.o.dequeue(context.WithoutCancel(ctx), r.ws, cause)
+	})
+	return r.requeuedDropErr
+}
+
 // abandonRunning ABANDONS a merge that is running, whatever step it is on,
 // once dequeue recorded the abandonment on it (run.abandonedBy). Its context
 // is cancelled with the cause, which stops the run at its next git command

@@ -1876,6 +1876,17 @@ func TestADequeueDecidesAgainstASuspensionUnderOneLock(t *testing.T) {
 			if _, inLine := h.entryOf(theWorkspace); inLine {
 				t.Fatal("the merge its cold gate put back in line is still on its queue")
 			}
+			if tc.backInLine {
+				// The raise ends on the same drop: a merge requeued since is
+				// not its to take off.
+				enqueue(t, h)
+				if err := r.dropRequeued(context.Background(), CauseUserDrop); err != nil {
+					t.Fatalf("dropRequeued: %v", err)
+				}
+				if _, inLine := h.entryOf(theWorkspace); !inLine {
+					t.Fatal("the raise dropped the merge again, after it was requeued")
+				}
+			}
 			if abandoned != tc.wantAbandoned || recorded != tc.wantRecorded {
 				t.Fatalf("abandoned %q and left for the take-back %q, want %q and %q", abandoned, recorded, tc.wantAbandoned, tc.wantRecorded)
 			}

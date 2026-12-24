@@ -306,7 +306,7 @@ func (o *orchestrator) staysInLine(ctx context.Context, repo wsm.RepoKey, ws ids
 	if still && (leaving == "" || leaving.requeues()) {
 		return true
 	}
-	o.log(ctx, ws).Debug(opColdGate, "the merge leaves its queue on an abandonment that met its cold gate; the queue does not answer the gate", withField(withField(fields, "queued", still), "cause", string(leaving)))
+	o.log(ctx, ws).Debug(opColdGate, "the merge is not kept in line at its workspace's cold gate: it left its queue, or leaves it at its take-back; the queue does not answer the gate", withField(withField(fields, "queued", still), "cause", string(leaving)))
 	return false
 }
 

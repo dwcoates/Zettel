@@ -168,6 +168,10 @@ type run struct {
 	// endExit is how a run that reached its teardown leaves its queue's head
 	// (headExitOf), set once by teardown. Guarded by the orchestrator's mutex.
 	endExit string
+	// requeuedDrop is the one drop of the run's merge after its cold gate put
+	// it back in line, and requeuedDropErr how it ended (dropRequeued).
+	requeuedDrop    sync.Once
+	requeuedDropErr error
 	// displaced is the user turn this merge displaced, captured at admission
 	// with the text it carried.
 	displaced *Displaced

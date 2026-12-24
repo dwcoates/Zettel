@@ -903,9 +903,9 @@ func (o *orchestrator) dequeue(ctx context.Context, ws ids.WorkspaceID, cause Ab
 			return err
 		}
 		// A RUN ITS COLD GATE ENDED FIRST put the merge back in line, where
-		// this abandonment ends it now.
-		if !cause.requeues() && r.endedRequeued() {
-			return o.dequeue(ctx, ws, cause)
+		// the abandonment that took the gate's place on the run ends it now.
+		if standing := r.abandonedFor(); !standing.requeues() && r.endedRequeued() {
+			return r.dropRequeued(ctx, standing)
 		}
 		return nil
 	case running || takenAway:
