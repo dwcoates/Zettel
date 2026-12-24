@@ -1516,3 +1516,36 @@ func TestAFreshAnnouncementThatCannotBeRecordedIsAnError(t *testing.T) {
 	}
 	t.Fatalf("records = %+v, want the failed record at ERROR with its context", log.Records())
 }
+
+// orderedCaches and orderedRetrier record the free edge's calls in order.
+type orderedCaches struct {
+	fakeCaches
+	calls *[]string
+}
+
+func (c *orderedCaches) SessionFree(ids.WorkspaceID, bool) {
+	*c.calls = append(*c.calls, "record work")
+}
+
+type orderedRetrier struct{ calls *[]string }
+
+func (r orderedRetrier) RetryWithheld(ids.WorkspaceID) { *r.calls = append(*r.calls, "retry park") }
+
+// THE WORK IS ON THE RECORD BEFORE A PENDING PARK IS ASKED AGAIN, or the park
+// reads the clock from before the turn that just ended (2026-12-24).
+func TestOnFreeRecordsTheWorkBeforeItRetriesAStandDown(t *testing.T) {
+	// Arrange
+	var calls []string
+	sink := newTestLifecycle(dlog.NewTestLogger())
+	sink.queue = &fakeFreeQueue{}
+	sink.standDowns = built[WithheldRetrier](orderedRetrier{&calls})
+	sink.caches = &orderedCaches{calls: &calls}
+
+	// Act
+	sink.OnFree("ws-1", true)
+
+	// Assert
+	if want := []string{"record work", "retry park"}; !slices.Equal(calls, want) {
+		t.Fatalf("calls = %v, want %v", calls, want)
+	}
+}
