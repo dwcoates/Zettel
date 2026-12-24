@@ -199,7 +199,23 @@ func (e *movedError) Error() string { return "the daemon asked refused the promp
 // because it does not serve the workspace, or no longer accepts connections.
 func tookNothing(err error) bool {
 	var moved *movedError
-	return errors.As(err, &moved) || errors.Is(err, bounce.ErrMovedAway) || errors.Is(err, syscall.ECONNREFUSED)
+	return errors.As(err, &moved) || errors.Is(err, bounce.ErrMovedAway) || TargetGone(err)
+}
+
+// TargetGone reports whether ERR is the kernel refusing a connection to
+// another daemon's private address.
+//
+// A REFUSED CONNECTION IS THE DAEMON'S END, READ WHERE IT CANNOT BE STALE. A
+// daemon's private listener never reopens, so a refusal says for good that
+// the daemon accepts nothing more. Its life lock says less: an exiting daemon
+// closes its listener first and holds the lock until its process is gone, so
+// for that span the lock reads "runs" of a daemon no call can reach
+// (2026-11-19: a page's five subscriptions were forwarded to an incumbent 36
+// ms after it logged its exit, were refused, and the page filed
+// daemonUnreachable). No request byte left this daemon on a refused dial, so
+// answering the call here repeats nothing.
+func TargetGone(err error) bool {
+	return errors.Is(err, syscall.ECONNREFUSED)
 }
 
 // forward submits the prompt to the daemon at ADDRESS.

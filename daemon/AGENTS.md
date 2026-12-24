@@ -1968,6 +1968,9 @@ refused every prompt (`elisp.input.gate-refused gate=:restarting`) for hours.
   finishing workspace's own compaction stays on the prompt handler, because
   its merge moves with it. Before it, such a prompt waited on a session this
   daemon may not bring up, or was refused (2026-12-23).
+  A prompt an rpc sends on an agent's behalf to a workspace of its own (a
+  gather's, a card question's) goes through `server.submitAgentSent`, which
+  forwards it as a client's call is.
 - **A finished workspace is served by no daemon.** `wsm.MarkFinished` is the
   one finish write and clears `serving_instance` and `spawned_shim_pid` in the
   same update, so every finish path releases serving. `served` never transfers

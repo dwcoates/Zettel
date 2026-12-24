@@ -6,7 +6,9 @@ import (
 	"net"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"strings"
+	"syscall"
 	"testing"
 
 	"connectrpc.com/connect"
@@ -401,6 +403,26 @@ func TestOnlyAServedWorkspacesNoticeIsRetired(t *testing.T) {
 			}
 			if _, left := dlog.FindRecord(log.Records(), dlog.RecordQuery{Level: "info", Operation: op}); left == tt.want {
 				t.Fatalf("records = %+v, want the notice left standing recorded exactly when it was", log.Records())
+			}
+		})
+	}
+}
+
+func TestTargetGoneReadsARefusedConnection(t *testing.T) {
+	cases := []struct {
+		name string
+		err  error
+		want bool
+	}{
+		{name: "a refused connection, as Connect wraps it", err: connect.NewError(connect.CodeUnavailable, &url.Error{Op: "Post", URL: "http://127.0.0.1:1", Err: syscall.ECONNREFUSED}), want: true},
+		{name: "a target's own unavailable answer", err: connect.NewError(connect.CodeUnavailable, errors.New("the workspace is standing down"))},
+		{name: "a cancelled call", err: context.Canceled},
+		{name: "no error", err: nil},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := TargetGone(tc.err); got != tc.want {
+				t.Fatalf("TargetGone(%v) = %v, want %v", tc.err, got, tc.want)
 			}
 		})
 	}

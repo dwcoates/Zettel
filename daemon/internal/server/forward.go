@@ -5,7 +5,6 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
-	"syscall"
 
 	"connectrpc.com/connect"
 	"google.golang.org/protobuf/proto"
@@ -44,25 +43,9 @@ const AcceptedHeader = "Zettel-Accepted"
 // incumbent that still serves one this daemon has not adopted.
 
 // errTargetGone is what a forward or a relay answers when the daemon it
-// dialed no longer accepts connections (targetGone). The caller then answers
+// dialed no longer accepts connections (promptroute.TargetGone). The caller then answers
 // the call here, exactly as it does for a daemon that no longer runs.
 var errTargetGone = errors.New("server: the daemon the call was sent to no longer accepts connections")
-
-// targetGone reports whether ERR is the kernel refusing a connection to
-// another daemon's private address.
-//
-// A REFUSED CONNECTION IS THE DAEMON'S END, READ WHERE IT CANNOT BE STALE. A
-// daemon's private listener never reopens, so a refusal says for good that
-// the daemon accepts nothing more. Its life lock says less: an exiting daemon
-// closes its listener first and holds the lock until its process is gone, so
-// for that span the lock reads "runs" of a daemon no call can reach
-// (2026-11-19: a page's five subscriptions were forwarded to an incumbent 36
-// ms after it logged its exit, were refused, and the page filed
-// daemonUnreachable). No request byte left this daemon on a refused dial, so
-// answering the call here repeats nothing.
-func targetGone(err error) bool {
-	return errors.Is(err, syscall.ECONNREFUSED)
-}
 
 // forwardTarget answers the private address of the daemon that serves the
 // call's workspace, when that is not this one. A call already forwarded is
@@ -251,7 +234,7 @@ func forwardRequest[Req any](req *connect.Request[Req]) *connect.Request[Req] {
 func forwardUnary[Req, Resp any](ctx context.Context, s *server, rpc, target, procedure string, req *connect.Request[Req]) (*connect.Response[Resp], error) {
 	client := connect.NewClient[Req, Resp](s.deps.Forward, "http://"+target+procedure)
 	resp, err := client.CallUnary(ctx, forwardRequest(req))
-	if targetGone(err) {
+	if promptroute.TargetGone(err) {
 		s.log.Info("daemon.server.forward", "the daemon a call was forwarded to no longer accepts connections; the call is answered here", dlog.Context{"rpc": rpc, "target": target, "cause": err.Error()})
 		return nil, errTargetGone
 	}
@@ -330,7 +313,7 @@ func pipeStream[Req, Resp any](ctx context.Context, s *server, rpc, target, proc
 		return errTargetGone
 	}
 	in, err := client.CallServerStream(ctx, req)
-	if targetGone(err) {
+	if promptroute.TargetGone(err) {
 		return gone(err)
 	}
 	if err != nil {
@@ -353,7 +336,7 @@ func pipeStream[Req, Resp any](ctx context.Context, s *server, rpc, target, proc
 	}
 	// A DIAL IS REFUSED AT THE FIRST RECEIVE, before the target stated
 	// anything: nothing of the stream exists there or here.
-	if err := in.Err(); !stated && targetGone(err) {
+	if err := in.Err(); !stated && promptroute.TargetGone(err) {
 		return gone(err)
 	}
 	return in.Err()
