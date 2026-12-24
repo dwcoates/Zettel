@@ -146,6 +146,10 @@ const (
 	ShimsBouncing       OutcomeKind = "shims"
 	ReloadPushed        OutcomeKind = "reload_pushed"
 	DeferredToSuccessor OutcomeKind = "deferred_to_successor"
+	// NoEditor is the elisp of a deploy that found no Emacs connected: no
+	// editor was compared with the fresh build, so it is never UpToDate. The
+	// next Emacs to connect is decided by ElispVerdict.
+	NoEditor OutcomeKind = "no_editor"
 	// RestartingAcrossLayout is a stale daemon whose fresh build changes the
 	// state layout by a BREAKING step: it is rolled out stop-then-start
 	// (rollout.Controller.Restart), never handed over, because a joining
@@ -292,6 +296,7 @@ type HotReload interface {
 	WebappJudged()
 	ElispPushed(recipients int)
 	ElispCurrent()
+	ElispNoEditor()
 	Failed(err error)
 }
 
@@ -777,10 +782,10 @@ func movesDaemon(r Result) bool {
 }
 
 // unchanged reports whether R changed nothing: every component it decided
-// was up to date.
+// was up to date, or was elisp with no editor to reload.
 func unchanged(r Result) bool {
 	for _, o := range r.Outcomes {
-		if o.Kind != UpToDate {
+		if o.Kind != UpToDate && o.Kind != NoEditor {
 			return false
 		}
 	}
@@ -1513,10 +1518,25 @@ func (d *Deployer) elispStale(trigger, stream, running, fresh string) bool {
 // elisp pushes reload_elisp to every standing Emacs stream whose loaded
 // elisp is not the checkout's: a deploy that does not move the daemon. The
 // daemon's contract did not change, so the streams keep serving.
+//
+// NO EMACS CONNECTED IS NOT AN EMACS THAT IS CURRENT. On 2026-12-23 a deploy
+// that found none recorded the elisp up to date while the editor, still
+// linked to an older daemon, ran an older build. Such a deploy says so
+// (NoEditor), and the editor is decided when its own stream connects here
+// (ElispVerdict), one the older daemon sends over at its yield included.
 func (d *Deployer) elisp(fresh builds) Outcome {
 	out := Outcome{Component: ComponentElisp, Build: fresh.elisp, Kind: UpToDate}
+	clients := d.deps.Clients.EmacsBuilds()
+	if len(clients) == 0 {
+		d.log.Info(opDecide, "no Emacs is connected to this daemon; its elisp is decided when one connects", dlog.Context{
+			"fresh": fresh.elisp, "trigger": ElispOnDeploy,
+		})
+		d.deps.HotReload.ElispNoEditor()
+		out.Kind = NoEditor
+		return out
+	}
 	var stale []string
-	for _, client := range d.deps.Clients.EmacsBuilds() {
+	for _, client := range clients {
 		if d.elispStale(ElispOnDeploy, client.ID, client.Build, fresh.elisp) {
 			stale = append(stale, client.ID)
 		}

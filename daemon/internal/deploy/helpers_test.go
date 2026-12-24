@@ -789,8 +789,9 @@ func (f *fakeHotReload) WebappJudged()                    { f.record("webapp_jud
 func (f *fakeHotReload) ElispPushed(recipients int) {
 	f.record(fmt.Sprintf("elisp_pushed:%d", recipients))
 }
-func (f *fakeHotReload) ElispCurrent() { f.record("elisp_current") }
-func (f *fakeHotReload) Failed(error)  { f.record("failed") }
+func (f *fakeHotReload) ElispCurrent()  { f.record("elisp_current") }
+func (f *fakeHotReload) ElispNoEditor() { f.record("elisp_no_editor") }
+func (f *fakeHotReload) Failed(error)   { f.record("failed") }
 func (f *fakeHotReload) ArtifactInstalled(service string, primary bool, _ string, replaced bool) {
 	f.record(fmt.Sprintf("installed:%s:primary=%t:replaced=%t", service, primary, replaced))
 }

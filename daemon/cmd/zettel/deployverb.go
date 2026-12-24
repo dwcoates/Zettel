@@ -128,6 +128,8 @@ func describeOutcome(o *zettelv1.DeployComponentOutcome) (string, error) {
 		return fmt.Sprintf("%s reload-pushed recipients=%d", head, arm.ReloadPushed.GetRecipients()), nil
 	case *zettelv1.DeployComponentOutcome_DeferredToSuccessor:
 		return head + " deferred-to-successor", nil
+	case *zettelv1.DeployComponentOutcome_NoEditor:
+		return head + " no-editor", nil
 	default:
 		return "", fmt.Errorf("%w: %s", errUnnamedOutcome, componentName(o.GetComponent()))
 	}
