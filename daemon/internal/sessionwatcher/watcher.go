@@ -256,6 +256,9 @@ type watcher struct {
 	// does not hold (shimlive.go); nil when none stands. It is its own term of
 	// freeLocked, and only the shim's own statement of a change clears it.
 	shimLive *ShimLive
+	// standDownAsk marks the unforced stand-down last asked of the shim whose
+	// refusal has not been handed over (shimlive.go); nil when none is.
+	standDownAsk *standDownAsk
 	// disagreedTurns is every turn the shim and this watcher disagreed about,
 	// so the ERROR recording it is written once per turn. Unbounded by design,
 	// as retiredWork is: one entry per disagreement.

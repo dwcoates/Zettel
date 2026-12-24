@@ -26,6 +26,68 @@ import (
 // killed replacement's departure) took the bounce again at once: about 900
 // shims were spawned and killed in ten minutes and the host's load reached 8.
 
+// A REFUSAL IS AS OLD AS THE ASK IT ANSWERS. The relaunch hands it over only
+// once its run has ended, which is after it asked the shim to let its session
+// go as well (rollout carryWork, up to 25s), and the shim's streams go on
+// moving this watcher meanwhile. So the watcher marks the ask
+// (StandDownAsked), and what the shim stated after that mark is newer than the
+// refusal: it is never judged against the refusal as a disagreement, and a
+// refusal it leaves nothing of holds nothing.
+//
+// Regression, 2026-12-23 (webapp-suite): the shim refused naming no turn,
+// adopted a turn 151ms later, and refused to let its session go after 10s. The
+// refusal, judged then against the adopted turn, was recorded as the two
+// disagreeing.
+
+// standDownAsk is what this watcher held as an unforced stand-down was asked
+// of its shim, and what the shim has stated since.
+type standDownAsk struct {
+	// turn is the turn in flight at the ask; nil when none was.
+	turn *ids.TurnID
+	// ended is every turn whose end the shim stated since the ask.
+	ended map[ids.TurnID]struct{}
+	// restated is whether the shim stated its live-work level or its vendor's
+	// activity since the ask.
+	restated bool
+}
+
+// StandDownAsked implements Watcher.
+func (w *watcher) StandDownAsked() {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	ask := &standDownAsk{ended: map[ids.TurnID]struct{}{}}
+	if w.turn != nil {
+		held := *w.turn
+		ask.turn = &held
+	}
+	w.standDownAsk = ask
+	w.log.Debug("daemon.sessionwatcher.stand_down_asked", "an unforced stand-down is being asked of the shim; what the shim states from here on is newer than its refusal", dlog.Context{
+		"turn_in_flight": ids.Optional(w.turn),
+	})
+}
+
+// outlivedLocked reports whether the shim has stated, since the ask STATED
+// answers, that everything STATED named is over: the end of its turn, or, when
+// it named none, an empty live-work level and an idle vendor. No later
+// statement would clear such a refusal, because its clearing already came.
+func (w *watcher) outlivedLocked(ask *standDownAsk, stated ShimLive) bool {
+	if ask == nil {
+		return false
+	}
+	if stated.Turn != nil {
+		_, ended := ask.ended[*stated.Turn]
+		return ended
+	}
+	return ask.restated && w.statedIdleLocked()
+}
+
+// statedIdleLocked reports whether the shim's session updates, as last stated,
+// leave nothing of what a refusal naming no turn counts: no live-work level and
+// an idle vendor.
+func (w *watcher) statedIdleLocked() bool {
+	return len(w.level) == 0 && !w.vendorBusy
+}
+
 // ShimLive is the shim's own statement of work live in it, as this watcher
 // holds it.
 type ShimLive struct {
@@ -93,14 +155,24 @@ func (w *watcher) OnStandDownRefusedLive(live *conversationv1.SessionLive) {
 		})
 		return
 	}
-	w.takeShimLiveLocked(shimLiveOf(live.GetTurnInFlight(), len(live.GetLiveWork()), live.GetVendorActivity(), w.clock.Now(), shimLiveRefusal))
+	stated := shimLiveOf(live.GetTurnInFlight(), len(live.GetLiveWork()), live.GetVendorActivity(), w.clock.Now(), shimLiveRefusal)
+	ask := w.standDownAsk
+	w.standDownAsk = nil
+	if w.outlivedLocked(ask, stated) {
+		w.log.Info("daemon.sessionwatcher.shim_live_outlived", "the work the shim refused a stand-down over ended before its refusal was handed over; the refusal holds nothing", dlog.Merge(stated.context(), dlog.Context{
+			"turn_in_flight": ids.Optional(w.turn), "vendor_busy": w.vendorBusy,
+		}))
+		return
+	}
+	w.takeShimLiveLocked(stated, ask)
 }
 
 // takeShimLiveLocked holds the watcher to one statement of the shim's
 // liveness: freeness reads it until the shim states a change. The freeness
 // judgement runs at once, so the statement's clearing is the busy-to-free
-// edge that re-takes what waited on it.
-func (w *watcher) takeShimLiveLocked(stated ShimLive) {
+// edge that re-takes what waited on it. ASK is the stand-down ask a refusal
+// answers, nil for a re-announcement.
+func (w *watcher) takeShimLiveLocked(stated ShimLive, ask *standDownAsk) {
 	w.shimLive = &stated
 	fields := dlog.Merge(stated.context(), dlog.Context{
 		"turn_in_flight": ids.Optional(w.turn), "live_work": len(w.liveWorkLocked().Names()), "vendor_busy": w.vendorBusy,
@@ -110,7 +182,7 @@ func (w *watcher) takeShimLiveLocked(stated ShimLive) {
 	} else {
 		w.log.Info("daemon.sessionwatcher.shim_live", "the shim refused a stand-down as live; its statement holds the workspace busy until the shim itself states otherwise", fields)
 	}
-	w.disagreementLocked(stated)
+	w.disagreementLocked(stated, ask)
 	w.signalFreenessLocked()
 }
 
@@ -119,9 +191,18 @@ func (w *watcher) takeShimLiveLocked(stated ShimLive) {
 // watcher does not hold, or none while the watcher holds one. The shim's
 // statement holds either way; the record is where the two ledgers' split
 // shows.
-func (w *watcher) disagreementLocked(stated ShimLive) {
+//
+// A TURN THAT STOOD UP SINCE THE ASK SPLITS NOTHING: a refusal naming no turn
+// was made before it, so the watcher is only ahead of the refusal.
+func (w *watcher) disagreementLocked(stated ShimLive, ask *standDownAsk) {
 	shim, own := ids.Optional(stated.Turn), ids.Optional(w.turn)
 	if shim == own {
+		return
+	}
+	if shim == "" && ask != nil && own != ids.Optional(ask.turn) {
+		w.log.Debug("daemon.sessionwatcher.shim_live_overtaken", "a turn stood up after the stand-down was asked, so the shim's refusal naming none is older than it", dlog.Merge(stated.context(), dlog.Context{
+			"turn_in_flight": own, "turn_at_ask": ids.Optional(ask.turn),
+		}))
 		return
 	}
 	named := shim
@@ -154,8 +235,12 @@ func (w *watcher) clearShimLiveLocked(why string) bool {
 	return true
 }
 
-// shimTurnEndedLocked clears a statement naming TURN, which just ended.
+// shimTurnEndedLocked clears a statement naming TURN, which just ended, and
+// marks the end for a refusal still to be handed over.
 func (w *watcher) shimTurnEndedLocked(turn ids.TurnID) {
+	if w.standDownAsk != nil {
+		w.standDownAsk.ended[turn] = struct{}{}
+	}
 	if w.shimLive == nil || w.shimLive.Turn == nil || *w.shimLive.Turn != turn {
 		return
 	}
@@ -165,12 +250,13 @@ func (w *watcher) shimTurnEndedLocked(turn ids.TurnID) {
 // shimStatedIdleLocked clears a statement that named no turn once the shim's
 // own session updates state what its refusal counted all gone: no live-work
 // level and an idle vendor (the shim's stand-down blockers less the turn).
-// SOURCE names the update.
+// SOURCE names the update. The update is marked for a refusal still to be
+// handed over.
 func (w *watcher) shimStatedIdleLocked(source string) {
-	if w.shimLive == nil || w.shimLive.Turn != nil {
-		return
+	if w.standDownAsk != nil {
+		w.standDownAsk.restated = true
 	}
-	if len(w.level) != 0 || w.vendorBusy {
+	if w.shimLive == nil || w.shimLive.Turn != nil || !w.statedIdleLocked() {
 		return
 	}
 	w.clearShimLiveLocked(source)
@@ -196,7 +282,7 @@ func (w *watcher) reannouncedShimLiveLocked(started *conversationv1.SessionStart
 		if w.shimLive != nil && w.shimLive.Turn != nil && *w.shimLive.Turn == *stated.Turn {
 			return
 		}
-		w.takeShimLiveLocked(stated)
+		w.takeShimLiveLocked(stated, nil)
 	case w.shimLive == nil:
 	case stated.Turn != nil && w.shimLive.Turn != nil && *w.shimLive.Turn == *stated.Turn:
 	case stated.Turn == nil && stated.LiveWork == 0 && !stated.VendorBusy:

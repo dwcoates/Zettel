@@ -82,7 +82,7 @@ func TestARunningSessionMovesToTheFreshShimInOrder(t *testing.T) {
 		t.Fatalf("done = %v, want the bounce finished", err)
 	}
 	want := []string{
-		"hold_starts", "prelaunch", "replacing:true", "kill_session", "describe_carry", "hold_verbs", "detach_session",
+		"hold_starts", "prelaunch", "replacing:true", "stand_down_asked", "kill_session", "describe_carry", "hold_verbs", "detach_session",
 		"let_go", "hang_up", "take_up", "release_verbs", "replacing:false", "release_starts",
 	}
 	// The restart lease is another test's subject.

@@ -318,3 +318,124 @@ func TestAReannouncedTurnTheWatcherDoesNotHoldHoldsItBusy(t *testing.T) {
 		})
 	}
 }
+
+// A REFUSAL HANDED OVER LATE is judged against the watcher as it stood at the
+// ask, never against what the shim stated since (2026-12-23, webapp-suite: a
+// refusal naming no turn, handed over 10s after the shim adopted one, was
+// recorded as the two disagreeing).
+func TestARefusalOlderThanTheTurnInFlightIsNoDisagreement(t *testing.T) {
+	// Arrange
+	h := freeHarness(t)
+	h.w.StandDownAsked()
+	h.route(h.main, entryVendorPrompt("turn-v", "main-1"))
+
+	// Act
+	h.w.OnStandDownRefusedLive(liveOverWork("w-1"))
+
+	// Assert
+	if got := h.disagreements(); got != 0 {
+		t.Fatalf("disagreement records = %d, want none over a turn adopted after the ask", got)
+	}
+	if _, held := h.w.ShimLive(); !held {
+		t.Fatal("the refusal's live work is not held")
+	}
+	if r := h.recordContext(t, "debug", "daemon.sessionwatcher.shim_live_overtaken"); r["turn_in_flight"] != "turn-v" || r["turn_at_ask"] != "" {
+		t.Fatalf("context = %+v, want the turn beside the ask's empty reading", r)
+	}
+}
+
+func TestARefusalNamingNoTurnOverOneHeldAtTheAskIsADisagreement(t *testing.T) {
+	// Arrange
+	h := newHarness(t, Session{Started: sessionStarted("turn-1")})
+	h.quiet()
+	h.w.StandDownAsked()
+
+	// Act
+	h.w.OnStandDownRefusedLive(liveOverWork("w-1"))
+
+	// Assert
+	if got := h.disagreements(); got != 1 {
+		t.Fatalf("disagreement records = %d, want the split recorded", got)
+	}
+}
+
+// A REFUSAL WHOSE WORK ENDED BEFORE IT WAS HANDED OVER holds nothing: the
+// statement that would have cleared it already came, so it would hold the
+// workspace busy for good.
+func TestARefusalOutlivedSinceTheAskHoldsNothing(t *testing.T) {
+	tests := []struct {
+		name string
+		// before is what the shim states ahead of the ask, since after it.
+		before, since func(t *testing.T, h *harness)
+		live          *conversationv1.SessionLive
+		wantHeld      bool
+	}{
+		{name: "the turn it names ended since", live: liveOverTurn("turn-v"), wantHeld: false,
+			before: func(t *testing.T, h *harness) { h.route(h.main, entryVendorPrompt("turn-v", "main-1")) },
+			since: func(t *testing.T, h *harness) {
+				h.route(h.main, stampedFrameAt(frameSuccess("main-1", completed()), "ptr-end", "turn-v"))
+			}},
+		{name: "the live work it names ended since", live: liveOverWork("w-1"), wantHeld: false,
+			before: func(t *testing.T, h *harness) { h.pushLevel(t, "w-1") },
+			since:  func(t *testing.T, h *harness) { h.pushLevel(t) }},
+		{name: "live work still stands", live: liveOverWork("w-1", "w-2"), wantHeld: true,
+			before: func(t *testing.T, h *harness) { h.pushLevel(t, "w-1", "w-2") },
+			since:  func(t *testing.T, h *harness) { h.pushLevel(t, "w-1") }},
+		{name: "the shim stated nothing since", live: liveOverWork("w-1"), wantHeld: true,
+			before: func(*testing.T, *harness) {},
+			since:  func(*testing.T, *harness) {}},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			// Arrange
+			h := freeHarness(t)
+			tc.before(t, h)
+			h.w.StandDownAsked()
+			tc.since(t, h)
+
+			// Act
+			h.w.OnStandDownRefusedLive(tc.live)
+
+			// Assert
+			if _, held := h.w.ShimLive(); held != tc.wantHeld || h.w.Free() == tc.wantHeld {
+				t.Fatalf("statement standing = %v, Free() = %v; want standing %v", held, h.w.Free(), tc.wantHeld)
+			}
+			if got := h.disagreements(); got != 0 {
+				t.Fatalf("disagreement records = %d, want none", got)
+			}
+		})
+	}
+}
+
+func TestAnOutlivedRefusalIsRecordedAtInfo(t *testing.T) {
+	// Arrange
+	h := freeHarness(t)
+	h.pushLevel(t, "w-1")
+	h.w.StandDownAsked()
+	h.pushLevel(t)
+
+	// Act
+	h.w.OnStandDownRefusedLive(liveOverWork("w-1"))
+
+	// Assert
+	if r := h.recordContext(t, "info", "daemon.sessionwatcher.shim_live_outlived"); r["shim_live_work"] != 1 || r["shim_source"] != shimLiveRefusal {
+		t.Fatalf("context = %+v, want the refusal it dropped", r)
+	}
+}
+
+func TestARefusalAnswersOneAsk(t *testing.T) {
+	// Arrange: turn-v stood up after the first ask, whose refusal is in.
+	h := freeHarness(t)
+	h.w.StandDownAsked()
+	h.route(h.main, entryVendorPrompt("turn-v", "main-1"))
+	h.w.OnStandDownRefusedLive(liveOverWork("w-1"))
+	h.w.StandDownAsked()
+
+	// Act
+	h.w.OnStandDownRefusedLive(liveOverWork("w-1"))
+
+	// Assert
+	if got := h.disagreements(); got != 1 {
+		t.Fatalf("disagreement records = %d, want one: the watcher held turn-v at the second ask", got)
+	}
+}

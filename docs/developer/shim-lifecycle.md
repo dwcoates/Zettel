@@ -133,6 +133,11 @@ vendor states itself busy (`conversation.v1.SessionVendorActivity`).
   (`vendoractivity.go`), so the move to idle is a freeness edge. That edge
   re-runs a replacement the shim refused (`promptqueue.deferReplacementLocked`)
   and whose work could not be carried (next section).
+- **A refusal is as old as its ask.** The watcher takes a refusal up only after
+  the relaunch's run has ended, which can be many seconds later. It marks the
+  ask (`sessionwatcher` `StandDownAsked`, `shimlive.go`), and what the shim
+  states after that mark is newer than the refusal: a turn adopted since is no
+  disagreement, and a refusal whose work has all ended holds nothing.
 - **Force still ends work.** A forced deploy and `UpdateShutdownSchedule{now}`
   stand shims down over anything.
 

@@ -603,6 +603,8 @@ type fakeWatcher struct {
 	takeUpErr error
 }
 
+func (w *fakeWatcher) StandDownAsked() { w.moves = append(w.moves, "stand_down_asked") }
+
 func (w *fakeWatcher) LetGo() { w.moves = append(w.moves, "let_go") }
 
 func (w *fakeWatcher) Lost(reason string) { w.moves = append(w.moves, "lost: "+reason) }

@@ -1183,6 +1183,30 @@ func TestAForcedBounceStandsTheShimDownForced(t *testing.T) {
 	}
 }
 
+// A FORCED STAND-DOWN HAS NO REFUSAL TO HAND OVER, so its watcher is told of no
+// ask.
+func TestAForcedStandDownMarksNoAskOnTheWatcher(t *testing.T) {
+	// Arrange
+	h := newHarness(t)
+	ws, _ := h.workspace(t)
+	old := h.fleet.live[ws]
+	done := make(chan error, 1)
+
+	// Act
+	if _, err := h.c.BounceShim(context.Background(), ws, ReasonBuildStale, true, nil, func(err error) { done <- err }); err != nil {
+		t.Fatalf("BounceShim: %v", err)
+	}
+	old.Reap()
+	if err := awaitBounce(t, h, done); err != nil {
+		t.Fatalf("bounce: %v", err)
+	}
+
+	// Assert
+	if taken := h.order.Taken(); indexOf(taken, "stand_down_asked") >= 0 || indexOf(taken, "kill_session") < 0 {
+		t.Fatalf("steps = %v, want the forced stand-down with no ask marked", taken)
+	}
+}
+
 func TestAFailedForcedStandDownTheShimLeftIsRecordedByItsCause(t *testing.T) {
 	cases := []struct {
 		name    string
