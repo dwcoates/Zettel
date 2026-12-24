@@ -98,18 +98,19 @@ type stream struct {
 // read takes one line.
 func (s *stream) read(line string) {
 	s.lines++
-	var l streamLine
-	// SAID AS IT RETURNS, once the line is known for what it is.
-	defer func() {
-		if l.Type != "stream_event" {
-			s.said.WriteString(line + "\n")
-		}
-	}()
 	text := strings.TrimSpace(line)
-	if text == "" || s.err != nil {
+	if text == "" {
 		return
 	}
-	if err := json.Unmarshal([]byte(text), &l); err != nil {
+	var l streamLine
+	err := json.Unmarshal([]byte(text), &l)
+	if l.Type != "stream_event" {
+		s.said.WriteString(line + "\n")
+	}
+	if s.err != nil {
+		return
+	}
+	if err != nil {
 		s.err = fmt.Errorf("stream line %d did not parse: %w", s.lines, err)
 		s.begun = true
 		return

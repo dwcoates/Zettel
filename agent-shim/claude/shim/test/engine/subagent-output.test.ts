@@ -180,6 +180,47 @@ describe("reading what a subagent's calls wrote", () => {
     expect(written()).toBe(1);
   });
 
+  it("gives a call its final output when the transcript was read before its message came", async () => {
+    // Arrange
+    task("task_started", "local_agent");
+    writeFileSync(file, line("m1", 500));
+    task("task_progress");
+    await output.settled();
+    // Act
+    count("m1");
+    // Assert
+    expect(written()).toBe(500);
+  });
+
+  it("records the calls a transcript states no end of", async () => {
+    // Arrange
+    task("task_started", "local_agent");
+    writeFileSync(file, line("m1", 1, null) + line("m1", 500) + line("m2", 1, null));
+    const mark = logSinkMark();
+    // Act
+    task("task_progress");
+    await output.settled();
+    // Assert
+    expect(logRecordsSince(mark).filter((record) => record.level === "info")).toMatchObject([{ context: { transcript: file, calls: 1 } }]);
+  });
+
+  it("takes in the next shim what a read running at the cut had not", async () => {
+    // Arrange: the result asked for the read, and the cut comes before it ran.
+    task("task_started", "local_agent");
+    count("m1");
+    writeFileSync(file, line("m1", 500));
+    result();
+    const cut = structuredClone(output.carry());
+    const later = new VendorSpendLedger();
+    later.countMessage({ message: { id: "m1", model: "m", usage: { input_tokens: 3, output_tokens: 1, cache_read_input_tokens: 100, cache_creation_input_tokens: 0 } } }, SUBAGENT, CAUSE, 1);
+    const next = new SubagentOutput(later);
+    // Act
+    next.adopt(cut);
+    await Promise.all([output.settled(), next.settled()]);
+    // Assert
+    expect(later.snapshot()[0]?.tokens?.output).toBe(500n);
+  });
+
   it("follows no task but a subagent's", async () => {
     // Arrange
     task("task_started", "local_bash");
@@ -220,11 +261,13 @@ describe("reading what a subagent's calls wrote", () => {
     writeFileSync(subagentTranscriptPath(transcript, taskId), readFileSync(findTranscript(path.join(capture, "files"), `agent-${taskId}.jsonl`)));
     // Act
     for (const message of meta) {
-      ledger.noteStreamEvent(message);
+      ledger.noteStreamEvent(message, MAIN_AGENT);
       output.note(message, () => transcript);
       if (message["type"] === "assistant") ledger.countMessage(message, message["parent_tool_use_id"] === null ? MAIN_AGENT : SUBAGENT, CAUSE, 1);
+      // THE WHOLE TRANSCRIPT STANDS FROM THE START, so each read is ahead of
+      // the messages, as it is after a handover.
+      await output.settled();
     }
-    await output.settled();
     // Assert
     const totals = Object.values(meta.find((m) => m["type"] === "result")?.["modelUsage"] as Record<string, { outputTokens: number }>);
     expect(written()).toBe(totals.reduce((sum, model) => sum + model.outputTokens, 0));

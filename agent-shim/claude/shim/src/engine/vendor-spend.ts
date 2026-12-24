@@ -181,6 +181,18 @@ export interface Counted {
  */
 const REMEMBERED_CALLS = 4096;
 
+/** Drop the oldest of MAP's calls once it remembers more than REMEMBERED_CALLS. */
+function forgetOldest(map: Map<string, unknown>): void {
+  if (map.size <= REMEMBERED_CALLS) return;
+  const oldest = map.keys().next().value;
+  if (oldest !== undefined) map.delete(oldest);
+}
+
+/** Names one stream of responses: the query of AGENT, and the loop in it that PARENT's call started. */
+function streamKey(agent: Agent, parent: unknown): string {
+  return JSON.stringify([agent.chain, typeof parent === "string" ? parent : ""]);
+}
+
 /** One agent of the session, as the ledger knows it. */
 export interface Agent {
   /** The chain its cold reasons are judged along: `main`, a spawn's call id, a side query's own key. */
@@ -221,8 +233,15 @@ export class VendorSpendLedger {
   private turnCauses = new Map<string, conversationv1.VendorCallCause>();
   private retryTurns = new Set<string>();
   private spawns = new Map<string, { readonly subagentType: string; readonly cause: conversationv1.VendorCallCause }>();
-  /** The message id each stream is answering now, by the call that spawned its agent ("" for the query's own loop). */
+  /** The message id each stream is answering now, by {@link streamKey}. */
   private streaming = new Map<string, string>();
+  /**
+   * Final outputs stated before their call was counted: a subagent's transcript
+   * runs ahead of its messages whenever this shim's message loop is behind the
+   * vendor. Each waits here for its call. Those of a resumed subagent's earlier
+   * run wait for none, and the oldest are forgotten past REMEMBERED_CALLS.
+   */
+  private early = new Map<string, number>();
   private coldGatePaid = false;
   private sideQueries = 0;
   private changes = 0;
@@ -399,13 +418,11 @@ export class VendorSpendLedger {
     const entry = this.entryFor(tags, outcome, reason, contextBucketOf(context));
     entry.calls += 1;
     const filed: Counted = { entry, counters: { uncached: 0, cacheRead: 0, write5m: 0, write1h: 0, output: 0 } };
-    this.grow(filed, counters);
+    this.grow(filed, { ...counters, output: Math.max(counters.output, this.early.get(messageId) ?? 0) });
+    this.early.delete(messageId);
     this.changes += 1;
     this.counted.set(messageId, filed);
-    if (this.counted.size > REMEMBERED_CALLS) {
-      const oldest = this.counted.keys().next().value;
-      if (oldest !== undefined) this.counted.delete(oldest);
-    }
+    forgetOldest(this.counted);
     if (outcome !== conversationv1.VendorCacheOutcome.WARM) {
       LOGGER.debug(
         {
@@ -429,12 +446,13 @@ export class VendorSpendLedger {
    * Take the final output of a call off one of the vendor's stream events: a
    * `message_start` names the response its stream answers, and the
    * `message_delta` that ends it states what it wrote. Any other message
-   * states no output.
+   * states no output. AGENT is whose query the event came from: a side query
+   * streams beside the main loop, and neither may end the other's response.
    */
-  noteStreamEvent(message: { readonly type?: unknown; readonly event?: unknown; readonly parent_tool_use_id?: unknown }): void {
+  noteStreamEvent(message: { readonly type?: unknown; readonly event?: unknown; readonly parent_tool_use_id?: unknown }, agent: Agent): void {
     if (message.type !== "stream_event") return;
     const event = message.event as { type?: unknown; message?: { id?: unknown }; usage?: { output_tokens?: unknown } } | undefined;
-    const stream = typeof message.parent_tool_use_id === "string" ? message.parent_tool_use_id : "";
+    const stream = streamKey(agent, message.parent_tool_use_id);
     if (event?.type === "message_start") {
       if (typeof event.message?.id === "string") this.streaming.set(stream, event.message.id);
       return;
@@ -449,18 +467,23 @@ export class VendorSpendLedger {
       );
       return;
     }
+    this.streaming.delete(stream);
     this.settleOutput(messageId, output);
   }
 
   /**
-   * MESSAGEID's response ended having written OUTPUT tokens. A call this ledger
-   * never counted, or has forgotten, takes nothing. Whether the call was known.
+   * MESSAGEID's response ended having written OUTPUT tokens. A call not counted
+   * yet takes them when it is.
    */
-  settleOutput(messageId: string, output: number): boolean {
+  settleOutput(messageId: string, output: number): void {
     const seen = this.counted.get(messageId);
-    if (seen === undefined) return false;
+    if (seen === undefined) {
+      this.early.delete(messageId);
+      this.early.set(messageId, output);
+      forgetOldest(this.early);
+      return;
+    }
     if (this.grow(seen, { ...seen.counters, output })) this.changes += 1;
-    return true;
   }
 
   /** Add what a call's counters grew by since they were last counted; whether any grew. */
@@ -516,11 +539,11 @@ export class VendorSpendLedger {
 
   /** The state a detaching shim hands over (engine/carry.ts). */
   carry() {
-    return { entries: this.entries, counted: this.counted, chains: this.chains, compacted: this.compacted, turnCauses: this.turnCauses, retryTurns: this.retryTurns, spawns: this.spawns, streaming: this.streaming, coldGatePaid: this.coldGatePaid, sideQueries: this.sideQueries, changes: this.changes };
+    return { entries: this.entries, counted: this.counted, chains: this.chains, compacted: this.compacted, turnCauses: this.turnCauses, retryTurns: this.retryTurns, spawns: this.spawns, streaming: this.streaming, early: this.early, coldGatePaid: this.coldGatePaid, sideQueries: this.sideQueries, changes: this.changes };
   }
 
   /** Take over the state {@link carry} answered in the shim before this one. */
   adopt(carried: ReturnType<VendorSpendLedger["carry"]>): void {
-    ({ entries: this.entries, counted: this.counted, chains: this.chains, compacted: this.compacted, turnCauses: this.turnCauses, retryTurns: this.retryTurns, spawns: this.spawns, streaming: this.streaming, coldGatePaid: this.coldGatePaid, sideQueries: this.sideQueries, changes: this.changes } = carried);
+    ({ entries: this.entries, counted: this.counted, chains: this.chains, compacted: this.compacted, turnCauses: this.turnCauses, retryTurns: this.retryTurns, spawns: this.spawns, streaming: this.streaming, early: this.early, coldGatePaid: this.coldGatePaid, sideQueries: this.sideQueries, changes: this.changes } = carried);
   }
 }

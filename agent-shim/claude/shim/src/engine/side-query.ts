@@ -79,7 +79,7 @@ export async function askSideQuery(
         }
         // THE FINAL OUTPUT OF EACH CALL IS ON ITS STREAM EVENTS, which every
         // query the shim builds asks for (sdk/real-query.ts).
-        spend.ledger.noteStreamEvent(message);
+        spend.ledger.noteStreamEvent(message, agent);
         if (message.type === "assistant") {
           spend.ledger.countMessage(message, agent, spend.cause, spend.nowMs());
           continue;

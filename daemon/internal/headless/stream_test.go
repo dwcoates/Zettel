@@ -127,7 +127,8 @@ func TestACallsOutputIsTheOneItsEndStates(t *testing.T) {
 
 func TestAFailedRunsAccountLeavesOutThePartialMessages(t *testing.T) {
 	// Arrange
-	out := eventLine("", `{"type":"content_block_delta"}`) + "Invalid API key\n"
+	delta := eventLine("", `{"type":"content_block_delta"}`)
+	out := delta + "Invalid API key\n" + delta
 	c, _ := scriptedSpend(t, out, errors.New("exit status 1"))
 	// Act
 	_, err := c.Run(context.Background(), Request{Kind: KindInference, Site: "classifier", Prompt: "q", Timeout: time.Minute})

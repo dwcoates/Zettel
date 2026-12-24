@@ -2579,7 +2579,7 @@ export function createEngine(deps: EngineDeps): SessionEngine {
       ledger.noteCompaction();
       return;
     }
-    ledger.noteStreamEvent(message);
+    ledger.noteStreamEvent(message, MAIN_AGENT);
     measurements.subagentOutput.note(message, () => transcriptPath(deps.env.configDir, deps.env.cwd, requireIdentity().vendorSessionId));
     if (message.type !== "assistant") return;
     const spawning = spawningCallOfMessage(message);
