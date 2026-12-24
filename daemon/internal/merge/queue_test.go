@@ -3241,6 +3241,33 @@ func TestPlaceRecordsAFailedMoveAndRedrawsNothing(t *testing.T) {
 	}
 }
 
+// TestPlaceACallerThatLeftIsNoFailure covers a caller ending its request while
+// its move runs: nothing moved and nothing broke, so the record is INFO.
+func TestPlaceACallerThatLeftIsNoFailure(t *testing.T) {
+	// Arrange: two merges wait, and the move ends with its caller's context.
+	h := newHarness(t)
+	enqueue(t, h)
+	queueAnother(t, h, "ws-2", "two")
+	h.db.moveErr = fmt.Errorf("reading the workspace ws-1 in line: %w", context.Canceled)
+
+	// Act.
+	moved, err := h.o.Place(context.Background(), "ws-2", MovePlace{Kind: wsm.MergePlaceIndex, Index: 0})
+
+	// Assert.
+	if moved || !errors.Is(err, context.Canceled) {
+		t.Fatalf("Place = %v, %v; want the caller's cancellation", moved, err)
+	}
+	if record, logged := h.recordFor("info", "daemon.merge.place"); !logged || record.Context["workspace"] != "ws-2" {
+		t.Fatalf("the ended request was not recorded at INFO with its context: %+v", h.logs.Records())
+	}
+	if _, failed := h.recordFor("error", "daemon.merge.place"); failed {
+		t.Fatalf("a caller that left was recorded at ERROR: %+v", h.logs.Records())
+	}
+	if got := h.factsOf("ws-2"); got.QueuePlace != 2 {
+		t.Fatalf("place = %d, want 2", got.QueuePlace)
+	}
+}
+
 // TestEveryBehindRefusalSharesOneShape pins that a request and a move asked
 // to go behind a merge not in line are refused through behindNotInLine: the
 // same arm, field and sentence.
