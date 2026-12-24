@@ -131,6 +131,9 @@ daemon/
                    keeps what is new, has Sonnet condense it (through headless/), stands it until dismissed;
                    a durable daily cadence in its own file (newsdigeststore/), served over newsdigestrpc/;
                    the daemon's side is newsdigestfront/, a translating passthrough (see AGENTS.md)
+    servicewatch/  the one way the daemon follows an auxiliary service's standing watch (wifi, news
+                   digest, login, chess boards): what reopens a connection, what ends the follow,
+                   the bound on a connection's first message, and their records
     zettelsession/ Zettel's session (since the later of a Zettel login and the editor's
                    start), durable in wsm; the topbar's
                    connectivity dropdown states it (see AGENTS.md)

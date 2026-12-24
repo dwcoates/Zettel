@@ -3,7 +3,6 @@ package wifitranslate
 import (
 	"context"
 	"fmt"
-	"time"
 
 	"connectrpc.com/connect"
 
@@ -35,10 +34,8 @@ type Deps struct {
 	// OnStanding is handed every standing the service publishes, translated,
 	// after the client's topic holds it. REQUIRED.
 	OnStanding func(*zettelv1.PersistentWifiState)
-	// Clock times the first-standing bound. REQUIRED.
-	Clock clock.Clock
-	// FirstStandingBound is wifirpc.Deps.FirstStandingBound.
-	FirstStandingBound time.Duration
+	// Clock is wifirpc.Deps.Clock. REQUIRED.
+	Clock clock.Source
 }
 
 // Client is the daemon's persistent-wifi client as the rest of the daemon
@@ -60,7 +57,7 @@ func New(d Deps) (*Client, error) {
 	c := &Client{log: d.Log, on: d.OnStanding}
 	inner, err := wifirpc.New(wifirpc.Deps{
 		RPC: d.RPC, CloseIdle: d.CloseIdle, Log: d.Log, Clock: d.Clock,
-		FirstStandingBound: d.FirstStandingBound, OnStanding: c.take,
+		OnStanding: c.take,
 	})
 	if err != nil {
 		return nil, err

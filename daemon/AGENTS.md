@@ -884,7 +884,7 @@ so it steers no later return to Emacs.
   published before the freeze and the display sleep, and the standing without
   it before the display wakes, so the daemon's views stop first and lift first.
 - Every timeout in these packages is five times its measured expected time, with
-  the measurement and its date at the site (`wifirpc.DefaultFirstStandingBound`,
+  the measurement and its date at the site (`servicewatch.FirstBound`,
   `readHeaderTimeout`, `cmd/zettel-wifi`'s `shutdownGrace`, `probeTimeout`
   and `stopGrace`).
 

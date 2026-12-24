@@ -12,19 +12,17 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
-	"time"
 
 	"connectrpc.com/connect"
 
-	"zettel/logging/shortage"
 	newsdigestv1 "zettel/proto/newsdigest/v1"
 	"zettel/proto/newsdigest/v1/newsdigestv1connect"
 	zettelv1 "zettel/proto/zettel/v1"
 
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/h2cclient"
-	"zettel/daemon/internal/hostshortage"
 	"zettel/daemon/internal/publish"
+	"zettel/daemon/internal/servicewatch"
 	"zettel/logging/clock"
 )
 
@@ -46,17 +44,6 @@ const (
 // the service is down, restarting, or its socket is absent.
 var ErrUnavailable = errors.New("newsdigestfront: the news digest service is unavailable")
 
-// DefaultFirstStandingBound bounds the time from a new connection to the
-// service's unix socket to the first standing it serves. A connection made
-// while the service starts queues on the held socket until the service has
-// read its state file and republished the standing, so the expected time is
-// that read plus the connection. The persistent-wifi client's measured bound
-// for the same shape of wait is 2.1s (wifirpc.DefaultFirstStandingBound,
-// measured 2026-11-26); this service's first standing is one local SQLite read,
-// so it takes the same bound. It bounds only the record: a connection that
-// passes it keeps waiting on the held socket, never reopening.
-const DefaultFirstStandingBound = 2100 * time.Millisecond
-
 // Deps are the client's collaborators.
 type Deps struct {
 	// RPC is the service's Connect client. REQUIRED.
@@ -67,16 +54,12 @@ type Deps struct {
 	CloseIdle func()
 	// Log is the daemon's canonical logger. REQUIRED.
 	Log dlog.Logger
-	// Clock times the first-standing bound. REQUIRED.
-	Clock clock.Clock
+	// Clock times the watch's waits (servicewatch.Watch.Clock). REQUIRED.
+	Clock clock.Source
 	// SDKVersion answers the Agent SDK version Zettel runs, as the shim
 	// last reported it; false when none has. The service does not know it, so
 	// the daemon states it on every digest it translates. REQUIRED.
 	SDKVersion func() (string, bool)
-	// FirstStandingBound is how long a connection may go without serving its
-	// first standing before that is recorded at ERROR. Zero is
-	// DefaultFirstStandingBound.
-	FirstStandingBound time.Duration
 }
 
 // Client is the daemon's view of the news digest service.
@@ -89,19 +72,13 @@ type Deps struct {
 // connection begins with the service's current standing, so the digest returns
 // the moment the service does.
 //
-// THE FOLLOW IS CONNECTION-SCOPED. The socket is owned by a socket holder, so a
-// connect made while the service restarts queues until the next one accepts,
-// and there is no start-up ordering and no retry timer. A connection that ends
-// after serving at least one standing is reopened at once. One that never
-// served any ends the follow with an error instead, since reopening it at once
-// would only spin.
+// The watch is followed as every service's is (servicewatch).
 type Client struct {
 	rpc        newsdigestv1connect.NewsDigestClient
 	closeIdle  func()
 	log        dlog.Logger
-	clock      clock.Clock
+	clock      clock.Source
 	sdkVersion func() (string, bool)
-	bound      time.Duration
 	topic      publish.Topic[*zettelv1.NewsDigestStanding]
 }
 
@@ -119,11 +96,7 @@ func New(d Deps) (*Client, error) {
 	case d.SDKVersion == nil:
 		return nil, errors.New("newsdigestfront: an SDK version answer is required")
 	}
-	bound := d.FirstStandingBound
-	if bound == 0 {
-		bound = DefaultFirstStandingBound
-	}
-	return &Client{rpc: d.RPC, closeIdle: d.CloseIdle, log: d.Log, clock: d.Clock, sdkVersion: d.SDKVersion, bound: bound}, nil
+	return &Client{rpc: d.RPC, closeIdle: d.CloseIdle, log: d.Log, clock: d.Clock, sdkVersion: d.SDKVersion}, nil
 }
 
 // Dial answers a service client over the unix socket at socketPath, and the
@@ -188,100 +161,32 @@ func (c *Client) unavailable(op string, err error) error {
 	return connect.NewError(connect.CodeUnavailable, fmt.Errorf("%w: %v", ErrUnavailable, err))
 }
 
-// Run follows the service's standing until ctx ends. Each connection ends
-// when its stream does; see Client for what ends the follow instead.
+// Run follows the service's standing until ctx ends, and ends with an error when
+// a connection never reached the service (servicewatch.Watch.Follow).
 func (c *Client) Run(ctx context.Context) error {
-	retry := hostshortage.NewRetry(c.clock, c.log, opWatch, "the news digest service's watch")
-	for {
-		served, answered, err := c.follow(ctx, retry.Recovered)
-		if ctx.Err() != nil {
-			return nil
-		}
-		// The next connection is a fresh one, never the one that ended.
-		c.closeIdle()
-		if !served && !answered && shortage.Is(err) {
-			// The host had no descriptor for the dial, which says nothing of
-			// the service.
-			if retry.Wait(ctx, err) != nil {
-				return nil
+	return servicewatch.Watch[newsdigestv1.WatchDigestResponse]{
+		Name:      "the news digest service's watch",
+		Open:      servicewatch.Opening(c.rpc.WatchDigest),
+		CloseIdle: c.closeIdle,
+		Take:      c.take,
+		Ended: func(end servicewatch.End) {
+			if end.Reached() {
+				c.topic.Publish(noneStanding())
 			}
-			continue
-		}
-		if !served && !answered {
-			c.log.Error(opWatch, "the news digest service's watch ended before it served a standing; it is not reopened", dlog.Context{"cause": errString(err)})
-			return fmt.Errorf("%w: %v", ErrUnavailable, errString(err))
-		}
-		c.topic.Publish(noneStanding())
-		if !served {
-			c.log.Debug(opWatch, "the news digest service refused the watch; it is reopened on a fresh connection", dlog.Context{"cause": errString(err)})
-			continue
-		}
-		// A served watch ending is the service restarting under it (a deploy
-		// replacing its binary ends every stream it serves) and the reopen is
-		// the designed handover, so the record is INFO; the faults of the
-		// follow are the ERROR records above and in watchFirst.
-		c.log.Info(opWatch, "the news digest service's watch ended; nothing is drawn until it is reopened and served", dlog.Context{"cause": errString(err)})
-	}
+		},
+		FirstBound:  servicewatch.FirstBound,
+		Unavailable: ErrUnavailable,
+		Clock:       c.clock, Log: c.log, Operation: opWatch,
+	}.Follow(ctx)
 }
 
-// follow runs one connection: it translates and publishes every standing,
-// and answers whether it served any, whether the service answered at all (it
-// refused the watch with Unavailable, as a draining service does), and the
-// error that ended it. ONSERVED is called at its first standing.
-func (c *Client) follow(ctx context.Context, onServed func()) (served, answered bool, err error) {
-	ctx, cancel := context.WithCancel(ctx)
-	first, watched := make(chan struct{}), make(chan struct{})
-	// inflight: joined: the follow waits for it before it returns.
-	go func() { defer close(watched); c.watchFirst(ctx, first) }()
-	// The bound's watcher ends with the connection, so what it records is
-	// written before the follow returns.
-	defer func() { cancel(); <-watched }()
-	stream, err := c.rpc.WatchDigest(ctx, connect.NewRequest(&newsdigestv1.WatchDigestRequest{}))
+// take translates and publishes one standing.
+func (c *Client) take(msg *newsdigestv1.WatchDigestResponse) {
+	version, _ := c.sdkVersion()
+	standing, err := standingToFrontend(msg, version)
 	if err != nil {
-		return false, false, err
+		c.log.Error(opWatch, "the news digest service served a standing that does not translate; it is not drawn", dlog.Context{"cause": err.Error()})
+		return
 	}
-	defer func() { _ = stream.Close() }()
-	for stream.Receive() {
-		if !served {
-			served = true
-			onServed()
-			close(first)
-		}
-		version, _ := c.sdkVersion()
-		standing, terr := standingToFrontend(stream.Msg(), version)
-		if terr != nil {
-			c.log.Error(opWatch, "the news digest service served a standing that does not translate; it is not drawn", dlog.Context{"cause": terr.Error()})
-			continue
-		}
-		c.topic.Publish(standing)
-	}
-	err = stream.Err()
-	// A refusal from the service itself (headers came back) is an answer; a
-	// dial that failed has none.
-	return served, len(stream.ResponseHeader()) > 0, err
-}
-
-// watchFirst records, once, that a connection served no standing within the
-// bound. The connection is kept: the service may be answering late, and its
-// socket is held for it.
-func (c *Client) watchFirst(ctx context.Context, first <-chan struct{}) {
-	select {
-	case <-first:
-	case <-ctx.Done():
-	case <-c.clock.After(c.bound):
-		select {
-		case <-first:
-		case <-ctx.Done():
-		default:
-			c.log.Error(opWatch, "the news digest service served no standing within {bound}; the daemon keeps waiting on its socket, and no digest is drawn",
-				dlog.Context{"bound": c.bound.String()})
-		}
-	}
-}
-
-func errString(err error) string {
-	if err == nil {
-		return "the stream ended cleanly"
-	}
-	return err.Error()
+	c.topic.Publish(standing)
 }

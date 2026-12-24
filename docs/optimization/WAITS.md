@@ -225,15 +225,6 @@ Nothing sat through any of what ran out:
 | the store's checkpoint timer | 1 wait, 2 s, in each of two scenarios | the checkpoint runs once the store has been idle for 2 s, by design, and beside its other work |
 | `wifirpc` and `newsdigestfront`, `watchFirst` | at most 2.1 s, once each | the same bound as above |
 
-The end-to-end scenarios that stay, 2026-12-24 03:16, at a load of 28. All passed.
-Nothing sat through any of what ran out:
-
-| Site | What ran out | What it means |
-| --- | --- | --- |
-| the sidecar's `daemonclient.(*Client).Forward` | 1 wait, 2 s, in `ColdGate` | its bound on handing a log record to the daemon, which the scenario had just killed. The record waits in the socket's queue for the next daemon. No reader waits for it |
-| the store's checkpoint timer | 1 wait, 2 s, in each of two scenarios | the checkpoint runs once the store has been idle for 2 s, by design, and beside its other work |
-| `wifirpc` and `newsdigestfront`, `watchFirst` | at most 2.1 s, once each | the same bound as above |
-
 ## What production waits for
 
 An audit of all 211 or so armed waits in production Go, read on 2026-12-24 and
