@@ -888,7 +888,8 @@ export type CursorState = Message<"store.v1.CursorState"> & {
    *
    * UNSET ON A cursor_advance: the writer says nothing about the set. It is a
    * sidecar older than this field, or the file is of a kind whose reader does
-   * not classify keep-alives (every kind but a session transcript). A set the
+   * not classify keep-alives (every kind but a session transcript), or its
+   * reader resumed without the set and has read nothing since. A set the
    * store holds for the file stays complete to where it was, so it is served no
    * more once `offset` has moved, until a later advance states the set again.
    *

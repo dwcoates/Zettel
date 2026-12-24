@@ -191,6 +191,8 @@ func TestWhatAnAdvanceSaysOfTheKeepaliveLines(t *testing.T) {
 			lines: "oko", first: "[1]", appended: "o", then: "unchanged"},
 		{name: "a reader at byte 0 that found none states the empty set",
 			lines: "oo", first: "[]", appended: "o", then: "unchanged"},
+		{name: "a new file that is still empty states the empty set",
+			lines: "", first: "[]", appended: "o", then: "unchanged"},
 		{name: "a line found later joins the set",
 			lines: "oko", first: "[1]", appended: "ok", then: "[1 4]"},
 		{name: "a resumed reader states its set whole though it found nothing new",
@@ -429,6 +431,112 @@ func TestAPollThatChangesNothingStatesNothing(t *testing.T) {
 	}
 	if got := statement(t, result.Next); got != "[0]" {
 		t.Fatalf("the committed cursor says %s, want the set itself", got)
+	}
+}
+
+func TestAResultThatChangesNothingIsStatedForACallerThatWritesIt(t *testing.T) {
+	cases := []struct {
+		name   string
+		cursor func(t *testing.T, path string) *storev1.CursorState
+		// committed says the file grew by a line that was committed first.
+		committed bool
+		want      string
+	}{
+		{name: "a set this tailer never had committed is stated whole", want: "[0]",
+			cursor: func(t *testing.T, path string) *storev1.CursorState { return served(t, path, 2, 0) }},
+		{name: "a set it had committed is unchanged", want: "unchanged", committed: true,
+			cursor: func(t *testing.T, path string) *storev1.CursorState { return served(t, path, 2, 0) }},
+		{name: "an unknown set is not mentioned", want: "nothing",
+			cursor: func(t *testing.T, path string) *storev1.CursorState { return servedWithout(t, path, 2) }},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			// Arrange
+			path := transcriptOf(t, "ko")
+			tr, _, _ := primed(path, tc.cursor(t, path))
+			if tc.committed {
+				appendFile(t, path, linesOf(t, "o"))
+				tr.Commit(polled(t, tr))
+			}
+			result := polled(t, tr)
+			if result.Changed {
+				t.Fatal("the poll of an unchanged file says it changed")
+			}
+
+			// Act
+			tr.StateLines(&result)
+
+			// Assert
+			if got := statement(t, result.Next); got != tc.want {
+				t.Fatalf("the cursor says %s, want %s", got, tc.want)
+			}
+		})
+	}
+}
+
+func TestALineSplitAcrossTwoPollsIsStatedByTheSecond(t *testing.T) {
+	// Arrange: the first poll ends inside a keep-alive line.
+	path := transcriptOf(t, "o")
+	appendFile(t, path, keepaliveLine[:5])
+	tr, _, _ := primed(path, nil)
+	first := polled(t, tr)
+	firstSaid := statement(t, first.Next)
+	tr.Commit(first)
+	appendFile(t, path, keepaliveLine[5:])
+
+	// Act
+	second := polled(t, tr)
+
+	// Assert
+	if firstSaid != "[]" {
+		t.Errorf("the advance that ends inside the line says %s, want the empty set", firstSaid)
+	}
+	if got := statement(t, second.Next); got != "[1]" {
+		t.Errorf("the advance past the line says %s, want it where it begins", got)
+	}
+}
+
+func TestAResumeFromInsideALineKeepsTheStatedSet(t *testing.T) {
+	// Arrange: the cursor carries the start of a keep-alive line, and states the
+	// one before it.
+	path := transcriptOf(t, "okok")
+	cursor := served(t, path, 3, 1)
+	cursor.Offset += 5
+	cursor.Carry = []byte(keepaliveLine[:5])
+	tr, h, sink := primed(path, cursor)
+
+	// Act
+	result := polled(t, tr)
+
+	// Assert
+	if got := strings.Join(h.events, ","); got != "lines,handle" {
+		t.Errorf("events = %s, want a prime from the lines alone", got)
+	}
+	if got := statement(t, result.Next); got != "[1 3]" {
+		t.Errorf("the advance says %s, want the stated line and the carried one", got)
+	}
+	if got := errorsIn(t, sink); len(got) != 0 {
+		t.Errorf("errors = %v, want none", got)
+	}
+}
+
+func TestABoundedBatchStatesOnlyTheLinesBeforeItsEnd(t *testing.T) {
+	// Arrange: the bound falls between the keep-alive lines.
+	path := transcriptOf(t, "kokko")
+	tr, _, _ := primed(path, nil)
+	tr.maxFrames = 2
+
+	// Act
+	var said []string
+	for range 3 {
+		result := polled(t, tr)
+		said = append(said, statement(t, result.Next))
+		tr.Commit(result)
+	}
+
+	// Assert
+	if want := []string{"[0]", "[0 2 3]", "unchanged"}; !slices.Equal(said, want) {
+		t.Fatalf("the advances say %q, want %q", said, want)
 	}
 }
 

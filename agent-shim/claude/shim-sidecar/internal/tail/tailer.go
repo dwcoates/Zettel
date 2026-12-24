@@ -189,15 +189,15 @@ func (t *Tailer) Poll() (PollResult, error) {
 			Records: records,
 			Changed: offset != t.offset || fileID != t.fileID,
 			From:    offset,
-			lines:   t.lines,
+			lines:   t.knownLines(offset - int64(len(carry))),
 			primed:  t.primed && !restarted,
 		}
 		if restarted {
 			result.lines = t.noLines()
 		}
-		t.stateLines(&result)
 		t.ctx.FileID = fileID
 		if result.Changed {
+			t.StateLines(&result)
 			t.log.With(logging.Context{Operation: "tailer-poll", Path: t.path, FileID: fileID, Offset: logging.Off(offset)}).
 				LogVerbose("poll no-new-bytes size={size} cursor_changed={changed}", logging.Values{"size": size, "changed": result.Changed})
 		}
@@ -287,7 +287,9 @@ func (t *Tailer) Poll() (PollResult, error) {
 		lines:         lines,
 		primed:        true,
 	}
-	t.stateLines(&result)
+	if result.Changed {
+		t.StateLines(&result)
+	}
 	t.log.With(logging.Context{Operation: "tailer-poll", Path: t.path, FileID: fileID, Offset: logging.Off(result.Next.GetOffset())}).
 		LogVerbose("poll decoded frames={frames_length} entries={entries_length} read_bytes={to_read} carry_bytes={next_carry_length} held_deliveries={held_deliveries} changed={changed} more={more}", logging.Values{"frames_length": len(frames), "entries_length": len(entries), "to_read": toRead, "next_carry_length": len(result.Next.GetCarry()), "held_deliveries": t.ctx.HeldDeliveries, "changed": result.Changed, "more": result.More})
 	return result, nil

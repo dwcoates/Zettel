@@ -111,6 +111,15 @@ func (e *StatedLineError) Error() string {
 
 func (e *StatedLineError) Unwrap() error { return e.Cause }
 
+// knownLines is the set before `start`: what the tailer knows, and where nothing
+// stands before `start`, the empty set.
+func (t *Tailer) knownLines(start int64) *keepaliveSet {
+	if t.lines == nil && start <= 0 {
+		return t.noLines()
+	}
+	return t.lines
+}
+
 // restoreLines takes the set a recovered cursor carries, or leaves it unknown.
 func (t *Tailer) restoreLines(c *storev1.CursorState) {
 	t.lines, t.stated, t.primed = nil, nil, false
@@ -160,9 +169,8 @@ func (t *Tailer) linesBefore(start int64, restarted bool) (*keepaliveSet, error)
 		return t.noLines(), nil
 	}
 	if start <= 0 {
-		if t.lines == nil {
-			t.lines = t.noLines()
-		}
+		// Kept, so that a later poll knows the same set and can call it unchanged.
+		t.lines = t.knownLines(start)
 		return t.lines, nil
 	}
 	if t.lines != nil {
@@ -231,11 +239,15 @@ func (t *Tailer) prime(primer Primer, start int64) ([]int64, error) {
 	return found, nil
 }
 
-// stateLines says on a result's cursor what is known of the keep-alive lines
+// StateLines says on a result's cursor what is known of the keep-alive lines
 // before it: the set, or that it is the one this tailer last had committed. An
-// unknown set is not mentioned, nor is any on a result that changes nothing.
-func (t *Tailer) stateLines(r *PollResult) {
-	if r.lines == nil || !r.Changed {
+// unknown set is not mentioned.
+//
+// Poll does it for every result that changes something. A caller that writes one
+// that changes nothing calls it first, because every written cursor owes the
+// store what is known.
+func (t *Tailer) StateLines(r *PollResult) {
+	if r.lines == nil {
 		return
 	}
 	if r.lines == t.stated {

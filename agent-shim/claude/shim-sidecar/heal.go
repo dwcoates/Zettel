@@ -258,6 +258,9 @@ func (s *sidecar) endHeal(path string, w *watched, fileID string, offset int64, 
 func (s *sidecar) healShort(path string, w *watched, result tail.PollResult) (abandon bool) {
 	offset := result.Next.GetOffset()
 	w.heal.through = offset
+	// The poll that found nothing said nothing of the keep-alive lines, and this
+	// writes its cursor all the same.
+	w.tailer.StateLines(&result)
 	skips, _, err := s.writeBatch(w, result)
 	if err != nil {
 		if s.interrupted(err) {

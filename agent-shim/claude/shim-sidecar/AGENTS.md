@@ -2094,6 +2094,10 @@ sets, so the answers are the ones the whole prefix gives.
   point, out of order, or no keep-alive record): one ERROR `keepalive-lines`
   with the file, the offset and the cause, and the whole prefix is read. A read
   that fails says nothing about the set and is retried like any other.
+- EVERY WRITTEN CURSOR STATES WHAT IS KNOWN. `Poll` does it for a result that
+  changes something; `healShort` writes one that does not, so it calls
+  `StateLines` itself. Only a tailer that resumed without the set and has read
+  nothing since says nothing.
 - "UNCHANGED" IS SAID ONLY OF A SET THIS TAILER HAD COMMITTED ITSELF, so its
   first advance always states the set whole. The cursor it was handed may have
   come from an earlier spelling of the file's identity, and the store keeps the
