@@ -2045,6 +2045,8 @@ refused every prompt (`elisp.input.gate-refused gate=:restarting`) for hours.
     (`resolveRegistered*`, `resolveField`; `v.record` in `internal/workspace`),
     never by its standing (`resolveRef`, `v.owned`), which refuses it for as
     long as another daemon serves it.
+  - A call that acts on two workspaces is refused before it writes anything
+    while another daemon serves either (`UpdateProductionCheck`'s fold).
   - A new field naming a workspace fails
     `TestEveryWorkspaceACallNamesHasARule` until it is one or the other.
   - A `not_yet_adopted` refusal never names the answering daemon's own address:

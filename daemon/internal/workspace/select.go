@@ -437,10 +437,10 @@ func (v *verbs) landAfterHiding(ctx context.Context, log dlog.Logger, backlogged
 		log.Info(opSetBacklogged, "the tab bar draws no other workspace beside the backlogged one; the selection stays", nil)
 		return nil
 	}
-	// THE LANDING IS A SELECT LIKE ANY OTHER, so it is taken only by the
-	// daemon that serves the workspace it lands on (owned refuses it, and
-	// records why, during a handover).
-	_, targetLog, err := v.owned(ctx, "SelectWorkspace", target.ID)
+	// THE LANDING MAY BE ANOTHER DAEMON'S: the selection is the registry's, and
+	// that daemon follows the stored one (FollowStoredSelection). The caller
+	// never named this workspace, and the hide is already written.
+	_, targetLog, err := v.record(ctx, "SelectWorkspace", target.ID)
 	if err != nil {
 		return err
 	}
