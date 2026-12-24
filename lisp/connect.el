@@ -326,16 +326,34 @@ OWED counts from the new start of BUFFER; 0 when one more read may be enough."
                 (t (substring buffer end)))
           (zettel-workspace-connect--pending-owed pending) owed)))
 
+(defun zettel-workspace-connect--pending-from (held)
+  "Return HELD, what a parser\='s record keeps its bytes in, as pending bytes.
+A STREAM OUTLIVES THE CODE THAT OPENED IT: a reload replaces these functions
+under every standing stream, whose records were made, and are still read, by
+the code before it.  So a reader\='s and a parser\='s slots never move (a new
+one goes last), and bytes found held as the string they once were are taken
+up as pending bytes on the first read after the reload."
+  (if (stringp held)
+      (zettel-workspace-connect--pending-create :buffer held)
+    held))
+
 ;;;; ---- Envelope codec (pure) ----
 
 (cl-defstruct (zettel-workspace-connect-envelope-parser
                (:constructor zettel-workspace-connect-envelope-parser-create)
-               (:include zettel-workspace-connect--pending)
                (:copier nil))
   "Incremental Connect envelope parser.
-Its pending bytes are the ones that do not yet form a whole envelope; a
-frame split across any number of process-filter chunks is reassembled
-there.")
+PENDING holds the bytes received so far that do not yet form a whole
+envelope; a frame split across any number of process-filter chunks is
+reassembled there.  Read it through
+`zettel-workspace-connect--envelope-parser-bytes'."
+  (pending (zettel-workspace-connect--pending-create)))
+
+(defun zettel-workspace-connect--envelope-parser-bytes (parser)
+  "Return PARSER\='s pending bytes (`zettel-workspace-connect--pending-from')."
+  (setf (zettel-workspace-connect-envelope-parser-pending parser)
+        (zettel-workspace-connect--pending-from
+         (zettel-workspace-connect-envelope-parser-pending parser))))
 
 (defun zettel-workspace-connect-envelope-encode (flags payload)
   "Return the Connect envelope carrying PAYLOAD under FLAGS as a unibyte string.
@@ -367,27 +385,28 @@ Each frame is a cons `(FLAGS . PAYLOAD-STRING)', PAYLOAD-STRING decoded
 from UTF-8.  Partial trailing input stays in PARSER for the next call, so
 frames split across chunks and several frames merged into one chunk are
 both handled.  Frames come back in arrival order."
-  (when (zettel-workspace-connect--pending-add parser bytes)
-    (let* ((buffer (zettel-workspace-connect--pending-buffer parser))
-           (end (length buffer))
-           (prefix zettel-workspace-connect--envelope-prefix-bytes)
-           (at 0)
-           (owed nil)
-           (frames nil))
-      (while (not owed)
-        (let ((next (+ at prefix)))
-          (when (<= next end)
-            (cl-incf next (zettel-workspace-connect--envelope-length buffer at)))
-          (if (< end next)
-              (setq owed (- next at))
-            ;; The substring is this call's own, so an all-ASCII payload needs
-            ;; no second copy of itself to be decoded.
-            (push (cons (aref buffer at)
-                        (decode-coding-string (substring buffer (+ at prefix) next) 'utf-8 t))
-                  frames)
-            (setq at next))))
-      (zettel-workspace-connect--pending-consume parser at owed)
-      (nreverse frames))))
+  (let ((pending (zettel-workspace-connect--envelope-parser-bytes parser)))
+    (when (zettel-workspace-connect--pending-add pending bytes)
+      (let* ((buffer (zettel-workspace-connect--pending-buffer pending))
+             (end (length buffer))
+             (prefix zettel-workspace-connect--envelope-prefix-bytes)
+             (at 0)
+             (owed nil)
+             (frames nil))
+        (while (not owed)
+          (let ((next (+ at prefix)))
+            (when (<= next end)
+              (cl-incf next (zettel-workspace-connect--envelope-length buffer at)))
+            (if (< end next)
+                (setq owed (- next at))
+              ;; The substring is this call's own, so an all-ASCII payload needs
+              ;; no second copy of itself to be decoded.
+              (push (cons (aref buffer at)
+                          (decode-coding-string (substring buffer (+ at prefix) next) 'utf-8 t))
+                    frames)
+              (setq at next))))
+        (zettel-workspace-connect--pending-consume pending at owed)
+        (nreverse frames)))))
 
 (defun zettel-workspace-connect-envelope-end-frame-p (flags)
   "Return non-nil when FLAGS marks the terminal EndStreamResponse frame."
@@ -397,14 +416,14 @@ both handled.  Frames come back in arrival order."
 
 (cl-defstruct (zettel-workspace-connect--reader
                (:constructor zettel-workspace-connect--reader-create)
-               (:include zettel-workspace-connect--pending)
                (:copier nil))
   "State machine consuming one HTTP/1.1 response off the wire.
 PHASE is `:headers' until the blank line separating the header block from
 the body has been seen, `:body' while the body is arriving, and `:done'
-once the body is whole.  Its pending bytes are the ones that do not yet
-form anything deliverable.  STATUS is the parsed HTTP status integer, nil
-while it is still unknown.
+once the body is whole.  PENDING holds the bytes received that do not yet
+form anything deliverable, read through
+`zettel-workspace-connect--reader-bytes'.  STATUS is the parsed HTTP status
+integer, nil while it is still unknown.
 
 FRAMING is how the server said the body ends — `:length' (a
 `Content-Length'), `:chunked' (a `Transfer-Encoding: chunked'), or
@@ -415,11 +434,17 @@ teardown.  BREACH holds the text of a framing violation — a chunk header
 that is not a hexadecimal length — so the exchange fails loudly with its
 own reason instead of decoding garbage."
   (phase :headers)
+  (pending (zettel-workspace-connect--pending-create))
   (status nil)
   (framing nil)
   (remaining nil)
   (complete-p nil)
   (breach nil))
+
+(defun zettel-workspace-connect--reader-bytes (reader)
+  "Return READER\='s pending bytes (`zettel-workspace-connect--pending-from')."
+  (setf (zettel-workspace-connect--reader-pending reader)
+        (zettel-workspace-connect--pending-from (zettel-workspace-connect--reader-pending reader))))
 
 (defun zettel-workspace-connect--parse-status-line (block)
   "Return the HTTP status integer of header BLOCK, or nil when unparsable."
@@ -453,7 +478,8 @@ chunk stays pending for the next feed.  The terminal `0' chunk ends the
 body; its trailers, which this protocol never sends, are discarded with it.
 A chunk header that is not a hexadecimal length is recorded as a BREACH
 rather than guessed at."
-  (let* ((pending (zettel-workspace-connect--pending-buffer reader))
+  (let* ((bytes (zettel-workspace-connect--reader-bytes reader))
+         (pending (zettel-workspace-connect--pending-buffer bytes))
          (end (length pending))
          (at 0)
          (owed nil)
@@ -483,24 +509,25 @@ rather than guessed at."
              (t
               (push (substring pending start (+ start size)) payloads)
               (setq at (+ start size 2))))))))
-    (zettel-workspace-connect--pending-consume reader at owed)
+    (zettel-workspace-connect--pending-consume bytes at owed)
     (nreverse payloads)))
 
 (defun zettel-workspace-connect--reader-decode (reader)
   "Return the body strings READER's framing lets it release from PENDING now."
-  (let ((pending (zettel-workspace-connect--pending-buffer reader)))
+  (let* ((bytes (zettel-workspace-connect--reader-bytes reader))
+         (pending (zettel-workspace-connect--pending-buffer bytes)))
     (pcase (zettel-workspace-connect--reader-framing reader)
       (:chunked (zettel-workspace-connect--reader-dechunk reader))
       (:length
        (let ((take (min (length pending) (zettel-workspace-connect--reader-remaining reader))))
-         (zettel-workspace-connect--pending-consume reader (length pending) 0)
+         (zettel-workspace-connect--pending-consume bytes (length pending) 0)
          (cl-decf (zettel-workspace-connect--reader-remaining reader) take)
          (when (zerop (zettel-workspace-connect--reader-remaining reader))
            (setf (zettel-workspace-connect--reader-complete-p reader) t
                  (zettel-workspace-connect--reader-phase reader) :done))
          (list (if (= take (length pending)) pending (substring pending 0 take)))))
       (_
-       (zettel-workspace-connect--pending-consume reader (length pending) 0)
+       (zettel-workspace-connect--pending-consume bytes (length pending) 0)
        (list pending)))))
 
 (defun zettel-workspace-connect--reader-truncated-p (reader)
@@ -520,17 +547,18 @@ are dropped."
   (pcase (zettel-workspace-connect--reader-phase reader)
     (:done nil)
     (:body
-     (when (zettel-workspace-connect--pending-add reader chunk)
+     (when (zettel-workspace-connect--pending-add (zettel-workspace-connect--reader-bytes reader) chunk)
        (zettel-workspace-connect--reader-decode reader)))
     (_
-     (zettel-workspace-connect--pending-add reader chunk)
-     (let* ((pending (zettel-workspace-connect--pending-buffer reader))
+     (let* ((bytes (zettel-workspace-connect--reader-bytes reader))
+            (pending (progn (zettel-workspace-connect--pending-add bytes chunk)
+                            (zettel-workspace-connect--pending-buffer bytes)))
             (separator (when (or (string-match "\r\n\r\n" pending)
                                  (string-match "\n\n" pending))
                          (match-end 0))))
        (when separator
          (setf (zettel-workspace-connect--reader-phase reader) :body)
-         (zettel-workspace-connect--pending-consume reader separator 0)
+         (zettel-workspace-connect--pending-consume bytes separator 0)
          (zettel-workspace-connect--reader-read-head reader (substring pending 0 separator))
          (unless (eq (zettel-workspace-connect--reader-phase reader) :done)
            (zettel-workspace-connect--reader-decode reader)))))))

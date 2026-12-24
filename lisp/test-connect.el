@@ -221,6 +221,51 @@ delays."
 
 ;;;; ---- Tests: envelope parsing ----
 
+(defun zettel-workspace-test-connect--parser-held (parser)
+  "Return the joined bytes PARSER holds."
+  (zettel-workspace-connect--pending-buffer (zettel-workspace-connect--envelope-parser-bytes parser)))
+
+(defun zettel-workspace-test-connect--reader-held (reader)
+  "Return the joined bytes READER holds."
+  (zettel-workspace-connect--pending-buffer (zettel-workspace-connect--reader-bytes reader)))
+
+;; A RELOAD LEAVES EVERY STANDING STREAM ITS RECORDS, made by the build before
+;; pending bytes were a record of their own and still read by that build's
+;; closures, with each slot's place compiled into them.  So these records are
+;; written out slot by slot.
+
+(ert-deftest zettel-workspace-test-connect-envelope-feed-goes-on-from-a-parser-of-the-build-before ()
+  "A parser whose slot holds the half-received frame as a string finishes it."
+  ;; Arrange
+  (let* ((bytes (zettel-workspace-connect-envelope-encode 0 "{\"x\":1}"))
+         (parser (record 'zettel-workspace-connect-envelope-parser (substring bytes 0 8))))
+    ;; Act
+    (let ((frames (zettel-workspace-connect-envelope-feed parser (substring bytes 8))))
+      ;; Assert
+      (should (equal frames '((0 . "{\"x\":1}")))))))
+
+(ert-deftest zettel-workspace-test-connect-reader-goes-on-from-one-of-the-build-before ()
+  "A reader whose slot holds the half-received chunk as a string finishes it."
+  ;; Arrange: phase, pending, status, framing, remaining, complete-p, breach.
+  (let ((reader (record 'zettel-workspace-connect--reader :body "4\r\nab" 200 :chunked nil nil nil)))
+    ;; Act
+    (let ((body (zettel-workspace-connect--reader-feed reader "cd\r\n")))
+      ;; Assert
+      (should (equal body "abcd")))))
+
+(ert-deftest zettel-workspace-test-connect-a-readers-slots-keep-the-places-of-the-build-before ()
+  "The status, the end and the breach are where that build's closures read them."
+  ;; Arrange
+  (let ((ended (record 'zettel-workspace-connect--reader :headers "" nil nil nil nil nil))
+        (broken (record 'zettel-workspace-connect--reader :body "" 200 :chunked nil nil nil)))
+    ;; Act
+    (zettel-workspace-connect--reader-feed
+     ended "HTTP/1.1 503 X\r\nTransfer-Encoding: chunked\r\n\r\n0\r\n\r\n")
+    (zettel-workspace-connect--reader-feed broken "zz\r\n")
+    ;; Assert
+    (should (equal (list (aref ended 1) (aref ended 3) (aref ended 4) (aref ended 6) (aref broken 7))
+                   '(:done 503 :chunked t "unreadable chunk header \"zz\"")))))
+
 (ert-deftest zettel-workspace-test-connect-envelope-feed-yields-a-whole-frame ()
   "One complete envelope in one chunk yields one frame."
   ;; Arrange
@@ -278,7 +323,7 @@ delays."
     (let ((frames (zettel-workspace-connect-envelope-feed parser (concat whole partial))))
       ;; Assert
       (should (equal frames '((0 . "{\"n\":1}"))))
-      (should (= (length (zettel-workspace-connect-envelope-parser-buffer parser))
+      (should (= (length (zettel-workspace-test-connect--parser-held parser))
                  (length partial))))))
 
 (ert-deftest zettel-workspace-test-connect-envelope-feed-decodes-utf-8-payloads ()
@@ -300,17 +345,17 @@ delays."
          (bytes (zettel-workspace-connect-envelope-encode 0 payload))
          (frames nil))
     (zettel-workspace-connect-envelope-feed parser (substring bytes 0 100))
-    (let ((joined (zettel-workspace-connect-envelope-parser-buffer parser)))
+    (let ((joined (zettel-workspace-test-connect--parser-held parser)))
       ;; Act
       (dotimes (n 9)
-        (should (eq joined (zettel-workspace-connect-envelope-parser-buffer parser)))
+        (should (eq joined (zettel-workspace-test-connect--parser-held parser)))
         (setq frames (zettel-workspace-connect-envelope-feed
                       parser (substring bytes (* 100 (1+ n)) (* 100 (+ 2 n)))))
         (should (null frames)))
       (setq frames (zettel-workspace-connect-envelope-feed parser (substring bytes 1000))))
     ;; Assert
     (should (equal frames (list (cons 0 payload))))
-    (should (equal "" (zettel-workspace-connect-envelope-parser-buffer parser)))))
+    (should (equal "" (zettel-workspace-test-connect--parser-held parser)))))
 
 (ert-deftest zettel-workspace-test-connect-envelope-feed-completes-a-frame-and-starts-the-next ()
   "One read ending a held frame and opening another yields the first, then the second."
@@ -533,12 +578,12 @@ delays."
   (let* ((reader (zettel-workspace-test-connect--chunked-reader))
          (payload (make-string 1000 ?x))
          (_ (zettel-workspace-connect--reader-read reader "3e8\r\n"))
-         (joined (zettel-workspace-connect--pending-buffer reader)))
+         (joined (zettel-workspace-test-connect--reader-held reader)))
     ;; Act
     (dotimes (n 10)
       (should (null (zettel-workspace-connect--reader-read
                      reader (substring payload (* 100 n) (* 100 (1+ n))))))
-      (should (eq joined (zettel-workspace-connect--pending-buffer reader))))
+      (should (eq joined (zettel-workspace-test-connect--reader-held reader))))
     ;; Assert
     (should (equal (list payload) (zettel-workspace-connect--reader-read reader "\r\n")))))
 
