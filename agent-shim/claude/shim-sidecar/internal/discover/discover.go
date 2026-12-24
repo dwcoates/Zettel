@@ -207,7 +207,8 @@ type Discoverer struct {
 	// enumerate, valued by the mtime it was last ENUMERATED at (change.go).
 	probed map[string]time.Time
 	// listed is the entries of each enumerated directory that are classified
-	// already, so an enumeration classifies only what is new in it.
+	// already, so an enumeration classifies only what is new in it. A name whose
+	// file the caller found gone since is false (Forget).
 	listed map[string]map[string]bool
 	// looking says the file being classified is one the kernel just reported.
 	looking bool

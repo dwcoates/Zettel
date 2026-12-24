@@ -1239,6 +1239,35 @@ func TestAFileThatStaysGoneIsNoLongerTried(t *testing.T) {
 	}
 }
 
+// TestALinkThatLeadsNowhereBlamesNobody: every rescan offers it, finds its file
+// gone and forgets it, and the directory it lies in never changes.
+func TestALinkThatLeadsNowhereBlamesNobody(t *testing.T) {
+	// Arrange.
+	h := newHarness(t, &fakeStore{})
+	path := h.transcript(t, "sess-1", typed(1))
+	if err := os.Remove(path); err != nil {
+		t.Fatalf("remove: %v", err)
+	}
+	if err := os.Symlink(path+".away", path); err != nil {
+		t.Fatalf("symlink: %v", err)
+	}
+	h.begin(t)
+	if len(h.opsAt(t, "watch-vanished", "debug")) == 0 {
+		t.Fatal("the link was not found gone, so this arrangement proves nothing")
+	}
+
+	// Act: two rescans, each with the look that would tell on what it found.
+	for range 2 {
+		h.advance(h.sc.options.RescanInterval)
+		h.settle(t)
+		h.advance(lookInterval)
+		h.settle(t)
+	}
+
+	// Assert.
+	h.requireNone(t, "path-watch", "warn")
+}
+
 func TestAGoneFileAnOpenRunWaitsOnIsStillTried(t *testing.T) {
 	// Arrange: a claimed spool of a run that has not ended.
 	h := newHarness(t, &fakeStore{})

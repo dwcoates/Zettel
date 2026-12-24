@@ -577,9 +577,11 @@ func (s *sidecar) pruneDormant(scanned []discover.Target) {
 }
 
 // forgetDormant forgets a file that is no longer there, and with it any drop on
-// record, so a file that appears under the name later is read like a new one.
+// record and that discovery classified its name, so a file that appears under
+// the name later is read like a new one.
 func (s *sidecar) forgetDormant(path string) {
 	delete(s.dormant, path)
+	s.disc.Forget(path)
 	for _, ended := range s.draining {
 		delete(ended.drained, path)
 	}
