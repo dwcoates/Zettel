@@ -200,7 +200,11 @@ type Cores interface {
 
 // Runner runs units.
 type Runner struct {
+	// Slots is how many slots of units may run at once.
 	Slots int
+	// PlanSlots is how many of them the run was planned on, which its units
+	// are ordered for as the planner's simulation ordered them (sched.Queue).
+	PlanSlots int
 	// Cores is the host's core budget: a unit starts only once it holds as
 	// many of the host's core seats as it is wide, and gives them back when
 	// it exits.
@@ -321,7 +325,7 @@ func (r *Runner) Run(ctx context.Context, specs []Spec) ([]Result, []SuiteResult
 	if err := sched.CheckWidths(units, r.Slots); err != nil {
 		return nil, nil, fmt.Errorf("run: %w", err)
 	}
-	q, err := sched.NewQueue(units)
+	q, err := sched.NewQueue(units, r.PlanSlots)
 	if err != nil {
 		return nil, nil, err
 	}

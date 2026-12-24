@@ -188,7 +188,7 @@ func TestPlanRunSplitsTheChainAnOverlappedGroupNoLongerHides(t *testing.T) {
 	if got := len(p.Chunks["serial"]); got < 2 {
 		t.Fatalf("the package behind the build is %d chunk, want it split", got)
 	}
-	q, err := NewQueue(p.Units)
+	q, err := NewQueue(p.Units, 4)
 	if err != nil {
 		t.Fatal(err)
 	}

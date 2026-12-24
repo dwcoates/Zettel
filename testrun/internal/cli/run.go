@@ -425,7 +425,7 @@ func Run(ctx context.Context, d Deps, a Args) int {
 		ev.PlannedOnly(len(p.Specs))
 		return 0
 	}
-	runner := &run.Runner{Slots: d.Slots, Cores: d.Cores, Exec: d.Exec, Clock: d.Clock, At: d.At, GoCache: d.GoCache, Log: log, Ended: ev.UnitEnded, CPU: d.CPU, Used: d.Used, Pid: d.Pid}
+	runner := &run.Runner{Slots: d.Slots, PlanSlots: d.PlanSlots, Cores: d.Cores, Exec: d.Exec, Clock: d.Clock, At: d.At, GoCache: d.GoCache, Log: log, Ended: ev.UnitEnded, CPU: d.CPU, Used: d.Used, Pid: d.Pid}
 	start := d.Clock.Now()
 	results, suiteResults, runErr := runner.Run(ctx, p.Specs)
 	end := d.Clock.Now()

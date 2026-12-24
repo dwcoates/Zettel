@@ -15,7 +15,7 @@ func Simulate(units []Unit, n int) (float64, error) {
 	if err := CheckWidths(units, n); err != nil {
 		return 0, err
 	}
-	q, err := NewQueue(units)
+	q, err := NewQueue(units, n)
 	if err != nil {
 		return 0, err
 	}

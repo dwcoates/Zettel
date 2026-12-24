@@ -297,8 +297,9 @@ the owner's live runtime, input handling and apps. A host too small to budget on
 the run against EWMA unit timings in
 `$ZETTEL_HOME/test-history.<conditions>.json` (one history per set of
 run conditions, e.g. `ramdisk-io-default`, so timings taken at another I/O
-tier never feed this one's plan), then assigns the longest remaining
-dependency chain first. It plans on the seats open to the tests as the run
+tier never feed this one's plan), then starts first the unit with the most
+behind it: the longest remaining dependency chain, or all the work it unlocks
+spread over the slots, whichever is longer (`sched.Queue`). It plans on the seats open to the tests as the run
 starts (`cores.Plan.OpenSeats`: fewer while the user has the CPU governor
 off), costs a chunk that overlaps its tests at their span, never their sum
 (`sched.Span`; its time limit stays sized from the sum), and keeps a module build's or vet's time by how many packages
