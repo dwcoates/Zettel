@@ -26,9 +26,9 @@ open often reads the disk.
 | 4 | Files of an ended session dropped and taken back | 163,217 admissions and 195,875 `spool-claim` records for 710 files, of about 274,000 records in all | `sidecar-drained-stays-dropped` |
 | 5 | One record for each new spool | 10,024 | the same |
 | 6 | The change probe | 2.4 of 9.0 CPU-seconds, three quarters of it stats of directories | `sidecar-kernel-events` |
-| 7 | One record for each batch read | 34,000 `tail-pickup` | the pickup design below, after 6 lands |
+| 7 | One record for each batch read | 34,000 `tail-pickup` | `sidecar-lock-events`: the pickup design below |
 | 8 | Reading a transcript from its start for keep-alives | the 1,086 transcripts written that day hold 1.7 GB; there were 8 restarts | the design below |
-| 9 | Probing workspace locks | 2.5 ms of CPU a tick, 285 locks | the lock design below, after 6 lands |
+| 9 | Probing workspace locks | 2.5 ms of CPU a tick, 285 locks | `sidecar-lock-events`: the lock design below |
 
 **Rows 1 to 3 are done** by `sidecar-cheap-rescan`. The table above is what they
 cost before; this is what the code cost before and after, run by itself in a
@@ -123,6 +123,8 @@ Agreed with `perf-store`, who reviews the store's part:
 
 ## Design: a session's start and end are events
 
+Built by `sidecar-lock-events`, 2026-12-24, with one correction, below.
+
 `sidecar-kernel-events` ends the poll of files, but keeps one look a second,
 because taking or releasing a workspace's lock raises no event it watches. That
 look asks all 285 locks: 2.5 ms of CPU every second is 0.0025 cores, more than twice
@@ -172,12 +174,34 @@ own on a file of its own:
   directory, so they are watched. With none of those the loop has no deadline but
   the rescan.
 
+The correction: **on linux the event can come before its answer.** The kernel reports
+the holder's close (`fsnotify_close`) just before it lets the lock go
+(`locks_remove_file`), both in `__fput`. The question can then find the lock still
+held, and nothing further is reported. So a lock still held when its event named it
+is asked about once more a second later. macOS posts `NOTE_FUNLOCK` only after the
+unlock succeeded. Read in the sources of both; linux has not been run.
+
+What the design left open:
+
+- A path that is not there yet is reported by its directory, so it needs no look
+  while the kernel reports that. Without this a workspace whose lock file nobody has
+  made would have kept the look running for good.
+- `<state>/shim` missing altogether, on a machine where no shim has run, still needs
+  the look: the state root is written too often to be watched for it.
+- The sidecar makes the backfill requests' directory, so there is one to watch.
+- A drained conversation is retired at the end of a rescan too. The look used to do
+  it, and between two rescans there may be none.
+- The daemon's own probe of a lock takes it and lets it go, which is an event. It
+  runs at a boot and at a spawn, and costs one question.
+
 What is left when nobody writes is one rescan every 30 s, about 20 ms of CPU, and the
 locks asked once in it. That is under 0.001 cores, by arithmetic.
 
 ## Design: a pickup is counted, and stated once a burst
 
-Each batch read writes one INFO `tail-pickup`: 34,000 a day, 14% of the records left
+Built by `sidecar-lock-events`, 2026-12-24.
+
+Each batch read wrote one INFO `tail-pickup`: 34,000 a day, 14% of the records left
 after rows 4 and 5. Kernel events make batches smaller, so there will be more.
 
 - Each pickup is stated at debug, with what it says today.
@@ -190,6 +214,19 @@ after rows 4 and 5. Kernel events make batches smaller, so there will be more.
   timestamp to the store's answer. `test-waits` measures the same delay from the
   records today, so the histogram lands with the change, and they are told first.
 - A batch that fails is stated as it is now.
+
+What the design left open:
+
+- The delay is that of the batch's last record that carries a timestamp, as
+  `test-waits` measured it. A spool's bytes carry none.
+- A record from before the process began producing is not in the histogram, nor is a
+  re-derivation: a restart's backlog waited for a reader and not for this one. Both
+  are in their file's burst.
+- A burst also ends where the file is replaced or cut short, and at an orderly stop.
+- During the startup catch-up every pickup is counted by the one `catchup-summary`
+  record, as before, and so is every burst.
+- Nothing in production reads `tail-pickup` records. Of the integration tests,
+  `sigterm_batch_test.go` read them at the default level, and now asks for debug.
 
 ## Goals
 

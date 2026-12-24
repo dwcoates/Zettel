@@ -441,10 +441,11 @@ policy tracks.
 - A watched file SHORTER than its cursor, or replaced under its name, has not
   drained: its next read takes it from its start. A parked file is never read,
   so neither keeps it.
-- A CONVERSATION IS RETIRED ONLY BY A LOOK (`retireDrained`), never inside a
-  rescan: the first rescan after a store outage starts with no watcher, so
-  nothing yet says its files are owed nothing. One whose dropped file has moved
-  since, or cannot be read about, is kept for one more full scan.
+- A CONVERSATION IS RETIRED BY A LOOK OR AT A RESCAN'S END (`retireDrained`),
+  never before a rescan has enumerated: the first rescan after a store outage
+  starts with no watcher, so nothing yet says its files are owed nothing. One
+  whose dropped file has moved since, or cannot be read about, is kept for one
+  more full scan.
 
 ## Backfill requests
 
@@ -462,6 +463,9 @@ session id per line. Write it under a `.tmp` name and rename it into place.
   read again too.
 - An applied request is removed. A request that cannot be read or parsed is
   renamed `.rejected` and recorded once at ERROR.
+- THE SIDECAR MAKES THE DIRECTORY AND WATCHES IT, so a request is taken up as it
+  is renamed into place. While the directory cannot be made or read, which is one
+  ERROR, it is tried once a second.
 
 ## Discovery
 
@@ -812,10 +816,10 @@ the owner's machine held 9,337 `launch`, 9,337 `record-spawn`, 7,128
 `hold-spool`, 6,748 `tail-pickup`, 6,172 `boot-rewind` and 4,789 `lost-policy`
 INFO records and rolled the 64 MB durable log five times over.
 
-- THE WINDOW IS A PROCESS-WIDE PHASE, NOT A PER-ITEM TEST. These six operations
+- THE WINDOW IS A PROCESS-WIDE PHASE, NOT A PER-ITEM TEST. These operations
   span four packages and none of them holds the item's own clock, so the
   boundary is the boot walk rather than each file's mtime. `catchupOperations`
-  (`cycle.go`) names the six; `logging.Logger.BeginCatchup` opens the window
+  (`cycle.go`) names them all; `logging.Logger.BeginCatchup` opens the window
   before any file is read.
 - ONLY INFO IS LEVELED. A WARN or an ERROR raised during the walk is a real
   conclusion and keeps its level. An operation the window does not name is
@@ -844,11 +848,14 @@ second, and the median line waited 0.52s for its turn
 
 - THE KERNEL SAYS WHICH PATHS CHANGED (`zettel/logging/kernelevent.PathSet`:
   kqueue on macOS, inotify on linux). The set holds every watched file, every
-  candidate directory, the shim's identity-record directories, and every file or
-  meta file something is waiting on.
+  candidate directory, the shim's identity-record directories, the workspace locks
+  and their directory, the backfill requests' directory, and every file or meta
+  file something is waiting on.
 - EVERY PATH THE LOOP WANTS IS EITHER REPORTED OR LOOKED AT ONCE A SECOND. A
-  path the kernel refuses (a host out of descriptors, a file not there yet) is
-  asked for again at every look and read whatever the answer. So is a directory
+  path the kernel refuses (a host out of descriptors) is
+  asked for again at every look and read whatever the answer. A path that is not
+  there needs no look while its directory is reported: it is asked for again when
+  the directory changes (`watches.go` `find`). Looked at too is a directory
   whose enumeration failed, though its watch stands. A refusal ends nothing. It
   is `path-watch` ERROR once per path, verbose while it lasts, and INFO when it
   is over. The identity-record directories that cannot be listed are stated the
@@ -858,9 +865,18 @@ second, and the median line waited 0.52s for its turn
 - THE NEXT TURN'S INSTANT IS WORKED OUT FROM STATE, AFRESH, EVERY TIME
   (`untilNext`). NEVER schedule an event for later: put the instant in the state
   and let `untilNext` read it, so no re-arm can be lost.
-- THE LOOK (`lookInterval`, 1s) is for what raises no event: whether a workspace's
-  lock is held (a resumed session's shim writes no file that would say so),
-  backfill requests, refused paths, and holds found at once.
+- THE LOOK (`lookInterval`, 1s) RUNS ONLY WHILE SOMETHING NEEDS IT (`needsLook`): a
+  refused path, a directory, record, lock or rotation hold that could not be read,
+  a change nothing reported, a transcript held as it was found, and a lock still
+  held when it was reported. With none of those the loop waits for its rescan. A
+  new reason to look goes into `needsLook`, or the look never runs for it.
+- A SESSION'S START AND END ARE EVENTS (`locks.go`). A lock let go is reported by
+  the kernel. One taken is not, so `shim-lock` sets the file's times once it holds
+  it. Either is a REASON TO ASK `F_GETLK` ABOUT THAT ONE LOCK, never the answer:
+  the daemon's own probe of a lock raises the same event. Linux reports the
+  holder's close just before the lock is free, so a lock still held when it was
+  named is asked about once more a second later. The rescan asks about every lock
+  and tells on a change nothing reported, as it does for files.
 - A BURST DOES NOT FLOOD THE STORE. A quiet file's first change is read at once.
   After a write that file is read again no sooner than `writeSpacing` times as long
   as the write took, and never later than a second, its reports paused until then.
@@ -878,7 +894,8 @@ second, and the median line waited 0.52s for its turn
 - THE RESCAN HOLDS THE LOOP while it enumerates, so a line written then waits for
   it. Between its steps (`watchChunk` targets) the changed files are read
   (`readReported`).
-- THE COST IS ONE DESCRIPTOR A PATH on macOS, about 700 on the owner's machine.
+- THE COST IS ONE DESCRIPTOR A PATH on macOS, about 1,000 on the owner's machine:
+  700 before the workspace locks were watched, and one for each of those.
   The gauge is `zettel_sidecar_watched_paths`. Only active workspaces' files are
   watched (`active.go`): on 2026-09-13 a watch on every discovered file was refused
   because thousands of held descriptors had exhausted the host's file table.
@@ -2216,6 +2233,24 @@ is excluded deliberately: those are SDK probes, the shim's input, and converting
 them here would test a path production never takes. A shape gap found later
 becomes a fixture there FIRST, then a fix.
 
+### What was read
+
+`pickup.go`. Each batch the store took is a `tail-pickup` at DEBUG, and only the
+first of a file by this process at INFO: it says that the file is read at all.
+
+- A FILE'S BURST IS ONE INFO `pickup-burst`, stated once the file has been quiet
+  for a rescan interval, is dropped, is replaced or cut short, or the process
+  stops in order. It holds `from_offset` and `offset`, `batches`, `records`, and
+  the slowest pickup, `slowest_ms`, with its record's time, `slowest_record_at`.
+- EVERY DELAY IS IN `zettel_sidecar_pickup_seconds`: from the vendor's timestamp on
+  the last record of a batch that carries one to the store's answer. Read it for a
+  latency; the records name the file.
+- A record from before the process began producing and a re-derivation are in the
+  burst and not in the histogram: neither waited for this reader. A spool's bytes
+  carry no timestamp.
+- To see each pickup, or to await one in a test, raise the level
+  (`ZETTEL_LOG_LEVEL=debug`).
+
 ## Performance lessons (living document)
 
 THIS SECTION IS A LIVING DOCUMENT. Whenever an important performance lesson
@@ -2230,3 +2265,5 @@ and its commit (or the open item). Test-performance lessons also go into the
 - A rescan cost the whole tree's size (2026-12-24, about 8,540 targets, a host with a full vnode table): seven globs a pass took 453-687 ms of CPU, 1.2-4.6 s of wall and up to 20.1 MB of disk reads, during which no transcript was read. Asking whether each dormant transcript owed a re-derivation added 24-219 ms of CPU and up to 1.3 s. Re-reading every identity record cost 17-24 ms, on every rescan and every tick that found a change, and its two fingerprints 2.0-4.8 ms on every other tick. Keeping each listing and record under its directory's stamp brought the unchanged scan to 13-26 ms of CPU and no disk read, over 9,426 targets, the re-derivation question to a walk of the cursors in memory, the identity refresh to 0.6-1.2 ms and a tick's two looks to 0.8-1.5 ms.
 - A file dropped as drained was admitted again by every lock change, identity change and rescan while its conversation kept draining, and dropped again on the next tick without being read: 163,217 admissions and 247,727 drops in the day before 2026-12-24, 195,875 `spool-claim` records for 710 spools (190 MB, each also a ClientLog call), and about 13,000 repeated `identity-resolve` records. The drop is now remembered (`active.go` `owedAgain`). Newly held spools are counted in at most one record per rescan instead of one record each, 10,024 a day.
 - Polling every watched file once a second made the median line wait 0.52s and the p90 line 0.99s for its read (2026-12-23, 41 pickups on the live sidecar), and every answer's text with it. The kernel now says which path changed ("The loop"). A watch on every DISCOVERED file is still refused: that is what exhausted the file table on 2026-09-13.
+- Asking the kernel once a second whether each workspace's lock was held cost 2.5 ms of CPU a time for 285 locks (2026-12-24), 0.0025 cores with nobody writing, more than twice the sidecar's idle goal by itself. Both edges are events now ("The loop"), and the look runs only while something needs it.
+- One INFO record for each batch read was 34,000 records a day (2026-12-23), 14% of what was left after the drained files and the new spools were dealt with. A burst is one record now, and the delays are a histogram ("What was read").
