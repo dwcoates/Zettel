@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"slices"
+	"sync"
 	"testing"
 	"time"
 
@@ -1856,5 +1857,43 @@ func TestAnAdoptionOwesTheRowsFactsUntilItSettlesOrEndsUnowned(t *testing.T) {
 				t.Fatalf("debt edges = %v, want %v", got, want)
 			}
 		})
+	}
+}
+
+// TestARefusalIsTakenBackOnlyOnceTheTransfersBounceFinished holds the bounce
+// between its run and its end with the refusal already written: a take-back
+// there would find no kept drain to end, and leave the workspace drained on a
+// daemon that serves it.
+func TestARefusalIsTakenBackOnlyOnceTheTransfersBounceFinished(t *testing.T) {
+	// Arrange
+	h := newHarness(t)
+	ws, _ := h.workspace(t)
+	h.freeness.SetFree(ws, false)
+	h.registry.onSeal = func(sealed ids.WorkspaceID) {
+		if err := h.c.writeRefusal(sealed, refusal{Kind: refusalIncompatible, Why: "the shim reported no build"}); err != nil {
+			t.Errorf("writeRefusal: %v", err)
+		}
+	}
+	finishing, finish := make(chan struct{}, 1), make(chan struct{})
+	var once sync.Once
+	h.registry.beforeDone = func(ids.WorkspaceID, bounce.Request) {
+		once.Do(func() { finishing <- struct{}{}; <-finish })
+	}
+	if _, err := h.c.HandOver(context.Background(), unforcedAsk); err != nil {
+		t.Fatalf("HandOver: %v", err)
+	}
+	<-finishing
+
+	// Act
+	drainsBefore, windowsBefore := h.registry.EndedDrains(), slices.Contains(h.clock.Waits(), adoptionWindow)
+	close(finish)
+	h.registry.awaitRequest(t, isFreenessTransfer)
+
+	// Assert
+	if len(drainsBefore) != 0 || windowsBefore {
+		t.Fatalf("drains ended %v, window open %v before the bounce finished; want neither", drainsBefore, windowsBefore)
+	}
+	if got := h.registry.EndedDrains(); !slices.Contains(got, ws) {
+		t.Fatalf("ended drains = %v, want the workspace's", got)
 	}
 }

@@ -1139,6 +1139,9 @@ type fakeRegistry struct {
 	// onSeal, when set, runs inside every SealMove, so a test acts at the
 	// moment the move is sealed, before the adoption window opens.
 	onSeal func(ws ids.WorkspaceID)
+	// beforeDone, when set, runs between a run's end and its Done, as the
+	// queue's finish stage does.
+	beforeDone func(ws ids.WorkspaceID, req bounce.Request)
 }
 
 // registryCall is one recorded request.
@@ -1270,6 +1273,9 @@ func (r *fakeRegistry) run(ws ids.WorkspaceID, req bounce.Request) {
 			r.deferred = append(r.deferred, err)
 			r.mu.Unlock()
 			return
+		}
+		if r.beforeDone != nil {
+			r.beforeDone(ws, req)
 		}
 		if req.Done != nil {
 			req.Done(err)

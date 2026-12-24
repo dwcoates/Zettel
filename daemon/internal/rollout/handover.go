@@ -539,23 +539,42 @@ func (c *controller) yieldToSuccessor(ctx context.Context, fields dlog.Context) 
 	c.deps.Pusher.EndPageStreams()
 }
 
+// transferRequest is the one bounce request a transfer of WS is asked with.
+// DONE is told how the transfer ended.
+//
+// THE ADOPTION WINDOW OPENS ONLY ONCE THE TRANSFER'S BOUNCE HAS FINISHED
+// (the finished channel). The window's take-back ends the drain the bounce
+// keeps and may ask for the next transfer, and both are the registry's to
+// judge against that bounce: a take-back that ran before the bounce finished
+// found no kept drain to end, and the next transfer it asked for joined the
+// finishing one and never ran. The workspace then stood drained on a daemon
+// that had taken it back, refusing every prompt, for as long as that daemon
+// lived (seven workspaces, 2026-12-24T02:48).
+func (c *controller) transferRequest(ws wsm.Workspace, plan *handoverPlan, windows *sync.WaitGroup, gate bounce.Gate, force bool, done func(error)) bounce.Request {
+	finished := make(chan struct{})
+	return c.timeTransfer(ws.ID, bounce.Request{
+		Reason:       string(ReasonHandoverTransfer),
+		Force:        force,
+		KeepDraining: true,
+		WaitFor:      gate,
+		Run: func(runCtx context.Context, _ ids.WorkspaceID) error {
+			return c.transfer(runCtx, ws, plan, windows, finished)
+		},
+		Done: func(err error) {
+			close(finished)
+			done(err)
+		},
+	})
+}
+
 // requestTransfer asks the bounce registry for WS's transfer and answers
 // whether it was taken. SETTLED is called once the transfer has run, or at
 // once when it was refused or registered behind the workspace's own work.
 func (c *controller) requestTransfer(ctx context.Context, ws wsm.Workspace, plan *handoverPlan, windows *sync.WaitGroup, outcomes chan<- transferOutcome, settled func()) bool {
 	fields := plan.fields
-	req := c.timeTransfer(ws.ID, bounce.Request{
-		Reason:       string(ReasonHandoverTransfer),
-		Force:        plan.forced,
-		KeepDraining: true,
-		WaitFor:      bounce.GateDispatchQuiet,
-		Run: func(runCtx context.Context, id ids.WorkspaceID) error {
-			return c.transfer(runCtx, ws, plan, windows)
-		},
-		Done: func(err error) {
-			settled()
-			outcomes <- transferOutcome{ws: ws.ID, err: err}
-		},
+	req := c.transferRequest(ws, plan, windows, bounce.GateDispatchQuiet, plan.forced, func(err error) {
+		settled()
+		outcomes <- transferOutcome{ws: ws.ID, err: err}
 	})
 	decision, err := c.deps.Bounces.RequestBounce(ctx, ws.ID, req)
 	if err != nil {
@@ -727,7 +746,7 @@ func (c *controller) followHandover(ctx context.Context, plan *handoverPlan, out
 // it took is released and, if the shim was already detached, the running shim
 // is re-adopted, so a transfer that failed leaves the workspace served HERE --
 // never held by a lease nobody will release.
-func (c *controller) transfer(ctx context.Context, ws wsm.Workspace, plan *handoverPlan, windows *sync.WaitGroup) error {
+func (c *controller) transfer(ctx context.Context, ws wsm.Workspace, plan *handoverPlan, windows *sync.WaitGroup, finished <-chan struct{}) error {
 	successor, err := c.transferTarget(ctx, ws, plan)
 	if err != nil {
 		// NOTHING WAS TOUCHED: the workspace is served here as it was, and
@@ -842,6 +861,9 @@ func (c *controller) transfer(ctx context.Context, ws wsm.Workspace, plan *hando
 	windows.Add(1)
 	inflight.Standing(func() {
 		defer windows.Done()
+		// The registry tells every request's Done right behind its run, so
+		// this wait is one lock hand-over long (transferRequest).
+		<-finished
 		if c.timeAdoption(ctx, ws, plan, lease, handedHold, handed, move, windows, fields) {
 			plan.reclaimed.Add(1)
 		}
@@ -899,6 +921,7 @@ func (c *controller) reclaim(ctx context.Context, ws ids.WorkspaceID, lease ids.
 			dlog.Merge(fields, dlog.Context{"owner": string(holder)}))
 		return false, nil
 	}
+	defer c.beginTakeBack(ws)()
 	// THE HOLD IS THIS DAEMON'S AGAIN with the workspace, so it ends with this
 	// process whatever becomes of its release below.
 	if lease != "" {
@@ -1403,15 +1426,8 @@ func (c *controller) offerAgain(ctx context.Context, ws wsm.Workspace, plan *han
 	// NEVER FORCED, a forced handover's included: a forced transfer runs at
 	// once, mid-work again, and a successor that refused it would refuse it
 	// again.
-	decision, err := c.deps.Bounces.RequestBounce(ctx, ws.ID, c.timeTransfer(ws.ID, bounce.Request{
-		Reason:       string(ReasonHandoverTransfer),
-		KeepDraining: true,
-		WaitFor:      gate,
-		Run: func(runCtx context.Context, _ ids.WorkspaceID) error {
-			return c.transfer(runCtx, ws, plan, windows)
-		},
-		Done: func(err error) { outcome <- err },
-	}))
+	decision, err := c.deps.Bounces.RequestBounce(ctx, ws.ID,
+		c.transferRequest(ws, plan, windows, gate, false, func(err error) { outcome <- err }))
 	if err != nil {
 		c.log.Error(opTransfer, "the bounce registry refused the workspace's next transfer; the workspace stays served here", dlog.WithCause(fields, err))
 		return true

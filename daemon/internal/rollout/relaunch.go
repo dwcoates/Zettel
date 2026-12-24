@@ -38,6 +38,15 @@ const FaultRelaunchFailed = health.KindResumeFailed
 // the engine itself (shimBounce).
 func (c *controller) BounceShim(ctx context.Context, ws ids.WorkspaceID, reason RelaunchReason, force bool, endWork func(context.Context), done func(error)) (bounce.Decision, error) {
 	fields := dlog.Context{"workspace": string(ws), "reason": string(reason), "force": force}
+	if c.deferToTakeBack(ws, func() {
+		// A refused request never calls its Done, and this asker has gone on.
+		if _, err := c.BounceShim(context.WithoutCancel(ctx), ws, reason, force, endWork, done); err != nil && done != nil {
+			done(err)
+		}
+	}) {
+		c.log.Info(opBounce, "the workspace is being taken back from its successor; the shim bounce is asked for once it is served here again", fields)
+		return bounce.Decision{AlreadyPending: true}, nil
+	}
 	decision, err := c.deps.Bounces.RequestBounce(ctx, ws, c.timeShimBounce(ws, reason, bounce.Request{
 		Reason:       string(reason),
 		Force:        force,

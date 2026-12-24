@@ -114,6 +114,9 @@ type controller struct {
 	// with `transferring_away{address}` instead of serving a workspace this
 	// daemon no longer owns.
 	transferred map[ids.WorkspaceID]string
+	// takingBack is every workspace being taken back from its successor now
+	// (takeback.go).
+	takingBack map[ids.WorkspaceID]*takeBack
 	// pendingDispositions are the bounce dispositions reconciled while the
 	// state handle was still READ-ONLY. A joining successor reconciles the
 	// outgoing daemon's manifest before it owns anything, and the accounting
