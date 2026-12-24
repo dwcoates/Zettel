@@ -239,11 +239,11 @@ func TestTheDaemonExitsAfterTheInFlightTurnEndsDuringADrainAndNeverInterruptsThe
 // and lost under load (2026-10-31: two queue merges' gates failed here).
 func TestHandoverTransfersAFreeWorkspaceThroughTheAdoptionRendezvous(t *testing.T) {
 	t.Parallel()
-	// Arrange: a free workspace, and one with a turn and a background shell
-	// running and two prompts held behind them. Both have their host and web
-	// streams open at the announcement, so each is a two-party rendezvous, and
-	// the editor's roster stream stands on the incumbent with the busy one
-	// selected.
+	// Arrange: a free workspace whose one turn has ended, and one with a turn and
+	// a background shell running and two prompts held behind them. Both have
+	// their host and web streams open at the announcement, so each is a
+	// two-party rendezvous, and the editor's roster stream stands on the
+	// incumbent with the busy one selected.
 	selfRepo, d := drainSelfRepoDaemon(t, adoptAwaitsParticipantsEnv, userenv.EmacsStated+"=ZETTEL_STATE_DIR,MULTI_REPO_ROOT")
 	recordEmacsEnvFile(t, d)
 	free, busy := drainOpenWorkspace(t, d), drainOpenWorkspace(t, d)
@@ -253,6 +253,19 @@ func TestHandoverTransfersAFreeWorkspaceThroughTheAdoptionRendezvous(t *testing.
 		f.host, f.web = d.WatchHost(f.ws), d.WatchWeb(f.ws)
 		harness.AwaitHostView(t, d.Ctx(), f.host, "the fresh host push")
 	}
+	incumbentRoster := d.WatchRoster()
+	// THE FREE WORKSPACE HAS RUN A TURN, which holds its idle session up
+	// (wsm.ShimIdleHold). One that ran none is held by its start alone, which
+	// the relaunch's record clears: the successor parks the newer shim within
+	// milliseconds of its bring-up, before the test can ask it anything.
+	if ran := free.submit("the free workspace's turn", "k-handover-0", conversationv1.PromptOrigin_PROMPT_ORIGIN_WEBAPP_USER_SENT); ran.GetSuccess() == nil {
+		t.Fatalf("SubmitPrompt(free) = %v, want the turn accepted", ran)
+	}
+	free.shim.ExpectStartTurn()
+	free.shim.PushAgentFrame(mainAgent, successFrame(mainAgent, nil))
+	awaitRoster(t, d, incumbentRoster, "the free workspace's turn ended", func(r *frontendv1.RosterPush) bool {
+		return rosterRow(r, free.ws.GetId()).GetDone() != nil
+	})
 	if first := busy.submit("first", "k-handover-1", conversationv1.PromptOrigin_PROMPT_ORIGIN_WEBAPP_USER_SENT); first.GetSuccess() == nil {
 		t.Fatalf("SubmitPrompt(first) = %v, want the turn accepted", first)
 	}
@@ -268,7 +281,6 @@ func TestHandoverTransfersAFreeWorkspaceThroughTheAdoptionRendezvous(t *testing.
 	busy.selectWorkspace()
 	busyFooter := d.WatchFooter(busy.ws)
 	adoptedShim := free.shim.Info().PID
-	incumbentRoster := d.WatchRoster()
 	harness.AwaitView(t, d.Ctx(), incumbentRoster, "the incumbent's roster naming the busy workspace", rosterNames(busy))
 	daemonStream := d.WatchDaemonStream()
 
