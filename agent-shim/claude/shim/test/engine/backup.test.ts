@@ -162,17 +162,19 @@ describe("mirroring a transcript again, by what the last step compared", () => {
   const EARLY = "e".repeat(2 * (1 << 20));
   const LINES = `first\n${EARLY}\nlast\n`;
 
-  /** A transcript of LINES mirrored once, and what that step remembers. */
-  function mirroredOnce(): { file: string; target: string; memory: MirrorMemory } {
+  /** A transcript of LINES mirrored in STEPS steps, and what the last one remembers. */
+  function mirrored(steps = 2): { file: string; target: string; memory: MirrorMemory } {
     const file = transcript(LINES);
     const target = path.join(scratch(), "copy.jsonl");
     const memory: MirrorMemory = {};
-    mirrorTranscript(file, target, memory);
+    // The first step appends the whole, and the second compares it: from then
+    // on a step compares the end alone.
+    for (let step = 0; step < steps; step++) mirrorTranscript(file, target, memory);
     return { file, target, memory };
   }
 
   it("appends what the transcript grew by, time after time", () => {
-    const { file, target, memory } = mirroredOnce();
+    const { file, target, memory } = mirrored();
     appendFileSync(file, "more\n");
     mirrorTranscript(file, target, memory);
     appendFileSync(file, "again\n");
@@ -189,7 +191,7 @@ describe("mirroring a transcript again, by what the last step compared", () => {
     ["bytes in the end changed", (file: string) => writeFileSync(file, `first\n${EARLY}\nLast\n`), LINES.length - 5],
     ["it was cut and grew past the copy again", (file: string) => writeFileSync(file, `first\n${EARLY}\nother, and longer\n`), LINES.length - 5],
   ])("leaves the copy and names the first changed offset when %s", (_name, change, at) => {
-    const { file, target, memory } = mirroredOnce();
+    const { file, target, memory } = mirrored();
     change(file);
 
     const outcome = mirrorTranscript(file, target, memory);
@@ -222,14 +224,52 @@ describe("mirroring a transcript again, by what the last step compared", () => {
       writeFileSync(file, CHANGED);
     }],
   ])("compares the whole again when %s", (_name, change) => {
-    const { file, target, memory } = mirroredOnce();
+    const { file, target, memory } = mirrored();
     change(file, target, memory);
 
     expect(mirrorTranscript(file, target, memory)).toMatchObject({ kind: "diverged", at: 0 });
   });
 
+  it("compares the end alone once the whole was compared, so the copy keeps the bytes an early edit replaced", () => {
+    const { file, target, memory } = mirrored();
+    writeFileSync(file, CHANGED);
+
+    expect([mirrorTranscript(file, target, memory), readFileSync(target, "utf8") === LINES]).toEqual([{ kind: "mirrored", appended: 0, bytes: LINES.length }, true]);
+  });
+
+  it("compares the last megabyte to its very first byte", () => {
+    const edge = (at: number): unknown => {
+      const { file, target, memory } = mirrored();
+      writeFileSync(file, `${LINES.slice(0, at)}#${LINES.slice(at + 1)}`);
+      return mirrorTranscript(file, target, memory);
+    };
+    const first = LINES.length - (1 << 20);
+
+    expect([edge(first), edge(first - 1)]).toEqual([
+      expect.objectContaining({ kind: "diverged", at: first }),
+      expect.objectContaining({ kind: "mirrored" }),
+    ]);
+  });
+
+  it("compares every byte the last step appended, however far from the end", () => {
+    // A transcript rewritten WHILE it is copied leaves mixed bytes in the copy,
+    // which only comparing what was appended can find.
+    const { file, target, memory } = mirrored(1);
+    writeFileSync(file, CHANGED);
+
+    expect(mirrorTranscript(file, target, memory)).toMatchObject({ kind: "diverged", at: 0 });
+  });
+
+  it("compares the whole again after another conversation was backed up", () => {
+    const { file, target, memory } = mirrored();
+    mirrorTranscript(transcript("another\n"), path.join(scratch(), "other.jsonl"), memory);
+    writeFileSync(file, CHANGED);
+
+    expect(mirrorTranscript(file, target, memory)).toMatchObject({ kind: "diverged", at: 0 });
+  });
+
   it("compares the whole at a shim's first backup, which finds a change no length shows", () => {
-    const { file, target } = mirroredOnce();
+    const { file, target } = mirrored();
     writeFileSync(file, CHANGED);
 
     expect(mirrorTranscript(file, target, {})).toMatchObject({ kind: "diverged", at: 0 });
@@ -237,6 +277,26 @@ describe("mirroring a transcript again, by what the last step compared", () => {
 });
 
 describe("taking a backup", () => {
+  it("remembers what a session's last backup compared, and nothing across sessions", () => {
+    // Arrange: a long transcript backed up twice by one session, then edited
+    // where only a comparison of the whole looks.
+    const state = scratch();
+    const long = "e".repeat(2 * (1 << 20));
+    const file = transcript(`first\n${long}\n`);
+    const session = createTranscriptBackups();
+    const once = (take: ReturnType<typeof createTranscriptBackups>) => (): void =>
+      take({ transcript: file, stateDir: state, workspaceKey: WORKSPACE, vendorSessionId: "v-1" });
+    recordsOf(once(session));
+    recordsOf(once(session));
+    writeFileSync(file, `FIRST\n${long}\n`);
+
+    // Act.
+    const levels = [session, createTranscriptBackups()].map((take) => recordsOf(once(take)).map((r) => r.level));
+
+    // Assert.
+    expect(levels).toEqual([["info"], ["warn"]]);
+  });
+
   it("writes the transcript's bytes into the workspace's backup directory", () => {
     const state = scratch();
     const file = transcript("hello\n");

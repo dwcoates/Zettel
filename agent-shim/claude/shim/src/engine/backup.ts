@@ -20,15 +20,21 @@
  * at the cost of one transcript instead of many. The one change the shim itself
  * makes to existing bytes carries the backup with it (`transcript-rewrite.ts`).
  *
- * THE WHOLE COPY IS COMPARED ONCE, THEN ITS END. A shim's first backup of a
- * conversation compares every byte the copy holds. While both files stay the
- * ones it compared and the copy has only what the shim appended, a later backup
- * compares the copy's last {@link END_BYTES} alone: a line removed, added or
- * cut anywhere before them moves the bytes at that place, so the ends differ
- * and the whole is compared to name where. Only an edit that keeps every later
- * byte in its place is seen later, by the next shim's first backup; no writer
- * makes one. Comparing the whole at each of 1,788 turn ends read 46 GB in a
- * day to append 1.2 (measured 2026-12-24); this reads 15.
+ * THE WHOLE COPY IS COMPARED ONCE, THEN ONLY ITS END. A shim's first backup
+ * of a conversation compares every byte the copy already holds. While both
+ * files stay the ones it compared and the copy has only what the shim appended,
+ * a later backup compares the copy from {@link END_BYTES} before its end, or
+ * from where the last backup began appending when that is earlier, so every
+ * appended byte is compared once after it was written. A line removed, added or
+ * cut anywhere before that place moves every byte after it, so the ends differ
+ * and the whole is compared to name where. Two changes are seen only when the
+ * whole is next compared (the next shim's first backup, or after a rotation, a
+ * failure or a divergence): one that keeps every later byte in its place, in
+ * the transcript or in the copy, and one that moves an end which repeats itself
+ * exactly at that distance, which complete lines never do, since each carries
+ * its own uuid. The copy keeps its good bytes through both. Comparing the whole
+ * at each of 1,788 turn ends read 46 GB in a day to append 1.2 (measured
+ * 2026-12-24); comparing it once per shim and then the end reads 15.
  *
  * A FAILED BACKUP NEVER FAILS A TURN. It is recorded at `warn` and the turn
  * ends normally: refusing to conclude a turn because a copy could not be made
@@ -49,7 +55,7 @@ const LOGGER = bindLog("shim.engine.backup", { component: "shim-engine-backup", 
 /** How many bytes one append step reads at a time. */
 const CHUNK_BYTES = 1 << 20;
 
-/** How much of a copy already compared whole is compared again at each backup. */
+/** The least of a copy already compared that each backup compares again, up to its end. */
 const END_BYTES = 1 << 20;
 
 /** The directory this workspace's transcript backups live in. */
@@ -84,10 +90,14 @@ interface FileIdentity {
   readonly ino: number;
 }
 
-/** The two files one shim last found in step, and how much the copy held then. */
+/**
+ * The two files one shim last found in step, how much the copy held then, and
+ * where the bytes that step appended begin, which nothing has compared yet.
+ */
 interface InStep {
   readonly transcript: FileIdentity;
   readonly backup: FileIdentity;
+  readonly appendedFrom: number;
   readonly bytes: number;
 }
 
@@ -181,7 +191,8 @@ function backupTranscript(options: TranscriptBackup, memory: MirrorMemory): void
  * next call simply extends.
  *
  * `memory` is what the caller's last step found, by which this one compares
- * only the end of a copy already compared whole.
+ * only the end of the copy: what the last step appended, and never less than
+ * {@link END_BYTES}.
  */
 export function mirrorTranscript(source: string, target: string, memory: MirrorMemory = {}): MirrorOutcome {
   const last = memory.inStep;
@@ -200,8 +211,8 @@ export function mirrorTranscript(source: string, target: string, memory: MirrorM
       }
       const compared =
         last !== undefined && last.bytes === backupBytes && sameFile(last.transcript, transcript) && sameFile(last.backup, backup);
-      const endFrom = Math.max(0, backupBytes - END_BYTES);
-      const endInStep = compared && firstDifference(from, to, backupBytes, endFrom) < 0;
+      const endInStep =
+        compared && firstDifference(from, to, backupBytes, Math.max(0, Math.min(last.appendedFrom, backupBytes - END_BYTES))) < 0;
       const at = endInStep ? -1 : firstDifference(from, to, backupBytes);
       if (at >= 0) return { kind: "diverged", at, transcriptBytes, backupBytes };
       const theirs = Buffer.allocUnsafe(CHUNK_BYTES);
@@ -210,7 +221,7 @@ export function mirrorTranscript(source: string, target: string, memory: MirrorM
         readExactly(from, theirs, length, at);
         appendFileSync(to, theirs.subarray(0, length));
       }
-      memory.inStep = { transcript: identityOf(transcript), backup: identityOf(backup), bytes: transcriptBytes };
+      memory.inStep = { transcript: identityOf(transcript), backup: identityOf(backup), appendedFrom: backupBytes, bytes: transcriptBytes };
       return { kind: "mirrored", appended: transcriptBytes - backupBytes, bytes: transcriptBytes };
     } finally {
       closeSync(to);
