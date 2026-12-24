@@ -13,8 +13,8 @@
 // structured-log record from one of the four processes.
 //
 // SYNCHRONIZATION IS ALWAYS A REAL SIGNAL — a watch-stream frame, a
-// structured-log record, or a bounded poll of a store read verb. There is no
-// time.Sleep anywhere in this package.
+// structured-log record, or a change to a file another process writes. There is
+// no time.Sleep and no poll anywhere in this package.
 package stack
 
 import (

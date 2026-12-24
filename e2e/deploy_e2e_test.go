@@ -22,13 +22,13 @@ import (
 	"os"
 	"strings"
 	"testing"
-	"time"
 
 	"connectrpc.com/connect"
 	"golang.org/x/net/http2"
 
 	"zettel/e2e/kit"
 	"zettel/e2e/kit/stack"
+	"zettel/logging/kernelevent/awaittest"
 	frontendv1 "zettel/proto/frontend/v1"
 	workspacev1 "zettel/proto/workspace/v1"
 	zettelv1 "zettel/proto/zettel/v1"
@@ -77,21 +77,20 @@ func dpDial(addr string) zettelv1connect.ZettelClient {
 	return zettelv1connect.NewZettelClient(client, "http://"+addr)
 }
 
-// dpAwaitAddrFile polls daemon.addr until it holds exactly want, bounded by
-// the daemon's own context.
+// dpAwaitAddrFile waits until daemon.addr holds exactly want, reading it again
+// at each change of the file, bounded by the daemon's own context.
 func dpAwaitAddrFile(t *testing.T, d *harness.Daemon, want string) {
 	t.Helper()
-	ticker := time.NewTicker(stack.PollInterval)
-	defer ticker.Stop()
-	for {
-		if body, err := os.ReadFile(d.AddrFile()); err == nil && harness.AddrLine(string(body)) == want {
-			return
-		}
-		select {
-		case <-ticker.C:
-		case <-d.Ctx().Done():
-			t.Fatalf("daemon.addr never became %q after the handover: %v", want, d.Ctx().Err())
-		}
+	named := func() bool {
+		body, err := os.ReadFile(d.AddrFile())
+		return err == nil && harness.AddrLine(string(body)) == want
+	}
+	held, err := awaittest.Change(d.Ctx(), awaittest.NewRetry(t.Logf), named, awaittest.Files(d.AddrFile()))
+	if err != nil {
+		t.Fatalf("waiting for daemon.addr to become %q: %v", want, err)
+	}
+	if !held {
+		t.Fatalf("daemon.addr never became %q after the handover: %v", want, d.Ctx().Err())
 	}
 }
 
