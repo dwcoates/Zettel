@@ -9,10 +9,14 @@
 ;; the daemon (`ReportCreatePrompt', endpoint_report_create_prompt.proto) and
 ;; hands the prompt's id to the create that ends it.
 ;;
-;; A HINT, NEVER A CONDITION.  Nothing here waits, and a report that fails or
-;; is refused is recorded and otherwise ignored: the user goes on typing, no
-;; message is drawn over the prompt, and the create is named by a process of
-;; its own.
+;; A HINT, NEVER A CONDITION.  Nothing here waits, and a report that fails, is
+;; refused or signals is recorded and otherwise ignored: the user goes on
+;; typing, no message is drawn over the prompt, and the create is named by a
+;; process of its own.
+;;
+;; A CLOSING GOES TO THE DAEMON THAT TOOK THE OPENING, since that one holds the
+;; process.  A handover or a lost link while the user types closes its
+;; connection, and then nothing is sent: that daemon ends the process itself.
 ;;
 ;; A CLOSING IS SENT ONLY ONCE THE OPENING WAS ANSWERED.  The two travel as
 ;; separate requests, so a closing sent sooner could arrive first and leave
@@ -29,7 +33,8 @@
 (require 'cl-lib)
 
 (declare-function zettel-workspace--next-log-request-id "core" ())
-(declare-function zettel-workspace-link-primary "daemon-link" ())
+(declare-function zettel-workspace-connect-connection-alive-p "connect" (conn))
+(declare-function zettel-workspace-link-live "daemon-link" ())
 (declare-function zettel-workspace-rpc-report-create-prompt "rpc" (conn request &rest keys))
 
 (defconst zettel-workspace-create-prompt-report--central
@@ -55,7 +60,7 @@ the prompt closed.  Answers what CREATE answered."
 Answer the function to call when the prompt ends, with whether a create
 the daemon will name was sent from it.  With no daemon link nothing is
 reported, and the function does nothing."
-  (let ((conn (zettel-workspace-link-primary)))
+  (let ((conn (zettel-workspace-link-live)))
     (if (null conn)
         (progn
           (zettel-workspace--info zettel-workspace-create-prompt-report--central
@@ -77,26 +82,41 @@ reported, and the function does nothing."
 
 (defun zettel-workspace-create-prompt-report--send (conn id event taken)
   "Report EVENT of the create prompt ID on CONN, calling TAKEN once it is taken.
-Every other outcome is recorded and ends here."
+Every other outcome is recorded and ends here, a signal from the call
+included.  A CONN closed since the prompt opened is sent nothing."
   (let ((arm (plist-get event :arm)))
-    (zettel-workspace-rpc-report-create-prompt
-     conn (list :prompt id :event event)
-     :on-response
-     (lambda (response)
-       (pcase (plist-get response :arm)
-         (:success
-          (zettel-workspace--info zettel-workspace-create-prompt-report--central
-                            "elisp.create-prompt-report.taken prompt={prompt} event={event}" :prompt id :event arm)
-          (funcall taken))
-         (_
-          (zettel-workspace--error zettel-workspace-create-prompt-report--central
-                             "elisp.create-prompt-report.refused prompt={prompt} event={event} answer={answer}"
-                             :prompt id :event arm :answer (prin1-to-string response)))))
-     :on-failure
-     (lambda (detail)
-       (zettel-workspace--error zettel-workspace-create-prompt-report--central
-                          "elisp.create-prompt-report.failed prompt={prompt} event={event} detail={detail}"
-                          :prompt id :event arm :detail (prin1-to-string detail))))))
+    (if (not (zettel-workspace-connect-connection-alive-p conn))
+        (zettel-workspace--info zettel-workspace-create-prompt-report--central
+                          "elisp.create-prompt-report.link-closed prompt={prompt} event={event}" :prompt id :event arm)
+      (condition-case err
+          (zettel-workspace-rpc-report-create-prompt
+           conn (list :prompt id :event event)
+           :on-response
+           (lambda (response)
+             (zettel-workspace-create-prompt-report--answered id arm response taken))
+           :on-failure
+           (lambda (detail)
+             (zettel-workspace-create-prompt-report--failed id arm detail)))
+        (error (zettel-workspace-create-prompt-report--failed id arm err))))))
+
+(defun zettel-workspace-create-prompt-report--answered (id arm response taken)
+  "Record the daemon\='s RESPONSE to the report ARM of the create prompt ID.
+Call TAKEN when the daemon took it."
+  (pcase (plist-get response :arm)
+    (:success
+     (zettel-workspace--info zettel-workspace-create-prompt-report--central
+                       "elisp.create-prompt-report.taken prompt={prompt} event={event}" :prompt id :event arm)
+     (funcall taken))
+    (_
+     (zettel-workspace--error zettel-workspace-create-prompt-report--central
+                        "elisp.create-prompt-report.refused prompt={prompt} event={event} answer={answer}"
+                        :prompt id :event arm :answer (prin1-to-string response)))))
+
+(defun zettel-workspace-create-prompt-report--failed (id arm detail)
+  "Record that the report ARM of the create prompt ID failed with DETAIL."
+  (zettel-workspace--error zettel-workspace-create-prompt-report--central
+                     "elisp.create-prompt-report.failed prompt={prompt} event={event} detail={detail}"
+                     :prompt id :event arm :detail (prin1-to-string detail)))
 
 (provide 'create-prompt-report)
 ;;; create-prompt-report.el ends here

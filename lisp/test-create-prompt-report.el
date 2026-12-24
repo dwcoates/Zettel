@@ -15,13 +15,21 @@
   "Every report sent, newest first, as (CONN REQUEST KEYS), never answered here.")
 (defvar zettel-workspace-test-create-prompt-report--records nil
   "Every record, newest first, as (LEVEL TEXT).")
+(defvar zettel-workspace-test-create-prompt-report--alive t
+  "Whether the connection the reports go to is open.")
+(defvar zettel-workspace-test-create-prompt-report--signal nil
+  "The error data the rpc signals instead of sending, nil to send.")
 
 (defmacro zettel-workspace-test-create-prompt-report--with (link &rest body)
   "Run BODY with the daemon link LINK and an rpc the test answers itself."
   (declare (indent 1))
   `(let ((zettel-workspace-test-create-prompt-report--sent nil)
-         (zettel-workspace-test-create-prompt-report--records nil))
-     (cl-letf (((symbol-function 'zettel-workspace-link-primary) (lambda () ,link))
+         (zettel-workspace-test-create-prompt-report--records nil)
+         (zettel-workspace-test-create-prompt-report--alive t)
+         (zettel-workspace-test-create-prompt-report--signal nil))
+     (cl-letf (((symbol-function 'zettel-workspace-link-live) (lambda () ,link))
+               ((symbol-function 'zettel-workspace-connect-connection-alive-p)
+                (lambda (_conn) zettel-workspace-test-create-prompt-report--alive))
                ((symbol-function 'zettel-workspace--emit-info)
                 (lambda (_ws fmt &rest args)
                   (push (list 'info (zettel-workspace-log-site-render fmt args))
@@ -34,6 +42,8 @@
                 (lambda (&rest _) (error "A report draws nothing over the prompt")))
                ((symbol-function 'zettel-workspace-rpc-report-create-prompt)
                 (lambda (conn request &rest keys)
+                  (when zettel-workspace-test-create-prompt-report--signal
+                    (signal 'error zettel-workspace-test-create-prompt-report--signal))
                   (push (list conn request keys) zettel-workspace-test-create-prompt-report--sent))))
        ,@body)))
 
@@ -131,6 +141,37 @@
       ;; Assert.
       (should (equal (zettel-workspace-test-create-prompt-report--arms) '(:opened)))
       (should (= 1 (length (zettel-workspace-test-create-prompt-report--errors)))))))
+
+(ert-deftest zettel-workspace-create-prompt-report-a-link-closed-while-typing-is-sent-nothing ()
+  "A prompt that ends after its connection closed ends as it would have.
+A quit stays a quit and a blank send answers nil, with no report sent on the
+closed connection and no ERROR recorded."
+  (dolist (end (list (lambda () nil) (lambda () (signal 'quit nil))))
+    (zettel-workspace-test-create-prompt-report--with 'conn
+      ;; Act.
+      (let ((ended (condition-case nil
+                       (zettel-workspace-create-prompt-report-with
+                        '(:id "r")
+                        (lambda (_id)
+                          (zettel-workspace-test-create-prompt-report--answer :on-response '(:arm :success))
+                          (setq zettel-workspace-test-create-prompt-report--alive nil)
+                          (funcall end)))
+                     (quit 'quit))))
+        ;; Assert.
+        (should (eq ended (condition-case nil (funcall end) (quit 'quit)))))
+      (should (equal (zettel-workspace-test-create-prompt-report--arms) '(:opened)))
+      (should-not (zettel-workspace-test-create-prompt-report--errors))
+      (should (cl-some (lambda (record) (string-match-p "link-closed" (nth 1 record)))
+                       zettel-workspace-test-create-prompt-report--records)))))
+
+(ert-deftest zettel-workspace-create-prompt-report-a-call-that-signals-never-stops-the-create ()
+  "An rpc that signals is one ERROR, and CREATE still runs and is answered."
+  (zettel-workspace-test-create-prompt-report--with 'conn
+    (setq zettel-workspace-test-create-prompt-report--signal '("refused by the encoder"))
+    (should (eq 'created (zettel-workspace-create-prompt-report-with '(:id "r") (lambda (_id) 'created))))
+    (should (= 1 (length (zettel-workspace-test-create-prompt-report--errors))))
+    (should (string-match-p "refused by the encoder"
+                            (car (zettel-workspace-test-create-prompt-report--errors))))))
 
 (ert-deftest zettel-workspace-create-prompt-report-with-no-link-still-creates ()
   "With no daemon link nothing is reported, and CREATE runs and is answered."
