@@ -241,3 +241,55 @@ func TestAReopenWhoseSummaryTheHandoverCutAnswersItsShimTaken(t *testing.T) {
 		})
 	}
 }
+
+// A HANDOVER THAT LANDS BETWEEN A GATE'S ANSWER AND ITS SHIM'S SPAWN finds no
+// shim held, so it leaves the gate taken; the spawned shim is left to the
+// successor and the answer ends with it taken. The answer settles its own gate,
+// so a workspace taken back offers the menu again rather than waiting on an
+// answer that has ended.
+func TestAnAnsweredGateHandedOverBeforeItsSpawnIsSettled(t *testing.T) {
+	tests := []struct {
+		name string
+		// takenBack is whether the transfer failed and gave the workspace back
+		// before the answer ended.
+		takenBack   bool
+		want        TakenGateSettlement
+		wantOffered bool
+	}{
+		{name: "handed over, the gate is dropped", want: TakenGateDropped},
+		{name: "taken back, the gate stands again", takenBack: true, want: TakenGateStandsAgain, wantOffered: true},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange: a gate that stands with its shim stood down, answered, and
+			// a handover landing as the answer's bring-up probes the socket.
+			f := newFleetFixture(t)
+			ws := parkAtColdGate(t, f)
+			vendorSession := f.fleet.coldGates[ws].served.VendorSessionID
+			if !f.fleet.TakeColdGate(ws, vendorSession) {
+				t.Fatal("the standing gate was not taken")
+			}
+			f.onSocketProbe = func(string) {
+				if handed, err := f.fleet.HandOver(ws); err != nil || handed {
+					t.Fatalf("HandOver = %t, %v; want it to find no shim held", handed, err)
+				}
+			}
+			err := f.fleet.ResumeCold(context.Background(), ws, ColdResume{VendorSessionID: vendorSession, Remediation: payRemediation()})
+			if !errors.Is(err, ErrShimTaken) {
+				t.Fatalf("ResumeCold = %v, want ErrShimTaken", err)
+			}
+			if tt.takenBack {
+				f.fleet.Reclaimed(ws)
+			}
+
+			// Act.
+			got := f.fleet.SettleTakenColdGate(ws, vendorSession)
+
+			// Assert.
+			_, offered := f.fleet.ColdGate(ws)
+			if got != tt.want || offered != tt.wantOffered {
+				t.Fatalf("settlement = %s, menu offered = %t; want %s, %t", got, offered, tt.want, tt.wantOffered)
+			}
+		})
+	}
+}

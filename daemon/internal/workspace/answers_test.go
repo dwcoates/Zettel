@@ -1087,6 +1087,36 @@ func TestAnswerColdGateWhoseReopenLostItsShimIsNoFault(t *testing.T) {
 	}
 }
 
+// THE TAKEN GATE IS SETTLED WITH ITS ANSWER when the shim was taken from it,
+// since the act that took the shim may have left the gate taken.
+func TestAnswerColdGateWhoseReopenLostItsShimSettlesItsGate(t *testing.T) {
+	for _, settlement := range []TakenGateSettlement{TakenGateGone, TakenGateDropped, TakenGateStandsAgain} {
+		t.Run(string(settlement), func(t *testing.T) {
+			// Arrange.
+			f := newFixture(t)
+			f.workspace("w1", t.TempDir())
+			standingGate(f)
+			f.cards.settlement = settlement
+			f.fleet.resumeErr = fmt.Errorf("start session for %q: %w", "w1", ErrShimTaken)
+
+			// Act.
+			if err := f.verbs.AnswerColdGate(context.Background(), "w1", payAnswer()); err != nil {
+				t.Fatalf("AnswerColdGate: %v", err)
+			}
+
+			// Assert: settled once, and the record names what became of it.
+			if !slices.Equal(f.cards.settledTaken, []string{"vendor-1"}) {
+				t.Fatalf("gates settled = %v, want vendor-1's once", f.cards.settledTaken)
+			}
+			rec, ok := dlog.FindRecord(f.log.logger.Records(), dlog.RecordQuery{Level: "info", Operation: opColdGate,
+				Message: "the answered cold gate's re-open ended when its shim was taken from it (handed to a successor, or stopped)"})
+			if !ok || rec.Context["gate"] != string(settlement) {
+				t.Fatalf("record = %+v (found %t), want it to name the gate %s", rec, ok, settlement)
+			}
+		})
+	}
+}
+
 func TestAnswerColdGateClearsTheActWhenTheReopenFails(t *testing.T) {
 	// Arrange.
 	f := newFixture(t)

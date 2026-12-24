@@ -92,6 +92,12 @@ func (c *cards) EndColdGate(ws ids.WorkspaceID, vendorSessionID string) {
 	c.fleet.EndColdGate(ws, vendorSessionID)
 }
 
+// SettleTakenColdGate settles the gate of an answer whose shim was taken from
+// it, in the fleet.
+func (c *cards) SettleTakenColdGate(ws ids.WorkspaceID, vendorSessionID string) TakenGateSettlement {
+	return c.fleet.SettleTakenColdGate(ws, vendorSessionID)
+}
+
 // ReraiseColdGate stands a failed answer's gate again, in the fleet.
 func (c *cards) ReraiseColdGate(ws ids.WorkspaceID, vendorSessionID string) bool {
 	return c.fleet.ReraiseColdGate(ws, vendorSessionID)

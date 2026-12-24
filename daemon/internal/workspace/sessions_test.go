@@ -4120,6 +4120,123 @@ func TestEndColdGateRetiresOnlyTheTakenGateItNames(t *testing.T) {
 	}
 }
 
+// TestSettleTakenColdGateByWhoJudgesTheConversationNext covers every settlement
+// of a taken gate whose answer lost its shim, and what a start and an answer
+// find of the gate afterwards.
+func TestSettleTakenColdGateByWhoJudgesTheConversationNext(t *testing.T) {
+	take := func(f *fleetFixture, ws ids.WorkspaceID) { f.fleet.TakeColdGate(ws, "vendor-1") }
+	tests := []struct {
+		name string
+		// arrange follows the raise of vendor-1's gate.
+		arrange     func(t *testing.T, f *fleetFixture, ws ids.WorkspaceID)
+		want        TakenGateSettlement
+		wantOffered bool
+		wantLive    bool
+	}{
+		{name: "a taken gate nothing else judges stands again", arrange: func(_ *testing.T, f *fleetFixture, ws ids.WorkspaceID) {
+			take(f, ws)
+		}, want: TakenGateStandsAgain, wantOffered: true, wantLive: true},
+		{name: "a gate handed over is dropped", arrange: func(t *testing.T, f *fleetFixture, ws ids.WorkspaceID) {
+			take(f, ws)
+			if _, err := f.fleet.HandOver(ws); err != nil {
+				t.Fatalf("HandOver: %v", err)
+			}
+		}, want: TakenGateDropped},
+		{name: "a gate handed over and taken back stands again", arrange: func(t *testing.T, f *fleetFixture, ws ids.WorkspaceID) {
+			take(f, ws)
+			if _, err := f.fleet.HandOver(ws); err != nil {
+				t.Fatalf("HandOver: %v", err)
+			}
+			f.fleet.Reclaimed(ws)
+		}, want: TakenGateStandsAgain, wantOffered: true, wantLive: true},
+		{name: "a gate whose answer's shim was replaced is dropped", arrange: func(_ *testing.T, f *fleetFixture, ws ids.WorkspaceID) {
+			take(f, ws)
+			f.fleet.remember(ws, &live{client: f.client})
+		}, want: TakenGateDropped},
+		{name: "a gate a stop dropped is gone", arrange: func(t *testing.T, f *fleetFixture, ws ids.WorkspaceID) {
+			take(f, ws)
+			if err := f.fleet.Stop(context.Background(), ws, true); err != nil {
+				t.Fatalf("Stop: %v", err)
+			}
+		}, want: TakenGateGone},
+		{name: "a gate raised again since is left standing", arrange: func(*testing.T, *fleetFixture, ids.WorkspaceID) {},
+			want: TakenGateGone, wantOffered: true, wantLive: true},
+		{name: "a taken gate for another conversation is left to its own answer", arrange: func(_ *testing.T, f *fleetFixture, ws ids.WorkspaceID) {
+			f.fleet.raiseColdGate(ws, "vendor-2", coldResponse().GetFailure().GetCold(), "/config", RaiseJudged)
+			f.fleet.TakeColdGate(ws, "vendor-2")
+		}, want: TakenGateGone, wantLive: true},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange.
+			f := newFleetFixture(t)
+			ws := f.workspace("ws-settle").ID
+			f.fleet.raiseColdGate(ws, "vendor-1", coldResponse().GetFailure().GetCold(), "/config", RaiseJudged)
+			tt.arrange(t, f, ws)
+
+			// Act.
+			got := f.fleet.SettleTakenColdGate(ws, "vendor-1")
+
+			// Assert.
+			_, offered := f.fleet.ColdGate(ws)
+			if live := f.fleet.Live(ws); got != tt.want || offered != tt.wantOffered || live != tt.wantLive {
+				t.Fatalf("settlement = %s, menu offered = %t, live = %t; want %s, %t, %t",
+					got, offered, live, tt.want, tt.wantOffered, tt.wantLive)
+			}
+		})
+	}
+}
+
+// TestSettleTakenColdGateTellsTheViews covers what the footer is told of each
+// settlement: the gate parked again, or retired.
+func TestSettleTakenColdGateTellsTheViews(t *testing.T) {
+	tests := []struct {
+		name       string
+		handedOver bool
+		want       string
+	}{
+		{name: "a gate stood again is drawn", want: "gate:standing"},
+		{name: "a dropped gate is retired", handedOver: true, want: "gate:retired"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange.
+			f := newFleetFixture(t)
+			ws := f.workspace("ws-settle-views").ID
+			f.fleet.raiseColdGate(ws, "vendor-1", coldResponse().GetFailure().GetCold(), "/config", RaiseJudged)
+			f.fleet.TakeColdGate(ws, "vendor-1")
+			f.fleet.handedOver[ws] = tt.handedOver
+			told := len(f.footer.coldEvents)
+
+			// Act.
+			f.fleet.SettleTakenColdGate(ws, "vendor-1")
+
+			// Assert.
+			if after := f.footer.coldEvents[told:]; !slices.Equal(after, []string{tt.want}) {
+				t.Fatalf("the footer was told %v, want %s alone", after, tt.want)
+			}
+		})
+	}
+}
+
+// TestSettleTakenColdGatePanicsOnAGateWithNoColdFacts pins the invariant that
+// a gate and its cold facts are recorded under one lock.
+func TestSettleTakenColdGatePanicsOnAGateWithNoColdFacts(t *testing.T) {
+	// Arrange.
+	f := newFleetFixture(t)
+	ws := f.workspace("ws-settle-no-facts").ID
+	f.fleet.coldGates[ws] = coldGate{served: ServedColdGate{VendorSessionID: "vendor-1"}, answering: true}
+	defer func() {
+		// Assert.
+		if recover() == nil {
+			t.Fatal("SettleTakenColdGate settled a gate with no cold facts")
+		}
+	}()
+
+	// Act.
+	f.fleet.SettleTakenColdGate(ws, "vendor-1")
+}
+
 // TestMarkUnservedTellsTheViewsTheLinkIsDead pins the boot's answer for an
 // undetermined workspace: the footer, topbar and roster each hear a dead link,
 // so the roster row resolves `unavailable` rather than `pending` forever.

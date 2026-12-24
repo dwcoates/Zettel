@@ -2430,6 +2430,11 @@ resume it refuses cold:
 - **The answer spawns the shim it resumes through** (`ResumeCold`,
   `heldForAnswer`, under the workspace's start gate). A re-open that fails
   raises the gate again and stands that shim down again.
+- **An answer whose shim was taken from it settles its own gate**
+  (`Fleet.SettleTakenColdGate`), because the act that took the shim may have
+  left the gate taken: a handover that lands before the spawn finds no shim
+  held. The gate is dropped when the workspace is handed over or another shim
+  is held for it, whose own judge comes next, and stands again otherwise.
 - **The record is retired** when a session comes up (`sessionUp`, which every
   answer's resume reaches) or a rebind points the workspace at another
   conversation, and with the workspace's row.
