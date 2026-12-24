@@ -307,3 +307,50 @@ func TestDialedConnsHangUpAcceptsAConnectionAlreadyClosed(t *testing.T) {
 		t.Fatalf("hangUp() error = %v, want nil", err)
 	}
 }
+
+func TestDialedConnsRetireClosesEveryOpenConnection(t *testing.T) {
+	// Arrange.
+	d := newDialedConns()
+	open := &closeConn{}
+	d.track(open)
+
+	// Act.
+	closed, err := d.retire()
+
+	// Assert.
+	if err != nil || closed != 1 || !open.closed {
+		t.Fatalf("retire() = %d, %v (closed %v), want the one connection closed", closed, err, open.closed)
+	}
+}
+
+func TestDialedConnsRetireAnswersAFailedClose(t *testing.T) {
+	// Arrange.
+	d := newDialedConns()
+	want := errors.New("close failed")
+	d.track(&closeConn{err: want})
+
+	// Act.
+	_, err := d.retire()
+
+	// Assert.
+	if !errors.Is(err, want) {
+		t.Fatalf("retire() error = %v, want %v", err, want)
+	}
+}
+
+func TestDialedConnsClosesAConnectionDialedAfterItRetired(t *testing.T) {
+	// Arrange.
+	d := newDialedConns()
+	if _, err := d.retire(); err != nil {
+		t.Fatalf("retire() error = %v", err)
+	}
+	late := &closeConn{}
+
+	// Act.
+	d.track(late)
+
+	// Assert.
+	if !late.closed || openConns(d) != 0 {
+		t.Fatalf("closed = %v, held = %d; want the late connection closed and none held", late.closed, openConns(d))
+	}
+}

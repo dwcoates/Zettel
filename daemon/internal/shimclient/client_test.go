@@ -289,6 +289,42 @@ func TestDetachLeavesTheProcessRunning(t *testing.T) {
 	_ = syscall.Kill(record.PID, syscall.SIGKILL)
 }
 
+// TestDetachClosesEveryConnectionToTheShim asserts nothing of this daemon's
+// keeps a shim it handed over from exiting: a shim ends only once every
+// connection that carried its ending call has closed.
+func TestDetachClosesEveryConnectionToTheShim(t *testing.T) {
+	tests := []struct {
+		name     string
+		closeErr error
+		errors   int
+	}{
+		{name: "every connection closes"},
+		{name: "one that cannot be closed is an error on record", closeErr: errors.New("close failed"), errors: 1},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange.
+			log := dlog.NewTestLogger()
+			detached := newClient(log, ids.WorkspaceID("ws-1"), "/tmp/unused.sock", defaultBackoff, nil, nil)
+			conns := detached.conns
+			idle := &closeConn{err: tt.closeErr}
+			conns.track(idle)
+
+			// Act.
+			detached.Detach()
+
+			// Assert.
+			if !idle.closed || openConns(conns) != 0 {
+				t.Fatalf("closed = %v, held = %d; want no connection left", idle.closed, openConns(conns))
+			}
+			got := dlog.FilterRecords(log.Records(), dlog.RecordQuery{Level: "error", Operation: "daemon.shimclient.detach"})
+			if len(got) != tt.errors {
+				t.Fatalf("ERROR records = %+v, want %d", got, tt.errors)
+			}
+		})
+	}
+}
+
 // TestDetachEndsTheConnectivityFeed asserts a detached client publishes no
 // further link states.
 func TestDetachEndsTheConnectivityFeed(t *testing.T) {
