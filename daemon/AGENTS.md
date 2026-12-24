@@ -2280,6 +2280,27 @@ refused every prompt (`elisp.input.gate-refused gate=:restarting`) for hours.
   workspace's `adoption_window_expired` fault, all at ERROR. A transfer that
   fails after its quiesce is taken back the same way. A handover with any
   reclaimed or failed workspace does not exit.
+- **A workspace handed over for good is released.** An outgoing daemon lives
+  for as long as its last workspace is busy, and holds nothing that grows with
+  the conversation of one it has let go.
+  - The one moment is `rollout.handedForGood`: the adoption landed
+    (`timeAdoption`), or the workspace was surrendered (`surrender`). Only the
+    goroutine that reaches it could have taken the workspace back. Every other
+    end of a transfer (refused, expired, failed, taken back) releases nothing.
+  - `Deps.ReleaseWorkspace` tells each holder once, in order
+    (`releaseInOrder`, `cmd/zettel/releaseworkspace.go`): the fleet, which
+    closes the watcher so no frame follows; the server, whose mark refuses
+    every later stream; then the view resolvers. A new holder of per-workspace
+    state that grows with the conversation joins that list.
+  - Each holder marks the workspace (`viewbind.Released`) before it drops
+    anything. A topic is dropped by `publish.Topic.RetireWhenIdle`, which waits
+    for its last subscriber: an attached page keeps its view, and ends as it
+    always did. Never delete a topic from its map directly.
+  - Nothing rebuilds a released workspace's state on first use. A call that
+    belongs to the successor is refused `transferring_away`; a fact of the
+    daemon's own (a rename, a timer) changes nothing, at DEBUG; what cannot
+    happen (a watcher's frame, a transfer's step, a second release) is an
+    ERROR of the holder's `release_workspace` or change operation.
 
 ## A workspace's files are its serving daemon's
 
