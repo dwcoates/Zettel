@@ -74,6 +74,13 @@ func (s *store) QueueBypass(ctx context.Context, id WorkspaceID) (QueueBypass, e
 	return out, err
 }
 
+// QueueBypassesOf answers QueueBypass for several workspaces in one read, by
+// workspace. A workspace the registry does not hold is absent.
+func (s *store) QueueBypassesOf(ctx context.Context, ids []WorkspaceID) (map[WorkspaceID]QueueBypass, error) {
+	return rowsOf(ctx, s, "daemon.wsm.queue_bypasses_of", dlog.Context{"workspaces": len(ids)}, ids,
+		func(list string) string { return queueBypassRows + ` WHERE w.id IN ` + list }, scanQueueBypass)
+}
+
 // TakeQueueBypass records workspace ID as its repository's queue bypass
 // holder, refusing with ErrQueueBypassHeld while another workspace holds it.
 // A workspace that already holds it is left as it is.
@@ -263,25 +270,36 @@ func updateParkedClock(ctx context.Context, tx *sql.Tx, id WorkspaceID, set stri
 	return nil
 }
 
-// readQueueBypass reads workspace ID's standing on Q.
+// readQueueBypass reads workspace ID's standing on Q. A workspace the registry
+// does not hold is ErrNotFound.
 func readQueueBypass(ctx context.Context, q remoteControlQuerier, id WorkspaceID) (QueueBypass, error) {
+	_, out, err := scanQueueBypass(q.QueryRowContext(ctx, queueBypassRows+` WHERE w.id = ?`, id))
+	if errors.Is(err, sql.ErrNoRows) {
+		return QueueBypass{}, fmt.Errorf("wsm: workspace %s: %w", id, ErrNotFound)
+	}
+	return out, err
+}
+
+// queueBypassRows selects every column a standing is read from, in
+// scanQueueBypass's order: the ONE query the read of one workspace and the read
+// of several both narrow.
+const queueBypassRows = `SELECT w.id, w.repo_id, h.workspace_id, p.vendor_session_id, p.clock_at, p.cold
+		FROM workspaces AS w
+		LEFT JOIN queue_bypass_holders AS h ON h.repo_id = w.repo_id
+		LEFT JOIN workspace_parked_conversations AS p ON p.workspace_id = w.id`
+
+// scanQueueBypass reads one standing of queueBypassRows.
+func scanQueueBypass(row rowScanner) (WorkspaceID, QueueBypass, error) {
 	var (
+		id     WorkspaceID
 		repo   string
 		holder sql.NullString
 		parked sql.NullString
 		clock  sql.NullInt64
 		cold   sql.NullBool
 	)
-	err := q.QueryRowContext(ctx, `SELECT w.repo_id, h.workspace_id, p.vendor_session_id, p.clock_at, p.cold
-		FROM workspaces AS w
-		LEFT JOIN queue_bypass_holders AS h ON h.repo_id = w.repo_id
-		LEFT JOIN workspace_parked_conversations AS p ON p.workspace_id = w.id
-		WHERE w.id = ?`, id).Scan(&repo, &holder, &parked, &clock, &cold)
-	if errors.Is(err, sql.ErrNoRows) {
-		return QueueBypass{}, fmt.Errorf("wsm: workspace %s: %w", id, ErrNotFound)
-	}
-	if err != nil {
-		return QueueBypass{}, err
+	if err := row.Scan(&id, &repo, &holder, &parked, &clock, &cold); err != nil {
+		return "", QueueBypass{}, err
 	}
 	out := QueueBypass{RepoID: RepoID(repo), ParkedVendorSessionID: parked.String, ParkedClockAt: optTime(clock), ParkedCold: cold.Valid && cold.Bool}
 	if holder.Valid {
@@ -291,5 +309,5 @@ func readQueueBypass(ctx context.Context, q remoteControlQuerier, id WorkspaceID
 			out.HeldBy = WorkspaceID(holder.String)
 		}
 	}
-	return out, nil
+	return id, out, nil
 }

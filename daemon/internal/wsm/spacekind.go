@@ -106,6 +106,12 @@ func workspaceLeads(ctx context.Context, q rowQuerier, id WorkspaceID) (SpaceKin
 	if err := scanWorkspaceRow(ctx, q, id, `leads`, &stored); err != nil {
 		return LeadsNothing, err
 	}
+	return decodeLeads(id, stored)
+}
+
+// decodeLeads reads the kind STORED on workspace ID's row, a DecodeError naming
+// the row when no build writes it.
+func decodeLeads(id WorkspaceID, stored string) (SpaceKind, error) {
 	leads, err := parseSpaceKind(stored)
 	if err != nil {
 		return LeadsNothing, &DecodeError{Table: "workspaces", Row: string(id), Field: "leads", Err: err}

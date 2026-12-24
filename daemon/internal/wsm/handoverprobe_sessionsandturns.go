@@ -807,10 +807,18 @@ var readSessionsAndTurns = []readStep{
 		_, err := db.QueueBypass(ctx, ws.ID)
 		return err
 	})},
+	{"QueueBypassesOf", func(ctx context.Context, db DB, s *probeScope) error {
+		_, err := db.QueueBypassesOf(ctx, s.workspaceIDs())
+		return err
+	}},
 	{"RemoteControl", eachWorkspace(func(ctx context.Context, db DB, ws Workspace) error {
 		_, err := db.RemoteControl(ctx, ws.ID)
 		return err
 	})},
+	{"RemoteControlsOf", func(ctx context.Context, db DB, s *probeScope) error {
+		_, err := db.RemoteControlsOf(ctx, s.workspaceIDs())
+		return err
+	}},
 	{"ColdGate", eachWorkspace(func(ctx context.Context, db DB, ws Workspace) error {
 		_, _, err := db.ColdGate(ctx, ws.ID)
 		return err

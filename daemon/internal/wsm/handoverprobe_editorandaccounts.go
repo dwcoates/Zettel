@@ -167,10 +167,18 @@ var readEditorAndAccounts = []readStep{
 		_, _, err := db.WorkspaceSummaryOf(ctx, ws.ID)
 		return err
 	})},
+	{"WorkspaceSummariesOf", func(ctx context.Context, db DB, s *probeScope) error {
+		_, err := db.WorkspaceSummariesOf(ctx, s.workspaceIDs())
+		return err
+	}},
 	{"WorkspaceActivityOf", eachWorkspace(func(ctx context.Context, db DB, ws Workspace) error {
 		_, _, err := db.WorkspaceActivityOf(ctx, ws.ID)
 		return err
 	})},
+	{"WorkspaceActivitiesOf", func(ctx context.Context, db DB, s *probeScope) error {
+		_, err := db.WorkspaceActivitiesOf(ctx, s.workspaceIDs())
+		return err
+	}},
 	{"TestCasesOf", eachWorkspace(func(ctx context.Context, db DB, ws Workspace) error {
 		_, err := db.TestCasesOf(ctx, ws.ID)
 		return err

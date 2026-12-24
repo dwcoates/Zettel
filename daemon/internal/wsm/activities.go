@@ -95,3 +95,16 @@ func (s *store) WorkspaceActivityOf(ctx context.Context, id WorkspaceID) (string
 	}
 	return out, found, nil
 }
+
+// WorkspaceActivitiesOf answers WorkspaceActivityOf for several workspaces in one
+// read, by workspace; one that has none is absent.
+func (s *store) WorkspaceActivitiesOf(ctx context.Context, ids []WorkspaceID) (map[WorkspaceID]string, error) {
+	return rowsOf(ctx, s, "daemon.wsm.workspace_activities_of", dlog.Context{"workspaces": len(ids)}, ids,
+		func(list string) string {
+			return `SELECT workspace_id, activity FROM workspace_activities WHERE workspace_id IN ` + list
+		},
+		func(row rowScanner) (id WorkspaceID, activity string, err error) {
+			err = row.Scan(&id, &activity)
+			return id, activity, err
+		})
+}
