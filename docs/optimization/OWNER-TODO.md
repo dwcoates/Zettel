@@ -84,3 +84,21 @@ updated for a while.
   it itself", because that is when it is decided; or leave the row as it is.
 - Waits on the answer: that one row of the merge queue lead's card.
 - Goes ahead without it: everything else. Emacs itself is reloaded either way.
+## May a repository lead nobody has used for a week stop running until you next open it?
+
+- Raised by: area 9, `perf-shim`, 2026-12-23
+- What it is about: a workspace with remote control on keeps its session running
+  for good, so the phone always finds it, and every repository lead has remote
+  control on by default. Over the last week that held about 9 of the 13
+  sessions running at a time. Seven are leads that only have it by default. Each
+  costs about 140 MB once the lighter shim is deployed, so about 1 GB together.
+- Options:
+  1. Recommended: a lead that has remote control only by default stops running
+     after seven days with no prompt, and starts again, remote control included,
+     the next time you open or prompt it from this machine. Until then the phone
+     does not list it. A workspace whose remote control you turned on yourself
+     keeps running for good, as now.
+  2. Leave it: every lead stays reachable from the phone at any time, for about
+     1 GB.
+- Waits on the answer: the change to the default. Nothing is built.
+- Goes ahead without it: everything that makes each running session lighter.
