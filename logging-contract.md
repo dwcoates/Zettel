@@ -297,7 +297,9 @@ Required fields:
 - `site`: the key of the log call that wrote the record ("Log sites" below)
 - `template`: the call's unrendered message, the site's summary. A record
   with a `site` and no `template` says its `message` is its template, and
-  every reader takes it so; every writer still writes the field
+  every reader takes it so. Every writer still writes the field, and none may
+  leave it out before every reader that takes it so has been deployed: a reader
+  a deploy behind would drop the record as malformed
 - `context`: JSON object containing operation-specific structured evidence
 
 Process runtimes include `pid`. The browser webapp includes `connection_id`
@@ -546,8 +548,8 @@ part of what must match. Declaring none is the default.
   stamped when it was written and not when anything happened, and says how many
   repeats it left out: `scripts/zettel-log-discovery.sh` `--gaps`, `--spans` and
   `--latency-by`.
-- A window of time selects a count by its own `timestamp`, up to a minute after
-  the repeats it stands for.
+- A window of time selects a count by its own `timestamp`, which may be a
+  minute or more after the repeats it stands for.
 
 `agent-shim/logging/go/repeats` folds for every Go writer: the store, the
 sidecar, the daemon (the records it writes for the webapp and the sidecar
