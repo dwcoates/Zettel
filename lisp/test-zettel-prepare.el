@@ -269,18 +269,21 @@ A library of neither Emacs nor a package is among the files it was made from."
         (should-not (zettel-prepared-current))))))
 
 (ert-deftest zettel-test-prepare-by-two-at-once-leaves-an-index-that-can-be-used ()
-  "Another Emacs that prepares in the middle of this one's harms neither."
+  "Another Emacs that puts its index in place while this one does harms neither.
+It does so between this one's writing its index and moving it into place."
   (zettel-test-prepare--with-files zettel-test-prepare--packages
-    (let ((others nil))
-      (zettel-test-prepare--with-stand-ins
-          (unless others
-            (setq others t)
-            (zettel-prepare)
-            (setq others (plist-get (zettel-prepared-current) :directory))
-            nil)
-        (zettel-prepare))
+    (let ((rename (symbol-function 'rename-file)) (native-comp-enable-subr-trampolines nil) others)
+      (zettel-test-prepare--with-stand-ins nil
+        (cl-letf (((symbol-function 'rename-file)
+                   (lambda (&rest args)
+                     (cl-letf (((symbol-function 'rename-file) rename))
+                       (zettel-prepare)
+                       (setq others (plist-get (zettel-prepared-current) :directory)))
+                     (apply rename args))))
+          (zettel-prepare)))
       (let ((index (zettel-prepared-current)))
         (should index)
+        (should others)
         (should-not (equal (plist-get index :directory) others))
         ;; An editor may be starting from the one that was just replaced.
         (should (member others (zettel-test-prepare--directories prepared)))))))
