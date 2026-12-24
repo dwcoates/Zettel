@@ -3,6 +3,8 @@ package daemonrules
 import (
 	"go/ast"
 	"go/token"
+	"path/filepath"
+	"slices"
 	"testing"
 
 	"zettel/daemon/reposcans/internal/sourcescan"
@@ -78,4 +80,97 @@ func TestEveryFormattedOutputIsSplitByFormattedRecords(t *testing.T) {
 	if n != 1 {
 		t.Fatalf("lines split by fieldSep %d times in the package, want exactly one: formattedRecords's own", n)
 	}
+}
+
+// TestEveryGitOperationIsAFixedName holds the label git processes are counted
+// by (zettel_git_process_seconds) to the names written in the source: an
+// operation built from a value would make a series of every branch, directory
+// or commit it ever named. Every argument passed as a parameter called
+// `operation` is a literal, or a name called `operation` itself, which is
+// declared only as a constant or as such a parameter.
+func TestEveryGitOperationIsAFixedName(t *testing.T) {
+	sourcescan.InPackage(t, internalGitclientDir)
+	// Arrange: where each function of the package takes its operation.
+	dir := filepath.Join(sourcescan.DaemonRoot(t), internalGitclientDir)
+	takes := map[string]int{}
+	sourcescan.EachSourceIn(t, dir, false, func(_ *token.FileSet, file *ast.File) {
+		for _, decl := range file.Decls {
+			if fn, ok := decl.(*ast.FuncDecl); ok {
+				if at := operationParameter(fn.Type); at >= 0 {
+					takes[fn.Name.Name] = at
+				}
+			}
+		}
+	})
+	if _, found := takes["invokeVia"]; !found {
+		t.Fatalf("invokeVia, which starts every git process, takes no operation among %v", takes)
+	}
+	var sites []string
+
+	// Act.
+	sourcescan.EachSourceIn(t, dir, false, func(fset *token.FileSet, file *ast.File) {
+		ast.Inspect(file, func(n ast.Node) bool {
+			switch n := n.(type) {
+			case *ast.AssignStmt:
+				for _, lhs := range n.Lhs {
+					if isOperationName(lhs) {
+						sites = append(sites, fset.Position(n.Pos()).String())
+					}
+				}
+			case *ast.GenDecl:
+				if n.Tok == token.VAR && declaresOperation(n) {
+					sites = append(sites, fset.Position(n.Pos()).String())
+				}
+			case *ast.CallExpr:
+				sel, ok := n.Fun.(*ast.SelectorExpr)
+				if !ok {
+					break
+				}
+				at, known := takes[sel.Sel.Name]
+				if !known || at >= len(n.Args) {
+					break
+				}
+				if literal, ok := n.Args[at].(*ast.BasicLit); !isOperationName(n.Args[at]) && (!ok || literal.Kind != token.STRING) {
+					sites = append(sites, fset.Position(n.Args[at].Pos()).String())
+				}
+			}
+			return true
+		})
+	})
+
+	// Assert.
+	if len(sites) != 0 {
+		t.Fatalf("a git operation is not a fixed name at %v; pass a literal or a constant", sites)
+	}
+}
+
+// operationParameter is the place of FN's parameter called `operation`, -1 when
+// it has none.
+func operationParameter(fn *ast.FuncType) int {
+	at := 0
+	for _, field := range fn.Params.List {
+		for _, name := range field.Names {
+			if name.Name == "operation" {
+				return at
+			}
+			at++
+		}
+	}
+	return -1
+}
+
+// isOperationName reports whether EXPR is the bare name `operation`.
+func isOperationName(expr ast.Expr) bool {
+	name, ok := expr.(*ast.Ident)
+	return ok && name.Name == "operation"
+}
+
+// declaresOperation reports whether DECL declares a name `operation`.
+func declaresOperation(decl *ast.GenDecl) bool {
+	for _, spec := range decl.Specs {
+		if value, ok := spec.(*ast.ValueSpec); ok && slices.ContainsFunc(value.Names, func(name *ast.Ident) bool { return name.Name == "operation" }) {
+			return true
+		}
+	}
+	return false
 }
