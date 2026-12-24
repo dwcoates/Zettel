@@ -78,7 +78,7 @@ async function measure(page: Page, c: { html: string; ref: string }): Promise<Me
         window as unknown as {
           BubbleMore: {
             refreshHasMore(box: HTMLElement): void;
-            domClampGeometry: { firstLine(clamp: HTMLElement): { ch: string }[] };
+            firstLine(clamp: HTMLElement): { ch: string }[];
           };
         }
       ).BubbleMore;
@@ -91,7 +91,7 @@ async function measure(page: Page, c: { html: string; ref: string }): Promise<Me
       const p = body.querySelector("p")!;
       const firstLines = p.getBoundingClientRect().height / Number.parseFloat(getComputedStyle(p).lineHeight);
       const lineOf = (el: HTMLElement): string =>
-        api.domClampGeometry
+        api
           .firstLine(el)
           .map((c) => c.ch)
           .join("");
