@@ -13,7 +13,7 @@ import { Code, ConnectError } from "@connectrpc/connect";
 import { afterAll, afterEach, describe, expect, onTestFinished, test } from "vitest";
 import { conversationv1, shimv1, storev1 } from "../../src/proto.js";
 import { cleanupShims, spawnShim, type ShimHandle } from "../integration-support/harness.js";
-import { canonicalSession, endsTurn, groupSession, releaseShared, since, sliceOf, uniqueTurn, type Since } from "../integration-support/canonical.js";
+import { canonicalSession, endsTurn, groupSession, releaseShared, since, sliceOf, terminalLanded, uniqueTurn, type Since } from "../integration-support/canonical.js";
 import { detachGate } from "../integration-support/detach-gate.js";
 import {
   agentId,
@@ -1414,6 +1414,9 @@ describe("keep-alives", () => {
       const closed = turnClosed(shim, settle);
       turnStarted(await shim.clients.h1.startTurn(startTurnRequest({ turn: settle, text: "settle the ledger" })));
       await closed;
+      // Its last rows may still be on their way to the store when it closes; one
+      // landing later would be read as the next case's own.
+      await terminalLanded(shim, settle);
     });
     return { shim: sliceOf(shim), started };
   }
