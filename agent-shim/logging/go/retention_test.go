@@ -554,6 +554,89 @@ func TestRemoveFamilies(t *testing.T) {
 	}
 }
 
+// TestAFileThatIsAlsoItsOwnFirstGeneration is about what a roll cut off before its
+// last rename leaves: slot 1 and the path as two names of one file.
+func TestAFileThatIsAlsoItsOwnFirstGeneration(t *testing.T) {
+	owned := func(base string) bool { return base == "a.log" }
+	tests := []struct {
+		name        string
+		at          time.Time
+		hold        bool
+		prune       func(dir string) (PruneReport, error)
+		wantRemoved []string
+		wantHeld    []string
+		wantKept    int
+		wantPresent []string
+	}{
+		{"a discard removes both names", fresh, false,
+			func(dir string) (PruneReport, error) { return RemoveFamilies(dir, owned, false) },
+			[]string{"a.log", "a.log.1", "a.log.2"}, nil, 0, nil},
+		{"judging names both and removes neither", fresh, false,
+			func(dir string) (PruneReport, error) { return RemoveFamilies(dir, owned, true) },
+			[]string{"a.log", "a.log.1", "a.log.2"}, nil, 0, []string{"a.log", "a.log.1", "a.log.2"}},
+		{"the retention removes both", expired, false,
+			func(dir string) (PruneReport, error) {
+				return PruneDirectory(dir, retentionNow, DefaultRetention, owned)
+			},
+			[]string{"a.log", "a.log.1", "a.log.2"}, nil, 0, nil},
+		{"the retention keeps both while the file is young", fresh, false,
+			func(dir string) (PruneReport, error) {
+				return PruneDirectory(dir, retentionNow, DefaultRetention, owned)
+			},
+			nil, nil, 3, []string{"a.log", "a.log.1", "a.log.2"}},
+		{"a writer holds them", fresh, true,
+			func(dir string) (PruneReport, error) { return RemoveFamilies(dir, owned, false) },
+			nil, []string{"a.log"}, 0, []string{"a.log", "a.log.1", "a.log.2"}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange
+			dir := t.TempDir()
+			current := filepath.Join(dir, "a.log")
+			writeAged(t, current, "four\n", tt.at)
+			writeAged(t, current+".2", "older\n", tt.at)
+			if err := os.Link(current, current+".1"); err != nil {
+				t.Fatal(err)
+			}
+			if tt.hold {
+				openForTest(t, current, 1<<20, 5)
+			}
+
+			// Act
+			report, err := tt.prune(dir)
+
+			// Assert
+			if err != nil || report.Kept != tt.wantKept {
+				t.Errorf("err = %v and %d kept, want none and %d", err, report.Kept, tt.wantKept)
+			}
+			if got := baseNames(report.Removed); !reflect.DeepEqual(got, sorted(tt.wantRemoved)) {
+				t.Errorf("Removed = %v, want %v", got, tt.wantRemoved)
+			}
+			if got := baseNames(report.Held); !reflect.DeepEqual(got, sorted(tt.wantHeld)) {
+				t.Errorf("Held = %v, want %v", got, tt.wantHeld)
+			}
+			var freed int64
+			for _, size := range report.Sizes {
+				freed += size
+			}
+			if want := int64(len("four\n") + len("older\n")); tt.wantRemoved != nil && freed != want {
+				t.Errorf("the sizes add up to %d, want the %d bytes of the two files", freed, want)
+			}
+			entries, err := os.ReadDir(dir)
+			if err != nil {
+				t.Fatal(err)
+			}
+			var present []string
+			for _, e := range entries {
+				present = append(present, e.Name())
+			}
+			if !reflect.DeepEqual(sorted(present), sorted(tt.wantPresent)) {
+				t.Errorf("still present = %v, want %v", present, tt.wantPresent)
+			}
+		})
+	}
+}
+
 func TestRemoveFamiliesRefusesAMissingDirectory(t *testing.T) {
 	// Act.
 	_, err := RemoveFamilies(filepath.Join(t.TempDir(), "absent"), func(string) bool { return true }, false)
@@ -643,6 +726,19 @@ func holdShared(t *testing.T, path string) {
 	t.Cleanup(func() { _ = f.Close() })
 	if err := syscall.Flock(int(f.Fd()), syscall.LOCK_SH); err != nil {
 		t.Fatalf("locking %q: %v", path, err)
+	}
+}
+
+// holdExclusive creates path and holds the lock another process at work on it has.
+func holdExclusive(t *testing.T, path string) {
+	t.Helper()
+	f, err := os.Create(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = f.Close() })
+	if err := syscall.Flock(int(f.Fd()), syscall.LOCK_EX); err != nil {
+		t.Fatal(err)
 	}
 }
 

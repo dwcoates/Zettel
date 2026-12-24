@@ -196,7 +196,8 @@ type PruneReport struct {
 	// Removed are the files removed, or under RemoveFamilies' judgeOnly the
 	// files that would be.
 	Removed []string
-	// Sizes is what each file of Removed held, in bytes.
+	// Sizes is what each file of Removed held, in bytes. Of two names of one
+	// file (roll.go) the generation's is 0, so the sum is what was freed.
 	Sizes map[string]int64
 	// Kept is how many examined files are still inside the retention.
 	Kept int
@@ -334,7 +335,7 @@ func pruneFamily(current string, gens []int, rule pruneRule, report *PruneReport
 	}
 	var errs []error
 	for _, gen := range gens {
-		if err := pruneAlone(generationPath(current, gen), rule, report); err != nil {
+		if err := pruneGeneration(generationPath(current, gen), lock, rule, report); err != nil {
 			errs = append(errs, err)
 		}
 	}
@@ -347,6 +348,31 @@ func pruneFamily(current string, gens []int, rule pruneRule, report *PruneReport
 		}
 	}
 	return errors.Join(errs...)
+}
+
+// pruneGeneration removes the generation at path when it is expired. lock is the
+// family's current file under this pass's exclusive lock, nil when there is none.
+//
+// A roll cut off before its last rename leaves the current file in slot 1 as well
+// (roll.go). Locked again, it would read as held, by this pass itself.
+func pruneGeneration(path string, lock *os.File, rule pruneRule, report *PruneReport) error {
+	if lock == nil {
+		return pruneAlone(path, rule, report)
+	}
+	current, err := namesFile(path, lock)
+	if err != nil {
+		return err
+	}
+	if !current {
+		return pruneAlone(path, rule, report)
+	}
+	if err := removeIfExpired(path, lock, rule, report); err != nil {
+		return err
+	}
+	if _, removed := report.Sizes[path]; removed {
+		report.Sizes[path] = 0
+	}
+	return nil
 }
 
 // pruneAlone locks one file exclusively and removes it when it is expired. A
