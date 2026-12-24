@@ -260,8 +260,7 @@ func (d *Daemon) Shim(ws *workspacev1.WorkspaceRef) *ShimControl {
 // ALREADY EXITED -- a client holding only its pid, whose every command fails
 // loudly as a departed shim.
 //
-// WHY. A workspace opened with a short idle cutoff (IdleCutoffMS: 50) can be
-// hibernated, and its shim stopped, before the harness dials the control
+// WHY. A workspace opened with a short idle cutoff can be hibernated, and its shim stopped, before the harness dials the control
 // socket; Shim then waited the whole test context for a socket that would
 // never come back (seen once the RAM disk's I/O stopped stalling the
 // daemon's own hibernate: "waiting for the fake shim's control socket ...

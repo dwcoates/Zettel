@@ -372,12 +372,6 @@ type Opts struct {
 	ProfileDir string
 	// Joining, when set, starts the daemon in joining mode against the address.
 	Joining string
-	// IdleCutoff sets the hibernation idle cutoff via --idle-cutoff.
-	IdleCutoff time.Duration
-	// IdleCutoffMS compresses the same cutoff in milliseconds, for the
-	// hibernation tests
-	// use so the cutoff can be a handful of milliseconds.
-	IdleCutoffMS int
 	// Pprof sets the profiling listener address; empty leaves it off.
 	Pprof string
 	// ServiceBinaries names the real shim-store and shim-claude-sidecar
@@ -890,14 +884,6 @@ func StartDaemon(t testing.TB, opts Opts) *Daemon {
 	}
 	if opts.Joining != "" {
 		args = append(args, "--joining", opts.Joining)
-	}
-	// THE CUTOFF HAS ONE KNOB. The daemon reads `--idle-cutoff` and nothing
-	// else, so the millisecond spelling is the same flag with a smaller value.
-	switch {
-	case opts.IdleCutoff > 0:
-		args = append(args, "--idle-cutoff", opts.IdleCutoff.String())
-	case opts.IdleCutoffMS > 0:
-		args = append(args, "--idle-cutoff", (time.Duration(opts.IdleCutoffMS) * time.Millisecond).String())
 	}
 	if opts.Pprof != "" {
 		args = append(args, "--pprof", opts.Pprof)
