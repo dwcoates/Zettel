@@ -160,10 +160,19 @@ Measured and not worth doing:
 - **The held section in the retained log**: 883 changes in ten hours over every workspace, against
   102,534 rows placed.
 
-Waiting: what page start still costs is timed once the switching team's one measuring pass is in
-(it read 184 to 134 ms from rows placed to painted) and the machine is quiet. Only then is it known
-whether drawing the rows in view first is worth building. The 110 stalls on shown pages (26 s) are
-read again once stalls name their cause live.
+**Page start is worth building.** 40 mixed rows, 5 of them trees of 78 branches, 6,546 px tall in a
+900 px window, headless WebKit, one run each at a load of 30 to 49:
+
+| | Drawing the rows | To the first frame after it |
+| --- | --- | --- |
+| Today | 199 ms | 168 ms |
+| With `perf-switching`'s one measuring pass | 192 ms | 19 ms |
+
+Drawing is what is left, about 25 ms a tree, and six sevenths of it is out of view. So a page opening
+at its tail will draw the rows that fill the view, paint, and place the rest above them as an older
+page is placed. Being built in `feed-page-tail-first`.
+
+Waiting: the 110 stalls on shown pages (26 s) are read again once stalls name their cause live.
 
 ## The list, ranked
 
