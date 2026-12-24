@@ -157,6 +157,17 @@ func startup(milestone zettelv1.EditorStartupMilestone, seconds float64) *zettel
 	}
 }
 
+// editorPID is the pid of the editor whose startup the tests report.
+const editorPID = 4242
+
+// startupTimeline is the startup of an editor that started AGE before the
+// kernel is asked, by the wall clock, that h's kernel says was awake all of it.
+func startupTimeline(h *harness, age time.Duration, milestones ...*zettelv1.ReportedEditorStartup) *zettelv1.EditorStartupTimeline {
+	readAt := time.UnixMilli(1_700_000_000_000)
+	*h.ProcessAges = fakeProcessAges{pid: editorPID, awake: age, readAt: readAt}
+	return &zettelv1.EditorStartupTimeline{Pid: editorPID, StartedAtMs: readAt.Add(-age).UnixMilli(), Milestones: milestones}
+}
+
 func reportBatch(t *testing.T, h *harness, req *zettelv1.ReportLatenciesRequest) (*zettelv1.ReportLatenciesResponse, error) {
 	t.Helper()
 	resp, err := h.Client.ReportLatencies(context.Background(), connect.NewRequest(req))
@@ -173,10 +184,10 @@ func TestReportLatenciesRecordsTheEditorsStartupMilestonesAsRestarts(t *testing.
 	// Act
 	resp, err := reportBatch(t, h, &zettelv1.ReportLatenciesRequest{
 		Latencies: []*zettelv1.ReportedLatency{latency(pageBoot, ref(), 0.4)},
-		EditorStartup: []*zettelv1.ReportedEditorStartup{
+		EditorStartupTimeline: startupTimeline(h, 8*time.Second,
 			startup(zettelv1.EditorStartupMilestone_EDITOR_STARTUP_MILESTONE_DAEMON_LINKED, 2.5),
 			startup(zettelv1.EditorStartupMilestone_EDITOR_STARTUP_MILESTONE_ALL_TABS, 6),
-		},
+		),
 	})
 
 	// Assert
@@ -195,8 +206,8 @@ func TestReportLatenciesRecordsTheEditorsMilestonesWhenEveryLatencyIsDropped(t *
 
 	// Act
 	_, err := reportBatch(t, h, &zettelv1.ReportLatenciesRequest{
-		Latencies:     []*zettelv1.ReportedLatency{latency(pageBoot, gone, 0.4)},
-		EditorStartup: []*zettelv1.ReportedEditorStartup{startup(zettelv1.EditorStartupMilestone_EDITOR_STARTUP_MILESTONE_INIT, 1)},
+		Latencies:             []*zettelv1.ReportedLatency{latency(pageBoot, gone, 0.4)},
+		EditorStartupTimeline: startupTimeline(h, 8*time.Second, startup(zettelv1.EditorStartupMilestone_EDITOR_STARTUP_MILESTONE_INIT, 1)),
 	})
 
 	// Assert
@@ -212,8 +223,8 @@ func TestReportLatenciesRecordsNoMilestoneOfARefusedBatch(t *testing.T) {
 
 	// Act
 	resp, err := reportBatch(t, h, &zettelv1.ReportLatenciesRequest{
-		Latencies:     []*zettelv1.ReportedLatency{latency(pageBoot, wrong, 0.4)},
-		EditorStartup: []*zettelv1.ReportedEditorStartup{startup(zettelv1.EditorStartupMilestone_EDITOR_STARTUP_MILESTONE_INIT, 1)},
+		Latencies:             []*zettelv1.ReportedLatency{latency(pageBoot, wrong, 0.4)},
+		EditorStartupTimeline: startupTimeline(h, 8*time.Second, startup(zettelv1.EditorStartupMilestone_EDITOR_STARTUP_MILESTONE_INIT, 1)),
 	})
 
 	// Assert
@@ -229,7 +240,7 @@ func TestReportLatenciesRecordsNoMilestoneWhenTheMetricsSurfaceIsOff(t *testing.
 
 	// Act
 	resp, err := reportBatch(t, h, &zettelv1.ReportLatenciesRequest{
-		EditorStartup: []*zettelv1.ReportedEditorStartup{startup(zettelv1.EditorStartupMilestone_EDITOR_STARTUP_MILESTONE_INIT, 1)},
+		EditorStartupTimeline: startupTimeline(h, 8*time.Second, startup(zettelv1.EditorStartupMilestone_EDITOR_STARTUP_MILESTONE_INIT, 1)),
 	})
 
 	// Assert
@@ -257,8 +268,8 @@ func TestReportLatenciesRefusesAMalformedStartupMilestone(t *testing.T) {
 
 			// Act
 			_, err := reportBatch(t, h, &zettelv1.ReportLatenciesRequest{
-				Latencies:     []*zettelv1.ReportedLatency{latency(pageBoot, ref(), 0.2)},
-				EditorStartup: []*zettelv1.ReportedEditorStartup{tc.milestone},
+				Latencies:             []*zettelv1.ReportedLatency{latency(pageBoot, ref(), 0.2)},
+				EditorStartupTimeline: startupTimeline(h, 8*time.Second, tc.milestone),
 			})
 
 			// Assert

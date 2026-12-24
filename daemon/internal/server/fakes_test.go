@@ -51,6 +51,7 @@ import (
 	"zettel/daemon/internal/opentabs"
 	"zettel/daemon/internal/pageheld"
 	"zettel/daemon/internal/popuprelay"
+	"zettel/daemon/internal/procmetrics"
 	"zettel/daemon/internal/prompthandler"
 	"zettel/daemon/internal/promptqueue"
 	"zettel/daemon/internal/promptstage"
@@ -3379,6 +3380,9 @@ type harness struct {
 	Latencies *fakeLatencies
 	// HostSleep is when the host slept, as ReportLatencies asks.
 	HostSleep *fakeHostSleep
+	// ProcessAges is how long the host was awake since an editor started, as
+	// ReportLatencies asks.
+	ProcessAges *fakeProcessAges
 	// HeldPages is the held-page table ReportPageState writes, counting
 	// through PageCounts.
 	HeldPages  *pageheld.Table
@@ -3556,6 +3560,7 @@ func newHarness(t *testing.T, opts ...option) *harness {
 		KeepLives:            &fakeKeepLives{},
 		Latencies:            &fakeLatencies{enabled: true},
 		HostSleep:            &fakeHostSleep{},
+		ProcessAges:          &fakeProcessAges{},
 		PageCounts:           &fakePageCounts{},
 		VendorSpend:          &fakeVendorSpend{enabled: true},
 		RPCs:                 &fakeRPCs{},
@@ -3678,6 +3683,7 @@ func newHarness(t *testing.T, opts ...option) *harness {
 		ChessBoards:          h.ChessBoards,
 		Latencies:            h.Latencies,
 		HostSleep:            h.HostSleep,
+		ProcessAges:          h.ProcessAges,
 		HeldPages:            h.HeldPages,
 		PopupRelay:           h.PopupRelay,
 		VendorSpend:          h.VendorSpend,
@@ -4337,6 +4343,25 @@ func (f *fakeHostSleep) Slept(from, to time.Time) time.Duration {
 		to = f.to
 	}
 	return max(0, to.Sub(from))
+}
+
+// fakeProcessAges is a kernel that has one process, awake as long as it says
+// when read at readAt, or fails every read with err.
+type fakeProcessAges struct {
+	pid    int
+	awake  time.Duration
+	readAt time.Time
+	err    error
+}
+
+func (f *fakeProcessAges) AwakeAge(pid int) (time.Duration, time.Time, error) {
+	if f.err != nil {
+		return 0, time.Time{}, f.err
+	}
+	if pid != f.pid {
+		return 0, time.Time{}, procmetrics.ErrGone
+	}
+	return f.awake, f.readAt, nil
 }
 
 func (f *fakeLatencies) ObserveEditorStall(kind runtimemetrics.LatencyKind, culprit runtimemetrics.StallCulprit, seconds float64) {

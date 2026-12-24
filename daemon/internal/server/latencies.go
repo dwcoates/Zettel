@@ -79,7 +79,8 @@ func (s *server) sleptWithin(seconds float64, endedAtMS *int64) float64 {
 // THE HOST'S SLEEP IS NO LATENCY OF THE EDITOR'S. What an editor latency or a
 // stall slept is taken out of it before it is recorded, and what is left
 // under its kind's detection floor is not recorded at all. Each stall that
-// slept is named in the answer, whatever else the answer says.
+// slept is named in the answer, whatever else the answer says. A startup is
+// recorded whole or not at all (recordEditorStartup).
 func (s *server) ReportLatencies(
 	ctx context.Context,
 	req *connect.Request[zettelv1.ReportLatenciesRequest],
@@ -97,13 +98,9 @@ func (s *server) ReportLatencies(
 		}
 		kinds[i] = kind
 	}
-	startups := make([]restarttiming.Observation, len(req.Msg.GetEditorStartup()))
-	for i, m := range req.Msg.GetEditorStartup() {
-		o, err := runtimemetrics.ValidateEditorStartup(m)
-		if err != nil {
-			return nil, invalid(fmt.Sprintf("editor_startup[%d]", i), err.Error())
-		}
-		startups[i] = o
+	startups, err := validateStartupTimeline(req.Msg.GetEditorStartupTimeline())
+	if err != nil {
+		return nil, err
 	}
 	editorKinds := make([]runtimemetrics.LatencyKind, len(req.Msg.GetEditorLatencies()))
 	for i, l := range req.Msg.GetEditorLatencies() {
@@ -218,14 +215,8 @@ func (s *server) ReportLatencies(
 		s.deps.Latencies.ObservePageStall(id, pageStallKinds[i], pageStallCulprits[i], st.GetSeconds())
 		recorded++
 	}
-	// A MILESTONE NAMES NO WORKSPACE, so none is ever dropped.
-	for _, o := range startups {
-		s.deps.Latencies.ObserveRestart(o)
-	}
-	if len(startups) > 0 {
-		s.log.Info(rpc, "recorded the editor's startup milestones", dlog.Context{"milestones": len(startups)})
-	}
-	// AN EDITOR LATENCY NAMES NO WORKSPACE either, so none is ever dropped.
+	s.recordEditorStartup(rpc, req.Msg.GetEditorStartupTimeline(), startups)
+	// AN EDITOR LATENCY NAMES NO WORKSPACE, so none is ever dropped.
 	for i, l := range req.Msg.GetEditorLatencies() {
 		slept := s.sleptWithin(l.GetSeconds(), l.EndedAtMs)
 		if awake := l.GetSeconds() - slept; slept == 0 || editorKinds[i].RecordsAwake(awake) {

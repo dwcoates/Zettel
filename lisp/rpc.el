@@ -449,7 +449,7 @@ and the next stream states its focus itself.")
   "ReportLatencies"
   zettel-workspace-wire-encode-report-latencies-request
   zettel-workspace-wire-decode-report-latencies-response
-  "Report the editor's startup milestones to the daemon's metrics.
+  "Report the editor's startup milestones and latencies to the daemon's metrics.
 Every success arm acknowledges the batch; a refusal is a defect the same
 batch would only repeat.")
 

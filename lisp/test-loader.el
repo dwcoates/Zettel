@@ -289,6 +289,29 @@ its process (2026-12-23: this one did)."
   ;; Arrange / Act / Assert
   (should (eq (symbol-function 'zettel-perspectives-switch) #'ignore)))
 
+;;;; ---- The load's instants ----
+
+(ert-deftest zettel-workspace-config-test-load-instants/are-the-first-loads ()
+  "The load is stamped as it begins and as it ends, and a reload keeps both."
+  ;; Arrange: loader.el's own two definitions, as a reload evaluates them.
+  (let ((began zettel-workspace--load-began)
+        (ended zettel-workspace--load-ended)
+        (definitions
+         (with-temp-buffer
+           (insert-file-contents (expand-file-name "loader.el" zettel-workspace-test--module-dir))
+           (mapcar (lambda (name)
+                     (goto-char (point-min))
+                     (search-forward (format "(defvar %s " name))
+                     (goto-char (match-beginning 0))
+                     (read (current-buffer)))
+                   '("zettel-workspace--load-began" "zettel-workspace--load-ended")))))
+    (should (time-less-p began ended))
+    ;; Act
+    (dolist (definition definitions) (eval definition t))
+    ;; Assert
+    (should (eq zettel-workspace--load-began began))
+    (should (eq zettel-workspace--load-ended ended))))
+
 ;;;; ---- The elisp build record ----
 
 (defmacro zettel-workspace-config-test--with-root (var &rest body)

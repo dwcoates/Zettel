@@ -85,6 +85,7 @@ import (
 	"zettel/daemon/internal/paint"
 	"zettel/daemon/internal/persistentwifi"
 	"zettel/daemon/internal/popuprelay"
+	"zettel/daemon/internal/procmetrics"
 	"zettel/daemon/internal/watcherpass"
 	"zettel/daemon/internal/watcherrpc"
 	"zettel/daemon/internal/wifirpc"
@@ -2291,6 +2292,7 @@ func buildGraph(ctx context.Context, p process) (*graph, error) {
 			Pages:                supersededPages,
 			Latencies:            p.Metrics,
 			HostSleep:            hostStalls,
+			ProcessAges:          procmetrics.Kernel{},
 			HeldPages:            heldPages,
 			PopupRelay:           popuprelay.New(log),
 			VendorSpend:          p.Metrics,

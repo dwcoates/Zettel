@@ -333,6 +333,10 @@ type Deps struct {
 	// HostSleep says how much of an editor's measurement the host slept, so
 	// ReportLatencies records only the rest. REQUIRED.
 	HostSleep HostSleep
+	// ProcessAges says how long the host has been awake since an editor
+	// started, so ReportLatencies records no startup the host slept or changed
+	// its clock through. REQUIRED.
+	ProcessAges ProcessAges
 	// Pages holds which pages Emacs's web view holds, as ReportPageState
 	// reports them, each forgotten when its workspace's last host stream
 	// ends. REQUIRED.
@@ -844,6 +848,8 @@ func New(deps Deps) (Server, error) {
 		return nil, missing("a latency recorder")
 	case deps.HostSleep == nil:
 		return nil, missing("the host's sleep")
+	case deps.ProcessAges == nil:
+		return nil, missing("the processes' ages")
 	case deps.HeldPages == nil:
 		return nil, missing("the held-page table")
 	case deps.PopupRelay == nil:

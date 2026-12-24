@@ -5542,18 +5542,23 @@ encoder reads: the common codec owns the real encoding.")
 ;;;; ---- ReportLatencies ----------------------------------------------------
 
 (ert-deftest zettel-workspace-test-wire-verbs-report-latencies-request-shape ()
-  "The editor's startup milestones ride `editorStartup', each fully spelled."
+  "The editor's startup rides `editorStartupTimeline', fully spelled."
   (zettel-workspace-test-wire-verbs--with-common
     (should (equal (zettel-workspace-wire-encode-report-latencies-request
-                    (list :editor-startup
-                          (list (list :milestone :daemon-linked :daemon :spawned :seconds 2)
-                                (list :milestone :all-tabs :daemon :running :seconds 6.5))))
-                   '((editorStartup . [((milestone . "EDITOR_STARTUP_MILESTONE_DAEMON_LINKED")
-                                        (spawned)
-                                        (secondsSinceProcessStart . 2.0))
-                                       ((milestone . "EDITOR_STARTUP_MILESTONE_ALL_TABS")
-                                        (running)
-                                        (secondsSinceProcessStart . 6.5))])
+                    (list :editor-startup-timeline
+                          (list :pid 4242 :started-at-ms 1700000000000
+                                :milestones
+                                (list (list :milestone :daemon-linked :daemon :spawned :seconds 2)
+                                      (list :milestone :all-tabs :daemon :running :seconds 6.5)))))
+                   '((editorStartupTimeline
+                      . ((pid . 4242)
+                         (startedAtMs . 1700000000000)
+                         (milestones . [((milestone . "EDITOR_STARTUP_MILESTONE_DAEMON_LINKED")
+                                         (spawned)
+                                         (secondsSinceProcessStart . 2.0))
+                                        ((milestone . "EDITOR_STARTUP_MILESTONE_ALL_TABS")
+                                         (running)
+                                         (secondsSinceProcessStart . 6.5))])))
                      (editorLatencies . [])
                      (editorStalls . [])
                      (editorMemory . []))))))
@@ -5568,8 +5573,7 @@ encoder reads: the common codec owns the real encoding.")
                                 (list :kind :input-wait :seconds 0.4 :ended-at-ms 1700000000500)
                                 (list :kind :viewed-reattach :seconds 12.5)
                                 (list :kind :workspace-open-shown :seconds 0.75))))
-                   '((editorStartup . [])
-                     (editorLatencies . [((kind . "EDITOR_LATENCY_KIND_STALL") (seconds . 0.25))
+                   '((editorLatencies . [((kind . "EDITOR_LATENCY_KIND_STALL") (seconds . 0.25))
                                          ((kind . "EDITOR_LATENCY_KIND_ELISP_RELOAD") (seconds . 1.0))
                                          ((kind . "EDITOR_LATENCY_KIND_INPUT_WAIT") (seconds . 0.4) (endedAtMs . 1700000000500))
                                          ((kind . "EDITOR_LATENCY_KIND_VIEWED_REATTACH") (seconds . 12.5))
@@ -5599,8 +5603,7 @@ encoder reads: the common codec owns the real encoding.")
                           (list (list :kind :elisp-reload :seconds 1)
                                 (list :kind :attributed-stall :seconds 0.2 :ended-at-ms 1700000000500
                                       :culprit (list :source 'timer :function 'zettel-workspace-roster--reconcile)))))
-                   '((editorStartup . [])
-                     (editorLatencies . [((kind . "EDITOR_LATENCY_KIND_ELISP_RELOAD") (seconds . 1.0))])
+                   '((editorLatencies . [((kind . "EDITOR_LATENCY_KIND_ELISP_RELOAD") (seconds . 1.0))])
                      (editorStalls . [((seconds . 0.2)
                                        (culprit . ((timer . ((function . ((named . ((symbol . "zettel-workspace-roster--reconcile")))))))))
                                        (endedAtMs . 1700000000500))])
@@ -5615,8 +5618,7 @@ latencies."
                           (list (list :kind :elisp-reload :seconds 1)
                                 (list :kind :memory :collections 7 :collection-seconds 1.5
                                       :allocated-bytes 4096))))
-                   '((editorStartup . [])
-                     (editorLatencies . [((kind . "EDITOR_LATENCY_KIND_ELISP_RELOAD") (seconds . 1.0))])
+                   '((editorLatencies . [((kind . "EDITOR_LATENCY_KIND_ELISP_RELOAD") (seconds . 1.0))])
                      (editorStalls . [])
                      (editorMemory . [((collections . 7) (collectionSeconds . 1.5) (allocatedBytes . 4096))]))))))
 
@@ -5705,8 +5707,10 @@ reaches the wire."
   (zettel-workspace-test-wire-verbs--with-common
     (should (equal (json-serialize
                     (zettel-workspace-wire-encode-report-latencies-request
-                     (list :editor-startup (list (list :milestone :init :daemon :spawned :seconds 1)))))
-                   "{\"editorStartup\":[{\"milestone\":\"EDITOR_STARTUP_MILESTONE_INIT\",\"spawned\":{},\"secondsSinceProcessStart\":1.0}],\"editorLatencies\":[],\"editorStalls\":[],\"editorMemory\":[]}"))))
+                     (list :editor-startup-timeline
+                           (list :pid 4242 :started-at-ms 1700000000000
+                                 :milestones (list (list :milestone :init :daemon :spawned :seconds 1))))))
+                   "{\"editorStartupTimeline\":{\"pid\":4242,\"startedAtMs\":1700000000000,\"milestones\":[{\"milestone\":\"EDITOR_STARTUP_MILESTONE_INIT\",\"spawned\":{},\"secondsSinceProcessStart\":1.0}]},\"editorLatencies\":[],\"editorStalls\":[],\"editorMemory\":[]}"))))
 
 (ert-deftest zettel-workspace-test-wire-verbs-report-latencies-refuses-a-malformed-milestone ()
   "An unknown milestone or daemon arm, or a bad time, never reaches the wire."
@@ -5718,8 +5722,22 @@ reaches the wire."
                              (list :milestone :init :daemon :spawned :seconds 1.0e+INF)
                              (list :milestone :init :daemon :spawned)))
       (should-error (zettel-workspace-wire-encode-report-latencies-request
-                     (list :editor-startup (list milestone)))
+                     (list :editor-startup-timeline
+                           (list :pid 4242 :started-at-ms 1700000000000 :milestones (list milestone))))
                     :type 'zettel-workspace-wire-error))))
+
+(ert-deftest zettel-workspace-test-wire-verbs-editor-startup-timeline-refuses-a-malformed-one ()
+  "A startup with no positive pid or start, or no milestone, is refused."
+  (zettel-workspace-test-wire-verbs--with-common
+    (let ((reached (list (list :milestone :init :daemon :spawned :seconds 1))))
+      (dolist (timeline (list (list :started-at-ms 1700000000000 :milestones reached)
+                              (list :pid 0 :started-at-ms 1700000000000 :milestones reached)
+                              (list :pid 4242 :milestones reached)
+                              (list :pid 4242 :started-at-ms -1 :milestones reached)
+                              (list :pid 4242 :started-at-ms 1.5 :milestones reached)
+                              (list :pid 4242 :started-at-ms 1700000000000)))
+        (should-error (zettel-workspace-wire-encode-editor-startup-timeline timeline)
+                      :type 'zettel-workspace-wire-error)))))
 
 (ert-deftest zettel-workspace-test-wire-verbs-editor-startup-milestones-pinned ()
   "The milestone vocabulary is every generated enum name except UNSPECIFIED."

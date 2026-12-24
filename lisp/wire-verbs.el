@@ -6611,7 +6611,11 @@ The success is EMPTY: the card's new state is the feed's push."
   '((:init . "EDITOR_STARTUP_MILESTONE_INIT")
     (:daemon-linked . "EDITOR_STARTUP_MILESTONE_DAEMON_LINKED")
     (:first-tab . "EDITOR_STARTUP_MILESTONE_FIRST_TAB")
-    (:all-tabs . "EDITOR_STARTUP_MILESTONE_ALL_TABS"))
+    (:all-tabs . "EDITOR_STARTUP_MILESTONE_ALL_TABS")
+    (:emacs-started . "EDITOR_STARTUP_MILESTONE_EMACS_STARTED")
+    (:configured . "EDITOR_STARTUP_MILESTONE_CONFIGURED")
+    (:zettel-loaded . "EDITOR_STARTUP_MILESTONE_ZETTEL_LOADED")
+    (:first-page . "EDITOR_STARTUP_MILESTONE_FIRST_PAGE"))
   "The EditorStartupMilestone vocabulary Emacs sends, keyword to wire name.
 UNSPECIFIED is deliberately ABSENT: the daemon refuses it, so it has no
 elisp spelling to reach for by accident.")
@@ -6759,10 +6763,32 @@ non-negative number."
                                                        (plist-get window :collection-seconds)))
           (cons 'allocatedBytes bytes))))
 
+(defun zettel-workspace-wire-encode-editor-startup-timeline (timeline)
+  "Encode EditorStartupTimeline from plist TIMELINE.
+TIMELINE is (:pid N :started-at-ms MS :milestones MILESTONES), all required:
+the numbers positive, and at least one milestone, each a plist for
+`zettel-workspace-wire-encode-reported-editor-startup'."
+  (let ((message "EditorStartupTimeline")
+        (pid (plist-get timeline :pid))
+        (started (plist-get timeline :started-at-ms))
+        (milestones (plist-get timeline :milestones)))
+    (unless (and (integerp pid) (> pid 0))
+      (zettel-workspace-wire-verbs--fail message "pid" "not a positive integer"))
+    (unless (and (integerp started) (> started 0))
+      (zettel-workspace-wire-verbs--fail message "started_at_ms" "not a positive integer"))
+    (unless milestones
+      (zettel-workspace-wire-verbs--fail message "milestones" "none"))
+    (list (cons 'pid pid)
+          (cons 'startedAtMs started)
+          (cons 'milestones
+                (vconcat (mapcar #'zettel-workspace-wire-encode-reported-editor-startup
+                                 milestones))))))
+
 (defun zettel-workspace-wire-encode-report-latencies-request (request)
   "Encode ReportLatenciesRequest from plist REQUEST.
-REQUEST is (:editor-startup MILESTONES :editor-latencies LATENCIES), each
-milestone a plist for `zettel-workspace-wire-encode-reported-editor-startup' and
+REQUEST is (:editor-startup-timeline TIMELINE :editor-latencies LATENCIES).
+TIMELINE, absent when no milestone is reported, is a plist for
+`zettel-workspace-wire-encode-editor-startup-timeline', and
 each latency one for `zettel-workspace-wire-encode-reported-editor-latency',
 except a stall (`:kind' `:attributed-stall'), which is one for
 `zettel-workspace-wire-encode-reported-editor-stall' and goes in `editorStalls',
@@ -6776,18 +6802,19 @@ Emacs reports no workspace's latency, so `latencies' is never spelled."
         (:attributed-stall (push entry stalls))
         (:memory (push entry memory))
         (_ (push entry latencies))))
-    (list (cons 'editorStartup
-                (vconcat (mapcar #'zettel-workspace-wire-encode-reported-editor-startup
-                                 (plist-get request :editor-startup))))
-          (cons 'editorLatencies
-                (vconcat (mapcar #'zettel-workspace-wire-encode-reported-editor-latency
-                                 (nreverse latencies))))
-          (cons 'editorStalls
-                (vconcat (mapcar #'zettel-workspace-wire-encode-reported-editor-stall
-                                 (nreverse stalls))))
-          (cons 'editorMemory
-                (vconcat (mapcar #'zettel-workspace-wire-encode-reported-editor-memory
-                                 (nreverse memory)))))))
+    (append
+     (when-let ((timeline (plist-get request :editor-startup-timeline)))
+       (list (cons 'editorStartupTimeline
+                   (zettel-workspace-wire-encode-editor-startup-timeline timeline))))
+     (list (cons 'editorLatencies
+                 (vconcat (mapcar #'zettel-workspace-wire-encode-reported-editor-latency
+                                  (nreverse latencies))))
+           (cons 'editorStalls
+                 (vconcat (mapcar #'zettel-workspace-wire-encode-reported-editor-stall
+                                  (nreverse stalls))))
+           (cons 'editorMemory
+                 (vconcat (mapcar #'zettel-workspace-wire-encode-reported-editor-memory
+                                  (nreverse memory))))))))
 
 (defun zettel-workspace-wire-decode-report-latencies-recorded (json)
   "Decode ReportLatenciesRecorded from JSON into (:recorded N)."
