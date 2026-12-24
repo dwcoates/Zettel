@@ -168,7 +168,8 @@ func (m *Measurer) trace(ctx context.Context, p *Pack, a Adapter) error {
 	return m.Each(ctx, len(p.Tests), p.Name+": tracing tests", func(ctx context.Context, i int) error {
 		c := p.Tests[i]
 		reached, changed := redundancy.NewIndexSet(n), redundancy.NewIndexSet(n)
-		started := p.Started.Changed
+		started := redundancy.NewIndexSet(n)
+		started.Union(p.Started.Changed)
 		var costs []time.Duration
 		for range m.Runs {
 			t, err := a.Trace(ctx, c.Name)
@@ -180,7 +181,7 @@ func (m *Measurer) trace(ctx context.Context, p *Pack, a Adapter) error {
 				return nil
 			}
 			if t.Started != nil {
-				started = t.Started
+				started.Union(t.Started)
 			}
 			costs = append(costs, t.Cost)
 			reached.Union(t.Reached)

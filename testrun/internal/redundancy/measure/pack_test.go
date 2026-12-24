@@ -74,6 +74,8 @@ func TestMeasureKeepsWhatNothingCanBeSaidOf(t *testing.T) {
 	loaded.Started.Add(0)
 	later := showed(2, 1, 2)
 	later.Started = loaded.Started
+	unloaded := showed(2)
+	unloaded.Started = redundancy.NewIndexSet(2)
 	cases := []struct {
 		name     string
 		start    Traced
@@ -87,6 +89,7 @@ func TestMeasureKeepsWhatNothingCanBeSaidOf(t *testing.T) {
 		{"no fault to speak for it keeps it", showed(2), []Traced{reached}, "p", "", "no fault changes anything", true},
 		{"what every process changes speaks for no test", showed(2, 1), []Traced{showed(2, 1)}, "p", "", "no fault changes anything", true},
 		{"nor does what its own file changes as it loads", showed(2), []Traced{loaded}, "p", "", "no fault changes anything", true},
+		{"nor does it where a later run had it loaded already", showed(2), []Traced{loaded, unloaded}, "p", "", "no fault changes anything", true},
 		{"what a test changes after that does", showed(2), []Traced{later}, "p", "", "", true},
 		{"failing once with no fault, it is asked about none", showed(2), []Traced{showed(2, 1), broken}, "p", "", "it does not pass", false},
 		{"a package holding no fault keeps its tests", showed(2), []Traced{showed(2, 1)}, "q", "", "holds no fault", true},
