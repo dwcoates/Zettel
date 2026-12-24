@@ -166,6 +166,25 @@ var reasons = map[seats.Why]seatwait.Reason{
 	seats.Refused:   seatwait.Memory,
 }
 
+// SeatWait is one state of a run's wait for a memory seat, as it is told to the
+// run's caller (Manager.Waiting).
+type SeatWait struct {
+	// Why is what the run waits for, and Ahead how many runs of its rank came
+	// before it (zero unless Why is seats.InLine).
+	Why   seats.Why
+	Ahead int
+	// NeededMiB is the size of the disk the run waits to attach.
+	NeededMiB uint64
+	// Reading is who holds seats, and the figures the wait was decided on.
+	seatwait.Reading
+}
+
+// sameAs reports whether w says what earlier said: only the memory figures,
+// which never stand still, may differ.
+func (w SeatWait) sameAs(earlier SeatWait) bool {
+	return w.Why == earlier.Why && w.Ahead == earlier.Ahead && slices.Equal(w.Holders, earlier.Holders)
+}
+
 // seat takes this run's memory seat for a disk of sizeMiB, stating every
 // wait and the grant on the run's log (seatwait's lines, which the merge
 // gate draws in the bubble's tests tab).
@@ -188,6 +207,7 @@ func (m Manager) seat(sizeMiB int) (*seats.Seat, error) {
 	latest := mem
 	var start time.Time
 	var last *seatwait.Wait
+	var told *SeatWait
 	seat, err := seatPool(m.Registry).Admit(seats.Admission{
 		Me: seats.Holder{Pid: m.Pid, Workspace: m.Workspace, Rank: m.Rank, Size: sizeMiB},
 		Check: func(held []seats.Holder) (seats.Why, error) {
@@ -220,6 +240,11 @@ func (m Manager) seat(sizeMiB int) (*seats.Seat, error) {
 				m.Log.Infof("%s", wait.Line())
 			}
 			last = &wait
+			now := SeatWait{Why: w.Why, Ahead: w.Ahead, NeededMiB: uint64(sizeMiB), Reading: wait.Reading}
+			if m.Waiting != nil && (told == nil || !now.sameAs(*told)) {
+				m.Waiting(now)
+				told = &now
+			}
 			return nil
 		},
 		Recheck: m.Recheck,

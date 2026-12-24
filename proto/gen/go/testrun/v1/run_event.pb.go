@@ -3,11 +3,15 @@
 // ended. The runner (testrun) writes these as it runs a selection, and the
 // daemon relays them verbatim to whoever asked (zettel.v1 RunTests).
 //
-// THE ORDER IS FIXED. A run that can plan states `planned` first, then one
-// `unit_ended` per planned unit, then `ended` last. A selection the runner
-// cannot resolve states `refused` alone, and a run the runner resolved but
-// could not plan (an input it could not read, a plan it could not build)
-// states `aborted` alone. A rerun (TestRunRequest.drop_missing) that dropped
+// THE ORDER IS FIXED. A run that has to wait for a RAM disk states
+// `waiting_for_ram_disk` when the wait begins and each time what it waits for
+// changes, then `ram_disk_wait_ended` once, all before anything else: it reads
+// no selection and plans nothing until the wait is over. A run stopped while it
+// waits states nothing more. From there, a run that can plan states `planned`
+// first, then one `unit_ended` per planned unit, then `ended` last. A selection
+// the runner cannot resolve states `refused` alone, and a run the runner
+// resolved but could not plan (an input it could not read, a plan it could not
+// build) states `aborted` alone. A rerun (TestRunRequest.drop_missing) that dropped
 // a case states `dropped` once, before its `planned` (or before the
 // `refused` of a rerun that dropped every case). Between `planned` and `ended`, a unit
 // the host's CPU holds back states `waiting_for_cpu` when its wait begins and
@@ -53,6 +57,8 @@ type TestRunEvent struct {
 	//	*TestRunEvent_CpuWaitEnded
 	//	*TestRunEvent_Aborted
 	//	*TestRunEvent_Dropped
+	//	*TestRunEvent_WaitingForRamDisk
+	//	*TestRunEvent_RamDiskWaitEnded
 	Event         isTestRunEvent_Event `protobuf_oneof:"event"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
@@ -167,12 +173,31 @@ func (x *TestRunEvent) GetDropped() *TestRunDropped {
 	return nil
 }
 
+func (x *TestRunEvent) GetWaitingForRamDisk() *TestRunWaitingForRamDisk {
+	if x != nil {
+		if x, ok := x.Event.(*TestRunEvent_WaitingForRamDisk); ok {
+			return x.WaitingForRamDisk
+		}
+	}
+	return nil
+}
+
+func (x *TestRunEvent) GetRamDiskWaitEnded() *TestRunRamDiskWaitEnded {
+	if x != nil {
+		if x, ok := x.Event.(*TestRunEvent_RamDiskWaitEnded); ok {
+			return x.RamDiskWaitEnded
+		}
+	}
+	return nil
+}
+
 type isTestRunEvent_Event interface {
 	isTestRunEvent_Event()
 }
 
 type TestRunEvent_Planned struct {
-	// The units the run will run: always the first event of a run that plans.
+	// The units the run will run: the first event of a run that plans, but for
+	// its wait for a RAM disk and the cases a rerun dropped.
 	Planned *TestRunPlanned `protobuf:"bytes,1,opt,name=planned,proto3,oneof"`
 }
 
@@ -187,7 +212,7 @@ type TestRunEvent_Ended struct {
 }
 
 type TestRunEvent_Refused struct {
-	// The selection could not be run at all: the run's only event.
+	// The selection could not be run at all: the run's last event.
 	Refused *TestRunRefused `protobuf:"bytes,4,opt,name=refused,proto3,oneof"`
 }
 
@@ -203,13 +228,25 @@ type TestRunEvent_CpuWaitEnded struct {
 
 type TestRunEvent_Aborted struct {
 	// The run stopped before it planned, on the runner's own failure: the
-	// run's only event. A runner never exits before planning without it.
+	// run's last event. A runner never exits before planning without it.
 	Aborted *TestRunAborted `protobuf:"bytes,7,opt,name=aborted,proto3,oneof"`
 }
 
 type TestRunEvent_Dropped struct {
 	// The cases a rerun dropped because the tree no longer holds them.
 	Dropped *TestRunDropped `protobuf:"bytes,8,opt,name=dropped,proto3,oneof"`
+}
+
+type TestRunEvent_WaitingForRamDisk struct {
+	// The run waits for a RAM disk to run on, because the host's runs share a
+	// bounded amount of memory for them. A reader shows it as the reason
+	// nothing else has arrived yet.
+	WaitingForRamDisk *TestRunWaitingForRamDisk `protobuf:"bytes,9,opt,name=waiting_for_ram_disk,json=waitingForRamDisk,proto3,oneof"`
+}
+
+type TestRunEvent_RamDiskWaitEnded struct {
+	// The wait for a RAM disk is over, and the run goes on to its selection.
+	RamDiskWaitEnded *TestRunRamDiskWaitEnded `protobuf:"bytes,10,opt,name=ram_disk_wait_ended,json=ramDiskWaitEnded,proto3,oneof"`
 }
 
 func (*TestRunEvent_Planned) isTestRunEvent_Event() {}
@@ -227,6 +264,10 @@ func (*TestRunEvent_CpuWaitEnded) isTestRunEvent_Event() {}
 func (*TestRunEvent_Aborted) isTestRunEvent_Event() {}
 
 func (*TestRunEvent_Dropped) isTestRunEvent_Event() {}
+
+func (*TestRunEvent_WaitingForRamDisk) isTestRunEvent_Event() {}
+
+func (*TestRunEvent_RamDiskWaitEnded) isTestRunEvent_Event() {}
 
 // The cases a rerun (TestRunRequest.drop_missing) dropped because the tree no
 // longer holds them: each is a selection of the request, exactly as it was
@@ -1606,12 +1647,700 @@ func (x *TestRunCpuWaitEnded) GetWaitedMs() int64 {
 	return 0
 }
 
+// The run waits for a RAM disk, as things stood when this was stated. A later
+// one replaces it whole.
+type TestRunWaitingForRamDisk struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// REQUIRED. The one thing the run waits for now: the first of these, in the
+	// order the runner checks them, that holds it back.
+	//
+	// Types that are valid to be assigned to Reason:
+	//
+	//	*TestRunWaitingForRamDisk_Outranked
+	//	*TestRunWaitingForRamDisk_InLine
+	//	*TestRunWaitingForRamDisk_NoRoom
+	//	*TestRunWaitingForRamDisk_LowMemory
+	Reason isTestRunWaitingForRamDisk_Reason `protobuf_oneof:"reason"`
+	// The runs that hold a RAM disk now, in no meaningful order. Empty when none
+	// does.
+	Holders       []*TestRunRamDiskHolder `protobuf:"bytes,5,rep,name=holders,proto3" json:"holders,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *TestRunWaitingForRamDisk) Reset() {
+	*x = TestRunWaitingForRamDisk{}
+	mi := &file_testrun_v1_run_event_proto_msgTypes[23]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *TestRunWaitingForRamDisk) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*TestRunWaitingForRamDisk) ProtoMessage() {}
+
+func (x *TestRunWaitingForRamDisk) ProtoReflect() protoreflect.Message {
+	mi := &file_testrun_v1_run_event_proto_msgTypes[23]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use TestRunWaitingForRamDisk.ProtoReflect.Descriptor instead.
+func (*TestRunWaitingForRamDisk) Descriptor() ([]byte, []int) {
+	return file_testrun_v1_run_event_proto_rawDescGZIP(), []int{23}
+}
+
+func (x *TestRunWaitingForRamDisk) GetReason() isTestRunWaitingForRamDisk_Reason {
+	if x != nil {
+		return x.Reason
+	}
+	return nil
+}
+
+func (x *TestRunWaitingForRamDisk) GetOutranked() *TestRunWaitingForRamDiskOutranked {
+	if x != nil {
+		if x, ok := x.Reason.(*TestRunWaitingForRamDisk_Outranked); ok {
+			return x.Outranked
+		}
+	}
+	return nil
+}
+
+func (x *TestRunWaitingForRamDisk) GetInLine() *TestRunWaitingForRamDiskInLine {
+	if x != nil {
+		if x, ok := x.Reason.(*TestRunWaitingForRamDisk_InLine); ok {
+			return x.InLine
+		}
+	}
+	return nil
+}
+
+func (x *TestRunWaitingForRamDisk) GetNoRoom() *TestRunWaitingForRamDiskNoRoom {
+	if x != nil {
+		if x, ok := x.Reason.(*TestRunWaitingForRamDisk_NoRoom); ok {
+			return x.NoRoom
+		}
+	}
+	return nil
+}
+
+func (x *TestRunWaitingForRamDisk) GetLowMemory() *TestRunWaitingForRamDiskLowMemory {
+	if x != nil {
+		if x, ok := x.Reason.(*TestRunWaitingForRamDisk_LowMemory); ok {
+			return x.LowMemory
+		}
+	}
+	return nil
+}
+
+func (x *TestRunWaitingForRamDisk) GetHolders() []*TestRunRamDiskHolder {
+	if x != nil {
+		return x.Holders
+	}
+	return nil
+}
+
+type isTestRunWaitingForRamDisk_Reason interface {
+	isTestRunWaitingForRamDisk_Reason()
+}
+
+type TestRunWaitingForRamDisk_Outranked struct {
+	// A run that ranks above this one waits too, and is served first.
+	Outranked *TestRunWaitingForRamDiskOutranked `protobuf:"bytes,1,opt,name=outranked,proto3,oneof"`
+}
+
+type TestRunWaitingForRamDisk_InLine struct {
+	// Runs of the same rank that came earlier are served first.
+	InLine *TestRunWaitingForRamDiskInLine `protobuf:"bytes,2,opt,name=in_line,json=inLine,proto3,oneof"`
+}
+
+type TestRunWaitingForRamDisk_NoRoom struct {
+	// The run is next, and the disks in use leave no room for its own.
+	NoRoom *TestRunWaitingForRamDiskNoRoom `protobuf:"bytes,3,opt,name=no_room,json=noRoom,proto3,oneof"`
+}
+
+type TestRunWaitingForRamDisk_LowMemory struct {
+	// The run is next and its disk has room, but the host is short of memory.
+	LowMemory *TestRunWaitingForRamDiskLowMemory `protobuf:"bytes,4,opt,name=low_memory,json=lowMemory,proto3,oneof"`
+}
+
+func (*TestRunWaitingForRamDisk_Outranked) isTestRunWaitingForRamDisk_Reason() {}
+
+func (*TestRunWaitingForRamDisk_InLine) isTestRunWaitingForRamDisk_Reason() {}
+
+func (*TestRunWaitingForRamDisk_NoRoom) isTestRunWaitingForRamDisk_Reason() {}
+
+func (*TestRunWaitingForRamDisk_LowMemory) isTestRunWaitingForRamDisk_Reason() {}
+
+// A run that ranks above this one waits for a RAM disk: a merge's gate ranks
+// first, then the merge queue lead's runs, then every other run.
+type TestRunWaitingForRamDiskOutranked struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *TestRunWaitingForRamDiskOutranked) Reset() {
+	*x = TestRunWaitingForRamDiskOutranked{}
+	mi := &file_testrun_v1_run_event_proto_msgTypes[24]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *TestRunWaitingForRamDiskOutranked) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*TestRunWaitingForRamDiskOutranked) ProtoMessage() {}
+
+func (x *TestRunWaitingForRamDiskOutranked) ProtoReflect() protoreflect.Message {
+	mi := &file_testrun_v1_run_event_proto_msgTypes[24]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use TestRunWaitingForRamDiskOutranked.ProtoReflect.Descriptor instead.
+func (*TestRunWaitingForRamDiskOutranked) Descriptor() ([]byte, []int) {
+	return file_testrun_v1_run_event_proto_rawDescGZIP(), []int{24}
+}
+
+// Runs of this one's rank came earlier and have not been given a disk yet.
+type TestRunWaitingForRamDiskInLine struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// REQUIRED. How many of them there are, at least 1.
+	RunsAhead     uint32 `protobuf:"varint,1,opt,name=runs_ahead,json=runsAhead,proto3" json:"runs_ahead,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *TestRunWaitingForRamDiskInLine) Reset() {
+	*x = TestRunWaitingForRamDiskInLine{}
+	mi := &file_testrun_v1_run_event_proto_msgTypes[25]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *TestRunWaitingForRamDiskInLine) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*TestRunWaitingForRamDiskInLine) ProtoMessage() {}
+
+func (x *TestRunWaitingForRamDiskInLine) ProtoReflect() protoreflect.Message {
+	mi := &file_testrun_v1_run_event_proto_msgTypes[25]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use TestRunWaitingForRamDiskInLine.ProtoReflect.Descriptor instead.
+func (*TestRunWaitingForRamDiskInLine) Descriptor() ([]byte, []int) {
+	return file_testrun_v1_run_event_proto_rawDescGZIP(), []int{25}
+}
+
+func (x *TestRunWaitingForRamDiskInLine) GetRunsAhead() uint32 {
+	if x != nil {
+		return x.RunsAhead
+	}
+	return 0
+}
+
+// Every RAM disk together may take a fixed share of the host's memory, and the
+// disks in use leave less of it than this run's disk needs.
+type TestRunWaitingForRamDiskNoRoom struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// REQUIRED. The size of the disk the run needs, in MiB.
+	NeededMib uint64 `protobuf:"varint,1,opt,name=needed_mib,json=neededMib,proto3" json:"needed_mib,omitempty"`
+	// REQUIRED. What every RAM disk together may take, in MiB.
+	CeilingMib    uint64 `protobuf:"varint,2,opt,name=ceiling_mib,json=ceilingMib,proto3" json:"ceiling_mib,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *TestRunWaitingForRamDiskNoRoom) Reset() {
+	*x = TestRunWaitingForRamDiskNoRoom{}
+	mi := &file_testrun_v1_run_event_proto_msgTypes[26]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *TestRunWaitingForRamDiskNoRoom) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*TestRunWaitingForRamDiskNoRoom) ProtoMessage() {}
+
+func (x *TestRunWaitingForRamDiskNoRoom) ProtoReflect() protoreflect.Message {
+	mi := &file_testrun_v1_run_event_proto_msgTypes[26]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use TestRunWaitingForRamDiskNoRoom.ProtoReflect.Descriptor instead.
+func (*TestRunWaitingForRamDiskNoRoom) Descriptor() ([]byte, []int) {
+	return file_testrun_v1_run_event_proto_rawDescGZIP(), []int{26}
+}
+
+func (x *TestRunWaitingForRamDiskNoRoom) GetNeededMib() uint64 {
+	if x != nil {
+		return x.NeededMib
+	}
+	return 0
+}
+
+func (x *TestRunWaitingForRamDiskNoRoom) GetCeilingMib() uint64 {
+	if x != nil {
+		return x.CeilingMib
+	}
+	return 0
+}
+
+// The run's disk would leave the host less memory than must stay available
+// once every disk in use has filled.
+type TestRunWaitingForRamDiskLowMemory struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// REQUIRED. The host's available memory at the reading, in MiB.
+	AvailableMib uint64 `protobuf:"varint,1,opt,name=available_mib,json=availableMib,proto3" json:"available_mib,omitempty"`
+	// REQUIRED. What must stay available, in MiB.
+	FloorMib      uint64 `protobuf:"varint,2,opt,name=floor_mib,json=floorMib,proto3" json:"floor_mib,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *TestRunWaitingForRamDiskLowMemory) Reset() {
+	*x = TestRunWaitingForRamDiskLowMemory{}
+	mi := &file_testrun_v1_run_event_proto_msgTypes[27]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *TestRunWaitingForRamDiskLowMemory) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*TestRunWaitingForRamDiskLowMemory) ProtoMessage() {}
+
+func (x *TestRunWaitingForRamDiskLowMemory) ProtoReflect() protoreflect.Message {
+	mi := &file_testrun_v1_run_event_proto_msgTypes[27]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use TestRunWaitingForRamDiskLowMemory.ProtoReflect.Descriptor instead.
+func (*TestRunWaitingForRamDiskLowMemory) Descriptor() ([]byte, []int) {
+	return file_testrun_v1_run_event_proto_rawDescGZIP(), []int{27}
+}
+
+func (x *TestRunWaitingForRamDiskLowMemory) GetAvailableMib() uint64 {
+	if x != nil {
+		return x.AvailableMib
+	}
+	return 0
+}
+
+func (x *TestRunWaitingForRamDiskLowMemory) GetFloorMib() uint64 {
+	if x != nil {
+		return x.FloorMib
+	}
+	return 0
+}
+
+// One run that holds a RAM disk.
+type TestRunRamDiskHolder struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// REQUIRED. Who started the run.
+	//
+	// Types that are valid to be assigned to Run:
+	//
+	//	*TestRunRamDiskHolder_Workspace
+	//	*TestRunRamDiskHolder_ByHand
+	Run           isTestRunRamDiskHolder_Run `protobuf_oneof:"run"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *TestRunRamDiskHolder) Reset() {
+	*x = TestRunRamDiskHolder{}
+	mi := &file_testrun_v1_run_event_proto_msgTypes[28]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *TestRunRamDiskHolder) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*TestRunRamDiskHolder) ProtoMessage() {}
+
+func (x *TestRunRamDiskHolder) ProtoReflect() protoreflect.Message {
+	mi := &file_testrun_v1_run_event_proto_msgTypes[28]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use TestRunRamDiskHolder.ProtoReflect.Descriptor instead.
+func (*TestRunRamDiskHolder) Descriptor() ([]byte, []int) {
+	return file_testrun_v1_run_event_proto_rawDescGZIP(), []int{28}
+}
+
+func (x *TestRunRamDiskHolder) GetRun() isTestRunRamDiskHolder_Run {
+	if x != nil {
+		return x.Run
+	}
+	return nil
+}
+
+func (x *TestRunRamDiskHolder) GetWorkspace() *TestRunRamDiskHolderWorkspace {
+	if x != nil {
+		if x, ok := x.Run.(*TestRunRamDiskHolder_Workspace); ok {
+			return x.Workspace
+		}
+	}
+	return nil
+}
+
+func (x *TestRunRamDiskHolder) GetByHand() *TestRunRamDiskHolderByHand {
+	if x != nil {
+		if x, ok := x.Run.(*TestRunRamDiskHolder_ByHand); ok {
+			return x.ByHand
+		}
+	}
+	return nil
+}
+
+type isTestRunRamDiskHolder_Run interface {
+	isTestRunRamDiskHolder_Run()
+}
+
+type TestRunRamDiskHolder_Workspace struct {
+	// A workspace's run: its own tests, or its merge's gate.
+	Workspace *TestRunRamDiskHolderWorkspace `protobuf:"bytes,1,opt,name=workspace,proto3,oneof"`
+}
+
+type TestRunRamDiskHolder_ByHand struct {
+	// A run no workspace started.
+	ByHand *TestRunRamDiskHolderByHand `protobuf:"bytes,2,opt,name=by_hand,json=byHand,proto3,oneof"`
+}
+
+func (*TestRunRamDiskHolder_Workspace) isTestRunRamDiskHolder_Run() {}
+
+func (*TestRunRamDiskHolder_ByHand) isTestRunRamDiskHolder_Run() {}
+
+// The workspace whose run holds a RAM disk.
+type TestRunRamDiskHolderWorkspace struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// REQUIRED. The workspace's name when its run started, for a person: a
+	// rename since is not followed.
+	Name          string `protobuf:"bytes,1,opt,name=name,proto3" json:"name,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *TestRunRamDiskHolderWorkspace) Reset() {
+	*x = TestRunRamDiskHolderWorkspace{}
+	mi := &file_testrun_v1_run_event_proto_msgTypes[29]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *TestRunRamDiskHolderWorkspace) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*TestRunRamDiskHolderWorkspace) ProtoMessage() {}
+
+func (x *TestRunRamDiskHolderWorkspace) ProtoReflect() protoreflect.Message {
+	mi := &file_testrun_v1_run_event_proto_msgTypes[29]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use TestRunRamDiskHolderWorkspace.ProtoReflect.Descriptor instead.
+func (*TestRunRamDiskHolderWorkspace) Descriptor() ([]byte, []int) {
+	return file_testrun_v1_run_event_proto_rawDescGZIP(), []int{29}
+}
+
+func (x *TestRunRamDiskHolderWorkspace) GetName() string {
+	if x != nil {
+		return x.Name
+	}
+	return ""
+}
+
+// A run started outside Zettel, which has no workspace to be named by.
+type TestRunRamDiskHolderByHand struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// REQUIRED. The runner's process id on this host.
+	Pid           uint32 `protobuf:"varint,1,opt,name=pid,proto3" json:"pid,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *TestRunRamDiskHolderByHand) Reset() {
+	*x = TestRunRamDiskHolderByHand{}
+	mi := &file_testrun_v1_run_event_proto_msgTypes[30]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *TestRunRamDiskHolderByHand) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*TestRunRamDiskHolderByHand) ProtoMessage() {}
+
+func (x *TestRunRamDiskHolderByHand) ProtoReflect() protoreflect.Message {
+	mi := &file_testrun_v1_run_event_proto_msgTypes[30]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use TestRunRamDiskHolderByHand.ProtoReflect.Descriptor instead.
+func (*TestRunRamDiskHolderByHand) Descriptor() ([]byte, []int) {
+	return file_testrun_v1_run_event_proto_rawDescGZIP(), []int{30}
+}
+
+func (x *TestRunRamDiskHolderByHand) GetPid() uint32 {
+	if x != nil {
+		return x.Pid
+	}
+	return 0
+}
+
+// A run's wait for a RAM disk is over. A run that never waited states none.
+type TestRunRamDiskWaitEnded struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// REQUIRED. How long the run waited, from the first waiting_for_ram_disk.
+	WaitedMs int64 `protobuf:"varint,1,opt,name=waited_ms,json=waitedMs,proto3" json:"waited_ms,omitempty"`
+	// REQUIRED. What the wait ended in; the run goes on either way.
+	//
+	// Types that are valid to be assigned to Outcome:
+	//
+	//	*TestRunRamDiskWaitEnded_Granted
+	//	*TestRunRamDiskWaitEnded_Failed
+	Outcome       isTestRunRamDiskWaitEnded_Outcome `protobuf_oneof:"outcome"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *TestRunRamDiskWaitEnded) Reset() {
+	*x = TestRunRamDiskWaitEnded{}
+	mi := &file_testrun_v1_run_event_proto_msgTypes[31]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *TestRunRamDiskWaitEnded) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*TestRunRamDiskWaitEnded) ProtoMessage() {}
+
+func (x *TestRunRamDiskWaitEnded) ProtoReflect() protoreflect.Message {
+	mi := &file_testrun_v1_run_event_proto_msgTypes[31]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use TestRunRamDiskWaitEnded.ProtoReflect.Descriptor instead.
+func (*TestRunRamDiskWaitEnded) Descriptor() ([]byte, []int) {
+	return file_testrun_v1_run_event_proto_rawDescGZIP(), []int{31}
+}
+
+func (x *TestRunRamDiskWaitEnded) GetWaitedMs() int64 {
+	if x != nil {
+		return x.WaitedMs
+	}
+	return 0
+}
+
+func (x *TestRunRamDiskWaitEnded) GetOutcome() isTestRunRamDiskWaitEnded_Outcome {
+	if x != nil {
+		return x.Outcome
+	}
+	return nil
+}
+
+func (x *TestRunRamDiskWaitEnded) GetGranted() *TestRunRamDiskWaitEndedGranted {
+	if x != nil {
+		if x, ok := x.Outcome.(*TestRunRamDiskWaitEnded_Granted); ok {
+			return x.Granted
+		}
+	}
+	return nil
+}
+
+func (x *TestRunRamDiskWaitEnded) GetFailed() *TestRunRamDiskWaitEndedFailed {
+	if x != nil {
+		if x, ok := x.Outcome.(*TestRunRamDiskWaitEnded_Failed); ok {
+			return x.Failed
+		}
+	}
+	return nil
+}
+
+type isTestRunRamDiskWaitEnded_Outcome interface {
+	isTestRunRamDiskWaitEnded_Outcome()
+}
+
+type TestRunRamDiskWaitEnded_Granted struct {
+	// The run has its RAM disk.
+	Granted *TestRunRamDiskWaitEndedGranted `protobuf:"bytes,2,opt,name=granted,proto3,oneof"`
+}
+
+type TestRunRamDiskWaitEnded_Failed struct {
+	// The wait failed, so the run goes on without a RAM disk.
+	Failed *TestRunRamDiskWaitEndedFailed `protobuf:"bytes,3,opt,name=failed,proto3,oneof"`
+}
+
+func (*TestRunRamDiskWaitEnded_Granted) isTestRunRamDiskWaitEnded_Outcome() {}
+
+func (*TestRunRamDiskWaitEnded_Failed) isTestRunRamDiskWaitEnded_Outcome() {}
+
+// The run runs on a RAM disk.
+type TestRunRamDiskWaitEndedGranted struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *TestRunRamDiskWaitEndedGranted) Reset() {
+	*x = TestRunRamDiskWaitEndedGranted{}
+	mi := &file_testrun_v1_run_event_proto_msgTypes[32]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *TestRunRamDiskWaitEndedGranted) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*TestRunRamDiskWaitEndedGranted) ProtoMessage() {}
+
+func (x *TestRunRamDiskWaitEndedGranted) ProtoReflect() protoreflect.Message {
+	mi := &file_testrun_v1_run_event_proto_msgTypes[32]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use TestRunRamDiskWaitEndedGranted.ProtoReflect.Descriptor instead.
+func (*TestRunRamDiskWaitEndedGranted) Descriptor() ([]byte, []int) {
+	return file_testrun_v1_run_event_proto_rawDescGZIP(), []int{32}
+}
+
+// The run runs on the host's own disk, which is slower and wears it.
+type TestRunRamDiskWaitEndedFailed struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// REQUIRED. What went wrong with the wait, for a person.
+	Detail        string `protobuf:"bytes,1,opt,name=detail,proto3" json:"detail,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *TestRunRamDiskWaitEndedFailed) Reset() {
+	*x = TestRunRamDiskWaitEndedFailed{}
+	mi := &file_testrun_v1_run_event_proto_msgTypes[33]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *TestRunRamDiskWaitEndedFailed) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*TestRunRamDiskWaitEndedFailed) ProtoMessage() {}
+
+func (x *TestRunRamDiskWaitEndedFailed) ProtoReflect() protoreflect.Message {
+	mi := &file_testrun_v1_run_event_proto_msgTypes[33]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use TestRunRamDiskWaitEndedFailed.ProtoReflect.Descriptor instead.
+func (*TestRunRamDiskWaitEndedFailed) Descriptor() ([]byte, []int) {
+	return file_testrun_v1_run_event_proto_rawDescGZIP(), []int{33}
+}
+
+func (x *TestRunRamDiskWaitEndedFailed) GetDetail() string {
+	if x != nil {
+		return x.Detail
+	}
+	return ""
+}
+
 var File_testrun_v1_run_event_proto protoreflect.FileDescriptor
 
 const file_testrun_v1_run_event_proto_rawDesc = "" +
 	"\n" +
 	"\x1atestrun/v1/run_event.proto\x12\n" +
-	"testrun.v1\x1a\x1atestrun/v1/selection.proto\"\xfd\x03\n" +
+	"testrun.v1\x1a\x1atestrun/v1/selection.proto\"\xac\x05\n" +
 	"\fTestRunEvent\x126\n" +
 	"\aplanned\x18\x01 \x01(\v2\x1a.testrun.v1.TestRunPlannedH\x00R\aplanned\x12=\n" +
 	"\n" +
@@ -1621,7 +2350,10 @@ const file_testrun_v1_run_event_proto_rawDesc = "" +
 	"\x0fwaiting_for_cpu\x18\x05 \x01(\v2 .testrun.v1.TestRunWaitingForCpuH\x00R\rwaitingForCpu\x12G\n" +
 	"\x0ecpu_wait_ended\x18\x06 \x01(\v2\x1f.testrun.v1.TestRunCpuWaitEndedH\x00R\fcpuWaitEnded\x126\n" +
 	"\aaborted\x18\a \x01(\v2\x1a.testrun.v1.TestRunAbortedH\x00R\aaborted\x126\n" +
-	"\adropped\x18\b \x01(\v2\x1a.testrun.v1.TestRunDroppedH\x00R\adroppedB\a\n" +
+	"\adropped\x18\b \x01(\v2\x1a.testrun.v1.TestRunDroppedH\x00R\adropped\x12W\n" +
+	"\x14waiting_for_ram_disk\x18\t \x01(\v2$.testrun.v1.TestRunWaitingForRamDiskH\x00R\x11waitingForRamDisk\x12T\n" +
+	"\x13ram_disk_wait_ended\x18\n" +
+	" \x01(\v2#.testrun.v1.TestRunRamDiskWaitEndedH\x00R\x10ramDiskWaitEndedB\a\n" +
 	"\x05event\"F\n" +
 	"\x0eTestRunDropped\x124\n" +
 	"\x05cases\x18\x01 \x03(\v2\x1e.testrun.v1.TestRunDroppedCaseR\x05cases\"e\n" +
@@ -1697,7 +2429,43 @@ const file_testrun_v1_run_event_proto_rawDesc = "" +
 	"capPercent\"K\n" +
 	"\x13TestRunCpuWaitEnded\x12\x17\n" +
 	"\aunit_id\x18\x01 \x01(\tR\x06unitId\x12\x1b\n" +
-	"\twaited_ms\x18\x02 \x01(\x03R\bwaitedMsB#Z!zettel/proto/testrun/v1;testrunv1b\x06proto3"
+	"\twaited_ms\x18\x02 \x01(\x03R\bwaitedMs\"\x8d\x03\n" +
+	"\x18TestRunWaitingForRamDisk\x12M\n" +
+	"\toutranked\x18\x01 \x01(\v2-.testrun.v1.TestRunWaitingForRamDiskOutrankedH\x00R\toutranked\x12E\n" +
+	"\ain_line\x18\x02 \x01(\v2*.testrun.v1.TestRunWaitingForRamDiskInLineH\x00R\x06inLine\x12E\n" +
+	"\ano_room\x18\x03 \x01(\v2*.testrun.v1.TestRunWaitingForRamDiskNoRoomH\x00R\x06noRoom\x12N\n" +
+	"\n" +
+	"low_memory\x18\x04 \x01(\v2-.testrun.v1.TestRunWaitingForRamDiskLowMemoryH\x00R\tlowMemory\x12:\n" +
+	"\aholders\x18\x05 \x03(\v2 .testrun.v1.TestRunRamDiskHolderR\aholdersB\b\n" +
+	"\x06reason\"#\n" +
+	"!TestRunWaitingForRamDiskOutranked\"?\n" +
+	"\x1eTestRunWaitingForRamDiskInLine\x12\x1d\n" +
+	"\n" +
+	"runs_ahead\x18\x01 \x01(\rR\trunsAhead\"`\n" +
+	"\x1eTestRunWaitingForRamDiskNoRoom\x12\x1d\n" +
+	"\n" +
+	"needed_mib\x18\x01 \x01(\x04R\tneededMib\x12\x1f\n" +
+	"\vceiling_mib\x18\x02 \x01(\x04R\n" +
+	"ceilingMib\"e\n" +
+	"!TestRunWaitingForRamDiskLowMemory\x12#\n" +
+	"\ravailable_mib\x18\x01 \x01(\x04R\favailableMib\x12\x1b\n" +
+	"\tfloor_mib\x18\x02 \x01(\x04R\bfloorMib\"\xab\x01\n" +
+	"\x14TestRunRamDiskHolder\x12I\n" +
+	"\tworkspace\x18\x01 \x01(\v2).testrun.v1.TestRunRamDiskHolderWorkspaceH\x00R\tworkspace\x12A\n" +
+	"\aby_hand\x18\x02 \x01(\v2&.testrun.v1.TestRunRamDiskHolderByHandH\x00R\x06byHandB\x05\n" +
+	"\x03run\"3\n" +
+	"\x1dTestRunRamDiskHolderWorkspace\x12\x12\n" +
+	"\x04name\x18\x01 \x01(\tR\x04name\".\n" +
+	"\x1aTestRunRamDiskHolderByHand\x12\x10\n" +
+	"\x03pid\x18\x01 \x01(\rR\x03pid\"\xce\x01\n" +
+	"\x17TestRunRamDiskWaitEnded\x12\x1b\n" +
+	"\twaited_ms\x18\x01 \x01(\x03R\bwaitedMs\x12F\n" +
+	"\agranted\x18\x02 \x01(\v2*.testrun.v1.TestRunRamDiskWaitEndedGrantedH\x00R\agranted\x12C\n" +
+	"\x06failed\x18\x03 \x01(\v2).testrun.v1.TestRunRamDiskWaitEndedFailedH\x00R\x06failedB\t\n" +
+	"\aoutcome\" \n" +
+	"\x1eTestRunRamDiskWaitEndedGranted\"7\n" +
+	"\x1dTestRunRamDiskWaitEndedFailed\x12\x16\n" +
+	"\x06detail\x18\x01 \x01(\tR\x06detailB#Z!zettel/proto/testrun/v1;testrunv1b\x06proto3"
 
 var (
 	file_testrun_v1_run_event_proto_rawDescOnce sync.Once
@@ -1711,32 +2479,43 @@ func file_testrun_v1_run_event_proto_rawDescGZIP() []byte {
 	return file_testrun_v1_run_event_proto_rawDescData
 }
 
-var file_testrun_v1_run_event_proto_msgTypes = make([]protoimpl.MessageInfo, 23)
+var file_testrun_v1_run_event_proto_msgTypes = make([]protoimpl.MessageInfo, 34)
 var file_testrun_v1_run_event_proto_goTypes = []any{
-	(*TestRunEvent)(nil),              // 0: testrun.v1.TestRunEvent
-	(*TestRunDropped)(nil),            // 1: testrun.v1.TestRunDropped
-	(*TestRunDroppedCase)(nil),        // 2: testrun.v1.TestRunDroppedCase
-	(*TestRunPlanned)(nil),            // 3: testrun.v1.TestRunPlanned
-	(*TestRunPlannedUnit)(nil),        // 4: testrun.v1.TestRunPlannedUnit
-	(*TestRunLog)(nil),                // 5: testrun.v1.TestRunLog
-	(*TestRunUnitEnded)(nil),          // 6: testrun.v1.TestRunUnitEnded
-	(*TestRunUnitPassed)(nil),         // 7: testrun.v1.TestRunUnitPassed
-	(*TestRunUnitFailed)(nil),         // 8: testrun.v1.TestRunUnitFailed
-	(*TestRunUnitCancelled)(nil),      // 9: testrun.v1.TestRunUnitCancelled
-	(*TestRunTestResult)(nil),         // 10: testrun.v1.TestRunTestResult
-	(*TestRunTestPassed)(nil),         // 11: testrun.v1.TestRunTestPassed
-	(*TestRunTestFailed)(nil),         // 12: testrun.v1.TestRunTestFailed
-	(*TestRunTestSkipped)(nil),        // 13: testrun.v1.TestRunTestSkipped
-	(*TestRunEnded)(nil),              // 14: testrun.v1.TestRunEnded
-	(*TestRunEndedPlanned)(nil),       // 15: testrun.v1.TestRunEndedPlanned
-	(*TestRunEndedPassed)(nil),        // 16: testrun.v1.TestRunEndedPassed
-	(*TestRunEndedFailed)(nil),        // 17: testrun.v1.TestRunEndedFailed
-	(*TestRunAborted)(nil),            // 18: testrun.v1.TestRunAborted
-	(*TestRunRefused)(nil),            // 19: testrun.v1.TestRunRefused
-	(*TestRunRefusedNothingLeft)(nil), // 20: testrun.v1.TestRunRefusedNothingLeft
-	(*TestRunWaitingForCpu)(nil),      // 21: testrun.v1.TestRunWaitingForCpu
-	(*TestRunCpuWaitEnded)(nil),       // 22: testrun.v1.TestRunCpuWaitEnded
-	(*TestSelection)(nil),             // 23: testrun.v1.TestSelection
+	(*TestRunEvent)(nil),                      // 0: testrun.v1.TestRunEvent
+	(*TestRunDropped)(nil),                    // 1: testrun.v1.TestRunDropped
+	(*TestRunDroppedCase)(nil),                // 2: testrun.v1.TestRunDroppedCase
+	(*TestRunPlanned)(nil),                    // 3: testrun.v1.TestRunPlanned
+	(*TestRunPlannedUnit)(nil),                // 4: testrun.v1.TestRunPlannedUnit
+	(*TestRunLog)(nil),                        // 5: testrun.v1.TestRunLog
+	(*TestRunUnitEnded)(nil),                  // 6: testrun.v1.TestRunUnitEnded
+	(*TestRunUnitPassed)(nil),                 // 7: testrun.v1.TestRunUnitPassed
+	(*TestRunUnitFailed)(nil),                 // 8: testrun.v1.TestRunUnitFailed
+	(*TestRunUnitCancelled)(nil),              // 9: testrun.v1.TestRunUnitCancelled
+	(*TestRunTestResult)(nil),                 // 10: testrun.v1.TestRunTestResult
+	(*TestRunTestPassed)(nil),                 // 11: testrun.v1.TestRunTestPassed
+	(*TestRunTestFailed)(nil),                 // 12: testrun.v1.TestRunTestFailed
+	(*TestRunTestSkipped)(nil),                // 13: testrun.v1.TestRunTestSkipped
+	(*TestRunEnded)(nil),                      // 14: testrun.v1.TestRunEnded
+	(*TestRunEndedPlanned)(nil),               // 15: testrun.v1.TestRunEndedPlanned
+	(*TestRunEndedPassed)(nil),                // 16: testrun.v1.TestRunEndedPassed
+	(*TestRunEndedFailed)(nil),                // 17: testrun.v1.TestRunEndedFailed
+	(*TestRunAborted)(nil),                    // 18: testrun.v1.TestRunAborted
+	(*TestRunRefused)(nil),                    // 19: testrun.v1.TestRunRefused
+	(*TestRunRefusedNothingLeft)(nil),         // 20: testrun.v1.TestRunRefusedNothingLeft
+	(*TestRunWaitingForCpu)(nil),              // 21: testrun.v1.TestRunWaitingForCpu
+	(*TestRunCpuWaitEnded)(nil),               // 22: testrun.v1.TestRunCpuWaitEnded
+	(*TestRunWaitingForRamDisk)(nil),          // 23: testrun.v1.TestRunWaitingForRamDisk
+	(*TestRunWaitingForRamDiskOutranked)(nil), // 24: testrun.v1.TestRunWaitingForRamDiskOutranked
+	(*TestRunWaitingForRamDiskInLine)(nil),    // 25: testrun.v1.TestRunWaitingForRamDiskInLine
+	(*TestRunWaitingForRamDiskNoRoom)(nil),    // 26: testrun.v1.TestRunWaitingForRamDiskNoRoom
+	(*TestRunWaitingForRamDiskLowMemory)(nil), // 27: testrun.v1.TestRunWaitingForRamDiskLowMemory
+	(*TestRunRamDiskHolder)(nil),              // 28: testrun.v1.TestRunRamDiskHolder
+	(*TestRunRamDiskHolderWorkspace)(nil),     // 29: testrun.v1.TestRunRamDiskHolderWorkspace
+	(*TestRunRamDiskHolderByHand)(nil),        // 30: testrun.v1.TestRunRamDiskHolderByHand
+	(*TestRunRamDiskWaitEnded)(nil),           // 31: testrun.v1.TestRunRamDiskWaitEnded
+	(*TestRunRamDiskWaitEndedGranted)(nil),    // 32: testrun.v1.TestRunRamDiskWaitEndedGranted
+	(*TestRunRamDiskWaitEndedFailed)(nil),     // 33: testrun.v1.TestRunRamDiskWaitEndedFailed
+	(*TestSelection)(nil),                     // 34: testrun.v1.TestSelection
 }
 var file_testrun_v1_run_event_proto_depIdxs = []int32{
 	3,  // 0: testrun.v1.TestRunEvent.planned:type_name -> testrun.v1.TestRunPlanned
@@ -1747,26 +2526,37 @@ var file_testrun_v1_run_event_proto_depIdxs = []int32{
 	22, // 5: testrun.v1.TestRunEvent.cpu_wait_ended:type_name -> testrun.v1.TestRunCpuWaitEnded
 	18, // 6: testrun.v1.TestRunEvent.aborted:type_name -> testrun.v1.TestRunAborted
 	1,  // 7: testrun.v1.TestRunEvent.dropped:type_name -> testrun.v1.TestRunDropped
-	2,  // 8: testrun.v1.TestRunDropped.cases:type_name -> testrun.v1.TestRunDroppedCase
-	23, // 9: testrun.v1.TestRunDroppedCase.selection:type_name -> testrun.v1.TestSelection
-	4,  // 10: testrun.v1.TestRunPlanned.units:type_name -> testrun.v1.TestRunPlannedUnit
-	5,  // 11: testrun.v1.TestRunPlanned.log:type_name -> testrun.v1.TestRunLog
-	7,  // 12: testrun.v1.TestRunUnitEnded.passed:type_name -> testrun.v1.TestRunUnitPassed
-	8,  // 13: testrun.v1.TestRunUnitEnded.failed:type_name -> testrun.v1.TestRunUnitFailed
-	9,  // 14: testrun.v1.TestRunUnitEnded.cancelled:type_name -> testrun.v1.TestRunUnitCancelled
-	10, // 15: testrun.v1.TestRunUnitEnded.tests:type_name -> testrun.v1.TestRunTestResult
-	11, // 16: testrun.v1.TestRunTestResult.passed:type_name -> testrun.v1.TestRunTestPassed
-	12, // 17: testrun.v1.TestRunTestResult.failed:type_name -> testrun.v1.TestRunTestFailed
-	13, // 18: testrun.v1.TestRunTestResult.skipped:type_name -> testrun.v1.TestRunTestSkipped
-	16, // 19: testrun.v1.TestRunEnded.passed:type_name -> testrun.v1.TestRunEndedPassed
-	17, // 20: testrun.v1.TestRunEnded.failed:type_name -> testrun.v1.TestRunEndedFailed
-	15, // 21: testrun.v1.TestRunEnded.planned:type_name -> testrun.v1.TestRunEndedPlanned
-	20, // 22: testrun.v1.TestRunRefused.nothing_left:type_name -> testrun.v1.TestRunRefusedNothingLeft
-	23, // [23:23] is the sub-list for method output_type
-	23, // [23:23] is the sub-list for method input_type
-	23, // [23:23] is the sub-list for extension type_name
-	23, // [23:23] is the sub-list for extension extendee
-	0,  // [0:23] is the sub-list for field type_name
+	23, // 8: testrun.v1.TestRunEvent.waiting_for_ram_disk:type_name -> testrun.v1.TestRunWaitingForRamDisk
+	31, // 9: testrun.v1.TestRunEvent.ram_disk_wait_ended:type_name -> testrun.v1.TestRunRamDiskWaitEnded
+	2,  // 10: testrun.v1.TestRunDropped.cases:type_name -> testrun.v1.TestRunDroppedCase
+	34, // 11: testrun.v1.TestRunDroppedCase.selection:type_name -> testrun.v1.TestSelection
+	4,  // 12: testrun.v1.TestRunPlanned.units:type_name -> testrun.v1.TestRunPlannedUnit
+	5,  // 13: testrun.v1.TestRunPlanned.log:type_name -> testrun.v1.TestRunLog
+	7,  // 14: testrun.v1.TestRunUnitEnded.passed:type_name -> testrun.v1.TestRunUnitPassed
+	8,  // 15: testrun.v1.TestRunUnitEnded.failed:type_name -> testrun.v1.TestRunUnitFailed
+	9,  // 16: testrun.v1.TestRunUnitEnded.cancelled:type_name -> testrun.v1.TestRunUnitCancelled
+	10, // 17: testrun.v1.TestRunUnitEnded.tests:type_name -> testrun.v1.TestRunTestResult
+	11, // 18: testrun.v1.TestRunTestResult.passed:type_name -> testrun.v1.TestRunTestPassed
+	12, // 19: testrun.v1.TestRunTestResult.failed:type_name -> testrun.v1.TestRunTestFailed
+	13, // 20: testrun.v1.TestRunTestResult.skipped:type_name -> testrun.v1.TestRunTestSkipped
+	16, // 21: testrun.v1.TestRunEnded.passed:type_name -> testrun.v1.TestRunEndedPassed
+	17, // 22: testrun.v1.TestRunEnded.failed:type_name -> testrun.v1.TestRunEndedFailed
+	15, // 23: testrun.v1.TestRunEnded.planned:type_name -> testrun.v1.TestRunEndedPlanned
+	20, // 24: testrun.v1.TestRunRefused.nothing_left:type_name -> testrun.v1.TestRunRefusedNothingLeft
+	24, // 25: testrun.v1.TestRunWaitingForRamDisk.outranked:type_name -> testrun.v1.TestRunWaitingForRamDiskOutranked
+	25, // 26: testrun.v1.TestRunWaitingForRamDisk.in_line:type_name -> testrun.v1.TestRunWaitingForRamDiskInLine
+	26, // 27: testrun.v1.TestRunWaitingForRamDisk.no_room:type_name -> testrun.v1.TestRunWaitingForRamDiskNoRoom
+	27, // 28: testrun.v1.TestRunWaitingForRamDisk.low_memory:type_name -> testrun.v1.TestRunWaitingForRamDiskLowMemory
+	28, // 29: testrun.v1.TestRunWaitingForRamDisk.holders:type_name -> testrun.v1.TestRunRamDiskHolder
+	29, // 30: testrun.v1.TestRunRamDiskHolder.workspace:type_name -> testrun.v1.TestRunRamDiskHolderWorkspace
+	30, // 31: testrun.v1.TestRunRamDiskHolder.by_hand:type_name -> testrun.v1.TestRunRamDiskHolderByHand
+	32, // 32: testrun.v1.TestRunRamDiskWaitEnded.granted:type_name -> testrun.v1.TestRunRamDiskWaitEndedGranted
+	33, // 33: testrun.v1.TestRunRamDiskWaitEnded.failed:type_name -> testrun.v1.TestRunRamDiskWaitEndedFailed
+	34, // [34:34] is the sub-list for method output_type
+	34, // [34:34] is the sub-list for method input_type
+	34, // [34:34] is the sub-list for extension type_name
+	34, // [34:34] is the sub-list for extension extendee
+	0,  // [0:34] is the sub-list for field type_name
 }
 
 func init() { file_testrun_v1_run_event_proto_init() }
@@ -1784,6 +2574,8 @@ func file_testrun_v1_run_event_proto_init() {
 		(*TestRunEvent_CpuWaitEnded)(nil),
 		(*TestRunEvent_Aborted)(nil),
 		(*TestRunEvent_Dropped)(nil),
+		(*TestRunEvent_WaitingForRamDisk)(nil),
+		(*TestRunEvent_RamDiskWaitEnded)(nil),
 	}
 	file_testrun_v1_run_event_proto_msgTypes[6].OneofWrappers = []any{
 		(*TestRunUnitEnded_Passed)(nil),
@@ -1800,13 +2592,27 @@ func file_testrun_v1_run_event_proto_init() {
 		(*TestRunEnded_Failed)(nil),
 		(*TestRunEnded_Planned)(nil),
 	}
+	file_testrun_v1_run_event_proto_msgTypes[23].OneofWrappers = []any{
+		(*TestRunWaitingForRamDisk_Outranked)(nil),
+		(*TestRunWaitingForRamDisk_InLine)(nil),
+		(*TestRunWaitingForRamDisk_NoRoom)(nil),
+		(*TestRunWaitingForRamDisk_LowMemory)(nil),
+	}
+	file_testrun_v1_run_event_proto_msgTypes[28].OneofWrappers = []any{
+		(*TestRunRamDiskHolder_Workspace)(nil),
+		(*TestRunRamDiskHolder_ByHand)(nil),
+	}
+	file_testrun_v1_run_event_proto_msgTypes[31].OneofWrappers = []any{
+		(*TestRunRamDiskWaitEnded_Granted)(nil),
+		(*TestRunRamDiskWaitEnded_Failed)(nil),
+	}
 	type x struct{}
 	out := protoimpl.TypeBuilder{
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_testrun_v1_run_event_proto_rawDesc), len(file_testrun_v1_run_event_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   23,
+			NumMessages:   34,
 			NumExtensions: 0,
 			NumServices:   0,
 		},

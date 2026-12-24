@@ -239,7 +239,19 @@ func runnerCmd(argv []string) int {
 		// The run refuses the request itself once it reads it (cli.Run).
 		log.Infof("the run's RAM disk takes its full size, because the size its selection needs could not be told: %v", err)
 	}
-	parent, prefix, release := runParent(ctx, cancel, log, module, runner, rank, size)
+	// THE EVENTS OPEN BEFORE THE RAM DISK IS TAKEN, so a run that waits for one
+	// says so: it plans nothing until then.
+	var emitter *events.Emitter
+	if args.EventsFD > 0 {
+		stream, err := eventsStream(args.EventsFD)
+		if err != nil {
+			log.Errorf("%v", err)
+			return runner.Finish(1, gone, func() error { return nil })
+		}
+		defer stream.Close()
+		emitter = events.New(stream, log)
+	}
+	parent, prefix, release := runParent(ctx, cancel, log, module, runner, &cli.DiskWait{Events: emitter, Now: time.Now}, rank, size)
 	if ctx.Err() != nil {
 		// CUT BEFORE IT RAN: nothing is planned or run for a caller that is
 		// gone; Finish reaps, releases and says the run was cut.
@@ -250,7 +262,7 @@ func runnerCmd(argv []string) int {
 		log.Errorf("%v", err)
 		return runner.Finish(1, gone, release)
 	}
-	code := runRooted(ctx, log, args, self, histPath, parent, prefix, runner, rank)
+	code := runRooted(ctx, log, args, self, histPath, parent, prefix, runner, emitter, rank)
 	return runner.Finish(code, gone, release)
 }
 
@@ -276,7 +288,7 @@ func wardenCmd(argv []string) int {
 
 // runRooted runs in a fresh temp root under parent and removes it after,
 // once every process of the run is reaped.
-func runRooted(ctx context.Context, log *run.Log, args cli.Args, self, histPath, parent string, prefix []string, runner *life.Runner, rank int) int {
+func runRooted(ctx context.Context, log *run.Log, args cli.Args, self, histPath, parent string, prefix []string, runner *life.Runner, emitter *events.Emitter, rank int) int {
 	// THE RUN LIVES IN ITS OWN TEMP ROOT, and so does each unit under it
 	// (run.OSExec). TMPDIR moves to the root, so even planning's
 	// `go list`/`vitest list` write nothing in the user's temp directory.
@@ -289,7 +301,7 @@ func runRooted(ctx context.Context, log *run.Log, args cli.Args, self, histPath,
 		log.Errorf("%v", err)
 		return 1
 	}
-	code := runIn(ctx, log, args, self, histPath, root, prefix, rank)
+	code := runIn(ctx, log, args, self, histPath, root, prefix, emitter, rank)
 	// NOTHING OF THE RUN OUTLIVES IT: a unit's leftover (a test daemon, its
 	// shim) dies here, and a root is never removed from under one.
 	if err := runner.ReapSession(); err != nil {
@@ -309,8 +321,9 @@ func runRooted(ctx context.Context, log *run.Log, args cli.Args, self, histPath,
 // roots make them in instead of /tmp. A leaked RAM disk or a disk manager that
 // does not answer puts the run on the disk and opens the one workspace that
 // investigates it. A RAM disk that dies under the run cuts it (cancel). The
-// disk is of chosenMiB unless the environment sets its size.
-func runParent(ctx context.Context, cancel func(), log *run.Log, module string, runner *life.Runner, rank, chosenMiB int) (string, []string, func() error) {
+// disk is of chosenMiB unless the environment sets its size. The wait for its
+// seat is told to wait, and so is what it ended in.
+func runParent(ctx context.Context, cancel func(), log *run.Log, module string, runner *life.Runner, wait *cli.DiskWait, rank, chosenMiB int) (string, []string, func() error) {
 	disk := func() error { return nil }
 	if runtime.GOOS != "darwin" {
 		return run.DefaultTmpParent, nil, disk
@@ -318,6 +331,7 @@ func runParent(ctx context.Context, cancel func(), log *run.Log, module string, 
 	m := ramdisk.Default(log)
 	m.Own = runner.Members()
 	m.Cut = ctx.Done()
+	m.Waiting = wait.Waiting
 	m.Rank, m.Workspace = rank, os.Getenv(seatwait.EnvWorkspace)
 	m.Run = ramdisk.Timed(m.Run, func(call string, took time.Duration, err error) {
 		if err != nil {
@@ -343,10 +357,12 @@ func runParent(ctx context.Context, cancel func(), log *run.Log, module string, 
 	}
 	if trouble != nil {
 		log.Errorf("RAM DISK REFUSED, this run's root falls back to the disk at %s: %s", run.DefaultTmpParent, trouble)
+		wait.Ended(errors.New(trouble.String()))
 		investigate(log, m, module, trouble)
 		return run.DefaultTmpParent, nil, disk
 	}
 	if err != nil {
+		wait.Ended(err)
 		log.Errorf("RAM DISK UNAVAILABLE, this run's root falls back to the disk at %s: %v", run.DefaultTmpParent, err)
 		return run.DefaultTmpParent, nil, disk
 	}
@@ -356,9 +372,11 @@ func runParent(ctx context.Context, cancel func(), log *run.Log, module string, 
 		if relErr := v.Release(); relErr != nil {
 			err = errors.Join(err, fmt.Errorf("release the RAM disk: %w", relErr))
 		}
+		wait.Ended(err)
 		log.Errorf("RAM DISK UNAVAILABLE, this run's root falls back to the disk at %s: %v", run.DefaultTmpParent, err)
 		return run.DefaultTmpParent, nil, disk
 	}
+	wait.Ended(nil)
 	if err := os.Setenv(ramdisk.EnvShortBase, v.Mount); err != nil {
 		log.Errorf("export %s: %v", ramdisk.EnvShortBase, err)
 	}
@@ -408,7 +426,7 @@ func investigate(log *run.Log, m ramdisk.Manager, module string, trouble *ramdis
 	}
 }
 
-func runIn(ctx context.Context, log *run.Log, args cli.Args, self, histPath, root string, prefix []string, rank int) (code int) {
+func runIn(ctx context.Context, log *run.Log, args cli.Args, self, histPath, root string, prefix []string, emitter *events.Emitter, rank int) (code int) {
 	// THE PUSH'S TARGET LEAVES THE ENVIRONMENT before any unit starts, so a
 	// test that runs testrun again never pushes into the owner's store.
 	metricsTarget, err := testtimes.TakeTarget()
@@ -484,16 +502,6 @@ func runIn(ctx context.Context, log *run.Log, args cli.Args, self, histPath, roo
 	}
 	ctx, stop := signal.NotifyContext(ctx, syscall.SIGINT, syscall.SIGTERM)
 	defer stop()
-	var emitter *events.Emitter
-	if args.EventsFD > 0 {
-		stream, err := eventsStream(args.EventsFD)
-		if err != nil {
-			log.Errorf("%v", err)
-			return 1
-		}
-		defer stream.Close()
-		emitter = events.New(stream, log)
-	}
 	if emitter != nil {
 		host.WaitingForCPU = func(id string, state cores.CPUState) {
 			emitter.WaitingForCPU(id, state.BusyPercent, state.CapPercent)

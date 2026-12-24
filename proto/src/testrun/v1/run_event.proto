@@ -3,11 +3,15 @@
 // ended. The runner (testrun) writes these as it runs a selection, and the
 // daemon relays them verbatim to whoever asked (zettel.v1 RunTests).
 //
-// THE ORDER IS FIXED. A run that can plan states `planned` first, then one
-// `unit_ended` per planned unit, then `ended` last. A selection the runner
-// cannot resolve states `refused` alone, and a run the runner resolved but
-// could not plan (an input it could not read, a plan it could not build)
-// states `aborted` alone. A rerun (TestRunRequest.drop_missing) that dropped
+// THE ORDER IS FIXED. A run that has to wait for a RAM disk states
+// `waiting_for_ram_disk` when the wait begins and each time what it waits for
+// changes, then `ram_disk_wait_ended` once, all before anything else: it reads
+// no selection and plans nothing until the wait is over. A run stopped while it
+// waits states nothing more. From there, a run that can plan states `planned`
+// first, then one `unit_ended` per planned unit, then `ended` last. A selection
+// the runner cannot resolve states `refused` alone, and a run the runner
+// resolved but could not plan (an input it could not read, a plan it could not
+// build) states `aborted` alone. A rerun (TestRunRequest.drop_missing) that dropped
 // a case states `dropped` once, before its `planned` (or before the
 // `refused` of a rerun that dropped every case). Between `planned` and `ended`, a unit
 // the host's CPU holds back states `waiting_for_cpu` when its wait begins and
@@ -26,23 +30,30 @@ message TestRunEvent {
   // Exactly one arm is set, and the arms arrive in the order the file header
   // states.
   oneof event {
-    // The units the run will run: always the first event of a run that plans.
+    // The units the run will run: the first event of a run that plans, but for
+    // its wait for a RAM disk and the cases a rerun dropped.
     TestRunPlanned planned = 1;
     // One unit has ended.
     TestRunUnitEnded unit_ended = 2;
     // The run has ended: always the last event of a run that planned.
     TestRunEnded ended = 3;
-    // The selection could not be run at all: the run's only event.
+    // The selection could not be run at all: the run's last event.
     TestRunRefused refused = 4;
     // A unit waits to start because the host is too busy for tests to add to.
     TestRunWaitingForCpu waiting_for_cpu = 5;
     // A unit that waited for the host's CPU has its cores and starts.
     TestRunCpuWaitEnded cpu_wait_ended = 6;
     // The run stopped before it planned, on the runner's own failure: the
-    // run's only event. A runner never exits before planning without it.
+    // run's last event. A runner never exits before planning without it.
     TestRunAborted aborted = 7;
     // The cases a rerun dropped because the tree no longer holds them.
     TestRunDropped dropped = 8;
+    // The run waits for a RAM disk to run on, because the host's runs share a
+    // bounded amount of memory for them. A reader shows it as the reason
+    // nothing else has arrived yet.
+    TestRunWaitingForRamDisk waiting_for_ram_disk = 9;
+    // The wait for a RAM disk is over, and the run goes on to its selection.
+    TestRunRamDiskWaitEnded ram_disk_wait_ended = 10;
   }
 }
 
@@ -279,4 +290,98 @@ message TestRunCpuWaitEnded {
   string unit_id = 1;
   // How long it waited.
   int64 waited_ms = 2;
+}
+
+// The run waits for a RAM disk, as things stood when this was stated. A later
+// one replaces it whole.
+message TestRunWaitingForRamDisk {
+  // REQUIRED. The one thing the run waits for now: the first of these, in the
+  // order the runner checks them, that holds it back.
+  oneof reason {
+    // A run that ranks above this one waits too, and is served first.
+    TestRunWaitingForRamDiskOutranked outranked = 1;
+    // Runs of the same rank that came earlier are served first.
+    TestRunWaitingForRamDiskInLine in_line = 2;
+    // The run is next, and the disks in use leave no room for its own.
+    TestRunWaitingForRamDiskNoRoom no_room = 3;
+    // The run is next and its disk has room, but the host is short of memory.
+    TestRunWaitingForRamDiskLowMemory low_memory = 4;
+  }
+  // The runs that hold a RAM disk now, in no meaningful order. Empty when none
+  // does.
+  repeated TestRunRamDiskHolder holders = 5;
+}
+
+// A run that ranks above this one waits for a RAM disk: a merge's gate ranks
+// first, then the merge queue lead's runs, then every other run.
+message TestRunWaitingForRamDiskOutranked {}
+
+// Runs of this one's rank came earlier and have not been given a disk yet.
+message TestRunWaitingForRamDiskInLine {
+  // REQUIRED. How many of them there are, at least 1.
+  uint32 runs_ahead = 1;
+}
+
+// Every RAM disk together may take a fixed share of the host's memory, and the
+// disks in use leave less of it than this run's disk needs.
+message TestRunWaitingForRamDiskNoRoom {
+  // REQUIRED. The size of the disk the run needs, in MiB.
+  uint64 needed_mib = 1;
+  // REQUIRED. What every RAM disk together may take, in MiB.
+  uint64 ceiling_mib = 2;
+}
+
+// The run's disk would leave the host less memory than must stay available
+// once every disk in use has filled.
+message TestRunWaitingForRamDiskLowMemory {
+  // REQUIRED. The host's available memory at the reading, in MiB.
+  uint64 available_mib = 1;
+  // REQUIRED. What must stay available, in MiB.
+  uint64 floor_mib = 2;
+}
+
+// One run that holds a RAM disk.
+message TestRunRamDiskHolder {
+  // REQUIRED. Who started the run.
+  oneof run {
+    // A workspace's run: its own tests, or its merge's gate.
+    TestRunRamDiskHolderWorkspace workspace = 1;
+    // A run no workspace started.
+    TestRunRamDiskHolderByHand by_hand = 2;
+  }
+}
+
+// The workspace whose run holds a RAM disk.
+message TestRunRamDiskHolderWorkspace {
+  // REQUIRED. The workspace's name when its run started, for a person: a
+  // rename since is not followed.
+  string name = 1;
+}
+
+// A run started outside Zettel, which has no workspace to be named by.
+message TestRunRamDiskHolderByHand {
+  // REQUIRED. The runner's process id on this host.
+  uint32 pid = 1;
+}
+
+// A run's wait for a RAM disk is over. A run that never waited states none.
+message TestRunRamDiskWaitEnded {
+  // REQUIRED. How long the run waited, from the first waiting_for_ram_disk.
+  int64 waited_ms = 1;
+  // REQUIRED. What the wait ended in; the run goes on either way.
+  oneof outcome {
+    // The run has its RAM disk.
+    TestRunRamDiskWaitEndedGranted granted = 2;
+    // The wait failed, so the run goes on without a RAM disk.
+    TestRunRamDiskWaitEndedFailed failed = 3;
+  }
+}
+
+// The run runs on a RAM disk.
+message TestRunRamDiskWaitEndedGranted {}
+
+// The run runs on the host's own disk, which is slower and wears it.
+message TestRunRamDiskWaitEndedFailed {
+  // REQUIRED. What went wrong with the wait, for a person.
+  string detail = 1;
 }

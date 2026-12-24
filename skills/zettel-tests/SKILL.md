@@ -105,8 +105,11 @@ Example, run from the repository root:
 ~/.claude/skills/zettel-workspaces/zettel test run -go daemon/internal/merge=TestQueue/front -ert lisp/test-status.el=zettel-status-test-x
 ```
 
-Output: one line of protojson per event as it arrives: `planned` (the units
-and the run's log path), `unit_ended` per unit (verdict, wall time, per-test
+Output: one line of protojson per event as it arrives. A run that has to wait
+for a RAM disk first prints `waitingForRamDisk`, with what it waits for and
+which runs hold the disks, each time that changes, then `ramDiskWaitEnded`:
+such a run is not hung, and stopping it only sends it to the back of the line.
+Then come `planned` (the units and the run's log path), `unit_ended` per unit (verdict, wall time, per-test
 results, and a failed unit's output tail), then `ended` (passed or failed
 counts; a run that failed with every unit passing, such as a full run's
 placement check, names why in `runFailures`, also said on stderr) or `refused` (a selection naming something the roster does not hold,

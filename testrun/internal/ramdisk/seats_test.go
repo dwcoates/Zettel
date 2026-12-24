@@ -382,6 +382,8 @@ func TestAWaitInLineIsStatedAsTheCeilings(t *testing.T) {
 	log := newLineLog()
 	m.Log, m.Rank = log, 19
 	m.Memory = func() (Memory, error) { return Memory{TotalBytes: 48 * gib, AvailableBytes: 40 * gib}, nil }
+	var told []SeatWait
+	m.Waiting = func(w SeatWait) { told = append(told, w) }
 	first, err := m.seat(16)
 	if err != nil {
 		t.Fatal(err)
@@ -407,6 +409,9 @@ func TestAWaitInLineIsStatedAsTheCeilings(t *testing.T) {
 	if read, ok, err := seatwait.Parse(wait); err != nil || !ok || read.Reason != seatwait.Ceiling {
 		t.Fatalf("the wait line %q reads as %+v, %v, %v; want a ceiling wait", wait, read, ok, err)
 	}
+	if len(told) != 1 || told[0].Why != seats.InLine || told[0].Ahead != 1 || told[0].NeededMiB != 16 || len(told[0].Holders) != 1 || told[0].CeilingMiB != 20480 {
+		t.Fatalf("the caller was told %+v; want one wait in line behind one run", told)
+	}
 	if err := errors.Join(first.Release(), got.s.Release()); err != nil {
 		t.Fatal(err)
 	}
@@ -429,6 +434,8 @@ func TestSeatStatesAWaitOnceWhileNothingChanges(t *testing.T) {
 	recheck <- time.Time{}
 	recheck <- time.Time{}
 	m.Recheck = func() <-chan time.Time { return recheck }
+	told := 0
+	m.Waiting = func(SeatWait) { told++ }
 
 	// Act
 	s, err := m.seat(4096)
@@ -438,6 +445,9 @@ func TestSeatStatesAWaitOnceWhileNothingChanges(t *testing.T) {
 		t.Fatalf("seat = %v", err)
 	}
 	defer s.Release()
+	if told != 1 {
+		t.Fatalf("the caller was told of the wait %d times, want once", told)
+	}
 	close(log.each)
 	var waits int
 	for line := range log.each {
