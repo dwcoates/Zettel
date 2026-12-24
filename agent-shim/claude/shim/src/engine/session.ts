@@ -1169,8 +1169,11 @@ export function createEngine(deps: EngineDeps): SessionEngine {
    */
   async function reloadSkills(): Promise<SkillReloadOutcome> {
     // NOTHING IS ASKED OF A CHILD BEING HANDED OVER: the state it goes with is
-    // written, and the next shim finds what it has not loaded.
-    if (detach.served !== undefined) await detach.served;
+    // written, and the next shim finds what it has not loaded. The wait is on
+    // the hand-over's outcome, never on `served`, which rejects once the
+    // session is let go.
+    await detach.settled;
+    if (detach.detached) return { kind: "no_query" };
     const active = query;
     if (!started || active === undefined) return { kind: "no_query" };
     // READ BEFORE THE ASK, so what it says was loaded is never newer than what was.
@@ -10394,6 +10397,9 @@ export function createEngine(deps: EngineDeps): SessionEngine {
    */
   async function letGo(): Promise<void> {
     standingDown = true;
+    // BEFORE ANYTHING IS AWAITED: the skills are the next shim's to watch and load.
+    skillWatch.abandon();
+    skillReload.abandon();
     const active = query;
     query = undefined;
     prompts = undefined;
@@ -10403,8 +10409,6 @@ export function createEngine(deps: EngineDeps): SessionEngine {
     // EVERY TAIL IS SERVED THROUGH WHAT THIS SHIM WROTE, then ends: the reader
     // opens it again on the next shim from there.
     await concludeWatchers();
-    skillWatch.abandon();
-    skillReload.abandon();
     pushes.standDown();
     await releaseClaims();
   }

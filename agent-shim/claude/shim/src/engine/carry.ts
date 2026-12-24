@@ -58,11 +58,13 @@ import type { RateLimitReading, VendorErrorRetry } from "./vendor-error-retry.js
 import { replaceFile } from "../replace-file.js";
 
 /**
- * Raised by hand when a carried field comes to mean something else under the same type.
+ * Raised by hand when a carried field comes to mean something else under the
+ * same type. 2: the skill watch hands on the skills as the vendor last loaded
+ * them, where it used to hand them on as they stood on disk.
  *
  * @public read off this file's text by scripts/carry-shape.mjs, which no import shows.
  */
-export const CARRY_MEANING = 1;
+export const CARRY_MEANING = 2;
 
 /** Replaced by the bundler with this build's shape (build.mjs); undeclared when the sources run unbundled. */
 declare const ZETTEL_CARRY_SHAPE: string | undefined;

@@ -21161,14 +21161,15 @@ describe("the vendor's skill set", () => {
   });
 
   it("loads a skill that changed while the session was still opening, once it has", async () => {
-    // Arrange.
-    const { h, fsys, skills } = withSkills();
+    // Arrange: the vendor has not answered yet, so the start stands open.
+    const { h, fsys, skills } = withSkills((query) => query.holdModels());
     const pending = h.engine.startSession(freshRequest());
     const first = await untilQuery(h, 0);
     await change(fsys, skills, "early-skill");
     const opening = reloadsOf(h);
 
     // Act.
+    first.query.releaseModels();
     first.query.emit(initMessage({ sessionId: freshSessionId(first.spec) }));
     await pending;
     fsys.tick(SETTLE_MS);
@@ -24545,19 +24546,93 @@ describe("handing the session to another shim", () => {
 
     it("keeps a prompt that arrives while it lets go, and serves it when the detach fails", async () => {
       const h = await holding();
+      const { flushing, flushed } = heldInFlush(h);
+      const refused = refusal(h);
+      await flushing;
+      const prompt = startDuring(h, "turn-1");
+      expect(await settledSoon(prompt)).toBe(false);
+      flushed(1);
+      expect((await refused).cause).toBe("handoffFailed");
+      expect((await prompt).result.case).toBe("success");
+    });
+
+    /** H's detach, held in its flush: `flushing` settles once it is there, and `flushed` lets it go on. */
+    function heldInFlush(h: Harness): { flushing: Promise<void>; flushed: (lostRows: number) => void } {
       const flushed = settleable<{ lostRows: number }>();
       const flushing = settleable<void>();
       h.persistence.flush = () => {
         flushing.resolve();
         return flushed.promise;
       };
-      const refused = refusal(h);
-      await flushing.promise;
-      const prompt = startDuring(h, "turn-1");
-      expect(await settledSoon(prompt)).toBe(false);
-      flushed.resolve({ lostRows: 1 });
-      expect((await refused).cause).toBe("handoffFailed");
-      expect((await prompt).result.case).toBe("success");
+      return { flushing: flushing.promise, flushed: (lostRows) => flushed.resolve({ lostRows }) };
+    }
+
+    const reloadsOf = (h: Harness): number => (h.queries[0]?.query.calls ?? []).filter((call) => call === "reloadSkills").length;
+
+    /** A session whose skill changed just now, so its reload falls due SETTLE_MS from here. */
+    async function skillJustChanged(): Promise<{ h: Harness; fsys: FakeSkillWatchFs }> {
+      const fsys = new FakeSkillWatchFs();
+      const h = harness({ holdVendorChild: true, drainPrompts: [], skillWatchFs: fsys });
+      const skills = `${h.configDir}/skills`;
+      fsys.mkdir(skills);
+      await started(h);
+      fsys.mkdir(`${skills}/new-skill`);
+      fsys.fire(skills, "new-skill");
+      return { h, fsys };
+    }
+
+    it.each([
+      { name: "asks nothing of the child it let go when a reload fell due meanwhile", lostRows: 0, want: { result: "success", reloads: 0 } },
+      { name: "asks the child it took back for the reload that fell due meanwhile", lostRows: 1, want: { result: "failure", reloads: 1 } },
+    ])("$name", async ({ lostRows, want }) => {
+      // Arrange: the state is copied and the hand-over stands in its flush.
+      const { h, fsys } = await skillJustChanged();
+      const { flushing, flushed } = heldInFlush(h);
+      const mark = logSinkMark();
+      const detached = h.engine.detachSession(detachRequest());
+      await flushing;
+
+      // Act.
+      fsys.tick(SETTLE_MS);
+      await drainTurns();
+      const askedMeanwhile = reloadsOf(h);
+      flushed(lostRows);
+      const response = await detached;
+      await drainTurns();
+
+      // Assert.
+      expect([askedMeanwhile, response.result.case, reloadsOf(h)]).toEqual([0, want.result, want.reloads]);
+      // The reload settled with a record: one that rejects leaves none, and ends the process.
+      const settled = logRecordsSince(mark).map((record) => record.message);
+      expect(settled).toContain(
+        want.reloads === 0
+          ? "no started query stood to load the changed skills; the next one to open is asked"
+          : "the vendor loaded its skills again; the running session has the ones on disk",
+      );
+    });
+
+    it("has given up a reload still waiting before it waits on anything itself", async () => {
+      // Arrange: the reload falls due as the session is let go.
+      const { h, fsys } = await skillJustChanged();
+      const { query } = await untilQuery(h, 0);
+      const close = query.close.bind(query);
+      const mark = logSinkMark();
+      let due = false;
+      query.close = () => {
+        due = true;
+        fsys.tick(SETTLE_MS);
+        close();
+      };
+
+      // Act.
+      await letGoOf(h);
+      await drainTurns();
+
+      // Assert: the timer was cancelled, so no reload ran, not even one that found no query.
+      expect([due, reloadsOf(h)]).toEqual([true, 0]);
+      expect(logRecordsSince(mark).map((record) => record.message)).not.toContain(
+        "no started query stood to load the changed skills; the next one to open is asked",
+      );
     });
 
     it("forgets a child that ended by itself", async () => {
