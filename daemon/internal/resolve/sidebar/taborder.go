@@ -2,6 +2,7 @@ package sidebar
 
 import (
 	"fmt"
+	"maps"
 	"slices"
 
 	frontendv1 "zettel/proto/frontend/v1"
@@ -127,8 +128,83 @@ func leadAlwaysListed(ws wsm.Workspace) bool {
 // orphans. A repository without its lead, or a subsection whose lead REG does
 // not carry, is a broken store, recorded on LOG and failing hard
 // (failSpaceTree).
-func (r *resolver) openTree(reg Registry, queue queueMembership, log dlog.Logger) ([]openNode, map[ids.RepoID][]wsm.Workspace) {
+func (r *resolver) openTree(reg Registry, queue queueFiling, log dlog.Logger) ([]openNode, map[ids.RepoID][]wsm.Workspace) {
 	return openTree(reg, queue, log, failSpaceTree(log, "daemon.sidebar.open_tree"))
+}
+
+// openTreeKey is everything the Open tree is built from.
+type openTreeKey struct {
+	// installs counts the registry installs (setRegistry), so it names the
+	// registry held.
+	installs uint64
+	// selected is the selection, empty for none, which the tree's rows and
+	// its registry carry as current.
+	selected ids.WorkspaceID
+	// gated are the workspaces standing at their cold gates, sorted, whose
+	// children the tree draws folded (coldGatedFolded).
+	gated []ids.WorkspaceID
+	// filing is how the merge queues' members are filed.
+	filing queueFiling
+}
+
+// equal reports whether K and O build the same tree.
+func (k openTreeKey) equal(o openTreeKey) bool {
+	return k.installs == o.installs && k.selected == o.selected && slices.Equal(k.gated, o.gated) && k.filing.equal(o.filing)
+}
+
+// drawnTree is an Open tree with everything a render reads off the whole of
+// it. IT IS SHARED BY EVERY RENDER THAT KEEPS IT (keptTree) and is never
+// written: a step that draws less of it answers its own copy
+// (dropIdleSubsections).
+type drawnTree struct {
+	// reg is the registry the tree was built from: the roster's, with its
+	// cold gates folded (coldGatedFolded) and its selection current.
+	reg Registry
+	// spaces is the tree, and orphans the open workspaces of a repository the
+	// registry does not carry.
+	spaces  []openNode
+	orphans map[ids.RepoID][]wsm.Workspace
+	// oneShotsMembers are the workspaces drawn inside a one-shots space.
+	oneShotsMembers map[ids.WorkspaceID]bool
+	// tabs is the tab bar the tree draws, and folds the workspaces a fold
+	// keeps off it (CollapsedFolds).
+	tabs  []Tab
+	folds map[ids.WorkspaceID]Fold
+}
+
+// openTreeKeyNow is the key of the tree a render builds now, QUEUE being its
+// merge queues. Caller holds mu.
+func (r *resolver) openTreeKeyNow(queue queueSpace) openTreeKey {
+	key := openTreeKey{installs: r.state.installs, gated: slices.Sorted(maps.Keys(r.state.gates)), filing: queue.filing(r.state.record)}
+	if r.state.selected != nil {
+		key.selected = *r.state.selected
+	}
+	return key
+}
+
+// drawTree builds the Open tree for FILING from what the roster holds now.
+// Caller holds mu.
+func (r *resolver) drawTree(filing queueFiling, log dlog.Logger) *drawnTree {
+	out := &drawnTree{reg: r.coldGatedFolded(r.state.reg)}
+	out.reg.Current = r.state.selected
+	out.spaces, out.orphans = r.openTree(out.reg, filing, log)
+	out.oneShotsMembers = oneShotsMembersOf(out.spaces)
+	out.tabs = tabsOf(out.spaces)
+	out.folds = CollapsedFolds(out.tabs)
+	return out
+}
+
+// keptTree answers the Open tree for this render, built again only when
+// something it is built from moved (openTreeKey): a tree walks and sorts every
+// open workspace, and most changes move a row, never where one is drawn.
+// Caller holds mu.
+func (r *resolver) keptTree(queue queueSpace, log dlog.Logger) *drawnTree {
+	key := r.openTreeKeyNow(queue)
+	if r.state.tree == nil || !r.state.treeKey.equal(key) {
+		r.state.tree, r.state.treeKey = r.drawTree(key.filing, log), key
+		r.stats.treesBuilt++
+	}
+	return r.state.tree
 }
 
 // failSpaceTree records a broken space tree on LOG under OP, once, at ERROR,
@@ -148,7 +224,7 @@ func failSpaceTree(log dlog.Logger, op string) func(logsite.Message, dlog.Contex
 
 // openTree is the resolver's openTree for any reader holding a registry
 // (Tabs), FAIL recording and refusing a broken store.
-func openTree(reg Registry, queue queueMembership, log dlog.Logger, fail func(logsite.Message, dlog.Context)) ([]openNode, map[ids.RepoID][]wsm.Workspace) {
+func openTree(reg Registry, queue queueFiling, log dlog.Logger, fail func(logsite.Message, dlog.Context)) ([]openNode, map[ids.RepoID][]wsm.Workspace) {
 	byID := map[ids.WorkspaceID]wsm.Workspace{}
 	for _, ws := range reg.Workspaces {
 		byID[ws.ID] = ws
@@ -228,7 +304,7 @@ func openTree(reg Registry, queue queueMembership, log dlog.Logger, fail func(lo
 		// A MERGE QUEUE'S SPACE IS DRAWN ONLY WHILE THE QUEUE HOLDS ROWS (the
 		// lead's own workspaces or members) or is held (paused or escalated,
 		// which its header carries): a header over nothing is left out.
-		if len(head.children) == 0 && !queue.held(placedRepo.repo.ID) {
+		if len(head.children) == 0 && !queue.held[placedRepo.repo.ID] {
 			continue
 		}
 		// THE MERGE QUEUE'S SPACE IS BUILT IN (wsm.SpaceKind.BuiltIn): drawn
@@ -254,7 +330,7 @@ func openTree(reg Registry, queue queueMembership, log dlog.Logger, fail func(lo
 // nestBatches moves each of MEMBERS, a queue's in drawn order, beneath the mediator
 // of its batch, after the mediator's own children. One whose mediator is not among
 // them (closed under its batch) stays where it is.
-func nestBatches(members []openNode, queue queueMembership) []openNode {
+func nestBatches(members []openNode, queue queueFiling) []openNode {
 	mediated := map[ids.WorkspaceID][]openNode{}
 	for _, node := range members {
 		mediated[node.ws.ID] = nil
@@ -488,7 +564,7 @@ type Tab struct {
 // hiding the current workspace lands the user on the neighbour the bar
 // actually draws. A broken store is recorded on LOG and fails hard.
 func Tabs(reg Registry, log dlog.Logger) []Tab {
-	spaces, _ := openTree(reg, storedQueueMembership{}, log, failSpaceTree(log, "daemon.sidebar.tabs"))
+	spaces, _ := openTree(reg, storedQueueFiling(reg), log, failSpaceTree(log, "daemon.sidebar.tabs"))
 	return tabsOf(spaces)
 }
 

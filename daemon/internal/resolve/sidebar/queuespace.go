@@ -3,6 +3,8 @@ package sidebar
 import (
 	"cmp"
 	"fmt"
+	"maps"
+	"reflect"
 	"slices"
 	"time"
 
@@ -32,39 +34,61 @@ import (
 // AN EVICTED MERGE IS DRAWN WITH ITS FAMILY AGAIN, wherever its workspace is filed,
 // with the word "evicted" and the controls that put it back in line.
 
-// queueMembership is which open workspaces the Open tree draws in their
-// merge queue's space, and in what order (ruling A15). The roster's answer is
-// the queue it holds (queueSpace); a reader holding only a registry (Tabs)
-// answers the store's own flag (storedQueueMembership).
-type queueMembership interface {
-	// member reports whether WS is drawn in its merge queue's space.
-	member(ws wsm.Workspace) bool
-	// under is the batch's mediator whose row member ID is drawn beneath, empty for
-	// one drawn beneath the queue's lead.
-	under(id ids.WorkspaceID) ids.WorkspaceID
-	// compare orders two members of one queue's space as A15 draws them.
-	compare(a, b ids.WorkspaceID) int
-	// held reports whether REPO's queue is paused or escalated, a state its
-	// space's header carries and so keeps drawn while the queue has no rows.
-	held(repo ids.RepoID) bool
+// queueFiling is which open workspaces the Open tree draws in their merge
+// queue's space, and in what order (ruling A15). The roster's is read off the
+// queue it holds (queueSpace.filing); a reader holding only a registry (Tabs)
+// has the store's own flag (storedQueueFiling).
+//
+// IT IS PLAIN DATA, and all the Open tree takes of a queue: the kept tree is
+// compared by it (openTreeKey), so a queue's change that files every
+// workspace where it was builds no tree.
+type queueFiling struct {
+	// rank is each member's place among its queue's, lower drawn first; two
+	// members of one rank are drawn in arrangement order. A workspace with no
+	// rank is no member.
+	rank map[ids.WorkspaceID]int
+	// mediators is each batched member's mediator, whose row it is drawn beneath;
+	// a member with none is drawn beneath the queue's lead.
+	mediators map[ids.WorkspaceID]ids.WorkspaceID
+	// held are the repositories whose queue is paused or escalated, a state
+	// its space's header carries and so keeps drawn while the queue has no
+	// rows.
+	held map[ids.RepoID]bool
 }
 
-// storedQueueMembership is the store's own statement of membership
+// member reports whether WS is drawn in its merge queue's space.
+func (f queueFiling) member(ws wsm.Workspace) bool {
+	_, ok := f.rank[ws.ID]
+	return ok
+}
+
+// compare orders two members of one queue's space.
+func (f queueFiling) compare(a, b ids.WorkspaceID) int { return cmp.Compare(f.rank[a], f.rank[b]) }
+
+// under is the batch's mediator whose row member ID is drawn beneath, empty for
+// one drawn beneath the queue's lead.
+func (f queueFiling) under(id ids.WorkspaceID) ids.WorkspaceID { return f.mediators[id] }
+
+// equal reports whether F and O file every workspace alike.
+func (f queueFiling) equal(o queueFiling) bool {
+	return maps.Equal(f.rank, o.rank) && maps.Equal(f.mediators, o.mediators) && maps.Equal(f.held, o.held)
+}
+
+// storedQueueFiling is the store's own statement of membership
 // (wsm.Workspace.QueueJoined), in arrangement order: the tab reading of a
 // reader that holds no queue. Its order inside a queue's space may differ from
 // the drawn one, which is read off the merges' steps.
-type storedQueueMembership struct{}
-
-// member is false for a merge OFF ITS QUEUE, which the store alone keeps in the
-// space (wsm's queuemembers.go) and which has no queue entry.
-func (storedQueueMembership) member(ws wsm.Workspace) bool {
-	return ws.QueueJoined && ws.MergePending
+func storedQueueFiling(reg Registry) queueFiling {
+	out := queueFiling{rank: map[ids.WorkspaceID]int{}}
+	for i := range reg.Workspaces {
+		// A merge OFF ITS QUEUE, which the store alone keeps in the space
+		// (wsm's queuemembers.go) and which has no queue entry, is no member.
+		if ws := &reg.Workspaces[i]; ws.QueueJoined && ws.MergePending {
+			out.rank[ws.ID] = 0
+		}
+	}
+	return out
 }
-func (storedQueueMembership) under(ids.WorkspaceID) ids.WorkspaceID { return "" }
-func (storedQueueMembership) compare(ids.WorkspaceID, ids.WorkspaceID) int {
-	return 0
-}
-func (storedQueueMembership) held(ids.RepoID) bool { return false }
 
 // queueTier is the band of the queue's space a member is drawn in, top
 // first (A15). The lead's own workspaces stand above every band.
@@ -169,10 +193,36 @@ func (q queueSpace) compare(a, b ids.WorkspaceID) int {
 	return cmp.Or(cmp.Compare(sa.tier, sb.tier), cmp.Compare(sb.progress, sa.progress), cmp.Compare(sa.seq, sb.seq))
 }
 
-// held reports whether REPO's queue is paused or escalated.
-func (q queueSpace) held(repo ids.RepoID) bool {
-	h := q.headers[repo]
-	return h.paused != nil || h.escalated
+// filing is how the Open tree files the queues' members (queueFiling), RECORD
+// answering a workspace's record. Each queue's members are ranked on their
+// own, so one queue's change moves no other's.
+func (q queueSpace) filing(record func(ids.WorkspaceID) (*wsm.Workspace, bool)) queueFiling {
+	out := queueFiling{rank: map[ids.WorkspaceID]int{}, mediators: map[ids.WorkspaceID]ids.WorkspaceID{}, held: map[ids.RepoID]bool{}}
+	for repo, h := range q.headers {
+		if h.paused != nil || h.escalated {
+			out.held[repo] = true
+		}
+	}
+	members := map[ids.RepoID][]ids.WorkspaceID{}
+	for id, standing := range q.standings {
+		if rec, ok := record(id); ok && q.member(*rec) {
+			members[standing.repo] = append(members[standing.repo], id)
+		}
+	}
+	for _, queue := range members {
+		slices.SortFunc(queue, q.compare)
+		rank := 0
+		for i, id := range queue {
+			if i > 0 && q.compare(queue[i-1], id) != 0 {
+				rank++
+			}
+			out.rank[id] = rank
+			if mediator := q.standings[id].under; mediator != "" {
+				out.mediators[id] = mediator
+			}
+		}
+	}
+	return out
 }
 
 // rowOf is WS's row standing: set for a member, for an evicted merge and for a
@@ -196,14 +246,13 @@ func (q queueSpace) rowOf(ws wsm.Workspace) *frontendv1.RosterRowQueue {
 // this daemon's footer has not taken back, and a merge's arm named as a
 // session's made the sidebar refuse the whole roster (2026-12-23 19:27:28
 // handover). An incumbent's row that named none leaves the field unset, which
-// draws the row from its status alone.
-func (r *resolver) queueRowOf(rec wsm.Workspace, s *wsState, session *wsm.Session, arm string, rc rowContext, log dlog.Logger) *frontendv1.RosterRowQueue {
+// draws the row from its status alone. READ is the footer the row draws.
+func (r *resolver) queueRowOf(rec wsm.Workspace, s *wsState, session *wsm.Session, arm string, read footerRead, rc rowContext, log dlog.Logger) *frontendv1.RosterRowQueue {
 	row := rc.queue.rowOf(rec)
 	if row.GetActive() == nil {
 		return row
 	}
-	beneath := r.footer.SessionStatus(rec.ID)
-	if beneath == nil && rc.queue.standings[rec.ID].batched {
+	if !read.drawn.hasBeneath && rc.queue.standings[rec.ID].batched {
 		// ITS OWN ARM IS ITS WAITING MERGE'S, never a session's.
 		return row
 	}
@@ -213,8 +262,8 @@ func (r *resolver) queueRowOf(rec wsm.Workspace, s *wsState, session *wsm.Sessio
 			return row
 		}
 		sessionArm = held.Session
-	} else if beneath != nil {
-		sessionArm = statusArm(s, rec, session, beneath, r.now(), log)
+	} else if read.drawn.hasBeneath {
+		sessionArm = statusArm(s, rec, session, read.drawn.beneath, read.beneathNames, r.now(), log)
 	}
 	out := proto.Clone(row).(*frontendv1.RosterRowQueue)
 	out.GetActive().Session = &frontendv1.RosterRowQueueSessionStatus{Arm: sessionArm}
@@ -292,6 +341,9 @@ func (r *resolver) queueSpace(log dlog.Logger) queueSpace {
 			h.lastMerge = &at
 			h.lastMergeWorkspace = lastMergeWorkspace[repo]
 			h.mergesToday = mergesToday[repo]
+			if h.mergesToday > 0 {
+				r.noteDue(dayStart.AddDate(0, 0, 1))
+			}
 			out.headers[repo] = h
 		}
 		head := queueHead(q)
@@ -324,7 +376,7 @@ func (r *resolver) queueSpace(log dlog.Logger) queueSpace {
 			}
 			word := pausedWord(q, entry.Workspace == head, own)
 			standing := activeStanding(repo, i, word, entry.Stages)
-			standing.stepUntold = word == own && r.state.workspace(entry.Workspace).merge.Step == ""
+			standing.stepUntold = word == own && r.state.workspace(entry.Workspace).merge.untold
 			out.standings[entry.Workspace] = standing
 		}
 		for i, entry := range q.remediating {
@@ -364,20 +416,118 @@ func (r *resolver) landedInBatch() map[ids.WorkspaceID]time.Time {
 	return out
 }
 
+// rowQueue is what one row draws of the merge queues.
+type rowQueue struct {
+	// row is the row's standing (queueSpace.rowOf), and stages its detail's
+	// merge stages (queueSpace.stagesOf).
+	row    *frontendv1.RosterRowQueue
+	stages []*frontendv1.RosterRowDetailMergeStage
+	// pausedOn is the paused queue the workspace has a row on, and paused
+	// whether one is.
+	pausedOn wsm.RepoKey
+	paused   bool
+}
+
+// same reports whether Q and O draw the same.
+func (q rowQueue) same(o rowQueue) bool {
+	return q.pausedOn == o.pausedOn && q.paused == o.paused && proto.Equal(q.row, o.row) && sameStages(q.stages, o.stages)
+}
+
+// sameStages reports whether A and B are the same stages, in order.
+func sameStages(a, b []*frontendv1.RosterRowDetailMergeStage) bool {
+	return slices.EqualFunc(a, b, func(x, y *frontendv1.RosterRowDetailMergeStage) bool { return proto.Equal(x, y) })
+}
+
+// keepRowQueues keeps what each row draws of the merge queues, QUEUE being
+// this render's, and moves the queue version (kept.go) of each workspace whose
+// row draws something else than at the last render, so a queue's change draws
+// again only the rows it moved. A paused queue holds each row on it, the first
+// of two in key order. Caller holds mu.
+func (r *resolver) keepRowQueues(queue queueSpace) {
+	fresh := make(map[ids.WorkspaceID]rowQueue, len(queue.standings))
+	// A workspace the registry does not carry has no row to draw anything.
+	for id := range queue.standings {
+		if rec, ok := r.state.record(id); ok {
+			fresh[id] = rowQueue{row: queue.rowOf(*rec), stages: queue.stagesOf(*rec)}
+		}
+	}
+	for _, key := range r.state.queueKeys() {
+		q := r.state.queues[key]
+		if !q.paused() {
+			continue
+		}
+		for id := range q.members {
+			if _, registered := r.state.record(id); !registered {
+				continue
+			}
+			if drawn := fresh[id]; !drawn.paused {
+				drawn.pausedOn, drawn.paused = key, true
+				fresh[id] = drawn
+			}
+		}
+	}
+	for id, drawn := range fresh {
+		if !drawn.same(r.state.rowQueues[id]) {
+			r.state.keptOf(id).queueVersion++
+		}
+	}
+	for id := range r.state.rowQueues {
+		_, registered := r.state.record(id)
+		if _, still := fresh[id]; !still && registered {
+			r.state.keptOf(id).queueVersion++
+		}
+	}
+	r.state.rowQueues = fresh
+}
+
+// sameQueue reports whether A and B state the same queue.
+//
+// EVERY FIELD IS COMPARED, BY THE TYPE AND NOT BY A LIST, so a queue that
+// comes to state something new cannot have a move of it taken for a
+// restatement. The stages are messages, whose own bookkeeping two equal ones
+// need not share, so they are taken out of the entries and compared as
+// messages (entryStages).
+func sameQueue(a, b MergeQueue) bool {
+	bareA, stagesA := entryStages(a)
+	bareB, stagesB := entryStages(b)
+	return reflect.DeepEqual(bareA, bareB) && slices.EqualFunc(stagesA, stagesB, sameStages)
+}
+
+// entryStages answers Q with no entry's stages, its empty lists nil so an
+// empty one equals an absent one, and beside it those stages, entry by entry.
+func entryStages(q MergeQueue) (MergeQueue, [][]*frontendv1.RosterRowDetailMergeStage) {
+	var stages [][]*frontendv1.RosterRowDetailMergeStage
+	bare := func(entries []QueueEntry) []QueueEntry {
+		var out []QueueEntry
+		for _, entry := range entries {
+			stages = append(stages, entry.Stages)
+			entry.Stages = nil
+			out = append(out, entry)
+		}
+		return out
+	}
+	q.Line, q.Remediating = bare(q.Line), bare(q.Remediating)
+	if len(q.Landed) == 0 {
+		q.Landed = nil
+	}
+	if q.Deploying != nil {
+		deploying := bare([]QueueEntry{*q.Deploying})[0]
+		q.Deploying = &deploying
+	}
+	if len(q.Workspaces) == 0 {
+		q.Workspaces = nil
+	}
+	return q, stages
+}
+
 // evictedWord is the one word of every merge off its queue, whatever made it
 // leave its line.
 const evictedWord = "evicted"
 
 // activeWord is the word of WS's merge at active work, from the step its
-// facts stand on. A merge admitted before its first step's facts reached the
-// roster stands on no step yet, and is drawn as the step every admitted merge
-// takes first.
+// facts stand on.
 func (r *resolver) activeWord(ws ids.WorkspaceID) mergestepword.QueueWord {
-	step := r.state.workspace(ws).merge.Step
-	if step == "" {
-		step = footer.StepRebasing
-	}
-	return mergestepword.QueueWordOf(step)
+	return r.state.workspace(ws).merge.queueWord()
 }
 
 // waitingWord is the word of a merge that left its place in line and waits: its
@@ -460,7 +610,7 @@ func (r *resolver) batchWord(q repoQueue) batchAt {
 	word, untold := mergestepword.QueueWordOf(footer.StepRebasing), false
 	for _, entry := range q.line {
 		if entry.Admitted && entry.Batch == BatchRunning {
-			word, untold = r.activeWord(entry.Workspace), r.state.workspace(entry.Workspace).merge.Step == ""
+			word, untold = r.activeWord(entry.Workspace), r.state.workspace(entry.Workspace).merge.untold
 			break
 		}
 	}
@@ -605,7 +755,7 @@ func deployCheckPaused(h *DeployCheckHold) *frontendv1.RosterOpenRowSpaceMergeQu
 // liftQueueMembers takes every member of a merge queue's space (QUEUE) out of
 // NODES, at whatever depth its family drew it, with its own family, into
 // LIFTED by repository; it answers NODES without them.
-func liftQueueMembers(nodes []openNode, queue queueMembership, lifted map[ids.RepoID][]openNode) []openNode {
+func liftQueueMembers(nodes []openNode, queue queueFiling, lifted map[ids.RepoID][]openNode) []openNode {
 	out := nodes[:0:0]
 	for _, node := range nodes {
 		node.children = liftQueueMembers(node.children, queue, lifted)

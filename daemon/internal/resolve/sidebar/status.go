@@ -9,7 +9,6 @@ import (
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/protoarm"
-	"zettel/daemon/internal/resolve/footer"
 	"zettel/daemon/internal/resolve/ladder"
 	"zettel/daemon/internal/wsm"
 )
@@ -45,8 +44,8 @@ import (
 // (`projectArm`), except on the idle rung, whose detail is the roster's own
 // ruling (`idleArm`): live detached work draws `idle_async` over an unread
 // turn end, and a read turn end is drawn partial.
-func statusArm(s *wsState, rec wsm.Workspace, session *wsm.Session, status *frontendv1.FooterStatus, now time.Time, log dlog.Logger) string {
-	return openingOver(s, sessionArm(s, rec, session, status, now, log))
+func statusArm(s *wsState, rec wsm.Workspace, session *wsm.Session, status statusDrawn, names footerNames, now time.Time, log dlog.Logger) string {
+	return openingOver(s, sessionArm(s, rec, session, status, names, now, log))
 }
 
 // openingOver is ARM as the row draws it: `inactive` while an open of the
@@ -74,7 +73,7 @@ func openingOver(s *wsState, arm string) string {
 // prompts a closed workspace; since every ordered stop records a park
 // (a81ce54cb8), a landed workspace's stopped shim otherwise drew the footer's
 // dead link as `dead` once its session record arrived.
-func sessionArm(s *wsState, rec wsm.Workspace, session *wsm.Session, status *frontendv1.FooterStatus, now time.Time, log dlog.Logger) string {
+func sessionArm(s *wsState, rec wsm.Workspace, session *wsm.Session, status statusDrawn, names footerNames, now time.Time, log dlog.Logger) string {
 	if rec.Finished && (!s.live(session) || parked(session)) {
 		return "inactive"
 	}
@@ -84,8 +83,8 @@ func sessionArm(s *wsState, rec wsm.Workspace, session *wsm.Session, status *fro
 		})
 		return "cold_gate"
 	}
-	claim, ok := ladder.FooterClaim(status)
-	if !ok {
+	claim := status.claim
+	if !status.claimed {
 		log.Error("daemon.sidebar.footer_status_unset",
 			"the footer answered a status with no arm set, so the roster has no claim to project",
 			dlog.Context{
@@ -94,9 +93,9 @@ func sessionArm(s *wsState, rec wsm.Workspace, session *wsm.Session, status *fro
 			})
 		return "none"
 	}
-	arm := idleArm(s, session, status, log)
+	arm := idleArm(s, session, status.awaiting, names.awaited, log)
 	if claim != ladder.Idle {
-		arm = drawnArm(status, log)
+		arm = status.arm
 	}
 	if drawn, ok := ladder.RosterArmClaim(arm); !ok || drawn != claim {
 		log.Error("daemon.sidebar.status_claim",
@@ -105,13 +104,13 @@ func sessionArm(s *wsState, rec wsm.Workspace, session *wsm.Session, status *fro
 				"claim":               string(claim),
 				"drawn":               string(drawn),
 				"arm":                 arm,
-				"footer_arm":          footerArmName(status),
+				"footer_arm":          names.arm,
 				"invariant_violation": "the roster and the footer must make the same coarse claim",
 				"remediation":         "project the footer's step in projectArm, or place the arm in ladder.RosterArmClaim",
 			})
 	}
 	log.Debug("daemon.sidebar.status_decision", "the roster projected the footer's status",
-		dlog.Context{"claim": string(claim), "footer_arm": footerArmName(status), "arm": arm})
+		dlog.Context{"claim": string(claim), "footer_arm": names.arm, "arm": arm})
 	return arm
 }
 
@@ -306,13 +305,15 @@ func parked(session *wsm.Session) bool {
 // THE BACKGROUND OUTRANKS A TURN END: a turn that ends with background work
 // still running draws `idle_async` at once. The turn end stands under it, so
 // the row returns to its turn-end arm when the background ends.
-func idleArm(s *wsState, session *wsm.Session, status *frontendv1.FooterStatus, log dlog.Logger) string {
-	awaited := status.GetBackground().GetAwaiting()
+//
+// AWAITING is the footer's background arm awaiting correspondence, and AWAITED
+// the name its record gives the workspace awaited.
+func idleArm(s *wsState, session *wsm.Session, awaiting bool, awaited string, log dlog.Logger) string {
 	switch {
 	case noSessionArm(s, session) != "":
 		log.Debug("daemon.sidebar.status_decision", "selected a roster status branch: no session was ever created", dlog.Context{"function": "status", "branch": "no session was ever created"})
 		return "none"
-	case s.asyncLive() || awaited != nil:
+	case s.asyncLive() || awaiting:
 		if s.resultEndedNow() {
 			log.Debug("daemon.sidebar.async_outranks_turn_end",
 				"the workspace is in the background, so the row is idle_async at once over the last turn's end",
@@ -320,7 +321,7 @@ func idleArm(s *wsState, session *wsm.Session, status *frontendv1.FooterStatus, 
 		}
 		log.Debug("daemon.sidebar.status_decision", "selected a roster status branch: the workspace is in the background", dlog.Context{
 			"function": "status", "branch": "the workspace is in the background",
-			"async_live": s.asyncLive(), "awaiting": awaited.GetAwaitedName(),
+			"async_live": s.asyncLive(), "awaiting": awaited,
 		})
 		return "idle_async"
 	case s.resultEndedNow():
@@ -399,13 +400,13 @@ func (r *resolver) markOf(arm string, markers statusMarkers) Mark {
 }
 
 // mergeTurnMarker answers the row's `merge_turn` marker: present exactly
-// while the workspace's own merge is in flight (FACTS stand on the ladder's
+// while the workspace's own merge is in flight (MERGE, on the ladder's
 // merging rung) and the row's ARM is a turn's, on the thinking rung (owner
 // request, 2026-11-15). The footer draws the turn the merge's session runs,
 // so the arm and the name's color are the turn's; the marker keeps the merge
 // glyph on the sidebar beside them.
-func mergeTurnMarker(facts footer.MergeFacts, arm string, log dlog.Logger) *frontendv1.RosterRowMergeTurn {
-	if ladder.MergeClaim(facts.State) != ladder.Merging {
+func mergeTurnMarker(merge mergeDrawn, arm string, log dlog.Logger) *frontendv1.RosterRowMergeTurn {
+	if !merge.inFlight() {
 		return nil
 	}
 	if claim, _ := ladder.RosterArmClaim(arm); claim != ladder.Thinking {
@@ -413,7 +414,7 @@ func mergeTurnMarker(facts footer.MergeFacts, arm string, log dlog.Logger) *fron
 	}
 	log.Debug("daemon.sidebar.merge_turn_marker",
 		"the workspace's merge is in flight and its session runs a turn, so the row carries the merge_turn marker beside the turn's arm",
-		dlog.Context{"status": arm, "merge_state": facts.State, "step": string(facts.Step)})
+		dlog.Context{"status": arm, "merge_state": merge.standing, "word": merge.word.Text})
 	return &frontendv1.RosterRowMergeTurn{}
 }
 

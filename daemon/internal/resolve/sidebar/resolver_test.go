@@ -23,6 +23,7 @@ import (
 	"zettel/daemon/internal/semver"
 	"zettel/daemon/internal/shimclient"
 	"zettel/daemon/internal/wsm"
+	"zettel/logging/clock/clocktest"
 
 	"google.golang.org/protobuf/proto"
 )
@@ -1418,5 +1419,126 @@ func TestTheMarkRecorderRecordsInOrderAndResets(t *testing.T) {
 	}
 	if len(after) != 0 {
 		t.Fatalf("recorded after reset = %+v, want none", after)
+	}
+}
+
+// TestAStatementOfTheMergeQueuesRendersOnlyWhenItMovesWhatTheRosterDraws holds
+// one queue change to one roster: the merge orchestrator states every queue
+// fact again on each of its changes, and only the one that moved anything
+// drawn renders.
+func TestAStatementOfTheMergeQueuesRendersOnlyWhenItMovesWhatTheRosterDraws(t *testing.T) {
+	queue := func() sidebar.MergeQueue {
+		return sidebar.MergeQueue{Workspaces: []ids.WorkspaceID{"w1", "w2"}, Line: []sidebar.QueueEntry{{Workspace: "w1", Admitted: true}, {Workspace: "w2"}}}
+	}
+	waiting := func(place int) footer.MergeFacts {
+		return footer.MergeFacts{State: "queued", QueuedAt: epoch, Step: footer.StepEnqueued, QueuePlace: place, QueueWaiting: 5}
+	}
+	tests := []struct {
+		name    string
+		act     func(r sidebarResolver, foot *scriptedFooter)
+		renders int
+	}{
+		{name: "the same queue again", act: func(r sidebarResolver, _ *scriptedFooter) { r.SetMergeQueue(theRepo, queue()) }, renders: 0},
+		{name: "an empty queue nobody held", act: func(r sidebarResolver, _ *scriptedFooter) { r.SetMergeQueue(otherQueue, sidebar.MergeQueue{}) }, renders: 0},
+		{name: "the same merges off their queues", act: func(r sidebarResolver, _ *scriptedFooter) {
+			r.SetOffQueue([]sidebar.OffQueueEntry{{Workspace: "w3"}})
+		}, renders: 0},
+		{name: "the same GitHub merge queues", act: func(r sidebarResolver, _ *scriptedFooter) {
+			r.SetGithubQueue([]sidebar.GithubQueueEntry{{Workspace: "w4", Place: 1, Total: 2}})
+		}, renders: 0},
+		{name: "a waiting merge's new place", act: func(r sidebarResolver, _ *scriptedFooter) { r.SetMerge("w2", waiting(1)) }, renders: 0},
+		{name: "a queue that emptied", act: func(r sidebarResolver, _ *scriptedFooter) { r.SetMergeQueue(theRepo, sidebar.MergeQueue{}) }, renders: 1},
+		{name: "a merge admitted", act: func(r sidebarResolver, _ *scriptedFooter) {
+			q := queue()
+			q.Line[1].Admitted = true
+			r.SetMergeQueue(theRepo, q)
+		}, renders: 1},
+		{name: "no merge off its queue any more", act: func(r sidebarResolver, _ *scriptedFooter) { r.SetOffQueue(nil) }, renders: 1},
+		{name: "a new place in a GitHub merge queue", act: func(r sidebarResolver, _ *scriptedFooter) {
+			r.SetGithubQueue([]sidebar.GithubQueueEntry{{Workspace: "w4", Place: 2, Total: 2}})
+		}, renders: 1},
+		{name: "a merge at work on another step", act: func(r sidebarResolver, _ *scriptedFooter) {
+			r.SetMerge("w1", footer.MergeFacts{State: "merging", Step: footer.StepDeploying})
+		}, renders: 1},
+		{name: "a merge whose footer moved with it", act: func(r sidebarResolver, foot *scriptedFooter) {
+			foot.state("w2", footerReading{status: awaitingFreeStatus()})
+			r.SetMerge("w2", waiting(2))
+		}, renders: 1},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange
+			r, foot := scriptedRoster(t, clocktest.NewManual(epoch), registry(
+				workspace("w1", "one"), workspace("w2", "two"), workspace("w3", "three"), workspace("w4", "four")))
+			r.SetMerge("w1", footer.MergeFacts{State: "merging", Step: footer.StepTesting})
+			r.SetMerge("w2", waiting(2))
+			r.SetMergeQueue(theRepo, queue())
+			r.SetOffQueue([]sidebar.OffQueueEntry{{Workspace: "w3"}})
+			r.SetGithubQueue([]sidebar.GithubQueueEntry{{Workspace: "w4", Place: 1, Total: 2}})
+			before := latestPush(t, r).GetRevision()
+			mark := len(r.surfaces.Records())
+
+			// Act
+			tt.act(r, foot)
+			r.Settle()
+
+			// Assert
+			if got := costSince(t, r.surfaces.Records(), mark).renders; got != tt.renders {
+				t.Fatalf("the statement rendered %d rosters, want %d", got, tt.renders)
+			}
+			if moved := latestPush(t, r).GetRevision() != before; moved != (tt.renders > 0) {
+				t.Fatalf("the statement published a roster = %v, want %v", moved, tt.renders > 0)
+			}
+		})
+	}
+}
+
+// TestAMovedInteractionInstantIsStatedByTheNextStatementOfAQueue pins when the
+// instant of an interaction that rendered nothing (SetInteracted) reaches its
+// row: with the next statement of the merge queues, whether that statement
+// moved the queues or not, or with the next change about the row itself; and
+// never with a change about another workspace.
+func TestAMovedInteractionInstantIsStatedByTheNextStatementOfAQueue(t *testing.T) {
+	first, moved := epoch.Add(time.Minute), epoch.Add(2*time.Minute)
+	tests := []struct {
+		name string
+		// before runs ahead of the interaction that moves the instant alone,
+		// and act after it.
+		before, act func(r sidebarResolver)
+		want        time.Time
+	}{
+		{name: "nothing told since", act: func(sidebarResolver) {}, want: first},
+		{name: "a change about another workspace", act: func(r sidebarResolver) { r.OnLink("w2", shimclient.LinkConnected) }, want: first},
+		{name: "a change about the workspace itself", act: func(r sidebarResolver) { r.OnLink(theWS, shimclient.LinkConnected) }, want: moved},
+		{name: "a queue stated as it stood", act: func(r sidebarResolver) { r.SetMergeQueue(theRepo, sidebar.MergeQueue{}) }, want: moved},
+		{name: "the merges off their queues stated as they stood", act: func(r sidebarResolver) { r.SetOffQueue(nil) }, want: moved},
+		{name: "the GitHub merge queues stated as they stood", act: func(r sidebarResolver) { r.SetGithubQueue(nil) }, want: moved},
+		{name: "a queue that moved", act: func(r sidebarResolver) {
+			r.SetMergeQueue(theRepo, sidebar.MergeQueue{Line: []sidebar.QueueEntry{{Workspace: "w2"}}})
+		}, want: moved},
+		// A statement that owed nothing when it was made states nothing told
+		// after it.
+		{name: "a queue stated before the interaction, then a change about another workspace",
+			before: func(r sidebarResolver) { r.SetMergeQueue(theRepo, sidebar.MergeQueue{}) },
+			act:    func(r sidebarResolver) { r.OnLink("w2", shimclient.LinkConnected) }, want: first},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange
+			r, _ := scriptedRoster(t, clocktest.NewManual(epoch), registry(workspace(string(theWS), "one"), workspace("w2", "two")))
+			r.SetInteracted(theWS, first)
+			if tt.before != nil {
+				tt.before(r)
+			}
+			r.SetInteracted(theWS, moved)
+
+			// Act
+			tt.act(r)
+
+			// Assert
+			if got := rowOf(t, latestPush(t, r), theWS).GetLastInteracted().GetAtMs(); got != tt.want.UnixMilli() {
+				t.Fatalf("the row states the interaction at %d, want %d", got, tt.want.UnixMilli())
+			}
+		})
 	}
 }

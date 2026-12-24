@@ -63,27 +63,32 @@ func (r *resolver) rowRepository(rec wsm.Workspace, log dlog.Logger) *frontendv1
 	return nil
 }
 
-// row composes one workspace's row, as every list draws it. Its family is
-// its list's own row type's (openRow, backlogRow).
-// row composes REC's row.
+// row answers REC's row, as every list draws it. Its family is its list's own
+// row type's (openRow, backlogRow).
+//
+// A ROW WHOSE INPUTS DID NOT MOVE IS KEPT (kept.go): its facts were derived
+// from them, and its row built from them, by a render before. An on-demand row
+// (readOnly) is always built, and never kept.
 func (r *resolver) row(rec wsm.Workspace, rc rowContext, log dlog.Logger) *frontendv1.RosterRow {
-	// A ROW WHOSE INPUTS DID NOT MOVE IS KEPT (kept.go): its facts were
-	// derived from them, and its row built from them, by a render before.
-	var key rowKey
-	var k *kept
-	if !r.readOnly {
-		if arm, decided := rc.arms[rec.ID]; decided {
-			k, key = r.state.keptOf(rec.ID), r.rowKeyOf(rec.ID, arm, rc)
-			switch {
-			case r.factsOnly && k.factsKept && k.factsKey == key:
-				r.stats.factsKept++
-				return &frontendv1.RosterRow{}
-			case !r.factsOnly && k.row != nil && k.rowKey == key:
-				r.stats.rowsKept++
-				return k.row
-			}
-		}
+	if r.readOnly {
+		return r.buildRow(rec, rc, nil, rowKey{}, log)
 	}
+	k := r.state.keptOf(rec.ID)
+	key := r.rowKeyOf(rec.ID, rc.arms[rec.ID], rc)
+	switch {
+	case r.factsOnly && k.factsKept && k.factsKey == key:
+		r.stats.factsKept++
+		return &frontendv1.RosterRow{}
+	case !r.factsOnly && k.row != nil && k.rowKey == key:
+		r.stats.rowsKept++
+		return k.row
+	}
+	return r.buildRow(rec, rc, k, key, log)
+}
+
+// buildRow composes REC's row from its facts, and keeps both on K under KEY;
+// K is nil for an on-demand row, which keeps nothing.
+func (r *resolver) buildRow(rec wsm.Workspace, rc rowContext, k *kept, key rowKey, log dlog.Logger) *frontendv1.RosterRow {
 	s := r.state.workspace(rec.ID)
 	session := rc.sessions[rec.ID]
 	// THE ROW'S RECORDS ARE ITS WORKSPACE'S, in its own sink (logFor), never
@@ -93,14 +98,19 @@ func (r *resolver) row(rec wsm.Workspace, rc rowContext, log dlog.Logger) *front
 	var armName string
 	var markers statusMarkers
 	var wasViewed bool
+	// THE ROW DRAWS ONE READING OF THE FOOTER, the one its arm was decided
+	// from (resolveArms), so its columns and its arm cannot disagree about a
+	// running turn or a standing sync merge. An on-demand row reads its own.
+	var read footerRead
 	if r.readOnly {
 		// AN ON-DEMAND ROW IS A READ (readRow): it draws the arm the roster
 		// last derived for the workspace and derives nothing, so it reports no
 		// result, no status change and no departure. A workspace no render
 		// has derived yet is projected, and nothing of it is noted.
+		read = r.footer.read(rec.ID, rowLog)
 		armName = s.lastArm
 		if !s.lastArmSeen {
-			armName = statusArm(s, rec, session, r.footer.Status(rec.ID), r.now(), rowLog)
+			armName = statusArm(s, rec, session, read.drawn.status, read.statusNames, r.now(), rowLog)
 		}
 		markers = r.statusMarkersOf(rec, s, armName, rowLog)
 		wasViewed = s.viewed()
@@ -114,6 +124,7 @@ func (r *resolver) row(rec wsm.Workspace, rc rowContext, log dlog.Logger) *front
 				dlog.Context{"invariant_violation": "resolveArms covers every registry workspace"})
 			panic(fmt.Sprintf("sidebar: no arm decided for workspace %s", rec.ID))
 		}
+		read = k.footer
 		_, mirrored := r.state.incumbentArms[rec.ID]
 		markers = r.statusMarkersOf(rec, s, armName, rowLog)
 		r.noteResult(rec.ID, s, rowLog)
@@ -167,10 +178,7 @@ func (r *resolver) row(rec wsm.Workspace, rc rowContext, log dlog.Logger) *front
 	}
 	r.assertArm(armName, rowLog)
 
-	// ONE READ OF THE MERGE AND THE CLOCK feeds both the when-column and the
-	// turn boundary, so the two cannot disagree about a running turn or a
-	// standing sync merge.
-	mergeStartedAt, clock := r.footer.MergeStartedAt(rec.ID), r.footer.TurnClock(rec.ID)
+	mergeStarted, turnStarted := read.drawn.mergeStarted.pointer(), read.drawn.turnStarted.pointer()
 	out := &frontendv1.RosterRow{
 		Workspace: &frontendv1.RosterRowWorkspace{
 			Workspace: rec.Ref()},
@@ -178,7 +186,7 @@ func (r *resolver) row(rec wsm.Workspace, rc rowContext, log dlog.Logger) *front
 		// for every surface that draws the name (nameprefix).
 		Name:     &frontendv1.RosterRowName{Text: rec.Name, Prefix: nameprefix.Of(rec)},
 		Current:  &frontendv1.RosterRowCurrent{Current: current},
-		When:     when(rec, rc.queue.labelledSince(rec, s), mergeStartedAt, clock),
+		When:     when(rec, rc.queue.labelledSince(rec, s), mergeStarted, turnStarted),
 		Detail:   detail(rec, s.title, rc),
 		Finished: &frontendv1.RosterRowFinished{Finished: finished},
 		// ALWAYS SET: an editor opens the workspace only once this leaves
@@ -191,7 +199,7 @@ func (r *resolver) row(rec wsm.Workspace, rc rowContext, log dlog.Logger) *front
 	// THE ROW'S VISIBILITY, as this render derived it (resolveVisibility).
 	out.Visibility = visibilityOf(r.state.visibility[rec.ID])
 	out.Repository = r.rowRepository(rec, rowLog)
-	out.Queue = r.queueRowOf(rec, s, session, armName, rc, rowLog)
+	out.Queue = r.queueRowOf(rec, s, session, armName, read, rc, rowLog)
 	// PRESENCE IS THE FACT, as `frontend.v1.RosterRowOneShotsMember` states
 	// it: the row is drawn inside its one-shots space, whose header alone
 	// draws the one-shot glyph (owner ruling B22).
@@ -264,11 +272,11 @@ func (r *resolver) row(rec wsm.Workspace, rc rowContext, log dlog.Logger) *front
 	// THE TURN-ACTIVITY INSTANT, for ordering only: the editor's one-line tab
 	// bar keeps the tabs whose turns most recently moved. Unset when no turn
 	// has started.
-	out.LastTurnBoundary = lastTurnBoundary(rec, mergeStartedAt, clock)
+	out.LastTurnBoundary = lastTurnBoundary(rec, mergeStarted, turnStarted)
 	// THE TURN-START INSTANT, for ordering only: the editor's jump to the
 	// workspace that most recently started a turn ranks by it. Unset when no
 	// turn has started.
-	out.LastTurnStarted = lastTurnStarted(rec, clock)
+	out.LastTurnStarted = lastTurnStarted(rec, turnStarted)
 	// THE DURABLE CLOSE RECORD, for filtering and ordering only: the editor's
 	// switcher offers the workspaces the user most recently closed. Unset
 	// while open, and on a close that predates the record.
@@ -393,15 +401,15 @@ func runningTurnStart(clock *frontendv1.FooterClock) *int64 {
 // continues the turn that finished into it (owner ruling, 2026-10-31: the
 // workspace takes no prompt, so to the user the merge is still that turn),
 // and so counts from that turn's START (wsm MergeTurnStartedAt) whatever
-// turns the merge itself runs. mergeStartedAt and clock are the footer's
-// published facts the when-column reads too.
-func lastTurnBoundary(rec wsm.Workspace, mergeStartedAt *int64, clock *frontendv1.FooterClock) *frontendv1.RosterRowLastTurnBoundary {
+// turns the merge itself runs. mergeStartedAt and turnStartedAt
+// are the row's one reading of the footer, which the when-column draws too.
+func lastTurnBoundary(rec wsm.Workspace, mergeStartedAt, turnStartedAt *int64) *frontendv1.RosterRowLastTurnBoundary {
 	var at *time.Time
 	switch {
 	case mergeStartedAt != nil:
 		at = rec.MergeTurnStartedAt
-	case runningTurnStart(clock) != nil:
-		return &frontendv1.RosterRowLastTurnBoundary{AtMs: *runningTurnStart(clock)}
+	case turnStartedAt != nil:
+		return &frontendv1.RosterRowLastTurnBoundary{AtMs: *turnStartedAt}
 	default:
 		at = rec.LastTurnEndedAt
 	}
@@ -413,12 +421,12 @@ func lastTurnBoundary(rec wsm.Workspace, mergeStartedAt *int64, clock *frontendv
 
 // lastTurnStarted resolves the row's newest turn START
 // (frontend.v1.RosterRowLastTurnStarted), or nil when no turn has started:
-// the running turn's start from the footer clock while one runs (the same
+// the running turn's start, turnStartedAt, while one runs (the same
 // reading the boundary and the when-column share), else the durable newest
 // start.
-func lastTurnStarted(rec wsm.Workspace, clock *frontendv1.FooterClock) *frontendv1.RosterRowLastTurnStarted {
-	if running := runningTurnStart(clock); running != nil {
-		return &frontendv1.RosterRowLastTurnStarted{AtMs: *running}
+func lastTurnStarted(rec wsm.Workspace, turnStartedAt *int64) *frontendv1.RosterRowLastTurnStarted {
+	if turnStartedAt != nil {
+		return &frontendv1.RosterRowLastTurnStarted{AtMs: *turnStartedAt}
 	}
 	if rec.LastTurnStartedAt == nil {
 		return nil
@@ -539,7 +547,7 @@ func recedes(rec wsm.Workspace, session *wsm.Session) bool {
 // MergeStartedAt and TurnClock), never state this resolver keeps for itself,
 // so the row and the strip cannot disagree; a clock with a start and an end
 // is the last turn's, frozen, and no turn is running.
-func when(rec wsm.Workspace, labelledSince *time.Time, mergeStartedAt *int64, clock *frontendv1.FooterClock) *frontendv1.RosterRowWhen {
+func when(rec wsm.Workspace, labelledSince *time.Time, mergeStartedAt, turnStartedAt *int64) *frontendv1.RosterRowWhen {
 	out := &frontendv1.RosterRowWhen{}
 	switch {
 	case labelledSince != nil:
@@ -551,9 +559,9 @@ func when(rec wsm.Workspace, labelledSince *time.Time, mergeStartedAt *int64, cl
 	case mergeStartedAt != nil:
 		out.Shown = &frontendv1.RosterRowWhen_SyncMerging{
 			SyncMerging: &frontendv1.RosterRowWhenSyncMerging{StartedAtMs: *mergeStartedAt}}
-	case runningTurnStart(clock) != nil:
+	case turnStartedAt != nil:
 		out.Shown = &frontendv1.RosterRowWhen_TurnRunning{
-			TurnRunning: &frontendv1.RosterRowWhenTurnRunning{StartedAtMs: *runningTurnStart(clock)}}
+			TurnRunning: &frontendv1.RosterRowWhenTurnRunning{StartedAtMs: *turnStartedAt}}
 	default:
 		// THE DURABLE END INSTANT, never the footer clock's: the clock is
 		// restated only from a history page, while the workspace record

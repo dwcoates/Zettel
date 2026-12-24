@@ -133,11 +133,6 @@ type repoQueue struct {
 // record cannot be drawn and is named in the record.
 func (r *resolver) repoQueues(log dlog.Logger) map[ids.RepoID]repoQueue {
 	const op = "daemon.sidebar.queue_lines"
-	keys := make([]wsm.RepoKey, 0, len(r.state.queues))
-	for key := range r.state.queues {
-		keys = append(keys, key)
-	}
-	slices.Sort(keys)
 	out := map[ids.RepoID]repoQueue{}
 	queueOf := map[ids.RepoID]wsm.RepoKey{}
 	claim := func(key wsm.RepoKey, repo ids.RepoID, ws ids.WorkspaceID) {
@@ -149,7 +144,7 @@ func (r *resolver) repoQueues(log dlog.Logger) map[ids.RepoID]repoQueue {
 		}
 		queueOf[repo] = key
 	}
-	for _, key := range keys {
+	for _, key := range r.state.queueKeys() {
 		q := r.state.queues[key]
 		// THE QUEUE'S REPOSITORY CARRIES ITS PAUSE whether or not a merge
 		// stands on it, so an empty queue's header still draws it.

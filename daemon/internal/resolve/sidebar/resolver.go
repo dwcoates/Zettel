@@ -50,8 +50,8 @@ type core struct {
 	colors vocab.RenderColors
 	log    dlog.Surfaces
 	// footer is the one resolver of a workspace's status, which every row
-	// projects (statusArm).
-	footer FooterStatus
+	// projects (statusArm), read only through its one method (footerread.go).
+	footer footerSource
 
 	mu    sync.Mutex
 	state *rosterState
@@ -248,7 +248,7 @@ func newResolver(colors vocab.RenderColors, log dlog.Surfaces, footer FooterStat
 		return nil, fmt.Errorf("sidebar resolver refuses to serve an unpainted state: %w", err)
 	}
 	c := &core{
-		colors: colors, log: log, footer: footer, state: newRosterState(),
+		colors: colors, log: log, footer: footerSource{footer}, state: newRosterState(),
 		now: time.Now, pageFloor: PageRecentFloor,
 	}
 	c.initQueue()
@@ -274,6 +274,9 @@ func assertTables(colors vocab.RenderColors) error {
 // waiting for the render. A read of the roster after it sees it
 // (awaitApplied).
 //
+// AN EDGE THAT MOVES NOTHING THE ROSTER DRAWS RENDERS NOTHING (footerMoved): a
+// waiting merge's place and a turn's activity move the footer alone.
+//
 // THE LOCK ORDER IS ROSTER, THEN FOOTER. A render holds the roster's lock and
 // reads the footer's status under the footer's; the footer tells this edge
 // only after releasing its own lock, and never from the one path that reaches
@@ -289,6 +292,9 @@ func (r *resolver) FooterStatusChanged(ws ids.WorkspaceID) {
 		operation: "daemon.sidebar.footer_status_changed", message: logsite.Msg("the roster re-projected the footer's status"),
 		ctx: dlog.Context{"workspace_id": string(ws)}, log: r.log.Global(), touchesOwn: true,
 		apply: func(dlog.Logger) bool {
+			if !r.footerMoved(ws) {
+				return r.clockOwes()
+			}
 			r.state.touch(ws)
 			return true
 		},
@@ -374,10 +380,11 @@ func (r *resolver) mutateIf(operation string, message logsite.Message, ctx dlog.
 	})
 }
 
-// mutateRegistry is mutateIf for a change that installs a registry, which
-// moves the version of exactly what it changed (setRegistry) rather than
-// every workspace's.
-func (r *resolver) mutateRegistry(operation string, message logsite.Message, ctx dlog.Context, apply func() bool) {
+// mutateTouchingOwn is mutateIf for an editor-wide change that moves the
+// version of exactly what it changed (kept.go) rather than every workspace's:
+// a registry install (setRegistry), a merge queue (keepRowQueues), the page
+// clock, whose verdicts each row's key carries.
+func (r *resolver) mutateTouchingOwn(operation string, message logsite.Message, ctx dlog.Context, apply func() bool) {
 	r.commit(&mutation{
 		operation: operation, message: message, ctx: ctx, log: r.log.Global(), touchesOwn: true,
 		apply: func(dlog.Logger) bool { return apply() },
@@ -454,7 +461,7 @@ func (r *resolver) applyBatch(batch []*mutation) batchOutcome {
 		// publish would be paged under the token of the set before it.
 		// Before any push no page is answered (ErrMergedNotReady), so there
 		// is no token yet to disagree with.
-		mergedMoved := r.last != nil && (!slices.Equal(mergedSetOf(r.partition().merged), r.mergedSet) || r.mergedKeysShown() != r.mergedNumbered)
+		mergedMoved := r.last != nil && (!slices.Equal(r.state.index.mergedSet, r.mergedSet) || r.mergedKeysShown() != r.mergedNumbered)
 		switch {
 		case len(r.departures) > 0:
 			for _, d := range r.departures {
@@ -711,44 +718,49 @@ func (r *resolver) render(log dlog.Logger, cause string) (*frontendv1.RosterPush
 		defer filter.flush()
 		log = filter.RepeatFilter
 	}
+	r.state.dueAt = time.Time{}
+	r.restateRows()
 	rc := r.rowContext(cause)
 	lists := r.partition()
-	set := mergedSetOf(lists.merged)
+	set := r.state.index.mergedSet
 	token := r.mergedToken(set)
 
 	// THE ARMS AND THE VISIBILITY COME FIRST, before any row is drawn: a row's
 	// tab is numbered by whether it is visible, which reads every row's arm
 	// and the Open tree's folds (visibility.go).
-	reg := r.coldGatedFolded(r.state.reg)
-	reg.Current = r.state.selected
 	rc.queue = r.queueSpace(log)
 	r.noteQueueLabels(rc.queue)
-	spaces, orphans := r.openTree(reg, rc.queue, log)
-	r.state.oneShotsMembers = oneShotsMembersOf(spaces)
+	r.keepRowQueues(rc.queue)
+	tree := r.keptTree(rc.queue, log)
+	r.state.oneShotsMembers = tree.oneShotsMembers
 	var judged map[ids.WorkspaceID]string
 	rc.arms, judged = r.resolveArms(rc)
-	r.resolveVisibility(spaces, rc, judged)
-	spaces = dropIdleSubsections(spaces, r.state.visibility)
+	r.resolveVisibility(tree, rc, judged)
+	spaces, dropped := dropIdleSubsections(tree.spaces, r.state.visibility)
+	tabs := tree.tabs
+	if dropped {
+		tabs = tabsOf(spaces)
+	}
 	r.resolvePages(rc, rc.arms)
 
 	workspaces := &frontendv1.WorkspaceRoster{
-		Repository: r.repositoryView(spaces, orphans, rc, log),
+		Repository: r.repositoryView(spaces, tree.orphans, rc, log),
 		Backlog:    r.backlogSection(lists.backlogged, rc, log),
 		Open:       r.openSection(),
 	}
-	for _, ws := range sortMergedNewestFirst(lists.merged) {
-		r.rowFacts(ws, rc, log)
+	for i := range r.state.index.mergedNewest {
+		r.rowFacts(r.state.index.mergedNewest[i], rc, log)
 	}
 	out := &frontendv1.RosterPush{
 		Workspaces:     workspaces,
-		RecentlyMerged: r.mergedSection(lists.merged, token, log),
+		RecentlyMerged: r.mergedSection(token, log),
 		Finished:       r.closedRows(r.state.index.closed, rc, log),
 	}
 	workspaces.AppSwitcher = r.appSwitcher()
 	workspaces.SectionMenu = sectionMenu(r.state.follow.shown)
 	workspaces.Threads = r.threadSection(lists.threads)
 	workspaces.ColdGates = r.coldGates()
-	if cur := r.currentWorkspace(reg, tabsOf(spaces)); cur != nil {
+	if cur := r.currentWorkspace(tree.reg, tabs); cur != nil {
 		workspaces.Current = cur
 	}
 	if v := r.state.version; v != nil {
@@ -768,6 +780,9 @@ type renderStats struct {
 	// and rowsKept and factsKept the rows and facts it kept from a render
 	// before (kept.go).
 	rowsBuilt, factsDerived, rowsKept, factsKept int
+	// treesBuilt is whether the render built the Open tree (1) or kept the one
+	// a render before it built (0, keptTree).
+	treesBuilt int
 }
 
 // slowRender is a render a person can feel: the roster's push, and every
@@ -803,6 +818,7 @@ func (r *resolver) timeRender(log dlog.Logger, cause string, started time.Time) 
 		"facts_derived": stats.factsDerived,
 		"rows_kept":     stats.rowsKept,
 		"facts_kept":    stats.factsKept,
+		"trees_built":   stats.treesBuilt,
 	})
 }
 
@@ -859,7 +875,7 @@ func (r *resolver) selectedWorkspace() *wsm.Workspace {
 // carrying one was composed by a caller that skipped the store.
 func (r *resolver) SetRegistry(reg Registry) {
 	r.assertArrangement(reg)
-	r.mutateRegistry("daemon.sidebar.set_registry", logsite.Msg("the roster took a registry snapshot"),
+	r.mutateTouchingOwn("daemon.sidebar.set_registry", logsite.Msg("the roster took a registry snapshot"),
 		registryContext(reg), func() bool {
 			r.installRegistry(reg)
 			return true
@@ -886,7 +902,7 @@ func (r *resolver) SetRegistrySelected(reg Registry, ws ids.WorkspaceID, stamp S
 	r.assertArrangement(reg)
 	ctx := stampContext(registryContext(reg), stamp)
 	ctx["workspace_id"] = string(ws)
-	r.mutateRegistry("daemon.sidebar.set_registry_selected",
+	r.mutateTouchingOwn("daemon.sidebar.set_registry_selected",
 		logsite.Msg("the roster took a registry snapshot and the selection, and cleared the workspace's attention marker"),
 		ctx, func() bool {
 			r.installRegistry(reg)
@@ -911,7 +927,7 @@ func (r *resolver) SetRegistrySelected(reg Registry, ws ids.WorkspaceID, stamp S
 func (r *resolver) SetSelection(sel wsm.Selection, stamp SelectStamp) bool {
 	ctx := stampContext(dlog.Context{"workspace_id": string(sel.Current), "again": sel.Again, "rows": len(sel.Workspaces)}, stamp)
 	applied := false
-	r.mutateRegistry("daemon.sidebar.set_selection",
+	r.mutateTouchingOwn("daemon.sidebar.set_selection",
 		logsite.Msg("the roster took the select's change and the selection, and cleared the workspace's attention marker"),
 		ctx, func() bool {
 			reg, ok := patchedRegistry(r.state.reg, r.state.regSeen, sel)
@@ -1096,11 +1112,19 @@ func (r *resolver) forgetNuked() {
 	}
 }
 
-// SetMerge installs one workspace's merge facts.
+// SetMerge installs what the roster draws of one workspace's merge facts.
+//
+// A STATEMENT THAT MOVES NOTHING DRAWN RENDERS NOTHING: every change of a merge
+// queue restates every waiting merge's facts, for the place the footer draws.
 func (r *resolver) SetMerge(ws ids.WorkspaceID, facts footer.MergeFacts) {
-	r.mutateWorkspaceLogged(ws, "daemon.sidebar.set_merge", logsite.Msg("the roster took the merge facts"),
-		dlog.Context{"state": facts.State}, func(s *wsState, log dlog.Logger) {
-			s.merge = facts
+	r.mutateWorkspaceIf(ws, "daemon.sidebar.set_merge", logsite.Msg("the roster took the merge facts"),
+		dlog.Context{"state": facts.State}, func(s *wsState, _ dlog.Logger) bool {
+			drawn := mergeDrawnOf(facts)
+			if drawn == s.merge && !r.footerMoved(ws) {
+				return r.clockOwes()
+			}
+			s.merge = drawn
+			return true
 		})
 }
 
@@ -1109,10 +1133,9 @@ func (r *resolver) SetMergeQueue(repo wsm.RepoKey, queue MergeQueue) {
 	fields := dlog.Context{"repo": string(repo), "paused": queue.Pause != nil, "held_for_deploy_check": queue.DeployCheck != nil,
 		"workspaces": ids.Strings(queue.Workspaces), "line": ids.Strings(queue.LineWorkspaces())}
 	log := r.log.Global()
-	r.mutate("daemon.sidebar.set_merge_queue", logsite.Msg("the roster took a repository's merge queue"),
+	r.mutateTouchingOwn("daemon.sidebar.set_merge_queue", logsite.Msg("the roster took a repository's merge queue"),
 		fields,
-		log,
-		func() {
+		func() bool {
 			q := newMergeQueue(queue)
 			// A broken hold is recorded once, when the queue first holds
 			// it: a republish of the same pair is the same fact.
@@ -1122,11 +1145,17 @@ func (r *resolver) SetMergeQueue(repo wsm.RepoKey, queue MergeQueue) {
 						"repo": string(repo), "deploying": string(broken.deploying), "admitted": string(broken.admitted)})
 				}
 			}
-			if q.empty() {
+			held, holds := r.state.queues[repo]
+			switch {
+			case q.empty() && !holds, holds && sameQueue(held.stated, queue):
+				return r.restatesOwed()
+			case q.empty():
 				delete(r.state.queues, repo)
-				return
+			default:
+				r.state.queues[repo] = q
 			}
-			r.state.queues[repo] = q
+			r.restateInteractions()
+			return true
 		})
 }
 
@@ -1137,10 +1166,9 @@ func (r *resolver) SetGithubQueue(entries []GithubQueueEntry) {
 	for _, e := range entries {
 		ws = append(ws, e.Workspace)
 	}
-	r.mutate("daemon.sidebar.set_github_queue", logsite.Msg("the roster took the workspaces standing in GitHub merge queues"),
+	r.mutateTouchingOwn("daemon.sidebar.set_github_queue", logsite.Msg("the roster took the workspaces standing in GitHub merge queues"),
 		dlog.Context{"workspaces": ids.Strings(ws)},
-		r.log.Global(),
-		func() { r.state.github = entries })
+		func() bool { return replaceEntries(r, &r.state.github, entries) })
 }
 
 // SetOffQueue replaces the merges off their queues as the roster draws them.
@@ -1149,10 +1177,54 @@ func (r *resolver) SetOffQueue(entries []OffQueueEntry) {
 	for _, e := range entries {
 		ws = append(ws, e.Workspace)
 	}
-	r.mutate("daemon.sidebar.set_off_queue", logsite.Msg("the roster took the merges standing off their queues"),
+	r.mutateTouchingOwn("daemon.sidebar.set_off_queue", logsite.Msg("the roster took the merges standing off their queues"),
 		dlog.Context{"workspaces": ids.Strings(ws)},
-		r.log.Global(),
-		func() { r.state.offQueue = entries })
+		func() bool { return replaceEntries(r, &r.state.offQueue, entries) })
+}
+
+// replaceEntries installs ENTRIES as HELD, a list the merge orchestrator
+// states whole, and answers whether a roster is owed for it: a restatement of
+// the entries held moves nothing. Caller holds mu.
+func replaceEntries[T comparable](r *resolver, held *[]T, entries []T) bool {
+	if slices.Equal(*held, entries) {
+		return r.restatesOwed()
+	}
+	*held = entries
+	r.restateInteractions()
+	return true
+}
+
+// restatesOwed answers a queue statement that moved nothing: whether a roster
+// is owed all the same, for an interaction whose moved instant no row states
+// yet or for the clock (clockOwes). One that owes none leaves nothing to
+// restate, except while the lid is closed and quiet: no rows are built then,
+// so the statement stays owed to the next roster that builds them. Caller
+// holds mu.
+func (r *resolver) restatesOwed() bool {
+	owed := len(r.state.restamped) > 0 || r.clockOwes()
+	if owed || r.quiet.Quiet() {
+		r.restateInteractions()
+	}
+	return owed
+}
+
+// restateInteractions has the next roster built (restateRows) state every
+// interaction instant that moved without a render (SetInteracted): a statement
+// of a merge queue, and a page's clock, are when those rows are next published.
+// Caller holds mu.
+func (r *resolver) restateInteractions() { r.state.restate = true }
+
+// restateRows moves the version of every row restateInteractions owes its
+// instant, as a render that builds rows begins; one that derives facts alone
+// (renderFacts) leaves them owed. Caller holds mu.
+func (r *resolver) restateRows() {
+	if r.factsOnly || !r.state.restate {
+		return
+	}
+	r.state.restate = false
+	for ws := range r.state.restamped {
+		r.state.touch(ws)
+	}
 }
 
 // SetColdGate installs, or with nil lifts, WS's shown cold gate.
@@ -1272,6 +1344,7 @@ func (r *resolver) SetInteracted(ws ids.WorkspaceID, at time.Time) {
 					"the row was already viewed; only its interaction instant moved", dlog.Context{
 						"status": s.lastArm, "reorders": !newest,
 					})
+				r.state.restamped[ws] = struct{}{}
 				return !newest
 			}
 			log.Info("daemon.sidebar.row_viewed",

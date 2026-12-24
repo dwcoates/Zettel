@@ -115,8 +115,12 @@ func (r *resolver) countResultRead(by ResultReadBy) {
 func (r *resolver) resolveArms(rc rowContext) (arms, judged map[ids.WorkspaceID]string) {
 	arms = make(map[ids.WorkspaceID]string, len(r.state.reg.Workspaces))
 	judged = make(map[ids.WorkspaceID]string, len(r.state.reg.Workspaces))
+	now := r.now()
 	for i := range r.state.reg.Workspaces {
 		rec := r.state.reg.Workspaces[i]
+		if armReadsClock(rec) && !rec.CacheLapse.Lapsed(now) {
+			r.noteDue(rec.CacheLapse.LapsesAt)
+		}
 		// AN ARM WHOSE INPUTS DID NOT MOVE IS KEPT (kept.go), so a change
 		// derives only the arms it moved.
 		k, key := r.state.keptOf(rec.ID), r.state.keyOf(rec.ID)
@@ -127,6 +131,7 @@ func (r *resolver) resolveArms(rc rowContext) (arms, judged map[ids.WorkspaceID]
 		}
 		s := r.state.workspace(rec.ID)
 		rowLog := r.logFor(rec.ID)
+		read := r.keepFooter(rec.ID, k, key, rowLog)
 		if s.restoreResult(rec) {
 			rowLog.Info("daemon.sidebar.result_restored",
 				"the roster drew the last turn result from the durable record, as it stood before this daemon", dlog.Context{
@@ -149,7 +154,7 @@ func (r *resolver) resolveArms(rc rowContext) (arms, judged map[ids.WorkspaceID]
 			continue
 		}
 		r.stats.armsDerived++
-		judged[rec.ID] = sessionArm(s, rec, rc.sessions[rec.ID], r.footer.Status(rec.ID), r.now(), rowLog)
+		judged[rec.ID] = sessionArm(s, rec, rc.sessions[rec.ID], read.drawn.status, read.statusNames, now, rowLog)
 		arms[rec.ID] = openingOver(s, judged[rec.ID])
 		k.arm, k.judged, k.armKey, k.armKept = arms[rec.ID], judged[rec.ID], key, true
 	}
@@ -235,8 +240,8 @@ func (r *resolver) visibilityInputs(spaces []openNode, rc rowContext, arms map[i
 // value last handed to the sink (seeded from the registry's persisted one),
 // so only a real change is written. Each change is recorded once the commit
 // knows the roster it reaches (recordVisibilityMoves). The caller holds r.mu.
-func (r *resolver) resolveVisibility(spaces []openNode, rc rowContext, arms map[ids.WorkspaceID]string) {
-	inputs := r.visibilityInputs(spaces, rc, arms)
+func (r *resolver) resolveVisibility(tree *drawnTree, rc rowContext, arms map[ids.WorkspaceID]string) {
+	inputs := r.visibilityInputs(tree.spaces, rc, arms)
 	reasons := wsm.VisibilityReasons(inputs)
 	derived := make(map[ids.WorkspaceID]wsm.Visibility, len(reasons))
 	for id, reason := range reasons {
@@ -248,7 +253,7 @@ func (r *resolver) resolveVisibility(spaces []openNode, rc rowContext, arms map[
 	}
 	r.state.visibility = derived
 	r.state.drawnIfCovered = drawnIfCovered(inputs)
-	r.state.folds = CollapsedFolds(tabsOf(spaces))
+	r.state.folds = tree.folds
 	r.countReasons(reasons)
 	if r.state.visibilityKept == nil {
 		r.state.visibilityKept = map[ids.WorkspaceID]wsm.Visibility{}

@@ -2,8 +2,10 @@ package sidebar_test
 
 import (
 	"fmt"
+	"runtime"
 	"sync"
 	"testing"
+	"time"
 
 	conversationv1 "zettel/proto/conversation/v1"
 	frontendv1 "zettel/proto/frontend/v1"
@@ -12,6 +14,7 @@ import (
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/repodivergence"
+	"zettel/daemon/internal/resolve/footer"
 	"zettel/daemon/internal/resolve/sidebar"
 	"zettel/daemon/internal/shimclient"
 	"zettel/daemon/internal/wsm"
@@ -88,12 +91,23 @@ func (s *countedSurfaces) refuse(dir string) {
 
 // renderCost is what the renders since a mark derived and built, summed.
 type renderCost struct {
-	renders, armsDerived, rowsBuilt int
+	renders, armsDerived, rowsBuilt, treesBuilt int
 }
 
-// rendersSince sums the `daemon.sidebar.rendered` records after the first
-// MARK records.
+// rendersSince is costSince for a change that renders, failing when nothing
+// rendered since the mark.
 func rendersSince(t *testing.T, records []dlog.Record, mark int) renderCost {
+	t.Helper()
+	out := costSince(t, records, mark)
+	if out.renders == 0 {
+		t.Fatal("no render was recorded since the mark")
+	}
+	return out
+}
+
+// costSince sums the `daemon.sidebar.rendered` records after the first MARK
+// records, zero for none.
+func costSince(t *testing.T, records []dlog.Record, mark int) renderCost {
 	t.Helper()
 	var out renderCost
 	for _, rec := range records[mark:] {
@@ -103,9 +117,7 @@ func rendersSince(t *testing.T, records []dlog.Record, mark int) renderCost {
 		out.renders++
 		out.armsDerived += intField(t, rec, "arms_derived")
 		out.rowsBuilt += intField(t, rec, "rows_built")
-	}
-	if out.renders == 0 {
-		t.Fatal("no render was recorded since the mark")
+		out.treesBuilt += intField(t, rec, "trees_built")
 	}
 	return out
 }
@@ -142,7 +154,10 @@ func TestAnEdgeAboutOneWorkspaceRendersOnlyThatWorkspace(t *testing.T) {
 		{name: "a live-work edge", act: func(r sidebar.Resolver) {
 			r.OnLiveWorkChanged("ws0000", sidebar.LiveWorkSet{Agents: []*conversationv1.AgentId{{Value: "agent-1"}}})
 		}},
-		{name: "the footer's status edge", act: func(r sidebar.Resolver) { r.FooterStatusChanged("ws0000") }},
+		{name: "the footer's status edge", act: func(r sidebar.Resolver) {
+			f := r.(*fanned)
+			f.footer.SetTurn("ws0000", &footer.TurnStarted{At: epoch, Act: footer.ActPrompt})
+		}},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -161,6 +176,9 @@ func TestAnEdgeAboutOneWorkspaceRendersOnlyThatWorkspace(t *testing.T) {
 			cost := rendersSince(t, surfaces.Records(), mark)
 			if cost.armsDerived > cost.renders || cost.rowsBuilt > cost.renders {
 				t.Fatalf("%d renders derived %d arms and built %d rows, want at most one of each per render", cost.renders, cost.armsDerived, cost.rowsBuilt)
+			}
+			if cost.treesBuilt != 0 {
+				t.Fatalf("the edge built the Open tree %d times, want the kept one drawn: it moves no row's place", cost.treesBuilt)
 			}
 			if got := surfaces.resolves() - resolvesBefore; got != 0 {
 				t.Fatalf("the edge resolved %d log sinks, want none: every sink was resolved at the first render", got)
@@ -324,6 +342,192 @@ func TestARowsLogSinkIsResolvedAgainOnlyForAnOpenWorkspaceThatFellBack(t *testin
 			// Assert
 			if got := surfaces.resolves() - before; (got > 0) != tc.again {
 				t.Fatalf("the edge resolved %d sinks, want resolving again %v", got, tc.again)
+			}
+		})
+	}
+}
+
+// The roster of a machine that lands work all day, as the daemon's allocation
+// profile of 2026-12-24 found it: 1,500 workspaces registered, 180 of them
+// open, 71 of those waiting in one merge queue.
+const (
+	fleetRegistered = 1500
+	fleetOpen       = 180
+	fleetWaiting    = 71
+	fleetClosed     = 120
+)
+
+// fleetRegistry builds the busy machine's registry: open workspaces in one
+// repository's walk and three subsections, a third of them children, then the
+// closed ones, then the merged ones, landed twenty minutes apart.
+func fleetRegistry() sidebar.Registry {
+	subs := make([]wsm.Subsection, 0, 3)
+	for i := range 3 {
+		subs = append(subs, wsm.Subsection{ID: ids.SubsectionID(fmt.Sprintf("sub%d", i)), Repo: repo.ID, Name: fmt.Sprintf("sub%d", i), Place: int64(i + 1)})
+	}
+	all := make([]wsm.Workspace, 0, fleetRegistered)
+	for i := range fleetRegistered {
+		ws := placed(workspace(fmt.Sprintf("ws%04d", i), fmt.Sprintf("name%04d", i)), int64(i+1))
+		switch {
+		case i < fleetOpen:
+			switch i % 6 {
+			case 0, 1:
+				ws.Subsection = &subs[i%3].ID
+			case 3, 5:
+				parent := all[i-1].ID
+				ws.Parent, ws.ParentFollows, ws.Subsection = &parent, true, all[i-1].Subsection
+			}
+		case i < fleetOpen+fleetClosed:
+			ws.Finished = true
+		default:
+			ws.Finished = true
+			ws.MergedAt = at(-time.Duration(i) * 20 * time.Minute)
+		}
+		all = append(all, ws)
+	}
+	return withSpaceLeads(sidebar.Registry{
+		Workspaces: all, Repositories: []wsm.Repository{repo}, Subsections: subs, View: wsm.DefaultSidebarView,
+	})
+}
+
+// fleetQueue is the busy machine's merge queue: ws0000 at active work and
+// every waiting merge behind it, the first two swapped when SWAPPED.
+func fleetQueue(swapped bool) sidebar.MergeQueue {
+	line := []sidebar.QueueEntry{{Workspace: "ws0000", Admitted: true}}
+	for i := range fleetWaiting {
+		line = append(line, sidebar.QueueEntry{Workspace: ids.WorkspaceID(fmt.Sprintf("ws%04d", i+1))})
+	}
+	if swapped {
+		line[1], line[2] = line[2], line[1]
+	}
+	q := sidebar.MergeQueue{Repository: repo.ID, Line: line}
+	q.Workspaces = q.LineWorkspaces()
+	return q
+}
+
+// publishFleetQueue states Q as the merge orchestrator does on every change
+// of a queue (merge.republishQueue): the queue, the merges off it, and then
+// each waiting merge's own facts, which carry its place.
+func publishFleetQueue(r sidebar.Resolver, q sidebar.MergeQueue) {
+	r.SetMergeQueue("one", q)
+	r.SetOffQueue(nil)
+	for i, entry := range q.Line[1:] {
+		r.SetMerge(entry.Workspace, footer.MergeFacts{
+			State: "queued", QueuedAt: epoch, Step: footer.StepEnqueued, QueuePlace: i + 1, QueueWaiting: len(q.Line) - 1,
+		})
+	}
+}
+
+// silentSurfaces record nothing and drop debug records, as the installed
+// daemon's level does, so a measurement counts the roster and not its log.
+type silentSurfaces struct{ *dlog.TestSurfaces }
+
+func (silentSurfaces) Global() dlog.Logger { return dlog.WithoutDebug(dlog.Nowhere()) }
+func (s silentSurfaces) Workspace(string) (dlog.Logger, error) {
+	return s.Global(), nil
+}
+func (s silentSurfaces) WorkspaceOrCentral(string) dlog.Logger { return s.Global() }
+
+// fleetRoster is a roster of the busy machine with its queue published and
+// every open workspace's session live, writing its records to SURFACES.
+func fleetRoster(t *testing.T, surfaces dlog.Surfaces) (sidebar.Resolver, *scriptedFooter) {
+	t.Helper()
+	foot := newScriptedFooter()
+	r, err := sidebar.New(testColors(), surfaces, foot, sidebar.WithClock(func() time.Time { return epoch }))
+	if err != nil {
+		t.Fatalf("sidebar.New: %v", err)
+	}
+	for i := range fleetOpen {
+		r.OnLink(ids.WorkspaceID(fmt.Sprintf("ws%04d", i)), shimclient.LinkConnected)
+	}
+	r.SetRegistry(fleetRegistry())
+	publishFleetQueue(r, fleetQueue(false))
+	r.Settle()
+	return r, foot
+}
+
+// TestOneQueueChangeRendersOneRosterHoweverManyMergesWait states a queue's
+// change as the merge orchestrator does, every waiting merge's own facts
+// included, on the busy machine.
+func TestOneQueueChangeRendersOneRosterHoweverManyMergesWait(t *testing.T) {
+	tests := []struct {
+		name string
+		// swapped is whether the two merges first in line changed places.
+		swapped bool
+		want    renderCost
+	}{
+		{name: "two waiting merges changed places", swapped: true, want: renderCost{renders: 1, rowsBuilt: 2, treesBuilt: 1}},
+		{name: "a restatement of the queue as it stands", swapped: false, want: renderCost{}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange
+			surfaces := dlog.NewTestSurfaces()
+			r, _ := fleetRoster(t, surfaces)
+			mark := len(surfaces.Records())
+
+			// Act
+			publishFleetQueue(r, fleetQueue(tt.swapped))
+			r.Settle()
+
+			// Assert
+			if got := costSince(t, surfaces.Records(), mark); got != tt.want {
+				t.Fatalf("the statement cost %+v with %d merges waiting, want %+v", got, fleetWaiting, tt.want)
+			}
+		})
+	}
+}
+
+// TestWhatAChangeAllocatesOnABusyMachine bounds the bytes one change of each
+// kind allocates. Before a render cost what changed (2026-12-24, this test's
+// own reading), one queue change allocated 1.29 GB in 73 renders and one
+// status change 17.6 MB; after, 6.2 MB and 2.2 MB in one render each. Each
+// bound is under three times the reading after it.
+func TestWhatAChangeAllocatesOnABusyMachine(t *testing.T) {
+	const changes = 6
+	working := &frontendv1.FooterStatus{Status: &frontendv1.FooterStatus_Working{Working: &frontendv1.FooterStatusWorking{}}}
+	cases := []struct {
+		name string
+		// maxBytes is the most one change may allocate.
+		maxBytes uint64
+		// act makes the i'th change.
+		act func(r sidebar.Resolver, foot *scriptedFooter, i int)
+	}{
+		{name: "one queue change with 71 merges waiting", maxBytes: 16 << 20, act: func(r sidebar.Resolver, _ *scriptedFooter, i int) {
+			publishFleetQueue(r, fleetQueue(i%2 == 0))
+		}},
+		{name: "one workspace's status change", maxBytes: 7 << 19, act: func(r sidebar.Resolver, foot *scriptedFooter, i int) {
+			status := working
+			if i%2 == 1 {
+				status = foot.idleFooter.Status("ws0100")
+			}
+			foot.state("ws0100", footerReading{status: status})
+			r.FooterStatusChanged("ws0100")
+		}},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			// Arrange
+			r, foot := fleetRoster(t, silentSurfaces{dlog.NewTestSurfaces()})
+			before := latestPush(t, r).GetRevision()
+			var start, end runtime.MemStats
+			runtime.ReadMemStats(&start)
+
+			// Act
+			for i := range changes {
+				tc.act(r, foot, i)
+				r.Settle()
+			}
+
+			// Assert
+			runtime.ReadMemStats(&end)
+			bytes, pushes := (end.TotalAlloc-start.TotalAlloc)/changes, latestPush(t, r).GetRevision()-before
+			t.Logf("MEASURED %s: %d bytes, %d allocations each; %d pushes in all", tc.name, bytes, (end.Mallocs-start.Mallocs)/changes, pushes)
+			if bytes > tc.maxBytes {
+				t.Fatalf("one change allocated %d bytes, want at most %d", bytes, tc.maxBytes)
+			}
+			if pushes != changes {
+				t.Fatalf("%d changes published %d rosters, want one each", changes, pushes)
 			}
 		})
 	}

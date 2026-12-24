@@ -568,3 +568,22 @@ func TestTheRecentFloorHoldsAPageTheUserInteractedWithBeforeAHandover(t *testing
 		t.Fatal("no first_derived page_verdict_changed record naming the floor: the floor's held page named no rule")
 	}
 }
+
+func TestThePageClockStatesAMovedInteractionInstant(t *testing.T) {
+	// Arrange: b's page is held for its leave grace, and the user's last
+	// interaction with a moved a's instant alone.
+	rig := newPageRig(t)
+	rig.SetSelected("b")
+	rig.SetSelected("a")
+	moved := epoch.Add(2 * time.Second)
+	rig.SetInteracted("a", epoch.Add(time.Second))
+	rig.SetInteracted("a", moved)
+
+	// Act
+	rig.advance(t, sidebar.PageLeaveGrace)
+
+	// Assert
+	if got := rowOf(t, latestPush(t, rig.Resolver), "a").GetLastInteracted().GetAtMs(); got != moved.UnixMilli() {
+		t.Fatalf("the row states the interaction at %d, want %d", got, moved.UnixMilli())
+	}
+}

@@ -731,3 +731,77 @@ func (m *markRecorder) reset() {
 	defer m.mu.Unlock()
 	m.reports = nil
 }
+
+// footerReading is what a scriptedFooter answers for one workspace; a nil
+// status is the idle one.
+type footerReading struct {
+	status, beneath *frontendv1.FooterStatus
+	mergeStarted    *int64
+	clock           *frontendv1.FooterClock
+}
+
+// scriptedFooter is a footer the test states each reading of, and which tells
+// the roster nothing itself.
+type scriptedFooter struct {
+	idleFooter
+	mu       sync.Mutex
+	readings map[ids.WorkspaceID]footerReading
+}
+
+func newScriptedFooter() *scriptedFooter {
+	return &scriptedFooter{readings: map[ids.WorkspaceID]footerReading{}}
+}
+
+// state installs READING as WS's.
+func (f *scriptedFooter) state(ws ids.WorkspaceID, reading footerReading) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.readings[ws] = reading
+}
+
+// reading answers the reading last stated for WS, empty when none was.
+func (f *scriptedFooter) reading(ws ids.WorkspaceID) footerReading {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.readings[ws]
+}
+
+func (f *scriptedFooter) Status(ws ids.WorkspaceID) *frontendv1.FooterStatus {
+	if status := f.reading(ws).status; status != nil {
+		return status
+	}
+	return f.idleFooter.Status(ws)
+}
+
+func (f *scriptedFooter) SessionStatus(ws ids.WorkspaceID) *frontendv1.FooterStatus {
+	return f.reading(ws).beneath
+}
+
+func (f *scriptedFooter) MergeStartedAt(ws ids.WorkspaceID) *int64 {
+	return f.reading(ws).mergeStarted
+}
+
+func (f *scriptedFooter) TurnClock(ws ids.WorkspaceID) *frontendv1.FooterClock {
+	if clock := f.reading(ws).clock; clock != nil {
+		return clock
+	}
+	return f.idleFooter.TurnClock(ws)
+}
+
+// scriptedRoster is a roster alone on a scripted footer and on CLOCK, holding
+// REG, whose page clock never fires: a fact reaches it once, so a test counts
+// exactly the renders it cost.
+func scriptedRoster(t *testing.T, clock *clocktest.Manual, reg sidebar.Registry, opts ...sidebar.Option) (sidebarResolver, *scriptedFooter) {
+	t.Helper()
+	foot, surfaces := newScriptedFooter(), dlog.NewTestSurfaces()
+	stopped := func(time.Duration, func()) func() bool { return func() bool { return true } }
+	r, err := sidebar.New(testColors(), surfaces, foot, append([]sidebar.Option{
+		sidebar.WithClock(clock.Now), sidebar.WithPageClock(stopped), sidebar.WithPageRecentFloor(0),
+	}, opts...)...)
+	if err != nil {
+		t.Fatalf("sidebar.New: %v", err)
+	}
+	r.SetRegistry(withSpaceLeads(reg))
+	r.Settle()
+	return sidebarResolver{Resolver: r, surfaces: surfaces}, foot
+}

@@ -3,6 +3,7 @@ package sidebar
 import (
 	"errors"
 	"fmt"
+	"maps"
 	"slices"
 	"time"
 
@@ -211,25 +212,27 @@ func (r *resolver) mergedToken(set []ids.WorkspaceID) uint64 {
 // every merged workspace of every group, and TOKEN names the merged set.
 //
 // A group follows no repository fold: it folds by itself on the page.
-func (r *resolver) mergedSection(merged []wsm.Workspace, token uint64, log dlog.Logger) *frontendv1.RosterMergedSection {
-	byRepo := map[ids.RepoID][]wsm.Workspace{}
-	for _, ws := range merged {
-		byRepo[ws.Repo] = append(byRepo[ws.Repo], ws)
-	}
-	section := &frontendv1.RosterMergedSection{MergedRevision: &frontendv1.RosterMergedRevision{Revision: token}, KeyTargets: r.mergedKeyTargets(merged)}
+func (r *resolver) mergedSection(token uint64, log dlog.Logger) *frontendv1.RosterMergedSection {
+	// THE MERGES ARE SORTED AND GROUPED ONCE PER REGISTRY (registryIndex), of
+	// which they are most of the workspaces.
+	byRepo := maps.Clone(r.state.index.mergedByRepo)
+	section := &frontendv1.RosterMergedSection{MergedRevision: &frontendv1.RosterMergedRevision{Revision: token}, KeyTargets: r.mergedKeyTargets()}
 	since := r.now().Add(-recentWindow)
 	total := 0
 	for _, repo := range sortRepositories(r.state.reg.Repositories) {
-		workspaces, hasMerged := byRepo[repo.ID]
+		newest, hasMerged := byRepo[repo.ID]
 		delete(byRepo, repo.ID)
 		if !hasMerged {
 			continue
 		}
-		total += len(workspaces)
+		total += len(newest)
+		summary := mergedSummary(newest, since)
+		if recent := len(summary.Recent); recent > 0 {
+			// The oldest merge listed leaves the list just after its window.
+			r.noteDue(newest[recent-1].MergedAt.Add(recentWindow + time.Nanosecond))
+		}
 		section.Groups = append(section.Groups, &frontendv1.RosterMergedRepoGroup{
-			Key:     repoKey(repo),
-			Header:  repoGroupHeader(repo),
-			Summary: mergedSummary(sortMergedNewestFirst(workspaces), since),
+			Key: repoKey(repo), Header: repoGroupHeader(repo), Summary: summary,
 		})
 	}
 	section.Header = sectionHeader(MergedSectionLabel, total)
@@ -275,7 +278,6 @@ func (r *resolver) MergedPage(q MergedPageQuery) (MergedPage, error) {
 		_, ok := r.repositoryOf(ws)
 		return !ok
 	})
-	all := slices.Clone(merged)
 	if q.Repository != nil {
 		repo, ok := wsm.RepositoryNamed(r.state.reg.Repositories, wsm.RepoID(q.Repository.GetId()), q.Repository.GetDir())
 		if !ok {
@@ -298,7 +300,7 @@ func (r *resolver) MergedPage(q MergedPageQuery) (MergedPage, error) {
 	}
 	end := mergedReachEnd(q, start, len(merged))
 	rc := r.rowContext("")
-	numbers := r.mergedKeyNumbers(all)
+	numbers := r.mergedKeyNumbers()
 	for _, ws := range merged[start:end] {
 		out.Rows = append(out.Rows, &frontendv1.RosterMergedRow{Row: r.readRow(ws, rc), KeyNumber: numbers[ws.ID]})
 	}

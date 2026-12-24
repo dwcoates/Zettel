@@ -6,10 +6,16 @@ import (
 	"strings"
 	"testing"
 
+	frontendv1 "zettel/proto/frontend/v1"
+
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
+	"zettel/daemon/internal/resolve/footer"
 	"zettel/daemon/internal/resolve/sidebar"
+	"zettel/daemon/internal/shimclient"
 	"zettel/daemon/internal/wsm"
+	"zettel/daemon/internal/wsm/wsmtest"
+	"zettel/logging/clock/clocktest"
 )
 
 // foldOf answers the fold the tab bar names on workspace ID's tab.
@@ -169,4 +175,104 @@ func TestCollapsedFoldsRefusesACollapsedTabNamingNoFold(t *testing.T) {
 
 	// Act
 	sidebar.CollapsedFolds(tabs)
+}
+
+// TestTheKeptTreeIsTheTreeAFreshBuildDraws makes one change of each kind that
+// may move where a workspace is drawn, and of the kinds that move only a row,
+// and holds the tree the roster keeps to one built from scratch: a change that
+// moves a place builds it again, and any other keeps it.
+func TestTheKeptTreeIsTheTreeAFreshBuildDraws(t *testing.T) {
+	line := func(edit func(q *sidebar.MergeQueue)) func(sidebarResolver, queueFixture) {
+		return func(r sidebarResolver, _ queueFixture) {
+			q := sidebar.MergeQueue{
+				Line:        []sidebar.QueueEntry{{Workspace: "w-testing", Admitted: true}, {Workspace: "w-fix"}, {Workspace: "w-wait-1"}, {Workspace: "w-wait-2"}},
+				Remediating: []sidebar.QueueEntry{{Workspace: "w-rebasing"}},
+			}
+			edit(&q)
+			r.SetMergeQueue(theRepo, q)
+		}
+	}
+	install := func(edit func(ws *wsm.Workspace)) func(sidebarResolver, queueFixture) {
+		return func(r sidebarResolver, f queueFixture) {
+			next := f.reg
+			next.Workspaces = append([]wsm.Workspace(nil), f.reg.Workspaces...)
+			for i := range next.Workspaces {
+				if next.Workspaces[i].ID == "w-plain" {
+					edit(&next.Workspaces[i])
+				}
+			}
+			r.SetRegistry(next)
+		}
+	}
+	tests := []struct {
+		name string
+		// arrange runs before the trees are counted.
+		arrange func(r sidebarResolver, f queueFixture)
+		act     func(r sidebarResolver, f queueFixture)
+		// built is whether the change builds the tree again.
+		built bool
+	}{
+		{name: "a workspace is renamed", act: install(func(ws *wsm.Workspace) { ws.Name = "renamed" }), built: true},
+		{name: "a workspace is filed under a parent", act: install(func(ws *wsm.Workspace) {
+			parent := ids.WorkspaceID("w-parent")
+			ws.Parent, ws.ParentFollows = &parent, true
+		}), built: true},
+		{name: "a workspace finishes", act: install(func(ws *wsm.Workspace) { ws.Finished = true }), built: true},
+		{name: "the selection moves", act: func(r sidebarResolver, _ queueFixture) { r.SetSelected("w-plain") }, built: true},
+		{name: "a cold gate is raised over a family", act: func(r sidebarResolver, _ queueFixture) {
+			r.SetColdGate("w-parent", &frontendv1.FeedId{Value: "cold-gate:w-parent"}, gateCard(1))
+		}, built: true},
+		{name: "a cold gate is lifted", arrange: func(r sidebarResolver, _ queueFixture) {
+			r.SetColdGate("w-parent", &frontendv1.FeedId{Value: "cold-gate:w-parent"}, gateCard(1))
+		}, act: func(r sidebarResolver, _ queueFixture) { r.SetColdGate("w-parent", nil, nil) }, built: true},
+		{name: "a merge joins the queue", act: line(func(q *sidebar.MergeQueue) {
+			q.Line = append(q.Line, sidebar.QueueEntry{Workspace: "w-plain"})
+		}), built: true},
+		{name: "a merge leaves the queue", act: line(func(q *sidebar.MergeQueue) { q.Line = q.Line[:3] }), built: true},
+		{name: "two waiting merges change places", act: line(func(q *sidebar.MergeQueue) { q.Line[2], q.Line[3] = q.Line[3], q.Line[2] }), built: true},
+		{name: "the queue is paused", act: line(func(q *sidebar.MergeQueue) { q.Pause = pausedBy() }), built: true},
+		{name: "the queue's deploy check is escalated", act: line(func(q *sidebar.MergeQueue) {
+			q.Repository = repo.ID
+			q.Mediation = &sidebar.QueueDeployCheck{Repo: repo.ID, Stage: sidebar.MediationEscalated, Lead: wsmtest.MergeQueueLeadID(repo.ID)}
+		}), built: true},
+		{name: "a merge is taken off the queue's evicted ones", act: func(r sidebarResolver, _ queueFixture) { r.SetOffQueue(nil) }, built: true},
+		{name: "a merge at work starts over behind another", act: func(r sidebarResolver, _ queueFixture) {
+			r.SetMerge("w-testing", footer.MergeFacts{State: "merging", Step: footer.StepRebasing})
+		}, built: true},
+		{name: "a merge at work moves on where it stands", act: func(r sidebarResolver, _ queueFixture) {
+			r.SetMerge("w-testing", footer.MergeFacts{State: "merging", Step: footer.StepCommitting})
+		}, built: false},
+		{name: "a workspace joins a GitHub merge queue", act: func(r sidebarResolver, _ queueFixture) {
+			r.SetGithubQueue([]sidebar.GithubQueueEntry{{Workspace: "w-plain", Place: 1, Total: 2}})
+		}, built: false},
+		{name: "a workspace's session links", act: func(r sidebarResolver, _ queueFixture) { r.OnLink("w-plain", shimclient.LinkConnected) }, built: false},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange
+			f := newQueueFixture()
+			f.reg.Workspaces = append(f.reg.Workspaces, placed(workspace("w-plain", "plain"), 8))
+			r, _ := scriptedRoster(t, clocktest.NewManual(epoch), f.reg)
+			line(func(*sidebar.MergeQueue) {})(r, f)
+			r.SetOffQueue([]sidebar.OffQueueEntry{{Workspace: "w-evicted"}})
+			r.SetMerge("w-testing", footer.MergeFacts{State: "merging", Step: footer.StepTesting})
+			if tt.arrange != nil {
+				tt.arrange(r, f)
+			}
+			r.Settle()
+			mark := len(r.surfaces.Records())
+
+			// Act
+			tt.act(r, f)
+			r.Settle()
+
+			// Assert
+			if got := rendersSince(t, r.surfaces.Records(), mark).treesBuilt; (got > 0) != tt.built {
+				t.Fatalf("the change built %d trees, want it built again = %v", got, tt.built)
+			}
+			if !sidebar.KeptTreeIsFresh(r.Resolver) {
+				t.Fatal("the tree the roster keeps is not the one a fresh build draws")
+			}
+		})
+	}
 }

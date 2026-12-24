@@ -13,6 +13,7 @@ import (
 	"zettel/daemon/internal/resolve/sidebar"
 	"zettel/daemon/internal/shimclient"
 	"zettel/daemon/internal/viewquiet"
+	"zettel/logging/clock/clocktest"
 )
 
 type skipCounter struct {
@@ -241,5 +242,59 @@ func TestAMergedWorkspaceMovingOntoADepartureArmWhileQuietIsStillADeparture(t *t
 	}
 	if _, ok := dlog.FindRecord(surfaces.Records(), dlog.RecordQuery{Level: "info", Operation: "daemon.sidebar.quiet_departure"}); !ok {
 		t.Fatalf("no daemon.sidebar.quiet_departure record: %v", surfaces.Records())
+	}
+}
+
+// TestLeavingTheQuietStatePublishesWhatADeclinedFactLeftOwed walks the facts
+// that move nothing themselves while the lid is closed, and what the lid's
+// opening must still publish for them.
+func TestLeavingTheQuietStatePublishesWhatADeclinedFactLeftOwed(t *testing.T) {
+	first, moved := epoch.Add(time.Minute), epoch.Add(2*time.Minute)
+	interacted := func(t *testing.T, r sidebarResolver) int64 {
+		return rowOf(t, latestPush(t, r), theWS).GetLastInteracted().GetAtMs()
+	}
+	tests := []struct {
+		name string
+		// while is what is told while the lid is closed.
+		while       func(r sidebarResolver, clock *clocktest.Manual)
+		drawn       func(t *testing.T, r sidebarResolver) int64
+		quiet, open int64
+	}{
+		{name: "a queue stated before an interaction moved its instant alone", while: func(r sidebarResolver, _ *clocktest.Manual) {
+			r.SetMergeQueue(theRepo, sidebar.MergeQueue{})
+			r.SetInteracted(theWS, moved)
+		}, drawn: interacted, quiet: first.UnixMilli(), open: moved.UnixMilli()},
+		{name: "a queue stated after an interaction moved its instant alone", while: func(r sidebarResolver, _ *clocktest.Manual) {
+			r.SetInteracted(theWS, moved)
+			r.SetMergeQueue(theRepo, sidebar.MergeQueue{})
+		}, drawn: interacted, quiet: first.UnixMilli(), open: moved.UnixMilli()},
+		{name: "the clock moved something after a fact that moved nothing", while: func(r sidebarResolver, clock *clocktest.Manual) {
+			r.FooterStatusChanged(theWS)
+			r.Settle()
+			clock.Advance(25 * time.Hour)
+		}, drawn: func(t *testing.T, r sidebarResolver) int64 {
+			return int64(len(recentOf(summaryOf(t, r))))
+		}, quiet: 1, open: 0},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange
+			gate, clock := viewquiet.New(&skipCounter{skipped: map[string]int{}}), clocktest.NewManual(epoch)
+			r, _ := scriptedRoster(t, clock, registry(workspace(string(theWS), "one"), mergedAt("w-landed", time.Hour)), sidebar.WithQuiet(gate))
+			r.SetInteracted(theWS, first)
+			gate.Set(true)
+			tt.while(r, clock)
+			if got := tt.drawn(t, r); got != tt.quiet {
+				t.Fatalf("while quiet the roster draws %d, want the %d it stood at", got, tt.quiet)
+			}
+
+			// Act
+			gate.Set(false)
+
+			// Assert
+			if got := tt.drawn(t, r); got != tt.open {
+				t.Fatalf("once the lid opened the roster draws %d, want %d", got, tt.open)
+			}
+		})
 	}
 }
