@@ -118,7 +118,8 @@ one INFO record, `daemon.dlog.roll_elsewhere`, `store.log.roll_elsewhere`,
 `sidecar.log.roll_elsewhere` or `<runtime>.log.roll_elsewhere`, with the same six
 fields.
 
-A LOG SOMEBODY REMOVED is found when it is next to roll, its path naming nothing.
+A LOG SOMEBODY REMOVED is found when it is next to roll, its path naming nothing,
+and the daemon's stdio log at its next hourly pass.
 Its writer goes on in a fresh file there, and the loss is one ERROR record, a
 `roll_failed` at the step `recreate_removed`.
 

@@ -52,18 +52,19 @@ func TestARollLocksTheFreshCurrentFileAndReleasesTheRetiredOne(t *testing.T) {
 	}
 }
 
-func TestNamesFile(t *testing.T) {
+func TestFileAt(t *testing.T) {
 	cases := []struct {
-		name   string
-		change func(t *testing.T, path string)
-		want   bool
+		name       string
+		change     func(t *testing.T, path string)
+		wantSame   bool
+		wantAbsent bool
 	}{
-		{name: "the path still names the open file", change: func(*testing.T, string) {}, want: true},
-		{name: "the path was removed", change: func(t *testing.T, path string) { mustRemove(t, path) }, want: false},
+		{name: "the path still names the open file", change: func(*testing.T, string) {}, wantSame: true},
+		{name: "the path was removed", change: func(t *testing.T, path string) { mustRemove(t, path) }, wantAbsent: true},
 		{name: "the path names a newer file", change: func(t *testing.T, path string) {
 			mustRemove(t, path)
 			writeAged(t, path, "new\n", fresh)
-		}, want: false},
+		}},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -78,11 +79,11 @@ func TestNamesFile(t *testing.T) {
 			tc.change(t, path)
 
 			// Act.
-			got, err := NamesFile(path, f)
+			same, absent, err := FileAt(path, f)
 
 			// Assert.
-			if err != nil || got != tc.want {
-				t.Fatalf("NamesFile = (%v, %v), want %v", got, err, tc.want)
+			if err != nil || same != tc.wantSame || absent != tc.wantAbsent {
+				t.Fatalf("FileAt = (%v, %v, %v), want same=%v absent=%v", same, absent, err, tc.wantSame, tc.wantAbsent)
 			}
 		})
 	}

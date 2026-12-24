@@ -59,9 +59,9 @@ type stdioSource struct {
 // and a roll renames the file under it.
 //
 // THE SLOTS ARE PROBED IN THE ORDER A FILE MOVES THROUGH THEM, the path and
-// then .1 to the last (logging.LastSlot), so a roll in another daemon during the probe cannot hide the
-// file: when a slot is found not to hold it, the file is in a later slot or
-// removed.
+// then .1 to the last (logging.LastSlot), so a roll in another daemon during the
+// probe cannot hide the file: when a slot is found not to hold it, the file is in
+// a later slot or removed.
 //
 // A REMOVED FILE IS NEVER TAKEN FOR OURS. It has no name left to compare, and
 // an unlinked file is what the test runner hands every unit as its stdout and
@@ -151,7 +151,8 @@ func (l *stdioLog) point() error {
 // stdioPass is what one maintain did.
 type stdioPass struct {
 	// rejoined says this daemon opened the file the path names in place of the
-	// one it held, which another daemon had rolled.
+	// one it held, which another daemon had rolled, or one it created there
+	// because somebody had removed the log.
 	rejoined bool
 	// rolled says this daemon rolled the log, at the cap or at expiry. What did
 	// not go as a roll does is the file's own report (recordRolls).
@@ -197,6 +198,8 @@ var errStdioBusy = errors.New("another daemon is maintaining the stdio log")
 //   - A daemon started on a file already rolled away finds it by its identity
 //     (identifyStdio). Only one started on a file already removed does not, and
 //     its predecessor writes to such a file only as said above.
+//   - A log somebody removed is created afresh by a roll, which reports the loss
+//     (logging.StepRecreate).
 //   - A roll that failed leaves this daemon on the file it held, and fds on it
 //     too. The generations are aged all the same, and the next pass tries again.
 func (l *stdioLog) maintain(now time.Time) (stdioPass, error) {
@@ -242,7 +245,7 @@ func (l *stdioLog) lockMaintenance() (unlock func() error, err error) {
 
 // maintainLocked is maintain under the maintenance lock.
 func (l *stdioLog) maintainLocked(now time.Time, pass *stdioPass) error {
-	rejoined, err := l.rejoin()
+	rejoined, removed, err := l.rejoin()
 	pass.rejoined = rejoined
 	if err != nil && rejoined {
 		// The fresh file is held whatever became of the retired one, so fds
@@ -261,7 +264,7 @@ func (l *stdioLog) maintainLocked(now time.Time, pass *stdioPass) error {
 		return fmt.Errorf("age the stdio log %q: %w", l.path, err)
 	}
 	var failed error
-	if expired || info.Size() >= CapBytes {
+	if removed || expired || info.Size() >= CapBytes {
 		outcome, err := l.roll(l.file)
 		if err != nil {
 			failed = fmt.Errorf("roll the stdio log %q: %w", l.path, err)
@@ -280,30 +283,31 @@ func (l *stdioLog) maintainLocked(now time.Time, pass *stdioPass) error {
 }
 
 // rejoin opens the file the path names when it is not the one held, another
-// daemon having rolled the log. It answers true once the fresh file is held,
-// beside any failure to let the retired one go.
-func (l *stdioLog) rejoin() (bool, error) {
+// daemon having rolled the log. It answers rejoined once the fresh file is held,
+// beside any failure to let the retired one go. It leaves a path that names
+// nothing alone and answers that the log was removed.
+func (l *stdioLog) rejoin() (rejoined, removed bool, err error) {
 	held := l.file.File()
 	if held == nil {
-		return false, fmt.Errorf("maintain the stdio log %q: it is closed", l.path)
+		return false, false, fmt.Errorf("maintain the stdio log %q: it is closed", l.path)
 	}
-	current, err := logging.NamesFile(l.path, held)
+	current, removed, err := logging.FileAt(l.path, held)
 	if err != nil {
-		return false, fmt.Errorf("compare the held stdio log with its path: %w", err)
+		return false, false, fmt.Errorf("compare the held stdio log with its path: %w", err)
 	}
-	if current {
-		return false, nil
+	if current || removed {
+		return false, removed, nil
 	}
 	file, err := logging.OpenRotating(l.path, CapBytes, logging.DefaultBackups)
 	if err != nil {
-		return false, fmt.Errorf("rejoin the stdio log %q: %w", l.path, err)
+		return false, false, fmt.Errorf("rejoin the stdio log %q: %w", l.path, err)
 	}
 	retired := l.file
 	l.file = file
 	if err := l.release(retired); err != nil {
-		return true, fmt.Errorf("let go of the rolled stdio log %q: %w", l.path, err)
+		return true, false, fmt.Errorf("let go of the rolled stdio log %q: %w", l.path, err)
 	}
-	return true, nil
+	return true, false, nil
 }
 
 func (l *stdioLog) close() error {

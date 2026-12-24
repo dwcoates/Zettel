@@ -217,9 +217,10 @@ func agedPast(now time.Time, retention time.Duration) pruneRule {
 	return pruneRule{expired: func(lastWrite time.Time) bool { return lastWrite.Before(cutoff) }}
 }
 
-// NamesFile answers whether path names the file f has open. A holder of a log
-// several processes roll asks it whether another one rolled the file it holds.
-func NamesFile(path string, f *os.File) (bool, error) { return namesFile(path, f) }
+// FileAt answers whether path names the file f has open, and whether it names
+// nothing at all. A holder of a log several processes roll asks it whether another
+// one rolled the file it holds, or somebody removed it.
+func FileAt(path string, f *os.File) (same, absent bool, err error) { return fileAt(path, f) }
 
 // PruneDirectory removes, from every log family in dir that owned names and no
 // writer holds, each file whose last write is older than retention.

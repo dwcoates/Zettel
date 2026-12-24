@@ -6,6 +6,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"slices"
 	"syscall"
 	"testing"
 	"time"
@@ -330,6 +331,8 @@ func TestStdioMaintainRejoinsALogAnotherDaemonRolled(t *testing.T) {
 		name string
 		// arrange is what the other daemon left, this one still on its old file.
 		arrange func(t *testing.T, f stdioFixture)
+		// wantSteps are the steps of the rolls the file reports.
+		wantSteps []string
 	}{
 		{name: "the rolled file is under the cap", arrange: func(t *testing.T, f stdioFixture) {
 			f.moveTo(t, 1)
@@ -342,7 +345,8 @@ func TestStdioMaintainRejoinsALogAnotherDaemonRolled(t *testing.T) {
 			f.moveTo(t, 1)
 			createIn(t, f.logsDir, StdioLogName)
 		}},
-		{name: "the path names nothing", arrange: func(t *testing.T, f stdioFixture) { f.moveTo(t, 1) }},
+		{name: "the path names nothing, which is a removed log and no roll", arrange: func(t *testing.T, f stdioFixture) { f.moveTo(t, 1) },
+			wantSteps: []string{logging.StepRecreate}},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -357,6 +361,13 @@ func TestStdioMaintainRejoinsALogAnotherDaemonRolled(t *testing.T) {
 			// Assert.
 			if err != nil || !result.rejoined || result.rolled {
 				t.Fatalf("maintain = (%+v, %v), want it rejoined and not rolled", result, err)
+			}
+			var steps []string
+			for _, report := range l.file.TakeRollReports() {
+				steps = append(steps, report.Step)
+			}
+			if !slices.Equal(steps, tc.wantSteps) {
+				t.Errorf("the file reports the steps %v, want %v", steps, tc.wantSteps)
 			}
 			f.writeThroughFd(t, "after\n")
 			if got := readText(t, f.path); got != "after\n" {

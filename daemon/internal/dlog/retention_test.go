@@ -232,33 +232,56 @@ func TestRetainOnceLeavesABusyStdioLogToTheOtherDaemon(t *testing.T) {
 	}
 }
 
-func TestRetainOnceRecordsAStdioLogThatCannotRoll(t *testing.T) {
-	// Arrange: a stdio log past the retention that cannot roll.
-	f := newRetentionFixture(t)
-	std := newStdioFixtureIn(t, f.logsDir)
-	f.s.stdio = std.adopt(t)
-	std.writeThroughFd(t, "old\n")
-	age(t, std.path, f.stale())
-	rolltest.Block(t, std.path)
-
-	// Act.
-	f.s.retainOnce(f.now)
-
-	// Assert: one record of it, one failure counted, and no roll claimed.
-	var rolls []map[string]any
-	for _, rec := range readRecords(t, f.runLog) {
-		switch rec["operation"] {
-		case "daemon.dlog.roll_failed":
-			rolls = append(rolls, rec)
-		case "daemon.dlog.retention_failed":
-			t.Errorf("record %v, want the failed roll recorded once", rec)
-		}
+func TestRetainOnceRecordsWhatWentWrongWithARollOfTheStdioLog(t *testing.T) {
+	cases := []struct {
+		name         string
+		arrange      func(t *testing.T, f retentionFixture, std stdioFixture)
+		wantStep     string
+		wantRejoined bool
+	}{
+		{name: "a log past the retention that cannot roll", arrange: func(t *testing.T, f retentionFixture, std stdioFixture) {
+			std.writeThroughFd(t, "old\n")
+			age(t, std.path, f.stale())
+			rolltest.Block(t, std.path)
+		}, wantStep: logging.StepOpen},
+		{name: "a log somebody removed", arrange: func(t *testing.T, _ retentionFixture, std stdioFixture) {
+			if err := os.Remove(std.path); err != nil {
+				t.Fatalf("remove: %v", err)
+			}
+		}, wantStep: logging.StepRecreate, wantRejoined: true},
 	}
-	if len(rolls) != 1 || rolls[0]["level"] != "error" || rolls[0]["context"].(map[string]any)["log"] != std.path {
-		t.Errorf("roll_failed records %v, want one of the stdio log", rolls)
-	}
-	if ctx := f.passRecord(t)["context"].(map[string]any); ctx["failures"] != float64(1) || ctx["stdio_rolled"] != false {
-		t.Errorf("pass context %v, want one failure and no roll", ctx)
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			// Arrange.
+			f := newRetentionFixture(t)
+			std := newStdioFixtureIn(t, f.logsDir)
+			f.s.stdio = std.adopt(t)
+			tc.arrange(t, f, std)
+
+			// Act.
+			f.s.retainOnce(f.now)
+
+			// Assert: one record of it, one failure counted, and no roll claimed.
+			var rolls []map[string]any
+			for _, rec := range readRecords(t, f.runLog) {
+				switch rec["operation"] {
+				case "daemon.dlog.roll_failed":
+					rolls = append(rolls, rec)
+				case "daemon.dlog.retention_failed":
+					t.Errorf("record %v, want the roll recorded once", rec)
+				}
+			}
+			if len(rolls) != 1 || rolls[0]["level"] != "error" {
+				t.Fatalf("roll_failed records %v, want one at error", rolls)
+			}
+			if ctx := rolls[0]["context"].(map[string]any); ctx["log"] != std.path || ctx["step"] != tc.wantStep {
+				t.Errorf("roll_failed context %v, want the stdio log at %s", ctx, tc.wantStep)
+			}
+			ctx := f.passRecord(t)["context"].(map[string]any)
+			if ctx["failures"] != float64(1) || ctx["stdio_rolled"] != false || ctx["stdio_rejoined"] != tc.wantRejoined {
+				t.Errorf("pass context %v, want one failure, no roll and rejoined=%v", ctx, tc.wantRejoined)
+			}
+		})
 	}
 }
 
