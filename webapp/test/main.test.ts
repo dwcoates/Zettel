@@ -535,6 +535,24 @@ describe("the boot", { timeout: BOOT_TIMEOUT_MS }, () => {
     }
   });
 
+  test("times a turn's first text, and stops when the page is torn down", async () => {
+    // Arrange: a text received in the future is a clock that stepped, which the
+    // timing records at warn, the one trace of it a boot at info forwards.
+    await bootMain();
+    const { firstTextDrawn } = await import("../src/first-text.js");
+    const stepped = (): number =>
+      page.clientLogs.filter((call) => call.record.message.startsWith("a latency ended before it began")).length;
+    firstTextDrawn(Date.now() + 60_000);
+    const whileUp = stepped();
+
+    // Act
+    (await import("../src/page-teardown.js")).tearDownPage();
+    firstTextDrawn(Date.now() + 60_000);
+
+    // Assert
+    expect([whileUp, stepped()]).toEqual([1, 1]);
+  });
+
   test("probes its own process's stalls, and stops when the page is torn down", async () => {
     // Arrange
     await bootMain();

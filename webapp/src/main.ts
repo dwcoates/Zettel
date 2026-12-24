@@ -287,11 +287,11 @@ export async function boot(): Promise<void> {
     ));
     // A PROMPT'S ECHO ends at its row or held card drawn here (prompt-echo.ts).
     const promptEcho = createPromptEcho(latencyEnv.wallNow, (kind, seconds) => latencies.record(kind, seconds));
-    installPromptEcho(promptEcho);
+    stopAtPageTeardown(installPromptEcho(promptEcho));
     // A TURN'S FIRST TEXT ends its way through Zettel drawn here (first-text.ts).
-    installFirstTextTiming(
+    stopAtPageTeardown(installFirstTextTiming(
       createFirstTextTiming(pagePresence(), latencyEnv.wallNow, (kind, seconds) => latencies.record(kind, seconds)),
-    );
+    ));
     logBootTiming();
     log.info("the webapp booted", {
       operation: "main.boot",

@@ -169,8 +169,10 @@ describe("mountFeed: opening the root feed", () => {
     const { host } = mount(h);
     await settle();
     const told: [number, boolean][] = [];
-    const uninstall = installFirstTextTiming((at) =>
-      told.push([at, host.querySelector('[data-feed-row="r1"]') !== null]));
+    const uninstall = installFirstTextTiming({
+      drawn: (at) => told.push([at, host.querySelector('[data-feed-row="r1"]') !== null]),
+      dispose: () => undefined,
+    });
     // Act
     channel.push(create(WatchFeedResponseSchema, {
       row: responseRow("r1"),
@@ -188,7 +190,7 @@ describe("mountFeed: opening the root feed", () => {
     const { host } = mount(h);
     await settle();
     const told: number[] = [];
-    const uninstall = installFirstTextTiming((at) => told.push(at));
+    const uninstall = installFirstTextTiming({ drawn: (at) => told.push(at), dispose: () => undefined });
     // Act
     channel.push(push(responseRow("r1")));
     await settle();
