@@ -26,7 +26,7 @@ func write(t *testing.T, body string) string {
 
 func TestReadAnswersWhatEmacsRecorded(t *testing.T) {
 	// Arrange
-	path := write(t, `{"command":["/bin/sh","-c","x","/b/zettel"],"stated":["ZETTEL_STATE_DIR=/s"],"looksFresh":["/bin/bash","/c/build.sh","--looks-fresh"]}`)
+	path := write(t, `{"program":"/b/zettel","command":["/bin/sh","-c","x","/b/zettel"],"stated":["ZETTEL_STATE_DIR=/s"],"looksFresh":["/bin/bash","/c/build.sh","--looks-fresh"]}`)
 
 	// Act
 	got, found, err := Read(path)
@@ -35,7 +35,7 @@ func TestReadAnswersWhatEmacsRecorded(t *testing.T) {
 	if err != nil || !found {
 		t.Fatalf("Read = %v, %v; want the record", found, err)
 	}
-	if !slices.Equal(got.Command, []string{"/bin/sh", "-c", "x", "/b/zettel"}) || !slices.Equal(got.Stated, []string{"ZETTEL_STATE_DIR=/s"}) || !slices.Equal(got.LooksFresh, []string{"/bin/bash", "/c/build.sh", "--looks-fresh"}) {
+	if got.Program != "/b/zettel" || !slices.Equal(got.Command, []string{"/bin/sh", "-c", "x", "/b/zettel"}) || !slices.Equal(got.Stated, []string{"ZETTEL_STATE_DIR=/s"}) || !slices.Equal(got.LooksFresh, []string{"/bin/bash", "/c/build.sh", "--looks-fresh"}) {
 		t.Fatalf("Read = %+v", got)
 	}
 }
@@ -51,12 +51,14 @@ func TestReadOfNoRecordIsNoFailure(t *testing.T) {
 }
 
 func TestReadRefusesARecordItCannotRun(t *testing.T) {
-	const check = `"looksFresh":["/bin/bash"]`
+	const check = `"program":"/b/zettel","looksFresh":["/bin/bash"]`
 	tests := []struct{ name, body, want string }{
 		{"not JSON", `{`, "launch record"},
 		{"no command", `{` + check + `}`, "command"},
 		{"a relative command", `{"command":["zettel"],` + check + `}`, "command"},
-		{"no check", `{"command":["/b/zettel"]}`, "looksFresh"},
+		{"no program", `{"command":["/b/zettel"],"looksFresh":["/bin/bash"]}`, "program"},
+		{"a relative program", `{"program":"zettel","command":["/b/zettel"],"looksFresh":["/bin/bash"]}`, "program"},
+		{"no check", `{"program":"/b/zettel","command":["/b/zettel"]}`, "looksFresh"},
 		{"a stated entry with no name", `{"command":["/b/zettel"],` + check + `,"stated":["=v"]}`, "NAME=VALUE"},
 		{"a stated entry with no value", `{"command":["/b/zettel"],` + check + `,"stated":["NAME"]}`, "NAME=VALUE"},
 	}
@@ -102,9 +104,11 @@ func TestEnvironLaysTheEnvFileOverTheStartersAndEmacssOverBoth(t *testing.T) {
 // start is one early start over fakes: what each collaborator answers, and
 // what became of it.
 type start struct {
-	claim, envFileErr, checkErr, becomeErr error
-	envFile                                string
-	run                                    scriptrunner.Run
+	claim, envFileErr, checkErr, becomeErr, programErr error
+	envFile                                            string
+	run                                                scriptrunner.Run
+	// recorded is the program the record names, and "" the one that runs.
+	recorded string
 
 	checked    []string
 	checkedEnv []string
@@ -113,13 +117,20 @@ type start struct {
 	log        *dlog.TestLogger
 }
 
-func (s *start) begin() error {
+func (s *start) begin(t *testing.T) error {
+	t.Helper()
 	s.log = dlog.NewTestLogger()
+	own := write(t, "a daemon")
+	if s.recorded == "" {
+		s.recorded = own
+	}
 	return Start(context.Background(), Record{
+		Program:    s.recorded,
 		Command:    []string{"/bin/sh", "-c", "x", "/b/zettel"},
 		Stated:     []string{"ZETTEL_STATE_DIR=/s"},
 		LooksFresh: []string{"/bin/bash", "/c/build.sh", "--looks-fresh"},
 	}, Deps{
+		Program:    func() (string, error) { return own, s.programErr },
 		ProbeClaim: func() error { return s.claim },
 		EnvFile:    func() (string, error) { return s.envFile, s.envFileErr },
 		Environ:    []string{"HOME=/h"},
@@ -148,7 +159,7 @@ func TestStartBecomesTheRecordedDaemonUnderTheUsersEnvironment(t *testing.T) {
 	s := &start{envFile: write(t, envFileText)}
 
 	// Act
-	err := s.begin()
+	err := s.begin(t)
 
 	// Assert
 	if err != nil {
@@ -173,6 +184,8 @@ func TestStartStandsAside(t *testing.T) {
 	}{
 		{"for a daemon that holds the claim", start{claim: daemonaddr.ErrClaimed, envFile: write(t, envFileText)}},
 		{"with no env file recorded", start{}},
+		{"for another checkout's daemon", start{recorded: write(t, "a daemon"), envFile: write(t, envFileText)}},
+		{"for a daemon whose checkout is gone", start{recorded: "/no/such/zettel", envFile: write(t, envFileText)}},
 		{"for a build that is owed", start{envFile: write(t, envFileText), run: scriptrunner.Run{ExitCode: 1, Output: "daemon: worth a build"}}},
 	}
 	for _, tc := range tests {
@@ -181,7 +194,7 @@ func TestStartStandsAside(t *testing.T) {
 			s := tc.start
 
 			// Act
-			err := s.begin()
+			err := s.begin(t)
 
 			// Assert
 			if err != nil || s.became != nil {
@@ -201,6 +214,8 @@ func TestStartRecordsAFailureOnceAndAnswersIt(t *testing.T) {
 		start  start
 		became bool
 	}{
+		{"no name for its own program", start{programErr: cause}, false},
+		{"a recorded program it cannot look at", start{recorded: filepath.Join(write(t, "a file"), "zettel")}, false},
 		{"an undecided claim", start{claim: cause}, false},
 		{"an unreadable record of the env file", start{envFileErr: cause}, false},
 		{"an env file that is gone", start{envFile: "/no/such/env"}, false},
@@ -216,7 +231,7 @@ func TestStartRecordsAFailureOnceAndAnswersIt(t *testing.T) {
 			s := tc.start
 
 			// Act
-			err := s.begin()
+			err := s.begin(t)
 
 			// Assert
 			if err == nil || (s.became != nil) != tc.became {

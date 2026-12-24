@@ -53,6 +53,8 @@ const checkOwed = 1
 
 // Record is how Emacs last started, or would have started, its daemon.
 type Record struct {
+	// Program is the daemon's program file, which Command runs.
+	Program string `json:"program"`
 	// Command is the whole command Emacs spawns: the shell that detaches the
 	// daemon and points its output at its file, then the daemon's own command
 	// line.
@@ -81,6 +83,9 @@ func Read(path string) (Record, bool, error) {
 	if len(r.Command) == 0 || !filepath.IsAbs(r.Command[0]) {
 		return Record{}, false, fmt.Errorf("earlystart: the launch record %s: command %q does not begin with an absolute path", path, r.Command)
 	}
+	if !filepath.IsAbs(r.Program) {
+		return Record{}, false, fmt.Errorf("earlystart: the launch record %s: program %q is not an absolute path", path, r.Program)
+	}
 	if len(r.LooksFresh) == 0 {
 		return Record{}, false, fmt.Errorf("earlystart: the launch record %s names no looksFresh command", path)
 	}
@@ -96,6 +101,10 @@ func Read(path string) (Record, bool, error) {
 // variable of the user's env file, and over that what Emacs states. It is what
 // Emacs, which loads the same file, hands the daemon it spawns itself. What
 // names an Emacs's own configuration is left out (userenv.EditorNames).
+//
+// ONE VARIABLE CAN DIFFER: one a person's configuration sets with setenv is in
+// Emacs's environment and in neither of these. The env file is where a daemon's
+// settings belong, since every deploy's successor reads them there too.
 func Environ(base []string, file map[string]string, stated []string) []string {
 	vars := map[string]string{}
 	set := func(kv string) {
@@ -125,6 +134,8 @@ func Environ(base []string, file map[string]string, stated []string) []string {
 
 // Deps are one early start's collaborators.
 type Deps struct {
+	// Program is this process's own program file (os.Executable).
+	Program func() (string, error)
 	// ProbeClaim answers whether the state root's boot claim is held
 	// (daemonaddr.ProbeBootClaim).
 	ProbeClaim func() error
@@ -141,10 +152,25 @@ type Deps struct {
 	Log    dlog.Logger
 }
 
-// Start becomes the daemon r names, or answers nil having stood aside: a
-// daemon already holds the claim, the user's environment is not recorded, or a
-// build is owed first. Each outcome is recorded here, a failure too.
+// Start becomes the daemon r names, or answers nil having stood aside: the
+// record names another checkout's daemon, a daemon already holds the claim, the
+// user's environment is not recorded, or a build is owed first. Each outcome is
+// recorded here, a failure too.
 func Start(ctx context.Context, r Record, d Deps) error {
+	// THE LAST EMACS TO LINK MAY HAVE RUN FROM ANOTHER CHECKOUT, and the one
+	// starting now would adopt that checkout's daemon instead of its own.
+	own, err := d.Program()
+	if err != nil {
+		return failed(d.Log, "find this program's own file", err)
+	}
+	same, err := sameFile(own, r.Program)
+	if err != nil {
+		return failed(d.Log, "compare the recorded daemon with this program", err)
+	}
+	if !same {
+		d.Log.Info(opStart, "the recorded daemon is another checkout's; none is started early", dlog.Context{"recorded": r.Program, "own": own})
+		return nil
+	}
 	switch err := d.ProbeClaim(); {
 	case errors.Is(err, daemonaddr.ErrClaimed):
 		d.Log.Info(opStart, "a daemon already holds the boot claim; none is started early", dlog.Context{})
@@ -187,6 +213,23 @@ func Start(ctx context.Context, r Record, d Deps) error {
 		return failed(d.Log, "become the recorded daemon", err)
 	}
 	return nil
+}
+
+// sameFile reports whether a and b name one file. A file that is not there is
+// not the other: the recorded checkout may have been deleted.
+func sameFile(a, b string) (bool, error) {
+	first, err := os.Stat(a)
+	if err != nil {
+		return false, err
+	}
+	second, err := os.Stat(b)
+	if errors.Is(err, fs.ErrNotExist) {
+		return false, nil
+	}
+	if err != nil {
+		return false, err
+	}
+	return os.SameFile(first, second), nil
 }
 
 // failed records that step of an early start failed with err and answers it,

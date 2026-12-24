@@ -44,6 +44,7 @@ func startAsRecorded(ctx context.Context, opts options) error {
 		return fmt.Errorf("zettel: %w", err)
 	}
 	return earlystart.Start(ctx, record, earlystart.Deps{
+		Program:    os.Executable,
 		ProbeClaim: func() error { return daemonaddr.ProbeBootClaim(layout.DaemonAddr()) },
 		EnvFile:    func() (string, error) { return userenv.Named(layout.EnvFileRecord()) },
 		Environ:    os.Environ(),

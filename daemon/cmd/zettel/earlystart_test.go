@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -27,13 +28,17 @@ func TestStartAsRecordedLeavesAStateRootWithNoRecordAsItIs(t *testing.T) {
 }
 
 func TestStartAsRecordedRecordsWhatBecameOfIt(t *testing.T) {
-	const record = `{"command":["/no/such/daemon"],"looksFresh":["/no/such/check"]}`
+	own, err := os.Executable()
+	if err != nil {
+		t.Fatal(err)
+	}
+	record := fmt.Sprintf(`{"program":%q,"command":["/no/such/daemon"],"looksFresh":["/no/such/check"]}`, own)
 	tests := []struct {
 		name, record, want string
 		held, fails        bool
 	}{
 		{name: "a record it cannot read", record: "{", want: "daemon.cmd.early_start", fails: true},
-		{name: "a daemon that runs", record: record, held: true, want: "daemon.earlystart"},
+		{name: "a daemon that runs", record: record, held: true, want: "a daemon already holds the boot claim"},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
