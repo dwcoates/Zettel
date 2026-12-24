@@ -40,27 +40,28 @@ last main unit does not change here.
 | Reader | What it reads today | With one start |
 | --- | --- | --- |
 | Phase checkpoint: `progressDoc.GatePhase`, `GateLog` | Phase 1 is recorded before the second start, with the log offset where it begins | `GatePhase` stays 0 and `GateLog.Phase` stays at `Start`. The run is one, so there is no boundary to resume at |
-| Adoption after a daemon restart: `progressDoc.TestRun`, `serviceRun` | The next daemon watches the recorded run again from its first line | The same. The record also says that the run holds both phases (`TestRunBothPhases`), so the next daemon reads its end as the whole gate's |
+| Adoption after a daemon restart: `progressDoc.TestRun`, `serviceRun` | The next daemon watches the recorded run again from its first line | The same. The record also names the suites the run was started with and those it runs first, so the next daemon counts its pass for exactly those |
 | Tests round: one tab, clock, suite list, count, log, verdict (owner ruling, 2026-12-22) | Built over the lines of both starts | Built over the lines of one |
-| Suite rows and counts: `suiteTracker`, `paintSuites`, `suiteCounts` | "starting", "N units planned", unit and suite verdict lines | The same lines. The main phase's planning prints nothing until the rule units have passed, so its suites stand waiting, and read `not run` when a rule unit fails |
+| Suite rows and counts: `suiteTracker`, `paintSuites`, `suiteCounts` | "starting", "N units planned", unit and suite verdict lines | The same lines. What the main phase's planning finds is held until the rule units have passed, so its suites stand waiting, and read `not run` when a rule unit fails |
 | Suites the run skips: "not selected by --suites, skipping" | Each start prints it for the other phase's suites, and `parseSuiteStates` lets the later line win, so the settled list drops them | One start selects all of them and prints none of these lines, so the settled list holds every selected suite, as the ruling says |
 | Footer line of the testing step | Each suite's edges | The same |
 | Step and round timings: `zettel_merge_step_seconds`, `zettel_merge_round_seconds` | One testing step and one tests round over both phases | The same, shorter |
-| The daemon's INFO records of the gate | Two "started", two "runner finished", one "rule suites passed; the rest run", or "did not pass, so the rest do not run" | One "started" and one "runner finished". The edge between the phases is still recorded, from the runner's own line that says it |
+| The daemon's INFO records of the gate | Two "started", two "runner finished", one "rule suites passed; the rest run", or "did not pass, so the rest do not run" | One "started" and one "runner finished". The edge between the phases is still recorded, from the runner's own line that says it. A daemon that adopts the run reads it from its first line, so it records that edge again |
 | Run metrics: `zettel_test_run_seconds` and the rest, by `gate` = `rules`, `main`, `rerun` | Each start pushes one report | The one start pushes one report for each phase, each over its own units and under its own `gate`. Same series, labels and meaning |
-| Governor decisions and admissions in those reports | Taken over each start's window | Taken over each phase's window |
+| Governor decisions and admissions in those reports | Taken over each start's window | Taken over each phase's window. A unit whose seat went on to a unit of the other phase, or to its planning, has no completion gap in either report: `Host.Admission` knows the run's own admissions and reports only those of the units it was asked about |
 | Typed events file: `observeGateRaces`, `racesOnly` | The second start truncates the first's, so each is read as its start ends | One file holds both phases and is read once, at the end. `racesOnly` looks at failed units only, so the rule units' passes add nothing to it |
 | `testrun.v1` event order | One `planned`, then units, then one `ended` | A `planned` for each phase, each before its phase's units, then one `ended`. The proto's comments say so. `zettel test run` never asks for two phases |
 | Failure hand-over: `writeFailingTests`, the brief's tail, `FailingSuites` | The gate's log from `GateLog.Start`, and the last 4000 bytes | The same. A failed rule phase ends the run right after its own summary, which is therefore still the tail |
 | Placement check (a file no suite reads) | Made in both starts; failing it ends the rule phase, so the rest does not run | Made once, while the rule phase is planned, and still ends the gate there |
 | Reuse report: `ParseGateReuse` | One `reuse: N units` total per start | One per phase, in the same words |
-| Pass records and timing history | Each start records its own units | Each phase records its own units: the rule phase's while the main units run |
+| Pass records and timing history | Each start records its own units | Each phase records its own units: the rule phase's while the main units run. Each phase loads its own copy of the timing history, and `Record` reads the file again under its lock, so neither loses the other's |
 | Profiles (`ProfileGate`) | One directory per start, beside its log | One directory, one subdirectory per unit |
 | Archived logs, and the runner's own under `/tmp/zettel-test-runs` | One archive; two runner logs | One archive; one runner log |
 | Hold-back, commandeering, hard stop, eviction, test service restart: `leaveOrStop`, `retireTestRun`, `testservicehold.go` | Stop or leave the one recorded run | The same. A run lost in its main phase starts over with the rule phase, whose units are reused if their passes were recorded |
 | Host fault (exit 75) and broken gate (126, 127) | Before any unit, in either start | Before any unit. The second start's chance to fail so is gone |
-| RAM disk and its place in line | The rule start takes a small disk, the main start waits in line again for a full one | One full disk, waited for once, before the rule units. On a host short of memory the rule units wait for the full size, where they waited for the small one |
+| RAM disk and its place in line | The rule start takes a small disk, the main start waits in line again for a full one | One full disk, waited for once, before the rule units (the runner sizes it by its arguments, and only a run of rule suites alone gets the small one). On a host short of memory the rule units wait for the full size, where they waited for the small one |
 | Git state net (`.claude/safe-test-run.sh`) | Around each start | Around the one. A rule unit that moved a ref fails the gate at its end, not before the main phase. The rule units are source scans and run no git that writes |
+| Texts that describe the gate: AGENTS.md, the `zettel-tests` skill, `gate` in the `zettel-metrics` catalog | "The rule suites' run", "the rest's run" | Changed in the same change to say phases of one run |
 | Remediation's gate (`fixgate.go`, `remediationfinish.go`) | One unphased run | Unchanged |
 
 ## How the runner works
@@ -71,27 +72,38 @@ does not select, when nothing is left over, and beside `--selection`,
 `--record`, `--coverage`, or a plan-only request: each of those reads the run as
 one plan. `bin/test-all.sh` itself does not change, since it hands its arguments on.
 
-1. **Start.** Before anything reads the checkout, the runner takes its state
-   (below). Then the RAM disk, the core seats and the reuse layer as today.
+1. **Start.** The runner makes ready what planning would otherwise write into the
+   checkout (below), then takes the checkout's state, before anything of the
+   planning reads it. Then the RAM disk, the core seats and the reuse layer as
+   today.
 2. **Plan the rule phase**, as today, with the placement check.
 3. **Run the rule units.** Beside them, plan the main phase: build each suite's
    units, decide which are reused, and lay out the schedule. It uses the same
-   reuse layer, so a `go list` the rule phase's planning made is not made again.
-   Its own hold a core seat as now. Everything it prints is held back.
+   reuse layer, so a `go list` the rule phase's planning made is not made again
+   (the placement check already lists every keyed suite's module). Its own hold a
+   core seat as now. The lines that say what it found are held back. A core seat
+   it waits for is said at once, as for any unit.
 4. **The rule units end.**
    - A failed unit, a suite that could not be planned, or an unplaced file: the
      run records, reports and exits as a run of the rule suites alone does. The
      held lines are dropped.
-   - All passed: go on.
-5. **Check the checkout.** Once the main phase's planning has ended too, take the
-   state again. Equal: the plan stands. Different: say which paths changed, throw
-   the plan away and plan again from the start, with a new reuse layer that
-   remembers nothing.
-6. **Say that the first suites passed**, print the held lines, and run the main
-   units. Beside them, record the rule phase: its timing history, metrics, pass
-   records and summary, by the same code as today.
+   - All passed: say so in one line, start recording the rule phase, and go on.
+5. **Settle the main plan.** Once its planning has ended, take the state again.
+   Equal, and every suite was planned: the plan stands. Otherwise say why, throw
+   the plan away, and plan now, as a second start does today.
+6. **Run the main units**, after printing the held lines. The rule phase is still
+   being recorded beside them: its timing history, metrics, pass records and
+   summary, by the same code as today.
 7. **End.** Wait for the rule phase's records, then record the main phase as
-   today. One `ended` event and one exit status cover both phases.
+   today. One `ended` event and one exit status cover both phases, and one closing
+   line names every suite that passed.
+
+**A plan made early can only save time, never fail the gate.** Planning beside the
+rule units meets a busier host than today's: `vitest list` has 4.5s and the harness
+list 6s, sized for planning alone. So a planning that failed in any way beside the
+rule units is said in the log and made again after them, at the moment and under
+the conditions it is made today. That one's result is final. A real failure is
+therefore found twice, which costs time on a gate that fails anyway.
 
 **The order is structural.** The main phase's units are handed to a second
 `run.Runner.Run`, which is called only by the code that holds the rule phase's
@@ -110,47 +122,87 @@ earlier could plan on a file a rule unit then changed. The runner makes that
 visible instead of assuming it away.
 
 The state of the checkout is, for every file git lists (tracked, and untracked
-but not ignored): its device, inode, mode, size, modification time and change
-time. The kernel sets the change time and nothing can set it back, so a file that
-was changed and restored still differs. Added and removed files change the list.
+but not ignored) and for every directory that holds one, up to the checkout
+itself: device, inode, mode, size, modification time and change time. A listed
+file that is not there is a state too. The kernel sets the change time and nothing
+can set it back:
+
+- a file changed and then restored still differs;
+- a file or a directory that came and went, was renamed away and back, or hid
+  others for a while changed the directory it stood in.
 
 The state is taken before the first read and again after the rule units and the
-planning have both ended. If the two are equal, no file changed in between, so
-what the planning read is what it would have read at the end. Nothing is assumed
-about which files the rule units write.
+planning have both ended. Equal states mean that no path was changed, added or
+removed in between, not even for a moment, so what the planning read is what it
+would have read at the end. Nothing is assumed about who writes: a rule unit, the
+editor, or the workspace's own session.
+
+**A directory also changes when an ignored file in it comes or goes.** That plans
+the main phase again although no input changed. It costs the time this change
+saves and nothing else, and the log names the directory. To keep it rare, the
+runner makes these ready before it takes the first state:
+
+- The npm dependencies of every selected suite's package, by the same
+  `bin/ensure-deps.sh` that planning calls. The later calls then find them
+  satisfied and take no lock beside the rule units, so no source scan meets a
+  lock directory or a half-made install. One that fails is planning's to report,
+  when it asks again.
+- The packages' cache directories (`.vite-cache/`, `.typecheck-cache/`), which a
+  fresh worktree lacks and whose first use would change the package's directory.
 
 Two things are not in the state:
 
-- **A file that came and went.** Directories are left out because the editor and
-  the workspace's own session rewrite ignored files beside the sources at any
-  time, and each rewrite would plan the main phase twice. Such a file cannot
-  cause a wrong pass. A unit planned for it fails, because it is gone. A key
-  computed with it matches no record, because a record is written only after the
-  inputs are read again. What it can cause is a suite failing that would have
-  passed, and no rule unit creates a file in the checkout.
 - **What git ignores.** No key reads it. The reuse layer lists it once, at the
-  start, so a tree the run itself generates for the first time in a fresh worktree
-  (`node_modules`, `.vite-cache`, `.typecheck-cache`) would be missing from that
-  list and be keyed as an input of any suite that lists its parent. Those trees
-  are declared in the roster (`Reuse.Generated`); the ones git ignores join the
-  list from the start, whether or not they exist yet.
+  start, so a tree the run itself makes for the first time would be missing from
+  that list and be keyed as an input of any suite that lists its parent. The trees
+  the roster declares as generated or built (`Reuse.Generated`, `Builds`) and git
+  ignores join the list from the start, whether or not they exist yet. (Git
+  matches a directory pattern against a path that does not exist only when the
+  path ends in a slash.)
+- **What lies outside the checkout** (the Go module cache, the tools' versions, the
+  shared `node_modules` store). No unit is given those to write, and other runs
+  could change them under today's gate just as well.
 
-What lies outside the checkout (the Go module cache, the tools' versions, the
-shared `node_modules` store) is not in the state. No unit is given those to
-write, and other runs could change them under today's gate just as well.
+Taking the state costs about 10,000 `lstat` calls for the files and 1,730 for the
+directories: 0.3s for git's list and at most 1.2s for the rest, in a Python probe
+on a host at load 38.
 
-Taking the state costs about 10,000 `lstat` calls: 0.3s for git's list and at most
-1.0s for the rest, in a Python probe on a host at load 38.
+### Planning again
+
+A second planning reads through a new reuse layer that remembers nothing, with its
+own work directory, its own copy of the timing history, and its own placement
+check, since a file may have been added.
+
+**The runner itself is not built again**, which a second start would do. If the
+sources of the runner changed, its units would run by the old runner and be
+recorded under the new one's key. So a changed file under the modules the runner
+is built from (`testrun`, `agent-shim/logging/go`, `proto/gen/go`) ends the run as
+failed, naming the file. A test holds that list to `testrun/go.mod`.
+
+### Recording beside the main units
+
+The rule phase's records are written while main units run, by the same code. One
+thing it assumes today no longer holds: the recorder lists what git ignores once,
+at its first record, and a main unit may make an ignored path after that. The
+source scans read the whole checkout, so such a path would look like an input that
+appeared, and a good pass would be refused at ERROR. The owner of
+`testrun/internal/reuse` (reuse-planning-cost) has been asked to make that no
+reason to refuse. This change lands with or after it.
 
 ### Stopping early
 
-A failed rule unit means the main phase will not run, so its planning is told to
-stop at the first failure: it starts no further build or decision, and its core
-seat requests are refused, so no further `go list` starts. A command already
-running ends by itself within its own limit. The run always waits for the
-planning to end before it exits, so nothing of it is still writing to the RAM
-disk when that is removed. Meanwhile the rule phase is recorded, which takes 4 to
-41s in the logs, so the hand-over is not expected to wait for the planning.
+A failed rule unit, or a run cut by a signal, means the main phase will not run.
+What its planning still has to do is then cut short where it can be:
+
+- A suite not yet built or decided is not started.
+- A core seat it waits for is given up at once, as a cut run gives up its units'.
+- A command already running (`go list`, `vitest list`, an ensure script) ends by
+  itself or at its own limit, the longest of which is 85s. Today's planning is cut
+  no sooner.
+
+The run waits for that before it exits, so nothing of it is still writing to the
+RAM disk when that is removed. Meanwhile the rule phase is recorded, which takes 4
+to 41s in the logs, so the hand-over is not expected to wait for the planning.
 
 ## How the daemon and the runner agree
 
@@ -184,19 +236,34 @@ known before anything starts. A file that is there and cannot be read ends the
 gate on the error. A test in `testrun` parses every flag the file lists, so the
 file cannot promise what the runner refuses.
 
-The two-start code therefore stays. It can go once no branch that a merge can
+A daemon that must run two starts still does what it does now. That code stays. It can go once no branch that a merge can
 land into lacks the file; that is a separate change.
 
-**A recorded run is read in the form it was started in.** `TestRunBothPhases` is
-written in the same checkpoint as `TestRun` and read only with it:
+**A recorded run counts for the suites it was started with, and no others.** Today
+the next daemon takes the recorded run's pass for the phase it computes itself, by
+its own selection rules and its own roster. If those changed with the deploy, a
+pass could count for a suite that never ran. So the checkpoint that records
+`TestRun` also records what the run was started with: its suites, and those of
+them it runs first (`TestRunSuites`, `TestRunFirst`). `GatePhase` 1 likewise
+records the suites that passed before it (`GatePassed`). A resuming daemon compares
+them with the gate it would run now:
 
-| Record | Read by | Result |
-| --- | --- | --- |
-| A run of the rule suites alone, from an old daemon | new | The field is absent, so the pass is the rule phase's, and the rest runs after it. Without the field it would have been taken for the whole gate's |
-| `GatePhase` 1 | new | The two-start form, resumed at its second phase |
-| A run of both phases, from a new daemon | old | It takes the pass for the rule phase's and runs the rest again, which reuses the passes just recorded. Slower, never wrong |
+| Record | Result |
+| --- | --- |
+| The run holds every selected suite, and runs this daemon's rule suites first | Watched as the whole gate |
+| The run holds the suites of the recorded phase, and the earlier phase's suites are the ones that passed | Watched as that phase |
+| Anything else, or a record that does not say (an older daemon's) | The run is stopped, and the gate starts over in the same round |
 
-A new daemon also requires the line of step 6 before it takes exit status 0 of
+The last row costs one restarted gate when this change is deployed onto a daemon
+in the middle of one, and one whenever a deploy changes the rules under a running
+gate. It also replaces a panic: a `GatePhase` past the end of a selection that has
+become one phase.
+
+An older daemon that adopts a run of both phases takes its pass for the rule
+phase's and runs the rest again, which reuses the passes just recorded. Slower,
+never wrong.
+
+A new daemon also requires the line of step 4 before it takes exit status 0 of
 such a run as a pass. Without it the gate is a broken one, not a passed one.
 
 ## What fails, and how
@@ -204,11 +271,12 @@ such a run as a pass. Without it the gate is a broken one, not a passed one.
 | Failure | Result |
 | --- | --- |
 | A rule unit fails | The other rule units finish. The rest does not run. Exit 1, the same summary and hand-over |
-| A main suite cannot be planned (`go list` rejects the source) | As today: once the rule units have passed, that suite fails and the others run. If a rule unit failed, the planning's failure is one INFO line, since today's gate would not have met it yet |
-| The main planning fails as a whole | As today: the run aborts, after the rule phase is recorded |
-| The checkout's state cannot be read | The run aborts and says so. It never goes on with a plan it cannot vouch for |
+| A main suite cannot be planned (`go list` rejects the source) | Found beside the rule units: planned again after them. Then as today: that suite fails and the others run. If a rule unit failed, one INFO line says what the planning met, since today's gate would not have met it yet |
+| The main planning fails as a whole | Beside the rule units: made again after them. Then the run ends as failed, after the rule phase is recorded. It is an `ended` event and not `aborted`, which states a run that never planned |
+| The checkout's state cannot be read | At the start: the run aborts before it plans. After the rule units: the run ends as failed and says so. It never goes on with a plan it cannot vouch for |
+| The runner's own sources changed | The run ends as failed, naming the file |
 | Recording the rule phase fails (history, metrics, pass records) | Today that stops the gate before the main phase. Now the main phase is already running: the run goes on, says the failure at ERROR, and exits 1. The gate fails either way |
-| A unit name in both phases | The run aborts before its main units |
+| A unit name in both phases | The run ends as failed before its main units |
 | The run is cut (signal, lost RAM disk, lost sentinel) | As today, in either phase. The planning and the rule phase's records are waited for |
 | The daemon stops | The run goes on on the test service. The next daemon watches it from its first line |
 | The test service loses the run | The gate starts over with the rule phase |
@@ -220,18 +288,25 @@ such a run as a pass. Without it the gate is a broken one, not a passed one.
   two-phase run.
 - `testrun/internal/treestate` (new): the state of the checkout and its
   comparison.
+- `testrun/internal/suites`: the packages whose npm dependencies a set of suites
+  needs, made ready in one call.
 - `testrun/gatephases` (new, shared with the daemon as `seatwait` is): the flag,
   the file beside the script, and the line that says the first suites passed.
 - `testrun/internal/testtimes`: `ZETTEL_TEST_METRICS_GATE_FIRST`, the first
   phase's `gate` label.
-- `testrun/main.go`: takes the state first and hands `cli` what plans afresh.
+- `testrun/main.go`: makes the checkout ready, takes the state first, and hands
+  `cli` what plans afresh (in a new file beside it).
 - `daemon/internal/merge`: the form, its record, and the edge between the phases.
 - `proto/src/testrun/v1/run_event.proto`: comments only.
-- `testrun/internal/reuse` and `bin/test-all.sh`: nothing.
+- `testrun/internal/reuse`: the recorder's list of what git ignores, by its owner.
+- `bin/test-all.sh`: nothing.
 
 ## What will not be known until a gate runs it
 
 - What planning costs beside the rule units, and what it costs them.
-- Whether any rule unit does change a file, which would show as a line naming the
-  paths and a second planning. None is expected: `byte-compile.sh` writes to a
-  temporary directory, and the rest read.
+- How often the main phase is planned again, and for which path: the log names it.
+  No rule unit is known to write in the checkout: `byte-compile.sh` writes to a
+  temporary directory, and the rest read. Session files at the root and in
+  `.claude/` are the likeliest cause.
+- How often a planning beside the rule units runs into a limit sized for planning
+  alone. That is said in the log too.
