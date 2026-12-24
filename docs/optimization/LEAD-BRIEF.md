@@ -46,6 +46,12 @@ switches either. Tell everyone who works for you.
   so its first turn already runs at both. A team lead is created the same way
   with `-stays-open REASON` in place of `-one-shot`. `zettel workspace status
   NAME` answers the model and the effort, so confirm both there.
+- Pass `-model opus` on every create, a landing child included. Without it the
+  workspace runs on the login's default, which may be Sonnet. A landing child that
+  only lands may stay at the default effort. Set it to high when its merge comes
+  back for a repair, because a repair is implementation.
+- A landing child is for the cases `/zettel-merge-queue` names alone. In those it
+  is always allowed, whatever pacing is in force.
 - Create an implementer when its work is ready to start, not in advance. Every
   open workspace holds memory on this machine.
 
