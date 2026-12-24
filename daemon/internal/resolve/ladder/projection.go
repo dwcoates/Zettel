@@ -53,6 +53,17 @@ func RosterArmClaim(arm string) (Claim, bool) {
 	return claim, ok
 }
 
+// RowArms are the arms one roster row draws, by name: what a joining daemon
+// keeps of its incumbent's row (rostermirror, sidebar.SetIncumbentArms).
+type RowArms struct {
+	// Status is the row's status arm (frontend.v1.RosterRow.status).
+	Status string
+	// Session is the arm an active queue member's session stands on beneath
+	// its merge (frontend.v1.RosterRowQueueSessionStatus), empty for a row that
+	// names none.
+	Session string
+}
+
 // RosterArms is every roster arm this package places, for the tests that hold
 // the placement against the proto's own oneof.
 func RosterArms() []string {

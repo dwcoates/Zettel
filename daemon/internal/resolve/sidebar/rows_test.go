@@ -14,6 +14,7 @@ import (
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/resolve/footer"
+	"zettel/daemon/internal/resolve/ladder"
 	"zettel/daemon/internal/resolve/nameprefix"
 	"zettel/daemon/internal/resolve/sidebar"
 	"zettel/daemon/internal/shimclient"
@@ -2023,7 +2024,7 @@ func TestARowNotYetAdoptedDrawsTheIncumbentsArm(t *testing.T) {
 	tests := []struct {
 		name string
 		// mirrors are the successive incumbent arm maps installed.
-		mirrors []map[ids.WorkspaceID]string
+		mirrors []map[ids.WorkspaceID]ladder.RowArms
 		// settle declares the row's facts in after the mirrors.
 		settle     bool
 		wantStatus string
@@ -2032,26 +2033,26 @@ func TestARowNotYetAdoptedDrawsTheIncumbentsArm(t *testing.T) {
 	}{
 		{
 			name:       "a mirrored row draws the incumbent's arm over its own footer",
-			mirrors:    []map[ids.WorkspaceID]string{{theWS: "thinking"}},
+			mirrors:    []map[ids.WorkspaceID]ladder.RowArms{{theWS: {Status: "thinking"}}},
 			wantStatus: "thinking",
 		},
 		{
 			name:       "a row the mirror does not name projects its own footer",
-			mirrors:    []map[ids.WorkspaceID]string{{"another-workspace": "thinking"}},
+			mirrors:    []map[ids.WorkspaceID]ladder.RowArms{{"another-workspace": {Status: "thinking"}}},
 			wantStatus: "ready",
 		},
 		{
 			// THE ROW IS ITS OWN AGAIN ONCE ITS FACTS ARE SETTLED (carry.go):
 			// until then it keeps the incumbent's arm.
 			name:        "a row adopted after the mirror is its own again once its facts are settled",
-			mirrors:     []map[ids.WorkspaceID]string{{theWS: "thinking"}, nil},
+			mirrors:     []map[ids.WorkspaceID]ladder.RowArms{{theWS: {Status: "thinking"}}, nil},
 			settle:      true,
 			wantStatus:  "ready",
 			wantDurable: 1,
 		},
 		{
 			name:       "a row adopted after the mirror keeps the incumbent's arm until its facts are settled",
-			mirrors:    []map[ids.WorkspaceID]string{{theWS: "thinking"}, nil},
+			mirrors:    []map[ids.WorkspaceID]ladder.RowArms{{theWS: {Status: "thinking"}}, nil},
 			wantStatus: "thinking",
 		},
 	}
@@ -2087,7 +2088,7 @@ func TestAMirroredArmsMoveIsLoggedAsTheRowsArmChange(t *testing.T) {
 	r, surfaces, _ := mirroredResolver(t)
 
 	// Act
-	r.SetIncumbentArms(map[ids.WorkspaceID]string{theWS: "thinking"})
+	r.SetIncumbentArms(map[ids.WorkspaceID]ladder.RowArms{theWS: {Status: "thinking"}})
 
 	// Assert
 	var found bool

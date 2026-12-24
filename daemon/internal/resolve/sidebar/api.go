@@ -24,6 +24,7 @@ import (
 	"zettel/daemon/internal/publish"
 	"zettel/daemon/internal/repodivergence"
 	"zettel/daemon/internal/resolve/footer"
+	"zettel/daemon/internal/resolve/ladder"
 	"zettel/daemon/internal/sessionwatcher"
 	"zettel/daemon/internal/viewquiet"
 	"zettel/daemon/internal/vocab"
@@ -309,16 +310,16 @@ type Resolver interface {
 	// FooterStatusChanged redraws the roster because the footer's status for
 	// the workspace moved: the row's status is a projection of it.
 	FooterStatusChanged(ws ids.WorkspaceID)
-	// SetIncumbentArms installs, WHOLE, the status arm the INCUMBENT's own
-	// roster draws for each workspace this JOINING daemon has not adopted
-	// yet: each named row draws that arm in place of the one this daemon would
+	// SetIncumbentArms installs, WHOLE, the arms the INCUMBENT's own
+	// roster draws (its status, and a queue member's session status) for each workspace this JOINING daemon has not adopted
+	// yet: each named row draws those arms in place of the ones this daemon would
 	// project from its own footer, whose state for a workspace it does not
 	// serve yet is frozen at what it last read. An empty or nil map is no
 	// mirror, and every row is this daemon's own again. The roster mirror
 	// (internal/rostermirror) is the one caller; it names exactly the
 	// workspaces whose standing is not_yet_adopted, so a row the daemon owns
 	// is never drawn from another daemon.
-	SetIncumbentArms(arms map[ids.WorkspaceID]string)
+	SetIncumbentArms(arms map[ids.WorkspaceID]ladder.RowArms)
 	// SettleFacts declares WS's own facts established, by the event that
 	// establishes them: its adoption has taken its session's facts and its
 	// merges, its start has ended, or the takeover's orphan pass decided that

@@ -8,6 +8,7 @@ import (
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/resolve/footer"
+	"zettel/daemon/internal/resolve/ladder"
 	"zettel/daemon/internal/shimclient"
 )
 
@@ -32,7 +33,7 @@ func joinedMirroring(t *testing.T, arm string) (sidebarResolver, int) {
 	t.Helper()
 	r := arrange(t)
 	r.SetRegistry(foldedOne())
-	r.SetIncumbentArms(map[ids.WorkspaceID]string{theWS: arm})
+	r.SetIncumbentArms(map[ids.WorkspaceID]ladder.RowArms{theWS: {Status: arm}})
 	if got := statusName(onlyRow(t, r)); got != arm {
 		t.Fatalf("arranged status = %q, want the incumbent's %q", got, arm)
 	}

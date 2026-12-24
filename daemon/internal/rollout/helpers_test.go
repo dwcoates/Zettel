@@ -22,6 +22,7 @@ import (
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/hotreload"
 	"zettel/daemon/internal/ids"
+	"zettel/daemon/internal/resolve/ladder"
 	"zettel/daemon/internal/restarttiming"
 	"zettel/daemon/internal/restarttiming/restarttimingtest"
 	"zettel/daemon/internal/rostermirror"
@@ -1355,7 +1356,7 @@ type harness struct {
 	// controller's mirror opens, and incumbentArms every arm map the mirror
 	// installs (rollout.Deps.DialIncumbentRoster, IncumbentArms).
 	rosterDials   chan *rostermirrortest.Stream
-	incumbentArms chan map[ids.WorkspaceID]string
+	incumbentArms chan map[ids.WorkspaceID]ladder.RowArms
 	c             *controller
 	// restarts keeps what the controller timed.
 	restarts *restarttimingtest.Recorder
@@ -1584,7 +1585,7 @@ func newHarnessOn(t *testing.T, onFile bool, adjust ...func(*Deps)) *harness {
 	h.fleet.db = db
 	h.reports = &fakeReports{registry: h.registry}
 	h.rosterDials = make(chan *rostermirrortest.Stream, 4)
-	h.incumbentArms = make(chan map[ids.WorkspaceID]string, 64)
+	h.incumbentArms = make(chan map[ids.WorkspaceID]ladder.RowArms, 64)
 	deps := Deps{
 		SharedAddress: func() string { return h.sharedAddress },
 		DialIncumbentRoster: func(ctx context.Context, _ string) (rostermirror.Stream, error) {
@@ -1592,8 +1593,8 @@ func newHarnessOn(t *testing.T, onFile bool, adjust ...func(*Deps)) *harness {
 			h.rosterDials <- stream
 			return stream, nil
 		},
-		IncumbentArms: func(arms map[ids.WorkspaceID]string) {
-			copied := map[ids.WorkspaceID]string{}
+		IncumbentArms: func(arms map[ids.WorkspaceID]ladder.RowArms) {
+			copied := map[ids.WorkspaceID]ladder.RowArms{}
 			for ws, arm := range arms {
 				copied[ws] = arm
 			}
