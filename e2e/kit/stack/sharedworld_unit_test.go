@@ -1,6 +1,8 @@
 package stack
 
 import (
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -91,68 +93,53 @@ func TestStoppingASharedSidecarIsRefused(t *testing.T) {
 	}
 }
 
-func TestRestartingASharedServiceIsRefused(t *testing.T) {
+func TestReleaseDetachedShellOpensTheGateOnce(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
-		name string
-		act  func(r *harness.RecordingTB)
-		want string
+		name     string
+		world    func(gate string) *World
+		wantFail string
+		wantGate bool
 	}{
-		{"the store", func(r *harness.RecordingTB) { (&Store{t: r, shared: true}).StartSameDB(r) }, "StartSameDB on the shared World's store"},
-		{"the sidecar", func(r *harness.RecordingTB) { (&Sidecar{t: r, shared: true}).Restart(r) }, "Restart on the shared World's sidecar"},
+		{
+			name:     "a parked shell is released",
+			world:    func(gate string) *World { return &World{detachGate: gate} },
+			wantGate: true,
+		},
+		{
+			name: "a gate another step opened never parks this one's shell",
+			world: func(gate string) *World {
+				w := &World{detachGate: gate}
+				w.ReleaseDetachedShell(t)
+				return w
+			},
+			wantFail: "open the detach gate",
+			wantGate: true,
+		},
+		{
+			name:     "a World whose vendor has no gate",
+			world:    func(string) *World { return &World{} },
+			wantFail: "has no detach gate",
+		},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
 			// Arrange
-			r := harness.NewRecordingTB(t, "TestRestarter")
+			gate := filepath.Join(t.TempDir(), "detach-gate")
+			w := tt.world(gate)
+			r := harness.NewRecordingTB(t, "TestStep")
 
 			// Act
-			completed := harness.Within(func() { tt.act(r) })
+			harness.Within(func() { w.ReleaseDetachedShell(r) })
 
 			// Assert
-			if completed || !strings.Contains(r.Failures(), tt.want) {
-				t.Fatalf("completed=%v failures=%q, want %q", completed, r.Failures(), tt.want)
+			if got := r.Failures(); (tt.wantFail == "") != (got == "") || !strings.Contains(got, tt.wantFail) {
+				t.Errorf("failures = %q, want %q", got, tt.wantFail)
+			}
+			if _, err := os.Stat(gate); (err == nil) != tt.wantGate {
+				t.Errorf("stat the gate = %v, want it open: %v", err, tt.wantGate)
 			}
 		})
-	}
-}
-
-func TestAWorldGroupIsOneWorldPerName(t *testing.T) {
-	// Arrange
-	g := &worldGroups{worlds: map[string]*sharedWorld{}, opts: map[string]WorldOpts{}}
-	opts := WorldOpts{DaemonOpts: harness.Opts{DurableState: true}}
-
-	// Act
-	first, err1 := g.group("durable", opts)
-	again, err2 := g.group("durable", opts)
-	other, err3 := g.group("learn", WorldOpts{Learn: true})
-
-	// Assert
-	if err1 != nil || err2 != nil || err3 != nil {
-		t.Fatalf("group = %v, %v, %v; want no refusal", err1, err2, err3)
-	}
-	if first != again {
-		t.Fatal("asking for one group twice answered two Worlds; want the same one")
-	}
-	if first == other {
-		t.Fatal("two groups answered the same World; want one per name")
-	}
-}
-
-func TestAWorldGroupRefusesAskingUnderOtherOptions(t *testing.T) {
-	// Arrange
-	g := &worldGroups{worlds: map[string]*sharedWorld{}, opts: map[string]WorldOpts{}}
-	if _, err := g.group("durable", WorldOpts{DaemonOpts: harness.Opts{DurableState: true}}); err != nil {
-		t.Fatal(err)
-	}
-
-	// Act
-	_, err := g.group("durable", WorldOpts{DaemonOpts: harness.Opts{DurableState: false}})
-
-	// Assert: refused, and the group keeps the options it was built with.
-	if err == nil || !strings.Contains(err.Error(), `the group World "durable" was built with`) {
-		t.Fatalf("group = %v; want the mismatched options refused", err)
-	}
-	if got := g.opts["durable"].DaemonOpts.DurableState; !got {
-		t.Fatalf("the group's options became %v; want the first ask's kept", got)
 	}
 }

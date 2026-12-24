@@ -1524,6 +1524,9 @@ func TestShellSettledCarriesEachLostArm(t *testing.T) {
 			if !tc.want(lost) {
 				t.Fatalf("how = %T, want the %s arm", lost.GetHow(), tc.name)
 			}
+			if exit := settled.GetExit(); exit != nil {
+				t.Fatalf("exit = %v, want none claimed for a shell nobody saw end", exit)
+			}
 		})
 	}
 }

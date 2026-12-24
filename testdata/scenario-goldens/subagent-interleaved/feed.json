@@ -1,0 +1,212 @@
+{
+  "rows": [
+    {
+      "hover": {
+        "atMs": "${NOW}",
+        "label": {
+          "text": "Prompt"
+        }
+      },
+      "id": {
+        "value": "${ROW_1}"
+      },
+      "order": {
+        "key": "${ORDER_1}"
+      },
+      "selectable": {},
+      "turn": {
+        "value": "${TURN}"
+      },
+      "userPrompt": {
+        "author": {
+          "label": "You"
+        },
+        "success": {
+          "body": {
+            "blocks": [
+              {
+                "text": {
+                  "prose": {
+                    "blocks": [
+                      {
+                        "plain": {
+                          "markdown": "!subagent-interleaved"
+                        }
+                      }
+                    ],
+                    "source": {
+                      "markdown": "!subagent-interleaved"
+                    }
+                  }
+                }
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "detachedSubagent": {
+        "subagent": {
+          "description": {
+            "text": "Background sweep"
+          },
+          "label": {
+            "text": "general-purpose"
+          },
+          "model": {
+            "name": "fake-sonnet-5"
+          },
+          "runtime": {
+            "startedAtMs": "1800000000011"
+          },
+          "settled": {
+            "endedAtMs": "1800000000011",
+            "succeeded": {}
+          },
+          "tokens": {
+            "text": "6.5k tok"
+          },
+          "workId": {
+            "text": "toolu_fake_g0000000_1"
+          }
+        }
+      },
+      "hover": {
+        "atMs": "1800000000011",
+        "label": {
+          "text": "Subagent general-purpose"
+        },
+        "startedAtMs": "1800000000011"
+      },
+      "id": {
+        "value": "${ROW_2}"
+      },
+      "order": {
+        "key": "${ORDER_2}"
+      },
+      "turn": {
+        "value": "${TURN}"
+      }
+    },
+    {
+      "activity": {
+        "response": {
+          "success": {
+            "prose": {
+              "prose": {
+                "blocks": [
+                  {
+                    "plain": {
+                      "markdown": "Answering while the sweep runs."
+                    }
+                  }
+                ],
+                "source": {
+                  "markdown": "Answering while the sweep runs."
+                }
+              }
+            }
+          },
+          "superseded": true,
+          "thinking": true
+        }
+      },
+      "hover": {
+        "atMs": "1800000000007",
+        "label": {
+          "text": "Thinking"
+        }
+      },
+      "id": {
+        "value": "${ROW_3}"
+      },
+      "order": {
+        "key": "${ORDER_3}"
+      },
+      "turn": {
+        "value": "${TURN}"
+      }
+    },
+    {
+      "activity": {
+        "response": {
+          "finalAnswer": true,
+          "success": {
+            "prose": {
+              "prose": {
+                "blocks": [
+                  {
+                    "plain": {
+                      "markdown": "The sweep is running in the background."
+                    }
+                  }
+                ],
+                "source": {
+                  "markdown": "The sweep is running in the background."
+                }
+              }
+            }
+          },
+          "usage": {
+            "atMs": "1800000000009",
+            "heat": {
+              "position": 0.07186666666666668
+            },
+            "startedAtMs": "${NOW}",
+            "text": "6.5k"
+          }
+        }
+      },
+      "hover": {
+        "atMs": "1800000000009",
+        "label": {
+          "text": "Response"
+        },
+        "startedAtMs": "${NOW}",
+        "tokens": {
+          "heat": {
+            "position": 0.07186666666666668
+          },
+          "text": "6.5k"
+        }
+      },
+      "id": {
+        "value": "${ROW_4}"
+      },
+      "order": {
+        "key": "${ORDER_4}"
+      },
+      "selectable": {},
+      "turn": {
+        "value": "${TURN}"
+      }
+    },
+    {
+      "hover": {
+        "atMs": "${NOW}",
+        "label": {
+          "text": "Turn ended"
+        }
+      },
+      "id": {
+        "value": "${ROW_5}"
+      },
+      "order": {
+        "key": "${ORDER_5}"
+      },
+      "turn": {
+        "value": "${TURN}"
+      },
+      "turnEnded": {
+        "concluded": {
+          "answer": {
+            "value": "${ROW_4}"
+          }
+        },
+        "endedAtMs": "${NOW}"
+      }
+    }
+  ],
+  "warnings": []
+}

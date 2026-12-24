@@ -324,6 +324,12 @@ describe("the standing batch", () => {
     expect([el.querySelector(".q-text b"), el.querySelector(".q-text")?.textContent]).toEqual([null, "<b>bold</b>?"]);
   });
 
+  it("marks each question with its own mode, single or multi", () => {
+    const el = drawFeedQuestion(open([item(), item({ multi: true })]), askHarness().rc);
+    const modes = [...el.querySelectorAll("[data-question]")].map((q) => q.getAttribute("data-question-mode"));
+    expect(modes).toEqual(["singleSelect", "multiSelect"]);
+  });
+
   it("draws the confirm only on a multi-select", () => {
     const el = drawFeedQuestion(open([item(), item({ multi: true })]), askHarness().rc);
     const panels = el.querySelectorAll("[data-question]");

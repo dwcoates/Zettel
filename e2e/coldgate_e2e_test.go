@@ -1,6 +1,7 @@
 // coldgate_e2e_test.go — the COLD-CONTEXT GATE, end to end: raised by a real
-// refusal from the real shim, drawn on the real feed and footer, and answered
-// through the real AnswerColdGate rpc, once per button.
+// refusal from the real shim, drawn on the real feed and footer beside the
+// conversation it holds back, and answered `clear` through the real
+// AnswerColdGate rpc.
 //
 // WHAT ACTUALLY PROVOKES THE GATE (established from the contract, not guessed):
 //
@@ -56,74 +57,13 @@
 // replayed page reaching the book's floor then drew the answer ahead of its
 // own prompt (daemon.feed.replayed_turn_unknown).
 //
-// ALL THREE BUTTONS ARE DRIVEN FOR REAL — nothing here is faked or skipped.
-// pay resumes the same conversation, clear mints a new vendor session id
-// (session.ts:1667), and compact runs the shim's real throwaway-session
-// compaction (engine/compaction.ts) before resuming.
-//
-// THE STANDING FAILURE IS FIXED (2026-09-04), and the assertions that reported
-// it are unchanged — two defects stood between the gate's answer and a working
-// session, one in each half:
-//
-//   - THE DAEMON'S HALF, and the real one. AnswerColdGate called
-//     shim.StartSession DIRECTLY: it cleared the gate and drew the resolved row
-//     over a session the shim had re-opened perfectly well, while the daemon
-//     itself installed no session watcher, recorded no session facts and never
-//     republished the host view as live — so the next prompt was refused
-//     `no_session` ("daemon.promptqueue.submit: the workspace has no session
-//     watcher"). The re-open is a SESSION BRING-UP, so it now goes through the
-//     fleet's one start path: Sessions.ResumeCold (daemon/internal/workspace/
-//     sessions.go) sends the remediated resume and then runs `sessionUp` — the
-//     SAME watcher/facts/host-view step Fleet.Start runs, extracted rather than
-//     copied so the two paths cannot drift again.
-//   - THIS FILE'S OWN ARRANGEMENT. The hand-rolled successor daemon below
-//     inherited none of NewWorld's env, so its shim looked for `shim-lock` at
-//     the deploy location under $HOME, found nothing, and its kernel claim died
-//     `spawn ENOENT` — which the shim then reported as `conversation_owned`
-//     (it is `lock_holder_unavailable` now). The
-//     symptom was an AnswerColdGate refused "another process already owns
-//     vendor session ...", and it hit ONLY the remediated re-open because the
-//     cold refusal returns before either lock is taken. ZETTEL_SHIM_LOCK_BIN
-//     is now restated on the successor beside ZETTEL_LOCK_DIR.
-//
-// The shim was checked and is CLEAN on the point the daemon half was suspected
-// of: a `SessionCold` refusal takes NO lock to leave behind, because both
-// claims are made after the refusal returns (engine/session.ts) — docs/overhaul/
-// shim.md's "an inert shim holds neither lock" holds as written.
-//
-// WHAT `Clear` NEEDED, AND NOW HAS (2026-09-04), WAS A SIDECAR LANDING RATHER
-// THAN A CHANGE HERE — the assertions below are unchanged. `clear` is the one
-// button that ROTATES the vendor session id (session.ts:1667), and the file
-// plane had no way to know that:
-//
-//   - the shim keeps writing under the conversation's ORIGINAL id, which is R9
-//     ("the AgentId is unaffected"), and leaves a link file naming the original
-//     at `<state>/shim/<workspace>/vendor-id/<new-id>.json`
-//     (engine/identity.ts's SessionIdentity.rotate / vendorLinkPath);
-//   - the sidecar CONSUMED THAT FILE NOWHERE AT ALL, so it read the rotated
-//     transcript and keyed the same rows under the NEW id — the store rightly
-//     refused the batch ("would move the row from book <original> to <new> — an
-//     upsert supersedes a row's content, never its identity"), parked the file,
-//     and its cursor never advanced, which is the wait this file's last step
-//     timed out on.
-//
-// THE SIDECAR NOW RESOLVES A TRANSCRIPT'S BOOK THROUGH THOSE FILES
-// (agent-shim/claude/shim-sidecar/internal/identity, wired at
-// cycle.go's mainAgentFor / rekeyRotations). It learns the state root from
-// --state-dir ($ZETTEL_STATE_DIR, else $ZETTEL_HOME/state — the daemon's own
-// precedence), which NewWorld passes it as the world's own root, and it never
-// derives a workspace key: it ENUMERATES `<state>/shim/*`, because the only
-// thing it holds for a transcript is the vendor's lossy, non-invertible cwd
-// slug. A rotated id answers from its link file, an unrotated one answers
-// itself, and a transcript no record names keeps the book it always had.
-//
-// The book is re-resolved on every rescan, so a link that appears after the
-// transcript was first seen moves the file's book — and un-parks it when the
-// refusal that parked it was that very book move. Nothing is duplicated: a
-// record's write and upsert identities are digested from a file position that
-// did not move, so the re-read supersedes those rows rather than adding any.
-//
-// All three buttons now pass end to end.
+// CLEAR IS THE BUTTON DRIVEN. It is the one that crosses every process: it
+// ROTATES the vendor session id, the shim keeps writing under the
+// conversation's ORIGINAL id and leaves a link file naming it
+// (engine/identity.ts), and the sidecar resolves the rotated transcript's
+// book through that file (shim-sidecar/internal/identity), or the store
+// refuses the batch and its cursor never advances. `pay` and `compact` are
+// decided inside the shim and the daemon, whose own tests hold them.
 package e2e
 
 import (
@@ -135,6 +75,7 @@ import (
 	"testing"
 	"time"
 
+	"zettel/e2e/kit"
 	"zettel/e2e/kit/stack"
 	conversationv1 "zettel/proto/conversation/v1"
 	frontendv1 "zettel/proto/frontend/v1"
@@ -193,6 +134,8 @@ type coldGate struct {
 	w   *stack.World
 	ws  *workspacev1.WorkspaceRef
 	row *frontendv1.FeedRow
+	// seed is the turn that ran before the gate, on the first daemon.
+	seed *conversationv1.TurnId
 	// configDir is the account root the workspace routes through: the FIRST
 	// daemon's, which the successor was launched against.
 	configDir string
@@ -262,7 +205,7 @@ func raiseColdGate(t *testing.T) *coldGate {
 	// between the two leaves the turn open on disk, and the successor rightly
 	// closes it as an orphan at WARN (`daemon.promptqueue.restore_holds`) — a
 	// crash inside that window is not this arrangement's subject, and racing
-	// it failed TestDaemonLifecycle/ColdGate/Compact one run in three. The queue's own record
+	// it failed one run in three. The queue's own record
 	// of the turn end is written after the close, so it is the edge to wait on.
 	first.Daemon.AwaitWorkspaceLogRecord(ws.GetDir(), "the first daemon's durable close of the seed turn", func(r harness.LogRecord) bool {
 		return r.Operation == "daemon.promptqueue.turn_ended" &&
@@ -304,10 +247,10 @@ func raiseColdGate(t *testing.T) *coldGate {
 	// which is what a resume two hours after the seed would read.
 	opts.ExtraEnv = append(opts.ExtraEnv, coldGateResumedLaterEnv)
 	// The successor's boot and the resume its bring-up performs are two real
-	// process lifecycles on one budget — the shape AdoptionChainTimeout
+	// process lifecycles on one budget — the shape HandoverChainTimeout
 	// documents (kit/stack/world.go), reused verbatim rather than the tighter
 	// single-boot DefaultTimeout.
-	opts.Timeout = stack.AdoptionChainTimeout
+	opts.Timeout = stack.HandoverChainTimeout
 	opts.ExpectWarnings = append([]string{"daemon.rollout.reconcile"}, coldGateWarnings...)
 	successor := harness.StartDaemon(t, opts)
 	w := &stack.World{Daemon: successor, Store: first.Store, Sidecar: first.Sidecar}
@@ -355,7 +298,7 @@ func raiseColdGate(t *testing.T) *coldGate {
 		return v.GetStrip().GetStatus().GetWaiting().GetColdGate() != nil
 	})
 
-	return &coldGate{w: w, ws: ws, row: row, configDir: configDir, footer: footer}
+	return &coldGate{w: w, ws: ws, row: row, seed: seed, configDir: configDir, footer: footer}
 }
 
 // coldGateKillShims SIGKILLs this daemon's shim processes and nothing else
@@ -456,28 +399,36 @@ func awaitColdFooter(t *testing.T, w *stack.World, f *stack.FooterWatch, what st
 	return harness.AwaitView(t, ctx, f.Stream, what, pred)
 }
 
-// answerColdGate answers the standing gate and fails on anything but the
-// success arm.
-func answerColdGate(t *testing.T, g *coldGate, choice any) {
+// clearColdGate answers the standing gate with `clear` and fails on anything
+// but the success arm.
+func clearColdGate(t *testing.T, g *coldGate) {
 	t.Helper()
-	req := &zettelv1.AnswerColdGateRequest{Workspace: g.ws, Gate: g.row.GetId()}
-	switch c := choice.(type) {
-	case *zettelv1.AnswerColdGatePay:
-		req.Choice = &zettelv1.AnswerColdGateRequest_Pay{Pay: c}
-	case *zettelv1.AnswerColdGateClear:
-		req.Choice = &zettelv1.AnswerColdGateRequest_Clear{Clear: c}
-	case *zettelv1.AnswerColdGateCompact:
-		req.Choice = &zettelv1.AnswerColdGateRequest_Compact{Compact: c}
-	default:
-		t.Fatalf("answerColdGate: unsupported choice %T", choice)
-	}
-	resp, err := g.w.Client().AnswerColdGate(g.w.Ctx(), connect.NewRequest(req))
+	resp, err := g.w.Client().AnswerColdGate(g.w.Ctx(), connect.NewRequest(&zettelv1.AnswerColdGateRequest{
+		Workspace: g.ws, Gate: g.row.GetId(),
+		Choice: &zettelv1.AnswerColdGateRequest_Clear{Clear: &zettelv1.AnswerColdGateClear{}},
+	}))
 	if err != nil {
-		t.Fatalf("AnswerColdGate(%T): %v", choice, err)
+		t.Fatalf("AnswerColdGate(clear): %v", err)
 	}
 	if resp.Msg.GetSuccess() == nil {
-		t.Fatalf("AnswerColdGate(%T) = %v, want a success", choice, resp.Msg)
+		t.Fatalf("AnswerColdGate(clear) = %v, want a success", resp.Msg)
 	}
+}
+
+// assertTheConversationIsDrawn proves the successor draws the first daemon's
+// conversation out of the real store while no session is up: the seed turn's
+// answer and its end, with the gate still standing and no prompt sent.
+func assertTheConversationIsDrawn(t *testing.T, g *coldGate) {
+	t.Helper()
+	const seedAnswer = "An answer the next resume finds expensive."
+	stack.AwaitFeedRow(t, g.w, g.ws, "the seed turn's answer drawn on the successor", func(r *frontendv1.FeedRow) bool {
+		return r.GetTurn().GetValue() == g.seed.GetValue() &&
+			strings.Contains(r.GetActivity().GetResponse().GetSuccess().GetProse().GetProse().GetSource().GetMarkdown(), seedAnswer)
+	})
+	stack.AwaitFeedRow(t, g.w, g.ws, "the seed turn's end drawn on the successor", kit.EndsTurn(g.seed))
+	stack.AwaitFeedRow(t, g.w, g.ws, "the gate still standing beside the conversation", func(r *frontendv1.FeedRow) bool {
+		return r.GetId().GetValue() == g.row.GetId().GetValue() && r.GetColdGate().GetStanding() != nil
+	})
 }
 
 // assertGateRetiredByTheAnswer proves the gate DISAPPEARED as the daemon took
@@ -523,59 +474,36 @@ func assertSessionProceeds(t *testing.T, g *coldGate) {
 	stack.DriveScenarioToCompletion(t, g.w, g.ws, g.configDir, "prose-streamed")
 }
 
-// ---------------------------------------------------------------------------
-// The three buttons, one subtest each. Each builds its OWN world: a gate is a
-// once-per-session event, and answering it retires it, so the three answers
-// cannot share one arrangement.
-// ---------------------------------------------------------------------------
+// remoteControlOff turns WS's remote control off. A repository's main worktree
+// is in remote control by default, and a workspace in it never parks (owner
+// ruling, 2026-11-27), so a test of a hibernation says so.
+func remoteControlOff(t *testing.T, w *stack.World, ws *workspacev1.WorkspaceRef) {
+	t.Helper()
+	resp, err := w.Client().UpdateRemoteControlMode(w.Ctx(), connect.NewRequest(&zettelv1.UpdateRemoteControlModeRequest{
+		Workspace: ws,
+		Action:    &zettelv1.UpdateRemoteControlModeRequest_Off{Off: &zettelv1.UpdateRemoteControlModeOff{}},
+	}))
+	if err != nil || resp.Msg.GetSuccess() == nil || resp.Msg.GetSuccess().GetOn() {
+		t.Fatalf("UpdateRemoteControlMode(off) = (%v, %v), want a success leaving it off", resp, err)
+	}
+}
 
+// testColdGate proves a cold resume is refused with its cost named, that the
+// conversation is drawn while the refusal stands, and that `clear` re-opens
+// a session whose rotated transcript lands in the same book.
+//
 // Seam: cold-gate
+// Seam: clear-rotation
 func testColdGate(t *testing.T) {
-	t.Run("Pay", func(t *testing.T) {
-		// Arrange
-		g := raiseColdGate(t)
-		defer g.footer.Close()
+	// Arrange
+	g := raiseColdGate(t)
+	defer g.footer.Close()
+	assertTheConversationIsDrawn(t, g)
 
-		// Act
-		answerColdGate(t, g, &zettelv1.AnswerColdGatePay{})
+	// Act
+	clearColdGate(t, g)
 
-		// Assert
-		assertGateRetiredByTheAnswer(t, g)
-		assertSessionProceeds(t, g)
-	})
-
-	t.Run("Clear", func(t *testing.T) {
-		// Arrange
-		g := raiseColdGate(t)
-		defer g.footer.Close()
-
-		// Act
-		answerColdGate(t, g, &zettelv1.AnswerColdGateClear{})
-
-		// Assert
-		assertGateRetiredByTheAnswer(t, g)
-		assertSessionProceeds(t, g)
-	})
-
-	t.Run("Compact", func(t *testing.T) {
-		// Arrange
-		g := raiseColdGate(t)
-		defer g.footer.Close()
-		// The answer must echo a model and a scope the gate ITSELF served:
-		// anything else is refused as unserved_remediation (answers.go's
-		// coldRemediation).
-		menu := g.row.GetColdGate().GetStanding().GetCompact()
-		wantModel := menu.GetModels()[0].GetModel()
-		wantScope := menu.GetScopes()[0]
-
-		// Act
-		answerColdGate(t, g, &zettelv1.AnswerColdGateCompact{
-			Model: &conversationv1.AgentModel{Name: wantModel.GetName()},
-			Scope: wantScope,
-		})
-
-		// Assert
-		assertGateRetiredByTheAnswer(t, g)
-		assertSessionProceeds(t, g)
-	})
+	// Assert
+	assertGateRetiredByTheAnswer(t, g)
+	assertSessionProceeds(t, g)
 }

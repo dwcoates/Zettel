@@ -1,0 +1,129 @@
+{
+  "rows": [
+    {
+      "hover": {
+        "atMs": "${NOW}",
+        "label": {
+          "text": "Prompt"
+        }
+      },
+      "id": {
+        "value": "${ROW_1}"
+      },
+      "order": {
+        "key": "${ORDER_1}"
+      },
+      "selectable": {},
+      "turn": {
+        "value": "${TURN}"
+      },
+      "userPrompt": {
+        "author": {
+          "label": "You"
+        },
+        "success": {
+          "body": {
+            "blocks": [
+              {
+                "text": {
+                  "prose": {
+                    "blocks": [
+                      {
+                        "plain": {
+                          "markdown": "!rate-limit-seven-day"
+                        }
+                      }
+                    ],
+                    "source": {
+                      "markdown": "!rate-limit-seven-day"
+                    }
+                  }
+                }
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "activity": {
+        "response": {
+          "finalAnswer": true,
+          "success": {
+            "prose": {
+              "prose": {
+                "blocks": [
+                  {
+                    "plain": {
+                      "markdown": "The seven_day window is 91% used."
+                    }
+                  }
+                ],
+                "source": {
+                  "markdown": "The seven_day window is 91% used."
+                }
+              }
+            }
+          },
+          "usage": {
+            "atMs": "1800000000004",
+            "heat": {
+              "position": 0.03593333333333334
+            },
+            "startedAtMs": "${NOW}",
+            "text": "3.2k"
+          }
+        }
+      },
+      "hover": {
+        "atMs": "1800000000004",
+        "label": {
+          "text": "Response"
+        },
+        "startedAtMs": "${NOW}",
+        "tokens": {
+          "heat": {
+            "position": 0.03593333333333334
+          },
+          "text": "3.2k"
+        }
+      },
+      "id": {
+        "value": "${ROW_2}"
+      },
+      "order": {
+        "key": "${ORDER_2}"
+      },
+      "selectable": {},
+      "turn": {
+        "value": "${TURN}"
+      }
+    },
+    {
+      "hover": {
+        "atMs": "${NOW}",
+        "label": {
+          "text": "Turn ended"
+        }
+      },
+      "id": {
+        "value": "${ROW_3}"
+      },
+      "order": {
+        "key": "${ORDER_3}"
+      },
+      "turn": {
+        "value": "${TURN}"
+      },
+      "turnEnded": {
+        "concluded": {
+          "answer": {
+            "value": "${ROW_2}"
+          }
+        },
+        "endedAtMs": "${NOW}"
+      }
+    }
+  ],
+  "warnings": []
+}

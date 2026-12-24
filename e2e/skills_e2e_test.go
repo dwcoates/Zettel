@@ -1,40 +1,18 @@
-// skills_e2e_test.go — SPEC.md section C, "Skills" (#64-65), against the
-// `skill-invocation` capture golden (agent-shim/claude/shim/testdata/captures/
-// MANIFEST.md: "hook, thinking, skillUse, read, response -> success.completed",
-// GROUNDED). Contract points cited per-test below.
+// skills_e2e_test.go — the `skill-invocation` golden
+// (agent-shim/claude/shim/testdata/captures/MANIFEST.md), end to end, as the
+// step in which both planes write one card into one real store.
 //
-// The `!skill [skill-name] [args]` parameterization (this file's whole
-// reason to exist) is itself GROUNDED per the manifest's own entry:
-//
-//	"`!skill [skill-name] [args]` parameterization
-//	(src/fake/scenarios/skills.ts). GROUNDED: skill-invocation (this
-//	manifest, above) remains the golden for the SHAPE (tool_use ->
-//	{success, commandName, allowedTools} ack -> isMeta document) --
-//	unchanged. Only the fixed "fake-skill" name/args/document body are
-//	now derived from the prompt's own argument (first token = skill
-//	name, rest = args; the document body is templated on the name), so
-//	a caller can name e.g. `create-or-update-workspace` with args
-//	`merge`. Retires mergewindow_e2e_test.go's mergeSkillCallLine
-//	fabrication."
-//
-// This file drives that real parameterization end to end instead of
-// fabricating a skill body: every distinctive document string an assertion
-// below checks for is produced by the REAL shim's `skillDocument` template
-// (agent-shim/claude/shim/src/fake/scenarios/skills.ts), reproduced here only
-// as the expected-value literal a Go assertion needs, never written to any
-// transcript or store by this test itself (the grep gate in main_test.go
-// would refuse that shape outright).
-//
-// The document's exact carriage as markdown, byte for byte, is grounded in
-// the wire contract itself, not inferred from reading the converter:
-// proto/src/conversation/v1/agent_activity.proto's AgentSkillDocument comment
-// states plainly "A skill IS a markdown document, so it is carried and
-// rendered as one rather than parsed into fields" -- i.e. verbatim, not a
-// derived or reformatted string.
+// The document asserted below is the REAL shim's `skillDocument` template
+// (agent-shim/claude/shim/src/fake/scenarios/skills.ts), reproduced only as
+// the expected value and never written to a transcript or a store by the test.
+// "A skill IS a markdown document, so it is carried and rendered as one"
+// (proto/src/conversation/v1/agent_activity.proto, AgentSkillDocument), so it
+// is compared byte for byte.
 package e2e
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 	"testing"
 
@@ -42,9 +20,6 @@ import (
 	conversationv1 "zettel/proto/conversation/v1"
 	frontendv1 "zettel/proto/frontend/v1"
 	workspacev1 "zettel/proto/workspace/v1"
-	zettelv1 "zettel/proto/zettel/v1"
-
-	"connectrpc.com/connect"
 
 	"zettel/daemon/integration/harness"
 )
@@ -62,105 +37,75 @@ func expectedSkillDocument(skill string) string {
 	)
 }
 
-// awaitSkillLoadedRow drives the daemon's real feed until the given turn's
-// row settles into FeedSkill's loaded arm (SPEC.md §C #64-65; daemon.md
-// "SKILL CARD (windows are dead)": "a Skill invocation's bubble is populated
-// from exactly the TWO shim messages -- the invocation and the skill document
-// content; NO temporal window folds subsequent responses under it"). Checks
-// the turn's already-open page first (driveDocumentedPrompt already awaited
-// the turn's terminal, so the loaded row is ordinarily already present), then
-// falls back to the live watch stream, bounded by DefaultTimeout, purely as a
-// defensive fallback -- never a sleep.
+// awaitSkillLoadedRow answers the turn's skill row once it carries the loaded
+// arm (daemon.md "SKILL CARD (windows are dead)": "a Skill invocation's bubble
+// is populated from exactly the TWO shim messages -- the invocation and the
+// skill document content"): from the feed's page, where a turn that has ended
+// ordinarily already holds it, or from its tail.
 func awaitSkillLoadedRow(t *testing.T, w *stack.World, ws *workspacev1.WorkspaceRef, turn *conversationv1.TurnId) *frontendv1.FeedRow {
 	t.Helper()
-	opened, err := w.Client().OpenFeed(w.Ctx(), connect.NewRequest(&zettelv1.OpenFeedRequest{Workspace: ws}))
-	if err != nil {
-		t.Fatalf("OpenFeed: %v", err)
-	}
-	success := opened.Msg.GetSuccess()
-	if success == nil {
-		t.Fatalf("OpenFeed = %v, want success", opened.Msg)
-	}
+	page, stream := openRootFeed(t, w, ws)
+	defer stream.Close()
 	isSkillLoaded := func(row *frontendv1.FeedRow) bool {
 		return row.GetTurn().GetValue() == turn.GetValue() && row.GetActivity().GetSkill().GetLoaded() != nil
 	}
-	for _, row := range success.GetPage().GetSuccess().GetRows() {
+	for _, row := range page {
 		if isSkillLoaded(row) {
 			return row
 		}
 	}
-	stream := w.WatchFeedOn(w.Client(), success.GetWatch())
-	defer stream.Close()
-	return harness.AwaitView(t, w.Ctx(), stream, "the loaded skill card for turn "+turn.GetValue(), isSkillLoaded)
+	ctx, cancel := w.WaitCtx()
+	defer cancel()
+	return harness.AwaitView(t, ctx, stream, "the loaded skill card for turn "+turn.GetValue(), isSkillLoaded)
 }
 
-// skillScenarioCase is one skill-invocation prompt and the skill/args it must
-// parameterize, per SPEC.md §D row 56 (skill-invocation) mapped onto
-// SPEC.md §C #64-65 -- #64 drives the golden's own bare form (defaulting to
-// "fake-skill"), #65 drives the landed name/args parameterization for real.
-type skillScenarioCase struct {
-	name      string // Go subtest name, matching SPEC.md's own test name.
-	prompt    string // the exact "!skill ..." prompt submitted.
-	wantSkill string // the skill name the fake's skillInvocationOf derives.
-}
-
-// Seam: skill
-func testSkillInvocation(t *testing.T) {
-	// #64 SkillInvocation -- `skill-invocation` -- tool_use -> ack -> isMeta
-	// document triple, driven bare ("!skill" with no name/args), which the
-	// fake's skillInvocationOf resolves to its documented default,
-	// "fake-skill" (skills.ts: `if (args === "") return { skill: "fake-skill",
-	// skillArgs: "--target one" }`).
-	tc := skillScenarioCase{
-		name:      "SkillInvocation",
-		prompt:    "!skill",
-		wantSkill: "fake-skill",
-	}
-	t.Run(tc.name, func(t *testing.T) { runSkillScenarioCase(t, stack.SharedWorld(t), tc) })
-}
-
-// runSkillScenarioCase is the shared AAA body for the skill tests: they
-// differ only in which prompt is submitted and which skill name the fake
-// derives from it, so the arrange/act/assert shape is identical and factored
-// once rather than duplicated per SPEC.md test.
-func runSkillScenarioCase(t *testing.T, w *stack.World, tc skillScenarioCase) {
+// skillCards answers the distinct skill cards the feed's page holds for the
+// turn. A card is one FeedId, however many states of it the page replays.
+func skillCards(t *testing.T, w *stack.World, ws *workspacev1.WorkspaceRef, turn *conversationv1.TurnId) []string {
 	t.Helper()
+	page, stream := openRootFeed(t, w, ws)
+	stream.Close()
+	var cards []string
+	for _, row := range page {
+		id := row.GetId().GetValue()
+		if row.GetTurn().GetValue() == turn.GetValue() && row.GetActivity().GetSkill() != nil && !slices.Contains(cards, id) {
+			cards = append(cards, id)
+		}
+	}
+	return cards
+}
 
-	// Arrange: the World the caller brings (the shared one, or its own), one
-	// fake-git repository registered as the workspace. Only the systems this suite
-	// owns (zettel, the shim, shim-store, shim-sidecar) run for real;
-	// git is an external dependency and stays mocked via the daemon
-	// harness's own scripted fakegit world, exactly as daemon/integration's
-	// own tests register a workspace (harness.NewRepo + harness.Register).
+// testSkillInvocation drives the `skill-invocation` golden's bare form
+// ("!skill", which the fake's skillInvocationOf resolves to "fake-skill") and
+// is the one step in which both planes meet in a real store: the shim's
+// stream and the sidecar's transcript write one card under one key, and the
+// card settles once.
+//
+// Seam: skill
+// Seam: two-plane-episode
+func testSkillInvocation(t *testing.T) {
+	const skill = "fake-skill"
+	// Arrange
+	w := stack.SharedWorld(t)
 	ws := w.NewWorkspace(t)
 
-	// Act: drive the real `!skill ...` prompt through the daemon's real
-	// SubmitPrompt, to the real shim's `--fake` vendor, through to a
-	// durable store write (driveDocumentedPrompt, since this scenario's
-	// documented invocation form carries the parameterized name/args after
-	// "!skill", not a bare "!"+scenario-name).
-	turn := stack.DriveDocumentedPrompt(t, w, ws, w.DefaultConfigDir, tc.prompt)
+	// Act: through the daemon's real SubmitPrompt, to the real shim's
+	// `--fake` vendor, to a durable store write.
+	turn := stack.DriveDocumentedPrompt(t, w, ws, w.DefaultConfigDir, "!skill")
 
 	// Assert: the feed settles into a loaded skill card whose document is
 	// this skill's own distinctive body (never a fabricated one), and whose
 	// invocation line at least names the invoked skill.
 	row := awaitSkillLoadedRow(t, w, ws, turn)
 	loaded := row.GetActivity().GetSkill().GetLoaded()
-	if loaded == nil {
-		t.Fatalf("skill row's activity = %v, want a loaded skill card", row.GetActivity())
-	}
-
-	if got, want := loaded.GetDocument().GetMarkdown(), expectedSkillDocument(tc.wantSkill); got != want {
+	if got, want := loaded.GetDocument().GetMarkdown(), expectedSkillDocument(skill); got != want {
 		t.Errorf("loaded skill document =\n%q\nwant (this skill's own distinctive body)\n%q", got, want)
 	}
 
-	// The invocation line is daemon-composed (feed.proto: "the line a user
-	// would have typed"); this suite does not pin its exact composed
-	// wording (that is a daemon presentation detail this spec pass never
-	// read production source to confirm), only that it names the invoked
-	// skill, which is the fact the parameterization exists to prove.
-	if inv := row.GetActivity().GetSkill().GetInvocation().GetText(); !strings.Contains(inv, tc.wantSkill) {
-		t.Errorf("skill invocation line = %q, want it to name the invoked skill %q", inv, tc.wantSkill)
+	// The invocation line is composed by the daemon (feed.proto: "the line a
+	// user would have typed"), whose own tests pin its wording.
+	if inv := row.GetActivity().GetSkill().GetInvocation().GetText(); !strings.Contains(inv, skill) {
+		t.Errorf("skill invocation line = %q, want it to name the invoked skill %q", inv, skill)
 	}
 
 	// The fake always declares allowances for the invoked skill (skills.ts's
@@ -171,5 +116,12 @@ func runSkillScenarioCase(t *testing.T, w *stack.World, tc skillScenarioCase) {
 	// declare allowances, so the field must be set).
 	if loaded.GetAllowances() == nil {
 		t.Errorf("loaded skill card's allowances = nil, want the fake's declared allowedTools to have produced one")
+	}
+
+	// ONE CARD, NOT ONE PER PLANE: the turn has ended and the sidecar has
+	// committed its transcript, so a plane that keyed the call its own way
+	// shows here as a second card.
+	if cards, want := skillCards(t, w, ws, turn), []string{row.GetId().GetValue()}; !slices.Equal(cards, want) {
+		t.Errorf("the page's skill cards for the turn = %q, want the loaded one alone, %q", cards, want)
 	}
 }

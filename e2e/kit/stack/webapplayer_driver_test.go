@@ -9,21 +9,15 @@ import (
 	"time"
 	"zettel/daemon/integration/grantedclock"
 	"zettel/daemon/integration/harness"
+	"zettel/e2e/kit"
+	workspacev1 "zettel/proto/workspace/v1"
 )
 
-// TestWebappLayerParticipantHoldOutlivesTheWaitBound pins the bound the host
-// participant hold runs on.
-//
-// The hold exists so the footer reads CONNECTED for the whole vitest child
-// (internal/resolve/footer/status.go refuses `connected` while either
-// participant stream is down). Bounding it by harness.DefaultTimeout — which
-// is what `Daemon.WatchHost` does, correctly, for a WAIT — expired the hold
-// five seconds into a child that runs far longer: the footer dropped to
-// `disconnected`, the real page closed its composer gate, and every later
-// submission was swallowed by the app itself with nothing reaching the daemon.
-// A hold is bounded by the thing it is held FOR, so this asserts the two
-// bounds are the ones the arrangement needs and not each other.
-func TestWebappLayerParticipantHoldOutlivesTheWaitBound(t *testing.T) {
+// TestEachLayerBoundOutlivesWhatItsChildDrives pins each bound the layer's
+// page is waited on against the budget of what the page drives inside it: a
+// bound under that budget would kill a page still inside time the Go side
+// gave it.
+func TestEachLayerBoundOutlivesWhatItsChildDrives(t *testing.T) {
 	t.Parallel()
 	tests := []struct {
 		name  string
@@ -31,30 +25,19 @@ func TestWebappLayerParticipantHoldOutlivesTheWaitBound(t *testing.T) {
 		floor time.Duration
 	}{
 		{
-			name:  "a functional area's bound outlives the harness's wait bound",
-			bound: WebappLayerTimeout,
-			floor: harness.DefaultTimeout,
-		},
-		{
-			// ONE BOUND PER AREA, since 2026-09-04: WebappLayerTimeout used to
-			// carry 300s so that the handover area fitted under it too, which
-			// made every OTHER area's hang bound thirty times its slowest
-			// observed child (PERF-SPEC.md §H finding 2). The areas whose child
-			// is structurally longer now pass their own bound to
-			// wlChild.WaitFor, and each such bound is pinned here.
-			name:  "the handover area's bound outlives the handover chain it drives",
+			name:  "the handover's bound outlives the handover chain it drives",
 			bound: WebappLayerHandoverTimeout,
 			floor: harness.HandoverChainTimeout,
 		},
 		{
-			name:  "a cold child's mount bound outlives the warm driver's warm-up bound",
+			name:  "a cold child's mount bound outlives its cold collect",
 			bound: WebappLayerColdMountTimeout,
-			floor: wlWarmupBound,
+			floor: wlColdCollectBound,
 		},
 		{
-			name:  "a cold child's mount bound outlives a functional area's bound",
-			bound: WebappLayerColdMountTimeout,
-			floor: WebappLayerTimeout,
+			name:  "the asks' bound outlives the harness's one wait",
+			bound: WebappLayerAsksTimeout,
+			floor: harness.DefaultTimeout,
 		},
 	}
 
@@ -65,13 +48,13 @@ func TestWebappLayerParticipantHoldOutlivesTheWaitBound(t *testing.T) {
 
 			// Assert.
 			if got <= tc.floor {
-				t.Errorf("the participant hold's bound = %s, want more than %s", got, tc.floor)
+				t.Errorf("the bound = %s, want more than %s", got, tc.floor)
 			}
 		})
 	}
 }
 
-// TestWlKillTreeReapsAGrandchild pins the reason wlStartVitest puts its child
+// TestWlKillTreeReapsAGrandchild pins the reason WlStartVitest puts its child
 // in its own process group.
 //
 // `npm run` is a wrapper: the process the Go side holds is not the one doing
@@ -91,7 +74,7 @@ func TestWlKillTreeReapsAGrandchild(t *testing.T) {
 	if err := cmd.Start(); err != nil {
 		t.Fatalf("start the stand-in child: %v", err)
 	}
-	child := &wlChild{t: t, cmd: cmd, done: make(chan error, 1)}
+	child := &WlChild{t: t, cmd: cmd, done: make(chan error, 1)}
 	exited := make(chan struct{})
 	go func() {
 		err := cmd.Wait()
@@ -113,5 +96,29 @@ func TestWlKillTreeReapsAGrandchild(t *testing.T) {
 	if err := AwaitPIDsGone(gone, []int{grandchild}); err != nil {
 		_ = syscall.Kill(grandchild, syscall.SIGKILL)
 		t.Fatalf("the grandchild survived killTree; the kill reached the parent only: %v", err)
+	}
+}
+
+// TestThePagesChildIsForbiddenVendorCalls pins the tripwire every vitest
+// child is started with, and what addresses its page.
+func TestThePagesChildIsForbiddenVendorCalls(t *testing.T) {
+	// Arrange
+	w := helpersWorld(t)
+	ws := &workspacev1.WorkspaceRef{Id: "ws-1", Dir: "/w/one"}
+
+	// Act
+	env := WlChildEnv(t, w, ws)
+
+	// Assert
+	for name, want := range map[string]string{
+		"ZETTEL_FORBID_VENDOR_CALLS": "1",
+		"ZETTEL_WEBAPP_LAYER":        "1",
+		"ZETTEL_E2E_DAEMON_URL":      "http://" + w.Addr,
+		"ZETTEL_E2E_WORKSPACE_ID":    "ws-1",
+		"ZETTEL_E2E_WORKSPACE_DIR":   "/w/one",
+	} {
+		if got := kit.ValueOf(env, name); got != want {
+			t.Errorf("the child's %s = %q, want %q", name, got, want)
+		}
 	}
 }

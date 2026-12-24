@@ -19,5 +19,5 @@ func TestMain(m *testing.M) {
 		fmt.Fprintln(os.Stderr, "stack: the working directory, which is this package's:", err)
 		os.Exit(1)
 	}
-	os.Exit(RunSuite(m, filepath.Clean(filepath.Join(here, "..", "..")), nil, nil))
+	os.Exit(RunSuite(m, filepath.Clean(filepath.Join(here, "..", "..")), nil))
 }

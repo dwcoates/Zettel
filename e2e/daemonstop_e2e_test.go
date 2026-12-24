@@ -12,8 +12,8 @@
 //     announcement carries no address — so each one was left holding the
 //     workspace's two kernel claims with nothing to adopt it; and
 //  2. the Emacs teardown fired the stop and killed Emacs in the same breath,
-//     taking the exchange carrying the request with it (fixed in
-//     kit/stack/emacs.go's `daemonStopForm`).
+//     taking the exchange carrying the request with it (that layer is
+//     since removed).
 //
 // This file covers (1) against the real thing: the real store, the real
 // sidecar, a real daemon and the real Node shim with its real `shim-lock`
@@ -24,7 +24,6 @@ package e2e
 import (
 	"context"
 	"path/filepath"
-	"strings"
 	"testing"
 	"time"
 
@@ -62,13 +61,15 @@ const straySettleBound = 2 * time.Second
 // Seam: daemon -> shim, store and sidecar, the host's stop reaping every process the world started
 func testHostRequestedStopLeavesNoProcessBehind(t *testing.T) {
 	// Arrange: a live session with a real shim, parked on an open ask.
-	w, ws := pmNewPermissionWorld(t)
+	w := stack.ScenarioLifecycleWorld(t, harness.Opts{})
+	ws := w.NewWorkspace(t)
+	w.RequireOpen(t, ws)
 	// THE STOP IS THE DAEMON'S OWN ORDERED STAND-DOWN, so no system writes a
 	// WARN or ERROR for it: the daemon's sweep runs with nothing declared, and
 	// assertNoWarningInAnySystemLog reads the shim's, the store's and the
 	// sidecar's logs too.
 	stack.SubmitPrompt(t, w, ws, "!perm-hold")
-	pmAwaitFeedRow(t, w, ws, "the open permission ask", func(r *frontendv1.FeedRow) bool {
+	stack.AwaitFeedRow(t, w, ws, "the open permission ask", func(r *frontendv1.FeedRow) bool {
 		return r.GetPermission().GetOpen() != nil
 	})
 	before := w.StrayPIDs()
@@ -115,6 +116,7 @@ func testHostRequestedStopLeavesNoProcessBehind(t *testing.T) {
 	if w.Sidecar.Exited() {
 		t.Errorf("the host's stop took the sidecar down with it; the sidecar is the test's own process, not the daemon's tree")
 	}
+	assertNoConclusionBudgetSpent(t, w)
 	assertNoWarningInAnySystemLog(t, w)
 }
 
@@ -156,121 +158,6 @@ func assertNoConclusionBudgetSpent(t *testing.T, w *stack.World) {
 	for _, record := range stack.ConclusionBudgetRecords(t, filepath.Join(w.StateDir, "logs")) {
 		t.Errorf("%s — the shim's teardown rode a conclusion budget rather than ending its tails", record)
 	}
-}
-
-// testAStopAfterACompletedTurnLeavesOnTheStop pins that the ordinary stop ends
-// the shim's tails rather than waiting out their conclusion budget, against
-// the WHOLE world: a real store, a real sidecar, a real daemon and the real
-// Node shim, with a turn driven to its terminal and every watch of the session
-// still standing.
-//
-// It is the e2e half of daemon/integration's test of the same name, which
-// checks the same stop against the fake shim. Only this one exercises the
-// real shim's teardown, which is where the tail conclusion lives.
-//
-// Seam: daemon -> shim, the ordinary stop ending the real shim's tails
-func testAStopAfterACompletedTurnLeavesOnTheStop(t *testing.T) {
-	// Arrange: a live session whose turn has run and ended.
-	w, ws := pmNewPermissionWorld(t)
-	// THE STOP IS THE DAEMON'S OWN ORDERED STAND-DOWN, so no system writes a
-	// WARN or ERROR for it: the daemon's sweep runs with nothing declared, and
-	// assertNoWarningInAnySystemLog reads the shim's, the store's and the
-	// sidecar's logs too.
-	turn := stack.SubmitPrompt(t, w, ws, "!prose-streamed")
-	stack.AwaitTurnEnded(t, w, ws, turn)
-
-	// Act: exactly what Emacs sends, on its own bound for the reason the test
-	// above states.
-	stopCtx, cancelStop := grantedclock.WithBound(w.Ctx(), stack.DefaultTimeout)
-	defer cancelStop()
-	started := time.Now()
-	resp, err := w.Client().UpdateShutdownSchedule(stopCtx, connect.NewRequest(&zettelv1.UpdateShutdownScheduleRequest{
-		Action: &zettelv1.UpdateShutdownScheduleRequest_Now{Now: &zettelv1.UpdateShutdownScheduleNow{
-			Reason: &zettelv1.DrainReason{Kind: &zettelv1.DrainReason_Operator{
-				Operator: &zettelv1.DrainReasonOperator{Note: "emacs"},
-			}},
-		}},
-	}))
-	stop := time.Since(started)
-
-	// Assert
-	if err != nil || resp.Msg.GetSuccess() == nil {
-		t.Fatalf("UpdateShutdownSchedule{now} = (%v, %v), want a success", resp, err)
-	}
-	w.AwaitExit()
-	t.Logf("the host's stop after a completed turn took %v", stop)
-	assertNoConclusionBudgetSpent(t, w)
-	assertNoWarningInAnySystemLog(t, w)
-}
-
-// testACompletedTurnAndTeardownLeaveNoWatchTokenOutstanding is the store-side
-// half of the same stop: the shim's reads must leave the store holding nothing.
-//
-// THE DEFECT, MEASURED. OpenAgentSession is unary and the store's service has
-// no close, so a watch token minted for a page the caller then abandons can
-// never be reclaimed — it lives for the store's whole process lifetime. The
-// shim performs exactly two such reads per turn (the turn's opening page and
-// the teardown's book head), and the singleton store's registry grew by two
-// per turn for as long as the daemon ran. Both now open `page_only`, so the
-// store mints nothing for them.
-//
-// The registry's size is stated in ONE place — the store's own shutdown
-// record — so the assertion stops the store and reads it there, the same way
-// the cold-bring-up tests read the store's refusals out of its real log.
-//
-// Seam: shim -> store, the page-only reads that leave no watch token behind
-func testACompletedTurnAndTeardownLeaveNoWatchTokenOutstanding(t *testing.T) {
-	// Arrange: a live session whose turn has run and ended, on a World of its
-	// own: the assertion stops the STORE to read its shutdown record, so the
-	// store's lifecycle is this step's subject too, and a lifecycle family's
-	// shared store refuses to be stopped.
-	w := stack.NewWorld(t, stack.WorldOpts{})
-	ws := pmNewPermissionWorkspace(t, w)
-	// THE STOP IS THE DAEMON'S OWN ORDERED STAND-DOWN, which writes no WARN or
-	// ERROR in any system (TestDaemonLifecycle/AStopAfterACompletedTurnLeavesOnTheStop runs
-	// the same stop and asserts exactly that), so nothing is declared.
-	turn := stack.SubmitPrompt(t, w, ws, "!prose-streamed")
-	stack.AwaitTurnEnded(t, w, ws, turn)
-
-	// The host's stop is what runs the teardown, and the teardown's book-head
-	// read is the second of the two one-shot reads.
-	stopCtx, cancelStop := grantedclock.WithBound(w.Ctx(), stack.DefaultTimeout)
-	defer cancelStop()
-	resp, err := w.Client().UpdateShutdownSchedule(stopCtx, connect.NewRequest(&zettelv1.UpdateShutdownScheduleRequest{
-		Action: &zettelv1.UpdateShutdownScheduleRequest_Now{Now: &zettelv1.UpdateShutdownScheduleNow{
-			Reason: &zettelv1.DrainReason{Kind: &zettelv1.DrainReason_Operator{
-				Operator: &zettelv1.DrainReasonOperator{Note: "emacs"},
-			}},
-		}},
-	}))
-	if err != nil || resp.Msg.GetSuccess() == nil {
-		t.Fatalf("UpdateShutdownSchedule{now} = (%v, %v), want a success", resp, err)
-	}
-	w.AwaitExit()
-
-	// Act: the store counts its registry as it stands down.
-	w.Store.Stop()
-
-	// Assert.
-	assertStoreHeldNoOutstandingTokens(t, w)
-}
-
-// assertStoreHeldNoOutstandingTokens reads the store's shutdown record — the
-// one record that states the token registry's size — and requires it to be
-// empty. The record's own vocabulary is what it matches on (the operation plus
-// the `outstanding_tokens=` field), never the surrounding prose.
-func assertStoreHeldNoOutstandingTokens(t *testing.T, w *stack.World) {
-	t.Helper()
-	for _, rec := range harness.ReadLog(t, w.Store.LogPath) {
-		if rec.Operation != "store.shutdown" || !strings.Contains(rec.Message, "outstanding_tokens=") {
-			continue
-		}
-		if !strings.Contains(rec.Message, "outstanding_tokens=0") {
-			t.Fatalf("the store stood down holding watch tokens nothing will ever spend: %s", rec.Message)
-		}
-		return
-	}
-	t.Fatalf("the store wrote no shutdown record stating its outstanding tokens; its log holds %d records", len(harness.ReadLog(t, w.Store.LogPath)))
 }
 
 // awaitWorldStraysGone waits until nothing but the test's own spared

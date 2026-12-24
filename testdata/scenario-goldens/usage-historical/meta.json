@@ -1,0 +1,9 @@
+{
+  "scenario": "!usage-historical",
+  "seam": "subagent-file",
+  "nowMs": 1800000000000,
+  "planes": [
+    "stream",
+    "file"
+  ]
+}

@@ -530,7 +530,7 @@ var Suites = []Suite{
 			// The root package's scans walk the sidecar's own tree.
 			".": {"agent-shim/claude/shim-sidecar/"},
 		}, Inputs: []string{
-			"proto/vocab/zettel-tools.json", "proto/vocab/exempt-tools.json", "testdata/corpus/", "testdata/projects/", "logging-contract.md",
+			"proto/vocab/zettel-tools.json", "proto/vocab/exempt-tools.json", "proto/vocab/keepalive-prompt.json", "testdata/corpus/", "testdata/projects/", "logging-contract.md",
 			// The mocked vendor's scenarios, as the shim's suite generates and
 			// keeps them fresh: this suite reads their files and never boots
 			// the shim.
@@ -783,8 +783,9 @@ var Suites = []Suite{
 		// programs a world spawns.
 		Programs: map[string][]string{"stack": {"zettel", "fakeshim", "git", "shim-store", "shim-claude-sidecar", "shim-lock", "learn", "zettel-tests", "zettel-wifi", "zettel-login", "zettel-chessboard", "zettel-newsdigest", "zettel-resources"}},
 		Reuse: &Reuse{Units: map[string][]string{
-			// The webapp layer's boot budget is held to its driver's.
-			".": {"webapp/test/webapp-layer/drive.ts"},
+			// The webapp layer's boot budget is held to its driver's, and its
+			// coverage report to the one the layer's config writes.
+			".": {"webapp/test/webapp-layer/drive.ts", "webapp/vitest.webapp-layer.config.ts"},
 			// The world's layout is the e2e package's, and it checks each
 			// system's tree is where it says (a file in each stands for its
 			// directory).
@@ -793,12 +794,13 @@ var Suites = []Suite{
 			// The scans read the e2e package's sources, and the scenario matrix
 			// the mocked vendor's scenarios, their goldens and the webapp
 			// layer's areas it summarizes.
-			// Its retired steps' pins, and its matrix cells', name tests of the
-			// daemon's and the shim's integration tiers and of the daemon's feed
-			// resolver, which it checks exist.
+			// Its retired steps' and seam families' pins name tests of the shim's,
+			// the daemon's and the sidecar's, which it checks exist, in whichever
+			// package proves each.
 			"scans": {"e2e/", "testdata/scenario-goldens/", "agent-shim/claude/shim/src/fake/",
 				"agent-shim/claude/shim/AGENTS.md", "webapp/test/webapp-layer/",
-				"daemon/integration/", "daemon/internal/resolve/feed/", "agent-shim/claude/shim/test/"},
+				"daemon/cmd/zettel/", "daemon/integration/", "daemon/internal/",
+				"agent-shim/claude/shim-sidecar/internal/", "agent-shim/claude/shim/test/"},
 		}}},
 	{Name: "e2e", Kind: E2E, Path: "e2e", TestParallel: map[string]Parallel{".": {Tests: 8, Slots: 2}}, VetTags: []string{"perf", "realtest"},
 		Programs: map[string][]string{".": {"zettel", "fakeshim", "git", "shim-store", "shim-claude-sidecar", "shim-lock", "learn", "zettel-tests", "zettel-wifi", "zettel-login", "zettel-chessboard", "zettel-newsdigest", "zettel-resources"}},

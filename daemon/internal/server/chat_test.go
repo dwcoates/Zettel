@@ -3,6 +3,7 @@ package server
 import (
 	"context"
 	"errors"
+	"reflect"
 	"slices"
 	"strings"
 	"testing"
@@ -280,6 +281,25 @@ func TestShowChatNodeRefusesAnAgentWorkspace(t *testing.T) {
 	// Assert
 	if err != nil || resp.Msg.GetError().GetNotAThread() == nil || len(h.Chat.shows) != 0 {
 		t.Fatalf("resp = %v, err = %v, shows = %v; want not_a_thread and nothing shown", resp, err, h.Chat.shows)
+	}
+}
+
+func TestReportChatSightingsHandsTheChatEveryNodeSeen(t *testing.T) {
+	// Arrange
+	h := newHarness(t)
+	thread := withThread(h)
+
+	// Act
+	resp, err := h.Client.ReportChatSightings(context.Background(), connect.NewRequest(&zettelv1.ReportChatSightingsRequest{
+		Thread: thread, Nodes: []*learnv1.NodeId{{Id: "n1"}, {Id: "n2"}},
+	}))
+
+	// Assert
+	if err != nil || resp.Msg.GetSuccess() == nil {
+		t.Fatalf("resp = %v, err = %v, want success", resp, err)
+	}
+	if want := [][]chat.NodeID{{"n1", "n2"}}; !reflect.DeepEqual(h.Chat.sightings, want) {
+		t.Fatalf("sightings = %q, want %q", h.Chat.sightings, want)
 	}
 }
 

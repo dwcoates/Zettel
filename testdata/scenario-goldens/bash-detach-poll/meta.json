@@ -1,0 +1,9 @@
+{
+  "scenario": "!bash-detach-poll",
+  "seam": "shell-spool",
+  "nowMs": 1800000000000,
+  "planes": [
+    "stream",
+    "file"
+  ]
+}

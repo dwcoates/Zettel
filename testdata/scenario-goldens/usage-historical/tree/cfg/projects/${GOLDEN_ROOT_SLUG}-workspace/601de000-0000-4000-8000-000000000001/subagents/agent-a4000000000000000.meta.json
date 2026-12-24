@@ -1,0 +1,6 @@
+{
+  "agentType": "general-purpose",
+  "description": "a nested subagent's historical response",
+  "toolUseId": "toolu_fake_g0000000_1",
+  "spawnDepth": 2
+}

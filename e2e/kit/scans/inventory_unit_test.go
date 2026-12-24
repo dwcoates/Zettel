@@ -92,11 +92,6 @@ func TestWorldBuildingOutsideScenariosNamesEachOffender(t *testing.T) {
 			want: []string{"TestA (reaches SharedWorld)"},
 		},
 		{
-			name: "a test that takes a group World is named",
-			pkg:  e2ePackage{tests: map[string]string{"TestA": "a_test.go"}, refs: map[string][]string{"TestA": {"GroupWorld"}}},
-			want: []string{"TestA (reaches GroupWorld)"},
-		},
-		{
 			name: "a test that takes a lifecycle World is named",
 			pkg:  e2ePackage{tests: map[string]string{"TestA": "a_test.go"}, refs: map[string][]string{"TestA": {"ScenarioLifecycleWorld"}}},
 			want: []string{"TestA (reaches ScenarioLifecycleWorld)"},
@@ -157,12 +152,6 @@ func TestSeamClaimsReadsEachFormOfTheSeamLine(t *testing.T) {
 	}
 }
 
-// seamExempt are the scenarios whose steps prove no seam, with why. A
-// scenario named here is exempt with every step it lists.
-var seamExempt = map[string]string{
-	"TestHarness": "its subject is the e2e harness's own World machinery, which needs a world to test but is no system of Zettel",
-}
-
 func TestEveryScenarioAndStepNamesItsSeam(t *testing.T) {
 	// Arrange
 	pkg := parseE2EPackage(t)
@@ -179,9 +168,6 @@ func TestEveryScenarioAndStepNamesItsSeam(t *testing.T) {
 		}
 	}
 	for _, scenarioName := range kit.SortedKeys(pkg.scenarios) {
-		if _, exempt := seamExempt[scenarioName]; exempt {
-			continue
-		}
 		check(scenarioName, pkg.tests[scenarioName])
 		for _, step := range pkg.scenarios[scenarioName] {
 			check(step, pkg.steps[step])
@@ -191,17 +177,5 @@ func TestEveryScenarioAndStepNamesItsSeam(t *testing.T) {
 	// Assert
 	if len(offenders) > 0 {
 		t.Fatalf("every scenario and step names the seam it proves in its doc comment, on a line of its own: `Seam: <family>` (a family of testdata/scenario-goldens) or `Seam: <producer> -> <consumer>, <what crosses>`; a test that can name none does not belong in e2e (AGENTS.md, \"An e2e test proves a seam between real systems, and nothing else\"):\n%s", strings.Join(offenders, "\n"))
-	}
-}
-
-func TestEverySeamExemptionNamesAScenario(t *testing.T) {
-	// Arrange
-	pkg := parseE2EPackage(t)
-
-	// Act / Assert
-	for _, name := range kit.SortedKeys(seamExempt) {
-		if _, ok := pkg.scenarios[name]; !ok {
-			t.Errorf("seamExempt names %s, which is no scenario: drop the exemption", name)
-		}
 	}
 }

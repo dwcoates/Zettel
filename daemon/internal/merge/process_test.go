@@ -136,6 +136,9 @@ func TestPrePromptFailureFailsTheRun(t *testing.T) {
 	if facts, _ := h.o.Facts(theWorkspace); facts.State != StateFailed {
 		t.Fatalf("the merge is %q, want %q", facts.State, StateFailed)
 	}
+	if got, want := h.feed.tabSequence(), []string{TabQueue, TabPreDeploy}; !equal(got, want) {
+		t.Fatalf("the tab sequence is %v, want %v: nothing starts after the failed before-action", got, want)
+	}
 }
 
 // TestAPrePromptWhoseAgentProcessDiedFailsTheRun covers the other failed
@@ -548,26 +551,40 @@ func TestASucceededPromptHookIsRecorded(t *testing.T) {
 }
 
 // TestAFailedPromptHooksTabSettlesFailed covers the feed's half of the same
-// failure: the hook's tab settles failed with its composed summary.
+// failure at each stage: the hook's tab settles failed with its composed
+// summary, and it is the last tab drawn, so nothing after a failed pre-deploy
+// hook ran.
 func TestAFailedPromptHooksTabSettlesFailed(t *testing.T) {
-	// Arrange.
-	h := newHarness(t)
-	h.configurePromptHooks(nil, []string{"after"})
-	h.briefs["after"] = nil
-	h.turnCloses = []wsm.TurnClose{wsm.CloseFailed}
-	enqueue(t, h)
-
-	// Act.
-	_ = h.admit(context.Background())
-
-	// Assert.
-	want := []string{TabQueue, TabPostDeploy}
-	if got := h.feed.tabSequence(); !equal(got, want) {
-		t.Fatalf("the tab sequence is %v, want %v", got, want)
+	tests := []struct {
+		name          string
+		before, after []string
+		tab, summary  string
+	}{
+		{name: "pre-deploy", before: []string{"hook"}, tab: TabPreDeploy, summary: "its pre-deploy prompt hook did not complete"},
+		{name: "post-deploy", after: []string{"hook"}, tab: TabPostDeploy, summary: "its post-deploy prompt hook did not complete"},
 	}
-	summary := h.feed.lastTabOfKind(TabPostDeploy).GetHookPrompt().GetSettled().GetFailed().GetSummary()
-	if summary != "its post-deploy prompt hook did not complete" {
-		t.Fatalf("the settled hook tab reads %q, want the composed summary", summary)
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			// Arrange.
+			h := newHarness(t)
+			h.configurePromptHooks(tc.before, tc.after)
+			h.briefs["hook"] = nil
+			h.turnCloses = []wsm.TurnClose{wsm.CloseFailed}
+			enqueue(t, h)
+
+			// Act.
+			_ = h.admit(context.Background())
+
+			// Assert.
+			want := []string{TabQueue, tc.tab}
+			if got := h.feed.tabSequence(); !equal(got, want) {
+				t.Fatalf("the tab sequence is %v, want %v", got, want)
+			}
+			summary := h.feed.lastTabOfKind(tc.tab).GetHookPrompt().GetSettled().GetFailed().GetSummary()
+			if summary != tc.summary {
+				t.Fatalf("the settled hook tab reads %q, want the composed summary %q", summary, tc.summary)
+			}
+		})
 	}
 }
 

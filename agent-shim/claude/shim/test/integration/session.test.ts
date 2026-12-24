@@ -520,19 +520,40 @@ describe("SetSessionModel", () => {
 });
 
 describe("the cold gate", () => {
+  /** A conversation whose cache has lapsed, and the shim about to resume it. */
+  const lapsedSession = async (
+    start = freshSession(),
+  ): Promise<{ shim: ShimHandle; vendorSessionId: string }> => {
+    const first = await spawnShim();
+    const { vendorSessionId } = sessionStarted(await first.clients.h1.startSession(start));
+    await first.clients.h1.startTurn(startTurnRequest({ turn: "t1", text: "!cold-seed" }));
+    await first.clients.h1.killSession(create(shimv1.KillSessionRequestSchema, { force: true }));
+    await first.exited;
+    const shim = await spawnShim({ reuse: first.dirs, env: RESUMED_TWO_HOURS_LATER });
+    return { shim, vendorSessionId };
+  };
+
+  /** Runs one turn TURN on SHIM and answers how it ended: its terminal frame's arm. */
+  const endOfTurn = async (shim: ShimHandle, turn: string): Promise<string | undefined> => {
+    turnStarted(await shim.clients.h1.startTurn(startTurnRequest({ turn, text: "hello again" })));
+    const watch = openStream((options) => shim.clients.h1.watchAgent(watchAgentRequest(), options));
+    const armOf = (entry: conversationv1.HistoryEntryAt): string | undefined => entryFrame(entry)?.result.case;
+    const terminal = await awaitAgentEntry(
+      watch,
+      (entry) => entry.turn?.value === turn && ["success", "failure"].includes(armOf(entry) ?? ""),
+    );
+    watch.close();
+    return armOf(terminal);
+  };
+
   test("a resume of a lapsed session is REFUSED with its cost", async () => {
     // A bare SDK resume makes no API call, so refusing costs nothing and the
     // cold read would land with the first prompt. The refusal carries the
     // evidence the daemon needs to offer a remediation.
-    const first = await spawnShim();
-    const started = sessionStarted(await first.clients.h1.startSession(freshSession()));
-    await first.clients.h1.startTurn(startTurnRequest({ turn: "t1", text: "!cold-seed" }));
-    await first.clients.h1.killSession(create(shimv1.KillSessionRequestSchema, { force: true }));
-    await first.exited;
+    const { shim, vendorSessionId } = await lapsedSession();
 
-    const second = await spawnShim({ reuse: first.dirs, env: RESUMED_TWO_HOURS_LATER });
-    const response = await second.clients.h1.startSession(
-      resumeSession(started.vendorSessionId),
+    const response = await shim.clients.h1.startSession(
+      resumeSession(vendorSessionId),
     );
 
     const cold = startSessionCold(response);
@@ -545,35 +566,30 @@ describe("the cold gate", () => {
   test("remediation.pay resumes on the recovered model, in the mode the daemon states", async () => {
     // THE MODEL IS READ BACK FROM THE TRANSCRIPT WHEN NONE IS NAMED; THE MODE
     // NEVER IS, so the stated one stands over the transcript's.
-    const first = await spawnShim();
-    const started = sessionStarted(
-      await first.clients.h1.startSession(freshSession(DEFAULT_MODEL, "acceptEdits")),
-    );
-    await first.clients.h1.startTurn(startTurnRequest({ turn: "t1", text: "!cold-seed" }));
-    await first.clients.h1.killSession(create(shimv1.KillSessionRequestSchema, { force: true }));
-    await first.exited;
+    const { shim, vendorSessionId } = await lapsedSession(freshSession(DEFAULT_MODEL, "acceptEdits"));
 
-    const second = await spawnShim({ reuse: first.dirs, env: RESUMED_TWO_HOURS_LATER });
-    const response = await second.clients.h1.startSession(
-      resumeSession(started.vendorSessionId, remediationPay(), [], permissionMode("default")),
+    const response = await shim.clients.h1.startSession(
+      resumeSession(vendorSessionId, remediationPay(), [], permissionMode("default")),
     );
 
     const resumed = sessionStarted(response);
-    expect(resumed.vendorSessionId).toBe(started.vendorSessionId);
+    expect(resumed.vendorSessionId).toBe(vendorSessionId);
     expect(resumed.effectiveModel?.name).not.toBe("");
     expect(resumed.permissionMode?.mode.case).toBe("default");
   });
 
-  test("remediation.clear resumes on a cleared context", async () => {
-    const first = await spawnShim();
-    const started = sessionStarted(await first.clients.h1.startSession(freshSession()));
-    await first.clients.h1.startTurn(startTurnRequest({ turn: "t1", text: "!cold-seed" }));
-    await first.clients.h1.killSession(create(shimv1.KillSessionRequestSchema, { force: true }));
-    await first.exited;
+  test("a session resumed by remediation.pay answers its next prompt", async () => {
+    const { shim, vendorSessionId } = await lapsedSession();
+    sessionStarted(await shim.clients.h1.startSession(resumeSession(vendorSessionId, remediationPay())));
 
-    const second = await spawnShim({ reuse: first.dirs, env: RESUMED_TWO_HOURS_LATER });
-    const response = await second.clients.h1.startSession(
-      resumeSession(started.vendorSessionId, remediationClear()),
+    expect(await endOfTurn(shim, "t2")).toBe("success");
+  });
+
+  test("remediation.clear resumes on a cleared context", async () => {
+    const { shim, vendorSessionId } = await lapsedSession();
+
+    const response = await shim.clients.h1.startSession(
+      resumeSession(vendorSessionId, remediationClear()),
     );
 
     expect(sessionStarted(response).vendorSessionId).not.toBe("");
@@ -584,23 +600,18 @@ describe("the cold gate", () => {
     // transcript before the start, as the daemon asks it, then the CLI resumes
     // it and the conversation serves. The cut is a page line, so the
     // compaction is visible in the feed rather than only in the record.
-    const first = await spawnShim();
-    const started = sessionStarted(await first.clients.h1.startSession(freshSession()));
-    await first.clients.h1.startTurn(startTurnRequest({ turn: "t1", text: "!cold-seed" }));
-    await first.clients.h1.killSession(create(shimv1.KillSessionRequestSchema, { force: true }));
-    await first.exited;
+    const { shim, vendorSessionId } = await lapsedSession();
 
-    const second = await spawnShim({ reuse: first.dirs, env: RESUMED_TWO_HOURS_LATER });
     const remediation = remediationCompact(DEFAULT_MODEL, conversationv1.SessionCompactScope.ALL);
     conversationCompacted(
-      await second.clients.h1.summarizeConversation(summarizeCompact(started.vendorSessionId, remediation)),
+      await shim.clients.h1.summarizeConversation(summarizeCompact(vendorSessionId, remediation)),
     );
-    const response = await second.clients.h1.startSession(
-      resumeSession(started.vendorSessionId, remediation),
+    const response = await shim.clients.h1.startSession(
+      resumeSession(vendorSessionId, remediation),
     );
     sessionStarted(response);
     const watch = openStream((options) =>
-      second.clients.h1.watchAgent(watchAgentRequest(), options),
+      shim.clients.h1.watchAgent(watchAgentRequest(), options),
     );
     const page = watchAgentPage(await watch.next());
 
@@ -620,6 +631,17 @@ describe("the cold gate", () => {
       cut.value.tokens?.tokensAfter ?? 0n,
     );
     watch.close();
+  });
+
+  test("a session resumed by remediation.compact answers its next prompt", async () => {
+    const { shim, vendorSessionId } = await lapsedSession();
+    const remediation = remediationCompact(DEFAULT_MODEL, conversationv1.SessionCompactScope.ALL);
+    conversationCompacted(
+      await shim.clients.h1.summarizeConversation(summarizeCompact(vendorSessionId, remediation)),
+    );
+    sessionStarted(await shim.clients.h1.startSession(resumeSession(vendorSessionId, remediation)));
+
+    expect(await endOfTurn(shim, "t2")).toBe("success");
   });
 
   test("a resume of an unknown vendor session id is refused unknown_session", async () => {

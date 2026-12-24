@@ -12,7 +12,7 @@ Which Go integration and e2e tests stay, and where the rest go. Led by
 | Suite | Tests | Stay | State |
 | --- | --- | --- | --- |
 | daemon/integration | 275 | 31 | Published: all five groups. Five movers at work. |
-| e2e steps | 59 | 8 | Published. Its perf measurements, outside the gate, stay too. |
+| e2e steps | 59 | 6 | Moved. The kept steps are listed in `STAY.tsv`; its perf measurements, outside the gate, stay too. |
 | store | 185 | 10 | Published. |
 | sidecar | 134 | 4 | Published. |
 | learn | 3 | 1 | Published. |

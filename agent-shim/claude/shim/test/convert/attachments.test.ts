@@ -17,7 +17,7 @@ import {
   diagnosticSeverity,
   type AttachmentRecord,
 } from "../../src/convert/attachments.js";
-import { activityOf, corpusLine, foldContext, residueOf } from "./fold-harness.js";
+import { activityOf, corpusLine, corpusLines, foldContext, residueOf } from "./fold-harness.js";
 import { join } from "node:path";
 import { HOME_TOKEN } from "../../scripts/capture/anonymize.mjs";
 
@@ -34,6 +34,15 @@ const LAST_WRITE = {
 /** One attachment fixture from the corpus, as the record the converter reads. */
 function attachment(name: string): AttachmentRecord {
   return corpusLine(join("attachments", `${name}.jsonl`));
+}
+
+/** The token-budget reminder the CLI attaches to a prompt, off a real prompt's lines. */
+function tokensReminder(): AttachmentRecord {
+  const record = corpusLines(join("transcript-lines", "user-prompt-resend.jsonl")).find(
+    (line) => (line["attachment"] as { type?: string } | undefined)?.type === "total_tokens_reminder",
+  );
+  if (record === undefined) throw new Error("the re-sent prompt's lines hold no total_tokens_reminder attachment");
+  return record;
 }
 
 describe("injected context", () => {
@@ -201,10 +210,13 @@ describe("the retired context-budget warning", () => {
 });
 
 describe("anything else", () => {
-  it("residues an attachment kind no converter owns", () => {
-    const entries = convertAttachment(attachment("task_reminder"), foldContext(), UNIT);
+  it.each([
+    ["task_reminder", () => attachment("task_reminder")],
+    ["total_tokens_reminder", tokensReminder],
+  ] as const)("residues %s, an attachment kind no converter owns", (_kind, record) => {
+    const entries = convertAttachment(record(), foldContext(), UNIT);
 
-    expect(residueOf(entries[0])?.unservedItem.case).toBe("vendorSpecific");
+    expect(entries.map((entry) => residueOf(entry)?.unservedItem.case)).toEqual(["vendorSpecific"]);
   });
 
   it("records a record that names no attachment type as unparsed", () => {

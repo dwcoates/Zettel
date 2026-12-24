@@ -1,0 +1,690 @@
+[
+  {
+    "upsertKey": "session:mcp_server:u2:echo",
+    "book": "601de000-0000-4000-8000-000000000001",
+    "keepalive": false,
+    "turn": null,
+    "recordPlace": null,
+    "source": {
+      "vendorUuid": "u2:echo",
+      "discriminator": "session_update.mcp_server"
+    },
+    "item": {
+      "kind": "session_update",
+      "update": {
+        "mcpServer": {
+          "name": "echo",
+          "connected": {}
+        }
+      }
+    }
+  },
+  {
+    "upsertKey": "session:mcp_server:u2:broken",
+    "book": "601de000-0000-4000-8000-000000000001",
+    "keepalive": false,
+    "turn": null,
+    "recordPlace": null,
+    "source": {
+      "vendorUuid": "u2:broken",
+      "discriminator": "session_update.mcp_server"
+    },
+    "item": {
+      "kind": "session_update",
+      "update": {
+        "mcpServer": {
+          "name": "broken",
+          "failed": {
+            "error": "failed"
+          }
+        }
+      }
+    }
+  },
+  {
+    "upsertKey": "session:mcp_server:u2:needs-login",
+    "book": "601de000-0000-4000-8000-000000000001",
+    "keepalive": false,
+    "turn": null,
+    "recordPlace": null,
+    "source": {
+      "vendorUuid": "u2:needs-login",
+      "discriminator": "session_update.mcp_server"
+    },
+    "item": {
+      "kind": "session_update",
+      "update": {
+        "mcpServer": {
+          "name": "needs-login",
+          "needsAuth": {}
+        }
+      }
+    }
+  },
+  {
+    "upsertKey": "session:mcp_server:u2:slow",
+    "book": "601de000-0000-4000-8000-000000000001",
+    "keepalive": false,
+    "turn": null,
+    "recordPlace": null,
+    "source": {
+      "vendorUuid": "u2:slow",
+      "discriminator": "session_update.mcp_server"
+    },
+    "item": {
+      "kind": "session_update",
+      "update": {
+        "mcpServer": {
+          "name": "slow",
+          "pending": {}
+        }
+      }
+    }
+  },
+  {
+    "upsertKey": "session:mcp_server:u2:switched-off",
+    "book": "601de000-0000-4000-8000-000000000001",
+    "keepalive": false,
+    "turn": null,
+    "recordPlace": null,
+    "source": {
+      "vendorUuid": "u2:switched-off",
+      "discriminator": "session_update.mcp_server"
+    },
+    "item": {
+      "kind": "session_update",
+      "update": {
+        "mcpServer": {
+          "name": "switched-off",
+          "disabled": {}
+        }
+      }
+    }
+  },
+  {
+    "upsertKey": "session:fast_mode:u2",
+    "book": "601de000-0000-4000-8000-000000000001",
+    "keepalive": false,
+    "turn": null,
+    "recordPlace": null,
+    "source": {
+      "vendorUuid": "u2",
+      "discriminator": "session_update.fast_mode"
+    },
+    "item": {
+      "kind": "session_update",
+      "update": {
+        "fastMode": {
+          "off": {
+            "reason": "preference"
+          }
+        }
+      }
+    }
+  },
+  {
+    "upsertKey": "prompt:turn-1",
+    "book": "601de000-0000-4000-8000-000000000001",
+    "keepalive": false,
+    "turn": "turn-1",
+    "recordPlace": null,
+    "source": {
+      "vendorUuid": "turn-1",
+      "discriminator": "agent_prompt"
+    },
+    "item": {
+      "kind": "prompt",
+      "prompt": {
+        "id": {
+          "value": "turn-1"
+        },
+        "agent": {
+          "value": "601de000-0000-4000-8000-000000000001"
+        },
+        "said": {
+          "content": {
+            "blocks": [
+              {
+                "text": {
+                  "text": "!perm-allow-standing-mode"
+                }
+              }
+            ]
+          }
+        },
+        "origin": "PROMPT_ORIGIN_USER_SENT"
+      }
+    }
+  },
+  {
+    "upsertKey": "permission:toolu_fake_g0000000_1",
+    "book": "601de000-0000-4000-8000-000000000001",
+    "keepalive": false,
+    "turn": "turn-1",
+    "recordPlace": null,
+    "source": {
+      "vendorUuid": "toolu_fake_g0000000_1",
+      "discriminator": "agent_frame.update.permission.start"
+    },
+    "item": {
+      "kind": "frame",
+      "frame": {
+        "update": {
+          "permission": {
+            "id": {
+              "value": "toolu_fake_g0000000_1"
+            },
+            "gatedCall": {
+              "value": "toolu_fake_g0000000_1"
+            },
+            "start": {
+              "prompt": {
+                "title": "Claude wants to run npm run build",
+                "displayName": "Bash",
+                "description": "Claude will use Bash"
+              },
+              "trigger": {
+                "note": {
+                  "text": "the command is not covered by an existing rule"
+                }
+              },
+              "offeredStanding": {
+                "changes": [
+                  {
+                    "destination": "AGENT_PERMISSION_DESTINATION_LOCAL_SETTINGS",
+                    "addRules": {
+                      "rules": [
+                        {
+                          "toolName": "Bash",
+                          "ruleContent": "npm run build"
+                        }
+                      ],
+                      "behavior": "AGENT_PERMISSION_BEHAVIOR_ALLOW"
+                    }
+                  },
+                  {
+                    "destination": "AGENT_PERMISSION_DESTINATION_SESSION",
+                    "setMode": {
+                      "mode": {
+                        "acceptEdits": {}
+                      }
+                    }
+                  }
+                ]
+              },
+              "startedAt": {
+                "atMs": "1800000000004"
+              }
+            }
+          }
+        },
+        "agentId": {
+          "value": "601de000-0000-4000-8000-000000000001"
+        }
+      }
+    }
+  },
+  {
+    "upsertKey": "permission:toolu_fake_g0000000_1",
+    "book": "601de000-0000-4000-8000-000000000001",
+    "keepalive": false,
+    "turn": "turn-1",
+    "recordPlace": null,
+    "source": {
+      "vendorUuid": "toolu_fake_g0000000_1",
+      "discriminator": "agent_frame.update.permission.success"
+    },
+    "item": {
+      "kind": "frame",
+      "frame": {
+        "update": {
+          "permission": {
+            "id": {
+              "value": "toolu_fake_g0000000_1"
+            },
+            "gatedCall": {
+              "value": "toolu_fake_g0000000_1"
+            },
+            "success": {
+              "allowed": {
+                "once": {}
+              },
+              "settledAt": {
+                "atMs": "1800000000004",
+                "startedAt": {
+                  "atMs": "1800000000004"
+                }
+              }
+            }
+          }
+        },
+        "agentId": {
+          "value": "601de000-0000-4000-8000-000000000001"
+        }
+      }
+    }
+  },
+  {
+    "upsertKey": "activity:msg_fake_g0000000_1:0",
+    "book": "601de000-0000-4000-8000-000000000001",
+    "keepalive": false,
+    "turn": "turn-1",
+    "recordPlace": null,
+    "source": {
+      "vendorUuid": "u5",
+      "blockIndex": 0,
+      "discriminator": "activity.thinking.start"
+    },
+    "item": {
+      "kind": "frame",
+      "frame": {
+        "update": {
+          "activity": {
+            "activityId": {
+              "value": "msg_fake_g0000000_1:0"
+            },
+            "thinking": {
+              "start": {}
+            },
+            "contract": "AGENT_ACTIVITY_CONTRACT_SUBAGENT_UPDATE_NAMES_ITS_AGENT"
+          }
+        },
+        "agentId": {
+          "value": "601de000-0000-4000-8000-000000000001"
+        }
+      }
+    }
+  },
+  {
+    "upsertKey": "activity:msg_fake_g0000000_1:0",
+    "book": "601de000-0000-4000-8000-000000000001",
+    "keepalive": false,
+    "turn": "turn-1",
+    "recordPlace": {
+      "atMs": 1800000000002,
+      "ordinal": 0
+    },
+    "source": {
+      "vendorUuid": "u7",
+      "blockIndex": 0,
+      "discriminator": "activity.thinking.success"
+    },
+    "item": {
+      "kind": "frame",
+      "frame": {
+        "update": {
+          "activity": {
+            "activityId": {
+              "value": "msg_fake_g0000000_1:0"
+            },
+            "thinking": {
+              "success": {
+                "withheld": {}
+              }
+            },
+            "usage": {
+              "inputHits": {
+                "read": "21755"
+              },
+              "inputMisses": {
+                "written": "3224",
+                "unwritten": "10"
+              },
+              "outputTokens": "36",
+              "outputThinkingTokens": "30",
+              "provisional": true
+            },
+            "contract": "AGENT_ACTIVITY_CONTRACT_SUBAGENT_UPDATE_NAMES_ITS_AGENT",
+            "model": {
+              "name": "fake-opus-4-8"
+            }
+          }
+        },
+        "agentId": {
+          "value": "601de000-0000-4000-8000-000000000001"
+        }
+      }
+    }
+  },
+  {
+    "upsertKey": "activity:toolu_fake_g0000000_1",
+    "book": "601de000-0000-4000-8000-000000000001",
+    "keepalive": false,
+    "turn": "turn-1",
+    "recordPlace": {
+      "atMs": 1800000000008,
+      "ordinal": 0
+    },
+    "source": {
+      "vendorUuid": "u11",
+      "blockIndex": 1,
+      "discriminator": "activity.bash.start"
+    },
+    "item": {
+      "kind": "frame",
+      "frame": {
+        "update": {
+          "activity": {
+            "activityId": {
+              "value": "toolu_fake_g0000000_1"
+            },
+            "bash": {
+              "start": {
+                "command": {
+                  "line": "npm run build",
+                  "sandboxed": {}
+                },
+                "startedAt": {
+                  "atMs": "1800000000008"
+                }
+              }
+            },
+            "contract": "AGENT_ACTIVITY_CONTRACT_SUBAGENT_UPDATE_NAMES_ITS_AGENT"
+          }
+        },
+        "agentId": {
+          "value": "601de000-0000-4000-8000-000000000001"
+        }
+      }
+    }
+  },
+  {
+    "upsertKey": "activity:toolu_fake_g0000000_1",
+    "book": "601de000-0000-4000-8000-000000000001",
+    "keepalive": false,
+    "turn": "turn-1",
+    "recordPlace": {
+      "atMs": 1800000000008,
+      "ordinal": 0
+    },
+    "source": {
+      "vendorUuid": "u15",
+      "discriminator": "activity.bash.success"
+    },
+    "item": {
+      "kind": "frame",
+      "frame": {
+        "update": {
+          "activity": {
+            "activityId": {
+              "value": "toolu_fake_g0000000_1"
+            },
+            "bash": {
+              "success": {
+                "command": {
+                  "line": "npm run build",
+                  "sandboxed": {}
+                },
+                "completed": {
+                  "output": {
+                    "text": {
+                      "stdout": "built\n",
+                      "whole": {}
+                    }
+                  }
+                },
+                "settledAt": {
+                  "atMs": "1800000000008",
+                  "startedAt": {
+                    "atMs": "1800000000008"
+                  }
+                }
+              }
+            },
+            "contract": "AGENT_ACTIVITY_CONTRACT_SUBAGENT_UPDATE_NAMES_ITS_AGENT"
+          }
+        },
+        "agentId": {
+          "value": "601de000-0000-4000-8000-000000000001"
+        }
+      }
+    }
+  },
+  {
+    "upsertKey": "activity:msg_fake_g0000000_2:0",
+    "book": "601de000-0000-4000-8000-000000000001",
+    "keepalive": false,
+    "turn": "turn-1",
+    "recordPlace": null,
+    "source": {
+      "vendorUuid": "u17",
+      "blockIndex": 0,
+      "discriminator": "activity.thinking.start"
+    },
+    "item": {
+      "kind": "frame",
+      "frame": {
+        "update": {
+          "activity": {
+            "activityId": {
+              "value": "msg_fake_g0000000_2:0"
+            },
+            "thinking": {
+              "start": {}
+            },
+            "contract": "AGENT_ACTIVITY_CONTRACT_SUBAGENT_UPDATE_NAMES_ITS_AGENT"
+          }
+        },
+        "agentId": {
+          "value": "601de000-0000-4000-8000-000000000001"
+        }
+      }
+    }
+  },
+  {
+    "upsertKey": "activity:msg_fake_g0000000_2:0",
+    "book": "601de000-0000-4000-8000-000000000001",
+    "keepalive": false,
+    "turn": "turn-1",
+    "recordPlace": {
+      "atMs": 1800000000005,
+      "ordinal": 0
+    },
+    "source": {
+      "vendorUuid": "u19",
+      "blockIndex": 0,
+      "discriminator": "activity.thinking.success"
+    },
+    "item": {
+      "kind": "frame",
+      "frame": {
+        "update": {
+          "activity": {
+            "activityId": {
+              "value": "msg_fake_g0000000_2:0"
+            },
+            "thinking": {
+              "success": {
+                "withheld": {}
+              }
+            },
+            "usage": {
+              "inputHits": {
+                "read": "21755"
+              },
+              "inputMisses": {
+                "written": "3224",
+                "unwritten": "10"
+              },
+              "outputTokens": "36",
+              "outputThinkingTokens": "30",
+              "provisional": true
+            },
+            "contract": "AGENT_ACTIVITY_CONTRACT_SUBAGENT_UPDATE_NAMES_ITS_AGENT",
+            "model": {
+              "name": "fake-opus-4-8"
+            }
+          }
+        },
+        "agentId": {
+          "value": "601de000-0000-4000-8000-000000000001"
+        }
+      }
+    }
+  },
+  {
+    "upsertKey": "activity:msg_fake_g0000000_2:1",
+    "book": "601de000-0000-4000-8000-000000000001",
+    "keepalive": false,
+    "turn": "turn-1",
+    "recordPlace": null,
+    "source": {
+      "vendorUuid": "u21",
+      "blockIndex": 1,
+      "discriminator": "activity.response.start"
+    },
+    "item": {
+      "kind": "frame",
+      "frame": {
+        "update": {
+          "activity": {
+            "activityId": {
+              "value": "msg_fake_g0000000_2:1"
+            },
+            "response": {
+              "start": {}
+            },
+            "contract": "AGENT_ACTIVITY_CONTRACT_SUBAGENT_UPDATE_NAMES_ITS_AGENT"
+          }
+        },
+        "agentId": {
+          "value": "601de000-0000-4000-8000-000000000001"
+        }
+      }
+    }
+  },
+  {
+    "upsertKey": "activity:msg_fake_g0000000_2:1",
+    "book": "601de000-0000-4000-8000-000000000001",
+    "keepalive": false,
+    "turn": "turn-1",
+    "recordPlace": null,
+    "source": {
+      "vendorUuid": "u22",
+      "blockIndex": 1,
+      "discriminator": "activity.response.update"
+    },
+    "item": {
+      "kind": "frame",
+      "frame": {
+        "update": {
+          "activity": {
+            "activityId": {
+              "value": "msg_fake_g0000000_2:1"
+            },
+            "response": {
+              "update": {
+                "newMarkdown": "Ran the command with"
+              }
+            },
+            "contract": "AGENT_ACTIVITY_CONTRACT_SUBAGENT_UPDATE_NAMES_ITS_AGENT"
+          }
+        },
+        "agentId": {
+          "value": "601de000-0000-4000-8000-000000000001"
+        }
+      }
+    }
+  },
+  {
+    "upsertKey": "activity:msg_fake_g0000000_2:1",
+    "book": "601de000-0000-4000-8000-000000000001",
+    "keepalive": false,
+    "turn": "turn-1",
+    "recordPlace": null,
+    "source": {
+      "vendorUuid": "u23",
+      "blockIndex": 1,
+      "discriminator": "activity.response.update"
+    },
+    "item": {
+      "kind": "frame",
+      "frame": {
+        "update": {
+          "activity": {
+            "activityId": {
+              "value": "msg_fake_g0000000_2:1"
+            },
+            "response": {
+              "update": {
+                "newMarkdown": " 0 standing rule(s)."
+              }
+            },
+            "contract": "AGENT_ACTIVITY_CONTRACT_SUBAGENT_UPDATE_NAMES_ITS_AGENT"
+          }
+        },
+        "agentId": {
+          "value": "601de000-0000-4000-8000-000000000001"
+        }
+      }
+    }
+  },
+  {
+    "upsertKey": "activity:msg_fake_g0000000_2:1",
+    "book": "601de000-0000-4000-8000-000000000001",
+    "keepalive": false,
+    "turn": "turn-1",
+    "recordPlace": {
+      "atMs": 1800000000006,
+      "ordinal": 0
+    },
+    "source": {
+      "vendorUuid": "u24",
+      "blockIndex": 1,
+      "discriminator": "activity.response.success"
+    },
+    "item": {
+      "kind": "frame",
+      "frame": {
+        "update": {
+          "activity": {
+            "activityId": {
+              "value": "msg_fake_g0000000_2:1"
+            },
+            "response": {
+              "success": {
+                "prose": {
+                  "markdown": "Ran the command with 0 standing rule(s)."
+                },
+                "fromModel": {},
+                "settledAt": {
+                  "atMs": "1800000000006"
+                }
+              }
+            },
+            "contract": "AGENT_ACTIVITY_CONTRACT_SUBAGENT_UPDATE_NAMES_ITS_AGENT"
+          }
+        },
+        "agentId": {
+          "value": "601de000-0000-4000-8000-000000000001"
+        }
+      }
+    }
+  },
+  {
+    "upsertKey": "terminal:601de000-0000-4000-8000-000000000001:u28",
+    "book": "601de000-0000-4000-8000-000000000001",
+    "keepalive": false,
+    "turn": "turn-1",
+    "recordPlace": null,
+    "source": {
+      "vendorUuid": "u28",
+      "discriminator": "agent_frame.success.completed"
+    },
+    "item": {
+      "kind": "frame",
+      "frame": {
+        "success": {
+          "completed": {
+            "answer": {
+              "value": "msg_fake_g0000000_2:1"
+            }
+          }
+        },
+        "agentId": {
+          "value": "601de000-0000-4000-8000-000000000001"
+        }
+      }
+    }
+  }
+]

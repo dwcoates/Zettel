@@ -46,6 +46,7 @@ import {
 } from "../integration-support/expect.js";
 import { writtenKeys } from "../integration-support/store.js";
 import { KEEPALIVE_PROMPT_MARKER as KEEPALIVE_MARKER } from "../../src/engine/keepalive.js";
+import { STOP_REPLAY_SUMMARY } from "../../src/fake/index.js";
 import { promptText, readTranscript, userPrompts } from "../integration-support/vendor.js";
 import { promptVendorUuid } from "../../src/convert/ids.js";
 import { rollBackSessionRequestFor } from "../service/requests.js";
@@ -1769,10 +1770,14 @@ describe("keep-alives", () => {
     turnStarted(await shim.clients.h1.startTurn(startTurnRequest({ turn: t2, text: "after the replays" })));
     await servedLanded(shim, "after the replays");
 
-    expect([
-      storedCarrying(shim, "PROMPT_ORIGIN_VENDOR_STARTED"),
-      storedCarrying(shim, "The background task was stopped."),
-    ]).toEqual([[], []]);
+    // The stopped shell's own row is restated, under a real turn; nothing says
+    // the stop's summary and no turn is opened for its answer.
+    const storedTurns = new Set(storedCarrying(shim, "").flatMap((entry) => entry.turn?.value ?? []));
+    expect({
+      vendorStarted: storedCarrying(shim, "PROMPT_ORIGIN_VENDOR_STARTED"),
+      summary: storedCarrying(shim, STOP_REPLAY_SUMMARY),
+      turns: storedTurns,
+    }).toEqual({ vendorStarted: [], summary: [], turns: new Set([t1, t2]) });
   });
 
   test("a stop every rewind replays never trips the span invariant", async () => {

@@ -30,7 +30,6 @@ import (
 
 	"zettel/daemon/integration/fakegit"
 	"zettel/daemon/integration/grantedclock"
-	"zettel/daemon/internal/cachelapse"
 	"zettel/daemon/internal/chessboard"
 	"zettel/daemon/internal/daemonaddr"
 	"zettel/daemon/internal/externalbrowser"
@@ -350,8 +349,8 @@ type Opts struct {
 	// owner ruling 2026-10-12): most tests never start a second daemon on their
 	// root, and the file was ~350KB of writes per daemon. A test whose state
 	// must outlive the process -- a successor or restart on the same root, a
-	// read of wsm.db through DBPath, WithDB, CorruptRow or
-	// DisplacedTurnCount -- sets it on the root's FIRST daemon, and the harness
+	// read of wsm.db through DBPath, WithDB or
+	// CorruptRow -- sets it on the root's FIRST daemon, and the harness
 	// refuses loudly at the reuse or the read when it is missing, so a test
 	// can never pass against state that was never written.
 	DurableState bool
@@ -379,24 +378,6 @@ type Opts struct {
 	// hibernation tests
 	// use so the cutoff can be a handful of milliseconds.
 	IdleCutoffMS int
-	// KeepaliveInterval compresses the daemon's keep-alive cadence through
-	// its test-run seam (cachelapse.EnvTestKeepaliveInterval): the Keeper
-	// asks the shim for a beat this long after the cache clock instead of
-	// fifty-two minutes. It exists for the suites whose subject is a
-	// keep-alive turn -- its rewind, what it stores, a prompt racing it --
-	// which cannot see one otherwise. Zero leaves the production cadence.
-	KeepaliveInterval time.Duration
-	// KeepSmallContexts makes the daemon keep every context warm through its
-	// test-run seam (cachelapse.EnvTestSmallContext = 0): the suites whose
-	// subject is a keep-alive drive scenarios with contexts the production
-	// line (cachelapse.SmallContextTokens) leaves unkept.
-	KeepSmallContexts bool
-	// KeepaliveRunCap replaces how many keep-alives a run spends with no turn
-	// between them, through its test-run seam
-	// (cachelapse.EnvTestKeepaliveRunCap): under a compressed
-	// KeepaliveInterval the production cap is reached in seconds, and no beat
-	// comes after it. Zero leaves the production cap.
-	KeepaliveRunCap int
 	// Pprof sets the profiling listener address; empty leaves it off.
 	Pprof string
 	// ServiceBinaries names the real shim-store and shim-claude-sidecar
@@ -964,15 +945,6 @@ func StartDaemon(t testing.TB, opts Opts) *Daemon {
 	}
 	if d.inMemoryState {
 		env = append(env, wsm.EnvTestStateInMemory+"=1")
-	}
-	if opts.KeepaliveInterval > 0 {
-		env = append(env, cachelapse.EnvTestKeepaliveInterval+"="+opts.KeepaliveInterval.String())
-	}
-	if opts.KeepSmallContexts {
-		env = append(env, cachelapse.EnvTestSmallContext+"=0")
-	}
-	if opts.KeepaliveRunCap > 0 {
-		env = append(env, cachelapse.EnvTestKeepaliveRunCap+"="+strconv.Itoa(opts.KeepaliveRunCap))
 	}
 	env = append(env, BuildIdentityEnv(d.Checkout)...)
 	env = append(env, HostNeutralNamingEnv()...)

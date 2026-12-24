@@ -33,6 +33,8 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"regexp"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -86,7 +88,17 @@ type goldenScenario struct {
 	// HeldTurn — the turn is STOPPED rather than finished, so its content
 	// reached the main agent's book and nothing on the way was a question.
 	HeldTurn bool
+	// ToolUnits — the tool calls this plane must write, by upsert key and
+	// exactly: the units whose one stored line both planes share.
+	ToolUnits []string
+	// HistoricalAgent — the scenario writes a nested agent's files that no
+	// stream ever announced, so its book is this plane's alone and must hold
+	// that one response's usage, and nothing may spawn it.
+	HistoricalAgent *historicalUsage
 }
+
+// historicalUsage is the four figures of one vendor usage record.
+type historicalUsage struct{ unwritten, written, read, output uint64 }
 
 // goldenScenarios is the table.
 var goldenScenarios = []goldenScenario{
@@ -110,12 +122,13 @@ var goldenScenarios = []goldenScenario{
 	{Prompt: "!bash-spill", SpilledOutput: true},
 	{Prompt: "!bash-image"},
 	{Prompt: "!bash-detach", BashRun: true, ExitCode: true, MovedShell: true},
+	{Prompt: "!bash-detach-poll", BashRun: true, ExitCode: true, MovedShell: true},
 	{Prompt: "!bash-detach-fail", BashRun: true, ExitCode: true},
 	{Prompt: "!bash-detach-live", BashRun: true},
 	{Prompt: "!vendor-backgrounded"},
 	{Prompt: "!web-fetch"},
 	{Prompt: "!web-search"},
-	{Prompt: "!skill"},
+	{Prompt: "!skill", ToolUnits: []string{"activity:toolu_fake_g0000000_1"}},
 	{Prompt: "!skill-fail"},
 	{Prompt: "!memory"},
 	{Prompt: "!skills-injected"},
@@ -128,8 +141,10 @@ var goldenScenarios = []goldenScenario{
 	{Prompt: "!subagent", Subagent: true},
 	{Prompt: "!subagent-detached", Subagent: true},
 	{Prompt: "!subagent-failed"},
+	{Prompt: "!subagent-interleaved", Subagent: true},
+	{Prompt: "!usage-historical", Subagent: true, HistoricalAgent: &historicalUsage{unwritten: 100, written: 75, read: 800, output: 200}},
 	{Prompt: "!cancel-all", Subagent: true},
-	{Prompt: "!plan"},
+	{Prompt: "!plan", ToolUnits: []string{"activity:toolu_fake_g0000000_1", "activity:toolu_fake_g0000000_2"}},
 	{Prompt: "!findings"},
 	{Prompt: "!worktree-keep"},
 	{Prompt: "!worktree-remove"},
@@ -149,6 +164,7 @@ var goldenScenarios = []goldenScenario{
 	{Prompt: "!hook-cancelled"},
 	{Prompt: "!perm-allow-once"},
 	{Prompt: "!perm-allow-standing"},
+	{Prompt: "!perm-allow-standing-mode"},
 	{Prompt: "!perm-deny-user"},
 	{Prompt: "!perm-deny-policy"},
 	{Prompt: "!perm-undecidable"},
@@ -163,6 +179,9 @@ var goldenScenarios = []goldenScenario{
 	{Prompt: "!compact-auto", ContextCut: true},
 	{Prompt: "!away-summary"},
 	{Prompt: "!residue"},
+	{Prompt: "!context-tip"},
+	{Prompt: "!tokens-reminder"},
+	{Prompt: "!rate-limit-seven-day"},
 	{Prompt: "!cold-seed"},
 	{Prompt: "!fail-execution"},
 	{Prompt: "!fail-stop-hook"},
@@ -203,6 +222,11 @@ func TestEveryMockedScenarioGoldenIngestsCleanly(t *testing.T) {
 			requireBooksAreKnownAgents(t, tc.Prompt, tree, entries)
 			requireBlockUnitsAreAddressedByBlock(t, tc.Prompt, entries)
 			requireUsageOnTheFirstBlockOnly(t, tc.Prompt, entries)
+			twoPlane := entries
+			if tc.HistoricalAgent != nil {
+				twoPlane = entriesOfBooks(entries, tree.mainAgentIDs())
+			}
+			requireBothPlanesKeyOneUnitAlike(t, tc.Prompt, goldenStreamKeys(t, tc.Prompt), twoPlane)
 			for _, e := range entries {
 				requireFilePlane(t, e)
 			}
@@ -232,6 +256,12 @@ func TestEveryMockedScenarioGoldenIngestsCleanly(t *testing.T) {
 			if tc.HeldTurn {
 				requireHeldTurnLandsWithoutAQuestion(t, tc.Prompt, tree, entries)
 			}
+			if tc.HistoricalAgent != nil {
+				requireHistoricalAgentUsage(t, tc.Prompt, *tc.HistoricalAgent, tree, entries)
+			}
+			if tc.ToolUnits != nil {
+				requireToolUnits(t, tc.Prompt, tc.ToolUnits, entries)
+			}
 		})
 	}
 }
@@ -246,6 +276,130 @@ func TestEveryGoldenScenarioRowHasAGolden(t *testing.T) {
 			t.Errorf("row %s names no golden: %v", tc.Prompt, err)
 		}
 	}
+}
+
+// TestEveryGoldenHoldsARowsShape: a golden the table has no row for writes files
+// shaped exactly like some row's, so the row's ingest is that golden's too.
+func TestEveryGoldenHoldsARowsShape(t *testing.T) {
+	// Arrange: every row's shape.
+	rows := map[string]string{}
+	for _, tc := range goldenScenarios {
+		name := strings.TrimPrefix(tc.Prompt, "!")
+		rows[goldenShape(t, name)] = name
+	}
+	dirs, err := os.ReadDir(goldenRoot)
+	if err != nil {
+		t.Fatalf("listing the goldens: %v", err)
+	}
+
+	// Act, Assert.
+	for _, dir := range dirs {
+		if _, ok := rows[goldenShape(t, dir.Name())]; !ok {
+			t.Errorf("the golden %s has no row in goldenScenarios and its files are shaped like no row's: give it a row", dir.Name())
+		}
+	}
+}
+
+// shapeKeptKeys are the fields whose VALUE is part of a record's shape: they
+// say which record, block, tool or outcome it is.
+var shapeKeptKeys = map[string]bool{
+	"type": true, "subtype": true, "name": true, "role": true, "stop_reason": true, "status": true,
+	"level": true, "error": true, "hookEvent": true, "isSidechain": true,
+}
+
+// shapeIDs matches what differs between two files' names of one role: an id or
+// a counter.
+var shapeIDs = regexp.MustCompile(`[0-9a-f]{8,}|[0-9]+`)
+
+// goldenShape answers a golden's on-disk shape: every file by its role, and every
+// record of it by its keys and value types, with ids and free text masked.
+func goldenShape(t *testing.T, name string) string {
+	t.Helper()
+	root := filepath.Join(goldenRoot, name, "tree")
+	var files []string
+	err := filepath.WalkDir(root, func(path string, d os.DirEntry, err error) error {
+		if err != nil || d.IsDir() {
+			return err
+		}
+		rel, err := filepath.Rel(root, path)
+		if err != nil {
+			return err
+		}
+		raw, err := os.ReadFile(path)
+		if err != nil {
+			return err
+		}
+		shape := shapeIDs.ReplaceAllString(rel, "#")
+		for _, line := range strings.Split(string(raw), "\n") {
+			var record any
+			if json.Unmarshal([]byte(line), &record) != nil {
+				// A spool's own output lines are text, and so are a shape's.
+				shape += "\ntext"
+				continue
+			}
+			masked, err := json.Marshal(maskedShape("", record))
+			if err != nil {
+				return err
+			}
+			shape += "\n" + string(masked)
+		}
+		files = append(files, shape)
+		return nil
+	})
+	if err != nil {
+		t.Fatalf("reading the %s golden's files: %v", name, err)
+	}
+	if len(files) == 0 {
+		t.Fatalf("the %s golden holds no file", name)
+	}
+	sort.Strings(files)
+	return strings.Join(files, "\n\n")
+}
+
+// maskedShape replaces every value under KEY by its type, keeping the keys, the
+// nesting and the values shapeKeptKeys names.
+func maskedShape(key string, value any) any {
+	switch v := value.(type) {
+	case map[string]any:
+		out := map[string]any{}
+		for k, field := range v {
+			out[k] = maskedShape(k, field)
+		}
+		return out
+	case []any:
+		out := make([]any, 0, len(v))
+		for _, element := range v {
+			out = append(out, maskedShape("", element))
+		}
+		return out
+	default:
+		if shapeKeptKeys[key] {
+			return v
+		}
+		return fmt.Sprintf("%T", v)
+	}
+}
+
+// goldenStreamKeys answers the upsert key of every row the STREAM plane wrote
+// for a scenario, from its golden's frames.
+func goldenStreamKeys(t *testing.T, prompt string) map[string]bool {
+	t.Helper()
+	path := filepath.Join(goldenRoot, strings.TrimPrefix(prompt, "!"), "frames.json")
+	raw, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatalf("reading the stream plane of %s: %v", prompt, err)
+	}
+	var frames []struct {
+		UpsertKey string `json:"upsertKey"`
+	}
+	if err := json.Unmarshal(raw, &frames); err != nil {
+		t.Fatalf("decoding %s: %v", path, err)
+	}
+	keys := map[string]bool{}
+	for _, frame := range frames {
+		keys[frame.UpsertKey] = true
+	}
+	return keys
 }
 
 // cwdSlug is the vendor's project and spool directory name for an absolute
@@ -661,6 +815,23 @@ func requireBlockUnitsAreAddressedByBlock(t *testing.T, scenario string, entries
 	}
 }
 
+// requireBothPlanesKeyOneUnitAlike: every unit the file plane writes is one the
+// stream plane wrote under the SAME key, so the store holds one line for it and
+// the feed draws one bubble. A file-plane key the stream never minted is a
+// second copy of a unit the stream already wrote. Injected context is the one
+// unit only the transcript carries, so the stream has no copy of it to match.
+func requireBothPlanesKeyOneUnitAlike(t errorReporter, scenario string, stream map[string]bool, entries []*storev1.StoreEntry) {
+	t.Helper()
+	for _, e := range entries {
+		key := e.GetUpsertKey()
+		activity := e.GetAgentUpdate().GetServeableFrame().GetAgentItem().GetAgentFrame().GetUpdate().GetActivity()
+		if !strings.HasPrefix(key, "activity:") || activity.GetContextInjected() != nil || stream[key] {
+			continue
+		}
+		t.Errorf("%s: the file plane keys a unit %q, which the stream plane never wrote: %T", scenario, key, activity.GetItem())
+	}
+}
+
 // requireUsageOnTheFirstBlockOnly: EXACTLY ONE unit per API response carries
 // `usage`, the unit for block 0.
 func requireUsageOnTheFirstBlockOnly(t *testing.T, scenario string, entries []*storev1.StoreEntry) {
@@ -728,6 +899,70 @@ func requireSubagentBook(t *testing.T, scenario string, tree *goldenTree, entrie
 		if len(mockLinesForBook(entries, book)) == 0 {
 			t.Errorf("%s: the subagent book %q (its meta.json toolUseId) holds no page lines", scenario, book)
 		}
+	}
+}
+
+// entriesOfBooks answers the entries that are page lines of one of BOOKS.
+func entriesOfBooks(entries []*storev1.StoreEntry, books []string) []*storev1.StoreEntry {
+	var out []*storev1.StoreEntry
+	for _, e := range entries {
+		if line := e.GetAgentUpdate().GetServeableFrame(); line != nil && slices.Contains(books, line.GetPageAgentId().GetValue()) {
+			out = append(out, e)
+		}
+	}
+	return out
+}
+
+// requireHistoricalAgentUsage: the nested agent's one response keeps its usage
+// whole in its OWN book, and no page line anywhere spawns it.
+func requireHistoricalAgentUsage(t *testing.T, scenario string, want historicalUsage, tree *goldenTree, entries []*storev1.StoreEntry) {
+	t.Helper()
+	books := goldenSubagentBookIDs(t, tree)
+	if len(books) != 1 {
+		t.Fatalf("%s: the golden holds the nested agents %v, want exactly one", scenario, books)
+	}
+	units := map[string]historicalUsage{}
+	for _, e := range entriesOfBooks(entries, books) {
+		if usage := mockActivityOf(e.GetAgentUpdate().GetServeableFrame()).GetUsage(); usage != nil {
+			units[e.GetUpsertKey()] = historicalUsage{
+				unwritten: usage.GetInputMisses().GetUnwritten(),
+				written:   usage.GetInputMisses().GetWritten(),
+				read:      usage.GetInputHits().GetRead(),
+				output:    usage.GetOutputTokens(),
+			}
+		}
+	}
+	if len(units) != 1 {
+		t.Fatalf("%s: the nested agent's book carries the usages %v, want exactly the one record's", scenario, units)
+	}
+	for key, got := range units {
+		if got != want {
+			t.Errorf("%s: the nested agent's %s carries the usage %+v, want %+v", scenario, key, got, want)
+		}
+	}
+	for _, line := range mockPageLinesOf(entries) {
+		if mockActivityOf(line).GetSubagent() != nil {
+			t.Errorf("%s: a page line spawns the nested agent, which no call in the scenario did: %v", scenario, line)
+		}
+	}
+}
+
+// requireToolUnits: the tool calls the file plane wrote are exactly WANT.
+func requireToolUnits(t *testing.T, scenario string, want []string, entries []*storev1.StoreEntry) {
+	t.Helper()
+	written := map[string]bool{}
+	for _, e := range entries {
+		if key := e.GetUpsertKey(); strings.HasPrefix(key, "activity:toolu_") {
+			written[key] = true
+		}
+	}
+	got := make([]string, 0, len(written))
+	for key := range written {
+		got = append(got, key)
+	}
+	sort.Strings(got)
+	if !slices.Equal(got, want) {
+		t.Errorf("%s: the file plane wrote the tool units %v, want exactly %v", scenario, got, want)
 	}
 }
 
@@ -955,6 +1190,47 @@ func TestTheMockResidueGuardsReadTheShapesSent(t *testing.T) {
 			// Assert.
 			if failed := len(r.errors) > 0; failed != tt.fails {
 				t.Fatalf("guard over a %q shape failed = %v (%v), want %v", tt.kind, failed, r.errors, tt.fails)
+			}
+		})
+	}
+}
+
+func TestTheTwoPlaneKeyGuardRefusesASecondCopyOfAUnit(t *testing.T) {
+	// entry is a file-plane page line carrying ACTIVITY under KEY.
+	entry := func(key string, activity *conversationv1.AgentActivity) *storev1.StoreEntry {
+		return &storev1.StoreEntry{UpsertKey: key, Entry: &storev1.StoreEntry_AgentUpdate{AgentUpdate: &storev1.StoreAgentUpdate{
+			AgentInfo: &storev1.StoreAgentUpdate_ServeableFrame{ServeableFrame: &storev1.StorePageLine{
+				AgentItem: &storev1.StoreAgentItem{Item: &storev1.StoreAgentItem_AgentFrame{AgentFrame: &conversationv1.AgentFrame{
+					Result: &conversationv1.AgentFrame_Update{Update: &conversationv1.AgentUpdate{
+						Update: &conversationv1.AgentUpdate_Activity{Activity: activity},
+					}},
+				}}},
+			}},
+		}}}
+	}
+	plan := &conversationv1.AgentActivity{Item: &conversationv1.AgentActivity_PlanMode{PlanMode: &conversationv1.AgentPlanMode{}}}
+	memory := &conversationv1.AgentActivity{Item: &conversationv1.AgentActivity_ContextInjected{ContextInjected: &conversationv1.AgentContextInjected{}}}
+	tests := []struct {
+		name  string
+		entry *storev1.StoreEntry
+		fails bool
+	}{
+		{"a unit under the stream's key passes", entry("activity:toolu_1", plan), false},
+		{"a unit under a key the stream never wrote fails", entry("activity:toolu_1:file", plan), true},
+		{"injected context, which no stream carries, passes", entry("activity:context:memory:u4", memory), false},
+		{"a row that is no unit passes", entry("residue:file:1", plan), false},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange.
+			r := &recordingReporter{}
+
+			// Act.
+			requireBothPlanesKeyOneUnitAlike(r, "scenario", map[string]bool{"activity:toolu_1": true}, []*storev1.StoreEntry{tt.entry})
+
+			// Assert.
+			if failed := len(r.errors) > 0; failed != tt.fails {
+				t.Fatalf("the guard failed = %v (%v), want %v", failed, r.errors, tt.fails)
 			}
 		})
 	}

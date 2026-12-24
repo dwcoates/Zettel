@@ -55,11 +55,15 @@ func WlParseLiveGroupMembers(out string, pgid int) ([]int, error) {
 	return live, nil
 }
 
-// WebappLayerCoverageEnv names the directory the webapp layer's vitest driver
-// writes its istanbul reports into (webapp/test/webapp-layer/layer-server.mjs).
+// WebappLayerCoverageEnv names the directory the webapp layer's vitest child
+// writes its istanbul report into (webapp/vitest.webapp-layer.config.ts).
 const WebappLayerCoverageEnv = "ZETTEL_WEBAPP_LAYER_COVERAGE"
 
-// DriverCoverageEnv answers the assignment handing one layer driver a
+// webappLayerReport is the report's file name in that directory, the config's
+// own (webapp/vitest.webapp-layer.config.ts).
+const webappLayerReport = "run-1.json"
+
+// DriverCoverageEnv answers the assignment handing one layer child a
 // directory of its own under root's webapp-layer directory (testrun's
 // baseline merges every one of them into the webapp's coverage), or nil when
 // root is empty and the run collects no coverage.
@@ -73,7 +77,23 @@ func DriverCoverageEnv(root string) ([]string, error) {
 	}
 	dir, err := os.MkdirTemp(parent, "driver-")
 	if err != nil {
-		return nil, fmt.Errorf("make the webapp layer driver's coverage directory: %w", err)
+		return nil, fmt.Errorf("make the webapp layer child's coverage directory: %w", err)
 	}
 	return []string{WebappLayerCoverageEnv + "=" + dir}, nil
+}
+
+// RequireDriverReport answers an error unless the child handed ENV
+// (DriverCoverageEnv's answer) wrote its report: a coverage run that passed
+// and measured nothing must never look like one that measured.
+func RequireDriverReport(env []string) error {
+	for _, assignment := range env {
+		dir, ok := strings.CutPrefix(assignment, WebappLayerCoverageEnv+"=")
+		if !ok {
+			continue
+		}
+		if _, err := os.Stat(filepath.Join(dir, webappLayerReport)); err != nil {
+			return fmt.Errorf("the webapp layer's coverage run wrote no report: %w", err)
+		}
+	}
+	return nil
 }

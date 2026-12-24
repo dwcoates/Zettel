@@ -31,6 +31,7 @@ import {
   makeDirectories,
   runShim,
   runShimProcess,
+  spawnParentedShim,
   spawnShim,
 } from "../integration-support/harness.js";
 import { parseRecords } from "../integration-support/log.js";
@@ -41,6 +42,7 @@ import {
   openSessionUpdates,
   openStream,
   startTurnRequest,
+  turnId,
   watchAgentRequest,
 } from "../integration-support/client.js";
 import {
@@ -48,6 +50,8 @@ import {
   sessionStarted,
   sessionUpdate,
   startSessionCause,
+  turnKilled,
+  turnStarted,
 } from "../integration-support/expect.js";
 import { workspaceRealPath } from "../integration-support/vendor.js";
 
@@ -545,6 +549,29 @@ describe("signals", () => {
       vi.unstubAllEnvs();
       rmSync(root, { recursive: true, force: true });
     }
+  });
+});
+
+describe("the death of the process that spawned it", () => {
+  test("leaves the shim, its session and its running turn to the next client", async () => {
+    // Arrange: a session with a turn running, driven by the shim's own parent's
+    // lifetime, as a daemon that is about to crash holds one.
+    const shim = await spawnParentedShim();
+    const first = shim.dial();
+    sessionStarted(await first.h1.startSession(freshSession()));
+    turnStarted(await first.h1.startTurn(startTurnRequest({ turn: "held", text: "!hold" })));
+
+    // Act.
+    const parentExit = await shim.killParent();
+
+    // Assert: a client that dials after the death meets the SAME process, whose
+    // session is still started and whose turn is still open and can be ended.
+    expect(parentExit.signal).toBe("SIGKILL");
+    const next = shim.dial();
+    expect(startSessionCause(await next.h1.startSession(freshSession()))).toBe("alreadyStarted");
+    const killed = turnKilled(await next.h1.killTurn(create(shimv1.KillTurnRequestSchema, { turn: turnId("held"), force: false })));
+    expect(killed.how.case).toBe("agentOnly");
+    expect(process.kill(shim.pid, 0)).toBe(true);
   });
 });
 
