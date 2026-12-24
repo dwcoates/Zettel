@@ -591,6 +591,52 @@ test_old_run_logs_past_the_keep_are_removed() {
     rm -rf "$tree"
 }
 
+# fill_run_logs makes 100 ended runs' directories, each older than a run
+# started now, all named by the pid of a process that has exited.
+fill_run_logs() {
+    local tree="$1" i ended
+    sh -c ':' &
+    ended=$!
+    wait "$ended"
+    for ((i = 0; i < 100; i++)); do
+        mkdir -p "$tree/test-runs/19700102T$(printf '%06d' "$i")Z-$ended"
+    done
+}
+
+test_a_run_still_going_keeps_its_log_past_the_keep() {
+    local tree going
+    tree="$(mktemp -d "${TMPDIR:-/tmp}/tmp.XXXXXXXXXX")"
+    make_tree "$tree"
+    fill_run_logs "$tree"
+    # This harness's own shell stands for the run still going.
+    going="$tree/test-runs/19700101T000000Z-$$"
+    mkdir -p "$going"
+    run_test_all "$tree" "$(stub_path "$tree")"
+    if [ -d "$going" ]; then
+        pass "a run still going keeps its log directory however many runs are newer"
+    else
+        fail "a run still going lost its log directory" "$(cat "$tree/stdout")"
+    fi
+    rm -rf "$tree"
+}
+
+test_a_removed_run_log_is_named_in_the_removing_runs_log() {
+    local tree oldest log
+    tree="$(mktemp -d "${TMPDIR:-/tmp}/tmp.XXXXXXXXXX")"
+    make_tree "$tree"
+    fill_run_logs "$tree"
+    oldest=("$tree/test-runs"/*/)
+    oldest="${oldest[0]%/}"
+    run_test_all "$tree" "$(stub_path "$tree")"
+    log="$(run_log_of "$tree")"
+    if [ ! -d "$oldest" ] && grep -qxF "[zettel-tests] removed the log directory of an ended run past the newest 100: $oldest" "$log"; then
+        pass "a run names in its own log each older run's directory it removed"
+    else
+        fail "the removal is named in the log" "oldest=$oldest log=$(cat "$log")"
+    fi
+    rm -rf "$tree"
+}
+
 test_the_runner_does_not_inherit_the_logging_marker() {
     local tree
     tree="$(mktemp -d "${TMPDIR:-/tmp}/tmp.XXXXXXXXXX")"
@@ -642,6 +688,8 @@ test_the_log_holds_the_runners_output
 test_the_log_holds_the_scripts_own_errors
 test_two_runs_write_two_logs
 test_old_run_logs_past_the_keep_are_removed
+test_a_run_still_going_keeps_its_log_past_the_keep
+test_a_removed_run_log_is_named_in_the_removing_runs_log
 test_the_runner_does_not_inherit_the_logging_marker
 test_the_runner_is_told_its_log
 

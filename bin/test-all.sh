@@ -79,7 +79,8 @@ set -euo pipefail
 # `<shared scratchpad>/testall.log` read each other's runs (2026-10-06, a
 # report that named suites the caller never selected). The directory is
 # <ZETTEL_TEST_LOG_ROOT>/<UTC timestamp>-<pid>; the newest
-# TEST_LOG_KEEP runs are kept and older ones are removed as each run starts.
+# TEST_LOG_KEEP runs are kept, and older ones that have ended are removed as
+# each run starts.
 #
 # The script runs itself once more as the logged run; the marker says which of
 # the two this is, and the logged run drops it at once so nothing it starts (a
@@ -92,14 +93,24 @@ if [ -z "${ZETTEL_TEST_ALL_LOGGED:-}" ]; then
     RUN_LOG="$RUN_LOG_DIR/test-all.log"
     : >"$RUN_LOG"
 
+    printf "[zettel-tests] this run's full log: %s\n" "$RUN_LOG" | tee -a "$RUN_LOG"
+
     # The oldest runs past the newest TEST_LOG_KEEP go; the glob sorts by the
-    # timestamp each directory is named by.
+    # timestamp each directory is named by. A RUN STILL GOING KEEPS ITS
+    # DIRECTORY however many runs started after it: the pid in the name is the
+    # shell that made the directory, which lives until the run's last line is
+    # written, so only a directory whose pid is gone belongs to an ended run
+    # (2026-12-23 22:05:56: a passing 17-minute run was recorded as failed
+    # because newer runs had removed its log). A pid since reused by another
+    # process only keeps an ended run's directory until that process exits.
     LOG_DIRS=("$TEST_LOG_ROOT"/*/)
     for ((i = 0; i < ${#LOG_DIRS[@]} - TEST_LOG_KEEP; i++)); do
-        rm -rf "${LOG_DIRS[$i]}"
+        OLD_RUN="${LOG_DIRS[$i]%/}"
+        kill -0 "${OLD_RUN##*-}" 2>/dev/null && continue
+        rm -rf "$OLD_RUN"
+        printf '[zettel-tests] removed the log directory of an ended run past the newest %d: %s\n' "$TEST_LOG_KEEP" "$OLD_RUN" | tee -a "$RUN_LOG"
     done
 
-    printf "[zettel-tests] this run's full log: %s\n" "$RUN_LOG" | tee -a "$RUN_LOG"
     set +e
     # The runner is told its log (ZETTEL_TEST_RUN_LOG), so a run that falls
     # back from its RAM disk names this file to the workspace that investigates.
