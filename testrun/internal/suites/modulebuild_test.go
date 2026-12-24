@@ -74,8 +74,8 @@ func TestAModulePlansOneBuildOverEveryPackage(t *testing.T) {
 	if b.ID != "m:build" || b.Dir != module || !reflect.DeepEqual(b.Argv, wantArgv) {
 		t.Fatalf("build = %s in %s: %v, want m:build in the module: %v", b.ID, b.Dir, b.Argv, wantArgv)
 	}
-	if b.Slots != BuildSlots || !reflect.DeepEqual(b.Env, WidePinnedEnv(BuildSlots)) {
-		t.Fatalf("build holds %d slots pinned by %v, want %d pinned by %v", b.Slots, b.Env, BuildSlots, WidePinnedEnv(BuildSlots))
+	if b.Slots != BuildSlots || !reflect.DeepEqual(b.Env, goToolEnv(BuildSlots)) {
+		t.Fatalf("build holds %d slots pinned by %v, want %d pinned by %v", b.Slots, b.Env, BuildSlots, goToolEnv(BuildSlots))
 	}
 	for _, sp := range u.Splits {
 		if !reflect.DeepEqual(sp.Deps, []string{"m:build"}) {
@@ -319,6 +319,39 @@ func TestWidePinnedEnvPinsTheCoresItsSlotsGive(t *testing.T) {
 	}
 }
 
+// TestOnlyBuildsAndVetsCollectLess pins which units run the Go toolchain with a
+// larger heap: every build and vet a module plans, and no unit of its tests,
+// which run with the collector production has.
+func TestOnlyBuildsAndVetsCollectLess(t *testing.T) {
+	// Arrange
+	module := moduleFixture(t, map[string]string{"a": "func TestA(t *testing.T) {}\n", "b": "func TestB(t *testing.T) {}\n"})
+	l := Layout{Repo: module, Work: t.TempDir(), Self: "/testrun"}
+
+	// Act
+	u, err := goModuleUnitsForPackages(l, roster.Suite{Name: "m"}, module, []string{"a", "b"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	specs := append(u.Atomic, goVet("m", module), goVetTagged("m", module, "perf", "./..."))
+
+	// Assert
+	seen := map[bool]int{}
+	for _, sp := range specs {
+		tool := slices.Contains(sp.Argv, "build-tests") || slices.Contains(sp.Argv, "vet-module") || slices.Contains(sp.Argv, "vet")
+		seen[tool]++
+		if got := slices.Contains(sp.Env, goToolGC); got != tool {
+			t.Errorf("%s (%v) has %v = %v, want %v", sp.ID, sp.Argv, goToolGC, got, tool)
+		}
+	}
+	// A split's chunks take what spec gives every unit.
+	if tests := spec("m:a#00", "m", module, nil); slices.Contains(tests.Env, goToolGC) {
+		t.Errorf("a unit of tests runs with %s", goToolGC)
+	}
+	if seen[true] < 4 || seen[false] == 0 {
+		t.Fatalf("saw %d builds and vets and %d other units, too few to say anything", seen[true], seen[false])
+	}
+}
+
 // THE RULE (the /zettel-tests skill, "A Go module's test binaries are
 // built by one command"): every Go suite of the roster plans one build unit
 // per pass (its ordinary pass, and its tagged integration pass), and no unit
@@ -361,7 +394,7 @@ func TestEveryRosterGoSuitePlansOneBuildPerPass(t *testing.T) {
 	}
 }
 
-func TestPinnedBuildHoldsBuildSlotsPinnedByWidePinnedEnv(t *testing.T) {
+func TestPinnedBuildHoldsBuildSlotsPinnedByGoToolEnv(t *testing.T) {
 	// Arrange
 	sp := spec("x:build", "x", "/m", []string{"go", "build", "-buildvcs=false"})
 
@@ -369,8 +402,8 @@ func TestPinnedBuildHoldsBuildSlotsPinnedByWidePinnedEnv(t *testing.T) {
 	got := pinnedBuild(sp)
 
 	// Assert
-	if got.Slots != BuildSlots || !reflect.DeepEqual(got.Env, WidePinnedEnv(BuildSlots)) {
-		t.Fatalf("pinnedBuild = %d slots pinned by %v, want %d pinned by %v", got.Slots, got.Env, BuildSlots, WidePinnedEnv(BuildSlots))
+	if got.Slots != BuildSlots || !reflect.DeepEqual(got.Env, goToolEnv(BuildSlots)) {
+		t.Fatalf("pinnedBuild = %d slots pinned by %v, want %d pinned by %v", got.Slots, got.Env, BuildSlots, goToolEnv(BuildSlots))
 	}
 	if got.ID != sp.ID || !reflect.DeepEqual(got.Argv, sp.Argv) || got.Dir != sp.Dir {
 		t.Fatalf("pinnedBuild changed the unit's command: %+v from %+v", got, sp)

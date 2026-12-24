@@ -55,7 +55,7 @@ func moduleVet(l Layout, suite, dir, tags string) GoVet {
 func (v GoVet) Spec(rels []string) run.Spec {
 	o := v.Options
 	o.Packages = rels
-	return spec(v.ID, v.Suite, o.Module, append([]string{v.Self, "vet-module"}, o.Args()...))
+	return vetSpec(v.ID, v.Suite, o.Module, append([]string{v.Self, "vet-module"}, o.Args()...))
 }
 
 // check is the check unit of package rel, whose unit ID prefix is group: it
