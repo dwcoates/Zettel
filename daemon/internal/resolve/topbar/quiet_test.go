@@ -45,3 +45,21 @@ func TestLeavingTheQuietStatePublishesEachStaleStripAtItsCurrentState(t *testing
 		t.Fatal("the strip is still marked stale after the resync")
 	}
 }
+
+func TestAStripFirstResolvedWhenTheQuietStateEndsIsRecordedAtInfo(t *testing.T) {
+	// Arrange
+	gate := viewquiet.New(nil)
+	h := newHarness(t, WithQuiet(gate))
+	gate.Set(true)
+	h.ready(t)
+
+	// Act
+	gate.Set(false)
+
+	// Assert
+	records := h.log.Records()
+	last := records[len(records)-1]
+	if want := "the topbar published a whole strip, its first or its first since an error"; last.Level != "info" || last.Message != want {
+		t.Fatalf("record = %s %q, want info %q", last.Level, last.Message, want)
+	}
+}
