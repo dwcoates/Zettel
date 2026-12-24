@@ -54,7 +54,7 @@ database and its write-ahead log (WAL). No profile session was used.
    - The unique index on `entry.write_id` is 14% and the ledger 30%.
    - The two run indexes are 9%. Only shell-run rows need the first, and no
      statement uses `entry_run_write_seq`.
-4. **Commit less often.** One row is rewritten up to hundreds of times while it
+4. **Commit less often.** The last section has the design. One row is rewritten up to hundreds of times while it
    streams, and each rewrite is a commit of its own.
 5. **Checkpoint less.** A page rewritten many times is copied once per checkpoint.
    Judge the 1,000-page and 2-second triggers against what they copy.
@@ -174,3 +174,44 @@ copy ends.
 What is left after it is about 1.7 GB, short of the goal. Entries are 1,275 MB of
 that, 980 MB of it frames. More than half of the frame bytes are in the 7% of rows over
 4 KB, so compressing large frames is the step that reaches the goal.
+
+## Design: a streamed fragment is delivered, not stored
+
+Of the newest 376,000 stream writes, over 55 hours on the private copy:
+
+| What a later write of the same row had replaced | Writes |
+| --- | --- |
+| Thinking blocks | 279,194 |
+| Responses | 62,858 |
+| Shell calls, nearly all "still running" beats | 14,298 |
+| Subagents | 787 |
+
+- Text and thinking are 91% of the writes. Of 103,306 instants at which the store
+  committed, 75,151 (73%) held nothing else.
+- The stored row gains nothing from them. A fragment is only what was added since
+  the one before, so a row holds the last few words of a block, never its text. The
+  contract already says a lost fragment is not recovered and that the closing frame
+  carries the whole text.
+- So the store hands a fragment to the watchers of its book and writes nothing. The
+  block's row stays as its start wrote it until the closing frame replaces it. A
+  batch of fragments alone takes no write slot and no commit, which should also make
+  streamed text arrive sooner while the disk is busy.
+
+What has to hold:
+
+- **Order.** Fragments and commits of one book reach a watcher in the order the shim
+  sent them, under the lock that already covers a commit and its publish. A fragment
+  that arrives after its block closed is not delivered.
+- **The handoff from replay to live.** A fragment carries the newest committed write
+  ordinal. It is delivered when that is not below the replay's newest, and dropped
+  otherwise.
+- **A resend delivers once.** The batch's number answers, kept in memory for a batch
+  that commits nothing.
+- **Only fragments.** A subagent's update carries running totals, which a page opened
+  later needs, so it is stored as today.
+
+To settle before it is built: what the daemon draws when a page is read in the
+middle of a block. The row then says "started" where today it says the last
+fragment, and a start clears the text the daemon has gathered so far. And who reads
+the "still running" beats back from the store, to know whether they can go the same
+way.
