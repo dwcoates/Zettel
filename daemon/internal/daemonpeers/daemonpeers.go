@@ -21,11 +21,11 @@ import (
 const ForwardedHeader = "Zettel-Forwarded"
 
 // CallBound bounds one call to another daemon that is answered from memory: a
-// loopback unary. Measured 2026-11-16 13:31 on the live daemon under a load
-// average of 10 with three test runs going: a loopback DaemonHealth round trip
-// had a worst of 18ms over 60 calls. The bound is a little under three times
-// it.
-const CallBound = 50 * time.Millisecond
+// loopback unary. Its worst is a call to a daemon busy with its own takeover:
+// measured 2026-12-24T03:33, three minutes after a deploy with three test runs
+// going, one took 85ms (cmd/zettel's acceptHandedBound). The bound is about
+// two and a half times that.
+const CallBound = 210 * time.Millisecond
 
 // opPeers is the operation this package's records carry.
 const opPeers = "daemon.daemonpeers.addresses"

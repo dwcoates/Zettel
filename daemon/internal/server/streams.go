@@ -772,10 +772,11 @@ func daemonEnding() *zettelv1.WatchDaemonResponse {
 }
 
 // watchDaemon is the body, written to whatever sink carries it. It merges the
-// daemon's TWO topics onto one wire, as serveWeb merges the web stream's state
-// and event topics: daemonTopic carries state (the drain schedule, the
-// stand-down announcement), daemonEventTopic carries events (workspace-mutation
-// progress). They are merged here in publication order per topic. The
+// daemon's state onto the client's events, as serveWeb merges the web stream's
+// topics: daemonTopic carries state (the drain schedule, the stand-down
+// announcement) to every client, and events reach a webview through
+// daemonEventTopic and an Emacs through its stream's own queue
+// (editorrelay.go). Each is written in its own publication order. The
 // announcement machinery — the daemonWatcher the orderly exit flushes onto —
 // hangs off the STATE topic's shutdown push alone; an event never satisfies it.
 func (s *server) watchDaemon(
