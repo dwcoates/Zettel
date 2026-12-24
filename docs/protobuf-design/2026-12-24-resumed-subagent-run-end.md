@@ -46,6 +46,11 @@ since it names a call that launched no agent.
      With the first change it would run at every replaced shim, and put a lost subagent
      in the place of the message that was sent.
    - The activity id stays the send's, so the store ends the row by it.
+   - The key follows from what the record says and never from reaching that branch,
+     which also takes a run whose own row the book does not show. Only a unit the book
+     shows to be a send, or an announcement whose agent is not the one the handle would
+     mint (the rule of `taskUnitTarget()`), takes `resumed-run:<send>`. A spawn keeps
+     `activity:<spawn>`.
 
 ## Why no row stays live for good
 
@@ -71,4 +76,5 @@ since it names a call that launched no agent.
 - Store: a settled send leaves the row live; the run's success, failure and LOST each
   end it; a failed send ends nothing; `GetLiveWork` lists the run in between.
 - Shim: a run left behind by a replaced process is closed under `resumed-run:<send>` and
-  the send's card stands; a re-announcement files it under the subagent that sent it.
+  the send's card stands; a spawn whose start the book does not show is still closed
+  under its own key; a re-announcement files it under the subagent that sent it.
