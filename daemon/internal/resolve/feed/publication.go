@@ -106,12 +106,14 @@ func (f *feedState) logged(pub Publication) *loggedPublication {
 //
 // EACH RUN OF A ROW IS HANDED OVER AT ITS NEWEST, in the place of the first of
 // its upserts the reader has not seen, and again in the place of its first
-// upsert after any removal. Those places matter: a page that has older pages
-// still to load draws a row it never held only when the row belongs below the
-// oldest one it holds, or when it holds none. Between two removals what it
-// holds only grows downward, so the first of a row's upserts there decides for
-// all of them; a removal can take the page's oldest row, or its last, so the
-// next upsert is judged anew.
+// upsert after any row left the page. Those places matter: a page that has
+// older pages still to load draws a row it never held only when the row belongs
+// below the oldest one it holds, or when it holds none. While no row leaves, a
+// row it drew stays drawn and one it passed over stays above its oldest (a
+// pinned row that settles does so below every placed row), so the first of a
+// row's upserts decides for all of them. A removal takes a row off the page,
+// and a context cut takes every row above it, so the next upsert is judged
+// anew.
 func (f *feedState) replayAfter(seq uint64) (replay []Publication, superseded int) {
 	handed := map[*rowRun]bool{}
 	for _, entry := range f.log {
@@ -125,6 +127,9 @@ func (f *feedState) replayAfter(seq uint64) (replay []Publication, superseded in
 		case handed[entry.run]:
 			superseded++
 		default:
+			if cutsContext(entry.run.newest) {
+				clear(handed)
+			}
 			handed[entry.run] = true
 			replay = append(replay, Publication{Row: entry.run.newest})
 		}

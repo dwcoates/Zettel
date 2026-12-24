@@ -217,6 +217,7 @@ func TestAReplayLeavesEveryPinShowingWhatTheFullLogWould(t *testing.T) {
 		{"the only row removed between two versions of an older one", []Publication{said("c", "k3", "1"), said("b", "k2", "1"), gone("c", "k3"), said("b", "k2", "2"), said("d", "k4", "1"), said("b", "k2", "3")}},
 		{"the only row removed by a held change between two versions of an older one", []Publication{said("c", "k3", "1"), said("b", "k2", "1"), heldWith("c", removalRow("c", "k3", &frontendv1.FeedRowRemoved{})), said("b", "k2", "2"), said("d", "k4", "1"), said("b", "k2", "3")}},
 		{"a cut restated after rows below it", []Publication{said("a", "k1", "1"), cutRowPub("x", "k2", "1"), said("b", "k3", "1"), cutRowPub("x", "k2", "2"), said("b", "k3", "2")}},
+		{"a cut removed after a row above it was restated", []Publication{said("a", "k1", "1"), cutRowPub("x", "k2", "1"), said("a", "k1", "2"), gone("x", "k2")}},
 		{"a cut removed again", []Publication{said("a", "k1", "1"), cutRowPub("x", "k2", "1"), gone("x", "k2"), said("b", "k3", "1")}},
 		{"a held item settling into a row that then changes", []Publication{heldWith("h1"), heldWith("none", saidRow("h1", "k1", "1")), said("h1", "k1", "2"), said("h1", "k1", "3")}},
 		// The section takes the row away and gives it back, and only then does
@@ -232,8 +233,8 @@ func TestAReplayLeavesEveryPinShowingWhatTheFullLogWould(t *testing.T) {
 func cutRowPub(id, key, text string) Publication { return Publication{Row: cutRow(id, key, text)} }
 
 // TestAReplayAgreesWithTheFullLogOverMixedPublications draws two hundred feeds
-// from fixed seeds: rows streaming, settling, leaving and coming back, cuts,
-// and held-section changes that carry rows.
+// from fixed seeds: rows streaming, settling, leaving and coming back, cuts
+// drawn, restated and removed, and held-section changes that carry rows.
 func TestAReplayAgreesWithTheFullLogOverMixedPublications(t *testing.T) {
 	for seed := range 200 {
 		assertEveryPinAgrees(t, mixedPublications(rand.New(rand.NewSource(int64(seed)))))
@@ -244,6 +245,7 @@ func TestAReplayAgreesWithTheFullLogOverMixedPublications(t *testing.T) {
 // once placed, except the one move a pinned row makes, as the daemon does.
 func mixedPublications(rng *rand.Rand) []Publication {
 	keys := map[string]string{}
+	cuts := map[string]string{}
 	placed := 0
 	place := func() string { placed++; return fmt.Sprintf("k%03d", placed) }
 	var full []Publication
@@ -270,7 +272,18 @@ func mixedPublications(rng *rand.Rand) []Publication {
 			keys[id] = key
 			full = append(full, heldWith("none-"+text, saidRow(id, key, text)))
 		case roll == 3:
-			full = append(full, cutRowPub("cut-"+text, place(), text))
+			cut := fmt.Sprintf("cut-%d", rng.Intn(3))
+			at, stands := cuts[cut]
+			if !stands {
+				at = place()
+			}
+			if stands && rng.Intn(2) == 0 {
+				delete(cuts, cut)
+				full = append(full, gone(cut, at))
+				continue
+			}
+			cuts[cut] = at
+			full = append(full, cutRowPub(cut, at, text))
 		default:
 			keys[id] = key
 			full = append(full, said(id, key, text))
