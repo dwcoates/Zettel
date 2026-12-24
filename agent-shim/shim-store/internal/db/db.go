@@ -1117,7 +1117,7 @@ func (e *indexMigrationError) Unwrap() error { return e.err }
 // schemaTables is the exact table set schemaDDL produces, sorted. It is
 // compared against what is on disk so a database carrying the RIGHT version
 // stamp on the WRONG shape — a half-applied create, a hand-edited file, a
-// binary that crashed between DROP and CREATE — is set aside rather than trusted.
+// binary that crashed between DROP and CREATE — is nuked rather than trusted.
 var schemaTables = []string{"agent", "ask_line", "cursor", "cursor_conversion", "detached_work", "entry", "entry_place", "peer_delivery", "residue_shapes", "schema_meta", "shell_run_claim", "turn_line", "turn_prompt", "vendor_task", "workflow", "write_ledger"}
 
 // shapeTables is a table set with the in-place tables taken out: the part of a
