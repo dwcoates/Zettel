@@ -146,6 +146,18 @@ own on a file of its own:
 - **The start needs one act.** `shim-lock` sets the lock file's times once it holds
   the lock and before it answers `locked`. So the event is raised before the shim's
   session does anything at all.
+  - It is done in `claim(fd, stdout, log)`, on the descriptor, after the lock is
+    taken. `land-session-helpers` brings that function, which both of `shim-lock`'s
+    forms go through, so the change is built on that branch and lands after it.
+    `perf-shim` owns the helper, agreed, and reviews it.
+  - In the newer form the shim opens the file and holds the lock itself, and the
+    helper exits at once. `perf-shim` tried both events with that form on macOS: the
+    helper's exit raises nothing, and the shim's death raised `NOTE_FUNLOCK` after
+    1.2 ms. Linux has not been tried.
+  - A refused claim does not touch the file. A failure to set the times is an ERROR
+    and the claim stands: the lock is held, and the rescan finds it.
+- **A handover is an end and a start close together.** The lock is let go and taken
+  again, so the conversation may drain for an instant before it is active again.
 - **An event is a reason to ask, never the answer.** The sidecar asks `F_GETLK` about
   the one lock the event names. A late, doubled or foreign event costs one question.
 - **Watch first, then ask**, as for files. A lock taken between the two is reported.
