@@ -1779,6 +1779,25 @@ describe("convertDetached: the announcement's kind", () => {
     expect(detachedOrigin(entries[0]).detachedFromId?.value).toBe("toolu_send");
   });
 
+  it("states the owner of an agent its own background work woke after its run settled", () => {
+    // Arrange: a resumed run settled, and its send's call released.
+    const registry = createTaskKindRegistry();
+    const calls = createCallRegistry();
+    spawnedSettledAndResumed(registry, calls);
+    convert({ subtype: "task_notification", task_id: "a5583", tool_use_id: "toolu_send", status: "completed" }, {}, registry, calls);
+
+    // Act: the vendor starts the same task again, with no call open.
+    const entries = convert(
+      { subtype: "task_started", task_id: "a5583", tool_use_id: "toolu_send", task_type: "local_agent" },
+      {},
+      registry,
+      createCallRegistry(),
+    );
+
+    // Assert.
+    expect(announcement(entries[0]).owner?.value).toBe(MAIN_AGENT.value);
+  });
+
   it("refuses a resume whose spawn this process never saw, at ERROR", () => {
     // Arrange.
     const calls = createCallRegistry();
