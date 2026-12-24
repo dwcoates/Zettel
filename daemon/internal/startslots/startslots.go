@@ -25,15 +25,17 @@
 // vendor process does nothing but wait for an answer; four such resumes at a
 // boot held every slot and kept every other workspace waiting on them. The
 // holder steps aside once its summarizer's process is up (StepAside) and takes
-// its slot back before the next vendor process starts (StepBack). Stepping
+// its slot back before its next summary or its own session starts (StepBack). A
+// conversation too long for one summarizer call is read in parts, and the
+// processes of its later parts start outside the slot. Stepping
 // aside moves the slot, never the ownership: whoever took it still releases it
 // once, and a release while aside gives back nothing, so no order of failure,
 // cancellation and release can leak a slot or free one twice.
 //
 // THE LINE IS FIRST COME, FIRST SERVED. A released slot is handed to the
-// longest waiter, a blocked start or a restart's callback alike. A holder
-// stepping back goes to the FRONT: it already waited its turn, and a restart's
-// workspace has no session until it is done.
+// longest waiter, a blocked start or a restart's callback alike. The holders
+// stepping back stand AHEAD of them, in the order they asked: they already
+// waited their turn, and a restart's workspace has no session until it is done.
 package startslots
 
 import (
@@ -189,8 +191,8 @@ func (p *Pool) StepAside(ws ids.WorkspaceID) bool {
 	return stepped > 0
 }
 
-// StepBack takes back the slot ws stepped aside from, at the front of the
-// line, and answers nil once it occupies one; it answers the context's cause
+// StepBack takes back the slot ws stepped aside from, ahead of every start and
+// restart in line, and answers nil once it occupies one; it answers the context's cause
 // when the context ends first, which leaves ws aside. A workspace that is not
 // aside is answered at once, as is one whose hold is released while it waits.
 func (p *Pool) StepBack(ctx context.Context, ws ids.WorkspaceID) error {
@@ -207,7 +209,13 @@ func (p *Pool) StepBack(ctx context.Context, ws ids.WorkspaceID) error {
 		return nil
 	}
 	w := &waiter{ws: ws, granted: make(chan struct{}), back: h}
-	p.line = append([]*waiter{w}, p.line...)
+	// BEHIND THE HOLDERS ALREADY STEPPING BACK, ahead of everybody else, so
+	// they are served in the order they asked.
+	at := slices.IndexFunc(p.line, func(in *waiter) bool { return in.back == nil })
+	if at < 0 {
+		at = len(p.line)
+	}
+	p.line = slices.Insert(p.line, at, w)
 	lined := p.lined
 	p.mu.Unlock()
 	if lined != nil {

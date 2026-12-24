@@ -199,7 +199,10 @@ func (f *Fleet) yieldSlotWhileSummarizing(ctx context.Context, log dlog.Logger, 
 		log.Info(opSummarize, "the watch for the summarizer's process ended before the summary did", dlog.Context{"cause": err.Error()})
 	})
 	if err != nil {
-		if ctx.Err() == nil {
+		// A CALLER THAT LEFT, a stand-down this daemon ordered and a shim
+		// handed over are no fault of the watch's: the summary's own call ends
+		// the same way next, and states which it was.
+		if ctx.Err() == nil && !errors.Is(err, shimclient.ErrStandDownOrdered) && !errors.Is(err, shimclient.ErrDetached) {
 			log.Warn(opSummarize, "the summary holds its start's slot throughout: the watch for the summarizer's process would not open",
 				dlog.Context{"cause": err.Error()})
 		}
@@ -209,7 +212,8 @@ func (f *Fleet) yieldSlotWhileSummarizing(ctx context.Context, log dlog.Logger, 
 }
 
 // takeSlotBack waits for the vendor-start slot a summary yielded, before the
-// next vendor process of the same start: another summary's, or the session's.
+// same start's next summary or its session. The later parts of ONE long summary
+// start their processes without it.
 // A slot never yielded is still held, and answers at once.
 func (f *Fleet) takeSlotBack(ctx context.Context, log dlog.Logger, ws ids.WorkspaceID) error {
 	from := f.now()

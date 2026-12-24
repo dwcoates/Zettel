@@ -1556,6 +1556,13 @@ export function createEngine(deps: EngineDeps): SessionEngine {
    */
   let compactedForStart: string | undefined;
   /**
+   * The latest SummarizeConversation asked of this shim, the one the
+   * `summarizer_running` level speaks of. A caller whose bound ran out leaves
+   * its summary running here, and that one must neither state the level for the
+   * summary asked after it nor withdraw it.
+   */
+  let latestSummary = 0;
+  /**
    * The summarizer model the last compaction's request named ("" for the
    * session's own), restated on the phases StartSession says after it.
    */
@@ -1597,8 +1604,8 @@ export function createEngine(deps: EngineDeps): SessionEngine {
   /**
    * Cuts produced BEFORE the session had an identity to key them to.
    *
-   * The cold gate's `compact` remediation runs inside `StartSession`, before
-   * the identity is settled — a row cannot be written yet, and dropping it
+   * The cold gate's `compact` remediation runs in `SummarizeConversation`,
+   * before `StartSession` settles the identity — a row cannot be written yet, and dropping it
    * would lose the one page line that makes the compaction visible in the feed
    * rather than only in the transcript. They are written the moment the
    * identity exists, in the order they happened, each with the boundary it
@@ -7376,12 +7383,17 @@ export function createEngine(deps: EngineDeps): SessionEngine {
       LOGGER.info(context, "refused SummarizeConversation: {detail}", { detail });
       return summarizeConversationRefused({ kind: "alreadyStarted" }, detail);
     }
+    const summary = ++latestSummary;
+    // AN ABANDONED SUMMARY'S STATEMENT IS NOT THIS ONE'S.
+    pushes.withdraw("summarizerRunning");
     try {
-      return await summarizeFor(use, model, summarizer.scope, context);
+      return await summarizeFor(use, model, summarizer.scope, context, () => {
+        if (summary === latestSummary) noteSummarizerRunning();
+      });
     } finally {
       // ITS SUMMARIZER RUNS NO MORE, however the summary ended, so a watch
       // opened from here on is not told that it does.
-      pushes.withdraw("summarizerRunning");
+      if (summary === latestSummary) pushes.withdraw("summarizerRunning");
     }
   }
 
@@ -7391,9 +7403,10 @@ export function createEngine(deps: EngineDeps): SessionEngine {
     model: string,
     scope: conversationv1.SessionCompactScope,
     context: Record<string, unknown>,
+    onSummarizerOpened: () => void,
   ): Promise<shimv1.SummarizeConversationResponse> {
     if (use.case === "carry") {
-      const carried = await carrySummary(use.value.vendorSessionId, model, scope);
+      const carried = await carrySummary(use.value.vendorSessionId, model, scope, onSummarizerOpened);
       return carried.ok
         ? summarizeConversationCarried(carried.text)
         : refuseSummary(carried.retry, carried.error, carried.apiFailure, context);
@@ -7414,7 +7427,7 @@ export function createEngine(deps: EngineDeps): SessionEngine {
     rolledBackTurns.clear();
     for (const turn of use.value.rolledBackTurns) rolledBackTurns.add(turn.value);
     compactedForStart = undefined;
-    const outcome = await compact(vendorSessionId, facts, model, scope);
+    const outcome = await compact(vendorSessionId, facts, model, scope, onSummarizerOpened);
     if (!outcome.ok) return refuseSummary(outcome.retry, outcome.error, outcome.apiFailure, context);
     compactedForStart = vendorSessionId;
     return summarizeConversationCompacted(facts.contextTokens, outcome.tokensAfter);
@@ -7432,6 +7445,7 @@ export function createEngine(deps: EngineDeps): SessionEngine {
     facts: ColdFacts,
     model: string,
     scope: conversationv1.SessionCompactScope,
+    onSummarizerOpened: () => void,
   ): Promise<
     | { ok: true; summary: string; tokensAfter: number }
     | { ok: false; error: string; retry: VendorStartRetry; apiFailure: conversationv1.ApiRequestFailed | undefined }
@@ -7476,7 +7490,7 @@ export function createEngine(deps: EngineDeps): SessionEngine {
       { tokensBefore: facts.contextTokens },
       LOGGER.message("the cold gate is summarizing the conversation on a headless inference call"),
     );
-    const asked = await summarize(vendorSessionId, model, scope);
+    const asked = await summarize(vendorSessionId, model, scope, onSummarizerOpened);
     if (!asked.ok) {
       // A QUERY THAT NEVER RAN OR BROKE MID-STREAM is a compaction the
       // conversation's record states as failed; an answer that came back
@@ -7563,6 +7577,8 @@ export function createEngine(deps: EngineDeps): SessionEngine {
     vendorSessionId: string,
     model: string,
     scope: conversationv1.SessionCompactScope,
+    /** Told as each part's vendor process opens. */
+    onSummarizerOpened: () => void,
   ): Promise<
     | {
         ok: true;
@@ -7604,7 +7620,7 @@ export function createEngine(deps: EngineDeps): SessionEngine {
     let outputTokens = 0;
     for (const [at, text] of parts.entries()) {
       const part = { text, index: at + 1, count: parts.length, ...(summarySoFar === undefined ? {} : { summarySoFar }) };
-      const asked = await summarizePart(summarizerPrompt(part, scope), model);
+      const asked = await summarizePart(summarizerPrompt(part, scope), model, onSummarizerOpened);
       if (!asked.ok) {
         // WHICH PART FAILED is said only when there were several, so a
         // conversation read in one call states its failure exactly as before.
@@ -7659,6 +7675,7 @@ export function createEngine(deps: EngineDeps): SessionEngine {
   async function summarizePart(
     prompt: string,
     model: string,
+    onOpened: () => void,
   ): Promise<
     | { ok: true; summary: string; model: string; usage: NormalizedApiUsage }
     | SummarizerFailure
@@ -7668,7 +7685,7 @@ export function createEngine(deps: EngineDeps): SessionEngine {
         deps.createInference({ abortController, prompt: queue, ...(model === "" ? {} : { model }) }),
       prompt,
       { ledger: measurements.vendorSpend, cause: conversationv1.VendorCallCause.COMPACTION, nowMs: coldNowMs },
-      noteSummarizerRunning,
+      onOpened,
     );
     switch (asked.kind) {
       case "unbuilt":
@@ -7725,13 +7742,14 @@ export function createEngine(deps: EngineDeps): SessionEngine {
     summarizedVendorSessionId: string,
     model: string,
     scope: conversationv1.SessionCompactScope,
+    onSummarizerOpened: () => void,
   ): Promise<
     | { ok: true; text: string }
     | { ok: false; error: string; retry: VendorStartRetry; apiFailure: conversationv1.ApiRequestFailed | undefined }
   > {
     const context = { summarized_vendor_session_id: summarizedVendorSessionId, requested_model: model, scope };
     LOGGER.info(context, "summarizing another conversation of the workspace on a headless inference call, to carry into this resume");
-    const asked = await summarize(summarizedVendorSessionId, model, scope);
+    const asked = await summarize(summarizedVendorSessionId, model, scope, onSummarizerOpened);
     if (!asked.ok) {
       LOGGER.error({ ...context, retry: asked.retry, cause: asked.error }, "the summary this resume carries did not complete");
       return asked;

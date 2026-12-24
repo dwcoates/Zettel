@@ -421,8 +421,30 @@ func compactingOnOneSlot(t *testing.T) (*fleetFixture, ids.WorkspaceID) {
 	ws := owing(f, wsm.OwedStartWork{Compact: true})
 	f.client.summaryFrames = []*shimv1.WatchSessionResponse{summarizerRunningFrame()}
 	f.client.summarizeHold = make(chan struct{})
+	f.client.summarizing = make(chan struct{})
 	f.client.response = startedResponse("vendor-1")
 	return f, ws
+}
+
+// takeYieldedSlot waits until the start STARTED reports on is asking for its
+// summary, its slot held, then takes that slot for another start: it answers
+// only once the summarizing start has yielded it.
+func takeYieldedSlot(t *testing.T, f *fleetFixture, started <-chan error) startslots.Release {
+	t.Helper()
+	ctx, cancel := context.WithTimeout(context.Background(), verbWaitBound)
+	defer cancel()
+	select {
+	case <-f.client.summarizing:
+	case err := <-started:
+		t.Fatalf("the start ended before it asked for its summary: %v", err)
+	case <-ctx.Done():
+		t.Fatal("the start never asked for its summary")
+	}
+	release, err := f.fleet.startSlots.Acquire(ctx, "another")
+	if err != nil {
+		t.Fatalf("the slot was not yielded while the summary was written: %v", err)
+	}
+	return release
 }
 
 // TestAnotherStartTakesTheSlotWhileASummaryIsWritten pins the goal: a start
@@ -436,15 +458,14 @@ func TestAnotherStartTakesTheSlotWhileASummaryIsWritten(t *testing.T) {
 	started := make(chan error, 1)
 	go func() { started <- f.fleet.Start(context.Background(), ws) }()
 
-	// Act: this returns only once the one slot is free, the summary unwritten.
-	release, err := f.fleet.startSlots.Acquire(context.Background(), "another")
-	release()
+	// Act: the other start is through before the summary is written.
+	takeYieldedSlot(t, f, started)()
 	close(f.client.summarizeHold)
 	startErr := <-started
 
 	// Assert.
-	if err != nil || startErr != nil {
-		t.Fatalf("the other start's Acquire = %v, Start = %v; want both to go through", err, startErr)
+	if startErr != nil {
+		t.Fatalf("Start = %v, want it to go through once its summary is written", startErr)
 	}
 	if !heldAtStart {
 		t.Fatal("the session's vendor started without a slot")
@@ -490,10 +511,7 @@ func TestAStartThatEndsDuringItsSummaryLeaksNoSlot(t *testing.T) {
 			defer cancel()
 			started := make(chan error, 1)
 			go func() { started <- f.fleet.Start(ctx, ws) }()
-			release, err := f.fleet.startSlots.Acquire(context.Background(), "another")
-			if err != nil {
-				t.Fatalf("arrange: the slot was not yielded: %v", err)
-			}
+			release := takeYieldedSlot(t, f, started)
 
 			// Act.
 			tt.end(f, cancel)
@@ -530,6 +548,14 @@ func TestASummaryKeepsItsSlotWhenTheShimDoesNotSayItsSummarizerIsUp(t *testing.T
 			name:     "a watch that does not open",
 			arrange:  func(f *fleetFixture) { f.client.watchSessionErr = errors.New("refused") },
 			wantWarn: true,
+		},
+		{
+			name:    "a shim this daemon is standing down",
+			arrange: func(f *fleetFixture) { f.client.watchSessionErr = shimclient.ErrStandDownOrdered },
+		},
+		{
+			name:    "a shim handed to a successor",
+			arrange: func(f *fleetFixture) { f.client.watchSessionErr = shimclient.ErrDetached },
 		},
 	}
 	for _, tt := range tests {

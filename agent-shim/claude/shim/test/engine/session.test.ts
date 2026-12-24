@@ -24348,6 +24348,41 @@ describe("stating that a summary's vendor process is up", () => {
     expect(arms).not.toContain("summarizerRunning");
   });
 
+  it("keeps an abandoned summary from speaking for the one asked after it", async () => {
+    // Arrange: a caller left its first summary, whose process opens and ends late.
+    let created: (query: ScriptedQuery) => void = () => undefined;
+    /** The next summarizer the engine starts. */
+    const next = (): Promise<ScriptedQuery> => new Promise((resolve) => (created = resolve));
+    const h = summarizing((query) => created(query));
+    let stated = 0;
+    let told: () => void = () => undefined;
+    const running = new Promise<void>((resolve) => (told = resolve));
+    watchArms(h, (arm) => {
+      if (arm !== "summarizerRunning") return;
+      stated += 1;
+      told();
+    });
+    const firstCreated = next();
+    const abandoned = h.engine.summarizeConversation(carry());
+    const first = await firstCreated;
+    const secondCreated = next();
+    const asked = h.engine.summarizeConversation(carry());
+    const second = await secondCreated;
+
+    // Act
+    emitSummary(first, "99999999-9999-4999-8999-999999999994");
+    await abandoned;
+    const statedByAbandoned = stated;
+    second.emit(initMessage({}));
+    await running;
+    const arms = await armsOnOpening(h);
+
+    // Assert
+    expect({ statedByAbandoned, arms: arms.includes("summarizerRunning") }).toEqual({ statedByAbandoned: 0, arms: true });
+    second.emit(resultMessage("99999999-9999-4999-8999-999999999995"));
+    await asked;
+  });
+
   it("states nothing of a summarizer that could not be started", async () => {
     // Arrange
     const h = harness({ createInferenceFailsFrom: 0 });

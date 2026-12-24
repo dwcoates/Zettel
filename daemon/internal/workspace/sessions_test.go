@@ -106,6 +106,9 @@ type fakeClient struct {
 	// summaryFrames are the WatchSession frames this shim pushes WHILE it
 	// summarizes, before summarizeHold holds it, each taken by an open watch.
 	summaryFrames []*shimv1.WatchSessionResponse
+	// summarizing, when set, is sent to as each SummarizeConversation is asked,
+	// before anything is pushed.
+	summarizing chan struct{}
 
 	requests []*shimv1.StartSessionRequest
 	// responses, when set, are answered one per StartSession, in order, before
@@ -250,6 +253,9 @@ func (c *fakeClient) SummarizeConversation(ctx context.Context, req *shimv1.Summ
 	c.summaries = append(c.summaries, req)
 	if c.onSummarize != nil {
 		c.onSummarize()
+	}
+	if c.summarizing != nil {
+		c.summarizing <- struct{}{}
 	}
 	if err := c.pushFrames(ctx, c.summaryFrames); err != nil {
 		return nil, err
