@@ -581,7 +581,7 @@ func byConversationFixture(t *testing.T) string {
 
 // lineageRows is two forks' lineage from before it was keyed by conversation:
 // a child's, and an own fork's with the parked conversation it copied.
-var lineageRows = commonCarry.rows("fork lineage before conversations", 140, func(_ *testing.T, write rowWriter) {
+var lineageRows = commonCarry.rowsBefore("fork lineage before conversations", "fork_lineage_by_conversation", func(_ *testing.T, write rowWriter) {
 	for i, ws := range []string{"ws-fork-child", "ws-fork-own"} {
 		write(`INSERT INTO workspaces (id, repo_id, dir, name, branch, parent_branch, closed, attention, is_current, created_at, place)
 			VALUES (?, 'repo-1', ?, ?, ?, 'master', 0, 0, 0, 1, ?)`, ws, "/tmp/"+ws, ws, ws, 90+i)

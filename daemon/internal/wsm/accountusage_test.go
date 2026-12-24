@@ -455,7 +455,7 @@ func TestTheMigrationKeepsTheStandingWeeklyFigures(t *testing.T) {
 
 // spendlessUsageRows is a weekly figure at the layout just before the
 // account_usage_monthly_spend step.
-var spendlessUsageRows = orderCarry.rows("account usage before the spend", 181, func(_ *testing.T, write rowWriter) {
+var spendlessUsageRows = orderCarry.rowsBefore("account usage before the spend", "account_usage_monthly_spend", func(_ *testing.T, write rowWriter) {
 	write(`INSERT INTO account_usage (config_dir, observed_at, weekly_utilization, weekly_resets_at_s, weekly_verdict)
 VALUES ('/home/a/.claude', 5, 0.53, 1791532799, '')`)
 })

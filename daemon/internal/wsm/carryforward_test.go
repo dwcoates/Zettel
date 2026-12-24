@@ -98,6 +98,11 @@ func carry(t *testing.T, path string) (carriedFile, error) {
 	if err := handle.Close(); err != nil {
 		t.Fatalf("close the carried file: %v", err)
 	}
+	// Checked here, on the one opening that carried it: every case's own Open
+	// is of the finished file, and would carry the rest itself.
+	if got := rawStamp(t, finished.path).Version; got != LayoutVersion {
+		t.Fatalf("the opening left the file at layout %d, want %d", got, LayoutVersion)
+	}
 	if carriedFiles.done == nil {
 		carriedFiles.done = map[string]carriedFile{}
 	}
@@ -148,9 +153,20 @@ type carriedCase struct {
 	carry *sharedCarry
 	name  string
 	// layout is the layout the rows are written at, as the build at that
-	// layout left them.
+	// layout left them; 0 when before names it.
 	layout int
+	// before names the step the rows are written just before, for a case about
+	// that one step, whose number a merge may move; "" when layout says.
+	before string
 	write  func(t *testing.T, write rowWriter)
+}
+
+// writtenBefore reports whether the case's rows are written just before m.
+func (c *carriedCase) writtenBefore(m migration) bool {
+	if c.before != "" {
+		return m.Name == c.before
+	}
+	return m.To-1 == c.layout
 }
 
 // sharedCarry is one layout-3 file carried to this build's layout ONCE, with
@@ -167,17 +183,27 @@ type sharedCarry struct {
 
 	build    sync.Mutex
 	finished string
-	// failed says why the one build did not finish, so every case after the
-	// first reports it too.
+	// failed says why the one build did not finish: every case of the carry
+	// fails with it, whichever case's build it was.
 	failed string
 }
 
-// rows adds a case to the carry. It is called from a package variable, so
-// every case is known before the one build runs.
+// rows adds a case whose rows are written at LAYOUT. It is called from a
+// package variable, so every case is known before the one build runs.
 func (c *sharedCarry) rows(name string, layout int, write func(t *testing.T, write rowWriter)) *carriedCase {
-	added := &carriedCase{carry: c, name: name, layout: layout, write: write}
-	c.cases = append(c.cases, added)
-	return added
+	return c.join(&carriedCase{name: name, layout: layout, write: write})
+}
+
+// rowsBefore adds a case whose rows are written just before the step named
+// STEP, as rows adds one by its layout.
+func (c *sharedCarry) rowsBefore(name, step string, write func(t *testing.T, write rowWriter)) *carriedCase {
+	return c.join(&carriedCase{name: name, before: step, write: write})
+}
+
+func (c *sharedCarry) join(joining *carriedCase) *carriedCase {
+	joining.carry = c
+	c.cases = append(c.cases, joining)
+	return joining
 }
 
 // open answers a handle on the case's own copy of the carried file, opened by
@@ -199,78 +225,86 @@ func (c *sharedCarry) file(t *testing.T) string {
 	if c.failed != "" {
 		t.Fatalf("the shared carry failed: %s", c.failed)
 	}
-	if c.finished != "" {
-		return c.finished
+	if c.finished == "" {
+		c.finished = c.carry(t)
 	}
-	at := "starting"
-	c.failed = "its build ended early"
-	defer func() {
-		if c.finished == "" {
-			c.failed = "while " + at
-		}
-	}()
-	path := layout3Fixture(t)
-	s, err := openStore(context.Background(), path, writingDSNFor(path, true), false, []Option{WithUnsyncedWrites()})
-	if err != nil {
-		t.Fatalf("open the shared carry: %v", err)
-	}
-	defer s.db().Close()
-	if err := s.ensureLayoutStampColumn(context.Background()); err != nil {
-		t.Fatal(err)
-	}
-	written := 0
-	for _, m := range migrations {
-		for _, joined := range c.cases {
-			if joined.layout == m.To-1 {
-				at = fmt.Sprintf("writing the rows of %q at layout %d", joined.name, joined.layout)
-				writeRowsUnchecked(t, s, joined)
-				written++
-			}
-		}
-		at = fmt.Sprintf("applying step %d (%s)", m.To, m.Name)
-		if err := s.applyMigration(context.Background(), m); err != nil {
-			t.Fatalf("carry the shared file: %v", err)
-		}
-	}
-	if written != len(c.cases) {
-		t.Fatalf("the carry wrote the rows of %d of its %d cases; every case's layout is one the list steps from", written, len(c.cases))
-	}
-	at = "finishing"
-	if err := s.Close(); err != nil {
-		t.Fatalf("close the shared carry: %v", err)
-	}
-	finished, err := os.CreateTemp(fixturesDir(t), "carried-*.db")
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := finished.Close(); err != nil {
-		t.Fatal(err)
-	}
-	writeWholeFile(t, finished.Name(), wholeFile(t, path))
-	c.finished, c.failed = finished.Name(), ""
 	return c.finished
 }
 
-// writeRowsUnchecked writes a case's rows without foreign keys enforced, as
-// execRaw does: a case names only the rows it is about, not the ones a real
-// file would hold beside them.
-func writeRowsUnchecked(t *testing.T, s *store, joined *carriedCase) {
+// carry builds the finished file. Until it answers, failed says how far it got,
+// for a build a helper's own Fatal ends.
+func (c *sharedCarry) carry(t *testing.T) string {
 	t.Helper()
-	run := func(query string, args ...any) {
+	fail := func(format string, args ...any) {
+		t.Helper()
+		c.failed = fmt.Sprintf(format, args...)
+		t.Fatalf("the shared carry failed: %s", c.failed)
+	}
+	c.failed = "its build ended while it was starting"
+	path := layout3Fixture(t)
+	s, err := openStore(context.Background(), path, writingDSNFor(path, true), false, []Option{WithUnsyncedWrites()})
+	if err != nil {
+		fail("open it: %v", err)
+	}
+	defer s.db().Close()
+	if err := s.ensureLayoutStampColumn(context.Background()); err != nil {
+		fail("ready its layout stamp: %v", err)
+	}
+	exec := func(query string, args ...any) {
 		t.Helper()
 		if _, err := s.db().ExecContext(context.Background(), query, args...); err != nil {
-			t.Fatalf("write the rows of %q at layout %d: %q: %v", joined.name, joined.layout, query, err)
+			fail("%s: %q: %v", c.failed, query, err)
 		}
 	}
-	run(`PRAGMA foreign_keys = OFF`)
-	joined.write(t, run)
-	run(`PRAGMA foreign_keys = ON`)
+	written := map[*carriedCase]bool{}
+	for _, m := range migrations {
+		for _, joined := range c.cases {
+			if !joined.writtenBefore(m) {
+				continue
+			}
+			// The rows are written without foreign keys enforced, as execRaw
+			// writes them: a case names only the rows it is about, not the
+			// ones a real file would hold beside them.
+			c.failed = fmt.Sprintf("its build ended while writing the rows of %q before step %d (%s)", joined.name, m.To, m.Name)
+			exec(`PRAGMA foreign_keys = OFF`)
+			joined.write(t, exec)
+			exec(`PRAGMA foreign_keys = ON`)
+			written[joined] = true
+		}
+		c.failed = fmt.Sprintf("its build ended while applying step %d (%s)", m.To, m.Name)
+		if err := s.applyMigration(context.Background(), m); err != nil {
+			fail("apply step %d (%s): %v", m.To, m.Name, err)
+		}
+	}
+	for _, joined := range c.cases {
+		if !written[joined] {
+			fail("the rows of %q were never written: no step of the list follows layout %d or is named %q", joined.name, joined.layout, joined.before)
+		}
+	}
+	c.failed = "its build ended while finishing"
+	if err := s.Close(); err != nil {
+		fail("close it: %v", err)
+	}
+	finished, err := os.CreateTemp(fixturesDir(t), "carried-*.db")
+	if err != nil {
+		fail("make the finished file: %v", err)
+	}
+	if err := finished.Close(); err != nil {
+		fail("close the finished file: %v", err)
+	}
+	writeWholeFile(t, finished.Name(), wholeFile(t, path))
+	c.failed = ""
+	return finished.Name()
 }
 
-// commonCarry carries every case whose rows no other case's assertion reads.
-// orderCarry carries the cases that read every repository and every workspace
-// name, or a one-row table commonCarry also writes; nothing joins it that adds
-// a repository or a workspace.
+// commonCarry carries every case that reads only rows it names, whatever
+// other cases write beside them.
+//
+// orderCarry carries the few cases whose rows or assertions would meet another
+// case's there: one that reads a whole list (every repository, every
+// workspace's place), one whose table holds a single row or whose key a
+// commonCarry case also writes, one whose names another case uses. Each reads
+// a different table from the others of this carry, or a list they leave alone.
 var (
 	commonCarry = &sharedCarry{}
 	orderCarry  = &sharedCarry{}
@@ -289,14 +323,17 @@ const carryTestLayout = 68
 
 func TestOpenForwardCarriesEqualFilesOnce(t *testing.T) {
 	withStepsThrough(t, carryTestLayout)
+	// Every file is this run's own, so none was carried by an earlier run of
+	// this test in the same binary.
+	run := t.TempDir()
 	seeded := func(t *testing.T, id string) string {
 		path := layout3Fixture(t)
-		execRaw(t, path, `UPDATE workspaces SET name = ?`, id)
+		execRaw(t, path, `UPDATE workspaces SET name = ?`, id+run)
 		return path
 	}
 	tests := []struct {
 		name string
-		// second opens the second file, after a first file named "first" was
+		// second opens the second file, after a first file named "once" was
 		// opened by openForward.
 		second func(t *testing.T)
 		want   int

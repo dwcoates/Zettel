@@ -23,7 +23,7 @@ func TestTheMigrationStampsEveryBackloggedRowWithAHideInstant(t *testing.T) {
 	if n := scalar[int](t, s, `SELECT count(*) FROM workspaces WHERE id = 'ws-shown' AND backlogged_at IS NULL`); n != 1 {
 		t.Fatal("a shown row was stamped with a hide instant")
 	}
-	if n := scalar[int](t, s, `SELECT count(*) FROM workspaces WHERE dwelt_at IS NOT NULL`); n != 0 {
+	if n := scalar[int](t, s, `SELECT count(*) FROM workspaces WHERE id IN ('ws-hidden', 'ws-shown', ?) AND dwelt_at IS NOT NULL`, fixtureWorkspaceID); n != 0 {
 		t.Fatalf("%d rows carry a dwell no user made", n)
 	}
 }
