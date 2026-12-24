@@ -406,7 +406,7 @@ func (r *resolver) heldPromptRow(s *wsState, id string) bool {
 func (r *resolver) emitRow(s *wsState, f *feedState, row *frontendv1.FeedRow) {
 	root := f.key == r.rootFeed(s).key
 	if !r.heldPromptRow(s, row.GetId().GetValue()) {
-		r.emit(s, f, Publication{Row: row})
+		r.emit(s, f, Publication{Row: row, FirstTextReceivedAtMs: s.takeFirstText(row.GetId())})
 		return
 	}
 	if root {
