@@ -6,6 +6,7 @@ import (
 	"maps"
 	"reflect"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -191,6 +192,9 @@ func TestALateDurableRowIsRecordedAsTheServedWorkspacesIs(t *testing.T) {
 			for _, record := range released.log.Records() {
 				if record.Level == "error" {
 					t.Errorf("recorded an error: %+v", record)
+				}
+				if strings.Contains(record.Message, "drew this workspace's durable rows again") {
+					t.Errorf("a late write was recorded as a restore: %+v", record)
 				}
 			}
 			if !hasRecordIn(released.log, "debug", opRelease) {

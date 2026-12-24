@@ -146,9 +146,6 @@ func (r *recordedRow) holds(next *recordedRow) bool {
 // they stood before this daemon. It runs once, as the workspace's feed state is
 // born, from the rows PRIMED read off the lock (prime.go). The caller holds
 // the lock.
-//
-// A ROW THAT CANNOT BE READ BACK IS AN ERROR and is drawn nowhere; the others
-// are still drawn.
 func (r *resolver) restoreDurable(s *wsState, primed *primedBirth) {
 	if r.deps.DurableRows == nil {
 		return
@@ -159,15 +156,27 @@ func (r *resolver) restoreDurable(s *wsState, primed *primedBirth) {
 		log.Error(opDurable, "the durable rows could not be read; none is drawn again", dlog.Context{"cause": err.Error()})
 		return
 	}
+	if drawn := r.drawRecorded(s, rows); drawn > 0 {
+		log.Info(opDurable, "drew this workspace's durable rows again, each where it stood", dlog.Context{"rows": drawn})
+	}
+}
+
+// drawRecorded draws ROWS on S as they are recorded, each on its own feed, at
+// its own order key and first drawn when it was, and answers how many it drew.
+// The caller holds the lock.
+//
+// A ROW THAT CANNOT BE READ BACK IS AN ERROR and is drawn nowhere; the others
+// are still drawn.
+func (r *resolver) drawRecorded(s *wsState, rows []wsm.DurableFeedRow) int {
+	undecodable := logsite.Msg("a durable row could not be decoded and is drawn nowhere")
+	log := r.logger(s.id)
 	drawn := 0
 	for _, stored := range rows {
 		if r.drawStored(s, stored) {
 			drawn++
 		}
 	}
-	if drawn > 0 {
-		log.Info(opDurable, "drew this workspace's durable rows again, each where it stood", dlog.Context{"rows": drawn})
-	}
+	return drawn
 }
 
 // drawStored draws one durable row as the store records it, at the order key

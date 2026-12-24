@@ -166,7 +166,7 @@ func (r *resolver) standRecorded(s *wsState, feed feedid.Feed, recorded recorded
 	key := r.feedKey(s.id, feed)
 	for _, stored := range recorded.rows {
 		if stored.RowID == id {
-			r.restoreDurable(s, &primedBirth{durable: []wsm.DurableFeedRow{stored}})
+			r.drawRecorded(s, []wsm.DurableFeedRow{stored})
 			continue
 		}
 		ref, err := r.deps.Decode(&frontendv1.FeedId{Value: stored.RowID})
