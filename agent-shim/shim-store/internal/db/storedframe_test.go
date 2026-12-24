@@ -310,16 +310,11 @@ func protoDecodes(file *ast.File) []string {
 // TestEveryStoredFrameIsReadThroughOneFunction: a frame decoded anywhere else
 // would fail on the first compressed row it met. The one other decode in the
 // store is of a batch's stored answer, which is no frame.
-func TestEveryStoredFrameIsReadThroughOneFunction(t *testing.T) {
-	// Arrange
-	want := map[string]int{
-		"internal/db/storedframe.go: readStoredFrame": 1,
-		"internal/db/writerbatch.go: answeredBefore":  1,
-	}
+// eachProductionFile hands every production source file of the store's module to
+// visit, parsed, with its path from the module's root.
+func eachProductionFile(t *testing.T, visit func(rel string, file *ast.File)) {
+	t.Helper()
 	root := filepath.Join("..", "..")
-
-	// Act
-	got := map[string]int{}
 	err := filepath.WalkDir(root, func(path string, entry fs.DirEntry, err error) error {
 		if err != nil || entry.IsDir() || !strings.HasSuffix(path, ".go") || strings.HasSuffix(path, "_test.go") {
 			return err
@@ -332,16 +327,30 @@ func TestEveryStoredFrameIsReadThroughOneFunction(t *testing.T) {
 		if err != nil {
 			return err
 		}
-		for _, name := range protoDecodes(file) {
-			got[filepath.ToSlash(rel)+": "+name]++
-		}
+		visit(filepath.ToSlash(rel), file)
 		return nil
 	})
-
-	// Assert
 	if err != nil {
 		t.Fatalf("walking the store's source: %v", err)
 	}
+}
+
+func TestEveryStoredFrameIsReadThroughOneFunction(t *testing.T) {
+	// Arrange
+	want := map[string]int{
+		"internal/db/storedframe.go: readStoredFrame": 1,
+		"internal/db/writerbatch.go: answeredBefore":  1,
+	}
+
+	// Act
+	got := map[string]int{}
+	eachProductionFile(t, func(rel string, file *ast.File) {
+		for _, name := range protoDecodes(file) {
+			got[rel+": "+name]++
+		}
+	})
+
+	// Assert
 	if !maps.Equal(got, want) {
 		t.Fatalf("protobuf messages are decoded in %v, want %v; a stored frame is read through readStoredFrame", got, want)
 	}
