@@ -105,6 +105,8 @@ func TestRetainOnceRemovesOnlyExpiredDaemonFamiliesNobodyHolds(t *testing.T) {
 		{name: "an expired orphan workspace target", file: "zettel-0054899b8c24410e-daemon-1.log", stale: true},
 		{name: "an expired orphan generation", file: "zettel-0054899b8c24410e-shim-1.log.3", stale: true},
 		{name: "an expired run log generation", file: "daemon.run.log.4", stale: true},
+		{name: "an expired replacement a cut-off roll left", file: "zettel-0054899b8c24410e-daemon-1.log.next", stale: true},
+		{name: "a fresh replacement", file: "zettel-0054899b8c24410e-daemon-1.log.next", wantKept: true},
 		{name: "a fresh orphan workspace target", file: "zettel-0054899b8c24410e-webapp-1.log", wantKept: true},
 		{name: "an expired Emacs target", file: "zettel-0054899b8c24410e-emacs-9A8fUl.log", stale: true, wantKept: true},
 		{name: "an expired target under the former name", file: formerLogPrefix + "0054899b8c24410e-daemon-1.log", stale: true},

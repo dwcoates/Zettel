@@ -3892,7 +3892,7 @@ CLOSED workspace whose newest stamp (`wsm.Workspace.LastTouched`: created, last
 activity, last selection, merge, close) is over 5 days old loses every
 daemon-written log file it has under `<state root>/logs`
 (its `daemon`, `shim`, `webapp` and `sidecar` targets in every shape
-`dlog.ParseWorkspaceLogName` knows, their warnings files and generations),
+`dlog.ParseWorkspaceLogName` knows, their warnings files, generations and the file a cut-off roll left),
 (`untouched_logs`). An open workspace is never eligible, whatever its stamps
 (`open_workspace`): its runtimes hold or reopen those files. The removal is `dlog.Surfaces.DiscardWorkspace`:
 under the mutex every sink open holds it releases the daemon's own

@@ -102,6 +102,27 @@ func TestDiscardWorkspaceLeavesOtherWorkspacesAndEmacsFilesAlone(t *testing.T) {
 	}
 }
 
+func TestDiscardWorkspaceRemovesWhatARollCutOffLeft(t *testing.T) {
+	// Arrange: a replacement beside its log, and one whose log is gone.
+	f := newDiscardFixture(t)
+	left := []string{
+		createIn(t, f.logsDir, filepath.Base(logging.ReplacementPath(f.target))).Name(),
+		createIn(t, f.logsDir, logging.ReplacementPath("zettel-"+f.id+"-shim-1.log")).Name(),
+	}
+
+	// Act.
+	if _, err := f.s.DiscardWorkspace(f.dir, f.id, false); err != nil {
+		t.Fatalf("DiscardWorkspace: %v", err)
+	}
+
+	// Assert.
+	for _, path := range left {
+		if present(t, path) {
+			t.Errorf("%s is still on disk", filepath.Base(path))
+		}
+	}
+}
+
 func TestDiscardWorkspaceRemovesItsFilesUnderTheFormerName(t *testing.T) {
 	// Arrange: daemon-written files this workspace and another left under the
 	// former name, and this workspace's Emacs file.

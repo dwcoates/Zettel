@@ -9,10 +9,18 @@ func TestParseWorkspaceLogName(t *testing.T) {
 	log := func(runtime string, warnings bool, generation int) WorkspaceLogName {
 		return WorkspaceLogName{WorkspaceID: testLogID, Runtime: runtime, Warnings: warnings, Generation: generation}
 	}
+	replacement := func(runtime string, warnings bool) WorkspaceLogName {
+		name := log(runtime, warnings, 0)
+		name.Replacement = true
+		return name
+	}
 	cases := []struct {
 		name string
 		want WorkspaceLogName
 	}{
+		{"zettel-" + testLogID + "-daemon-1.log.next", replacement("daemon", false)},
+		{"zettel-" + testLogID + "-shim-1.warn.log.next", replacement("shim", true)},
+		{former + "-webapp-1.log.next", replacement("webapp", false)},
 		{"zettel-" + testLogID + "-daemon-4268611927.log", log("daemon", false, 0)},
 		{"zettel-" + testLogID + "-shim-1.warn.log", log("shim", true, 0)},
 		{"zettel-" + testLogID + "-webapp-1.log.3", log("webapp", false, 3)},
@@ -48,6 +56,7 @@ func TestParseWorkspaceLogNameRefusesEveryOtherName(t *testing.T) {
 		{"an id that is not hex", "zettel-0054899b8c2441zz-daemon-1.log"},
 		{"no unique part", "zettel-" + testLogID + "-daemon.log"},
 		{"another ending", "zettel-" + testLogID + "-daemon-1.log.bak"},
+		{"the replacement of a generation", "zettel-" + testLogID + "-daemon-1.log.1.next"},
 		{"generation zero", "zettel-" + testLogID + "-daemon-1.log.0"},
 		{"a generation no int holds", "zettel-" + testLogID + "-daemon-1.log.99999999999999999999"},
 		{"something before the name", "x-zettel-" + testLogID + "-daemon-1.log"},

@@ -38,10 +38,11 @@ var centralLogFile = regexp.MustCompile(`^((daemon|thaw-guard)\.run|emacs\.centr
 // isStateLogFile answers whether base is a JSONL log under the state root's
 // logs directory (logging-contract.md "Persistence layout"): a central one, or
 // a workspace target of any runtime and any shape the daemon may remove
-// (dlog.ParseWorkspaceLogName), so no file goes without having been tallied.
+// (dlog.ParseWorkspaceLogName), so no file goes without having been tallied. The
+// file a roll prepares holds no record, and is none.
 func isStateLogFile(base string) bool {
-	_, workspace := dlog.ParseWorkspaceLogName(base)
-	return workspace || centralLogFile.MatchString(base)
+	name, workspace := dlog.ParseWorkspaceLogName(base)
+	return workspace && !name.Replacement || centralLogFile.MatchString(base)
 }
 
 // cacheLogFile matches every Zettel service's own JSONL log under the

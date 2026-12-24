@@ -97,8 +97,9 @@ the ceiling in force.
 A roll opens and locks its fresh file before it renames anything, as
 `<log>.next`. It then gives the current file the name of slot 1 as well, and
 renames the fresh one over the path, so THE PATH ALWAYS NAMES A LOG. `<log>.next`
-is no log: no reader, retention rule or tally takes it for one, and one left by a
-process that died in the middle of a roll is used by the next.
+is no log: no reader or tally takes it for one, and one left by a process that
+died in the middle of a roll is used by the next. A family nobody holds is pruned
+or discarded with the one it has.
 
 What a roll that did not finish can leave until the next one finishes:
 
