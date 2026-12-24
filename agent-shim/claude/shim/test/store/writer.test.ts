@@ -1188,6 +1188,32 @@ describe("liveWork", () => {
 
     expect(live.liveAgents.map((id) => id.value)).toContain("book-1");
   });
+
+  it("is nothing, unasked, for an id this shim minted and has written nothing under", async () => {
+    // Arrange.
+    const { store: fake, persistence: plane } = await persistence("live-work-minted");
+    plane.noteAgentMinted("book-1");
+
+    // Act.
+    const live = await plane.liveWork(BOOK);
+
+    // Assert.
+    expect(live).toEqual(create(storev1.GetLiveWorkSuccessSchema, {}));
+    expect(fake.reads().filter((read) => read.rpc === "GetLiveWork")).toHaveLength(0);
+  });
+
+  it("is asked of the store once a row lands under an id this shim minted", async () => {
+    // Arrange.
+    const { store: fake, persistence: plane } = await persistence("live-work-minted-written");
+    plane.noteAgentMinted("book-1");
+    await plane.writeDurable([promptEntry(BOOK, "turn-1", "hello")]);
+
+    // Act.
+    await plane.liveWork(BOOK);
+
+    // Assert.
+    expect(fake.reads().filter((read) => read.rpc === "GetLiveWork")).toHaveLength(1);
+  });
 });
 
 describe("the default backoff sleep", () => {

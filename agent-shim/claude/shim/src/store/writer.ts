@@ -1463,6 +1463,17 @@ export function createPersistence(options: PersistenceOptions): Persistence {
 
 
     liveWork(session: conversationv1.AgentId): Promise<storev1.GetLiveWorkSuccess> {
+      // A CONVERSATION NOTHING IS WRITTEN UNDER HOLDS NO OPEN WORK, and every
+      // fresh session start asked the store anyway, before it could answer the
+      // daemon: 9.1s at the p90 and 26.8s at the worst of 44 creates on a busy
+      // store (2026-12-23).
+      if (reader.bookUnwritten(session.value)) {
+        LOGGER.debug(
+          { agent: session.value },
+          "this agent's id was minted here and nothing is written under it yet, so it holds no open work and the store was not asked",
+        );
+        return Promise.resolve(create(storev1.GetLiveWorkSuccessSchema, {}));
+      }
       return reconciler.liveWork(session);
     },
 

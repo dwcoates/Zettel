@@ -2295,7 +2295,7 @@ suite (`test/integration-support/canonical.ts`).
     passes over the tails siblings opened.
 - **A start observer** reads the canonical session's one `StartSession`
   answer. A case whose subject needs the session untouched (nothing yet in the
-  transcript, GetLiveWork read once) sits in its file's first describe.
+  transcript, GetLiveWork never read) sits in its file's first describe.
 - **A group shim** serves every case of a file that needs the same
   precondition: `groupShim(KEY, OPTIONS)`, or `groupSession(KEY, OPTIONS)` with
   its one session. A key always names the same options. A new case needing a

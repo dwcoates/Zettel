@@ -7370,8 +7370,10 @@ export function createEngine(deps: EngineDeps): SessionEngine {
     // to, so without this the record plane probed the store for an answer it
     // already had and collected `unknown_agent` refusals on every healthy
     // bring-up. Only a FRESH id qualifies: a resumed conversation's id was
-    // minted by an earlier session that may well have written under it.
-    if (source.case === "fresh") deps.persistence.noteAgentMinted(identity.agentId.value);
+    // minted by an earlier session that may well have written under it. Nor does
+    // the identity a refused fresh start already wrote rows under, which its
+    // retry takes up again: that book exists.
+    if (source.case === "fresh" && recordedOriginalVendorSessionId === undefined) deps.persistence.noteAgentMinted(identity.agentId.value);
     if (clearedTo !== undefined) {
       // The AgentId does not move; only the resume handle does, and the
       // rotation is announced exactly like a vendor-initiated one.
@@ -7584,7 +7586,9 @@ export function createEngine(deps: EngineDeps): SessionEngine {
     cadence.start(cacheAnchor.anchor, cacheAnchor.reason);
     pushModel();
     pushPermissionMode();
+    const effortFrom = deps.nowMs();
     await pushAppliedEffort();
+    const effortMs = deps.nowMs() - effortFrom;
     // THE CONTEXT READING IS NOT AWAITED EITHER. `getContextUsage` is a vendor
     // round-trip whose time is the API's: 571ms at the median, 44s at p99, and
     // 225s on 2026-10-20 21:50, when a start that had already proven its child
@@ -7645,6 +7649,8 @@ export function createEngine(deps: EngineDeps): SessionEngine {
         ...(repaired === undefined
           ? {}
           : { transcript_bytes: repaired.bytes, subagent_transcripts: repaired.subagents, subagent_transcript_bytes: repaired.subagentBytes }),
+        // Within posture_ms: the effort push alone.
+        effort_ms: effortMs,
         // THE LANDING AND STANDING THE SYSTEM PROMPT WAS COMPOSED FOR, so a
         // session missing its landing rules leaves a record of what it was
         // given (2026-12-21: a lead holding queue bypass mode ran without the

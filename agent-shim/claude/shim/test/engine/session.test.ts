@@ -1763,6 +1763,19 @@ describe("a start REFUSED after the vendor already wrote rows", () => {
     expect(freshSessionId(retry.spec)).toBe(recorded);
   });
 
+  it("a retry never says it minted the identity the refused start wrote rows under", async () => {
+    // Its book exists, so calling it unwritten would hide what it holds.
+    const h = harness(holdFirstStart);
+    await refusedAfterWriting(h);
+
+    const pending = h.engine.startSession(freshRequest());
+    const retry = await untilQuery(h, 1);
+    retry.query.emit(initMessage({ sessionId: freshSessionId(retry.spec) }));
+    await pending;
+
+    expect(h.persistence.mintedAgents).toEqual([freshSessionId(h.queries[0].spec)]);
+  });
+
   it("the retry succeeds, rather than hitting the re-key guard", async () => {
     const h = harness(holdFirstStart);
     await refusedAfterWriting(h);
@@ -9844,7 +9857,7 @@ describe("the session-started record", () => {
     // Assert.
     const record = logRecordsSince(mark).find((entry) => entry.message === "session started");
     const context = record?.context ?? {};
-    for (const step of ["mcp_status_ms", "live_work_ms"]) {
+    for (const step of ["mcp_status_ms", "live_work_ms", "effort_ms"]) {
       expect(typeof context[step]).toBe("number");
     }
   });

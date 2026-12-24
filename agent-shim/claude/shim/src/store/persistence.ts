@@ -600,7 +600,8 @@ export interface Persistence {
    * answers the StartSession reconciliation closes when this vendor does not
    * hold it — so the read is scoped by construction and there is no unscoped
    * form. An empty `session` is refused as `invalid_request` before the store
-   * is asked.
+   * is asked, and a `session` this shim minted and has written nothing under is
+   * answered with nothing, without asking.
    */
   liveWork(session: conversationv1.AgentId): Promise<storev1.GetLiveWorkSuccess>;
   /**

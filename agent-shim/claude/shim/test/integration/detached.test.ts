@@ -308,10 +308,11 @@ describe("reconciliation at session start", () => {
     expect(bLive.result.case === "success" ? bLive.result.value.liveAgents.map((id) => id.value) : undefined).toEqual([]);
   });
 
-  test("GetLiveWork is called exactly ONCE, at session start", async () => {
-    // It answers "what did the record see START and never see END", which is
-    // timeless and cannot go stale — so asking again would be the shim
-    // treating the record as a live view of the world.
+  test("a fresh session never asks GetLiveWork, and a turn does not either", async () => {
+    // It answers "what did the record see START and never see END". Nothing is
+    // recorded under an id minted moments ago, so a fresh start has nothing to
+    // ask; and asking as the session runs would be the shim treating the
+    // record as a live view of the world.
     const { shim } = await canonicalSession();
     const t1 = uniqueTurn();
     endsTurn(shim, t1);
@@ -321,7 +322,24 @@ describe("reconciliation at session start", () => {
     // AN OBSERVER OF THE CANONICAL SESSION'S START: this describe is the file's
     // first, so the shared session has done nothing since it started.
     const liveWorkReads = (shim.store?.reads() ?? []).filter((read) => read.rpc === "GetLiveWork");
-    expect(liveWorkReads.length).toBe(1);
+    expect(liveWorkReads.length).toBe(0);
+  });
+
+  test("a resumed session asks GetLiveWork exactly ONCE, at its start", async () => {
+    // Arrange: a session whose shim has gone, and the shim that takes it up.
+    const first = await spawnShim();
+    const started = sessionStarted(await first.clients.h1.startSession(freshSession()));
+    first.child.kill("SIGKILL");
+    await first.exited;
+    const second = await spawnShim({ reuse: first.dirs });
+    const readsBefore = (second.store?.reads() ?? []).filter((read) => read.rpc === "GetLiveWork").length;
+
+    // Act.
+    await second.clients.h1.startSession(resumeSession(started.vendorSessionId));
+
+    // Assert.
+    const reads = (second.store?.reads() ?? []).filter((read) => read.rpc === "GetLiveWork").length;
+    expect(reads - readsBefore).toBe(1);
   });
 });
 
