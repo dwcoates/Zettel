@@ -25,7 +25,10 @@ type Adapter interface {
 // Traced is what one run with no fault active showed.
 type Traced struct {
 	Reached, Changed redundancy.IndexSet
-	Cost             time.Duration
+	// Started are those that had changed something before the test began, nil
+	// where the process running no test tells.
+	Started redundancy.IndexSet
+	Cost    time.Duration
 	// Unmeasured says why it showed nothing, "" where it did.
 	Unmeasured string
 }
@@ -50,6 +53,11 @@ func (p *Pack) inputs() string {
 // rules for which tests nothing may be said of are here, once for every
 // language, since a test one of them misses would be called redundant.
 func (m *Measurer) Measure(ctx context.Context, p *Pack, a Adapter) (_ *Matrix, err error) {
+	// With no worker or no trace nothing would be learned, and every test look
+	// redundant.
+	if m.Jobs < 1 || m.Runs < 1 {
+		return nil, fmt.Errorf("measure: %s: jobs and runs must be at least 1, got %d and %d", p.Name, m.Jobs, m.Runs)
+	}
 	start, cpu := time.Now(), m.Used()
 	p.Runner = a
 	if x, err := ReadMatrix(m.Out, p, p.inputs()); x != nil || err != nil {
@@ -160,6 +168,7 @@ func (m *Measurer) trace(ctx context.Context, p *Pack, a Adapter) error {
 	return m.Each(ctx, len(p.Tests), p.Name+": tracing tests", func(ctx context.Context, i int) error {
 		c := p.Tests[i]
 		reached, changed := redundancy.NewIndexSet(n), redundancy.NewIndexSet(n)
+		started := p.Started.Changed
 		var costs []time.Duration
 		for range m.Runs {
 			t, err := a.Trace(ctx, c.Name)
@@ -170,12 +179,15 @@ func (m *Measurer) trace(ctx context.Context, p *Pack, a Adapter) error {
 				c.Pinned = t.Unmeasured
 				return nil
 			}
+			if t.Started != nil {
+				started = t.Started
+			}
 			costs = append(costs, t.Cost)
 			reached.Union(t.Reached)
 			changed.Union(t.Changed)
 		}
 		c.Reached, c.Changed, c.Cost = reached, changed, redundancy.Median(costs)
-		if c.Pinned == "" && c.Changed.Within(p.Started.Changed) {
+		if c.Pinned == "" && c.Changed.Within(started) {
 			c.Pinned = "no fault changes anything in its run but what starts every process, so nothing says what it catches"
 		}
 		return nil

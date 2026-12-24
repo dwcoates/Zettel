@@ -396,21 +396,35 @@ func TestDealPartsNestedFaults(t *testing.T) {
 }
 
 // EVERY FAULT IS DEALT AGAIN, whatever the ranges: a dealing with one more
-// group than the first may be too few, where they cross.
+// group than the first may be too few.
 func TestDealAlwaysAnswers(t *testing.T) {
-	// Arrange
-	x := &Matrix{}
-	for _, r := range [][3]int{{5, 3, 5}, {12, 12, 17}, {12, 3, 12}, {20, 19, 21}, {21, 11, 22}} {
-		x.Faults = append(x.Faults, FaultResult{Fault: redundancy.Fault{File: "a.ts", Line: 1, Col: r[0], Start: r[1], End: r[2]}})
-	}
+	for name, at := range map[string][][3]int{ // column, start, end
+		"ranges whose positions stand in another order": {{5, 3, 5}, {12, 12, 17}, {12, 3, 12}, {20, 19, 21}, {21, 11, 22}},
+		"some faults without a range":                   {{2, 0, 0}, {4, 0, 0}, {4, 0, 0}, {2, 2, 8}, {3, 3, 8}, {4, 4, 7}},
+	} {
+		x := &Matrix{}
+		var all []int
+		for i, r := range at {
+			x.Faults = append(x.Faults, FaultResult{Fault: redundancy.Fault{File: "a.ts", Line: 1, Col: r[0], Start: r[1], End: r[2]}})
+			all = append(all, i)
+		}
+		for more := range 7 {
+			// Act
+			groups := deal(x, all, manyFaults, more)
 
-	for more := range 7 {
-		// Act
-		groups := deal(x, []int{0, 1, 2, 3, 4}, manyFaults, more)
-
-		// Assert
-		if n := len(slices.Concat(groups...)); n != len(x.Faults) {
-			t.Errorf("%d more: %d of %d faults dealt", more, n, len(x.Faults))
+			// Assert
+			if n := len(slices.Concat(groups...)); n != len(all) {
+				t.Errorf("%s, %d more: %d of %d faults dealt", name, more, n, len(all))
+			}
+			for _, g := range groups {
+				for a, i := range g {
+					for _, j := range g[a+1:] {
+						if x.Faults[i].Overlaps(x.Faults[j].Fault) {
+							t.Errorf("%s, %d more: faults %d and %d overlap in one group", name, more, i, j)
+						}
+					}
+				}
+			}
 		}
 	}
 }

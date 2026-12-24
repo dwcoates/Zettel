@@ -69,6 +69,11 @@ func TestMeasureKeepsWhatNothingCanBeSaidOf(t *testing.T) {
 	broken := Traced{Unmeasured: "it does not pass"}
 	reached := showed(2)
 	reached.Reached.Add(0)
+	loaded := showed(2, 1)
+	loaded.Started = redundancy.NewIndexSet(2)
+	loaded.Started.Add(0)
+	later := showed(2, 1, 2)
+	later.Started = loaded.Started
 	cases := []struct {
 		name     string
 		start    Traced
@@ -81,8 +86,11 @@ func TestMeasureKeepsWhatNothingCanBeSaidOf(t *testing.T) {
 		{"what any run changed counts", showed(2), []Traced{reached, showed(2, 1)}, "p", "", "", true},
 		{"no fault to speak for it keeps it", showed(2), []Traced{reached}, "p", "", "no fault changes anything", true},
 		{"what every process changes speaks for no test", showed(2, 1), []Traced{showed(2, 1)}, "p", "", "no fault changes anything", true},
+		{"nor does what its own file changes as it loads", showed(2), []Traced{loaded}, "p", "", "no fault changes anything", true},
+		{"what a test changes after that does", showed(2), []Traced{later}, "p", "", "", true},
 		{"failing once with no fault, it is asked about none", showed(2), []Traced{showed(2, 1), broken}, "p", "", "it does not pass", false},
 		{"a package holding no fault keeps its tests", showed(2), []Traced{showed(2, 1)}, "q", "", "holds no fault", true},
+		{"an adapter's pin gives way to a trace that showed nothing", showed(2), []Traced{broken}, "p", "named with -pin", "it does not pass", false},
 		{"the adapter's own reason stands", showed(2), []Traced{showed(2, 1)}, "q", "named with -pin", "named with -pin", true},
 	}
 	for _, tc := range cases {
@@ -172,6 +180,29 @@ func TestMeasureSaysWhatFailed(t *testing.T) {
 			// Assert
 			if err == nil || !strings.Contains(err.Error(), tc.want) {
 				t.Fatalf("Measure: %v, want %q", err, tc.want)
+			}
+		})
+	}
+}
+
+// NOTHING LEARNED IS NO VERDICT: with no worker, or no trace, no test would
+// have anything to say for it.
+func TestMeasureRefusesToLearnNothing(t *testing.T) {
+	for name, edit := range map[string]func(*Measurer){
+		"no worker": func(m *Measurer) { m.Jobs = 0 },
+		"no trace":  func(m *Measurer) { m.Runs = 0 },
+	} {
+		t.Run(name, func(t *testing.T) {
+			// Arrange
+			m := ready(t, redundancy.Fault{Pkg: "p"})
+			edit(m)
+
+			// Act
+			_, err := m.Measure(context.Background(), &Pack{Name: "p"}, &laid{binary: &binary{}})
+
+			// Assert
+			if err == nil || !strings.Contains(err.Error(), "must be at least 1") {
+				t.Fatalf("Measure: %v", err)
 			}
 		})
 	}
