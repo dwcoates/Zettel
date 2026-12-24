@@ -474,19 +474,14 @@ func TestTheMigrationEndsARecordBesideAQueueRow(t *testing.T) {
 func TestMergesNamedFindsAMergeWhereverItStands(t *testing.T) {
 	// Arrange: two repositories' worktrees named "shared", each with its
 	// request off its queue, one named "waiting" in line, one named "idle"
-	// with no merge. The two land different branches, since a request for one
-	// branch ends an earlier one for it (supersedeOffQueueOfBranch).
+	// with no merge. The two land branches of one name, which are different
+	// branches in different repositories.
 	s, _ := testStore(t)
 	first, second := testWorkspaceNamed(t, s, "shared"), testWorkspaceNamed(t, s, "shared")
 	waiting := testWorkspaceNamed(t, s, "waiting")
 	testWorkspaceNamed(t, s, "idle")
 	offQueued(t, s, RepoKey(t.TempDir()), first.ID)
-	other, otherRepo := fullRequest, RepoKey(t.TempDir())
-	other.Branch = "another-feature"
-	queuedWith(t, s, otherRepo, second.ID, other)
-	if err := s.RemoveMergeQueueEntry(context.Background(), otherRepo, second.ID, "evicted"); err != nil {
-		t.Fatalf("RemoveMergeQueueEntry: %v", err)
-	}
+	offQueued(t, s, RepoKey(t.TempDir()), second.ID)
 	queued(t, s, RepoKey(t.TempDir()), waiting.ID, instant)
 	shared := []WorkspaceID{first.ID, second.ID}
 	slices.Sort(shared)
@@ -663,8 +658,11 @@ func TestARequestForABranchEndsTheOtherRequestsOffTheQueueForIt(t *testing.T) {
 		name       string
 		offRequest MergeSource
 		request    MergeSource
-		wantKept   bool
+		// elsewhere puts the request in line in another repository.
+		elsewhere bool
+		wantKept  bool
 	}{
+		{name: "a request naming a branch of that name in another repository", offRequest: fullRequest, request: MergeSource{Kind: MergeSourceBranch, Branch: "feature"}, elsewhere: true, wantKept: true},
 		{name: "a request naming the branch of a recorded request", offRequest: fullRequest, request: MergeSource{Kind: MergeSourceBranch, Branch: "feature"}},
 		{name: "a request naming the branch of an own-branch request recorded with none", offRequest: MergeSource{Kind: MergeSourceOwnBranch}, request: MergeSource{Kind: MergeSourceBranch, Branch: "feature"}},
 		{name: "a request naming another branch", offRequest: fullRequest, request: MergeSource{Kind: MergeSourceBranch, Branch: "other"}, wantKept: true},
@@ -674,16 +672,21 @@ func TestARequestForABranchEndsTheOtherRequestsOffTheQueueForIt(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			// Arrange
 			s, _ := testStore(t)
-			evicted := testWorkspace(t, s)
-			requester := testWorkspaceNamed(t, s, "landing-child")
-			repo := RepoKey(t.TempDir())
+			repoDir := canonicalTemp(t)
+			requesterDir := repoDir
+			if tt.elsewhere {
+				requesterDir = canonicalTemp(t)
+			}
+			evicted := registerIn(t, s, repoDir, "feature", nil)
+			requester := registerIn(t, s, requesterDir, "landing-child", nil)
+			repo := RepoKey(repoDir)
 			queuedWith(t, s, repo, evicted.ID, tt.offRequest)
 			if err := s.RemoveMergeQueueEntry(context.Background(), repo, evicted.ID, "evicted"); err != nil {
 				t.Fatalf("RemoveMergeQueueEntry: %v", err)
 			}
 
 			// Act
-			err := s.RequestMerge(context.Background(), repo, requester.ID, tt.request, instant.Add(time.Hour))
+			err := s.RequestMerge(context.Background(), RepoKey(requesterDir), requester.ID, tt.request, instant.Add(time.Hour))
 
 			// Assert
 			if err != nil {

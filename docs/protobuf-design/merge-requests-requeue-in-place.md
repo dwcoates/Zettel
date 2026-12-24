@@ -265,8 +265,8 @@ arm and words, or no queue exit.
 - WHY `ambiguous_name`: two requests can share a name. `workspaces.name` is not
   unique, and a registered worktree is named for its directory
   (`workspace.registerRow`), which worktrees of two repositories can share.
-  The two then land different branches, since a request for a branch ends an
-  earlier one off its queue for it (`wsm.supersedeOffQueueOfBranch`).
+  Within one repository, a request for a branch ends an earlier one off its
+  queue for it (`wsm.supersedeOffQueueOfBranch`).
 - WHERE: `wsm.MergesNamed` reads both request tables in one statement, so a
   request moving between them is never missed in both.
   `merge.OffQueueMergeNamed` turns that into one workspace or a refusal, and
