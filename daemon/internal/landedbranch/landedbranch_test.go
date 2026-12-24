@@ -210,7 +210,7 @@ func TestRetire(t *testing.T) {
 			log := dlog.NewTestLogger()
 
 			// Act
-			got, err := Retire(context.Background(), &git, log, testOp, testRepo, tc.branch, tc.landing, dlog.Context{"workspace": "w1"})
+			got, err := Retire(context.Background(), &git, log, testOp, testRepo, tc.branch, tc.landing, dlog.Context{dlog.KeyWorkspaceID: "w1"})
 
 			// Assert
 			if (err != nil) != tc.wantErr {
@@ -231,7 +231,7 @@ func TestRetire(t *testing.T) {
 			if !ok {
 				t.Fatalf("no %s record %q; records: %+v", tc.wantLevel, tc.wantMessage, log.Records())
 			}
-			if rec.Context["branch"] != tc.branch || rec.Context["workspace"] != "w1" || rec.Context["repo"] != testRepo {
+			if rec.Context["branch"] != tc.branch || rec.Context[dlog.KeyWorkspaceID] != "w1" || rec.Context["repo"] != testRepo {
 				t.Fatalf("record context = %v, want branch %q, workspace w1, repo %q", rec.Context, tc.branch, testRepo)
 			}
 			if errs := dlog.FilterRecords(log.Records(), dlog.RecordQuery{Level: "error"}); tc.wantLevel != "error" && len(errs) != 0 {

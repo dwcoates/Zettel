@@ -249,7 +249,7 @@ func TestRecoverRemediatingRefusesAnEntryNamingNoRepair(t *testing.T) {
 	}
 	rec, ok := dlog.FindRecord(h.logs.Records(), dlog.RecordQuery{Level: "error", Operation: opRemediate,
 		Message: "a merge remediating out of line names no repair on its entry; it is not taken back"})
-	if !ok || rec.Context["workspace"] != string(theWorkspace) || rec.Context["error"] == nil {
+	if !ok || rec.Context[dlog.KeyWorkspaceID] != string(theWorkspace) || rec.Context["error"] == nil {
 		t.Fatalf("ERROR record = %+v (found %v), want the workspace and the error", rec, ok)
 	}
 }
@@ -343,7 +343,7 @@ func TestTheGateFailsHardForARunNotHoldingTheTestingSlot(t *testing.T) {
 	}
 	rec, ok := dlog.FindRecord(h.logs.Records(), dlog.RecordQuery{Level: "error", Operation: "daemon.merge.slot",
 		Message: "a merge that does not hold its queue's testing slot reached the test gate"})
-	if !ok || rec.Context["workspace"] != string(theWorkspace) || rec.Context["round"] == nil {
+	if !ok || rec.Context[dlog.KeyWorkspaceID] != string(theWorkspace) || rec.Context["round"] == nil {
 		t.Fatalf("ERROR record = %+v (found %v), want the workspace and the round", rec, ok)
 	}
 }

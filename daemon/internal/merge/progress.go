@@ -436,7 +436,7 @@ func (r *run) checkpoint(ctx context.Context, step string, mutate func(*progress
 	if err := r.o.deps.DB.PutMergeProgress(ctx, wsm.MergeProgress{
 		Workspace: r.ws, Lease: r.lease.ID, UpdatedAt: r.o.deps.Now(), Document: encoded,
 	}); err != nil {
-		fields := dlog.Context{"workspace": string(r.ws), "lease": string(r.lease.ID), "step": step, "previous": previous, "error": err.Error()}
+		fields := dlog.Context{dlog.KeyWorkspaceID: string(r.ws), "lease": string(r.lease.ID), "step": step, "previous": previous, "error": err.Error()}
 		switch {
 		// THE DAEMON'S EXIT CUT THE WRITE: the entry guard's check above ran
 		// before the exit landed, and the write it let through was cut by it
@@ -458,10 +458,10 @@ func (r *run) checkpoint(ctx context.Context, step string, mutate func(*progress
 		return fmt.Errorf("merge: recording the merge's progress at %s: %w", step, err)
 	}
 	r.o.log(ctx, r.ws).Debug(op, "recorded the merge's progress", dlog.Context{
-		"workspace": string(r.ws), "lease": string(r.lease.ID), "step": step, "round": doc.Active.N, "turn": doc.Turn})
+		dlog.KeyWorkspaceID: string(r.ws), "lease": string(r.lease.ID), "step": step, "round": doc.Active.N, "turn": doc.Turn})
 	if step != previous && r.stopAtStepBoundary() {
 		r.o.log(ctx, r.ws).Info("daemon.merge.restart", "the merge reached the step boundary its workspace's restart waits for; it lets go here and resumes at this step", dlog.Context{
-			"workspace": string(r.ws), "lease": string(r.lease.ID), "finished": previous, "step": step})
+			dlog.KeyWorkspaceID: string(r.ws), "lease": string(r.lease.ID), "finished": previous, "step": step})
 		return errMergeStopping
 	}
 	return nil

@@ -160,7 +160,7 @@ func (o *orchestrator) serviceRelease(hold *serviceHold) func(answered error) {
 // enters the gate's run on it, its records naming the gate's workspace and
 // round (orchestrator.enterTestService).
 func (g *gateRun) enterTestService(ctx context.Context) (context.Context, func(), error) {
-	return g.r.o.enterTestService(ctx, g.r.o.log(ctx, g.r.ws), dlog.Context{"workspace": string(g.r.ws), "round": g.round.n})
+	return g.r.o.enterTestService(ctx, g.r.o.log(ctx, g.r.ws), dlog.Context{dlog.KeyWorkspaceID: string(g.r.ws), "round": g.round.n})
 }
 
 // enterTestService waits out a restart's hold of the test service, then
@@ -216,7 +216,7 @@ func (g *gateRun) takenOff(ctx context.Context) error {
 		return err
 	}
 	r.o.log(ctx, r.ws).Info(opTestService, "the test service's restart took the gate's run off it; the gate runs again from its start once the service answers, and no fixing attempt is spent", dlog.Context{
-		"workspace": string(r.ws), "round": g.round.n, "since_gate_start_seconds": g.since()})
+		dlog.KeyWorkspaceID: string(r.ws), "round": g.round.n, "since_gate_start_seconds": g.since()})
 	return nil
 }
 

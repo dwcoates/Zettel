@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"zettel/daemon/internal/bringup"
+	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/shimclient"
 )
@@ -164,7 +165,7 @@ func TestStartRecordsTheSuccessorsWorkspaceRefusalAtInfo(t *testing.T) {
 			t.Fatalf("the refused bring-up recorded %q at ERROR", r.Message)
 		}
 		if r.Message == "no shim is brought up: the workspace is the successor's, not this daemon's" {
-			found = r.Level == "info" && r.Context["standing"] == "transferring_away" && r.Context["workspace"] == string(ws.ID)
+			found = r.Level == "info" && r.Context["standing"] == "transferring_away" && r.Context[dlog.KeyWorkspaceID] == string(ws.ID)
 		}
 	}
 	if !found {

@@ -845,7 +845,7 @@ func TestAnAdoptionRecordsAnInertSurvivorItCouldNotStandDown(t *testing.T) {
 
 	// Assert
 	failed := dlog.FilterRecords(h.log.Records(), dlog.RecordQuery{Level: "error", Operation: opOrphans, Message: "could not stand down the inert survivor of a workspace that runs nothing; it is left running"})
-	if len(failed) != 1 || failed[0].Context["workspace"] != string(ws) || failed[0].Context["cause"] != errFake.Error() {
+	if len(failed) != 1 || failed[0].Context[dlog.KeyWorkspaceID] != string(ws) || failed[0].Context["cause"] != errFake.Error() {
 		t.Fatalf("stand-down failures recorded = %+v, want one naming the workspace and the cause", failed)
 	}
 	if _, stood := h.fleet.InertAdoptionsAndStandDowns(); len(stood) != 0 {
@@ -2101,7 +2101,7 @@ func TestAWaiterOnAFailedRunKeepsItsFailureThoughARerunBegins(t *testing.T) {
 	h.c.unlock()
 
 	// Act
-	err := h.c.awaitRendezvous(context.Background(), e, failedRun, opAdoptHost, dlog.Context{"workspace": string(ws)})
+	err := h.c.awaitRendezvous(context.Background(), e, failedRun, opAdoptHost, dlog.Context{dlog.KeyWorkspaceID: string(ws)})
 
 	// Assert
 	if !errors.Is(err, errFake) {
@@ -2136,7 +2136,7 @@ func TestAParticipantIsAnsweredByWhetherTheFailedAttemptIsRetried(t *testing.T) 
 			e.settle(tt.failed)
 
 			// Act
-			err := h.c.awaitRendezvous(context.Background(), e, run, opAdoptWeb, dlog.Context{"workspace": "w1"})
+			err := h.c.awaitRendezvous(context.Background(), e, run, opAdoptWeb, dlog.Context{dlog.KeyWorkspaceID: "w1"})
 
 			// Assert
 			if !errors.Is(err, tt.failed) {
@@ -2153,7 +2153,7 @@ func TestAParticipantIsAnsweredByWhetherTheFailedAttemptIsRetried(t *testing.T) 
 			if found != tt.wantRetried {
 				t.Fatalf("the retried attempt recorded = %v, want %v", found, tt.wantRetried)
 			}
-			if found && (rec.Context["workspace"] != "w1" || rec.Context["cause"] == nil) {
+			if found && (rec.Context[dlog.KeyWorkspaceID] != "w1" || rec.Context["cause"] == nil) {
 				t.Fatalf("record = %+v, want the workspace and the cause", rec)
 			}
 		})
@@ -2169,7 +2169,7 @@ const adoptionEndedWithDaemon = "this daemon's lifetime ended before it adopted 
 func assertCutShortQuietly(t *testing.T, h *harness, ws ids.WorkspaceID) {
 	t.Helper()
 	ended := dlog.FilterRecords(h.log.Records(), dlog.RecordQuery{Level: dlog.LevelInfo, Operation: opJoin, Message: adoptionEndedWithDaemon})
-	if len(ended) != 1 || ended[0].Context["workspace"] != string(ws) || ended[0].Context["cause"] == nil {
+	if len(ended) != 1 || ended[0].Context[dlog.KeyWorkspaceID] != string(ws) || ended[0].Context["cause"] == nil {
 		t.Fatalf("records of the cut adoption = %+v, want one naming the workspace and the cause", ended)
 	}
 	for _, operation := range []string{opAdopt, opJoin} {
@@ -3689,7 +3689,7 @@ func TestJoinAdoptsTheViewedWorkspaceBeforeTheRest(t *testing.T) {
 	}
 	for ws, want := range map[ids.WorkspaceID][2]any{viewed: {"viewed", 1}, idle: {"rest", 2}} {
 		rec, found := dlog.FindRecord(h.log.Records(), dlog.RecordQuery{Operation: opAdopt, Message: "adopted the workspace",
-			Match: func(r dlog.Record) bool { return r.Context["workspace"] == string(ws) }})
+			Match: func(r dlog.Record) bool { return r.Context[dlog.KeyWorkspaceID] == string(ws) }})
 		if !found || rec.Context["adoption_rank"] != want[0] || rec.Context["adopted_nth"] != want[1] {
 			t.Fatalf("%s's adopted record = %+v (found %v), want rank %v, place %v", ws, rec.Context, found, want[0], want[1])
 		}

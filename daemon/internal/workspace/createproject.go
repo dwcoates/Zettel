@@ -103,7 +103,7 @@ func (v *verbs) CreateProject(ctx context.Context, name string, kind ProjectKind
 		return RegisteredRepository{}, v.removeHalfMadeProject(log, dir, err)
 	}
 	log.Info(opCreateProject, "made a project and registered its repository", dlog.Context{
-		"repository": string(registered.Repository.ID), "workspace": string(registered.Workspace.ID),
+		"repository": string(registered.Repository.ID), dlog.KeyWorkspaceID: string(registered.Workspace.ID),
 	})
 	return registered, nil
 }

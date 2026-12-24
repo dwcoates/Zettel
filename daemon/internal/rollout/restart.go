@@ -218,7 +218,7 @@ func (c *controller) abandonRestart(ctx context.Context, plan *handoverPlan, cau
 	plan.mu.Unlock()
 	var failures []error
 	for ws, m := range moved {
-		wsFields := dlog.Merge(fields, dlog.Context{"workspace": string(ws), "lease": string(m.lease)})
+		wsFields := dlog.Merge(fields, dlog.Context{dlog.KeyWorkspaceID: string(ws), "lease": string(m.lease)})
 		if _, err := c.reclaim(ctx, ws, m.lease, m.detached, true, m.move, wsFields); err != nil {
 			failures = append(failures, err)
 		}
@@ -234,7 +234,7 @@ func (c *controller) abandonRestart(ctx context.Context, plan *handoverPlan, cau
 		c.deps.Bounces.EndKeptDrain(f.ws)
 		if err := c.deps.Merges.AdoptWorkspace(context.WithoutCancel(ctx), f.ws); err != nil {
 			c.log.Error(opTransfer, "the merges of a workspace that finished during the abandoned restart could not be taken back",
-				dlog.WithCause(dlog.Merge(fields, dlog.Context{"workspace": string(f.ws)}), err))
+				dlog.WithCause(dlog.Merge(fields, dlog.Context{dlog.KeyWorkspaceID: string(f.ws)}), err))
 			failures = append(failures, fmt.Errorf("rollout: abandoned restart: take the merges of %q back: %w", f.ws, err))
 		}
 	}

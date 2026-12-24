@@ -78,7 +78,7 @@ func (s *store) PutSession(ctx context.Context, sess Session) error {
 	if sess.HostSessionID == "" {
 		return fmt.Errorf("wsm: workspace %s: %w", sess.Workspace, ErrSessionIdentityMissing)
 	}
-	fields := dlog.Context{"workspace": string(sess.Workspace), "vendor_session": sess.VendorSessionID, "config_dir": sess.ConfigDir}
+	fields := dlog.Context{dlog.KeyWorkspaceID: string(sess.Workspace), "vendor_session": sess.VendorSessionID, "config_dir": sess.ConfigDir}
 	return s.write(ctx, op, fields, func(ctx context.Context, tx *sql.Tx) error {
 		return putSessionTx(ctx, tx, sess)
 	})
@@ -98,7 +98,7 @@ func (s *store) BindSession(ctx context.Context, sess Session, owed *OwedStartWo
 	if sess.HostSessionID == "" {
 		return fmt.Errorf("wsm: workspace %s: %w", sess.Workspace, ErrSessionIdentityMissing)
 	}
-	fields := dlog.Context{"workspace": string(sess.Workspace), "vendor_session": sess.VendorSessionID, "config_dir": sess.ConfigDir, "owed": OwedField(owed)}
+	fields := dlog.Context{dlog.KeyWorkspaceID: string(sess.Workspace), "vendor_session": sess.VendorSessionID, "config_dir": sess.ConfigDir, "owed": OwedField(owed)}
 	if err := validOwed(owed); err != nil {
 		s.log.Error(op, "refused a binding owing malformed start work", withError(fields, err))
 		return err
@@ -150,7 +150,7 @@ func OwedField(owed *OwedStartWork) string {
 // same transaction.
 func (s *store) BindSessionToOwnFork(ctx context.Context, sess Session, parentVendorSessionID string, owed *OwedStartWork) error {
 	const op = "daemon.wsm.bind_session_to_own_fork"
-	fields := dlog.Context{"workspace": string(sess.Workspace), "parent_vendor_session_id": parentVendorSessionID, "config_dir": sess.ConfigDir, "owed": OwedField(owed)}
+	fields := dlog.Context{dlog.KeyWorkspaceID: string(sess.Workspace), "parent_vendor_session_id": parentVendorSessionID, "config_dir": sess.ConfigDir, "owed": OwedField(owed)}
 	if err := validOwed(owed); err != nil {
 		s.log.Error(op, "refused an own fork owing malformed start work", withError(fields, err))
 		return err
@@ -272,7 +272,7 @@ func (s *store) Session(ctx context.Context, id WorkspaceID) (Session, bool, err
 		out   Session
 		found bool
 	)
-	err := s.read(ctx, "daemon.wsm.session", dlog.Context{"workspace": string(id)}, func(ctx context.Context) error {
+	err := s.read(ctx, "daemon.wsm.session", dlog.Context{dlog.KeyWorkspaceID: string(id)}, func(ctx context.Context) error {
 		sess, err := scanSession(s.q(ctx).QueryRowContext(ctx,
 			`SELECT `+sessionSelectColumns+` FROM sessions WHERE workspace_id = ?`, id))
 		if errors.Is(err, sql.ErrNoRows) {
@@ -346,7 +346,7 @@ func SessionsByWorkspace(ctx context.Context, db DB) (map[WorkspaceID]Session, e
 // ErrParkOutsideParkSession.
 func (s *store) SetSessionTerminal(ctx context.Context, id WorkspaceID, t SessionTerminal) error {
 	const op = "daemon.wsm.set_session_terminal"
-	fields := dlog.Context{"workspace": string(id), "terminal_kind": t.Kind, "terminal_at": t.At}
+	fields := dlog.Context{dlog.KeyWorkspaceID: string(id), "terminal_kind": t.Kind, "terminal_at": t.At}
 	if t.Kind == TerminalParked {
 		err := fmt.Errorf("wsm: workspace %s: %w", id, ErrParkOutsideParkSession)
 		s.log.Error(op, "refused a park recorded outside ParkSession", withError(fields, err))
@@ -365,7 +365,7 @@ func (s *store) SetSessionTerminal(ctx context.Context, id WorkspaceID, t Sessio
 // workspace therefore never stands parked with remote control on.
 func (s *store) ParkSession(ctx context.Context, id WorkspaceID, detail string, at time.Time) error {
 	const op = "daemon.wsm.park_session"
-	fields := dlog.Context{"workspace": string(id), "terminal_detail": detail, "terminal_at": at}
+	fields := dlog.Context{dlog.KeyWorkspaceID: string(id), "terminal_detail": detail, "terminal_at": at}
 	return s.write(ctx, op, fields, func(ctx context.Context, tx *sql.Tx) error {
 		remote, err := readRemoteControl(ctx, tx, id)
 		if err != nil {
@@ -419,7 +419,7 @@ func writeTerminal(ctx context.Context, tx *sql.Tx, id WorkspaceID, t SessionTer
 // exception: the refusal is ErrSessionDeleted and the row keeps its cause.
 func (s *store) ClearSessionTerminal(ctx context.Context, id WorkspaceID) error {
 	const op = "daemon.wsm.clear_session_terminal"
-	fields := dlog.Context{"workspace": string(id)}
+	fields := dlog.Context{dlog.KeyWorkspaceID: string(id)}
 	return s.write(ctx, op, fields, func(ctx context.Context, tx *sql.Tx) error {
 		var kind sql.NullString
 		err := tx.QueryRowContext(ctx, `SELECT terminal_kind FROM sessions WHERE workspace_id = ?`, id).Scan(&kind)
@@ -448,7 +448,7 @@ func (s *store) ClearSessionTerminal(ctx context.Context, id WorkspaceID) error 
 // (2026-09-30). Recording the id the row already names is no change.
 func (s *store) SetVendorSessionID(ctx context.Context, id WorkspaceID, vendorSessionID string) (string, error) {
 	const op = "daemon.wsm.set_vendor_session_id"
-	fields := dlog.Context{"workspace": string(id), "vendor_session": vendorSessionID}
+	fields := dlog.Context{dlog.KeyWorkspaceID: string(id), "vendor_session": vendorSessionID}
 	if vendorSessionID == "" {
 		err := fmt.Errorf("wsm: workspace %s: a recorded vendor session id is never empty", id)
 		s.log.Error(op, "refused an empty vendor session id", withError(fields, err))
@@ -505,7 +505,7 @@ func carryLineageTx(ctx context.Context, tx *sql.Tx, id WorkspaceID, from, to st
 // as "no choice".
 func (s *store) SetSessionModel(ctx context.Context, id WorkspaceID, model string) error {
 	const op = "daemon.wsm.set_session_model"
-	fields := dlog.Context{"workspace": string(id), "model": model}
+	fields := dlog.Context{dlog.KeyWorkspaceID: string(id), "model": model}
 	if model == "" {
 		err := fmt.Errorf("wsm: workspace %s: a recorded session model is never empty", id)
 		s.log.Error(op, "refused an empty session model", withError(fields, err))
@@ -534,7 +534,7 @@ func setSessionModelInTx(ctx context.Context, tx *sql.Tx, id WorkspaceID, model 
 // at every stand-down rather than left behind.
 func (s *store) SetShimPID(ctx context.Context, id WorkspaceID, pid *int) error {
 	const op = "daemon.wsm.set_shim_pid"
-	fields := dlog.Context{"workspace": string(id)}
+	fields := dlog.Context{dlog.KeyWorkspaceID: string(id)}
 	var stored any
 	if pid != nil {
 		if *pid <= 0 {

@@ -152,7 +152,7 @@ func (o *orchestrator) requestedBranch(ctx context.Context, ws ids.WorkspaceID, 
 		return source.Branch, nil
 	}
 	o.log(ctx, ws).Info("daemon.merge.subject", "the request was recorded with no branch; reading the branch checked out in its worktree", dlog.Context{
-		"workspace": string(ws), "source": source.Kind.String(), "worktree": dir})
+		dlog.KeyWorkspaceID: string(ws), "source": source.Kind.String(), "worktree": dir})
 	return o.checkedOutBranch(ctx, ws, dir)
 }
 
@@ -173,7 +173,7 @@ func (o *orchestrator) branchSubject(ctx context.Context, r *run) (subject, erro
 	if held {
 		s.dir = dir
 		o.log(ctx, r.ws).Info(op, "the branch has a worktree of its own; the merge works in it", dlog.Context{
-			"workspace": string(r.ws), "branch": s.branch, "worktree": s.dir})
+			dlog.KeyWorkspaceID: string(r.ws), "branch": s.branch, "worktree": s.dir})
 		return s, nil
 	}
 	s.dir = worktreeFor(o.deps.StateDir, r.lease.ID)
@@ -185,7 +185,7 @@ func (o *orchestrator) branchSubject(ctx context.Context, r *run) (subject, erro
 	}
 	s.made = true
 	o.log(ctx, r.ws).Info(op, "the branch has no worktree; the merge made one for it", dlog.Context{
-		"workspace": string(r.ws), "branch": s.branch, "worktree": s.dir})
+		dlog.KeyWorkspaceID: string(r.ws), "branch": s.branch, "worktree": s.dir})
 	return s, nil
 }
 

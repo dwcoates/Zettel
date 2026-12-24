@@ -67,7 +67,7 @@ func TestMergeBannersResolvedRaisesNothingForALandedMerge(t *testing.T) {
 	if len(poster.banners) != 0 {
 		t.Fatalf("posted %+v for a landed merge, want nothing", poster.banners)
 	}
-	if r, ok := dlog.FindRecord(log.Records(), dlog.RecordQuery{Level: "info", Message: "a landed merge raises no desktop banner"}); !ok || r.Context["workspace"] != "ws1" {
+	if r, ok := dlog.FindRecord(log.Records(), dlog.RecordQuery{Level: "info", Message: "a landed merge raises no desktop banner"}); !ok || r.Context[dlog.KeyWorkspaceID] != "ws1" {
 		t.Fatalf("record = %+v (found=%v), want the landed merge's silence recorded for ws1", r, ok)
 	}
 }

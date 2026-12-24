@@ -167,7 +167,7 @@ func (s *store) RegisterThread(ctx context.Context, dir, name string) (Workspace
 	if err != nil {
 		return Workspace{}, err
 	}
-	s.log.Info(op, "registered a thread", dlog.Context{"workspace": string(out.ID), "dir": out.Dir, "name": out.Name})
+	s.log.Info(op, "registered a thread", dlog.Context{dlog.KeyWorkspaceID: string(out.ID), "dir": out.Dir, "name": out.Name})
 	return out, nil
 }
 

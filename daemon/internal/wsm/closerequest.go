@@ -118,7 +118,7 @@ func finishRequestOf(at sql.NullInt64, by, outcome sql.NullString, deparentAt sq
 // refused before anything is written, and recorded at error.
 func (s *store) RequestFinish(ctx context.Context, id WorkspaceID, request FinishRequest) error {
 	const op = "daemon.wsm.request_finish"
-	fields := dlog.Context{"workspace": string(id), "at": request.At, "by": string(request.By), "outcome": request.Outcome.String(), "children": request.Children.String()}
+	fields := dlog.Context{dlog.KeyWorkspaceID: string(id), "at": request.At, "by": string(request.By), "outcome": request.Outcome.String(), "children": request.Children.String()}
 	if !request.By.IsGesture() {
 		err := fmt.Errorf("wsm: a finish request by %q cannot stand; only a user's or an agent's can", request.By)
 		s.log.Error(op, "refused a standing finish request no user or agent asked for", withError(fields, err))
@@ -152,7 +152,7 @@ func (s *store) RequestFinish(ctx context.Context, id WorkspaceID, request Finis
 func (s *store) WithdrawFinishRequest(ctx context.Context, id WorkspaceID) (bool, error) {
 	const op = "daemon.wsm.withdraw_finish_request"
 	var withdrawn bool
-	err := s.write(ctx, op, dlog.Context{"workspace": string(id)}, func(ctx context.Context, tx *sql.Tx) error {
+	err := s.write(ctx, op, dlog.Context{dlog.KeyWorkspaceID: string(id)}, func(ctx context.Context, tx *sql.Tx) error {
 		res, err := tx.ExecContext(ctx, `UPDATE workspaces SET close_requested_at = NULL, close_requested_by = NULL, finish_requested_outcome = NULL, finish_requested_deparent_at = NULL WHERE id = ? AND close_requested_at IS NOT NULL`, id)
 		if err != nil {
 			return err

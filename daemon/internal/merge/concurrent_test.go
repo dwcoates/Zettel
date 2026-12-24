@@ -7,6 +7,7 @@ import (
 
 	repoconfigv1 "zettel/proto/repoconfig/v1"
 
+	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/lifecycleconfig"
 	"zettel/daemon/internal/resolve/footer"
@@ -233,7 +234,7 @@ func TestADeployWaitingForItsTurnFailsWhenTheNameAheadCannotBeRead(t *testing.T)
 	if !errors.Is(err, wsm.ErrNotFound) {
 		t.Fatalf("awaitTurnFor = %v, want the name's read failure", err)
 	}
-	if !loggedLike(h, logLike{level: "error", op: "daemon.merge.concurrent", text: "could not read a workspace's name", context: map[string]string{"workspace": "ws-gone"}}) {
+	if !loggedLike(h, logLike{level: "error", op: "daemon.merge.concurrent", text: "could not read a workspace's name", context: map[string]string{dlog.KeyWorkspaceID: "ws-gone"}}) {
 		t.Fatalf("no ERROR record names the unreadable workspace: %+v", h.logs.Records())
 	}
 }

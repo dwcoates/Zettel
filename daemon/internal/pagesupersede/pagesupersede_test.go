@@ -83,7 +83,7 @@ func TestServedRecordsTheSupersessionsDiagnosis(t *testing.T) {
 	if len(got) != 1 || got[0].Operation != op {
 		t.Fatalf("records = %+v, want one %s error", log.Records(), op)
 	}
-	want := dlog.Context{"page": "a", "workspace": "w1", "superseded_by": "c", "pages_since": 2}
+	want := dlog.Context{"page": "a", dlog.KeyWorkspaceID: "w1", "superseded_by": "c", "pages_since": 2}
 	for k, v := range want {
 		if got[0].Context[k] != v {
 			t.Fatalf("context[%q] = %#v, want %#v (whole: %+v)", k, got[0].Context[k], v, got[0].Context)

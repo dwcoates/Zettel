@@ -6,6 +6,7 @@ import (
 	"slices"
 	"testing"
 
+	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/textline"
 )
 
@@ -148,7 +149,7 @@ func TestAFailedClearActivityDropKeepsItAndIsLogged(t *testing.T) {
 	if len(h.footer.installed) != 0 {
 		t.Fatalf("the footer was handed %q by a failed drop, want nothing", h.footer.installed)
 	}
-	if rec := h.recorded(t, "error", opResetActivity); rec.Context["workspace"] != string(testWS) || rec.Context["cause"] == nil {
+	if rec := h.recorded(t, "error", opResetActivity); rec.Context[dlog.KeyWorkspaceID] != string(testWS) || rec.Context["cause"] == nil {
 		t.Fatalf("the record = %+v, want the workspace and the cause", rec.Context)
 	}
 }
@@ -206,7 +207,7 @@ func TestARestoreWhoseActivityReadFailsIsReturnedAndLogged(t *testing.T) {
 	if len(h.footer.installed) != 0 {
 		t.Fatalf("the footer was handed %q, want nothing", h.footer.installed)
 	}
-	if rec := h.recorded(t, "error", opRestoreActivity); rec.Context["workspace"] != string(testWS) || rec.Context["cause"] == nil {
+	if rec := h.recorded(t, "error", opRestoreActivity); rec.Context[dlog.KeyWorkspaceID] != string(testWS) || rec.Context["cause"] == nil {
 		t.Fatalf("the record = %+v, want the workspace and the cause", rec.Context)
 	}
 }

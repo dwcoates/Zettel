@@ -204,7 +204,7 @@ func finishRunEnd(f wsm.RemediationFinish) string {
 // lead. Any other workspace's turn is no lead's. A read that fails leaves
 // the turn unmetered, recorded at the level its cause earns (recordFailed).
 func (o *orchestrator) LeadTurnSpent(ctx context.Context, ws wsm.WorkspaceID, spend footer.TurnSpent) {
-	fields := dlog.Context{"workspace": string(ws), "turn": string(spend.Turn)}
+	fields := dlog.Context{dlog.KeyWorkspaceID: string(ws), "turn": string(spend.Turn)}
 	repo, isLead, err := o.queueOfLead(ctx, wsm.SpaceMergeQueue, ws)
 	if err != nil {
 		recordFailed(o.deps.Log.Global(), opDeployCheck,

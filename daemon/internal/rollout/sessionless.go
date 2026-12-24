@@ -144,12 +144,12 @@ func (c *controller) recordStale(ctx context.Context, ws wsm.Workspace, fields d
 // visibility and standing in the roster.
 func takeoverFacts(ws wsm.Workspace, facts bringup.WasUp, rule takeoverRule) dlog.Context {
 	ctx := dlog.Merge(facts.Context(), dlog.Context{
-		"workspace":  string(ws.ID),
-		"rule":       string(rule),
-		"visibility": ws.Visibility.String(),
-		"backlogged": ws.Backlogged,
-		"current":    ws.Current,
-		"leads":      string(ws.Leads),
+		dlog.KeyWorkspaceID: string(ws.ID),
+		"rule":              string(rule),
+		"visibility":        ws.Visibility.String(),
+		"backlogged":        ws.Backlogged,
+		"current":           ws.Current,
+		"leads":             string(ws.Leads),
 	})
 	if ws.Priority != nil {
 		ctx["priority"] = int(*ws.Priority)

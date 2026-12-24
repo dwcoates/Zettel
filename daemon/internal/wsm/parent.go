@@ -205,7 +205,7 @@ type ParentChange struct {
 // unknown workspace is ErrNotFound.
 func (s *store) SetParent(ctx context.Context, id WorkspaceID, retarget Retarget) (ParentChange, error) {
 	const op = "daemon.wsm.set_parent"
-	fields := dlog.Context{"workspace": string(id), "retarget": retarget.String()}
+	fields := dlog.Context{dlog.KeyWorkspaceID: string(id), "retarget": retarget.String()}
 	var change ParentChange
 	err := s.write(ctx, op, fields, func(ctx context.Context, tx *sql.Tx) error {
 		var err error
@@ -224,7 +224,7 @@ func (s *store) SetParent(ctx context.Context, id WorkspaceID, retarget Retarget
 // nothing was written.
 func (s *store) RestoreParent(ctx context.Context, change ParentChange) (stale bool, err error) {
 	const op = "daemon.wsm.restore_parent"
-	fields := dlog.Context{"workspace": string(change.Workspace),
+	fields := dlog.Context{dlog.KeyWorkspaceID: string(change.Workspace),
 		"from_parent": ids.Optional(change.After.Parent), "to_parent": ids.Optional(change.Before.Parent)}
 	err = s.write(ctx, op, fields, func(ctx context.Context, tx *sql.Tx) error {
 		current, err := readTarget(ctx, tx, change.Workspace)

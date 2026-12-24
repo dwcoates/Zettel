@@ -78,7 +78,7 @@ func (s *store) OwedStartWork(ctx context.Context, id WorkspaceID) (OwedStartWor
 		out   OwedStartWork
 		found bool
 	)
-	err := s.read(ctx, "daemon.wsm.owed_start_work", dlog.Context{"workspace": string(id)}, func(ctx context.Context) error {
+	err := s.read(ctx, "daemon.wsm.owed_start_work", dlog.Context{dlog.KeyWorkspaceID: string(id)}, func(ctx context.Context) error {
 		var summaryOf sql.NullString
 		err := s.q(ctx).QueryRowContext(ctx,
 			`SELECT compact, summary_of FROM owed_start_work WHERE workspace_id = ?`, id).Scan(&out.Compact, &summaryOf)
@@ -103,7 +103,7 @@ func (s *store) OwedStartWork(ctx context.Context, id WorkspaceID) (OwedStartWor
 // carried it settles it.
 func (s *store) SettleOwedStartWork(ctx context.Context, id WorkspaceID, summary string) error {
 	const op = "daemon.wsm.settle_owed_start_work"
-	return s.write(ctx, op, dlog.Context{"workspace": string(id), "summary": summary != ""}, func(ctx context.Context, tx *sql.Tx) error {
+	return s.write(ctx, op, dlog.Context{dlog.KeyWorkspaceID: string(id), "summary": summary != ""}, func(ctx context.Context, tx *sql.Tx) error {
 		res, err := tx.ExecContext(ctx, `DELETE FROM owed_start_work WHERE workspace_id = ?`, id)
 		if err != nil {
 			return err
@@ -132,7 +132,7 @@ func (s *store) TakeOwedContextSummary(ctx context.Context, id WorkspaceID) (str
 		summary string
 		found   bool
 	)
-	err := s.write(ctx, op, dlog.Context{"workspace": string(id)}, func(ctx context.Context, tx *sql.Tx) error {
+	err := s.write(ctx, op, dlog.Context{dlog.KeyWorkspaceID: string(id)}, func(ctx context.Context, tx *sql.Tx) error {
 		err := tx.QueryRowContext(ctx, `DELETE FROM owed_context_summaries WHERE workspace_id = ? RETURNING summary`, id).Scan(&summary)
 		if errors.Is(err, sql.ErrNoRows) {
 			return nil
@@ -151,7 +151,7 @@ func (s *store) TakeOwedContextSummary(ctx context.Context, id WorkspaceID) (str
 // summary that already stands again is left as it is: it is the newer one.
 func (s *store) RestoreOwedContextSummary(ctx context.Context, id WorkspaceID, summary string) error {
 	const op = "daemon.wsm.restore_owed_context_summary"
-	fields := dlog.Context{"workspace": string(id)}
+	fields := dlog.Context{dlog.KeyWorkspaceID: string(id)}
 	if summary == "" {
 		err := fmt.Errorf("wsm: a restored context summary is never empty (workspace %s)", id)
 		s.log.Error(op, "refused to restore an empty context summary", withError(fields, err))

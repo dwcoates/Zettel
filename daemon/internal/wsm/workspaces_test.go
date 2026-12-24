@@ -2240,7 +2240,7 @@ func TestRegisterWorkspaceWithACreationJobClaimsALandedDir(t *testing.T) {
 	}
 	record, ok := dlog.FindRecord(log.Records(), dlog.RecordQuery{Level: dlog.LevelInfo, Operation: "daemon.wsm.register_workspace",
 		Message: "a create claimed a landed workspace's directory; the landed row moved off it"})
-	if !ok || record.Context["landed_workspace"] != string(landed.ID) || record.Context["workspace"] != string(job) {
+	if !ok || record.Context["landed_workspace"] != string(landed.ID) || record.Context[dlog.KeyWorkspaceID] != string(job) {
 		t.Fatalf("records = %+v, want one INFO record naming %s and %s", log.Records(), landed.ID, job)
 	}
 }
@@ -2512,7 +2512,7 @@ func TestSelectRefusesAnUnknownWorkspace(t *testing.T) {
 		t.Fatalf("Select err = %v, want ErrNotFound", err)
 	}
 	rec, ok := dlog.FindRecord(log.Records(), dlog.RecordQuery{Operation: "daemon.wsm.select", Message: "the write named no such record"})
-	if !ok || rec.Context["workspace"] != "nobody" || rec.Context["write"] != "recording" {
+	if !ok || rec.Context[dlog.KeyWorkspaceID] != "nobody" || rec.Context["write"] != "recording" {
 		t.Fatalf("the refusal's record = %+v (found %v), want it naming the workspace and the write", rec, ok)
 	}
 }
@@ -2774,7 +2774,7 @@ func unparentRecord(log *dlog.TestLogger, op string, ws, former WorkspaceID) (dl
 	return dlog.FindRecord(log.Records(), dlog.RecordQuery{
 		Level: "info", Operation: op, Message: "unparented a workspace moved into the backlog; it is top-level from now on",
 		Match: func(r dlog.Record) bool {
-			return r.Context["workspace"] == string(ws) && r.Context["former_parent"] == string(former)
+			return r.Context[dlog.KeyWorkspaceID] == string(ws) && r.Context["former_parent"] == string(former)
 		},
 	})
 }
@@ -2936,7 +2936,7 @@ func TestABackloggingThatFailsWritesAndRecordsNoUnparenting(t *testing.T) {
 		t.Fatal("an aborted backlogging was recorded as an unparenting")
 	}
 	if _, ok := dlog.FindRecord(log.Records(), dlog.RecordQuery{Level: "error", Operation: "daemon.wsm.set_backlogged",
-		Match: func(r dlog.Record) bool { return r.Context["workspace"] == string(child.ID) }}); !ok {
+		Match: func(r dlog.Record) bool { return r.Context[dlog.KeyWorkspaceID] == string(child.ID) }}); !ok {
 		t.Fatalf("records = %v, want the failed write recorded at error with its workspace", log.Records())
 	}
 }

@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/wsm"
 )
@@ -137,7 +138,7 @@ func TestAMergeThatClosesAWorkspaceServedElsewhereIsPassedOverAndKeepsItsPlace(t
 		t.Fatalf("the passed-over merge stands at %v (in line %v), want it waiting at its place", state, inLine)
 	}
 	if !loggedLike(c.h, logLike{level: "info", op: "daemon.merge.admit", text: "does not serve the workspace its landing closes yet",
-		context: map[string]string{"workspace": string(theWorkspace), "waits_for": string(closedByLanding), "serving_daemon": olderDaemon}}) {
+		context: map[string]string{dlog.KeyWorkspaceID: string(theWorkspace), "waits_for": string(closedByLanding), "serving_daemon": olderDaemon}}) {
 		t.Fatalf("no record of what the merge waits for: %+v", c.h.logs.Records())
 	}
 }
@@ -265,7 +266,7 @@ func TestTheChainStartsNoMergeThatTouchesAWorkspaceServedElsewhere(t *testing.T)
 				t.Fatalf("ws-b = %+v, %v; want it still waiting", entry, err)
 			}
 			if !loggedLike(h, logLike{level: "info", op: "daemon.merge.admit", text: "a merge in line is passed over",
-				context: map[string]string{"workspace": "ws-b", "waits_for": string(tt.away), "serving_daemon": olderDaemon}}) {
+				context: map[string]string{dlog.KeyWorkspaceID: "ws-b", "waits_for": string(tt.away), "serving_daemon": olderDaemon}}) {
 				t.Fatalf("no record of what ws-b waits for: %+v", h.logs.Records())
 			}
 		})
@@ -355,7 +356,7 @@ func TestTheChainStopsQuietlyAtAMergeWaitingAheadOfItsHead(t *testing.T) {
 				t.Fatalf("a merge passed over was recorded as a defect of the chain: %+v", h.logs.Records())
 			}
 			if !loggedLike(h, logLike{level: "info", op: "daemon.merge.admit", text: "a merge in line is passed over",
-				context: map[string]string{"workspace": "ws-away", "waits_for": string(closedByLanding), "serving_daemon": olderDaemon}}) {
+				context: map[string]string{dlog.KeyWorkspaceID: "ws-away", "waits_for": string(closedByLanding), "serving_daemon": olderDaemon}}) {
 				t.Fatalf("no record of what ws-away waits for: %+v", h.logs.Records())
 			}
 		})
@@ -401,7 +402,7 @@ func TestALandingLeavesOpenTheWorkspaceItClosesWhenThatOneMovedMeanwhile(t *test
 				t.Fatal("the landing did not stand: its own workspace was not closed as merged")
 			}
 			if !loggedLike(h, logLike{level: "info", op: "daemon.merge.teardown", text: keptOpenMessage,
-				context: map[string]string{"workspace": string(theWorkspace), "close_after": string(otherWorkspace), "serving_daemon": tt.daemon}}) {
+				context: map[string]string{dlog.KeyWorkspaceID: string(theWorkspace), "close_after": string(otherWorkspace), "serving_daemon": tt.daemon}}) {
 				t.Fatalf("no record of the workspace kept open: %+v", h.logs.Records())
 			}
 		})
@@ -428,7 +429,7 @@ func TestATransferIsRefusedWhileALandingClosesItsWorkspace(t *testing.T) {
 		t.Fatalf("SuspendForTransfer = %v, want it refused, naming the workspace", err)
 	}
 	if !loggedLike(h, logLike{level: "error", op: "daemon.merge.transfer", text: "a landing that closes the workspace did not finish before the transfer's bound",
-		context: map[string]string{"workspace": string(otherWorkspace), "closed_by": string(theWorkspace)}}) {
+		context: map[string]string{dlog.KeyWorkspaceID: string(otherWorkspace), "closed_by": string(theWorkspace)}}) {
 		t.Fatalf("no ERROR record of the refusal: %+v", h.logs.Records())
 	}
 }

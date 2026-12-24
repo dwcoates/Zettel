@@ -138,7 +138,7 @@ type DeployingMerge struct {
 // none stood.
 func (s *store) RecordDeployingMerge(ctx context.Context, m DeployingMerge) (*DeployingMerge, error) {
 	const op = "daemon.wsm.record_deploying_merge"
-	fields := dlog.Context{"repo": string(m.Repo), "workspace": string(m.Workspace), "lease": string(m.Lease)}
+	fields := dlog.Context{"repo": string(m.Repo), dlog.KeyWorkspaceID: string(m.Workspace), "lease": string(m.Lease)}
 	m, err := s.deployingMergeToRecord(op, m, fields)
 	if err != nil {
 		return nil, err
@@ -166,7 +166,7 @@ func (s *store) RecordDeployingMerge(ctx context.Context, m DeployingMerge) (*De
 // hold whose two merges were one).
 func (s *store) LeaveQueueDeploying(ctx context.Context, m DeployingMerge, cause string) (*DeployingMerge, error) {
 	const op = "daemon.wsm.leave_queue_deploying"
-	fields := dlog.Context{"repo": string(m.Repo), "workspace": string(m.Workspace), "lease": string(m.Lease), "cause": cause}
+	fields := dlog.Context{"repo": string(m.Repo), dlog.KeyWorkspaceID: string(m.Workspace), "lease": string(m.Lease), "cause": cause}
 	m, err := s.deployingMergeToRecord(op, m, fields)
 	if err != nil {
 		return nil, err

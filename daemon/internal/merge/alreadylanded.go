@@ -25,7 +25,7 @@ var conflictRepairOrigin = AsideForConflicts.origin().String()
 func (o *orchestrator) AlreadyLanded(ctx context.Context, ws ids.WorkspaceID, reason string) error {
 	const op = "daemon.merge.already_landed"
 	log := o.log(ctx, ws)
-	fields := dlog.Context{"workspace": string(ws), "reason": reason}
+	fields := dlog.Context{dlog.KeyWorkspaceID: string(ws), "reason": reason}
 	running, open, err := o.runsTurnOf(ctx, ws, []string{conflictRepairOrigin})
 	if err != nil {
 		log.Error(op, "could not read whether the workspace runs a conflict resolution; the declaration that its branch already landed is not recorded", withField(fields, "error", err.Error()))

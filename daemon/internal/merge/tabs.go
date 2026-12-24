@@ -389,7 +389,7 @@ func (o *orchestrator) restateLiveHead(ws ids.WorkspaceID, cause headCause, mark
 // drawHead decides and upserts one head publication. The caller holds the
 // head book's lock.
 func (o *orchestrator) drawHead(ws ids.WorkspaceID, head headArgs, cause headCause) {
-	fields := dlog.Context{"workspace": string(ws), "ledger": string(head.lease), "cause": string(cause), "resolved": !headIsLive(head.result)}
+	fields := dlog.Context{dlog.KeyWorkspaceID: string(ws), "ledger": string(head.lease), "cause": string(cause), "resolved": !headIsLive(head.result)}
 	if headIsLive(head.result) && o.heads.resolved[head.lease] {
 		o.log(context.Background(), ws).Debug("daemon.merge.head", "a live head publication came after its ledger resolved; the resolved head stands and the live one is not drawn", fields)
 		return

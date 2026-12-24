@@ -32,7 +32,7 @@ var repairOrigins = func() []string {
 func (o *orchestrator) GiveUp(ctx context.Context, ws ids.WorkspaceID, reason string) error {
 	const op = "daemon.merge.give_up"
 	log := o.log(ctx, ws)
-	fields := dlog.Context{"workspace": string(ws), "reason": reason}
+	fields := dlog.Context{dlog.KeyWorkspaceID: string(ws), "reason": reason}
 	running, open, err := o.runsTurnOf(ctx, ws, repairOrigins)
 	if err != nil {
 		log.Error(op, "could not read whether the workspace runs a repair turn; its merge is not given up", withField(fields, "error", err.Error()))

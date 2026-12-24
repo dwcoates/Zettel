@@ -165,7 +165,7 @@ func validateArrivalWait(w ArrivalWait) error {
 // recorded again keeps the place it first arrived in.
 func (s *store) PutArrivalWait(ctx context.Context, w ArrivalWait) error {
 	const op = "daemon.wsm.put_arrival_wait"
-	fields := dlog.Context{"workspace": string(w.Workspace), "turn": string(w.Turn), "origin": w.Origin, "reason": w.Reason.String(), "why": w.Why}
+	fields := dlog.Context{dlog.KeyWorkspaceID: string(w.Workspace), "turn": string(w.Turn), "origin": w.Origin, "reason": w.Reason.String(), "why": w.Why}
 	if err := validateArrivalWait(w); err != nil {
 		s.log.Error(op, "refused an arrival wait the row must never carry", withError(fields, err))
 		return err
@@ -203,7 +203,7 @@ func (s *store) DeleteArrivalWait(ctx context.Context, turn TurnID) (bool, error
 
 // ArrivalWaits answers one workspace's waits, in the order they arrived.
 func (s *store) ArrivalWaits(ctx context.Context, id WorkspaceID) ([]ArrivalWait, error) {
-	return s.loadArrivalWaits(ctx, "daemon.wsm.arrival_waits", dlog.Context{"workspace": string(id)},
+	return s.loadArrivalWaits(ctx, "daemon.wsm.arrival_waits", dlog.Context{dlog.KeyWorkspaceID: string(id)},
 		`WHERE workspace_id = ?`, id)
 }
 
@@ -305,7 +305,7 @@ func moveArrivalHolds(ctx context.Context, tx *sql.Tx, log dlog.Logger) error {
 			return err
 		}
 		log.Info("daemon.wsm.open", "moved a standing hold of a prompt delivered on arrival to a wait on its session", dlog.Context{
-			"turn": m.turn, "workspace": m.workspace, "origin": m.origin,
+			"turn": m.turn, dlog.KeyWorkspaceID: m.workspace, "origin": m.origin,
 		})
 	}
 	log.Info("daemon.wsm.open", "moved every standing hold of a prompt delivered on arrival to a wait on its session", dlog.Context{"moved": len(move)})

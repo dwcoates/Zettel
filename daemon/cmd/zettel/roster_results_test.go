@@ -61,7 +61,7 @@ func TestRosterResultsRecordsAFailedWriteAtError(t *testing.T) {
 	// Assert.
 	for _, r := range log.Records() {
 		if r.Level == dlog.LevelError && r.Operation == "daemon.cmd.roster_results" {
-			if r.Context["workspace"] != "ws-1" || r.Context["cause"] != "disk full" || r.Context["end"] != "interrupted" {
+			if r.Context[dlog.KeyWorkspaceID] != "ws-1" || r.Context["cause"] != "disk full" || r.Context["end"] != "interrupted" {
 				t.Fatalf("record context = %v, want the workspace, the cause and the result", r.Context)
 			}
 			return

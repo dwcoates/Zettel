@@ -458,7 +458,7 @@ func testASessionlessWorkspaceHandedOverDrawsItsFeedWithNoPrompt(t *testing.T) {
 	// 5ms before "adopted the workspace", refused not_yet_adopted).
 	w.Daemon.AwaitRunLogRecordFromAnyProcess("the successor adopting the workspace", func(r harness.LogRecord) bool {
 		return r.PID != w.Daemon.PID() && r.Operation == "daemon.rollout.adopt" && r.Message == "adopted the workspace" &&
-			r.Context["workspace"] == ws.GetId()
+			r.WorkspaceID == ws.GetId()
 	})
 
 	// Assert: with no prompt sent anywhere, the successor's feed draws the

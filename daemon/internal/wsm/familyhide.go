@@ -38,7 +38,7 @@ func (s *store) HideFamily(ctx context.Context, root WorkspaceID, at time.Time) 
 	const op = "daemon.wsm.hide_family"
 	var backlogged []WorkspaceID
 	var unparented []*unparenting
-	err := s.write(ctx, op, dlog.Context{"workspace": string(root), "backlogged_at": at}, func(ctx context.Context, tx *sql.Tx) error {
+	err := s.write(ctx, op, dlog.Context{dlog.KeyWorkspaceID: string(root), "backlogged_at": at}, func(ctx context.Context, tx *sql.Tx) error {
 		backlogged, unparented = nil, nil
 		members, err := familyOf(ctx, tx, root)
 		if err != nil {
@@ -79,7 +79,7 @@ func (s *store) HideFamily(ctx context.Context, root WorkspaceID, at time.Time) 
 // written, as SetBacklogged refuses it.
 func (s *store) ShowFamily(ctx context.Context, root WorkspaceID) ([]WorkspaceID, error) {
 	var shown []WorkspaceID
-	err := s.write(ctx, "daemon.wsm.show_family", dlog.Context{"workspace": string(root)}, func(ctx context.Context, tx *sql.Tx) error {
+	err := s.write(ctx, "daemon.wsm.show_family", dlog.Context{dlog.KeyWorkspaceID: string(root)}, func(ctx context.Context, tx *sql.Tx) error {
 		var was bool
 		if err := scanWorkspaceRow(ctx, tx, root, "backlogged", &was); err != nil {
 			return err

@@ -105,7 +105,7 @@ func (s *Service) Retarget(ctx context.Context, ws ids.WorkspaceID, retarget wsm
 		return err
 	}
 	log := s.deps.Log.Global().With(dlog.Context{
-		"workspace": string(ws), "retarget": retarget.String(), "parent": ids.Optional(change.After.Parent), "target_dir": change.After.Dir,
+		dlog.KeyWorkspaceID: string(ws), "retarget": retarget.String(), "parent": ids.Optional(change.After.Parent), "target_dir": change.After.Dir,
 	})
 	turn, err := s.notify(ctx, change)
 	if err != nil {

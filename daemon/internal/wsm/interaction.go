@@ -44,7 +44,7 @@ ALTER TABLE workspaces DROP COLUMN result_read;
 // rows.
 func (s *store) SetViewedStatus(ctx context.Context, id WorkspaceID, arm string) error {
 	const op = "daemon.wsm.set_viewed_status"
-	fields := dlog.Context{"workspace": string(id), "viewed_status": arm}
+	fields := dlog.Context{dlog.KeyWorkspaceID: string(id), "viewed_status": arm}
 	var value any
 	if arm != "" {
 		value = arm
@@ -60,6 +60,6 @@ func (s *store) SetViewedStatus(ctx context.Context, id WorkspaceID, arm string)
 // workspace is refused rather than silently affecting no rows.
 func (s *store) SetInteractedAt(ctx context.Context, id WorkspaceID, at time.Time) error {
 	const op = "daemon.wsm.set_interacted_at"
-	fields := dlog.Context{"workspace": string(id), "last_interacted_at": at}
+	fields := dlog.Context{dlog.KeyWorkspaceID: string(id), "last_interacted_at": at}
 	return s.writeAdvancedInstant(ctx, op, fields, "last_interacted_at", id, at)
 }

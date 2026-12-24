@@ -1674,7 +1674,7 @@ func (d *Deployer) shims(ctx context.Context, fresh builds, force bool) (Outcome
 		if err != nil {
 			// ONE WORKSPACE THAT CANNOT BE JUDGED IS ITS OWN LOUD FAILURE; the
 			// rest are still judged.
-			d.log.Error(opDecide, "a workspace's shim could not be judged", dlog.WithCause(dlog.Context{"workspace": string(ws)}, err))
+			d.log.Error(opDecide, "a workspace's shim could not be judged", dlog.WithCause(dlog.Context{dlog.KeyWorkspaceID: string(ws)}, err))
 			continue
 		}
 		if !check.Stale || check.Skipped != "" {
@@ -1682,7 +1682,7 @@ func (d *Deployer) shims(ctx context.Context, fresh builds, force bool) (Outcome
 		}
 		out.Shims = append(out.Shims, ShimBounce{Workspace: ws, Decision: check.Bounce})
 		d.log.Info(opDecide, "a stale shim went to the bounce registry", dlog.Context{
-			"workspace": string(ws), "running": check.Reported, "fresh": check.Installed,
+			dlog.KeyWorkspaceID: string(ws), "running": check.Reported, "fresh": check.Installed,
 			"now": check.Bounce.Now, "forced": check.Bounce.Forced,
 			"turn_in_flight": check.Bounce.TurnInFlight, "detached_work": check.Bounce.DetachedWork,
 		})
@@ -1718,7 +1718,7 @@ func (d *Deployer) webapp(fresh builds) Outcome {
 	}
 	d.deps.Reconnects.Expect(restarttiming.ReconnectWebappReload, d.deps.Clock.Now(), restarttiming.ReconnectWeb, reloading...)
 	for _, s := range stale {
-		fields := dlog.Context{"workspace": string(s.ws), "running": s.running, "fresh": fresh.webapp}
+		fields := dlog.Context{dlog.KeyWorkspaceID: string(s.ws), "running": s.running, "fresh": fresh.webapp}
 		d.deps.HotReload.WebviewReloading(context.Background(), s.ws)
 		if d.deps.Clients.PushReloadWebappBuild(s.ws, fresh.webapp) == 0 {
 			// ONLY EMACS RELOADS A WEBVIEW, through its workspace's host

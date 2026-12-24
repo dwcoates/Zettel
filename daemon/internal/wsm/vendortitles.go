@@ -37,7 +37,7 @@ var errEmptyVendorTitle = errors.New("a vendor title is never empty; no title is
 // a defect in the caller and is refused rather than stored.
 func (s *store) PutVendorTitle(ctx context.Context, id WorkspaceID, title string) error {
 	const op = "daemon.wsm.put_vendor_title"
-	fields := dlog.Context{"workspace": string(id), "title": title}
+	fields := dlog.Context{dlog.KeyWorkspaceID: string(id), "title": title}
 	if title == "" {
 		s.log.Error(op, "refused an empty vendor title", withError(fields, errEmptyVendorTitle))
 		return errEmptyVendorTitle
@@ -59,7 +59,7 @@ func (s *store) PutVendorTitle(ctx context.Context, id WorkspaceID, title string
 // stood. A workspace with none is not an error.
 func (s *store) DropVendorTitle(ctx context.Context, id WorkspaceID) (bool, error) {
 	var dropped bool
-	err := s.write(ctx, "daemon.wsm.drop_vendor_title", dlog.Context{"workspace": string(id)}, func(ctx context.Context, tx *sql.Tx) error {
+	err := s.write(ctx, "daemon.wsm.drop_vendor_title", dlog.Context{dlog.KeyWorkspaceID: string(id)}, func(ctx context.Context, tx *sql.Tx) error {
 		res, err := tx.ExecContext(ctx, `DELETE FROM workspace_vendor_titles WHERE workspace_id = ?`, id)
 		if err != nil {
 			return err

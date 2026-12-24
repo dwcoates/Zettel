@@ -42,7 +42,7 @@ func (c *controller) StandDownFolded(ws ids.WorkspaceID) {
 	c.folded[ws]++
 	wait := c.folded[ws]
 	c.mu.Unlock()
-	fields := dlog.Context{"workspace": string(ws), "wait": wait, "delay": c.deps.FoldDelay.String()}
+	fields := dlog.Context{dlog.KeyWorkspaceID: string(ws), "wait": wait, "delay": c.deps.FoldDelay.String()}
 	c.log.Debug(opFolded, "a folded workspace's stand-down waits out the fold's delay", fields)
 	c.deps.Detach(ws, func(ctx context.Context) {
 		select {

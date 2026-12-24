@@ -188,7 +188,7 @@ func validateAct(act *HeldAct) error {
 // resurrects, so a late writer cannot bring a delivered or dropped prompt back.
 func (s *store) PutHeldPrompt(ctx context.Context, h HeldPrompt) error {
 	const op = "daemon.wsm.put_held_prompt"
-	fields := dlog.Context{"workspace": string(h.Workspace), "turn": string(h.Turn), "origin": h.Origin, "delivery": h.Delivery.String()}
+	fields := dlog.Context{dlog.KeyWorkspaceID: string(h.Workspace), "turn": string(h.Turn), "origin": h.Origin, "delivery": h.Delivery.String()}
 	if h.Said == nil {
 		err := errors.New("wsm: a held prompt carries what the user said")
 		s.log.Error(op, "refused a held prompt with no submission", withError(fields, err))
@@ -430,7 +430,7 @@ func judgedTurnColumn(turn TurnID) any {
 // "uninterruptible" seventeen minutes after the compaction ended).
 func (s *store) RetireVerdictsJudgedAgainst(ctx context.Context, ws WorkspaceID, turn TurnID) (int64, error) {
 	const op = "daemon.wsm.retire_verdicts_judged_against"
-	fields := dlog.Context{"workspace": string(ws), "turn": string(turn)}
+	fields := dlog.Context{dlog.KeyWorkspaceID: string(ws), "turn": string(turn)}
 	var cleared int64
 	err := s.write(ctx, op, fields, func(ctx context.Context, tx *sql.Tx) error {
 		res, err := tx.ExecContext(ctx,
@@ -660,7 +660,7 @@ func (s *store) HeldPromptByTurn(ctx context.Context, turn TurnID) (HeldPrompt, 
 // HeldPrompts loads one workspace's STANDING holds, all-or-nothing. Retired
 // holds are not standing and are not returned.
 func (s *store) HeldPrompts(ctx context.Context, id WorkspaceID) ([]HeldPrompt, error) {
-	return s.loadHeldPrompts(ctx, "daemon.wsm.held_prompts", dlog.Context{"workspace": string(id)},
+	return s.loadHeldPrompts(ctx, "daemon.wsm.held_prompts", dlog.Context{dlog.KeyWorkspaceID: string(id)},
 		`SELECT `+heldPromptColumns+` FROM held_prompts WHERE workspace_id = ? AND tombstone_kind IS NULL ORDER BY queued_at, turn_id`, id)
 }
 

@@ -104,7 +104,7 @@ func (r *reporter) Daemon(ctx context.Context) (*zettelv1.DaemonHealthResponse, 
 // session ANSWERS; only an UNKNOWN WORKSPACE is an error, because there is
 // nothing to report health about.
 func (r *reporter) Session(ctx context.Context, ws ids.WorkspaceID) (*zettelv1.SessionHealthResponse, error) {
-	log := r.log.Global().With(dlog.Context{"workspace": string(ws)})
+	log := r.log.Global().With(dlog.Context{dlog.KeyWorkspaceID: string(ws)})
 
 	record, err := r.db.Workspace(ctx, ws)
 	if err != nil {
@@ -191,7 +191,7 @@ func (r *reporter) Session(ctx context.Context, ws ids.WorkspaceID) (*zettelv1.S
 func (r *reporter) OpenFault(ctx context.Context, f wsm.Fault) (ids.FaultID, error) {
 	log := r.log.Global()
 	if f.Workspace != nil {
-		log = log.With(dlog.Context{"workspace": string(*f.Workspace)})
+		log = log.With(dlog.Context{dlog.KeyWorkspaceID: string(*f.Workspace)})
 	}
 	if f.Kind == "" {
 		log.Error(opOpenFault, "refusing a fault with no kind", nil)

@@ -51,7 +51,7 @@ func (s *store) TakeOwedRename(ctx context.Context, id WorkspaceID) (string, boo
 		name  string
 		found bool
 	)
-	err := s.write(ctx, op, dlog.Context{"workspace": string(id)}, func(ctx context.Context, tx *sql.Tx) error {
+	err := s.write(ctx, op, dlog.Context{dlog.KeyWorkspaceID: string(id)}, func(ctx context.Context, tx *sql.Tx) error {
 		found = false
 		err := tx.QueryRowContext(ctx, `DELETE FROM owed_renames WHERE workspace_id = ? RETURNING name`, id).Scan(&name)
 		if errors.Is(err, sql.ErrNoRows) {
@@ -71,7 +71,7 @@ func (s *store) TakeOwedRename(ctx context.Context, id WorkspaceID) (string, boo
 // stands.
 func (s *store) RestoreOwedRename(ctx context.Context, id WorkspaceID, name string) error {
 	const op = "daemon.wsm.restore_owed_rename"
-	fields := dlog.Context{"workspace": string(id), "name": name}
+	fields := dlog.Context{dlog.KeyWorkspaceID: string(id), "name": name}
 	if name == "" {
 		err := fmt.Errorf("wsm: owed rename of %s: %w", id, errEmptyName)
 		s.log.Error(op, "refused to restore an empty owed name", withError(fields, err))

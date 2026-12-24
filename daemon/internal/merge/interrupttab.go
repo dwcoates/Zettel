@@ -35,7 +35,7 @@ var agenticTabs = map[string]bool{
 func (o *orchestrator) InterruptTab(ctx context.Context, requester ids.WorkspaceID, tab feedid.Ref) (bool, error) {
 	const op = "daemon.merge.interrupt_tab"
 	log := o.log(ctx, requester)
-	fields := dlog.Context{"workspace": string(requester), "tab_kind": tab.Row.Kind, "tab": tab.Row.ID, "round": tab.Row.Sub}
+	fields := dlog.Context{dlog.KeyWorkspaceID: string(requester), "tab_kind": tab.Row.Kind, "tab": tab.Row.ID, "round": tab.Row.Sub}
 	ws, live := o.liveAgenticTab(requester, tab)
 	if !live {
 		refusal := refuse(ArmNotMergeTab, requester, "the row is no live agentic tab of a merge drawn in this workspace's feed")

@@ -112,7 +112,7 @@ func (s *store) Tasks(ctx context.Context) ([]Task, error) {
 // is nil. The foreign key refuses an unknown task rather than storing a
 // dangling assignment.
 func (s *store) AssignWorkspaceTask(ctx context.Context, id WorkspaceID, task *TaskID) error {
-	fields := dlog.Context{"workspace": string(id)}
+	fields := dlog.Context{dlog.KeyWorkspaceID: string(id)}
 	var value any
 	if task != nil {
 		value = string(*task)

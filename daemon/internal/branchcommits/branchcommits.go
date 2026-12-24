@@ -155,22 +155,22 @@ func (r *Recounter) recount(ctx context.Context, ws ids.WorkspaceID) {
 	record, err := r.deps.DB.Workspace(ctx, ws)
 	if standdown.CutShort(ctx, err) {
 		r.deps.Log.Global().Info(opRecount, "the daemon's exit cut a recount short before the workspace was read; the next turn close recounts", dlog.Context{
-			"workspace": string(ws), "cause": err.Error()})
+			dlog.KeyWorkspaceID: string(ws), "cause": err.Error()})
 		return
 	}
 	if errors.Is(err, wsm.ErrNotFound) {
 		// The workspace was forgotten after its turn closed: nothing to count.
 		r.deps.Log.Global().Debug(opRecount, "a workspace owed a recount is no longer registered", dlog.Context{
-			"workspace": string(ws)})
+			dlog.KeyWorkspaceID: string(ws)})
 		return
 	}
 	if err != nil {
 		r.deps.Log.Global().Error(opRecount, "could not read the workspace owed a recount", dlog.Context{
-			"workspace": string(ws), "error": err.Error()})
+			dlog.KeyWorkspaceID: string(ws), "error": err.Error()})
 		return
 	}
 	log := r.deps.Log.WorkspaceOrCentral(record.Dir)
-	fields := dlog.Context{"workspace": string(ws), "branch": record.Branch, "parent_branch": record.ParentBranch}
+	fields := dlog.Context{dlog.KeyWorkspaceID: string(ws), "branch": record.Branch, "parent_branch": record.ParentBranch}
 	if record.MergedAt != nil {
 		log.Debug(opRecount, "the workspace has merged; it keeps the count its merge landed", fields)
 		return

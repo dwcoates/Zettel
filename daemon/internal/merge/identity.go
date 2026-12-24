@@ -47,7 +47,7 @@ func (r *run) checkIdentities(ctx context.Context, tip, commit, targetBranch str
 	if len(commits) == 0 {
 		err := fmt.Errorf("merge: the merge commit %s brings in no commit from %s", short(commit), short(tip))
 		r.o.log(ctx, r.ws).Error(op, "the merge commit's range is empty; it cannot be", dlog.Context{
-			"workspace": string(r.ws), "target": targetBranch, "tip": tip, "commit": commit})
+			dlog.KeyWorkspaceID: string(r.ws), "target": targetBranch, "tip": tip, "commit": commit})
 		return "", err
 	}
 	summary, offending := identityRefusal(global, commits)
@@ -55,7 +55,7 @@ func (r *run) checkIdentities(ctx context.Context, tip, commit, targetBranch str
 		return "", nil
 	}
 	r.o.log(ctx, r.ws).Error(op, "a commit the merge would land is not under the global git identity; the merge fails", dlog.Context{
-		"workspace": string(r.ws), "target": targetBranch, "branch": r.subject.branch, "tip": tip, "commit": commit,
+		dlog.KeyWorkspaceID: string(r.ws), "target": targetBranch, "branch": r.subject.branch, "tip": tip, "commit": commit,
 		"global_identity": global.String(), "offending": offending, "summary": summary})
 	return summary, nil
 }

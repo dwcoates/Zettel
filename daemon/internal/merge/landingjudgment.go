@@ -90,7 +90,7 @@ func (o *orchestrator) judgeLandings(ctx context.Context, repo wsm.RepoKey, m ws
 // LandingAwaitsJudgment implements Orchestrator.
 func (o *orchestrator) LandingAwaitsJudgment(ctx context.Context, ws ids.WorkspaceID) (bool, error) {
 	const what = "whether a landing awaits its deploy's verdict"
-	fields := dlog.Context{"workspace": string(ws)}
+	fields := dlog.Context{dlog.KeyWorkspaceID: string(ws)}
 	record, err := o.deps.DB.Workspace(ctx, ws)
 	if err != nil {
 		return false, fmt.Errorf("merge: reading %s's workspace to find %s: %w", ws, what, err)

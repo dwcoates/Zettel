@@ -1362,7 +1362,7 @@ func TestHidingTheCurrentWorkspaceLandsOnItsLeftNeighbour(t *testing.T) {
 	}
 	landed := false
 	for _, r := range f.log.logger.Records() {
-		if r.Operation == opSetBacklogged && r.Level == dlog.LevelInfo && r.Context["workspace"] == "w2" && r.Context["backlogged"] == "w3" && r.Context["place"] != nil {
+		if r.Operation == opSetBacklogged && r.Level == dlog.LevelInfo && r.Context[dlog.KeyWorkspaceID] == "w2" && r.Context["backlogged"] == "w3" && r.Context["place"] != nil {
 			landed = true
 		}
 	}
@@ -1413,7 +1413,7 @@ func TestHidingTheCurrentWorkspaceLandsOnTheOneSelectedBeforeIt(t *testing.T) {
 	}
 	landed := false
 	for _, r := range f.log.logger.Records() {
-		if r.Operation == opSetBacklogged && r.Level == dlog.LevelInfo && r.Context["workspace"] == "w4" && r.Context["backlogged"] == "w3" && r.Context["by"] == string(sidebar.LandedByRepository) {
+		if r.Operation == opSetBacklogged && r.Level == dlog.LevelInfo && r.Context[dlog.KeyWorkspaceID] == "w4" && r.Context["backlogged"] == "w3" && r.Context["by"] == string(sidebar.LandedByRepository) {
 			landed = true
 		}
 	}

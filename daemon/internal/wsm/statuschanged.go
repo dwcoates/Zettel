@@ -38,7 +38,7 @@ ALTER TABLE workspaces ADD COLUMN status_changed_at INTEGER;
 // so no status change is lost and none is refused.
 func (s *store) SetStatusChangedAt(ctx context.Context, id WorkspaceID, at time.Time) error {
 	const op = "daemon.wsm.set_status_changed_at"
-	fields := dlog.Context{"workspace": string(id), "status_changed_at": at}
+	fields := dlog.Context{dlog.KeyWorkspaceID: string(id), "status_changed_at": at}
 	s.mu.RLock()
 	if s.ReadOnly() {
 		s.holdStatusChangeLocked(id, at)
@@ -79,7 +79,7 @@ func (s *store) writeHeldStatusChangesLocked(ctx context.Context) {
 	s.heldStatusChanges = nil
 	s.heldMu.Unlock()
 	for id, at := range held {
-		fields := dlog.Context{"workspace": string(id), "status_changed_at": at, "held": true}
+		fields := dlog.Context{dlog.KeyWorkspaceID: string(id), "status_changed_at": at, "held": true}
 		if err := s.writeStatusChangedAt(ctx, op, fields, id, at); err == nil {
 			s.log.Debug(op, "wrote the status change instant held while this handle was read-only", fields)
 		}

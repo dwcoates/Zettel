@@ -185,12 +185,12 @@ func (o *orchestrator) judgeOffQueue(ctx context.Context) bool {
 			// ITS WORKSPACE ENDED SINCE THE RECORDS WERE READ, and the record
 			// went with it: nothing is left to judge, or to draw.
 			delete(standing, record.Workspace)
-			o.deps.Log.Global().Debug(op, "a merge off its queue ended with its workspace while it was judged", dlog.Context{"workspace": string(record.Workspace)})
+			o.deps.Log.Global().Debug(op, "a merge off its queue ended with its workspace while it was judged", dlog.Context{dlog.KeyWorkspaceID: string(record.Workspace)})
 			continue
 		}
 		if err != nil {
 			o.log(ctx, record.Workspace).Error(op, "could not judge whether a merge off its queue has work on master; its row is drawn as it was",
-				dlog.WithCause(dlog.Context{"workspace": string(record.Workspace)}, err))
+				dlog.WithCause(dlog.Context{dlog.KeyWorkspaceID: string(record.Workspace)}, err))
 			continue
 		}
 		o.offQueueLanded.mu.Lock()

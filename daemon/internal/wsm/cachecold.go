@@ -38,7 +38,7 @@ ALTER TABLE workspaces ADD COLUMN cache_cold_turn_at INTEGER;
 // mark is read back in the same transaction.
 func (s *store) MarkCacheCold(ctx context.Context, id WorkspaceID) (*time.Time, error) {
 	var marked *time.Time
-	err := s.write(ctx, "daemon.wsm.mark_cache_cold", dlog.Context{"workspace": string(id)}, func(ctx context.Context, tx *sql.Tx) error {
+	err := s.write(ctx, "daemon.wsm.mark_cache_cold", dlog.Context{dlog.KeyWorkspaceID: string(id)}, func(ctx context.Context, tx *sql.Tx) error {
 		res, err := tx.ExecContext(ctx, `UPDATE workspaces
 			SET cache_cold_turn_at = (SELECT MAX(turns.closed_at) FROM turns WHERE turns.workspace_id = workspaces.id)
 			WHERE id = ?`, id)

@@ -648,7 +648,7 @@ func TestAWorkspaceWhoseNameCannotBeReadIsDrawnByItsIdAndRecorded(t *testing.T) 
 		t.Fatalf("name %q, want the id", name)
 	}
 	r, ok := dlog.FindRecord(f.log.Records(), dlog.RecordQuery{Level: "error", Operation: opHotReload})
-	if !ok || r.Context["workspace"] != "ws-a" {
+	if !ok || r.Context[dlog.KeyWorkspaceID] != "ws-a" {
 		t.Fatalf("record %+v, want the unreadable name recorded with its workspace", r)
 	}
 }

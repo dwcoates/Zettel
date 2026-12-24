@@ -262,7 +262,7 @@ func (s *server) submitQuestion(
 func (s *server) questionStaysHere(ctx context.Context, subject resolved) (bool, error) {
 	record, err := s.wholeRow(ctx, subject)
 	if err != nil {
-		subject.Log.Error(opResponseQuestion, "could not read the workspace's row to route its question", dlog.WithCause(dlog.Context{"workspace": string(subject.Record.ID)}, err))
+		subject.Log.Error(opResponseQuestion, "could not read the workspace's row to route its question", dlog.WithCause(dlog.Context{dlog.KeyWorkspaceID: string(subject.Record.ID)}, err))
 		return false, fmt.Errorf("route a question of %s: %w", subject.Record.ID, err)
 	}
 	if record.LeadsMergeQueue() {
@@ -270,7 +270,7 @@ func (s *server) questionStaysHere(ctx context.Context, subject resolved) (bool,
 	}
 	standing, err := s.deps.DB.QueueBypass(ctx, subject.Record.ID)
 	if err != nil {
-		subject.Log.Error(opResponseQuestion, "could not read the workspace's queue bypass standing to route its question", dlog.WithCause(dlog.Context{"workspace": string(subject.Record.ID)}, err))
+		subject.Log.Error(opResponseQuestion, "could not read the workspace's queue bypass standing to route its question", dlog.WithCause(dlog.Context{dlog.KeyWorkspaceID: string(subject.Record.ID)}, err))
 		return false, fmt.Errorf("route a question of %s: read its queue bypass standing: %w", subject.Record.ID, err)
 	}
 	return standing.Holds, nil

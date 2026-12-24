@@ -230,7 +230,7 @@ func (s *store) OpenChildren(ctx context.Context, parent WorkspaceID) ([]FamilyR
 // following recorded parents upward (descendsFrom).
 func (s *store) DescendsFrom(ctx context.Context, ws, ancestor WorkspaceID) (bool, error) {
 	var out bool
-	err := s.read(ctx, "daemon.wsm.descends_from", dlog.Context{"workspace": string(ws), "ancestor": string(ancestor)}, func(ctx context.Context) error {
+	err := s.read(ctx, "daemon.wsm.descends_from", dlog.Context{dlog.KeyWorkspaceID: string(ws), "ancestor": string(ancestor)}, func(ctx context.Context) error {
 		var err error
 		out, err = descendsFrom(ctx, s.q(ctx), ws, ancestor)
 		return err
@@ -322,7 +322,7 @@ func refuseFamilyFinish(ctx context.Context, q familyQuerier, id WorkspaceID, po
 // BEFORE work it could not undo (a session ended, a worktree removed). The
 // finish checks again in its own transaction, which is the guarantee.
 func (s *store) RefuseFamilyFinish(ctx context.Context, id WorkspaceID, policy ChildrenPolicy) error {
-	return s.familyRead(ctx, "daemon.wsm.refuse_family_finish", dlog.Context{"workspace": string(id), "children": policy.String()}, func(ctx context.Context) error {
+	return s.familyRead(ctx, "daemon.wsm.refuse_family_finish", dlog.Context{dlog.KeyWorkspaceID: string(id), "children": policy.String()}, func(ctx context.Context) error {
 		return refuseFamilyFinish(ctx, s.q(ctx), id, policy)
 	})
 }
@@ -417,7 +417,7 @@ func refuseFinishedLandingTarget(ctx context.Context, q rowQuerier, id Workspace
 // (held prompts flushed into the session). The request's own transaction
 // checks again, which is the guarantee.
 func (s *store) RequireOpenLandingTarget(ctx context.Context, id WorkspaceID) error {
-	return s.familyRead(ctx, "daemon.wsm.require_open_landing_target", dlog.Context{"workspace": string(id)}, func(ctx context.Context) error {
+	return s.familyRead(ctx, "daemon.wsm.require_open_landing_target", dlog.Context{dlog.KeyWorkspaceID: string(id)}, func(ctx context.Context) error {
 		return refuseFinishedLandingTarget(ctx, s.q(ctx), id)
 	})
 }

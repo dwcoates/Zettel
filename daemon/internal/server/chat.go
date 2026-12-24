@@ -91,7 +91,7 @@ func (s *server) CreateThread(
 	if err != nil {
 		return answer(resp, s.answerRefusal(s.log, rpc, resp, err, nil))
 	}
-	log := s.deps.Log.WorkspaceOrCentral(record.Dir).With(dlog.Context{"workspace": string(record.ID)})
+	log := s.deps.Log.WorkspaceOrCentral(record.Dir).With(dlog.Context{dlog.KeyWorkspaceID: string(record.ID)})
 	// THE FIRST QUESTION GOES THE ONE SUBMISSION PATH, asked from the start of
 	// the thread, under a key minted for this thread's creation so the
 	// submission is claimed once.
@@ -374,7 +374,7 @@ func (s *server) ShowSidebarApp(
 			Arm: "nothing_to_show", Reason: fmt.Sprintf("the app has no workspace to show (threads: %v)", threads), Info: true,
 		})))
 	}
-	log := s.deps.Log.WorkspaceOrCentral(target.Dir).With(dlog.Context{"workspace": string(target.ID)})
+	log := s.deps.Log.WorkspaceOrCentral(target.Dir).With(dlog.Context{dlog.KeyWorkspaceID: string(target.ID)})
 	if err := s.deps.Verbs.Select(ctx, target.ID, workspace.Switch{History: workspace.RecordSelection}); err != nil {
 		return answer(resp, s.answerRefusal(log, rpc, resp, err, nil))
 	}

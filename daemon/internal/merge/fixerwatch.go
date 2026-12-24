@@ -79,7 +79,7 @@ func (o *orchestrator) watchFixer(ctx context.Context, q checkedQueue, m wsm.Dep
 // a merge queue lead whose check is dispatched, a pass settles that check
 // (watchFixer). Any other workspace's turn is no check's.
 func (o *orchestrator) FixerTurnEnded(ctx context.Context, ws wsm.WorkspaceID) {
-	fields := dlog.Context{"workspace": string(ws)}
+	fields := dlog.Context{dlog.KeyWorkspaceID: string(ws)}
 	repo, isLead, err := o.queueOfLead(ctx, wsm.SpaceMergeQueue, ws)
 	if err != nil {
 		o.deployCheckFailed(ctx, fields, logsite.Msg("could not read whether the workspace whose turn ended is a merge queue lead; its check is settled by the next pass"), err)

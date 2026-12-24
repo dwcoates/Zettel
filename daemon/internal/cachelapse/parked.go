@@ -90,7 +90,7 @@ func (k *Keeper) beatParked(ctx context.Context, log dlog.Logger, ws ids.Workspa
 // and beaten no more, and a failure is asked again after BeatRetry.
 func (k *Keeper) parkedAnswered(ctx context.Context, ws ids.WorkspaceID, answer *shimv1.SendKeepaliveSuccess, err error) {
 	delete(k.parkedFlying, ws)
-	log := k.deps.Log.Global().With(dlog.Context{"workspace": string(ws)})
+	log := k.deps.Log.Global().With(dlog.Context{dlog.KeyWorkspaceID: string(ws)})
 	now := k.deps.Clock.Now()
 	var failed *BeatSubmitFailed
 	switch {

@@ -46,7 +46,7 @@ func Panels(resolver topbar.Resolver, version VersionFunc, log dlog.Logger) prom
 			return mcpPanel(resolver, ws, log)
 		default:
 			log.Error("daemon.server.panels", "a recognized panel command has no producer",
-				dlog.Context{"workspace": string(ws), "command": command.String()})
+				dlog.Context{dlog.KeyWorkspaceID: string(ws), "command": command.String()})
 			return nil, fmt.Errorf("server: no producer assembles the panel for %s", command)
 		}
 	}
@@ -57,11 +57,11 @@ func contextPanel(resolver topbar.Resolver, ws ids.WorkspaceID, log dlog.Logger)
 	panel, ok := resolver.ContextPanel(ws)
 	if !ok {
 		log.Warn("daemon.server.panels", "no context panel stands for this workspace",
-			dlog.Context{"workspace": string(ws)})
+			dlog.Context{dlog.KeyWorkspaceID: string(ws)})
 		return nil, fmt.Errorf("server: workspace %q has no context panel to draw", ws)
 	}
 	log.Debug("daemon.server.panels", "answered the context panel",
-		dlog.Context{"workspace": string(ws)})
+		dlog.Context{dlog.KeyWorkspaceID: string(ws)})
 	return &zettelv1.SubmitPromptCommandPanel{
 		Panel: &zettelv1.SubmitPromptCommandPanel_Context{Context: panel},
 	}, nil
@@ -75,7 +75,7 @@ func contextPanel(resolver topbar.Resolver, ws ids.WorkspaceID, log dlog.Logger)
 func mcpPanel(resolver topbar.Resolver, ws ids.WorkspaceID, log dlog.Logger) (*zettelv1.SubmitPromptCommandPanel, error) {
 	panel := resolver.McpPanel(ws)
 	log.Debug("daemon.server.panels", "answered the mcp panel",
-		dlog.Context{"workspace": string(ws), "rows": len(panel.GetRows())})
+		dlog.Context{dlog.KeyWorkspaceID: string(ws), "rows": len(panel.GetRows())})
 	return &zettelv1.SubmitPromptCommandPanel{
 		Panel: &zettelv1.SubmitPromptCommandPanel_Mcp{Mcp: panel},
 	}, nil
@@ -96,13 +96,13 @@ func statusPanel(resolver topbar.Resolver, version VersionFunc, ws ids.Workspace
 	stamp, err := version()
 	if err != nil {
 		log.Error("daemon.server.panels", "the daemon's build stamp could not be read for the status panel",
-			dlog.Context{"workspace": string(ws), "cause": err.Error()})
+			dlog.Context{dlog.KeyWorkspaceID: string(ws), "cause": err.Error()})
 		return nil, fmt.Errorf("server: read the daemon's version for the status panel: %w", err)
 	}
 	facts, ok := resolver.StatusFacts(ws)
 	if !ok {
 		log.Warn("daemon.server.panels", "no session facts stand for this workspace",
-			dlog.Context{"workspace": string(ws)})
+			dlog.Context{dlog.KeyWorkspaceID: string(ws)})
 		return nil, fmt.Errorf("server: workspace %q has no session facts to draw a status panel from", ws)
 	}
 	view := &frontendv1.StatusPanelView{}
@@ -118,7 +118,7 @@ func statusPanel(resolver topbar.Resolver, version VersionFunc, ws ids.Workspace
 		view.Rows = append(view.Rows, &frontendv1.StatusPanelRow{Label: row.label, Value: row.value})
 	}
 	log.Debug("daemon.server.panels", "answered the status panel",
-		dlog.Context{"workspace": string(ws), "rows": len(view.Rows)})
+		dlog.Context{dlog.KeyWorkspaceID: string(ws), "rows": len(view.Rows)})
 	return &zettelv1.SubmitPromptCommandPanel{
 		Panel: &zettelv1.SubmitPromptCommandPanel_Status{Status: view},
 	}, nil

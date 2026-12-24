@@ -395,7 +395,7 @@ func TestAnEdgeThatCannotBeToldIsRecorded(t *testing.T) {
 			if !ok {
 				t.Fatalf("no error record %q: %+v", tt.message, f.logs.Records())
 			}
-			if record.Context["workspace"] != string(followed) || record.Context["event"] != "deployed" {
+			if record.Context[dlog.KeyWorkspaceID] != string(followed) || record.Context["event"] != "deployed" {
 				t.Errorf("record context = %+v, want the edge", record.Context)
 			}
 		})
@@ -884,7 +884,7 @@ func TestALandingsCompactionThatFailsIsRecordedAndSendsNothing(t *testing.T) {
 				t.Fatalf("submitted = %+v, want nothing", f.prompts.got)
 			}
 			rec, ok := dlog.FindRecord(f.logs.Records(), dlog.RecordQuery{Level: "error", Operation: op, Message: tt.message})
-			if !ok || rec.Context["workspace"] != string(followed) {
+			if !ok || rec.Context[dlog.KeyWorkspaceID] != string(followed) {
 				t.Fatalf("records = %+v, want %q naming the workspace", f.logs.Records(), tt.message)
 			}
 		})

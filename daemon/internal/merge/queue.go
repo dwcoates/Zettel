@@ -79,11 +79,11 @@ func (o *orchestrator) ResumeOwnPause(ctx context.Context, scope RepositoryScope
 	pause, err := o.deps.DB.MergeQueuePause(ctx, repo)
 	if err != nil {
 		o.deps.Log.Global().Error(op, "could not read whose pause stands on the queue, so it is left as it stands", dlog.Context{
-			"repo": string(repo), "workspace": string(ws), "error": err.Error()})
+			"repo": string(repo), dlog.KeyWorkspaceID: string(ws), "error": err.Error()})
 		return false, fmt.Errorf("merge: read the pause of %s: %w", repo, err)
 	}
 	if pause == nil || pause.By.Kind != wsm.MergeQueuePauserWorkspace || pause.By.Workspace != ws {
-		fields := dlog.Context{"repo": string(repo), "workspace": string(ws), "paused": pause != nil}
+		fields := dlog.Context{"repo": string(repo), dlog.KeyWorkspaceID: string(ws), "paused": pause != nil}
 		if pause != nil {
 			fields["by_kind"] = int(pause.By.Kind)
 			fields["by_name"] = pause.By.Name
@@ -94,13 +94,13 @@ func (o *orchestrator) ResumeOwnPause(ctx context.Context, scope RepositoryScope
 	}
 	if !pause.ToLand {
 		o.deps.Log.Global().Info(op, "the workspace's own pause was not made to land a change, so it stands until it is resumed", dlog.Context{
-			"repo": string(repo), "workspace": string(ws), "hard": pause.Hard})
+			"repo": string(repo), dlog.KeyWorkspaceID: string(ws), "hard": pause.Hard})
 		return false, nil
 	}
 	if err := o.setPaused(ctx, &scope, nil); err != nil {
 		return false, err
 	}
-	o.deps.Log.Global().Info(op, "resumed the queue the workspace had paused", dlog.Context{"repo": string(repo), "workspace": string(ws), "hard": pause.Hard})
+	o.deps.Log.Global().Info(op, "resumed the queue the workspace had paused", dlog.Context{"repo": string(repo), dlog.KeyWorkspaceID: string(ws), "hard": pause.Hard})
 	return true, nil
 }
 
@@ -322,7 +322,7 @@ func (o *orchestrator) backgroundRunsIn(repos []wsm.RepoKey) []ids.WorkspaceID {
 // ended, writing it down as the turn the hard stop interrupted FIRST, so the
 // resume reads its kill as the queue's.
 func (o *orchestrator) stopRecordedTurn(ctx context.Context, op string, ws ids.WorkspaceID) error {
-	fields := dlog.Context{"workspace": string(ws)}
+	fields := dlog.Context{dlog.KeyWorkspaceID: string(ws)}
 	lease, held, err := o.deps.DB.Lease(ctx, ws)
 	if err != nil {
 		o.deps.Log.Global().Error(op, "could not read the lease of a merge the hard stop reaches", withField(fields, "error", err.Error()))
@@ -369,7 +369,7 @@ func (o *orchestrator) stopRecordedTurn(ctx context.Context, op string, ws ids.W
 // interruptFor interrupts the turn running in WS's session for the hard stop;
 // WHAT names the turn in the records.
 func (o *orchestrator) interruptFor(ctx context.Context, op string, ws ids.WorkspaceID, what string) error {
-	fields := dlog.Context{"workspace": string(ws), "what": what}
+	fields := dlog.Context{dlog.KeyWorkspaceID: string(ws), "what": what}
 	running, err := o.deps.InterruptTurn(ctx, ws)
 	if err != nil {
 		o.log(ctx, ws).Error(op, "the hard stop could not interrupt the turn", withField(fields, "error", err.Error()))
@@ -856,7 +856,7 @@ type reordering struct {
 // queued is the queue's refusal, answered as it is.
 func (o *orchestrator) reorder(ctx context.Context, ws ids.WorkspaceID, r reordering) (bool, error) {
 	log := o.log(ctx, ws)
-	fields := dlog.Context{"workspace": string(ws)}
+	fields := dlog.Context{dlog.KeyWorkspaceID: string(ws)}
 	maps.Copy(fields, r.fields)
 	repo, err := o.queueOf(ctx, ws)
 	if err != nil {
@@ -935,7 +935,7 @@ func (o *orchestrator) dequeue(ctx context.Context, ws ids.WorkspaceID, cause Ab
 	if cause.requeues() && o.isRemediatingLocked(ws) && (!running || r.background) {
 		o.mu.Unlock()
 		o.log(ctx, ws).Debug(op, "the merge is out of line on its repair, whose turn returns it to the line; it is left there", dlog.Context{
-			"workspace": string(ws), "cause": string(cause)})
+			dlog.KeyWorkspaceID: string(ws), "cause": string(cause)})
 		return nil
 	}
 	switch {
@@ -962,7 +962,7 @@ func (o *orchestrator) dequeue(ctx context.Context, ws ids.WorkspaceID, cause Ab
 			o.mu.Unlock()
 			err := fmt.Errorf("merge: the merge of %s was taken by %s: %w", ws, why.by, errMergeHandedOn)
 			o.log(ctx, ws).Info(op, "refused to abandon a merge a suspension handed on; it is abandoned where it went", dlog.Context{
-				"workspace": string(ws), "cause": string(cause), "by": why.by, "error": err.Error()})
+				dlog.KeyWorkspaceID: string(ws), "cause": string(cause), "by": why.by, "error": err.Error()})
 			return err
 		}
 		if !takenAway {
@@ -974,7 +974,7 @@ func (o *orchestrator) dequeue(ctx context.Context, ws ids.WorkspaceID, cause Ab
 		}
 		o.mu.Unlock()
 		o.log(ctx, ws).Info(op, "a suspension took the merge first; the abandonment ends it at its take-back", dlog.Context{
-			"workspace": string(ws), "cause": string(cause), "by": why.by})
+			dlog.KeyWorkspaceID: string(ws), "cause": string(cause), "by": why.by})
 		return nil
 	}
 	// A MERGE A RESTART TOOK BACK BUT HAS NOT RESUMED is admitted, holds its
@@ -1007,7 +1007,7 @@ func (o *orchestrator) dropPendingResume(ctx context.Context, ws ids.WorkspaceID
 	if !known {
 		panic(fmt.Sprintf("merge: the merge of %s was taken back for its resume with no lease recorded", ws))
 	}
-	fields := dlog.Context{"workspace": string(ws), "repo": string(repo), "lease": string(lease), "cause": string(cause), "step": doc.Step}
+	fields := dlog.Context{dlog.KeyWorkspaceID: string(ws), "repo": string(repo), "lease": string(lease), "cause": string(cause), "step": doc.Step}
 	putBack := func() {
 		o.mu.Lock()
 		o.resumes[ws] = doc
@@ -1131,9 +1131,9 @@ func (o *orchestrator) dropQueued(ctx context.Context, ws ids.WorkspaceID, cause
 	// A RELEASE THE USER OR OPERATOR ASKED FOR IS NO WARNING: it is the queue
 	// doing what it was told. A drop under something else ending stays WARN.
 	if cause.releases() {
-		log.Info(op, "released a queued merge", dlog.Context{"workspace": string(ws), "repo": string(repo), "cause": string(cause)})
+		log.Info(op, "released a queued merge", dlog.Context{dlog.KeyWorkspaceID: string(ws), "repo": string(repo), "cause": string(cause)})
 	} else {
-		log.Warn(op, "dropped a queued merge", dlog.Context{"workspace": string(ws), "repo": string(repo), "cause": string(cause)})
+		log.Warn(op, "dropped a queued merge", dlog.Context{dlog.KeyWorkspaceID: string(ws), "repo": string(repo), "cause": string(cause)})
 	}
 	o.publishAbandonedWith(ctx, ws, ledger, entry, cause, o.queuedSentence(ws, cause, entry))
 	o.clearOffer(ws)
@@ -1159,7 +1159,7 @@ func (o *orchestrator) returnSession(ctx context.Context, ws ids.WorkspaceID, re
 		return
 	}
 	log := o.log(ctx, ws)
-	fields := dlog.Context{"workspace": string(ws), "repo": string(repo), "cause": string(cause)}
+	fields := dlog.Context{dlog.KeyWorkspaceID: string(ws), "repo": string(repo), "cause": string(cause)}
 	log.Info(op, "the merge left its line without landing; the session its wait parked is brought back up", fields)
 	start := func(ctx context.Context) {
 		if err := o.deps.StartSession(shimlife.WithStart(ctx, shimlife.StartMergeLeftLine), ws); err != nil {
@@ -1201,7 +1201,7 @@ func (o *orchestrator) takeOffQueue(ctx context.Context, repo wsm.RepoKey, ws id
 		return wsm.MergeQueueEntry{}, &entryGone{found: err}
 	}
 	if err != nil {
-		log.Error(op, "could not read a queued merge's queue entry", dlog.Context{"workspace": string(ws), "repo": string(repo), "error": err.Error()})
+		log.Error(op, "could not read a queued merge's queue entry", dlog.Context{dlog.KeyWorkspaceID: string(ws), "repo": string(repo), "error": err.Error()})
 		return wsm.MergeQueueEntry{}, err
 	}
 	// AN ADMITTED MERGE WITH NO RUN AND NO RESUME HERE is not a waiting one:
@@ -1211,12 +1211,12 @@ func (o *orchestrator) takeOffQueue(ctx context.Context, repo wsm.RepoKey, ws id
 	if entry.State == wsm.MergeAdmitted {
 		err := fmt.Errorf("merge: the merge of %s is admitted with no run in this daemon; it is taken off where it runs", ws)
 		log.Error(op, "refused to drop an admitted merge as a waiting one", dlog.Context{
-			"workspace": string(ws), "repo": string(repo), "cause": string(cause), "error": err.Error()})
+			dlog.KeyWorkspaceID: string(ws), "repo": string(repo), "cause": string(cause), "error": err.Error()})
 		return wsm.MergeQueueEntry{}, err
 	}
 	if ledger, ok := o.leaseOf(ws); ok {
 		if err := o.settleLeavingQueueTab(ctx, repo, ws, ledger, string(cause)); err != nil {
-			log.Error(op, "could not settle a dropped merge's queue tab", dlog.Context{"workspace": string(ws), "repo": string(repo), "cause": string(cause), "error": err.Error()})
+			log.Error(op, "could not settle a dropped merge's queue tab", dlog.Context{dlog.KeyWorkspaceID: string(ws), "repo": string(repo), "cause": string(cause), "error": err.Error()})
 		}
 	}
 	err = o.deps.DB.RemoveMergeQueueEntry(ctx, repo, ws, string(cause))
@@ -1227,7 +1227,7 @@ func (o *orchestrator) takeOffQueue(ctx context.Context, repo wsm.RepoKey, ws id
 		return wsm.MergeQueueEntry{}, err
 	}
 	if err != nil {
-		log.Error(op, "could not drop a queued merge", dlog.Context{"workspace": string(ws), "repo": string(repo), "cause": string(cause), "error": err.Error()})
+		log.Error(op, "could not drop a queued merge", dlog.Context{dlog.KeyWorkspaceID: string(ws), "repo": string(repo), "cause": string(cause), "error": err.Error()})
 		return wsm.MergeQueueEntry{}, err
 	}
 	return entry, nil
@@ -1256,7 +1256,7 @@ func (o *orchestrator) dropLock(ws ids.WorkspaceID) *sync.Mutex {
 func (o *orchestrator) leftFirst(ctx context.Context, ws ids.WorkspaceID, repo wsm.RepoKey, cause AbandonCause, gone *entryGone) error {
 	const op = "daemon.merge.drop_queued"
 	log := o.log(ctx, ws)
-	fields := dlog.Context{"workspace": string(ws), "repo": string(repo), "cause": string(cause), "found": gone.Error()}
+	fields := dlog.Context{dlog.KeyWorkspaceID: string(ws), "repo": string(repo), "cause": string(cause), "found": gone.Error()}
 	o.mu.Lock()
 	if o.repoOf[ws] == repo {
 		delete(o.repoOf, ws)
@@ -1389,7 +1389,7 @@ func (o *orchestrator) redrawQueue(ctx context.Context, repo wsm.RepoKey) error 
 			queuedMS, err := enqueuedMS(entry)
 			if err != nil {
 				o.deps.Log.Global().Log(dlog.LevelError, "daemon.merge.queue", noQueuedTime,
-					dlog.Context{"repo": string(repo), "workspace": string(entry.Workspace), "error": err.Error()})
+					dlog.Context{"repo": string(repo), dlog.KeyWorkspaceID: string(entry.Workspace), "error": err.Error()})
 				return err
 			}
 			o.publishHead(entry.Workspace, lease, o.bubbleLabel(ctx, entry), queuedMS, headWaiting.onPaused(view.paused), headQueue)
@@ -1397,7 +1397,7 @@ func (o *orchestrator) redrawQueue(ctx context.Context, repo wsm.RepoKey) error 
 			clock, stage, clocked, err := o.headClockMS(entry)
 			if err != nil {
 				o.deps.Log.Global().Log(dlog.LevelError, "daemon.merge.queue", noQueuedTime,
-					dlog.Context{"repo": string(repo), "workspace": string(entry.Workspace), "error": err.Error()})
+					dlog.Context{"repo": string(repo), dlog.KeyWorkspaceID: string(entry.Workspace), "error": err.Error()})
 				return err
 			}
 			if clocked {
@@ -1406,7 +1406,7 @@ func (o *orchestrator) redrawQueue(ctx context.Context, repo wsm.RepoKey) error 
 			state, shown, err := o.queueTabState(entry)
 			if err != nil {
 				o.deps.Log.Global().Error("daemon.merge.queue", "could not resolve when a queued merge's queue tab began; the queue is not drawn",
-					dlog.Context{"repo": string(repo), "workspace": string(entry.Workspace), "error": err.Error()})
+					dlog.Context{"repo": string(repo), dlog.KeyWorkspaceID: string(entry.Workspace), "error": err.Error()})
 				return err
 			}
 			if shown {
@@ -1414,7 +1414,7 @@ func (o *orchestrator) redrawQueue(ctx context.Context, repo wsm.RepoKey) error 
 				drawn = append(drawn, string(entry.Workspace))
 			} else {
 				o.log(ctx, entry.Workspace).Debug("daemon.merge.queue", "an admitted merge's run is not registered yet; its admission draws its queue tab",
-					dlog.Context{"repo": string(repo), "workspace": string(entry.Workspace)})
+					dlog.Context{"repo": string(repo), dlog.KeyWorkspaceID: string(entry.Workspace)})
 			}
 		} else {
 			// A MERGE IN LINE WITH NO BUBBLE IDENTITY IN THIS DAEMON has a
@@ -1528,7 +1528,7 @@ func (o *orchestrator) settleLeavingQueueTab(ctx context.Context, repo wsm.RepoK
 	idx := slices.IndexFunc(entries, func(e wsm.MergeQueueEntry) bool { return e.Workspace == ws })
 	if idx < 0 || ledger == "" {
 		o.log(ctx, ws).Debug(op, "a merge left a queue it never stood in line in; it has no queue tab to settle",
-			dlog.Context{"workspace": string(ws), "repo": string(repo), "why": why})
+			dlog.Context{dlog.KeyWorkspaceID: string(ws), "repo": string(repo), "why": why})
 		return nil
 	}
 	view, err := o.viewQueue(ctx, repo, entries)
@@ -1552,7 +1552,7 @@ func (o *orchestrator) settleLeavingQueueTab(ctx context.Context, repo wsm.RepoK
 	}
 	o.publishRoundTab(ws, ledger, TabQueue, 1, queueTab(view.snapshot(entries, ws), state))
 	o.log(ctx, ws).Info(op, "settled the leaving merge's queue tab on the queue as it stood when it left", dlog.Context{
-		"workspace": string(ws), "repo": string(repo), "ledger": string(ledger), "why": why, "in_line": len(entries)})
+		dlog.KeyWorkspaceID: string(ws), "repo": string(repo), "ledger": string(ledger), "why": why, "in_line": len(entries)})
 	return nil
 }
 
@@ -1615,7 +1615,7 @@ func (o *orchestrator) bubbleLabel(ctx context.Context, entry wsm.MergeQueueEntr
 		recordFailedUnder(ctx, o.log(ctx, entry.Workspace), "daemon.merge.queue",
 			logsite.Msg("could not read what a queued merge lands for its bubble's label"),
 			logsite.Msg("the read of a queued merge's bubble label ended with its context; the workspace's id stands in"),
-			dlog.Context{"workspace": string(entry.Workspace)}, err)
+			dlog.Context{dlog.KeyWorkspaceID: string(entry.Workspace)}, err)
 		return unreadLine(entry.Workspace)
 	}
 	return label
@@ -1782,7 +1782,7 @@ func (o *orchestrator) pumpOnce(ctx context.Context, repo wsm.RepoKey) (bool, er
 			return true, err
 		}
 		o.deps.Log.Global().Debug("daemon.merge.pump", "a merge ended on its own terminal; the queue continues",
-			dlog.Context{"repo": string(repo), "workspace": string(front), "error": err.Error()})
+			dlog.Context{"repo": string(repo), dlog.KeyWorkspaceID: string(front), "error": err.Error()})
 	}
 	return true, nil
 }
@@ -1931,7 +1931,7 @@ func (o *orchestrator) admitFront(ctx context.Context, repo wsm.RepoKey) (ids.Wo
 	for _, entry := range entries {
 		if entry.State == wsm.MergeAdmitted {
 			o.deps.Log.Global().Debug(op, "a merge admitted elsewhere holds this repository's slot; nothing is admitted behind it",
-				dlog.Context{"repo": string(repo), "workspace": string(entry.Workspace)})
+				dlog.Context{"repo": string(repo), dlog.KeyWorkspaceID: string(entry.Workspace)})
 			return "", nil, false, nil
 		}
 	}
@@ -1976,11 +1976,11 @@ func (o *orchestrator) admitFront(ctx context.Context, repo wsm.RepoKey) (ids.Wo
 	switch o.claimFront(repo, front.Workspace) {
 	case frontRebasing:
 		o.deps.Log.Global().Debug(op, "the queue front is rebasing in the background; it is admitted once that settles",
-			dlog.Context{"repo": string(repo), "workspace": string(front.Workspace)})
+			dlog.Context{"repo": string(repo), dlog.KeyWorkspaceID: string(front.Workspace)})
 		return "", nil, false, nil
 	case frontInChain:
 		o.deps.Log.Global().Debug(op, "the queue front is starting in its chain; it is promoted once admitted",
-			dlog.Context{"repo": string(repo), "workspace": string(front.Workspace)})
+			dlog.Context{"repo": string(repo), dlog.KeyWorkspaceID: string(front.Workspace)})
 		return "", nil, false, nil
 	}
 	admitted := false
@@ -2011,7 +2011,7 @@ func (o *orchestrator) admitFront(ctx context.Context, repo wsm.RepoKey) (ids.Wo
 		o.leaseWaits[front.Workspace] = repo
 		o.mu.Unlock()
 		o.deps.Log.Global().Info(op, "the queue front's workspace is held by another lease; it is admitted once that lease changes",
-			dlog.Context{"repo": string(repo), "workspace": string(front.Workspace), "holder": other.Holder.String(), "lease": string(other.Lease)})
+			dlog.Context{"repo": string(repo), dlog.KeyWorkspaceID: string(front.Workspace), "holder": other.Holder.String(), "lease": string(other.Lease)})
 		return "", nil, false, nil
 	}
 	if err != nil {
@@ -2021,7 +2021,7 @@ func (o *orchestrator) admitFront(ctx context.Context, repo wsm.RepoKey) (ids.Wo
 	if err := o.deps.DB.AdmitMerge(ctx, repo, front.Workspace); err != nil {
 		if releaseErr := o.deps.DB.ReleaseLease(ctx, lease.ID); releaseErr != nil {
 			o.deps.Log.Global().Error(op, "could not release the lease of a merge whose admission failed",
-				dlog.Context{"workspace": string(front.Workspace), "lease": string(lease.ID), "error": releaseErr.Error()})
+				dlog.Context{dlog.KeyWorkspaceID: string(front.Workspace), "lease": string(lease.ID), "error": releaseErr.Error()})
 		}
 		o.releaseRepoLockIfIdle(ctx, repo)
 		return "", nil, false, err
@@ -2039,7 +2039,7 @@ func (o *orchestrator) admitFront(ctx context.Context, repo wsm.RepoKey) (ids.Wo
 	if resumes {
 		o.deps.Queue.OnLeaseChanged(front.Workspace)
 		o.deps.Log.Global().Info(op, "a merge back in line from its repair heads the queue; it is admitted under its ledger and resumes from its record",
-			dlog.Context{"repo": string(repo), "workspace": string(front.Workspace), "lease": string(lease.ID)})
+			dlog.Context{"repo": string(repo), dlog.KeyWorkspaceID: string(front.Workspace), "lease": string(lease.ID)})
 	}
 	admitted = true
 	return front.Workspace, nil, true, nil
@@ -2106,7 +2106,7 @@ func (o *orchestrator) LeaseChanged(ws ids.WorkspaceID) {
 		return
 	}
 	o.deps.Log.Global().Info("daemon.merge.admit", "the lease the queue front waited for changed; the queue is offered it again",
-		dlog.Context{"repo": string(repo), "workspace": string(ws)})
+		dlog.Context{"repo": string(repo), dlog.KeyWorkspaceID: string(ws)})
 	o.kick(repo)
 }
 
@@ -2118,7 +2118,7 @@ func (o *orchestrator) Relabel(ctx context.Context, ws ids.WorkspaceID) error {
 	queues, err := o.deps.DB.AllMergeQueues(ctx)
 	if err != nil {
 		o.deps.Log.Global().Error(op, "could not read the merge queues to relabel a renamed workspace", dlog.Context{
-			"workspace": string(ws), "error": err.Error()})
+			dlog.KeyWorkspaceID: string(ws), "error": err.Error()})
 		return fmt.Errorf("merge: relabel %s: read the queues: %w", ws, err)
 	}
 	var errs []error
@@ -2128,12 +2128,12 @@ func (o *orchestrator) Relabel(ctx context.Context, ws ids.WorkspaceID) error {
 		}
 		if err := o.republishQueue(ctx, repo); err != nil {
 			o.deps.Log.Global().Error(op, "could not republish the merge queue a renamed workspace stands in", dlog.Context{
-				"workspace": string(ws), "repo": string(repo), "error": err.Error()})
+				dlog.KeyWorkspaceID: string(ws), "repo": string(repo), "error": err.Error()})
 			errs = append(errs, fmt.Errorf("merge: relabel %s in %s: %w", ws, repo, err))
 			continue
 		}
 		o.deps.Log.Global().Info(op, "republished the merge queue a renamed workspace stands in", dlog.Context{
-			"workspace": string(ws), "repo": string(repo)})
+			dlog.KeyWorkspaceID: string(ws), "repo": string(repo)})
 	}
 	return errors.Join(errs...)
 }
@@ -2371,7 +2371,7 @@ func (o *orchestrator) recordPassedOver(repo wsm.RepoKey, passed []passedOver, k
 	}
 	o.mu.Unlock()
 	for _, p := range fresh {
-		fields := dlog.Context{"repo": string(repo), "workspace": string(p.entry.Workspace), "reason": string(p.reason)}
+		fields := dlog.Context{"repo": string(repo), dlog.KeyWorkspaceID: string(p.entry.Workspace), "reason": string(p.reason)}
 		switch p.reason {
 		case passHeldBehind:
 			fields["behind"], fields["behind_name"] = string(p.entry.WaitsOn), p.entry.WaitsOnName
@@ -2409,7 +2409,7 @@ func aheadFailed(entries []wsm.MergeQueueEntry) (wsm.MergeQueueEntry, bool) {
 // ahead and the cause it left for.
 func (o *orchestrator) failBehind(ctx context.Context, repo wsm.RepoKey, entry wsm.MergeQueueEntry) {
 	const op = "daemon.merge.behind"
-	fields := dlog.Context{"repo": string(repo), "workspace": string(entry.Workspace), "behind": string(entry.WaitsOn), "behind_name": entry.WaitsOnName, "behind_left": entry.WaitsOnLeft}
+	fields := dlog.Context{"repo": string(repo), dlog.KeyWorkspaceID: string(entry.Workspace), "behind": string(entry.WaitsOn), "behind_name": entry.WaitsOnName, "behind_left": entry.WaitsOnLeft}
 	o.log(ctx, entry.Workspace).Info(op, "the merge this one was placed behind left the queue without landing; this merge fails", fields)
 	o.mu.Lock()
 	o.repoOf[entry.Workspace] = repo

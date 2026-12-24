@@ -236,7 +236,7 @@ func (s *server) restateComposerEntries(ctx context.Context, ws ids.WorkspaceID)
 	}
 	s.composerMu.Unlock()
 	s.log.Debug(opComposerEntries, "restated what the composer's entries answer", dlog.Context{
-		"workspace": string(ws), "labels": len(report.labels), "at_point": report.atPoint,
+		dlog.KeyWorkspaceID: string(ws), "labels": len(report.labels), "at_point": report.atPoint,
 		"reply": reply.GetValue(), "answers": answers, "highlighted": entry.GetNode().GetRow().GetValue(),
 		"unanswered": len(unanswered), "unanswered_moved": moved,
 	})

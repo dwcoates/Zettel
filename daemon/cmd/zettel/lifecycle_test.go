@@ -906,7 +906,7 @@ func TestEveryLifecycleReplacementSharesOneShape(t *testing.T) {
 				t.Fatalf("asked = %+v, want one unforced %s replacement whose outcome BounceShim records", bouncer.asked, tc.reason)
 			}
 			rec, ok := dlog.FindRecord(log.Records(), dlog.RecordQuery{Level: "info", Operation: "daemon.cmd.lifecycle"})
-			if !ok || rec.Context["workspace"] != "ws-1" || rec.Context["reason"] != string(tc.reason) || rec.Context["bounced_now"] != true {
+			if !ok || rec.Context[dlog.KeyWorkspaceID] != "ws-1" || rec.Context["reason"] != string(tc.reason) || rec.Context["bounced_now"] != true {
 				t.Fatalf("stated = %+v (found %v), want the workspace, the reason and the decision", rec, ok)
 			}
 		})
@@ -937,7 +937,7 @@ func TestReplaceShimWithNoRolloutSaysUnboundAtError(t *testing.T) {
 
 	// Assert
 	rec, ok := dlog.FindRecord(log.Records(), dlog.RecordQuery{Level: "error", Message: "unbound"})
-	if !ok || rec.Context["workspace"] != "ws-1" || rec.Context["reason"] != string(rollout.ReasonQueryDied) || rec.Context["extra"] != 1 {
+	if !ok || rec.Context[dlog.KeyWorkspaceID] != "ws-1" || rec.Context["reason"] != string(rollout.ReasonQueryDied) || rec.Context["extra"] != 1 {
 		t.Fatalf("records = %+v, want the unbound ERROR with the workspace, the reason and the caller's fields", log.Records())
 	}
 }
@@ -1144,7 +1144,7 @@ func TestAColdGateChangeBeforeTheQueueIsWiredIsRecordedAtError(t *testing.T) {
 
 	// Assert
 	r, ok := dlog.FindRecord(log.Records(), dlog.RecordQuery{Level: dlog.LevelError, Operation: "daemon.cmd.lifecycle"})
-	if !ok || r.Context["workspace"] != "ws-1" || r.Context["edge"] != "the cold gate changed" {
+	if !ok || r.Context[dlog.KeyWorkspaceID] != "ws-1" || r.Context["edge"] != "the cold gate changed" {
 		t.Fatalf("records = %+v, want the unwired queue at ERROR with its workspace and edge", log.Records())
 	}
 }
@@ -1426,7 +1426,7 @@ func TestAFreshAnnouncementThatCannotBeRecordedIsAnError(t *testing.T) {
 	}
 	for _, r := range log.Records() {
 		if r.Level == "error" && r.Message == "could not record that the rotated conversation is fresh and empty; a replaced shim may restore the conversation the rotation left" &&
-			r.Context["cause"] == "disk full" && r.Context["vendor_session_id"] == "vendor-new" && r.Context["workspace"] == "ws-1" {
+			r.Context["cause"] == "disk full" && r.Context["vendor_session_id"] == "vendor-new" && r.Context[dlog.KeyWorkspaceID] == "ws-1" {
 			return
 		}
 	}

@@ -50,7 +50,7 @@ func (f *Fleet) claimServing(ctx context.Context, log dlog.Logger, ws ids.Worksp
 		// forget owns its outcome, and the caller ends the bring-up on the
 		// wrapped ErrNotFound (a relaunch ends unregistered, relaunch.go).
 		log.Info(opServing, "the workspace was forgotten before this daemon could claim its serving ownership; nothing is served", dlog.Context{
-			"workspace": string(ws), "instance": string(f.deps.Instance), "cause": err.Error(),
+			dlog.KeyWorkspaceID: string(ws), "instance": string(f.deps.Instance), "cause": err.Error(),
 		})
 		return fmt.Errorf("workspace: claim serving for %q: %w", ws, err)
 	}
@@ -59,18 +59,18 @@ func (f *Fleet) claimServing(ctx context.Context, log dlog.Logger, ws ids.Worksp
 		// forget owns the outcome, as it does a row already gone above, and
 		// the caller ends the bring-up on the wrapped ErrWorkspaceForgotten.
 		log.Info(opServing, "the forget ended this start before its serving ownership was claimed; nothing is served", dlog.Context{
-			"workspace": string(ws), "instance": string(f.deps.Instance), "cause": err.Error(),
+			dlog.KeyWorkspaceID: string(ws), "instance": string(f.deps.Instance), "cause": err.Error(),
 		})
 		return fmt.Errorf("workspace: claim serving for %q: %w: %w", ws, ErrWorkspaceForgotten, err)
 	}
 	if err != nil {
 		log.Error(opServing, "could not claim the workspace's serving ownership for a session this daemon now holds", dlog.Context{
-			"workspace": string(ws), "instance": string(f.deps.Instance), "cause": err.Error(),
+			dlog.KeyWorkspaceID: string(ws), "instance": string(f.deps.Instance), "cause": err.Error(),
 		})
 		return fmt.Errorf("workspace: claim serving for %q: %w", ws, err)
 	}
 	log.Debug(opServing, "this daemon serves the workspace", dlog.Context{
-		"workspace": string(ws), "instance": string(f.deps.Instance),
+		dlog.KeyWorkspaceID: string(ws), "instance": string(f.deps.Instance),
 	})
 	return nil
 }

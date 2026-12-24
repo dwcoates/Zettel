@@ -116,7 +116,7 @@ func (f *Fanout) SignedIn(ctx context.Context, configDir string) {
 		f.deps.Roster.OnSignedIn(ws.ID)
 		if err := f.deps.Starts.OnSignedIn(ws.ID); err != nil {
 			f.deps.Log.Error(opSignedIn, "a sign-in completed and the workspace's rejected start could not be retried",
-				dlog.Context{"config_dir": configDir, "workspace": string(ws.ID), "cause": err.Error()})
+				dlog.Context{"config_dir": configDir, dlog.KeyWorkspaceID: string(ws.ID), "cause": err.Error()})
 		}
 	}
 	fields["workspaces"] = answered

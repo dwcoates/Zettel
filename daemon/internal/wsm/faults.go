@@ -50,7 +50,7 @@ func (s *store) OpenFault(ctx context.Context, f Fault) (FaultID, error) {
 	const op = "daemon.wsm.open_fault"
 	fields := dlog.Context{"kind": f.Kind}
 	if f.Workspace != nil {
-		fields["workspace"] = string(*f.Workspace)
+		fields[dlog.KeyWorkspaceID] = string(*f.Workspace)
 	}
 	if f.Kind == "" {
 		err := errors.New("wsm: empty fault kind")
@@ -136,7 +136,7 @@ func (s *store) OpenFaults(ctx context.Context, scope FaultScope) ([]Fault, erro
 	if scope.Workspace != nil {
 		query += ` AND workspace_id = ?`
 		args = append(args, string(*scope.Workspace))
-		fields["workspace"] = string(*scope.Workspace)
+		fields[dlog.KeyWorkspaceID] = string(*scope.Workspace)
 	}
 	if scope.Kind != "" {
 		query += ` AND kind = ?`
@@ -231,7 +231,7 @@ func (s *store) Fault(ctx context.Context, id FaultID) (Fault, error) {
 // every fault of a kind, or every kind, and no caller means that.
 func (s *store) FaultRecorded(ctx context.Context, m FaultMatch) (bool, error) {
 	const op = "daemon.wsm.fault_recorded"
-	fields := dlog.Context{"kind": m.Kind, "workspace": string(m.Workspace)}
+	fields := dlog.Context{"kind": m.Kind, dlog.KeyWorkspaceID: string(m.Workspace)}
 	if m.Kind == "" || m.Workspace == "" {
 		err := errors.New("wsm: a fault match must name its kind and workspace")
 		s.log.Error(op, "refused a fault match naming no kind or no workspace", withError(fields, err))

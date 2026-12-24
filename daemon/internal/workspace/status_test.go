@@ -157,7 +157,7 @@ func TestStatusFailsWhenItsTurnActivityCannotBeRead(t *testing.T) {
 		t.Fatalf("Status = %v, want the read's failure", err)
 	}
 	r, ok := dlog.FindRecord(f.log.logger.Records(), dlog.RecordQuery{Level: dlog.LevelError, Operation: opStatus})
-	if !ok || r.Context["workspace"] != "ws-1" || r.Context["cause"] == nil {
+	if !ok || r.Context[dlog.KeyWorkspaceID] != "ws-1" || r.Context["cause"] == nil {
 		t.Fatalf("record = %+v, want an ERROR %s naming the workspace and the cause", r, opStatus)
 	}
 }
@@ -317,7 +317,7 @@ func TestStatusFailsWhenItsChildrenCannotBeRead(t *testing.T) {
 		t.Fatalf("Status err = %v, want the failed children read", err)
 	}
 	record, ok := dlog.FindRecord(f.log.logger.Records(), dlog.RecordQuery{Level: "error", Operation: opStatus, Message: "could not read the open children of the workspace whose status was asked"})
-	if !ok || record.Context["workspace"] != "ws-1" {
+	if !ok || record.Context[dlog.KeyWorkspaceID] != "ws-1" {
 		t.Errorf("records = %+v, want the failed read recorded at error with the workspace", f.log.logger.Records())
 	}
 }
@@ -665,7 +665,7 @@ func TestLogStatusRead(t *testing.T) {
 			f := newFixture(t)
 
 			// Act
-			f.verbs.(*verbs).logStatusRead(tt.err, logsite.Msg("cut"), logsite.Msg("failed"), dlog.Context{"workspace": "ws-1"})
+			f.verbs.(*verbs).logStatusRead(tt.err, logsite.Msg("cut"), logsite.Msg("failed"), dlog.Context{dlog.KeyWorkspaceID: "ws-1"})
 
 			// Assert
 			records := f.log.logger.Records()
@@ -676,7 +676,7 @@ func TestLogStatusRead(t *testing.T) {
 			if got.Level != tt.wantLevel || got.Operation != opStatus || got.Message != tt.wantMsg {
 				t.Errorf("record = %s %s %q, want %s %s %q", got.Level, got.Operation, got.Message, tt.wantLevel, opStatus, tt.wantMsg)
 			}
-			if got.Context["workspace"] != "ws-1" || got.Context["cause"] != tt.err.Error() {
+			if got.Context[dlog.KeyWorkspaceID] != "ws-1" || got.Context["cause"] != tt.err.Error() {
 				t.Errorf("context = %+v, want the workspace and the cause", got.Context)
 			}
 		})
@@ -730,7 +730,7 @@ func TestStatusRefusesWhenTheLinksCannotBeRead(t *testing.T) {
 		t.Fatalf("Status = %v, %v; want the links read failure and no status", got, err)
 	}
 	r, ok := dlog.FindRecord(f.log.logger.Records(), dlog.RecordQuery{Level: dlog.LevelError, Operation: opStatus})
-	if !ok || r.Context["workspace"] != "ws-1" {
+	if !ok || r.Context[dlog.KeyWorkspaceID] != "ws-1" {
 		t.Errorf("record = %+v, want an ERROR naming the workspace", r)
 	}
 }

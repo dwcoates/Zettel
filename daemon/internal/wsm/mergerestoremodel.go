@@ -34,7 +34,7 @@ func (s *store) HoldMergeRestoreModel(ctx context.Context, id WorkspaceID, model
 	if model == "" {
 		return fmt.Errorf("wsm: hold the restore model of workspace %s: no model was named", id)
 	}
-	return s.write(ctx, "daemon.wsm.hold_merge_restore_model", dlog.Context{"workspace": string(id), "model": model}, func(ctx context.Context, tx *sql.Tx) error {
+	return s.write(ctx, "daemon.wsm.hold_merge_restore_model", dlog.Context{dlog.KeyWorkspaceID: string(id), "model": model}, func(ctx context.Context, tx *sql.Tx) error {
 		res, err := tx.ExecContext(ctx, `UPDATE workspaces SET merge_restore_model = COALESCE(merge_restore_model, ?) WHERE id = ?`, model, id)
 		if err != nil {
 			return fmt.Errorf("wsm: hold the restore model of workspace %s: %w", id, err)
@@ -50,7 +50,7 @@ func (s *store) HoldMergeRestoreModel(ctx context.Context, id WorkspaceID, model
 // registered is refused.
 func (s *store) MergeRestoreModel(ctx context.Context, id WorkspaceID) (string, bool, error) {
 	var model sql.NullString
-	err := s.read(ctx, "daemon.wsm.merge_restore_model", dlog.Context{"workspace": string(id)}, func(ctx context.Context) error {
+	err := s.read(ctx, "daemon.wsm.merge_restore_model", dlog.Context{dlog.KeyWorkspaceID: string(id)}, func(ctx context.Context) error {
 		return scanWorkspaceRow(ctx, s.q(ctx), id, "merge_restore_model", &model)
 	})
 	if err != nil {
@@ -62,7 +62,7 @@ func (s *store) MergeRestoreModel(ctx context.Context, id WorkspaceID) (string, 
 // ClearMergeRestoreModel forgets the model workspace ID returns to; one with
 // none held stays so. A workspace no longer registered is refused.
 func (s *store) ClearMergeRestoreModel(ctx context.Context, id WorkspaceID) error {
-	return s.write(ctx, "daemon.wsm.clear_merge_restore_model", dlog.Context{"workspace": string(id)}, func(ctx context.Context, tx *sql.Tx) error {
+	return s.write(ctx, "daemon.wsm.clear_merge_restore_model", dlog.Context{dlog.KeyWorkspaceID: string(id)}, func(ctx context.Context, tx *sql.Tx) error {
 		res, err := tx.ExecContext(ctx, `UPDATE workspaces SET merge_restore_model = NULL WHERE id = ?`, id)
 		if err != nil {
 			return fmt.Errorf("wsm: clear the restore model of workspace %s: %w", id, err)

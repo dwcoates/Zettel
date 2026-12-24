@@ -876,7 +876,7 @@ func TestRecordLogsAWriteThatFails(t *testing.T) {
 
 	// Assert
 	rec, ok := dlog.FindRecord(h.log.Records(), dlog.RecordQuery{Level: "error", Operation: opProjection})
-	if !ok || rec.Context["cause"] != "disk full" || rec.Context["workspace"] != string(theWorkspace) {
+	if !ok || rec.Context["cause"] != "disk full" || rec.Context[dlog.KeyWorkspaceID] != string(theWorkspace) {
 		t.Fatalf("error record = %+v, %v; want one naming the cause and the workspace", rec, ok)
 	}
 	if _, armed := h.keeper.deadlines[theWorkspace]; armed {
@@ -1600,7 +1600,7 @@ func TestReconcileLogsAGateLapseThatCannotBeRecorded(t *testing.T) {
 
 	// Assert
 	rec, ok := dlog.FindRecord(h.log.Records(), dlog.RecordQuery{Level: "error", Operation: opProjection})
-	if !ok || rec.Context["cause"] != "disk full" || rec.Context["source"] != "the standing cold gate" || rec.Context["workspace"] != string(theWorkspace) {
+	if !ok || rec.Context["cause"] != "disk full" || rec.Context["source"] != "the standing cold gate" || rec.Context[dlog.KeyWorkspaceID] != string(theWorkspace) {
 		t.Fatalf("error record = %+v, %v; want one naming the cause, the gate and the workspace", rec, ok)
 	}
 	if _, armed := h.keeper.deadlines[theWorkspace]; armed || h.publishes != 0 {

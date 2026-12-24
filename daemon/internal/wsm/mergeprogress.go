@@ -61,7 +61,7 @@ type MergeProgress struct {
 // off it would have nothing to resume.
 func (s *store) PutMergeProgress(ctx context.Context, p MergeProgress) error {
 	const op = "daemon.wsm.put_merge_progress"
-	fields := dlog.Context{"workspace": string(p.Workspace), "lease": string(p.Lease)}
+	fields := dlog.Context{dlog.KeyWorkspaceID: string(p.Workspace), "lease": string(p.Lease)}
 	if p.Workspace == "" || p.Lease == "" || len(p.Document) == 0 || p.UpdatedAt.IsZero() {
 		err := errors.New("wsm: a merge progress record needs a workspace, a lease, a document and a time")
 		s.log.Error(op, "refused an incomplete merge progress record", withError(fields, err))
@@ -84,7 +84,7 @@ func (s *store) MergeProgressOf(ctx context.Context, id WorkspaceID) (MergeProgr
 		out   MergeProgress
 		found bool
 	)
-	err := s.read(ctx, "daemon.wsm.merge_progress", dlog.Context{"workspace": string(id)}, func(ctx context.Context) error {
+	err := s.read(ctx, "daemon.wsm.merge_progress", dlog.Context{dlog.KeyWorkspaceID: string(id)}, func(ctx context.Context) error {
 		var (
 			lease    string
 			updated  int64

@@ -552,10 +552,10 @@ func (s *server) resolveRef(ctx context.Context, rpc string, ref *workspacev1.Wo
 	if err != nil {
 		if ctxend.Is(err) {
 			s.log.Info(rpc, "the serving standing was not determined; the request's context was cancelled",
-				dlog.Context{"stream": rpc, "workspace": string(id), "cause": err.Error()})
+				dlog.Context{"stream": rpc, dlog.KeyWorkspaceID: string(id), "cause": err.Error()})
 		} else {
 			s.log.Error(rpc, "could not determine the serving standing",
-				dlog.Context{"workspace": string(id), "cause": err.Error()})
+				dlog.Context{dlog.KeyWorkspaceID: string(id), "cause": err.Error()})
 		}
 		return resolved{}, nil, fmt.Errorf("%s: serving standing %q: %w", rpc, id, err)
 	}
@@ -607,7 +607,7 @@ func (s *server) resolveRegistered(ctx context.Context, rpc string, ref *workspa
 	record, ended, err := s.resolutionHead(ctx, id)
 	if ended {
 		s.log.Info(rpc, "refused a request that arrived while the daemon was shutting down",
-			dlog.Context{"workspace": string(id)})
+			dlog.Context{dlog.KeyWorkspaceID: string(id)})
 		return resolved{}, nil, connect.NewError(connect.CodeUnavailable,
 			fmt.Errorf("%s: workspace %q: %w", rpc, id, errServingEnded))
 	}
@@ -622,10 +622,10 @@ func (s *server) resolveRegistered(ctx context.Context, rpc string, ref *workspa
 		}
 		if ctxend.Is(err) {
 			s.log.Info(rpc, "the workspace record was not read; the request's context was cancelled",
-				dlog.Context{"stream": rpc, "workspace": string(id), "cause": err.Error()})
+				dlog.Context{"stream": rpc, dlog.KeyWorkspaceID: string(id), "cause": err.Error()})
 		} else {
 			s.log.Error(rpc, "could not read the workspace record",
-				dlog.Context{"workspace": string(id), "cause": err.Error()})
+				dlog.Context{dlog.KeyWorkspaceID: string(id), "cause": err.Error()})
 		}
 		return resolved{}, nil, fmt.Errorf("%s: workspace %q: %w", rpc, id, err)
 	}
@@ -644,7 +644,7 @@ func (s *server) resolveRegistered(ctx context.Context, rpc string, ref *workspa
 	// reaches its handler: refusing here turned every per-workspace verb on
 	// such a workspace into an internal error raised by logging, in place of
 	// the handler's own typed answer.
-	log := s.deps.Log.WorkspaceOrCentral(record.Dir).With(dlog.Context{"workspace": string(id)})
+	log := s.deps.Log.WorkspaceOrCentral(record.Dir).With(dlog.Context{dlog.KeyWorkspaceID: string(id)})
 	return resolved{Record: record, Log: log}, nil, nil
 }
 
@@ -846,7 +846,7 @@ func (s *server) workspaceLog(ctx context.Context, rpc string, ws ids.WorkspaceI
 	if err != nil {
 		return nil, fmt.Errorf("%s: workspace %q: %w", rpc, ws, err)
 	}
-	return s.deps.Log.WorkspaceOrCentral(record.Dir).With(dlog.Context{"workspace": string(ws)}), nil
+	return s.deps.Log.WorkspaceOrCentral(record.Dir).With(dlog.Context{dlog.KeyWorkspaceID: string(ws)}), nil
 }
 
 // answerRefusal renders a verb's error onto resp, RENAMING the arm where one

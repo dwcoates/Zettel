@@ -179,13 +179,13 @@ func (s *server) RunTests(
 	switch {
 	case msg.GetUngoverned():
 		argv = merge.UngovernedTestArgv(argv)
-		log.Info(opRunTests, "the user asked for an ungoverned run; it takes every core at the test runs' best priority", dlog.Context{"dir": dir, "workspace": string(w.id)})
+		log.Info(opRunTests, "the user asked for an ungoverned run; it takes every core at the test runs' best priority", dlog.Context{"dir": dir, dlog.KeyWorkspaceID: string(w.id)})
 	case record.LeadsMergeQueue():
 		argv = merge.LeadTestArgv(argv)
-		log.Info(opRunTests, "the merge queue's lead asked for this run; it goes ahead of every other but a merge's gate", dlog.Context{"dir": dir, "workspace": string(w.id)})
+		log.Info(opRunTests, "the merge queue's lead asked for this run; it goes ahead of every other but a merge's gate", dlog.Context{"dir": dir, dlog.KeyWorkspaceID: string(w.id)})
 	case repairs:
 		argv = merge.RepairTestArgv(argv)
-		log.Info(opRunTests, "the merge queue is working on this workspace's merge; the run goes ahead of every ordinary one", dlog.Context{"dir": dir, "workspace": string(w.id)})
+		log.Info(opRunTests, "the merge queue is working on this workspace's merge; the run goes ahead of every ordinary one", dlog.Context{"dir": dir, dlog.KeyWorkspaceID: string(w.id)})
 	}
 	// THE DAEMON'S EXIT STOPS THE RUN AND HANDS IT ON. A run is this daemon's
 	// child, so a deploy's handover cannot carry it; until 2026-11-14 the exit
@@ -557,7 +557,7 @@ func (s *server) testWorktreeOf(ctx context.Context, rpc, op string, ref *worksp
 	}
 	if refused != nil {
 		s.log.Warn(opUnlandedArm+".standing", "refused a workspace this daemon does not serve",
-			dlog.Context{"rpc": rpc, "arm": refused.Arm, "workspace": ref.GetId()})
+			dlog.Context{"rpc": rpc, "arm": refused.Arm, dlog.KeyWorkspaceID: ref.GetId()})
 		s.log.Info(op, "refused a test run for a workspace this daemon does not serve", dlog.Context{
 			"workspace_id": ref.GetId(), "arm": refused.Arm, "reason": refused.Reason})
 		return testWorktree{}, errUnknownTestWorkspace

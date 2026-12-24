@@ -1088,7 +1088,7 @@ func (s *server) holdParticipant(ws ids.WorkspaceID, host bool, delta int) {
 		stream = "host"
 	}
 	fields := hops.fields()
-	fields["workspace"], fields["stream"], fields["delta"] = string(ws), stream, delta
+	fields[dlog.KeyWorkspaceID], fields["stream"], fields["delta"] = string(ws), stream, delta
 	// A WORKSPACE MOVING TO ITS SUCCESSOR keeps the hops it had: its streams
 	// leave because the transfer notice sent them on, and the status this
 	// daemon still serves to the roster is the workspace's last true one.
@@ -1315,7 +1315,7 @@ func (s *server) awaitPage(ws ids.WorkspaceID, log dlog.Logger, message logsite.
 	moving := s.movedAway[ws]
 	s.mu.Unlock()
 	fields := hops.fields()
-	fields["workspace"], fields["moving"] = string(ws), moving
+	fields[dlog.KeyWorkspaceID], fields["moving"] = string(ws), moving
 	log.Log(dlog.LevelInfo, "daemon.server.participants", message, fields)
 	if !moving {
 		s.publishParticipants(ws, hops)

@@ -85,7 +85,7 @@ func (v *verbs) CreateIntake(ctx context.Context, spec IntakeSpec) (wsm.Workspac
 		return wsm.Workspace{}, fmt.Errorf("create the intake workspace %q: %w", spec.Name, err)
 	}
 	log.Info(opIntake, "created an intake workspace and handed it its brief", dlog.Context{
-		"workspace": string(created.ID), "dir": created.Dir,
+		dlog.KeyWorkspaceID: string(created.ID), "dir": created.Dir,
 	})
 	return created, nil
 }

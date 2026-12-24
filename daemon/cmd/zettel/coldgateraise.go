@@ -63,7 +63,7 @@ func (s coldGateRaiseSinks) raised(ws ids.WorkspaceID, raise workspace.ColdGateR
 	// (owner ruling, 2026-11-17): no deploy check waits on one.
 	s.detach(func() {
 		if err := s.answerDeployCheck(context.Background(), ws); err != nil {
-			s.log.Error("daemon.workspace.deploy_checks", "the cold gate on a standing deploy check could not be answered", dlog.Context{"workspace": string(ws), "cause": err.Error()})
+			s.log.Error("daemon.workspace.deploy_checks", "the cold gate on a standing deploy check could not be answered", dlog.Context{dlog.KeyWorkspaceID: string(ws), "cause": err.Error()})
 		}
 	})
 }

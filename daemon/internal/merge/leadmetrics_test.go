@@ -186,7 +186,7 @@ func TestALeadsTurnWhoseReadsFailIsRecordedAndUnmetered(t *testing.T) {
 				t.Fatalf("metered %v, want nothing", got)
 			}
 			rec, ok := dlog.FindRecord(h.logs.Records(), dlog.RecordQuery{Level: tt.level, Operation: opDeployCheck, Message: tt.message})
-			if !ok || rec.Context["workspace"] != "ws-fixer" || rec.Context["turn"] != string(aTurnSpend.Turn) || rec.Context["error"] != tt.err.Error() {
+			if !ok || rec.Context[dlog.KeyWorkspaceID] != "ws-fixer" || rec.Context["turn"] != string(aTurnSpend.Turn) || rec.Context["error"] != tt.err.Error() {
 				t.Fatalf("record = %+v, %v; want %q at %s with its context", rec, ok, tt.message, tt.level)
 			}
 			if errs := dlog.FilterRecords(h.logs.Records(), dlog.RecordQuery{Level: "error"}); tt.level != "error" && len(errs) != 0 {

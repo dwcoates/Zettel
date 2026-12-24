@@ -1514,7 +1514,7 @@ func (f *Fleet) start(ctx context.Context, ws ids.WorkspaceID, rebind bool) erro
 	if record.Finished {
 		err := fmt.Errorf("start session for %q: %w", ws, bringup.ErrWorkspaceClosed)
 		f.deps.Log.Global().Info(opBringUp, "refused to start a session in a closed workspace; only the open verb brings it back", dlog.Context{
-			"workspace": string(ws), "dir": record.Dir, "cause": err.Error(),
+			dlog.KeyWorkspaceID: string(ws), "dir": record.Dir, "cause": err.Error(),
 		})
 		return err
 	}
@@ -1529,12 +1529,12 @@ func (f *Fleet) start(ctx context.Context, ws ids.WorkspaceID, rebind bool) erro
 	// start awaits it, bounded, and fails when it could not be made.
 	if record.WorktreeOwed() {
 		if err := f.deps.OwedWorktrees.Await(ctx, ws); err != nil {
-			if cut := startCut(ctx, f.deps.Log.Global().With(dlog.Context{"workspace": string(ws), "dir": record.Dir}), "the workspace's owed worktree", err); cut != nil {
+			if cut := startCut(ctx, f.deps.Log.Global().With(dlog.Context{dlog.KeyWorkspaceID: string(ws), "dir": record.Dir}), "the workspace's owed worktree", err); cut != nil {
 				return fmt.Errorf("start session for %q: %w: %w", ws, ErrWorktreeOwed, cut)
 			}
 			err = fmt.Errorf("start session for %q: %w: %w", ws, ErrWorktreeOwed, err)
 			f.deps.Log.Global().Error(opBringUp, "refused to start a session in a workspace whose owed worktree was not made", dlog.Context{
-				"workspace": string(ws), "dir": record.Dir, "owed_at": record.WorktreeOwedAt.UnixNano(), "cause": err.Error(),
+				dlog.KeyWorkspaceID: string(ws), "dir": record.Dir, "owed_at": record.WorktreeOwedAt.UnixNano(), "cause": err.Error(),
 			})
 			return err
 		}
@@ -1553,7 +1553,7 @@ func (f *Fleet) start(ctx context.Context, ws ids.WorkspaceID, rebind bool) erro
 	}{{"footer", f.deps.Footer.SetWorkspaceDir}, {"topbar", f.deps.Topbar.SetWorkspaceDir}} {
 		if err := bind.set(ws, record.Dir); err != nil {
 			f.deps.Log.Global().Error(opBringUp, "a resolver could not be bound to the directory a session starts in", dlog.Context{
-				"workspace": string(ws), "dir": record.Dir, "resolver": bind.name, "cause": err.Error(),
+				dlog.KeyWorkspaceID: string(ws), "dir": record.Dir, "resolver": bind.name, "cause": err.Error(),
 			})
 			return fmt.Errorf("start session for %q: bind the %s resolver to %q: %w", ws, bind.name, record.Dir, err)
 		}
@@ -1562,7 +1562,7 @@ func (f *Fleet) start(ctx context.Context, ws ids.WorkspaceID, rebind bool) erro
 	if err != nil {
 		return fmt.Errorf("start session for %q: resolve log sink: %w", ws, err)
 	}
-	log = log.With(dlog.Context{"workspace": string(ws)})
+	log = log.With(dlog.Context{dlog.KeyWorkspaceID: string(ws)})
 	// A WORKSPACE IN REMOTE CONTROL NEVER PARKS (owner ruling, 2026-11-27): a
 	// park an earlier build recorded for it is retired before anything reads
 	// its standing, which would otherwise answer parked with remote control
@@ -2023,7 +2023,7 @@ func (f *Fleet) resumeCold(ctx context.Context, ws ids.WorkspaceID, resume ColdR
 	if err != nil {
 		return fmt.Errorf("re-open session for %q: resolve log sink: %w", ws, err)
 	}
-	log = log.With(dlog.Context{"workspace": string(ws)})
+	log = log.With(dlog.Context{dlog.KeyWorkspaceID: string(ws)})
 
 	previous, _, err := f.deps.DB.Session(ctx, ws)
 	if err != nil {
@@ -2161,11 +2161,11 @@ func (f *Fleet) relayCompactionPhases(
 				continue
 			}
 			log.Info(opColdGate, "the cold gate's compaction reported a phase", dlog.Context{
-				"workspace":     string(ws),
-				"phase":         progress.GetPhase().String(),
-				"tokens_before": progress.GetTokensBefore(),
-				"tokens_after":  progress.GetTokensAfter(),
-				"error":         progress.GetError(),
+				dlog.KeyWorkspaceID: string(ws),
+				"phase":             progress.GetPhase().String(),
+				"tokens_before":     progress.GetTokensBefore(),
+				"tokens_after":      progress.GetTokensAfter(),
+				"error":             progress.GetError(),
 			})
 			onPhase(progress)
 		}
@@ -2363,7 +2363,7 @@ func (f *Fleet) bringUpClient(ctx context.Context, log dlog.Logger, ws ids.Works
 	// shim that genuinely would not come up.
 	if f.deps.Supervisor.StandingDown() {
 		log.Info(opBringUp, "no shim is brought up: this daemon is standing down", dlog.Context{
-			"workspace": string(ws), "socket": udsPath,
+			dlog.KeyWorkspaceID: string(ws), "socket": udsPath,
 		})
 		return nil, pathNone, fmt.Errorf("%w: %w", shimclient.ErrStandingDown,
 			refuse(log, "OpenWorkspace", ArmSpawnFailed, shimclient.ErrStandingDown.Error(), false))
@@ -2378,13 +2378,13 @@ func (f *Fleet) bringUpClient(ctx context.Context, log dlog.Logger, ws ids.Works
 	standing, err := f.deps.Standing(settled, ws)
 	if err != nil {
 		log.Error(opBringUp, "could not read the serving standing; nothing is brought up", dlog.Context{
-			"workspace": string(ws), "cause": err.Error(),
+			dlog.KeyWorkspaceID: string(ws), "cause": err.Error(),
 		})
 		return nil, pathNone, fmt.Errorf("start session for %q: serving standing: %w", ws, err)
 	}
 	if standing == StandingTransferringAway {
 		log.Info(opBringUp, "no shim is brought up: the workspace is the successor's, not this daemon's", dlog.Context{
-			"workspace": string(ws), "socket": udsPath, "standing": "transferring_away",
+			dlog.KeyWorkspaceID: string(ws), "socket": udsPath, "standing": "transferring_away",
 		})
 		return nil, pathNone, fmt.Errorf("%w: %w", bringup.ErrServedElsewhere, refuse(log, "OpenWorkspace", ArmTransferringAway,
 			fmt.Sprintf("workspace %q is served by the successor daemon", ws), false))
@@ -2399,12 +2399,12 @@ func (f *Fleet) bringUpClient(ctx context.Context, log dlog.Logger, ws ids.Works
 	// adopt as an orphan and drive beside its owner.
 	if elder, err := f.ServedByElder(settled, ws); err != nil {
 		log.Error(opBringUp, "could not read whether an older daemon still serves the workspace; nothing is brought up", dlog.Context{
-			"workspace": string(ws), "cause": err.Error(),
+			dlog.KeyWorkspaceID: string(ws), "cause": err.Error(),
 		})
 		return nil, pathNone, fmt.Errorf("start session for %q: elder standing: %w", ws, err)
 	} else if elder != "" {
 		log.Info(opBringUp, "no shim is brought up: an older daemon still serves the workspace, and it moves it here once it is free", dlog.Context{
-			"workspace": string(ws), "socket": udsPath, "elder": string(elder),
+			dlog.KeyWorkspaceID: string(ws), "socket": udsPath, "elder": string(elder),
 		})
 		return nil, pathNone, fmt.Errorf("%w: %w", bringup.ErrServedElsewhere, refuse(log, "OpenWorkspace", ArmNotYetAdopted,
 			fmt.Sprintf("workspace %q is still served by the older daemon %s", ws, elder), false))
@@ -2643,7 +2643,7 @@ func (f *Fleet) bringUpClient(ctx context.Context, log dlog.Logger, ws ids.Works
 			// this spawn: the supervisor's own refusal is the authoritative
 			// answer, and it is the same refusal, recorded the same way.
 			log.Info(opBringUp, "no shim is brought up: this daemon began standing down as the spawn was asked", dlog.Context{
-				"workspace": string(ws), "socket": udsPath,
+				dlog.KeyWorkspaceID: string(ws), "socket": udsPath,
 			})
 			return nil, pathNone, fmt.Errorf("%w: %w", shimclient.ErrStandingDown,
 				refuse(log, "OpenWorkspace", ArmSpawnFailed, shimclient.ErrStandingDown.Error(), false))
@@ -2656,7 +2656,7 @@ func (f *Fleet) bringUpClient(ctx context.Context, log dlog.Logger, ws ids.Works
 			// is filed, and a fault's write would only fail on the same
 			// cancelled context.
 			log.Info(opBringUp, "no shim is brought up: the bring-up was cancelled by its caller", dlog.Context{
-				"workspace": string(ws), "socket": udsPath, "cause": err.Error(),
+				dlog.KeyWorkspaceID: string(ws), "socket": udsPath, "cause": err.Error(),
 			})
 			return nil, pathNone, refuse(log, "OpenWorkspace", ArmSpawnFailed, err.Error(), false)
 		}
@@ -2666,7 +2666,7 @@ func (f *Fleet) bringUpClient(ctx context.Context, log dlog.Logger, ws ids.Works
 			// the workspace's. The chain is kept, so a keep-alive's restore
 			// retires what it owes (cachelapse.Keeper.restored).
 			log.Info(opBringUp, "no shim is brought up: the workspace's directory is gone", dlog.Context{
-				"workspace": string(ws), "cause": err.Error(),
+				dlog.KeyWorkspaceID: string(ws), "cause": err.Error(),
 			})
 			return nil, pathNone, fmt.Errorf("%w: %w", err, refuse(log, "OpenWorkspace", ArmSpawnFailed, err.Error(), false))
 		}
@@ -3984,7 +3984,7 @@ func (f *Fleet) teardown(ctx context.Context, ws ids.WorkspaceID, session *live,
 	// row blue until the gate was answered. The close is the workspace's own
 	// accounting, so a stop under a cancelled context still makes it.
 	f.closeOnEdge(context.WithoutCancel(ctx), f.logFor(ctx, ws), ws, health.EdgeShimStoodDown)
-	f.deps.Log.Global().With(dlog.Context{"workspace": string(ws)}).Info(opBringUp,
+	f.deps.Log.Global().With(dlog.Context{dlog.KeyWorkspaceID: string(ws)}).Info(opBringUp,
 		"stopped the workspace session", dlog.Context{"force": force, "shim_pid": session.client.PID(), "reason": reason})
 	return nil
 }
@@ -4119,11 +4119,11 @@ func (f *Fleet) retireReaped(ws ids.WorkspaceID) {
 	if session.watcher != nil {
 		if err := session.watcher.Close(); err != nil {
 			f.deps.Log.Global().Error(opBringUp, "a dead session's watcher could not be closed",
-				dlog.Context{"workspace": string(ws), "cause": err.Error()})
+				dlog.Context{dlog.KeyWorkspaceID: string(ws), "cause": err.Error()})
 		}
 	}
 	f.deps.Log.Global().Info(opBringUp, "retired the session of a shim that is gone", dlog.Context{
-		"workspace": string(ws), "shim_pid": session.client.PID(),
+		dlog.KeyWorkspaceID: string(ws), "shim_pid": session.client.PID(),
 	})
 	// A SHIM THAT IS GONE ENDED ITS SESSION, whether a stand-down this daemon
 	// asked for made it leave or it died: the end is recorded before this
@@ -4329,7 +4329,7 @@ func (f *Fleet) sessionStarted(ws ids.WorkspaceID) bool {
 // close is surfaced rather than swallowed: the streams and the sink dispatch it
 // owns outlive it.
 func (f *Fleet) closeDisplaced(ws ids.WorkspaceID, watcher sessionwatcher.Watcher, reason string) {
-	log := f.deps.Log.Global().With(dlog.Context{"workspace": string(ws)})
+	log := f.deps.Log.Global().With(dlog.Context{dlog.KeyWorkspaceID: string(ws)})
 	if err := watcher.Close(); err != nil {
 		log.Error(opBringUp, "could not close the watcher a new session displaced", dlog.Context{
 			"reason": reason, "cause": err.Error(),
@@ -4346,7 +4346,7 @@ func (f *Fleet) logTransition(ws ids.WorkspaceID, state string, before, after an
 	for key, value := range extra {
 		fields[key] = value
 	}
-	f.deps.Log.Global().With(dlog.Context{"workspace": string(ws)}).Debug(
+	f.deps.Log.Global().With(dlog.Context{dlog.KeyWorkspaceID: string(ws)}).Debug(
 		"daemon.workspace.state_transition", "workspace fleet state changed", fields)
 }
 

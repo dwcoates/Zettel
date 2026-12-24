@@ -116,7 +116,7 @@ func advanceInstant(ctx context.Context, tx *sql.Tx, column string, id Workspace
 // PutTurn records a turn's durable origin and address.
 func (s *store) PutTurn(ctx context.Context, t Turn) error {
 	const op = "daemon.wsm.put_turn"
-	fields := dlog.Context{"workspace": string(t.Workspace), "turn": string(t.ID), "origin": t.Origin, "displaced": t.Displaced}
+	fields := dlog.Context{dlog.KeyWorkspaceID: string(t.Workspace), "turn": string(t.ID), "origin": t.Origin, "displaced": t.Displaced}
 	address, err := encodeAddress(t.Address)
 	if err != nil {
 		s.log.Error(op, "refused an unencodable turn address", withError(fields, err))
@@ -213,7 +213,7 @@ func (s *store) CloseTurn(ctx context.Context, turn TurnID, at time.Time, how Tu
 // workspace recorded no such turn.
 func (s *store) Turn(ctx context.Context, id WorkspaceID, turn TurnID) (Turn, error) {
 	var out Turn
-	err := s.read(ctx, "daemon.wsm.turn", dlog.Context{"workspace": string(id), "turn": string(turn)}, func(ctx context.Context) error {
+	err := s.read(ctx, "daemon.wsm.turn", dlog.Context{dlog.KeyWorkspaceID: string(id), "turn": string(turn)}, func(ctx context.Context) error {
 		t, err := scanTurn(s.q(ctx).QueryRowContext(ctx, `SELECT `+turnColumns+` FROM turns WHERE id = ? AND workspace_id = ?`, turn, id))
 		if errors.Is(err, sql.ErrNoRows) {
 			return fmt.Errorf("wsm: turn %s of workspace %s: %w", turn, id, ErrNotFound)
@@ -235,7 +235,7 @@ func (s *store) TurnCloses(ctx context.Context, id WorkspaceID, turns []TurnID) 
 	if len(turns) == 0 {
 		return out, nil
 	}
-	err := s.read(ctx, "daemon.wsm.turn_closes", dlog.Context{"workspace": string(id), "turns": len(turns)}, func(ctx context.Context) error {
+	err := s.read(ctx, "daemon.wsm.turn_closes", dlog.Context{dlog.KeyWorkspaceID: string(id), "turns": len(turns)}, func(ctx context.Context) error {
 		for _, turn := range turns {
 			t, err := scanTurn(s.q(ctx).QueryRowContext(ctx, `SELECT `+turnColumns+` FROM turns WHERE id = ? AND workspace_id = ?`, turn, id))
 			if errors.Is(err, sql.ErrNoRows) {
@@ -275,7 +275,7 @@ func turnFacts[T any](ctx context.Context, s *store, op string, id WorkspaceID, 
 	if len(turns) == 0 {
 		return out, nil
 	}
-	err := s.read(ctx, op, dlog.Context{"workspace": string(id), "turns": len(turns)}, func(ctx context.Context) error {
+	err := s.read(ctx, op, dlog.Context{dlog.KeyWorkspaceID: string(id), "turns": len(turns)}, func(ctx context.Context) error {
 		for _, turn := range turns {
 			t, err := scanTurn(s.q(ctx).QueryRowContext(ctx, `SELECT `+turnColumns+` FROM turns WHERE id = ? AND workspace_id = ?`, turn, id))
 			if errors.Is(err, sql.ErrNoRows) {
@@ -309,7 +309,7 @@ func (s *store) RecordedTurns(ctx context.Context, id WorkspaceID, turns []TurnI
 	if len(turns) == 0 {
 		return out, nil
 	}
-	err := s.read(ctx, "daemon.wsm.recorded_turns", dlog.Context{"workspace": string(id), "turns": len(turns)}, func(ctx context.Context) error {
+	err := s.read(ctx, "daemon.wsm.recorded_turns", dlog.Context{dlog.KeyWorkspaceID: string(id), "turns": len(turns)}, func(ctx context.Context) error {
 		for _, turn := range turns {
 			var one int
 			err := s.q(ctx).QueryRowContext(ctx, `SELECT 1 FROM turns WHERE id = ? AND workspace_id = ?`, turn, id).Scan(&one)
@@ -332,7 +332,7 @@ func (s *store) RecordedTurns(ctx context.Context, id WorkspaceID, turns []TurnI
 // OpenTurns loads a workspace's turns that have no terminal, all-or-nothing.
 func (s *store) OpenTurns(ctx context.Context, id WorkspaceID) ([]Turn, error) {
 	var out []Turn
-	err := s.read(ctx, "daemon.wsm.open_turns", dlog.Context{"workspace": string(id)}, func(ctx context.Context) error {
+	err := s.read(ctx, "daemon.wsm.open_turns", dlog.Context{dlog.KeyWorkspaceID: string(id)}, func(ctx context.Context) error {
 		loaded, err := openTurns(ctx, s.q(ctx), id)
 		if err != nil {
 			return err
@@ -358,7 +358,7 @@ func (s *store) OpenTurns(ctx context.Context, id WorkspaceID) ([]Turn, error) {
 // of one particular conversation.
 func (s *store) HasTurns(ctx context.Context, id WorkspaceID) (bool, error) {
 	var has bool
-	err := s.read(ctx, "daemon.wsm.has_turns", dlog.Context{"workspace": string(id)}, func(ctx context.Context) error {
+	err := s.read(ctx, "daemon.wsm.has_turns", dlog.Context{dlog.KeyWorkspaceID: string(id)}, func(ctx context.Context) error {
 		var one int
 		err := s.q(ctx).QueryRowContext(ctx, `SELECT 1 FROM turns WHERE workspace_id = ? LIMIT 1`, id).Scan(&one)
 		if errors.Is(err, sql.ErrNoRows) {
@@ -427,7 +427,7 @@ func openTurns(ctx context.Context, q sqlrows.Querier, id WorkspaceID) ([]Turn, 
 // claimed at submission, before the turn row exists.
 func (s *store) ClaimIdempotencyKey(ctx context.Context, id WorkspaceID, key string, turn TurnID) (IdempotencyClaim, error) {
 	const op = "daemon.wsm.claim_idempotency_key"
-	fields := dlog.Context{"workspace": string(id), "turn": string(turn), "idempotency_key": key}
+	fields := dlog.Context{dlog.KeyWorkspaceID: string(id), "turn": string(turn), "idempotency_key": key}
 	if key == "" {
 		err := errors.New("wsm: empty idempotency key")
 		s.log.Error(op, "refused an empty idempotency key", withError(fields, err))
@@ -485,7 +485,7 @@ func (s *store) ClaimIdempotencyKey(ctx context.Context, id WorkspaceID, key str
 		return IdempotencyClaim{}, err
 	}
 	s.log.Debug(op, "claimed the idempotency key", dlog.Context{
-		"workspace": string(id), "idempotency_key": key, "offered_turn": string(turn),
+		dlog.KeyWorkspaceID: string(id), "idempotency_key": key, "offered_turn": string(turn),
 		"standing": claim.Standing.String(), "turn": string(claim.Turn),
 		"evidence": claim.Evidence, "reopened": claim.Reopened,
 	})
@@ -541,7 +541,7 @@ func reopenAmbiguousClose(ctx context.Context, tx *sql.Tx, id WorkspaceID, turn 
 // queue took.
 func (s *store) AcceptIdempotencyKey(ctx context.Context, id WorkspaceID, key string, turn TurnID) error {
 	const op = "daemon.wsm.accept_idempotency_key"
-	fields := dlog.Context{"workspace": string(id), "turn": string(turn), "idempotency_key": key}
+	fields := dlog.Context{dlog.KeyWorkspaceID: string(id), "turn": string(turn), "idempotency_key": key}
 	if key == "" {
 		err := errors.New("wsm: empty idempotency key")
 		s.log.Error(op, "refused to accept an empty idempotency key", withError(fields, err))
@@ -590,7 +590,7 @@ func (s *store) AcceptIdempotencyKey(ctx context.Context, id WorkspaceID, key st
 // own interrupted terminal lost its work silently.
 func (s *store) CloseOrphans(ctx context.Context, id WorkspaceID, at time.Time, cut OrphanCut) (OrphanReport, error) {
 	var report OrphanReport
-	err := s.write(ctx, "daemon.wsm.close_orphans", dlog.Context{"workspace": string(id), "at": at}, func(ctx context.Context, tx *sql.Tx) error {
+	err := s.write(ctx, "daemon.wsm.close_orphans", dlog.Context{dlog.KeyWorkspaceID: string(id), "at": at}, func(ctx context.Context, tx *sql.Tx) error {
 		// Reading through the same all-or-nothing decoder is what makes a
 		// corrupt turn row abort the whole teardown rather than close a subset.
 		open, err := openTurns(ctx, tx, id)

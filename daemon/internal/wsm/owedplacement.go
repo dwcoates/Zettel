@@ -29,7 +29,7 @@ CREATE TABLE owed_placement_notes (
 // already owed stands as it is.
 func (s *store) OwePlacementNote(ctx context.Context, id WorkspaceID, at time.Time) error {
 	const op = "daemon.wsm.owe_placement_note"
-	return s.write(ctx, op, dlog.Context{"workspace": string(id), "at": at}, func(ctx context.Context, tx *sql.Tx) error {
+	return s.write(ctx, op, dlog.Context{dlog.KeyWorkspaceID: string(id), "at": at}, func(ctx context.Context, tx *sql.Tx) error {
 		_, err := tx.ExecContext(ctx,
 			`INSERT INTO owed_placement_notes (workspace_id, owed_at) VALUES (?, ?) ON CONFLICT(workspace_id) DO NOTHING`, id, sqlrows.Nanos(at))
 		return err
@@ -42,7 +42,7 @@ func (s *store) OwePlacementNote(ctx context.Context, id WorkspaceID, at time.Ti
 func (s *store) TakeOwedPlacementNote(ctx context.Context, id WorkspaceID) (bool, error) {
 	const op = "daemon.wsm.take_owed_placement_note"
 	found := false
-	err := s.write(ctx, op, dlog.Context{"workspace": string(id)}, func(ctx context.Context, tx *sql.Tx) error {
+	err := s.write(ctx, op, dlog.Context{dlog.KeyWorkspaceID: string(id)}, func(ctx context.Context, tx *sql.Tx) error {
 		var at int64
 		err := tx.QueryRowContext(ctx, `DELETE FROM owed_placement_notes WHERE workspace_id = ? RETURNING owed_at`, id).Scan(&at)
 		if errors.Is(err, sql.ErrNoRows) {

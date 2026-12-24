@@ -204,7 +204,7 @@ func (o *orchestrator) TestLogPath(ctx context.Context, ws ids.WorkspaceID, toke
 	const op = "daemon.merge.test_log"
 	log := o.log(ctx, ws)
 	refusal := func(why string, reason refusalarm.Nested, fields dlog.Context) error {
-		record := dlog.Context{"workspace": string(ws), "token": token, "why": why}
+		record := dlog.Context{dlog.KeyWorkspaceID: string(ws), "token": token, "why": why}
 		for name, value := range fields {
 			record[name] = value
 		}
@@ -222,7 +222,7 @@ func (o *orchestrator) TestLogPath(ctx context.Context, ws ids.WorkspaceID, toke
 		path, isLead, err := o.fixGateLogPath(ctx, ws, round)
 		if err != nil {
 			log.Error(op, "could not read whether the workspace is a merge queue lead to resolve a test log token",
-				dlog.Context{"workspace": string(ws), "token": token, "error": err.Error()})
+				dlog.Context{dlog.KeyWorkspaceID: string(ws), "token": token, "error": err.Error()})
 			return "", err
 		}
 		if isLead {
@@ -235,7 +235,7 @@ func (o *orchestrator) TestLogPath(ctx context.Context, ws ids.WorkspaceID, toke
 	}
 	if err != nil {
 		log.Error(op, "could not read the merge ledger to resolve a test log token",
-			dlog.Context{"workspace": string(ws), "token": token, "error": err.Error()})
+			dlog.Context{dlog.KeyWorkspaceID: string(ws), "token": token, "error": err.Error()})
 		return "", err
 	}
 	if ran != ws {
@@ -255,13 +255,13 @@ func (o *orchestrator) existingTestLog(ctx context.Context, ws ids.WorkspaceID, 
 		if errors.Is(err, os.ErrNotExist) {
 			why := fmt.Sprintf("the log %s is no longer there", path)
 			log.Info(op, "refused a test log token whose log aged out of the log retention", dlog.Context{
-				"workspace": string(ws), "token": token, "why": why, "retention": logging.DefaultRetention.String()})
+				dlog.KeyWorkspaceID: string(ws), "token": token, "why": why, "retention": logging.DefaultRetention.String()})
 			return "", &RefusalError{Arm: ArmUnknownMergeTestLog, Workspace: ws, Reason: why,
 				Fields: map[string]any{"reason": reasonTestLogAgedOut}}
 		}
-		log.Error(op, "could not read a test log's file", dlog.Context{"workspace": string(ws), "path": path, "error": err.Error()})
+		log.Error(op, "could not read a test log's file", dlog.Context{dlog.KeyWorkspaceID: string(ws), "path": path, "error": err.Error()})
 		return "", err
 	}
-	log.Debug(op, "resolved a test log token", dlog.Context{"workspace": string(ws), "token": token, "path": path})
+	log.Debug(op, "resolved a test log token", dlog.Context{dlog.KeyWorkspaceID: string(ws), "token": token, "path": path})
 	return path, nil
 }

@@ -210,7 +210,7 @@ func (m *Monitor) FaultOpened(ws ids.WorkspaceID, line health.FaultLine) {
 	standing := len(m.faults)
 	m.mu.Unlock()
 	m.deps.Log.Debug(op, "a network fault opened; the network is down", dlog.Context{
-		"fault": string(line.ID), "workspace": string(ws), "network_faults": standing,
+		"fault": string(line.ID), dlog.KeyWorkspaceID: string(ws), "network_faults": standing,
 	})
 }
 
@@ -226,7 +226,7 @@ func (m *Monitor) FaultClosed(ws ids.WorkspaceID, id ids.FaultID) {
 	standing, observed := len(m.faults), m.observed
 	outage, listeners, restored := m.restoreIfUpLocked()
 	m.mu.Unlock()
-	fields := dlog.Context{"fault": string(id), "workspace": string(ws), "network_faults": standing, "observed_outage": observed}
+	fields := dlog.Context{"fault": string(id), dlog.KeyWorkspaceID: string(ws), "network_faults": standing, "observed_outage": observed}
 	if restored {
 		m.deps.Log.Info(op, "the last network fault closed; the network is restored", dlog.Merge(fields, outageFields(outage)))
 		tell(listeners, outage)

@@ -170,8 +170,8 @@ func TestTheSweepDeletesTheBranchesLandedWorkspacesLeftBehind(t *testing.T) {
 							want = string(ws.ID)
 						}
 					}
-					if record.Context["workspace"] != want {
-						t.Fatalf("the branch was judged by workspace %v, want %s's (%s)", record.Context["workspace"], tc.wantWorkspace, want)
+					if record.Context[dlog.KeyWorkspaceID] != want {
+						t.Fatalf("the branch was judged by workspace %v, want %s's (%s)", record.Context[dlog.KeyWorkspaceID], tc.wantWorkspace, want)
 					}
 				}
 			}

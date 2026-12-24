@@ -131,7 +131,7 @@ func (r *run) goOnAfterResumedStep(ctx context.Context, tip, targetBranch string
 // tip, keeping its fixing attempts.
 func (r *run) rebaseOntoMoved(ctx context.Context, tip, now, targetBranch string, fromAttempt int) (outcome, bool, error) {
 	r.o.log(ctx, r.ws).Info("daemon.merge.resume", "the target moved while the merge was suspended; it rebases onto the new tip before it goes on", dlog.Context{
-		"workspace": string(r.ws), "lease": string(r.lease.ID), "target": targetBranch, "rebased_on": tip, "tip": now})
+		dlog.KeyWorkspaceID: string(r.ws), "lease": string(r.lease.ID), "target": targetBranch, "rebased_on": tip, "tip": now})
 	if out, landed, err := r.concludeIfLanded(ctx, now, targetBranch); err != nil || landed {
 		if landed {
 			r.retireTestRun(ctx, "the target's new tip already carries the branch's work")
@@ -215,7 +215,7 @@ func (r *run) resumeAttempt(ctx context.Context, res *progressDoc) (outcome, boo
 			return r.rebaseOntoMoved(ctx, tip, now, targetBranch, res.FixAttempt)
 		}
 		r.o.log(ctx, r.ws).Info("daemon.merge.resume", "the test gate the restart cut watches its run on the test service again, or starts one", dlog.Context{
-			"workspace": string(r.ws), "lease": string(r.lease.ID), "round": r.activeRound().n, "attempt": res.FixAttempt})
+			dlog.KeyWorkspaceID: string(r.ws), "lease": string(r.lease.ID), "round": r.activeRound().n, "attempt": res.FixAttempt})
 		return r.afterRebase(ctx, tip, targetBranch, res.FixAttempt, true)
 	case TabFixes:
 		if gaveUp, err := r.resumeFix(ctx, res, targetBranch); err != nil || gaveUp != nil {
@@ -261,7 +261,7 @@ func (r *run) landedOn(ctx context.Context, tip, targetBranch string) (bool, err
 		return false, nil
 	}
 	r.o.log(ctx, r.ws).Info("daemon.merge.rebase", "the target's tip already carries the branch's work under other commits; merging it would change nothing", dlog.Context{
-		"workspace": string(r.ws), "branch": branch, "target": targetBranch, "tip": tip, "tree": tipTree})
+		dlog.KeyWorkspaceID: string(r.ws), "branch": branch, "target": targetBranch, "tip": tip, "tree": tipTree})
 	return true, nil
 }
 
@@ -290,7 +290,7 @@ func (r *run) alreadyOn(ctx context.Context, targetBranch string) (outcome, erro
 		return outcome{}, fmt.Errorf("merge: resolving %s: %w", r.subject.branch, err)
 	}
 	r.o.log(ctx, r.ws).Info("daemon.merge.rebase", "the branch is already on its target; the merge concludes with nothing to land", dlog.Context{
-		"workspace": string(r.ws), "branch": r.subject.branch, "target": targetBranch, "tip": tip})
+		dlog.KeyWorkspaceID: string(r.ws), "branch": r.subject.branch, "target": targetBranch, "tip": tip})
 	return outcome{landed: tip, target: targetBranch, alreadyOn: targetBranch}, nil
 }
 
@@ -355,7 +355,7 @@ func (r *run) untilCommitted(ctx context.Context, tip, targetBranch string, firs
 		if !errors.As(err, &dirty) {
 			return out, err
 		}
-		fields := dlog.Context{"workspace": string(r.ws), "lease": string(r.lease.ID), "worktree": dirty.dir, "refused_by_git": dirty.refused != nil}
+		fields := dlog.Context{dlog.KeyWorkspaceID: string(r.ws), "lease": string(r.lease.ID), "worktree": dirty.dir, "refused_by_git": dirty.refused != nil}
 		r.o.log(ctx, r.ws).Info(op, "the rebase met uncommitted changes in the worktree; the workspace is prompted to commit them and the merge keeps its place", fields)
 		clean, err := r.promptUntilCommitted(ctx, commitAsk{
 			op:        op,
@@ -409,7 +409,7 @@ func (r *run) rebaseFrom(ctx context.Context, tip, targetBranch string, resolved
 			return gaveUp, err
 		}
 		r.o.log(ctx, r.ws).Info(op, "the resolved rebase is continued and kept; the branch now rebases from its resolved commits onto the target's new tip", dlog.Context{
-			"workspace": string(r.ws), "branch": branch, "worktree": dir, "resolved_tip": resolved.Tip, "onto": tip})
+			dlog.KeyWorkspaceID: string(r.ws), "branch": branch, "worktree": dir, "resolved_tip": resolved.Tip, "onto": tip})
 	}
 	clean, err := r.git.IsClean(ctx, dir)
 	if err != nil {
@@ -485,7 +485,7 @@ func (r *run) rebaseFrom(ctx context.Context, tip, targetBranch string, resolved
 		return nil, err
 	}
 	r.o.log(ctx, r.ws).Info(op, "rebasing the branch onto the target's tip", dlog.Context{
-		"workspace": string(r.ws), "branch": branch, "worktree": dir, "onto": tip, "commits": len(commits)})
+		dlog.KeyWorkspaceID: string(r.ws), "branch": branch, "worktree": dir, "onto": tip, "commits": len(commits)})
 	step, err := r.git.StartRebase(ctx, dir, tip, shasOf(commits))
 	return r.replayLoop(ctx, p, step, err, tip, targetBranch)
 }
@@ -577,14 +577,14 @@ func (r *run) replayLoop(ctx context.Context, p *replay, step gitclient.RebaseSt
 				err = fmt.Errorf("the rebase stayed stopped on %s after it was continued: git did not commit the resolution rerere staged in %s",
 					short(commit.SHA), strings.Join(step.Resolved, ", "))
 				r.o.log(ctx, r.ws).Error("daemon.merge.rerere", "continuing a rerere-resolved commit left the rebase where it stood", dlog.Context{
-					"workspace": string(r.ws), "commit": commit.SHA, "files": strings.Join(step.Resolved, ", "), "worktree": dir})
+					dlog.KeyWorkspaceID: string(r.ws), "commit": commit.SHA, "files": strings.Join(step.Resolved, ", "), "worktree": dir})
 				continue
 			}
 			resolvedAt = i
 			r.rebasing.Commits[i].Lines = append(r.rebasing.Commits[i].Lines, fmt.Sprintf("conflicted in %d file(s), resolved as before", len(step.Resolved)))
 			r.publishCommit(i, false)
 			r.o.log(ctx, r.ws).Info("daemon.merge.rerere", "a replayed commit conflicted as before; the recorded resolution was reused and nothing is prompted", dlog.Context{
-				"workspace": string(r.ws), "commit": commit.SHA, "files": strings.Join(step.Resolved, ", "), "worktree": dir})
+				dlog.KeyWorkspaceID: string(r.ws), "commit": commit.SHA, "files": strings.Join(step.Resolved, ", "), "worktree": dir})
 			step, err = r.git.ContinueRebase(ctx, dir)
 			continue
 		}
@@ -654,7 +654,7 @@ func (r *run) keptCommits(ctx context.Context, p *replay, tip, targetBranch stri
 	if entry.Resolved != nil {
 		declared = entry.Resolved.AlreadyLanded
 	}
-	fields := dlog.Context{"workspace": string(r.ws), "branch": branch, "worktree": dir, "tip": tip, "head": p.head, "commits": len(p.commits)}
+	fields := dlog.Context{dlog.KeyWorkspaceID: string(r.ws), "branch": branch, "worktree": dir, "tip": tip, "head": p.head, "commits": len(p.commits)}
 	switch {
 	case !empty && declared == "":
 		return nil, nil
@@ -744,7 +744,7 @@ func (r *run) resumeRebase(ctx context.Context, p *replay, tip, targetBranch, br
 		}
 		p.done = len(onTip)
 		r.o.log(ctx, r.ws).Info(op, "the rebase goes on where git stopped it", dlog.Context{
-			"workspace": string(r.ws), "worktree": dir, "replayed": p.done, "total": len(p.commits), "conflicted": len(files)})
+			dlog.KeyWorkspaceID: string(r.ws), "worktree": dir, "replayed": p.done, "total": len(p.commits), "conflicted": len(files)})
 		r.setStep(ctx, footer.StepRebasing, func(f *footer.MergeFacts) {
 			f.Replayed, f.Total = p.done, len(p.commits)
 			f.Line = rebaseCommandLine(pickLine(p.commits[p.done]))
@@ -763,7 +763,7 @@ func (r *run) resumeRebase(ctx context.Context, p *replay, tip, targetBranch, br
 	}
 	if onTip {
 		r.o.log(ctx, r.ws).Info(op, "the rebase had finished before the restart; the merge goes on to its tests", dlog.Context{
-			"workspace": string(r.ws), "worktree": dir, "total": len(p.commits)})
+			dlog.KeyWorkspaceID: string(r.ws), "worktree": dir, "total": len(p.commits)})
 		p.done = max(len(p.commits)-1, 0)
 		r.resumeReplay(p)
 		landed, err := r.keptCommits(ctx, p, tip, targetBranch)
@@ -779,7 +779,7 @@ func (r *run) resumeRebase(ctx context.Context, p *replay, tip, targetBranch, br
 	}
 	if head == branchHead && p.done == 0 {
 		r.o.log(ctx, r.ws).Info(op, "the rebase had not begun before the restart; it begins now", dlog.Context{
-			"workspace": string(r.ws), "worktree": dir, "total": len(p.commits)})
+			dlog.KeyWorkspaceID: string(r.ws), "worktree": dir, "total": len(p.commits)})
 		return r.untilCommitted(ctx, tip, targetBranch, func() (*outcome, error) {
 			r.resumeReplay(p)
 			r.publishReplay()
@@ -891,7 +891,7 @@ func (r *run) conflict(ctx context.Context, p *replay, files []string, targetBra
 	// commit's subtab stay live across the resolution.
 	r.closeTab(ctx, p.round, "failed")
 	r.o.log(ctx, r.ws).Info(op, "a replayed commit conflicted; the requester's session resolves it", dlog.Context{
-		"workspace": string(r.ws), "commit": commit.SHA, "files": strings.Join(files, ", "), "worktree": r.subject.dir,
+		dlog.KeyWorkspaceID: string(r.ws), "commit": commit.SHA, "files": strings.Join(files, ", "), "worktree": r.subject.dir,
 		"attempt": r.conflictAttempts, "of": MaxConflictAttempts})
 	return r.promptConflict(ctx, p, commit, files, targetBranch)
 }
@@ -1021,7 +1021,7 @@ func (r *run) conflictSettled(ctx context.Context, p *replay, round tabRound, cl
 		r.settleConflictAttempt(p, cut+" cut this resolution short; it is prompted again")
 		r.closeTab(ctx, round, "restarted")
 		r.o.log(ctx, r.ws).Info(op, "{cut} cut the conflict resolution short; it is prompted again and spends no attempt", dlog.Context{
-			"cut": cut, "workspace": string(r.ws), "commit": commit.SHA, "close": close.String(), "attempt": r.conflictAttempts, "of": MaxConflictAttempts})
+			"cut": cut, dlog.KeyWorkspaceID: string(r.ws), "commit": commit.SHA, "close": close.String(), "attempt": r.conflictAttempts, "of": MaxConflictAttempts})
 		return r.promptConflict(ctx, p, commit, remaining, targetBranch)
 	}
 	why := ""
@@ -1040,7 +1040,7 @@ func (r *run) conflictSettled(ctx context.Context, p *replay, round tabRound, cl
 		r.settleConflictAttempt(p, retry)
 		r.closeTab(ctx, round, "failed")
 		r.o.log(ctx, r.ws).Info(op, "the conflict resolution did not resolve the commit; the session tries again", dlog.Context{
-			"workspace": string(r.ws), "commit": commit.SHA, "attempt": r.conflictAttempts, "of": MaxConflictAttempts, "why": why})
+			dlog.KeyWorkspaceID: string(r.ws), "commit": commit.SHA, "attempt": r.conflictAttempts, "of": MaxConflictAttempts, "why": why})
 		files := remaining
 		if len(files) == 0 {
 			files, err = r.git.ConflictedFiles(ctx, r.subject.dir)
@@ -1061,7 +1061,7 @@ func (r *run) conflictSettled(ctx context.Context, p *replay, round tabRound, cl
 		r.publishCommit(i, false)
 		r.closeTab(ctx, round, "failed")
 		r.o.log(ctx, r.ws).Info(op, "the conflict resolution gave up; the merge fails and the rebase is left in progress", dlog.Context{
-			"workspace": string(r.ws), "why": why, "worktree": r.subject.dir})
+			dlog.KeyWorkspaceID: string(r.ws), "why": why, "worktree": r.subject.dir})
 		out := failedIn(footer.FailedConflicts, summary)
 		return &out, nil
 	}
@@ -1148,7 +1148,7 @@ func (r *run) testAndFix(ctx context.Context, tip, targetBranch string, fromAtte
 		// attempt and no handover check.
 		if r.target.untested() {
 			r.o.log(ctx, r.ws).Info("daemon.merge.tests", "the repository's local merge runs no tests; the rebased branch lands untested", dlog.Context{
-				"workspace": string(r.ws), "head": head, "tip": tip, "target": targetBranch})
+				dlog.KeyWorkspaceID: string(r.ws), "head": head, "tip": tip, "target": targetBranch})
 			return head, nil, nil
 		}
 		// A FIXING ATTEMPT THAT COMMITTED NOTHING RUNS NO SUITE (owner ruling,
@@ -1170,7 +1170,7 @@ func (r *run) testAndFix(ctx context.Context, tip, targetBranch string, fromAtte
 				return "", &out, nil
 			}
 			r.o.log(ctx, r.ws).Info("daemon.merge.fixes", "the fixing attempt committed nothing, but every test the gate failed passed on its inputs and is a race finding the merge queue lead owns; the suites run again", dlog.Context{
-				"workspace": string(r.ws), "head": head, "archive": r.failedArchive})
+				dlog.KeyWorkspaceID: string(r.ws), "head": head, "archive": r.failedArchive})
 			r.failedHead, r.failedArchive = "", ""
 		}
 		if attempt == fromAttempt && !resumeTests {
@@ -1286,7 +1286,7 @@ func (r *run) branchConfigUnreadable(ctx context.Context, head string) (*outcome
 		// lack: the repository's config is its main checkout's, read as it
 		// always is (deployTargetFor).
 		r.o.log(ctx, r.ws).Debug(op, "the rebased branch carries no lifecycle config; nothing on it to check", dlog.Context{
-			"workspace": string(r.ws), "dir": r.subject.dir, "path": missing.Path})
+			dlog.KeyWorkspaceID: string(r.ws), "dir": r.subject.dir, "path": missing.Path})
 		return nil, nil
 	case errors.As(err, &invalid):
 		why = fmt.Sprintf("the branch's lifecycle config %s is one the daemon running this queue cannot read (%s); land the support for a new field first, and name the field in a later change", invalid.Path, invalid.Detail)
@@ -1294,7 +1294,7 @@ func (r *run) branchConfigUnreadable(ctx context.Context, head string) (*outcome
 		return nil, fmt.Errorf("merge: reading the lifecycle config of %s at %s: %w", r.subject.dir, short(head), err)
 	}
 	r.o.log(ctx, r.ws).Warn(op, "the rebased branch's lifecycle config cannot be read by this daemon; the merge fails before its gate", dlog.Context{
-		"workspace": string(r.ws), "dir": r.subject.dir, "head": head, "error": err.Error()})
+		dlog.KeyWorkspaceID: string(r.ws), "dir": r.subject.dir, "head": head, "error": err.Error()})
 	out := failedIn(footer.FailedOther, why)
 	return &out, nil
 }
@@ -1305,7 +1305,7 @@ func (r *run) branchConfigUnreadable(ctx context.Context, head string) (*outcome
 func (r *run) fixesCommittedNothing(ctx context.Context, head string) outcome {
 	summary := fmt.Sprintf("the fixing attempt committed nothing to %s, so the suite is not run again on %s, the head it failed on", r.subject.branch, short(head))
 	r.o.log(ctx, r.ws).Info("daemon.merge.fixes", "the fixing attempt committed nothing; the merge fails without running the suite again", dlog.Context{
-		"workspace": string(r.ws), "head": head, "branch": r.subject.branch})
+		dlog.KeyWorkspaceID: string(r.ws), "head": head, "branch": r.subject.branch})
 	r.settleTesting(summary)
 	return failedIn(footer.FailedTests, summary)
 }
@@ -1315,7 +1315,7 @@ func (r *run) fixesCommittedNothing(ctx context.Context, head string) outcome {
 // settled failed, all with the one summary.
 func (r *run) fixesExhausted(ctx context.Context, archive string, extra dlog.Context) outcome {
 	summary := fmt.Sprintf("the tests still fail after %d fixing attempts; the whole run is archived at %s", MaxFixAttempts, archive)
-	fields := dlog.Context{"workspace": string(r.ws), "attempts": MaxFixAttempts, "archive": archive}
+	fields := dlog.Context{dlog.KeyWorkspaceID: string(r.ws), "attempts": MaxFixAttempts, "archive": archive}
 	for k, v := range extra {
 		fields[k] = v
 	}
@@ -1439,7 +1439,7 @@ func (r *run) fixSettled(ctx context.Context, round tabRound, n, attempt int, fa
 		r.publishFixing(n, round.settled(r.o.nowMS(), cut+" cut this fixing attempt short; it is prompted again"), attempt)
 		r.closeTab(ctx, round, "restarted")
 		r.o.log(ctx, r.ws).Info(op, "{cut} cut the fixing attempt short; it is prompted again and spends no attempt", dlog.Context{
-			"cut": cut, "workspace": string(r.ws), "attempt": attempt, "of": MaxFixAttempts, "close": close.String()})
+			"cut": cut, dlog.KeyWorkspaceID: string(r.ws), "attempt": attempt, "of": MaxFixAttempts, "close": close.String()})
 		return r.promptFix(ctx, attempt, failing, targetBranch)
 	}
 	// A FIXING TURN NEVER HANDS THE MERGE BACK WITH UNCOMMITTED WORK: the
@@ -1518,7 +1518,7 @@ func (r *run) promptUntilCommitted(ctx context.Context, ask commitAsk, used *int
 		if err != nil {
 			return false, fmt.Errorf("merge: reading whether %s is clean %s: %w", dir, ask.reading, err)
 		}
-		fields := dlog.Context{"workspace": string(r.ws), "lease": string(r.lease.ID), "worktree": dir}
+		fields := dlog.Context{dlog.KeyWorkspaceID: string(r.ws), "lease": string(r.lease.ID), "worktree": dir}
 		for k, v := range ask.fields {
 			fields[k] = v
 		}
@@ -1568,7 +1568,7 @@ func (r *run) fixGaveUp(ctx context.Context, round tabRound, n, attempt int, why
 	r.settleTesting(why)
 	r.closeTab(ctx, round, "failed")
 	r.o.log(ctx, r.ws).Info("daemon.merge.fixes", "the fixing attempt gave up; the merge fails", dlog.Context{
-		"workspace": string(r.ws), "attempt": attempt, "why": why})
+		dlog.KeyWorkspaceID: string(r.ws), "attempt": attempt, "why": why})
 	out := failedIn(footer.FailedTests, why)
 	return &out
 }
@@ -1630,7 +1630,7 @@ func (r *run) commit(ctx context.Context, tip, head, targetBranch string) (outco
 	}
 	if now != tip {
 		r.o.log(ctx, r.ws).Info(op, "the target moved since the rebase began; the merge starts over on its new tip", dlog.Context{
-			"workspace": string(r.ws), "target": targetBranch, "rebased_on": tip, "tip": now})
+			dlog.KeyWorkspaceID: string(r.ws), "target": targetBranch, "rebased_on": tip, "tip": now})
 		return outcome{}, true, nil
 	}
 	round := r.openTab(ctx, TabCommitting)
@@ -1705,7 +1705,7 @@ func (r *run) commitIn(ctx context.Context, round tabRound, tip, head, targetBra
 	}
 	settle("")
 	r.o.log(ctx, r.ws).Info(op, "the target was fast-forwarded to the merge commit of the gated branch", dlog.Context{
-		"workspace": string(r.ws), "target": targetBranch, "commit": commit, "gated": head})
+		dlog.KeyWorkspaceID: string(r.ws), "target": targetBranch, "commit": commit, "gated": head})
 	out, err := r.landed(ctx, commit, tip, targetBranch)
 	return out, false, err
 }
@@ -1730,7 +1730,7 @@ func (r *run) landed(ctx context.Context, commit, base, targetBranch string) (ou
 		// the account of it, not a failed merge: it is recorded, and the run
 		// concludes as merged with no range (so no deploy is told of it).
 		r.o.log(ctx, r.ws).Error("daemon.merge.commit", "the landed merge's range could not be read; no deploy is told of it", dlog.Context{
-			"workspace": string(r.ws), "commit": commit, "error": err.Error()})
+			dlog.KeyWorkspaceID: string(r.ws), "commit": commit, "error": err.Error()})
 		commits = nil
 	}
 	return outcome{landed: commit, target: targetBranch, commits: commits, version: version}, nil
@@ -1762,7 +1762,7 @@ func (r *run) resumeCommit(ctx context.Context, res *progressDoc) (outcome, bool
 	}
 	if carried {
 		r.o.log(ctx, r.ws).Info(op, "the target was fast-forwarded to the merge commit before the restart; the merge has landed", dlog.Context{
-			"workspace": string(r.ws), "target": res.TargetBranch, "commit": res.MergeCommit, "tip": now})
+			dlog.KeyWorkspaceID: string(r.ws), "target": res.TargetBranch, "commit": res.MergeCommit, "tip": now})
 		r.upsert(round, committingTab(round.settled(r.o.nowMS(), ""), message))
 		r.closeTab(ctx, round, "succeeded")
 		// THE VERSION COUNTS FROM WHAT THE TARGET HOLDS NOW, never from the tip
@@ -1780,13 +1780,13 @@ func (r *run) resumeCommit(ctx context.Context, res *progressDoc) (outcome, bool
 	}
 	if now != res.Tip {
 		r.o.log(ctx, r.ws).Info(op, "the target moved since the rebase began; the merge starts over on its new tip", dlog.Context{
-			"workspace": string(r.ws), "target": res.TargetBranch, "rebased_on": res.Tip, "tip": now})
+			dlog.KeyWorkspaceID: string(r.ws), "target": res.TargetBranch, "rebased_on": res.Tip, "tip": now})
 		r.upsert(round, committingTab(round.settled(r.o.nowMS(), "the target moved; the merge starts over on its new tip"), message))
 		r.closeTab(ctx, round, "restarted")
 		return outcome{}, true, nil
 	}
 	r.o.log(ctx, r.ws).Info(op, "the merge commit is made again: the target had not moved to it before the restart", dlog.Context{
-		"workspace": string(r.ws), "target": res.TargetBranch, "tip": res.Tip, "gated": head})
+		dlog.KeyWorkspaceID: string(r.ws), "target": res.TargetBranch, "tip": res.Tip, "gated": head})
 	if err := r.checkpoint(ctx, TabCommitting, func(d *progressDoc) { d.MergeCommit = "" }); err != nil {
 		return outcome{}, false, err
 	}
@@ -1861,7 +1861,7 @@ func (r *run) dropTree(ctx context.Context) {
 	}
 	if err := r.git.RemoveWorktree(context.WithoutCancel(ctx), r.subject.targetDir, tree); err != nil {
 		r.o.log(ctx, r.ws).Error("daemon.merge.tree", "could not remove the queue's merge tree", dlog.Context{
-			"workspace": string(r.ws), "tree": tree, "error": err.Error()})
+			dlog.KeyWorkspaceID: string(r.ws), "tree": tree, "error": err.Error()})
 	}
 }
 

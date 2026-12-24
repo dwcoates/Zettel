@@ -134,11 +134,11 @@ func ResolvesConflicts(state MergeQueueState, aside MergeAside) bool {
 // anything.
 func (s *store) RecordResolvedRebase(ctx context.Context, repo RepoKey, id WorkspaceID, resolved ResolvedRebase) error {
 	const op = "daemon.wsm.record_resolved_rebase"
-	key, err := s.normalizedRepoKey(op, repo, dlog.Context{"repo": string(repo), "workspace": string(id)})
+	key, err := s.normalizedRepoKey(op, repo, dlog.Context{"repo": string(repo), dlog.KeyWorkspaceID: string(id)})
 	if err != nil {
 		return err
 	}
-	fields := dlog.Context{"repo": string(key), "workspace": string(id), "resolved_tip": resolved.Tip,
+	fields := dlog.Context{"repo": string(key), dlog.KeyWorkspaceID: string(id), "resolved_tip": resolved.Tip,
 		"resolved_branch_head": resolved.BranchHead, "resolved_turn": string(resolved.Turn)}
 	if err := resolved.validate(); err != nil {
 		s.log.Error(op, "refused a malformed resolved rebase", withError(fields, err))
@@ -168,11 +168,11 @@ WHERE repo_key = ? AND workspace_id = ?`, tip, head, turn, key, id)
 // ErrNotFound.
 func (s *store) ClearResolvedRebase(ctx context.Context, repo RepoKey, id WorkspaceID) (bool, error) {
 	const op = "daemon.wsm.clear_resolved_rebase"
-	key, err := s.normalizedRepoKey(op, repo, dlog.Context{"repo": string(repo), "workspace": string(id)})
+	key, err := s.normalizedRepoKey(op, repo, dlog.Context{"repo": string(repo), dlog.KeyWorkspaceID: string(id)})
 	if err != nil {
 		return false, err
 	}
-	fields := dlog.Context{"repo": string(key), "workspace": string(id)}
+	fields := dlog.Context{"repo": string(key), dlog.KeyWorkspaceID: string(id)}
 	cleared := false
 	err = s.writeQueue(ctx, op, fields, key, func(ctx context.Context, tx *sql.Tx) error {
 		if _, _, err := entryPlace(ctx, tx, key, id); err != nil {
@@ -201,11 +201,11 @@ var errNoResolvedRebase = errors.New("wsm: only a merge whose own conflict repai
 // entry is ErrNotFound. None of them writes anything.
 func (s *store) DeclareAlreadyLanded(ctx context.Context, repo RepoKey, id WorkspaceID, reason string) error {
 	const op = "daemon.wsm.declare_already_landed"
-	key, err := s.normalizedRepoKey(op, repo, dlog.Context{"repo": string(repo), "workspace": string(id)})
+	key, err := s.normalizedRepoKey(op, repo, dlog.Context{"repo": string(repo), dlog.KeyWorkspaceID: string(id)})
 	if err != nil {
 		return err
 	}
-	fields := dlog.Context{"repo": string(key), "workspace": string(id), "reason": reason}
+	fields := dlog.Context{"repo": string(key), dlog.KeyWorkspaceID: string(id), "reason": reason}
 	if reason == "" {
 		err := errors.New("wsm: a declaration that the branch already landed says why")
 		s.log.Error(op, "refused a declaration that the branch already landed with no reason", withError(fields, err))

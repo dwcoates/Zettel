@@ -201,5 +201,5 @@ func (s *store) nextTurn(ctx context.Context, turn TurnID) (TurnID, bool, error)
 }
 
 func successionFields(m TurnSuccession) dlog.Context {
-	return dlog.Context{"workspace": string(m.Workspace), "turn": string(m.Turn), "kind": string(m.Kind), "successor": string(m.Successor)}
+	return dlog.Context{dlog.KeyWorkspaceID: string(m.Workspace), "turn": string(m.Turn), "kind": string(m.Kind), "successor": string(m.Successor)}
 }

@@ -95,7 +95,7 @@ func oneUndelivered(t *testing.T, h *harness) wsm.Fault {
 func errorRecord(t *testing.T, h *harness, op, message, cause string) dlog.Record {
 	t.Helper()
 	record, ok := dlog.FindRecord(h.log.Records(), dlog.RecordQuery{Level: "error", Operation: op, Message: message})
-	if !ok || record.Context["workspace"] != string(theWorkspace) || !strings.Contains(fmt.Sprint(record.Context["cause"]), cause) {
+	if !ok || record.Context[dlog.KeyWorkspaceID] != string(theWorkspace) || !strings.Contains(fmt.Sprint(record.Context["cause"]), cause) {
 		t.Fatalf("records = %+v, want %q at ERROR naming the workspace and %q", h.log.Records(), message, cause)
 	}
 	return record
@@ -241,7 +241,7 @@ func TestAKeepaliveTheCacheLapsedAfterWasMissed(t *testing.T) {
 	// Assert
 	record, ok := dlog.FindRecord(h.log.Records(), dlog.RecordQuery{Level: "error", Operation: opDrive,
 		Message: "a keep-alive that came due was not sent before the cache lapsed; the keeper missed it"})
-	if !ok || record.Context["workspace"] != string(theWorkspace) || record.Context["late_by"] != (30*time.Second).String() {
+	if !ok || record.Context[dlog.KeyWorkspaceID] != string(theWorkspace) || record.Context["late_by"] != (30*time.Second).String() {
 		t.Fatalf("records = %+v, want the miss at ERROR with how late it was", h.log.Records())
 	}
 	if fault := oneUndelivered(t, h); !strings.Contains(fault.Evidence[health.EvidenceCause], "before the keep-alive went out") {

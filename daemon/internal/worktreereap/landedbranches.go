@@ -81,18 +81,18 @@ func (s *repoSweep) sweepLandedBranches(ctx context.Context) {
 			if err != nil {
 				s.fail(ctx, opLandedBranch, logsite.Msg("could not probe the branch a landed branch landed into; the branch is kept"),
 					dlog.Context{"repo": s.repo.Dir, "branch": branch, "into": landing.Into,
-						"workspace": string(ws.ID), "repo_id": string(s.repo.ID)}, err)
+						dlog.KeyWorkspaceID: string(ws.ID), "repo_id": string(s.repo.ID)}, err)
 				continue
 			}
 			if !present {
 				s.r.deps.Log.Info(opLandedBranch, "the branch a landed branch landed into is gone; judging it by the default branch",
 					dlog.Context{"repo": s.repo.Dir, "branch": branch, "gone_into": landing.Into, "into": s.defaultBranch,
-						"workspace": string(ws.ID), "repo_id": string(s.repo.ID)})
+						dlog.KeyWorkspaceID: string(ws.ID), "repo_id": string(s.repo.ID)})
 				landing.Into = s.defaultBranch
 			}
 		}
 		outcome, err := landedbranch.Retire(ctx, s.r.deps.Git, s.r.deps.Log, opLandedBranch, s.repo.Dir, branch, landing,
-			dlog.Context{"workspace": string(ws.ID), "repo_id": string(s.repo.ID)})
+			dlog.Context{dlog.KeyWorkspaceID: string(ws.ID), "repo_id": string(s.repo.ID)})
 		if err != nil {
 			// Retire recorded the error, at INFO when the daemon stopped
 			// it; a stopped retirement is counted as no failure.

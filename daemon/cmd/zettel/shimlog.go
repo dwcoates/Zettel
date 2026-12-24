@@ -71,7 +71,7 @@ func forceShimLogRoll(
 		req.Log.Error(shimLogRollOperation, "could not resolve the workspace whose shim log reached its hard ceiling", fields)
 		return
 	}
-	fields["workspace"] = string(workspace.ID)
+	fields[dlog.KeyWorkspaceID] = string(workspace.ID)
 	req.Log.Info(shimLogRollOperation, "asking the bounce registry to roll the workspace's shim at freeness", fields)
 	done := func(err error) {
 		ended := copyFields(fields)

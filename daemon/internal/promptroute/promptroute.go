@@ -120,7 +120,7 @@ func New(deps Deps) (*Router, error) {
 // went is read again and the prompt sent there under the same idempotency key.
 // Each daemon is asked at most once.
 func (r *Router) Submit(ctx context.Context, ws ids.WorkspaceID, said *conversationv1.UserSaid, key string, origin conversationv1.PromptOrigin, sentBy *ids.WorkspaceID, delivery wsm.Delivery, target *feedid.Ref) (prompthandler.Outcome, error) {
-	fields := dlog.Context{"workspace": string(ws), "origin": origin.String(), "idempotency_key": key}
+	fields := dlog.Context{dlog.KeyWorkspaceID: string(ws), "origin": origin.String(), "idempotency_key": key}
 	if sentBy != nil || target != nil {
 		err := fmt.Errorf("promptroute: the prompt to %q names a sender or a sub-feed; the daemon's own prompts name neither", ws)
 		r.deps.Log.Error(op, "refused a prompt that is not the daemon's own", dlog.WithCause(fields, err))
@@ -277,7 +277,7 @@ func NewHolds(queue Queue, serving Serving, log dlog.Logger) *Holds {
 func (h *Holds) Supersede(ctx context.Context, ws ids.WorkspaceID, turn ids.TurnID) (bool, error) {
 	if standing := h.serving.Standing(ws); standing != rollout.StandingOwned {
 		h.log.Info(op, "another daemon serves the notice's workspace, so the notice stands and is told there",
-			dlog.Context{"workspace": string(ws), "turn": string(turn), "standing": standing.String()})
+			dlog.Context{dlog.KeyWorkspaceID: string(ws), "turn": string(turn), "standing": standing.String()})
 		return false, nil
 	}
 	return h.queue.Supersede(ctx, ws, turn)

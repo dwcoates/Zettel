@@ -97,7 +97,7 @@ var errEmptyLongSummary = errors.New("a summary is put with both parts; its long
 // the caller and is refused rather than stored.
 func (s *store) PutWorkspaceSummary(ctx context.Context, id WorkspaceID, summary WorkspaceSummary) error {
 	const op = "daemon.wsm.put_workspace_summary"
-	fields := dlog.Context{"workspace": string(id), "short_summary": summary.Short, "long_summary": summary.Long}
+	fields := dlog.Context{dlog.KeyWorkspaceID: string(id), "short_summary": summary.Short, "long_summary": summary.Long}
 	switch {
 	case summary.Short == "":
 		s.log.Error(op, "refused an empty workspace summary", withError(fields, errEmptySummary))
@@ -124,7 +124,7 @@ func (s *store) PutWorkspaceSummary(ctx context.Context, id WorkspaceID, summary
 // is not an error.
 func (s *store) DropWorkspaceSummary(ctx context.Context, id WorkspaceID) (bool, error) {
 	var dropped bool
-	err := s.write(ctx, "daemon.wsm.drop_workspace_summary", dlog.Context{"workspace": string(id)}, func(ctx context.Context, tx *sql.Tx) error {
+	err := s.write(ctx, "daemon.wsm.drop_workspace_summary", dlog.Context{dlog.KeyWorkspaceID: string(id)}, func(ctx context.Context, tx *sql.Tx) error {
 		res, err := tx.ExecContext(ctx, `DELETE FROM workspace_summaries WHERE workspace_id = ?`, id)
 		if err != nil {
 			return err
@@ -164,7 +164,7 @@ func (s *store) WorkspaceSummaryOf(ctx context.Context, id WorkspaceID) (Workspa
 		out   WorkspaceSummary
 		found bool
 	)
-	err := s.read(ctx, "daemon.wsm.workspace_summary", dlog.Context{"workspace": string(id)}, func(ctx context.Context) error {
+	err := s.read(ctx, "daemon.wsm.workspace_summary", dlog.Context{dlog.KeyWorkspaceID: string(id)}, func(ctx context.Context) error {
 		_, summary, err := scanSummary(s.q(ctx).QueryRowContext(ctx,
 			`SELECT `+summaryColumns+` FROM workspace_summaries WHERE workspace_id = ?`, id))
 		if errors.Is(err, sql.ErrNoRows) {

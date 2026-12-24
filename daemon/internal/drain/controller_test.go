@@ -309,7 +309,7 @@ func TestShutdownNowExitsWhenAShimWillNotStandDown(t *testing.T) {
 	}
 	var reported bool
 	for _, rec := range records(h.log, opNow) {
-		if rec.Level == "error" && rec.Context["workspace"] == string(stubborn) {
+		if rec.Level == "error" && rec.Context[dlog.KeyWorkspaceID] == string(stubborn) {
 			reported = true
 		}
 	}
@@ -457,7 +457,7 @@ func assertSteppedOverTheWedgedShim(
 	}
 	var reported bool
 	for _, rec := range records(h.log, opNow) {
-		if rec.Level == "error" && rec.Context["workspace"] == string(wedged) {
+		if rec.Level == "error" && rec.Context[dlog.KeyWorkspaceID] == string(wedged) {
 			reported = true
 		}
 	}
@@ -1504,7 +1504,7 @@ func TestReadFailedLevelsByTheCause(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			// Arrange
 			h := newHarness(t)
-			fields := dlog.Context{"workspace": "ws-1"}
+			fields := dlog.Context{dlog.KeyWorkspaceID: "ws-1"}
 
 			// Act
 			readFailed(h.c.log, "daemon.drain.test", logsite.Msg("failed"), logsite.Msg("cut"), fields, tt.err)
@@ -1512,7 +1512,7 @@ func TestReadFailedLevelsByTheCause(t *testing.T) {
 			// Assert
 			got := records(h.log, "daemon.drain.test")
 			if len(got) != 1 || got[0].Level != tt.wantLevel || got[0].Message != tt.wantMessage ||
-				got[0].Context["cause"] != tt.err.Error() || got[0].Context["workspace"] != "ws-1" {
+				got[0].Context["cause"] != tt.err.Error() || got[0].Context[dlog.KeyWorkspaceID] != "ws-1" {
 				t.Fatalf("records = %+v, want one %s %q carrying the cause and the fields", got, tt.wantLevel, tt.wantMessage)
 			}
 			if _, stamped := fields["cause"]; stamped {

@@ -81,7 +81,7 @@ func TestStandingFinishesRecordAJudgmentThatFailed(t *testing.T) {
 	// Assert
 	record, ok := dlog.FindRecord(log.Records(), dlog.RecordQuery{Level: "error", Operation: opStandingFinish,
 		Message: "could not judge a standing finish request; it keeps standing for the next edge"})
-	if !ok || record.Context["workspace"] != "w1" {
+	if !ok || record.Context[dlog.KeyWorkspaceID] != "w1" {
 		t.Fatalf("no error record naming w1: %+v", log.Records())
 	}
 }

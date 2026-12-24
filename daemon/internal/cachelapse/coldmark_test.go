@@ -135,7 +135,7 @@ func assertColdMarkFailureRecorded(t *testing.T, h *harness, why string) {
 	if !ok {
 		t.Fatalf("no ERROR record of the failed mark: %v", h.log.Records())
 	}
-	if rec.Context["why"] != why || rec.Context["cause"] != "store unreachable" || rec.Context["workspace"] != string(theWorkspace) {
+	if rec.Context["why"] != why || rec.Context["cause"] != "store unreachable" || rec.Context[dlog.KeyWorkspaceID] != string(theWorkspace) {
 		t.Fatalf("record context = %v, want why %q, the cause and the workspace", rec.Context, why)
 	}
 }
@@ -244,7 +244,7 @@ func TestTheCacheKnownColdParksTheSession(t *testing.T) {
 				t.Fatalf("cycle stand-downs = %+v, want none: the cold park is its own", h.cycled)
 			}
 			rec, ok := dlog.FindRecord(h.log.Records(), dlog.RecordQuery{Level: "info", Operation: opColdMark, Message: "the cache is known cold; its session is parked"})
-			if !ok || rec.Context["why"] != tt.why || rec.Context["workspace"] != string(theWorkspace) {
+			if !ok || rec.Context["why"] != tt.why || rec.Context[dlog.KeyWorkspaceID] != string(theWorkspace) {
 				t.Fatalf("park record = %+v (found %v), want it at info naming why %q", rec, ok, tt.why)
 			}
 		})

@@ -190,7 +190,7 @@ func TestEveryLogsDeletionIsRecorded(t *testing.T) {
 	// Assert.
 	var found bool
 	for _, r := range w.log.Records() {
-		if r.Operation == opLogs && r.Level == dlog.LevelInfo && r.Context["workspace"] == string(ws.ID) &&
+		if r.Operation == opLogs && r.Level == dlog.LevelInfo && r.Context[dlog.KeyWorkspaceID] == string(ws.ID) &&
 			r.Context["workspace_name"] == ws.Name && r.Context["workspace_dir"] == ws.Dir &&
 			r.Context["files"] == 1 && r.Context["bytes"] == int64(7) && r.Context["links"] == 1 &&
 			r.Context["last_touched_signal"] == "workspace_created" {
@@ -217,7 +217,7 @@ func TestALogsDiscardThatFailsIsAnErrorAndTheSweepGoesOn(t *testing.T) {
 		t.Fatalf("report %+v, want the failure counted and both removals reported", report)
 	}
 	errs := w.errors()
-	if len(errs) != 1 || errs[0].Operation != opLogs || errs[0].Context["workspace"] != string(stuck.ID) || errs[0].Context["cause"] != "a link could not be removed" {
+	if len(errs) != 1 || errs[0].Operation != opLogs || errs[0].Context[dlog.KeyWorkspaceID] != string(stuck.ID) || errs[0].Context["cause"] != "a link could not be removed" {
 		t.Fatalf("errors %+v, want one naming the stuck workspace and its cause", errs)
 	}
 }

@@ -54,7 +54,7 @@ func (s *store) OwedWorktrees(ctx context.Context) ([]Workspace, error) {
 // workspace that owes no worktree is refused: only an owed one is settled.
 func (s *store) SettleOwedWorktree(ctx context.Context, id WorkspaceID, failure string) error {
 	const op = "daemon.wsm.settle_owed_worktree"
-	fields := dlog.Context{"workspace": string(id), "failure": failure}
+	fields := dlog.Context{dlog.KeyWorkspaceID: string(id), "failure": failure}
 	return s.write(ctx, op, fields, func(ctx context.Context, tx *sql.Tx) error {
 		var (
 			res sql.Result

@@ -170,7 +170,7 @@ func (r *finishRun) carry(ctx context.Context, bound time.Duration, act func() e
 	}
 	if err != nil && ctx.Err() == nil {
 		r.o.deps.Log.Global().Error(opRemediationFinish, "a step of the merge queue lead's finish failed while its workspace moved; the daemon that serves the workspace next runs it again",
-			dlog.Context{"workspace": string(r.ws), "step": string(r.step), "error": err.Error()})
+			dlog.Context{dlog.KeyWorkspaceID: string(r.ws), "step": string(r.step), "error": err.Error()})
 	}
 	r.cancel(errHandedOver)
 	if err == nil {
@@ -212,7 +212,7 @@ func (o *orchestrator) awaitFinishLetGo(ctx context.Context, ws ids.WorkspaceID,
 	o.mu.Unlock()
 	bound := carrying + o.terminalDrainBound()
 	log := o.deps.Log.Global()
-	fields := dlog.Context{"workspace": string(ws), "bound": bound.String(), "carried_whole": carrying != 0}
+	fields := dlog.Context{dlog.KeyWorkspaceID: string(ws), "bound": bound.String(), "carried_whole": carrying != 0}
 	log.Info(why.op, "the merge queue lead's finish lets go before its workspace moves", fields)
 	return o.awaitOwnEnd(ctx, log, why.op, ws, fields, r.ended, bound, ownEnd{
 		refusal: "merge: the merge queue lead's finish of %s did not let go within %s",

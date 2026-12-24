@@ -130,7 +130,7 @@ func (r *resolver) noteDeliveryEnd(id string, end deliveryEnd, ws ids.WorkspaceI
 		// drawing the same end is a producer defect, and the first stays.
 		r.logger(ws).Error("daemon.feed.peer_delivery_end_conflict",
 			"two workspaces drew the same end of one cross-session message; the first one drawn is kept",
-			dlog.Context{"delivery_id": id, "end": end.String(), "kept_workspace": string(d.workspace[end]), "workspace": string(ws)})
+			dlog.Context{"delivery_id": id, "end": end.String(), "kept_workspace": string(d.workspace[end]), dlog.KeyWorkspaceID: string(ws)})
 		return
 	}
 	d.workspace[end] = ws

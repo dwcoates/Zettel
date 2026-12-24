@@ -181,7 +181,7 @@ var errTooManyShown = errors.New("wsm: a show names at most ShownLinkLimit links
 // first.
 func (s *store) WorkspaceLinks(ctx context.Context, id WorkspaceID) ([]WorkspaceLink, error) {
 	var out []WorkspaceLink
-	err := s.read(ctx, "daemon.wsm.workspace_links", dlog.Context{"workspace": string(id)}, func(ctx context.Context) error {
+	err := s.read(ctx, "daemon.wsm.workspace_links", dlog.Context{dlog.KeyWorkspaceID: string(id)}, func(ctx context.Context) error {
 		var err error
 		out, err = linksOf(ctx, s.q(ctx), id)
 		return err
@@ -207,7 +207,7 @@ func (s *store) WorkspaceLinks(ctx context.Context, id WorkspaceID) ([]Workspace
 func (s *store) SetWorkspaceLink(ctx context.Context, id WorkspaceID, set LinkSet) ([]WorkspaceLink, error) {
 	const op = "daemon.wsm.set_workspace_link"
 	url, label := set.URL, set.Label
-	fields := dlog.Context{"workspace": string(id), "url": url, "label": label, "owned": set.Owned, "announces": set.Announces}
+	fields := dlog.Context{dlog.KeyWorkspaceID: string(id), "url": url, "label": label, "owned": set.Owned, "announces": set.Announces}
 	if set.Announces != "" && (!set.Owned || set.Announces == url) {
 		err := fmt.Errorf("wsm: link of %s: only an owned link announces, and never itself", id)
 		s.log.Error(op, "refused a link its caller should never have made: it announces while unowned, or announces itself", withError(fields, err))
@@ -326,7 +326,7 @@ type Titled struct {
 // *DuplicateLabelError; either way nothing changes.
 func (s *store) RelabelWorkspaceLinks(ctx context.Context, id WorkspaceID, labels []LinkLabel) ([]WorkspaceLink, error) {
 	const op = "daemon.wsm.relabel_workspace_links"
-	fields := dlog.Context{"workspace": string(id), "labels": labels}
+	fields := dlog.Context{dlog.KeyWorkspaceID: string(id), "labels": labels}
 	urls := make([]string, len(labels))
 	for i, l := range labels {
 		urls[i] = l.URL
@@ -370,7 +370,7 @@ func (s *store) RelabelWorkspaceLinks(ctx context.Context, id WorkspaceID, label
 // nothing is written.
 func (s *store) TitleWorkspaceLinks(ctx context.Context, id WorkspaceID, adds []LinkAdd, retitles []LinkRetitle) (Titled, error) {
 	const op = "daemon.wsm.title_workspace_links"
-	fields := dlog.Context{"workspace": string(id), "adds": adds, "retitles": retitles}
+	fields := dlog.Context{dlog.KeyWorkspaceID: string(id), "adds": adds, "retitles": retitles}
 	for _, a := range adds {
 		if a.URL == "" || a.Label == "" {
 			err := fmt.Errorf("wsm: link of %s: a link names its url and its label", id)
@@ -504,7 +504,7 @@ func addReferenceLinkIfAbsentInTx(ctx context.Context, tx *sql.Tx, id WorkspaceI
 func (s *store) RemoveWorkspaceLink(ctx context.Context, id WorkspaceID, url string) ([]WorkspaceLink, error) {
 	const op = "daemon.wsm.remove_workspace_link"
 	var out []WorkspaceLink
-	err := s.write(ctx, op, dlog.Context{"workspace": string(id), "url": url}, func(ctx context.Context, tx *sql.Tx) error {
+	err := s.write(ctx, op, dlog.Context{dlog.KeyWorkspaceID: string(id), "url": url}, func(ctx context.Context, tx *sql.Tx) error {
 		if err := requireWorkspaceRow(ctx, tx, id); err != nil {
 			return err
 		}
@@ -537,7 +537,7 @@ func (s *store) RemoveWorkspaceLink(ctx context.Context, id WorkspaceID, url str
 // are more than ShownLinkLimit.
 func (s *store) ShowWorkspaceLinks(ctx context.Context, id WorkspaceID, urls []string) ([]WorkspaceLink, error) {
 	const op = "daemon.wsm.show_workspace_links"
-	fields := dlog.Context{"workspace": string(id), "urls": urls}
+	fields := dlog.Context{dlog.KeyWorkspaceID: string(id), "urls": urls}
 	if len(urls) == 0 || len(urls) > ShownLinkLimit || hasRepeat(urls) {
 		err := fmt.Errorf("wsm: show of %s naming %d urls: %w", id, len(urls), errTooManyShown)
 		s.log.Error(op, "refused a show its caller should never have made", withError(fields, err))
@@ -577,7 +577,7 @@ func (s *store) ShowWorkspaceLinks(ctx context.Context, id WorkspaceID, urls []s
 // ClearWorkspaceLinks removes every link ID holds. Clearing a workspace with
 // none is no change.
 func (s *store) ClearWorkspaceLinks(ctx context.Context, id WorkspaceID) error {
-	return s.write(ctx, "daemon.wsm.clear_workspace_links", dlog.Context{"workspace": string(id)}, func(ctx context.Context, tx *sql.Tx) error {
+	return s.write(ctx, "daemon.wsm.clear_workspace_links", dlog.Context{dlog.KeyWorkspaceID: string(id)}, func(ctx context.Context, tx *sql.Tx) error {
 		if err := requireWorkspaceRow(ctx, tx, id); err != nil {
 			return err
 		}

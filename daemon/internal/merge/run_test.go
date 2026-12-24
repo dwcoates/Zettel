@@ -941,14 +941,14 @@ func TestRecordFailedLevelsByTheCause(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			// Arrange.
 			h := newHarness(t)
-			fields := dlog.Context{"workspace": "ws-1"}
+			fields := dlog.Context{dlog.KeyWorkspaceID: "ws-1"}
 
 			// Act.
 			recordFailed(h.logs.Global(), "daemon.merge.test", logsite.Msg("failed"), logsite.Msg("cut"), fields, tt.err)
 
 			// Assert.
 			rec, ok := h.recordFor(tt.wantLevel, "daemon.merge.test")
-			if !ok || rec.Message != tt.wantMessage || rec.Context["error"] != tt.err.Error() || rec.Context["workspace"] != "ws-1" {
+			if !ok || rec.Message != tt.wantMessage || rec.Context["error"] != tt.err.Error() || rec.Context[dlog.KeyWorkspaceID] != "ws-1" {
 				t.Fatalf("record %+v (found %v), want %s %q carrying the cause and the fields", rec, ok, tt.wantLevel, tt.wantMessage)
 			}
 			if _, stamped := fields["error"]; stamped {
@@ -974,7 +974,7 @@ func TestRecordFailedUnderLevelsOnlyItsOwnContextsEndingAsACut(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			// Arrange.
 			h := newHarness(t)
-			fields := dlog.Context{"workspace": "ws-1"}
+			fields := dlog.Context{dlog.KeyWorkspaceID: "ws-1"}
 			ctx, cancel := context.WithCancel(context.Background())
 			defer cancel()
 			if tt.ended {
@@ -986,7 +986,7 @@ func TestRecordFailedUnderLevelsOnlyItsOwnContextsEndingAsACut(t *testing.T) {
 
 			// Assert.
 			rec, ok := h.recordFor(tt.wantLevel, "daemon.merge.test")
-			if !ok || rec.Message != tt.wantMessage || rec.Context["error"] != tt.err.Error() || rec.Context["workspace"] != "ws-1" {
+			if !ok || rec.Message != tt.wantMessage || rec.Context["error"] != tt.err.Error() || rec.Context[dlog.KeyWorkspaceID] != "ws-1" {
 				t.Fatalf("record %+v (found %v), want %s %q carrying the cause and the fields", rec, ok, tt.wantLevel, tt.wantMessage)
 			}
 			wantSite := logsite.Key(dlog.RuntimeDaemon, "zettel/daemon/internal/merge.TestRecordFailedUnderLevelsOnlyItsOwnContextsEndingAsACut", tt.wantMessage)
@@ -1231,7 +1231,7 @@ func TestWorkspaceNameRecordsAReadFailureByWhetherItsContextEnded(t *testing.T) 
 			if !ok {
 				t.Fatalf("no %s daemon.merge.await_free record: %+v", tt.wantLevel, h.logs.Records())
 			}
-			if record.Context["workspace"] != string(theWorkspace) || record.Context["error"] != tt.readErr.Error() {
+			if record.Context[dlog.KeyWorkspaceID] != string(theWorkspace) || record.Context["error"] != tt.readErr.Error() {
 				t.Fatalf("record context = %+v, want the workspace and the read's error", record.Context)
 			}
 			if _, ok := dlog.FindRecord(h.logs.Records(), dlog.RecordQuery{Level: tt.absent, Operation: "daemon.merge.await_free"}); ok {
@@ -1260,7 +1260,7 @@ func TestAwaitFreeFailsWhenTheAwaitedWorkspacesNameCannotBeRead(t *testing.T) {
 	if awaited != 0 {
 		t.Fatalf("the merge waited %d times on a workspace it could not name, want none", awaited)
 	}
-	if !loggedLike(h, logLike{level: "error", op: "daemon.merge.await_free", text: "could not read a workspace's name", context: map[string]string{"workspace": "ws-gone"}}) {
+	if !loggedLike(h, logLike{level: "error", op: "daemon.merge.await_free", text: "could not read a workspace's name", context: map[string]string{dlog.KeyWorkspaceID: "ws-gone"}}) {
 		t.Fatalf("no ERROR record names the unreadable workspace: %+v", h.logs.Records())
 	}
 }
@@ -1352,7 +1352,7 @@ func TestAMergeTurnRefusedByItsColdGateAfterTheGateWasPassedIsAnInvariantViolati
 	}
 	rec, ok := dlog.FindRecord(h.logs.Records(), dlog.RecordQuery{Level: dlog.LevelError, Operation: opColdGate,
 		Message: "a merge turn was refused by its workspace's cold gate after the gate was passed; the invariant that no merge turn meets a standing gate is broken, and the turn fails"})
-	if !ok || rec.Context["workspace"] != string(theWorkspace) || rec.Context["turn"] != "turn-1" {
+	if !ok || rec.Context[dlog.KeyWorkspaceID] != string(theWorkspace) || rec.Context["turn"] != "turn-1" {
 		t.Fatalf("the violation was recorded as %+v, want an ERROR naming the workspace and the turn", rec)
 	}
 }

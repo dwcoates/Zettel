@@ -146,7 +146,7 @@ func (v *verbs) MoveChild(ctx context.Context, ws ids.WorkspaceID, before *ids.W
 			return err
 		}
 	}
-	log := v.deps.Log.Global().With(dlog.Context{"workspace": string(ws), "before": ids.Optional(before)})
+	log := v.deps.Log.Global().With(dlog.Context{dlog.KeyWorkspaceID: string(ws), "before": ids.Optional(before)})
 	return v.arrange(ctx, log, opMoveChild, "move the child", func() error {
 		return v.deps.DB.MoveChild(ctx, ws, before)
 	})

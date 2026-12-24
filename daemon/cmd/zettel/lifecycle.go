@@ -102,7 +102,7 @@ func lateParkedKeepalive(log dlog.Logger, fleet func() (parkedKeepaliver, bool))
 		f, ok := fleet()
 		if !ok {
 			log.Error("daemon.cachelapse.drive", "a parked keep-alive was read before the session fleet was built", dlog.Context{
-				"workspace": string(ws), "invariant_violation": "the cache keeper's loop runs only once the graph is built",
+				dlog.KeyWorkspaceID: string(ws), "invariant_violation": "the cache keeper's loop runs only once the graph is built",
 			})
 			return nil, fmt.Errorf("parked keep-alive for %q: %w", ws, errFleetNotBuilt)
 		}
@@ -121,7 +121,7 @@ type withheldRetrier interface {
 func (s *lifecycleSink) retryWithheld(ws ids.WorkspaceID, edge string) {
 	if s.standDowns == nil {
 		s.log.Error("daemon.cmd.lifecycle", "an edge arrived before the withheld stand-downs were wired; a deferred stand-down was not retried", dlog.Context{
-			"workspace": string(ws), "edge": edge, "invariant_violation": "the drain controller is bound before any session starts",
+			dlog.KeyWorkspaceID: string(ws), "edge": edge, "invariant_violation": "the drain controller is bound before any session starts",
 		})
 		return
 	}
@@ -147,14 +147,14 @@ func (s *lifecycleSink) SessionUp(ws ids.WorkspaceID) {
 	s.retryWithheld(ws, "session_up")
 	if s.caches == nil {
 		s.log.Error("daemon.cmd.lifecycle", "a session came up before the cache keeper was wired; its keep-alive cadence was not reconciled", dlog.Context{
-			"workspace": string(ws), "invariant_violation": "the cache keeper is bound before any session starts",
+			dlog.KeyWorkspaceID: string(ws), "invariant_violation": "the cache keeper is bound before any session starts",
 		})
 	} else {
 		s.caches.SessionUp(ws)
 	}
 	if s.queue == nil {
 		s.log.Error("daemon.cmd.lifecycle", "a session came up before the prompt queue was wired; its reconnect holds were not released", dlog.Context{
-			"workspace": string(ws), "invariant_violation": "the queue is bound before any session starts",
+			dlog.KeyWorkspaceID: string(ws), "invariant_violation": "the queue is bound before any session starts",
 		})
 		return
 	}
@@ -177,7 +177,7 @@ func (s *lifecycleSink) SessionUp(ws ids.WorkspaceID) {
 // asks the watcher back (a deadlock the merge gate caught, 2026-11-14).
 func (s *lifecycleSink) OnLinkChanged(ws ids.WorkspaceID, attached bool) {
 	s.log.Debug("daemon.cmd.lifecycle", "the shim link's attachment changed", dlog.Context{
-		"workspace": string(ws), "attached": attached,
+		dlog.KeyWorkspaceID: string(ws), "attached": attached,
 	})
 	s.relay.PublishHostWorkspace(ws)
 	if !s.reattached(ws, attached) {
@@ -198,7 +198,7 @@ func (s *lifecycleSink) OnColdGateChanged(ws ids.WorkspaceID) {
 func (s *lifecycleSink) releaseHolds(ws ids.WorkspaceID, edge string) {
 	if s.queue == nil {
 		s.log.Error("daemon.cmd.lifecycle", "an edge arrived before the prompt queue was wired; its reconnect holds were not released", dlog.Context{
-			"workspace": string(ws), "edge": edge, "invariant_violation": "the queue is bound before any session starts",
+			dlog.KeyWorkspaceID: string(ws), "edge": edge, "invariant_violation": "the queue is bound before any session starts",
 		})
 		return
 	}
@@ -244,7 +244,7 @@ func (s *lifecycleSink) OnLinkFault(ws ids.WorkspaceID, fault sessionwatcher.Lin
 	reporter, ok := s.health.reporter()
 	if !ok {
 		s.log.Error("daemon.cmd.lifecycle", "a link fault arrived before the health reporter existed", dlog.Context{
-			"workspace": string(ws), "kind": string(fault.Kind),
+			dlog.KeyWorkspaceID: string(ws), "kind": string(fault.Kind),
 		})
 		return
 	}
@@ -257,13 +257,13 @@ func (s *lifecycleSink) OnLinkFault(ws ids.WorkspaceID, fault sessionwatcher.Lin
 	open, err := reporter.OpenFaults(ctx, wsm.FaultScope{Workspace: &scoped, Kind: kind})
 	if err != nil {
 		s.log.Error("daemon.cmd.lifecycle", "the standing link faults could not be read", dlog.Context{
-			"workspace": string(ws), "kind": kind, "cause": err.Error(),
+			dlog.KeyWorkspaceID: string(ws), "kind": kind, "cause": err.Error(),
 		})
 		return
 	}
 	if len(open) > 0 {
 		s.log.Debug("daemon.cmd.lifecycle", "a link fault of this kind already stands", dlog.Context{
-			"workspace": string(ws), "kind": kind,
+			dlog.KeyWorkspaceID: string(ws), "kind": kind,
 		})
 		return
 	}
@@ -281,11 +281,11 @@ func (s *lifecycleSink) OnLinkFault(ws ids.WorkspaceID, fault sessionwatcher.Lin
 			// The workspace was forgotten while its shim was still dying. There
 			// is no surface left to carry the fault and nothing to remediate.
 			s.log.Debug("daemon.cmd.lifecycle", "the link fault names a workspace that is no longer registered",
-				dlog.Context{"workspace": string(ws), "kind": kind})
+				dlog.Context{dlog.KeyWorkspaceID: string(ws), "kind": kind})
 			return
 		}
 		s.log.Error("daemon.cmd.lifecycle", "the link fault could not be recorded", dlog.Context{
-			"workspace": string(ws), "kind": kind, "cause": err.Error(),
+			dlog.KeyWorkspaceID: string(ws), "kind": kind, "cause": err.Error(),
 		})
 		return
 	}
@@ -334,7 +334,7 @@ func (s *lifecycleSink) OnLinkRestored(ws ids.WorkspaceID) {
 func (s *lifecycleSink) closeOnEdge(ws ids.WorkspaceID, edge health.Edge, unbound logsite.Message) {
 	reporter, ok := s.health.reporter()
 	if !ok {
-		s.log.Log(dlog.LevelError, "daemon.cmd.lifecycle", unbound, dlog.Context{"workspace": string(ws), "edge": string(edge)})
+		s.log.Log(dlog.LevelError, "daemon.cmd.lifecycle", unbound, dlog.Context{dlog.KeyWorkspaceID: string(ws), "edge": string(edge)})
 		return
 	}
 	health.CloseOnEdge(context.Background(), health.ReporterFaults(reporter), s.log, edge,
@@ -348,7 +348,7 @@ func (s *lifecycleSink) recordSessionFault(ws ids.WorkspaceID, record wsm.Fault)
 	reporter, ok := s.health.reporter()
 	if !ok {
 		s.log.Error("daemon.cmd.lifecycle", "a session fault arrived before the health reporter existed", dlog.Context{
-			"workspace": string(ws), "kind": record.Kind,
+			dlog.KeyWorkspaceID: string(ws), "kind": record.Kind,
 		})
 		return
 	}
@@ -358,24 +358,24 @@ func (s *lifecycleSink) recordSessionFault(ws ids.WorkspaceID, record wsm.Fault)
 	open, err := reporter.OpenFaults(ctx, wsm.FaultScope{Workspace: &scoped, Kind: record.Kind})
 	if err != nil {
 		s.log.Error("daemon.cmd.lifecycle", "the standing session faults could not be read", dlog.Context{
-			"workspace": string(ws), "kind": record.Kind, "cause": err.Error(),
+			dlog.KeyWorkspaceID: string(ws), "kind": record.Kind, "cause": err.Error(),
 		})
 		return
 	}
 	if len(open) > 0 {
 		s.log.Debug("daemon.cmd.lifecycle", "a session fault of this kind already stands", dlog.Context{
-			"workspace": string(ws), "kind": record.Kind,
+			dlog.KeyWorkspaceID: string(ws), "kind": record.Kind,
 		})
 		return
 	}
 	if _, err := reporter.OpenFault(ctx, record); err != nil {
 		if errors.Is(err, wsm.ErrNotFound) {
 			s.log.Debug("daemon.cmd.lifecycle", "the session fault names a workspace that is no longer registered",
-				dlog.Context{"workspace": string(ws), "kind": record.Kind})
+				dlog.Context{dlog.KeyWorkspaceID: string(ws), "kind": record.Kind})
 			return
 		}
 		s.log.Error("daemon.cmd.lifecycle", "the session fault could not be recorded", dlog.Context{
-			"workspace": string(ws), "kind": record.Kind, "cause": err.Error(),
+			dlog.KeyWorkspaceID: string(ws), "kind": record.Kind, "cause": err.Error(),
 		})
 	}
 }
@@ -386,7 +386,7 @@ func (s *lifecycleSink) reportBuild(ws ids.WorkspaceID, build string) {
 	controller, ok := s.builds.controller()
 	if !ok {
 		s.log.Error("daemon.cmd.lifecycle", "a shim reported its build before the rollout controller existed", dlog.Context{
-			"workspace": string(ws), "build": build,
+			dlog.KeyWorkspaceID: string(ws), "build": build,
 		})
 		return
 	}
@@ -424,7 +424,7 @@ func (s *lifecycleSink) OnJoiningRestored(ws ids.WorkspaceID, turn, into ids.Tur
 // id resumed nothing after a restart: the session came up FRESH and its
 // conversation was lost to the user (2026-09-30).
 func (s *lifecycleSink) OnVendorSessionID(ws ids.WorkspaceID, vendorSessionID string) {
-	fields := dlog.Context{"workspace": string(ws), "vendor_session_id": vendorSessionID}
+	fields := dlog.Context{dlog.KeyWorkspaceID: string(ws), "vendor_session_id": vendorSessionID}
 	previous, err := s.sessions.SetVendorSessionID(context.Background(), wsm.WorkspaceID(ws), vendorSessionID)
 	if err != nil {
 		fields["cause"] = err.Error()
@@ -445,7 +445,7 @@ func (s *lifecycleSink) OnVendorSessionID(ws ids.WorkspaceID, vendorSessionID st
 // directory's newest transcript, the conversation the rotation left
 // (workspace.Fleet.classifySource).
 func (s *lifecycleSink) OnConversationAnnouncedFresh(ws ids.WorkspaceID, vendorSessionID string) {
-	fields := dlog.Context{"workspace": string(ws), "vendor_session_id": vendorSessionID}
+	fields := dlog.Context{dlog.KeyWorkspaceID: string(ws), "vendor_session_id": vendorSessionID}
 	if err := s.sessions.AnnounceFreshConversation(context.Background(), wsm.WorkspaceID(ws), vendorSessionID); err != nil {
 		fields["cause"] = err.Error()
 		s.log.Error("daemon.cmd.lifecycle", "could not record that the rotated conversation is fresh and empty; a replaced shim may restore the conversation the rotation left", fields)
@@ -490,7 +490,7 @@ func (s *lifecycleSink) OnSkillsChanged(ws ids.WorkspaceID, paths []string) {
 // replacement's reason: nothing here waits on it, and a refusal BounceShim
 // already recorded at ERROR states nothing more.
 func (s *lifecycleSink) replaceShim(ws ids.WorkspaceID, reason rollout.RelaunchReason, fields dlog.Context, unbound logsite.Message, stated logsite.Message) {
-	fields["workspace"] = string(ws)
+	fields[dlog.KeyWorkspaceID] = string(ws)
 	fields["reason"] = string(reason)
 	controller, ok := s.builds.controller()
 	if !ok {
@@ -515,7 +515,7 @@ func (s *lifecycleSink) OnFree(ws ids.WorkspaceID, workEnded bool) {
 	s.standingFinishes.FellFree(ws)
 	if s.caches == nil {
 		s.log.Error("daemon.cmd.lifecycle", "a session fell free before the cache keeper was wired; its next keep-alive was not timed", dlog.Context{
-			"workspace": string(ws), "invariant_violation": "the cache keeper is bound before any session starts",
+			dlog.KeyWorkspaceID: string(ws), "invariant_violation": "the cache keeper is bound before any session starts",
 		})
 		return
 	}
@@ -529,7 +529,7 @@ func (s *lifecycleSink) OnDeparted(ws ids.WorkspaceID, departed sessionwatcher.W
 	s.queue.OnDeparted(ws, departed, departure)
 	if s.caches == nil {
 		s.log.Error("daemon.cmd.lifecycle", "a shim departed before the cache keeper was wired; a keep-alive in flight on it is awaited to its bound", dlog.Context{
-			"workspace": string(ws), "invariant_violation": "the cache keeper is bound before any session starts",
+			dlog.KeyWorkspaceID: string(ws), "invariant_violation": "the cache keeper is bound before any session starts",
 		})
 		return
 	}
@@ -555,10 +555,10 @@ type turnEndNotifiee interface {
 // consumer is added here rather than discovered to be missing.
 func (s *lifecycleSink) OnLiveWorkChanged(ws ids.WorkspaceID, live sessionwatcher.LiveWorkSet) {
 	s.log.Debug("daemon.cmd.lifecycle", "the live-work set changed", dlog.Context{
-		"workspace": string(ws),
-		"agents":    len(live.Agents),
-		"shells":    len(live.Shells),
-		"monitors":  len(live.Monitors),
+		dlog.KeyWorkspaceID: string(ws),
+		"agents":            len(live.Agents),
+		"shells":            len(live.Shells),
+		"monitors":          len(live.Monitors),
 	})
 }
 
@@ -568,13 +568,13 @@ func (s *lifecycleSink) OnNotification(ws ids.WorkspaceID, note sessionwatcher.H
 	verbs, ok := s.verbs.verbs()
 	if !ok {
 		s.log.Error("daemon.cmd.lifecycle", "a notification arrived before the workspace verbs existed", dlog.Context{
-			"workspace": string(ws), "kind": string(note.Kind),
+			dlog.KeyWorkspaceID: string(ws), "kind": string(note.Kind),
 		})
 		return
 	}
 	if err := verbs.Notify(context.Background(), ws, note); err != nil {
 		s.log.Error("daemon.cmd.lifecycle", "the host notification could not be raised", dlog.Context{
-			"workspace": string(ws), "kind": string(note.Kind), "cause": err.Error(),
+			dlog.KeyWorkspaceID: string(ws), "kind": string(note.Kind), "cause": err.Error(),
 		})
 	}
 }
@@ -586,13 +586,13 @@ func (s *lifecycleSink) OnAsksSettled(ws ids.WorkspaceID) {
 	verbs, ok := s.verbs.verbs()
 	if !ok {
 		s.log.Error("daemon.cmd.lifecycle", "an ask settled before the workspace verbs existed", dlog.Context{
-			"workspace": string(ws),
+			dlog.KeyWorkspaceID: string(ws),
 		})
 		return
 	}
 	if err := verbs.AsksSettled(context.Background(), ws); err != nil {
 		s.log.Error("daemon.cmd.lifecycle", "the attention marker could not be cleared", dlog.Context{
-			"workspace": string(ws), "cause": err.Error(),
+			dlog.KeyWorkspaceID: string(ws), "cause": err.Error(),
 		})
 	}
 }
@@ -613,7 +613,7 @@ func (s *lifecycleSink) OnSessionDiagnostics(ws ids.WorkspaceID, diagnostics *co
 	reporter, ok := s.health.reporter()
 	if !ok {
 		log.Error("daemon.cmd.lifecycle", "a diagnostics push arrived before the health reporter existed", dlog.Context{
-			"workspace": string(ws),
+			dlog.KeyWorkspaceID: string(ws),
 		})
 		return
 	}
@@ -642,7 +642,7 @@ func (s *lifecycleSink) OnSessionDiagnostics(ws ids.WorkspaceID, diagnostics *co
 				},
 			}); err != nil {
 				log.Error("daemon.cmd.lifecycle", "a shim-reported fault could not be recorded", dlog.Context{
-					"workspace": string(ws), "component": fault.GetComponent(), "cause": err.Error(),
+					dlog.KeyWorkspaceID: string(ws), "component": fault.GetComponent(), "cause": err.Error(),
 				})
 				continue
 			}
@@ -650,7 +650,7 @@ func (s *lifecycleSink) OnSessionDiagnostics(ws ids.WorkspaceID, diagnostics *co
 		}
 	}
 	log.Debug("daemon.cmd.lifecycle", "the shim's health verdict was folded into the session faults", dlog.Context{
-		"workspace": string(ws), "unhealthy": isUnhealthy, "opened": opened, "retracted": closed,
+		dlog.KeyWorkspaceID: string(ws), "unhealthy": isUnhealthy, "opened": opened, "retracted": closed,
 	})
 }
 

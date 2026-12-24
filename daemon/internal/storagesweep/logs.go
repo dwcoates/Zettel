@@ -114,7 +114,7 @@ func (s *Sweeper) sweepLogs(ctx context.Context, now time.Time, report *Report) 
 			continue
 		}
 		fields := dlog.Context{
-			"workspace": id, "workspace_name": ws.Name, "workspace_dir": ws.Dir, "closed": ws.Closed,
+			dlog.KeyWorkspaceID: id, "workspace_name": ws.Name, "workspace_dir": ws.Dir, "closed": ws.Closed,
 			"last_touched": touched.At.UTC().Format(time.RFC3339), "last_touched_signal": touched.Signal,
 			"logs_after": s.deps.LogsAfter.String(), "dry_run": report.DryRun,
 		}

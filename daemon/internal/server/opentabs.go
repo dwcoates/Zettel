@@ -152,7 +152,7 @@ func (s *server) resolveOpens(ctx context.Context, rpc string, req *connect.Requ
 			refused := &zettelv1.OpenTabsOpenedRefused{}
 			if !setArm(refused.ProtoReflect(), r.Arm, r.Fields) {
 				s.log.Error(rpc, "a workspace was refused with an arm OpenTabs does not carry", dlog.Context{
-					"workspace": ref.GetId(), "arm": r.Arm, "reason": r.Reason,
+					dlog.KeyWorkspaceID: ref.GetId(), "arm": r.Arm, "reason": r.Reason,
 					"invariant_violation": "every refusal resolveRef answers is an OpenTabsOpenedRefused arm",
 				})
 				return nil, connect.NewError(connect.CodeInternal,
@@ -220,7 +220,7 @@ func (s *server) ReportPageDrawn(
 		return connect.NewResponse(resp), nil
 	}
 	s.log.Debug(rpc, "a page reported its workspace drawn", dlog.Context{
-		"page": req.Msg.GetPage(), "workspace": string(subject.Record.ID),
+		"page": req.Msg.GetPage(), dlog.KeyWorkspaceID: string(subject.Record.ID),
 	})
 	resp.Result = &zettelv1.ReportPageDrawnResponse_Success{Success: &zettelv1.ReportPageDrawnSuccess{}}
 	return connect.NewResponse(resp), nil

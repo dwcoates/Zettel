@@ -286,7 +286,7 @@ func (r *run) setWaitingOnUser(waiting bool) {
 		return
 	}
 	r.o.log(context.Background(), r.ws).Info("daemon.merge.waiting_on_user", "the merge's agent asked or was answered; its tab is redrawn",
-		dlog.Context{"workspace": string(r.ws), "tab": r.agentic.round.kind, "round": r.agentic.round.n, "waiting": waiting})
+		dlog.Context{dlog.KeyWorkspaceID: string(r.ws), "tab": r.agentic.round.kind, "round": r.agentic.round.n, "waiting": waiting})
 	r.redrawAgentic()
 }
 
@@ -393,7 +393,7 @@ func (r *run) recordOpened(ctx context.Context, round tabRound) {
 			logsite.Msg("could not record a tab interval: the run's context ended under the write"), round, err)
 	}
 	r.o.log(ctx, r.ws).Debug("daemon.merge.tab_open", "opened a merge tab",
-		dlog.Context{"workspace": string(r.ws), "tab": round.kind, "round": round.n, "reopened": !round.since.IsZero()})
+		dlog.Context{dlog.KeyWorkspaceID: string(r.ws), "tab": round.kind, "round": round.n, "reopened": !round.since.IsZero()})
 }
 
 // openMergeLedger opens LEDGER, WS's merge ledger: the ONE door to
@@ -495,7 +495,7 @@ func (r *run) recordInterval(ctx context.Context, interval wsm.TabInterval) erro
 // or an abandon), which the store has already recorded as an abandoned write
 // and the run's end settles, and at ERROR when anything else broke it.
 func (r *run) tabRecordFailed(ctx context.Context, op string, failed, cut logsite.Message, round tabRound, err error) {
-	fields := dlog.Context{"workspace": string(r.ws), "tab": round.kind, "round": round.n}
+	fields := dlog.Context{dlog.KeyWorkspaceID: string(r.ws), "tab": round.kind, "round": round.n}
 	recordFailed(r.o.log(ctx, r.ws), op, failed, cut, fields, err)
 }
 
@@ -640,13 +640,13 @@ func (o *orchestrator) start(ctx context.Context, repo wsm.RepoKey, ws ids.Works
 	}
 	if err != nil {
 		o.releaseRepoLockIfIdle(ctx, repo)
-		log.Error(op, "could not read what the merge lands", dlog.Context{"workspace": string(ws), "error": err.Error()})
+		log.Error(op, "could not read what the merge lands", dlog.Context{dlog.KeyWorkspaceID: string(ws), "error": err.Error()})
 		return nil, err
 	}
 	job, _, err := o.deps.DB.CreationJob(ctx, ws)
 	if err != nil {
 		o.releaseRepoLockIfIdle(ctx, repo)
-		log.Error(op, "could not read the requester's creation job", dlog.Context{"workspace": string(ws), "error": err.Error()})
+		log.Error(op, "could not read the requester's creation job", dlog.Context{dlog.KeyWorkspaceID: string(ws), "error": err.Error()})
 		return nil, err
 	}
 	// THE OCCUPANCY IS TAKEN UNDER THE LEDGER IDENTITY minted when the merge
@@ -764,7 +764,7 @@ func (r *run) admit(ctx context.Context) error {
 		}
 	} else {
 		log.Debug(op, "the merge was not asked for by the user; the turn in flight is waited for, never displaced",
-			dlog.Context{"workspace": string(ws), "lease": string(r.lease.ID)})
+			dlog.Context{dlog.KeyWorkspaceID: string(ws), "lease": string(r.lease.ID)})
 	}
 	// THE TEST SEAM, NIL IN PRODUCTION. See Deps.PauseAfterCapture.
 	if o.deps.PauseAfterCapture != nil {
@@ -791,7 +791,7 @@ func (r *run) admit(ctx context.Context) error {
 		return err
 	}
 	log.Info(op, "admitted a merge; it holds the workspace and starts once the workspace is free", dlog.Context{
-		"workspace": string(ws), "repo": string(r.repo), "lease": string(r.lease.ID),
+		dlog.KeyWorkspaceID: string(ws), "repo": string(r.repo), "lease": string(r.lease.ID),
 		"source": r.source.Kind.String(), "branch": subject.branch, "worktree": subject.dir, "target": subject.targetDir,
 		"local_merge": r.target.localMerge() != nil, "to_main": r.target.toMain, "displaces": r.displaces,
 	})
@@ -824,7 +824,7 @@ func (r *run) place(ctx context.Context) error {
 		return fmt.Errorf("could not publish the queue: %w", err)
 	}
 	r.o.log(ctx, r.ws).Info("daemon.merge.start", "the workspace is free; the merge starts in the bubble pinned at the feed's bottom", dlog.Context{
-		"workspace": string(r.ws), "lease": string(r.lease.ID),
+		dlog.KeyWorkspaceID: string(r.ws), "lease": string(r.lease.ID),
 	})
 	return nil
 }
@@ -880,7 +880,7 @@ func (r *run) awaitWorkspacesFree(ctx context.Context) error {
 func (r *run) awaitFree(ctx context.Context, ws ids.WorkspaceID) error {
 	const op = "daemon.merge.await_free"
 	log := r.o.log(ctx, r.ws)
-	fields := dlog.Context{"workspace": string(r.ws), "awaited": string(ws), "lease": string(r.lease.ID)}
+	fields := dlog.Context{dlog.KeyWorkspaceID: string(r.ws), "awaited": string(ws), "lease": string(r.lease.ID)}
 	if r.o.deps.Freeness.Free(ws) {
 		log.Debug(op, "the workspace is free; the merge proceeds", fields)
 		return nil
@@ -989,7 +989,7 @@ func (r *run) coldGated(ctx context.Context, gated *promptqueue.ColdGateRefusal)
 	defer r.leaveTerminal()
 	summary := "the workspace is parked at its cold gate (" + gated.Detail + "); answer the gate, then requeue the merge"
 	r.o.log(ctx, r.ws).Info("daemon.merge.cold_gated", "a merge needed the workspace's session, which is parked at its cold gate; it fails for the user to answer the gate", dlog.Context{
-		"workspace": string(r.ws), "lease": string(r.lease.ID), "detail": gated.Detail})
+		dlog.KeyWorkspaceID: string(r.ws), "lease": string(r.lease.ID), "detail": gated.Detail})
 	r.teardown(ctx, outcome{failed: summary, area: footer.FailedOther}, func() []ids.WorkspaceID {
 		r.failedTerminal(ctx, summary, footer.FailedOther)
 		return nil
@@ -1088,7 +1088,7 @@ func (r *run) recordedLanding(ctx context.Context) (outcome, error) {
 	if r.resume.Outcome == nil {
 		err := fmt.Errorf("merge: the run resumed at %s past its landing, but its progress record holds no landing", r.resume.Step)
 		r.o.log(ctx, r.ws).Error("daemon.merge.resume", "a merge resumed past its landing has no recorded landing; the merge fails rather than report an empty one", dlog.Context{
-			"workspace": string(r.ws), "lease": string(r.lease.ID), "step": r.resume.Step, "merge_commit": r.resume.MergeCommit, "error": err.Error()})
+			dlog.KeyWorkspaceID: string(r.ws), "lease": string(r.lease.ID), "step": r.resume.Step, "merge_commit": r.resume.MergeCommit, "error": err.Error()})
 		return outcome{}, err
 	}
 	return r.resume.Outcome.outcome()
@@ -1218,7 +1218,7 @@ func (o *orchestrator) handOff(ctx context.Context, ws ids.WorkspaceID, turn ids
 	})
 	if errors.Is(err, promptqueue.ErrColdGate) && origin != conversationv1.PromptOrigin_PROMPT_ORIGIN_DEPLOY_MEDIATION {
 		o.log(ctx, ws).Error(opColdGate, "a merge turn was refused by its workspace's cold gate after the gate was passed; the invariant that no merge turn meets a standing gate is broken, and the turn fails", dlog.Context{
-			"workspace": string(ws), "turn": string(turn), "origin": origin.String(), "error": err.Error()})
+			dlog.KeyWorkspaceID: string(ws), "turn": string(turn), "origin": origin.String(), "error": err.Error()})
 		return fmt.Errorf("merge: invariant violated: the merge turn %s was refused by the cold gate of %s after the gate was passed: %w", turn, ws, err)
 	}
 	if err != nil {
@@ -1280,7 +1280,7 @@ func (o *orchestrator) workspaceName(ctx context.Context, op string, ws ids.Work
 	if err == nil {
 		return record.Name, nil
 	}
-	fields := dlog.Context{"workspace": string(ws), "error": err.Error()}
+	fields := dlog.Context{dlog.KeyWorkspaceID: string(ws), "error": err.Error()}
 	if cutUnder(ctx, err) {
 		fields["cause"] = context.Cause(ctx).Error()
 		o.deps.Log.Global().Debug(op, "the merge's context ended while reading a workspace's name; the merge winds down with its daemon", fields)

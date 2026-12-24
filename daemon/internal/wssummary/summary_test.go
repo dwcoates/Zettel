@@ -286,7 +286,7 @@ func TestAFailedRestoreIsSurfacedAndLogged(t *testing.T) {
 	if len(h.topbar.installed) != 0 {
 		t.Fatalf("installed %+v after a failed read, want nothing", h.topbar.installed)
 	}
-	if rec := h.recorded(t, "error", opRestore); rec.Context["workspace"] != string(testWS) || rec.Context["cause"] == nil {
+	if rec := h.recorded(t, "error", opRestore); rec.Context[dlog.KeyWorkspaceID] != string(testWS) || rec.Context["cause"] == nil {
 		t.Fatalf("the record = %+v, want the workspace and the cause", rec.Context)
 	}
 }
@@ -366,7 +366,7 @@ func TestAFailedClearDropKeepsTheSummaryDrawnAndIsLogged(t *testing.T) {
 	if len(h.topbar.installed) != 0 {
 		t.Fatalf("installed %+v after a failed drop, want the summary left drawn", h.topbar.installed)
 	}
-	if rec := h.recorded(t, "error", opReset); rec.Context["workspace"] != string(testWS) || rec.Context["cause"] == nil {
+	if rec := h.recorded(t, "error", opReset); rec.Context[dlog.KeyWorkspaceID] != string(testWS) || rec.Context["cause"] == nil {
 		t.Fatalf("the record = %+v, want the workspace and the cause", rec.Context)
 	}
 }
@@ -424,7 +424,7 @@ func TestAFailedVendorTitleWriteIsLogged(t *testing.T) {
 			if got := h.store.titles[testWS]; got != "Fix the footer" {
 				t.Fatalf("stored title = %q, want the one standing left as it was", got)
 			}
-			if rec := h.recorded(t, "error", opTitle); rec.Context["workspace"] != string(testWS) || rec.Context["cause"] == nil {
+			if rec := h.recorded(t, "error", opTitle); rec.Context[dlog.KeyWorkspaceID] != string(testWS) || rec.Context["cause"] == nil {
 				t.Fatalf("the record = %+v, want the workspace and the cause", rec.Context)
 			}
 		})

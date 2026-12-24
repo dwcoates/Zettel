@@ -54,13 +54,13 @@ func (s *server) ReportVendorSpend(
 			return nil, fail(s.log, rpc, err)
 		}
 		s.log.Error(rpc, "refused a vendor spend report that breaks the contract; nothing of it was recorded", dlog.Context{
-			"workspace": string(ws), "config_dir": req.Msg.GetConfigDir(), "cause": req.Msg.GetCause().String(), "calls": len(req.Msg.GetCalls()), "error": err.Error(),
+			dlog.KeyWorkspaceID: string(ws), "config_dir": req.Msg.GetConfigDir(), "cause": req.Msg.GetCause().String(), "calls": len(req.Msg.GetCalls()), "error": err.Error(),
 		})
 		return connect.NewResponse(&zettelv1.ReportVendorSpendResponse{Result: &zettelv1.ReportVendorSpendResponse_Error{Error: &zettelv1.ReportVendorSpendError{
 			Kind: &zettelv1.ReportVendorSpendError_Invalid{Invalid: &zettelv1.ReportVendorSpendInvalid{Detail: err.Error()}},
 		}}}), nil
 	}
-	s.log.Debug(rpc, "recorded a vendor spend report", dlog.Context{"workspace": string(ws), "calls": len(req.Msg.GetCalls())})
+	s.log.Debug(rpc, "recorded a vendor spend report", dlog.Context{dlog.KeyWorkspaceID: string(ws), "calls": len(req.Msg.GetCalls())})
 	return connect.NewResponse(&zettelv1.ReportVendorSpendResponse{Result: &zettelv1.ReportVendorSpendResponse_Success{Success: &zettelv1.ReportVendorSpendSuccess{
 		Outcome: &zettelv1.ReportVendorSpendSuccess_Recorded{Recorded: &zettelv1.ReportVendorSpendRecorded{}},
 	}}}), nil

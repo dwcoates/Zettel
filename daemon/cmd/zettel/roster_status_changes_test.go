@@ -55,7 +55,7 @@ func TestRosterStatusChangesRecordsAFailedWriteAtError(t *testing.T) {
 	if !ok {
 		t.Fatalf("records = %+v, want the failed write at ERROR", log.Records())
 	}
-	if record.Context["workspace"] != "ws-1" || record.Context["cause"] != "disk full" || record.Context["status_changed_at"] != statusChangeInstant {
+	if record.Context[dlog.KeyWorkspaceID] != "ws-1" || record.Context["cause"] != "disk full" || record.Context["status_changed_at"] != statusChangeInstant {
 		t.Fatalf("record context = %v, want the workspace, the instant and the cause", record.Context)
 	}
 }

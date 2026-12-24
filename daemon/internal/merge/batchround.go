@@ -467,7 +467,7 @@ func (o *orchestrator) waitingLine(ctx context.Context, q checkedQueue, mode wsm
 		}
 		if why != "" {
 			o.deps.Log.Global().Info(opBatching, "a merge is left to the queue's ordinary path", dlog.Context{
-				"repo": string(q.key), "workspace": string(entry.Workspace), "why": why})
+				"repo": string(q.key), dlog.KeyWorkspaceID: string(entry.Workspace), "why": why})
 			out.direct = append(out.direct, entry.Workspace)
 			continue
 		}
@@ -695,7 +695,7 @@ func sharedWith(m waitingMerge, line []waitingMerge) string {
 
 // ChooseBatch implements Orchestrator.
 func (o *orchestrator) ChooseBatch(ctx context.Context, ws ids.WorkspaceID, names []string, why string) error {
-	fields := dlog.Context{"workspace": string(ws), "merges": strings.Join(names, ","), "why": why}
+	fields := dlog.Context{dlog.KeyWorkspaceID: string(ws), "merges": strings.Join(names, ","), "why": why}
 	return o.asBatchLead(ws, fields, func(ctx context.Context, q checkedQueue) error {
 		mode, err := o.deps.DB.QueueBatchingOf(ctx, q.key)
 		if err != nil {

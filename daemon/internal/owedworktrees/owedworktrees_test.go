@@ -235,7 +235,7 @@ func TestMakeAllRecordsAWorktreeThatCouldNotBeMade(t *testing.T) {
 			}
 			record, ok := dlog.FindRecord(h.logs.Records(), dlog.RecordQuery{Level: dlog.LevelError, Operation: op,
 				Message: "could not make the worktree a space's lead owes; the lead is failed and is not tried again unasked"})
-			if !ok || record.Context["workspace"] != string(lead) || record.Context["space"] != "Sidebar" || record.Context["kind"] != "subsection" {
+			if !ok || record.Context[dlog.KeyWorkspaceID] != string(lead) || record.Context["space"] != "Sidebar" || record.Context["kind"] != "subsection" {
 				t.Fatalf("records = %+v, want the failure recorded with the lead, its space and its kind", h.logs.Records())
 			}
 			if _, named := record.Context["bound_ms"]; named != tt.wantBound {

@@ -99,7 +99,7 @@ ORDER BY w.created_at DESC, w.id DESC LIMIT 1`, card.Asker, card.Row)
 // IsIntake answers whether workspace ID is an ephemeral intake workspace.
 func (s *store) IsIntake(ctx context.Context, id WorkspaceID) (bool, error) {
 	intake := false
-	err := s.read(ctx, "daemon.wsm.is_intake", dlog.Context{"workspace": string(id)}, func(ctx context.Context) error {
+	err := s.read(ctx, "daemon.wsm.is_intake", dlog.Context{dlog.KeyWorkspaceID: string(id)}, func(ctx context.Context) error {
 		var one int
 		err := s.q(ctx).QueryRowContext(ctx, `SELECT 1 FROM intake_workspaces WHERE workspace_id = ?`, id).Scan(&one)
 		if errors.Is(err, sql.ErrNoRows) {

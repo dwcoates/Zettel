@@ -79,7 +79,7 @@ func (c RemoteControlChange) String() string {
 // the registry does not hold is ErrNotFound.
 func (s *store) RemoteControl(ctx context.Context, id WorkspaceID) (RemoteControl, error) {
 	var out RemoteControl
-	err := s.read(ctx, "daemon.wsm.remote_control", dlog.Context{"workspace": string(id)}, func(ctx context.Context) error {
+	err := s.read(ctx, "daemon.wsm.remote_control", dlog.Context{dlog.KeyWorkspaceID: string(id)}, func(ctx context.Context) error {
 		var err error
 		out, err = readRemoteControl(ctx, s.q(ctx), id)
 		return err
@@ -98,7 +98,7 @@ func (s *store) RemoteControl(ctx context.Context, id WorkspaceID) (RemoteContro
 // leaves too, and a workspace turned off while it bypasses stays off.
 func (s *store) SetRemoteControlMode(ctx context.Context, id WorkspaceID, change RemoteControlChange) (bool, error) {
 	const op = "daemon.wsm.set_remote_control_mode"
-	fields := dlog.Context{"workspace": string(id), "change": change.String()}
+	fields := dlog.Context{dlog.KeyWorkspaceID: string(id), "change": change.String()}
 	if change < RemoteControlOn || change > RemoteControlToggle {
 		err := fmt.Errorf("wsm: %s is no remote-control change (workspace %s)", change, id)
 		s.log.Error(op, "refused a remote-control change that names no mode", withError(fields, err))
@@ -145,7 +145,7 @@ func (s *store) SetRemoteControlMode(ctx context.Context, id WorkspaceID, change
 // in the caller, refused loudly.
 func (s *store) SetRemoteControlBridgeSession(ctx context.Context, id WorkspaceID, bridge string) error {
 	const op = "daemon.wsm.set_remote_control_bridge_session"
-	fields := dlog.Context{"workspace": string(id), "bridge_session_id": bridge}
+	fields := dlog.Context{dlog.KeyWorkspaceID: string(id), "bridge_session_id": bridge}
 	if strings.TrimSpace(bridge) == "" {
 		err := fmt.Errorf("wsm: a remote-control bridge session names its session (workspace %s)", id)
 		s.log.Error(op, "refused a blank bridge session", withError(fields, err))

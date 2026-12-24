@@ -116,7 +116,7 @@ func (c *controller) holdIsAwaited(ws ids.WorkspaceID, hold ids.LeaseID, fields 
 	if err != nil {
 		// THE ADOPTION FAILS ON THE SAME READ, before it drains anything.
 		c.log.Error(opReleaseGone, "could not read the carry of an unfinished adoption; a hold left on its workspace is judged without it",
-			dlog.WithCause(dlog.Merge(fields, dlog.Context{"workspace": string(ws), "lease": string(hold)}), err))
+			dlog.WithCause(dlog.Merge(fields, dlog.Context{dlog.KeyWorkspaceID: string(ws), "lease": string(hold)}), err))
 		return false
 	}
 	return found && carry.Workspace == ws && carry.Daemon == outgoing && (carry.Hold == nil || *carry.Hold == hold)
@@ -125,7 +125,7 @@ func (c *controller) holdIsAwaited(ws ids.WorkspaceID, hold ids.LeaseID, fields 
 // releaseStrandedHold releases HOLD on WS when the state database judges it
 // stranded, answering whether it did, and tells the queue and the composer.
 func (c *controller) releaseStrandedHold(ctx context.Context, ws ids.WorkspaceID, hold ids.LeaseID, unserved bool, fields dlog.Context) (bool, error) {
-	fields = dlog.Merge(fields, dlog.Context{"workspace": string(ws), "lease": string(hold)})
+	fields = dlog.Merge(fields, dlog.Context{dlog.KeyWorkspaceID: string(ws), "lease": string(hold)})
 	released, err := c.deps.DB.ReleaseStrandedHold(ctx, hold, c.deps.Instance, unserved)
 	if err != nil {
 		c.log.Error(opReleaseGone, "could not release a hold no running daemon will release; the workspace takes no prompt until it is restarted or the next takeover", dlog.WithCause(fields, err))

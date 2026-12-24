@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"testing"
 
+	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/sessionlock"
 	"zettel/daemon/internal/shimsocket"
@@ -135,7 +136,7 @@ func TestAServingClaimOfAForgottenWorkspaceEndsTheBringUpAtInfo(t *testing.T) {
 		if rec.Level == "error" {
 			t.Fatalf("serving record %+v at ERROR, want a forgotten workspace recorded at INFO", rec)
 		}
-		if rec.Level == "info" && rec.Context["workspace"] == string(ws.ID) && rec.Context["instance"] == string(fixtureInstance) {
+		if rec.Level == "info" && rec.Context[dlog.KeyWorkspaceID] == string(ws.ID) && rec.Context["instance"] == string(fixtureInstance) {
 			infos++
 		}
 	}
@@ -183,7 +184,7 @@ func TestAServingClaimTheForgetsFenceEndedIsRecordedAtInfo(t *testing.T) {
 		if rec.Level == "error" {
 			t.Fatalf("serving record %+v at ERROR, want a claim the fence ended recorded at INFO", rec)
 		}
-		if rec.Level == "info" && rec.Context["workspace"] == string(ws.ID) {
+		if rec.Level == "info" && rec.Context[dlog.KeyWorkspaceID] == string(ws.ID) {
 			infos++
 		}
 	}

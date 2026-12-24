@@ -269,7 +269,7 @@ func TestACheckpointWhoseWriteFails(t *testing.T) {
 				t.Fatalf("checkpoint = %v, want the error its cause classifies", err)
 			}
 			record, ok := dlog.FindRecord(h.logs.Records(), dlog.RecordQuery{Operation: "daemon.merge.progress", Message: tt.wantMsg})
-			if !ok || record.Level != tt.wantLevel || record.Context["step"] != "tests" || record.Context["workspace"] != string(theWorkspace) {
+			if !ok || record.Level != tt.wantLevel || record.Context["step"] != "tests" || record.Context[dlog.KeyWorkspaceID] != string(theWorkspace) {
 				t.Fatalf("record = %+v, %v; want %q at %s naming the step and the workspace", record, ok, tt.wantMsg, tt.wantLevel)
 			}
 			if tt.wantLevel != dlog.LevelError {

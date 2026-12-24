@@ -61,7 +61,7 @@ func validOwedRevision(owed OwedRevision) error {
 // already owed keeps its original and takes the newer words.
 func (s *store) OweRevision(ctx context.Context, id WorkspaceID, owed OwedRevision) error {
 	const op = "daemon.wsm.owe_revision"
-	fields := dlog.Context{"workspace": string(id), "unit": owed.Unit}
+	fields := dlog.Context{dlog.KeyWorkspaceID: string(id), "unit": owed.Unit}
 	if err := validOwedRevision(owed); err != nil {
 		s.log.Error(op, "refused to record a malformed owed revision", withError(fields, err))
 		return err
@@ -81,7 +81,7 @@ func (s *store) OweRevision(ctx context.Context, id WorkspaceID, owed OwedRevisi
 func (s *store) TakeOwedRevisions(ctx context.Context, id WorkspaceID) ([]OwedRevision, error) {
 	const op = "daemon.wsm.take_owed_revisions"
 	var out []OwedRevision
-	err := s.write(ctx, op, dlog.Context{"workspace": string(id)}, func(ctx context.Context, tx *sql.Tx) error {
+	err := s.write(ctx, op, dlog.Context{dlog.KeyWorkspaceID: string(id)}, func(ctx context.Context, tx *sql.Tx) error {
 		out = nil
 		rows, err := tx.QueryContext(ctx,
 			`DELETE FROM owed_response_revisions WHERE workspace_id = ? RETURNING unit, original, revised, owed_at`, id)
@@ -107,7 +107,7 @@ func (s *store) TakeOwedRevisions(ctx context.Context, id WorkspaceID) ([]OwedRe
 // revised again meanwhile keeps its newer words.
 func (s *store) RestoreOwedRevisions(ctx context.Context, id WorkspaceID, owed []OwedRevision) error {
 	const op = "daemon.wsm.restore_owed_revisions"
-	fields := dlog.Context{"workspace": string(id), "revisions": len(owed)}
+	fields := dlog.Context{dlog.KeyWorkspaceID: string(id), "revisions": len(owed)}
 	for _, one := range owed {
 		if err := validOwedRevision(one); err != nil {
 			s.log.Error(op, "refused to restore a malformed owed revision", withError(fields, err))

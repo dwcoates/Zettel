@@ -129,7 +129,7 @@ func (f *Finder) holds(ctx context.Context, ws wsm.Workspace, agentID string, fi
 }
 
 func withWS(fields dlog.Context, ws wsm.Workspace) dlog.Context {
-	out := dlog.Context{"workspace": string(ws.ID), "dir": ws.Dir}
+	out := dlog.Context{dlog.KeyWorkspaceID: string(ws.ID), "dir": ws.Dir}
 	for k, v := range fields {
 		out[k] = v
 	}

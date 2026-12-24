@@ -55,7 +55,7 @@ func (s *store) SetProjectedColdGate(ctx context.Context, id WorkspaceID, dueAt 
 	if err != nil {
 		return fmt.Errorf("wsm: encode the projected cold gate of %s: %w", id, err)
 	}
-	fields := dlog.Context{"workspace": string(id), "due_at": dueAt}
+	fields := dlog.Context{dlog.KeyWorkspaceID: string(id), "due_at": dueAt}
 	return s.write(ctx, "daemon.wsm.set_projected_cold_gate", fields, func(ctx context.Context, tx *sql.Tx) error {
 		_, err := tx.ExecContext(ctx, `INSERT INTO projected_cold_gate (workspace_id, due_at, cold) VALUES (?, ?, ?)
 			ON CONFLICT (workspace_id) DO UPDATE SET due_at = excluded.due_at, cold = excluded.cold`,
@@ -68,7 +68,7 @@ func (s *store) SetProjectedColdGate(ctx context.Context, id WorkspaceID, dueAt 
 // one stood.
 func (s *store) ClearProjectedColdGate(ctx context.Context, id WorkspaceID) (bool, error) {
 	cleared := false
-	err := s.write(ctx, "daemon.wsm.clear_projected_cold_gate", dlog.Context{"workspace": string(id)}, func(ctx context.Context, tx *sql.Tx) error {
+	err := s.write(ctx, "daemon.wsm.clear_projected_cold_gate", dlog.Context{dlog.KeyWorkspaceID: string(id)}, func(ctx context.Context, tx *sql.Tx) error {
 		res, err := tx.ExecContext(ctx, `DELETE FROM projected_cold_gate WHERE workspace_id = ?`, id)
 		if err != nil {
 			return err
@@ -83,7 +83,7 @@ func (s *store) ClearProjectedColdGate(ctx context.Context, id WorkspaceID) (boo
 func (s *store) ProjectedColdGate(ctx context.Context, id WorkspaceID) (ProjectedColdGate, bool, error) {
 	var out ProjectedColdGate
 	found := false
-	err := s.read(ctx, "daemon.wsm.projected_cold_gate", dlog.Context{"workspace": string(id)}, func(ctx context.Context) error {
+	err := s.read(ctx, "daemon.wsm.projected_cold_gate", dlog.Context{dlog.KeyWorkspaceID: string(id)}, func(ctx context.Context) error {
 		var due int64
 		var blob []byte
 		err := s.q(ctx).QueryRowContext(ctx, `SELECT due_at, cold FROM projected_cold_gate WHERE workspace_id = ?`, id).Scan(&due, &blob)

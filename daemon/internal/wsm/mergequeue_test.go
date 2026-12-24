@@ -2587,7 +2587,7 @@ func TestStepAsideMergeRefusesAnAsideThatNamesNoRepair(t *testing.T) {
 		t.Fatal("StepAsideMerge for no repair = nil, want a refusal")
 	}
 	rec, found := dlog.FindRecord(log.Records(), dlog.RecordQuery{Level: "error", Operation: "daemon.wsm.step_aside_merge"})
-	if !found || rec.Context["aside"] != "none" || rec.Context["workspace"] != string(q.ws[0]) {
+	if !found || rec.Context["aside"] != "none" || rec.Context[dlog.KeyWorkspaceID] != string(q.ws[0]) {
 		t.Fatalf("the refusal's record = %+v (found %v), want it at error naming the workspace and the aside", rec, found)
 	}
 	if got := q.slotOf(t, q.ws[0]); got != MergeSlotHead {
@@ -2971,7 +2971,7 @@ func TestNormalizedRepoKeyRecordsAKeyThatCannotBeNormalizedOnce(t *testing.T) {
 		op     string
 		fields dlog.Context
 	}{
-		{name: "empty key", repo: "", op: "daemon.wsm.empty_op", fields: dlog.Context{"repo": "", "workspace": "ws-1"}},
+		{name: "empty key", repo: "", op: "daemon.wsm.empty_op", fields: dlog.Context{"repo": "", dlog.KeyWorkspaceID: "ws-1"}},
 		{name: "empty key with other fields", repo: "", op: "daemon.wsm.other_op", fields: dlog.Context{"repo": "", "problems": 3}},
 	}
 	for _, tt := range tests {

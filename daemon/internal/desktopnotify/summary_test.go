@@ -158,7 +158,7 @@ func TestSummarizeSurfacesAFailedCall(t *testing.T) {
 		t.Fatalf("summary = %q, want the cause named", got)
 	}
 	r, ok := hasRecord(log, "error", "the turn-summary model call failed")
-	if !ok || r.Context["cause"] != headless.CauseTimeout || r.Context["workspace"] != "ws1" {
+	if !ok || r.Context["cause"] != headless.CauseTimeout || r.Context[dlog.KeyWorkspaceID] != "ws1" {
 		t.Fatalf("record = %+v (found %v), want the cause and workspace", r, ok)
 	}
 }
@@ -178,7 +178,7 @@ func TestSummarizeRecordsAStandDownAsInfoNotError(t *testing.T) {
 		t.Fatalf("summary = %q, want the stand-down named", got)
 	}
 	r, ok := hasRecord(log, "info", "the daemon stood down during the turn-summary call")
-	if !ok || r.Context["workspace"] != "ws1" || r.Context["detail"] != "exit_status: signal: killed" {
+	if !ok || r.Context[dlog.KeyWorkspaceID] != "ws1" || r.Context["detail"] != "exit_status: signal: killed" {
 		t.Fatalf("record = %+v (found %v), want the workspace and the call's detail", r, ok)
 	}
 	if _, bad := hasRecord(log, "error", "the turn-summary model call failed"); bad {
@@ -315,7 +315,7 @@ func TestSummarizeRecordsTheModelItAsked(t *testing.T) {
 
 	// Assert
 	r, ok := hasRecord(log, "info", "summarized the turn's final answer")
-	if !ok || r.Context["model"] != headless.ModelHaiku || r.Context["workspace"] != "ws1" {
+	if !ok || r.Context["model"] != headless.ModelHaiku || r.Context[dlog.KeyWorkspaceID] != "ws1" {
 		t.Fatalf("record = %+v (found %v), want haiku and the workspace", r, ok)
 	}
 }
@@ -425,7 +425,7 @@ func TestSummarizeCommentAsksTheCommentCallAsPlainHaiku(t *testing.T) {
 		h.req.Site != CommentSummarySite || h.req.ConfigDir != "/acct" || !strings.Contains(h.req.Prompt, "please rename the flag") {
 		t.Fatalf("request = %+v, want inference-only haiku under %s carrying the comment", *h.req, CommentSummarySite)
 	}
-	if r, ok := hasRecord(log, "info", "summarized the pull-request comment"); !ok || r.Context["workspace"] != "ws1" {
+	if r, ok := hasRecord(log, "info", "summarized the pull-request comment"); !ok || r.Context[dlog.KeyWorkspaceID] != "ws1" {
 		t.Fatalf("record = %+v (found %v), want the comment summary's record for ws1", r, ok)
 	}
 }

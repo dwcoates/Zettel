@@ -357,7 +357,7 @@ func (s *Service) submit(ctx context.Context, prompts prompthandler.Submitter, s
 // could not be read stands and is told, so nothing it said is carried.
 func (s *Service) carried(ctx context.Context, subscriber, followed ids.WorkspaceID) []string {
 	log := s.deps.Log.Global()
-	fields := dlog.Context{"subscriber": string(subscriber), "workspace": string(followed)}
+	fields := dlog.Context{"subscriber": string(subscriber), dlog.KeyWorkspaceID: string(followed)}
 	prev, found, err := s.deps.Untold.UntoldWorkspaceNotice(ctx, subscriber, followed)
 	if err != nil {
 		log.Error(op, "could not read the subscriber's untold notice; the next one says only the new change", dlog.WithCause(fields, err))
@@ -508,7 +508,7 @@ func activityWords(a *zettelv1.WorkspaceStatusActivity) string {
 }
 
 func edgeFields(e edge) dlog.Context {
-	fields := dlog.Context{"workspace": string(e.ws), "event": e.event.String()}
+	fields := dlog.Context{dlog.KeyWorkspaceID: string(e.ws), "event": e.event.String()}
 	if e.pr.Valid() {
 		fields["pull_request"] = e.pr.String()
 	}
@@ -584,7 +584,7 @@ var storeEvents = func() map[zettelv1.WorkspaceNoticeEvent]wsm.WorkspaceEvent {
 // is recorded here and ends the compaction; the landing stands.
 func (s *Service) compactRequester(ctx context.Context, prompts prompthandler.Submitter, ws ids.WorkspaceID) {
 	log := s.deps.Log.Global()
-	fields := dlog.Context{"workspace": string(ws)}
+	fields := dlog.Context{dlog.KeyWorkspaceID: string(ws)}
 	record, err := s.deps.Records.Workspace(ctx, ws)
 	if err != nil {
 		log.Error(op, "could not read the landed workspace's record; a compaction its requester asked for is not sent", dlog.WithCause(fields, err))

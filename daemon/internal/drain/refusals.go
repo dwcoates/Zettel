@@ -33,14 +33,14 @@ func (c *controller) NoteRefusal(ws ids.WorkspaceID) {
 	c.mu.Unlock()
 	if !emit {
 		c.log.Debug(opRefusal, "suppressed a drain refusal record inside the rate-limit window",
-			dlog.Context{"workspace": string(ws), "suppressed": suppressed, "total": total})
+			dlog.Context{dlog.KeyWorkspaceID: string(ws), "suppressed": suppressed, "total": total})
 		return
 	}
 
 	c.log.Warn(opRefusal, "a submission was refused or held under the drain lease", dlog.Context{
-		"workspace":  string(ws),
-		"suppressed": suppressed,
-		"total":      total,
-		"window":     c.deps.RefusalWindow.String(),
+		dlog.KeyWorkspaceID: string(ws),
+		"suppressed":        suppressed,
+		"total":             total,
+		"window":            c.deps.RefusalWindow.String(),
 	})
 }

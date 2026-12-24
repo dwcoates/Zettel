@@ -45,7 +45,7 @@ func (e *TreeWrapRangeError) Error() string {
 // set. A workspace the registry does not hold is ErrNotFound.
 func (s *store) TreeWrapColumns(ctx context.Context, id WorkspaceID) (uint32, bool, error) {
 	var columns sql.NullInt64
-	err := s.read(ctx, "daemon.wsm.tree_wrap_columns", dlog.Context{"workspace": string(id)}, func(ctx context.Context) error {
+	err := s.read(ctx, "daemon.wsm.tree_wrap_columns", dlog.Context{dlog.KeyWorkspaceID: string(id)}, func(ctx context.Context) error {
 		return scanWorkspaceRow(ctx, s.q(ctx), id, "tree_wrap_columns", &columns)
 	})
 	if err != nil {
@@ -59,7 +59,7 @@ func (s *store) TreeWrapColumns(ctx context.Context, id WorkspaceID) (uint32, bo
 // is a *TreeWrapRangeError, logged here, and leaves the setting as it was.
 func (s *store) SetTreeWrapColumns(ctx context.Context, id WorkspaceID, columns *uint32) error {
 	const op = "daemon.wsm.set_tree_wrap_columns"
-	fields := dlog.Context{"workspace": string(id), "min": MinTreeWrapColumns, "max": MaxTreeWrapColumns}
+	fields := dlog.Context{dlog.KeyWorkspaceID: string(id), "min": MinTreeWrapColumns, "max": MaxTreeWrapColumns}
 	var value any
 	if columns != nil {
 		fields["columns"] = *columns

@@ -205,7 +205,7 @@ func (c *controller) refusalPath(ws ids.WorkspaceID) string {
 // writeCarry records one workspace's carry ATOMICALLY: a half-written carry
 // read by the successor would install half of what the queue held.
 func (c *controller) writeCarry(carry Carry) error {
-	fields := dlog.Context{"workspace": string(carry.Workspace), "path": c.carryPath(carry.Workspace)}
+	fields := dlog.Context{dlog.KeyWorkspaceID: string(carry.Workspace), "path": c.carryPath(carry.Workspace)}
 	if c.deps.IntentManifest == "" {
 		err := errors.New("rollout: no intent manifest path is configured, so there is nowhere to carry to")
 		c.log.Error(opCarry, "cannot write the handover carry", dlog.WithCause(fields, err))
@@ -258,7 +258,7 @@ func (c *controller) removeCarry(ws ids.WorkspaceID) error {
 		}
 	}
 	if err := errors.Join(failures...); err != nil {
-		c.log.Error(opCarry, "could not retire the handover carry", dlog.WithCause(dlog.Context{"workspace": string(ws)}, err))
+		c.log.Error(opCarry, "could not retire the handover carry", dlog.WithCause(dlog.Context{dlog.KeyWorkspaceID: string(ws)}, err))
 		return fmt.Errorf("rollout: retire the carry of %q: %w", ws, err)
 	}
 	return nil
@@ -304,11 +304,11 @@ type refusal struct {
 func (c *controller) writeRefusal(ws ids.WorkspaceID, r refusal) error {
 	body, err := json.Marshal(r)
 	if err != nil {
-		c.log.Error(opCarry, "could not encode the refused mid-work adoption", dlog.WithCause(dlog.Context{"workspace": string(ws)}, err))
+		c.log.Error(opCarry, "could not encode the refused mid-work adoption", dlog.WithCause(dlog.Context{dlog.KeyWorkspaceID: string(ws)}, err))
 		return fmt.Errorf("rollout: encode the refusal of %q: %w", ws, err)
 	}
 	if err := writeAtomically(c.carryDir(), c.refusalPath(ws), "refused-*", body); err != nil {
-		c.log.Error(opCarry, "could not record the refused mid-work adoption", dlog.WithCause(dlog.Context{"workspace": string(ws)}, err))
+		c.log.Error(opCarry, "could not record the refused mid-work adoption", dlog.WithCause(dlog.Context{dlog.KeyWorkspaceID: string(ws)}, err))
 		return fmt.Errorf("rollout: record the refusal of %q: %w", ws, err)
 	}
 	return nil
@@ -343,7 +343,7 @@ func (c *controller) refusedMidWork(ws ids.WorkspaceID) bool {
 	case errors.Is(err, os.ErrNotExist):
 		return false
 	default:
-		c.log.Error(opCarry, "could not read the refusal marker; the adoption window bounds the wait", dlog.WithCause(dlog.Context{"workspace": string(ws)}, err))
+		c.log.Error(opCarry, "could not read the refusal marker; the adoption window bounds the wait", dlog.WithCause(dlog.Context{dlog.KeyWorkspaceID: string(ws)}, err))
 		return false
 	}
 }
@@ -670,7 +670,7 @@ func (c *controller) TakeUpCarries(ctx context.Context, adopted []ids.WorkspaceI
 		if !ok {
 			continue
 		}
-		wsFields := dlog.Merge(fields, dlog.Context{"workspace": string(ws)})
+		wsFields := dlog.Merge(fields, dlog.Context{dlog.KeyWorkspaceID: string(ws)})
 		carry, carried, err := c.takeCarry(ws, outgoing, wsFields)
 		if err != nil {
 			failures = append(failures, err)
@@ -743,7 +743,7 @@ func (c *controller) FinishCarries(ctx context.Context) {
 	c.takenUp = nil
 	c.unlock()
 	for ws, carry := range takenUp {
-		fields := dlog.Context{"workspace": string(ws), "outgoing_daemon": string(carry.Daemon)}
+		fields := dlog.Context{dlog.KeyWorkspaceID: string(ws), "outgoing_daemon": string(carry.Daemon)}
 		if err := c.deps.Bounces.RejudgeHeld(ctx, ws); err != nil {
 			c.log.Error(opCarry, "could not re-judge the held prompts whose verdicts the move superseded", dlog.WithCause(fields, err))
 		}

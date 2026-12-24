@@ -515,7 +515,7 @@ func TestNameOutgoingRecordsAWorkspaceThatNamesNoDaemon(t *testing.T) {
 			if tt.e != nil {
 				h.c.rendezvous["ws-1"] = tt.e
 			}
-			fields := dlog.Context{"workspace": "ws-1"}
+			fields := dlog.Context{dlog.KeyWorkspaceID: "ws-1"}
 
 			// Act
 			got, err := h.c.nameOutgoing("ws-1", fields)

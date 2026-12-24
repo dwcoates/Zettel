@@ -175,7 +175,7 @@ func (o *adoptionOrder) admit(ctx context.Context, ws ids.WorkspaceID) error {
 		changed := o.changed.Changed()
 		o.mu.Unlock()
 		o.log.Debug(opAdopt, "the adoption waits for a higher-ranked adoption", dlog.Context{
-			"workspace": string(ws), "adoption_rank": e.rank.String(), "behind": string(blocker),
+			dlog.KeyWorkspaceID: string(ws), "adoption_rank": e.rank.String(), "behind": string(blocker),
 		})
 		select {
 		case <-ctx.Done():

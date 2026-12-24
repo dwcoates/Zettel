@@ -4,6 +4,7 @@ import (
 	"reflect"
 	"testing"
 
+	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
 )
 
@@ -81,7 +82,7 @@ func TestRolloutStateTransitionsRecordTheirBeforeAndAfter(t *testing.T) {
 			// Assert.
 			for _, record := range h.log.Records()[beforeRecords:] {
 				if record.Level == "debug" && record.Operation == tt.operation &&
-					record.Context["workspace"] == string(ws) && record.Context["state"] == tt.state &&
+					record.Context[dlog.KeyWorkspaceID] == string(ws) && record.Context["state"] == tt.state &&
 					reflect.DeepEqual(record.Context["before"], tt.before) && reflect.DeepEqual(record.Context["after"], tt.after) {
 					return
 				}

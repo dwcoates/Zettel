@@ -970,7 +970,7 @@ func TestWriteFailingTestsThatCannotRecordItsCasesWritesNothing(t *testing.T) {
 		t.Fatalf("the failing tests file stands (%v), want nothing written", statErr)
 	}
 	rec, ok := dlog.FindRecord(h.logs.Records(), dlog.RecordQuery{Level: "error", Operation: "daemon.merge.fixes"})
-	if !ok || rec.Context["workspace"] != string(r.ws) || rec.Context["archive"] != archive || rec.Context["cause"] == nil {
+	if !ok || rec.Context[dlog.KeyWorkspaceID] != string(r.ws) || rec.Context["archive"] != archive || rec.Context["cause"] == nil {
 		t.Fatalf("records = %v; want the failed record logged with the workspace, the archive and the cause", h.logs.Records())
 	}
 }

@@ -7,6 +7,7 @@ import (
 	"testing"
 	"time"
 
+	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/wsm"
 )
 
@@ -245,7 +246,7 @@ func TestAHandoverThatCannotSuspendAMergeIsAnErrorUnlessTheExitEndedIt(t *testin
 
 			// Assert
 			if !loggedLike(h, logLike{level: tt.level, op: opStanding, text: tt.all}) ||
-				!loggedLike(h, logLike{level: tt.level, op: suspendHandover.op, text: tt.one, context: map[string]string{"workspace": string(theWorkspace)}}) {
+				!loggedLike(h, logLike{level: tt.level, op: suspendHandover.op, text: tt.one, context: map[string]string{dlog.KeyWorkspaceID: string(theWorkspace)}}) {
 				t.Fatalf("records = %+v, want both steps recorded at %s", h.logs.Records(), tt.level)
 			}
 			if _, failed := h.recordFor("error", opStanding); failed != (tt.level == "error") {

@@ -103,7 +103,7 @@ func everySuiteRequest(reason string) *testrunv1.SuiteSelectionRequest {
 // with no readable selection. There is no other source to take the list from.
 // Every failure is recorded here, once, at ERROR.
 func (o *orchestrator) selectSuites(ctx context.Context, log dlog.Logger, dir, script, workspace string, request *testrunv1.SuiteSelectionRequest) (selection SuiteSelection, unanswered *scriptrunner.Run, err error) {
-	fields := dlog.Context{"dir": dir, "script": script, "workspace": workspace}
+	fields := dlog.Context{"dir": dir, "script": script, dlog.KeyWorkspaceID: workspace}
 	fail := func(cause error) (SuiteSelection, *scriptrunner.Run, error) {
 		err := fmt.Errorf("merge: the suite selection of %s could not be read: %w", dir, cause)
 		log.Error(opSuiteSelection, "the tree's suite selection could not be read", withField(fields, "error", err.Error()))

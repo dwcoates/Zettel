@@ -34,7 +34,7 @@ func rosterWrite[V any](
 			return
 		}
 		ctx := fields(v)
-		ctx["workspace"], ctx["cause"] = string(ws), err.Error()
+		ctx[dlog.KeyWorkspaceID], ctx["cause"] = string(ws), err.Error()
 		if errors.Is(err, wsm.ErrNotFound) {
 			log.Info(op, "the workspace was forgotten before its change was kept durable; no daemon restores it, so nothing is lost", ctx)
 			return

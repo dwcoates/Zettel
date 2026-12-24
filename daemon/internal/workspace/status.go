@@ -34,7 +34,7 @@ func (v *verbs) Status(ctx context.Context, ws ids.WorkspaceID) (*zettelv1.Works
 	}
 	if err != nil {
 		v.logStatusRead(err, logsite.Msg("the workspace whose status was asked was not read: the status request ended first"),
-			logsite.Msg("could not read the workspace whose status was asked"), dlog.Context{"workspace": string(ws)})
+			logsite.Msg("could not read the workspace whose status was asked"), dlog.Context{dlog.KeyWorkspaceID: string(ws)})
 		return nil, fmt.Errorf("status: read %q: %w", ws, err)
 	}
 	target, err := v.mergeTargetOf(ctx, record)
@@ -44,19 +44,19 @@ func (v *verbs) Status(ctx context.Context, ws ids.WorkspaceID) (*zettelv1.Works
 	links, err := v.deps.DB.WorkspaceLinks(ctx, ws)
 	if err != nil {
 		v.logStatusRead(err, logsite.Msg("the links of the workspace whose status was asked were not read: the status request ended first"),
-			logsite.Msg("could not read the links of the workspace whose status was asked"), dlog.Context{"workspace": string(ws)})
+			logsite.Msg("could not read the links of the workspace whose status was asked"), dlog.Context{dlog.KeyWorkspaceID: string(ws)})
 		return nil, fmt.Errorf("status: read the links of %q: %w", ws, err)
 	}
 	summary, hasSummary, err := v.deps.DB.WorkspaceSummaryOf(ctx, ws)
 	if err != nil {
 		v.logStatusRead(err, logsite.Msg("the summary of the workspace whose status was asked was not read: the status request ended first"),
-			logsite.Msg("could not read the summary of the workspace whose status was asked"), dlog.Context{"workspace": string(ws)})
+			logsite.Msg("could not read the summary of the workspace whose status was asked"), dlog.Context{dlog.KeyWorkspaceID: string(ws)})
 		return nil, fmt.Errorf("status: read the summary of %q: %w", ws, err)
 	}
 	turnActivity, hasActivity, err := v.deps.DB.WorkspaceActivityOf(ctx, ws)
 	if err != nil {
 		v.logStatusRead(err, logsite.Msg("the activity of the workspace whose status was asked was not read: the status request ended first"),
-			logsite.Msg("could not read the activity of the workspace whose status was asked"), dlog.Context{"workspace": string(ws)})
+			logsite.Msg("could not read the activity of the workspace whose status was asked"), dlog.Context{dlog.KeyWorkspaceID: string(ws)})
 		return nil, fmt.Errorf("status: read the activity of %q: %w", ws, err)
 	}
 	out := &zettelv1.WorkspaceStatus{
@@ -110,7 +110,7 @@ func (v *verbs) sessionSettingsOf(ctx context.Context, record wsm.Workspace, out
 	model, _, err := v.recordedModelOf(ctx, record)
 	if err != nil {
 		v.logStatusRead(err, logsite.Msg("the model of the workspace whose status was asked was not read: the status request ended first"),
-			logsite.Msg("could not read the model of the workspace whose status was asked"), dlog.Context{"workspace": string(record.ID)})
+			logsite.Msg("could not read the model of the workspace whose status was asked"), dlog.Context{dlog.KeyWorkspaceID: string(record.ID)})
 		return fmt.Errorf("status: read the model of %q: %w", record.ID, err)
 	}
 	if model != "" {
@@ -159,7 +159,7 @@ func (v *verbs) relationshipOf(ctx context.Context, record wsm.Workspace, out *z
 	children, err := v.deps.DB.OpenChildren(ctx, record.ID)
 	if err != nil {
 		v.logStatusRead(err, logsite.Msg("the open children of the workspace whose status was asked were not read: the status request ended first"),
-			logsite.Msg("could not read the open children of the workspace whose status was asked"), dlog.Context{"workspace": string(record.ID)})
+			logsite.Msg("could not read the open children of the workspace whose status was asked"), dlog.Context{dlog.KeyWorkspaceID: string(record.ID)})
 		return fmt.Errorf("status: open children of %q: %w", record.ID, err)
 	}
 	for _, child := range children {
@@ -176,7 +176,7 @@ func (v *verbs) refOf(ctx context.Context, id ids.WorkspaceID, what string) (*wo
 	record, err := v.deps.DB.Workspace(ctx, id)
 	if err != nil {
 		v.logStatusRead(err, logsite.Msg("{what} was not read to name it in a workspace's status: the status request ended first"),
-			logsite.Msg("could not read {what} to name it in a workspace's status"), dlog.Context{"workspace": string(id), "what": what})
+			logsite.Msg("could not read {what} to name it in a workspace's status"), dlog.Context{dlog.KeyWorkspaceID: string(id), "what": what})
 		return nil, fmt.Errorf("status: read %s %q: %w", what, id, err)
 	}
 	return record.Ref(), nil
@@ -207,7 +207,7 @@ func (v *verbs) activityOf(ws ids.WorkspaceID) (*zettelv1.WorkspaceStatusActivit
 	activity, ok := ActivityOf(status)
 	if !ok {
 		err := fmt.Errorf("status: the footer of %q states no status arm this projection knows (%T)", ws, status.GetStatus())
-		v.deps.Log.Global().Error(opStatus, "a workspace's footer status has no activity", dlog.WithCause(dlog.Context{"workspace": string(ws)}, err))
+		v.deps.Log.Global().Error(opStatus, "a workspace's footer status has no activity", dlog.WithCause(dlog.Context{dlog.KeyWorkspaceID: string(ws)}, err))
 		return nil, err
 	}
 	return activity, nil
@@ -271,7 +271,7 @@ func (v *verbs) finishRequestOf(ctx context.Context, record wsm.Workspace, out *
 	if request == nil {
 		return nil
 	}
-	log := v.deps.Log.Global().With(dlog.Context{"workspace": string(record.ID)})
+	log := v.deps.Log.Global().With(dlog.Context{dlog.KeyWorkspaceID: string(record.ID)})
 	waits, err := v.finishWaits(ctx, log, record, request.By, request.Children, false)
 	if err != nil {
 		return fmt.Errorf("status: %w", err)

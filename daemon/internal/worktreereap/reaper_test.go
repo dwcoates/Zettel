@@ -10,6 +10,7 @@ import (
 	"testing"
 	"time"
 
+	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/gitclient"
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/recordlock"
@@ -1324,7 +1325,7 @@ func TestAClosedWorkspacesExpiryIsRecordedWithItsWorkspacePathBranchAndRef(t *te
 	}
 	got := records[0].Context
 	want := map[string]any{
-		"workspace": string(ws.ID), "workspace_name": "closed-name", "worktree": dir, "branch": "feat/closed",
+		dlog.KeyWorkspaceID: string(ws.ID), "workspace_name": "closed-name", "worktree": dir, "branch": "feat/closed",
 		"preserved_ref": PreservedRefs(ws.ID) + "20260924T120000Z", "preserved_sha": preservedSHA,
 		"expiry_rule": string(expiryClosedIdle), "last_activity_signal": "workspace_closed",
 	}
@@ -1406,7 +1407,7 @@ func TestAClosedWorkspacesFailedPreservationIsAnErrorAndKeepsTheTree(t *testing.
 		t.Fatalf("report %+v calls %v, want the failure counted and the tree kept", report, w.git.called())
 	}
 	errs := w.records("error", opExpire)
-	if len(errs) != 1 || errs[0].Context["workspace"] != string(ws.ID) || errs[0].Context["cause"] != "the object store is read-only" {
+	if len(errs) != 1 || errs[0].Context[dlog.KeyWorkspaceID] != string(ws.ID) || errs[0].Context["cause"] != "the object store is read-only" {
 		t.Fatalf("expire errors = %v, want one naming the workspace and the cause", errs)
 	}
 }

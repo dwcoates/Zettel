@@ -903,7 +903,7 @@ func takeoverDecision(t *testing.T, d *harness.Daemon, ws *workspacev1.Workspace
 	t.Helper()
 	incumbent := d.PID()
 	return d.AwaitRunLogRecordFromAnyProcess(what, func(r harness.LogRecord) bool {
-		return r.PID != incumbent && r.Operation == "daemon.rollout.bring_up" && r.Context["workspace"] == ws.GetId() && r.Context["rule"] != nil
+		return r.PID != incumbent && r.Operation == "daemon.rollout.bring_up" && r.WorkspaceID == ws.GetId() && r.Context["rule"] != nil
 	})
 }
 
@@ -917,7 +917,7 @@ func awaitAdoptedBySuccessor(t *testing.T, d *harness.Daemon, ws *workspacev1.Wo
 	t.Helper()
 	incumbent := d.PID()
 	d.AwaitRunLogRecordFromAnyProcess(what, func(r harness.LogRecord) bool {
-		return r.PID != incumbent && r.Operation == "daemon.rollout.adopt" && r.Message == "adopted the workspace" && r.Context["workspace"] == ws.GetId()
+		return r.PID != incumbent && r.Operation == "daemon.rollout.adopt" && r.Message == "adopted the workspace" && r.WorkspaceID == ws.GetId()
 	})
 }
 

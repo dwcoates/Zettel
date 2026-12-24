@@ -156,7 +156,7 @@ func TestAWorkspaceWithNoResolvableAccountRootReachesNothingAndIsRecorded(t *tes
 				t.Fatalf("the service was called %v, want nothing", svc.calls)
 			}
 			rec, ok := dlog.FindRecord(log.Records(), dlog.RecordQuery{Level: dlog.LevelError, Operation: "daemon.loginroute.open"})
-			if !ok || rec.Context["branch"] != tt.branch || rec.Context["workspace"] != string(tt.ws) {
+			if !ok || rec.Context["branch"] != tt.branch || rec.Context[dlog.KeyWorkspaceID] != string(tt.ws) {
 				t.Fatalf("ERROR daemon.loginroute.open = %+v (%v), want branch %q naming the workspace", rec, ok, tt.branch)
 			}
 		})

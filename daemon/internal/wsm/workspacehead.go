@@ -97,7 +97,7 @@ func scanWorkspaceHead(row interface{ Scan(...any) error }) (WorkspaceHead, erro
 // WorkspaceHead loads one workspace's head by id.
 func (s *store) WorkspaceHead(ctx context.Context, id WorkspaceID) (WorkspaceHead, error) {
 	var out WorkspaceHead
-	err := s.read(ctx, "daemon.wsm.workspace_head", dlog.Context{"workspace": string(id)}, func(ctx context.Context) error {
+	err := s.read(ctx, "daemon.wsm.workspace_head", dlog.Context{dlog.KeyWorkspaceID: string(id)}, func(ctx context.Context) error {
 		head, err := scanWorkspaceHead(s.q(ctx).QueryRowContext(ctx, `SELECT `+workspaceHeadColumns+` FROM workspaces WHERE id = ?`, id))
 		if errors.Is(err, sql.ErrNoRows) {
 			return fmt.Errorf("wsm: workspace %s: %w", id, ErrNotFound)

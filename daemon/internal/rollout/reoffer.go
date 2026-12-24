@@ -32,7 +32,7 @@ func (c *controller) carriedParticipants(ws ids.WorkspaceID) (Participants, ids.
 	carry, found, err := c.readCarry(ws)
 	if err != nil {
 		c.log.Error(opJoin, "could not read the handover carry for its participants; the rendezvous keeps the expectations it has",
-			dlog.WithCause(dlog.Context{"workspace": string(ws)}, err))
+			dlog.WithCause(dlog.Context{dlog.KeyWorkspaceID: string(ws)}, err))
 		return Participants{}, "", false
 	}
 	if !found || carry.Participants == nil || c.refusedMidWork(ws) {
@@ -52,8 +52,8 @@ func (c *controller) followCarriedLocked(ws ids.WorkspaceID, e *entry, carried P
 	e.expected = carried
 	// INFO: who the rendezvous waits on is the handover's one silent wait.
 	c.log.Info(opJoin, "a transfer re-stated who holds the workspace's streams; the rendezvous now waits on them", dlog.Context{
-		"workspace":     string(ws),
-		"expected_host": carried.Host, "expected_web": carried.Web,
+		dlog.KeyWorkspaceID: string(ws),
+		"expected_host":     carried.Host, "expected_web": carried.Web,
 		"before_host": before.Host, "before_web": before.Web,
 	})
 }
@@ -131,7 +131,7 @@ func (c *controller) servingReleased(ws ids.WorkspaceID) bool {
 	owner, err := c.deps.DB.Serving(c.lifetime(context.Background()), ws)
 	if err != nil {
 		c.log.Error(opJoin, "could not read serving ownership while following a transfer's carry",
-			dlog.WithCause(dlog.Context{"workspace": string(ws)}, err))
+			dlog.WithCause(dlog.Context{dlog.KeyWorkspaceID: string(ws)}, err))
 		return false
 	}
 	return owner == nil

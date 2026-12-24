@@ -60,10 +60,10 @@ func (s *store) AcquireLeaseAs(ctx context.Context, id WorkspaceID, lease LeaseI
 	if lease == "" {
 		err := fmt.Errorf("wsm: a lease acquisition needs an identity")
 		s.log.Error(op, "refused a lease acquisition with no identity",
-			withError(dlog.Context{"workspace": string(id)}, err))
+			withError(dlog.Context{dlog.KeyWorkspaceID: string(id)}, err))
 		return Lease{}, err
 	}
-	fields := dlog.Context{"workspace": string(id), "holder": holder.String(), "policy": policy.String()}
+	fields := dlog.Context{dlog.KeyWorkspaceID: string(id), "holder": holder.String(), "policy": policy.String()}
 	if !holder.valid() || !policy.valid() {
 		err := fmt.Errorf("wsm: undeclared lease holder %d or policy %d", int(holder), int(policy))
 		s.log.Error(op, "refused an undeclared lease holder or policy", withError(fields, err))
@@ -277,7 +277,7 @@ func (s *store) TakeBackLease(id LeaseID) {
 // is not held, or not a merge's, is refused.
 func (s *store) AdoptMergeLease(ctx context.Context, id WorkspaceID, lease LeaseID) (Lease, error) {
 	const op = "daemon.wsm.adopt_merge_lease"
-	fields := dlog.Context{"workspace": string(id), "lease": string(lease)}
+	fields := dlog.Context{dlog.KeyWorkspaceID: string(id), "lease": string(lease)}
 	held, ok, err := s.Lease(ctx, id)
 	if err != nil {
 		return Lease{}, err
@@ -391,7 +391,7 @@ func (s *store) Lease(ctx context.Context, id WorkspaceID) (Lease, bool, error) 
 		out  Lease
 		held bool
 	)
-	err := s.read(ctx, "daemon.wsm.lease", dlog.Context{"workspace": string(id)}, func(ctx context.Context) error {
+	err := s.read(ctx, "daemon.wsm.lease", dlog.Context{dlog.KeyWorkspaceID: string(id)}, func(ctx context.Context) error {
 		l, err := scanLease(s.q(ctx).QueryRowContext(ctx, `SELECT `+leaseColumns+` FROM leases WHERE workspace_id = ?`, id))
 		if errors.Is(err, sql.ErrNoRows) {
 			out, held = Lease{}, false

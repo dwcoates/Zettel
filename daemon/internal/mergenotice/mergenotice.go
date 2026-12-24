@@ -485,7 +485,7 @@ func repositoryName(repo wsm.RepoKey) string {
 // changeFields are the record fields that identify one change.
 func changeFields(change merge.QueueChange) dlog.Context {
 	return dlog.Context{
-		"repo": string(change.Queue.Repo), "change": change.Kind.String(), "workspace": string(change.Subject.Workspace),
+		"repo": string(change.Queue.Repo), "change": change.Kind.String(), dlog.KeyWorkspaceID: string(change.Subject.Workspace),
 		"depleted": change.Depleted, "members": len(change.Queue.Members),
 	}
 }

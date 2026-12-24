@@ -83,8 +83,8 @@ func TestSetStatusChangedAtRefusesAnUnknownWorkspace(t *testing.T) {
 	if !ok {
 		t.Fatalf("the refusal was not recorded: %v", log.Records())
 	}
-	if record.Context["workspace"] != "absent" {
-		t.Fatalf("the refusal's workspace = %v, want absent", record.Context["workspace"])
+	if record.Context[dlog.KeyWorkspaceID] != "absent" {
+		t.Fatalf("the refusal's workspace = %v, want absent", record.Context[dlog.KeyWorkspaceID])
 	}
 }
 

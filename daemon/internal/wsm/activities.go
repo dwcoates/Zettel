@@ -38,7 +38,7 @@ var errEmptyActivity = errors.New("an activity is never empty; no activity is no
 // caller and is refused rather than stored.
 func (s *store) PutWorkspaceActivity(ctx context.Context, id WorkspaceID, activity string) error {
 	const op = "daemon.wsm.put_workspace_activity"
-	fields := dlog.Context{"workspace": string(id), "activity": activity}
+	fields := dlog.Context{dlog.KeyWorkspaceID: string(id), "activity": activity}
 	if activity == "" {
 		s.log.Error(op, "refused an empty workspace activity", withError(fields, errEmptyActivity))
 		return errEmptyActivity
@@ -60,7 +60,7 @@ func (s *store) PutWorkspaceActivity(ctx context.Context, id WorkspaceID, activi
 // stood. A workspace with no activity is not an error.
 func (s *store) DropWorkspaceActivity(ctx context.Context, id WorkspaceID) (bool, error) {
 	var dropped bool
-	err := s.write(ctx, "daemon.wsm.drop_workspace_activity", dlog.Context{"workspace": string(id)}, func(ctx context.Context, tx *sql.Tx) error {
+	err := s.write(ctx, "daemon.wsm.drop_workspace_activity", dlog.Context{dlog.KeyWorkspaceID: string(id)}, func(ctx context.Context, tx *sql.Tx) error {
 		res, err := tx.ExecContext(ctx, `DELETE FROM workspace_activities WHERE workspace_id = ?`, id)
 		if err != nil {
 			return err
@@ -78,7 +78,7 @@ func (s *store) WorkspaceActivityOf(ctx context.Context, id WorkspaceID) (string
 		out   string
 		found bool
 	)
-	err := s.read(ctx, "daemon.wsm.workspace_activity", dlog.Context{"workspace": string(id)}, func(ctx context.Context) error {
+	err := s.read(ctx, "daemon.wsm.workspace_activity", dlog.Context{dlog.KeyWorkspaceID: string(id)}, func(ctx context.Context) error {
 		err := s.q(ctx).QueryRowContext(ctx, `SELECT activity FROM workspace_activities WHERE workspace_id = ?`, id).Scan(&out)
 		if errors.Is(err, sql.ErrNoRows) {
 			out, found = "", false

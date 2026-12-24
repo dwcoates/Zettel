@@ -17,7 +17,7 @@ import (
 // landing's start bounds a production span (DeployCheck.LandingStartedAt), which
 // the tally then reads exactly (logsites.go).
 func (s *store) OpenMergeLedger(ctx context.Context, id WorkspaceID, lease LeaseID) error {
-	fields := dlog.Context{"workspace": string(id), "lease": string(lease)}
+	fields := dlog.Context{dlog.KeyWorkspaceID: string(id), "lease": string(lease)}
 	return s.write(ctx, "daemon.wsm.open_merge_ledger", fields, func(ctx context.Context, tx *sql.Tx) error {
 		var openedAt int64
 		err := tx.QueryRowContext(ctx, `SELECT opened_at FROM merge_ledger WHERE lease_id = ?`, lease).Scan(&openedAt)
@@ -223,7 +223,7 @@ WHERE ended_at IS NULL
 // merge lease, each carrying its rounds in order.
 func (s *store) MergeLedger(ctx context.Context, id WorkspaceID) ([]MergeLedgerEntry, error) {
 	var out []MergeLedgerEntry
-	err := s.read(ctx, "daemon.wsm.merge_ledger", dlog.Context{"workspace": string(id)}, func(ctx context.Context) error {
+	err := s.read(ctx, "daemon.wsm.merge_ledger", dlog.Context{dlog.KeyWorkspaceID: string(id)}, func(ctx context.Context) error {
 		rows, err := s.q(ctx).QueryContext(ctx, `SELECT lease_id, opened_at FROM merge_ledger WHERE workspace_id = ? ORDER BY opened_at, lease_id`, id)
 		if err != nil {
 			return err

@@ -35,7 +35,7 @@ ALTER TABLE workspaces ADD COLUMN nuke_owed_at INTEGER;
 // both go ahead.
 func (s *store) OwePurge(ctx context.Context, id WorkspaceID, at time.Time) error {
 	const op = "daemon.wsm.owe_purge"
-	fields := dlog.Context{"workspace": string(id), "at": at}
+	fields := dlog.Context{dlog.KeyWorkspaceID: string(id), "at": at}
 	return s.write(ctx, op, fields, func(ctx context.Context, tx *sql.Tx) error {
 		var finished bool
 		if err := scanWorkspaceRow(ctx, tx, id, "closed", &finished); err != nil {

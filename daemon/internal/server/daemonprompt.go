@@ -31,7 +31,7 @@ func (s *server) submitDaemonPrompt(ctx context.Context, msg *zettelv1.SubmitPro
 	if standing, err := s.deps.Ownership.Standing(ctx, ws); err == nil && standing == workspace.StandingNotYetAdopted {
 		if _, err := s.deps.Ownership.AwaitAdopted(ctx, ws); err != nil {
 			s.log.Info(opSubmit, "another daemon's prompt waited on its workspace's adoption, which did not land; the prompt is refused",
-				dlog.Context{"workspace": string(ws), "origin": msg.GetOrigin().String(), "cause": err.Error()})
+				dlog.Context{dlog.KeyWorkspaceID: string(ws), "origin": msg.GetOrigin().String(), "cause": err.Error()})
 		}
 	}
 	subject, r, err := s.resolveRef(ctx, rpc, msg.GetWorkspace())

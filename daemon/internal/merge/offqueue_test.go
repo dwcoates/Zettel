@@ -286,7 +286,7 @@ func TestRequeueOfAWorkspaceParkedAtItsColdGate(t *testing.T) {
 				return
 			}
 			record, found := dlog.FindRecord(h.logs.Records(), dlog.RecordQuery{Level: tt.wantLevel, Operation: tt.wantOp, Message: tt.wantRecord})
-			if !found || record.Context["workspace"] != string(theWorkspace) {
+			if !found || record.Context[dlog.KeyWorkspaceID] != string(theWorkspace) {
 				t.Fatalf("records = %v, want %q with the workspace", h.logs.Records(), tt.wantRecord)
 			}
 			if tt.compactErr == nil && record.Context["cold_gated"] != true {
@@ -877,7 +877,7 @@ func TestAMergeWhoseRepositoryIsUnregisteredIsRecordedAndDrawnAsItWas(t *testing
 
 	// Assert
 	rec, found := dlog.FindRecord(h.logs.Records(), dlog.RecordQuery{Level: "error", Operation: "daemon.merge.off_queue_landed"})
-	if !found || rec.Context["workspace"] != string(theWorkspace) {
+	if !found || rec.Context[dlog.KeyWorkspaceID] != string(theWorkspace) {
 		t.Fatalf("records = %v, want the unjudgeable merge at ERROR naming its workspace", h.logs.Records())
 	}
 	if !drawnOffQueue(h) {

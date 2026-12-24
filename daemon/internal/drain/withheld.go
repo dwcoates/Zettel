@@ -111,7 +111,7 @@ func (c *controller) StandDownWithheld(ws ids.WorkspaceID, trigger WithheldTrigg
 	}
 	st.trigger = trigger
 	c.mu.Unlock()
-	c.log.Debug(opWithheld, "a withheld workspace's stand-down was asked for", dlog.Context{"workspace": string(ws), "trigger": trigger.String()})
+	c.log.Debug(opWithheld, "a withheld workspace's stand-down was asked for", dlog.Context{dlog.KeyWorkspaceID: string(ws), "trigger": trigger.String()})
 	c.kick(ws, st)
 }
 
@@ -126,7 +126,7 @@ func (c *controller) RetryWithheld(ws ids.WorkspaceID) {
 	if st == nil {
 		return
 	}
-	c.log.Debug(opWithheld, "an edge arrived for a pending stand-down; asking again", dlog.Context{"workspace": string(ws)})
+	c.log.Debug(opWithheld, "an edge arrived for a pending stand-down; asking again", dlog.Context{dlog.KeyWorkspaceID: string(ws)})
 	c.kick(ws, st)
 }
 
@@ -189,7 +189,7 @@ func withheldReason(trigger WithheldTrigger) standDownReason {
 
 // standDownWithheld is one attempt.
 func (c *controller) standDownWithheld(ctx context.Context, ws ids.WorkspaceID, trigger WithheldTrigger) withheldOutcome {
-	fields := dlog.Context{"workspace": string(ws), "trigger": trigger.String()}
+	fields := dlog.Context{dlog.KeyWorkspaceID: string(ws), "trigger": trigger.String()}
 	// THE HOLD IS THE LAST ATTEMPT'S: each attempt states its own afresh.
 	c.deps.Why.ClearHold(ws)
 	if err := ctx.Err(); err != nil {

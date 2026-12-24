@@ -75,7 +75,7 @@ func (s *standby) start(ws ids.WorkspaceID, turn ids.TurnID) {
 		s.held.ws, s.held.turn, s.held.edited = ws, turn, s.clock.Now()
 		return
 	}
-	fields := dlog.Context{"workspace": string(ws), "turn": string(turn)}
+	fields := dlog.Context{dlog.KeyWorkspaceID: string(ws), "turn": string(turn)}
 	process, err := s.prepare()
 	if err != nil {
 		s.failed = turn
@@ -122,7 +122,7 @@ func (s *standby) stop(reason string) {
 	w := s.release()
 	w.process.Discard()
 	s.log.Info(opReady, "stopped the classifier process no prompt asked", dlog.Context{
-		"workspace": string(w.ws), "turn": string(w.turn), "reason": reason,
+		dlog.KeyWorkspaceID: string(w.ws), "turn": string(w.turn), "reason": reason,
 	})
 }
 

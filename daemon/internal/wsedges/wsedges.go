@@ -207,7 +207,7 @@ func (d reportingDB) MarkFinished(ctx context.Context, id wsm.WorkspaceID, finis
 	before, err := d.DB.Workspace(ctx, id)
 	if err != nil {
 		d.log.Error(op, "could not read a workspace before finishing it, so the finish is refused rather than left untold",
-			dlog.WithCause(dlog.Context{"workspace": string(id), "finish_by": string(finish.By)}, err))
+			dlog.WithCause(dlog.Context{dlog.KeyWorkspaceID: string(id), "finish_by": string(finish.By)}, err))
 		return fmt.Errorf("wsedges: read %s before its finish: %w", id, err)
 	}
 	if err := d.DB.MarkFinished(ctx, id, finish); err != nil {

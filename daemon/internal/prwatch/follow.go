@@ -188,7 +188,7 @@ type Posted struct {
 // so the comment is never told back to it. A reply naming no line comment is
 // ErrUnknownThread; any other failure is the leaf's *ghclient.Failure.
 func (w *Watcher) Comment(ctx context.Context, ws ids.WorkspaceID, pr watcherstore.PullRequestKey, inReplyTo *uint64, markdown string) (Posted, error) {
-	fields := dlog.Context{"workspace": string(ws), "pull_request": pr.String(), "reply": inReplyTo != nil}
+	fields := dlog.Context{dlog.KeyWorkspaceID: string(ws), "pull_request": pr.String(), "reply": inReplyTo != nil}
 	path := fmt.Sprintf("repos/%s/%s/issues/%d/comments", pr.Owner, pr.Repo, pr.Number)
 	line := false
 	if inReplyTo != nil {

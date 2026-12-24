@@ -703,7 +703,7 @@ func (o *orchestrator) endUncheckedDeploys(ctx context.Context, repo wsm.RepoKey
 		}
 		if did {
 			ended = true
-			o.deps.Log.Global().Info(opRemediationFinish, "the remediation's deploy owes no check in a repository that checks no deploys; its finish is ended and holds the queue no more", dlog.Context{"workspace": string(f.Workspace), "repo": string(repo)})
+			o.deps.Log.Global().Info(opRemediationFinish, "the remediation's deploy owes no check in a repository that checks no deploys; its finish is ended and holds the queue no more", dlog.Context{dlog.KeyWorkspaceID: string(f.Workspace), "repo": string(repo)})
 		}
 	}
 	if ended {
@@ -1197,7 +1197,7 @@ func deployCheckVersion(m wsm.DeployCheck) string {
 // escalation holds the queue for the user; a dispatch keeps the queue held
 // while the lead fixes the problems itself (dispatch.go).
 func (o *orchestrator) DecideDeployCheck(ctx context.Context, ws ids.WorkspaceID, d Decision) error {
-	fields := dlog.Context{"workspace": string(ws), "decision": d.Kind.String(), "summary": d.Summary}
+	fields := dlog.Context{dlog.KeyWorkspaceID: string(ws), "decision": d.Kind.String(), "summary": d.Summary}
 	// A DECISION RUNS ON THE MEDIATION'S LIFETIME, NEVER ITS REQUEST'S: the
 	// request comes from the intake's own session, whose end cancels the
 	// request mid-decision (2026-11-16 17:55: an escalation's workspace was

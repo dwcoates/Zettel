@@ -397,11 +397,11 @@ func (r *resolver) transfer(ctx context.Context, spec transferSpec) error {
 	destDir := ProjectDir(spec.destRoot, spec.destCWD)
 	dest := filepath.Join(destDir, filepath.Base(spec.source))
 	logCtx := dlog.Context{
-		"source":      spec.source,
-		"destination": dest,
-		"dest_root":   spec.destRoot,
-		"workspace":   spec.destCWD,
-		"remove_src":  spec.removeSrc,
+		"source":             spec.source,
+		"destination":        dest,
+		"dest_root":          spec.destRoot,
+		dlog.KeyWorkspaceDir: spec.destCWD,
+		"remove_src":         spec.removeSrc,
 	}
 
 	if _, err := os.Stat(spec.source); err != nil {

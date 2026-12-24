@@ -131,7 +131,7 @@ func (r *run) tagVersion(ctx context.Context, commit, base string) (*landedVersi
 		return nil, nil
 	}
 	target := r.subject.targetDir
-	fields := dlog.Context{"workspace": string(r.ws), "target": target, "commit": commit, "base": base, "part": increment.Part.String()}
+	fields := dlog.Context{dlog.KeyWorkspaceID: string(r.ws), "target": target, "commit": commit, "base": base, "part": increment.Part.String()}
 	log := r.o.log(ctx, r.ws)
 	fault := func(message logsite.Message, err error) (*landedVersion, error) {
 		if err != nil && r.stopping(err) {

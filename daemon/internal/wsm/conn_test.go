@@ -100,7 +100,7 @@ func TestConnUseRecordsAHoldPastItsBudget(t *testing.T) {
 			var u connUse
 
 			// Act
-			u.note(log, OperationRead, "daemon.wsm.sample", calledFrom(strings.ToUpper), dlog.Context{"workspace": "w1"}, instant, instant.Add(10*time.Millisecond), instant.Add(10*time.Millisecond+tt.held))
+			u.note(log, OperationRead, "daemon.wsm.sample", calledFrom(strings.ToUpper), dlog.Context{dlog.KeyWorkspaceID: "w1"}, instant, instant.Add(10*time.Millisecond), instant.Add(10*time.Millisecond+tt.held))
 
 			// Assert
 			rec, found := dlog.FindRecord(log.Records(), dlog.RecordQuery{Level: "info", Operation: opConnHold})
@@ -110,7 +110,7 @@ func TestConnUseRecordsAHoldPastItsBudget(t *testing.T) {
 			if !found {
 				return
 			}
-			want := dlog.Context{"workspace": "w1", "operation": "daemon.wsm.sample", "caller": "strings.ToUpper", "held_ms": tt.held.Milliseconds(), "waited_ms": int64(10), "budget_ms": connHoldBudget.Milliseconds(), "holds_past_budget_since_last": 0}
+			want := dlog.Context{dlog.KeyWorkspaceID: "w1", "operation": "daemon.wsm.sample", "caller": "strings.ToUpper", "held_ms": tt.held.Milliseconds(), "waited_ms": int64(10), "budget_ms": connHoldBudget.Milliseconds(), "holds_past_budget_since_last": 0}
 			if !reflect.DeepEqual(rec.Context, want) {
 				t.Fatalf("hold record context = %+v, want %+v", rec.Context, want)
 			}
@@ -178,7 +178,7 @@ func TestConnUseNamesWhatHeldTheConnectionDuringALongWait(t *testing.T) {
 	// Act: a waiter that asked after the first hold and waited the budget.
 	asked := instant.Add(100 * time.Millisecond)
 	taken := asked.Add(connWaitBudget)
-	u.note(log, OperationRead, "daemon.wsm.waiter", calledFrom(strings.Fields), dlog.Context{"workspace": "w1"}, asked, taken, taken.Add(time.Millisecond))
+	u.note(log, OperationRead, "daemon.wsm.waiter", calledFrom(strings.Fields), dlog.Context{dlog.KeyWorkspaceID: "w1"}, asked, taken, taken.Add(time.Millisecond))
 
 	// Assert
 	rec, found := dlog.FindRecord(log.Records(), dlog.RecordQuery{Level: "info", Operation: opConnPressure})
@@ -186,7 +186,7 @@ func TestConnUseNamesWhatHeldTheConnectionDuringALongWait(t *testing.T) {
 		t.Fatalf("no pressure record; records = %+v", log.Records())
 	}
 	want := dlog.Context{
-		"workspace": "w1", "operation": "daemon.wsm.waiter", "caller": "strings.Fields", "waited_ms": connWaitBudget.Milliseconds(),
+		dlog.KeyWorkspaceID: "w1", "operation": "daemon.wsm.waiter", "caller": "strings.Fields", "waited_ms": connWaitBudget.Milliseconds(),
 		"budget_ms": connWaitBudget.Milliseconds(), "holds_meanwhile": 3, "held_meanwhile_ms": int64(410),
 		"holders":                      []string{"daemon.wsm.heavy 2×400ms", "daemon.wsm.light 1×10ms"},
 		"callers":                      []string{"daemon.wsm.heavy<-strings.ToLower 1×250ms", "daemon.wsm.heavy<-strings.ToUpper 1×150ms", "daemon.wsm.light<-strings.ToTitle 1×10ms"},
@@ -430,7 +430,7 @@ func TestAWaitCutShortBeginsNoTransaction(t *testing.T) {
 	ran := false
 
 	// Act
-	err := s.write(ctx, "daemon.wsm.sample", dlog.Context{"workspace": "w1"}, func(context.Context, *sql.Tx) error {
+	err := s.write(ctx, "daemon.wsm.sample", dlog.Context{dlog.KeyWorkspaceID: "w1"}, func(context.Context, *sql.Tx) error {
 		ran = true
 		return nil
 	})
@@ -456,7 +456,7 @@ func TestAConnectionThatCannotBeReturnedIsAnError(t *testing.T) {
 	s, log := testStore(t)
 
 	// Act
-	err := s.read(context.Background(), "daemon.wsm.sample", dlog.Context{"workspace": "w1"}, func(ctx context.Context) error {
+	err := s.read(context.Background(), "daemon.wsm.sample", dlog.Context{dlog.KeyWorkspaceID: "w1"}, func(ctx context.Context) error {
 		return ctx.Value(connKey{}).(*sql.Conn).Close()
 	})
 
@@ -468,7 +468,7 @@ func TestAConnectionThatCannotBeReturnedIsAnError(t *testing.T) {
 	if !ok {
 		t.Fatalf("no ERROR release record; records = %+v", log.Records())
 	}
-	if rec.Context["workspace"] != "w1" {
+	if rec.Context[dlog.KeyWorkspaceID] != "w1" {
 		t.Fatalf("release record context = %+v, want the operation's fields", rec.Context)
 	}
 }

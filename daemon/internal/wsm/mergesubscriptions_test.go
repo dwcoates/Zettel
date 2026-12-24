@@ -254,7 +254,7 @@ func TestClosingAWorkspaceEndsEverySubscriptionItHolds(t *testing.T) {
 	if !ok {
 		t.Fatalf("no record of the ended subscriptions: %+v", log.Records())
 	}
-	if record.Context["subscriptions"] != int64(2) || record.Context["workspace"] != string(closing.ID) {
+	if record.Context["subscriptions"] != int64(2) || record.Context[dlog.KeyWorkspaceID] != string(closing.ID) {
 		t.Fatalf("record context = %+v, want 2 subscriptions of %s", record.Context, closing.ID)
 	}
 }

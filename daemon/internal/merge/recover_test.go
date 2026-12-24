@@ -588,12 +588,12 @@ func TestRecoverRecordsEachRoundTheSweepSettledWithItsLedgerAndHold(t *testing.T
 		{
 			name:  "a held round names its hold",
 			round: wsm.AbandonedRound{Lease: "lease-held", Workspace: theWorkspace, Round: 3, Kind: "fixes", HeldSince: &heldSince},
-			want:  map[string]string{"workspace": string(theWorkspace), "lease": "lease-held", "round": "3", "kind": "fixes", "held": "true", "held_since": "2026-11-17T13:53:52Z"},
+			want:  map[string]string{dlog.KeyWorkspaceID: string(theWorkspace), "lease": "lease-held", "round": "3", "kind": "fixes", "held": "true", "held_since": "2026-11-17T13:53:52Z"},
 		},
 		{
 			name:  "a running round says it was not held",
 			round: wsm.AbandonedRound{Lease: "lease-running", Workspace: theWorkspace, Round: 1, Kind: "tests"},
-			want:  map[string]string{"workspace": string(theWorkspace), "lease": "lease-running", "round": "1", "kind": "tests", "held": "false"},
+			want:  map[string]string{dlog.KeyWorkspaceID: string(theWorkspace), "lease": "lease-running", "round": "1", "kind": "tests", "held": "false"},
 		},
 	}
 	for _, tt := range tests {
@@ -658,7 +658,7 @@ func TestRecoverRecordsEachMergeLeaseTheSweepReleasedWithItsWorkspaceAndTellsThe
 
 	// Assert.
 	rec, ok := dlog.FindRecord(h.logs.Records(), dlog.RecordQuery{Level: "info", Operation: "daemon.merge.recover", Message: "released a merge lease no queue entry names any more; the workspace takes prompts again"})
-	if !ok || rec.Context["workspace"] != string(theWorkspace) || rec.Context["lease"] != "lease-orphan" {
+	if !ok || rec.Context[dlog.KeyWorkspaceID] != string(theWorkspace) || rec.Context["lease"] != "lease-orphan" {
 		t.Fatalf("the released lease was recorded as %+v, want INFO naming its workspace and lease", rec)
 	}
 	h.queue.mu.Lock()
@@ -671,7 +671,7 @@ func TestRecoverRecordsEachMergeLeaseTheSweepReleasedWithItsWorkspaceAndTellsThe
 func TestLoggedLikeMatchesEveryFieldItIsGiven(t *testing.T) {
 	// Arrange: one record.
 	h := newHarness(t)
-	h.logs.Global().Info("daemon.merge.test", "the merge did the thing", dlog.Context{"workspace": "ws-1", "round": 2})
+	h.logs.Global().Info("daemon.merge.test", "the merge did the thing", dlog.Context{dlog.KeyWorkspaceID: "ws-1", "round": 2})
 	tests := []struct {
 		name string
 		want logLike
@@ -680,11 +680,11 @@ func TestLoggedLikeMatchesEveryFieldItIsGiven(t *testing.T) {
 		{name: "nothing asked", want: logLike{}, hit: true},
 		{name: "level and op", want: logLike{level: "info", op: "daemon.merge.test"}, hit: true},
 		{name: "part of the message", want: logLike{text: "did the"}, hit: true},
-		{name: "a context value, any type", want: logLike{context: map[string]string{"workspace": "ws-1", "round": "2"}}, hit: true},
+		{name: "a context value, any type", want: logLike{context: map[string]string{dlog.KeyWorkspaceID: "ws-1", "round": "2"}}, hit: true},
 		{name: "another level", want: logLike{level: "error"}, hit: false},
 		{name: "another op", want: logLike{op: "daemon.merge.other"}, hit: false},
 		{name: "another message", want: logLike{text: "did nothing"}, hit: false},
-		{name: "another context value", want: logLike{context: map[string]string{"workspace": "ws-2"}}, hit: false},
+		{name: "another context value", want: logLike{context: map[string]string{dlog.KeyWorkspaceID: "ws-2"}}, hit: false},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -703,15 +703,15 @@ func TestRecordLikeReturnsTheRecordItMatched(t *testing.T) {
 		wantOK bool
 		round  string
 	}{
-		{name: "the first matching record is returned", want: logLike{op: "daemon.merge.test", context: map[string]string{"workspace": "ws-2"}}, wantOK: true, round: "3"},
+		{name: "the first matching record is returned", want: logLike{op: "daemon.merge.test", context: map[string]string{dlog.KeyWorkspaceID: "ws-2"}}, wantOK: true, round: "3"},
 		{name: "no match returns no record", want: logLike{text: "did nothing"}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			// Arrange: two records of one operation.
 			h := newHarness(t)
-			h.logs.Global().Info("daemon.merge.test", "the merge did the thing", dlog.Context{"workspace": "ws-1", "round": 2})
-			h.logs.Global().Info("daemon.merge.test", "the merge did the thing", dlog.Context{"workspace": "ws-2", "round": 3})
+			h.logs.Global().Info("daemon.merge.test", "the merge did the thing", dlog.Context{dlog.KeyWorkspaceID: "ws-1", "round": 2})
+			h.logs.Global().Info("daemon.merge.test", "the merge did the thing", dlog.Context{dlog.KeyWorkspaceID: "ws-2", "round": 3})
 
 			// Act
 			rec, ok := recordLike(h, tt.want)
@@ -903,7 +903,7 @@ func TestTakeBackRecordsTheReleasedRebaseLeaseAndTellsTheQueue(t *testing.T) {
 	// Assert.
 	rec, ok := dlog.FindRecord(h.logs.Records(), dlog.RecordQuery{Level: "info", Operation: "daemon.merge.recover",
 		Message: "released the merge lease a background rebase left on a waiting merge when its process died; the merge waits in line unheld"})
-	if !ok || rec.Context["workspace"] != string(theWorkspace) || rec.Context["lease"] != "lease-dead-rebase" {
+	if !ok || rec.Context[dlog.KeyWorkspaceID] != string(theWorkspace) || rec.Context["lease"] != "lease-dead-rebase" {
 		t.Fatalf("the released lease was recorded as %+v, want INFO naming its workspace and lease", rec)
 	}
 	h.queue.mu.Lock()
@@ -1066,7 +1066,7 @@ func TestRecoverBackInLineRefusesAWaitingMergesRecordItsReturnDidNotWrite(t *tes
 				t.Fatal("recoverBackInLine = nil, want the record refused")
 			}
 			rec, ok := dlog.FindRecord(h.logs.Records(), dlog.RecordQuery{Level: "error", Operation: "daemon.merge.recover", Message: tt.message})
-			if !ok || rec.Context["workspace"] != string(theWorkspace) || (rec.Context["invariant_violation"] != nil) != tt.invariant {
+			if !ok || rec.Context[dlog.KeyWorkspaceID] != string(theWorkspace) || (rec.Context["invariant_violation"] != nil) != tt.invariant {
 				t.Fatalf("ERROR record = %+v (found %v), want the workspace, the invariant named %v", rec, ok, tt.invariant)
 			}
 			if h.o.pendingResume(theWorkspace) {

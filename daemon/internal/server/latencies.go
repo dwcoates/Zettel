@@ -137,7 +137,7 @@ func (s *server) ReportLatencies(
 		record, ended, err := s.registryHead(ctx, id)
 		switch {
 		case ended:
-			s.log.Info(rpc, "refused a request that arrived while the daemon was shutting down", dlog.Context{"workspace": string(id)})
+			s.log.Info(rpc, "refused a request that arrived while the daemon was shutting down", dlog.Context{dlog.KeyWorkspaceID: string(id)})
 			return nil, connect.NewError(connect.CodeUnavailable, fmt.Errorf("%s: workspace %q: %w", rpc, id, errServingEnded))
 		case errors.Is(err, wsm.ErrNotFound):
 			known[id] = false

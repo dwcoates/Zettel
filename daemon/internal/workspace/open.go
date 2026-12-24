@@ -310,7 +310,7 @@ func mergeIsPending(state string) bool {
 // workspace is an answer (false) rather than a refusal. op names the step
 // that asked, for the records.
 func (v *verbs) RestoreMissingWorktree(ctx context.Context, op string, ws wsm.Workspace) (bool, error) {
-	log := v.deps.Log.WorkspaceOrCentral(ws.Dir).With(dlog.Context{"workspace": string(ws.ID)})
+	log := v.deps.Log.WorkspaceOrCentral(ws.Dir).With(dlog.Context{dlog.KeyWorkspaceID: string(ws.ID)})
 	// A MERGED WORKSPACE'S WORKTREE WAS REMOVED ON PURPOSE. The merge queue
 	// stamps merged_at before it closes the row and removes the tree, so the
 	// stamp alone -- even on a row a crash left open -- says the directory's
@@ -355,7 +355,7 @@ func (v *verbs) restoreWorktree(ctx context.Context, log dlog.Logger, record wsm
 			log.Error(opOpen, "could not make the thread's directory again", dlog.Context{"dir": record.Dir, "cause": err.Error()})
 			return nil, fmt.Errorf("open %q: make the thread's directory %q: %w", record.ID, record.Dir, err)
 		}
-		log = v.deps.Log.WorkspaceOrCentral(record.Dir).With(dlog.Context{"workspace": string(record.ID)})
+		log = v.deps.Log.WorkspaceOrCentral(record.Dir).With(dlog.Context{dlog.KeyWorkspaceID: string(record.ID)})
 		log.Info(opOpen, "the thread's directory was gone; it was made again", dlog.Context{"dir": record.Dir})
 		if err := v.bringUpViewsAlone(ctx, log, record); err != nil {
 			return nil, fmt.Errorf("open %q: bring up the thread's views: %w", record.ID, err)
@@ -454,7 +454,7 @@ func (v *verbs) restoreWorktree(ctx context.Context, log dlog.Logger, record wsm
 		})
 		return nil, fmt.Errorf("open %q: restore %q from %q: %w", record.ID, record.Dir, record.Branch, err)
 	}
-	log = v.deps.Log.WorkspaceOrCentral(record.Dir).With(dlog.Context{"workspace": string(record.ID)})
+	log = v.deps.Log.WorkspaceOrCentral(record.Dir).With(dlog.Context{dlog.KeyWorkspaceID: string(record.ID)})
 	log.Info(opOpen, "the workspace's directory was gone; {restored}", dlog.Context{"restored": restored,
 		"dir": record.Dir, "branch": record.Branch, "parent_branch": record.ParentBranch, "repository": repoDir,
 	})

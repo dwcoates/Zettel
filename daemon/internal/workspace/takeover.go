@@ -71,7 +71,7 @@ func (f *Fleet) awaitVerbs(ws ids.WorkspaceID) {
 		if !held {
 			return
 		}
-		f.deps.Log.Global().Debug(opTakeOver, "a verb waits for the workspace's session to settle on its next shim", dlog.Context{"workspace": string(ws)})
+		f.deps.Log.Global().Debug(opTakeOver, "a verb waits for the workspace's session to settle on its next shim", dlog.Context{dlog.KeyWorkspaceID: string(ws)})
 		<-settled
 	}
 }
@@ -110,7 +110,7 @@ func (f *Fleet) TakeUp(ctx context.Context, ws ids.WorkspaceID, c shimclient.Cli
 	if err != nil {
 		return fmt.Errorf("workspace: take up %q's session: %w", ws, err)
 	}
-	log := f.deps.Log.WorkspaceOrCentral(record.Dir).With(dlog.Context{"workspace": string(ws)})
+	log := f.deps.Log.WorkspaceOrCentral(record.Dir).With(dlog.Context{dlog.KeyWorkspaceID: string(ws)})
 	profile, err := f.sessionProfile(ctx, log, ws)
 	if err != nil {
 		return fmt.Errorf("workspace: take up %q's session: %w", ws, err)

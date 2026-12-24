@@ -2235,7 +2235,7 @@ func TestAHoldTheWorkspacesCloseAlreadyReleasedIsRecordedAtInfo(t *testing.T) {
 			}
 
 			// Act
-			h.c.release(ctx, ws, lease.ID, dlog.Context{"workspace": string(ws)})
+			h.c.release(ctx, ws, lease.ID, dlog.Context{dlog.KeyWorkspaceID: string(ws)})
 
 			// Assert
 			if _, ok := dlog.FindRecord(h.log.Records(), dlog.RecordQuery{Level: tt.wantLevel, Operation: opRelaunch, Message: tt.wantMsg}); !ok {

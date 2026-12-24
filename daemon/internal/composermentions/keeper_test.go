@@ -222,7 +222,7 @@ func TestAResponseWithNoSettleInstantIsRefused(t *testing.T) {
 		t.Fatalf("puts = %+v, record = %v; want nothing recorded", store.puts, latest(k, ws))
 	}
 	records := dlog.FilterRecords(log.Records(), dlog.RecordQuery{Level: dlog.LevelError, Operation: opAnswered})
-	if len(records) != 1 || records[0].Context["workspace"] != string(ws) {
+	if len(records) != 1 || records[0].Context[dlog.KeyWorkspaceID] != string(ws) {
 		t.Fatalf("records = %+v, want one ERROR naming the workspace", log.Records())
 	}
 }

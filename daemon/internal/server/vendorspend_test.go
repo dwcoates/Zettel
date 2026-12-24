@@ -78,7 +78,7 @@ func TestReportVendorSpendRefusesAnInvalidReportOnTheInvalidArmAndRecordsIt(t *t
 				t.Fatal("an invalid report was recorded")
 			}
 			record, ok := dlog.FindRecord(log.Records(), dlog.RecordQuery{Level: "error", Operation: "ReportVendorSpend"})
-			if !ok || record.Context["workspace"] != string(testWorkspaceID) || record.Context["config_dir"] != tt.configDir {
+			if !ok || record.Context[dlog.KeyWorkspaceID] != string(testWorkspaceID) || record.Context["config_dir"] != tt.configDir {
 				t.Fatalf("no ERROR record naming the workspace and the root: %+v", record)
 			}
 		})

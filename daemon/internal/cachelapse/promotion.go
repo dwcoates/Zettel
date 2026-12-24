@@ -103,7 +103,7 @@ func (k *Keeper) promoted(ctx context.Context) {
 	ends, owing := k.withheldEnds, k.withheldOwing
 	k.withheldEnds, k.withheldOwing = map[ids.WorkspaceID]wsm.KeepaliveRunEnding{}, map[ids.WorkspaceID]struct{}{}
 	for _, ws := range slices.Sorted(maps.Keys(ends)) {
-		k.endRun(ctx, log.With(dlog.Context{"workspace": string(ws)}), ws, ends[ws])
+		k.endRun(ctx, log.With(dlog.Context{dlog.KeyWorkspaceID: string(ws)}), ws, ends[ws])
 	}
 	for _, ws := range slices.Sorted(maps.Keys(owing)) {
 		k.reconcile(ctx, ws, "the state handle was promoted")

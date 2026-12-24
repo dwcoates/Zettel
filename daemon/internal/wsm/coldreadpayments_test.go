@@ -138,7 +138,7 @@ func TestAMalformedPaymentIsRefused(t *testing.T) {
 				t.Fatal("a refused payment was stored")
 			}
 			rec, ok := dlog.FindRecord(log.Records(), dlog.RecordQuery{Level: "error", Operation: "daemon.wsm.put_cold_read_payment"})
-			if !ok || rec.Context["workspace"] != string(ws.ID) || rec.Context["vendor_session_id"] != tt.p.VendorSessionID {
+			if !ok || rec.Context[dlog.KeyWorkspaceID] != string(ws.ID) || rec.Context["vendor_session_id"] != tt.p.VendorSessionID {
 				t.Fatalf("no error record naming the workspace and the conversation: %+v", log.Records())
 			}
 		})

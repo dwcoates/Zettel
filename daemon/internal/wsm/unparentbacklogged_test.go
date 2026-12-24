@@ -84,7 +84,7 @@ func TestTheUnparentBackloggedChildrenStepRecordsEachUnparenting(t *testing.T) {
 	if _, ok := dlog.FindRecord(log.Records(), dlog.RecordQuery{Level: "info", Operation: "daemon.wsm.open",
 		Message: "unparented a workspace backlogged before a backlogged workspace had no parent",
 		Match: func(r dlog.Record) bool {
-			return r.Context["workspace"] == "ws-backlogged-child" && r.Context["former_parent"] == "ws-parent"
+			return r.Context[dlog.KeyWorkspaceID] == "ws-backlogged-child" && r.Context["former_parent"] == "ws-parent"
 		}}); !ok {
 		t.Fatalf("records = %v, want the child's unparenting recorded with its former parent", log.Records())
 	}
