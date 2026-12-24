@@ -130,12 +130,6 @@ func TestTheSharedNestedRefusalSentences(t *testing.T) {
 		{name: "a standing workspace's name", say: func() (string, error) {
 			return sayInvalidName(&zettelv1.CreateWorkspaceInvalidName{Name: "fix/prod-mediator", Component: "prod-mediator", Rule: &zettelv1.CreateWorkspaceInvalidName_Reserved{Reserved: &zettelv1.CreateWorkspaceInvalidNameReserved{}}})
 		}, want: `the name "fix/prod-mediator" ends in "prod-mediator", a name Zettel keeps for its own standing workspace`},
-		{name: "version unexpected, unversioned", say: func() (string, error) {
-			return sayVersionUnexpected(&zettelv1.MergeWorkspaceVersionIncrementUnexpected{Reason: &zettelv1.MergeWorkspaceVersionIncrementUnexpected_UnversionedRepository{UnversionedRepository: &zettelv1.MergeWorkspaceVersionIncrementUnexpectedUnversionedRepository{}}})
-		}, want: "its repository's deploy config versions nothing"},
-		{name: "version unexpected, not the default branch", say: func() (string, error) {
-			return sayVersionUnexpected(&zettelv1.MergeWorkspaceVersionIncrementUnexpected{Reason: &zettelv1.MergeWorkspaceVersionIncrementUnexpected_NotDefaultBranch{NotDefaultBranch: &zettelv1.MergeWorkspaceVersionIncrementUnexpectedNotDefaultBranch{}}})
-		}, want: "it lands into a parent workspace's checkout, not the main branch"},
 		{name: "github unauthorized", say: func() (string, error) {
 			return sayGithubFailure(&zettelv1.PullRequestGitHubFailure{Cause: &zettelv1.PullRequestGitHubFailure_Unauthorized{Unauthorized: &zettelv1.PullRequestGitHubFailureUnauthorized{}}})
 		}, want: "GitHub refused the gh login's credentials; log in again with `gh auth login`"},
@@ -178,9 +172,6 @@ func TestASharedNestedSentenceWithNoChoiceIsABug(t *testing.T) {
 		say  func() (string, error)
 	}{
 		{name: "parent not open with no state", say: func() (string, error) { return sayParentNotOpen(&zettelv1.WorkspaceParentNotOpen{}, "again") }},
-		{name: "version unexpected with no reason", say: func() (string, error) {
-			return sayVersionUnexpected(&zettelv1.MergeWorkspaceVersionIncrementUnexpected{})
-		}},
 		{name: "github failure with no cause", say: func() (string, error) { return sayGithubFailure(&zettelv1.PullRequestGitHubFailure{}) }},
 		{name: "no github failure at all", say: func() (string, error) { return sayGithubFailure(nil) }},
 		{name: "invalid name with no rule", say: func() (string, error) { return sayInvalidName(&zettelv1.CreateWorkspaceInvalidName{Name: "x"}) }},
