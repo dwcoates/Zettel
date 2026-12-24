@@ -201,8 +201,10 @@ func (v *verbs) publishSelection(ctx context.Context, log dlog.Logger, sel wsm.S
 // the roster names anything else, pushes the registry WSM holds, which carries
 // that selection.
 //
-// It does NOT return the feed to its tail or revive anything: the daemon that
-// took the select did both for the workspace it serves.
+// IT RETURNS THE WORKSPACE'S FEED TO ITS TAIL, as a select does. A feed's
+// selection lives in the daemon serving the workspace, and the daemon that took
+// the select may be another: a hide or a fold lands the user on a tab whichever
+// daemon serves it.
 func (v *verbs) FollowStoredSelection(ctx context.Context) error {
 	v.selection.Lock()
 	defer v.selection.Unlock()
@@ -234,6 +236,7 @@ func (v *verbs) FollowStoredSelection(ctx context.Context) error {
 	}
 	v.deps.Sidebar.SetRegistrySelected(reg, *stored, sidebar.SelectStamp{})
 	v.selected()
+	v.deps.Host.ReturnFeedToTail(*stored)
 	previous := ""
 	if ok {
 		previous = string(shown)
