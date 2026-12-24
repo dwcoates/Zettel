@@ -110,6 +110,8 @@ type hooks struct {
 	// loops, because two edges of the graph point at the server, which cannot
 	// exist until its own dependencies do.
 	Graph func(ctx context.Context, p process) (*graph, error)
+	// Boot builds the boot reconciliation from the graph's own deps.
+	Boot func(boot.Deps) (boot.Sequence, error)
 	// Server builds the Connect surface.
 	Server func(server.Deps) (server.Server, error)
 	// Serve runs the http server until ctx ends, then performs the exit the
@@ -152,6 +154,7 @@ type hooks struct {
 func productionHooks() hooks {
 	return hooks{
 		Graph:     buildGraph,
+		Boot:      boot.New,
 		Server:    server.New,
 		Serve:     serve,
 		BootStall: bootStallBound,
@@ -743,7 +746,7 @@ func run(ctx context.Context, opts options, h hooks) error {
 		defer teardown.step("drain_merges", func() { built.DrainMerges(context.Background()) })
 	}
 
-	sequence, err := boot.New(built.Boot)
+	sequence, err := h.Boot(built.Boot)
 	if err != nil {
 		return fmt.Errorf("zettel: build the boot sequence: %w", err)
 	}

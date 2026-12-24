@@ -99,12 +99,36 @@ func newTestHooks() *testHooks {
 		Graph: func(context.Context, process) (*graph, error) {
 			return nil, errServed
 		},
+		Boot:   boot.New,
 		Server: func(server.Deps) (server.Server, error) { return nil, errServed },
 		Serve: func(context.Context, net.Listener, http.Handler, serveExit) error {
 			th.served <- struct{}{}
 			return errServed
 		},
 	}
+	return th
+}
+
+// surfaceStub is a Connect surface that answers every request 200, ends no
+// stream and has no editor evaluation waiting.
+type surfaceStub struct{ server.Server }
+
+func (surfaceStub) ServeHTTP(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusOK) }
+func (surfaceStub) Close() error                                     { return nil }
+func (surfaceStub) EndEvaluations()                                  {}
+
+// noneDisabled is a graph's StandDownDisabled over a boot that adopted no
+// disabled workspace's session.
+func noneDisabled(context.Context) error { return nil }
+
+// servingHooks are test hooks whose spine boots through SEQUENCE over an empty
+// graph and serves surfaceStub through the production serve.
+func servingHooks(sequence boot.Sequence) *testHooks {
+	th := newTestHooks()
+	th.hooks.Graph = func(context.Context, process) (*graph, error) { return &graph{StandDownDisabled: noneDisabled}, nil }
+	th.hooks.Boot = func(boot.Deps) (boot.Sequence, error) { return sequence, nil }
+	th.hooks.Server = func(server.Deps) (server.Server, error) { return surfaceStub{}, nil }
+	th.hooks.Serve = serve
 	return th
 }
 
@@ -240,6 +264,47 @@ func TestRunRecordsProcessBringUpAtInfo(t *testing.T) {
 	}
 	if !hasRunLogLevel(t, raw, "daemon.cmd.boot", dlog.LevelInfo) {
 		t.Fatalf("daemon.run.log = %q, want an INFO daemon.cmd.boot record", string(raw))
+	}
+}
+
+// TestEveryRunLogRecordMeetsTheLoggingContract holds every record a whole run
+// writes to the fields a reader groups and orders by.
+func TestEveryRunLogRecordMeetsTheLoggingContract(t *testing.T) {
+	// Arrange.
+	root := shortRoot(t)
+
+	// Act.
+	_ = runIn(t, root)
+
+	// Assert.
+	raw, err := os.ReadFile(filepath.Join(root, "logs", "daemon.run.log"))
+	if err != nil {
+		t.Fatalf("ReadFile daemon.run.log: %v", err)
+	}
+	lines := strings.Split(strings.TrimSpace(string(raw)), "\n")
+	for _, line := range lines {
+		var r struct {
+			Timestamp string         `json:"timestamp"`
+			Runtime   string         `json:"runtime"`
+			PID       int            `json:"pid"`
+			Operation string         `json:"operation"`
+			Context   map[string]any `json:"context"`
+		}
+		if err := json.Unmarshal([]byte(line), &r); err != nil {
+			t.Fatalf("record %q is not a JSON object on one line: %v", line, err)
+		}
+		if at, err := time.Parse(logging.TimestampLayout, r.Timestamp); err != nil || at.Format(logging.TimestampLayout) != r.Timestamp {
+			t.Errorf("record %q timestamp = %q (%v), want the form %s", r.Operation, r.Timestamp, err, logging.TimestampLayout)
+		}
+		if r.Runtime != "daemon" || r.PID != os.Getpid() {
+			t.Errorf("record %q runtime, pid = %q, %d; want \"daemon\", %d", r.Operation, r.Runtime, r.PID, os.Getpid())
+		}
+		if !strings.HasPrefix(r.Operation, "daemon.") {
+			t.Errorf("record operation = %q, want the daemon.<package>.<verb> form", r.Operation)
+		}
+		if r.Context == nil {
+			t.Errorf("record %q has no context object, want structured context", r.Operation)
+		}
 	}
 }
 
@@ -772,11 +837,13 @@ func TestABootErrorBeforeServingWithdrawsViaTheDefer(t *testing.T) {
 func TestAJoiningDaemonDefersTheAdvertisement(t *testing.T) {
 	// Arrange.
 	root := shortRoot(t)
+	incumbent, before := publishedIncumbent(t, root)
 
 	// Act.
-	_ = runIn(t, root, func(o *options) { o.joining = "127.0.0.1:41111" })
+	_ = runIn(t, root, func(o *options) { o.joining = incumbent.Address() })
 
 	// Assert.
+	requireAdvertisement(t, root, before)
 	reported, ok, err := rollout.ReadJoiningAddr(root)
 	if err != nil {
 		t.Fatalf("ReadJoiningAddr: %v", err)
@@ -784,6 +851,49 @@ func TestAJoiningDaemonDefersTheAdvertisement(t *testing.T) {
 	if !ok || reported == "" {
 		t.Fatalf("the successor reported no address (ok = %v, addr = %q)", ok, reported)
 	}
+	if reported == incumbent.Address() {
+		t.Fatalf("the successor reported the incumbent's address %q, want its own", reported)
+	}
+}
+
+// TestAJoiningDaemonServesTheAddressItReported pins that a joining daemon
+// answers on its own reported address before it owns any workspace, and that
+// neither its serving nor its exit touches the incumbent's advertisement.
+func TestAJoiningDaemonServesTheAddressItReported(t *testing.T) {
+	// Arrange.
+	bootEnvironment(t)
+	root := shortRoot(t)
+	// A first boot writes the state database a successor joins.
+	_ = runIn(t, root)
+	incumbent, before := publishedIncumbent(t, root)
+	th := servingHooks(&answeringSequence{})
+	serving := servedAddress(th)
+	ctx, leave := context.WithCancel(context.Background())
+	defer leave()
+	ended := make(chan error, 1)
+	opts := options{stateDir: root, holder: testHolder(t), joining: incumbent.Address()}
+
+	// Act.
+	go func() { ended <- run(ctx, opts, th.hooks) }()
+	served := awaitServed(t, serving, ended)
+	reported, _, err := rollout.ReadJoiningAddr(root)
+	if err == nil {
+		var resp *http.Response
+		if resp, err = (&http.Client{Timeout: spineAnswerBound}).Get("http://" + reported); err == nil {
+			resp.Body.Close()
+		}
+	}
+	leave()
+	exit := <-ended
+
+	// Assert.
+	if err != nil || reported != served {
+		t.Fatalf("the reported address %q answered %v, want an answer from the listener served, %q", reported, err, served)
+	}
+	if exit != nil {
+		t.Fatalf("run = %v, want an orderly exit", exit)
+	}
+	requireAdvertisement(t, root, before)
 }
 
 // TestPprofRefusesAWildcardBind pins the local-only rule: the profiling surface
@@ -2944,5 +3054,194 @@ func TestMoveRunOutputsOfADaemonThatEndsBeforeItIsAloneMovesNothing(t *testing.T
 	// Assert
 	if db.moves != 0 {
 		t.Fatalf("moved %d times, want none", db.moves)
+	}
+}
+
+// TestEveryBootMintsItsOwnInstance pins that two runs over one state root are
+// two instances: a serving row naming a dead daemon must never read as this
+// one's.
+func TestEveryBootMintsItsOwnInstance(t *testing.T) {
+	// Arrange.
+	bootEnvironment(t)
+	root := shortRoot(t)
+	var instances []ids.InstanceID
+	th := newTestHooks()
+	th.hooks.Graph = func(_ context.Context, p process) (*graph, error) {
+		instances = append(instances, p.Instance)
+		return nil, errServed
+	}
+
+	// Act.
+	for range 2 {
+		if err := run(context.Background(), options{stateDir: root, holder: testHolder(t)}, th.hooks); !errors.Is(err, errServed) {
+			t.Fatalf("run = %v, want the spine to reach its graph", err)
+		}
+	}
+
+	// Assert.
+	if len(instances) != 2 || instances[0] == "" || instances[0] == instances[1] {
+		t.Fatalf("instances = %q, want two different ones", instances)
+	}
+}
+
+// bringingUp is a boot whose bring-up is still running until finish closes or
+// the serving lifetime ends.
+type bringingUp struct {
+	answeringSequence
+	entered chan struct{}
+	finish  chan struct{}
+	left    atomic.Bool
+}
+
+func newBringingUp() *bringingUp {
+	return &bringingUp{entered: make(chan struct{}), finish: make(chan struct{})}
+}
+
+func (s *bringingUp) BringUp(ctx context.Context, _ []wsm.Workspace) boot.BringUpReport {
+	close(s.entered)
+	select {
+	case <-s.finish:
+	case <-ctx.Done():
+		// YIELDED, so an exit that does not wait for the bring-up runs past it.
+		for range 1000 {
+			runtime.Gosched()
+		}
+	}
+	s.left.Store(true)
+	return boot.BringUpReport{}
+}
+
+// spineAnswerBound bounds one step of an in-process spine. A whole runIn boot
+// is about 0.1s (2026-12-23), and only a red test waits it out.
+const spineAnswerBound = 2 * time.Second
+
+// servedAddress makes TH report the address its serve accepts on.
+func servedAddress(th *testHooks) <-chan string {
+	serving := make(chan string, 1)
+	inner := th.hooks.Serve
+	th.hooks.Serve = func(ctx context.Context, l net.Listener, h http.Handler, exit serveExit) error {
+		serving <- l.Addr().String()
+		return inner(ctx, l, h, exit)
+	}
+	return serving
+}
+
+// awaitServed answers the address the spine serves on, or fails with what the
+// spine returned when it ended before it served.
+func awaitServed(t *testing.T, serving <-chan string, ended <-chan error) string {
+	t.Helper()
+	select {
+	case addr := <-serving:
+		return addr
+	case err := <-ended:
+		t.Fatalf("run ended before it served: %v", err)
+	case <-time.After(spineAnswerBound):
+		t.Fatalf("run had not served after %s", spineAnswerBound)
+	}
+	return ""
+}
+
+// TestTheDaemonAnswersWhileItsSessionsComeUp is the 2026-09-13 deploy
+// regression: the bring-up of the open workspaces' sessions stood in front of
+// the listener, so a replacement answered nobody until every shim was up.
+func TestTheDaemonAnswersWhileItsSessionsComeUp(t *testing.T) {
+	// Arrange.
+	bootEnvironment(t)
+	sequence := newBringingUp()
+	th := servingHooks(sequence)
+	serving := servedAddress(th)
+	ctx, leave := context.WithCancel(context.Background())
+	ended := make(chan error, 1)
+	opts := options{stateDir: shortRoot(t), holder: testHolder(t)}
+
+	// Act.
+	go func() { ended <- run(ctx, opts, th.hooks) }()
+	var status int
+	select {
+	case addr := <-serving:
+		client := http.Client{Timeout: spineAnswerBound}
+		resp, err := client.Get("http://" + addr)
+		if err != nil {
+			t.Errorf("a request while the sessions come up: %v, want it answered", err)
+			break
+		}
+		resp.Body.Close()
+		status = resp.StatusCode
+	case err := <-ended:
+		t.Fatalf("run ended before it served: %v", err)
+	case <-time.After(spineAnswerBound):
+		t.Errorf("the daemon had not reached its listener after %s with its sessions still coming up", spineAnswerBound)
+	}
+	stillUnderWay := !sequence.left.Load()
+	close(sequence.finish)
+
+	// Assert.
+	if status != http.StatusOK || !stillUnderWay {
+		t.Errorf("status = %d with the bring-up under way = %v, want 200 and true", status, stillUnderWay)
+	}
+	// The bring-up runs to its end beside the serving daemon.
+	select {
+	case <-sequence.entered:
+	case <-time.After(spineAnswerBound):
+		t.Error("the boot never brought its sessions up")
+	}
+	leave()
+	if err := <-ended; err != nil {
+		t.Errorf("run = %v, want an orderly exit", err)
+	}
+	if !sequence.left.Load() {
+		t.Error("the bring-up never finished")
+	}
+	if !slices.ContainsFunc(th.restarts.Of(restarttiming.DaemonBoot), func(o restarttiming.Observation) bool {
+		return o.Phase() == string(restarttiming.BootSessionsUp)
+	}) {
+		t.Errorf("the boot timed %+v, want its sessions-up phase among them", th.restarts.Of(restarttiming.DaemonBoot))
+	}
+}
+
+// TestAnExitDuringTheBringUpEndsItBeforeTheTeardown is the shutdown of
+// 2026-12-23 13:36:50: a daemon told to leave seconds after it booted tore
+// down under a bring-up nobody had ended. The exit ends it, and waits for it
+// before it takes down what a session start still uses.
+func TestAnExitDuringTheBringUpEndsItBeforeTheTeardown(t *testing.T) {
+	// Arrange.
+	bootEnvironment(t)
+	sequence := newBringingUp()
+	th := servingHooks(sequence)
+	leftFirst := false
+	th.hooks.Graph = func(context.Context, process) (*graph, error) {
+		return &graph{StandDownDisabled: noneDisabled, CloseWatchers: func() { leftFirst = sequence.left.Load() }}, nil
+	}
+	root := shortRoot(t)
+	serving := servedAddress(th)
+	ctx, leave := context.WithCancel(context.Background())
+	defer leave()
+	ended := make(chan error, 1)
+	opts := options{stateDir: root, holder: testHolder(t)}
+	go func() { ended <- run(ctx, opts, th.hooks) }()
+	awaitServed(t, serving, ended)
+	<-sequence.entered
+
+	// Act.
+	leave()
+
+	// Assert.
+	select {
+	case err := <-ended:
+		if err != nil {
+			t.Fatalf("run = %v, want an orderly exit", err)
+		}
+	case <-time.After(spineAnswerBound):
+		close(sequence.finish)
+		<-ended
+		t.Fatalf("the exit had not ended the bring-up after %s", spineAnswerBound)
+	}
+	if !leftFirst {
+		t.Fatal("the watchers were closed under a bring-up still running")
+	}
+	for _, r := range runLogRecords(t, root) {
+		if r.Level == dlog.LevelWarn || r.Level == dlog.LevelError {
+			t.Errorf("the exit recorded %s %s: %s", r.Level, r.Operation, r.Message)
+		}
 	}
 }
