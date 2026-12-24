@@ -813,6 +813,99 @@ is a contract breach."
   "Decode VALUE as the empty message `HostWorkspaceSelectionBubble'."
   (zettel-workspace-wire--decode-empty "HostWorkspaceSelectionBubble" value))
 
+;;;; ---- What the next prompt refers to ----
+
+(defun zettel-workspace-wire-decode-host-workspace-next-prompt-reference (value)
+  "Decode VALUE as `HostWorkspaceNextPromptReference'.
+Return nil when the next prompt refers to nothing, and otherwise the
+protojson object itself, checked whole.  Emacs reads nothing in it: it is
+an ECHO TOKEN, written into a held prompt's entry (held-ingress.el) exactly
+as the daemon sent it."
+  (let ((object (zettel-workspace-wire--object "HostWorkspaceNextPromptReference" value)))
+    (zettel-workspace-wire--check-keys "HostWorkspaceNextPromptReference" object
+                                 '(none question responseWords reply chatNode))
+    (let ((reference
+           (zettel-workspace-wire--decoded
+            "HostWorkspaceNextPromptReference"
+            (zettel-workspace-wire--decode-oneof
+             "HostWorkspaceNextPromptReference" 'reference object
+             '((none :none zettel-workspace-wire-decode-host-workspace-next-prompt-reference-none)
+               (question :question zettel-workspace-wire-decode-host-workspace-next-prompt-reference-question)
+               (responseWords :response-words
+                              zettel-workspace-wire-decode-host-workspace-next-prompt-reference-response-words)
+               (reply :reply zettel-workspace-wire-decode-host-workspace-next-prompt-reference-reply)
+               (chatNode :chat-node
+                         zettel-workspace-wire-decode-host-workspace-next-prompt-reference-chat-node))))))
+      (unless (eq (plist-get reference :arm) :none)
+        object))))
+
+(defun zettel-workspace-wire-decode-host-workspace-next-prompt-reference-none (value)
+  "Decode VALUE as the empty message `HostWorkspaceNextPromptReferenceNone'."
+  (zettel-workspace-wire--decode-empty "HostWorkspaceNextPromptReferenceNone" value))
+
+(defun zettel-workspace-wire-decode-host-workspace-next-prompt-reference-question (value)
+  "Decode VALUE as `HostWorkspaceNextPromptReferenceQuestion', `(:row)'."
+  (let* ((message "HostWorkspaceNextPromptReferenceQuestion")
+         (object (zettel-workspace-wire--object message value)))
+    (zettel-workspace-wire--check-keys "HostWorkspaceNextPromptReferenceQuestion" object '(row))
+    (zettel-workspace-wire--decoded
+     message
+     (list :row (zettel-workspace-wire--decode-message
+                 message 'row object #'zettel-workspace-wire-decode-feed-id)))))
+
+(defun zettel-workspace-wire-decode-host-workspace-next-prompt-reference-response-words (value)
+  "Decode VALUE as `HostWorkspaceNextPromptReferenceResponseWords'.
+A plist `(:row :words)'."
+  (let* ((message "HostWorkspaceNextPromptReferenceResponseWords")
+         (object (zettel-workspace-wire--object message value)))
+    (zettel-workspace-wire--check-keys "HostWorkspaceNextPromptReferenceResponseWords" object '(row words))
+    (zettel-workspace-wire--decoded
+     message
+     (list :row (zettel-workspace-wire--decode-message
+                 message 'row object #'zettel-workspace-wire-decode-feed-id)
+           :words (zettel-workspace-wire--decode-string message 'words object)))))
+
+(defun zettel-workspace-wire-decode-host-workspace-next-prompt-reference-reply (value)
+  "Decode VALUE as `HostWorkspaceNextPromptReferenceReply', `(:row)'."
+  (let* ((message "HostWorkspaceNextPromptReferenceReply")
+         (object (zettel-workspace-wire--object message value)))
+    (zettel-workspace-wire--check-keys "HostWorkspaceNextPromptReferenceReply" object '(row))
+    (zettel-workspace-wire--decoded
+     message
+     (list :row (zettel-workspace-wire--decode-message
+                 message 'row object #'zettel-workspace-wire-decode-feed-id)))))
+
+(defun zettel-workspace-wire-decode-host-workspace-next-prompt-reference-chat-node (value)
+  "Decode VALUE as `HostWorkspaceNextPromptReferenceChatNode'.
+A plist `(:node :quote)', QUOTE nil when no words are highlighted."
+  (let* ((message "HostWorkspaceNextPromptReferenceChatNode")
+         (object (zettel-workspace-wire--object message value)))
+    (zettel-workspace-wire--check-keys "HostWorkspaceNextPromptReferenceChatNode" object '(node quote))
+    (zettel-workspace-wire--decoded
+     message
+     (list :node (zettel-workspace-wire--decode-message
+                  message 'node object #'zettel-workspace-wire-decode-learn-node-id)
+           :quote (zettel-workspace-wire--decode-optional-message
+                   message 'quote object #'zettel-workspace-wire-decode-learn-node-quote)))))
+
+(defun zettel-workspace-wire-decode-learn-node-quote (value)
+  "Decode VALUE as `learn.v1.NodeQuote', a plist `(:text :question-context)'.
+QUESTION-CONTEXT is the text around the words, nil when none was captured."
+  (let ((object (zettel-workspace-wire--object "NodeQuote" value)))
+    (zettel-workspace-wire--check-keys "NodeQuote" object '(text questionContext))
+    (zettel-workspace-wire--decoded
+     "NodeQuote"
+     (list :text (zettel-workspace-wire--decode-string "NodeQuote" 'text object)
+           :question-context (zettel-workspace-wire--decode-optional-message
+                              "NodeQuote" 'questionContext object
+                              #'zettel-workspace-wire-decode-learn-node-quote-context)))))
+
+(defun zettel-workspace-wire-decode-learn-node-quote-context (value)
+  "Decode VALUE as `learn.v1.NodeQuoteContext', its text."
+  (let ((object (zettel-workspace-wire--object "NodeQuoteContext" value)))
+    (zettel-workspace-wire--check-keys "NodeQuoteContext" object '(text))
+    (zettel-workspace-wire--decode-string "NodeQuoteContext" 'text object)))
+
 ;;;; ---- The remaining WatchHostWorkspace push arms ----
 
 (defun zettel-workspace-wire-decode-host-workspace-transferred (value)
@@ -1111,6 +1204,10 @@ one of its own host streams of the workspace stands."
   "Decode the `selection' push arm VALUE as its `(:kind KIND)' plist."
   (zettel-workspace-wire-decode-host-workspace-selection value))
 
+(defun zettel-workspace-wire-decode-watch-host-workspace-response-next-prompt-reference (value)
+  "Decode the `next_prompt_reference' push arm VALUE, nil for nothing."
+  (zettel-workspace-wire-decode-host-workspace-next-prompt-reference value))
+
 (defun zettel-workspace-wire-decode-watch-host-workspace-response-transferred (value)
   "Decode the `transferred' push arm VALUE."
   (zettel-workspace-wire-decode-host-workspace-transferred value))
@@ -1167,6 +1264,8 @@ Returns a plist (:command STRING)."
                     zettel-workspace-wire-decode-watch-host-workspace-response-run-in-terminal)
      (ending :ending zettel-workspace-wire-decode-watch-host-workspace-response-ending)
      (selection :selection zettel-workspace-wire-decode-watch-host-workspace-response-selection)
+     (nextPromptReference :next-prompt-reference
+                          zettel-workspace-wire-decode-watch-host-workspace-response-next-prompt-reference)
      (mentions :mentions zettel-workspace-wire-decode-watch-host-workspace-response-mentions)
      (composerSelections :composer-selections
                          zettel-workspace-wire-decode-watch-host-workspace-response-composer-selections)
@@ -1193,7 +1292,7 @@ Returns a plist (:command STRING)."
      '(host transferred reloadWebapp openInEditor openCommitLog runInTerminal ending selection
        finalResponseClicked loadPageRequested composeEntry chatTextHighlighted
        transferWithdrawn responseTextHighlighted responseQuestion mentions mentionTargets
-       composerSelections))
+       composerSelections nextPromptReference))
     (zettel-workspace-wire--decoded
      "WatchHostWorkspaceResponse"
      (zettel-workspace-wire-decode-watch-host-workspace-response-push object))))

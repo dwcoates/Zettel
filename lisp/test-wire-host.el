@@ -960,6 +960,56 @@ only."
                        #'string<)
                  '("bubble" "none" "prompt" "response"))))
 
+;;;; ---- What the next prompt refers to ----
+
+(ert-deftest zettel-workspace-test-wire-host-next-prompt-reference-none-decodes-to-nil ()
+  "A next prompt that refers to nothing decodes to nil."
+  (should (equal (zettel-workspace-test-wire-host--decode
+                  #'zettel-workspace-wire-decode-watch-host-workspace-response
+                  "{\"nextPromptReference\":{\"none\":{}}}")
+                 '(:arm :next-prompt-reference :value nil))))
+
+(ert-deftest zettel-workspace-test-wire-host-next-prompt-reference-is-kept-as-sent ()
+  "Every reference decodes to the daemon's own object, whole."
+  (pcase-dolist (`(,json . ,object)
+                 '(("{\"question\":{\"row\":{\"value\":\"r1\"}}}"
+                    . ((question . ((row . ((value . "r1")))))))
+                   ("{\"responseWords\":{\"row\":{\"value\":\"r1\"},\"words\":\"these\"}}"
+                    . ((responseWords . ((row . ((value . "r1"))) (words . "these")))))
+                   ("{\"reply\":{\"row\":{\"value\":\"r1\"}}}"
+                    . ((reply . ((row . ((value . "r1")))))))
+                   ("{\"chatNode\":{\"node\":{\"id\":\"n1\"}}}"
+                    . ((chatNode . ((node . ((id . "n1")))))))
+                   ("{\"chatNode\":{\"node\":{\"id\":\"n1\"},\"quote\":{\"text\":\"blue\",\"questionContext\":{\"text\":\"the blue sky\"}}}}"
+                    . ((chatNode . ((node . ((id . "n1")))
+                                    (quote . ((text . "blue")
+                                              (questionContext . ((text . "the blue sky")))))))))))
+    (should (equal (zettel-workspace-test-wire-host--decode
+                    #'zettel-workspace-wire-decode-host-workspace-next-prompt-reference json)
+                   object))))
+
+(ert-deftest zettel-workspace-test-wire-host-next-prompt-reference-breaches ()
+  "A reference that is not the schema's is refused, naming the field."
+  (pcase-dolist (`(,json . ,breach)
+                 '(("{}" . ("HostWorkspaceNextPromptReference" reference "oneof is unset"))
+                   ("{\"telepathy\":{}}" . ("HostWorkspaceNextPromptReference" telepathy "unknown field"))
+                   ("{\"none\":{\"row\":{}}}" . ("HostWorkspaceNextPromptReferenceNone" row "unknown field"))
+                   ("{\"question\":{}}" . ("HostWorkspaceNextPromptReferenceQuestion" row "required message field is absent"))
+                   ("{\"reply\":{}}" . ("HostWorkspaceNextPromptReferenceReply" row "required message field is absent"))
+                   ("{\"responseWords\":{\"words\":\"w\"}}" . ("HostWorkspaceNextPromptReferenceResponseWords" row "required message field is absent"))
+                   ("{\"chatNode\":{}}" . ("HostWorkspaceNextPromptReferenceChatNode" node "required message field is absent"))))
+    (should (equal (zettel-workspace-test-wire-host--breach
+                    #'zettel-workspace-wire-decode-host-workspace-next-prompt-reference json)
+                   breach))))
+
+(ert-deftest zettel-workspace-test-wire-host-next-prompt-reference-arms-pinned ()
+  "The reference's arms are exactly what the schema declares."
+  (should (equal (sort (zettel-workspace-test--generated-oneof-arms
+                        "zettel/v1/endpoint_watch_host_workspace.pb.go"
+                        "HostWorkspaceNextPromptReference")
+                       #'string<)
+                 '("chat_node" "none" "question" "reply" "response_words"))))
+
 ;;;; ---- The final-response click push ----
 
 (ert-deftest zettel-workspace-test-wire-host-final-response-clicked-decodes-empty ()
