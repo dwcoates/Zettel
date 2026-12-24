@@ -88,8 +88,8 @@ func (r *resolver) Tail(ctx context.Context, ws ids.WorkspaceID, feed feedid.Fee
 	sub := publish.NewMailbox[Publication](publish.StreamPushes)
 
 	// The pin, honored exactly: every publication after the token's sequence
-	// is replayed before the tail follows, so the seam between the page and
-	// the stream neither gaps nor overlaps.
+	// is replayed before the tail follows, each row at its newest version, so
+	// the seam between the page and the stream neither gaps nor overlaps.
 	if len(f.log) > 0 && f.log[0].seq > minted.afterSeq+1 {
 		log.Warn("daemon.feed.tail_token_expired",
 			"a tail's pinned start has fallen out of the retained publication log",
@@ -98,27 +98,23 @@ func (r *resolver) Tail(ctx context.Context, ws ids.WorkspaceID, feed feedid.Fee
 	}
 	// THE REPLAY OBEYS THE SAME DELIVERY RULES THE LIVE PUSH DOES
 	// (withheldFromPush), judged against the order as it stands now: the log
-	// retains every publication, withheld ones included, and a tail opened
-	// against an earlier pin must not be handed a row the push kept off the
-	// wire.
+	// retains withheld publications too, and a tail opened against an earlier
+	// pin must not be handed a row the push kept off the wire.
+	pinned, superseded := f.replayAfter(minted.afterSeq)
 	replayed, withheld := 0, 0
-	for _, entry := range f.log {
-		if entry.seq <= minted.afterSeq {
-			r.logger(ws).Debug("daemon.feed.row_decision", "selected a feed row condition: entry.seq <= minted.afterSeq", dlog.Context{"function": "feed", "condition": "entry.seq <= minted.afterSeq"})
-			continue
-		}
-		if r.withheldPublication(s, f, entry.pub) {
+	for _, pub := range pinned {
+		if r.withheldPublication(s, f, pub) {
 			withheld++
 			continue
 		}
-		sub.Enqueue(entry.pub)
+		sub.Enqueue(pub)
 		replayed++
 	}
 	f.subs[sub] = struct{}{}
 
 	log.Debug("daemon.feed.tail_opened",
 		"a feed tail was opened at its pinned start",
-		dlog.Context{"feed": key, "pinned_after": minted.afterSeq, "replayed": replayed, "withheld": withheld})
+		dlog.Context{"feed": key, "pinned_after": minted.afterSeq, "replayed": replayed, "withheld": withheld, "superseded": superseded})
 	return &tail{r: r, f: f, sub: sub, token: token}, nil
 }
 
