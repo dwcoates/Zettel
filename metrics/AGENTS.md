@@ -27,6 +27,43 @@ for both machines, in one change.
 - The store answers PromQL on `127.0.0.1:8428`. No test starts it: tests read
   a runtime's `/metrics` directly.
 
+## Its memory: two caches are capped, the total is not
+
+VictoriaMetrics sizes its caches from the machine's memory: 60% of it, 31 GB on
+a 48 GB Mac. Two of them grow with the queries of a burst, so the service entry
+caps each with its own flag (`metrics/requirements.json`):
+
+- `-storage.cacheSizeIndexDBDataBlocks=512MB`: the index blocks a query reads
+  to find its series. Uncapped, a burst of 30-day queries took it to 1.3 GB.
+- `-storage.cacheSizeStorageMetricName=256MB`: the names of the series a query
+  answered. Uncapped it stood at 800 MB on the live store.
+
+Measured 2026-12-23 on copies of the store (3.1 GB, 30 days, about 600,000
+series a day), the same queries on each:
+
+| | default | capped |
+| --- | --- | --- |
+| Footprint after three 30- and 14-day queries, each run twice | 2.6 GB | 1.7 GB |
+| Peak, with a 30-day latency per version after them | 5.3 GB | 4.0 GB |
+| Restart p90 over 30 days, first run | 11.5 s | 11.2 s |
+| Spend per workspace over 30 days, first run | 10.7 s | 12.0 s |
+| Every latency's p50 over 14 days, first run | 13.2 s | 13.6 s |
+| `vendor_first_output` per version over 30 days, first run | 3.2 s | 3.5 s |
+| Any of the first three again | under 0.9 s | under 0.9 s |
+
+- NEVER CAP THE TOTAL (`-memory.allowedBytes`, `-memory.allowedPercent`). The
+  same number is the allowance for running queries, a quarter of it for all of
+  them together. A 30-day latency per version is estimated at up to 5.5 GB
+  (`vendor_update_gap`, 441,000 series), which the default allows. At 1 GB total
+  the store refused `page_boot` over 30 days, and other 30-day queries ran out
+  of their 30 seconds.
+- Ingestion needs neither cache. A merge gate's test samples are found through
+  the series ID cache, which held 135 MB with 314,000 series.
+- `daemon/reposcans` holds the entry to both rules.
+- A service already installed takes a changed flag at its next install, since
+  no deploy restarts the metrics store:
+  `bin/requirements.sh install --only service-victoriametrics`.
+
 ## Where each series comes from
 
 - The test runner (`testrun/internal/testtimes`), pushed through
