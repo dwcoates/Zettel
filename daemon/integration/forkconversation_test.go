@@ -151,7 +151,8 @@ func forkIndexOf(texts []string, want string) int {
 	return -1
 }
 
-// forkOf forks the fixture's workspace and answers the child.
+// forkOf forks the fixture's workspace, claims the child for the fixture's view
+// and answers it.
 func forkOf(t *testing.T, f *fixture) *workspacev1.WorkspaceRef {
 	t.Helper()
 	resp, err := f.d.Client().CreateWorkspace(f.d.Ctx(), connect.NewRequest(&zettelv1.CreateWorkspaceRequest{
@@ -164,5 +165,8 @@ func forkOf(t *testing.T, f *fixture) *workspacev1.WorkspaceRef {
 	if err != nil || resp.Msg.GetSuccess() == nil {
 		t.Fatalf("CreateWorkspace(fork) = (%v, %v), want a success", resp, err)
 	}
-	return resp.Msg.GetSuccess().GetWorkspace()
+	child := resp.Msg.GetSuccess().GetWorkspace()
+	// Its warnings are this case's to answer for.
+	f.d.Claim(child.GetDir())
+	return child
 }

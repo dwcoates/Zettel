@@ -54,6 +54,8 @@ func TestCreateWorkspaceStandardDerivesTheSlugCreatesTheBranchAndSubmitsTheIniti
 	if !repo.HasWorktree(ws.GetDir()) {
 		t.Fatalf("the repository's worktrees = %v, want the new worktree %q", repo.Worktrees(), ws.GetDir())
 	}
+	// Its warnings are this case's to answer for.
+	d.Claim(ws.GetDir())
 	if got := len(repo.Branches()); got < 2 {
 		t.Fatalf("the repository's branches = %v, want a new branch cut off %q for the workspace", repo.Branches(), harness.DefaultBranch)
 	}
