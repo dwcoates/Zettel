@@ -891,6 +891,29 @@ func TestAVanishedFileIsStatedOnce(t *testing.T) {
 	h.requireOnce(t, "file-vanished", "warn")
 }
 
+func TestAFileWhoseDirectoryIsAFileNowHasVanished(t *testing.T) {
+	// Arrange.
+	h := newHarness(t, &fakeStore{})
+	spool := h.spoolFile(t, "b1", "hello\n")
+	h.sc.TaskSpawned("b1", "call-1", "", "", false, "/workspace", "workspace-id", "session-1", noLaunch)
+	if err := h.sc.beginCycle(); err != nil {
+		t.Fatalf("beginCycle: %v", err)
+	}
+	if err := os.RemoveAll(filepath.Dir(spool)); err != nil {
+		t.Fatalf("removing the spool's directory: %v", err)
+	}
+	if err := os.WriteFile(filepath.Dir(spool), nil, 0o644); err != nil {
+		t.Fatalf("writing a file in its place: %v", err)
+	}
+
+	// Act.
+	h.readAll()
+
+	// Assert: it starts its grace, and is no read failure.
+	h.requireOnce(t, "file-vanished", "warn")
+	h.requireNone(t, "poll", "error")
+}
+
 func TestAFirstCycleThatNeverBeganStatesTheOutage(t *testing.T) {
 	// Arrange. A process that starts with no store is in exactly the outage a
 	// process whose store died mid-run is in, and it never makes the live-cycle
@@ -2011,6 +2034,7 @@ func TestTreeRemovedAnswersOnlyForADefinitelyAbsentDirectory(t *testing.T) {
 		{name: "the directory is gone too", path: filepath.Join(root, "removed", "b1.output"), want: true},
 		{name: "the directory stands", path: filepath.Join(standing, "b1.output"), want: false},
 		{name: "the directory is a file, so it is present and unusable", path: filepath.Join(root, "notadir"), want: false},
+		{name: "the directory above it is a file now", path: filepath.Join(root, "notadir", "tasks", "b1.output"), want: true},
 	}
 	if err := os.WriteFile(filepath.Join(root, "notadir"), nil, 0o644); err != nil {
 		t.Fatalf("writing the not-a-directory fixture: %v", err)

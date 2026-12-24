@@ -5,7 +5,6 @@ package main
 // harness's: nothing waits, and a turn is taken by calling it.
 
 import (
-	"errors"
 	"fmt"
 	"io/fs"
 	"os"
@@ -1049,8 +1048,6 @@ func TestAStoreThatRefusesEveryWriteIsRetriedOnTheLadder(t *testing.T) {
 		}},
 		{name: "a file being re-derived", arrange: func(t *testing.T, h *harness) {
 			healingTranscript(t, h, "sess-1", typed(2))
-			h.sc.healNotBefore = h.clock.Add(time.Hour)
-			h.sc.suspend("test", errors.New("the store went away"))
 		}},
 	}
 	for _, tt := range tests {
@@ -1096,6 +1093,38 @@ func TestAStoreThatRefusesEveryWriteIsRetriedOnTheLadder(t *testing.T) {
 	}
 }
 
+// TestARefusedReDerivationClimbsTheLadder: its next step is spaced by how long
+// the last one took, so a turn comes to rest before the store is offered the
+// batch again.
+func TestARefusedReDerivationClimbsTheLadder(t *testing.T) {
+	// Arrange: every write takes a while, and is refused.
+	h := newHarness(t, &fakeStore{writeFail: "disk full"})
+	h.store.onWrite = func() { h.advance(100 * time.Millisecond) }
+	healingTranscript(t, h, "sess-1", typed(2))
+	began := h.clock
+
+	// Act.
+	h.settle(t)
+	for h.clock.Sub(began) < time.Minute {
+		h.advance(h.sc.untilNext())
+		h.settle(t)
+	}
+
+	// Assert: a minute holds the two first attempts, the six rungs below the
+	// ceiling (15.75s) and four at it.
+	if got := h.store.writeCalls; got < 3 || got > 13 {
+		t.Fatalf("the store was offered the batch %d times in a minute, want the ladder's dozen", got)
+	}
+	h.requireOnce(t, "production-suspended", "warn")
+	h.requireNone(t, "production-resumed", "")
+	h.store.writeFail = ""
+	h.advance(recoverBackoffMax)
+	h.settle(t)
+	h.advance(time.Second)
+	h.settle(t)
+	h.requireOnce(t, "production-resumed", "info")
+}
+
 func TestAnOutageAfterAnAcceptedWriteIsANewOne(t *testing.T) {
 	// Arrange: the store refuses one write and takes the retry.
 	h := newHarness(t, &fakeStore{})
@@ -1131,7 +1160,7 @@ func TestAnOutageStandsWhileAnythingIsStillOwedToTheStore(t *testing.T) {
 	}{
 		{name: "nothing is owed", arrange: func(*harness, *watched) {}, want: false},
 		{name: "a file is still to be read", arrange: func(_ *harness, w *watched) { w.changed = true }, want: true},
-		{name: "a held record waits", arrange: func(h *harness, w *watched) { w.redeliverAt = h.clock.Add(lookInterval) }, want: true},
+		{name: "a write failed and nothing is due", arrange: func(h *harness, _ *watched) { h.sc.writeRefused = true }, want: true},
 		{name: "production is suspended", arrange: func(h *harness, _ *watched) {
 			h.sc.cursors, h.sc.nextAttemptAt = nil, h.clock.Add(time.Minute)
 		}, want: true},

@@ -555,6 +555,13 @@ func (h *harness) lookEverywhere() {
 // GetSidecarCursors would; the new process's records are captured afresh.
 func (h *harness) restart(t testing.TB) {
 	t.Helper()
+	h.rememberCursors()
+	h.sc = h.buildSidecar()
+}
+
+// rememberCursors has the store answer every cursor it was handed so far, as the
+// real one's GetSidecarCursors would.
+func (h *harness) rememberCursors() {
 	cursors := map[string]*storev1.CursorState{}
 	for _, batch := range h.store.writes {
 		if cursor := batch.GetCursorAdvance(); cursor != nil {
@@ -565,7 +572,6 @@ func (h *harness) restart(t testing.TB) {
 	for _, cursor := range cursors {
 		h.store.cursors = append(h.store.cursors, cursor)
 	}
-	h.sc = h.buildSidecar()
 }
 
 // workspaceKeyOf is the fixture's workspace key for a session: eight hex digits,

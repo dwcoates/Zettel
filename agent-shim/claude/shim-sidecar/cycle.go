@@ -51,7 +51,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"io/fs"
 	"math/rand"
 	"os"
 	"path/filepath"
@@ -65,6 +64,7 @@ import (
 	storev1 "zettel/proto/store/v1"
 	"zettel/shim-claude-sidecar/internal/convert"
 	"zettel/shim-claude-sidecar/internal/discover"
+	"zettel/shim-claude-sidecar/internal/disk"
 	"zettel/shim-claude-sidecar/internal/identity"
 	"zettel/shim-claude-sidecar/internal/livelock"
 	"zettel/shim-claude-sidecar/internal/logging"
@@ -422,6 +422,9 @@ type sidecar struct {
 	// recovered its cursors, so a write refused there is the same outage and
 	// climbs the same ladder.
 	outageOpen bool
+	// writeRefused says a write failed in this outage, so nothing but a write the
+	// store accepts can end it (recovered).
+	writeRefused bool
 
 	// backoffMin and backoffMax are the recovery ladder's floor and ceiling,
 	// resolved once at construction from Options so nothing downstream has to
@@ -661,29 +664,30 @@ func (s *sidecar) beginCycle() error {
 }
 
 // recovered closes an outage the store has been PROVEN to be out of: it accepted
-// a write, or a turn came to rest with nothing left that it had not been offered
-// (noteAtRest). The next outage then gets its own opening WARNING and its own
-// immediate first attempt.
+// a write, or no write had failed and a turn came to rest (noteAtRest). The next
+// outage then gets its own opening WARNING and its own immediate first attempt.
+//
+// Production that is suspended is not out of its outage, whatever else the call
+// that suspended it went on to write.
 func (s *sidecar) recovered() {
-	if !s.outageOpen {
+	if !s.outageOpen || s.cursors == nil {
 		return
 	}
-	s.outageOpen = false
+	s.outageOpen, s.writeRefused = false, false
 	s.reportResumed()
 }
 
-// noteAtRest ends an outage the files had nothing to write after: production is
-// live, no file is still to be read, and no held record waits to be delivered.
+// noteAtRest ends an outage no write failed in, once production is live and
+// nothing is due: the store could not be read, and now it is.
+//
+// AFTER A FAILED WRITE, REST PROVES NOTHING. What the store refused may only be
+// offered again later (a re-derivation's next step, a held record's delivery, the
+// next LOST sweep), and an outage closed in between would open anew at every one
+// of them, each with an immediate attempt and no ladder.
 func (s *sidecar) noteAtRest() {
-	if !s.outageOpen || s.cursors == nil || s.untilNext() <= 0 {
-		return
+	if s.outageOpen && !s.writeRefused && s.untilNext() > 0 {
+		s.recovered()
 	}
-	for _, w := range s.watchers {
-		if !w.redeliverAt.IsZero() {
-			return
-		}
-	}
-	s.recovered()
 }
 
 // suspend stops all production. A store that was taking records gets an
@@ -708,10 +712,6 @@ func (s *sidecar) suspend(operation string, cause error) {
 	// WHAT A RESCAN FOUND UNREPORTED GOES TOO: it is a statement about files
 	// that are no longer read, and every one is built anew.
 	s.missed = map[string]time.Time{}
-	// THE NEXT CYCLE'S FIRST TURN MAY RE-DERIVE, whatever this one's spacing
-	// was, so what the store refused is offered to it before a turn comes to
-	// rest.
-	s.healNotBefore = time.Time{}
 	s.store.Close()
 	if s.outageOpen {
 		s.climb(operation, cause)
@@ -836,7 +836,7 @@ func (s *sidecar) reportResumed() {
 		Operation: "production-resumed", StoreSocket: s.options.StoreSocket,
 		Attempt: logging.Attempt(s.attempts),
 	}).Log(
-		"production resumed: the store was unreachable for {down_ms}ms across {attempts} failed recovery attempt(s), during which no file was read", logging.Values{"down_ms": downMs, "attempts": s.attempts})
+		"production resumed: the store took no record for {down_ms}ms, across {attempts} failed recovery attempt(s)", logging.Values{"down_ms": downMs, "attempts": s.attempts})
 	s.attempts = 0
 }
 
@@ -1579,13 +1579,22 @@ func (s *sidecar) pollOnce(path string, w *watched, nowMs int64) (more, abandon 
 		s.pollFailed(path, w, err, nowMs)
 		return false, false
 	}
+	if s.cursors == nil {
+		// A record of the batch ended another run, and the store refused that
+		// terminal. The batch goes with its cycle: written now, it would advance a
+		// cursor this cycle no longer holds.
+		return false, true
+	}
 	if !result.Changed {
-		// THE SPOOL HAS BEEN READ TO ITS END: nothing past the cursor. A shell
-		// run whose notification is pending ends here if no terminator did.
+		// THE SPOOL HAS BEEN READ TO ITS END: nothing past the cursor. A run
+		// whose stop the store refused, after the batch that applied it was
+		// taken, ends here, and a shell run whose notification is pending does if
+		// no terminator ended it.
 		if w.target.TaskID != "" {
+			s.applyStop(w.target.TaskID)
 			s.applyNotified(w.target.TaskID, path)
 		}
-		return false, false
+		return false, s.cursors == nil
 	}
 	began := s.now()
 	skips, retired, err := s.writeBatch(w, result)
@@ -1856,11 +1865,11 @@ func vanishReason(path string, w *watched) string {
 // ONLY A DEFINITE ABSENCE COUNTS. A stat that fails for any other reason — a
 // permission change, an unresponsive mount — is not evidence the tree was
 // removed, and reading it as such would quietly downgrade a genuine unlink to an
-// ordinary end. Anything but ErrNotExist therefore answers false and the record
+// ordinary end. Anything but an absence therefore answers false and the record
 // keeps its warning.
 func treeRemoved(path string) bool {
 	_, err := os.Stat(filepath.Dir(path))
-	return errors.Is(err, fs.ErrNotExist)
+	return disk.Gone(err)
 }
 
 // pollFailed narrates one file's read failure and, for a file that vanished,
@@ -1876,7 +1885,7 @@ func treeRemoved(path string) bool {
 // file that came back, or can be read again, need not be reported.
 func (s *sidecar) pollFailed(path string, w *watched, err error, nowMs int64) {
 	w.changed, w.notBefore = true, s.now().Add(lookInterval)
-	if os.IsNotExist(err) {
+	if disk.Gone(err) {
 		reason := vanishReason(path, w)
 		s.tracker.MarkVanished(path, nowMs, reason)
 		if w.vanished {
@@ -2183,6 +2192,8 @@ func (s *sidecar) storeWrite(what string, batch *storev1.EntryBatch) ([]storecli
 	s.noteStoreErr(what, err)
 	if err == nil {
 		s.recovered()
+	} else if s.cursors == nil {
+		s.writeRefused = true
 	}
 	return skipped, err
 }

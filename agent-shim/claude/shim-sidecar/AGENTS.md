@@ -217,13 +217,15 @@ get wrong.
   cursor for a file. That is the backfill path and it reads from offset 0
   honestly.
 - AN OUTAGE ENDS WHEN THE STORE IS PROVEN TO TAKE RECORDS (`recovered`): it
-  accepted a write, or a turn came to rest with nothing left to offer it
-  (`noteAtRest`). A cursor read that succeeds proves nothing: a store whose disk
-  is full answers every read and refuses every write, and ending the outage there
-  had the loop convert and offer the same batch for ever with no wait between.
-  So a write refused in a cycle that opened inside an outage climbs that
-  outage's ladder (`climb`), exactly as a failed cursor read does, and only the
-  first refusal after a proven store is retried at once.
+  accepted a write, or, if no write had failed, a turn came to rest
+  (`noteAtRest`). After a failed write rest proves nothing, for what was refused
+  may be offered again only later (a re-derivation's next step, a held record's
+  delivery, the next LOST sweep). A cursor read that succeeds proves nothing: a
+  store whose disk is full answers every read and refuses every write, and
+  ending the outage there had the loop convert and offer the same batch for ever
+  with no wait between. So a write refused in a cycle that opened inside an
+  outage climbs that outage's ladder (`climb`), exactly as a failed cursor read
+  does, and only the first refusal after a proven store is retried at once.
 - Recovery is a jittered ladder (250ms doubling to a 10s ceiling, held
   forever, no attempt budget), and the schedule is a DEADLINE THE LOOP
   COMPARES AGAINST, never a timer someone must re-arm: a lost re-arm silences

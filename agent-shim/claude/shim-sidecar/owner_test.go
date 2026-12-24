@@ -1024,6 +1024,60 @@ func TestCommitInferredTerminalRetiresTheFactOnlyWhenDurable(t *testing.T) {
 	}
 }
 
+// TestARefusedStopIsAppliedAgainAtTheSpoolsEnd: the spool has nothing more to
+// say, so its next batch, which would apply the stop, never comes.
+func TestARefusedStopIsAppliedAgainAtTheSpoolsEnd(t *testing.T) {
+	// Arrange: the whole spool is durable, and the stop's terminal is refused.
+	store := &fakeStore{}
+	h, _ := watchedShellRun(t, store, "b1again", "toolu_again_run", "partial work\n")
+	h.rememberCursors()
+	store.writeFail = "disk full"
+	h.sc.TaskStopped("b1again")
+	store.writeFail, store.writes = "", nil
+
+	// Act.
+	if err := h.sc.beginCycle(); err != nil {
+		t.Fatalf("beginCycle: %v", err)
+	}
+	h.readAll()
+
+	// Assert.
+	if cut := interruptedFor(store.writes, "toolu_again_run"); cut == nil {
+		t.Fatalf("the refused stop was not applied again: %s", h.logText())
+	}
+}
+
+// TestABatchWhoseConversionLostTheStoreIsNotWritten: a transcript record that ends
+// another run writes that run's terminal while the batch is still being read.
+func TestABatchWhoseConversionLostTheStoreIsNotWritten(t *testing.T) {
+	// Arrange: the store refuses the terminal, and would take the batch.
+	store := &fakeStore{}
+	h := newHarness(t, store)
+	h.sc.TaskSpawned("bsh1", "toolu_unread_run", "", "", false, "/workspace", "workspace-id", "session-1", noLaunch)
+	h.transcript(t, "sess-1", healNotificationLine)
+	if err := h.sc.beginCycle(); err != nil {
+		t.Fatalf("beginCycle: %v", err)
+	}
+	store.onWrite = func() {
+		store.writeFail = ""
+		if store.writeCalls == 1 {
+			store.writeFail = "database is locked"
+		}
+	}
+
+	// Act.
+	h.readAll()
+
+	// Assert.
+	h.requireOnce(t, "notified-terminal", "error")
+	if store.writeCalls != 1 {
+		t.Fatalf("the store was written to %d times, want nothing after it was lost", store.writeCalls)
+	}
+	if h.sc.cursors != nil || !h.sc.outageOpen {
+		t.Fatal("the outage the terminal opened was closed with production suspended")
+	}
+}
+
 func TestInferredTerminalsShareOneRefusedWriteShape(t *testing.T) {
 	// Every inferred terminal goes through commitInferredTerminal, so a refused
 	// write is stated once at error under the caller's own operation and its
