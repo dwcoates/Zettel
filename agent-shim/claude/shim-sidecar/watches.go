@@ -25,6 +25,7 @@ package main
 import (
 	"errors"
 	"path/filepath"
+	"slices"
 	"sort"
 	"sync/atomic"
 
@@ -258,7 +259,9 @@ func (p *pathWatches) take() (changed, gone []string) {
 	if err != nil {
 		p.lose(err)
 	}
-	return append(changed, p.find(changed)...), gone
+	changed = append(changed, p.find(changed)...)
+	// One that is back already changed, and is not gone.
+	return changed, slices.DeleteFunc(gone, p.reports)
 }
 
 // retry asks the kernel again about every path it does not watch, and answers

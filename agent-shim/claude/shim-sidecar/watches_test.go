@@ -6,6 +6,7 @@ package main
 import (
 	"errors"
 	"io"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"slices"
@@ -215,6 +216,24 @@ func TestWhatIsMadeInADirectoryJustFoundIsFoundToo(t *testing.T) {
 	// Assert.
 	if !slices.Equal(got, []string{w.dir, dir, path}) {
 		t.Fatalf("take answered %v, want all three", got)
+	}
+}
+
+func TestAPathThatIsBackAlreadyChangedAndIsNotGone(t *testing.T) {
+	// Arrange: a file was replaced, and its directory says so in the same take.
+	w := newWatchHarness(t)
+	path := w.file(t, "a")
+	w.watches.keep(wanted(w.dir, path))
+	w.kernel.changes[path] = fs.ErrNotExist
+	w.kernel.changes[w.dir] = nil
+	w.kernel.signal()
+
+	// Act.
+	changed, gone := w.watches.take()
+
+	// Assert.
+	if !slices.Equal(changed, []string{w.dir, path}) || len(gone) != 0 {
+		t.Fatalf("take answered changed %v and gone %v, want both changed", changed, gone)
 	}
 }
 
