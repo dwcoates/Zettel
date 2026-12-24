@@ -45,6 +45,11 @@ func (v *verbs) AnswerPermission(ctx context.Context, ws ids.WorkspaceID, answer
 
 	served, ok := v.deps.Cards.Permission(ws, ask)
 	if !ok {
+		// A CARD THAT WENT WITH ITS WORKSPACE'S TRANSFER is the successor's to
+		// answer, never a stale one.
+		if _, _, err := v.owned(ctx, "AnswerPermission", ws); err != nil {
+			return err
+		}
 		return refuse(log, "AnswerPermission", ArmUnservedAnswer,
 			fmt.Sprintf("no permission ask %q is standing", ask.GetValue()), true)
 	}
@@ -109,6 +114,10 @@ func (v *verbs) AnswerQuestion(ctx context.Context, ws ids.WorkspaceID, answer *
 	}
 	served, ok := v.deps.Cards.Question(ws, ask)
 	if !ok {
+		// See AnswerPermission.
+		if _, _, err := v.owned(ctx, "AnswerQuestion", ws); err != nil {
+			return err
+		}
 		return refuse(log, "AnswerQuestion", ArmAskNotStanding,
 			fmt.Sprintf("no question batch %q is standing", ask.GetValue()), true)
 	}

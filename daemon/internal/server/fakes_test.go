@@ -2665,6 +2665,9 @@ type fakeFeed struct {
 	// no row. findRows records the rows it was asked for.
 	findRow  func(row string) error
 	findRows []string
+	// onTextRead, when set, runs as CardText or BubbleText is read, before it
+	// answers.
+	onTextRead func()
 	// revisable is each final response a highlight may name, keyed by row id.
 	revisable     map[string]feed.RevisableResponse
 	targetReplies []string
@@ -2947,6 +2950,9 @@ func (f *fakeFeed) FindRow(_ context.Context, _ ids.WorkspaceID, row *frontendv1
 
 // CardText answers the seeded card.
 func (f *fakeFeed) CardText(_ ids.WorkspaceID, row *frontendv1.FeedId) (feed.CardText, bool) {
+	if f.onTextRead != nil {
+		f.onTextRead()
+	}
 	card, ok := f.cards[row.GetValue()]
 	return card, ok
 }
@@ -2954,6 +2960,9 @@ func (f *fakeFeed) CardText(_ ids.WorkspaceID, row *frontendv1.FeedId) (feed.Car
 // BubbleText answers an unselectable row's text, and otherwise what
 // SelectableText does: every selectable row is a bubble with text.
 func (f *fakeFeed) BubbleText(ws ids.WorkspaceID, id *frontendv1.FeedId) (feed.RowText, bool) {
+	if f.onTextRead != nil {
+		f.onTextRead()
+	}
 	if md, ok := f.unselectable[id.GetValue()]; ok {
 		return feed.RowText{Markdown: md, BeforeCompaction: f.beforeCompaction[id.GetValue()]}, true
 	}

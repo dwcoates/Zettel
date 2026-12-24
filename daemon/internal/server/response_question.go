@@ -258,6 +258,9 @@ func (s *server) submitQuestion(
 	s.questionTaken(subject.Log, ws)
 	card, ok := s.deps.Feed.CardText(ws, row)
 	if !ok {
+		if cerr, late := s.submitOvertaken(subject, resp); late {
+			return answer(resp, cerr)
+		}
 		// THE ASKED CARD IS GONE (a rollback took it): the prompt is
 		// refused rather than asked unquoted, which would answer a question
 		// about nothing the person can see.

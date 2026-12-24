@@ -1,6 +1,7 @@
 package server
 
 import (
+	"cmp"
 	"context"
 	"maps"
 	"reflect"
@@ -339,9 +340,11 @@ func TestALateChangeRebuildsNothingForAReleasedWorkspace(t *testing.T) {
 	cases := []struct {
 		name   string
 		change func(t *testing.T, h *harness, s *server)
-		// op is the operation of the DEBUG record the change leaves, empty
-		// for one whose absence is answered elsewhere.
+		// op is the operation of the record the change leaves, empty for one
+		// whose absence is answered elsewhere, and level its level, DEBUG when
+		// empty.
 		op      string
+		level   string
 		message string
 	}{
 		{
@@ -378,6 +381,8 @@ func TestALateChangeRebuildsNothingForAReleasedWorkspace(t *testing.T) {
 		{
 			name:   "a row to reveal",
 			change: func(_ *testing.T, h *harness, s *server) { s.revealRow(h.Deps.Log.Global(), testWorkspaceID, row) },
+			op:     "daemon.server.reveal_row", level: "INFO",
+			message: "the workspace is another daemon's for good and no page of it is left here; the row is not revealed",
 		},
 		{
 			name:   "a request to load the editor's page",
@@ -398,7 +403,7 @@ func TestALateChangeRebuildsNothingForAReleasedWorkspace(t *testing.T) {
 				t.Fatalf("held after the late change = %q, want nothing", held)
 			}
 			if tc.op != "" {
-				recordOf(t, log, "DEBUG", tc.op, tc.message)
+				recordOf(t, log, cmp.Or(tc.level, "DEBUG"), tc.op, tc.message)
 			}
 		})
 	}
@@ -574,6 +579,52 @@ func TestAViewCallThatMeetsTheReleaseIsTheSuccessors(t *testing.T) {
 			}
 			if failed := append(log.at("ERROR"), log.at("WARN")...); len(failed) != 0 {
 				t.Fatalf("errors and warnings = %+v, want none: the call is the successor's", failed)
+			}
+		})
+	}
+}
+
+// TestAPromptTheReleaseOvertakesIsTheSuccessors pins a prompt whose workspace
+// is released as the row it refers to is read: it is refused with the
+// successor's address, never for the row, and is delivered nowhere.
+func TestAPromptTheReleaseOvertakesIsTheSuccessors(t *testing.T) {
+	row := &frontendv1.FeedId{Value: "row-1"}
+	cases := []struct {
+		name    string
+		arrange func(h *harness, s *server)
+	}{
+		{"a question about a card, for an intake workspace", func(_ *harness, s *server) { s.questions.toggle(testWorkspaceID, row) }},
+		{"a question a standing workspace answers itself", func(h *harness, s *server) {
+			directQuestionCases[0].arrange(h)
+			s.questions.toggle(testWorkspaceID, row)
+		}},
+		{"a reply to the selected bubble", func(_ *harness, s *server) {
+			s.selectionMu.Lock()
+			defer s.selectionMu.Unlock()
+			s.setSelection(testWorkspaceID, &selectionState{selection: selectionOf(selectionResponse, row, centerRow())})
+		}},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			// Arrange.
+			h, log := newLoggedHarness(t)
+			s := h.Server.(*server)
+			tc.arrange(h, s)
+			h.Feed.onTextRead = func() { h.Server.ReleaseWorkspace(testWorkspaceID) }
+
+			// Act.
+			resp, err := h.Client.SubmitPrompt(context.Background(), connect.NewRequest(submitRequest()))
+
+			// Assert.
+			if err != nil || resp.Msg.GetError().GetTransferringAway() == nil {
+				t.Fatalf("SubmitPrompt = (%v, %v), want transferring_away", resp, err)
+			}
+			if h.Prompts.submits != 0 || len(h.Verbs.intakeQuestions) != 0 {
+				t.Fatalf("submits = %d, intake questions = %+v, want no delivery", h.Prompts.submits, h.Verbs.intakeQuestions)
+			}
+			recordOf(t, log, "INFO", opSubmit, "answered a typed refusal")
+			if held := heldFor(s, testWorkspaceID); held != nil {
+				t.Fatalf("held after the prompt = %q, want nothing", held)
 			}
 		})
 	}

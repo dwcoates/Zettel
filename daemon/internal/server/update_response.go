@@ -61,7 +61,7 @@ func (s *server) submitUpdateResponse(
 ) (*connect.Response[zettelv1.SubmitPromptResponse], error) {
 	const rpc = "SubmitPrompt"
 	refuse := func(reason string) (*connect.Response[zettelv1.SubmitPromptResponse], error) {
-		if cerr, late := s.overtaken(subject, rpc, resp); late {
+		if cerr, late := s.submitOvertaken(subject, resp); late {
 			return answer(resp, cerr)
 		}
 		return answer(resp, s.refuse(subject.Log, rpc, resp, s.updateResponseRefusal(reason)))

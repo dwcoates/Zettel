@@ -168,8 +168,8 @@ func (s *server) transferringAway(ws ids.WorkspaceID) refusal {
 // let go, and what it changed was not kept, so it is the successor's whatever
 // it would have answered. An rpc whose answer rests on what this daemon holds
 // asks it once it has read or changed that, since the mark comes before
-// anything is dropped. An rpc that is refused by the fleet or the queue when
-// its workspace is served elsewhere has no need of it.
+// anything is dropped. An rpc the fleet or the queue refuses when its
+// workspace is served elsewhere has no need of it.
 func (s *server) overtaken(subject resolved, rpc string, resp proto.Message) (*connect.Error, bool) {
 	ws := subject.Record.ID
 	if !s.isReleased(ws) {

@@ -240,7 +240,7 @@ func (s *server) submitRevision(
 	err := s.handRevision(ctx, subject, held, req.GetIdempotencyKey(), req.GetSaid())
 	switch {
 	case errors.Is(err, revision.ErrNotRevisable):
-		if cerr, late := s.overtaken(subject, rpc, resp); late {
+		if cerr, late := s.submitOvertaken(subject, resp); late {
 			return answer(resp, cerr)
 		}
 		// THE HIGHLIGHTED RESPONSE IS GONE (a rollback took it, a reload

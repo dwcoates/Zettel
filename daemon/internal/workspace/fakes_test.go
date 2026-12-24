@@ -4735,7 +4735,10 @@ func (o *fakeOwnership) ServingClaimed(_ context.Context, ws ids.WorkspaceID) {
 type fakeCards struct {
 	permissions map[string]ServedPermission
 	questions   map[string]ServedQuestion
-	coldGate    *ServedColdGate
+	// onAskRead, when set, runs as Permission or Question is read, before it
+	// answers.
+	onAskRead func()
+	coldGate  *ServedColdGate
 	// ended is every remediated gate retired; reraised every gate stood again
 	// after a failed re-open, and reraiseRefused makes ReraiseColdGate answer
 	// that the facts are gone.
@@ -4810,11 +4813,17 @@ func newFakeCards() *fakeCards {
 }
 
 func (c *fakeCards) Permission(_ ids.WorkspaceID, id *conversationv1.AgentPermissionId) (ServedPermission, bool) {
+	if c.onAskRead != nil {
+		c.onAskRead()
+	}
 	served, ok := c.permissions[id.GetValue()]
 	return served, ok
 }
 
 func (c *fakeCards) Question(_ ids.WorkspaceID, id *conversationv1.AgentQuestionId) (ServedQuestion, bool) {
+	if c.onAskRead != nil {
+		c.onAskRead()
+	}
 	served, ok := c.questions[id.GetValue()]
 	return served, ok
 }

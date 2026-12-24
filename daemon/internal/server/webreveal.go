@@ -72,13 +72,19 @@ func (s *server) revealRow(log dlog.Logger, ws ids.WorkspaceID, row *frontendv1.
 	s.webRevealsMu.Lock()
 	r := s.webRevealOf(ws)
 	listening := r.events.Subscribers() > 0
-	if listening {
+	late := !listening && s.isReleased(ws)
+	switch {
+	case listening:
 		r.pending = nil
 		r.events.Emit(row)
-	} else {
+	case !late:
 		r.pending = row
 	}
 	s.webRevealsMu.Unlock()
+	if late {
+		log.Info(op, "the workspace is another daemon's for good and no page of it is left here; the row is not revealed", dlog.Context{"row": row.GetValue()})
+		return
+	}
 	if listening {
 		log.Info(op, "asked the workspace's page to reveal a row", dlog.Context{"row": row.GetValue()})
 		return

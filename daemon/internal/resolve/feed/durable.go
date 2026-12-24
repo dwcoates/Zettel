@@ -168,8 +168,6 @@ func (r *resolver) restoreDurable(s *wsState, primed *primedBirth) {
 // A ROW THAT CANNOT BE READ BACK IS AN ERROR and is drawn nowhere; the others
 // are still drawn.
 func (r *resolver) drawRecorded(s *wsState, rows []wsm.DurableFeedRow) int {
-	undecodable := logsite.Msg("a durable row could not be decoded and is drawn nowhere")
-	log := r.logger(s.id)
 	drawn := 0
 	for _, stored := range rows {
 		if r.drawStored(s, stored) {
