@@ -511,10 +511,10 @@ pre-deploy hooks → the LOCAL MERGE, when the config has one → the deploy hoo
 (skipped while the repository is held) → post-deploy hooks. Each hook is a
 script (`internal/scriptrunner`, from the main checkout root) or a prompt to
 the deploying workspace's own session, and a failed one fails the deploy. The
-local merge is ATTEMPTS, where one attempt is: a detached scratch tree of the queue's own
-at the target's tip (`<state>/merge-trees/<lease>-<n>`) → no-ff merge there →
-conflicts (the agent brings ITS OWN branch up to date, once per source tip,
-then parked) → tests (the tree's own `bin/test-all.sh --suites <selected>`,
+local merge is ATTEMPTS, where one attempt is: the branch rebased onto the target's
+tip in its own worktree → conflicts (the merging workspace's session resolves each)
+→ tests (the branch's own `bin/test-all.sh --suites <selected>`, with the handover
+check beside them, `handovergate.go`,
 the suites the tested tree selects from the branch's changed paths
 (`bin/test-all.sh --select`, `testrun/gatesuites`): only
 the changed systems' own suites, a shared region's consumers plus `e2e`,

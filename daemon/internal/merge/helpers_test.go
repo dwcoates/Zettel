@@ -2924,6 +2924,9 @@ type fakeGit struct {
 	// order ahead of trees (TreeOf).
 	trees   map[string]string
 	treeSeq []string
+	// onTreeOf, when set, is told the first tree read, which a merge makes
+	// once its gate passed.
+	onTreeOf func()
 	// workLanded makes MergeTree answer the tip's own tree: the branch's work
 	// is already on the target under other commits (landedOn).
 	workLanded bool
@@ -3667,6 +3670,10 @@ func (g *fakeGit) TreeOf(_ context.Context, _, ref string) (string, error) {
 	g.record("tree_of")
 	g.mu.Lock()
 	defer g.mu.Unlock()
+	if told := g.onTreeOf; told != nil {
+		g.onTreeOf = nil
+		told()
+	}
 	if len(g.treeSeq) > 0 {
 		tree := g.treeSeq[0]
 		g.treeSeq = g.treeSeq[1:]
@@ -6783,12 +6790,21 @@ type fakeHandoverCheck struct {
 	requests []handovercheck.Request
 	verdict  handovercheck.Verdict
 	err      error
+	// during, when set, runs inside each check once it is recorded, before it
+	// answers: it is where a test holds a check open.
+	during func(ctx context.Context, req handovercheck.Request)
 }
 
-func (f *fakeHandoverCheck) check(_ context.Context, req handovercheck.Request) (handovercheck.Verdict, error) {
+func (f *fakeHandoverCheck) check(ctx context.Context, req handovercheck.Request) (handovercheck.Verdict, error) {
+	f.mu.Lock()
+	f.requests = append(f.requests, req)
+	during := f.during
+	f.mu.Unlock()
+	if during != nil {
+		during(ctx, req)
+	}
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	f.requests = append(f.requests, req)
 	fmt.Fprintf(req.Log, "checked %s against %s\n", req.Repo, req.Tip)
 	return f.verdict, f.err
 }

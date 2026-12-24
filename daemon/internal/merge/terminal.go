@@ -768,12 +768,14 @@ func (r *run) cleanupLanded(ctx context.Context, log dlog.Logger) {
 // THE BOUND IS A LARGE MULTIPLE OF THE WORK IT COVERS. Everything it waits for
 // is local: two SQLite writes (merged_at, closed), the roster republish, the
 // lease release and the queue entry's removal — tens of milliseconds on a
-// healthy machine, and a worktree removal on top of that for a landing — then
-// the redraws under way, which the drain cuts (stopRedraws), so each is one row
-// and one read at most. Two seconds is deliberately the same order as
-// shutdownGrace, so the whole orderly exit stays a predictable few seconds
-// rather than an unbounded wait on work the next boot does anyway: it redraws
-// every queue (Recover).
+// healthy machine, and a worktree removal on top of that for a landing. A run
+// cut while its handover check goes on also kills the check and removes its work
+// directory, 0.23s for the tip's whole source at a load average of 107
+// (2026-12-24). Then come the redraws under way, which the drain cuts
+// (stopRedraws), so each is one row and one read at most. Two seconds is
+// deliberately the same order as shutdownGrace, so the whole orderly exit stays
+// a predictable few seconds rather than an unbounded wait on work the next boot
+// does anyway: it redraws every queue (Recover).
 const TerminalDrainBound = landingbound.TerminalDrain
 
 // terminal is one run's registered terminal work: the stamps and the teardown

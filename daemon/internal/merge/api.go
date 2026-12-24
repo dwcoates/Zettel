@@ -810,8 +810,8 @@ type Deps struct {
 	// its gate runs (suiteselect.go).
 	SelectRunner HookScriptRunner
 	// HandoverCheck runs the gate's handover check (handovercheck.Checker.Check,
-	// handovergate.go): once a landing's suites pass, the target tip's build
-	// and the branch's are run through one handover against one state file.
+	// handovergate.go), beside the gate's suites: the target tip's build and
+	// the branch's are run through one handover against one state file.
 	HandoverCheck func(ctx context.Context, req handovercheck.Request) (handovercheck.Verdict, error)
 	// TestMetricsRoot is the metrics root every gate's test runner pushes its
 	// tests' times under (gateArgv); empty when the daemon records no metrics.

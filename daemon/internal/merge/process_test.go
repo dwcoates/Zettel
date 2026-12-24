@@ -87,6 +87,9 @@ func TestAnUntestedLocalMergeLandsWithNoGate(t *testing.T) {
 	if runs != 0 {
 		t.Fatalf("test runner invocations = %d, want none", runs)
 	}
+	if asked := h.handover.asked(); len(asked) != 0 {
+		t.Fatalf("the handover check ran for an untested landing: %+v", asked)
+	}
 	if _, ok := h.recordFor(dlog.LevelInfo, "daemon.merge.tests"); !ok {
 		t.Fatal("no daemon.merge.tests record says the branch landed untested")
 	}

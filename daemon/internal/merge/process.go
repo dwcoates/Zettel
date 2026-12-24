@@ -1231,8 +1231,9 @@ func (r *run) testAndFix(ctx context.Context, tip, targetBranch string, fromAtte
 			}
 			if reused {
 				r.fixesUsed = 0
-				if out := r.handoverIncompatible(ctx, from, head); out != nil {
-					return "", out, nil
+				out, err := r.checkHandoverAlone(ctx, from, head)
+				if err != nil || out != nil {
+					return "", out, err
 				}
 				return head, nil, nil
 			}
@@ -1273,10 +1274,7 @@ func (r *run) testAndFix(ctx context.Context, tip, targetBranch string, fromAtte
 		if err := checkpoint(phase); err != nil {
 			return "", nil, err
 		}
-		verdict, err := r.gatePhases(ctx, round, from, head, checkpoint)
-		if err == nil {
-			err = stillWanted(ctx)
-		}
+		verdict, incompatible, err := r.gateBesideHandover(ctx, round, from, head, checkpoint)
 		if err != nil {
 			return "", nil, err
 		}
@@ -1285,22 +1283,8 @@ func (r *run) testAndFix(ctx context.Context, tip, targetBranch string, fromAtte
 			out := failedIn(footer.FailedOther, verdict.broken)
 			return "", &out, nil
 		case verdict.result.Passed:
-			// A PASSING GATE ENDS THE RUN OF FAILURES: a later failure (a
-			// start-over on a moved target) starts its count afresh.
-			r.fixesUsed = 0
-			r.failedHead, r.failedArchive = "", ""
-			// THE PASS IS KEPT FOR A START-OVER (owner ruling, 2026-10-12): a
-			// merge whose target moves before it commits rebases again, and
-			// when that rebase gives the very tree that passed, the tests are
-			// not run again (reuseTested).
-			tree, err := r.git.TreeOf(ctx, r.subject.dir, head)
-			if err != nil {
-				return "", nil, fmt.Errorf("merge: reading the tree of %s: %w", short(head), err)
-			}
-			r.tested = &testedDoc{Base: from, Head: head, Tree: tree, Own: true}
-			// THE SUITES PASSED, SO THE HANDOVER IS CHECKED (handovergate.go).
-			if out := r.handoverIncompatible(ctx, from, head); out != nil {
-				return "", out, nil
+			if incompatible != nil {
+				return "", incompatible, nil
 			}
 			return head, nil, nil
 		case attempt == MaxFixAttempts:
@@ -1325,6 +1309,24 @@ func (r *run) testAndFix(ctx context.Context, tip, targetBranch string, fromAtte
 			}
 		}
 	}
+}
+
+// keepPass records that the gate passed HEAD, rebased onto TIP.
+func (r *run) keepPass(ctx context.Context, tip, head string) error {
+	// A PASSING GATE ENDS THE RUN OF FAILURES: a later failure (a start-over
+	// on a moved target) starts its count afresh.
+	r.fixesUsed = 0
+	r.failedHead, r.failedArchive = "", ""
+	// THE PASS IS KEPT FOR A START-OVER (owner ruling, 2026-10-12): a merge
+	// whose target moves before it commits rebases again, and when that rebase
+	// gives the very tree that passed, the tests are not run again
+	// (reuseTested).
+	tree, err := r.git.TreeOf(ctx, r.subject.dir, head)
+	if err != nil {
+		return fmt.Errorf("merge: reading the tree of %s: %w", short(head), err)
+	}
+	r.tested = &testedDoc{Base: tip, Head: head, Tree: tree, Own: true}
+	return nil
 }
 
 // branchConfigUnreadable fails a merge whose rebased branch carries a

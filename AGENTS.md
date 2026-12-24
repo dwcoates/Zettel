@@ -1962,7 +1962,7 @@ like an improvement still needs that conversation. Code:
   only in the daemon that serves the workspace (`run.excludedUnderLease`); a
   handover's hold never takes back a workspace its transfer already handed on
   (`lockMove`, `errAlreadyHandedOn`).
-- **Once the suites pass, the handover check runs** (owner request,
+- **The handover check runs beside the suites** (owner request,
   2026-12-05; `daemon/internal/merge/handovergate.go`,
   `daemon/internal/handovercheck`). Every deploy is a handover in which the
   successor applies its additive wsm steps while the incumbent still serves,
@@ -1983,6 +1983,13 @@ like an improvement still needs that conversation. Code:
     decoder of `wsm` is reached from the probe
     (`TestEveryRowDecoderIsReachedFromTheHandoverProbe`). A new table or a
     new read is added to the corpus and the probe in the same change.
+  - It starts with the gate, on the same tip and head, and its verdict is
+    read only once the suites pass. A gate that does not pass goes on as if
+    no check had run: the check is stopped, its processes and files gone,
+    before the fixing attempt starts. A verdict is used only for the tip and
+    head it was made on, so a new head or a moved target gets a new check. A
+    pass that stands from an earlier gate, and a direct remediation, run the
+    check alone.
   - An incompatible branch FAILS ITS MERGE with no fixing attempt (a
     remediation is sent back to work): the repair is a migration's design,
     such as splitting it into an additive step and a contract step. A check
