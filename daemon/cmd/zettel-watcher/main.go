@@ -147,7 +147,6 @@ type daemonMark func() (next func(ctx context.Context) error, err error)
 func followHotspot(watch hotspotWatch, mark daemonMark, pace *hotspotpace.Pace, clk clock.Clock, log dlog.Logger) func(context.Context) error {
 	return func(ctx context.Context) error {
 		outage := hotspotOutage{log: log}
-		reset := false
 		for {
 			served := false
 			next, err := mark()
@@ -162,15 +161,9 @@ func followHotspot(watch hotspotWatch, mark daemonMark, pace *hotspotpace.Pace, 
 			if ctx.Err() != nil {
 				return nil
 			}
-			wasReset := reset
-			reset = !served && watcherrpc.DaemonLeft(err)
-			switch {
-			case served:
+			if served {
 				outage.ended(err)
-			case reset && !wasReset:
-				outage.left(err)
-			case next != nil && watcherrpc.DaemonAbsent(err):
-				outage.absent(err)
+			} else if outage.failed(err) == daemonAbsent {
 				err = next(ctx)
 				if ctx.Err() != nil {
 					return nil
@@ -178,9 +171,7 @@ func followHotspot(watch hotspotWatch, mark daemonMark, pace *hotspotpace.Pace, 
 				if err == nil {
 					continue
 				}
-				outage.fault(err)
-			default:
-				outage.fault(err)
+				outage.failed(err)
 			}
 			select {
 			case <-ctx.Done():
@@ -193,14 +184,13 @@ func followHotspot(watch hotspotWatch, mark daemonMark, pace *hotspotpace.Pace, 
 
 // hotspotOutage records one stretch in which no daemon serves the hotspot
 // reading, from the end of a served watch, or the service's start, to the next
-// reading served: that no daemon is up once, each other cause once however the
-// causes alternate, and the reading's return once.
+// reading served: each thing that ended a watch once, however they alternate
+// (callOutage), and the reading's return once.
 type hotspotOutage struct {
 	log dlog.Logger
-	// stands is whether anything was recorded of the outage, absence whether
-	// that no daemon is up was, and causes the faults that were.
-	stands, absence bool
-	causes          map[string]bool
+	// stands is whether anything was recorded of the outage.
+	stands bool
+	calls  callOutage
 }
 
 // ended records the end, with ERR, of a watch that served: the daemon
@@ -210,34 +200,24 @@ func (o *hotspotOutage) ended(err error) {
 	o.log.Info(op, "the daemon's hotspot watch ended; the polls keep their normal pace until it is reopened", dlog.Context{"cause": err.Error()})
 }
 
-// left records that the daemon reset the watch before it served, with ERR.
-func (o *hotspotOutage) left(err error) {
+// failed records that no reading was served, as ERR says, and answers what
+// ERR says about the daemon. A fault is ERROR the first time in this outage;
+// anything the outage already held is DEBUG.
+func (o *hotspotOutage) failed(err error) callEnd {
 	o.stands = true
-	o.log.Info(op, "the daemon closed the hotspot watch before it served a reading; it is asked again", dlog.Context{"cause": err.Error()})
-}
-
-// absent records that no daemon is up, as ERR says.
-func (o *hotspotOutage) absent(err error) {
-	if o.absence {
-		return
+	end, news := o.calls.judge(err)
+	fields := dlog.Context{"cause": err.Error()}
+	switch {
+	case !news:
+		o.log.Debug(op, "the daemon still serves no hotspot reading, for a cause already recorded", fields)
+	case end == daemonAbsent:
+		o.log.Info(op, "no daemon is up; the polls keep their normal pace on the phone hotspot until one serves the hotspot reading", fields)
+	case end == daemonLeft:
+		o.log.Info(op, "the daemon closed the hotspot watch before it served a reading; it is asked again", fields)
+	default:
+		o.log.Error(op, "the daemon served no hotspot reading; the polls keep their normal pace on the phone hotspot until a watch is served", fields)
 	}
-	o.stands, o.absence = true, true
-	o.log.Info(op, "no daemon is up; the polls keep their normal pace on the phone hotspot until one serves the hotspot reading", dlog.Context{"cause": err.Error()})
-}
-
-// fault records a watch that failed with ERR for a reason of its own: at
-// ERROR the first time in this outage, at DEBUG after.
-func (o *hotspotOutage) fault(err error) {
-	cause := err.Error()
-	if o.causes[cause] {
-		o.log.Debug(op, "the daemon still serves no hotspot reading, for a cause already recorded", dlog.Context{"cause": cause})
-		return
-	}
-	if o.causes == nil {
-		o.causes = map[string]bool{}
-	}
-	o.stands, o.causes[cause] = true, true
-	o.log.Error(op, "the daemon served no hotspot reading; the polls keep their normal pace on the phone hotspot until a watch is served", dlog.Context{"cause": cause})
+	return end
 }
 
 // over records the reading being served again, ending the outage standing.

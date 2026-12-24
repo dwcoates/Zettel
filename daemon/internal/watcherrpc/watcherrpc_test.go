@@ -329,6 +329,9 @@ func TestDaemonLeft(t *testing.T) {
 	if !DaemonLeft(err) || DaemonAbsent(err) {
 		t.Fatalf("WatchHotspot = %v, want the reset told apart from an absent daemon", err)
 	}
+	if !DaemonLeft(connect.NewError(connect.CodeUnavailable, syscall.EPIPE)) {
+		t.Fatal("a write after the reset does not read as the reset")
+	}
 	if DaemonLeft(ErrNoDaemon) {
 		t.Fatal("no daemon reads as one that left")
 	}

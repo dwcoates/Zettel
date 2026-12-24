@@ -84,7 +84,12 @@ func DaemonAbsent(err error) bool {
 // DaemonLeft reports whether ERR, a host call's, is its connection reset
 // before an answer. A daemon that exits with calls queued resets them, but a
 // reset alone does not say the daemon is gone.
-func DaemonLeft(err error) bool { return errors.Is(err, syscall.ECONNRESET) }
+//
+// A BROKEN PIPE IS THE SAME RESET: the kernel answers it to a write made after
+// the read that was told of the reset.
+func DaemonLeft(err error) bool {
+	return errors.Is(err, syscall.ECONNRESET) || errors.Is(err, syscall.EPIPE)
+}
 
 // DialHost answers the service's client of the daemon's host service: each
 // connection dials the address daemon.addr at ADDRPATH names when it is

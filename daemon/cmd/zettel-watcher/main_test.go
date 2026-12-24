@@ -238,6 +238,7 @@ func TestFollowHotspotAResetIsAFaultOnceItRepeats(t *testing.T) {
 	}{
 		{name: "one reset is a daemon leaving", ends: []error{reset}},
 		{name: "two in a row are a fault", ends: []error{reset, reset}, want: 1},
+		{name: "more in a row, each on its own port, are one fault", ends: []error{onPort(1, syscall.ECONNRESET), onPort(2, syscall.ECONNRESET), onPort(3, syscall.ECONNRESET), onPort(4, syscall.ECONNRESET)}, want: 1},
 		{name: "two apart are two daemons leaving", ends: []error{reset, absentErr, reset}},
 	}
 	for _, tt := range tests {
@@ -264,7 +265,7 @@ func TestFollowHotspotAResetIsAFaultOnceItRepeats(t *testing.T) {
 			if len(errs) != tt.want {
 				t.Fatalf("errors = %v, want %d", errs, tt.want)
 			}
-			if infos[0].Message != "the daemon closed the hotspot watch before it served a reading; it is asked again" || infos[0].Context["cause"] != reset.Error() {
+			if infos[0].Message != "the daemon closed the hotspot watch before it served a reading; it is asked again" || infos[0].Context["cause"] != tt.ends[0].Error() {
 				t.Fatalf("infos = %v, want the first reset recorded", infos)
 			}
 		})

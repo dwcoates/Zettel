@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"slices"
+	"syscall"
 	"testing"
 	"time"
 
@@ -195,24 +196,42 @@ func TestDeploymentsNoDaemonIsUpToTakeAreNoError(t *testing.T) {
 	}
 }
 
-func TestDeploymentsThatCannotBeReportedAreRecordedOncePerStretch(t *testing.T) {
-	// Arrange
-	log, host := dlog.NewTestLogger(), &watcherhosttest.Host{DrawErr: errors.New("down")}
-	r := newHostReports(host, log)
-
-	// Act: two failures, two reports taken, and a failure again.
-	for _, err := range []error{host.DrawErr, host.DrawErr, nil, nil, host.DrawErr} {
-		host.DrawErr = err
-		r.SetGithubDeployments(context.Background(), nil)
+func TestDeploymentsThatCannotBeReportedAreRecordedOncePerCauseAndStretch(t *testing.T) {
+	down, garbled := errors.New("down"), errors.New("garbled")
+	tests := []struct {
+		name string
+		// answers are the daemon's to each report in turn, nil for one taken.
+		answers []error
+		want    []string
+	}{
+		{name: "one cause", answers: []error{down, down, nil, nil, down}, want: []string{"error", "debug", "info", "error"}},
+		{name: "a second cause in the stretch", answers: []error{down, garbled, down}, want: []string{"error", "error", "debug"}},
+		{name: "a cause after an absence", answers: []error{absentErr, down, absentErr, down}, want: []string{"debug", "error", "debug", "debug"}},
+		{name: "a stretch of absence alone ends unrecorded", answers: []error{absentErr, nil}, want: []string{"debug"}},
+		{name: "a daemon leaving, then resetting on", answers: []error{onPort(1, syscall.ECONNRESET), onPort(2, syscall.ECONNRESET), onPort(3, syscall.ECONNRESET), nil},
+			want: []string{"info", "error", "debug", "info"}},
 	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange
+			log, host := dlog.NewTestLogger(), &watcherhosttest.Host{}
+			r := newHostReports(host, log)
 
-	// Assert
-	var levels []string
-	for _, rec := range dlog.FilterRecords(log.Records(), dlog.RecordQuery{Operation: opReports}) {
-		levels = append(levels, rec.Level)
-	}
-	if want := []string{"error", "debug", "info", "error"}; !slices.Equal(levels, want) {
-		t.Fatalf("levels = %v, want %v", levels, want)
+			// Act
+			for _, err := range tt.answers {
+				host.DrawErr = err
+				r.SetGithubDeployments(context.Background(), nil)
+			}
+
+			// Assert
+			var levels []string
+			for _, rec := range dlog.FilterRecords(log.Records(), dlog.RecordQuery{Operation: opReports}) {
+				levels = append(levels, rec.Level)
+			}
+			if !slices.Equal(levels, tt.want) {
+				t.Fatalf("levels = %v, want %v", levels, tt.want)
+			}
+		})
 	}
 }
 
