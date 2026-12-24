@@ -9,7 +9,7 @@ from the editor's central log, 2026-12-15 to 2026-12-23, 4,545 stall records and
 - **The worst freeze is not counted.** A deploy's elisp reload runs in one
   piece. 44 reloads in 8 days held the editor 0.9 to 9.6 s each, 170 s together.
   `stall.el` arms its sampler again while it reloads, which forgets the stall.
-  `elisp_reload` has the time; `editor_stall` does not. Since item 2 the stall is
+  `elisp_reload` has the time; `editor_stall` did not. Since item 2 the stall is
   counted and named `elisp_reload`.
 - **The stall sampler does not cost what it is charged.** Its records hold 366 s.
   After it closes the window it calls `input-pending-p`, which in the macOS port
@@ -46,7 +46,7 @@ from the editor's central log, 2026-12-15 to 2026-12-23, 4,545 stall records and
 | --- | --- | --- | --- |
 | 1 | The elisp reload and the compile after it | 0.9 to 9.6 s a deploy, then 60 slices; 40% of a day's allocation | done 2026-12-23 (`precompiled-elisp-reload`): a child Emacs compiles what changed, the editor loads compiled code in one piece of 17 to 23 ms |
 | 2 | Stalls without a name | 1,280 s of 1,697 s, of which at least 284 s was the host asleep and no stall at all | built, see below |
-| 3 | Roster and host pushes, and opening a tab from one | 77 s, 1.7 GB a day | decode and apply only what changed; a tab's birth off the filter |
+| 3 | Roster and host pushes, and opening a tab from one | 77 s, 1.7 GB a day | done 2026-12-23 (`cheap-roster-pushes`), see below; a dial no longer holds the editor either |
 | 4 | Garbage collection | 55 to 208 ms each | less allocation (1, 3, 5), a smaller heap, collections taken while nobody types |
 | 5 | Typing in the composer | 2.2 GB on the busiest day | after 2 names it |
 | 6 | Startup's hooks and idle run | 0.6 to 1.5 s each | compiled code from 1, then in pieces |
@@ -82,6 +82,62 @@ design came from `start-phase-timing`:
   a question in `OWNER-TODO.md`.
 - **Not measured yet**: how much time `native` and `blocked` hold in real use. If
   it is more than 5%, what they are is the next question.
+
+## Item 3: roster and host pushes
+
+Landed by `cheap-roster-pushes`. Measured on 2026-12-23 in an isolated
+byte-compiled batch Emacs with collections off, the old and new code in turns,
+at a host load of 20 to 40, on made-up pushes of the live shape: 91 rows, 67 tabs,
+144 KB for a whole roster and 1 KB for one row. Median ms, and KB allocated.
+
+| One push, from its bytes | Before | After |
+| --- | --- | --- |
+| One row changed, every hook, pages mounted | 0.4 / 146 | 0.15 / 22 |
+| The tree changed (37 KB), no hooks | 1.1 / 650 | 0.7 / 352 |
+| The whole roster again, no hooks | 2.6 / 2,055 | 2.2 / 1,429 |
+| 150 mention targets (30 KB), read only | 0.2 / 346 | 0.2 / 227 |
+
+- Over 280 s of live use there were 291 pushes that changed rows alone and 66 that
+  changed the tree. 52 of those 66 changed only what a fold covers or the recency
+  gutter, which the daemon now leaves out. By those rates the pushes allocate
+  about an eighth of what they did. The goal was a tenth. What is left is mostly
+  the parsed push itself.
+- A tab, its page and its panels are made in turns of their own after the push,
+  the one on screen first (`lisp/pieces.el`). A birth was 22 ms at the median, 121 ms
+  at p95 and 233 ms at worst, and several ran in one filter. One birth is still one
+  piece, so a push no longer waits for any, but the slowest single birth can still
+  pass 0.05 s.
+- `elisp.push.minute` records each minute's pushes by kind with their time and
+  allocation (`lisp/push-cost.el`), so the live effect can be read after the deploy.
+
+Left alone, and why:
+
+- **A faster decoder**: nearly all that decoding allocates is its result.
+- **Skipping the tab bar's repaint**: 0.01 ms and 6 KB a push.
+- **Closing tabs outside the filter**: 7 stalls in 8 days, and the roster's order of
+  edges depends on it.
+
+## The freeze of 2026-12-23, 21:37 to 21:48
+
+- **What happened.** The daemon ran out of descriptors at 21:35 and stopped
+  accepting. Its listen queue filled, and the kernel then neither connects nor
+  refuses. Every dial waited about 7.5 s inside the editor's loop: 78 stalls between
+  21:35 and 21:50, 620 s, the longest 46.9 s. Each stall was measured and reported,
+  and each report was one more dial.
+- **What changed.** `zettel-workspace-connect--open-socket` waits for nothing. The
+  request is written when the socket opens, in the order the calls were made. A
+  dial not connected in 2.5 s fails once.
+- **Measured** against a listener whose queue is full: a call held the editor 7.8 s
+  before and 0 to 1 ms after. A round trip to one that accepts is 3 ms either way.
+- **The cost.** A request leaves when its command returns, not inside it. For a
+  workspace switch that is 4 ms later at the median, 18 ms at p90 and 37 ms at p95
+  (954 switches over two days). The frame and the page have moved by then.
+- **What can still hold the editor**: the calls that wait for an answer by
+  contract. Each is bounded by its own timeout, 10 s unless it names another.
+  On the input path: finding the entry next to one in the composer's list
+  (`prompt-entries.el`), naming and creating a workspace (`verbs.el`) and rolling back (`input.el`). Off it: the
+  transcript list (`conversations.el`), the doctor (`doctor.el`) and the merged list
+  (`roster.el`).
 
 ## Goals
 
