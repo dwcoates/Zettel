@@ -1970,6 +1970,36 @@ that window is the selected one).  Records the view for the next call."
           :view verdict
           :selected (and win (eq win (selected-window)) t))))
 
+;;;; ---- Emacs's own log of web view events -------------------------------
+
+;; EMACS WRITES EVERY WEB VIEW EVENT INTO A BUFFER AND NEVER TAKES ONE OUT:
+;; `xwidget-log' prints the event whole, the page's message in it, into
+;; ` *xwidget-log*'.  With Zettel's pages that was 4 MB after six hours
+;; (2026-12-24), in an editor meant to run for weeks.  The newest are kept,
+;; since they are what a broken page is looked into with.
+
+(defconst zettel-workspace--frontend-event-log-bound 200000
+  "The characters Emacs's web view event log holds before older ones go.
+A newest event longer than half of this is kept whole, so the log can pass it
+by that event.")
+
+(defun zettel-workspace--frontend-bound-event-log (&rest _)
+  "Drop the older half of Emacs's web view event log once it is past its bound.
+Half, so the text is moved once in many events and not at every one.  The cut
+is at the start of a line, so the newest event keeps its beginning, which
+names its type and its web view.  Runs after `xwidget-log', which hands it
+what it wrote."
+  (when-let* ((log (get-buffer " *xwidget-log*")))
+    (with-current-buffer log
+      (when (> (buffer-size) zettel-workspace--frontend-event-log-bound)
+        (delete-region (point-min)
+                       (save-excursion
+                         (goto-char (- (point-max) (/ zettel-workspace--frontend-event-log-bound 2)))
+                         (line-beginning-position)))))))
+
+;; By its name, so a function defined only once a page is made is covered too.
+(advice-add 'xwidget-log :after #'zettel-workspace--frontend-bound-event-log)
+
 ;; THE STARTUP RECORDS WHAT THIS EMACS LACKS TO HOST THE GUI at once, loudly
 ;; (`zettel-workspace--frontend-check-editor'); a batch test run has no pages.
 (unless noninteractive

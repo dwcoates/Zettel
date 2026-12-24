@@ -3626,3 +3626,43 @@ The current window shows the buffer, which displays a live web view, and
       (let ((presence (zettel-workspace-frontend--view-presence "ws" buf)))
         ;; Assert
         (should (eq (plist-get presence :view) 'none))))))
+
+;;;; ---- Emacs's own log of web view events ----
+
+(defun zettel-workspace-test-frontend--log-events (events)
+  "Have Emacs log EVENTS, with a bound of 100 characters, and return the log."
+  (require 'xwidget)
+  (when-let* ((log (get-buffer " *xwidget-log*"))) (kill-buffer log))
+  (unwind-protect
+      (cl-letf (((symbol-value 'zettel-workspace--frontend-event-log-bound) 100))
+        (dolist (event events) (xwidget-log "%s" event))
+        (with-current-buffer " *xwidget-log*" (buffer-string)))
+    (when-let* ((log (get-buffer " *xwidget-log*"))) (kill-buffer log))))
+
+(ert-deftest zettel-workspace-test-frontend-event-log-is-whole-up-to-its-bound ()
+  "Nothing is dropped from a web view event log that is not past its bound."
+  (let ((a (make-string 59 ?a)) (b (make-string 39 ?b)))
+    (should (equal (zettel-workspace-test-frontend--log-events (list a b))
+                   (concat a "\n" b "\n")))))
+
+(ert-deftest zettel-workspace-test-frontend-event-log-past-its-bound-keeps-the-newest-events ()
+  "The older events go whole, and those logged after are added to the rest."
+  (let ((a (make-string 40 ?a)) (b (make-string 30 ?b)) (c (make-string 30 ?c)) (d "d"))
+    (should (equal (zettel-workspace-test-frontend--log-events (list a b c d))
+                   (concat b "\n" c "\n" d "\n")))))
+
+(ert-deftest zettel-workspace-test-frontend-event-log-keeps-a-newest-event-longer-than-its-bound ()
+  "An event longer than the bound keeps its beginning, and goes with later ones."
+  (let ((a "a") (long (make-string 150 ?l)) (b (make-string 60 ?b)))
+    (should (equal (zettel-workspace-test-frontend--log-events (list a long))
+                   (concat long "\n")))
+    (should (equal (zettel-workspace-test-frontend--log-events (list a long b))
+                   (concat b "\n")))))
+
+(ert-deftest zettel-workspace-test-frontend-event-log-that-does-not-exist-is-not-made ()
+  "Bounding a log Emacs has not written makes no buffer."
+  (when-let* ((log (get-buffer " *xwidget-log*"))) (kill-buffer log))
+  ;; Act
+  (zettel-workspace--frontend-bound-event-log)
+  ;; Assert
+  (should-not (get-buffer " *xwidget-log*")))
