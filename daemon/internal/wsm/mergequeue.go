@@ -102,7 +102,8 @@ func (s *store) requestMerge(ctx context.Context, op string, repo RepoKey, id Wo
 		s.log.Error(op, "refused a merge request whose source contradicts itself", withError(fields, err))
 		return fmt.Errorf("wsm: merge request for %s: %w", id, err)
 	}
-	return s.writeQueue(ctx, op, fields, key, func(ctx context.Context, tx *sql.Tx) error {
+	var resumed resumedWaits
+	err = s.writeQueue(ctx, op, fields, key, func(ctx context.Context, tx *sql.Tx) error {
 		if err := refuseQueued(ctx, tx, key, id); err != nil {
 			return err
 		}
@@ -132,7 +133,7 @@ func (s *store) requestMerge(ctx context.Context, op string, repo RepoKey, id Wo
 				return err
 			}
 		}
-		if err := insertRequest(ctx, tx, key, id, source, at); err != nil {
+		if resumed, err = insertRequest(ctx, tx, key, id, source, at); err != nil {
 			return err
 		}
 		if err := supersedeOffQueueOfBranch(ctx, tx, id, source.Branch); err != nil {
@@ -143,17 +144,26 @@ func (s *store) requestMerge(ctx context.Context, op string, repo RepoKey, id Wo
 		}
 		return mark(ctx, tx)
 	})
+	if err != nil {
+		return err
+	}
+	if resumed != (resumedWaits{}) {
+		s.log.Info(op, "a merge asked for again is back on its queue; the merges placed behind it no longer count it as gone", dlog.Merge(fields, resumed.fields()))
+	}
+	return nil
 }
 
 // insertRequest writes one REQUESTED merge row at the back of KEY's queue. A
 // request placed behind another records the wait (MergeQueueEntry.WaitsOn)
 // with the row, so the wait stands from the request on, before the merge is
 // even in line, and a restart reads it back. It
-// is the one shape a request row is written in.
-func insertRequest(ctx context.Context, tx *sql.Tx, key RepoKey, id WorkspaceID, source MergeSource, at time.Time) error {
+// is the one shape a request row is written in, and so the one place a merge
+// comes back to its queue: the waits on it resume with the row
+// (resumeWaitsOn), and it answers them.
+func insertRequest(ctx context.Context, tx *sql.Tx, key RepoKey, id WorkspaceID, source MergeSource, at time.Time) (resumedWaits, error) {
 	next, err := nextSeq(ctx, tx, key)
 	if err != nil {
-		return err
+		return resumedWaits{}, err
 	}
 	_, err = tx.ExecContext(ctx,
 		`INSERT INTO merge_queue (repo_key, workspace_id, seq, state, enqueued_at, source_kind, source_keep_open, source_workspace, source_branch, source_front, source_version_part, source_changelog_line, source_behind, waits_on, waits_on_name, source_profile_gate)
@@ -162,7 +172,10 @@ func insertRequest(ctx context.Context, tx *sql.Tx, key RepoKey, id WorkspaceID,
 		int(source.Kind), source.KeepOpen, nullableText(string(source.Workspace)), nullableText(source.Branch), source.Front,
 		versionPart(source.Version), versionLine(source.Version), nullableText(string(source.Behind)),
 		nullableText(string(source.Behind)), nullableText(source.BehindName), source.ProfileGate)
-	return err
+	if err != nil {
+		return resumedWaits{}, err
+	}
+	return resumeWaitsOn(ctx, tx, key, id)
 }
 
 // QueueMerge moves a REQUESTED merge into line, AT THE BACK: its place is
@@ -1220,15 +1233,33 @@ func refuseAheadReturned(ctx context.Context, tx *sql.Tx, key RepoKey, id Worksp
 	return nil
 }
 
-// resumeWaitsOn takes back, in the transaction that requeues ID's merge as
-// itself, the departure settleWaitsOn recorded on every entry of KEY's queue
-// placed behind it, and answers how many wait on it again: the merge ahead
-// stands in the queue, so they are held behind it, never failed for a
-// departure that is over.
+// resumedWaits is what a merge's return to its queue did to the merges placed
+// behind it that recorded it gone without landing (resumeWaitsOn).
+type resumedWaits struct {
+	// held is how many wait on it again.
+	held int64
+	// released is how many wait on nothing any more, because it came back
+	// placed behind them.
+	released int64
+}
+
+// fields are the log fields both returns to a queue record the waits under.
+func (r resumedWaits) fields() dlog.Context {
+	return dlog.Context{"waits_resumed": r.held, "waits_released": r.released}
+}
+
+// resumeWaitsOn takes back, in the transaction that writes ID's request
+// (insertRequest), the departure settleWaitsOn recorded on every entry of
+// KEY's queue placed behind it: the merge ahead stands in the queue, so they
+// are held behind it, never failed for a departure that is over. A wait its
+// landing released stays released.
 //
-// AN ENTRY THE REQUEUED MERGE ITSELF WAITS FOR stays failed, through any
-// number of standing waits: held behind each other, neither would ever run.
-func resumeWaitsOn(ctx context.Context, tx *sql.Tx, key RepoKey, id WorkspaceID) (int64, error) {
+// AN ENTRY THE RETURNING MERGE ITSELF WAITS FOR, through any number of
+// standing waits, is released instead: held behind each other, neither would
+// ever run, and failing that entry would fail the returning merge with it.
+// The newer placement is the order asked for, so the older wait ends.
+func resumeWaitsOn(ctx context.Context, tx *sql.Tx, key RepoKey, id WorkspaceID) (resumedWaits, error) {
+	var out resumedWaits
 	res, err := tx.ExecContext(ctx, `
 WITH RECURSIVE ahead(id) AS (
   SELECT waits_on FROM merge_queue WHERE repo_key = ?1 AND workspace_id = ?2 AND waits_on IS NOT NULL
@@ -1236,13 +1267,23 @@ WITH RECURSIVE ahead(id) AS (
   SELECT q.waits_on FROM merge_queue q JOIN ahead a ON q.workspace_id = a.id
    WHERE q.repo_key = ?1 AND q.waits_on IS NOT NULL AND q.waits_on_left IS NULL
 )
-UPDATE merge_queue SET waits_on_left = NULL
+UPDATE merge_queue SET waits_on = NULL, waits_on_name = NULL, waits_on_left = NULL
  WHERE repo_key = ?1 AND waits_on = ?2 AND waits_on_left IS NOT NULL AND waits_on_left <> ?3
-   AND workspace_id NOT IN (SELECT id FROM ahead)`, key, id, MergeLeftLanded)
+   AND workspace_id IN (SELECT id FROM ahead)`, key, id, MergeLeftLanded)
 	if err != nil {
-		return 0, err
+		return resumedWaits{}, err
 	}
-	return res.RowsAffected()
+	if out.released, err = res.RowsAffected(); err != nil {
+		return resumedWaits{}, err
+	}
+	res, err = tx.ExecContext(ctx, `
+UPDATE merge_queue SET waits_on_left = NULL
+ WHERE repo_key = ?1 AND waits_on = ?2 AND waits_on_left IS NOT NULL AND waits_on_left <> ?3`, key, id, MergeLeftLanded)
+	if err != nil {
+		return resumedWaits{}, err
+	}
+	out.held, err = res.RowsAffected()
+	return out, err
 }
 
 // logSettledWaits records the waits a committed removal settled, if any.

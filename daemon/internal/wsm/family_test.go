@@ -105,7 +105,8 @@ func legacyHide(t *testing.T, s *store, id WorkspaceID) {
 func legacyQueueClosingMergeOf(t *testing.T, s *store, id WorkspaceID) {
 	t.Helper()
 	err := s.write(context.Background(), "test.legacy_merge", nil, func(ctx context.Context, tx *sql.Tx) error {
-		return insertRequest(ctx, tx, RepoKey(t.TempDir()), id, MergeSource{Kind: MergeSourceOwnBranch}, time.Unix(10, 0))
+		_, err := insertRequest(ctx, tx, RepoKey(t.TempDir()), id, MergeSource{Kind: MergeSourceOwnBranch}, time.Unix(10, 0))
+		return err
 	})
 	if err != nil {
 		t.Fatalf("queue a merge of %s: %v", id, err)

@@ -77,8 +77,9 @@ Either kind (a landing child's placement and version go on its own
     MERGE has left the queue.
   - If MERGE leaves without landing, the merge behind it fails too, naming
     MERGE, and its requester is told.
-  - Once MERGE is requeued, a merge behind it that has not failed yet waits
-    on it again.
+  - Once MERGE is requeued, or discarded and asked for again, a merge behind
+    it that has not failed yet waits on it again. When MERGE comes back behind
+    that very merge, that merge waits on nothing.
 - `-compact-after`, and the hook flags `-pre-deploy-prompt`,
   `-pre-deploy-script`, `-post-deploy-prompt` and `-post-deploy-script` (which
   replace the repository's hooks of that stage), ONLY when the user asked for

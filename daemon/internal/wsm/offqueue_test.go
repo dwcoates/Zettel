@@ -648,15 +648,14 @@ func TestRequeueOffQueueMergeResumesTheWaitsOnIt(t *testing.T) {
 		// answering where AHEAD is requeued.
 		arrange  func(t *testing.T, s *store, repo RepoKey, behind WorkspaceID) RequeuePlacement
 		wantHeld bool
-		wantLeft string
 	}{
 		{name: "the merge ahead gave up", wantHeld: true,
 			arrange: func(*testing.T, *store, RepoKey, WorkspaceID) RequeuePlacement { return RequeuePlacement{} }},
-		{name: "the merge ahead is requeued behind the merge waiting on it", wantLeft: "gave_up",
+		{name: "the merge ahead is requeued behind the merge waiting on it",
 			arrange: func(_ *testing.T, _ *store, _ RepoKey, behind WorkspaceID) RequeuePlacement {
 				return RequeuePlacement{Behind: behind, BehindName: "behind"}
 			}},
-		{name: "the merge ahead is requeued behind a merge held behind the merge waiting on it", wantLeft: "gave_up",
+		{name: "the merge ahead is requeued behind a merge held behind the merge waiting on it",
 			arrange: func(t *testing.T, s *store, repo RepoKey, behind WorkspaceID) RequeuePlacement {
 				last := testWorkspace(t, s)
 				behindRequested(t, s, repo, last.ID, behind)
@@ -684,16 +683,76 @@ func TestRequeueOffQueueMergeResumesTheWaitsOnIt(t *testing.T) {
 				t.Fatalf("RequeueOffQueueMerge: %v", err)
 			}
 			entry := entryNamed(t, s, repo, behind.ID)
-			if entry.WaitsOn != ahead.ID || entry.HeldBehind() != tt.wantHeld || entry.WaitsOnLeft != tt.wantLeft {
-				t.Fatalf("entry = %+v; want held %v, left %q", entry, tt.wantHeld, tt.wantLeft)
-			}
-			want := int64(0)
+			wantOn, wantName, wantResumed, wantReleased := WorkspaceID(""), "", int64(0), int64(1)
 			if tt.wantHeld {
-				want = 1
+				wantOn, wantName, wantResumed, wantReleased = ahead.ID, "ahead", 1, 0
+			}
+			if entry.WaitsOn != wantOn || entry.WaitsOnName != wantName || entry.WaitsOnLeft != "" {
+				t.Fatalf("entry = %+v; want it waiting on %q (%q), with no departure recorded", entry, wantOn, wantName)
+			}
+			if returned := entryNamed(t, s, repo, ahead.ID); returned.WaitsOn != place.Behind || returned.AheadFailed() {
+				t.Fatalf("requeued merge = %+v; want it waiting on %q", returned, place.Behind)
 			}
 			record, ok := dlog.FindRecord(logs.Records(), dlog.RecordQuery{Level: dlog.LevelInfo, Operation: "daemon.wsm.requeue_off_queue_merge"})
-			if !ok || record.Context["waits_resumed"] != want {
-				t.Fatalf("requeue record = %+v, %v; want %d waits resumed", record, ok, want)
+			if !ok || record.Context["waits_resumed"] != wantResumed || record.Context["waits_released"] != wantReleased {
+				t.Fatalf("requeue record = %+v, %v; want %d waits resumed, %d released", record, ok, wantResumed, wantReleased)
+			}
+		})
+	}
+}
+
+func TestAMergeAskedForAgainIsWaitedOnAgain(t *testing.T) {
+	tests := []struct {
+		name  string
+		cause string
+		// behindWaiter asks for the merge again behind the merge waiting on it.
+		behindWaiter bool
+		wantOnAhead  bool
+		wantLeft     string
+		wantResumed  int64
+		wantReleased int64
+	}{
+		{name: "after its request was discarded", cause: "gave_up", wantOnAhead: true, wantResumed: 1},
+		{name: "behind the merge waiting on it", cause: "gave_up", behindWaiter: true, wantReleased: 1},
+		{name: "after it landed", cause: MergeLeftLanded, wantOnAhead: true, wantLeft: MergeLeftLanded},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange
+			s, logs := testStore(t)
+			repo := RepoKey(t.TempDir())
+			ahead, behind := testWorkspace(t, s), testWorkspace(t, s)
+			queued(t, s, repo, ahead.ID, instant)
+			behindRequested(t, s, repo, behind.ID, ahead.ID)
+			if err := s.RemoveMergeQueueEntry(context.Background(), repo, ahead.ID, tt.cause); err != nil {
+				t.Fatalf("RemoveMergeQueueEntry: %v", err)
+			}
+			if tt.cause != MergeLeftLanded {
+				if err := s.DiscardOffQueueMerge(context.Background(), ahead.ID); err != nil {
+					t.Fatalf("DiscardOffQueueMerge: %v", err)
+				}
+			}
+			source := MergeSource{Kind: MergeSourceOwnBranch}
+			if tt.behindWaiter {
+				source.Behind, source.BehindName = behind.ID, "behind"
+			}
+
+			// Act
+			err := s.RequestMerge(context.Background(), repo, ahead.ID, source, instant)
+
+			// Assert
+			if err != nil {
+				t.Fatalf("RequestMerge: %v", err)
+			}
+			entry := entryNamed(t, s, repo, behind.ID)
+			if (entry.WaitsOn == ahead.ID) != tt.wantOnAhead || entry.WaitsOnLeft != tt.wantLeft {
+				t.Fatalf("entry = %+v; want waiting on the merge ahead %v, left %q", entry, tt.wantOnAhead, tt.wantLeft)
+			}
+			record, logged := dlog.FindRecord(logs.Records(), dlog.RecordQuery{Level: dlog.LevelInfo, Operation: "daemon.wsm.request_merge",
+				Message: "a merge asked for again is back on its queue; the merges placed behind it no longer count it as gone"})
+			if wantLogged := tt.wantResumed+tt.wantReleased > 0; logged != wantLogged ||
+				(logged && (record.Context["waits_resumed"] != tt.wantResumed || record.Context["waits_released"] != tt.wantReleased)) {
+				t.Fatalf("record = %+v, %v; want %d waits resumed, %d released", record, logged, tt.wantResumed, tt.wantReleased)
 			}
 		})
 	}
