@@ -120,17 +120,26 @@ impossible: it is an invariant violation."
 
 ;;;; ---- What runs once Emacs is idle after the startup -----------------
 
+;; ONE FUNCTION A TURN.  The run used to call every function of the hook in one
+;; timer, and keys typed meanwhile waited for all of it: 0.6 to 1.8 s of a
+;; configuration's one-time setup at each of eight starts (2026-12-22 and
+;; 2026-12-23).  Keys, redisplay and the daemon's messages now come between two
+;; functions, and once a key has come the rest waits until Emacs has been idle
+;; again.  A function with several jobs of its
+;; own does one and hands the rest back (`zettel-workspace-startup-idle-next').
+
 (defvar zettel-startup-idle-hook nil
   "Functions run once, in order, when Emacs is first idle after the startup.
 The startup has ended by then: every workspace's tab is open.  This is the
 place for setup that would otherwise make the user's first tab switch or
-file visit wait.  Each is called with no argument.
+file visit wait.  Each is called with no argument, in a turn of its own, so
+the editor answers keys between two of them.
 
-The run is NOT interruptible by input: a setup cut off in the middle would
-leave a mode half enabled, with no point to resume from.  Keys typed
-meanwhile wait for it, once.  A function that signals does not stop those
-after it, and is never run again; its failure is recorded, and signalled
-once all have run.")
+One function is NOT interruptible by input: a setup cut off in the middle
+would leave a mode half enabled, with no point to resume from.  Keys typed
+meanwhile wait for that function, and the functions after it wait for Emacs to
+be idle again.  A function that signals does not stop those after it, and is
+never run again; its failure is recorded and signalled.")
 
 (defconst zettel-workspace-startup--idle-delay 0.5
   "Seconds Emacs must sit idle after the startup ends before the hook runs.
@@ -138,69 +147,110 @@ Long enough that the burst of roster pushes and redraws that follows the
 last tab's opening is over; shorter than a person takes to read \"all N
 workspaces ready.\" and reach for another tab.")
 
+(defconst zettel-workspace-startup--idle-between 0.01
+  "Seconds between two turns of the idle run while Emacs goes on sitting idle.
+Not zero: Emacs reads its processes' output only once no timer is due, so
+turns due at once would hold the daemon's messages until the last of them.")
+
 (defvar zettel-workspace-startup--idle-timer nil
-  "The timer that will run `zettel-startup-idle-hook', while one is armed.")
+  "The timer that will run the next function of the idle run, while one is armed.")
 
 (defvar zettel-workspace-startup--idle-ran nil
-  "Non-nil once this process has run `zettel-startup-idle-hook'.")
+  "Non-nil once this process has begun its run of `zettel-startup-idle-hook'.")
+
+(defvar zettel-workspace-startup--idle-owed nil
+  "The functions of the idle run that have not had their turn yet, in order.")
+
+(defvar zettel-workspace-startup--idle-running nil
+  "Non-nil while a function of the idle run is having its turn.")
 
 (defun zettel-workspace-startup-idle-arm ()
   "Arm the run of `zettel-startup-idle-hook' for the next idle stretch.
-Nothing is armed once it has run, or while it is empty.  The run comes once
-Emacs has sat idle `zettel-workspace-startup--idle-delay' seconds.  An idle
-timer counts from the start of the CURRENT idle stretch, and one armed for
-fewer seconds than Emacs has already sat idle waits for the NEXT stretch --
-after the user's next key, which may be the very switch this run exists to
-spare.  The startup ends from a stream event, often deep into an idle
-stretch, so that case waits the delay on the clock instead and then
-re-checks (`zettel-workspace-startup--idle-arm-or-run')."
+Nothing is armed once it has begun, or while it is empty.  The run comes once
+Emacs has sat idle `zettel-workspace-startup--idle-delay' seconds."
   (when (and zettel-startup-idle-hook
-             (null zettel-workspace-startup--idle-timer)
              (null zettel-workspace-startup--idle-ran))
-    (let ((idle (current-idle-time))
-          (delay zettel-workspace-startup--idle-delay))
-      (setq zettel-workspace-startup--idle-timer
-            (if (and idle (>= (float-time idle) delay))
-                (run-at-time delay nil #'zettel-workspace-startup--idle-arm-or-run)
-              (run-with-idle-timer delay nil #'zettel-workspace-startup--idle-run))))))
+    (zettel-workspace-startup--idle-arm-turn zettel-workspace-startup--idle-delay)))
+
+(defun zettel-workspace-startup--idle-arm-turn (wait)
+  "Arm the idle run's next turn, unless one is armed.
+An idle timer counts from the start of the CURRENT idle stretch, and one armed
+for fewer seconds than Emacs has already sat idle waits for the NEXT stretch --
+after the user's next key, which may be the very switch this run exists to
+spare.  The startup ends from a stream event, often deep into an idle stretch,
+and a turn always ends in one, so there the turn waits WAIT seconds on the
+clock instead and then re-checks (`zettel-workspace-startup--idle-arm-or-run')."
+  (unless zettel-workspace-startup--idle-timer
+    (setq zettel-workspace-startup--idle-timer
+          (if (zettel-workspace-startup--idle-long-enough-p)
+              (run-at-time wait nil #'zettel-workspace-startup--idle-arm-or-run)
+            (run-with-idle-timer zettel-workspace-startup--idle-delay nil
+                                 #'zettel-workspace-startup--idle-run)))))
+
+(defun zettel-workspace-startup--idle-long-enough-p ()
+  "Return non-nil when Emacs has sat idle long enough for a turn."
+  (let ((idle (current-idle-time)))
+    (and idle (>= (float-time idle) zettel-workspace-startup--idle-delay))))
 
 (defun zettel-workspace-startup--idle-arm-or-run ()
-  "Run the idle hook if Emacs has sat idle long enough, else arm it.
-Input since arming started a fresh idle stretch: the run waits for that
+  "Run the idle run's next turn if Emacs has sat idle long enough, else arm it.
+Input since arming started a fresh idle stretch: the turn waits for that
 stretch to reach the delay."
   (setq zettel-workspace-startup--idle-timer nil)
-  (let ((idle (current-idle-time)))
-    (if (and idle (>= (float-time idle) zettel-workspace-startup--idle-delay))
-        (zettel-workspace-startup--idle-run)
-      (zettel-workspace-startup-idle-arm))))
+  (if (zettel-workspace-startup--idle-long-enough-p)
+      (zettel-workspace-startup--idle-run)
+    (zettel-workspace-startup--idle-arm-turn zettel-workspace-startup--idle-delay)))
+
+(defun zettel-workspace-startup-idle-next (function)
+  "Give FUNCTION the idle run's next turn, ahead of the functions still owed.
+Called by a function of `zettel-startup-idle-hook' that has done one of its
+jobs and has more: FUNCTION, which may be itself, does the next one.  Called
+at any other time it is a broken invariant, recorded and signalled: no turn
+would follow."
+  (unless zettel-workspace-startup--idle-running
+    (zettel-workspace--error zettel-workspace-startup--central
+                       "elisp.startup.idle-next function={function} failed: no turn of the idle run is under way"
+                       :function (prin1-to-string function))
+    (error "zettel: %S asked for the idle run's next turn outside of one" function))
+  (push function zettel-workspace-startup--idle-owed))
+
+(defun zettel-workspace-startup--idle-functions ()
+  "Return the functions on `zettel-startup-idle-hook', in the order they run."
+  (let ((functions nil))
+    (run-hook-wrapped 'zettel-startup-idle-hook
+                      (lambda (function)
+                        (push function functions)
+                        ;; Nil, so the walk goes on to the next function.
+                        nil))
+    (nreverse functions)))
 
 (defun zettel-workspace-startup--idle-run ()
-  "Run every function of `zettel-startup-idle-hook', once per process.
-Each failure is recorded, and the first is signalled again after the last
-function has run."
+  "Give the next function of the idle run its turn, then arm the one after it.
+The first turn takes the functions from `zettel-startup-idle-hook', once per
+process.  A failure is recorded and signalled again, and the next turn is
+armed on every way out, so no failure strands the functions still owed."
   (setq zettel-workspace-startup--idle-timer nil)
   (unless zettel-workspace-startup--idle-ran
-    (setq zettel-workspace-startup--idle-ran t)
-    (let ((start (float-time))
-          (failure nil))
-      (run-hook-wrapped
-       'zettel-startup-idle-hook
-       (lambda (function)
-         (condition-case err
-             (funcall function)
-           (error
-            (zettel-workspace--error zettel-workspace-startup--central
-                               "elisp.startup.idle-hook function={function} failed: {failed}"
-                               :function (prin1-to-string function) :failed (prin1-to-string err))
-            (setq failure (or failure err))))
-         ;; Nil, so the run goes on to the next function.
-         nil))
-      (zettel-workspace--info zettel-workspace-startup--central
-                        "elisp.startup.idle-hook ran={ran} ms={ms}"
-                        :ran (prin1-to-string zettel-startup-idle-hook)
-                        :ms (round (* 1000 (- (float-time) start))))
-      (when failure
-        (signal (car failure) (cdr failure))))))
+    (setq zettel-workspace-startup--idle-ran t
+          zettel-workspace-startup--idle-owed (zettel-workspace-startup--idle-functions)))
+  (when-let ((function (pop zettel-workspace-startup--idle-owed)))
+    (let ((start (float-time)))
+      (unwind-protect
+          (condition-case err
+              (let ((zettel-workspace-startup--idle-running t))
+                (funcall function)
+                (zettel-workspace--info zettel-workspace-startup--central
+                                  "elisp.startup.idle-hook ran={ran} ms={ms} owed={owed}"
+                                  :ran (prin1-to-string function)
+                                  :ms (round (* 1000 (- (float-time) start)))
+                                  :owed (length zettel-workspace-startup--idle-owed)))
+            (error
+             (zettel-workspace--error zettel-workspace-startup--central
+                                "elisp.startup.idle-hook function={function} failed: {failed}"
+                                :function (prin1-to-string function) :failed (prin1-to-string err))
+             (signal (car err) (cdr err))))
+        (when zettel-workspace-startup--idle-owed
+          (zettel-workspace-startup--idle-arm-turn zettel-workspace-startup--idle-between))))))
 
 (provide 'zettel-workspace-startup)
 ;;; startup.el ends here
