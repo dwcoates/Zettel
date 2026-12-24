@@ -33,11 +33,10 @@ const (
 // the host's zone; holidays are not counted.
 const BuildCacheBusinessDays = 2
 
-// DefaultBuildCacheEvery is the cadence of the build cache's own trims,
-// between the daily sweeps that trim it too. It is what holds the cache near
-// its bound: between two trims the cache grows unchecked. Measured
-// 2026-12-23, with about 60 worktrees building: 41 GB in 75 minutes, so an
-// hour lets it pass its bound by about 33 GB at that rate.
+// DefaultBuildCacheEvery is the longest the build cache goes between two
+// trims. Its growth makes one due sooner (cacheGrowth). An hour alone did not
+// hold it: on 2026-12-23, with about 60 worktrees building, the cache reached
+// 152 GiB against its 64 GiB bound.
 const DefaultBuildCacheEvery = time.Hour
 
 // BuildCacheFS is the filesystem the build cache rule walks and deletes
@@ -224,13 +223,21 @@ func (s *Sweeper) trimBuildCacheSubdir(subdir string, cutoff time.Time, report *
 // 2026-12-23 that sweep cut the cache to its 64 GiB at 20:26, and by 21:36 it
 // held 110 GB, every trim in between having freed nothing because no entry was
 // old enough.
+//
+// A PASS THAT ENDED RECORDS WHAT IT LEFT (recordGrowth), whoever ran it, so the
+// next trim is due by the caches' growth since. A dry run left the caches as
+// they were, so it records nothing.
 func (s *Sweeper) trimCaches(ctx context.Context, now time.Time, report *Report) {
 	s.sweepBuildCache(ctx, now, report)
+	room := anyGrowth
 	for _, b := range s.deps.Bounded {
 		if ctx.Err() != nil {
 			return
 		}
-		s.sweepBounded(ctx, b, report)
+		room = min(room, s.sweepBounded(ctx, b, report))
+	}
+	if ctx.Err() == nil && !report.DryRun && s.deps.BuildCacheDir != "" {
+		s.recordGrowth(room)
 	}
 }
 
@@ -244,10 +251,10 @@ func (s *Sweeper) TrimBuildCache(ctx context.Context, dryRun bool) (Report, erro
 }
 
 // runBuildCacheTrims is the build cache's own schedule: one trim as the
-// daemon starts, then one every BuildCacheEvery. It runs beside the daily
-// sweep on its own goroutine, so the start's trim never holds the daemon's
-// start; a trim that finds a sweep running leaves the cache to that sweep,
-// which trims it too.
+// daemon starts, then a check every BuildCacheCheckEvery that trims when one is
+// due (buildCacheTrimDue). It runs beside the daily sweep on its own goroutine,
+// so the start's trim never holds the daemon's start; a trim that finds a sweep
+// running leaves the cache to that sweep, which trims it too.
 func (s *Sweeper) runBuildCacheTrims(ctx context.Context) {
 	if s.deps.BuildCacheDir == "" {
 		s.deps.Log.Debug(opRun, "this host has no Go build cache; its trims are not scheduled", nil)
@@ -262,5 +269,9 @@ func (s *Sweeper) runBuildCacheTrims(ctx context.Context) {
 		}
 	}
 	trim(ctx)
-	_ = clock.Repeat(ctx, s.deps.Clock, s.deps.BuildCacheEvery, s.deps.BuildCacheEvery, trim)
+	_ = clock.Repeat(ctx, s.deps.Clock, s.deps.BuildCacheCheckEvery, s.deps.BuildCacheCheckEvery, func(ctx context.Context) {
+		if s.buildCacheTrimDue(s.deps.Clock.Now()) {
+			trim(ctx)
+		}
+	})
 }

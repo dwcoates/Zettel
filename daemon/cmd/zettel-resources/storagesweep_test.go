@@ -233,9 +233,31 @@ func TestStorageBoundedDirsFindTheGoBuildCache(t *testing.T) {
 					t.Fatalf("storageBoundedDirs = (%+v, %v), want none", dirs, err)
 				}
 			default:
-				if err != nil || len(dirs) != 1 || dirs[0] != (storagesweep.BoundedDir{Name: "go-build", Dir: tt.wantDir, Bound: storagesweep.DefaultGoBuildCacheBound}) {
+				if err != nil || len(dirs) != 1 || dirs[0] != (storagesweep.BoundedDir{Name: "go-build", Dir: tt.wantDir, Bound: storagesweep.DefaultGoBuildCacheBound, Target: storagesweep.DefaultGoBuildCacheTarget}) {
 					t.Fatalf("storageBoundedDirs = (%+v, %v), want go-build at %s", dirs, err, tt.wantDir)
 				}
+			}
+		})
+	}
+}
+
+func TestVolumeFree(t *testing.T) {
+	tests := []struct {
+		name    string
+		dir     string
+		wantErr error
+	}{
+		{name: "a directory's volume has room", dir: t.TempDir()},
+		{name: "a missing directory has no volume", dir: filepath.Join(t.TempDir(), "absent"), wantErr: fs.ErrNotExist},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Act.
+			free, err := volumeFree(tt.dir)
+
+			// Assert.
+			if !errors.Is(err, tt.wantErr) || (free > 0) != (tt.wantErr == nil) {
+				t.Fatalf("volumeFree = (%d, %v), want room or %v", free, err, tt.wantErr)
 			}
 		})
 	}

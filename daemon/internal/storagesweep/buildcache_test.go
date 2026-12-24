@@ -515,14 +515,15 @@ func TestTheBuildCacheIsTrimmedAtTheStartAndThenOnItsCadence(t *testing.T) {
 	firstWait := <-w.clock.Asked
 	afterStart := slices.Clone(w.cache.removed)
 	w.cache.dirs[sub] = append(w.cache.dirs[sub], cacheFile{name: "h2-a", mod: now.Add(-30 * day)})
+	w.clock.Set(now.Add(DefaultBuildCacheEvery))
 	w.clock.Fire <- now
 	secondWait := <-w.clock.Asked
 	cancel()
 	<-done
 
 	// Assert.
-	if firstWait != DefaultBuildCacheEvery || secondWait != DefaultBuildCacheEvery {
-		t.Fatalf("waits %v then %v, want the build cache cadence %v each", firstWait, secondWait, DefaultBuildCacheEvery)
+	if firstWait != DefaultBuildCacheCheckEvery || secondWait != DefaultBuildCacheCheckEvery {
+		t.Fatalf("waits %v then %v, want a check every %v", firstWait, secondWait, DefaultBuildCacheCheckEvery)
 	}
 	if want := []string{filepath.Join(sub, "h1-a")}; !slices.Equal(afterStart, want) {
 		t.Fatalf("removed before the first wait %v, want %v", afterStart, want)
@@ -562,8 +563,8 @@ func TestRunStartsBothSchedulesAndReturnsWhenTheyStop(t *testing.T) {
 
 	// Assert.
 	slices.Sort(waits)
-	if want := []time.Duration{DefaultStartDelay, DefaultBuildCacheEvery}; !slices.Equal(waits, want) {
-		t.Fatalf("waits %v, want the sweep's start delay and the build cache cadence %v", waits, want)
+	if want := []time.Duration{DefaultBuildCacheCheckEvery, DefaultStartDelay}; !slices.Equal(waits, want) {
+		t.Fatalf("waits %v, want the sweep's start delay and the build cache's check %v", waits, want)
 	}
 	if want := []string{filepath.Join(sub, "h1-a")}; !slices.Equal(removed, want) {
 		t.Fatalf("removed by the start's trim %v, want %v", removed, want)

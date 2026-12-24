@@ -30,13 +30,15 @@ func TestTheBoundedRule(t *testing.T) {
 	tests := []struct {
 		name      string
 		bound     int64
+		target    int64
 		dryRun    bool
 		wantGone  []int
 		wantFreed int64
 	}{
-		{name: "a cache within its bound is only measured", bound: 30},
-		{name: "a cache past its bound loses its least recently used entries until it is back under", bound: 15, wantGone: []int{0, 1}, wantFreed: 20},
-		{name: "a dry run deletes nothing and reports what would go", bound: 15, dryRun: true, wantFreed: 20},
+		{name: "a cache within its bound is only measured, though past its target", bound: 30, target: 10},
+		{name: "a cache past its bound loses its least recently used entries until it is down to its target", bound: 29, target: 15, wantGone: []int{0, 1}, wantFreed: 20},
+		{name: "a cache whose target is its bound loses only what is past it", bound: 20, target: 20, wantGone: []int{0}, wantFreed: 10},
+		{name: "a dry run deletes nothing and reports what would go", bound: 29, target: 15, dryRun: true, wantFreed: 20},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -44,7 +46,7 @@ func TestTheBoundedRule(t *testing.T) {
 			w := newWorld(t)
 			dir, oldest, middle, newest := w.goCache()
 			entries := []string{oldest, middle, newest}
-			w.bounded = []BoundedDir{{Name: "go-build", Dir: dir, Bound: tt.bound}}
+			w.bounded = []BoundedDir{{Name: "go-build", Dir: dir, Bound: tt.bound, Target: tt.target}}
 
 			// Act
 			report := w.sweep(tt.dryRun)
@@ -85,7 +87,7 @@ func TestTheBuildCachesOwnTrimsKeepItUnderItsBound(t *testing.T) {
 	// Arrange
 	w := newWorld(t)
 	dir, oldest, middle, newest := w.goCache()
-	w.bounded = []BoundedDir{{Name: "go-build", Dir: dir, Bound: 15}}
+	w.bounded = []BoundedDir{{Name: "go-build", Dir: dir, Bound: 15, Target: 15}}
 
 	// Act
 	report := w.trim(false)
@@ -179,7 +181,7 @@ func TestABoundedTrimStopsWithItsContext(t *testing.T) {
 			report := Report{Kept: map[KeepReason]int{}}
 
 			// Act
-			tt.act(w.sweeper(), BoundedDir{Name: "go-build", Dir: dir, Bound: 1}, entries, &report)
+			tt.act(w.sweeper(), BoundedDir{Name: "go-build", Dir: dir, Bound: 1, Target: 1}, entries, &report)
 
 			// Assert
 			if !exists(oldest) || !exists(middle) || report.Failures != 0 || len(report.Removed) != 0 || len(w.errors()) != 0 {
@@ -204,7 +206,7 @@ func TestAnEntryUsedSinceItWasMeasuredIsKept(t *testing.T) {
 	report := Report{Kept: map[KeepReason]int{}}
 
 	// Act
-	w.sweeper().trimOldest(context.Background(), BoundedDir{Name: "go-build", Dir: dir, Bound: 20}, entries, 30, &report)
+	w.sweeper().trimOldest(context.Background(), BoundedDir{Name: "go-build", Dir: dir, Bound: 20, Target: 20}, entries, 30, &report)
 
 	// Assert
 	if !exists(oldest) || exists(middle) || !exists(newest) {
@@ -215,7 +217,7 @@ func TestAnEntryUsedSinceItWasMeasuredIsKept(t *testing.T) {
 func TestAMissingBoundedCacheIsNothingToMeasure(t *testing.T) {
 	// Arrange
 	w := newWorld(t)
-	w.bounded = []BoundedDir{{Name: "go-build", Dir: filepath.Join(w.root, "absent"), Bound: 1}}
+	w.bounded = []BoundedDir{{Name: "go-build", Dir: filepath.Join(w.root, "absent"), Bound: 1, Target: 1}}
 
 	// Act
 	report := w.sweep(false)
@@ -235,7 +237,7 @@ func TestAnUnreadableBoundedCacheIsAnErrorAndIsNotTrimmed(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = os.Chmod(locked, 0o755) })
-	w.bounded = []BoundedDir{{Name: "go-build", Dir: dir, Bound: 1}}
+	w.bounded = []BoundedDir{{Name: "go-build", Dir: dir, Bound: 1, Target: 1}}
 
 	// Act
 	report := w.sweep(false)
@@ -262,7 +264,7 @@ func TestAnEntryThatCannotBeDeletedIsAnErrorAndTheTrimGoesOn(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = os.Chmod(stuck, 0o755) })
-	w.bounded = []BoundedDir{{Name: "go-build", Dir: dir, Bound: 25}}
+	w.bounded = []BoundedDir{{Name: "go-build", Dir: dir, Bound: 25, Target: 25}}
 
 	// Act
 	report := w.sweep(false)
