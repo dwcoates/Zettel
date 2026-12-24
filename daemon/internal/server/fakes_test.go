@@ -2980,6 +2980,8 @@ type harness struct {
 	// one's private address (Deps.InstanceAddress). An instance not here does
 	// not run.
 	Instances map[ids.InstanceID]string
+	// Peers are the other live daemons an Emacs is stood on (Deps.Peers).
+	Peers *fakePeers
 	// Turns is what Deps.AwaitTurnEnd awaits turns on.
 	Turns *fakeTurns
 	// ColdGates are the standing cold gates ColdGateOf answers, by workspace.
@@ -3250,6 +3252,7 @@ func newHarness(t *testing.T, opts ...option) *harness {
 		Selections:           &fakeSelections{},
 		StallBeat:            &fakeStallBeat{},
 		Pages:                &fakeSupersededPages{},
+		Peers:                &fakePeers{},
 	}
 	h.HeldPages = pageheld.New(h.PageCounts, dlog.NewTestLogger())
 	h.PopupRelay = popuprelay.New(dlog.NewTestLogger())
@@ -3305,6 +3308,7 @@ func newHarness(t *testing.T, opts ...option) *harness {
 			address, alive := h.Instances[instance]
 			return address, alive, nil
 		},
+		Peers:        h.Peers,
 		AwaitTurnEnd: h.Turns.await,
 		ColdGateOf: func(ws ids.WorkspaceID) (*conversationv1.SessionCold, bool) {
 			cold, ok := h.ColdGates[ws]
@@ -3831,6 +3835,33 @@ func (h *harness) withoutDep(strip func(*Deps)) Deps {
 	deps := h.Deps
 	strip(&deps)
 	return deps
+}
+
+// fakePeers is DaemonPeers answering what a test sets, which a successor
+// joining mid-test changes.
+type fakePeers struct {
+	mu        sync.Mutex
+	elders    []string
+	addresses []string
+}
+
+func (p *fakePeers) Elders() []string {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	return slices.Clone(p.elders)
+}
+
+func (p *fakePeers) Addresses() []string {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	return slices.Clone(p.addresses)
+}
+
+// set makes the live daemons at ADDRESSES this one's peers.
+func (p *fakePeers) set(addresses ...string) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	p.addresses = addresses
 }
 
 // fakeStallBeat records every stall the server observes.
