@@ -6,7 +6,6 @@ import (
 	"sync"
 	"testing"
 
-	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/sessionlock"
 	"zettel/daemon/internal/wsm"
@@ -15,13 +14,12 @@ import (
 // anotherElder is the older daemon that outlives elderInstance.
 const anotherElder = ids.InstanceID("another")
 
-// leftDB is a state database whose foreign leases are arranged and whose reads
-// and writes of what an ended daemon left can fail.
+// leftDB is a state database whose reads and writes of what an ended daemon
+// left can fail.
 type leftDB struct {
 	wsm.DB
-	foreign                                         []wsm.Lease
 	releaseErr, othersErr, foreignErr, servingOfErr error
-	workspaceErr                                    error
+	workspaceErr, leaseErr, strandedErr             error
 }
 
 func (d *leftDB) ReleaseEndedServing(ctx context.Context, ended ids.InstanceID) ([]wsm.ServingRelease, error) {
@@ -38,8 +36,25 @@ func (d *leftDB) ServedByOthers(ctx context.Context, self ids.InstanceID) ([]wsm
 	return d.DB.ServedByOthers(ctx, self)
 }
 
-func (d *leftDB) ForeignLeases(context.Context) ([]wsm.Lease, error) {
-	return d.foreign, d.foreignErr
+func (d *leftDB) ForeignLeases(ctx context.Context) ([]wsm.Lease, error) {
+	if d.foreignErr != nil {
+		return nil, d.foreignErr
+	}
+	return d.DB.ForeignLeases(ctx)
+}
+
+func (d *leftDB) Lease(ctx context.Context, ws ids.WorkspaceID) (wsm.Lease, bool, error) {
+	if d.leaseErr != nil {
+		return wsm.Lease{}, false, d.leaseErr
+	}
+	return d.DB.Lease(ctx, ws)
+}
+
+func (d *leftDB) ReleaseStrandedHold(ctx context.Context, hold ids.LeaseID, daemon ids.InstanceID, unserved bool) (bool, error) {
+	if d.strandedErr != nil {
+		return false, d.strandedErr
+	}
+	return d.DB.ReleaseStrandedHold(ctx, hold, daemon, unserved)
 }
 
 func (d *leftDB) ServingOf(ctx context.Context, all []ids.WorkspaceID) (map[ids.WorkspaceID]*ids.InstanceID, error) {
@@ -62,7 +77,7 @@ func besideAnother(t *testing.T, db *leftDB) (h *harness, end func()) {
 	t.Helper()
 	another, ended := make(chan struct{}), make(chan struct{})
 	end = sync.OnceFunc(func() { close(ended) })
-	h = newHarness(t, func(d *Deps) {
+	h = newFileHarness(t, func(d *Deps) {
 		db.DB = d.DB
 		d.DB = db
 		d.LiveElders = func() ([]string, error) { return []string{string(elderInstance), string(anotherElder)}, nil }
@@ -112,37 +127,20 @@ func wantServing(t *testing.T, h *harness, ws ids.WorkspaceID, want ids.Instance
 	}
 }
 
-// drainedHoldsOf answers each hold drained, by its workspace.
-func drainedHoldsOf(h *harness) map[ids.WorkspaceID]ids.LeaseID {
-	h.mu.Lock()
-	defer h.mu.Unlock()
-	out := map[ids.WorkspaceID]ids.LeaseID{}
-	for i, ws := range h.drained {
-		if hold := h.drainedHolds[i]; hold != nil {
-			out[ws] = *hold
-		}
-	}
-	return out
-}
-
-func strandedHold(ws ids.WorkspaceID) wsm.Lease {
-	return wsm.Lease{ID: "stranded", Workspace: ws, Holder: wsm.HolderRestart, Policy: wsm.PolicyHold}
-}
-
 // 2026-12-23: an older daemon ended still serving workspaces while a third one
 // ran, and their rows named it, their shims unserved and their prompts held.
 func TestWhatAnElderStillServedIsTakenOverAtItsEndWhileAnotherRuns(t *testing.T) {
 	// Arrange
-	db := &leftDB{}
-	h, end := besideAnother(t, db)
+	h, end := besideAnother(t, &leftDB{})
 	left, others := servedBy(t, h, elderInstance), servedBy(t, h, anotherElder)
-	db.foreign = []wsm.Lease{strandedHold(left)}
+	leaveHold(t, h, left, wsm.HolderRestart)
+	kept := leaveHold(t, h, others, wsm.HolderRestart)
 	takeOver(h)
 	wantServing(t, h, left, elderInstance)
 
 	// Act
 	end()
-	awaitRecord(t, h, opReleaseGone, "released a handover's hold that no running daemon would have released")
+	awaitRecord(t, h, opReleaseGone, releasedHold)
 
 	// Assert
 	wantServing(t, h, left, selfInstance)
@@ -150,9 +148,8 @@ func TestWhatAnElderStillServedIsTakenOverAtItsEndWhileAnotherRuns(t *testing.T)
 	if got := h.fleet.Adoptions(); !slices.Equal(got, []ids.WorkspaceID{left}) {
 		t.Fatalf("adoptions = %v, want only the shim the ended daemon left", got)
 	}
-	if got := drainedHoldsOf(h); len(got) != 1 || got[left] != "stranded" {
-		t.Fatalf("drained = %v, want the stranded hold", got)
-	}
+	wantHold(t, h, left, "")
+	wantHold(t, h, others, kept)
 	awaitStanding(t, h, left, StandingOwned)
 	if !h.c.adoptionHandsMerges(others) || h.c.adoptionHandsMerges(left) {
 		t.Fatal("want the ended daemon's merges taken up here and the running one's left to it")
@@ -308,126 +305,6 @@ func TestWhatAnEndedDaemonLeftThatCannotBeTakenOverIsRecorded(t *testing.T) {
 			wantServing(t, h, ws, tt.wantServingBy)
 			if got := h.fleet.Adoptions(); len(got) != 0 {
 				t.Fatalf("adoptions = %v, want none", got)
-			}
-		})
-	}
-}
-
-func TestOnlyAHoldNoRunningDaemonWillReleaseIsReleased(t *testing.T) {
-	tests := []struct {
-		name     string
-		holder   wsm.LeaseHolder
-		servedBy ids.InstanceID
-		entry    *entry
-		only     []ids.WorkspaceID
-		want     bool
-	}{
-		{name: "one on a workspace served here", holder: wsm.HolderRestart, servedBy: selfInstance, want: true},
-		{name: "one on a workspace nobody serves", holder: wsm.HolderRestart, want: true},
-		{name: "one on a workspace adopted here", holder: wsm.HolderRestart, servedBy: selfInstance, entry: &entry{adopted: true}, want: true},
-		{name: "one another daemon's workspace is under", holder: wsm.HolderRestart, servedBy: "the-newest"},
-		{name: "one an unfinished adoption drains", holder: wsm.HolderRestart, entry: &entry{}},
-		{name: "a merge's lease", holder: wsm.HolderMerge, servedBy: selfInstance},
-		{name: "one on a workspace not asked about", holder: wsm.HolderRestart, servedBy: selfInstance, only: []ids.WorkspaceID{"another"}},
-	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			// Arrange
-			db := &leftDB{}
-			h := newHarness(t, func(d *Deps) { db.DB = d.DB; d.DB = db })
-			ws, _ := h.workspace(t)
-			if tt.servedBy != "" {
-				if err := h.db.ClaimServing(context.Background(), ws, tt.servedBy); err != nil {
-					t.Fatalf("ClaimServing: %v", err)
-				}
-			}
-			if tt.entry != nil {
-				tt.entry.run = newAdoptionRun()
-				h.c.rendezvous[ws] = tt.entry
-			}
-			lease := strandedHold(ws)
-			lease.Holder = tt.holder
-			db.foreign = []wsm.Lease{lease}
-
-			// Act
-			h.c.releaseStrandedHolds(context.Background(), tt.only, nil)
-
-			// Assert
-			if _, got := drainedHoldsOf(h)[ws]; got != tt.want {
-				t.Fatalf("released = %v, want %v", got, tt.want)
-			}
-		})
-	}
-}
-
-func TestAStrandedHoldThatCannotBeReleasedIsRecorded(t *testing.T) {
-	tests := []struct {
-		name     string
-		db       leftDB
-		drainErr error
-		message  string
-	}{
-		{name: "the holds cannot be read", db: leftDB{foreignErr: errFake}, message: "could not read the holds an ended daemon may have left; a workspace under one takes no prompt until the next boot"},
-		{name: "who serves cannot be read", db: leftDB{servingOfErr: errFake}, message: "could not read who serves the workspaces under a hold an ended daemon may have left; the holds stand"},
-		{name: "the release fails", drainErr: errFake, message: "could not release a hold no running daemon will release; the workspace takes no prompt until the next boot"},
-	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			// Arrange
-			db := tt.db
-			h := newHarness(t, func(d *Deps) {
-				db.DB = d.DB
-				d.DB = &db
-				if tt.drainErr != nil {
-					d.DrainIntake = func(context.Context, ids.WorkspaceID, *ids.LeaseID) error { return tt.drainErr }
-				}
-			})
-			ws, _ := h.workspace(t)
-			db.foreign = []wsm.Lease{strandedHold(ws)}
-
-			// Act
-			h.c.releaseStrandedHolds(context.Background(), nil, nil)
-
-			// Assert
-			rec, found := dlog.FindRecord(records(h.log, opReleaseGone), dlog.RecordQuery{Message: tt.message})
-			if !found || rec.Level != dlog.LevelError || rec.Context["cause"] != errFake.Error() {
-				t.Fatalf("record = %+v (%v), want the failure at ERROR with its cause", rec, found)
-			}
-			if got := drainedHoldsOf(h); len(got) != 0 {
-				t.Fatalf("released = %v, want none", got)
-			}
-		})
-	}
-}
-
-func TestTheLastDaemonReleasesTheHoldsOthersLeft(t *testing.T) {
-	tests := []struct {
-		name  string
-		elder bool
-	}{
-		{name: "at a takeover beside no elder"},
-		{name: "once the last elder has ended", elder: true},
-	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			// Arrange
-			db, ended := &leftDB{}, make(chan struct{})
-			opts := []func(*Deps){func(d *Deps) { db.DB = d.DB; d.DB = db }}
-			if tt.elder {
-				opts = append(opts, withElder(ended))
-			}
-			h := newHarness(t, opts...)
-			ws, _ := h.workspace(t)
-			db.foreign = []wsm.Lease{strandedHold(ws)}
-
-			// Act
-			takeOver(h)
-			close(ended)
-			awaitRecord(t, h, opReleaseGone, "released a handover's hold that no running daemon would have released")
-
-			// Assert
-			if got := drainedHoldsOf(h)[ws]; got != "stranded" {
-				t.Fatalf("released = %q, want the stranded hold", got)
 			}
 		})
 	}

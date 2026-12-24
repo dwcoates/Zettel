@@ -266,7 +266,7 @@ func (c *controller) relaunchOnce(ctx context.Context, ws ids.WorkspaceID, reaso
 	}
 
 	if *lease == nil && !*mergeHeld {
-		taken, err := c.deps.DB.AcquireLease(ctx, ws, wsm.HolderRestart, wsm.PolicyHold)
+		taken, err := c.takeRestartHold(ctx, ws, fields)
 		if mergeHoldsTheWorkspace(reason, err) {
 			// A RESTART OVER A MERGE'S LEASE (owner ruling, 2026-10-08). The
 			// restart verb suspended the merge before asking for this bounce
@@ -918,6 +918,11 @@ func (c *controller) judgeStaleAsync(ws ids.WorkspaceID, why staleTrigger) {
 	inflight.Go(func() {
 		defer c.staleChecks.Done()
 		ctx := c.lifetime(context.Background())
+		// A SHIM NEWLY ATTACHED HERE MAY HAVE BROUGHT THE ROW WITHOUT ITS HOLD:
+		// a bring-up claims the workspace from whichever daemon its row named.
+		if why == judgedForShimReport && c.Standing(ws) == StandingOwned {
+			c.releaseStrandedHolds(ctx, holdsOf{only: []ids.WorkspaceID{ws}}, dlog.Context{"found_at": "shim_report"})
+		}
 		if _, err := c.checkStale(ctx, ws, c.takeoverForce(ws), why); err != nil {
 			c.log.Error(opStaleness, "the reported shim build could not be judged", dlog.WithCause(dlog.Context{"workspace": string(ws), "judged_for": string(why)}, err))
 		}

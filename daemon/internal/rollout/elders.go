@@ -279,7 +279,7 @@ func (c *controller) takeOverEnded(ended ids.InstanceID, fields dlog.Context) {
 		})
 	}
 	recovering.Wait()
-	c.releaseStrandedHolds(lifetime, left, fields)
+	c.releaseStrandedHolds(lifetime, holdsOf{only: left, unserved: true}, fields)
 }
 
 // recoverLeft adopts the shim an ended daemon left running for WS. A workspace
@@ -324,59 +324,6 @@ func (c *controller) takeOverEarlierEnded(elders []string, fields dlog.Context) 
 			defer c.elderEnds.Done()
 			c.takeOverEnded(row.Instance, fields)
 		})
-	}
-}
-
-// releaseStrandedHolds releases the handover holds left on WORKSPACES, all of
-// them when nil, that no running daemon will release.
-//
-// A TRANSFER HANDS ITS HOLD TO THE DAEMON THAT READS ITS CARRY. When another
-// daemon claimed the workspace first and retired that carry as stale, nobody
-// was left to release the hold, and every prompt was held as waiting for a
-// restart (2026-12-23, perf-switching). A restart hold this daemon did not
-// take, on a workspace it or nobody serves, is such a hold; one an unfinished
-// adoption here may still drain by its carry is left to that adoption.
-//
-// THE LEASES ARE READ BEFORE THE ROWS: a newer daemon takes a hold only on a
-// workspace it has claimed, so a hold of its own reads beside its row.
-func (c *controller) releaseStrandedHolds(ctx context.Context, workspaces []ids.WorkspaceID, fields dlog.Context) {
-	leases, err := c.deps.DB.ForeignLeases(ctx)
-	if err != nil {
-		c.log.Error(opReleaseGone, "could not read the holds an ended daemon may have left; a workspace under one takes no prompt until the next boot", dlog.WithCause(fields, err))
-		return
-	}
-	holds := map[ids.WorkspaceID]ids.LeaseID{}
-	var held []ids.WorkspaceID
-	c.mu.Lock()
-	for _, lease := range leases {
-		e, armed := c.rendezvous[lease.Workspace]
-		if lease.Holder != wsm.HolderRestart || (armed && !e.adopted) ||
-			(workspaces != nil && !slices.Contains(workspaces, lease.Workspace)) {
-			continue
-		}
-		holds[lease.Workspace] = lease.ID
-		held = append(held, lease.Workspace)
-	}
-	c.unlock()
-	if len(held) == 0 {
-		return
-	}
-	owners, err := c.deps.DB.ServingOf(ctx, held)
-	if err != nil {
-		c.log.Error(opReleaseGone, "could not read who serves the workspaces under a hold an ended daemon may have left; the holds stand", dlog.WithCause(fields, err))
-		return
-	}
-	for _, ws := range held {
-		if owner := owners[ws]; owner != nil && *owner != c.deps.Instance {
-			continue
-		}
-		hold := holds[ws]
-		holdFields := dlog.Merge(fields, dlog.Context{"workspace": string(ws), "lease": string(hold)})
-		if err := c.deps.DrainIntake(ctx, ws, &hold); err != nil {
-			c.log.Error(opReleaseGone, "could not release a hold no running daemon will release; the workspace takes no prompt until the next boot", dlog.WithCause(holdFields, err))
-			continue
-		}
-		c.log.Info(opReleaseGone, "released a handover's hold that no running daemon would have released", holdFields)
 	}
 }
 
@@ -427,6 +374,7 @@ func (c *controller) awaitElderRelease(ws ids.WorkspaceID, elder ids.InstanceID,
 		// the takeover's review left them to the older daemon.
 		c.reviewQueues(logsite.Msg("the merge queues could not be read again once an older daemon let a workspace go; its merges wait for the next boot or handover"), fields)
 		c.deps.Merges.ServingWidened(lifetime)
+		c.releaseStrandedHolds(lifetime, holdsOf{only: []ids.WorkspaceID{ws}}, fields)
 	}
 }
 

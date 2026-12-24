@@ -68,7 +68,7 @@ func TestRegisterClaimsNoServingOfAWorkspaceAnOlderDaemonStillServes(t *testing.
 				t.Fatalf("Register: %v", err)
 			}
 			f.fleet.elders = map[ids.WorkspaceID]ids.InstanceID{record.ID: tc.elder}
-			claimed := len(f.db.claims)
+			claimed, told := len(f.db.claims), len(f.owner.servingClaimed)
 
 			// Act.
 			again, err := f.verbs.Register(context.Background(), dir, wsm.RegisterFacts{})
@@ -79,6 +79,9 @@ func TestRegisterClaimsNoServingOfAWorkspaceAnOlderDaemonStillServes(t *testing.
 			}
 			if made := len(f.db.claims) - claimed; made != tc.claims {
 				t.Fatalf("claims made = %d, want %d", made, tc.claims)
+			}
+			if made := len(f.owner.servingClaimed) - told; made != tc.claims {
+				t.Fatalf("claims told to the rollout = %d, want %d", made, tc.claims)
 			}
 		})
 	}

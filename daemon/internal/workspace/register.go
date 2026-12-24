@@ -380,6 +380,10 @@ func (v *verbs) admit(ctx context.Context, log dlog.Logger, record wsm.Workspace
 			})
 			return fmt.Errorf("claim serving: %w", err)
 		}
+		// THE HOLD FOLLOWS THE ROW: one left by the daemon that served it before
+		// would hold every prompt, and a registration starts no session that
+		// would find it.
+		v.deps.Ownership.ServingClaimed(ctx, record.ID)
 	}
 
 	return nil

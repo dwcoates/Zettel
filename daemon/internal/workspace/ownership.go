@@ -61,3 +61,8 @@ func translateStanding(ws ids.WorkspaceID, standing rollout.Standing) (Standing,
 
 // Created hands the creation to the rollout, which owns the standing.
 func (o *ownership) Created(ws ids.WorkspaceID) { o.rollout.Created(ws) }
+
+// ServingClaimed hands a registration's claim to the rollout.
+func (o *ownership) ServingClaimed(ctx context.Context, ws ids.WorkspaceID) {
+	o.rollout.ServingClaimed(ctx, ws)
+}

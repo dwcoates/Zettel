@@ -1340,6 +1340,10 @@ type Ownership interface {
 	// Created records that this daemon minted the workspace, which makes it
 	// owned here from its creation, whatever rollout is in flight.
 	Created(ws ids.WorkspaceID)
+	// ServingClaimed tells the rollout that a registration claimed the
+	// workspace's serving row for this daemon, so a restart hold left on it by
+	// a daemon that served it before is released.
+	ServingClaimed(ctx context.Context, ws ids.WorkspaceID)
 }
 
 // Cards is what the daemon SERVED for the asks the answer verbs echo against.
