@@ -1226,3 +1226,182 @@ func TestAPendingAnswerLeavesTheOtherResponsesUnmarked(t *testing.T) {
 		}
 	}
 }
+
+// ---- AN ANSWER WRITTEN BEFORE THIS VIEW ATTACHED ----
+
+// attachMidTurn is a handover's successor taking a session up: its opening
+// names TURN in flight, and nothing of the turn was heard.
+func (h *harness) attachMidTurn(turn string) {
+	h.t.Helper()
+	h.resolver.OnSessionStarted(testWorkspace, &conversationv1.SessionStarted{TurnInFlight: &conversationv1.TurnId{Value: turn}})
+}
+
+// concludeNaming delivers TURN's live terminal naming UNIT as its answer.
+func (h *harness) concludeNaming(turn, unit string) {
+	h.t.Helper()
+	id := ids.TurnID(turn)
+	h.resolver.OnAgentTerminal(testWorkspace, mainAgent(), &id, completedWith(unit), nil, nil)
+}
+
+// concludedBook is turn-1 answered by UNITS and concluded naming ANSWER.
+func concludedBook(answer string, units ...string) []bookEntry {
+	book := []bookEntry{{entry: promptEntry("turn-1", "long")}}
+	for _, unit := range units {
+		book = append(book, answerEntry("turn-1", unit))
+	}
+	return append(book, bookEntry{turn: "turn-1", entry: frameEntry(mainAgent(), completedWith(answer))})
+}
+
+// TestALiveTerminalNamingAnUnheardAnswerIsJudgedByWhetherTheViewCouldHaveHeardIt
+// pins the 2026-12-23 handover: an answer written before the attach is held,
+// and one of a turn this view heard whole is still a fault.
+func TestALiveTerminalNamingAnUnheardAnswerIsJudgedByWhetherTheViewCouldHaveHeardIt(t *testing.T) {
+	tests := []struct {
+		name      string
+		arrange   func(h *harness)
+		wantFault bool
+	}{
+		{
+			name:    "the view attached in the turn's middle",
+			arrange: func(h *harness) { h.attachMidTurn("turn-1") },
+		},
+		{
+			name: "a load cut the turn and the rest of it arrived live",
+			arrange: func(h *harness) {
+				book := concludedBook("ans-1", "ans-1", "ans-2", "ans-3")
+				h.mainBook(1, book[:len(book)-1]).heads = true
+				h.openPage(rootFeed(), "reader-1")
+			},
+		},
+		{
+			name: "the view saw the turn open before an opening named it",
+			arrange: func(h *harness) {
+				h.deliverPrompt("turn-1", "do the thing")
+				h.attachMidTurn("turn-1")
+			},
+			wantFault: true,
+		},
+		{
+			name:      "the view attached in another turn's middle",
+			arrange:   func(h *harness) { h.attachMidTurn("turn-0") },
+			wantFault: true,
+		},
+		{
+			name: "a load drew the whole turn without the answer",
+			arrange: func(h *harness) {
+				h.attachMidTurn("turn-1")
+				book := concludedBook("ans-1", "ans-2")
+				h.mainBook(10, book[:len(book)-1])
+				h.openPage(rootFeed(), "reader-1")
+			},
+			wantFault: true,
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange.
+			h := newHarness(t)
+			tt.arrange(h)
+
+			// Act.
+			h.concludeNaming("turn-1", "ans-1")
+
+			// Assert.
+			if got := h.standingAnswerFault() != nil; got != tt.wantFault {
+				t.Fatalf("a fault stands = %v, want %v; records = %+v", got, tt.wantFault, h.records())
+			}
+			if got := len(h.errorRecords("daemon.feed.final_answer_unresolved")) > 0; got != tt.wantFault {
+				t.Fatalf("an unresolved ERROR was recorded = %v, want %v", got, tt.wantFault)
+			}
+			if got := h.hasRecordWith(dlog.LevelInfo, "daemon.feed.final_answer_pending", "unit", "ans-1"); got == tt.wantFault {
+				t.Fatalf("the answer was held = %v, want %v", got, !tt.wantFault)
+			}
+		})
+	}
+}
+
+func TestAnAnswerHeldAcrossAnAttachIsDrawnGreenWhenAReaderLoadsIt(t *testing.T) {
+	// Arrange.
+	h := newHarness(t)
+	h.attachMidTurn("turn-1")
+	h.concludeNaming("turn-1", "ans-1")
+	h.mainBook(10, concludedBook("ans-1", "ans-1"))
+
+	// Act.
+	h.openPage(rootFeed(), "reader-1")
+
+	// Assert.
+	row, ok := h.findRow(rootFeed(), h.responseRowID("ans-1"))
+	if !ok || !row.GetActivity().GetResponse().GetFinalAnswer() {
+		t.Fatalf("ans-1 row = %v, want it drawn as the turn's final answer", row)
+	}
+	if fault := h.standingAnswerFault(); fault != nil {
+		t.Fatalf("a held answer a reader loaded raised a fault: %v", fault.Evidence)
+	}
+}
+
+// TestAHeldAnswerIsJudgedOnceItsTurnIsWhollyLoaded pins judgePendingAnswers:
+// the walk reaches the turn's prompt without having drawn the held answer.
+func TestAHeldAnswerIsJudgedOnceItsTurnIsWhollyLoaded(t *testing.T) {
+	tests := []struct {
+		name      string
+		arrange   func(s *wsState)
+		wantFault bool
+	}{
+		{name: "an answer no step drew", arrange: func(*wsState) {}, wantFault: true},
+		{name: "a directive's turn", arrange: func(s *wsState) { s.directiveTurns["turn-1"] = true }},
+		{name: "a directive's unit", arrange: func(s *wsState) { s.directiveUnits["ans-lost"] = true }},
+		{name: "a rolled-back turn", arrange: func(s *wsState) { s.rolledBack["turn-1"] = true }},
+		{name: "a unit aliased onto the row that survived it", arrange: func(s *wsState) {
+			s.answerRows["ans-lost"] = s.answerRows["ans-2"]
+		}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange: a turn wholly drawn, and an answer of it held.
+			h := newHarness(t)
+			h.deliverPrompt("turn-1", "do the thing")
+			h.send(responseSuccessActivity("ans-2", "a step"))
+			h.resolver.mu.Lock()
+			s := h.resolver.state(testWorkspace)
+			s.pendingAnswers["ans-lost"] = "turn-1"
+			tt.arrange(s)
+
+			// Act.
+			h.resolver.judgePendingAnswers(s)
+			held := len(s.pendingAnswers)
+			h.resolver.mu.Unlock()
+
+			// Assert.
+			if held != 0 {
+				t.Fatalf("held answers = %d, want none once the turn is loaded", held)
+			}
+			if got := h.standingAnswerFault() != nil; got != tt.wantFault {
+				t.Fatalf("a fault stands = %v, want %v", got, tt.wantFault)
+			}
+			if got := len(h.errorRecords("daemon.feed.final_answer_unresolved")) == 1; got != tt.wantFault {
+				t.Fatalf("one unresolved ERROR was recorded = %v, want %v", got, tt.wantFault)
+			}
+		})
+	}
+}
+
+func TestTheWalkThatFinishesATurnWithoutItsHeldAnswerRaisesTheFault(t *testing.T) {
+	// Arrange: the newest page holds the terminal, cut from its turn's steps.
+	h := newHarness(t)
+	h.mainBook(2, concludedBook("ans-lost", "ans-1", "ans-2", "ans-3")).heads = true
+	h.openPage(rootFeed(), "reader-1")
+	if fault := h.standingAnswerFault(); fault != nil {
+		t.Fatalf("the cut turn's answer raised a fault before its steps were loaded: %v", fault.Evidence)
+	}
+
+	// Act: walk to the turn's prompt.
+	h.nextPage("reader-1")
+	h.nextPage("reader-1")
+
+	// Assert.
+	records := h.errorRecords("daemon.feed.final_answer_unresolved")
+	if len(records) != 1 || records[0].Context["unit"] != "ans-lost" {
+		t.Fatalf("unresolved ERROR records = %+v, want one naming ans-lost", records)
+	}
+}

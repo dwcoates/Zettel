@@ -2718,6 +2718,12 @@ first is silent (`internal/resolve/feed/finalanswer.go`, `turnended.go`).
    ERROR `daemon.feed.final_answer_record_unreadable`. Re-raising was a dozen
    identical ERRORs and fault churns on every boot of one workspace
    (2026-10-02). A stall is never looked up: the same fold can stall twice.
+   **NOT YET LOADED IS NOT NOT LANDED.** An answer case (b) cannot resolve is
+   HELD, at INFO `daemon.feed.final_answer_pending`, while the turn's earlier
+   steps are on a page no reader has loaded: a load cut the turn, or this
+   daemon attached in the turn's middle (a handover) and its tail-only watch
+   never heard them. The load that draws the row stamps it final; the load
+   that completes the turn without drawing it raises the fault.
 3. **NOT TIMELY.** An open response fold that has received no frame and no
    terminal for `DefaultAnswerStall` (90s) raises the SAME fault kind with
    `why` = `stalled`, cleared the instant a frame arrives ON THAT FOLD — a
