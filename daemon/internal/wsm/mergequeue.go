@@ -1338,7 +1338,7 @@ func (s *store) RequeuePausedMerge(ctx context.Context, repo RepoKey, id Workspa
 // dropMergeLease deletes LEASE, workspace ID's merge lease, and that lease's
 // progress record in TX: the half of a merge's end that keeps "a merge lease
 // stands with exactly one queue entry" when its entry leaves or goes back in
-// line (DropAdmittedMerge, RequeueColdGatedMerge). A lease that is not ID's
+// line (DropAdmittedMerge, RequeueAdmittedMerge). A lease that is not ID's
 // merge lease is refused and deletes nothing. The caller
 // disowns the lease once TX commits.
 func dropMergeLease(ctx context.Context, tx *sql.Tx, id WorkspaceID, lease LeaseID) error {
@@ -1405,7 +1405,17 @@ func (s *store) AllMergeQueues(ctx context.Context) (map[RepoKey][]MergeQueueEnt
 // mergeQueueColumns are the merge_queue columns every queue read selects, in
 // the order scanMergeQueue scans them: the one list, so a read cannot select
 // columns its scan does not expect.
-const mergeQueueColumns = `repo_key, workspace_id, state, enqueued_at, ledger_id, source_front, source_behind, slot, slot_since, aside, clock_phase, clock_since, clock_waited, clock_held, waits_on, waits_on_name, waits_on_left, cold_gated, resolved_tip, resolved_branch_head, resolved_turn, resolved_already_landed, ` + requestColumns
+const mergeQueueColumns = `repo_key, workspace_id, state, enqueued_at, ledger_id, source_front, source_behind, slot, slot_since, aside, clock_phase, clock_since, clock_waited, clock_held, waits_on, waits_on_name, waits_on_left, cold_gated, ` + mergeWorkspaceDisabled + `, resolved_tip, resolved_branch_head, resolved_turn, resolved_already_landed, ` + requestColumns
+
+// mergeWorkspaceDisabled reads whether an entry's workspace is disabled.
+const mergeWorkspaceDisabled = `EXISTS (SELECT 1 FROM workspaces WHERE workspaces.id = merge_queue.workspace_id AND workspaces.disabled_at IS NOT NULL)`
+
+// Skipped reports that the entry waits at its place and is passed over: its
+// workspace stands at its cold gate, or is disabled. A merge being worked on
+// when its workspace is disabled is no waiting one: it is put back first.
+func (e MergeQueueEntry) Skipped() bool {
+	return e.ColdGated || (e.Disabled && e.State == MergeQueued)
+}
 
 // scanMergeQueue is the one queue-decoding path, so both readers reject an
 // undeclared state identically and number positions the same way. TAIL is the
@@ -1444,7 +1454,7 @@ func scanMergeQueue(ctx context.Context, q sqlrows.Querier, tail string, args ..
 			resLanded sql.NullString
 			req       requestScan
 		)
-		if err := rows.Scan(append([]any{&entry.Repo, &entry.Workspace, &state, &enqueued, &ledger, &front, &behind, &slot, &slotSince, &aside, &phase, &since, &waited, &held, &waitsOn, &waitsName, &waitsLeft, &entry.ColdGated, &resTip, &resHead, &resTurn, &resLanded}, req.targets()...)...); err != nil {
+		if err := rows.Scan(append([]any{&entry.Repo, &entry.Workspace, &state, &enqueued, &ledger, &front, &behind, &slot, &slotSince, &aside, &phase, &since, &waited, &held, &waitsOn, &waitsName, &waitsLeft, &entry.ColdGated, &entry.Disabled, &resTip, &resHead, &resTurn, &resLanded}, req.targets()...)...); err != nil {
 			return nil, err
 		}
 		row := fmt.Sprintf("%s/%s", entry.Repo, entry.Workspace)

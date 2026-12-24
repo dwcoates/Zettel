@@ -27,6 +27,8 @@ type SummaryEntry struct {
 	EnqueuedAt time.Time
 	// ColdGated reports that its workspace stands at its cold gate.
 	ColdGated bool
+	// Disabled reports that its workspace is disabled.
+	Disabled bool
 	// WaitsOnName is the merge it is placed behind, "" while it waits on none
 	// that still stands.
 	WaitsOnName string
@@ -108,7 +110,7 @@ func (o *orchestrator) summaryOf(ctx context.Context, status QueueStatus) (Summa
 	}
 	add := func(member QueueMember, out bool) SummaryEntry {
 		entry := byWorkspace[member.Workspace]
-		e := SummaryEntry{Member: member, Out: out, EnqueuedAt: entry.EnqueuedAt, ColdGated: entry.ColdGated, Version: entry.Source.Version}
+		e := SummaryEntry{Member: member, Out: out, EnqueuedAt: entry.EnqueuedAt, ColdGated: entry.ColdGated, Disabled: entry.Disabled, Version: entry.Source.Version}
 		if entry.HeldBehind() {
 			e.WaitsOnName = entry.WaitsOnName
 		}

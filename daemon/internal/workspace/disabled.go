@@ -62,6 +62,9 @@ func (v *verbs) SetDisabled(ctx context.Context, ws ids.WorkspaceID, disabled bo
 	}
 	log.Info(opSetDisabled, "recorded whether the workspace is disabled", dlog.Context{"disabled": disabled})
 	v.drawDisabled(ws, disabled)
+	// The queue is told before the session ends, so the turn that ends with it
+	// is never read as the merge's failure.
+	v.deps.Merge.DisabledChanged(ws, disabled)
 	if disabled {
 		err = v.standDownDisabled(ctx, log, ws)
 	} else if err = v.deps.Queue.DriveWaiting(ctx, ws); err != nil {

@@ -50,6 +50,9 @@ func TestSetDisabledDisableEndsTheSessionAndDrawsTheRow(t *testing.T) {
 			if len(f.disabledEdges) != 1 {
 				t.Fatalf("keeper edges = %v, want one", f.disabledEdges)
 			}
+			if told, ok := f.merge.disabled["w1"]; !ok || !told {
+				t.Fatalf("the merge queue was told %v (told %v), want w1 disabled", told, ok)
+			}
 		})
 	}
 }
@@ -69,6 +72,9 @@ func TestSetDisabledEnableRetiresTheRowAndDrivesWhatWaits(t *testing.T) {
 	if f.db.workspaces["w1"].Disabled() || len(f.feed.retired) != 1 || len(f.queue.driven) != 1 {
 		t.Fatalf("disabled = %v, retired = %v, driven = %v; want enabled, one row retired, one drive",
 			f.db.workspaces["w1"].Disabled(), f.feed.retired, f.queue.driven)
+	}
+	if told, ok := f.merge.disabled["w1"]; !ok || told {
+		t.Fatalf("the merge queue was told %v (told %v), want w1 enabled", told, ok)
 	}
 }
 

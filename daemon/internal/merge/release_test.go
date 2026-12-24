@@ -309,6 +309,7 @@ func TestAbandonCauseReturnsSession(t *testing.T) {
 		{cause: CauseDaemonShutdown},
 		{cause: CauseAgentGaveUp},
 		{cause: CauseColdGate},
+		{cause: CauseDisabled},
 		{cause: CauseBackloggedAtColdGate},
 		{cause: CauseColdGateAnswerFailed},
 	}

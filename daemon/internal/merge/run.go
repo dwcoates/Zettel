@@ -942,6 +942,9 @@ func (r *run) execute(ctx context.Context) error {
 		r.end(ctx, err)
 		return err
 	}
+	if outcome.failed != "" && r.abandonedFor() == "" && r.putBackDisabled(context.WithoutCancel(ctx), outcome.failed) {
+		return nil
+	}
 	// THE TERMINAL IS NOT THE STEP'S TO CANCEL. An abandon arriving once the
 	// run has concluded changes nothing: the landing or failure is recorded
 	// whole.
@@ -967,6 +970,9 @@ func (r *run) end(ctx context.Context, err error) {
 		return
 	}
 	if r.stopped(settle, err) {
+		return
+	}
+	if r.putBackDisabled(settle, err.Error()) {
 		return
 	}
 	// A WORKSPACE PARKED AT ITS COLD GATE refuses the merge's prompt by the

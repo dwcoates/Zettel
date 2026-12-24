@@ -314,6 +314,8 @@ func (r *run) settleBackground(ctx context.Context, end backgroundEnd) {
 	switch {
 	case r.exiting():
 		r.standDownBackground(settle)
+	case r.resolving && (end.err != nil || end.gaveUp != nil) && r.abandonedFor() == "" && r.o.mergeDisabled(settle, r.ws):
+		r.giveBackDisabled(settle)
 	case end.conflict != nil:
 		r.stepAsideWaiting(settle, end.conflict)
 	case end.err != nil:

@@ -377,6 +377,7 @@ func TestEveryAbandonCauseResolvesItsOwnSentence(t *testing.T) {
 		{"workspace closed", CauseWorkspaceClosed, "the workspace was closed while this merge was waiting in the queue"},
 		{"daemon shutdown", CauseDaemonShutdown, "the daemon shut down while this merge was waiting in the queue, and the restart could not put it back"},
 		{"cold gate", CauseColdGate, "the workspace's session parked at its cold gate; the merge waits at its place in line until the gate is passed"},
+		{"disabled", CauseDisabled, "the workspace is disabled; the merge waits at its place in line until it is enabled"},
 		{"backlogged at the cold gate", CauseBackloggedAtColdGate, "the workspace was backlogged at its cold gate while this merge was waiting in the queue"},
 	}
 	seen := map[string]AbandonCause{}

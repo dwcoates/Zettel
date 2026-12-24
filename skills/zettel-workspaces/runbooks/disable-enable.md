@@ -8,7 +8,8 @@
     (compactions, merge handbacks, notices), refused `workspace_disabled`.
   - It runs no session: the running one is ended, and there are no keep-alives.
   - Prompts already held stay held. Its feed says it is disabled.
-  - A merge of it that needs its agent fails or steps aside.
+  - Its merge keeps its place in line and is skipped until it is enabled; one
+    being worked on goes back to its place and runs again from its start.
   - It survives restarts, and stands until it is enabled.
 - `workspace enable WS...` turns each back on. Held prompts are then delivered;
   a workspace with none starts nothing until its next prompt.

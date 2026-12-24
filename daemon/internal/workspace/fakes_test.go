@@ -3048,6 +3048,8 @@ type fakeMerge struct {
 	// queued reports the workspace's sync merge is queued, so OnInterrupt
 	// raises the merge-queue question.
 	queued bool
+	// disabled is what DisabledChanged last told of each workspace.
+	disabled map[ids.WorkspaceID]bool
 	// backlogged are the workspaces OnBacklogged was told of, in order.
 	backlogged []ids.WorkspaceID
 	// linksChanged records every WorkspaceLinksChanged.
@@ -3163,6 +3165,14 @@ func (m *fakeMerge) Facts(ws ids.WorkspaceID) (footer.MergeFacts, bool) {
 func (m *fakeMerge) OnInterrupt(_ context.Context, ws ids.WorkspaceID) bool {
 	m.interrupted = append(m.interrupted, ws)
 	return m.queued
+}
+
+// DisabledChanged records the workspace disabled or enabled.
+func (m *fakeMerge) DisabledChanged(ws ids.WorkspaceID, disabled bool) {
+	if m.disabled == nil {
+		m.disabled = map[ids.WorkspaceID]bool{}
+	}
+	m.disabled[ws] = disabled
 }
 
 // OnBacklogged records the backlogged workspace.

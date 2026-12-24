@@ -17,6 +17,7 @@ import (
 	frontendv1 "zettel/proto/frontend/v1"
 	zettelv1 "zettel/proto/zettel/v1"
 
+	"zettel/daemon/internal/bringup"
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/inflight"
@@ -496,6 +497,10 @@ const (
 	// its bubble, and puts the merge back at its place in line, skipped until
 	// the gate is passed (coldgate.go, requeues).
 	CauseColdGate AbandonCause = "cold_gate"
+	// CauseDisabled is a merge being worked on whose workspace was disabled.
+	// As CauseColdGate it is no end of the merge: it goes back to its place in
+	// line, skipped until the workspace is enabled (disabled.go, requeues).
+	CauseDisabled AbandonCause = "disabled"
 	// CauseBackloggedAtColdGate is the user hiding a workspace whose merge stood
 	// at its cold gate: hiding passes the gate without an answer, and takes
 	// the merge off its queue.
@@ -552,6 +557,7 @@ var abandonSummaries = map[AbandonCause]string{
 	CauseDaemonShutdown:       "the daemon shut down while this merge was waiting in the queue, and the restart could not put it back",
 	CauseAheadDidNotLand:      "the merge this one was placed behind left the queue without landing",
 	CauseAgentGaveUp:          "the merge's own agent gave it up",
+	CauseDisabled:             "the workspace is disabled; the merge waits at its place in line until it is enabled",
 	CauseColdGate:             "the workspace's session parked at its cold gate; the merge waits at its place in line until the gate is passed",
 	CauseBackloggedAtColdGate: "the workspace was backlogged at its cold gate while this merge was waiting in the queue",
 	CausePromptStepAside:      "the workspace was sent an imperative prompt, so this merge stepped off the queue until the workspace has done the work",
@@ -569,6 +575,7 @@ var runningSummaries = map[AbandonCause]string{
 	CauseWorkspaceClosed:      "the workspace was closed while this merge was running",
 	CauseForcedFinish:         "the user closed the workspace while this merge was running",
 	CauseAgentGaveUp:          "the merge's own agent gave it up from its repair turn",
+	CauseDisabled:             "the workspace was disabled while this merge was running; it waits at its place in line until the workspace is enabled, and runs again from its start",
 	CauseColdGate:             "the workspace's session parked at its cold gate while this merge was running; it waits at its place in line until the gate is passed, and runs again from its start",
 	CauseBackloggedAtColdGate: "the workspace was backlogged at its cold gate while this merge was running",
 }
@@ -591,9 +598,9 @@ func (c AbandonCause) returnsSession() bool {
 }
 
 // requeues reports whether C puts the merge back at its place in line rather
-// than ending it (CauseColdGate): its run and its bubble end, its entry stays.
+// than ending it (CauseColdGate, CauseDisabled): its run and its bubble end, its entry stays.
 func (c AbandonCause) requeues() bool {
-	return c == CauseColdGate
+	return c == CauseColdGate || c == CauseDisabled
 }
 
 // summaryRunning resolves the sentence of a merge abandoned while it ran.
@@ -989,8 +996,8 @@ func (o *orchestrator) dropPendingResume(ctx context.Context, ws ids.WorkspaceID
 
 // requeuePendingResume puts a merge a restart took back, and that has not
 // resumed, back at its place in line under CAUSE (AbandonCause.requeues):
-// its merge lease and progress record go and its entry waits, marked, in ONE
-// store transaction (wsm.RequeueColdGatedMerge), its scratch trees are swept,
+// its merge lease and progress record go and its entry waits in ONE
+// store transaction (wsm.RequeueAdmittedMerge), its scratch trees are swept,
 // and its bubble ends, closed, for the new bubble it stands under from here.
 // A write that fails changed nothing: the merge is put back to resume.
 func (o *orchestrator) requeuePendingResume(ctx context.Context, ws ids.WorkspaceID, repo wsm.RepoKey, lease ids.LeaseID, doc progressDoc,
@@ -999,7 +1006,7 @@ func (o *orchestrator) requeuePendingResume(ctx context.Context, ws ids.Workspac
 	log := o.log(ctx, ws)
 	ledger := ids.LeaseID(wsm.NewLeaseID())
 	if err := o.lineWrite(repo, func() error {
-		return o.deps.DB.RequeueColdGatedMerge(ctx, repo, ws, lease, ledger)
+		return o.deps.DB.RequeueAdmittedMerge(ctx, repo, ws, lease, ledger, cause == CauseColdGate)
 	}); err != nil {
 		putBack()
 		log.Error(op, "could not put a merge taken back for its resume back at its place in line; it is left to resume", withField(fields, "error", err.Error()))
@@ -1089,6 +1096,10 @@ func (o *orchestrator) returnSession(ctx context.Context, ws ids.WorkspaceID, re
 	log.Info(op, "the merge left its line without landing; the session its wait parked is brought back up", fields)
 	start := func(ctx context.Context) {
 		if err := o.deps.StartSession(shimlife.WithStart(ctx, shimlife.StartMergeLeftLine), ws); err != nil {
+			if errors.Is(err, bringup.ErrWorkspaceDisabled) {
+				log.Info(op, "the workspace is disabled; the session its merge's wait parked stays down until it is enabled", withField(fields, "cause", err.Error()))
+				return
+			}
 			log.Error(op, "could not bring back up the session a merge's wait in line parked", withField(fields, "error", err.Error()))
 		}
 	}
@@ -1486,7 +1497,7 @@ func inLine(stored []wsm.MergeQueueEntry) []wsm.MergeQueueEntry {
 }
 
 // admissible answers LINE less the merges whose workspace stands at its cold
-// gate (wsm.MergeQueueEntry.ColdGated): each keeps its place in line, and
+// gate or is disabled (wsm.MergeQueueEntry.Skipped): each keeps its place in line, and
 // the queue skips it, so it is never admitted, never joins a chain, and is
 // no merge for another to yield to. It is THE ONE FILTER every admission
 // decision reads the line through (mergecoldgate.go). Positions are left as
@@ -1494,7 +1505,7 @@ func inLine(stored []wsm.MergeQueueEntry) []wsm.MergeQueueEntry {
 func admissible(line []wsm.MergeQueueEntry) []wsm.MergeQueueEntry {
 	out := make([]wsm.MergeQueueEntry, 0, len(line))
 	for _, entry := range line {
-		if entry.ColdGated {
+		if entry.Skipped() {
 			continue
 		}
 		out = append(out, entry)
@@ -2158,7 +2169,7 @@ func startsOverBehind(entries []wsm.MergeQueueEntry, resuming map[ids.WorkspaceI
 	var behind []ids.WorkspaceID
 	for _, entry := range entries {
 		switch {
-		case entry.State == wsm.MergeQueued && waiting == "" && !entry.ColdGated && !entry.HeldBehind() && !entry.AheadFailed() && servedHere(entry.Workspace):
+		case entry.State == wsm.MergeQueued && waiting == "" && !entry.Skipped() && !entry.HeldBehind() && !entry.AheadFailed() && servedHere(entry.Workspace):
 			waiting = entry.Workspace
 		case entry.State == wsm.MergeAdmitted && resuming[entry.Workspace]:
 			if waiting == "" {

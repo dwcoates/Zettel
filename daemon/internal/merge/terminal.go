@@ -520,8 +520,8 @@ func (r *run) teardown(ctx context.Context, out outcome, terminal func()) {
 	// closed (wsm.leaveQueueInTx): the terminal above already closed an async
 	// merge's hidden merge workspace on every end but an eviction (settle), so
 	// only an evicted one stands off the queue to be requeued. A RUN TAKEN OFF
-	// AT ITS WORKSPACE'S COLD GATE leaves it only to stand at its own place
-	// again, waiting and skipped, under a new bubble (coldgate.go).
+	// AT ITS WORKSPACE'S COLD GATE, or as the workspace is disabled, leaves it only to stand at its own place
+	// again, waiting and skipped, under a new bubble (coldgate.go, disabled.go).
 	// THE LANDING DEPLOYING IS RECORDED IN THE WRITE THAT TAKES IT OUT OF
 	// ITS LINE (deployingExit), so the queue draws it in one place or the
 	// other at every instant. A landing that leaves still deploying is never
@@ -534,7 +534,7 @@ func (r *run) teardown(ctx context.Context, out outcome, terminal func()) {
 	}
 	left := r.o.leaveLine(r, func() error {
 		if requeued {
-			return r.o.deps.DB.RequeueColdGatedMerge(ctx, r.repo, r.ws, "", ledger)
+			return r.o.deps.DB.RequeueAdmittedMerge(ctx, r.repo, r.ws, "", ledger, out.abandoned == CauseColdGate)
 		}
 		return deploying.leave(ctx, r, terminalCause(out))
 	})
