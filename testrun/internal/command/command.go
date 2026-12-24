@@ -50,9 +50,12 @@ type Call struct {
 // run log alone says why it failed. A command still running at its bound is
 // killed, with every process of its group, and answers an *Unanswered naming
 // the operation, the bound and the expected time. Nothing is retried.
-func Output(c Call) ([]byte, error) {
+func Output(c Call) ([]byte, error) { return output(clock.System{}, c) }
+
+// output is Output, its bound counted on clk.
+func output(clk clock.Source, c Call) ([]byte, error) {
 	var stdout, stderr bytes.Buffer
-	if err := c.run(&stdout, &stderr, &stderr); err != nil {
+	if err := c.run(clk, &stdout, &stderr, &stderr); err != nil {
 		return nil, err
 	}
 	return stdout.Bytes(), nil
@@ -60,21 +63,25 @@ func Output(c Call) ([]byte, error) {
 
 // Combined is Output for a command whose failure is read off both its
 // streams: it returns stdout and stderr as one, and a failure carries them.
-func Combined(c Call) ([]byte, error) {
+func Combined(c Call) ([]byte, error) { return combined(clock.System{}, c) }
+
+// combined is Combined, its bound counted on clk.
+func combined(clk clock.Source, c Call) ([]byte, error) {
 	var both bytes.Buffer
-	if err := c.run(&both, &both, &both); err != nil {
+	if err := c.run(clk, &both, &both, &both); err != nil {
 		return nil, err
 	}
 	return both.Bytes(), nil
 }
 
-// run runs c writing to stdout and stderr, its failure carrying printed.
-func (c Call) run(stdout, stderr io.Writer, printed *bytes.Buffer) error {
+// run runs c writing to stdout and stderr, its bound counted on clk and its
+// failure carrying printed.
+func (c Call) run(clk clock.Source, stdout, stderr io.Writer, printed *bytes.Buffer) error {
 	l := c.Limit
 	if c.What == "" || l.Expected <= 0 || l.Bound < 2*l.Expected || l.Bound > 3*l.Expected {
 		panic(fmt.Sprintf("command: %q needs a name and a bound of two to three times its expected time, got %+v", c.What, l))
 	}
-	ctx, cancel := clock.System{}.WithTimeout(context.Background(), l.Bound)
+	ctx, cancel := clk.WithTimeout(context.Background(), l.Bound)
 	defer cancel()
 	cmd := Bounded(ctx, c.Name, c.Args...)
 	cmd.Dir, cmd.Env = c.Dir, c.Env

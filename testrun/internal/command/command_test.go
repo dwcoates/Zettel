@@ -9,6 +9,10 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"zettel/logging/clock"
+	"zettel/logging/clock/clocktest"
+	"zettel/testrun/internal/scripttest"
 )
 
 // The commands are this test binary re-executed in a helper mode, so no
@@ -37,11 +41,17 @@ func helper(mode string) *exec.Cmd {
 	return cmd
 }
 
-// ample is a Limit no healthy helper nears; short one a hanging helper meets.
-var (
-	ample = Limit{Expected: 20 * time.Second, Bound: 50 * time.Second}
-	short = Limit{Expected: 40 * time.Millisecond, Bound: 100 * time.Millisecond}
-)
+// ample is a Limit no healthy helper nears.
+var ample = Limit{Expected: 20 * time.Second, Bound: 50 * time.Second}
+
+// hangs answers the clock a hanging shell command's bound is counted on, and
+// the script of one that hangs after BEFORE: its bound, ample's, passes once
+// it does.
+func hangs(t *testing.T, before string) (*clocktest.Fake, []string) {
+	t.Helper()
+	clk := clocktest.NewFake(t, time.Unix(0, 0))
+	return clk, []string{"-c", before + scripttest.Hangs(t, func() { clk.Advance(ample.Bound) })}
+}
 
 // helperCall is the Call of this test binary playing mode.
 func helperCall(mode string) Call {
@@ -103,22 +113,6 @@ func TestOutputAndCombined(t *testing.T) {
 			},
 			wantErr: []string{"absent"},
 		},
-		{
-			name: "a command still running at its bound is killed and names the operation, the bound and the expected time",
-			run:  Output,
-			call: func(*testing.T) Call {
-				return Call{What: "list the things", Limit: short, Name: "/bin/sh", Args: []string{"-c", "echo printed >&2; exec /bin/sleep 300"}}
-			},
-			wantErr: []string{"list the things did not answer within 100ms", "it is expected within 40ms", "/bin/sh -c", "printed"},
-		},
-		{
-			name: "a combined command still running at its bound is killed",
-			run:  Combined,
-			call: func(*testing.T) Call {
-				return Call{What: "make it ready", Limit: short, Name: "/bin/sleep", Args: []string{"300"}}
-			},
-			wantErr: []string{"make it ready did not answer within 100ms"},
-		},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -144,14 +138,53 @@ func TestOutputAndCombined(t *testing.T) {
 	}
 }
 
+func TestACommandStillRunningAtItsBoundIsKilled(t *testing.T) {
+	tests := []struct {
+		name    string
+		run     func(clock.Source, Call) ([]byte, error)
+		what    string
+		before  string
+		wantErr []string
+	}{
+		{
+			name: "and names the operation, the bound, the expected time and what it printed", run: output,
+			what: "list the things", before: "echo printed >&2; ",
+			wantErr: []string{"list the things did not answer within 50s", "it is expected within 20s", "/bin/sh -c", "printed\n"},
+		},
+		{name: "when its streams are read as one", run: combined, what: "make it ready", wantErr: []string{"make it ready did not answer within 50s"}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange
+			clk, args := hangs(t, tt.before)
+
+			// Act
+			out, err := tt.run(clk, Call{What: tt.what, Limit: ample, Name: "/bin/sh", Args: args})
+
+			// Assert
+			if err == nil || out != nil {
+				t.Fatalf("= %q, %v; want an error and no output", out, err)
+			}
+			for _, w := range tt.wantErr {
+				if !strings.Contains(err.Error(), w) {
+					t.Errorf("err = %v, want it to mention %q", err, w)
+				}
+			}
+		})
+	}
+}
+
 func TestOutputsTimeoutIsAnUnanswered(t *testing.T) {
+	// Arrange
+	clk, args := hangs(t, "")
+
 	// Act
-	_, err := Output(Call{What: "list the things", Limit: short, Name: "/bin/sleep", Args: []string{"300"}})
+	_, err := output(clk, Call{What: "list the things", Limit: ample, Name: "/bin/sh", Args: args})
 
 	// Assert
 	var u *Unanswered
-	if !errors.As(err, &u) || u.Bound != short.Bound || !errors.Is(err, context.DeadlineExceeded) {
-		t.Fatalf("err = %v, want an *Unanswered at %s", err, short.Bound)
+	if !errors.As(err, &u) || u.Bound != ample.Bound || !errors.Is(err, context.DeadlineExceeded) {
+		t.Fatalf("err = %v, want an *Unanswered at %s", err, ample.Bound)
 	}
 }
 

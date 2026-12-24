@@ -9,8 +9,11 @@ import (
 	"testing"
 	"time"
 
+	"zettel/logging/clock"
+	"zettel/logging/clock/clocktest"
 	"zettel/testrun/internal/command"
 	"zettel/testrun/internal/confine"
+	"zettel/testrun/internal/scripttest"
 )
 
 // writeTool puts an executable file named name in dir.
@@ -218,11 +221,15 @@ func TestFindToolPassesOverWhatIsNotAnExecutableFile(t *testing.T) {
 }
 
 func TestExecToolKillsACommandPastItsBound(t *testing.T) {
+	// Arrange: the bound passes once the command runs.
+	clk := clocktest.NewFake(t, time.Unix(0, 0))
+	hangs := scripttest.Hangs(t, func() { clk.Advance(toolVersionBound) })
+
 	// Act
-	_, err := execTool(50*time.Millisecond)("/bin/sleep", "60")
+	_, err := execTool(clk, toolVersionBound)("/bin/sh", "-c", hangs)
 
 	// Assert
-	if err == nil || !strings.Contains(err.Error(), "did not answer within 50ms") {
+	if err == nil || !strings.Contains(err.Error(), "did not answer within 8s") {
 		t.Fatalf("execTool err = %v", err)
 	}
 }
@@ -245,7 +252,7 @@ func TestExecToolAsksInTheEnvironmentAUnitGets(t *testing.T) {
 			t.Setenv(tt.variable, tt.inherited)
 
 			// Act
-			got, err := execTool(toolVersionBound)("/bin/sh", "-c", "printf %s \"${"+tt.variable+":-unset}\"")
+			got, err := execTool(clock.System{}, toolVersionBound)("/bin/sh", "-c", "printf %s \"${"+tt.variable+":-unset}\"")
 
 			// Assert
 			if err != nil || got != tt.want {
@@ -262,7 +269,7 @@ func TestTheVersionCacheReadsTheEnvironmentAToolIsAskedIn(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			// Arrange
 			t.Setenv(name, "/inherited")
-			asked, err := execTool(toolVersionBound)("/bin/sh", "-c", "printf %s \"$"+name+"\"")
+			asked, err := execTool(clock.System{}, toolVersionBound)("/bin/sh", "-c", "printf %s \"$"+name+"\"")
 			if err != nil {
 				t.Fatal(err)
 			}

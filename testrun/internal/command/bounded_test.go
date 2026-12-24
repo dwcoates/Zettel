@@ -34,14 +34,15 @@ func TestBoundedSetsItsWaitDelay(t *testing.T) {
 
 func TestBoundedKillsTheCommandAtItsBound(t *testing.T) {
 	// Arrange.
-	ctx, cancel := context.WithTimeout(context.Background(), 50*time.Millisecond)
+	clk, args := hangs(t, "")
+	ctx, cancel := clk.WithTimeout(context.Background(), ample.Bound)
 	defer cancel()
 
 	// Act.
-	_, err := Bounded(ctx, "/bin/sleep", "300").Output()
+	_, err := Bounded(ctx, "/bin/sh", args...).Output()
 
 	// Assert.
-	if got := Outcome(ctx, 50*time.Millisecond, "sleep 300", "", nil, err); got == nil || got.Error() != "sleep 300 did not answer within 50ms: context deadline exceeded" {
+	if got := Outcome(ctx, ample.Bound, "sleep 300", "", nil, err); got == nil || got.Error() != "sleep 300 did not answer within 50s: context deadline exceeded" {
 		t.Fatalf("Outcome() = %v, want the bound's failure", got)
 	}
 }

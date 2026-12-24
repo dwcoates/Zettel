@@ -196,17 +196,17 @@ const CommandBound = 60 * time.Second
 
 // ExecRunner is the real Runner: the command, bounded by CommandBound.
 func ExecRunner(name string, args ...string) (string, error) {
-	return runBounded(CommandBound, name, args...)
+	return runBounded(clock.System{}, CommandBound, name, args...)
 }
 
 // RunBounded is the real BoundedRunner.
 func RunBounded(bound time.Duration, name string, args ...string) (string, error) {
-	return runBounded(bound, name, args...)
+	return runBounded(clock.System{}, bound, name, args...)
 }
 
-// runBounded runs the command, killing it once bound has passed.
-func runBounded(bound time.Duration, name string, args ...string) (string, error) {
-	ctx, cancel := clock.System{}.WithTimeout(context.Background(), bound)
+// runBounded runs the command, killing it once bound has passed on clk.
+func runBounded(clk clock.Source, bound time.Duration, name string, args ...string) (string, error) {
+	ctx, cancel := clk.WithTimeout(context.Background(), bound)
 	defer cancel()
 	out, err := command.Bounded(ctx, name, args...).CombinedOutput()
 	return commandOutcome(ctx, bound, name, args, out, err)
@@ -246,13 +246,16 @@ type WatchedRunner func(bound time.Duration, name string, args ...string) (out s
 // so the time the disk manager really took is known instead of cut off at
 // the bound.
 func RunWatched(bound time.Duration, name string, args ...string) (string, <-chan Late, error) {
-	return runWatched(bound, CommandBound, name, args...)
+	return runWatched(clock.System{}, bound, CommandBound, name, args...)
 }
 
-// runWatched runs the command for at most limit, and answers within bound.
-func runWatched(bound, limit time.Duration, name string, args ...string) (string, <-chan Late, error) {
-	start := time.Now()
-	ctx, cancel := clock.System{}.WithTimeout(context.Background(), limit)
+// runWatched runs the command for at most limit, and answers within bound, both
+// counted on clk from the command's start.
+func runWatched(clk clock.Source, bound, limit time.Duration, name string, args ...string) (string, <-chan Late, error) {
+	start := clk.Now()
+	ctx, cancel := clk.WithTimeout(context.Background(), limit)
+	timer := clk.NewTimer(bound)
+	defer timer.Stop()
 	type result struct {
 		out []byte
 		err error
@@ -262,8 +265,6 @@ func runWatched(bound, limit time.Duration, name string, args ...string) (string
 		out, err := command.Bounded(ctx, name, args...).CombinedOutput()
 		done <- result{out, err}
 	}()
-	timer := clock.System{}.NewTimer(bound)
-	defer timer.Stop()
 	select {
 	case r := <-done:
 		cancel()
@@ -276,7 +277,7 @@ func runWatched(bound, limit time.Duration, name string, args ...string) (string
 		defer cancel()
 		r := <-done
 		out, err := commandOutcome(ctx, limit, name, args, r.out, r.err)
-		late <- Late{Out: out, Took: time.Since(start), Err: err}
+		late <- Late{Out: out, Took: clk.Now().Sub(start), Err: err}
 	}()
 	return "", late, unansweredError(bound, name, args, context.DeadlineExceeded)
 }
