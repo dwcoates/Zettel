@@ -388,6 +388,60 @@ func TestARecordFileThatCannotBeRead(t *testing.T) {
 	}
 }
 
+// TestUnread pins what has to be looked at again though nothing will say that it
+// changed, and that a record which is only of no use is not among it.
+func TestUnread(t *testing.T) {
+	record := filepath.Join("shim", otherKey, "agent-id.json")
+	link := filepath.Join("shim", wsKey, "vendor-id", rotated+".json")
+	tests := []struct {
+		name string
+		// spoil has something refused or broken.
+		spoil func(t *testing.T, disk *disktest.Watched, stateDir string)
+		want  bool
+	}{
+		{name: "everything was read", spoil: func(*testing.T, *disktest.Watched, string) {}},
+		{name: "the root could not be listed", want: true, spoil: func(_ *testing.T, disk *disktest.Watched, stateDir string) {
+			disk.RefuseList[filepath.Join(stateDir, "shim")] = syscall.ENFILE
+		}},
+		{name: "a directory could not be read", want: true, spoil: func(_ *testing.T, disk *disktest.Watched, stateDir string) {
+			disk.RefuseStat[keyDir(stateDir, otherKey)] = syscall.EACCES
+		}},
+		{name: "an agent id could not be read", want: true, spoil: func(_ *testing.T, disk *disktest.Watched, stateDir string) {
+			disk.RefuseRead[filepath.Join(stateDir, record)] = syscall.ENFILE
+		}},
+		{name: "a link could not be read", want: true, spoil: func(_ *testing.T, disk *disktest.Watched, stateDir string) {
+			disk.RefuseRead[filepath.Join(stateDir, link)] = syscall.ENFILE
+		}},
+		{name: "a record is of no use", spoil: func(t *testing.T, _ *disktest.Watched, stateDir string) {
+			mustWrite(t, filepath.Join(stateDir, record), "{")
+		}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange.
+			stateDir := twoWorkspaces(t)
+			idx, disk, _ := watched(t, stateDir)
+			tt.spoil(t, disk, stateDir)
+
+			// Act.
+			idx.Refresh()
+			during := idx.Unread()
+			clear(disk.RefuseList)
+			clear(disk.RefuseStat)
+			clear(disk.RefuseRead)
+			idx.RefreshIfMoved()
+
+			// Assert.
+			if during != tt.want {
+				t.Fatalf("Unread = %v, want %v", during, tt.want)
+			}
+			if idx.Unread() {
+				t.Fatal("Unread is still true once everything could be read")
+			}
+		})
+	}
+}
+
 func TestAnUnreadableDirectoryThatGoesEndsItsFailure(t *testing.T) {
 	// Arrange.
 	stateDir := twoWorkspaces(t)

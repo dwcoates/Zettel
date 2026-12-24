@@ -136,6 +136,8 @@ type Index struct {
 	dirs        []*shimDir
 	root        filestamp.Stamp
 	rootTrusted bool
+	// rootUnread says they could not be listed (Unread).
+	rootUnread bool
 	// failures is the last failure stated for each directory of records.
 	failures map[string]string
 	// unreported says a record changed that no RefreshIfMoved has reported yet.
@@ -217,8 +219,9 @@ func (i *Index) dropMisses() {
 	i.unlinked = map[string]bool{}
 }
 
-// RefreshIfMoved is RefreshKeepingMisses for the ACTIVE-WORKSPACE PROBE, which
-// runs once a second and after every Reread the kernel prompted, and reports
+// RefreshIfMoved is RefreshKeepingMisses for the ACTIVE SET, which is brought up
+// to date after every Reread the kernel prompted, when discovery finds a file and
+// once a second while something here could not be read (Unread). It reports
 // whether any record appeared, changed or went since it last did.
 func (i *Index) RefreshIfMoved() bool {
 	if i.stateDir == "" {
@@ -267,7 +270,7 @@ func (i *Index) Lookup(vendorSessionID string) Resolution {
 // Resolve answers which book a transcript carrying vendorSessionID writes to.
 //
 // A MISS IS RE-CHECKED ON DISK ONCE PER REFRESH. The index is refreshed at every
-// rescan, once a second and as the kernel reports a record directory, and a
+// rescan and as the kernel reports a record directory, and a
 // rotation's link file can land between two refreshes — in the exact window
 // where the rotated transcript is first discovered. A lookup of the known path
 // (the shim's own "resolve any transcript to its book with one stat instead of a
@@ -320,9 +323,9 @@ func (i *Index) Resolve(vendorSessionID string) Resolution {
 // constant per read, against the ~2900 per-watcher globs a second that
 // re-checking each miss cost.
 //
-// IT TAKES ITS OWN LOOK although RefreshIfMoved took one within the
-// second, because it runs right before the transcripts are read: a link that
-// landed in between would otherwise be missed by that read, whose rows are
+// IT TAKES ITS OWN LOOK although the kernel reports the link directories,
+// because it runs right before the transcripts are read: a link whose report is
+// still on its way would otherwise be missed by that read, whose rows are
 // written once and stay under the wrong book. It costs half a look, since the
 // links are all it asks about.
 //

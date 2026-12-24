@@ -33,6 +33,9 @@ type shimDir struct {
 	// holding a record that could not be used is never trusted, so a record
 	// repaired in place is found.
 	trusted bool
+	// unread says something here could not be read, which no event will say is
+	// over.
+	unread bool
 
 	agent   *agentIDRecord
 	vendors []vendorLink
@@ -167,7 +170,8 @@ func (i *Index) list(at time.Time, moved *moves) {
 	if err == nil && stamp != (filestamp.Stamp{}) {
 		entries, err = i.files.ReadDir(root)
 	}
-	if err != nil && !disk.Gone(err) {
+	i.rootUnread = err != nil && !disk.Gone(err)
+	if i.rootUnread {
 		i.rootTrusted = false
 		i.unreadable(root, err)
 		return
@@ -201,6 +205,7 @@ func (i *Index) list(at time.Time, moved *moves) {
 // name stands in the listing until the root is listed again, and costs a stat a
 // look until then.
 func (i *Index) read(dir *shimDir, at time.Time, moved *moves) {
+	dir.unread = false
 	own, links, err := i.stampsOf(dir.path)
 	var agent *agentIDRecord
 	var vendors []vendorLink
@@ -209,7 +214,7 @@ func (i *Index) read(dir *shimDir, at time.Time, moved *moves) {
 		agent, vendors, sound, err = i.readRecords(dir, links != filestamp.Stamp{})
 	}
 	if err != nil {
-		dir.trusted = false
+		dir.trusted, dir.unread = false, true
 		i.unreadable(dir.path, err)
 		return
 	}
@@ -259,7 +264,7 @@ func (i *Index) readRecords(dir *shimDir, linked bool) (agent *agentIDRecord, ve
 		}
 		agent = &record
 	case recordUnreadable:
-		agent, sound = dir.agent, false
+		agent, sound, dir.unread = dir.agent, false, true
 	case recordUnusable:
 		sound = false
 	case recordAbsent:
@@ -281,6 +286,7 @@ func (i *Index) readRecords(dir *shimDir, linked bool) (agent *agentIDRecord, ve
 		case recordRead:
 			vendors = append(vendors, vendorLink{file: entry.Name(), record: link})
 		case recordUnreadable:
+			dir.unread = true
 			if n := slices.IndexFunc(dir.vendors, func(kept vendorLink) bool { return kept.file == entry.Name() }); n >= 0 {
 				vendors = append(vendors, dir.vendors[n])
 			}
@@ -317,6 +323,16 @@ func (i *Index) rebuild() {
 			}
 		}
 	}
+}
+
+// Unread reports whether a record, or a directory of them, could not be read the
+// last time it was asked for. It can be read again without anything here
+// changing, so nothing reports that: the caller has to look again.
+//
+// A record that was read and is no usable one is not among them. The shim
+// replaces a record by a rename, which its directory reports.
+func (i *Index) Unread() bool {
+	return i.rootUnread || slices.ContainsFunc(i.dirs, func(dir *shimDir) bool { return dir.unread })
 }
 
 // unreadable states ONCE PER DIRECTORY PER CONDITION that a directory of
