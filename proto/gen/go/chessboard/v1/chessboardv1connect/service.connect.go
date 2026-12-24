@@ -22,6 +22,7 @@ import (
 	http "net/http"
 	strings "strings"
 	v1 "zettel/proto/chessboard/v1"
+	carry "zettel/protohelpers/carry"
 )
 
 // This is a compile-time assertion to ensure that this generated file and the connect package are
@@ -88,7 +89,7 @@ type ChessBoardClient interface {
 func NewChessBoardClient(httpClient connect.HTTPClient, baseURL string, opts ...connect.ClientOption) ChessBoardClient {
 	baseURL = strings.TrimRight(baseURL, "/")
 	return &chessBoardClient{
-		getBoard: connect.NewClient[v1.GetBoardRequest, v1.GetBoardResponse](
+		getBoard: carry.NewClient[v1.GetBoardRequest, v1.GetBoardResponse](
 			httpClient,
 			baseURL+ChessBoardGetBoardProcedure,
 			connect.WithSchema(chessBoardGetBoardMethodDescriptor),
@@ -100,13 +101,13 @@ func NewChessBoardClient(httpClient connect.HTTPClient, baseURL string, opts ...
 			connect.WithSchema(chessBoardWatchChangesMethodDescriptor),
 			connect.WithClientOptions(opts...),
 		),
-		inspectSquare: connect.NewClient[v1.InspectSquareRequest, v1.InspectSquareResponse](
+		inspectSquare: carry.NewClient[v1.InspectSquareRequest, v1.InspectSquareResponse](
 			httpClient,
 			baseURL+ChessBoardInspectSquareProcedure,
 			connect.WithSchema(chessBoardInspectSquareMethodDescriptor),
 			connect.WithClientOptions(opts...),
 		),
-		readBundleFile: connect.NewClient[v1.ReadBundleFileRequest, v1.ReadBundleFileResponse](
+		readBundleFile: carry.NewClient[v1.ReadBundleFileRequest, v1.ReadBundleFileResponse](
 			httpClient,
 			baseURL+ChessBoardReadBundleFileProcedure,
 			connect.WithSchema(chessBoardReadBundleFileMethodDescriptor),
@@ -117,10 +118,10 @@ func NewChessBoardClient(httpClient connect.HTTPClient, baseURL string, opts ...
 
 // chessBoardClient implements ChessBoardClient.
 type chessBoardClient struct {
-	getBoard       *connect.Client[v1.GetBoardRequest, v1.GetBoardResponse]
+	getBoard       *carry.Client[v1.GetBoardRequest, v1.GetBoardResponse]
 	watchChanges   *connect.Client[v1.WatchChangesRequest, v1.WatchChangesResponse]
-	inspectSquare  *connect.Client[v1.InspectSquareRequest, v1.InspectSquareResponse]
-	readBundleFile *connect.Client[v1.ReadBundleFileRequest, v1.ReadBundleFileResponse]
+	inspectSquare  *carry.Client[v1.InspectSquareRequest, v1.InspectSquareResponse]
+	readBundleFile *carry.Client[v1.ReadBundleFileRequest, v1.ReadBundleFileResponse]
 }
 
 // GetBoard calls chessboard.v1.ChessBoard.GetBoard.

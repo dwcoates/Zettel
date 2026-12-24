@@ -19,6 +19,7 @@ import (
 	http "net/http"
 	strings "strings"
 	v1 "zettel/proto/testservice/v1"
+	carry "zettel/protohelpers/carry"
 )
 
 // This is a compile-time assertion to ensure that this generated file and the connect package are
@@ -78,7 +79,7 @@ type TestsClient interface {
 func NewTestsClient(httpClient connect.HTTPClient, baseURL string, opts ...connect.ClientOption) TestsClient {
 	baseURL = strings.TrimRight(baseURL, "/")
 	return &testsClient{
-		startRun: connect.NewClient[v1.StartRunRequest, v1.StartRunResponse](
+		startRun: carry.NewClient[v1.StartRunRequest, v1.StartRunResponse](
 			httpClient,
 			baseURL+TestsStartRunProcedure,
 			connect.WithSchema(testsStartRunMethodDescriptor),
@@ -90,7 +91,7 @@ func NewTestsClient(httpClient connect.HTTPClient, baseURL string, opts ...conne
 			connect.WithSchema(testsWatchRunMethodDescriptor),
 			connect.WithClientOptions(opts...),
 		),
-		stopRun: connect.NewClient[v1.StopRunRequest, v1.StopRunResponse](
+		stopRun: carry.NewClient[v1.StopRunRequest, v1.StopRunResponse](
 			httpClient,
 			baseURL+TestsStopRunProcedure,
 			connect.WithSchema(testsStopRunMethodDescriptor),
@@ -101,9 +102,9 @@ func NewTestsClient(httpClient connect.HTTPClient, baseURL string, opts ...conne
 
 // testsClient implements TestsClient.
 type testsClient struct {
-	startRun *connect.Client[v1.StartRunRequest, v1.StartRunResponse]
+	startRun *carry.Client[v1.StartRunRequest, v1.StartRunResponse]
 	watchRun *connect.Client[v1.WatchRunRequest, v1.WatchRunResponse]
-	stopRun  *connect.Client[v1.StopRunRequest, v1.StopRunResponse]
+	stopRun  *carry.Client[v1.StopRunRequest, v1.StopRunResponse]
 }
 
 // StartRun calls testservice.v1.Tests.StartRun.

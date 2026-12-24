@@ -31,6 +31,7 @@ import (
 	http "net/http"
 	strings "strings"
 	v1 "zettel/proto/storeread/v1"
+	carry "zettel/protohelpers/carry"
 )
 
 // This is a compile-time assertion to ensure that this generated file and the connect package are
@@ -81,7 +82,7 @@ type StoreReadClient interface {
 func NewStoreReadClient(httpClient connect.HTTPClient, baseURL string, opts ...connect.ClientOption) StoreReadClient {
 	baseURL = strings.TrimRight(baseURL, "/")
 	return &storeReadClient{
-		readHistoryPage: connect.NewClient[v1.ReadHistoryPageRequest, v1.ReadHistoryPageResponse](
+		readHistoryPage: carry.NewClient[v1.ReadHistoryPageRequest, v1.ReadHistoryPageResponse](
 			httpClient,
 			baseURL+StoreReadReadHistoryPageProcedure,
 			connect.WithSchema(storeReadReadHistoryPageMethodDescriptor),
@@ -92,7 +93,7 @@ func NewStoreReadClient(httpClient connect.HTTPClient, baseURL string, opts ...c
 
 // storeReadClient implements StoreReadClient.
 type storeReadClient struct {
-	readHistoryPage *connect.Client[v1.ReadHistoryPageRequest, v1.ReadHistoryPageResponse]
+	readHistoryPage *carry.Client[v1.ReadHistoryPageRequest, v1.ReadHistoryPageResponse]
 }
 
 // ReadHistoryPage calls storeread.v1.StoreRead.ReadHistoryPage.

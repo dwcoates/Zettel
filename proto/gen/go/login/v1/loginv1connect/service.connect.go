@@ -30,6 +30,7 @@ import (
 	http "net/http"
 	strings "strings"
 	v1 "zettel/proto/login/v1"
+	carry "zettel/protohelpers/carry"
 )
 
 // This is a compile-time assertion to ensure that this generated file and the connect package are
@@ -101,19 +102,19 @@ type LoginClient interface {
 func NewLoginClient(httpClient connect.HTTPClient, baseURL string, opts ...connect.ClientOption) LoginClient {
 	baseURL = strings.TrimRight(baseURL, "/")
 	return &loginClient{
-		open: connect.NewClient[v1.OpenRequest, v1.OpenResponse](
+		open: carry.NewClient[v1.OpenRequest, v1.OpenResponse](
 			httpClient,
 			baseURL+LoginOpenProcedure,
 			connect.WithSchema(loginOpenMethodDescriptor),
 			connect.WithClientOptions(opts...),
 		),
-		sendInput: connect.NewClient[v1.SendInputRequest, v1.SendInputResponse](
+		sendInput: carry.NewClient[v1.SendInputRequest, v1.SendInputResponse](
 			httpClient,
 			baseURL+LoginSendInputProcedure,
 			connect.WithSchema(loginSendInputMethodDescriptor),
 			connect.WithClientOptions(opts...),
 		),
-		close: connect.NewClient[v1.CloseRequest, v1.CloseResponse](
+		close: carry.NewClient[v1.CloseRequest, v1.CloseResponse](
 			httpClient,
 			baseURL+LoginCloseProcedure,
 			connect.WithSchema(loginCloseMethodDescriptor),
@@ -136,9 +137,9 @@ func NewLoginClient(httpClient connect.HTTPClient, baseURL string, opts ...conne
 
 // loginClient implements LoginClient.
 type loginClient struct {
-	open       *connect.Client[v1.OpenRequest, v1.OpenResponse]
-	sendInput  *connect.Client[v1.SendInputRequest, v1.SendInputResponse]
-	close      *connect.Client[v1.CloseRequest, v1.CloseResponse]
+	open       *carry.Client[v1.OpenRequest, v1.OpenResponse]
+	sendInput  *carry.Client[v1.SendInputRequest, v1.SendInputResponse]
+	close      *carry.Client[v1.CloseRequest, v1.CloseResponse]
 	watch      *connect.Client[v1.WatchRequest, v1.WatchResponse]
 	watchFlows *connect.Client[v1.WatchFlowsRequest, v1.WatchFlowsResponse]
 }

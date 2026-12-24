@@ -23,6 +23,7 @@ import (
 	http "net/http"
 	strings "strings"
 	v1 "zettel/proto/newsdigest/v1"
+	carry "zettel/protohelpers/carry"
 )
 
 // This is a compile-time assertion to ensure that this generated file and the connect package are
@@ -97,19 +98,19 @@ func NewNewsDigestClient(httpClient connect.HTTPClient, baseURL string, opts ...
 			connect.WithSchema(newsDigestWatchDigestMethodDescriptor),
 			connect.WithClientOptions(opts...),
 		),
-		dismissDigest: connect.NewClient[v1.DismissDigestRequest, v1.DismissDigestResponse](
+		dismissDigest: carry.NewClient[v1.DismissDigestRequest, v1.DismissDigestResponse](
 			httpClient,
 			baseURL+NewsDigestDismissDigestProcedure,
 			connect.WithSchema(newsDigestDismissDigestMethodDescriptor),
 			connect.WithClientOptions(opts...),
 		),
-		redisplayDigest: connect.NewClient[v1.RedisplayDigestRequest, v1.RedisplayDigestResponse](
+		redisplayDigest: carry.NewClient[v1.RedisplayDigestRequest, v1.RedisplayDigestResponse](
 			httpClient,
 			baseURL+NewsDigestRedisplayDigestProcedure,
 			connect.WithSchema(newsDigestRedisplayDigestMethodDescriptor),
 			connect.WithClientOptions(opts...),
 		),
-		refreshDigest: connect.NewClient[v1.RefreshDigestRequest, v1.RefreshDigestResponse](
+		refreshDigest: carry.NewClient[v1.RefreshDigestRequest, v1.RefreshDigestResponse](
 			httpClient,
 			baseURL+NewsDigestRefreshDigestProcedure,
 			connect.WithSchema(newsDigestRefreshDigestMethodDescriptor),
@@ -121,9 +122,9 @@ func NewNewsDigestClient(httpClient connect.HTTPClient, baseURL string, opts ...
 // newsDigestClient implements NewsDigestClient.
 type newsDigestClient struct {
 	watchDigest     *connect.Client[v1.WatchDigestRequest, v1.WatchDigestResponse]
-	dismissDigest   *connect.Client[v1.DismissDigestRequest, v1.DismissDigestResponse]
-	redisplayDigest *connect.Client[v1.RedisplayDigestRequest, v1.RedisplayDigestResponse]
-	refreshDigest   *connect.Client[v1.RefreshDigestRequest, v1.RefreshDigestResponse]
+	dismissDigest   *carry.Client[v1.DismissDigestRequest, v1.DismissDigestResponse]
+	redisplayDigest *carry.Client[v1.RedisplayDigestRequest, v1.RedisplayDigestResponse]
+	refreshDigest   *carry.Client[v1.RefreshDigestRequest, v1.RefreshDigestResponse]
 }
 
 // WatchDigest calls newsdigest.v1.NewsDigest.WatchDigest.

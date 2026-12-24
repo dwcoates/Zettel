@@ -23,6 +23,8 @@ printf 'syntax = "proto3";\n' >"$FIXTURE/src/fixture.proto"
 # from reporting a setup failure while leaving its real behavior to its own
 # self-test.
 cp "$THIS_DIR/check-conversation-isolation.sh" "$FIXTURE/scripts/check-conversation-isolation.sh"
+# `go` ends by rewriting the clients protoc wrote, of which the fixture has none.
+cp "$THIS_DIR/carry-unary-clients.sh" "$FIXTURE/scripts/carry-unary-clients.sh"
 mkdir -p "$FIXTURE/daemon"
 printf 'package daemon\n' >"$FIXTURE/daemon/stub.go"
 # The gate also requires the store's read-only view package (I8) to exist and

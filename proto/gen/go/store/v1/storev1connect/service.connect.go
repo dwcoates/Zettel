@@ -22,6 +22,7 @@ import (
 	http "net/http"
 	strings "strings"
 	v1 "zettel/proto/store/v1"
+	carry "zettel/protohelpers/carry"
 )
 
 // This is a compile-time assertion to ensure that this generated file and the connect package are
@@ -188,7 +189,7 @@ type ShimStoreClient interface {
 func NewShimStoreClient(httpClient connect.HTTPClient, baseURL string, opts ...connect.ClientOption) ShimStoreClient {
 	baseURL = strings.TrimRight(baseURL, "/")
 	return &shimStoreClient{
-		openAgentSession: connect.NewClient[v1.OpenAgentSessionRequest, v1.OpenAgentSessionResponse](
+		openAgentSession: carry.NewClient[v1.OpenAgentSessionRequest, v1.OpenAgentSessionResponse](
 			httpClient,
 			baseURL+ShimStoreOpenAgentSessionProcedure,
 			connect.WithSchema(shimStoreOpenAgentSessionMethodDescriptor),
@@ -200,7 +201,7 @@ func NewShimStoreClient(httpClient connect.HTTPClient, baseURL string, opts ...c
 			connect.WithSchema(shimStoreWatchAgentSessionMethodDescriptor),
 			connect.WithClientOptions(opts...),
 		),
-		readAgentPage: connect.NewClient[v1.ReadAgentPageRequest, v1.ReadAgentPageResponse](
+		readAgentPage: carry.NewClient[v1.ReadAgentPageRequest, v1.ReadAgentPageResponse](
 			httpClient,
 			baseURL+ShimStoreReadAgentPageProcedure,
 			connect.WithSchema(shimStoreReadAgentPageMethodDescriptor),
@@ -212,73 +213,73 @@ func NewShimStoreClient(httpClient connect.HTTPClient, baseURL string, opts ...c
 			connect.WithSchema(shimStoreWatchBashRunMethodDescriptor),
 			connect.WithClientOptions(opts...),
 		),
-		getWorkflow: connect.NewClient[v1.GetWorkflowRequest, v1.GetWorkflowResponse](
+		getWorkflow: carry.NewClient[v1.GetWorkflowRequest, v1.GetWorkflowResponse](
 			httpClient,
 			baseURL+ShimStoreGetWorkflowProcedure,
 			connect.WithSchema(shimStoreGetWorkflowMethodDescriptor),
 			connect.WithClientOptions(opts...),
 		),
-		listResidueShapes: connect.NewClient[v1.ListResidueShapesRequest, v1.ListResidueShapesResponse](
+		listResidueShapes: carry.NewClient[v1.ListResidueShapesRequest, v1.ListResidueShapesResponse](
 			httpClient,
 			baseURL+ShimStoreListResidueShapesProcedure,
 			connect.WithSchema(shimStoreListResidueShapesMethodDescriptor),
 			connect.WithClientOptions(opts...),
 		),
-		getSidecarCursors: connect.NewClient[v1.GetSidecarCursorsRequest, v1.GetSidecarCursorsResponse](
+		getSidecarCursors: carry.NewClient[v1.GetSidecarCursorsRequest, v1.GetSidecarCursorsResponse](
 			httpClient,
 			baseURL+ShimStoreGetSidecarCursorsProcedure,
 			connect.WithSchema(shimStoreGetSidecarCursorsMethodDescriptor),
 			connect.WithClientOptions(opts...),
 		),
-		getLiveWork: connect.NewClient[v1.GetLiveWorkRequest, v1.GetLiveWorkResponse](
+		getLiveWork: carry.NewClient[v1.GetLiveWorkRequest, v1.GetLiveWorkResponse](
 			httpClient,
 			baseURL+ShimStoreGetLiveWorkProcedure,
 			connect.WithSchema(shimStoreGetLiveWorkMethodDescriptor),
 			connect.WithClientOptions(opts...),
 		),
-		getAgentByVendorTask: connect.NewClient[v1.GetAgentByVendorTaskRequest, v1.GetAgentByVendorTaskResponse](
+		getAgentByVendorTask: carry.NewClient[v1.GetAgentByVendorTaskRequest, v1.GetAgentByVendorTaskResponse](
 			httpClient,
 			baseURL+ShimStoreGetAgentByVendorTaskProcedure,
 			connect.WithSchema(shimStoreGetAgentByVendorTaskMethodDescriptor),
 			connect.WithClientOptions(opts...),
 		),
-		awaitAgentByVendorTask: connect.NewClient[v1.AwaitAgentByVendorTaskRequest, v1.AwaitAgentByVendorTaskResponse](
+		awaitAgentByVendorTask: carry.NewClient[v1.AwaitAgentByVendorTaskRequest, v1.AwaitAgentByVendorTaskResponse](
 			httpClient,
 			baseURL+ShimStoreAwaitAgentByVendorTaskProcedure,
 			connect.WithSchema(shimStoreAwaitAgentByVendorTaskMethodDescriptor),
 			connect.WithClientOptions(opts...),
 		),
-		getShellRunClaims: connect.NewClient[v1.GetShellRunClaimsRequest, v1.GetShellRunClaimsResponse](
+		getShellRunClaims: carry.NewClient[v1.GetShellRunClaimsRequest, v1.GetShellRunClaimsResponse](
 			httpClient,
 			baseURL+ShimStoreGetShellRunClaimsProcedure,
 			connect.WithSchema(shimStoreGetShellRunClaimsMethodDescriptor),
 			connect.WithClientOptions(opts...),
 		),
-		getRunSettlements: connect.NewClient[v1.GetRunSettlementsRequest, v1.GetRunSettlementsResponse](
+		getRunSettlements: carry.NewClient[v1.GetRunSettlementsRequest, v1.GetRunSettlementsResponse](
 			httpClient,
 			baseURL+ShimStoreGetRunSettlementsProcedure,
 			connect.WithSchema(shimStoreGetRunSettlementsMethodDescriptor),
 			connect.WithClientOptions(opts...),
 		),
-		getLiveShellRunsAnnouncedBefore: connect.NewClient[v1.GetLiveShellRunsAnnouncedBeforeRequest, v1.GetLiveShellRunsAnnouncedBeforeResponse](
+		getLiveShellRunsAnnouncedBefore: carry.NewClient[v1.GetLiveShellRunsAnnouncedBeforeRequest, v1.GetLiveShellRunsAnnouncedBeforeResponse](
 			httpClient,
 			baseURL+ShimStoreGetLiveShellRunsAnnouncedBeforeProcedure,
 			connect.WithSchema(shimStoreGetLiveShellRunsAnnouncedBeforeMethodDescriptor),
 			connect.WithClientOptions(opts...),
 		),
-		getDetachedWork: connect.NewClient[v1.GetDetachedWorkRequest, v1.GetDetachedWorkResponse](
+		getDetachedWork: carry.NewClient[v1.GetDetachedWorkRequest, v1.GetDetachedWorkResponse](
 			httpClient,
 			baseURL+ShimStoreGetDetachedWorkProcedure,
 			connect.WithSchema(shimStoreGetDetachedWorkMethodDescriptor),
 			connect.WithClientOptions(opts...),
 		),
-		getPeerDelivery: connect.NewClient[v1.GetPeerDeliveryRequest, v1.GetPeerDeliveryResponse](
+		getPeerDelivery: carry.NewClient[v1.GetPeerDeliveryRequest, v1.GetPeerDeliveryResponse](
 			httpClient,
 			baseURL+ShimStoreGetPeerDeliveryProcedure,
 			connect.WithSchema(shimStoreGetPeerDeliveryMethodDescriptor),
 			connect.WithClientOptions(opts...),
 		),
-		writeBatch: connect.NewClient[v1.WriteBatchRequest, v1.WriteBatchResponse](
+		writeBatch: carry.NewClient[v1.WriteBatchRequest, v1.WriteBatchResponse](
 			httpClient,
 			baseURL+ShimStoreWriteBatchProcedure,
 			connect.WithSchema(shimStoreWriteBatchMethodDescriptor),
@@ -289,22 +290,22 @@ func NewShimStoreClient(httpClient connect.HTTPClient, baseURL string, opts ...c
 
 // shimStoreClient implements ShimStoreClient.
 type shimStoreClient struct {
-	openAgentSession                *connect.Client[v1.OpenAgentSessionRequest, v1.OpenAgentSessionResponse]
+	openAgentSession                *carry.Client[v1.OpenAgentSessionRequest, v1.OpenAgentSessionResponse]
 	watchAgentSession               *connect.Client[v1.WatchAgentSessionRequest, v1.WatchAgentSessionResponse]
-	readAgentPage                   *connect.Client[v1.ReadAgentPageRequest, v1.ReadAgentPageResponse]
+	readAgentPage                   *carry.Client[v1.ReadAgentPageRequest, v1.ReadAgentPageResponse]
 	watchBashRun                    *connect.Client[v1.WatchBashRunRequest, v1.WatchBashRunResponse]
-	getWorkflow                     *connect.Client[v1.GetWorkflowRequest, v1.GetWorkflowResponse]
-	listResidueShapes               *connect.Client[v1.ListResidueShapesRequest, v1.ListResidueShapesResponse]
-	getSidecarCursors               *connect.Client[v1.GetSidecarCursorsRequest, v1.GetSidecarCursorsResponse]
-	getLiveWork                     *connect.Client[v1.GetLiveWorkRequest, v1.GetLiveWorkResponse]
-	getAgentByVendorTask            *connect.Client[v1.GetAgentByVendorTaskRequest, v1.GetAgentByVendorTaskResponse]
-	awaitAgentByVendorTask          *connect.Client[v1.AwaitAgentByVendorTaskRequest, v1.AwaitAgentByVendorTaskResponse]
-	getShellRunClaims               *connect.Client[v1.GetShellRunClaimsRequest, v1.GetShellRunClaimsResponse]
-	getRunSettlements               *connect.Client[v1.GetRunSettlementsRequest, v1.GetRunSettlementsResponse]
-	getLiveShellRunsAnnouncedBefore *connect.Client[v1.GetLiveShellRunsAnnouncedBeforeRequest, v1.GetLiveShellRunsAnnouncedBeforeResponse]
-	getDetachedWork                 *connect.Client[v1.GetDetachedWorkRequest, v1.GetDetachedWorkResponse]
-	getPeerDelivery                 *connect.Client[v1.GetPeerDeliveryRequest, v1.GetPeerDeliveryResponse]
-	writeBatch                      *connect.Client[v1.WriteBatchRequest, v1.WriteBatchResponse]
+	getWorkflow                     *carry.Client[v1.GetWorkflowRequest, v1.GetWorkflowResponse]
+	listResidueShapes               *carry.Client[v1.ListResidueShapesRequest, v1.ListResidueShapesResponse]
+	getSidecarCursors               *carry.Client[v1.GetSidecarCursorsRequest, v1.GetSidecarCursorsResponse]
+	getLiveWork                     *carry.Client[v1.GetLiveWorkRequest, v1.GetLiveWorkResponse]
+	getAgentByVendorTask            *carry.Client[v1.GetAgentByVendorTaskRequest, v1.GetAgentByVendorTaskResponse]
+	awaitAgentByVendorTask          *carry.Client[v1.AwaitAgentByVendorTaskRequest, v1.AwaitAgentByVendorTaskResponse]
+	getShellRunClaims               *carry.Client[v1.GetShellRunClaimsRequest, v1.GetShellRunClaimsResponse]
+	getRunSettlements               *carry.Client[v1.GetRunSettlementsRequest, v1.GetRunSettlementsResponse]
+	getLiveShellRunsAnnouncedBefore *carry.Client[v1.GetLiveShellRunsAnnouncedBeforeRequest, v1.GetLiveShellRunsAnnouncedBeforeResponse]
+	getDetachedWork                 *carry.Client[v1.GetDetachedWorkRequest, v1.GetDetachedWorkResponse]
+	getPeerDelivery                 *carry.Client[v1.GetPeerDeliveryRequest, v1.GetPeerDeliveryResponse]
+	writeBatch                      *carry.Client[v1.WriteBatchRequest, v1.WriteBatchResponse]
 }
 
 // OpenAgentSession calls store.v1.ShimStore.OpenAgentSession.

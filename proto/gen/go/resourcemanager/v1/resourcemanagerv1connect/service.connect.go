@@ -24,6 +24,7 @@ import (
 	http "net/http"
 	strings "strings"
 	v1 "zettel/proto/resourcemanager/v1"
+	carry "zettel/protohelpers/carry"
 )
 
 // This is a compile-time assertion to ensure that this generated file and the connect package are
@@ -107,31 +108,31 @@ type ResourceManagerClient interface {
 func NewResourceManagerClient(httpClient connect.HTTPClient, baseURL string, opts ...connect.ClientOption) ResourceManagerClient {
 	baseURL = strings.TrimRight(baseURL, "/")
 	return &resourceManagerClient{
-		snapshot: connect.NewClient[v1.SnapshotRequest, v1.SnapshotResponse](
+		snapshot: carry.NewClient[v1.SnapshotRequest, v1.SnapshotResponse](
 			httpClient,
 			baseURL+ResourceManagerSnapshotProcedure,
 			connect.WithSchema(resourceManagerSnapshotMethodDescriptor),
 			connect.WithClientOptions(opts...),
 		),
-		pruneStorage: connect.NewClient[v1.PruneStorageRequest, v1.PruneStorageResponse](
+		pruneStorage: carry.NewClient[v1.PruneStorageRequest, v1.PruneStorageResponse](
 			httpClient,
 			baseURL+ResourceManagerPruneStorageProcedure,
 			connect.WithSchema(resourceManagerPruneStorageMethodDescriptor),
 			connect.WithClientOptions(opts...),
 		),
-		reapWorktrees: connect.NewClient[v1.ReapWorktreesRequest, v1.ReapWorktreesResponse](
+		reapWorktrees: carry.NewClient[v1.ReapWorktreesRequest, v1.ReapWorktreesResponse](
 			httpClient,
 			baseURL+ResourceManagerReapWorktreesProcedure,
 			connect.WithSchema(resourceManagerReapWorktreesMethodDescriptor),
 			connect.WithClientOptions(opts...),
 		),
-		openWindow: connect.NewClient[v1.OpenWindowRequest, v1.OpenWindowResponse](
+		openWindow: carry.NewClient[v1.OpenWindowRequest, v1.OpenWindowResponse](
 			httpClient,
 			baseURL+ResourceManagerOpenWindowProcedure,
 			connect.WithSchema(resourceManagerOpenWindowMethodDescriptor),
 			connect.WithClientOptions(opts...),
 		),
-		closeWindow: connect.NewClient[v1.CloseWindowRequest, v1.CloseWindowResponse](
+		closeWindow: carry.NewClient[v1.CloseWindowRequest, v1.CloseWindowResponse](
 			httpClient,
 			baseURL+ResourceManagerCloseWindowProcedure,
 			connect.WithSchema(resourceManagerCloseWindowMethodDescriptor),
@@ -142,11 +143,11 @@ func NewResourceManagerClient(httpClient connect.HTTPClient, baseURL string, opt
 
 // resourceManagerClient implements ResourceManagerClient.
 type resourceManagerClient struct {
-	snapshot      *connect.Client[v1.SnapshotRequest, v1.SnapshotResponse]
-	pruneStorage  *connect.Client[v1.PruneStorageRequest, v1.PruneStorageResponse]
-	reapWorktrees *connect.Client[v1.ReapWorktreesRequest, v1.ReapWorktreesResponse]
-	openWindow    *connect.Client[v1.OpenWindowRequest, v1.OpenWindowResponse]
-	closeWindow   *connect.Client[v1.CloseWindowRequest, v1.CloseWindowResponse]
+	snapshot      *carry.Client[v1.SnapshotRequest, v1.SnapshotResponse]
+	pruneStorage  *carry.Client[v1.PruneStorageRequest, v1.PruneStorageResponse]
+	reapWorktrees *carry.Client[v1.ReapWorktreesRequest, v1.ReapWorktreesResponse]
+	openWindow    *carry.Client[v1.OpenWindowRequest, v1.OpenWindowResponse]
+	closeWindow   *carry.Client[v1.CloseWindowRequest, v1.CloseWindowResponse]
 }
 
 // Snapshot calls resourcemanager.v1.ResourceManager.Snapshot.
@@ -286,7 +287,7 @@ type ResourceManagerHostClient interface {
 func NewResourceManagerHostClient(httpClient connect.HTTPClient, baseURL string, opts ...connect.ClientOption) ResourceManagerHostClient {
 	baseURL = strings.TrimRight(baseURL, "/")
 	return &resourceManagerHostClient{
-		hostProcesses: connect.NewClient[v1.HostProcessesRequest, v1.HostProcessesResponse](
+		hostProcesses: carry.NewClient[v1.HostProcessesRequest, v1.HostProcessesResponse](
 			httpClient,
 			baseURL+ResourceManagerHostHostProcessesProcedure,
 			connect.WithSchema(resourceManagerHostHostProcessesMethodDescriptor),
@@ -297,7 +298,7 @@ func NewResourceManagerHostClient(httpClient connect.HTTPClient, baseURL string,
 
 // resourceManagerHostClient implements ResourceManagerHostClient.
 type resourceManagerHostClient struct {
-	hostProcesses *connect.Client[v1.HostProcessesRequest, v1.HostProcessesResponse]
+	hostProcesses *carry.Client[v1.HostProcessesRequest, v1.HostProcessesResponse]
 }
 
 // HostProcesses calls resourcemanager.v1.ResourceManagerHost.HostProcesses.

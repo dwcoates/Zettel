@@ -26,6 +26,7 @@ import (
 	http "net/http"
 	strings "strings"
 	v1 "zettel/proto/persistentwifi/v1"
+	carry "zettel/protohelpers/carry"
 )
 
 // This is a compile-time assertion to ensure that this generated file and the connect package are
@@ -84,7 +85,7 @@ type PersistentWifiClient interface {
 func NewPersistentWifiClient(httpClient connect.HTTPClient, baseURL string, opts ...connect.ClientOption) PersistentWifiClient {
 	baseURL = strings.TrimRight(baseURL, "/")
 	return &persistentWifiClient{
-		updateMode: connect.NewClient[v1.UpdateModeRequest, v1.UpdateModeResponse](
+		updateMode: carry.NewClient[v1.UpdateModeRequest, v1.UpdateModeResponse](
 			httpClient,
 			baseURL+PersistentWifiUpdateModeProcedure,
 			connect.WithSchema(persistentWifiUpdateModeMethodDescriptor),
@@ -101,7 +102,7 @@ func NewPersistentWifiClient(httpClient connect.HTTPClient, baseURL string, opts
 
 // persistentWifiClient implements PersistentWifiClient.
 type persistentWifiClient struct {
-	updateMode    *connect.Client[v1.UpdateModeRequest, v1.UpdateModeResponse]
+	updateMode    *carry.Client[v1.UpdateModeRequest, v1.UpdateModeResponse]
 	watchStanding *connect.Client[v1.WatchStandingRequest, v1.WatchStandingResponse]
 }
 

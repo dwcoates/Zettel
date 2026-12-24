@@ -181,8 +181,18 @@ and replaces by path exactly as it does `zettel/proto`.
   grouping). The daemon and the sidecar both read the roster through it, and
   its test fails if any Go file in Zettel walks `RosterRow.children` by
   hand, which is how the merge-queue verb once missed every child workspace.
-- It sits under `proto/`, so the deploy staleness pathspec that already covers
-  the proto tree covers it too; `bin/build-frontend.sh` checks it is present.
+- `carry` is the one Connect client every generated unary client calls
+  through. protoc-gen-connect-go gives each rpc its own instantiation of
+  Connect's generic client, which the compiler writes out in full, so
+  `make go` ends with `scripts/carry-unary-clients.sh`, which moves the unary
+  clients onto `carry`; `check-generated` holds the committed bindings to it.
+  Go code that calls many rpcs through clients of its own takes `carry` too,
+  never a `connect.NewClient` per rpc. The bindings import it, so `gen/go` and
+  `helpers/go` require each other as modules; no package of theirs is in a
+  cycle, and `carry` must import none of the bindings.
+- The module sits under `proto/`, so the deploy staleness pathspec that already
+  covers the proto tree covers it too; `bin/build-frontend.sh` checks it is
+  present.
 
 ### Generator version pins
 
