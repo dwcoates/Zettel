@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"slices"
+	"sync"
 
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
@@ -65,6 +66,16 @@ func (c *controller) takeFromLocked(ws ids.WorkspaceID, owner ids.InstanceID) bo
 // counted before the seal, which waits for it (sealAdoptions), or claims
 // nothing.
 func (c *controller) admitAdoption(ws ids.WorkspaceID, fields dlog.Context) error {
+	if err := c.admitClaims(logsite.Msg("this daemon is handing over itself, so the workspace an older daemon released is the newest daemon's to adopt"), fields); err != nil {
+		return fmt.Errorf("rollout: adopt %q: %w", ws, err)
+	}
+	return nil
+}
+
+// admitClaims is admitAdoption for any work that claims workspaces, or
+// releases rows, that only the newest daemon may: it records WAITING when it
+// waits on this daemon's own handover. The caller ends it (endClaimed).
+func (c *controller) admitClaims(waitingFor logsite.Message, fields dlog.Context) error {
 	lifetime := c.lifetime(context.Background())
 	for waiting := false; ; waiting = true {
 		c.mu.Lock()
@@ -76,14 +87,21 @@ func (c *controller) admitAdoption(ws ids.WorkspaceID, fields dlog.Context) erro
 		changed := c.standings.Changed()
 		c.unlock()
 		if !waiting {
-			c.log.Info(opAdopt, "this daemon is handing over itself, so the workspace an older daemon released is the newest daemon's to adopt", fields)
+			c.log.Log(dlog.LevelInfo, opAdopt, waitingFor, fields)
 		}
 		select {
 		case <-changed:
 		case <-lifetime.Done():
-			return fmt.Errorf("rollout: adopt %q: the daemon's lifetime ended while it was handing over: %w", ws, context.Cause(lifetime))
+			return fmt.Errorf("the daemon's lifetime ended while it was handing over: %w", context.Cause(lifetime))
 		}
 	}
+}
+
+// endClaimed ends what admitClaims admitted.
+func (c *controller) endClaimed() {
+	c.mu.Lock()
+	defer c.unlock()
+	c.endClaimedLocked()
 }
 
 // sealAdoptions stops this daemon taking workspaces from an older one, for the
@@ -159,9 +177,23 @@ func (c *controller) holdElderServedLocked(served map[ids.WorkspaceID]ids.Instan
 	}
 }
 
-// followElderServed follows each workspace an older daemon serves until that
-// daemon lets it go or ends, whatever other older daemon still runs.
-func (c *controller) followElderServed(fields dlog.Context) {
+// followElders follows each of ELDERS to its end, when what it still served is
+// taken over (takeOverEnded), and each workspace one serves that no manifest
+// handed here until that daemon lets it go or ends, whatever other older
+// daemon still runs.
+func (c *controller) followElders(elders []string, fields dlog.Context) {
+	ended := make(map[ids.InstanceID]chan struct{}, len(elders))
+	for _, instance := range elders {
+		elder, end := ids.InstanceID(instance), make(chan struct{})
+		ended[elder] = end
+		c.elderEnds.Add(1)
+		inflight.Standing(func() {
+			defer c.elderEnds.Done()
+			if c.awaitElderEnd(elder, end) {
+				c.takeOverEnded(elder, fields)
+			}
+		})
+	}
 	c.mu.Lock()
 	following := make(map[ids.WorkspaceID]ids.InstanceID, len(c.elderServed))
 	for ws, elder := range c.elderServed {
@@ -174,29 +206,174 @@ func (c *controller) followElderServed(fields dlog.Context) {
 	c.log.Info(opAdopt, "older daemons still serve workspaces no manifest handed here; a call for one goes to the daemon serving it",
 		dlog.Merge(fields, dlog.Context{"workspaces": len(following)}))
 	c.mirrorOwnershipChanged()
-	ended := map[ids.InstanceID]chan struct{}{}
 	for ws, elder := range following {
-		if ended[elder] == nil {
-			end := make(chan struct{})
-			ended[elder] = end
-			inflight.Standing(func() { c.awaitElderEnd(elder, end) })
-		}
 		gone := ended[elder]
 		inflight.Standing(func() { c.awaitElderRelease(ws, elder, gone) })
 	}
 }
 
-// awaitElderEnd closes GONE once ELDER has ended. A wait that fails is
-// recorded, and the elder's workspaces then wait for every older daemon's end.
-func (c *controller) awaitElderEnd(elder ids.InstanceID, gone chan<- struct{}) {
+// awaitElderEnd closes GONE once ELDER has ended, answering whether it did. A
+// wait that fails is recorded, and the elder's workspaces then wait for every
+// older daemon's end.
+func (c *controller) awaitElderEnd(elder ids.InstanceID, gone chan<- struct{}) bool {
 	lifetime := c.lifetime(context.Background())
 	if err := c.deps.AwaitElders(lifetime, []string{string(elder)}); err != nil {
 		if lifetime.Err() == nil {
 			c.log.Error(opAdopt, "could not wait for one older daemon to end; what it served is answered as its own until every older daemon ends", dlog.WithCause(dlog.Context{"elder": string(elder)}, err))
 		}
-		return
+		return false
 	}
 	close(gone)
+	return true
+}
+
+// takeOverEnded releases every serving row still naming ENDED, a daemon that
+// no longer runs, and takes over what each named: a workspace being handed here
+// has its waiting adoption woken by the release, and any other has the shim
+// the ended daemon left running adopted and its stranded hold let go.
+//
+// A ROW NAMING AN ENDED DAEMON IS RELEASED AT THAT DAEMON'S END, whatever
+// other older daemon still runs. Nothing else ever releases it, and only the
+// last daemon's duties did, which wait for every older daemon: on 2026-12-23
+// one claimed a workspace after its own handover had listed what it served,
+// ended still holding four rows, and an adoption here waited on it, every call
+// refused as naming a daemon "which is not running", because a third daemon
+// still ran.
+//
+// ONLY THE NEWEST DAEMON DOES IT (admitClaims): one handing over leaves the
+// rows to its successor, which follows the same daemon's end or finds it ended
+// at its takeover (takeOverEarlierEnded).
+func (c *controller) takeOverEnded(ended ids.InstanceID, fields dlog.Context) {
+	fields = dlog.Merge(fields, dlog.Context{"ended_daemon": string(ended)})
+	if err := c.admitClaims(logsite.Msg("this daemon is handing over itself, so what an ended daemon still served is the newest daemon's to take over"), fields); err != nil {
+		c.log.Debug(opReleaseGone, "the daemon's lifetime ended before it could take over what an ended daemon still served", dlog.WithCause(fields, err))
+		return
+	}
+	defer c.endClaimed()
+	lifetime := c.lifetime(context.Background())
+	released, err := c.deps.DB.ReleaseEndedServing(lifetime, ended)
+	if err != nil {
+		c.log.Error(opReleaseGone, "could not release the serving rows naming a daemon that has ended; they wait until every older daemon has ended", dlog.WithCause(fields, err))
+		return
+	}
+	if len(released) == 0 {
+		c.log.Debug(opReleaseGone, "the ended daemon left no serving row naming it", fields)
+		return
+	}
+	c.log.Info(opReleaseGone, "released the serving rows naming a daemon that has ended", dlog.Merge(fields, wsm.ReleasedServingContext(released)))
+	c.mu.Lock()
+	var left []ids.WorkspaceID
+	for _, r := range released {
+		if !c.joining[r.Workspace] {
+			delete(c.elderServed, r.Workspace)
+			left = append(left, r.Workspace)
+		}
+	}
+	c.unlock()
+	var recovering sync.WaitGroup
+	for _, ws := range left {
+		recovering.Add(1)
+		inflight.Go(func() {
+			defer recovering.Done()
+			defer c.deps.FactsSettled(ws)
+			c.recoverLeft(lifetime, ws, dlog.Merge(fields, dlog.Context{"workspace": string(ws)}))
+		})
+	}
+	recovering.Wait()
+	c.releaseStrandedHolds(lifetime, left, fields)
+}
+
+// recoverLeft adopts the shim an ended daemon left running for WS. A workspace
+// with none is served without one: its next prompt starts it, and the last
+// daemon's duties judge whether it is started before that.
+func (c *controller) recoverLeft(ctx context.Context, ws ids.WorkspaceID, fields dlog.Context) {
+	record, err := c.deps.DB.Workspace(ctx, ws)
+	if err != nil {
+		c.log.Error(opOrphans, "could not read a workspace an ended daemon still served; its shim is left running unserved", dlog.WithCause(fields, err))
+		return
+	}
+	if c.deps.LockProbe != nil && c.orphanVerdict(record, fields) == orphanHeld {
+		c.recoverOrphan(ctx, ws, fields)
+	}
+}
+
+// takeOverEarlierEnded takes over what a daemon that had already ended when
+// this one took over still served: every instance a row names that is neither
+// this daemon nor one of ELDERS, the older ones that run. No newer daemon
+// runs, because a handover waits for this takeover to settle.
+func (c *controller) takeOverEarlierEnded(elders []string, fields dlog.Context) {
+	rows, err := c.deps.DB.ServedByOthers(c.lifetime(context.Background()), c.deps.Instance)
+	if err != nil {
+		c.log.Error(opReleaseGone, "could not read which serving rows name daemons that have ended; they wait until every older daemon has ended", dlog.WithCause(fields, err))
+		return
+	}
+	taken := map[ids.InstanceID]bool{}
+	for _, row := range rows {
+		if taken[row.Instance] || slices.Contains(elders, string(row.Instance)) {
+			continue
+		}
+		taken[row.Instance] = true
+		c.stragglerAdoptions.Add(1)
+		c.elderEnds.Add(1)
+		inflight.Go(func() {
+			defer c.stragglerAdoptions.Done()
+			defer c.elderEnds.Done()
+			c.takeOverEnded(row.Instance, fields)
+		})
+	}
+}
+
+// releaseStrandedHolds releases the handover holds left on WORKSPACES, all of
+// them when nil, that no running daemon will release.
+//
+// A TRANSFER HANDS ITS HOLD TO THE DAEMON THAT READS ITS CARRY. When another
+// daemon claimed the workspace first and retired that carry as stale, nobody
+// was left to release the hold, and every prompt was held as waiting for a
+// restart (2026-12-23, perf-switching). A restart hold this daemon did not
+// take, on a workspace it or nobody serves, is such a hold; one an unfinished
+// adoption here may still drain by its carry is left to that adoption.
+//
+// THE LEASES ARE READ BEFORE THE ROWS: a newer daemon takes a hold only on a
+// workspace it has claimed, so a hold of its own reads beside its row.
+func (c *controller) releaseStrandedHolds(ctx context.Context, workspaces []ids.WorkspaceID, fields dlog.Context) {
+	leases, err := c.deps.DB.ForeignLeases(ctx)
+	if err != nil {
+		c.log.Error(opReleaseGone, "could not read the holds an ended daemon may have left; a workspace under one takes no prompt until the next boot", dlog.WithCause(fields, err))
+		return
+	}
+	holds := map[ids.WorkspaceID]ids.LeaseID{}
+	var held []ids.WorkspaceID
+	c.mu.Lock()
+	for _, lease := range leases {
+		e, armed := c.rendezvous[lease.Workspace]
+		if lease.Holder != wsm.HolderRestart || (armed && !e.adopted) ||
+			(workspaces != nil && !slices.Contains(workspaces, lease.Workspace)) {
+			continue
+		}
+		holds[lease.Workspace] = lease.ID
+		held = append(held, lease.Workspace)
+	}
+	c.unlock()
+	if len(held) == 0 {
+		return
+	}
+	owners, err := c.deps.DB.ServingOf(ctx, held)
+	if err != nil {
+		c.log.Error(opReleaseGone, "could not read who serves the workspaces under a hold an ended daemon may have left; the holds stand", dlog.WithCause(fields, err))
+		return
+	}
+	for _, ws := range held {
+		if owner := owners[ws]; owner != nil && *owner != c.deps.Instance {
+			continue
+		}
+		hold := holds[ws]
+		holdFields := dlog.Merge(fields, dlog.Context{"workspace": string(ws), "lease": string(hold)})
+		if err := c.deps.DrainIntake(ctx, ws, &hold); err != nil {
+			c.log.Error(opReleaseGone, "could not release a hold no running daemon will release; the workspace takes no prompt until the next boot", dlog.WithCause(holdFields, err))
+			continue
+		}
+		c.log.Info(opReleaseGone, "released a handover's hold that no running daemon would have released", holdFields)
+	}
 }
 
 // awaitElderRelease waits until ELDER no longer serves WS and then stops

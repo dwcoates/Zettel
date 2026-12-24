@@ -684,8 +684,6 @@ func TestATakeoverWhoseParkRetireFailsIsLoggedAndGoesOn(t *testing.T) {
 	}
 }
 
-const opReleaseGoneServing = "daemon.rollout.release_gone_serving"
-
 // servedByAGoneDaemon leaves a workspace this daemon does not bring up (its
 // worktree is gone) with a serving row naming a daemon that no longer runs.
 func servedByAGoneDaemon(t *testing.T, h *harness) ids.WorkspaceID {
@@ -722,12 +720,12 @@ func TestTheTakeoverReleasesTheServingRowsOfGoneDaemons(t *testing.T) {
 		}
 	})
 	t.Run("the release is recorded with the workspace and the gone daemon", func(t *testing.T) {
-		rec, found := dlog.FindRecord(records(h.log, opReleaseGoneServing), dlog.RecordQuery{
+		rec, found := dlog.FindRecord(records(h.log, opReleaseGone), dlog.RecordQuery{
 			Level:   dlog.LevelInfo,
 			Message: "the takeover released the serving rows naming daemons that no longer run",
 		})
 		if !found {
-			t.Fatalf("records = %+v, want the release recorded", records(h.log, opReleaseGoneServing))
+			t.Fatalf("records = %+v, want the release recorded", records(h.log, opReleaseGone))
 		}
 		if got, _ := rec.Context["workspaces"].([]string); !slices.Equal(got, []string{string(ws)}) {
 			t.Fatalf("workspaces = %v, want %s", rec.Context["workspaces"], ws)
@@ -779,7 +777,7 @@ func TestATakeoverWhoseReleaseOfGoneServingRowsFailsIsLoggedAndGoesOn(t *testing
 
 	// Assert
 	t.Run("the failure is recorded at ERROR with its cause", func(t *testing.T) {
-		rec, found := dlog.FindRecord(records(h.log, opReleaseGoneServing), dlog.RecordQuery{
+		rec, found := dlog.FindRecord(records(h.log, opReleaseGone), dlog.RecordQuery{
 			Message: "could not release the serving rows naming daemons that no longer run; the takeover goes on",
 		})
 		if !found || rec.Level != dlog.LevelError || rec.Context["cause"] != "rollout test: the release failed" {

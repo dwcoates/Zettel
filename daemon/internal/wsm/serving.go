@@ -193,8 +193,8 @@ func (s *store) ReleaseServing(ctx context.Context, id WorkspaceID, daemon Insta
 	})
 }
 
-// ServingRelease is one serving row ReleaseOthersServing cleared: the
-// workspace, and the instance its row named.
+// ServingRelease is one serving row ReleaseOthersServing or ReleaseEndedServing
+// cleared: the workspace, and the instance its row named.
 type ServingRelease struct {
 	Workspace WorkspaceID
 	Instance  InstanceID
@@ -214,14 +214,43 @@ func (s *store) ReleaseOthersServing(ctx context.Context, daemon InstanceID) ([]
 	if err := s.requireInstance(op, fields, daemon, logsite.Msg("refused a release of the other instances' serving rows with no instance")); err != nil {
 		return nil, err
 	}
+	return s.releaseServingWhere(ctx, op, fields, servedByOther, daemon)
+}
+
+// ReleaseEndedServing clears every serving row naming ENDED, a daemon instance
+// that no longer runs, in one transaction, and answers the rows it cleared.
+//
+// IT IS FOR A DAEMON THAT DOES NOT RUN ALONE: ReleaseOthersServing would clear
+// the rows of the other daemons still running, so each ended one's are cleared
+// by its name.
+func (s *store) ReleaseEndedServing(ctx context.Context, ended InstanceID) ([]ServingRelease, error) {
+	const op = "daemon.wsm.release_ended_serving"
+	fields := dlog.Context{"instance": string(ended)}
+	if err := s.requireInstance(op, fields, ended, logsite.Msg("refused a release of an ended daemon's serving rows with no instance")); err != nil {
+		return nil, err
+	}
+	return s.releaseServingWhere(ctx, op, fields, servedByNamed, ended)
+}
+
+// The two sets of serving rows a release clears, each a condition taking one
+// instance.
+const (
+	// servedByOther is every row naming an instance other than the one given.
+	servedByOther = `serving_instance IS NOT NULL AND serving_instance != '' AND serving_instance != ?`
+	// servedByNamed is every row naming the instance given.
+	servedByNamed = `serving_instance = ?`
+)
+
+// releaseServingWhere clears the serving rows WHERE selects for INSTANCE, in
+// one transaction, answering them.
+func (s *store) releaseServingWhere(ctx context.Context, op string, fields dlog.Context, where string, instance InstanceID) ([]ServingRelease, error) {
 	var released []ServingRelease
 	err := s.write(ctx, op, fields, func(ctx context.Context, tx *sql.Tx) error {
 		var err error
-		if released, err = servedByOthers(ctx, tx, daemon); err != nil {
+		if released, err = servingWhere(ctx, tx, where, instance); err != nil {
 			return err
 		}
-		_, err = tx.ExecContext(ctx,
-			`UPDATE workspaces SET serving_instance = NULL WHERE serving_instance IS NOT NULL AND serving_instance != '' AND serving_instance != ?`, string(daemon))
+		_, err = tx.ExecContext(ctx, `UPDATE workspaces SET serving_instance = NULL WHERE `+where, string(instance))
 		return err
 	})
 	if err != nil {
@@ -251,7 +280,7 @@ func (s *store) ServedByOthers(ctx context.Context, daemon InstanceID) ([]Servin
 	var out []ServingRelease
 	err := s.read(ctx, "daemon.wsm.served_by_others", dlog.Context{"instance": string(daemon)}, func(ctx context.Context) error {
 		var err error
-		out, err = servedByOthers(ctx, s.q(ctx), daemon)
+		out, err = servingWhere(ctx, s.q(ctx), servedByOther, daemon)
 		return err
 	})
 	if err != nil {
@@ -260,13 +289,13 @@ func (s *store) ServedByOthers(ctx context.Context, daemon InstanceID) ([]Servin
 	return out, nil
 }
 
-// servedByOthers is ServedByOthers and ReleaseOthersServing's one read of
-// the rows naming an instance other than daemon.
-func servedByOthers(ctx context.Context, q interface {
+// servingWhere is the one read of the serving rows WHERE selects for
+// INSTANCE, in workspace order.
+func servingWhere(ctx context.Context, q interface {
 	QueryContext(ctx context.Context, query string, args ...any) (*sql.Rows, error)
-}, daemon InstanceID) ([]ServingRelease, error) {
+}, where string, instance InstanceID) ([]ServingRelease, error) {
 	rows, err := q.QueryContext(ctx,
-		`SELECT id, serving_instance FROM workspaces WHERE serving_instance IS NOT NULL AND serving_instance != '' AND serving_instance != ? ORDER BY id`, string(daemon))
+		`SELECT id, serving_instance FROM workspaces WHERE `+where+` ORDER BY id`, string(instance))
 	if err != nil {
 		return nil, err
 	}

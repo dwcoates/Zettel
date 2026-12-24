@@ -1477,4 +1477,8 @@ type DB interface {
 	// than daemon and answers the rows it cleared. Only a daemon that runs
 	// alone on the host calls it: every other instance a row names is gone.
 	ReleaseOthersServing(ctx context.Context, daemon InstanceID) ([]ServingRelease, error)
+	// ReleaseEndedServing clears every serving row naming ended, a daemon
+	// instance that no longer runs, and answers the rows it cleared. The rows
+	// of every other instance stand.
+	ReleaseEndedServing(ctx context.Context, ended InstanceID) ([]ServingRelease, error)
 }
