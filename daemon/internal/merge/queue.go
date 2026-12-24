@@ -1742,7 +1742,7 @@ func (o *orchestrator) kick(repo wsm.RepoKey) {
 		// record carries it. THE RECORD IS THE END OF THE WHOLE MERGE, not of
 		// its terminal row: the terminal is published partway through `finish`,
 		// and the landing's durable stamps, the lease release, the queue
-		// entry's removal and every synchronous republish they trigger all
+		// entry's removal and the roster's republish they trigger all
 		// follow it INSIDE pumpOnce, with this pump the last thing holding
 		// them. Nothing else names that moment, so an observer that must not
 		// disturb a merge in flight has nowhere else to wait; a burst that
@@ -2207,7 +2207,7 @@ func (o *orchestrator) Relabel(ctx context.Context, ws ids.WorkspaceID) error {
 			continue
 		}
 		o.redrawQueue(ctx, repo)
-		o.deps.Log.Global().Info(op, "republished the merge queue a renamed workspace stands in", dlog.Context{
+		o.deps.Log.Global().Info(op, "asked for the redraw of the merge queue a renamed workspace stands in", dlog.Context{
 			dlog.KeyWorkspaceID: string(ws), "repo": string(repo)})
 	}
 	return nil

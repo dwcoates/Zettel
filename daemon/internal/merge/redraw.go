@@ -38,8 +38,11 @@ import (
 const opRedraw = "daemon.merge.redraw"
 
 // redrawQueue asks for REPO's queue to be redrawn, and answers a channel
-// closed once a redraw that started after this call has ended. The redraw's
-// failure is its own record, never the caller's. A daemon that runs nothing in
+// closed once a redraw that started after this call has ended, and with it
+// every further one it asked for. A CLOSED CHANNEL THEREFORE SAYS THAT THE
+// LINE IS DRAWN, OR THAT ITS REDRAW FAILED: the failure is its own record,
+// never the caller's, because no merge may fail for a drawing, so a caller
+// that waited goes on either way. A daemon that runs nothing in
 // the background (a test's) redraws before it answers.
 func (o *orchestrator) redrawQueue(ctx context.Context, repo wsm.RepoKey) <-chan struct{} {
 	if !o.async {
@@ -134,18 +137,22 @@ func (o *orchestrator) stopRedraws(ctx context.Context, log dlog.Logger, op stri
 			logsite.Msg("the drain was cancelled while a merge queue was being redrawn; the state client closes under it"),
 			dlog.Context{"bound": bound.String()})
 	}
-	// A ROW BEING DRAWN IS FINISHED: every row a redraw draws is drawn under
-	// this lock, which reads the cut first, so once it is taken here no redraw
-	// writes another.
+	// A ROW BEING DRAWN IS FINISHED: every row a redraw draws, and every tab it
+	// draws under a hold that moved (moveHold) or settles in the bubble a merge
+	// leaves (drawBubbleIn), is drawn under this lock, which reads the cut
+	// first, so once it is taken here no redraw writes another. The wait is for
+	// one bubble's rows, whose write the state client's close would wait for too.
 	o.heads.mu.Lock()
 	o.heads.mu.Unlock() //nolint:staticcheck // taken only to wait the row out
 }
 
 // sighting is one merge's bubble as a redraw found it before it read the
-// queue: its ledger, and how often anybody but a redraw had drawn it.
+// queue: its ledger, how often anybody but a redraw had drawn it, and the run
+// working on it (nil for none).
 type sighting struct {
 	ledger ids.LeaseID
 	moves  uint64
+	run    *run
 }
 
 // lineSight is every bubble this daemon keys, by workspace.
@@ -160,7 +167,7 @@ func (o *orchestrator) sightLine() lineSight {
 	sight := make(lineSight, len(o.ledgerOf))
 	for ws, ledger := range o.ledgerOf {
 		keyed[ledger] = true
-		sight[ws] = sighting{ledger: ledger, moves: o.drawMoves[ledger]}
+		sight[ws] = sighting{ledger: ledger, moves: o.drawMoves[ledger], run: o.runsByWorkspace[ws]}
 	}
 	maps.DeleteFunc(o.drawMoves, func(ledger ids.LeaseID, _ uint64) bool { return !keyed[ledger] })
 	maps.DeleteFunc(o.leaving, func(ledger ids.LeaseID, _ bool) bool { return !keyed[ledger] })
@@ -184,8 +191,8 @@ const (
 	rowStands rowVerdict = iota + 1
 	// rowMoved: somebody did, so another redraw draws it.
 	rowMoved
-	// rowGone: the merge left its queue, or stands out of its line; what
-	// brings it back asks for a redraw of its own.
+	// rowGone: the merge left its queue, stands out of its line, or was handed
+	// to another daemon; what brings it back asks for a redraw of its own.
 	rowGone
 )
 
@@ -193,13 +200,16 @@ const (
 func (o *orchestrator) judgeLocked(sight lineSight, ws ids.WorkspaceID) rowVerdict {
 	seen, wasKeyed := sight[ws]
 	ledger, keyed := o.ledgerOf[ws]
+	if !keyed && o.isTakenAwayLocked(ws) {
+		return rowGone
+	}
 	if keyed != wasKeyed || ledger != seen.ledger {
 		return rowMoved
 	}
 	if _, aside := o.remediating[ws]; aside || o.leaving[ledger] {
 		return rowGone
 	}
-	if o.drawMoves[ledger] != seen.moves {
+	if keyed && (o.drawMoves[ledger] != seen.moves || o.runsByWorkspace[ws] != seen.run) {
 		return rowMoved
 	}
 	return rowStands

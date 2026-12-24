@@ -1614,10 +1614,14 @@ Owner rulings, 2026-09-30 (`internal/merge`; the contract is
   `daemon.merge.redraw`, never the caller's. Whoever needs a drawing to stand
   first waits on the channel `redrawQueue` answers (`run.place`). A redraw judges each row, under the head book's lock,
   against what stood before it read the queue (`lineSight`): a merge that moved
-  on is left to the next redraw, and one leaving its queue or whose bubble ended
-  is never drawn again. Every read is one query for the whole line
-  (`readLine`). `Drain` cuts the redraws and waits for them to let go of the
-  state client (`stopRedraws`); the next daemon draws the queue.
+  on is left to the next redraw (its state, its step, its head or its run
+  changed; progress within a step is no move), and one leaving its queue,
+  handed to another daemon or whose bubble ended is never drawn again. A
+  bubble's hold moves and its tabs are drawn under the same lock (`moveHold`),
+  as a merge's move between its own bubble and its batch's is (`drawBubbleIn`).
+  Every read is one query for the whole line (`readLine`). `Drain` cuts the
+  redraws and waits for them to let go of the state client (`stopRedraws`); the
+  next daemon draws the queue.
 - **A BUBBLE IS LIVE EXACTLY WHILE ITS MERGE IS IN A QUEUE** (owner ruling,
   2026-11-21; `livebubbles.go`). The stored queue is the one fact a bubble's
   life is read from. The head book knows every live bubble: those this daemon

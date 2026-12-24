@@ -624,8 +624,11 @@ func (o *orchestrator) publish(repo wsm.RepoKey, ws ids.WorkspaceID, facts Merge
 // install is THE ONE WRITE of a workspace's merge facts, and what follows it
 // on every surface. CHANGE answers the facts to install from the ones STANDING
 // (false when none stand), or false to leave them; it runs under o.mu, so what
-// it decides from is what it replaces. MOVES says the merge itself moved, so a
-// redraw under way draws nothing over it (noteMoveLocked).
+// it decides from is what it replaces. MOVES says the merge itself publishes, so a
+// redraw under way draws nothing over a state or a step it moved to
+// (noteMoveLocked). ITS PROGRESS WITHIN A STEP IS NO MOVE: no row a redraw
+// draws shows it, and counted, every suite edge and replayed commit of a
+// running merge would have the whole line redrawn again.
 func (o *orchestrator) install(repo wsm.RepoKey, ws ids.WorkspaceID, change func(standing MergeFacts, stands bool) (MergeFacts, bool), moves bool) {
 	o.mu.Lock()
 	standing, hadFacts := o.facts[ws]
@@ -636,7 +639,7 @@ func (o *orchestrator) install(repo wsm.RepoKey, ws ids.WorkspaceID, change func
 	}
 	facts.Held = o.heldLocked(ws, facts)
 	o.facts[ws] = facts
-	if moves {
+	if moves && (!hadFacts || standing.State != facts.State || standing.Step != facts.Step) {
 		o.noteMoveLocked(ws)
 	}
 	o.mu.Unlock()

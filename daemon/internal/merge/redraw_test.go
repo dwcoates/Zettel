@@ -345,10 +345,8 @@ func TestRedrawsAskedForDuringOneFoldIntoOneMoreThatReadsTheQueueAfresh(t *testi
 
 	// Assert
 	for _, drawn := range append(folded, first) {
-		select {
-		case <-drawn:
+		if isClosed(drawn) {
 			t.Fatal("a request was answered while the redraw it waits on is held")
-		default:
 		}
 	}
 	close(release)
@@ -390,6 +388,7 @@ func TestARedrawAskedForWhileTheDaemonExitsIsRefusedAndRecorded(t *testing.T) {
 func TestTheDrainCutsTheRedrawRunningAndDropsTheOneOwed(t *testing.T) {
 	// Arrange: a redraw under way, and one more owed for a change since.
 	h := newHarness(t)
+	h.o.drainBound = waitBound
 	enqueue(t, h)
 	release, _ := heldRedraw(t, h)
 	owed := h.o.redrawQueue(context.Background(), h.repoKey())
@@ -399,16 +398,15 @@ func TestTheDrainCutsTheRedrawRunningAndDropsTheOneOwed(t *testing.T) {
 	// Act
 	go func() { h.o.Drain(context.Background()); close(drained) }()
 
-	// Assert: the drop of the one owed says the drain cut them; it then waits
-	// for the one running, which still reads the state client.
 	receiveWithin(t, owed, "the owed redraw dropped")
-	select {
-	case <-drained:
+	if isClosed(drained) {
 		t.Fatal("the drain returned with a redraw still reading the state client")
-	default:
 	}
 	close(release)
 	receiveWithin(t, drained, "the drain")
+	if working := len(h.o.redraws.refuse()); working != 0 {
+		t.Fatalf("%d redraws still ran once the drain returned, want none", working)
+	}
 	h.o.live.Wait()
 	if got := rowsPushed(h); got != rows {
 		t.Fatalf("the cut redraw drew %d rows, want none: the next daemon draws the queue", got-rows)
@@ -440,29 +438,49 @@ func TestARedrawStopsAtTheMergeItsContextEndedOn(t *testing.T) {
 	}
 }
 
-func TestARedrawThatOutlivesTheDrainsBoundIsAnErrorAndDrawsNothingMore(t *testing.T) {
-	// Arrange: a redraw that never gets past its read, and a bound already spent.
-	h := newHarness(t)
-	enqueue(t, h)
-	h.o.drainBound = time.Nanosecond
-	release, _ := heldRedraw(t, h)
-
-	// Act
-	h.o.Drain(context.Background())
-
-	// Assert
-	rows := rowsPushed(h)
-	close(release)
-	h.o.live.Wait()
-	if got := rowsPushed(h); got != rows {
-		t.Fatalf("the cut redraw drew %d rows after the drain gave up the state client, want none", got-rows)
+func TestARedrawTheDrainGivesUpIsAnErrorAndDrawsNothingMore(t *testing.T) {
+	tests := []struct {
+		name string
+		// arrange answers the context the drain is asked under.
+		arrange func(h *harness) context.Context
+		want    string
+	}{
+		{name: "its bound is spent", arrange: func(h *harness) context.Context {
+			h.o.drainBound = time.Nanosecond
+			return context.Background()
+		}, want: "the redraw of a merge queue outlived the drain's bound; the state client closes under it"},
+		{name: "it is cancelled", arrange: func(h *harness) context.Context {
+			h.o.drainBound = waitBound
+			ctx, cancel := context.WithCancel(context.Background())
+			cancel()
+			return ctx
+		}, want: "the drain was cancelled while a merge queue was being redrawn; the state client closes under it"},
 	}
-	if _, ok := dlog.FindRecord(h.logs.Records(), dlog.RecordQuery{Level: dlog.LevelError, Operation: "daemon.merge.drain",
-		Message: "the redraw of a merge queue outlived the drain's bound; the state client closes under it"}); !ok {
-		t.Fatalf("records = %+v, want the overrun at ERROR", h.logs.Records())
-	}
-	if _, ok := h.recordFor(dlog.LevelInfo, opRedraw); !ok {
-		t.Fatalf("records = %+v, want the cut redraw at INFO", h.logs.Records())
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange: a redraw that never gets past its read.
+			h := newHarness(t)
+			enqueue(t, h)
+			ctx := tt.arrange(h)
+			release, _ := heldRedraw(t, h)
+
+			// Act
+			h.o.Drain(ctx)
+
+			// Assert
+			rows := rowsPushed(h)
+			close(release)
+			h.o.live.Wait()
+			if got := rowsPushed(h); got != rows {
+				t.Fatalf("the cut redraw drew %d rows after the drain gave up the state client, want none", got-rows)
+			}
+			if _, ok := dlog.FindRecord(h.logs.Records(), dlog.RecordQuery{Level: dlog.LevelError, Operation: "daemon.merge.drain", Message: tt.want}); !ok {
+				t.Fatalf("records = %+v, want the redraw given up at ERROR", h.logs.Records())
+			}
+			if _, ok := h.recordFor(dlog.LevelInfo, opRedraw); !ok {
+				t.Fatalf("records = %+v, want the cut redraw at INFO", h.logs.Records())
+			}
+		})
 	}
 }
 
@@ -471,28 +489,36 @@ func TestARedrawThatOutlivesTheDrainsBoundIsAnErrorAndDrawsNothingMore(t *testin
 func TestARedrawLeavesAMergeThatMovedOnUnderIt(t *testing.T) {
 	tests := []struct {
 		name string
-		move func(h *harness, ledger ids.LeaseID)
+		move func(t *testing.T, h *harness, ledger ids.LeaseID)
 		// wantAgain is whether another redraw must draw the merge.
 		wantAgain bool
 	}{
-		{name: "its run drew its head", wantAgain: true, move: func(h *harness, ledger ids.LeaseID) {
+		{name: "its run drew its head", wantAgain: true, move: func(_ *testing.T, h *harness, ledger ids.LeaseID) {
 			h.o.publishHead(theWorkspace, ledger, branchLineOf("feature", "master"), 1, headMerging, headRun)
 		}},
-		{name: "its facts changed", wantAgain: true, move: func(h *harness, _ ids.LeaseID) {
+		{name: "its facts changed", wantAgain: true, move: func(_ *testing.T, h *harness, _ ids.LeaseID) {
 			h.o.publish(h.repoKey(), theWorkspace, MergeFacts{State: StateMerging, Step: footer.StepTesting, QueuedAt: h.clock()})
 		}},
-		{name: "it stands under another ledger", wantAgain: true, move: func(h *harness, _ ids.LeaseID) {
+		{name: "it stands under another ledger", wantAgain: true, move: func(_ *testing.T, h *harness, _ ids.LeaseID) {
 			h.o.mu.Lock()
 			defer h.o.mu.Unlock()
 			h.o.ledgerOf[theWorkspace] = "lease-later"
 		}},
-		{name: "it has no bubble here any more", wantAgain: true, move: func(h *harness, _ ids.LeaseID) { h.o.forgetMoved(theWorkspace) }},
-		{name: "it is leaving its queue", move: func(h *harness, ledger ids.LeaseID) {
+		{name: "it has no bubble here any more", wantAgain: true, move: func(_ *testing.T, h *harness, _ ids.LeaseID) { h.o.forgetMoved(theWorkspace) }},
+		{name: "a run took it", wantAgain: true, move: func(t *testing.T, h *harness, _ ids.LeaseID) { liveRun(t, h, theWorkspace) }},
+		{name: "it was handed to another daemon", move: func(t *testing.T, h *harness, _ ids.LeaseID) {
+			forgetTakeBackAtCleanup(t, h, theWorkspace)
+			h.o.mu.Lock()
+			h.o.takenAway[theWorkspace] = suspendPause
+			h.o.mu.Unlock()
+			h.o.forgetMoved(theWorkspace)
+		}},
+		{name: "it is leaving its queue", move: func(_ *testing.T, h *harness, ledger ids.LeaseID) {
 			h.o.mu.Lock()
 			defer h.o.mu.Unlock()
 			h.o.leaving[ledger] = true
 		}},
-		{name: "it stepped aside to be repaired", move: func(h *harness, _ ids.LeaseID) {
+		{name: "it stepped aside to be repaired", move: func(_ *testing.T, h *harness, _ ids.LeaseID) {
 			h.o.mu.Lock()
 			defer h.o.mu.Unlock()
 			h.o.remediating[theWorkspace] = &remediation{}
@@ -506,7 +532,7 @@ func TestARedrawLeavesAMergeThatMovedOnUnderIt(t *testing.T) {
 			ledger, _ := h.o.leaseOf(theWorkspace)
 			var rows, facts int
 			h.db.onHeadsRead = func() {
-				tt.move(h, ledger)
+				tt.move(t, h, ledger)
 				rows, facts = rowsPushed(h), factsTold(h)
 			}
 
@@ -664,6 +690,33 @@ func TestAMergeStartsOnlyOnceItsQueueTabStands(t *testing.T) {
 	if _, _, standing := h.o.bubbleTabs.standing(ledger, roundTabKey(TabQueue, 1)); !standing {
 		t.Fatal("the merge started with no queue tab in its bubble")
 	}
+	h.o.live.Wait()
+}
+
+func TestAMergeCutBeforeItsQueueTabStandsStartsNoStep(t *testing.T) {
+	// Arrange: the merge's bubble holds no tab yet, its first redraw held.
+	h := newHarness(t)
+	enqueue(t, h)
+	ledger, _ := h.o.leaseOf(theWorkspace)
+	h.o.bubbleTabs.forget(ledger)
+	r := steppedRun(h)
+	r.lease = wsm.Lease{ID: ledger}
+	release, _ := heldRedraw(t, h)
+	gone := errors.New("the merge was abandoned")
+	ctx, cancel := context.WithCancelCause(context.Background())
+	cancel(gone)
+
+	// Act
+	err := r.place(ctx)
+
+	// Assert
+	if !errors.Is(err, gone) {
+		t.Fatalf("place = %v, want what cut the merge", err)
+	}
+	if _, started := h.recordFor(dlog.LevelInfo, "daemon.merge.start"); started {
+		t.Fatal("the merge was recorded as started")
+	}
+	close(release)
 	h.o.live.Wait()
 }
 

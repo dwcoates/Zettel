@@ -363,3 +363,39 @@ func TestInstallLeavesTheFactsItsChangeDeclines(t *testing.T) {
 		t.Fatalf("offered %+v, standing %+v, told %d more; want the standing facts offered and left", standing, h.factsOf(theWorkspace), factsTold(h)-told)
 	}
 }
+
+// A MERGE'S PROGRESS WITHIN A STEP IS NO MOVE: counted, it would have the whole
+// line redrawn again for every suite edge and every replayed commit.
+func TestAPublicationIsAMoveOnlyWhenItsStateOrStepChanges(t *testing.T) {
+	standing := MergeFacts{State: StateMerging, Step: footer.StepRebasing, QueuedAt: time.UnixMilli(5), Replayed: 1, Total: 9}
+	tests := []struct {
+		name      string
+		change    func(*MergeFacts)
+		wantMoves uint64
+	}{
+		{name: "another commit replayed", change: func(f *MergeFacts) { f.Replayed = 2 }},
+		{name: "another line of the step", change: func(f *MergeFacts) { f.Line = committingLine("merge(x): y") }},
+		{name: "another step", change: func(f *MergeFacts) { f.Step = footer.StepTesting }, wantMoves: 1},
+		{name: "another state", change: func(f *MergeFacts) { f.State = StateFailed }, wantMoves: 1},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange
+			h := newHarness(t)
+			enqueue(t, h)
+			ledger, _ := h.o.leaseOf(theWorkspace)
+			h.o.publish(h.repoKey(), theWorkspace, standing)
+			before := h.o.drawMoves[ledger]
+			next := standing
+			tt.change(&next)
+
+			// Act
+			h.o.publish(h.repoKey(), theWorkspace, next)
+
+			// Assert
+			if got := h.o.drawMoves[ledger] - before; got != tt.wantMoves {
+				t.Fatalf("%d moves counted, want %d", got, tt.wantMoves)
+			}
+		})
+	}
+}

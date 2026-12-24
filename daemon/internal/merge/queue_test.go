@@ -3612,3 +3612,22 @@ func TestAMergeLeavingItsQueueIsDrawnNoMoreByARedrawThatReadItInLine(t *testing.
 		t.Fatal("the redraw drew the settled queue tab live again")
 	}
 }
+
+func TestAQueueWhoseDeployingMergeHasNoWorkspaceCannotBeViewed(t *testing.T) {
+	// Arrange
+	h := newHarness(t)
+	if _, err := h.db.RecordDeployingMerge(context.Background(), wsm.DeployingMerge{
+		Repo: h.repoKey(), Workspace: "ws-gone", Lease: "lease-gone", Name: "ws-gone", Branch: "agent/gone",
+		TargetDir: h.targetD, ActiveSince: h.clock(), DeployingSince: h.clock(), Timed: true,
+	}); err != nil {
+		t.Fatalf("RecordDeployingMerge: %v", err)
+	}
+
+	// Act
+	_, err := h.o.viewQueue(context.Background(), h.repoKey(), nil)
+
+	// Assert
+	if !errors.Is(err, wsm.ErrNotFound) || !strings.Contains(err.Error(), "resolve the merge still deploying") {
+		t.Fatalf("viewQueue = %v, want the missing workspace of the deploying merge", err)
+	}
+}
