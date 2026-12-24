@@ -389,6 +389,7 @@ returning the SHA string (or the sentinel \"unknown\" when undetermined)."
 ;; latency-report.el is the one path Emacs's measurements take to the
 ;; daemon's metrics; startup.el, stall.el and elisp-build.el queue into it.
 (zettel-workspace--load-module "latency-report")
+(zettel-workspace--load-module "open-latency")
 ;; stale-sink.el asks the daemon whether a registered workspace whose
 ;; directory is gone is still open, and warns only then.
 (zettel-workspace--load-module "stale-sink")

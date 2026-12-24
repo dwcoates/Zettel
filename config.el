@@ -38,6 +38,7 @@
 (zettel-workspace--load-module "popup")
 (zettel-workspace--load-module "daemon-link")
 (zettel-workspace--load-module "latency-report")
+(zettel-workspace--load-module "open-latency")
 (zettel-workspace--load-module "stale-sink")
 (zettel-workspace--load-module "heap-census")
 (zettel-workspace--load-module "mutation-progress")

@@ -166,6 +166,9 @@ answers a bare success, which is what almost every verb's success is."
          ;; A finish orders its workspace's departure; each test's orders
          ;; are its own.
          (zettel-workspace--departed-log-workspaces (make-hash-table :test #'equal))
+         ;; The opens still waited for (open-latency.el): one a test left
+         ;; under way must not be measured by the next one's arrival.
+         (zettel-workspace-open-latency--started nil)
          (zettel-workspace-verbs--pending-landing nil)
          (zettel-workspace-verbs--pending-landing-dispatched-at nil)
          (zettel-workspace-verbs--pending-landing-lander nil)
@@ -472,6 +475,81 @@ retire the registration: the success does."
          (list :op-id op-id
                :event (list :arm :open :value (list :stage :starting-session)))))
       (should-not stages))))
+
+(ert-deftest zettel-workspace-verbs-open-starts-its-latency-before-the-send ()
+  "The tab may arrive ahead of the answer, so the open is noted as it is sent."
+  (zettel-workspace-test-verbs--with nil
+    (let (noted)
+      (cl-letf (((symbol-function 'zettel-workspace-rpc-open-workspace)
+                 (lambda (&rest _) (setq noted (assoc "closed-id" zettel-workspace-open-latency--started)))))
+        ;; Act
+        (zettel-workspace-verb-open (zettel-workspace-test-verbs--ref "closed-id" "/tmp/closed")))
+      ;; Assert
+      (should noted))))
+
+(ert-deftest zettel-workspace-verbs-open-without-a-daemon-starts-no-latency ()
+  "An open that could not be sent is not waited for."
+  (zettel-workspace-test-verbs--with nil
+    (cl-letf (((symbol-function 'zettel-workspace-verbs--conn)
+               (lambda (&optional _ws) (user-error "zettel: no daemon connection"))))
+      ;; Act
+      (should-error (zettel-workspace-verb-open (zettel-workspace-test-verbs--ref "closed-id" "/tmp/closed")) :type 'user-error))
+    ;; Assert
+    (should-not zettel-workspace-open-latency--started)))
+
+(ert-deftest zettel-workspace-verbs-open-success-keeps-its-latency-running ()
+  "The answer is not the end: the open runs on until its panels stand."
+  (zettel-workspace-test-verbs--with
+      nil
+    ;; Act
+    (zettel-workspace-verb-open (zettel-workspace-test-verbs--ref "closed-id" "/tmp/closed"))
+    ;; Assert
+    (should (assoc "closed-id" zettel-workspace-open-latency--started))))
+
+(ert-deftest zettel-workspace-verbs-open-refused-forgets-its-latency ()
+  "A refused open brings no tab, so a later arrival is not measured from it."
+  (zettel-workspace-test-verbs--with
+      '((:open . (:response (:arm :error :value (:cause (:arm :unknown-workspace :value nil))))))
+    ;; Act
+    (zettel-workspace-verb-open (zettel-workspace-test-verbs--ref "closed-id" "/tmp/closed"))
+    ;; Assert
+    (should-not (assoc "closed-id" zettel-workspace-open-latency--started))))
+
+(ert-deftest zettel-workspace-verbs-open-refused-keeps-the-generic-wording ()
+  "Forgetting the latency claims no arm: the refusal is reported as ever."
+  (zettel-workspace-test-verbs--with
+      '((:open . (:response (:arm :error :value (:cause (:arm :unknown-workspace :value nil))))))
+    ;; Act
+    (zettel-workspace-verb-open (zettel-workspace-test-verbs--ref "closed-id" "/tmp/closed"))
+    ;; Assert
+    (should (zettel-workspace-test-verbs--messaged-p "open refused: unknown-workspace"))))
+
+(ert-deftest zettel-workspace-verbs-open-timed-out-keeps-its-latency-running ()
+  "An open nobody answered in time may still bring its tab, and counts as slow."
+  (zettel-workspace-test-verbs--with
+      '((:open . (:failure (:kind :timeout :message "timed out"))))
+    ;; Act
+    (zettel-workspace-verb-open (zettel-workspace-test-verbs--ref "closed-id" "/tmp/closed"))
+    ;; Assert
+    (should (assoc "closed-id" zettel-workspace-open-latency--started))))
+
+(ert-deftest zettel-workspace-verbs-open-cut-off-keeps-its-latency-running ()
+  "A connection lost after the open was sent says nothing of the open."
+  (zettel-workspace-test-verbs--with
+      '((:open . (:failure (:kind :transport :message "closed"))))
+    ;; Act
+    (zettel-workspace-verb-open (zettel-workspace-test-verbs--ref "closed-id" "/tmp/closed"))
+    ;; Assert
+    (should (assoc "closed-id" zettel-workspace-open-latency--started))))
+
+(ert-deftest zettel-workspace-verbs-open-no-daemon-received-forgets-its-latency ()
+  "An open whose dial nobody answered can bring no tab."
+  (zettel-workspace-test-verbs--with
+      '((:open . (:failure (:kind :transport :message "refused" :unreached t))))
+    ;; Act
+    (zettel-workspace-verb-open (zettel-workspace-test-verbs--ref "closed-id" "/tmp/closed"))
+    ;; Assert
+    (should-not (assoc "closed-id" zettel-workspace-open-latency--started))))
 
 (ert-deftest zettel-workspace-verbs-open-without-a-daemon-registers-no-op ()
   "With no daemon to send to, no op is left waiting for a push."

@@ -952,6 +952,9 @@ re-routes their frontend resolution instead."
          ;; whether a LATER test's arrival opens panels at all.
          (zettel-workspace--panels-arrivals-armed nil)
          (zettel-workspace--panels-arrival-reasons (make-hash-table :test 'equal))
+         ;; The opens still waited for (open-latency.el): one a test left
+         ;; under way must not be measured by the next one's arrival.
+         (zettel-workspace-open-latency--started nil)
          ;; The opens (open-tabs.el) are process-wide and hold every tab
          ;; until the daemon answers it open: a test reconciling a roster
          ;; runs with the startup OVER and every open answered ready at once
