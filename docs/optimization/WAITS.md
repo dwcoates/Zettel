@@ -104,7 +104,9 @@ other shared fakes. Since 2026-12-24 none does.
    says exactly which waits passing tests sit through, in the test binary and in
    every daemon, store and sidecar it starts, with no extra run. The series are
    `zettel_test_unit_timer_fires` and `zettel_test_unit_timer_seconds`, and the
-   ranking recipe is in the `/zettel-metrics` catalog. It counts the waits
+   ranking recipe is in the `/zettel-metrics` catalog. Every run's log also lists,
+   per unit, each one-shot wait of 10 ms or more that ran out ("sat through"), so
+   whoever adds one sees it before the gate does. It counts the waits
    PRODUCTION code armed: a harness's own polls take their tickers from `time`
    and are not in it. An `After` counts whether or not anyone still waited,
    since nobody can stop one, so its rows are an upper bound.
@@ -139,21 +141,160 @@ decided on the census's evidence.
    none, or a stated reason at the site.
 2. The census shows no one-shot timer of 10 ms or more firing in a passing
    test, except sites declared with a reason.
-3. No poll of our own processes in Go test code. 37 tickers today.
-4. Goals for integration and e2e wall time are set from the first census.
+3. No poll of our own processes in Go test code. 37 tickers at the start. Counted
+   again on 2026-12-24, sleeps and yields included: 35 sites before that day's
+   work and 26 after it. 20 of the 26 are the sidecar's integration tests, which
+   go with the sidecar's own polls (`WAITS-SIDECAR.md`). The other 6 stay, each
+   with its reason beside it:
+
+   | Site | Count | Why no event ends it |
+   | --- | --- | --- |
+   | daemon harness `procstate.go` | 2 | a stop is reported to the process's parent alone, and nothing says when its last thread has left the CPU |
+   | daemon harness `proctable_darwin.go` | 1 | a process stopped before its exec ends raises neither an exec nor an exit |
+   | daemon harness `daemon.go`, a yield | 1 | an exited process leaves the kernel's listing with no event |
+   | `grantedclock/beat.go` | 1 | it is the granted clock: a reading of CPU accounting |
+   | store integration, once a second | 1 | a spinning store logs nothing, and CPU spent raises no event. It read every 50 ms before, through a forked `ps` on macOS |
+
+   `daemon/reposcans` `TestNoTestPolls` holds the line: Go test code may not call
+   `time.Sleep`, `time.Tick`, `time.NewTicker` or `runtime.Gosched` outside a
+   list of files, each with its reason, and an entry no longer needed fails too.
+   `time.After` stays allowed, since it is how a wait is bounded. The rule cannot
+   tell a loop over `time.After` from a bound, and `e2e/realtest`, which a person
+   runs, waits that way.
+4. A daemon integration test that stays sits through no one-shot timer of 10 ms
+   or more, except the two the first census names below. Its wall time is then
+   its own work and its wait for a core, which are not this area's.
 
 ## The order
 
 1. The foundation, alone: the shared package, the fake, every production site
-   moved onto it, the rule, the census. LANDED 2026-12-23.
-2. Together, once it lands:
+   moved onto it, the rule, the census. DONE 2026-12-23 on `shared-clock`, in
+   the merge queue.
+2. Together, built on each other's branches rather than waiting for the queue:
    - the unit waits in the table above. DONE 2026-12-23
    - every hand-written fake clock replaced by `clocktest.Fake`, and every
-     production package's own clock by the shared one. DONE 2026-12-24
+     production package's own clock by the shared one: `one-fake-clock`, DONE
+     2026-12-24
    - the sidecar's one-second poll, which delayed every answer the user reads: the
-     kernel says which files changed (`WAITS-SIDECAR.md`). Median pickup before,
+     kernel says which files changed (`WAITS-SIDECAR.md`). `sidecar-kernel-events`,
+     DONE 2026-12-24, and every test it changed passed. Median pickup before,
      0.52 s. After: measured on the live sidecar once deployed
-3. What the tests that stay still wait on, once their movers have landed: the
-   polls in the harnesses they use, and what the census ranks first. Only tests in
+   - the polls in the daemon harness, the e2e stack, and the store's and learn's
+     integration helpers, agreed with `test-shared-setup`: DONE 2026-12-24
+     on `test-waits`, whose changed tests all passed. 9 of the 15 outside the
+     sidecar's tests now end on an event. A
+     wait on a file follows the file. A wait on a socket or on a stored cursor
+     follows the log of the service that writes a record after it, since neither
+     raises an event itself. Every module shares the one wait,
+     `zettel/logging/kernelevent/awaittest`
+3. What the census ranks first in the tests that stay. Only tests in
    `tier-moves/STAY.tsv` are touched: 32 of 275 daemon integration tests, 8 e2e
-   scenario steps and 6 e2e measurements, 10 store, 4 sidecar and 1 learn. The rest are leaving.
+   scenario steps and 6 e2e measurements, 10 store, 4 sidecar and 1 learn. The
+   rest are leaving.
+4. What an audit of production's own delays ranks first. The rule makes every
+   production wait one a test can control. It does not say which of them a user, a
+   restart or a merge sits through while nothing is wrong. DONE 2026-12-24, in
+   "What production waits for" below.
+
+## The first census of the tests that stay
+
+One run of the 32 staying daemon integration tests, 2026-12-24 01:23 to 01:27, at
+a load of 51 rising to 98 on 16 cores. All passed. A census counts timers that ran
+out, which load moves far less than it moves a test's wall time.
+
+| Site | What ran out | What it means |
+| --- | --- | --- |
+| `worktreereap.(*Reaper).Run` | 29 waits, 5.6 s, in one unit | the reaper's test set it sweeping every 0.2 s, and waited for three sweeps: 0.6 s at most. It now asks for the one sweep it needs. DONE 2026-12-24: the test takes 0.66 s, from 5.6 s in a gate |
+| `footer.(*resolver).armMomentary` | 1 wait, 1.5 s | a status's display time, in a test whose subject is something else, so nothing waited for it |
+| `wifirpc` and `newsdigestfront`, `watchFirst` | at most 2.1 s, 40 times | a bound on a service's first answer, abandoned when the answer came. A bare `After` cannot say it was abandoned, so the census says "at most". Nothing waited |
+
+- The five units took 15 to 23 s of wall and 14 to 19 s of CPU each. So these tests
+  are no longer slow because they wait. They are slow because of what they run.
+- The two `watchFirst` functions were the same code twice, inside a loop four
+  clients each wrote: reopen a service's watch, end when the service cannot be
+  reached, wait out a shortage of open files. DONE 2026-12-24: the loop is one
+  package, `daemon/internal/servicewatch`, and its bound is a callback stopped at
+  the first message, so the census no longer sees it.
+
+The end-to-end scenarios that stay, 2026-12-24 03:16, at a load of 28. All passed.
+Nothing sat through any of what ran out:
+
+| Site | What ran out | What it means |
+| --- | --- | --- |
+| the sidecar's `daemonclient.(*Client).Forward` | 1 wait, 2 s, in `ColdGate` | its bound on handing a log record to the daemon, which the scenario had just killed. The record waits in the socket's queue for the next daemon. No reader waits for it |
+| the store's checkpoint timer | 1 wait, 2 s, in each of two scenarios | the checkpoint runs once the store has been idle for 2 s, by design, and beside its other work |
+| `wifirpc` and `newsdigestfront`, `watchFirst` | at most 2.1 s, once each | the same bound as above |
+
+The end-to-end scenarios that stay, 2026-12-24 03:16, at a load of 28. All passed.
+Nothing sat through any of what ran out:
+
+| Site | What ran out | What it means |
+| --- | --- | --- |
+| the sidecar's `daemonclient.(*Client).Forward` | 1 wait, 2 s, in `ColdGate` | its bound on handing a log record to the daemon, which the scenario had just killed. The record waits in the socket's queue for the next daemon. No reader waits for it |
+| the store's checkpoint timer | 1 wait, 2 s, in each of two scenarios | the checkpoint runs once the store has been idle for 2 s, by design, and beside its other work |
+| `wifirpc` and `newsdigestfront`, `watchFirst` | at most 2.1 s, once each | the same bound as above |
+
+## What production waits for
+
+An audit of all 211 or so armed waits in production Go, read on 2026-12-24 and
+counted by hand. 153 are failure bounds, which no healthy path waits for. 30 are
+repeats. 28 are delays, 16 of them on a healthy path and 12 after a fault. Restarts,
+handovers, adoption and lock release already end on kernel events.
+
+Changed:
+
+- **The host stall monitor** ticked four times a second for the daemon's whole
+  life, for its one reader's calls a few times a day. It now runs only during them.
+- **An outage the daemon itself observed** ended at its next five-second beat. It is
+  now probed the moment the operating system says the network changed.
+- **The sidecar's one-second poll**, found first, is `sidecar-kernel-events`.
+
+Left alone, with the reason:
+
+- **The CPU governor's one-second reads.** They hold nothing back while it is off,
+  as it is for this program. Its first decision still waits a median 63 ms for
+  readings it does not use, over 41 runs. Told to `test-admission`, which owns the
+  file.
+- **Retry delays after a fault** (a severed session's 10 s, a handover's 30 s, the
+  release push's 5 min). The daemon's logs from 2026-12-23 10:47 to 2026-12-24
+  01:52 hold 1,776 session watch starts and not one of these, nor an outage. So the
+  outage fix above is right but rare. Nobody waits for the push.
+- **Paces of an outside service with no event to wait for:** pull requests 5 s,
+  Slack 15 to 20 s, the main checkout's sync 60 s. The Slack digest's 45 s and
+  `workspace gather`'s 5 min are choices, not waits.
+- **A link opened in the browser** answers after up to 2 s when the browser was not
+  running. The browser opens at once either way.
+- **The lock watchdog's one-second tick.** Running it only while a lock is held
+  would put work on every hot lock's path.
+
+## Failure bounds that fired on healthy work
+
+A failure bound is no wait, but one that is smaller than a loaded host's stall
+fails work that is ending. Between 20:41 on 2026-12-23 and 02:47 on 2026-12-24
+these failed most merge gates.
+
+- **A service's stop.** Its loops had 100 ms, then 300 ms, for the whole stop.
+  The services' own records show one step of it, from one log line to the next,
+  taking up to 351 ms. Since the landing at 03:32 on 2026-12-24 the bounds are
+  counted in the stop's steps at that worst: 5 s for the loops and 1.5 s for the
+  drain, in `servicemain` for every service. This is a raised bound, from a new
+  measurement. No passing test waits for it, because every step ends on its own
+  event.
+- **The webapp layer's handover.** The page bounded 15 s of wall time over a chain
+  that the Go side already bounds in granted time. The page now has no bound of its
+  own there.
+- **Measured at a load of 80 on 16 CPUs:** 911 children killed and reaped one at a
+  time took 0.3 ms at the median and 48 ms at worst. Of the 15 slowest, 8
+  spent most of that time not waiting for a CPU, so a bound counted in granted time
+  alone would not have covered a stop.
+
+## Measured and left alone
+
+- **Unit tests that wait less than 0.15 s.** Over the three days to 2026-12-23,
+  123 Go unit tests took 0.02 to 0.15 s and used CPU for less than half of it. They
+  waited 4.5 s together, over every core. 1.6 s of that was testrun's hanging
+  commands, since cut to 10 ms each. The rest is a few hundredths of a second a
+  test.
+- **Processes a test starts that sleep.** The census cannot see them. Read on
+  2026-12-24: every real one in Go test code is a stand-in the test kills or
+  outlasts on purpose, and the others are command lines that are only text.
