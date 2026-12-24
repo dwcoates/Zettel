@@ -253,7 +253,8 @@ Each entry says what was decided, why, and what it departs from.
 
 - Asked (2026-10-20): fix `prompt_echo` and `workspace_open`, both profile-only.
 - `workspace_open` is measured by the daemon, from `OpenWorkspace` arriving
-  to it answering success with the session up. The editor's tab opening
+  to it answering success. An open has started no session since 2026-10-28, so
+  the answer does not wait for one. The editor's tab opening
   before the call reaches the daemon is not part of it: that span is
   Emacs's, and Emacs reports no latency of its own (call 8).
 - `prompt_echo` is measured by the webapp from the instant Emacs stamps as
@@ -326,3 +327,34 @@ Each entry says what was decided, why, and what it departs from.
 - The queue's hold for a deploy is two existing series, each from its own
   start: the deploying merge step (landing teardown to the check's end) and
   the chain (first deploy to the queue advancing). Neither was duplicated.
+
+## 19. A start's compaction is not its vendor start, and a create or open is timed step by step
+
+- Asked (2026-12-23): the stored timings of creating, opening and starting a
+  workspace say where the time went.
+- Found: `session_start`'s `vendor` read 22 s at p90 for `resume`, because the
+  summary a compacting start asks for first was timed inside it. Every resume
+  that compacted nothing took under 5 s.
+- Built: `compaction` is a phase of its own under the start's own cause, and
+  `vendor` is the attempt's StartSession calls alone, with their own outcome;
+  the daemon's reads and writes around them are in `total`, so a slow database
+  never reads as a slow vendor. An attempt that asks again (a cold refusal the
+  daemon pays) is still one observation of each, and one that failed before its
+  StartSession has no `vendor`. The `total` of a start that compacted is
+  recorded under the cause `compacted`, so the other causes' totals compare
+  starts of one kind. A carried conversation's summary counts as a compaction:
+  it is the same call at the same point, and costs the same.
+- Departs: `total` by cause means something else from this change on, since
+  compacting starts left `resume` and the rest. `total` without `cause` is the
+  figure that compares across it.
+- Built: `zettel_workspace_step_seconds`. A timer is in exactly one step at
+  every instant, so the steps add up to the total by construction and a gap
+  is the step `other`, not a difference to notice. A step that did not run has
+  no observation, so a step's quantile is of the operations that ran it.
+- `worktree` and `held` say only what happened: a create whose worktree could
+  not be cut reads `none`, and so does one that could not be held.
+- A held create is timed whole, its wait a step of its own, since that is how
+  long its requester waited; the `held` label keeps it out of the figures that
+  are about the daemon's own work.
+- Not built: the user's key to the opened tab, which only Emacs sees. It was
+  handed to the workspace that holds those files.
