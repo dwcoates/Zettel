@@ -1,6 +1,7 @@
 package suites
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"io/fs"
@@ -21,8 +22,9 @@ import (
 //
 // A package whose dependencies cannot be made ready is an error here and again
 // when its suite is planned, where it fails that suite alone; so a caller that
-// goes on to plan says it and goes on.
-func Ready(repo string, selected []roster.Suite) error {
+// goes on to plan says it and goes on. Once CTX is done, the installs still
+// running are killed.
+func Ready(ctx context.Context, repo string, selected []roster.Suite) error {
 	packages := npmPackages(repo, selected)
 	errs := make([]error, len(packages))
 	var wg sync.WaitGroup
@@ -30,7 +32,7 @@ func Ready(repo string, selected []roster.Suite) error {
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
-			errs[i] = ensureNpmDeps(repo, dir)
+			errs[i] = ensureNpmDepsUntil(ctx, repo, dir)
 		}()
 	}
 	wg.Wait()

@@ -573,7 +573,7 @@ func runIn(ctx context.Context, log *run.Log, args cli.Args, self, histPath, roo
 	}
 	var phases *cli.Phases
 	if len(args.First) > 0 {
-		if phases, err = readyPhases(args, log); err != nil {
+		if phases, err = readyPhases(ctx, args, log); err != nil {
 			return aborted("%v", err)
 		}
 	}

@@ -1,11 +1,13 @@
 package suites
 
 import (
+	"context"
 	"errors"
 	"os"
 	"path/filepath"
 	"slices"
 	"strings"
+	"syscall"
 	"testing"
 
 	"zettel/testrun/roster"
@@ -38,7 +40,7 @@ func TestReadyEnsuresEachPackageOnceAndMakesTheCaches(t *testing.T) {
 	repo := readyRepo(t, `mkdir "$0.$(basename "$1")"`)
 
 	// Act
-	err := errors.Join(Ready(repo, readyRoster), MakeCaches(repo, readyRoster))
+	err := errors.Join(Ready(context.Background(), repo, readyRoster), MakeCaches(repo, readyRoster))
 
 	// Assert
 	if err != nil {
@@ -76,13 +78,39 @@ func TestReadyAnswersAnInstallThatFails(t *testing.T) {
 	repo := readyRepo(t, "echo registry down >&2; exit 1")
 
 	// Act
-	err := Ready(repo, readyRoster[:1])
+	err := Ready(context.Background(), repo, readyRoster[:1])
 
 	// Assert
 	for _, want := range []string{"ensure the npm deps of " + filepath.Join(repo, "webapp"), "registry down"} {
 		if err == nil || !strings.Contains(err.Error(), want) {
 			t.Errorf("Ready() = %v, want it to say %q", err, want)
 		}
+	}
+}
+
+func TestReadyKillsItsInstallsOnceItIsCut(t *testing.T) {
+	// Arrange: a package whose install says it runs, then never ends.
+	fifo := filepath.Join(t.TempDir(), "began")
+	if err := syscall.Mkfifo(fifo, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	repo := readyRepo(t, `echo "$1" > "`+fifo+`"; exec /bin/sleep 300`)
+	stopped := errors.New("the run was stopped")
+	ctx, cancel := context.WithCancelCause(context.Background())
+	defer cancel(nil)
+	ended := make(chan error, 1)
+	go func() { ended <- Ready(ctx, repo, readyRoster[:1]) }()
+	if _, err := os.ReadFile(fifo); err != nil {
+		t.Fatal(err)
+	}
+
+	// Act
+	cancel(stopped)
+	err := <-ended
+
+	// Assert
+	if !errors.Is(err, stopped) {
+		t.Fatalf("Ready() = %v, want the cut's cause", err)
 	}
 }
 

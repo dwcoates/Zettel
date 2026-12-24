@@ -1,6 +1,7 @@
 package suites
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -14,7 +15,13 @@ import (
 // held to ensureLimit. A failure is WHAT failing, carrying the script's whole
 // combined output.
 func runEnsure(what, path string, args ...string) error {
-	_, err := command.Combined(command.Call{What: what, Limit: ensureLimit, Env: os.Environ(), Name: path, Args: args})
+	return runEnsureUntil(context.Background(), what, path, args...)
+}
+
+// runEnsureUntil is runEnsure for a caller that may be cut: once CTX is done the
+// script is killed, with everything it started.
+func runEnsureUntil(ctx context.Context, what, path string, args ...string) error {
+	_, err := command.Combined(command.Call{What: what, Limit: ensureLimit, Ctx: ctx, Env: os.Environ(), Name: path, Args: args})
 	if err != nil {
 		return fmt.Errorf("suites: %w", err)
 	}
@@ -31,8 +38,15 @@ var npmDeps sync.Map
 // up to two configs), and asking costs 0.75 CPU-seconds even of a tree that
 // needs nothing (2026-12-24).
 func ensureNpmDeps(module, dir string) error {
+	return ensureNpmDepsUntil(context.Background(), module, dir)
+}
+
+// ensureNpmDepsUntil is ensureNpmDeps for a caller that may be cut (CTX): the
+// run's one install is killed with the caller that started it, whose whole run
+// is ending.
+func ensureNpmDepsUntil(ctx context.Context, module, dir string) error {
 	once, _ := npmDeps.LoadOrStore(dir, sync.OnceValue(func() error {
-		return runEnsure("ensure the npm deps of "+dir, filepath.Join(module, "bin", "ensure-deps.sh"), dir)
+		return runEnsureUntil(ctx, "ensure the npm deps of "+dir, filepath.Join(module, "bin", "ensure-deps.sh"), dir)
 	}))
 	return once.(func() error)()
 }
