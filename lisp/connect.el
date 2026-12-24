@@ -83,6 +83,7 @@
 
 (declare-function zettel-workspace--capture-log-scope "core" (scope))
 (declare-function zettel-workspace-stall-culprit-wrap "stall-culprit" (source method fn))
+(declare-function zettel-workspace-push-cost-measure "push-cost" (method bytes fn))
 (declare-function zettel-workspace--global-state-file "core" (relative))
 (declare-function zettel-workspace--now "core" ())
 (declare-function zettel-workspace--log-excerpt "core" (text &optional chars))
@@ -1127,16 +1128,20 @@ the payload in context and THE STREAM STAYS OPEN, because one bad reaction
 must not tear down a standing subscription."
   (let ((method (zettel-workspace-connect-stream-method stream))
         (log-scope (zettel-workspace-connect-stream-log-scope stream)))
-    (condition-case err
-        (let ((parsed (zettel-workspace-connect--parse-json payload)))
-          (condition-case push-err
-              (funcall (zettel-workspace-connect-stream-on-push stream) parsed)
-            (error
-             (zettel-workspace--error log-scope "elisp.connect.push-handler-error method={method} error={error} payload={payload}"
-                                :method (prin1-to-string method) :error (prin1-to-string push-err) :payload (prin1-to-string payload)))))
-      (error
-       (zettel-workspace--error log-scope "elisp.connect.push-unparsable method={method} error={error} payload={payload}"
-                          :method (prin1-to-string method) :error (prin1-to-string err) :payload (prin1-to-string payload))))))
+    ;; What the push costs is tallied by its kind (push-cost.el).
+    (zettel-workspace-push-cost-measure
+     method (string-bytes payload)
+     (lambda ()
+       (condition-case err
+           (let ((parsed (zettel-workspace-connect--parse-json payload)))
+             (condition-case push-err
+                 (funcall (zettel-workspace-connect-stream-on-push stream) parsed)
+               (error
+                (zettel-workspace--error log-scope "elisp.connect.push-handler-error method={method} error={error} payload={payload}"
+                                   :method (prin1-to-string method) :error (prin1-to-string push-err) :payload (prin1-to-string payload)))))
+         (error
+          (zettel-workspace--error log-scope "elisp.connect.push-unparsable method={method} error={error} payload={payload}"
+                             :method (prin1-to-string method) :error (prin1-to-string err) :payload (prin1-to-string payload))))))))
 
 (defun zettel-workspace-connect--deliver-frames (stream frames)
   "Hand FRAMES, read off STREAM's socket in order, to STREAM one at a time.

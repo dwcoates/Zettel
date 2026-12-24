@@ -1152,6 +1152,7 @@ signals."
                 (zettel-workspace-open-tabs--state (make-hash-table :test 'equal))
                 (zettel-workspace-open-tabs--page-waits (make-hash-table :test 'equal))
                 (zettel-workspace-open-tabs--rows nil)
+                (zettel-workspace-push-cost--tally nil)
                 (zettel-workspace-open-tabs--startup 'done)
                 (zettel-workspace-open-tabs--startup-selected nil)
                 (zettel-workspace-open-tabs-sender #'zettel-workspace-open-tabs--send-to-daemon)

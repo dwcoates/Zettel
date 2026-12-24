@@ -308,6 +308,9 @@ returning the SHA string (or the sentinel \"unknown\" when undetermined)."
 (zettel-workspace--load-module "wire-roster")
 (zettel-workspace--load-module "wire-verbs")
 (zettel-workspace--load-module "wire-chat")
+;; WHY: push-cost.el measures every push connect.el reads and rpc.el hands
+;; on, through stall-culprit.el's counters, so it loads between them.
+(zettel-workspace--load-module "push-cost")
 ;; WHY: connect.el is the Connect-over-HTTP/1.1 transport every daemon
 ;; exchange rides.  It loads right after the codec, whose error it never
 ;; needs but whose consumers all sit above it, and before any consumer of

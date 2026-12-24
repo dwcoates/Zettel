@@ -46,6 +46,7 @@
 (require 'cl-lib)
 
 (declare-function zettel-workspace-wire-call "wire-common" (direction codec value))
+(declare-function zettel-workspace-push-cost-apply "push-cost" (decoded handler))
 (declare-function zettel-workspace--log-excerpt "core" (text &optional chars))
 (declare-function zettel-workspace--capture-log-scope "core" (scope))
 
@@ -335,7 +336,7 @@ and so needs no codec."
                     (lambda (err)
                       (zettel-workspace--error log-scope "elisp.rpc.push-invalid method={method} error={error} body={body}"
                                          :method (prin1-to-string method) :error (prin1-to-string err) :body (prin1-to-string (zettel-workspace-rpc--logged-body alist)))))))
-         (funcall on-push (car decoded))))
+         (zettel-workspace-push-cost-apply (car decoded) on-push)))
      (lambda (outcome)
        (zettel-workspace--info log-scope "elisp.rpc.stream-close method={method} outcome={outcome}" :method (prin1-to-string method) :outcome (prin1-to-string (car outcome)))
        (when on-close (funcall on-close outcome)))

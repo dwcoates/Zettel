@@ -1555,6 +1555,19 @@ frames begin."
     (should (equal (nreverse zettel-workspace-test-connect--pushes)
                    '(((n . 1)) ((n . 2)))))))
 
+(ert-deftest zettel-workspace-test-connect-stream-measures-each-push ()
+  "Every push is measured under its method, by its payload's bytes."
+  ;; Arrange
+  (zettel-workspace-test-connect--with-stream
+    (let ((measured nil))
+      (cl-letf (((symbol-function 'zettel-workspace-push-cost-measure)
+                 (lambda (method bytes fn) (push (list method bytes) measured) (funcall fn))))
+        ;; Act
+        (zettel-workspace-test-connect--feed record (zettel-workspace-connect-envelope-encode 0 "{\"n\":1}")))
+      ;; Assert
+      (should (equal (list measured zettel-workspace-test-connect--pushes)
+                     '((("WatchDaemon" 7)) (((n . 1)))))))))
+
 (ert-deftest zettel-workspace-test-connect-stream-clean-end-frame-closes-as-ended ()
   "A terminal envelope carrying `{}' closes the stream as `(:ended)'."
   ;; Arrange / Act

@@ -963,6 +963,8 @@ re-routes their frontend resolution instead."
          (zettel-workspace-open-tabs--reattached-while-asked (make-hash-table :test 'equal))
          (zettel-workspace-open-tabs--page-waits (make-hash-table :test 'equal))
          (zettel-workspace-open-tabs--rows nil)
+         ;; What the minute's pushes cost, by kind (push-cost.el).
+         (zettel-workspace-push-cost--tally nil)
          (zettel-workspace-open-tabs--startup 'done)
          (zettel-workspace-open-tabs--startup-selected nil)
          (zettel-workspace-open-tabs-sender #'zettel-workspace-test--open-tabs-answer-ready)
