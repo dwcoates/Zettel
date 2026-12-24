@@ -693,3 +693,56 @@ func TestAQuestionsHandOffIsStopped(t *testing.T) {
 		})
 	}
 }
+
+func TestAQuestionsHandOffWaitsForTheCreateGateOutsideItsBound(t *testing.T) {
+	// Arrange: a stand-down has shut the gate, and the bound is over as soon as
+	// it starts.
+	h := newHarness(t)
+	withAskable(h)
+	withQuestionIntake(h)
+	h.Verbs.creates = h.Creates
+	h.Server.(*server).cardQuestionBound = time.Nanosecond
+	h.Creates.Close("")
+
+	// Act: the stand-down is abandoned.
+	_, err := h.Server.SubmitHeld(context.Background(), heldPrompt(h, heldQuestionAbout("row-1")))
+	h.Creates.Reopen()
+
+	// Assert
+	var running *prompthandler.InFlightError
+	if !errors.As(err, &running) {
+		t.Fatalf("SubmitHeld = %v, want the hand-off running", err)
+	}
+	<-running.Done
+	if len(h.Verbs.intakeQuestions) != 1 {
+		t.Fatalf("questions = %+v, want one handed over once the gate reopened", h.Verbs.intakeQuestions)
+	}
+	if !h.Verbs.intakeQuestionGated {
+		t.Fatal("the hand-off held no ticket of the create gate")
+	}
+	if got := h.Creates.InFlight(); got != 0 {
+		t.Fatalf("%d tickets held after the hand-off, want none", got)
+	}
+}
+
+func TestAQuestionsHandOffNeverBeginsInADaemonThatStoodDown(t *testing.T) {
+	// Arrange
+	h := newHarness(t)
+	withAskable(h)
+	log := dlog.NewTestLogger()
+	h.Surfaces.workspace = log
+	ask(t, h, "row-1")
+	h.Creates.Close("")
+	h.Server.(*server).cancel()
+
+	// Act
+	_, err := h.Server.(*server).SubmitPrompt(context.Background(), connect.NewRequest(submitRequest()))
+
+	// Assert
+	if err == nil || len(h.Verbs.intakeQuestions) != 0 {
+		t.Fatalf("SubmitPrompt = %v with questions %+v, want a failure and none handed over", err, h.Verbs.intakeQuestions)
+	}
+	if _, ok := dlog.FindRecord(log.Records(), dlog.RecordQuery{Level: dlog.LevelInfo, Operation: opResponseQuestion, Message: "the daemon stood down before the question was handed over; nothing was begun"}); !ok {
+		t.Fatalf("want an INFO %s record, got %+v", opResponseQuestion, log.Records())
+	}
+}

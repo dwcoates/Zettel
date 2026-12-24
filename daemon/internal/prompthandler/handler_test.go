@@ -354,6 +354,16 @@ func TestWithRedriveSetsTheQueuesOwnMark(t *testing.T) {
 	}
 }
 
+func TestWithoutRedriveClearsTheQueuesOwnMark(t *testing.T) {
+	// Act
+	ctx := WithoutRedrive(WithRedrive(context.Background()))
+
+	// Assert
+	if promptqueue.IsRedrive(ctx) {
+		t.Fatal("promptqueue.IsRedrive(WithoutRedrive(ctx)) = true, want the mark cleared for the queue too")
+	}
+}
+
 func TestSubmitForwardsWithoutAKeyWhenNoneWasSupplied(t *testing.T) {
 	// Arrange
 	h := newHarness(t)

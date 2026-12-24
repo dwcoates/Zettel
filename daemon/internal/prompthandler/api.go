@@ -97,6 +97,12 @@ func WithRedrive(ctx context.Context) context.Context {
 	return promptqueue.WithRedrive(ctx)
 }
 
+// WithoutRedrive clears WithRedrive's mark, for a submission of its own that a
+// re-driven one makes (promptqueue.WithoutRedrive).
+func WithoutRedrive(ctx context.Context) context.Context {
+	return promptqueue.WithoutRedrive(ctx)
+}
+
 // isRedrive reports whether ctx carries WithRedrive's mark.
 func isRedrive(ctx context.Context) bool {
 	return promptqueue.IsRedrive(ctx)

@@ -29,7 +29,9 @@ const opResponseQuestion = "daemon.server.response_question"
 // case is creating an intake workspace. MEASURED from the daemon's records of 113
 // creates, 2026-12-21 to 2026-12-24, from the worktree step's start to the
 // created workspace: median 10.7s, p90 45.6s, slowest healthy 99.1s, on a host
-// busy with other workspaces' work. Four minutes is 2.4 times the slowest.
+// busy with other workspaces' work. Four minutes is 2.4 times the slowest. A
+// second question about one card waits out the first's create inside its own
+// bound and then only sends, so its slowest healthy case is the same create's.
 const defaultCardQuestionBound = 4 * time.Minute
 
 // A QUESTION ABOUT A CARD of the feed (a final response's first, every card's
@@ -297,13 +299,24 @@ func (s *server) handQuestion(ctx context.Context, subject resolved, row *fronte
 	err := s.deps.Prompts.HandOff(ctx, ws, key, func() (bool, error) {
 		// THE HAND-OFF OUTLIVES THE CALL AND ENDS WITH THE DAEMON. The editor
 		// hangs up after 10s, which used to cancel a slow create and undo it.
-		// A stand-down waits for a create (creategate), and one that ends the
-		// daemon ends this context. An asker moved to another daemon meanwhile
-		// is covered by what AskAboutCard records, never by this wait: the
-		// intake's insert is refused a second time for one request, so of two
-		// daemons trying one send only one makes a workspace.
+		// A stand-down that ends the daemon ends this context. An asker moved to
+		// another daemon meanwhile is covered by what AskAboutCard records, never
+		// by this wait: the intake's insert is refused a second time for one
+		// request, so of two daemons trying one send only one makes a workspace.
 		life, cancel := s.backgroundContext(ctx)
 		defer cancel()
+		// IT HOLDS THE CREATE GATE THROUGHOUT, so a daemon standing down waits for
+		// all of it, the undo of a half-made intake and the send to an addressee
+		// as much as a create. The bound starts once the gate lets it in: how
+		// long a stand-down lasts is no part of what it measures.
+		life, release, err := s.deps.Creates.Hold(life)
+		if err != nil {
+			subject.Log.Info(opResponseQuestion, "the daemon stood down before the question was handed over; nothing was begun", dlog.Context{
+				"row": row.GetValue(), "cause": err.Error(),
+			})
+			return false, err
+		}
+		defer release()
 		life, cancel = context.WithTimeout(life, s.cardQuestionBound)
 		defer cancel()
 		answer, err := s.deps.Verbs.AskAboutCard(life, wsm.IntakeCard{Asker: ws, Row: row.GetValue()}, key, question, s.cardQuestionSend(subject, key, question))
@@ -400,10 +413,11 @@ func (s *server) handOffFailed(subject resolved, resp *zettelv1.SubmitPromptResp
 // through submitAgentSent, so the recipient meets exactly the refusals
 // `workspace prompt` meets and both feeds draw the send. The person pressed
 // `?`, so the send is the user's (as_user), and its key is derived from the
-// asker's, so a resent submission is not delivered twice.
+// asker's, so a resent submission is not delivered twice. It is a submission of
+// its own, never the re-drive a held question's hand-off is.
 func (s *server) cardQuestionSend(subject resolved, key, question string) workspace.CardQuestionSend {
 	return func(ctx context.Context, to wsm.Workspace) (*zettelv1.SubmitPromptError, error) {
-		resp, err := s.submitAgentSent(ctx, agentSentPrompt(to, subject.Record.Ref(), feed.SaidText(question), workspace.CardQuestionKey(key), true))
+		resp, err := s.submitAgentSent(prompthandler.WithoutRedrive(ctx), agentSentPrompt(to, subject.Record.Ref(), feed.SaidText(question), workspace.CardQuestionKey(key), true))
 		if err != nil {
 			return nil, err
 		}

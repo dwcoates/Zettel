@@ -195,6 +195,11 @@ type fakeDB struct {
 	bypassReads []ids.WorkspaceID
 	bypassErr   error
 
+	// claimed is every key an earlier try claimed, and claimedErr fails the
+	// read of one.
+	claimed    map[handOffKey]bool
+	claimedErr error
+
 	// prOwners is each pull request's owner PullRequestOwnerOf answers, and
 	// prOwnerErr fails that read.
 	prOwners   map[wsm.PullRequestKey]wsm.PullRequestOwner
@@ -689,6 +694,10 @@ type fakeVerbs struct {
 	// context as the verb began: its error, and whether it had a deadline.
 	intakeQuestionCtxErr  error
 	intakeQuestionBounded bool
+	// creates, when set, is the create gate, and intakeQuestionGated whether a
+	// ticket of it was held as the last question's verb began.
+	creates             *creategate.Gate
+	intakeQuestionGated bool
 	// intakeQuestionHangs has a question answer only once its context ends.
 	intakeQuestionHangs bool
 	// intakeSpecs records every CreateIntake spec, in order.
@@ -1563,6 +1572,8 @@ type fakePrompts struct {
 	lastWorkspace ids.WorkspaceID
 	// submits counts the submissions.
 	submits int
+	// lastRedrive is whether the last submission was marked a re-drive.
+	lastRedrive bool
 	// earlierTry is what EarlierTry answers of every key.
 	earlierTry error
 	// laps are the stages every submission's timer is lapped through, as the
@@ -1659,6 +1670,7 @@ func (f *fakePrompts) Submit(ctx context.Context, ws ids.WorkspaceID, said *conv
 	f.lastSentBy = sentBy
 	f.lastDelivery = delivery
 	f.lastOrigin = origin
+	f.lastRedrive = promptqueue.IsRedrive(ctx)
 	f.submits++
 	f.lap(ctx)
 	return f.outcome, f.err
@@ -4700,6 +4712,7 @@ func (f *fakeVerbs) AskAboutCard(ctx context.Context, card wsm.IntakeCard, key, 
 	f.intakeQuestions = append(f.intakeQuestions, fakeIntakeQuestion{asker: card.Asker, row: card.Row, key: key, question: question})
 	f.intakeQuestionCtxErr = ctx.Err()
 	_, f.intakeQuestionBounded = ctx.Deadline()
+	f.intakeQuestionGated = f.creates != nil && f.creates.InFlight() == 1
 	if f.intakeQuestionHangs {
 		<-ctx.Done()
 		return workspace.CardQuestionAnswer{}, ctx.Err()
@@ -4720,6 +4733,11 @@ func (f *fakeVerbs) AskAboutCard(ctx context.Context, card wsm.IntakeCard, key, 
 func (f *fakeVerbs) CreateIntake(_ context.Context, spec workspace.IntakeSpec) (wsm.Workspace, error) {
 	f.intakeSpecs = append(f.intakeSpecs, spec)
 	return f.questionIntake, nil
+}
+
+// SubmissionClaimed answers whether the test claimed WS's KEY before.
+func (d *fakeDB) SubmissionClaimed(_ context.Context, ws ids.WorkspaceID, key string) (bool, error) {
+	return d.claimed[handOffKey{ws, key}], d.claimedErr
 }
 
 // QueueBypass answers the standing the test set, none by default.
