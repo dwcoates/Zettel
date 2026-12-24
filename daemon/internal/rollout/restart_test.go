@@ -325,3 +325,65 @@ func TestACompletedRestartTellsTheCarriedReplacementItWasHandedAcross(t *testing
 		t.Fatalf("the carried restart's requester was never told its outcome")
 	}
 }
+
+// TestARestartStandsDownAWorkspaceThatFinishesDuringItsTransfer: a restart
+// names no successor, so the workspace is not said to have moved to one.
+func TestARestartStandsDownAWorkspaceThatFinishesDuringItsTransfer(t *testing.T) {
+	// Arrange
+	h := newHarness(t)
+	ws, _ := h.linkedWorkspace(t)
+	shim := h.fleet.live[ws]
+	finishWhileSuspended(t, h)
+
+	// Act
+	runRestart(t, h)
+
+	// Assert
+	if shim.Detached() || len(shim.ForceKills()) != 1 {
+		t.Fatalf("detached = %v, force kills = %d, want the finished workspace's shim stood down here", shim.Detached(), len(shim.ForceKills()))
+	}
+	if standing := h.c.Standing(ws); standing != StandingOwned {
+		t.Fatalf("Standing = %v, want owned: a restart has no successor", standing)
+	}
+}
+
+// TestAnAbandonedRestartLetsGoOfAWorkspaceThatFinishedDuringIt: this daemon
+// keeps serving, so a drain or a merges' mark left standing would refuse every
+// prompt and every merge of the workspace once it is reopened here.
+func TestAnAbandonedRestartLetsGoOfAWorkspaceThatFinishedDuringIt(t *testing.T) {
+	tests := []struct {
+		name      string
+		adoptErr  error
+		wantError bool
+	}{
+		{name: "its merges taken back"},
+		{name: "its merges refused, which is recorded", adoptErr: errFake, wantError: true},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange
+			h := newHarness(t)
+			ws, _ := h.linkedWorkspace(t)
+			finishWhileSuspended(t, h)
+			h.merges.adoptErr = tt.adoptErr
+			h.spawner.replacementErr = errFake
+
+			// Act
+			runRestart(t, h)
+
+			// Assert
+			if ended := h.registry.EndedDrains(); !slices.Equal(ended, []ids.WorkspaceID{ws}) {
+				t.Fatalf("ended drains = %v, want the finished workspace's", ended)
+			}
+			if calls, want := h.merges.called(), []string{"suspend " + string(ws), "adopt " + string(ws)}; !slices.Equal(calls, want) {
+				t.Fatalf("merge calls = %v, want %v", calls, want)
+			}
+			if owner, err := h.db.Serving(context.Background(), ws); err != nil || owner != nil {
+				t.Fatalf("serving owner = %v (%v), want none: a finished workspace is served by no daemon", owner, err)
+			}
+			if got := loggedError(h.log, opTransfer, "finished during the abandoned restart could not be taken back"); got != tt.wantError {
+				t.Fatalf("ERROR recorded = %v, want %v; records = %+v", got, tt.wantError, h.log.Records())
+			}
+		})
+	}
+}

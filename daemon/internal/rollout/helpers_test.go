@@ -2061,6 +2061,9 @@ type fakeMerges struct {
 	adoptErr   error
 	reviewErr  error
 	returnErr  error
+	// suspended, when set, runs as each SuspendForTransfer returns: a test
+	// changes there what the suspension waited out.
+	suspended func(ids.WorkspaceID)
 	// adopting, when set, is told each AdoptWorkspace as it starts, and the
 	// call then waits for release: a test holds an adoption's tail here.
 	adopting chan ids.WorkspaceID
@@ -2083,6 +2086,9 @@ func (f *fakeMerges) handedLater() (func(ids.WorkspaceID) bool, bool) {
 
 func (f *fakeMerges) SuspendForTransfer(_ context.Context, ws ids.WorkspaceID) error {
 	f.order.record("suspend_merge")
+	if f.suspended != nil {
+		defer f.suspended(ws)
+	}
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.calls = append(f.calls, "suspend "+string(ws))

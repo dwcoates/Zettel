@@ -206,12 +206,24 @@ func (c *controller) abandonRestart(ctx context.Context, plan *handoverPlan, cau
 	for ws, m := range plan.moved {
 		moved[ws] = m
 	}
+	finished := slices.Clone(plan.finished)
 	plan.mu.Unlock()
 	var failures []error
 	for ws, m := range moved {
 		wsFields := dlog.Merge(fields, dlog.Context{"workspace": string(ws), "lease": string(m.lease)})
 		if _, err := c.reclaim(ctx, ws, m.lease, m.detached, true, m.move, wsFields); err != nil {
 			failures = append(failures, err)
+		}
+	}
+	// A WORKSPACE THAT FINISHED MEANWHILE IS NOT TAKEN BACK, being served by
+	// no daemon, but the drain and the merges' mark its transfer left go all
+	// the same: reopened here, it would refuse every prompt and every merge.
+	for _, ws := range finished {
+		c.deps.Bounces.EndKeptDrain(ws)
+		if err := c.deps.Merges.AdoptWorkspace(context.WithoutCancel(ctx), ws); err != nil {
+			c.log.Error(opTransfer, "the merges of a workspace that finished during the abandoned restart could not be taken back",
+				dlog.WithCause(dlog.Merge(fields, dlog.Context{"workspace": string(ws)}), err))
+			failures = append(failures, fmt.Errorf("rollout: abandoned restart: take the merges of %q back: %w", ws, err))
 		}
 	}
 	c.log.Error(opHandover, "the restart cannot finish; every workspace it stood down was taken back and this daemon keeps serving",

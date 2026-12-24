@@ -1744,7 +1744,9 @@ Owner rulings, 2026-09-30 (`internal/merge`; the contract is
   workspace -- the successor, or the incumbent taking a failed transfer back
   -- takes every merge of it from the durable rows (`AdoptWorkspace`, the
   boot's own per-entry recovery): the suspended merge resumes at its step, in
-  the same bubble. The successor's takeover review (`ReviewQueues`) leaves
+  the same bubble. A merge past its landing is waited out instead, and a
+  workspace that landing finished is not handed over: the transfer reads it
+  again and ends there (`rollout.controller.endFinished`). The successor's takeover review (`ReviewQueues`) leaves
   alone every merge whose workspace an adoption of the join still hands here
   (`rollout.controller.adoptionHandsMerges`): those adoptions finish after
   the takeover, and a merge resumed before its session arrived found no

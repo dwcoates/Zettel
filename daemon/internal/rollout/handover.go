@@ -30,8 +30,11 @@ const FaultAdoptionExpired = health.KindAdoptionWindowExpired
 // successor's address, the two lists `served` split, and the participants each
 // workspace had AT THE ANNOUNCEMENT.
 type handoverPlan struct {
-	successor      string
-	workspaces     []wsm.Workspace
+	successor  string
+	workspaces []wsm.Workspace
+	// untransferable is what is stood down here before the exit instead of
+	// moving (served), and whatever finished while its transfer waited
+	// (endFinished), which mu guards.
 	untransferable []wsm.Workspace
 	snapshot       map[ids.WorkspaceID]Participants
 	// folded marks each workspace that was not visible when the handover was
@@ -46,11 +49,14 @@ type handoverPlan struct {
 	restart bool
 	// slot is the rollout slot a restart claimed, released if it abandons.
 	slot *handoverSlot
-	// mu guards moved.
+	// mu guards moved, finished, reoffers and untransferable.
 	mu sync.Mutex
 	// moved is what each of a restart's stand-downs took, so an abandoned
 	// restart takes every one of them back.
 	moved map[ids.WorkspaceID]movedWorkspace
+	// finished is what finished while its transfer waited (endFinished), so an
+	// abandoned restart lets go of what the transfer took of each.
+	finished []ids.WorkspaceID
 	// reclaimed counts the workspaces this daemon took BACK after handing
 	// them toward the successor and will not offer again: a take-back that
 	// did not finish cleanly (one that did is offered again, errServedWhole). A
@@ -797,6 +803,21 @@ func (c *controller) transfer(ctx context.Context, ws wsm.Workspace, plan *hando
 			c.takeBack(ctx, ws.ID, lease, hadShim, nil, fields))
 	}
 
+	// THE WORKSPACE IS READ AGAIN AFTER THE WAIT. Its merge may have been past
+	// its landing, and the suspension waited that landing out: it finished the
+	// workspace and removed its worktree. A finished workspace is never handed
+	// over (served), whenever it finished.
+	record, err := c.deps.DB.Workspace(ctx, ws.ID)
+	if err != nil {
+		c.log.Error(opTransfer, "could not read the workspace again once its merge had let go; taking the workspace back", dlog.WithCause(fields, err))
+		return failedTransfer(fmt.Errorf("rollout: transfer %q: read the workspace again: %w", ws.ID, err),
+			c.takeBack(ctx, ws.ID, lease, hadShim, nil, fields))
+	}
+	if record.Finished {
+		c.endFinished(ctx, record, plan, successor, lease, fields)
+		return nil
+	}
+
 	// SEAL, THEN CARRY, BEFORE THE RELEASE. The queue's memory of the work
 	// in flight -- its acts, its running cut, its semantic head -- and the
 	// standing cold gate are written into the workspace's carry here, while
@@ -879,6 +900,35 @@ func (c *controller) transfer(ctx context.Context, ws wsm.Workspace, plan *hando
 		}
 	})
 	return nil
+}
+
+// endFinished ends the transfer of WS, which finished while the transfer waited
+// for its merge. Nothing is handed over: no carry, no notice, no adoption
+// window. The finish already released the serving row, and the successor, whose
+// manifest names the workspace, takes the finished record up on its facts.
+//
+// THE HOLD ENDS HERE, since no carry names it to the successor. A release that
+// fails is recorded by releaseHold and does not fail the transfer: the hold
+// then ends with this process, and a handover kept from its exit would only
+// make it last longer.
+//
+// A SHIM STILL LIVE IS STOOD DOWN with the untransferable ones, before the
+// exit: the finish that stops it itself has had until then to do so.
+func (c *controller) endFinished(ctx context.Context, ws wsm.Workspace, plan *handoverPlan, successor string, lease ids.LeaseID, fields dlog.Context) {
+	if c.releaseHold(context.WithoutCancel(ctx), ws.ID, lease, fields) != nil {
+		c.log.Debug(opTransfer, "the finished workspace's hold is left to end with this daemon", fields)
+	}
+	plan.mu.Lock()
+	plan.untransferable = append(plan.untransferable, ws)
+	plan.finished = append(plan.finished, ws.ID)
+	plan.mu.Unlock()
+	// WHAT IS ASKED OF THE WORKSPACE FROM HERE GOES TO THE SUCCESSOR, as for
+	// any workspace finished before the handover began (successorsLocked). A
+	// restart has none: the workspace stays this daemon's until it exits.
+	if !plan.restart {
+		c.recordTransfer(ws.ID, successor)
+	}
+	c.log.Info(opTransfer, "the workspace finished while its transfer waited for its merge; nothing is handed over", fields)
 }
 
 // takeBack is a failed transfer's reclaim: the workspace never reached the
