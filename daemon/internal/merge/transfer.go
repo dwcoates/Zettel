@@ -45,7 +45,8 @@ var errHandedOver = errors.New("merge: the workspace is handed over to the succe
 // the workspace until it is taken back (AdoptWorkspace).
 //
 // It is bounded: the git in flight within MergeGitStopBound, the run's letting
-// go within TerminalDrainBound. A run that does not let go is an error -- the
+// go within letGoBound, a landing's own end within ownEndBound. A run that does
+// not let go is an error -- the
 // transfer must not hand a session over to a successor while this daemon still
 // drives it -- and the caller takes the workspace back.
 func (o *orchestrator) SuspendForTransfer(ctx context.Context, ws ids.WorkspaceID) error {
@@ -450,11 +451,23 @@ func (o *orchestrator) awaitOwnEnd(log dlog.Logger, op string, ws ids.WorkspaceI
 	return nil
 }
 
-// awaitEnd waits, within the terminal drain's bound, for DONE, the end of a run
-// WS's suspension waits for. A run still going at the bound refuses the
+// ownEndBound is how long a suspension waits for a run that ends by itself.
+//
+// A LANDING'S TERMINAL REMOVES WORKTREES, which is git work: up to two, its own
+// workspace's and that of the other one it closes, each within the git bound,
+// on top of the drain's bound for its SQLite writes. Measured 2026-12-23 and
+// 24 over 26 landings, from the landing's record to its one worktree's removal,
+// the session's stop included: 1.03s at the median, 4.42s at most, and 5 of
+// them over the 2s the drain's bound alone gave.
+func (o *orchestrator) ownEndBound() time.Duration {
+	return 2*o.gitStopBound() + o.terminalDrainBound()
+}
+
+// awaitEnd waits, within ownEndBound, for DONE, the end of a run WS's
+// suspension waits for. A run still going at the bound refuses the
 // suspension, recorded at ERROR.
 func (o *orchestrator) awaitEnd(log dlog.Logger, op string, ws ids.WorkspaceID, fields dlog.Context, done <-chan struct{}, says ownEnd) error {
-	bound := o.terminalDrainBound()
+	bound := o.ownEndBound()
 	select {
 	case <-done:
 	case <-time.After(bound):

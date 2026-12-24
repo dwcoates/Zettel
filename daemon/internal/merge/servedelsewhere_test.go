@@ -357,7 +357,7 @@ func TestATransferIsRefusedWhileALandingClosesItsWorkspace(t *testing.T) {
 	// Arrange: a landing claimed the workspace and is still removing it.
 	h := newHarness(t)
 	h.registerOther(otherWorkspace, "ws-two", "other-branch")
-	h.o.drainBound = time.Millisecond
+	h.o.drainBound, h.o.gitBound = time.Millisecond, time.Nanosecond
 	r, _ := causedRun(t, h)
 	r.enterTerminal(terminalOwedLanded)
 	defer r.leaveTerminal()
