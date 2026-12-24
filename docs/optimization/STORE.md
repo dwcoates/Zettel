@@ -47,9 +47,8 @@ database and its write-ahead log (WAL). No profile session was used.
 1. **Stop the ledger's growth.** Record only what the entry row cannot answer, and
    keep a replaced progress write only as long as its producer can resend it.
 2. **Shrink the file through the store's own code.** On a copy, removing the
-   stream rows and rewriting the file left 1,566 MB. It took 23 s to copy the kept
-   rows, 61 s to drop the table and 47 s to rewrite, so it cannot be one step at
-   startup.
+   stream rows and rewriting the file left 1,566 MB. It cannot be one step at
+   startup. The times taken are void (see the rewrite's design).
 3. **Write less per commit.** Indexes and the ledger are most of a commit's pages.
    - The unique index on `entry.write_id` is 14% and the ledger 30%.
    - The two run indexes are 9%. Only shell-run rows need the first, and no
@@ -211,8 +210,16 @@ What has to hold:
 - **Only fragments.** A subagent's update carries running totals, which a page opened
   later needs, so it is stored as today.
 
-To settle before it is built: what the daemon draws when a page is read in the
-middle of a block. The row then says "started" where today it says the last
-fragment, and a start clears the text the daemon has gathered so far. And who reads
-the "still running" beats back from the store, to know whether they can go the same
-way.
+Read from the daemon's source, what a page read in the middle of a block draws:
+
+- Today the row holds the last fragment, so the text begins mid-sentence, and a
+  daemon that already gathered the text adds that fragment a second time.
+- With this change the row says "started". A daemon with no text yet begins at the
+  next fragment. One that already gathered text would clear it, in `response.go` and
+  `thinking.go`, and the block would show only what follows until it closes.
+- So the change needs one rule in the daemon: a start for a block that is already
+  open leaves its text alone. The feed's team owns those files.
+
+The "still running" beats are different: the feed's tool rows read the last beat's
+time (`toolcall.go`, `sendmessage.go`), so a page opened later uses the stored one.
+They stay stored. They are 4% of the stream writes.
