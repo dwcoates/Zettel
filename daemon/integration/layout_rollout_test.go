@@ -25,7 +25,10 @@ import (
 // successor that exited refusing the older layout, so five workspaces were
 // transferred to a dead address and their quiesce holds outlived every daemon
 // after it. A breaking layout is a restart now, which the test below stages
-// with real daemon processes. The handover's own refusals are unit-pinned in
+// with real daemon processes. NO MIGRATION RUNS HERE: the staged build only
+// answers that its layout is the next one, by a breaking step, and the
+// replacement the incumbent spawns is the incumbent's own program. The
+// migration is internal/wsm's to prove. The handover's own refusals are unit-pinned in
 // internal/rollout (TestASuccessorThatDiesBeforeItIsReadyIsHandedNothing) and
 // a dead daemon's holds in internal/boot
 // (TestTheBootReleasesALeaseItsOwnerLeftBehind).
@@ -40,8 +43,8 @@ func stateDB(t *testing.T, d *harness.Daemon) string {
 	return layout.DB()
 }
 
-// rawStateDB opens the state database with no layout check at all: its layout
-// is the replacement's, not this build's.
+// rawStateDB opens the state database beside the daemon that serves it, with
+// no layout check and no migration.
 func rawStateDB(t *testing.T, d *harness.Daemon) *sql.DB {
 	t.Helper()
 	db, err := sql.Open("sqlite", stateDB(t, d)+"?_pragma=busy_timeout(5000)&_pragma=synchronous(OFF)")

@@ -611,7 +611,7 @@ call can hold. Six steps make them, listed in `scenarios_test.go`:
 
 | Step | What crosses |
 |---|---|
-| `TestTurns/SkillInvocation` | The shim's stream and the sidecar's transcript write one card into the real store under one key, and it settles once with its document. |
+| `TestTurns/SkillInvocation` | The shim's stream and the sidecar's transcript write one card into the real store under one key, and the page holds that one card with its document. |
 | `TestTurns/AChatThreadLivesItsWholeLife` | The daemon files a chat thread with the real learn service, whose graph holds it, and whose search finds it by a word it never says. |
 | `TestSubagents/BashDetachedStartAndComplete` | A prompt submitted to the daemon comes back drawn, and the vendor's detached shell writes a spool file the sidecar tails, the store keeps and the daemon draws while the command still runs. |
 | `TestDaemonLifecycle/HostRequestedStopLeavesNoProcessBehind` | The daemon's requested stop ends the real shim and the two processes that hold its kernel locks, within no spent bound. The fake vendor runs inside the shim, so no vendor process is in it. |
