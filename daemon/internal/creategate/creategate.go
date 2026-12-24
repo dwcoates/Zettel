@@ -162,7 +162,13 @@ func (g *Gate) Idle() <-chan struct{} {
 // as AFTER measures it, HOLDOUT is told how many waits have run out and how
 // many creates are still in flight, so a long wait is named while it lasts.
 // It answers ctx's error when ctx ends first.
+//
+// A CADENCE THAT IS NOT POSITIVE IS A CALLER'S BUG, refused here: every tick of
+// it is due at once, so the wait would spin, telling HOLDOUT without end.
 func (g *Gate) AwaitIdle(ctx context.Context, every time.Duration, after func(time.Duration) <-chan time.Time, holdout func(warnings, inFlight int)) error {
+	if every <= 0 {
+		panic(fmt.Sprintf("creategate: a wait for the creates in flight was given the cadence %s, which is not positive", every))
+	}
 	idle := g.Idle()
 	for warnings := 1; ; warnings++ {
 		select {

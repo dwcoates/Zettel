@@ -2391,7 +2391,7 @@ func buildGraph(ctx context.Context, p process) (*graph, error) {
 		BeginMergeExit:    mergeOrchestrator.BeginExit,
 		Notices:           notices,
 		StopShims:         stopEveryShim(fleet, supervisor, rootLossShimStopBound),
-		AwaitCreates:      awaitCreatesAtExit(creates, holdoutWarnEvery, clock.System{}.After, log),
+		AwaitCreates:      awaitCreatesAtExit(creates, clock.System{}.After, log),
 		StandDownDisabled: verbs.StandDownDisabled,
 		SettleBoot:        settleThenCheck(freshBootSettle(p.Elders.joins(), rolloutController), deployCheck, standingFinishes),
 	}

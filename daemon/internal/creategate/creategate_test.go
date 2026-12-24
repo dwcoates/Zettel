@@ -3,6 +3,8 @@ package creategate
 import (
 	"context"
 	"errors"
+	"fmt"
+	"strings"
 	"testing"
 	"time"
 )
@@ -174,6 +176,26 @@ func TestIdle(t *testing.T) {
 	// Assert
 	if !closed(idle) {
 		t.Fatal("Idle stayed open after the last create left")
+	}
+}
+
+// TestAwaitIdleRefusesACadenceThatIsNotPositive covers the wait that spun: the
+// exit handed it a cadence of zero, every tick of which is due at once.
+func TestAwaitIdleRefusesACadenceThatIsNotPositive(t *testing.T) {
+	for _, every := range []time.Duration{0, -time.Second} {
+		t.Run(every.String(), func(t *testing.T) {
+			// Arrange
+			g := New()
+
+			// Act
+			defer func() {
+				// Assert
+				if refusal := fmt.Sprint(recover()); !strings.Contains(refusal, "the cadence "+every.String()) {
+					t.Fatalf("AwaitIdle on a cadence of %s ended with %q, want it refused by name", every, refusal)
+				}
+			}()
+			_ = g.AwaitIdle(context.Background(), every, func(time.Duration) <-chan time.Time { return nil }, func(int, int) {})
+		})
 	}
 }
 
