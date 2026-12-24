@@ -63,6 +63,12 @@ func (p Pool) Take(cut <-chan struct{}, waiting func(held int)) (*os.File, int, 
 	if p.N < 1 {
 		return nil, 0, fmt.Errorf("the %s seat pool %s has %d seats; it needs at least one", p.What, p.Dir, p.N)
 	}
+	select {
+	case <-cut:
+		// Asked before the free seats are: a cut run takes none of them.
+		return nil, 0, p.cutShort()
+	default:
+	}
 	for i := range p.N {
 		f, err := p.TryTake(i)
 		if err != nil {
@@ -125,12 +131,17 @@ func (p Pool) Take(cut <-chan struct{}, waiting func(held int)) (*os.File, int, 
 			}
 		default:
 		}
-		return nil, 0, fmt.Errorf("stop waiting for a %s seat in %s: %w", p.What, p.Dir, ErrCut)
+		return nil, 0, p.cutShort()
 	}
 }
 
 // ErrCut is a seat wait that ended because its run was cut.
 var ErrCut = errors.New("the run was cut while it waited")
+
+// cutShort is ErrCut naming the pool the wait was for.
+func (p Pool) cutShort() error {
+	return fmt.Errorf("stop waiting for a %s seat in %s: %w", p.What, p.Dir, ErrCut)
+}
 
 // Held is the seats one TakeN holds; Release gives every one of them back.
 type Held []*os.File
@@ -177,6 +188,33 @@ func (p Pool) lock(path string, how int) (*os.File, error) {
 	return f, nil
 }
 
+// lockUntilCut locks path exclusively, waiting on the kernel's lock until it
+// has it or cut closes, which answers ErrCut. A lock the abandoned wait wins
+// later is let go at once.
+func (p Pool) lockUntilCut(cut <-chan struct{}, path string) (*os.File, error) {
+	type won struct {
+		f   *os.File
+		err error
+	}
+	got := make(chan won, 1)
+	go func() {
+		f, err := p.lock(path, syscall.LOCK_EX)
+		got <- won{f, err}
+	}()
+	select {
+	case w := <-got:
+		return w.f, w.err
+	case <-cut:
+		go func() {
+			if w := <-got; w.f != nil {
+				// Closing the file drops the lock whatever it answers.
+				_ = w.f.Close()
+			}
+		}()
+		return nil, p.cutShort()
+	}
+}
+
 // waiterAbove answers the first rank below rank (a higher priority) that has
 // a taker waiting, or -1 when none has.
 func (p Pool) waiterAbove(rank int) (int, error) {
@@ -214,7 +252,11 @@ func (p Pool) waiterAbove(rank int) (int, error) {
 // run's units for a seat; at most it waits for the one gather already under
 // way when it asked. Lanes are only ever probed upward in priority, so no two
 // takers ever wait on each other's lanes.
-func (p Pool) TakeN(n, rank int, waiting func()) (Held, error) {
+//
+// A CUT RUN TAKES NOTHING. Once cut closes, TakeN answers ErrCut, whichever
+// of its waits it is in and though seats are free, and its rank's lane is let
+// go, so it holds no lower rank back either. A nil cut never closes.
+func (p Pool) TakeN(cut <-chan struct{}, n, rank int, waiting func()) (Held, error) {
 	if n < 1 || n > p.N {
 		return nil, fmt.Errorf("take %d of the %s pool %s's %d seats: a taker needs from one to all of them", n, p.What, p.Dir, p.N)
 	}
@@ -237,7 +279,7 @@ func (p Pool) TakeN(n, rank int, waiting func()) (Held, error) {
 		turnstile, err := p.lock(p.turnstilePath(), syscall.LOCK_EX|syscall.LOCK_NB)
 		if errors.Is(err, syscall.EWOULDBLOCK) {
 			wait()
-			turnstile, err = p.lock(p.turnstilePath(), syscall.LOCK_EX)
+			turnstile, err = p.lockUntilCut(cut, p.turnstilePath())
 		}
 		if err != nil {
 			return nil, err
@@ -247,14 +289,14 @@ func (p Pool) TakeN(n, rank int, waiting func()) (Held, error) {
 			return nil, errors.Join(err, turnstile.Close())
 		}
 		if above < 0 {
-			held, err := p.gather(n, wait)
+			held, err := p.gather(cut, n, wait)
 			return held, errors.Join(err, turnstile.Close())
 		}
 		if err := turnstile.Close(); err != nil {
 			return nil, fmt.Errorf("let the %s seats' turnstile go: %w", p.What, err)
 		}
 		wait()
-		if err := p.awaitLaneEmpty(above); err != nil {
+		if err := untilCut(cut, p, func() error { return p.awaitLaneEmpty(above) }); err != nil {
 			return nil, err
 		}
 	}
@@ -291,14 +333,11 @@ func (p Pool) awaitLaneEmpty(rank int) error {
 }
 
 // gather takes n seats one at a time; on any failure it gives back what it
-// already took.
-func (p Pool) gather(n int, wait func()) (Held, error) {
+// already took, a cut included.
+func (p Pool) gather(cut <-chan struct{}, n int, wait func()) (Held, error) {
 	held := make(Held, 0, n)
 	for range n {
-		// No cut: a core seat's taker (run.Runner) stops waiting on its
-		// hold itself when its run is cut, and the process's exit drops
-		// whatever the hold later took.
-		f, _, err := p.Take(nil, func(int) { wait() })
+		f, _, err := p.Take(cut, func(int) { wait() })
 		if err != nil {
 			return nil, errors.Join(err, held.Release())
 		}

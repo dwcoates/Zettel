@@ -25,6 +25,7 @@ import (
 	"zettel/testrun/internal/reuse"
 	"zettel/testrun/internal/run"
 	"zettel/testrun/internal/sched"
+	"zettel/testrun/internal/seats"
 	"zettel/testrun/internal/suites"
 	"zettel/testrun/internal/testtimes"
 	"zettel/testrun/internal/unitout"
@@ -2423,5 +2424,92 @@ func TestTheRunsIgnoredListReachesEverySuitesLayout(t *testing.T) {
 	// Assert
 	if code != 0 || !slices.Equal(got, []string{"/w/ignored.json"}) {
 		t.Fatalf("exit %d, layouts carried %v", code, got)
+	}
+}
+
+// undecided fails the test when a suite's reuse is decided.
+type undecided struct {
+	*fakeReuser
+	t *testing.T
+}
+
+func (u undecided) Decide(s roster.Suite, _ suites.Units, _ reuse.Mode, _ error) (reuse.SuiteVerdict, error) {
+	u.t.Errorf("suite %s's reuse was decided for a run already cut", s.Name)
+	return reuse.SuiteVerdict{}, nil
+}
+
+func TestARunCutWhileItIsPlannedStopsPlanning(t *testing.T) {
+	cases := []struct {
+		name string
+		// arrange cuts the run (cancel) at the point the case names.
+		arrange    func(t *testing.T, h *harness, cancel func())
+		wantDetail string
+		// wantLog is what the run's log holds besides.
+		wantLog string
+	}{
+		{name: "before a suite's units are built", arrange: func(t *testing.T, h *harness, cancel func()) {
+			h.deps.Build = func(_ suites.Layout, s roster.Suite) (suites.Units, error) {
+				t.Errorf("suite %s was built for a run already cut", s.Name)
+				return suites.Units{}, nil
+			}
+			cancel()
+		}, wantDetail: "the run was interrupted while it was planned: context canceled: its suites are not planned further"},
+		{name: "once a suite's units are built", arrange: func(t *testing.T, h *harness, cancel func()) {
+			build := h.deps.Build
+			h.deps.Build = func(l suites.Layout, s roster.Suite) (suites.Units, error) {
+				cancel()
+				return build(l, s)
+			}
+			h.deps.Reuse = undecided{h.reuser, t}
+		}, wantDetail: "the run was interrupted while it was planned: context canceled: its suites are not planned further"},
+		{name: "while a suite's units are built", arrange: func(_ *testing.T, h *harness, cancel func()) {
+			h.deps.Build = func(suites.Layout, roster.Suite) (suites.Units, error) {
+				cancel()
+				return suites.Units{}, fmt.Errorf("list the module: %w", seats.ErrCut)
+			}
+		}, wantDetail: "the run was interrupted while it was planned: context canceled: its suites are not planned further",
+			wantLog: "what the suites' planning answered when the run was stopped: list the module: "},
+		{name: "at a step that then fails", arrange: func(t *testing.T, h *harness, cancel func()) {
+			if err := os.WriteFile(filepath.Join(h.module, "test_time.csv"), []byte("not the header\n"), 0o644); err != nil {
+				t.Fatal(err)
+			}
+			cancel()
+		}, wantDetail: "the run was interrupted while it was planned: context canceled: "},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			// Arrange
+			h := newHarness(t, nil, nil)
+			var stream bytes.Buffer
+			h.deps.Events = events.New(&stream, h.deps.Log)
+			ctx, cancel := context.WithCancel(context.Background())
+			defer cancel()
+			tc.arrange(t, &h, cancel)
+			a, err := ParseArgs([]string{"--module", h.module, "--suites", "ert"})
+			if err != nil {
+				t.Fatal(err)
+			}
+
+			// Act
+			code := Run(ctx, h.deps, a)
+
+			// Assert
+			evs := eventsOf(t, &stream)
+			if code != 130 || len(evs) != 1 || evs[0].GetAborted() == nil {
+				t.Fatalf("exit = %d, events = %v; want 130 and one aborted", code, evs)
+			}
+			if got := evs[0].GetAborted().GetDetail(); !strings.HasPrefix(got, tc.wantDetail) {
+				t.Fatalf("aborted detail = %q, want it to begin %q", got, tc.wantDetail)
+			}
+			if !strings.Contains(h.errOut.String(), "ERROR: "+tc.wantDetail) {
+				t.Fatalf("stderr lacks the logged cause:\n%s", h.errOut)
+			}
+			if !strings.Contains(h.out.String(), tc.wantLog) {
+				t.Fatalf("log = %s; want %q", h.out, tc.wantLog)
+			}
+			if strings.Contains(h.errOut.String(), "could not be planned") || len(h.exec.ran) != 0 {
+				t.Fatalf("a cut run blamed a suite or ran a unit (%v):\n%s", h.exec.ran, h.errOut)
+			}
+		})
 	}
 }

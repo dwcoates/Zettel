@@ -248,6 +248,12 @@ func runWatched(log *run.Log, files *hostfiles.Watch, argv []string) int {
 	if err != nil {
 		return aborted("%v", err)
 	}
+	// A SIGNAL CUTS THE RUN from here on, its wait for a RAM disk included, and
+	// until its disk is released: the runner ends what it started and gives up
+	// its disk itself (runRooted, life.Finish), where the signal's own action
+	// would leave both to the warden.
+	ctx, stop := signal.NotifyContext(ctx, syscall.SIGINT, syscall.SIGTERM)
+	defer stop()
 	module, err := filepath.Abs(args.Module)
 	if err != nil {
 		return runner.Finish(aborted("resolve the module root %s: %v", args.Module, err), gone, func() error { return nil })
@@ -270,8 +276,9 @@ func runWatched(log *run.Log, files *hostfiles.Watch, argv []string) int {
 	parent, prefix, release := runParent(ctx, cancel, log, module, runner, &cli.DiskWait{Events: emitter, Now: time.Now}, rank, size)
 	if ctx.Err() != nil {
 		// CUT BEFORE IT RAN: nothing is planned or run for a caller that is
-		// gone; Finish reaps, releases and says the run was cut.
-		return runner.Finish(1, gone, release)
+		// gone; Finish reaps, releases and says so of a cut run.
+		log.Errorf("the run was interrupted before it was planned: %v", ctx.Err())
+		return runner.Finish(130, gone, release)
 	}
 	histPath, err := history.DefaultPath(cli.RunConditions(prefix))
 	if err != nil {
@@ -455,6 +462,14 @@ func investigate(log *run.Log, m ramdisk.Manager, module string, trouble *ramdis
 	}
 }
 
+// runHost is the run's share of the host's slots core seats in dir, which
+// refuses every seat once ctx, the run's own, ends.
+func runHost(ctx context.Context, dir string, slots, rank int, log cores.Logger) cores.Host {
+	host := cores.NewHost(dir, slots, rank, os.Getpid(), log)
+	host.Cut = ctx.Done()
+	return host
+}
+
 func runIn(ctx context.Context, log *run.Log, args cli.Args, self, histPath, root string, prefix []string, emitter *events.Emitter, files *hostfiles.Watch, rank int) (code int) {
 	// aborted ends the run before it plans, saying why on its events.
 	aborted := func(format string, a ...any) int { return cli.Abort(ctx, log, emitter, args, format, a...) }
@@ -521,8 +536,9 @@ func runIn(ctx context.Context, log *run.Log, args cli.Args, self, histPath, roo
 		return aborted("%v", err)
 	}
 	// THE HOST'S CORE SEATS, taken before planning: the planning's `go list`
-	// holds one as a unit does (reuse.HeldGoList).
-	host := cores.NewHost(plan.Dir, slots, rank, os.Getpid(), log)
+	// holds one as a unit does (reuse.HeldGoList), so a cut run, whose seats
+	// are refused (cores.Host.Cut), stops planning at its next listing.
+	host := runHost(ctx, plan.Dir, slots, rank, log)
 	reuseDeps, err := reuse.HostDeps(args.Module, self, work, &host, log)
 	if err != nil {
 		return aborted("%v", err)
@@ -530,8 +546,6 @@ func runIn(ctx context.Context, log *run.Log, args cli.Args, self, histPath, roo
 	// What git ignores, for the suites whose tests read sources alone, written
 	// once the suites are built (reuse.Runner.StartDeciding).
 	ignoredList := filepath.Join(work, ignoredFile)
-	ctx, stop := signal.NotifyContext(ctx, syscall.SIGINT, syscall.SIGTERM)
-	defer stop()
 	host.WaitingForCPU = func(id string, state cores.CPUState) {
 		emitter.WaitingForCPU(id, state.BusyPercent, state.CapPercent)
 	}

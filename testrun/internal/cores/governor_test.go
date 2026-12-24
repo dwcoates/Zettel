@@ -625,7 +625,7 @@ func (r *govRig) ask(t *testing.T, rec UnitRecord) string {
 // running posts a unit that holds its seats, started at started.
 func (r *govRig) running(t *testing.T, rec UnitRecord, started time.Time) seats.Held {
 	t.Helper()
-	held, err := r.pool.TakeN(rec.Width, 0, func() { t.Fatal("a running unit's seats waited") })
+	held, err := r.pool.TakeN(nil, rec.Width, 0, func() { t.Fatal("a running unit's seats waited") })
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -1308,7 +1308,7 @@ func TestGovernorCostsSeatsTheLedgerDoesNotAccountFor(t *testing.T) {
 	r.ask(t, UnitRecord{Unit: "u1", Rank: 19, Width: 1, Cores: 1})
 	r.measured(0, 0)
 	defer r.halt()
-	held, err := r.pool.TakeN(1, 0, func() { t.Fatal("a free seat waited") })
+	held, err := r.pool.TakeN(nil, 1, 0, func() { t.Fatal("a free seat waited") })
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -1861,7 +1861,7 @@ func TestGovernorJournalsATinyUnitsRampHoldingAWaitingUnit(t *testing.T) {
 	old := r.running(t, UnitRecord{Unit: "old", Rank: 19, Width: 1, Cores: 1}, t0.Add(-time.Minute))
 	defer old.Release()
 	tiny := UnitRecord{Unit: "tiny", Rank: 19, Width: 1, Cores: 3, Tag: UnitTag(7, "tiny"), Asked: t0.Add(-time.Second), Started: t0}
-	seatsHeld, err := r.pool.TakeN(1, 0, func() { t.Fatal("the tiny unit's seat waited") })
+	seatsHeld, err := r.pool.TakeN(nil, 1, 0, func() { t.Fatal("the tiny unit's seat waited") })
 	if err != nil {
 		t.Fatal(err)
 	}

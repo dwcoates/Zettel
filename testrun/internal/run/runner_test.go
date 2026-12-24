@@ -11,6 +11,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 	"zettel/testrun/internal/cores"
@@ -19,6 +20,7 @@ import (
 
 	"zettel/logging/clock/census"
 	"zettel/testrun/internal/sched"
+	"zettel/testrun/internal/seats"
 	"zettel/testrun/internal/testtimes"
 )
 
@@ -2047,5 +2049,54 @@ func TestReportStoppedShowsWhatTheUnitPrinted(t *testing.T) {
 	}
 	if want := "ERROR: unit u (s) could not be waited on as the run was stopped: wait refused"; !strings.Contains(errOut.String(), want) {
 		t.Fatalf("error log = %q, want %q", errOut, want)
+	}
+}
+
+// saidCut is a run's context that is cut once cut is set, and whose Done never
+// closes: the runner learns of the cut from the answered hold alone, where a
+// real context would race the two.
+type saidCut struct {
+	context.Context
+	cut atomic.Bool
+}
+
+func (c *saidCut) Err() error {
+	if c.cut.Load() {
+		return context.Canceled
+	}
+	return nil
+}
+
+// cutCores cuts the run as a unit waits for its cores, and refuses the hold as
+// the host's pool then does.
+type cutCores struct{ ctx *saidCut }
+
+func (c cutCores) Hold(id string, _ int, _ float64) (func() error, error) {
+	c.ctx.cut.Store(true)
+	return nil, fmt.Errorf("hold a seat for %s: %w", id, seats.ErrCut)
+}
+
+func TestRunReportsNoUnitWhoseWaitForCoresACutEnded(t *testing.T) {
+	// Arrange
+	ctx := &saidCut{Context: context.Background()}
+	e := &fakeExec{}
+	r, out, errOut := newRunner(1, e)
+	r.Cores = cutCores{ctx}
+
+	// Act
+	results, _, err := r.Run(ctx, []Spec{spec("u", "s")})
+
+	// Assert
+	if !errors.Is(err, context.Canceled) {
+		t.Fatalf("Run error = %v, want context.Canceled", err)
+	}
+	if len(results) != 0 || len(e.started) != 0 {
+		t.Fatalf("results %v, started %v; want a unit that never ran reported nowhere", results, e.started)
+	}
+	if errOut.Len() != 0 {
+		t.Fatalf("error log = %q; a cut wait is not a unit that could not start", errOut)
+	}
+	if want := "unit u waited for its core seats when the run was stopped, and never started: hold a seat for u: "; !strings.Contains(out.String(), want) {
+		t.Fatalf("log = %q, want %q", out, want)
 	}
 }

@@ -2,6 +2,7 @@ package cli
 
 import (
 	"bytes"
+	"context"
 	"errors"
 	"os"
 	"path/filepath"
@@ -17,10 +18,19 @@ import (
 	"zettel/testrun/roster"
 )
 
-// rerunLister lists no case at all, or fails every listing with err.
-type rerunLister struct{ err error }
+// rerunLister lists no case at all, or fails every listing with err; listing,
+// when set, is called as a Go package is listed.
+type rerunLister struct {
+	err     error
+	listing func()
+}
 
-func (l rerunLister) GoTests(string, string) ([]string, error) { return nil, l.err }
+func (l rerunLister) GoTests(string, string) ([]string, error) {
+	if l.listing != nil {
+		l.listing()
+	}
+	return nil, l.err
+}
 func (l rerunLister) VitestNames(string, string, string, []string) (map[string][]string, error) {
 	return nil, l.err
 }
@@ -36,6 +46,10 @@ func rerunOf(sels ...*testrunv1.TestSelection) *testrunv1.TestRunRequest {
 
 // retiredSuite is a case the roster no longer holds.
 var retiredSuite = &testrunv1.TestSelection{Target: &testrunv1.TestSelection_Suite{Suite: &testrunv1.TestSelectionSuite{Name: "retired-suite"}}}
+
+// mergePackage is every test of a Go package the harness's tree holds.
+var mergePackage = &testrunv1.TestSelection{Target: &testrunv1.TestSelection_GoPackage{GoPackage: &testrunv1.TestSelectionGoPackage{
+	PackageDir: "daemon/internal/merge", Tests: &testrunv1.TestSelectionGoPackage_All{All: &testrunv1.TestSelectionGoAllTests{}}}}}
 
 // rerunHarness is a harness whose tree holds the test-all harness script.
 func rerunHarness(t *testing.T, list rerunLister) (harness, *bytes.Buffer) {
@@ -119,11 +133,9 @@ func TestARerunSelectionNamingSeveralCasesIsRefused(t *testing.T) {
 func TestARerunWhoseListingFailsIsAbortedRunningAndDroppingNothing(t *testing.T) {
 	// Arrange
 	h, stream := rerunHarness(t, rerunLister{err: errors.New("go/build broke")})
-	sel := &testrunv1.TestSelection{Target: &testrunv1.TestSelection_GoPackage{GoPackage: &testrunv1.TestSelectionGoPackage{
-		PackageDir: "daemon/internal/merge", Tests: &testrunv1.TestSelectionGoPackage_All{All: &testrunv1.TestSelectionGoAllTests{}}}}}
 
 	// Act
-	code := h.run(t, "--selection", writeSelection(t, rerunOf(sel)))
+	code := h.run(t, "--selection", writeSelection(t, rerunOf(mergePackage)))
 
 	// Assert
 	evs := eventsOf(t, stream)
@@ -132,5 +144,39 @@ func TestARerunWhoseListingFailsIsAbortedRunningAndDroppingNothing(t *testing.T)
 	}
 	if !strings.Contains(h.errOut.String(), "the rerun could not list the cases the tree holds") {
 		t.Fatalf("stderr = %s; want the listing's failure recorded", h.errOut)
+	}
+}
+
+func TestARerunCutWhileItsCasesAreListedIsAbortedAsInterrupted(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		err  error
+		want string
+	}{
+		{name: "the listing answers", want: "the run was interrupted while it was planned: context canceled: the rerun's cases were listed, and none is planned"},
+		{name: "the listing fails", err: errors.New("no seat"), want: "the run was interrupted while it was planned: context canceled: the rerun could not list the cases the tree holds: "},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			// Arrange
+			ctx, cancel := context.WithCancel(context.Background())
+			defer cancel()
+			h, stream := rerunHarness(t, rerunLister{err: tc.err, listing: cancel})
+			a, err := ParseArgs([]string{"--module", h.module, "--selection", writeSelection(t, rerunOf(mergePackage))})
+			if err != nil {
+				t.Fatal(err)
+			}
+
+			// Act
+			code := Run(ctx, h.deps, a)
+
+			// Assert
+			evs := eventsOf(t, stream)
+			if code != 130 || len(h.exec.ran) != 0 || len(evs) != 1 || !strings.HasPrefix(evs[0].GetAborted().GetDetail(), tc.want) {
+				t.Fatalf("exit = %d, ran %v, events = %v; want 130, nothing run, one abort beginning %q", code, h.exec.ran, evs, tc.want)
+			}
+			if !strings.Contains(h.errOut.String(), "ERROR: "+tc.want) {
+				t.Fatalf("stderr = %s; want the interruption recorded", h.errOut)
+			}
+		})
 	}
 }

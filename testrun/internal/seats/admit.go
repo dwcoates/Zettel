@@ -509,6 +509,6 @@ func untilCut(cut <-chan struct{}, p Pool, wait func() error) error {
 	case err := <-done:
 		return err
 	case <-cut:
-		return fmt.Errorf("stop waiting for a %s seat in %s: %w", p.What, p.Dir, ErrCut)
+		return p.cutShort()
 	}
 }

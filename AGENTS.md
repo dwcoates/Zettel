@@ -924,6 +924,13 @@ unreachable from a live process.
     runner reads EOF, cancels the run, reaps its session (never itself, its
     warden or the sentinel), releases its disk and exits non-zero. Its last
     lines go to `ZETTEL_TEST_RUN_LOG` once the relay is gone.
+  - A CUT RUN PLANS NOTHING MORE. The lost lifeline, a lost RAM disk and a
+    SIGINT or SIGTERM all end one context, taken before the run asks for its
+    RAM disk: from then on every seat wait ends (`seats.ErrCut`), no free seat
+    is taken and no step of the planning begins, so the disk goes back at
+    once. A run cut as it began to plan once held its RAM disk about three
+    more minutes, waiting up to 30s for a seat before each listing
+    (2026-12-24).
   - The runner starts a WARDEN first, in a session of its own, and holds the
     write end of the warden's lifeline. A runner killed outright never says
     `done`; the warden reaps the runner's session, then reclaims its RAM

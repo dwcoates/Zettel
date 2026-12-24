@@ -170,6 +170,24 @@ func TestACutWaitGivesBackTheSeatItWinsLater(t *testing.T) {
 	f.Close()
 }
 
+func TestTakeTakesNoFreeSeatForACutRun(t *testing.T) {
+	// Arrange
+	p := Pool{Dir: t.TempDir(), Prefix: "seat", N: 1, What: "test"}
+	cut := make(chan struct{})
+	close(cut)
+
+	// Act
+	f, _, err := p.Take(cut, func(int) { t.Fatal("a cut taker must not wait") })
+
+	// Assert
+	if !errors.Is(err, ErrCut) || f != nil {
+		t.Fatalf("Take = %v, %v; want ErrCut and no seat", f, err)
+	}
+	if !free(t, p, 0) {
+		t.Fatal("the seat was taken for a run already cut")
+	}
+}
+
 func TestTakeRefusesAnEmptyPool(t *testing.T) {
 	// Arrange
 	p := Pool{Dir: t.TempDir(), Prefix: "seat", N: 0, What: "test"}
@@ -205,7 +223,7 @@ func TestTakeNHoldsEverySeatItAskedFor(t *testing.T) {
 	p := Pool{Dir: t.TempDir(), Prefix: "core", N: 3, What: "test"}
 
 	// Act
-	held, err := p.TakeN(2, 0, func() { t.Fatal("a pool with free seats must not wait") })
+	held, err := p.TakeN(nil, 2, 0, func() { t.Fatal("a pool with free seats must not wait") })
 
 	// Assert
 	if err != nil || len(held) != 2 {
@@ -238,7 +256,7 @@ func TestTakeNRefusesACountOutsideThePool(t *testing.T) {
 			p := Pool{Dir: t.TempDir(), Prefix: "core", N: 2, What: "test"}
 
 			// Act
-			held, err := p.TakeN(tc.n, 0, func() { t.Fatal("a refused count must never wait") })
+			held, err := p.TakeN(nil, tc.n, 0, func() { t.Fatal("a refused count must never wait") })
 
 			// Assert
 			if err == nil || held != nil || !strings.Contains(err.Error(), "from one to all of them") {
@@ -261,7 +279,7 @@ func TestTakeNWaitsOnceForSeatsLetGo(t *testing.T) {
 
 	// Act: the taker waits, and the other run lets both seats go.
 	go func() {
-		h, err := p.TakeN(2, 0, func() { waits <- struct{}{} })
+		h, err := p.TakeN(nil, 2, 0, func() { waits <- struct{}{} })
 		done <- taken{h, err}
 	}()
 	<-waits
@@ -298,7 +316,7 @@ func TestTakeNWaitsForTheGathererAhead(t *testing.T) {
 	// Act: the taker waits on the turnstile even though seats are free, and
 	// the gatherer ahead lets it go.
 	go func() {
-		h, err := p.TakeN(1, 0, func() { waits <- struct{}{} })
+		h, err := p.TakeN(nil, 1, 0, func() { waits <- struct{}{} })
 		if err == nil {
 			err = h.Release()
 		}
@@ -324,7 +342,7 @@ func TestTakeNGivesBackWhatItGatheredWhenASeatFails(t *testing.T) {
 	}
 
 	// Act
-	held, err := p.TakeN(2, 0, func() {})
+	held, err := p.TakeN(nil, 2, 0, func() {})
 
 	// Assert
 	if err == nil || held != nil || !strings.Contains(err.Error(), "open the test seat") {
@@ -340,7 +358,7 @@ func TestTakeNRefusesANegativeRank(t *testing.T) {
 	p := Pool{Dir: t.TempDir(), Prefix: "core", N: 1, What: "test"}
 
 	// Act
-	held, err := p.TakeN(1, -1, func() { t.Fatal("a refused rank must never wait") })
+	held, err := p.TakeN(nil, 1, -1, func() { t.Fatal("a refused rank must never wait") })
 
 	// Assert
 	if err == nil || held != nil || !strings.Contains(err.Error(), "a rank is zero or more") {
@@ -364,7 +382,7 @@ func TestTakeNYieldsToAHigherRankWaiting(t *testing.T) {
 	// Act: a rank-2 taker asks while the seat is free; it must wait until the
 	// higher waiter leaves its lane.
 	go func() {
-		h, err := p.TakeN(1, 2, func() { waits <- struct{}{} })
+		h, err := p.TakeN(nil, 1, 2, func() { waits <- struct{}{} })
 		if err == nil {
 			err = h.Release()
 		}
@@ -406,7 +424,7 @@ func TestTakeNIgnoresWaitersOfLowerOrEqualRank(t *testing.T) {
 			defer other.Close()
 
 			// Act
-			held, err := p.TakeN(1, 2, func() { t.Fatal("must not wait on a waiter that does not outrank it") })
+			held, err := p.TakeN(nil, 1, 2, func() { t.Fatal("must not wait on a waiter that does not outrank it") })
 
 			// Assert
 			if err != nil || len(held) != 1 {
@@ -424,7 +442,7 @@ func TestTakeNLetsItsLaneGoOnceItHasItsSeats(t *testing.T) {
 	p := Pool{Dir: t.TempDir(), Prefix: "core", N: 1, What: "test"}
 
 	// Act
-	held, err := p.TakeN(1, 1, func() {})
+	held, err := p.TakeN(nil, 1, 1, func() {})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -704,5 +722,83 @@ func TestRankOrderedTakersShareTheLaneWait(t *testing.T) {
 		if !strings.Contains(body, "p.awaitLaneEmpty(above)") || strings.Contains(body, "p.lock(p.lanePath(above)") {
 			t.Fatalf("%s waits out a better rank by hand; use awaitLaneEmpty", file)
 		}
+	}
+}
+
+func TestTakeNEndsWhenTheRunIsCut(t *testing.T) {
+	cases := []struct {
+		name string
+		// block makes the taker of rank 2 wait, and answers what ends it.
+		block func(t *testing.T, p Pool) *os.File
+	}{
+		{name: "waiting for a seat", block: func(t *testing.T, p Pool) *os.File { return hold(t, p, 1) }},
+		{name: "waiting for the gatherer ahead", block: func(t *testing.T, p Pool) *os.File {
+			turnstile, err := p.Turnstile()
+			if err != nil {
+				t.Fatal(err)
+			}
+			return turnstile
+		}},
+		{name: "waiting behind a higher rank", block: func(t *testing.T, p Pool) *os.File {
+			higher, err := p.lock(p.lanePath(1), syscall.LOCK_SH)
+			if err != nil {
+				t.Fatal(err)
+			}
+			return higher
+		}},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			// Arrange
+			p := Pool{Dir: t.TempDir(), Prefix: "core", N: 2, What: "test"}
+			blocker := tc.block(t, p)
+			cut, waiting, done := make(chan struct{}), make(chan struct{}), make(chan error, 1)
+			go func() {
+				held, err := p.TakeN(cut, 2, 2, func() { close(waiting) })
+				done <- errors.Join(err, held.Release())
+			}()
+			<-waiting
+
+			// Act
+			close(cut)
+			err := <-done
+
+			// Assert: it holds nobody back, and whatever its abandoned wait
+			// wins later goes back.
+			if !errors.Is(err, ErrCut) {
+				t.Fatalf("TakeN = %v; want ErrCut", err)
+			}
+			if held, err := p.Waiting(2); err != nil || held {
+				t.Fatalf("the cut taker's lane is held = %v, %v; want it let go", held, err)
+			}
+			if err := blocker.Close(); err != nil {
+				t.Fatal(err)
+			}
+			next, err := p.TakeN(nil, 2, 2, func() {})
+			if err != nil {
+				t.Fatalf("the next taker = %v; want both seats", err)
+			}
+			if err := next.Release(); err != nil {
+				t.Fatal(err)
+			}
+		})
+	}
+}
+
+func TestTakeNTakesNoFreeSeatForACutRun(t *testing.T) {
+	// Arrange
+	p := Pool{Dir: t.TempDir(), Prefix: "core", N: 1, What: "test"}
+	cut := make(chan struct{})
+	close(cut)
+
+	// Act
+	held, err := p.TakeN(cut, 1, 0, func() { t.Fatal("a cut taker must not wait") })
+
+	// Assert
+	if !errors.Is(err, ErrCut) || held != nil {
+		t.Fatalf("TakeN = %v, %v; want ErrCut and no seat", held, err)
+	}
+	if !free(t, p, 0) {
+		t.Fatal("the seat was taken for a run already cut")
 	}
 }

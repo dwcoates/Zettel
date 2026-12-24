@@ -7,8 +7,10 @@ package run
 import (
 	"bytes"
 	"context"
+	"errors"
 	"fmt"
 	"maps"
+	"slices"
 	"sort"
 	"strings"
 	"syscall"
@@ -19,6 +21,7 @@ import (
 	"zettel/logging/clock"
 	"zettel/logging/clock/census"
 	"zettel/testrun/internal/sched"
+	"zettel/testrun/internal/seats"
 	"zettel/testrun/internal/testtimes"
 	"zettel/testrun/internal/verdict"
 	"zettel/testrun/testenv"
@@ -471,6 +474,14 @@ func (r *Runner) Run(ctx context.Context, specs []Spec) ([]Result, []SuiteResult
 		select {
 		case g := <-granted:
 			holding = ""
+			if ctx.Err() != nil && errors.Is(g.err, seats.ErrCut) {
+				// The run was cut while the unit waited for its cores: it
+				// never started, so it neither ran nor failed. What ended its
+				// wait is said here, for it is in no verdict.
+				r.Log.Infof("unit %s waited for its core seats when the run was stopped, and never started: %v", g.id, g.err)
+				inFlight--
+				continue
+			}
 			if g.err != nil {
 				begin(byID[g.id])
 				unstarted(byID[g.id], g.err, &bytes.Buffer{})

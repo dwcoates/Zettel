@@ -4,6 +4,7 @@ import (
 	"bufio"
 	"bytes"
 	"context"
+	"errors"
 	"fmt"
 	"os"
 	"os/exec"
@@ -22,6 +23,7 @@ import (
 	"zettel/testrun/internal/cores"
 	"zettel/testrun/internal/events"
 	"zettel/testrun/internal/run"
+	"zettel/testrun/internal/seats"
 	"zettel/testrun/reap"
 )
 
@@ -398,5 +400,21 @@ func TestACutMeasurementLeavesNothingRunning(t *testing.T) {
 	t.Logf("the run's log:\n%s", logged)
 	if !strings.Contains(string(logged), "the sentinel is gone (the run was cut)") {
 		t.Fatalf("the run's log = %s, want the cut recorded", logged)
+	}
+}
+
+func TestTheRunsCoreSeatsAreRefusedOnceItsContextEnds(t *testing.T) {
+	// Arrange
+	log, _, _ := logBuffers()
+	ctx, cancel := context.WithCancel(context.Background())
+	host := runHost(ctx, t.TempDir(), 1, 19, log)
+	cancel()
+
+	// Act
+	release, err := host.Hold("u", 1, 1)
+
+	// Assert
+	if !errors.Is(err, seats.ErrCut) || release != nil {
+		t.Fatalf("Hold = %v; want ErrCut and no seat", err)
 	}
 }
