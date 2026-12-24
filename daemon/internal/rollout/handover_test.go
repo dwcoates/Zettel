@@ -4017,31 +4017,254 @@ func TestATakeBackTakesItsMergesUnlessTheDaemonIsExiting(t *testing.T) {
 	}
 }
 
-// TestATransferOfAWorkspaceTheSuccessorAlreadyOwnedLeavesNothingBehind: its
-// adoption was over before the carry was written, so nobody would drain the
-// hold or retire the carry.
+// TestATransferOfAWorkspaceTheSuccessorAlreadyOwnedLeavesNothingBehind: the
+// successor began serving it without the transfer, so it drains no hold and
+// reads no carry of it. A carry written mid-work used to be waited for, for the
+// whole adoption window, which no test clock here ever ends.
 func TestATransferOfAWorkspaceTheSuccessorAlreadyOwnedLeavesNothingBehind(t *testing.T) {
-	// Arrange: the successor takes the row while the merge is suspended.
+	tests := []struct {
+		name    string
+		midWork bool
+	}{
+		{name: "a free workspace"},
+		{name: "a workspace whose turn runs", midWork: true},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange: the successor takes the row while the merge is suspended.
+			h := newHarness(t)
+			ws, _ := h.workspace(t)
+			h.freeness.SetFree(ws, !tt.midWork)
+			shim := h.fleet.live[ws]
+			told := make(chan error, 2)
+			h.registry.across[ws] = []bounce.Request{{Reason: string(ReasonRestartVerb), Done: func(err error) { told <- err }}}
+			h.merges.suspended = func(ws ids.WorkspaceID) { serveOnSuccessor(t, h, ws) }
+
+			// Act
+			if _, err := h.c.HandOver(context.Background(), unforcedAsk); err != nil {
+				t.Fatalf("HandOver: %v", err)
+			}
+			awaitExit(t, h)
+
+			// Assert
+			if _, held, err := h.db.Lease(context.Background(), ws); err != nil || held {
+				t.Fatalf("Lease = (held %v, %v), want the transfer's hold released", held, err)
+			}
+			if exists(t, h.c.carryPath(ws)) {
+				t.Fatal("the carry is still on disk, want it retired unread")
+			}
+			if !shim.Detached() || len(shim.ForceKills()) != 0 {
+				t.Fatalf("detached = %v, force kills = %d, want its shim left running for the successor", shim.Detached(), len(shim.ForceKills()))
+			}
+			if standing := h.c.Standing(ws); standing != StandingTransferringAway {
+				t.Fatalf("Standing = %v, want transferring_away: the successor answers for it", standing)
+			}
+			// THE EXIT CAME AFTER THE TRANSFER, so every answer is in.
+			if len(told) != 1 {
+				t.Fatalf("the carried restart was told %d times, want once", len(told))
+			}
+			if err := <-told; !errors.Is(err, bounce.ErrHandedAcross) {
+				t.Fatalf("the carried restart was told %v, want handed across", err)
+			}
+		})
+	}
+}
+
+// serveOnSuccessor makes the workspace one another daemon serves.
+func serveOnSuccessor(t *testing.T, h *harness, ws ids.WorkspaceID) {
+	t.Helper()
+	if err := h.db.ClaimServing(context.Background(), ws, "daemon-successor"); err != nil {
+		t.Errorf("ClaimServing: %v", err)
+	}
+}
+
+// TestAWorkspaceTheSuccessorServesIsNeverHeldHere: an offer that failed is made
+// again, and a hold taken then would refuse the successor's prompts.
+func TestAWorkspaceTheSuccessorServesIsNeverHeldHere(t *testing.T) {
+	// Arrange: the first offer's suspension fails, the successor owning the row
+	// by then.
 	h := newHarness(t)
 	ws, _ := h.workspace(t)
-	h.merges.suspended = func(ws ids.WorkspaceID) {
-		if err := h.db.ClaimServing(context.Background(), ws, "daemon-successor"); err != nil {
-			t.Errorf("ClaimServing: %v", err)
-		}
-	}
+	h.merges.suspendErr = errFake
+	h.merges.suspended = func(ws ids.WorkspaceID) { serveOnSuccessor(t, h, ws) }
 
-	// Act
+	// Act: the next offer goes out after its pacing delay.
 	if _, err := h.c.HandOver(context.Background(), unforcedAsk); err != nil {
 		t.Fatalf("HandOver: %v", err)
 	}
+	h.clock.awaitArmed(t, adoptionWindow)
+	h.merges.mu.Lock()
+	h.merges.suspendErr = nil
+	h.merges.mu.Unlock()
+	h.clock.Fire(adoptionWindow)
 	awaitExit(t, h)
 
 	// Assert
+	if got := h.Quiesced(); len(got) != 1 {
+		t.Fatalf("quiesced = %v, want only the first offer's hold", got)
+	}
+	if _, held, err := h.db.Lease(context.Background(), ws); err != nil || held {
+		t.Fatalf("Lease = (held %v, %v), want no hold on the successor's workspace", held, err)
+	}
+}
+
+// TestATransferThatCannotReadWhoServesHoldsNothing: a hold on a workspace that
+// may be the successor's is not taken on a guess.
+func TestATransferThatCannotReadWhoServesHoldsNothing(t *testing.T) {
+	// Arrange
+	fail := &atomic.Bool{}
+	h := newHarness(t, func(d *Deps) { d.DB = servingFailingDB{DB: d.DB, fail: fail} })
+	ws, _ := h.workspace(t)
+	record, err := h.db.Workspace(context.Background(), ws)
+	if err != nil {
+		t.Fatalf("Workspace: %v", err)
+	}
+	fail.Store(true)
+	var windows sync.WaitGroup
+
+	// Act
+	err = h.c.transfer(context.Background(), record, &handoverPlan{successor: "127.0.0.1:7788"}, &windows, make(chan struct{}))
+
+	// Assert
+	if !errors.Is(err, errFake) || !errors.Is(err, errServedWhole) {
+		t.Fatalf("transfer = %v, want the failed read, and the workspace offered again", err)
+	}
+	if got := h.Quiesced(); len(got) != 0 {
+		t.Fatalf("quiesced = %v, want nothing held", got)
+	}
+	if !loggedError(h.log, opTransfer, "could not read which daemon serves the workspace before holding its intake") {
+		t.Fatalf("records = %+v, want the failed read at ERROR", h.log.Records())
+	}
+}
+
+// TestAMovedWorkspacesTransferThatCannotEndIsOfferedAgain covers both steps a
+// moved workspace's transfer can fail in.
+func TestAMovedWorkspacesTransferThatCannotEndIsOfferedAgain(t *testing.T) {
+	tests := []struct {
+		name string
+		fail func(h *harness, ws ids.WorkspaceID)
+		want string
+	}{
+		{name: "its queue will not seal", want: "could not seal the queue of a workspace the successor already owns",
+			fail: func(h *harness, _ ids.WorkspaceID) { h.registry.sealErr = errFake }},
+		{name: "its shim is not let go", want: "could not let go of the shim of a workspace the successor already owns",
+			fail: func(h *harness, ws ids.WorkspaceID) { h.fleet.handOverErr[ws] = errFake }},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange
+			h := newHarness(t)
+			ws, dir := h.workspace(t)
+			serveOnSuccessor(t, h, ws)
+			tt.fail(h, ws)
+
+			// Act
+			err := h.c.endMoved(context.Background(), wsm.Workspace{ID: ws, Dir: dir}, &handoverPlan{}, "127.0.0.1:7788", "", nil, dlog.Context{})
+
+			// Assert
+			if !errors.Is(err, errFake) || !errors.Is(err, errServedWhole) {
+				t.Fatalf("endMoved = %v, want the failure, and the workspace offered again", err)
+			}
+			if !loggedError(h.log, opTransfer, tt.want) {
+				t.Fatalf("records = %+v, want %q at ERROR", h.log.Records(), tt.want)
+			}
+		})
+	}
+}
+
+// TestAFinishedWorkspaceReopenedOnTheSuccessorKeepsItsShim: its transfer read it
+// finished, and the successor may be using the shim by the time it is ended.
+func TestAFinishedWorkspaceReopenedOnTheSuccessorKeepsItsShim(t *testing.T) {
+	// Arrange
+	h := newHarness(t)
+	ws, dir := h.workspace(t)
+	shim := h.fleet.live[ws]
+	hold, err := h.db.AcquireLease(context.Background(), ws, wsm.HolderRestart, wsm.PolicyHold)
+	if err != nil {
+		t.Fatalf("AcquireLease: %v", err)
+	}
+	serveOnSuccessor(t, h, ws)
+	plan := &handoverPlan{}
+
+	// Act
+	err = h.c.endFinished(context.Background(), wsm.Workspace{ID: ws, Dir: dir, Finished: true}, plan, "127.0.0.1:7788", hold.ID, dlog.Context{})
+
+	// Assert
+	if err != nil {
+		t.Fatalf("endFinished: %v", err)
+	}
+	if !shim.Detached() || len(shim.ForceKills()) != 0 {
+		t.Fatalf("detached = %v, force kills = %d, want its shim left running for the successor", shim.Detached(), len(shim.ForceKills()))
+	}
 	if _, held, err := h.db.Lease(context.Background(), ws); err != nil || held {
 		t.Fatalf("Lease = (held %v, %v), want the transfer's hold released", held, err)
 	}
-	if exists(t, h.c.carryPath(ws)) {
-		t.Fatal("the carry is still on disk, want it retired unread")
+	if len(plan.untransferable) != 0 {
+		t.Fatalf("untransferable = %v, want nothing left to stand down at the exit", plan.untransferable)
+	}
+}
+
+// TestAFinishedWorkspaceWhoseServingCannotBeReadIsTakenBack: whose shim it is
+// decides whether it may be stopped.
+func TestAFinishedWorkspaceWhoseServingCannotBeReadIsTakenBack(t *testing.T) {
+	// Arrange
+	fail := &atomic.Bool{}
+	h := newHarness(t, func(d *Deps) { d.DB = servingFailingDB{DB: d.DB, fail: fail} })
+	ws, dir := h.workspace(t)
+	shim := h.fleet.live[ws]
+	fail.Store(true)
+
+	// Act
+	err := h.c.endFinished(context.Background(), wsm.Workspace{ID: ws, Dir: dir, Finished: true}, &handoverPlan{}, "127.0.0.1:7788", "", dlog.Context{})
+
+	// Assert
+	if !errors.Is(err, errFake) || !errors.Is(err, errServedWhole) {
+		t.Fatalf("endFinished = %v, want the failed read, and the workspace offered again", err)
+	}
+	if shim.Detached() || len(shim.ForceKills()) != 0 {
+		t.Fatalf("detached = %v, force kills = %d, want its shim untouched", shim.Detached(), len(shim.ForceKills()))
+	}
+	if !loggedError(h.log, opTransfer, "could not read which daemon serves the finished workspace") {
+		t.Fatalf("records = %+v, want the failed read at ERROR", h.log.Records())
+	}
+}
+
+// TestATakeBackThatIsNotMadeAnswersTheCarriedReplacements: they left the
+// registry with the seal, so nobody else answers whoever asked for them.
+func TestATakeBackThatIsNotMadeAnswersTheCarriedReplacements(t *testing.T) {
+	tests := []struct {
+		name     string
+		claimErr error
+		want     error
+	}{
+		{name: "the successor owns the workspace", want: bounce.ErrHandedAcross},
+		{name: "the claim fails", claimErr: errFake, want: errFake},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange
+			h := newHarness(t, func(d *Deps) {
+				if tt.claimErr != nil {
+					d.DB = claimFailingDB{DB: d.DB, err: tt.claimErr}
+				}
+			})
+			ws, _ := h.workspace(t)
+			serveOnSuccessor(t, h, ws)
+			var told []error
+			done := func(err error) { told = append(told, err) }
+			move := &sealedMove{carried: []bounce.Request{{Done: done}}, rejudged: []bounce.Request{{Done: done}}}
+
+			// Act: the caller that ends the move answers for it as well.
+			if reclaimed, err := h.c.reclaim(context.Background(), ws, "", false, false, move, dlog.Context{}); reclaimed || !errors.Is(err, tt.claimErr) {
+				t.Fatalf("reclaim = (%v, %v), want (false, %v)", reclaimed, err, tt.claimErr)
+			}
+			handedAcross(move)
+
+			// Assert
+			if len(told) != 2 || !errors.Is(told[0], tt.want) || !errors.Is(told[1], tt.want) {
+				t.Fatalf("the requesters were told %v, want each told %v once", told, tt.want)
+			}
+		})
 	}
 }
 
