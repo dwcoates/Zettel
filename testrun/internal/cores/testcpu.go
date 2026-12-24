@@ -1,9 +1,6 @@
 package cores
 
 import (
-	"cmp"
-	"slices"
-
 	"zettel/testrun/internal/proctable"
 )
 
@@ -24,19 +21,28 @@ import (
 //   - a process new since the last read adds all it has used, its reaped
 //     children's included, so a child that lived and was reaped entirely
 //     between two reads is counted in its parent;
-//   - a process seen before and gone now was reaped once its marked parent's
-//     children's CPU grew by its use, which the kernel folds in at the wait:
-//     what the gone process had already been counted for is then taken off
-//     again, so its parent counts it once;
-//   - a process gone from the scan whose living parent's children did not grow
-//     by it is still exiting (a large one tears its memory down for longer
-//     than a read, and answers no environment while it does), so what it was
-//     counted for stands until a later read sees it reaped;
-//   - a process whose parent is not marked (a unit's own leader, which the
-//     runner reaps) or is gone loses only its use since the last read.
+//   - a process seen before and gone now was counted already, and its parent's
+//     children's CPU grows by its whole use whenever the parent reaps it. That
+//     may be this read or a later one: a process leaves the scan when it
+//     begins to exit, and a large one tears its memory down for longer than a
+//     read. So what it was counted for is OWED by its nearest ancestor still
+//     alive, and the growth of that ancestor's children's CPU pays the debt
+//     before any of it is added;
+//   - a process with no marked ancestor alive (a unit's own leader, which the
+//     runner reaps) keeps what it was counted for, and loses only its use
+//     since the last read.
 //
-// The very first read only takes the baseline. No read falls by more than
-// reapSlack a gone process.
+// A debt is a sum, never matched to the child that left it, so the order in
+// which a parent reaps its children does not matter: every read's growth is
+// zero or more, and once a parent has reaped its children the count is exact.
+// While one still exits, a sibling no read saw may pay its debt, which
+// understates the count until the exiting one is reaped.
+//
+// Accepted: a process whose parent died without waiting for it is reaped by
+// launchd, so the debt it leaves an older ancestor is paid by that ancestor's
+// next children instead, and the count is short by it.
+//
+// The very first read only takes the baseline.
 //
 // Taking a gone process off before its parent held it lost it whenever the
 // unit ended before the next read: the merge package's test binary, its only
@@ -48,16 +54,13 @@ type TestsCPU struct {
 
 	primed bool
 	total  float64
-	seen   map[procKey]seenProc
-	// exiting are the processes a scan no longer holds whose living parent
-	// has not reaped them, as they were last counted.
-	exiting map[procKey]seenProc
+	// seen is what the last scan held, and byPid its processes by pid.
+	seen  map[procKey]seenProc
+	byPid map[int]procKey
+	// owed is, by process the last scan held, the CPU seconds already counted
+	// of its gone descendants that its children's CPU has not yet grown by.
+	owed map[procKey]float64
 }
-
-// reapSlack is how far below a process's last counted use, in CPU seconds, its
-// parent's children may have grown and still have reaped it: the kernel keeps
-// the two in different units.
-const reapSlack = 0.001
 
 // procKey is one process: its pid and its start, which tell it from a later
 // process given the same pid.
@@ -71,9 +74,9 @@ type seenProc struct {
 	ppid    int
 	mark    string
 	program string
-	total   float64
-	// children is the part of total its reaped children used.
-	children float64
+	// own is the CPU seconds it used itself, children what its reaped children
+	// did.
+	own, children float64
 }
 
 // Read answers the CPU seconds every marked process has used since the first
@@ -91,9 +94,9 @@ func (a *TestsCPU) Read() (float64, error) {
 
 // ReadByMark answers the CPU seconds the marked processes used since the last
 // read, by each process's mark value (proctable.Usage.Mark), counted as Read
-// counts them: a reaped process's use is taken off its own mark when its
-// living marked parent now holds it. The first read only takes the baseline
-// and answers nothing.
+// counts them: a process's use stays under its own mark, and a parent that
+// reaps it adds only what no read saw of it. The first read only takes the
+// baseline and answers nothing.
 func (a *TestsCPU) ReadByMark() (map[string]float64, error) {
 	growth, err := a.ReadGrowthByMark()
 	if err != nil {
@@ -116,12 +119,11 @@ type MarkGrowth struct {
 	// parent).
 	Started int
 	// Programs is CPU by the program that used it (proctable.Usage.Program),
-	// summing to CPU. A process is counted under its own program while a
-	// read sees it. What a read never saw of a process (all of one that
-	// lived and was reaped between two reads, and the last of one reaped
-	// since the last read) is counted under the program of the living parent
-	// that reaped it, whose children's CPU the kernel folded it into, less
-	// the part earlier reads already counted under the process's own program.
+	// summing to CPU, none below zero. What reads saw of a process is counted
+	// under its own program, and stays there when it exits. What no read saw
+	// (all of a process that lived and was reaped between two reads, and the
+	// last of one seen before) is counted under the program of the living
+	// ancestor whose children's CPU the kernel folded it into.
 	Programs map[string]float64
 }
 
@@ -134,71 +136,71 @@ func (a *TestsCPU) ReadGrowthByMark() (map[string]MarkGrowth, error) {
 	}
 	now := make(map[procKey]seenProc, len(procs))
 	byPid := make(map[int]procKey, len(procs))
-	// reaped is how much each process's children grew since the last read, less
-	// the gone processes already taken off it.
-	reaped := make(map[procKey]float64, len(procs))
+	for _, p := range procs {
+		k := procKey{pid: p.Pid, start: p.Start.UnixNano()}
+		now[k] = seenProc{ppid: p.Ppid, mark: p.Mark, program: p.Program, own: p.Own, children: p.Children}
+		byPid[p.Pid] = k
+	}
+	owed := a.stillOwed(now)
 	growth := map[string]MarkGrowth{}
-	add := func(mark, program string, cpu float64, started int) {
-		g := growth[mark]
-		g.CPU += cpu
-		g.Started += started
+	for k, p := range now {
+		prev, known := a.seen[k]
+		if !known && !a.primed {
+			continue
+		}
+		reaped := p.children - prev.children
+		paid := min(owed[k], reaped)
+		if owed[k] -= paid; owed[k] <= 0 {
+			delete(owed, k)
+		}
+		g := growth[p.mark]
 		if g.Programs == nil {
 			g.Programs = map[string]float64{}
 		}
-		g.Programs[program] += cpu
-		growth[mark] = g
+		if !known {
+			g.Started++
+		}
+		cpu := (p.own - prev.own) + (reaped - paid)
+		g.CPU += cpu
+		g.Programs[p.program] += cpu
+		growth[p.mark] = g
 	}
-	for _, p := range procs {
-		k := procKey{pid: p.Pid, start: p.Start.UnixNano()}
-		total := p.Own + p.Children
-		prev, ok := a.seen[k]
-		if !ok {
-			// One scan missed it: it goes on from what it was counted for.
-			prev, ok = a.exiting[k]
-		}
-		if ok {
-			add(p.Mark, p.Program, total-prev.total, 0)
-			reaped[k] = p.Children - prev.children
-		} else if a.primed {
-			add(p.Mark, p.Program, total, 1)
-			reaped[k] = p.Children
-		}
-		now[k] = seenProc{ppid: p.Ppid, mark: p.Mark, program: p.Program, total: total, children: p.Children}
-		byPid[p.Pid] = k
-	}
-	exiting := map[procKey]seenProc{}
-	for _, k := range a.goneSince(now) {
-		gone, wasExiting := a.exiting[k]
-		if !wasExiting {
-			gone = a.seen[k]
-		}
-		parent, parentAlive := byPid[gone.ppid]
-		switch {
-		case !parentAlive:
-		case gone.total > reaped[parent]+reapSlack:
-			exiting[k] = gone
-		default:
-			add(gone.mark, now[parent].program, -gone.total, 0)
-			reaped[parent] -= gone.total
-		}
-	}
-	a.seen, a.exiting, a.primed = now, exiting, true
+	a.seen, a.byPid, a.owed, a.primed = now, byPid, owed, true
 	return growth, nil
 }
 
-// goneSince answers every process counted before that NOW does not hold and no
-// read has seen reaped, the oldest first.
-func (a *TestsCPU) goneSince(now map[procKey]seenProc) []procKey {
-	var gone []procKey
-	for _, from := range []map[procKey]seenProc{a.exiting, a.seen} {
-		for k := range from {
-			if _, alive := now[k]; !alive {
-				gone = append(gone, k)
+// stillOwed answers what each process of NOW owes: what it owed at the last
+// read, and all that was counted of every descendant gone since, what those
+// owed included.
+func (a *TestsCPU) stillOwed(now map[procKey]seenProc) map[procKey]float64 {
+	owed := map[procKey]float64{}
+	for k, last := range a.seen {
+		if _, alive := now[k]; alive {
+			if a.owed[k] > 0 {
+				owed[k] += a.owed[k]
 			}
+			continue
+		}
+		if heir, ok := a.livingAncestor(last, now); ok {
+			owed[heir] += last.own + last.children + a.owed[k]
 		}
 	}
-	slices.SortFunc(gone, func(x, y procKey) int {
-		return cmp.Or(cmp.Compare(x.start, y.start), cmp.Compare(x.pid, y.pid))
-	})
-	return gone
+	return owed
+}
+
+// livingAncestor is the nearest ancestor of GONE that NOW holds, by the
+// parents of the last scan; none when an ancestor on the way was not marked.
+func (a *TestsCPU) livingAncestor(gone seenProc, now map[procKey]seenProc) (procKey, bool) {
+	// The last scan held at most len(a.seen) generations.
+	for range a.seen {
+		parent, marked := a.byPid[gone.ppid]
+		if !marked {
+			return procKey{}, false
+		}
+		if _, alive := now[parent]; alive {
+			return parent, true
+		}
+		gone = a.seen[parent]
+	}
+	return procKey{}, false
 }
