@@ -325,6 +325,26 @@ here."
     ;; Assert
     (should-not (zettel-workspace-test-workspace-completion--marked))))
 
+(ert-deftest zettel-workspace-test-workspace-completion-names-are-built-once-per-push ()
+  "The same targets answer the very same table, and new targets a new one."
+  (with-temp-buffer
+    ;; Arrange
+    (let* ((targets (list (list :name "a") (list :name "b")))
+           (names (zettel-workspace--workspace-completion-names targets)))
+      ;; Act and assert
+      (should (eq (zettel-workspace--workspace-completion-names targets) names))
+      (should (gethash "a" names))
+      (should (gethash "b" names))
+      (let ((next (zettel-workspace--workspace-completion-names (list (list :name "b")))))
+        (should-not (gethash "a" next))
+        (should (gethash "b" next))))))
+
+(ert-deftest zettel-workspace-test-workspace-completion-names-of-no-targets-is-nil ()
+  "With no targets there is no table, even after some were known."
+  (with-temp-buffer
+    (zettel-workspace--workspace-completion-names (list (list :name "a")))
+    (should-not (zettel-workspace--workspace-completion-names nil))))
+
 (defmacro zettel-workspace-test-workspace-completion--composer (text names &rest body)
   "Run BODY in \"ws-1\"'s one composer, holding TEXT, NAMES (a place) its targets."
   (declare (indent 2))

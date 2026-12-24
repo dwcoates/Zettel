@@ -174,32 +174,56 @@ completion runs per keystroke."
 
 ;;;; ---- Marking mentionable workspaces' names ----
 
+(defconst zettel-workspace--workspace-completion-name-regexp
+  (concat "[" zettel-workspace--workspace-completion-name-chars "]+")
+  "Matches one name word.")
+
+(defvar-local zettel-workspace--workspace-completion-names nil
+  "This composer's (TARGETS . NAMES), or nil before the first marking.
+NAMES is the hash table of the names of TARGETS, the mention targets it was
+built from.")
+
+(defun zettel-workspace--workspace-completion-names (targets)
+  "Return the hash table holding every name of TARGETS, or nil with no TARGETS.
+Built once for the targets one push brought, never per key, and looked a
+word up in once: a paste looks up every word it holds."
+  (when targets
+    (unless (eq targets (car zettel-workspace--workspace-completion-names))
+      (let ((names (make-hash-table :test 'equal :size (length targets))))
+        (dolist (target targets)
+          (puthash (plist-get target :name) t names))
+        (setq zettel-workspace--workspace-completion-names (cons targets names))))
+    (cdr zettel-workspace--workspace-completion-names)))
+
 (defun zettel-workspace--workspace-completion-known-word (start end names)
-  "Return (START . END'), the name word START to END naming one of NAMES, or nil.
-END' is END, or END less the word's trailing periods when only the shorter
-word names one."
-  (let* ((word (buffer-substring-no-properties start end))
-         (bare (string-trim-right word "\\.+")))
-    (cond
-     ((member word names) (cons start end))
-     ((and (not (string-empty-p bare)) (member bare names))
-      (cons start (+ start (length bare)))))))
+  "Return (START . END'), the name word from START that NAMES holds, or nil.
+NAMES is a table of `zettel-workspace--workspace-completion-names'.
+END is the word's end.  END' is END, or END less the word's trailing
+periods when only the shorter word names one."
+  (if (gethash (buffer-substring-no-properties start end) names)
+      (cons start end)
+    (let ((bare-end (save-excursion (goto-char end)
+                                    (skip-chars-backward "." start)
+                                    (point))))
+      (when (and (< start bare-end end)
+                 (gethash (buffer-substring-no-properties start bare-end) names))
+        (cons start bare-end)))))
 
 (defun zettel-workspace--workspace-completion-next-known (names)
-  "Return a finder of the next name word naming one of NAMES, for marking.
+  "Return a finder of the next name word NAMES holds, for marking.
+NAMES is a table of `zettel-workspace--workspace-completion-names', or nil.
 The finder takes a LIMIT and answers the next such word before it as
-(START . END), or nil, leaving point past it.  A name word is
+\(START . END), or nil, leaving point past it.  A name word is
 `zettel-workspace--workspace-completion-bounds''s: a word that is part of a
-slash
-word is never one."
-  (let ((re (concat "[" zettel-workspace--workspace-completion-name-chars "]+")))
-    (lambda (limit)
-      (let (found)
-        (while (and names (not found) (re-search-forward re limit t))
-          (unless (memq (char-before (match-beginning 0)) zettel-workspace-sigil-word-sigils)
-            (setq found (zettel-workspace--workspace-completion-known-word
-                         (match-beginning 0) (match-end 0) names))))
-        found))))
+slash word is never one."
+  (lambda (limit)
+    (let (found)
+      (while (and names (not found)
+                  (re-search-forward zettel-workspace--workspace-completion-name-regexp limit t))
+        (unless (memq (char-before (match-beginning 0)) zettel-workspace-sigil-word-sigils)
+          (setq found (zettel-workspace--workspace-completion-known-word
+                       (match-beginning 0) (match-end 0) names))))
+      found)))
 
 (defun zettel-workspace--workspace-completion-mark (beg end)
   "Mark every mention target's name from BEG to END, unmarking the rest.
@@ -211,8 +235,8 @@ commands wear."
    beg end 'zettel-workspace-workspace-completion-known
    (zettel-workspace--workspace-completion-next-known
     (when-let* ((ws (zettel-workspace--buffer-owner (current-buffer))))
-      (mapcar (lambda (target) (plist-get target :name))
-              (zettel-workspace-host-mention-targets ws))))))
+      (zettel-workspace--workspace-completion-names
+       (zettel-workspace-host-mention-targets ws))))))
 
 (defun zettel-workspace--workspace-completion-on-change (beg end _len)
   "Re-mark the composer's words from BEG to END after an edit.
