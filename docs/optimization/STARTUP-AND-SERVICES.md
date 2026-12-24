@@ -108,18 +108,22 @@ Built 2026-12-24.
   that says no build is owed. No value of the person's environment is in it.
 - **`bin/zettel-emacs` starts one process beside Emacs and names it to Emacs.** That
   process is the daemon's own program. It stands aside when a daemon runs, when nothing
-  is recorded or when a build is owed, and otherwise becomes the recorded daemon under
-  the same process number (`daemon/internal/earlystart`).
+  is recorded, when the record names another checkout's daemon or when a build is owed,
+  and otherwise becomes the recorded daemon under the same process number
+  (`daemon/internal/earlystart`).
 - **Emacs waits for that process**, and decides again when it ends without serving. So a
   start the early daemon cannot make is the start of before.
 - **Two daemons cannot come of it.** The kernel's lock on `daemon.lock` lets one serve. A
-  daemon Emacs starts that loses the lock is no failure now: Emacs waits for the winner.
+  daemon Emacs starts that loses the lock is no failure now: Emacs waits for the winner,
+  and starts another when the lock comes free with no daemon serving.
 - **A needless build is gone.** Emacs compared sources with each program's own time. A
   deploy leaves a program that did not change as it is, so `shim-lock` and
   `vendor-holder` looked older than a test helper for good, and every start without a
   daemon ran the whole build script to find nothing to do. The script now compares with
   the stamp every build and deploy writes (`--looks-fresh`), and Emacs's own copy of the
-  source lists, one folder of which no longer existed, is deleted.
+  source lists, one folder of which no longer existed, is deleted. A stamp carries the
+  time its build began, through a deploy's install and a rollback too, so a source saved
+  after that is always worth a build.
 - **The check costs** 0.10 to 0.12 s of processor time. Eight runs took 0.71 to 1.36 s
   under a load of 129, beside Emacs and not in its way.
 - **Not chosen: having launchd run the daemon.** Deploys replace a daemon by a second one

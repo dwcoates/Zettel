@@ -1582,7 +1582,10 @@ what it asserts. Bind both, at every site that binds either.
 ## The daemon is a RESIDENT SERVICE, and it outlives Emacs
 
 Emacs owns the daemon's cold start and nothing after it: a daemon that
-ANSWERS is adopted, never killed. That contract only holds if a daemon can
+ANSWERS is adopted, never killed. A cold start is either Emacs's own spawn or
+the process `bin/zettel-emacs` starts beside it, which becomes the daemon by
+Emacs's recorded command ("Zettel Emacs"); Emacs waits for that one first, and
+spawns none while it lives. That contract only holds if a daemon can
 still be answering after the editor that started it has gone, and for a
 long time it could not — the daemon was a plain `make-process' child, and
 Emacs SIGHUPs every child from `kill-emacs`, so quitting the editor took
