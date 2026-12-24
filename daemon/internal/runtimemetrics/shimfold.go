@@ -34,7 +34,10 @@ func (s *Surface) FoldShimMeasurements(ws ids.WorkspaceID, m *shimv1.ShimMeasure
 	if spend {
 		admitted.VendorSpend = m.GetVendorSpend()
 	}
-	growth, err := s.counted.claim(ws, admitted)
+	growth, unreleased, err := s.counted.claim(ws, admitted)
+	if unreleased != nil {
+		s.log.Error(Operation, "a workspace's count lock could not be released", dlog.Context{"workspace_id": string(ws), "error": unreleased.Error()})
+	}
 	step := "count:" + string(ws)
 	switch {
 	case errors.Is(err, errLedgerHeld):

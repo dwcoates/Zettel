@@ -9,8 +9,8 @@ package runtimemetrics
 // adopted shim's whole totals again. So a daemon CLAIMS the growth it is
 // about to add: under the workspace's lock it reads the run's recorded mark,
 // takes what the frame holds beyond it, and writes the mark forward. Two
-// daemons on one workspace (a handover) are arbitrated by the kernel's flock,
-// and neither can be handed growth the other took.
+// daemons on one workspace (a handover) are arbitrated by a kernel lock
+// (recordlock), and neither can be handed growth the other took.
 //
 // The one loss is the opposite of a double count: growth a daemon claimed and
 // then died before any scrape or its closing push read, at most one scrape
@@ -27,12 +27,12 @@ import (
 	"slices"
 	"strconv"
 	"strings"
-	"syscall"
 	"time"
 
 	"google.golang.org/protobuf/proto"
 
 	"zettel/daemon/internal/ids"
+	"zettel/daemon/internal/recordlock"
 
 	conversationv1 "zettel/proto/conversation/v1"
 	shimv1 "zettel/proto/shim/v1"
@@ -60,7 +60,11 @@ const (
 var errLedgerHeld = errors.New("another daemon is counting this workspace's figures")
 
 // countLedger is the on-disk record of what has been counted.
-type countLedger struct{ dir string }
+type countLedger struct {
+	dir string
+	// release releases a claim's lock; a test replaces it to fail one.
+	release func(*recordlock.Record) error
+}
 
 // openCountLedger opens the ledger under root and drops the marks and staged
 // files not written since now less countRetention. A file it could not drop
@@ -90,25 +94,31 @@ func openCountLedger(root string, now time.Time) (l *countLedger, stale error, e
 			failed = append(failed, err)
 		}
 	}
-	return &countLedger{dir: dir}, errors.Join(failed...), nil
+	return &countLedger{dir: dir, release: (*recordlock.Record).Release}, errors.Join(failed...), nil
 }
 
 // claim answers what frame holds beyond what has been counted of its run, and
 // records it as counted. The growth carries every figure frame carries, zero
 // where nothing grew; a mark that cannot be read or written claims nothing.
-func (l *countLedger) claim(ws ids.WorkspaceID, frame *shimv1.ShimMeasurements) (*shimv1.ShimMeasurements, error) {
-	lock, err := os.OpenFile(filepath.Join(l.dir, string(ws)+lockSuffix), os.O_CREATE|os.O_RDWR, 0o644)
+// A lock that could not be released is answered in unreleased, apart from err:
+// the claim stands, so its growth is still the caller's to add.
+func (l *countLedger) claim(ws ids.WorkspaceID, frame *shimv1.ShimMeasurements) (growth *shimv1.ShimMeasurements, unreleased, err error) {
+	// NEVER A BLOCKING LOCK: a fold must not wait on another process.
+	lock, held, err := recordlock.HoldIn(filepath.Join(l.dir, string(ws)+lockSuffix))
 	if err != nil {
-		return nil, fmt.Errorf("open the count lock: %w", err)
+		return nil, nil, fmt.Errorf("take the count lock: %w", err)
 	}
-	defer lock.Close() // closing releases the flock
-	// NEVER A BLOCKING FLOCK: a fold must not wait on another process.
-	if err := syscall.Flock(int(lock.Fd()), syscall.LOCK_EX|syscall.LOCK_NB); err != nil {
-		if errors.Is(err, syscall.EWOULDBLOCK) {
-			return nil, errLedgerHeld
-		}
-		return nil, fmt.Errorf("take the count lock: %w", err)
+	if !held {
+		return nil, nil, errLedgerHeld
 	}
+	defer func() { unreleased = l.release(lock) }()
+	growth, err = l.advance(ws, frame)
+	return growth, nil, err
+}
+
+// advance moves frame's run's mark forward and answers the growth. The
+// workspace's lock is held.
+func (l *countLedger) advance(ws ids.WorkspaceID, frame *shimv1.ShimMeasurements) (*shimv1.ShimMeasurements, error) {
 	path := filepath.Join(l.dir, string(ws)+"."+strconv.FormatInt(frame.GetCountedSinceUnixMs(), 10)+markSuffix)
 	mark := &shimv1.ShimMeasurements{}
 	body, err := os.ReadFile(path)

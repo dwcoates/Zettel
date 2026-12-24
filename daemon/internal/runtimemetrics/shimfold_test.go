@@ -1,14 +1,15 @@
 package runtimemetrics
 
 import (
+	"errors"
 	"os"
 	"path/filepath"
 	"strings"
-	"syscall"
 	"testing"
 
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/powerlabels/powerlabelstest"
+	"zettel/daemon/internal/recordlock"
 
 	shimv1 "zettel/proto/shim/v1"
 )
@@ -149,27 +150,41 @@ func TestAFrameWhileAnotherDaemonHoldsTheLedgerIsLeftToALaterOne(t *testing.T) {
 	// Arrange
 	root := t.TempDir()
 	s, _ := daemonOn(t, root)
-	lock, err := os.OpenFile(filepath.Join(root, countLedgerDir, "ws1"+lockSuffix), os.O_CREATE|os.O_RDWR, 0o644)
-	if err != nil {
-		t.Fatalf("open the lock: %v", err)
-	}
-	if err := syscall.Flock(int(lock.Fd()), syscall.LOCK_EX); err != nil {
-		t.Fatalf("flock: %v", err)
+	lock, held, err := recordlock.HoldIn(filepath.Join(root, countLedgerDir, "ws1"+lockSuffix))
+	if err != nil || !held {
+		t.Fatalf("hold the lock: held %v, %v", held, err)
 	}
 
 	// Act
 	s.FoldShimMeasurements("ws1", frame(100, 500, 10, nil, 0, 0))
-	held := scrape(t, s)
-	if err := lock.Close(); err != nil {
-		t.Fatalf("close the lock: %v", err)
+	during := scrape(t, s)
+	if err := lock.Release(); err != nil {
+		t.Fatalf("release the lock: %v", err)
 	}
 	s.FoldShimMeasurements("ws1", frame(100, 600, 10, nil, 0, 0))
 
 	// Assert
-	if strings.Contains(held, VendorBytesSentName+"{") {
-		t.Fatalf("a frame was folded under another holder's lock:\n%s", held)
+	if strings.Contains(during, VendorBytesSentName+"{") {
+		t.Fatalf("a frame was folded under another holder's lock:\n%s", during)
 	}
 	mustContain(t, scrape(t, s), `zettel_vendor_bytes_sent_total{workspace="ws1"} 600`+"\n")
+}
+
+func TestAClaimWhoseLockFailsToReleaseIsStillCountedAndRecorded(t *testing.T) {
+	// Arrange
+	s, log := daemonOn(t, t.TempDir())
+	s.counted.release = func(lock *recordlock.Record) error {
+		return errors.Join(lock.Release(), errors.New("the unlock failed"))
+	}
+
+	// Act
+	s.FoldShimMeasurements("ws1", frame(100, 500, 10, nil, 0, 0))
+
+	// Assert
+	mustContain(t, scrape(t, s), `zettel_vendor_bytes_sent_total{workspace="ws1"} 500`+"\n")
+	if got := errorCauses(log); len(got) != 1 || !strings.Contains(got[0], "the unlock failed") {
+		t.Fatalf("errors recorded = %q, want the failed release once", got)
+	}
 }
 
 func TestAnUnreadableMarkFoldsNothingAndIsRecordedOnce(t *testing.T) {
