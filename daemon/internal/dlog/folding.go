@@ -35,7 +35,11 @@ type lineFile interface {
 	// folder counts the file's repeated records. It is nil for a file whose
 	// every record is written.
 	folder() *repeats.Folder
+	// write writes one record. Its caller calls surfaces.recordRolls after it.
 	write(line []byte) error
+	// takeRolls answers what the file keeps of its rolls
+	// (logging.TakeRollReports).
+	takeRolls() []logging.RollReport
 }
 
 // land puts the record of ID and CTX, said at AT as MESSAGE, in FILE. It
@@ -69,21 +73,27 @@ func land(file lineFile, id repeats.Identity, at time.Time, message string, ctx 
 // another file, a workspace's logger reaching the dropping sink once the
 // surfaces themselves are closed. One file answered twice is no such race: its
 // refusal is the attempt's own.
-func reopening(attempt func() (lineFile, error)) error {
+//
+// What the file then keeps of its rolls is recorded (recordRolls), so ATTEMPT
+// returns with none of the package's locks held.
+func (s *surfaces) reopening(attempt func() (lineFile, error)) error {
 	var last lineFile
 	for {
 		file, err := attempt()
 		if !errors.Is(err, ErrSinkClosed) || file == last {
+			if file != nil {
+				s.recordRolls(file)
+			}
 			return err
 		}
 		last = file
 	}
 }
 
-// newFolder answers the folder of a file whose counts WRITE writes. WRITE
-// answers what it wrote and what refused it, and nil when there was nothing
-// left to take.
-func (s *surfaces) newFolder(write func(take func() (repeats.Count, bool)) (*repeats.Count, []byte, error)) *repeats.Folder {
+// newFolder answers the folder of FILE, whose counts WRITE writes. WRITE answers
+// what it wrote and what refused it, and nil when there was nothing left to
+// take.
+func (s *surfaces) newFolder(file lineFile, write func(take func() (repeats.Count, bool)) (*repeats.Count, []byte, error)) *repeats.Folder {
 	return repeats.New(repeats.Options{
 		Now:       func() time.Time { return s.now() },
 		AfterFunc: func(d time.Duration, f func()) func() bool { return s.afterFunc(d, f) },
@@ -91,6 +101,7 @@ func (s *surfaces) newFolder(write func(take func() (repeats.Count, bool)) (*rep
 			if c, line, err := write(take); c != nil {
 				s.countWritten(c, line, err)
 			}
+			s.recordRolls(file)
 		},
 	})
 }

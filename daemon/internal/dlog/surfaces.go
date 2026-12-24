@@ -229,12 +229,11 @@ func openSurfacesWindow(runLogPath string, window *logging.Window, terminal inte
 	if window == nil {
 		panic("dlog: nil level window")
 	}
-	var s *surfaces
-	rl, err := openRunLog(runLogPath, RunLogBackups, func(f logging.RollFailure) { s.reportRunLogRollFailure(f) })
+	rl, err := openRunLog(runLogPath, RunLogBackups)
 	if err != nil {
 		return nil, fmt.Errorf("open the daemon run log (boot fatal): %w", err)
 	}
-	s = &surfaces{
+	s := &surfaces{
 		runLog:      rl,
 		logsDir:     filepath.Dir(runLogPath),
 		mirror:      newMirror(terminal, mirrorDepth, errorsOnly),
@@ -297,6 +296,8 @@ type droppedSink struct{ s *surfaces }
 func (d droppedSink) open(string) lineFile { return d }
 
 func (droppedSink) folder() *repeats.Folder { return nil }
+
+func (droppedSink) takeRolls() []logging.RollReport { return nil }
 
 func (d droppedSink) write(line []byte) error {
 	d.s.dropWarnOnce.Do(func() {
@@ -491,12 +492,9 @@ func (s *surfaces) ShimSink(dir string) (Borrowed, error) {
 		}
 		ws = resolved
 		rolled, err := sk.rotateShim()
-		failure, unfinished := logging.AsRollFailure(err)
-		if err != nil && !unfinished {
+		s.recordRolls(sk)
+		if err != nil {
 			return nil, err
-		}
-		if unfinished {
-			s.reportRollFailure(ws, name, failure)
 		}
 		if rolled {
 			log, err := s.Workspace(ws.dir)
@@ -534,7 +532,7 @@ func (s *surfaces) ClientLog(dir string, rec ClientRecord) error {
 	if err != nil || !admitted {
 		return err
 	}
-	return reopening(func() (lineFile, error) {
+	return s.reopening(func() (lineFile, error) {
 		file, fields, err := s.clientFile(dir, prepared)
 		if err != nil {
 			return nil, err
@@ -640,6 +638,7 @@ func (s *surfaces) writeClient(file lineFile, p preparedClient, fields Context) 
 	}
 	rest := promote(ctx, &id)
 	line, err := land(file, id, p.at, p.rec.Message, rest, nil)
+	s.recordRolls(file)
 	if err != nil || line == nil {
 		return err
 	}
@@ -933,15 +932,14 @@ func (s *surfaces) openPairLocked(ws *workspaceSinks, name string) (*sink, error
 func (s *surfaces) openOneLocked(ws *workspaceSinks, name, target string) (*sink, error) {
 	key := ws.id + "/" + name
 	remembered := s.targets[key] != ""
-	sk, err := openSink(s.logsDir, ws.dir, ws.id, name, target, !ws.detached, func(f logging.RollFailure) {
-		s.reportRollFailure(ws, name, f)
-	})
+	sk, err := openSink(s.logsDir, ws.dir, ws.id, name, target, !ws.detached)
 	if err != nil {
 		return nil, fmt.Errorf("open %s.log for workspace %s: %w", name, ws.id, err)
 	}
 	if _, twin := strings.CutSuffix(name, logging.WarningsSink("")); !twin && !isShimSink(name) {
 		sk.foldRepeats(s)
 	}
+	sk.dirHash = ws.dirHash
 	s.targets[key] = sk.target
 	ws.sinks[name] = sk
 	s.reportSinkOpened(ws, name, sk, remembered)
@@ -1087,7 +1085,7 @@ func (s *surfaces) scanSink(e sinkEntry) {
 	if !result.hardFirst {
 		return
 	}
-	log, err := s.reportShimHardCeiling(e.ws, e.sk, result.size)
+	log, err := s.reportShimHardCeiling(e.ws, e.sk, result)
 	if err != nil {
 		e.sk.retryHardReport()
 		return
@@ -1096,7 +1094,7 @@ func (s *surfaces) scanSink(e sinkEntry) {
 		Dir:       e.ws.dir,
 		LogID:     e.ws.id,
 		SizeBytes: result.size,
-		HardBytes: hardCap(e.sk.cap),
+		HardBytes: result.hardAt,
 		Log:       log,
 	})
 }
@@ -1112,14 +1110,14 @@ func (s *surfaces) reportShimMarked(ws *workspaceSinks, sk *sink, size int64) {
 	})
 }
 
-func (s *surfaces) reportShimHardCeiling(ws *workspaceSinks, sk *sink, size int64) (Logger, error) {
+func (s *surfaces) reportShimHardCeiling(ws *workspaceSinks, sk *sink, found scanResult) (Logger, error) {
 	log, err := s.Workspace(ws.dir)
 	if err != nil {
 		s.emergency(RuntimeDaemon, err, nil)
 		return nil, fmt.Errorf("bind the hard-ceiling record to workspace %q: %w", ws.dir, err)
 	}
 	log.Error("daemon.dlog.shim_hard_ceiling", "shim.log reached its hard ceiling; forcing a shim roll at the next free turn boundary", Context{
-		"target": sk.target, "size_bytes": size, "cap_bytes": sk.cap, "hard_ceiling_bytes": hardCap(sk.cap),
+		"target": sk.target, "size_bytes": found.size, "cap_bytes": sk.cap, "hard_ceiling_bytes": found.hardAt,
 	})
 	return log, nil
 }
@@ -1152,7 +1150,7 @@ func (s *surfaces) reportSinkFailure(ws *workspaceSinks, name string, cause erro
 	line := rec.marshal()
 	s.mirror.enqueue(rec.Level, line)
 
-	err := reopening(func() (lineFile, error) {
+	err := s.reopening(func() (lineFile, error) {
 		_, sk, err := s.resolve(ws.dir, sinkFor("daemon", rec.Level))
 		if err != nil {
 			return nil, errors.Join(cause, err)
@@ -1164,40 +1162,13 @@ func (s *surfaces) reportSinkFailure(ws *workspaceSinks, name string, cause erro
 	}
 }
 
-// daemonErrorSink answers the sink an ERROR record of the daemon's about ws
-// lands in: the one ws holds, or, when it holds none, the one its directory
-// resolves to.
-func (s *surfaces) daemonErrorSink(ws *workspaceSinks) (*sink, error) {
-	name := sinkFor("daemon", LevelError)
-	s.mu.Lock()
-	held := ws.sinks[name]
-	s.mu.Unlock()
-	if held != nil {
-		return held, nil
-	}
-	_, opened, err := s.resolve(ws.dir, name)
-	return opened, err
-}
-
-// closeWorkspace closes every sink of one workspace. The one the daemon's
-// errors about the workspace go to is last, because closing another waits for
-// its failed rolls to be recorded there. The surfaces' mutex must not be held,
-// since recording one takes it.
+// closeWorkspace closes every sink of one workspace.
 func closeWorkspace(ws *workspaceSinks) error {
-	errorSink := sinkFor("daemon", LevelError)
 	var firstErr error
-	closeSink := func(sk *sink) {
+	for _, sk := range ws.sinks {
 		if err := sk.close(); err != nil && firstErr == nil {
 			firstErr = err
 		}
-	}
-	for name, sk := range ws.sinks {
-		if name != errorSink {
-			closeSink(sk)
-		}
-	}
-	if sk, ok := ws.sinks[errorSink]; ok {
-		closeSink(sk)
 	}
 	return firstErr
 }

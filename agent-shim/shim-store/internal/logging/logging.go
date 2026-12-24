@@ -515,14 +515,42 @@ func (l *Logger) write(verbosity string, fields Fields, template, function strin
 	if _, verdict := l.state.folder.Admit(id, at, context, l.measuring); verdict == repeats.Counted {
 		return
 	}
-	line := encode(id, at, message, context)
+	l.writeLine(id.Operation, encode(id, at, message, context))
+	l.RecordRolls()
+}
+
+// RecordRolls records what came of the rolls of the store's log since the last
+// call (sharedlogging.RollReport). Every write ends with it, and an expiry's
+// caller calls it. The caller holds no lock of the logger.
+func (l *Logger) RecordRolls() {
+	own := *l
+	own.fields, own.measuring = Fields{}, nil
+	for _, r := range sharedlogging.TakeRollReports(l.file) {
+		if r.Elsewhere {
+			own.Log(Fields{Operation: "store.log.roll_elsewhere"},
+				"a roll of the store's log {log} was left to another process at {step} (rolled: {rolled}, {size_bytes} bytes, cap {cap_bytes}): {cause}",
+				Values{
+					"log": r.Path, "step": r.Step, "rolled": r.Rolled, "size_bytes": r.Size, "cap_bytes": r.Cap, "cause": r.Cause.Error(),
+				})
+			continue
+		}
+		own.Log(Fields{Operation: "store.log.roll_failed", Level: "error"},
+			"a roll of the store's log {log} failed at {step} (rolled: {rolled}), so its {size_bytes} bytes stand against a cap of {cap_bytes}: {cause}",
+			Values{
+				"log": r.Path, "step": r.Step, "rolled": r.Rolled, "size_bytes": r.Size, "cap_bytes": r.Cap, "cause": r.Cause.Error(),
+			})
+	}
+}
+
+// writeLine writes LINE, a record of OPERATION, to the sinks.
+func (l *Logger) writeLine(operation, line string) {
 	l.state.mu.Lock()
 	defer l.state.mu.Unlock()
 	if l.state.poisoned != nil {
 		panic(fmt.Sprintf("shim-store logging: sink is poisoned: %v", l.state.poisoned))
 	}
 	if err := writeFull(l.file, line); err != nil {
-		l.persistentSinkFailedLocked(logsite.Msg("persistent log sink write failed"), id.Operation, err)
+		l.persistentSinkFailedLocked(logsite.Msg("persistent log sink write failed"), operation, err)
 	}
 	l.mirrorLocked(line)
 }
@@ -535,6 +563,11 @@ func (l *Logger) write(verbosity string, fields Fields, template, function strin
 // first, and every other open count's with it, since no caller holds them to
 // say them again.
 func (l *Logger) writeCount(take func() (repeats.Count, bool)) {
+	l.writeHeldCount(take)
+	l.RecordRolls()
+}
+
+func (l *Logger) writeHeldCount(take func() (repeats.Count, bool)) {
 	l.state.mu.Lock()
 	defer l.state.mu.Unlock()
 	var line, operation string

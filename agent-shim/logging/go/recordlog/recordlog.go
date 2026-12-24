@@ -194,6 +194,7 @@ func (l *Logger) write(level, operation, template, function string, ctx Context)
 		l.refused(line, err)
 		l.out.folder.Refused(ticket)
 	}
+	l.recordRolls()
 }
 
 // writeCount writes one count of repeated records (repeats.Options.Write).
@@ -209,6 +210,29 @@ func (l *Logger) writeCount(take func() (repeats.Count, bool)) {
 	l.out.mu.Unlock()
 	if err != nil {
 		l.refused(line, err)
+	}
+	l.recordRolls()
+}
+
+// recordRolls records what came of any roll the last write needed
+// (sharedlogging.RollReport). No lock of the output is held.
+func (l *Logger) recordRolls() {
+	own := *l
+	own.base, own.measuring = Context{}, nil
+	for _, r := range sharedlogging.TakeRollReports(l.out.sink) {
+		if r.Elsewhere {
+			own.Info(l.runtime+".log.roll_elsewhere",
+				"a roll of the log {log} was left to another process at {step} (rolled: {rolled}, {size_bytes} bytes, cap {cap_bytes}): {cause}",
+				Context{
+					"log": r.Path, "step": r.Step, "rolled": r.Rolled, "size_bytes": r.Size, "cap_bytes": r.Cap, "cause": r.Cause.Error(),
+				})
+			continue
+		}
+		own.Error(l.runtime+".log.roll_failed",
+			"a roll of the log {log} failed at {step} (rolled: {rolled}), so its {size_bytes} bytes stand against a cap of {cap_bytes}: {cause}",
+			Context{
+				"log": r.Path, "step": r.Step, "rolled": r.Rolled, "size_bytes": r.Size, "cap_bytes": r.Cap, "cause": r.Cause.Error(),
+			})
 	}
 }
 
@@ -249,22 +273,13 @@ func Open(runtime, path string, terminal io.Writer, getenv func(string) string, 
 		return nil, nil, err
 	}
 	// WARN AND ERROR RECORDS GO TO THEIR OWN FILE (warnings.go).
-	var log *Logger
-	file, err := sharedlogging.OpenRotatingPair(path, sharedlogging.DefaultCapBytes, sharedlogging.DefaultBackups, func(f sharedlogging.RollFailure) {
-		log.rollFailed(f)
-	})
+	file, err := sharedlogging.OpenRotatingPair(path, sharedlogging.DefaultCapBytes, sharedlogging.DefaultBackups)
 	if err != nil {
 		return nil, nil, err
 	}
-	log = New(runtime, file, terminal, sharedlogging.NewWindow(selection, clock), clock)
+	log := New(runtime, file, terminal, sharedlogging.NewWindow(selection, clock), clock)
 	if message, ok := selection.Note(); ok {
 		log.Log("info", runtime+".logging.level-window", message, Context(selection.Context()))
 	}
 	return log, file.Close, nil
-}
-
-// rollFailed records a roll of the service's own log that did not finish.
-func (l *Logger) rollFailed(f sharedlogging.RollFailure) {
-	l.Error(l.runtime+".log.roll_failed",
-		"a roll of the log {log} failed at {step} (rolled: {rolled}), so {size_bytes} bytes are in a file capped at {cap_bytes}: {cause}", f.Fields())
 }

@@ -197,7 +197,7 @@ func TestSplitSinkRefusesALineThatIsNotARecord(t *testing.T) {
 func TestOpenRotatingPairWritesEachLevelToItsOwnFile(t *testing.T) {
 	// Arrange
 	path := filepath.Join(t.TempDir(), "svc.log")
-	pair, err := OpenRotatingPair(path, 0, 0, noRollFails(t))
+	pair, err := OpenRotatingPair(path, 0, 0)
 	if err != nil {
 		t.Fatalf("OpenRotatingPair: %v", err)
 	}
@@ -222,7 +222,7 @@ func TestOpenRotatingPairWritesEachLevelToItsOwnFile(t *testing.T) {
 func TestAPairHoldsBackFromItsLogAlone(t *testing.T) {
 	// Arrange
 	path := filepath.Join(t.TempDir(), "svc.log")
-	pair, err := OpenRotatingPair(path, 1<<20, 2, noRollFails(t))
+	pair, err := OpenRotatingPair(path, 1<<20, 2)
 	if err != nil {
 		t.Fatal(err)
 	}

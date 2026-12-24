@@ -434,14 +434,11 @@ func openLogger(socketPath, dbPath, logPath string) (*logging.Logger, func(), er
 	}
 	// WARN AND ERROR RECORDS GO TO THEIR OWN FILE (zettel/logging
 	// warnings.go), each file rotated and aged on its own.
-	var log *logging.Logger
-	lf, err := sharedlogging.OpenRotatingPair(logPath, sharedlogging.DefaultCapBytes, sharedlogging.DefaultBackups, func(f sharedlogging.RollFailure) {
-		reportRollFailure(log, f)
-	})
+	lf, err := sharedlogging.OpenRotatingPair(logPath, sharedlogging.DefaultCapBytes, sharedlogging.DefaultBackups)
 	if err != nil {
 		return nil, nil, bootstrapError{fmt.Errorf("opening log %q: %w", logPath, err)}
 	}
-	log = logging.NewDurableOnlyWindow(lf, os.Stderr, sharedlogging.NewWindow(selection, time.Now))
+	log := logging.NewDurableOnlyWindow(lf, os.Stderr, sharedlogging.NewWindow(selection, time.Now))
 	log = log.With(logging.Fields{Component: "store", DatabasePath: dbPath, Socket: socketPath})
 	log.NoteLevelSelection(selection)
 	stopExpiringLog := sharedlogging.StartExpiring(lf.Log, reportLogExpiry(log, logPath))
@@ -458,6 +455,7 @@ func openLogger(socketPath, dbPath, logPath string) (*logging.Logger, func(), er
 // or removed at info. A pass that found nothing to age writes nothing.
 func reportLogExpiry(log *logging.Logger, logPath string) func(sharedlogging.ExpireResult, error) {
 	return func(result sharedlogging.ExpireResult, err error) {
+		log.RecordRolls()
 		if err != nil {
 			log.Log(logging.Fields{Operation: "store.log.retention_failed", Level: "error", Path: logPath, ErrorCause: err.Error()},
 				"the store's log could not be aged by the {retention} retention: {cause}", logging.Values{"retention": sharedlogging.DefaultRetention.String(), "cause": err.Error()})
@@ -470,13 +468,6 @@ func reportLogExpiry(log *logging.Logger, logPath string) func(sharedlogging.Exp
 			"aged the store's log by the {retention} retention: rolled_current={rolled_current} removed={removed} {removed_files}",
 			logging.Values{"retention": sharedlogging.DefaultRetention.String(), "rolled_current": result.RolledCurrent, "removed": len(result.Removed), "removed_files": result.Removed})
 	}
-}
-
-// reportRollFailure records a roll of the store's own log that did not finish.
-// The record that met it was written, to the file the log was already on.
-func reportRollFailure(log *logging.Logger, f sharedlogging.RollFailure) {
-	log.Log(logging.Fields{Operation: "store.log.roll_failed", Level: "error", Path: f.Path, ErrorCause: f.Cause.Error()},
-		"a roll of the store's log {log} failed at {step} (rolled: {rolled}), so {size_bytes} bytes are in a file capped at {cap_bytes}: {cause}", f.Fields())
 }
 
 // bootstrapError marks the only failures that may be reported before the

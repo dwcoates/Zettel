@@ -19,9 +19,8 @@ package logging
 // writes from one nobody does (PruneDirectory): it is attached to the open file
 // description, so a child that inherits the descriptor (the shim's fd 3) holds
 // it too, and the kernel drops it with the last holder. A roll never leaves the
-// family unlocked: the replacement is locked before anything is renamed, the
-// current file is renamed into slot 1 while still open and locked, and its
-// descriptor is closed only once the replacement has the path.
+// family unlocked: the replacement is locked before anything is renamed, and
+// the current file is closed only once the replacement has the path.
 //
 // A ROLL THAT CANNOT FINISH COSTS NOTHING (roll.go). The writer goes on
 // appending to the file it holds, past the cap if it must, and tries again
@@ -50,8 +49,10 @@ const DefaultCapBytes = 64 << 20
 // oldest).
 const DefaultBackups = 5
 
-// RotatingFile is an io.Writer over a log file that never exceeds
-// (backups+1) * cap bytes on disk.
+// RotatingFile is an io.Writer over a log file kept to (backups+1) * cap bytes on
+// disk. It goes past that only by what cannot wait: a record larger than the cap,
+// what its writer held back (BeforeRelease), and what is written while its rolls
+// fail (roll.go).
 //
 // It is safe for concurrent use: a logging package that serializes its own
 // records still shares this writer with whatever else holds it.
@@ -61,10 +62,8 @@ type RotatingFile struct {
 	backups   int
 	retention time.Duration
 
-	// disk is what a roll does to the file system, and reports tells the owner
-	// of the rolls that failed.
-	disk    rollDisk
-	reports *rollReports
+	// disk is what a roll does to the file system.
+	disk rollDisk
 
 	mu   sync.Mutex
 	f    *os.File
@@ -72,6 +71,8 @@ type RotatingFile struct {
 	// limit is the size a write may not carry the file past without a roll
 	// being tried: the cap, or further on after a roll that failed.
 	limit int64
+	// kept is what the owner has yet to record of the rolls (TakeRollReports).
+	kept []RollReport
 	// release writes what the file's writer still holds back, before the
 	// current generation is let go of (BeforeRelease).
 	release func(io.Writer) error
@@ -91,18 +92,9 @@ func (r *RotatingFile) File() *os.File {
 // a negative one is a programming error and is refused rather than clamped,
 // because "no cap" is precisely the state this type exists to make
 // unreachable.
-//
-// REPORT is told of every roll a write needed that did not finish, because the
-// write itself succeeds: the owner records it in its own log. It is never
-// called before the first write, so it may use a logger built on this file, and
-// it runs on a goroutine of its own holding no lock of any RotatingFile, so it
-// may write to this file. Close waits for it (LockUnreported).
-func OpenRotating(path string, capBytes int64, backups int, report func(RollFailure)) (*RotatingFile, error) {
+func OpenRotating(path string, capBytes int64, backups int) (*RotatingFile, error) {
 	if path == "" {
 		return nil, fmt.Errorf("rotating log path is empty")
-	}
-	if report == nil {
-		return nil, fmt.Errorf("rotating log %q: nothing is told of a roll that fails", path)
 	}
 	if capBytes < 0 {
 		return nil, fmt.Errorf("rotating log %q: cap %d bytes is negative", path, capBytes)
@@ -134,8 +126,7 @@ func OpenRotating(path string, capBytes int64, backups int, report func(RollFail
 	}
 	return &RotatingFile{
 		path: path, cap: capBytes, backups: backups, retention: DefaultRetention,
-		disk: systemDisk, reports: newRollReports(report),
-		f: f, size: info.Size(), limit: capBytes,
+		disk: systemDisk, f: f, size: info.Size(), limit: capBytes,
 	}, nil
 }
 
@@ -165,8 +156,17 @@ func AppendLocked(path string) (*os.File, error) {
 // take (a fresh file is not expired). A second miss is therefore not a race to
 // wait out but a broken invariant, and it is refused.
 func openLocked(path string, flag int) (*os.File, error) {
+	return openLockedWith(os.OpenFile, path, flag, 0o644)
+}
+
+// openFunc is os.OpenFile.
+type openFunc func(path string, flag int, perm os.FileMode) (*os.File, error)
+
+// openLockedWith is openLocked through OPEN, a file it creates getting the mode
+// PERM.
+func openLockedWith(open openFunc, path string, flag int, perm os.FileMode) (*os.File, error) {
 	for attempt := 1; attempt <= 2; attempt++ {
-		f, err := os.OpenFile(path, flag, 0o644)
+		f, err := open(path, flag, perm)
 		if err != nil {
 			return nil, fmt.Errorf("open rotating log %q: %w", path, err)
 		}
@@ -236,8 +236,9 @@ func (r *RotatingFile) rollsBeforeLocked(n int) bool {
 // Write appends p, rolling FIRST when p would carry the file past the cap, so
 // a record is never split across two generations. A record larger than the cap
 // still lands whole in a file of its own rather than being refused: losing the
-// record would be worse than exceeding the cap once. For the same reason a roll
-// that fails is reported (OpenRotating) and p is appended to the file held.
+// record would be worse than exceeding the cap once. For the same reason p is
+// appended to the file held when the roll fails, and the failure is kept for the
+// owner to record (TakeRollReports).
 func (r *RotatingFile) Write(p []byte) (int, error) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
@@ -249,12 +250,8 @@ func (r *RotatingFile) writeLocked(p []byte) (int, error) {
 		return 0, fmt.Errorf("rotating log %q is closed", r.path)
 	}
 	if r.rollsBeforeLocked(len(p)) {
-		if err := r.rollLocked(); err != nil {
-			failure, ok := AsRollFailure(err)
-			if !ok {
-				return 0, err
-			}
-			r.reports.add(failure)
+		if err := r.rollKeepingLocked(); err != nil {
+			return 0, err
 		}
 	}
 	return r.appendLocked(p)
@@ -271,21 +268,24 @@ func (r *RotatingFile) appendLocked(p []byte) (int, error) {
 // the descriptor, which it does even when the file refuses the last of it. A
 // closed writer refuses further writes rather than silently dropping them.
 //
-// It first waits until every failed roll has been reported, since the report may
-// be a record of this very file. A caller must hold no lock the report takes.
+// A RollReport its owner did not take is part of the error, so none is lost.
 func (r *RotatingFile) Close() error {
-	r.LockUnreported(&r.mu)
+	r.mu.Lock()
 	defer r.mu.Unlock()
 	if r.f == nil {
 		return nil
 	}
-	released := r.releaseLocked()
+	errs := []error{r.releaseLocked()}
 	f := r.f
 	r.f = nil
 	if err := f.Close(); err != nil {
-		return errors.Join(released, fmt.Errorf("close rotating log %q: %w", r.path, err))
+		errs = append(errs, fmt.Errorf("close rotating log %q: %w", r.path, err))
 	}
-	return released
+	for i := range r.kept {
+		errs = append(errs, &r.kept[i])
+	}
+	r.kept = nil
+	return errors.Join(errs...)
 }
 
 // generationPath names the i-th retained generation.

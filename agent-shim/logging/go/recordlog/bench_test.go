@@ -17,7 +17,7 @@ func BenchmarkRepeatedRecord(b *testing.B) { benchmarkRecords(b, func(int) int {
 func BenchmarkDistinctRecord(b *testing.B) { benchmarkRecords(b, func(i int) int { return i }) }
 
 func benchmarkRecords(b *testing.B, vary func(int) int) {
-	file, err := sharedlogging.OpenRotatingPair(filepath.Join(b.TempDir(), "bench.log"), 1<<30, 1, func(f sharedlogging.RollFailure) { b.Error(&f) })
+	file, err := sharedlogging.OpenRotatingPair(filepath.Join(b.TempDir(), "bench.log"), 1<<30, 1)
 	if err != nil {
 		b.Fatal(err)
 	}

@@ -96,10 +96,6 @@ func (r *RotatingFile) ExpireGenerations(now time.Time) ([]string, error) {
 }
 
 func (r *RotatingFile) expireGenerationsLocked(now time.Time) ([]string, error) {
-	held, err := r.f.Stat()
-	if err != nil {
-		return nil, fmt.Errorf("stat rotating log %q to age its generations: %w", r.path, err)
-	}
 	cutoff := now.Add(-r.retention)
 	var removed []string
 	var errs []error
@@ -115,9 +111,7 @@ func (r *RotatingFile) expireGenerationsLocked(now time.Time) ([]string, error) 
 			errs = append(errs, fmt.Errorf("stat rotating log generation %q for its age: %w", path, err))
 			continue
 		}
-		// The file being written is in slot 1 when a failed roll could not give
-		// it its name back.
-		if !info.ModTime().Before(cutoff) || os.SameFile(held, info) {
+		if !info.ModTime().Before(cutoff) {
 			continue
 		}
 		if err := removeIfPresent(path); err != nil {
@@ -136,8 +130,8 @@ func (r *RotatingFile) expireGenerationsLocked(now time.Time) ([]string, error) 
 // the child's replacement, so it asks CurrentExpired and ExpireGenerations
 // apart instead.
 //
-// A roll that did not finish is part of the answered error, and the generations
-// are aged all the same. The next expiry tries again.
+// A roll that did not finish is kept for the owner to record (TakeRollReports),
+// the generations are aged all the same, and the next expiry tries again.
 func (r *RotatingFile) Expire(now time.Time) (ExpireResult, error) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
@@ -146,17 +140,16 @@ func (r *RotatingFile) Expire(now time.Time) (ExpireResult, error) {
 		return ExpireResult{}, err
 	}
 	var result ExpireResult
-	var rolling error
 	if expired {
-		if err := r.rollLocked(); err != nil {
-			rolling = fmt.Errorf("roll the expired current generation: %w", err)
+		held := r.f
+		if err := r.rollKeepingLocked(); err != nil {
+			return ExpireResult{}, fmt.Errorf("roll the expired current generation: %w", err)
 		}
-		failure, _ := AsRollFailure(rolling)
-		result.RolledCurrent = rolling == nil || failure.Rolled
+		result.RolledCurrent = r.f != held
 	}
 	removed, err := r.expireGenerationsLocked(now)
 	result.Removed = removed
-	return result, errors.Join(rolling, err)
+	return result, err
 }
 
 // ExpireOn ages r once at once and again at every tick until ctx is done,

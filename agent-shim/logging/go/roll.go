@@ -13,23 +13,31 @@ package logging
 //   - THE SHIFT GOES ONLY AS FAR AS THE FIRST EMPTY SLOT, and a roll that fails
 //     leaves one. So the next attempt moves only what fills that slot, however
 //     many attempts there are.
-//   - THE WRITER NEVER LETS GO OF THE FILE IT HOLDS until it has the next one. If
-//     the last rename fails, the held file gets its name back. If that fails
-//     too, the writer goes on appending to it in slot 1, and the next attempt
-//     finds the path free and only has to move the replacement there.
+//   - THE PATH ALWAYS NAMES A LOG. The current file gets slot 1 as a second name,
+//     and the replacement then takes the path from it in one rename. So another
+//     process never finds the path empty and creates a file there, and a roll
+//     that stops between the two only has to drop the second name. One left
+//     there by a crash is recognized by the next roll, which has only the rename
+//     left to do.
 //
-// TWO PROCESSES NEVER ROLL ONE FAMILY AT ONCE. A daemon and its successor both
-// hold the daemon's logs during a handover. Whoever rolls holds a lock on the
-// replacement from before the first rename until the last, and the other's
-// attempt fails before it has renamed anything.
+// ANOTHER PROCESS MAY ROLL THE SAME LOG: a daemon and its successor both hold
+// the daemon's logs during a handover. Whoever rolls holds a lock on the
+// replacement from before the first rename until the last. A writer that finds
+// it locked goes on with its file and tries again later, and one that finds the
+// path already naming another file joins that file. Neither is a failure.
+//
+// THE OWNER RECORDS WHAT CAME OF A ROLL. The write that needed the roll
+// succeeds, and runs under locks the owner's logger needs to write a record. So
+// the RotatingFile keeps a RollReport, and the owner takes it once it has let go
+// of its locks (TakeRollReports). Close answers any report nobody took.
 
 import (
 	"errors"
 	"fmt"
+	"io"
 	"io/fs"
 	"os"
 	"strings"
-	"sync"
 	"syscall"
 )
 
@@ -47,7 +55,7 @@ func ReplacementPath(path string) string { return path + replacementSuffix }
 func IsReplacement(name string) bool { return strings.HasSuffix(name, replacementSuffix) }
 
 // retryShare is the share of the cap written between two attempts at a roll
-// that fails. Each attempt costs one ERROR record and a few system calls, so a
+// that fails. Each attempt costs one record and a few system calls, so a
 // sixteenth holds a shortage that lasts to sixteen of each for every cap's worth
 // of records, and once the shortage has passed the file is at most a sixteenth
 // of the cap larger than it was.
@@ -57,13 +65,15 @@ const retryShare = 16
 // another is tried, for a log of this cap.
 func RollRetryDistance(capBytes int64) int64 { return (capBytes + retryShare - 1) / retryShare }
 
-// The steps a RollFailure names.
+// The steps a RollReport names.
 const (
 	// StepOpen opens and locks the replacement.
 	StepOpen = "open_replacement"
+	// StepJoin opens the file another process put at the path.
+	StepJoin = "join_current"
 	// StepShift moves the retained generations down.
 	StepShift = "shift_generations"
-	// StepRetire moves the current file into slot 1.
+	// StepRetire gives the current file slot 1 as a second name.
 	StepRetire = "retire_current"
 	// StepInstall moves the replacement to the path.
 	StepInstall = "install_replacement"
@@ -73,54 +83,92 @@ const (
 	StepCloseRetired = "close_retired"
 )
 
-// RollFailure is a roll that did not finish. The writer is in service either
-// way: on the file it held, or, when Rolled, on the fresh one.
-type RollFailure struct {
+// RollReport is what the owner of a log records of a roll that did not go as a
+// roll does. The writer is in service either way: on the file it held, or, when
+// Rolled, on the one that now has the path.
+type RollReport struct {
 	// Path is the log's.
 	Path string
 	// Size is what the file the writer goes on with holds, and Cap the size it
 	// is meant to roll at.
 	Size, Cap int64
-	// Step is the step that failed.
+	// Step is the step the roll stopped at.
 	Step string
-	// Rolled says the fresh file was already in place, and only what follows a
-	// roll failed.
+	// Rolled says the writer is on another file than before.
 	Rolled bool
-	Cause  error
+	// Elsewhere says the roll was left to another process, which has rolled this
+	// log or is rolling it now. That is no failure.
+	Elsewhere bool
+	Cause     error
 }
 
-func (f *RollFailure) Error() string {
-	return fmt.Sprintf("roll rotating log %q (%d bytes, cap %d, rolled %t) failed at %s: %v", f.Path, f.Size, f.Cap, f.Rolled, f.Step, f.Cause)
+func (r *RollReport) Error() string {
+	return fmt.Sprintf("roll rotating log %q (%d bytes, cap %d, rolled %t) stopped at %s: %v", r.Path, r.Size, r.Cap, r.Rolled, r.Step, r.Cause)
 }
 
-func (f *RollFailure) Unwrap() error { return f.Cause }
+func (r *RollReport) Unwrap() error { return r.Cause }
 
-// Fields are the failure as a record's named values.
-func (f *RollFailure) Fields() map[string]any {
-	return map[string]any{
-		"log": f.Path, "size_bytes": f.Size, "cap_bytes": f.Cap,
-		"step": f.Step, "rolled": f.Rolled, "cause": f.Cause.Error(),
-	}
-}
-
-// AsRollFailure answers the RollFailure in err. Any other error of a roll is a
+// AsRollReport answers the RollReport in err. Any other error of a roll is a
 // file that refused what its writer held back (BeforeRelease): a failed append.
-func AsRollFailure(err error) (RollFailure, bool) {
-	var failure *RollFailure
-	if !errors.As(err, &failure) {
-		return RollFailure{}, false
+func AsRollReport(err error) (RollReport, bool) {
+	var report *RollReport
+	if !errors.As(err, &report) {
+		return RollReport{}, false
 	}
-	return *failure, true
+	return *report, true
+}
+
+// errElsewhere is the cause of a report of another process's roll.
+var errElsewhere = errors.New("another process is rolling this log")
+
+// errJoined is the cause of a report of a writer that joined the file another
+// process put at the path.
+var errJoined = errors.New("another process had already rolled this log")
+
+// Keep keeps a report for TakeRollReports: one an explicit Roll answered.
+func (r *RotatingFile) Keep(report RollReport) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.kept = append(r.kept, report)
+}
+
+// KeepOwnStep keeps the report that the owner's own part of a roll that did take
+// place failed at step.
+func (r *RotatingFile) KeepOwnStep(step string, cause error) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.kept = append(r.kept, RollReport{Path: r.path, Size: r.size, Cap: r.cap, Step: step, Rolled: true, Cause: cause})
+}
+
+// TakeRollReports answers what is kept of the rolls a write or an expiry needed,
+// each once. The owner asks after every write, every WriteHeld and every Expire,
+// holding no lock its own records need.
+func (r *RotatingFile) TakeRollReports() []RollReport {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	kept := r.kept
+	r.kept = nil
+	return kept
+}
+
+// TakeRollReports answers what SINK keeps of its rolls (RotatingFile,
+// RotatingPair). Any other writer never rolls.
+func TakeRollReports(sink io.Writer) []RollReport {
+	if rolls, ok := sink.(interface{ TakeRollReports() []RollReport }); ok {
+		return rolls.TakeRollReports()
+	}
+	return nil
 }
 
 // rollDisk is what a roll does to the file system. A test makes each fail.
 type rollDisk struct {
-	open   func(path string, flag int, perm os.FileMode) (*os.File, error)
+	open   openFunc
+	link   func(from, to string) error
 	rename func(from, to string) error
 	remove func(path string) error
 }
 
-var systemDisk = rollDisk{open: os.OpenFile, rename: os.Rename, remove: os.Remove}
+var systemDisk = rollDisk{open: os.OpenFile, link: os.Link, rename: os.Rename, remove: os.Remove}
 
 // renameIfPresent moves from onto to. An absent from is the rename's own
 // answer rather than a separate stat's, so a generation a pruner removed an
@@ -137,8 +185,9 @@ func (d rollDisk) renameIfPresent(from, to string) error {
 // so the retired child keeps its duplicated descriptor on the renamed inode
 // while the replacement child inherits the fresh one.
 //
-// A roll that did not finish is answered as a *RollFailure and not reported
-// (OpenRotating), and the writer stays in service.
+// A roll that did not finish is answered as a *RollReport and not kept, and the
+// writer stays in service. A roll that joined another process's file is no error,
+// and its report is kept.
 func (r *RotatingFile) Roll() error {
 	r.mu.Lock()
 	defer r.mu.Unlock()
@@ -148,56 +197,121 @@ func (r *RotatingFile) Roll() error {
 	return r.rollLocked()
 }
 
-// rollLocked puts a fresh file at the path and moves the current one into slot
-// 1, as the head of this file says. It answers a *RollFailure for a roll that
-// did not finish. Caller holds mu.
+// rollKeepingLocked is rollLocked with the report of a roll that did not finish
+// kept. An error is a failed append. Caller holds mu.
+func (r *RotatingFile) rollKeepingLocked() error {
+	err := r.rollLocked()
+	report, unfinished := AsRollReport(err)
+	if !unfinished {
+		return err
+	}
+	r.kept = append(r.kept, report)
+	return nil
+}
+
+// rollLocked puts a fresh file at the path and leaves the current one in slot 1,
+// as the head of this file says. It answers a *RollReport for a roll that did not
+// finish. Caller holds mu.
 //
 // What the writer still holds back is written to the retiring file first
 // (BeforeRelease), past the cap if it must be. A file that refuses it is not
 // rolled: it stays current, the writer keeps what it holds, and the answer is
-// that refusal, which is a failed append and no RollFailure.
+// that refusal, which is a failed append and no RollReport.
 func (r *RotatingFile) rollLocked() error {
 	next, size, err := r.openReplacementLocked()
 	if err != nil {
-		return r.rollFailedLocked(StepOpen, false, err)
+		return r.stoppedLocked(StepOpen, false, err)
+	}
+	// Asked under the replacement's lock, so no other process can change the
+	// answer before the renames.
+	current, err := namesFile(r.path, r.f)
+	if err != nil {
+		return r.stoppedLocked(StepOpen, false, errors.Join(err, r.discardReplacement(next)))
+	}
+	if !current {
+		if err := r.discardReplacement(next); err != nil {
+			return r.stoppedLocked(StepJoin, false, err)
+		}
+		return r.joinLocked()
 	}
 	if err := r.releaseLocked(); err != nil {
 		return errors.Join(err, r.discardReplacement(next))
 	}
 	if step, err := r.installReplacementLocked(); err != nil {
-		return r.rollFailedLocked(step, false, errors.Join(err, r.discardReplacement(next)))
+		return r.stoppedLocked(step, false, errors.Join(err, r.discardReplacement(next)))
 	}
 	retired := r.f
 	r.f, r.size, r.limit = next, size, r.cap
 
-	step := StepDropOldest
 	dropped := r.disk.remove(generationPath(r.path, r.backups+1))
 	if errors.Is(dropped, fs.ErrNotExist) {
-		dropped, step = nil, StepCloseRetired
+		dropped = nil
 	}
-	if err := errors.Join(dropped, retired.Close()); err != nil {
-		return r.rollFailedLocked(step, true, err)
+	closed := retired.Close()
+	if dropped != nil {
+		return r.stoppedLocked(StepDropOldest, true, errors.Join(dropped, closed))
+	}
+	if closed != nil {
+		return r.stoppedLocked(StepCloseRetired, true, closed)
 	}
 	return nil
 }
 
-// openReplacementLocked opens the replacement and locks it, exclusively first,
-// so that no other process can be preparing the same one, and then with the
-// shared lock every current file is held under. It answers the file's size too:
-// nothing should have been written to a replacement, but one that holds
-// anything is kept as it is.
+// joinLocked goes on with the file another process put at the path. The one held
+// until now is a generation of that process's roll already. Caller holds mu.
+func (r *RotatingFile) joinLocked() error {
+	mode, err := r.modeLocked()
+	if err != nil {
+		return r.stoppedLocked(StepJoin, false, err)
+	}
+	f, err := openLockedWith(r.disk.open, r.path, appendFlags, mode)
+	if err != nil {
+		return r.stoppedLocked(StepJoin, false, err)
+	}
+	info, err := f.Stat()
+	if err != nil {
+		return r.stoppedLocked(StepJoin, false, closeAfter(f, fmt.Errorf("stat the file to join: %w", err)))
+	}
+	if err := r.releaseLocked(); err != nil {
+		return closeAfter(f, err)
+	}
+	left := r.f
+	r.f, r.size, r.limit = f, info.Size(), r.cap
+	if err := left.Close(); err != nil {
+		return r.stoppedLocked(StepCloseRetired, true, err)
+	}
+	r.kept = append(r.kept, RollReport{Path: r.path, Size: r.size, Cap: r.cap, Step: StepJoin, Rolled: true, Elsewhere: true, Cause: errJoined})
+	return nil
+}
+
+// modeLocked answers the permissions of the file held, which the next one gets.
+func (r *RotatingFile) modeLocked() (os.FileMode, error) {
+	info, err := r.f.Stat()
+	if err != nil {
+		return 0, fmt.Errorf("stat the held file for its mode: %w", err)
+	}
+	return info.Mode().Perm(), nil
+}
+
+// openReplacementLocked opens the replacement, gives it the held file's mode and
+// locks it: exclusively first, so that no other process can be preparing the same
+// one, and then with the shared lock every current file is held under. It
+// answers the file's size too: nothing should have been written to a
+// replacement, but one that holds anything is kept as it is.
+//
+// Every way to find another process at work on it is errElsewhere.
 func (r *RotatingFile) openReplacementLocked() (*os.File, int64, error) {
 	path := ReplacementPath(r.path)
-	f, err := r.disk.open(path, appendFlags, 0o644)
+	mode, err := r.modeLocked()
+	if err != nil {
+		return nil, 0, err
+	}
+	f, err := r.disk.open(path, appendFlags, mode)
 	if err != nil {
 		return nil, 0, fmt.Errorf("open the replacement: %w", err)
 	}
-	err = syscall.Flock(int(f.Fd()), syscall.LOCK_EX|syscall.LOCK_NB)
-	if errors.Is(err, syscall.EWOULDBLOCK) {
-		return nil, 0, closeAfter(f, fmt.Errorf("another process is rolling this log: %w", err))
-	}
-	if err != nil {
-		return nil, 0, closeAfter(f, fmt.Errorf("lock the replacement %q: %w", path, err))
+	if err := lockReplacement(f, syscall.LOCK_EX); err != nil {
+		return nil, 0, closeAfter(f, err)
 	}
 	// The process that held it until now may have moved it into place or removed
 	// it between this open and this lock.
@@ -206,19 +320,34 @@ func (r *RotatingFile) openReplacementLocked() (*os.File, int64, error) {
 		return nil, 0, closeAfter(f, err)
 	}
 	if !same {
-		return nil, 0, closeAfter(f, fmt.Errorf("another process took the replacement %q", path))
+		return nil, 0, closeAfter(f, errElsewhere)
 	}
-	if err := syscall.Flock(int(f.Fd()), syscall.LOCK_SH|syscall.LOCK_NB); err != nil {
-		return nil, 0, closeAfter(f, fmt.Errorf("share the lock on the replacement %q: %w", path, err))
+	if err := lockReplacement(f, syscall.LOCK_SH); err != nil {
+		return nil, 0, closeAfter(f, err)
+	}
+	if err := f.Chmod(mode); err != nil {
+		return nil, 0, errors.Join(err, r.discardReplacement(f))
 	}
 	info, err := f.Stat()
 	if err != nil {
-		return nil, 0, closeAfter(f, fmt.Errorf("stat the replacement %q: %w", path, err))
+		return nil, 0, errors.Join(fmt.Errorf("stat the replacement: %w", err), r.discardReplacement(f))
 	}
 	return f, info.Size(), nil
 }
 
-// discardReplacement removes the replacement of a roll that failed, under the
+// lockReplacement takes the lock HOW on the replacement f without waiting.
+func lockReplacement(f *os.File, how int) error {
+	err := syscall.Flock(int(f.Fd()), how|syscall.LOCK_NB)
+	if errors.Is(err, syscall.EWOULDBLOCK) {
+		return errElsewhere
+	}
+	if err != nil {
+		return fmt.Errorf("lock the replacement %q: %w", f.Name(), err)
+	}
+	return nil
+}
+
+// discardReplacement removes the replacement of a roll that stopped, under the
 // lock next holds on it. One that cannot be removed is used by the next roll.
 func (r *RotatingFile) discardReplacement(next *os.File) error {
 	var removed error
@@ -229,31 +358,28 @@ func (r *RotatingFile) discardReplacement(next *os.File) error {
 }
 
 // installReplacementLocked does a roll's renames, and answers the step that
-// failed.
+// failed. The path names the file held until its last rename, and the
+// replacement from then on.
 func (r *RotatingFile) installReplacementLocked() (step string, err error) {
-	// Nothing has the path when an earlier roll could not give it back: the held
-	// file is in slot 1 already, and only the last rename is left to do.
-	_, err = os.Lstat(r.path)
-	vacant := errors.Is(err, fs.ErrNotExist)
-	if err != nil && !vacant {
-		return StepShift, fmt.Errorf("look for the current file: %w", err)
-	}
 	first := generationPath(r.path, 1)
-	if !vacant {
+	// A roll cut off by a crash, or one that could not take the name back, left
+	// the held file in slot 1 as well.
+	retired, err := namesFile(first, r.f)
+	if err != nil {
+		return StepShift, err
+	}
+	if !retired {
 		if err := r.shiftGenerationsLocked(); err != nil {
 			return StepShift, err
 		}
-		if err := r.disk.rename(r.path, first); err != nil {
-			return StepRetire, fmt.Errorf("move the current file to %q: %w", first, err)
+		if err := r.disk.link(r.path, first); err != nil {
+			return StepRetire, fmt.Errorf("name the current file %q too: %w", first, err)
 		}
 	}
 	if err := r.disk.rename(ReplacementPath(r.path), r.path); err != nil {
 		err = fmt.Errorf("move the replacement into place: %w", err)
-		if vacant {
-			return StepInstall, err
-		}
-		if back := r.disk.rename(first, r.path); back != nil {
-			err = errors.Join(err, fmt.Errorf("give the current file its name back: %w", back))
+		if undo := r.disk.remove(first); undo != nil {
+			err = errors.Join(err, fmt.Errorf("take slot 1 back from the current file: %w", undo))
 		}
 		return StepInstall, err
 	}
@@ -282,9 +408,10 @@ func (r *RotatingFile) shiftGenerationsLocked() error {
 	return nil
 }
 
-// rollFailedLocked answers the RollFailure of step, and puts the next attempt
-// off until more has been written.
-func (r *RotatingFile) rollFailedLocked(step string, rolled bool, cause error) error {
+// stoppedLocked answers the RollReport of a roll that stopped at step, and puts
+// the next attempt off until more has been written.
+func (r *RotatingFile) stoppedLocked(step string, rolled bool, cause error) error {
+	elsewhere := errors.Is(cause, errElsewhere)
 	// Measured, because a descriptor another process shares (the shim's) grows
 	// the file without this writer.
 	if info, err := r.f.Stat(); err != nil {
@@ -293,91 +420,5 @@ func (r *RotatingFile) rollFailedLocked(step string, rolled bool, cause error) e
 		r.size = info.Size()
 	}
 	r.limit = max(r.cap, r.size+RollRetryDistance(r.cap))
-	return &RollFailure{Path: r.path, Size: r.size, Cap: r.cap, Step: step, Rolled: rolled, Cause: cause}
-}
-
-// ReportRolled reports, as a write's failed roll is reported, that the owner's
-// own part of a roll that did take place failed at step.
-func (r *RotatingFile) ReportRolled(step string, cause error) {
-	r.mu.Lock()
-	defer r.mu.Unlock()
-	r.reports.add(RollFailure{Path: r.path, Size: r.size, Cap: r.cap, Step: step, Rolled: true, Cause: cause})
-}
-
-// LockUnreported takes mu at an instant when no failed roll of r is still being
-// reported. It is for an owner that rolls and closes r only under a lock the
-// report takes too: while the owner holds mu no roll can fail, so its Close
-// finds nothing to wait for.
-func (r *RotatingFile) LockUnreported(mu sync.Locker) {
-	for {
-		r.reports.wait()
-		mu.Lock()
-		if !r.reports.busy() {
-			return
-		}
-		mu.Unlock()
-	}
-}
-
-// rollReports hands failed rolls to an owner's report, one at a time and in
-// order, on a goroutine that lives only while there are any.
-//
-// THE WRITE CANNOT CALL THE REPORT ITSELF. It runs under the file's lock, and
-// under the lock its logger writes records under, and the report writes a
-// record.
-type rollReports struct {
-	report func(RollFailure)
-
-	mu      sync.Mutex
-	idle    *sync.Cond
-	pending []RollFailure
-	running bool
-}
-
-func newRollReports(report func(RollFailure)) *rollReports {
-	q := &rollReports{report: report}
-	q.idle = sync.NewCond(&q.mu)
-	return q
-}
-
-func (q *rollReports) add(f RollFailure) {
-	q.mu.Lock()
-	defer q.mu.Unlock()
-	q.pending = append(q.pending, f)
-	if !q.running {
-		q.running = true
-		go q.run()
-	}
-}
-
-func (q *rollReports) run() {
-	for {
-		q.mu.Lock()
-		if len(q.pending) == 0 {
-			q.running = false
-			q.idle.Broadcast()
-			q.mu.Unlock()
-			return
-		}
-		f := q.pending[0]
-		q.pending = q.pending[1:]
-		q.mu.Unlock()
-		q.report(f)
-	}
-}
-
-// busy answers whether a report is owed or being made.
-func (q *rollReports) busy() bool {
-	q.mu.Lock()
-	defer q.mu.Unlock()
-	return q.running
-}
-
-// wait returns once nothing is owed.
-func (q *rollReports) wait() {
-	q.mu.Lock()
-	defer q.mu.Unlock()
-	for q.running {
-		q.idle.Wait()
-	}
+	return &RollReport{Path: r.path, Size: r.size, Cap: r.cap, Step: step, Rolled: rolled, Elsewhere: elsewhere, Cause: cause}
 }

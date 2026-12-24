@@ -116,14 +116,13 @@ type RotatingPair struct {
 }
 
 // OpenRotatingPair opens the log at PATH and its warnings file
-// (WarningsPath), each rotated as OpenRotating rotates it, REPORT told of the
-// rolls of either that fail.
-func OpenRotatingPair(path string, capBytes int64, backups int, report func(RollFailure)) (*RotatingPair, error) {
-	log, err := OpenRotating(path, capBytes, backups, report)
+// (WarningsPath), each rotated as OpenRotating rotates it.
+func OpenRotatingPair(path string, capBytes int64, backups int) (*RotatingPair, error) {
+	log, err := OpenRotating(path, capBytes, backups)
 	if err != nil {
 		return nil, err
 	}
-	warnings, err := OpenRotating(WarningsPath(path), capBytes, backups, report)
+	warnings, err := OpenRotating(WarningsPath(path), capBytes, backups)
 	if err != nil {
 		return nil, errors.Join(err, log.Close())
 	}
@@ -135,8 +134,7 @@ func (p *RotatingPair) Write(record []byte) (int, error) {
 	return SplitSink{Log: p.Log, Warnings: p.Warnings}.Write(record)
 }
 
-// Close closes both files, the warnings last: a failed roll of either is an
-// error record, and closing the log waits for its own to be written.
+// Close closes both files.
 func (p *RotatingPair) Close() error {
 	return errors.Join(p.Log.Close(), p.Warnings.Close())
 }
@@ -144,6 +142,11 @@ func (p *RotatingPair) Close() error {
 // BeforeRelease implements HeldSink for the log, the only one of the two whose
 // records are ever held back.
 func (p *RotatingPair) BeforeRelease(write func(io.Writer) error) { p.Log.BeforeRelease(write) }
+
+// TakeRollReports answers what either file keeps of its rolls.
+func (p *RotatingPair) TakeRollReports() []RollReport {
+	return append(p.Log.TakeRollReports(), p.Warnings.TakeRollReports()...)
+}
 
 // WriteHeld implements HeldSink for the log.
 func (p *RotatingPair) WriteHeld(record func() []byte) (int, error) { return p.Log.WriteHeld(record) }

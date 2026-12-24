@@ -87,7 +87,7 @@ func (l *logger) emit(level, operation, template, function string, ctx Context) 
 	id, rest := identify(l.runtime, level, operation, template, function, merged, l.s.pid)
 	at := l.s.now()
 	var line []byte
-	err := reopening(func() (lineFile, error) {
+	err := l.s.reopening(func() (lineFile, error) {
 		file := l.dest.open(level)
 		var err error
 		line, err = land(file, id, at, message, rest, l.measuring)
@@ -122,7 +122,7 @@ func (l *logger) reportMirror(status mirrorStatus) {
 		logsite.Msg("the terminal mirror dropped records or failed to write; durable records are unaffected"),
 		merge(l.base, ctx), l.s.pid)
 	line := rec.marshal()
-	err := reopening(func() (lineFile, error) {
+	err := l.s.reopening(func() (lineFile, error) {
 		file := l.dest.open(rec.Level)
 		return file, file.write(line)
 	})

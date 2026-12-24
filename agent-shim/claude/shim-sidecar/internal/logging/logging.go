@@ -883,7 +883,40 @@ func (l *Logger) write(verbose bool, ctx Context, measuring []string, template, 
 		l.enqueueForward(id, now, message, context)
 		return
 	}
-	line := encode(id, now, message, context)
+	l.writeLine(now, ctx, encode(id, now, message, context))
+	if !ctx.SinkEmergency {
+		l.recordRolls()
+	}
+}
+
+// RecordRolls records what came of an expiry's roll of the sidecar's log.
+func (b *Bound) RecordRolls() { b.logger.recordRolls() }
+
+// recordRolls records what came of the rolls of the sidecar's log since the last
+// call (sharedlogging.RollReport). Every write of the file ends with it. The
+// caller holds no lock of the logger. The records name no workspace, so none is
+// forwarded.
+func (l *Logger) recordRolls() {
+	for _, r := range sharedlogging.TakeRollReports(l.file) {
+		if r.Elsewhere {
+			l.With(Context{Operation: "sidecar.log.roll_elsewhere"}).
+				Log("a roll of the sidecar's log {log} was left to another process at {step} (rolled: {rolled}, {size_bytes} bytes, cap {cap_bytes}): {cause}",
+					Values{
+						"log": r.Path, "step": r.Step, "rolled": r.Rolled, "size_bytes": r.Size, "cap_bytes": r.Cap, "cause": r.Cause.Error(),
+					})
+			continue
+		}
+		l.With(Context{Operation: "sidecar.log.roll_failed", Level: "error"}).
+			Log("a roll of the sidecar's log {log} failed at {step} (rolled: {rolled}), so its {size_bytes} bytes stand against a cap of {cap_bytes}: {cause}",
+				Values{
+					"log": r.Path, "step": r.Step, "rolled": r.Rolled, "size_bytes": r.Size, "cap_bytes": r.Cap, "cause": r.Cause.Error(),
+				})
+	}
+}
+
+// writeLine writes LINE, the record of CTX made at NOW, to the sinks that take
+// it.
+func (l *Logger) writeLine(now time.Time, ctx Context, line []byte) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	if !ctx.SinkEmergency {
@@ -936,6 +969,11 @@ func (l *Logger) writeTerminalLocked(line []byte) {
 // line goes to the terminal first, and every other open count's with it, since
 // no caller holds them to say them again.
 func (l *Logger) writeCount(take func() (repeats.Count, bool)) {
+	l.writeHeldCount(take)
+	l.recordRolls()
+}
+
+func (l *Logger) writeHeldCount(take func() (repeats.Count, bool)) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	var line []byte
