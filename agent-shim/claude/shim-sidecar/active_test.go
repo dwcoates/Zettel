@@ -1220,8 +1220,10 @@ func TestARefusedLostTerminalIsNotMintedAgain(t *testing.T) {
 		t.Fatal("the refused run's spool was not dropped, so this arrangement proves nothing")
 	}
 
-	// Act: a rescan offers every file again, and the silence window passes again.
+	// Act: a rescan offers every file again, a tick polls whatever it watched,
+	// and the silence window passes again.
 	h.sc.rescan()
+	h.tick()
 	h.advance(48 * time.Hour)
 	h.sc.sweep()
 

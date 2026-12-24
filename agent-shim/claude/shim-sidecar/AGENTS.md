@@ -419,8 +419,9 @@ policy tracks.
   conversation becomes active or is retired. A file that is gone is forgotten
   with it.
 - A run whose LOST terminal the store REFUSED as an invalid request is dropped
-  and remembered like any other file, so the drain never mints the refused
-  terminal again (ruling R-S2). An activation watches its spool again.
+  and remembered like any other file, so the drain does not mint the refused
+  terminal again (ruling R-S2) unless its spool is owed a read again. An
+  activation watches its spool again.
 - A watched file SHORTER than its cursor, or replaced under its name, has not
   drained: its next poll reads it from its start. A parked file is never polled,
   so neither keeps it.
