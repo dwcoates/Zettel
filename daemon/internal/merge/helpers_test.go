@@ -2459,13 +2459,29 @@ func (f *fakeDB) MergeQueue(_ context.Context, repo wsm.RepoKey) ([]wsm.MergeQue
 		f.mu.Unlock()
 		return nil, f.queueReadErr
 	}
-	entries := append([]wsm.MergeQueueEntry(nil), f.queues[repo]...)
+	entries := f.queueLocked(repo)
 	hook := f.onQueueRead
 	f.mu.Unlock()
 	if hook != nil {
 		hook()
 	}
 	return entries, nil
+}
+
+// queueLocked answers REPO's entries as the store reads them: each with the
+// workspace its own workspace's record says it closes once it lands, and
+// whether that one has finished.
+func (f *fakeDB) queueLocked(repo wsm.RepoKey) []wsm.MergeQueueEntry {
+	entries := append([]wsm.MergeQueueEntry(nil), f.queues[repo]...)
+	for i := range entries {
+		effects := f.workspaces[entries[i].Workspace].Effects
+		if effects == nil || effects.CloseAfter == "" {
+			continue
+		}
+		entries[i].CloseAfter = effects.CloseAfter
+		entries[i].CloseAfterFinished = f.workspaces[effects.CloseAfter].Finished || f.closed[effects.CloseAfter]
+	}
+	return entries
 }
 
 // putDurable records ROW as the resolver records a durable publication: its
@@ -2518,8 +2534,8 @@ func (f *fakeDB) AllMergeQueues(_ context.Context) (map[wsm.RepoKey][]wsm.MergeQ
 		return nil, f.allQueuesErr
 	}
 	out := map[wsm.RepoKey][]wsm.MergeQueueEntry{}
-	for repo, entries := range f.queues {
-		out[repo] = append([]wsm.MergeQueueEntry(nil), entries...)
+	for repo := range f.queues {
+		out[repo] = f.queueLocked(repo)
 	}
 	return out, nil
 }
@@ -6020,6 +6036,16 @@ func (f *fakeStanding) ServesWorkspace(ws ids.WorkspaceID) bool {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	return !f.notServed[ws]
+}
+
+// olderDaemon names the daemon serving every workspace not served here.
+const olderDaemon = "the-older-daemon"
+
+func (f *fakeStanding) WhoServes(ws ids.WorkspaceID) (string, bool) {
+	if f.ServesWorkspace(ws) {
+		return "this-daemon", true
+	}
+	return olderDaemon, false
 }
 
 // set moves the queue standing to SERVES, closing the change edge.

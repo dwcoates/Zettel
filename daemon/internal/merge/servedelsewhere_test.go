@@ -1,0 +1,385 @@
+package merge
+
+import (
+	"context"
+	"slices"
+	"strings"
+	"testing"
+	"time"
+
+	"zettel/daemon/internal/ids"
+	"zettel/daemon/internal/wsm"
+)
+
+// noneAway is an awayOf under which this daemon serves every workspace.
+func noneAway(wsm.MergeQueueEntry) (away, bool) { return away{}, false }
+
+// awayFor is an awayOf under which another daemon serves the workspace of WS's
+// merge.
+func awayFor(ws ids.WorkspaceID) func(wsm.MergeQueueEntry) (away, bool) {
+	return func(entry wsm.MergeQueueEntry) (away, bool) {
+		if entry.Workspace != ws {
+			return away{}, false
+		}
+		return away{ws: ws, daemon: olderDaemon}, true
+	}
+}
+
+// closedByLanding is the workspace the merges of these tests close once they
+// land.
+const closedByLanding = ids.WorkspaceID("ws-closed")
+
+// closesOnLanding makes WS a one-shot whose landing closes closedByLanding,
+// which it registers.
+func closesOnLanding(h *harness, ws ids.WorkspaceID) {
+	h.t.Helper()
+	h.registerOther(closedByLanding, "closed-one", "b-closed")
+	setRecord(h, ws, func(record *wsm.Workspace) {
+		record.OneShot, record.Effects = true, &wsm.LandingEffects{CloseAfter: closedByLanding}
+	})
+}
+
+func TestAwayOf(t *testing.T) {
+	takenBy := func(ws ids.WorkspaceID, why suspension) func(h *harness) {
+		return func(h *harness) {
+			h.o.mu.Lock()
+			defer h.o.mu.Unlock()
+			h.o.takenAway[ws] = why
+		}
+	}
+	notServed := func(workspaces ...ids.WorkspaceID) func(h *harness) {
+		return func(h *harness) {
+			for _, ws := range workspaces {
+				h.standing.serve(ws, false)
+			}
+		}
+	}
+	plain := queuedEntry(theWorkspace)
+	closer := queuedEntry(theWorkspace)
+	closer.CloseAfter = closedByLanding
+	closedAlready := closer
+	closedAlready.CloseAfterFinished = true
+	tests := []struct {
+		name    string
+		entry   wsm.MergeQueueEntry
+		arrange func(h *harness)
+		want    away
+		waits   bool
+	}{
+		{name: "both served here", entry: closer, arrange: notServed()},
+		{name: "its own served elsewhere", entry: plain, arrange: notServed(theWorkspace),
+			want: away{ws: theWorkspace, daemon: olderDaemon}, waits: true},
+		{name: "the one it closes served elsewhere", entry: closer, arrange: notServed(closedByLanding),
+			want: away{ws: closedByLanding, daemon: olderDaemon}, waits: true},
+		{name: "both served elsewhere names its own", entry: closer, arrange: notServed(theWorkspace, closedByLanding),
+			want: away{ws: theWorkspace, daemon: olderDaemon}, waits: true},
+		{name: "the one it closes finished already", entry: closedAlready, arrange: notServed(closedByLanding)},
+		{name: "a workspace it does not touch served elsewhere", entry: plain, arrange: notServed(closedByLanding)},
+		{name: "its own's transfer took it", entry: plain, arrange: takenBy(theWorkspace, suspendTransfer),
+			want: away{ws: theWorkspace, daemon: movingAway}, waits: true},
+		{name: "the transfer of the one it closes took it", entry: closer, arrange: takenBy(closedByLanding, suspendTransfer),
+			want: away{ws: closedByLanding, daemon: movingAway}, waits: true},
+		{name: "its own held by a restart here", entry: plain, arrange: takenBy(theWorkspace, suspendRestart),
+			want: away{ws: theWorkspace, suspendedBy: suspendRestart.by}, waits: true},
+		{name: "the one it closes held by a restart here", entry: closer, arrange: takenBy(closedByLanding, suspendRestart)},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange
+			h := newHarness(t)
+			tt.arrange(h)
+
+			// Act
+			got, waits := h.o.awayOf(tt.entry)
+
+			// Assert
+			if got != tt.want || waits != tt.waits {
+				t.Fatalf("awayOf = %+v, %v; want %+v, %v", got, waits, tt.want, tt.waits)
+			}
+		})
+	}
+}
+
+// waitingForItsClose is a chain's world whose front merge closes a workspace an
+// older daemon serves, passed over once.
+func waitingForItsClose(t *testing.T) *chain {
+	t.Helper()
+	c := newChain(t)
+	closesOnLanding(c.h, theWorkspace)
+	enqueue(t, c.h)
+	c.h.standing.serve(closedByLanding, false)
+	if err := c.h.admit(context.Background()); err != nil {
+		t.Fatalf("the pump ended on: %v", err)
+	}
+	if got := c.runner.ran(c.dirs[theWorkspace]); got != 0 {
+		t.Fatalf("the gate ran %d times while another daemon served the workspace the landing closes, want none", got)
+	}
+	return c
+}
+
+func TestAMergeThatClosesAWorkspaceServedElsewhereIsPassedOverAndKeepsItsPlace(t *testing.T) {
+	// Arrange
+	c := waitingForItsClose(t)
+	c.queue(t, "ws-b", "b1")
+
+	// Act
+	if err := c.h.admit(context.Background()); err != nil {
+		t.Fatalf("the pump ended on: %v", err)
+	}
+
+	// Assert
+	if got := c.runner.ran(c.dirs["ws-b"]); got == 0 {
+		t.Fatal("the merge behind the passed-over one never ran its gate")
+	}
+	if state, inLine := c.h.entryState(); !inLine || state != wsm.MergeQueued {
+		t.Fatalf("the passed-over merge stands at %v (in line %v), want it waiting at its place", state, inLine)
+	}
+	if !loggedLike(c.h, logLike{level: "info", op: "daemon.merge.admit", text: "does not serve the workspace its landing closes yet",
+		context: map[string]string{"workspace": string(theWorkspace), "waits_for": string(closedByLanding), "serving_daemon": olderDaemon}}) {
+		t.Fatalf("no record of what the merge waits for: %+v", c.h.logs.Records())
+	}
+}
+
+func TestAMergeWaitingForTheWorkspaceItClosesIsTakenUpAgain(t *testing.T) {
+	tests := []struct {
+		name string
+		// act is what ends the wait, as the rollout tells the queue of it.
+		act func(h *harness) error
+	}{
+		{name: "once that workspace is adopted here", act: func(h *harness) error {
+			h.standing.serve(closedByLanding, true)
+			return h.o.AdoptWorkspace(context.Background(), closedByLanding)
+		}},
+		{name: "once that workspace finished on the other daemon and was let go", act: func(h *harness) error {
+			setRecord(h, closedByLanding, func(record *wsm.Workspace) { record.Finished = true })
+			return h.o.ReviewQueues(context.Background(), nothingHanded)
+		}},
+		{name: "once that workspace finished and is adopted here", act: func(h *harness) error {
+			setRecord(h, closedByLanding, func(record *wsm.Workspace) { record.Finished = true })
+			return h.o.AdoptWorkspace(context.Background(), closedByLanding)
+		}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange
+			c := waitingForItsClose(t)
+			var kicked []wsm.RepoKey
+			c.h.o.onKick = func(repo wsm.RepoKey) { kicked = append(kicked, repo) }
+
+			// Act
+			err := tt.act(c.h)
+
+			// Assert
+			if err != nil {
+				t.Fatalf("the queue was told: %v", err)
+			}
+			if !slices.Contains(kicked, c.h.repoKey()) {
+				t.Fatalf("kicked %v, want the queue of the merge that waited offered again", kicked)
+			}
+			if err := c.h.admit(context.Background()); err != nil {
+				t.Fatalf("the pump ended on: %v", err)
+			}
+			if got := c.runner.ran(c.dirs[theWorkspace]); got == 0 {
+				t.Fatal("the merge that waited never ran its gate")
+			}
+		})
+	}
+}
+
+func TestAdoptingAWorkspaceNoMergeClosesOffersNoOtherQueue(t *testing.T) {
+	// Arrange
+	h := newHarness(t)
+	h.registerOther(otherWorkspace, "ws-two", "other-branch")
+	enqueue(t, h)
+	var kicked []wsm.RepoKey
+	h.o.onKick = func(repo wsm.RepoKey) { kicked = append(kicked, repo) }
+
+	// Act
+	err := h.o.AdoptWorkspace(context.Background(), otherWorkspace)
+
+	// Assert
+	if err != nil || len(kicked) != 0 {
+		t.Fatalf("AdoptWorkspace = %v, kicked %v; want no queue offered", err, kicked)
+	}
+}
+
+func TestTheChainStartsNoMergeThatTouchesAWorkspaceServedElsewhere(t *testing.T) {
+	tests := []struct {
+		name string
+		away ids.WorkspaceID
+	}{
+		{name: "its own", away: "ws-b"},
+		{name: "the one its landing closes", away: closedByLanding},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange: ws-a heads its chain; ws-b waits in line behind it.
+			waiting := queuedEntry("ws-b")
+			waiting.EnqueuedAt = time.UnixMilli(1)
+			waiting.Source = wsm.MergeSource{Kind: wsm.MergeSourceOwnBranch}
+			h := resumeWorld(t, []wsm.MergeQueueEntry{admittedEntry("ws-a"), waiting})
+			h.registerOther("ws-b", "b", "b-b")
+			closesOnLanding(h, "ws-b")
+			standChain(t, h, []ids.WorkspaceID{"ws-a"}, "")
+			h.standing.serve(tt.away, false)
+
+			// Act
+			started := h.o.extendOnce(context.Background(), h.repoKey())
+
+			// Assert
+			h.o.mu.Lock()
+			members := len(h.o.chains[h.repoKey()])
+			h.o.mu.Unlock()
+			if started || members != 1 {
+				t.Fatalf("extendOnce = %v with a chain of %d, want ws-b not started", started, members)
+			}
+			entry, err := h.o.entryOf(context.Background(), h.repoKey(), "ws-b")
+			if err != nil || entry.State != wsm.MergeQueued {
+				t.Fatalf("ws-b = %+v, %v; want it still waiting", entry, err)
+			}
+			if !loggedLike(h, logLike{level: "info", op: "daemon.merge.admit", text: "a merge in line is passed over",
+				context: map[string]string{"workspace": "ws-b", "waits_for": string(tt.away), "serving_daemon": olderDaemon}}) {
+				t.Fatalf("no record of what ws-b waits for: %+v", h.logs.Records())
+			}
+		})
+	}
+}
+
+// keptOpenMessage is the record of a landing that leaves the workspace it
+// closes to the daemon serving it.
+const keptOpenMessage = "the workspace a one-shot closes once it lands is served by another daemon, or moving to one; it is kept open with its worktree"
+
+func TestALandingLeavesOpenTheWorkspaceItClosesWhenThatOneMovedMeanwhile(t *testing.T) {
+	tests := []struct {
+		name string
+		// move takes the workspace away while the merge is in its test gate.
+		move   func(h *harness) error
+		daemon string
+	}{
+		{name: "another daemon serves it", daemon: olderDaemon,
+			move: func(h *harness) error { h.standing.serve(otherWorkspace, false); return nil }},
+		{name: "its transfer took it and has not ended", daemon: movingAway,
+			move: func(h *harness) error { return h.o.SuspendForTransfer(context.Background(), otherWorkspace) }},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange
+			h := newHarness(t)
+			dir := h.registerOther(otherWorkspace, "ws-two", "other-branch")
+			var moveErr error
+			h.runner.before = func() { moveErr = tt.move(h) }
+
+			// Act
+			landOneShot(t, h, &wsm.LandingEffects{CloseAfter: otherWorkspace}, nil)
+
+			// Assert
+			if moveErr != nil {
+				t.Fatalf("the workspace's move: %v", moveErr)
+			}
+			if h.db.closed[otherWorkspace] || !h.db.mergedAt[otherWorkspace].IsZero() || slices.Contains(h.git.removedWorktrees, dir) {
+				t.Fatalf("closed %v, merged at %v, removed worktrees %v; want the moved workspace open with its worktree",
+					h.db.closed[otherWorkspace], h.db.mergedAt[otherWorkspace], h.git.removedWorktrees)
+			}
+			if !h.db.closed[theWorkspace] || h.footer.last().State != StateMerged {
+				t.Fatal("the landing did not stand: its own workspace was not closed as merged")
+			}
+			if !loggedLike(h, logLike{level: "info", op: "daemon.merge.teardown", text: keptOpenMessage,
+				context: map[string]string{"workspace": string(theWorkspace), "close_after": string(otherWorkspace), "serving_daemon": tt.daemon}}) {
+				t.Fatalf("no record of the workspace kept open: %+v", h.logs.Records())
+			}
+		})
+	}
+}
+
+func TestATransferIsRefusedWhileALandingClosesItsWorkspace(t *testing.T) {
+	// Arrange: a landing claimed the workspace and is still removing it.
+	h := newHarness(t)
+	h.registerOther(otherWorkspace, "ws-two", "other-branch")
+	h.o.drainBound = time.Millisecond
+	r, _ := causedRun(t, h)
+	r.enterTerminal(terminalOwedLanded)
+	defer r.leaveTerminal()
+	if !r.claimClosing(h.logs.Global(), otherWorkspace) {
+		t.Fatal("the landing could not claim a workspace served here")
+	}
+
+	// Act
+	err := h.o.SuspendForTransfer(context.Background(), otherWorkspace)
+
+	// Assert
+	if err == nil || !strings.Contains(err.Error(), string(otherWorkspace)) {
+		t.Fatalf("SuspendForTransfer = %v, want it refused, naming the workspace", err)
+	}
+	if !loggedLike(h, logLike{level: "error", op: "daemon.merge.transfer", text: "a landing that closes the workspace did not finish before the transfer's bound",
+		context: map[string]string{"workspace": string(otherWorkspace), "closed_by": string(theWorkspace)}}) {
+		t.Fatalf("no ERROR record of the refusal: %+v", h.logs.Records())
+	}
+}
+
+func TestATransferGoesOnOnceTheLandingThatClosesItsWorkspaceEnded(t *testing.T) {
+	tests := []struct {
+		name    string
+		closing ids.WorkspaceID
+		waited  bool
+	}{
+		{name: "a landing that claimed it", closing: otherWorkspace, waited: true},
+		{name: "a landing that closes another", closing: closedByLanding},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange: a landing whose terminal has ended.
+			h := newHarness(t)
+			ended := make(chan struct{})
+			close(ended)
+			h.o.mu.Lock()
+			h.o.terminals = map[ids.WorkspaceID]*terminal{theWorkspace: {ws: theWorkspace, done: ended, closing: tt.closing}}
+			h.o.mu.Unlock()
+
+			// Act
+			err := h.o.awaitClosingLandings(otherWorkspace, suspendTransfer.op)
+
+			// Assert
+			if err != nil {
+				t.Fatalf("awaitClosingLandings = %v, want the transfer to go on", err)
+			}
+			if waited := loggedLike(h, logLike{level: "info", op: "daemon.merge.transfer", text: "a landing that closes the workspace finished before the workspace moved"}); waited != tt.waited {
+				t.Fatalf("a wait was recorded: %v, want %v", waited, tt.waited)
+			}
+		})
+	}
+}
+
+func TestALandingThatClaimsNothingHoldsNoTransfer(t *testing.T) {
+	// Arrange: the landing found the workspace served elsewhere.
+	h := newHarness(t)
+	h.standing.serve(otherWorkspace, false)
+	r, _ := causedRun(t, h)
+	r.enterTerminal(terminalOwedLanded)
+	defer r.leaveTerminal()
+
+	// Act
+	claimed := r.claimClosing(h.logs.Global(), otherWorkspace)
+
+	// Assert
+	h.o.mu.Lock()
+	closing := h.o.terminals[theWorkspace].closing
+	h.o.mu.Unlock()
+	if claimed || closing != "" {
+		t.Fatalf("claimed %v, the terminal's claim %q; want none left standing", claimed, closing)
+	}
+}
+
+func TestClaimingAWorkspaceToCloseOutsideATerminalPanics(t *testing.T) {
+	// Arrange
+	h := newHarness(t)
+	r, _ := causedRun(t, h)
+	defer func() {
+		// Assert
+		if recover() == nil {
+			t.Fatal("a claim no transfer could wait for was taken")
+		}
+	}()
+
+	// Act
+	r.claimClosing(h.logs.Global(), otherWorkspace)
+}

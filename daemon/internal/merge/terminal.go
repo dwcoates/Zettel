@@ -367,7 +367,8 @@ func (r *run) awaitsOwnedPullRequests(ctx context.Context, ws ids.WorkspaceID) (
 // closings answers the workspaces a landing closes: the subject's own, then
 // ANOTHER workspace an async merge's one-shot named, while that one is still
 // open. A one-shot workspace that closed meanwhile is passed over (it is
-// already closed), and one whose record cannot be read is kept open, loudly.
+// already closed), one whose record cannot be read is kept open, loudly, and
+// one another daemon serves is kept open, recorded (claimClosing).
 func (r *run) closings(ctx context.Context, log dlog.Logger) []ids.WorkspaceID {
 	if r.closed != nil {
 		return *r.closed
@@ -396,6 +397,8 @@ func (r *run) readClosings(ctx context.Context, log dlog.Logger) []ids.Workspace
 	case record.Finished:
 		log.Info("daemon.merge.teardown", "the workspace a one-shot closes once it lands is already closed", dlog.Context{
 			"workspace": string(r.ws), "close_after": string(also)})
+		return out
+	case !r.claimClosing(log, also):
 		return out
 	}
 	return append(out, also)
@@ -743,6 +746,9 @@ type terminal struct {
 	// lease is the merge's ledger identity, which is what the recovery's own
 	// records are keyed by.
 	lease ids.LeaseID
+	// closing is the other workspace the landing claimed to close, "" for
+	// none (claimClosing). Guarded by the orchestrator's mu.
+	closing ids.WorkspaceID
 }
 
 // The durable work each kind of terminal owes, spelled where the drain's WARN

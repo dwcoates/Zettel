@@ -1870,15 +1870,13 @@ func (o *orchestrator) admitFront(ctx context.Context, repo wsm.RepoKey) (ids.Wo
 		o.failBehind(ctx, repo, failed)
 		return "", nil, false, nil
 	}
-	// A MERGE WHOSE WORKSPACE THIS DAEMON DOES NOT SERVE IS PASSED OVER, at
-	// any place in line (owner ruling, 2026-11-15): an older daemon still
-	// serving it, or one it moved to and this daemon has not adopted yet, may
-	// hold it for as long as a turn runs there, and the merges behind it never
-	// wait on that. It keeps its place, and its adoption here kicks this pump,
-	// so it is the next admitted.
-	front, found, passed := nextInLine(entries, func(ws ids.WorkspaceID) bool {
-		return !o.movedAway(ws) && o.deps.Standing.ServesWorkspace(ws)
-	})
+	// A MERGE THAT TOUCHES A WORKSPACE THIS DAEMON DOES NOT SERVE IS PASSED
+	// OVER, at any place in line (owner ruling, 2026-11-15; awayOf): an older
+	// daemon still serving it, or one it moved to and this daemon has not
+	// adopted yet, may hold it for as long as a turn runs there, and the merges
+	// behind it never wait on that. It keeps its place, and the workspace's
+	// adoption here kicks this pump, so it is the next admitted.
+	front, found, passed := nextInLine(entries, o.awayOf)
 	o.notePassedOver(repo, passed)
 	if !found {
 		return "", nil, false, nil
@@ -2093,9 +2091,7 @@ func (o *orchestrator) resumeIn(ctx context.Context, repo wsm.RepoKey) (ids.Work
 	// longer has. So when a merge the admission would take waits ahead of
 	// the first merge to resume, every merge to resume behind it goes back
 	// to its place too, and the line starts over from its head, in order.
-	if waiting, behind := startsOverBehind(entries, o.resumesOf(repo), func(ws ids.WorkspaceID) bool {
-		return !o.movedAway(ws) && o.deps.Standing.ServesWorkspace(ws)
-	}); waiting != "" {
+	if waiting, behind := startsOverBehind(entries, o.resumesOf(repo), o.awayOf); waiting != "" {
 		for _, ws := range behind {
 			if err := o.requeueAdmitted(ctx, op, repo, ws, requeueWhy{
 				unleased: logsite.Msg("the merge to resume behind a merge that starts over has no merge lease to drop; nothing of the repository is admitted until it is settled"),
@@ -2175,13 +2171,16 @@ func (o *orchestrator) resumesOf(repo wsm.RepoKey) map[ids.WorkspaceID]bool {
 // ahead of the first merge to resume in ENTRIES, and every admitted merge to
 // resume (RESUMING) behind it, in line order; "" when the first merge to
 // resume stands ahead of every merge waiting that the admission would take.
-func startsOverBehind(entries []wsm.MergeQueueEntry, resuming map[ids.WorkspaceID]bool, servedHere func(ids.WorkspaceID) bool) (ids.WorkspaceID, []ids.WorkspaceID) {
+// AWAYOF answers as orchestrator.awayOf does.
+func startsOverBehind(entries []wsm.MergeQueueEntry, resuming map[ids.WorkspaceID]bool, awayOf func(wsm.MergeQueueEntry) (away, bool)) (ids.WorkspaceID, []ids.WorkspaceID) {
 	var waiting ids.WorkspaceID
 	var behind []ids.WorkspaceID
 	for _, entry := range entries {
 		switch {
-		case entry.State == wsm.MergeQueued && waiting == "" && !entry.Skipped() && !entry.HeldBehind() && !entry.AheadFailed() && servedHere(entry.Workspace):
-			waiting = entry.Workspace
+		case entry.State == wsm.MergeQueued && waiting == "" && !entry.Skipped() && !entry.HeldBehind() && !entry.AheadFailed():
+			if _, passed := awayOf(entry); !passed {
+				waiting = entry.Workspace
+			}
 		case entry.State == wsm.MergeAdmitted && resuming[entry.Workspace]:
 			if waiting == "" {
 				return "", nil
@@ -2202,54 +2201,64 @@ const (
 	// passHeldBehind: it was placed behind a merge still standing in the
 	// queue, and is not admitted until that merge leaves.
 	passHeldBehind passReason = "held_behind"
-	// passServedElsewhere: another daemon serves its workspace, or this one
-	// has not adopted it yet.
+	// passServedElsewhere: another daemon serves a workspace it touches, or
+	// this one has not adopted it yet, or holds the merge's own itself (away).
 	passServedElsewhere passReason = "served_elsewhere"
 )
 
 // passedOver is one merge waiting in line ahead of the one admitted, and why
 // it was passed over.
 type passedOver struct {
-	entry  wsm.MergeQueueEntry
+	entry wsm.MergeQueueEntry
+	passWhy
+}
+
+// passWhy is the whole of why a merge was passed over.
+type passWhy struct {
 	reason passReason
+	// away is the workspace waited for, set for passServedElsewhere alone.
+	away away
 }
 
 // nextInLine answers the first entry of a queue that is waiting in line, not
-// standing at its cold gate (admissible), and whose workspace SERVEDHERE says this daemon serves, and every merge waiting
-// ahead of it that it passed over, with why: a requested merge is in nobody's
-// line, an admitted one is already running, and a merge whose merge ahead
-// failed is failed before this runs (failBehind).
-func nextInLine(entries []wsm.MergeQueueEntry, servedHere func(ids.WorkspaceID) bool) (wsm.MergeQueueEntry, bool, []passedOver) {
+// standing at its cold gate (admissible), and touches no workspace AWAYOF
+// answers this daemon may not act on (orchestrator.awayOf), and every merge
+// waiting ahead of it that it passed over, with why: a requested merge is in
+// nobody's line, an admitted one is already running, and a merge whose merge
+// ahead failed is failed before this runs (failBehind).
+func nextInLine(entries []wsm.MergeQueueEntry, awayOf func(wsm.MergeQueueEntry) (away, bool)) (wsm.MergeQueueEntry, bool, []passedOver) {
 	var passed []passedOver
 	for _, entry := range admissible(entries) {
 		if entry.State != wsm.MergeQueued || entry.AheadFailed() {
 			continue
 		}
-		switch {
-		case entry.HeldBehind():
-			passed = append(passed, passedOver{entry: entry, reason: passHeldBehind})
-		case !servedHere(entry.Workspace):
-			passed = append(passed, passedOver{entry: entry, reason: passServedElsewhere})
-		default:
-			return entry, true, passed
+		if entry.HeldBehind() {
+			passed = append(passed, passedOver{entry: entry, passWhy: passWhy{reason: passHeldBehind}})
+			continue
 		}
+		if a, elsewhere := awayOf(entry); elsewhere {
+			passed = append(passed, passedOver{entry: entry, passWhy: passWhy{reason: passServedElsewhere, away: a}})
+			continue
+		}
+		return entry, true, passed
 	}
 	return wsm.MergeQueueEntry{}, false, passed
 }
 
 // notePassedOver records each merge the admission of REPO's queue passed
-// over, at INFO, once per reason: a merge passed over keeps its place, and
+// over, at INFO, once per change of why (the reason, the workspace waited for,
+// or the daemon serving it): a merge passed over keeps its place, and
 // the record is why the merges behind it run first (2026-11-16: a head
 // passed over for hours left no record above DEBUG). A merge no longer
 // passed over is forgotten, so passing it over again is recorded again.
 func (o *orchestrator) notePassedOver(repo wsm.RepoKey, passed []passedOver) {
-	now := make(map[ids.WorkspaceID]passReason, len(passed))
+	now := make(map[ids.WorkspaceID]passWhy, len(passed))
 	var fresh []passedOver
 	o.mu.Lock()
 	before := o.passedOverOf[repo]
 	for _, p := range passed {
-		now[p.entry.Workspace] = p.reason
-		if before[p.entry.Workspace] != p.reason {
+		now[p.entry.Workspace] = p.passWhy
+		if before[p.entry.Workspace] != p.passWhy {
 			fresh = append(fresh, p)
 		}
 	}
@@ -2266,7 +2275,18 @@ func (o *orchestrator) notePassedOver(repo wsm.RepoKey, passed []passedOver) {
 			fields["behind"], fields["behind_name"] = string(p.entry.WaitsOn), p.entry.WaitsOnName
 			o.deps.Log.Global().Info("daemon.merge.behind", "a merge in line is passed over: it waits for the merge it was placed behind to leave the queue, and the merges behind it are admitted past it", fields)
 		case passServedElsewhere:
-			o.deps.Log.Global().Info("daemon.merge.admit", "a merge in line is passed over: this daemon does not serve its workspace yet, so it keeps its place and is admitted once its workspace is served here", fields)
+			fields["waits_for"] = string(p.away.ws)
+			switch {
+			case p.away.suspendedBy != "":
+				fields["suspended_by"] = p.away.suspendedBy
+				o.deps.Log.Global().Info("daemon.merge.admit", "a merge in line is passed over: its workspace's merges are suspended here, so it keeps its place and is admitted once they are taken back", fields)
+			case p.away.ws == p.entry.Workspace:
+				fields["serving_daemon"] = p.away.daemon
+				o.deps.Log.Global().Info("daemon.merge.admit", "a merge in line is passed over: this daemon does not serve its workspace yet, so it keeps its place and is admitted once its workspace is served here", fields)
+			default:
+				fields["serving_daemon"] = p.away.daemon
+				o.deps.Log.Global().Info("daemon.merge.admit", "a merge in line is passed over: this daemon does not serve the workspace its landing closes yet, so it keeps its place and is admitted once that workspace is served here or finishes", fields)
+			}
 		}
 	}
 }

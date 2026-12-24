@@ -2898,23 +2898,39 @@ func TestTwoDropsOfOneMergeAtOnceTakeItOffOnce(t *testing.T) {
 }
 
 func TestAPassedOverMergeIsRecordedOncePerReason(t *testing.T) {
-	held := wsm.MergeQueueEntry{Workspace: "ws-a", WaitsOn: "ws-x", WaitsOnName: "x"}
+	merge := wsm.MergeQueueEntry{Workspace: "ws-a", WaitsOn: "ws-x", WaitsOnName: "x"}
+	behind := passedOver{entry: merge, passWhy: passWhy{reason: passHeldBehind}}
+	waitsFor := func(a away) passedOver {
+		return passedOver{entry: merge, passWhy: passWhy{reason: passServedElsewhere, away: a}}
+	}
+	own := waitsFor(away{ws: "ws-a", daemon: "elder"})
+	const (
+		saidBehind    = "daemon.merge.behind ws-a "
+		saidOwn       = "daemon.merge.admit ws-a ws-a elder"
+		saidOwnNewer  = "daemon.merge.admit ws-a ws-a newer"
+		saidCloses    = "daemon.merge.admit ws-a ws-closed elder"
+		saidSuspended = "daemon.merge.admit ws-a ws-a its workspace's restart"
+	)
 	tests := []struct {
 		name   string
 		pumps  [][]passedOver
-		wantAt []passReason
+		wantAt []string
 	}{
-		{name: "the first pass is recorded", pumps: [][]passedOver{{{entry: held, reason: passHeldBehind}}},
-			wantAt: []passReason{passHeldBehind}},
+		{name: "the first pass is recorded", pumps: [][]passedOver{{behind}}, wantAt: []string{saidBehind}},
 		{name: "the same pass on a later pump is not recorded again",
-			pumps:  [][]passedOver{{{entry: held, reason: passHeldBehind}}, {{entry: held, reason: passHeldBehind}}},
-			wantAt: []passReason{passHeldBehind}},
+			pumps: [][]passedOver{{behind}, {behind}}, wantAt: []string{saidBehind}},
 		{name: "a new reason is recorded",
-			pumps:  [][]passedOver{{{entry: held, reason: passHeldBehind}}, {{entry: held, reason: passServedElsewhere}}},
-			wantAt: []passReason{passHeldBehind, passServedElsewhere}},
+			pumps: [][]passedOver{{behind}, {own}}, wantAt: []string{saidBehind, saidOwn}},
 		{name: "a merge passed over again after it was not is recorded again",
-			pumps:  [][]passedOver{{{entry: held, reason: passHeldBehind}}, nil, {{entry: held, reason: passHeldBehind}}},
-			wantAt: []passReason{passHeldBehind, passHeldBehind}},
+			pumps: [][]passedOver{{behind}, nil, {behind}}, wantAt: []string{saidBehind, saidBehind}},
+		{name: "the same daemon serving its workspace at every pump is recorded once",
+			pumps: [][]passedOver{{own}, {own}, {own}}, wantAt: []string{saidOwn}},
+		{name: "another daemon serving its workspace is recorded",
+			pumps: [][]passedOver{{own}, {waitsFor(away{ws: "ws-a", daemon: "newer"})}}, wantAt: []string{saidOwn, saidOwnNewer}},
+		{name: "its own workspace arriving before the one it closes is recorded",
+			pumps: [][]passedOver{{own}, {waitsFor(away{ws: "ws-closed", daemon: "elder"})}}, wantAt: []string{saidOwn, saidCloses}},
+		{name: "this daemon's own suspension is named as one",
+			pumps: [][]passedOver{{waitsFor(away{ws: "ws-a", suspendedBy: "its workspace's restart"})}}, wantAt: []string{saidSuspended}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -2927,11 +2943,20 @@ func TestAPassedOverMergeIsRecordedOncePerReason(t *testing.T) {
 			}
 
 			// Assert
-			var got []passReason
+			var got []string
 			for _, r := range h.logs.Records() {
-				if r.Level == dlog.LevelInfo && strings.HasPrefix(r.Message, "a merge in line is passed over") {
-					got = append(got, passReason(r.Context["reason"].(string)))
+				if r.Level != dlog.LevelInfo || !strings.HasPrefix(r.Message, "a merge in line is passed over") {
+					continue
 				}
+				said := fmt.Sprint(r.Operation, " ", r.Context["workspace"], " ")
+				if waitsFor, elsewhere := r.Context["waits_for"]; elsewhere {
+					by := r.Context["serving_daemon"]
+					if by == nil {
+						by = r.Context["suspended_by"]
+					}
+					said += fmt.Sprint(waitsFor, " ", by)
+				}
+				got = append(got, said)
 			}
 			if !slices.Equal(got, tt.wantAt) {
 				t.Fatalf("recorded %v, want %v", got, tt.wantAt)
@@ -2950,7 +2975,7 @@ func TestNextInLineNamesWhyEachMergeAheadWasPassedOver(t *testing.T) {
 	}
 
 	// Act
-	front, found, passed := nextInLine(entries, func(ws ids.WorkspaceID) bool { return ws != "ws-elsewhere" })
+	front, found, passed := nextInLine(entries, awayFor("ws-elsewhere"))
 
 	// Assert
 	if !found || front.Workspace != "ws-next" || len(passed) != 2 ||
@@ -2960,28 +2985,30 @@ func TestNextInLineNamesWhyEachMergeAheadWasPassedOver(t *testing.T) {
 }
 
 func TestStartsOverBehindFindsTheMergesToResumeBehindAWaitingHead(t *testing.T) {
-	served := func(ids.WorkspaceID) bool { return true }
 	tests := []struct {
 		name        string
 		entries     []wsm.MergeQueueEntry
 		resuming    []ids.WorkspaceID
-		served      func(ids.WorkspaceID) bool
+		awayOf      func(wsm.MergeQueueEntry) (away, bool)
 		wantWaiting ids.WorkspaceID
 		wantBehind  []ids.WorkspaceID
 	}{
 		{name: "a merge to resume at the head resumes",
 			entries:  []wsm.MergeQueueEntry{admittedEntry("ws-a"), queuedEntry("ws-b")},
-			resuming: []ids.WorkspaceID{"ws-a"}, served: served},
+			resuming: []ids.WorkspaceID{"ws-a"}, awayOf: noneAway},
 		{name: "merges to resume behind a waiting head go back behind it",
 			entries:  []wsm.MergeQueueEntry{queuedEntry("ws-head"), admittedEntry("ws-a"), queuedEntry("ws-c"), admittedEntry("ws-b")},
-			resuming: []ids.WorkspaceID{"ws-a", "ws-b"}, served: served,
+			resuming: []ids.WorkspaceID{"ws-a", "ws-b"}, awayOf: noneAway,
 			wantWaiting: "ws-head", wantBehind: []ids.WorkspaceID{"ws-a", "ws-b"}},
 		{name: "a waiting merge served elsewhere is no head to start over behind",
 			entries:  []wsm.MergeQueueEntry{queuedEntry("ws-away"), admittedEntry("ws-a")},
-			resuming: []ids.WorkspaceID{"ws-a"}, served: func(ws ids.WorkspaceID) bool { return ws != "ws-away" }},
+			resuming: []ids.WorkspaceID{"ws-a"}, awayOf: awayFor("ws-away")},
 		{name: "a waiting merge held behind another is no head to start over behind",
 			entries:  []wsm.MergeQueueEntry{{Workspace: "ws-held", State: wsm.MergeQueued, WaitsOn: "ws-x"}, admittedEntry("ws-a")},
-			resuming: []ids.WorkspaceID{"ws-a"}, served: served},
+			resuming: []ids.WorkspaceID{"ws-a"}, awayOf: noneAway},
+		{name: "a waiting merge whose workspace is disabled is no head to start over behind",
+			entries:  []wsm.MergeQueueEntry{{Workspace: "ws-disabled", State: wsm.MergeQueued, Disabled: true}, admittedEntry("ws-a")},
+			resuming: []ids.WorkspaceID{"ws-a"}, awayOf: noneAway},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -2992,7 +3019,7 @@ func TestStartsOverBehindFindsTheMergesToResumeBehindAWaitingHead(t *testing.T) 
 			}
 
 			// Act
-			waiting, behind := startsOverBehind(tt.entries, resuming, tt.served)
+			waiting, behind := startsOverBehind(tt.entries, resuming, tt.awayOf)
 
 			// Assert
 			if waiting != tt.wantWaiting || !slices.Equal(behind, tt.wantBehind) {

@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"sort"
 	"time"
 
@@ -50,7 +51,12 @@ var errHandedOver = errors.New("merge: the workspace is handed over to the succe
 func (o *orchestrator) SuspendForTransfer(ctx context.Context, ws ids.WorkspaceID) error {
 	unlock := o.lockMove(ws)
 	defer unlock()
-	return o.suspendFor(ctx, ws, suspendTransfer)
+	if err := o.suspendFor(ctx, ws, suspendTransfer); err != nil {
+		return err
+	}
+	// ANOTHER MERGE'S LANDING MAY BE CLOSING THE WORKSPACE: it leaves only
+	// once that landing's teardown is over (claimClosing).
+	return o.awaitClosingLandings(ws, suspendTransfer.op)
 }
 
 // errAlreadyHandedOn is what suspendFor answers a suspension this daemon
@@ -433,11 +439,21 @@ type ownEnd struct {
 	late, ended logsite.Message
 }
 
-// awaitOwnEnd waits, within the terminal drain's bound, for a run a
-// suspension leaves to end by itself -- one in its terminal, or abandoned --
-// and forgets what this daemon remembers of its merges once it has. A run
-// still going at the bound refuses the suspension, recorded at ERROR.
+// awaitOwnEnd waits for a run a suspension leaves to end by itself -- one in
+// its terminal, or abandoned -- as awaitEnd does, and forgets what this daemon
+// remembers of its merges once it has.
 func (o *orchestrator) awaitOwnEnd(log dlog.Logger, op string, ws ids.WorkspaceID, fields dlog.Context, done <-chan struct{}, says ownEnd) error {
+	if err := o.awaitEnd(log, op, ws, fields, done, says); err != nil {
+		return err
+	}
+	o.forgetMoved(ws)
+	return nil
+}
+
+// awaitEnd waits, within the terminal drain's bound, for DONE, the end of a run
+// WS's suspension waits for. A run still going at the bound refuses the
+// suspension, recorded at ERROR.
+func (o *orchestrator) awaitEnd(log dlog.Logger, op string, ws ids.WorkspaceID, fields dlog.Context, done <-chan struct{}, says ownEnd) error {
 	bound := o.terminalDrainBound()
 	select {
 	case <-done:
@@ -446,7 +462,6 @@ func (o *orchestrator) awaitOwnEnd(log dlog.Logger, op string, ws ids.WorkspaceI
 		log.Log(dlog.LevelError, op, says.late, withField(fields, "error", err.Error()))
 		return err
 	}
-	o.forgetMoved(ws)
 	log.Log(dlog.LevelInfo, op, says.ended, fields)
 	return nil
 }
@@ -470,7 +485,8 @@ func (o *orchestrator) forgetMoved(ws ids.WorkspaceID) {
 // line, an admitted one resumed at its recorded step (recoverEntry, the boot's
 // own per-entry recovery), and its async requests' hand-off re-armed. It is the successor's half of a handover, called
 // once the workspace is its own, and the incumbent's take-back of a transfer
-// that did not land.
+// that did not land. A queue whose merge closes the workspace once it lands is
+// offered to the pump again as well.
 //
 // THE ADOPTION OF A DEPLOY MEDIATOR RUNS THE MEDIATION PASS (checkAdopted)
 // once the merges are taken, whether or not they could be: its rounds were
@@ -501,8 +517,13 @@ func (o *orchestrator) adoptWorkspace(ctx context.Context, ws ids.WorkspaceID) e
 			"workspace": string(ws), "error": err.Error()})
 		return fmt.Errorf("merge: adopt the merges of %q: %w", ws, err)
 	}
-	var repos []wsm.RepoKey
+	var repos, closers []wsm.RepoKey
 	for repo, entries := range queues {
+		if slices.ContainsFunc(entries, func(entry wsm.MergeQueueEntry) bool {
+			return entry.Workspace != ws && slices.Contains(entry.Closes(), ws)
+		}) {
+			closers = append(closers, repo)
+		}
 		for _, entry := range entries {
 			if entry.Workspace != ws {
 				continue
@@ -536,6 +557,12 @@ func (o *orchestrator) adoptWorkspace(ctx context.Context, ws ids.WorkspaceID) e
 		}
 		o.kick(repo)
 	}
+	// A MERGE THAT CLOSES THE WORKSPACE WAITED FOR IT TOO (awayOf), so its
+	// queue is offered again, whether the workspace came to run on here or
+	// finished meanwhile.
+	for _, repo := range closers {
+		o.kick(repo)
+	}
 	if err := o.endBubblesOffQueue(ctx, "adopt"); err != nil {
 		return err
 	}
@@ -550,14 +577,6 @@ func (o *orchestrator) holds(ws ids.WorkspaceID) bool {
 	defer o.mu.Unlock()
 	_, held := o.repoOf[ws]
 	return held
-}
-
-// movedAway reports whether a workspace's merges were handed to another
-// daemon, which this one then admits nothing of.
-func (o *orchestrator) movedAway(ws ids.WorkspaceID) bool {
-	o.mu.Lock()
-	defer o.mu.Unlock()
-	return o.isTakenAwayLocked(ws)
 }
 
 // isTakenAwayLocked reports whether a suspension took ws's merges and their
