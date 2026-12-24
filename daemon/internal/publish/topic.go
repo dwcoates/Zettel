@@ -26,7 +26,9 @@ import (
 //   - Subscribe delivers the latest published value first, if one exists, and
 //     then every later value in publication order, skipping none.
 //   - A subscriber's channel closes only when its context is cancelled, so a
-//     stream never ends holding a stale view.
+//     stream never ends holding a stale view. A topic its owner RETIRED
+//     (RetireWhenIdle, which waits for the last subscriber) closes the channel
+//     of whoever subscribes after, at once and with nothing on it.
 //   - A slow subscriber never blocks Publish: each subscriber owns an
 //     unbounded queue drained by its own goroutine.
 //
@@ -48,6 +50,8 @@ type Topic[T any] struct {
 	// subsChanged announces every change of the subscriber set
 	// (AwaitSubscribers).
 	subsChanged changesignal.Signal
+	// retirement is the topic's standing on the way out (retire.go).
+	retirement retirement
 }
 
 // NewLatestOnly builds a topic whose subscribers are handed only the newest
@@ -60,10 +64,13 @@ func NewLatestOnly[T any]() *Topic[T] {
 // Publish records v as the topic's latest value and hands it to every
 // subscriber. It is a no-op when v equals the current latest value: proto
 // messages compare with proto.Equal, other comparable values with ==, so
-// identical re-renders never reach the wire.
+// identical re-renders never reach the wire. A retired topic keeps nothing.
 func (t *Topic[T]) Publish(v T) {
 	t.mu.Lock()
 	defer t.mu.Unlock()
+	if t.retirement.retired {
+		return
+	}
 	if t.has && equalValues(t.latest, v) {
 		return
 	}
@@ -125,8 +132,9 @@ func (t *Topic[T]) Latest() (T, bool) {
 }
 
 // Subscribe returns a channel carrying the latest value (if any) followed by
-// every later value in order. The channel closes when ctx is cancelled, and
-// only then. The caller must cancel ctx or the subscriber leaks.
+// every later value in order. The channel closes when ctx is cancelled, or at
+// once on a retired topic (RetireWhenIdle), and only then. The caller must
+// cancel ctx or the subscriber leaks.
 func (t *Topic[T]) Subscribe(ctx context.Context) <-chan T {
 	return t.subscribe(ctx, nil)
 }
@@ -169,6 +177,10 @@ func (t *Topic[T]) subscribe(ctx context.Context, tracker *inflight.Tracker) <-c
 // register queues the latest value for S, adds it, and starts its pump.
 func (t *Topic[T]) register(ctx context.Context, s *Mailbox[T]) <-chan T {
 	t.mu.Lock()
+	if t.retirement.retired {
+		t.mu.Unlock()
+		return refuse(s)
+	}
 	if t.has {
 		s.enqueue(t.latest)
 	}
@@ -252,12 +264,15 @@ func pump[T any](ctx context.Context, s *Mailbox[T], unregister func(*Mailbox[T]
 	}
 }
 
-// remove unregisters a subscriber so Publish stops enqueuing to it.
+// remove unregisters a subscriber so Publish stops enqueuing to it, and
+// retires a topic whose owner waits for its last one (retire.go).
 func (t *Topic[T]) remove(s *Mailbox[T]) {
 	t.mu.Lock()
-	defer t.mu.Unlock()
 	delete(t.subs, s)
 	t.subsChanged.Notify()
+	retired := t.retireIfIdleLocked()
+	t.mu.Unlock()
+	run(retired)
 }
 
 // Mailbox is one live subscription's delivery: an unbounded queue, a wake-up

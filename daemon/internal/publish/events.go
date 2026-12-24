@@ -20,10 +20,13 @@ import (
 //
 // Every other guarantee is Topic's: a subscriber receives every event emitted
 // after it subscribed, in emission order, skipping none; a slow subscriber
-// never blocks Emit; a subscription closes only when its context is cancelled.
+// never blocks Emit; a subscription closes only when its context is cancelled,
+// or at once on Events their owner retired (RetireWhenIdle).
 type Events[T any] struct {
 	mu   sync.Mutex
 	subs map[*Mailbox[T]]struct{}
+	// retirement is the events' standing on the way out (retire.go).
+	retirement retirement
 }
 
 // Emit hands v to every live subscriber and answers how many it was handed
@@ -40,8 +43,8 @@ func (e *Events[T]) Emit(v T) int {
 }
 
 // Subscribe returns a channel carrying every event emitted from this call on,
-// in order. The channel closes when ctx is cancelled, and only then. The
-// caller must cancel ctx or the subscriber leaks.
+// in order. The channel closes when ctx is cancelled, or at once on retired
+// Events, and only then. The caller must cancel ctx or the subscriber leaks.
 func (e *Events[T]) Subscribe(ctx context.Context) <-chan T {
 	return e.register(ctx, newSubscriber[T](false, nil))
 }
@@ -63,6 +66,10 @@ func (e *Events[T]) SubscribeStream(ctx context.Context) (values <-chan T, ack f
 // register adds S and starts its pump.
 func (e *Events[T]) register(ctx context.Context, s *Mailbox[T]) <-chan T {
 	e.mu.Lock()
+	if e.retirement.retired {
+		e.mu.Unlock()
+		return refuse(s)
+	}
 	if e.subs == nil {
 		e.subs = make(map[*Mailbox[T]]struct{})
 	}
@@ -80,9 +87,12 @@ func (e *Events[T]) Subscribers() int {
 	return len(e.subs)
 }
 
-// remove unregisters a subscriber so Emit stops enqueuing to it.
+// remove unregisters a subscriber so Emit stops enqueuing to it, and retires
+// events whose owner waits for their last one (retire.go).
 func (e *Events[T]) remove(s *Mailbox[T]) {
 	e.mu.Lock()
-	defer e.mu.Unlock()
 	delete(e.subs, s)
+	retired := e.retirement.takeIfIdle(len(e.subs))
+	e.mu.Unlock()
+	run(retired)
 }
