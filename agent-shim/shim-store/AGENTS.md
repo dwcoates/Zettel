@@ -427,8 +427,15 @@ place is ERROR too — there is no database at all at that point.
 file, its `-wal`, `-shm` and `-journal` become `events.db.set-aside-<UTC time>` and
 that name's own, so SQLite still opens them as one database. A name in use is never
 taken. The ERROR names the new path and its size, and a person deletes the files
-once they are done with them. To put one back, stop the store and give every file its
-old name.
+once they are done with them. `bin/store-reset.sh` leaves them.
+
+- **PUTTING ONE BACK** helps only after its repair, or under the build that wrote it;
+  otherwise the next start sets it aside again. Stop the sidecar and the store, move
+  the new `events.db` away WITH its `-wal`, `-shm` and `-journal`, and only then give
+  the old files their names. A log left there would be replayed into the old database.
+- **ITS LOG IS OFTEN IN THE FILE ALREADY**: the attempt to open the database ends with
+  SQLite's own close, which copies the log into the file. Of a log that is damaged
+  too, only the frames before the damage are copied, and the rest goes with the log.
 
 ### An index is built in place, never by a version bump
 
@@ -512,12 +519,17 @@ full disk, a lock another process holds, a read the drive failed, a cause nobody
 thought of — says nothing about the file, so the start fails with one ERROR and
 moves nothing. Until 2026-12-24 any of them deleted the database.
 
+**AND ITS WORD IS TAKEN TWICE.** A read the drive failed inside a statement arrives as
+"malformed" too. So before a file is moved for damage, the store reads it and its log
+to the end itself (`readThrough`) and opens it once more. A failed read fails the
+start, and a database that opens is served, with one ERROR.
+
 - **THE RECORDS CANNOT BE PRODUCED AGAIN.** The sidecar re-reads the vendor's
   transcripts, but nobody has the stream-plane rows, or a conversation whose
   transcript the vendor has purged.
 - **A START THAT FAILS IS TRIED AGAIN BY LAUNCHD** every 10 seconds
-  (`ThrottleInterval` with `KeepAlive`), one ERROR each. The store adds no wait of
-  its own.
+  (`ThrottleInterval` with `KeepAlive`). Each try records its cause once at ERROR,
+  and the exit once more. The store adds no wait of its own.
 - A new database is tried ONCE. A second failure is a real problem — an unwritable
   directory, a full disk — and is returned.
 - Only a REGULAR FILE leaves its place. A directory at `--db` is reported, never

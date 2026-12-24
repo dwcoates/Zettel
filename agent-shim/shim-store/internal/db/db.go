@@ -29,6 +29,7 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"io"
 	"net/url"
 	"os"
 	"path/filepath"
@@ -262,8 +263,8 @@ type Options struct {
 }
 
 // Open opens (creating if absent) the store database at path with WAL enabled
-// and brings it to SchemaVersion, dropping whatever is there if it does not
-// already match.
+// and brings it to SchemaVersion, or fails. What becomes of a database that
+// does not match is said where the first attempt fails.
 //
 // The slow-query threshold is resolved from the environment here. A malformed
 // value aborts the open rather than running the shipped default underneath an
@@ -420,6 +421,24 @@ func OpenWithOptions(path string, log *logging.Logger, opts Options) (*DB, error
 	if err == nil {
 		return finishOpen(d, log, path, opts)
 	}
+	// DAMAGE IS BELIEVED ONLY ONCE THE FILES CAN BE READ AND SQLITE SAYS IT AGAIN.
+	// A read the drive failed inside a statement (EIO) reaches the caller as
+	// SQLITE_CORRUPT, the code of a damaged file, so the first word alone would move
+	// a whole database out of its place for one failed read.
+	if unreadableDatabase(err) && isRegularFile(path) {
+		if readErr := readThrough(path); readErr != nil {
+			failed := errors.Join(err, readErr)
+			log.Log(logging.Fields{Operation: "store.db.open", DatabasePath: path, Level: "error", ErrorCause: failed.Error()},
+				"the database could not be opened, and its files are left as they are, because reading them fails: {cause}", logging.Values{"cause": failed.Error()})
+			return nil, failed
+		}
+		said := err
+		if d, err = openFirst(dsns, path, log, opts, clock); err == nil {
+			log.Log(logging.Fields{Operation: "store.db.open", DatabasePath: path, Level: "error", ErrorCause: said.Error()},
+				"the database was called damaged once and opened at the second try, so a read of it failed in passing: {cause}", logging.Values{"cause": said.Error()})
+			return finishOpen(d, log, path, opts)
+		}
+	}
 
 	// A FAILED IN-PLACE INDEX BUILD NEVER REACHES THE NUKE. The database it
 	// failed on is one THIS binary created, carrying its rows, and an index is
@@ -434,8 +453,8 @@ func OpenWithOptions(path string, log *logging.Logger, opts Options) (*DB, error
 	// ONLY WHAT THIS BINARY CANNOT SERVE LEAVES ITS PLACE, and that is SQLite
 	// saying that the file is damaged or no database, or a schema this binary did
 	// not create. Every other failure (a full disk, a lock another process holds, a
-	// read the drive failed) passes, and says nothing about the file. So the open
-	// fails, and what is on disk stays.
+	// read the drive failed) says nothing about the file. So the open fails, and
+	// what is on disk stays.
 	//
 	// THE RECORDS CANNOT BE PRODUCED AGAIN. The sidecar reads the vendor's
 	// transcripts again, but no producer has the stream-plane rows any more, nor a
@@ -547,6 +566,28 @@ func sqliteCode(err error) (int, bool) {
 func unreadableDatabase(err error) bool {
 	code, _ := sqliteCode(err)
 	return code == sqlite3.SQLITE_NOTADB || code == sqlite3.SQLITE_CORRUPT
+}
+
+// readThrough reads the database at path and its log to their ends, past SQLite,
+// whose code does not tell a read that failed from one that found damage. It is
+// called with no connection open: closing a file drops this process's locks on it.
+func readThrough(path string) error {
+	buffer := make([]byte, 1<<20)
+	for _, suffix := range []string{"", "-wal"} {
+		file, err := os.Open(path + suffix)
+		if suffix != "" && errors.Is(err, os.ErrNotExist) {
+			continue
+		}
+		if err != nil {
+			return storagef(err, "reading the database's files")
+		}
+		// The two wrappers hide the shortcuts that would ignore the buffer.
+		_, err = io.CopyBuffer(struct{ io.Writer }{io.Discard}, struct{ io.Reader }{file}, buffer)
+		if err := errors.Join(err, file.Close()); err != nil {
+			return storagef(err, "reading %q", path+suffix)
+		}
+	}
+	return nil
 }
 
 // finishOpen records the ready state. It is the one exit both the first attempt

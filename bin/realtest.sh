@@ -950,15 +950,14 @@ note "every listening shim carries $VENDOR_GUARD_ENV"
 # lib-realtest-backup.sh for why an existing backup is never overwritten, why
 # the copy is a clone rather than a full copy, and why it is pruned after.
 
-# THE WORKSPACE STATE IS COPIED; THE STORE IS NOT. The store is a cache and
-# during development it needs no retention (owner ruling 2026-09-13): every
-# record in events.db is re-derivable, which is why bin/store-reset.sh answers
-# a store that has outgrown its host by deleting the file. Its per-run copies
-# were not a copy of anything irreplaceable and were not read by the harvest --
-# they were 4.6GB of disk across three runs, because a clone diverges as the
-# live database is written and starts costing real blocks. The workspace state
-# has no such property: wsm.db is the owner's workspaces, branches, selections
-# and held prompts, and nothing re-derives it.
+# THE WORKSPACE STATE IS COPIED; THE STORE IS NOT. During development the store
+# needs no retention (owner ruling 2026-09-13), which is why bin/store-reset.sh
+# answers a store that has outgrown its host by deleting the file, though not
+# every record in it can be produced again. Its per-run copies were not read by
+# the harvest -- they were 4.6GB of disk across three runs, because a clone
+# diverges as the live database is written and starts costing real blocks. The
+# workspace state has no such property: wsm.db is the owner's workspaces,
+# branches, selections and held prompts, and nothing re-derives it.
 WSM_DB="$OWNER_STATE_DIR/wsm.db"
 
 # A clone still needs a floor of real free space for its own metadata and for

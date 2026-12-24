@@ -1,12 +1,11 @@
-// nuke_test.go — SUBJECT: the store is NUKED, never migrated — proved on a real
-// process, against a real file.
+// nuke_test.go — SUBJECT: the store starts anew over a database it cannot serve,
+// and never migrates one — proved on a real process, against a real file.
 //
-// The rule was only ever pinned in-process. Black-box, the two situations that
-// matter are a database stamped by another binary and a --db path that is not a
-// database at all; both are a file IN THE WAY of a service whose whole content
-// is a cache of what the vendor and the shim can produce again. Refusing to boot
-// on either would wedge the store permanently in exchange for preserving bytes
-// nobody can read.
+// Black-box, the two situations that matter are a database stamped by another
+// binary and a --db path that is not a database at all. Both are a file IN THE WAY
+// of a service, and refusing to boot on either would wedge the store permanently.
+// A superseded version is deleted; anything else is set aside, because the records
+// in it cannot be produced again.
 package integration
 
 import (
@@ -60,8 +59,7 @@ func stampedSupersededSchema(t *testing.T, path string) {
 
 func TestNukingAForeignSchemaIsAnnouncedAsAnError(t *testing.T) {
 	// Arrange: the staged stamp is 99, ABOVE this binary's own — a database
-	// only a newer store could have written. Discarding it is not a version
-	// bump this binary superseded, and it takes somebody's data with it.
+	// only a newer store could have written.
 	dbPath := filepath.Join(t.TempDir(), "events.db")
 	stampedForeignSchema(t, dbPath)
 
@@ -77,6 +75,20 @@ func TestNukingAForeignSchemaIsAnnouncedAsAnError(t *testing.T) {
 	}
 	if !errored {
 		t.Fatalf("nuking a foreign schema logged no store.db.schema error\nstderr:\n%s", store.stderrText())
+	}
+	// ...and what it held is beside the new one.
+	aside, err := filepath.Glob(dbPath + ".set-aside-*Z")
+	if err != nil || len(aside) != 1 {
+		t.Fatalf("databases set aside = %q, %v; want one", aside, err)
+	}
+	handle, err := sql.Open("sqlite", "file:"+aside[0])
+	if err != nil {
+		t.Fatalf("opening the database set aside: %v", err)
+	}
+	defer testclose.OrFail(t, handle)
+	var kept string
+	if err := handle.QueryRow(`SELECT session_id FROM ancient_messages`).Scan(&kept); err != nil || kept != "s1" {
+		t.Fatalf("the database set aside holds %q, %v; want its row", kept, err)
 	}
 }
 

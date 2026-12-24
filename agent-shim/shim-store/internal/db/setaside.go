@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"time"
 
 	"zettel/shim-store/internal/logging"
@@ -25,6 +26,11 @@ const setAsideTime = "20060102T150405.000Z"
 // setAsideSuffixes are a database's files, the database first. A log or a
 // journal is found by the database's name, so each keeps its own ending.
 var setAsideSuffixes = []string{"", "-wal", "-shm", "-journal"}
+
+// oldNamesGo is the order in which they lose their old names. The log's index goes
+// before the database: SQLite makes it anew from the log, while one left behind
+// would be shared by the new database and the one set aside.
+var oldNamesGo = []string{"-shm", "", "-wal", "-journal"}
 
 // asideFiles are the file operations of setting a database aside, as fields so a
 // test can make one fail.
@@ -51,11 +57,18 @@ func asideFilesFor(opts Options) asideFiles {
 func setAsideDatabase(log *logging.Logger, path string, nowMs int64, cause error, files asideFiles) error {
 	named := path + setAsideInfix + time.UnixMilli(nowMs).UTC().Format(setAsideTime)
 	aside := named
-	bytes, err := files.setAside(path, aside)
+	try := func() (int64, error) {
+		// Before anything moves, so that a store killed halfway has said where the
+		// database went.
+		log.Log(logging.Fields{Operation: "store.db.open", DatabasePath: path},
+			"setting the database aside as {set_aside}", logging.Values{"set_aside": aside})
+		return files.setAside(path, aside)
+	}
+	bytes, err := try()
 	// The next free name is taken, never a name in use.
 	for n := 2; errors.Is(err, errNameTaken); n++ {
 		aside = fmt.Sprintf("%s-%d", named, n)
-		bytes, err = files.setAside(path, aside)
+		bytes, err = try()
 	}
 	if err != nil {
 		failed := errors.Join(cause, err)
@@ -85,6 +98,10 @@ var errNameTaken = errors.New("the name is taken")
 // steps leaves the whole set under one of the names, and the next start does the
 // rest. A link also refuses a name that is taken (errNameTaken), where a rename
 // would replace the file. Like a rename, it copies nothing.
+//
+// THE LOG IS OFTEN IN THE DATABASE ALREADY: the attempt to open it closed its
+// connection, and SQLite's last close copies the log into the file and deletes it.
+// Of a log that is damaged too, it copies the frames before the damage.
 func (f asideFiles) setAside(path, aside string) (bytes int64, err error) {
 	var linked []string
 	undo := func(cause error) error {
@@ -118,15 +135,20 @@ func (f asideFiles) setAside(path, aside string) (bytes int64, err error) {
 	if err := f.flushDirectory(path); err != nil {
 		return 0, undo(storagef(err, "making the names of the database set aside last"))
 	}
-	for i, suffix := range linked {
+	moved := false
+	for _, suffix := range oldNamesGo {
+		if !slices.Contains(linked, suffix) {
+			continue
+		}
 		err := f.remove(path + suffix)
-		if err != nil && i == 0 {
-			return 0, undo(storagef(err, "removing the old name of the database set aside"))
+		if err != nil && !moved {
+			return 0, undo(storagef(err, "removing the old name %q", path+suffix))
 		}
 		if err != nil {
 			// The database has left its place, so its files stay where they are now.
 			return 0, storagef(err, "the database is set aside as %q, but %q is still in the way", aside, path+suffix)
 		}
+		moved = moved || suffix == ""
 	}
 	return bytes, nil
 }

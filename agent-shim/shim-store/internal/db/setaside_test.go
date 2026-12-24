@@ -7,6 +7,7 @@ import (
 	"maps"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -130,10 +131,13 @@ func TestSetAsideMovesEveryFileOfTheDatabase(t *testing.T) {
 		name     string
 		suffixes []string
 		bytes    int64
+		// opts of the last one flush the directory as a real store does.
+		opts Options
 	}{
-		{"the database alone", []string{""}, 4},
-		{"with its log", []string{"", "-wal", "-shm"}, 20},
-		{"with its journal", []string{"", "-journal"}, 16},
+		{"the database alone", []string{""}, 4, Options{unsynced: true}},
+		{"with its log", []string{"", "-wal", "-shm"}, 20, Options{unsynced: true}},
+		{"with its journal", []string{"", "-journal"}, 16, Options{unsynced: true}},
+		{"flushed", []string{""}, 4, Options{}},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			// Arrange
@@ -144,7 +148,7 @@ func TestSetAsideMovesEveryFileOfTheDatabase(t *testing.T) {
 			}
 
 			// Act
-			bytes, err := asideFilesFor(Options{unsynced: true}).setAside(path, filepath.Join(filepath.Dir(path), "aside.db"))
+			bytes, err := asideFilesFor(tt.opts).setAside(path, filepath.Join(filepath.Dir(path), "aside.db"))
 
 			// Assert
 			if err != nil || bytes != tt.bytes {
@@ -200,6 +204,15 @@ func TestADatabaseThatCannotBeSetAsideStaysWhereItIs(t *testing.T) {
 		// left is every file afterwards, by its ending.
 		left []string
 	}{
+		{"the old name of the log's index", func(f *asideFiles) {
+			remove := f.remove
+			f.remove = func(name string) error {
+				if strings.HasSuffix(name, "store.db-shm") {
+					return refused
+				}
+				return remove(name)
+			}
+		}, []string{"", "-wal", "-shm"}},
 		{"the database's new name", func(f *asideFiles) { f.link = func(string, string) error { return refused } }, []string{"", "-wal"}},
 		{"the log's new name", func(f *asideFiles) {
 			link := f.link
@@ -214,7 +227,7 @@ func TestADatabaseThatCannotBeSetAsideStaysWhereItIs(t *testing.T) {
 		{"the database's old name", func(f *asideFiles) { f.remove = failNth(1, f.remove) }, []string{"", "-wal"}},
 		// Whole under the new name, with a log in the way that has no database.
 		{"the log's old name", func(f *asideFiles) { f.remove = failNth(2, f.remove) }, []string{"-wal", asideAtTestNow, asideAtTestNow + "-wal"}},
-		// Whole under both names.
+		// Whole under the old name, with a second name for the database alone.
 		{"taking a new name back as well", func(f *asideFiles) {
 			f.flush = func(*os.File) error { return refused }
 			f.remove = failNth(1, f.remove)
@@ -232,10 +245,14 @@ func TestADatabaseThatCannotBeSetAsideStaysWhereItIs(t *testing.T) {
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			// Arrange
-			path := stagedFiles(t, "", "-wal")
-			s, log := newSink(t)
 			files := asideFilesFor(Options{unsynced: true})
 			tt.fail(&files)
+			staged := []string{"", "-wal"}
+			if slices.Contains(tt.left, "-shm") {
+				staged = append(staged, "-shm")
+			}
+			path := stagedFiles(t, staged...)
+			s, log := newSink(t)
 			cause := errors.New("it is damaged")
 
 			// Act

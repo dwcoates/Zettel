@@ -1399,6 +1399,109 @@ func TestAStartThatFailsForAnotherReasonThanTheFileChangesNothing(t *testing.T) 
 	}
 }
 
+// SQLite reports a read that the drive failed inside a statement as damage, so its
+// first word moves nothing.
+func TestDamageIsBelievedOnlyWhenReadAndSaidAgain(t *testing.T) {
+	damaged := realFailure(t, "a damaged database")
+	locked := realFailure(t, "a lock held elsewhere")
+	for _, tt := range []struct {
+		name string
+		// second is what the second try fails with, and nil opens the store.
+		second error
+		// mode is the database's while the store starts.
+		mode  os.FileMode
+		tries int
+		cause error
+		says  string
+	}{
+		{"opened at the second try", nil, 0o600, 2, nil, "a read of it failed in passing"},
+		{"another failure at the second try", locked, 0o600, 2, locked, "left as they are, because nothing says"},
+		{"files that cannot be read", damaged, 0, 1, os.ErrPermission, "because reading them fails"},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange
+			path := closedStore(t)
+			before := filesBeside(t, path)
+			tries := 0
+			previous := openFirst
+			t.Cleanup(func() { openFirst = previous })
+			openFirst = func(dsns poolDSNs, path string, log *logging.Logger, opts Options, clock func() int64) (*DB, error) {
+				tries++
+				switch {
+				case tries == 1:
+					return nil, damaged
+				case tt.second != nil:
+					return nil, tt.second
+				}
+				return openAt(dsns, path, log, opts, clock)
+			}
+			if err := os.Chmod(path, tt.mode); err != nil {
+				t.Fatalf("Chmod: %v", err)
+			}
+			s, log := newSink(t)
+
+			// Act
+			d, err := OpenWithOptions(path, log, Options{unsynced: true, Now: func() int64 { return testNow }})
+
+			// Assert
+			if chmodErr := os.Chmod(path, 0o600); chmodErr != nil {
+				t.Fatalf("Chmod: %v", chmodErr)
+			}
+			if !errors.Is(err, tt.cause) || (err == nil) != (tt.cause == nil) || tries != tt.tries {
+				t.Fatalf("Open = %v after %d tries, want %v after %d", err, tries, tt.cause, tt.tries)
+			}
+			if err == nil {
+				if got := scalar[int](t, d, `SELECT COUNT(*) FROM entry`); got != 1 {
+					t.Errorf("the store serves %d entries, want the one it had", got)
+				}
+				if err := d.Close(); err != nil {
+					t.Fatalf("Close: %v", err)
+				}
+			}
+			after := filesBeside(t, path)
+			if err != nil && !maps.Equal(after, before) {
+				t.Error("the files are no longer what they were, byte for byte")
+			}
+			if len(after) != len(before) {
+				t.Errorf("%d files, want the %d there were: nothing is set aside", len(after), len(before))
+			}
+			if said := recordsAtLevel(t, s, "error"); len(said) != 1 || !strings.Contains(said[0], tt.says) {
+				t.Errorf("error records = %q, want one saying %q", said, tt.says)
+			}
+		})
+	}
+}
+
+func TestOpenRefusesASymbolicLinkToAFileItCannotRead(t *testing.T) {
+	// Arrange
+	target := filepath.Join(t.TempDir(), "notes")
+	if err := os.WriteFile(target, []byte("this is not a SQLite database"), 0o600); err != nil {
+		t.Fatalf("WriteFile: %v", err)
+	}
+	path := filepath.Join(t.TempDir(), "store.db")
+	if err := os.Symlink(target, path); err != nil {
+		t.Fatalf("Symlink: %v", err)
+	}
+	before := filesBeside(t, path)
+
+	// Act
+	s, err := refusedOpen(t, path)
+
+	// Assert
+	if !unreadableDatabase(err) {
+		t.Errorf("Open = %v, want SQLite's word on the file", err)
+	}
+	if info, err := os.Lstat(path); err != nil || info.Mode()&os.ModeSymlink == 0 {
+		t.Errorf("Lstat = %v, %v; want the link still there", info, err)
+	}
+	if after := filesBeside(t, path); !maps.Equal(after, before) {
+		t.Error("the files are no longer what they were, byte for byte")
+	}
+	if said := recordsAtLevel(t, s, "error"); len(said) != 1 || !strings.Contains(said[0], "is not a regular file") {
+		t.Errorf("error records = %q, want one", said)
+	}
+}
+
 // versionThatCannotBeRead replaces the version by a value longer than SQLite
 // lets any be, so reading it is what fails.
 const versionThatCannotBeRead = `DROP TABLE schema_meta; CREATE TABLE schema_meta (size); INSERT INTO schema_meta VALUES (4000000000);

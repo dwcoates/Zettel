@@ -7,7 +7,8 @@
 # transcript the vendor has purged, exist nowhere else. Still, the answer to a
 # store that has grown past what its host wants to carry is to throw the file
 # away, not to prune it -- exactly the reasoning `internal/db`'s "nuked, never
-# migrated" already applies to a superseded schema.
+# migrated" already applies to a superseded schema. A database the store set
+# aside (events.db.set-aside-*) is left; delete those by hand.
 #
 # WHY THE SIDECAR IS STOPPED FIRST AND STARTED LAST. The sidecar's reader
 # positions live in `cursor`, IN THIS DATABASE. A sidecar left running across
