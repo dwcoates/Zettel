@@ -1671,16 +1671,20 @@ func TestRunReadsTheUnitsTimerCensus(t *testing.T) {
 // fakeUsed answers a unit's CPU so far from a script of readings, one per
 // ask, and ends the held unit (hold) once the readings run out, as a starved
 // unit finishing after it was let run on. Each ask finds the unit watched for
-// every longer than the last. The first unseen asks find no process of it.
+// every longer than the last, by one more read. The first unseen asks find no
+// process of it, each unseenReads reads after the last.
 type fakeUsed struct {
 	mu       sync.Mutex
 	readings []float64
 	every    time.Duration
 	unseen   int
-	err      error
-	asked    int
-	hold     chan struct{}
-	once     sync.Once
+	// unseenReads is how many reads pass between two asks that do not find it.
+	unseenReads int
+	reads       int
+	err         error
+	asked       int
+	hold        chan struct{}
+	once        sync.Once
 }
 
 func (f *fakeUsed) Used(string) (UnitUse, error) {
@@ -1691,7 +1695,8 @@ func (f *fakeUsed) Used(string) (UnitUse, error) {
 	}
 	if f.unseen > 0 {
 		f.unseen--
-		return UnitUse{}, fmt.Errorf("unit u: %w", ErrUnitUnseen)
+		f.reads += f.unseenReads
+		return UnitUse{Reads: f.reads}, fmt.Errorf("unit u: %w", ErrUnitUnseen)
 	}
 	v := f.readings[min(f.asked, len(f.readings)-1)]
 	f.asked++
@@ -1712,10 +1717,12 @@ func TestRunDecidesAUnitPastItsWallBoundByTheCPUItUsed(t *testing.T) {
 		readings    []float64
 		// every is how much longer each reading has watched the unit than the
 		// last: its expected time, 12s, when zero.
-		every   time.Duration
-		unseen  int
-		readErr error
-		fires   int
+		every time.Duration
+		// unseen is how many asks find no process of the unit, unseenReads the
+		// reads taken between two of them.
+		unseen, unseenReads int
+		readErr             error
+		fires               int
 		// finishes is whether the unit ends by itself after its last reading.
 		finishes bool
 		killed   bool
@@ -1725,9 +1732,12 @@ func TestRunDecidesAUnitPastItsWallBoundByTheCPUItUsed(t *testing.T) {
 		{name: "starved of CPU, it is let run on and passes", expectedCPU: 10, readings: []float64{14}, fires: 1, finishes: true, wantLog: "the host starved it and it runs on"},
 		{name: "past its CPU limit, it is killed", expectedCPU: 10, readings: []float64{51}, fires: 1, killed: true, wantLog: "used 51.0s of CPU, past its CPU limit of 50.0s (5 times its expected 10.0s", wantOut: "unit u was KILLED: it used 51.0s of CPU"},
 		{name: "hung, using no CPU in the last window, it is killed", expectedCPU: 10, readings: []float64{14, 14}, fires: 2, killed: true, wantLog: "hung: past its time limit of 1m0s (expected 12s) it used 0.00s of CPU in the last 12s, 14.0s in all", wantOut: "unit u was KILLED: it hung"},
-		{name: "read twice too close together to tell, it is judged by the next read", expectedCPU: 10, readings: []float64{14, 14, 14}, every: 8 * time.Second, fires: 3, killed: true, wantLog: "was watched for only 8s since the last check, too short to tell whether it hangs, so it runs on", wantOut: "it used 0.00s of CPU in the last 16s, 14.0s in all"},
+		{name: "read twice too close together to tell, it is judged by the next read", expectedCPU: 10, readings: []float64{14, 14, 14}, every: 5 * time.Second, fires: 3, killed: true, wantLog: "was watched for only 5s since the last check, too short to tell whether it hangs, so it runs on", wantOut: "it used 0.00s of CPU in the last 10s, 14.0s in all"},
 		{name: "found by no read yet, it is let run on and passes", expectedCPU: 10, unseen: 1, readings: []float64{1}, fires: 2, finishes: true, wantLog: "unit u (s) passed its time limit of 1m0s (expected 12s) before its CPU was read, so it runs on: unit u: no process of the unit was found by any read"},
-		{name: "found by no read at all, it is killed at its hard wall limit", expectedCPU: 10, unseen: 11, readings: []float64{0}, fires: 11, killed: true, wantLog: "ran past its hard wall limit of 3m0s (3 times its time limit of 1m0s, expected 12s), its CPU never read: unit u: no process of the unit was found by any read", wantOut: "unit u was KILLED: it ran past its hard wall limit"},
+		{name: "watched for just under its expected time, it is judged", expectedCPU: 10, readings: []float64{14, 14}, every: 6 * time.Second, fires: 2, killed: true, wantLog: "hung: past its time limit of 1m0s (expected 12s) it used 0.00s of CPU in the last 6s, 14.0s in all"},
+		{name: "still found by none after two more reads, it is let run on and passes", expectedCPU: 10, unseen: 3, unseenReads: 1, readings: []float64{1}, fires: 4, finishes: true, wantLog: "the host starved it and it runs on"},
+		{name: "still found by none after three more reads, it is killed as unreadable", expectedCPU: 10, unseen: 4, unseenReads: 1, readings: []float64{1}, fires: 4, killed: true, wantLog: "passed its time limit of 1m0s and its CPU cannot be read, so it is killed: unit u: no process of the unit was found by any read", wantOut: "unit u was KILLED: it ran past its time limit of 1m0s"},
+		{name: "found by no read while none is taken, it is killed at its hard wall limit", expectedCPU: 10, unseen: 11, readings: []float64{0}, fires: 11, killed: true, wantLog: "ran past its hard wall limit of 3m0s (3 times its time limit of 1m0s, expected 12s), its CPU never read: unit u: no process of the unit was found by any read", wantOut: "unit u was KILLED: it ran past its hard wall limit"},
 		{name: "trickling CPU, it is killed at its hard wall limit", expectedCPU: 10, readings: ramp, fires: 11, killed: true, wantLog: "ran past its hard wall limit of 3m0s (3 times its time limit of 1m0s, expected 12s), having used 10.0s of CPU against an expected 10.0s", wantOut: "unit u was KILLED: it ran past its hard wall limit"},
 		{name: "its CPU unknown, it is killed at its wall bound", expectedCPU: 0, readings: []float64{1}, fires: 1, killed: true, wantLog: "ran past its time limit of 1m0s (5 times its expected 12s) and is killed", wantOut: "unit u was KILLED: it ran past its time limit of 1m0s"},
 		{name: "its CPU unreadable, it is killed and the read error is logged", expectedCPU: 10, readErr: errors.New("scan refused"), fires: 1, killed: true, wantLog: "passed its time limit of 1m0s and its CPU cannot be read, so it is killed: scan refused", wantOut: "unit u was KILLED: it ran past its time limit of 1m0s"},
@@ -1738,7 +1748,7 @@ func TestRunDecidesAUnitPastItsWallBoundByTheCPUItUsed(t *testing.T) {
 			hold := make(chan struct{})
 			e := &fakeExec{scripts: map[string]script{"u": {hold: hold}}}
 			r, out, errOut := newRunner(1, e)
-			used := &fakeUsed{readings: tc.readings, every: cmp.Or(tc.every, 12*time.Second), unseen: tc.unseen, err: tc.readErr}
+			used := &fakeUsed{readings: tc.readings, every: cmp.Or(tc.every, 12*time.Second), unseen: tc.unseen, unseenReads: tc.unseenReads, err: tc.readErr}
 			if tc.finishes {
 				used.hold = hold
 			}
@@ -1789,19 +1799,22 @@ func longSpec(id string) Spec {
 	return s
 }
 
-func TestWatchesIdleHoldsOnlyAUnitExpectedToUseCPU(t *testing.T) {
+func TestIdleWindowWatchesOnlyAUnitExpectedToUseCPU(t *testing.T) {
 	tests := []struct {
 		name string
 		spec func(*Spec)
 		// unread runs the unit with nothing to read its CPU.
 		unread bool
 		want   bool
+		// wantWindow is IdleWindow when zero.
+		wantWindow time.Duration
 	}{
 		{name: "a unit expected to use CPU", spec: func(*Spec) {}, want: true},
 		{name: "one at the least CPU that is watched", spec: func(s *Spec) { s.ExpectedCPU = 2.4 }, want: true},
 		{name: "one that waits by design", spec: func(s *Spec) { s.ExpectedCPU = 2.3 }},
 		{name: "one whose expected CPU is not known", spec: func(s *Spec) { s.ExpectedCPU = 0 }},
-		{name: "one whose cores were never measured", spec: func(s *Spec) { s.CoresMeasured = false }},
+		{name: "one whose cores were never measured, for longer", spec: func(s *Spec) { s.CoresMeasured = false }, want: true, wantWindow: UnmeasuredIdleWindow},
+		{name: "one never measured whose limit comes within that", spec: func(s *Spec) { s.CoresMeasured, s.Bound = false, UnmeasuredIdleWindow }, wantWindow: UnmeasuredIdleWindow},
 		{name: "one whose limit comes within the window", spec: func(s *Spec) { s.Bound = IdleWindow }},
 		{name: "any unit when no CPU is read", spec: func(*Spec) {}, unread: true},
 	}
@@ -1816,8 +1829,9 @@ func TestWatchesIdleHoldsOnlyAUnitExpectedToUseCPU(t *testing.T) {
 			tc.spec(&s)
 
 			// Act and assert
-			if got := r.watchesIdle(s); got != tc.want {
-				t.Fatalf("watchesIdle = %v, want %v", got, tc.want)
+			window, got := r.idleWindow(s)
+			if want := cmp.Or(tc.wantWindow, IdleWindow); got != tc.want || window != want {
+				t.Fatalf("idleWindow = %v, %v; want %v, %v", window, got, want, tc.want)
 			}
 		})
 	}
@@ -1869,7 +1883,7 @@ func TestIdleWatchTellsAHungUnitFromEveryOther(t *testing.T) {
 			// Arrange
 			r, _, errOut := newRunner(1, &fakeExec{})
 			r.Used = &usedReads{reads: tc.reads}
-			w := idleWatch{r: r, s: longSpec("u")}
+			w := idleWatch{r: r, s: longSpec("u"), window: IdleWindow}
 
 			// Act
 			hungAt, reason := 0, ""
@@ -2063,7 +2077,7 @@ func TestAStoppedRunNamesTheUnitWaitingForItsCores(t *testing.T) {
 	if want := "with 0 units still running: none; unit u waited for its core seats"; !errors.Is(err, context.Canceled) || !strings.Contains(err.Error(), want) || !strings.Contains(errOut.String(), want) {
 		t.Fatalf("Run error = %v, log %q; want %q", err, errOut, want)
 	}
-	if want := "unit u waited for its core seats when the run was stopped, and never started"; !strings.Contains(out.String(), want) {
+	if want := "unit u waited to start when the run was stopped, and never did"; !strings.Contains(out.String(), want) {
 		t.Fatalf("log = %q, want the wait's own end told: %q", out, want)
 	}
 }
@@ -2128,7 +2142,8 @@ func TestRunStartsNothingOnAnAnswerThatCameWithTheCut(t *testing.T) {
 		wantOut, wantErr string
 		wantReleased     []string
 	}{
-		{name: "the wait the cut ended", err: cutShort, wantOut: "unit u waited for its core seats when the run was stopped, and never started: hold a seat for u: "},
+		{name: "the wait the cut ended", err: cutShort, wantOut: "unit u waited to start when the run was stopped, and never did: hold a seat for u: "},
+		{name: "the trim the cut ended", err: fmt.Errorf("trim the cache, as %w: %w", ErrStopped, errors.New("signal: killed")), wantOut: "unit u waited to start when the run was stopped, and never did: trim the cache, as the run was stopped: signal: killed"},
 		{name: "a failure beside the cut", err: errors.Join(cutShort, errors.New("ledger refused")), wantErr: "ERROR: unit u waited to start when the run was stopped, and its wait failed: hold a seat for u: "},
 		{name: "the seats themselves", wantOut: "unit u got its core seats as the run was stopped, so they go back and it never started", wantReleased: []string{"u"}},
 	}

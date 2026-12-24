@@ -828,3 +828,42 @@ func TestOnlyCutTellsACutFromAFailureBesideIt(t *testing.T) {
 		})
 	}
 }
+
+func TestAfterCutAnswersForWhatCameBeforeIt(t *testing.T) {
+	p := Pool{Dir: t.TempDir(), Prefix: "seat", N: 1, What: "test"}
+	refused := errors.New("refused")
+	tests := []struct {
+		name string
+		// before is what the wait had answered by the cut, nil for nothing.
+		before       func(t *testing.T) *won
+		wantAnswered bool
+		wantErr      error
+	}{
+		{name: "nothing yet", before: func(*testing.T) *won { return nil }},
+		{name: "a failure", before: func(*testing.T) *won { return &won{err: refused} }, wantAnswered: true, wantErr: refused},
+		{name: "the lock", before: func(t *testing.T) *won { return &won{f: hold(t, p, 0)} }, wantAnswered: true},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			// Arrange
+			got := make(chan won, 1)
+			if w := tc.before(t); w != nil {
+				got <- *w
+			}
+
+			// Act
+			answered, err := p.afterCut(got)
+
+			// Assert
+			if answered != tc.wantAnswered || !errors.Is(err, ErrCut) {
+				t.Fatalf("afterCut = %v, %v; want %v and ErrCut", answered, err, tc.wantAnswered)
+			}
+			if tc.wantErr != nil && !errors.Is(err, tc.wantErr) || OnlyCut(err) != (tc.wantErr == nil) {
+				t.Fatalf("afterCut = %v; want the failure %v beside the cut, and no other", err, tc.wantErr)
+			}
+			if !free(t, p, 0) {
+				t.Fatal("the lock won before the cut was not given back")
+			}
+		})
+	}
+}

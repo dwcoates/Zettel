@@ -84,11 +84,15 @@ func (g *Guard) Deadline(ctx context.Context, unit string, bound time.Duration) 
 	if err := g.makeDue(last, now); err != nil {
 		return time.Time{}, err
 	}
-	ctx, cancel := clock.System{}.WithTimeout(ctx, g.Bound)
+	trimCtx, cancel := clock.System{}.WithTimeout(ctx, g.Bound)
 	defer cancel()
 	began := g.Clock.Now()
-	if err := g.Trim(ctx, g.Dir); err != nil {
-		if errors.Is(ctx.Err(), context.DeadlineExceeded) {
+	if err := g.Trim(trimCtx, g.Dir); err != nil {
+		if ctx.Err() != nil {
+			// The killed command answers only that it was killed.
+			return time.Time{}, fmt.Errorf("gocache: trimming %s before unit %s was ended, as %w: %w", g.Dir, unit, run.ErrStopped, err)
+		}
+		if errors.Is(trimCtx.Err(), context.DeadlineExceeded) {
 			return time.Time{}, fmt.Errorf("gocache: trimming %s before unit %s did not finish within its bound of %s: %w", g.Dir, unit, g.Bound, err)
 		}
 		return time.Time{}, fmt.Errorf("gocache: trimming %s before unit %s failed: %w", g.Dir, unit, err)

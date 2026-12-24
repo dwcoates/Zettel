@@ -246,14 +246,14 @@ func TestDeadlineEndsItsTrimWithTheRun(t *testing.T) {
 	f.g.Trim = func(ctx context.Context, _ string) error {
 		cancel()
 		<-ctx.Done()
-		return ctx.Err()
+		return errors.New("go build -n unsafe: signal: killed")
 	}
 
 	// Act
 	_, err := f.g.Deadline(ctx, "a", time.Second)
 
 	// Assert
-	if !errors.Is(err, context.Canceled) || !strings.Contains(err.Error(), "before unit a failed") {
+	if !errors.Is(err, run.ErrStopped) || !strings.Contains(err.Error(), "before unit a was ended, as the run was stopped: go build -n unsafe: signal: killed") {
 		t.Fatalf("Deadline = %v, want the trim ended by the run's own end", err)
 	}
 }

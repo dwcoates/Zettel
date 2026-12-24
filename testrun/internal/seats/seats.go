@@ -80,11 +80,6 @@ func (p Pool) Take(cut <-chan struct{}, waiting func(held int)) (*os.File, int, 
 		}
 	}
 	waiting(p.N)
-	type won struct {
-		f   *os.File
-		i   int
-		err error
-	}
 	first := make(chan won, 1)
 	// decided is set once a seat won or the wait was abandoned; after it,
 	// every seat a goroutine gets goes straight back.
@@ -124,23 +119,43 @@ func (p Pool) Take(cut <-chan struct{}, waiting func(held int)) (*os.File, int, 
 		mu.Lock()
 		decided = true
 		mu.Unlock()
-		// A seat won just before the cut is already in first: it goes back.
-		// A seat that failed just before it is still a failure.
-		err := p.cutShort()
-		select {
-		case w := <-first:
-			if w.err == nil {
-				_ = w.f.Close()
-			}
-			err = errors.Join(err, w.err)
-		default:
-		}
+		// Whatever was won or failed just before the cut is already in first.
+		_, err := p.afterCut(first)
 		return nil, 0, err
 	}
 }
 
 // ErrCut is a seat wait that ended because its run was cut.
 var ErrCut = errors.New("the run was cut while it waited")
+
+// won is what one wait for a lock answered: the locked file and which seat it
+// is, or the failure.
+type won struct {
+	f   *os.File
+	i   int
+	err error
+}
+
+// giveBack lets go of what was won, if anything was. Closing the file drops the
+// lock whatever it answers.
+func (w won) giveBack() {
+	if w.f != nil {
+		_ = w.f.Close()
+	}
+}
+
+// afterCut ends a wait the cut ended: it answers ErrCut, joined with the wait's
+// own failure if that is already in got, gives back the lock that is, and says
+// whether either was.
+func (p Pool) afterCut(got <-chan won) (bool, error) {
+	select {
+	case w := <-got:
+		w.giveBack()
+		return true, errors.Join(p.cutShort(), w.err)
+	default:
+		return false, p.cutShort()
+	}
+}
 
 // cutShort is ErrCut naming the pool the wait was for.
 func (p Pool) cutShort() error {
@@ -209,34 +224,21 @@ func (p Pool) lock(path string, how int) (*os.File, error) {
 // failure if it has failed by then. A lock the abandoned wait wins later is let
 // go at once, and one it fails to take later is nobody's any more.
 func (p Pool) lockUntilCut(cut <-chan struct{}, path string) (*os.File, error) {
-	type won struct {
-		f   *os.File
-		err error
-	}
 	got := make(chan won, 1)
 	go func() {
 		f, err := p.lock(path, syscall.LOCK_EX)
-		got <- won{f, err}
+		got <- won{f: f, err: err}
 	}()
 	select {
 	case w := <-got:
 		return w.f, w.err
 	case <-cut:
 	}
-	// Closing the file drops the lock whatever it answers.
-	giveBack := func(w won) {
-		if w.f != nil {
-			_ = w.f.Close()
-		}
+	answered, err := p.afterCut(got)
+	if !answered {
+		go func() { (<-got).giveBack() }()
 	}
-	select {
-	case w := <-got:
-		giveBack(w)
-		return nil, errors.Join(p.cutShort(), w.err)
-	default:
-		go func() { giveBack(<-got) }()
-		return nil, p.cutShort()
-	}
+	return nil, err
 }
 
 // waiterAbove answers the first rank below rank (a higher priority) that has

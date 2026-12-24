@@ -195,13 +195,13 @@ func TestMeterAnswersTheCPUAUnitUsedInAll(t *testing.T) {
 	}
 
 	// Assert
-	for id, want := range map[string]run.UnitUse{"a": {CPU: 8.25, Moved: 8.25, Seen: 2 * time.Second}, "b": {CPU: 0.5, Moved: 0.5}} {
+	for id, want := range map[string]run.UnitUse{"a": {CPU: 8.25, Moved: 8.25, Seen: 2 * time.Second, Reads: 3}, "b": {CPU: 0.5, Moved: 0.5, Reads: 3}} {
 		if got, err := m.Used(id); err != nil || got != want {
 			t.Fatalf("Used(%s) = %+v, %v; want %+v", id, got, err, want)
 		}
 	}
-	if got, err := m.Used("never-found"); !errors.Is(err, run.ErrUnitUnseen) || !strings.Contains(err.Error(), "unit never-found") {
-		t.Fatalf("Used of a unit no read found = %+v, %v; want ErrUnitUnseen, never no CPU", got, err)
+	if got, err := m.Used("never-found"); !errors.Is(err, run.ErrUnitUnseen) || got.Reads != 3 || !strings.Contains(err.Error(), "unit never-found") {
+		t.Fatalf("Used of a unit no read found = %+v, %v; want ErrUnitUnseen after 3 reads, never no CPU", got, err)
 	}
 }
 
@@ -220,7 +220,7 @@ func TestMeterCountsAFallOfAUnitsCPUAsWork(t *testing.T) {
 	got, err := m.Used("a")
 
 	// Assert
-	if want := (run.UnitUse{CPU: 6, Moved: 14, Seen: 2 * time.Second}); err != nil || got != want {
+	if want := (run.UnitUse{CPU: 6, Moved: 14, Seen: 2 * time.Second, Reads: 3}); err != nil || got != want {
 		t.Fatalf("Used = %+v, %v; want %+v", got, err, want)
 	}
 }

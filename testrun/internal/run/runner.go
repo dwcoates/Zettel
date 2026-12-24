@@ -60,8 +60,8 @@ type Spec struct {
 	// which the host's CPU governor admits it by. REQUIRED, positive.
 	Cores float64
 	// CoresMeasured is whether Cores is the unit's own history and not the
-	// default, or a measurement the run was asked to take again: only then can
-	// an idle stretch be told from a unit that waits by design (watchesIdle).
+	// default, or a measurement the run was asked to take again: a unit never
+	// measured may wait by design, and is given longer (idleWindow).
 	CoresMeasured bool
 	// Items parses the unit's output into seconds per item, for the history.
 	// Nil for a unit that is not a chunk.
@@ -286,10 +286,17 @@ type UnitUse struct {
 	// until its parent reaps it, and the unit was at work all the same.
 	Moved float64
 	// Seen is how long its processes have been watched: the time between every
-	// two good reads in a row that both found one alive. A time no read
-	// covers, or in which none was found, is not in it.
+	// two good reads in a row that both found one alive, a failed read between
+	// them included, since the later one counts its CPU. The time since the
+	// last good read, or on either side of one that found none, is not in it.
 	Seen time.Duration
+	// Reads is how many good reads of the host had been taken, whether or not
+	// they found the unit. It is told beside ErrUnitUnseen too.
+	Reads int
 }
+
+// ErrStopped is a GoCache.Deadline that ended because the run did.
+var ErrStopped = errors.New("the run was stopped")
 
 // ErrUnitUnseen is a unit no read of the CPU has found a process of, which is
 // all that can be said of one that started since the last read.
@@ -301,7 +308,7 @@ type GoCache interface {
 	// Deadline answers when a unit bounded by bound is killed, once the
 	// cache's trim cannot fall due before then, trimming it first when it
 	// would.
-	// It ends once ctx, the run's own, does.
+	// It ends once ctx, the run's own, does, and then answers ErrStopped.
 	Deadline(ctx context.Context, unit string, bound time.Duration) (time.Time, error)
 }
 
@@ -667,8 +674,8 @@ func (r *Runner) dropGrant(g grant) {
 	case g.err == nil:
 		r.Log.Infof("unit %s got its core seats as the run was stopped, so they go back and it never started", g.id)
 		r.releaseCores(g.id, g.release)
-	case seats.OnlyCut(g.err):
-		r.Log.Infof("unit %s waited for its core seats when the run was stopped, and never started: %v", g.id, g.err)
+	case seats.OnlyCut(g.err), errors.Is(g.err, ErrStopped):
+		r.Log.Infof("unit %s waited to start when the run was stopped, and never did: %v", g.id, g.err)
 	default:
 		r.Log.Errorf("unit %s waited to start when the run was stopped, and its wait failed: %v", g.id, g.err)
 	}
@@ -746,11 +753,12 @@ func (r *Runner) await(s Spec, deadline time.Time, p Process, out *bytes.Buffer,
 		waited <- completion{id: s.ID, exit: exit, usage: usage, err: err, output: out}
 	}()
 	kill := func(reason string) { done <- r.killUnit(s, p, waited, reason) }
-	watch := idleWatch{r: r, s: s}
+	window, watched := r.idleWindow(s)
+	watch := idleWatch{r: r, s: s, window: window}
 	var poll <-chan time.Time
 	next := deadline.Add(-s.Bound)
 	repoll := func() {
-		if r.watchesIdle(s) {
+		if watched {
 			next = next.Add(IdlePoll)
 			poll = r.At(next)
 		}
@@ -802,19 +810,24 @@ func (r *Runner) killUnit(s Spec, p Process, waited <-chan completion, reason st
 	return c
 }
 
-// watchesIdle reports whether unit S is held to IdleWindow: one whose CPU is
-// read and which its history says uses some. A unit that averages under
-// HungCPUPerSecond waits by design, so an idle stretch says nothing of it; of
-// one never measured nobody knows whether it does; and one whose limit comes
-// within the window is decided there (limitWatch).
-func (r *Runner) watchesIdle(s Spec) bool {
-	return r.Used != nil && s.Bound > IdleWindow && s.CoresMeasured && s.ExpectedCPU > 0 && s.ExpectedCPU >= HungCPUPerSecond*s.Expected.Seconds()
+// idleWindow is how long unit S may use no CPU before it is hung, and whether
+// it is watched for that: one whose CPU is read and is expected to use some. A
+// unit that averages under HungCPUPerSecond waits by design, so an idle stretch
+// says nothing of it, and one whose limit comes within the window is decided
+// there (limitWatch).
+func (r *Runner) idleWindow(s Spec) (time.Duration, bool) {
+	window := IdleWindow
+	if !s.CoresMeasured {
+		window = UnmeasuredIdleWindow
+	}
+	return window, r.Used != nil && s.Bound > window && s.ExpectedCPU > 0 && s.ExpectedCPU >= HungCPUPerSecond*s.Expected.Seconds()
 }
 
 // idleWatch follows one running unit's CPU to tell when it hangs.
 type idleWatch struct {
-	r *Runner
-	s Spec
+	r      *Runner
+	s      Spec
+	window time.Duration
 	// from is the read the unit's current idle stretch is counted from; known
 	// is whether there is one.
 	from  UnitUse
@@ -824,7 +837,7 @@ type idleWatch struct {
 }
 
 // check reads the unit's CPU once and answers why it hangs, if it does: since
-// from it used less than IdleCPUPerSecond would over IdleWindow, and it was
+// from it used less than IdleCPUPerSecond would over its window, and it was
 // watched that long. THE TIME IT WAS SEEN COUNTS, NOT THE CHECKS' (UnitUse.Seen):
 // a reader that has fallen behind answers the same read twice, which says
 // nothing of the unit. A CPU that cannot be read is not idle either; the
@@ -840,12 +853,12 @@ func (w *idleWatch) check() (reason string, hung bool) {
 	}
 	w.unread = false
 	used := use.Moved - w.from.Moved
-	if !w.known || used >= IdleCPUPerSecond*IdleWindow.Seconds() {
+	if !w.known || used >= IdleCPUPerSecond*w.window.Seconds() {
 		w.from, w.known = use, true
 		return "", false
 	}
 	idle := use.Seen - w.from.Seen
-	if idle < IdleWindow {
+	if idle < w.window {
 		return "", false
 	}
 	return fmt.Sprintf("hung: it used %.2fs of CPU in the last %s, %.1fs in all (expected to take %s, time limit %s)", used, idle.Round(time.Second), use.CPU, w.s.Expected, w.s.Bound), true
@@ -859,6 +872,10 @@ type limitWatch struct {
 	// there is one.
 	from  UnitUse
 	known bool
+	// unseenAt is how many reads there had been when the unit first passed a
+	// deadline with none having found it; unseen is whether it has.
+	unseenAt int
+	unseen   bool
 }
 
 // overrun decides at a passed deadline whether the unit is extended another
@@ -867,7 +884,8 @@ type limitWatch struct {
 // WHAT THE READS DO NOT SHOW IS NEVER HELD AGAINST THE UNIT. The CPU is read
 // about once a second, so a short unit can pass its limit before a read has
 // found it, and two of its deadlines can fall within one read: it runs on until
-// there is something to judge, or to its hard wall limit.
+// there is something to judge. A unit that UnseenReads more reads have not found
+// either is one that cannot be read.
 func (w *limitWatch) overrun(deadline, hard time.Time) (string, bool) {
 	r, s := w.r, w.s
 	past := fmt.Sprintf("ran past its time limit of %s (%d times its expected %s)", s.Bound, BoundFactor, s.Expected)
@@ -876,7 +894,10 @@ func (w *limitWatch) overrun(deadline, hard time.Time) (string, bool) {
 	}
 	use, err := r.Used.Used(s.ID)
 	unseen := errors.Is(err, ErrUnitUnseen)
-	if err != nil && !unseen {
+	if unseen && !w.unseen {
+		w.unseen, w.unseenAt = true, use.Reads
+	}
+	if err != nil && (!unseen || use.Reads-w.unseenAt >= UnseenReads) {
 		r.Log.Errorf("unit %s (%s) passed its time limit of %s and its CPU cannot be read, so it is killed: %v", s.ID, s.Suite, s.Bound, err)
 		return past, false
 	}
@@ -896,7 +917,9 @@ func (w *limitWatch) overrun(deadline, hard time.Time) (string, bool) {
 		return fmt.Sprintf("used %.1fs of CPU, past its CPU limit of %.1fs (%d times its expected %.1fs, time limit %s passed)", use.CPU, cpuBound, BoundFactor, s.ExpectedCPU, s.Bound), false
 	}
 	moved, over := use.Moved-w.from.Moved, use.Seen-w.from.Seen
-	if w.known && over < s.Expected {
+	if w.known && over < s.Expected/2 {
+		// Two deadlines are an Expected apart and the reads fall where they do,
+		// so half of it is a whole look at the unit, not a sliver of one.
 		r.Log.Infof("unit %s (%s) passed its time limit of %s (expected %s) and was watched for only %s since the last check, too short to tell whether it hangs, so it runs on", s.ID, s.Suite, s.Bound, s.Expected, over)
 		return "", true
 	}
@@ -925,6 +948,18 @@ const HungCPUPerSecond = 0.02
 // layer's handover, 2026-12-24), so no one wait a test makes by design reaches
 // it. Several in a row could, in a unit that does nothing between them.
 const IdleWindow = 3 * time.Minute
+
+// UnmeasuredIdleWindow is IdleWindow for a unit whose cores were never
+// measured: twice it, since nothing says yet whether the unit waits by design.
+// Of 440 measured units none waited that long: two averaged under
+// HungCPUPerSecond, both in units of seconds (2026-12-24).
+const UnmeasuredIdleWindow = 2 * IdleWindow
+
+// UnseenReads is how many good reads after a unit first passed its limit may
+// still find no process of it, before it is taken for one that cannot be read.
+// The first can have begun before the unit did, and the second finds any unit
+// that is running; the third is headroom.
+const UnseenReads = 3
 
 // IdlePoll is how often a unit's CPU is checked for it, so a hang ends within
 // IdleWindow and two more polls of the unit's last work: one until a check

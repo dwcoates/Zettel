@@ -133,6 +133,7 @@ type Meter struct {
 	mu     sync.Mutex
 	uses   map[string]*meterUse
 	at     time.Time
+	reads  int
 	failed error
 }
 
@@ -169,6 +170,7 @@ func (m *Meter) read() {
 		return
 	}
 	m.failed, m.at = nil, now
+	m.reads++
 	if m.uses == nil {
 		m.uses = map[string]*meterUse{}
 	}
@@ -205,7 +207,9 @@ func (m *Meter) Used(id string) (run.UnitUse, error) {
 	}
 	u, seen := m.uses[cores.UnitTag(m.Pid, id)]
 	if !seen {
-		return run.UnitUse{}, fmt.Errorf("unit %s, by the reads up to %s: %w", id, m.at.Format(time.RFC3339Nano), run.ErrUnitUnseen)
+		return run.UnitUse{Reads: m.reads}, fmt.Errorf("unit %s, by the reads up to %s: %w", id, m.at.Format(time.RFC3339Nano), run.ErrUnitUnseen)
 	}
-	return u.use, nil
+	use := u.use
+	use.Reads = m.reads
+	return use, nil
 }

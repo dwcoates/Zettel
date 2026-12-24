@@ -928,9 +928,9 @@ unreachable from a live process.
     SIGINT or SIGTERM all end one context, taken before the run asks for its
     RAM disk: from then on every seat wait ends (`seats.ErrCut`), no free seat
     is taken and no suite's planning begins a step, so the disk goes back once
-    the listing under way, if any, has ended. A run cut as it began to plan once held its RAM disk about three
-    more minutes, waiting up to 30s for a seat before each listing
-    (2026-12-24).
+    the listing under way, if any, has ended. A run cut as it began to plan once
+    held its RAM disk about three more minutes, waiting up to 30s for a seat
+    before each listing (2026-12-24).
   - The runner starts a WARDEN first, in a session of its own, and holds the
     write end of the warden's lifeline. A runner killed outright never says
     `done`; the warden reaps the runner's session, then reclaims its RAM
@@ -1150,9 +1150,10 @@ is a failure, surfaced, never silently extended. What this module adds:
   `run.IdleWindow`, three times the longest wait a test states a bound for. A
   test that must wait longer than a minute raises that window with it. A unit
   whose expected CPU averages under `run.HungCPUPerSecond` waits by design and
-  is judged only at its limit, as is one whose cores were never measured and
-  one whose CPU cannot be read. At its limit a unit no read has found yet runs
-  on until one has, or to its hard wall limit. A run that
+  is judged only at its limit, as is one whose CPU cannot be read; one whose
+  cores were never measured is given twice the window
+  (`run.UnmeasuredIdleWindow`). A unit that passes its limit before any read of
+  the CPU has found it runs on for `run.UnseenReads` more reads. A run that
   is stopped names every unit still running, how long each had run, its CPU
   and its output so far.
 - **A unit's limit counts only the unit's own work.** Its deadline is fixed
