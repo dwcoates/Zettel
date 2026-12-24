@@ -21,6 +21,9 @@ func (w *watcher) NoteHistoryLoaded(agent *conversationv1.AgentId, page *convers
 	key := watchKey(agent)
 	entries := page.GetEntries()
 	w.noteServedPageLocked(key, page)
+	if newest {
+		w.reachNewestPageLocked(key, entries)
+	}
 	adopted := false
 	if newest && len(entries) > 0 && w.known[key].Pointer == nil {
 		// THE NEWEST PAGE'S NEWEST ENTRY IS HELD NOW, so a watch of this agent

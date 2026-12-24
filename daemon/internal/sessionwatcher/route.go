@@ -457,8 +457,8 @@ func (w *watcher) routeAgentResponseLocked(a *agentWatch, resp *shimv1.WatchAgen
 			"agent_id": a.id.GetValue(), "main": a.id == nil, "mark": resp.GetWrittenThrough().GetValue(),
 		})
 	default:
-		// ITS MARK IS NOT TAKEN: what the frame carried reached no view, and the
-		// next open has to bring it again.
+		// ITS MARK IS NOT TAKEN: what the frame carried reached no view, so an
+		// open that follows straight on brings it again.
 		w.log.Warn("daemon.sessionwatcher.agent_frame_unrouted", "a WatchAgentResponse carried no frame", dlog.Context{
 			"agent_id": a.id.GetValue(),
 		})
@@ -506,6 +506,11 @@ func (w *watcher) routeOpeningPageLocked(a *agentWatch, page *conversationv1.His
 	if entries := page.GetEntries(); len(entries) > 0 {
 		if entries[0].GetAt() != nil {
 			w.adoptPagePointerLocked(a, entries[0], origin)
+		}
+		if origin == pageWatchOpened {
+			// A CATCH-UP PAGE ENDS ON THE NEWEST ENTRY THERE IS. An empty one
+			// says only that nothing was written since the pointer.
+			w.reachNewestPageLocked(watchKey(a.id), entries)
 		}
 	}
 	if a.id == nil {
@@ -741,6 +746,10 @@ func (w *watcher) turnOpenLocked(turn ids.TurnID) bool {
 //     that page serves the same row live, and counting it served here would
 //     make the live row read as a replay and never reach the views.
 //   - A cut this watch was already served is a REPLAY, dropped whole.
+//   - A cut no later than what the views had been told of when the watch opened
+//     was drawn then, by a reader's page, which routes none: it is no edge
+//     (cutToldLocked). A pointer taken from an old row's update can lie before
+//     it, so a catch-up can bring it.
 //   - On a watch's opening page — always a CATCH-UP, since no watch replays
 //     history (owner ruling, feed paging on demand) — it was written while no
 //     stream stood, so it is an edge the views missed, and it is routed
@@ -751,6 +760,10 @@ func (w *watcher) routePageCutLocked(a *agentWatch, frame *conversationv1.AgentF
 	ctx := dlog.Context{"agent_id": agent.GetValue(), "pointer": at.GetValue(), "origin": origin.String()}
 	if origin == pageTurnAccepted {
 		w.log.Debug("daemon.sessionwatcher.context_cut_on_turn_page", "a cut on StartTurn's page is left to the main watch, which serves the same row live", ctx)
+		return
+	}
+	if a.heldPlace != nil && place != nil && !placeAfter(place, a.heldPlace) {
+		w.cutToldLocked(a, frame, at, place)
 		return
 	}
 	if w.closingReplayedLocked(a, frame, at) {

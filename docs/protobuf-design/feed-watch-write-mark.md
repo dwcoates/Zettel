@@ -170,7 +170,7 @@ the conversation. A frame that is months or seconds old may do none of that.
 - A terminal closes a turn only when its own stamp names an open one, so a
   missed terminal never ends a later turn.
 - A context cut is an edge the views missed only when its PLACE is later than
-  every entry the watch had been brought to when it was opened (`Held`'s place).
+  everything they had been told of when the watch was opened (`Held`'s place).
   Otherwise, or when either place is unknown, it is only drawn. Not having seen a
   cut proves nothing: a reader's page load draws cuts and routes none, and a
   watch resumed from another daemon's pointer does not know what that one drew.
@@ -193,8 +193,12 @@ frame that states no mark leaves the one held, which is then older than it could
 be: the next open is told more than it missed, never less. A frame whose arm the
 daemon does not know leaves it too, since what the frame carried reached no view.
 
-The place of the newest entry held stands beside them inside one daemon, and is
-in no carry.
+The latest place the views were told of stands beside them inside one daemon, and
+is in no carry. Only a newest page makes it known, a reader's or a watch's own
+catch-up page; a live row raises a known one. A live row must not set the first:
+an update of an old row is served as that row, and its old place would make every
+cut since look missed. A cut on a catch-up page is judged by the same place when
+both are known, and is the edge it always was when either is not.
 
 ### Versions that meet
 

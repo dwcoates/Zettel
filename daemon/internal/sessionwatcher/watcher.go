@@ -56,9 +56,10 @@ type agentWatch struct {
 	// markStated records that the last open of this watch stated a mark, so its
 	// page is asked whether the shim took it (noteMarkAnsweredLocked).
 	markStated bool
-	// heldPlace is the latest place held when the last open of this watch was
-	// decided (Held.place): what a restated cut is judged against
-	// (routeRestatedCutLocked).
+	// heldPlace is the place the views had been told of when the last open of
+	// this watch was decided (Held.place), nil when unknown: what a cut the watch
+	// catches up on is judged against (routePageCutLocked,
+	// routeRestatedCutLocked).
 	heldPlace *conversationv1.ConversationPlace
 }
 

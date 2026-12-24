@@ -102,9 +102,9 @@ func (w *watcher) routeRestatedFrameLocked(a *agentWatch, frame *conversationv1.
 // routeRestatedCutLocked judges a restated cut by where it sits in the
 // conversation.
 //
-//   - LATER THAN EVERYTHING HELD WHEN THE WATCH OPENED, it was made while no
-//     watch stood and the opening page stopped short of it: an edge the views
-//     missed, routed as a page's cut is.
+//   - LATER THAN EVERYTHING THE VIEWS HAD BEEN TOLD OF WHEN THE WATCH OPENED,
+//     it was made while no watch stood and the opening page stopped short of
+//     it: an edge the views missed, routed as a page's cut is.
 //   - AT OR BEFORE IT, OR WITH NOTHING TO COMPARE, it is an old cut re-written.
 //     Whoever drew it then (a watcher before this one, or a reader's page load,
 //     which routes no cut) left this watcher no record of it, so not having seen
@@ -116,12 +116,18 @@ func (w *watcher) routeRestatedCutLocked(a *agentWatch, frame *conversationv1.Ag
 		w.routePageCutLocked(a, frame, at.GetAt(), PlaceOf(at), pageWatchOpened)
 		return
 	}
-	if w.closingReplayedLocked(a, frame, at.GetAt()) {
+	w.cutToldLocked(a, frame, at.GetAt(), PlaceOf(at))
+}
+
+// cutToldLocked takes a cut the views are not known to have missed: the feed
+// draws it, and it ends nothing they are drawing now.
+func (w *watcher) cutToldLocked(a *agentWatch, frame *conversationv1.AgentFrame, at *conversationv1.HistoryPointer, place *conversationv1.ConversationPlace) {
+	if w.closingReplayedLocked(a, frame, at) {
 		return
 	}
-	w.log.Info("daemon.sessionwatcher.context_cut_restated", "a cut no later than what the watch already held changed while no watch stood; it is drawn, and ends nothing the views are drawing now", dlog.Context{
-		"agent_id": frame.GetAgentId().GetValue(), "pointer": at.GetAt().GetValue(),
-		"at_ms": PlaceOf(at).GetAtMs(), "held_at_ms": a.heldPlace.GetAtMs(),
+	w.log.Info("daemon.sessionwatcher.context_cut_restated", "a cut not known to be later than what the views had been told of came again; it is drawn, and ends nothing the views are drawing now", dlog.Context{
+		"agent_id": frame.GetAgentId().GetValue(), "pointer": at.GetValue(),
+		"at_ms": place.GetAtMs(), "held_at_ms": a.heldPlace.GetAtMs(), "held_known": a.heldPlace != nil,
 	})
 	w.sinks.Footer.OnContextCutRestated(w.ws, frame.GetUpdate().GetContextCut())
 }

@@ -27,9 +27,15 @@ type Held struct {
 	// mark brings more than was missed, each entry as it now stands, and never
 	// less.
 	Mark *conversationv1.HistoryWriteMark
-	// place is the latest conversation place of the entries the pointer was ever
-	// moved to, nil when none stated one. It says which rows are LATER than what
-	// was served, which a pointer cannot: pointers are compared, never ordered.
+	// place is a place in the conversation that nothing the views were told of
+	// sits after, nil while none is known. It says which rows are NEWS, which a
+	// pointer cannot: pointers are compared, never ordered.
+	//
+	// ONLY A NEWEST PAGE MAKES IT KNOWN (reachNewestPageLocked), because only
+	// that states the newest row there was. A row served live raises a known one
+	// and never sets the first: an update of an old row is served as that row,
+	// and a watch that had been told of nothing newer would take its old place
+	// for how far the conversation had come.
 	//
 	// IT CROSSES NO HANDOVER: a carry holds the pointer and the mark alone, so a
 	// successor daemon's first watch does not know it.
@@ -47,8 +53,25 @@ func (h Held) resumes() bool { return h.Pointer != nil }
 func (w *watcher) takePointerLocked(key string, at *conversationv1.HistoryEntryAt) {
 	held := w.known[key]
 	held.Pointer = at.GetAt()
-	if place := PlaceOf(at); placeAfter(place, held.place) {
+	if place := PlaceOf(at); held.place != nil && placeAfter(place, held.place) {
 		held.place = place
+	}
+	w.known[key] = held
+}
+
+// reachNewestPageLocked records that KEY's views were told of everything up to
+// the latest of ENTRIES, a newest page of the book, whether or not its pointer
+// is taken: a reader's page is drawn beside a watch that holds a pointer of its
+// own. A book with no entry yet is known from its very start.
+func (w *watcher) reachNewestPageLocked(key string, entries []*conversationv1.HistoryEntryAt) {
+	held := w.known[key]
+	if len(entries) == 0 && held.place == nil {
+		held.place = &conversationv1.ConversationPlace{}
+	}
+	for _, at := range entries {
+		if place := PlaceOf(at); placeAfter(place, held.place) {
+			held.place = place
+		}
 	}
 	w.known[key] = held
 }
