@@ -248,6 +248,8 @@ are left as they are: a decision takes 0.6ms at the median and every start wakes
 next one, so 1,162 admitting decisions stood for 4s in all, and no unit was ever
 held only because a costlier one was being decided on.
 so its use was still in the governor's 3-second average.
+leaves the count at once. Unit tested only: the governor stays off, so no run has
+measured it.
 
 Goals, for gates with the governor off:
 
