@@ -2,6 +2,7 @@ package server
 
 import (
 	"context"
+	"errors"
 	"fmt"
 
 	"connectrpc.com/connect"
@@ -212,11 +213,15 @@ func sendStandingEnding[R any](rpc string, log dlog.Logger, out streamSink[R], e
 
 // serveThenEnd serves one standing stream with an ending frame: BODY writes
 // its views into OUT, and once it returns cleanly ENDING follows as the last
-// frame when the daemon's own lifetime ended it (`endStandingStream`). A
-// body's error is the stream's, and no ending follows it. The dedicated rpc
+// frame when the daemon's own lifetime ended it (`endStandingStream`). A body
+// that sent the ending itself answers errStreamEnded, and nothing follows. Any
+// other error is the stream's, and no ending follows it. The dedicated rpc
 // and its page subscription both serve through here.
 func serveThenEnd[R any](s *server, rpc string, out streamSink[R], ending *R, body func() error) error {
-	if err := body(); err != nil {
+	switch err := body(); {
+	case errors.Is(err, errStreamEnded):
+		return nil
+	case err != nil:
 		return err
 	}
 	endStandingStream(s, rpc, s.log, out, ending)
@@ -787,48 +792,36 @@ func (s *server) watchDaemon(
 
 	// Every push counts as work in flight until it is written (internal/inflight).
 	states, ackState := s.daemonTopic.SubscribeStream(streamCtx)
-	events, ackEvent := s.daemonEventTopic.SubscribeStream(streamCtx)
-	ackFault, ackWifi, ackDigest := func() {}, func() {}, func() {}
+	ackEvent, ackFault, ackWifi, ackDigest := func() {}, func() {}, func() {}, func() {}
 
-	w := &daemonWatcher{sent: make(chan struct{}), elisp: make(chan addressedPush, editorPushQueue)}
+	w := &daemonWatcher{sent: make(chan struct{})}
+	// THE EVENT TOPIC IS A WEBVIEW STREAM'S ALONE: an Emacs is told every
+	// event on its stream's own queue, which moves with it between daemons
+	// (MutationProgress). A nil channel is never ready, so the other client's
+	// select never takes a case that is not its own.
+	var events <-chan *zettelv1.WatchDaemonResponse
 	// THE STANDING LOUD FAULTS ARE AN EMACS STREAM'S ALONE: a webview draws
-	// them on the topbar and footer views it already holds. A nil channel is
-	// never ready, so a webview's select never takes that case.
+	// them on the topbar and footer views it already holds.
 	var faults <-chan *zettelv1.DaemonFaultsStanding
 	// THE PERSISTENT-WIFI STANDING IS AN EMACS STREAM'S ALONE too, for the
 	// same reason: a webview draws it as its topbar's chip.
 	var wifi <-chan *zettelv1.PersistentWifiState
 	// THE NEWS DIGEST STANDING IS A WEBVIEW STREAM'S ALONE: only a webview
-	// draws the overlay, so an Emacs stream's select never takes that case.
+	// draws the overlay.
 	var digest <-chan *zettelv1.NewsDigestStanding
 	if msg.GetWebview() != nil {
+		events, ackEvent = s.daemonEventTopic.SubscribeStream(streamCtx)
 		digest, ackDigest = s.deps.NewsDigest.Topic().SubscribeStream(streamCtx)
 	}
 	if emacs := msg.GetEmacs(); emacs != nil {
 		if err := s.editorConnected(ctx, emacs); err != nil {
 			return err
 		}
-		w.emacs, w.elispBuild = true, emacs.GetElispBuild()
+		w = newEditorWatcher(streamCtx, cancel, emacs.GetInstance(), emacs.GetProcess(),
+			editorHolder{instance: string(s.deps.Instance), elders: s.deps.Peers.Elders()})
+		w.elispBuild = emacs.GetElispBuild()
 		faults, ackFault = s.deps.LoudFaults.SubscribeStream(streamCtx)
 		wifi, ackWifi = s.deps.PersistentWifi.Topic().SubscribeStream(streamCtx)
-		// EMACS'S FOCUS LIVES AND DIES WITH THIS STREAM: attached from the
-		// request, so the daemon knows it from the stream's first instant,
-		// and released when the stream ends, after which Emacs reads as
-		// unfocused.
-		release := s.deps.Focus.Attach(isFocused(emacs.GetFocus()))
-		defer release()
-		// EMACS'S RECENCY REACH LIVES AND DIES WITH THIS STREAM too: it
-		// stands empty from the stream's first instant, and the stream's end
-		// clears every row's gutter (endpoint_report_recency_reach.proto).
-		defer s.deps.Sidebar.AttachRecencyReach()()
-		// THE MEASURED EMACS IS THIS STREAM'S, for the same reason: the one
-		// connected, released when the stream ends. An Emacs whose elisp
-		// predates the field states no process and is not measured.
-		if process := emacs.GetProcess(); process != nil {
-			defer s.deps.Emacs.AttachEmacs(int(process.GetPid()))()
-		} else {
-			s.log.Info("WatchDaemon", "the Emacs stream stated no process; this Emacs is not measured", nil)
-		}
 	}
 	// The reported build is read into the record BEFORE the watcher is
 	// shared: once registered, a deploy's reload may move it under s.mu.
@@ -839,7 +832,7 @@ func (s *server) watchDaemon(
 	// listening.
 	defer s.removeDaemonWatcher(w)
 	var verdict *zettelv1.WatchDaemonResponse
-	if w.emacs {
+	if emacs := msg.GetEmacs(); emacs != nil {
 		// THE ELISP IS DECIDED AS THE STREAM CONNECTS, after the stream is
 		// registered: a deploy that changed the checkout before the
 		// registration is read by the verdict, and one after it finds the
@@ -855,6 +848,18 @@ func (s *server) watchDaemon(
 		verdict = &zettelv1.WatchDaemonResponse{Push: &zettelv1.WatchDaemonResponse_ElispCurrent{
 			ElispCurrent: &zettelv1.DaemonElispCurrent{Build: decided.Fresh},
 		}}
+		// THE EDITOR STANDS HERE ONLY ONCE ITS ELISP IS CURRENT, before the
+		// verdict is written: Emacs accepts the link on the verdict alone, and
+		// a stream that only reloads must take nothing from the one the editor
+		// stands here by already (another daemon's relay of it).
+		release, stands := s.attachEditor(w, isFocused(emacs.GetFocus()))
+		if !stands {
+			s.acceptStream(ctx, "WatchDaemon")
+			sendStandingEnding("WatchDaemon", s.log, out, daemonEnding())
+			return errStreamEnded
+		}
+		defer release()
+		s.RelayEditors()
 		// AN EMACS ATTACHING CAN CARRY A WEB VIEW HOST'S RELOAD that no
 		// stream stood to take before it (deploy/webhost.go): the push waits
 		// on this stream's own queue until its loop below sends it.
@@ -905,6 +910,17 @@ func (s *server) watchDaemon(
 				continue
 			}
 			push, fromState, ack = event, false, ackEvent
+		case <-w.moved:
+			// A NEWER DAEMON STANDS THIS EMACS HERE NOW, and Emacs holds its
+			// own stream there: this one writes what it owes and ends.
+			return endMoved(s, w, "WatchDaemon", out, daemonEnding(), func(p addressedPush) error {
+				defer p.sent()
+				if err := out.Send(p.push); err != nil {
+					s.log.Debug("WatchDaemon", "the superseded stream's client went away", dlog.Context{"stream": w.id, "cause": err.Error()})
+					return err
+				}
+				return nil
+			})
 		case addressed := <-w.elisp:
 			push, fromState, ack = addressed.push, false, addressed.sent
 		case standing, ok := <-faults:
@@ -1018,14 +1034,24 @@ func standingPush[T interface {
 	return wrap(v), false
 }
 
-// MutationProgress pushes one workspace-mutation progress event onto every
-// WatchDaemon stream, keyed on the op_id it carries. It rides the event topic,
-// never the state topic, so it is not replayed to a late subscriber in place of
-// the standing drain banner.
+// opMutationProgress is the operation a mutation progress push is recorded
+// under.
+const opMutationProgress = "daemon.server.mutation_progress"
+
+// MutationProgress pushes one workspace-mutation progress event, keyed on the
+// op_id it carries, onto every WatchDaemon stream: each Emacs's on its own
+// queue, so one standing here by another daemon's relay is told it too, and
+// once; each webview's on the event topic, never the state topic, so it is not
+// replayed to a late subscriber in place of the standing drain banner.
 func (s *server) MutationProgress(progress *zettelv1.WorkspaceMutationProgress) {
-	s.daemonEventTopic.Publish(&zettelv1.WatchDaemonResponse{
+	push := &zettelv1.WatchDaemonResponse{
 		Push: &zettelv1.WatchDaemonResponse_MutationProgress{MutationProgress: progress},
-	})
+	}
+	s.mu.Lock()
+	s.latestProgress = push
+	s.pushToEditorsLocked(opMutationProgress, push, everyEditor, nil)
+	s.mu.Unlock()
+	s.daemonEventTopic.Publish(push)
 }
 
 // hostStreamHeld reports whether a WatchHostWorkspace stream stands for the
