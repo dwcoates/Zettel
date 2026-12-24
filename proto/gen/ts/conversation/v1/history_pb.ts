@@ -23,7 +23,7 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file conversation/v1/history.proto.
  */
 export const file_conversation_v1_history: GenFile = /*@__PURE__*/
-  fileDesc("Ch1jb252ZXJzYXRpb24vdjEvaGlzdG9yeS5wcm90bxIPY29udmVyc2F0aW9uLnYxIuwBCgtIaXN0b3J5UGFnZRIwCgdlbnRyaWVzGAEgAygLMh8uY29udmVyc2F0aW9uLnYxLkhpc3RvcnlFbnRyeUF0EiwKBG1vcmUYAiABKAsyHC5jb252ZXJzYXRpb24udjEuSGlzdG9yeU1vcmVIABIuCgVmbG9vchgDIAEoCzIdLmNvbnZlcnNhdGlvbi52MS5IaXN0b3J5Rmxvb3JIABIvCgVoZWFkcxgFIAMoCzIgLmNvbnZlcnNhdGlvbi52MS5IaXN0b3J5VHVybkhlYWRCCgoIYm91bmRhcnlKBAgEEAVSCnR1cm5faGVhZHMipQIKDkhpc3RvcnlFbnRyeUF0EisKAmF0GAEgASgLMh8uY29udmVyc2F0aW9uLnYxLkhpc3RvcnlQb2ludGVyEiwKBWVudHJ5GAIgASgLMh0uY29udmVyc2F0aW9uLnYxLkhpc3RvcnlFbnRyeRIqCgR0dXJuGAMgASgLMhcuY29udmVyc2F0aW9uLnYxLlR1cm5JZEgBiAEBEjwKDnJlY29yZGVkX3BsYWNlGAQgASgLMiIuY29udmVyc2F0aW9uLnYxLkNvbnZlcnNhdGlvblBsYWNlSAASPAoOcmVjZWl2ZWRfcGxhY2UYBSABKAsyIi5jb252ZXJzYXRpb24udjEuQ29udmVyc2F0aW9uUGxhY2VIAEIHCgVwbGFjZUIHCgVfdHVybiIzChFDb252ZXJzYXRpb25QbGFjZRINCgVhdF9tcxgBIAEoAxIPCgdvcmRpbmFsGAIgASgNIiQKE0NvbnZlcnNhdGlvblRocm91Z2gSDQoFYXRfbXMYASABKAMitgEKDEhpc3RvcnlFbnRyeRIzCgt1c2VyX3Byb21wdBgBIAEoCzIcLmNvbnZlcnNhdGlvbi52MS5BZ2VudFByb21wdEgAEjIKC2FnZW50X2ZyYW1lGAIgASgLMhsuY29udmVyc2F0aW9uLnYxLkFnZW50RnJhbWVIABI0CgxwZWVyX21lc3NhZ2UYAyABKAsyHC5jb252ZXJzYXRpb24udjEuUGVlck1lc3NhZ2VIAEIHCgVlbnRyeSJCCgtIaXN0b3J5TW9yZRIzCgpsYXN0X2VudHJ5GAEgASgLMh8uY29udmVyc2F0aW9uLnYxLkhpc3RvcnlQb2ludGVyIg4KDEhpc3RvcnlGbG9vciIfCg5IaXN0b3J5UG9pbnRlchINCgV2YWx1ZRgBIAEoCSLRAQoPSGlzdG9yeVR1cm5IZWFkEi4KBWVudHJ5GAEgASgLMh8uY29udmVyc2F0aW9uLnYxLkhpc3RvcnlFbnRyeUF0EjwKCGFkamFjZW50GAIgASgLMiguY29udmVyc2F0aW9uLnYxLkhpc3RvcnlUdXJuSGVhZEFkamFjZW50SAASRQoNc3RlcHNfYmV0d2VlbhgDIAEoCzIsLmNvbnZlcnNhdGlvbi52MS5IaXN0b3J5VHVybkhlYWRTdGVwc0JldHdlZW5IAEIJCgdiZXR3ZWVuIhkKF0hpc3RvcnlUdXJuSGVhZEFkamFjZW50Ih0KG0hpc3RvcnlUdXJuSGVhZFN0ZXBzQmV0d2VlbkItWit6ZXR0ZWwvcHJvdG8vY29udmVyc2F0aW9uL3YxO2NvbnZlcnNhdGlvbnYxYgZwcm90bzM", [file_conversation_v1_agent, file_conversation_v1_peer, file_conversation_v1_turn]);
+  fileDesc("Ch1jb252ZXJzYXRpb24vdjEvaGlzdG9yeS5wcm90bxIPY29udmVyc2F0aW9uLnYxIuwBCgtIaXN0b3J5UGFnZRIwCgdlbnRyaWVzGAEgAygLMh8uY29udmVyc2F0aW9uLnYxLkhpc3RvcnlFbnRyeUF0EiwKBG1vcmUYAiABKAsyHC5jb252ZXJzYXRpb24udjEuSGlzdG9yeU1vcmVIABIuCgVmbG9vchgDIAEoCzIdLmNvbnZlcnNhdGlvbi52MS5IaXN0b3J5Rmxvb3JIABIvCgVoZWFkcxgFIAMoCzIgLmNvbnZlcnNhdGlvbi52MS5IaXN0b3J5VHVybkhlYWRCCgoIYm91bmRhcnlKBAgEEAVSCnR1cm5faGVhZHMipQIKDkhpc3RvcnlFbnRyeUF0EisKAmF0GAEgASgLMh8uY29udmVyc2F0aW9uLnYxLkhpc3RvcnlQb2ludGVyEiwKBWVudHJ5GAIgASgLMh0uY29udmVyc2F0aW9uLnYxLkhpc3RvcnlFbnRyeRIqCgR0dXJuGAMgASgLMhcuY29udmVyc2F0aW9uLnYxLlR1cm5JZEgBiAEBEjwKDnJlY29yZGVkX3BsYWNlGAQgASgLMiIuY29udmVyc2F0aW9uLnYxLkNvbnZlcnNhdGlvblBsYWNlSAASPAoOcmVjZWl2ZWRfcGxhY2UYBSABKAsyIi5jb252ZXJzYXRpb24udjEuQ29udmVyc2F0aW9uUGxhY2VIAEIHCgVwbGFjZUIHCgVfdHVybiIzChFDb252ZXJzYXRpb25QbGFjZRINCgVhdF9tcxgBIAEoAxIPCgdvcmRpbmFsGAIgASgNIiQKE0NvbnZlcnNhdGlvblRocm91Z2gSDQoFYXRfbXMYASABKAMitgEKDEhpc3RvcnlFbnRyeRIzCgt1c2VyX3Byb21wdBgBIAEoCzIcLmNvbnZlcnNhdGlvbi52MS5BZ2VudFByb21wdEgAEjIKC2FnZW50X2ZyYW1lGAIgASgLMhsuY29udmVyc2F0aW9uLnYxLkFnZW50RnJhbWVIABI0CgxwZWVyX21lc3NhZ2UYAyABKAsyHC5jb252ZXJzYXRpb24udjEuUGVlck1lc3NhZ2VIAEIHCgVlbnRyeSJCCgtIaXN0b3J5TW9yZRIzCgpsYXN0X2VudHJ5GAEgASgLMh8uY29udmVyc2F0aW9uLnYxLkhpc3RvcnlQb2ludGVyIg4KDEhpc3RvcnlGbG9vciIfCg5IaXN0b3J5UG9pbnRlchINCgV2YWx1ZRgBIAEoCSIhChBIaXN0b3J5V3JpdGVNYXJrEg0KBXZhbHVlGAEgASgJItEBCg9IaXN0b3J5VHVybkhlYWQSLgoFZW50cnkYASABKAsyHy5jb252ZXJzYXRpb24udjEuSGlzdG9yeUVudHJ5QXQSPAoIYWRqYWNlbnQYAiABKAsyKC5jb252ZXJzYXRpb24udjEuSGlzdG9yeVR1cm5IZWFkQWRqYWNlbnRIABJFCg1zdGVwc19iZXR3ZWVuGAMgASgLMiwuY29udmVyc2F0aW9uLnYxLkhpc3RvcnlUdXJuSGVhZFN0ZXBzQmV0d2VlbkgAQgkKB2JldHdlZW4iGQoXSGlzdG9yeVR1cm5IZWFkQWRqYWNlbnQiHQobSGlzdG9yeVR1cm5IZWFkU3RlcHNCZXR3ZWVuQi1aK3pldHRlbC9wcm90by9jb252ZXJzYXRpb24vdjE7Y29udmVyc2F0aW9udjFiBnByb3RvMw", [file_conversation_v1_agent, file_conversation_v1_peer, file_conversation_v1_turn]);
 
 /**
  * One page: a contiguous run of an agent's history in DESCENDING CONVERSATION
@@ -367,6 +367,35 @@ export const HistoryPointerSchema: GenMessage<HistoryPointer> = /*@__PURE__*/
   messageDesc(file_conversation_v1_history, 7);
 
 /**
+ * How far through ONE AGENT'S HISTORY AS IT WAS WRITTEN a watch has brought its
+ * caller: every entry written, updated or retired at or before the mark has
+ * reached the caller. Opaque, producer-minted, echoed verbatim, never parsed,
+ * constructed or compared.
+ *
+ * IT IS NOT A HistoryPointer, and neither can stand for the other. A pointer
+ * names an ENTRY and keeps naming it when the entry is updated, so it says
+ * nothing of which updates the caller has seen. A mark names a WRITE. A caller
+ * that means to follow an agent again keeps both.
+ *
+ * @generated from message conversation.v1.HistoryWriteMark
+ */
+export type HistoryWriteMark = Message<"conversation.v1.HistoryWriteMark"> & {
+  /**
+   * The opaque value.
+   *
+   * @generated from field: string value = 1;
+   */
+  value: string;
+};
+
+/**
+ * Describes the message conversation.v1.HistoryWriteMark.
+ * Use `create(HistoryWriteMarkSchema)` to create a new message.
+ */
+export const HistoryWriteMarkSchema: GenMessage<HistoryWriteMark> = /*@__PURE__*/
+  messageDesc(file_conversation_v1_history, 8);
+
+/**
  * One prompt a page carries for a turn it touches (HistoryPage.heads).
  *
  * @generated from message conversation.v1.HistoryTurnHead
@@ -410,7 +439,7 @@ export type HistoryTurnHead = Message<"conversation.v1.HistoryTurnHead"> & {
  * Use `create(HistoryTurnHeadSchema)` to create a new message.
  */
 export const HistoryTurnHeadSchema: GenMessage<HistoryTurnHead> = /*@__PURE__*/
-  messageDesc(file_conversation_v1_history, 8);
+  messageDesc(file_conversation_v1_history, 9);
 
 /**
  * Nothing of the turn sits between its prompt and the page. DELIBERATELY EMPTY.
@@ -425,7 +454,7 @@ export type HistoryTurnHeadAdjacent = Message<"conversation.v1.HistoryTurnHeadAd
  * Use `create(HistoryTurnHeadAdjacentSchema)` to create a new message.
  */
 export const HistoryTurnHeadAdjacentSchema: GenMessage<HistoryTurnHeadAdjacent> = /*@__PURE__*/
-  messageDesc(file_conversation_v1_history, 9);
+  messageDesc(file_conversation_v1_history, 10);
 
 /**
  * Steps of the turn sit between its prompt and the page. DELIBERATELY EMPTY.
@@ -440,5 +469,5 @@ export type HistoryTurnHeadStepsBetween = Message<"conversation.v1.HistoryTurnHe
  * Use `create(HistoryTurnHeadStepsBetweenSchema)` to create a new message.
  */
 export const HistoryTurnHeadStepsBetweenSchema: GenMessage<HistoryTurnHeadStepsBetween> = /*@__PURE__*/
-  messageDesc(file_conversation_v1_history, 10);
+  messageDesc(file_conversation_v1_history, 11);
 

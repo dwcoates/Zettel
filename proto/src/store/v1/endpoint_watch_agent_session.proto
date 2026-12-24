@@ -29,6 +29,11 @@ message WatchAgentSessionResponse {
     // own pointer, so the caller finds what it drew for it and removes it. No
     // page serves the line again; its pointer stays valid in its book.
     StoreLineAt retired = 2;
+    // A line written after the open's `updated_since` that was ALREADY IN THE
+    // BOOK when the session was opened: what the caller's consumer missed, never
+    // something happening now. It is the line whole, as it now stands. Sent only
+    // on a session opened with `updated_since`, and before every `line`.
+    StoreLineAt restated = 4;
   }
   // THE MARK THIS FRAME BRINGS THE CALLER TO: every write of this book at or
   // before it has now been sent on this watch, or was already the caller's when
@@ -39,7 +44,8 @@ message WatchAgentSessionResponse {
   // items owed since the open arrive in the order they were first written,
   // which is not the order of the writes that brought them here, so only the
   // LAST of them states a mark: a watch cut among them is resumed from before
-  // them all. A frame that is no write states none either, and neither does a
-  // store older than this field.
+  // them all. After that every frame states a mark, and one that is no write
+  // repeats the mark the watch has already come through. A store older than this
+  // field states none.
   optional StoreWriteMark written_through = 3;
 }

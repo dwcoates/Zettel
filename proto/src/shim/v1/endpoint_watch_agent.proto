@@ -43,6 +43,20 @@ message WatchAgentRequest {
   // yet is TAILED rather than refused: its rows are coming. When unset, an
   // empty book under an id this shim never announced is a refused open.
   bool expected = 5;
+  // THE LAST MARK THE CALLER'S WATCHES OF THIS AGENT BROUGHT IT TO, stated
+  // beside `known_through`: serve what was updated or retired since as well.
+  // `known_through` alone cannot, because an entry at or below it that changed
+  // while no watch stood is on no catch-up page and before every tail.
+  //
+  // The opening page is the catch-up page either way. What the page cannot
+  // carry follows it on `restated` and `retired`, each entry once and as it now
+  // stands, ahead of what is written after the open.
+  //
+  // UNSET = the caller holds no mark: it opens for the first time, or was only
+  // ever served by a shim older than this field. Ignored with any other
+  // opening. A MARK THE RECORD CANNOT BE FOLLOWED FROM IS NOT A REFUSED OPEN:
+  // the watch opens by `known_through` alone.
+  optional conversation.v1.HistoryWriteMark updated_since = 6;
 }
 
 // A STANDING stream: the opening page, then one frame per entry as written —
@@ -63,7 +77,28 @@ message WatchAgentResponse {
     // as last served, at its own pointer, so the caller removes whatever it
     // drew for it. The pointer stays a valid known_through.
     conversation.v1.HistoryEntryAt retired = 3;
+    // AN ENTRY AS IT ALREADY STOOD IN THE RECORD WHEN THIS WATCH OPENED, sent
+    // because it was written or updated after `updated_since` and the opening
+    // page does not carry it. Sent only to a caller that stated the mark.
+    //
+    // IT IS HISTORY, LIKE A PAGE'S ENTRY, AND NEVER NEWS OF AN ACT. The entry
+    // is the caller's to draw as it stands. But it may be long past: a turn's
+    // terminal here ends only the turn it names, and nothing running now. It is
+    // also no high-water mark: its pointer is of an older entry than the page's
+    // newest, so the caller keeps the `known_through` it has.
+    conversation.v1.HistoryEntryAt restated = 4;
   }
+  // THE MARK THIS FRAME BRINGS THE CALLER TO. The caller keeps the last one it
+  // was given, whatever the frame, and states it as `updated_since` when it
+  // opens the watch again.
+  //
+  // UNSET = this frame moves no mark, and the caller keeps the one it has. The
+  // entries owed since `updated_since` do not come in the order of their
+  // writes, so only the last of them states a mark. UNSET ON THE PAGE of a
+  // watch opened with `updated_since` means a shim older than the field, or a
+  // record that states no marks: what changed below `known_through` may have
+  // been missed.
+  optional conversation.v1.HistoryWriteMark written_through = 5;
 }
 
 // Open the stream with no history. DELIBERATELY EMPTY: the arm's presence is

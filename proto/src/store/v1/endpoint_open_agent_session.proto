@@ -80,6 +80,27 @@ message OpenAgentSessionRequest {
   // instead polled the store for as long as the book stayed empty, which for
   // an idle forked conversation was forever.
   bool vouched = 6;
+  // BESIDE `known_through`: the write mark the caller's last watch of this book
+  // reached, when the caller needs BOTH the page of what was first written
+  // since and every update since. The page is the catch-up page unchanged. The
+  // tail then begins at this mark instead of at the page: what was written
+  // after it and was already in the book as of this open comes first, on the
+  // watch's `restated` and `retired` arms, each item once and as it now stands,
+  // and the live lines follow.
+  //
+  // It is the open of a caller whose OWN CONSUMER was cut off and must be told
+  // apart what was missed from what happens now. `written_through` is for the
+  // caller that never lost its consumer, and brings the same items as news.
+  //
+  // THE ITEMS ON THE PAGE ARE RESTATED TOO: the store does not remember a page
+  // it served, so the caller drops the ones it holds unchanged.
+  //
+  // Refused `invalid_request` with any other opening and with `page_only`, and
+  // `stale_write_mark` when the mark cannot be resumed from. A STORE OLDER THAN
+  // THIS FIELD ignores it: the page and the tail are an ordinary catch-up's,
+  // and `written_through` of the success is not this mark, which is how the
+  // caller learns that an update may have been missed.
+  optional StoreWriteMark updated_since = 8;
 }
 
 // The page, or why it could not be served.
@@ -113,7 +134,8 @@ message OpenAgentSessionSuccess {
   // THE MARK THE TAIL BEGINS AT: the watch opened from this answer carries
   // every write after it and none before. It is the caller's to resume by
   // until a frame of the watch states a later one. On an open BY a mark it
-  // names the same instant as the mark stated. UNSET when the request said
+  // names the same instant as the mark stated, and on one with `updated_since`
+  // it is that mark, verbatim. UNSET when the request said
   // `page_only` (no tail follows), and from a store older than this field.
   optional StoreWriteMark written_through = 4;
 }
@@ -123,8 +145,9 @@ message OpenAgentSessionFailure {
   // The store's account, for a human and for logs; never switched on.
   string detail = 1;
   oneof kind {
-    // Empty agent id, a known_through or written_through that is empty or
-    // not store-minted, or a written_through with `page_only`.
+    // Empty agent id; a known_through, written_through or updated_since that
+    // is empty or not store-minted; a written_through or updated_since with
+    // `page_only`; or an updated_since without known_through.
     OpenAgentSessionInvalidRequest invalid_request = 2;
     // A well-formed known_through naming no line of THIS book.
     OpenAgentSessionStalePointer stale_pointer = 3;
@@ -134,7 +157,8 @@ message OpenAgentSessionFailure {
     // from a real agent that has said nothing yet. The shim maps it to
     // NotFound. (Landing 7, 2026-09-02; cross-plane, store lead agreed.)
     OpenAgentSessionUnknownAgent unknown_agent = 5;
-    // A well-formed written_through this store cannot resume from.
+    // A well-formed written_through or updated_since this store cannot resume
+    // from.
     OpenAgentSessionStaleWriteMark stale_write_mark = 6;
   }
 }
