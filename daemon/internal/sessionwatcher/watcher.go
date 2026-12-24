@@ -3,6 +3,7 @@ package sessionwatcher
 import (
 	"context"
 	"errors"
+	"slices"
 	"sort"
 	"sync"
 	"sync/atomic"
@@ -948,11 +949,16 @@ func (w *watcher) foldJoinLocked(turn, into ids.TurnID) {
 		})
 		return
 	}
+	// THE ROW NAMES THE TURN THAT RUNS. A joining turn is stood in flight the
+	// moment the turn it joined ends, before any row says which of the joins
+	// the shim runs. A row folding the one stood here into another that waits
+	// states that the other runs, so it stands in flight as this one ends.
+	stood := w.turn != nil && *w.turn == turn && w.nextToStandLocked(into)
 	waiting := false
 	for _, entry := range w.waiting {
 		waiting = waiting || entry.turn == turn
 	}
-	if !waiting {
+	if !waiting && !stood {
 		w.log.Info("daemon.sessionwatcher.turn_folded_unheld", "a folded prompt's row named a turn this watcher was not holding; nothing ends", dlog.Context{
 			"turn_id": string(turn), "folded_into": string(into), "turn_in_flight": ids.Optional(w.turn),
 		})
@@ -962,6 +968,19 @@ func (w *watcher) foldJoinLocked(turn, into ids.TurnID) {
 		"turn_id": string(turn), "folded_into": string(into),
 	})
 	w.turnEndedLocked(turn, wsm.CloseFolded, false)
+}
+
+// nextToStandLocked moves the joining turn `turn` ahead of every other turn
+// waiting, so standNextWaitingLocked stands it next, and reports whether it
+// was waiting to join.
+func (w *watcher) nextToStandLocked(turn ids.TurnID) bool {
+	at := slices.IndexFunc(w.waiting, func(entry waitingTurn) bool { return entry.joined && entry.turn == turn })
+	if at < 0 {
+		return false
+	}
+	next := w.waiting[at]
+	w.waiting = slices.Insert(slices.Delete(w.waiting, at, at+1), 0, next)
+	return true
 }
 
 // withdrawJoinLocked ends a joining turn the vendor gave back before taking

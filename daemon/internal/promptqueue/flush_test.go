@@ -393,6 +393,87 @@ func TestAJoinFoldedIntoTheOldestJoinIsResubmittedWhenThatTurnFails(t *testing.T
 	}
 }
 
+// stoodThenFolded flushes t1, t2 and t3 to join the running turn, which ends
+// standing t1; t2 folds into t1, and then t1's row states it was folded into
+// t3, which the watcher stands in flight.
+func stoodThenFolded(t *testing.T) *harness {
+	t.Helper()
+	h := newHarness(t)
+	queuedBehind(t, h, "t1", "t2", "t3")
+	flush(t, h)
+	h.watcher.running("t1")
+	h.q.OnTurnEnded(theWorkspace, "running-turn", wsm.CloseCompleted)
+	h.q.OnTurnEnded(theWorkspace, "t2", wsm.CloseFolded)
+	h.watcher.running("t3")
+	h.q.OnTurnEnded(theWorkspace, "t1", wsm.CloseFolded)
+	return h
+}
+
+func TestAStoodJoinFoldedIntoAnotherLeavesNoJoinWaiting(t *testing.T) {
+	// Arrange, Act
+	h := stoodThenFolded(t)
+
+	// Assert
+	h.q.mu.Lock()
+	defer h.q.mu.Unlock()
+	if joins := h.q.states[theWorkspace].joins; len(joins) != 0 {
+		t.Fatalf("joins = %+v, want none: t3 runs, and t1 and t2 were folded into it", joins)
+	}
+}
+
+func TestAStoodJoinFoldedIntoAnotherGivesTheFooterTheTurnThatRuns(t *testing.T) {
+	// Arrange, Act
+	h := stoodThenFolded(t)
+
+	// Assert
+	turns := h.footer.startedTurns()
+	if len(turns) == 0 || turns[len(turns)-1] == nil || turns[len(turns)-1].ID != "t3" {
+		t.Fatalf("footer turns = %+v, want t3 last", turns)
+	}
+}
+
+func TestEveryPromptFoldedIntoTheJoinThatRunsIsResubmittedWhenItFails(t *testing.T) {
+	// Arrange
+	h := stoodThenFolded(t)
+	h.watcher.idle()
+
+	// Act
+	h.q.OnTurnEnded(theWorkspace, "t3", wsm.CloseFailed)
+
+	// Assert
+	h.q.mu.Lock()
+	kept := len(h.q.states[theWorkspace].folded)
+	h.q.mu.Unlock()
+	if got := h.db.recordedSuccessions(); len(got) != 2 || kept != 0 {
+		t.Fatalf("successions = %+v, kept = %d; want t1 and t2 each resubmitted once", got, kept)
+	}
+}
+
+func TestRestandLockedChangesNothingForAFoldItDoesNotOwn(t *testing.T) {
+	tests := []struct {
+		name            string
+		folded, running ids.TurnID
+	}{
+		{name: "the folded turn was not the join stood", folded: "other", running: "t2"},
+		{name: "the turn running waits to join nothing", folded: "t1", running: "other"},
+		{name: "no turn is named", folded: "", running: "t2"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange
+			state := &wsState{stood: joiningPrompt{turn: "t1"}, joins: []joiningPrompt{{turn: "t2", into: "t1"}}}
+
+			// Act
+			_, _, ok := state.restandLocked(tt.folded, tt.running)
+
+			// Assert
+			if ok || state.stood.turn != "t1" || len(state.joins) != 1 {
+				t.Fatalf("ok = %v, stood = %+v, joins = %+v; want nothing changed", ok, state.stood, state.joins)
+			}
+		})
+	}
+}
+
 func TestAFlushSendsNothingAheadOfAStandingFinish(t *testing.T) {
 	// Arrange
 	h := newHarness(t)

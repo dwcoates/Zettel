@@ -435,24 +435,76 @@ func (state *wsState) standJoinsLocked(ended ids.TurnID) (joiningPrompt, bool) {
 		}
 	}
 	state.joins = kept
+	state.stood = stood
 	return stood, found
+}
+
+// restandLocked moves the turn in flight from FOLDED, a join stood when the
+// turn it joined ended, to RUNNING, the join the vendor folded it into: every
+// prompt that joined FOLDED, waiting or already folded in, joins RUNNING, and
+// FOLDED is answered as a join of RUNNING. It answers false, changing nothing,
+// when FOLDED was not the join stood or RUNNING does not wait to join it. q.mu
+// is held.
+func (state *wsState) restandLocked(folded, running ids.TurnID) (was, now joiningPrompt, ok bool) {
+	if state.stood.turn == "" || state.stood.turn != folded {
+		return joiningPrompt{}, joiningPrompt{}, false
+	}
+	at := slices.IndexFunc(state.joins, func(joined joiningPrompt) bool {
+		return joined.turn == running && joined.into == folded
+	})
+	if at < 0 {
+		return joiningPrompt{}, joiningPrompt{}, false
+	}
+	was, now = state.stood, state.joins[at]
+	state.joins = slices.Delete(state.joins, at, at+1)
+	for i := range state.joins {
+		if state.joins[i].into == folded {
+			state.joins[i].into = running
+		}
+	}
+	for _, joined := range state.takeFoldedLocked(folded) {
+		joined.into = running
+		state.keepFoldedLocked(joined)
+	}
+	now.into = was.into
+	was.into = running
+	state.stood = now
+	return was, now, true
+}
+
+// keepFoldedLocked keeps a prompt the vendor folded in until the turn it
+// joined ends: answered if that turn completes, resubmitted if it fails
+// (resubmitFolded). q.mu is held.
+func (state *wsState) keepFoldedLocked(joined joiningPrompt) {
+	if state.folded == nil {
+		state.folded = map[ids.TurnID][]joiningPrompt{}
+	}
+	state.folded[joined.into] = append(state.folded[joined.into], joined)
 }
 
 // onFolded closes the turn of a prompt the vendor folded into the running
 // turn. It ran no turn of its own, so nothing about the running turn changes:
 // no interrupt clears, no session act retires, nothing is popped, and no
-// banner is raised.
+// banner is raised. A prompt that already stood as its own turn, folded into
+// another that was to join it, hands that other the turn in flight.
 func (q *queue) onFolded(ctx context.Context, ws ids.WorkspaceID, turn ids.TurnID, log dlog.Logger) {
+	var running *ids.TurnID
+	if watcher, ok := q.deps.Watcher(ws); ok {
+		running = watcher.TurnInFlight()
+	}
 	q.mu.Lock()
 	state := q.stateLocked(ws)
 	joined, wasJoining := state.endJoiningLocked(turn)
+	var restood joiningPrompt
+	moved := false
+	if !wasJoining && running != nil {
+		// THE JOIN STOOD IN FLIGHT WAS FOLDED INTO ANOTHER JOIN, which is the
+		// one that runs: the watcher already stands it in flight.
+		joined, restood, moved = state.restandLocked(turn, *running)
+		wasJoining = moved
+	}
 	if wasJoining {
-		// KEPT UNTIL THE TURN IT JOINED ENDS: answered if that turn completes,
-		// resubmitted if it fails (resubmitFolded).
-		if state.folded == nil {
-			state.folded = map[ids.TurnID][]joiningPrompt{}
-		}
-		state.folded[joined.into] = append(state.folded[joined.into], joined)
+		state.keepFoldedLocked(joined)
 	}
 	q.mu.Unlock()
 	if !wasJoining {
@@ -464,6 +516,9 @@ func (q *queue) onFolded(ctx context.Context, ws ids.WorkspaceID, turn ids.TurnI
 	log.Info(opJoin, "the vendor folded the prompt into the running turn; its own turn closed unrun", dlog.Context{
 		"folded_into": string(joined.into),
 	})
+	if moved {
+		q.onJoinedTurnStood(ws, restood, log)
+	}
 }
 
 // askOpenReason is the verdict reason of a prompt held because an ask blocked
