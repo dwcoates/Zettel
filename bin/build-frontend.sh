@@ -549,7 +549,8 @@ fi
 # IT MAY CALL A FRESH TARGET STALE, NEVER THE REVERSE for a changed file: it
 # asks about whole modules and packages, tests included, and not only about what
 # the build reads. The build it then leads to decides by content
-# (stamp_is_stale).
+# (stamp_is_stale). A file that was only deleted is not seen, save the deploy
+# configuration: no time is left to compare.
 looks_fresh() {
     local artifact stamp module="" newer dir
     # Outputs and installs stand inside some source directories.
@@ -579,15 +580,22 @@ looks_fresh() {
         while IFS= read -r dir; do
             sources+=("$module/$dir")
         done < <(sed -n 's/.*=> *\(\.[^ ]*\).*/\1/p' "$module/go.mod")
-        # The daemon's build copies the deploy config beside the binary.
-        if [ "$1" = daemon ] && [ -f "$WORKTREE_ROOT/$DEPLOY_STAMP_LIFECYCLE_CONFIG" ]; then
-            match+=(-o -name "$(basename "$DEPLOY_STAMP_LIFECYCLE_CONFIG")")
-            sources+=("$WORKTREE_ROOT/$DEPLOY_STAMP_LIFECYCLE_CONFIG")
+        # The daemon's build copies the deploy config beside the binary
+        # (snapshot_lifecycle_config), and removes that copy when there is none.
+        if [ "$1" = daemon ]; then
+            if [ -f "$WORKTREE_ROOT/$DEPLOY_STAMP_LIFECYCLE_CONFIG" ]; then
+                match+=(-o -name "$(basename "$DEPLOY_STAMP_LIFECYCLE_CONFIG")")
+                sources+=("$WORKTREE_ROOT/$DEPLOY_STAMP_LIFECYCLE_CONFIG")
+            elif [ -e "$DAEMON_BIN/lifecycle.yaml" ]; then
+                return 1
+            fi
         fi
     else
-        # A page or shim bundle takes in the shared TypeScript beside its package.
+        # A page or shim bundle takes in the shared TypeScript beside its
+        # package, and the page the shared images and its configuration's helpers.
         outputs+=(-o -name coverage -o -name .vite-cache -o -name .typecheck-cache)
-        sources+=("$PROTO_DIR/ts" "$PROTO_DIR/gen/ts" "$PROTO_DIR/vocab" "$ROOT/agent-shim/logging/ts" "$THIS_DIR/vite-server.mjs")
+        sources+=("$PROTO_DIR/ts" "$PROTO_DIR/gen/ts" "$PROTO_DIR/vocab" "$ROOT/agent-shim/logging/ts")
+        [ "$1" != webapp ] || sources+=("$ROOT/images" "$THIS_DIR/vite-server.mjs" "$THIS_DIR/vite-server.d.mts" "$THIS_DIR/require-background.mjs")
     fi
     [ -e "$artifact" ] && [ -s "$stamp" ] || return 1
     # A source that is gone fails find, and is a reason to build.

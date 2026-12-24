@@ -3660,8 +3660,9 @@ t_seal_an_old_entry_that_cannot_be_locked_fails_loudly() {
 looks_fresh_tree() {
     ROOT="$(mktemp -d "${TMPDIR:-/tmp}/tmp.XXXXXXXXXX")"
     make_tree "$ROOT" nogit; make_stubs "$ROOT/stubs"
-    mkdir -p "$ROOT/proto/ts" "$ROOT/proto/gen/ts" "$ROOT/proto/vocab" "$ROOT/agent-shim/logging/ts" "$ROOT/.zettel"
-    : > "$ROOT/bin/vite-server.mjs"; : > "$ROOT/.zettel/lifecycle.yaml"
+    mkdir -p "$ROOT/proto/ts" "$ROOT/proto/gen/ts" "$ROOT/proto/vocab" "$ROOT/agent-shim/logging/ts" "$ROOT/images/glyphs" "$ROOT/.zettel"
+    : > "$ROOT/bin/vite-server.mjs"; : > "$ROOT/bin/vite-server.d.mts"; : > "$ROOT/bin/require-background.mjs"
+    : > "$ROOT/.zettel/lifecycle.yaml"
     make_fresh_artifacts_files "$ROOT"
     local name
     for name in shim webapp daemon shim-lock vendor-holder; do
@@ -3695,8 +3696,11 @@ a shim configuration file|1|later "$ROOT/agent-shim/claude/shim/build-options.mj
 the generated messages a bundle takes in|1|later "$ROOT/proto/gen/ts/entry_pb.ts"
 the shared vocabulary a page takes in|1|later "$ROOT/proto/vocab/words.json"
 the server helper the page's configuration imports|1|later "$ROOT/bin/vite-server.mjs"
+a helper of that helper|1|later "$ROOT/bin/require-background.mjs"
+an image the page draws|1|later "$ROOT/images/glyphs/idle.svg"
 the deploy configuration the daemon carries|1|later "$ROOT/.zettel/lifecycle.yaml"
 no deploy configuration|0|rm "$ROOT/.zettel/lifecycle.yaml"
+a deploy configuration removed since the build|1|rm "$ROOT/.zettel/lifecycle.yaml"; : > "$ROOT/daemon/bin/lifecycle.yaml"
 a page test's coverage and caches|0|later "$ROOT/webapp/coverage/a.json" "$ROOT/webapp/.vite-cache/b" "$ROOT/webapp/node_modules/c"
 a daemon source|1|later "$ROOT/daemon/cmd/zettel/main.go"
 a module the daemon compiles in|1|later "$ROOT/proto/helpers/go/walk.go"
