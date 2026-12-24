@@ -158,9 +158,11 @@ test code and in the production code its tests run. Off by default.
 - What it profiles:
   - every Go test binary, through `-test.cpuprofile`;
   - every node process of a vitest unit, workers included, through `--cpu-prof`;
-  - every daemon, shim, store and sidecar a test starts: each profiles its
-    whole life and writes the profile when it stops, and the harness asks a
-    daemon it is about to kill for its profile first
+  - every daemon, shim, store and sidecar a test starts, and the auxiliary
+    services of a daemon integration test (login, news digest, persistent wifi,
+    chess board, Resource Manager): each profiles its whole life and writes the
+    profile when it stops, and the harness asks a daemon it is about to kill
+    for its profile first
     (`daemon/integration/harness/profile.go`), so a daemon killed keeps its
     profile too; a daemon that was stopped with SIGSTOP can write none, which
     the test's log says;
@@ -176,7 +178,7 @@ test code and in the production code its tests run. Off by default.
       function), readable without Emacs.
   - Inside it, one directory per test that started production processes,
     named by the test the same way.
-    - `daemon-<pid>.cpu.pprof`, `store-<pid>.cpu.pprof` and
+    - `daemon-<pid>.cpu.pprof`, `zettel-<service>-<pid>.cpu.pprof`, `store-<pid>.cpu.pprof` and
       `sidecar-<pid>.cpu.pprof` are the Go services.
     - `shim-<pid>.cpuprofile` is each shim.
     - `workspaces.tsv` maps each workspace id the test registered to the

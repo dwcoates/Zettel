@@ -20,6 +20,7 @@ import (
 	"zettel/logging/buildreport"
 	"zettel/logging/clock"
 	"zettel/logging/logsite"
+	"zettel/logging/profiling"
 
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/inflight"
@@ -85,6 +86,27 @@ func (s Service) Listen(l Listener, log dlog.Logger) (net.Listener, error) {
 		log.Info(op, "serving on its own socket", dlog.Context{"socket": l.Socket})
 		return ln, nil
 	}
+}
+
+// ProfileLife starts the service's whole-life CPU profile when a profiling test
+// run asks for one (profiling.ExitProfileEnvironment), and does nothing
+// otherwise. The returned stop writes the profile; a service calls it before its
+// log closes, since the profile's end is recorded. A profile that cannot start
+// is recorded and answered as an error.
+func (s Service) ProfileLife(log dlog.Logger, getenv func(string) string) (func(), error) {
+	return s.profileLife(log, nil, getenv)
+}
+
+// profileLife is ProfileLife over the CPU profile given, nil for the runtime's.
+func (s Service) profileLife(log dlog.Logger, cpu profiling.CPUProfile, getenv func(string) string) (func(), error) {
+	stop, err := profiling.WholeLife(s.Program, cpu, func(e profiling.Event) {
+		d := profiling.Describe(s.Program, e)
+		log.Log(d.Level, s.Op+"."+d.Operation, d.Message, dlog.Context(d.Context()))
+	}, getenv)
+	if err != nil {
+		return nil, fmt.Errorf("%s: %w", s.Program, err)
+	}
+	return stop, nil
 }
 
 // AnnounceBuild writes the service's own build report, so the daemon's deploy

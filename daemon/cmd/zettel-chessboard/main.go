@@ -110,6 +110,11 @@ func run(o options) (err error) {
 			log.Info(op, "the chess board service is exiting cleanly", nil)
 		}
 	}()
+	stopProfile, err := service.ProfileLife(log, os.Getenv)
+	if err != nil {
+		return err
+	}
+	defer stopProfile()
 	announceBuild(log, os.Getenv)
 
 	sigc := make(chan os.Signal, 1)

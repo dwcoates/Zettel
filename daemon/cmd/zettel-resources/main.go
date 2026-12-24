@@ -135,6 +135,11 @@ func run(o options) (err error) {
 			log.Info(op, "the Resource Manager is exiting cleanly", nil)
 		}
 	}()
+	stopProfile, err := resourcesService.ProfileLife(log, os.Getenv)
+	if err != nil {
+		return err
+	}
+	defer stopProfile()
 	resourcesService.AnnounceBuild(log, os.Getenv)
 
 	sigc := make(chan os.Signal, 1)

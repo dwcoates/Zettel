@@ -7,11 +7,13 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"syscall"
 	"testing"
 	"time"
 
 	"zettel/daemon/integration/grantedclock"
+	"zettel/testrun/testenv"
 )
 
 // serviceOnSocket is one service of a test, started over a socket the
@@ -37,7 +39,8 @@ type serviceOnSocket struct {
 // (--listen-fd), and stops it at the end of the test. THE HARNESS BINDS THE
 // SOCKET AND HANDS IT OVER, so a daemon's first connect queues in the
 // socket's backlog until the service accepts: there is no readiness to wait
-// for.
+// for. Under a profiling run the service writes its whole-life profile beside
+// the test's daemons' (testenv.ExitProfile).
 func startServiceOnSocket(t testing.TB, s serviceOnSocket, onStop func()) *runningService {
 	t.Helper()
 	if err := os.MkdirAll(filepath.Dir(s.socket), 0o755); err != nil {
@@ -58,7 +61,8 @@ func startServiceOnSocket(t testing.TB, s serviceOnSocket, onStop func()) *runni
 	_ = listener.Close()
 	cmd := exec.Command(s.binary, append([]string{"--socket", s.socket, "--listen-fd", "3"}, s.args...)...)
 	cmd.ExtraFiles = []*os.File{file}
-	cmd.Env = serviceOnSocketEnv(os.Environ(), s.env)
+	profileEnv, _ := testenv.ExitProfile(t)
+	cmd.Env = serviceOnSocketEnv(os.Environ(), slices.Concat(s.env, profileEnv))
 	cmd.Stdout, cmd.Stderr = os.Stderr, os.Stderr
 	if err := cmd.Start(); err != nil {
 		t.Fatalf("harness: start %s: %v", s.label, err)

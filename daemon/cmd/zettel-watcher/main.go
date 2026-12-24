@@ -256,6 +256,11 @@ func run(o options) (err error) {
 	if o.promptsDir == "" {
 		return errors.New("zettel-watcher: --prompts-dir names no prompt corpus")
 	}
+	stopProfile, err := service.ProfileLife(log, os.Getenv)
+	if err != nil {
+		return err
+	}
+	defer stopProfile()
 	service.AnnounceBuild(log, os.Getenv)
 
 	sigc := make(chan os.Signal, 1)

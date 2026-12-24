@@ -14,7 +14,7 @@ import (
 // leave.
 //
 // A runtime started with ExitProfileEnvironment set profiles its whole life
-// into that directory instead (startExitProfile), and the returned stop
+// into that directory instead (WholeLife), and the returned stop
 // writes the profile.
 func Arm(runtime string, level LevelWindow, events func(Event), getenv func(string) string) (func(), error) {
 	return arm(runtime, level, runtimeCPU{}, events, getenv)
@@ -22,12 +22,8 @@ func Arm(runtime string, level LevelWindow, events func(Event), getenv func(stri
 
 // arm is Arm over the CPU profile given.
 func arm(runtime string, level LevelWindow, cpu CPUProfile, events func(Event), getenv func(string) string) (func(), error) {
-	if dir := getenv(ExitProfileEnvironment); dir != "" {
-		stop, err := startExitProfile(runtime, dir, cpu, events)
-		if err != nil {
-			return nil, fmt.Errorf("start the whole-life profile: %w", err)
-		}
-		return stop, nil
+	if getenv(ExitProfileEnvironment) != "" {
+		return WholeLife(runtime, cpu, events, getenv)
 	}
 	root, err := Root(getenv)
 	if err != nil {

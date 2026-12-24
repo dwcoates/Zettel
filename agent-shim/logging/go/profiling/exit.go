@@ -14,10 +14,10 @@ import (
 // ExitProfileEnvironment names a directory a runtime profiles its CPU into
 // for its WHOLE LIFE: set at its start, it starts a CPU profile at once and
 // writes it as <runtime>-<pid>.cpu.pprof when the runtime stops, or at Signal
-// (StartExitProfile). A profiling
-// test run (testrun.v1.TestRunRequest.profile) sets it on every production
-// process its harnesses start, so a test's profile includes the daemon,
-// store, sidecar and shims it ran. Unset, nothing happens.
+// (Arm, WholeLife). A profiling test run (testrun.v1.TestRunRequest.profile)
+// sets it on every production process its harnesses start, so a test's profile
+// includes the daemon, store, sidecar, services and shims it ran. Unset,
+// nothing happens.
 //
 // A runtime profiling for its whole life is not armed for a session: Go
 // holds one CPU profile per process, and the whole-life one already covers
@@ -31,6 +31,26 @@ const unfinishedSuffix = ".unfinished"
 
 // exitProfileSuffix ends the name of every whole-life profile.
 const exitProfileSuffix = ".cpu.pprof"
+
+// WholeLife profiles RUNTIME's whole life when GETENV names a directory for it
+// (ExitProfileEnvironment), and does nothing otherwise. It is for a process that
+// answers no profiling session, as an auxiliary service does not; one that does
+// takes Arm. CPU nil is the runtime's own profile. The returned stop writes the
+// profile, and a profile that cannot start is recorded and answered as an error.
+func WholeLife(runtime string, cpu CPUProfile, events func(Event), getenv func(string) string) (func(), error) {
+	dir := getenv(ExitProfileEnvironment)
+	if dir == "" {
+		return func() {}, nil
+	}
+	if cpu == nil {
+		cpu = runtimeCPU{}
+	}
+	stop, err := startExitProfile(runtime, dir, cpu, events)
+	if err != nil {
+		return nil, fmt.Errorf("start the whole-life profile: %w", err)
+	}
+	return stop, nil
+}
 
 // startExitProfile starts RUNTIME's whole-life CPU profile, CPU, into DIR, which it
 // creates, recording ExitStarted through EVENTS. The returned stop ends the

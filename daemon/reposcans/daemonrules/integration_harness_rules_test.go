@@ -258,19 +258,20 @@ func TestEveryHostNeutralEnvIsBuiltByStatedEmpty(t *testing.T) {
 func TestTheNewsDigestServiceStartsWithHostNeutralNewsDigestEnvAfterTheInheritedEnvironment(t *testing.T) {
 	sourcescan.InPackage(t, integrationHarnessDir)
 	// The service's schedule is the one the harness delays, so the one start
-	// site states the delayed schedule after os.Environ() and before the test's
-	// own environment: it beats the host's value and a digest test can still set
-	// its own.
+	// site hands startServiceOnSocket the delayed schedule before the test's own
+	// environment, which a digest test can still set. That the whole of it comes
+	// after os.Environ(), and so beats the host's value, is
+	// TestAServiceOnSocketsEnvironment's.
 	src, err := repofiles.ReadFile("newsdigestservice.go")
 	if err != nil {
 		t.Fatal(err)
 	}
 	body := string(src)
-	inherited := strings.Index(body, "cmd.Env = append(cleanGitEnv(os.Environ()),")
-	neutral := strings.Index(body, "cmd.Env = append(cmd.Env, HostNeutralNewsDigestEnv()...)")
-	extra := strings.Index(body, "cmd.Env = append(cmd.Env, extraEnv...)")
-	if inherited < 0 || neutral < 0 || extra < 0 || !(inherited < neutral && neutral < extra) {
-		t.Fatalf("the news digest service must start with HostNeutralNewsDigestEnv() between os.Environ() and the test's env (offsets %d, %d, %d)", inherited, neutral, extra)
+	starter := strings.Index(body, "startServiceOnSocket(t, serviceOnSocket{")
+	env := strings.Index(body, "env: slices.Concat([]string{")
+	last := strings.Index(body, "}, HostNeutralNewsDigestEnv(), extraEnv),")
+	if starter < 0 || env < 0 || last < 0 || !(starter < env && env < last) {
+		t.Fatalf("the news digest service must start through startServiceOnSocket with HostNeutralNewsDigestEnv() just before the test's env (offsets %d, %d, %d)", starter, env, last)
 	}
 }
 

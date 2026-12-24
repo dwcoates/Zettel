@@ -250,3 +250,45 @@ func TestArmFailsWhenTheWholeLifeProfileCannotStart(t *testing.T) {
 		t.Fatalf("events = %v, want the failure recorded", rec.events)
 	}
 }
+
+func TestWholeLifeProfilesOnlyWhenAskedTo(t *testing.T) {
+	blocked := func(t *testing.T) string {
+		file := filepath.Join(t.TempDir(), "a-file")
+		if err := os.WriteFile(file, nil, 0o644); err != nil {
+			t.Fatal(err)
+		}
+		return file
+	}
+	tests := []struct {
+		name    string
+		dir     func(t *testing.T) string
+		want    []EventKind
+		wantErr string
+	}{
+		{name: "not asked", dir: func(*testing.T) string { return "" }},
+		{name: "asked", dir: func(t *testing.T) string { return t.TempDir() }, want: []EventKind{ExitStarted, ExitStopped}},
+		{name: "asked into a directory that cannot be made", dir: blocked, want: []EventKind{Failed}, wantErr: "start the whole-life profile"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange
+			dir := tt.dir(t)
+			getenv := func(k string) string { return map[string]string{ExitProfileEnvironment: dir}[k] }
+			rec := &recorder{}
+
+			// Act
+			stop, err := WholeLife("zettel-login", newFakeCPU(t), rec.record, getenv)
+			if stop != nil {
+				stop()
+			}
+
+			// Assert
+			if (err != nil) != (tt.wantErr != "") || err != nil && !strings.Contains(err.Error(), tt.wantErr) {
+				t.Fatalf("err = %v, want one containing %q", err, tt.wantErr)
+			}
+			if !slices.Equal(rec.kinds(), tt.want) {
+				t.Fatalf("events = %v, want %v", rec.events, tt.want)
+			}
+		})
+	}
+}

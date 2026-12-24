@@ -1,17 +1,11 @@
 package harness
 
 import (
-	"context"
-	"net"
-	"os"
-	"os/exec"
 	"path/filepath"
 	"sync"
-	"syscall"
 	"testing"
 	"time"
 
-	"zettel/daemon/integration/grantedclock"
 	"zettel/daemon/internal/loginrpc"
 )
 
@@ -23,10 +17,6 @@ import (
 // The service is keyed to the STATE ROOT, as the persistent-wifi service is:
 // sharing a state root is how this suite spells "the same daemon, restarted",
 // and the service outlives each of those daemons.
-//
-// THE HARNESS BINDS THE SOCKET AND HANDS IT OVER (--listen-fd), so a daemon's
-// first connect queues in the socket's backlog until the service accepts:
-// there is no readiness to wait for.
 
 // loginServiceStopBound bounds the service's exit on SIGTERM: its orderly
 // drain and its loops' end (servicemain's bounds) and the process's own exit, at the persistent-wifi service's own 10s bound for the same stop.
@@ -53,60 +43,22 @@ func ensureLoginService(t testing.TB, d *Daemon, vendorBin string) string {
 		return v.(string)
 	}
 	socket := LoginSocketFor(d.StateDir)
-	if err := os.MkdirAll(filepath.Dir(socket), 0o755); err != nil {
-		t.Fatalf("harness: mkdir the login service's socket directory: %v", err)
-	}
-	ln, err := net.Listen("unix", socket)
-	if err != nil {
-		t.Fatalf("harness: bind the login service's socket %s: %v", socket, err)
-	}
-	listener := ln.(*net.UnixListener)
-	file, err := listener.File()
-	if err != nil {
-		t.Fatalf("harness: the login service's listener as a file: %v", err)
-	}
-	// The child holds the socket from here; the harness's copy closes
-	// without unlinking the path the child serves on.
-	listener.SetUnlinkOnClose(false)
-	_ = listener.Close()
-	cmd := exec.Command(LoginServiceBinary(t), "--socket", socket, "--state-dir", d.StateDir, "--listen-fd", "3",
-		"--vendor-bin", vendorBin)
-	cmd.ExtraFiles = []*os.File{file}
-	// Its build report goes to the daemons' lock directory, never the
-	// owner's $ZETTEL_HOME/run.
-	cmd.Env = append(cleanGitEnv(os.Environ()),
-		"ZETTEL_LOCK_DIR="+d.LockDir,
-		"ZETTEL_STATE_DIR="+d.StateDir,
-		"ZETTEL_FORBID_VENDOR_CALLS=1",
-		loginrpc.EnvSocket+"="+socket,
-		"ZETTEL_LOG_LEVEL=debug",
-	)
-	cmd.Stdout, cmd.Stderr = os.Stderr, os.Stderr
-	if err := cmd.Start(); err != nil {
-		t.Fatalf("harness: start the login service: %v", err)
-	}
-	_ = file.Close()
-	// THE SERVICE NAMES THE STATE ROOT in its argv (--state-dir) and outlives
-	// every daemon over it by design, so it is the TEST's process, never a
-	// stray of the daemon's tree: the test stops it at its end, below.
-	SpareFromStrayReaping(t, cmd.Process.Pid)
-	exited := make(chan error, 1)
-	go func() { exited <- cmd.Wait() }()
+	startServiceOnSocket(t, serviceOnSocket{
+		label:  "the login service",
+		binary: LoginServiceBinary(t),
+		socket: socket,
+		args:   []string{"--state-dir", d.StateDir, "--vendor-bin", vendorBin},
+		// Its build report goes to the daemons' lock directory, never the
+		// owner's $ZETTEL_HOME/run.
+		env: []string{
+			"ZETTEL_LOCK_DIR=" + d.LockDir,
+			"ZETTEL_STATE_DIR=" + d.StateDir,
+			"ZETTEL_FORBID_VENDOR_CALLS=1",
+			loginrpc.EnvSocket + "=" + socket,
+			"ZETTEL_LOG_LEVEL=debug",
+		},
+		stopBound: loginServiceStopBound,
+	}, func() { loginServices.Delete(d.StateDir) })
 	loginServices.Store(d.StateDir, socket)
-	t.Cleanup(func() {
-		loginServices.Delete(d.StateDir)
-		_ = cmd.Process.Signal(syscall.SIGTERM)
-		// THE BOUND IS ON THE GRANTED CLOCK: the service is this binary's
-		// child, so a host too busy to schedule it never reads as a hang.
-		wait, cancel := grantedclock.WithBound(context.Background(), loginServiceStopBound)
-		defer cancel()
-		select {
-		case <-exited:
-		case <-wait.Done():
-			_ = cmd.Process.Kill()
-			<-exited
-			t.Errorf("harness: the login service did not exit within %s granted of SIGTERM; killed: %v", loginServiceStopBound, grantedclock.Explain(wait))
-		}
-	})
 	return socket
 }
