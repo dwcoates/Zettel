@@ -10,6 +10,7 @@ import (
 	conversationv1 "zettel/proto/conversation/v1"
 	shimv1 "zettel/proto/shim/v1"
 
+	"zettel/daemon/internal/bounce"
 	"zettel/daemon/internal/claudesettings"
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/effortlevel"
@@ -99,6 +100,19 @@ func (f *Fleet) SetEffort(ctx context.Context, log dlog.Logger, ws ids.Workspace
 		})
 		return fmt.Errorf("set effort on %q: %w", ws, err)
 	}
+	if errors.Is(err, shimclient.ErrDetached) {
+		// A SWITCH THE HANDOVER CUT IS NO REFUSAL: only this daemon's wait on
+		// it ended. The shim, the successor's now, keeps a switch asked
+		// mid-turn and applies it when the turn ends; the pick is recorded
+		// here so that every later start of the session holds it too, and the
+		// caller is answered that the workspace moved (2026-12-24 05:40:58Z,
+		// effort-survives-daemon-handover: recorded at ERROR, the pick lost).
+		f.deps.Topbar.SetPickedEffort(ws, level)
+		log.Info(opSetEffort, "the workspace moved to another daemon with the effort switch still waiting in its shim; the pick is kept", dlog.Context{
+			"effort": level.String(), "cause": err.Error(),
+		})
+		return fmt.Errorf("set effort on %q: %w: %w", ws, bounce.ErrMovedAway, err)
+	}
 	if standdown.CutShort(ctx, err) {
 		// A SWITCH ITS OWN CALLER ABANDONED IS NO REFUSAL: the shim answered
 		// nothing (the daemon's exit, a cancelled request).
@@ -167,6 +181,8 @@ func (f *Fleet) SwitchEffort(log dlog.Logger, ws ids.WorkspaceID, level conversa
 			log.Info(opSetEffort, "the effort switch landed", dlog.Context{"effort": level.String()})
 		case switchFoundNoSession(err) || ctx.Err() != nil:
 			log.Info(opSetEffort, "the effort switch found no session to take it; the pick stands for the session's next start", dlog.Context{"effort": level.String()})
+		case errors.Is(err, bounce.ErrMovedAway):
+			// SetEffort recorded the move and kept the pick.
 		default:
 			// SetEffort recorded the refusal at ERROR, its one ownership point.
 		}
@@ -202,6 +218,12 @@ func (f *Fleet) reapplyEffort(ctx context.Context, log dlog.Logger, ws ids.Works
 		// to put back: the pick stands for the shim that replaces it, whose
 		// start puts it back again.
 		log.Info(opSetEffort, "the new shim went before it was put back at the picked effort; the pick stands for its replacement", dlog.Context{
+			"effort": level.String(), "cause": err.Error(), "elapsed_ms": elapsed,
+		})
+		return
+	}
+	if errors.Is(err, shimclient.ErrDetached) {
+		log.Info(opSetEffort, "the workspace moved to another daemon before its new shim answered the put-back at the picked effort; the pick stands", dlog.Context{
 			"effort": level.String(), "cause": err.Error(), "elapsed_ms": elapsed,
 		})
 		return
