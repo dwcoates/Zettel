@@ -13,6 +13,7 @@ import (
 	"strings"
 	"syscall"
 	"testing"
+	"time"
 
 	sqlite3 "modernc.org/sqlite/lib"
 	"modernc.org/sqlite/vfs"
@@ -567,6 +568,9 @@ func TestOpenRecordsASupersededSchemaVersionAtInfo(t *testing.T) {
 	if warned := recordsAtLevel(t, s, "warn"); len(warned) != 0 {
 		t.Fatalf("a superseded schema logged %d warning(s), want none: %v", len(warned), warned)
 	}
+	if failed := recordsAtLevel(t, s, "error"); len(failed) != 0 {
+		t.Fatalf("a superseded schema logged %d error(s), want none: %v", len(failed), failed)
+	}
 }
 
 func TestOpenRecreatesAVersionSevenDatabaseWithTheVendorTaskTable(t *testing.T) {
@@ -681,6 +685,75 @@ func TestOpenRemovesTheFileOfASupersededDatabase(t *testing.T) {
 	if after := fileIdentity(t, path); after == before {
 		t.Fatalf("the superseded database file survived the nuke (identity %v unchanged), want it removed and recreated", after)
 	}
+}
+
+// TestOpenReplacesABulkySupersededDatabaseOnASmallCPUBudget: a deploy waits on
+// the store's socket, which opens only after the database does. On 2026-09-09
+// the store met an 11.5 GB events.db at a superseded version and spent minutes
+// emptying it with DROP TABLE, so the deploy gave up on it.
+//
+// THE BUDGET IS THE OPEN'S OWN CPU, never its wall clock, which measures the
+// host as much as the open.
+func TestOpenReplacesABulkySupersededDatabaseOnASmallCPUBudget(t *testing.T) {
+	// Arrange: 64 MiB of rows under a table and an index this binary never made.
+	path := filepath.Join(t.TempDir(), "store.db")
+	staged, err := sql.Open("sqlite", "file:"+path+"?_pragma=synchronous(OFF)")
+	if err != nil {
+		t.Fatalf("staging a bulky superseded database: %v", err)
+	}
+	if _, err := staged.Exec(fmt.Sprintf(`CREATE TABLE schema_meta (version INTEGER NOT NULL);
+	  INSERT INTO schema_meta(version) VALUES (%d);
+	  CREATE TABLE ancient_messages (session_id TEXT, seq INTEGER, payload BLOB);
+	  CREATE INDEX ancient_by_session ON ancient_messages(session_id, seq);
+	  WITH RECURSIVE n(seq) AS (SELECT 0 UNION ALL SELECT seq + 1 FROM n WHERE seq < 63)
+	  INSERT INTO ancient_messages SELECT 's' || seq, seq, zeroblob(1048576) FROM n;`, SchemaVersion-1)); err != nil {
+		t.Fatalf("staging a bulky superseded schema: %v", err)
+	}
+	if err := staged.Close(); err != nil {
+		t.Fatalf("closing the staged database: %v", err)
+	}
+	info, err := os.Stat(path)
+	if err != nil {
+		t.Fatalf("stat the staged database: %v", err)
+	}
+	if info.Size() < 64<<20 {
+		t.Fatalf("staged %d bytes, want at least 64 MiB to discard", info.Size())
+	}
+	before := fileIdentity(t, path)
+	_, log := newSink(t)
+	started := processCPU(t)
+
+	// Act
+	d, err := OpenWithOptions(path, log, Options{unsynced: true})
+	spent := processCPU(t) - started
+
+	// Assert: the file was replaced rather than emptied, on little CPU.
+	if err != nil {
+		t.Fatalf("OpenWithOptions: %v", err)
+	}
+	defer d.Close() //nolint:errcheck // test teardown
+	if after := fileIdentity(t, path); after == before {
+		t.Fatalf("the open emptied the %d MiB superseded database in place, want the file removed and recreated", info.Size()>>20)
+	}
+	if got := scalar[int](t, d, `SELECT COUNT(*) FROM entry`); got != 0 {
+		t.Fatalf("entry rows = %d, want an empty store", got)
+	}
+	const budget = 500 * time.Millisecond
+	if spent > budget {
+		t.Fatalf("opening over a %d MiB superseded database spent %v of CPU, want under %v", info.Size()>>20, spent, budget)
+	}
+}
+
+// processCPU is the CPU this test process has used, user and system together.
+// No test of the package runs in parallel with another, so a difference of two
+// reads is what ran between them.
+func processCPU(t *testing.T) time.Duration {
+	t.Helper()
+	var usage syscall.Rusage
+	if err := syscall.Getrusage(syscall.RUSAGE_SELF, &usage); err != nil {
+		t.Fatalf("getrusage: %v", err)
+	}
+	return time.Duration(usage.Utime.Nano() + usage.Stime.Nano())
 }
 
 func TestOpenRemovesTheWalSiblingsOfASupersededDatabase(t *testing.T) {
@@ -903,14 +976,35 @@ func TestCompareTables(t *testing.T) {
 }
 
 func TestOpenLeavesAMatchingDatabaseUntouched(t *testing.T) {
-	// Arrange
+	// Arrange: a row in every table a client reads back after a restart: a
+	// prompted agent, a spawned one still live, a live detached run and a
+	// concluded one, residue and its shape, a locator, a shell claim, and a
+	// cursor with its carry.
 	path := filepath.Join(t.TempDir(), "store.db")
 	_, log := newSink(t)
 	first, err := OpenWithOptions(path, log, Options{unsynced: true, Now: func() int64 { return testNow }})
 	if err != nil {
 		t.Fatalf("first open: %v", err)
 	}
-	writeOK(t, first, pageEntry("w1", "u1", "agent-1", frameItem(activityFrame("agent-1", "act-1", prose()))))
+	seeded := batch(
+		stampedTurn(pageEntry("w1", "u1", "agent-1", promptItem("agent-1")), "turn-1"),
+		pageEntry("w2", "u2", "agent-1", frameItem(activityFrame("agent-1", "act-1", subagentStart("agent-2")))),
+		pageEntry("w3", "u3", "agent-1", frameItem(detachedFrame("agent-1", detachedBashRun("run-live", "act-live")))),
+		pageEntry("w4", "u4", "agent-1", frameItem(detachedFrame("agent-1", detachedBashRun("run-done", "act-done")))),
+		bashEntry("w5", "bash:act-done:terminal", "act-done", bashSuccess()),
+		unservedEntry("w6", "u6", &storev1.StoreUnservedItem{UnservedItem: &storev1.StoreUnservedItem_VendorSpecific{VendorSpecific: &storev1.StoreVendorSpecific{Kind: "hook", Raw: rawRecord("hook")}}}),
+	)
+	seeded.AgentLocators = []*storev1.AgentLocator{{VendorTaskId: "task-1", Agent: &conversationv1.AgentId{Value: "agent-2"}}}
+	seeded.CursorAdvance = &storev1.CursorState{FileId: "12:34", Path: "/t/a.jsonl", Offset: 42, Carry: []byte("half a li"), Conversion: currentConversion()}
+	if _, err := first.WriteBatch(ctx(), "producer", WriteInteractive, seeded, nil); err != nil {
+		t.Fatalf("seeding the database: %v", err)
+	}
+	before := storedRows(t, first)
+	for _, table := range []string{"agent", "cursor", "cursor_conversion", "detached_work", "entry", "entry_place", "turn_prompt", "vendor_task", "write_ledger"} {
+		if len(before[table]) == 0 {
+			t.Fatalf("the seeding left %q empty, so nothing here would notice it being emptied", table)
+		}
+	}
 	first.Close() //nolint:errcheck // reopened below
 
 	// Act
@@ -921,10 +1015,45 @@ func TestOpenLeavesAMatchingDatabaseUntouched(t *testing.T) {
 	}
 	defer second.Close() //nolint:errcheck // test teardown
 
-	// Assert: the row survived, so nothing was discarded.
-	if got := scalar[int](t, second, `SELECT COUNT(*) FROM entry`); got != 1 {
-		t.Fatalf("entry rows = %d, want 1", got)
+	// Assert: every row of every table is exactly as the first life left it.
+	after := storedRows(t, second)
+	for _, table := range schemaTables {
+		if !slicesEqual(after[table], before[table]) {
+			t.Errorf("table %q = %v after the reopen, want %v", table, after[table], before[table])
+		}
 	}
+}
+
+// storedRows is every row of every table of the database, by table, each row
+// as one string holding every column.
+func storedRows(t *testing.T, d *DB) map[string][]string {
+	t.Helper()
+	out := map[string][]string{}
+	for _, table := range schemaTables {
+		rows, err := d.sql.Query(`SELECT * FROM ` + table + ` ORDER BY rowid`)
+		if err != nil {
+			t.Fatalf("reading table %q: %v", table, err)
+		}
+		columns, err := rows.Columns()
+		if err != nil {
+			t.Fatalf("columns of %q: %v", table, err)
+		}
+		for rows.Next() {
+			values := make([]any, len(columns))
+			into := make([]any, len(columns))
+			for i := range values {
+				into[i] = &values[i]
+			}
+			if err := rows.Scan(into...); err != nil {
+				t.Fatalf("scanning a row of %q: %v", table, err)
+			}
+			out[table] = append(out[table], fmt.Sprintf("%v", values))
+		}
+		if err := errors.Join(rows.Err(), rows.Close()); err != nil {
+			t.Fatalf("reading the rows of %q: %v", table, err)
+		}
+	}
+	return out
 }
 
 func TestOpenLeavesTheFileOfAMatchingDatabaseInPlace(t *testing.T) {

@@ -51,6 +51,25 @@ func TestLiveWorkListsASpawnedAgentWithNoTerminal(t *testing.T) {
 	}
 }
 
+func TestLiveWorkStillListsASpawnedAgentAfterAnAPIError(t *testing.T) {
+	// Arrange: the vendor retries a failed request, so the frame that says one
+	// failed is evidence and no terminal.
+	d, _ := newStore(t)
+	writeOK(t, d, pageEntry("w1", "u1", "agent-main", frameItem(activityFrame("agent-main", "act-1", subagentStart("agent-2")))))
+	writeOK(t, d, pageEntry("w2", "u2", "agent-2", frameItem(apiErrorFrame("agent-2"))))
+
+	// Act
+	live, err := d.LiveWork(ctx(), "agent-main")
+
+	// Assert
+	if err != nil {
+		t.Fatalf("LiveWork: %v", err)
+	}
+	if agents, _ := liveIDs(live); !slicesEqual(agents, []string{"agent-2"}) {
+		t.Fatalf("live agents = %v, want agent-2 alone", agents)
+	}
+}
+
 func TestLiveWorkExcludesASpawnedAgentThatEnded(t *testing.T) {
 	// Arrange
 	d, _ := newStore(t)
@@ -87,6 +106,29 @@ func TestLiveWorkListsADetachedRunWithNoTerminal(t *testing.T) {
 	}
 	if got := live.GetLiveDetachedRuns()[0].GetWork().GetValue(); got != "run-1" {
 		t.Fatalf("live detached = %q, want run-1", got)
+	}
+}
+
+func TestLiveWorkListsARunSeenBeforeItsAnnouncementOnce(t *testing.T) {
+	// Arrange: the file plane observes the run's spool before the stream plane
+	// announces the run.
+	d, s := newStore(t)
+	writeOK(t, d, onFilePlane(bashEntry("w1", "bash:"+bashRunID+":start", bashRunID, bashStart())))
+	writeOK(t, d, pageEntry("w2", "detached:"+bashHandle, "agent-main",
+		frameItem(detachedFrame("agent-main", detachedBashRun(bashHandle, bashRunID)))))
+
+	// Act
+	live, err := d.LiveWork(ctx(), "agent-main")
+
+	// Assert
+	if err != nil {
+		t.Fatalf("LiveWork: %v", err)
+	}
+	if _, detached := liveIDs(live); !slicesEqual(detached, []string{bashRunID}) {
+		t.Fatalf("live detached runs = %v, want the one run", detached)
+	}
+	if errs := recordsAtLevel(t, s, "error"); len(errs) != 0 {
+		t.Fatalf("error records = %v, want none", errs)
 	}
 }
 

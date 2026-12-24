@@ -238,3 +238,12 @@ func TestAWriteBatchRefusalNamesTheOffendingEntrysField(t *testing.T) {
 		t.Fatalf("RefusalField = %q, want entries[1].upsert_key (error: %v)", RefusalField(err), err)
 	}
 }
+
+// assertRefusedField fails unless err is a refusal naming exactly field, the
+// full envelope path a producer finds its own mistake by.
+func assertRefusedField(t *testing.T, err error, field string) {
+	t.Helper()
+	if got := RefusalField(err); got != field {
+		t.Fatalf("refused field = %q (error: %v), want %q", got, err, field)
+	}
+}

@@ -257,6 +257,46 @@ func TestOpenPageReportsMoreWhenTheGapExceedsThePageSize(t *testing.T) {
 	if opened.Page.GetMore() == nil {
 		t.Fatal("boundary = floor, want more — the gap is wider than the page")
 	}
+	served := pageValues(opened.Page)
+	if got, oldest := opened.Page.GetMore().GetLastItem().GetValue(), served[len(served)-1]; got != oldest {
+		t.Fatalf("more.last_item = %q, want the page's oldest line %q, where the next page begins", got, oldest)
+	}
+}
+
+func TestAGapWiderThanThePageIsWalkedDownToTheMarkMeetingEveryLineOnce(t *testing.T) {
+	// Arrange: a gap of two pages and a half above the caller's mark, with
+	// lines below the mark the walk must not need.
+	d, _ := newStore(t)
+	const mark = 3
+	pointers := seedBook(t, d, "agent-1", mark+1+2*PageSize+PageSize/2)
+	want := make([]string, 0, len(pointers))
+	for i := len(pointers) - 1; i >= mark; i-- {
+		want = append(want, pointers[i].GetValue())
+	}
+	opened, err := d.OpenPage(ctx(), "agent-1", CatchUp(pointers[mark]))
+	if err != nil {
+		t.Fatalf("OpenPage: %v", err)
+	}
+	met := pageValues(opened.Page)
+	more := opened.Page.GetMore()
+
+	// Act: older from each page's own more pointer, until the mark is met.
+	for len(met) < len(want) {
+		if more == nil {
+			t.Fatalf("the walk reached the floor after %d lines, before the mark", len(met))
+		}
+		page, err := d.ReadPage(ctx(), "agent-1", more.GetLastItem())
+		if err != nil {
+			t.Fatalf("ReadPage: %v", err)
+		}
+		more = page.GetMore()
+		met = append(met, servedPointers(page.GetLines())...)
+	}
+
+	// Assert: every line above the mark once, newest first, then the mark.
+	if got := met[:len(want)]; !slicesEqual(got, want) {
+		t.Fatalf("walked = %v, want %v", got, want)
+	}
 }
 
 func TestOpenPageReachesTheFloorWhenTheGapIsExactlyThePageSize(t *testing.T) {
@@ -769,7 +809,7 @@ func TestReadPageRefusesAnUnsetAfterPointer(t *testing.T) {
 
 func TestReadPageRefusesAPointerFromAnotherBook(t *testing.T) {
 	// Arrange
-	d, _ := newStore(t)
+	d, s := newStore(t)
 	other := seedBook(t, d, "agent-2", 1)
 	seedBook(t, d, "agent-1", 1)
 
@@ -780,6 +820,7 @@ func TestReadPageRefusesAPointerFromAnotherBook(t *testing.T) {
 	if !errors.Is(err, ErrStalePointer) {
 		t.Fatalf("error = %v, want ErrStalePointer", err)
 	}
+	s.assertTracedRefusal(t, "names no line of book")
 }
 
 // ---- LinesSince ----

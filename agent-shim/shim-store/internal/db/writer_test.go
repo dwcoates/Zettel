@@ -36,6 +36,7 @@ func TestConcurrentWriteBatchesAllSucceed(t *testing.T) {
 			// Arrange
 			d, s := newStore(t)
 			errs := make([]error, test.writers)
+			results := make([]WriteResult, test.writers)
 			start := make(chan struct{})
 			var wg sync.WaitGroup
 
@@ -48,7 +49,7 @@ func TestConcurrentWriteBatchesAllSucceed(t *testing.T) {
 					<-start
 					entry := pageEntry(fmt.Sprintf("w%d", i), fmt.Sprintf("u%d", i), "agent-1",
 						frameItem(activityFrame("agent-1", fmt.Sprintf("act-%d", i), prose())))
-					_, errs[i] = d.WriteBatch(ctx(), "test-producer", WriteInteractive, batch(entry), nil)
+					results[i], errs[i] = d.WriteBatch(ctx(), "test-producer", WriteInteractive, batch(entry), nil)
 				}(i)
 			}
 			close(start)
@@ -62,6 +63,14 @@ func TestConcurrentWriteBatchesAllSucceed(t *testing.T) {
 			}
 			if got := scalar[int](t, d, `SELECT COUNT(*) FROM entry`); got != test.writers {
 				t.Fatalf("entry rows = %d, want %d", got, test.writers)
+			}
+			writerOf := map[string]int{}
+			for i, result := range results {
+				pointer := pointerOf(t, result)
+				if other, taken := writerOf[pointer]; taken {
+					t.Fatalf("writers %d and %d were both handed the pointer %q", other, i, pointer)
+				}
+				writerOf[pointer] = i
 			}
 			assertNoBusyRefusal(t, s)
 		})

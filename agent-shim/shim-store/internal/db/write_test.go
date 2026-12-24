@@ -277,11 +277,14 @@ func TestWriteBatchEndsABashRunOnItsTerminalFrame(t *testing.T) {
 	writeOK(t, d, bashEntry("w1", "u1", "run-1", bashStart()))
 
 	// Act
-	writeOK(t, d, bashEntry("w2", "u1", "run-1", bashSuccess()))
+	result := writeOK(t, d, bashEntry("w2", "u1", "run-1", bashSuccess()))
 
 	// Assert
 	if got := scalar[int64](t, d, `SELECT ended_at_ms FROM detached_work WHERE work_id = 'run-1'`); got != testNow {
 		t.Fatalf("ended_at_ms = %d, want %d", got, testNow)
+	}
+	if len(result.Lines) != 0 {
+		t.Fatalf("page lines = %d, want 0: a run's terminal is a bash row and no line of a book", len(result.Lines))
 	}
 }
 
@@ -382,7 +385,35 @@ func TestWriteBatchStoresAWorkflowFrameDurablyAndWarnsItIsNotImplemented(t *test
 	if got := scalar[int](t, d, `SELECT COUNT(*) FROM workflow`); got != 0 {
 		t.Fatalf("workflow rows = %d, want 0 — nothing is routed into that table this wave", got)
 	}
+	if got := scalar[int](t, d, `SELECT COUNT(*) FROM agent`); got != 0 {
+		t.Fatalf("agent rows = %d, want 0: the frame opens no book and no agent", got)
+	}
 	s.assertLogged(t, "warn", "workflow ingestion not implemented this wave")
+	assertOneWarnNamingWrite(t, s, "w1")
+
+	// A replay is absorbed, so it leaves no second warning.
+	if replayed := writeOK(t, d, workflowRunEntry("w1", "u1", "run-agent-1")); replayed.Absorbed != 1 {
+		t.Fatalf("replay = %+v, want it absorbed", replayed)
+	}
+	assertOneWarnNamingWrite(t, s, "w1")
+}
+
+// assertOneWarnNamingWrite fails unless the log holds exactly one warn record,
+// and it names writeID.
+func assertOneWarnNamingWrite(t *testing.T, s *sink, writeID string) {
+	t.Helper()
+	var warned []map[string]any
+	for _, record := range s.records(t) {
+		if record["level"] == "warn" {
+			warned = append(warned, record)
+		}
+	}
+	if len(warned) != 1 {
+		t.Fatalf("warn records = %v, want exactly one", warned)
+	}
+	if context, _ := warned[0]["context"].(map[string]any); context["write_id"] != writeID {
+		t.Fatalf("warn record = %v, want it to name write_id %q", warned[0], writeID)
+	}
 }
 
 func TestWriteBatchLandsADetachedOriginWorkflowAnnouncementWithoutTheIngestionWarning(t *testing.T) {
@@ -442,12 +473,12 @@ func TestWriteBatchUpsertSupersedesTheRowWholeAndKeepsItsPosition(t *testing.T) 
 	// Arrange: order is by FIRST insert, which is what makes a served pointer
 	// survive the unit settling.
 	d, _ := newStore(t)
-	writeOK(t, d, pageEntry("w1", "u1", "agent-1", frameItem(activityFrame("agent-1", "act-1", prose()))))
+	first := writeOK(t, d, pageEntry("w1", "u1", "agent-1", frameItem(activityFrame("agent-1", "act-1", prose()))))
 	writeOK(t, d, pageEntry("w2", "u2", "agent-1", frameItem(activityFrame("agent-1", "act-2", prose()))))
 	position := scalar[int64](t, d, `SELECT position FROM entry WHERE upsert_key = 'u1'`)
 
 	// Act: the same unit settles.
-	writeOK(t, d, pageEntry("w3", "u1", "agent-1", frameItem(activityFrame("agent-1", "act-1", bashSuccess()))))
+	settled := writeOK(t, d, pageEntry("w3", "u1", "agent-1", frameItem(activityFrame("agent-1", "act-1", bashSuccess()))))
 
 	// Assert
 	if got := scalar[int64](t, d, `SELECT position FROM entry WHERE upsert_key = 'u1'`); got != position {
@@ -458,6 +489,34 @@ func TestWriteBatchUpsertSupersedesTheRowWholeAndKeepsItsPosition(t *testing.T) 
 	}
 	if got := scalar[int](t, d, `SELECT COUNT(*) FROM entry`); got != 2 {
 		t.Fatalf("entry rows = %d, want 2 — an upsert replaces, never appends", got)
+	}
+	if got, want := pointerOf(t, settled), pointerOf(t, first); got != want {
+		t.Fatalf("the settled line was published at %q, want its original pointer %q", got, want)
+	}
+}
+
+func TestAFilePlaneCopyOfAStreamPlaneLineKeepsItsPointerAndIsServedOnce(t *testing.T) {
+	// Arrange: the shim streams a unit live, then the sidecar reads the same
+	// unit off the transcript.
+	d, _ := newStore(t)
+	streamed := pointerOf(t, writeOK(t, d, pageEntry("w1", "u1", "agent-1", frameItem(activityFrame("agent-1", "act-1", proseSaying("as streamed"))))))
+
+	// Act
+	copied := writeOK(t, d, onFilePlane(pageEntry("w2", "u1", "agent-1", frameItem(activityFrame("agent-1", "act-1", proseSaying("as recorded"))))))
+
+	// Assert
+	if got := pointerOf(t, copied); got != streamed {
+		t.Fatalf("the file plane's copy was published at %q, want the streamed line's pointer %q", got, streamed)
+	}
+	opened, err := d.OpenPage(ctx(), "agent-1", Repaint())
+	if err != nil {
+		t.Fatalf("OpenPage: %v", err)
+	}
+	if got := pageValues(opened.Page); !slicesEqual(got, []string{streamed}) {
+		t.Fatalf("page = %v, want the one line at %q", got, streamed)
+	}
+	if got := opened.Page.GetLines()[0].GetLine().GetAgentItem().GetAgentFrame().GetUpdate().GetActivity().GetResponse().GetSuccess().GetProse().GetMarkdown(); got != "as recorded" {
+		t.Fatalf("the served text = %q, want the later write's", got)
 	}
 }
 
@@ -504,6 +563,32 @@ func TestWriteBatchAdvancesTheCursorInTheSameTransaction(t *testing.T) {
 	}
 	if got := scalar[int](t, d, `SELECT COUNT(*) FROM entry`); got != 1 {
 		t.Fatalf("entry rows = %d, want 1", got)
+	}
+}
+
+func TestWriteBatchSupersedesAFilesCursorWithItsLaterAdvance(t *testing.T) {
+	// Arrange
+	d, _ := newStore(t)
+	advance := func(offset int64, carry string) {
+		t.Helper()
+		if _, err := d.WriteBatch(ctx(), "sidecar", WriteBulk, &storev1.EntryBatch{CursorAdvance: &storev1.CursorState{
+			FileId: "12:34", Path: "/t/a.jsonl", Offset: offset, Carry: []byte(carry), Conversion: currentConversion(),
+		}}, nil); err != nil {
+			t.Fatalf("advancing the cursor to %d: %v", offset, err)
+		}
+	}
+	advance(10, "first carry")
+
+	// Act
+	advance(20, "second carry")
+
+	// Assert
+	cursors, err := d.Cursors(ctx(), nil)
+	if err != nil {
+		t.Fatalf("Cursors: %v", err)
+	}
+	if len(cursors) != 1 || cursors[0].GetOffset() != 20 || string(cursors[0].GetCarry()) != "second carry" {
+		t.Fatalf("cursors = %v, want the file's one cursor at 20 with the second carry", cursors)
 	}
 }
 
@@ -726,6 +811,27 @@ func TestWriteBatchCorrelatesTheRefusalWithTheOffendingWrite(t *testing.T) {
 	s.assertContext(t, "producer", "shim")
 }
 
+func TestWriteBatchLeavesAStatementRecordCarryingItsCallersRequestID(t *testing.T) {
+	// Arrange: it is what makes "a refused request never reached storage"
+	// checkable at all, since a request that did reach it leaves this mark.
+	d, s := newStore(t)
+
+	// Act
+	_, err := d.WriteBatch(logging.ContextWithRequestID(ctx(), "req-1"), "producer", WriteInteractive,
+		batch(pageEntry("w1", "u1", "agent-1", frameItem(activityFrame("agent-1", "act-1", prose())))), nil)
+
+	// Assert
+	if err != nil {
+		t.Fatalf("WriteBatch: %v", err)
+	}
+	for _, record := range s.records(t) {
+		if record["operation"] == "store.db.statement" && record["request_id"] == "req-1" && record["verbosity"] == "verbose" {
+			return
+		}
+	}
+	t.Fatalf("no verbose statement record carries the request id; log was:\n%s", s.file.String())
+}
+
 func TestWriteBatchLeavesAnEndedAgentEndedWhenAnUpdateArrivesAfterIt(t *testing.T) {
 	// Arrange: only a success or a failure ends an agent, and an update
 	// arriving afterwards is an out-of-order write, never a resurrection. A
@@ -798,8 +904,8 @@ func TestWriteBatchAbsorbsASupersededWriteIdWithoutRegressingTheRow(t *testing.T
 	result := writeOK(t, d, proto.Clone(first).(*storev1.StoreEntry))
 
 	// Assert
-	if result.Absorbed != 1 || result.Written != 0 {
-		t.Fatalf("result = %+v, want the superseded replay absorbed", result)
+	if result.Absorbed != 1 || result.Written != 0 || len(result.Lines) != 0 {
+		t.Fatalf("result = %+v, want the superseded replay absorbed and nothing published", result)
 	}
 	if got := scalar[string](t, d, `SELECT write_id FROM entry WHERE upsert_key = 'u1'`); got != "w2" {
 		t.Fatalf("write_id = %q, want the newer write w2 to still own the row", got)

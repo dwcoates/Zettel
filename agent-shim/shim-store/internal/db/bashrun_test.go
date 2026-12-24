@@ -301,7 +301,11 @@ func TestWriteBatchRefusesATailPastTheCap(t *testing.T) {
 	if !errors.Is(err, ErrInvalid) || RefusalSite(err) != SiteBashTailOverCap {
 		t.Fatalf("WriteBatch = %v (site %q), want ErrInvalid at %q", err, RefusalSite(err), SiteBashTailOverCap)
 	}
+	assertRefusedField(t, err, "entries[0].agent_update.bash.frame.tail.text")
 	s.assertTracedRefusal(t, "AGENT_BASH_TAIL_CAP_BYTES")
+	if got := scalar[int](t, d, `SELECT COUNT(*) FROM entry`); got != 0 {
+		t.Fatalf("entry rows = %d, want the refused tail to store none", got)
+	}
 }
 
 func TestTheStoresTailBoundIsTheContractsCap(t *testing.T) {
@@ -339,6 +343,31 @@ func TestBashRunReplaysASupersededTailAtItsFirstInsertPosition(t *testing.T) {
 	}
 	if got := replay.Rows[1].Row.GetFrame().GetTail().GetText(); got != "one\ntwo\n" {
 		t.Fatalf("second row's tail = %q, want the newest window in the tail's place", got)
+	}
+}
+
+func TestBashRunReplaysATailFirstStoredAfterItsTerminal(t *testing.T) {
+	// Arrange: the shim's terminal beats the sidecar's first read of the spool,
+	// so the run's tail is first stored on a run that has already ended.
+	d, _ := newStore(t)
+	writeOK(t, d, bashEntry("w1", "bash:run-1:terminal", "run-1", bashSuccess()))
+	writeOK(t, d, onFilePlane(bashEntry("w2", "bash:run-1:tail", "run-1", bashTail("late\n"))))
+
+	// Act
+	replay, err := d.BashRun(ctx(), "run-1")
+
+	// Assert
+	if err != nil {
+		t.Fatalf("BashRun = %v, want nil", err)
+	}
+	if len(replay.Rows) != 2 {
+		t.Fatalf("rows = %d, want the terminal and the late tail", len(replay.Rows))
+	}
+	if replay.Rows[0].Row.GetFrame().GetSuccess() == nil {
+		t.Fatalf("first row = %v, want the terminal, which was stored first", replay.Rows[0].Row.GetFrame())
+	}
+	if got := replay.Rows[1].Row.GetFrame().GetTail().GetText(); got != "late\n" {
+		t.Fatalf("second row's tail = %q, want the late tail", got)
 	}
 }
 
