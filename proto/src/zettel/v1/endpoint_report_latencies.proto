@@ -179,16 +179,23 @@ message ReportedEditorStall {
   // The work that held the loop longest between the sampler's two runs that
   // bracket the stall. Required: an unset culprit is InvalidArgument.
   EditorStallCulprit culprit = 2;
+  // When the stall ended, on the host's wall clock, in Unix milliseconds: the
+  // instant of the sampling run that ran late. The stall covers the `seconds'
+  // before it. The editor's only clock runs on while the host sleeps, so the
+  // daemon, which can tell, finds here how much of the stall the host slept
+  // and records only the rest. Unset by an editor that does not say when its
+  // stalls ended: the daemon records such a stall whole. Positive when set;
+  // anything else is InvalidArgument.
+  optional int64 ended_at_ms = 3;
 }
 
 // The work that held the editor's command loop longest across one stall.
-// The editor times every timer it runs, every command and every process
-// filter and sentinel of its daemon connections, each charged only the time
-// it ran itself (a timer run inside a filter is the timer's, not the
-// filter's), and names the one that ran longest; or garbage collection, when
-// the collector ran longer than any of them; or nothing it timed, when the
-// stall outlasts everything it timed together (redisplay, a page's widget,
-// a process that is not a daemon connection).
+// The editor times each kind of work below as a unit, each charged only the
+// time it ran itself (a timer run inside a filter is the timer's, not the
+// filter's) less the garbage collections inside it, and names the longest of
+// the units, the collector, and the part of the stall no unit covers. That
+// part it splits by the processor time the editor used meanwhile: `native'
+// is the part that used the processor, `blocked' the part that did not.
 message EditorStallCulprit {
   // Which kind of work it was. Set but unassigned is a kind of work this
   // schema revision does not name; the daemon records it as `unknown'.
@@ -204,8 +211,28 @@ message EditorStallCulprit {
     EditorStallCommand command = 4;
     // The garbage collector.
     EditorStallGarbageCollection garbage_collection = 5;
-    // Work the editor does not time ran longer than everything it does.
+    // Work the editor does not time ran longer than everything it does. Sent
+    // only by an editor that does not split that work into `native' and
+    // `blocked'.
     EditorStallUnattributed unattributed = 6;
+    // Emacs redrawing its frames.
+    EditorStallRedisplay redisplay = 7;
+    // The filter or sentinel of a process that is not a daemon connection.
+    EditorStallProcessOutput process_output = 8;
+    // The hooks that run before and after a command.
+    EditorStallCommandHooks command_hooks = 9;
+    // Work inside the editor that no unit covers and that used the processor.
+    EditorStallNative native = 10;
+    // Time no unit covers in which the editor used no processor.
+    EditorStallBlocked blocked = 11;
+    // The stall sampler asking whether typed input is waiting.
+    EditorStallInputProbe input_probe = 12;
+    // The stall sampler writing its own log record of an earlier stall.
+    EditorStallRecord stall_record = 13;
+    // The stall sampler queueing its report of an earlier stall.
+    EditorStallReport stall_report = 14;
+    // The editor reloading Zettel's elisp.
+    EditorStallElispReload elisp_reload = 15;
   }
 }
 
@@ -243,6 +270,52 @@ message EditorStallGarbageCollection {}
 // Nothing the editor times ran as long as the stall's untimed remainder.
 // DELIBERATELY EMPTY: the arm is the fact.
 message EditorStallUnattributed {}
+
+// Emacs's redisplay held the loop: laying out and drawing its frames,
+// including the Lisp a mode line or a face hook runs while it draws.
+// DELIBERATELY EMPTY: the arm is the fact.
+message EditorStallRedisplay {}
+
+// The filter or sentinel of a process that is not a daemon connection (a
+// shell, a language server, a network call of another package) held the loop.
+// Emacs does not say which process a filter ran for, so none is named; the
+// editor's log lists the processes still there when it records the stall.
+// DELIBERATELY EMPTY: the arm is the fact.
+message EditorStallProcessOutput {}
+
+// The hooks around a command held the loop.
+message EditorStallCommandHooks {
+  // The command whose hooks they were.
+  EditorStallFunction command = 1;
+}
+
+// Work inside the editor that no unit covers held the loop and used the
+// processor: Emacs's own C code between units, a web page's native widget, or
+// another of the process's threads. DELIBERATELY EMPTY: the arm is the fact.
+message EditorStallNative {}
+
+// The editor was neither running a unit nor using the processor: it waited
+// in the kernel (a file, a pipe, another process's answer), or the host ran
+// something else. DELIBERATELY EMPTY: the arm is the fact.
+message EditorStallBlocked {}
+
+// The stall sampler's check for waiting input held the loop: Emacs reads
+// every event queued for its windows to answer it. DELIBERATELY EMPTY: the
+// arm is the fact.
+message EditorStallInputProbe {}
+
+// Writing the log record of a stall held the loop. DELIBERATELY EMPTY: the
+// arm is the fact.
+message EditorStallRecord {}
+
+// Queueing a stall's report to the daemon held the loop. DELIBERATELY EMPTY:
+// the arm is the fact.
+message EditorStallReport {}
+
+// A reload of Zettel's elisp into the running editor held the loop. The
+// editor measures the reload itself too, as EDITOR_LATENCY_KIND_ELISP_RELOAD.
+// DELIBERATELY EMPTY: the arm is the fact.
+message EditorStallElispReload {}
 
 // The function a timer or a command ran.
 message EditorStallFunction {
@@ -411,6 +484,12 @@ message ReportedEditorLatency {
   // How long it took, in seconds. Finite and not negative; anything else is
   // InvalidArgument.
   double seconds = 2;
+  // When it ended, on the host's wall clock, in Unix milliseconds, as for
+  // ReportedEditorStall.ended_at_ms: the daemon records only the part of it
+  // the host was awake for. Unset by an editor that does not say; the latency
+  // is then recorded whole. Positive when set; anything else is
+  // InvalidArgument.
+  optional int64 ended_at_ms = 3;
 }
 
 // ---- Editor startup: how long the editor took to come up ----
@@ -487,6 +566,22 @@ message ReportLatenciesSuccess {
     // The daemon runs without a metrics surface, so nothing was recorded.
     ReportLatenciesMetricsOff metrics_off = 3;
   }
+  // The batch's editor stalls the host slept through, in part or whole, in
+  // the batch's order; empty when it slept through none. Said whatever the
+  // outcome, because the editor cannot tell a sleep from a stall and logs
+  // here what its own record of the stall could not say.
+  repeated ReportLatenciesSleptStall slept_stalls = 4;
+}
+
+// One reported editor stall during which the host slept.
+message ReportLatenciesSleptStall {
+  // The stall's ReportedEditorStall.ended_at_ms, which names it: the sampler
+  // ends at most one stall at an instant.
+  int64 ended_at_ms = 1;
+  // How much of the stall the host slept, in seconds: more than zero and at
+  // most the stall's own length. The daemon recorded the rest of the stall,
+  // or nothing when the rest is shorter than the shortest stall it records.
+  double slept_seconds = 2;
 }
 
 // Every latency in the batch was recorded.

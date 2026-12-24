@@ -39,3 +39,49 @@ the loop, so the stall is attributable from the shared log and the metrics.
   still diagnosable from the log.
 - Consequence accepted: a set-but-unassigned culprit (a newer editor's arm)
   is recorded under source `unknown` rather than refused.
+
+### 2026-12-23: nine more kinds of work, and the host's sleep
+
+Assumptions (autonomous design):
+
+- Objective: no stall without a true name, and no host sleep counted as one.
+  From 2026-12-15 to 2026-12-23, 1,280 of 1,697 s had none.
+- Systems: Emacs (measures, reports, logs), the daemon (validates, takes the
+  host's sleep out, records). No frontend component.
+- Non-additive changes: none. `EditorStallUnattributed` stays accepted from an
+  editor that has not reloaded, and a new editor never sends it.
+
+#### `zettel.v1.EditorStallCulprit.work`
+
+- WHAT: arms `redisplay`, `process_output`, `command_hooks`, `native`,
+  `blocked`, `input_probe`, `stall_record`, `stall_report` and `elisp_reload`,
+  each its own message, empty but for `EditorStallCommandHooks`, which carries
+  the command as `EditorStallCommand` does.
+- WHY `native` and `blocked` in place of one remainder: they call for opposite
+  work. The first computes, the second waits.
+- WHY the sampler's three steps are three arms: they are slow for unrelated
+  reasons (window events, the log file, the report's queue).
+- WHY a foreign process's output carries no name: Emacs calls every filter and
+  sentinel under the same bindings and tells none which process it is for. The
+  editor's record lists the processes still there when it is written.
+
+#### `ended_at_ms` of `zettel.v1.ReportedEditorStall` and `ReportedEditorLatency`
+
+- WHAT: the instant the measured stretch ended, optional.
+- WHY: a stall is reported seconds after it ended, and later still when the
+  daemon was away, so without it the
+  daemon cannot tell which of the host's sleeps it overlaps. An editor that has
+  not reloaded sends none, and its stall is recorded whole.
+- WHY the daemon decides and not the editor: Emacs has no clock that stops while
+  the host sleeps.
+
+#### `zettel.v1.ReportLatenciesSuccess.slept_stalls`
+
+- WHAT: each reported stall the host slept through part of, by its
+  `ended_at_ms`, with the seconds slept.
+- WHY in the answer: the editor's log is what ranks stalls by their full names,
+  so the sleep the daemon found has to reach it.
+- WHY outside the outcome oneof: it says what the daemon found, whether or not
+  metrics are on.
+- Rollout: an older editor refuses a field it does not know, and is never sent
+  this one, since only a stall with `ended_at_ms` can be named here.
