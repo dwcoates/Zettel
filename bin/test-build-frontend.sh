@@ -2680,6 +2680,36 @@ t_heal_an_incomplete_fresh_install_is_not_swapped_in() {
     rm -rf "$root"
 }
 
+# Another worktree's repair may land between any two of ensure-deps' checks. The
+# npm stub lands it right after answering the check numbered LAND_AT.
+t_ensure_deps_keeps_the_link_whenever_another_repair_lands() {
+    local root entry at bad=""
+    for at in 1 2 3; do
+        root="$(heal_fixture)"; entry="$(heal_entry "$root")"
+        cat > "$root/stubs/npm" <<'NPM'
+#!/usr/bin/env bash
+echo "npm $* @ $PWD" >> "$STUB_LOG"
+case "${1:-}" in
+    ls)
+        rc=0; [ -f node_modules/.ok ] || rc=1
+        if [ "$(grep -c '^npm ls' "$STUB_LOG")" -eq "$LAND_AT" ]; then touch "$ENTRY/node_modules/.ok" "$ENTRY/node_modules/.package-lock.json"; fi
+        exit "$rc" ;;
+    ci|install) mkdir -p node_modules && touch node_modules/.ok node_modules/.package-lock.json ;;
+esac
+NPM
+        LAND_AT="$at" ENTRY="$entry" heal_ensure_deps "$root"
+        if [ ! -L "$root/webapp/node_modules" ] || [ ! -f "$root/webapp/node_modules/.ok" ]; then
+            bad="$bad [after check $at: $(cat "$root/err")]"
+        fi
+        rm -rf "$root"
+    done
+    if [ -z "$bad" ]; then
+        pass "ensure-deps: another worktree's repair landing between two checks never sends the package private"
+    else
+        fail "ensure-deps: another worktree's repair landing between two checks never sends the package private" "$bad"
+    fi
+}
+
 # The store's rule and the test runner's (testrun/internal/reuse/npm.go) are
 # held to one file of cases.
 t_heal_record_rule_agrees_with_the_test_runners() {
@@ -3013,6 +3043,7 @@ build_group_healing() {
     t_heal_leaves_a_record_of_its_lockfile_alone
     t_heal_a_fresh_install_is_complete_on_the_next_check
     t_heal_an_incomplete_fresh_install_is_not_swapped_in
+    t_ensure_deps_keeps_the_link_whenever_another_repair_lands
     t_heal_record_rule_agrees_with_the_test_runners
     t_heal_a_changed_lockfile_relinks
     t_heal_a_changed_lockfile_links_an_entry_already_there
