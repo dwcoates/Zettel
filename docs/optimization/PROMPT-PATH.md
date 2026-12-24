@@ -38,9 +38,27 @@ profile session.
 - **Typing costs one call per edit.** 102,000 `ReportComposerEntries` calls in 7
   days, 0.7 ms each in the daemon. The page also logs a record at INFO for each
   one, whether or not anything changed, and re-marks every drawn row.
+- **The first prompt of a newly started shim parses the whole conversation file.**
+  The shim looks up whether the prompt is already recorded, in one blocking step.
+  A script doing the same took 128 ms for a 3 MB file and 478 ms for 14 MB, once
+  each on a loaded machine (2026-12-24). Later turns read only what is new. A
+  shim's first turn opens at 50 ms p50 and 243 ms p90, later ones at 25 and 94 ms
+  (723 turns in 4 hours), but the file's size did not explain that spread.
 - **The echo's clock starts late and misses held prompts.** It starts 3 to 14 ms
   after the send command begins (30 sends), and a prompt held behind a running
   turn is not timed at all.
+
+## Measured, and not worth more work here
+
+- **A prompt waiting behind a turn starts at once.** 9 and 26 ms after the turn's
+  end in the two ordinary cases of 5 hours on 2026-12-23 and 24. The others took
+  1.3 to 11 s because the session was being replaced at that moment, by a rollout,
+  changed skills or a merge. That is the time a session takes to start.
+- **The queue's own work after a turn's end has a slow tail:** 32 ms at p50, 259 ms
+  at p90 and 2.1 s at worst over 1,260 turns. It holds back only what waits behind
+  the turn; the "done" state is drawn before it. The likely cause is the open
+  faults scan (item 3), so it is to be read again once that has landed.
+- **The sidecar**, as above.
 
 ## The list, ranked
 
@@ -50,9 +68,11 @@ profile session.
 3. Open faults are found without reading closed ones (`perf-daemon-state`).
 4. Timing for every stage of a prompt, held prompts included, and for the first
    output's way from the shim to the page.
-5. The shim's start of a turn, once the stages say which step is slow.
+5. The shim's start of a turn: time its steps, and look a prompt up without parsing
+   the whole conversation (`shim-turn-start`).
 6. An edit that changes no entry costs the page and the daemon next to nothing.
 7. A one-shot's mark is taken back after the prompt is drawn (27 ms, one sample).
+   Happens once per workspace: only if the stage timing shows it matters.
 8. A prompt to a parked session: agree the boundary with `perf-workspace-open`.
 
 ## Goals
