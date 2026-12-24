@@ -10,6 +10,7 @@ import (
 
 	"google.golang.org/protobuf/proto"
 
+	conversationv1 "zettel/proto/conversation/v1"
 	shimv1 "zettel/proto/shim/v1"
 )
 
@@ -60,6 +61,21 @@ func TestAdvanceMark(t *testing.T) {
 				t.Fatalf("growth = %v, want %v", growth, tt.growth)
 			}
 		})
+	}
+}
+
+func TestEachTokenKindPairsEveryKindWithItsOwn(t *testing.T) {
+	// Arrange
+	was := &conversationv1.VendorTokens{UncachedInput: 1, CacheRead: 2, CacheWrite_5M: 3, CacheWrite_1H: 4, Output: 5}
+	now := &conversationv1.VendorTokens{UncachedInput: 10, CacheRead: 20, CacheWrite_5M: 30, CacheWrite_1H: 40, Output: 50}
+
+	// Act
+	got := eachTokenKind(was, now, grew[uint64])
+
+	// Assert
+	want := &conversationv1.VendorTokens{UncachedInput: 9, CacheRead: 18, CacheWrite_5M: 27, CacheWrite_1H: 36, Output: 45}
+	if !proto.Equal(got, want) {
+		t.Fatalf("eachTokenKind = %v, want %v", got, want)
 	}
 }
 

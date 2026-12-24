@@ -171,6 +171,17 @@ func grew[N uint64 | float64](was, now N) N {
 	return 0
 }
 
+// eachTokenKind answers the tokens of applied to was and now, kind by kind.
+func eachTokenKind(was, now *conversationv1.VendorTokens, of func(was, now uint64) uint64) *conversationv1.VendorTokens {
+	return &conversationv1.VendorTokens{
+		UncachedInput: of(was.GetUncachedInput(), now.GetUncachedInput()),
+		CacheRead:     of(was.GetCacheRead(), now.GetCacheRead()),
+		CacheWrite_5M: of(was.GetCacheWrite_5M(), now.GetCacheWrite_5M()),
+		CacheWrite_1H: of(was.GetCacheWrite_1H(), now.GetCacheWrite_1H()),
+		Output:        of(was.GetOutput(), now.GetOutput()),
+	}
+}
+
 // advanceMark answers the mark moved to the furthest of mark and frame, and
 // the growth frame holds beyond mark. A figure frame leaves out keeps its
 // mark. The heap is a snapshot and no part of either.
@@ -225,16 +236,8 @@ func advanceMark(mark, frame *shimv1.ShimMeasurements) (next, growth *shimv1.Shi
 		far, added := proto.CloneOf(now), proto.CloneOf(now)
 		a, b := was.GetTokens(), now.GetTokens()
 		far.Calls, added.Calls = max(was.GetCalls(), now.GetCalls()), grew(was.GetCalls(), now.GetCalls())
-		far.Tokens = &conversationv1.VendorTokens{
-			UncachedInput: max(a.GetUncachedInput(), b.GetUncachedInput()), CacheRead: max(a.GetCacheRead(), b.GetCacheRead()),
-			CacheWrite_5M: max(a.GetCacheWrite_5M(), b.GetCacheWrite_5M()), CacheWrite_1H: max(a.GetCacheWrite_1H(), b.GetCacheWrite_1H()),
-			Output: max(a.GetOutput(), b.GetOutput()),
-		}
-		added.Tokens = &conversationv1.VendorTokens{
-			UncachedInput: grew(a.GetUncachedInput(), b.GetUncachedInput()), CacheRead: grew(a.GetCacheRead(), b.GetCacheRead()),
-			CacheWrite_5M: grew(a.GetCacheWrite_5M(), b.GetCacheWrite_5M()), CacheWrite_1H: grew(a.GetCacheWrite_1H(), b.GetCacheWrite_1H()),
-			Output: grew(a.GetOutput(), b.GetOutput()),
-		}
+		far.Tokens = eachTokenKind(a, b, func(was, now uint64) uint64 { return max(was, now) })
+		added.Tokens = eachTokenKind(a, b, grew[uint64])
 		spend[tag] = far
 		growth.VendorSpend = append(growth.VendorSpend, added)
 	}
