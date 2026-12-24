@@ -559,9 +559,9 @@ memory; under it the merge queue's overlapping runs, 13 slots each on a
   two runs filled the ceiling: 98 of the last 100 runs waited, half of them over
   641s (2026-12-23).
   Seats go to waiting runs in rank order, the merge queue's head first, as
-  core seats do, and within a rank in line: no run is seated past the one at the
-  head of its rank's line, so small disks never keep a full one waiting. A
-  waiting run blocks on the held seats' locks, rereads the
+  core seats do, and within a rank in the order the runs came
+  (`testrun/internal/seats/line.go`): no run is seated past the one at the head
+  of its rank's line, so small disks never keep a full one waiting. A waiting run blocks on the held seats' locks, rereads the
   memory every `ramdisk.MemoryRecheck`, and states every wait and grant in the
   run log with the memory reading, the ceiling, the wired total and the
   holders by workspace name (`testrun/seatwait`), which the merge bubble's

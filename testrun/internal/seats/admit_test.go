@@ -352,11 +352,8 @@ func TestAdmitSeatsNoTakerPastTheHeadOfItsRanksLine(t *testing.T) {
 func TestAdmitIgnoresTheLineOfAnotherRank(t *testing.T) {
 	// Arrange: a rank-19 taker holds its rank's line.
 	p := Pool{Dir: t.TempDir(), Prefix: "ram", N: 1, What: "test"}
-	other, err := p.lock(p.linePath(19), syscall.LOCK_EX)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer other.Close()
+	other := inLine(t, p, runA)
+	defer other.leave()
 
 	// Act: admitted fails the test if the gate (rank 10) waits at all.
 	s := admitted(t, p, gate)
@@ -367,13 +364,10 @@ func TestAdmitIgnoresTheLineOfAnotherRank(t *testing.T) {
 	}
 }
 
-func TestATakerCutInLineLetsTheLineGoWhenItArrives(t *testing.T) {
+func TestATakerCutInLineLeavesIt(t *testing.T) {
 	// Arrange: an earlier taker holds the line, and this one is cut behind it.
 	p := Pool{Dir: t.TempDir(), Prefix: "ram", N: 1, What: "test"}
-	earlier, err := p.lock(p.linePath(gate.Rank), syscall.LOCK_EX)
-	if err != nil {
-		t.Fatal(err)
-	}
+	earlier := inLine(t, p, gate)
 	cut := make(chan struct{})
 	a := admitAll(t, gate)
 	a.Cut = cut
@@ -383,7 +377,7 @@ func TestATakerCutInLineLetsTheLineGoWhenItArrives(t *testing.T) {
 	}
 
 	// Act
-	if err := earlier.Close(); err != nil {
+	if err := earlier.leave(); err != nil {
 		t.Fatal(err)
 	}
 
@@ -429,11 +423,8 @@ func TestAdmitRefusesACheckAnswerNothingWouldEnd(t *testing.T) {
 func TestAWaitInLineThatCannotBeStatedEnds(t *testing.T) {
 	// Arrange
 	p := Pool{Dir: t.TempDir(), Prefix: "ram", N: 1, What: "test"}
-	earlier, err := p.lock(p.linePath(gate.Rank), syscall.LOCK_EX)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer earlier.Close()
+	earlier := inLine(t, p, gate)
+	defer earlier.leave()
 	a := admitAll(t, gate)
 	a.Waiting = func(Wait) error { return errors.New("the memory read failed") }
 
@@ -506,12 +497,8 @@ func TestTheLineIsLetGoOnEveryWayOut(t *testing.T) {
 			tc.out(t, p)
 
 			// Assert
-			line, err := p.lock(p.linePath(gate.Rank), syscall.LOCK_EX|syscall.LOCK_NB)
-			if err != nil {
-				t.Fatalf("the rank's line is still held: %v", err)
-			}
-			if err := line.Close(); err != nil {
-				t.Fatal(err)
+			if left := ticketFiles(t, p); len(left) > 0 {
+				t.Fatalf("the rank's line still holds %v", left)
 			}
 		})
 	}
@@ -599,11 +586,7 @@ func TestACutTakerStopsWaitingAndTakesNoSeat(t *testing.T) {
 				defer better.Close()
 			}
 			if tc.inLine {
-				earlier, err := p.lock(p.linePath(gate.Rank), syscall.LOCK_EX)
-				if err != nil {
-					t.Fatal(err)
-				}
-				defer earlier.Close()
+				defer inLine(t, p, gate).leave()
 			}
 			cut := make(chan struct{})
 			waits := make(chan Wait, 1)
