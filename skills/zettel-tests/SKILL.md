@@ -626,6 +626,22 @@ coverage impact (always none).
     - Pitfall inside the fix: a schema dump is not the whole file. Three steps seed rows, and one row holds the instant it was written; compare the rows, the numbering and the header as well as `sqlite_master`.
     - Coverage impact: none; the replay still runs in the tests, which fail when the committed statements would create any other file.
 
+28. **Every migration case carrying its own file through the whole chain.**
+    - Evidence (2026-12-24, one targeted probe): the chain from layout 3 costs 430 ms of CPU, 139 of them in one step's 38 dropped columns, and SQLite parses the whole schema again at each `ALTER TABLE`. The cases of `daemon/internal/wsm` ran it, or most of it, about 150 times: 42 of the package's CPU-seconds in a merge gate, over 183 tests, against 25 for the other 1,915 in memory.
+    - Fix: each distinct old file is carried once per test binary, and cases with rows of their own write them at their own layouts onto one shared chain (`internal/wsm/carryforward_test.go`; `daemon/AGENTS.md`, "Testing a layout step"). Every case reads its own copy.
+    - Not taken: making the production chain cheaper. A user pays about 1 ms a step once; dropping step 222's columns through a rebuilt table would cascade into its children, and editing `sqlite_master` in place is unsafe.
+    - Coverage impact: none; every step still runs on the rows its case wrote at the layout before it, and the assertions still read this build's layout. `TestAFileCarriedForwardHoldsWhatAFreshOneDoes` still compares the oldest file, carried through every step, with a fresh one.
+
+29. **A test's in-memory database left open.**
+    - Evidence (2026-12-24, read from the source): each of about 1,000 `internal/merge` harnesses opened a state database at its start, needed or not, and none closed it, so the test binary held every one, about a megabyte each, until it ended.
+    - Fix: `wsmtest.MemoryOnDemand` opens it at the first call that needs it and closes it with the test; every package opens its state through `wsmtest`, held by a rule test.
+    - Coverage impact: none.
+
+30. **A process's CPU taken off its parent before the parent held it.**
+    - Evidence (2026-12-24, a day's gates): `internal/merge` read 617 CPU-seconds of `test_binary`, minus 152 of `testrun`, minus 42 of `other` and 255 of `unsampled`, and looked as if it started many short children. It starts none. A large test binary leaves the process scan while it tears its memory down, and the sampler took its use off its wrapper there; when the unit ended before the next read, the use was lost and came back as `unsampled`.
+    - Fix: a process gone from the scan keeps what it was counted for until its parent's children grow by it (`testrun/internal/cores/testcpu.go`). Read a negative program in a sample from before this fix as the same amount of `unsampled` too many.
+    - Coverage impact: none.
+
 ## Changes that LOOK faster and are refused
 
 - Skipping a test, or moving it behind a flag nobody sets: coverage loss.
