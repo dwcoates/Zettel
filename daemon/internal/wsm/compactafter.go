@@ -18,7 +18,7 @@ package wsm
 //
 // IT IS ADDITIVE: the previous build's INSERTs name neither column, so a row
 // it writes takes the default 0, which is exactly what that build asked for.
-// The fresh-file schema appends this same text (schema.go), so a migrated file
+// The fresh-file schema appends this same text (schemareplay_test.go), so a migrated file
 // and a created one cannot differ.
 const compactAfterDDL = `
 ALTER TABLE merge_queue ADD COLUMN source_compact_after INTEGER NOT NULL DEFAULT 0;

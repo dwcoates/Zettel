@@ -24,7 +24,7 @@ import (
 // close moves it, and the beats resume. It is on the row, not in the keeper's
 // memory, so a restart keeps it. IT IS ADDITIVE: the previous build's writes
 // name no such column. The fresh-file schema appends this same text
-// (schema.go).
+// (schemareplay_test.go).
 const cacheColdDDL = `
 ALTER TABLE workspaces ADD COLUMN cache_cold_turn_at INTEGER;
 `

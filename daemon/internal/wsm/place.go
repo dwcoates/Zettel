@@ -9,7 +9,7 @@ import (
 )
 
 // THE REGISTRY ORDER is one order of every workspace, held as each row's
-// `place` (schema.go). The sidebar sorts each list of rows by it and the
+// `place` (schemareplay_test.go). The sidebar sorts each list of rows by it and the
 // editor's tab bar lists the open workspaces in it; both are views, and
 // nothing else decides order.
 //

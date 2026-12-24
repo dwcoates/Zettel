@@ -22,7 +22,7 @@ import (
 // workspace withheld at 19:55 under one daemon, its beat due at 20:32, was
 // judged missed at 00:13 by a successor two handovers on (2026-11-17). IT IS
 // ADDITIVE: the previous build's writes name neither column. The fresh-file
-// schema appends this same text (schema.go).
+// schema appends this same text (schemareplay_test.go).
 const keepaliveOwingDDL = `
 ALTER TABLE workspaces ADD COLUMN keepalive_owed_none_at INTEGER;
 ALTER TABLE workspaces ADD COLUMN keepalive_owed_from INTEGER;

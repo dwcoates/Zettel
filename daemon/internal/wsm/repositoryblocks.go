@@ -33,7 +33,7 @@ import (
 // IT IS ADDITIVE: the previous build names no such table, so it neither
 // reads nor writes it, and draws a parent's children as it always did. The
 // trigger refuses a block of the parent's own repository: those children are
-// no block. The fresh-file schema appends this same text (schema.go).
+// no block. The fresh-file schema appends this same text (schemareplay_test.go).
 const repositoryBlocksDDL = `
 CREATE TABLE repository_blocks (
   parent_id TEXT NOT NULL REFERENCES workspaces(id) ON DELETE CASCADE,

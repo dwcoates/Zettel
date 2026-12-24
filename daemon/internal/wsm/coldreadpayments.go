@@ -28,7 +28,7 @@ import (
 
 // coldReadPaymentsDDL is the layout-57 addition. A new table, so the step is
 // additive: the build before it never names it. The fresh-file schema appends
-// this same text (schema.go), so a migrated file and a created one cannot
+// this same text (schemareplay_test.go), so a migrated file and a created one cannot
 // differ.
 const coldReadPaymentsDDL = `
 CREATE TABLE cold_read_payments (
