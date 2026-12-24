@@ -1959,6 +1959,20 @@ of its own down, and the parent goes after it."
     (should (zettel-workspace-test-verbs--messaged-p
              "zettel: workspace creation FAILED: the daemon refused it: unknown-repository"))))
 
+(ert-deftest zettel-workspace-verbs-a-create-that-signals-leaves-no-progress-registered ()
+  "A create with no daemon, or of a form refused here, registers no op.
+Nothing was sent, so nothing would ever end the registration."
+  (dolist (case (list (list :standard (lambda (&rest _) (user-error "No daemon")))
+                      (list :bogus (lambda (&rest _) 'test-conn))))
+    (zettel-workspace-test-verbs--with nil
+      (let ((zettel-workspace-mutation-progress--pending (make-hash-table :test 'equal)))
+        (cl-letf (((symbol-function 'zettel-workspace-verbs--conn) (nth 1 case)))
+          ;; Act.
+          (should-error (zettel-workspace-verb-create (zettel-workspace-test-verbs--repo-ref) (car case)))
+          ;; Assert.
+          (should (= 0 (hash-table-count zettel-workspace-mutation-progress--pending)))
+          (should-not (zettel-workspace-test-verbs--request :create)))))))
+
 (ert-deftest zettel-workspace-verbs-create-one-shot-policy-missing-names-the-directory ()
   "A one-shot refused for want of a repository policy names the directory the
 user must write.  EMACS NEVER LOOKS AT THE FILESYSTEM FOR THIS: the daemon

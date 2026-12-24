@@ -1487,35 +1487,40 @@ and the new workspace's tab arrives through the roster push."
   ;; arrive on the daemon-level WatchDaemon stream keyed on OP-ID -- the one
   ;; channel open before this workspace exists.  The callbacks that render them
   ;; are registered BEFORE the send, so a progress event never outruns them.
-  (let ((op-id (zettel-workspace-mutation-progress-new-op-id))
-        (arrival-reason (if fork-of "forked" "created"))
-        ;; THE ACK AND THE PROGRESS STREAM ARE TWO CHANNELS, so the daemon's
-        ;; first stage push can overtake the rpc's own ack.  Once anything
-        ;; later in the sequence has been shown, the ack has nothing left to
-        ;; say and would only put an older line over a newer one.
-        (progressed nil))
-    (zettel-workspace-verbs-register-create-progress
-     op-id arrival-reason (lambda () (setq progressed t)))
+  (let* ((op-id (zettel-workspace-mutation-progress-new-op-id))
+         (arrival-reason (if fork-of "forked" "created"))
+         ;; THE ACK AND THE PROGRESS STREAM ARE TWO CHANNELS, so the daemon's
+         ;; first stage push can overtake the rpc's own ack.  Once anything
+         ;; later in the sequence has been shown, the ack has nothing left to
+         ;; say and would only put an older line over a newer one.
+         (progressed nil)
+         (request
+          (list :repository repository
+                :form (zettel-workspace-verbs--create-form
+                       form :initial-prompt initial-prompt :name name
+                       :prompt prompt :context context
+                       :relationship (zettel-workspace-verbs--relationship owner))
+                :requester (list :arm :user)
+                :context-origin (if fork-of
+                                    (list :arm :fork :value fork-of)
+                                  (list :arm :fresh))
+                :model model
+                :priority (zettel-workspace-verbs--level-arm priority)
+                :allow-ungated allow-ungated
+                :create-prompt create-prompt
+                :op-id op-id)))
     ;; THE ACK UX IS IMMEDIATE: the minibuffer reflects the create the instant
     ;; the command runs, not when the slow work finishes -- the owner's rule
     ;; that phases are messages, not only a mode line.
     (zettel-workspace-workspace-progress-report :create :requested)
+    ;; NOTHING THAT CAN SIGNAL STANDS BETWEEN THE REGISTRATION AND THE SEND: a
+    ;; form that is refused or a daemon that is not there ends the command
+    ;; first, and leaves no op registered that nothing will ever end.
+    (setq conn (or conn (zettel-workspace-verbs--conn)))
+    (zettel-workspace-verbs-register-create-progress
+     op-id arrival-reason (lambda () (setq progressed t)))
     (zettel-workspace-verbs--send-op
-     op-id #'zettel-workspace-rpc-create-workspace (or conn (zettel-workspace-verbs--conn))
-     (list :repository repository
-           :form (zettel-workspace-verbs--create-form
-                  form :initial-prompt initial-prompt :name name
-                  :prompt prompt :context context
-                  :relationship (zettel-workspace-verbs--relationship owner))
-           :requester (list :arm :user)
-           :context-origin (if fork-of
-                               (list :arm :fork :value fork-of)
-                             (list :arm :fresh))
-           :model model
-           :priority (zettel-workspace-verbs--level-arm priority)
-           :allow-ungated allow-ungated
-           :create-prompt create-prompt
-           :op-id op-id)
+     op-id #'zettel-workspace-rpc-create-workspace conn request
      :op "create"
      :on-accepted
      (lambda (accepted)
