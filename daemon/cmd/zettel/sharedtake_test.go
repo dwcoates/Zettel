@@ -11,6 +11,7 @@ import (
 	"path/filepath"
 	"strings"
 	"sync"
+	"syscall"
 	"testing"
 	"time"
 
@@ -577,6 +578,33 @@ func TestTakeFailsWhenTheHoldersStreamCannotBeOpened(t *testing.T) {
 	}
 	if msg, ok := log.message(dlog.LevelError); !ok || msg != "the holder's stream of handed-back connections could not be opened" {
 		t.Fatalf("records = %+v, want the failure at ERROR", log.Records())
+	}
+}
+
+func TestTakeOpensTheHoldersStreamAgainAfterAShortage(t *testing.T) {
+	// Arrange: the host has no descriptor for the first subscription.
+	shared, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { shared.Close() })
+	claim, subscribed := &advertisingClaim{}, 0
+	s := &sharedTake{holder: "/h/daemon-holder.sock", accept: newPrivateAccept(t), claim: claim, log: &spyLogger{}, ensure: holderServes,
+		takeFn: func(context.Context, string, string) (net.Listener, error) { return shared, nil },
+		subscribeFn: func(ctx context.Context, control, name string) (server.Returned, error) {
+			subscribed++
+			if subscribed == 1 {
+				return nil, syscall.ENFILE
+			}
+			return noReturns(ctx, control, name)
+		}}
+
+	// Act
+	refused, err := s.take(), s.take()
+
+	// Assert
+	if !errors.Is(refused, syscall.ENFILE) || err != nil || len(claim.advertised) != 1 {
+		t.Fatalf("take = %v then %v, advertised %v; want the refusal, then the address advertised once", refused, err, claim.advertised)
 	}
 }
 

@@ -2197,7 +2197,13 @@ func (c *controller) writeDaemonAddrOnce(ctx context.Context, fields dlog.Contex
 		c.log.Debug(opAdopt, "daemon.addr is already written; nothing is written again", fields)
 		return false, nil
 	}
-	if err := hostshortage.Do(ctx, c.deps.Clock, c.log, opAdopt, "the write of daemon.addr", func() error {
+	// AN ADOPTION'S WRITE RUNS ON A CONTEXT NOTHING CANCELS, so the retry's
+	// waits end with the daemon's lifetime.
+	waits := ctx
+	if c.deps.Lifetime != nil {
+		waits = c.deps.Lifetime
+	}
+	if err := hostshortage.Do(waits, c.deps.Clock, c.log, opAdopt, "the write of daemon.addr", func() error {
 		return c.deps.WriteDaemonAddr(ctx)
 	}); err != nil {
 		return false, err

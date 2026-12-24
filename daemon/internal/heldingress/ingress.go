@@ -122,6 +122,7 @@ func (i *ingress) Run(ctx context.Context) error {
 		err := i.Sweep(ctx)
 		if ctx.Err() == nil && wsm.RefusedByShortage(err) {
 			if err := retry.Wait(ctx, err); err != nil {
+				sweptFleet()
 				log.Info(opRun, "stopped watching the held-prompt ingress during a host shortage", nil)
 				return err
 			}

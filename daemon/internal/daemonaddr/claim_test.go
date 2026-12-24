@@ -1098,6 +1098,36 @@ func TestAWaiterWhoseContextEndsIsAnsweredWithItsCause(t *testing.T) {
 	}
 }
 
+// A FAILED WAIT IS NOT THE CLAIM'S LAST WORD: a momentary refusal of the serving
+// lock otherwise kept the successor from ever taking over.
+func TestAwaitBootClaimWaitsAnewAfterAFailedWait(t *testing.T) {
+	// Arrange: the serving lock cannot be opened, so the won claim is let go.
+	path := filepath.Join(t.TempDir(), "daemon.addr")
+	successor, err := BindJoining(path, 0)
+	if err != nil {
+		t.Fatalf("BindJoining: %v", err)
+	}
+	defer successor.Close()
+	if err := os.Mkdir(ServingPath(path), 0o700); err != nil {
+		t.Fatalf("mkdir: %v", err)
+	}
+	refused := successor.AwaitBootClaim(context.Background())
+	if err := os.Remove(ServingPath(path)); err != nil {
+		t.Fatalf("remove: %v", err)
+	}
+
+	// Act
+	err = successor.AwaitBootClaim(context.Background())
+
+	// Assert
+	if refused == nil || err != nil {
+		t.Fatalf("AwaitBootClaim = %v then %v, want the refusal and then the claim", refused, err)
+	}
+	if err := successor.Publish(); err != nil {
+		t.Fatalf("Publish = %v, want it under the claim held", err)
+	}
+}
+
 // TestAnAnsweredWaitTouchesNothingInTheStateDirectory pins where the wait's
 // lock file is opened: on the caller's goroutine. Opened by the waiting
 // goroutine instead, a late-scheduled one created daemon.lock after its caller
@@ -1350,11 +1380,13 @@ func TestAWaitAbandonedBeforeCloseCreatesNoLockFileAfterIt(t *testing.T) {
 		t.Fatalf("remove the lock file: %v", err)
 	}
 
+	wait := successor.(*claim).bootWait
+
 	// Act: the incumbent lets go, so the abandoned wait lands and settles.
 	if err := incumbent.Close(); err != nil {
 		t.Fatalf("incumbent Close: %v", err)
 	}
-	<-successor.(*claim).bootWait
+	<-wait.settled
 
 	// Assert: the wait never named the path again, so nothing recreated it.
 	if _, err := os.Stat(LockPath(path)); !os.IsNotExist(err) {
