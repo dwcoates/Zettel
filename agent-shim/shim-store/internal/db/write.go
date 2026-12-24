@@ -449,11 +449,12 @@ func (d *DB) applyEntry(ctx context.Context, tx *sql.Tx, base logging.Fields, r 
 		d.log.LogVerbose(fields, "owner_unknown entry placed in the book that holds its upsert_key entries_index={entries_index}", logging.Values{"entries_index": r.index})
 	}
 
-	skip, retiredFrom, prior, err := d.applyIdentityPolicy(ctx, tx, fields, &r)
+	verdict, err := d.applyIdentityPolicy(ctx, tx, fields, &r)
 	if err != nil {
 		return d.refuse(fields, err)
 	}
-	if skip != nil {
+	retiredFrom, prior := verdict.retiredFrom, verdict.prior
+	if skip := verdict.skip; skip != nil {
 		// A LEGACY BOOK-CONFLICT IS A SKIP, NOT A BATCH-FATAL REFUSAL. The
 		// stored row is kept, this entry lands nothing (no upsert, no ledger
 		// row, so a later replay skips it again — idempotent), and the batch's
@@ -523,6 +524,13 @@ func (d *DB) applyEntry(ctx context.Context, tx *sql.Tx, base logging.Fields, r 
 		d.log.Log(warn, "workflow ingestion not implemented this wave — the entry is stored as never-served residue and the workflow table is untouched entries_index={entries_index}", logging.Values{"entries_index": r.index})
 	}
 
+	// A CONCLUSION ABOUT TO BE WRITTEN AGAIN IS NOT DISPLACED: the row ends
+	// naming it, so the row itself goes on answering for it.
+	if reassert == nil {
+		if err := d.rememberDisplaced(ctx, tx, r.upsertKey, verdict.stored); err != nil {
+			return d.refuse(fields, err)
+		}
+	}
 	if err := d.landRow(ctx, tx, fields, r, cursor, nextSeq, now, result, retiredFrom, true); err != nil {
 		return err
 	}
@@ -693,19 +701,32 @@ func (d *DB) currentWriteSeq(ctx context.Context, tx *sql.Tx) (uint64, error) {
 	return seq, nil
 }
 
+// absorbedSQL binds the write id twice. Each half is one seek of a unique
+// index. At package scope so the suite EXPLAINs the production text.
+const absorbedSQL = `SELECT 1 FROM write_ledger WHERE write_id = ?
+	  UNION ALL
+	  SELECT 1 FROM entry WHERE write_id = ? AND plane = 1
+	  LIMIT 1`
+
 // absorbedBefore reports whether this exact write already landed, by asking
-// the WRITE LEDGER rather than the `entry` row.
+// the WRITE LEDGER and the `entry` row together.
 //
-// THE LEDGER IS THE WHOLE POINT. `entry.write_id` holds only the LATEST write
-// applied to a row, so probing it answered "has this write landed?" with "is
-// this write the most recent one?" — and a replay of a SUPERSEDED write (w1
-// after w2 settled the same upsert_key) read as never-seen, was re-applied over
-// the newer content, and bumped write_seq, re-delivering the regressed line to
-// every live watcher. The ledger keeps one row per write ever APPLIED, so
-// absorption is a single indexed lookup that no later write can erase.
+// THE LEDGER IS ASKED because `entry.write_id` holds only the LATEST write
+// applied to a row. On its own it read a replay of a SUPERSEDED write (w1 after
+// w2 settled the same upsert_key) as never-seen, re-applied it over the newer
+// content, and bumped write_seq, re-delivering the regressed line to every live
+// watcher.
+//
+// THE ENTRY IS ASKED because a later build of this store may leave a write out
+// of the ledger while its row names it, and a failed deploy hands that build's
+// database back to this one. This build records every write as it lands.
+//
+// THE ENTRY IS ASKED FOR STREAM-PLANE WRITES ONLY. A file-plane write is in the
+// ledger from the moment it lands until the sweep removes it (prune.go), and
+// past that a sidecar re-reading it is a restamp, not an absorption.
 func (d *DB) absorbedBefore(ctx context.Context, tx *sql.Tx, writeID string) (bool, error) {
 	var one int
-	switch err := tx.QueryRowContext(ctx, `SELECT 1 FROM write_ledger WHERE write_id = ?`, writeID).Scan(&one); {
+	switch err := tx.QueryRowContext(ctx, absorbedSQL, writeID, writeID).Scan(&one); {
 	case err == nil:
 		return true, nil
 	case errors.Is(err, sql.ErrNoRows):
@@ -782,45 +803,61 @@ func (d *DB) recordApplied(ctx context.Context, tx *sql.Tx, r routed, cursor *st
 // store stopped keeping hook records, and the write supersedes it in place as
 // any same-kind write would.
 //
-// The stored row is handed back (`prior`) whenever it was superseded in place,
-// so the caller can see whether the write changes anything at all.
-func (d *DB) applyIdentityPolicy(ctx context.Context, tx *sql.Tx, fields logging.Fields, r *routed) (skip *SkippedEntry, retiredFrom string, prior *storedRow, err error) {
+// The stored row is handed back (`stored`) whenever the write takes it, and
+// again as `prior` whenever it was superseded in place, so the caller can see
+// whether the write changes anything at all.
+func (d *DB) applyIdentityPolicy(ctx context.Context, tx *sql.Tx, fields logging.Fields, r *routed) (identityVerdict, error) {
 	row := &storedRow{}
 	switch err := tx.QueryRowContext(ctx,
-		`SELECT position, write_seq, plane, book_agent_id, kind, frame FROM entry WHERE upsert_key = ?`, r.upsertKey).
-		Scan(&row.position, &row.writeSeq, &row.plane, &row.book, &row.kind, &row.frame); {
+		`SELECT position, write_id, write_seq, plane, book_agent_id, kind, frame, last_written_at_ms FROM entry WHERE upsert_key = ?`, r.upsertKey).
+		Scan(&row.position, &row.writeID, &row.writeSeq, &row.plane, &row.book, &row.kind, &row.frame, &row.lastWrittenAtMs); {
 	case errors.Is(err, sql.ErrNoRows):
 		// A first insert has no identity to change.
-		return nil, "", nil, nil
+		return identityVerdict{}, nil
 	case err != nil:
-		return nil, "", nil, storagef(err, "reading the identity of row %q", r.upsertKey)
+		return identityVerdict{}, storagef(err, "reading the identity of row %q", r.upsertKey)
 	}
 	if row.kind == kindKeepaliveRetired && r.kind != kindKeepaliveRetired {
-		return nil, row.kind, nil, nil
+		return identityVerdict{stored: row, retiredFrom: row.kind}, nil
 	}
 	if row.kind == kindRetired && r.kind == kindPageLine {
 		if row.book.Valid != r.book.Valid || row.book.String != r.book.String {
-			return &SkippedEntry{UpsertKey: r.upsertKey, FromBook: nullableBook(row.book), ToBook: nullableBook(r.book)}, "", nil, nil
+			return identityVerdict{skip: &SkippedEntry{UpsertKey: r.upsertKey, FromBook: nullableBook(row.book), ToBook: nullableBook(r.book)}}, nil
 		}
-		return nil, row.kind, nil, d.carryStoredStamps(fields, r, row.frame)
+		return identityVerdict{stored: row, retiredFrom: row.kind}, d.carryStoredStamps(fields, r, row.frame)
 	}
 	if row.kind != r.kind && !hookLineDropsStoredLine(row.kind, r.kind) {
-		return nil, "", nil, invalidSitef(SiteUpsertChangesIdentity,
+		return identityVerdict{}, invalidSitef(SiteUpsertChangesIdentity,
 			entryField(r.index, "agent_update"),
 			"entries[%d] (upsert_key=%q) would change the row's kind from %q to %q — an upsert supersedes a row's content, never its identity",
 			r.index, r.upsertKey, row.kind, r.kind)
 	}
 	if row.book.Valid != r.book.Valid || row.book.String != r.book.String {
-		return &SkippedEntry{
+		return identityVerdict{skip: &SkippedEntry{
 			UpsertKey: r.upsertKey,
 			FromBook:  nullableBook(row.book),
 			ToBook:    nullableBook(r.book),
-		}, "", nil, nil
+		}}, nil
 	}
 	if err := d.carryStoredStamps(fields, r, row.frame); err != nil {
-		return nil, "", nil, err
+		return identityVerdict{}, err
 	}
-	return nil, "", row, nil
+	return identityVerdict{stored: row, prior: row}, nil
+}
+
+// identityVerdict is what applyIdentityPolicy decided about a write and the row
+// its key already names. All unset is a first insert.
+type identityVerdict struct {
+	// skip is the entry left unapplied, because its row is in another book.
+	skip *SkippedEntry
+	// stored is the row this write takes over: the one whose write id the row
+	// stops naming (displaced.go). Unset on a first insert and on a skip.
+	stored *storedRow
+	// prior is stored again when the write supersedes it in place, and unset
+	// when it was a retired row, which holds no content to compare with.
+	prior *storedRow
+	// retiredFrom is the retired kind the write supersedes, "" otherwise.
+	retiredFrom string
 }
 
 // hookLineDropsStoredLine reports whether a write of kind `incoming` onto a row
@@ -876,11 +913,15 @@ func (d *DB) placeUnownedLine(ctx context.Context, tx *sql.Tx, r routed) (routed
 // judged and what the unchanged-content test compares against.
 type storedRow struct {
 	position int64
-	writeSeq uint64
-	plane    int64
-	book     sql.NullString
-	kind     string
-	frame    []byte
+	// writeID is the write the row names now, and lastWrittenAtMs when it
+	// landed.
+	writeID         string
+	writeSeq        uint64
+	plane           int64
+	book            sql.NullString
+	kind            string
+	frame           []byte
+	lastWrittenAtMs int64
 }
 
 // sameContentBarVersion reports whether a FILE-PLANE write would store exactly

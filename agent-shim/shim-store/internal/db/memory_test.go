@@ -31,7 +31,7 @@ func TestOpenInMemoryStartsAtThisBinarysSchema(t *testing.T) {
 	if err != nil {
 		t.Fatalf("inspectSchema: %v", err)
 	}
-	if version != SchemaVersion || !slicesEqual(shapeTables(tables), shapeTables(schemaTables)) {
+	if version != SchemaVersion || !slicesEqual(tables, schemaTables) {
 		t.Fatalf("schema = version %d tables %v, want version %d tables %v", version, tables, SchemaVersion, schemaTables)
 	}
 }

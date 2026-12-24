@@ -1096,13 +1096,18 @@ var writeBatchStatements = []struct {
 		statement: `SELECT COALESCE(MAX(write_seq), 0) FROM entry`,
 	},
 	{
-		name:      "the absorption probe against the write ledger",
-		statement: `SELECT 1 FROM write_ledger WHERE write_id = ?`,
-		args:      []any{"corpus-write-1"},
+		name:      "the absorption probe against the write ledger and the entry",
+		statement: absorbedSQL,
+		args:      []any{"corpus-write-1", "corpus-write-1"},
+	},
+	{
+		name:      "the ledger insert of a displaced write",
+		statement: rememberDisplacedSQL,
+		args:      []any{"w", "k", 1, testNow},
 	},
 	{
 		name:      "the identity probe against the entry row",
-		statement: `SELECT book_agent_id, kind FROM entry WHERE upsert_key = ?`,
+		statement: `SELECT position, write_id, write_seq, plane, book_agent_id, kind, frame, last_written_at_ms FROM entry WHERE upsert_key = ?`,
 		args:      []any{"corpus-key-1"},
 	},
 	{

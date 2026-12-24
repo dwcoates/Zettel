@@ -381,6 +381,44 @@ func TestActivityIsTerminalIsFalseForAnItemWithNoArm(t *testing.T) {
 	}
 }
 
+// ---- progress detection ----
+
+func TestActivityIsProgress(t *testing.T) {
+	tests := []struct {
+		name     string
+		activity *conversationv1.AgentActivity
+		want     bool
+	}{
+		{"a response's update", activityOf(proseGrowing("a")), true},
+		{"a thinking block's update", activityOf(thinkingOn()), true},
+		{"a subagent's update", activityOf(subagentGoing("agent-2")), true},
+		{"a shell call's beat", activityOf(bashBeat()), true},
+		{"a write call's beat", activityOf(&conversationv1.AgentWrite{Result: &conversationv1.AgentWrite_Progress{Progress: &conversationv1.AgentToolCallProgress{}}}), true},
+		{"a response's start", activityOf(prose()), false},
+		{"a response's conclusion", activityOf(proseSaying("a")), false},
+		{"a subagent's start", activityOf(subagentStart("agent-2")), false},
+		{"a shell call's output", activityOf(bashOutput()), false},
+		{"an activity with no item", &conversationv1.AgentActivity{}, false},
+		{"no activity", nil, false},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			// Act
+			got := activityIsProgress(tc.activity)
+
+			// Assert
+			if got != tc.want {
+				t.Fatalf("activityIsProgress = %t, want %t", got, tc.want)
+			}
+		})
+	}
+}
+
+// activityOf is an activity holding ITEM.
+func activityOf(item any) *conversationv1.AgentActivity {
+	return activityFrame("agent-1", "act-1", item).GetUpdate().GetActivity()
+}
+
 // ---- fixtures used only by this file ----
 
 func withoutPlane(entry *storev1.StoreEntry) *storev1.StoreEntry {
