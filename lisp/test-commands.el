@@ -1695,7 +1695,7 @@ formatted `info' records, newest first."
     ;; Act
     (zettel-workspace--step-workspace 1 (lambda (_) '("a" "b")) "probe" 'probe)
     ;; Assert
-    (should (member "elisp.commands.probe n=1 from=a target=b" records))))
+    (should (cl-member "elisp.commands.probe n=1 from=a target=b pressed-ms=" records :test #'string-prefix-p))))
 
 (ert-deftest zettel-workspace-test-commands-step-off-the-ring-is-a-logged-no-op ()
   "A start the ring does not hold requests nothing and records its op's
@@ -1733,7 +1733,7 @@ is requested."
       ;; Assert
       (should (equal seen '("b" ("a" "b" "c"))))
       (should (equal requests '(("a" probe))))
-      (should (member "elisp.commands.probe n=1 from=b target=a" records)))))
+      (should (cl-member "elisp.commands.probe n=1 from=b target=a pressed-ms=" records :test #'string-prefix-p)))))
 
 (ert-deftest zettel-workspace-test-commands-step-to-with-no-target-is-a-logged-no-op ()
   "A target function answering nil requests nothing and records its op's
@@ -2161,8 +2161,24 @@ target, not from the tab still shown, so rapid presses walk the bar."
     (zettel-workspace-test-commands--with-bar '("first" "second" "third") "first"
       (zettel-workspace-switch-right))
     ;; Assert
-    (should (member "elisp.commands.cycle n=1 from=first target=second"
-                    (zettel-workspace-test-commands--info-messages)))))
+    (should (cl-member "elisp.commands.cycle n=1 from=first target=second pressed-ms="
+                    (zettel-workspace-test-commands--info-messages) :test #'string-prefix-p))))
+
+(ert-deftest zettel-workspace-test-commands-each-press-of-one-chord-is-a-record-of-its-own ()
+  "Two presses that go the same way name two instants, so neither repeats the other."
+  (dolist (press (list #'zettel-workspace-switch-right (lambda () (zettel-workspace-switch-to-workspace 2))))
+    ;; Arrange
+    (let ((now 1700000000000))
+      (cl-letf (((symbol-function 'zettel-workspace--now-unix-ms) (lambda () (cl-incf now))))
+        ;; Act
+        (zettel-workspace-test-commands--capturing-info
+          (dotimes (_ 2)
+            (zettel-workspace-test-commands--with-bar '("first" "second") "first" (funcall press)))
+          ;; Assert
+          (let ((records (cl-remove-if-not (lambda (message) (string-search " target=second pressed-ms=" message))
+                                           (zettel-workspace-test-commands--info-messages))))
+            (should (= 2 (length records)))
+            (should-not (equal (car records) (cadr records)))))))))
 
 (ert-deftest zettel-workspace-test-commands-cycle-left-records-its-target ()
   "Cycling left writes `elisp.commands.cycle n=-1 target=<ws>'."
@@ -2171,8 +2187,8 @@ target, not from the tab still shown, so rapid presses walk the bar."
     (zettel-workspace-test-commands--with-bar '("first" "second" "third") "third"
       (zettel-workspace-switch-left))
     ;; Assert
-    (should (member "elisp.commands.cycle n=-1 from=third target=second"
-                    (zettel-workspace-test-commands--info-messages)))))
+    (should (cl-member "elisp.commands.cycle n=-1 from=third target=second pressed-ms="
+                    (zettel-workspace-test-commands--info-messages) :test #'string-prefix-p))))
 
 (ert-deftest zettel-workspace-test-commands-cycle-is-never-recorded-on-the-debug-rung ()
   "The cycle record must not sit below the default durable threshold.
@@ -2545,8 +2561,8 @@ section's last."
     (zettel-workspace-test-commands--with-bar '("first" "second" "third") "first"
       (zettel-workspace-switch-to-workspace 2))
     ;; Assert
-    (should (member "elisp.commands.switch-to-workspace n=2 target=second"
-                    (zettel-workspace-test-commands--info-messages)))))
+    (should (cl-member "elisp.commands.switch-to-workspace n=2 target=second pressed-ms="
+                    (zettel-workspace-test-commands--info-messages) :test #'string-prefix-p))))
 
 (ert-deftest zettel-workspace-test-commands-switch-to-workspace-records-out-of-range ()
   "A press past the end of the bar records its miss durably."

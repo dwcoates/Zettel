@@ -1898,7 +1898,11 @@ the durable threshold is `info' by default, so on the debug rung every switch
 the user made left nothing on disk: realtest 4 drove four real chords, every
 one switched correctly, and not one could be read back afterwards.  A routine
 action is never promoted to `warn' to make it easier to find -- the realtest
-harvest fails a run on every warning."
+harvest fails a run on every warning.
+
+IT NAMES ITS PRESS by the instant of it, so that each press leaves its own
+record: one that said what another said within a minute would be counted
+instead of written (log-repeats.el)."
   (let* ((names (zettel-workspace--drawn-tab-names))
          (shown (zettel-workspace--ws-current-name))
          (current (or (zettel-workspace-host-pending-selection) shown))
@@ -1907,8 +1911,8 @@ harvest fails a run on every warning."
     (if (null target)
         (zettel-workspace--info log-ws "elisp.commands.{op}-no-position n={n} tabs={tabs} from={from}" :op op
                           :n n :tabs (length names) :from current)
-      (zettel-workspace--info log-ws "elisp.commands.{op} n={n} from={from} target={target}" :op op
-                        :n n :from current :target target)
+      (zettel-workspace--info log-ws "elisp.commands.{op} n={n} from={from} target={target} pressed-ms={pressed_ms}" :op op
+                        :n n :from current :target target :pressed_ms (zettel-workspace--now-unix-ms))
       (let ((ref (and ref-fn (funcall ref-fn target))))
         (if ref
             (zettel-workspace-host-request-switch ref trigger target)
@@ -2259,8 +2263,9 @@ afterwards is a logging defect."
                         :n index :target (car tab))
       (message "[zettel] Tab %d (%s) is still opening" index (car tab)))
      (t
-      (zettel-workspace--info log-ws "elisp.commands.switch-to-workspace n={n} target={target}"
-                        :n index :target (car tab))
+      ;; Each press leaves its own record (`zettel-workspace--step-workspace-to').
+      (zettel-workspace--info log-ws "elisp.commands.switch-to-workspace n={n} target={target} pressed-ms={pressed_ms}"
+                        :n index :target (car tab) :pressed_ms (zettel-workspace--now-unix-ms))
       (zettel-workspace-host-request-switch (car tab) 'slot)))))
 
 (defun zettel-workspace--tab-slot (char)
