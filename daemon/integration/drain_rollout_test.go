@@ -585,19 +585,16 @@ func TestHandoverTransfersAFreeWorkspaceThroughTheAdoptionRendezvous(t *testing.
 	// The owner's rulings: a handover moves a workspace (2026-09-27) and a
 	// newer build replaces its shim (2026-12-21) WITHOUT waiting for its work to
 	// end and without interrupting it.
-	t.Run("the busy workspace is adopted and its shim replaced mid-turn, and its held prompts drain in order", func(t *testing.T) {
+	var newer *harness.ShimControl
+	t.Run("the busy workspace is adopted and its shim replaced mid-turn", func(t *testing.T) {
 		requireAdopted(t, adopted)
-		newer := awaitReplacementShim(t, d, busy)
+		newer = awaitReplacementShim(t, d, busy)
 		if shell := newer.ExpectWatchBash(); shell.GetWork().GetValue() != "work-handover-1" {
 			t.Fatalf("the newer shim's shell watch = %v, want the running shell's", shell)
 		}
 		newer.AwaitAgentWatch()
-		// The adopted turn is still running, so nothing held has gone. The
-		// barrier is the successor's: the workspace is its now.
-		successorIdle := func() map[string]uint64 { return harness.AwaitIdleAt(t, d.Ctx(), successor) }
-		expectRPCCountAfter(t, successorIdle, newer, harness.RPCStartTurn, 0)
-		// The successor, and only the successor, takes the prompt written to
-		// the ingress, and holds it behind the ones held already.
+	})
+	t.Run("the successor alone takes the written prompt, once the last workspace is being adopted", func(t *testing.T) {
 		ctx, cancel := d.WaitCtx()
 		defer cancel()
 		ingested := harness.AwaitLogRecordFor(t, ctx, harness.WorkspaceLogPath(busy.ws.GetDir(), "daemon"), "the successor's ingest", func(r harness.LogRecord) bool {
@@ -610,6 +607,15 @@ func TestHandoverTransfersAFreeWorkspaceThroughTheAdoptionRendezvous(t *testing.
 			t.Fatalf("the successor ingested the entry at %s, before the last workspace's adoption began at %s", at, lastAdoption)
 		}
 		assertIngressEmpty(t, d.StateDir)
+	})
+	t.Run("the held prompts and the written one wait for the carried turn's end, then go in order and once each", func(t *testing.T) {
+		if newer == nil {
+			t.Fatal("no newer shim took the busy workspace's turn over, so nothing can end it")
+		}
+		// The adopted turn is still running, so nothing held has gone. The
+		// barrier is the successor's: the workspace is its now.
+		successorIdle := func() map[string]uint64 { return harness.AwaitIdleAt(t, d.Ctx(), successor) }
+		expectRPCCountAfter(t, successorIdle, newer, harness.RPCStartTurn, 0)
 		// Each turn's end on the successor's watch sends the next held prompt,
 		// exactly once.
 		for i, want := range []string{"second", "third", "written mid-handover"} {
