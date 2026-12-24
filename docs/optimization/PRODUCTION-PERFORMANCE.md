@@ -6,6 +6,13 @@ databases, without a profile session. "7 days" and "14 days" are the old
 repository's `agentrepl_*` series; the new names begin on 2026-12-23. Say so
 when a later number is taken another way.
 
+**Memory is the sum at each instant, averaged afterward**:
+`avg_over_time((sum(zettel_process_footprint_bytes{process="shim"}))[1d:5m])`.
+The first version of this file, and the production line of `SCOREBOARD.md`,
+averaged each session's series over the time it existed and then added them up,
+which counts sessions that never ran together. It overstated every group by up
+to seven times. `perf-shim` found it.
+
 ## What was found first
 
 - **The CPU attributed to the daemon is mostly not the daemon.** The `daemon`
@@ -32,16 +39,16 @@ Latencies are p50 and p95 over 14 days unless stated.
 
 | # | What | Measured | Team |
 | --- | --- | --- | --- |
-| 1 | Opening, creating and resuming a workspace | open 2 s and 7.2 s (10 samples only); create 3.8 s mean over a day, its worktree 1.5 to 5.7 s; a resumed session 5.8 s mean, 22 s p90 over 2 days, nearly all of it the vendor's start | `perf-workspace-open` |
+| 1 | Opening, creating and resuming a workspace | open 2 s and 7.2 s (opens are rare: 15 in 14 days); create 3.8 s mean over a day, its worktree 1.5 to 5.7 s; an ordinary resume 0.35 s for a small conversation and about 3.5 s for one of 199 MB, about 2 s of that our shim reading the transcript. The 22 s p90 of the phase `vendor` is starts that compacted the conversation first, which the metric counts there | `perf-workspace-open` |
 | 2 | Switching workspaces, first and repeated, and page load | first 0.61 and 1.49 s; repeated 0.08 and 0.40 s; page boot 0.20 and 0.84 s | `perf-switching` |
 | 3 | Editor stalls and input wait | stalls 0.09 and 0.49 s, 5,922 of them; input wait 0.22 and 0.47 s; elisp reload 3.9 and 9.7 s. By culprit over 7 days: 908 s unattributed, 266 s charged to the stall sampler itself, 55 s to byte-compiling | `perf-emacs` |
 | 4 | Sending a prompt, to the echo and the first output | echo 0.03 and 0.22 s; `SubmitPrompt` 0.06 and 0.41 s (7 days); first output 1.8 and 18.8 s, mostly the vendor | `perf-prompt-path` |
 | 5 | Drawing the feed as a turn streams | page stalls 0.20 and 0.98 s, 5,194 of them; the worst minute spent 4.8 s drawing 338 feed pushes, 14 ms each, on a page that was not shown | `perf-webapp-feed` |
-| 6 | Memory of a session: shim and vendor process | each about 113 to 125 MB for the shim and 210 to 260 MB for the vendor, resident; 26 sessions up; the groups' footprints average 7.8 and 6.2 GB over a day | `perf-shim` |
+| 6 | Memory of a session: shim and vendor process | each about 113 to 125 MB for the shim and 210 to 260 MB for the vendor, resident; 14 sessions up on average over 7 days, 12 of them in the hours remote control held any; footprint over 7 days 1.7 GB for shims and 2.3 GB for their tools, 3.0 and 3.7 GB at the 95th percentile | `perf-shim` |
 | 7 | The daemon's state database | one connection for everything; promoting race findings held it 0.55 to 1.5 s, 35 holds past 250 ms in one log; 320 MB of durable feed rows, the largest 6.6 MB; faults 28 MB | `perf-daemon-state` |
-| 8 | The record store | 7.6 million ledger rows, 5,000 to 15,000 more an hour; 8 to 10 GB written to disk a day; nearly every log record is a checkpoint; 0.93 GB footprint | `perf-store` |
-| 9 | Web content memory | 5.1 GB on average for about 6 processes, 170 MB or more each; graphics process 1.3 GB | `perf-webapp-memory` |
-| 10 | View resolvers, connect server, logging, the daemon's heap | the daemon's own CPU about 0.08 cores, 28 MB/s allocated, 958 goroutines, footprint 2.0 GB on average, 0.4 GB just after a start; `ClientLog` 4,000 to 6,000 calls in a working hour | `perf-daemon-views` |
+| 8 | The record store | 7.6 million ledger rows, 5,000 to 15,000 more an hour; 8 to 10 GB written to disk a day; nearly every log record is a checkpoint; 0.2 GB footprint | `perf-store` |
+| 9 | Web content memory | 1.4 GB on average over 7 days for about 8 processes, 2.7 GB at the 95th percentile; graphics process 0.14 GB | `perf-webapp-memory` |
+| 10 | View resolvers, connect server, logging, the daemon's heap | the daemon's own CPU about 0.08 cores, 28 MB/s allocated, 958 goroutines, footprint 0.66 GB on average over 7 days, 1.1 GB at the 95th percentile; `ClientLog` 4,000 to 6,000 calls in a working hour | `perf-daemon-views` |
 | 11 | The sidecar | 0.025 cores and 3.2 kJ a day, close to the daemon group's 4.0 kJ; 1,305 of 4,000 records are one operation, `hold-spool` | `perf-sidecar` |
 | 12 | Merge queue outside its tests, git, and the daemon's start | `GetMergeQueueStatus` 51 s a day, p95 0.20 s; rebasing 4.7 s and committing 6.7 s p90; cold start to serving 2.1 s mean, a successor's 1.6 s | `perf-merge-and-tools` |
 | 13 | Metrics store, watcher, logs | above; the watcher logs an ERROR every 5 s while no daemon is up | implementers sent by the area lead |
@@ -105,8 +112,8 @@ use, by deployed version.
 | Prompt echo | 0.22 s | 0.05 s |
 | Editor stalls | 5,922 in 14 days | a tenth as many, none over 0.25 s |
 | Page stalls | 5,194 in 14 days | a tenth as many |
-| Shims and their tools, mean footprint | 14 GB over a day | 5 GB |
-| Web content, mean footprint | 5.1 GB | 2 GB |
-| Daemon, mean footprint | 2.0 GB | 0.5 GB |
+| Shims and their tools, mean footprint over 7 days | 4.0 GB | half per session; `perf-shim` sets the figure |
+| Web content, mean footprint over 7 days | 1.4 GB | 0.7 GB |
+| Daemon, mean footprint over 7 days | 0.66 GB | 0.25 GB |
 | Store database | 3.8 GB | 1.5 GB |
 | State database | 3.4 GB | 0.3 GB |
