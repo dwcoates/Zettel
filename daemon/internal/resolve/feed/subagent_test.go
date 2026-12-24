@@ -3802,6 +3802,70 @@ func TestAResumedSubagentAnnouncedBeforeItsSendIsDrawnWhenTheSendDraws(t *testin
 	}
 }
 
+func TestAnAnnouncedAgentsFramesAreDrawnBeforeItsUnitDraws(t *testing.T) {
+	// Arrange: an announcement whose unit this feed never drew, as after a
+	// daemon takes a workspace over.
+	h := newHarness(t)
+	agent := &conversationv1.AgentId{Value: "spawn-1"}
+	h.detachSubagentWork("w-send", "send-1", "spawn-1")
+
+	// Act: the agent's own work, then its run's beat on the send's unit.
+	h.sendAs(agent, responseSuccessActivity("sub-1", "what the agent found"))
+	drawn := len(h.rows(feedid.Feed{Agent: agent}))
+	h.send(resumedBeat("send-1"))
+
+	// Assert: the work is on the agent's feed, whose head is the bubble.
+	if drawn != 1 || h.hasRecord("error", "daemon.feed.unplaceable_agent") {
+		t.Fatalf("%d rows on the agent's feed, records %+v; want its work drawn", drawn, h.anyErrors())
+	}
+	row := h.bubbleRow("send-1", agent)
+	page, _ := h.openPage(feedid.Feed{Agent: agent}, "reader-1")
+	crumbs := page.GetResult().(*frontendv1.FeedPage_Success).Success.GetBreadcrumbs().GetCrumbs()
+	if len(crumbs) != 1 || crumbs[0].GetTarget().GetValue() != row.GetId().GetValue() {
+		t.Fatalf("crumbs = %+v, want the bubble drawn after", crumbs)
+	}
+}
+
+func TestAnAnnouncementNeverMovesAStandingSubFeed(t *testing.T) {
+	// Arrange: the agent's own spawn drew its bubble.
+	h := newHarness(t)
+	agent := &conversationv1.AgentId{Value: "spawn-1"}
+	h.spawnSubagent("spawn-1", agent, "Explore", "map the daemon")
+	spawn := h.bubbleRow("spawn-1", agent)
+
+	// Act: a resume is announced before its send draws.
+	h.detachSubagentWork("w-send", "send-1", "spawn-1")
+
+	// Assert.
+	page, _ := h.openPage(feedid.Feed{Agent: agent}, "reader-1")
+	crumbs := page.GetResult().(*frontendv1.FeedPage_Success).Success.GetBreadcrumbs().GetCrumbs()
+	if len(crumbs) != 1 || crumbs[0].GetTarget().GetValue() != spawn.GetId().GetValue() {
+		t.Fatalf("crumbs = %+v, want the spawn's bubble still heading the feed", crumbs)
+	}
+}
+
+func TestAnAnnouncementWithNoOwnerMintsNoSubFeed(t *testing.T) {
+	// Arrange
+	h := newHarness(t)
+
+	// Act
+	h.resolver.OnDetachedWork(testWorkspace, mainAgent(), &conversationv1.AgentDetachedWork{
+		Work: &conversationv1.DetachedWorkId{Value: "w-send"},
+		Kind: &conversationv1.DetachedWorkKind{Kind: &conversationv1.DetachedWorkKind_Subagent{
+			Subagent: &conversationv1.DetachedWorkKindSubagent{AgentId: &conversationv1.AgentId{Value: "spawn-1"}},
+		}},
+		Origin: &conversationv1.AgentDetachedWork_Detached{Detached: &conversationv1.DetachedWorkDetached{
+			DetachedFromId: &conversationv1.AgentActivityId{Value: "send-1"},
+			Cause:          &conversationv1.DetachedWorkDetached_Requested{Requested: &conversationv1.DetachedCauseRequested{}},
+		}},
+	}, nil, nil)
+
+	// Assert
+	if !h.hasRecord("debug", "daemon.feed.announced_agent_unminted") || h.hasRecord("debug", "daemon.feed.sub_feed") {
+		t.Fatalf("records = %+v, want no sub-feed minted for an agent whose owner is unknown", h.records())
+	}
+}
+
 // subagentSpends sends one of the subagent's own API responses, its usage
 // riding a thinking unit.
 func (h *harness) subagentSpends(created *conversationv1.AgentId, unit string, usage *conversationv1.TokenUsage) {

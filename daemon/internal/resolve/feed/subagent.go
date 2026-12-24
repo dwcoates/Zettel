@@ -321,6 +321,9 @@ func (r *resolver) foldSubagentFrame(s *wsState, unitID string, state *subagentS
 	return nil
 }
 
+// unnamedAgentLabel labels a subagent nothing has described yet.
+const unnamedAgentLabel = "Agent"
+
 // composeSubagent renders the bubble the state now holds into its row, mints
 // the sub-feed the row addresses, and draws the commission on it.
 func (r *resolver) composeSubagent(s *wsState, at placement, unitID string, state *subagentState, commission *conversationv1.AgentSubagentPrompt) *frontendv1.FeedRow {
@@ -341,7 +344,7 @@ func (r *resolver) composeSubagent(s *wsState, at placement, unitID string, stat
 	s.applyResponseFacts(bubble, state.created)
 	if bubble.Label == nil {
 		r.logger(s.id).Debug("daemon.feed.row_decision", "selected a feed row condition: bubble.Label == nil", dlog.Context{"function": "feed", "condition": "bubble.Label == nil"})
-		bubble.Label = &frontendv1.FeedSubagentLabel{Text: "Agent"}
+		bubble.Label = &frontendv1.FeedSubagentLabel{Text: unnamedAgentLabel}
 	}
 
 	stampDetachedWork(state)
@@ -626,7 +629,7 @@ func (r *resolver) drawDetachedWork(s *wsState, announcer *conversationv1.AgentI
 		// agent, so without this its bubble addressed no sub-feed
 		// (daemon.feed.subagent_without_start, 2026-09-27).
 		if agent := work.GetKind().GetSubagent().GetAgentId(); agent.GetValue() != "" {
-			r.nameAnnouncedAgent(s, unitID, agent)
+			r.nameAnnouncedAgent(s, unitID, agent, stated)
 		}
 		// ONE IDENTITY SPANS THE MOVE: the element already on screen continues
 		// as a detached one rather than being replaced by a second drawing.
@@ -662,13 +665,14 @@ func (r *resolver) drawDetachedWork(s *wsState, announcer *conversationv1.AgentI
 //
 //   - no bubble, the unit's own row drawn (a SendMessage's): the bubble is
 //     drawn now, beside that row (drawAnnouncedBubble);
-//   - no bubble and no row yet: the name is kept, for whichever draws first;
+//   - no bubble and no row yet: the name is kept, for whichever draws first,
+//     and the agent's sub-feed is minted now (mintAnnouncedFeed);
 //   - a bubble holding frames that named no agent: they are released now,
 //     drawn addressing the announced agent's sub-feed;
 //   - a bubble whose start already named an agent: the start stands, and an
 //     announcement naming a DIFFERENT one is a producer contract violation,
 //     recorded at ERROR.
-func (r *resolver) nameAnnouncedAgent(s *wsState, unitID string, agent *conversationv1.AgentId) {
+func (r *resolver) nameAnnouncedAgent(s *wsState, unitID string, agent *conversationv1.AgentId, owner string) {
 	state, ok := s.subagents[unitID]
 	if !ok {
 		if u, drawn := s.units[unitID]; drawn && u.carrier != "" {
@@ -676,6 +680,7 @@ func (r *resolver) nameAnnouncedAgent(s *wsState, unitID string, agent *conversa
 			return
 		}
 		s.announcedAgents[unitID] = agent
+		r.mintAnnouncedFeed(s, unitID, agent, owner)
 		r.logger(s.id).Debug("daemon.feed.announced_agent_held",
 			"a subagent detachment named its agent before the unit drew; the bubble takes it when it does",
 			dlog.Context{"unit": unitID, "agent": agent.GetValue()})
@@ -700,6 +705,30 @@ func (r *resolver) nameAnnouncedAgent(s *wsState, unitID string, agent *conversa
 		"a spawn's held frames are drawn under the agent its detachment announcement named",
 		dlog.Context{"unit": unitID, "agent": agent.GetValue(), "frames": len(held)})
 	r.drawReleasedSpawn(s, unitID, state, held, "when its detachment named the agent")
+}
+
+// mintAnnouncedFeed mints the sub-feed of an agent an announcement named before
+// its unit drew, headed by the row its bubble will take in OWNER's feed.
+//
+// THE AGENT'S OWN FRAMES MAY COME FIRST. A daemon that took the workspace over
+// restored the feed's rows and not the unit behind the send's, so a run of a
+// resumed agent had no feed until its own terminal drew its bubble, and every
+// frame before that was refused (daemon.feed.unplaceable_agent, 2026-12-24).
+// An agent whose feed stands keeps it, and an owner that cannot be placed mints
+// nothing: the detachment's own placement reports it.
+func (r *resolver) mintAnnouncedFeed(s *wsState, unitID string, agent *conversationv1.AgentId, owner string) {
+	if _, minted := s.agentFeeds[agent.GetValue()]; minted {
+		return
+	}
+	at, err := r.ownerPlacement(s, owner)
+	if err != nil {
+		r.logger(s.id).Debug("daemon.feed.announced_agent_unminted",
+			"an announced agent's sub-feed was not minted: its owner's feed is not known",
+			dlog.Context{"unit": unitID, "agent": agent.GetValue(), "owner": owner, "cause": err.Error()})
+		return
+	}
+	head := r.rowID(s.id, at.feed, feedid.RowKey{Kind: feedid.KindActivity, ID: unitID, Sub: agent.GetValue()})
+	r.mintSubFeed(s, head, at.feed, feedid.Feed{Agent: agent}, unnamedAgentLabel)
 }
 
 // drawAnnouncedBubble draws the bubble of a subagent an announcement named from
