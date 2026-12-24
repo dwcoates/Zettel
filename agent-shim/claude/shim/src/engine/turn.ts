@@ -463,14 +463,22 @@ export interface StartedTurn {
 /**
  * The page of a start whose opening page came to nothing, for the reason ERR:
  * the empty one. It fails no start, whose prompt is already durable, and it
- * says "nothing to paint from here".
+ * says "nothing to paint from here". The store's own refusal is ordinary; any
+ * other failure is a defect in the shim, recorded as one.
  */
 function unreadOpeningPage(agent: conversationv1.AgentId, err: unknown): conversationv1.HistoryPage {
   const detail = err instanceof Error ? err.message : String(err);
-  LOGGER.debug(
-    { agent_id: agent.value, cause: detail },
-    "the opening page could not be read; answering an empty page rather than failing a turn that is running",
-  );
+  if (err instanceof PersistenceError) {
+    LOGGER.debug(
+      { agent_id: agent.value, cause: detail },
+      "the opening page could not be read; answering an empty page rather than failing a turn that is running",
+    );
+  } else {
+    LOGGER.error(
+      { agent_id: agent.value, cause: detail },
+      "the opening page failed for a reason that is not the store's; answering an empty page rather than failing a turn that is running",
+    );
+  }
   return emptyOpeningPage();
 }
 

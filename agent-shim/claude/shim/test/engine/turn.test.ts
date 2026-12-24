@@ -3248,9 +3248,9 @@ describe("the opening page StartTurn paints", () => {
   });
 
   it.each([
-    { name: "the store's final refusal", error: new PersistenceError("stale_pointer", "the mark names no position") },
-    { name: "an answer that is no page", error: new TypeError("a defect in the answer") },
-  ])("is the empty page, never asked for again, and the turn runs, on $name", async ({ error }) => {
+    { name: "the store's final refusal", error: new PersistenceError("stale_pointer", "the mark names no position"), level: "debug" },
+    { name: "an answer that is no page, at ERROR", error: new TypeError("a defect in the answer"), level: "error" },
+  ])("is the empty page, never asked for again, and the turn runs, on $name", async ({ error, level }) => {
     // Arrange.
     const h = await harness();
     h.persistence.page = pageWithHead("prompt-1");
@@ -3263,8 +3263,26 @@ describe("the opening page StartTurn paints", () => {
     // Assert.
     const page = (response.result.value as shimv1.StartTurnSuccess).page;
     expect([page?.heads.length, page?.boundary.case, h.persistence.firstPageReads, h.submitted.length]).toEqual([0, "floor", 0, 1]);
-    expect(logRecordsSince(before).find((record) => record.message.startsWith("the opening page could not be read"))?.context).toMatchObject({
-      cause: error.message,
+    expect(logRecordsSince(before).find((record) => record.message.startsWith("the opening page"))).toMatchObject({
+      level,
+      context: { cause: error.message },
+    });
+  });
+
+  it("is the empty page when its own read rejects with a non-Error", async () => {
+    // Arrange.
+    const h = await harness(new NonErrorPageStore());
+    h.persistence.pageWithWrites = { kind: "ask_again" };
+    const before = logSinkMark();
+
+    // Act.
+    const response = await h.turns.startTurn(startTurn());
+
+    // Assert.
+    const page = (response.result.value as shimv1.StartTurnSuccess).page;
+    expect([page?.entries.length, page?.boundary.case]).toEqual([0, "floor"]);
+    expect(logRecordsSince(before).find((record) => record.message.startsWith("the opening page"))?.context).toMatchObject({
+      cause: "the store threw a string",
     });
   });
 
@@ -3999,16 +4017,6 @@ describe("StartTurn against a dead query", () => {
     expect(response.result.case === "failure" ? response.result.value.detail : undefined).toBe(
       "the vendor threw a string",
     );
-  });
-
-  it("answers an empty page when the store rejects the opening read with a non-Error", async () => {
-    const h = await harness(new NonErrorPageStore());
-
-    const response = await h.turns.startTurn(startTurn());
-
-    expect(
-      response.result.case === "success" ? response.result.value.page?.entries.length : undefined,
-    ).toBe(0);
   });
 });
 

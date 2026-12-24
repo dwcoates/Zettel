@@ -2221,10 +2221,12 @@ whether the transcript already holds the prompt's own record.
 - **A SEARCH TAKES NOTHING IN**, so a prompt never pays for the index. The
   index is filled by `refresh`, which reads a slice at a time and lets the event
   loop run before each, so a refresh never holds a prompt behind it.
-- **EVERY SUBMIT AND EVERY TURN'S END REFRESHES IT** (`engine/session.ts`), so
-  the stop key, which reads the whole chain in one step, parses only what is
-  new. The submit's refresh is for a session's first turn, before any turn's end.
-- **AN UNREADABLE TRANSCRIPT REFUSES THE TURN**, as before: `holds` throws.
+- **EVERY PUSH OF A PROMPT AND EVERY TURN'S END REFRESHES IT**
+  (`engine/session.ts`, `pushSend`), so the stop key, which reads the whole chain
+  in one step, parses only what is new. The push's refresh is for a session's
+  first turn, before any turn's end.
+- **AN UNREADABLE TRANSCRIPT REFUSES THE TURN**: `holds` answers `unreadable`,
+  recorded at ERROR, never `absent`.
 
 ## Performance lessons (living document)
 

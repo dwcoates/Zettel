@@ -7226,7 +7226,7 @@ describe("SendKeepalive", () => {
 });
 
 describe("the transcript's index during a turn", () => {
-  it("takes in the whole transcript while a session's FIRST turn runs, so a stop in it parses only what is new", async () => {
+  it("takes in the whole transcript while a session's FIRST turn runs", async () => {
     // Arrange: a transcript no turn's end has taken in yet.
     const h = await hibernatable();
     const file = transcriptPath(h.configDir, h.cwd, h.vendorSessionId);

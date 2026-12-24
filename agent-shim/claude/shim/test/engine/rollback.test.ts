@@ -2,7 +2,7 @@
  * engine/rollback.ts — the transcript chain RollBackSession plans its cut on,
  * the cut's plan, and the one reading of the vendor refusing a cut.
  */
-import { appendFileSync, mkdtempSync, mkdirSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { appendFileSync, existsSync, mkdtempSync, mkdirSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
@@ -994,9 +994,10 @@ describe("createTranscriptIndex", () => {
 
   it.each([
     {
+      // LONGER than what was read of it, so only its identity tells it apart.
       name: "is replaced",
       change: (file: string) => {
-        writeFileSync(`${file}.next`, linesOf([user("q0", null), assistant("b0", "q0")]));
+        writeFileSync(`${file}.next`, linesOf([user("q0", null, "x".repeat(700_000)), assistant("b0", "q0")]));
         renameSync(`${file}.next`, file);
       },
       want: ["q0", "b0"],
@@ -1010,11 +1011,15 @@ describe("createTranscriptIndex", () => {
     const refreshed = index.refresh();
     await new Promise<void>((resolve) => setImmediate(resolve));
 
+    const before = logSinkMark();
+
     // Act.
     change(file);
     await refreshed;
 
-    // Assert.
+    // Assert: the refresh itself took in the file as it now stands.
+    const took = existsSync(file) ? [expect.objectContaining({ bytes_taken_in: statSync(file).size })] : [];
+    expect(upToDateSince(before)).toEqual(took);
     const read = index.read();
     expect(read.kind === "ok" ? uuids(read.transcript) : read.kind).toEqual(want);
   });

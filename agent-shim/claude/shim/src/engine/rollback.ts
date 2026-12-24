@@ -158,8 +158,8 @@ function wholeRecord(record: Partial<ChainRecord>): ChainRecord {
  * transcript of a long conversation is tens of megabytes: reading and parsing
  * it whole put ~170ms between the stop key and the cut (36 MB, measured
  * 2026-10-16). The chain changes only by appending, so the index keeps what it
- * parsed and reads only the bytes written since; a prompt's submit and a turn's
- * end refresh it (session.ts), so a stop parses only the turn it stops.
+ * parsed and reads only the bytes written since; every push of a prompt and every
+ * turn's end refresh it (session.ts), so a stop parses only the turn it stops.
  *
  * A LOOKUP NEVER PARSES THE FILE ({@link TranscriptIndex.holds}): it answers
  * from what was taken in, then searches the bytes past it and leaves them for

@@ -5189,10 +5189,6 @@ export function createEngine(deps: EngineDeps): SessionEngine {
       { keepalive: turn.keepalive, turn_id: turn.id.value, client_uuid: uuid, ...saidContentShape(content), peer: peer?.from ?? "" },
       "submitted a prompt to the vendor",
     );
-    // A STOP IN A SESSION'S FIRST TURN FINDS THE INDEX FILLED TOO. No turn's end
-    // has filled it yet, and the look for this prompt parsed nothing. NOT
-    // AWAITED: it runs in slices, once the prompt's answer is on its way.
-    void transcriptIndexOf(requireIdentity().vendorSessionId).refresh();
     // A PEER SEND IS ACCEPTED ONCE THE VENDOR QUEUED IT, and a hold refuses
     // it here, which refuses the StartTurn (engine/turn.ts).
     await admitted;
@@ -5250,6 +5246,10 @@ export function createEngine(deps: EngineDeps): SessionEngine {
     // pushed into a running turn, it may land before or after that turn's
     // next anchor, and only the vendor's decision says which.
     if (!join) noteSendRecord(send.uuid, { turnId: send.turnId, keepalive: send.keepalive });
+    // A STOP IN A SESSION'S FIRST TURN FINDS THE INDEX FILLED TOO. No turn's end
+    // has filled it yet, and the look for this prompt parsed nothing. NOT
+    // AWAITED: it runs in slices that give way to the turn's own work.
+    void transcriptIndexOf(requireIdentity().vendorSessionId).refresh();
   }
 
   /**
